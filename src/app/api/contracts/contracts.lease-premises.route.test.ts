@@ -325,6 +325,23 @@ describe('整理後是空的就拿掉那個鍵，內容沒變時審閱期的交�
     }
   });
 
+  it('承租人 Email 空白的既有草稿（沒有記錄原本的 Email）、與 Email 沒變的草稿：存檔時內容沒變，不多寫 partyBEmail，交付日留著（#1337 第二段）', async () => {
+    const LESSEE = { registeredAddress: '新北市（示範）板橋區測試街 20 號', mailingAddress: '新北市（示範）板橋區測試街 20 號 5 樓', phone: '0922000222' };
+    for (const tenantEmail of ['', 'tenant@example.com']) {
+      const id = await create();
+      await put(id, { ...BASE, tenantEmail, partyB: LESSEE });
+      await deliverDraft(id);
+      const delivered = await reviewDelivered(id);
+      expect(delivered).not.toBeNull();
+      const before = await rawFields(id);
+      const res = await put(id, { ...BASE, tenantEmail, partyB: { ...LESSEE } });
+      expect(res.status).toBe(200);
+      expect(await rawFields(id)).toBe(before);
+      expect(await reviewDelivered(id)).toBe(delivered);
+      expect(before).not.toContain('partyBEmail');
+    }
+  });
+
   it('原本有內容、存成空物件：整個鍵拿掉', async () => {
     const id = await create();
     await put(id, READY);

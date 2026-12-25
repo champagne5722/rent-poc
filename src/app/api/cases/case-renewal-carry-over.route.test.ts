@@ -144,6 +144,10 @@ describe('帶入上一份契約的值', () => {
     const draft = await fieldsOf((await renew(source.caseId)).contractId);
     expect(draft.tenantEmail).toBe('after@example.com');
     expect(draft.tenantName).toBe('王租客');
+    // 更正 Email 不算換人（#1277、#1337）：承租人的聯絡資料保留
+    expect(draft.partyB).toEqual(PREVIOUS.partyB);
+    // 續約草稿不帶 partyBEmail 這個存檔暫存記錄
+    expect(draft).not.toHaveProperty('partyBEmail');
   });
 
   it('帶入的規則沿用複製草稿：來源契約的乙方不是案件現在的承租人時，姓名與 Email 換成現在的，前一位的聯絡資料不帶', async () => {

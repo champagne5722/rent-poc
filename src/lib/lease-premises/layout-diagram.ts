@@ -2,11 +2,13 @@
 // 所有 tx 方法在 withTx 給的交易內執行，RLS 負責組織隔離。交易內不得有 I/O（ADR-0012 決議 10），所以寫檔、讀檔與刪檔由呼叫端在交易外做：
 //   上傳或換圖：交易內檢查權限與狀態 → 交易外 renderLayoutDiagram 與 storeLayoutDiagram → 交易內 attachLayoutDiagram（寫資料列、改契約欄位、沒有別的契約引用時刪舊圖的列）
 //     → 提交後 discardLayoutDiagramFile 舊檔；沒有提交就 discardLayoutDiagramFile 剛寫的檔。
-//   移除、刪草稿：交易內 detachLayoutDiagram / releaseLayoutDiagram → 提交後刪檔。
+//   移除、刪草稿：交易內 detachLayoutDiagram / deleteDraftReleasingDiagram → 提交後刪檔。
+//   提交結果不明（交易丟出例外、連查詢都失敗）時留著檔案：留孤兒檔比刪掉契約正在引用的圖安全（POST 的 committedOutcome）。
+//   印這一頁時，標題下一行寫門牌與租賃範圍；沒有門牌（登記標示選了「無門牌」）時改寫房屋稅籍編號，判斷和第二條相同（lease-notice/premises-clause.ts 的 doorplateOf）。
 //   預覽、送簽、列印：交易內 layoutDiagramToPrint 查資料列 → 交易外 loadLayoutDiagramPrint 讀檔並核對 SHA-256，讀不到或不符就停止。
 // 圖的編號只存在契約欄位 `layoutDiagramId`，只有這裡寫。一張圖可以被好幾份契約引用（複製為新草稿、續約沿用），所以刪圖前先看有沒有別的契約引用。
 import { buildObjectKey, discardPhoto, readVerifiedPhoto, sha256Hex, type FileStore } from '../file-store';
-import { saveDraft } from '../contracts/repository';
+import { deleteDraftContract, getContract, saveDraft, type DeleteDraftResult } from '../contracts/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractFields, LeaseContractFields, SignatureField } from '../types';
@@ -83,6 +85,19 @@ export async function releaseLayoutDiagram(tx: OrgTx, id: string): Promise<strin
   if (await isLayoutDiagramReferenced(tx, id)) return null;
   const { rows } = await tx.query<{ object_key: string }>('DELETE FROM org.contract_layout_diagrams WHERE id = $1 RETURNING object_key', [id]);
   return rows[0]?.object_key ?? null;
+}
+
+/**
+ * 刪草稿：鎖住契約、讀圖的編號、刪契約、沒有別的契約引用才刪圖的資料列（#1337）。DELETE /api/contracts/[id] 與並行測試（src/lib/pg/layout-diagram-suite.ts）共用這一個函式。
+ * 先鎖住契約再讀編號：和換圖（同樣先鎖住契約）同時進行時，讀到的是換圖之後的編號，不會漏刪新圖。拿掉這個鎖，並行測試會失敗。
+ * 回刪除的結果，與要在提交之後刪的檔案位置（只有 `deleted` 且圖沒有別的契約引用時才有）。
+ */
+export async function deleteDraftReleasingDiagram(tx: OrgTx, id: string): Promise<{ result: DeleteDraftResult; releasedObjectKey: string | null }> {
+  const locked = await getContract(tx, id, 'update');
+  const diagramId = locked ? layoutDiagramIdOf(locked.fields) : undefined;
+  const result = await deleteDraftContract(tx, id);
+  if (result !== 'deleted' || !diagramId) return { result, releasedObjectKey: null };
+  return { result, releasedObjectKey: await releaseLayoutDiagram(tx, diagramId) };
 }
 
 /** 附上圖或移除圖時要的草稿內容：鎖住這一列之後讀到的值。簽名框原樣寫回。 */

@@ -38,6 +38,7 @@ import { getProperty } from '../properties';
 import { withPremisesMark } from '../premises-mark/contract-draft';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
+import { managedLessorContactOf } from './managed-lessor-contact';
 import { createContract, getContract } from './repository';
 import { preparePayeeCopy, type PayeeCopy } from './payee-account';
 import { renewalFieldsFrom } from './renewal-draft';
@@ -166,6 +167,9 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
     if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
     fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
+    // 出租人的戶籍地址、通訊地址與電話：從同一家業者對這個單位目前有效、已簽完的委託管理契約帶入，草稿上得修改（#1337）
+    const lessorContact = await managedLessorContactOf(tx, property.rental_unit_id);
+    if (lessorContact) fields = { ...(fields as LeaseContractFields), partyA: lessorContact };
   } else if (routing.caseKind === 'lease' && routing.businessType === 'self_managed') {
     // 屋主自營租賃：出租人是屋主自己。email 是建立案件的屋主帳號（案件的 lessor 成員），簽署連結寄到這裡
     const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');

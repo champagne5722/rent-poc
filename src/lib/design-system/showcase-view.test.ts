@@ -54,6 +54,7 @@ describe('總覽', () => {
       ['登錄物件', `${SHOWCASE_HREF}/prototypes/properties/new`],
       ['新增案件', `${SHOWCASE_HREF}/prototypes/cases/new`],
       ['簽名框編輯器', `${SHOWCASE_HREF}/prototypes/signature-editor`],
+      ['紙本簽署確認頁', `${SHOWCASE_HREF}/prototypes/paper-confirm`],
     ]);
     expect(v.sections.find((s) => s.id === 'layers')!.rows).toHaveLength(4);
   });

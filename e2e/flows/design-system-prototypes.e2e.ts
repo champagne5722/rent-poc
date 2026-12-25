@@ -1070,3 +1070,133 @@ for (const state of SIGNATURE_SITUATIONS) {
     expect(await axeViolations(page)).toEqual([]);
   });
 }
+
+// ---- 紙本簽署確認頁（#1537）：簽署人用手機看的整頁，沒有後台的側欄與頁首 ----
+
+const PAPER = '/settings/design-system/prototypes/paper-confirm';
+const PAPER_SITUATIONS = ['normal', 'no-address', 'long', 'loading', 'invalid', 'failed', 'submit-failed', 'stale'] as const;
+const PHONE = { width: 375, height: 812 };
+const DESKTOP = { width: 1280, height: 800 };
+const paperOpen = async (state: (typeof PAPER_SITUATIONS)[number] = 'normal') => {
+  await page.goto(state === 'normal' ? PAPER : `${PAPER}?state=${state}`);
+  await expect(page.locator('[data-slot="prototype-standalone"] [data-slot="prototype-banner"]')).toContainText('原型，假資料');
+};
+const pageOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const focusedText = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+/** 簽署人內容裡每個可以點的元素的高度（核取方塊看包住它的整列標籤）。 */
+const targetHeights = () =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-slot="prototype-standalone"] main :is(button, a[href], [role="checkbox"], textarea)'))
+      .filter((el) => el.getBoundingClientRect().height > 1)
+      .map((el) => {
+        const box = el.getAttribute('role') === 'checkbox' ? (el.closest('label') ?? el) : el;
+        return { name: (box.textContent ?? '').trim().slice(0, 16), height: box.getBoundingClientRect().height };
+      }),
+  );
+
+for (const state of PAPER_SITUATIONS) {
+  test(`紙本簽署確認頁（${state}）：375 與 1280 寬沒有橫向捲動，沒有後台外框，點擊目標至少 44px，無障礙檢查通過`, async () => {
+    for (const viewport of [PHONE, DESKTOP]) {
+      await page.setViewportSize(viewport);
+      await paperOpen(state);
+      expect.soft(await pageOverflow(), `${viewport.width} 寬出現橫向捲動`).toBeLessThanOrEqual(0);
+      await expect(page.locator('[data-sidebar], [data-slot="shell-header"]')).toHaveCount(0);
+      for (const t of await targetHeights()) expect.soft(t.height, `「${t.name}」`).toBeGreaterThanOrEqual(44);
+    }
+    await page.setViewportSize(DESKTOP);
+    expect(await axeViolations(page)).toEqual([]);
+    expectNoWrites();
+  });
+}
+
+test('紙本簽署確認頁：只用鍵盤走完確認與否認，換步驟後焦點在新標題，送出中不能重複送出', async () => {
+  await page.setViewportSize(PHONE);
+  await paperOpen();
+  const ack = page.getByRole('checkbox', { name: '我已閱讀個人資料告知' });
+  await ack.focus();
+  await page.keyboard.press('Space');
+  await expect(ack).toBeChecked();
+  const confirm = page.getByRole('button', { name: '這是我簽的契約' });
+  await confirm.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '再確認一次' })).toBeFocused();
+  const submit = page.getByRole('button', { name: '送出確認' });
+  await submit.focus();
+  await page.keyboard.press('Enter');
+  await expect(submit).toBeDisabled();
+  await expect(page.getByRole('button', { name: '回上一步' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toBeFocused();
+  // 否認：原因欄、回上一步、送出
+  await paperOpen();
+  await ack.focus();
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: '我沒有簽這份契約' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '再確認一次' })).toBeFocused();
+  await page.getByLabel('原因（選填，200 字以內）').fill('不是我簽的');
+  await page.getByRole('button', { name: '送出否認' }).click();
+  await expect(page.getByRole('heading', { name: '已記錄你的否認' })).toBeFocused();
+  expect(await focusedText()).toBe('已記錄你的否認');
+  expectNoWrites();
+});
+
+test('紙本簽署確認頁：送出失敗保留選擇與原因，再按一次成功；內容已更新要重新整理才回到開頭', async () => {
+  await paperOpen('submit-failed');
+  await page.getByRole('checkbox', { name: '我已閱讀個人資料告知' }).click();
+  await page.getByRole('button', { name: '我沒有簽這份契約' }).click();
+  await page.getByLabel('原因（選填，200 字以內）').fill('我沒簽');
+  await page.getByRole('button', { name: '送出否認' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '處理時發生錯誤，請稍後再按一次' })).toBeVisible();
+  await expect(page.getByLabel('原因（選填，200 字以內）')).toHaveValue('我沒簽');
+  await page.getByRole('button', { name: '送出否認' }).click();
+  await expect(page.getByRole('heading', { name: '已記錄你的否認' })).toBeVisible();
+
+  await paperOpen('stale');
+  await page.getByRole('checkbox', { name: '我已閱讀個人資料告知' }).click();
+  await page.getByRole('button', { name: '這是我簽的契約' }).click();
+  await page.getByRole('button', { name: '送出確認' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '個資告知已更新' })).toBeVisible();
+  await page.getByRole('button', { name: '重新整理頁面' }).click();
+  await expect(page.getByRole('checkbox', { name: '我已閱讀個人資料告知' })).not.toBeChecked();
+  expectNoWrites();
+});
+
+test('紙本簽署確認頁：原因欄 Enter 是換行並顯示字數；送出失敗後焦點回到送出鈕，鍵盤直接再送一次成功', async () => {
+  await page.setViewportSize(PHONE);
+  await paperOpen('submit-failed');
+  await page.getByRole('checkbox', { name: '我已閱讀個人資料告知' }).click();
+  await page.getByRole('button', { name: '我沒有簽這份契約' }).click();
+  const reason = page.getByLabel('原因（選填，200 字以內）');
+  await expect(page.getByText('0 / 200')).toBeVisible();
+  await reason.focus();
+  await page.keyboard.type('第一行');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('第二行');
+  // Enter 是換行，沒有送出
+  await expect(reason).toHaveValue('第一行\n第二行');
+  await expect(page.getByRole('heading', { name: '再確認一次' })).toBeVisible();
+  await expect(page.getByText('7 / 200')).toBeVisible();
+  const submit = page.getByRole('button', { name: '送出否認' });
+  await submit.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: '處理時發生錯誤，請稍後再按一次' })).toBeVisible();
+  // 原因欄沒有錯，不指向送出錯誤；送出鈕指向它
+  await expect(reason).not.toHaveAttribute('aria-describedby', /paper-confirm-error/);
+  await expect(submit).toHaveAttribute('aria-describedby', 'paper-confirm-error');
+  await expect(submit).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '已記錄你的否認' })).toBeFocused();
+  expectNoWrites();
+});
+
+test('紙本簽署確認頁：走完之後再按一次目前的狀況就回到開頭，不必切到別的狀況', async () => {
+  await paperOpen();
+  await page.getByRole('checkbox', { name: '我已閱讀個人資料告知' }).click();
+  await page.getByRole('button', { name: '這是我簽的契約' }).click();
+  await page.getByRole('button', { name: '送出確認' }).click();
+  await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toBeVisible();
+  await page.getByRole('radio', { name: '可以確認' }).click();
+  await expect(page.getByRole('checkbox', { name: '我已閱讀個人資料告知' })).not.toBeChecked();
+  await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toHaveCount(0);
+  expectNoWrites();
+});

@@ -1,6 +1,6 @@
 import { contractTypeDefinition } from '../contract-types';
 import type { OrgTx } from '../pg/with-tx';
-import type { Contract, ContractFields } from '../types';
+import type { Contract, ContractFields, RightsScope } from '../types';
 import { getCaseSourceRequestId } from '../case-store/repository';
 import { getContractCaseId } from '../contracts';
 import { getMandateItems } from '../mandate-schedule/repository';
@@ -14,6 +14,7 @@ import {
   type UnitCoOwnerConsentFacts,
 } from './consent-threshold';
 import { listRequestGrants } from './repository';
+import { rightsScopeOf as marksRightsScopeOf, type UnitMarkRow } from '../management-platform';
 import { rentalUnitOf } from './send-facts';
 
 // 送簽前提的共有人同意事實（MIL-226 資料段，民法第 820 條第 1 項）。送簽、送簽預覽（/practitioners）與精靈共用，原因因此一致。
@@ -109,13 +110,38 @@ export async function loadCoOwnerConsentFactsForUnit(tx: OrgTx, rentalUnitId: st
 }
 
 /**
+ * 業者讀不到屋主的所有權部時，從有效的委託管理申請取委託人的權利範圍（#1337 第二段）：
+ * 呼叫 registry.request_unit_marks，和委託管理契約的 units 是同一個來源、同一個換算（management-platform.ts 的 rightsScopeOf）。
+ * 這個函式只回委託人自己的應有部分，其他共有人的資料業者讀不到、這裡也不會回。
+ * 只看委託管理申請：包租與委託租賃的申請不是出租人本人的權利。每一份有效的申請依序問，第一個算得出來的為準；都沒有（沒有所有權部的舊物件、委託人不在最新的所有權部）回 undefined。
+ */
+export async function practiceRightsScopeOf(tx: OrgTx, rentalUnitId: string): Promise<RightsScope | undefined> {
+  for (const grant of await listRequestGrants(tx, rentalUnitId)) {
+    if (grant.kind !== 'management') continue;
+    const marks = (
+      await tx.query<UnitMarkRow>(
+        'SELECT rental_unit_id, building_no, rights_kind, share_num::text AS share_num, share_den::text AS share_den FROM registry.request_unit_marks($1)',
+        [grant.requestId],
+      )
+    ).rows;
+    const mark = marks.find((m) => m.rental_unit_id === rentalUnitId);
+    const scope = mark ? marksRightsScopeOf(mark) : undefined;
+    if (scope) return scope;
+  }
+  return undefined;
+}
+
+/**
  * 建立租賃合約時，把出面簽約人的權利範圍帶進欄位快照（MIL-226 決定 14）。
  * 出面簽約的組織取自呼叫者，值由伺服器端從最新核對的所有權部算出，不接受使用者傳入。
- * 單獨所有是「全部」。沒有所有權部（舊物件）、呼叫者不是已核對的所有權人或簽約人不在所有權部時不帶，契約不印權利範圍。
+ * 單獨所有是「全部」。呼叫者不是已核對的所有權人（業者代管：讀不到屋主的所有權部）時，改用委託管理申請的值（practiceRightsScopeOf）。
+ * 兩個來源都沒有（舊物件沒有所有權部、簽約人不在所有權部）時不帶，契約不印權利範圍。
  * 只有租賃合約帶：包租與轉租合約的權利範圍是自由文字 titleNote，委託管理合約沒有這一欄。
  */
 export async function withRightsScope<F extends ContractFields>(tx: OrgTx, contractType: string, rentalUnitId: string, fields: F): Promise<F> {
   if (contractType !== 'lease') return fields;
-  const scope = rightsScopeOf(await loadCoOwnerConsentFactsForUnit(tx, rentalUnitId));
+  const facts = await loadCoOwnerConsentFactsForUnit(tx, rentalUnitId);
+  // 呼叫者在這個物件上沒有已核對的節點時才改用申請的值：自己是所有權人時，所有權部是最新的來源
+  const scope = rightsScopeOf(facts) ?? (facts.status === 'not_applicable' ? await practiceRightsScopeOf(tx, rentalUnitId) : undefined);
   return scope ? ({ ...fields, rightsScope: scope } as F) : fields;
 }
