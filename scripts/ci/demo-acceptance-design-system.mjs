@@ -263,7 +263,12 @@ export function measureStandaloneInBrowser() {
           return { name: (box.textContent ?? '').trim().slice(0, 20) || el.tagName.toLowerCase(), height: Math.round(box.getBoundingClientRect().height) };
         })
     : [];
+  // 內文：簽署人內容的第一個可見的卡片內容，和其他官方頁量同一種東西（字級與文字色）
+  const body = main ? Array.from(main.querySelectorAll('[data-slot="card-content"]')).find(visible) : null;
+  const bodyStyle = body ? getComputedStyle(body) : null;
   return {
+    bodySize: bodyStyle ? Number.parseFloat(bodyStyle.fontSize) : null,
+    bodyColor: bodyStyle ? bodyStyle.color : null,
     banner: document.querySelector('[data-slot="prototype-banner"]') !== null,
     backoffice: document.querySelector('[data-sidebar], [data-slot="shell-header"], [data-slot="page-header"]') !== null,
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -272,9 +277,15 @@ export function measureStandaloneInBrowser() {
   };
 }
 
-/** 沒有後台外框的整頁的量測判定。回傳不符的說明（空陣列代表通過）。純函式。 */
-export function standaloneProblems(m) {
+/**
+ * 沒有後台外框的整頁的量測判定。回傳不符的說明（空陣列代表通過）。純函式。
+ * expected 是官方外框的預期值（theme-official.css），內文字級與文字色和其他官方頁同一個標準；沒有頁首，所以不比頁首高與標題。
+ */
+export function standaloneProblems(m, expected) {
   const out = [];
+  if (m.bodySize === null) out.push('量不到內文');
+  else if (!sameSize(m.bodySize, expected.bodySize)) out.push(`內文字級 ${m.bodySize}px，應為 ${expected.bodySize}px`);
+  if (m.bodyColor !== null && !sameColor(m.bodyColor, expected.color)) out.push(`文字主色 ${m.bodyColor}，應為 ${expected.color}`);
   if (!m.banner) out.push('沒有「原型，假資料」標示');
   if (m.backoffice) out.push('出現後台的側欄或頁首');
   if (m.overflow) out.push('出現橫向捲動');
@@ -334,9 +345,10 @@ export async function visitPage(page, spec, { expected } = {}) {
   const problems = pageProblems({ path: spec.path, status: response?.status(), finalPath, hasTheme, hasHeading, bodyText });
   let measured = null;
   if (!redirected && spec.standalone) {
+    if (!expected) throw new Error(`${spec.path} 是沒有後台外框的整頁，必須傳官方外框的預期值（expected）`);
     // 沒有頁首與標題的官方尺寸可比，只量這一頁有的東西（#1537）
     const standalone = await page.evaluate(measureStandaloneInBrowser);
-    problems.push(...standaloneProblems(standalone).map((p) => `${spec.path} ${p}`));
+    problems.push(...standaloneProblems(standalone, expected).map((p) => `${spec.path} ${p}`));
   } else if (!redirected && expected) {
     measured = await page.evaluate(measureInBrowser);
     problems.push(...measureProblems(measured, expected).map((p) => `${spec.path} ${p}`));

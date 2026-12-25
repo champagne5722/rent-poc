@@ -2188,7 +2188,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/lib/paper-signing/screen-texts.ts",
+        "file": "src/lib/public-confirm/frame-texts.ts",
         "symbol": "連結無法使用"
       }
     },
@@ -2197,7 +2197,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/lib/paper-signing/screen-texts.ts",
+        "file": "src/lib/public-confirm/frame-texts.ts",
         "symbol": "暫時無法開啟"
       }
     },
@@ -2206,7 +2206,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/lib/paper-signing/screen-texts.ts",
+        "file": "src/lib/public-confirm/frame-texts.ts",
         "symbol": "頁面載入失敗，請稍後再試。"
       }
     },
@@ -2215,7 +2215,7 @@
       "kind": "action",
       "source": {
         "type": "code",
-        "file": "src/lib/paper-signing/screen-texts.ts",
+        "file": "src/lib/public-confirm/frame-texts.ts",
         "symbol": "重新整理頁面"
       }
     },
@@ -2224,7 +2224,7 @@
       "kind": "aria",
       "source": {
         "type": "code",
-        "file": "src/lib/paper-signing/screen-texts.ts",
+        "file": "src/lib/public-confirm/frame-texts.ts",
         "symbol": "正在載入頁面"
       }
     },
@@ -2752,7 +2752,7 @@
         "avoid:停止",
         "avoid:更正"
       ],
-      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+      "reason": "「更正」「停止」是個資法第 3 條規定的當事人權利用語（查詢或閱覽、複製、補充或更正、停止蒐集處理或利用、刪除；src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_V2_PARAGRAPHS 第 7 段）。個資告知是有版本的文字（PAPER_NOTICE_TEXTS），改字必須升版。GLOSSARY.md「沖銷」的 _Avoid_ 列「更正」、「終止」的 _Avoid_ 列「停止」，指的是帳務與合約，不是這裡的權利用語。"
     },
     {
       "text": "你是這份契約的承租人。",

@@ -14,6 +14,7 @@ import {
   SCAN_UNAVAILABLE_HINT,
   seatLine,
 } from '@/lib/paper-signing/screen-texts';
+import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import { scanPath, type ConfirmationView } from './api';
 import type { AnswerError, Review, ScreenHandlers, ScreenState } from './screen-types';
 import styles from './ConfirmScreen.module.css';
@@ -56,7 +57,7 @@ function AnswerErrorAlert({ error, onReload }: { error: AnswerError; onReload: (
       action={
         error.kind === 'stale' ? (
           <Button size="small" onClick={onReload}>
-            {CONFIRM_TEXT.reload}
+            {FRAME_TEXT.reload}
           </Button>
         ) : undefined
       }

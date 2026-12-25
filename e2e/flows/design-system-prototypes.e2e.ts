@@ -1160,3 +1160,43 @@ test('紙本簽署確認頁：送出失敗保留選擇與原因，再按一次�
   await expect(page.getByRole('checkbox', { name: '我已閱讀個人資料告知' })).not.toBeChecked();
   expectNoWrites();
 });
+
+test('紙本簽署確認頁：原因欄 Enter 是換行並顯示字數；送出失敗後焦點回到送出鈕，鍵盤直接再送一次成功', async () => {
+  await page.setViewportSize(PHONE);
+  await paperOpen('submit-failed');
+  await page.getByRole('checkbox', { name: '我已閱讀個人資料告知' }).click();
+  await page.getByRole('button', { name: '我沒有簽這份契約' }).click();
+  const reason = page.getByLabel('原因（選填，200 字以內）');
+  await expect(page.getByText('0 / 200')).toBeVisible();
+  await reason.focus();
+  await page.keyboard.type('第一行');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('第二行');
+  // Enter 是換行，沒有送出
+  await expect(reason).toHaveValue('第一行\n第二行');
+  await expect(page.getByRole('heading', { name: '再確認一次' })).toBeVisible();
+  await expect(page.getByText('7 / 200')).toBeVisible();
+  const submit = page.getByRole('button', { name: '送出否認' });
+  await submit.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: '處理時發生錯誤，請稍後再按一次' })).toBeVisible();
+  // 原因欄沒有錯，不指向送出錯誤；送出鈕指向它
+  await expect(reason).not.toHaveAttribute('aria-describedby', /paper-confirm-error/);
+  await expect(submit).toHaveAttribute('aria-describedby', 'paper-confirm-error');
+  await expect(submit).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '已記錄你的否認' })).toBeFocused();
+  expectNoWrites();
+});
+
+test('紙本簽署確認頁：走完之後再按一次目前的狀況就回到開頭，不必切到別的狀況', async () => {
+  await paperOpen();
+  await page.getByRole('checkbox', { name: '我已閱讀個人資料告知' }).click();
+  await page.getByRole('button', { name: '這是我簽的契約' }).click();
+  await page.getByRole('button', { name: '送出確認' }).click();
+  await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toBeVisible();
+  await page.getByRole('radio', { name: '可以確認' }).click();
+  await expect(page.getByRole('checkbox', { name: '我已閱讀個人資料告知' })).not.toBeChecked();
+  await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toHaveCount(0);
+  expectNoWrites();
+});

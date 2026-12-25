@@ -6,7 +6,6 @@ import {
   PAPER_CONFIRM_INVALID_MESSAGE,
   PAPER_CONFIRM_RELOAD_DELAY_MS,
   PAPER_CONFIRM_SCAN_HREF,
-  PAPER_CONFIRM_STALE_MESSAGE,
   paperConfirmDemoView,
   paperConfirmFakeResult,
   paperConfirmSituationOf,
@@ -44,7 +43,7 @@ export function initialScreen(situation: PaperConfirmSituation): ScreenState {
 }
 
 function fakeAnswer(situation: PaperConfirmSituation, answer: Answer, attempt: number): Promise<AnswerResult> {
-  const result = paperConfirmFakeResult(situation, PAPER_CONFIRM_STALE_MESSAGE, attempt);
+  const result = paperConfirmFakeResult(situation, attempt);
   return new Promise((resolve) => {
     setTimeout(() => resolve(result.kind === 'done' ? { kind: 'done', outcome: answer } : result), PAPER_CONFIRM_FAKE_DELAY_MS);
   });

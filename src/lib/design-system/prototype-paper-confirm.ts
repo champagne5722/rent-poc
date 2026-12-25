@@ -1,5 +1,5 @@
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
-import { PAPER_LINK_INVALID_MESSAGE, PAPER_NOTICE_VERSION, PAPER_PROCESSING_FAILED_MESSAGE, PAPER_STATEMENT_TEXT, PAPER_STATEMENT_VERSION, noticeParagraphsFor } from '@/lib/paper-signing/texts';
+import { PAPER_LINK_INVALID_MESSAGE, PAPER_NOTICE_STALE_MESSAGE, PAPER_NOTICE_VERSION, PAPER_PROCESSING_FAILED_MESSAGE, PAPER_STATEMENT_TEXT, PAPER_STATEMENT_VERSION, noticeParagraphsFor } from '@/lib/paper-signing/texts';
 import { PROTOTYPE_MARK, PROTOTYPES_HREF, prototypeShell } from './prototype-cases';
 
 // 展示站的紙本簽署確認頁（#1537，ADR-0121 決議 3）：簽署人從信件或簡訊的連結進來，用手機確認紙本契約是不是自己簽的，不用登入。
@@ -78,7 +78,7 @@ export function paperConfirmDemoView(situation: PaperConfirmSituation): PaperCon
 /** 連結無法使用的畫面用 API 現有的訊息。 */
 export const PAPER_CONFIRM_INVALID_MESSAGE = PAPER_LINK_INVALID_MESSAGE;
 /** 內容已更新：API 的 409 訊息，和 route-support.ts 的 PAPER_NOTICE_STALE_MESSAGE 同一句。 */
-export { PAPER_NOTICE_STALE_MESSAGE as PAPER_CONFIRM_STALE_MESSAGE } from '@/lib/paper-signing/texts';
+export const PAPER_CONFIRM_STALE_MESSAGE = PAPER_NOTICE_STALE_MESSAGE;
 
 export type PaperConfirmFakeResult = { kind: 'done' } | { kind: 'retry'; message: string } | { kind: 'stale'; message: string };
 
@@ -87,9 +87,9 @@ export type PaperConfirmFakeResult = { kind: 'done' } | { kind: 'retry'; message
  * attempt 是這個畫面第幾次送出（從 1 算起）。送出失敗：第一次失敗，選擇與已填的原因保留，按鈕仍能按，再按一次就成功。
  * 內容已更新：每次都回報內容已更新，要按「重新整理頁面」回到這個狀況的開頭。其他狀況送出成功。
  */
-export function paperConfirmFakeResult(situation: PaperConfirmSituation, staleMessage: string, attempt = 1): PaperConfirmFakeResult {
+export function paperConfirmFakeResult(situation: PaperConfirmSituation, attempt = 1): PaperConfirmFakeResult {
   if (situation === 'submit-failed' && attempt === 1) return { kind: 'retry', message: PAPER_PROCESSING_FAILED_MESSAGE };
-  if (situation === 'stale') return { kind: 'stale', message: staleMessage };
+  if (situation === 'stale') return { kind: 'stale', message: PAPER_CONFIRM_STALE_MESSAGE };
   return { kind: 'done' };
 }
 

@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
 import { CircleAlertIcon } from 'lucide-react';
 import BusyIcon from '@/components/auth/BusyIcon';
 import {
@@ -14,7 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/
 import { Button } from '@/components/reui/official/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/reui/official/ui/card';
 import { Checkbox } from '@/components/reui/official/ui/checkbox';
-import { Field, FieldLabel, FieldTitle } from '@/components/reui/official/ui/field';
+import { Field, FieldDescription, FieldLabel, FieldTitle } from '@/components/reui/official/ui/field';
 import { Textarea } from '@/components/reui/official/ui/textarea';
 import {
   ACKNOWLEDGE_LABEL,
@@ -25,11 +28,13 @@ import {
   formatSignedOn,
   gateHint,
   REASON_MAX_LENGTH,
+  reasonCount,
   reasonLabel,
   reviewPrompt,
   SCAN_UNAVAILABLE_HINT,
   seatLine,
 } from '@/lib/paper-signing/screen-texts';
+import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import type { ConfirmationView } from './api';
 import type { AnswerError, Review, ScreenHandlers, ScreenState } from './screen-types';
 
@@ -37,14 +42,17 @@ import type { AnswerError, Review, ScreenHandlers, ScreenState } from './screen-
 // 和 ConfirmScreen.tsx（Ant Design）同一組畫面：吃同一份 ScreenState 與 ScreenHandlers，狀態轉移用 state.ts 的 confirmReducer，句子、順序與標籤同一份（screen-texts.ts）。
 // 這個檔案只畫畫面，不呼叫 API，也不持有狀態。
 // 畫面只有五種：載入、有效、無效、送出後、錯誤。
-// 手機優先：單欄，點擊目標至少 44 px（按鈕 h-11，核取方塊整列，掃描檔連結）。一頁一個主角：「這是我簽的契約」是主要按鈕，另一個是次要。
+// 手機優先：單欄，點擊目標至少 44 px（按鈕 min-h-11，核取方塊整列，掃描檔連結）。一頁一個主角：「這是我簽的契約」是主要按鈕，另一個是次要。
 // 欄位有標籤；錯誤訊息用 aria-describedby 關聯到按鈕與欄位；換步驟時焦點移到新標題；只用鍵盤能走完。
 // 不顯示：物件是否在平台、合約或物件的編號、別的對方的資料、連結的期限。
 // 用詞：用「確認」，不用「電子簽署」，不宣稱確認有電子簽章的效力（ADR-0032 決議 3）。
 
 const ACK_ID = 'paper-confirm-acknowledge';
+// 核取方塊是 <button role="checkbox">，axe 的 button-name 認不得外層 <label> 給的名稱：用 aria-labelledby 指到標題文字
+const ACK_TITLE_ID = 'paper-confirm-acknowledge-title';
 const GATE_HINT_ID = 'paper-confirm-gate-hint';
 const REASON_ID = 'paper-confirm-reason';
+const REASON_COUNT_ID = 'paper-confirm-reason-count';
 const ERROR_ID = 'paper-confirm-error';
 
 /** 長的公司名、姓名、地址與文件名稱在窄螢幕換行，不撐出橫向捲動。 */
@@ -60,9 +68,9 @@ function ContractSummary({ view }: { view: ConfirmationView }) {
     { key: 'signed', label: CONFIRM_TEXT.signedOnLabel, value: formatSignedOn(view.signed_on) },
   ];
   return (
-    <dl className="flex flex-col divide-y rounded-xl border text-sm">
+    <dl className="flex flex-col rounded-xl border text-sm">
       {rows.map((row) => (
-        <div key={row.key} className="flex min-w-0 flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
+        <div key={row.key} className="flex min-w-0 flex-col gap-0.5 border-b px-4 py-2.5 last:border-b-0 sm:flex-row sm:gap-4">
           <dt className="shrink-0 text-muted-foreground sm:w-28">{row.label}</dt>
           <dd className={WRAP}>{row.value}</dd>
         </div>
@@ -79,7 +87,7 @@ function AnswerErrorAlert({ error, onReload }: { error: AnswerError; onReload: (
       {error.kind === 'stale' && (
         <AlertDescription>
           <Button type="button" variant="outline" className={TOUCH_TARGET} onClick={onReload}>
-            {CONFIRM_TEXT.reload}
+            {FRAME_TEXT.reload}
           </Button>
         </AlertDescription>
       )}
@@ -89,10 +97,24 @@ function AnswerErrorAlert({ error, onReload }: { error: AnswerError; onReload: (
 
 function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; review: Review; handlers: ScreenHandlers }) {
   const confirming = review.answer === 'confirmed';
-  // 送出失敗時，錯誤訊息關聯到送出鈕（和否認的原因欄）
+  // 送出失敗時，錯誤訊息只關聯到送出鈕。原因欄本身沒有錯，不指向錯誤（frontend-guidance F12）
   const describedBy = review.error ? ERROR_ID : undefined;
+  const submitRef = useRef<HTMLButtonElement>(null);
+  // 送出失敗（可以再按一次）後，焦點回到送出鈕：送出中按鈕停用，焦點會掉到頁面最上面。鍵盤使用者可以直接再送一次
+  const retry = review.error?.kind === 'retry' ? review.error : null;
+  useEffect(() => {
+    if (retry) submitRef.current?.focus();
+  }, [retry]);
   return (
-    <div className="flex flex-col gap-4">
+    // 送出用原生的送出按鈕（F14）。原因欄是多行輸入，Enter 是換行，不會送出
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        handlers.onSubmit();
+      }}
+    >
       <h2 className="text-base font-medium" tabIndex={-1} ref={focusOnMount}>
         {CONFIRM_TEXT.reviewTitle}
       </h2>
@@ -109,22 +131,18 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
             maxLength={REASON_MAX_LENGTH}
             value={review.reason}
             disabled={review.submitting}
-            aria-describedby={describedBy}
+            aria-describedby={REASON_COUNT_ID}
             onChange={(event) => handlers.onReason(event.target.value)}
           />
+          {/* 字數和現行頁相同（「0 / 200」），用 aria-describedby 關聯到原因欄 */}
+          <FieldDescription id={REASON_COUNT_ID} className="text-right">
+            {reasonCount(review.reason)}
+          </FieldDescription>
         </Field>
       )}
       {review.error && <AnswerErrorAlert error={review.error} onReload={handlers.onReload} />}
       <div className="flex flex-col gap-2">
-        <Button
-          type="button"
-          size="lg"
-          className={`${TOUCH_TARGET} w-full`}
-          disabled={review.submitting}
-          aria-busy={review.submitting || undefined}
-          aria-describedby={describedBy}
-          onClick={handlers.onSubmit}
-        >
+        <Button ref={submitRef} type="submit" size="lg" className={`${TOUCH_TARGET} w-full`} disabled={review.submitting} aria-busy={review.submitting || undefined} aria-describedby={describedBy}>
           {review.submitting && <BusyIcon />}
           {confirming ? CONFIRM_TEXT.submitConfirm : CONFIRM_TEXT.submitDecline}
         </Button>
@@ -132,7 +150,7 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
           {CONFIRM_TEXT.back}
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -199,8 +217,8 @@ function ReadyScreen({
             {/* 整列都是標籤：點文字也能勾選，點擊區至少 44 px 高 */}
             <FieldLabel htmlFor={ACK_ID} className="min-h-11">
               <Field orientation="horizontal" className="items-center">
-                <Checkbox id={ACK_ID} name="acknowledge" checked={acknowledged} disabled={review !== null} onCheckedChange={(checked) => handlers.onAcknowledge(checked === true)} />
-                <FieldTitle>{ACKNOWLEDGE_LABEL}</FieldTitle>
+                <Checkbox id={ACK_ID} name="acknowledge" aria-labelledby={ACK_TITLE_ID} checked={acknowledged} disabled={review !== null} onCheckedChange={(checked) => handlers.onAcknowledge(checked === true)} />
+                <FieldTitle id={ACK_TITLE_ID}>{ACKNOWLEDGE_LABEL}</FieldTitle>
               </Field>
             </FieldLabel>
           </section>

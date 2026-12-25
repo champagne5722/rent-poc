@@ -457,10 +457,10 @@ test('合併前的量測（#1387）：涵蓋清單的每一頁，各用它的預
   const names = namesTakenFromAcceptance();
   for (const name of ['PAGES', 'loadExpected', 'loadOfficialExpected', 'visitPage', 'switchBackToLinear', 'openOverview', 'switchTheme']) assert.ok(names.includes(name), `E2E 檔沒有取用 ${name}`);
   assert.doesNotMatch(E2E_MEASURE, /PAGES\.filter\(/, '清單不得篩掉任何一頁');
-  assert.match(E2E_MEASURE, /spec\.official\s*\?\s*officialExpected\s*:\s*expected/, '官方外框的頁與其餘的頁，各用自己的預期值（和 demo-acceptance.mjs 相同）');
+  assert.match(E2E_MEASURE, /spec\.official \|\| spec\.standalone\s*\?\s*officialExpected\s*:\s*expected/, '官方外框的頁與其餘的頁，各用自己的預期值（和 demo-acceptance.mjs 相同）');
   assert.match(E2E_MEASURE, /await switchBackToLinear\(/, '同一個測試要跑完最後一步');
   const demo = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8');
-  assert.match(demo, /spec\.official \? DS_OFFICIAL_EXPECTED : DS_EXPECTED/, '部署後驗收選預期值的寫法改了，E2E 檔要跟著改');
+  assert.match(demo, /spec\.official \|\| spec\.standalone \? DS_OFFICIAL_EXPECTED : DS_EXPECTED/, '部署後驗收選預期值的寫法改了，E2E 檔要跟著改');
 });
 
 /** 元件檔裡 `function 名稱(` 到下一個頂層 `}` 的內容。用內容找，不用行號：元件檔多一行或少一行，結果不變。 */
@@ -550,12 +550,23 @@ test('紙本簽署確認頁登記成 standalone：不是官方外框，不量頁
   assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/PrototypeTemplate.tsx'), 'utf8'), /data-slot="prototype-standalone"/);
 });
 
-test('standaloneProblems：標示、後台外框、橫向捲動、h1 數量、點擊目標，每一項不符都報', () => {
-  const good = { banner: true, backoffice: false, overflow: false, h1: 1, targets: [{ name: '這是我簽的契約', height: 44 }, { name: '勾選', height: 48 }] };
-  assert.deepEqual(standaloneProblems(good), []);
-  assert.match(standaloneProblems({ ...good, banner: false }).join(), /原型，假資料/);
-  assert.match(standaloneProblems({ ...good, backoffice: true }).join(), /側欄或頁首/);
-  assert.match(standaloneProblems({ ...good, overflow: true }).join(), /橫向捲動/);
-  assert.match(standaloneProblems({ ...good, h1: 0 }).join(), /h1 有 0 個/);
-  assert.match(standaloneProblems({ ...good, targets: [{ name: '小按鈕', height: 43 }] }).join(), /「小按鈕」高 43px/);
+test('standaloneProblems：標示、後台外框、橫向捲動、h1 數量、點擊目標、內文字級與文字色，每一項不符都報', () => {
+  const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
+  const good = { bodySize: 14, bodyColor: 'oklch(0.145 0 0)', banner: true, backoffice: false, overflow: false, h1: 1, targets: [{ name: '這是我簽的契約', height: 44 }, { name: '勾選', height: 48 }] };
+  assert.deepEqual(standaloneProblems(good, official), []);
+  assert.match(standaloneProblems({ ...good, banner: false }, official).join(), /原型，假資料/);
+  assert.match(standaloneProblems({ ...good, backoffice: true }, official).join(), /側欄或頁首/);
+  assert.match(standaloneProblems({ ...good, overflow: true }, official).join(), /橫向捲動/);
+  assert.match(standaloneProblems({ ...good, h1: 0 }, official).join(), /h1 有 0 個/);
+  assert.match(standaloneProblems({ ...good, targets: [{ name: '小按鈕', height: 43 }] }, official).join(), /「小按鈕」高 43px/);
+  assert.match(standaloneProblems({ ...good, bodySize: 16 }, official).join(), /內文字級 16px，應為 14px/);
+  assert.match(standaloneProblems({ ...good, bodySize: null }, official).join(), /量不到內文/);
+  assert.match(standaloneProblems({ ...good, bodyColor: 'lab(50 0 0)' }, official).join(), /文字主色/);
+});
+
+test('沒有後台外框的整頁必須帶預期值才能量；驗收與合併前量測都對它用官方外框的預期值', async () => {
+  const spec = PAGES.find((p) => p.standalone);
+  await assert.rejects(visitPage(fakePage(), spec, {}), /預期值/);
+  assert.match(readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8'), /spec\.official \|\| spec\.standalone \? DS_OFFICIAL_EXPECTED/);
+  assert.match(readFileSync(join(ROOT, 'e2e/flows/design-system-acceptance-measure.e2e.ts'), 'utf8'), /spec\.official \|\| spec\.standalone \? officialExpected/);
 });

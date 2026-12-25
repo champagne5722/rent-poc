@@ -6,18 +6,18 @@ import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/reui/official/ui/card';
 import { Skeleton } from '@/components/reui/official/ui/skeleton';
-import { FRAME_TEXT } from '@/lib/paper-signing/screen-texts';
+import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 
 // 公開確認頁的外殼與固定畫面，官方元件的版本（#1537，ADR-0121 決議 3）。只畫畫面，不呼叫 API，也不持有狀態。
 // 和 PublicScreens.tsx（Ant Design）同一組畫面、同一份文字（src/lib/paper-signing/screen-texts.ts）：載入、連結無法使用、暫時無法開啟、送出後。
-// 對方用手機：單欄，寬螢幕時置中並限制寬度；按鈕至少 44 px 高（h-11）。
+// 對方用手機：單欄，寬螢幕時置中並限制寬度；按鈕至少 44 px 高（min-h-11，不用固定高度：A3、C9）。
 // 根節點帶 data-official：官方設定的顏色、字型與根字級由 theme-official.css 套上。
 
 /** 元素掛上畫面時，把焦點移進去。步驟換畫面後，讀螢幕的人與鍵盤使用者才會從新內容開始。 */
 export const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
 /** 對方用手機：按鈕至少 44 px 高。 */
-export const TOUCH_TARGET = 'h-11';
+export const TOUCH_TARGET = 'min-h-11';
 
 /** embedded：嵌在別的頁面裡（展示站的原型），不撐滿整個視窗的高度。 */
 export function OfficialFrame({ children, embedded = false }: { children: ReactNode; embedded?: boolean }) {

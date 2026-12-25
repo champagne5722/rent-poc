@@ -36,7 +36,8 @@ import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prot
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
 import { SIGNATURE_EDITOR_SITUATIONS } from '@/lib/design-system/prototype-signature-editor';
 import { PAPER_CONFIRM_SITUATIONS, PAPER_CONFIRM_USER_DATA } from '@/lib/design-system/prototype-paper-confirm';
-import { CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DECLINE_BUTTON_LABEL, DONE_TITLES, FRAME_TEXT, gateHint, reasonLabel, reviewPrompt } from '@/lib/paper-signing/screen-texts';
+import { CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DECLINE_BUTTON_LABEL, DONE_TITLES, gateHint, reasonLabel, reviewPrompt } from '@/lib/paper-signing/screen-texts';
+import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import { PAPER_NOTICE_STALE_MESSAGE, PAPER_PROCESSING_FAILED_MESSAGE } from '@/lib/paper-signing/texts';
 import { OWNER_VIEW_PHASES, OWNER_VIEW_SITUATIONS, OWNER_VIEW_WAYS, ownerViewHref, ownerViewParams, ownerViewPrototype, type OwnerViewParams } from '@/lib/design-system/prototype-owner-view';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
@@ -411,7 +412,6 @@ const PAPER_CONFIRM_EXTRA = [
   CONFIRM_TEXT.submitConfirm,
   CONFIRM_TEXT.submitDecline,
   CONFIRM_TEXT.back,
-  CONFIRM_TEXT.reload,
   reviewPrompt('confirmed'),
   reviewPrompt('declined'),
   reasonLabel(),
@@ -549,6 +549,8 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/prototype-pending.ts',
   'src/lib/design-system/prototype-signature-editor.ts',
   'src/lib/design-system/prototype-paper-confirm.ts',
+  // 公開連結頁三頁共用的外殼文字（#1537）
+  'src/lib/public-confirm/frame-texts.ts',
   // 簽名框編輯器（#1536）：合約編輯頁用的同一個元件，字寫在元件檔
   'src/components/signature-editor/SignatureEditor.tsx',
   'src/components/signature-editor/EditorPages.tsx',
