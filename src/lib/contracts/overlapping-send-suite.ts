@@ -206,9 +206,11 @@ export function createSendKit(db: OverlappingSendDatabase, dataDir: string) {
   return { run, newOrg, newProperty, newDraft, send, stateOf, checkMessage, refusedMessage, expectNotStarted, withShortTimeLimit, waitUntilFree, interrupt, holdCount };
 }
 
-/** 正在等鎖的連線數。 */
-export const lockWaiters = async (owner: OverlappingSendDatabase['owner']): Promise<number> =>
-  (await owner<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`))[0].n;
+/** 正在等鎖的連線數。先清掉快取：在交易裡重複查時，PostgreSQL 沿用第一次的連線清單，看不到後來才開的連線。 */
+export async function lockWaiters(owner: OverlappingSendDatabase['owner']): Promise<number> {
+  await owner('SELECT pg_stat_clear_snapshot()');
+  return (await owner<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`))[0].n;
+}
 
 export type SendKit = ReturnType<typeof createSendKit>;
 

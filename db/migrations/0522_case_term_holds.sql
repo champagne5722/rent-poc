@@ -22,8 +22,9 @@
 -- 1. 送簽處理中的時限
 --
 -- 和 src/lib/signing-module/outbox.ts 的 OUTBOX_STALE_MS 相同，由 overlapping-send-suite.ts 比對。改一邊必須改另一邊。
+-- 用 STABLE，不用 IMMUTABLE：IMMUTABLE 的結果會當成常數留在既有連線的執行計畫裡，之後的 migration 改時限時，那些連線仍用舊的。
 CREATE FUNCTION org.sending_time_limit() RETURNS interval
-LANGUAGE sql IMMUTABLE
+LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT interval '10 minutes'
