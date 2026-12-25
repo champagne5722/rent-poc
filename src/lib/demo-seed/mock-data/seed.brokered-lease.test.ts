@@ -5,7 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyChain } from '../../audit';
 import { parseObjectKey } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../../pg/database';
+import { tapQueries } from '../../pg/driver-test-kit';
+import { pgliteDriver } from '../../pg/drivers';
+import type { TxDriver } from '../../pg/executor';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { CaseRec, LeaseCase } from './cases';
 import type { CaseCode, OrgCode } from './codes';
@@ -34,6 +37,21 @@ let first: SeedStepResult[];
 let second: SeedStepResult[];
 let writesFirst: Record<string, number>;
 let writesSecond: Record<string, number>;
+/** 種子寫席位的每一個交易，寫席位之前鎖合約的查詢，依序。 */
+const seatWriteLocks: string[][] = [];
+
+const recordSeatWriteLocks = (driver: TxDriver): TxDriver =>
+  tapQueries(driver, () => {
+    const locks: string[] = [];
+    let recorded = false;
+    return (sql) => {
+      if (/FROM org\.contracts/.test(sql) && /FOR UPDATE/.test(sql) && !recorded) locks.push(sql);
+      if (!recorded && /DELETE FROM org\.case_members/.test(sql) && /slot IS NOT NULL/.test(sql)) {
+        recorded = true;
+        seatWriteLocks.push(locks);
+      }
+    };
+  });
 
 const recOf = <T extends CaseRec = CaseRec>(code: string) => (ctx.data.cases as readonly CaseRec[]).find((c) => c.code === code) as T;
 const inOrg = async <T extends Record<string, unknown>>(code: OrgCode, sql: string, params: unknown[] = []): Promise<T[]> => {
@@ -66,6 +84,7 @@ async function writes(): Promise<Record<string, number>> {
 beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
+  installTxDriver(recordSeatWriteLocks(await kit.asOwner(async (db) => pgliteDriver(db))));
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-brokered-'));
   ctx = createSeedCtx({ now: NOW, store: createLocalFileStore(storeRoot) });
   first = await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
@@ -80,6 +99,12 @@ afterAll(async () => {
 });
 
 describe('不動產說明書與租約（#1206）', () => {
+  // 只鎖自己的那一份再寫席位時，同一件案件有兩份草稿就會和改席位、送簽互等（#1639、#1641）
+  it('種子改席位：先依編號鎖住案件的全部草稿，和改席位的 route、送簽同一個順序', () => {
+    expect(seatWriteLocks.length).toBeGreaterThan(0);
+    for (const locks of seatWriteLocks) expect(locks[0]).toMatch(/ORDER BY c\.id FOR UPDATE OF c/);
+  });
+
   it.each(BROKERED)('%s：說明書由經紀人、出租人、承租人依序簽完，日期照規格，完成之後租約才送簽；租約已生效', async (code) => {
     const spec = recOf<LeaseCase>(code).propertyDisclosure!;
     const signedOn = (role: string) => spec.filter((s) => s.role === role).map((s) => s.signedOn as string).sort().at(-1)!;

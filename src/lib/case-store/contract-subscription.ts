@@ -34,7 +34,7 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, at?: 
   // 先寫案件再鎖的話，同一件案件的兩份合約同時送簽會互等：一邊握有案件等合約，另一邊握有合約等案件
   await lockCase(tx, caseId);
 
-  // 期間取自哪兩個欄位，和暫時佔用（migration 0522 的 registry.hold_case_term）相同，改一邊必須改另一邊（#1639）。
+  // 期間取自哪兩個欄位，和暫時佔用（migration 0522 的 registry.hold_case_term）相同，改一邊必須改另一邊（#1639）。只改一邊時 overlapping-send-suite.ts 的測試會失敗。
   // 期間必須在轉移之前寫（MIL-245）：案件離開草稿之後委託期間凍結，期間不得重疊也在轉移時檢查（0311）
   if (isLeaseFamilyContract(contract)) {
     const { fields } = contract;

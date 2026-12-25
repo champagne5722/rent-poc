@@ -3,7 +3,7 @@ import { Forbidden, forbiddenResponse } from '@/lib/authorize';
 import { withCaseMemberTx, type CaseMemberTx } from '@/lib/case-store';
 import { parseMandatorContact, readMandatorContact, writeMandatorContact } from '@/lib/case-store/mandator-contact';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
-import { contractSendingResponse, isContractSendingError } from '@/lib/contract-sending';
+import { sendingResponseOf } from '@/lib/contract-sending';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { parseMandatorNoticeInput } from '@/lib/mandator-notice-choice';
@@ -32,7 +32,8 @@ async function inMandatorTx(
     return await withCaseMemberTx(rc, { caseId, action }, handler);
   } catch (error) {
     if (error instanceof Forbidden) return forbiddenResponse(error);
-    if (isContractSendingError(error)) return contractSendingResponse();
+    const sending = sendingResponseOf(error);
+    if (sending) return sending;
     throw error;
   }
 }

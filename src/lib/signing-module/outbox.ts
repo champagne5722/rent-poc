@@ -32,7 +32,7 @@ export const OUTBOX_MAX_RETRIES = 5;
 
 /**
  * 認領後超過這段時間沒有結果，視為派送中斷（程序終止、連線中斷）。
- * 資料庫的 org.sending_time_limit()（migration 0522）是同一個數字：送簽處理中不得改草稿、暫時佔用期間都用它。改一邊必須改另一邊，測試會比對。
+ * 資料庫的 org.sending_time_limit()（migration 0522）是同一個數字：送簽處理中不得改草稿、不得換說明書的檔案、暫時佔用期間都用它。改一邊必須改另一邊，測試會比對。
  */
 export const OUTBOX_STALE_MS = 10 * 60 * 1000;
 
