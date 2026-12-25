@@ -34,6 +34,8 @@ import type { Contract, ContractFields, ManagementContractFields } from '../type
 import { evaluateRouting } from '../signature-routing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
+import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
+import { payeeAccountMissing, withPayeeAccount } from './payee-account';
 import { contractPreviewPageMap } from './preview-pdf';
 import { RENEWAL_ASSUMPTIONS, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
 import { getContractCaseId } from './repository';
@@ -109,6 +111,8 @@ export interface SendFacts {
   consentDocument: { status: string } | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
   ownerName: OwnerNameResolution | null;
+  /** 產 PDF 算頁數與附件頁位置用的合約：租金收款帳號放回完整帳號（#1336），和送簽的 PDF 相同。不帶時用 `contract`。只讀用，不得寫回草稿。 */
+  previewContract?: Contract;
   /** 續約契約的事實（#1475）。不是續約案件的租賃契約、其他合約類型是 null 或不帶。 */
   renewal?: RenewalSendFacts | null;
 }
@@ -190,7 +194,7 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
   const ownerName = await resolveContractOwnerName(tx, contract);
   const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, renewal };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
@@ -300,8 +304,12 @@ export async function evaluateContractSend(facts: SendFacts, requested: SigningM
     return { ok: false, blocks: [refusedBlock(400, message, 'type_not_supported')] };
   }
   // 必填欄位依簽署方式：包租契約書範本 v5 起，立約日只有紙本要填（#1315）
-  const missingFor = (signingMethod: SigningMethod | undefined) =>
-    missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
+  // 收款帳號（#1336）：欄位有遮罩而帳號表沒有那一列時，和沒填帳號一樣擋下。送簽前檢查的呼叫端都在主辦組織的交易內讀事實（loadSendFacts），讀得到帳號列
+  const accountMissing = payeeAccountMissing(facts.previewContract ?? contract);
+  const missingFor = (signingMethod: SigningMethod | undefined) => {
+    const missing = missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
+    return accountMissing && !missing.includes(PAYMENT_TERM_LABELS.transferAccount) ? [...missing, PAYMENT_TERM_LABELS.transferAccount] : missing;
+  };
   const method = effectiveSendMethod(contract, requested);
   const pages = await pdfPagesOf(facts, method, missingFor(method ?? 'online'));
   if (method) return evaluateWithMethod(facts, method, now, missingFor(method), pages);
@@ -330,16 +338,17 @@ interface PdfPages {
 
 /**
  * 附件頁的檢查與簽名框頁碼的檢查看同一份 PDF，所以只產一次（#1536）。兩項都不必檢查時不產。
+ * 印完整的收款帳號（previewContract，#1336），和送簽的 PDF 相同，頁數與附件頁的位置才對得上。
  * 簽名框只給線上簽署用，紙本不查頁碼。還沒選簽署方式時用線上的版面，和簽署區域編輯器看的預覽相同。
  * 欄位還沒填完時 PDF 可能產不出來，那時跳過這兩項檢查（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
  */
-async function pdfPagesOf({ contract, mandateItems }: SendFacts, method: SigningMethod | null, missing: string[]): Promise<PdfPages> {
+async function pdfPagesOf({ contract, previewContract, mandateItems }: SendFacts, method: SigningMethod | null, missing: string[]): Promise<PdfPages> {
   const checksAnnex = needsStatusAnnexPages(contract);
   const checksFields = method !== 'paper' && (contract.signature_fields ?? []).length > 0;
   const unknown: PdfPages = { annex: undefined, fieldPages: null };
   if (!checksAnnex && !checksFields) return unknown;
   try {
-    const pages = await contractPreviewPageMap({ ...contract, signing_method: method ?? 'online' }, mandateItems ?? []);
+    const pages = await contractPreviewPageMap({ ...(previewContract ?? contract), signing_method: method ?? 'online' }, mandateItems ?? []);
     if (!pages) return unknown;
     return { annex: checksAnnex ? pages : undefined, fieldPages: checksFields ? pages.pageCount : null };
   } catch (e) {
