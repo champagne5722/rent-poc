@@ -6,7 +6,7 @@ import { LEASE_TEMPLATE_V7, bindTemplate } from './clause-library';
 import { contractPdfRenderer } from './contract-pdf';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from './lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from './lease-notice/fixtures';
-import { LAYOUT_DIAGRAM_PAGE_TITLE, layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
+import { LAYOUT_DIAGRAM_PAGE_TITLE, layoutDiagramCaption, layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
 import { pageText, readPdfItems, squash } from './pdf-text-kit';
 import type { LeaseContractFields } from './types';
 
@@ -91,6 +91,22 @@ describe('位置格局示意圖頁', () => {
     expect(image).toMatchObject({ count: 1, width: 1200, height: 800 });
     // 直的圖也放得進同一頁，頁數不變
     expect((await render(WITH_DIAGRAM, await JPEG(500, 3000))).pages.pageCount).toBe(pages.pageCount);
+  });
+
+  it('物件沒有門牌：和第二條同一個判斷，印房屋稅籍編號，不印物件的地址', async () => {
+    const noDoor = { ...WITH_DIAGRAM, premises: { noDoorplate: true, houseTaxNo: '12345678' } } as LeaseContractFields;
+    const { pdf, pages } = await render(noDoor, await JPEG(600, 400));
+    const texts = await textsOf(pdf);
+    const last = texts[pages.pageCount - 1];
+    expect(last).toContain(squash('房屋稅籍編號：12345678'));
+    expect(last).not.toContain(squash('臺北市（示範）信義區測試路 1 號 5 樓'));
+    expect(last).not.toContain('門牌');
+    // 第二條也是同一個判斷：門牌留空、房屋稅籍編號填值
+    const clause = texts.join('');
+    expect(clause).toContain(squash('1、門牌：＿＿＿'));
+    expect(clause).toContain(squash('房屋稅籍編號：12345678'));
+    // 沒填編號時印底線
+    expect(layoutDiagramCaption({ ...noDoor, premises: { noDoorplate: true } } as LeaseContractFields)).toContain('房屋稅籍編號：＿＿＿＿＿＿');
   });
 
   it('室號的租賃範圍照條文的寫法', async () => {

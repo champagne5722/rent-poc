@@ -92,7 +92,13 @@ const filled = (v: unknown): boolean => typeof v === 'string' && v.trim() !== ''
  * 檔案讀不讀得到不在這裡判斷：預覽與送簽產出 PDF 時讀檔，讀不到或內容不符就停止（src/lib/lease-premises/layout-diagram.ts）。
  */
 export function hasLayoutDiagram(fields: Pick<LeaseContractFields, 'layoutDiagramId'>): boolean {
-  return typeof fields.layoutDiagramId === 'string' && fields.layoutDiagramId !== '';
+  return layoutDiagramIdOf(fields) !== undefined;
+}
+
+/** 契約引用的位置格局示意圖編號：非空字串才算，其餘（沒有這個鍵、空字串、不是文字）都是沒有。「有沒有圖」的判斷只寫在這裡。 */
+export function layoutDiagramIdOf(fields: object): string | undefined {
+  const id = (fields as { layoutDiagramId?: unknown }).layoutDiagramId;
+  return typeof id === 'string' && id !== '' ? id : undefined;
 }
 
 /**
