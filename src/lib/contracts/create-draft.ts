@@ -33,13 +33,16 @@ import { loadManagementPlatformData } from '../management-platform';
 import { annexMovables } from '../movables';
 import { canCreateCase, PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '../ownership/gate';
 import { getOwnershipGate } from '../ownership/repository';
-import { withRightsScope } from '../ownership/consent-facts';
+import { requestRightsScopeOf, withRightsScope } from '../ownership/consent-facts';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { premisesProfileOf } from '../lease-premises/terms';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
 import { withPremisesMark } from '../premises-mark/contract-draft';
-import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
+import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, MasterLeaseContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
+import { coveringMasterLeaseOf } from './covering-master-lease';
 import { managedLessorContactOf } from './managed-lessor-contact';
 import { createContract, getContract } from './repository';
 import { preparePayeeCopy, type PayeeCopy } from './payee-account';
@@ -124,11 +127,11 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   const type = contractTypeForNewCase(caseKind);
   // 主辦的角色由關係決定（#855 丙段）：靠申請持有是業者，自己的物件是屋主
   const hostRole = await hostRoleOn(tx, property.rental_unit_id);
+  // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
+  // createCaseFromProperty 在寫入前擋下，回應與申請不存在相同
+  const sourceRequestId = caseKind === 'master_lease' && isUlid(input.requestId) ? input.requestId : null;
   let caseId: string;
   try {
-    // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
-    // createCaseFromProperty 在寫入前擋下，回應與申請不存在相同
-    const sourceRequestId = caseKind === 'master_lease' && isUlid(input.requestId) ? input.requestId : null;
     caseId = await createCaseFromProperty(
       tx,
       { orgId: actor.orgId, hostRole, lessorPartyId: input.renewal?.lessorPartyId ?? actor.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiryId as string) : null },
@@ -161,11 +164,23 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
     if (!lessor) throw new Error('包租案件已建立，但找不到出租人成員');
     fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
+    // 範本 v6 起印專有部分權利範圍（#1317）：出租人是送出來源申請的屋主，取他在這份申請上的應有部分。沒有時不帶，契約印空格
+    if (premisesProfileOf(type, fields) && sourceRequestId) {
+      const rightsScope = await requestRightsScopeOf(tx, sourceRequestId, property.rental_unit_id);
+      if (rightsScope) fields = { ...(fields as MasterLeaseContractFields), rightsScope };
+    }
   } else if (caseKind === 'sublease') {
     // 轉租期間不得逾包租期間：把已簽完的包租合約的租期帶入轉租合約，之後使用者不能改（PUT 合約時鎖住）
     const masterLease = await findCoveringMasterLeaseCase(tx, property.rental_unit_id);
     if (masterLease?.leaseStart && masterLease.leaseEnd) {
       fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
+    }
+    // 範本 v5 起印專有部分權利範圍（#1317）：取涵蓋這個單位、已簽完的包租契約。
+    // 包租 v5 以下沒有這一格，欄位裡殘留的值沒有經過伺服器檢查，不帶。他項權利、查封與租賃範圍每份契約重新確認，也不帶
+    if (premisesProfileOf(type, fields)) {
+      const signed = await coveringMasterLeaseOf(tx, property.rental_unit_id);
+      const rightsScope = signed && usesAgreedTerms('master_lease', signed) ? signed.rightsScope : undefined;
+      if (rightsScope) fields = { ...(fields as SubleaseContractFields), rightsScope };
     }
     // 範本 v5 起的附件三（#1319）：帶入包租合約附件三已填的設備、數量與點交狀態，業者能改。責任由轉租雙方另外約定，留空
     if (usesOperatorRepairAnnex(fields)) {

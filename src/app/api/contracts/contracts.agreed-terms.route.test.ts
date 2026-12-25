@@ -5,6 +5,7 @@ import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/ca
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_NOTICE_TERMS, FILLED_MASTER_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
+import { FILLED_PREMISES_FIELDS } from '@/lib/lease-premises/fixtures';
 import { FAKE_ACCOUNT, FILLED_MASTER_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
 import { FILLED_MASTER_ANNEXES, FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '@/lib/master-lease-annex/filled.fixture';
@@ -172,7 +173,7 @@ async function fillDraft(type: Type, id: string, paymentTerms: Record<string, un
         };
   const res = await putContract(
     req('PUT', {
-      fields: { startDate: '2027-02-01', endDate: '2028-01-31', rent: 30000, deposit: 60000, payDay: 5, ...own, paymentTerms },
+      fields: { startDate: '2027-02-01', endDate: '2028-01-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_PREMISES_FIELDS, ...own, paymentTerms },
       signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
@@ -195,7 +196,9 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
     expect(res.status).toBe(200);
-    const text = squash((await readPdfItems(new Uint8Array(send.mock.calls[0][1].pdf))).map(pageText).join('\n'));
+    const text = squash((await readPdfItems(new Uint8Array(send.mock.calls[0][1].pdf))).map(pageText).join('\n'))
+      // 換頁時頁尾會落在句子中間
+      .replace(/住宅(?:包租|轉租)契約書範本v\d+未經法務審閱，不得用於正式簽約/g, '');
     send.mockRestore();
     expect(text).toContain(squash(`■轉帳繳付：金融機構：測試銀行信義分行，戶名：王大明，帳號：${FAKE_ACCOUNT}。`));
     expect(text).toContain(squash('並於每■月□期5日前支付'));

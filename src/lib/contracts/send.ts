@@ -17,7 +17,6 @@ import { contractSubject } from '../signing-module';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
-import type { LeaseContractFields } from '../types';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
 import { compareDraftContent, ContractContentChanged, readContentKey } from './send-content';
 import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
@@ -108,7 +107,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   // 讀不到或內容不符時在這裡停止：還沒寫任何東西，也不呼叫簽署服務商，不送出沒有圖的一頁
   let layoutDiagram: LayoutDiagramPrint | undefined;
   try {
-    const row = printed.contract_type === 'lease' ? await inOrg((tx) => layoutDiagramToPrint(tx, printed.fields as LeaseContractFields)) : undefined;
+    const row = await inOrg((tx) => layoutDiagramToPrint(tx, printed.contract_type, printed.fields));
     layoutDiagram = await loadLayoutDiagramPrint(getFileStore('general'), row);
   } catch (error) {
     if (error instanceof LayoutDiagramUnreadableError) return { kind: 'refused', status: 409, message: error.message, extra: { code: 'layout_diagram_unreadable' } };

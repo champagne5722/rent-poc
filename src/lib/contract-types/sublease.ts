@@ -19,6 +19,7 @@ import {
   leaseFamilyListSummary,
   leaseFamilyMissingFields,
   leaseFamilyParty,
+  leaseFamilyPremisesIssues,
   leaseFamilyWithParty,
   operatorRepresentativeIssues,
 } from './lease-family';
@@ -51,7 +52,8 @@ function missingSubleaseFields(f: SubleaseContractFields): string[] {
   const missing = leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
   if (subleaseMailingAddressMissing(f)) missing.push(SUBLEASE_MAILING_ADDRESS_LABEL);
   missing.push(...masterLeaseTermIssues(f));
-  // 範本 v5 起的租金支付、費用負擔與雙方約定事項（#1316）
+  // 範本 v5 起的租賃標的（#1317），與租金支付、費用負擔、雙方約定事項（#1316）
+  missing.push(...leaseFamilyPremisesIssues('sublease', f));
   missing.push(...agreedTermIssues('sublease', f));
   // 現況確認附件必附時，附件沒填完列入缺漏（MIL-71）
   if (statusAnnexRequired(f.routing, 'sublease', f)) missing.push(...statusAnnexIssues(f.statusAnnex));

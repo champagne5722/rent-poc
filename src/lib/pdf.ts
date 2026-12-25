@@ -445,7 +445,7 @@ export async function generateContractPdfWithPages(
   }
 
   // 位置格局示意圖（#1337）：出租一部分時印在整份 PDF 的最後一頁，頁碼地圖不必記，簽名頁與附件頁的頁碼都在它前面
-  if (layoutDiagramPageRequired(fields)) await drawLayoutDiagramPage(w, fields, attachments.layoutDiagram);
+  if (layoutDiagramPageRequired('lease', fields)) await drawLayoutDiagramPage(w, fields, attachments.layoutDiagram);
 
   const pdf = await w.doc.save();
   return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage, ...(leaseAnnexes ?? {}) } };

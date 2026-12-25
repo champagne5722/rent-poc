@@ -4,12 +4,12 @@
 import { ANNEX_TITLE_GAP_AFTER, ANNEX_TITLE_SIZE, BODY_SIZE, MARGIN, PAGE_W } from './pdf-layout';
 import type { Writer } from './pdf';
 import { LAYOUT_DIAGRAM_PAGE_TITLE, LayoutDiagramMissingError, layoutDiagramCaption, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
-import type { LeaseContractFields } from './types';
+import type { PremisesClauseFields } from './lease-notice/premises-clause';
 
 /** 圖與說明之間留的空白。 */
 const IMAGE_GAP = 10;
 
-export async function drawLayoutDiagramPage(w: Writer, fields: LeaseContractFields, diagram: LayoutDiagramPrint | undefined): Promise<void> {
+export async function drawLayoutDiagramPage(w: Writer, fields: PremisesClauseFields, diagram: LayoutDiagramPrint | undefined): Promise<void> {
   // 沒有圖就停止：寧可讓預覽與送簽失敗，也不印出沒有圖的一頁
   if (diagram === undefined) throw new LayoutDiagramMissingError();
   w.addPage();

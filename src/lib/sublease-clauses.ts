@@ -51,6 +51,7 @@ import {
   taxParagraphs,
 } from './lease-family-agreed-clauses';
 import { usesAgreedTerms } from './lease-notice/agreed-terms';
+import { LEASE_FAMILY_PREMISES_WORDING, premisesClause } from './lease-notice/premises-clause';
 import { OPERATOR_REPAIR_ANNEX_NUMBER, OPERATOR_REPAIR_ANNEX_TITLE, usesOperatorRepairAnnex } from './master-lease-annex/operator-repair';
 import { partyLabels } from './labels';
 import {
@@ -139,6 +140,7 @@ function masterLeaseTermText(f: SubleaseContractFields): string {
 
 function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | undefined): ClauseSpec[] {
   const t: ResolvedLeaseFamilyTerms = resolveLeaseFamilyTerms(f.terms);
+  // v4 以下的租賃範圍。v5 起讀 `premisesTerms`（#1317）
   const scopeText = t.scope === 'whole' ? '全部' : `一部：${blank(t.scopeNote)}`;
   const notarized = t.notarization === 'agreed';
   // 範本 v5 起，下列條文由雙方選，不讀上面的 `terms` 與預設值（#1316）
@@ -158,7 +160,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     // 2
     {
       title: '租賃標的',
-      body: items([
+      body: agreed ? premisesClause(f, LEASE_FAMILY_PREMISES_WORDING) : items([
         `租賃住宅標示：${propertyMarkText(f)}。土地與建物登記資料（基地坐落、建號、權利範圍、面積）、車位、有無設定他項權利、有無查封登記：${blank(t.titleNote)}。`,
         `租賃範圍：租賃住宅${scopeText}。`,
         `租賃附屬設備：${equipmentText(f)}租賃標的之現況，詳如後附租賃標的現況確認書（附件一）。`,

@@ -27,10 +27,14 @@ const FILLED: PremisesIssueInput = {
 };
 const issues = (input: Partial<PremisesIssueInput>) => premisesIssues({ ...FILLED, ...input });
 
-describe('premisesProfileOf：哪些合約類型收這一組欄位', () => {
-  it('只有住宅租賃收；包租與轉租等 #1317 接上', () => {
-    expect(premisesProfileOf('lease')).toBe(LEASE_PREMISES_PROFILE);
-    for (const type of ['master_lease', 'sublease', 'management', 'letting_mandate'] as const) expect(premisesProfileOf(type)).toBeNull();
+describe('premisesProfileOf：哪些合約收這一組欄位', () => {
+  it('住宅租賃每個版本都收；包租 v6、轉租 v5 起收（公告的點次各自不同），更早的版本與其他類型不收', () => {
+    for (const templateVersion of [undefined, 1, 6, 7]) expect(premisesProfileOf('lease', { templateVersion })).toBe(LEASE_PREMISES_PROFILE);
+    expect(premisesProfileOf('master_lease', { templateVersion: 6 })).toEqual({ premisesPoint: 1, noticePoint: 20 });
+    expect(premisesProfileOf('sublease', { templateVersion: 5 })).toEqual({ premisesPoint: 2, noticePoint: 21 });
+    for (const templateVersion of [undefined, 1, 5]) expect(premisesProfileOf('master_lease', { templateVersion })).toBeNull();
+    for (const templateVersion of [undefined, 1, 4]) expect(premisesProfileOf('sublease', { templateVersion })).toBeNull();
+    for (const type of ['management', 'letting_mandate'] as const) expect(premisesProfileOf(type, { templateVersion: 9 })).toBeNull();
   });
 });
 

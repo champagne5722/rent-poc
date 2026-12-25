@@ -118,17 +118,24 @@ export async function loadCoOwnerConsentFactsForUnit(tx: OrgTx, rentalUnitId: st
 export async function practiceRightsScopeOf(tx: OrgTx, rentalUnitId: string): Promise<RightsScope | undefined> {
   for (const grant of await listRequestGrants(tx, rentalUnitId)) {
     if (grant.kind !== 'management') continue;
-    const marks = (
-      await tx.query<UnitMarkRow>(
-        'SELECT rental_unit_id, building_no, rights_kind, share_num::text AS share_num, share_den::text AS share_den FROM registry.request_unit_marks($1)',
-        [grant.requestId],
-      )
-    ).rows;
-    const mark = marks.find((m) => m.rental_unit_id === rentalUnitId);
-    const scope = mark ? marksRightsScopeOf(mark) : undefined;
+    const scope = await requestRightsScopeOf(tx, grant.requestId, rentalUnitId);
     if (scope) return scope;
   }
   return undefined;
+}
+
+/**
+ * 一份申請上，屋主對這個租賃單位的權利範圍。只回屋主自己的應有部分。
+ * 包租契約書 v6 的草稿用它讀這個案件的來源申請（#1317）：包租契約的出租人就是送出申請的屋主。
+ * 申請不是呼叫者組織的、已經無效、不含這個單位，或沒有所有權部時回 undefined。
+ */
+export async function requestRightsScopeOf(tx: OrgTx, requestId: string, rentalUnitId: string): Promise<RightsScope | undefined> {
+  const { rows } = await tx.query<UnitMarkRow>(
+    'SELECT rental_unit_id, building_no, rights_kind, share_num::text AS share_num, share_den::text AS share_den FROM registry.request_unit_marks($1)',
+    [requestId],
+  );
+  const mark = rows.find((m) => m.rental_unit_id === rentalUnitId);
+  return mark ? marksRightsScopeOf(mark) : undefined;
 }
 
 /**
@@ -136,7 +143,8 @@ export async function practiceRightsScopeOf(tx: OrgTx, rentalUnitId: string): Pr
  * 出面簽約的組織取自呼叫者，值由伺服器端從最新核對的所有權部算出，不接受使用者傳入。
  * 單獨所有是「全部」。呼叫者不是已核對的所有權人（業者代管：讀不到屋主的所有權部）時，改用委託管理申請的值（practiceRightsScopeOf）。
  * 兩個來源都沒有（舊物件沒有所有權部、簽約人不在所有權部）時不帶，契約不印權利範圍。
- * 只有租賃合約帶：包租與轉租合約的權利範圍是自由文字 titleNote，委託管理合約沒有這一欄。
+ * 只有住宅租賃合約在這裡帶。包租 v6 取來源申請（requestRightsScopeOf），轉租 v5 取涵蓋的包租契約，都在 contracts/create-draft.ts（#1317）；
+ * 更早的包租與轉租合約是自由文字 titleNote，委託管理合約沒有這一欄。
  */
 export async function withRightsScope<F extends ContractFields>(tx: OrgTx, contractType: string, rentalUnitId: string, fields: F): Promise<F> {
   if (contractType !== 'lease') return fields;

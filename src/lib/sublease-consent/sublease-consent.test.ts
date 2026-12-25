@@ -103,6 +103,18 @@ describe('由包租契約帶入', () => {
     const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { scope: 'part', scopeNote: '5 樓左側兩間房' } }, { masterLeaseContractDate: '2026-12-20' });
     expect(consent.units[0]).toMatchObject({ scope: 'part', partLocation: '5 樓左側兩間房' });
   });
+
+  it('包租契約書 v6 起，同意轉租的範圍讀租賃標的（#1317），不讀舊的欄位；v5 照舊讀舊的欄位', () => {
+    const PART = { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 } as const;
+    const unitOf = (fields: Partial<MasterLeaseContractFields>) => subleaseConsentFromMasterLease({ ...MASTER, ...fields }, { masterLeaseContractDate: '2026-12-20' }).units[0];
+    expect(unitOf({ templateVersion: 6, premisesTerms: PART, terms: { scope: 'whole' } })).toMatchObject({ scope: 'part', partLocation: '第3層房間2間，面積20平方公尺' });
+    expect(unitOf({ templateVersion: 6, premisesTerms: { scope: 'whole' }, terms: { scope: 'part', scopeNote: '舊的位置' } })).toMatchObject({ scope: 'whole', partLocation: '' });
+    // 還沒選時不當成全部，由附件二的檢查擋下
+    const unset = subleaseConsentFromMasterLease({ ...MASTER, templateVersion: 6, terms: { scope: 'whole' } }, { masterLeaseContractDate: '2026-12-20' });
+    expect(unset.units[0].scope).toBeNull();
+    expect(subleaseConsentIssues(unset)).toContain('第 1 戶請選轉租範圍');
+    expect(unitOf({ templateVersion: 5, premisesTerms: PART, terms: { scope: 'whole' } })).toMatchObject({ scope: 'whole', partLocation: '' });
+  });
 });
 
 describe('立約日由呼叫端傳入', () => {

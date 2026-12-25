@@ -782,6 +782,13 @@ export interface LeaseContractFields extends LeaseTermsFields {
   tenantRepairAnnex?: TenantRepairAnnex;
 }
 
+/**
+ * 租賃標的的欄位（#1337、#1317）：住宅租賃契約書 v7、包租契約書 v6 與轉租契約書 v5 用同一組，說明寫在 LeaseContractFields 的同名欄位。
+ * 哪些合約與版本收這一組由 lease-premises/terms.ts 的 premisesProfileOf 決定。包租 v5 以下與轉租 v4 以下的合約沒有這些鍵。
+ * 包租與轉租的 `rightsScope`：包租取案件的來源申請，轉租取涵蓋這個單位、已簽完的包租契約（ownership/consent-facts.ts、contracts/covering-master-lease.ts）。
+ */
+export type LeasePremisesFields = Pick<LeaseContractFields, 'rightsScope' | 'propertyBuildingNo' | 'premisesTerms' | 'layoutDiagramId' | 'premises'>;
+
 /** 租賃住宅是全部出租或一部出租（公告第二點（二）1）。 */
 export const LEASE_SCOPES = ['whole', 'part'] as const;
 export type LeaseScope = (typeof LEASE_SCOPES)[number];
@@ -967,10 +974,10 @@ export interface LeaseManagerContact {
  * 建約精靈目前沒有編輯這些欄位的畫面，欄位由後續的票接上。
  */
 export interface LeaseFamilyTerms {
-  /** 租賃範圍：全部或一部。一部時在 scopeNote 寫房間與位置。 */
+  /** 租賃範圍：全部或一部。一部時在 scopeNote 寫房間與位置。包租 v6 與轉租 v5 起改用 `premisesTerms`，不讀這兩個鍵（#1317）。 */
   scope?: 'whole' | 'part';
   scopeNote?: string;
-  /** 土地與建物登記資料、車位、他項權利與查封登記的說明（公告租賃標的第一款的各目）。 */
+  /** 土地與建物登記資料、車位、他項權利與查封登記的說明（公告租賃標的第一款的各目）。包租 v6 與轉租 v5 起改用 `premises` 與 `premisesTerms`，不讀這個鍵（#1317）。 */
   titleNote?: string;
   rentPaymentMethod?: 'cash' | 'transfer' | 'other';
   /** 轉帳時寫金融機構、戶名與帳號。其他方式時寫方式。 */
@@ -1007,7 +1014,7 @@ export interface LeaseFamilyTerms {
  * 包租合約欄位值（MIL-199）：屋主（出租人，甲方）把租賃單位出租給包租業者（包租業，乙方）並同意它轉租。
  * 法定文件名是住宅包租契約書，條文依內政部公告，見 `master-lease-clauses.ts`。
  */
-export interface MasterLeaseContractFields extends LeaseTermsFields {
+export interface MasterLeaseContractFields extends LeaseTermsFields, LeasePremisesFields {
   terms?: LeaseFamilyTerms;
   /** 租金支付、費用與稅費（#1316）。範本 v6 起才用，v5 以下讀 `terms`，存草稿時也不收。收款帳號只有遮罩。 */
   paymentTerms?: LeasePaymentTerms;
@@ -1029,7 +1036,7 @@ export interface MasterLeaseContractFields extends LeaseTermsFields {
  * 法定文件名是住宅轉租契約，條文依內政部公告，見 `sublease-clauses.ts`。
  * 現況確認附件跟著轉租合約（ADR-0030 決議 6），內容存在 `statusAnnex`。
  */
-export interface SubleaseContractFields extends LeaseTermsFields {
+export interface SubleaseContractFields extends LeaseTermsFields, LeasePremisesFields {
   statusAnnex?: StatusAnnex;
   terms?: LeaseFamilyTerms;
   /** 租金支付、費用與稅費（#1316）。範本 v5 起才用，v4 以下讀 `terms`，存草稿時也不收。收款帳號只有遮罩。 */

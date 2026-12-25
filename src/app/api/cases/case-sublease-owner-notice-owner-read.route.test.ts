@@ -1,10 +1,11 @@
 import { NextRequest } from 'next/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { getContract } from '@/lib/contracts';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { ownerNoticeReminderText } from '@/lib/jobs/timers/sublease-owner-notice-reminders';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { POST as recordNotice } from './[id]/sublease-owner-notice/record/route';
@@ -30,6 +31,7 @@ beforeAll(async () => {
   kit = await setupRouteDb();
 });
 afterAll(() => kit.close());
+afterEach(() => vi.unstubAllEnvs());
 
 const OWNER_PARTY = newUlid();
 const LI_PARTY = newUlid();
@@ -99,7 +101,7 @@ interface Done {
 }
 
 /** 包租案件簽完，業者建轉租案件並填欄位，送簽（案件進 signing）。還沒簽完。 */
-async function subleaseSent(): Promise<Done> {
+async function subleaseSent(extra: Record<string, unknown> = {}): Promise<Done> {
   const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER_PARTY });
   const created = await post({ property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId });
   expect(created.status).toBe(201);
@@ -108,7 +110,7 @@ async function subleaseSent(): Promise<Done> {
   const sub = await post({ property_id: g.propertyId, case_kind: 'sublease' });
   expect(sub.status).toBe(201);
   const data = (await json(sub)).data;
-  expect((await putContract(req('PUT', { fields: SUBLEASE_FIELDS }), ctx(data.id))).status).toBe(200);
+  expect((await putContract(req('PUT', { fields: { ...SUBLEASE_FIELDS, ...extra } }), ctx(data.id))).status).toBe(200);
   await inPractice(async (tx) => onContractSentForCase(tx, (await getContract(tx, data.id))!));
   return { propertyId: g.propertyId, masterCaseId, subleaseId: data.id, subleaseCaseId: data.case_id };
 }
@@ -151,6 +153,42 @@ describe('屋主讀轉租通知的四項（ADR-0112 決議 8）', () => {
     const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     expect((await recordNotice(req('POST', { notifiedOn: yesterday, method: 'registered_mail', note: '掛號單號 RR123456789TW' }), ctx(s.subleaseCaseId))).status).toBe(201);
     expect(await readAsOwner(s.subleaseCaseId)).toEqual(FOUR_ITEMS);
+  });
+});
+
+describe('轉租契約書 v5 的租賃範圍（#1317）', () => {
+  const PART = { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
+
+  it('出租一部分：通知信與屋主讀到的都是一部，位置說明相同，不會寫成全部', async () => {
+    vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', 'master_lease:6,sublease:5');
+    // terms.scope 還是「全部」：新版本不讀它
+    const s = await subleaseSent({ premisesTerms: PART });
+    await complete(s);
+    await markSent();
+    const { rows } = await inPractice((tx) => tx.query<{ body_text: string }>('SELECT body_text FROM org.sublease_owner_notices WHERE case_id = $1', [s.subleaseCaseId]));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].body_text).toContain('（一部：第3層房間2間，面積20平方公尺）');
+    expect(rows[0].body_text).not.toContain('全部');
+    expect(await readAsOwner(s.subleaseCaseId)).toEqual({ ...FOUR_ITEMS, scope: 'part', scopeNote: '第3層房間2間，面積20平方公尺' });
+  });
+
+  it('出租全部：兩邊都是全部', async () => {
+    vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', 'master_lease:6,sublease:5');
+    const s = await subleaseSent({ premisesTerms: { scope: 'whole' }, terms: { ...SUBLEASE_FIELDS.terms, scope: 'part', scopeNote: '舊的位置' } });
+    await complete(s);
+    await markSent();
+    const { rows } = await inPractice((tx) => tx.query<{ body_text: string }>('SELECT body_text FROM org.sublease_owner_notices WHERE case_id = $1', [s.subleaseCaseId]));
+    expect(rows[0].body_text).toContain('（全部）');
+    expect(await readAsOwner(s.subleaseCaseId)).toEqual(FOUR_ITEMS);
+  });
+});
+
+describe('計時器的提醒', () => {
+  it('第 20 日與第 30 日的文字不寫租賃範圍，所以不會和契約不同（#1317）', () => {
+    for (const days of [20, 30]) {
+      const { title, body } = ownerNoticeReminderText(days);
+      expect(`${title}${body}`).not.toMatch(/全部|一部|部分|範圍/);
+    }
   });
 });
 

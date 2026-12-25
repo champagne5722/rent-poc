@@ -8,6 +8,7 @@ export function canonical(text: string): string {
   return text
     .replace(/[\s_＿]/g, '')
     .replace(/■/g, '□')
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/[():,;?]/g, (ch) => HALF_TO_FULL[ch]);
 }
 

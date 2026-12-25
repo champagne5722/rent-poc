@@ -29,7 +29,7 @@ import { mergeManagementDraft } from '@/lib/management-draft';
 import { deleteDraftReleasingDiagram, discardLayoutDiagramFile, layoutDiagramIdOf } from '@/lib/lease-premises/layout-diagram';
 import { getFileStore } from '@/lib/file-store';
 import { parsePremisesMark } from '@/lib/premises-mark';
-import { carriesPremises, settlePremisesKey } from '@/lib/premises-mark/contract-draft';
+import { settlePremisesKey } from '@/lib/premises-mark/contract-draft';
 import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
 import { normalizePartyContact, partyContactInputError, partyContactProfileOf, settleLesseeContact } from '@/lib/lease-party-contact/terms';
 import { buildingNoInputError, normalizeBuildingNo, normalizePremisesTerms, premisesProfileOf, premisesTermsInputError } from '@/lib/lease-premises/terms';
@@ -192,7 +192,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   const paymentTermsError = paymentProfile ? paymentTermsInputError(isRecord(body.fields) ? body.fields.paymentTerms : undefined, paymentProfile) : null;
   if (paymentTermsError) return jsonError(400, paymentTermsError);
   // 租賃標的的契約項目與當事人的聯絡資料（#1337）隨草稿保存。只檢查形狀、選項與長度，填沒填完由送簽前的檢查擋
-  const premisesProfile = premisesProfileOf(contract.contract_type);
+  const premisesProfile = premisesProfileOf(contract.contract_type, contract.fields);
   const partyProfile = partyContactProfileOf(contract.contract_type);
   const sent = isRecord(body.fields) ? body.fields : {};
   const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;
@@ -223,7 +223,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     else (fields as unknown as Record<string, unknown>).partyBEmail = storedPartyBEmail;
     // 不收租金支付、費用與稅費的草稿（包租 v5 以下、轉租 v4 以下）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336、#1316）
     if (!paymentProfile) delete (fields as unknown as Record<string, unknown>).paymentTerms;
-    // 租賃標的的契約項目與出租人的聯絡資料：不收的合約類型（包租、轉租，等 #1317）請求帶了也丟掉
+    // 租賃標的的契約項目：不收的合約（包租 v5 以下、轉租 v4 以下）請求帶了也丟掉（#1317）
     if (!premisesProfile) {
       delete (fields as unknown as Record<string, unknown>).premisesTerms;
       delete (fields as unknown as Record<string, unknown>).propertyBuildingNo;
@@ -235,11 +235,12 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       if (storedPartyB === undefined) delete (fields as unknown as Record<string, unknown>).partyB;
       else (fields as unknown as Record<string, unknown>).partyB = storedPartyB;
     }
-    if (premisesProfile && partyProfile) {
+    if (premisesProfile) fields = withPremisesFields(fields, sent);
+    if (partyProfile) {
       // 承租人的 Email 換成另一個才算換人。案件更正過 Email 不算換人（#1277）：存著的那一份和請求的都先帶入更正後的 Email 再比（#1337）
       const storedNow = (await withCorrectedTenantEmail(tx, contract)).fields;
       const requestedNow = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
-      const settled = withContractTerms(requestedNow as LeaseContractFields, sent, storedNow as LeaseContractFields);
+      const settled = withLesseeContact(requestedNow as LeaseContractFields, sent, storedNow as LeaseContractFields);
       fields = settled.fields;
       lesseeContactCleared = settled.cleared;
     }
@@ -253,10 +254,10 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     }
     // 登記標示（#1481）：草稿上得修改，值經過和物件相同的形狀檢查，不認得的鍵丟掉。null 代表這份契約不記登記標示。
     // 沒傳這個鍵時保留草稿原本的值（改版前的草稿仍然沒有這個鍵）。存檔不動物件的登記標示。
-    // 不帶登記標示的契約類型（包租、轉租，等 #1317）不收這個鍵
+    // 不帶登記標示的契約（包租 v5 以下、轉租 v4 以下）不收這個鍵
     if (isRecord(body.fields) && 'premises' in body.fields) {
       const record = fields as unknown as Record<string, unknown>;
-      if (!carriesPremises(contract.contract_type) || body.fields.premises === null) {
+      if (!premisesProfile || body.fields.premises === null) {
         delete record.premises;
       } else {
         const parsed = parsePremisesMark(body.fields.premises);
@@ -265,7 +266,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       }
     }
     // 空物件與沒有這個鍵視為同一件事（#1337）：兩種寫法互換不算內容改動
-    if (carriesPremises(contract.contract_type)) fields = settlePremisesKey(fields, contract.fields);
+    if (premisesProfile) fields = settlePremisesKey(fields, contract.fields);
   }
   // 範本的代號與版本在建立草稿時定，所有合約類型都一樣（#1492）：請求帶的值一律丟掉，保留現在綁的；帶了不同的值時回應寫明原因
   const bound = keepBoundTemplate(contract.fields, fields, sent);
@@ -276,8 +277,8 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   const platformRouting = (contract.fields as { routing?: { brokerMediated: boolean } }).routing;
   const sentRouting = (fields as { routing?: { brokerMediated: boolean } }).routing;
   if (platformRouting && sentRouting) (fields as { routing?: { brokerMediated: boolean } }).routing = { ...sentRouting, brokerMediated: platformRouting.brokerMediated };
-  // 權利範圍只由伺服器端在建立合約時帶入（MIL-226）：使用者傳的值一律丟掉，保留建立時算出的值
-  if (contract.contract_type === 'lease') {
+  // 權利範圍只由伺服器端在建立合約時帶入（MIL-226、#1317）：使用者傳的值一律丟掉，保留建立時算出的值
+  if (premisesProfile) {
     const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;
     if (stored === undefined) delete (fields as { rightsScope?: unknown }).rightsScope;
     else (fields as { rightsScope?: unknown }).rightsScope = stored;
@@ -365,27 +366,33 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}), ...(bound.ignored ? { template_binding_ignored: bound.ignored } : {}) } });
 }
 
-/**
- * 住宅租賃契約草稿存檔時的租賃標的與當事人聯絡資料（#1337）：請求帶的值整理過（去掉 null 與空字串）再收；
- * 承租人聯絡資料跟著是不是同一位承租人處理（settleLesseeContact：Email 變空白記下原本的 Email、換成另一位時逐項清掉前一位的資料）。格式已先檢查過。
- * `cleared` 是這次有沒有因為換人清掉前一位的資料。
- */
-function withContractTerms(fields: LeaseContractFields, sent: Record<string, unknown>, stored: LeaseContractFields): { fields: LeaseContractFields; cleared: boolean } {
-  const next: LeaseContractFields = { ...fields };
-  const record = next as unknown as Record<string, unknown>;
-  // 整理後是空的（沒有任何一項有值）就拿掉那個鍵，不存成空物件：空物件也會讓合約內容改動、清空審閱期的交付日（#1337）
-  const put = (key: string, value: object | null) => {
-    if (value === null || Object.keys(value).length === 0) delete record[key];
-    else record[key] = value;
-  };
-  if ('premisesTerms' in sent) put('premisesTerms', isRecord(sent.premisesTerms) ? normalizePremisesTerms(sent.premisesTerms) : null);
+/** 放進一組整理過的欄位。整理後是空的（沒有任何一項有值）就拿掉那個鍵，不存成空物件：空物件也會讓合約內容改動、清空審閱期的交付日（#1337）。 */
+function putGroup(record: Record<string, unknown>, key: string, value: object | null): void {
+  if (value === null || Object.keys(value).length === 0) delete record[key];
+  else record[key] = value;
+}
+
+/** 草稿存檔時的租賃標的（#1337、#1317）：請求帶的契約項目與專有部分建號整理過（去掉 null 與空字串）再收。格式已先檢查過。 */
+function withPremisesFields(fields: ContractFields, sent: Record<string, unknown>): ContractFields {
+  const record = { ...fields } as unknown as Record<string, unknown>;
+  if ('premisesTerms' in sent) putGroup(record, 'premisesTerms', isRecord(sent.premisesTerms) ? normalizePremisesTerms(sent.premisesTerms) : null);
   if ('propertyBuildingNo' in sent) {
     const buildingNo = normalizeBuildingNo(sent.propertyBuildingNo);
     if (buildingNo === undefined) delete record.propertyBuildingNo;
     else record.propertyBuildingNo = buildingNo;
   }
+  return record as unknown as ContractFields;
+}
+
+/**
+ * 住宅租賃契約草稿存檔時的當事人聯絡資料（#1337）：請求帶的值整理過（去掉 null 與空字串）再收；
+ * 承租人聯絡資料跟著是不是同一位承租人處理（settleLesseeContact：Email 變空白記下原本的 Email、換成另一位時逐項清掉前一位的資料）。格式已先檢查過。
+ * `cleared` 是這次有沒有因為換人清掉前一位的資料。
+ */
+function withLesseeContact(fields: LeaseContractFields, sent: Record<string, unknown>, stored: LeaseContractFields): { fields: LeaseContractFields; cleared: boolean } {
+  const next: LeaseContractFields = { ...fields };
   for (const key of ['partyA', 'partyB'] as const) {
-    if (key in sent) put(key, isRecord(sent[key]) ? normalizePartyContact(sent[key]) : null);
+    if (key in sent) putGroup(next as unknown as Record<string, unknown>, key, isRecord(sent[key]) ? normalizePartyContact(sent[key]) : null);
   }
   return settleLesseeContact(stored, next);
 }

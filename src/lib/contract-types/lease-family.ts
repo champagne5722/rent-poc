@@ -10,8 +10,10 @@ import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { leaseNoticeTermIssues, noticeTermsProfileOf } from '../lease-notice/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { paymentTermIssues, paymentTermsProfileOf } from '../lease-payment-terms/terms';
+import { premisesIssues, premisesProfileOf } from '../lease-premises/terms';
+import { anchorKeyText } from '../properties/anchor-display';
 import { currentTemplate } from '../template-registry';
-import type { ContractPartyRole, LeaseFamilyTerms, LeaseTermsFields, MasterLeaseContractFields, SubleaseContractFields } from '../types';
+import type { ContractPartyRole, LeaseFamilyTerms, LeasePremisesFields, LeaseTermsFields, MasterLeaseContractFields, SubleaseContractFields, TemplateBinding } from '../types';
 import { routingSnapshotFor } from './case-kind';
 import type { ContractListSummary, InitialFieldsInput, PartyIdentity } from './types';
 
@@ -70,6 +72,14 @@ export function operatorRepresentativeIssues(f: { terms?: LeaseFamilyTerms }, si
 }
 
 /**
+ * 租賃標的還沒填的項目（#1317，包租公告第一點、轉租公告第二點）。必填集合與名稱和住宅租賃契約相同。
+ * 包租 v5 以下、轉租 v4 以下的合約沒有這些欄位，回空陣列。
+ */
+export function leaseFamilyPremisesIssues(type: LeaseFamilyNewType, f: MasterLeaseContractFields | SubleaseContractFields): string[] {
+  return premisesProfileOf(type, f) ? premisesIssues(f) : [];
+}
+
+/**
  * 租金支付、費用負擔與雙方約定事項還沒選的項目（#1316），順序照公告的點次。
  * 包租 v5 以下、轉租 v4 以下的條文不用這些欄位，回空陣列。
  */
@@ -78,7 +88,7 @@ export function agreedTermIssues(type: LeaseFamilyNewType, f: MasterLeaseContrac
   const notice = noticeTermsProfileOf(type);
   if (!usesAgreedTerms(type, f) || !payment || !notice) return [];
   return [
-    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex), notarized: f.leaseTerms?.notarization === 'agreed' }, payment),
+    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises ?? {}), notarized: f.leaseTerms?.notarization === 'agreed', hasParking: f.premises?.hasParking }, payment),
     ...leaseNoticeTermIssues(f.leaseTerms, notice),
   ];
 }
@@ -108,8 +118,11 @@ export function leaseFamilyListSummary(fields: LeaseTermsFields): ContractListSu
  * 從物件建立草稿：物件資料帶入成快照，之後與物件脫鉤；範本綁定該類型最新的版本，沒有選用條款。
  * 設備附件由租賃單位裡的動產帶入，條文把它列在租賃標的。分流條件快照由合約類型決定，只有「是否有經紀業者居間」取自輸入。
  */
-export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, equipmentAnnex, routing, template = currentTemplate(type) ?? undefined }: InitialFieldsInput): LeaseTermsFields {
+export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, equipmentAnnex, routing, template = currentTemplate(type) ?? undefined }: InitialFieldsInput): LeaseTermsFields & LeasePremisesFields {
   if (!property) throw new Error(type === 'master_lease' ? '包租合約需要物件' : '轉租合約需要物件');
+  const binding: TemplateBinding = template ? bindTemplate([], { template, library: [] }) : {};
+  // 專有部分建號從物件的建號資料帶入（#1317，和住宅租賃契約相同）。舊物件沒有建號資料時沒有這個鍵，送簽前列為缺漏，草稿上得手填
+  const buildingNo = premisesProfileOf(type, binding) ? anchorKeyText(property.anchor) : null;
   return {
     routing: routingSnapshotFor(type, routing?.brokerMediated === true),
     landlordName: '',
@@ -120,14 +133,15 @@ export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, e
     propertyAddress: property.address,
     propertyType: property.type,
     propertySize: property.size,
+    ...(buildingNo ? { propertyBuildingNo: buildingNo } : {}),
     equipmentAnnex: equipmentAnnex ?? [],
     rent: property.default_rent,
     deposit: property.default_rent != null ? property.default_rent * 2 : null,
     startDate: '',
     endDate: '',
     // 由雙方約定的版本不預填：預填的日期會被當成雙方已經約定（#1316）
-    payDay: template && usesAgreedTerms(type, { templateVersion: template.version }) ? null : 5,
+    payDay: usesAgreedTerms(type, binding) ? null : 5,
     extra: '',
-    ...(template ? bindTemplate([], { template, library: [] }) : {}),
+    ...binding,
   };
 }

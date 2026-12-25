@@ -2,7 +2,7 @@ import { currentDocument } from '../case-documents/repository';
 import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
 import { caseTermOverlap, isBrokeredCase } from '../case-store';
 import { termOverlapRefusal, type CaseTermOverlap } from '../case-term-overlap';
-import { usesLeaseNotice } from '../contract-clauses';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
@@ -32,7 +32,7 @@ import { isCalendarDate, taipeiDateOf } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
 import type { SigningMethod } from '../signing-module/provider';
 import { needsStatusAnnexPages } from '../status-annex/server';
-import type { Contract, ContractFields, ManagementContractFields } from '../types';
+import type { Contract, ContractFields, LeasePremisesFields, ManagementContractFields } from '../types';
 import { evaluateRouting } from '../signature-routing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
@@ -446,7 +446,7 @@ export interface ContractSendCheck {
   caseId: string | null;
 }
 
-/** 草稿內容的提醒（#1337）：住宅租賃契約 v7 的專有部分權利範圍是空的。不擋送簽。 */
+/** 草稿內容的提醒（#1337、#1317）：專有部分權利範圍是空的。不擋送簽。 */
 export interface RightsScopeEmptyNotice {
   code: 'rights_scope_empty';
   message: string;
@@ -456,11 +456,11 @@ export interface RightsScopeEmptyNotice {
 export type ContractSendNotice = SendNotice | RightsScopeEmptyNotice;
 
 /**
- * 草稿內容的提醒（#1337）：住宅租賃契約範本 v7 起印專有部分權利範圍這一格，值是空的時提醒業者。業者改不了這一格，所以不擋送簽。
+ * 草稿內容的提醒（#1337、#1317）：住宅租賃 v7、包租 v6、轉租 v5 起印專有部分權利範圍這一格，值是空的時提醒業者。業者改不了這一格，所以不擋送簽。
  * 草稿內容的提醒和送簽擋不擋無關，所以檢查列出缺漏、送不出去時也照樣提醒。
  */
 function premisesNotices(contract: Contract): RightsScopeEmptyNotice[] {
-  if (contract.contract_type !== 'lease' || !usesLeaseNotice(contract.fields) || contract.fields.rightsScope) return [];
+  if (!usesAgreedTerms(contract.contract_type, contract.fields) || (contract.fields as LeasePremisesFields).rightsScope) return [];
   return [{ code: 'rights_scope_empty', message: RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE }];
 }
 

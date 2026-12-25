@@ -52,7 +52,7 @@ async function renderPreview(
 
 /**
  * 產出預覽 PDF（也是列印用的那一份）。這種合約沒有預覽時回 null。
- * `layoutDiagram`（#1337）：出租一部分而且有圖的住宅租賃契約必須帶圖的內容（呼叫端讀檔並核對 SHA-256，見 lease-premises/layout-diagram.ts），
+ * `layoutDiagram`（#1337）：出租一部分而且有圖的契約（住宅租賃、包租、轉租）必須帶圖的內容（呼叫端讀檔並核對 SHA-256，見 lease-premises/layout-diagram.ts），
  * 沒帶時丟 LayoutDiagramMissingError，不印出空白框。不印這一頁的合約帶了也不印。
  */
 export async function renderContractPreviewPdf(

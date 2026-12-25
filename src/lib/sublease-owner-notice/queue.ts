@@ -5,6 +5,7 @@ import { printedPartyName, signatoryNameOf } from '../contract-types/signatory';
 import { taipeiToday } from '../jobs/dates';
 import { assertValidMessage } from '../mailer/types';
 import { notify } from '../notifications/notify';
+import { leaseScopeOf } from '../lease-premises/scope';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { buildSubleaseOwnerNotice, SUBLEASE_OWNER_NOTICE_KIND } from './content';
@@ -66,14 +67,15 @@ export async function queueSubleaseOwnerNotice(tx: OrgTx, caseId: string, option
   // 業者的名稱與契約相同：公司的登記名稱（#1287）。#1287 之前存的合約（沒有簽署人姓名）甲方欄位是簽署人的名字，沿用組織名稱
   const printed = signatoryNameOf(contract, 'party_a') === undefined ? '' : printedPartyName(contract, 'party_a').trim();
   const operatorName = (printed || ((await getOrgName(tx, record.orgId)) ?? '包租業者')).slice(0, 100);
-  const terms = fields.terms;
-  const partyB = terms?.partyB;
-  // 範圍與通訊地址的取值規則，屋主讀四項的定義者函式有同一份：db/migrations/0327_owner_reads_sublease_notice.sql。兩處必須一起改
+  const partyB = fields.terms?.partyB;
+  // 租賃範圍：轉租契約書 v5 起讀租賃標的（#1317），v4 以下讀 terms
+  const range = leaseScopeOf('sublease', fields);
+  // 範圍與通訊地址的取值規則，屋主讀四項的定義者函式有同一份：db/migrations/0524_owner_sublease_notice_premises_scope.sql。兩處必須一起改
   const notice = buildSubleaseOwnerNotice({
     operatorName,
     propertyAddress: str(fields.propertyAddress),
-    scope: terms?.scope,
-    scopeNote: terms?.scopeNote,
+    scope: range.scope,
+    scopeNote: range.note,
     startDate: str(fields.startDate),
     endDate: str(fields.endDate),
     tenantName: str(fields.tenantName),
