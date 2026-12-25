@@ -235,14 +235,13 @@ interface World {
   ownerPropertyId: string;
   requestId: string;
   practicePropertyId: string;
-  masterContractId: string;
   masterCaseId: string;
   /** 第 2 步實際送出的包租合約起日。第 9 步用它比對，不重算今天（跨臺北午夜會差一天）。 */
   masterStartDate: string;
 }
 
 /** 第 1 步：業者產生住宅包租申請連結，屋主綁定、同意送出者資料告知、選租賃單位送出，業者接受並指派管理人員。 */
-async function acceptedMasterLeaseRequest(tag: string): Promise<Omit<World, 'masterContractId' | 'masterCaseId' | 'masterStartDate'>> {
+async function acceptedMasterLeaseRequest(tag: string): Promise<Omit<World, 'masterCaseId' | 'masterStartDate'>> {
   const practice = await verifiedPractice(pk, `practice-${tag}@example.com`);
   const manager = await seedManager(practice);
   const owner = await ownerAccount(pk, `owner-${tag}@example.com`, '王大明');
@@ -278,7 +277,7 @@ async function acceptedMasterLeaseRequest(tag: string): Promise<Omit<World, 'mas
 }
 
 /** 第 2 步：從申請建立包租案件、填契約書與附件、指派、送簽，契約書與附件二模擬簽署完成。回傳生效中的包租案件。 */
-async function activeMasterLease(base: Omit<World, 'masterContractId' | 'masterCaseId' | 'masterStartDate'>): Promise<World> {
+async function activeMasterLease(base: Omit<World, 'masterCaseId' | 'masterStartDate'>): Promise<World> {
   actAsAccount(base.practice, 'practice');
   const created = await postContract(req('POST', { property_id: base.practicePropertyId, case_kind: 'master_lease', request_id: base.requestId }));
   expect(created.status, await created.clone().text()).toBe(201);
@@ -302,7 +301,7 @@ async function activeMasterLease(base: Omit<World, 'masterContractId' | 'masterC
   expect(await stateOf(masterCaseId)).toBe('signing');
   await completeDocument(masterCaseId, 'sublease_consent');
   expect(await stateOf(masterCaseId)).toBe('active');
-  return { ...base, masterContractId, masterCaseId, masterStartDate };
+  return { ...base, masterCaseId, masterStartDate };
 }
 
 /** 轉租的現況確認附件每一項都填「正常」（同 contracts.master-lease-consent.route.test.ts 的 readySublease）。 */
@@ -374,7 +373,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
 
   it('1. 業者產生住宅包租申請，屋主選租賃單位並送出，業者接受並指派管理人員', async () => {
     const base = await acceptedMasterLeaseRequest('main');
-    w = { ...base, masterContractId: '', masterCaseId: '', masterStartDate: '' };
+    w = { ...base, masterCaseId: '', masterStartDate: '' };
   }, 120_000);
 
   it('2. 從申請建立包租案件、填合約、送簽；契約書與附件二完成後生效，轉租同意有效', async () => {

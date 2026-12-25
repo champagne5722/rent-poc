@@ -1,15 +1,25 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { releaseCase } from '../case-store/case-release';
+import { loadPrerequisites } from '../case-store/gate-facts';
+import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '../case-store/link-sql';
 import { cancelMoveOut, startMoveOut } from '../inspection-records/move-out';
+import { createListing, getListing, publishListing } from '../listings';
+import { listerNameFor, loadListingEligibility } from '../listings/eligibility';
+import { loadMasterLeaseSendFacts } from '../master-lease-validity/facts';
+import { subleaseSendProblem } from '../master-lease-validity/rules';
 import type { MovableEnv } from '../movables/movable-test-env';
+import { getProperty } from '../properties';
 import { MIGRATIONS_DIR } from './test-harness';
 import { newUlid } from './ulid';
 
 // 包租案件取消退租後的轉租同意（#1455，migration 0510 與 0511）。PGlite 與真實 PostgreSQL 共用這一份。
-// 發起與取消退租走正式的 startMoveOut 與 cancelMoveOut（route 呼叫的同一組），其他狀態直接寫案件，測的是資料庫自己的防線。
+// 發起與取消退租、送簽讀的事實、發布刊登、屋主結束案件都走 route 呼叫的同一組函式。其他狀態直接寫案件，測的是資料庫自己的防線。
 // 經由 route 送簽到生效的案例在 src/app/api/cases/master-lease-practice-flow.route.test.ts。
 
+/** 台北日期的今天，由資料庫取。 */
+const TODAY = `(now() AT TIME ZONE 'Asia/Taipei')::date`;
 const BACKFILL = readFileSync(path.join(MIGRATIONS_DIR, '0511_sublease_consent_backfill.sql'), 'utf8');
 
 interface AuthorityRow extends Record<string, unknown> {
@@ -40,17 +50,24 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
     /** 資料表的擁有者（app_owner），業者的組織脈絡。守門的觸發器對它同樣有效。 */
     const owner = <T extends Record<string, unknown>>(sql: string, params: unknown[] = []) => env.ownerQuery<T>(sql, params, env.practice.orgId);
 
-    /** 生效中的包租案件：units 個租賃單位、consents 份依序完成的附件二。 */
-    async function masterLease(options: { units?: number; consents?: number } = {}): Promise<MasterLease> {
+    /**
+     * 生效中的包租案件：units 個租賃單位、consents 份依序完成的附件二，租期是前後各一年。
+     * from 是屋主送出並已接受的住宅包租申請，沒有給時案件沒有來源申請，租賃單位由業者自己登錄。
+     */
+    async function masterLease(options: { units?: number; consents?: number; from?: { requestId: string; unitId: string } } = {}): Promise<MasterLease> {
       const caseId = newUlid();
-      const units = Array.from({ length: options.units ?? 1 }, () => newUlid());
+      const units = options.from ? [options.from.unitId] : Array.from({ length: options.units ?? 1 }, () => newUlid());
       const documentIds = Array.from({ length: options.consents ?? 1 }, () => newUlid());
       const anchorId = newUlid();
-      await app('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [anchorId, units[0], '取消退租測試地址']);
+      if (!options.from) await app('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [anchorId, units[0], '取消退租測試地址']);
       for (const [i, unitId] of units.slice(1).entries()) {
         await owner(`INSERT INTO registry.rental_units (id, anchor_id, suffix, unit_type, created_by_org) VALUES ($1, $2, $3, 'sublet', $4)`, [unitId, anchorId, String(i + 1).padStart(4, '0'), env.practice.orgId]);
       }
-      await app(`INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id) VALUES ($1, $2, 'master_lease', 'draft', '包租案件', $3)`, [caseId, env.practice.orgId, units[0]]);
+      await app(
+        `INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id, source_request_id, term_start, term_end)
+         VALUES ($1, $2, 'master_lease', 'draft', '包租案件', $3, $4, ${TODAY} - 365, ${TODAY} + 365)`,
+        [caseId, env.practice.orgId, units[0], options.from?.requestId ?? null],
+      );
       for (const unitId of units.slice(1)) await app(`INSERT INTO org.case_targets (org_id, case_id, rental_unit_id) VALUES ($1, $2, $3)`, [env.practice.orgId, caseId, unitId]);
       await setState(caseId, 'signing');
       for (const id of documentIds) {
@@ -83,6 +100,11 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
          VALUES ($1, $2, $3, 'sublease_consent', false, 'verified', $4, $5, now())`,
         [newUlid(), env.practice.orgId, m.units[0], m.caseId, m.documentIds[0]],
       );
+    /** 屋主送出、業者已接受的住宅包租申請，指定屋主已核對的一個租賃單位。 */
+    const acceptedRequest = async () => {
+      const { unitId } = await env.ownerUnit();
+      return { unitId, requestId: await env.kit.seedRequest('accepted', [unitId], { kind: 'master_lease' }) };
+    };
     const codeOf = (action: Promise<unknown>) =>
       action.then(
         () => 'ok',
@@ -155,6 +177,91 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
       });
     });
 
+    describe('轉租送簽讀的事實', () => {
+      it('發起退租前與取消退租後成立；退租中、結算中、已結案不成立', async () => {
+        const m = await masterLease();
+        const [subleaseId, contractId] = [newUlid(), newUlid()];
+        await app(`INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id) VALUES ($1, $2, 'sublease', 'draft', '轉租案件', $3)`, [subleaseId, env.practice.orgId, m.units[0]]);
+        await app(LINK_CASE_SQL, [subleaseId, 'sublet_under', m.caseId]);
+        const [{ today }] = await app<{ today: string }>(`SELECT to_char(${TODAY}, 'YYYY-MM-DD') AS today`);
+        const fields = { startDate: today, endDate: today };
+        await app(
+          `INSERT INTO org.contracts (id, org_id, contract_type, status, fields, signature_fields, case_id) VALUES ($1, $2, 'sublease', 'draft', $3::jsonb, '[]'::jsonb, $4)`,
+          [contractId, env.practice.orgId, JSON.stringify(fields), subleaseId],
+        );
+        await app(ATTACH_CONTRACT_SQL, [subleaseId, contractId]);
+
+        /** 送簽用的判斷（連結、包租狀態、轉租同意）與前提關係的函式（連結、包租狀態、涵蓋的租賃單位）。 */
+        const read = () =>
+          env.as(env.practice, async (tx) => {
+            const facts = (await loadMasterLeaseSendFacts(tx, { id: contractId, contract_type: 'sublease', fields: fields as never }))!;
+            return {
+              state: facts.master?.state,
+              consent: facts.subleaseConsent,
+              problem: subleaseSendProblem(facts, today)?.code ?? null,
+              prerequisites: (await loadPrerequisites(tx, [subleaseId], today)).get(subleaseId),
+            };
+          });
+        const holds = { state: 'active', consent: true, problem: null, prerequisites: [{ link: 'sublet_under', effective: true }] };
+        const fails = (state: string) => ({ state, consent: false, problem: 'no_valid_master_lease', prerequisites: [{ link: 'sublet_under', effective: false }] });
+
+        expect(await read()).toEqual(holds);
+        await start(m.caseId);
+        expect(await read()).toEqual(fails('move_out'));
+        await cancel(m.caseId);
+        expect(await read()).toEqual(holds);
+        await start(m.caseId);
+        for (const state of ['settling', 'closed']) {
+          await setState(m.caseId, state);
+          expect(await read()).toEqual(fails(state));
+        }
+      });
+    });
+
+    describe('取消退租後的刊登', () => {
+      it('發起退租時下架，取消後仍是下架；業者重新發布後恢復刊登', async () => {
+        const [entity] = await env.ownerQuery<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [env.practice.orgId]);
+        await env.ownerQuery(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state) VALUES ($1, $2, 'master_lease', 'verified')`, [newUlid(), entity.id]);
+        const from = await acceptedRequest();
+        const m = await masterLease({ from });
+        const propertyId = newUlid();
+        // 和接受申請時建立的物件列相同，記著來源申請。沒有來源的會被當成業者自己的物件，不靠包租案件就能刊登
+        await owner(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '包租物件', '臺北市大安區某路 1 號', $4)`, [propertyId, env.practice.orgId, from.unitId, from.requestId]);
+        const inPractice = <T>(fn: Parameters<typeof env.as<T>>[1]) => env.as(env.practice, fn);
+        const listingId = await inPractice(async (tx) =>
+          createListing(tx, env.practice.orgId, (await getProperty(tx, propertyId))!, {
+            title: '轉租刊登', description: '', rent: 25000, deposit: 50000, management_fee: 0, available_from: null, building_age: null, legal_use: null,
+          }),
+        );
+        const eligibility = () => inPractice(async (tx) => loadListingEligibility(tx, (await getProperty(tx, propertyId))!));
+        /** 發布 route 的同一組步驟：有刊登權才發布，憑的是包租案件。 */
+        const publish = () =>
+          inPractice(async (tx) => {
+            const right = await loadListingEligibility(tx, (await getProperty(tx, propertyId))!);
+            if (!right.eligible) throw new Error(`沒有刊登權：${right.reason}`);
+            return publishListing(tx, listingId, { sourceCaseId: right.caseId, listerLabel: await listerNameFor(tx, right), brokerEmploymentId: null });
+          });
+        const status = async () => {
+          const listing = (await inPractice((tx) => getListing(tx, listingId)))!;
+          const front = await env.withTx({ kind: 'control' }, (tx) => tx.query('SELECT 1 FROM control.published_listings WHERE listing_id = $1', [listingId]));
+          return { status: listing.status, reason: listing.unlisted_reason, onFrontSite: front.rows.length === 1 };
+        };
+        const published = { status: 'published', reason: null, onFrontSite: true };
+        const unlisted = { status: 'unlisted', reason: 'case_ended', onFrontSite: false };
+
+        expect(await publish()).toBe(true);
+        expect(await status()).toEqual(published);
+        await start(m.caseId);
+        expect(await status()).toEqual(unlisted);
+        expect(await eligibility()).toEqual({ eligible: false, reason: 'no_listing_right' });
+        await cancel(m.caseId);
+        expect(await status()).toEqual(unlisted);
+        expect(await eligibility()).toMatchObject({ eligible: true, caseId: m.caseId });
+        expect(await publish()).toBe(true);
+        expect(await status()).toEqual(published);
+      });
+    });
+
     describe('應用程式的角色不能讓已失效的同意變回有效', () => {
       it('自己新增一筆、改回有效、呼叫恢復的函式，全部被擋下', async () => {
         const m = await masterLease();
@@ -171,6 +278,16 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
         await lapse(m.caseId, 'user');
         expect(await codeOf(insertConsent(app, m))).toBe('42501');
         expect(await codeOf(insertConsent(owner, m))).toBe('42501');
+      });
+
+      it('附件二還沒完成、屬於別件案件、租賃單位不是標的：資料表的擁有者也不能登錄', async () => {
+        const [m, other] = [await masterLease(), await masterLease()];
+        const unfinished = newUlid();
+        await app(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, $2, $3, 'sublease_consent')`, [unfinished, env.practice.orgId, m.caseId]);
+        await app(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [unfinished]);
+        expect(await codeOf(insertConsent(owner, { ...m, documentIds: [unfinished] })), '還沒完成').toBe('42501');
+        expect(await codeOf(insertConsent(owner, { ...other, caseId: m.caseId })), '屬於別件案件').toBe('42501');
+        expect(await codeOf(insertConsent(owner, { ...m, units: other.units })), '不是標的').toBe('42501');
       });
 
       it('已有一筆有效時，同一份附件二不能在同一個單位再登錄一筆', async () => {
@@ -191,6 +308,25 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
           expect(await codeOf(insertConsent(app, m)), state).toBe('42501');
           expect(await codeOf(insertConsent(owner, m)), state).toBe('42501');
         }
+      });
+
+      it('恢復之後，屋主記錄結束此案件（生效中直接到已結案）：新的一筆失效，舊的一筆沒有被改寫', async () => {
+        const m = await masterLease({ from: await acceptedRequest() });
+        await start(m.caseId);
+        await cancel(m.caseId);
+        const [before] = await consents(m.caseId);
+        expect(await statuses(m.caseId)).toEqual(['case_ended', 'verified']);
+        // 屋主只能在租期過了之後結束
+        await app(`UPDATE org.cases SET term_end = ${TODAY} - 1 WHERE id = $1`, [m.caseId]);
+        // 和 withCaseMemberTx 授權之後的脈絡相同：業者的組織、屋主本人。授權在 route 的測試
+        const released = await env.as({ orgId: env.practice.orgId, partyId: env.owner.partyId }, (tx) => releaseCase(tx, m.caseId, { actorPartyId: env.owner.partyId, by: 'lessor' }));
+        expect(released).toMatchObject({ ok: true, state: 'closed' });
+
+        const events = await app<{ type: string }>('SELECT type FROM org.case_events WHERE case_id = $1 ORDER BY id', [m.caseId]);
+        expect(events.map((e) => e.type), '沒有再經過退租中').toEqual(['move_out_started', 'move_out_cancelled', 'closed']);
+        expect(await statuses(m.caseId)).toEqual(['case_ended', 'case_ended']);
+        expect((await consents(m.caseId))[0]).toEqual(before);
+        expect(await inForce(m.caseId)).toBe(false);
       });
 
       it('簽署中放棄：同意失效，新增不了；放棄之後才完成的附件二不登錄，回寫也不失敗', async () => {

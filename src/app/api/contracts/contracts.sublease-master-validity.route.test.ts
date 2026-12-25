@@ -89,7 +89,7 @@ async function scenario(term?: { startDate: string; endDate: string }): Promise<
 
 const MASTER_CODES = ['no_valid_master_lease', 'sublease_exceeds_master_period', 'no_sublease_consent'];
 
-/** 送簽預覽的原因碼，只取包租相關的兩個。 */
+/** 送簽預覽的原因碼，只取包租相關的三個。 */
 async function previewMasterCodes(contractId: string): Promise<string[]> {
   const res = await getPractitioners(req('GET'), ctx(contractId));
   expect(res.status).toBe(200);
