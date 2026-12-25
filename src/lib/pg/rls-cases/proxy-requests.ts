@@ -38,7 +38,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     reason: `業者組織的 admin 或 staff 專用。別的組織的申請、一般申請與不存在的申請都回 not_found。${NO_OBJECT_ID}`,
     disclosure: {
       kind: 'none',
-      reason: '寫入函式。只回結果代碼（revoked、already_revoked、not_found、not_open），不含任何個資與別的組織的資料',
+      reason: '寫入函式。只回結果代碼（revoked、already_revoked、not_found、not_open、no_transcript），不含任何個資與別的組織的資料',
     },
   },
   'registry.reissue_proxy_link': {

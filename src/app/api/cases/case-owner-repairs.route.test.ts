@@ -236,6 +236,17 @@ describe('屋主處理修繕紀錄（範圍不含修繕）', () => {
     expect((await ownerPost(s.caseId, repairId, { type: 'complete', cost: 0, payer: 'owner' })).status).toBe(200);
   });
 
+  // #1521 第 6 項：屋主的路徑和業者的路徑共用 transitionRepair 的「完成日不得早於報修日」檢查
+  it('完成日早於報修日回 422（completed_before_reported），紀錄不動', async () => {
+    const s = await seedManaged({ mandate: 'no_repair' });
+    const repairId = await insertReported(s);
+    asOrg(kit.orgB, s.ownerParty);
+    const res = await ownerPost(s.caseId, repairId, { type: 'complete', cost: 100, payer: 'owner', completedOn: '2000-01-01' });
+    expect(res.status).toBe(422);
+    expect((await json(res)).code).toBe('completed_before_reported');
+    expect(await stateOf(repairId)).toBe('reported');
+  });
+
   it('屋主取消未完成的紀錄；已完成、已取消後不能再改，狀態不能倒退', async () => {
     const s = await seedManaged({ mandate: 'no_repair' });
     const cancelled = await insertReported(s);

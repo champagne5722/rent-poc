@@ -114,6 +114,9 @@ describe('draftSendPlan', () => {
     it('簽署區域與附件頁的簽名框：連到簽署區', () => {
       expect(one({ code: 'signature_field_missing', message: '請至少為承租人設定一個簽署區域' }).href).toBe(`${base}/edit#signature-area`);
       expect(one({ code: 'status_annex_signature_missing', message: '現況確認附件頁沒有簽名框' }).href).toBe(`${base}/edit#signature-area`);
+      // 存著的舊框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）
+      expect(one({ code: 'signature_field_off_page', message: '承租人的簽名框在第 4 頁，合約只有 3 頁，請刪除或重新放置這個簽名框' }).href).toBe(`${base}/edit#signature-area`);
+      expect(one({ code: 'signature_field_unknown_seat', message: '第 1 頁執業人員的簽名框不是這份合約的簽署席位，請刪除或重新放置這個簽名框' }).href).toBe(`${base}/edit#signature-area`);
     });
 
     it('還沒選簽署方式：連到草稿續編頁的簽署區（#1137）', () => {

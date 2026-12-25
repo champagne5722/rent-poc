@@ -32,7 +32,12 @@ import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
-import { routingInputError } from '@/lib/signature-routing';
+import { evaluateRouting, routingInputError } from '@/lib/signature-routing';
+import { changedSignatureFields, signatureFieldsError } from '@/lib/signature-fields-check';
+import { contractPdfRenderer } from '@/lib/contract-pdf';
+import type { MandateItem } from '@/lib/mandate-schedule';
+import type { OrgTx } from '@/lib/pg/with-tx';
+import { contractPreviewPageCount } from '@/lib/contracts/preview-pdf';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
@@ -67,154 +72,221 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   });
 }
 
-// 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求的起日被改回上一份迄日的次日時，
-// 改回的那一天（YYYY-MM-DD）；沒被改回、不是續約草稿時是 null（#1475）。
+/** 存簽名框時要查頁碼的排版內容：和編輯器看的預覽同一份 PDF 的輸入。 */
+interface PreviewLayout {
+  draft: Contract;
+  items: MandateItem[];
+}
+
+/** 交易外量好的頁數，key 是量的時候的排版內容。 */
+interface MeasuredPages {
+  key: string;
+  pageCount: number | null;
+}
+
+/** 最多量幾次頁數。正常只量一次；量的時候被別人改了排版內容才會再量。 */
+const MAX_MEASURE_ATTEMPTS = 2;
+
+// 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求帶的起日被改回上一份迄日的次日時，
+// 改回的那一天（YYYY-MM-DD）；沒被改回、請求沒帶起日、不是續約草稿時是 null（#1475）。
 export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
   const body = await readJson(request);
-  return inOrgTxAs(async (tx) => {
-    await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
-    // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來
-    const contract = await getContract(tx, id, 'update');
-    if (!contract) return contractNotFound();
-    if (contract.status !== 'draft') {
-      return jsonError(409, '僅草稿可編輯；已送簽的合約請先撤回');
+  // 簽名框的頁碼要對照 PDF 的頁數（#1521）。產 PDF 是 CPU 密集的工作，不得在鎖住這一列的交易內做（ADR-0012 決議 10）：
+  // 交易內發現要查頁碼而還沒量過時，丟出例外讓交易回滾（什麼都不寫）；在交易外量頁數，再開一次交易從頭做，
+  // 排版內容（合約、平台帶入的當事人、委託標的）和量的時候完全相同才用量到的頁數，等同用 updated_at 確認沒有人改過。
+  // 中間被別人改過就重量；量了 MAX_MEASURE_ATTEMPTS 次仍對不上回 409
+  let measured: MeasuredPages | null = null;
+  for (let attempt = 0; ; attempt++) {
+    const known = measured;
+    try {
+      return await inOrgTxAs((tx) =>
+        saveDraftInTx(tx, id, body, (layout) => {
+          if (known && known.key === layoutKey(layout)) return known.pageCount;
+          throw new PageCountNeeded(layout);
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof PageCountNeeded)) throw error;
+      if (attempt >= MAX_MEASURE_ATTEMPTS) return jsonError(409, '合約內容剛被改動，請重新整理後再存一次', 'contract_changed');
+      // 產不出來時（欄位還不足以排版）不查頁碼，其他檢查照做：編輯器那時也讀不到預覽，不會有人在上面放框
+      const { draft, items } = error.layout;
+      measured = { key: layoutKey(error.layout), pageCount: await contractPreviewPageCount(draft, items).catch(() => null) };
     }
+  }
+}
 
-    if (!isRecord(body)) return jsonError(400, '請求內容格式有誤');
-    if (body.fields !== undefined && !isRecord(body.fields)) return jsonError(400, '合約欄位格式有誤');
-    if (body.signature_fields !== undefined && !Array.isArray(body.signature_fields)) {
-      return jsonError(400, '簽署區域格式有誤');
-    }
-    // 簽署方式（#785）：草稿的偏好，存在自己的欄位，不動 fields，所以不會清空交付日
-    if (body.signing_method !== undefined && body.signing_method !== 'online' && body.signing_method !== 'paper') {
-      return jsonError(400, '簽署方式格式有誤');
-    }
-    const routingError = routingInputError(isRecord(body.fields) ? body.fields.routing : undefined, contract.contract_type);
-    if (routingError) return jsonError(400, routingError);
-    // 現況確認附件隨草稿保存（MIL-71）。只檢查形狀，填沒填完由送簽前的必填檢核擋
-    // 備註字數上限依合約綁定的範本：委託管理 v5 起 200 字（#1313），其餘 30 字
-    const annexError = statusAnnexInputError(
-      isRecord(body.fields) ? body.fields.statusAnnex : undefined,
-      statusAnnexNoteMax(contract.contract_type, contract.fields as never),
-    );
-    if (annexError) return jsonError(400, annexError);
-    // 包租契約書的附件一與附件三（#862）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢核擋
-    const conditionAnnexError = annexInputError('condition', isRecord(body.fields) ? body.fields.conditionAnnex : undefined);
-    if (conditionAnnexError) return jsonError(400, conditionAnnexError);
-    const repairAnnexError = annexInputError('repair', isRecord(body.fields) ? body.fields.repairAnnex : undefined);
-    if (repairAnnexError) return jsonError(400, repairAnnexError);
-    // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
-    const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;
-    if (leaseTermsError) return jsonError(400, leaseTermsError);
+const layoutKey = (layout: PreviewLayout) => JSON.stringify(layout);
 
-    // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
-    // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
-    let fields: ContractFields;
-    if (contract.contract_type === 'management') {
-      const items = await getMandateItems(tx, id);
-      const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
-      fields = await refreshManagementPlatformFields(tx, id, merged, items);
-    } else if (contract.contract_type === 'letting_mandate') {
-      fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
-    } else {
-      fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
-      // 業者那一方的簽署人姓名由平台依所選的簽署人帶入（#1287），請求裡的值一律丟掉
-      fields = keepStoredSignatory(contract, fields);
-      // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定
-      if (isRecord(body.fields) && 'equipmentAnnex' in body.fields) {
-        const annex = await resolveAnnexInput(tx, contract, body.fields.equipmentAnnex);
-        if (!annex.ok) return jsonError(400, annex.error, annex.code);
-        fields = { ...fields, equipmentAnnex: annex.rows } as ContractFields;
-      }
-      // 登記標示（#1481）：草稿上得修改，值經過和物件相同的形狀檢查，不認得的鍵丟掉。null 代表這份契約不記登記標示。
-      // 沒傳這個鍵時保留草稿原本的值（改版前的草稿仍然沒有這個鍵）。存檔不動物件的登記標示。
-      // 不帶登記標示的契約類型（包租、轉租，等 #1317）不收這個鍵
-      if (isRecord(body.fields) && 'premises' in body.fields) {
-        const record = fields as unknown as Record<string, unknown>;
-        if (!carriesPremises(contract.contract_type) || body.fields.premises === null) {
-          delete record.premises;
-        } else {
-          const parsed = parsePremisesMark(body.fields.premises);
-          if (!parsed.ok) {
-            return jsonError(400, parsed.error, { extra: { field: parsed.field, ...(parsed.rowIndex === undefined ? {} : { row_index: parsed.rowIndex }) } });
-          }
-          record.premises = parsed.value;
+/** 交易內要查頁碼、但這份排版內容還沒量過。丟出來讓交易回滾（什麼都不寫），由 PUT 在交易外量。 */
+class PageCountNeeded extends Error {
+  constructor(readonly layout: PreviewLayout) {
+    super('需要先在交易外算出合約的頁數');
+  }
+}
+
+/** 要查頁碼時呼叫：回這份排版內容量好的頁數（算不出來是 null）；還沒量過時丟出 PageCountNeeded。 */
+type PageCountOf = (layout: PreviewLayout) => number | null;
+
+async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: PageCountOf): Promise<Response> {
+  await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
+  // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來
+  const contract = await getContract(tx, id, 'update');
+  if (!contract) return contractNotFound();
+  if (contract.status !== 'draft') {
+    return jsonError(409, '僅草稿可編輯；已送簽的合約請先撤回');
+  }
+
+  if (!isRecord(body)) return jsonError(400, '請求內容格式有誤');
+  if (body.fields !== undefined && !isRecord(body.fields)) return jsonError(400, '合約欄位格式有誤');
+  if (body.signature_fields !== undefined && !Array.isArray(body.signature_fields)) {
+    return jsonError(400, '簽署區域格式有誤');
+  }
+  // 簽署方式（#785）：草稿的偏好，存在自己的欄位，不動 fields，所以不會清空交付日
+  if (body.signing_method !== undefined && body.signing_method !== 'online' && body.signing_method !== 'paper') {
+    return jsonError(400, '簽署方式格式有誤');
+  }
+  const routingError = routingInputError(isRecord(body.fields) ? body.fields.routing : undefined, contract.contract_type);
+  if (routingError) return jsonError(400, routingError);
+  // 現況確認附件隨草稿保存（MIL-71）。只檢查形狀，填沒填完由送簽前的必填檢核擋
+  // 備註字數上限依合約綁定的範本：委託管理 v5 起 200 字（#1313），其餘 30 字
+  const annexError = statusAnnexInputError(
+    isRecord(body.fields) ? body.fields.statusAnnex : undefined,
+    statusAnnexNoteMax(contract.contract_type, contract.fields as never),
+  );
+  if (annexError) return jsonError(400, annexError);
+  // 包租契約書的附件一與附件三（#862）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢核擋
+  const conditionAnnexError = annexInputError('condition', isRecord(body.fields) ? body.fields.conditionAnnex : undefined);
+  if (conditionAnnexError) return jsonError(400, conditionAnnexError);
+  const repairAnnexError = annexInputError('repair', isRecord(body.fields) ? body.fields.repairAnnex : undefined);
+  if (repairAnnexError) return jsonError(400, repairAnnexError);
+  // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
+  const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;
+  if (leaseTermsError) return jsonError(400, leaseTermsError);
+
+  // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
+  // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
+  let fields: ContractFields;
+  if (contract.contract_type === 'management') {
+    const items = await getMandateItems(tx, id);
+    const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
+    fields = await refreshManagementPlatformFields(tx, id, merged, items);
+  } else if (contract.contract_type === 'letting_mandate') {
+    fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
+  } else {
+    fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
+    // 業者那一方的簽署人姓名由平台依所選的簽署人帶入（#1287），請求裡的值一律丟掉
+    fields = keepStoredSignatory(contract, fields);
+    // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定
+    if (isRecord(body.fields) && 'equipmentAnnex' in body.fields) {
+      const annex = await resolveAnnexInput(tx, contract, body.fields.equipmentAnnex);
+      if (!annex.ok) return jsonError(400, annex.error, annex.code);
+      fields = { ...fields, equipmentAnnex: annex.rows } as ContractFields;
+    }
+    // 登記標示（#1481）：草稿上得修改，值經過和物件相同的形狀檢查，不認得的鍵丟掉。null 代表這份契約不記登記標示。
+    // 沒傳這個鍵時保留草稿原本的值（改版前的草稿仍然沒有這個鍵）。存檔不動物件的登記標示。
+    // 不帶登記標示的契約類型（包租、轉租，等 #1317）不收這個鍵
+    if (isRecord(body.fields) && 'premises' in body.fields) {
+      const record = fields as unknown as Record<string, unknown>;
+      if (!carriesPremises(contract.contract_type) || body.fields.premises === null) {
+        delete record.premises;
+      } else {
+        const parsed = parsePremisesMark(body.fields.premises);
+        if (!parsed.ok) {
+          return jsonError(400, parsed.error, { extra: { field: parsed.field, ...(parsed.rowIndex === undefined ? {} : { row_index: parsed.rowIndex }) } });
         }
+        record.premises = parsed.value;
       }
     }
-    // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
-    for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];
-    // 居間由平台依委託租賃案件判定（ADR-0106 決議 8），使用者傳的值一律丟掉
-    const platformRouting = (contract.fields as { routing?: { brokerMediated: boolean } }).routing;
-    const sentRouting = (fields as { routing?: { brokerMediated: boolean } }).routing;
-    if (platformRouting && sentRouting) (fields as { routing?: { brokerMediated: boolean } }).routing = { ...sentRouting, brokerMediated: platformRouting.brokerMediated };
-    // 權利範圍只由伺服器端在建立合約時帶入（MIL-226）：使用者傳的值一律丟掉，保留建立時算出的值
-    if (contract.contract_type === 'lease') {
-      const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;
-      if (stored === undefined) delete (fields as { rightsScope?: unknown }).rightsScope;
-      else (fields as { rightsScope?: unknown }).rightsScope = stored;
+  }
+  // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
+  for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];
+  // 居間由平台依委託租賃案件判定（ADR-0106 決議 8），使用者傳的值一律丟掉
+  const platformRouting = (contract.fields as { routing?: { brokerMediated: boolean } }).routing;
+  const sentRouting = (fields as { routing?: { brokerMediated: boolean } }).routing;
+  if (platformRouting && sentRouting) (fields as { routing?: { brokerMediated: boolean } }).routing = { ...sentRouting, brokerMediated: platformRouting.brokerMediated };
+  // 權利範圍只由伺服器端在建立合約時帶入（MIL-226）：使用者傳的值一律丟掉，保留建立時算出的值
+  if (contract.contract_type === 'lease') {
+    const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;
+    if (stored === undefined) delete (fields as { rightsScope?: unknown }).rightsScope;
+    else (fields as { rightsScope?: unknown }).rightsScope = stored;
+  }
+  // 由伺服器端帶入、不讓使用者改的欄位（MIL-211、MIL-212 畫面段甲）。使用者傳的值一律丟掉，保留建立時帶入的值：
+  // - 出租人或委託人（甲方）：委託管理合約、來自申請的包租合約、租賃代管合約。判斷在 lockedPartyRolesOf，畫面端共用同一份。
+  //   包租合約的出租人姓名與 email 是申請的委託人（屋主），簽署連結寄給這個 email，案件成員也是這個人，兩者必須一致。
+  // - 轉租合約：包租合約的租期。轉租期間不得逾包租期間，使用者不能把它改寬
+  const caseId = await getContractCaseId(tx, id);
+  const routing = await loadContractRoutingFacts(tx, id);
+  const hasSourceRequest = contract.contract_type === 'master_lease' && caseId ? (await getCaseSourceRequestId(tx, caseId)) !== null : false;
+  const lockedRoles = lockedPartyRolesOf({ contractType: contract.contract_type, routing: routing.ok ? routing.facts : null, hasSourceRequest });
+  for (const role of lockedRoles) {
+    fields = withParty({ contract_type: contract.contract_type, fields }, role, partyOf(contract, role));
+  }
+  // 屋主自營租賃的出租人 Email（#1125）：建立時已帶入。Email 空白的既有草稿在存檔時補帶入，使用者已填的值不蓋掉
+  if (contract.contract_type === 'lease' && caseId !== null && routing.ok && routing.facts.documentType === 'lease' && routing.facts.caseKind === 'lease' && routing.facts.businessType === 'self_managed') {
+    const lessor = partyOf({ contract_type: contract.contract_type, fields }, 'party_a');
+    if (!lessor.email.trim()) {
+      const email = await selfManagedLessorEmailOf(tx, caseId);
+      if (email) fields = withParty({ contract_type: contract.contract_type, fields }, 'party_a', { name: lessor.name, email });
     }
-    // 由伺服器端帶入、不讓使用者改的欄位（MIL-211、MIL-212 畫面段甲）。使用者傳的值一律丟掉，保留建立時帶入的值：
-    // - 出租人或委託人（甲方）：委託管理合約、來自申請的包租合約、租賃代管合約。判斷在 lockedPartyRolesOf，畫面端共用同一份。
-    //   包租合約的出租人姓名與 email 是申請的委託人（屋主），簽署連結寄給這個 email，案件成員也是這個人，兩者必須一致。
-    // - 轉租合約：包租合約的租期。轉租期間不得逾包租期間，使用者不能把它改寬
-    const caseId = await getContractCaseId(tx, id);
-    const routing = await loadContractRoutingFacts(tx, id);
-    const hasSourceRequest = contract.contract_type === 'master_lease' && caseId ? (await getCaseSourceRequestId(tx, caseId)) !== null : false;
-    const lockedRoles = lockedPartyRolesOf({ contractType: contract.contract_type, routing: routing.ok ? routing.facts : null, hasSourceRequest });
-    for (const role of lockedRoles) {
-      fields = withParty({ contract_type: contract.contract_type, fields }, role, partyOf(contract, role));
+  }
+  // 屋主那一方的姓名（#1286）：每次存檔重新帶入核對過的姓名，請求裡的值一律丟掉（取代 #1125「使用者已填的姓名不蓋掉」）。
+  // 沒有可用的姓名時保留原本存的姓名，送簽前檢查會擋下
+  fields = await refreshOwnerName(tx, contract, fields, ownerNameOf(contract));
+  if (contract.contract_type === 'sublease') {
+    const locked = fields as unknown as Record<string, unknown>;
+    const stored = contract.fields as unknown as Record<string, unknown>;
+    if (stored.masterLeaseStart && stored.masterLeaseEnd) {
+      locked.masterLeaseStart = stored.masterLeaseStart;
+      locked.masterLeaseEnd = stored.masterLeaseEnd;
     }
-    // 屋主自營租賃的出租人 Email（#1125）：建立時已帶入。Email 空白的既有草稿在存檔時補帶入，使用者已填的值不蓋掉
-    if (contract.contract_type === 'lease' && caseId !== null && routing.ok && routing.facts.documentType === 'lease' && routing.facts.caseKind === 'lease' && routing.facts.businessType === 'self_managed') {
-      const lessor = partyOf({ contract_type: contract.contract_type, fields }, 'party_a');
-      if (!lessor.email.trim()) {
-        const email = await selfManagedLessorEmailOf(tx, caseId);
-        if (email) fields = withParty({ contract_type: contract.contract_type, fields }, 'party_a', { name: lessor.name, email });
-      }
+  }
+  // 續約草稿在存檔當天（台灣日期）不晚於來源案件的租期迄日時，起日固定是迄日的次日（#1474）：請求裡的起日一律改回。存檔當天已超過迄日時起日得改
+  // 回應的 start_date_reverted_to：請求的起日被改回時是改回的日期，給畫面提示屋主；沒被改回是 null（#1475）
+  let startDateRevertedTo: string | null = null;
+  if (contract.contract_type === 'lease' && caseId !== null) {
+    const lockedStart = await lockedRenewalStart(tx, caseId);
+    // 只在請求帶了起日（非空字串）、而且和鎖定的不同時才算「改回」。沒帶、空字串或 null 都是沒有填起日，存的是鎖定的起日，不提示
+    const requested = isRecord(body.fields) ? body.fields.startDate : undefined;
+    if (lockedStart && typeof requested === 'string' && requested !== '' && requested !== lockedStart) startDateRevertedTo = lockedStart;
+    if (lockedStart) (fields as { startDate?: string }).startDate = lockedStart;
+  }
+  // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
+  if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);
+  // 乙方在案件更正過 email 時帶入更正後的（#1268）
+  fields = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
+  // 仲介成交：不動產說明書由這兩位當事人簽（經紀業條例第 23 條第 2 項、第 24 條第 1 項），送簽之後契約不能換成別人。
+  // 更正 email 與帶入核對過的姓名是同一個人，所以存著的那一份也先帶入再比
+  if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged((await withPlatformParties(tx, contract)).fields, fields as typeof contract.fields)) {
+    const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
+    if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
+    if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
+  }
+  // 簽名框（#1521，ADR-0121 決議 4）：存檔的 API 自己檢查，不靠編輯器擋。沒帶時沿用存著的，不因舊框擋下欄位的存檔。
+  // 帶了時只完整檢查這次新增或改過的框：和存著的完全相同的舊框落在已不存在的頁或席位上，由送簽前檢查列出（signature-fields-check.ts）
+  if (Array.isArray(body.signature_fields)) {
+    const sent = body.signature_fields as unknown[];
+    const routed = evaluateRouting((fields as { routing?: unknown }).routing, contract.contract_type);
+    const context = { seats: routed.ok ? routed.seats : null, contractType: contract.contract_type, stored: contract.signature_fields };
+    // 先做不必知道頁數的檢查：不合格就不必產 PDF
+    const invalid = signatureFieldsError(sent, { ...context, pageCount: null });
+    if (invalid) return jsonError(400, invalid.message, invalid.code);
+    // 頁數要照這次存檔之後的內容產出 PDF 才知道（和編輯器看的預覽同一份）。沒有新增或改過的框、或這種合約沒有預覽時不產
+    if (changedSignatureFields(sent as SignatureField[], contract.signature_fields).length > 0 && contractPdfRenderer(contract.contract_type)) {
+      const method = body.signing_method === 'online' || body.signing_method === 'paper' ? body.signing_method : contract.signing_method;
+      const draft = await withPlatformParties(tx, { ...contract, fields, signing_method: method } as Contract);
+      const pageCount = pageCountOf({ draft, items: await getMandateItems(tx, id) });
+      const offPage = signatureFieldsError(sent, { ...context, pageCount });
+      if (offPage) return jsonError(400, offPage.message, offPage.code);
     }
-    // 屋主那一方的姓名（#1286）：每次存檔重新帶入核對過的姓名，請求裡的值一律丟掉（取代 #1125「使用者已填的姓名不蓋掉」）。
-    // 沒有可用的姓名時保留原本存的姓名，送簽前檢查會擋下
-    fields = await refreshOwnerName(tx, contract, fields, ownerNameOf(contract));
-    if (contract.contract_type === 'sublease') {
-      const locked = fields as unknown as Record<string, unknown>;
-      const stored = contract.fields as unknown as Record<string, unknown>;
-      if (stored.masterLeaseStart && stored.masterLeaseEnd) {
-        locked.masterLeaseStart = stored.masterLeaseStart;
-        locked.masterLeaseEnd = stored.masterLeaseEnd;
-      }
-    }
-    // 續約草稿在存檔當天（台灣日期）不晚於來源案件的租期迄日時，起日固定是迄日的次日（#1474）：請求裡的起日一律改回。存檔當天已超過迄日時起日得改
-    // 回應的 start_date_reverted_to：請求的起日被改回時是改回的日期，給畫面提示屋主；沒被改回是 null（#1475）
-    let startDateRevertedTo: string | null = null;
-    if (contract.contract_type === 'lease' && caseId !== null) {
-      const lockedStart = await lockedRenewalStart(tx, caseId);
-      const term = fields as { startDate?: string };
-      // 只在請求帶了起日（非空字串）、而且和鎖定的不同時才算「改回」。沒帶、空字串或 null 都是沒有填起日，存的是鎖定的起日，不提示
-      const requested = isRecord(body.fields) ? body.fields.startDate : undefined;
-      if (lockedStart && typeof requested === 'string' && requested !== '' && requested !== lockedStart) startDateRevertedTo = lockedStart;
-      if (lockedStart) term.startDate = lockedStart;
-    }
-    // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
-    if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);
-    // 乙方在案件更正過 email 時帶入更正後的（#1268）
-    fields = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
-    // 仲介成交：不動產說明書由這兩位當事人簽（經紀業條例第 23 條第 2 項、第 24 條第 1 項），送簽之後契約不能換成別人。
-    // 更正 email 與帶入核對過的姓名是同一個人，所以存著的那一份也先帶入再比
-    if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged((await withPlatformParties(tx, contract)).fields, fields as typeof contract.fields)) {
-      const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
-      if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
-      if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
-    }
-    const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
-    if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
-    if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
-      if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
-    }
-    return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo } });
-  });
+  }
+  const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
+  if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
+  if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
+    if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
+  }
+  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo } });
 }
 
 /** 簽說明書的兩位當事人有沒有換。 */

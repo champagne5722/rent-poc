@@ -114,7 +114,8 @@ export async function createProxyRequest(
   return { ...view, link_path: proxyConfirmLinkPath(code) };
 }
 
-export type RevokeProxyLinkOutcome = 'revoked' | 'already_revoked' | 'not_found' | 'not_open';
+/** no_transcript：還沒代傳謄本（#1521）。 */
+export type RevokeProxyLinkOutcome = 'revoked' | 'already_revoked' | 'not_found' | 'not_open' | 'no_transcript';
 
 /** 業者作廢確認連結。作廢後舊碼立刻無效。成功時同交易寫稽核事件 request.proxy_link_revoke。 */
 export async function revokeProxyLink(tx: OrgTx, id: string, now: Date): Promise<RevokeProxyLinkOutcome> {
@@ -129,7 +130,9 @@ export async function revokeProxyLink(tx: OrgTx, id: string, now: Date): Promise
 export type ReissueProxyLinkResult =
   | { outcome: 'reissued'; link_path: string; link_expires_at: string }
   | { outcome: 'not_found' }
-  | { outcome: 'not_open' };
+  | { outcome: 'not_open' }
+  /** 還沒代傳謄本（#1521）。 */
+  | { outcome: 'no_transcript' };
 
 /**
  * 業者重發確認連結。舊碼立刻無效，新碼 7 天有效。新碼的明碼只回傳這一次。
@@ -137,13 +140,12 @@ export type ReissueProxyLinkResult =
  */
 export async function reissueProxyLink(tx: OrgTx, id: string, now: Date): Promise<ReissueProxyLinkResult> {
   const code = generateProxyCode();
-  const { rows } = await tx.query<{ outcome: 'reissued' | 'not_found' | 'not_open'; link_expires_at: Date | null }>(
+  const { rows } = await tx.query<{ outcome: 'reissued' | 'not_found' | 'not_open' | 'no_transcript'; link_expires_at: Date | null }>(
     'SELECT * FROM registry.reissue_proxy_link($1, $2, $3)',
     [id, hashProxyCode(code), now],
   );
   const row = rows[0];
-  if (row.outcome === 'not_found') return { outcome: 'not_found' };
-  if (row.outcome === 'not_open') return { outcome: 'not_open' };
+  if (row.outcome !== 'reissued') return { outcome: row.outcome };
   await appendAudit(tx, { action: 'request.proxy_link_issue', object: { type: 'mandate_request', id }, payload: {} });
   return { outcome: 'reissued', link_path: proxyConfirmLinkPath(code), link_expires_at: row.link_expires_at!.toISOString() };
 }

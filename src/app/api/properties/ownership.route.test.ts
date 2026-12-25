@@ -14,6 +14,7 @@ import {
   VERIFIED_NOTE,
 } from '@/lib/ownership/messages';
 import { withTx } from '@/lib/pg/database';
+import { EVIDENCE_MAX_BYTES } from '@/lib/practice-entities';
 import { actAs, actAsContext, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 import { POST as postAnchorKey } from './[id]/anchor-key/route';
@@ -50,6 +51,12 @@ beforeEach(async () => {
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const PDF = new TextEncoder().encode('%PDF-1.7\n謄本內容');
+/** 檔頭是 PDF、大小比上限多 1 位元組。 */
+const bigPdf = () => {
+  const bytes = new Uint8Array(EVIDENCE_MAX_BYTES + 1);
+  bytes.set(PDF);
+  return bytes;
+};
 
 async function createProperty(key = nextAnchorKey(), name = '大安區溫馨兩房'): Promise<string> {
   const res = await postProperty(
@@ -261,6 +268,11 @@ describe('個資告知與上傳', () => {
     ['取得時間在未來', { acquiredAt: '2999-01-01' }, 'acquiredAt'],
     ['沒有檔案', { file: null }, 'file'],
     ['檔案不是 PDF 或圖片', { file: { bytes: new TextEncoder().encode('hello'), name: 'a.txt', type: 'text/plain' } }, 'file'],
+    // #1521 第 7 項：檔案大小與欄位長度上限也由伺服器擋，不靠畫面
+    ['副檔名寫 PDF 但內容不是', { file: { bytes: new TextEncoder().encode('hello'), name: '謄本.pdf', type: 'application/pdf' } }, 'file'],
+    ['檔案超過 10 MB', { file: { bytes: bigPdf(), name: '謄本.pdf', type: 'application/pdf' } }, 'file'],
+    ['所有權人超過 100 字', { claimedOwner: '王'.repeat(101) }, 'claimedOwner'],
+    ['信託欄位超過 500 字', { trust: { ...TRUST, trust_lease_clause: '條'.repeat(501) } }, 'trust'],
   ] as const)('格式錯誤（%s）：400，不寫檔', async (_label, options, field) => {
     const id = await createProperty();
     expect((await consent(id)).status).toBe(200);

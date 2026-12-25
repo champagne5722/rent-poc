@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonError, jsonOk } from '@/lib/http';
-import { getInquiry, isManualStatus, setInquiryStatus } from '@/lib/inquiries';
+import { getInquiry, isManualStatus, manualStatusBlock, setInquiryStatus } from '@/lib/inquiries';
 import { inOrgTx, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 
@@ -20,7 +20,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   });
 }
 
-// 刊登者標記已聯絡或已結束。已擬約的詢問不改。
+// 刊登者標記已聯絡或已結束。已擬約、已結束、聯絡資料已刪除的詢問不改；已聯絡只能從新的詢問改（#1521）。
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return inquiryNotFound();
@@ -30,8 +30,9 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     const inquiry = await getInquiry(tx, id);
     if (!inquiry) return inquiryNotFound();
     if (!isManualStatus(body?.status)) return jsonError(400, '狀態只能改成已聯絡或已結束');
-    if (inquiry.status === 'drafted') return jsonError(409, '已擬約的詢問不能改狀態', 'inquiry_drafted');
-    await setInquiryStatus(tx, id, body.status);
+    const blocked = manualStatusBlock(inquiry, body.status);
+    if (blocked) return jsonError(409, blocked.message, blocked.code);
+    if (!(await setInquiryStatus(tx, id, body.status))) return jsonError(409, '詢問的狀態剛被改過，請重新整理', 'inquiry_status_changed');
     return jsonOk({ data: { id, status: body.status } });
   });
 }
