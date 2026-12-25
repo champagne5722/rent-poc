@@ -14,8 +14,8 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
 const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.rental_unit_history_for': {
     probe: (tx, target) => tx.query('SELECT * FROM registry.rental_unit_history_for($1)', [target.unitId]).then((r) => r.rows),
-    reason: '呼叫者組織沒有持有這個單位時，只回自己組織的案件，和單位不存在相同',
-    disclosure: { kind: 'none', reason: '別的組織的案件只回業務、期間、結束日與結束原因，案件編號是空值；別的組織主辦的轉租案件連原因文字也不回（0512）。不回組織、當事人與任何個資' },
+    reason: '只有自己登錄這個單位的組織（屋主）讀得到別的組織的案件。業者因為申請看得到單位時，和無關的組織一樣只回自己主辦的案件，看不出別人有沒有（0513）',
+    disclosure: { kind: 'none', reason: '別的組織的案件只回業務、期間、結束日與結束原因，案件編號是空值；原因文字只回屋主是當事人的四種案件，轉租與日後新增的種類不回（0512、0513）。不回組織、當事人與任何個資' },
   },
 };
 
