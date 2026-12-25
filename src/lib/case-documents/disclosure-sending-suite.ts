@@ -6,7 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { POST as postAbandon } from '@/app/api/cases/[id]/abandon/route';
 import { PUT as putBroker } from '@/app/api/cases/[id]/brokering/[leaseCaseId]/broker/route';
 import { POST as postDisclosure } from '@/app/api/cases/[id]/brokering/[leaseCaseId]/disclosure/route';
+import { POST as postVoid } from '@/app/api/cases/[id]/documents/[documentId]/void/route';
 import { POST as postSend } from '@/app/api/cases/[id]/documents/property-disclosure/send/route';
+import { POST as postDelivery } from '@/app/api/contracts/[id]/review-delivery/route';
 import { DELETE as deleteContract, PUT as putContract } from '@/app/api/contracts/[id]/route';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { POST as postContract } from '@/app/api/contracts/route';
@@ -17,6 +19,7 @@ import { callAs, type ConcurrentRouteDb } from '../pg/concurrent-route-test-kit'
 import { withTx } from '../pg/database';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
+import { taiwanDate } from '../practitioners/dates';
 import type { RequestContext } from '../request-context';
 import { OUTBOX_STALE_MS } from '../signing-module/outbox';
 import { afterReadHook } from './after-read-hook-test-kit';
@@ -106,10 +109,18 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
     return callAs(brokerage, async () => reply(await putBroker(req('PUT', { employment_id: id }), params({ id: lease.mandateCaseId, leaseCaseId: lease.caseId }))));
   }
 
-  /** 屋主改租約草稿的欄位、刪除租約草稿、放棄案件。 */
+  /** 屋主改租約草稿的欄位、記錄交付日、刪除租約草稿、放棄案件。 */
   const saveFields = (lease: Lease, fields: Record<string, unknown>): Promise<Reply> => callAs(host, async () => reply(await putContract(req('PUT', { fields }), params({ id: lease.contractId }))));
   const deleteDraft = (lease: Lease): Promise<Reply> => callAs(host, async () => reply(await deleteContract(req('DELETE'), params({ id: lease.contractId }))));
+  const recordDelivery = (lease: Lease): Promise<Reply> =>
+    callAs(host, async () => reply(await postDelivery(req('POST', { delivered_on: taiwanDate(new Date()) }), params({ id: lease.contractId }))));
   const abandon = (lease: Lease): Promise<Reply> => callAs(host, async () => reply(await postAbandon(req('POST', {}), params({ id: lease.caseId }))));
+
+  /** 屋主撤回簽署中的說明書。 */
+  async function withdraw(lease: Lease): Promise<Reply> {
+    const [{ id }] = await inHost<{ id: string }>(`SELECT id FROM org.documents WHERE case_id = $1 AND document_type = 'property_disclosure' ORDER BY id DESC LIMIT 1`, [lease.caseId]);
+    return callAs(host, async () => reply(await postVoid(req('POST'), params({ id: lease.caseId, documentId: id }))));
+  }
 
   /** 屋主送簽說明書。afterRead 在讀完檔案、寫入「送簽處理中」之前執行，during 在服務商建立任務的期間執行。sentFile 是服務商收到的檔案，沒有走到服務商時是 null。 */
   async function send(lease: Lease, { afterRead, during }: { afterRead?: () => Promise<void>; during?: () => Promise<void> } = {}): Promise<Reply & { sentFile: number | null }> {
@@ -181,7 +192,7 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
       )
     ).map((r) => r.who);
 
-  return { kit, broker: BROKER, seed, inHost, upload, assignBroker, saveFields, deleteDraft, abandon, send, startedAgo, readyToSend, stateOf, leaseOf, signersOf };
+  return { kit, broker: BROKER, seed, inHost, upload, assignBroker, saveFields, recordDelivery, deleteDraft, abandon, withdraw, send, startedAgo, readyToSend, stateOf, leaseOf, signersOf };
 }
 
 export type DisclosureKit = ReturnType<typeof createDisclosureKit>;

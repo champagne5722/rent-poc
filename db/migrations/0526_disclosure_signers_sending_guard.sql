@@ -1,7 +1,7 @@
 -- #1654：不動產說明書送簽處理中，不得換簽的人、放棄案件或刪除租約草稿（ADR-0006、ADR-0012 決議 10、ADR-0112 決議 6）。
 --
 -- 為什麼：說明書的簽署人是租約草稿的出租人與承租人，加上經紀業者指派的經紀人。送簽分兩個交易，中間呼叫簽署服務商。
---   這段期間改了其中一位，說明書送給舊的人簽，系統留下的卻是新的人。放棄案件時，說明書在已中止的案件上進入簽署中。
+--   這段期間改了其中一位，說明書送給舊的人簽，系統留下的卻是新的人。放棄案件時，說明書在已放棄的案件上進入簽署中。
 -- 做法和換檔案相同（0523）：用 org.subject_sending 判斷「送簽處理中」，超過 org.sending_time_limit()（10 分鐘）不再擋。
 --   錯誤代碼是同一個 CS002，應用程式轉成 409 與說明（src/lib/contract-sending.ts）。
 --   讀取之後、寫入「送簽處理中」之前就改掉的，與中斷的那次晚回來的，由送簽的兩個交易各比對一次（src/lib/case-documents/property-disclosure.ts）。
@@ -34,7 +34,7 @@ $$;
 REVOKE ALL ON FUNCTION org.refuse_while_disclosure_sending(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.refuse_while_disclosure_sending(text, text) TO app_rw;
 
--- 租約草稿：只看簽說明書的兩位當事人（姓名與 Email 四個欄位）與刪除。租金、租期等其他欄位照常能改。
+-- 租約草稿：只看簽說明書的兩位當事人（姓名與 Email 四個欄位）與刪除。四個欄位和合約 route 的 disclosurePartiesOf、送簽的 readSigners 相同，改一處必須改另外兩處。租金、租期等其他欄位照常能改。
 -- 觸發時合約列已經鎖住（送簽的交易也鎖它），所以不必另外排隊。
 CREATE FUNCTION org.contracts_disclosure_sending_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -56,7 +56,7 @@ REVOKE ALL ON FUNCTION org.contracts_disclosure_sending_guard() FROM PUBLIC;
 CREATE TRIGGER contracts_disclosure_sending_guard BEFORE DELETE OR UPDATE OF fields ON org.contracts
   FOR EACH ROW EXECUTE FUNCTION org.contracts_disclosure_sending_guard();
 
--- 放棄案件：只看轉成已中止的那一次。送簽自己把案件從草稿改成簽署中，不受影響。
+-- 放棄案件：只看轉成已放棄（aborted）的那一次。送簽自己把案件從草稿改成簽署中，不受影響。
 CREATE FUNCTION org.cases_disclosure_sending_guard() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp

@@ -19,18 +19,22 @@ export interface SignerChange {
   after: Record<string, unknown>;
   /** 改了之後再送一次，三位簽署人依序是誰。案件或草稿已經不在時不能再送，是 null。 */
   signers: string[] | null;
+  /** 並行測試用：修改的一方停在哪一條查詢之後。 */
+  pause: RegExp;
+  /** 並行測試用：等到送簽寫回結果之後才進來時，看到的說明代碼。 */
+  lateCode: string;
 }
 
 const PARTIES_CHANGED = refused('租約草稿的出租人或承租人剛被改過，這次沒有送出。請確認後重新送簽');
 const [BROKER, OWNER, TENANT] = ['周經紀 broker@example.com', '林屋主 owner@example.com', '王小明 lessee@example.com'];
 
 export const SIGNER_CHANGES: readonly SignerChange[] = [
-  { name: '改承租人的姓名', run: (d, l) => d.saveFields(l, { tenantName: '陳大華' }), refused: PARTIES_CHANGED, after: { draft: { tenantName: '陳大華' } }, signers: [BROKER, OWNER, '陳大華 lessee@example.com'] },
-  { name: '改承租人的 Email', run: (d, l) => d.saveFields(l, { tenantEmail: 'new-lessee@example.com' }), refused: PARTIES_CHANGED, after: { draft: { tenantEmail: 'new-lessee@example.com' } }, signers: [BROKER, OWNER, '王小明 new-lessee@example.com'] },
-  { name: '改出租人的 Email', run: (d, l) => d.saveFields(l, { landlordEmail: 'new-owner@example.com' }), refused: PARTIES_CHANGED, after: { draft: { landlordEmail: 'new-owner@example.com' } }, signers: [BROKER, '林屋主 new-owner@example.com', TENANT] },
-  { name: '改派經紀人', run: (d, l) => d.assignBroker(l, OTHER_BROKER), refused: refused('經紀業者剛改派經紀人，這次沒有送出。請確認後重新送簽'), after: { broker: '鄭經紀' }, signers: ['鄭經紀 other-broker@example.com', OWNER, TENANT] },
-  { name: '放棄案件', run: (d, l) => d.abandon(l), refused: refused('案件剛被放棄，不動產說明書沒有送出'), after: { caseState: 'aborted' }, signers: null },
-  { name: '刪除租約草稿', run: (d, l) => d.deleteDraft(l), refused: refused('租約草稿剛被刪除，不動產說明書沒有送出'), after: { draft: null }, signers: null },
+  { name: '改承租人的姓名', run: (d, l) => d.saveFields(l, { tenantName: '陳大華' }), refused: PARTIES_CHANGED, after: { draft: { tenantName: '陳大華' } }, signers: [BROKER, OWNER, '陳大華 lessee@example.com'], pause: /UPDATE org\.contracts SET fields/, lateCode: 'disclosure_locked' },
+  { name: '改承租人的 Email', run: (d, l) => d.saveFields(l, { tenantEmail: 'new-lessee@example.com' }), refused: PARTIES_CHANGED, after: { draft: { tenantEmail: 'new-lessee@example.com' } }, signers: [BROKER, OWNER, '王小明 new-lessee@example.com'], pause: /UPDATE org\.contracts SET fields/, lateCode: 'disclosure_locked' },
+  { name: '改出租人的 Email', run: (d, l) => d.saveFields(l, { landlordEmail: 'new-owner@example.com' }), refused: PARTIES_CHANGED, after: { draft: { landlordEmail: 'new-owner@example.com' } }, signers: [BROKER, '林屋主 new-owner@example.com', TENANT], pause: /UPDATE org\.contracts SET fields/, lateCode: 'disclosure_locked' },
+  { name: '改派經紀人', run: (d, l) => d.assignBroker(l, OTHER_BROKER), refused: refused('經紀業者剛改派經紀人，這次沒有送出。請確認後重新送簽'), after: { broker: '鄭經紀' }, signers: ['鄭經紀 other-broker@example.com', OWNER, TENANT], pause: /org\.assign_broker/, lateCode: 'disclosure_sending' },
+  { name: '放棄案件', run: (d, l) => d.abandon(l), refused: refused('案件剛被放棄，不動產說明書沒有送出'), after: { caseState: 'aborted' }, signers: null, pause: /UPDATE org\.cases SET state/, lateCode: 'document_in_signing' },
+  { name: '刪除租約草稿', run: (d, l) => d.deleteDraft(l), refused: refused('租約草稿剛被刪除，不動產說明書沒有送出'), after: { draft: null }, signers: null, pause: /DELETE FROM org\.contracts/, lateCode: 'document_in_signing' },
 ];
 
 /** readyToSend 備好的樣子：沒有人改。 */
@@ -41,7 +45,7 @@ export function describeDisclosureSigners(label: string, open: () => Promise<Con
     const s = useDisclosureKit(open);
 
     describe.each(SIGNER_CHANGES)('$name', (change) => {
-      it('服務商建立任務的期間：擋下並說明，說明書送給原來的人，案件與草稿不變', async () => {
+      it('服務商建立任務的期間：擋下並說明，不動產說明書送給原來的人，案件與草稿不變', async () => {
         const lease = await s.d.readyToSend();
         let blocked!: Reply;
         const sent = await s.d.send(lease, { during: async () => void (blocked = await change.run(s.d, lease)) });
@@ -92,7 +96,7 @@ export function describeDisclosureSigners(label: string, open: () => Promise<Con
       });
     });
 
-    it('送簽處理中改租約草稿的租金：照常成功，說明書照常送出', async () => {
+    it('送簽處理中改租約草稿的租金：照常成功，不動產說明書照常送出', async () => {
       const lease = await s.d.readyToSend();
       const sent = await s.d.send(lease, { during: async () => expect(await s.d.saveFields(lease, { rent: 25000 })).toMatchObject({ status: 200 }) });
       expect(sent).toMatchObject({ status: 200 });
@@ -114,6 +118,23 @@ export function describeDisclosureSigners(label: string, open: () => Promise<Con
       expect(await s.d.leaseOf(lease)).toMatchObject({ draft: { rent: 26000, landlordName: '林屋主' } });
     });
 
+    it('送簽處理中在請求裡改出租人的姓名：存檔一律用核對過的姓名，請求的值不生效，所以不會換人', async () => {
+      const lease = await s.d.readyToSend();
+      const sent = await s.d.send(lease, { during: async () => expect(await s.d.saveFields(lease, { landlordName: '別的姓名' })).toMatchObject({ status: 200 }) });
+      expect(sent).toMatchObject({ status: 200 });
+      expect(await s.d.leaseOf(lease)).toEqual({ ...UNCHANGED, caseState: 'signing' });
+      expect(await s.d.signersOf(lease)).toEqual([BROKER, OWNER, TENANT]);
+    });
+
+    it('草稿存的出租人姓名是舊的：送簽處理中記錄交付日會帶入新的姓名，所以擋下並說明', async () => {
+      const lease = await s.d.readyToSend();
+      await s.d.inHost(`UPDATE org.contracts SET fields = jsonb_set(fields, '{landlordName}', '"舊的姓名"') WHERE id = $1`, [lease.contractId]);
+      let blocked!: Reply;
+      const sent = await s.d.send(lease, { during: async () => void (blocked = await s.d.recordDelivery(lease)) });
+      expect(blocked).toEqual(SENDING_BLOCKED);
+      expect(sent).toMatchObject({ status: 200 });
+    });
+
     it('讀取之後重新指派同一位經紀人：簽的人沒有變，送簽照常成立', async () => {
       const lease = await s.d.readyToSend();
       const sent = await s.d.send(lease, { afterRead: async () => expect(await s.d.assignBroker(lease, s.d.broker)).toMatchObject({ status: 200 }) });
@@ -132,9 +153,32 @@ export function describeDisclosureSigners(label: string, open: () => Promise<Con
         expect(sent).toEqual({ ...refused('經紀人的登錄資料剛有變更，這次沒有送出。請確認後重新送簽'), sentFile: null });
         expect(await s.d.send(lease)).toMatchObject({ status: 200 });
         expect(await s.d.signersOf(lease)).toEqual([signer, OWNER, TENANT]);
+
+        // 建立任務的期間才變：寫回之前比對出來，任務撤回
+        await set(from);
+        const other = await s.d.readyToSend();
+        const late = await s.d.send(other, { during: async () => void (await set(to)) });
+        expect(late).toEqual({ ...refused('經紀人的登錄資料剛有變更，這次沒有送出。請確認後重新送簽'), sentFile: OLD_FILE });
+        expect(createTaskHook.voided).toHaveLength(1);
       } finally {
         await set(from);
       }
+    });
+
+    it('中斷的那一次晚回來時，第二次送簽已經成立：第一次不成立並撤回，第二次的任務不受影響', async () => {
+      const lease = await s.d.readyToSend();
+      const late = await s.d.send(lease, {
+        during: async () => {
+          await s.d.startedAgo(lease, 11);
+          expect(await s.d.send(lease)).toMatchObject({ status: 200 });
+        },
+      });
+      expect(late).toMatchObject({ status: 409, body: { error: '簽署標的或服務商任務編號已有簽署任務' } });
+      expect(createTaskHook.created).toHaveLength(2);
+      expect(createTaskHook.voided).toEqual([createTaskHook.created[1]]);
+      expect(await s.d.leaseOf(lease)).toEqual({ ...UNCHANGED, caseState: 'signing' });
+      expect(await s.d.signersOf(lease)).toEqual([BROKER, OWNER, TENANT]);
+      expect(await s.d.withdraw(lease)).toMatchObject({ status: 200 });
     });
 
     it('沒有人改：回應與狀態不變，三位簽署人依序是經紀人、出租人、承租人', async () => {

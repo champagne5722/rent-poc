@@ -434,6 +434,7 @@ function disclosurePartiesChanged(before: LeaseContractFields, after: LeaseContr
   return JSON.stringify(disclosurePartiesOf(before)) !== JSON.stringify(disclosurePartiesOf(after));
 }
 
+/** 簽說明書的兩位當事人。資料庫擋的是同樣四個欄位（0526），改一處必須改另一處。 */
 const disclosurePartiesOf = ({ landlordName, landlordEmail, tenantName, tenantEmail }: LeaseContractFields) => ({ landlordName, landlordEmail, tenantName, tenantEmail });
 
 export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx) {

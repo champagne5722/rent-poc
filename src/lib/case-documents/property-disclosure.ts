@@ -31,7 +31,7 @@ import type { DocumentSendContext } from './subscriber';
 /** 簽章紀錄的 rule_id。不動產說明書不在簽章分流規則表裡，席位固定。 */
 const DISCLOSURE_RULE_ID = 'property_disclosure.broker';
 
-/** 簽說明書的三個人，與經紀人的簽章紀錄。 */
+/** 說明書現在該怎麼簽：三位簽署人、他們取自哪一份租約草稿，與經紀人的簽章紀錄。 */
 interface DisclosureSigners {
   ok: true;
   /** 出租人與承租人取自哪一份租約草稿。 */
@@ -55,8 +55,8 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   if (!document || document.file === null) return fail('經紀業者還沒上傳不動產說明書');
   if (document.status === 'declined' || document.status === 'voided') return fail('上一份不動產說明書沒有完成簽署，請經紀業者重新上傳');
   if (document.status !== 'draft') return fail(document.status === 'completed' ? '不動產說明書已簽署完成' : '不動產說明書還在簽署中');
-  const signers = await readSigners(tx, record, now);
-  return signers.ok ? { ...signers, document } : signers;
+  const current = await readSigners(tx, record, now);
+  return current.ok ? { ...current, document } : current;
 }
 
 /** 讀現在該由誰簽說明書。送簽前的檢查與送簽時的比對共用，兩邊的規則才會相同。 */
@@ -142,6 +142,9 @@ type RegistryScope = <R>(tx: OrgTx, fn: () => Promise<R>) => Promise<R>;
  */
 async function compareDisclosure(tx: OrgTx, prepared: PreparedDisclosure, at: Date | undefined, inRegistry: RegistryScope): Promise<void> {
   const { document } = prepared;
+  // 已離開草稿時不鎖合約與案件：簽署結果與撤回先鎖說明書再寫案件，這裡握著案件等說明書就會互等。
+  // 草稿沒有簽署任務，所以往下鎖的時候不會遇到它們
+  if ((await getDocument(tx, document.id))?.status !== 'draft') return;
   await lockCaseDrafts(tx, prepared.contractId);
   await lockCase(tx, document.caseId);
   const locked = await getDocument(tx, document.id, { lock: true });
@@ -153,9 +156,9 @@ async function compareDisclosure(tx: OrgTx, prepared: PreparedDisclosure, at: Da
   if (record.state === 'aborted') throw new DisclosureChanged('案件剛被放棄，不動產說明書沒有送出');
   if (locked.file?.sha256 !== document.file!.sha256) throw new DisclosureChanged('不動產說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽');
   const now = at ?? (await dbNow(tx));
-  const signers = await inRegistry(tx, () => readSigners(tx, record, now));
-  if (!signers.ok) throw new DisclosureChanged(`${signers.message}。這次沒有送出`);
-  const difference = signersDifference(prepared, signers);
+  const current = await inRegistry(tx, () => readSigners(tx, record, now));
+  if (!current.ok) throw new DisclosureChanged(`${current.message}。這次沒有送出`);
+  const difference = signersDifference(prepared, current);
   if (difference !== null) throw new DisclosureChanged(difference);
 }
 
