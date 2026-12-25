@@ -127,7 +127,7 @@ components:
 | `neutral` | 草稿、已結束 | 淡灰底 |
 | `progress` | 進行中 | 白底、黑字、灰邊 |
 | `success` | 生效、已完成 | 淡綠底、深綠字 |
-| `warning` | 快到期、待補件 | 淡橙底、深橙字 |
+| `warning` | 待處理、快到期、待補件 | 淡橙底、深橙字 |
 | `error` | 逾期、不符 | 淡紅底、紅字 |
 
 ## Typography
@@ -141,7 +141,7 @@ components:
 | 內文、表格、表單、按鈕 | `text-sm` |
 | 狀態標籤、選單分組標題 | `text-xs` |
 
-標題下的一行說明用 `text-muted-foreground`，字級不寫，是預設的 `1rem`。次要的字靠顏色變淡，不靠縮小。金額與數量加 `tabular-nums`，表格裡靠右對齊，日期寫 YYYY-MM-DD。值是空的寫「—」。
+標題下的一行說明用 `text-muted-foreground`，字級不寫，是預設的 `1rem`。次要的字靠顏色變淡，不靠縮小。金額與數量加 `tabular-nums`，表格裡靠右對齊，日期寫 YYYY-MM-DD。詳情的值是空的寫「—」，表格的空值留白。
 
 ## Layout
 
@@ -159,7 +159,7 @@ components:
 
 - 一頁一欄，沒有右欄。內容靠標題與間距分組。
 - 間距是 `0.25rem` 的倍數：按鈕之間 `gap-2`，表單的欄位之間、詳情與表單的區塊之間 `gap-6`，列表的區塊之間、詳情的分區之間 `gap-8`。版型已經排好。
-- 1280 與 1440 寬都沒有橫向捲動。表格只截短 `title` 欄，滑過或聚焦時看得到全文；其他欄照文字的長度撐開，所以長度不固定的內容（使用者寫的問題描述、備註）放在詳情，不做成表格的欄，否則狀態欄會被擠出畫面。
+- 1280 與 1440 寬都沒有橫向捲動。表格只截短 `title` 欄，滑過或聚焦時看得到全文；其他欄照文字的長度撐開，所以長度不固定的內容（使用者寫的問題描述、備註）放在詳情，不做成表格的欄，否則狀態欄會被擠出畫面。連同標題共 6 欄、其他欄都是短內容時，1280 寬放得下。
 
 官方外觀靠外框根節點的 `data-official` 生效，版型與 `AuthPanel` 已經加上。畫面出現別的字型或彩色按鈕時，先查這一頁的外層有沒有它。
 
@@ -187,23 +187,23 @@ components:
 
 - **按鈕**：主要動作 `default`，次要 `outline`，表格列上的動作 `ghost`，不能復原 `destructive`。都用預設大小。按鈕寫動作的名稱，例如「送出申請」。
 - **確認**：不能復原的動作先開 `AlertDialog`，確認鍵寫動作的名稱。
-- **表格**：欄位用 `ListTableData` 定義（`templates/list-table.ts`），寫名稱與種類，對齊與格式由資料表決定。整列連到詳情。
-- **表單**：欄位用 `FormGroupDef` 定義（`templates/form-fields.ts`）。標籤在上方，錯誤寫在欄位下方。
+- **表格**：欄位用 `ListTableData` 定義（`templates/list-table.ts`），寫名稱與種類，對齊與格式由資料表決定。整列連到詳情，所以列表和詳情一起做。建立動作在工具列右端，由版型排好。
+- **表單**：欄位用 `FormGroupDef` 定義（`templates/form-fields.ts`）。標籤在上方，錯誤寫在欄位下方。欄位有文字、數字、多行文字、下拉四種。在列表直接建立時，用列表的 `listDialog` 接上對話框，送出後前往新資料的詳情。
 - **提示**：影響整頁的限制或錯誤用一個 `Alert`。
 - **沒有資料**：用 `Empty`，寫原因與接下來做什麼。
 - **載入中**：用 `Skeleton`，形狀和載入後相同；送出中的按鈕放 `Spinner` 並停用。
 
-每一頁都做完這些狀況：正常、沒有資料、資料很長、載入中、載入失敗、沒有權限。
+每一頁都做完這些狀況：正常、沒有資料、資料很長、載入中、載入失敗、沒有權限。表單與對話框另外做：欄位錯誤、送出中、送出失敗。
 
 ### 做一頁原型
 
 照認可的案件列表抄結構，換掉資料：
 
-1. 資料：`src/lib/design-system/prototype-cases.ts`。假資料用正式資料的型別。同一個檔提供 `PROTOTYPE_MARK`（原型標示）、`prototypeShell`（側欄，參數是目前所在的選單項；還沒有選單項的新頁傳空字串）、`prototypeHref`（連到別的原型頁）。
+1. 資料：`src/lib/design-system/prototype-cases.ts`。假資料用正式資料的型別；正式資料還沒有的，型別寫在原型的資料檔。同一個檔提供 `PROTOTYPE_MARK`（原型標示）、`prototypeShell`（側欄，參數是目前所在的選單項；還沒有選單項的新頁傳空字串）、`prototypeHref`（連到別的原型頁）。
 2. 主元件：`src/components/design-system-settings/CasesPrototype.tsx`，只選版型並傳資料。沒有權限時傳 `notice`，文字用 `FORBIDDEN_NOTICE`。
 3. 頁面：`src/app/settings/design-system/prototypes/cases/page.tsx`，用 `openDesignSystem` 檢查身分，並把網址的 `state` 傳給主元件。
-4. 狀況：網址用 `state=empty`、`loading`、`error` 切換，頁面上方放切換鈕（`situations`）。載入中與載入失敗傳 `list.status`，沒有資料寫在 `emptyText`。很長的文字與很多筆放在平常的假資料裡。
-5. 登記：路由寫進 `src/lib/ui-structure/route-registry.mjs`，並加進 `src/lib/design-system/catalog.ts` 的 `PROTOTYPES`，展示站的總覽才看得到。畫面文字的檢查在 `src/lib/ui-copy/pages.ts` 的 `RENDERERS` 加一筆。
+4. 狀況：網址用 `state=empty`、`long`、`loading`、`error` 切換，頁面上方放切換鈕（`situations`）。載入中與載入失敗傳 `list.status`，沒有資料寫在 `emptyText`。平常的假資料就放一筆很長的文字；`long` 放很多筆（案件列表是 200 筆）。
+5. 登記：路由寫進 `src/lib/ui-structure/route-registry.mjs`，這一頁的主角寫進 `src/lib/ui-structure/page-subjects.mjs`，並加進 `src/lib/design-system/catalog.ts` 的 `PROTOTYPES`，展示站的總覽才看得到。畫面文字的檢查在 `src/lib/ui-copy/pages.ts` 的 `RENDERERS` 加一筆，假資料檔加進同一個檔的 `SHOWCASE_DATA`。
 
 詳情與表單的範本是 `prototype-case-detail.ts`、`prototype-property-new.ts`、`prototype-case-create.ts`。
 

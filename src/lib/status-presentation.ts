@@ -28,7 +28,7 @@ import {
   type RegistrationStep,
 } from './types';
 
-/** 色調只有 5 種，對應 legacy-antd-theme.yaml 的語意色：中性（灰階）、進行中（primary）、成功、警告、錯誤。 */
+/** 色調只有 5 種：中性、進行中、成功、警告、錯誤。新畫面的樣子見 DESIGN.md 的「Colors」。 */
 export const STATUS_TONES = ['neutral', 'progress', 'success', 'warning', 'error'] as const;
 export type StatusTone = (typeof STATUS_TONES)[number];
 
