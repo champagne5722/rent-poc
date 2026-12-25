@@ -42,7 +42,8 @@ export const DEFAULT_FIELD_STACK_STEP = { x: STACK_STEP_PT / PAGE_W, y: STACK_ST
 /** 錯開的嘗試上限，避免落點資料異常時無窮迴圈。 */
 const STACK_MAX_TRIES = 64;
 
-const EPS = 1e-9;
+/** 比例座標的容許誤差：只吸收浮點數的尾數。存檔的伺服器檢查（signature-fields-check.ts）用同一個值（#1521）。 */
+export const EPS = 1e-9;
 
 /** PDF 座標（原點左下、y 為框頂）換成頁面比例（原點左上）。 */
 function toRatioRect(left: number, topY: number, width: number, height: number): Rect {
@@ -341,7 +342,11 @@ export function crossSignerOverlaps(fields: SignatureField[]): CrossSignerOverla
 
 /** 重疊警示文字；沒有重疊回 null。涉及執業人員時不寫「甲乙」。 */
 export function overlapWarning(fields: SignatureField[]): string | null {
-  const overlaps = crossSignerOverlaps(fields);
+  return overlapMessage(fields, crossSignerOverlaps(fields));
+}
+
+/** 指定的重疊組合的警示文字，寫法同 overlapWarning；沒有重疊回 null。存檔的伺服器檢查只算有新增或改過的框的組合（#1521）。 */
+export function overlapMessage(fields: readonly SignatureField[], overlaps: readonly CrossSignerOverlap[]): string | null {
   if (overlaps.length === 0) return null;
   const pages = [...new Set(overlaps.map((o) => o.page))].sort((a, b) => a - b);
   const byId = new Map(fields.map((f) => [f.id, f]));

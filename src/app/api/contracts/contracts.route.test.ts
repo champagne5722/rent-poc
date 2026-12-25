@@ -17,10 +17,19 @@ import { GET as getEquipment } from './[id]/equipment/route';
 import { GET as getEvents } from './[id]/events/route';
 import { GET as getFiles, POST as refetchFiles } from './[id]/files/route';
 import { GET as getList, POST } from './route';
+import { GET as getPdf } from './[id]/pdf/route';
+import { PDFDocument } from 'pdf-lib';
+import { contractPreviewPageCount } from '@/lib/contracts/preview-pdf';
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
+
+// 存簽名框時算頁數（#1521）：預設照常產 PDF，個別測試換掉（算不出頁數、確認不在交易內產 PDF）
+vi.mock('@/lib/contracts/preview-pdf', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/contracts/preview-pdf')>();
+  return { ...actual, contractPreviewPageCount: vi.fn(actual.contractPreviewPageCount) };
+});
 
 // MIL-83：合約 route 的 response body。合約在 PostgreSQL（PGlite，app_rw，RLS 生效）。
 // 涵蓋 MIL-37 第 4.5 節丙類的合約位置：漏 await 時 Response.json 會把 Promise 變成 {}，
@@ -369,6 +378,100 @@ describe('PUT /api/contracts/[id]', () => {
     expect((await json(await getOne(req('GET'), ctx(id)))).data.signature_fields).toEqual(good);
     // 清空照常存得進去
     expect((await PUT(req('PUT', { signature_fields: [] }), ctx(id))).status).toBe(200);
+  });
+
+  // #1521 修正輪：只完整檢查這次新增或改過的框；產 PDF 算頁數在寫入的交易外
+  describe('簽名框的頁數與存著的舊框', () => {
+    const pageCount = vi.mocked(contractPreviewPageCount);
+    beforeEach(() => {
+      pageCount.mockClear();
+    });
+    const pagesOf = async (id: string) => (await PDFDocument.load(new Uint8Array(await (await getPdf(req('GET'), ctx(id))).arrayBuffer()))).getPageCount();
+    const storeFields = (id: string, fields: unknown[]) =>
+      withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query('UPDATE org.contracts SET signature_fields = $2::jsonb WHERE id = $1', [id, JSON.stringify(fields)]));
+    const storedOf = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data.signature_fields;
+    const box = (over: Record<string, unknown>) => ({ id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.7, w: 0.3, h: 0.05, ...over });
+
+    it('合法的框放在最後一頁被接受，放在最後一頁加一被拒絕（頁數沒有差一）', async () => {
+      const { id } = await newContract();
+      const pages = await pagesOf(id);
+      expect(pages).toBeGreaterThan(1);
+      expect((await PUT(req('PUT', { signature_fields: [box({ page: pages - 1 })] }), ctx(id))).status).toBe(200);
+      const over = await PUT(req('PUT', { signature_fields: [box({ page: pages })] }), ctx(id));
+      expect({ status: over.status, body: await json(over) }).toEqual({
+        status: 400,
+        body: { code: 'signature_field_off_page', error: `出租人的簽名框在第 ${pages + 1} 頁，合約只有 ${pages} 頁，請放回頁內` },
+      });
+      expect(await storedOf(id)).toEqual([box({ page: pages - 1 })]);
+    });
+
+    it('產 PDF 算頁數不在交易內；只存欄位、清空簽名框、送來的框和存著的完全相同時不產 PDF', async () => {
+      const { id } = await newContract();
+      const insideTx: boolean[] = [];
+      pageCount.mockImplementation(async (...args) => {
+        // 交易內再開交易會被 withTx 擋下（不得巢狀），所以開得了就代表在交易外
+        insideTx.push(await withTx({ kind: 'org', orgId: kit.orgA }, async () => false).catch(() => true));
+        const actual = await vi.importActual<typeof import('@/lib/contracts/preview-pdf')>('@/lib/contracts/preview-pdf');
+        return actual.contractPreviewPageCount(...args);
+      });
+      try {
+        const sig = [box({ page: 1 })];
+        expect((await PUT(req('PUT', { signature_fields: sig }), ctx(id))).status).toBe(200);
+        expect(insideTx).toEqual([false]);
+        expect((await PUT(req('PUT', { fields: { rent: 25000 } }), ctx(id))).status).toBe(200);
+        expect((await PUT(req('PUT', { fields: { rent: 26000 }, signature_fields: sig }), ctx(id))).status).toBe(200);
+        expect((await PUT(req('PUT', { signature_fields: [] }), ctx(id))).status).toBe(200);
+        expect(insideTx).toEqual([false]);
+      } finally {
+        pageCount.mockImplementation((await vi.importActual<typeof import('@/lib/contracts/preview-pdf')>('@/lib/contracts/preview-pdf')).contractPreviewPageCount);
+      }
+    });
+
+    it('算不出頁數時跳過頁碼檢查，其他檢查照做', async () => {
+      const { id } = await newContract();
+      pageCount.mockResolvedValueOnce(null);
+      expect((await PUT(req('PUT', { signature_fields: [box({ page: 99 })] }), ctx(id))).status).toBe(200);
+      expect(pageCount).toHaveBeenCalledTimes(1);
+      // 位置超出頁面不必知道頁數，不產 PDF 就擋下
+      expect((await json(await PUT(req('PUT', { signature_fields: [box({ id: 'b', x: 0.9 })] }), ctx(id)))).code).toBe('signature_field_off_page');
+      expect(pageCount).toHaveBeenCalledTimes(1);
+    });
+
+    it('同一次請求帶欄位與簽名框：框不合格時整個請求被拒絕，欄位也不存；合格時兩者都存', async () => {
+      const { id } = await newContract();
+      const bad = await PUT(req('PUT', { fields: { rent: 31000 }, signature_fields: [box({ page: 99 })] }), ctx(id));
+      expect((await json(bad)).code).toBe('signature_field_off_page');
+      expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.rent).toBe(20000);
+      expect((await PUT(req('PUT', { fields: { rent: 31000 }, signature_fields: [box({})] }), ctx(id))).status).toBe(200);
+      const one = (await json(await getOne(req('GET'), ctx(id)))).data;
+      expect({ rent: one.fields.rent, sig: one.signature_fields }).toEqual({ rent: 31000, sig: [box({})] });
+    });
+
+    it('分流條件不成立時放新的框：回 signature_routing_invalid', async () => {
+      const { id } = await newContract();
+      await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{routing}', '{}'::jsonb) WHERE id = $1`, [id]));
+      const res = await PUT(req('PUT', { signature_fields: [box({})] }), ctx(id));
+      expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 400, code: 'signature_routing_invalid' });
+    });
+
+    it('存著一個頁碼已失效的舊框，再新增一個合法的框：存檔成功；改動那個舊框：被拒絕', async () => {
+      const { id } = await newContract();
+      const stale = box({ id: 'stale', page: 99 });
+      const orphan = box({ id: 'orphan', signer: 'practitioner', x: 0.5 });
+      await storeFields(id, [stale, orphan]);
+      const added = box({ id: 'new', page: 0, y: 0.2 });
+      expect((await PUT(req('PUT', { signature_fields: [stale, orphan, added] }), ctx(id))).status).toBe(200);
+      expect(await storedOf(id)).toEqual([stale, orphan, added]);
+      // 只存欄位也照常
+      expect((await PUT(req('PUT', { fields: { rent: 22000 }, signature_fields: [stale, orphan, added] }), ctx(id))).status).toBe(200);
+      const moved = await PUT(req('PUT', { signature_fields: [{ ...stale, x: 0.2 }, orphan, added] }), ctx(id));
+      expect((await json(moved)).code).toBe('signature_field_off_page');
+      const resized = await PUT(req('PUT', { signature_fields: [stale, { ...orphan, w: 0.2 }, added] }), ctx(id));
+      expect((await json(resized)).code).toBe('signature_field_unknown_seat');
+      expect(await storedOf(id)).toEqual([stale, orphan, added]);
+      // 刪掉舊框照常存得進去
+      expect((await PUT(req('PUT', { signature_fields: [added] }), ctx(id))).status).toBe(200);
+    });
   });
 
   it('沒帶 signature_fields 時保留原值', async () => {
