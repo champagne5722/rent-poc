@@ -226,7 +226,7 @@ await check(DS_SWITCH, async () => {
   await switchTheme(page, 'reui');
 }, [DS_LOGIN]);
 for (const spec of DESIGN_SYSTEM_PAGES) {
-  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: spec.official ? DS_OFFICIAL_EXPECTED : DS_EXPECTED }), [DS_SWITCH]);
+  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: spec.official || spec.standalone ? DS_OFFICIAL_EXPECTED : DS_EXPECTED }), [DS_SWITCH]);
 }
 await check('設計系統展示站：切回「Linear 尺寸」', () => switchBackToLinear(sessions.operator.page), [DS_SWITCH]);
 
