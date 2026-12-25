@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import seedJson from '../registry/section-code/seed.json';
 import type { SectionCodeSeed } from '../registry/section-code/types';
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { listUnitCaseHistory } from '../case-history';
 import { LAPSED_NOTIFICATION } from '../ownership/messages';
 import { HALF, row, roster, twoHalves } from '../ownership/outcome-cases';
 import type { RosterInput } from '../ownership/roster';
@@ -178,6 +179,26 @@ describe.skipIf(!adminUrl)('所有權變更（真實 PostgreSQL）', () => {
     expect(notified.map((n) => n.body)).toEqual([LAPSED_NOTIFICATION.body]);
     expect(await asMember(0, async (tx) => (await tx.query('SELECT 1 FROM org.notifications WHERE kind = $1', [LAPSED_NOTIFICATION.kind])).rows)).toEqual([]);
     await assertInvariants('9201', [a.nodeId, b.nodeId, c.nodeId]);
+  });
+
+  it('換了屋主：新屋主讀不到以前結束的案件，原業者與原屋主照舊讀得到自己的（#1576）', async () => {
+    const seller = await submitted(0, '9207');
+    expect(await flow(0, seller.itemId, roster('sole', [row('王○明', '0001', null, true)]))).toBe('verified');
+    // 丁是包租業者，在王先生的房子主辦過一件包租案件，已經結束
+    await dbh.owner.query(
+      `INSERT INTO registry.rental_unit_history (id, rental_unit_id, case_org_id, case_id, case_kind, period_start, period_end, ended_on, end_reason, end_reason_text)
+       VALUES ($1, $2, $3, $4, 'master_lease', '2025-01-01', '2025-12-31', '2026-01-02', 'early_termination', '業者填的原因')`,
+      [newUlid(), seller.unitId, orgs[3], newUlid()],
+    );
+    const buyer = await submitted(2, '9207');
+    expect(await flow(2, buyer.itemId, roster('sole', [row('陳○生', '0001', null, true)], '2026-11-26'))).toBe('verified');
+    expect(await statusOf(seller.nodeId)).toBe('lapsed');
+
+    const history = (i: number, unitId: string) => asMember(i, (tx) => listUnitCaseHistory(tx, unitId));
+    expect(await history(2, buyer.unitId), '新屋主自己的租賃單位').toEqual([]);
+    expect(await history(2, seller.unitId), '新屋主拿前一位屋主的租賃單位編號').toEqual([]);
+    expect(await history(3, seller.unitId)).toMatchObject([{ own: true, endReasonText: '業者填的原因' }]);
+    expect(await history(0, seller.unitId)).toMatchObject([{ own: false, caseId: null, caseKind: 'master_lease' }]);
   });
 
   it('同一條連線放回連線池之後，app.org_id 與 app.ticket_id 已還原（交易內切換不外漏）', async () => {
