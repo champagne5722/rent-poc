@@ -398,9 +398,31 @@ describe('存簽名框的途中，收款帳號被改', () => {
     const id = await create();
     const short = '00012345';
     const long = `${'1'.repeat(10)}${'-1'.repeat(10)}`;
-    // 備註與金融機構的長度湊到帳號那一行剛好會多一行、最後一頁剛好會多一頁。範本改版後下面的頁數不同時，調整這兩個長度
+    // 備註與金融機構的長度要湊到帳號那一行剛好會多一行、最後一頁剛好會多一頁。備註條數由測試自己找（範本改版後頁數會變），
+    // 找的時候直接呼叫量頁數的函式，不經路由；找到後再用 PDF 路由確認
     const terms = { ...TRANSFER, transferBank: '測'.repeat(33) };
-    const extra = Array.from({ length: 16 }, (_, i) => `第${i + 1}條備註`).join('\n');
+    const extraOf = (n: number) => Array.from({ length: n }, (_, i) => `第${i + 1}條備註`).join('\n');
+    await send(id, { fields: READY });
+    const base = await read(id);
+    const actual = await vi.importActual<typeof import('@/lib/contracts/preview-pdf')>('@/lib/contracts/preview-pdf');
+    const countWith = async (n: number, transferAccount: string) =>
+      actual.contractPreviewPageCount({ ...base, fields: { ...base.fields, ...READY, extra: extraOf(n), paymentTerms: { ...terms, transferAccount } } }, []);
+    // 條數愈多頁數只增不減。長帳號最先多出一頁的條數，短帳號通常還沒多，所以用二分法找到它，再往後找幾條確認
+    const MAX_EXTRA = 80;
+    const longFirst = (await countWith(0, long)) ?? 0;
+    let [lo, hi] = [0, MAX_EXTRA];
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (((await countWith(mid, long)) ?? 0) > longFirst) hi = mid;
+      else lo = mid + 1;
+    }
+    let extraCount = -1;
+    for (let n = lo; n <= Math.min(lo + 5, MAX_EXTRA) && extraCount < 0; n++) {
+      const [shortCount, longCount] = [await countWith(n, short), await countWith(n, long)];
+      if (shortCount !== null && longCount === shortCount + 1) extraCount = n;
+    }
+    expect(extraCount, '找不到備註條數讓長帳號比短帳號剛好多一頁（0 到 80 條）；範本版面變了時，調整金融機構名稱的長度').toBeGreaterThanOrEqual(0);
+    const extra = extraOf(extraCount);
     const pagesWith = async (transferAccount: string) => {
       expect((await send(id, { fields: { ...READY, extra, paymentTerms: { ...terms, transferAccount } } })).status).toBe(200);
       return (await readPdfItems(new Uint8Array(await (await pdfRoute(new NextRequest('http://localhost/api/contracts/x/pdf'), ctx(id))).arrayBuffer()))).length;
