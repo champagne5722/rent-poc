@@ -384,7 +384,8 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
     const caseId = await getContractCaseId(tx, id);
     // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
     if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');
-    const diagramId = layoutDiagramIdOf(((await getContract(tx, id))?.fields ?? {}) as ContractFields);
+    // 先鎖住契約再讀圖的編號：和換圖同時進行時，讀到的是換圖之後的編號，不會漏刪新圖
+    const diagramId = layoutDiagramIdOf(((await getContract(tx, id, 'update'))?.fields ?? {}) as ContractFields);
     const result = await deleteDraftContract(tx, id);
     if (result === 'not_found') return contractNotFound();
     if (result === 'not_draft') return jsonError(409, '僅草稿可刪除');
