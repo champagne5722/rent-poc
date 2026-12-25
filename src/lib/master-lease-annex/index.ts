@@ -7,7 +7,7 @@ import { box, fill, rocDate } from '../official-forms';
 import { isCalendarDate } from '../review-period';
 import { CONDITION_ANNEX_EQUIPMENT, CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_VERSION, type ConditionAnnexItem } from './definition';
 import { LEASE_CONDITION_ANNEX_ITEMS } from './lease';
-import { SUBLEASE_AGREEMENT_KEYS, SUBLEASE_CONDITION_ANNEX_ITEMS } from './sublease';
+import { SUBLEASE_AGREEMENT_KEYS, SUBLEASE_CONDITION_ANNEX_ITEMS, SUBLEASE_CONDITION_ANNEX_V4_ITEMS } from './sublease';
 import type { AnnexSigningMethod, ConditionAnnex, ConditionAnnexVariant } from './types';
 
 export { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_EQUIPMENT, CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_VERSION } from './definition';
@@ -17,14 +17,21 @@ export type { AnnexSigningMethod, ConditionAnnex, ConditionAnnexVariant } from '
 
 /** 這份公告的 12 項。 */
 export function conditionAnnexItemsOf(variant: ConditionAnnexVariant = 'master_lease'): readonly ConditionAnnexItem[] {
-  if (variant === 'lease') return LEASE_CONDITION_ANNEX_ITEMS;
-  return variant === 'sublease' ? SUBLEASE_CONDITION_ANNEX_ITEMS : CONDITION_ANNEX_ITEMS;
+  return ITEMS[variant];
 }
+
+const ITEMS: Record<ConditionAnnexVariant, readonly ConditionAnnexItem[]> = {
+  master_lease: CONDITION_ANNEX_ITEMS,
+  sublease: SUBLEASE_CONDITION_ANNEX_ITEMS,
+  sublease_v4: SUBLEASE_CONDITION_ANNEX_V4_ITEMS,
+  lease: LEASE_CONDITION_ANNEX_ITEMS,
+};
 
 /** 每個勾選鍵在這份公告能選的值，取自內容標記。 */
 const OPTIONS: Record<ConditionAnnexVariant, ReadonlyMap<string, ReadonlySet<string>>> = {
   master_lease: optionsOf(CONDITION_ANNEX_ITEMS),
   sublease: optionsOf(SUBLEASE_CONDITION_ANNEX_ITEMS),
+  sublease_v4: optionsOf(SUBLEASE_CONDITION_ANNEX_V4_ITEMS),
   lease: optionsOf(LEASE_CONDITION_ANNEX_ITEMS),
 };
 
@@ -127,7 +134,7 @@ export function subleaseConditionAnnexOf(
   return annex;
 }
 
-/** 讀一個勾選。這份公告沒有的值當成沒選，畫面、PDF 與檢核看到同一個結果。 */
+/** 讀一個勾選。值不在這份公告的選項內就當沒選（包租、轉租與住宅租賃都一樣）：畫面與 PDF 印空白勾選框，送簽前列為缺漏。 */
 function readChoice(annex: ConditionAnnex | undefined, key: string, variant: ConditionAnnexVariant): string {
   const value = read(annex?.choices, key);
   return OPTIONS[variant].get(key)?.has(value) ? value : '';

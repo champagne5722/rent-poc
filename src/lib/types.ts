@@ -5,7 +5,7 @@ import { PRACTITIONER_TITLE, TERMS } from './labels';
 import type { LettingMandateFields } from './letting-mandate/types';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
-import type { ConditionAnnex, RepairAnnex } from './master-lease-annex/types';
+import type { ConditionAnnex, OperatorRepairAnnex, RepairAnnex } from './master-lease-annex/types';
 import type { PremisesMark } from './premises-mark/types';
 import type { TenantRepairAnnex } from './lease-notice/repair-annex-types';
 
@@ -1020,6 +1020,8 @@ export interface SubleaseContractFields extends LeaseTermsFields {
    * 範本 v4 起才印，這時不再印 `statusAnnex`；v3 以下的合約有這個鍵也不印。
    */
   conditionAnnex?: ConditionAnnex;
+  /** 附件三「包租業負責修繕項目及範圍確認書」的內容（#1319）。範本 v5 起才印，v4 以下的合約有這個鍵也不印。 */
+  operatorRepairAnnex?: OperatorRepairAnnex;
 }
 
 // 報酬約定的形式（MIL-74）。保守版本只有兩種：每月固定金額、每月租金百分比。待法務確認（MIL-62）。

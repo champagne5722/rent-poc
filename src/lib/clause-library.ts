@@ -79,7 +79,7 @@ export const SUBLEASE_TEMPLATE: ContractTemplate = {
   name: CONTRACT_DOCUMENT_NAMES.sublease,
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅轉租契約」，現況確認附件的稱謂改為法定稱謂，條文不變。
   // v3（#586）：法定文件名補「書」字，改為「住宅轉租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
-  // v4（#1318）見 SUBLEASE_TEMPLATE_V4。v3 仍是新草稿綁定的版本，直到附件一的新填寫畫面完成。
+  // v4（#1318）見 SUBLEASE_TEMPLATE_V4，v5（#1319）見 SUBLEASE_TEMPLATE_V5。v3 仍是新草稿綁定的版本，直到附件的新填寫畫面完成。
   version: 3,
   provider: '平台提供',
   note: '條款依內政部住宅轉租定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
@@ -167,6 +167,12 @@ export const SUBLEASE_TEMPLATE_V2: ContractTemplate = { ...SUBLEASE_TEMPLATE, na
  * 附件一的新填寫畫面完成前，新草稿不綁 v4（template-registry 的 NEW_DRAFT_VERSION_CAP 上限 3）。
  */
 export const SUBLEASE_TEMPLATE_V4: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 4 };
+/**
+ * 住宅轉租契約書範本 v5（#1319）：附上轉租公告的附件三「包租業負責修繕項目及範圍確認書」（master-lease-annex/operator-repair.ts），
+ * 第十一條第二項改成公告原文，引用附件二與附件三；附件一第 4 項備註改回公告的「住宅所有權人」。
+ * v4 已凍結，內容與版面不再改（ADR-0005）；pdf-frozen-versions.test.ts 鎖住。新草稿不綁 v5，原因與 v4 相同。
+ */
+export const SUBLEASE_TEMPLATE_V5: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 5 };
 
 /** 選用條款庫：逐約勾選後併入合約產出的條款區。 */
 export const OPTIONAL_CLAUSES: readonly OptionalClause[] = [

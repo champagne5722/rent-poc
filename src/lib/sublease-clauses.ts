@@ -12,12 +12,14 @@
 // 這一條的文字改動，法務審閱的旗標維持未審閱，待法務確認。
 // 附件：現況確認書是附件一，PDF 排在簽署欄之後。範本 v4 起照公告附件一的 12 項，內容存在 `fields.conditionAnnex`（#1318）；
 // v3 以下是平台自訂的現況確認附件，內容存在 `fields.statusAnnex`。條文引用的名稱都是「租賃標的現況確認書（附件一）」。公告附件二（同意轉租範圍）與
-// 附件三（修繕項目及範圍）收在第十一條的條文裡，不另做表單頁。
+// 附件三（修繕項目及範圍）在 v4 以下收在第十一條的條文裡，不另做表單頁。範本 v5 起第十一條第二項是公告原文（#1319）：
+// 附件三「包租業負責修繕項目及範圍確認書」在同一份文件，內容存在 `fields.operatorRepairAnnex`；附件二是包租契約簽好的同意書，獨立交付（ADR-0112）。
 // 範本 v1 是未經法務審閱的版本（legalReviewed=false），正式金鑰下無法送簽。
 //
 // 當事人稱謂照公告原文：包租業與承租人，包租契約的出租人稱原出租人。文件上不印「甲方」「乙方」（ADR-0030 決議 7）。
 // 只有純函式與字串（不碰 fs / pdf-lib），所以 client 端的 wizard 也能引用，PDF 與確認頁吃同一份。
 
+import { SUBLEASE_CONSENT_TEMPLATE } from './clause-library';
 import { blank, fmtDate, fmtMoney, reviewDeliveryText } from './contract-clauses';
 import {
   depositMonthsText,
@@ -38,6 +40,7 @@ import {
   type NoticeClause,
   type NoticePoint,
 } from './lease-family-clauses';
+import { OPERATOR_REPAIR_ANNEX_NUMBER, OPERATOR_REPAIR_ANNEX_TITLE, usesOperatorRepairAnnex } from './master-lease-annex/operator-repair';
 import { partyLabels } from './labels';
 import {
   DEEMED_HANDOVER_PARAGRAPH,
@@ -234,7 +237,9 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
           `應配合${LESSEE}設立戶籍需要，協助向${ORIGINAL_LESSOR}取得可供設籍之相關證明。`,
           `依第六條規定約定電費由${LESSEE}負擔者，${OPERATOR}應提供${LESSEE}租賃標的之電費資訊。${LESSEE}亦得逕向台灣電力股份有限公司申辦查詢租賃期間之有關電費資訊。`,
         ]),
-        `前項第二款、第四款之同意轉租及負責修繕項目、範圍如下。${ORIGINAL_LESSOR}同意轉租範圍：租賃住宅${scopeText}。${ORIGINAL_LESSOR}同意轉租期間與終止包租契約之事由：以${OPERATOR}提供之同意轉租書面文件所載為準${masterLeaseTermText(f)}。${OPERATOR}負責修繕項目及範圍：${blank(t.repairScopeNote)}。未經約定確認之設備或設施，除其損壞係可歸責於${LESSEE}之事由外，由${OPERATOR}負責修繕。`,
+        usesOperatorRepairAnnex(f)
+          ? `前項第二款、第四款之同意轉租及負責修繕項目、範圍，如附件二「${SUBLEASE_CONSENT_TEMPLATE.name}」及${OPERATOR_REPAIR_ANNEX_NUMBER}「${OPERATOR_REPAIR_ANNEX_TITLE}」。`
+          : `前項第二款、第四款之同意轉租及負責修繕項目、範圍如下。${ORIGINAL_LESSOR}同意轉租範圍：租賃住宅${scopeText}。${ORIGINAL_LESSOR}同意轉租期間與終止包租契約之事由：以${OPERATOR}提供之同意轉租書面文件所載為準${masterLeaseTermText(f)}。${OPERATOR}負責修繕項目及範圍：${blank(t.repairScopeNote)}。未經約定確認之設備或設施，除其損壞係可歸責於${LESSEE}之事由外，由${OPERATOR}負責修繕。`,
       ),
     },
     // 12

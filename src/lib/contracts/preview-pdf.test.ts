@@ -8,7 +8,7 @@ import type { MandateItem } from '../mandate-schedule';
 import { NOTICE_FIELDS_V5, NOTICE_ITEMS, NOTICE_PRACTITIONERS } from '../management-notice-fixtures';
 import { FILLED_SUBLEASE_CONDITION_ANNEX } from '../master-lease-annex/filled.fixture';
 import { pageMapFromTexts } from '../pdf-layout';
-import { SUBLEASE_FIELDS_V3 } from '../pdf-sublease.fixture';
+import { SUBLEASE_FIELDS_V3, SUBLEASE_FIELDS_V5 } from '../pdf-sublease.fixture';
 import { pageText, readPdfItems, squash } from '../pdf-text-kit';
 import type { PrintedPractitioner } from '../practitioner-assignment/seats';
 import { evaluateRouting } from '../signature-routing';
@@ -63,6 +63,8 @@ const CASES: Array<[string, Contract, Record<string, PrintedPractitioner> | null
   ['委託管理（範本 v5）', draftOf('management', NOTICE_FIELDS_V5), NOTICE_PRACTITIONERS, NOTICE_ITEMS],
   ['轉租（範本 v3）', draftOf('sublease', SUBLEASE_FIELDS_V3), null, []],
   ['轉租（範本 v4）', draftOf('sublease', { ...SUBLEASE_FIELDS_V3, templateVersion: 4, conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX }), null, []],
+  ['轉租（範本 v5，線上）', draftOf('sublease', SUBLEASE_FIELDS_V5), null, []],
+  ['轉租（範本 v5，紙本）', { ...draftOf('sublease', SUBLEASE_FIELDS_V5), signing_method: 'paper' }, null, []],
   ['租賃代管', draftOf('letting_mandate', LETTING), { 'letting_mandate.practitioner': MANAGER }, []],
   ['住宅租賃（範本 v7，線上）', draftOf('lease', LEASE_FIELDS_V7), null, []],
   ['住宅租賃（範本 v7，紙本）', { ...draftOf('lease', LEASE_FIELDS_V7), signing_method: 'paper' }, null, []],

@@ -123,7 +123,7 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
 
   // 從物件建立草稿：物件資料在此帶入成快照，之後與物件脫鉤（見 docs/domain-model.md）；
   // 範本版本也在此綁定，選用條款在 wizard 第①步勾選後才寫進快照（ADR-0005）
-  initialFields: (input: InitialFieldsInput) => initialLeaseFields(input),
+  initialFields: (input: InitialFieldsInput) => initialLeaseFields(input, input.template),
 
   listSummary(fields): ContractListSummary {
     return {
@@ -137,7 +137,7 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
 
 /**
  * 建立草稿的欄位。新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）；打開上限時 clause-library 的 DEFAULT_TEMPLATE 要一起改；
- * `template` 只給測試指定版本。v7 起每月付款日不預填（#1336）：公告第四點的繳款時間要雙方約定，沒選過的不印成約定。
+ * `template` 給開發與測試環境指定還沒開放的版本（contracts/unopened-template.ts）。v7 起每月付款日不預填（#1336）：公告第四點的繳款時間要雙方約定，沒選過的不印成約定。
  */
 export function initialLeaseFields({ property, equipmentAnnex, routing }: InitialFieldsInput, template: ContractTemplate | undefined = currentTemplate('lease') ?? undefined): LeaseContractFields {
   if (!property) throw new Error('租賃合約需要物件');

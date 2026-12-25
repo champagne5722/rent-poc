@@ -108,6 +108,32 @@ describe('GET /api/contracts/[id]/condition-annex', () => {
     expect(data.annex.choices).toMatchObject({ leak: 'yes' });
   });
 
+  it('第 4 項備註：轉租 v5 是公告原文「住宅所有權人」，v4 保留原本的文字；兩版的 variant 都是 sublease（#1319）', async () => {
+    const { subleaseId } = await scenario();
+    const remarkOf = async () => {
+      const data = (await json(await getConditionAnnex(req('GET'), ctx(subleaseId)))).data;
+      expect(data.variant).toBe('sublease');
+      return data.items[3].remark as string;
+    };
+    expect(await remarkOf()).toContain('住宅場所管理權人');
+    await setTemplateVersion(subleaseId, 5);
+    expect(await remarkOf()).toContain('住宅所有權人');
+    expect((await getMasterLeaseAnnex(req('GET'), ctx(subleaseId))).status).toBe(200);
+  });
+
+  it('另一個組織的身分：附件一與包租帶入都是 404，和不存在的合約同一個回應（#1319）', async () => {
+    const { masterId, subleaseId } = await scenario();
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    for (const get of [getConditionAnnex, getMasterLeaseAnnex]) {
+      const missing = await json(await get(req('GET'), ctx(newUlid())));
+      for (const id of [subleaseId, masterId]) {
+        const res = await get(req('GET'), ctx(id));
+        expect(res.status).toBe(404);
+        expect(await json(res)).toEqual(missing);
+      }
+    }
+  });
+
   it('轉租 v3 沒有附件一：404 no_condition_annex；不存在的合約：404 合約不存在', async () => {
     const { subleaseId } = await scenario();
     await setTemplateVersion(subleaseId, 3);

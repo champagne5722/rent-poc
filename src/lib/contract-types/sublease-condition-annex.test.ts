@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FILLED_SUBLEASE_CONDITION_ANNEX } from '../master-lease-annex/filled.fixture';
+import { FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '../master-lease-annex/filled.fixture';
 import { subleaseConditionAnnexOf } from '../master-lease-annex';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
 import { currentTemplate } from '../template-registry';
@@ -51,6 +51,21 @@ describe('明確綁 v4 的轉租合約', () => {
       expect(missing.some((m) => m.startsWith('現況確認附件'))).toBe(false);
     }
     expect(definition.missingFieldsForSend({ ...fields, conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX })).toEqual([]);
+  });
+});
+
+describe('明確綁 v5 的轉租合約（#1319）', () => {
+  const v5 = (over: Partial<SubleaseContractFields> = {}): SubleaseContractFields => ({ ...v4(), templateVersion: 5, conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX, ...over });
+
+  it('附件三沒填完的項目列在送簽前還差，填完就不列', () => {
+    for (const missing of [definition.missingFields(v5()), definition.missingFieldsForSend(v5())]) {
+      expect(missing).toEqual(['附件三請至少填一項設備或設施', '附件三請選修繕聯絡方式']);
+    }
+    expect(definition.missingFieldsForSend(v5({ operatorRepairAnnex: FILLED_OPERATOR_REPAIR_ANNEX }))).toEqual([]);
+  });
+
+  it('v4 沒有附件三，不檢查', () => {
+    expect(definition.missingFieldsForSend({ ...v5(), templateVersion: 4 })).toEqual([]);
   });
 });
 

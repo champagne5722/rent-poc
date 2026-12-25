@@ -1286,6 +1286,65 @@ test('紙本簽署確認頁：只用鍵盤走完確認與否認，換步驟後�
   expectNoWrites();
 });
 
+test('紙本簽署確認頁：沒有勾選的核取方塊在白底與淺灰底都有 3:1 的邊框，勾選、錯誤、焦點、停用的樣子不同於它（#1635）', async () => {
+  await page.setViewportSize(PHONE);
+  await paperOpen();
+  const ack = page.getByRole('checkbox', { name: '我已閱讀個人資料告知' });
+  /** 把任何 CSS 顏色（oklch 等）換成 sRGB，再算 WCAG 相對亮度。 */
+  const luminanceOf = (color: string) =>
+    page.evaluate((value) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      const lin = (c: number) => ((c / 255) <= 0.04045 ? c / 255 / 12.92 : (((c / 255) + 0.055) / 1.055) ** 2.4);
+      return a === 0 ? -1 : 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    }, color);
+  const contrastOf = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const borderOf = () => ack.evaluate((el) => ({ width: getComputedStyle(el).borderTopWidth, color: getComputedStyle(el).borderTopColor, style: getComputedStyle(el).borderTopStyle }));
+  const token = (name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+
+  // 沒有勾選：邊框看得到，對白底與淺灰底至少 3:1
+  const idle = await borderOf();
+  expect(idle.style).toBe('solid');
+  expect(parseFloat(idle.width)).toBeGreaterThanOrEqual(1);
+  const idleLum = await luminanceOf(idle.color);
+  expect(idleLum, '邊框不得是透明').toBeGreaterThanOrEqual(0);
+  for (const surface of ['--background', '--muted', '--sidebar']) {
+    expect(contrastOf(idleLum, await luminanceOf(await token(surface))), `對 ${surface}`).toBeGreaterThanOrEqual(3);
+  }
+  // 輸入框、下拉選單用的 --input 沒有被加深
+  expect(await luminanceOf(await token('--input'))).toBeCloseTo(await luminanceOf('oklch(0.922 0 0)'), 4);
+
+  // 勾選：邊框是主色
+  await ack.click();
+  await expect(ack).toBeChecked();
+  expect((await borderOf()).color).not.toBe(idle.color);
+  expect(await luminanceOf((await borderOf()).color)).toBeCloseTo(await luminanceOf(await token('--primary')), 3);
+  await ack.click();
+  await expect(ack).not.toBeChecked();
+  expect((await borderOf()).color).toBe(idle.color);
+
+  // 錯誤：邊框是錯誤色
+  await ack.evaluate((el) => el.setAttribute('aria-invalid', 'true'));
+  expect(await luminanceOf((await borderOf()).color)).toBeCloseTo(await luminanceOf(await token('--destructive')), 3);
+  await ack.evaluate((el) => el.removeAttribute('aria-invalid'));
+
+  // 停用：邊框不是這個值（官方的停用樣子：半透明、沒有邊框）
+  await ack.evaluate((el) => el.setAttribute('disabled', ''));
+  expect((await borderOf()).color).not.toBe(idle.color);
+  await ack.evaluate((el) => el.removeAttribute('disabled'));
+
+  // 鍵盤焦點：邊框是焦點色
+  await page.keyboard.press('Tab');
+  await ack.focus();
+  await expect(ack).toBeFocused();
+  expect(await luminanceOf((await borderOf()).color)).toBeCloseTo(await luminanceOf(await token('--ring')), 3);
+  expectNoWrites();
+});
+
 test('紙本簽署確認頁：送出失敗保留選擇與原因，再按一次成功；內容已更新要重新整理才回到開頭', async () => {
   await paperOpen('submit-failed');
   await page.getByRole('checkbox', { name: '我已閱讀個人資料告知' }).click();

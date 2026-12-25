@@ -1,17 +1,19 @@
 // 住宅包租契約書與住宅轉租契約書的 PDF（MIL-199、ADR-0030 決議 6、7）。
-// 版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，頁序是：條文、簽署欄、現況確認附件（轉租合約）或附件一與附件三（包租合約範本 v4 起）。
+// 版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，頁序是：條文、簽署欄、現況確認附件（轉租合約）或附件一與附件三（包租合約範本 v4 起、轉租合約範本 v5 起）。
 // 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 master-lease-clauses.ts 與 sublease-clauses.ts，是純函式。
 // 文件上顯示法定稱謂，不印「甲方」「乙方」（ADR-0030 決議 7）。
 
 import { blank, documentNameOfBound, documentUsesStatutoryTitles } from './contract-clauses';
 import { PRACTITIONER_TITLE, partyLabels } from './labels';
 import { contractDateLine, contractDatePrintOf } from './master-lease-annex/contract-date';
+import { usesOperatorRepairAnnex } from './master-lease-annex/operator-repair';
 import { usesSubleaseConditionAnnex } from './master-lease-annex/sublease';
 import { drawSubleaseConditionAnnex } from './pdf-sublease-condition-annex';
 import { buildMasterLeaseClauses, usesConditionAnnex } from './master-lease-clauses';
 import { rocDate } from './official-forms';
 import { BODY_SIZE, SIGNATURE_BLOCK_HEADING, type PdfPageMap } from './pdf-layout';
 import { drawConditionAnnex } from './pdf-condition-annex';
+import { drawOperatorRepairAnnex } from './pdf-operator-repair-annex';
 import { drawRepairAnnex } from './pdf-repair-annex';
 import { drawStatusAnnex } from './pdf-status-annex';
 import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
@@ -106,9 +108,12 @@ async function generate(
   // 轉租合約範本 v4 起的附件一（#1318），三方簽署欄在最後一頁。v3 以下印現況確認附件
   let statusAnnexPage: number | null = null;
   let conditionAnnexPage: number | undefined;
+  let repairAnnexPage: number | undefined;
   if (type === 'sublease' && usesSubleaseConditionAnnex(fields)) {
     drawSubleaseConditionAnnex(w, fields as SubleaseContractFields, seats, practitioners, signingMethod);
     conditionAnnexPage = w.doc.getPageCount() - 1;
+    // 範本 v5 起的附件三，只有包租業簽章（#1319）
+    if (usesOperatorRepairAnnex(fields)) repairAnnexPage = drawOperatorRepairAnnex(w, fields as SubleaseContractFields, signingMethod);
     const notice = unreviewedNotice(boundTemplateOf(type, fields));
     if (notice) w.footer(notice);
   } else if (type === 'sublease' && attachments.statusAnnex) {
@@ -124,7 +129,6 @@ async function generate(
   }
 
   // 包租合約範本 v4 起的附件一與附件三，各有自己的簽署欄（ADR-0112 決議 5、#862）
-  let repairAnnexPage: number | undefined;
   if (type === 'master_lease' && usesConditionAnnex(fields)) {
     drawConditionAnnex(w, fields, seats, practitioners, signingMethod);
     statusAnnexPage = w.doc.getPageCount() - 1;
