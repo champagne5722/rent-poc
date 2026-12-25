@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // 權限是 property.read：物件所在組織的全部角色。誰的案件看得到多少，由 registry.rental_unit_history_for 判定：
 // 持有這個租賃單位的組織（屋主）看全部；別的組織的案件沒有案件編號（own 是 false）。
 // 回應：200 { data: CaseHistoryEntry[] }，新的在前。每筆有業務（caseKind）、期間（periodStart、periodEnd）、結束日（endedOn）、
-//   結束原因（endReason：expiry、early_termination、owner_release、handover、unspecified）與原因文字（endReasonText）。
+//   結束原因（endReason：expiry、early_termination、renewal、owner_release、handover、unspecified）與原因文字（endReasonText）。
 // 物件不存在、別的組織的、格式錯誤，回應與 GET /api/properties/[id] 的不存在相同。
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;

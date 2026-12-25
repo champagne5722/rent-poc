@@ -39,6 +39,7 @@ vi.mock('./case-store', () => ({
   masterLeaseReleasable: () => query(false),
   withCaseMemberTx: async () => undefined,
 }));
+vi.mock('./case-end-source', () => ({ readCaseEndSource: () => query(null) }));
 vi.mock('./case-documents/view', () => ({ loadCaseDocumentViews: () => query([]), loadBrokeringView: () => query(null) }));
 vi.mock('./sublease-owner-notice/external-record', () => ({ getRecordedNoticeDateForOwner: async () => null }));
 

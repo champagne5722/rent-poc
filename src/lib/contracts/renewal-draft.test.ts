@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OPTIONAL_CLAUSES } from '../clause-library';
 import type { LeaseContractFields } from '../types';
-import { addDays, carryOverRenewalFields, renewalDefaultTerm, RENEWAL_ASSUMPTIONS, renewalSourceContinuesUntil, renewalStartIssue, renewalStartLocked, renewalStartPassedWhileSigning, RENEWAL_KEY_SOURCE, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
+import { addDays, carryOverRenewalFields, renewalDefaultTerm, RENEWAL_START_RULES, renewalSourceContinuesUntil, renewalStartIssue, renewalStartLocked, renewalStartPassedWhileSigning, RENEWAL_KEY_SOURCE, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
 
 // 續約草稿帶入上一份契約（#1474）的純函式。資料庫與 route 的行為在 src/app/api/cases/case-renewal-carry-over.route.test.ts。
 
@@ -105,8 +105,8 @@ const base: LeaseContractFields = {
 
 describe('renewalStartIssue：送簽前檢查續約的起日（#1475）', () => {
   const termEnd = '2026-12-31';
-  /** 上限的天數只讀設定（RENEWAL_ASSUMPTIONS），測試不另寫一次。使用者改上限時只改一處。 */
-  const MAX = RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend;
+  /** 上限的天數只讀設定（RENEWAL_START_RULES），測試不另寫一次。使用者改上限時只改一處。 */
+  const MAX = RENEWAL_START_RULES.lateStartMaxDaysAfterSend;
   const plus = (date: string, days: number) => addDays(date, days);
   const issue = (startDate: string, sendDay: string, rules?: { lateStartMaxDaysAfterSend: number }) => renewalStartIssue({ startDate, sourceTermEnd: termEnd, sendDay }, rules)?.code ?? null;
 
@@ -125,7 +125,7 @@ describe('renewalStartIssue：送簽前檢查續約的起日（#1475）', () => 
     expect(issue(startDate, sendDay)).toBe(code);
   });
 
-  it('上限只寫在 RENEWAL_ASSUMPTIONS 一處：改設定值，檢查的結果跟著變', () => {
+  it('上限只寫在 RENEWAL_START_RULES 一處：改設定值，檢查的結果跟著變', () => {
     const start = plus('2027-01-10', MAX);
     expect(issue(start, '2027-01-10')).toBeNull();
     expect(issue(start, '2027-01-10', { lateStartMaxDaysAfterSend: MAX - 1 })).toBe('renewal_start_too_late');

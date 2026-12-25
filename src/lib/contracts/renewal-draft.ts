@@ -143,13 +143,13 @@ export function renewalStartLocked(savedOn: string, sourceTermEnd: string | null
 }
 
 /**
- * 續約起租日的兩項假設，只寫在這一處（#1475）。程式庫其他地方不得另寫這兩條規則的值。
+ * 續約起租日的兩條規則，只寫在這一處（#1475）。使用者 2026-12-25 定案，依據是 #1471 的【定案】留言 8055585459。程式庫其他地方不得另寫這兩條規則的值。
  */
-export const RENEWAL_ASSUMPTIONS = {
-  /** 假設，待使用者確認（協調者 2026-12-24 先定）：到期後補簽時，起租日最多選到送簽後幾日：送簽當天加這個日數是最後一天。 */
+export const RENEWAL_START_RULES = {
+  /** 到期後補簽時，起租日最多選到送簽後幾日：送簽當天加這個日數是最後一天。 */
   lateStartMaxDaysAfterSend: 31,
   /**
-   * 假設，待使用者確認（協調者 2026-12-24 先定）：簽署中而起租日已經過了，只提醒，不擋簽署，不自動撤回。
+   * 簽署中而起租日已經過了，只提醒，不擋簽署，不自動撤回。
    * 目前沒有程式讀這個值來分支：它記下現在的規則是哪一種，給人看。要改規則時改這兩處：
    * 提醒的判斷 renewalStartPassedWhileSigning（本檔）與「下一步」的提醒 renewalNextStep（src/lib/case-detail/renewal.ts）；
    * 改成擋簽署時，另在送簽前檢查（src/lib/contracts/send-check.ts 的 renewalBlocks）與簽署完成的訂閱者加判斷。
@@ -170,12 +170,12 @@ export interface RenewalStartIssue {
  * 送簽前檢查續約的起日（#1471「定案：續約的起租日」與補充留言）。sendDay 是送簽當天（台灣日期，資料庫的現在換算）。
  * - 起日不晚於來源案件的迄日：renewal_term_overlaps。
  * - 送簽當天不晚於迄日（到期前簽）：起日必須是迄日的次日，晚於時 renewal_term_gap。判斷用起日鎖的同一個函式 renewalStartLocked。
- * - 送簽當天已超過迄日（到期後補簽）：起日得在迄日的次日到送簽後 RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend 日之間，超過時 renewal_start_too_late。
+ * - 送簽當天已超過迄日（到期後補簽）：起日得在迄日的次日到送簽後 RENEWAL_START_RULES.lateStartMaxDaysAfterSend 日之間，超過時 renewal_start_too_late。
  * 起日沒填或格式不對、來源案件沒有迄日時回 null：缺漏由必填檢查擋下。rules 只給測試換設定值用，呼叫端不傳。
  */
 export function renewalStartIssue(
   input: { startDate: string; sourceTermEnd: string | null; sendDay: string },
-  rules: { lateStartMaxDaysAfterSend: number } = RENEWAL_ASSUMPTIONS,
+  rules: { lateStartMaxDaysAfterSend: number } = RENEWAL_START_RULES,
 ): RenewalStartIssue | null {
   const { startDate, sourceTermEnd, sendDay } = input;
   if (!sourceTermEnd || !parseDate(sourceTermEnd) || !parseDate(startDate)) return null;
@@ -197,7 +197,7 @@ export function renewalSourceContinuesUntil(startDate: string, sourceTermEnd: st
 }
 
 /**
- * 簽署中而起租日已經過了（今天晚於起日；起日當天不算過）。結果只用來提醒，處理方式見 RENEWAL_ASSUMPTIONS.startPassedWhileSigning：
+ * 簽署中而起租日已經過了（今天晚於起日；起日當天不算過）。結果只用來提醒，處理方式見 RENEWAL_START_RULES.startPassedWhileSigning：
  * 不擋簽署，系統不自動撤回。
  */
 export function renewalStartPassedWhileSigning(input: { signing: boolean; startDate: string; today: string }): boolean {

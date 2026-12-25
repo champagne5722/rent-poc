@@ -39,7 +39,7 @@ import { RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE } from '../lease-premises/terms';
 import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
 import { payeeAccountMissing, withPayeeAccount } from './payee-account';
 import { contractPreviewPageMap } from './preview-pdf';
-import { RENEWAL_ASSUMPTIONS, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
+import { RENEWAL_START_RULES, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
 
@@ -217,7 +217,7 @@ async function loadRenewalSendFacts(tx: OrgTx, caseId: string, tenantEmail: stri
 const RENEWAL_START_MESSAGE: Record<RenewalStartIssueCode, (issue: RenewalStartIssue, termEnd: string) => string> = {
   renewal_term_overlaps: (i, end) => `續約的租期起日必須晚於上一份的租期迄日 ${end}，最早是 ${i.earliest}`,
   renewal_term_gap: (i) => `上一份租期屆滿前送簽的續約，租期起日必須是 ${i.earliest}（上一份迄日的次日）`,
-  renewal_start_too_late: (i) => `上一份租期屆滿後才送簽的續約，租期起日得選 ${i.earliest} 到 ${i.latest}（送簽後 ${RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend} 日內）`,
+  renewal_start_too_late: (i) => `上一份租期屆滿後才送簽的續約，租期起日得選 ${i.earliest} 到 ${i.latest}（送簽後 ${RENEWAL_START_RULES.lateStartMaxDaysAfterSend} 日內）`,
 };
 
 /** 續約契約的擋下（#1475）：起日和上一份的租期、承租人和上一份相同。 */
