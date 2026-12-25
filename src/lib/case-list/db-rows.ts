@@ -1,3 +1,4 @@
+import type { CaseEndSource } from '../case-end-source';
 import { subjectStateOfContract } from '../case-store/documents';
 import { loadCaseConditions, loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
 import type { DocumentSubjectFacts } from '../case-model';
@@ -27,6 +28,7 @@ interface CaseRow {
   term_start: string | null;
   term_end: string | null;
   created_on: string;
+  end_source: CaseEndSource | null;
 }
 
 const group = <T extends { case_id: string }>(rows: readonly T[]) => {
@@ -41,7 +43,8 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
   const { rows: cases } = await tx.query<CaseRow>(
     `SELECT k.id, k.org_id, o.name AS org_name, k.case_kind, k.state, k.business_type, k.title,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
-            to_char(k.created_at AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS created_on
+            to_char(k.created_at AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS created_on,
+            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source
        FROM org.cases k JOIN control.orgs o ON o.id = k.org_id
       ORDER BY k.id DESC`,
   );
@@ -111,6 +114,6 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
         deliveredOn: d.delivered_on,
       })),
     };
-    return caseListRowOf(input, now);
+    return { ...caseListRowOf(input, now), endSource: c.end_source };
   });
 }

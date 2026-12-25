@@ -32,8 +32,8 @@ describe('出租履歷', () => {
     for (const t of ['租賃案件', '2025-01-01', '2025-12-31', '結束日', '到期']) expect(html).toContain(t);
   });
 
-  it('五種結束原因用定案的詞', () => {
-    const reasons = { expiry: '到期', early_termination: '提前終止', owner_release: '屋主結束此案件', handover: '舊制移交', unspecified: '未說明' } as const;
+  it('六種結束原因用定案的詞', () => {
+    const reasons = { expiry: '到期', early_termination: '提前終止', owner_release: '屋主結束此案件', handover: '舊制移交', unspecified: '未說明', renewal: '續約' } as const;
     for (const [reason, label] of Object.entries(reasons)) {
       expect(render([{ ...base, endReason: reason as CaseHistoryEntry['endReason'] }])).toContain(label);
     }

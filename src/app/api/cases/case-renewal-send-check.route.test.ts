@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addCaseMember, findOrCreateParty, insertCaseMember, listCaseMembers } from '@/lib/case-store';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
-import { addDays, RENEWAL_ASSUMPTIONS } from '@/lib/contracts/renewal-draft';
+import { addDays, RENEWAL_START_RULES } from '@/lib/contracts/renewal-draft';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { listTenantCases, loadTenantCaseDetail } from '@/lib/tenant/service';
 import { withTx } from '@/lib/pg/database';
@@ -157,7 +157,7 @@ describe('到期後補簽的起日上限（renewal_start_too_late）', () => {
   const SOURCE = { startDate: '2026-01-01', endDate: '2026-12-31' };
   const SEND_DAY = '2027-01-10';
   /** 上限只讀設定，測試不另寫一次。 */
-  const MAX = RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend;
+  const MAX = RENEWAL_START_RULES.lateStartMaxDaysAfterSend;
 
   it(`起日在迄日的次日到送簽後 ${MAX} 日之間：不擋`, async () => {
     atDay(SEND_DAY);

@@ -1,5 +1,6 @@
 import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, loadCaseSnapshot, type CaseRecord } from '../case-store';
 import { abandonPanelView } from '../case-abandon-view';
+import { readCaseEndSource } from '../case-end-source';
 import { abandonBlocker, isTenantRelation } from '../cases';
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
@@ -566,6 +567,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     ...(consentDelivery ? { consentDelivery } : {}),
     ...(coOwnerConsent ? { coOwnerConsent } : {}),
     renewal,
+    endSource: await readCaseEndSource(tx, record.id),
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),

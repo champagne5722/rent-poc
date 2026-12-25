@@ -96,7 +96,7 @@ export type EstablishmentCondition =
 
 /**
  * 案件結束時寫回資產的內容（ADR-0094 決議 3）。放棄的案件不寫回。
- * 執行在資料庫：case_history 與 movable_condition 由 migration 0401 的 registry.write_back_on_case_end（#1038），
+ * 執行在資料庫：case_history 與 movable_condition 由 migration 0401 的 registry.write_back_on_case_end（#1038，0481 履歷多「續約」），
  * sublease_authority_lapsed 由 cases_lapse_sublease_consent，listing_unlisted 由 case_terms_unlist 與每日計時器。
  */
 export type AssetWriteBack =

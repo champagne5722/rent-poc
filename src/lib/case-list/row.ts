@@ -1,3 +1,4 @@
+import type { CaseEndSource } from '../case-end-source';
 import type { CaseKind, CaseState, DocumentStatus, DocumentSubjectFacts, SpineStep } from '../case-model';
 
 // 新版案件列表的一列（#872，規格 docs/ui/list-spec.md 列表 6）。只有型別與狀態類的對照：
@@ -80,4 +81,6 @@ export interface CaseListRow {
   facts: CaseListFact[];
   /** 到簽約要完成的文件項目；生效後才做的項目不列。 */
   documents: CaseListDocument[];
+  /** 結案後結束的來源（#1556）。只有主辦組織讀得到；還沒結案、沒有紀錄或別的組織主辦時是 null。 */
+  endSource?: CaseEndSource | null;
 }
