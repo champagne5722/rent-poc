@@ -21,6 +21,7 @@ import type { ContractSendCheck } from '../contracts/send-check';
 import { draftSendPlan } from './send-plan';
 import { boundTemplateOf, unreviewedNotice } from '../template-registry';
 import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus } from './view';
+import { TERMINAL_CASE_STATES } from '../access/actions/rules';
 import { isCopyClosed } from './permissions';
 
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
@@ -176,7 +177,8 @@ function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): Cont
       return { headline: '已完成，所有簽署人都已簽署', owner: null, tone: 'success' };
     case 'voided':
       if (input.copyConflict) return { headline: `已撤回，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };
-      if (isCopyClosed(input)) return { headline: '已撤回', owner: null, tone: 'neutral' };
+      // 委託已經結束，或案件已放棄、已結束：不能複製，不叫人複製（#1675）
+      if (isCopyClosed(input) || TERMINAL_CASE_STATES.includes(input.caseRecord.state)) return { headline: '已撤回', owner: null, tone: 'neutral' };
       return { headline: '已撤回，要修改請複製為新草稿', owner: hostName, tone: 'warning' };
     case 'declined': {
       const declined = signing.find((s) => s.status === 'declined');

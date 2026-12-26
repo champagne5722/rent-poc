@@ -516,7 +516,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const prerequisites: CaseDetailPrerequisite[] = links.map((l) => {
     const effective = l.effective === true;
     if (l.own_case_kind === null) return { own: false, caseName: caseNameOf(caseModel.requirementsOf(kind, facts.conditions).prerequisites.find((p) => p.link === l.kind)?.caseKind ?? '') || '前提案件', effective };
-    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, ...(l.ended ? { ended: true } : {}), stateLabel: statusPresentation('case', l.own_state as CaseRecord['state']).label, caseId: l.prerequisite_case_id };
+    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, ...(l.ended ? { ended: true } : {}), // 期間已過、排程還沒轉狀態時，不寫「生效中」又寫「已結束」
+      stateLabel: l.ended && l.own_state === 'active' ? '期間已過' : statusPresentation('case', l.own_state as CaseRecord['state']).label, caseId: l.prerequisite_case_id };
   });
   // 前提還沒有連結的案件：寫出還缺哪一種
   for (const b of caseModel.deriveBlockers(facts).filter((x) => !x.linked)) {
@@ -543,6 +544,9 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   // 已放棄、生效中與已結束的案件沒有簽約的動作
   const signingOver = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';
   const mainAction = signingOver ? undefined : await readMainAction(tx, record.id, mainItem, waiting, now, can?.contractActions);
+  // 簽署中的文件可能不是案件目前的那一份（#1276 之前的舊資料），所以也看放棄案件的判斷，兩處的說明才一致
+  const abandon = await readAbandon(tx, record, can?.abandon === true);
+  const ended = parts.ended && { ...parts.ended, inSigning: parts.ended.inSigning || abandon.abandon?.mode === 'withdraw_first' };
   const otherItems = parts.otherItems.map(withDocument).map(withNotice).map(withConsentGap);
   return {
     id: record.id,
@@ -555,7 +559,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     step: parts.step,
     stepNumber: parts.stepNumber,
     host,
-    nextStep: renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems, ended: parts.ended }),
+    nextStep: renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems, ended }),
     prerequisites,
     progress: parts.progress,
     signingItems,
@@ -582,7 +586,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     renewal,
     endSource: await readCaseEndSource(tx, record.id),
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
-    ...(await readAbandon(tx, record, can?.abandon === true)),
+    ...abandon,
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),
     ...(mainAction ? { mainAction } : {}),
   };

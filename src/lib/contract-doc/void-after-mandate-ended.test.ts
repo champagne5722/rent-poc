@@ -218,7 +218,10 @@ describe.each([
     expect((await caseOf(d)).mainAction?.copyClosed).toBe(true);
 
     expect(await t.d.withdraw(d)).toMatchObject({ status: 200 });
-    expect((await docOf(d)).nextStep).toEqual({ headline: '已撤回', owner: null, tone: 'neutral' });
+    const withdrawn = { headline: '已撤回', owner: null, tone: 'neutral' };
+    expect((await docOf(d)).nextStep).toEqual(withdrawn);
+    expect(await t.d.abandon(d)).toMatchObject({ status: 200 });
+    expect((await docOf(d)).nextStep).toEqual(withdrawn);
   });
 
   it('唯讀的成員：兩個畫面都沒有撤回', async () => {
@@ -246,6 +249,7 @@ it('委託期間已過、狀態還沒轉成到期時，也寫委託已經結束�
   const d = await signingLease();
   await passMandateTerm(d);
   expect((await caseOf(d)).nextStep.headline).toMatch(/^委託管理案件已結束/);
+  expect((await caseOf(d)).prerequisites).toEqual([expect.objectContaining({ ended: true, stateLabel: '期間已過' })]);
   expect(await listStepOf(d)).toBe('委託管理案件已結束');
 });
 
