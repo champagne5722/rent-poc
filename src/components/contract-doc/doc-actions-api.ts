@@ -1,4 +1,5 @@
 import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
+import { isConsentFailureCode, type ConsentFailureCode } from '@/lib/labels/sublease-consent-send-labels';
 
 // 文件頁的撤回與複製為新草稿的請求（#943）。打既有的 POST /api/contracts/[id]/void 與 /copy；
 // 權限、狀態與原因的檢查都在 API，這裡只送出並把結果換成給使用者看的一句話。
@@ -34,7 +35,7 @@ export async function copyContract(id: string, fetcher: typeof fetch = fetch): P
   }
 }
 
-export type SendResult = { ok: true; message: string } | { ok: false; message: string };
+export type SendResult = { ok: true; message: string; /** 契約書已送出，附件二沒有送出的原因（#1672）。 */ consentFailure?: ConsentFailureCode } | { ok: false; message: string };
 
 /**
  * 送簽（#945、#951）。打既有的 POST /api/contracts/[id]/send，body 明寫簽署方式：線上或紙本（草稿續編頁選的，#951）。
@@ -48,13 +49,14 @@ export async function sendContract(id: string, method: 'online' | 'paper', fetch
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ method }),
     });
-    const body = (await response.json().catch(() => ({}))) as { error?: string; reasons?: { message?: string }[] };
+    const body = (await response.json().catch(() => ({}))) as { error?: string; reasons?: { message?: string }[]; data?: { consent_failure_code?: string } };
     if (!response.ok) {
       const reasons = (body.reasons ?? []).map((r) => r.message).filter((m): m is string => Boolean(m));
       if (reasons.length > 0) return { ok: false, message: `${body.error ?? '送簽前檢查未通過'}：${reasons.join('；')}` };
       return { ok: false, message: body.error ?? '送簽失敗，請再試一次' };
     }
-    return { ok: true, message: method === 'paper' ? SIGNING_METHOD_TEXT.paperSent : '已送簽，合約進入簽署流程，內容不能再修改' };
+    const failure = body.data?.consent_failure_code;
+    return { ok: true, message: method === 'paper' ? SIGNING_METHOD_TEXT.paperSent : '已送簽，合約進入簽署流程，內容不能再修改', ...(isConsentFailureCode(failure) ? { consentFailure: failure } : {}) };
   } catch {
     return { ok: false, message: NETWORK_FAILED };
   }

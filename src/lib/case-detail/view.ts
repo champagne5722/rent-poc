@@ -119,7 +119,7 @@ export interface CaseDetailDocumentAction {
   send: { label: string; enabled: boolean; disabledReason: string | null; recipients: { role: string; name: string }[]; documentName: string } | null;
   download: { documentId: string; label: string } | null;
   /** 簽署中的撤回（#1084）。notified 是已收到簽署通知的對象：已簽的與輪到的那一位，還沒輪到的不列。null 時不畫按鈕。 */
-  withdraw: { label: '撤回'; documentId: string; documentName: string; notified: { role: string; name: string; signed: boolean }[] } | null;
+  withdraw: { label: string; documentId: string; documentName: string; notified: { role: string; name: string; signed: boolean }[] } | null;
 }
 
 /**

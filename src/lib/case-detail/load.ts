@@ -11,7 +11,7 @@ import { loadCaseConditions, loadCoOwnerConsentMet, loadPrerequisites } from '..
 import { getConsentSummary } from '../co-owner-consent/repository';
 import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view';
 import { prepareDisclosure } from '../case-documents/property-disclosure';
-import { subleaseConsentBlockReason } from '../case-documents/sublease-consent';
+import { CONSENT_IN_SIGNING_MESSAGE, subleaseConsentBlockReason } from '../case-documents/sublease-consent';
 import { REQUIREMENT_OF } from '../case-documents/repository';
 import { findSignTask } from '../signing-module/sign-task-store';
 import { documentActionOf } from './document-actions';
@@ -292,9 +292,10 @@ async function readDocumentActions(tx: OrgTx, record: CaseRecord, now: Date, can
     const base = { type: view.type, documentId: view.id, status: view.status, canWrite, canVoid, caseSigning: record.state === 'signing', signers: task?.signers ?? [] };
     if (view.type === 'sublease_consent') {
       const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
-      const blocked = view.canSend && contract?.contract_type === 'master_lease' ? subleaseConsentBlockReason(contract) : null;
+      const older = view.olderInSigning ? { documentId: view.olderInSigning, signers: (await findSignTask(tx, { type: view.type, id: view.olderInSigning }))?.signers ?? [] } : undefined;
+      const blocked = view.canSend && contract?.contract_type === 'master_lease' ? (older ? CONSENT_IN_SIGNING_MESSAGE : subleaseConsentBlockReason(contract)) : null;
       const recipients = contract?.contract_type === 'master_lease' ? [{ role: '出租人', name: contract.fields.landlordName }] : [];
-      out[key] = documentActionOf({ ...base, shown: view.canSend, blockedReason: blocked, recipients });
+      out[key] = documentActionOf({ ...base, shown: view.canSend, blockedReason: blocked, recipients, older });
       continue;
     }
     const open = view.status === 'signing' || view.status === 'completed';

@@ -29,6 +29,8 @@ export interface DocumentActionInput {
   caseSigning: boolean;
   /** 簽署任務的簽署人，依簽署順序；沒有簽署任務是空陣列。 */
   signers: readonly { role: SignerRole; name: string; status: 'pending' | 'signed' | 'declined' }[];
+  /** 不是目前的那一份、卻還在簽署中的較早一份（#1673 之前的舊資料）。這一列先給它的撤回，撤回後才輪到目前的那一份。 */
+  older?: Pick<DocumentActionInput, 'signers'> & { documentId: string };
 }
 
 const LEASE_PARTIES = partyLabels('lease');
@@ -60,9 +62,15 @@ export function documentActionOf(input: DocumentActionInput): CaseDetailDocument
         }
       : null;
   const download = input.status === 'completed' && input.documentId !== null ? { documentId: input.documentId, label: DOWNLOAD_LABEL[type] } : null;
+  const withdrawable = input.older ?? (input.status === 'signing' && input.documentId !== null ? { documentId: input.documentId, signers: input.signers } : null);
   const withdraw =
-    input.canVoid && input.caseSigning && input.status === 'signing' && input.documentId !== null
-      ? { label: '撤回' as const, documentId: input.documentId, documentName: DOC_ACTION_NAMES[type], notified: notifiedOf(input.signers) }
+    input.canVoid && input.caseSigning && withdrawable
+      ? {
+          label: input.older ? '撤回較早的附件二' : '撤回',
+          documentId: withdrawable.documentId,
+          documentName: `${DOC_ACTION_NAMES[type]}${input.older ? '（較早送出的那一份）' : ''}`,
+          notified: notifiedOf(withdrawable.signers),
+        }
       : null;
   return { type, send, download, withdraw };
 }

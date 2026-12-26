@@ -5,7 +5,7 @@ import { usesConditionAnnex } from '../master-lease-clauses';
 import type { OrgTx } from '../pg/with-tx';
 import { getAssignments } from '../practitioner-assignment/repository';
 import { BROKER_SLOT } from '../practitioner-assignment/broker-slot';
-import { currentDocument, type CaseDocument, type CaseDocumentType } from './repository';
+import { consentsInSigning, currentDocument, type CaseDocument, type CaseDocumentType } from './repository';
 
 // 案件頁「其他簽署文件」與「仲介成交的租約」兩區的資料（#855）。只給主辦組織。
 
@@ -19,6 +19,8 @@ export interface CaseDocumentView {
   canSend: boolean;
   /** 不動產說明書：經紀業者指派經紀人了沒。附件二是 null。 */
   brokerAssigned: boolean | null;
+  /** 附件二：不是目前的那一份，卻還在簽署中的較早一份。只有 #1673 之前的舊資料會有，要先撤回它。 */
+  olderInSigning?: string | null;
 }
 
 export async function loadCaseDocumentViews(tx: OrgTx, record: CaseRecord): Promise<CaseDocumentView[]> {
@@ -37,6 +39,7 @@ export async function loadCaseDocumentViews(tx: OrgTx, record: CaseRecord): Prom
         fileName: null,
         canSend: record.state === 'signing' && contract !== null && contract.status !== 'draft' && !open,
         brokerAssigned: null,
+        olderInSigning: (await consentsInSigning(tx, record.id)).find((id) => id !== document?.id) ?? null,
       },
     ];
   }
