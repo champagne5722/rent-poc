@@ -64,7 +64,7 @@ export async function sendContractConflict(tx: OrgTx, caseId: string, contractId
   // 目前的那一份已撤回、已拒簽或不存在時，原本要請使用者複製新草稿。另一份在簽署中或已簽完時複製也會被擋，所以先說另一份
   const mustCopy = !current || isCopySource(current.status);
   if (current?.id !== contractId && !(mustCopy && (signing || completed))) return { code: 'not_current_contract', message: notCurrentMessage(current), contractId: current?.id ?? null };
-  if (signing) return { code: 'other_contract_open', message: '案件的另一份合約正在簽署中，請先撤回那一份，再送簽', contractId: signing.id };
+  if (signing) return { code: 'other_contract_open', message: `案件的另一份合約正在簽署中，請先撤回那一份，再${current?.id === contractId ? '送簽' : '複製新草稿'}`, contractId: signing.id };
   if (completed) return { code: 'other_contract_open', message: '案件的另一份合約已由雙方簽完，不能再送簽這一份', contractId: completed.id };
   return null;
 }

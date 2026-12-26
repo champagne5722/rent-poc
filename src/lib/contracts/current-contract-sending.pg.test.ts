@@ -64,7 +64,12 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       });
       sent.catch(() => {});
       try {
-        await vi.waitFor(async () => expect(await s.db.lockWaiters!()).toBeGreaterThan(0), { timeout: 5000 });
+        // 先等複製停住，再開始計時：送簽走到複製那一步之前要產生 PDF，不算在等鎖的時間裡。
+        // 送簽先結束代表它沒有走到複製，停下並印出回應
+        const early = await Promise.race([paused.reached.then(() => null), sent]);
+        expect(early).toBeNull();
+        // 複製停住之後，紙本的包租還要產生附件二的 PDF 才會等鎖
+        await vi.waitFor(async () => expect(await s.db.lockWaiters!()).toBeGreaterThan(0), { timeout: 20_000 });
       } finally {
         paused.resume();
       }
@@ -88,7 +93,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         expect(sent).toEqual(notCurrent(copiedDraft(source, copied), SEND_CURRENT_INSTEAD));
         expect(createTaskHook.created).toEqual([]);
         expect(await s.d.stateOf(sending)).toEqual(NOT_SENT);
-      });
+      }, 60_000);
 
       it('送簽先開始，正在寫入「送簽處理中」：複製等它提交後擋下，送簽成立', async () => {
         const source = await s.d.withdrawn(kind, method);
@@ -133,7 +138,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         expect(createTaskHook.created).toHaveLength(1);
         expect(createTaskHook.voided).toEqual(createTaskHook.created);
         expect(await s.d.stateOf(sending)).toEqual({ ...NOT_SENT, outbox: ['failed'] });
-      });
+      }, 60_000);
     });
 
     it('正在刪除目前的草稿：較早的草稿送簽時等它提交，接替成目前的那一份，送簽成立', async () => {

@@ -138,11 +138,14 @@ export function describeCurrentContractSending(label: string, open: () => Promis
       expect(await s.d.pressCopy(source)).toMatchObject({ status: 404 });
     });
 
-    it('已拒簽的舊合約：能複製時寫拒簽原因；案件的另一份在簽署中時沒有複製按鈕，並說明', async () => {
+    it('已拒簽的舊合約：能複製時只寫已拒簽；案件的另一份在簽署中時沒有複製按鈕，並說明', async () => {
       const declined = await s.d.build.self_managed_lease();
       expect(await s.d.send(declined)).toMatchObject({ status: 200 });
       expect(await s.d.advance(declined, 'declined')).toMatchObject({ status: 200 });
-      expect((await s.d.docPage(declined)).actions).toEqual(['copy', 'preview_pdf']);
+      const before = await s.d.docPage(declined);
+      expect(before.actions).toEqual(['copy', 'preview_pdf']);
+      expect(before.nextStep.headline).toMatch(/已拒簽/);
+      expect(before.nextStep.headline).not.toMatch(/另一份/);
       expect(await s.d.send(await s.d.copy(declined))).toMatchObject({ status: 200 });
       const page = await s.d.docPage(declined);
       expect(page.actions).toEqual(['preview_pdf']);
@@ -153,7 +156,7 @@ export function describeCurrentContractSending(label: string, open: () => Promis
       const { sent, current: draft, source } = await s.d.sentWithoutBeingCurrent('self_managed_lease', 'online');
       expect(await s.d.send(draft)).toEqual(otherOpen(sent, WITHDRAW_OTHER_FIRST));
       await s.d.makeCurrent(source);
-      expect(await s.d.send(draft)).toEqual(otherOpen(sent, WITHDRAW_OTHER_FIRST));
+      expect(await s.d.send(draft)).toEqual(otherOpen(sent, '案件的另一份合約正在簽署中，請先撤回那一份，再複製新草稿'));
     });
 
     it('刪除目前的草稿：還有較早的草稿時，它變成目前的那一份，能送簽', async () => {
