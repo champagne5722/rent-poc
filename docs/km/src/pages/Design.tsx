@@ -1,20 +1,19 @@
 // 設計頁：一個設計就是一篇長報告。段落照設計的結構排：重點、圖冊的每個主題（含圖）、相關報告、還沒畫的圖、舊版參考。
 // 版型照共用 skill html-effectiveness 的長報告，元件用範本的 class（card、item、table、badge、notes）。
-import { atlasHref, reportHref, updates, type Design, type Diagram, type Report } from "@/data"
+import { reportHref, updates, type Design, type Diagram, type Report } from "@/data"
 import { featuresForDiagram } from "@/pages/Features"
 import { LiveEmbed, Reader } from "@/kit"
 
 function Figure({ d }: { d: Diagram }) {
   return (
     <div className="card zoomable">
-      <div className="card-head">{d.code}<span className="ml-auto text-[13px] font-normal text-muted-foreground">點圖放大</span></div>
+      <div className="card-head">{d.code}<span className="ml-auto text-[13px] font-normal text-muted-foreground">點圖放大，或<a href={d.img} target="_blank" rel="noopener">看原尺寸</a></span></div>
       <div className="card-body"><img src={d.img} alt={`${d.code}：${d.title}`} loading="lazy" className="block w-full cursor-zoom-in" /></div>
     </div>
   )
 }
 
 function DiagramBlock({ d }: { d: Diagram }) {
-  const href = atlasHref(d.id)
   const fs = featuresForDiagram(d.code)
   return (
     <>
@@ -25,7 +24,6 @@ function DiagramBlock({ d }: { d: Diagram }) {
         <li><b>定案：</b>{d.date}，圖冊分類{d.cat}，編號 {d.code}。</li>
         {fs.length > 0 && <li><b>支撐的功能：</b>{fs.map((f, i) => <span key={f.id}>{i > 0 && "、"}<a href={`#feature/${f.id}`}>{f.id} {f.name}</a></span>)}。</li>}
         {d.basis && <li><b>依據：</b>{d.basis}。</li>}
-        {href && <li><b>正本：</b><a href={href} target="_blank" rel="noopener">在設計圖冊看這一段</a>。</li>}
       </ul>
     </>
   )
@@ -54,7 +52,7 @@ export function DesignPage({ x, focus }: { x: Design; focus?: string }) {
       <div className="eyebrow">設計・{x.cat}・最後更新 {x.updated}</div>
       <h1>{x.name}</h1>
       <p className="lede">這個設計回答：{x.question}。</p>
-      <p>先讀「重點」的結論，再照順序看每一段；圖的正本在設計圖冊，報告可以在段落裡直接讀全文。</p>
+      <p>先讀「重點」的結論，再照順序看每一段；圖和你的想法不同時，說出圖的編號與那一格；報告可以在段落裡直接讀全文。</p>
 
       <h2 id="summary">重點</h2>
       <p>這個設計有 {parts.join("、") || "還沒有內容"}。{nDiagrams > 0 ? "每張圖的標題就是它的結論：" : x.current.length > 0 ? "還沒有定案的圖，先看現行的報告：" : ""}</p>
@@ -99,7 +97,7 @@ export function DesignPage({ x, focus }: { x: Design; focus?: string }) {
         </section>
       )}
 
-      <footer>資料來源：圖與主題來自設計圖冊（docs/design-atlas），歸類看 docs/km/src/designs.json，建置時讀取。圖冊最近更新 {updates[0]?.date ?? ""}。</footer>
+      <footer>資料來源：圖與主題來自圖的來源檔（docs/design-atlas），歸類看 docs/km/src/designs.json，建置時讀取。圖冊最近更新 {updates[0]?.date ?? ""}。</footer>
     </Reader>
   )
 }

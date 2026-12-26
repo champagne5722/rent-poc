@@ -4,7 +4,8 @@
 //   設計圖冊：docs/design-atlas/diagrams/。
 //   草案圖：docs/diagrams/drafts/<票號>/。
 //   不放圖冊的定案圖：docs/diagrams/decided/<票號>/。
-// 發佈設計圖冊的頁面（docs/design-atlas/index.html）之前，目錄每一列必須對得到「畫，放圖冊」的答案（S1-10 的判斷）。
+// 圖冊只在知識庫發佈（#1688）：發佈知識庫（docs/km/dist/index.html）之前，目錄每一列必須對得到「畫，放圖冊」的答案（S1-10 的判斷）。
+// 圖冊的頁面來源檔（docs/design-atlas/index.html）只給知識庫的建置讀，直接交付或發佈會被擋下。
 // 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。GitHub 查詢與目錄讀取可注入，測試不連線。
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -21,6 +22,7 @@ export const CHECK_ID = 'S1-02';
  * 其他檔（畫面截圖、原型、報告圖）只記錄。試跑 83 筆多數是這類誤擋，主控判斷後收窄。
  */
 export const isDesignDiagram = (p) => /\.(drawio|excalidraw|mmd)$/i.test(p) || (/\.(html?|svg|png|pdf)$/i.test(p) && /diagram|atlas|ticket-\d+-options/i.test(p));
+const KM_DIST = 'docs/km/dist/';
 const MANUAL = /^docs\/manual\//;
 const PATH_KEYS = ['file_path', 'filePath', 'path', 'paths', 'file', 'files'];
 
@@ -36,10 +38,11 @@ export function collectPaths(input) {
   return out;
 }
 
-/** 分類相對於 repo 根目錄的路徑。kind：atlas、atlas-page、draft、decided、bad-folder、outside。 */
+/** 分類相對於 repo 根目錄的路徑。kind：atlas、atlas-page（圖冊的頁面來源檔）、km-page（知識庫的成品，含整個資料夾）、draft、decided、bad-folder、outside。 */
 export function classifyPath(rel) {
   const p = String(rel).replace(/\\/g, '/');
   if (p === 'docs/design-atlas/index.html') return { kind: 'atlas-page' };
+  if (/^docs\/km\/dist(?:\/|$)/.test(p)) return { kind: 'km-page' };
   const atlas = p.match(/^docs\/design-atlas\/diagrams\/([^/]+?)\.[A-Za-z0-9]+$/);
   if (atlas) return { kind: 'atlas', source: `docs/design-atlas/diagrams/${atlas[1]}` };
   const folder = p.match(/^docs\/diagrams\/(drafts|decided)\/([^/]+)\/[^/]+/);
@@ -73,8 +76,9 @@ export function toRepoRelative(p, roots, cwd) {
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 /**
- * 三個位置裡所有檔的內容指紋：指紋 -> 相對路徑。發佈步驟要求把頁面與 PNG 複製到暫存資料夾再發佈，
+ * 三個位置裡所有檔的內容指紋：指紋 -> 相對路徑。發佈前可能先複製到暫存資料夾，
  * 位置以外的檔內容（位元組）和三個位置裡某個檔完全相同時，當成那個檔判斷（#667）。
+ * 另收知識庫的頁面 docs/km/dist/index.html（#1688）；dist 的其他檔不收，否則 dist 裡的舊圖會讓位置以外的複本放行。
  */
 export function fixedLocationIndex(roots) {
   const index = new Map();
@@ -88,7 +92,7 @@ export function fixedLocationIndex(roots) {
     for (const e of entries) {
       const r = `${rel}/${e.name}`;
       if (e.isDirectory()) walk(root, r);
-      else if (e.isFile() && classifyPath(r).kind !== 'outside') {
+      else if (e.isFile() && classifyPath(r).kind !== 'outside' && (!r.startsWith(KM_DIST) || r === `${KM_DIST}index.html`)) {
         try {
           const h = sha(path.join(root, r));
           if (!index.has(h)) index.set(h, r);
@@ -98,9 +102,41 @@ export function fixedLocationIndex(roots) {
       }
     }
   };
-  for (const root of roots) for (const dir of ['docs/design-atlas', 'docs/diagrams/drafts', 'docs/diagrams/decided']) walk(root, dir);
+  for (const root of roots) for (const dir of ['docs/design-atlas', 'docs/diagrams/drafts', 'docs/diagrams/decided', 'docs/km/dist']) walk(root, dir);
   return index;
 }
+
+/**
+ * 分類一個檔。在三個位置以外、但內容和位置裡某個檔完全相同時，當成那個檔（#667）。
+ * getIndex() 回傳 fixedLocationIndex 的結果，需要時才呼叫。
+ */
+export function classifyFile(file, { roots, cwd, getIndex }) {
+  const rel = toRepoRelative(file, roots, cwd);
+  const c = rel === null ? { kind: 'outside' } : classifyPath(rel);
+  if (c.kind !== 'outside') return c;
+  try {
+    const original = getIndex().get(sha(path.resolve(cwd, file)));
+    return original ? classifyPath(original) : c;
+  } catch {
+    // 檔案不存在或讀不到：照位置以外處理
+    return c;
+  }
+}
+
+/** 知識庫成品資料夾（docs/km/dist）或它底下的檔。只看路徑，不讀內容。 */
+export function isKnowledgeBasePath(file, roots, cwd) {
+  const rel = toRepoRelative(file, roots, cwd);
+  return rel !== null && classifyPath(rel).kind === 'km-page';
+}
+
+/** 建置這份成品的工作資料夾。成品是複製到 repo 以外的複本時，用工具呼叫的資料夾。 */
+export function buildRoot(page, cwd) {
+  const top = git(path.dirname(page), ['rev-parse', '--show-toplevel']);
+  return !top.error && top.status === 0 ? top.stdout.trim() : cwd;
+}
+
+/** 頁面的檔：圖冊的頁面來源檔與知識庫的成品。路徑不含 diagram 或 atlas 時也要認得。 */
+const PAGE_KINDS = ['atlas-page', 'km-page'];
 
 const LOCATIONS = [
   '補法：把圖的來源檔與匯出檔放進下面三個位置之一，再重新交付。',
@@ -123,6 +159,7 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, fetc
     const roots = repoRoots ?? defaultRepoRoots(cwd);
     const comments = (n) => store.get(n, { cwd });
     let index = null;
+    let kmChecked = false;
     let last = { violation: false, reason: 'not-a-design-diagram' };
     for (const file of all) {
       const rel = toRepoRelative(file, roots, cwd);
@@ -130,19 +167,14 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, fetc
         last = { violation: false, reason: 'manual-diagram-record-only' };
         continue;
       }
-      if (!isDesignDiagram(file)) continue;
-      let c = rel === null ? { kind: 'outside' } : classifyPath(rel);
-      if (c.kind === 'outside') {
-        let h = null;
-        try {
-          h = sha(path.resolve(cwd, file));
-        } catch {
-          // 檔案不存在或讀不到：照位置以外處理
-        }
-        const original = h && (index ??= fixedLocationIndex(roots)).get(h);
-        if (original) c = classifyPath(original);
-      }
-      last = await judge(c, { cwd, comments, prefetch: (ns) => store.prefetch(ns, { cwd }), ticketExists, readCatalog, event, map: ctx?.map });
+      if (!isDesignDiagram(file) && !/\.html?$/i.test(file) && !isKnowledgeBasePath(file, roots, cwd)) continue;
+      const c = classifyFile(file, { roots, cwd, getIndex: () => (index ??= fixedLocationIndex(roots)) });
+      if (!isDesignDiagram(file) && !PAGE_KINDS.includes(c.kind)) continue;
+      // 一次發佈有很多個知識庫的檔，目錄只查一次，讀建置它的工作資料夾的目錄
+      const km = c.kind === 'km-page';
+      if (km && kmChecked) continue;
+      kmChecked ||= km;
+      last = await judge(c, { cwd: km ? buildRoot(path.resolve(cwd, file), cwd) : cwd, comments, prefetch: (ns) => store.prefetch(ns, { cwd }), ticketExists, readCatalog, event, map: ctx?.map });
       if (last.violation) return last;
     }
     return last;
@@ -168,19 +200,21 @@ async function judge(c, { cwd, comments, prefetch, ticketExists, readCatalog, ev
     case 'atlas': {
       const rows = parseAtlasDirectory(await readCatalog({ cwd, event }));
       const row = rows.find((r) => r.source === c.source);
-      if (!row) return fail('not-in-atlas-directory', `${c.source} 不在設計圖冊的目錄。`, '補法：照 docs/design-atlas/README.md 的規則 6，在目錄加一列，來源檔寫這個路徑，依據寫票號，再重新發佈頁面。');
+      if (!row) return fail('not-in-atlas-directory', `${c.source} 不在設計圖冊的目錄。`, '補法：照 docs/design-atlas/README.md 的規則 6，在目錄加一列，來源檔寫這個路徑，依據寫票號，併入 dev 之後重新發佈知識庫。');
       if (row.basis.length === 0) return fail('atlas-row-without-basis', `目錄的 ${row.id} 沒有「依據」。`, '補法：在目錄把這一列的「依據」寫成票號（例如 #624）。');
       return { violation: false, reason: 'atlas-row-found' };
     }
-    case 'atlas-page': {
+    case 'atlas-page':
+      return fail('standalone-atlas-page', '設計圖冊只在知識庫看，不另外交付或發佈圖冊的頁面。', '補法：照 docs/km/README.md 的「建置與發佈」建置知識庫，發佈 docs/km/dist/。知識庫是公開的頁面，發佈前先取得使用者同意。');
+    case 'km-page': {
       const text = await readCatalog({ cwd, event });
       // 逐張查會用完時間總額，後面的 S2-02 與 S1-09 跟著放行；先用一次批次查詢取回全部依據的票（#1346）
       const legacy = new Set(map?.atlasLegacy?.ids ?? []);
       await prefetch(parseAtlasDirectory(text).filter((r) => !legacy.has(r.id)).flatMap((r) => r.basis));
       const bad = await atlasRowProblems(text, map ?? null, (n) => comments(n));
-      if (bad.length === 0) return { violation: false, reason: 'atlas-page-rows-valid' };
+      if (bad.length === 0) return { violation: false, reason: 'km-page-rows-valid' };
       const list = bad.map(({ row }) => `${row.id}（依據：${row.basis.map((n) => `#${n}`).join('、') || '空'}）`).join('、');
-      return fail('atlas-page-rows-invalid', `發佈設計圖冊的頁面之前，目錄的這幾列對不到「畫，放圖冊」的答案（S1-10 的判斷）：${list}。`, '補法：在依據的票補一則以【定案】開頭的留言，寫「圖的答案：畫，放圖冊。使用者原話：「…」」，或從目錄拿掉那一列。');
+      return fail('km-page-rows-invalid', `發佈知識庫之前，圖冊目錄的這幾列對不到「畫，放圖冊」的答案（S1-10 的判斷）：${list}。`, '補法：在依據的票補一則以【定案】開頭的留言，寫「圖的答案：畫，放圖冊。使用者原話：「…」」，或從目錄拿掉那一列。');
     }
     default:
       return { violation: false, reason: 'no-diagram-file' };

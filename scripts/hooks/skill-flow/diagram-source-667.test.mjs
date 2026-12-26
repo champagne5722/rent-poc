@@ -62,6 +62,11 @@ test('收集路徑：file_path、path、files 陣列的 path 與字串', () => {
 test('分類路徑：三個固定位置與其他', () => {
   assert.deepEqual(classifyPath('docs/design-atlas/diagrams/proof-registry.svg'), { kind: 'atlas', source: 'docs/design-atlas/diagrams/proof-registry' });
   assert.deepEqual(classifyPath('docs/design-atlas/index.html'), { kind: 'atlas-page' });
+  assert.deepEqual(classifyPath('docs/km/dist/index.html'), { kind: 'km-page' });
+  // 只補送一張圖或整個資料夾，也是在發佈知識庫（#1688）
+  assert.equal(classifyPath('docs/km/dist/img/d-01.png').kind, 'km-page');
+  assert.equal(classifyPath('docs/km/dist').kind, 'km-page');
+  assert.equal(classifyPath('docs/km/dist-old/index.html').kind, 'outside');
   assert.deepEqual(classifyPath('docs/diagrams/drafts/700/a.html'), { kind: 'draft', ticket: 700 });
   assert.deepEqual(classifyPath('docs/diagrams/decided/622/a.png'), { kind: 'decided', ticket: 622 });
   assert.equal(classifyPath('docs/diagrams/drafts/abc/a.svg').kind, 'bad-folder');
@@ -115,11 +120,11 @@ test('#667 設計圖冊的圖：「依據」是空的，擋下', async () => {
   assert.equal(r.reason, 'atlas-row-without-basis');
 });
 
-test('#667 發佈設計圖冊的頁面：目錄有一列對不到「畫，放圖冊」的答案，擋下', async () => {
+test('#667 發佈知識庫：目錄有一列對不到「畫，放圖冊」的答案，擋下', async () => {
   const check = make({ atlas: ATLAS([ROW('D-13', 'docs/design-atlas/diagrams/x', '#900')]), comments: { 900: [{ body: '【定案】\n圖的答案：不畫。使用者原話：「不用」' }] } });
-  const { r } = await run(check, ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: `${ROOT}/docs/design-atlas/index.html` }] }));
+  const { r } = await run(check, ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: `${ROOT}/docs/km/dist/index.html` }] }));
   assert.equal(r.action, 'block');
-  assert.equal(r.reason, 'atlas-page-rows-invalid');
+  assert.equal(r.reason, 'km-page-rows-invalid');
   assert.match(r.message, /D-13/);
 });
 
@@ -142,9 +147,9 @@ test('#667 照規則做：設計圖冊的圖在目錄且依據不空，放行', 
   assert.equal(r.reason, 'atlas-row-found');
 });
 
-test('#667 照規則做：發佈設計圖冊的頁面，每一列都有「畫，放圖冊」的答案，放行', async () => {
+test('#667 照規則做：發佈知識庫，每一列都有「畫，放圖冊」的答案，放行', async () => {
   const check = make({ atlas: ATLAS([ROW('D-13', 'docs/design-atlas/diagrams/x', '#900')]), comments: { 900: [ANSWER_ATLAS] } });
-  const { r } = await run(check, ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: `${ROOT}/docs/design-atlas/index.html` }] }));
+  const { r } = await run(check, ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: `${ROOT}/docs/km/dist/index.html` }] }));
   assert.equal(r.action, 'allow');
 });
 
@@ -219,6 +224,8 @@ const repoWithAtlas = () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-667-repo-'));
   fs.mkdirSync(path.join(repo, 'docs/design-atlas/diagrams'), { recursive: true });
   fs.writeFileSync(path.join(repo, 'docs/design-atlas/index.html'), '<html>圖冊</html>');
+  fs.mkdirSync(path.join(repo, 'docs/km/dist'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs/km/dist/index.html'), '<html>知識庫</html>');
   fs.writeFileSync(path.join(repo, 'docs/design-atlas/diagrams/x.png'), Buffer.from([1, 2, 3, 4]));
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-667-scratch-'));
   fs.mkdirSync(path.join(scratch, 'atlas/img'), { recursive: true });
@@ -228,9 +235,9 @@ const withRepo = (repo, atlas) =>
   createDiagramSourceCheck({ repoRoots: [repo], ticketExists: () => true, fetchComments: () => [ANSWER_ATLAS], readAtlas: () => atlas });
 const publish = (scratch) => ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: `${scratch}/atlas/index.html` }, { as: 'img/d-01.png', path: `${scratch}/atlas/img/d-01.png` }] });
 
-test('#667 試跑誤擋：照發佈步驟把頁面與 PNG 複製到暫存資料夾的 atlas/ 與 atlas/img/，內容相同，放行', async () => {
+test('#667 試跑誤擋：發佈前把頁面與 PNG 複製到暫存資料夾的 atlas/ 與 atlas/img/，內容相同，放行', async () => {
   const { repo, scratch } = repoWithAtlas();
-  fs.copyFileSync(path.join(repo, 'docs/design-atlas/index.html'), path.join(scratch, 'atlas/index.html'));
+  fs.copyFileSync(path.join(repo, 'docs/km/dist/index.html'), path.join(scratch, 'atlas/index.html'));
   fs.copyFileSync(path.join(repo, 'docs/design-atlas/diagrams/x.png'), path.join(scratch, 'atlas/img/d-01.png'));
   const check = withRepo(repo, ATLAS([ROW('D-01', 'docs/design-atlas/diagrams/x', '#900')]));
   const { r } = await run(check, publish(scratch));
@@ -239,7 +246,7 @@ test('#667 試跑誤擋：照發佈步驟把頁面與 PNG 複製到暫存資料�
 
 test('#667 內容不同的複本仍被擋下', async () => {
   const { repo, scratch } = repoWithAtlas();
-  fs.copyFileSync(path.join(repo, 'docs/design-atlas/index.html'), path.join(scratch, 'atlas/index.html'));
+  fs.copyFileSync(path.join(repo, 'docs/km/dist/index.html'), path.join(scratch, 'atlas/index.html'));
   fs.writeFileSync(path.join(scratch, 'atlas/img/d-01.png'), Buffer.from([9, 9, 9]));
   const check = withRepo(repo, ATLAS([ROW('D-01', 'docs/design-atlas/diagrams/x', '#900')]));
   const { r } = await run(check, publish(scratch));
@@ -253,6 +260,43 @@ test('#667 內容相同，但原檔不在目錄：照原檔判斷而被擋下', 
   const { r } = await run(withRepo(repo, ATLAS([])), ev('SendUserFile', { files: [`${scratch}/atlas/img/d-01.png`] }));
   assert.equal(r.action, 'block');
   assert.equal(r.reason, 'not-in-atlas-directory');
+});
+
+// ---------- #1688：圖冊只在知識庫看 ----------
+test('#1688 發佈獨立的圖冊頁被擋下，訊息指到知識庫；內容相同的複本換了檔名也擋', async () => {
+  const { repo, scratch } = repoWithAtlas();
+  const check = withRepo(repo, ATLAS([ROW('D-01', 'docs/design-atlas/diagrams/x', '#900')]));
+  const copy = path.join(scratch, 'page.html');
+  fs.copyFileSync(path.join(repo, 'docs/design-atlas/index.html'), copy);
+  for (const file of [path.join(repo, 'docs/design-atlas/index.html'), copy]) {
+    const { r } = await run(check, ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: file }] }));
+    assert.equal(r.action, 'block', file);
+    assert.equal(r.reason, 'standalone-atlas-page', file);
+    assert.match(r.message, /docs\/km\/README\.md/);
+  }
+});
+
+test('#1688 一次發佈很多個知識庫的檔，目錄只讀一次，讀的是建置它的工作資料夾；dist 裡的舊圖不會讓位置以外的複本放行', async () => {
+  const { repo, scratch } = repoWithAtlas();
+  spawnSync('git', ['init', '-q'], { cwd: repo });
+  const read = [];
+  const check = createDiagramSourceCheck({ repoRoots: [repo], ticketExists: () => true, fetchComments: () => [ANSWER_ATLAS], readAtlas: ({ cwd }) => (read.push(fs.realpathSync(cwd)), ATLAS([ROW('D-01', 'docs/design-atlas/diagrams/x', '#900')])) });
+  fs.mkdirSync(path.join(repo, 'docs/km/dist/img'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs/km/dist/img/d-09.png'), '舊圖');
+  const files = ['index.html', 'img/d-09.png'].map((f) => ({ as: f, path: path.join(repo, 'docs/km/dist', f) }));
+  assert.equal((await run(check, ev('mcp__claude-artifacts__publish_files', { files }))).r.action, 'allow');
+  assert.deepEqual(read, [fs.realpathSync(repo)]);
+  const copy = path.join(scratch, 'diagram-old.png');
+  fs.copyFileSync(files[1].path, copy);
+  assert.equal((await run(check, ev('SendUserFile', { file_path: copy }))).r.reason, 'outside-fixed-locations');
+});
+
+test('#1688 別的網頁不受影響：內容和圖冊頁不同的 HTML 照常放行', async () => {
+  const { repo, scratch } = repoWithAtlas();
+  const other = path.join(scratch, 'report.html');
+  fs.writeFileSync(other, '<html>報告</html>');
+  const { r } = await run(withRepo(repo, ATLAS([])), ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: other }] }));
+  assert.equal(r.action, 'allow');
 });
 
 // ---------- 入口：tool-gate.mjs ----------

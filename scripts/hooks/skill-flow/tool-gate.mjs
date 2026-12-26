@@ -60,7 +60,7 @@ export async function main(env = process.env) {
 }
 
 async function runGates(event, map, env) {
-  // 發佈圖冊頁面前的 S1-02、S2-02 與 S1-09 共用同一份留言快取（#1346）：同一張票只查一次；查詢失敗不留在快取，後面的檢查會重查
+  // 發佈知識庫前的 S1-02、S2-02 與 S1-09 共用同一份留言快取（#1346）：同一張票只查一次；查詢失敗不留在快取，後面的檢查會重查
   const store = createCommentStore({ fetchComments: ghFetchComments, fetchMany: ghFetchCommentsMany });
   await runCheck(check, event, map, { env });
   // 輸出工具表的 checks 欄寫了 S1-02 的工具，另外查圖的來源檔（#667）。
@@ -71,7 +71,7 @@ async function runGates(event, map, env) {
       return 2;
     }
   }
-  // 發佈設計圖冊的頁面之前，另查高層設計圖比依據舊（#678，S2-02）。
+  // 發佈知識庫（圖冊只在那裡看，#1688）之前，另查高層設計圖比依據舊（#678，S2-02）。
   if (findOutputTool(map, event.tool_name)?.checks?.includes('S2-02')) {
     const r = await runCheck(createAtlasFreshCheck({ store }).s202, event, map, { env });
     if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'S2-02' })) {
@@ -79,7 +79,7 @@ async function runGates(event, map, env) {
       return 2;
     }
   }
-  // 發佈設計圖冊的頁面之前，S1-09 也要通過：這個對話送過定案留言的票答「畫，放圖冊」，目錄必須有那一列。
+  // 發佈知識庫（圖冊只在那裡看，#1688）之前，S1-09 也要通過：這個對話送過定案留言的票答「畫，放圖冊」，目錄必須有那一列。
   if (findOutputTool(map, event.tool_name)?.checks?.includes('S2-02')) {
     const r = await runCheck(createAtlasPublishCheck({ store }), event, map, { env });
     if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'S1-09' })) {
