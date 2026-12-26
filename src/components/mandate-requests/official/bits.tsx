@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { CheckCircle2Icon, CircleAlertIcon, CircleDashedIcon, CircleDotIcon, TriangleAlertIcon } from 'lucide-react';
 import { WRAP } from '@/components/public-confirm/OfficialScreens';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Badge } from '@/components/reui/official/ui/badge';
+import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
 import type { OwnerStepsView, OwnerStepState } from '@/lib/mandate-requests/owner-steps';
 import { OWNER_STEP_TITLES } from '@/lib/mandate-requests/owner-steps';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -23,11 +24,16 @@ export function useRefocusWhenIdle(busy: boolean, ref: RefObject<HTMLElement | n
   }, [busy, ref]);
 }
 
-/** 一個段落：小標題用 h2，內容用間距分組。用 aria-labelledby 讓讀屏讀得到段落名稱。 */
-export function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** 原生表單送出時，按下的那顆送出鈕的 value。不是送出鈕或沒有 value 時回 null。 */
+export function submitterValue(event: FormEvent<HTMLFormElement>): string | null {
+  return (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ?? null;
+}
+
+/** 一個段落：小標題用 h2，內容用間距分組。用 aria-labelledby 讓讀屏讀得到段落名稱。傳 headingRef 時，標題能用程式移動焦點（tabIndex -1）。 */
+export function Section({ id, title, children, headingRef }: { id: string; title: string; children: ReactNode; headingRef?: RefObject<HTMLHeadingElement | null> }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-base font-medium">
+      <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-base font-medium">
         {title}
       </h2>
       {children}
@@ -35,11 +41,14 @@ export function Section({ id, title, children }: { id: string; title: string; ch
   );
 }
 
-/** 成功與狀態訊息用 role="status"（polite），失敗與錯誤用 role="alert"。已經放在一直在頁面上的 status 或 alert 區塊裡的提示，傳 live={false}，不重複宣告。 */
-export function Notice({ kind, children, title, live = true }: { kind: 'success' | 'info' | 'warning' | 'error'; children?: ReactNode; title: string; live?: boolean }) {
+/**
+ * 提示。預設不宣告任何 role：一個畫面只有一個 polite 區塊（頁面最上方放成功提示的 status），其餘提示不重複宣告。
+ * 動作失敗的提示傳 live：用 role="alert"，出現時立刻讀出。
+ */
+export function Notice({ kind, children, title, live = false, id }: { kind: 'success' | 'info' | 'warning' | 'error'; children?: ReactNode; title: string; live?: boolean; id?: string }) {
   const Icon = kind === 'success' ? CheckCircle2Icon : kind === 'error' ? CircleAlertIcon : TriangleAlertIcon;
   return (
-    <Alert variant={kind === 'error' ? 'destructive' : 'default'} role={live ? (kind === 'error' ? 'alert' : 'status') : undefined}>
+    <Alert id={id} variant={kind === 'error' ? 'destructive' : 'default'} role={live ? 'alert' : undefined}>
       <Icon aria-hidden />
       <AlertTitle className={WRAP}>{title}</AlertTitle>
       {children ? <AlertDescription className={WRAP}>{children}</AlertDescription> : null}
@@ -47,10 +56,9 @@ export function Notice({ kind, children, title, live = true }: { kind: 'success'
   );
 }
 
-/** 狀態標籤：文字一定寫出來，不只靠顏色。 */
+/** 狀態標籤：官方的 Badge 加後台的狀態色（StatusTag），文字一定寫出來，不只靠顏色。 */
 export function StatusBadge({ status }: { status: MandateRequestStatus }) {
-  const { label, tone } = statusPresentation('mandateRequest', status);
-  return <Badge variant={tone === 'error' ? 'destructive' : tone === 'success' ? 'default' : 'secondary'}>{label}</Badge>;
+  return <StatusTag status={statusPresentation('mandateRequest', status)} />;
 }
 
 const STEP_ICON: Record<OwnerStepState, typeof CircleDotIcon> = {

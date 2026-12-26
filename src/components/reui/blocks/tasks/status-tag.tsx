@@ -1,8 +1,9 @@
 // 狀態標籤：官方的 Badge，加上後台五種業務狀態的顏色（和 patterns/ListRow 的 StatusBadge 同一組語意，data-tone 給主題檔上色）。
-import type { ListRowData } from "@/components/reui/patterns/ListRow"
 import { Badge } from "@/components/reui/official/ui/badge"
 
-type Status = NonNullable<ListRowData["status"]>
+// 型別在這裡直接寫（形狀同 patterns/ListRow 的 status：RowTone 加 label），不匯入 ListRow：
+// 屋主的申請連結頁（#1538）用它時，才不會間接引用 ListRow 匯入的舊基礎元件。
+type Status = { label: string; tone: "neutral" | "progress" | "success" | "warning" | "error" }
 
 const VARIANT = {
   neutral: "secondary",

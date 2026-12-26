@@ -138,6 +138,8 @@ export function interpretConsentResponse(status: number, json: unknown): Consent
   return { kind: 'ok', ownership: body.data };
 }
 
+export const CONSENT_NETWORK_TEXT = '網路發生問題。請檢查連線後再按一次。';
+
 /** 告知沒有版本時不送（回 null）。 */
 export async function postConsent(propertyId: string, decision: 'agree' | 'object', version: unknown): Promise<ConsentOutcome | null> {
   if (!hasNoticeVersion(version)) return null;
@@ -150,7 +152,7 @@ export async function postConsent(propertyId: string, decision: 'agree' | 'objec
     const json: unknown = await res.json().catch(() => ({}));
     return interpretConsentResponse(res.status, json);
   } catch {
-    return { kind: 'failed', message: '網路發生問題。請檢查連線後再按一次。' };
+    return { kind: 'failed', message: CONSENT_NETWORK_TEXT };
   }
 }
 
@@ -166,7 +168,22 @@ export async function fetchOwnership(propertyId: string): Promise<PropertyOwners
   }
 }
 
-/** 今天的日期（YYYY-MM-DD，臺北時間）。謄本的取得時間不得晚於今天。 */
-export function taipeiToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+export type SendConsentOutcome =
+  | { kind: 'ok'; ownership: PropertyOwnership }
+  /** 告知版本過期：ownership 是重讀到的新狀態（讀不到是 null）；error 有值表示重讀時斷線。 */
+  | { kind: 'stale'; ownership: PropertyOwnership | null; error: string | null }
+  | { kind: 'failed'; message: string };
+
+/** 送出同意或不同意。版本過期時接著重讀物件的狀態；重讀斷線時和舊的物件頁區塊一樣，回斷線的固定文字。沒有告知版本回 null。 */
+export async function sendConsent(propertyId: string, decision: 'agree' | 'object', version: unknown): Promise<SendConsentOutcome | null> {
+  const outcome = await postConsent(propertyId, decision, version);
+  if (!outcome || outcome.kind !== 'stale') return outcome;
+  try {
+    const res = await fetch(`/api/properties/${encodeURIComponent(propertyId)}/ownership`);
+    const json = (await res.json().catch(() => ({}))) as { data?: PropertyOwnership };
+    return { kind: 'stale', ownership: res.ok && json.data ? json.data : null, error: null };
+  } catch (error) {
+    console.error('讀取出租權源文件失敗', error);
+    return { kind: 'stale', ownership: null, error: CONSENT_NETWORK_TEXT };
+  }
 }

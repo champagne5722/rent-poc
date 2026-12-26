@@ -3,13 +3,12 @@ import { NOTICE_STALE_TEXT } from '../labels/consent-notice-labels';
 import {
   claimLink,
   confirmDraft,
-  draftRows,
   endRequest,
   submitRequest,
-  TRANSCRIPT_OUTCOME_TEXT,
   withdrawRequest,
 } from './owner-flow-client';
-import type { MandateRequestDraft, OwnerMandateRequest } from '../types';
+import { TRANSCRIPT_OUTCOME_TEXT } from './owner-flow-texts';
+import type { OwnerMandateRequest } from '../types';
 
 const reply = (status: number, json: unknown) => vi.fn().mockResolvedValue({ status, ok: status >= 200 && status < 300, json: async () => json });
 const request = { id: 'r1', status: 'pending_practice' } as unknown as OwnerMandateRequest;
@@ -101,14 +100,5 @@ describe('收回與結束', () => {
     expect(await endRequest('r1')).toEqual({ kind: 'failed', message: '申請的狀態已改變', reload: true });
     vi.stubGlobal('fetch', reply(500, {}));
     expect(await endRequest('r1')).toEqual({ kind: 'failed', message: '結束失敗', reload: false });
-  });
-});
-
-describe('代填資料的列', () => {
-  it('必有名稱與地址；有值才列建號、型態、坪數、租金、備註', () => {
-    const draft = { name: '甲', address: '乙路', type: null, size: null, default_rent: null, note: null } as unknown as MandateRequestDraft;
-    expect(draftRows(draft).map((r) => r.label)).toEqual(['物件名稱', '地址']);
-    const full = { ...draft, type: '整層', size: 20, default_rent: 25000, note: '備' } as unknown as MandateRequestDraft;
-    expect(draftRows(full).map((r) => `${r.label}:${r.value}`)).toEqual(['物件名稱:甲', '地址:乙路', '型態:整層', '坪數:20 坪', '預設租金:25,000 元/月', '備註:備']);
   });
 });

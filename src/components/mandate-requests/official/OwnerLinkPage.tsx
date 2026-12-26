@@ -112,7 +112,7 @@ function OwnerClaim({ code, view, needsName }: { code: string; view: MandateRequ
           <PracticeRows view={view} />
           <div id={CLAIM_ERROR_ID}>
             {state.phase === 'error' && (
-              <Notice kind="error" title={state.message}>
+              <Notice kind="error" live title={state.message}>
                 {state.code === 'identity_not_chosen' ? (
                   <Button asChild variant="outline" size="lg" className={`${TOUCH_TARGET} mt-2 w-full sm:w-auto`}>
                     <Link href="/login">{LINK_TEXT.chooseIdentity}</Link>
@@ -124,7 +124,7 @@ function OwnerClaim({ code, view, needsName }: { code: string; view: MandateRequ
           {needsName && (
             <div className="flex flex-col gap-4">
               <p className={WRAP}>{LINK_TEXT.needsNameIntro}</p>
-              {/* 原生表單與送出鈕（F14）：Enter 也能送出。檢查在送出時做，失敗後焦點回到欄位 */}
+              {/* 原生表單與送出鈕（F14）：Enter 也能送出。離開欄位與送出時都檢查；送出時沒填，焦點回到欄位 */}
               <form
                 noValidate
                 className="flex flex-col gap-4"

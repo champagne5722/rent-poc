@@ -2,9 +2,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { TRANSCRIPT_ACCEPT, TRANSCRIPT_FILE_RULE_TEXT } from '@/lib/ownership/forms';
+import { TRANSCRIPT_ACCEPT, TRANSCRIPT_FILE_RULE_TEXT, TRUST_FIELD_MAX } from '@/lib/ownership/forms';
 import type { PropertyOwnership } from '@/lib/types';
-import { OwnershipView } from './TranscriptPanel';
+import { OwnershipView, TrustFields } from './TranscriptPanel';
 
 // 謄本區塊的各種狀態（#1538）。看第一次渲染的標記；欄位檢查與送件結果的判讀由 src/lib/ownership/transcript-client.test.ts 驗。
 
@@ -26,7 +26,7 @@ const base: PropertyOwnership = {
 const submission = { seq: 2, claimed_owner_name: '王小明', acquired_at: '2026-12-01T00:00:00.000Z', file_name: 'a.pdf', byte_size: 2048, submitted_at: '2026-12-02T02:00:00.000Z', trust: null } as unknown as PropertyOwnership['submission'];
 
 const render = (extra: Partial<PropertyOwnership>, registrationStep?: 'awaiting_transcript' | 'under_review' | 'failed') =>
-  renderToStaticMarkup(createElement(OwnershipView, { ownership: { ...base, ...extra }, registrationStep, onChanged: () => undefined, onNotice: () => undefined }));
+  renderToStaticMarkup(createElement(OwnershipView, { ownership: { ...base, ...extra }, registrationStep, onChanged: () => undefined, onSuccess: () => undefined }));
 const tagOf = (html: string, pattern: RegExp) => (pattern.exec(html)?.[0] ?? '').replace(/ class="[^"]*"/g, '');
 
 describe('謄本區塊', () => {
@@ -101,5 +101,31 @@ describe('謄本區塊', () => {
     expect(noKey).toContain('這個物件還沒有建號。請先補建號，再上傳謄本。');
     expect(render({ has_key: false, can_submit: false }, 'awaiting_transcript')).toContain('這份登錄申請還沒有建號。請先補建號，再上傳謄本。');
     expect(noKey).not.toContain('<form');
+  });
+});
+
+describe('信託登記的四項資料：長度提示和舊的物件頁區塊相同', () => {
+  const empty = { registeredOwner: '', relatedParties: '', registrationStatus: '', leaseClause: '' };
+  const html = renderToStaticMarkup(createElement(TrustFields, { trust: { ...empty, leaseClause: '甲乙丙' }, errors: {}, onChange: () => undefined, onBlur: () => undefined }));
+  const field = (name: string) => tagOf(html, new RegExp(`<(?:input|textarea)[^>]*id="transcript-${name}"[^>]*>`));
+
+  it('出租權限條款：保留 maxLength，並顯示字數計數', () => {
+    expect(field('trustLeaseClause')).toContain(`maxLength="${TRUST_FIELD_MAX}"`);
+    expect(html).toContain(`3 / ${TRUST_FIELD_MAX}`);
+    expect(field('trustLeaseClause')).toContain('aria-describedby="transcript-trustLeaseClause-hint"');
+  });
+
+  it('其他三項：不設 maxLength，不顯示字數計數（超過上限時由檢查顯示「不得超過」並擋下送出）', () => {
+    for (const name of ['trustRegisteredOwner', 'trustRelatedParties', 'trustRegistrationStatus']) {
+      expect(field(name)).toContain('type="text"');
+      expect(field(name)).not.toContain('maxLength');
+    }
+    expect(html.match(/ \/ 500/g)).toHaveLength(1);
+  });
+
+  it('超過上限的錯誤句子取自規則層，顯示在欄位旁邊', () => {
+    const over = renderToStaticMarkup(createElement(TrustFields, { trust: empty, errors: { trustRegisteredOwner: `登記所有權人不得超過 ${TRUST_FIELD_MAX} 字` }, onChange: () => undefined, onBlur: () => undefined }));
+    expect(over).toContain(`登記所有權人不得超過 ${TRUST_FIELD_MAX} 字`);
+    expect(tagOf(over, /<input[^>]*id="transcript-trustRegisteredOwner"[^>]*>/)).toContain('aria-invalid="true"');
   });
 });

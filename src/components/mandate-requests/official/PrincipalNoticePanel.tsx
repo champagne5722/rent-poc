@@ -21,19 +21,19 @@ import {
   NOTICE_SECTION_TITLE,
   NOTICE_VIEWER_TEXT,
   type NoticeAnswer,
-  type NoticeDecision,
   type PrincipalNoticeState,
   type SubmitNoticePhase,
 } from '@/lib/mandate-requests/principal-notice';
 import type { OwnerMandateRequest } from '@/lib/types';
 import { usePrincipalNotice } from '../flow/usePrincipalNotice';
-import { Notice, Section, useRefocusWhenIdle } from './bits';
+import { Notice, Section, submitterValue, useRefocusWhenIdle } from './bits';
 
 // 「申請送出者資料告知」區塊，官方元件的版本（MIL-210、#1538）。屋主端兩個地方用：
 // - mode="submit"：送出步驟，租賃單位清單與「送出申請」之間。同意之後才能送出。
 // - mode="backfill"：舊的申請（送出時沒有記錄告知）補同意。
 // 告知全文照伺服端回傳的原文顯示，換行保留，不改字。viewer 與不是送出者的成員只有說明，沒有按鈕。
 // 狀態與動作在 flow/usePrincipalNotice.ts，與舊的後台區塊共用。表態用原生表單的送出（兩顆送出鈕各帶一個值）。
+// 一個畫面至多一顆主要按鈕：送出步驟的「同意」是次要按鈕（主要按鈕是「送出申請」）；補同意的畫面沒有別的主要按鈕，維持主要。
 
 export interface PrincipalNoticePanelProps {
   requestId: string;
@@ -75,7 +75,7 @@ export default function PrincipalNoticePanel({ requestId, mode, canConsent, requ
       {mode === 'backfill' && answer === 'agree' && <Notice kind="success" title={BACKFILL_AGREED_TEXT} />}
       {mode === 'backfill' && answer === 'object' && <Notice kind="warning" title={backfillObjectedText(requestStatus)} />}
       {mode === 'submit' && phase === 'agreed' && <Notice kind="success" title={NOTICE_AGREED_TEXT} />}
-      <div id={ERROR_ID}>{error && <Notice kind="error" title={error} />}</div>
+      <div id={ERROR_ID}>{error && <Notice kind="error" live title={error} />}</div>
       {state !== null && (
         // 表態用原生的送出鈕：兩顆鈕各帶 decision 的值。送出中停用並標 aria-busy；做完後焦點回到第一顆鈕
         <form
@@ -83,12 +83,12 @@ export default function PrincipalNoticePanel({ requestId, mode, canConsent, requ
           className="flex flex-col gap-2 sm:flex-row"
           onSubmit={(event) => {
             event.preventDefault();
-            const decision = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') as NoticeDecision | null;
+            const decision = submitterValue(event);
             if (decision !== 'agree' && decision !== 'object') return;
             void decide(decision);
           }}
         >
-          <Button ref={agreeRef} type="submit" name="decision" value="agree" size="lg" variant={phase === 'agreed' ? 'outline' : 'default'} className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'agree' || undefined} aria-describedby={error ? ERROR_ID : undefined}>
+          <Button ref={agreeRef} type="submit" name="decision" value="agree" size="lg" variant={mode === 'submit' || phase === 'agreed' ? 'outline' : 'default'} className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'agree' || undefined} aria-describedby={error ? ERROR_ID : undefined}>
             {busy === 'agree' && <BusyIcon />}
             {NOTICE_AGREE_LABEL}
           </Button>

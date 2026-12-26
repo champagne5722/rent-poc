@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LINK_INVALID_MESSAGE, NOT_OWNER_ORG_MESSAGE } from '@/lib/mandate-requests/messages';
 import OwnerLinkPage from './OwnerLinkPage';
-import OwnerRequestScreen, { type OwnerRequestScreenProps } from './OwnerRequestScreen';
+import OwnerRequestScreen, { ConfirmAction, type OwnerRequestScreenProps } from './OwnerRequestScreen';
 import { consentNoticeFixture, DRAFT_NOTICE_TEXT, draftFixture, linkViewFixture, optionsFixture, principalNoticeFixture, requestFixture } from './fixtures';
 import { OfficialInvalidScreen } from '@/components/public-confirm/OfficialScreens';
 
@@ -138,7 +138,8 @@ describe('確認頁：待屋主處理', () => {
     const html = screen({ request: requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), options: states });
     expect(html).toContain('只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。');
     expect(html).toContain('<fieldset');
-    expect(html).toContain('<legend class="sr-only">租賃單位</legend>');
+    expect(html).toMatch(/<fieldset[^>]*data-slot="field-set"/);
+    expect(html).toMatch(/<legend[^>]*data-slot="field-legend"[^>]*class="[^"]*sr-only[^"]*"[^>]*>租賃單位<\/legend>/);
     expect(html).toMatch(/<label[^>]*for="unit-U1"/);
     expect(html).toContain('顯示編碼 A-001');
     expect(html).toContain('已選 1 個租賃單位');
@@ -231,9 +232,80 @@ describe('確認頁：送出之後與結束的狀態', () => {
 });
 
 describe('結果提示讀屏讀得到', () => {
-  it('成功與失敗的提示區塊一直在頁面上：status 與 alert 各一個', () => {
+  it('頁面上只有一個 polite 區塊（成功提示的 status），沒有一直在頁面上的 alert 區塊', () => {
     const html = screen({ request: requestFixture({ ...submitted, status: 'pending_practice' }), options: states });
     expect(html).toContain('<div role="status" class="empty:hidden">');
-    expect(html).toContain('<div role="alert" class="empty:hidden">');
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('aria-live');
+  });
+
+  it('填寫頁：固定說明與狀態提示不宣告 role，整頁仍只有一個 status', () => {
+    const html = screen({ request: requestFixture({ draft: draftFixture(), consent_notice: consentNoticeFixture(), confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), options: states, initialNotice: principalNoticeFixture(true) });
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).not.toContain('role="alert"');
+  });
+});
+
+describe('失敗提示放在觸發它的按鈕旁邊', () => {
+  const confirmAction = (error: string | null) =>
+    renderToStaticMarkup(createElement(ConfirmAction, { label: '收回申請', title: '收回這份申請？', body: '內容', confirmLabel: '收回申請', busy: false, error, errorId: 'owner-withdraw-error', onConfirm: async () => undefined }));
+
+  it('有失敗時：提示用 role="alert"，按鈕用 aria-describedby 關聯，提示在按鈕之前', () => {
+    const html = confirmAction('網路發生問題。請檢查連線後再按一次。');
+    expect(html).toMatch(/<div[^>]*role="alert"[^>]*id="owner-withdraw-error"/);
+    expect(buttonTag(html, '收回申請')).toContain('aria-describedby="owner-withdraw-error"');
+    expect(html.indexOf('owner-withdraw-error')).toBeLessThan(html.indexOf('<button'));
+  });
+
+  it('沒有失敗時：沒有提示，按鈕沒有 aria-describedby', () => {
+    const html = confirmAction(null);
+    expect(html).not.toContain('role="alert"');
+    expect(buttonTag(html, '收回申請')).not.toContain('aria-describedby');
+  });
+});
+
+describe('一個畫面至多一顆主要按鈕、標題、狀態標籤與連結', () => {
+  const primaries = (html: string) => (html.match(/<button[^>]*data-variant="default"[^>]*>(?:<[^>]*>)*[^<]*/g) ?? []).map((tag) => tag.replace(/<[^>]*>/g, ''));
+
+  it('填寫頁：只有「送出申請」是主要按鈕；代填資料的確認、告知的同意都是次要按鈕', () => {
+    const draftScreen = screen({ request: requestFixture({ draft: draftFixture(), consent_notice: consentNoticeFixture() }), options: null, initialNotice: principalNoticeFixture(false) });
+    expect(primaries(draftScreen)).toEqual(['送出申請']);
+    expect(buttonTag(draftScreen, '同意並確認資料')).toContain('data-variant="outline"');
+    const ready = screen({ request: requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), options: states, initialNotice: principalNoticeFixture(false) });
+    expect(primaries(ready)).toEqual(['送出申請']);
+    expect(buttonTag(ready, '同意')).toContain('data-variant="outline"');
+  });
+
+  it('補同意（送出之後）：沒有送出申請鈕，「同意」維持主要按鈕', () => {
+    const request = requestFixture({ ...submitted, status: 'pending_practice', principal_notice: { recorded: false, is_submitter: true } });
+    expect(primaries(screen({ request, options: states, initialNotice: principalNoticeFixture(false) }))).toEqual(['同意']);
+  });
+
+  it('頁面標題是 h1，保留焦點外框（不寫 outline-none）', () => {
+    const html = screen({ request: requestFixture(), options: optionsFixture({}) });
+    const h1 = tagOf(html, /<h1[^>]*>/);
+    expect(h1).toContain('tabindex="-1"');
+    expect(html).not.toMatch(/<h1[^>]*class="[^"]*outline-none/);
+    expect(/<h1[^>]*class="([^"]*)"/.exec(html)?.[1] ?? '').not.toContain('outline');
+  });
+
+  it('狀態標籤用後台的狀態標籤（帶 data-tone），不再自己寫顏色', () => {
+    const html = screen({ request: requestFixture({ ...submitted, status: 'accepted', accepted_at: '2026-11-12T02:00:00.000Z' }), options: states });
+    expect(html).toMatch(/<[^>]*data-slot="badge"[^>]*data-tone="success"[^>]*>已接受/);
+  });
+
+  it('「前往登錄申請」連結的名稱含看得見的文字與單位名稱，多個單位時各不相同', () => {
+    const html = screen({ request: requestFixture({ confirmed_unit_id: 'U1', progress: 'confirmed_awaiting_transcript' }), options: optionsFixture({ U1: 'no_transcript', U2: 'no_transcript' }) });
+    const labels = [...html.matchAll(/<a[^>]*aria-label="([^"]*)"[^>]*>前往登錄申請<\/a>/g)].map((m) => m[1]);
+    expect(labels.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const label of labels) expect(label.startsWith('前往登錄申請')).toBe(true);
+    expect(labels).toContain('前往登錄申請（和平東路兩房 U1）');
+  });
+
+  it('沒有租賃單位：用官方的 Empty 顯示說明', () => {
+    const html = screen({ request: requestFixture(), options: optionsFixture({}) });
+    expect(html).toContain('data-slot="empty"');
   });
 });

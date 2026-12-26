@@ -3,3 +3,5 @@
 export const consentAgreedText = (title: string): string => `你已同意「${title}」。`;
 export const latestSubmissionTitle = (seq: number): string => `最新一次送件（第 ${seq} 次）`;
 export const submissionFileText = (name: string, size: string): string => `${name}（${size}）`;
+/** 出租權限條款的字數計數，例如「12 / 500」。 */
+export const trustCountText = (count: number, max: number): string => `${count} / ${max}`;

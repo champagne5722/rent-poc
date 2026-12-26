@@ -3071,7 +3071,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/view.ts",
         "symbol": "draftRows"
       }
     },
@@ -3080,7 +3080,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/view.ts",
         "symbol": "draftRows"
       }
     },
@@ -3089,7 +3089,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/view.ts",
         "symbol": "draftRows"
       }
     },
@@ -3098,7 +3098,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/view.ts",
         "symbol": "draftRows"
       }
     },
@@ -3107,7 +3107,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/view.ts",
         "symbol": "draftRows"
       }
     },
@@ -3116,7 +3116,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/view.ts",
         "symbol": "draftRows"
       }
     },
@@ -3251,7 +3251,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
         "symbol": "TRANSCRIPT_OUTCOME_TEXT"
       }
     },
@@ -3260,7 +3260,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
         "symbol": "TRANSCRIPT_OUTCOME_TEXT"
       }
     },
@@ -3269,7 +3269,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
         "symbol": "TRANSCRIPT_OUTCOME_TEXT"
       }
     },

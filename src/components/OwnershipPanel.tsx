@@ -18,7 +18,7 @@ import {
   TRUST_FIELD_MAX,
   TRUST_FIELDS,
 } from '@/lib/ownership/forms';
-import { buildTranscriptBody, fetchOwnership, postConsent, postTranscript, transcriptFileError, TRUST_FORM_NAMES } from '@/lib/ownership/transcript-client';
+import { buildTranscriptBody, postTranscript, sendConsent, transcriptFileError, TRUST_FORM_NAMES } from '@/lib/ownership/transcript-client';
 import { AWAITING_REVIEW_MESSAGE, LAPSED_NOTIFICATION, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';
 import type { OwnershipSubmissionView, PropertyOwnership, RegistrationStep } from '@/lib/types';
 import { trustDescriptionItems } from './ownership/trust';
@@ -143,21 +143,17 @@ function ConsentBlock({ ownership, onChange, buttonClassName }: { ownership: Pro
   const [stale, setStale] = useState(false);
   const version = ownership.consent.version;
 
-  // 告知版本過期（MIL-262）：重新讀物件的出租權源文件狀態，換成新的告知，清掉先前的答案
-  const reloadNotice = async () => {
-    setObjected(false);
-    setStale(true);
-    const next = await fetchOwnership(ownership.property_id);
-    if (next) onChange(next);
-  };
-
   const send = async (decision: 'agree' | 'object') => {
     setBusy(decision);
     try {
-      const outcome = await postConsent(ownership.property_id, decision, version);
+      const outcome = await sendConsent(ownership.property_id, decision, version);
       if (!outcome) return;
       if (outcome.kind === 'stale') {
-        await reloadNotice();
+        // 告知版本過期（MIL-262）：換成新的告知，清掉先前的答案。重讀斷線時顯示斷線的固定文字
+        setObjected(false);
+        setStale(true);
+        if (outcome.ownership) onChange(outcome.ownership);
+        if (outcome.error) message.error(outcome.error);
         return;
       }
       if (outcome.kind === 'failed') {

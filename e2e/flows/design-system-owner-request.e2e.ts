@@ -207,9 +207,31 @@ test('代填資料：第一次登入建立屋主帳號，確認代填資料，�
   await focused(owner.getByLabel('登記所有權人'));
   await owner.getByLabel('謄本顯示信託登記').click();
 
-  // 送出：成功提示讀屏讀得到，申請走到平台核對
-  await owner.getByRole('button', { name: '送出謄本' }).click();
+  // 送出失敗（固定的回應）：375 寬時，失敗提示在送出鈕旁邊（不是卡片最上方），按鈕用 aria-describedby 關聯；再按一次，舊提示先清除
+  const submitTranscript = owner.getByRole('button', { name: '送出謄本' });
+  await owner.route('**/api/properties/*/ownership', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '暫時無法送出謄本' }) });
+  });
+  await submitTranscript.click();
+  const failure = owner.getByRole('alert').filter({ hasText: '暫時無法送出謄本。' });
+  await expect(failure).toBeVisible();
+  const failureId = await failure.getAttribute('id');
+  expect(failureId).toBeTruthy();
+  await expect(submitTranscript).toHaveAttribute('aria-describedby', failureId as string);
+  const failureBox = await failure.boundingBox();
+  const buttonBox = await submitTranscript.boundingBox();
+  expect(failureBox && buttonBox ? Math.abs(failureBox.y + failureBox.height - buttonBox.y) : Infinity, '失敗提示離送出鈕的距離（px）').toBeLessThan(80);
+  expect(await submitTranscript.evaluate((el) => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= window.innerHeight), '送出鈕與提示同時在 375 寬的視窗內').toBe(true);
+  expect(await failure.evaluate((el) => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
+  await shot(owner, '屋主-謄本-送出失敗-375');
+  await owner.unroute('**/api/properties/*/ownership');
+  // 再按一次：先清除舊提示；成功之後提示讀屏讀得到，申請走到平台核對
+  await submitTranscript.click();
+  await expect(failure).toHaveCount(0);
   await expect(owner.getByRole('status').filter({ hasText: /核對/ }).first()).toBeVisible();
+  // 表單消失，焦點移到謄本區塊的標題，那裡已有核對中的說明
+  await expect(owner.getByRole('heading', { level: 2, name: '謄本' })).toBeFocused();
   await expect(owner.getByText('平台核對中').first()).toBeVisible();
   await expect(owner.getByRole('button', { name: '送出謄本' })).toHaveCount(0);
   await measure(owner, '屋主-平台核對中');

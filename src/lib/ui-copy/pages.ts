@@ -32,8 +32,8 @@ import {
   requestFixture,
 } from '@/components/mandate-requests/official/fixtures';
 import { OWNER_END_CONFIRM_TEXT } from '@/lib/mandate-requests/view';
-import { ENDED_TEXT, SUBMITTED_TEXT, WITHDRAWN_TEXT } from '@/lib/mandate-requests/owner-flow-texts';
-import { CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, NETWORK_RETRY_TEXT, TRANSCRIPT_OUTCOME_TEXT } from '@/lib/mandate-requests/owner-flow-client';
+import { ENDED_TEXT, SUBMITTED_TEXT, TRANSCRIPT_OUTCOME_TEXT, WITHDRAWN_TEXT } from '@/lib/mandate-requests/owner-flow-texts';
+import { CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, NETWORK_RETRY_TEXT } from '@/lib/mandate-requests/owner-flow-client';
 import { acquiredAtError, claimedOwnerError, interpretConsentResponse, interpretTranscriptResponse, transcriptFileError, trustFieldError } from '@/lib/ownership/transcript-client';
 import { noticeFailureText } from '@/lib/mandate-requests/principal-notice';
 import { NOTICE_STALE_TEXT } from '@/lib/labels/consent-notice-labels';

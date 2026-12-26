@@ -2,10 +2,11 @@
 // 沒有畫面元件：成功與失敗的提示、二次確認與焦點由各自的畫面處理。呼叫的網址與請求內容與換畫面之前相同。
 
 import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '../labels/consent-notice-labels';
-import type { MandateRequestDraft, OwnerMandateRequest, OwnerUnitOptions } from '../types';
+import type { OwnerMandateRequest, OwnerUnitOptions } from '../types';
 import { PROPERTY_NOT_ESTABLISHED_MESSAGE } from './messages';
+import type { DraftTranscriptOutcome } from './owner-flow-texts';
 import { principalNoticeRequired } from './principal-notice';
-import { decisionErrorReloads, decisionErrorText, draftBuildingNo } from './view';
+import { decisionErrorReloads, decisionErrorText } from './view';
 
 interface ApiBody {
   error?: string;
@@ -72,17 +73,8 @@ export async function fetchOwnerRequest(id: string): Promise<OwnerMandateRequest
 // ---------------------------------------------------------------------------
 // 確認代填資料
 
-export type TranscriptOutcome = 'forwarded' | 'not_forwarded' | 'declined' | 'none';
-
-export const TRANSCRIPT_OUTCOME_TEXT: Record<TranscriptOutcome, string | null> = {
-  forwarded: '業者代傳的謄本已轉成你的謄本，送平台核對。核對完成後，會用站內通知告訴你。',
-  not_forwarded: '業者代傳的謄本沒有轉入。需要核對時，請自己上傳謄本。',
-  declined: '你選了不同意，謄本不會轉給平台。需要核對時，請自己上傳謄本。',
-  none: null,
-};
-
 export type ConfirmDraftOutcome =
-  | { kind: 'ok'; unitId: string | undefined; existing: boolean; transcript: TranscriptOutcome }
+  | { kind: 'ok'; unitId: string | undefined; existing: boolean; transcript: DraftTranscriptOutcome }
   /** 告知已更新：畫面要重讀申請，再顯示固定文字。不自動重送。 */
   | { kind: 'stale'; message: string }
   | { kind: 'failed'; message: string };
@@ -97,7 +89,7 @@ export async function confirmDraft(requestId: string, consent: 'agree' | 'declin
       body: JSON.stringify({ consent, version }),
     });
     const json = (await res.json().catch(() => ({}))) as ApiBody & {
-      data?: { rental_unit_id?: string; existing?: boolean; already_confirmed?: boolean; transcript?: TranscriptOutcome };
+      data?: { rental_unit_id?: string; existing?: boolean; already_confirmed?: boolean; transcript?: DraftTranscriptOutcome };
     };
     if (isNoticeStale(res.status, json)) return { kind: 'stale', message: NOTICE_STALE_TEXT };
     if (!res.ok || !json.data) return { kind: 'failed', message: `${json.error ?? '確認失敗'}。請稍後再按一次。` };
@@ -163,28 +155,4 @@ export async function endRequest(requestId: string): Promise<EndOutcome> {
     console.error('申請操作失敗', error);
     return { kind: 'failed', message: NETWORK_RETRY_TEXT, reload: false };
   }
-}
-
-// ---------------------------------------------------------------------------
-// 代填資料的列
-
-export interface DraftRow {
-  key: string;
-  label: string;
-  value: string;
-}
-
-/** 業者代填的物件資料：名稱與地址一定列；建號、型態、坪數、預設租金、備註有值才列。 */
-export function draftRows(draft: MandateRequestDraft): DraftRow[] {
-  const building = draftBuildingNo(draft);
-  const rows: DraftRow[] = [
-    { key: 'name', label: '物件名稱', value: draft.name },
-    { key: 'address', label: '地址', value: draft.address },
-  ];
-  if (building) rows.push({ key: 'building', label: '建號', value: building });
-  if (draft.type) rows.push({ key: 'type', label: '型態', value: draft.type });
-  if (draft.size != null) rows.push({ key: 'size', label: '坪數', value: `${draft.size} 坪` });
-  if (draft.default_rent != null) rows.push({ key: 'rent', label: '預設租金', value: `${draft.default_rent.toLocaleString('zh-TW')} 元/月` });
-  if (draft.note) rows.push({ key: 'note', label: '備註', value: draft.note });
-  return rows;
 }

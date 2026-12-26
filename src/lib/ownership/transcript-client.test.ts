@@ -5,11 +5,15 @@ import {
   claimedOwnerError,
   interpretConsentResponse,
   interpretTranscriptResponse,
+  CONSENT_NETWORK_TEXT,
   postConsent,
+  sendConsent,
   postTranscript,
   transcriptFileError,
   trustFieldError,
 } from './transcript-client';
+import { TRUST_FIELD_LABELS, TRUST_FIELD_MAX } from './forms';
+import { trustCountText } from './transcript-texts';
 import { AWAITING_REVIEW_MESSAGE } from './messages';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -112,10 +116,47 @@ describe('呼叫 API', () => {
   });
 });
 
-describe('今天的日期（取得時間的上限，臺北時間）', () => {
-  it('UTC 傍晚已經是臺北的隔天', async () => {
-    const { taipeiToday } = await import('./transcript-client');
-    expect(taipeiToday(new Date('2026-12-25T17:30:00Z'))).toBe('2026-12-26');
-    expect(taipeiToday(new Date('2026-12-25T15:59:00Z'))).toBe('2026-12-25');
+describe('告知過期之後的重讀（sendConsent）', () => {
+  const ownership = { property_id: 'p' };
+  /** 第一次呼叫（POST 同意）回 409 版本過期，第二次呼叫（GET 重讀）依 second 決定。 */
+  const staleThen = (second: () => Promise<unknown>) =>
+    vi.fn().mockResolvedValueOnce({ status: 409, ok: false, json: async () => ({ code: 'notice_stale' }) }).mockImplementationOnce(second);
+
+  it('沒有告知版本不送', async () => {
+    const none = vi.fn();
+    vi.stubGlobal('fetch', none);
+    expect(await sendConsent('p', 'agree', undefined)).toBeNull();
+    expect(none).not.toHaveBeenCalled();
+  });
+
+  it('成功與失敗照 postConsent 的結果', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 200, ok: true, json: async () => ({ data: ownership }) }));
+    expect(await sendConsent('p', 'agree', 3)).toEqual({ kind: 'ok', ownership });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 500, ok: false, json: async () => ({ error: '壞了' }) }));
+    expect(await sendConsent('p', 'agree', 3)).toEqual({ kind: 'failed', message: '壞了。請稍後再按一次。' });
+  });
+
+  it('版本過期：重讀成功帶回新的狀態；重讀回非 2xx 就沒有新狀態，也沒有錯誤訊息', async () => {
+    vi.stubGlobal('fetch', staleThen(async () => ({ status: 200, ok: true, json: async () => ({ data: ownership }) })));
+    expect(await sendConsent('p', 'agree', 3)).toEqual({ kind: 'stale', ownership, error: null });
+    vi.stubGlobal('fetch', staleThen(async () => ({ status: 500, ok: false, json: async () => ({}) })));
+    expect(await sendConsent('p', 'agree', 3)).toEqual({ kind: 'stale', ownership: null, error: null });
+  });
+
+  it('版本過期之後重讀斷線：和舊的物件頁區塊相同，顯示斷線的固定文字', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', staleThen(() => Promise.reject(new Error('offline'))));
+    expect(await sendConsent('p', 'agree', 3)).toEqual({ kind: 'stale', ownership: null, error: CONSENT_NETWORK_TEXT });
+    expect(CONSENT_NETWORK_TEXT).toBe('網路發生問題。請檢查連線後再按一次。');
+  });
+});
+
+describe('輸入字數的上限提示', () => {
+  it('信託欄位超過上限時，說明字數不得超過上限，文字與上限取自規則層', () => {
+    const over = 'x'.repeat(TRUST_FIELD_MAX + 1);
+    expect(trustFieldError('registeredOwner', over)).toBe(`${TRUST_FIELD_LABELS.registeredOwner}不得超過 ${TRUST_FIELD_MAX} 字`);
+    expect(trustFieldError('leaseClause', 'x'.repeat(TRUST_FIELD_MAX))).toBeNull();
+    // 出租權限條款另外顯示字數計數，和舊的物件頁區塊相同
+    expect(trustCountText(12, TRUST_FIELD_MAX)).toBe(`12 / ${TRUST_FIELD_MAX}`);
   });
 });

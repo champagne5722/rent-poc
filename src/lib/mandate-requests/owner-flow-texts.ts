@@ -14,6 +14,16 @@ export const SUBMITTED_TEXT = '申請已送出';
 export const WITHDRAWN_TEXT = '申請已收回';
 export const ENDED_TEXT = '申請已結束';
 
+/** 確認代填資料之後，業者代傳的謄本的去向。 */
+export type DraftTranscriptOutcome = 'forwarded' | 'not_forwarded' | 'declined' | 'none';
+
+export const TRANSCRIPT_OUTCOME_TEXT: Record<DraftTranscriptOutcome, string | null> = {
+  forwarded: '業者代傳的謄本已轉成你的謄本，送平台核對。核對完成後，會用站內通知告訴你。',
+  not_forwarded: '業者代傳的謄本沒有轉入。需要核對時，請自己上傳謄本。',
+  declined: '你選了不同意，謄本不會轉給平台。需要核對時，請自己上傳謄本。',
+  none: null,
+};
+
 // 畫面上把使用者的資料與固定的字連在一起的句子。寫在這裡，畫面元件的原始碼就沒有夾著資料的樣板字串。
 export const requestTitle = (practiceName: string, kindLabel: string): string => `${practiceName} 的${kindLabel}`;
 export const practiceSummary = (taxId: string, kinds: string): string => `統編 ${taxId}，已驗證的業別：${kinds}`;
@@ -23,3 +33,4 @@ export const unitLineText = (name: string, kindText: string): string => `${name}
 export const unitMetaText = (kindText: string, address: string): string => `${kindText}，${address}`;
 export const displayCodeText = (code: string): string => `顯示編碼 ${code}`;
 export const endedAtText = (time: string, closedBy: string): string => `${time}，${closedBy}`;
+export const toRegistrationLabel = (name: string): string => `前往登錄申請（${name}）`;

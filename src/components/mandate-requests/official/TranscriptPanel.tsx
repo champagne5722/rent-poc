@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import BusyIcon from '@/components/auth/BusyIcon';
 import { TOUCH_TARGET, WRAP, OfficialRows } from '@/components/public-confirm/OfficialScreens';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
@@ -22,26 +22,25 @@ import {
   TRUST_FIELDS,
   type TrustField,
 } from '@/lib/ownership/forms';
-import { AWAITING_REVIEW_MESSAGE, LAPSED_NOTIFICATION, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';
+import { AWAITING_REVIEW_MESSAGE, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';
+import { taipeiToday } from '@/lib/ownership/roster';
 import {
   acquiredAtError,
   buildTranscriptBody,
   claimedOwnerError,
-  fetchOwnership,
-  postConsent,
   postTranscript,
-  taipeiToday,
+  sendConsent,
   transcriptFileError,
   trustFieldError,
   TRUST_FORM_NAMES,
   type TranscriptFieldName,
 } from '@/lib/ownership/transcript-client';
-import { consentAgreedText, latestSubmissionTitle, submissionFileText } from '@/lib/ownership/transcript-texts';
+import { consentAgreedText, latestSubmissionTitle, submissionFileText, trustCountText } from '@/lib/ownership/transcript-texts';
 import { trustDescriptionItems } from '@/components/ownership/trust';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { OwnerRequestStep, OwnershipSubmissionView, PropertyOwnership, RegistrationStep } from '@/lib/types';
 import { REGISTRATION_STEP, useOwnerTranscript } from '../flow/useOwnerTranscript';
-import { Notice, Section, useRefocusWhenIdle } from './bits';
+import { Notice, Section, submitterValue, useRefocusWhenIdle } from './bits';
 import { SECTION_TEXT, TRANSCRIPT_TEXT } from './texts';
 
 // 步驟 1 的謄本入口，官方元件的版本（MIL-224 決定 3、#1538）：出租權源文件的狀態、個資告知與謄本上傳。
@@ -51,36 +50,39 @@ import { SECTION_TEXT, TRANSCRIPT_TEXT } from './texts';
 // - 文字全部來自 API 回傳的固定訊息，不讓登錄的一方分辨別的組織是否登錄過同一個建號。
 // - 謄本原檔只在審核台顯示。這裡只列檔名與大小。
 // - 表單用原生送出鈕；欄位離開時檢查、送出後檢查；失敗後焦點移到第一個有錯的欄位，伺服端的錯誤也一樣。
+// - 動作失敗的提示放在觸發它的按鈕旁邊（role="alert"，按鈕用 aria-describedby 關聯），再按一次時先清除。成功的提示交給父層唯一的 status 區塊。
+//   送出謄本成功後表單消失，焦點移到本區塊的標題，那裡已有核對中的說明。
+// - 一個畫面至多一顆主要按鈕：這裡的按鈕都是次要按鈕。
 // - 檔案用原生的檔案欄位，只用鍵盤就能選；類型與大小的提示和上限取自規則層。
-
-export type PanelNotice = { kind: 'success' | 'error'; text: string };
 
 export interface TranscriptPanelProps {
   propertyId: string;
   step: OwnerRequestStep;
   /** 送件成功或狀態改變後呼叫，父層重讀申請與選單。 */
   onChanged: () => void;
-  /** 動作的結果。父層放在同一個讀屏會讀到的區塊。 */
-  onNotice: (notice: PanelNotice) => void;
+  /** 動作成功的提示。父層放在頁面上唯一的 status 區塊。失敗的提示在這個區塊自己的按鈕旁邊。 */
+  onSuccess: (text: string) => void;
 }
 
-export default function TranscriptPanel({ propertyId, step, onChanged, onNotice }: TranscriptPanelProps) {
+export default function TranscriptPanel({ propertyId, step, onChanged, onSuccess }: TranscriptPanelProps) {
   const { ownership, failed, reload } = useOwnerTranscript(propertyId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   return (
-    <Section id="owner-transcript" title={SECTION_TEXT.transcript}>
+    <Section id="owner-transcript" title={SECTION_TEXT.transcript} headingRef={headingRef}>
       <p className={`${WRAP} text-sm`}>{TRANSCRIPT_NOTE}</p>
       {ownership ? (
         <OwnershipView
           ownership={ownership}
           registrationStep={REGISTRATION_STEP[step]}
-          onNotice={onNotice}
+          headingRef={headingRef}
+          onSuccess={onSuccess}
           onChanged={() => {
             void reload();
             onChanged();
           }}
         />
       ) : failed ? (
-        <Notice kind="error" title={TRANSCRIPT_TEXT.loadFailed} />
+        <Notice kind="error" live title={TRANSCRIPT_TEXT.loadFailed} />
       ) : (
         <div role="progressbar" aria-busy="true" aria-label={TRANSCRIPT_TEXT.loading} className="flex flex-col gap-2">
           <Skeleton className="h-5 w-40" />
@@ -91,7 +93,7 @@ export default function TranscriptPanel({ propertyId, step, onChanged, onNotice 
   );
 }
 
-export function OwnershipView({ ownership: loaded, registrationStep, onChanged, onNotice }: { ownership: PropertyOwnership; registrationStep: RegistrationStep | undefined; onChanged: () => void; onNotice: TranscriptPanelProps['onNotice'] }) {
+export function OwnershipView({ ownership: loaded, registrationStep, onChanged, onSuccess, headingRef }: { ownership: PropertyOwnership; registrationStep: RegistrationStep | undefined; onChanged: () => void; onSuccess: TranscriptPanelProps['onSuccess']; headingRef?: RefObject<HTMLElement | null> }) {
   // 同意告知後，API 回傳新的狀態，先顯示它。父頁重新載入、傳進新的 loaded 後，改用新的 loaded
   const [override, setOverride] = useState<{ source: PropertyOwnership; value: PropertyOwnership } | null>(null);
   const ownership = override && override.source === loaded ? override.value : loaded;
@@ -108,8 +110,8 @@ export function OwnershipView({ ownership: loaded, registrationStep, onChanged, 
         </div>
         <StatusBlock ownership={ownership} registration={registrationStep !== undefined} />
       </div>
-      {showForm && !ownership.consent.agreed && <ConsentBlock ownership={ownership} onChange={(value) => setOverride({ source: loaded, value })} onNotice={onNotice} />}
-      {showForm && <TranscriptForm ownership={ownership} onSubmitted={onChanged} onNotice={onNotice} />}
+      {showForm && !ownership.consent.agreed && <ConsentBlock ownership={ownership} onChange={(value) => setOverride({ source: loaded, value })} />}
+      {showForm && <TranscriptForm ownership={ownership} onSubmitted={onChanged} onSuccess={onSuccess} headingRef={headingRef} />}
     </div>
   );
 }
@@ -119,7 +121,7 @@ function StatusAlert({ ownership }: { ownership: PropertyOwnership }) {
   if (nodeStatus === null || nodeStatus === 'lapsed') return null;
   if (nodeStatus === 'failed') {
     return (
-      <Alert variant="destructive" role="status">
+      <Alert variant="destructive">
         <AlertTitle>{TRANSCRIPT_TEXT.failedTitle}</AlertTitle>
         <AlertDescription className={WRAP}>
           <ul className="list-disc pl-5">
@@ -139,7 +141,7 @@ function StatusAlert({ ownership }: { ownership: PropertyOwnership }) {
 function StatusBlock({ ownership, registration }: { ownership: PropertyOwnership; registration: boolean }) {
   const { node_status: nodeStatus, submission } = ownership;
   if (nodeStatus === null || nodeStatus === 'lapsed') {
-    return <p className={`${WRAP} text-sm text-muted-foreground`}>{!ownership.has_key ? (registration ? TRANSCRIPT_TEXT.noKeyRegistration : TRANSCRIPT_TEXT.noKey) : nodeStatus === 'lapsed' ? LAPSED_NOTIFICATION.body : NOT_SUBMITTED_MESSAGE}</p>;
+    return <p className={`${WRAP} text-sm text-muted-foreground`}>{!ownership.has_key ? (registration ? TRANSCRIPT_TEXT.noKeyRegistration : TRANSCRIPT_TEXT.noKey) : NOT_SUBMITTED_MESSAGE}</p>;
   }
   return submission ? <SubmissionSummary ownership={ownership} submission={submission} /> : null;
 }
@@ -169,29 +171,31 @@ function SubmissionSummary({ ownership, submission }: { ownership: PropertyOwner
   );
 }
 
-function ConsentBlock({ ownership, onChange, onNotice }: { ownership: PropertyOwnership; onChange: (next: PropertyOwnership) => void; onNotice: TranscriptPanelProps['onNotice'] }) {
+function ConsentBlock({ ownership, onChange }: { ownership: PropertyOwnership; onChange: (next: PropertyOwnership) => void }) {
   const [busy, setBusy] = useState<'agree' | 'object' | null>(null);
   const [objected, setObjected] = useState(false);
   const [stale, setStale] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const agreeRef = useRef<HTMLButtonElement>(null);
   const version = ownership.consent.version;
   useRefocusWhenIdle(busy !== null, agreeRef);
 
   const send = async (decision: 'agree' | 'object') => {
     setBusy(decision);
+    setError(null);
     try {
-      const outcome = await postConsent(ownership.property_id, decision, version);
+      const outcome = await sendConsent(ownership.property_id, decision, version);
       if (!outcome) return;
       if (outcome.kind === 'stale') {
-        // 告知版本過期（MIL-262）：重新讀物件的出租權源文件狀態，換成新的告知，清掉先前的答案
+        // 告知版本過期（MIL-262）：換成新的告知，清掉先前的答案。重讀斷線時顯示斷線的固定文字
         setObjected(false);
         setStale(true);
-        const next = await fetchOwnership(ownership.property_id);
-        if (next) onChange(next);
+        if (outcome.ownership) onChange(outcome.ownership);
+        setError(outcome.error);
         return;
       }
       if (outcome.kind === 'failed') {
-        onNotice({ kind: 'error', text: outcome.message });
+        setError(outcome.message);
         return;
       }
       setStale(false);
@@ -210,20 +214,21 @@ function ConsentBlock({ ownership, onChange, onNotice }: { ownership: PropertyOw
       <p className={`${WRAP} whitespace-pre-line rounded-xl border p-4 text-base`}>{ownership.consent.text}</p>
       {stale && <Notice kind="warning" title={NOTICE_STALE_TEXT} />}
       {objected && <Notice kind="info" title={TRANSCRIPT_TEXT.objected} />}
+      {error && <Notice id={CONSENT_ERROR_ID} kind="error" live title={error} />}
       <form
         noValidate
         className="flex flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
-          const decision = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+          const decision = submitterValue(event);
           if (decision === 'agree' || decision === 'object') void send(decision);
         }}
       >
-        <Button ref={agreeRef} type="submit" name="decision" value="agree" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'agree' || undefined}>
+        <Button ref={agreeRef} type="submit" name="decision" value="agree" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'agree' || undefined} aria-describedby={error ? CONSENT_ERROR_ID : undefined}>
           {busy === 'agree' && <BusyIcon />}
           {TRANSCRIPT_TEXT.agree}
         </Button>
-        <Button type="submit" name="decision" value="object" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'object' || undefined}>
+        <Button type="submit" name="decision" value="object" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'object' || undefined} aria-describedby={error ? CONSENT_ERROR_ID : undefined}>
           {busy === 'object' && <BusyIcon />}
           {TRANSCRIPT_TEXT.object}
         </Button>
@@ -231,6 +236,9 @@ function ConsentBlock({ ownership, onChange, onNotice }: { ownership: PropertyOw
     </div>
   );
 }
+
+const CONSENT_ERROR_ID = 'transcript-consent-error';
+const SUBMIT_ERROR_ID = 'transcript-submit-error';
 
 // ---------------------------------------------------------------------------
 // 謄本表單
@@ -263,11 +271,37 @@ function Labeled({ name, label, hint, error, children }: { name: TranscriptField
   );
 }
 
-function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: PropertyOwnership; onSubmitted: () => void; onNotice: TranscriptPanelProps['onNotice'] }) {
+/**
+ * 信託登記的四項資料。長度提示和舊的物件頁區塊相同：
+ * 出租權限條款保留 maxLength 並顯示字數計數；其他三項不設 maxLength，超過上限時顯示「…不得超過 N 字」並擋下送出（文字與上限取自規則層的 trustFieldError）。
+ */
+export function TrustFields({ trust, errors, onChange, onBlur }: { trust: TrustValues; errors: Errors; onChange: (field: TrustField, value: string) => void; onBlur: (field: TrustField) => void }) {
+  return (
+    <>
+      <p className={`${WRAP} text-sm text-muted-foreground`}>{TRANSCRIPT_TEXT.trustIntro}</p>
+      {TRUST_FIELDS.map((field) => {
+        const name = TRUST_FORM_NAMES[field];
+        return (
+          <Labeled key={field} name={name} label={TRUST_FIELD_LABELS[field]} hint={field === 'leaseClause' ? trustCountText(trust[field].length, TRUST_FIELD_MAX) : undefined} error={errors[name]}>
+            {(props) =>
+              field === 'leaseClause' ? (
+                <Textarea {...props} rows={3} maxLength={TRUST_FIELD_MAX} value={trust[field]} className="min-h-16" onChange={(event) => onChange(field, event.target.value)} onBlur={() => onBlur(field)} />
+              ) : (
+                <Input {...props} type="text" value={trust[field]} className={TOUCH_TARGET} onChange={(event) => onChange(field, event.target.value)} onBlur={() => onBlur(field)} />
+              )
+            }
+          </Labeled>
+        );
+      })}
+    </>
+  );
+}
+
+function TranscriptForm({ ownership, onSubmitted, onSuccess, headingRef }: { ownership: PropertyOwnership; onSubmitted: () => void; onSuccess: TranscriptPanelProps['onSuccess']; headingRef?: RefObject<HTMLElement | null> }) {
   const agreed = ownership.consent.agreed;
   const resubmitting = ownership.node_status === 'failed';
   const [formKey, setFormKey] = useState(0);
-  const [today] = useState(() => taipeiToday());
+  const [today] = useState(() => taipeiToday(new Date()));
   const [file, setFile] = useState<File | null>(null);
   const [claimedOwner, setClaimedOwner] = useState(resubmitting ? (ownership.submission?.claimed_owner_name ?? '') : '');
   const [acquiredAt, setAcquiredAt] = useState('');
@@ -275,6 +309,7 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
   const [trust, setTrust] = useState<TrustValues>(EMPTY_TRUST);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ name: TranscriptFieldName | 'submit'; n: number } | null>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
 
@@ -298,6 +333,7 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
   const clearError = (name: TranscriptFieldName) => setErrors((previous) => (previous[name] ? { ...previous, [name]: undefined } : previous));
 
   const submit = async () => {
+    setSubmitError(null);
     const names = FIELD_ORDER.filter((name) => name === 'file' || name === 'claimedOwner' || name === 'acquiredAt' || hasTrust);
     const found: Errors = {};
     for (const name of names) {
@@ -315,7 +351,7 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
     try {
       const outcome = await postTranscript(ownership.property_id, body);
       if (outcome.kind === 'ok') {
-        onNotice({ kind: 'success', text: outcome.message });
+        onSuccess(outcome.message);
         setFile(null);
         setClaimedOwner('');
         setAcquiredAt('');
@@ -324,6 +360,8 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
         setErrors({});
         setFormKey((key) => key + 1);
         onSubmitted();
+        // 表單接著消失：焦點移到謄本區塊的標題，那裡已有核對中的說明
+        headingRef?.current?.focus();
         return;
       }
       if (outcome.kind === 'field_errors') {
@@ -332,7 +370,7 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
         if (firstServer) setFocusRequest((previous) => ({ name: firstServer, n: (previous?.n ?? 0) + 1 }));
         return;
       }
-      onNotice({ kind: 'error', text: outcome.message });
+      setSubmitError(outcome.message);
       setFocusRequest((previous) => ({ name: 'submit', n: (previous?.n ?? 0) + 1 }));
       // 狀態已經變了（例如別的視窗已送出）：更新畫面，讓使用者看到最新狀態
       if (outcome.kind === 'changed') onSubmitted();
@@ -412,26 +450,19 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
               </Field>
             </FieldLabel>
             {hasTrust && (
-              <>
-                <p className={`${WRAP} text-sm text-muted-foreground`}>{TRANSCRIPT_TEXT.trustIntro}</p>
-                {TRUST_FIELDS.map((field) => {
-                  const name = TRUST_FORM_NAMES[field];
-                  return (
-                    <Labeled key={field} name={name} label={TRUST_FIELD_LABELS[field]} error={errors[name]}>
-                      {(props) =>
-                        field === 'leaseClause' ? (
-                          <Textarea {...props} rows={3} maxLength={TRUST_FIELD_MAX} value={trust[field]} className="min-h-16" onChange={(event) => { setTrust((p) => ({ ...p, [field]: event.target.value })); clearError(name); }} onBlur={() => blurCheck(name)} />
-                        ) : (
-                          <Input {...props} type="text" maxLength={TRUST_FIELD_MAX} value={trust[field]} className={TOUCH_TARGET} onChange={(event) => { setTrust((p) => ({ ...p, [field]: event.target.value })); clearError(name); }} onBlur={() => blurCheck(name)} />
-                        )
-                      }
-                    </Labeled>
-                  );
-                })}
-              </>
+              <TrustFields
+                trust={trust}
+                errors={errors}
+                onChange={(field, value) => {
+                  setTrust((p) => ({ ...p, [field]: value }));
+                  clearError(TRUST_FORM_NAMES[field]);
+                }}
+                onBlur={(field) => blurCheck(TRUST_FORM_NAMES[field])}
+              />
             )}
+            {submitError && <Notice id={SUBMIT_ERROR_ID} kind="error" live title={submitError} />}
             <div>
-              <Button ref={submitRef} type="submit" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} aria-busy={submitting || undefined}>
+              <Button ref={submitRef} type="submit" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} aria-busy={submitting || undefined} aria-describedby={submitError ? SUBMIT_ERROR_ID : undefined}>
                 {submitting && <BusyIcon />}
                 {resubmitting ? TRANSCRIPT_TEXT.resubmit : TRANSCRIPT_TEXT.submit}
               </Button>

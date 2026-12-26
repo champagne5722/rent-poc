@@ -13,16 +13,9 @@ import {
   showsTranscriptStep,
   unitChoices,
 } from '@/lib/mandate-requests/owner-steps';
-import {
-  confirmDraft,
-  endRequest,
-  fetchOwnerRequest,
-  fetchUnitOptions,
-  submitRequest,
-  withdrawRequest,
-  type TranscriptOutcome,
-} from '@/lib/mandate-requests/owner-flow-client';
-import { ENDED_TEXT, SUBMITTED_TEXT, WITHDRAWN_TEXT } from '@/lib/mandate-requests/owner-flow-texts';
+import { confirmDraftFlow, endFlow, submitFlow, withdrawFlow } from '@/lib/mandate-requests/owner-flow-actions';
+import { fetchOwnerRequest, fetchUnitOptions } from '@/lib/mandate-requests/owner-flow-client';
+import { ENDED_TEXT, SUBMITTED_TEXT, WITHDRAWN_TEXT, type DraftTranscriptOutcome } from '@/lib/mandate-requests/owner-flow-texts';
 import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 
@@ -32,7 +25,8 @@ import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 
 export interface FlowNotify {
   success: (text: string) => void;
-  error: (text: string) => void;
+  /** 收回與結束失敗時的提示。不給時，畫面自己用 withdrawError 與 endError 放在按鈕旁邊。 */
+  error?: (text: string) => void;
 }
 
 export interface OwnerRequestFlowOptions {
@@ -48,7 +42,7 @@ export interface OwnerRequestFlowOptions {
 
 export interface ConfirmedInfo {
   existing: boolean;
-  transcript: TranscriptOutcome;
+  transcript: DraftTranscriptOutcome;
 }
 
 export function useOwnerRequestFlow({ request, options, onChange, canConsent, initialNotice, notify }: OwnerRequestFlowOptions) {
@@ -61,7 +55,9 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
+  const [endError, setEndError] = useState<string | null>(null);
   const [noticePhase, setNoticePhase] = useState<SubmitNoticePhase>(() =>
     submitNoticePhase({ canConsent, state: initialNotice?.state ?? null, loadFailed: false, answer: initialNotice?.answer ?? 'none' }),
   );
@@ -107,7 +103,11 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
     if (next) onChange(next);
   };
 
-  const reloadAll = () => Promise.all([loadOptions(), refreshRequest()]);
+  const reloadAll = async () => {
+    await Promise.all([loadOptions(), refreshRequest()]);
+  };
+
+  const effects = { refreshRequest, reloadAll };
 
   const confirmDraftAs = async (consent: 'agree' | 'decline') => {
     // 沒有告知版本時不送
@@ -115,22 +115,16 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
     setConfirming(consent);
     setConfirmError(null);
     try {
-      const outcome = await confirmDraft(request.id, consent, request.consent_notice?.version);
-      if (!outcome) return;
-      if (outcome.kind === 'stale') {
-        // 告知已更新：重新讀申請，畫面換成新的告知，再顯示固定文字。不自動重送
-        await refreshRequest();
-        setConfirmError(outcome.message);
+      const result = await confirmDraftFlow(request.id, consent, request.consent_notice?.version, effects);
+      if (result.kind === 'skipped') return;
+      if (result.kind === 'error') {
+        setConfirmError(result.message);
         return;
       }
-      if (outcome.kind === 'failed') {
-        setConfirmError(outcome.message);
-        return;
-      }
-      const unitId = outcome.unitId;
+      const unitId = result.unitId;
       if (unitId) setPicked((previous) => (previous.includes(unitId) ? previous : [...previous, unitId]));
-      setConfirmed({ existing: outcome.existing, transcript: outcome.transcript });
-      await reloadAll();
+      setConfirmed({ existing: result.existing, transcript: result.transcript });
+      setConfirmError(result.error);
     } finally {
       setConfirming(null);
     }
@@ -140,20 +134,17 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const outcome = await submitRequest(request.id, pickedUnits);
-      if (outcome.kind === 'ok') {
+      const result = await submitFlow(request.id, pickedUnits, effects);
+      if (result.kind === 'ok') {
         notify.success(SUBMITTED_TEXT);
-        onChange(outcome.request);
+        onChange(result.request);
         return;
       }
-      setSubmitError(outcome.message);
+      setSubmitError(result.message);
       // 別的視窗改過告知的同意：重新讀告知狀態並顯示告知區塊
-      if (outcome.kind === 'notice_required') setNoticeReload((key) => key + 1);
-      // 物件還沒成立：重讀進度與選單，已選的單位清掉
-      if (outcome.kind === 'not_established') {
-        setPicked([]);
-        await reloadAll();
-      }
+      if (result.reloadNotice) setNoticeReload((key) => key + 1);
+      // 物件還沒成立：已選的單位清掉
+      if (result.clearPicked) setPicked([]);
     } finally {
       setSubmitting(false);
     }
@@ -161,14 +152,16 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
 
   const withdraw = async () => {
     setWithdrawing(true);
+    setWithdrawError(null);
     try {
-      const outcome = await withdrawRequest(request.id);
-      if (outcome.kind === 'failed') {
-        notify.error(outcome.message);
+      const result = await withdrawFlow(request.id);
+      if (result.kind === 'error') {
+        setWithdrawError(result.message);
+        notify.error?.(result.message);
         return;
       }
       notify.success(WITHDRAWN_TEXT);
-      onChange(outcome.request);
+      onChange(result.request);
     } finally {
       setWithdrawing(false);
     }
@@ -176,15 +169,16 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
 
   const end = async () => {
     setEnding(true);
+    setEndError(null);
     try {
-      const outcome = await endRequest(request.id);
-      if (outcome.kind === 'failed') {
-        notify.error(outcome.message);
-        if (outcome.reload) await refreshRequest();
+      const result = await endFlow(request.id, effects);
+      if (result.kind === 'error') {
+        setEndError(result.message);
+        notify.error?.(result.message);
         return;
       }
       notify.success(ENDED_TEXT);
-      onChange(outcome.request);
+      onChange(result.request);
     } finally {
       setEnding(false);
     }
@@ -214,8 +208,10 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
     submit,
     submitState,
     withdrawing,
+    withdrawError,
     withdraw,
     ending,
+    endError,
     end,
     noticeReload,
     setNoticePhase,

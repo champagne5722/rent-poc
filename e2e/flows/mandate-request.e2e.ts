@@ -159,7 +159,7 @@ test('業者產生連結，屋主登入並送出，業者看到通知與租賃�
 
   // 屋主：收回。按下先確認
   await owner.getByRole('button', { name: '收回申請' }).click();
-  const confirm = owner.getByRole('alertdialog', { name: '收回這份申請？' });
+  const confirm = owner.getByRole('dialog', { name: '收回這份申請？' });
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: '收回申請' }).click();
   await expect(owner.getByText('已收回').first()).toBeVisible();
