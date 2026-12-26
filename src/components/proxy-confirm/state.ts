@@ -1,7 +1,6 @@
 import { MANDATOR_CONTACT_KEYS, mandatorContactFieldIssue, type MandatorContact, type MandatorContactKey } from '@/lib/mandator-contact-rules';
 import type { Answer, AnswerResult, ContactResult, PageLoad } from './api';
-import { emptyContact, type ContactErrors } from './ProxyContactFields';
-import type { ScreenState } from './ProxyConfirmScreen';
+import { emptyContact, type ContactErrors, type ScreenState } from './screen-types';
 
 // 代辦申請確認頁的狀態轉移（MIL-258 畫面段乙）。純函式，不碰網路與畫面，測試直接呼叫。
 // 規則：

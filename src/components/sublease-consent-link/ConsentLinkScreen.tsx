@@ -1,36 +1,38 @@
-import { Button, Descriptions, Flex, Typography } from 'antd';
-import { FailedScreen, InvalidScreen, LoadingScreen, PublicFrame, touchTargetClass } from '@/components/public-confirm/PublicScreens';
+import { Button } from '@/components/reui/official/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/reui/official/ui/card';
+import { OfficialFailedScreen, OfficialFrame, OfficialInvalidScreen, OfficialLoadingScreen, OfficialRows, OfficialTitle, TOUCH_TARGET, WRAP } from '@/components/public-confirm/OfficialScreens';
 import { SUBLEASE_CONSENT_TEMPLATE } from '@/lib/clause-library';
 import { filePath, type PageLoad } from './api';
 
-// 附件二的下載畫面（#1053）。只畫畫面，不呼叫 API。外殼、載入、無效與失敗的畫面和其他公開連結頁共用。
+// 附件二的下載畫面（#1053），官方元件的版本（#1537，ADR-0121 決議 3）。只畫畫面，不呼叫 API。外殼、載入、無效與失敗的畫面和其他公開連結頁共用（OfficialScreens.tsx）。
+// 下載是連結（指到同網域的檔案），外觀用官方按鈕，至少 44 px 高。長的業者名稱與地址在窄螢幕換行。
 
 export const DOWNLOAD_LABEL = '下載文件（PDF）';
 
 export default function ConsentLinkScreen({ code, load, onReload }: { code: string; load: PageLoad | null; onReload: () => void }) {
-  if (load === null) return <LoadingScreen />;
-  if (load.kind === 'invalid') return <InvalidScreen message={load.message} />;
-  if (load.kind === 'failed') return <FailedScreen onReload={onReload} />;
+  if (load === null) return <OfficialLoadingScreen />;
+  if (load.kind === 'invalid') return <OfficialInvalidScreen message={load.message} />;
+  if (load.kind === 'failed') return <OfficialFailedScreen onReload={onReload} />;
   const { practice_name: practice, property_address: address } = load.view;
+  const rows = [
+    { key: 'practice', label: '包租業者', value: practice },
+    ...(address.trim() === '' ? [] : [{ key: 'address', label: '租賃標的地址', value: address }]),
+  ];
   return (
-    <PublicFrame>
-      <Flex vertical gap="small">
-        <h1 className="type-page-title">{SUBLEASE_CONSENT_TEMPLATE.name}</h1>
-        <Typography.Paragraph>這是出租人（屋主）同意{practice}轉租的書面文件，請下載後保存。</Typography.Paragraph>
-      </Flex>
-      <Descriptions
-        bordered
-        size="small"
-        column={1}
-        items={[
-          { key: 'practice', label: '包租業者', children: practice },
-          ...(address.trim() === '' ? [] : [{ key: 'address', label: '租賃標的地址', children: address }]),
-        ]}
-      />
-      <Button type="primary" size="large" block className={touchTargetClass} href={filePath(code)}>
-        {DOWNLOAD_LABEL}
-      </Button>
-      <Typography.Text type="secondary">連結過期或下載失敗時，請向{practice}索取新的連結。</Typography.Text>
-    </PublicFrame>
+    <OfficialFrame>
+      <Card>
+        <CardHeader>
+          <OfficialTitle>{SUBLEASE_CONSENT_TEMPLATE.name}</OfficialTitle>
+          <CardDescription className={WRAP}>這是出租人（屋主）同意{practice}轉租的書面文件，請下載後保存。</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6">
+          <OfficialRows rows={rows} />
+          <Button asChild size="lg" className={`${TOUCH_TARGET} w-full`}>
+            <a href={filePath(code)}>{DOWNLOAD_LABEL}</a>
+          </Button>
+          <p className={`${WRAP} text-sm text-muted-foreground`}>連結過期或下載失敗時，請向{practice}索取新的連結。</p>
+        </CardContent>
+      </Card>
+    </OfficialFrame>
   );
 }

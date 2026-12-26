@@ -35,5 +35,7 @@
   "前台租屋頁": ["src/app/rent/listings/[id]/page.tsx"],
   "前台租屋頁（桌機）": ["src/app/rent/listings/[id]/page.tsx"],
   "轉租同意確認書下載頁": ["src/app/sublease-consent/[code]/page.tsx"],
-  "轉租同意確認書下載頁（連結失效）": ["src/app/sublease-consent/[code]/page.tsx"]
+  "轉租同意確認書下載頁（連結失效）": ["src/app/sublease-consent/[code]/page.tsx"],
+  "紙本簽署確認頁（連結失效）": ["src/app/confirm/[code]/page.tsx"],
+  "代辦確認頁（連結失效）": ["src/app/proxy-confirm/[code]/page.tsx"]
 }

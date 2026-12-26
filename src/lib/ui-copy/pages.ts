@@ -14,6 +14,13 @@ import PropertiesPrototype from '@/components/design-system-settings/PropertiesP
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
+import OfficialConfirmScreen from '@/components/paper-confirm/OfficialConfirmScreen';
+import { apiData as proxyApiData, contactApiData as proxyContactApiData, PRACTICE as PROXY_PRACTICE } from '@/components/proxy-confirm/fixtures';
+import { parseContactView as parseProxyContactView, parseView as parseProxyView } from '@/components/proxy-confirm/api';
+import ProxyConfirmScreen from '@/components/proxy-confirm/ProxyConfirmScreen';
+import { contactIssues as proxyContactIssues } from '@/components/proxy-confirm/state';
+import { emptyContact as proxyEmptyContact, type ScreenState as ProxyScreenState } from '@/components/proxy-confirm/screen-types';
+import type { ScreenState as PaperScreenState } from '@/components/paper-confirm/screen-types';
 import type { PageLoad } from '@/components/sublease-consent-link/api';
 import ConsentLinkScreen from '@/components/sublease-consent-link/ConsentLinkScreen';
 import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
@@ -29,7 +36,7 @@ import { PROPERTY_TYPES } from '@/lib/types';
 import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
 import { SIGNATURE_EDITOR_SITUATIONS } from '@/lib/design-system/prototype-signature-editor';
-import { PAPER_CONFIRM_SITUATIONS, PAPER_CONFIRM_USER_DATA } from '@/lib/design-system/prototype-paper-confirm';
+import { PAPER_CONFIRM_SITUATIONS, PAPER_CONFIRM_USER_DATA, paperConfirmDemoView, PAPER_CONFIRM_INVALID_MESSAGE } from '@/lib/design-system/prototype-paper-confirm';
 import { CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DECLINE_BUTTON_LABEL, DONE_TITLES, gateHint, reasonLabel, reviewPrompt } from '@/lib/paper-signing/screen-texts';
 import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import { PAPER_NOTICE_STALE_MESSAGE, PAPER_PROCESSING_FAILED_MESSAGE } from '@/lib/paper-signing/texts';
@@ -41,6 +48,7 @@ import { designSystemView, type DesignSystemViewInput, type DesignSystemViewStat
 import { DECISION_DONE_TEXT, endDoneText, postDecision, postEnd, recheckText, validateEndFormValues, validateReviewForm, type ReviewFormValues } from '@/lib/co-owner-consent/desk-view';
 import { CHECK_FAILED_MESSAGES, END_REASONS, RECHECK_MESSAGES, REJECT_REASONS } from '@/lib/co-owner-consent/review';
 import { NAV_LABEL } from '@/lib/nav/labels';
+import { PROXY_LINK_INVALID_MESSAGE } from '@/lib/proxy-requests/texts';
 import { DELIVERY_LINK_INVALID_MESSAGE } from '@/lib/sublease-consent-delivery/texts';
 import type { CoOwnerPreview, CoOwnerReviewHeader } from '@/lib/ownership/co-owner-desk';
 import type { CoOwnerConsentKind } from '@/lib/types';
@@ -480,7 +488,22 @@ const COPY_SOURCES: Record<string, string[]> = {
   '/desk': ['src/lib/practice-entities/display.ts'],
   '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],
   '/sublease-consent/[code]': ['src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/lib/sublease-consent-delivery/texts.ts'],
-  // 紙本簽署確認頁（#1537）：畫面元件與外殼的原始碼
+  // 簽署人的公開連結頁（#1537）是真實頁面：畫面上的每一段字都登記在 terms.json，沒有 derivedFrom。
+  // 只有告知與確認文字（有版本、改字要升版）當資料原樣顯示，列在各畫面的 userData。這裡列畫面元件與文字檔，原始碼裡的字也要登記。
+  '/confirm/[code]': [
+    'src/components/paper-confirm/OfficialConfirmScreen.tsx',
+    'src/components/public-confirm/OfficialScreens.tsx',
+    'src/lib/paper-signing/screen-texts.ts',
+    'src/lib/public-confirm/frame-texts.ts',
+  ],
+  '/proxy-confirm/[code]': [
+    'src/components/proxy-confirm/ProxyConfirmScreen.tsx',
+    'src/components/proxy-confirm/ProxyContactFields.tsx',
+    'src/components/proxy-confirm/texts.ts',
+    'src/components/public-confirm/OfficialScreens.tsx',
+    'src/lib/public-confirm/frame-texts.ts',
+  ],
+  // 紙本簽署確認頁（#1537）的展示站原型：畫面元件與外殼的原始碼
   '/settings/design-system/prototypes/paper-confirm': ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx', 'src/components/public-confirm/OfficialScreens.tsx'],
 };
 
@@ -519,7 +542,7 @@ const SHOWCASE_DATA = [
 const SHOWCASE_SOURCE_ONLY = [
   // 紙本簽署確認頁的個資告知、確認文字與 API 訊息取自系統現有的來源（#1537）。字句由法律文件與 API 決定，不在這裡改
   'src/lib/paper-signing/texts.ts',
-  // 現行確認頁的固定文字，一字不改搬來（#1537）。現行頁用「契約」，詞彙表的 _Avoid_ 欄列了它；改用詞不在 #1537 範圍，這裡不掃禁用詞
+  // 確認頁的固定文字，一字不改搬來（#1537）。原文用「契約」，詞彙表的 _Avoid_ 欄列了它；改用詞不在 #1537 範圍，這裡不掃禁用詞
   'src/lib/paper-signing/screen-texts.ts',
   'src/lib/status-presentation.ts',
   'src/lib/types.ts',
@@ -587,11 +610,94 @@ export const RENDERERS: Record<string, () => CopyRender[] | Promise<CopyRender[]
       screen('載入中', null),
     ];
   },
+  '/confirm/[code]': () => paperConfirmRenders(),
+  '/proxy-confirm/[code]': () => proxyConfirmRenders(),
   ...SHOWCASE_RENDERERS,
   ...COMPOSITION_RENDERERS,
   ...PROTOTYPE_RENDERERS,
 };
 
+
+/** 紙本簽署確認頁（#1537）：正式頁用的畫面元件，每一種狀態各一頁。公司、姓名、地址與文件名稱是假資料，不算用詞。 */
+function paperConfirmRenders(): CopyRender[] {
+  const view = (situation: 'normal' | 'long' | 'no-address') => {
+    const v = paperConfirmDemoView(situation);
+    if (!v) throw new Error(`${situation} 沒有資料`);
+    return v;
+  };
+  // 個資告知與確認文字是同意紀錄的文字：由法律文件決定、有版本，原樣顯示，不是畫面的用詞（和代辦確認頁同一個做法）
+  const paperConsentRecord = (['normal', 'long'] as const).flatMap((situation) => [...view(situation).notice.paragraphs, view(situation).statement.text]);
+  const noop = () => undefined;
+  const handlers = { onAcknowledge: noop, onStart: noop, onReason: noop, onBack: noop, onSubmit: noop, onReload: noop };
+  const screen = (name: string, state: PaperScreenState): CopyRender => ({ name: `紙本簽署確認頁（${name}）`, html: html(createElement(OfficialConfirmScreen, { scanHref: '/scan', state, handlers })), userData: [...PAPER_CONFIRM_USER_DATA, ...paperConsentRecord, '不是我簽的', '0 / 200', '5 / 200'], extra: PAPER_CONFIRM_EXTRA });
+  const review = (answer: 'confirmed' | 'declined', extra: object = {}) => ({ answer, reason: '', submitting: false, error: null, ...extra });
+  const ready = (v: ReturnType<typeof paperConfirmDemoView> & object, extra: object = {}): PaperScreenState => ({ phase: 'ready', view: v, acknowledged: true, review: null, ...extra });
+  return [
+    screen('可以確認，未勾選', ready(view('normal'), { acknowledged: false })),
+    screen('沒有地址', ready(view('no-address'))),
+    screen('資料很長', ready(view('long'))),
+    screen('再確認：確認', ready(view('normal'), { review: review('confirmed') })),
+    screen('再確認：否認', ready(view('normal'), { review: review('declined', { reason: '不是我簽的' }) })),
+    screen('送出中', ready(view('normal'), { review: review('declined', { submitting: true }) })),
+    screen('送出失敗', ready(view('normal'), { review: review('confirmed', { error: { kind: 'retry', message: PAPER_PROCESSING_FAILED_MESSAGE } }) })),
+    screen('內容已更新', ready(view('normal'), { review: review('confirmed', { error: { kind: 'stale', message: PAPER_NOTICE_STALE_MESSAGE } }) })),
+    screen('送出後：確認', { phase: 'done', outcome: 'confirmed' }),
+    screen('送出後：否認', { phase: 'done', outcome: 'declined' }),
+    screen('連結無法使用', { phase: 'invalid', message: PAPER_CONFIRM_INVALID_MESSAGE }),
+    screen('載入失敗', { phase: 'failed' }),
+    screen('載入中', { phase: 'loading' }),
+  ];
+}
+
+/** 代辦申請確認頁（#1537）：每一種狀態各一頁。公司、屋主姓名、地址、建號與統一編號是假資料。 */
+function proxyConfirmRenders(): CopyRender[] {
+  const data = proxyApiData();
+  const management = parseProxyView(data);
+  const masterLease = parseProxyView({ ...data, kind: 'master_lease', kind_label: '住宅包租申請' });
+  const contactView = parseProxyContactView(proxyContactApiData());
+  if (!management || !masterLease || !contactView) throw new Error('代辦確認頁的假資料不合格');
+  const noop = () => undefined;
+  const handlers = { onConsent: noop, onConfirm: noop, onStartDecline: noop, onSubmitDecline: noop, onBack: noop, onReload: noop, onContactChange: noop, onContactBlur: noop, onSubmitContact: noop };
+  // 告知、確認文字與同意句是同意紀錄的文字：由伺服端與法律文件決定、有版本（字句改版要升版），原樣顯示，不是畫面的用詞，所以和使用者的資料一樣不比對登記表
+  const consentRecord = [
+    ...management.notice.paragraphs,
+    management.transcript_notice.title,
+    management.transcript_notice.text,
+    management.principal_notice.title,
+    management.principal_notice.text,
+    ...management.statement.sentences,
+    management.statement.consent_sentence,
+    ...masterLease.notice.paragraphs,
+    ...contactView.notice.lines,
+    contactView.consent_sentence,
+  ].flatMap((text) => [text, ...text.split('\n')]);
+  const userData = [PROXY_PRACTICE, data.practice.tax_id, data.owner_name, data.property.address, data.property.building_text, ...consentRecord];
+  const screen = (name: string, state: ProxyScreenState): CopyRender => ({ name: `代辦申請確認頁（${name}）`, html: html(createElement(ProxyConfirmScreen, { state, handlers })), userData });
+  const ready = (view: NonNullable<typeof management>, extra: object = {}): ProxyScreenState => ({ phase: 'ready', view, consented: false, step: 'choose', submitting: false, error: null, updated: false, contact: proxyEmptyContact(), contactErrors: {}, ...extra });
+  const contact = (extra: object = {}): ProxyScreenState => ({ phase: 'contact', view: contactView, contact: proxyEmptyContact(), contactErrors: {}, consented: false, submitting: false, error: null, updated: false, ...extra });
+  // 欄位的錯誤用規則檔的原句：三欄都沒填
+  const contactFieldErrors = proxyContactIssues(proxyEmptyContact());
+  return [
+    screen('委託管理，未勾選', ready(management)),
+    screen('委託管理，已勾選', ready(management, { consented: true })),
+    screen('委託管理，欄位有錯', ready(management, { consented: true, contactErrors: contactFieldErrors })),
+    screen('住宅包租', ready(masterLease)),
+    screen('版本更新後重新載入', ready(management, { updated: true })),
+    screen('送出失敗', ready(management, { consented: true, error: { message: '暫時無法完成，請稍後再按一次。' } })),
+    screen('送出中', ready(management, { consented: true, submitting: true })),
+    screen('否認的第二步', ready(management, { step: 'decline' })),
+    screen('否認送出失敗', ready(management, { step: 'decline', error: { message: '暫時無法完成，請稍後再按一次。' } })),
+    screen('補填頁', contact()),
+    screen('補填頁，已勾選且欄位有錯', contact({ consented: true, contactErrors: contactFieldErrors })),
+    screen('補填頁，送出失敗', contact({ consented: true, error: { message: '暫時無法完成，請稍後再按一次。' } })),
+    screen('送出後：確認', { phase: 'done', outcome: 'confirmed' }),
+    screen('送出後：否認', { phase: 'done', outcome: 'declined' }),
+    screen('送出後：補填', { phase: 'done', outcome: 'filled' }),
+    screen('連結無法使用', { phase: 'invalid', message: PROXY_LINK_INVALID_MESSAGE }),
+    screen('載入失敗', { phase: 'failed' }),
+    screen('載入中', { phase: 'loading' }),
+  ];
+}
 
 export function copyPages(): CopyPage[] {
   return ROUTE_REGISTRY.filter((e) => e.status === 'migrated').map((e) => ({

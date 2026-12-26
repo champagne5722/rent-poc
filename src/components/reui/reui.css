@@ -28,8 +28,10 @@
 @source '../demo';
 /* 簽名框編輯器（#1536）：合約編輯頁與展示站都用它 */
 @source '../signature-editor';
-/* 紙本簽署確認頁的官方元件版（#1537）：簽署人用手機看的頁，類別寫在這兩個資料夾 */
+/* 簽署人用手機看的三個公開連結頁（#1537）：紙本簽署確認、代辦確認、轉租同意與它們共用的外殼，類別寫在這四個資料夾 */
 @source '../paper-confirm';
+@source '../proxy-confirm';
+@source '../sublease-consent-link';
 @source '../public-confirm';
 
 @custom-variant dark (&:is(.dark *));
