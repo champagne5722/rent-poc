@@ -21,7 +21,11 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   });
   if (!found.ok) return found.response;
   if (!found.value) return caseNotFound();
-  const bytes = await openHandedOverFile(found.value);
+  // 儲存服務的錯誤訊息可能帶著檔名或物件的資料，裡面會有聯絡資料，所以只記種類、編號與錯誤的類別（#1594）
+  const bytes = await openHandedOverFile(found.value).catch((e: unknown) => {
+    console.error(`前一手的紀錄讀取檔案失敗（${kind} ${fileId}）：${e instanceof Error ? e.name : typeof e}`);
+    return null;
+  });
   if (!bytes) return jsonError(404, '檔案暫時無法讀取', 'file_unavailable');
   return new Response(new Uint8Array(bytes), {
     headers: {
