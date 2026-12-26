@@ -315,6 +315,23 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       );
     });
 
+    it('平台預覽、開啟原檔、退回、結束共有人同意書，與平台直接呼叫判定函式，都鎖住案件的經手紀錄（#1594）', async () => {
+      const { caseId, verified, pending, runs, store } = await seedConsentDesk();
+      const query: OwnerQuery = async (sql, params) => ({ rows: (await write(sql, params as unknown[])) as never });
+      const actions: Array<[string, () => Promise<unknown>]> = [
+        ['預覽', () => previewCoOwnerConsentFlow(runs, pending)],
+        ['開啟原檔', () => openCoOwnerConsentFileFlow(runs, pending, store)],
+        ['退回', () => decideCoOwnerConsentFlow(runs, pending, { verdict: 'reject', reject_reason: 'unreadable' })],
+        // 進入時沒有帶案件：函式自己鎖
+        ['直接結束', () => runs.inOrg(env.practice.orgId, 'test:1', (tx) => tx.query(`SELECT outcome FROM registry.end_co_owner_consent($1, 'lease_consent_withdrawn', '2026-01-01')`, [verified]))],
+      ];
+      for (const [name, run] of actions) {
+        const before = await custodyLockedBy(query, env.practice.orgId, caseId);
+        await run();
+        expect(await custodyLockedBy(query, env.practice.orgId, caseId), name).not.toBe(before);
+      }
+    });
+
     it('平台不是為了特定案件進入：有交出去的案件時，存取紀錄仍記在被進入的組織', async () => {
       const { caseId, runs } = await seedConsentDesk();
       await giveTo(env.stranger, caseId);

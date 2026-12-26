@@ -406,10 +406,16 @@ describe('物件上有交出去的案件（#1594）', () => {
     const [warned, archived] = [await snap(await sublet(wholeId, { label: '301' })), await snap(await DELETE(req('DELETE'), ctx(wholeId)))];
     expect(warned).toEqual({
       status: 409,
-      body: JSON.stringify({ error: '整戶有已完成且租期未屆滿的租賃合約，新增分租單位前請先確認', code: 'whole_unit_active_lease' }),
+      body: JSON.stringify({ error: '這個單位有人占用，新增分租單位前請先確認', code: 'whole_unit_occupied' }),
     });
     expect(archived).toEqual({ status: 200, body: JSON.stringify({ data: { id: wholeId, result: 'archived', occupied: true } }) });
     for (const secret of secrets) expect(warned.body + archived.body).not.toContain(secret);
+  });
+
+  it('提醒「有人占用」之後確認，照樣新增', async () => {
+    const wholeId = await createKeyed();
+    await withCase(wholeId, 'completed', '2999-12-31');
+    expect((await sublet(wholeId, { label: '301', confirmed: true })).status).toBe(201);
   });
 
   it('還沒成立的物件有交出去的案件：仍然只能封存，不會被當成沒有案件而刪除', async () => {

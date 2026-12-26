@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendAudit } from '../audit';
-import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
+import { custodyLockedBy, handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
 import { insertCaseMember, withCaseMemberTx } from '../case-store';
 import { latestConsent, recordConsent } from '../consent';
 import { runScanTimers } from '../jobs/scan-timers';
@@ -139,6 +139,7 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
     /** 沒有登入的人用連結碼呼叫：交易沒有組織脈絡。 */
     const byLink = (sql: string, params: unknown[]) => env.withTx({ kind: 'control' }, async (tx) => (await tx.query(sql, params)).rows.length);
     const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+    const lockedBy = (caseId: string) => env.asOwner((query) => custodyLockedBy(query, env.orgA, caseId));
 
     it('接手的組織處理案件時記下告知同意：稽核在它自己的鏈，它讀得到，前一手讀不到；不得冒用別的鏈（#1594）', async () => {
       const caseId = await newCase();
@@ -191,7 +192,9 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
         ),
       );
       const download = () => byLink('SELECT * FROM org.open_sublease_consent_link($1, true)', [hash(`penetration-consent:${env.orgA}`)]);
+      const unlocked = await lockedBy(caseId);
       expect(await download()).toBe(1);
+      expect(await lockedBy(caseId), '鎖住經手紀錄（#1594）').not.toBe(unlocked);
       const before = await chainOf(env.orgA);
       expect(before.at(-1)?.action).toBe('sublease_consent_delivery.download');
       await toB(caseId);
@@ -213,7 +216,9 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
         ),
       );
       const read = () => byLink('SELECT * FROM org.read_paper_scan($1)', [hash(`penetration:${env.orgA}`)]);
+      const unlocked = await lockedBy(caseId);
       expect(await read()).toBe(1);
+      expect(await lockedBy(caseId), '鎖住經手紀錄（#1594）').not.toBe(unlocked);
       const before = await chainOf(env.orgA);
       expect(before.at(-1)?.action).toBe('vault.read');
       await toB(caseId);

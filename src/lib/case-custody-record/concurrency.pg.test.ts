@@ -1,16 +1,21 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendAudit } from '../audit';
+import { PLATFORM_ORG_ID } from '../auth/config';
 import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
 import { openCaseLedger, setDefaultAccounts } from '../case-ledger';
 import { attachContract, insertCaseMember, withCaseHandlerTx, withCaseMemberTx } from '../case-store';
-import { handOver } from '../case-store/case-custodies-suite';
+import { handOver, type OwnerQuery } from '../case-store/case-custodies-suite';
 import { onContractOutcomeForCase } from '../case-store/contract-subscription';
 import { openConsentFile, withdrawConsent } from '../co-owner-consent/repository';
+import type { FileStore } from '../file-store';
 import { confirmInspection } from '../inspection-records/repository';
 import { confirmReceipt } from '../ledger/receipts';
 import type { Mailer } from '../mailer';
 import { createMockMailer } from '../mailer/mock-mailer';
 import { dispatchNotificationEmail, notify } from '../notifications';
+import { decideCoOwnerConsentFlow, openCoOwnerConsentFileFlow } from '../ownership/co-owner-desk';
+import type { OperatorRuns } from '../ownership/desk';
 import { assertPaymentAccountsInOrg, deactivatePaymentAccount, listPaymentAccounts, registerPaymentAccount } from '../payment-accounts';
 import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { newUlid } from '../pg/ulid';
@@ -90,8 +95,8 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
     await handing;
     return { waited };
   }
-  /** 換手寫了還沒提交時開始寫入。回寫入的結果，與它有沒有等換手。 */
-  async function writeDuringHandOver<T>(caseId: string, write: () => Promise<T>): Promise<{ result: Promise<T>; waited: boolean }> {
+  /** 換手寫了還沒提交時開始寫入。回寫入的結果，與它有沒有等換手。`meanwhile` 是寫入正在等的時候，換手接著做的事。 */
+  async function writeDuringHandOver<T>(caseId: string, write: () => Promise<T>, meanwhile?: (query: OwnerQuery) => Promise<unknown>): Promise<{ result: Promise<T>; waited: boolean }> {
     let done = false;
     let waited = false;
     let result!: Promise<T>;
@@ -101,6 +106,7 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
       result.then(() => (done = true), () => (done = true));
       await pause();
       waited = !done;
+      await meanwhile?.(query);
     });
     return { result, waited };
   }
@@ -268,11 +274,22 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
     expect([await result, waited]).toEqual([[{ outcome: 'not_found' }, null], true]);
   });
 
+  /** 附件二的交付連結。種子的連結碼由組織編號算出，一個組織只能有一筆，所以幾題共用。 */
+  let seeded: { linkId: string; caseId: string; documentId: string } | undefined;
+  async function seededDelivery(tx: OrgTx): Promise<{ linkId: string; caseId: string; documentId: string }> {
+    if (!seeded) {
+      const linkId = await ORG_TABLE_CASES['org.sublease_consent_deliveries'].seed(tx, env.orgA);
+      const { rows } = await tx.query<{ case_id: string; document_id: string }>('SELECT case_id, document_id FROM org.sublease_consent_deliveries WHERE id = $1', [linkId]);
+      seeded = { linkId, caseId: rows[0].case_id, documentId: rows[0].document_id };
+    }
+    return seeded;
+  }
+
   describe('轉租同意書的信寄出之後的回寫（系統工作，先切經手方再鎖案件）', () => {
     /** 已簽約的轉租案件，附件二的交付信已排入。 */
     async function queued(): Promise<{ caseId: string; emailId: string }> {
       return inA(async (tx) => {
-        const linkId = await ORG_TABLE_CASES['org.sublease_consent_deliveries'].seed(tx, env.orgA);
+        const { linkId } = await seededDelivery(tx);
         const { rows } = await tx.query<{ case_id: string; contract_id: string; document_id: string }>('SELECT case_id, contract_id, document_id FROM org.sublease_consent_deliveries WHERE id = $1', [linkId]);
         const [{ case_id: caseId, contract_id, document_id }] = rows;
         await insertCaseMember(tx, caseId, { partyId: lessee, relation: 'lessee' }, new Date());
@@ -317,6 +334,126 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
         return (await query<{ status: string }>('SELECT status FROM org.outbox WHERE id = $1', [receipt.outboxId])).rows;
       });
       expect([mailer.sent.length, seen, stored]).toEqual([1, 0, [{ status: 'done' }]]);
+    });
+  });
+
+  // 換手也寫稽核，所以會在鎖住經手紀錄之後再鎖原來組織的稽核鏈。平台與連結先鎖稽核鏈再等經手紀錄時，兩邊互等
+  describe('平台營運者與沒有登入的連結（先鎖經手紀錄，再鎖別的）', () => {
+    const chainOf = (orgId: string) => env.withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<{ action: string }>('SELECT action FROM audit.events ORDER BY seq')).rows.map((r) => r.action));
+    /** 換手寫稽核，並且拿得到那一列：等著的那一邊還沒有鎖住任何東西。 */
+    const auditAndLock = (caseId: string, table: string, id: string) => async (query: OwnerQuery) => {
+      await query(`SELECT audit.append('case_member.end', 'case', $1, '{"reason": "test"}'::jsonb)`, [caseId]);
+      expect((await query(`SELECT 1 FROM ${table} WHERE id = $1 FOR UPDATE NOWAIT`, [id])).rows).toHaveLength(1);
+    };
+    /** 兩邊的稽核鏈多了哪些動作。 */
+    async function added(run: () => Promise<void>): Promise<{ host: string[]; handler: string[] }> {
+      const [host, handler] = [await chainOf(env.orgA), await chainOf(env.orgB)];
+      await run();
+      return { host: (await chainOf(env.orgA)).slice(host.length), handler: (await chainOf(env.orgB)).slice(handler.length) };
+    }
+
+    describe('平台審核共有人同意書', () => {
+      const [operator, operatorParty] = [newUlid(), newUlid()];
+      beforeAll(() =>
+        env.asOwner(async (query) => {
+          await query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'concurrent-operator@example.com', '營運者')`, [operatorParty]);
+          await query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [operator, operatorParty]);
+          await query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), PLATFORM_ORG_ID, operator]);
+        }),
+      );
+      /** 待核對的同意書，屬於甲經手的案件。 */
+      async function pending(): Promise<{ caseId: string; consentId: string }> {
+        const [caseId, consentId] = [await newCase(), await inA((tx) => ORG_TABLE_CASES['org.co_owner_consents'].seed(tx, env.orgA))];
+        await env.asOwner(async (query) => {
+          await asRowOwner(query, env.orgA, 'contracts', () => query('UPDATE org.contracts SET case_id = $1 WHERE id = (SELECT contract_id FROM org.co_owner_consents WHERE id = $2)', [caseId, consentId]));
+          await query(`INSERT INTO registry.review_items (id, type, subject_type, subject_id, payload) VALUES ($1, 'co_owner_consent', 'co_owner_consent', $1, jsonb_build_object('claimant_org_id', $2::text))`, [consentId, env.orgA]);
+        });
+        return { caseId, consentId };
+      }
+      /** 審核台的交易。`then` 在組織的交易做完事、還沒提交時執行。 */
+      const runsWith = (then: () => Promise<void> = async () => {}): OperatorRuns => {
+        const base = { kind: 'operator', operatorId: operator } as const;
+        return {
+          platform: (ticketId, fn) => env.withTx({ ...base, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx)),
+          inOrg: (orgId, ticketId, fn, record) =>
+            env.withTx({ ...base, orgId, ticketId, record }, async (tx) => {
+              const result = await fn(tx);
+              await then();
+              return result;
+            }),
+        };
+      };
+      const store = { read: async () => null } as unknown as FileStore;
+      const ACTIONS: Array<{ name: string; run: (runs: OperatorRuns, id: string) => Promise<{ status: string }>; done: { status: string }; audit: string[] }> = [
+        { name: '開啟原檔', run: (runs, id) => openCoOwnerConsentFileFlow(runs, id, store), done: { status: 'file_missing' }, audit: ['operator.access', 'vault.read'] },
+        {
+          name: '退回',
+          run: (runs, id) => decideCoOwnerConsentFlow(runs, id, { verdict: 'reject', reject_reason: 'unreadable' }),
+          done: { status: 'rejected' },
+          audit: ['operator.access', 'co_owner_consent.reject'],
+        },
+      ];
+
+      it.each(ACTIONS)('$name 先開始：換手等它，存取與動作都記在原來的組織', async ({ run, done, audit }) => {
+        const { caseId, consentId } = await pending();
+        const chains = await added(async () => {
+          const { waited } = await handOverDuring(caseId, async (handOverNow) => expect(await run(runsWith(handOverNow), consentId)).toMatchObject(done));
+          expect(waited).toBe(true);
+        });
+        expect(chains).toEqual({ host: audit, handler: [] });
+      });
+
+      it.each(ACTIONS)('換手先開始：$name 等它，不互等，存取與動作都記在現在的經手方，前一手的稽核鏈沒有增加', async ({ run, done, audit }) => {
+        const { caseId, consentId } = await pending();
+        const chains = await added(async () => {
+          const { result, waited } = await writeDuringHandOver(caseId, () => run(runsWith(), consentId), auditAndLock(caseId, 'registry.review_items', consentId));
+          expect(await result).toMatchObject(done);
+          expect(waited).toBe(true);
+        });
+        expect(chains, '前一手那一筆是換手自己寫的').toEqual({ host: ['case_member.end'], handler: audit });
+      });
+    });
+
+    it('次承租人用連結下載附件二，兩種先後：下載先開始時換手等它；換手先開始時下載等它，記在現在的經手方，不互等', async () => {
+      const { linkId, caseId, documentId } = await inA(seededDelivery);
+      const [taskId, fileId] = [newUlid(), newUlid()];
+      await env.asOwner(async (query) => {
+        await asRowOwner(query, env.orgA, 'sign_tasks', () =>
+          query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', $1, 'sublease_consent', $3)`, [taskId, env.orgA, documentId]),
+        );
+        await asRowOwner(query, env.orgA, 'sign_task_files', () =>
+          query(
+            `INSERT INTO org.sign_task_files (id, org_id, sign_task_id, kind, status, object_key, sha256, byte_size, file_name, content_type, saved_at)
+             VALUES ($1, $2, $3, 'signed_pdf', 'saved', $4, repeat('a', 64), 1, 'a.pdf', 'application/pdf', now())`,
+            [fileId, env.orgA, taskId, `org/${env.orgA}/signed/${fileId}.pdf`],
+          ),
+        );
+      });
+      const codeHash = createHash('sha256').update(`penetration-consent:${env.orgA}`).digest('hex');
+      const download = (then: () => Promise<void> = async () => {}) =>
+        env.withTx({ kind: 'control' }, async (tx) => {
+          const { rows } = await tx.query('SELECT 1 FROM org.open_sublease_consent_link($1, true)', [codeHash]);
+          await then();
+          return rows.length;
+        });
+      // 前面的題可能已經把這件案件交給乙：先收回來
+      const giveBack = async () => {
+        if ((await inA((tx) => getHandedOverCase(tx, caseId))) !== null) await env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId, to: env.orgA }));
+      };
+
+      await giveBack();
+      const first = await added(async () => {
+        const { waited } = await handOverDuring(caseId, async (handOverNow) => expect(await download(handOverNow)).toBe(1));
+        expect(waited).toBe(true);
+      });
+      expect(first, '下載先開始').toEqual({ host: ['sublease_consent_delivery.download'], handler: [] });
+
+      await giveBack();
+      const second = await added(async () => {
+        const { result, waited } = await writeDuringHandOver(caseId, () => download(), auditAndLock(caseId, 'org.sublease_consent_deliveries', linkId));
+        expect([await result, waited]).toEqual([1, true]);
+      });
+      expect(second, '換手先開始').toEqual({ host: ['case_member.end'], handler: ['sublease_consent_delivery.download'] });
     });
   });
 

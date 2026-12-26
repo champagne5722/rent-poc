@@ -785,6 +785,30 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         expect(await own((tx) => deactivatePaymentAccount(tx, theirs))).toEqual({ ok: false, error: 'not_found' });
       });
 
+      it('接手方直接查帳戶：只有自己登錄的、這件案件用過的與設為預設的；前一手其他案件用過的與沒用過的查不到；前一手照舊全部查得到（#1594）', async () => {
+        const [caseId, other] = [await leaseCase(), await leaseCase()];
+        const [usedHere, rentDefault, usedElsewhere, defaultElsewhere, unused] = await own(async (tx) => {
+          const ids: string[] = [];
+          for (const name of ['查一', '查二', '查三', '查四', '查五']) ids.push(await register(tx, name));
+          expect(await receive(tx, caseId, ids[0])).toMatchObject({ ok: true });
+          expect(await receive(tx, other, ids[2])).toMatchObject({ ok: true });
+          expect(await setDefaultAccounts(tx, caseId, { rentAccountId: ids[1] })).toEqual({ ok: true });
+          expect(await setDefaultAccounts(tx, other, { rentAccountId: ids[3] })).toEqual({ ok: true });
+          return ids;
+        });
+        const mine = [usedHere, rentDefault, usedElsewhere, defaultElsewhere, unused];
+        const seen = async (tx: OrgTx) => (await tx.query<{ id: string }>('SELECT id FROM org.payment_accounts ORDER BY id')).rows.map((r) => r.id);
+        const before = await own(seen);
+        expect(before).toEqual(expect.arrayContaining(mine));
+        await giveTo(env.orgB, caseId);
+        const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
+        const theirs = await byB((tx) => registerPaymentAccount(tx, input('查六', 'cash'), null));
+        if (!theirs.ok) throw new Error(theirs.error);
+        // 乙另外接手過的案件也算，所以只比對這一題的帳戶
+        expect((await byB(seen)).filter((id) => [...mine, theirs.id].includes(id))).toEqual([usedHere, rentDefault, theirs.id].sort());
+        expect(await own(seen)).toEqual(before);
+      });
+
       it('入帳的去重鍵：前一手填到現在的經手方用過的鍵，和沒有人用過相同；自己用過的照舊回去重衝突；案件回來後同一件案件的鍵照舊去重', async () => {
         const [caseId, mine] = [await leaseCase(), await leaseCase()];
         const account = await own((tx) => register(tx, '去重測試'));
@@ -861,6 +885,17 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
           await expect(run((tx) => tx.query(sql, [caseId])), sql).rejects.toMatchObject({ code: '42501' });
         }
       }
+
+      // 寫的組織不能填別人：冒充對方、或接手方記成資料所在的組織，資料庫都擋
+      const forge = (run: <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>, inCase: string, inRepair: string, author: string | null) =>
+        run((tx) =>
+          tx.query(`INSERT INTO org.repair_internal_notes (id, org_id, case_id, record_id, author_party_id, body, author_org_id) VALUES ($1, $2, $3, $4, $5, '冒充', $6)`, [newUlid(), env.orgA, inCase, inRepair, party, author]),
+        );
+      await expect(forge(byB, caseId, repairId, null)).rejects.toMatchObject({ code: '23514' });
+      await expect(forge(byB, caseId, repairId, env.orgA)).rejects.toMatchObject({ code: '23514' });
+      const kept = await newCase();
+      const keptRepair = (await inOrg(env.orgA, (tx) => work(tx, kept, '沒有換手', 1000)))[3];
+      await expect(forge((fn) => inOrg(env.orgA, fn), kept, keptRepair, env.orgB)).rejects.toMatchObject({ code: '23514' });
 
       await giveTo(env.orgA, caseId);
       expect(await inOrg(env.orgA, notes)).toEqual(['備註 換手前']);
