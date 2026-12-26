@@ -169,7 +169,7 @@
 
 ### 應用組合的自查表
 
-「應用組合」是用現有四層組成的完整示範頁，在 `/settings/design-system/compositions/` 底下（#1222）。它不是第五層，清單在 `src/lib/design-system/catalog.ts` 的 `COMPOSITIONS`。新增或修改一頁應用組合時，逐項確認下表。「自動檢查」欄的量測在 `e2e/flows/design-system-reui.e2e.ts`，每一項都要有故意寫錯會失敗的自我檢查。
+「應用組合」是用官方外觀的元件與版型組成的完整示範頁，在 `/settings/design-system/compositions/` 底下（#1222）。清單在 `src/lib/design-system/catalog.ts` 的 `COMPOSITIONS`。新增或修改一頁應用組合時，逐項確認下表。「自動檢查」欄的量測在 `e2e/flows/design-system-reui.e2e.ts`，每一項都要有故意寫錯會失敗的自我檢查。
 
 | 要確認的事 | 自動檢查 |
 | -- | -- |

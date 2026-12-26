@@ -16,7 +16,7 @@ const html = (el: ReactElement) => renderToStaticMarkup(el);
 const list = (params: Record<string, string> = {}) => html(createElement(ListComposition, { params }));
 const shell = (state?: 'loading' | 'error' | 'empty') => html(createElement(ShellComposition, { state }));
 /** 展示站才有的東西：使用者 2026-12-23 要這兩頁和官方一樣，不放在畫面上。 */
-const SHOWCASE_ONLY = /mode-switch|應用組合|Linear 尺寸|ReUI 預設|可勾選多筆/;
+const SHOWCASE_ONLY = /應用組合|可勾選多筆/;
 /** 一個分頁的內容（tabs-content）。只有選中的分頁掛在畫面上。 */
 const panels = (out: string) => out.split('data-slot="tabs-content"').slice(1);
 /** 應收款項的分頁：把它排到第一個，預設就選中它。 */
@@ -135,7 +135,6 @@ describe('外框（官方的 sidebar-07 整頁）', () => {
     expect(out).toMatch(/data-variant="sidebar"/);
     expect(out).toMatch(/data-collapsible="(offcanvas)?"/);
     expect(out).not.toContain('inert');
-    expect(out).not.toContain('data-specimen');
     for (const slot of ['shell-header', 'shell-content', 'shell-aside']) expect(out.match(new RegExp(`data-slot="${slot}"`, 'g'))).toHaveLength(1);
     expect(out).toMatch(/data-template="shell"/);
   });

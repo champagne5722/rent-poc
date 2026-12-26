@@ -18,7 +18,7 @@ describe('G13 legacy-antd-theme.yaml 與主題檔的值一致', () => {
     expect(designSyncProblems(design, themes), `失敗時執行 ${DESIGN_SYNC_COMMAND}`).toEqual([]);
   });
 
-  it('現行主題是 theme-linear.css（使用者還沒確認 ReUI 版）', () => {
+  it('舊頁的主題只有 theme-linear.css', () => {
     expect([...DESIGN_THEME_FILES]).toEqual([THEME_FILE]);
   });
 

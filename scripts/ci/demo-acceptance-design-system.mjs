@@ -7,7 +7,7 @@ export { sameColor };
 // 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：PAGES 的每一頁都開得起來、不是沒有權限的畫面，官方外觀的頁有主題而且尺寸照官方。
 // 只看展示站：只開頁面，不按任何東西；品牌色不儲存。
 // 不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）。證據改成上線後真的量到的值：每頁量頁首高、標題字級與字重、
-// 內文字級、預設按鈕高與文字主色，和 src/components/reui/theme-official.css 的值比對，寫進步驟摘要那一列。預期值從那個檔讀，不另抄數字。
+// 內文字級、預設按鈕高與文字主色，和樣式檔的值比對（theme-reui.css 疊上 theme-official.css，見 readThemeTokens），寫進步驟摘要那一列。預期值從那兩個檔讀，不另抄數字。
 // 本檔是獨立的 Node 模組，不 import 應用程式碼。page 由呼叫端傳入，所以單元測試能用假的。
 // 畫面字串由 demo-acceptance-design-system.test.mjs 對照 src 的原始檔：畫面改字時測試先失敗，同步改 FORBIDDEN_TEXTS。
 

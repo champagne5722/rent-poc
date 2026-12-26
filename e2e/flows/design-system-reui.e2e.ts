@@ -349,7 +349,7 @@ function statusColorProblems(colors: readonly [string, string][]): string[] {
  */
 function primaryProblems(page: Page, frame: Frame): Promise<string[]> {
   return page.evaluate((where) => {
-    const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-template] [data-official] :is(a, button)[data-variant="default"]')).filter((el) => el.getBoundingClientRect().width > 1 && !el.closest('[inert]'));
+    const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-official][data-template] :is(a, button)[data-variant="default"]')).filter((el) => el.getBoundingClientRect().width > 1 && !el.closest('[inert]'));
     return [
       ...(shown.length > 1 ? [`主要動作有 ${shown.length} 個，至多 1 個`] : []),
       ...shown.filter((el) => !el.closest(where)).map((el) => `主要動作不在 ${where}：「${(el.textContent ?? '').trim()}」`),
@@ -581,7 +581,7 @@ function narrowEdgeProblems(page: Page): Promise<string[]> {
 /** 主要按鈕在滑鼠停留時，字和底色的對比至少 4.5:1（WCAG 1.4.3）。axe 只量沒有停留的樣子，抓不到。 */
 async function hoverContrastProblems(page: Page): Promise<string[]> {
   const out: string[] = [];
-  const buttons = page.locator('[data-template] [data-official] :is(a, button)[data-variant="default"]:visible');
+  const buttons = page.locator('[data-official][data-template] :is(a, button)[data-variant="default"]:visible');
   for (let i = 0; i < (await buttons.count()); i += 1) {
     await buttons.nth(i).hover();
     const { text, ratio } = await buttons.nth(i).evaluate((el) => {
@@ -1204,10 +1204,10 @@ test.describe('自我檢查', () => {
     await setStyle('[data-slot="filter-bar"] input', 'height:36px');
     expect.soft((await controlProblems(operator, OFFICIAL_LIST)).some((p) => p.includes('應為 32px')), '搜尋框用舊的 36px 沒被抓到').toBe(true);
     await clearStyle('[data-slot="filter-bar"] input');
-    await setStyle('[data-slot="list-footer"] [data-official] button[data-size="icon"]', 'width:36px;height:36px');
+    await setStyle('[data-official] [data-slot="list-footer"] button[data-size="icon"]', 'width:36px;height:36px');
     expect.soft((await controlProblems(operator, OFFICIAL_LIST)).some((p) => p.includes('只有圖示')), '分頁按鈕用舊的 36px 沒被抓到').toBe(true);
-    await clearStyle('[data-slot="list-footer"] [data-official] button[data-size="icon"]');
-    await setStyle('[data-slot="filter-bar"] [data-official] :is(a, button)[data-variant="default"]', 'height:40px');
+    await clearStyle('[data-official] [data-slot="list-footer"] button[data-size="icon"]');
+    await setStyle('[data-official] [data-slot="filter-bar"] :is(a, button)[data-variant="default"]', 'height:40px');
     expect.soft((await controlProblems(operator, OFFICIAL_LIST)).some((p) => p.includes('主要按鈕高')), '工具列的主要按鈕高度不對沒被抓到').toBe(true);
   });
 
@@ -1230,14 +1230,14 @@ test.describe('自我檢查', () => {
     }
     // 滑鼠停留的對比與手機寬度的右緣：改回原本的錯，要抓得到
     expect.soft(await hoverContrastProblems(operator), '正常的按鈕不該有違規').toEqual([]);
-    await setStyle('[data-slot="filter-bar"] [data-official] :is(a, button)[data-variant="default"]', 'background-color:rgb(126, 136, 219)');
+    await setStyle('[data-official] [data-slot="filter-bar"] :is(a, button)[data-variant="default"]', 'background-color:rgb(126, 136, 219)');
     expect.soft((await hoverContrastProblems(operator)).length, '停留時對比 3.27 沒被抓到').toBe(1);
-    await clearStyle('[data-slot="filter-bar"] [data-official] :is(a, button)[data-variant="default"]');
+    await clearStyle('[data-official] [data-slot="filter-bar"] :is(a, button)[data-variant="default"]');
     await operator.setViewportSize({ width: 390, height: 900 });
     expect.soft(await narrowEdgeProblems(operator), '正常的手機寬度不該有違規').toEqual([]);
-    await setStyle('[data-slot="filter-bar"] [data-official] :is(a, button)[data-variant="default"]', 'margin-right:-11px');
+    await setStyle('[data-official] [data-slot="filter-bar"] :is(a, button)[data-variant="default"]', 'margin-right:-11px');
     expect.soft((await narrowEdgeProblems(operator)).some((p) => p.includes('凸出')), '按鈕凸出 11px 沒被抓到').toBe(true);
-    await clearStyle('[data-slot="filter-bar"] [data-official] :is(a, button)[data-variant="default"]');
+    await clearStyle('[data-official] [data-slot="filter-bar"] :is(a, button)[data-variant="default"]');
     await operator.setViewportSize(OFFICIAL.view);
     expect.soft(await officialPartProblems(operator, [{ name: '不存在', selector: '[data-slot="nope"]' }]), '找不到的元素沒被抓到').toEqual([expect.stringContaining('找不到')]);
     // 官方的根字級只在官方原樣的頁，還沒換的頁（品牌色設定）維持 14px
