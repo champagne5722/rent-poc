@@ -57,7 +57,7 @@ export async function dispatchNotificationEmail(
   deps: DispatchDeps = {},
 ): Promise<DispatchResult> {
   if (outboxId === null) return { kind: 'skipped' };
-  const ctx: OrgContext = { kind: 'org', orgId };
+  const ctx: OrgContext = { kind: 'org', orgId, system: true };
 
   const claimed = await withTx(ctx, async (tx) => {
     const existing = await getOutbox(tx, outboxId);
@@ -116,7 +116,7 @@ export async function dispatchNotificationEmail(
 
 /** 排程重試：處理一個組織到期的通知 email。一列失敗不影響其他列。組織清單由呼叫端（MIL-86 的 worker）提供。 */
 export async function drainNotificationEmails(orgId: string, limit: number, deps: DispatchDeps = {}): Promise<DispatchResult[]> {
-  const ctx: OrgContext = { kind: 'org', orgId };
+  const ctx: OrgContext = { kind: 'org', orgId, system: true };
   const due = await withTx(ctx, async (tx) => {
     await recoverStaleOutbox(tx);
     return listDueOutbox(tx, limit, [EMAIL_OUTBOX_ACTION]);

@@ -13,7 +13,7 @@ const orgDefinerOnlyTables: Record<string, OrgDefinerOnlyTable> = {
   },
   'org.consent_sign_request_contacts': {
     reason:
-      '同意簽署要求聯絡表，存手機號碼與選填 email，只為補寄邀請而保存（#537，決議 59）。app_rw 沒有任何權限，連讀取也沒有。要求結束的同一個交易內由觸發器刪除。讀寫的函式由 #543 與 #544 新增',
+      '同意簽署要求聯絡表，存手機號碼與選填 email，只為補寄邀請而保存（#537，決議 59）；要求還在時，前一手讀紀錄也用它比對並拿掉文字裡的聯絡資料，不回傳（org.case_record_contacts，#1593）。app_rw 沒有任何權限，連讀取也沒有。要求結束的同一個交易內由觸發器刪除。讀寫的函式由 #543 與 #544 新增',
   },
 };
 

@@ -21,12 +21,26 @@ import { recordOperatorAccess } from '../audit/operator-access';
 
 export type ContextKind = 'org' | 'party' | 'control' | 'operator';
 
-/** 一般請求、逐組織的 job。設定 app.org_id，有 partyId 時再設 app.party_id。 */
-export interface OrgContext {
+/** 一筆案件資料：案件、合約、簽署標的（合約、文件、證明書、共有人同意要求）、簽署任務或共有人同意書。 */
+export interface CaseRecordRef {
+  kind: 'case' | 'contract' | 'subject' | 'sign_task' | 'co_owner_consent';
+  id: string;
+}
+
+/**
+ * 一般請求、逐組織的 job。設定 app.org_id，有 partyId 時再設 app.party_id。
+ *
+ * `system`：排程、派送與簽署回報這類沒有人在操作的工作才寫 `system: true`。
+ * 案件換手之後，資料仍放在原來的組織，原來的組織讀寫不到（ADR-0122 決議 4，#1593），但到期提醒與簽署結果仍要處理。
+ * 使用者操作的交易（有 partyId）不得設，型別也擋下。忘了寫的結果是讀不到已換手的案件，不是洩漏。
+ *
+ * `record`：這個交易處理的是哪一筆案件資料。稽核、站內通知與信記在那件案件現在的經手方（org.act_for_current_handler）。
+ * 開交易時還不知道的，查到之後呼叫 case-store/acting-handler.ts 的 actForCurrentHandler。
+ */
+export type OrgContext = {
   kind: 'org';
   orgId: string;
-  partyId?: string;
-}
+} & ({ partyId?: string; system?: undefined; record?: undefined } | { partyId?: undefined; system: true; record?: CaseRecordRef });
 
 /** 沒有組織的案件成員讀取（承租人）。只設定 app.party_id。 */
 export interface PartyContext {
@@ -44,12 +58,16 @@ export interface ControlContext {
  * 設定 app.org_id（目標組織）、app.operator_id、app.ticket_id。
  * 開完交易後、執行 callback 之前，withTx 在同一個交易寫存取紀錄（audit.record_operator_access()，
  * 讀的就是這三個設定，MIL-82）。紀錄寫不進去時交易失敗，callback 不會執行。
+ *
+ * `record`：平台為了哪一筆案件資料進入。那件案件換過手時，存取紀錄寫在現在的經手方的鏈並帶案件編號，
+ * 不寫在目標組織的鏈，否則前一手推得出之後有動作（#1593）。不是為了特定案件而進入時不帶。
  */
 export interface OperatorContext {
   kind: 'operator';
   operatorId: string;
   orgId: string;
   ticketId: string;
+  record?: CaseRecordRef;
 }
 
 export type DbContext = OrgContext | PartyContext | ControlContext | OperatorContext;
@@ -111,6 +129,11 @@ function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
     case 'org': {
       const s: Array<[string, string]> = [['app.org_id', requireUlid(ctx.orgId, 'orgId')]];
       if (ctx.partyId !== undefined) s.push(['app.party_id', requireUlid(ctx.partyId, 'partyId')]);
+      if (ctx.system !== undefined) {
+        if (ctx.system !== true || ctx.partyId !== undefined) throw new Error('withTx 的 system 只給沒有使用者的系統工作');
+        s.push(['app.system_task', '1']);
+      }
+      if (ctx.record !== undefined && ctx.system !== true) throw new Error('withTx 的 record 只給系統工作');
       return s;
     }
     case 'party':
@@ -155,9 +178,13 @@ export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
 // ---------------------------------------------------------------------------
 // 執行
 
-/** 平台營運者存取組織資料時，同交易留下紀錄（P0-23 AC5）。不可關閉，之後才執行呼叫端的 afterBegin。 */
+/**
+ * 平台營運者存取組織資料時，同交易留下紀錄（P0-23 AC5）。系統工作寫明處理哪一筆案件資料時，設定現在的經手方（#1593）。
+ * 兩者不可關閉，之後才執行呼叫端的 afterBegin。
+ */
 async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['afterBegin']): Promise<void> {
-  if (ctx.kind === 'operator') await recordOperatorAccess(conn);
+  if (ctx.kind === 'operator') await recordOperatorAccess(conn, ctx.record);
+  if (ctx.kind === 'org' && ctx.record) await conn.query('SELECT org.act_for_current_handler($1, $2)', [ctx.record.kind, ctx.record.id]);
   await extra?.(ctx, conn);
 }
 

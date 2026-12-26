@@ -3,7 +3,7 @@ import type { FileStore } from '../file-store';
 import { dispatchNotificationEmail, notify, type NotifyReceipt } from '../notifications';
 import { establishedBody, establishedLinkPath, loadEstablishFacts, notifyEstablished } from '../mandate-requests/establish-notice';
 import { newUlid } from '../pg/ulid';
-import type { OrgTx } from '../pg/with-tx';
+import type { CaseRecordRef, OrgTx } from '../pg/with-tx';
 import { deskTicket } from '../practice-entities/ticket';
 import type { OwnershipRosterReview, OwnershipSubmissionView } from '../types';
 import { businessMsBetween, isReviewOverdue } from './business-days';
@@ -27,7 +27,8 @@ import { outcomeOfCheck } from './status';
 
 export interface OperatorRuns {
   platform: <R>(ticketId: string, fn: (tx: OrgTx) => Promise<R>) => Promise<R>;
-  inOrg: <R>(orgId: string, ticketId: string, fn: (tx: OrgTx) => Promise<R>) => Promise<R>;
+  /** record 是為了哪一筆案件資料進入。那件案件換過手時，存取紀錄記在現在的經手方（#1593）。不是為了特定案件時不帶。 */
+  inOrg: <R>(orgId: string, ticketId: string, fn: (tx: OrgTx) => Promise<R>, record?: CaseRecordRef) => Promise<R>;
 }
 
 interface RawHeader {

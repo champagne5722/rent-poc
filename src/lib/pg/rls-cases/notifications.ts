@@ -1,6 +1,6 @@
 // 站內通知與通知 email（MIL-120）。
 import { newUlid } from '../ulid';
-import type { OrgTableCase, RlsRegistration } from './types';
+import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
 
 const orgTables: Record<string, OrgTableCase> = {
   // 站內通知與通知 email（MIL-120）。業務鍵固定：兩個組織各寫一列都要成功。
@@ -33,4 +33,8 @@ const orgTables: Record<string, OrgTableCase> = {
   },
 };
 
-export const notificationsRls: RlsRegistration = { orgTables };
+const caseScopedReads: Record<string, CaseScopedRead> = {
+  'org.notification_emails': { readableBy: [], note: '通知 email 的內容與收件人。案件編號只在換手之後有值（#1593），用來對前一手關上。案件成員一律讀不到' },
+};
+
+export const notificationsRls: RlsRegistration = { orgTables, caseScopedReads };

@@ -1,4 +1,5 @@
 import { deriveSubleaseNotice, SUBLEASE_NOTICE_DAYS } from '../../case-model';
+import { actForCurrentHandler } from '../../case-store/acting-handler';
 import { notify } from '../../notifications';
 import type { OrgTx } from '../../pg/with-tx';
 import type { OrgTimer, TimerFire } from './registry';
@@ -83,6 +84,7 @@ async function fire(tx: OrgTx, item: TimerFire): Promise<void> {
   // scan 到 fire 之間狀態變了（剛寄出、案件剛結案），不提醒。冪等紀錄照寫，下一次不會再試
   const { rows } = await tx.query<{ id: string }>(`SELECT k.id ${PENDING_FROM} AND k.id = $1`, [item.subjectId]);
   if (rows.length === 0) return;
+  await actForCurrentHandler(tx, { kind: 'case', id: item.subjectId });
   await notify(tx, { kind: OWNER_NOTICE_REMINDER_KIND, ...ownerNoticeReminderText(days), linkPath: `/cases/${item.subjectId}` });
 }
 

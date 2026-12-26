@@ -1,3 +1,4 @@
+import { actForCurrentHandler } from '../case-store/acting-handler';
 import { insertCaseEvent } from '../case-store/repository';
 import { buildCaseEvent } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
@@ -22,5 +23,7 @@ export async function recordLessorNotifiedByEmail(tx: OrgTx, notificationEmailId
     `SELECT case_id FROM org.sublease_owner_notices WHERE notification_email_id = $1 AND org_id = current_setting('app.org_id', true)`,
     [notificationEmailId],
   );
-  if (rows[0]) await recordLessorNotified(tx, rows[0].case_id, 'electronic');
+  if (!rows[0]) return;
+  await actForCurrentHandler(tx, { kind: 'case', id: rows[0].case_id });
+  await recordLessorNotified(tx, rows[0].case_id, 'electronic');
 }

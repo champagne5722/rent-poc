@@ -85,6 +85,17 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
       it('沒帶 partyId 時 app.party_id 是空的', async () => {
         expect(await setting(orgCtx(ORG_A), 'app.party_id')).toBeFalsy();
       });
+
+      it('明寫 system 才是系統工作，下一個交易不留', async () => {
+        expect(await setting({ kind: 'org', orgId: ORG_A, system: true }, 'app.system_task')).toBe('1');
+        expect(await setting(orgCtx(ORG_A), 'app.system_task')).toBeFalsy();
+      });
+
+      it('使用者操作的交易不得是系統工作，也不得指定處理的案件資料', async () => {
+        const user = { kind: 'org', orgId: ORG_A, partyId: PARTY_P };
+        await expect(withTx({ ...user, system: true } as unknown as DbContext, async () => 1)).rejects.toThrow(/system/);
+        await expect(withTx({ ...user, record: { kind: 'case', id: ORG_A } } as unknown as DbContext, async () => 1)).rejects.toThrow(/record/);
+      });
     });
 
     describe('忘記設定組織脈絡（P0-02 AC2）', () => {

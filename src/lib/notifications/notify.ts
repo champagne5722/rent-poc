@@ -7,7 +7,8 @@ import { enqueueOutbox } from '../signing-module/outbox';
 //
 // 介面的規則：
 // - tx 是呼叫端的組織交易。站內通知列、email 列、outbox 列與呼叫端的業務資料同一個交易提交或回滾。
-//   通知只寫進 tx 的組織。要通知別的組織，由呼叫端另開那個組織的交易。
+//   站內通知寫進動作的組織：一般是 tx 的組織；案件換過手時是現在的經手方（app.actor_org_id，#1593）。
+//   要通知其他組織，由呼叫端另開那個組織的交易。email 列與 outbox 列一律留在 tx 的組織，由它的排程重試。
 // - notify() 不寄信。交易提交後，呼叫端呼叫 dispatchNotificationEmail(orgId, receipt.outboxId)，
 //   失敗的列留在 outbox，由 drainNotificationEmails 重試（重試規則見 signing-module/outbox.ts）。
 // - email.from 是寄件名義，由呼叫端決定（例如繳租提醒用該組織的名稱）。
@@ -41,6 +42,9 @@ export class NotifyInputError extends Error {
     this.name = 'NotifyInputError';
   }
 }
+
+/** 站內通知屬於哪個組織。email 列的外鍵只能指同組織的通知，兩者不同時不指。 */
+const NOTICE_ORG = `coalesce(nullif(current_setting('app.actor_org_id', true), ''), current_setting('app.org_id', true))`;
 
 export const EMAIL_SUBJECT_TYPE = 'notification_email';
 export const EMAIL_OUTBOX_ACTION = 'send_email';
@@ -78,7 +82,7 @@ export async function notify(tx: OrgTx, input: NotifyInput): Promise<NotifyRecei
     receipt.notificationId = newUlid();
     await tx.query(
       `INSERT INTO org.notifications (id, org_id, recipient_party_id, kind, title, body, link_path)
-       VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6)`,
+       VALUES ($1, ${NOTICE_ORG}, $2, $3, $4, $5, $6)`,
       [receipt.notificationId, input.recipientPartyId ?? null, input.kind, input.title, input.body, input.linkPath ?? null],
     );
   }
@@ -87,7 +91,7 @@ export async function notify(tx: OrgTx, input: NotifyInput): Promise<NotifyRecei
     receipt.emailId = newUlid();
     await tx.query(
       `INSERT INTO org.notification_emails (id, org_id, notification_id, kind, to_email, from_name, subject, body_text)
-       VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7)`,
+       VALUES ($1, current_setting('app.org_id', true), CASE WHEN ${NOTICE_ORG} = current_setting('app.org_id', true) THEN $2 END, $3, $4, $5, $6, $7)`,
       [
         receipt.emailId,
         receipt.notificationId,

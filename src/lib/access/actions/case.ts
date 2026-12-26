@@ -93,6 +93,9 @@ export const caseActions = {
   // 案件清單（MIL-115）：列出目前組織主辦的案件，加上自己是成員的別組織案件。所有角色可讀。
   // 清單內每一列能看到什麼，由 RLS 的成員讀取政策決定；進入單一案件另走 case.read_summary。
   'case.list': { scope: 'org', effect: 'read', orgRoles: ALL_ROLES },
+  // 經手過的案件的紀錄（#1593，ADR-0122 決議 4）：以前經手、今天不再經手的組織，讀迄日那一刻的紀錄、清單與檔案。所有角色可讀，和 case.list 相同。
+  // 是組織層動作：前一手讀不到案件本身，沒有案件事實可查。是不是經手過、讀到哪一刻，由資料庫函式 org.handled_case_record 判定。
+  'case.read_handed_over': { scope: 'org', effect: 'read', orgRoles: ALL_ROLES },
   // 放棄案件（MIL-253、#855）：草稿與簽署中的案件，主辦組織的 admin、staff。
   // 沒有案件關係：屋主、承租人與別的組織都不能。簽署中的條件（沒有文件在簽）由 `abandonBlocker` 判定。
   // 不是代操作（onBehalfScope 是 null）。它在 MANDATE_FREEZE_EXEMPT_ACTIONS：委託無效後，草稿的代管租賃案件仍然要有出口。

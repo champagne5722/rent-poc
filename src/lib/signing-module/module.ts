@@ -261,6 +261,13 @@ export function createSigningModule({
     return (task && registry.get(task.provider)) ?? provider;
   }
 
+  /**
+   * 系統工作（派送、簽署回報）查到標的之後，後面的交易都帶著它：案件換過手時，稽核與通知記在現在的經手方（#1593）。
+   * 使用者的請求原樣回傳。
+   */
+  const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext =>
+    ctx.system ? { kind: 'org', orgId: ctx.orgId, system: true, record: { kind: 'subject', id: subject.id } } : ctx;
+
   /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
   const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
 
@@ -456,8 +463,8 @@ export function createSigningModule({
   // 認領（pending 轉 sending）在第一個交易，服務商呼叫在交易外，結果在第二個交易寫回：
   // 撤回成功時，進度、合約狀態、歷程與 outbox 完成標記同一個交易。
   // voidReason 只有請求內的第一次撤回派送帶得到（outbox 沒有存原因的欄位）；排程重試的撤回沒有原因。
-  async function dispatchOutbox(ctx: OrgContext, outboxId: string, voidReason?: string): Promise<DispatchResult> {
-    const claimed = await db.inOrg(ctx, async (tx) => {
+  async function dispatchOutbox(orgCtx: OrgContext, outboxId: string, voidReason?: string): Promise<DispatchResult> {
+    const claimed = await db.inOrg(orgCtx, async (tx) => {
       const row = await claimOutbox(tx, outboxId);
       if (!row) return null;
       if (row.action === 'create_sign_task') {
@@ -471,6 +478,7 @@ export function createSigningModule({
     });
     if (!claimed) return { kind: 'not_claimed' };
     const { row, task } = claimed;
+    const ctx = forSubject(orgCtx, row.subject);
     const subscriber = subscribers[row.subject.type];
 
     if (row.action === 'save_sign_task_files') return dispatchSaveFiles(ctx, row, subscriber, task !== null);
@@ -743,10 +751,10 @@ export function createSigningModule({
 
     // 排程（MIL-86 的 drain-outbox）與測試用：派送一列，或處理一個組織到期的列。
     // 這個模組不知道有哪些組織，組織清單由呼叫端從 control 取得（ADR-0020 決議 7）。
-    dispatchOutbox: (orgId: string, outboxId: string) => dispatchOutbox({ kind: 'org', orgId }, outboxId),
+    dispatchOutbox: (orgId: string, outboxId: string) => dispatchOutbox({ kind: 'org', orgId, system: true }, outboxId),
 
     async drainOutbox(orgId: string, limit: number): Promise<DispatchResult[]> {
-      const ctx: OrgContext = { kind: 'org', orgId };
+      const ctx: OrgContext = { kind: 'org', orgId, system: true };
       const due = await db.inOrg(ctx, async (tx) => {
         await recoverStaleOutbox(tx);
         return listDueOutbox(tx, limit, SIGN_TASK_ACTIONS);
@@ -815,7 +823,7 @@ export function createSigningModule({
       limit: number,
       options: { minAgeMs?: number; maxAgeMs?: number } = {},
     ): Promise<ReconcileResult[]> {
-      const ctx: OrgContext = { kind: 'org', orgId };
+      const ctx: OrgContext = { kind: 'org', orgId, system: true };
       const capable = providerIds.filter((id) => registry.get(id)?.fetchTerminalEvent);
       if (capable.length === 0 || limit <= 0) return [];
       const tasks = await db.inOrg(ctx, (tx) =>
@@ -988,14 +996,15 @@ export function createSigningModule({
     }
 
     const { row } = claim;
-    const ctx: OrgContext = { kind: 'org', orgId: claim.orgId };
+    const orgCtx: OrgContext = { kind: 'org', orgId: claim.orgId, system: true };
     try {
       // 事件進交易之前的準備（MIL-70）：先找出簽署標的，準備在交易外做
-      const target = await db.inOrg(ctx, async (tx) => {
+      const target = await db.inOrg(orgCtx, async (tx) => {
         const task = await findSignTaskByRef(tx, row.provider, row.taskRef);
         const found = task && subscribers[task.subject.type];
         return task && found ? { subject: task.subject, subscriber: found } : null;
       });
+      const ctx = target ? forSubject(orgCtx, target.subject) : orgCtx;
       const prep = target ? await prepareEvent(ctx, target.subject, target.subscriber, row.event) : undefined;
       const applied = await db.inOrg(ctx, async (tx) => {
         const task = await findSignTaskByRef(tx, row.provider, row.taskRef);

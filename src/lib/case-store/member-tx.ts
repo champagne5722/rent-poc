@@ -11,7 +11,7 @@ import type { RequestContext } from '../request-context';
 // 依序執行四步，同一個交易：
 // 1. 以 app.party_id 經 self_read 查成員資格。查不到丟 Forbidden（not_a_member）。
 // 2. 由 authorize(tx, action, { type: 'case', id }) 檢查關係、動作與案件狀態。拒絕丟 Forbidden。
-// 3. 以案件的 org_id 執行 set_config('app.org_id', ..., true)。
+// 3. 以案件的 org_id 執行 set_config('app.org_id', ..., true)。案件換過手時，稽核與通知記在現在的經手方。
 // 4. 呼叫 fn。fn 只呼叫固定的 repository 方法，並同交易寫稽核紀錄。
 //
 // 第 3 步之後，這個交易看得到整個組織的資料。所以：
@@ -64,6 +64,8 @@ export async function withCaseMemberTx<R>(
 
     // 3. 切到案件所在的組織
     await partyTx.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+    // 案件換過手時，稽核與通知記在現在的經手方，不記在資料所在的組織（ADR-0122 決議 6，#1593）
+    await partyTx.query("SELECT org.act_for_current_handler('case', $1)", [target.caseId]);
 
     // 4. 固定的 repository 方法
     const tx: CaseMemberTx = {

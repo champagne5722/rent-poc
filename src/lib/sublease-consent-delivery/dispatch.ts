@@ -8,7 +8,7 @@ import { IN_ORG } from './store';
  */
 export async function dispatchConsentMails(orgId: string, caseId: string): Promise<void> {
   try {
-    const queued = await withTx({ kind: 'org', orgId }, async (tx) =>
+    const queued = await withTx({ kind: 'org', orgId, system: true }, async (tx) =>
       (
         await tx.query<{ id: string }>(
           `SELECT o.id FROM org.sublease_consent_deliveries v
