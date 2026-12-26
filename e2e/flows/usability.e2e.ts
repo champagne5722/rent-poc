@@ -244,9 +244,8 @@ const TARGETS: Target[] = [
   { name: '轉租同意確認書下載頁（連結失效）', path: `/sublease-consent/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
   // 紙本簽署確認頁與代辦確認頁（#1537）：連結失效的畫面。可處理的畫面造不出連結（需要已簽的合約與代傳的謄本），改在 e2e/flows/design-system-public-confirm.e2e.ts 用固定的 API 回應量
   { name: '紙本簽署確認頁（連結失效）', path: `/confirm/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
-  // 代辦確認頁讀不到確認連結時再讀補填連結（GET /api/proxy-confirm/<碼>/contact）。這支 API 不在 src/lib/auth/session-gate.ts 的免登入清單裡，沒有登入時回 401，
-  // 所以現在這一頁顯示「暫時無法開啟」而不是「連結無法使用」（這一票換畫面前就是這樣，API 與登入清單不在 #1537 範圍，改在 #1687 處理）。清單補上之後畫面會變成「連結無法使用」，兩種都量
-  { name: '代辦確認頁（連結失效）', path: `/proxy-confirm/${'A'.repeat(43)}`, ...FRONT, waitForText: /連結無法使用|暫時無法開啟/ },
+  // 代辦確認頁讀不到確認連結時再讀補填連結（GET /api/proxy-confirm/<碼>/contact）。這支 API 在 src/lib/auth/session-gate.ts 的免登入規則內（#1687），沒有登入時也回 404，所以畫面顯示「連結無法使用」
+  { name: '代辦確認頁（連結失效）', path: `/proxy-confirm/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
 ];
 
 /** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */
