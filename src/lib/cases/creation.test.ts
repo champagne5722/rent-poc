@@ -110,7 +110,7 @@ describe('decideCaseCreation：新租賃案件', () => {
   it('建立出來的 draft 案件接得上 decideCaseTransition：送簽進 signing', () => {
     const { case: created } = accepted(decideCaseCreation(newLease(), NOW));
     const next = decideCaseTransition(
-      { kind: 'lease', id: created.id, state: 'draft', stateVersion: created.stateVersion, caseKind: 'lease', businessType: 'self_managed', documents: [{ requirementKey: 'lease.contract', subjectId: 'contract-1', state: 'draft' }], contractInSigning: false },
+      { kind: 'lease', id: created.id, state: 'draft', stateVersion: created.stateVersion, caseKind: 'lease', businessType: 'self_managed', documents: [{ requirementKey: 'lease.contract', subjectId: 'contract-1', state: 'draft' }], subjectInSigning: false },
       { type: 'contract_sent', contractId: 'contract-1' },
       NOW,
     );
@@ -460,7 +460,7 @@ describe('decideCaseCreation：新委託管理案件', () => {
   it('建立出來的 draft 案件接得上 decideCaseTransition：合約送簽進 signing', () => {
     const { case: created } = accepted(decideCaseCreation(newMandate(), NOW));
     const next = decideCaseTransition(
-      { kind: 'management', caseKind: 'management', id: created.id, state: 'draft', stateVersion: 0, documents: [{ requirementKey: 'management.contract', subjectId: 'contract-1', state: 'draft' }], contractInSigning: false, validUntil: '2027-11-07' },
+      { kind: 'management', caseKind: 'management', id: created.id, state: 'draft', stateVersion: 0, documents: [{ requirementKey: 'management.contract', subjectId: 'contract-1', state: 'draft' }], subjectInSigning: false, validUntil: '2027-11-07' },
       { type: 'contract_sent', contractId: 'contract-1' },
       NOW,
     );

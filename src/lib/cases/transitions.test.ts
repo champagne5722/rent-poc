@@ -52,7 +52,7 @@ function lease(overrides: Partial<LeaseCaseSnapshot> = {}): LeaseCaseSnapshot {
     caseKind: 'lease',
     businessType: 'managed',
     documents: contractOf(`${overrides.caseKind ?? 'lease'}.contract`, 'contract-1', overrides.state),
-    contractInSigning: false,
+    subjectInSigning: false,
     ...overrides,
   };
 }
@@ -65,7 +65,7 @@ function mandate(overrides: Partial<ManagementCaseSnapshot> = {}): ManagementCas
     state: 'draft',
     stateVersion: 3,
     documents: contractOf(`${overrides.caseKind ?? 'management'}.contract`, 'contract-1', overrides.state),
-    contractInSigning: false,
+    subjectInSigning: false,
     validUntil: '2026-11-07',
     ...overrides,
   };
@@ -380,10 +380,16 @@ describe('放棄簽署中的案件', () => {
 
   it('案件的另一份合約在簽署中，不是文件項目目前指向的那一份：草稿與簽署中的案件都要先撤回（#1664）', () => {
     for (const state of ['draft', 'signing'] as const) {
-      const snapshot = { ...lease({ state, documents: contractOf('lease.contract', 'contract-2', 'draft') }), contractInSigning: true };
+      const snapshot = { ...lease({ state, documents: contractOf('lease.contract', 'contract-2', 'draft') }), subjectInSigning: true };
       expect(abandonBlocker(snapshot, {}), state).toBe('document_in_signing');
       expect(decideCaseTransition(snapshot, { type: 'abandon' }, NOW), state).toBeNull();
     }
+  });
+
+  it('案件的另一份附件二在簽署中，不是文件項目目前指向的那一份：先撤回才能放棄（#1667）', () => {
+    const snapshot = { ...master('completed', 'declined'), subjectInSigning: true };
+    expect(abandonBlocker(snapshot, { contractEndedByAgreement: true, reason: '原因' })).toBe('document_in_signing');
+    expect(decideCaseTransition(snapshot, { type: 'abandon', contractEndedByAgreement: true, reason: '原因' }, NOW)).toBeNull();
   });
 
   it('已生效的案件不能放棄', () => {

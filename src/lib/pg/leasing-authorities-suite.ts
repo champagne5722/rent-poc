@@ -335,7 +335,14 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
         const late = newUlid();
         await app(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, $2, $3, 'sublease_consent')`, [late, env.practice.orgId, m.caseId]);
         await app(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [late]);
-        await setState(m.caseId, 'aborted');
+        expect(await codeOf(setState(m.caseId, 'aborted')), '附件二在簽署中，資料庫擋下放棄（#1667）').toBe('CS003');
+        // 擋下之前（migration 0528）放棄的舊資料
+        await owner('ALTER TABLE org.cases DISABLE TRIGGER cases_sublease_consent_sending_guard');
+        try {
+          await setState(m.caseId, 'aborted');
+        } finally {
+          await owner('ALTER TABLE org.cases ENABLE TRIGGER cases_sublease_consent_sending_guard');
+        }
         expect(await codeOf(insertConsent(owner, m))).toBe('42501');
         await app(`UPDATE org.documents SET status = 'completed', completed_at = now() WHERE id = $1`, [late]);
         expect(await statuses(m.caseId)).toEqual(['case_ended']);
