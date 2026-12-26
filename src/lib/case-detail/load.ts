@@ -537,8 +537,9 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   // 委託結束之後讀不到共有人同意，那一項變成還沒完成，而且排在合約前面
   const waiting = parts.waiting.length > 0;
   const mainItem = signingItems.find((i) => (waiting ? i.documentId && i.status === 'signing' : i.status !== 'done' && i.next));
-  const closed = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';
-  const mainAction = closed ? undefined : await readMainAction(tx, mainItem, waiting, now, can?.contractActions);
+  // 已放棄、生效中與已結束的案件沒有簽約的動作
+  const signingOver = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';
+  const mainAction = signingOver ? undefined : await readMainAction(tx, mainItem, waiting, now, can?.contractActions);
   const otherItems = parts.otherItems.map(withDocument).map(withNotice).map(withConsentGap);
   return {
     id: record.id,

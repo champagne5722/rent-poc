@@ -263,7 +263,9 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     }
     if (premisesProfile) fields = withPremisesFields(fields, sent);
     if (familyType && 'terms' in sent) {
-      const kept = keepManagerIdentity((contract.fields as SubleaseContractFields).terms, normalizeLeaseFamilyContacts(sent.terms as LeaseFamilyTerms | null));
+      // 底稿的管理人員和讀到的相同（#1670）：存著前一位時，照畫面填的資料才不會被當成改派前的舊內容
+      const base = (await withAssignedPractitioner(tx, contract)).fields as SubleaseContractFields;
+      const kept = keepManagerIdentity(base.terms, normalizeLeaseFamilyContacts(sent.terms as LeaseFamilyTerms | null));
       putGroup(fields as unknown as Record<string, unknown>, 'terms', kept.terms ?? null);
       managerContactIgnored = kept.ignored;
     }

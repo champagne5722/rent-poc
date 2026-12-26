@@ -20,6 +20,7 @@
 import { coveringMasterLeaseOf } from './contracts/covering-master-lease';
 import type { LicenseKind } from './labels';
 import { assignedManagerContact, carriedContact } from './lease-party-contact/lease-family';
+import type { AssignedPractitioner } from './lease-party-contact/practitioner-contact';
 import { partyContactProfileOf } from './lease-party-contact/terms';
 import { withPlatformBroker } from './letting-mandate/draft';
 import { refreshLettingPlatformFields } from './letting-mandate/platform';
@@ -57,6 +58,23 @@ async function managerContactSource(tx: OrgTx, contractId: string, type: 'master
   return { ...account, ...carriedContact(signed, ['mailingAddress', 'phone', 'email']) };
 }
 
+/**
+ * 席位上的管理人員在 `terms.manager` 的內容。聯絡資料（#1317）：換了人或第一次指派時才帶入，同一位時使用者改過的留著。
+ * 包租 v5 以下、轉租 v4 以下照舊只換姓名與證書字號。
+ */
+async function seatManagerContact(
+  tx: OrgTx,
+  contractId: string,
+  type: 'master_lease' | 'sublease',
+  fields: MasterLeaseContractFields | SubleaseContractFields,
+  manager: AssignedPractitioner,
+): Promise<LeaseManagerContact> {
+  const stored = fields.terms?.manager;
+  return partyContactProfileOf(type, fields) && stored?.certificateNo !== manager.certificateNo
+    ? assignedManagerContact(stored, manager, await managerContactSource(tx, contractId, type, manager.certificateNo))
+    : { ...stored, name: manager.name, certificateNo: manager.certificateNo };
+}
+
 async function refreshLeaseFamilyTerms(
   tx: OrgTx,
   contractId: string,
@@ -68,14 +86,7 @@ async function refreshLeaseFamilyTerms(
   if (!entity && !manager) return fields;
   const terms: LeaseFamilyTerms = { ...fields.terms };
   if (entity) terms[side] = { ...terms[side], entityName: entity.name, taxId: entity.taxId, ...(entity.licenseNo ? { licenseNo: entity.licenseNo } : {}) };
-  if (manager) {
-    // 聯絡資料（#1317）：換了人或第一次指派時才帶入，同一位時使用者改過的留著。包租 v5 以下、轉租 v4 以下照舊只換姓名與證書字號
-    const type = side === 'partyA' ? 'sublease' : 'master_lease';
-    terms.manager =
-      partyContactProfileOf(type, fields) && terms.manager?.certificateNo !== manager.certificateNo
-        ? assignedManagerContact(terms.manager, manager, await managerContactSource(tx, contractId, type, manager.certificateNo))
-        : { ...terms.manager, name: manager.name, certificateNo: manager.certificateNo };
-  }
+  if (manager) terms.manager = await seatManagerContact(tx, contractId, side === 'partyA' ? 'sublease' : 'master_lease', fields, manager);
   // 當事人名稱是公司的登記名稱，不是簽署人的名字（#1287）。簽署人姓名在 terms[side].signatoryName
   const partyName = entity ? (side === 'partyA' ? { landlordName: entity.name } : { tenantName: entity.name }) : {};
   return { ...fields, ...partyName, terms };
@@ -105,7 +116,7 @@ export async function refreshPracticeFields(tx: OrgTx, contract: Pick<Contract, 
 }
 
 /**
- * 委託管理與委託租賃的草稿，存著的執業人員和席位上的不是同一位時，換成席位上的人（#1665），只在記憶體換。其餘原樣回傳傳入的那一份。
+ * 委託管理、委託租賃、包租與轉租的草稿，存著的執業人員和席位上的不是同一位時，換成席位上的人（#1665、#1670），只在記憶體換。其餘原樣回傳傳入的那一份。
  * 席位屬於案件，改派只重新帶入當下那一份草稿：同案件的另一份草稿、從舊合約複製的草稿，存著的仍是前一位。#1665 之前改派的委託管理草稿也是。
  * #1665 之前改派的委託租賃草稿不換：那時改派已經換了姓名與證書字號，只留下前一位的電話與地址。證書字號相同，分不出電話是誰填的，要人工核對。
  * - 讀草稿與預覽 PDF（contracts/platform-parties.ts）：畫面與預覽印的人和簽署欄的人相同。
@@ -122,6 +133,11 @@ export async function withAssignedPractitioner<C extends Contract>(tx: OrgTx, co
     const broker = await readAssignedPractitioner(tx, contract.id, 'real_estate_broker');
     if (!broker || broker.certificateNo === contract.fields.broker.certificateNo) return contract;
     return { ...contract, fields: { ...contract.fields, broker: withPlatformBroker(contract.fields.broker, broker) } };
+  }
+  if (contract.contract_type === 'master_lease' || contract.contract_type === 'sublease') {
+    const manager = await readSeatPerson(tx, contract.id, 'rental_housing_manager');
+    if (!manager || manager.certificateNo === contract.fields.terms?.manager?.certificateNo) return contract;
+    return { ...contract, fields: { ...contract.fields, terms: { ...contract.fields.terms, manager: await seatManagerContact(tx, contract.id, contract.contract_type, contract.fields, manager) } } };
   }
   return contract;
 }

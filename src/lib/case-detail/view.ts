@@ -72,7 +72,7 @@ export interface CaseDetailMemberDocument {
 /**
  * 案件詳情的主要動作（#945）：下一步那一項合約文件的送簽、複製為新草稿與撤回。
  * 操作由文件頁同一份判斷（lib/contract-doc/actions）給出，只含案件詳情放的三種。
- * 只有主辦組織而且有寫入權限的人才帶；案件成員、viewer 與示範資料不帶，畫面不顯示任何動作。
+ * 主辦組織裡有寫入權限或撤回權限的人才帶，只有撤回權限時只放撤回（#1668）；案件成員、viewer 與示範資料不帶，畫面不顯示任何動作。
  */
 export interface CaseMainAction {
   contractId: string;
