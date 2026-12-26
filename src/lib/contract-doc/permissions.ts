@@ -5,7 +5,7 @@ import type { OrgTx } from '../pg/with-tx';
 // 所以兩個畫面對同一份合約給的操作一致。呼叫端必須先在同一個交易 bindAccessContext。
 
 export interface DocPermissions {
-  /** 能不能寫這份合約（身分與關係通過，不看案件狀態）。viewer 與沒有寫入關係的案件成員是 false。 */
+  /** 能不能寫這份合約（身分、關係與委託通過，不看案件狀態）。viewer 與沒有寫入關係的案件成員是 false。 */
   canWrite: boolean;
   /** 能不能撤回（contract.void）。委託結束之後不能寫，但仍然能撤回：放棄案件要求先撤回送簽（#1668）。 */
   canVoid: boolean;
@@ -20,7 +20,7 @@ export const isCopyClosed = ({ canWrite, canVoid }: Pick<DocPermissions, 'canWri
 
 export async function readDocPermissions(tx: OrgTx, id: string): Promise<DocPermissions> {
   const object = { type: 'contract', id } as const;
-  // 寫入權限只看身分與關係，不看案件狀態（狀態由操作區依合約狀態對照）。
+  // 寫入權限看身分、關係與委託有沒有效，不看案件狀態（狀態由操作區依合約狀態對照）。委託排在案件狀態之前檢查，所以委託結束之後不會是 state_not_allowed（#1676）
   const write = await checkAccess(tx, 'contract.draft_send', object);
   const canWrite = write.allowed || write.forbidden.reason === 'state_not_allowed';
   // 撤回用它自己的動作（和撤回 API 檢查的相同），不借用 contract.draft_send：委託結束之後只凍結送簽，不凍結撤回（mandate-freeze.ts）

@@ -18,7 +18,7 @@ import { withCaseMemberTx, type CaseMemberTx } from './member-tx';
 //
 // 回傳 `denied` 的人，呼叫端必須回「案件不存在」的 404，與別的組織的案件、不存在的案件逐位元相同（P0-02 AC1）。
 // 只差案件狀態的人（`state_not_allowed`、`case_closed_read_only`）已經通過身分與角色的檢查：decideAccess 的檢查順序是
-// 成員、動作授予、viewer 寫入、組織角色，最後才是案件狀態，所以狀態拒絕一定是動作表放行的主辦組織角色，或動作表放行的案件關係。
+// 成員、動作授予、viewer 寫入、組織角色，之後才是委託有沒有效與案件狀態（access/README.md），所以狀態拒絕一定是動作表放行的主辦組織角色，或動作表放行的案件關係。
 // 這些人看到案件的狀態不洩漏任何東西，呼叫端用 `stateBlocked` 回 409。
 
 /** 只因案件狀態被拒絕的原因碼。 */

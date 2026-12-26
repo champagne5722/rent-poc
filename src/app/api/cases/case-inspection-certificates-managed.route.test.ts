@@ -5,12 +5,18 @@ import { seedCertificateCase, type CertificateCaseSeed } from '@/lib/inspection-
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { certificateSubject, signing } from '@/lib/signing-module';
+import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as createContract } from '../contracts/route';
 import { GET as getOptions } from './[id]/inspections/[inspectionId]/certificates/[certId]/practitioner-options/route';
 import { POST as postCheck } from './[id]/inspections/[inspectionId]/certificates/[certId]/check/route';
 import { POST as postSend } from './[id]/inspections/[inspectionId]/certificates/[certId]/send/route';
+import { GET as getSignLink } from './[id]/inspections/[inspectionId]/certificates/[certId]/sign-link/route';
+import { GET as getSigning } from './[id]/inspections/[inspectionId]/certificates/[certId]/signing/route';
+import { POST as postSimulate } from './[id]/inspections/[inspectionId]/certificates/[certId]/simulate/route';
+import { POST as postVoid } from './[id]/inspections/[inspectionId]/certificates/[certId]/void/route';
+import { GET as getExternal, POST as postExternal } from './[id]/inspections/[inspectionId]/external-completion/route';
 import { POST as postGenerate } from './[id]/inspections/[inspectionId]/certificates/route';
 import { POST as postOnSite } from './[id]/inspections/[inspectionId]/on-site-confirm/route';
 
@@ -160,5 +166,62 @@ describe('租賃代管案件：業者代屋主記錄現場確認（R6）', () =>
     const seed = await seedManaged(['repair', 'rent_collection'], 'pending');
     asPractice();
     expect(await snap(await postOnSite(jsonReq('POST'), listCtx(seed.caseId, seed.recordId)))).toEqual(NOT_FOUND);
+  });
+});
+
+// 案件狀態不允許時，點交證明的撤回與簽署輔助仍然放行（案件進入結算中之後，簽署中的證明要能處理）。委託結束之後不放行（#1676）。
+describe('租賃代管案件：案件已在結算中，點交證明還在簽署中', () => {
+  async function signingInSettling(): Promise<{ seed: CertificateCaseSeed; id: string }> {
+    const seed = await seedManaged(['handover']);
+    const id = await generate(seed);
+    expect((await postSend(jsonReq('POST', { practitioner: CHEN }), certCtx(seed.caseId, seed.recordId, id))).status).toBe(200);
+    await setState(seed.caseId, 'settling');
+    asPractice();
+    return { seed, id };
+  }
+  const query = <T>(sql: string, values: unknown[]) => withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<T>(sql, values)).rows);
+  const setState = (caseId: string, state: string) => query(`UPDATE org.cases SET state = $2, state_version = state_version + 1 WHERE id = $1`, [caseId, state]);
+  async function endMandate(caseId: string): Promise<void> {
+    const rows = await query<{ id: string }>(`SELECT prerequisite_case_id AS id FROM org.case_links WHERE case_id = $1 AND kind = 'managed_under'`, [caseId]);
+    expect(rows).toHaveLength(1);
+    await setState(rows[0].id, 'terminated');
+  }
+  const stateOf = async (id: string) => (await query<{ state: string }>('SELECT state FROM org.inspection_certificates WHERE id = $1', [id]))[0].state;
+
+  it('委託有效：讀得到簽署進度，能模擬簽署，能撤回', async () => {
+    const { seed, id } = await signingInSettling();
+    const target = () => certCtx(seed.caseId, seed.recordId, id);
+    expect((await getSigning(jsonReq('GET'), target())).status).toBe(200);
+    // 模擬的簽署服務商沒有簽署連結，權限通過之後回 409
+    expect((await getSignLink(jsonReq('GET'), target())).status).toBe(409);
+    expect((await postSimulate(jsonReq('POST', { event: 'signed' }), target())).status).toBe(200);
+    expect((await postVoid(jsonReq('POST'), target())).status).toBe(200);
+    expect(await stateOf(id)).toBe('lapsed');
+  });
+
+  it('委託終止：簽署進度、簽署連結、模擬簽署與撤回都和案件不存在逐位元相同，證明不變', async () => {
+    const { seed, id } = await signingInSettling();
+    await endMandate(seed.caseId);
+    asPractice();
+    const target = () => certCtx(seed.caseId, seed.recordId, id);
+    expect(await snap(await getSigning(jsonReq('GET'), target()))).toEqual(NOT_FOUND);
+    expect(await snap(await getSignLink(jsonReq('GET'), target()))).toEqual(NOT_FOUND);
+    expect(await snap(await postSimulate(jsonReq('POST', { event: 'signed' }), target()))).toEqual(NOT_FOUND);
+    expect(await snap(await postVoid(jsonReq('POST'), target()))).toEqual(NOT_FOUND);
+    expect(await stateOf(id)).toBe('signing');
+  });
+
+  it('記錄系統外完成：委託有效時說明案件不在退租中，委託終止後和案件不存在相同', async () => {
+    const { seed } = await signingInSettling();
+    const target = () => listCtx(seed.caseId, seed.recordId);
+    const record = () => postExternal(jsonReq('POST', { completedOn: '2026-12-01', note: '雙方在現場簽了紙本' }), target());
+    const refused = await record();
+    expect({ status: refused.status, code: (await json(refused)).code }).toEqual({ status: 409, code: 'wrong_state' });
+    expect((await json(await getExternal(jsonReq('GET'), target()))).meta).toEqual({ canRecord: false, blocker: 'wrong_state' });
+
+    await endMandate(seed.caseId);
+    asPractice();
+    expect(await snap(await record())).toEqual(NOT_FOUND);
+    expect((await json(await getExternal(jsonReq('GET'), target()))).meta).toEqual({ canRecord: false, blocker: null });
   });
 });

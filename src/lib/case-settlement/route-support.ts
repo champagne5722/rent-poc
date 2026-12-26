@@ -54,7 +54,7 @@ export type CloseAccess =
  *
  * 呼叫端必須先確認呼叫者是主辦組織的人員（GET 已先過 `case.read_settlement`，它只有主辦組織的路徑）。
  * 通過但不是主辦組織的路徑（屋主，MIL-246）回 `denied`。只差案件狀態的人，decideAccess 的檢查順序
- * （成員、動作授予、viewer 寫入、組織角色，最後才是案件狀態）保證他有寫入權限，所以呼叫端先確認過主辦組織時，回 409 不洩漏任何東西。
+ * （成員、動作授予、viewer 寫入、組織角色都排在案件狀態之前，access/README.md）保證他有寫入權限，所以呼叫端先確認過主辦組織時，回 409 不洩漏任何東西。
  */
 export async function checkCloseAccess(tx: OrgTx, caseId: string): Promise<CloseAccess> {
   const access = await checkAccess(tx, 'case.close', { type: 'case', id: caseId });
