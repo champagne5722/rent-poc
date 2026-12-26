@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { CircleAlertIcon } from 'lucide-react';
 import BusyIcon from '@/components/auth/BusyIcon';
 import {
@@ -10,8 +10,10 @@ import {
   OfficialFrame,
   OfficialInvalidScreen,
   OfficialLoadingScreen,
+  OfficialRows,
   OfficialTitle,
   TOUCH_TARGET,
+  WRAP,
 } from '@/components/public-confirm/OfficialScreens';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
@@ -38,8 +40,8 @@ import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import type { ConfirmationView } from './api';
 import type { AnswerError, Review, ScreenHandlers, ScreenState } from './screen-types';
 
-// 紙本簽署的公開確認頁畫面，官方元件的版本（#1537，ADR-0121 決議 3）。簽署人從信件或簡訊的連結進來，用手機確認紙本契約是不是自己簽的，不用登入。
-// 和 ConfirmScreen.tsx（Ant Design）同一組畫面：吃同一份 ScreenState 與 ScreenHandlers，狀態轉移用 state.ts 的 confirmReducer，句子、順序與標籤同一份（screen-texts.ts）。
+// 紙本簽署的公開確認頁畫面（MIL-250 畫面段乙，spec MIL-207，ADR-0032），官方元件的版本（#1537，ADR-0121 決議 3）。簽署人從信件或簡訊的連結進來，用手機確認紙本契約是不是自己簽的，不用登入。
+// 正式頁（ConfirmPage.tsx）與展示站的原型（PrototypeFlow.tsx）用同一個畫面元件：吃同一份 ScreenState 與 ScreenHandlers（screen-types.ts），狀態轉移用 state.ts 的 confirmReducer，句子、順序與標籤在 screen-texts.ts。
 // 這個檔案只畫畫面，不呼叫 API，也不持有狀態。
 // 畫面只有五種：載入、有效、無效、送出後、錯誤。
 // 手機優先：單欄，點擊目標至少 44 px（按鈕 min-h-11，核取方塊整列，掃描檔連結）。一頁一個主角：「這是我簽的契約」是主要按鈕，另一個是次要。
@@ -55,9 +57,6 @@ const REASON_ID = 'paper-confirm-reason';
 const REASON_COUNT_ID = 'paper-confirm-reason-count';
 const ERROR_ID = 'paper-confirm-error';
 
-/** 長的公司名、姓名、地址與文件名稱在窄螢幕換行，不撐出橫向捲動。 */
-const WRAP = 'min-w-0 break-words';
-
 function ContractSummary({ view }: { view: ConfirmationView }) {
   const address = view.property_address.trim();
   const rows = [
@@ -67,26 +66,17 @@ function ContractSummary({ view }: { view: ConfirmationView }) {
     ...(address === '' ? [] : [{ key: 'address', label: CONFIRM_TEXT.addressLabel, value: address }]),
     { key: 'signed', label: CONFIRM_TEXT.signedOnLabel, value: formatSignedOn(view.signed_on) },
   ];
-  return (
-    <dl className="flex flex-col rounded-xl border text-sm">
-      {rows.map((row) => (
-        <div key={row.key} className="flex min-w-0 flex-col gap-0.5 border-b px-4 py-2.5 last:border-b-0 sm:flex-row sm:gap-4">
-          <dt className="shrink-0 text-muted-foreground sm:w-28">{row.label}</dt>
-          <dd className={WRAP}>{row.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <OfficialRows rows={rows} />;
 }
 
-function AnswerErrorAlert({ error, onReload }: { error: AnswerError; onReload: () => void }) {
+function AnswerErrorAlert({ error, onReload, reloadRef }: { error: AnswerError; onReload: () => void; reloadRef: RefObject<HTMLButtonElement | null> }) {
   return (
     <Alert variant="destructive" id={ERROR_ID}>
       <CircleAlertIcon aria-hidden />
       <AlertTitle className={WRAP}>{error.message}</AlertTitle>
       {error.kind === 'stale' && (
         <AlertDescription>
-          <Button type="button" variant="outline" className={TOUCH_TARGET} onClick={onReload}>
+          <Button ref={reloadRef} type="button" variant="outline" className={TOUCH_TARGET} onClick={onReload}>
             {FRAME_TEXT.reload}
           </Button>
         </AlertDescription>
@@ -105,6 +95,12 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
   useEffect(() => {
     if (retry) submitRef.current?.focus();
   }, [retry]);
+  // 409（版本過期）時送出鈕不是下一步：焦點移到重新整理的按鈕，同樣不掉到頁面最上面
+  const reloadRef = useRef<HTMLButtonElement>(null);
+  const stale = review.error?.kind === 'stale' ? review.error : null;
+  useEffect(() => {
+    if (stale) reloadRef.current?.focus();
+  }, [stale]);
   return (
     // 送出用原生的送出按鈕（F14）。原因欄是多行輸入，Enter 是換行，不會送出
     <form
@@ -134,13 +130,13 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
             aria-describedby={REASON_COUNT_ID}
             onChange={(event) => handlers.onReason(event.target.value)}
           />
-          {/* 字數和現行頁相同（「0 / 200」），用 aria-describedby 關聯到原因欄 */}
+          {/* 字數寫成「0 / 200」，用 aria-describedby 關聯到原因欄 */}
           <FieldDescription id={REASON_COUNT_ID} className="text-right">
             {reasonCount(review.reason)}
           </FieldDescription>
         </Field>
       )}
-      {review.error && <AnswerErrorAlert error={review.error} onReload={handlers.onReload} />}
+      {review.error && <AnswerErrorAlert error={review.error} onReload={handlers.onReload} reloadRef={reloadRef} />}
       <div className="flex flex-col gap-2">
         <Button ref={submitRef} type="submit" size="lg" className={`${TOUCH_TARGET} w-full`} disabled={review.submitting} aria-busy={review.submitting || undefined} aria-describedby={describedBy}>
           {review.submitting && <BusyIcon />}

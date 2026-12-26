@@ -13,7 +13,8 @@ import {
 } from '@/lib/proxy-requests/texts';
 import { parseContactView, parseView, type ProxyConfirmView } from './api';
 import { apiData, contactApiData, PRACTICE } from './fixtures';
-import ProxyConfirmScreen, { type ScreenHandlers, type ScreenState } from './ProxyConfirmScreen';
+import ProxyConfirmScreen from './ProxyConfirmScreen';
+import type { ScreenHandlers, ScreenState } from './screen-types';
 import {
   BACK_LABEL,
   CONFIRM_BUTTON_LABEL,
@@ -67,6 +68,9 @@ function ownMarkup(html: string): string {
   const texts = [VIEW.transcript_notice.text, VIEW.principal_notice.text, ...VIEW.notice.paragraphs, ...VIEW.statement.sentences, VIEW.statement.consent_sentence];
   return texts.reduce((rest, text) => rest.replace(escapeHtml(text), ''), html);
 }
+
+const isDisabled = (tag: string) => /\sdisabled(="")?[\s>]/.test(tag);
+const tagOf = (html: string, label: string) => buttonTag(html, escapeHtml(label));
 
 /** 找出某個按鈕的開頭標籤。按鈕的文字在標籤之後，所以從標籤的結尾往回找最近的 <button。 */
 function buttonTag(html: string, label: string): string {
@@ -133,7 +137,7 @@ describe('可確認：順序與內容', () => {
 
   it('告知不摺疊、不截斷：沒有展開鈕、details、line-clamp', () => {
     expect(html).not.toContain('<details');
-    expect(html).not.toContain('aria-expanded');
+    expect(html).not.toMatch(/aria-expanded="/);
     expect(html).not.toContain('line-clamp');
     expect(html).not.toContain('collapse');
   });
@@ -189,7 +193,7 @@ describe('可確認：順序與內容', () => {
 describe('勾選同意句：「確認」才能按', () => {
   it('同意句是一個獨立的勾選框，文字與確認文字分開', () => {
     const html = render(ready());
-    expect(html.match(/type="checkbox"/g)).toHaveLength(1);
+    expect(html.match(/role="checkbox"/g)).toHaveLength(1);
     expect(html).toContain(escapeHtml(VIEW.statement.consent_sentence));
     const confirmTextBlock = html.slice(html.indexOf('確認文字'), html.indexOf(escapeHtml(VIEW.statement.consent_sentence)));
     expect(confirmTextBlock).toContain(escapeHtml(VIEW.statement.sentences[0]));
@@ -198,20 +202,20 @@ describe('勾選同意句：「確認」才能按', () => {
 
   it('沒勾選時，「確認」不能按並說明原因，「否認」仍能按', () => {
     const html = render(ready({ consented: false }));
-    expect(buttonTag(html, CONFIRM_BUTTON_LABEL)).toContain('disabled');
-    expect(buttonTag(html, DECLINE_BUTTON_LABEL)).not.toContain('disabled');
+    expect(isDisabled(buttonTag(html, CONFIRM_BUTTON_LABEL))).toBe(true);
+    expect(isDisabled(buttonTag(html, DECLINE_BUTTON_LABEL))).toBe(false);
     expect(html).toContain(CONFIRM_GATE_HINT);
     expect(buttonTag(html, CONFIRM_BUTTON_LABEL)).toContain('aria-describedby="proxy-confirm-gate-hint"');
-    expect(html).toMatch(/<input[^>]*type="checkbox"/);
-    expect(html).not.toMatch(/<input[^>]*type="checkbox"[^>]*checked/);
+    expect(html).toContain('role="checkbox"');
+    expect(html).toContain('aria-checked="false"');
   });
 
   it('勾選後，「確認」能按，提示消失', () => {
     const html = render(ready({ consented: true }));
-    expect(buttonTag(html, CONFIRM_BUTTON_LABEL)).not.toContain('disabled');
-    expect(buttonTag(html, DECLINE_BUTTON_LABEL)).not.toContain('disabled');
+    expect(isDisabled(buttonTag(html, CONFIRM_BUTTON_LABEL))).toBe(false);
+    expect(isDisabled(buttonTag(html, DECLINE_BUTTON_LABEL))).toBe(false);
     expect(html).not.toContain(CONFIRM_GATE_HINT);
-    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked/);
+    expect(html).toContain('aria-checked="true"');
   });
 
   it('兩個按鈕的文字固定', () => {
@@ -219,11 +223,12 @@ describe('勾選同意句：「確認」才能按', () => {
     expect(DECLINE_BUTTON_LABEL).toBe('否認');
   });
 
-  it('送出確認中：按鈕轉圈，勾選框與「否認」鎖住', () => {
+  it('送出確認中：按鈕轉圈而且停用，勾選框與「否認」鎖住', () => {
     const html = render(ready({ consented: true, submitting: true }));
-    expect(html).toContain('ant-btn-loading');
-    expect(buttonTag(html, DECLINE_BUTTON_LABEL)).toContain('disabled');
-    expect(html).toMatch(/<input[^>]*disabled[^>]*type="checkbox"/);
+    expect(html).toContain('aria-busy="true"');
+    expect(isDisabled(buttonTag(html, CONFIRM_BUTTON_LABEL))).toBe(true);
+    expect(isDisabled(buttonTag(html, DECLINE_BUTTON_LABEL))).toBe(true);
+    expect(isDisabled(tagOf(html, VIEW.statement.consent_sentence))).toBe(true);
   });
 });
 
@@ -238,8 +243,8 @@ describe('否認：頁面內的第二步', () => {
   });
 
   it('第二步不需要勾選，也沒有「確認」按鈕與同意句', () => {
-    expect(buttonTag(second, SUBMIT_DECLINE_LABEL)).not.toContain('disabled');
-    expect(second).not.toContain('type="checkbox"');
+    expect(isDisabled(buttonTag(second, SUBMIT_DECLINE_LABEL))).toBe(false);
+    expect(second).not.toContain('role="checkbox"');
     expect(second).not.toContain(`>${CONFIRM_BUTTON_LABEL}<`);
     expect(second).not.toContain(CONFIRM_GATE_HINT);
   });
@@ -248,10 +253,11 @@ describe('否認：頁面內的第二步', () => {
     expect(second).toMatch(/<h2[^>]*tabindex="-1"[^>]*>再確認一次/);
   });
 
-  it('送出中：「回上一步」鎖住，送出鈕轉圈', () => {
+  it('送出中：「回上一步」鎖住，送出鈕轉圈而且停用', () => {
     const html = render(ready({ step: 'decline', submitting: true }));
-    expect(buttonTag(html, BACK_LABEL)).toContain('disabled');
-    expect(html).toContain('ant-btn-loading');
+    expect(isDisabled(buttonTag(html, BACK_LABEL))).toBe(true);
+    expect(isDisabled(buttonTag(html, SUBMIT_DECLINE_LABEL))).toBe(true);
+    expect(html).toContain('aria-busy="true"');
   });
 
   it('三份告知與確認文字在第二步仍然顯示', () => {
@@ -303,7 +309,7 @@ describe('版本過期（409）之後', () => {
     const html = render(ready({ updated: true }));
     expect(html).toContain(UPDATED_MESSAGE);
     expect(html).toContain('role="alert"');
-    expect(buttonTag(html, CONFIRM_BUTTON_LABEL)).toContain('disabled');
+    expect(isDisabled(buttonTag(html, CONFIRM_BUTTON_LABEL))).toBe(true);
   });
 
   it('一般的畫面沒有這個提示', () => {
@@ -316,20 +322,20 @@ describe('暫時失敗：連結仍然有效，能再按一次', () => {
     const html = render(ready({ consented: true, error: { message: PROXY_DRAFT_INVALID_MESSAGE } }));
     expect(html).toContain(escapeHtml(PROXY_DRAFT_INVALID_MESSAGE));
     expect(html).toContain('role="alert"');
-    expect(buttonTag(html, CONFIRM_BUTTON_LABEL)).not.toContain('disabled');
+    expect(isDisabled(buttonTag(html, CONFIRM_BUTTON_LABEL))).toBe(false);
     expect(html).not.toContain('連結無法使用');
   });
 
   it('503：顯示 API 的固定訊息，「確認」仍然能按', () => {
     const html = render(ready({ consented: true, error: { message: PROXY_STORE_UNAVAILABLE_MESSAGE } }));
     expect(html).toContain(PROXY_STORE_UNAVAILABLE_MESSAGE);
-    expect(buttonTag(html, CONFIRM_BUTTON_LABEL)).not.toContain('disabled');
+    expect(isDisabled(buttonTag(html, CONFIRM_BUTTON_LABEL))).toBe(false);
   });
 
   it('否認的第二步失敗：訊息在第二步，送出鈕仍然能按', () => {
     const html = render(ready({ step: 'decline', error: { message: '請稍後再按一次' } }));
     expect(html).toContain('請稍後再按一次');
-    expect(buttonTag(html, SUBMIT_DECLINE_LABEL)).not.toContain('disabled');
+    expect(isDisabled(buttonTag(html, SUBMIT_DECLINE_LABEL))).toBe(false);
   });
 
   it('載入失敗：不說是連結的問題，提供重新整理', () => {
@@ -342,7 +348,7 @@ describe('暫時失敗：連結仍然有效，能再按一次', () => {
 
 describe('原始碼的守門', () => {
   const dir = __dirname;
-  const files = ['ProxyConfirmScreen.tsx', 'ProxyConfirmPage.tsx', 'api.ts', 'state.ts', 'texts.ts', '../../app/proxy-confirm/[code]/page.tsx'];
+  const files = ['ProxyConfirmScreen.tsx', 'ProxyContactFields.tsx', 'screen-types.ts', 'ProxyConfirmPage.tsx', 'api.ts', 'state.ts', 'texts.ts', '../../app/proxy-confirm/[code]/page.tsx'];
   const sources = files.map((file) => ({ file, text: readFileSync(join(dir, file), 'utf8') }));
   const code = (text: string) => text.split('\n').filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join('\n');
 
@@ -351,7 +357,6 @@ describe('原始碼的守門', () => {
       expect(code(text), file).not.toMatch(/style=\{/);
       expect(code(text), file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     }
-    expect(readFileSync(join(dir, 'ProxyConfirmScreen.module.css'), 'utf8')).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
   it('不載入第三方資源，也不放追蹤', () => {
@@ -438,14 +443,14 @@ describe('屋主填三項（MIL-265）', () => {
     for (const label of ['戶籍地址', '通訊地址', '聯絡電話']) expect(html).toContain(label);
     expect(html).toContain('我已讀完上方的告知，同意');
     expect(html).toContain('勾選上面的同意句後，才能按「送出」');
-    expect(buttonTag(html, '送出')).toContain('disabled');
+    expect(isDisabled(buttonTag(html, '送出'))).toBe(true);
     expect(html).not.toContain('>確認<');
     expect(html).not.toContain('>否認<');
   });
 
   it('補填頁：勾選之後送出鈕能按，也沒有提示', () => {
     const html = render(contactState({ consented: true }));
-    expect(buttonTag(html, '送出')).not.toContain('disabled');
+    expect(isDisabled(buttonTag(html, '送出'))).toBe(false);
     expect(html).not.toContain('勾選上面的同意句後');
   });
 
@@ -464,5 +469,115 @@ describe('屋主填三項（MIL-265）', () => {
 
   it('補填完成的畫面', () => {
     expect(render({ phase: 'done', outcome: 'filled' })).toContain('已記錄你的聯絡資料');
+  });
+});
+
+describe('官方元件版的畫面（#1537）', () => {
+  const html = render(ready({ consented: true }));
+
+  it('告知全文的換行原樣保留：既有告知用 whitespace-pre-line，長字換行', () => {
+    expect(html).toMatch(/<p[^>]*whitespace-pre-line[^>]*>/);
+    expect(html).toContain(escapeHtml(VIEW.transcript_notice.text));
+    expect(html).toMatch(/<p[^>]*break-words/);
+  });
+
+  it('標題層級：h1 是頁面標題，區段是 h2，每份告知的標題是 h3', () => {
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html.match(/<h3/g)).toHaveLength(3);
+  });
+
+  it('整列可點的核取方塊：同意句整列是標籤，至少 44 px 高，名稱用 aria-labelledby 指到句子', () => {
+    expect(html).toMatch(/<label[^>]*min-h-11/);
+    expect(html).toMatch(/<button[^>]*role="checkbox"[^>]*aria-labelledby="proxy-confirm-consent-title"/);
+    expect(html).toContain('id="proxy-confirm-consent-title"');
+  });
+
+  it('按鈕至少 44 px 高，確認是主要按鈕、否認是次要按鈕', () => {
+    expect(tagOf(html, CONFIRM_BUTTON_LABEL)).toMatch(/\bmin-h-11\b/);
+    expect(tagOf(html, CONFIRM_BUTTON_LABEL)).toContain('data-variant="default"');
+    expect(tagOf(html, DECLINE_BUTTON_LABEL)).toContain('data-variant="outline"');
+  });
+
+  it('三個聯絡欄位：標籤、必填、提示、autocomplete、type、inputMode 照 mandator-contact-labels 的寫法；提示用 aria-describedby 關聯', () => {
+    const phone = html.match(/<input[^>]*id="proxy-contact-phone"[^>]*>/)?.[0] ?? '';
+    expect(phone).toContain('type="tel"');
+    expect(phone).toMatch(/inputMode="tel"/);
+    expect(phone).toContain('autoComplete="tel"');
+    expect(phone).toContain('aria-required="true"');
+    expect(phone).toContain('aria-describedby="proxy-contact-hint-phone"');
+    expect(html).toContain('id="proxy-contact-hint-phone"');
+    const address = html.match(/<textarea[^>]*id="proxy-contact-registeredAddress"[^>]*>/)?.[0] ?? '';
+    expect(address).toContain('autoComplete="street-address"');
+    expect(address).toContain('aria-required="true"');
+    expect(html.match(/for="proxy-contact-(registeredAddress|mailingAddress|phone)"/g)).toHaveLength(3);
+  });
+
+  it('欄位錯誤：用 aria-describedby 關聯、aria-invalid、role=alert，提示仍在', () => {
+    const bad = render(ready({ contactErrors: { phone: '聯絡電話格式有誤' } }));
+    const phone = bad.match(/<input[^>]*id="proxy-contact-phone"[^>]*>/)?.[0] ?? '';
+    expect(phone).toContain('aria-invalid="true"');
+    expect(phone).toMatch(/aria-describedby="proxy-contact-error-phone proxy-contact-hint-phone"/);
+    expect(bad).toMatch(/<div[^>]*id="proxy-contact-error-phone"[^>]*role="alert"|<div[^>]*role="alert"[^>]*id="proxy-contact-error-phone"/);
+  });
+
+  it('三個聯絡欄位都有 name（前端指引 F2），放在官方的 FieldGroup 裡，欄位之間 gap-6', () => {
+    for (const key of ['registeredAddress', 'mailingAddress', 'phone']) expect(html).toMatch(new RegExp(`<(input|textarea)[^>]*name="${key}"`));
+    const group = html.match(/<div[^>]*data-slot="field-group"[^>]*>/)?.[0] ?? '';
+    expect(group).toMatch(/\bgap-6\b/);
+    expect(html.indexOf('data-slot="field-group"')).toBeLessThan(html.indexOf('id="proxy-contact-registeredAddress"'));
+  });
+
+  // 送出用原生的送出按鈕（前端指引 F14）。在手機欄位按 Enter 只觸發表單的主要送出，不觸發「否認」或「回上一步」。
+  const formOf = (page: string) => page.slice(page.indexOf('<form'), page.indexOf('</form>'));
+  const typeOf = (tag: string) => tag.match(/\stype="(\w+)"/)?.[1];
+
+  it('確認：三個欄位、同意句與兩個按鈕在同一個表單，「確認」是送出鈕，「否認」明寫 type=button', () => {
+    const form = formOf(html);
+    expect(html.match(/<form/g)).toHaveLength(1);
+    for (const key of ['registeredAddress', 'mailingAddress', 'phone']) expect(form).toContain(`id="proxy-contact-${key}"`);
+    expect(form).toContain('role="checkbox"');
+    expect(typeOf(buttonTag(form, CONFIRM_BUTTON_LABEL))).toBe('submit');
+    expect(typeOf(buttonTag(form, DECLINE_BUTTON_LABEL))).toBe('button');
+    expect(typeOf(html.match(/<button[^>]*role="checkbox"[^>]*>/)?.[0] ?? '')).toBe('button');
+    expect(html.match(/type="submit"/g)).toHaveLength(1);
+  });
+
+  it('否認的第二步：送出鈕是送出鈕，「回上一步」明寫 type=button', () => {
+    const form = formOf(render(ready({ step: 'decline' })));
+    expect(typeOf(buttonTag(form, SUBMIT_DECLINE_LABEL))).toBe('submit');
+    expect(typeOf(buttonTag(form, BACK_LABEL))).toBe('button');
+  });
+
+  it('住宅包租申請：沒有聯絡欄位，確認鈕仍在表單裡', () => {
+    const paragraphs = proxyNoticeParagraphsFor(PRACTICE, PROXY_NOTICE_VERSION, 'master_lease');
+    const other = render(ready({ consented: true, view: { ...VIEW, kind: 'master_lease', notice: { ...VIEW.notice, paragraphs } } }));
+    expect(typeOf(buttonTag(formOf(other), CONFIRM_BUTTON_LABEL))).toBe('submit');
+  });
+
+  it('補填頁：欄位、同意句與「送出」在同一個表單，「送出」是送出鈕', () => {
+    const state: ScreenState = {
+      phase: 'contact',
+      view: parseContactView(contactApiData())!,
+      contact: { registeredAddress: '', mailingAddress: '', phone: '' },
+      contactErrors: {},
+      consented: true,
+      submitting: false,
+      error: null,
+      updated: false,
+    };
+    const page = render(state);
+    const form = formOf(page);
+    expect(page.match(/<form/g)).toHaveLength(1);
+    expect(form).toContain('id="proxy-contact-phone"');
+    expect(form).toContain('role="checkbox"');
+    expect(typeOf(buttonTag(form, '送出'))).toBe('submit');
+  });
+
+  it('三個頁面共用官方外殼；不引用 antd、舊的基礎元件與舊樣式檔', () => {
+    for (const file of ['ProxyConfirmScreen.tsx', 'ProxyContactFields.tsx']) {
+      const text = readFileSync(join(__dirname, file), 'utf8');
+      expect(text, file).not.toMatch(/from '(antd|@ant-design[^']*)'|\.module\.css|PublicScreens'|reui\/ui\//);
+      expect(text, file).toContain('official/ui/');
+    }
   });
 });

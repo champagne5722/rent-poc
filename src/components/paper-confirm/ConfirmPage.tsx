@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useReducer, useRef } from 'react';
-import { loadConfirmation, submitAnswer, type Answer } from './api';
-import ConfirmScreen, { type ScreenHandlers } from './ConfirmScreen';
+import { loadConfirmation, scanPath, submitAnswer, type Answer } from './api';
+import OfficialConfirmScreen from './OfficialConfirmScreen';
+import type { ScreenHandlers } from './screen-types';
 import { confirmReducer, initialState } from './state';
 
 // 紙本簽署的公開確認頁（MIL-250 畫面段乙，驗收 6 到 10）。網址是 /confirm/<碼>，對方沒有帳號，也不必登入。
@@ -44,5 +45,5 @@ export default function ConfirmPage({ code }: { code: string }) {
     },
   };
 
-  return <ConfirmScreen code={code} state={state} handlers={handlers} />;
+  return <OfficialConfirmScreen scanHref={scanPath(code)} state={state} handlers={handlers} />;
 }

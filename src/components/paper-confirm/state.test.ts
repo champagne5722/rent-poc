@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { parseView, type ConfirmationView } from './api';
-import type { ScreenState } from './ConfirmScreen';
+import type { ScreenState } from './screen-types';
 import { confirmReducer, initialState, type ConfirmAction } from './state';
 
 // 確認頁的狀態轉移（MIL-250 畫面段乙）。
