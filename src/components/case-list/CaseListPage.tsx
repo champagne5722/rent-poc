@@ -38,7 +38,6 @@ export default function CaseListPage({ rows = [], canCreate, status, forbidden =
       heading={CASE_LIST_HEADING}
       sidebar={sidebar}
       parent={home}
-      views={[]}
       tables={caseTables(rows, hrefOf)}
       status={status === 'loading' ? { kind: 'loading' } : status === 'error' ? { kind: 'error', text: CASE_LIST_ERROR_TEXT, retry: { label: '重新載入', href: '/cases' } } : undefined}
       notice={forbidden ? CASE_LIST_FORBIDDEN : undefined}

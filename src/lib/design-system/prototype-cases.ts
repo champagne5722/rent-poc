@@ -111,7 +111,7 @@ const situationHref = (id: Situation) => (id === 'normal' ? CASES_PROTOTYPE_HREF
 
 /** 側欄選到的項目（預設是「案件」）連到原型自己，不跳到正式頁。 */
 export function prototypeShell(selected = 'cases') {
-  const preview = { ...demoShellView().previews[0], selected };
+  const preview = { ...demoShellView().data, selected };
   const href = (item: { href?: string }) => (selected === 'cases' ? CASES_PROTOTYPE_HREF : prototypeHref(item.href ?? ''));
   const groups = preview.menu.groups.map((group) => ({ ...group, items: group.items.map((item) => (item.key === selected ? { ...item, href: href(item) } : item)) }));
   return { ...preview, menu: { ...preview.menu, groups } };

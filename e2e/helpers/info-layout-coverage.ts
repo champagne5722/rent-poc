@@ -6,7 +6,6 @@ export type InfoLayoutCoverage = Record<string, { spec: string; marker: string }
 
 export const INFO_LAYOUT_COVERAGE: InfoLayoutCoverage = {
   '/desk/co-owner-consents/[id]': { spec: 'e2e/flows/design-system-info.e2e.ts', marker: '/desk/co-owner-consents/[id]' },
-  '/settings/design-system/templates/info': { spec: 'e2e/flows/design-system-reui.e2e.ts', marker: 'templates/info' },
 };
 
 type RegistryEntry = { route: string; template: string; status: string };

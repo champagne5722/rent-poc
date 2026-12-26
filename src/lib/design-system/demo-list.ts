@@ -1,16 +1,17 @@
-import type { ListTemplateProps } from '@/components/reui/templates/ListTemplate';
+import type { DashboardListTemplateProps } from '@/components/reui/templates/DashboardListTemplate';
 import type { ListColumn, ListTableData, ListTableRow } from '@/components/reui/templates/list-table';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
-import { isSigningStatus, type ContractStatus } from '@/lib/types';
-import { COMPOSITION_CRUMB } from './demo-shell';
+import type { ContractStatus } from '@/lib/types';
 import { demoStateOf } from './demo-state';
 
 // 資料列表的示範資料（#1222）：租賃管理業者的合約與應收款項。固定的內容與日期，不讀資料庫。
-// 版型示範（templates/list 的 ReUI 版）與應用組合（compositions/list）用同一份。狀態的名稱與顏色取自狀態呈現表，不另寫。
+// 狀態的名稱與顏色取自狀態呈現表，不另寫。
 
 export const LIST_COMPOSITION_HREF = `${DESIGN_SYSTEM_HREF}/compositions/list`;
-const DETAIL_HREF = `${DESIGN_SYSTEM_HREF}/templates/info`;
+/** 每一列打開案件詳情的原型，「建立合約」打開新增案件的原型。 */
+const DETAIL_HREF = `${DESIGN_SYSTEM_HREF}/prototypes/cases/case-1`;
+const CREATE_HREF = `${DESIGN_SYSTEM_HREF}/prototypes/cases/new`;
 
 const LEASE = '租賃合約';
 const MANAGEMENT = '委託管理合約';
@@ -87,16 +88,6 @@ const contractTable = (id: string, label: string, rows: readonly ListTableRow[],
   sort: { key: 'updatedOn', direction: 'desc' },
 });
 
-/** 版型示範的三個檢視分頁：全部、簽署中、待審核（沒有資料）。 */
-export function contractTables(): ListTableData[] {
-  const rows = CONTRACTS.map(contractRow);
-  return [
-    contractTable('all', '全部', rows, NO_CONTRACT),
-    contractTable('signing', '簽署中', rows.filter((_, i) => isSigningStatus(CONTRACTS[i][3])), '沒有等待簽署的合約。到草稿選一份合約送簽。'),
-    contractTable('review', '待審核', [], '沒有等待審核的合約。草稿填完並送審後，再回來審核。'),
-  ];
-}
-
 // ---- 應收款項：10 份合約，各 20 期 ----
 
 type PeriodState = 'unpaid' | 'partial' | 'paid' | 'overdue' | 'cancelled';
@@ -162,16 +153,15 @@ function hrefWith(params: DemoListParams, change: Readonly<Record<string, string
   return query ? `${LIST_COMPOSITION_HREF}?${query}` : LIST_COMPOSITION_HREF;
 }
 
-/** 表格上方的標題與一行說明（ReUI 版，照官方 Tasks 範例）。 */
+/** 表格上方的標題與一行說明（照官方 Tasks 範例）。 */
 export const LIST_HEADING = { title: '合約與應收款項', description: '查看每份合約簽到哪一步，以及哪些款項還沒入帳。' };
 
-/** selectable：一律可勾選多筆，不看網址（ReUI 版照官方範例，每一列都有勾選框）。 */
-export function demoListComposition({ params, selectable = false }: { params: DemoListParams; selectable?: boolean }): ListTemplateProps {
+/** 應用組合「資料列表」：合約與應收款項兩張表，每一列都有勾選框（照官方範例）。 */
+export function demoListComposition({ params }: { params: DemoListParams }): Pick<DashboardListTemplateProps, 'title' | 'action' | 'filterLabel' | 'tables' | 'selection' | 'status'> {
   const state = demoStateOf(params.state);
-  const multi = selectable || params.select === 'multi';
   const empty = state === 'empty';
   const [updatedOn, ...rest] = [...CONTRACT_COLUMNS].reverse();
-  // 應用組合的 ReUI 版（照官方 Tasks 範例的資料表）預設只顯示放得下的欄位，其他從「顯示欄位」打開（#1222）。
+  // 照官方 Tasks 範例的資料表，預設只顯示放得下的欄位，其他從「顯示欄位」打開（#1222）。
   // 1280 寬時表格有 974px。每一列前後多了勾選框與「⋯」，欄位全開放不下，1280 與 1440 寬由渲染後量測把關。
   //   對象可以用搜尋找（搜尋框查物件與對象）。
   //   合約類型可以用篩選，等待天數只有簽署中的合約有值，這兩欄原本就不顯示。
@@ -181,19 +171,10 @@ export function demoListComposition({ params, selectable = false }: { params: De
   const receivables = { ...allReceivables, columns: allReceivables.columns.map((c) => (c.key === 'period' ? { ...c, hidden: true } : c)) };
   return {
     title: '資料列表',
-    crumb: COMPOSITION_CRUMB,
-    action: { label: '建立合約', href: `${DETAIL_HREF}?mode=guided` },
+    action: { label: '建立合約', href: CREATE_HREF },
     filterLabel: '搜尋與篩選',
-    views: [],
     tables: [contractTable('contracts', '合約', empty ? [] : CONTRACTS.map(contractRow), NO_CONTRACT, columns), receivables],
-    modes: {
-      label: '勾選方式',
-      options: [
-        { label: '一般', href: hrefWith(params, { select: null }), current: !multi },
-        { label: '可勾選多筆', href: hrefWith(params, { select: 'multi' }), current: multi },
-      ],
-    },
-    selection: multi ? { actions: [{ id: 'download', label: '下載', doneText: '這是示範，沒有真的下載。' }, { id: 'assign', label: '指派執業人員', doneText: '這是示範，沒有真的指派。' }] } : undefined,
+    selection: { actions: [{ id: 'download', label: '下載', doneText: '這是示範，沒有真的下載。' }, { id: 'assign', label: '指派執業人員', doneText: '這是示範，沒有真的指派。' }] },
     status: state === 'loading' ? { kind: 'loading' } : state === 'error' ? { kind: 'error', text: '資料讀取失敗。請重新載入，仍然讀不到時請聯絡管理員。', retry: { label: '重新載入', href: hrefWith(params, { state: null }) } } : undefined,
   };
 }

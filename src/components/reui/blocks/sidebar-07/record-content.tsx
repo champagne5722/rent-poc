@@ -4,7 +4,6 @@
 // 載入中、讀取失敗、沒有資料三種狀態：內容換成骨架、Alert、Empty。
 import { CircleAlert } from "lucide-react"
 
-import type { ShellPreviewData } from "@/components/reui/showcase/ShellPreview"
 import { Alert, AlertDescription } from "@/components/reui/official/ui/alert"
 import { Button } from "@/components/reui/official/ui/button"
 import {
@@ -21,6 +20,7 @@ import {
 import { Skeleton } from "@/components/reui/official/ui/skeleton"
 
 import { StatusTag } from "../tasks/status-tag"
+import type { ShellPreviewData } from "./shell-data"
 
 function Facts({
   facts,

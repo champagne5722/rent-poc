@@ -1,11 +1,11 @@
-// 部署後驗收的設計系統展示站（#1132）：判定規則、流程（只切換尺寸、不寫入、不存截圖），以及「驗收腳本的字串對得上畫面的字串」。
+// 部署後驗收的設計系統展示站（#1132）：判定規則、流程（只看不按、不寫入、不存截圖），以及「驗收腳本的字串對得上畫面的字串」。
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, STANDALONE_HEADING, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openSwitchPage, pageProblems, readThemeTokens, switchBackToLinear, switchLinkInteractive, switchTheme, standaloneProblems, visitPage } from './demo-acceptance-design-system.mjs';
+import { FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, STANDALONE_HEADING, expectedFromCss, loadOfficialExpected, measureDetail, measureInBrowser, sameColor,
+  measureProblems, pageProblems, readThemeTokens, standaloneProblems, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -24,8 +24,10 @@ test('pageProblems 反例：被導向登入頁時失敗', () => {
   assert.ok(pageProblems({ ...GOOD, finalPath: '/login' }).some((p) => /導向登入/.test(p)));
 });
 
-test('pageProblems 反例：沒有 ReUI 主題時失敗', () => {
-  assert.ok(pageProblems({ ...GOOD, hasTheme: false }).some((p) => /ReUI 主題/.test(p)));
+test('pageProblems 反例：沒有官方外觀的主題時失敗；還沒換成官方外觀的設定頁不檢查這一項，其他照查', () => {
+  assert.ok(pageProblems({ ...GOOD, hasTheme: false }).some((p) => /官方外觀的主題/.test(p)));
+  assert.deepEqual(pageProblems({ ...GOOD, hasTheme: false, legacy: true }), []);
+  assert.equal(pageProblems({ ...GOOD, hasTheme: false, legacy: true, status: 500, hasHeading: false, bodyText: FORBIDDEN_TEXTS[0] }).length, 3);
 });
 
 test('pageProblems 反例：沒有 h1 也沒有麵包屑時失敗', () => {
@@ -37,22 +39,16 @@ test('pageProblems 反例：畫面是沒有權限的提示時失敗', () => {
 });
 
 // ---- 流程用的假頁面 ----
-function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null, unhydratedClicks = 0, initialCookie = null } = {}) {
+function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null } = {}) {
   const log = [];
   let current = '/';
-  let cookie = initialCookie;
-  let clicks = 0;
   const locator = (selector) => ({
     count: async () => (selector.includes('data-theme') ? (theme ? 1 : 0) : heading ? 1 : 0),
     first: () => ({ waitFor: async () => { if (selector.includes('data-theme') ? !theme : !heading) throw new Error('timeout'); } }),
     innerText: async () => text,
   });
-  // 頁面還沒 hydrate 時點連結，只會照 href 換網址，onClick 沒有執行，cookie 不會寫入（ThemeSwitch.tsx 的 onClick 才寫 cookie）
-  const link = (name) => ({ click: async () => { log.push(`click:${name}`); clicks += 1; if (clicks > unhydratedClicks) cookie = name.endsWith(UI.reui) ? 'reui' : 'linear'; } });
   return {
     log,
-    context: () => ({ cookies: async () => (cookie ? [{ name: COOKIE_NAME, value: cookie }] : []) }),
-    waitForFunction: async (_fn, arg) => { log.push(`waitForFunction:${arg.nav}>${arg.label}`); },
     goto: async (path) => {
       log.push(`goto:${path}`);
       current = redirectTo ?? path;
@@ -60,46 +56,23 @@ function fakePage({ theme = true, heading = true, text = '設計系統', status 
     },
     url: () => `https://demo.example${current}`,
     locator,
-    getByRole: (role, { name }) => (role === 'navigation' ? { getByRole: (_r, o) => link(`${name}>${o.name}`) } : link(name)),
-    waitForURL: async () => {},
+    getByRole: (_role, { name }) => ({ click: async () => { log.push(`click:${name}`); } }),
     evaluate: async () => measured,
     setDefaultTimeout: () => {},
   };
 }
 
-// ---- 只看展示站：除了切換尺寸，不按任何會寫入的動作 ----
+// ---- 只看展示站：不按任何東西 ----
 test('visitPage：只開頁面，不點任何東西、不填表', async () => {
   const page = fakePage();
   await visitPage(page, PAGES[0], {});
   assert.deepEqual(page.log.filter((l) => l.startsWith('click:') || l.startsWith('fill')), []);
 });
 
-test('switchTheme：只點尺寸切換的連結，不點其他東西', async () => {
-  const toReui = fakePage({ theme: true });
-  await switchTheme(toReui, 'reui');
-  const toLinear = fakePage({ theme: false });
-  await switchTheme(toLinear, 'linear');
-  assert.deepEqual(toReui.log.filter((l) => l.startsWith('click:')), [`click:${UI.switchNav}>${UI.reui}`]);
-  assert.deepEqual(toLinear.log.filter((l) => l.startsWith('click:')), [`click:${UI.switchNav}>${UI.linear}`]);
-});
-
-test('openSwitchPage：不帶參數開設計變數；被導向登入頁時失敗', async () => {
-  const page = fakePage();
-  await openSwitchPage(page);
-  assert.deepEqual(page.log, ['goto:/settings/design-system/tokens']);
-  await assert.rejects(openSwitchPage(fakePage({ redirectTo: '/login' })), /導向登入/);
-  await assert.rejects(openSwitchPage(fakePage({ status: 500 })), /回應 500/);
-});
-
-test('switchTheme 反例：切到 ReUI 後沒有 ReUI 主題時失敗；切回 Linear 後還有 ReUI 主題時失敗', async () => {
-  await assert.rejects(switchTheme(fakePage({ theme: false }), 'reui'), /ReUI/);
-  await assert.rejects(switchTheme(fakePage({ theme: true }), 'linear'), /Linear/);
-});
-
 test('visitPage 反例：每一種不通過的情況都丟出說明', async () => {
   await assert.rejects(visitPage(fakePage({ status: 403 }), PAGES[0], {}), /回應 403/);
   await assert.rejects(visitPage(fakePage({ redirectTo: '/login' }), PAGES[0], {}), /導向登入/);
-  await assert.rejects(visitPage(fakePage({ theme: false }), PAGES[0], {}), /ReUI 主題/);
+  await assert.rejects(visitPage(fakePage({ theme: false }), PAGES[0], {}), /官方外觀的主題/);
   await assert.rejects(visitPage(fakePage({ heading: false }), PAGES[0], {}), /h1 或麵包屑/);
   await assert.rejects(visitPage(fakePage({ text: FORBIDDEN_TEXTS[0] }), PAGES[0], {}), /沒有權限/);
 });
@@ -118,11 +91,11 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 17);
+  assert.equal(PAGES.length, 11);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
-// ---- 上線後量到的值：預期值從 theme-reui.css 讀 ----
+// ---- 上線後量到的值：預期值從 theme-reui.css 疊上 theme-official.css 讀 ----
 const CSS = `/* 註解 --shell-header-height: 99px; */
 :root:has([data-theme='reui']) {
   --text-xl: 20px;
@@ -140,19 +113,22 @@ const CSS = `/* 註解 --shell-header-height: 99px; */
 const EXPECTED = { headerHeight: 56, titleSize: 20, titleWeight: 600, bodySize: 14, buttonHeight: 36, color: '#1d1d1f' };
 const GOOD_M = { headerHeight: 56, title: { inHeader: true, size: 20, weight: 600 }, bodySize: 14, bodyColor: 'rgb(29, 29, 31)', buttons: [36, 36] };
 
-test('readThemeTokens 與 expectedFromCss：只讀第一個區塊、略過註解、解開 var() 參照', () => {
-  assert.equal(readThemeTokens(CSS)['--shell-header-height'], '56px');
-  assert.deepEqual(expectedFromCss(CSS), EXPECTED);
-  assert.throws(() => expectedFromCss('body {}'), /找不到/);
-  assert.throws(() => expectedFromCss(CSS.replace('#1D1D1F', 'red')), /--foreground/);
+/** 官方外觀的樣式檔疊在上面，沒有寫的代號沿用底下那份。 */
+const OFFICIAL_CSS = `:root:has([data-official]) {
+  --control-height: 36px;
+}`;
+
+test('readThemeTokens 與 expectedFromCss：只讀第一個區塊、略過註解、解開 var() 參照，官方的值疊在上面', () => {
+  assert.equal(readThemeTokens(CSS, OFFICIAL_CSS)['--shell-header-height'], '56px');
+  assert.deepEqual(expectedFromCss(CSS, OFFICIAL_CSS), EXPECTED);
+  assert.equal(expectedFromCss(CSS, OFFICIAL_CSS.replace('36px', '2rem')).buttonHeight, 32);
+  assert.throws(() => expectedFromCss('body {}', OFFICIAL_CSS), /找不到/);
+  assert.throws(() => expectedFromCss(CSS, 'body {}'), /找不到/);
+  assert.throws(() => expectedFromCss(CSS.replace('#1D1D1F', 'red'), OFFICIAL_CSS), /--foreground/);
 });
 
-test('預期值取自 repo 的 theme-reui.css，不另抄：頁首 56、標題 20／600、內文 14、按鈕 36、文字色 #1d1d1f', () => {
-  assert.deepEqual(loadExpected(), EXPECTED);
-});
-
-test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（沒有抄死的數字）', () => {
-  const changed = expectedFromCss(CSS.replace('--shell-header-height: 56px', '--shell-header-height: 64px').replace('#1D1D1F', '#000000'));
+test('預期值跟著樣式檔走：CSS 的值改了，預期值也改（沒有抄死的數字）', () => {
+  const changed = expectedFromCss(CSS.replace('--shell-header-height: 56px', '--shell-header-height: 64px').replace('#1D1D1F', '#000000'), OFFICIAL_CSS);
   assert.equal(changed.headerHeight, 64);
   assert.equal(changed.color, '#000000');
 });
@@ -165,7 +141,7 @@ test('官方外框的 9 頁（#1222、#1353、#1354、#1536、#1633）：預期�
   assert.deepEqual(measureProblems(good, official), []);
   // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）
   assert.deepEqual(measureProblems({ ...good, bodyColor: 'lab(2.75381 0 0)' }, official), []);
-  assert.equal(measureProblems(GOOD_M, official).length, 4, '展示站其他頁的值套在官方外框的頁上，除了內文字級（14px）與標題字重（600）兩者相同，其餘每一項都要報錯');
+  assert.equal(measureProblems(GOOD_M, official).length, 4, '舊尺寸的值套在官方外框的頁上，除了內文字級（14px）與標題字重（600）兩者相同，其餘每一項都要報錯');
 });
 
 test('官方外框的頁：頁首與根節點的標記和原始碼一致', () => {
@@ -281,25 +257,6 @@ function sourceFiles(dir, out = []) {
 }
 const SOURCE = sourceFiles(join(ROOT, 'src')).map((p) => readFileSync(p, 'utf8')).join('\n');
 
-for (const [name, text] of Object.entries(UI)) {
-  test(`畫面字串：UI.${name}「${text}」出現在應用程式的原始檔`, () => {
-    assert.ok(SOURCE.includes(text), `src 裡找不到「${text}」，畫面可能改字了：同步改 scripts/ci/demo-acceptance-design-system.mjs 的 UI.${name}`);
-  });
-}
-
-test('畫面字串：切換鈕的字在 ThemeSwitch.tsx（不只是別處剛好有同樣的字）', () => {
-  const source = readFileSync(join(ROOT, 'src/components/reui/templates/ThemeSwitch.tsx'), 'utf8');
-  assert.ok(source.includes(`label: '${UI.reui}'`) && source.includes(`label: '${UI.linear}'`));
-  assert.ok(source.includes(`aria-label="${UI.switchNav}"`));
-});
-
-test('切換記在 cookie：名稱與 ThemeSwitch、ds-theme 的常數一致，換頁不帶網址參數也延續', () => {
-  const theme = readFileSync(join(ROOT, 'src/components/reui/templates/theme.ts'), 'utf8');
-  assert.ok(theme.includes(`DS_THEME_COOKIE = '${COOKIE_NAME}'`));
-  const resolver = readFileSync(join(ROOT, 'src/lib/design-system/ds-theme.ts'), 'utf8');
-  assert.ok(resolver.includes('cookie'), '沒有網址參數時讀 cookie');
-});
-
 test('沒有權限的提示文字：對得上展示站的 FORBIDDEN_NOTICE', () => {
   const view = readFileSync(join(ROOT, 'src/lib/design-system/view.ts'), 'utf8');
   const labels = readFileSync(join(ROOT, 'src/lib/nav/labels.ts'), 'utf8');
@@ -310,13 +267,9 @@ test('沒有權限的提示文字：對得上展示站的 FORBIDDEN_NOTICE', () 
   for (const text of FORBIDDEN_TEXTS) assert.ok(SOURCE.includes(text.replace('設計系統', '')), text);
 });
 
-test('展示站的頁面對得到 src/app 的路由；元件頁的代號在元件目錄裡，案件詳情與新增案件對話框的原型對到 cases/[id]', () => {
-  const catalog = readFileSync(join(ROOT, 'src/lib/design-system/catalog.ts'), 'utf8');
+test('展示站的頁面對得到 src/app 的路由；案件詳情與新增案件對話框的原型對到 cases/[id]', () => {
   for (const p of PAGES) {
-    const route = new URL(p.path, 'https://x').pathname.replace(/^\/settings\/design-system\/components\/([^/]+)$/, (_m, id) => {
-      assert.ok(catalog.includes(`ui('${id}'`), `元件目錄沒有 ${id}`);
-      return '/settings/design-system/components/[id]';
-    }).replace(/^\/settings\/design-system\/prototypes\/cases\/[^/]+$/, '/settings/design-system/prototypes/cases/[id]');
+    const route = new URL(p.path, 'https://x').pathname.replace(/^\/settings\/design-system\/prototypes\/cases\/[^/]+$/, '/settings/design-system/prototypes/cases/[id]');
     assert.ok(existsSync(join(ROOT, 'src/app', route.replace(/^\//, ''), 'page.tsx')), `${p.path} 在 src/app 找不到 page.tsx`);
   }
 });
@@ -335,44 +288,6 @@ test('demo-acceptance.mjs：展示站的項目排在點點簽沙盒之前，原�
   const positions = original.map(at);
   assert.ok(positions.every((p) => p > 0), '原有項目都還在');
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, '原有項目的順序不變');
-});
-
-// 部署 run 51440125495（#1222）：官方外框的頁沒有頁首的尺寸切換，最後一頁停在官方外框的頁時，「切回 Linear 尺寸」找不到連結而逾時。
-// 假頁面照每頁有沒有切換導覽來回應：official 的頁沒有導覽，找不到時和真的瀏覽器一樣逾時。
-function navAwarePage(start = 'reui') {
-  let path = '/';
-  let theme = start;
-  const hasNav = () => !PAGES.some((p) => p.official && p.path.split('?')[0] === path);
-  return {
-    goto: async (to) => { path = to.split('?')[0]; return { ok: () => true, status: () => 200 }; },
-    url: () => `https://demo.example${path}${theme === 'linear' ? '?theme=linear' : ''}`,
-    locator: (selector) => ({
-      count: async () => (selector.includes('data-theme') ? (theme === 'reui' ? 1 : 0) : 1),
-      first: () => ({ waitFor: async () => {} }),
-    }),
-    getByRole: () => ({ getByRole: () => ({ click: async () => { if (!hasNav()) throw new Error('locator.click: Timeout 15000ms exceeded.'); theme = 'linear'; } }) }),
-    context: () => ({ cookies: async () => [{ name: COOKIE_NAME, value: theme }] }),
-    waitForFunction: async () => { if (!hasNav()) throw new Error('page.waitForFunction: Timeout 20000ms exceeded.'); },
-    waitForURL: async () => {},
-  };
-}
-
-test('切回 Linear 尺寸：逐頁開完之後（最後一頁是官方外框的頁）也切得回來', async () => {
-  const page = navAwarePage();
-  for (const spec of PAGES) await page.goto(spec.path);
-  assert.equal(PAGES.at(-1).official, true, '這個情境的前提：清單最後一頁是官方外框的頁');
-  await assert.rejects(switchTheme(page, 'linear'), /Timeout/, '直接在官方外框的頁上切，找不到連結（根因）');
-  await switchBackToLinear(page);
-  assert.equal(await page.locator('[data-theme="reui"]').count(), 0);
-});
-
-test('切回 Linear 尺寸：回到設計變數後先確認有 ReUI 主題才按；沒有時失敗，不按（#1364）', async () => {
-  const page = navAwarePage('linear');
-  let clicked = false;
-  const getByRole = page.getByRole;
-  page.getByRole = (...args) => ({ getByRole: (...inner) => ({ click: async () => { clicked = true; return getByRole(...args).getByRole(...inner).click(); } }) });
-  await assert.rejects(switchBackToLinear(page), /回到設計變數後沒有 ReUI 主題/);
-  assert.equal(clicked, false);
 });
 
 test('measureProblems：官方外框的頁的標題在內容區的 page-heading，字級必須和樣式檔的值相等（#1364）', () => {
@@ -449,18 +364,18 @@ test('合併前的量測（#1387）：型別取自驗收腳本本身，不手寫
 test('合併前的量測（#1387）：E2E 用到的名稱都是驗收腳本實際匯出的（匯出改名時這個測試也失敗）', async () => {
   const exported = await import('./demo-acceptance-design-system.mjs');
   const names = namesTakenFromAcceptance();
-  assert.ok(names.length >= 6, `E2E 檔應從驗收腳本取出清單、兩份預期值、開設計變數、切換與逐頁量測，目前只有 ${names.join('、')}`);
+  assert.ok(names.length >= 3, `E2E 檔應從驗收腳本取出清單、預期值與逐頁量測，目前只有 ${names.join('、')}`);
   for (const name of names) assert.ok(name in exported, `E2E 檔用到的「${name}」不在驗收腳本的匯出裡`);
 });
 
-test('合併前的量測（#1387）：涵蓋清單的每一頁，各用它的預期值，並跑最後一步「切回 Linear 尺寸」', () => {
+test('合併前的量測（#1387）：涵蓋清單的每一頁，和部署後驗收用同一份預期值', () => {
   const names = namesTakenFromAcceptance();
-  for (const name of ['PAGES', 'loadExpected', 'loadOfficialExpected', 'visitPage', 'switchBackToLinear', 'openSwitchPage', 'switchTheme']) assert.ok(names.includes(name), `E2E 檔沒有取用 ${name}`);
+  for (const name of ['PAGES', 'loadOfficialExpected', 'visitPage']) assert.ok(names.includes(name), `E2E 檔沒有取用 ${name}`);
   assert.doesNotMatch(E2E_MEASURE, /PAGES\.filter\(/, '清單不得篩掉任何一頁');
-  assert.match(E2E_MEASURE, /spec\.official \|\| spec\.standalone\s*\?\s*officialExpected\s*:\s*expected/, '官方外框的頁與其餘的頁，各用自己的預期值（和 demo-acceptance.mjs 相同）');
-  assert.match(E2E_MEASURE, /await switchBackToLinear\(/, '同一個測試要跑完最後一步');
+  assert.match(E2E_MEASURE, /visitPage\(page, spec, \{ expected \}\)/);
   const demo = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8');
-  assert.match(demo, /spec\.official \|\| spec\.standalone \? DS_OFFICIAL_EXPECTED : DS_EXPECTED/, '部署後驗收選預期值的寫法改了，E2E 檔要跟著改');
+  assert.match(demo, /const DS_EXPECTED = loadOfficialExpected\(\)/);
+  assert.match(demo, /visitPage\(sessions\.operator\.page, spec, \{ expected: DS_EXPECTED \}\)/, '部署後驗收選預期值的寫法改了，E2E 檔要跟著改');
 });
 
 /** 元件檔裡 `function 名稱(` 到下一個頂層 `}` 的內容。用內容找，不用行號：元件檔多一行或少一行，結果不變。 */
@@ -499,39 +414,6 @@ test('欄位標籤字級的比對（#1387）：元件檔多一行或少一行時
   assert.equal(fieldLabelSize(label, field.replace('"group/field-label ', '"group/field-label text-base ')), null);
 });
 
-// 本機 E2E（#1387）第一次跑：開發伺服器剛編譯完，頁首的切換連結還沒 hydrate 就被點下去，只照 href 換了網址、cookie 沒寫，
-// 之後逐頁開（網址不帶 theme）全部量到 Linear 的值。做法：點之前先等切換連結可以互動（頁面上查得到 React 已掛上 onClick），只點一次；
-// 點完 cookie 不是要的值就失敗，不重試。這支腳本也是部署後驗收，重試會讓「點一次沒有切成功」的情況通過（審查留言 8027658747）。
-test('switchTheme（#1387）：先等切換連結可以互動再點；點一次後 cookie 是要的值時通過，而且只點一次', async () => {
-  const page = fakePage();
-  await switchTheme(page, 'reui');
-  assert.deepEqual(page.log.filter((l) => l.startsWith('click:') || l.startsWith('waitForFunction:')), [`waitForFunction:${UI.switchNav}>${UI.reui}`, `click:${UI.switchNav}>${UI.reui}`]);
-  assert.deepEqual(await page.context().cookies(), [{ name: COOKIE_NAME, value: 'reui' }]);
-});
-
-test('switchTheme 反例（#1387）：點一次後 cookie 不是要的值時失敗，訊息寫出按了哪個連結與 cookie 的值，不再點第二次', async () => {
-  const unwritten = fakePage({ unhydratedClicks: 1 });
-  await assert.rejects(switchTheme(unwritten, 'reui'), (error) => error.message.includes(`「${UI.reui}」`) && error.message.includes(`cookie ${COOKIE_NAME} 是「（沒有）」`));
-  assert.equal(unwritten.log.filter((l) => l.startsWith('click:')).length, 1);
-  const wrong = fakePage({ unhydratedClicks: 1, initialCookie: 'reui' });
-  await assert.rejects(switchTheme(wrong, 'linear'), (error) => error.message.includes(`「${UI.linear}」`) && error.message.includes(`cookie ${COOKIE_NAME} 是「reui」`));
-  assert.equal(wrong.log.filter((l) => l.startsWith('click:')).length, 1);
-});
-
-test('switchLinkInteractive（#1387）：切換連結有 React 掛上的 onClick 才算可以互動；只有 href 的連結（還沒 hydrate）不算', () => {
-  const anchor = (text, props) => ({ textContent: text, ...(props ? { __reactProps$abc123: props } : {}) });
-  const withDocument = (links, fn) => {
-    const saved = globalThis.document;
-    globalThis.document = { querySelectorAll: (selector) => (selector === `nav[aria-label="${UI.switchNav}"] a` ? links : []) };
-    try { return fn(); } finally { globalThis.document = saved; }
-  };
-  const arg = { nav: UI.switchNav, label: UI.reui };
-  assert.equal(withDocument([anchor(UI.reui)], () => switchLinkInteractive(arg)), false, '還沒 hydrate：沒有 React 的 props');
-  assert.equal(withDocument([anchor(UI.reui, { href: '?theme=reui' })], () => switchLinkInteractive(arg)), false, '有 props 但沒有 onClick');
-  assert.equal(withDocument([anchor(UI.linear, { onClick: () => {} })], () => switchLinkInteractive(arg)), false, '別的連結可以互動不算');
-  assert.equal(withDocument([anchor(UI.reui, { onClick: () => {} })], () => switchLinkInteractive(arg)), true);
-});
-
 // #1379：屋主看包租案件的原型只有一個頁籤，詳情版型不畫頁籤列，所以沒有分頁內容（tabs-content），內文退到工作區的 16px（PR 1430 的 CI run 51566392477）。
 // 詳情版型的分區容器（detail-body）在分頁內容之後、工作區之前。
 test('measureInBrowser（#1379）：詳情頁沒有分頁內容時，內文量分區容器，不退到工作區容器的 16px', () => {
@@ -540,12 +422,11 @@ test('measureInBrowser（#1379）：詳情頁沒有分頁內容時，內文量�
 });
 
 // ---- 沒有後台外框的整頁（#1537）：紙本簽署確認頁 ----
-test('紙本簽署確認頁登記成 standalone：不是官方外框，不量頁首；清單最後一頁仍是官方外框的頁', () => {
+test('紙本簽署確認頁登記成 standalone：不是官方外框，不量頁首', () => {
   const spec = PAGES.find((p) => p.key === 'prototypes-paper-confirm');
   assert.equal(spec?.path, '/settings/design-system/prototypes/paper-confirm');
   assert.equal(spec?.standalone, true);
   assert.equal(spec?.official, undefined);
-  assert.equal(PAGES.at(-1).official, true);
   assert.match(STANDALONE_HEADING, /prototype-standalone/);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/PrototypeTemplate.tsx'), 'utf8'), /data-slot="prototype-standalone"/);
 });
@@ -564,9 +445,17 @@ test('standaloneProblems：標示、後台外框、橫向捲動、h1 數量、�
   assert.match(standaloneProblems({ ...good, bodyColor: 'lab(50 0 0)' }, official).join(), /文字主色/);
 });
 
-test('沒有後台外框的整頁必須帶預期值才能量；驗收與合併前量測都對它用官方外框的預期值', async () => {
+test('沒有後台外框的整頁必須帶預期值才能量', async () => {
   const spec = PAGES.find((p) => p.standalone);
   await assert.rejects(visitPage(fakePage(), spec, {}), /預期值/);
-  assert.match(readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8'), /spec\.official \|\| spec\.standalone \? DS_OFFICIAL_EXPECTED/);
-  assert.match(readFileSync(join(ROOT, 'e2e/flows/design-system-acceptance-measure.e2e.ts'), 'utf8'), /spec\.official \|\| spec\.standalone \? officialExpected/);
+});
+
+// #1516：品牌色設定頁還沒換成官方外觀，沒有官方主題；只確認開得起來、有頁面名稱、不是沒有權限的畫面，不拿官方的尺寸去量
+test('還沒換成官方外觀的設定頁：不要求官方主題、不量尺寸；打不開或沒有權限時照樣失敗', async () => {
+  const legacy = PAGES.filter((p) => p.legacy);
+  assert.deepEqual(legacy.map((p) => p.key), ['tokens']);
+  const options = { expected: loadOfficialExpected() };
+  assert.deepEqual(await visitPage(fakePage({ theme: false, measured: GOOD_M }), legacy[0], options), { detail: '' });
+  await assert.rejects(visitPage(fakePage({ theme: false, status: 500 }), legacy[0], options), /回應 500/);
+  await assert.rejects(visitPage(fakePage({ theme: false, text: FORBIDDEN_TEXTS[0] }), legacy[0], options), /沒有權限/);
 });

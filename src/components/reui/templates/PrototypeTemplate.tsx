@@ -5,16 +5,15 @@ import { useRouter } from 'next/navigation';
 import { FlaskConicalIcon } from 'lucide-react';
 import { HOME, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
 import type { AccountActions } from '@/components/reui/blocks/sidebar-07/nav-user';
-import type { ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
+import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/reui/official/ui/empty';
 import { ToggleGroup, ToggleGroupItem } from '@/components/reui/official/ui/toggle-group';
 import DashboardDetailTemplate, { type DashboardDetailTemplateProps } from './DashboardDetailTemplate';
 import DashboardFormTemplate, { type DashboardFormTemplateProps } from './DashboardFormTemplate';
-import DashboardListTemplate from './DashboardListTemplate';
+import DashboardListTemplate, { type DashboardListTemplateProps } from './DashboardListTemplate';
 import FormDialogTemplate, { type FormDialogTemplateProps } from './FormDialogTemplate';
-import type { ListTemplateProps } from './ListTemplate';
 
 // 原型的版型（#1222、ADR-0119）：官方的外框，內容最上面固定標示這是原型與假資料，可以切換沒有資料、載入失敗等狀況。
 // 列表（list）用應用組合「資料列表」的同一個版型，詳情（detail）用詳情頁的版型 DashboardDetailTemplate，表單（form）用表單頁的版型 DashboardFormTemplate；
@@ -42,7 +41,7 @@ export interface PrototypeTemplateProps {
   parent?: { label: string; href: string };
   /** 標示列上的切換。可以有多組（例如案件狀態一組、狀況一組）。 */
   situations?: Situations | readonly Situations[];
-  list?: Pick<ListTemplateProps, 'tables' | 'action' | 'status'>;
+  list?: Pick<DashboardListTemplateProps, 'tables' | 'action' | 'status'>;
   /**
    * 列表的主要動作改成打開對話框的按鈕（#1354）：按鈕是這個版型畫的（列表的主要動作，官方預設大小），對話框用 FormDialogTemplate。
    * 有這一項時不畫 list.action 的連結。resetKey 變了就整個重新開始（換對話框的狀況）。
@@ -149,7 +148,6 @@ export default function PrototypeTemplate({ title, description = '', mark, shell
         // 換狀況就重新開始：上一種狀況的搜尋、篩選與頁數不留下來
         key={situations === undefined ? undefined : 'current' in situations ? situations.current : situations.map((group) => group.current).join('|')}
         title={title}
-        views={[]}
         {...list}
         actionNode={listDialog && <FormDialogTemplate key={listDialog.resetKey} {...listDialog.dialog} trigger={<Button>{listDialog.label}</Button>} />}
         notice={notice}

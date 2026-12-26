@@ -40,9 +40,6 @@ export const uiStructureExempt = [
   "src/app/login/**",
   "src/app/home/**",
   "src/components/auth/**",
-  // 設計系統展示站的元件範例（#1132）：刻意把每種變體並排（主要按鈕、摺疊清單等），不是頁面。
-  // 頁面規則改由展示站自己的渲染後量測守：範例以外的主要按鈕只能在頁首（e2e/flows/design-system-*.e2e.ts）。G1、G2、G4 照常檢查。
-  "src/components/reui/showcase/**",
   // demo 頁：展示用，不是產品畫面。
   "src/app/demo/**",
   "src/components/demo/**",
@@ -63,9 +60,8 @@ export const uiStructureExempt = [
 // 組合元件與版型可以匯入的基礎元件與工具（G4）。
 const baseImports = ["react", "next/link", "lucide-react", "class-variance-authority", "@/lib/utils", "@/components/reui/ui/", "@/components/reui/filters/", "@/components/reui/cascader/"];
 
-// showcase：設計系統展示站的範例（#1132），和組合元件同一層：只排真的元件，不寫原始值。
 // blocks：shadcn/ui 官方範例的原始碼（#1222），另有自己的放行清單（officialBlockClasses）。
-export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/showcase/**", "src/components/reui/blocks/**"];
+export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/blocks/**"];
 
 // 官方範例原始碼的類別（官方工具裝的 sidebar-07，與 shadcn-ui/ui b37b8de 的 Tasks、dashboard-01 分頁籤），值照原樣所以放行；其他原始值與任意值一律擋（G1）。
 const officialBlockClasses = [
@@ -193,21 +189,12 @@ const eslintConfig = defineConfig([
     rules: { "rent/ds-layer-imports": ["error", { allow: [...baseImports] }] },
   },
   {
-    // 展示站的範例（#1132）：匯入基礎元件與組合元件，排出每個元件的範例、變體、尺寸與狀態。
-    files: ["src/components/reui/showcase/**/*.{ts,tsx}"],
-    ignores: ["**/*.test.{ts,tsx}"],
-    plugins: { rent: rentPlugin },
-    rules: { "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/patterns/", "./"] }] },
-  },
-  {
     files: ["src/components/reui/templates/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { rent: rentPlugin },
     rules: {
       // @/lib/record-order：列表存順序、資訊頁讀「第 n／共 m」（#1131，G18）。只讀寫瀏覽器分頁的網址順序，不是業務模組或資料讀取
-      // @/components/reui/showcase/：單欄版型的展示變體讀範例（#1132）
-      // @/components/reui/blocks/：shadcn/ui 官方範例的原始碼（#1222），只給應用組合的 ReUI 版用
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/components/reui/showcase/", "@/components/reui/blocks/", "@/lib/record-order", "./"] }],
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/lib/record-order", "./"] }],
     },
   },
   // 應用組合的兩個版型、詳情的版型、表單的版型（整頁、對話框與共用的欄位，#1354）與原型的版型用官方工具裝的元件（ADR-0119）。其他版型用不到，照上一條擋。
@@ -223,7 +210,7 @@ const eslintConfig = defineConfig([
     ],
     plugins: { rent: rentPlugin },
     rules: {
-      "rent/ds-layer-imports": ["error", { allow: ["react", "next/link", "next/navigation", "lucide-react", "@/components/reui/official/ui/", "@/components/reui/showcase/", "@/components/reui/blocks/", "./"] }],
+      "rent/ds-layer-imports": ["error", { allow: ["react", "next/link", "next/navigation", "lucide-react", "@/components/reui/official/ui/", "@/components/reui/blocks/", "./"] }],
     },
   },
   // 表單頁的版型（#1354）：離開前的確認只攔一般的左鍵點擊，判斷和合約草稿頁同一份（lib/leave-guard，純函式）。
@@ -231,7 +218,7 @@ const eslintConfig = defineConfig([
     files: ["src/components/reui/templates/DashboardFormTemplate.tsx"],
     plugins: { rent: rentPlugin },
     rules: {
-      "rent/ds-layer-imports": ["error", { allow: ["react", "next/link", "next/navigation", "lucide-react", "@/components/reui/official/ui/", "@/components/reui/showcase/", "@/components/reui/blocks/", "@/lib/leave-guard", "./"] }],
+      "rent/ds-layer-imports": ["error", { allow: ["react", "next/link", "next/navigation", "lucide-react", "@/components/reui/official/ui/", "@/components/reui/blocks/", "@/lib/leave-guard", "./"] }],
     },
   },
   // 官方範例原始碼（#1222）：G1 只放行官方原本的類別；G4 只匯入官方工具裝的元件（official/ui，ADR-0119）、狀態的型別（ListRow）、範例與資料表的形狀，不碰業務模組。
@@ -242,7 +229,7 @@ const eslintConfig = defineConfig([
     plugins: { rent: rentPlugin },
     rules: {
       "rent/ds-no-raw-values": ["error", { official: officialBlockClasses }],
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports.filter((name) => name !== "@/components/reui/ui/"), "@/components/reui/official/ui/", "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "@/lib/brand-name", "./", "../tasks/"] }],
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports.filter((name) => name !== "@/components/reui/ui/"), "@/components/reui/official/ui/", "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/templates/list-table", "@/lib/brand-name", "./", "../tasks/"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。

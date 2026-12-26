@@ -2,18 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE } from './reui-theme';
 import { LEGACY_THEME_DATA_FILE, THEME_FILE } from './theme-file';
-import { DESIGN_THEME_FILES, DESIGN_THEME_FILES_REUI } from './design-sync';
-import { KNOWN_DESIGN_DIFFS, activeKnownDiffs, designTypographyDiffs, designTypographyProblems, type KnownDiff } from './design-typography';
+import { DESIGN_THEME_FILES } from './design-sync';
+import { KNOWN_DESIGN_DIFFS, designTypographyDiffs, designTypographyProblems, type KnownDiff } from './design-typography';
 
 // legacy-antd-theme.yaml 手寫的字級、行高與頁首高要和主題檔綁住（#1132）。
 // 現行主題下已知的差異逐項登記；沒登記的差異、登記的值過期、差異消失了還留著登記，測試都失敗。
-// 換成 ReUI 版（DESIGN_THEME_FILES_REUI）時不接受任何已知差異，測試列出每一個要改的欄位與新值。
 
 const design = readRepoFile(LEGACY_THEME_DATA_FILE);
 const linear = readRepoFile(THEME_FILE);
 const reui = readRepoFile(REUI_THEME_FILE);
 const current = DESIGN_THEME_FILES.map((f) => readRepoFile(f));
-const known = activeKnownDiffs(DESIGN_THEME_FILES);
+const known = KNOWN_DESIGN_DIFFS;
 
 describe('legacy-antd-theme.yaml 的字級、行高、頁首高對照主題檔', () => {
   it('現行主題下，差異都已登記，登記的值沒過期', () => {
@@ -65,25 +64,6 @@ describe('legacy-antd-theme.yaml 的字級、行高、頁首高對照主題檔',
     it('多登記一筆根本沒有的差異', () => {
       const extra: KnownDiff[] = [...known, { field: 'typography.page-title.fontSize', design: '20px', theme: '20px', reason: '測試用的假登記' }];
       expect(designTypographyProblems(design, current, extra).some((p) => p.includes('typography.page-title.fontSize') && p.includes('已消失'))).toBe(true);
-    });
-  });
-
-  describe('換成 ReUI 版時', () => {
-    it('不接受任何已知差異', () => {
-      expect(activeKnownDiffs(DESIGN_THEME_FILES_REUI)).toEqual([]);
-    });
-
-    it('列出每一個要改的欄位與新值', () => {
-      const themes = DESIGN_THEME_FILES_REUI.map((f) => readRepoFile(f));
-      const problems = designTypographyProblems(design, themes, activeKnownDiffs(DESIGN_THEME_FILES_REUI));
-      const text = problems.join('\n');
-      // 主控查證：caption 12 變 13、頁首 48 變 56
-      expect(text).toMatch(/typography\.caption\.fontSize[^\n]*13px/);
-      expect(text).toMatch(/components\.Layout\.headerHeight[^\n]*56px/);
-      // 沒有變的欄位不列
-      expect(text).not.toContain('typography.page-title.fontSize');
-      expect(text).not.toContain('typography.record-title.fontSize');
-      expect(problems.every((p) => p.includes('改成'))).toBe(true);
     });
   });
 });

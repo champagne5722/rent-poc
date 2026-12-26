@@ -29,12 +29,11 @@ const FORBIDDEN_NOTICE = '只有平台營運者身分能開啟';
 const isOperatorRoute = (route: string) => route === '/desk' || route.startsWith('/desk/') || route.startsWith('/settings/design-system');
 /** 展示站的字寫在資料檔，登記的比對由單元測試做。 */
 const isShowcase = (route: string) => route.startsWith('/settings/design-system');
-/** 網址有參數的路由，用一個真的代號開（只有展示站的元件頁：代號是固定的）。其餘有參數的路由要有資料才開得了，由單元測試渲染。 */
-const SAMPLE_ID: Record<string, string> = { '/settings/design-system/components/[id]': 'button' };
 
 const AVOID = glossaryAvoidEntries(readFileSync('GLOSSARY.md', 'utf8'));
 
-const routes = ROUTE_REGISTRY.filter((e) => e.status === 'migrated' && (!e.route.includes('[') || e.route in SAMPLE_ID)).map((e) => ({ ...e, url: e.route in SAMPLE_ID ? e.route.replace('[id]', SAMPLE_ID[e.route]) : e.route }));
+// 有參數的路由要有資料才開得了，由單元測試渲染
+const routes = ROUTE_REGISTRY.filter((e) => e.status === 'migrated' && !e.route.includes('['));
 
 // 整個檔共用兩個登入狀態：營運者登入一次（每條路由各登入會撞到寄信間隔），屋主只用來種資料與開屋主端的路由
 let operator: BrowserContext;
@@ -72,7 +71,7 @@ async function openRoute(page: Page, url: string): Promise<Locator> {
 }
 
 for (const entry of routes) {
-  test.describe(`畫面文字 ${entry.url}`, () => {
+  test.describe(`畫面文字 ${entry.route}`, () => {
     let page: Page;
 
     test.beforeEach(async () => {
@@ -85,11 +84,10 @@ for (const entry of routes) {
 
     /** 把頁面的每個檢視分頁各看一次，回傳「整頁 HTML」與「去掉列之後的 HTML」。沒有分頁時只看一次。 */
     async function snapshots(): Promise<{ all: string; chrome: string }[]> {
-      const root = await openRoute(page, entry.url);
+      const root = await openRoute(page, entry.route);
       // 審核台必須真的有一列資料：沒有列，列以外的檢查看到的是空畫面
       if (entry.route === '/desk') await expect(root.locator('[data-slot="item"]').first(), '審核台沒有任何一列資料，種子資料沒有進佇列').toBeVisible();
-      // 元件預覽放在 inert 的容器裡，裡面的分頁點不到（點擊會等到逾時，#1222）。預覽的字照樣在整頁 HTML 裡檢查，只是不去點它
-      const tabs = root.locator('[role="tab"]:not([inert] *)');
+      const tabs = root.locator('[role="tab"]');
       const count = await tabs.count();
       const out: { all: string; chrome: string }[] = [];
       for (let i = 0; i < Math.max(count, 1); i++) {
@@ -130,7 +128,7 @@ for (const entry of routes) {
 
     // 故意寫錯：在真實畫面塞進三類不得出現的字與一段沒登記的字，上面兩項檢查必須抓得到
     test('自我檢查：塞進程式用語、檢查代號、詞彙表 _Avoid_ 欄的詞與沒登記的字，抓得到', async () => {
-      const root = await openRoute(page, entry.url);
+      const root = await openRoute(page, entry.route);
       const html = await root.evaluate((el) => {
         const p = document.createElement('p');
         p.textContent = '見 src/lib/x.ts｜由 G5 守住｜租約到期｜ListRow｜隨便寫的新字';

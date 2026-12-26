@@ -13,7 +13,7 @@ const EXTENSIONS = ['', '.ts', '.tsx', '.mjs', '.js', '.jsx', '.json', '.css', '
  * 新增用 fs 讀檔的非測試程式時，affected.test.mjs 會要求在這裡或 OTHER_FS_MODULES 登記。
  */
 export const FS_EDGES = {
-  'src/lib/design-system/theme-source.ts': ['src/components/reui/theme-linear.css', 'src/components/reui/theme-reui.css'],
+  'src/lib/design-system/theme-source.ts': ['src/components/reui/theme-linear.css'],
   'src/lib/design-theme-loader.ts': ['src/lib/legacy-antd-theme.yaml'],
 };
 
