@@ -243,7 +243,9 @@ describe.each(['master_lease', 'sublease'] as const)('%s：不換的情況', (ty
     expect(atSend.fields.terms.manager).toMatchObject({ ...FIRST, ...TYPED });
 
     await assign(other, SECOND.name);
-    expect(await seatNames(signing)).toEqual([SECOND.name]);
+    expect(await seatNames(other)).toEqual([SECOND.name]);
+    // 簽署欄印送簽當時的人，和條文是同一位（#1679）
+    expect(await seatNames(signing)).toEqual([FIRST.name]);
     expect((await contractOf(signing)).fields).toEqual(atSend.fields);
     expect(await pdfText(signing)).toContain(`租賃住宅管理人員之姓名：${FIRST.name}`);
 
