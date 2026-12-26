@@ -337,7 +337,8 @@ describe('送簽到完成', () => {
     expect((await assign((name) => name !== '第二位經理')).status).toBe(409);
     expect(await fieldsNow()).toEqual(atSend);
     for (const event of ['signed', 'signed', 'completed']) expect((await mockAdvance(id, event)).status).toBe(200);
-    expect((await assign((name) => name !== '第二位經理')).status).toBe(409);
+    // 案件已生效，權限層先拒絕（回應和不存在相同）
+    expect((await assign((name) => name !== '第二位經理')).status).toBe(404);
     expect(await fieldsNow()).toEqual(atSend);
   }, 60_000);
 

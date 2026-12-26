@@ -2,7 +2,7 @@
 <!-- 模組說明給 agent 與開發者讀，內容是指向票與公告的對照，句長規則不適用 -->
 # `src/lib/lease-party-contact/`：當事人的地址與電話（租賃類契約共用）
 
-票是 #1337（住宅租賃契約 v7，公告第二十三點當事人及其基本資料）與 #1317（包租契約書 v6、轉租契約書 v5）。`partyContactProfileOf` 依合約類型與範本版本決定收不收、資料放哪裡。共用的規則在 `terms.ts`，包租與轉租多的部分在 `lease-family.ts`，見最後一節。
+票是 #1337（住宅租賃契約 v7，公告第二十三點當事人及其基本資料）與 #1317（包租契約書 v6、轉租契約書 v5）。`partyContactProfileOf` 依合約類型與範本版本決定收不收、資料放哪裡。共用的規則在 `terms.ts`，包租與轉租多的部分在 `lease-family.ts`，執業人員的聯絡資料在 `practitioner-contact.ts`，各有一節。
 
 ## 資料
 
@@ -93,11 +93,24 @@ Email 變空白不算換人：資料留著，同時在合約欄位 `partyBEmail`
 | 同一位（存檔、送簽前重新帶入） | 不動。使用者改過或清掉的值不再帶入 |
 | 存檔請求帶的證書字號和存著的不同（改派前打開的另一個分頁） | 地址、電話與信箱保留存著的，不採用請求的（`keepManagerIdentity`）。請求帶的這三項和存著的不同時，回應的 `data` 帶 `manager_contact_ignored`（`code` 與 `message`），寫明沒有採用（#1492）。請求沒有帶證書字號時照請求的 |
 
-草稿頁指派後讀回畫面（`src/lib/contract-draft/assignment-readback.ts`）用同一個函式：畫面留著前一位的資料時，下一次存檔會寫回去。
+草稿頁指派後讀回畫面（`src/lib/contract-draft/assignment-readback.ts`）用同一套規則：畫面留著前一位的資料時，下一次存檔會寫回去。
 
 帶入的值：轉租取涵蓋的包租契約，證書字號相同才帶；沒有信箱時用這一位的帳號 Email。包租只有帳號 Email。
 
 附件三的聯絡方式選「同本契約基本資料」時，負責修繕那一方的電話本來就是必填，所以契約一定印得出來，不另外檢查。包租 v5 以下與轉租 v4 以下不加這一項。
+
+## 委託管理與委託租賃的執業人員（#1665，`practitioner-contact.ts`）
+
+「第一次指派、改派另一位、同一位、改派前打開的分頁」四種情形的規則和上面的管理人員相同，寫在 `practitioner-contact.ts`，四種契約共用。每種契約只決定有哪幾項：
+
+| 契約 | 鍵 | 跟著人走的項目 | 和包租、轉租不同的地方 |
+|---|---|---|---|
+| 委託管理 | `fields.manager` | 通訊地址、電話 | Email 使用者改不了，一律用平台的（`withPlatformManager`） |
+| 委託租賃 | `fields.broker` | 電話、通訊住址、地址 | 沒有填的項目是空字串；送簽前不檢查這三項（`withPlatformBroker`） |
+
+兩種契約都先用席位上指派的人，還沒指派時才用接受申請時指派的人（`practitioner-assignment/seat-person.ts` 的 `loadPlatformPractitioner`）。建立草稿時已經帶入接受申請時指派的人，所以席位第一次指派另一位時，也算換人。
+
+席位屬於案件，改派只重新帶入當下那一份草稿。同案件的另一份草稿、從舊合約複製的草稿，與 #1665 之前改派的草稿，存著的仍是前一位：讀草稿、預覽 PDF 與存檔時在記憶體換成席位上的人（`practice-platform-fields.ts` 的 `withAssignedPractitioner`），下一次存檔、記錄交付日或送簽才寫進資料庫。包租與轉租還沒有這一步。
 
 ## 還沒做（新簽約頁）
 
@@ -106,4 +119,4 @@ Email 變空白不算換人：資料留著，同時在合約欄位 `partyBEmail`
 | 標記 | 畫面必須做的事 |
 |---|---|
 | `lessee_contact_cleared: true` | 重讀草稿，不得用舊內容再存 |
-| `manager_contact_ignored: { code, message }` | 顯示 `message`，重讀草稿，再讓使用者改現在這位管理人員的資料 |
+| `manager_contact_ignored: { code, message }` | 顯示 `message`，重讀草稿，再讓使用者改現在這位執業人員的資料。`code` 是 `manager_reassigned`（管理人員）或 `broker_reassigned`（委託租賃的經紀人，#1665） |

@@ -120,6 +120,8 @@ function lettingPatch(rec: LettingMandateCase): Record<string, unknown> {
     feeMonths: Math.round((rec.serviceFee / rec.rent) * 100) / 100,
     mandatorContact: { phone: DEMO_PHONE, mailingAddress: DEMO_ADDRESS, registeredAddress: DEMO_ADDRESS },
     mandatary: { phone: DEMO_PHONE, mailingAddress: DEMO_ADDRESS, registeredAddress: DEMO_ADDRESS, representative: '示範負責人', taxId: '00000003' },
+    // 經紀人的姓名與證書字號由指派帶入。帶假的證書字號會被當成換人，電話與地址就清掉了（#1665）
+    broker: { ...rest.broker, name: '', certificateNo: '' },
     condition: { kind: 'vacant', tenantName: '', tenancyEnd: '', note: '' },
   };
 }

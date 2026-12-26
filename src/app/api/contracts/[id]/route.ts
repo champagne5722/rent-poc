@@ -24,19 +24,21 @@ import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 import { contractSubject, signing } from '@/lib/signing-module';
 import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
-import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
+import { LETTING_CONTACT_ITEMS, mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
 import { deleteDraftReleasingDiagram, discardLayoutDiagramFile, layoutDiagramIdOf } from '@/lib/lease-premises/layout-diagram';
 import { getFileStore } from '@/lib/file-store';
 import { parsePremisesMark } from '@/lib/premises-mark';
 import { settlePremisesKey } from '@/lib/premises-mark/contract-draft';
 import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
-import { keepManagerIdentity, leaseFamilyContactInputError, normalizeLeaseFamilyContacts, settleSublesseeContact, type ManagerContactIgnored } from '@/lib/lease-party-contact/lease-family';
+import { keepManagerIdentity, leaseFamilyContactInputError, normalizeLeaseFamilyContacts, settleSublesseeContact } from '@/lib/lease-party-contact/lease-family';
+import { BROKER_CONTACT_IGNORED, contactIgnored, MANAGEMENT_MANAGER_CONTACT_IGNORED, type ManagerContactIgnored } from '@/lib/lease-party-contact/practitioner-contact';
+import { MANAGEMENT_MANAGER_CONTACT_ITEMS } from '@/lib/management-notice-fields';
 import { LESSEE_EMAIL_BLANK_KEYS, normalizePartyContact, partyContactInputError, partyContactProfileOf, settleLesseeContact } from '@/lib/lease-party-contact/terms';
 import { buildingNoInputError, normalizeBuildingNo, normalizePremisesTerms, premisesProfileOf, premisesTermsInputError } from '@/lib/lease-premises/terms';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
-import { refreshPracticeFields } from '@/lib/practice-platform-fields';
+import { refreshPracticeFields, withAssignedPractitioner } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { evaluateRouting, routingInputError } from '@/lib/signature-routing';
 import { changedSignatureFields, knownSignatureFieldKeys, signatureFieldsError } from '@/lib/signature-fields-check';
@@ -105,7 +107,7 @@ const MAX_MEASURE_ATTEMPTS = 3;
 
 // 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求帶的起日被改回上一份迄日的次日時，
 // 改回的那一天（YYYY-MM-DD）；沒被改回、請求沒帶起日、不是續約草稿時是 null（#1475）。
-// 管理人員已經改派、請求帶前一位的地址、電話或信箱時不採用，data 多 manager_contact_ignored（lease-party-contact/lease-family.ts），其他欄位照常存（#1492）。
+// 管理人員或經紀人已經改派、請求帶前一位的聯絡資料時不採用，data 多 manager_contact_ignored（lease-party-contact/practitioner-contact.ts），其他欄位照常存（#1492、#1665）。
 // 請求帶的範本代號或版本和草稿現在綁的不同時不採用，data 多 template_binding_ignored（template-lock.ts），其他欄位照常存（#1492）。
 export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
@@ -221,14 +223,18 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   let fields: ContractFields;
   // 這次存檔因為換了承租人而清掉前一位的聯絡資料：回應告訴前端，前端必須重讀草稿，不得用舊內容再存（#1337）
   let lesseeContactCleared = false;
-  // 管理人員已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492）。前端同樣必須重讀草稿
+  // 管理人員或經紀人已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492、#1665）。前端同樣必須重讀草稿
   let managerContactIgnored: ManagerContactIgnored | null = null;
   if (contract.contract_type === 'management') {
     const items = await getMandateItems(tx, id);
-    const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
+    const base = (await withAssignedPractitioner(tx, contract)).fields;
+    const merged = mergeManagementDraft(base, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
     fields = await refreshManagementPlatformFields(tx, id, merged, items);
+    if (contactIgnored(base.manager, sent.manager, MANAGEMENT_MANAGER_CONTACT_ITEMS)) managerContactIgnored = MANAGEMENT_MANAGER_CONTACT_IGNORED;
   } else if (contract.contract_type === 'letting_mandate') {
-    fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
+    const base = (await withAssignedPractitioner(tx, contract)).fields;
+    fields = mergeLettingDraft(base, isRecord(body.fields) ? body.fields : {});
+    if (contactIgnored(base.broker, sent.broker, LETTING_CONTACT_ITEMS)) managerContactIgnored = BROKER_CONTACT_IGNORED;
   } else {
     fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
     // 位置格局示意圖的編號只由 POST、DELETE /api/contracts/[id]/layout-diagram 寫（#1337）：請求帶的值一律丟掉，保留存著的

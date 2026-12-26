@@ -4,7 +4,7 @@ import { abandonBlocker } from '../cases';
 import { dispatch, loadCaseSnapshot } from './dispatch';
 import { getCase } from './repository';
 
-// 放棄草稿案件的資料函式（MIL-253，事實檔 2.2、G3）。草稿的案件轉成已中止（`aborted`）。
+// 放棄草稿或簽署中案件的資料函式（MIL-253，事實檔 2.2、G3）。案件轉成已放棄（`aborted`）。
 //
 // 規則：
 // - 轉移重用既有的 `abandon`。案件的任何一份合約在簽署中時不能放棄，要先撤回；不只看案件目前的那一份（#1664）。
@@ -16,11 +16,11 @@ import { getCase } from './repository';
 //   案件進入終態之後，所有寫入動作都回 `case_closed_read_only`，所以這些合約不能再編輯、送簽或刪除。
 //   共有人同意書與檔案的保存與清除是別的票。
 // - 呼叫端必須先通過 `case.abandon` 的授權。函式不判斷委託是否有效：放棄在委託無效後仍然要能做。
-// - 鎖住案件列：同一個案件的兩個併發請求依序進來，第二個讀到已中止，回 `wrong_state`。
+// - 鎖住案件列：同一個案件的兩個併發請求依序進來，第二個讀到已放棄，回 `wrong_state`。
 
 export type AbandonCaseResult =
   | { ok: true; state: 'aborted'; stateVersion: number }
-  /** 案件不在草稿，或同時有人先放棄了。`state` 是目前的狀態，讓呼叫端選說明文字。 */
+  /** 案件不在草稿或簽署中，例如同時有人先放棄了。`state` 是目前的狀態，讓呼叫端選說明文字。 */
   | { ok: false; reason: 'wrong_state'; state: string }
   /** 還有文件在簽署中，要先撤回。 */
   | { ok: false; reason: 'document_in_signing' }

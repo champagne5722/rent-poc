@@ -2,12 +2,16 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { grantPropertyToPractice, seedAnotherPractitioner, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readback';
+import { getContract as loadContract, saveDraft } from '@/lib/contracts';
+import { contractAsSent } from '@/lib/contracts/send-check';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
+import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getPdf } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { GET as getContract, PUT as putContract } from './[id]/route';
+import { deliverDraft, DELIVERED_LONG_AGO } from './review-delivery-test-kit';
 import { POST } from './route';
 import { checkSend } from './send-check-test-kit';
 
@@ -99,6 +103,14 @@ async function seatNames(id: string): Promise<string[]> {
   return Object.values(printed as Record<string, { name: string }>).map((p) => p.name);
 }
 
+/** 把草稿存著的執業人員換回前一位：席位已經改派，這一份草稿還沒重新帶入（同案件的另一份草稿、從舊合約複製的草稿，與 #1665 之前改派的草稿）。 */
+async function storeOutdated(id: string, key: string, person: Json): Promise<void> {
+  await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+    const contract = (await loadContract(tx, id))!;
+    await saveDraft(tx, id, { fields: { ...contract.fields, [key]: person } as typeof contract.fields, signature_fields: contract.signature_fields });
+  });
+}
+
 async function pdfText(id: string): Promise<string> {
   const res = await getPdf(req('GET'), ctx(id));
   expect(res.status, res.status === 200 ? '' : await res.clone().text()).toBe(200);
@@ -179,6 +191,40 @@ describe.each(['management', 'letting_mandate'] as const)('%s：改派執業人�
     expect(text).toContain(`證書字號：${second.certificateNo}`);
     expect(text).toContain('新的人的地址');
     for (const value of Object.values(typed)) expect(text).not.toContain(value);
+  });
+
+  it('草稿存著的還是前一位：讀取與預覽都是席位上的人；照讀到的內容填新的聯絡資料，存得進去；舊分頁的不採用', async () => {
+    const id = await draft(kind);
+    await assign(id, first);
+    await save(id, { [key]: typed });
+    const outdated = (await fieldsOf(id))[key];
+    await assign(id, second.name);
+    await storeOutdated(id, key, outdated);
+
+    const shown = (await fieldsOf(id))[key];
+    expect(shown).toEqual({ ...second, ...platform, ...blank });
+    const text = await pdfText(id);
+    expect(text).toContain(`姓名：${second.name}`);
+    for (const value of Object.values(typed)) expect(text).not.toContain(value);
+
+    expect((await save(id, { [key]: { ...outdated, phone: '0911-111-111' } })).manager_contact_ignored).toEqual(ignored);
+    expect((await fieldsOf(id))[key]).toEqual(shown);
+    await storeOutdated(id, key, outdated);
+    expect(await save(id, { [key]: { ...shown, phone: '0977-000-777' } })).not.toHaveProperty('manager_contact_ignored');
+    expect((await fieldsOf(id))[key]).toEqual({ ...shown, phone: '0977-000-777' });
+  });
+
+  it('記錄交付日之後，送簽前檢查看到的交付日還在：重新帶入同一位不算內容改動', async () => {
+    const id = await draft(kind);
+    await assign(id, second.name);
+    await save(id, { [key]: typed });
+    await deliverDraft(id);
+    const [stored, asSent] = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const contract = (await loadContract(tx, id))!;
+      return [contract, await contractAsSent(tx, contract)];
+    });
+    expect(stored.review_delivered_on).toBe(DELIVERED_LONG_AGO);
+    expect(asSent.review_delivered_on).toBe(DELIVERED_LONG_AGO);
   });
 });
 

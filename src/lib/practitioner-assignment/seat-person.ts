@@ -1,5 +1,6 @@
 import type { OrgTx } from '../pg/with-tx';
 import { listOrgEmployments } from '../practitioners/applicant';
+import type { PlatformPractitioner } from '../lease-party-contact/practitioner-contact';
 import type { CertificateKind } from '../registry-rules';
 import { isReservedEmail } from '../auth/reserved-email';
 import { getAssignments } from './repository';
@@ -33,4 +34,24 @@ export async function readSeatPersonEmail(tx: OrgTx, contractId: string, certifi
     [contractId, employment.id],
   );
   return rows[0] && !isReservedEmail(rows[0].email) ? rows[0].email : undefined;
+}
+
+/** 合約上已指派的那一位：姓名、證書字號與帳號 Email。還沒指派回 null。 */
+export async function readAssignedPractitioner(tx: OrgTx, contractId: string, certificateKind: CertificateKind): Promise<PlatformPractitioner | null> {
+  const person = await readSeatPerson(tx, contractId, certificateKind);
+  if (!person) return null;
+  const email = await readSeatPersonEmail(tx, contractId, certificateKind);
+  return { ...person, ...(email !== undefined ? { email } : {}) };
+}
+
+/**
+ * 委託管理的管理人員與委託租賃的經紀人（#1665）：先用席位上指派的人；還沒有合約（contractId 是 null，建立草稿時）或還沒指派時，
+ * 用接受申請時指派的人（registry.request_manager）。改派只換席位，不動申請；契約印的人必須和簽章的人相同，所以席位優先。
+ * 兩者都沒有時回 undefined。
+ */
+export async function loadPlatformPractitioner(tx: OrgTx, requestId: string, contractId: string | null, certificateKind: CertificateKind): Promise<PlatformPractitioner | undefined> {
+  const seat = contractId === null ? null : await readAssignedPractitioner(tx, contractId, certificateKind);
+  if (seat) return seat;
+  const accepted = (await tx.query<{ name: string; certificate_no: string; email: string }>('SELECT name, certificate_no, email FROM registry.request_manager($1)', [requestId])).rows[0];
+  return accepted ? { name: accepted.name, certificateNo: accepted.certificate_no, email: accepted.email } : undefined;
 }

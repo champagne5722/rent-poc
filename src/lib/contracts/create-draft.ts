@@ -309,7 +309,7 @@ export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, in
       mandataryName: rows[0]?.display_name ?? '',
       mandataryEmail: rows[0]?.email ?? '',
     },
-    await loadManagementPlatformData(tx, input.requestId, items),
+    await loadManagementPlatformData(tx, input.requestId, items, null),
   );
   const contractId = await createContract(tx, { property_id: null, fields, contract_type: 'management', case_id: created.caseId }, now);
   await attachContract(tx, created.caseId, contractId, { actor: { partyId: actor.partyId }, now });

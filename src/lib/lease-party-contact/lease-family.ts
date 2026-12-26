@@ -14,6 +14,7 @@ import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
 import { ADDRESS_MAX, PHONE_PATTERN } from '../mandator-contact-rules';
 import { normalizePartyEmail } from '../party-email';
 import type { LeaseFamilyTerms, LeaseManagerContact, SubleaseContractFields } from '../types';
+import { contactIgnored, MANAGER_CONTACT_IGNORED, newlyAssignedContact, sentBeforeReassignment, type AssignedPractitioner, type ManagerContactIgnored } from './practitioner-contact';
 import { normalizePartyContact, onePartyContactIssues, partyContactInputError, partyContactLabelsOf, settleLesseeContact, withoutLesseeBlankRecord, type LesseeContactFields } from './terms';
 
 /** 個人那一方與包租業各在 `terms` 的哪一個鍵。 */
@@ -97,17 +98,7 @@ export function normalizeLeaseFamilyContacts(terms: LeaseFamilyTerms | null | un
   return next as LeaseFamilyTerms;
 }
 
-const MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone', 'email'] as const;
-
-/** 存草稿回應的 `manager_contact_ignored`：管理人員已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492）。 */
-export interface ManagerContactIgnored {
-  code: 'manager_reassigned';
-  message: string;
-}
-export const MANAGER_CONTACT_IGNORED: ManagerContactIgnored = {
-  code: 'manager_reassigned',
-  message: `管理人員已經改派，這次帶的管理人員通訊地址、電話與電子郵件信箱沒有採用。其他欄位已儲存`,
-};
+export const MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone', 'email'] as const;
 
 /**
  * 管理人員的姓名與證書字號只由平台依指派寫（practice-platform-fields.ts）：請求帶的值丟掉，保留存著的。
@@ -118,8 +109,7 @@ export const MANAGER_CONTACT_IGNORED: ManagerContactIgnored = {
  * `ignored` 只在請求的地址、電話或信箱因此沒有採用時才有，由存檔的回應帶給前端，前端收到後重讀草稿（#1492）。
  */
 export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: LeaseFamilyTerms | undefined): { terms: LeaseFamilyTerms | undefined; ignored: ManagerContactIgnored | null } {
-  const sent = next?.manager?.certificateNo;
-  const stale = filled(sent) && filled(stored?.manager?.certificateNo) && sent !== stored?.manager?.certificateNo;
+  const stale = sentBeforeReassignment(stored?.manager, next?.manager);
   const { name: _name, certificateNo: _certificateNo, ...contact } = (stale ? stored : next)?.manager ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
   const manager: LeaseManagerContact = { ...contact };
   for (const key of ['name', 'certificateNo'] as const) {
@@ -128,8 +118,7 @@ export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: 
   }
   const { manager: _manager, ...rest } = next ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
   const terms: LeaseFamilyTerms = { ...rest, ...(Object.keys(manager).length > 0 ? { manager } : {}) };
-  // 請求帶的和存著的相同時沒有東西沒採用，不回報
-  const ignored = stale && MANAGER_CONTACT_ITEMS.some((key) => (next?.manager?.[key] ?? '') !== (stored?.manager?.[key] ?? ''));
+  const ignored = contactIgnored(stored?.manager, next?.manager, MANAGER_CONTACT_ITEMS);
   return { terms: next || Object.keys(terms).length > 0 ? terms : undefined, ignored: ignored ? MANAGER_CONTACT_IGNORED : null };
 }
 
@@ -148,19 +137,9 @@ export function carriedContact<K extends string>(source: unknown, keys: readonly
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/**
- * 指派了和草稿記的不同的管理人員（或第一次指派）之後，`terms.manager` 的內容（#1317）。同一位時不用這個函式，使用者改過或清掉的值不再帶入。
- * - 換成另一位（草稿已有別人的證書字號）：前一位的地址、電話與信箱清掉，不留給新的管理人員，改用帶入的值。
- * - 第一次指派（草稿還沒有證書字號）：已經填的保留，空的帶入。
- */
-export function assignedManagerContact(stored: LeaseManagerContact | undefined, assigned: { name: string; certificateNo: string }, from: Pick<LeaseManagerContact, 'mailingAddress' | 'phone' | 'email'>): LeaseManagerContact {
-  const kept: LeaseManagerContact = stored && !filled(stored.certificateNo) ? stored : {};
-  const next: LeaseManagerContact = { name: assigned.name, certificateNo: assigned.certificateNo };
-  for (const key of ['mailingAddress', 'phone', 'email'] as const) {
-    const value = filled(kept[key]) ? kept[key] : from[key];
-    if (filled(value)) next[key] = value;
-  }
-  return next;
+/** 指派了和草稿記的不同的管理人員（或第一次指派）之後，`terms.manager` 的內容（#1317）。規則見 newlyAssignedContact。同一位時不用這個函式，使用者改過或清掉的值不再帶入。 */
+export function assignedManagerContact(stored: LeaseManagerContact | undefined, assigned: AssignedPractitioner, from: Pick<LeaseManagerContact, 'mailingAddress' | 'phone' | 'email'>): LeaseManagerContact {
+  return newlyAssignedContact(stored, assigned, from, MANAGER_CONTACT_ITEMS);
 }
 
 /**
