@@ -2,7 +2,7 @@
 // 相關的列：
 //   1. 依據的票是這個對話關過（issue-close）或送過定案留言（decision-comment）的票，關票之前再加上這次要關的票。
 //   2. 這個對話改過決策紀錄（doc-edit）時，另加依據的 ADR 在對話開始之後有提交的列。
-// 圖冊資料夾在對話開始之後有新提交，或這個對話發佈過圖冊頁面（atlas-publish）時，全部的列都相關。
+// 圖冊資料夾在對話開始之後有新提交，或這個對話發佈過知識庫（atlas-publish）時，全部的列都相關。
 // 沒有相關的列時，不需要向 GitHub 查任何票。
 // 不依賴 Claude Code。時間查詢走 S2-02 的 deps（folderTime、adrTime），測試注入假的。
 import { atlasRows } from './atlas-fresh-checks.mjs';

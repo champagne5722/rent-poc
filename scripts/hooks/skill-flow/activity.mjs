@@ -14,7 +14,8 @@ import { RETRO_MARKER, commentOperation, startsWithMarker } from './comment-lib.
 import { NO_NEW_ERROR } from './error-log-checks.mjs';
 import { parseDispatch } from './dispatch-rules.mjs';
 import { parseEditTarget } from './spec-edit-checks.mjs';
-import { publishesAtlasPage } from './atlas-fresh-checks.mjs';
+import { atlasCommitsAt, knowledgeBasePublish, publishedDev } from './atlas-fresh-checks.mjs';
+import { parseCommitCommand } from './commit-ops.mjs';
 
 /** 工具輸出裡留言網址的編號（gh issue comment 會印出網址）。讀不到回傳 null。 */
 function commentIdOf(event) {
@@ -45,11 +46,26 @@ export function extractActivity(event, map, cwd = event?.cwd || process.cwd()) {
 }
 
 /**
+ * 這個指令提交的圖冊改動（#1688，S2-02）。只在執行成功之後（PostToolUse）看 commit 的內容。
+ * 限制：git merge、cherry-pick、revert 產生的 commit 不算；同一個指令後半段失敗（例如提交後推送失敗）時沒有 PostToolUse，記不到；提交之後 rebase 會換編號，舊的對不到。
+ */
+function atlasCommitActivities(event, command, cwd) {
+  if (event.hook_event_name !== 'PostToolUse') return [];
+  const perDir = new Map();
+  try {
+    for (const op of parseCommitCommand(command, { cwd }).ops) if (op.kind === 'commit') perDir.set(op.dir, (perDir.get(op.dir) ?? 0) + 1);
+  } catch {
+    return [];
+  }
+  return [...perDir].flatMap(([dir, count]) => atlasCommitsAt(dir, count)).map((c) => ({ kind: 'atlas-commit', ...c }));
+}
+
+/**
  * 證明登記表的活動（#668，S1-06）。回傳 [{ kind, issue? }]，可以有多筆。紀錄只記種類與票號，不記內容。
  *   issue-create：開 issue。  issue-close：關票（含票號）。  decision-comment：送出以「【定案】」開頭的留言（取得到票號時含票號）。
  *   retro-comment：送出以「【回顧】」開頭的留言（#686，S2-09），含票號與留言編號（取得到時）。
  *   comment-issue：送出票的留言（含票號，R-05 #674 用它找出對話送出過留言的票）。
- *   atlas-publish：發佈設計圖冊的頁面（S2-02，#678）。  diagram-dispatch：派工單含 diagram-design 與票號（#673），含票號與是否背景執行。  pr-merge：合併 PR（含 PR 號，取得到時，#720）。  worker-dispatch：所有派工（含派工單的票號，取得到時，#720）。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
+ *   atlas-publish：發佈知識庫，圖冊只在那裡看（S2-02，#678、#1688），含當時的 origin/dev。  atlas-commit：這個對話提交了圖冊的改動（#1688），含 commit 編號與時間。  diagram-dispatch：派工單含 diagram-design 與票號（#673），含票號與是否背景執行。  pr-merge：合併 PR（含 PR 號，取得到時，#720）。  worker-dispatch：所有派工（含派工單的票號，取得到時，#720）。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
  * 寫入處是 load-recorder.mjs（PostToolUse，操作成功之後）。試跑用 PreToolUse 的事件，所以不看事件名稱。
  * 限制：只認 Bash 的 gh 指令。更新進度的工具只比對工具名稱，不看更新的是不是進度表。
  */
@@ -80,7 +96,7 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
     } catch {
       return [];
     }
-    const out = [];
+    const out = atlasCommitActivities(event, command, cwd);
     // 新票的票號取自工具輸出的網址（#720）。一個指令開多張票時，依先後對應。
     const created = issueNumbersInOutput(event);
     let createdCount = 0;
@@ -111,10 +127,16 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
     }
     return out;
   }
-  // 發佈設計圖冊的頁面（#678，S2-02）。輸出工具表裡帶 S2-02 的工具，工具輸入是頁面時記一筆，只記種類。
+  // 發佈知識庫（#678、#1688，S2-02）。輸出工具表裡帶 S2-02 的工具，工具輸入是知識庫的成品時記一筆，記種類與當時的 origin/dev（發佈的內容）。只補送一張圖不算。
   for (const row of map?.outputTools?.tools ?? []) {
     try {
-      if (row.checks?.includes('S2-02') && new RegExp(row.match).test(tool) && publishesAtlasPage(event, { cwd })) return [{ kind: 'atlas-publish' }];
+      if (row.checks?.includes('S2-02') && new RegExp(row.match).test(tool)) {
+        const kb = knowledgeBasePublish(event, { cwd });
+        if (kb?.whole) {
+          const dev = publishedDev(kb.page, cwd);
+          return [{ kind: 'atlas-publish', ...(dev ? { dev } : {}) }];
+        }
+      }
     } catch {
       // 壞掉的樣式略過
     }

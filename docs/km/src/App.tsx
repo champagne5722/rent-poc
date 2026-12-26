@@ -6,6 +6,7 @@ import { DESIGN_CATS, designs } from "@/data"
 import { CHROME_SLOT } from "@/kit"
 import { MAIN_NAV, REF_NAV, redirect, resolve, type NavItem } from "@/nav"
 import { DesignPage } from "@/pages/Design"
+import { AtlasPage } from "@/pages/Atlas"
 import { FeaturePage, RequirementsPage } from "@/pages/Features"
 import { GuidePage, HomePage } from "@/pages/Home"
 import { SearchPage } from "@/pages/Search"
@@ -101,6 +102,7 @@ export default function App() {
   if (design) view = <DesignPage x={design} focus={r.third} />
   else if (r.kind === "req") view = <RequirementsPage viewId={r.sub} selected={r.third} />
   else if (r.kind === "feature") view = <FeaturePage id={r.sub!} />
+  else if (r.kind === "atlas") view = <AtlasPage focus={r.sub} />
   else if (r.kind === "guide") view = <GuidePage />
   else if (r.kind === "search") view = <SearchPage />
 

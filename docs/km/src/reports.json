@@ -1,7 +1,6 @@
 {
  "note": "長報告與圖解的清單。只寫標題，網址在發佈時依標題查（links.local.json）。2026-12-12 以前的標「舊版參考」：可能和之後的決定不一致，以圖冊與決策紀錄為準。",
  "reports": [
-  { "id": "atlas", "title": "rent-poc 設計圖冊", "kind": "設計圖冊", "date": "2026-12-18", "status": "現行", "about": "定案的架構圖與流程圖，需求與工作流程兩類，每張附依據的決定" },
   { "id": "progress", "title": "rent-poc 專案進度", "kind": "進度", "date": "2026-12-03", "status": "現行", "about": "功能做到哪、規格的進度，讀 Sheets 即時更新" },
   { "id": "sheet", "title": "rent-poc 專案管理", "kind": "進度", "date": "2026-12-03", "status": "現行", "about": "功能、規格與票的對照表，專案進度的資料來源" },
   { "id": "delivery", "title": "交付成功｜做到哪、還差什麼", "kind": "進度", "date": "2026-12-12", "status": "現行", "about": "PoC 交付的完成度與缺口" },

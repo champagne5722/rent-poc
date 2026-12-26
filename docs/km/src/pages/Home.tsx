@@ -3,6 +3,9 @@ import { designOf, designs, diagramTypes, diagrams, progressReports, reportHref,
 import { useSheet } from "@/sheet"
 import { Reader } from "@/kit"
 
+/** 總覽只列最近幾筆，全部的更新紀錄在設計圖冊頁。 */
+const RECENT = 6
+
 export function HomePage() {
   const st = useSheet()
   const p1 = st.kind === "ok" ? st.features.filter((f) => f.phase === "Phase 1") : []
@@ -13,7 +16,7 @@ export function HomePage() {
       <div className="eyebrow">知識庫・總覽・圖冊最近更新 {updates[0]?.date ?? ""}</div>
       <h1>rent-poc 知識庫</h1>
       <p className="lede">要看某個設計，從這裡或左邊的選單進去：每個設計是一篇長報告，同一個設計的圖、報告與待畫的圖都整理在那一篇。</p>
-      <p>找特定的圖、需求或決策紀錄時，按 / 直接搜尋。圖的正本在設計圖冊，這裡建置時讀取，不另存副本。</p>
+      <p>要照編號找圖或看全部的更新紀錄，進<a href="#atlas">設計圖冊</a>。找特定的圖、需求或決策紀錄時，按 / 直接搜尋。</p>
 
       <h2 id="summary">重點</h2>
       <ul>
@@ -57,17 +60,17 @@ export function HomePage() {
       </div>
 
       <h2 id="updates">圖冊最近更新</h2>
-      <p>直接讀設計圖冊的更新紀錄，最新的在上面；點了跳到那張圖所在的設計。</p>
+      <p>最新的 {Math.min(RECENT, updates.length)} 筆，點了跳到那張圖所在的設計；全部 {updates.length} 筆在<a href="#atlas/log">設計圖冊的更新紀錄</a>。</p>
       <div className="dt-frame"><table className="table">
         <thead><tr><th>日期</th><th>改了什麼</th><th>所在的設計</th></tr></thead>
-        <tbody>{updates.map((u, i) => {
+        <tbody>{updates.slice(0, RECENT).map((u, i) => {
           const code = u.codes[0]?.toLowerCase()
           const x = code ? designOf(code) : undefined
           return <tr key={i}><td className="nowrap">{u.date}</td><td>{u.text}</td><td className="nowrap">{x && code ? <a href={`#design/${x.id}/${code}`}>{x.name}</a> : "—"}</td></tr>
         })}</tbody>
       </table></div>
 
-      <footer>資料來源：設計圖冊（docs/design-atlas）、docs/km/src/designs.json、reports.json，建置時讀取；功能進度即時讀 Sheets。</footer>
+      <footer>資料來源：圖的來源檔（docs/design-atlas）、docs/km/src/designs.json、reports.json，建置時讀取；功能進度即時讀 Sheets。</footer>
     </Reader>
   )
 }

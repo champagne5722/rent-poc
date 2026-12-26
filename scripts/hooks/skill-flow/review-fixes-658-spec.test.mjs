@@ -22,7 +22,7 @@ const read = (f) => fs.readFileSync(path.join(here, f), 'utf8');
 const REAL_MAP = JSON.parse(read('skill-map.json'));
 const REPO_ROOT = path.resolve(here, '../../..');
 
-// ---------- 第 9 條：發佈設計圖冊的頁面之前，S1-09 也要通過 ----------
+// ---------- 第 9 條：發佈知識庫之前，S1-09 也要通過 ----------
 const SID = 's658-9';
 const setup = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-658-s109-'));
@@ -32,7 +32,7 @@ const publishEvent = () => ({
   session_id: SID,
   hook_event_name: 'PreToolUse',
   tool_name: 'mcp__claude-artifacts__publish_files',
-  tool_input: { files: [{ as: 'index.html', path: path.join(REPO_ROOT, 'docs/design-atlas/index.html') }] },
+  tool_input: { files: [{ as: 'index.html', path: path.join(REPO_ROOT, 'docs/km/dist/index.html') }] },
   cwd: REPO_ROOT,
 });
 const decisionActivity = (dir, issue) => appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', publishEvent()), kind: 'decision-comment', ...(issue ? { issue } : {}) });
@@ -53,7 +53,7 @@ test('第 9 條：這個對話送過定案留言的票答「畫，放圖冊」�
   assert.equal(logged.action, 'warn');
 });
 
-test('第 9 條：目錄有那張票放行；答案不是「畫，放圖冊」放行；這個對話沒送過定案留言放行；不是圖冊頁面不適用', async () => {
+test('第 9 條：目錄有那張票放行；答案不是「畫，放圖冊」放行；這個對話沒送過定案留言放行；不是知識庫不適用', async () => {
   const { dir, env } = setup();
   const ok = createAtlasPublishCheck({ fetchComments: () => [DRAW_ATLAS], readAtlas: () => ATLAS_ROWS('#605') });
   assert.equal((await runCheck(ok, publishEvent(), mapS109('block'), { env })).reason, 'no-decision-ticket');
