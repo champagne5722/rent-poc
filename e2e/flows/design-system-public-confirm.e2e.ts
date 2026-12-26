@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axeViolations, smallTouchTargetCount } from '../helpers/usability';
+import { axeViolations } from '../helpers/usability';
 
 // 簽署人的三個公開連結頁換成官方元件之後的畫面檢查（#1537）：紙本簽署確認頁、代辦確認頁（含補填頁）、轉租同意頁。
 // 公開 API 用 page.route 換成固定的回應：可處理的狀態要有已簽的合約、代傳的謄本與送簽的案件才造得出連結，
 // 這些前置資料與這一票要驗的畫面無關，而且 API 本身的行為已有 route 測試。所以這裡驗的是：同一份回應之下，畫面在手機與桌機寬度都能用。
 // 每個狀態量四件事：375 寬沒有橫向捲動（320 寬也量）、axe 沒有違規、手機上按鈕與連結至少 44 px、只用鍵盤能走完確認與否認。
+// 檔名以 design-system- 開頭，CI 的 usability 工作（.github/workflows/ci-deploy.yml）用這個樣式挑檔，所以它在 CI 會跑。
 // 環境變數 PUBLIC_CONFIRM_SHOTS_DIR 有值時，每個畫面存成截圖（給主控驗收用，平常不設）。連結失效的真實頁面另在 usability.e2e.ts 量。
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -89,12 +90,30 @@ async function horizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
+/**
+ * 手機上每個能點的元素（按鈕、連結、輸入框、核取方塊）小於 44 px 的清單。核取方塊看包住它的整列標籤（點文字也能勾選），
+ * 和展示站原型的量法相同（design-system-prototypes.e2e.ts 的 targetHeights）。段落內的行內連結不量。
+ */
+async function smallTargets(page: Page, min = 44): Promise<string[]> {
+  return page.evaluate((minSize) => {
+    const out: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('main :is(button, a[href], input, textarea, [role="checkbox"])'))) {
+      const box = el.getAttribute('role') === 'checkbox' ? (el.closest('label') ?? el) : el;
+      const rect = box.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.closest('p, li')) continue;
+      if (rect.height < minSize || rect.width < minSize) out.push(`${(box.textContent ?? el.getAttribute('name') ?? '').trim().slice(0, 16)} ${Math.round(rect.width)}x${Math.round(rect.height)}`);
+    }
+    return out;
+  }, min);
+}
+
 /** 一個畫面的四項量測。手機寬度才量點擊目標：桌機以滑鼠為主，24 px 由 axe 的 target-size 管。 */
 async function measure(page: Page, name: string, options: { touch: boolean }): Promise<void> {
   await shot(page, name);
   expect(await horizontalOverflow(page), `${name}：橫向捲動`).toBeLessThanOrEqual(0);
   expect(await axeViolations(page), `${name}：axe`).toEqual([]);
-  if (options.touch) expect(await smallTouchTargetCount(page), `${name}：小於 44 px 的按鈕或連結`).toBe(0);
+  if (options.touch) expect(await smallTargets(page), `${name}：小於 44 px 的點擊目標`).toEqual([]);
 }
 
 /** 只用鍵盤：一直按 Tab，直到目標拿到焦點（最多 40 次）。 */
