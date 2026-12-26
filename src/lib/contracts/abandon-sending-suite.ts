@@ -7,12 +7,14 @@ import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { POST as postCopy } from '@/app/api/contracts/[id]/copy/route';
 import { GET as getMandateItemsRoute, PUT as putMandateItems } from '@/app/api/contracts/[id]/mandate-items/route';
 import { GET as getPractitioners, PUT as putPractitioners } from '@/app/api/contracts/[id]/practitioners/route';
-import { GET as getContractRoute, PUT as putContract } from '@/app/api/contracts/[id]/route';
+import { DELETE as deleteContract, GET as getContractRoute, PUT as putContract } from '@/app/api/contracts/[id]/route';
+import { GET as getSendCheck } from '@/app/api/contracts/[id]/send-check/route';
 import { POST as postSend } from '@/app/api/contracts/[id]/send/route';
 import { POST as postVoid } from '@/app/api/contracts/[id]/void/route';
 import { deliverDraft } from '@/app/api/contracts/review-delivery-test-kit';
 import { POST as postContract } from '@/app/api/contracts/route';
 import { loadCaseDetailNext } from '../case-detail/server';
+import { ATTACH_CONTRACT_SQL } from '../case-store/link-sql';
 import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { LETTING } from '../letting-mandate/fixtures';
 import { getMandateItems } from '../mandate-schedule/repository';
@@ -241,9 +243,22 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
 
   const withdraw = (d: Draft): Promise<Reply> => callAs(d.host, async () => reply(await postVoid(req('POST', { reason: '內容要改' }), params(d.contractId))));
 
+  /** 只按「複製為新草稿」，回傳 route 的回應。 */
+  const pressCopy = (d: Draft): Promise<Reply> => callAs(d.host, async () => reply(await postCopy(req('POST'), params(d.contractId))));
+  /** 刪除草稿。 */
+  const discard = (d: Draft): Promise<Reply> => callAs(d.host, async () => reply(await deleteContract(req('DELETE'), params(d.contractId))));
+  /** 送簽前檢查（唯讀）。 */
+  const sendCheck = (d: Draft): Promise<Reply> => callAs(d.host, async () => reply(await getSendCheck(req('GET'), params(d.contractId))));
+  /** 案件目前的那一份合約。 */
+  const currentOf = async (d: Draft): Promise<string | null> => (await inHost<{ id: string | null }>(d, 'SELECT org.case_contract_id(org_id, id) AS id FROM org.cases WHERE id = $1', [d.caseId]))[0].id;
+  /** 不經應用程式，直接把這份合約改成案件目前的那一份。#1276 之前的舊資料會有「簽署中的不是目前的那一份」，現在從畫面做不出來。 */
+  const makeCurrentInDatabase = (d: Draft) => inHost(d, ATTACH_CONTRACT_SQL, [d.caseId, d.contractId]);
+
   /** 複製已撤回的合約，新草稿成為案件目前的那一份，填到可以送簽。 */
   async function copy(d: Draft): Promise<Draft> {
-    const { id } = await ok<{ id: string }>(d.host, () => postCopy(req('POST'), params(d.contractId)), 201);
+    const copied = await pressCopy(d);
+    expect(copied, JSON.stringify(copied.body).slice(0, 400)).toMatchObject({ status: 201 });
+    const { id } = copied.body.data as { id: string };
     const next = { ...d, contractId: id };
     // 複製不帶簽署方式，要重選
     await save(next, { signing_method: 'online' });
@@ -308,7 +323,7 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     return { case: kase.state, contract: status, tasks: tasks.length, outbox: outbox.map((o) => o.status) };
   }
 
-  return { seed, build, abandon, withdraw, withdrawAnnex, copy, withdrawn, abandonEntry, abandonInDatabase, send, startedAgo, stateOf };
+  return { seed, build, abandon, withdraw, withdrawAnnex, pressCopy, discard, sendCheck, currentOf, makeCurrentInDatabase, copy, withdrawn, abandonEntry, abandonInDatabase, send, startedAgo, stateOf };
 }
 
 /** 送簽成立、案件沒有被放棄的樣子。 */
