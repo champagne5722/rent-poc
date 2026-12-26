@@ -101,6 +101,8 @@ async function smallTargets(page: Page, min = 44): Promise<string[]> {
       const box = el.getAttribute('role') === 'checkbox' ? (el.closest('label') ?? el) : el;
       const rect = box.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
+      // 核取方塊在表單裡時，Radix 會多放一個看不見、不接受點擊的同名 input（aria-hidden，pointer-events: none），不是使用者點的目標
+      if (el.getAttribute('aria-hidden') === 'true') continue;
       if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.closest('p, li')) continue;
       if (rect.height < minSize || rect.width < minSize) out.push(`${(box.textContent ?? el.getAttribute('name') ?? '').trim().slice(0, 16)} ${Math.round(rect.width)}x${Math.round(rect.height)}`);
     }
