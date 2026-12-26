@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { checkSkills, classifyAllowedTool, cleanGitEnv, hashSkillDir, inspectSkillMd, installerTreeHash, listSkillFiles, splitGitPaths, updateApprovals } from './skill-approval.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(here, '../../..');
+const repoRoot = path.resolve(here, '../..');
 const CLI = path.join(here, 'skill-approval.mjs');
 const DOC = path.join(repoRoot, 'docs/agents/third-party-skills.md');
 

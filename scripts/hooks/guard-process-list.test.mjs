@@ -1,4 +1,4 @@
-// 查行程的命令會印出金鑰時，執行前擋下（#1646）。執行：node --test scripts/hooks/skill-flow/process-list-1646.test.mjs
+// 查行程的命令會印出金鑰時，執行前擋下（#1646）。執行：node --test scripts/hooks/guard-process-list.test.mjs
 // 縫有兩個：decideProcessList(command) 的判斷結果，以及掛鉤的入口（標準輸入 JSON 進、結束碼與 stderr 出）。
 // 哪些寫法會印出環境變數，是 2026-12-26 在開發機（macOS）上逐一只數次數查的，不是照說明文件推的。
 import assert from 'node:assert/strict';
@@ -8,9 +8,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { decideProcessList } from '../guard-process-list.mjs';
+import { decideProcessList } from './guard-process-list.mjs';
 
-const REPO = fileURLToPath(new URL('../../../', import.meta.url));
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
 
 function runHook(payload) {
   const env = { ...process.env };

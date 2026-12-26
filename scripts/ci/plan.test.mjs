@@ -161,10 +161,9 @@ test('分類：每一類各一個代表路徑', () => {
 });
 
 test('分類：工作習慣環境清單', () => {
-  for (const p of ['.claude/skills/x/SKILL.md', 'scripts/hooks/guard-heavy.mjs', 'scripts/hooks/skill-flow/skill-map.json',
-    'scripts/ci/pr-review.mjs', 'scripts/ci/pr-review-core.mjs', 'scripts/ci/pr-review.test.mjs', 'scripts/ci/review-deps/a.mjs',
+  for (const p of ['.claude/skills/x/SKILL.md', 'scripts/hooks/guard-heavy.mjs',
     'docs/agents/implementing.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json', 'skills-lock.json', '.diagram-design',
-    '.github/workflows/skill-flow-check.yml', '.github/workflows/pr-review.yml', '.github/pr-review-prompt.md']) {
+    '.github/workflows/pm-gate.yml', '.github/workflows/pm-handoff-gate.yml']) {
     assert.equal(classifyPath(p).category, HARNESS, p);
   }
 });
@@ -387,9 +386,15 @@ test('slop 工作（#800）依 plan 的 slop 決定，check 依同一個決定�
   assert.match(check, /expect slop "\$PLAN_SLOP" "\$SLOP_RESULT"/);
 });
 
+test('static 工作執行 npm run test:scripts：每個會跑 static 的變更都測到 scripts 底下的程式', async () => {
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  const job = yml.slice(yml.indexOf('\n  static:\n'), yml.indexOf('\n  test:\n'));
+  assert.match(job, /\n        run: npm run test:scripts\n/);
+});
+
 test('workflow 檔用註解說明三個新增的略過條件', async () => {
   const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
-  for (const part of ['新增的略過條件 1', '新增的略過條件 2', '新增的略過條件 3', 'skill-flow-tests', '第一個 parent']) {
+  for (const part of ['新增的略過條件 1', '新增的略過條件 2', '新增的略過條件 3', 'npm run test:scripts', '第一個 parent']) {
     assert.ok(yml.includes(part), part);
   }
 });

@@ -4,16 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { classifyFiles } from './protected-files.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, '../../..');
+const root = path.resolve(here, '../..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(root, p));
 const ATLAS = 'docs/design-atlas/README.md';
 
-const VALID = ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14', 'D-15', 'D-16', 'D-17', 'D-18', 'D-19', 'D-20', 'D-21', 'D-22', 'D-23', 'D-24', 'D-25', 'D-26'];
-const VOID = ['D-04', 'D-05', 'D-06', 'D-13'];
+const VALID = ['D-01', 'D-02', 'D-03', 'D-17', 'D-18', 'D-19', 'D-20', 'D-21', 'D-22', 'D-23', 'D-24', 'D-25', 'D-26'];
+const VOID = ['D-04', 'D-05', 'D-06', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-13', 'D-14', 'D-15', 'D-16'];
 const COLUMNS = ['編號', '分類', '標題', '狀態', '來源檔', '依據'];
 
 /** 目錄表的每一列：以欄位名稱取值。 */
@@ -75,26 +74,12 @@ test('目錄的每個編號，頁面都有目錄連結、圖區塊與圖片三�
   }
 });
 
-test('頁面目錄的每一列，在它分類（需求或工作流程）的那張目錄表裡', () => {
+test('作廢編號的圖已經拿下：頁面沒有它的圖，也沒有留下匯出檔', () => {
   const page = read('docs/design-atlas/index.html');
-  // 標題帶 id，左側導覽與右側目錄讀它（長報告版型，#869）
-  const toc = page.split(/<h2 id="toc">目錄<\/h2>/)[1]?.split(/<h2[ >]/)[0] ?? '';
-  const tables = toc.split('<p class="grp">').slice(1);
-  assert.equal(tables.length, 2, '目錄必須有兩張表');
-  const byCat = { 需求: tables[0], 工作流程: tables[1] };
-  assert.ok(tables[0].startsWith('需求') && tables[1].startsWith('工作流程'));
-  for (const r of catalogRows()) {
-    assert.ok(byCat[r['分類']], `${r['編號']} 的分類 ${r['分類']} 不認得`);
-    const id = r['編號'].toLowerCase();
-    assert.ok(byCat[r['分類']].includes(`href="#${id}"`), `${r['編號']} 不在「${r['分類']}」的目錄表`);
-  }
-});
-
-test('D-07 到 D-10 的來源檔位置已填（#633 重畫稿），狀態仍是定案', () => {
-  for (const r of catalogRows().filter((x) => ['D-07', 'D-08', 'D-09', 'D-10'].includes(x['編號']))) {
-    assert.ok(/`docs\/design-atlas\/diagrams\/[^`]+`/.test(r['來源檔']), r['編號']);
-    assert.ok(r['狀態'].startsWith('定案'), r['編號']);
-  }
+  for (const v of VOID) assert.ok(!page.includes(`id="${v.toLowerCase()}"`), `${v} 還在頁面`);
+  const used = new Set(catalogRows().map((r) => path.basename(r['來源檔'].match(/`([^`]+)`/)[1])));
+  const files = fs.readdirSync(path.join(root, 'docs/design-atlas/diagrams')).filter((f) => !used.has(f.replace(/\.[^.]+$/, '')));
+  assert.deepEqual(files, []);
 });
 
 test('更新紀錄保留作廢編號，重畫待確認寫在更新紀錄', () => {
@@ -140,26 +125,6 @@ test('#622 的定案圖在不放圖冊的位置，圖上標出日期與「不放
 test('草案圖與不放圖冊的定案的圖，兩個位置都有說明', () => {
   assert.ok(exists('docs/diagrams/drafts/README.md'));
   assert.ok(exists('docs/diagrams/decided/README.md'));
-});
-
-test('對照表的圖的來源檔與匯出檔樣式含三個新位置', () => {
-  const map = JSON.parse(read('scripts/hooks/skill-flow/skill-map.json'));
-  const files = [
-    'docs/design-atlas/README.md',
-    'docs/design-atlas/index.html',
-    'docs/design-atlas/diagrams/design-1-cases-by-situation.html',
-    'docs/design-atlas/diagrams/design-1-cases-by-situation.svg',
-    'docs/design-atlas/diagrams/design-1-cases-by-situation.png',
-    'docs/diagrams/drafts/700/x.html',
-    'docs/diagrams/drafts/700/x.svg',
-    'docs/diagrams/drafts/700/x.png',
-    'docs/diagrams/decided/622/spec-handoff.html',
-    'docs/diagrams/decided/622/spec-handoff.svg',
-    'docs/diagrams/decided/622/spec-handoff.png',
-  ];
-  const hit = classifyFiles(files, map);
-  assert.equal(hit.length, files.length);
-  for (const h of hit) assert.equal(h.owner, 'diagram-design', h.file);
 });
 
 test('AGENTS.md 指到圖冊說明檔', () => {

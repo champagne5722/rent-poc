@@ -238,7 +238,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const decideWith = (changes, { exists = () => false, relatedFn = related } = {}) => decideScope({ changes, related: relatedFn, exists, nodeGlobs: GLOBS });
 
 test('S1：刪掉程式類的檔，判成範圍無法判斷並寫原因（只刪檔也一樣）', () => {
-  for (const p of ['src/components/AccountBar.module.css', 'src/lib/gone.ts', 'scripts/hooks/skill-flow/shell-text.mjs', 'e2e/flows/a.e2e.ts']) {
+  for (const p of ['src/components/AccountBar.module.css', 'src/lib/gone.ts', 'scripts/hooks/shell-text.mjs', 'e2e/flows/a.e2e.ts']) {
     const s = decideWith(ch({ path: p, deleted: true }));
     assert.equal(s.mode, 'unknown', p);
     assert.ok(s.reasons.some((r) => r.includes(p) && r.includes('刪')), p);
@@ -252,8 +252,8 @@ test('S1：從 src 改名出去（刪掉舊路徑）也是範圍無法判斷；�
   assert.notEqual(decideWith(ch({ path: 'src/lib/old.test.ts', deleted: true })).mode, 'unknown');
 });
 
-test('S2：改到工作習慣環境的檔（skill-map.json、README、.claude、AGENTS.md、docs/agents），整組 node 測試都跑，不靠猜', () => {
-  for (const p of ['docs/agents/implementing.md', 'scripts/hooks/skill-flow/skill-map.json', 'AGENTS.md', '.claude/settings.json', 'scripts/hooks/skill-flow/README.md']) {
+test('S2：改到工作習慣環境的檔（.claude、AGENTS.md、docs/agents），整組 node 測試都跑，不靠猜', () => {
+  for (const p of ['docs/agents/implementing.md', 'AGENTS.md', '.claude/settings.json']) {
     const s = decideWith(ch(p));
     assert.equal(s.mode, 'related', p);
     assert.deepEqual(s.nodeGlobs, GLOBS, p);
@@ -517,7 +517,7 @@ test('verify.sh：結束碼是執行結果與被忽略檔案檢查的合併，�
 });
 
 // ---- #1006 審查第 2 輪：整組 node 測試、shell 測試、真的 repo 案例 ----
-const REAL_GLOBS = ['scripts/hooks/*.test.mjs', 'scripts/hooks/skill-flow/*.test.mjs', 'scripts/ci/*.test.mjs', 'scripts/demo-reset/*.test.mjs'];
+const REAL_GLOBS = ['scripts/hooks/*.test.mjs', 'scripts/ci/*.test.mjs', 'scripts/demo-reset/*.test.mjs'];
 
 test('整組 node 測試的清單只有一份定義：package.json 的 test:scripts；verify 與 npm run test:scripts 用同一份', () => {
   assert.deepEqual(nodeTestGlobs(REPO), REAL_GLOBS);
