@@ -72,5 +72,8 @@ export async function endFlow(requestId: string, effects: FlowEffects): Promise<
   const outcome = await endRequest(requestId);
   if (outcome.kind === 'ok') return outcome;
   const failure = outcome.reload ? await reloadOrNetworkText(effects.refreshRequest) : null;
-  return { kind: 'error', message: failure ?? outcome.message };
+  // 舊版會同時顯示兩個提示：結束失敗的原因與斷線。這裡只有一個提示位置，所以兩句接在一起，原因不能被蓋掉
+  if (!failure) return { kind: 'error', message: outcome.message };
+  const reason = outcome.message.endsWith('。') ? outcome.message : `${outcome.message}。`;
+  return { kind: 'error', message: `${reason}${failure}` };
 }

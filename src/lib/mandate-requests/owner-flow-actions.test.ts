@@ -90,7 +90,7 @@ describe('收回與結束之後', () => {
     expect(await withdrawFlow('r1')).toEqual({ kind: 'error', message: NETWORK_RETRY_TEXT });
   });
 
-  it('結束：成功帶回申請；失敗要重讀時重讀；重讀斷線時顯示斷線的固定文字', async () => {
+  it('結束：成功帶回申請；失敗要重讀時重讀；重讀斷線時，失敗的原因與斷線兩句都顯示', async () => {
     vi.stubGlobal('fetch', reply(200, { data: request }));
     expect(await endFlow('r1', effects())).toEqual({ kind: 'ok', request });
     vi.stubGlobal('fetch', reply(409, { code: 'not_pending', error: '狀態已改變' }));
@@ -99,7 +99,13 @@ describe('收回與結束之後', () => {
     expect(failed.kind).toBe('error');
     expect(fx.refreshRequest).toHaveBeenCalledTimes(1);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(await endFlow('r1', effects({ refreshRequest: offline }))).toEqual({ kind: 'error', message: NETWORK_RETRY_TEXT });
+    if (failed.kind !== 'error') throw new Error('要是失敗');
+    expect(failed.message).not.toBe('');
+    // 失敗的原因與斷線兩句都要看得到
+    expect(await endFlow('r1', effects({ refreshRequest: offline }))).toEqual({ kind: 'error', message: `${failed.message.replace(/。$/, '')}。${NETWORK_RETRY_TEXT}` });
+    // 伺服端的原因沒有句號時補上，兩句不黏在一起
+    vi.stubGlobal('fetch', reply(404, { code: 'not_found', error: '找不到這份申請' }));
+    expect(await endFlow('r1', effects({ refreshRequest: offline }))).toEqual({ kind: 'error', message: `找不到這份申請。${NETWORK_RETRY_TEXT}` });
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('x')));
     expect(await endFlow('r1', effects())).toEqual({ kind: 'error', message: NETWORK_RETRY_TEXT });
   });
