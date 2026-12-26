@@ -1,5 +1,6 @@
 import { isEntrustmentCaseKind, type StatutoryCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
+import { BRAND_NAME } from '../brand-name';
 import { Forbidden } from '../authorize';
 import { isTenantRelation } from '../cases';
 import type { CaseMemberTx } from '../case-store';
@@ -526,7 +527,7 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
   );
 
   const orgName = await getOrgName(tx, (await tx.query<{ org_id: string }>(`SELECT ${ORG} AS org_id`)).rows[0].org_id);
-  const from = (orgName ?? '租房雲端管理平台').slice(0, 100);
+  const from = (orgName ?? BRAND_NAME).slice(0, 100);
   const notices: NotifyReceipt[] = [];
   for (const lessee of lessees) {
     try {

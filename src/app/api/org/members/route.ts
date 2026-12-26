@@ -4,6 +4,7 @@ import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
 import { inviteMember, listMembers, type InviteResult } from '@/lib/orgs/members';
 import { dbNow } from '@/lib/pg/clock';
+import { BRAND_NAME } from '@/lib/brand-name';
 
 // 組織成員（MIL-106）。列表所有成員都看得到，待處理的邀請只有 admin 看得到。邀請只有 admin 能做。
 // 權限一律經 authorize（MIL-108）。邀請拒絕時保留原本的訊息，成員已能看到這個頁面，沒有洩漏問題。
@@ -50,7 +51,7 @@ export async function POST(request: Request): Promise<Response> {
         await getMailer().send({
           to: result.email,
           subject: `邀請你加入「${result.orgName}」`,
-          text: `你被邀請加入「${result.orgName}」。請用這個 email 登入租房雲端管理平台，登入後會自動加入。`,
+          text: `你被邀請加入「${result.orgName}」。請用這個 email 登入${BRAND_NAME}，登入後會自動加入。`,
           kind: 'org.invite',
         });
       } catch (error) {

@@ -5,8 +5,9 @@ import DeskItemPanel from '@/components/DeskItemPanel';
 import NoAccess from '@/components/page/NoAccess';
 import { loadDeskItem, type DeskItemLoad } from '@/lib/practice-entities/desk-load';
 import { Unauthenticated } from '@/lib/request-context';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '核對｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('核對') };
 
 // 審核項目詳情（MIL-109、MIL-111、MIL-144、MIL-180）。資料在 server component 載入，依項目類型選畫面：
 // 業別核對與統編認領、證書與任職與同意書。出租權源與共有人同意書項目有自己的路由。撞號項目已退場（MIL-221）。

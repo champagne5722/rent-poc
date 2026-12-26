@@ -61,8 +61,8 @@ describe('給使用者看的字串沒有禁用的詞與句型', () => {
       [5, 'eng-jargon'],
     ]);
     // 登記的例外只對一模一樣的那一句有效
-    expect(scanSourceCopy('x.tsx', "const t = '共有人同意書核對 | 租房雲端管理平台';", AVOID)).toEqual([]);
-    expect(scanSourceCopy('x.tsx', "const t = '別的頁面 | 租房雲端管理平台，請看 src/';", AVOID).length).toBeGreaterThan(0);
+    expect(scanSourceCopy('x.tsx', "const t = '這份契約由{甲}蒐集你的個人資料。本平台由租房雲端管理平台的營運者營運。本平台受{乙}委託，依{丙}的指示保存並顯示這份契約。';", AVOID)).toEqual([]);
+    expect(scanSourceCopy('x.tsx', "const t = '別的頁面｜租房雲端管理平台，請看 src/';", AVOID).length).toBeGreaterThan(0);
   });
 
   it('copy-ok: 後面沒有理由時不放行；有理由才放行（自我測試）', () => {

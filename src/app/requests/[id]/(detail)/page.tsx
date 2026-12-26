@@ -6,8 +6,9 @@ import NoAccess from '@/components/page/NoAccess';
 import { loadRequestDetail, type RequestDetailLoad } from '@/lib/mandate-requests/page-load';
 import { Unauthenticated } from '@/lib/request-context';
 import RequestNotFound from './RequestNotFound';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '申請詳情｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('申請詳情') };
 
 // 申請詳情（MIL-206 畫面段）。站內通知的連結指到這裡。業者與屋主共用路徑，依組織的種類顯示各自的內容。
 // 不是自己的申請與不存在的申請，畫面相同。

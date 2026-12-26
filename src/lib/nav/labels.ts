@@ -1,5 +1,6 @@
 // 選單名稱的單一來源（#249）。選單項目、一級頁面的標題、返回連結、瀏覽器分頁標題都從這裡取字，
 // 不在各頁另寫字串。改名只改這裡。純常數，伺服器端與瀏覽器端的元件都能匯入。
+import { BRAND_NAME } from '../brand-name';
 
 export const NAV_LABEL = {
   overview: '資產總覽',
@@ -31,5 +32,5 @@ export function backTo(menuLabel: string): string {
 
 /** 瀏覽器分頁的標題：頁面名稱加平台名稱。 */
 export function documentTitle(pageName: string): string {
-  return `${pageName}｜租房雲端管理平台`;
+  return `${pageName}｜${BRAND_NAME}`;
 }

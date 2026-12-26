@@ -29,7 +29,7 @@ describe('登入頁', () => {
   });
 
   it('頁面標題是登入，產品名稱在卡片上方，說明沿用原句', () => {
-    expect(markup).toContain('租房雲端管理平台');
+    expect(markup).toContain('不動產資產管理平台');
     expect(markup).toMatch(/<h1[^>]*>登入<\/h1>/);
     expect(markup).toContain('輸入 email，我們會寄 6 碼驗證碼給你。');
   });
@@ -52,7 +52,7 @@ describe('載入中的骨架', () => {
     const markup = html(createElement(AuthPanelSkeleton));
     expect(markup).toContain('aria-busy="true"');
     expect(markup).toContain('aria-label="載入中"');
-    expect(markup).toContain('租房雲端管理平台');
+    expect(markup).toContain('不動產資產管理平台');
     // 載入中不用 live region 播報（frontend-guidance A9）
     expect(markup).toContain('role="progressbar"');
     expect(markup).not.toContain('role="status"');

@@ -10,8 +10,9 @@ import { registrationHref } from '@/lib/properties/registration-display';
 import { loadPropertyDetail } from '@/lib/property-detail-load';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenDetail from './ForbiddenDetail';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '物件詳情｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('物件詳情') };
 
 // 資產詳情（MIL-177、#888、#955、#986）。新版是唯一的畫面：tab=cases 先開案件分頁。
 // 載入中的骨架畫面在同資料夾的 loading.tsx。這頁放在 (detail) 路由群組，與合約詳情相同。

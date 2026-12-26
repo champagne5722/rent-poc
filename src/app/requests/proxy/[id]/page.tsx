@@ -5,8 +5,9 @@ import ProxyRequestDetail from '@/components/proxy-requests/ProxyRequestDetail';
 import ProxyRequestNotFound from '@/components/proxy-requests/ProxyRequestNotFound';
 import { loadProxyRequestDetail, type ProxyRequestDetailLoad } from '@/lib/proxy-requests/page-load';
 import { Unauthenticated } from '@/lib/request-context';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '代辦申請｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('代辦申請') };
 
 // 代辦申請的進度（MIL-258 畫面段甲）。只有業者組織能看。不是自己的、一般申請與不存在的申請，畫面相同。
 export default async function ProxyRequestPage({ params }: { params: Promise<{ id: string }> }) {

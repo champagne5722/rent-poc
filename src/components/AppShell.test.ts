@@ -31,7 +31,7 @@ beforeEach(() => {
 describe('後台側邊選單', () => {
   it('頂端是一行組織名稱（身分還沒載入時是平台名稱），沒有「建立合約」按鈕', () => {
     const out = render('/contracts');
-    expect(out).toContain('租房雲端管理平台');
+    expect(out).toContain('不動產資產管理平台');
     expect(out).not.toContain('建立合約');
   });
 
@@ -116,7 +116,7 @@ describe('租屋前台（#763）', () => {
     for (const path of ['/rent', '/rent/search', '/rent/listings/01ABC/inquiry']) {
       const out = render(path);
       expect(out).toContain('<p>頁面內容</p>');
-      expect(out).not.toContain('租房雲端管理平台');
+      expect(out).not.toContain('不動產資產管理平台');
       expect(out).not.toContain('ant-layout');
     }
   });

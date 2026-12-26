@@ -8,10 +8,11 @@ import { isUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
 import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
 import ForbiddenDetail from './ForbiddenDetail';
+import { documentTitle } from '@/lib/nav/labels';
 
 const NOTICES: Record<string, string | undefined> = { copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: SIGNING_METHOD_TEXT.paperSent, '': undefined };
 
-export const metadata: Metadata = { title: '合約詳情｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('合約詳情') };
 
 // 文件頁（MIL-175、#875、#914、#955）。合約是案件底下的文件，新版是唯一的畫面（舊的合約詳情不再有路由）。
 // 載入中的骨架畫面在同資料夾的 loading.tsx。這頁放在 (detail) 路由群組，讓骨架只套用在詳情，不套用到附件頁。

@@ -1,4 +1,6 @@
 // 詢問表單的個資告知（個資法第 8 條第 1 項）。文字改了就換版本，詢問記下小林看到的版本（#569 定案）。
+import { BRAND_NAME } from '../brand-name';
+
 export const INQUIRY_NOTICE_VERSION = 'inquiry-2026-12-18-2';
 
 export const INQUIRY_NOTICE_TEXT = [
@@ -26,4 +28,4 @@ export const VIEWING_MAIL_KIND: Record<ViewingMailKind, string> = {
 export const INQUIRY_TENANT_MAIL_KINDS: readonly string[] = [INQUIRY_RECEIPT_KIND, ...Object.values(VIEWING_MAIL_KIND)];
 
 /** 寄給刊登者與承租人的信的寄件名義。 */
-export const MAIL_FROM = '不動產資產管理平台';
+export const MAIL_FROM = BRAND_NAME;

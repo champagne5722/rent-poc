@@ -4,8 +4,9 @@ import RequestNewPage from '@/components/mandate-requests/RequestNewPage';
 import NoAccess from '@/components/page/NoAccess';
 import { loadCreatableKinds, type CreatableKindsLoad } from '@/lib/mandate-requests/page-load';
 import { Unauthenticated } from '@/lib/request-context';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '產生申請連結｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('產生申請連結') };
 
 // 業者產生申請連結（MIL-206 畫面段）。只有業者組織能開。已驗證的業別決定能選哪些種類，都沒有時畫面說明要先完成業別的核對。
 export default async function NewRequestPage() {
