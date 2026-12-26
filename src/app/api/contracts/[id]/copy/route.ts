@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import { attachContract } from '@/lib/case-store';
+import { attachContract, getCase } from '@/lib/case-store';
 import { lockCase } from '@/lib/case-store/case-lock';
-import { copyContractConflict } from '@/lib/case-store/current-contract';
+import { copyContractConflict, isCopySource } from '@/lib/case-store/current-contract';
 import { copyContractAsDraft, getContract, getContractCaseId } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -24,7 +24,7 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     const source = await getContract(tx, id, 'share');
     // 只有已撤回與已拒簽的合約能複製（ADR-0006：修約走撤回、複製、重新送簽；合約離開草稿後不得改寫，data-model 2.2）。
     // 動作 contract.copy 的存取規則不看合約狀態，所以檢查在這裡，而且在寫入任何東西之前，409 時沒有任何寫入（#943）
-    if (source && source.status !== 'voided' && source.status !== 'declined') {
+    if (source && !isCopySource(source.status)) {
       return jsonError(409, '僅已撤回或已拒簽的合約可複製為新草稿', 'contract_not_copyable');
     }
     const caseId = source ? await getContractCaseId(tx, id) : null;
@@ -32,6 +32,8 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     // 先鎖住案件再判斷，和送簽的兩個交易依序進行（send-content.ts 的 verifyDraftForSigning）
     if (caseId) {
       await lockCase(tx, caseId);
+      // 等鎖的期間案件被放棄：回應和一開始就沒有權限相同
+      if ((await getCase(tx, caseId))?.state === 'aborted') return contractNotFound();
       const conflict = await copyContractConflict(tx, caseId);
       if (conflict) return jsonError(409, conflict.message, conflict.code);
     }

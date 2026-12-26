@@ -4,7 +4,7 @@ import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
-import { SENDS, SENT, useAbandonKit, type Draft, type Reply } from './abandon-sending-suite';
+import { ABANDONED, SENDS, SENT, useAbandonKit, type Draft, type Reply } from './abandon-sending-suite';
 import { COPY_WHILE_SENDING, COPY_WHILE_SIGNING, describeCurrentContractSending, NOT_SENT, notCurrent, OTHER_COMPLETED, otherOpen, SEND_CURRENT_INSTEAD, WITHDRAW_OTHER_FIRST } from './current-contract-sending-suite';
 
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -154,6 +154,33 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       for (const result of both) expect(result).toMatchObject({ status: 200 });
       expect(await s.d.currentOf(source)).toBeNull();
       expect(await s.d.send(await s.d.copy(source))).toMatchObject({ status: 200 });
+    });
+
+    describe.each([
+      { name: '還有較早的草稿', withOlder: true },
+      { name: '只剩已撤回的合約', withOlder: false },
+    ])('刪除目前的草稿和放棄案件同時發生，$name', ({ withOlder }) => {
+      const drafts = async () => {
+        const source = await s.d.withdrawn('self_managed_lease', 'online');
+        if (withOlder) await s.d.copy(source);
+        return { source, newest: await s.d.copy(source) };
+      };
+
+      it('刪除先開始：放棄等它提交，兩個都成立', async () => {
+        const { source, newest } = await drafts();
+        const [discarded, abandoned] = await overlapping(s.db, pausable.pauseAfter(/DELETE FROM org\.contracts/), () => s.d.discard(newest), () => s.d.abandon(newest));
+        expect(discarded).toMatchObject({ status: 200 });
+        expect(abandoned).toEqual(ABANDONED);
+        expect((await s.d.stateOf(source)).case).toBe('aborted');
+      });
+
+      it('放棄先開始：刪除等它提交，不成立，草稿留著', async () => {
+        const { newest } = await drafts();
+        const [abandoned, discarded] = await overlapping(s.db, pausable.pauseAfter(/UPDATE org\.cases SET state/), () => s.d.abandon(newest), () => s.d.discard(newest));
+        expect(abandoned).toEqual(ABANDONED);
+        expect(discarded).toMatchObject({ status: 404 });
+        expect(await s.d.stateOf(newest)).toMatchObject({ case: 'aborted', contract: 'draft' });
+      });
     });
 
     // 既有資料才會有「一份在簽署中，另一份是草稿」。簽署結果鎖住簽署中的那一份再寫案件，送簽鎖住草稿再鎖案件，兩邊不等對方手上的列

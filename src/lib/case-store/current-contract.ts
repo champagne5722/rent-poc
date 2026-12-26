@@ -1,9 +1,11 @@
 import type { OrgTx } from '../pg/with-tx';
 import { isSigningStatus, type ContractStatus } from '../types';
 
-// 同一件案件同時只有一份進行中的合約（ADR-0006、#1276）。這裡回答兩件事：
+// 同一件案件同時只有一份進行中的合約（ADR-0006、#1276）。這裡回答下列事項：
 // 1. 這份草稿能不能送簽（sendContractConflict）：必須是案件目前的那一份，而且同一件案件沒有另一份在簽署中或已簽完。
 // 2. 能不能從舊合約複製新草稿（copyContractConflict）：複製會把目前的那一份換掉，所以有合約正在送簽、簽署中或已簽完時不能複製。
+// 3. 目前的草稿刪掉之後，由哪一份接替（draftToPromote）。
+// 4. 案件有沒有任何一份合約已簽完（hasCompletedContract），放棄案件要看。
 //
 // 案件只認得目前的那一份。送出別的合約時，案件拒絕這個事件，合約卻照樣進入簽署中，簽完後案件也不會前進。
 // 送簽 API、送簽前檢查與文件頁用同一份判斷。寫入前要先鎖住案件（lockCase），判斷才不會在提交前過期。
@@ -31,6 +33,9 @@ interface CaseContract {
   sending: boolean;
 }
 
+/** 能複製為新草稿的狀態：只有已撤回與已拒簽（ADR-0006）。 */
+export const isCopySource = (status: ContractStatus): boolean => status === 'voided' || status === 'declined';
+
 async function contractsOf(tx: OrgTx, caseId: string): Promise<CaseContract[]> {
   const { rows } = await tx.query<CaseContract>(
     `SELECT id, status, coalesce(id = org.case_contract_id(org_id, case_id), false) AS current, org.contract_sending(org_id, id) AS sending
@@ -52,11 +57,14 @@ function notCurrentMessage(current: CaseContract | undefined): string {
 export async function sendContractConflict(tx: OrgTx, caseId: string, contractId: string): Promise<SendContractConflict | null> {
   const contracts = await contractsOf(tx, caseId);
   const current = contracts.find((c) => c.current);
-  if (current?.id !== contractId) return { code: 'not_current_contract', message: notCurrentMessage(current), contractId: current?.id ?? null };
   // #1276 之前的舊資料：不是目前的那一份已經送出或簽完
-  const signing = contracts.find((c) => c.id !== contractId && isSigningStatus(c.status));
+  const others = contracts.filter((c) => c.id !== contractId && !c.current);
+  const signing = others.find((c) => isSigningStatus(c.status));
+  const completed = others.find((c) => c.status === 'completed');
+  // 目前的那一份已撤回、已拒簽或不存在時，原本要請使用者複製新草稿。另一份在簽署中或已簽完時複製也會被擋，所以先說另一份
+  const mustCopy = !current || isCopySource(current.status);
+  if (current?.id !== contractId && !(mustCopy && (signing || completed))) return { code: 'not_current_contract', message: notCurrentMessage(current), contractId: current?.id ?? null };
   if (signing) return { code: 'other_contract_open', message: '案件的另一份合約正在簽署中，請先撤回那一份，再送簽', contractId: signing.id };
-  const completed = contracts.find((c) => c.id !== contractId && c.status === 'completed');
   if (completed) return { code: 'other_contract_open', message: '案件的另一份合約已由雙方簽完，不能再送簽這一份', contractId: completed.id };
   return null;
 }

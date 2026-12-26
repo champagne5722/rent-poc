@@ -159,11 +159,11 @@ function currentSignerOf(input: ContractDocInput): { name: string; email: string
   return next ? { name: next.name, email: next.email } : null;
 }
 
-/** 已撤回的舊合約，案件已改用另一份時，不叫人複製（#1276）。 */
-const VOIDED_WITH_OTHER: Record<CopyContractConflictCode, string> = {
-  contract_sending: '已撤回，案件的另一份合約正在送簽',
-  contract_in_signing: '已撤回，案件的另一份合約正在簽署中',
-  contract_completed: '已撤回，案件的另一份合約已簽署完成',
+/** 已撤回或已拒簽的舊合約不能複製時，說明案件的另一份合約在哪一步（#1276）。 */
+const OTHER_CONTRACT: Record<CopyContractConflictCode, string> = {
+  contract_sending: '案件的另一份合約正在送簽',
+  contract_in_signing: '案件的另一份合約正在簽署中',
+  contract_completed: '案件的另一份合約已簽署完成',
 };
 
 function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): ContractDocView['nextStep'] {
@@ -174,11 +174,12 @@ function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): Cont
     case 'completed':
       return { headline: '已完成，所有簽署人都已簽署', owner: null, tone: 'success' };
     case 'voided':
-      if (input.copyConflict) return { headline: VOIDED_WITH_OTHER[input.copyConflict], owner: null, tone: 'neutral' };
+      if (input.copyConflict) return { headline: `已撤回，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };
       return { headline: '已撤回，要修改請複製為新草稿', owner: hostName, tone: 'warning' };
     case 'declined': {
       const declined = signing.find((s) => s.status === 'declined');
       const who = declined?.role ?? '簽署人';
+      if (input.copyConflict) return { headline: `${who}已拒簽，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };
       return { headline: `${who}已拒簽${contract.declined_reason ? `：${contract.declined_reason}` : ''}`, owner: hostName, tone: 'error' };
     }
     default: {

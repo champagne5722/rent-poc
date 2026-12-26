@@ -297,10 +297,10 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     const source = await withdrawn(kind, method);
     const older = await copy(source);
     const current = await copy(source);
-    await inHost(older, ATTACH_CONTRACT_SQL, [older.caseId, older.contractId]);
+    await makeCurrent(older);
     const result = await send(older, { method });
     expect(result, JSON.stringify(result.body).slice(0, 400)).toMatchObject({ status: 200 });
-    await inHost(older, ATTACH_CONTRACT_SQL, [older.caseId, current.contractId]);
+    await makeCurrent(current);
     await inHost(older, `UPDATE org.cases SET state = 'draft', state_version = state_version + 1 WHERE id = $1`, [older.caseId]);
     await withdrawAnnex(older);
     createTaskHook.created.length = 0;
@@ -319,6 +319,8 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     if (page.kind !== 'ok') throw new Error(`讀不到文件頁：${page.kind}`);
     return page.doc;
   }
+  /** 不經應用程式，直接讓案件的合約項目指向這一份，擺出既有資料的樣子。 */
+  const makeCurrent = (d: Draft) => inHost(d, ATTACH_CONTRACT_SQL, [d.caseId, d.contractId]);
   /** 不經應用程式，直接把案件改成已放棄。 */
   const abandonInDatabase = (d: Draft) => inHost(d, `UPDATE org.cases SET state = 'aborted', state_version = state_version + 1 WHERE id = $1`, [d.caseId]);
 
@@ -351,7 +353,7 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     return { case: kase.state, contract: status, tasks: tasks.length, outbox: outbox.map((o) => o.status) };
   }
 
-  return { seed, build, abandon, withdraw, withdrawAnnex, pressCopy, discard, sendCheck, currentOf, advance, sentWithoutBeingCurrent, copy, withdrawn, abandonEntry, docPage, abandonInDatabase, send, startedAgo, stateOf };
+  return { seed, build, abandon, withdraw, withdrawAnnex, pressCopy, discard, sendCheck, currentOf, advance, sentWithoutBeingCurrent, copy, withdrawn, abandonEntry, docPage, makeCurrent, abandonInDatabase, send, startedAgo, stateOf };
 }
 
 /** 送簽成立、案件沒有被放棄的樣子。 */

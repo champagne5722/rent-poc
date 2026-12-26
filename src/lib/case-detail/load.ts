@@ -1,5 +1,5 @@
 import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, loadCaseSnapshot, type CaseRecord } from '../case-store';
-import { copyContractConflict } from '../case-store/current-contract';
+import { copyContractConflict, isCopySource } from '../case-store/current-contract';
 import { abandonPanelView } from '../case-abandon-view';
 import { readCaseEndSource } from '../case-end-source';
 import { abandonBlocker, isTenantRelation } from '../cases';
@@ -269,7 +269,7 @@ async function readMainAction(tx: OrgTx, caseId: string, item: CaseDetailItem | 
     paper: contract.signing_method === 'paper',
     canRefetch: permissions.canRefetch,
     sendable: sendPlan !== null && sendPlan.blockers.length === 0,
-    copyable: (contract.status !== 'voided' && contract.status !== 'declined') || (await copyContractConflict(tx, caseId)) === null,
+    copyable: !isCopySource(contract.status) || (await copyContractConflict(tx, caseId)) === null,
   });
   const keys = caseMainActionKeys(shown);
   const blocked = sendPlan !== null && sendPlan.blockers.length > 0;

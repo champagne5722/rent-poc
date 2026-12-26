@@ -310,7 +310,8 @@ export function abandonBlocker(snapshot: Pick<CaseSnapshot, 'state' | 'documents
 function decideAbandon(snapshot: CaseSnapshot, input: Extract<CaseInput, { type: 'abandon' }>, now: Date): CaseTransitionDecision<'aborted'> | null {
   if (abandonBlocker(snapshot, input) !== null) return null;
   if (snapshot.state === 'draft' && !snapshot.contractCompleted) return decision('aborted', 'aborted', now);
-  const completed = snapshot.documents.filter((d) => d.state === 'completed').map((d) => d.requirementKey);
+  // 簽完的契約不一定是目前的那一份（#1276 之前的資料），所以契約看 contractCompleted
+  const completed = snapshot.documents.filter((d) => d.state === 'completed' || (snapshot.contractCompleted && d.requirementKey.endsWith('.contract'))).map((d) => d.requirementKey);
   return decision('aborted', 'aborted', now, {
     completedDocuments: completed.join(','),
     contractEndedByAgreement: input.contractEndedByAgreement === true,

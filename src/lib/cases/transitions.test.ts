@@ -401,7 +401,7 @@ describe('放棄簽署中的案件', () => {
     expect(decideCaseTransition(snapshot, { type: 'abandon' }, NOW)).toBeNull();
     expect(decideCaseTransition(snapshot, { type: 'abandon', contractEndedByAgreement: true, reason: ' 談妥不租 ' }, NOW)).toMatchObject({
       state: 'aborted',
-      event: { type: 'aborted', payload: { contractEndedByAgreement: true, reason: '談妥不租' } },
+      event: { type: 'aborted', payload: { completedDocuments: 'lease.contract', contractEndedByAgreement: true, reason: '談妥不租' } },
     });
   });
 

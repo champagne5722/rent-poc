@@ -18,7 +18,7 @@ export interface AbandonViewInput {
  * 「放棄案件」區段的樣子。
  * - `abandon`：草稿或簽署中，沒有文件在簽，有權限的人看到說明與按鈕。
  * - `withdraw_first`：還有文件在簽，只看到順序說明（先撤回送簽），沒有按鈕。
- * - `abandon_completed`：契約已由雙方簽完、另一份必要文件沒有完成。要確認雙方已同意終止契約並寫原因（#855）。
+ * - `abandon_completed`：契約已由雙方簽完，另一份必要文件沒有完成，或案件停在草稿（#1276 之前送出的不是目前的那一份）。要確認雙方已同意終止契約並寫原因（#855）。
  * - `null`：不顯示。屋主、承租人、別的組織、viewer 與其他狀態都不顯示。
  */
 export type AbandonView = { mode: 'abandon'; draft: boolean } | { mode: 'withdraw_first' } | { mode: 'abandon_completed' } | null;

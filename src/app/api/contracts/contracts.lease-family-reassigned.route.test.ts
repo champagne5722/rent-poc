@@ -234,14 +234,14 @@ describe.each(['master_lease', 'sublease'] as const)('%s：不換的情況', (ty
 
   it('送簽後與簽完後，席位改派另一位：已送簽的契約內容不變', async () => {
     const voided = await voidedContract(type);
+    // 較早的草稿：席位屬於案件，之後在它改派，席位就換了人
+    const other = await copyOf(voided);
     const signing = await copyOf(voided);
     await sendDraft(type, signing);
     const atSend = await contractOf(signing);
     expect(atSend.status).not.toBe('draft');
     expect(atSend.fields.terms.manager).toMatchObject({ ...FIRST, ...TYPED });
 
-    // 席位屬於案件：簽署中再複製撤回的那一份，在新草稿改派，席位就換了人
-    const other = await copyOf(voided);
     await assign(other, SECOND.name);
     expect(await seatNames(signing)).toEqual([SECOND.name]);
     expect((await contractOf(signing)).fields).toEqual(atSend.fields);
