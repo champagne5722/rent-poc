@@ -11,6 +11,8 @@ import { actAsAccount, json, verifiedPractice, setupPracticeKit, type Account, t
 import { hashProxyCode } from './code';
 import { PROXY_NOTICE_VERSION, proxyContactNoticeLinesFor } from './texts';
 import { withTx } from '../pg/database';
+import { actAsError } from '../pg/route-test-kit';
+import { Unauthenticated } from '../request-context';
 import { filledManagementAnnexWithContent } from '../management-notice-fixtures';
 import type { SignatureField } from '../types';
 import { POST as postContactLink } from '@/app/api/proxy-requests/[id]/contact-link/route';
@@ -305,6 +307,30 @@ describe('已確認但缺三項的舊申請：業者請屋主補填', () => {
     expect((await fill('short', { noticeVersion: 'proxy-notice-v2', ...OWNER_CONTACT })).status).toBe(409);
     expect((await requestRow(pk, p.id)).proxy_owner_contact).toBeNull();
     expect((await viewContact(code)).status).toBe(200);
+  });
+
+  it('沒有登入資料時讀取與送出照常執行（#1687）：不發 cookie、只回固定欄位、標頭與確認連結相同', async () => {
+    const { p } = await legacyConfirmed({ toDraft: false });
+    const code = await codeOf(await issue(p.id));
+    // 屋主沒有帳號：之後 requestContext() 一律丟 Unauthenticated，route 不得依賴它
+    actAsError(new Unauthenticated());
+    const confirmView = await getConfirmView(new Request('http://localhost/x') as never, codeCtx('short'));
+    const view = await viewContact(code);
+    expect(view.status).toBe(200);
+    expect(view.headers.get('set-cookie')).toBeNull();
+    expect(Object.keys((await json(view)).data).sort()).toEqual(['consent_sentence', 'kind', 'kind_label', 'notice', 'owner_name', 'practice', 'property_address']);
+    const filled = await fill(code);
+    expect(filled.status).toBe(200);
+    expect(filled.headers.get('set-cookie')).toBeNull();
+    expect(await json(filled)).toEqual({ data: { outcome: 'filled' } });
+    // 標頭與確認連結的回應相同（不快取、不送 Referer、不讓搜尋引擎收錄）
+    for (const res of [view, filled]) {
+      for (const h of ['cache-control', 'referrer-policy', 'x-robots-tag']) expect(res.headers.get(h), h).toBe(confirmView.headers.get(h));
+    }
+    // 送出成功後連結失效，之後的回應與確認連結的無效回應逐位元相同
+    const baseline = await shape(confirmView);
+    expect(await shape(await viewContact(code))).toEqual(baseline);
+    expect(await shape(await fill(code))).toEqual(baseline);
   });
 
   it('無效的碼回應與確認連結的無效回應逐位元相同', async () => {

@@ -40,6 +40,7 @@ describe('decideSessionGate（proxy 的樂觀檢查：只看 cookie 在不在）
     `/api/proxy-confirm/${'A'.repeat(43)}`,
     `/api/proxy-confirm/${'A'.repeat(43)}/confirm`,
     `/api/proxy-confirm/${'A'.repeat(43)}/decline`,
+    `/api/proxy-confirm/${'A'.repeat(43)}/contact`,
     `/sublease-consent/${'a-_Z9'.repeat(8)}abc`,
     `/api/sublease-consent/${'A'.repeat(43)}`,
     `/api/sublease-consent/${'A'.repeat(43)}/file`,
@@ -61,13 +62,15 @@ describe('decideSessionGate（proxy 的樂觀檢查：只看 cookie 在不在）
     '/api/proxy-confirm/short',
     '/api/proxy-confirm/short/confirm',
     '/api/proxy-confirm/short/decline',
+    '/api/proxy-confirm/short/contact',
+    `/api/proxy-confirm/${'A'.repeat(42)}!/contact`,
     `/api/proxy-confirm/${'A'.repeat(42)}!/confirm`,
   ])('%s 不需要 session', (pathname) => {
     expect(isSessionExemptPath(pathname)).toBe(true);
     expect(decideSessionGate({ pathname, hasSessionCookie: false })).toBe('allow');
   });
 
-  it.each(['/sublease-consent', '/sublease-consent/a/b', '/api/sublease-consent', '/api/sublease-consent/', '/api/sublease-consent/short/other', '/api/sublease-consent/short/file/x', '/api/cases/x/sublease-consent-delivery', '/login/extra', '/api/auth/me', '/api/auth/otp/x', '/demo', '/demo/other', '/demo/mail', '/api/demo/notify', '/loginx', '/api/webhooks/other', '/api/internal/jobs', '/api/internal/other', `/api/mandate-requests/link/${'A'.repeat(43)}/claim`, '/api/mandate-requests/link/short/claim', '/api/mandate-requests/link', '/api/mandate-requests/link/', '/api/mandate-requests', `/request/${'A'.repeat(43)}/x`, '/request/short/x', '/request', '/request/', `/confirm/${'A'.repeat(43)}/x`, '/confirm/a/b', '/confirm', '/api/paper-confirm', '/api/paper-confirm/', '/api/paper-confirm/short/other', `/api/paper-confirm/${'A'.repeat(43)}/other`, `/api/paper-confirm/${'A'.repeat(43)}/scan/x`, '/api/proxy-requests', `/api/proxy-requests/${'A'.repeat(26)}/link`, '/api/proxy-confirm', '/api/proxy-confirm/', '/api/proxy-confirm/short/scan', `/api/proxy-confirm/${'A'.repeat(43)}/scan`, `/api/proxy-confirm/${'A'.repeat(43)}/confirm/x`, `/proxy-confirm/${'A'.repeat(43)}/x`, '/proxy-confirm/a/b', '/proxy-confirm'])(
+  it.each(['/sublease-consent', '/sublease-consent/a/b', '/api/sublease-consent', '/api/sublease-consent/', '/api/sublease-consent/short/other', '/api/sublease-consent/short/file/x', '/api/cases/x/sublease-consent-delivery', '/login/extra', '/api/auth/me', '/api/auth/otp/x', '/demo', '/demo/other', '/demo/mail', '/api/demo/notify', '/loginx', '/api/webhooks/other', '/api/internal/jobs', '/api/internal/other', `/api/mandate-requests/link/${'A'.repeat(43)}/claim`, '/api/mandate-requests/link/short/claim', '/api/mandate-requests/link', '/api/mandate-requests/link/', '/api/mandate-requests', `/request/${'A'.repeat(43)}/x`, '/request/short/x', '/request', '/request/', `/confirm/${'A'.repeat(43)}/x`, '/confirm/a/b', '/confirm', '/api/paper-confirm', '/api/paper-confirm/', '/api/paper-confirm/short/other', `/api/paper-confirm/${'A'.repeat(43)}/other`, `/api/paper-confirm/${'A'.repeat(43)}/scan/x`, '/api/proxy-requests', `/api/proxy-requests/${'A'.repeat(26)}/link`, '/api/proxy-confirm', '/api/proxy-confirm/', '/api/proxy-confirm/short/scan', `/api/proxy-confirm/${'A'.repeat(43)}/contact/x`, '/api/proxy-confirm/short/contact/x', `/api/proxy-confirm/${'A'.repeat(43)}/scan`, `/api/proxy-confirm/${'A'.repeat(43)}/confirm/x`, `/proxy-confirm/${'A'.repeat(43)}/x`, '/proxy-confirm/a/b', '/proxy-confirm'])(
     '%s 不在白名單：需要 session',
     (pathname) => {
       expect(isSessionExemptPath(pathname)).toBe(false);

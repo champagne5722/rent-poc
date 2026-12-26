@@ -20,10 +20,10 @@ const REQUEST_LINK_API = new RegExp(`^/api/mandate-requests/link/${LINK_CODE_SEG
 // 連結頁本身（/confirm/<碼>）由 isAuthScreen 判斷。
 const PAPER_CONFIRM_API = new RegExp(`^/api/paper-confirm/${LINK_CODE_SEGMENT}(/(confirm|decline|scan))?$`);
 
-// 代辦申請的確認連結（MIL-258）：屋主沒有帳號。頁面資料、確認與否認三個 API 登入前就要能開。
+// 代辦申請的確認連結（MIL-258）：屋主沒有帳號。頁面資料、確認、否認與補填（contact，MIL-265，讀取與送出）四個 API 登入前就要能開。
 // 碼的格式由 route 自己檢查，格式不合的碼也放行（同上）。其他路徑仍然需要 session。業者端的 /api/proxy-requests 需要 session。
 // 連結頁本身（/proxy-confirm/<碼>）由 isAuthScreen 判斷。
-const PROXY_CONFIRM_API = new RegExp(`^/api/proxy-confirm/${LINK_CODE_SEGMENT}(/(confirm|decline))?$`);
+const PROXY_CONFIRM_API = new RegExp(`^/api/proxy-confirm/${LINK_CODE_SEGMENT}(/(confirm|decline|contact))?$`);
 
 // 附件二的合約交付連結（#1053，ADR-0100）：次承租人沒有帳號。頁面資料與下載兩個 API 登入前就要能開，碼的格式由 route 自己檢查（同上）。
 // 連結頁本身（/sublease-consent/<碼>）由 isAuthScreen 判斷。業者端的 /api/cases/... 需要 session。
