@@ -9,7 +9,8 @@ import { leaseNoticeTermIssues } from '../lease-notice/terms';
 import { partyContactIssues } from '../lease-party-contact/terms';
 import { premisesIssues } from '../lease-premises/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
-import { LEASE_PAYMENT_PROFILE, paymentTermIssues } from '../lease-payment-terms/terms';
+import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';
+import { LEASE_PAYMENT_PROFILE, paymentTermIssues, PREFILLED_PAY_DAY } from '../lease-payment-terms/terms';
 import { conditionAnnexIssues } from '../master-lease-annex';
 import { documentNameOf, partyLabels } from '../labels';
 import { anchorKeyText } from '../properties/anchor-display';
@@ -54,7 +55,9 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
  * 公告與法律的檢查（#1335）：
  * - 押金與租期的限制，不分範本版本（和包租、轉租同一組）。
  *   押金不得逾二個月之租金總額，是租賃住宅市場發展及管理條例第 7 條第 1 項的明文規定，所以不照 ADR-0005 保留舊版的檢查。
- *   租期少於三十日的契約，依同條例第 4 條不適用該條例。法律沒有明文禁止簽這種契約，是平台的選擇：住宅租賃契約書不拿來簽這種契約，所以一起擋。
+ *   租期不得少於三十日，是公告的規定（住宅租賃第三點、住宅包租第二點、住宅轉租第三點）。同條例第 4 條另把租期未達三十日的租賃住宅排除在該條例之外。
+ *   平台決定的是不分範本版本都檢查（ADR-0005 的例外）。
+ * - 租金必須是正數、押金必須填（沒有押金時填 0）而且不得為負，兩者都必須是整數，只有範本 v7 起才檢查（#1492）。
  * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。順序照公告的點次：
  *   第二點的租賃標的（#1337），第四、六、七點的租金支付、費用與稅費（#1336），第十點以後的雙方約定事項（#1335），第二十三點的當事人地址與電話（#1337）。
  *   第二十點的通知沒有自己的欄位：郵寄用第二十三點的通訊地址，電子郵件與簡訊用契約上本來就有的 Email 與聯絡電話（#1337）。
@@ -63,10 +66,16 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
 function leaseNoticeMissing(fields: LeaseContractFields): string[] {
   if (!usesLeaseNotice(fields)) return noticeLimitIssues(fields);
   const payment = paymentTermIssues(
-    { payDay: fields.payDay, paymentTerms: paymentTermsWithAnnexFees(fields.paymentTerms, fields.conditionAnnex), notarized: fields.leaseTerms?.notarization === 'agreed' },
+    {
+      payDay: fields.payDay,
+      paymentTerms: paymentTermsWithAnnexFees(fields.paymentTerms, fields.conditionAnnex, fields.premises),
+      notarized: fields.leaseTerms?.notarization === 'agreed',
+      hasParking: fields.premises?.hasParking,
+    },
     LEASE_PAYMENT_PROFILE,
   );
   return [
+    ...rentDepositIssues('lease', fields),
     ...noticeLimitIssues(fields),
     ...premisesIssues(fields),
     ...payment,
@@ -160,7 +169,7 @@ export function initialLeaseFields({ property, equipmentAnnex, routing }: Initia
     deposit: property.default_rent != null ? property.default_rent * 2 : null,
     startDate: '',
     endDate: '',
-    payDay: usesLeaseNotice(binding) ? null : 5,
+    payDay: usesLeaseNotice(binding) ? null : PREFILLED_PAY_DAY,
     extra: '',
     ...binding,
   };
@@ -206,11 +215,14 @@ export function mergeEditableFields<F extends LeaseTermsFields>(base: F, values:
 
 /**
  * 草稿升版重建（ADR-0005）：綁上平台最新範本版本、已勾條款重取最新條文。
+ * 由 v6 以下升到 v7 以上時，每月繳款日還是預填值的清空，由雙方重新約定（#1492）：v7 會把它印成約定，而沒選過的不印成約定。其他日期是使用者改過的，保留。
  * 回傳新物件，原草稿欄位不被就地改寫。
  */
 export function upgradeDraftFields(
   fields: LeaseContractFields,
   options: { template?: ContractTemplate; library?: readonly OptionalClause[] } = {},
 ): LeaseContractFields {
-  return { ...fields, ...upgradedTemplateBinding(fields, { template: currentTemplate('lease') ?? undefined, ...options }) };
+  const upgraded = { ...fields, ...upgradedTemplateBinding(fields, { template: currentTemplate('lease') ?? undefined, ...options }) };
+  const prefilled = !usesLeaseNotice(fields) && usesLeaseNotice(upgraded) && fields.payDay === PREFILLED_PAY_DAY;
+  return prefilled ? { ...upgraded, payDay: null } : upgraded;
 }

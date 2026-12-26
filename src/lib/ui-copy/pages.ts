@@ -583,6 +583,7 @@ const SHOWCASE_SOURCE_ONLY = [
   // 委託案件屬性的「到期日」和正式頁同一份規則（#1394）
   'src/lib/case-detail/mandate-end.ts',
   'src/lib/labels/case-labels.ts',
+  'src/lib/labels/prerequisite-labels.ts',
   'src/lib/case-detail-tabs.ts',
   'src/lib/labels/case-abandon-labels.ts',
   'src/lib/labels/contract-send-labels.ts',

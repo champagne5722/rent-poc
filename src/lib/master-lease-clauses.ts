@@ -3,7 +3,8 @@
 // 依內政部「住宅包租契約應約定及不得約定事項」撰寫。公告原文見
 // docs/research/asset-mgmt-platform/legal-sources/master-lease-notice-text.md（108 年 2 月 23 日內授中辦地字第 1080260693 號令）。
 // 條號與公告的點次一一對應：第 N 條就是應約定事項第 N 點，公告內「第 X 點」的引用改寫成「第 X 條」。
-// 公告的選項（□…□…）存在 `fields.terms`，沒填的用 lease-family-terms.ts 的預設值，預設值待法務確認（MIL-62）。
+// 公告的選項（□…□…）：範本 v6 起由雙方選，存在 `fields.paymentTerms` 與 `fields.leaseTerms`，沒選的印空白勾選框（#1316，lease-family-agreed-clauses.ts）。
+// v5 以下存在 `fields.terms`，沒填的用 lease-family-terms.ts 的預設值，條文不變。
 //
 // 不得約定事項七點不另成條文，而是用測試守住：條文不得含這七種約定，並且正面寫出相反的約定（見測試）。
 // 範本 v1 是未經法務審閱的版本（legalReviewed=false），正式金鑰下無法送簽。
@@ -32,7 +33,21 @@ import {
   type NoticeClause,
   type NoticePoint,
 } from './lease-family-clauses';
+import {
+  earlyTerminationText,
+  electronicNoticeParagraph,
+  masterLeaseFeeParagraphs,
+  masterLeaseRenovationParagraphs,
+  notarizationParagraphs,
+  partiesParagraphs,
+  otherUseParagraph,
+  rentParagraphs,
+  taxParagraphs,
+} from './lease-family-agreed-clauses';
 import { SUBLEASE_CONSENT_TEMPLATE } from './clause-library';
+import { usesAgreedTerms } from './lease-notice/agreed-terms';
+import { LEASE_FAMILY_PREMISES_WORDING, premisesClause } from './lease-notice/premises-clause';
+import type { NoticeTitles } from './lease-notice/shared';
 import { partyLabels } from './labels';
 import { ELECTRONIC_CONTRACT_DAY, contractDatePrintOf } from './master-lease-annex/contract-date';
 import { REPAIR_ANNEX_TITLE } from './master-lease-annex/repair';
@@ -42,6 +57,8 @@ import type { MasterLeaseContractFields, TemplateBinding } from './types';
 const LABELS = partyLabels('master_lease');
 const LESSOR = LABELS.partyA; // 出租人
 const OPERATOR = LABELS.partyB; // 包租業
+/** 由雙方選的條文用的稱謂（lease-family-agreed-clauses.ts）。 */
+const TITLES: NoticeTitles = { lessor: LESSOR, lessee: OPERATOR };
 
 /** 公告「應約定事項」的二十三點，點次與標題照公告原文。涵蓋測試用它核對條文。 */
 export const MASTER_LEASE_AGREED_POINTS: readonly NoticePoint[] = [
@@ -131,6 +148,9 @@ export const OPERATOR_TERMINATION_REASONS: readonly string[] = [
   '因第三人就租賃住宅主張其權利，致次承租人不能為約定之居住使用。',
 ];
 
+/** 第六條第一項：公告固定由出租人負擔的兩款稅費。 */
+const FIXED_TAXES: readonly [string, string] = [`租賃住宅之房屋稅、地價稅，由${LESSOR}負擔。`, `${LESSOR}收取現金者，其銀錢收據應貼用之印花稅票，由${LESSOR}負擔。`];
+
 function dateRange(f: MasterLeaseContractFields): string {
   return `自 ${fmtDate(f.startDate)}起至 ${fmtDate(f.endDate)}止`;
 }
@@ -142,8 +162,11 @@ function choice(allowed: boolean, yes: string, no: string): string {
 function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): ClauseSpec[] {
   const t: ResolvedLeaseFamilyTerms = resolveLeaseFamilyTerms(f.terms);
   const payer = (p: 'party_a' | 'party_b') => (p === 'party_a' ? LESSOR : OPERATOR);
+  // v5 以下的租賃範圍。v6 起讀 `premisesTerms`（#1317）
   const scopeText = t.scope === 'whole' ? '全部' : `一部：${blank(t.scopeNote)}`;
   const notarized = t.notarization === 'agreed';
+  // 範本 v6 起，下列條文由雙方選，不讀上面的 `terms` 與預設值（#1316）
+  const agreed = usesAgreedTerms('master_lease', f) ? (f.leaseTerms ?? {}) : null;
   // 範本 v4 起照應約定事項第十點第二項的原文。附件二獨立簽署（ADR-0112 決議 5），附件三在同一份文件。v3 以下維持原文
   const consentParagraph = usesConditionAnnex(f)
     ? `前項第二款、第四款之同意轉租及負擔修繕費用之項目、範圍，如附件二「${SUBLEASE_CONSENT_TEMPLATE.name}」及附件三「${REPAIR_ANNEX_TITLE}」。`
@@ -153,7 +176,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     // 1
     {
       title: '租賃標的',
-      body: paragraphs(
+      body: agreed ? premisesClause(f, LEASE_FAMILY_PREMISES_WORDING) : paragraphs(
         items([
           `租賃住宅標示：${propertyMarkText(f)}。土地與建物登記資料（基地坐落、建號、權利範圍、面積）、車位、有無設定他項權利、有無查封登記：${blank(t.titleNote)}。`,
           `租賃範圍：租賃住宅${scopeText}。`,
@@ -169,7 +192,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     // 3
     {
       title: '租金約定及支付',
-      body: paragraphs(
+      body: agreed ? rentParagraphs(f, TITLES) : paragraphs(
         `${OPERATOR}每月租金為${fmtMoney(f.rent)}，每期應繳納一個月租金，並於每月 ${
           f.payDay != null ? f.payDay : '＿＿'
         } 日前支付，不得藉任何理由拖延或拒絕。`,
@@ -189,7 +212,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     // 5
     {
       title: '租賃期間相關費用之支付',
-      body: paragraphs(
+      body: agreed ? masterLeaseFeeParagraphs(f, TITLES) : paragraphs(
         '租賃期間，使用租賃住宅所生之相關費用如下：',
         items(feeLines(t, { partyA: LESSOR, partyB: OPERATOR }, { tenantBearsLimits: false })),
       ),
@@ -197,11 +220,10 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     // 6
     {
       title: '稅費負擔之約定',
-      body: paragraphs(
+      body: agreed ? taxParagraphs(f, TITLES, FIXED_TAXES) : paragraphs(
         '本契約有關稅費，依下列約定辦理：',
         items([
-          `租賃住宅之房屋稅、地價稅，由${LESSOR}負擔。`,
-          `${LESSOR}收取現金者，其銀錢收據應貼用之印花稅票，由${LESSOR}負擔。`,
+          ...FIXED_TAXES,
           '其他稅費及其支付方式：依相關法令規定辦理，法令未規定者由租賃雙方另行約定。',
         ]),
         '本契約租賃雙方同意辦理公證者，其有關費用依下列約定辦理：',
@@ -213,7 +235,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
       title: '使用租賃住宅之限制',
       body: paragraphs(
         `本租賃住宅係供轉租作居住使用，${OPERATOR}不得變更用途。`,
-        `${LESSOR}${choice(t.otherUse === 'allowed', '同意', '不同意')}${OPERATOR}將本租賃住宅以出借或轉租以外之其他方式供他人居住使用。`,
+        agreed ? otherUseParagraph(agreed, TITLES) : `${LESSOR}${choice(t.otherUse === 'allowed', '同意', '不同意')}${OPERATOR}將本租賃住宅以出借或轉租以外之其他方式供他人居住使用。`,
         `${OPERATOR}轉租本租賃住宅或經${LESSOR}同意提供他人使用者，應督促次承租人或使用人遵守公寓大廈規約或其他住戶應遵行事項，不得違法使用、存放有爆炸性或易燃性物品，影響公共安全、公共衛生或居住安寧。`,
       ),
     },
@@ -228,7 +250,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     // 9
     {
       title: '室內裝修',
-      body: paragraphs(
+      body: agreed ? masterLeaseRenovationParagraphs(agreed, TITLES) : paragraphs(
         `${LESSOR}${choice(t.renovation === 'allowed', '同意', '不同意')}${OPERATOR}將本租賃住宅之全部或一部分進行室內裝修。`,
         `前項經${LESSOR}同意室內裝修者，${OPERATOR}應依相關法令規定辦理，且不得損害原有建築結構之安全。`,
         `第一項室內裝修所需費用，由${payer(t.renovationCostPayer)}負擔。`,
@@ -277,7 +299,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     {
       title: '提前終止租約之約定',
       body: paragraphs(
-        `本契約於期限屆滿前，除第十六條及第十七條規定外，租賃雙方${choice(t.earlyTermination === 'allowed', '得', '不得')}就租賃住宅之全部或一部終止租約。`,
+        `本契約於期限屆滿前，除第十六條及第十七條規定外，租賃雙方${agreed ? earlyTerminationText(agreed) : choice(t.earlyTermination === 'allowed', '得', '不得')}就租賃住宅之全部或一部終止租約。`,
         '依約定得終止租約者，租賃之一方應至少於終止前一個月通知他方。一方未為先期通知而逕行終止租約者，應賠償他方最高不得超過一個月租金額之違約金。',
         `前項${OPERATOR}應賠償之違約金得由第四條第一項規定之押金中抵充。`,
         `租期屆滿前，依第二項規定終止租約者，${LESSOR}已預收之租金應返還予${OPERATOR}。`,
@@ -346,21 +368,23 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
       title: '履行本契約之通知',
       body: paragraphs(
         '除本契約另有約定外，租賃雙方相互間之通知，以郵寄為之者，應以本契約所記載之地址為準；如因地址變更未告知他方，致通知無法到達時，以第一次郵遞之日期推定為到達日。',
-        '前項之通知，租賃雙方約定得以本契約所記載之電子郵件信箱，以文字顯示方式為之。',
+        agreed ? electronicNoticeParagraph(f, TITLES) : '前項之通知，租賃雙方約定得以本契約所記載之電子郵件信箱，以文字顯示方式為之。',
       ),
     },
     // 21
     {
       title: '其他約定',
       body: paragraphs(
-        `本契約租賃雙方${choice(notarized, '同意', '不同意')}辦理公證。`,
-        `本契約經辦理公證者，租賃雙方${choice(notarized, '同意', '不同意')}公證書載明下列事項應逕受強制執行：`,
-        items([
-          `${OPERATOR}如於租期屆滿後不返還租賃住宅。`,
-          `${OPERATOR}未依約給付之欠繳租金、費用及${LESSOR}或租賃住宅所有權人代繳之管理費，或違約時應支付之金額。`,
-          `${LESSOR}如於租期屆滿或本契約終止時，應返還${OPERATOR}之全部或一部押金。`,
+        ...(agreed ? [notarizationParagraphs(agreed, TITLES, '前項後段')] : [
+          `本契約租賃雙方${choice(notarized, '同意', '不同意')}辦理公證。`,
+          `本契約經辦理公證者，租賃雙方${choice(notarized, '同意', '不同意')}公證書載明下列事項應逕受強制執行：`,
+          items([
+            `${OPERATOR}如於租期屆滿後不返還租賃住宅。`,
+            `${OPERATOR}未依約給付之欠繳租金、費用及${LESSOR}或租賃住宅所有權人代繳之管理費，或違約時應支付之金額。`,
+            `${LESSOR}如於租期屆滿或本契約終止時，應返還${OPERATOR}之全部或一部押金。`,
+          ]),
+          '公證書載明金錢債務逕受強制執行時，如有保證人者，前項後段第（二）款之效力及於保證人。',
         ]),
-        '公證書載明金錢債務逕受強制執行時，如有保證人者，前項後段第（二）款之效力及於保證人。',
         ...(usesConditionAnnex(f) ? [SMOKE_ALARM_PARAGRAPH] : []),
         `其他約定事項：${f.extra && f.extra.trim() ? f.extra.trim() : '無。'}`,
       ),
@@ -376,7 +400,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     // 23
     {
       title: '當事人及相關人員基本資料',
-      body: paragraphs(
+      body: agreed ? partiesParagraphs('master_lease', f, TITLES) : paragraphs(
         '本契約應記載當事人、租賃住宅管理人員及其基本資料如下：',
         items([
           partyContactLine(`${LESSOR}之`, { name: f.landlordName, email: f.landlordEmail }, t.partyA, false),

@@ -11,6 +11,7 @@ import {
   normalizeAccountNumber,
   paymentTermIssues,
   paymentTermsInputError,
+  paymentTermsProfileOf,
 } from './terms';
 
 // 租金支付、費用與稅費（#1336）：送簽前的缺漏與存草稿的形狀檢查。欄位、選項與必填照 #1336 的欄位清單與「主控的判斷」。
@@ -74,15 +75,46 @@ describe('送簽前的缺漏', () => {
   });
 });
 
-describe('包租與轉租之後用的差異（#1316）', () => {
+describe('三份公告的差異（#1316）', () => {
+  it('住宅租賃、包租、轉租各有自己的差異；委託管理與委託租賃沒有這些欄位', () => {
+    expect(paymentTermsProfileOf('lease')).toBe(LEASE_PAYMENT_PROFILE);
+    expect(paymentTermsProfileOf('master_lease')).toBe(MASTER_LEASE_PAYMENT_PROFILE);
+    expect(paymentTermsProfileOf('sublease')).toBe(SUBLEASE_PAYMENT_PROFILE);
+    expect(paymentTermsProfileOf('management')).toBeNull();
+    expect(paymentTermsProfileOf('letting_mandate')).toBeNull();
+  });
+
   it('住宅租賃與轉租的電費沒有「其他」，包租有；包租的電費不用選計費方式', () => {
-    expect(LEASE_PAYMENT_PROFILE.feeOther.electricity).toBe(false);
-    expect(SUBLEASE_PAYMENT_PROFILE.feeOther.electricity).toBe(false);
-    expect(MASTER_LEASE_PAYMENT_PROFILE.feeOther.electricity).toBe(true);
     const master = paymentTermIssues({ payDay: 5, paymentTerms: { ...FILLED_LEASE_PAYMENT_TERMS, electricityFee: 'party_b', electricityBilling: undefined }, notarized: false }, MASTER_LEASE_PAYMENT_PROFILE);
     expect(master).toEqual([]);
-    expect(paymentTermsInputError({ electricityFee: 'other' }, LEASE_PAYMENT_PROFILE)).toBe(`${L.electricityFee}的選項有誤`);
+    const sublease = paymentTermIssues({ payDay: 5, paymentTerms: { ...FILLED_LEASE_PAYMENT_TERMS, electricityFee: 'party_b', electricityBilling: undefined }, notarized: false }, SUBLEASE_PAYMENT_PROFILE);
+    expect(sublease).toEqual([L.electricityBilling]);
+    for (const profile of [LEASE_PAYMENT_PROFILE, SUBLEASE_PAYMENT_PROFILE]) expect(paymentTermsInputError({ electricityFee: 'other' }, profile)).toBe(`${L.electricityFee}的選項有誤`);
     expect(paymentTermsInputError({ electricityFee: 'other', electricityFeeOtherNote: '依電表' }, MASTER_LEASE_PAYMENT_PROFILE)).toBeNull();
+    expect(paymentTermsInputError({ electricityBilling: 'per_kwh' }, MASTER_LEASE_PAYMENT_PROFILE)).toBe(`${L.electricityBilling}的選項有誤`);
+  });
+
+  it.each([
+    ['包租', MASTER_LEASE_PAYMENT_PROFILE],
+    ['轉租', SUBLEASE_PAYMENT_PROFILE],
+  ])('%s同意辦理公證時，公證費與公證代辦費的金額與負擔都要填，選其他要寫說明；不辦理時都不要', (_name, profile) => {
+    const check = (terms: LeasePaymentTerms, notarized: boolean) => paymentTermIssues({ payDay: 5, paymentTerms: { ...FILLED_LEASE_PAYMENT_TERMS, ...terms }, notarized }, profile);
+    expect(check({}, true)).toEqual([L.notarizationFee, L.notarizationFeePayer, L.notarizationAgentFee, L.notarizationAgentFeePayer]);
+    expect(check({ notarizationFee: 3000, notarizationFeePayer: 'split', notarizationAgentFee: 0, notarizationAgentFeePayer: 'other' }, true)).toEqual([L.notarizationAgentFeePayerOtherNote]);
+    expect(check({ notarizationFee: 3000, notarizationFeePayer: 'split', notarizationAgentFee: 0, notarizationAgentFeePayer: 'party_b' }, true)).toEqual([]);
+    expect(check({}, false)).toEqual([]);
+  });
+
+  it('公證代辦費只有包租與轉租收：形狀檢查照同一套規則；住宅租賃是不認得的欄位，送簽前也不列', () => {
+    const agent = { notarizationAgentFee: 1000, notarizationAgentFeePayer: 'other', notarizationAgentFeePayerOtherNote: '各付一半的郵資' };
+    for (const profile of [MASTER_LEASE_PAYMENT_PROFILE, SUBLEASE_PAYMENT_PROFILE]) {
+      expect(paymentTermsInputError(agent, profile)).toBeNull();
+      expect(paymentTermsInputError({ notarizationAgentFee: -1 }, profile)).toBe(`${L.notarizationAgentFee}必須是 0 以上的整數`);
+      expect(paymentTermsInputError({ notarizationAgentFeePayer: 'party_c' }, profile)).toBe(`${L.notarizationAgentFeePayer}的選項有誤`);
+      expect(paymentTermsInputError({ notarizationAgentFeePayerOtherNote: '字'.repeat(201) }, profile)).toBe(`${L.notarizationAgentFeePayerOtherNote}最多 200 字`);
+    }
+    for (const [key, value] of Object.entries(agent)) expect(paymentTermsInputError({ [key]: value }, LEASE_PAYMENT_PROFILE), key).toBe('租金支付、費用與稅費有不認得的欄位');
+    expect(issues({ ...FILLED_LEASE_PAYMENT_TERMS, notarizationFee: 3000, notarizationFeePayer: 'split' }, { notarized: true })).toEqual([]);
   });
 });
 

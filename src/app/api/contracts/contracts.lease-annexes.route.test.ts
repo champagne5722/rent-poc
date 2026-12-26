@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
@@ -16,7 +16,7 @@ import { GET as getPdf } from './[id]/pdf/route';
 import { GET as getOne, PUT } from './[id]/route';
 import { GET as getTenantRepairAnnex } from './[id]/tenant-repair-annex/route';
 import { POST as createRoute } from './route';
-import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend } from './signature-page-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 住宅租賃契約書範本 v7 的附件一與附件三給前端的介面（#1338）。接縫是 route：GET .../condition-annex、GET .../tenant-repair-annex、
@@ -45,6 +45,7 @@ afterAll(async () => {
   await kit.close();
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
 });
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
@@ -187,7 +188,7 @@ describe('存兩份附件', () => {
 describe('送簽前還差與送簽', () => {
   it('沒填完的項目列為 fields_missing，文字和兩支 GET 的缺漏清單同一句', async () => {
     const id = await create();
-    await deliverDraft(id);
+    await readyToSend(id);
     const fields = await missingOf(id);
     const annex1 = (await json(await getConditionAnnex(get(id), ctx(id)))).data.issues as { message: string }[];
     const annex3 = (await json(await getTenantRepairAnnex(get(id), ctx(id)))).data.issues as { message: string }[];
@@ -199,7 +200,7 @@ describe('送簽前還差與送簽', () => {
     const id = await create();
     // 租金支付、費用與稅費（#1336）也填好，這裡只看附件
     expect((await put(id, { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX, paymentTerms: FILLED_LEASE_PAYMENT_TERMS })).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
     expect(res.status).toBe(200);

@@ -118,6 +118,8 @@ export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {
   const items = caseModel.deriveDocumentItems(facts, now);
   const kind = input.caseKind as CaseKind;
   const def = BUSINESS_DEFINITIONS[kind];
+  const blockers = caseModel.deriveBlockers(facts);
+  const ended = blockers.filter((b) => b.ended).map((b) => caseNameOf(b.caseKind));
   const counterpartRelation = COUNTERPART_RELATION[input.caseKind] ?? 'mandator';
   const counterparts: CaseListFact[] = input.members
     .filter((m) => m.relation === counterpartRelation && m.name)
@@ -133,7 +135,8 @@ export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {
     state: input.state,
     statusClass: CASE_STATUS_CLASS[input.state],
     step: caseModel.deriveSpineStep(facts),
-    blockedBy: caseModel.deriveBlockers(facts).map((b) => caseNameOf(b.caseKind)),
+    blockedBy: blockers.map((b) => caseNameOf(b.caseKind)),
+    ...(ended.length > 0 ? { endedPrerequisites: ended } : {}),
     progress: deriveSigningProgress(items),
     host: input.hostName,
     termStart: input.termStart,

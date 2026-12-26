@@ -6,6 +6,7 @@
 // 3. LEASE_NOTICE_PENDING：公告要求、但由其他票處理的點。這些點照公告印空白的勾選框與填寫處，不印成雙方已經約定的內容。
 // 4. LEASE_NOTICE_NOT_PROVIDED：公告有、但平台決定不提供的文件，不掛在任何票上（第八點第四項的附件二）。
 // 5. LEASE_NOTICE_FILLING_RULES：有填寫時才出現的寫法（小段留空、沒有附屬建物與共有部分時印「無」、多筆用「；」相接、主建物層數隨列數、地上或地下印成其中一個），空白草稿不受影響。
+// 6. LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS：v7 保留的選用條款和公告不同的地方，勾選才印。
 // 只有資料，client 端也能引用。
 
 import type { OfficialDeviation } from '../official-forms';
@@ -179,7 +180,7 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
     sublease: '第十點第三項',
     leaseText: '承租人返還租賃住宅時，應□負責回復原狀',
     subleaseText: '承租人返還租賃住宅時，□應負責回復原狀',
-    note: '勾選框的位置不同。轉租契約書（範本 v3）印選擇的文字，租賃契約書 v7 照公告印勾選框，沒有選的不印成約定。',
+    note: '勾選框的位置不同。轉租契約書 v4 以下印選擇的文字；轉租契約書 v5（#1316）與租賃契約書 v7 照公告印勾選框，沒有選的不印成約定。',
   },
   {
     lease: '第十一點',
@@ -277,14 +278,14 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
     sublease: '第二十一點',
     leaseText: '應以本契約所記載之地址為準。如因地址變更未告知他方',
     subleaseText: '應以本契約所記載之地址為準；如因地址變更未告知他方',
-    note: '租賃分成三項，第三項引用「第一項」；轉租兩項，引用「前項」。轉租契約書（範本 v3）的電子通知固定寫電子郵件信箱，租賃契約書 v7 照公告由雙方勾選。',
+    note: '租賃分成三項，第三項引用「第一項」；轉租兩項，引用「前項」。轉租契約書 v4 以下的電子通知固定寫電子郵件信箱；轉租契約書 v5（#1316）與租賃契約書 v7 照公告由雙方勾選。',
   },
   {
     lease: '第二十一點',
     sublease: '第二十二點',
     leaseText: '□一、承租人如於租期屆滿後不返還租賃住宅。',
     subleaseText: '□（一）承租人如於租期屆滿後不返還租賃住宅。',
-    note: '三款的文字相同（共用 enforcementItems），款次寫法不同。轉租契約書印同意或不同意的文字，租賃契約書 v7 照公告印勾選框。',
+    note: '三款的文字相同（共用 enforcementItems），款次寫法不同。轉租契約書 v4 以下印同意或不同意的文字；轉租契約書 v5（#1316）與租賃契約書 v7 照公告印勾選框。',
   },
   {
     lease: '第二十二點',
@@ -295,10 +296,8 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
   },
 ];
 
-/** 公告要求、但由其他票處理的點。條文照公告印空白的勾選框與填寫處。 */
-export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [
-  { point: 6, ticket: 1492, what: '第六點第一款的停車位每月金額：車位有無已有欄位（`premises.hasParking`），但送簽前還沒有依它要求填寫，沒填印空白' },
-];
+/** 公告要求、但由其他票處理的點。目前沒有：最後一點（第六點的停車位每月金額）由 #1492 補上。條文照公告印空白的勾選框與填寫處。 */
+export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [];
 
 /**
  * 有填寫時才出現的寫法（#1337）。空白草稿印公告的空白表單，所以這些差異不在 LEASE_NOTICE_DEVIATIONS 的逐字比對裡；
@@ -358,6 +357,22 @@ export const LEASE_NOTICE_FILLING_RULES: readonly OfficialDeviation[] = [
     official: '4、其他：   。',
     ours: '4、其他：無。',
     reason: '其他是選填：填過標示或租賃標的的項目、沒有其他事項時印「無」，和第六點、第七點沒有約定其他費用時的寫法相同。',
+  },
+];
+
+/**
+ * v7 保留的選用條款和公告的差異（#1492）。勾選才印在第二十一條的「其他約定事項」，所以不在 LEASE_NOTICE_DEVIATIONS 的逐字比對裡。
+ * 測試（optional-clauses.test.ts）確認 `official` 真的在公告第十二點裡、`ours` 就是條款庫現在的條文、保留的每一條都有登記。
+ */
+export const LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS: readonly (OfficialDeviation & { clauseId: string })[] = [
+  {
+    clauseId: 'pet',
+    where: '第十二點',
+    official:
+      '承租人應以善良管理人之注意，保管、使用租賃住宅。承租人違反前項義務，致租賃住宅毀損或滅失者，應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用、收益，致有變更或毀損者，不在此限。',
+    ours: '承租人經出租人書面同意後，得於租賃住宅內飼養寵物，並應自行負責清潔與防疫。承租人飼養寵物，應以善良管理人之注意，保管、使用租賃住宅。違反此項義務，致租賃住宅毀損或滅失者，應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用、收益，致有變更或毀損者，不在此限。',
+    reason:
+      '公告沒有飼養寵物的規定。條款多了出租人書面同意、清潔與防疫；賠償責任照第十二點第二、三項，不加重；選用條款印成一段，「前項義務」改寫成「此項義務」，才不會指到別的約定。條款版本 2 的「鄰居受擾或產生異味」與「回復原狀」是公告以外的責任，已拿掉（#1492）。',
   },
 ];
 

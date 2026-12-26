@@ -81,7 +81,7 @@ async function leaseItemStatus(over: Record<string, unknown>) {
   });
   const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
   await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = '2026-12-01' WHERE case_id = $1`, [caseId]));
-  const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { contractActions: async () => ({ canWrite: true, canSign: true, canRefetch: false }) } })))!;
+  const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { contractActions: async () => ({ canWrite: true, canVoid: true, canSign: true, canRefetch: false }) } })))!;
   return view.signingItems.find((i) => i.requirementKey === 'lease.contract')!;
 }
 

@@ -726,8 +726,13 @@ export interface LeaseContractFields extends LeaseTermsFields {
    */
   partyBEmail?: string;
   /**
+   * 承租人 Email 空白的期間，`partyB` 的地址與電話裡新填了哪幾項（#1492）：這幾項屬於新的人，之後填另一個 Email 時留下。只記項目名稱，不印在契約上。
+   * 和 `partyBEmail` 同時存在、同時拿掉，由伺服器寫，請求帶的值丟掉；複製與續約不帶。沒有這個鍵代表空白期間沒有新填的。
+   */
+  partyBNewItems?: readonly LesseeContactItem[];
+  /**
    * 出租人（甲方）的聯絡資料（#1337，公告第二十三點）。和 `partyB` 同一個型別，位置在合約欄位最上層；包租與轉租的同類資料在 `terms.partyA`、`terms.partyB`，
-   * #1317 接上時兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，建立草稿時從同一家業者對這個單位目前有效、已簽完的委託管理契約的 `mandatorContact` 帶入，草稿上得修改（contracts/managed-lessor-contact.ts）。選填：範本 v7 以前的合約沒有這個鍵。
+   * 兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，建立草稿時從同一家業者對這個單位目前有效、已簽完的委託管理契約的 `mandatorContact` 帶入，草稿上得修改（contracts/managed-lessor-contact.ts）。選填：範本 v7 以前的合約沒有這個鍵。
    */
   partyA?: LeasePartyContact;
   /**
@@ -782,6 +787,13 @@ export interface LeaseContractFields extends LeaseTermsFields {
   tenantRepairAnnex?: TenantRepairAnnex;
 }
 
+/**
+ * 租賃標的的欄位（#1337、#1317）：住宅租賃契約書 v7、包租契約書 v6 與轉租契約書 v5 用同一組，說明寫在 LeaseContractFields 的同名欄位。
+ * 哪些合約與版本收這一組由 lease-premises/terms.ts 的 premisesProfileOf 決定。包租 v5 以下與轉租 v4 以下的合約沒有這些鍵。
+ * 包租與轉租的 `rightsScope`：包租取案件的來源申請，轉租取涵蓋這個單位、已簽完的包租契約（ownership/consent-facts.ts、contracts/covering-master-lease.ts）。
+ */
+export type LeasePremisesFields = Pick<LeaseContractFields, 'rightsScope' | 'propertyBuildingNo' | 'premisesTerms' | 'layoutDiagramId' | 'premises'>;
+
 /** 租賃住宅是全部出租或一部出租（公告第二點（二）1）。 */
 export const LEASE_SCOPES = ['whole', 'part'] as const;
 export type LeaseScope = (typeof LEASE_SCOPES)[number];
@@ -830,7 +842,7 @@ export const NOTARIZATION_FEE_PAYERS = ['party_a', 'party_b', 'split', 'other'] 
 export type NotarizationFeePayer = (typeof NOTARIZATION_FEE_PAYERS)[number];
 
 /**
- * 租金支付、費用與稅費的約定（#1336）。租賃類契約共用的形狀：住宅租賃契約 v7 先用，包租與轉租（#1316）之後用同一個形狀。
+ * 租金支付、費用與稅費的約定（#1336）。租賃類契約共用的形狀：住宅租賃契約 v7、包租契約書 v6 與轉租契約書 v5（#1316）。
  * 每一項都沒有預設值。標籤、選項、缺漏與存檔檢查在 `src/lib/lease-payment-terms/`。
  */
 export interface LeasePaymentTerms {
@@ -875,6 +887,10 @@ export interface LeasePaymentTerms {
   notarizationFee?: number | null;
   notarizationFeePayer?: NotarizationFeePayer;
   notarizationFeePayerOtherNote?: string;
+  /** 雙方同意辦理公證時：公證代辦費（元）。只有包租與轉租公告有這一項（包租第六點、轉租第七點），住宅租賃不收（#1316）。 */
+  notarizationAgentFee?: number | null;
+  notarizationAgentFeePayer?: NotarizationFeePayer;
+  notarizationAgentFeePayerOtherNote?: string;
   /** 其他稅費及其支付方式。沒填時契約印「無」。 */
   otherTaxesNote?: string;
 }
@@ -887,8 +903,19 @@ export type LeaseEnforcementItem = (typeof LEASE_ENFORCEMENT_ITEMS)[number];
 export const LEASE_NOTICE_WAYS = ['email', 'sms', 'messaging'] as const;
 export type LeaseNoticeWay = (typeof LEASE_NOTICE_WAYS)[number];
 
-/** 住宅租賃契約範本 v7 由租賃雙方選擇的項目（#1335）。每一項都沒有預設值。 */
+/**
+ * 由租賃雙方選擇的項目（#1335）。住宅租賃契約 v7、包租契約書 v6 與轉租契約書 v5（#1316）共用，每一項都沒有預設值。
+ * 點次寫的是住宅租賃公告；包租與轉租對應的點次不同，見 `src/lib/lease-notice/terms.ts` 的差異。
+ */
 export interface LeaseNoticeTerms {
+  /** 只有包租（包租公告第七點第二項）：出租人是否同意包租業以出借或轉租以外的方式供他人居住使用。 */
+  otherUse?: 'allowed' | 'not_allowed';
+  /** 只有包租（包租公告第九點第一項）：出租人是否同意包租業進行室內裝修。 */
+  renovation?: 'allowed' | 'not_allowed';
+  /** 只有包租（包租公告第九點第三項）：同意室內裝修時，費用由誰負擔。 */
+  renovationCostPayer?: LeaseFeePayer;
+  /** 費用負擔選「其他」時的說明。 */
+  renovationCostOtherNote?: string;
   /** 第十點第三項：經同意室內裝修，返還時回復原狀、現況返還或其他。 */
   restoreOnReturn?: 'restore' | 'as_is' | 'other';
   /** 選「其他」時的說明。 */
@@ -915,10 +942,10 @@ export type LeaseFeeItem = (typeof LEASE_FEE_ITEMS)[number];
 export interface LeasePartyContact {
   /**
    * 當事人是個人或公司（#1337，住宅租賃契約第二十三條）。只換條文裡的標籤（姓名或名稱、戶籍地址或營業登記地址），不是契約的約定。
-   * 沒有這個鍵視為個人。包租與轉租用 `entityName` 判斷公司，不讀這個鍵（#1317 接上時再統一）。
+   * 沒有這個鍵視為個人。包租 v6 與轉租 v5 起，個人那一方（包租的出租人、轉租的承租人）也讀這個鍵；包租業那一方一定是公司，不讀（#1317）。
    */
   kind?: 'person' | 'company';
-  /** 個人：戶籍地址。公司：營業地址。 */
+  /** 個人：戶籍地址。公司：營業登記地址（包租業是營業地址）。 */
   registeredAddress?: string;
   mailingAddress?: string;
   phone?: string;
@@ -935,6 +962,9 @@ export interface LeasePartyContact {
   signatoryName?: string;
 }
 
+/** 當事人聯絡資料裡的地址與電話三項（#1492）。換承租人時逐項判斷是前一位的還是新填的，見 lease-party-contact/terms.ts。 */
+export type LesseeContactItem = 'registeredAddress' | 'mailingAddress' | 'phone';
+
 /** 租賃住宅管理人員的資料。公告要求載明證書字號，ADR-0018 決議 14 決定簽署欄不印證號，這裡只在有填時印。 */
 export interface LeaseManagerContact {
   name?: string;
@@ -947,14 +977,15 @@ export interface LeaseManagerContact {
 /**
  * 住宅包租契約與住宅轉租契約的選項型約定（MIL-199）。公告的應約定事項與應記載事項有許多「□…□…」的選項，
  * 這裡存逐約的選擇。全部可選：沒填時用 `lease-family-terms.ts` 的預設值，預設值都待法務確認。
+ * 包租契約書 v6 與轉租契約書 v5 起，租金支付、費用負擔與雙方約定事項改存 `paymentTerms` 與 `leaseTerms`（#1316），不讀這裡的對應鍵。
  * 甲方與乙方是合約位置：包租合約的甲方是出租人、乙方是包租業，轉租合約的甲方是包租業、乙方是承租人。
  * 建約精靈目前沒有編輯這些欄位的畫面，欄位由後續的票接上。
  */
 export interface LeaseFamilyTerms {
-  /** 租賃範圍：全部或一部。一部時在 scopeNote 寫房間與位置。 */
+  /** 租賃範圍：全部或一部。一部時在 scopeNote 寫房間與位置。包租 v6 與轉租 v5 起改用 `premisesTerms`，不讀這兩個鍵（#1317）。 */
   scope?: 'whole' | 'part';
   scopeNote?: string;
-  /** 土地與建物登記資料、車位、他項權利與查封登記的說明（公告租賃標的第一款的各目）。 */
+  /** 土地與建物登記資料、車位、他項權利與查封登記的說明（公告租賃標的第一款的各目）。包租 v6 與轉租 v5 起改用 `premises` 與 `premisesTerms`，不讀這個鍵（#1317）。 */
   titleNote?: string;
   rentPaymentMethod?: 'cash' | 'transfer' | 'other';
   /** 轉帳時寫金融機構、戶名與帳號。其他方式時寫方式。 */
@@ -982,6 +1013,10 @@ export interface LeaseFamilyTerms {
   notarization?: 'agreed' | 'not_agreed';
   /** 修繕責任的項目與範圍（包租合約是出租人負擔修繕費用的項目，轉租合約是包租業負責修繕的項目）。 */
   repairScopeNote?: string;
+  /**
+   * 兩方當事人與管理人員的聯絡資料。包租契約書 v6 與轉租契約書 v5 起存檔時檢查形狀、送簽前列缺漏（#1317，src/lib/lease-party-contact/lease-family.ts）。
+   * 轉租的包租業與管理人員資料，建立草稿與指派時從涵蓋這個單位的包租契約帶入。
+   */
   partyA?: LeasePartyContact;
   partyB?: LeasePartyContact;
   manager?: LeaseManagerContact;
@@ -991,8 +1026,12 @@ export interface LeaseFamilyTerms {
  * 包租合約欄位值（MIL-199）：屋主（出租人，甲方）把租賃單位出租給包租業者（包租業，乙方）並同意它轉租。
  * 法定文件名是住宅包租契約書，條文依內政部公告，見 `master-lease-clauses.ts`。
  */
-export interface MasterLeaseContractFields extends LeaseTermsFields {
+export interface MasterLeaseContractFields extends LeaseTermsFields, LeasePremisesFields {
   terms?: LeaseFamilyTerms;
+  /** 租金支付、費用與稅費（#1316）。範本 v6 起才用，v5 以下讀 `terms`，存草稿時也不收。收款帳號只有遮罩。 */
+  paymentTerms?: LeasePaymentTerms;
+  /** 由租賃雙方選擇的項目（#1316）。範本 v6 起才用，v5 以下讀 `terms`。 */
+  leaseTerms?: LeaseNoticeTerms;
   /**
    * 立約日（YYYY-MM-DD）。範本 v4：印在契約書的效力條款、簽署欄、附件二與附件三，送簽前必填（#855）。
    * 範本 v5 起只有紙本簽署要填，契約書與三份附件印同一天；線上簽署不印，簽約日是租賃雙方完成電子簽署之日（#1315）。
@@ -1009,9 +1048,17 @@ export interface MasterLeaseContractFields extends LeaseTermsFields {
  * 法定文件名是住宅轉租契約，條文依內政部公告，見 `sublease-clauses.ts`。
  * 現況確認附件跟著轉租合約（ADR-0030 決議 6），內容存在 `statusAnnex`。
  */
-export interface SubleaseContractFields extends LeaseTermsFields {
+export interface SubleaseContractFields extends LeaseTermsFields, LeasePremisesFields {
   statusAnnex?: StatusAnnex;
   terms?: LeaseFamilyTerms;
+  /** 承租人 Email 空白期間記下的原本 Email（#1317，範本 v5 起）。用途與規則同 `LeaseContractFields.partyBEmail`，護的是 `terms.partyB`。只有伺服器寫。 */
+  partyBEmail?: string;
+  /** 承租人 Email 空白期間新填了哪幾項（#1492）。規則同 `LeaseContractFields.partyBNewItems`。只有伺服器寫。 */
+  partyBNewItems?: readonly LesseeContactItem[];
+  /** 租金支付、費用與稅費（#1316）。範本 v5 起才用，v4 以下讀 `terms`，存草稿時也不收。收款帳號只有遮罩。 */
+  paymentTerms?: LeasePaymentTerms;
+  /** 由租賃雙方選擇的項目（#1316）。範本 v5 起才用，v4 以下讀 `terms`。 */
+  leaseTerms?: LeaseNoticeTerms;
   /** 包租契約的租賃期間（YYYY-MM-DD）。轉租期間不得逾包租契約的租賃期間，有填時檢核。 */
   masterLeaseStart?: string;
   masterLeaseEnd?: string;

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '../master-lease-annex/filled.fixture';
+import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
+import { FILLED_LEASE_PAYMENT_TERMS } from '../lease-payment-terms/fixtures';
+import { FILLED_SUBLEASE_CONTACTS } from '../lease-party-contact/fixtures';
+import { FILLED_PREMISES_FIELDS } from '../lease-premises/fixtures';
 import { subleaseConditionAnnexOf } from '../master-lease-annex';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
 import { currentTemplate } from '../template-registry';
@@ -55,13 +59,30 @@ describe('明確綁 v4 的轉租合約', () => {
 });
 
 describe('明確綁 v5 的轉租合約（#1319）', () => {
-  const v5 = (over: Partial<SubleaseContractFields> = {}): SubleaseContractFields => ({ ...v4(), templateVersion: 5, conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX, ...over });
+  const v5 = (over: Partial<SubleaseContractFields> = {}): SubleaseContractFields => ({
+    ...v4(),
+    templateVersion: 5,
+    conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX,
+    // 當事人與管理人員資料、租賃標的、租金支付、費用負擔與雙方約定事項都填好（#1316、#1317），這裡只看附件
+    ...FILLED_PREMISES_FIELDS,
+    terms: FILLED_SUBLEASE_CONTACTS,
+    paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
+    leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+    ...over,
+  });
 
   it('附件三沒填完的項目列在送簽前還差，填完就不列', () => {
     for (const missing of [definition.missingFields(v5()), definition.missingFieldsForSend(v5())]) {
       expect(missing).toEqual(['附件三請至少填一項設備或設施', '附件三請選修繕聯絡方式']);
     }
     expect(definition.missingFieldsForSend(v5({ operatorRepairAnnex: FILLED_OPERATOR_REPAIR_ANNEX }))).toEqual([]);
+  });
+
+  it('各區的「其他」填了內容、備註沒寫是什麼設備：列在送簽前還差；寫了就不列（#1316）', () => {
+    const withOther = (note: string) =>
+      definition.missingFieldsForSend(v5({ operatorRepairAnnex: { ...FILLED_OPERATOR_REPAIR_ANNEX, entries: { '室外:其他': { quantity: '1', handover: 'as_is', repair: 'no', note } } } }));
+    expect(withOther('')).toEqual(['附件三「室外 其他」請在備註寫明是什麼設備或設施']);
+    expect(withOther('曬衣架')).toEqual([]);
   });
 
   it('v4 沒有附件三，不檢查', () => {

@@ -1,4 +1,5 @@
 import { BUSINESS_DEFINITIONS, caseModel, deriveSigningProgress, DOCUMENT_STATUS_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentItem, type SpineStep } from '../case-model';
+import type { EndedPrerequisites } from './next-step';
 import type { CaseDetailItem } from './view';
 import { documentNextStep, documentTone, type WordsContext } from './words';
 
@@ -18,6 +19,8 @@ export interface DetailParts {
   otherItems: CaseDetailItem[];
   /** 擋住這件案件的前提，每一項寫成「前提案件的名稱」，前提屬於別家業者時加註。空陣列是沒有被擋住。 */
   waiting: string[];
+  /** waiting 之中已經結束的前提，與這件案件還有沒有文件在簽署中。沒有已結束的前提時是 null。 */
+  ended: EndedPrerequisites | null;
 }
 
 export interface DetailInput {
@@ -37,7 +40,8 @@ export function deriveDetailParts({ facts, now, day, otherOperator }: DetailInpu
     waitingOn[rule.link] = caseNameOf(rule.caseKind) + (otherOperator.has(rule.link) ? OTHER_OPERATOR : '');
   }
   const titles = new Map(BUSINESS_DEFINITIONS[facts.caseKind as CaseKind].documents.map((d) => [d.key, d.title]));
-  const words: WordsContext = { titleOf: (key) => titles.get(key), waitingOn, day };
+  const endedBlockers = blockers.filter((b) => b.ended);
+  const words: WordsContext = { titleOf: (key) => titles.get(key), waitingOn, endedLinks: new Set(endedBlockers.map((b) => b.link)), day };
   const toItem = (i: DocumentItem): CaseDetailItem => ({
     requirementKey: i.requirementKey,
     documentId: null,
@@ -52,12 +56,14 @@ export function deriveDetailParts({ facts, now, day, otherOperator }: DetailInpu
   const present = items.filter((i) => i.status !== 'not_applicable');
   const counted = (i: DocumentItem) => i.required && i.step !== 'ongoing';
   const step = caseModel.deriveSpineStep(facts);
+  const nameOf = (b: (typeof blockers)[number]) => waitingOn[b.link] || caseNameOf(b.caseKind);
   return {
     step,
     stepNumber: SPINE_STEPS.indexOf(step) + 1,
     progress: deriveSigningProgress(items),
     signingItems: present.filter(counted).map(toItem),
     otherItems: present.filter((i) => !counted(i)).map(toItem),
-    waiting: blockers.map((b) => waitingOn[b.link] || caseNameOf(b.caseKind)),
+    waiting: blockers.map(nameOf),
+    ended: endedBlockers.length > 0 ? { names: endedBlockers.map(nameOf), inSigning: facts.documents.some((d) => d.subject?.state === 'signing') } : null,
   };
 }

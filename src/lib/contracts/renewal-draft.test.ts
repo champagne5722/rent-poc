@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OPTIONAL_CLAUSES } from '../clause-library';
+import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '../lease-notice/annex-fixtures';
 import type { LeaseContractFields } from '../types';
 import { addDays, carryOverRenewalFields, renewalDefaultTerm, RENEWAL_START_RULES, renewalSourceContinuesUntil, renewalStartIssue, renewalStartLocked, renewalStartPassedWhileSigning, RENEWAL_KEY_SOURCE, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
 
@@ -274,10 +275,24 @@ describe('carryOverRenewalFields：租賃標的與當事人聯絡資料的新鍵
   });
 
   it('承租人 Email 空白期間記下的原本 Email（partyBEmail）是存檔的暫存記錄，續約不帶，聯絡資料照舊帶', () => {
-    const carried = carryOverRenewalFields(base, { ...previous, partyB: { kind: 'company', registeredAddress: '承租人地址' }, partyBEmail: 'old@example.com' } as unknown as LeaseContractFields) as unknown as Record<string, unknown>;
+    const carried = carryOverRenewalFields(base, { ...previous, partyB: { kind: 'company', registeredAddress: '承租人地址' }, partyBEmail: 'old@example.com', partyBNewItems: ['phone'] } as unknown as LeaseContractFields) as unknown as Record<string, unknown>;
     expect('partyBEmail' in carried).toBe(false);
+    expect('partyBNewItems' in carried).toBe(false);
     expect(RENEWAL_KEY_SOURCE.partyBEmail).toBe('new_draft');
     expect(carried.partyB).toMatchObject({ kind: 'company', registeredAddress: '承租人地址' });
+  });
+
+  it('附件一與附件三帶上一份的內容，填表日期不帶入，等業者填（#1492）', () => {
+    const annexes = { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: { ...FILLED_TENANT_REPAIR_ANNEX, filledOn: '2026-12-24' } };
+    const carried = carryOverRenewalFields(base, { ...previous, ...annexes } as unknown as LeaseContractFields);
+    expect(FILLED_LEASE_CONDITION_ANNEX.filledOn).not.toBe('');
+    expect(carried.conditionAnnex).toEqual({ ...FILLED_LEASE_CONDITION_ANNEX, filledOn: '' });
+    expect(carried.tenantRepairAnnex).toEqual({ ...FILLED_TENANT_REPAIR_ANNEX, filledOn: '' });
+    expect([RENEWAL_KEY_SOURCE.conditionAnnex, RENEWAL_KEY_SOURCE.tenantRepairAnnex]).toEqual(['previous', 'previous']);
+    // 上一份的內容不被就地改寫
+    expect(annexes.tenantRepairAnnex.filledOn).toBe('2026-12-24');
+    const without = carryOverRenewalFields(base, previous);
+    for (const key of ['conditionAnnex', 'tenantRepairAnnex']) expect(without).not.toHaveProperty(key);
   });
 
   it('上一份的 premisesTerms 只有要重新確認的項目時，草稿沒有這個鍵', () => {

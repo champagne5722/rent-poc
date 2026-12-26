@@ -6,7 +6,7 @@ import { loadCaseDetail } from '@/lib/case-detail-load';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { prepareDisclosure, sendDisclosure as sendDisclosureWith } from '@/lib/case-documents/property-disclosure';
 import { addCaseMember, findOrCreateParty, listCaseMembers, replaceTenantMemberEmail } from '@/lib/case-store';
-import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { activateCase, grantPropertyToPractice, seedAnotherPractitioner, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { getFileStore } from '@/lib/file-store';
 import { LETTING } from '@/lib/letting-mandate/fixtures';
@@ -18,9 +18,11 @@ import { POST as postDisclosure } from '../cases/[id]/brokering/[leaseCaseId]/di
 import { POST as advanceDocument } from '../cases/[id]/documents/[documentId]/advance/route';
 import { POST as voidDocument } from '../cases/[id]/documents/[documentId]/void/route';
 import { POST as sendDisclosure } from '../cases/[id]/documents/property-disclosure/send/route';
+import { POST as copyContract } from './[id]/copy/route';
 import { DELETE as deleteContract, GET as getContractRoute, PUT as putContract } from './[id]/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { POST as sendContract } from './[id]/send/route';
+import { POST as voidContract } from './[id]/void/route';
 import { POST as advance } from '../mock/advance/route';
 import { deliverDraft } from './review-delivery-test-kit';
 import { POST as postContract } from './route';
@@ -155,6 +157,59 @@ describe('委託租賃案件', () => {
     const [request] = await kit.asOwner(async (db) => (await db.query<{ status: string }>('SELECT status FROM registry.mandate_requests WHERE id = $1', [granted.requestId])).rows);
     expect(request.status).toBe('completed');
   });
+
+  it('送簽後與簽完後，席位改派另一位經紀人：已送簽的契約內容不變（#1665）', async () => {
+    await seedAnotherPractitioner(kit, { orgId: kit.orgA, kind: 'real_estate_broker', name: '第二位經紀', email: 'second-broker@example.com', serial: '000002' });
+    const { contractId: voided } = await createMandate();
+    const seatOf = async (id: string) => (await json(await getPractitioners(req('GET'), params({ id })))).data.options.seats[0];
+    const assign = async (id: string, name: string) => {
+      const seat = await seatOf(id);
+      const entity = seat.entities[0];
+      const person = entity.practitioners.find((p: { name: string }) => p.name === name);
+      return putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: person.id, partySignerId: entity.partySigners[0].id }] }), params({ id }));
+    };
+    const sendDraft = async (id: string) => {
+      expect((await putContract(req('PUT', { signing_method: 'online' }), params({ id }))).status).toBe(200);
+      await deliverDraft(id);
+      const sent = await sendContract(req('POST'), params({ id }));
+      expect(sent.status, await sent.clone().text()).toBe(200);
+    };
+    const copyVoided = async () => {
+      const res = await copyContract(req('POST'), params({ id: voided }));
+      expect(res.status, await res.clone().text()).toBe(201);
+      return (await json(res)).data.id as string;
+    };
+    const contractNow = async (id: string) => (await json(await getContractRoute(req('GET'), params({ id })))).data;
+
+    expect((await assign(voided, '周經紀')).status).toBe(200);
+    const box = { page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
+    const signature_fields = [
+      { id: 'a', signer: 'party_a', ...box },
+      { id: 'p', signer: 'practitioner', slot: (await seatOf(voided)).ruleId, ...box, y: 0.3 },
+      { id: 'b', signer: 'party_b', ...box, y: 0.5 },
+    ];
+    const contact = { phone: '0988-000-888', mailingAddress: '前一位的地址' };
+    expect((await putContract(req('PUT', { fields: { ...LETTING, broker: contact }, signature_fields }), params({ id: voided }))).status).toBe(200);
+    await sendDraft(voided);
+    expect((await voidContract(req('POST', { reason: '要改內容' }), params({ id: voided }))).status).toBe(200);
+    // 較早的草稿：席位屬於案件，之後在它改派，席位就換了人
+    const other = await copyVoided();
+    const signing = await copyVoided();
+    await sendDraft(signing);
+    const atSend = await contractNow(signing);
+    expect(atSend).toMatchObject({ status: 'awaiting_landlord', fields: { broker: { name: '周經紀', ...contact } } });
+    expect((await assign(signing, '第二位經紀')).status).toBe(409);
+
+    expect((await assign(other, '第二位經紀')).status).toBe(200);
+    expect((await contractNow(other)).fields.broker).toMatchObject({ name: '第二位經紀', phone: '' });
+    expect((await contractNow(signing)).fields).toEqual(atSend.fields);
+
+    expect((await advance(req('POST', { contract_id: signing, event: 'completed' }))).status).toBe(200);
+    expect((await contractNow(signing)).status).toBe('completed');
+    // 簽完的是案件目前的那一份，案件已生效，不能再從較早的草稿改派（#1276）
+    expect((await assign(other, '周經紀')).status).toBe(404);
+    expect((await contractNow(signing)).fields).toEqual(atSend.fields);
+  }, 60_000);
 });
 
 describe('仲介成交的租約', () => {
@@ -265,6 +320,19 @@ describe('仲介成交的租約', () => {
     asOwner();
     return lease;
   }
+
+  it('案件還是草稿、不動產說明書還沒送簽：撤回回 409，說明書仍是草稿（#1664 放寬撤回的案件狀態）', async () => {
+    const { caseId } = await readyToSend();
+    const read = async () => {
+      const detail = await loadCaseDetail(caseId);
+      if (detail.kind !== 'ok') throw new Error('讀不到租賃案件');
+      return { state: detail.case.state, document: detail.documents![0] };
+    };
+    const { document } = await read();
+    const refused = await voidDocument(req('POST'), params({ id: caseId, documentId: document.id! }));
+    expect({ status: refused.status, error: (await json(refused)).error }).toEqual({ status: 409, error: expect.stringContaining('僅簽署中的') });
+    expect(await read()).toMatchObject({ state: 'draft', document: { status: 'draft' } });
+  });
 
   it('呼叫端能傳入簽署模組、時間與檔案儲存（種子用）：說明書交給傳入的模組，時間原樣帶過去（#1206）', async () => {
     const { caseId } = await readyToSend();

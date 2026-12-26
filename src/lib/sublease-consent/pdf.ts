@@ -1,10 +1,13 @@
 // 附件二的 PDF（#862）。第一頁是同意的本文與出租人的簽署欄，第二頁起是明細表與附註，順序照官方範本。
+// 包租契約出租一部分時，最後一頁是位置格局示意圖，和契約書的那一頁相同（#1492）。
 // 簽署欄固定在第一頁的頁底，戶數與事由多長都不影響簽名框的落點。只有伺服器端引用。
 
 import { SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clause-library';
 import { createPdfWriter } from '../pdf';
+import type { LayoutDiagramPrint } from '../lease-premises/layout-diagram-page';
 import { BODY_SIZE, statusAnnexStampBaseline } from '../pdf-layout';
-import { drawLessorLetter } from '../pdf-lessor-letter';
+import { drawLayoutDiagramPage } from '../pdf-layout-diagram';
+import { drawConfirmationLetter } from '../pdf-confirmation-letter';
 import type { SigningMethod } from '../signing-module/provider';
 import { unreviewedNotice } from '../template-registry';
 import { renderSubleaseConsent, type SubleaseConsent } from './index';
@@ -21,11 +24,12 @@ export interface SubleaseConsentPages {
   stampBaseline: number;
 }
 
-export async function generateSubleaseConsentPdf(consent: SubleaseConsent, signingMethod: SigningMethod = 'online'): Promise<{ pdf: Uint8Array; pages: SubleaseConsentPages }> {
+/** `layoutDiagram`：`consent.layoutDiagram` 有值時必須帶圖的內容，沒帶時丟 LayoutDiagramMissingError。沒有值時帶了也不印。 */
+export async function generateSubleaseConsentPdf(consent: SubleaseConsent, signingMethod: SigningMethod = 'online', layoutDiagram?: LayoutDiagramPrint): Promise<{ pdf: Uint8Array; pages: SubleaseConsentPages }> {
   const doc = renderSubleaseConsent(consent);
   const w = await createPdfWriter();
 
-  drawLessorLetter(w, doc, consent.lessorName, signingMethod);
+  drawConfirmationLetter(w, doc, consent.lessorName, signingMethod);
   const signaturePage = w.doc.getPageCount() - 1;
 
   w.addPage();
@@ -35,6 +39,8 @@ export async function generateSubleaseConsentPdf(consent: SubleaseConsent, signi
   w.y -= 10;
   w.text(doc.footnote, BODY_SIZE, { gapAfter: 6, strict: true });
   if (doc.terminationReasons) w.text(doc.terminationReasons, BODY_SIZE, { strict: true });
+
+  if (consent.layoutDiagram) await drawLayoutDiagramPage(w, consent.layoutDiagram.caption, layoutDiagram);
 
   // 頁尾寫附件二綁的範本版本：v1 的附件二印 v1，內容與版面不變（ADR-0005、#1315）
   const notice = unreviewedNotice(consent.templateVersion === SUBLEASE_CONSENT_TEMPLATE_V1.version ? SUBLEASE_CONSENT_TEMPLATE_V1 : SUBLEASE_CONSENT_TEMPLATE);

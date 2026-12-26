@@ -9,7 +9,8 @@ import {
   type OutboxTask,
 } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
-import { isBrokeredCase, listCaseDocuments } from './documents';
+import { hasCompletedContract } from './current-contract';
+import { hasSubjectInSigning, isBrokeredCase, listCaseDocuments } from './documents';
 import { endMandate } from './mandate-end';
 import { linkManagedLeaseCases } from './mandate-link';
 import { getCase, insertCaseEvent } from './repository';
@@ -48,6 +49,8 @@ export async function loadCaseSnapshot(tx: OrgTx, record: CaseRecord): Promise<C
     id: record.id,
     stateVersion: record.stateVersion,
     documents: (await listCaseDocuments(tx, record.id)).map((d) => ({ requirementKey: d.requirementKey, subjectId: d.subjectId, state: d.state })),
+    subjectInSigning: await hasSubjectInSigning(tx, record.id),
+    contractCompleted: await hasCompletedContract(tx, record.id),
   };
   if (isEntrustmentCaseKind(record.caseKind)) {
     return {

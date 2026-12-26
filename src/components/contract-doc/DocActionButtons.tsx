@@ -25,6 +25,8 @@ const ERROR_ID = 'void-reason-error';
 const HINT_ID = 'void-reason-hint';
 
 export const VOID_DIALOG_WARNING = '撤回後合約進入已撤回，無法恢復；要修改內容，請複製成新草稿';
+/** 委託已經結束，撤回之後不能複製為新草稿（#1675）。 */
+export const VOID_DIALOG_WARNING_COPY_CLOSED = '撤回後合約進入已撤回，無法恢復';
 
 export function CopyButton({ id }: { id: string }) {
   const router = useRouter();
@@ -61,7 +63,8 @@ export function CopyButton({ id }: { id: string }) {
   );
 }
 
-export function VoidButton({ id, documentName }: { id: string; documentName: string }) {
+/** copyClosed：委託已經結束，撤回之後不能複製為新草稿，確認視窗與回饋都不提複製。 */
+export function VoidButton({ id, documentName, copyClosed = false }: { id: string; documentName: string; copyClosed?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -98,7 +101,7 @@ export function VoidButton({ id, documentName }: { id: string; documentName: str
     // 成功後換到同一頁並帶回饋代碼：撤回後操作區的「撤回」會消失，回饋放在頁面層才不會跟著卸載
     setReason('');
     close();
-    router.replace(`/contracts/${encodeURIComponent(id)}?notice=voided`);
+    router.replace(`/contracts/${encodeURIComponent(id)}?notice=${copyClosed ? 'voided_copy_closed' : 'voided'}`);
     router.refresh();
   };
 
@@ -120,7 +123,7 @@ export function VoidButton({ id, documentName }: { id: string; documentName: str
           <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>撤回{documentName}</DialogTitle>
-              <DialogDescription>{VOID_DIALOG_WARNING}</DialogDescription>
+              <DialogDescription>{copyClosed ? VOID_DIALOG_WARNING_COPY_CLOSED : VOID_DIALOG_WARNING}</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="void-reason">撤回原因（必填）</Label>

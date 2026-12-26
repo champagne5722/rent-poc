@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addCaseMember, replaceTenantMemberEmail } from '@/lib/case-store';
+import { lockCase } from '@/lib/case-store/case-lock';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
@@ -11,7 +12,7 @@ import { deliverMissingConsents, issueConsentLink, resendConsent } from './deliv
 import { hashDeliveryCode, locateConsentFile, recordConsentDownload, viewConsentLink } from './link';
 import { composeConsentMail, recordConsentMailSent } from './mail';
 import { getConsentDeliveryStatus } from './reads';
-import { lockCase, recordDeliveryEvent } from './store';
+import { recordDeliveryEvent } from './store';
 
 // 附件二的交付與公開下載連結（#1053，migration 0420）。安全相關：不登入的讀取。
 // PGlite 與真實 PostgreSQL 共用這一份：連結的期限、作廢、下載上限、觸發器與稽核都在資料庫。
@@ -416,8 +417,9 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       await send(s.caseId);
       const [mail] = await mails(s.caseId);
       const code = await issue(s);
+      // 合約還在簽署中時不得放棄案件（0527），所以放棄之前合約先簽完
+      await inHost(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [s.contractId, outcome === 'aborted' ? 'completed' : outcome]);
       if (outcome === 'aborted') await inHost(`UPDATE org.cases SET state = 'aborted' WHERE id = $1`, [s.caseId]);
-      else await inHost(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [s.contractId, outcome]);
       expect([await view(code), await locate(code), await download(code), await compose(mail)]).toEqual([null, null, false, null]);
       expect(await status(s.caseId)).toMatchObject({ applicable: false, recipients: [], formerDeliveries: [{ origin: 'link' }, { origin: 'contract_sent' }] });
       expect(await env.as(env.practice, (tx) => issueConsentLink(tx, s.caseId, s.partyId, env.practice.partyId))).toEqual({ ok: false, reason: 'not_applicable' });

@@ -27,10 +27,14 @@ const FILLED: PremisesIssueInput = {
 };
 const issues = (input: Partial<PremisesIssueInput>) => premisesIssues({ ...FILLED, ...input });
 
-describe('premisesProfileOf：哪些合約類型收這一組欄位', () => {
-  it('只有住宅租賃收；包租與轉租等 #1317 接上', () => {
-    expect(premisesProfileOf('lease')).toBe(LEASE_PREMISES_PROFILE);
-    for (const type of ['master_lease', 'sublease', 'management', 'letting_mandate'] as const) expect(premisesProfileOf(type)).toBeNull();
+describe('premisesProfileOf：哪些合約收這一組欄位', () => {
+  it('住宅租賃每個版本都收；包租 v6、轉租 v5 起收（公告的點次各自不同），更早的版本與其他類型不收', () => {
+    for (const templateVersion of [undefined, 1, 6, 7]) expect(premisesProfileOf('lease', { templateVersion })).toBe(LEASE_PREMISES_PROFILE);
+    expect(premisesProfileOf('master_lease', { templateVersion: 6 })).toEqual({ premisesPoint: 1, noticePoint: 20 });
+    expect(premisesProfileOf('sublease', { templateVersion: 5 })).toEqual({ premisesPoint: 2, noticePoint: 21 });
+    for (const templateVersion of [undefined, 1, 5]) expect(premisesProfileOf('master_lease', { templateVersion })).toBeNull();
+    for (const templateVersion of [undefined, 1, 4]) expect(premisesProfileOf('sublease', { templateVersion })).toBeNull();
+    for (const type of ['management', 'letting_mandate'] as const) expect(premisesProfileOf(type, { templateVersion: 9 })).toBeNull();
   });
 });
 
@@ -127,6 +131,43 @@ describe('送簽前的缺漏', () => {
       expect(part({ ...base, partRoomKind: 'rooms', partRooms: 2, partArea: 0 })).toEqual([L.partArea, L.layoutDiagram]);
       // 選房間數時，留著的室號不算
       expect(part({ ...base, partRoomKind: 'rooms', partUnitNo: '301' })).toEqual([L.partRoom, L.layoutDiagram]);
+    });
+  });
+
+  describe('面積超過兩位小數（#1492）：舊版草稿升版、物件的舊登記標示、續約帶入的值，存檔擋不到，由這裡列出', () => {
+    const RULE = '（最多兩位小數，請改成兩位以內）';
+
+    it('登記標示：逐項列出，清單寫明是第幾列，順序照公告', () => {
+      const premises: PremisesMark = {
+        ...FILLED_PREMISES_MARK,
+        exclusiveArea: 45.678,
+        mainFloors: [{ floor: '4', area: 40.12 }, { floor: '5', area: 40.123 }],
+        accessoryBuildings: [{ use: '陽台', area: 5.001 }, { use: '雨遮', area: 1 }, { use: '露台', area: 2.345 }],
+        commonParts: [{ buildingNo: '01235-000', rightsScope: '10000 分之 123', area: 10.555 }],
+      };
+      expect(issues({ premises })).toEqual([
+        `專有部分面積共計${RULE}`,
+        `主建物各層面積第 2 列${RULE}`,
+        `附屬建物第 1、3 列${RULE}`,
+        `共有部分第 1 列${RULE}`,
+      ]);
+    });
+
+    it('兩位以內不列', () => {
+      const premises: PremisesMark = {
+        ...FILLED_PREMISES_MARK,
+        exclusiveArea: 1.1,
+        accessoryBuildings: [{ use: '陽台', area: 0.29 }],
+        commonParts: [{ buildingNo: '01235-000', rightsScope: '10000 分之 123', area: 1005.35 }],
+      };
+      expect(issues({ premises })).toEqual([]);
+    });
+
+    it('租賃範圍的面積：選「部分」才列；改回「全部」時留著的舊值不擋', () => {
+      const terms: LeasePremisesTerms = { ...FILLED_PREMISES_TERMS, partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20.123 };
+      const layoutDiagramId = '01KDIAGRAM000000000000000A';
+      expect(issues({ premisesTerms: { ...terms, scope: 'part' }, layoutDiagramId })).toEqual([`${L.partArea}${RULE}`]);
+      expect(issues({ premisesTerms: { ...terms, scope: 'whole' }, layoutDiagramId })).toEqual([]);
     });
   });
 

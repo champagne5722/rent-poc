@@ -44,6 +44,17 @@ describe('包租契約書 v4 的送簽檢核', () => {
     expect(missing({ ...FILLED_MASTER_ANNEXES, terms: { ...base.terms, scope: 'part', scopeNote: '' } }).join('、')).toContain('位置說明');
   });
 
+  it.each([4, 5])('v%i 附件三各區的「其他」填了內容、備註沒寫是什麼設備：列為缺漏；寫了就能送簽（#1316）', (templateVersion) => {
+    const withOther = (note: string) =>
+      missing({
+        ...FILLED_MASTER_ANNEXES,
+        templateVersion,
+        repairAnnex: { ...FILLED_MASTER_ANNEXES.repairAnnex!, entries: { '客餐廳及臥室:其他': { quantity: '1', handover: 'as_is', damage: 'lessor', cost: 'lessor', note } } },
+      });
+    expect(withOther('')).toEqual(['附件三「客餐廳及臥室 其他」請在備註寫明是什麼設備或設施']);
+    expect(withOther('曬衣架')).toEqual([]);
+  });
+
   it('綁 v3 的舊草稿不檢查附件', () => {
     expect(missing({ templateVersion: 3, contractDate: undefined, conditionAnnex: undefined, repairAnnex: undefined })).toEqual([]);
   });

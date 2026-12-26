@@ -7,7 +7,7 @@ import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { dbNow } from '@/lib/pg/clock';
 
-/** 經紀業者指派自家的經紀人（ADR-0106 決議 8）。`{ employment_id }`。租約送簽之後不能改派。 */
+/** 經紀業者指派自家的經紀人（ADR-0106 決議 8）。`{ employment_id }`。租約送簽之後不能改派。不動產說明書送簽處理中，或等到寫入時已在簽署中，回 409 `disclosure_sending`（#1654）。 */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string; leaseCaseId: string }> }) {
   const { id, leaseCaseId } = await params;
   const body = ((await readJson(request)) ?? {}) as { employment_id?: unknown };

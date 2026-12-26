@@ -377,9 +377,10 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   },
   // 合約生命週期動作（MIL-108）：與擬約送簽同一批人，只差允許的案件狀態。
   // 撤回與拒簽後案件回 draft（cases README），所以複製為新草稿在 draft。
+  // 案件還是草稿時也能撤回：簽署中的不是案件目前的那一份，撤回之後才能放棄案件（#1664）。合約自己必須在簽署中，由簽署模組檢查。
   'contract.void': {
     personas: CONTRACT_OPERATORS,
-    states: { lease: ['signing'], management: ['signing'] },
+    states: { lease: ['draft', 'signing'], management: ['draft', 'signing'] },
   },
   'contract.copy': {
     personas: CONTRACT_OPERATORS,
@@ -1005,8 +1006,9 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
     }
   });
 
-  it('委託無效時，撤回送簽（簽署中）與放棄案件（草稿）的主辦組織 admin 與 staff 通過', () => {
+  it('委託無效時，撤回送簽（草稿與簽署中）與放棄案件（草稿）的主辦組織 admin 與 staff 通過', () => {
     for (const role of ['admin', 'staff'] as const) {
+      expect(decideAccess(managedHostFacts('draft', null, role), 'contract.void'), role).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
       expect(decideAccess(managedHostFacts('signing', null, role), 'contract.void'), role).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
       expect(decideAccess(managedHostFacts('draft', null, role), 'case.abandon'), role).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
     }

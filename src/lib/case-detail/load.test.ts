@@ -179,7 +179,7 @@ describe('出租權源的核對', () => {
       });
       const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
       await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = '2026-12-01' WHERE case_id = $1`, [caseId]));
-      const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { contractActions: async () => ({ canWrite: true, canSign: true, canRefetch: false }) } })))!;
+      const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { contractActions: async () => ({ canWrite: true, canVoid: true, canSign: true, canRefetch: false }) } })))!;
       return { view, item: view.signingItems.find((i) => i.requirementKey === 'lease.contract')! };
     };
 
@@ -268,7 +268,7 @@ describe('簽署中的附件二（#969、#982）', () => {
 });
 
 describe('文件項目列上的操作（#1047）', () => {
-  const can = (canWrite: boolean) => ({ voidDocument: canWrite, contractActions: async () => ({ canWrite, canSign: canWrite, canRefetch: false }) });
+  const can = (canWrite: boolean) => ({ voidDocument: canWrite, contractActions: async () => ({ canWrite, canVoid: canWrite, canSign: canWrite, canRefetch: false }) });
   const CONSENT = 'master_lease.sublease_consent';
   /** 契約書已送簽，附件二另有一份處於指定狀態。 */
   async function consentCase(status: 'declined' | 'signing' | 'completed'): Promise<{ caseId: string; documentId: string }> {
@@ -488,7 +488,7 @@ describe('案件成員的合約文件區（#952）', () => {
 });
 
 describe('案件詳情的主要動作（#945）', () => {
-  const ALLOW = { canWrite: true, canSign: true, canRefetch: false };
+  const ALLOW = { canWrite: true, canVoid: true, canSign: true, canRefetch: false };
   const can = (perm = ALLOW) => ({ contractActions: async () => perm });
   const deliver = async (caseId: string, on: string) => {
     await inA(async (tx) => {
@@ -616,7 +616,7 @@ describe('案件詳情的主要動作（#945）', () => {
 });
 
 describe('放棄案件的入口（#1049）', () => {
-  const allow = { contractActions: async () => ({ canWrite: true, canSign: true, canRefetch: false }), addCoLessee: true, brokering: true };
+  const allow = { contractActions: async () => ({ canWrite: true, canVoid: true, canSign: true, canRefetch: false }), addCoLessee: true, brokering: true };
   const read = (caseId: string, abandon: boolean | undefined) => inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { ...allow, ...(abandon === undefined ? {} : { abandon }) } }));
 
   it('草稿：呼叫端說能放棄時帶出入口，標明是草稿', async () => {

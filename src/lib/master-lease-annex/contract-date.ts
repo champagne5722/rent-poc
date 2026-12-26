@@ -79,8 +79,8 @@ export function conditionAnnexSigningLine(print: ContractDatePrint): string {
   return print.kind === 'electronic' ? `簽章日期：以${ELECTRONIC_CONTRACT_DAY}（簽約日）為準` : `簽章日期：${rocDate(print.date)}`;
 }
 
-/** 附件二、附件三出租人簽署欄的日期句。官方是「中華民國＿年＿月＿日」。 */
-export function lessorLetterSigningDateLine(print: ContractDatePrint): string {
+/** 包租契約的附件二、附件三，出租人簽署欄的日期句。轉租契約的附件三不用這一句（operator-repair.ts 的 SIGNING_DATE）。官方是「中華民國＿年＿月＿日」。 */
+export function confirmationLetterSigningDateLine(print: ContractDatePrint): string {
   if (print.kind === 'undecided') return UNDECIDED_SIGNING_DATE_NOTE;
   return print.kind === 'electronic' ? `中華民國　簽署日期以${ELECTRONIC_CONTRACT_DAY}（簽約日）為準` : `中華民國${rocDate(print.date)}`;
 }

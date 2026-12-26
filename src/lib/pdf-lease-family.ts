@@ -1,5 +1,6 @@
 // 住宅包租契約書與住宅轉租契約書的 PDF（MIL-199、ADR-0030 決議 6、7）。
 // 版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，頁序是：條文、簽署欄、現況確認附件（轉租合約）或附件一與附件三（包租合約範本 v4 起、轉租合約範本 v5 起）。
+// 範本 v6（包租）與 v5（轉租）起，出租一部分時最後一頁是位置格局示意圖（#1317），所以簽名頁與附件頁的頁碼都不變。
 // 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 master-lease-clauses.ts 與 sublease-clauses.ts，是純函式。
 // 文件上顯示法定稱謂，不印「甲方」「乙方」（ADR-0030 決議 7）。
 
@@ -16,6 +17,8 @@ import { drawConditionAnnex } from './pdf-condition-annex';
 import { drawOperatorRepairAnnex } from './pdf-operator-repair-annex';
 import { drawRepairAnnex } from './pdf-repair-annex';
 import { drawStatusAnnex } from './pdf-status-annex';
+import { drawLayoutDiagramPage } from './pdf-layout-diagram';
+import { layoutDiagramCaption, layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
 import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import { printedPartyName } from './contract-types/signatory';
 import { partySignLines } from './pdf-party-lines';
@@ -52,6 +55,8 @@ export interface LeaseFamilyPdfAttachments {
   reviewDeliveredOn?: string | null;
   /** 簽署方式。包租合約範本 v4 起線上與紙本的日期文字不同。沒有帶時是線上。 */
   signingMethod?: SigningMethod;
+  /** 位置格局示意圖（#1317）。契約欄位決定要不要印這一頁，要印時必須帶圖；算頁數帶 'measure'（和租賃契約書相同，見 pdf.ts）。 */
+  layoutDiagram?: LayoutDiagramPrint;
 }
 
 type LeaseFamilyFields = MasterLeaseContractFields | SubleaseContractFields;
@@ -114,8 +119,6 @@ async function generate(
     conditionAnnexPage = w.doc.getPageCount() - 1;
     // 範本 v5 起的附件三，只有包租業簽章（#1319）
     if (usesOperatorRepairAnnex(fields)) repairAnnexPage = drawOperatorRepairAnnex(w, fields as SubleaseContractFields, signingMethod);
-    const notice = unreviewedNotice(boundTemplateOf(type, fields));
-    if (notice) w.footer(notice);
   } else if (type === 'sublease' && attachments.statusAnnex) {
     const signer = seats.find((seat) => seat.requiresStatusAnnex);
     drawStatusAnnex(
@@ -133,6 +136,12 @@ async function generate(
     drawConditionAnnex(w, fields, seats, practitioners, signingMethod);
     statusAnnexPage = w.doc.getPageCount() - 1;
     repairAnnexPage = drawRepairAnnex(w, fields, signingMethod);
+  }
+
+  if (layoutDiagramPageRequired(type, fields)) await drawLayoutDiagramPage(w, layoutDiagramCaption(fields), attachments.layoutDiagram);
+
+  // 「未經法務審閱」印在每一頁的頁尾，所以排在所有頁之後。有附件一的版本（包租 v4、轉租 v4 起）才印
+  if (type === 'master_lease' ? usesConditionAnnex(fields) : usesSubleaseConditionAnnex(fields)) {
     const notice = unreviewedNotice(boundTemplateOf(type, fields));
     if (notice) w.footer(notice);
   }
@@ -153,7 +162,7 @@ async function generate(
 export function generateMasterLeasePdfWithPages(
   fields: MasterLeaseContractFields,
   practitioners: Readonly<Record<string, PrintedPractitioner>> = {},
-  attachments: Pick<LeaseFamilyPdfAttachments, 'signingMethod'> = {},
+  attachments: Pick<LeaseFamilyPdfAttachments, 'signingMethod' | 'layoutDiagram'> = {},
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
   return generate('master_lease', fields, practitioners, attachments);
 }

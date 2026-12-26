@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
@@ -21,7 +21,7 @@ import { GET as getOne, PUT } from './[id]/route';
 import { POST as reloadRoute } from './[id]/premises/reload/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { POST as createRoute } from './route';
-import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend } from './signature-page-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 住宅租賃契約 v7 的租賃標的與當事人聯絡資料（#1337）：新簽約頁要用的介面。讀、存草稿（形狀檢查）、送簽前檢查、送簽、PDF。
@@ -48,6 +48,7 @@ afterAll(async () => {
   await kit.close();
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
 });
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
@@ -119,7 +120,7 @@ describe('送簽前還差', () => {
   it('v7 沒填租賃標的與當事人聯絡資料：照公告第二點、第二十三點的次序列出，field 就是標籤', async () => {
     const id = await create();
     expect((await put(id, BASE)).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     // 建號由建立草稿時從物件的建號資料帶入（見「建立草稿」），所以不在缺漏裡
     expect((await read(id)).fields.propertyBuildingNo).toMatch(/^\d{5}-\d{3}$/);
     const check = await checkSend(id);
@@ -149,7 +150,7 @@ describe('送簽前還差', () => {
     expect((await put(id, READY)).status).toBe(200);
     // 出租人的姓名是核對過的屋主姓名，由伺服器端帶入（#1286）
     const landlord = (await read(id)).fields.landlordName as string;
-    await deliverDraft(id);
+    await readyToSend(id);
     const send = vi.spyOn(signing, 'send');
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
@@ -167,7 +168,7 @@ describe('送簽前還差', () => {
     const id = await create();
     expect((await put(id, READY)).status).toBe(200);
     await setRightsScope(id, null);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.sendable).toBe(true);
     expect(check.reasons).toEqual([]);
@@ -179,17 +180,31 @@ describe('送簽前還差', () => {
     const id = await create();
     expect((await put(id, READY)).status).toBe(200);
     await setRightsScope(id, { kind: 'whole' });
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.notices).toEqual([]);
     expect(res.status).toBe(200);
+  });
+
+  it('其他約定事項有填文字：送簽前檢查列出公告不得記載的十項，不擋送簽；v6 沒有這則提醒（#1492）', async () => {
+    const id = await create();
+    expect((await put(id, { ...READY, extra: '得飼養觀賞魚。' })).status).toBe(200);
+    await setRightsScope(id, { kind: 'whole' });
+    await readyToSend(id);
+    const { res, check } = await checkThenSend(id);
+    expect(check.reasons).toEqual([]);
+    expect(check.notices).toEqual([{ code: 'extra_terms_prohibited_points', message: expect.stringContaining('其他約定事項'), items: expect.arrayContaining(['不得記載廣告僅供參考。']) }]);
+    expect(res.status).toBe(200);
+    const v6 = await create(6);
+    expect((await put(v6, { extra: '得飼養觀賞魚。' })).status).toBe(200);
+    expect((await checkSend(v6)).notices).toEqual([]);
   });
 
   it('v6 的草稿印不出權利範圍這一格，所以沒有權利範圍也沒有提醒', async () => {
     const id = await create(6);
     expect((await put(id, { ...BASE, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined })).status).toBe(200);
     await setRightsScope(id, null);
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkSend(id)).notices).toEqual([]);
   });
 
@@ -197,7 +212,7 @@ describe('送簽前還差', () => {
     const id = await create();
     const part = { ...FILLED_PREMISES_TERMS, scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
     expect((await put(id, { ...READY, premisesTerms: part })).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.map((r) => r.field)).toContain(T.layoutDiagram);
     expect(res.status).toBe(400);
@@ -208,7 +223,7 @@ describe('送簽前還差', () => {
     const part = { ...FILLED_PREMISES_TERMS, scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
     await put(id, { ...READY, premisesTerms: part });
     expect((await put(id, { premisesTerms: { ...part, scope: 'whole' } })).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(T.layoutDiagram);
     expect(await pdfText(id)).not.toContain(squash('第3層'));
   });
@@ -216,7 +231,7 @@ describe('送簽前還差', () => {
   it('v6 的草稿不檢查也不印這些項目；欄位照樣收下', async () => {
     const id = await create(6);
     expect((await put(id, { ...BASE, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined, premisesTerms: FILLED_PREMISES_TERMS })).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     const fields = (await checkSend(id)).reasons.map((r) => r.field);
     for (const label of [T.scope, T.seizure, C.lessor.phone]) expect(fields).not.toContain(label);
     expect(await pdfText(id)).not.toContain(squash('設定他項權利'));
@@ -228,6 +243,7 @@ describe('存草稿的形狀檢查', () => {
     ['全部或部分不認得', { premisesTerms: { scope: 'half' } }, `${T.scope}的選項有誤`],
     ['房間數是負數', { premisesTerms: { partRooms: -1 } }, `${T.partRoom}的房間數必須是 1 到 99 的整數`],
     ['面積是 0', { premisesTerms: { partArea: 0 } }, `${T.partArea}必須是大於 0 的平方公尺數`],
+    ['面積超過兩位小數', { premisesTerms: { partArea: 20.123 } }, `${T.partArea}最多兩位小數`],
     ['其他太長', { premisesTerms: { otherNote: '字'.repeat(501) } }, `${T.otherNote}最多 500 字`],
     ['premisesTerms 不認得的鍵', { premisesTerms: { hacked: true } }, `${T.premisesTerms}有不認得的欄位`],
     ['建號太長', { propertyBuildingNo: '1'.repeat(51) }, `${T.buildingNo}最多 50 字`],
@@ -245,11 +261,47 @@ describe('存草稿的形狀檢查', () => {
     expect(await rawFields(id)).toBe(before);
   });
 
+  it.each([
+    ['租金是負數', { rent: -1 }, '月租金必須是 0 以上的整數'],
+    ['租金有小數', { rent: 21000.5 }, '月租金必須是 0 以上的整數'],
+    ['租金是文字', { rent: '21000' }, '月租金必須是 0 以上的整數'],
+    ['押金是負數', { deposit: -1 }, '押金必須是 0 以上的整數'],
+    ['押金有小數', { deposit: 0.5 }, '押金必須是 0 以上的整數'],
+  ])('v7 %s：回 400 與說明，草稿不變；空值與 0 收下（#1492）', async (_name, bad, error) => {
+    const id = await create();
+    await put(id, READY);
+    const before = await rawFields(id);
+    const res = await put(id, bad);
+    expect(res.status).toBe(400);
+    expect((await json(res)).error).toBe(error);
+    expect(await rawFields(id)).toBe(before);
+    for (const good of [{ rent: null, deposit: null }, { rent: 0, deposit: 0 }]) {
+      expect((await put(id, good)).status).toBe(200);
+      expect((await read(id)).fields).toMatchObject(good);
+    }
+  });
+
+  it('v6 的草稿存檔照舊，不檢查租金與押金的值（#1492）', async () => {
+    const id = await create(6);
+    expect((await put(id, { rent: 21000.5, deposit: 0.5 })).status).toBe(200);
+    expect((await read(id)).fields).toMatchObject({ rent: 21000.5, deposit: 0.5 });
+  });
+
   it('登記標示不合格：回 400，本文有 error 與 field，和物件的寫入介面同一個格式', async () => {
     const id = await create();
     const res = await put(id, { premises: { exclusiveArea: -1 } });
     expect(res.status).toBe(400);
     expect(await json(res)).toMatchObject({ field: 'exclusiveArea' });
+  });
+
+  it('登記標示的面積最多兩位小數（#1492）：v7 回 400 並寫明是哪一項，v6 的存檔照舊', async () => {
+    const mark = { ...FILLED_PREMISES_MARK, exclusiveArea: 45.678 };
+    const res = await put(await create(), { premises: mark });
+    expect(res.status).toBe(400);
+    expect(await json(res)).toMatchObject({ field: 'exclusiveArea', error: '專有部分面積共計最多兩位小數' });
+    const v6 = await create(6);
+    expect((await put(v6, { premises: mark, premisesTerms: { partArea: 20.123 } })).status).toBe(200);
+    expect((await read(v6)).fields).toMatchObject({ premises: { exclusiveArea: 45.678 }, premisesTerms: { partArea: 20.123 } });
   });
 
   it('值整理過再存：去掉空字串與 null、前後空白；null 是清除', async () => {
@@ -270,7 +322,7 @@ describe('premises 是空物件和沒有這個鍵視為同一件事', () => {
     const id = await create();
     await put(id, READY);
     await put(id, { premises: null });
-    await deliverDraft(id);
+    await readyToSend(id);
     const delivered = await reviewDelivered(id);
     expect(delivered).not.toBeNull();
     const before = await rawFields(id);
@@ -304,7 +356,7 @@ describe('整理後是空的就拿掉那個鍵，內容沒變時審閱期的交�
     await put(id, READY);
     await put(id, { premises: null });
     await setFields(id, { premises: {} });
-    await deliverDraft(id);
+    await readyToSend(id);
     const delivered = await reviewDelivered(id);
     expect(delivered).not.toBeNull();
     const before = await rawFields(id);
@@ -317,7 +369,7 @@ describe('整理後是空的就拿掉那個鍵，內容沒變時審閱期的交�
   it('租賃標的的契約項目、出租人與承租人的聯絡資料存成空物件：不寫這些鍵，內容沒變，交付日留著', async () => {
     const id = await create();
     await put(id, BASE);
-    await deliverDraft(id);
+    await readyToSend(id);
     const delivered = await reviewDelivered(id);
     expect(delivered).not.toBeNull();
     const before = await rawFields(id);
@@ -333,7 +385,7 @@ describe('整理後是空的就拿掉那個鍵，內容沒變時審閱期的交�
     for (const tenantEmail of ['', 'tenant@example.com']) {
       const id = await create();
       await put(id, { ...BASE, tenantEmail, partyB: LESSEE });
-      await deliverDraft(id);
+      await readyToSend(id);
       const delivered = await reviewDelivered(id);
       expect(delivered).not.toBeNull();
       const before = await rawFields(id);
@@ -359,7 +411,7 @@ describe('複製為新草稿沿用來源契約的登記標示', () => {
     const id = await create();
     const edited = { ...FILLED_PREMISES_MARK, mainUse: '業者改過的用途' };
     await put(id, { ...READY, premises: edited });
-    await deliverDraft(id);
+    await readyToSend(id);
     await checkThenSend(id);
     expect((await voidRoute(new NextRequest('http://localhost/api/contracts/x/void', { method: 'POST', body: JSON.stringify({ reason: '改租金' }) }), ctx(id))).status).toBe(200);
     const copied = await copyRoute(new NextRequest('http://localhost/api/contracts/x/copy', { method: 'POST' }), ctx(id));

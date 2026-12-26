@@ -92,6 +92,21 @@ export async function hasDocumentInSigning(tx: OrgTx, caseId: string): Promise<b
   return rows.length > 0;
 }
 
+/** 案件在簽署中的每一份附件二，較早的在前。正常只有一份；#1673 之前兩個人同時重送，會留下兩份。 */
+export async function consentsInSigning(tx: OrgTx, caseId: string): Promise<string[]> {
+  const { rows } = await tx.query<{ id: string }>(
+    `SELECT id FROM org.documents WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND document_type = 'sublease_consent' AND status = 'signing' ORDER BY created_at, id`,
+    [caseId],
+  );
+  return rows.map((r) => r.id);
+}
+
+/** 文件是不是送簽處理中：已開始建立簽署任務，結果還沒寫回。超過 10 分鐘不算。規則只在資料庫的 org.subject_sending（0523）。 */
+export async function isDocumentSending(tx: OrgTx, document: Pick<CaseDocument, 'id' | 'type'>): Promise<boolean> {
+  const { rows } = await tx.query<{ sending: boolean }>(`SELECT org.subject_sending(current_setting('app.org_id', true), $1, $2) AS sending`, [document.type, document.id]);
+  return rows[0].sending;
+}
+
 export interface DraftContent {
   sourceContractId?: string | null;
   fieldValues?: SubleaseConsent | Record<string, never>;

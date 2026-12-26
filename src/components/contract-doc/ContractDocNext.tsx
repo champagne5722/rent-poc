@@ -72,7 +72,7 @@ function actionHref(id: string, key: DocActionKey): { href: string; page: boolea
 /** 用按鈕與確認視窗做的操作（#943）：不是連結，所以不在 actionHref 裡。 */
 const BUTTON_ACTIONS: readonly DocActionKey[] = ['send', 'copy', 'void', 'refetch_files'];
 
-function DocActions({ id, documentName, keys, sendPlan, paper }: { id: string; documentName: string; keys: readonly DocActionKey[]; sendPlan: ContractDocView['sendPlan']; paper?: boolean }) {
+function DocActions({ id, documentName, keys, sendPlan, paper, copyClosed }: { id: string; documentName: string; keys: readonly DocActionKey[]; sendPlan: ContractDocView['sendPlan']; paper?: boolean; copyClosed?: boolean }) {
   const hasControl = keys.some((key) => actionHref(id, key) !== null || BUTTON_ACTIONS.includes(key));
   if (!hasControl) return null;
   // 順序：下一步的主要動作（送簽、複製為新草稿）排第一，下載、補抓（#942）與預覽照 keys 的順序居中，危險動作（撤回）排最後
@@ -99,7 +99,7 @@ function DocActions({ id, documentName, keys, sendPlan, paper }: { id: string; d
           </Button>
         );
       })}
-      {keys.includes('void') && <VoidButton id={id} documentName={documentName} />}
+      {keys.includes('void') && <VoidButton id={id} documentName={documentName} copyClosed={copyClosed} />}
     </>
   );
 }
@@ -143,7 +143,7 @@ export default function ContractDocNext({ doc, notice }: ContractDocNextProps) {
         !sign.signer && !sign.feedback && blockers.length === 0 && doc.actions.every((key) => actionHref(doc.id, key) === null && !BUTTON_ACTIONS.includes(key)) ? undefined : (
         <>
           <SignActionButtons signer={sign.signer} busy={sign.busy} onOpenConfirm={sign.onOpenConfirm} onGetLink={sign.onGetLink} />
-          <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} sendPlan={doc.sendPlan} paper={doc.paper} />
+          <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} sendPlan={doc.sendPlan} paper={doc.paper} copyClosed={doc.copyClosed} />
           <SendBlockersNote blockers={blockers} links={doc.sendPlan?.links} linkLabels={doc.sendPlan?.linkLabels} owners={doc.sendPlan?.owners} />
           <SignFeedbackView feedback={sign.feedback} busy={sign.busy} canRetry={sign.signer !== null} onGetLink={sign.onGetLink} />
           <ResendConfirm signer={sign.signer} open={sign.confirmOpen} onClose={sign.onCloseConfirm} onConfirm={sign.onConfirmResend} />

@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnnexKind } from '@/lib/contract-annex/view';
-import { conditionAnnexSigningLine, lessorLetterSigningDateLine, type ContractDatePrint } from '@/lib/master-lease-annex/contract-date';
+import { conditionAnnexSigningLine, confirmationLetterSigningDateLine, type ContractDatePrint } from '@/lib/master-lease-annex/contract-date';
 import { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_ITEMS, blankConditionAnnex, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
 import { OFFICIAL_CONDITION_ITEMS } from '@/lib/master-lease-annex/official.fixture';
 import { OFFICIAL_REPAIR } from '@/lib/master-lease-annex/repair-official.fixture';
@@ -146,7 +146,7 @@ describe('簽章欄的日期句', () => {
     const paper = { kind: 'date', date: '2026-12-20' } as const;
     expect(v5('condition', 'online', electronic)).toContain(conditionAnnexSigningLine(electronic));
     expect(v5('condition', 'paper', paper)).toContain('簽章日期：115年12月20日');
-    expect(v5('repair', 'online', electronic)).toContain(lessorLetterSigningDateLine(electronic));
+    expect(v5('repair', 'online', electronic)).toContain(confirmationLetterSigningDateLine(electronic));
     expect(v5('repair', 'online', electronic)).toContain('並於租賃雙方完成電子簽署之日簽訂住宅包租契約書');
     expect(v5('repair', 'online', electronic)).not.toContain('115年12月20日');
     expect(v5('repair', 'paper', paper)).toContain('中華民國115年12月20日');

@@ -1,4 +1,5 @@
 import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, loadCaseSnapshot, type CaseRecord } from '../case-store';
+import { copyContractConflict, isCopySource } from '../case-store/current-contract';
 import { abandonPanelView } from '../case-abandon-view';
 import { readCaseEndSource } from '../case-end-source';
 import { abandonBlocker, isTenantRelation } from '../cases';
@@ -10,7 +11,7 @@ import { loadCaseConditions, loadCoOwnerConsentMet, loadPrerequisites } from '..
 import { getConsentSummary } from '../co-owner-consent/repository';
 import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view';
 import { prepareDisclosure } from '../case-documents/property-disclosure';
-import { subleaseConsentBlockReason } from '../case-documents/sublease-consent';
+import { CONSENT_IN_SIGNING_MESSAGE, subleaseConsentBlockReason } from '../case-documents/sublease-consent';
 import { REQUIREMENT_OF } from '../case-documents/repository';
 import { findSignTask } from '../signing-module/sign-task-store';
 import { documentActionOf } from './document-actions';
@@ -41,7 +42,7 @@ import { memberReadsContractDoc } from '../contract-doc/member-view';
 import { contractStatusLabel } from '../status-presentation';
 import type { ContractType } from '../labels';
 import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../contract-doc/actions';
-import type { DocPermissions } from '../contract-doc/permissions';
+import { isCopyClosed, type DocPermissions } from '../contract-doc/permissions';
 import { checkContractSendForView, contractAsSent, loadSendFacts } from '../contracts/send-check';
 import { draftSendPlan } from '../contract-doc/send-plan';
 import type { CaseDetailBrokering, CaseDetailCoOwnerConsent, CaseDetailDocumentAction, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
@@ -244,32 +245,36 @@ async function readMemberDocuments(tx: OrgTx, record: CaseRecord): Promise<CaseD
 
 /**
  * 主要動作（#945）：下一步那一項合約文件的操作，和文件頁用同一個函式（visibleDocActionKeys），再取案件詳情放的三種。
- * 前提還沒生效時，下一步是等前提，不放送簽。沒有權限、項目不是合約、或沒有動作也沒有缺項可列時回 undefined。
+ * 前提沒有生效時（waiting），不放送簽、複製與缺項，只留簽署中合約的撤回：放棄案件要求先撤回送簽（#1668）。
+ * 沒有權限、項目不是合約、或沒有動作也沒有缺項可列時回 undefined。
  */
-async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiting: boolean, now: Date, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<CaseMainAction | undefined> {
-  if (!item?.documentId || waiting || !read) return undefined;
+async function readMainAction(tx: OrgTx, caseId: string, item: CaseDetailItem | undefined, waiting: boolean, now: Date, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<CaseMainAction | undefined> {
+  if (!item?.documentId || !read) return undefined;
   const contract = await getContract(tx, item.documentId);
   if (!contract) return undefined;
   const permissions = await read(tx, contract.id);
-  if (!permissions.canWrite) return undefined;
+  const canWrite = permissions.canWrite && !waiting;
+  if (!canWrite && !permissions.canVoid) return undefined;
   const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : null;
   // 送簽前檢查（#1116）：和送簽 API、文件頁同一份判斷。案件詳情整頁在一個交易內載入，判斷（產 PDF 算附件頁頁碼）也在這裡做，
   // 和 #951 起算附件頁頁碼的做法相同
-  const check = contract.status === 'draft' ? await checkContractSendForView(await loadSendFacts(tx, await contractAsSent(tx, contract)), null, now) : null;
+  const check = canWrite && contract.status === 'draft' ? await checkContractSendForView(await loadSendFacts(tx, await contractAsSent(tx, contract)), null, now) : null;
   const sendPlan = check ? draftSendPlan({ contract, mandateItems, check }) : null;
   const shown = visibleDocActionKeys(contract.status, {
-    canWrite: permissions.canWrite,
+    canWrite,
+    canVoid: permissions.canVoid,
     canSign: permissions.canSign,
     // 重寄、簽署連結與下載不在案件詳情，簽署任務在交易外讀，這裡不判斷
     hasCurrentSigner: false,
     paper: contract.signing_method === 'paper',
     canRefetch: permissions.canRefetch,
     sendable: sendPlan !== null && sendPlan.blockers.length === 0,
+    copyable: !isCopySource(contract.status) || (await copyContractConflict(tx, caseId)) === null,
   });
   const keys = caseMainActionKeys(shown);
   const blocked = sendPlan !== null && sendPlan.blockers.length > 0;
   if (keys.length === 0 && !blocked) return undefined;
-  return { contractId: contract.id, documentName: documentNameOfBound(contract.contract_type, contract.fields), keys, primary: primaryDocAction(shown), sendPlan };
+  return { contractId: contract.id, documentName: documentNameOfBound(contract.contract_type, contract.fields), keys, primary: primaryDocAction(shown), copyClosed: isCopyClosed(permissions), sendPlan };
 }
 
 /**
@@ -287,9 +292,10 @@ async function readDocumentActions(tx: OrgTx, record: CaseRecord, now: Date, can
     const base = { type: view.type, documentId: view.id, status: view.status, canWrite, canVoid, caseSigning: record.state === 'signing', signers: task?.signers ?? [] };
     if (view.type === 'sublease_consent') {
       const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
-      const blocked = view.canSend && contract?.contract_type === 'master_lease' ? subleaseConsentBlockReason(contract) : null;
+      const older = view.olderInSigning ? { documentId: view.olderInSigning, signers: (await findSignTask(tx, { type: view.type, id: view.olderInSigning }))?.signers ?? [] } : undefined;
+      const blocked = view.canSend && contract?.contract_type === 'master_lease' ? (older ? CONSENT_IN_SIGNING_MESSAGE : subleaseConsentBlockReason(contract)) : null;
       const recipients = contract?.contract_type === 'master_lease' ? [{ role: '出租人', name: contract.fields.landlordName }] : [];
-      out[key] = documentActionOf({ ...base, shown: view.canSend, blockedReason: blocked, recipients });
+      out[key] = documentActionOf({ ...base, shown: view.canSend, blockedReason: blocked, recipients, older });
       continue;
     }
     const open = view.status === 'signing' || view.status === 'completed';
@@ -472,7 +478,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const linked = await readLinkedPrerequisites(tx, caseId);
   const prerequisiteFacts = linked.length === 0 ? [] : ((await loadPrerequisites(tx, [caseId], today)).get(caseId) ?? []);
   const consentMet = (await loadCoOwnerConsentMet(tx, [caseId])).get(caseId) ?? null;
-  const links = linked.map((r) => ({ ...r, effective: prerequisiteFacts.find((p) => p.link === r.kind)?.effective ?? null }));
+  const links = linked.map((r) => ({ ...r, effective: prerequisiteFacts.find((p) => p.link === r.kind)?.effective ?? null, ended: prerequisiteFacts.some((p) => p.link === r.kind && p.ended) }));
   const documents = await readDocuments(tx, record, now);
   const consentKey = `${kind}.co_owner_consent`;
   const coOwned = kind !== 'sublease' && ((await readCoOwned(tx, caseId)) || documents.facts.some((d) => d.requirementKey === consentKey) || consentMet === false);
@@ -510,7 +516,9 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const prerequisites: CaseDetailPrerequisite[] = links.map((l) => {
     const effective = l.effective === true;
     if (l.own_case_kind === null) return { own: false, caseName: caseNameOf(caseModel.requirementsOf(kind, facts.conditions).prerequisites.find((p) => p.link === l.kind)?.caseKind ?? '') || '前提案件', effective };
-    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, stateLabel: statusPresentation('case', l.own_state as CaseRecord['state']).label, caseId: l.prerequisite_case_id };
+    // 期間已過、排程還沒轉狀態時，不寫「生效中」又寫「已結束」
+    const stateLabel = l.ended && l.own_state === 'active' ? '期間已過' : statusPresentation('case', l.own_state as CaseRecord['state']).label;
+    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, ...(l.ended ? { ended: true } : {}), stateLabel, caseId: l.prerequisite_case_id };
   });
   // 前提還沒有連結的案件：寫出還缺哪一種
   for (const b of caseModel.deriveBlockers(facts).filter((x) => !x.linked)) {
@@ -530,6 +538,16 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const signingItems = parts.signingItems.map(withDocument).map(withNotice).map(withConsentGap);
   // 續約（#1475）：只有主辦組織讀。來源案件有進行中的續約時與續約案件起租日已過時，下一步改寫
   const renewal = await readCaseRenewal(tx, record, today);
+  // 主要動作的項目：先挑簽署中的合約，它要能撤回。共有人撤回同意（#1677）或委託結束之後（#1668），共有人同意那一項變成還沒完成，
+  // 而且排在合約前面，所以不能只看下一步那一項。沒有合約在簽署中時是下一步那一項，和 nextStepOf 同一個挑法；前提沒有生效時沒有
+  const waiting = parts.waiting.length > 0;
+  const mainItem = signingItems.find((i) => i.documentId && i.status === 'signing') ?? (waiting ? undefined : signingItems.find((i) => i.status !== 'done' && i.next));
+  // 已放棄、生效中與已結束的案件沒有簽約的動作
+  const signingOver = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';
+  const mainAction = signingOver ? undefined : await readMainAction(tx, record.id, mainItem, waiting, now, can?.contractActions);
+  // 簽署中的文件可能不是案件目前的那一份（#1276 之前的舊資料），所以也看放棄案件的判斷，兩處的說明才一致
+  const abandon = await readAbandon(tx, record, can?.abandon === true);
+  const ended = parts.ended && { ...parts.ended, inSigning: parts.ended.inSigning || abandon.abandon?.mode === 'withdraw_first' };
   const otherItems = parts.otherItems.map(withDocument).map(withNotice).map(withConsentGap);
   return {
     id: record.id,
@@ -542,7 +560,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     step: parts.step,
     stepNumber: parts.stepNumber,
     host,
-    nextStep: renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems }),
+    nextStep: renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems, ended }),
     prerequisites,
     progress: parts.progress,
     signingItems,
@@ -569,9 +587,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     renewal,
     endSource: await readCaseEndSource(tx, record.id),
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
-    ...(await readAbandon(tx, record, can?.abandon === true)),
+    ...abandon,
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),
-    // 下一步那一項：和 nextStepOf 同一個挑法
-    ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),
+    ...(mainAction ? { mainAction } : {}),
   };
 }

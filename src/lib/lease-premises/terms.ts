@@ -1,6 +1,6 @@
 // 租賃標的（公告第二點）：租賃類契約共用的標籤、送簽前的缺漏與存草稿的形狀檢查（#1337）。
 //
-// 住宅租賃契約 v7 先用。包租與轉租（#1317）之後用同一份：哪些合約類型收，由 premisesProfileOf 決定（做法同 lease-payment-terms 的 paymentTermsProfileOf）。
+// 住宅租賃契約書、包租契約書 v6 與轉租契約書 v5（#1317）用同一份：哪些合約收，由 premisesProfileOf 依合約類型與範本版本決定。
 // 資料分兩處，缺漏在這裡合成一份，順序照公告第二點的次序：
 // - 登記標示（地號、面積、主建物、車位等）：`fields.premises`，型別與「還差哪幾項」的函式在 src/lib/premises-mark/，這裡不另寫一份必填集合。
 // - 契約自己的項目（租賃範圍、車位使用時間、其他、他項權利與查封）與建號：`fields.premisesTerms`、`fields.propertyBuildingNo`。
@@ -8,13 +8,15 @@
 // 只有純函式與常數，client 端也能引用。
 
 import type { ContractType } from '../labels';
-import { missingPremisesItems, type PremisesMark } from '../premises-mark';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { hasAtMostTwoDecimals, missingPremisesItems, overPreciseAreas, type PremisesMark } from '../premises-mark';
 import {
   LEASE_SCOPES,
   PARKING_USE_TIMES,
   PART_ROOM_KINDS,
   type LeaseContractFields,
   type LeasePremisesTerms,
+  type TemplateBinding,
 } from '../types';
 
 /** 一份公告的哪幾點用到這一組欄位。條文的文字各照各的公告寫，不放這裡。 */
@@ -28,9 +30,20 @@ export interface LeasePremisesProfile {
 /** 住宅租賃公告：租賃標的第二點、通知第二十點。 */
 export const LEASE_PREMISES_PROFILE: LeasePremisesProfile = { premisesPoint: 2, noticePoint: 20 };
 
-/** 這種合約有沒有租賃標的的欄位。#1317 在這裡加上包租與轉租。 */
-export function premisesProfileOf(type: ContractType): LeasePremisesProfile | null {
-  return type === 'lease' ? LEASE_PREMISES_PROFILE : null;
+/** 住宅包租公告：租賃標的第一點、通知第二十點。 */
+export const MASTER_LEASE_PREMISES_PROFILE: LeasePremisesProfile = { premisesPoint: 1, noticePoint: 20 };
+
+/** 住宅轉租公告：租賃標的第二點、通知第二十一點。 */
+export const SUBLEASE_PREMISES_PROFILE: LeasePremisesProfile = { premisesPoint: 2, noticePoint: 21 };
+
+/**
+ * 這份合約有沒有租賃標的的欄位。沒有時回 null：存檔丟掉這組欄位，也不檢查、不印。
+ * 住宅租賃契約的每個版本都收（v6 以下存著但不印）；包租從 v6 起、轉租從 v5 起才收，更早的版本行為不變（#1317）。
+ */
+export function premisesProfileOf(type: ContractType, binding: TemplateBinding): LeasePremisesProfile | null {
+  if (type === 'lease') return LEASE_PREMISES_PROFILE;
+  if (!usesAgreedTerms(type, binding)) return null;
+  return type === 'master_lease' ? MASTER_LEASE_PREMISES_PROFILE : type === 'sublease' ? SUBLEASE_PREMISES_PROFILE : null;
 }
 
 /** 欄位與缺漏的名稱。登記標示自己的項目用 premises-mark 的標籤。 */
@@ -104,9 +117,10 @@ export function layoutDiagramIdOf(fields: object): string | undefined {
 /**
  * 專有部分權利範圍是空的時，送簽前檢查的提醒（不是缺漏，#1337）。
  * 權利範圍由伺服器端建立草稿時算出，業者改不了（PUT /api/contracts/[id] 丟掉請求的值）：屋主自管用最新核對的所有權部；
- * 業者代管讀不到屋主的所有權部，改用委託管理申請的值（registry.request_unit_marks，ownership/consent-facts.ts 的 practiceRightsScopeOf）。
+ * 業者代管讀不到屋主的所有權部，改用委託管理申請的值（registry.request_unit_marks，ownership/consent-facts.ts 的 practiceRightsScopeOf）；
+ * 包租用這個案件來源申請的值，轉租用涵蓋這個單位、已簽完的包租契約的值（#1317）。
  * 兩個來源都沒有的（沒有所有權部資料的舊物件、委託人不在最新的所有權部）沒有這個值，列為缺漏會讓這份契約永遠送不出去。條文印空格，所以用提醒告訴業者這一格是空的。
- * 只有範本 v7 起印這一格的住宅租賃契約才提醒，呼叫端判斷。
+ * 只有印這一格的版本才提醒（住宅租賃 v7、包租 v6、轉租 v5 起），呼叫端判斷。
  */
 export const RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE = `${L.rightsScope}是空的，契約印空格。這一格由平台依所有權部資料帶入，草稿上不能修改，送簽前請確認。`;
 
@@ -122,6 +136,8 @@ export const PREMISES_ISSUE_ORDER = [
   'exclusiveArea',
   'mainFloors',
   'mainUse',
+  'accessoryBuildings',
+  'commonParts',
   'hasParking',
   'parkingSpaces',
   'encumbrance',
@@ -139,8 +155,12 @@ export const PREMISES_ISSUE_ORDER = [
 ] as const;
 type IssueKey = (typeof PREMISES_ISSUE_ORDER)[number];
 
+/** 面積超過兩位小數時接在項目名稱後面，寫明怎麼改（#1492）。不替使用者四捨五入。 */
+const AREA_DECIMALS_HINT = '（最多兩位小數，請改成兩位以內）';
+
 /**
- * 送簽前的缺漏：租賃標的還沒填的項目，順序照公告第二點（門牌、基地坐落、建號、權利範圍、面積、主建物、車位、他項權利、查封，再租賃範圍、車位的位置與使用時間）。
+ * 送簽前的缺漏：租賃標的還沒填的項目，順序照公告第二點（門牌、基地坐落、建號、專有部分面積、主建物、附屬建物、共有部分、車位、他項權利、查封，再租賃範圍、車位的位置與使用時間）。
+ * 面積超過兩位小數的也列（#1492），附屬建物與共有部分只有這種情形才列：存檔只擋新存的值，舊版草稿升版、物件的舊登記標示與續約帶入的值由這裡擋下。只有印租賃標的的範本版本呼叫這個函式。
  * 登記標示的缺漏取自 missingPremisesItems。權利範圍不列缺漏（見 RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE）。不適用的舊值不擋：改回「全部」之後的樓層與面積、沒有車位時的使用時間、選「無」時的他項權利種類。
  */
 export function premisesIssues(input: PremisesIssueInput): string[] {
@@ -153,6 +173,7 @@ export function premisesIssues(input: PremisesIssueInput): string[] {
     labelOf[key] = label;
     has.add(key);
   };
+  for (const item of overPreciseAreas(mark ?? {})) add(item.key, `${item.label}${AREA_DECIMALS_HINT}`);
   // 沒有門牌時，登記標示會要房屋稅籍編號；有門牌時一定要有門牌
   if (mark?.noDoorplate !== true && !filled(input.propertyAddress)) add('doorplate', L.doorplate);
   if (!filled(input.propertyBuildingNo)) add('buildingNo', L.buildingNo);
@@ -165,6 +186,7 @@ export function premisesIssues(input: PremisesIssueInput): string[] {
     const room = terms.partRoomKind === 'rooms' ? Number.isInteger(terms.partRooms) && (terms.partRooms ?? 0) >= 1 : terms.partRoomKind === 'unit' && filled(terms.partUnitNo);
     if (!room) add('partRoom', L.partRoom);
     if (!(typeof terms.partArea === 'number' && terms.partArea > 0)) add('partArea', L.partArea);
+    else if (!hasAtMostTwoDecimals(terms.partArea)) add('partArea', `${L.partArea}${AREA_DECIMALS_HINT}`);
     if (!hasLayoutDiagram(input)) add('layoutDiagram', L.layoutDiagram);
   }
   if (mark?.hasParking === true) {
@@ -199,8 +221,9 @@ const TEXT_LIMITS = {
 /**
  * 存草稿（PUT /api/contracts/[id]）時 `premisesTerms` 的形狀檢查：不認得的鍵、不認得的選項、負數與非整數、過長的文字都回說明。
  * 只看形狀，選沒選完由送簽前的檢查擋。選項與數字清成 null 是清除。回 null 是沒問題。
+ * `anyDecimals`：不限面積的小數位，只給住宅租賃 v6 以下的草稿存檔用（#1492，和 parsePremisesMark 相同）。
  */
-export function premisesTermsInputError(value: unknown): string | null {
+export function premisesTermsInputError(value: unknown, { anyDecimals = false }: { anyDecimals?: boolean } = {}): string | null {
   if (value === undefined || value === null) return null;
   if (!isRecord(value)) return `${L.premisesTerms}的格式有誤`;
   for (const [key, v] of Object.entries(value)) {
@@ -218,6 +241,7 @@ export function premisesTermsInputError(value: unknown): string | null {
       if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > PART_ROOMS_MAX) return `${L.partRoom}的房間數必須是 1 到 ${PART_ROOMS_MAX} 的整數`;
     } else if (key === 'partArea') {
       if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > PART_AREA_MAX) return `${L.partArea}必須是大於 0 的平方公尺數`;
+      if (!anyDecimals && !hasAtMostTwoDecimals(v)) return `${L.partArea}最多兩位小數`;
     } else {
       return `${L.premisesTerms}有不認得的欄位`;
     }

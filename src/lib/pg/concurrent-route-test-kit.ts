@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PGliteInterface } from '@electric-sql/pglite';
+import { expect, vi } from 'vitest';
 import type { RequestContext } from '../request-context';
 import { useTxDriver as installTxDriver } from './database';
 import { lockWaiters, tapQueries } from './driver-test-kit';
@@ -68,6 +69,22 @@ export interface ConcurrentRouteDb {
   /** 正在等鎖的連線數。PGlite 沒有這個函式。 */
   lockWaiters?: () => Promise<number>;
   close(): Promise<void>;
+}
+
+/** 先到的停在交易裡，後到的卡在鎖上之後，放行先到的。只給真實 PostgreSQL 用。 */
+export async function overlapping<A, B>(db: Pick<ConcurrentRouteDb, 'lockWaiters'>, paused: PausedQuery, first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B]> {
+  const running = first();
+  running.catch(() => {}); // 斷言之前就失敗時，不當成沒人處理的例外
+  try {
+    await Promise.race([paused.reached, running.then(() => Promise.reject(new Error('先到的一方沒有停在指定的查詢')))]);
+    const waiting = second();
+    waiting.catch(() => {});
+    await vi.waitFor(async () => expect(await db.lockWaiters!()).toBeGreaterThan(0), { timeout: 5000 });
+    paused.resume();
+    return await Promise.all([running, waiting]);
+  } finally {
+    paused.resume();
+  }
 }
 
 /** 真實 PostgreSQL 版的 route 測試資料庫：連線池是 app_rw，備資料用 app_owner，和 setupRouteDb 的身分相同。整個測試檔共用一個。 */

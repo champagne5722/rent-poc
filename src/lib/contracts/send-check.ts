@@ -1,8 +1,10 @@
 import { currentDocument } from '../case-documents/repository';
-import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
+import { readConsentProgress, subleaseConsentSendBlock, type ConsentProgress } from '../case-documents/sublease-consent';
 import { caseTermOverlap, isBrokeredCase } from '../case-store';
+import { sendContractConflict, type SendContractConflict, type SendContractConflictCode } from '../case-store/current-contract';
 import { termOverlapRefusal, type CaseTermOverlap } from '../case-term-overlap';
-import { usesLeaseNotice } from '../contract-clauses';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { extraTermsNotice, type ExtraTermsNotice } from '../lease-notice/prohibited-points';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
@@ -32,8 +34,9 @@ import { isCalendarDate, taipeiDateOf } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
 import type { SigningMethod } from '../signing-module/provider';
 import { needsStatusAnnexPages } from '../status-annex/server';
-import type { Contract, ContractFields, ManagementContractFields } from '../types';
-import { evaluateRouting } from '../signature-routing';
+import type { Contract, ContractFields, LeasePremisesFields, ManagementContractFields } from '../types';
+import { evaluateRouting, routeSignatures } from '../signature-routing';
+import { seatsOffSignaturePage } from '../signing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
 import { RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE } from '../lease-premises/terms';
@@ -61,6 +64,8 @@ import { withCorrectedTenantEmail } from './tenant-email';
 export type SendCheckCode =
   | SendBlockCode
   | 'not_draft'
+  // 不是案件目前的那一份，或同一件案件另有合約在簽署中或已簽完（#1276）
+  | SendContractConflictCode
   | 'type_not_supported'
   | 'signing_method_required'
   | 'disclosure_required'
@@ -78,6 +83,8 @@ export type SendCheckCode =
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
   | 'signature_field_off_page'
   | 'signature_field_unknown_seat'
+  // 席位有簽名框，但簽名頁上沒有（#1492）。只有由雙方約定的範本版本、線上簽署才擋
+  | 'signature_page_field_missing'
   | OwnerNameCode;
 
 /** 一項擋下送簽的原因。`code` 穩定，畫面依它決定連到哪裡；`message` 是給使用者看的說明。 */
@@ -85,6 +92,8 @@ export interface SendCheckReason extends Omit<SendBlockReason, 'code'> {
   code: SendCheckCode;
   /** 缺漏的欄位名稱，只在 `fields_missing` 與 `mandator_contact_required` 出現。 */
   field?: string;
+  /** 要去看的另一份合約，只在 `not_current_contract` 與 `other_contract_open` 出現（#1276）。 */
+  contractId?: string;
 }
 
 /** 送簽 API 擋下時的回應（形狀沿用 #1116 之前的送簽 route）。 */
@@ -104,12 +113,14 @@ export interface SendFacts {
   inputs: SendInputs;
   mandateItems?: MandateItem[];
   caseId: string | null;
+  /** 不能送簽這一份、要看同一件案件另一份合約的原因（#1276）。沒有案件或能送時是 null。 */
+  contractConflict: SendContractConflict | null;
   /** 仲介成交的租約，不動產說明書還沒完成。 */
   disclosurePending: boolean;
   /** 和已經佔著期間的案件重疊的那一段（#1605）。沒有重疊、沒有期間或沒有案件時是 null。 */
   termOverlap: CaseTermOverlap | null;
-  /** 案件目前的附件二（包租用）。沒有時是 null。 */
-  consentDocument: { status: string } | null;
+  /** 案件的附件二有沒有在簽或正在送（包租用）。不是包租或沒有案件時是 null。 */
+  consentProgress: ConsentProgress | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
   ownerName: OwnerNameResolution | null;
   /**
@@ -182,10 +193,11 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   const term = termOf(contract);
   // 迄日早於起日時不查（期間組不出來，資料庫會報錯）：缺漏檢查已擋下（#1475）
   const termOverlap = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) && (term[0] as string) <= (term[1] as string) ? await caseTermOverlap(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
-  const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
+  const consentProgress = contract.contract_type === 'master_lease' && caseId !== null ? await readConsentProgress(tx, caseId) : null;
+  const contractConflict = caseId === null ? null : await sendContractConflict(tx, caseId, contract.id);
   const ownerName = await resolveContractOwnerName(tx, contract);
   const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termOverlap, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, disclosurePending, termOverlap, consentProgress, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
@@ -205,6 +217,14 @@ const RENEWAL_START_MESSAGE: Record<RenewalStartIssueCode, (issue: RenewalStartI
   renewal_term_gap: (i) => `上一份租期屆滿前送簽的續約，租期起日必須是 ${i.earliest}（上一份迄日的次日）`,
   renewal_start_too_late: (i) => `上一份租期屆滿後才送簽的續約，租期起日得選 ${i.earliest} 到 ${i.latest}（送簽後 ${RENEWAL_START_RULES.lateStartMaxDaysAfterSend} 日內）`,
 };
+
+/** 不是案件目前的那一份，或另有合約在簽署中或已簽完（#1276）。送簽的最後防線（send-content.ts）用同一份判斷。 */
+function contractConflictBlock({ code, message, contractId }: SendContractConflict): SendBlock {
+  return {
+    response: { kind: 'refused', status: 409, message, extra: { code, ...(contractId ? { contract_id: contractId } : {}) } },
+    reasons: [{ code, message, ...(contractId ? { contractId } : {}) }],
+  };
+}
 
 /** 續約契約的擋下（#1475）：起日和上一份的租期、承租人和上一份相同。 */
 function renewalBlocks(contract: Contract, renewal: RenewalSendFacts): SendBlock[] {
@@ -325,6 +345,8 @@ interface PdfPages {
   annex: PdfPageMap | undefined;
   /** 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。 */
   fieldPages: number | null;
+  /** 線上簽署的 PDF 的簽名頁在哪一頁，從 0 起（#1492）。和 fieldPages 同時有值。 */
+  signaturePage: number | null;
 }
 
 /**
@@ -336,12 +358,12 @@ interface PdfPages {
 async function pdfPagesOf({ contract, previewContract, mandateItems }: SendFacts, method: SigningMethod | null, missing: string[]): Promise<PdfPages> {
   const checksAnnex = needsStatusAnnexPages(contract);
   const checksFields = method !== 'paper' && (contract.signature_fields ?? []).length > 0;
-  const unknown: PdfPages = { annex: undefined, fieldPages: null };
+  const unknown: PdfPages = { annex: undefined, fieldPages: null, signaturePage: null };
   if (!checksAnnex && !checksFields) return unknown;
   try {
     const pages = await contractPreviewPageMap({ ...(previewContract ?? contract), signing_method: method ?? 'online' }, mandateItems ?? []);
     if (!pages) return unknown;
-    return { annex: checksAnnex ? pages : undefined, fieldPages: checksFields ? pages.pageCount : null };
+    return { annex: checksAnnex ? pages : undefined, fieldPages: checksFields ? pages.pageCount : null, signaturePage: checksFields ? pages.signaturePage : null };
   } catch (e) {
     if (missing.length === 0) throw e;
     return unknown;
@@ -363,10 +385,24 @@ function staleSignatureFieldsBlock(contract: Contract, pageCount: number | null)
   return refusedBlock(400, reasons.map((r) => r.message).join('。'), reasons[0].code, reasons);
 }
 
+/**
+ * 每個席位在簽名頁至少要有一個簽名框（#1492）。放好框之後改內容，簽名頁會往前或往後移，框留在原來的頁碼。
+ * 只對由雙方約定的範本版本檢查，更早的版本照舊。平台不搬框：放在哪裡由使用者決定。
+ */
+function signaturePageBlock({ contract, inputs }: SendFacts, signaturePage: number | null): SendBlock | null {
+  if (signaturePage === null || !inputs.routing.ok || !usesAgreedTerms(contract.contract_type, contract.fields)) return null;
+  const route = routeSignatures(inputs.routing.facts);
+  if (route.kind !== 'sequence') return null;
+  const reasons: SendCheckReason[] = seatsOffSignaturePage(contract, route.plan, signaturePage).map((r) => ({ code: 'signature_page_field_missing', ...r }));
+  return reasons.length > 0 ? refusedBlock(400, reasons.map((r) => r.message).join('。'), 'signature_page_field_missing', reasons) : null;
+}
+
 /** 用一種確定的簽署方式判斷。 */
-async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], { annex, fieldPages }: PdfPages): Promise<SendEvaluation> {
+async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], { annex, fieldPages, signaturePage }: PdfPages): Promise<SendEvaluation> {
   const { contract, inputs } = facts;
   const blocks: SendBlock[] = [];
+  // 要改送別份時，這一份的其他缺項不必先補，所以放在最前面
+  if (facts.contractConflict) blocks.push(contractConflictBlock(facts.contractConflict));
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
 
   // 屋主那一方的姓名（#1286）：沒有核對過的姓名、含遮罩字元、委託標的的姓名不同時擋下，不用其他名稱代替。線上與紙本相同
@@ -405,6 +441,8 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   if (method === 'online') {
     const stale = staleSignatureFieldsBlock(contract, fieldPages);
     if (stale) blocks.push(stale);
+    const offPage = signaturePageBlock(facts, signaturePage);
+    if (offPage) blocks.push(offPage);
   }
 
   // 紙本：規則表必須有這個合約的主辦席位，簽署人中至少有一位對方，否則上傳之後沒有人能確認，任務會停在簽署中
@@ -415,8 +453,8 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   }
 
   // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二送不出去時兩份都不送
-  if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
-    const blocked = subleaseConsentSendBlock(contract, facts.consentDocument, method);
+  if (contract.contract_type === 'master_lease' && facts.consentProgress !== null && usesConditionAnnex(contract.fields)) {
+    const blocked = subleaseConsentSendBlock(contract, facts.consentProgress, method);
     if (blocked) blocks.push(refusedBlock(409, blocked, 'consent_not_sendable'));
   }
 
@@ -440,28 +478,34 @@ export interface ContractSendCheck {
   /** 檢查用的簽署方式。null 是還沒選（#1137），這時一定不能送簽。 */
   method: SigningMethod | null;
   reasons: SendCheckReason[];
-  /** 提醒：換證窗口內、專有部分權利範圍是空的。仍得送簽。 */
+  /** 提醒：換證窗口內、專有部分權利範圍是空的、其他約定事項有填文字。仍得送簽。 */
   notices: ContractSendNotice[];
   /** 合約所在的案件。畫面把不動產說明書的缺項連到案件頁。 */
   caseId: string | null;
 }
 
-/** 草稿內容的提醒（#1337）：住宅租賃契約 v7 的專有部分權利範圍是空的。不擋送簽。 */
+/** 草稿內容的提醒（#1337、#1317）：專有部分權利範圍是空的。不擋送簽。 */
 export interface RightsScopeEmptyNotice {
   code: 'rights_scope_empty';
   message: string;
 }
 
 /** 送簽前檢查的提醒：執業人員的換證窗口（send-preconditions），加上草稿內容的提醒。 */
-export type ContractSendNotice = SendNotice | RightsScopeEmptyNotice;
+export type ContractSendNotice = SendNotice | RightsScopeEmptyNotice | ExtraTermsNotice;
 
 /**
- * 草稿內容的提醒（#1337）：住宅租賃契約範本 v7 起印專有部分權利範圍這一格，值是空的時提醒業者。業者改不了這一格，所以不擋送簽。
+ * 草稿內容的提醒（#1337、#1317）：住宅租賃 v7、包租 v6、轉租 v5 起印專有部分權利範圍這一格，值是空的時提醒業者。業者改不了這一格，所以不擋送簽。
  * 草稿內容的提醒和送簽擋不擋無關，所以檢查列出缺漏、送不出去時也照樣提醒。
  */
 function premisesNotices(contract: Contract): RightsScopeEmptyNotice[] {
-  if (contract.contract_type !== 'lease' || !usesLeaseNotice(contract.fields) || contract.fields.rightsScope) return [];
+  if (!usesAgreedTerms(contract.contract_type, contract.fields) || (contract.fields as LeasePremisesFields).rightsScope) return [];
   return [{ code: 'rights_scope_empty', message: RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE }];
+}
+
+/** 其他約定事項有填文字的提醒（#1492）。和送簽擋不擋無關，所以送不出去時也照樣提醒。 */
+function extraNotices(contract: Contract): ExtraTermsNotice[] {
+  const notice = extraTermsNotice(contract.contract_type, contract.fields);
+  return notice ? [notice] : [];
 }
 
 /** 唯讀的送簽前檢查。facts 由呼叫端在交易內用 loadSendFacts 讀好，這裡在交易外判斷。requested 沒有指定（null）時用草稿的選擇。 */
@@ -471,7 +515,7 @@ export async function checkContractSend(facts: SendFacts, requested: SigningMeth
     sendable: evaluation.ok,
     method: effectiveSendMethod(facts.contract, requested),
     reasons: sendCheckReasons(evaluation),
-    notices: [...(evaluation.ok ? evaluation.prepared.notices : []), ...premisesNotices(facts.contract)],
+    notices: [...(evaluation.ok ? evaluation.prepared.notices : []), ...premisesNotices(facts.contract), ...extraNotices(facts.contract)],
     caseId: facts.caseId,
   };
 }

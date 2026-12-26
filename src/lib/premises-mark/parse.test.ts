@@ -159,6 +159,20 @@ describe('parsePremisesMark：形狀或範圍錯誤', () => {
     expect(bad({ carParking: '地下一層' }).field).toBe('carParking');
   });
 
+  it('面積最多兩位小數（#1492）：超過時寫明是哪一項、哪一列，不四捨五入', () => {
+    expect(bad({ exclusiveArea: 45.678 })).toMatchObject({ field: 'exclusiveArea', error: '專有部分面積共計最多兩位小數' });
+    expect(bad({ exclusiveArea: 0.001 }).error).toBe('專有部分面積共計最多兩位小數');
+    expect(bad({ mainFloors: [{ floor: '一層', area: 10.25 }, { floor: '二層', area: 10.255 }] })).toMatchObject({ field: 'mainFloors', rowIndex: 1, error: '主建物各層面積第 2 列的面積最多兩位小數' });
+    expect(bad({ accessoryBuildings: [{ use: '陽台', area: 1.005 }] })).toMatchObject({ field: 'accessoryBuildings', rowIndex: 0 });
+    expect(bad({ commonParts: [{ buildingNo: '01234-000', rightsScope: '全部', area: 1.234 }] })).toMatchObject({ field: 'commonParts', rowIndex: 0 });
+    for (const area of [0.01, 0.07, 1.1, 8.29, 45.67, 1005.35, 999999.99, 20]) expect(ok({ exclusiveArea: area }).exclusiveArea).toBe(area);
+  });
+
+  it('更早的範本版本照舊（#1492）：呼叫端指定不限小數位時原樣收下', () => {
+    const mark = { exclusiveArea: 45.678, mainFloors: [{ floor: '一層', area: 10.255 }] };
+    expect(parsePremisesMark(mark, { anyDecimals: true })).toEqual({ ok: true, value: mark });
+  });
+
   it('錯誤訊息是中文，指出哪一項', () => {
     expect(bad({ exclusiveArea: 0 }).error).toContain('專有部分面積共計');
   });

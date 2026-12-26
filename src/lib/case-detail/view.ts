@@ -32,7 +32,8 @@ export interface CaseDetailItem {
  */
 export type CaseDetailPrerequisite =
   | { own: false; caseName: string; effective: boolean }
-  | { own: true; caseName: string; effective: boolean; stateLabel: string; caseId: string | null };
+  /** ended：前提案件曾經生效，現在已經結束（#1675）。其他情況不帶。 */
+  | { own: true; caseName: string; effective: boolean; ended?: boolean; stateLabel: string; caseId: string | null };
 
 /** 目前待辦的期限與依據（#900）。文字與推導沿用「我的待辦」（lib/my-todo），這裡只放形狀。 */
 export interface CaseDetailDeadline {
@@ -72,7 +73,7 @@ export interface CaseDetailMemberDocument {
 /**
  * 案件詳情的主要動作（#945）：下一步那一項合約文件的送簽、複製為新草稿與撤回。
  * 操作由文件頁同一份判斷（lib/contract-doc/actions）給出，只含案件詳情放的三種。
- * 只有主辦組織而且有寫入權限的人才帶；案件成員、viewer 與示範資料不帶，畫面不顯示任何動作。
+ * 主辦組織裡有寫入權限或撤回權限的人才帶，只有撤回權限時只放撤回（#1668）；案件成員、viewer 與示範資料不帶，畫面不顯示任何動作。
  */
 export interface CaseMainAction {
   contractId: string;
@@ -82,6 +83,8 @@ export interface CaseMainAction {
   keys: DocActionKey[];
   /** 主要按鈕，至多一個；沒有時是 null。 */
   primary: DocActionKey | null;
+  /** 委託已經結束，撤回之後不能複製為新草稿（#1675）。撤回的確認視窗與回饋不提複製。 */
+  copyClosed?: boolean;
   /** 草稿的送簽前判斷：缺項與簽署順序。不是草稿是 null 或不帶。 */
   sendPlan?: DraftSendPlan | null;
 }
@@ -119,7 +122,7 @@ export interface CaseDetailDocumentAction {
   send: { label: string; enabled: boolean; disabledReason: string | null; recipients: { role: string; name: string }[]; documentName: string } | null;
   download: { documentId: string; label: string } | null;
   /** 簽署中的撤回（#1084）。notified 是已收到簽署通知的對象：已簽的與輪到的那一位，還沒輪到的不列。null 時不畫按鈕。 */
-  withdraw: { label: '撤回'; documentId: string; documentName: string; notified: { role: string; name: string; signed: boolean }[] } | null;
+  withdraw: { label: string; documentId: string; documentName: string; notified: { role: string; name: string; signed: boolean }[] } | null;
 }
 
 /**

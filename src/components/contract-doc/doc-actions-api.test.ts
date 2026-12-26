@@ -107,6 +107,11 @@ describe('sendContract（#945）', () => {
     expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'paper' }) });
     expect(out).toEqual({ ok: true, message: '已用紙本方式送出。請列印合約，雙方簽章後上傳掃描檔。' });
   });
+  it('契約書已送出、附件二沒有送出（#1672）：帶回原因的代碼，文件頁照它寫說明；不認得的代碼忽略', async () => {
+    const sent = (code: string) => async () => json(200, { data: { id: 'C1', mock: false, notices: [], consent_failure: '說明', consent_failure_code: code } });
+    expect(await sendContract('C1', 'online', sent('consent_source_changed'))).toMatchObject({ ok: true, consentFailure: 'consent_source_changed' });
+    expect(await sendContract('C1', 'online', sent('toString'))).not.toHaveProperty('consentFailure');
+  });
   it('沒有原文與網路中斷', async () => {
     expect(await sendContract('C1', 'online', async () => new Response('x', { status: 500 }))).toEqual({ ok: false, message: '送簽失敗，請再試一次' });
     expect(await sendContract('C1', 'online', async () => { throw new TypeError('x'); })).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });

@@ -64,6 +64,8 @@ export interface CaseListRow {
   step: SpineStep;
   /** 擋住這件案件的前提，寫成前提案件的業務名稱。空陣列是沒有被擋住。 */
   blockedBy: string[];
+  /** blockedBy 之中已經結束的前提（#1675）。沒有時不帶。 */
+  endedPrerequisites?: string[];
   /** 到簽約的進度 n/m。 */
   progress: { done: number; total: number };
   host: string;

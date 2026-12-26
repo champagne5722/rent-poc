@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import { lockCase } from '../case-store/case-lock';
 import { getOrgName } from '../case-store/repository';
 import { notify } from '../notifications/notify';
 import { dbNow } from '../pg/clock';
@@ -7,7 +8,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { buildConsentDeliveryMail, CONSENT_DELIVERY_KIND } from './content';
 import { deliveryLinkPath } from './link';
 import { readDeliveries, type AutoDeliveryOrigin, type ConsentRecipientStatus } from './reads';
-import { IN_ORG, lockCase, newLinkCode, recordDeliveryEvent, revokeLinks } from './store';
+import { IN_ORG, newLinkCode, recordDeliveryEvent, revokeLinks } from './store';
 import { deliveryTargetOf, type ConsentRecipient, type DeliveryBlock, type DeliveryTarget } from './target';
 
 // 把附件二「出租人同意轉租範圍、租賃期間及終止租約事由確認書」交給轉租案件的每一位承租人與共同承租人（#1053，條例第 29 條第 2 項，ADR-0112 決議 5）。

@@ -1,9 +1,10 @@
 import { withAnnexFields } from '../annex-signature-fields';
 import { sendConsentOnPaper } from '../case-documents/paper';
-import { prepareSubleaseConsent, sendSubleaseConsent, type PreparedConsent } from '../case-documents/sublease-consent';
+import { ConsentSendRefused, explainConsentFailure, prepareSubleaseConsent, sendSubleaseConsent, type PreparedConsent, type ReadyConsent } from '../case-documents/sublease-consent';
 import { contractPdfRenderer } from '../contract-pdf';
 import { getFileStore } from '../file-store';
 import { layoutDiagramToPrint, LayoutDiagramUnreadableError, loadLayoutDiagramPrint } from '../lease-premises/layout-diagram';
+import { CONSENT_FAILURE_TEXT, type ConsentFailureCode } from '../labels/sublease-consent-send-labels';
 import type { LayoutDiagramPrint } from '../lease-premises/layout-diagram-page';
 import { ReviewPeriodRefusal } from '../contract-signing';
 import { usesConditionAnnex } from '../master-lease-clauses';
@@ -17,9 +18,8 @@ import { contractSubject } from '../signing-module';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
-import type { LeaseContractFields } from '../types';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
-import { compareDraftContent, ContractContentChanged, readContentKey } from './send-content';
+import { compareDraftContent, ContractContentChanged, readContentKey, SendingCaseAbandoned, SendingContractConflict, verifyDraftForSigning } from './send-content';
 import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
 
 // 合約送簽的核心（route 與種子共用）。驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組
@@ -50,7 +50,7 @@ export interface ContractSendDeps {
 export type ContractSendResult =
   | {
       kind: 'sent';
-      data: { id: string; mock: boolean; method?: 'paper'; notices: unknown; consent_failure?: string };
+      data: { id: string; mock: boolean; method?: 'paper'; notices: unknown; consent_failure?: string; consent_failure_code?: ConsentFailureCode };
     }
   | { kind: 'not_found' }
   | { kind: 'refused'; status: number; message: string; extra?: Record<string, string | number | boolean> }
@@ -108,7 +108,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   // 讀不到或內容不符時在這裡停止：還沒寫任何東西，也不呼叫簽署服務商，不送出沒有圖的一頁
   let layoutDiagram: LayoutDiagramPrint | undefined;
   try {
-    const row = printed.contract_type === 'lease' ? await inOrg((tx) => layoutDiagramToPrint(tx, printed.fields as LeaseContractFields)) : undefined;
+    const row = await inOrg((tx) => layoutDiagramToPrint(tx, printed.contract_type, printed.fields));
     layoutDiagram = await loadLayoutDiagramPrint(getFileStore('general'), row);
   } catch (error) {
     if (error instanceof LayoutDiagramUnreadableError) return { kind: 'refused', status: 409, message: error.message, extra: { code: 'layout_diagram_unreadable' } };
@@ -116,7 +116,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   }
 
   // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二的內容先備好（檢查已通過，這裡寫入附件二的草稿）
-  let consent: Extract<PreparedConsent, { ok: true }> | null = null;
+  let consent: ReadyConsent | null = null;
   if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
     const master = contract;
     const caseId = facts.caseId;
@@ -125,7 +125,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     try {
       drafted = await inOrg(async (tx) => ((await compareDraftContent(tx, id, printedContent)) === 'not_draft' ? null : prepareSubleaseConsent(tx, caseId, master, { now })));
     } catch (e) {
-      if (e instanceof ContractContentChanged) return contentChangedResult(e);
+      if (e instanceof ContractContentChanged) return changedDuringSendResult(e);
       throw e;
     }
     if (!drafted) return NOT_DRAFT_BLOCK.response;
@@ -138,7 +138,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(printed.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(layoutDiagram ? { layoutDiagram } : {}), ...(mandateItems ? { mandateItems } : {}) });
   // 紙本：附件二接在契約書後面一起列印、一起簽，不另建簽署任務
   const paperConsent = method === 'paper' ? consent : null;
-  const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper')).pdf) : contractPdf;
+  const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper', layoutDiagram)).pdf) : contractPdf;
   try {
     const task = await deps.signing.send(
       contractSubject(contract.id),
@@ -148,7 +148,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
       {
         context: prepared.sendContext,
         method,
-        verifyInTx: async (tx) => void (await compareDraftContent(tx, id, printedContent)),
+        verifyInTx: (tx) => verifyDraftForSigning(tx, id, printedContent),
         ...(deps.now ? { at: deps.now } : {}),
         ...(paperConsent
           ? {
@@ -160,21 +160,24 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
           : {}),
       },
     );
-    let consentFailure: string | null = null;
+    let consentFailure: ConsentFailureCode | null = null;
     if (consent && !paperConsent) {
+      const unsent = consent;
       try {
-        await sendSubleaseConsent(consent, { signing: deps.signing, ...(deps.now ? { at: deps.now } : {}) });
+        await sendSubleaseConsent(unsent, { signing: deps.signing, ...(deps.now ? { at: deps.now } : {}) });
       } catch (e) {
-        // 契約書已送出，不能因為附件二失敗就回報整個送簽失敗。案件頁能單獨重送附件二
+        // 契約書已送出，不能因為附件二失敗就回報整個送簽失敗。說明照案件現在的情況：契約書已撤回或案件已放棄時，不叫人到案件頁重送（#1672）
         console.error(`[signing] 合約 ${contract.id} 已送簽，但附件二送簽失敗：${e instanceof Error ? e.message : String(e)}`);
-        consentFailure = '包租契約書已送出，附件二（轉租同意確認書）沒有送出。請到案件頁重送附件二';
+        // 讀不到現在的情況時用一般的說明，不得讓整個送簽變成失敗
+        const refused = e instanceof ConsentSendRefused ? e : await inOrg((tx) => explainConsentFailure(tx, unsent)).catch(() => null);
+        consentFailure = refused?.code ?? 'consent_unsent';
       }
     }
     // 簽署模組不對外提供服務商任務編號（ADR-0010），結果不帶 task_id
-    return { kind: 'sent', data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices, ...(consentFailure ? { consent_failure: consentFailure } : {}) } };
+    return { kind: 'sent', data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices, ...(consentFailure ? { consent_failure: CONSENT_FAILURE_TEXT[consentFailure], consent_failure_code: consentFailure } : {}) } };
   } catch (e) {
-    // 產生 PDF 之後內容有改動（#1589）：這次送簽不成立，合約還是草稿
-    if (e instanceof ContractContentChanged) return contentChangedResult(e);
+    // 產生 PDF 之後內容有改動（#1589）、案件被放棄（#1664），或案件改用另一份合約（#1276）：這次送簽不成立，合約還是草稿
+    if (e instanceof ContractContentChanged || e instanceof SendingCaseAbandoned || e instanceof SendingContractConflict) return changedDuringSendResult(e);
     // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
     // 代辦帳號的線上簽署擋（MIL-258 資料段二）：prepareContractSend 已先擋，這裡是交易內的最後防線
     if (e instanceof ProxyOwnerSignRefusal) return { kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } };
@@ -185,7 +188,12 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   }
 }
 
-const contentChangedResult = (e: ContractContentChanged): ContractSendResult => ({ kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } });
+const changedDuringSendResult = (e: ContractContentChanged | SendingCaseAbandoned | SendingContractConflict): ContractSendResult => ({
+  kind: 'refused',
+  status: e.status,
+  message: e.message,
+  extra: { code: e.code, ...(e instanceof SendingContractConflict && e.contractId ? { contract_id: e.contractId } : {}) },
+});
 
 /** 送簽前檢查擋下時，回第一個擋下的回應（順序沿用 #1116 之前的送簽）。 */
 function blockedResult(evaluation: SendEvaluation): ContractSendResult {

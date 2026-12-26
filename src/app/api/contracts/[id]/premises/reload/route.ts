@@ -15,7 +15,7 @@ import type { ContractFields } from '@/lib/types';
 // 授權和編輯草稿（PUT /api/contracts/[id]）相同：contract.draft_send。別的組織的、不存在的、格式錯誤的 ID 回 contractNotFound()。
 // 拒絕（409，契約不變）：
 // - premises_reload_not_draft：契約已送簽、已生效、已撤回或已拒簽。
-// - premises_reload_unsupported：這種契約不帶登記標示（目前只有住宅租賃契約帶）。
+// - premises_reload_unsupported：這份契約不帶登記標示（帶的是住宅租賃契約，以及包租契約書 v6、轉租契約書 v5 起，#1317）。
 // - premises_source_unavailable：呼叫者讀不到物件的登記標示，例如業者因為申請而持有、申請已經失效。
 // 回應：200 { data: { id, premises: PremisesMark | null } }。
 
@@ -30,7 +30,7 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     const contract = await getContract(tx, id, 'update');
     if (!contract) return contractNotFound();
     if (contract.status !== 'draft') return refuse('僅草稿可重新帶入登記標示；已送簽的合約請先撤回', 'premises_reload_not_draft');
-    if (!carriesPremises(contract.contract_type) || !contract.property_id) return refuse('這種合約不帶入登記標示', 'premises_reload_unsupported');
+    if (!carriesPremises(contract.contract_type, contract.fields) || !contract.property_id) return refuse('這種合約不帶入登記標示', 'premises_reload_unsupported');
     const property = await getProperty(tx, contract.property_id);
     const loaded = property ? await withPremisesMark(tx, contract.contract_type, property.rental_unit_id, contract.fields) : null;
     if (!loaded) return refuse('讀不到物件的登記標示，不能重新帶入', 'premises_source_unavailable');

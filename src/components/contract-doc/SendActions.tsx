@@ -82,6 +82,8 @@ export function SendButton({ id, documentName, signers, method }: { id: string; 
 
   const close = () => {
     setOpen(false);
+    // 被擋下代表頁面上的內容已經過期：重讀之後，頁面列出原因與前往處理的連結
+    if (error) router.refresh();
     setError(null);
   };
 
@@ -95,9 +97,10 @@ export function SendButton({ id, documentName, signers, method }: { id: string; 
       setError(result.message);
       return;
     }
+    // 附件二沒有送出時，回饋寫原因與下一步（#1672）
     // 成功後導到文件頁並帶回饋代碼：送簽後這裡的送簽按鈕會消失，回饋放在頁面層才不會跟著卸載
     close();
-    router.replace(`/contracts/${encodeURIComponent(id)}?notice=${method === 'paper' ? 'sent_paper' : 'sent'}`);
+    router.replace(`/contracts/${encodeURIComponent(id)}?notice=${result.consentFailure ?? (method === 'paper' ? 'sent_paper' : 'sent')}`);
     router.refresh();
   };
 

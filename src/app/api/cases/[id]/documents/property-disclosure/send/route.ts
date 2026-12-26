@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import { DisclosureFileChanged, prepareDisclosure, sendDisclosure } from '@/lib/case-documents/property-disclosure';
+import { DisclosureChanged, prepareDisclosure, sendDisclosure } from '@/lib/case-documents/property-disclosure';
 import { getCase } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -11,7 +11,7 @@ import { dbNow } from '@/lib/pg/clock';
 /**
  * 送簽不動產說明書（ADR-0112 決議 6）。檔案與經紀人由經紀業者提供，出租人與承租人取自租賃契約書的草稿。不收本文。
  * 409 `disclosure_not_sendable`：不是仲介成交、還沒上傳、還沒指派經紀人、契約的當事人還沒填，或已送簽。
- * 409 `disclosure_changed`：讀檔之後經紀業者換了檔案，這次沒有送出（#1641）。
+ * 409 `disclosure_changed`：讀取之後檔案（#1641）、簽署人、案件或租約草稿變了（#1654），這次沒有送出。說明寫是哪一種。
  */
 export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);
@@ -30,7 +30,7 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     await sendDisclosure(ready);
     return response;
   } catch (e) {
-    if (e instanceof DisclosureFileChanged) return jsonError(e.status, e.message, e.code);
+    if (e instanceof DisclosureChanged) return jsonError(e.status, e.message, e.code);
     return signingErrorResponse(e, '不動產說明書送簽失敗');
   }
 }

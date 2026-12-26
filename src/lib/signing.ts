@@ -74,6 +74,20 @@ export function missingSignatureFields(contract: Pick<Contract, 'contract_type' 
     .map((seat) => ({ seatRuleId: seat.ruleId, message: `請至少為${seatLabel(plan.seats, seat, contract.contract_type)}設定一個簽署區域` }));
 }
 
+/**
+ * 有簽名框、但簽名頁上一個都沒有的席位，依簽署順序列出（#1492）。放好框之後本文變長或變短，框的頁碼仍有效，卻已經不在簽名頁。
+ * 完全沒有框的席位由 missingSignatureFields 列，這裡不重複。簽名頁以外多放的框不影響。
+ * @param signaturePage 簽名頁，從 0 起。
+ */
+export function seatsOffSignaturePage(contract: Pick<Contract, 'contract_type' | 'signature_fields'>, plan: SignaturePlan, signaturePage: number): { seatRuleId: string; message: string }[] {
+  return plan.seats
+    .filter((seat) => {
+      const fields = fieldsOfSeat(plan, seat.ruleId, contract.signature_fields);
+      return fields.length > 0 && !fields.some((f) => f.page === signaturePage);
+    })
+    .map((seat) => ({ seatRuleId: seat.ruleId, message: `${seatLabel(plan.seats, seat, contract.contract_type)}在簽名頁（第 ${signaturePage + 1} 頁）沒有簽名框，請在簽名頁放一個` }));
+}
+
 /** 席位的稱謂。有兩位執業人員時（居間加包租）加上法定稱謂，才分得出是哪一席。 */
 function seatLabel(seats: readonly PlannedSeat[], seat: PlannedSeat, contractType: ContractType): string {
   const label = signerRoleTitle(seat.role, contractType);

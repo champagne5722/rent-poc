@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
@@ -22,7 +22,7 @@ import { GET as pdfRoute } from './[id]/pdf/route';
 import { DELETE as deleteRoute, GET as getOne, PUT } from './[id]/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { POST as createRoute } from './route';
-import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend } from './signature-page-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 住宅租賃契約 v7 的租金支付、費用與稅費（#1336）：新簽約頁要用的介面。讀、存草稿、送簽前檢查、送簽、PDF 與收款帳號的保護。
@@ -56,6 +56,7 @@ afterAll(async () => {
   await kit.close();
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
 });
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
@@ -114,7 +115,7 @@ describe('送簽前還差', () => {
   it('v7 沒選的租金支付與五項費用逐項列出，field 就是標籤；送簽被擋下的文字列同一批', async () => {
     const id = await create();
     expect((await put(id, READY)).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     const fields = [P.rentPayment, P.managementFee, P.waterFee, P.electricityFee, P.gasFee, P.internetFee];
     expect(check.reasons.filter((r) => r.code === 'fields_missing')).toEqual(fields.map((f) => ({ code: 'fields_missing', field: f, message: `${f}還沒填` })));
@@ -131,14 +132,14 @@ describe('送簽前還差', () => {
       leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, notarization: 'agreed', enforcement: 'not_agreed' },
       paymentTerms: { ...noAccount, managementFee: 'party_b' },
     });
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).toEqual([P.payDay, P.transferAccount, P.managementFeeMonthly, P.notarizationFee, P.notarizationFeePayer]);
   });
 
   it('v6 的草稿不檢查這些項目', async () => {
     const id = await create(6);
     await put(id, { ...READY, leaseTerms: undefined });
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.rentPayment);
   });
 });
@@ -153,7 +154,7 @@ describe('存草稿與讀草稿', () => {
     expect(text).toContain(squash('每期應繳納1個月租金，並於■每月5日'));
     expect(text).toContain(squash('■由承租人負擔。租賃住宅每月1,500元整。'));
     expect(text).toContain(squash('（六）其他費用及其支付方式：清潔費每月 300 元。'));
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
     expect(res.status).toBe(200);
@@ -180,7 +181,7 @@ describe('送簽的 PDF 印完整帳號', () => {
   it('送給簽署模組的實際檔案印完整帳號，不是遮罩；合約欄位仍只有遮罩', async () => {
     const id = await create();
     await put(id, { ...READY, paymentTerms: TRANSFER });
-    await deliverDraft(id);
+    await readyToSend(id);
     const send = vi.spyOn(signing, 'send');
     const { res } = await checkThenSend(id);
     expect(res.status).toBe(200);
@@ -201,7 +202,7 @@ describe('收款帳號的保護', () => {
     const terms = (await read(id)).fields.paymentTerms;
     expect(terms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
     expect(await pdfText(id)).toContain(squash(`■轉帳繳付：金融機構：測試銀行信義分行，戶名：林房東，帳號：${FAKE_ACCOUNT}。`));
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkThenSend(id)).res.status).toBe(200);
     const digits = FAKE_ACCOUNT.replace(/-/g, '');
     const stored = await asHost(async (tx) => ({
@@ -252,7 +253,7 @@ describe('收款帳號的保護', () => {
     const id = await create();
     await put(id, { ...READY, paymentTerms: TRANSFER });
     const first = (await read(id)).fields.paymentTerms;
-    await deliverDraft(id);
+    await readyToSend(id);
     // 讀回的整包原樣送回（含遮罩與版本號），內容沒變，交付日留著
     await put(id, { paymentTerms: first });
     expect((await read(id)).fields.paymentTerms.transferAccountRevision).toBe(first.transferAccountRevision);
@@ -277,7 +278,7 @@ describe('收款帳號的保護', () => {
   it('送簽之後帳號不得再改；撤回後複製的新草稿帶著同一個帳號', async () => {
     const id = await create();
     await put(id, { ...READY, paymentTerms: TRANSFER });
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkThenSend(id)).res.status).toBe(200);
     await expect(asHost((tx) => tx.query(`UPDATE org.contract_payee_accounts SET account_number = '1111-2222'`))).rejects.toThrow(/已送簽的合約不得改收款帳號/);
     expect((await voidRoute(new NextRequest('http://localhost/api/contracts/x/void', { method: 'POST', body: JSON.stringify({ reason: '改租金' }) }), ctx(id))).status).toBe(200);
@@ -488,7 +489,7 @@ describe('收款帳號表的守門（0500）', () => {
     asHost((tx) => tx.query(`INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, contractId, account]));
   const rowCount = (contractId: string) => asHost(async (tx) => (await tx.query('SELECT 1 FROM org.contract_payee_accounts WHERE contract_id = $1', [contractId])).rows.length);
   const sendIt = async (id: string) => {
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkThenSend(id)).res.status).toBe(200);
   };
 
@@ -533,7 +534,7 @@ describe('帳號表和欄位不一致時（有遮罩、沒有帳號列）', () =
   it('v7 選轉帳：送簽前檢查確認完整帳號真的存在，沒有時和沒填帳號一樣擋下', async () => {
     const id = await create();
     await put(id, { ...READY, paymentTerms: TRANSFER });
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
     await dropAccountRow(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).toContain(P.transferAccount);
@@ -544,7 +545,7 @@ describe('帳號表和欄位不一致時（有遮罩、沒有帳號列）', () =
     const id = await create(6);
     await put(id, { ...READY, leaseTerms: undefined, paymentTerms: TRANSFER });
     await dropAccountRow(id);
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await read(id)).fields.paymentTerms.transferAccountMasked).toBe(MASKED);
     expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
   });
@@ -552,7 +553,7 @@ describe('帳號表和欄位不一致時（有遮罩、沒有帳號列）', () =
   it('複製為新草稿：來源有遮罩、沒有帳號列時，新草稿不留遮罩與版本號', async () => {
     const id = await create();
     await put(id, { ...READY, paymentTerms: TRANSFER });
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkThenSend(id)).res.status).toBe(200);
     expect((await voidRoute(new NextRequest('http://localhost/api/contracts/x/void', { method: 'POST', body: JSON.stringify({ reason: '改租金' }) }), ctx(id))).status).toBe(200);
     // 守門觸發器不讓已送簽的帳號被刪，這裡用擁有者身分暫時停掉那個觸發器，造出資料不一致的來源

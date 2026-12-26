@@ -21,7 +21,7 @@ export function hasPrimaryAction({ keys, sendPlan }: CaseMainAction): boolean {
  * 不給時兩者都畫，順序是主要動作、撤回、還差的項目。
  */
 export default function CaseMainActions({ action, part }: { action: CaseMainAction; part?: 'primary' | 'secondary' }) {
-  const { contractId, documentName, keys, sendPlan } = action;
+  const { contractId, documentName, keys, sendPlan, copyClosed } = action;
   const blockers = keys.includes('send') ? [] : (sendPlan?.blockers ?? []);
   const primary = part !== 'secondary';
   const secondary = part !== 'primary';
@@ -29,7 +29,7 @@ export default function CaseMainActions({ action, part }: { action: CaseMainActi
     <>
       {primary && keys.includes('send') && sendPlan?.method && <SendButton id={contractId} documentName={documentName} signers={sendPlan.signers} method={sendPlan.method} />}
       {primary && keys.includes('copy') && <CopyButton id={contractId} />}
-      {secondary && keys.includes('void') && <VoidButton id={contractId} documentName={documentName} />}
+      {secondary && keys.includes('void') && <VoidButton id={contractId} documentName={documentName} copyClosed={copyClosed} />}
       {secondary && <SendBlockersNote blockers={blockers} links={sendPlan?.links} linkLabels={sendPlan?.linkLabels} owners={sendPlan?.owners} />}
     </>
   );

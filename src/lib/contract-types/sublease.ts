@@ -14,10 +14,13 @@ import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, SubleaseContractFields } from '../types';
 import {
+  agreedTermIssues,
   leaseFamilyInitialFields,
   leaseFamilyListSummary,
   leaseFamilyMissingFields,
   leaseFamilyParty,
+  leaseFamilyPartyIssues,
+  leaseFamilyPremisesIssues,
   leaseFamilyWithParty,
   operatorRepresentativeIssues,
 } from './lease-family';
@@ -47,9 +50,14 @@ export function subleaseMailingAddressMissing(f: SubleaseContractFields): boolea
 }
 
 function missingSubleaseFields(f: SubleaseContractFields): string[] {
-  const missing = leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
+  const missing = leaseFamilyMissingFields('sublease', f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
   if (subleaseMailingAddressMissing(f)) missing.push(SUBLEASE_MAILING_ADDRESS_LABEL);
   missing.push(...masterLeaseTermIssues(f));
+  // 範本 v5 起的租賃標的（#1317），與租金支付、費用負擔、雙方約定事項（#1316）
+  missing.push(...leaseFamilyPremisesIssues('sublease', f));
+  missing.push(...agreedTermIssues('sublease', f));
+  // 範本 v5 起的當事人與管理人員聯絡資料（#1317）。承租人的通訊地址在上面已經列過
+  missing.push(...leaseFamilyPartyIssues('sublease', f));
   // 現況確認附件必附時，附件沒填完列入缺漏（MIL-71）
   if (statusAnnexRequired(f.routing, 'sublease', f)) missing.push(...statusAnnexIssues(f.statusAnnex));
   // 範本 v4 起的附件一（#1318）：沒填完的項目列入缺漏。連到附件頁要等新的填寫畫面（contract-doc/send-plan.ts 目前只連包租的附件頁）

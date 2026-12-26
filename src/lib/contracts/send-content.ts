@@ -1,14 +1,17 @@
+import { sendContractConflict, type SendContractConflict } from '../case-store/current-contract';
+import { getCase } from '../case-store/repository';
 import type { MandateItem } from '../mandate-schedule';
 import { getMandateItems } from '../mandate-schedule/repository';
 import type { OrgTx } from '../pg/with-tx';
 import { getAssignments, type PractitionerAssignment } from '../practitioner-assignment/repository';
 import { SigningRefusal } from '../signing-module/subscriber';
+import { lockCase } from '../case-store/case-lock';
 import type { Contract } from '../types';
 import { withPayeeAccount } from './payee-account';
 import { getContract, getContractCaseId, lockCaseDrafts } from './repository';
 
 // 送簽時印進 PDF 的內容（#1589）。產生 PDF 用的內容，和簽署任務成立時的內容必須相同：簽下的內容就是系統留存的契約。
-// 送簽在建立任務之前與寫回結果之前各比對一次（簽署模組的 verifyInTx）。
+// 送簽在建立任務之前與寫回結果之前各比對一次（簽署模組的 verifyInTx），同時確認案件沒有被放棄（#1664）。
 //
 // 比對的是可以改草稿的人改得到、會印進契約的資料，不是修改時間：合約欄位、完整的收款帳號、簽名框、簽署方式、交付日、委託標的清單與簽章的席位。
 // 執業人員的姓名與執業主體的名稱印的時候來自登錄，不在這裡比：比的是席位指派給誰。
@@ -23,6 +26,28 @@ export class ContractContentChanged extends SigningRefusal {
   readonly code = CONTENT_CHANGED_CODE;
   constructor() {
     super(409, CONTENT_CHANGED_MESSAGE);
+  }
+}
+
+export const CASE_ABANDONED_MESSAGE = '案件剛被放棄，合約沒有送出';
+export const CASE_ABANDONED_CODE = 'case_abandoned';
+
+/** 送簽的途中案件被放棄（#1664）。這次送簽不成立。附件二的說明在 case-documents/sublease-consent.ts，代碼相同。 */
+export class SendingCaseAbandoned extends SigningRefusal {
+  readonly code = CASE_ABANDONED_CODE;
+  constructor() {
+    super(409, CASE_ABANDONED_MESSAGE);
+  }
+}
+
+/** 送簽的途中案件改用另一份合約（#1276）。這次送簽不成立，說明和送簽前檢查相同。 */
+export class SendingContractConflict extends SigningRefusal {
+  readonly code: SendContractConflict['code'];
+  readonly contractId: string | null;
+  constructor({ code, message, contractId }: SendContractConflict) {
+    super(409, message);
+    this.code = code;
+    this.contractId = contractId;
   }
 }
 
@@ -62,4 +87,22 @@ export async function compareDraftContent(tx: OrgTx, contractId: string, printed
   if (locked.status !== 'draft') return 'not_draft';
   if ((await readContentKey(tx, locked)) !== printed) throw new ContractContentChanged();
   return 'unchanged';
+}
+
+/**
+ * 簽署模組的 verifyInTx：草稿的內容和 `printed` 相同、案件沒有被放棄（#1664），而且仍是案件目前的那一份（#1276）。
+ * 不成立時丟 ContractContentChanged、SendingCaseAbandoned 或 SendingContractConflict。
+ * 鎖的順序是合約、案件（compareDraftContent、lockCase）。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件或複製出另一份；
+ * 提交之後由資料庫擋下放棄（migration 0527）。
+ * 只在這兩個交易用。準備附件二的交易會寫文件，那裡只用 compareDraftContent，不鎖案件。
+ */
+export async function verifyDraftForSigning(tx: OrgTx, contractId: string, printed: string): Promise<void> {
+  // 已離開草稿：由簽署訂閱者與簽署任務的唯一鍵擋下並說明原因
+  if ((await compareDraftContent(tx, contractId, printed)) === 'not_draft') return;
+  const caseId = await getContractCaseId(tx, contractId);
+  if (caseId === null) return;
+  await lockCase(tx, caseId);
+  if ((await getCase(tx, caseId))?.state === 'aborted') throw new SendingCaseAbandoned();
+  const conflict = await sendContractConflict(tx, caseId, contractId);
+  if (conflict) throw new SendingContractConflict(conflict);
 }

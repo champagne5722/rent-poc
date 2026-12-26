@@ -1,7 +1,7 @@
 // 還沒開放給新草稿的範本版本，在開發與測試環境的指定方式（#1492）。
 //
-// 用途：開發者要在新的簽約頁試住宅租賃 v7、轉租 v4 以上，而 NEW_DRAFT_VERSION_CAP（template-registry.ts）還沒打開。
-// 做法：伺服器的環境變數 NEW_DRAFT_TEMPLATE_VERSIONS，例如 `lease:7,sublease:5`。設定後，新建立的草稿綁指定的版本；已建立的草稿不變。
+// 用途：開發者要在新的簽約頁試住宅租賃 v7、包租 v6、轉租 v4 以上，而 NEW_DRAFT_VERSION_CAP（template-registry.ts）還沒打開。
+// 做法：伺服器的環境變數 NEW_DRAFT_TEMPLATE_VERSIONS，例如 `lease:7,master_lease:6,sublease:5`。設定後，新建立的草稿綁指定的版本；已建立的草稿不變。
 // 只在 NODE_ENV 是 development 或 test、而且不在 Cloud Run 時有效。示範站與正式環境的 NODE_ENV 是 production，設定了也無效。
 // 沒有設定時無效。畫面、請求內容與回應都沒有這個選項。
 

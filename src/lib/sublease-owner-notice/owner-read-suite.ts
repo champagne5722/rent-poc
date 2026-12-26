@@ -2,9 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { newUlid } from '@/lib/pg/ulid';
 import type { Actor, MovableEnv } from '@/lib/movables/movable-test-env';
+import { partRangeText } from '@/lib/lease-notice/premises-clause';
+import { leaseScopeOf, premisesPlaceOf } from '@/lib/lease-premises/scope';
+import type { LeasePremisesTerms, SubleaseContractFields } from '@/lib/types';
 import { getSubleaseNoticeForOwner } from './owner-read';
 
-// 屋主讀轉租通知四項的定義者函式 org.owner_sublease_notice（migration 0327，#1025）。安全相關：跨組織讀取。
+// 屋主讀轉租通知四項的定義者函式 org.owner_sublease_notice（migration 0327、0524、0525，#1025、#1317、#1492）。安全相關：跨組織讀取。
 // PGlite 與真實 PostgreSQL 共用這一份。案件、合約與通知列直接以管理者連線寫入，觸發器照常生效。
 // 每個判定條件各有一個不成立的案例，結果都是 null，與案件不存在相同。
 // 經由 route 產生通知、合約全文被拒的案例在 src/app/api/cases/case-sublease-owner-notice-owner-read.route.test.ts。
@@ -22,6 +25,12 @@ interface SeedOptions {
   scope?: 'whole' | 'part' | 'other';
   scopeNote?: string;
   partyB?: Record<string, string>;
+  /** 轉租契約綁的範本版本。沒帶時欄位沒有這個鍵。型別放寬，才能寫入形狀不對的值。 */
+  templateVersion?: unknown;
+  /** 轉租契約書 v5 起的租賃範圍（#1317）。型別放寬，理由同上。 */
+  premisesTerms?: unknown;
+  /** 登記標示（#1492）。型別放寬，理由同上。 */
+  premises?: unknown;
   /** 成為 owner 成員的人，預設是屋主。 */
   ownerParty?: string;
 }
@@ -57,6 +66,9 @@ export function describeSubleaseOwnerRead(label: string, open: () => Promise<Mov
         tenantIdNo: SUBTENANT_ID_NO,
         rent: 20000,
         deposit: 40000,
+        ...(options.templateVersion === undefined ? {} : { templateVersion: options.templateVersion }),
+        ...(options.premisesTerms === undefined ? {} : { premisesTerms: options.premisesTerms }),
+        ...(options.premises === undefined ? {} : { premises: options.premises }),
         terms: {
           ...(options.scope === undefined ? {} : { scope: options.scope }),
           ...(options.scopeNote === undefined ? {} : { scopeNote: options.scopeNote }),
@@ -143,6 +155,70 @@ export function describeSubleaseOwnerRead(label: string, open: () => Promise<Mov
         const other = await readAsOwner((await sentNotice({ scope, scopeNote: '三樓東側房間' })).caseId);
         expect(other, String(scope)).toMatchObject({ scope: 'whole', scopeNote: null });
       }
+    });
+
+    it('轉租契約書 v5 起讀租賃標的的範圍（#1317），不讀舊的欄位；位置說明和通知信、附件二的寫法逐字相同', async () => {
+      const PARTS: LeasePremisesTerms[] = [
+        { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 },
+        { scope: 'part', partFloor: ' 三層 ', partRoomKind: 'unit', partUnitNo: '301 室', partArea: 12.5 },
+        { scope: 'part', partFloor: 'B1', partRoomKind: 'unit', partUnitNo: 'A', partArea: 33.333 },
+        { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 1, partArea: 1.005 },
+        { scope: 'part', partFloor: '層', partRoomKind: 'unit' },
+        { scope: 'part' },
+      ];
+      for (const premisesTerms of PARTS) {
+        const notice = await readAsOwner((await sentNotice({ templateVersion: 5, premisesTerms, scope: 'whole', scopeNote: '舊的位置' })).caseId);
+        expect(notice, JSON.stringify(premisesTerms)).toMatchObject({ scope: 'part', scopeNote: partRangeText(premisesTerms) });
+      }
+      const whole = await readAsOwner((await sentNotice({ templateVersion: 5, premisesTerms: { scope: 'whole', partFloor: '3' }, scope: 'part', scopeNote: '舊的位置' })).caseId);
+      expect(whole).toMatchObject({ scope: 'whole', scopeNote: null });
+    });
+
+    /** 資料庫函式與 leaseScopeOf 對同一份欄位的結果相同，而且讀得到（不是資料庫錯誤）。 */
+    async function expectSameAsScope(templateVersion: unknown, premisesTerms: unknown): Promise<void> {
+      const old = { scope: 'part', scopeNote: '舊的位置' } as const;
+      const range = leaseScopeOf('sublease', { templateVersion, premisesTerms, terms: old } as unknown as SubleaseContractFields);
+      const notice = await readAsOwner((await sentNotice({ templateVersion, premisesTerms, ...old })).caseId);
+      const expected = range.scope === 'part' ? { scope: 'part', scopeNote: range.note } : { scope: 'whole', scopeNote: null };
+      expect(notice, JSON.stringify({ templateVersion, premisesTerms })).toMatchObject(expected);
+    }
+
+    it('合約欄位的值形狀不對：照樣讀得到，結果和通知信、附件二的取值規則相同', async () => {
+      const PART = { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
+      for (const version of ['5', ' 5 ', '4', '', '五', 'v5', '5abc', '+5', '5.', '.5', '5e0', '-5', '12345678901', 5.5, 1e300, true, null, {}]) await expectSameAsScope(version, PART);
+      for (const bad of ['', ' ', '二', '2', null, true, [], {}, -1, 0, 0.005, 1e-7, 1e-300, 1.005, -0.005, -2.675, 1e13 + 0.123, 45035996273704.97, 123456789012345.67, 2 ** 53 + 2, 12345678901234567890, 1e20, 1e21, 1.5e22, 1e299]) await expectSameAsScope(5, { ...PART, partRooms: bad, partArea: bad });
+      for (const bad of ['', 3, null, true, {}]) {
+        await expectSameAsScope(5, { ...PART, partFloor: bad });
+        await expectSameAsScope(5, { ...PART, partRoomKind: 'unit', partUnitNo: bad });
+      }
+      for (const terms of [null, 'part', [], { scope: 'half' }, { scope: 1 }, { ...PART, partRoomKind: 'other' }]) await expectSameAsScope(5, terms);
+    });
+
+    it('樓層與室號的空白：全形空白、不換行空白、定位字元與換行都和 TypeScript 的 trim() 一樣去掉，不看資料庫的語系', async () => {
+      // String.prototype.trim() 去掉的每一個字元
+      const SPACES = [0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff];
+      const all = String.fromCodePoint(...SPACES);
+      expect(all.trim()).toBe('');
+      const values = [all, ...['\u3000', '\u00a0', '\t', '\n', all].flatMap((s) => [`3${s}層`, `${s}3${s}層${s}`, `${s}層`, `3${s}4${s}`])];
+      for (const value of values) {
+        await expectSameAsScope(5, { scope: 'part', partFloor: value, partRoomKind: 'unit', partUnitNo: value.replace('層', '室'), partArea: 20 });
+      }
+      const notice = await readAsOwner((await sentNotice({ templateVersion: 5, premisesTerms: { scope: 'part', partFloor: '3\u3000層', partArea: 20 } })).caseId);
+      expect(notice?.scopeNote).toBe('第3層，面積20平方公尺');
+    });
+
+    it('沒有門牌的物件（#1492）：v5 起是房屋稅籍編號，和通知信、附件二、契約本文相同；有門牌與 v4 以下照舊是地址', async () => {
+      const place = async (templateVersion: number, premises: unknown) => (await readAsOwner((await sentNotice({ templateVersion, premises, premisesTerms: { scope: 'whole' } })).caseId))?.propertyAddress;
+      const expected = (templateVersion: number, premises: unknown) => premisesPlaceOf('sublease', { templateVersion, premises, propertyAddress: PROPERTY_ADDRESS } as unknown as SubleaseContractFields);
+      expect(await place(5, { noDoorplate: true, houseTaxNo: '12345678' })).toBe('房屋稅籍編號：12345678');
+      expect(await place(4, { noDoorplate: true, houseTaxNo: '12345678' })).toBe(PROPERTY_ADDRESS);
+      const SHAPES = [{ noDoorplate: true, houseTaxNo: '\u3000 123 456 \t' }, { noDoorplate: true }, { noDoorplate: true, houseTaxNo: ' ' }, { noDoorplate: true, houseTaxNo: 123 }, { noDoorplate: 'true', houseTaxNo: '1' }, { noDoorplate: false, houseTaxNo: '1' }, { houseTaxNo: '1' }, {}, [], 'x'];
+      for (const premises of SHAPES) for (const version of [4, 5]) expect(await place(version, premises), JSON.stringify({ version, premises })).toBe(expected(version, premises));
+    });
+
+    it('轉租契約書 v4 以下照舊讀舊的欄位，欄位裡有新的鍵也不讀', async () => {
+      const notice = await readAsOwner((await sentNotice({ templateVersion: 4, premisesTerms: { scope: 'whole' }, scope: 'part', scopeNote: '三樓東側房間' })).caseId);
+      expect(notice).toMatchObject({ scope: 'part', scopeNote: '三樓東側房間' });
     });
 
     it('次承租人通訊地址：先取通訊地址，沒有時取戶籍地址，都沒有時是空字串', async () => {

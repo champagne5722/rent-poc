@@ -8,8 +8,11 @@ import { SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clau
 import { printedPartyName } from '../contract-types/signatory';
 import { items } from '../lease-family-clauses';
 import { resolveLeaseFamilyTerms } from '../lease-family-terms';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { layoutDiagramCaption, layoutDiagramPageRequired } from '../lease-premises/layout-diagram-page';
+import { leaseScopeOf, premisesPlaceOf } from '../lease-premises/scope';
 import { LESSOR_TERMINATION_REASONS, OPERATOR_TERMINATION_REASONS } from '../master-lease-clauses';
-import { ELECTRONIC_CONTRACT_DAY, contractDayText, lessorLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
+import { ELECTRONIC_CONTRACT_DAY, contractDayText, confirmationLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
 import { box, fill, rocDate, type OfficialDeviation } from '../official-forms';
 import type { SigningMethod } from '../signing-module/provider';
 import { isCalendarDate } from '../review-period';
@@ -44,7 +47,7 @@ export const SUBLEASE_CONSENT_DEVIATIONS: readonly OfficialDeviation[] = [
     where: '附件二簽署欄（範本 v2，線上簽署）',
     official: '中華民國＿年＿月＿日',
     ours: `中華民國　簽署日期以${ELECTRONIC_CONTRACT_DAY}（簽約日）為準`,
-    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 lessorLetterSigningDateLine）。',
+    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 confirmationLetterSigningDateLine）。',
   },
   {
     where: '附件二簽署欄（範本 v2，紙本簽署）',
@@ -75,7 +78,9 @@ function terminationReasonsOf(fields: MasterLeaseContractFields): string {
     `出租人得提前終止租約之事由（住宅包租契約書第十六條第一項）：\n${items(LESSOR_TERMINATION_REASONS)}`,
     `包租業得提前終止租約之事由（住宅包租契約書第十七條第一項）：\n${items(OPERATOR_TERMINATION_REASONS)}`,
   ];
-  if (resolveLeaseFamilyTerms(fields.terms).earlyTermination === 'allowed') {
+  // 包租契約書 v6 起，得否終止由雙方選，存在 leaseTerms（#1316）。v5 以下照舊讀 terms 與預設值
+  const earlyTermination = usesAgreedTerms('master_lease', fields) ? fields.leaseTerms?.earlyTermination : resolveLeaseFamilyTerms(fields.terms).earlyTermination;
+  if (earlyTermination === 'allowed') {
     groups.unshift('租賃雙方得於租賃期限屆滿前終止租約，並應至少於終止前一個月通知他方（住宅包租契約書第十三條）。');
   }
   return groups.join('\n');
@@ -95,23 +100,27 @@ export function subleaseConsentFromMasterLease(
 }
 
 /** 由包租契約帶入的內容，不含範本與日期。 */
-function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'lessorName' | 'operatorName' | 'units' | 'terminationReasons'> {
-  const terms = resolveLeaseFamilyTerms(fields.terms);
+function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'lessorName' | 'operatorName' | 'units' | 'layoutDiagram' | 'terminationReasons'> {
+  // 同意轉租的範圍等於包租契約的租賃範圍。包租契約書 v6 起讀租賃標的（#1317），沒選時是 null，由檢查擋下；v5 以下沒填時照舊是全部
+  const { scope, note } = leaseScopeOf('master_lease', fields);
+  const resolved = scope ?? (usesAgreedTerms('master_lease', fields) ? null : resolveLeaseFamilyTerms(fields.terms).scope);
   return {
     lessorName: fields.landlordName,
     // 業者的名稱與契約本文、簽署欄相同（#1287）。舊資料印原本的欄位值，已送簽的契約不變（ADR-0006）
     operatorName: printedPartyName({ contract_type: 'master_lease', fields }, 'party_b'),
     units: [
       {
-        address: fields.propertyAddress,
-        scope: terms.scope,
-        partLocation: terms.scope === 'part' ? terms.scopeNote : '',
+        address: premisesPlaceOf('master_lease', fields),
+        scope: resolved,
+        partLocation: resolved === 'part' ? (note ?? '') : '',
         startDate: fields.startDate,
         endDate: fields.endDate,
         // 包租契約第十六條、第十七條一律有提前終止的約定
         earlyTermination: true,
       },
     ],
+    // 官方備註：同意轉租範圍如為一部者，應檢附該部分位置示意圖。有沒有這一頁和契約書同一個判斷
+    ...(layoutDiagramPageRequired('master_lease', fields) ? { layoutDiagram: { id: fields.layoutDiagramId!, caption: layoutDiagramCaption(fields) } } : {}),
     terminationReasons: terminationReasonsOf(fields),
   };
 }
@@ -182,7 +191,7 @@ export function renderSubleaseConsent(consent: SubleaseConsent): SubleaseConsent
       print ? contractDayText(print) : `民國${rocDate(consent.masterLeaseContractDate)}`
     }簽訂住宅包租契約書在案，茲同意包租業得於租賃期間將住宅轉租，但包租業應於簽訂轉租契約三十日內，將轉租範圍、期間、次承租人之姓名及其通訊地址等相關資料告知本人。本人同意轉租範圍及租賃相關事項如附明細表。`,
     addressee: ['此致', '包租業'],
-    ...(print ? { signingDateLine: lessorLetterSigningDateLine(print) } : {}),
+    ...(print ? { signingDateLine: confirmationLetterSigningDateLine(print) } : {}),
     scheduleTitle: '出租人同意轉租範圍、租賃期間及終止租約事由明細表（請逐戶填載）',
     columns: ['租賃住宅標的', '轉租之範圍', '租賃起迄期間', '有無提前終止租約之約定', '備註'],
     rows: consent.units.map(unitRow),

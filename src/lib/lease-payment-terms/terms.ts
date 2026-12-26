@@ -1,6 +1,6 @@
 // 租金支付、費用與稅費（#1336）：租賃類契約共用的標籤、選項、送簽前的缺漏與存草稿的形狀檢查。
 //
-// 住宅租賃契約 v7 先用（公告第四、六、七點）。包租與轉租（#1316）之後用同一份：三份公告的差異寫在 PaymentTermsProfile，
+// 住宅租賃契約 v7（公告第四、六、七點）、包租契約書 v6（第三、五、六點）與轉租契約書 v5（第四、六、七點，#1316）用同一份：三份公告的差異寫在 PaymentTermsProfile，
 // 條文的文字各照各的公告寫，不放這裡。欄位、選項、必填與擋下條件照 #1336 的欄位清單與「主控的判斷」。
 // 每一項都沒有預設值：沒選過的不印成約定，送簽前列在「送簽前還差」。標籤同時是缺漏的 `field` 值。
 // 只有純函式與常數，client 端也能引用。
@@ -20,26 +20,39 @@ export interface PaymentTermsProfile {
   feeOther: Readonly<Record<LeaseFeeItem, boolean>>;
   /** 電費由乙方負擔時，要不要選計費方式（度數計費或非度數計費）。 */
   electricityBilling: boolean;
+  /** 同意辦理公證時，公證費以外有沒有公證代辦費（金額、負擔、其他說明）。 */
+  notarizationAgentFee: boolean;
 }
 
 /** 住宅租賃公告第六點：電費沒有「其他」，由承租人負擔時選計費方式。 */
 export const LEASE_PAYMENT_PROFILE: PaymentTermsProfile = {
   feeOther: { management: true, water: true, electricity: false, gas: true, internet: true },
   electricityBilling: true,
+  notarizationAgentFee: false,
 };
 
-/** 住宅轉租公告第六點：和住宅租賃相同（#1316 接上時用）。 */
-export const SUBLEASE_PAYMENT_PROFILE: PaymentTermsProfile = LEASE_PAYMENT_PROFILE;
+/** 住宅轉租公告第六、七點：五項費用和住宅租賃相同，公證另有公證代辦費（#1316）。 */
+export const SUBLEASE_PAYMENT_PROFILE: PaymentTermsProfile = { ...LEASE_PAYMENT_PROFILE, notarizationAgentFee: true };
 
-/** 住宅包租公告第五點：電費有「其他」，沒有計費方式（#1316 接上時用）。 */
+/** 住宅包租公告第五、六點：電費有「其他」，沒有計費方式；公證另有公證代辦費（#1316）。 */
 export const MASTER_LEASE_PAYMENT_PROFILE: PaymentTermsProfile = {
   feeOther: { management: true, water: true, electricity: true, gas: true, internet: true },
   electricityBilling: false,
+  notarizationAgentFee: true,
 };
 
-/** 這種合約有沒有租金支付、費用與稅費的欄位，以及用哪一份公告的差異。#1316 在這裡加上包租與轉租。 */
+const PROFILES: Readonly<Partial<Record<ContractType, PaymentTermsProfile>>> = {
+  lease: LEASE_PAYMENT_PROFILE,
+  master_lease: MASTER_LEASE_PAYMENT_PROFILE,
+  sublease: SUBLEASE_PAYMENT_PROFILE,
+};
+
+/**
+ * 這種合約有沒有租金支付、費用與稅費的欄位，以及用哪一份公告的差異。只看類型，不看範本版本：
+ * 包租 v5 以下、轉租 v4 以下的條文不用這些欄位，存草稿時也不收（lease-notice/agreed-terms.ts 的 usesAgreedTerms）。
+ */
 export function paymentTermsProfileOf(type: ContractType): PaymentTermsProfile | null {
-  return type === 'lease' ? LEASE_PAYMENT_PROFILE : null;
+  return PROFILES[type] ?? null;
 }
 
 /** 欄位與缺漏的名稱。`payDay` 是草稿最上層的每月付款日。 */
@@ -67,6 +80,9 @@ export const PAYMENT_TERM_LABELS = {
   notarizationFee: '公證費',
   notarizationFeePayer: '公證費的負擔',
   notarizationFeePayerOtherNote: '公證費負擔的說明',
+  notarizationAgentFee: '公證代辦費',
+  notarizationAgentFeePayer: '公證代辦費的負擔',
+  notarizationAgentFeePayerOtherNote: '公證代辦費負擔的說明',
   otherTaxesNote: '其他稅費及其支付方式',
 } as const satisfies Record<Exclude<keyof LeasePaymentTerms, 'transferAccountMasked' | 'transferAccountRevision'> | 'payDay', string>;
 
@@ -76,7 +92,7 @@ export const RENT_PAYMENT_OPTIONS = [
   { value: 'other', label: '其他' },
 ] as const;
 
-/** 費用負擔的選項。`party_a`、`party_b` 的標籤用住宅租賃的稱謂（出租人、承租人）；包租與轉租接上時（#1316）依合約類型換稱謂。 */
+/** 費用負擔的選項。`party_a`、`party_b` 的標籤用住宅租賃的稱謂（出租人、承租人）；包租與轉租的簽約頁要用時，依合約類型換稱謂。 */
 export const FEE_PAYER_OPTIONS = [
   { value: 'party_a', label: '由出租人負擔' },
   { value: 'party_b', label: '由承租人負擔' },
@@ -114,18 +130,23 @@ export const PAYMENT_AMOUNT_MAX = 100_000_000;
 /** 每月繳款日：1 到 31 的整數才算約定。條文的勾選與送簽前檢查共用這一個判斷。 */
 export const isValidPayDay = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 31;
 
+/** 由雙方約定之前的範本版本（住宅租賃 v6、包租 v5、轉租 v4 以下），建立草稿時預填的每月繳款日。升版時用它判斷使用者有沒有改過（#1492）。 */
+export const PREFILLED_PAY_DAY = 5;
+
 const nonEmpty = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
 
 export interface PaymentTermIssueInput {
   /** 每月付款日（草稿最上層的 payDay）。 */
   payDay: number | null;
   paymentTerms: LeasePaymentTerms | undefined;
-  /** 雙方是否同意辦理公證（住宅租賃是 leaseTerms.notarization）。同意時才要填公證費。 */
+  /** 雙方是否同意辦理公證（leaseTerms.notarization）。同意時才要填公證費與公證代辦費。 */
   notarized: boolean;
+  /** 租賃標的有車位（登記標示的 `hasParking`）。三種合約都帶（#1317、#1492）。 */
+  hasParking?: boolean;
 }
 
 /** 送簽前的缺漏，回傳標籤。順序照公告的點次：租金支付、費用、稅費。 */
-export function paymentTermIssues({ payDay, paymentTerms, notarized }: PaymentTermIssueInput, profile: PaymentTermsProfile): string[] {
+export function paymentTermIssues({ payDay, paymentTerms, notarized, hasParking }: PaymentTermIssueInput, profile: PaymentTermsProfile): string[] {
   const t = paymentTerms ?? {};
   const L = PAYMENT_TERM_LABELS;
   const issues: string[] = [];
@@ -145,12 +166,19 @@ export function paymentTermIssues({ payDay, paymentTerms, notarized }: PaymentTe
     }
     if (payer === 'other' && !nonEmpty(t[keys.note])) issues.push(L[keys.note as keyof typeof L]);
     if (item === 'management' && payer === 'party_b' && t.managementFeeMonthly == null) issues.push(L.managementFeeMonthly);
+    // 停車位每月金額（#1317）：填 0 算有填
+    if (item === 'management' && payer === 'party_b' && hasParking === true && t.parkingFeeMonthly == null) issues.push(L.parkingFeeMonthly);
     if (item === 'electricity' && payer === 'party_b' && profile.electricityBilling && !t.electricityBilling) issues.push(L.electricityBilling);
   }
   if (notarized) {
     if (t.notarizationFee == null) issues.push(L.notarizationFee);
     if (!t.notarizationFeePayer) issues.push(L.notarizationFeePayer);
     else if (t.notarizationFeePayer === 'other' && !nonEmpty(t.notarizationFeePayerOtherNote)) issues.push(L.notarizationFeePayerOtherNote);
+    if (profile.notarizationAgentFee) {
+      if (t.notarizationAgentFee == null) issues.push(L.notarizationAgentFee);
+      if (!t.notarizationAgentFeePayer) issues.push(L.notarizationAgentFeePayer);
+      else if (t.notarizationAgentFeePayer === 'other' && !nonEmpty(t.notarizationAgentFeePayerOtherNote)) issues.push(L.notarizationAgentFeePayerOtherNote);
+    }
   }
   return issues;
 }
@@ -186,8 +214,8 @@ export function maskAccountNumber(account: string): string {
     .join('');
 }
 
-type ChoiceKey = 'rentPayment' | 'managementFee' | 'waterFee' | 'electricityFee' | 'gasFee' | 'internetFee' | 'electricityBilling' | 'notarizationFeePayer';
-type AmountKey = 'managementFeeMonthly' | 'parkingFeeMonthly' | 'notarizationFee';
+type ChoiceKey = 'rentPayment' | 'managementFee' | 'waterFee' | 'electricityFee' | 'gasFee' | 'internetFee' | 'electricityBilling' | 'notarizationFeePayer' | 'notarizationAgentFeePayer';
+type AmountKey = 'managementFeeMonthly' | 'parkingFeeMonthly' | 'notarizationFee' | 'notarizationAgentFee';
 
 function choicesOf(profile: PaymentTermsProfile): Readonly<Record<ChoiceKey, readonly string[]>> {
   const payers = (item: LeaseFeeItem) => (profile.feeOther[item] ? LEASE_FEE_PAYERS : LEASE_FEE_PAYERS.filter((p) => p !== 'other'));
@@ -200,6 +228,7 @@ function choicesOf(profile: PaymentTermsProfile): Readonly<Record<ChoiceKey, rea
     internetFee: payers('internet'),
     electricityBilling: profile.electricityBilling ? ELECTRICITY_BILLING_OPTIONS.map((o) => o.value) : [],
     notarizationFeePayer: NOTARIZATION_FEE_PAYERS,
+    notarizationAgentFeePayer: NOTARIZATION_FEE_PAYERS,
   };
 }
 const NOTE_KEYS = [
@@ -212,13 +241,18 @@ const NOTE_KEYS = [
   'gasFeeOtherNote',
   'internetFeeOtherNote',
   'notarizationFeePayerOtherNote',
+  'notarizationAgentFeePayerOtherNote',
 ] as const;
 const LONG_NOTE_KEYS = ['otherFeesNote', 'otherTaxesNote'] as const;
-const AMOUNT_KEYS: readonly AmountKey[] = ['managementFeeMonthly', 'parkingFeeMonthly', 'notarizationFee'];
+const AMOUNT_KEYS: readonly AmountKey[] = ['managementFeeMonthly', 'parkingFeeMonthly', 'notarizationFee', 'notarizationAgentFee'];
+/** 只有 `profile.notarizationAgentFee` 的合約才收的鍵。 */
+const AGENT_FEE_KEYS = ['notarizationAgentFee', 'notarizationAgentFeePayer', 'notarizationAgentFeePayerOtherNote'] as const;
 /** 伺服器寫的鍵：請求帶來也不報錯，由伺服器端蓋掉。 */
 const SERVER_KEYS = ['transferAccountMasked', 'transferAccountRevision'] as const;
 
 const has = <K extends string>(list: readonly K[], key: string): key is K => (list as readonly string[]).includes(key);
+
+const UNKNOWN_KEY_ERROR = '租金支付、費用與稅費有不認得的欄位';
 
 /** 帳號的格式說明，也是格式不對時的錯誤文字。 */
 export const ACCOUNT_FORMAT_ERROR = `${PAYMENT_TERM_LABELS.transferAccount}只能有數字與「-」，數字 4 到 20 碼，含「-」最多 ${ACCOUNT_MAX_LENGTH} 個字元`;
@@ -234,6 +268,7 @@ export function paymentTermsInputError(value: unknown, profile: PaymentTermsProf
   const choices = choicesOf(profile);
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
     if (v === null || v === undefined) continue;
+    if (!profile.notarizationAgentFee && has(AGENT_FEE_KEYS, key)) return UNKNOWN_KEY_ERROR;
     if (Object.hasOwn(choices, key)) {
       if (typeof v !== 'string' || !choices[key as ChoiceKey].includes(v)) return `${L[key as ChoiceKey]}的選項有誤`;
     } else if (has(NOTE_KEYS, key)) {
@@ -248,7 +283,7 @@ export function paymentTermsInputError(value: unknown, profile: PaymentTermsProf
     } else if (has(SERVER_KEYS, key)) {
       continue;
     } else {
-      return '租金支付、費用與稅費有不認得的欄位';
+      return UNKNOWN_KEY_ERROR;
     }
   }
   return null;

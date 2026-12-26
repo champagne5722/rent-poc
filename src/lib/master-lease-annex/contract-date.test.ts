@@ -5,7 +5,7 @@ import {
   contractDateLine,
   contractDatePrintOf,
   contractDayText,
-  lessorLetterSigningDateLine,
+  confirmationLetterSigningDateLine,
   conditionAnnexSigningLine,
   requiresContractDate,
 } from './contract-date';
@@ -29,7 +29,7 @@ describe('哪一版套用新規則', () => {
     expect(contractDatePrintOf(v(5, '2026-12-20'), null)).toEqual({ kind: 'undecided' });
     expect(contractDatePrintOf(v(5, '2026-12-20'), undefined)).toEqual({ kind: 'undecided' });
     expect(contractDayText({ kind: 'undecided' })).toBe('（簽約日的寫法，選好簽署方式後才會顯示）');
-    expect(lessorLetterSigningDateLine({ kind: 'undecided' })).toBe('簽章日期的寫法，選好簽署方式後才會顯示。');
+    expect(confirmationLetterSigningDateLine({ kind: 'undecided' })).toBe('簽章日期的寫法，選好簽署方式後才會顯示。');
   });
 
   it('v5 紙本：印業者填的立約日；沒填是 null', () => {
@@ -76,7 +76,7 @@ describe('印出的文字', () => {
   });
 
   it('附件二、附件三簽署欄：紙本印同一天', () => {
-    expect(lessorLetterSigningDateLine(electronic)).toBe('中華民國　簽署日期以租賃雙方完成電子簽署之日（簽約日）為準');
-    expect(lessorLetterSigningDateLine(paper)).toBe('中華民國115年12月20日');
+    expect(confirmationLetterSigningDateLine(electronic)).toBe('中華民國　簽署日期以租賃雙方完成電子簽署之日（簽約日）為準');
+    expect(confirmationLetterSigningDateLine(paper)).toBe('中華民國115年12月20日');
   });
 });

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import sharp from 'sharp';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { PHOTO_MAX_BYTES } from '@/lib/file-store';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
@@ -23,7 +23,7 @@ import { DELETE as deleteContract, GET as getOne, PUT } from './[id]/route';
 import { POST as send } from './[id]/send/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { POST as createRoute } from './route';
-import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend } from './signature-page-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // #1337：住宅租賃契約的位置格局示意圖。上傳、換圖、移除、讀取、引用與刪除、預覽與送簽的讀檔核對。
@@ -94,6 +94,7 @@ afterAll(async () => {
   await kit.close();
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
 });
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
@@ -176,7 +177,7 @@ async function partDraft(): Promise<string> {
 async function sendableDraft(): Promise<{ id: string; diagramId: string }> {
   const id = await partDraft();
   const diagramId = await uploaded(id);
-  await deliverDraft(id);
+  await readyToSend(id);
   return { id, diagramId };
 }
 
@@ -300,9 +301,10 @@ describe('權限與狀態', () => {
     expect(diagramKeys()).toHaveLength(1);
   });
 
-  it.each(['master_lease', 'sublease'])('%s（包租與轉租等 #1317 才打開）：回 400 layout_diagram_unsupported，不留檔', async (type) => {
+  // 包租 v6、轉租 v5 起收（contracts.lease-family-premises.route.test.ts）
+  it.each([['master_lease', 5], ['sublease', 4]] as const)('%s v%i：回 400 layout_diagram_unsupported，不留檔', async (type, version) => {
     const id = await partDraft();
-    await sql(kit.orgA, 'UPDATE org.contracts SET contract_type = $2 WHERE id = $1', [id, type]);
+    await sql(kit.orgA, `UPDATE org.contracts SET contract_type = $2, fields = fields || jsonb_build_object('templateVersion', $3::int) WHERE id = $1`, [id, type, version]);
     const res = await upload(id);
     expect([res.status, (await json(res)).code]).toEqual([400, 'layout_diagram_unsupported']);
     expect((await deleteDiagram(req('DELETE'), ctx(id))).status).toBe(400);
@@ -497,7 +499,7 @@ describe('印製', () => {
     const id = await partDraft();
     await uploaded(id);
     expect((await put(id, { premisesTerms: { ...PART, scope: 'whole' } })).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     stored.clear();
     expect((await pdfRoute(new NextRequest('http://localhost/api/contracts/x/pdf'), ctx(id))).status).toBe(200);
     expect((await checkThenSend(id)).res.status).toBe(200);
@@ -511,7 +513,7 @@ describe('送簽前', () => {
     expect(blocked.check.reasons.map((r) => r.field)).toContain(T.layoutDiagram);
     expect(blocked.res.status).toBe(400);
     await uploaded(id);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.map((r) => r.field)).not.toContain(T.layoutDiagram);
     expect(res.status).toBe(200);

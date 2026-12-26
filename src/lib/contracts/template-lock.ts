@@ -1,4 +1,6 @@
 // 存草稿不得換掉合約綁的範本（#1492、ADR-0005）。範本的代號與版本在建立草稿時定，之後只有伺服器端的流程能改。
+// 草稿升到新版範本走 POST /api/contracts/[id]/template-upgrade（只有住宅租賃契約），不得把升版的結果當成存草稿送進來：
+// 這裡會還原成舊版本，升版等於沒有發生（clause-library.ts 的 upgradedTemplateBinding 只算出新的綁定，不寫入）。
 // 所有合約類型都適用。純函式，由 PUT /api/contracts/[id] 呼叫。
 
 import type { ContractFields, TemplateBinding } from '../types';

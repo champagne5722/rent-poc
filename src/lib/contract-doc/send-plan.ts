@@ -22,7 +22,7 @@ export interface DraftSendSigner {
 export interface DraftSendPlan {
   /** 送簽前還差的項目，一項一條，寫給使用者看。空陣列是可以送簽。 */
   blockers: string[];
-  /** 每個缺項的連結（#949、#1116），和 blockers 一一對應：欄位、簽署區域與審閱期連到草稿續編頁的錨點，包租附件的缺項連到附件頁，出租權源連到物件頁，不動產說明書與附件二連到案件頁；沒有去處是 null。 */
+  /** 每個缺項的連結（#949、#1116），和 blockers 一一對應：欄位、簽署區域與審閱期連到草稿續編頁的錨點，包租附件的缺項連到附件頁，出租權源連到物件頁，不動產說明書與附件二連到案件頁，要改送或先撤回的另一份合約連到那一份；沒有去處是 null。 */
   links?: (string | null)[];
   /** 每個連結的文字，和 links 一一對應（例如「繼續編輯」「查看物件」）。沒有連結是 null。 */
   linkLabels?: (string | null)[];
@@ -43,7 +43,7 @@ export interface DraftSendPlanInput {
 }
 
 /** 連結的文字。 */
-export const BLOCKER_LINK_LABELS = { edit: '繼續編輯', property: '查看物件', case: '前往案件' } as const;
+export const BLOCKER_LINK_LABELS = { edit: '繼續編輯', property: '查看物件', case: '前往案件', contract: '前往那一份合約' } as const;
 
 /** 出租權源與物件核對的原因：補件在物件頁。 */
 const PROPERTY_CODES: readonly string[] = [
@@ -75,6 +75,8 @@ const OWNERS: Record<string, string | null> = {
   owner_name_missing: null,
   owner_name_masked: null,
   owner_name_mismatch: null,
+  // 案件沒有目前的合約（#1276）：說明已寫明要從哪裡複製新草稿
+  not_current_contract: null,
 };
 
 /** 缺指派或指派對不上的原因：業者在草稿的執業人員簽章區重選就能補（#1282）。證書、任職等資格問題不在這裡。 */
@@ -116,6 +118,7 @@ function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null,
     case 'status_annex_signature_missing':
     case 'signature_field_off_page':
     case 'signature_field_unknown_seat':
+    case 'signature_page_field_missing':
       return edit(SIGNATURE_ANCHOR);
     case 'review_not_delivered':
     case 'review_period_open':
@@ -125,6 +128,10 @@ function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null,
     // 代辦帳號不能線上簽署：在續編頁的簽署區改成紙本
     case 'proxy_owner_online_sign_unavailable':
       return edit(SIGNATURE_ANCHOR);
+    // 同一件案件的另一份合約（#1276）：要改送的、先撤回的，或已簽完的那一份
+    case 'not_current_contract':
+    case 'other_contract_open':
+      return reason.contractId ? { href: `/contracts/${encodeURIComponent(reason.contractId)}`, label: BLOCKER_LINK_LABELS.contract } : null;
     case 'disclosure_required':
     case 'consent_not_sendable':
       return caseId ? { href: `/cases/${encodeURIComponent(caseId)}`, label: BLOCKER_LINK_LABELS.case } : null;

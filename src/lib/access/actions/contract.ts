@@ -36,8 +36,9 @@ function contractLifecycle(states: readonly CaseState[]): CaseActionRule {
 }
 
 const CONTRACT_LIFECYCLE = {
-  // 甲方撤回簽署中的合約。
-  'contract.void': contractLifecycle(['signing']),
+  // 甲方撤回簽署中的合約。合約自己必須在簽署中，由簽署模組檢查。
+  // 案件還是草稿時也能：簽署中的不是案件目前的那一份時，案件停在草稿，撤回之後才能放棄案件（#1664）。
+  'contract.void': contractLifecycle(['draft', 'signing']),
   // 撤回或拒簽後複製為新草稿，新草稿留在同一案件（P0-09 AC7）。
   'contract.copy': contractLifecycle(['draft', 'signing']),
   // 重寄簽署通知給當前待簽方。

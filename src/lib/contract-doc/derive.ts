@@ -1,5 +1,6 @@
 import { BUSINESS_DEFINITIONS, type CaseKind, type CaseState } from '../case-model';
 import { caseNameOf } from '../case-detail/derive';
+import type { CopyContractConflictCode } from '../case-store/current-contract';
 import { hasAnnexPages } from '../contract-annex/from-contract';
 import { ANNEX_LINKS } from '../contract-annex/view';
 import { contractEventEntries } from '../contract-detail';
@@ -20,6 +21,8 @@ import type { ContractSendCheck } from '../contracts/send-check';
 import { draftSendPlan } from './send-plan';
 import { boundTemplateOf, unreviewedNotice } from '../template-registry';
 import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus } from './view';
+import { TERMINAL_CASE_STATES } from '../access/actions/rules';
+import { isCopyClosed } from './permissions';
 
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
 // 純函式，沒有 I/O，不讀時鐘。載入在 load.ts。
@@ -71,6 +74,8 @@ export interface ContractDocInput {
   derivedContracts?: readonly { id: string; status: Contract['status'] }[];
   /** 登入者能不能寫這份合約（#941）。決定操作區出現哪些操作。 */
   canWrite: boolean;
+  /** 登入者能不能撤回（contract.void）。委託結束之後不能寫，但仍然能撤回（#1668）。 */
+  canVoid: boolean;
   /** 登入者能不能重寄簽署通知與取得簽署連結（contract.resend 與 contract.sign_link）。決定這兩個操作與簽署人 email 是否下發。 */
   canSign: boolean;
   /** 登入者能不能補抓簽署文件（contract.refetch_files）。沒給時視為不能（#942）。 */
@@ -82,6 +87,8 @@ export interface ContractDocInput {
    * 只有能寫的草稿才算；沒給時不做送簽前判斷（沒有寫入權限的檢視不需要），不會出現送簽。
    */
   sendCheck?: Pick<ContractSendCheck, 'reasons' | 'caseId'> | null;
+  /** 不能從這份合約複製新草稿的原因（#1276）。只有已撤回與已拒簽的合約才查；能複製時是 null。 */
+  copyConflict?: CopyContractConflictCode | null;
 }
 
 const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
@@ -154,6 +161,13 @@ function currentSignerOf(input: ContractDocInput): { name: string; email: string
   return next ? { name: next.name, email: next.email } : null;
 }
 
+/** 已撤回或已拒簽的舊合約不能複製時，說明案件的另一份合約在哪一步（#1276）。 */
+const OTHER_CONTRACT: Record<CopyContractConflictCode, string> = {
+  contract_sending: '案件的另一份合約正在送簽',
+  contract_in_signing: '案件的另一份合約正在簽署中',
+  contract_completed: '案件的另一份合約已簽署完成',
+};
+
 function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): ContractDocView['nextStep'] {
   const { contract, hostName } = input;
   switch (contract.status) {
@@ -162,10 +176,14 @@ function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): Cont
     case 'completed':
       return { headline: '已完成，所有簽署人都已簽署', owner: null, tone: 'success' };
     case 'voided':
+      if (input.copyConflict) return { headline: `已撤回，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };
+      // 委託已經結束，或案件已放棄、已結束：不能複製，不叫人複製（#1675）
+      if (isCopyClosed(input) || TERMINAL_CASE_STATES.includes(input.caseRecord.state)) return { headline: '已撤回', owner: null, tone: 'neutral' };
       return { headline: '已撤回，要修改請複製為新草稿', owner: hostName, tone: 'warning' };
     case 'declined': {
       const declined = signing.find((s) => s.status === 'declined');
       const who = declined?.role ?? '簽署人';
+      if (input.copyConflict) return { headline: `${who}已拒簽，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };
       return { headline: `${who}已拒簽${contract.declined_reason ? `：${contract.declined_reason}` : ''}`, owner: hostName, tone: 'error' };
     }
     default: {
@@ -240,12 +258,14 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
   const sendPlan = input.canWrite && input.sendCheck ? draftSendPlan({ contract, mandateItems: input.mandateItems, check: input.sendCheck }) : null;
   const actions = visibleDocActionKeys(contract.status, {
     canWrite: input.canWrite,
+    canVoid: input.canVoid,
     canSign: input.canSign,
     hasCurrentSigner: currentSigner !== null,
     paper: contract.signing_method === 'paper',
     canRefetch: input.canRefetch,
     filesMissing: input.filesMissing,
     sendable: sendPlan !== null && sendPlan.blockers.length === 0,
+    copyable: !input.copyConflict,
   });
   const annex = contractEquipmentAnnex(contract.fields as EquipmentAnnexSnapshot);
   const contractDate = masterLeaseContractDateOf(input);
@@ -299,6 +319,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     })),
     paper: contract.signing_method === 'paper' && contract.status !== 'draft',
     actions,
+    copyClosed: isCopyClosed(input),
     sendPlan,
     currentSigner: actions.includes('resend') || actions.includes('sign_link') ? currentSigner : null,
     signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },

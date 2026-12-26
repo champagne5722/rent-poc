@@ -6,7 +6,6 @@ import {
   PARTY_CONTACT_LABELS as L,
   partyContactIssues,
   partyContactInputError,
-  clearLesseeContactOnChange,
   normalizePartyContact,
   partyContactProfileOf,
   settleLesseeContact,
@@ -17,9 +16,13 @@ import {
 // 當事人的地址與電話（公告第二十三點）：送簽前的缺漏與存草稿的形狀檢查（#1337）。
 
 describe('partyContactProfileOf：哪些合約類型收', () => {
-  it('只有住宅租賃收；包租與轉租等 #1317 接上', () => {
-    expect(partyContactProfileOf('lease')).toBe(LEASE_PARTY_CONTACT_PROFILE);
-    for (const type of ['master_lease', 'sublease', 'management', 'letting_mandate'] as const) expect(partyContactProfileOf(type)).toBeNull();
+  it('住宅租賃每個版本都收；包租 v6 起、轉租 v5 起收（#1317）；其他合約不收', () => {
+    for (const templateVersion of [undefined, 6, 7]) expect(partyContactProfileOf('lease', { templateVersion })).toBe(LEASE_PARTY_CONTACT_PROFILE);
+    expect(partyContactProfileOf('master_lease', { templateVersion: 6 })).toEqual({ point: 23, at: 'terms' });
+    expect(partyContactProfileOf('sublease', { templateVersion: 5 })).toEqual({ point: 24, at: 'terms' });
+    expect(partyContactProfileOf('master_lease', { templateVersion: 5 })).toBeNull();
+    expect(partyContactProfileOf('sublease', { templateVersion: 4 })).toBeNull();
+    for (const type of ['management', 'letting_mandate'] as const) expect(partyContactProfileOf(type, { templateVersion: 99 })).toBeNull();
   });
 });
 
@@ -98,20 +101,23 @@ describe('更換承租人時清掉承租人的聯絡資料', () => {
   });
 });
 
+/** 只看整理後的欄位。 */
+const settledFields = <F extends LesseeContactFields>(stored: F, next: F): F => settleLesseeContact(stored, next).fields;
+
 describe('草稿存檔時承租人換成另一個人', () => {
   const stored = { tenantEmail: 'a@example.com', partyB: FILLED_LESSEE_CONTACT };
 
   it('Email 換成另一個、聯絡資料原封不動：清掉；同時給了新的聯絡資料：用新的', () => {
-    expect('partyB' in clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...FILLED_LESSEE_CONTACT } })).toBe(false);
+    expect('partyB' in settledFields(stored, { tenantEmail: 'b@example.com', partyB: { ...FILLED_LESSEE_CONTACT } })).toBe(false);
     const fresh = { phone: '0987654321' };
-    expect(clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: fresh }).partyB).toBe(fresh);
+    expect(settledFields(stored, { tenantEmail: 'b@example.com', partyB: fresh }).partyB).toBe(fresh);
   });
 
   it('Email 沒換（含大小寫與前後空白不同）、沒有舊的聯絡資料：原樣', () => {
     const same = { tenantEmail: ' A@Example.com ', partyB: FILLED_LESSEE_CONTACT };
-    expect(clearLesseeContactOnChange(stored, same)).toBe(same);
+    expect(settledFields(stored, same)).toBe(same);
     const none = { tenantEmail: 'b@example.com' };
-    expect(clearLesseeContactOnChange({ tenantEmail: 'a@example.com' }, none)).toBe(none);
+    expect(settledFields({ tenantEmail: 'a@example.com' }, none)).toBe(none);
   });
 });
 
@@ -120,34 +126,34 @@ describe('換成另一位承租人時逐項比對（#1337 第 3、4 項）', () 
   const NEW_PHONE = '0987-654-321';
 
   it('只改電話：和存著的相同的地址清掉，新填的電話留下，前一位的地址不印進新承租人的契約', () => {
-    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, phone: NEW_PHONE } });
+    const next = settledFields(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, phone: NEW_PHONE } });
     expect(next.partyB).toEqual({ kind: 'company', phone: NEW_PHONE });
   });
 
   it('只改一個地址：另一個地址與電話清掉', () => {
-    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, mailingAddress: '新北市（示範）新店區測試路 9 號' } });
+    const next = settledFields(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, mailingAddress: '新北市（示範）新店區測試路 9 號' } });
     expect(next.partyB).toEqual({ kind: 'company', mailingAddress: '新北市（示範）新店區測試路 9 號' });
   });
 
   it('三項都沒有新填的：個人或公司的選擇也一起清掉', () => {
-    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB } });
+    const next = settledFields(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB } });
     expect('partyB' in next).toBe(false);
   });
 
   it('三項裡有新填的、個人或公司也改了：用請求的值', () => {
-    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, kind: 'person', phone: NEW_PHONE } });
+    const next = settledFields(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, kind: 'person', phone: NEW_PHONE } });
     expect(next.partyB).toEqual({ kind: 'person', phone: NEW_PHONE });
   });
 
   it('比較時前後空白不算不同', () => {
-    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, registeredAddress: ` ${stored.partyB.registeredAddress} `, phone: NEW_PHONE } });
+    const next = settledFields(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, registeredAddress: ` ${stored.partyB.registeredAddress} `, phone: NEW_PHONE } });
     expect(next.partyB).toEqual({ kind: 'company', phone: NEW_PHONE });
   });
 
   it('原本沒有 Email、後來才填：不算換人，已填的地址電話保留', () => {
     const blank = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT };
     const next = { tenantEmail: 'b@example.com', partyB: { ...FILLED_LESSEE_CONTACT } };
-    expect(clearLesseeContactOnChange(blank, next)).toBe(next);
+    expect(settledFields(blank, next)).toBe(next);
   });
 });
 
@@ -216,11 +222,66 @@ describe('Email 變空白不算換人，記下原本的 Email（#1337 第二段 
     const fresh = { registeredAddress: '新的戶籍', mailingAddress: '新的通訊', phone: '0900111222' };
     expect(settleLesseeContact(stored, { tenantEmail: 'c@example.com', partyB: fresh }).cleared).toBe(false);
   });
+});
 
-  it('clearLesseeContactOnChange 仍只回欄位', () => {
-    const blank: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A };
-    expect('partyB' in clearLesseeContactOnChange(blank, { tenantEmail: 'c@example.com', partyB: { ...FILLED_LESSEE_CONTACT } })).toBe(false);
+// #1492 第 9 項：先填新承租人的地址電話、後填 Email，分兩次存也以新填的為準。
+describe('Email 空白期間新填的地址電話屬於新的人（#1492）', () => {
+  const A = 'a@example.com';
+  const C = 'c@example.com';
+  const NEW = { registeredAddress: '新的戶籍', mailingAddress: '新的通訊', phone: '0900111222' };
+  const stored: LesseeContactFields = { tenantEmail: A, partyB: FILLED_LESSEE_CONTACT };
+  /** 依序存檔，回最後一次的結果。每一次都以前一次的結果為存著的。 */
+  const saveAll = (...saves: LesseeContactFields[]) => saves.reduce((last, next) => settleLesseeContact(last.fields, next), { fields: stored, cleared: false });
+
+  it('空白期間換成 C 的地址電話，再填 C 的 Email：C 的資料全部留下，沒有清掉前一位的資料', () => {
+    const blank = saveAll({ tenantEmail: '', partyB: NEW });
+    expect(blank.fields).toEqual({ tenantEmail: '', partyB: NEW, partyBEmail: A, partyBNewItems: ['registeredAddress', 'mailingAddress', 'phone'] });
+    expect(saveAll({ tenantEmail: '', partyB: NEW }, { tenantEmail: C, partyB: NEW })).toEqual({ fields: { tenantEmail: C, partyB: NEW }, cleared: false });
   });
+
+  it('分好幾次存、只換了電話：電話留下，空白之前就有而沒改過的地址清掉，回報清過', () => {
+    const partyB = { ...FILLED_LESSEE_CONTACT, phone: NEW.phone };
+    const result = saveAll({ tenantEmail: '', partyB: { ...FILLED_LESSEE_CONTACT } }, { tenantEmail: '', partyB }, { tenantEmail: '', partyB }, { tenantEmail: C, partyB });
+    expect(result).toEqual({ fields: { tenantEmail: C, partyB: { phone: NEW.phone } }, cleared: true });
+  });
+
+  it('填回原本的 Email：空白期間新填的與原本的全部保留，記錄拿掉', () => {
+    const partyB = { ...FILLED_LESSEE_CONTACT, phone: NEW.phone };
+    expect(saveAll({ tenantEmail: '', partyB }, { tenantEmail: A, partyB })).toEqual({ fields: { tenantEmail: A, partyB }, cleared: false });
+  });
+
+  it('空白期間新填的又清空：不再算新填的', () => {
+    const partyB = { ...FILLED_LESSEE_CONTACT, phone: NEW.phone };
+    const { phone: _phone, ...withoutPhone } = partyB; // eslint-disable-line @typescript-eslint/no-unused-vars
+    expect(saveAll({ tenantEmail: '', partyB }, { tenantEmail: '', partyB: withoutPhone }).fields).not.toHaveProperty('partyBNewItems');
+  });
+
+  it('請求自己帶的記錄丟掉，以存著的為準', () => {
+    const forged: LesseeContactFields = { tenantEmail: '', partyB: { ...FILLED_LESSEE_CONTACT }, partyBNewItems: ['phone'] };
+    expect(settleLesseeContact(stored, forged).fields).not.toHaveProperty('partyBNewItems');
+    expect(settleLesseeContact(stored, { ...forged, tenantEmail: C }).fields).toEqual({ tenantEmail: C });
+  });
+});
+
+describe('格式不對的 Email 和空白同樣處理（#1492）', () => {
+  const A = 'a@example.com';
+  const stored: LesseeContactFields = { tenantEmail: A, partyB: FILLED_LESSEE_CONTACT };
+
+  it.each(['abc@', 'abc', '@example.com', 'a b@example.com'])('A 存成「%s」：不算換人，資料留著，記下 A；之後改回 A 全部保留、填 C 才清', (typing) => {
+    const half = settleLesseeContact(stored, { tenantEmail: typing, partyB: { ...FILLED_LESSEE_CONTACT } });
+    expect(half).toEqual({ fields: { tenantEmail: typing, partyB: FILLED_LESSEE_CONTACT, partyBEmail: A }, cleared: false });
+    expect(settleLesseeContact(half.fields, { tenantEmail: A, partyB: { ...FILLED_LESSEE_CONTACT } })).toEqual({ fields: stored, cleared: false });
+    expect(settleLesseeContact(half.fields, { tenantEmail: 'c@example.com', partyB: { ...FILLED_LESSEE_CONTACT } })).toEqual({ fields: { tenantEmail: 'c@example.com' }, cleared: true });
+  });
+
+  it('從來沒有合格 Email 的草稿：第一次填好不算換人', () => {
+    const next: LesseeContactFields = { tenantEmail: A, partyB: { ...FILLED_LESSEE_CONTACT } };
+    expect(settleLesseeContact({ tenantEmail: 'abc@', partyB: FILLED_LESSEE_CONTACT }, next)).toEqual({ fields: next, cleared: false });
+  });
+});
+
+it('只有「個人或公司」、換人時被清掉：回報清過，前端才會重讀（#1492）', () => {
+  expect(settleLesseeContact({ tenantEmail: 'a@example.com', partyB: { kind: 'company' } }, { tenantEmail: 'c@example.com', partyB: { kind: 'company' } })).toEqual({ fields: { tenantEmail: 'c@example.com' }, cleared: true });
 });
 
 describe('整理存檔的值', () => {

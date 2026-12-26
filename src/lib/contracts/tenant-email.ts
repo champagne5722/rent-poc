@@ -2,8 +2,9 @@ import { findCurrentLessee, listActiveLessees } from '../case-store/current-less
 import { followCorrections, loadCorrections } from '../case-store/corrections';
 import { renewalSourceOf } from '../case-store/renewal';
 import { normalizePartyEmail } from '../case-store/repository';
+import { withoutLesseeBlankRecord } from '../lease-party-contact/terms';
 import type { OrgTx } from '../pg/with-tx';
-import { lockCase } from '../sublease-consent-delivery/store';
+import { lockCase } from '../case-store/case-lock';
 import { isLeaseFamilyContract, type Contract, type ContractFields, type SubleaseContractFields } from '../types';
 import { getContractCaseId, listCaseContracts } from './repository';
 
@@ -20,8 +21,9 @@ import { getContractCaseId, listCaseContracts } from './repository';
  *   草稿仍存更正前的，等下一次存檔、記錄交付日或送簽才換掉。
  * 要改回更正前的 email 時，在案件的成員更正回去。
  * Email 空白的草稿記著原本的 Email（`partyBEmail`，#1337），更正時一起換成更正後的，聯絡資料保留。
- * 更正 Email 不算換人（#1277 驗收條件）：住宅租賃契約的承租人聯絡資料（地址、電話、個人或公司）保留，不清掉（#1337）。
- * 真的換成另一位承租人的路徑才清：草稿存檔時 Email 換成另一個（clearLesseeContactOnChange）與複製給不同的承租人（fieldsForCopy）。
+ * 更正 Email 不算換人（#1277 驗收條件）：住宅租賃契約（`partyB`，#1337）與轉租契約書 v5 起（`terms.partyB`，#1317）的承租人聯絡資料（地址、電話、個人或公司）保留，不清掉。
+ * 真的換成另一位承租人的路徑才清：草稿存檔時 Email 換成另一個（住宅租賃用 settleLesseeContact，轉租 v5 起用 settleSublesseeContact，規則相同）
+ * 與複製給不同的承租人（fieldsForCopy）。
  */
 export async function withCorrectedTenantEmail<C extends Contract>(tx: OrgTx, contract: C): Promise<C> {
   if (contract.status !== 'draft' || !isLeaseFamilyContract(contract)) return contract;
@@ -66,9 +68,9 @@ async function currentTenantEmail(tx: OrgTx, caseId: string, tenantEmail: string
  * - 案件現在沒有承租人，或不是租賃類的合約：原樣沿用。
  */
 export async function fieldsForCopy(tx: OrgTx, caseId: string | null, source: Contract): Promise<ContractFields> {
-  // 承租人 Email 空白期間記下的原本 Email（partyBEmail，#1337）是草稿存檔的暫存記錄，複製出來的新草稿不帶
-  if (caseId === null || !isLeaseFamilyContract(source)) return withoutPartyBEmail(source.fields);
-  const sourceFields = withoutPartyBEmail(source.fields);
+  // 承租人 Email 空白期間的記錄（partyBEmail、partyBNewItems，#1337、#1492）是草稿存檔的暫存記錄，複製出來的新草稿不帶
+  if (caseId === null || !isLeaseFamilyContract(source)) return withoutLesseeBlankRecord(source.fields);
+  const sourceFields = withoutLesseeBlankRecord(source.fields);
   // 和更正 email 依序進行，才不會帶到更正前的 email。上鎖順序是合約、案件，在寫任何東西之前
   await lockCase(tx, caseId);
   const same = await findCurrentLessee(tx, caseId, sourceFields.tenantEmail);
@@ -87,12 +89,6 @@ export async function fieldsForCopy(tx: OrgTx, caseId: string | null, source: Co
     case 'master_lease':
       return { ...sourceFields, ...party };
   }
-}
-
-function withoutPartyBEmail<F extends ContractFields>(fields: F): F {
-  if (!('partyBEmail' in fields)) return fields;
-  const { partyBEmail: _remembered, ...rest } = fields as F & { partyBEmail?: string }; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return rest as F;
 }
 
 /** 這位承租人在案件的合約上的姓名：取乙方對得到他的最近一份。都對不到時是空的，由送簽前的必填檢查擋下。 */

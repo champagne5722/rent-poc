@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
-import { pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
+import { overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
-import { describeDisclosureSending, NEW_FILE, OLD_FILE, SEND_REFUSED, uploadedFiles, UPLOAD_BLOCKED, UPLOADED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
+import { describeDisclosureSending, NEW_FILE, OLD_FILE, SEND_REFUSED, SENDING_BLOCKED, uploadedFiles, UPLOADED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -41,21 +41,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       return db;
     });
 
-    /** 先到的停在交易裡，後到的卡在鎖上之後，放行先到的。 */
-    async function overlap<A, B>(paused: PausedQuery, first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B]> {
-      const running = first();
-      running.catch(() => {}); // 斷言之前就失敗時，不當成沒人處理的例外
-      try {
-        await Promise.race([paused.reached, running.then(() => Promise.reject(new Error('先到的一方沒有停在指定的查詢')))]);
-        const waiting = second();
-        waiting.catch(() => {});
-        await vi.waitFor(async () => expect(await s.db.lockWaiters!()).toBeGreaterThan(0), { timeout: 5000 });
-        paused.resume();
-        return await Promise.all([running, waiting]);
-      } finally {
-        paused.resume();
-      }
-    }
+    const overlap = <A, B>(paused: PausedQuery, first: () => Promise<A>, second: () => Promise<B>) => overlapping(s.db, paused, first, second);
 
     it('換檔案先開始：送簽等它提交，不呼叫服務商，說明檔案換過', async () => {
       const lease = await s.d.readyToSend();
@@ -75,7 +61,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         () => s.d.send(lease, { during: async () => void (await uploading) }),
         () => (uploading = s.d.upload(lease, NEW_FILE)),
       );
-      expect(uploaded).toEqual(UPLOAD_BLOCKED);
+      expect(uploaded).toEqual(SENDING_BLOCKED);
       expect(sent).toMatchObject({ status: 200, sentFile: OLD_FILE });
       expect(await s.d.stateOf(lease)).toEqual({ status: 'signing', keptFile: OLD_FILE, outbox: ['done'] });
       expect(uploadedFiles(), '擋下的檔案不留在儲存區').toBe(before);

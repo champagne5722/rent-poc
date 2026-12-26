@@ -77,13 +77,14 @@ async function mockTasksOf(org: OrgHandle): Promise<{ type: string; id: string; 
   );
 }
 
-/** 撤回之後還沒重新送簽的草稿：上一次執行撤回了，複製或送簽失敗而停住的。 */
+/** 撤回之後還沒重新送簽的草稿：上一次執行撤回了，複製或送簽失敗而停住的。只取案件目前的那一份，別的送不出去（#1276）。 */
 async function pendingDrafts(org: OrgHandle): Promise<string[]> {
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
     (
       await tx.query<{ id: string }>(
         `SELECT c.id FROM org.contracts c
           WHERE c.org_id = current_setting('app.org_id', true) AND c.status = 'draft' AND c.derived_from IS NOT NULL
+            AND (c.case_id IS NULL OR c.id = org.case_contract_id(c.org_id, c.case_id))
             AND EXISTS (SELECT 1 FROM org.contract_events e WHERE e.contract_id = c.derived_from AND e.type = 'voided' AND e.note = $1)
           ORDER BY c.created_at, c.id`,
         [VOID_NOTE],

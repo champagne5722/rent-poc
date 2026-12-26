@@ -23,7 +23,7 @@ export npm_config_cache=<暫存目錄>/npm-cache
 
 新草稿綁的版本有上限（`src/lib/template-registry.ts` 的 `NEW_DRAFT_VERSION_CAP`）。要在本機試上限以上的版本時：
 
-1. 在 `.env.local` 加一行 `NEW_DRAFT_TEMPLATE_VERSIONS=lease:7`。多個類型用逗號分隔，例如 `lease:7,sublease:5`。
+1. 在 `.env.local` 加一行 `NEW_DRAFT_TEMPLATE_VERSIONS=lease:7`。多個類型用逗號分隔。包租與轉租用 `master_lease:6,sublease:5`（#1316）。
 2. 重新啟動 `npm run dev`。
 3. 建立一份新草稿。這份草稿綁指定的版本，已建立的草稿不變。
 
@@ -75,7 +75,13 @@ webhook 接收端是 `/api/webhooks/dottedsign`。簽署流程與 Quick Sign 代
 
 先用 `pgrep -f <字串>` 取行程編號，再用 `ps -o pid,etime,comm -p <編號>` 看時間與名稱。
 
-原因：在這台 Mac 上，`pgrep` 同時用 `-f` 與 `-l`、`ps` 的欄位含 `command` 或 `args`、`ps -E` 與 `ps eww`，都會連環境變數一起印出，金鑰會留在對話紀錄裡（#1591，2026-12-25）。
+原因：在這台 Mac 上，改過標題的行程（例如 `npm exec`）啟動參數後面接著環境變數。凡是印出啟動參數的寫法都會連環境變數一起印出，金鑰會留在對話紀錄裡（#1591、#1646，2026-12-26 逐一只數次數查證）。下列寫法在執行前被擋下，判斷在 `scripts/hooks/guard-process-list.mjs`：
+
+- `pgrep` 同時用 `-f` 與 `-l`。
+- `ps` 沒有用 `-o` 指定欄位，例如 `ps aux`、`ps -ef`、`ps -p <編號>`、`ps -E`、`ps eww`。
+- `ps` 的欄位含 `command` 或 `args`。
+
+只要看行程還在不在時，把輸出導到 `/dev/null`，不會被擋。
 
 ## 停共用的 PostgreSQL 容器之前
 

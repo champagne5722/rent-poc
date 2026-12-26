@@ -23,6 +23,8 @@
 | `db/migrations/0040_contracts_and_cases.sql` | 指派存在 `org.case_members` 的席位欄（`slot`、`entity_id`、`employment_id`、`party_signer_id`） |
 | `repository.ts` | 指派的存取，第一個參數是 `OrgTx`，合約 ID 是 ULID，其餘 ID 一律 TEXT |
 | `service.ts` | `evaluateSend`（組輸入、跑檢查）、`loadSeatOptions`（wizard 選項）、`validateAssignments`（存指派時）、`loadPrintedPractitioners`（PDF 簽署欄） |
+| `printed.ts` | 合約 PDF 要印哪一位執業人員（#1679）：`readPrintedSource`（交易內讀）、`loadPrintedOf`（交易外查執業主體名稱）。草稿照席位；送簽之後照簽章紀錄，條文與簽署欄是同一個人 |
+| `seat-person.ts` | 席位上那一位的登錄資料：`readSeatPerson`（姓名與證書字號）、`readSeatPersonEmail`（帳號 Email）、`readAssignedPractitioner`（兩者合一）、`loadPlatformPractitioner`（還沒指派時用接受申請時指派的人，#1665） |
 | `send.ts` | `loadSendInputs`（交易內讀）、`prepareContractSend`（交易外檢查，通過後交出簽署人與 `sendContext`，也就是簽章紀錄的送簽資料） |
 
 ## 簽名

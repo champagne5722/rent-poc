@@ -220,8 +220,11 @@ export const AUDIT_ACTIONS = [
   // 契約審閱期（MIL-242）：payload 只放合約 ID 與交付日，不放姓名與地址
   'contract.review_delivery', // 業者記錄交付契約全文的日期。payload 放合約 ID 與交付日（YYYY-MM-DD）
 
-  // 放棄草稿案件（MIL-253）：payload 只放案件 ID，不放使用者輸入（放棄不收原因）
-  'case.abandon', // 主辦組織的 admin 或 staff 放棄草稿案件，案件轉已中止。payload 放案件 ID
+  // 草稿升到新的範本版本（#1492）：payload 只放版本、拿掉的選用條款的代號、有沒有清空每月繳款日，不放標題、條文與其他欄位
+  'contract.template_upgrade', // 編輯草稿的人把住宅租賃契約的草稿升版。payload 放 from、to、removedClauses 與 payDayCleared
+
+  // 放棄案件（MIL-253、#855）：payload 不放使用者輸入，原因只記在案件事件
+  'case.abandon', // 主辦組織的 admin 或 staff 放棄草稿或簽署中的案件，案件轉已放棄。payload 放放棄前的案件狀態，與有沒有確認雙方已同意終止契約
 
   // 紙本簽署業者端（MIL-249）：payload 只放 ID、位元組數與數量，不放連結碼、姓名、地址與檔名
   'paper_signing.upload', // 業者上傳掃描檔並發出確認連結。payload 放合約 ID、紙本簽署登記 ID、位元組數、簽署日與連結數

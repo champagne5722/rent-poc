@@ -96,7 +96,7 @@ async function deliver(caseId: string): Promise<void> {
   await withTx({ kind: 'org', orgId: orgA, partyId }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = '2026-12-01' WHERE case_id = $1`, [caseId]));
 }
 
-const ALLOW = { canWrite: true, canSign: true, canRefetch: false };
+const ALLOW = { canWrite: true, canVoid: true, canSign: true, canRefetch: false };
 const read = async (caseId: string): Promise<CaseDetailView> =>
   (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { contractActions: async () => ALLOW, abandon: true, terminate: true } })))!;
 

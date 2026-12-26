@@ -33,9 +33,11 @@ import { fieldsForCopy } from './tenant-email';
  * 租賃範圍、車位使用時間與其他是雙方約定的條件，和租金同類；他項權利與查封是房子當時的狀態，隔了一期可能已經不同。
  * 出租人的聯絡資料（partyA，#1337）取上一份的值：續約案件的出租人成員和來源案件是同一位（createRenewalCaseDraft），屋主自管的租賃契約，平台沒有這位屋主地址與電話的來源，上一份是最新的資料（業者代管的租賃契約建立草稿時從委託管理契約帶入；續約只屋主自管，所以沒有這條路徑）。
  * 承租人的聯絡資料（partyB）本來就取上一份的值；承租人的 Email 被案件更正過時，只換 Email，聯絡資料保留（更正不算換人，#1337）。
- * partyBEmail 是承租人 Email 空白期間草稿存檔的暫存記錄，不帶入（取新草稿的，新草稿沒有這個鍵）。
+ * partyBEmail 與 partyBNewItems 是承租人 Email 空白期間草稿存檔的暫存記錄，不帶入（取新草稿的，新草稿沒有這個鍵）。
  * 租金支付、費用與稅費（paymentTerms，#1336）是雙方約定的條件，和租金、繳款日同類，取上一份的值。其中的收款帳號不在合約欄位，只帶遮罩與版本號，
  * 完整帳號由建立續約草稿的路徑用 preparePayeeCopy 取得、草稿列建立之後由它的 commit 寫入（create-draft.ts、payee-account.ts）。
+ * 附件一「租賃標的現況確認書」（conditionAnnex）與附件三「承租人負責修繕項目及範圍確認書」（tenantRepairAnnex）取上一份的內容，業者能改；
+ * 填表日期（filledOn）不帶入，留空白由送簽前檢查列出：那是上一次填表的日子，帶過來會讓舊的屋況看起來是這次確認的（#1492，RENEWAL_BLANK_DATE_ANNEX_KEYS）。
  */
 export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous'>> = {
   landlordName: 'new_draft',
@@ -60,6 +62,7 @@ export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous
   tenantEmail: 'previous',
   partyB: 'previous',
   partyBEmail: 'new_draft',
+  partyBNewItems: 'new_draft',
   partyA: 'previous',
   premisesTerms: 'previous',
   layoutDiagramId: 'previous',
@@ -69,10 +72,15 @@ export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous
   extra: 'previous',
   leaseTerms: 'previous',
   paymentTerms: 'previous',
+  conditionAnnex: 'previous',
+  tenantRepairAnnex: 'previous',
 };
 
 /** 續約時每次重新確認、不從上一份帶入的租賃標的項目：有無他項權利與種類、有無查封登記（#1337）。 */
 export const RENEWAL_RECONFIRM_PREMISES_TERMS_KEYS: readonly string[] = ['encumbrance', 'encumbranceKind', 'seizure'];
+
+/** 內容取上一份、填表日期不帶入的附件（#1492）。 */
+export const RENEWAL_BLANK_DATE_ANNEX_KEYS = ['conditionAnnex', 'tenantRepairAnnex'] as const;
 
 /** 不從上一份契約帶入的鍵：RENEWAL_KEY_SOURCE 裡取新草稿的那些。 */
 export const RENEWAL_NOT_CARRIED_KEYS: readonly string[] = Object.keys(RENEWAL_KEY_SOURCE).filter((key) => RENEWAL_KEY_SOURCE[key] === 'new_draft');
@@ -223,6 +231,7 @@ export function carryOverRenewalFields(base: LeaseContractFields, previous: Leas
   const terms = Object.entries(previous.premisesTerms ?? {}).filter(([key]) => !RENEWAL_RECONFIRM_PREMISES_TERMS_KEYS.includes(key));
   if (terms.length > 0) next.premisesTerms = Object.fromEntries(terms);
   else delete next.premisesTerms;
+  for (const key of RENEWAL_BLANK_DATE_ANNEX_KEYS) if (previous[key]) next[key] = { ...previous[key], filledOn: '' };
   return next as unknown as LeaseContractFields;
 }
 

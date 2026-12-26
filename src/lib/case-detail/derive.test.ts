@@ -36,6 +36,22 @@ describe('被前提擋住的案件', () => {
     expect(contract.next).toBe('等委託管理案件、委託租賃案件（別家業者）生效');
   });
 
+  it('前提已經結束時寫已結束，還沒生效的照舊寫等它生效（#1675）', () => {
+    const parts = deriveDetailParts(
+      input({
+        prerequisites: [
+          { link: 'managed_under', effective: false, ended: true },
+          { link: 'brokered_under', effective: false },
+        ],
+      }),
+    );
+    expect(parts.waiting).toEqual(['委託管理案件', '委託租賃案件']);
+    expect(parts.ended).toEqual({ names: ['委託管理案件'], inSigning: false });
+    const contract = [...parts.signingItems, ...parts.otherItems].find((i) => i.title.includes('契約'))!;
+    expect(contract.next).toBe('委託管理案件已結束，等委託租賃案件生效');
+    expect(deriveDetailParts(input({ prerequisites: [] })).ended).toBeNull();
+  });
+
   it('前提生效後就不再擋；只剩一件沒生效時只寫那一件', () => {
     const parts = deriveDetailParts(
       input({

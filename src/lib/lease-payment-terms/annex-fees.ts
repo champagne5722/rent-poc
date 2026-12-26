@@ -2,10 +2,12 @@
 //
 // 兩處講的是同一筆錢：業者在附件一填大樓收的月繳金額，費用負擔那一段選承租人負擔時，第六條的金額先用附件一的，業者能改。
 // 規則只在這個檔案：第六條的條文（lease-notice/payment-clauses.ts）與送簽前檢查（contract-types/lease.ts）都先經過 paymentTermsWithAnnexFees。
+// 「第六條」是住宅租賃與轉租的條次，包租是第五條。包租與轉租的條文在 lease-family-agreed-clauses.ts，檢查在 contract-types/lease-family.ts（#1316）。
 // 不另存一份：業者在第六條填了金額就用業者填的；清掉之後回到附件一的金額；附件一改了而第六條沒填，第六條跟著改。
 // 只有純函式，client 端也能引用（畫面預填第六條的欄位用 annexFeeAmounts）。
 
 import type { ConditionAnnex } from '../master-lease-annex/types';
+import type { PremisesMark } from '../premises-mark';
 import type { LeasePaymentTerms } from '../types';
 import { PAYMENT_AMOUNT_MAX } from './terms';
 
@@ -38,13 +40,16 @@ export function annexFeeAmounts(annex: ConditionAnnex | undefined): AnnexFeeAmou
 /**
  * 第六條的費用約定，沒自己填的金額用附件一的。管理費由承租人負擔時才帶（金額只印在「由承租人負擔」之下）。
  * 沒有第六條的資料（`undefined`）時不憑空生出資料。不改傳進來的物件。
+ * 有沒有車位只看登記標示的 `hasParking`，和租賃標的那一條相同，不看附件一第 3 項（包租與轉租 #1317，住宅租賃 #1492）。
  */
-export function paymentTermsWithAnnexFees(terms: LeasePaymentTerms | undefined, annex: ConditionAnnex | undefined): LeasePaymentTerms | undefined {
+export function paymentTermsWithAnnexFees(terms: LeasePaymentTerms | undefined, annex: ConditionAnnex | undefined, premises: Pick<PremisesMark, 'hasParking'> | undefined): LeasePaymentTerms | undefined {
   if (!terms) return terms;
-  // 附件一第 3 項選「無停車位」時，第六條不印停車位管理費：第六條自己存的金額也不用。沒有附件一或 parking 沒選時維持現狀
-  const t: LeasePaymentTerms = annex?.choices.parking === 'no' ? { ...terms, parkingFeeMonthly: null } : terms;
+  // 沒有車位時，不印停車位管理費：這一條自己存的金額也不用。還沒選有無車位時照印
+  const noParking = premises?.hasParking === false;
+  const t: LeasePaymentTerms = noParking ? { ...terms, parkingFeeMonthly: null } : terms;
   if (t.managementFee !== 'party_b') return t;
   const carried = annexFeeAmounts(annex);
+  if (noParking) delete carried.parkingFeeMonthly;
   return {
     ...t,
     ...(t.managementFeeMonthly == null && carried.managementFeeMonthly !== undefined ? { managementFeeMonthly: carried.managementFeeMonthly } : {}),

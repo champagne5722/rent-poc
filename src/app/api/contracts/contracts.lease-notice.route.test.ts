@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
@@ -13,7 +13,7 @@ import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { SignatureField } from '@/lib/types';
 import { GET as getOne, PUT } from './[id]/route';
 import { POST as createRoute } from './route';
-import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend } from './signature-page-test-kit';
 import { checkSend, checkThenSend, sendCodesOf } from './send-check-test-kit';
 
 // 住宅租賃契約 v7 給新簽約頁用的介面（#1335）：建立、讀、存草稿、送簽前檢查與送簽。都是既有的 route，這裡鎖住 v7 的行為。
@@ -41,6 +41,7 @@ afterAll(async () => {
   await kit.close();
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
 });
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
@@ -86,7 +87,7 @@ describe('新草稿與 v7 的指定', () => {
     const id = await create(6);
     expect((await read(id)).fields.templateVersion).toBe(6);
     expect((await put(id, READY)).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     const check = await checkSend(id);
     expect(check.reasons.map((r) => r.field)).not.toContain(L.notarization);
     expect(check.sendable).toBe(true);
@@ -96,7 +97,7 @@ describe('新草稿與 v7 的指定', () => {
     const id = await create();
     expect((await put(id, { ...READY, ...ANNEXES })).status).toBe(200);
     expect((await read(id)).fields.templateVersion).toBe(7);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.sendable).toBe(false);
     const missing = check.reasons.filter((r) => r.code === 'fields_missing');
@@ -121,7 +122,7 @@ describe('存草稿收雙方約定事項', () => {
     const id = await create();
     expect((await put(id, { ...READY, ...ANNEXES, leaseTerms: FILLED_LEASE_NOTICE_TERMS, paymentTerms: FILLED_LEASE_PAYMENT_TERMS })).status).toBe(200);
     expect((await read(id)).fields.leaseTerms).toEqual(FILLED_LEASE_NOTICE_TERMS);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
     expect(res.status).toBe(200);
@@ -130,7 +131,7 @@ describe('存草稿收雙方約定事項', () => {
   it('選了之後還要補的內容，列成下一層的缺漏', async () => {
     const id = await create();
     await put(id, { ...READY, ...ANNEXES, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, restoreOnReturn: 'other', electronicNoticeWays: [], notarization: 'agreed' }, paymentTerms: { ...FILLED_LEASE_PAYMENT_TERMS, notarizationFee: 2000, notarizationFeePayer: 'split' } });
-    await deliverDraft(id);
+    await readyToSend(id);
     const fields = (await checkSend(id)).reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field);
     expect(fields).toEqual([L.restoreOtherNote, L.electronicNoticeWays, L.enforcement]);
   });
@@ -153,7 +154,7 @@ describe('押金與租期的限制（不分範本版本）', () => {
     const id = await create(6);
     await put(id, { ...READY, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });
     expect((await read(id)).fields.templateVersion).toBe(6);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field)).toEqual(['租期（不得少於三十日）', '押金（最高不得超過二個月租金）']);
     expect(res.status).toBe(400);
@@ -162,7 +163,7 @@ describe('押金與租期的限制（不分範本版本）', () => {
   it('押金超過二個月、租期少於三十日：檢查列出，送簽擋下', async () => {
     const id = await create();
     await put(id, { ...READY, ...ANNEXES, leaseTerms: FILLED_LEASE_NOTICE_TERMS, paymentTerms: FILLED_LEASE_PAYMENT_TERMS, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field)).toEqual(['租期（不得少於三十日）', '押金（最高不得超過二個月租金）']);
     expect(res.status).toBe(400);

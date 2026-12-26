@@ -12,10 +12,13 @@ import { subleaseConsentIssues, subleaseConsentOfMasterLease } from '../sublease
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, MasterLeaseContractFields } from '../types';
 import {
+  agreedTermIssues,
   leaseFamilyInitialFields,
   leaseFamilyListSummary,
   leaseFamilyMissingFields,
   leaseFamilyParty,
+  leaseFamilyPartyIssues,
+  leaseFamilyPremisesIssues,
   leaseFamilyWithParty,
   operatorRepresentativeIssues,
 } from './lease-family';
@@ -29,11 +32,12 @@ const PARTY_FIELD_LABELS: Record<ContractPartyRole, readonly [string, string]> =
 };
 
 function missingMasterLeaseFields(f: MasterLeaseContractFields): string[] {
-  return leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
+  return leaseFamilyMissingFields('master_lease', f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
 }
 
 /**
  * 送簽前另檢查包租業的代表人姓名。範本 v4 起，另檢查立約日、附件一、附件三，以及由契約帶出的附件二（ADR-0112 決議 5）。
+ * 範本 v6 起，另檢查租賃標的（#1317），租金支付、費用負擔與雙方約定事項（#1316），與當事人和管理人員的聯絡資料（#1317）。
  * 立約日：v4 一律要填；v5 起只有紙本要填，線上與還沒選簽署方式都不要求（#1315、#1137）。
  */
 function missingMasterLeaseFieldsForSend(f: MasterLeaseContractFields, attachments?: ContractAttachments): string[] {
@@ -42,13 +46,17 @@ function missingMasterLeaseFieldsForSend(f: MasterLeaseContractFields, attachmen
   if (!usesConditionAnnex(f)) return missing;
   const method = attachments?.signingMethod ?? null;
   const consent = subleaseConsentOfMasterLease(f, method);
+  const premises = leaseFamilyPremisesIssues('master_lease', f);
   return [
     ...missing,
+    ...premises,
+    ...agreedTermIssues('master_lease', f),
+    ...leaseFamilyPartyIssues('master_lease', f),
     ...(requiresContractDate(f, method) && !isCalendarDate(f.contractDate) ? ['立約日'] : []),
     ...conditionAnnexIssues(f.conditionAnnex),
     ...repairAnnexIssues(f.repairAnnex),
-    // 契約欄位缺漏時附件二也會缺同樣的欄位，只在契約填完後才列
-    ...(missing.length === 0 && consent ? subleaseConsentIssues(consent).map((issue) => `附件二：${issue}`) : []),
+    // 契約欄位缺漏時附件二也會缺同樣的欄位，只在契約填完後才列。範本 v6 起的轉租範圍取自租賃標的（#1317），所以也要等它填完
+    ...(missing.length === 0 && premises.length === 0 && consent ? subleaseConsentIssues(consent).map((issue) => `附件二：${issue}`) : []),
   ];
 }
 
