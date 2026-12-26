@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { EMPTY_SIDEBAR, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
 import type { AccountActions } from '@/components/reui/blocks/sidebar-07/nav-user';
-import type { ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
+import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';
 import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/official/ui/alert-dialog';
 import { Button } from '@/components/reui/official/ui/button';

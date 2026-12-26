@@ -26,8 +26,6 @@ const sections: SingleSection[] = [
     title: '顏色',
     rows: [
       { id: '--card', label: '卡片底色', value: { kind: 'color', hex: '#ffffff' } },
-      { id: '--row-height', label: '列表的列高', value: { kind: 'text', text: '44px' } },
-      { id: 'title-1', label: '大標題', value: { kind: 'type', level: 'title-1', sample: '設計系統', text: '24px／32px／600' } },
     ],
   },
 ];
@@ -66,7 +64,7 @@ describe('單欄版型的結構', () => {
     expect(headerOf(html({ action: { label: '儲存', onClick: noop, disabled: true } }))).toMatch(/<button[^>]*disabled/);
   });
 
-  it('設定變體才有可填欄位：品牌色的選色器與色碼輸入框各一個（G8）', () => {
+  it('可填欄位只有品牌色的選色器與色碼輸入框各一個（G8）', () => {
     const out = html();
     expect(out.match(/<input[^>]*type="color"/g)).toHaveLength(1);
     expect(out.match(/<input[^>]*type="text"/g)).toHaveLength(1);
@@ -118,89 +116,10 @@ describe('單欄版型的結構', () => {
     expect(out.match(PRIMARY)).toBeNull();
   });
 
-  describe('展示變體（設計系統展示站，#1132）', () => {
-    const showcase = (extra: Partial<SingleSection>) =>
-      html({ variant: 'showcase', action: undefined, sections: [{ id: 's', title: '變體', rows: [], ...extra }] });
-
-    it('寫出 data-variant="showcase"', () => {
-      expect(showcase({})).toContain('data-variant="showcase"');
-    });
-
-    it('範例段：一項一列，右邊是真的元件，放在 data-slot="specimen" 裡', () => {
-      const out = showcase({ specimen: { id: 'button', part: 'variants' } });
-      expect(out).toContain('data-slot="specimen"');
-      expect(out).toContain('>危險<');
-      expect(out).toMatch(/data-slot="button"[^>]*data-variant="destructive"|data-variant="destructive"[^>]*data-slot="button"/);
-    });
-
-    it('沒有內容的範例段（還沒寫、或元件沒有這種選項）整段不顯示', () => {
-      for (const specimen of [{ id: 'sidebar', part: 'variants' as const }, { id: 'textarea', part: 'sizes' as const }]) {
-        const out = showcase({ specimen });
-        expect(out).not.toContain('<section');
-        expect(out).not.toMatch(/第二批|這個元件沒有這種選項/);
-      }
-    });
-
-    it('範例段的單一項不再寫一次「範例」，段標題已經是範例', () => {
-      const out = showcase({ specimen: { id: 'button', part: 'example' } });
-      expect(out).toContain('data-slot="specimen"');
-      expect(out).not.toContain('data-slot="specimen-label"');
-      expect(out).not.toContain('>範例<');
-    });
-
-    it('範例段的名稱在範例上方，名稱與說明不擠在窄欄（CI 截圖：一字一行）', () => {
-      const out = showcase({ specimen: { id: 'button', part: 'variants' } });
-      const label = out.indexOf('data-slot="specimen-label"');
-      expect(label).toBeGreaterThan(-1);
-      expect(label).toBeLessThan(out.indexOf('data-slot="specimen"'));
-      expect(out).not.toContain('w-40');
-    });
-
-    it('卡片區段：每張卡片有真的元件範例與連到元件頁的連結，範例不能操作', () => {
-      const out = showcase({ gallery: [{ id: 'button', title: '按鈕', description: '觸發一個動作', href: '/settings/design-system/components/button', specimen: 'button' }] });
-      expect(out).toContain('data-slot="gallery-card"');
-      expect(out).toMatch(/<a[^>]*href="\/settings\/design-system\/components\/button"[^>]*>按鈕<\/a>/);
-      expect(out).toMatch(/inert=""[^>]*data-slot="specimen"|data-slot="specimen"[^>]*inert=""/);
-      expect(out).toMatch(/data-slot="button"/);
-    });
-
-    it('間距與圓角畫出實際的樣子，旁邊寫數值', () => {
-      const out = showcase({ rows: [
-        { id: 'gap', label: '區段之間的間距', value: { kind: 'measure', shape: 'width', px: 32, text: '32px' } },
-        { id: 'r', label: '卡片圓角', value: { kind: 'measure', shape: 'radius', px: 12, text: '12px' } },
-      ] });
-      expect(out).toMatch(/data-slot="measure"[^>]*>[\s\S]*?<rect[^>]*width="32"/);
-      expect(out).toMatch(/<rect[^>]*rx="12"/);
-      expect(out).toContain('>32px<');
-    });
-
-    it('連結列：值是連到另一頁的連結', () => {
-      const out = showcase({ rows: [{ id: 'b', label: '按鈕', description: '觸發一個動作', value: { kind: 'link', href: '/settings/design-system/components/button', text: '查看' } }] });
-      expect(out).toMatch(/<a[^>]*href="\/settings\/design-system\/components\/button"[^>]*>查看/);
-    });
-
-    it('有上一層時頁首是麵包屑，內容欄仍有唯一的 h1', () => {
-      const out = html({ crumb: { label: '設計系統', href: '/settings/design-system' }, title: '按鈕' });
-      expect(headerOf(out)).toMatch(/<a[^>]*href="\/settings\/design-system"[^>]*>設計系統/);
-      expect(headerOf(out)).toContain('按鈕');
-      expect(out.match(/<h1/g)).toHaveLength(1);
-    });
-
-    it('只有文字的列：沒有值', () => {
-      const out = showcase({ rows: [{ id: 'u', label: '每個畫面至多一個主要按鈕' }] });
-      expect(out).toContain('每個畫面至多一個主要按鈕');
-    });
-  });
-
-  describe('多層的麵包屑（設計系統的版型示範頁，#1132）', () => {
-    const header = (out: string) => out.slice(out.indexOf('<header'), out.indexOf('</header>'));
-    const crumb: SingleTemplateProps['crumb'] = { label: '設計系統', href: '/settings/design-system', trail: [{ label: '版型', href: '/settings/design-system#single-templates' }] };
-    it('頁首依序是第一層、中間層、這一頁，前兩層是連結', () => {
-      const out = header(html({ crumb, title: '單欄' }));
-      expect(out).toMatch(/href="\/settings\/design-system"[^>]*>設計系統<[\s\S]*href="\/settings\/design-system#single-templates"[^>]*>版型<[\s\S]*>單欄</);
-    });
-    it('頁面仍有唯一的 h1', () => {
-      expect(html({ crumb, title: '單欄' }).match(/<h1/g)).toHaveLength(1);
-    });
+  it('有上一層時頁首是麵包屑，內容欄仍有唯一的 h1', () => {
+    const out = html({ crumb: { label: '設計系統', href: '/settings/design-system' }, title: '品牌色' });
+    expect(headerOf(out)).toMatch(/<a[^>]*href="\/settings\/design-system"[^>]*>設計系統/);
+    expect(headerOf(out)).toContain('品牌色');
+    expect(out.match(/<h1/g)).toHaveLength(1);
   });
 });

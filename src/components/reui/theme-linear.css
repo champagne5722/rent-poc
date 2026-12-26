@@ -86,7 +86,7 @@
   --ui-font-size: 13px;
   --ui-line-height: 20px;
   --ui-font-weight: 500;
-  /* Tailwind 的 font-medium 的字重（與 Tailwind 預設相同）。代號頁的字級表讀它；reui 主題改成一般字重，見 theme-reui.css */
+  /* Tailwind 的 font-medium 的字重（與 Tailwind 預設相同）。reui 主題改成一般字重，見 theme-reui.css */
   --font-weight-medium: 500;
   --ui-numeric: tabular-nums;
 

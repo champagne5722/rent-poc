@@ -38,8 +38,8 @@ test('改一個頁面的主元件：只量用到它的畫面', () => {
 });
 
 test('改展示站的元件：只跑設計系統的量測', () => {
-  assert.deepEqual(impact('src/components/reui/showcase/specimens.tsx').specs, [DESIGN_SYSTEM]);
-  assert.deepEqual(impact('e2e/screenshots/flows/design-system-reui.e2e.ts/reui-list.png').specs, [DESIGN_SYSTEM]);
+  assert.deepEqual(impact('src/components/design-system-settings/ListComposition.tsx').specs, [DESIGN_SYSTEM]);
+  assert.deepEqual(impact('e2e/screenshots/flows/design-system-reui.e2e.ts/reui-composition-list.png').specs, [DESIGN_SYSTEM]);
 });
 
 test('改全站外框的樣式：所有頁面都算到', () => {

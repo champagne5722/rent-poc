@@ -24,26 +24,25 @@ describe('決定這次比對怎麼做', () => {
 
 describe('基準與候選圖的檔名', () => {
   it('候選圖檔名可以還原成主題與頁名', () => {
-    expect(candidateFileName('reui', 'tokens-compact')).toBe('design-system-baseline-reui-tokens-compact.png');
-    expect(parseCandidate('design-system-baseline-reui-tokens-compact.png')).toEqual({ theme: 'reui', name: 'tokens-compact' });
-    expect(parseCandidate('design-system-baseline-linear-overview.png')).toEqual({ theme: 'linear', name: 'overview' });
+    expect(candidateFileName('reui', 'composition-list')).toBe('design-system-baseline-reui-composition-list.png');
+    expect(parseCandidate('design-system-baseline-reui-composition-list.png')).toEqual({ theme: 'reui', name: 'composition-list' });
   });
 
   it('給人看的 2 倍截圖與未知主題不是候選圖', () => {
     expect(parseCandidate('design-system-reui-overview.png')).toBeNull();
     expect(parseCandidate('design-system-baseline-unknown-overview.png')).toBeNull();
+    // 舊外觀的截圖已移除（#1516）
+    expect(parseCandidate('design-system-baseline-linear-overview.png')).toBeNull();
   });
 
   it('基準放在 Playwright snapshotPathTemplate 算出來的位置', () => {
     // snapshotPathTemplate：'{testDir}/screenshots/{testFilePath}/{arg}{ext}'，testFilePath 從 testDir（e2e）算起
     expect(baselinePath('reui', 'overview')).toBe('e2e/screenshots/flows/design-system-reui.e2e.ts/reui-overview.png');
-    expect(baselinePath('linear', 'demo-list')).toBe('e2e/screenshots/flows/design-system-showcase.e2e.ts/linear-demo-list.png');
     expect(readRepoFile('playwright.config.ts')).toContain("snapshotPathTemplate: '{testDir}/screenshots/{testFilePath}/{arg}{ext}'");
   });
 
-  it('ReUI 版 17 頁、Linear 版 6 頁', () => {
-    expect(EXPECTED_BASELINES.reui).toHaveLength(17);
-    expect(EXPECTED_BASELINES.linear).toHaveLength(6);
+  it('官方外觀的頁有 8 張', () => {
+    expect(EXPECTED_BASELINES.reui).toHaveLength(8);
   });
 
   it('每個預期的頁名都在對應的測試檔裡出現', () => {
@@ -66,19 +65,19 @@ describe('更新基準的計畫', () => {
     const plan = planBaselineUpdate(
       new Map([
         ['design-system-baseline-reui-overview.png', a],
-        ['design-system-baseline-reui-single.png', a],
+        ['design-system-baseline-reui-composition-shell.png', a],
       ]),
-      existing({ [baselinePath('reui', 'single')]: a }),
+      existing({ [baselinePath('reui', 'composition-shell')]: a }),
     );
     expect(plan.add.map((p) => p.page)).toEqual(['reui/overview']);
-    expect(plan.same.map((p) => p.page)).toEqual(['reui/single']);
+    expect(plan.same.map((p) => p.page)).toEqual(['reui/composition-shell']);
     expect(plan.change).toEqual([]);
   });
 
   it('內容不同的頁列在 change，指出是哪一頁', () => {
-    const plan = planBaselineUpdate(new Map([['design-system-baseline-linear-demo-list.png', b]]), existing({ [baselinePath('linear', 'demo-list')]: a }));
-    expect(plan.change.map((p) => p.page)).toEqual(['linear/demo-list']);
-    expect(plan.change[0].dest).toBe(baselinePath('linear', 'demo-list'));
+    const plan = planBaselineUpdate(new Map([['design-system-baseline-reui-composition-list.png', b]]), existing({ [baselinePath('reui', 'composition-list')]: a }));
+    expect(plan.change.map((p) => p.page)).toEqual(['reui/composition-list']);
+    expect(plan.change[0].dest).toBe(baselinePath('reui', 'composition-list'));
   });
 
   it('看不懂的檔名列在 unknown，不寫入', () => {

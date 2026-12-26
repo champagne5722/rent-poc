@@ -18,7 +18,7 @@
 | antd 的頁與元件、`src/components/page/`、舊主題的值 `src/lib/legacy-antd-theme.yaml` | 還沒刪的舊後台頁 | 舊的，整套刪除，主題的值跟著最後一批一起刪（ADR-0121）。刪除之前只修錯。不得用它做新頁，不得新增元件，不得把舊頁改寫成官方外觀 |
 | 舊的自製基礎元件、Linear 尺寸與 ReUI 預設尺寸 | `src/components/reui/ui/`、`theme-linear.css`、`theme-reui.css` | 舊的，和舊後台頁一起刪除。不得在這裡新增元件 |
 
-- 舊的版型是 `src/components/reui/templates/` 的 `ListTemplate`、`InfoTemplate`、`SingleTemplate`、`ShellTemplate`、`PageFrame`、`ListTable`，跟著舊頁一起刪除。現行的版型列在 `DESIGN.md` 的「Layout」。
+- 舊的版型是 `src/components/reui/templates/` 的 `ListTemplate`、`InfoTemplate`、`SingleTemplate`、`PageFrame`，跟著舊頁一起刪除。現行的版型列在 `DESIGN.md` 的「Layout」。
 - 這份文件裡提到 antd、`theme-linear.css`、`legacy-antd-theme.yaml` 的段落，只適用還沒刪的舊頁。
 - 舊頁的清單是頁面登記表 `src/lib/ui-structure/route-registry.mjs` 裡 `status` 是 `pending` 的頁。刪什麼、留什麼、刪除之前必須先做完的事，照 ADR-0121；刪除由 #1142 分批進行，全部刪完後移除 antd、`theme-linear.css`、`theme-reui.css` 與 `src/lib/legacy-antd-theme.yaml`。
 - 保留而且仍用 antd 的頁（承租人與簽署人的頁）先換成官方元件的簡單版，功能、API 與連結不變（ADR-0121 決議 3）。登入頁、第一次登入填組織資料、示範站看驗證碼、信件、簡訊的三頁，以及登入後的簡單落點頁 `/home` 已經換好（#1520）：畫面在 `src/components/auth/` 與 `src/components/demo/`，登入後的落點規則在 `src/lib/orgs/onboarding-rules.ts` 的 `landingPath` 與 `landingPathFor`。
@@ -148,11 +148,11 @@
 
 ### 展示站的截圖基準
 
-設計系統展示站（`/settings/design-system`）打開就是官方外觀，總覽只列現行的應用組合與原型（#1633）。舊版的展示頁（`/tokens`、`/components/[id]`、`/templates/*`）沒有入口，只能直接輸入網址，和舊後台頁一起刪。
+設計系統展示站（`/settings/design-system`）打開就是官方外觀，總覽只列現行的應用組合與原型（#1633）。舊版的展示頁（代號、元件、三種版型的示範）與尺寸切換已刪除（#1516）。`/settings/design-system/tokens` 只剩品牌色的設定：它只影響還沒刪的舊後台頁，總覽不列它，和舊後台頁一起刪。
 
-總覽、應用組合與舊版的展示頁，CI 會拍 1 倍的截圖，和進版控的基準比對（#1132）。使用者 2026-12-21 的要求是展示站只確認畫面正確，所以只比畫面，不看後端。
+總覽與應用組合，CI 會拍 1 倍的截圖，和進版控的基準比對（#1132）。使用者 2026-12-21 的要求是展示站只確認畫面正確，所以只比畫面，不看後端。
 
-- 範圍：ReUI 版 17 頁（`e2e/flows/design-system-reui.e2e.ts`）、Linear 版 6 頁（`e2e/flows/design-system-showcase.e2e.ts`）。頁名清單在 `scripts/e2e/visual-baseline-map.mjs` 的 `EXPECTED_BASELINES`。
+- 範圍：8 張（`e2e/flows/design-system-reui.e2e.ts`）：總覽、外框、資料列表與它的狀態。清單在 `scripts/e2e/visual-baseline-map.mjs` 的 `EXPECTED_BASELINES`。
 - 原型頁（`/settings/design-system/prototypes/`）刻意不放截圖基準：原型會依使用者的意見一直改，截圖只給人看（`e2e/flows/design-system-prototypes.e2e.ts` 檔頭的說明，`e2e/screenshots/design-system-prototype-*.png`）。
 - 基準位置：`e2e/screenshots/flows/<測試檔名>/<主題>-<頁名>.png`。基準只能取自 CI（Linux 字型），不得在開發機產生。
 - 開發機（非 Linux）不比對，印出原因並在測試記錄留下 `baseline-skipped`，這不算比對通過。
@@ -178,13 +178,13 @@
 | 1280 與 1440 寬都正常 | `atWidths` 包住上一列的量測 |
 | 金額靠右、有千分位、用等寬數字。日期是 YYYY-MM-DD。欄位名稱與內容同一邊對齊 | `dataTableProblems`；資料本身由 `src/lib/design-system/demo-list.test.ts` 檢查 |
 | 焦點看得見 | `focusProblems` |
-| 只用鍵盤就能操作。按鈕消失或停用後，焦點有去處 | 操作流程的測試（列表示範、勾選多筆） |
+| 只用鍵盤就能操作。按鈕消失或停用後，焦點有去處 | 操作流程的測試（資料列表的提示與篩選、勾選多筆） |
 | 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
-| 每頁至多一個主要動作，在頁首右端。例外：資料列表的 ReUI 版照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts`、`blocks.render.test.ts` 檢查 |
+| 每頁至多一個主要動作，在頁首右端。例外：資料列表照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `blocks.render.test.ts` 檢查 |
 | 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
-| 用官方設定的頁（根節點帶 `data-official`：總覽、「外框」、「資料列表」與原型頁；「外框」與「資料列表」網址加 `theme=linear` 時是舊版，不在內）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這幾頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過。原型頁沒有截圖基準（見上面「展示站的截圖基準」） | 外框與資料列表：`officialPartProblems`（`e2e/flows/design-system-reui.e2e.ts`，逐一元素和官方頁量到的值比對）。原型頁不跑它：那個函式與對照值寫在 reui 測試檔內，對照值含「標題下的說明」等原型頁沒有的元素，直接套會誤報找不到。原型頁的側欄與頁首是同一個官方外框，由「外框」頁的量測涵蓋；其餘靠 `e2e/flows/design-system-prototypes.e2e.ts`（操作、1280 與 1440 寬的橫向捲動、axe）、部署後驗收（`scripts/ci/demo-acceptance-design-system.mjs` 的頁首高、h1、內文字級、按鈕高、文字色）、合併前的同一支量測（`e2e/flows/design-system-acceptance-measure.e2e.ts`，#1387：由 CI 的 `usability` 工作對本機伺服器跑驗收清單的每一頁與最後一步「切回 Linear 尺寸」，清單、量測與預期值匯入驗收腳本。新增或改名原型頁時，只改驗收腳本的 `PAGES`，這支測試自動跟著量）與 `src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
+| 用官方設定的頁（根節點帶 `data-official`：總覽、「外框」、「資料列表」與原型頁）和 shadcn/ui 官方原樣一樣（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這幾頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過。原型頁沒有截圖基準（見上面「展示站的截圖基準」） | 外框與資料列表：`officialPartProblems`（`e2e/flows/design-system-reui.e2e.ts`，逐一元素和官方頁量到的值比對）。原型頁不跑它：那個函式與對照值寫在 reui 測試檔內，對照值含「標題下的說明」等原型頁沒有的元素，直接套會誤報找不到。原型頁的側欄與頁首是同一個官方外框，由「外框」頁的量測涵蓋；其餘靠 `e2e/flows/design-system-prototypes.e2e.ts`（操作、1280 與 1440 寬的橫向捲動、axe）、部署後驗收（`scripts/ci/demo-acceptance-design-system.mjs` 的頁首高、h1、內文字級、按鈕高、文字色）、合併前的同一支量測（`e2e/flows/design-system-acceptance-measure.e2e.ts`，#1387：由 CI 的 `usability` 工作對本機伺服器跑驗收清單的每一頁，清單、量測與預期值匯入驗收腳本。新增或改名原型頁時，只改驗收腳本的 `PAGES`，這支測試自動跟著量）與 `src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
 
-列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，產品的列表預設關閉；展示站的 ReUI 版照官方範例一律開啟（`docs/ui/list-spec.md`「刻意不做」）。
+列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，產品的列表預設關閉；展示站照官方範例一律開啟（`docs/ui/list-spec.md`「刻意不做」）。
 
 ### 使用者定的 UI 規則
 

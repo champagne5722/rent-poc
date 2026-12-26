@@ -6,7 +6,7 @@ import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-sys
 import { brandDraft, designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
 import DesignSystemSettings from './DesignSystemSettings';
 
-// 設計系統設定頁（#1132）：畫面上的值來自主題檔、品牌色能不能存的判斷、用單欄版型的設定變體。
+// 品牌色的設定頁（#1132）：畫面上的值來自主題檔、品牌色能不能存的判斷、用單欄版型的設定變體。
 // 頁面只組合版型由 G5（rent/ds-page-composes-only）與 G6（route-registry.guard.test.ts）檢查，這裡不重複。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }) }));
@@ -25,68 +25,10 @@ const save = (v: ReturnType<typeof view>) => v.action!;
 const reset = (v: ReturnType<typeof view>) => section(v, 'brand').action!;
 
 describe('畫面上的值來自主題檔', () => {
-  it('顏色、字級、尺寸的每一列都是主題檔的值', () => {
+  it('只有品牌色一段；頁首麵包屑回到設計系統總覽', () => {
     const v = view();
-    expect(section(v, 'color').rows.map((r) => [r.id, r.value])).toEqual(
-      ['--sidebar', '--background', '--card', '--border', '--input', '--foreground', '--muted-foreground', '--tertiary-foreground'].map((name) => [name, { kind: 'color', hex: vars[name] }]),
-    );
-    expect(section(v, 'type').rows.map((r) => (r.value?.kind === 'type' ? r.value.text : ''))).toEqual([
-      '24px／32px／600',
-      '20px／28px／600',
-      '15px／24px／600',
-      '15px／24px／400',
-      '13px／20px／500',
-      '13px／20px／400',
-      '12px／16px／500',
-    ]);
-    expect(section(v, 'size').rows.map((r) => [r.id, r.value && 'text' in r.value ? r.value.text : ''])).toEqual([
-      ['--control-height', '28px'],
-      ['--shell-header-height', '44px'],
-      ['--row-height', '44px'],
-      ['--radius-control', '8px'],
-      ['--radius-surface', '12px'],
-      ['--section-gap', '32px'],
-      ['--content-padding-x', '32px'],
-    ]);
-  });
-
-  it('區段由上而下：品牌色、顏色、狀態色、字級、尺寸、版面寬度與間距', () => {
-    expect(view().sections.map((s) => s.title)).toEqual(['品牌色', '顏色', '狀態色', '字級', '尺寸', '版面寬度與間距']);
-  });
-
-  it('狀態色與版面寬度也是主題檔的值', () => {
-    const v = view();
-    expect(section(v, 'status').rows.map((r) => r.id)).toEqual(['--success', '--warning', '--destructive', '--success-subtle', '--warning-subtle']);
-    expect(section(v, 'status').rows.every((r) => r.value?.kind === 'color' && r.value.hex === vars[r.id])).toBe(true);
-    expect(section(v, 'layout').rows.map((r) => [r.id, r.value && 'text' in r.value ? r.value.text : ''])).toEqual([
-      ['--content-max-width', '960px'],
-      ['--guided-content-max-width', '760px'],
-      ['--aside-width', '320px'],
-      ['--shell-sidebar-width', '244px'],
-      ['--content-padding-top', '48px'],
-      ['--field-gap', '24px'],
-    ]);
-  });
-
-  it('間距、高度與圓角畫出實際的樣子（不是只有數字），尺寸照主題檔的值', () => {
-    const shapes = section(view(), 'size').rows.map((r) => (r.value?.kind === 'measure' ? [r.id, r.value.shape, r.value.px] : [r.id]));
-    expect(shapes).toEqual([
-      ['--control-height', 'height', 28],
-      ['--shell-header-height', 'height', 44],
-      ['--row-height', 'height', 44],
-      ['--radius-control', 'radius', 8],
-      ['--radius-surface', 'radius', 12],
-      ['--section-gap', 'width', 32],
-      ['--content-padding-x', 'width', 32],
-    ]);
-    const layout = section(view(), 'layout').rows.filter((r) => r.value?.kind === 'measure').map((r) => r.id);
-    expect(layout).toEqual(['--content-padding-top', '--field-gap']);
-  });
-
-  it('區段沒有出處行；頁首麵包屑回到設計系統總覽', () => {
-    const v = view();
-    for (const s of v.sections) expect(s).not.toHaveProperty('source');
-    expect(v.title).toBe('設計變數');
+    expect(v.sections.map((s) => s.title)).toEqual(['品牌色']);
+    expect(v.title).toBe('品牌色');
     expect(v.crumb).toEqual({ label: '設計系統', href: '/settings/design-system' });
   });
 
@@ -114,8 +56,8 @@ describe('品牌色能不能存', () => {
     const v = view(base, { input: '#1F6F5C', lastValid: '#1f6f5c' });
     expect(save(v).disabled).toBe(false);
     expect(section(v, 'brand').error).toBeUndefined();
-    const checks = section(v, 'brand').rows.filter((r) => r.value?.kind === 'check');
-    expect(checks.map((r) => (r.value?.kind === 'check' ? [r.value.pass, r.value.status] : []))).toEqual([
+    const checks = section(v, 'brand').rows.filter((r) => r.value.kind === 'check');
+    expect(checks.map((r) => (r.value.kind === 'check' ? [r.value.pass, r.value.status] : []))).toEqual([
       [true, '通過'],
       [true, '通過'],
       [true, '通過'],
@@ -171,58 +113,5 @@ describe('頁面', () => {
     const html = renderToStaticMarkup(createElement(DesignSystemSettings, { kind: 'forbidden' }));
     expect(html).toContain('只有平台營運者身分能開啟設計系統');
     expect(html).not.toContain('<input');
-  });
-});
-
-describe('ReUI 主題的五組語意代號（#1132）', () => {
-  const reuiVars = loadThemeVars('reui');
-  const reuiInput: DesignSystemViewInput = { ...base, vars: reuiVars, theme: 'reui' };
-  const reuiView = () => view(reuiInput);
-
-  it('linear 主題沒有新區段', () => {
-    expect(view().sections.map((s) => s.id)).not.toContain('layers');
-  });
-
-  it('ReUI：層次、文字、狀態、業務狀態、按鈕、密度、黑白灰的對比，舊的狀態色區段由新的狀態取代', () => {
-    const ids = reuiView().sections.map((s) => s.id);
-    expect(ids).toEqual(expect.arrayContaining(['layers', 'text', 'state', 'status-contract', 'status-receivable', 'status-case', 'controls', 'density', 'contrast']));
-    expect(ids).not.toContain('status');
-  });
-
-  it('業務狀態的列來自狀態呈現表：每個合約狀態一列，名稱與色調和表一致', () => {
-    const rows = section(reuiView(), 'status-contract').rows;
-    expect(rows.every((r) => r.value?.kind === 'status' && r.value.label === r.label)).toBe(true);
-    // 同名同色的狀態只列一次：承租人與出租人待簽都叫「簽署中」，所以七種狀態在畫面上是六列
-    expect(rows.map((r) => r.label)).toEqual([...new Set(rows.map((r) => r.label))]);
-    expect(rows).toHaveLength(6);
-    expect(section(reuiView(), 'status-contract').note).toContain('6 種');
-    const done = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'success');
-    expect(done?.value).toMatchObject({ kind: 'status', maps: '使用「成功」的顏色' });
-    const declined = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'error');
-    expect(declined?.value).toMatchObject({ maps: '使用「危險」的顏色' });
-  });
-
-  it('字級表的字重讀主題：ReUI 的介面文字與標籤是 400，沒有 500；Linear 仍是 500', () => {
-    const texts = (v: ReturnType<typeof view>) => Object.fromEntries(section(v, 'type').rows.map((r) => [r.id, r.value?.kind === 'type' ? r.value.text : '']));
-    expect(texts(reuiView())).toMatchObject({ ui: '14px／20px／400', caption: '13px／20px／400' });
-    expect(Object.values(texts(reuiView())).join(' ')).not.toContain('／500');
-    expect(texts(view())).toMatchObject({ ui: '13px／20px／500', caption: '12px／16px／500' });
-  });
-
-  it('密度示範表的狀態與狀態呈現表的合約狀態一致（名稱與色調）', async () => {
-    const { DENSITY_ROWS } = await import('@/components/reui/showcase/token-demos');
-    const { statusPresentation } = await import('@/lib/status-presentation');
-    for (const row of DENSITY_ROWS) expect(row.status, row.contractStatus).toEqual({ label: statusPresentation('contract', row.contractStatus).label, tone: statusPresentation('contract', row.contractStatus).tone });
-  });
-
-  it('密度的緊密值來自主題檔的緊密區塊', () => {
-    expect(reuiVars['--density-row-height--compact']).toBe('36px');
-    expect(reuiVars['--density-row-height']).toBe('44px');
-  });
-
-  it('文字對底色的對比列：數值與通過與否同時給出', () => {
-    const rows = section(reuiView(), 'contrast').rows;
-    expect(rows.length).toBeGreaterThan(3);
-    for (const row of rows) expect(row.value).toMatchObject({ kind: 'contrast', pass: true, status: '通過' });
   });
 });

@@ -96,7 +96,7 @@ type CheckOptions = {
  * - Linux 沒有基準：回傳「還沒有基準」。
  * - 有差異：回傳哪一頁有差異。
  */
-export async function checkBaseline(page: Page, info: TestInfo, theme: 'reui' | 'linear', name: string, options: CheckOptions = {}): Promise<string[]> {
+export async function checkBaseline(page: Page, info: TestInfo, theme: 'reui', name: string, options: CheckOptions = {}): Promise<string[]> {
   const label = `${theme}/${name}`;
   await page.evaluate(() => document.fonts.ready).catch(() => undefined);
   await page.addStyleTag({ content: FREEZE_STYLE }).catch(() => undefined);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Situations } from '@/components/reui/templates/PrototypeTemplate';
 import { caseModel, SPINE_STEPS } from '@/lib/case-model';
 import { SPINE_STEP_LABELS } from '@/lib/case-model/labels';
-import { initialListState, queryOf, runQuery } from '@/components/reui/templates/list-table';
+import { rowsOf } from '@/components/reui/templates/list-table-test-rows';
 import { prototypeCaseDetail, prototypeListRow } from './prototype-case-detail';
 import { CREATE_CASE_SITUATIONS } from './prototype-case-create';
 import { CASES_PROTOTYPE_HREF, NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS, caseTables, casesPrototype, longCases } from './prototype-cases';
@@ -60,7 +60,7 @@ describe('案件列表原型的畫面資料', () => {
     const all = caseTables(PROTOTYPE_CASES.map(prototypeListRow))[1];
     const stepOf = new Map(PROTOTYPE_CASES.map(prototypeListRow).map((r) => [r.id, SPINE_STEPS.indexOf(r.step)]));
     for (const direction of ['asc', 'desc'] as const) {
-      const sorted = runQuery(all, { ...queryOf(initialListState([all]), all), sort: { key: 'step', direction }, pageSize: 50 }).rows.map((r) => stepOf.get(r.id)!);
+      const sorted = rowsOf(all, { sort: { key: 'step', direction } }).map((r) => stepOf.get(r.id)!);
       const expected = [...sorted].sort((a, b) => (direction === 'asc' ? a - b : b - a));
       expect(sorted, direction).toEqual(expected);
     }

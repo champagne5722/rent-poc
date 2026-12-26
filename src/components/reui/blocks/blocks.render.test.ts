@@ -8,13 +8,13 @@ import { LIST_HEADING, demoListComposition } from '@/lib/design-system/demo-list
 import { demoShellView } from '@/lib/design-system/demo-shell';
 import { adminMenuFor } from '@/lib/nav';
 
-// 應用組合的 ReUI 版（#1222）：外框是 shadcn/ui 官方的 sidebar-07，資料列表照官方的 Tasks 範例（src/components/reui/blocks，ADR-0119）。
+// 應用組合（#1222）：外框是 shadcn/ui 官方的 sidebar-07，資料列表照官方的 Tasks 範例（src/components/reui/blocks，ADR-0119）。
 // 這裡驗結構與資料；點擊、捲動、尺寸與對齊由渲染後量測驗（e2e/flows/design-system-reui.e2e.ts）。
 
-// ReUI 版整頁就是官方外框，自己有 SidebarProvider（後台外框在這兩頁讓出位置，src/lib/design-system/official-shell.ts）
+// 整頁就是官方外框，自己有 SidebarProvider（後台外框在這兩頁讓出位置，src/lib/design-system/official-shell.ts）
 const html = (el: ReactElement) => renderToStaticMarkup(el);
-const list = (params: Record<string, string> = {}) => html(createElement(ListComposition, { params, theme: 'reui' }));
-const shell = (state?: 'loading' | 'error' | 'empty') => html(createElement(ShellComposition, { theme: 'reui', state }));
+const list = (params: Record<string, string> = {}) => html(createElement(ListComposition, { params }));
+const shell = (state?: 'loading' | 'error' | 'empty') => html(createElement(ShellComposition, { state }));
 /** 展示站才有的東西：使用者 2026-12-23 要這兩頁和官方一樣，不放在畫面上。 */
 const SHOWCASE_ONLY = /mode-switch|應用組合|Linear 尺寸|ReUI 預設|可勾選多筆/;
 /** 一個分頁的內容（tabs-content）。只有選中的分頁掛在畫面上。 */
@@ -23,7 +23,7 @@ const panels = (out: string) => out.split('data-slot="tabs-content"').slice(1);
 const receivables = () => {
   const view = demoListComposition({ params: {} });
   const tables = view.tables ?? [];
-  return panels(html(createElement(DashboardListTemplate, { ...view, tables: [tables[1], tables[0]], theme: 'reui', shell: demoShellView().previews[0] })))[0];
+  return panels(html(createElement(DashboardListTemplate, { ...view, tables: [tables[1], tables[0]], shell: demoShellView().data })))[0];
 };
 const bodyRows = (panel: string) => panel.slice(panel.indexOf('<tbody')).split('data-slot="table-row"').slice(1);
 const cells = (row: string, kind: string) => [...row.matchAll(new RegExp(`data-kind="${kind}"[^>]*>(.*?)</td>`, 'g'))].map((m) => m[1].replace(/<[^>]+>/g, ''));
@@ -170,7 +170,7 @@ describe('外框（官方的 sidebar-07 整頁）', () => {
   });
 
   it('沒有權限時只有原因', () => {
-    const out = html(createElement(ShellComposition, { theme: 'reui', forbidden: true }));
+    const out = html(createElement(ShellComposition, { forbidden: true }));
     expect(out).toContain('平台營運者');
     expect(out).not.toContain('data-slot="shell-content"');
   });

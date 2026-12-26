@@ -84,7 +84,7 @@ const UI_PATHS = [
   // 樣式只影響呈現，所以不分目錄全部列入，含合約與前台的樣式檔
   /^src\/.*\.css$/,
   // 展示站的示範內容與目錄。brand、load、store 與 access 不列：它們讀寫資料庫或被 API 使用
-  /^src\/lib\/design-system\/(catalog|demo-[a-z]+|ds-theme|showcase-view|view)(\.test)?\.ts$/,
+  /^src\/lib\/design-system\/(catalog|demo-[a-z]+|showcase-view|view)(\.test)?\.ts$/,
   // 版面結構的守門測試與登記表
   /^src\/lib\/ui-structure\//,
   // 畫面測試本身與截圖基準
