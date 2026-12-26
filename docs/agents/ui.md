@@ -20,7 +20,7 @@
 
 - 舊的版型是 `src/components/reui/templates/` 的 `ListTemplate`、`InfoTemplate`、`SingleTemplate`、`PageFrame`，跟著舊頁一起刪除。現行的版型列在 `DESIGN.md` 的「Layout」。
 - 這份文件裡提到 antd、`theme-linear.css`、`legacy-antd-theme.yaml` 的段落，只適用還沒刪的舊頁。
-- 舊頁的清單是頁面登記表 `src/lib/ui-structure/route-registry.mjs` 裡 `status` 是 `pending` 的頁。刪什麼、留什麼、刪除之前必須先做完的事，照 ADR-0121；刪除由 #1142 分批進行，全部刪完後移除 antd、`theme-linear.css`、`theme-reui.css` 與 `src/lib/legacy-antd-theme.yaml`。
+- 舊頁的清單是頁面登記表 `src/lib/ui-structure/route-registry.mjs` 裡 `template` 是 `list`、`info`、`single` 的頁，不看 `status`：`/desk` 與品牌色設定是 `migrated`，但仍是舊外觀；`/cases` 是 `pending`，但已是官方外觀。刪什麼、留什麼、刪除之前必須先做完的事，照 ADR-0121；刪除由 #1142 分批進行，全部刪完後移除 antd、`theme-linear.css`、`theme-reui.css` 與 `src/lib/legacy-antd-theme.yaml`。
 - 保留而且仍用 antd 的頁（承租人與簽署人的頁）先換成官方元件的簡單版，功能、API 與連結不變（ADR-0121 決議 3）。登入頁、第一次登入填組織資料、示範站看驗證碼、信件、簡訊的三頁，以及登入後的簡單落點頁 `/home` 已經換好（#1520）：畫面在 `src/components/auth/` 與 `src/components/demo/`，登入後的落點規則在 `src/lib/orgs/onboarding-rules.ts` 的 `landingPath` 與 `landingPathFor`。
 - 前端的新頁在使用者提供新的設計系統與範例之前暫停（使用者 2026-12-25）。
 
