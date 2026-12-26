@@ -246,6 +246,8 @@ const TARGETS: Target[] = [
   { name: '紙本簽署確認頁（連結失效）', path: `/confirm/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
   // 代辦確認頁讀不到確認連結時再讀補填連結（GET /api/proxy-confirm/<碼>/contact）。這支 API 在 src/lib/auth/session-gate.ts 的免登入規則內（#1687），沒有登入時也回 404，所以畫面顯示「連結無法使用」
   { name: '代辦確認頁（連結失效）', path: `/proxy-confirm/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
+  // 屋主的申請連結頁（#1538）：連結失效的畫面。可處理的畫面要業者產生連結、屋主登入，改在 e2e/flows/design-system-owner-request.e2e.ts 走真的流程量
+  { name: '屋主申請連結頁（連結失效）', path: `/request/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
 ];
 
 /** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */

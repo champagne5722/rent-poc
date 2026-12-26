@@ -8,19 +8,17 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import EmptyState from '@/components/page/EmptyState';
 import StatusTag from '@/components/StatusTag';
-import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
+import { NOTICE_STALE_TEXT, hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import { formatFileSize, formatTaipeiDate, formatTaipeiDateTime } from '@/lib/ownership/format';
 import {
   CLAIMED_OWNER_MAX,
   TRANSCRIPT_ACCEPT,
   TRANSCRIPT_FILE_RULE_TEXT,
-  TRANSCRIPT_MAX_BYTES,
-  TRANSCRIPT_MAX_MB,
   TRUST_FIELD_LABELS,
   TRUST_FIELD_MAX,
   TRUST_FIELDS,
-  type TrustField,
 } from '@/lib/ownership/forms';
+import { buildTranscriptBody, postTranscript, sendConsent, transcriptFileError, TRUST_FORM_NAMES } from '@/lib/ownership/transcript-client';
 import { AWAITING_REVIEW_MESSAGE, LAPSED_NOTIFICATION, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';
 import type { OwnershipSubmissionView, PropertyOwnership, RegistrationStep } from '@/lib/types';
 import { trustDescriptionItems } from './ownership/trust';
@@ -37,20 +35,6 @@ import shared from './ownership/shared.module.css';
 // - 登錄申請詳情（MIL-221）也用這個區塊：傳 registrationStep 時，狀態標籤用申請的子狀態，說明文字寫「登錄申請」。
 //   所有權已變更的物件傳 ownershipChanged：唯讀，不出現上傳表單。
 
-const TRUST_FORM_NAMES: Record<TrustField, 'trustRegisteredOwner' | 'trustRelatedParties' | 'trustRegistrationStatus' | 'trustLeaseClause'> = {
-  registeredOwner: 'trustRegisteredOwner',
-  relatedParties: 'trustRelatedParties',
-  registrationStatus: 'trustRegistrationStatus',
-  leaseClause: 'trustLeaseClause',
-};
-
-const TRUST_FORM_KEYS: Record<TrustField, 'trust_registered_owner' | 'trust_related_parties' | 'trust_registration_status' | 'trust_lease_clause'> = {
-  registeredOwner: 'trust_registered_owner',
-  relatedParties: 'trust_related_parties',
-  registrationStatus: 'trust_registration_status',
-  leaseClause: 'trust_lease_clause',
-};
-
 const TRUST_FIELD_ORDER = TRUST_FIELDS;
 
 interface TranscriptFormValues {
@@ -64,25 +48,11 @@ interface TranscriptFormValues {
   trustLeaseClause?: string;
 }
 
-interface ApiError {
-  error?: string;
-  code?: string;
-  field?: string;
-  missing?: TrustField[];
-}
-
-function fileExtension(name: string): string {
-  const dot = name.lastIndexOf('.');
-  return dot < 0 ? '' : name.slice(dot).toLowerCase();
-}
-
-/** 檔案欄位的檢查：必填、副檔名、大小。伺服器端另依檔案內容判斷類型。 */
+/** 檔案欄位的檢查：必填、副檔名、大小（規則在 lib/ownership/transcript-client.ts）。 */
 function validateFile(_: unknown, files: UploadFile[] | undefined): Promise<void> {
   const file = files?.[0];
-  if (!file) return Promise.reject(new Error('請選擇謄本檔案'));
-  if (!TRANSCRIPT_ACCEPT.split(',').includes(fileExtension(file.name))) return Promise.reject(new Error('謄本必須是 PDF、PNG 或 JPG。請換一個檔案'));
-  if ((file.size ?? 0) > TRANSCRIPT_MAX_BYTES) return Promise.reject(new Error(`檔案不得超過 ${TRANSCRIPT_MAX_MB} MB。請換一個較小的檔案`));
-  return Promise.resolve();
+  const message = transcriptFileError(file ? { name: file.name, size: file.size ?? 0 } : null);
+  return message ? Promise.reject(new Error(message)) : Promise.resolve();
 }
 
 function SubmissionSummary({ ownership, submission }: { ownership: PropertyOwnership; submission: OwnershipSubmissionView }) {
@@ -173,38 +143,26 @@ function ConsentBlock({ ownership, onChange, buttonClassName }: { ownership: Pro
   const [stale, setStale] = useState(false);
   const version = ownership.consent.version;
 
-  // 告知版本過期（MIL-262）：重新讀物件的出租權源文件狀態，換成新的告知，清掉先前的答案
-  const reloadNotice = async () => {
-    setObjected(false);
-    setStale(true);
-    const res = await fetch(`/api/properties/${encodeURIComponent(ownership.property_id)}/ownership`);
-    const json = (await res.json().catch(() => ({}))) as { data?: PropertyOwnership };
-    if (res.ok && json.data) onChange(json.data);
-  };
-
   const send = async (decision: 'agree' | 'object') => {
-    if (!hasNoticeVersion(version)) return;
     setBusy(decision);
     try {
-      const res = await fetch(`/api/properties/${encodeURIComponent(ownership.property_id)}/ownership/consent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision, version }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { data?: PropertyOwnership } & ApiError;
-      if (isNoticeStale(res.status, json)) {
-        await reloadNotice();
+      const outcome = await sendConsent(ownership.property_id, decision, version);
+      if (!outcome) return;
+      if (outcome.kind === 'stale') {
+        // 告知版本過期（MIL-262）：換成新的告知，清掉先前的答案。重讀斷線時顯示斷線的固定文字
+        setObjected(false);
+        setStale(true);
+        if (outcome.ownership) onChange(outcome.ownership);
+        if (outcome.error) message.error(outcome.error);
         return;
       }
-      if (!res.ok || !json.data) {
-        message.error(`${json.error ?? '記錄失敗'}。請稍後再按一次。`);
+      if (outcome.kind === 'failed') {
+        message.error(outcome.message);
         return;
       }
       setStale(false);
       setObjected(decision === 'object');
-      onChange(json.data);
-    } catch {
-      message.error('網路發生問題。請檢查連線後再按一次。');
+      onChange(outcome.ownership);
     } finally {
       setBusy(null);
     }
@@ -244,41 +202,29 @@ function TranscriptForm({ ownership, onSubmitted, buttonClassName }: { ownership
       form.setFields([{ name: 'file', errors: ['請選擇謄本檔案'] }]);
       return;
     }
-    const body = new FormData();
-    body.set('file', file);
-    body.set('claimed_owner', values.claimedOwner);
-    body.set('acquired_at', values.acquiredAt.format('YYYY-MM-DD'));
-    body.set('has_trust', values.hasTrust ? 'true' : 'false');
-    if (values.hasTrust) {
-      for (const field of TRUST_FIELD_ORDER) body.set(TRUST_FORM_KEYS[field], values[TRUST_FORM_NAMES[field]] ?? '');
-    }
+    const body = buildTranscriptBody({
+      file,
+      claimedOwner: values.claimedOwner,
+      acquiredAt: values.acquiredAt.format('YYYY-MM-DD'),
+      hasTrust: Boolean(values.hasTrust),
+      trust: Object.fromEntries(TRUST_FIELD_ORDER.map((field) => [field, values[TRUST_FORM_NAMES[field]] ?? ''])),
+    });
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/properties/${encodeURIComponent(ownership.property_id)}/ownership`, { method: 'POST', body });
-      const json = (await res.json().catch(() => ({}))) as { data?: { message?: string } } & ApiError;
-      if (res.ok) {
-        message.success(json.data?.message ?? AWAITING_REVIEW_MESSAGE);
+      const outcome = await postTranscript(ownership.property_id, body);
+      if (outcome.kind === 'ok') {
+        message.success(outcome.message);
         form.resetFields();
         onSubmitted();
         return;
       }
-      if (json.code === 'trust_incomplete' && json.missing) {
-        form.setFields(json.missing.map((f) => ({ name: TRUST_FORM_NAMES[f], errors: [`請填${TRUST_FIELD_LABELS[f]}`] })));
+      if (outcome.kind === 'field_errors') {
+        form.setFields((Object.entries(outcome.errors) as Array<[keyof TranscriptFormValues, string]>).map(([name, error]) => ({ name, errors: [error] })));
         return;
       }
-      if (json.field === 'claimedOwner' || json.field === 'acquiredAt' || json.field === 'file') {
-        form.setFields([{ name: json.field, errors: [json.error ?? '欄位有誤，請修正後再送出'] }]);
-        return;
-      }
-      if (res.status === 409 || json.code === 'consent_required') {
-        // 狀態已經變了（例如別的視窗已送出）：更新畫面，讓使用者看到最新狀態
-        message.error(`${json.error ?? '目前不能送出謄本'}。畫面已更新為最新狀態。`);
-        onSubmitted();
-        return;
-      }
-      message.error(`${json.error ?? '送出失敗'}。請檢查欄位後再送出一次。`);
-    } catch {
-      message.error('網路發生問題。請檢查連線後再送出一次。');
+      message.error(outcome.message);
+      // 狀態已經變了（例如別的視窗已送出）：更新畫面，讓使用者看到最新狀態
+      if (outcome.kind === 'changed') onSubmitted();
     } finally {
       setSubmitting(false);
     }

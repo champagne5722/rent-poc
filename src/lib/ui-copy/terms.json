@@ -2849,6 +2849,1431 @@
         "type": "generic",
         "reason": "代辦確認頁在網路中斷時的後備訊息（proxy-confirm/texts.ts 的 NETWORK_FAILED_MESSAGE）。"
       }
+    },
+    {
+      "text": "業者名稱",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "PRACTICE_LABELS"
+      }
+    },
+    {
+      "text": "統編",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "PRACTICE_LABELS"
+      }
+    },
+    {
+      "text": "已驗證的業別",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "PRACTICE_LABELS"
+      }
+    },
+    {
+      "text": "申請的種類",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "PRACTICE_LABELS"
+      }
+    },
+    {
+      "text": "委託管理申請",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/messages.ts",
+        "symbol": "KIND_LABEL"
+      }
+    },
+    {
+      "text": "業者提供了這個連結。登入後，你能確認申請內容，並選擇要交出的租賃單位。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "登入並繼續",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "用 email 收驗證碼登入。第一次使用的人，登入後會建立屋主帳號。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "這個帳號屬於業者或其他類型的組織，不能以屋主身分開啟申請連結。請改用屋主的帳號登入",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/messages.ts",
+        "symbol": "NOT_OWNER_ORG_MESSAGE"
+      }
+    },
+    {
+      "text": "登出，改用屋主帳號",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "正在開啟申請",
+      "kind": "aria",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "你已用 email 驗證登入。第一次使用，請先建立屋主帳號，再確認這份申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "屋主名稱",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "填你的姓名，或持有物件的名稱。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "建立屋主帳號並繼續",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "待屋主確認",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "mandateRequest"
+      }
+    },
+    {
+      "text": "申請的步驟",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "SECTION_TEXT"
+      }
+    },
+    {
+      "text": "登錄物件並交謄本",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "OWNER_STEP_TITLES"
+      }
+    },
+    {
+      "text": "進行中",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "STEP_STATE_TEXT"
+      }
+    },
+    {
+      "text": "先確認業者代填的資料，再上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "平台核對",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "OWNER_STEP_TITLES"
+      }
+    },
+    {
+      "text": "尚未開始",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "STEP_STATE_TEXT"
+      }
+    },
+    {
+      "text": "送出申請",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "業者代填的物件資料",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "SECTION_TEXT"
+      }
+    },
+    {
+      "text": "物件名稱",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "draftRows"
+      }
+    },
+    {
+      "text": "地址",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "draftRows"
+      }
+    },
+    {
+      "text": "型態",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "draftRows"
+      }
+    },
+    {
+      "text": "坪數",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "draftRows"
+      }
+    },
+    {
+      "text": "預設租金",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "draftRows"
+      }
+    },
+    {
+      "text": "備註",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "draftRows"
+      }
+    },
+    {
+      "text": "確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "DRAFT_NOTE"
+      }
+    },
+    {
+      "text": "業者沒有代傳謄本。你仍能先決定是否同意，之後上傳謄本時會用到。你不同意時，仍能確認資料。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "同意並確認資料",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "不同意，仍確認資料",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "選擇要交出的租賃單位",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "SECTION_TEXT"
+      }
+    },
+    {
+      "text": "只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "UNIT_PICK_NOTE"
+      }
+    },
+    {
+      "text": "你還沒確認業者代填的資料。直接送出時，代填的資料會被刪除，不會登錄。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "請先確認資料並上傳謄本。平台核對通過後，才能送出申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "submitBlockedText"
+      }
+    },
+    {
+      "text": "已選 {n} 個租賃單位",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "pickedCountText"
+      }
+    },
+    {
+      "text": "結束後，業者會收到通知。申請不能恢復，需要時請向業者索取新的連結。你不需要填原因。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "OWNER_END_CONFIRM_TEXT"
+      }
+    },
+    {
+      "text": "申請已送出",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "SUBMITTED_TEXT"
+      }
+    },
+    {
+      "text": "申請已收回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "WITHDRAWN_TEXT"
+      }
+    },
+    {
+      "text": "申請已結束",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "ENDED_TEXT"
+      }
+    },
+    {
+      "text": "個資告知的內容已更新。請閱讀新的內容後再回答。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/labels/consent-notice-labels.ts",
+        "symbol": "NOTICE_STALE_TEXT"
+      }
+    },
+    {
+      "text": "業者代傳的謄本已轉成你的謄本，送平台核對。核對完成後，會用站內通知告訴你。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "TRANSCRIPT_OUTCOME_TEXT"
+      }
+    },
+    {
+      "text": "業者代傳的謄本沒有轉入。需要核對時，請自己上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "TRANSCRIPT_OUTCOME_TEXT"
+      }
+    },
+    {
+      "text": "你選了不同意，謄本不會轉給平台。需要核對時，請自己上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "TRANSCRIPT_OUTCOME_TEXT"
+      }
+    },
+    {
+      "text": "網路發生問題。請檢查連線後再按一次。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "NOTICE_SAVE_FAILED_TEXT"
+      }
+    },
+    {
+      "text": "登入已失效，請重新登入",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "symbol": "CLAIM_EXPIRED_TEXT"
+      }
+    },
+    {
+      "text": "綁定失敗，請稍後再試",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "symbol": "CLAIM_FAILED_TEXT"
+      }
+    },
+    {
+      "text": "網路發生問題，請檢查連線後再試",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "symbol": "CLAIM_NETWORK_TEXT"
+      }
+    },
+    {
+      "text": "請選擇謄本檔案",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "transcriptFileError"
+      }
+    },
+    {
+      "text": "謄本必須是 PDF、PNG 或 JPG。請換一個檔案",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "transcriptFileError"
+      }
+    },
+    {
+      "text": "請填你主張的所有權人",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "claimedOwnerError"
+      }
+    },
+    {
+      "text": "請填謄本的取得時間",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "acquiredAtError"
+      }
+    },
+    {
+      "text": "謄本的取得時間不得晚於現在",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "acquiredAtError"
+      }
+    },
+    {
+      "text": "請填{title}",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "trustFieldError"
+      }
+    },
+    {
+      "text": "{title}不得超過 {n} 字",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "trustFieldError"
+      }
+    },
+    {
+      "text": "所有權人不得超過 {n} 字",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "claimedOwnerError"
+      }
+    },
+    {
+      "text": "{any}。請檢查欄位後再送出一次。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "interpretTranscriptResponse"
+      }
+    },
+    {
+      "text": "{any}。畫面已更新為最新狀態。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "interpretTranscriptResponse"
+      }
+    },
+    {
+      "text": "{any}。請稍後再按一次。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/transcript-client.ts",
+        "symbol": "interpretConsentResponse"
+      }
+    },
+    {
+      "text": "表態失敗。請稍後再按一次。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "noticeFailureText"
+      }
+    },
+    {
+      "text": "業者代傳了這個物件的謄本。你同意後，平台才把謄本轉成你的謄本送核對。你不同意時，仍能確認資料，核對時要自己上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "你還沒有登錄的租賃單位。確認上面的代填資料後，登錄申請會出現在這裡。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "你還沒有登錄的租賃單位。請先登錄物件，再回到這份申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "前往物件列表",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "資料已確認。請上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "謄本",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "SECTION_TEXT"
+      }
+    },
+    {
+      "text": "上傳第二類謄本，平台核對後，物件才會成立。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "TRANSCRIPT_NOTE"
+      }
+    },
+    {
+      "text": "正在讀取謄本的狀態",
+      "kind": "aria",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "租賃單位",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "REQUEST_LABELS"
+      }
+    },
+    {
+      "text": "還沒交謄本。請先上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "UNIT_STATE_REASON"
+      }
+    },
+    {
+      "text": "前往登錄申請",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "請先上傳謄本。平台核對通過後，才能送出申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "submitBlockedText"
+      }
+    },
+    {
+      "text": "已完成",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "STEP_STATE_TEXT"
+      }
+    },
+    {
+      "text": "謄本已送出。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "平台核對中。核對的目標時間是 {n} 個工作日。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "核對通過後，才能送出申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "WAIT_SUBMIT_NOTE"
+      }
+    },
+    {
+      "text": "平台核對中，通過後才能選。核對的目標時間是 {n} 個工作日。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "UNIT_STATE_REASON"
+      }
+    },
+    {
+      "text": "平台核對通過後，才能送出申請。核對的目標時間是 {n} 個工作日。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "submitBlockedText"
+      }
+    },
+    {
+      "text": "需要處理",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "STEP_STATE_TEXT"
+      }
+    },
+    {
+      "text": "核對沒通過。請修正後重新送出謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "核對沒通過。請修正後重新送出謄本。核對通過後，才能送出申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "submitBlockedText"
+      }
+    },
+    {
+      "text": "核對通過，物件已成立。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "選租賃單位，再送出申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "送出申請前，請先閱讀這份告知，並選擇同意或不同意。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "NOTICE_SECTION_HINT"
+      }
+    },
+    {
+      "text": "同意",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "NOTICE_AGREE_LABEL"
+      }
+    },
+    {
+      "text": "不同意",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "NOTICE_OBJECT_LABEL"
+      }
+    },
+    {
+      "text": "送出申請前，請先閱讀並同意「申請送出者資料告知」",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/messages.ts",
+        "symbol": "PRINCIPAL_NOTICE_REQUIRED_MESSAGE"
+      }
+    },
+    {
+      "text": "你已同意這份告知。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "NOTICE_AGREED_TEXT"
+      }
+    },
+    {
+      "text": "你的身分只能查看，不能對這份告知表態。請由組織的管理員或成員閱讀並同意後再送出。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "NOTICE_VIEWER_TEXT"
+      }
+    },
+    {
+      "text": "待業者接受",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "mandateRequest"
+      }
+    },
+    {
+      "text": "申請已送出。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "STEP_NOTES"
+      }
+    },
+    {
+      "text": "送出時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "REQUEST_LABELS"
+      }
+    },
+    {
+      "text": "業者回覆的期限",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "REQUEST_LABELS"
+      }
+    },
+    {
+      "text": "業者接受前，你能收回申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "收回申請",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "查看申請詳情",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "這份申請送出時，系統沒有記錄你同意這份告知。同意後，業者才能讀到你的姓名與 email，擬定契約。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "BACKFILL_NOTE"
+      },
+      "keepsAvoided": {
+        "words": [
+          "契約"
+        ],
+        "reason": "申請送出者資料告知的補同意說明，含隱私效果，屋主連結頁換成官方元件時文字不改（#1538），原文在 src/lib/mandate-requests/principal-notice.ts。"
+      }
+    },
+    {
+      "text": "請由送出申請的人同意這份告知。同意後，業者才能讀到送出者的姓名與 email，擬定契約。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "BACKFILL_NOT_SUBMITTER_TEXT"
+      },
+      "keepsAvoided": {
+        "words": [
+          "契約"
+        ],
+        "reason": "申請送出者資料告知的補同意說明，含隱私效果，屋主連結頁換成官方元件時文字不改（#1538），原文在 src/lib/mandate-requests/principal-notice.ts。"
+      }
+    },
+    {
+      "text": "你的身分只能查看，不能對這份告知表態。請由送出申請的人同意。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/principal-notice.ts",
+        "symbol": "BACKFILL_VIEWER_TEXT"
+      }
+    },
+    {
+      "text": "已接受",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "mandateRequest"
+      }
+    },
+    {
+      "text": "接受時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "REQUEST_LABELS"
+      }
+    },
+    {
+      "text": "結束申請",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "未接受",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "mandateRequest"
+      }
+    },
+    {
+      "text": "未接受時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "REQUEST_LABELS"
+      }
+    },
+    {
+      "text": "已收回",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "mandateRequest"
+      }
+    },
+    {
+      "text": "收回時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "REQUEST_LABELS"
+      }
+    },
+    {
+      "text": "已結束",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "mandateRequest"
+      }
+    },
+    {
+      "text": "結束時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "REQUEST_LABELS"
+      }
+    },
+    {
+      "text": "{datetime}，業者已結束申請",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "endedAtText"
+      }
+    },
+    {
+      "text": "{datetime}，你已結束申請",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-texts.ts",
+        "symbol": "endedAtText"
+      }
+    },
+    {
+      "text": "申請連結已過期",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "linkExpiredText"
+      }
+    },
+    {
+      "text": "你登錄的物件與登錄申請都還在。請向業者再要一個新的連結。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "linkExpiredText"
+      }
+    },
+    {
+      "text": "請向業者再要一個新的連結。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "linkExpiredText"
+      }
+    },
+    {
+      "text": "申請連結",
+      "kind": "page",
+      "source": {
+        "type": "code",
+        "file": "src/app/request/[code]/page.tsx",
+        "symbol": "metadata"
+      }
+    },
+    {
+      "text": "請填屋主名稱",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "前往選擇身分",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "LINK_TEXT"
+      }
+    },
+    {
+      "text": "已確認，登錄申請已建立在你的帳號",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "你已登錄過同一個建號，已使用既有的物件。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "收回這份申請？",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "收回後，業者會收到通知。這份申請不能恢復，需要時請向業者索取新的連結。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "結束這份申請？",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "先不要",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "FLOW_TEXT"
+      }
+    },
+    {
+      "text": "謄本的狀態讀取失敗。請重新整理頁面。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "出租權源文件",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "個資告知",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "上傳謄本",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "修正後重新送出",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "同意並繼續",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "你選了不同意，所以不能上傳謄本。想上傳時，請再按「同意並繼續」。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "同意個資告知後，才能上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "謄本檔案",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "上傳第二類謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "你主張的所有權人",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "填物件的所有權人姓名。平台會與謄本上的登記名義人比對。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "謄本取得時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "謄本顯示信託登記",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "謄本顯示信託登記時，必須補上下列四項資料。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "登記所有權人",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "信託關係人",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "信託登記狀態",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "出租權限條款",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "收回失敗",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "symbol": "WITHDRAW_FAILED_TEXT"
+      }
+    },
+    {
+      "text": "結束失敗",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "symbol": "END_FAILED_TEXT"
+      }
+    },
+    {
+      "text": "申請的狀態已改變",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "STATE_CHANGED_TEXT"
+      }
+    },
+    {
+      "text": "送出謄本",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "重新送出謄本",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "文件核對未通過",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "請依訊息修正，再重新送出謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "已核對",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "平台核對完成後，會用站內通知告訴你結果。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "這個物件還沒有建號。請先補建號，再上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "這份登錄申請還沒有建號。請先補建號，再上傳謄本。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "核對時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
+    },
+    {
+      "text": "謄本登記名義人（已遮罩）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/mandate-requests/official/texts.ts",
+        "symbol": "TRANSCRIPT_TEXT"
+      }
     }
   ],
   "exceptions": [
@@ -3209,6 +4634,20 @@
         "avoid:契約"
       ],
       "reason": "代辦申請補填頁的說明（texts.ts 的 contactPageIntro）。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "你還沒有登錄的租賃單位。確認上面的代填資料後，登錄申請會出現在這裡。",
+      "rules": [
+        "will-appear-here"
+      ],
+      "reason": "屋主連結頁換成官方元件時畫面文字不改（#1538，ADR-0121 決議 3）。這句是空狀態，告訴屋主確認代填資料後去哪裡看登錄申請。"
+    },
+    {
+      "text": "出租權限條款",
+      "rules": [
+        "avoid:條款"
+      ],
+      "reason": "「出租權限條款」是謄本信託登記的欄位名稱，指信託契約裡約定受託人能不能出租的條文（來源：src/lib/ownership/forms.ts 的 TRUST_FIELD_LABELS，物件頁的舊區塊同名）。不是 GLOSSARY.md「告知」的 _Avoid_ 詞所指的告知條款。"
     }
   ]
 }

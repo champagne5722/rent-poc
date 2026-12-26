@@ -102,9 +102,10 @@ test('業者產生連結，屋主登入並送出，業者看到通知與租賃�
   expect(await anon.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await shot(anon, '3-連結頁-登入前-375');
 
-  // 業者的帳號開自己的連結：固定訊息，不能以屋主身分綁定
+  // 業者的帳號開自己的連結：不能以屋主身分綁定
   await pp.goto(linkPath);
-  await expect(pp.getByText(/不能以屋主身分開啟申請連結/)).toBeVisible();
+  // 業者綁定自己的連結得到 404，畫面是固定的無效連結畫面
+  await expect(pp.getByText(INVALID_MESSAGE)).toBeVisible();
   await expect(pp.getByRole('button', { name: '送出申請' })).toHaveCount(0);
 
   // 屋主：已有組織與一個租賃單位，用手機的寬度開連結
@@ -254,12 +255,12 @@ test('代填物件資料：屋主第一次登入，確認代填資料並同意�
   await expect(owner.getByRole('button', { name: '同意並確認資料' })).toBeVisible();
   await expect(owner.getByRole('button', { name: '不同意，仍確認資料' })).toBeVisible();
   // 確認前沒有可選的租賃單位
-  await expect(owner.getByText('確認上面的代填資料後，物件會出現在這裡')).toBeVisible();
+  await expect(owner.getByText('確認上面的代填資料後，登錄申請會出現在這裡。')).toBeVisible();
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await shot(owner, '5-屋主-確認頁-代填與個資告知');
 
   await owner.getByRole('button', { name: '同意並確認資料' }).click();
-  await expect(owner.getByText('已確認，這個物件已登錄在你的帳號')).toBeVisible();
+  await expect(owner.getByText('已確認，登錄申請已建立在你的帳號')).toBeVisible();
   await expect(owner.getByText('業者代傳的謄本已轉成你的謄本')).toBeVisible();
   const unit = owner.getByRole('checkbox', { name: new RegExp(draftName) });
   await expect(unit).toBeChecked();

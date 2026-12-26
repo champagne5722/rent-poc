@@ -1,46 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, App as AntApp, Button, Checkbox, Descriptions, Flex, Typography } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
 import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
-import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
+import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import { ownerCaseHref, REQUEST_CASE_LINK_LABEL } from '@/lib/owner-overview-messages';
-import { PROPERTY_NOT_ESTABLISHED_MESSAGE } from '@/lib/mandate-requests/messages';
-import {
-  backfillView,
-  principalNoticeRequired,
-  submitNoticePhase,
-  type SubmitNoticePhase,
-} from '@/lib/mandate-requests/principal-notice';
-import {
-  canPickUnit,
-  linkExpiredText,
-  ownerEffectiveStep,
-  ownerRequestScreen,
-  ownerSteps,
-  ownerSubmitState,
-  propertyIdOfUnit,
-  showsOwnerSteps,
-  showsTranscriptStep,
-  unitChoices,
-  type UnitChoice,
-} from '@/lib/mandate-requests/owner-steps';
+import { backfillView } from '@/lib/mandate-requests/principal-notice';
+import { DRAFT_NOTE, UNIT_PICK_NOTE } from '@/lib/mandate-requests/owner-flow-texts';
+import { TRANSCRIPT_OUTCOME_TEXT } from '@/lib/mandate-requests/owner-flow-texts';
+import { canPickUnit, linkExpiredText, type UnitChoice } from '@/lib/mandate-requests/owner-steps';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
-import {
-  canEndRequest,
-  decisionErrorReloads,
-  decisionErrorText,
-  draftBuildingNo,
-  licenseKindTitles,
-  ownerCanWithdraw,
-  ownerClosedByText,
-  OWNER_END_CONFIRM_TEXT,
-} from '@/lib/mandate-requests/view';
-import type { MandateRequestDraft, OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
+import { canEndRequest, draftRows, licenseKindTitles, ownerCanWithdraw, ownerClosedByText, OWNER_END_CONFIRM_TEXT } from '@/lib/mandate-requests/view';
+import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
+import { useOwnerRequestFlow } from './flow/useOwnerRequestFlow';
 import OwnerRequestSteps from './OwnerRequestSteps';
 import PrincipalNoticeBlock, { BackfillNotice, type PrincipalNoticeBlockProps } from './PrincipalNoticeBlock';
 import OwnerTranscriptStep from './OwnerTranscriptStep';
@@ -73,51 +48,6 @@ export interface OwnerRequestFlowProps {
   caseId?: string | null;
   /** 告知的初始狀態，給伺服器端渲染與測試。沒有時，掛載後自己讀。 */
   initialNotice?: PrincipalNoticeBlockProps['initial'];
-}
-
-interface ApiError {
-  error?: string;
-  code?: string;
-}
-
-type TranscriptOutcome = 'forwarded' | 'not_forwarded' | 'declined' | 'none';
-
-interface ConfirmedInfo {
-  existing: boolean;
-  transcript: TranscriptOutcome;
-}
-
-const TRANSCRIPT_OUTCOME_TEXT: Record<TranscriptOutcome, string | null> = {
-  forwarded: '業者代傳的謄本已轉成你的謄本，送平台核對。核對完成後，會用站內通知告訴你。',
-  not_forwarded: '業者代傳的謄本沒有轉入。需要核對時，請自己上傳謄本。',
-  declined: '你選了不同意，謄本不會轉給平台。需要核對時，請自己上傳謄本。',
-  none: null,
-};
-
-/** 屋主的租賃單位選單與狀態。讀不到時回 null，選單維持目前的內容，使用者重新整理頁面即可。 */
-async function fetchUnitOptions(): Promise<OwnerUnitOptions | null> {
-  try {
-    const res = await fetch('/api/mandate-requests/unit-options');
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data?: OwnerUnitOptions };
-    return json.data ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function draftItems(draft: MandateRequestDraft) {
-  const building = draftBuildingNo(draft);
-  const items: Array<{ key: string; label: string; children: string }> = [
-    { key: 'name', label: '物件名稱', children: draft.name },
-    { key: 'address', label: '地址', children: draft.address },
-  ];
-  if (building) items.push({ key: 'building', label: '建號', children: building });
-  if (draft.type) items.push({ key: 'type', label: '型態', children: draft.type });
-  if (draft.size != null) items.push({ key: 'size', label: '坪數', children: `${draft.size} 坪` });
-  if (draft.default_rent != null) items.push({ key: 'rent', label: '預設租金', children: `${draft.default_rent.toLocaleString('zh-TW')} 元/月` });
-  if (draft.note) items.push({ key: 'note', label: '備註', children: draft.note });
-  return items;
 }
 
 function UnitRow({ choice, checked, disabled, onChange }: { choice: UnitChoice; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
@@ -166,12 +96,6 @@ function UnitRow({ choice, checked, disabled, onChange }: { choice: UnitChoice; 
   );
 }
 
-/** 代填資料的登錄效力。含法律效果，原文不改。 */
-const DRAFT_NOTE = '確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。';
-
-/** 選租賃單位的資格與可見性。含隱私，原文不改。 */
-const UNIT_PICK_NOTE = '只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。';
-
 // antd 的 message 與 modal 要在 App 底下才能用，各元件自己包一層（同 PropertyList、ContractList）
 export default function OwnerRequestFlow(props: OwnerRequestFlowProps) {
   return (
@@ -184,155 +108,16 @@ export default function OwnerRequestFlow(props: OwnerRequestFlowProps) {
 function OwnerRequestFlowBody({ request, options, onChange, showPractice = true, canEnd = true, canConsent = true, caseId = null, initialNotice }: OwnerRequestFlowProps) {
   const { message, modal } = AntApp.useApp();
   const router = useRouter();
-  // 自己讀到的選單記著它是對照哪一份 props 讀的。父層重新載入、傳進新的 options 後，改用新的
-  const [fetched, setFetched] = useState<{ source: OwnerUnitOptions | null; value: OwnerUnitOptions } | null>(null);
-  const [picked, setPicked] = useState<string[]>(() => (request.confirmed_unit_id ? [request.confirmed_unit_id] : []));
-  const [confirming, setConfirming] = useState<'agree' | 'decline' | null>(null);
-  const [confirmed, setConfirmed] = useState<ConfirmedInfo | null>(null);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [withdrawing, setWithdrawing] = useState(false);
-  const [ending, setEnding] = useState(false);
-  const [noticePhase, setNoticePhase] = useState<SubmitNoticePhase>(() =>
-    submitNoticePhase({ canConsent, state: initialNotice?.state ?? null, loadFailed: false, answer: initialNotice?.answer ?? 'none' }),
-  );
-  // 加一就讓告知區塊重新讀告知狀態（送出得到 409 時）
-  const [noticeReload, setNoticeReload] = useState(0);
-
-  const loadOptions = useCallback(async () => {
-    const next = await fetchUnitOptions();
-    if (next) setFetched({ source: options, value: next });
-  }, [options]);
-
-  // 父層沒給選單時（登入前連結頁綁定之後），自己讀一次
-  useEffect(() => {
-    if (options !== null) return;
-    let cancelled = false;
-    void fetchUnitOptions().then((next) => {
-      if (!cancelled && next) setFetched({ source: null, value: next });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [options]);
-
-  const current = fetched && fetched.source === options ? fetched.value : options;
-  const states = current?.states ?? null;
-  const choices = useMemo(() => (current ? unitChoices(current.groups, current.states) : []), [current]);
-  const optionsLoading = current === null;
-  const step = ownerEffectiveStep(request, states);
-  const stepsView = showsOwnerSteps(request.status) ? ownerSteps(request, states) : null;
-  const pickableIds = useMemo(() => new Set(choices.filter(canPickUnit).map((choice) => choice.unitId)), [choices]);
-  // 只有能送出的租賃單位算已選。選單重新載入後，不能選的單位自動退出
-  const pickedUnits = picked.filter((id) => pickableIds.has(id));
-  const screen = ownerRequestScreen(request.status);
-  const hasDraft = request.draft !== null;
-  const draftConfirmed = request.confirmed_unit_id !== null || confirmed !== null;
-  const transcriptPropertyId = current ? propertyIdOfUnit(current.groups, request.confirmed_unit_id) : null;
-  const showTranscript = showsTranscriptStep({ status: request.status, step, propertyId: transcriptPropertyId });
-
-  const refreshRequest = async () => {
-    const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}`);
-    if (!res.ok) return;
-    const json = (await res.json()) as { data?: OwnerMandateRequest };
-    if (json.data) onChange(json.data);
-  };
-
-  const reloadAll = () => Promise.all([loadOptions(), refreshRequest()]);
-
-  const confirmDraft = async (consent: 'agree' | 'decline') => {
-    // 送出的版本是畫面顯示的那份告知的版本（MIL-262）。沒有告知版本時不送
-    const version = request.consent_notice?.version;
-    if (!hasNoticeVersion(version)) return;
-    setConfirming(consent);
-    setConfirmError(null);
-    try {
-      const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}/confirm-draft`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ consent, version }),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: { rental_unit_id?: string; existing?: boolean; already_confirmed?: boolean; transcript?: TranscriptOutcome };
-      } & ApiError;
-      if (isNoticeStale(res.status, json)) {
-        // 告知已更新：重新讀申請，畫面換成新的告知，再顯示固定文字。不自動重送
-        await refreshRequest();
-        setConfirmError(NOTICE_STALE_TEXT);
-        return;
-      }
-      if (!res.ok || !json.data) {
-        setConfirmError(`${json.error ?? '確認失敗'}。請稍後再按一次。`);
-        return;
-      }
-      const unitId = json.data.rental_unit_id;
-      if (unitId) setPicked((previous) => (previous.includes(unitId) ? previous : [...previous, unitId]));
-      setConfirmed({ existing: json.data.existing === true, transcript: json.data.transcript ?? 'none' });
-      await reloadAll();
-    } catch (error) {
-      console.error('申請操作失敗', error);
-      setConfirmError('網路發生問題。請檢查連線後再按一次。');
-    } finally {
-      setConfirming(null);
-    }
-  };
-
-  const submit = async () => {
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}/submit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ unit_ids: pickedUnits }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { data?: OwnerMandateRequest } & ApiError;
-      if (!res.ok || !json.data) {
-        if (principalNoticeRequired(json.code)) {
-          // 別的視窗改過告知的同意：顯示伺服端的固定訊息，重新讀告知狀態並顯示告知區塊
-          setSubmitError(`${json.error ?? '送出失敗'}。`);
-          setNoticeReload((key) => key + 1);
-          return;
-        }
-        if (json.code === 'property_not_established') {
-          // 物件還沒成立（例如核對在別的視窗被撤銷）：顯示固定訊息，重讀進度與選單，已選的單位清掉
-          setSubmitError(`${json.error ?? PROPERTY_NOT_ESTABLISHED_MESSAGE}。`);
-          setPicked([]);
-          await reloadAll();
-          return;
-        }
-        setSubmitError(`${json.error ?? '送出失敗'}。`);
-        return;
-      }
-      message.success('申請已送出');
-      onChange(json.data);
-    } catch (error) {
-      console.error('申請操作失敗', error);
-      setSubmitError('網路發生問題。請檢查連線後再按一次。');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const withdraw = async () => {
-    setWithdrawing(true);
-    try {
-      const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}/withdraw`, { method: 'POST' });
-      const json = (await res.json().catch(() => ({}))) as { data?: OwnerMandateRequest } & ApiError;
-      if (!res.ok || !json.data) {
-        message.error(`${json.error ?? '收回失敗'}。`);
-        return;
-      }
-      message.success('申請已收回');
-      onChange(json.data);
-    } catch (error) {
-      console.error('申請操作失敗', error);
-      message.error('網路發生問題。請檢查連線後再按一次。');
-    } finally {
-      setWithdrawing(false);
-    }
-  };
+  // 狀態與動作在 flow/useOwnerRequestFlow.ts，屋主連結頁的官方版畫面共用同一份；這裡只負責 antd 的畫面與提示
+  const flow = useOwnerRequestFlow({ request, options, onChange, canConsent, initialNotice, notify: message });
+  const {
+    choices, optionsLoading, stepsView, screen, hasDraft, draftConfirmed, waitingForDraft, transcriptPropertyId, showTranscript, step, pickedUnits, togglePicked,
+    confirming, confirmed, confirmError, submitting, submitError, submitState, withdrawing, ending, noticeReload, setNoticePhase, refreshRequest, reloadAll,
+  } = flow;
+  const confirmDraft = flow.confirmDraft;
+  const submit = flow.submit;
+  const withdraw = flow.withdraw;
+  const end = flow.end;
 
   const askWithdraw = () => {
     modal.confirm({
@@ -343,26 +128,6 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       cancelText: '先不要',
       onOk: () => withdraw(),
     });
-  };
-
-  const end = async () => {
-    setEnding(true);
-    try {
-      const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}/end`, { method: 'POST' });
-      const json = (await res.json().catch(() => ({}))) as { data?: OwnerMandateRequest } & ApiError;
-      if (!res.ok || !json.data) {
-        message.error(decisionErrorText(json.code, json.error, '結束失敗'));
-        if (decisionErrorReloads(json.code)) await refreshRequest();
-        return;
-      }
-      message.success('申請已結束');
-      onChange(json.data);
-    } catch (error) {
-      console.error('申請操作失敗', error);
-      message.error('網路發生問題。請檢查連線後再按一次。');
-    } finally {
-      setEnding(false);
-    }
   };
 
   const askEnd = () => {
@@ -469,7 +234,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
   const draftSection =
     hasDraft && draft ? (
       <SettingsSection title="業者代填的物件資料">
-        <Descriptions size="small" column={1} items={draftItems(draft)} />
+        <Descriptions size="small" column={1} items={draftRows(draft).map((row) => ({ key: row.key, label: row.label, children: row.value }))} />
         <CardNote>{DRAFT_NOTE}</CardNote>
         {draftConfirmed ? (
           <Alert
@@ -510,9 +275,6 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       </SettingsSection>
     ) : null;
 
-  const waitingForDraft = hasDraft && !draftConfirmed;
-  const submitState = ownerSubmitState({ step, pickedCount: pickedUnits.length, noticePhase });
-
   return (
     <Flex vertical gap="large">
       {stepsView && <OwnerRequestSteps view={stepsView} />}
@@ -540,7 +302,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
                 choice={choice}
                 checked={pickedUnits.includes(choice.unitId)}
                 disabled={submitting}
-                onChange={(checked) => setPicked((previous) => (checked ? [...previous, choice.unitId] : previous.filter((id) => id !== choice.unitId)))}
+                onChange={(checked) => togglePicked(choice.unitId, checked)}
               />
             ))}
           </Flex>

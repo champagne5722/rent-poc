@@ -23,7 +23,7 @@ export const TOUCH_TARGET = 'min-h-11';
 export const WRAP = 'min-w-0 break-words';
 
 /** 摘要資料列：窄螢幕標籤在上、值在下，寬螢幕並排。三個公開連結頁共用。 */
-export function OfficialRows({ rows }: { rows: { key: string; label: string; value: string }[] }) {
+export function OfficialRows({ rows }: { rows: { key: string; label: string; value: ReactNode }[] }) {
   return (
     <dl className="flex flex-col rounded-xl border text-sm">
       {rows.map((row) => (

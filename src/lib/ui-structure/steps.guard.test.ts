@@ -23,6 +23,13 @@ const STEP_SITES: readonly StepSite[] = [
     labels: Object.values(OWNER_STEP_TITLES),
     note: 'OWNER_STEP_TITLES（屋主的申請步驟）',
   },
+  {
+    // 屋主申請連結頁的官方版（#1538）：步驟畫成有順序的清單，沒有 <Steps>
+    file: 'src/components/mandate-requests/official/bits.tsx',
+    labels: Object.values(OWNER_STEP_TITLES),
+    note: 'OWNER_STEP_TITLES（屋主連結頁的官方版步驟清單）',
+    asList: true,
+  },
 ];
 
 describe('K17 步驟條', () => {

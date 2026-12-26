@@ -100,7 +100,7 @@ export const ROUTE_REGISTRY = [
   { route: '/confirm/[code]', page: 'src/app/confirm/[code]/page.tsx', mains: [], template: 'n/a', status: 'migrated', kind: '其他', reason: NO_SHELL_PUBLIC },
   { route: '/proxy-confirm/[code]', page: 'src/app/proxy-confirm/[code]/page.tsx', mains: [], template: 'n/a', status: 'migrated', kind: '其他', reason: NO_SHELL_PUBLIC },
   { route: '/sublease-consent/[code]', page: 'src/app/sublease-consent/[code]/page.tsx', mains: [], template: 'n/a', status: 'migrated', kind: '其他', reason: NO_SHELL_PUBLIC },
-  { route: '/request/[code]', page: 'src/app/request/[code]/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
+  { route: '/request/[code]', page: 'src/app/request/[code]/page.tsx', mains: [], template: 'n/a', status: 'migrated', kind: '其他', reason: NO_SHELL_PUBLIC },
   // 示範與內部工具
   { route: '/demo/mail', page: 'src/app/demo/mail/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: DEMO },
   { route: '/demo/otp', page: 'src/app/demo/otp/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: DEMO },
@@ -143,7 +143,7 @@ export function templateProblems(entry, readSource) {
  * 待遷移（status 'pending'）頁面數的上限（#1132）。起點是 2026-12-21 的實際數字 40（含 14 個版型 n/a 的頁面）。
  * 只減不增：遷移完一頁就把這個數字降成新的 pending 數，新頁面必須直接用版型（status 'migrated'）。
  */
-export const PENDING_LIMIT = 38;
+export const PENDING_LIMIT = 37;
 
 /**
  * 待遷移的頁面數和上限比對。回傳違規說明；多於上限是新增了待遷移的頁面，少於上限是上限沒有跟著降。

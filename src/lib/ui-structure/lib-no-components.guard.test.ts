@@ -26,6 +26,8 @@ const EXEMPT_DIRS: readonly { dir: string; allow: readonly string[]; reason: str
       // 簽署人的兩個公開連結頁（#1537）：文案檢查要把畫面元件畫出來
       'src/components/paper-confirm/',
       'src/components/proxy-confirm/',
+      // 屋主的申請連結頁（#1538）：文案檢查要把畫面元件畫出來
+      'src/components/mandate-requests/official/',
       // 舊框架的基礎元件：檢查共用版型的文案時要用，刪 src/components/reui/ui/ 時跟著移除（ADR-0121 決議 5）
       'src/components/reui/ui/sheet',
       // 審核台的兩個舊元件：為了檢查文案而匯入，刪審核台的頁時跟著移除
