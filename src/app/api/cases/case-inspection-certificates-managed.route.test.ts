@@ -181,10 +181,10 @@ describe('租賃代管案件：案件已在結算中，點交證明還在簽署�
   }
   const query = <T>(sql: string, values: unknown[]) => withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<T>(sql, values)).rows);
   const setState = (caseId: string, state: string) => query(`UPDATE org.cases SET state = $2, state_version = state_version + 1 WHERE id = $1`, [caseId, state]);
-  async function endMandate(caseId: string): Promise<void> {
+  async function endMandate(caseId: string, state: 'terminated' | 'expired' = 'terminated'): Promise<void> {
     const rows = await query<{ id: string }>(`SELECT prerequisite_case_id AS id FROM org.case_links WHERE case_id = $1 AND kind = 'managed_under'`, [caseId]);
     expect(rows).toHaveLength(1);
-    await setState(rows[0].id, 'terminated');
+    await setState(rows[0].id, state);
   }
   const stateOf = async (id: string) => (await query<{ state: string }>('SELECT state FROM org.inspection_certificates WHERE id = $1', [id]))[0].state;
 
@@ -199,9 +199,12 @@ describe('租賃代管案件：案件已在結算中，點交證明還在簽署�
     expect(await stateOf(id)).toBe('lapsed');
   });
 
-  it('委託終止：簽署進度、簽署連結、模擬簽署與撤回都和案件不存在逐位元相同，證明不變', async () => {
+  it.each([
+    ['終止', 'terminated'],
+    ['到期', 'expired'],
+  ] as const)('委託%s：簽署進度、簽署連結、模擬簽署與撤回都和案件不存在逐位元相同，證明不變', async (_name, ended) => {
     const { seed, id } = await signingInSettling();
-    await endMandate(seed.caseId);
+    await endMandate(seed.caseId, ended);
     asPractice();
     const target = () => certCtx(seed.caseId, seed.recordId, id);
     expect(await snap(await getSigning(jsonReq('GET'), target()))).toEqual(NOT_FOUND);
@@ -209,6 +212,21 @@ describe('租賃代管案件：案件已在結算中，點交證明還在簽署�
     expect(await snap(await postSimulate(jsonReq('POST', { event: 'signed' }), target()))).toEqual(NOT_FOUND);
     expect(await snap(await postVoid(jsonReq('POST'), target()))).toEqual(NOT_FOUND);
     expect(await stateOf(id)).toBe('signing');
+  });
+
+  it.each([
+    ['有效', null, 'lapsed'],
+    ['終止', 'terminated', 'generated'],
+    ['到期', 'expired', 'generated'],
+  ] as const)('已產出、還沒送簽的證明，委託%s時作廢：委託有效才成立，結束後和案件不存在逐位元相同', async (_name, ended, after) => {
+    const seed = await seedManaged(['handover']);
+    const id = await generate(seed);
+    await setState(seed.caseId, 'settling');
+    if (ended) await endMandate(seed.caseId, ended);
+    asPractice();
+    const res = await snap(await postVoid(jsonReq('POST'), certCtx(seed.caseId, seed.recordId, id)));
+    expect(res).toEqual(ended ? NOT_FOUND : { status: 200, body: JSON.stringify({ data: { id, state: 'lapsed' } }) });
+    expect(await stateOf(id)).toBe(after);
   });
 
   it('記錄系統外完成：委託有效時說明案件不在退租中，委託終止後和案件不存在相同', async () => {
