@@ -242,6 +242,9 @@ const TARGETS: Target[] = [
   // 附件二的公開下載頁（#1053）：次承租人用手機開，不必登入，所以量觸控目標
   { name: '轉租同意確認書下載頁', path: (s) => s.consentLinkPath, ...FRONT, waitForText: '下載文件（PDF）' },
   { name: '轉租同意確認書下載頁（連結失效）', path: `/sublease-consent/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
+  // 紙本簽署確認頁與代辦確認頁（#1537）：連結失效的畫面。可處理的畫面造不出連結，原因在 e2e/flows/public-confirm-official.e2e.ts 的檔頭
+  { name: '紙本簽署確認頁（連結失效）', path: `/confirm/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
+  { name: '代辦確認頁（連結失效）', path: `/proxy-confirm/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
 ];
 
 /** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */

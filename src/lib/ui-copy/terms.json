@@ -2215,22 +2215,6 @@
       }
     },
     {
-      "text": "exclamation-circle",
-      "kind": "aria",
-      "source": {
-        "type": "generic",
-        "reason": "antd 的 Alert 圖示自帶的名稱，元件自動產生，不是這個專案寫的字。"
-      }
-    },
-    {
-      "text": "close-circle",
-      "kind": "aria",
-      "source": {
-        "type": "generic",
-        "reason": "antd 的 Alert 圖示自帶的名稱，元件自動產生，不是這個專案寫的字。"
-      }
-    },
-    {
       "text": "第 {n} 頁，共 {n} 頁",
       "kind": "message",
       "source": {
@@ -2831,6 +2815,41 @@
         "avoid:契約"
       ],
       "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "確認契約",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "紙本簽署確認頁的瀏覽器分頁標題（src/app/confirm/[code]/page.tsx）。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "確認代辦申請",
+      "rules": [
+        "avoid:代辦"
+      ],
+      "reason": "代辦申請確認頁的頁面標題與瀏覽器分頁標題（src/components/proxy-confirm/texts.ts、src/app/proxy-confirm/[code]/page.tsx）。「代辦申請」是 MIL-258 起對屋主與業者一直用的名稱。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "代辦申請個資告知",
+      "rules": [
+        "avoid:代辦"
+      ],
+      "reason": "代辦申請確認頁的告知標題（src/components/proxy-confirm/texts.ts）。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "委託管理契約必須記載你的戶籍地址、通訊地址與聯絡電話。{any}看得到你填的這三項，契約會印出這三項。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "代辦申請確認頁的屋主填三項說明（texts.ts 的 contactIntro）。「契約」是屋主讀到的原文。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "{any}請你補填委託管理契約要記載的三項資料。你已經確認過這份申請，這一頁只填這三項。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "代辦申請補填頁的說明（texts.ts 的 contactPageIntro）。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
     }
   ]
 }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseContactView, parseView, type ProxyConfirmView } from './api';
 import { apiData, contactApiData } from './fixtures';
-import type { ScreenState } from './ProxyConfirmScreen';
+import type { ScreenState } from './screen-types';
 import { confirmReducer, contactIssues, initialState, trimmedContact, type ConfirmAction } from './state';
 
 // 代辦申請確認頁的狀態轉移（MIL-258 畫面段乙）。

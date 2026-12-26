@@ -1,5 +1,5 @@
 // 紙本簽署確認頁的畫面文字（#1537）。不含任何元件或樣式，所以現行的畫面（ConfirmScreen，Ant Design）與官方元件的畫面（OfficialConfirmScreen）用同一份。
-// 文字與格式從 ConfirmScreen.tsx 與 PublicScreens.tsx 原樣搬來，一字不改。改任何一句，兩個畫面同時改。
+// 文字與格式從原本的 Ant Design 畫面原樣搬來，一字不改（#1537）。正式頁與展示站的原型用同一份。
 // 公開連結頁三頁共用的外殼文字（連結無法使用、暫時無法開啟、重新整理等）在 src/lib/public-confirm/frame-texts.ts。
 // 用詞：用「確認」，不用「電子簽署」，不宣稱確認有電子簽章的效力（ADR-0032 決議 3）。
 
@@ -35,7 +35,7 @@ export const seatLine = (seatTitle: string) => `你是這份契約的${seatTitle
 export const gateHint = () => `勾選「${ACKNOWLEDGE_LABEL}」後，才能按下按鈕。`;
 /** 再確認一次的提問。 */
 export const reviewPrompt = (answer: ScreenAnswer) => `你要記錄「${answer === 'confirmed' ? CONFIRM_BUTTON_LABEL : DECLINE_BUTTON_LABEL}」嗎？送出後不能更改。`;
-/** 否認原因欄的字數，和現行頁（antd 的 showCount）相同：「0 / 200」。以字數計，不是位元組。 */
+/** 否認原因欄的字數，寫成「0 / 200」。以字數計，不是位元組。 */
 export const reasonCount = (reason: string) => `${Array.from(reason).length} / ${REASON_MAX_LENGTH}`;
 /** 否認原因欄的標籤。 */
 export const reasonLabel = () => `原因（選填，${REASON_MAX_LENGTH} 字以內）`;

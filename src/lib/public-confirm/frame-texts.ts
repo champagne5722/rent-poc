@@ -1,6 +1,6 @@
 // 公開確認頁共用的外殼與固定畫面的字（#1537）。不含任何元件或樣式。
 // 三個公開連結頁共用同一組畫面：紙本簽署的確認頁（/confirm/[code]）、代辦確認頁（/proxy-confirm/[code]）、轉租同意頁（/sublease-consent/[code]）。
-// Ant Design 版（src/components/public-confirm/PublicScreens.tsx）與官方元件版（OfficialScreens.tsx）用同一份，一字不改。
+// 外殼的畫面在 src/components/public-confirm/OfficialScreens.tsx，文字只在這裡寫一份。
 
 export const FRAME_TEXT = {
   invalidTitle: '連結無法使用',

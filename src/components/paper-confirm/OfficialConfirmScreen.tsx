@@ -38,8 +38,8 @@ import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import type { ConfirmationView } from './api';
 import type { AnswerError, Review, ScreenHandlers, ScreenState } from './screen-types';
 
-// 紙本簽署的公開確認頁畫面，官方元件的版本（#1537，ADR-0121 決議 3）。簽署人從信件或簡訊的連結進來，用手機確認紙本契約是不是自己簽的，不用登入。
-// 和 ConfirmScreen.tsx（Ant Design）同一組畫面：吃同一份 ScreenState 與 ScreenHandlers，狀態轉移用 state.ts 的 confirmReducer，句子、順序與標籤同一份（screen-texts.ts）。
+// 紙本簽署的公開確認頁畫面（MIL-250 畫面段乙，spec MIL-207，ADR-0032），官方元件的版本（#1537，ADR-0121 決議 3）。簽署人從信件或簡訊的連結進來，用手機確認紙本契約是不是自己簽的，不用登入。
+// 正式頁（ConfirmPage.tsx）與展示站的原型（PrototypeFlow.tsx）用同一個畫面元件：吃同一份 ScreenState 與 ScreenHandlers（screen-types.ts），狀態轉移用 state.ts 的 confirmReducer，句子、順序與標籤在 screen-texts.ts。
 // 這個檔案只畫畫面，不呼叫 API，也不持有狀態。
 // 畫面只有五種：載入、有效、無效、送出後、錯誤。
 // 手機優先：單欄，點擊目標至少 44 px（按鈕 min-h-11，核取方塊整列，掃描檔連結）。一頁一個主角：「這是我簽的契約」是主要按鈕，另一個是次要。
@@ -134,7 +134,7 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
             aria-describedby={REASON_COUNT_ID}
             onChange={(event) => handlers.onReason(event.target.value)}
           />
-          {/* 字數和現行頁相同（「0 / 200」），用 aria-describedby 關聯到原因欄 */}
+          {/* 字數寫成「0 / 200」，用 aria-describedby 關聯到原因欄 */}
           <FieldDescription id={REASON_COUNT_ID} className="text-right">
             {reasonCount(review.reason)}
           </FieldDescription>

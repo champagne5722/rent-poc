@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/reui/official/ui/skeleton';
 import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 
 // 公開確認頁的外殼與固定畫面，官方元件的版本（#1537，ADR-0121 決議 3）。只畫畫面，不呼叫 API，也不持有狀態。
-// 和 PublicScreens.tsx（Ant Design）同一組畫面、同一份文字（src/lib/paper-signing/screen-texts.ts）：載入、連結無法使用、暫時無法開啟、送出後。
+// 三個公開連結頁（紙本簽署確認、代辦確認、轉租同意）共用同一組畫面與同一份文字（src/lib/public-confirm/frame-texts.ts）：載入、連結無法使用、暫時無法開啟、送出後。
 // 對方用手機：單欄，寬螢幕時置中並限制寬度；按鈕至少 44 px 高（min-h-11，不用固定高度：A3、C9）。
 // 根節點帶 data-official：官方設定的顏色、字型與根字級由 theme-official.css 套上。
 

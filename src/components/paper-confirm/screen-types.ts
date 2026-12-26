@@ -1,7 +1,7 @@
 import type { Answer, ConfirmationView } from './api';
 
 // 紙本簽署確認頁的畫面狀態與操作的型別（MIL-250 畫面段乙）。只有型別，不含元件與樣式：
-// 現行的畫面（ConfirmScreen，Ant Design）與官方元件的畫面（OfficialConfirmScreen，#1537）都吃這一份，狀態轉移用 state.ts 的 confirmReducer。
+// 畫面（OfficialConfirmScreen，#1537）與展示站的原型都吃這一份，狀態轉移用 state.ts 的 confirmReducer。
 
 export type AnswerError = { kind: 'stale' | 'retry'; message: string };
 

@@ -2,8 +2,9 @@
 
 import { useEffect, useReducer, useRef } from 'react';
 import { loadProxyConfirmation, submitProxyAnswer, submitProxyContact, type Answer } from './api';
-import ProxyConfirmScreen, { type ScreenHandlers } from './ProxyConfirmScreen';
+import ProxyConfirmScreen from './ProxyConfirmScreen';
 import { focusFirstContactError } from './ProxyContactFields';
+import type { ScreenHandlers } from './screen-types';
 import { confirmReducer, contactIssues, initialState, trimmedContact } from './state';
 
 // 代辦申請的公開確認頁（MIL-258 畫面段乙）。網址是 /proxy-confirm/<碼>，屋主沒有帳號，也不必登入。

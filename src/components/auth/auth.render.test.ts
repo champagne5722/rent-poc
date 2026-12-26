@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -146,6 +146,70 @@ describe('畫面檔不引用舊框架', () => {
     for (const spec of imports) {
       expect(spec, `${file} 匯入 ${spec}`).not.toMatch(/^(antd|@ant-design\/|dayjs\/plugin\/antd)/);
       expect(spec, `${file} 匯入 ${spec}`).not.toMatch(/components\/reui\/ui\//);
+    }
+  });
+});
+
+// 簽署人的三個公開連結頁（#1537）：從頁面檔出發，沿著 import 一路讀到的畫面檔，都不得引用舊框架與舊樣式檔。
+// 只走 src/app 與 src/components 的畫面檔：規則層（src/lib）不是畫面。兩個停點：
+// - src/components/reui/ReuiRoot.tsx：官方根容器，全站共用，它提供 Tooltip 的 Provider 而匯入舊的 reui/ui/tooltip（登入頁也一樣），不在這一票的範圍；
+// - src/components/reui/official/ui/：官方工具安裝的元件，不得手改，由 scripts/ui/official-components.mjs 的雜湊守住。
+describe('三個公開連結頁不引用舊框架（含間接引用）', () => {
+  const root = path.resolve(__dirname, '../../..');
+  const pages = ['src/app/confirm/[code]/page.tsx', 'src/app/proxy-confirm/[code]/page.tsx', 'src/app/sublease-consent/[code]/page.tsx'];
+  const STOPS = ['src/components/reui/ReuiRoot.tsx'];
+  const exists = (file: string) => existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile();
+
+  function resolveImport(from: string, spec: string): string | null {
+    let base: string;
+    if (spec.startsWith('@/')) base = `src/${spec.slice(2)}`;
+    else if (spec.startsWith('.')) base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+    else return null;
+    for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`, base]) if (exists(candidate)) return candidate;
+    return null;
+  }
+
+  /** 從頁面檔出發能讀到的畫面檔，和每個檔案寫出的 import 位置。 */
+  function reach(): Map<string, string[]> {
+    const seen = new Map<string, string[]>();
+    const queue = [...pages];
+    while (queue.length > 0) {
+      const file = queue.pop() as string;
+      if (seen.has(file)) continue;
+      const source = readFileSync(path.join(root, file), 'utf8');
+      const specs = [...source.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+      seen.set(file, specs);
+      for (const spec of specs) {
+        const target = resolveImport(file, spec);
+        if (!target || STOPS.includes(target)) continue;
+        if (!/^src\/(app|components)\//.test(target) || target.startsWith('src/components/reui/official/ui/')) continue;
+        if (/\.(ts|tsx)$/.test(target)) queue.push(target);
+      }
+    }
+    return seen;
+  }
+
+  const files = reach();
+
+  it('讀得到三頁用到的畫面檔（守門測試本身沒有走空）', () => {
+    for (const expected of ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/proxy-confirm/ProxyConfirmScreen.tsx', 'src/components/proxy-confirm/ProxyContactFields.tsx', 'src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/components/public-confirm/OfficialScreens.tsx']) {
+      expect([...files.keys()], expected).toContain(expected);
+    }
+  });
+
+  it('沒有人引用 antd、@ant-design/*、舊的自製基礎元件（reui/ui、components/page）與舊的樣式檔（*.module.css）', () => {
+    const offenders: string[] = [];
+    for (const [file, specs] of files) {
+      for (const spec of specs) {
+        if (/^(antd|@ant-design\/|dayjs\/plugin\/antd)/.test(spec) || /components\/reui\/ui\//.test(spec) || /components\/page\//.test(spec) || /\.module\.css$/.test(spec)) offenders.push(`${file} 匯入 ${spec}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('舊檔已刪：沒有人能再引用', () => {
+    for (const gone of ['src/components/paper-confirm/ConfirmScreen.tsx', 'src/components/paper-confirm/ConfirmScreen.module.css', 'src/components/proxy-confirm/ProxyConfirmScreen.module.css', 'src/components/public-confirm/PublicScreens.tsx', 'src/components/public-confirm/PublicScreens.module.css']) {
+      expect(exists(gone), gone).toBe(false);
     }
   });
 });
