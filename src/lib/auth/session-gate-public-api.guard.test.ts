@@ -8,7 +8,6 @@ import { decideSessionGate, isSessionExemptPath } from './session-gate';
 // 公開連結的對方沒有帳號，漏列會讓沒有登入的人得到 401（#1687 的補填連結就是這樣壞掉）。
 
 const API_ROOT = path.join(process.cwd(), 'src/app/api');
-const PUBLIC_LINK_ROOTS = ['paper-confirm/[code]', 'proxy-confirm/[code]', 'sublease-consent/[code]', 'mandate-requests/link/[code]'];
 
 // 唯一的例外：綁定要登入（業者帳號把申請綁到自己的組織），所以不免登入，而且必須仍被擋下。
 const REQUIRES_SESSION = new Set(['mandate-requests/link/[code]/claim']);
@@ -24,7 +23,8 @@ function routeDirs(rel: string): string[] {
   return out;
 }
 
-const ALL = PUBLIC_LINK_ROOTS.flatMap(routeDirs);
+// 網址帶碼（[code]）的 API 都是公開連結：從整個 src/app/api 找，新增一種公開連結也涵蓋得到。
+const ALL = routeDirs('').filter((dir) => dir.split(path.sep).includes('[code]'));
 const toUrl = (dir: string) => `/api/${dir.replace('[code]', 'A'.repeat(43))}`;
 
 describe('公開連結的 API 都在免登入規則內', () => {
