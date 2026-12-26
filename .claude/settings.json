@@ -29,9 +29,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ \"$CLAUDE_CODE_REMOTE\" = true ] || exit 0; for d in \"$HOME/.claude/home-repo\" \"$(dirname \"${CLAUDE_PROJECT_DIR:-$PWD}\")/pm-agent-playbook\" \"$HOME/pm-agent-playbook\"; do [ -f \"$d/scripts/cloud-bootstrap.sh\" ] && exec bash \"$d/scripts/cloud-bootstrap.sh\" \"$d\"; done; git clone -q --depth 1 https://github.com/champagne5722/pm-agent-playbook \"$HOME/pm-agent-playbook\" >/dev/null 2>&1; [ -f \"$HOME/pm-agent-playbook/scripts/cloud-bootstrap.sh\" ] && exec bash \"$HOME/pm-agent-playbook/scripts/cloud-bootstrap.sh\" \"$HOME/pm-agent-playbook\"; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[共用流程] 這個雲端對話沒有載入共用流程：無法取得 pm-agent-playbook。先告訴使用者：請在專案設定把 pm-agent-playbook 加進 repository。\"}}'",
-            "timeout": 120,
-            "statusMessage": "雲端對話載入共用流程"
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" = true ] || exit 0; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[雲端對話提醒] 使用者 2026-12-23 決定：這個專案的所有工作一律在使用者的 Mac 上進行，包含查資料、讀倉庫、對齊需求與整理草稿。現在是雲端對話，請停下，告訴使用者或協調者改派到 Mac。\"}}'",
+            "timeout": 10,
+            "statusMessage": "提醒改在 Mac 上工作"
           }
         ]
       }

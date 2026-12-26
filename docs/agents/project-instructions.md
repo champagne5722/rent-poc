@@ -1,9 +1,9 @@
 # Claude 專案指示的正本（rent 專案段）
 
-用 Claude 專案協作時，Project instructions 的全文是共用段加上這一段。共用段的正本在 `pm-agent-playbook` 的 `docs/project-instructions.md`。
+用 Claude 專案協作時，把下方「貼上開始」到「貼上結束」之間的內容貼進 Project settings > General > Project instructions。
 
-- 怎麼產生全文：在 `pm-agent-playbook` 執行 `scripts/project_instructions.py <rent-poc 路徑>`，貼進 Project settings > General > Project instructions。
-- 這一段改了並合併後，告訴使用者要重貼，並附全文。
+- 個人工作手冊原本另有共用段的正本與產生全文的程式，兩者都已刪除。跨專案的原則現在以個人工作手冊的憲法為準：`https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md`。下方內容提到的「共用段」，指已經貼在 Project instructions 裡的舊內容，repo 內沒有正本。
+- 這一段改了並合併後，告訴使用者要重貼，並附這一段的全文。
 - 這一段只寫 rent 專屬、或比共用段更嚴格、更具體的規則。共用段講過的不重複。2026-12-23 依當天的專案指示整理，不改原意。
 
 <!-- 貼上開始 -->
