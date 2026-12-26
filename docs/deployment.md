@@ -134,7 +134,7 @@ gh variable set AUTO_DEPLOY_DEMO --body false
 - 票用固定的句子、版本與連結，不含錯誤原文。同一種問題同時最多一張開著的票，關閉後再發生會開新的票。
 - 手動推 `demo` 或手動啟動 `ci-deploy` 仍然可以做，但它們失敗時不會開票。
 
-推送含 workflow 改動的版本：內建 token 沒有修改 workflow 檔的權限。GitHub 文件寫明，同一個檔（路徑與內容都相同）已在同一個 repo 的另一個分支時，沒有這個權限也能推送，但那段文字寫的是 OAuth 的 `workflow` 範圍，沒有寫明內建 token 是否相同（[OAuth 範圍](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)）。這一點還沒有實測。GitHub 拒絕時，`demo` 不變，並開一張「GitHub 拒絕內建 token 推送含 workflow 改動的版本」的票。這時由主控用自己的登入身分快轉推送，推送會觸發 `ci-deploy`：
+推送含 workflow 改動的版本：內建 token 沒有修改 workflow 檔的權限。GitHub 文件寫明，同一個檔（路徑與內容都相同）已在同一個 repo 的另一個分支時，沒有這個權限也能推送，但那段文字寫的是 OAuth 的 `workflow` 範圍，沒有寫明內建 token 是否相同（[OAuth 範圍](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)）。2026-12-27 #1700 改了三個流程檔，合併後自動更新照常成功。仍被 GitHub 拒絕時，`demo` 不變，並開一張「GitHub 拒絕內建 token 推送含 workflow 改動的版本」的票。這時用自己的登入身分快轉推送，推送會觸發 `ci-deploy`：
 
 ```bash
 git fetch origin && git push origin <票上寫的版本>:refs/heads/demo
