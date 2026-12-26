@@ -536,7 +536,7 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
           ...submittedNotice(record.kind),
           body: submittedEmailText(record.caseId, undefined, record.kind),
           inApp: false,
-          email: { to: lessee.email, from },
+          email: { to: lessee.email, from, caseId: record.caseId },
         }),
       );
     } catch (error) {

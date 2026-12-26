@@ -12,18 +12,20 @@ export const ARCHIVE_CONFIRM = {
 
 export const ARCHIVE_BUTTON_TEXT = '封存';
 export const PROPERTY_ARCHIVED_MESSAGE = '物件已封存';
+/** 物件上有案件交給別的組織接手，從簽署到結算都算有人占用。不說是哪一件案件與進度（#1594）。 */
+export const PROPERTY_ARCHIVED_OCCUPIED_MESSAGE = '物件已封存。這個單位有人占用';
 export const ARCHIVE_FAILED_MESSAGE = '封存失敗，請再試一次';
 
 
-export type ArchiveOutcome = { kind: 'archived' } | { kind: 'failed'; message: string };
+export type ArchiveOutcome = { kind: 'archived'; occupied?: true } | { kind: 'failed'; message: string };
 
 /** 送出封存請求。網路錯誤與伺服端錯誤都回 failed，由呼叫端顯示訊息。 */
 export async function requestArchive(id: string, fetcher: typeof fetch = fetch): Promise<ArchiveOutcome> {
   try {
     const res = await fetcher(`/api/properties/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    const json: { error?: string } = await res.json().catch(() => ({}));
+    const json: { error?: string; data?: { occupied?: boolean } } = await res.json().catch(() => ({}));
     if (!res.ok) return { kind: 'failed', message: json.error ?? ARCHIVE_FAILED_MESSAGE };
-    return { kind: 'archived' };
+    return json.data?.occupied ? { kind: 'archived', occupied: true } : { kind: 'archived' };
   } catch {
     return { kind: 'failed', message: ARCHIVE_FAILED_MESSAGE };
   }

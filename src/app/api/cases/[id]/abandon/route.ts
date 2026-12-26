@@ -66,7 +66,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   try {
     return await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
-      const check = await checkAccess(tx, 'case.abandon', { type: 'case', id: caseId });
+      const check = await checkAccess(tx, 'case.abandon', { type: 'case', id: caseId }, { forWrite: true });
       if (!check.allowed) {
         if (!STATE_DENIALS.includes(check.forbidden.reason)) return caseNotFound();
         // 已通過身分與角色檢查的主辦組織成員，讀案件狀態算出說明文字

@@ -47,7 +47,7 @@ const base = (over: Partial<NotifyInput> = {}): NotifyInput => ({
   body: '這是一則測試通知',
   ...over,
 });
-const email = { to: 'tenant@example.com', from: '大安管理公司', subject: '繳租提醒', text: '本月租金尚未入帳' };
+const email = { to: 'tenant@example.com', from: '大安管理公司', subject: '繳租提醒', text: '本月租金尚未入帳', caseId: null };
 const deps = () => ({ mailer: () => mailer });
 
 const counts = () =>
@@ -98,7 +98,7 @@ describe('notify：同交易寫站內通知與 outbox 的 email 列', () => {
   });
 
   it('只要 email（inApp: false）：不寫站內通知，email 的主旨與本文預設取標題與內文', async () => {
-    const receipt = await inA((tx) => notify(tx, base({ inApp: false, email: { to: 'a@example.com', from: '大安管理公司' } })));
+    const receipt = await inA((tx) => notify(tx, base({ inApp: false, email: { to: 'a@example.com', from: '大安管理公司', caseId: null } })));
     expect(receipt.notificationId).toBeNull();
     const row = await inA(async (tx) => (await tx.query(`SELECT subject, body_text, notification_id FROM org.notification_emails`)).rows[0]);
     expect(row).toEqual({ subject: '測試通知', body_text: '這是一則測試通知', notification_id: null });

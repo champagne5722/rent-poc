@@ -61,6 +61,7 @@ export interface ControlContext {
  *
  * `record`：平台為了哪一筆案件資料進入。那件案件換過手時，存取紀錄寫在現在的經手方的鏈並帶案件編號，
  * 不寫在目標組織的鏈，否則前一手推得出之後有動作（#1593）。不是為了特定案件而進入時不帶。
+ * 沒有帶的交易一開始就鎖住目標組織的稽核鏈，所以之後不得鎖或寫案件的資料，否則會和換手互等（ADR-0122，#1594）。
  */
 export interface OperatorContext {
   kind: 'operator';

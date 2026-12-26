@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
         title: text('title', '測試通知'),
         body: text('body', '這是示範用的測試通知，信件只會出現在寄件紀錄頁。'),
         linkPath: '/demo/mail',
-        email: { to: text('to', 'tenant@example.com'), from: text('from', '示範管理公司') },
+        email: { to: text('to', 'tenant@example.com'), from: text('from', '示範管理公司'), caseId: null },
       });
     } catch (e) {
       if (e instanceof NotifyInputError) return jsonError(400, e.message);

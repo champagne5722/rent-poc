@@ -23,6 +23,8 @@ export async function mandatorEmails(tx: OrgTx, mandateCaseId: string): Promise<
 }
 
 export interface MandatorNotice {
+  /** 通知在講哪件租賃案件。 */
+  caseId: string;
   kind: string;
   title: string;
   body: string;
@@ -44,7 +46,7 @@ export async function linkedMandateCaseId(tx: OrgTx, leaseCaseId: string): Promi
   return rows[0]?.linked_mandate_case_id ?? null;
 }
 
-export async function notifyMandators(tx: OrgTx, mandateCaseId: string | null, notice: MandatorNotice): Promise<MandatorNotifyResult> {
+export async function notifyMandators(tx: OrgTx, mandateCaseId: string | null, { caseId, ...notice }: MandatorNotice): Promise<MandatorNotifyResult> {
   const emails = mandateCaseId ? await mandatorEmails(tx, mandateCaseId) : [];
   if (emails.length === 0) return { receipts: [await notify(tx, notice)], mandatorNotified: false };
 
@@ -53,7 +55,7 @@ export async function notifyMandators(tx: OrgTx, mandateCaseId: string | null, n
   const from = (orgName ?? '管理公司').slice(0, 100);
   const receipts: NotifyReceipt[] = [];
   for (const [i, to] of emails.entries()) {
-    receipts.push(await notify(tx, { ...notice, inApp: i === 0, email: { to, from } }));
+    receipts.push(await notify(tx, { ...notice, inApp: i === 0, email: { to, from, caseId } }));
   }
   return { receipts, mandatorNotified: true };
 }

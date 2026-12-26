@@ -23,6 +23,17 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
+/** 改派時依序做了什麼。鎖的順序固定是經手紀錄（授權時取）、合約，和換手相同，相反就會互等（#1594）。 */
+const steps = vi.hoisted((): string[] => []);
+vi.mock('@/lib/authorize', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/authorize')>();
+  return { ...actual, authorize: (...args: Parameters<typeof actual.authorize>) => (steps.push(`授權 ${args[1]}`), actual.authorize(...args)) };
+});
+vi.mock('@/lib/contracts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/contracts')>();
+  return { ...actual, lockCaseDrafts: (...args: Parameters<typeof actual.lockCaseDrafts>) => (steps.push('鎖合約'), actual.lockCaseDrafts(...args)) };
+});
+
 // MIL-200 滲透測試（票面第 13 條）：任何組織都只能指派自己組織的人，查別的組織的人，回應與查無資料相同。
 // 用真實 adapter：登錄資料是 live-test-kit 的世界（北辰、雲頂、星河各有自己的組織），經 route 的公開回應觀察。
 // 世界裡的專任管理人員陳怡君是北辰的人。雲頂（經紀業）與擁有者組織都是「別人」。
@@ -343,4 +354,13 @@ describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進
     expect(reasons.filter((r) => r.field === OPERATOR_REPRESENTATIVE_LABEL)).toEqual([]);
     expect(reasons.map((r) => r.code).filter((c) => c === REVIEW_NOT_DELIVERED_CODE || c === REVIEW_PERIOD_OPEN_CODE)).toEqual([]);
   });
+});
+
+it('改派時先授權並鎖住經手紀錄，再鎖合約（#1594）', async () => {
+  actAsOrg(beichen().orgId, 'practice');
+  const id = await draftIn(beichen().orgId);
+  steps.length = 0;
+  expect((await put(id, [assignment({})])).status).toBe(200);
+  expect(steps.slice(steps.indexOf('授權 case_member.manage'))).toEqual(['授權 case_member.manage', '鎖合約']);
+  expect(steps.filter((s) => s === '鎖合約')).toHaveLength(1);
 });

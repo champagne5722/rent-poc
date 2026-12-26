@@ -1,4 +1,4 @@
-import { decideAccess, type ActionId } from '../access';
+import { ACTIONS, decideAccess, type ActionId } from '../access';
 import type { Tx } from '../pg/with-tx';
 import { accessContextOf } from './context';
 import { Forbidden } from './forbidden';
@@ -17,10 +17,15 @@ import type { AccessGrant, AuthObject } from './types';
 
 export type AccessCheck = { allowed: true; grant: AccessGrant } | { allowed: false; forbidden: Forbidden };
 
-/** 同 authorize，但拒絕時回傳而不丟錯。成員管理這類要自己決定怎麼回應的呼叫端用。 */
-export async function checkAccess(t: Tx, action: ActionId, object: AuthObject): Promise<AccessCheck> {
+/**
+ * 同 authorize，但拒絕時回傳而不丟錯。成員管理這類要自己決定怎麼回應的呼叫端用。
+ *
+ * 讀取的請求也用它算「畫面要不要顯示寫入的按鈕」，所以預設不鎖案件的經手紀錄。
+ * 通過之後要在同一個交易寫入案件時，必須傳 `forWrite: true`，否則換手可能發生在檢查與寫入之間（ADR-0122 決議 4）。
+ */
+export async function checkAccess(t: Tx, action: ActionId, object: AuthObject, options: { forWrite?: boolean } = {}): Promise<AccessCheck> {
   const rc = accessContextOf(t);
-  const loaded = await loadAccessFacts(t, rc, action, object);
+  const loaded = await loadAccessFacts(t, rc, action, object, options.forWrite === true);
   if (!loaded.ok) return { allowed: false, forbidden: new Forbidden(loaded.reason, action, object) };
 
   const decision = decideAccess(loaded.facts, loaded.action);
@@ -28,8 +33,15 @@ export async function checkAccess(t: Tx, action: ActionId, object: AuthObject): 
   return { allowed: true, grant: { via: decision.via, onBehalf: decision.onBehalf } };
 }
 
-export async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<AccessGrant> {
-  const result = await checkAccess(t, action, object);
+/** 寫入類的動作（動作表的 effect）鎖住案件的經手紀錄到交易結束，讀取類的不鎖。 */
+const isWrite = (action: ActionId): boolean => Object.hasOwn(ACTIONS, action) && ACTIONS[action].effect === 'write';
+
+/**
+ * 授權，不通過就丟 Forbidden。讀取類的動作通過之後要在同一個交易寫稽核時（例如記錄每次下載），必須傳 `forWrite: true`：
+ * 稽核也是寫入，不鎖就可能在換手之後才記進前一手的鏈。
+ */
+export async function authorize(t: Tx, action: ActionId, object: AuthObject, options: { forWrite?: true } = {}): Promise<AccessGrant> {
+  const result = await checkAccess(t, action, object, { forWrite: options.forWrite ?? isWrite(action) });
   if (!result.allowed) throw result.forbidden;
   return result.grant;
 }
@@ -53,7 +65,7 @@ export async function authorizeIgnoringState(
   action: ActionId,
   object: AuthObject,
 ): Promise<AccessGrant | null> {
-  const result = await checkAccess(t, action, object);
+  const result = await checkAccess(t, action, object, { forWrite: isWrite(action) });
   if (result.allowed) return result.grant;
   if (result.forbidden.reason === 'state_not_allowed') return null;
   throw result.forbidden;

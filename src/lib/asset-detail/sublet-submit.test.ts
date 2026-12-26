@@ -35,6 +35,10 @@ describe('submitSubletUnit', () => {
     expect(await submitSubletUnit('P1', VALUES, false, reply(409, { code: 'whole_unit_active_lease', error: 'x' }))).toEqual({ kind: 'needs_confirmation' });
   });
 
+  it('整戶有人占用（409 whole_unit_occupied）也要使用者確認，並帶回是有人占用，畫面不寫租期（#1594）', async () => {
+    expect(await submitSubletUnit('P1', VALUES, false, reply(409, { code: 'whole_unit_occupied', error: 'x' }))).toEqual({ kind: 'needs_confirmation', occupied: true });
+  });
+
   it('其他錯誤帶回伺服端訊息；沒有訊息用固定文字；網路錯誤不丟例外', async () => {
     expect(await submitSubletUnit('P1', VALUES, true, reply(409, { error: '物件已封存，不能新增分租單位' }))).toEqual({ kind: 'failed', message: '物件已封存，不能新增分租單位' });
     expect(await submitSubletUnit('P1', VALUES, true, reply(500, {}))).toEqual({ kind: 'failed', message: SUBLET_FAILED_MESSAGE });

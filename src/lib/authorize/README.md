@@ -20,6 +20,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 
 - `authorize(t, action, object)` 回 `{ via, onBehalf }`。代操作（`onBehalf: true`）時，呼叫端必須把它放進自己的稽核事件。
 - `checkAccess(t, action, object)` 同上，但拒絕時回 `{ allowed: false, forbidden }`，不丟錯。要保留自己的 403 訊息的呼叫端用（成員管理 route）。
+- 寫入類的動作（動作表的 `effect`）鎖住案件的經手紀錄到交易結束，換手會等這個交易（#1594）。所以寫入的交易必須先授權，再鎖合約或案件。`checkAccess` 預設不鎖，因為讀取的請求也用它算按鈕；通過之後要在同一個交易寫入時，必須傳 `{ forWrite: true }`。
 - 在 `inOrgTx`、`inOrgTxAs`（`src/lib/org-route.ts`）開的交易內呼叫。它們開交易時呼叫 `bindAccessContext(tx, rc)`，把請求脈絡綁在 tx 上。沒綁定的 tx 丟程式錯誤（不是 `Forbidden`），不會被當成放行或拒絕。
 - `withCaseMemberTx`（案件成員）與 `withCaseHandlerTx`（接手的組織，ADR-0122）自己綁定並呼叫 `authorize()`，呼叫端不必再叫一次。
 - 交易外要先過權限、再進簽署模組的 route，用 `authorizeOnly(action, object)`（`org-route.ts`）。通過回 `null`，拒絕回 response。

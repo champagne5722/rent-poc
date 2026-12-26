@@ -17,7 +17,7 @@ const orgTables: Record<string, OrgTableCase> = {
 };
 
 const caseScopedReads: Record<string, CaseScopedRead> = {
-  'org.outbox': { readableBy: [], note: '外送動作佇列。案件編號只在換手之後有值（#1593），用來對前一手關上。案件成員一律讀不到' },
+  'org.outbox': { readableBy: [], note: '外送動作佇列。屬於案件的列記下案件編號（#1594），案件交出去之後對前一手關上。案件成員一律讀不到' },
 };
 
 export const outboxRls: RlsRegistration = { orgTables, caseScopedReads };

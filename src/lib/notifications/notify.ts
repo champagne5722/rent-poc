@@ -26,7 +26,14 @@ export interface NotifyInput {
   /** 是否寫站內通知，預設 true。只寄 email（例如寄給承租人）時傳 false。 */
   inApp?: boolean;
   /** 傳了才寫 email 列與 outbox 列。主旨與本文沒傳時取 title 與 body。 */
-  email?: { to: string; from: string; subject?: string; text?: string };
+  email?: {
+    to: string;
+    from: string;
+    subject?: string;
+    text?: string;
+    /** 這封信屬於哪件案件，不屬於任何案件時傳 null。案件交出去之後，前一手看不到信與寄送狀態（#1594），所以每個呼叫端都必須回答。 */
+    caseId: string | null;
+  };
 }
 
 export interface NotifyReceipt {
@@ -90,8 +97,9 @@ export async function notify(tx: OrgTx, input: NotifyInput): Promise<NotifyRecei
   if (input.email) {
     receipt.emailId = newUlid();
     await tx.query(
-      `INSERT INTO org.notification_emails (id, org_id, notification_id, kind, to_email, from_name, subject, body_text)
-       VALUES ($1, current_setting('app.org_id', true), CASE WHEN ${NOTICE_ORG} = current_setting('app.org_id', true) THEN $2 END, $3, $4, $5, $6, $7)`,
+      `INSERT INTO org.notification_emails (id, org_id, notification_id, kind, to_email, from_name, subject, body_text, case_id)
+       VALUES ($1, current_setting('app.org_id', true), CASE WHEN ${NOTICE_ORG} = current_setting('app.org_id', true) THEN $2 END, $3, $4, $5, $6, $7,
+               coalesce($8, nullif(current_setting('app.actor_case_id', true), '')))`,
       [
         receipt.emailId,
         receipt.notificationId,
@@ -100,6 +108,7 @@ export async function notify(tx: OrgTx, input: NotifyInput): Promise<NotifyRecei
         input.email.from,
         input.email.subject ?? input.title,
         input.email.text ?? input.body,
+        input.email.caseId,
       ],
     );
     const { row } = await enqueueOutbox(tx, { action: EMAIL_OUTBOX_ACTION, subject: { type: EMAIL_SUBJECT_TYPE, id: receipt.emailId } });

@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { custodyLockedBy } from '@/lib/case-store/case-custodies-suite';
 import { sha256Hex } from '@/lib/file-store';
 import { proxyAccountEmail } from '@/lib/auth/reserved-email';
 import { seedCertificateCase, type CertificateCaseVariant } from '@/lib/inspection-certificates/test-kit';
@@ -398,7 +399,11 @@ describe('GET .../external-completion/scan 下載掃描檔', () => {
     await postExternal(formReq(OK_BODY, { name: '點交證明.pdf', bytes: PDF }), ctx(caseId, recordId));
     for (const role of ['admin', 'viewer'] as const) {
       asOrg(role);
+      // 每次下載都寫稽核，所以和寫入一樣先鎖住經手紀錄（#1594）
+      const lockedBy = () => kit.asOwner((db) => db.transaction((t) => custodyLockedBy((sql, params) => t.query(sql, params), kit.orgA, caseId)));
+      const before = await lockedBy();
       const res = await getScan(getReq(), ctx(caseId, recordId));
+      expect(await lockedBy()).not.toBe(before);
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('application/pdf');
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');

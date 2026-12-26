@@ -8,7 +8,8 @@ import type { RequestContext } from '../request-context';
 // 和 withCaseMemberTx（案件成員）是同一種做法，差別是資格看經手紀錄，不看成員關係。
 //
 // 依序執行，同一個交易：
-// 1. 查呼叫者的組織今天是不是經手方（org.handled_case_org）。不是就丟 Forbidden（object_not_found），和案件不存在相同。
+// 1. 查呼叫者的組織今天是不是經手方，並鎖住那一筆經手紀錄到交易結束（org.lock_handled_case）。不是就丟 Forbidden（object_not_found），和案件不存在相同。
+//    換手更新同一筆，所以換手等這個交易；換手先開始時，這裡等它提交後才回答。
 // 2. 切到案件所在的組織。authorize() 要讀那裡的案件，所以在授權之前切；授權沒過就整個交易回滾，什麼都不回傳。
 // 3. authorize()：角色、動作與案件狀態。拒絕丟 Forbidden。
 // 4. 呼叫 fn。fn 只呼叫固定的 repository 方法，用 tx.caseId 過濾，不接受別的案件。
@@ -38,7 +39,7 @@ export async function withCaseHandlerTx<R>(
 ): Promise<R> {
   const object = { type: 'case', id: target.caseId } as const;
   return withTx({ kind: 'org', orgId: rc.orgId, partyId: rc.partyId }, async (orgTx) => {
-    const { rows } = await orgTx.query<{ org_id: string | null }>('SELECT org.handled_case_org($1, $2) AS org_id', [rc.orgId, target.caseId]);
+    const { rows } = await orgTx.query<{ org_id: string | null }>('SELECT org.lock_handled_case($1, $2) AS org_id', [rc.orgId, target.caseId]);
     const orgId = rows[0].org_id;
     if (orgId === null) throw new Forbidden('object_not_found', target.action, object);
 

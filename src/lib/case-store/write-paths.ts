@@ -55,7 +55,7 @@ export async function writeAsHostOrMember<R>(
   if (rc.kind === 'org') {
     const first = await withTx(toDbContext(rc), async (tx): Promise<HostAttempt<R>> => {
       bindAccessContext(tx, rc);
-      const check = await checkAccess(tx, plan.action, object);
+      const check = await checkAccess(tx, plan.action, object, { forWrite: true });
       if (!check.allowed) {
         if (STATE_DENIALS.includes(check.forbidden.reason)) return { kind: 'done', value: await plan.stateBlocked(tx) };
         return { kind: 'denied' };

@@ -124,7 +124,7 @@ export async function notifyEstablished(tx: OrgTx, input: EstablishNotifyInput, 
           body: input.body,
           linkPath: input.linkPath,
           inApp: !inAppDone,
-          email: { to, from: ESTABLISHED_MAIL_FROM, subject: ESTABLISHED_MAIL_SUBJECT, text },
+          email: { to, from: ESTABLISHED_MAIL_FROM, subject: ESTABLISHED_MAIL_SUBJECT, text, caseId: null },
         }),
       );
       inAppDone = true;

@@ -53,9 +53,10 @@ export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminatio
  * 呼叫者有沒有取消這個案件應收期別的授權（`ledger.cancel_periods`）。POST cancel-periods 與 GET settlement 的 `canCancelPeriods` 共用這一份判斷。
  * 只有主辦組織的路徑算數：以案件成員身分（別的組織的出租人）通過動作表也回 false。
  * 代管案件的業者要委託範圍含收租，沒有生效中的委託或範圍不含時回 false。動作表在進行中的三個狀態都放行，案件狀態由 `terminateCasePeriods` 另外檢查。
+ * 接著要取消時傳 `forWrite: true`（同 `checkAccess`）；只給畫面用時不傳。
  */
-export async function hasCancelPeriodsAccess(tx: OrgTx, caseId: string): Promise<boolean> {
-  const access = await checkAccess(tx, 'ledger.cancel_periods', { type: 'case', id: caseId });
+export async function hasCancelPeriodsAccess(tx: OrgTx, caseId: string, options: { forWrite?: boolean } = {}): Promise<boolean> {
+  const access = await checkAccess(tx, 'ledger.cancel_periods', { type: 'case', id: caseId }, options);
   return access.allowed && access.grant.via === 'host_org';
 }
 

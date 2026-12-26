@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { insertCaseEvent } from '@/lib/case-store';
@@ -20,9 +21,16 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 const files = new Map<string, Uint8Array>();
+/** 檔案儲存丟出的例外。真的儲存服務會把物件的檔名寫進錯誤訊息。 */
+let storeError: Error | null = null;
 vi.mock('@/lib/file-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/file-store')>()),
-  getFileStore: () => ({ read: async (key: string) => files.get(key) ?? null }),
+  getFileStore: () => ({
+    read: async (key: string) => {
+      if (storeError) throw storeError;
+      return files.get(key) ?? null;
+    },
+  }),
 }));
 
 let kit: RouteDb;
@@ -33,6 +41,7 @@ afterAll(() => kit.close());
 beforeEach(async () => {
   await kit.reset();
   files.clear();
+  storeError = null;
   actAs(kit.orgA);
 });
 
@@ -125,6 +134,24 @@ describe('前一手讀紀錄的 route', () => {
     const missing = await snap(await file(caseId, 'repair_photo', photoId));
     expect(missing.body.replace(/\D/g, '')).not.toContain('912345678');
     expect(JSON.stringify([await list(), await (await record(caseId)).json()]).replace(/、/g, '')).not.toContain('912345678');
+  });
+
+  it('檔案儲存丟出含電話與 Email 的例外：回應與伺服器的紀錄都沒有電話與 Email', async () => {
+    const { caseId, photoId } = await seed();
+    await toB(caseId);
+    storeError = new Error('讀取失敗：wang.lessee@example.com 0912-345-678.jpg', { cause: { key: '0912345678', email: 'wang.lessee@example.com' } });
+    const written: unknown[] = [];
+    for (const level of ['error', 'warn', 'info', 'log'] as const) vi.spyOn(console, level).mockImplementation((...args) => void written.push(...args));
+    // 沒接住的例外由 Next.js 印出整個例外，所以也算寫進紀錄
+    const res = await file(caseId, 'repair_photo', photoId).catch((e: unknown) => {
+      written.push(e);
+      return null;
+    });
+    const logged = inspect(written, { depth: null });
+    vi.restoreAllMocks();
+    expect(logged.replace(/\D/g, '')).not.toContain('912345678');
+    expect(logged).not.toContain('wang.lessee');
+    expect(res && (await snap(res))).toEqual({ status: 404, body: JSON.stringify({ error: '檔案暫時無法讀取', code: 'file_unavailable' }) });
   });
 
   it('檔案本體不在，或內容和紀錄的雜湊不同：不提供下載', async () => {

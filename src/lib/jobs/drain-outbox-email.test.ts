@@ -49,7 +49,7 @@ const jobsWith = (notifications: JobNotifications = realEmails, limits?: { outbo
 // 只排進 outbox，不派送：模擬「提交後派送失敗或沒派送」留下的待寄列
 const queueEmail = (orgId: string, to: string) =>
   inOrg(orgId, (tx) =>
-    notify(tx, { kind: 'rent.reminder', title: '繳租提醒', body: '本月租金尚未入帳', inApp: false, email: { to, from: '示範管理公司' } }),
+    notify(tx, { kind: 'rent.reminder', title: '繳租提醒', body: '本月租金尚未入帳', inApp: false, email: { to, from: '示範管理公司', caseId: null } }),
   );
 
 describe('drain-outbox 的通知 email', () => {

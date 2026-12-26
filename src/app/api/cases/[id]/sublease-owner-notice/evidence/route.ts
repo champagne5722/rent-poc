@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
 
   // 檔案讀取在交易外（交易內不得有檔案 I/O，ADR-0012 決議 10），所以先在交易內過權限、寫稽核並取得位置
   const found = await readInOrgTx(async (tx): Promise<NoticeEvidenceRef | null> => {
-    await authorize(tx, 'sublease_owner_notice.read', { type: 'case', id });
+    await authorize(tx, 'sublease_owner_notice.read', { type: 'case', id }, { forWrite: true });
     const ref = await getNoticeEvidenceRef(tx, id);
     if (ref) {
       await appendAudit(tx, {

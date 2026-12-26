@@ -3,6 +3,7 @@ import { composeConsentMail, recordConsentMailSent } from '../sublease-consent-d
 import { SUBLEASE_OWNER_NOTICE_KIND } from '../sublease-owner-notice/content';
 import { recordLessorNotifiedByEmail } from '../sublease-owner-notice/event';
 import { isReservedEmail } from '../auth/reserved-email';
+import { actForCurrentHandler } from '../case-store/acting-handler';
 import { getMailer, type Mailer } from '../mailer';
 import { MailDeliveryError } from '../mailer/types';
 import { withTx } from '../pg/database';
@@ -44,6 +45,7 @@ interface EmailRow {
   from_name: string;
   subject: string;
   body_text: string;
+  case_id: string | null;
 }
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -105,6 +107,8 @@ export async function dispatchNotificationEmail(
   }
 
   await withTx(ctx, async (tx) => {
+    // 先切到案件現在的經手方並取鎖，再寫任何東西：上鎖的順序固定（#1594），寄信途中換手時，之後的稽核記在接手的組織
+    if (email.case_id) await actForCurrentHandler(tx, { kind: 'case', id: email.case_id });
     await tx.query(`UPDATE org.notification_emails SET sent_at = now(), mailer_message_id = $2 WHERE id = $1`, [email.id, mailId]);
     // 轉租通知出租人的 email：寄出寫進案件事件（ADR-0112 決議 7）
     if (email.kind === SUBLEASE_OWNER_NOTICE_KIND) await recordLessorNotifiedByEmail(tx, email.id);
@@ -137,7 +141,7 @@ async function loadEmail(tx: OrgTx, row: OutboxRow): Promise<EmailRow | null> {
   const subjectType: string = row.subject.type;
   if (subjectType !== EMAIL_SUBJECT_TYPE) return null;
   const { rows } = await tx.query<EmailRow>(
-    `SELECT id, kind, to_email, from_name, subject, body_text FROM org.notification_emails WHERE id = $1`,
+    `SELECT id, kind, to_email, from_name, subject, body_text, case_id FROM org.notification_emails WHERE id = $1`,
     [row.subject.id],
   );
   return rows[0] ?? null;

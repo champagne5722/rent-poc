@@ -32,7 +32,7 @@ async function queueMail(tx: OrgTx, target: DeliveryTarget, recipient: ConsentRe
   const { record, contract } = target;
   const operatorName = ((await getOrgName(tx, record.orgId)) ?? '包租業者').slice(0, 100);
   const mail = buildConsentDeliveryMail({ operatorName, propertyAddress: contract.fields.propertyAddress ?? '' });
-  const receipt = await notify(tx, { kind: CONSENT_DELIVERY_KIND, title: mail.subject, body: mail.text, inApp: false, email: { to: recipient.email!, from: operatorName } });
+  const receipt = await notify(tx, { kind: CONSENT_DELIVERY_KIND, title: mail.subject, body: mail.text, inApp: false, email: { to: recipient.email!, from: operatorName, caseId: record.id } });
   const deliveryId = newUlid();
   await tx.query(
     `INSERT INTO org.sublease_consent_deliveries (id, org_id, case_id, contract_id, document_id, origin, recipient_party_id, recipient_email, notification_email_id, requested_by_party_id)
