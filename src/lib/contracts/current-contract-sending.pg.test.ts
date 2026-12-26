@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { DATA_DIR } from '@/lib/db';
-import { overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver } from '@/lib/pg/concurrent-route-test-kit';
+import { overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
 import { ABANDONED, SENDS, SENT, useAbandonKit, type Draft, type Reply } from './abandon-sending-suite';
 import { COPY_WHILE_SENDING, COPY_WHILE_SIGNING, describeCurrentContractSending, NOT_SENT, notCurrent, OTHER_COMPLETED, otherOpen, SEND_CURRENT_INSTEAD, WITHDRAW_OTHER_FIRST } from './current-contract-sending-suite';
@@ -55,23 +55,26 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
     };
     /** 複製停在交易裡時執行 `sending`，等它卡在鎖上才讓複製提交。 */
     async function whileCopying(source: Draft, sending: (copyReached: () => Promise<void>) => Promise<Reply>): Promise<[Reply, Reply]> {
-      const paused = pausable.pauseAfter(REPOINTING);
+      let paused: PausedQuery | undefined;
       let copying!: Promise<Reply>;
+      let reached!: () => void;
+      const copyStopped = new Promise<void>((resolve) => (reached = resolve));
       const sent = sending(async () => {
+        // 複製開始時才設停止點：包租的送簽備好附件二時也會寫案件的文件項目，太早設會停在送簽自己身上
+        paused = pausable.pauseAfter(REPOINTING);
         copying = s.d.pressCopy(source);
-        copying.catch(() => {});
-        await paused.reached;
+        // 複製沒有停在指定的查詢就結束：停下並印出回應
+        await Promise.race([paused.reached, copying.then((r) => Promise.reject(new Error(`複製先結束了：${JSON.stringify(r)}`)))]);
+        reached();
       });
       sent.catch(() => {});
       try {
-        // 先等複製停住，再開始計時：送簽走到複製那一步之前要產生 PDF，不算在等鎖的時間裡。
         // 送簽先結束代表它沒有走到複製，停下並印出回應
-        const early = await Promise.race([paused.reached.then(() => null), sent]);
-        expect(early).toBeNull();
+        expect(await Promise.race([copyStopped.then(() => null), sent])).toBeNull();
         // 複製停住之後，紙本的包租還要產生附件二的 PDF 才會等鎖
         await vi.waitFor(async () => expect(await s.db.lockWaiters!()).toBeGreaterThan(0), { timeout: 20_000 });
       } finally {
-        paused.resume();
+        paused?.resume();
       }
       return [await copying, await sent];
     }
