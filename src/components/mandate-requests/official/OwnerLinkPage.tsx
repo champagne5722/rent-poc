@@ -110,9 +110,9 @@ function OwnerClaim({ code, view, needsName }: { code: string; view: MandateRequ
             {state.phase === 'error' && (
               <Notice kind="error" title={state.message}>
                 {state.code === 'identity_not_chosen' ? (
-                  <Link href="/login" className="underline underline-offset-3">
-                    {LINK_TEXT.chooseIdentity}
-                  </Link>
+                  <Button asChild variant="outline" size="lg" className={`${TOUCH_TARGET} mt-2 w-full sm:w-auto`}>
+                    <Link href="/login">{LINK_TEXT.chooseIdentity}</Link>
+                  </Button>
                 ) : undefined}
               </Notice>
             )}

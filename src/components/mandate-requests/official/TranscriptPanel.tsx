@@ -41,7 +41,7 @@ import { trustDescriptionItems } from '@/components/ownership/trust';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { OwnerRequestStep, OwnershipSubmissionView, PropertyOwnership, RegistrationStep } from '@/lib/types';
 import { REGISTRATION_STEP, useOwnerTranscript } from '../flow/useOwnerTranscript';
-import { Notice, Section } from './bits';
+import { Notice, Section, useRefocusWhenIdle } from './bits';
 import { SECTION_TEXT, TRANSCRIPT_TEXT } from './texts';
 
 // 步驟 1 的謄本入口，官方元件的版本（MIL-224 決定 3、#1538）：出租權源文件的狀態、個資告知與謄本上傳。
@@ -91,7 +91,7 @@ export default function TranscriptPanel({ propertyId, step, onChanged, onNotice 
   );
 }
 
-function OwnershipView({ ownership: loaded, registrationStep, onChanged, onNotice }: { ownership: PropertyOwnership; registrationStep: RegistrationStep | undefined; onChanged: () => void; onNotice: TranscriptPanelProps['onNotice'] }) {
+export function OwnershipView({ ownership: loaded, registrationStep, onChanged, onNotice }: { ownership: PropertyOwnership; registrationStep: RegistrationStep | undefined; onChanged: () => void; onNotice: TranscriptPanelProps['onNotice'] }) {
   // 同意告知後，API 回傳新的狀態，先顯示它。父頁重新載入、傳進新的 loaded 後，改用新的 loaded
   const [override, setOverride] = useState<{ source: PropertyOwnership; value: PropertyOwnership } | null>(null);
   const ownership = override && override.source === loaded ? override.value : loaded;
@@ -175,6 +175,7 @@ function ConsentBlock({ ownership, onChange, onNotice }: { ownership: PropertyOw
   const [stale, setStale] = useState(false);
   const agreeRef = useRef<HTMLButtonElement>(null);
   const version = ownership.consent.version;
+  useRefocusWhenIdle(busy !== null, agreeRef);
 
   const send = async (decision: 'agree' | 'object') => {
     setBusy(decision);
@@ -198,7 +199,6 @@ function ConsentBlock({ ownership, onChange, onNotice }: { ownership: PropertyOw
       onChange(outcome.ownership);
     } finally {
       setBusy(null);
-      agreeRef.current?.focus();
     }
   };
 
@@ -404,8 +404,11 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
             </Labeled>
             <FieldLabel htmlFor={idOf('hasTrust')} className="min-h-11">
               <Field orientation="horizontal" className="items-start">
-                <Checkbox id={idOf('hasTrust')} name="hasTrust" checked={hasTrust} onCheckedChange={(next) => setHasTrust(next === true)} />
-                <span className={`${WRAP} text-sm font-medium`}>{TRANSCRIPT_TEXT.hasTrustLabel}</span>
+                {/* 核取方塊是 <button role="checkbox">，axe 的 button-name 認不得外層 <label> 給的名稱：用 aria-labelledby 指到文字 */}
+                <Checkbox id={idOf('hasTrust')} name="hasTrust" aria-labelledby={`${idOf('hasTrust')}-label`} checked={hasTrust} onCheckedChange={(next) => setHasTrust(next === true)} />
+                <span id={`${idOf('hasTrust')}-label`} className={`${WRAP} text-sm font-medium`}>
+                  {TRANSCRIPT_TEXT.hasTrustLabel}
+                </span>
               </Field>
             </FieldLabel>
             {hasTrust && (

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { CheckCircle2Icon, CircleAlertIcon, CircleDashedIcon, CircleDotIcon, TriangleAlertIcon } from 'lucide-react';
 import { WRAP } from '@/components/public-confirm/OfficialScreens';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
@@ -10,6 +10,18 @@ import type { MandateRequestStatus } from '@/lib/types';
 import { SECTION_TEXT, STEP_STATE_TEXT } from './texts';
 
 // 屋主申請連結頁官方版畫面共用的小件（#1538）：段落、提示、狀態標籤、步驟清單。只畫畫面，不呼叫 API。
+
+/**
+ * 動作做完（busy 從真變假）、畫面換上新狀態之後，焦點回到原來的按鈕。送出中按鈕停用，焦點會掉到頁面最上面；
+ * 動作成功、按鈕不在了，ref 是空的，什麼都不做。
+ */
+export function useRefocusWhenIdle(busy: boolean, ref: RefObject<HTMLElement | null>): void {
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy) ref.current?.focus();
+    wasBusy.current = busy;
+  }, [busy, ref]);
+}
 
 /** 一個段落：小標題用 h2，內容用間距分組。用 aria-labelledby 讓讀屏讀得到段落名稱。 */
 export function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {

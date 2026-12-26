@@ -27,7 +27,7 @@ import {
 } from '@/lib/mandate-requests/principal-notice';
 import type { OwnerMandateRequest } from '@/lib/types';
 import { usePrincipalNotice } from '../flow/usePrincipalNotice';
-import { Notice, Section } from './bits';
+import { Notice, Section, useRefocusWhenIdle } from './bits';
 
 // 「申請送出者資料告知」區塊，官方元件的版本（MIL-210、#1538）。屋主端兩個地方用：
 // - mode="submit"：送出步驟，租賃單位清單與「送出申請」之間。同意之後才能送出。
@@ -52,6 +52,7 @@ const ERROR_ID = 'owner-notice-error';
 export default function PrincipalNoticePanel({ requestId, mode, canConsent, requestStatus = 'pending_owner', reloadKey = 0, initial, onPhaseChange, onRecorded }: PrincipalNoticePanelProps) {
   const { state, answer, loadFailed, busy, error, phase, decide } = usePrincipalNotice({ requestId, mode, canConsent, reloadKey, initial, onPhaseChange, onRecorded });
   const agreeRef = useRef<HTMLButtonElement>(null);
+  useRefocusWhenIdle(busy !== null, agreeRef);
   const title = mode === 'backfill' ? BACKFILL_TITLE : NOTICE_SECTION_TITLE;
   const note = mode === 'backfill' ? BACKFILL_NOTE : NOTICE_SECTION_HINT;
   const viewerText = mode === 'backfill' ? BACKFILL_VIEWER_TEXT : NOTICE_VIEWER_TEXT;
@@ -76,7 +77,7 @@ export default function PrincipalNoticePanel({ requestId, mode, canConsent, requ
       {mode === 'submit' && phase === 'agreed' && <Notice kind="success" title={NOTICE_AGREED_TEXT} />}
       <div id={ERROR_ID}>{error && <Notice kind="error" title={error} />}</div>
       {state !== null && (
-        // 表態用原生的送出鈕：兩顆鈕各帶 decision 的值。送出中停用並標 aria-busy；失敗後焦點回到第一顆鈕
+        // 表態用原生的送出鈕：兩顆鈕各帶 decision 的值。送出中停用並標 aria-busy；做完後焦點回到第一顆鈕
         <form
           noValidate
           className="flex flex-col gap-2 sm:flex-row"
@@ -84,7 +85,7 @@ export default function PrincipalNoticePanel({ requestId, mode, canConsent, requ
             event.preventDefault();
             const decision = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') as NoticeDecision | null;
             if (decision !== 'agree' && decision !== 'object') return;
-            void decide(decision).then(() => agreeRef.current?.focus());
+            void decide(decision);
           }}
         >
           <Button ref={agreeRef} type="submit" name="decision" value="agree" size="lg" variant={phase === 'agreed' ? 'outline' : 'default'} className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'agree' || undefined} aria-describedby={error ? ERROR_ID : undefined}>

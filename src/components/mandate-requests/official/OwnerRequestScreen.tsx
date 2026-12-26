@@ -18,7 +18,7 @@ import { canEndRequest, licenseKindTitles, ownerCanWithdraw, ownerClosedByText, 
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 import { useOwnerRequestFlow } from '../flow/useOwnerRequestFlow';
-import { Notice, Section, StatusBadge, StepsList } from './bits';
+import { Notice, Section, StatusBadge, StepsList, useRefocusWhenIdle } from './bits';
 import PrincipalNoticePanel, { BackfillNoticeText } from './PrincipalNoticePanel';
 import { FLOW_TEXT, LINK_TEXT, REQUEST_LABELS, SECTION_TEXT } from './texts';
 import TranscriptPanel, { type PanelNotice } from './TranscriptPanel';
@@ -140,6 +140,9 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
   // 申請的狀態改變後（送出、收回、結束），原來的按鈕不在了：焦點移到頁面標題
   const titleRef = useRef<HTMLHeadingElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useRefocusWhenIdle(submitting, submitRef);
+  useRefocusWhenIdle(confirming !== null, confirmRef);
   const lastStatus = useRef(request.status);
   useEffect(() => {
     if (lastStatus.current === request.status) return;
@@ -162,8 +165,8 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
   // 結果提示的區塊一直在頁面上：成功是 status，失敗是 alert
   const live = (
     <>
-      <div role="status">{success && <Notice kind="success" title={success} />}</div>
-      <div role="alert">{failure && <Notice kind="error" title={failure} />}</div>
+      <div role="status" className="empty:hidden">{success && <Notice kind="success" title={success} />}</div>
+      <div role="alert" className="empty:hidden">{failure && <Notice kind="error" title={failure} />}</div>
     </>
   );
   const detailLink =
@@ -291,11 +294,10 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
                       event.preventDefault();
                       const consent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
                       if (consent !== 'agree' && consent !== 'decline') return;
-                      const form = event.currentTarget;
-                      void flow.confirmDraft(consent).then(() => form.querySelector<HTMLButtonElement>('button')?.focus());
+                      void flow.confirmDraft(consent);
                     }}
                   >
-                    <Button type="submit" name="consent" value="agree" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={confirming !== null || !noticeReady} aria-busy={confirming === 'agree' || undefined}>
+                    <Button ref={confirmRef} type="submit" name="consent" value="agree" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={confirming !== null || !noticeReady} aria-busy={confirming === 'agree' || undefined}>
                       {confirming === 'agree' && <BusyIcon />}
                       {FLOW_TEXT.agreeDraft}
                     </Button>
@@ -327,7 +329,7 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
                 noValidate
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (!submitting && !submitState.disabled) void flow.submit().then(() => submitRef.current?.focus());
+                  if (!submitting && !submitState.disabled) void flow.submit();
                 }}
               >
                 <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
