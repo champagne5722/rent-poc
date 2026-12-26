@@ -34,3 +34,5 @@ export const unitMetaText = (kindText: string, address: string): string => `${ki
 export const displayCodeText = (code: string): string => `顯示編碼 ${code}`;
 export const endedAtText = (time: string, closedBy: string): string => `${time}，${closedBy}`;
 export const toRegistrationLabel = (name: string): string => `前往登錄申請（${name}）`;
+/** 兩份告知各有一顆「不同意」：看得見的字不變，後面寫出是哪一份告知，讀屏才分得出來。 */
+export const objectButtonLabel = (visible: string, noticeTitle: string): string => `${visible}（${noticeTitle}）`;

@@ -15,6 +15,8 @@ interface ApiBody {
 }
 
 export const NETWORK_RETRY_TEXT = '網路發生問題。請檢查連線後再按一次。';
+export const WITHDRAW_FAILED_TEXT = '收回失敗';
+export const END_FAILED_TEXT = '結束失敗';
 export const CLAIM_EXPIRED_TEXT = '登入已失效，請重新登入';
 export const CLAIM_FAILED_TEXT = '綁定失敗，請稍後再試';
 export const CLAIM_NETWORK_TEXT = '網路發生問題，請檢查連線後再試';
@@ -135,7 +137,7 @@ export async function withdrawRequest(requestId: string): Promise<WithdrawOutcom
   try {
     const res = await fetch(`/api/mandate-requests/${encodeURIComponent(requestId)}/withdraw`, { method: 'POST' });
     const json = (await res.json().catch(() => ({}))) as { data?: OwnerMandateRequest } & ApiBody;
-    if (!res.ok || !json.data) return { kind: 'failed', message: `${json.error ?? '收回失敗'}。` };
+    if (!res.ok || !json.data) return { kind: 'failed', message: `${json.error ?? WITHDRAW_FAILED_TEXT}。` };
     return { kind: 'ok', request: json.data };
   } catch (error) {
     console.error('申請操作失敗', error);
@@ -149,7 +151,7 @@ export async function endRequest(requestId: string): Promise<EndOutcome> {
   try {
     const res = await fetch(`/api/mandate-requests/${encodeURIComponent(requestId)}/end`, { method: 'POST' });
     const json = (await res.json().catch(() => ({}))) as { data?: OwnerMandateRequest } & ApiBody;
-    if (!res.ok || !json.data) return { kind: 'failed', message: decisionErrorText(json.code, json.error, '結束失敗'), reload: decisionErrorReloads(json.code) };
+    if (!res.ok || !json.data) return { kind: 'failed', message: decisionErrorText(json.code, json.error, END_FAILED_TEXT), reload: decisionErrorReloads(json.code) };
     return { kind: 'ok', request: json.data };
   } catch (error) {
     console.error('申請操作失敗', error);

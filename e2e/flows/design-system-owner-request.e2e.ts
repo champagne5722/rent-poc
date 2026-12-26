@@ -76,6 +76,13 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
 
 const focused = (target: Locator) => expect.poll(() => target.evaluate((el) => el === document.activeElement), { timeout: 5_000 }).toBe(true);
 
+/** 謄本表單的必填三欄。 */
+async function fillTranscript(page: Page): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles(TRANSCRIPT);
+  await page.getByLabel('你主張的所有權人').fill('王大明');
+  await page.getByLabel('謄本取得時間').fill('2026-01-15');
+}
+
 const contexts: BrowserContext[] = [];
 let practice: PracticeSession;
 let suffix: string;
@@ -194,10 +201,8 @@ test('代填資料：第一次登入建立屋主帳號，確認代填資料，�
   // 副檔名不對時用固定的文字說明；換成 PDF 後錯誤消失
   await owner.locator('input[type="file"]').setInputFiles({ name: '謄本.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('x') });
   await expect(owner.getByText('謄本必須是 PDF、PNG 或 JPG。請換一個檔案')).toBeVisible();
-  await owner.locator('input[type="file"]').setInputFiles(TRANSCRIPT);
+  await fillTranscript(owner);
   await expect(owner.getByText('謄本必須是 PDF、PNG 或 JPG。請換一個檔案')).toHaveCount(0);
-  await owner.getByLabel('你主張的所有權人').fill('王大明');
-  await owner.getByLabel('謄本取得時間').fill('2026-01-15');
   await owner.getByLabel('謄本顯示信託登記').click();
   await expect(owner.getByLabel('登記所有權人')).toBeVisible();
   await measure(owner, '屋主-謄本-信託四項');
@@ -206,6 +211,33 @@ test('代填資料：第一次登入建立屋主帳號，確認代填資料，�
   await expect(owner.getByText('請填登記所有權人')).toBeVisible();
   await focused(owner.getByLabel('登記所有權人'));
   await owner.getByLabel('謄本顯示信託登記').click();
+
+  // 送出得到 409（狀態已經變了，例如別的視窗已送出）：重讀之後表單消失，提示仍在標題下方，焦點移到頁面標題
+  await owner.route('**/api/properties/*/ownership', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: '已送出' }) });
+      return;
+    }
+    const response = await route.fetch();
+    const json = (await response.json()) as { data: { can_submit: boolean } };
+    json.data.can_submit = false;
+    await route.fulfill({ response, json });
+  });
+  await owner.getByRole('button', { name: '送出謄本' }).click();
+  await expect(owner.getByRole('button', { name: '送出謄本' })).toHaveCount(0);
+  const changed = owner.getByRole('alert').filter({ hasText: '已送出。畫面已更新為最新狀態。' });
+  await expect(changed).toBeVisible();
+  await expect(owner.getByRole('heading', { level: 1 })).toBeFocused();
+  const titleBox = await owner.getByRole('heading', { level: 1 }).boundingBox();
+  const changedBox = await changed.boundingBox();
+  expect(changedBox && titleBox ? changedBox.y - (titleBox.y + titleBox.height) : Infinity, '提示在標題下方，離標題很近（px）').toBeLessThan(120);
+  expect(changedBox?.y ?? Infinity, '提示在步驟清單之前').toBeLessThan((await owner.getByRole('list', { name: '申請的步驟' }).boundingBox())?.y ?? 0);
+  await measure(owner, '屋主-謄本-送出409之後');
+  await owner.unroute('**/api/properties/*/ownership');
+  // 重新整理：表單回來（伺服端的狀態沒有真的改變），重填再測失敗與成功
+  await owner.reload();
+  await expect(owner.getByRole('button', { name: '送出謄本' })).toBeEnabled();
+  await fillTranscript(owner);
 
   // 送出失敗（固定的回應）：375 寬時，失敗提示在送出鈕旁邊（不是卡片最上方），按鈕用 aria-describedby 關聯；再按一次，舊提示先清除
   const submitTranscript = owner.getByRole('button', { name: '送出謄本' });

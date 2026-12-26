@@ -4123,6 +4123,69 @@
       }
     },
     {
+      "text": "登記所有權人",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "信託關係人",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "信託登記狀態",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "出租權限條款",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/forms.ts",
+        "symbol": "TRUST_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "收回失敗",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "symbol": "WITHDRAW_FAILED_TEXT"
+      }
+    },
+    {
+      "text": "結束失敗",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-flow-client.ts",
+        "symbol": "END_FAILED_TEXT"
+      }
+    },
+    {
+      "text": "申請的狀態已改變",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/view.ts",
+        "symbol": "STATE_CHANGED_TEXT"
+      }
+    },
+    {
       "text": "送出謄本",
       "kind": "action",
       "source": {
@@ -4578,6 +4641,13 @@
         "will-appear-here"
       ],
       "reason": "屋主連結頁換成官方元件時畫面文字不改（#1538，ADR-0121 決議 3）。這句是空狀態，告訴屋主確認代填資料後去哪裡看登錄申請。"
+    },
+    {
+      "text": "出租權限條款",
+      "rules": [
+        "avoid:條款"
+      ],
+      "reason": "「出租權限條款」是謄本信託登記的欄位名稱，指信託契約裡約定受託人能不能出租的條文（來源：src/lib/ownership/forms.ts 的 TRUST_FIELD_LABELS，物件頁的舊區塊同名）。不是 GLOSSARY.md「告知」的 _Avoid_ 詞所指的告知條款。"
     }
   ]
 }

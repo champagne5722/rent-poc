@@ -10,8 +10,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/reui/official/ui/checkbox';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader } from '@/components/reui/official/ui/empty';
 import { Field, FieldLabel, FieldLegend, FieldSet, FieldTitle } from '@/components/reui/official/ui/field';
+import { Skeleton } from '@/components/reui/official/ui/skeleton';
 import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import { displayCodeText, DRAFT_NOTE, endedAtText, pickedCountText, practiceSummary, requestTitle, toRegistrationLabel, TRANSCRIPT_OUTCOME_TEXT, UNIT_PICK_NOTE, unitCountText, unitLineText, unitMetaText } from '@/lib/mandate-requests/owner-flow-texts';
+import { failurePlacements } from '@/lib/mandate-requests/owner-flow-alerts';
 import { canPickUnit, linkExpiredText, type UnitChoice } from '@/lib/mandate-requests/owner-steps';
 import { backfillView, type NoticeAnswer, type PrincipalNoticeState } from '@/lib/mandate-requests/principal-notice';
 import { canEndRequest, draftRows, licenseKindTitles, ownerCanWithdraw, ownerClosedByText, OWNER_END_CONFIRM_TEXT } from '@/lib/mandate-requests/view';
@@ -28,6 +30,8 @@ import TranscriptPanel from './TranscriptPanel';
 // 狀態一律用 API 回傳的 status，這裡不算日期。
 // 結果提示：成功放在頁面上唯一的 role="status" 區塊，一直在頁面上，讀屏讀得到；動作完成、按鈕消失後，焦點移到頁面標題。
 // 失敗的提示放在觸發它的按鈕旁邊（role="alert"，按鈕用 aria-describedby 關聯），再按一次時先清除。375 寬時離按鈕太遠的提示看不到。
+// 按鈕因狀態改變而消失時（結束失敗後重讀，狀態已是 ended；送出謄本得到 409，表單跟著消失），提示不能跟著消失：
+// 標題下方有一個一直在頁面上的 role="alert" 區塊，放這種提示（位置由 lib 的 failurePlacements 判斷）；送出謄本得到 409 時焦點移到頁面標題。下一次動作開始或成功時清除。
 // 一個畫面至多一顆主要按鈕：「送出申請」是主要按鈕，其餘（同意並確認資料、送出謄本、告知的同意）是次要按鈕。
 // 二次確認（收回、結束）用官方的 alert-dialog：取消與確認的文字照舊，確認中不關閉，做完（成功或失敗）才關閉，關閉後焦點回到原按鈕（原按鈕還在時）。
 // 租賃單位與代填資料的確認用原生表單的送出（F14）。
@@ -141,9 +145,30 @@ export function ConfirmAction({ label, title, body, confirmLabel, busy, error, e
   );
 }
 
+/** 標題下方一直在頁面上的結果區塊：頁面上唯一的 polite 區塊（status，放成功提示）與一個 alert 區塊（放按鈕已經不在的失敗提示）。 */
+export function ResultRegions({ success, alert }: { success: string | null; alert: string | null }) {
+  return (
+    <>
+      <div role="status" className="empty:hidden">{success && <Notice kind="success" title={success} />}</div>
+      <div role="alert" className="empty:hidden">{alert && <Notice kind="error" title={alert} />}</div>
+    </>
+  );
+}
+
 export default function OwnerRequestScreen({ request, options = null, onChange, canEnd = true, canConsent = true, initialNotice }: OwnerRequestScreenProps) {
   const [success, setSuccess] = useState<string | null>(null);
-  const notify = { success: (text: string) => setSuccess(text) };
+  const [panelAlert, setPanelAlert] = useState<string | null>(null);
+  const [titleFocus, setTitleFocus] = useState(0);
+  const notify = {
+    success: (text: string) => {
+      setPanelAlert(null);
+      setSuccess(text);
+    },
+    start: () => {
+      setSuccess(null);
+      setPanelAlert(null);
+    },
+  };
   const flow = useOwnerRequestFlow({ request, options, onChange, canConsent, initialNotice, notify });
   const { choices, optionsLoading, stepsView, screen, hasDraft, draftConfirmed, waitingForDraft, transcriptPropertyId, showTranscript, step, pickedUnits, togglePicked, confirming, confirmed, confirmError, submitting, submitError, submitState, withdrawing, withdrawError, ending, endError, noticeReload, setNoticePhase, refreshRequest, reloadAll } = flow;
 
@@ -153,6 +178,10 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
   const confirmRef = useRef<HTMLButtonElement>(null);
   useRefocusWhenIdle(submitting, submitRef);
   useRefocusWhenIdle(confirming !== null, confirmRef);
+  // 謄本區塊交上來的「狀態已改變」：提示在標題下方，焦點移到頁面標題
+  useEffect(() => {
+    if (titleFocus > 0) titleRef.current?.focus();
+  }, [titleFocus]);
   const lastStatus = useRef(request.status);
   useEffect(() => {
     if (lastStatus.current === request.status) return;
@@ -172,8 +201,16 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
       <CardDescription className={WRAP}>{practiceSummary(request.practice.tax_id, kinds)}</CardDescription>
     </CardHeader>
   );
-  // 成功提示的區塊一直在頁面上，頁面上唯一的 polite 區塊。失敗的提示在各自的按鈕旁邊
-  const live = <div role="status" className="empty:hidden">{success && <Notice kind="success" title={success} />}</div>;
+  // 失敗的提示：按鈕還在時放按鈕旁邊，按鈕不在了放標題下方的區塊
+  const inContent = screen !== 'fill' && screen !== 'expired';
+  const placements = failurePlacements({
+    withdrawError,
+    withdrawVisible: inContent && ownerCanWithdraw(request),
+    endError,
+    endVisible: inContent && canEndRequest(request) && canEnd,
+    panelAlert,
+  });
+  const live = <ResultRegions success={success} alert={placements.top} />;
   const detailLink =
     request.status !== 'pending_owner' ? (
       <Button asChild variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`}>
@@ -245,13 +282,13 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
               <div className="flex flex-col gap-2">
                 <p className={`${WRAP} text-sm text-muted-foreground`}>{FLOW_TEXT.withdrawHint}</p>
                 <div>
-                  <ConfirmAction label={FLOW_TEXT.withdraw} title={FLOW_TEXT.withdrawTitle} body={FLOW_TEXT.withdrawBody} confirmLabel={FLOW_TEXT.withdraw} busy={withdrawing} error={withdrawError} errorId={WITHDRAW_ERROR_ID} onConfirm={flow.withdraw} />
+                  <ConfirmAction label={FLOW_TEXT.withdraw} title={FLOW_TEXT.withdrawTitle} body={FLOW_TEXT.withdrawBody} confirmLabel={FLOW_TEXT.withdraw} busy={withdrawing} error={placements.withdrawBeside} errorId={WITHDRAW_ERROR_ID} onConfirm={flow.withdraw} />
                 </div>
               </div>
             )}
             {canEndRequest(request) && canEnd && (
               <div>
-                <ConfirmAction label={FLOW_TEXT.end} title={FLOW_TEXT.endTitle} body={OWNER_END_CONFIRM_TEXT} confirmLabel={FLOW_TEXT.end} busy={ending} error={endError} errorId={END_ERROR_ID} onConfirm={flow.end} />
+                <ConfirmAction label={FLOW_TEXT.end} title={FLOW_TEXT.endTitle} body={OWNER_END_CONFIRM_TEXT} confirmLabel={FLOW_TEXT.end} busy={ending} error={placements.endBeside} errorId={END_ERROR_ID} onConfirm={flow.end} />
               </div>
             )}
             {detailLink}
@@ -315,21 +352,36 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
               )}
             </Section>
           )}
-          {showTranscript && step && transcriptPropertyId && <TranscriptPanel propertyId={transcriptPropertyId} step={step} onChanged={() => void reloadAll()} onSuccess={notify.success} />}
+          {showTranscript && step && transcriptPropertyId && <TranscriptPanel propertyId={transcriptPropertyId} step={step} onChanged={() => void reloadAll()}
+              onSuccess={notify.success}
+              onAlert={(text) => {
+                setSuccess(null);
+                setPanelAlert(text);
+                setTitleFocus((n) => n + 1);
+              }}
+              onStart={notify.start}
+            />}
           <Section id="owner-units" title={SECTION_TEXT.units}>
             {choices.length === 0 ? (
-              <Empty className="border p-6">
-                <EmptyHeader>
-                  <EmptyDescription className={WRAP}>{optionsLoading ? FLOW_TEXT.unitsLoading : waitingForDraft ? FLOW_TEXT.unitsWaitingDraft : FLOW_TEXT.unitsNone}</EmptyDescription>
-                </EmptyHeader>
-                {!optionsLoading && !waitingForDraft && (
-                  <EmptyContent>
-                    <Button asChild variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`}>
-                      <Link href="/properties">{FLOW_TEXT.toProperties}</Link>
-                    </Button>
-                  </EmptyContent>
-                )}
-              </Empty>
+              optionsLoading ? (
+                <div role="progressbar" aria-busy="true" aria-label={FLOW_TEXT.unitsLoading} className="flex flex-col gap-2">
+                  <Skeleton className="h-5 w-40" />
+                  <Skeleton className="h-16 w-full" />
+                </div>
+              ) : (
+                <Empty className="border p-6">
+                  <EmptyHeader>
+                    <EmptyDescription className={WRAP}>{waitingForDraft ? FLOW_TEXT.unitsWaitingDraft : FLOW_TEXT.unitsNone}</EmptyDescription>
+                  </EmptyHeader>
+                  {!waitingForDraft && (
+                    <EmptyContent>
+                      <Button asChild variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`}>
+                        <Link href="/properties">{FLOW_TEXT.toProperties}</Link>
+                      </Button>
+                    </EmptyContent>
+                  )}
+                </Empty>
+              )
             ) : (
               <form
                 id={SUBMIT_FORM_ID}

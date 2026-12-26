@@ -12,7 +12,7 @@ import { Input } from '@/components/reui/official/ui/input';
 import { Skeleton } from '@/components/reui/official/ui/skeleton';
 import { Textarea } from '@/components/reui/official/ui/textarea';
 import { NOTICE_STALE_TEXT, hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
-import { TRANSCRIPT_NOTE } from '@/lib/mandate-requests/owner-flow-texts';
+import { objectButtonLabel, TRANSCRIPT_NOTE } from '@/lib/mandate-requests/owner-flow-texts';
 import { formatFileSize, formatTaipeiDate, formatTaipeiDateTime } from '@/lib/ownership/format';
 import {
   TRANSCRIPT_ACCEPT,
@@ -60,11 +60,17 @@ export interface TranscriptPanelProps {
   step: OwnerRequestStep;
   /** 送件成功或狀態改變後呼叫，父層重讀申請與選單。 */
   onChanged: () => void;
-  /** 動作成功的提示。父層放在頁面上唯一的 status 區塊。失敗的提示在這個區塊自己的按鈕旁邊。 */
+  /** 動作成功的提示。父層放在頁面上唯一的 status 區塊。 */
   onSuccess: (text: string) => void;
+  /** 狀態已經改變、表單可能跟著消失的提示（送出謄本得到 409）。父層放在標題下方一直在頁面上的 alert 區塊，並把焦點移到頁面標題。其他失敗的提示在這個區塊自己的按鈕旁邊。 */
+  onAlert: (text: string) => void;
+  /** 動作開始時呼叫：父層清掉先前的成功與失敗提示。 */
+  onStart: () => void;
 }
 
-export default function TranscriptPanel({ propertyId, step, onChanged, onSuccess }: TranscriptPanelProps) {
+type PanelCallbacks = Pick<TranscriptPanelProps, 'onSuccess' | 'onAlert' | 'onStart'>;
+
+export default function TranscriptPanel({ propertyId, step, onChanged, onSuccess, onAlert, onStart }: TranscriptPanelProps) {
   const { ownership, failed, reload } = useOwnerTranscript(propertyId);
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
@@ -76,6 +82,8 @@ export default function TranscriptPanel({ propertyId, step, onChanged, onSuccess
           registrationStep={REGISTRATION_STEP[step]}
           headingRef={headingRef}
           onSuccess={onSuccess}
+          onAlert={onAlert}
+          onStart={onStart}
           onChanged={() => {
             void reload();
             onChanged();
@@ -93,7 +101,7 @@ export default function TranscriptPanel({ propertyId, step, onChanged, onSuccess
   );
 }
 
-export function OwnershipView({ ownership: loaded, registrationStep, onChanged, onSuccess, headingRef }: { ownership: PropertyOwnership; registrationStep: RegistrationStep | undefined; onChanged: () => void; onSuccess: TranscriptPanelProps['onSuccess']; headingRef?: RefObject<HTMLElement | null> }) {
+export function OwnershipView({ ownership: loaded, registrationStep, onChanged, onSuccess, onAlert, onStart, headingRef }: { ownership: PropertyOwnership; registrationStep: RegistrationStep | undefined; onChanged: () => void; headingRef?: RefObject<HTMLElement | null> } & PanelCallbacks) {
   // 同意告知後，API 回傳新的狀態，先顯示它。父頁重新載入、傳進新的 loaded 後，改用新的 loaded
   const [override, setOverride] = useState<{ source: PropertyOwnership; value: PropertyOwnership } | null>(null);
   const ownership = override && override.source === loaded ? override.value : loaded;
@@ -110,8 +118,8 @@ export function OwnershipView({ ownership: loaded, registrationStep, onChanged, 
         </div>
         <StatusBlock ownership={ownership} registration={registrationStep !== undefined} />
       </div>
-      {showForm && !ownership.consent.agreed && <ConsentBlock ownership={ownership} onChange={(value) => setOverride({ source: loaded, value })} />}
-      {showForm && <TranscriptForm ownership={ownership} onSubmitted={onChanged} onSuccess={onSuccess} headingRef={headingRef} />}
+      {showForm && !ownership.consent.agreed && <ConsentBlock ownership={ownership} onStart={onStart} onChange={(value) => setOverride({ source: loaded, value })} />}
+      {showForm && <TranscriptForm ownership={ownership} onSubmitted={onChanged} onSuccess={onSuccess} onAlert={onAlert} onStart={onStart} headingRef={headingRef} />}
     </div>
   );
 }
@@ -171,7 +179,7 @@ function SubmissionSummary({ ownership, submission }: { ownership: PropertyOwner
   );
 }
 
-function ConsentBlock({ ownership, onChange }: { ownership: PropertyOwnership; onChange: (next: PropertyOwnership) => void }) {
+function ConsentBlock({ ownership, onChange, onStart }: { ownership: PropertyOwnership; onChange: (next: PropertyOwnership) => void; onStart: () => void }) {
   const [busy, setBusy] = useState<'agree' | 'object' | null>(null);
   const [objected, setObjected] = useState(false);
   const [stale, setStale] = useState(false);
@@ -181,6 +189,7 @@ function ConsentBlock({ ownership, onChange }: { ownership: PropertyOwnership; o
   useRefocusWhenIdle(busy !== null, agreeRef);
 
   const send = async (decision: 'agree' | 'object') => {
+    onStart();
     setBusy(decision);
     setError(null);
     try {
@@ -228,7 +237,7 @@ function ConsentBlock({ ownership, onChange }: { ownership: PropertyOwnership; o
           {busy === 'agree' && <BusyIcon />}
           {TRANSCRIPT_TEXT.agree}
         </Button>
-        <Button type="submit" name="decision" value="object" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'object' || undefined} aria-describedby={error ? CONSENT_ERROR_ID : undefined}>
+        <Button type="submit" name="decision" value="object" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-label={objectButtonLabel(TRANSCRIPT_TEXT.object, ownership.consent.title)} aria-busy={busy === 'object' || undefined} aria-describedby={error ? CONSENT_ERROR_ID : undefined}>
           {busy === 'object' && <BusyIcon />}
           {TRANSCRIPT_TEXT.object}
         </Button>
@@ -297,7 +306,7 @@ export function TrustFields({ trust, errors, onChange, onBlur }: { trust: TrustV
   );
 }
 
-function TranscriptForm({ ownership, onSubmitted, onSuccess, headingRef }: { ownership: PropertyOwnership; onSubmitted: () => void; onSuccess: TranscriptPanelProps['onSuccess']; headingRef?: RefObject<HTMLElement | null> }) {
+function TranscriptForm({ ownership, onSubmitted, onSuccess, onAlert, onStart, headingRef }: { ownership: PropertyOwnership; onSubmitted: () => void; headingRef?: RefObject<HTMLElement | null> } & PanelCallbacks) {
   const agreed = ownership.consent.agreed;
   const resubmitting = ownership.node_status === 'failed';
   const [formKey, setFormKey] = useState(0);
@@ -347,6 +356,7 @@ function TranscriptForm({ ownership, onSubmitted, onSuccess, headingRef }: { own
       return;
     }
     const body = buildTranscriptBody({ file: file as File, claimedOwner, acquiredAt, hasTrust, trust });
+    onStart();
     setSubmitting(true);
     try {
       const outcome = await postTranscript(ownership.property_id, body);
@@ -370,10 +380,14 @@ function TranscriptForm({ ownership, onSubmitted, onSuccess, headingRef }: { own
         if (firstServer) setFocusRequest((previous) => ({ name: firstServer, n: (previous?.n ?? 0) + 1 }));
         return;
       }
+      if (outcome.kind === 'changed') {
+        // 狀態已經變了（例如別的視窗已送出）：重讀之後表單可能跟著消失，提示放在父層標題下方，焦點移到頁面標題
+        onAlert(outcome.message);
+        onSubmitted();
+        return;
+      }
       setSubmitError(outcome.message);
       setFocusRequest((previous) => ({ name: 'submit', n: (previous?.n ?? 0) + 1 }));
-      // 狀態已經變了（例如別的視窗已送出）：更新畫面，讓使用者看到最新狀態
-      if (outcome.kind === 'changed') onSubmitted();
     } finally {
       setSubmitting(false);
     }

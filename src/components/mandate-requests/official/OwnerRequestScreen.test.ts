@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LINK_INVALID_MESSAGE, NOT_OWNER_ORG_MESSAGE } from '@/lib/mandate-requests/messages';
 import OwnerLinkPage from './OwnerLinkPage';
-import OwnerRequestScreen, { ConfirmAction, type OwnerRequestScreenProps } from './OwnerRequestScreen';
+import OwnerRequestScreen, { ConfirmAction, ResultRegions, type OwnerRequestScreenProps } from './OwnerRequestScreen';
+import { failurePlacements } from '@/lib/mandate-requests/owner-flow-alerts';
+import { canEndRequest, ownerCanWithdraw } from '@/lib/mandate-requests/view';
 import { consentNoticeFixture, DRAFT_NOTICE_TEXT, draftFixture, linkViewFixture, optionsFixture, principalNoticeFixture, requestFixture } from './fixtures';
 import { OfficialInvalidScreen } from '@/components/public-confirm/OfficialScreens';
 
@@ -236,14 +238,26 @@ describe('結果提示讀屏讀得到', () => {
     const html = screen({ request: requestFixture({ ...submitted, status: 'pending_practice' }), options: states });
     expect(html).toContain('<div role="status" class="empty:hidden">');
     expect(html.match(/role="status"/g)).toHaveLength(1);
-    expect(html).not.toContain('role="alert"');
+    // 按鈕已經不在時的失敗提示放在標題下方一直在頁面上的 alert 區塊，沒有失敗時是空的
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    expect(html).toContain('<div role="alert" class="empty:hidden"></div>');
     expect(html).not.toContain('aria-live');
+  });
+
+  it('結束失敗後狀態已是 ended（結束鈕不在了）：提示仍在標題下方，不在按鈕旁邊', () => {
+    const ended = requestFixture({ ...submitted, status: 'ended', closed_at: '2026-11-13T02:00:00.000Z', closed_by: 'owner' });
+    const placements = failurePlacements({ withdrawError: null, withdrawVisible: ownerCanWithdraw(ended), endError: '申請的狀態已改變。', endVisible: canEndRequest(ended), panelAlert: null });
+    expect(placements).toEqual({ withdrawBeside: null, endBeside: null, top: '申請的狀態已改變。' });
+    const html = renderToStaticMarkup(createElement(ResultRegions, { success: null, alert: placements.top }));
+    expect(html).toContain('<div role="alert" class="empty:hidden"><div');
+    expect(html).toContain('申請的狀態已改變。');
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('role="alert"'));
   });
 
   it('填寫頁：固定說明與狀態提示不宣告 role，整頁仍只有一個 status', () => {
     const html = screen({ request: requestFixture({ draft: draftFixture(), consent_notice: consentNoticeFixture(), confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), options: states, initialNotice: principalNoticeFixture(true) });
     expect(html.match(/role="status"/g)).toHaveLength(1);
-    expect(html).not.toContain('role="alert"');
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
   });
 });
 
@@ -307,5 +321,22 @@ describe('一個畫面至多一顆主要按鈕、標題、狀態標籤與連結'
   it('沒有租賃單位：用官方的 Empty 顯示說明', () => {
     const html = screen({ request: requestFixture(), options: optionsFixture({}) });
     expect(html).toContain('data-slot="empty"');
+  });
+});
+
+describe('載入中與兩顆「不同意」', () => {
+  it('租賃單位清單載入中：用官方 Skeleton，progressbar 的名稱是「載入中」，不放在 Empty', () => {
+    const html = screen({ request: requestFixture({ draft: draftFixture(), consent_notice: consentNoticeFixture() }), options: null });
+    expect(html).toMatch(/role="progressbar"[^>]*aria-label="載入中"|aria-label="載入中"[^>]*role="progressbar"/);
+    expect(html).toContain('data-slot="skeleton"');
+    expect(html).not.toContain('data-slot="empty"');
+  });
+
+  it('告知的「不同意」：看得見的字不變，名稱後面寫出是哪一份告知，和謄本那一顆不同名', () => {
+    const request = requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' });
+    const html = screen({ request, options: states, initialNotice: principalNoticeFixture(false) });
+    expect(html).toMatch(/<button[^>]*value="object"[^>]*aria-label="不同意（申請送出者資料告知）"[^>]*>(?:<[^>]*>)*不同意<\/button>/);
+    const backfill = screen({ request: requestFixture({ ...submitted, status: 'pending_practice', principal_notice: { recorded: false, is_submitter: true } }), options: states, initialNotice: principalNoticeFixture(false) });
+    expect(backfill).toMatch(/aria-label="不同意（[^"]*）"/);
   });
 });

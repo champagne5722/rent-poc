@@ -26,7 +26,7 @@ const base: PropertyOwnership = {
 const submission = { seq: 2, claimed_owner_name: '王小明', acquired_at: '2026-12-01T00:00:00.000Z', file_name: 'a.pdf', byte_size: 2048, submitted_at: '2026-12-02T02:00:00.000Z', trust: null } as unknown as PropertyOwnership['submission'];
 
 const render = (extra: Partial<PropertyOwnership>, registrationStep?: 'awaiting_transcript' | 'under_review' | 'failed') =>
-  renderToStaticMarkup(createElement(OwnershipView, { ownership: { ...base, ...extra }, registrationStep, onChanged: () => undefined, onSuccess: () => undefined }));
+  renderToStaticMarkup(createElement(OwnershipView, { ownership: { ...base, ...extra }, registrationStep, onChanged: () => undefined, onSuccess: () => undefined, onAlert: () => undefined, onStart: () => undefined }));
 const tagOf = (html: string, pattern: RegExp) => (pattern.exec(html)?.[0] ?? '').replace(/ class="[^"]*"/g, '');
 
 describe('謄本區塊', () => {
@@ -127,5 +127,13 @@ describe('信託登記的四項資料：長度提示和舊的物件頁區塊相�
     const over = renderToStaticMarkup(createElement(TrustFields, { trust: empty, errors: { trustRegisteredOwner: `登記所有權人不得超過 ${TRUST_FIELD_MAX} 字` }, onChange: () => undefined, onBlur: () => undefined }));
     expect(over).toContain(`登記所有權人不得超過 ${TRUST_FIELD_MAX} 字`);
     expect(tagOf(over, /<input[^>]*id="transcript-trustRegisteredOwner"[^>]*>/)).toContain('aria-invalid="true"');
+  });
+});
+
+describe('兩顆「不同意」分得出是哪一份告知', () => {
+  it('謄本的個資告知：看得見的字是「不同意」，名稱後面寫出告知的標題；「同意並繼續」維持原名', () => {
+    const html = render({});
+    expect(html).toMatch(/<button[^>]*value="object"[^>]*aria-label="不同意（謄本個資告知）"[^>]*>(?:<[^>]*>)*不同意<\/button>/);
+    expect(html).toMatch(/<button[^>]*value="agree"[^>]*>(?:<[^>]*>)*同意並繼續<\/button>/);
   });
 });

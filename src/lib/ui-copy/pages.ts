@@ -31,9 +31,12 @@ import {
   PRINCIPAL_NOTICE_TEXT,
   requestFixture,
 } from '@/components/mandate-requests/official/fixtures';
-import { OWNER_END_CONFIRM_TEXT } from '@/lib/mandate-requests/view';
+import { decisionErrorText, OWNER_END_CONFIRM_TEXT } from '@/lib/mandate-requests/view';
+import { TrustFields } from '@/components/mandate-requests/official/TranscriptPanel';
 import { ENDED_TEXT, SUBMITTED_TEXT, TRANSCRIPT_OUTCOME_TEXT, WITHDRAWN_TEXT } from '@/lib/mandate-requests/owner-flow-texts';
-import { CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, NETWORK_RETRY_TEXT } from '@/lib/mandate-requests/owner-flow-client';
+import { CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, END_FAILED_TEXT, NETWORK_RETRY_TEXT, WITHDRAW_FAILED_TEXT } from '@/lib/mandate-requests/owner-flow-client';
+import { TRUST_FIELD_MAX } from '@/lib/ownership/forms';
+import { trustCountText } from '@/lib/ownership/transcript-texts';
 import { acquiredAtError, claimedOwnerError, interpretConsentResponse, interpretTranscriptResponse, transcriptFileError, trustFieldError } from '@/lib/ownership/transcript-client';
 import { noticeFailureText } from '@/lib/mandate-requests/principal-notice';
 import { NOTICE_STALE_TEXT } from '@/lib/labels/consent-notice-labels';
@@ -708,13 +711,16 @@ function ownerRequestRenders(): CopyRender[] {
     html: html(createElement(OwnerRequestScreen, { request, onChange: noop, initialNotice: principalNoticeFixture(false), ...extra })),
     userData,
     // 靜態畫面看不到、使用者會讀到的字：確認視窗的內容
-    extra: [OWNER_END_CONFIRM_TEXT, SUBMITTED_TEXT, WITHDRAWN_TEXT, ENDED_TEXT, NOTICE_STALE_TEXT, ...Object.values(TRANSCRIPT_OUTCOME_TEXT).filter((t): t is string => t !== null), NETWORK_RETRY_TEXT, CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, ...TRANSCRIPT_CLIENT_TEXTS, noticeFailureText(undefined)],
+    extra: [OWNER_END_CONFIRM_TEXT, SUBMITTED_TEXT, WITHDRAWN_TEXT, ENDED_TEXT, NOTICE_STALE_TEXT, ...Object.values(TRANSCRIPT_OUTCOME_TEXT).filter((t): t is string => t !== null), NETWORK_RETRY_TEXT, CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, ...TRANSCRIPT_CLIENT_TEXTS, noticeFailureText(undefined), WITHDRAW_FAILED_TEXT, decisionErrorText('not_pending', undefined, END_FAILED_TEXT), END_FAILED_TEXT],
   });
   const draft = { draft: draftFixture(), consent_notice: consentNoticeFixture() };
   const submittable = optionsFixture({ U1: 'submittable', U2: 'in_review', U3: 'not_passed', U4: 'no_transcript' });
   const submitted = { submitted_at: '2026-11-11T02:00:00.000Z', unit_ids: ['U1'], progress: 'submitted' as const, confirmed_unit_id: 'U1', principal_notice: { recorded: true, is_submitter: true } };
   const agreed = { initialNotice: principalNoticeFixture(true) };
+  const emptyTrust = { registeredOwner: '', relatedParties: '', registrationStatus: '', leaseClause: '' };
   return [
+    // 信託登記的四項資料：勾選「謄本顯示信託登記」之後才出現，靜態的確認頁畫不出來，另外渲染
+    { name: '屋主確認頁（謄本的信託登記四項）', html: html(createElement(TrustFields, { trust: emptyTrust, errors: {}, onChange: noop, onBlur: noop })), userData: [...userData, trustCountText(0, TRUST_FIELD_MAX)] },
     page('連結無法使用', { kind: 'invalid' }),
     page('還沒登入', { kind: 'anonymous', view }),
     page('登入的不是屋主', { kind: 'not_owner', view }),

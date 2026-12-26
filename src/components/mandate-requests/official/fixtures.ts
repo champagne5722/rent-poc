@@ -1,6 +1,6 @@
 import type { OwnerMandateRequest, OwnerUnitOptions, PropertyGroup, UnitOptionState, MandateRequestLinkView } from '@/lib/types';
-import { displayCodeText, practiceSummary, requestTitle, toRegistrationLabel, unitLineText, unitMetaText } from '@/lib/mandate-requests/owner-flow-texts';
-import type { PrincipalNoticeState } from '@/lib/mandate-requests/principal-notice';
+import { displayCodeText, practiceSummary, requestTitle, objectButtonLabel, toRegistrationLabel, unitLineText, unitMetaText } from '@/lib/mandate-requests/owner-flow-texts';
+import { BACKFILL_TITLE, NOTICE_OBJECT_LABEL, NOTICE_SECTION_TITLE, type PrincipalNoticeState } from '@/lib/mandate-requests/principal-notice';
 
 // 屋主申請連結頁（#1538）畫面檢查用的假資料：文案檢查（src/lib/ui-copy/pages.ts）與畫面測試共用。業者名稱、統編、物件名稱與地址是假的。
 
@@ -79,5 +79,8 @@ export const FIXTURE_USER_DATA: readonly string[] = [
   practiceSummary(FIXTURE_TAX_ID, '租賃住宅代管業者'),
   displayCodeText('A-001'),
   unitMetaText('整戶', FIXTURE_ADDRESS),
+  // 「不同意」的名稱：看得見的字加告知的標題，兩段固定的字連在一起
+  objectButtonLabel(NOTICE_OBJECT_LABEL, NOTICE_SECTION_TITLE),
+  objectButtonLabel(NOTICE_OBJECT_LABEL, BACKFILL_TITLE),
   ...['U1', 'U2', 'U3', 'U4'].flatMap((id) => [`${FIXTURE_UNIT_NAME} ${id}`, unitLineText(`${FIXTURE_UNIT_NAME} ${id}`, '整戶'), toRegistrationLabel(`${FIXTURE_UNIT_NAME} ${id}`)]),
 ];

@@ -25,6 +25,8 @@ import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 
 export interface FlowNotify {
   success: (text: string) => void;
+  /** 收回、結束、送出開始時呼叫：畫面清掉先前的成功與失敗提示，舊的提示不會和新的結果同時出現。 */
+  start?: () => void;
   /** 收回與結束失敗時的提示。不給時，畫面自己用 withdrawError 與 endError 放在按鈕旁邊。 */
   error?: (text: string) => void;
 }
@@ -131,6 +133,7 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
   };
 
   const submit = async () => {
+    notify.start?.();
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -151,8 +154,10 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
   };
 
   const withdraw = async () => {
+    notify.start?.();
     setWithdrawing(true);
     setWithdrawError(null);
+    setEndError(null);
     try {
       const result = await withdrawFlow(request.id);
       if (result.kind === 'error') {
@@ -168,8 +173,10 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
   };
 
   const end = async () => {
+    notify.start?.();
     setEnding(true);
     setEndError(null);
+    setWithdrawError(null);
     try {
       const result = await endFlow(request.id, effects);
       if (result.kind === 'error') {

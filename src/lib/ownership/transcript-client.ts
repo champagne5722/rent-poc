@@ -156,13 +156,18 @@ export async function postConsent(propertyId: string, decision: 'agree' | 'objec
   }
 }
 
-/** 物件的出租權源文件狀態。讀不到回 null。 */
+/** 物件的出租權源文件狀態的請求。回應不是 2xx 或內容讀不出來回 null；斷線時丟出例外，由呼叫端決定怎麼顯示。 */
+async function requestOwnership(propertyId: string): Promise<PropertyOwnership | null> {
+  const res = await fetch(`/api/properties/${encodeURIComponent(propertyId)}/ownership`);
+  if (!res.ok) return null;
+  const json = (await res.json().catch(() => ({}))) as { data?: PropertyOwnership };
+  return json.data ?? null;
+}
+
+/** 物件的出租權源文件狀態。讀不到（含斷線）回 null。 */
 export async function fetchOwnership(propertyId: string): Promise<PropertyOwnership | null> {
   try {
-    const res = await fetch(`/api/properties/${encodeURIComponent(propertyId)}/ownership`);
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data?: PropertyOwnership };
-    return json.data ?? null;
+    return await requestOwnership(propertyId);
   } catch {
     return null;
   }
@@ -179,9 +184,7 @@ export async function sendConsent(propertyId: string, decision: 'agree' | 'objec
   const outcome = await postConsent(propertyId, decision, version);
   if (!outcome || outcome.kind !== 'stale') return outcome;
   try {
-    const res = await fetch(`/api/properties/${encodeURIComponent(propertyId)}/ownership`);
-    const json = (await res.json().catch(() => ({}))) as { data?: PropertyOwnership };
-    return { kind: 'stale', ownership: res.ok && json.data ? json.data : null, error: null };
+    return { kind: 'stale', ownership: await requestOwnership(propertyId), error: null };
   } catch (error) {
     console.error('讀取出租權源文件失敗', error);
     return { kind: 'stale', ownership: null, error: CONSENT_NETWORK_TEXT };

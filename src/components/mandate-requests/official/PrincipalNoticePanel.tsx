@@ -5,6 +5,7 @@ import BusyIcon from '@/components/auth/BusyIcon';
 import { TOUCH_TARGET, WRAP } from '@/components/public-confirm/OfficialScreens';
 import { Button } from '@/components/reui/official/ui/button';
 import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
+import { objectButtonLabel } from '@/lib/mandate-requests/owner-flow-texts';
 import {
   backfillObjectedText,
   BACKFILL_AGREED_TEXT,
@@ -92,7 +93,7 @@ export default function PrincipalNoticePanel({ requestId, mode, canConsent, requ
             {busy === 'agree' && <BusyIcon />}
             {NOTICE_AGREE_LABEL}
           </Button>
-          <Button type="submit" name="decision" value="object" size="lg" variant="outline" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-busy={busy === 'object' || undefined} aria-describedby={error ? ERROR_ID : undefined}>
+          <Button type="submit" name="decision" value="object" size="lg" variant="outline" className={`${TOUCH_TARGET} w-full sm:w-auto`} disabled={disabled} aria-label={objectButtonLabel(NOTICE_OBJECT_LABEL, title)} aria-busy={busy === 'object' || undefined} aria-describedby={error ? ERROR_ID : undefined}>
             {busy === 'object' && <BusyIcon />}
             {NOTICE_OBJECT_LABEL}
           </Button>
