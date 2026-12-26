@@ -50,7 +50,7 @@ async function ensureOperator(kit: RouteDb): Promise<void> {
 
 const operatorRuns: OperatorRuns = {
   platform: (ticketId, fn) => withTx({ kind: 'operator', operatorId: OPERATOR_USER_ID, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx as OrgTx)),
-  inOrg: (orgId, ticketId, fn) => withTx({ kind: 'operator', operatorId: OPERATOR_USER_ID, orgId, ticketId }, (tx) => fn(tx as OrgTx)),
+  inOrg: (orgId, ticketId, fn, record) => withTx({ kind: 'operator', operatorId: OPERATOR_USER_ID, orgId, ticketId, record }, (tx) => fn(tx as OrgTx)),
 };
 
 function fakeTranscript(orgId: string, sha256 = 'a'.repeat(64)): StoredTranscript {

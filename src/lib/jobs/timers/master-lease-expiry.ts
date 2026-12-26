@@ -1,3 +1,4 @@
+import { actForCurrentHandler } from '../../case-store/acting-handler';
 import { notify } from '../../notifications';
 import type { OrgTx } from '../../pg/with-tx';
 import type { OrgTimer, TimerFire } from './registry';
@@ -82,6 +83,7 @@ export function masterLeaseExpiryText(event: string, leaseEnd: string, list: str
 
 async function fire(tx: OrgTx, item: TimerFire): Promise<void> {
   if (!EVENT_NAMES.includes(item.event)) throw new Error(`不認得的包租到期事件：${item.event}`);
+  await actForCurrentHandler(tx, { kind: 'case', id: item.subjectId });
   const { rows } = await tx.query<{ state: string; lease_end: string }>(
     `SELECT k.state, to_char(k.term_end, 'YYYY-MM-DD') AS lease_end FROM org.cases k
       WHERE k.id = $1 AND k.org_id = ${IN_ORG} AND k.case_kind = 'master_lease'`,

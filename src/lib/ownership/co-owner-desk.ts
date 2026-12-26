@@ -1,7 +1,7 @@
 import type { FileStore } from '../file-store';
 import { listConsents, listRequestConsents, openConsentFile } from '../co-owner-consent/repository';
 import { validateDecisionForm, validateEndForm, type DecisionFormError } from '../co-owner-consent/review';
-import type { OrgTx } from '../pg/with-tx';
+import type { CaseRecordRef, OrgTx } from '../pg/with-tx';
 import { deskTicket } from '../practice-entities/ticket';
 import type { OperatorRuns } from './desk';
 import { readTranscriptBytes, type OpenFileResult } from './flows';
@@ -11,7 +11,8 @@ import { readTranscriptBytes, type OpenFileResult } from './flows';
 // 兩種交易（同 desk.ts）：
 // - platform：平台組織的 operator 脈絡。讀審核台項目標頭（登錄方組織 ID），資料庫函式先呼叫 assert_operator()。
 // - inOrg：登錄方組織的 operator 脈絡（ADR-0026 決議 7）。預覽、判定、失效與讀原檔都在這個交易內，
-//   operator.access 與稽核事件因此寫在登錄方的鏈，行為者是營運者。判定人由資料庫從交易脈絡取，這裡沒有參數可以傳入。
+//   operator.access 與稽核事件因此寫在登錄方的鏈，行為者是營運者。同意書屬於的案件換過手時，兩者都寫在現在的經手方的鏈（#1593），
+//   所以這裡的 inOrg 一律帶同意書的編號（recordOf）。判定人由資料庫從交易脈絡取，這裡沒有參數可以傳入。
 // 項目 ID 等於同意書 ID。只有經上傳函式登記的同意書有項目，直接 INSERT 的同意書沒有項目，這裡讀不到也判不了。
 // 鎖的順序：平台脈絡與組織脈絡是兩個交易，不巢狀。資料庫函式只鎖項目列，之後才寫組織自己的鏈，沒有新增任何「組織鏈，再平台鏈」的順序。
 
@@ -53,6 +54,8 @@ export async function getCoOwnerReviewHeader(tx: OrgTx, itemId: string): Promise
     claimantOrgName: h.claimant_org_name,
   };
 }
+
+const recordOf = (header: CoOwnerReviewHeader): CaseRecordRef => ({ kind: 'co_owner_consent', id: header.consentId });
 
 interface RawEntry {
   recorded_row_no: number;
@@ -139,7 +142,7 @@ async function previewIn(tx: OrgTx, consentId: string): Promise<PreviewIn> {
 export async function previewCoOwnerConsentFlow(runs: OperatorRuns, itemId: string): Promise<PreviewResult> {
   const header = await runs.platform(deskTicket('co-owner', itemId), (tx) => getCoOwnerReviewHeader(tx, itemId));
   if (!header) return { status: 'not_found' };
-  const { raw, rejectReason, endedReason } = await runs.inOrg(header.claimantOrgId, deskTicket('co-owner-preview', itemId), (tx) => previewIn(tx, header.consentId));
+  const { raw, rejectReason, endedReason } = await runs.inOrg(header.claimantOrgId, deskTicket('co-owner-preview', itemId), (tx) => previewIn(tx, header.consentId), recordOf(header));
   if (raw.status !== 'ok') return { status: 'not_found' };
   return {
     status: 'ok',
@@ -219,7 +222,7 @@ export async function decideCoOwnerConsentFlow(runs: OperatorRuns, itemId: strin
     if (outcome === 'checks_failed') return { status: 'checks_failed', detail: detail ?? '' };
     if (RECHECK_PROBLEMS.includes(outcome)) return { status: 'recheck_failed', problem: outcome };
     throw new Error(`registry.decide_co_owner_consent 回了沒有預期的結果：${outcome}`);
-  });
+  }, recordOf(header));
 }
 
 export type EndResult =
@@ -254,17 +257,17 @@ export async function endCoOwnerConsentFlow(runs: OperatorRuns, itemId: string, 
     if (outcome === 'ended') return { status: 'ended', afterSigning: after_signing === true };
     if (outcome === 'not_found' || outcome === 'not_verified' || outcome === 'already_ended') return { status: outcome };
     throw new Error(`registry.end_co_owner_consent 回了沒有預期的結果：${outcome}`);
-  });
+  }, recordOf(header));
 }
 
 /**
- * 營運者開啟同意書原檔。資料庫函式 org.read_co_owner_consent_file 在登錄方的鏈寫 vault.read（行為者是營運者），
+ * 營運者開啟同意書原檔。資料庫函式 org.read_co_owner_consent_file 在登錄方的鏈寫 vault.read（行為者是營運者，案件換過手時寫在現在的經手方的鏈），
  * 事件寫入後才拿得到檔案 key，提交後才讀 FileStore 並核對 SHA-256。已撤下的同意書讀不到（與 org 成員相同）。
  */
 export async function openCoOwnerConsentFileFlow(runs: OperatorRuns, itemId: string, store: FileStore): Promise<OpenFileResult> {
   const header = await runs.platform(deskTicket('co-owner', itemId), (tx) => getCoOwnerReviewHeader(tx, itemId));
   if (!header) return { status: 'not_found' };
-  const opened = await runs.inOrg(header.claimantOrgId, deskTicket('co-owner-file', itemId), (tx) => openConsentFile(tx, header.consentId));
+  const opened = await runs.inOrg(header.claimantOrgId, deskTicket('co-owner-file', itemId), (tx) => openConsentFile(tx, header.consentId), recordOf(header));
   if (!opened) return { status: 'not_found' };
   return readTranscriptBytes(store, opened);
 }

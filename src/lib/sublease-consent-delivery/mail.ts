@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import { actForCurrentHandler } from '../case-store/acting-handler';
 import { lockCase } from '../case-store/case-lock';
 import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
@@ -53,6 +54,7 @@ export async function composeConsentMail(tx: OrgTx, emailId: string, storedText:
 export async function recordConsentMailSent(tx: OrgTx, emailId: string): Promise<void> {
   const delivery = await deliveryOfEmail(tx, emailId);
   if (!delivery) return;
+  await actForCurrentHandler(tx, { kind: 'case', id: delivery.case_id });
   await lockCase(tx, delivery.case_id);
   await revokeLinks(tx, delivery.case_id, delivery.recipient_party_id, delivery.id);
   await recordDeliveryEvent(tx, delivery.case_id, { status: 'sent', deliveryId: delivery.id, now: await dbNow(tx) });

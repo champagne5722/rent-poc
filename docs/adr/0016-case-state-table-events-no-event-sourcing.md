@@ -4,6 +4,8 @@ status: accepted
 
 # 案件用狀態表加事件表，不採全面事件溯源
 
+> 2026-12-25 修訂（#1593，[ADR-0122](0122-who-handles-a-case-comes-from-custody-records-not-from-the-hosting-org.md)）：決議 16 的案件換過手之後，步驟 3 切換組織時一併帶入今天的經手方，步驟 4 的稽核與站內通知寫在經手方的組織，不寫在案件的 `org_id`。沒有換手過的案件不變。原文保留。
+>
 > 2026-12-17 修訂（#854，[ADR-0112](0112-signing-checklist-is-case-documents-cases-link-by-prerequisite-case-active-when-required-documents-done.md)）：決議 11 的「案件只認目前合約」修訂。案件底下有文件項目，必要項目全部完成時案件才生效。原文保留。
 >
 > 2026-12-03：決議 14 的「業務類型」已由 ADR-0094 改名為「經營方式」，意思不變。案件的層級是資產、業務、案件、合約。案件狀態表、案件事件與租賃案件的七個狀態不變。

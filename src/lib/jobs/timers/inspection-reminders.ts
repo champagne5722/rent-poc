@@ -1,3 +1,4 @@
+import { actForCurrentHandler } from '../../case-store/acting-handler';
 import {
   deadlinePassedReminderText,
   REMINDER_EVENTS,
@@ -64,6 +65,7 @@ async function fire(tx: OrgTx, item: TimerFire): Promise<void> {
     if (!facts || facts.state !== 'pending_lessee_confirmation') return;
     const noticed = await tx.query(`SELECT 1 FROM org.inspection_demand_notices WHERE record_id = $1 AND org_id = ${IN_ORG} LIMIT 1`, [item.subjectId]);
     if (noticed.rows.length > 0) return;
+    await actForCurrentHandler(tx, { kind: 'case', id: facts.case_id });
     await notify(tx, { kind: REMINDER_NOTICE_KIND, ...unconfirmedReminderText(facts.kind), linkPath: `/cases/${facts.case_id}` });
     return;
   }
@@ -78,6 +80,7 @@ async function fire(tx: OrgTx, item: TimerFire): Promise<void> {
     const facts = rows[0];
     // 已經標記完成、已確認，或後來又記了所定期限更晚的催告，就不提醒
     if (!facts || facts.state !== 'pending_lessee_confirmation' || facts.latest_id !== item.subjectId) return;
+    await actForCurrentHandler(tx, { kind: 'case', id: facts.case_id });
     await notify(tx, { kind: REMINDER_NOTICE_KIND, ...deadlinePassedReminderText(), linkPath: `/cases/${facts.case_id}` });
     return;
   }

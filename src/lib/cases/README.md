@@ -177,6 +177,7 @@ try {
 - `rc` 是 `requestContext()` 的結果，`org` 或 `party` 脈絡都可以。屋主以自己的組織身分操作時也走這裡。
 - `action` 必須是動作表（`src/lib/access/actions.ts` 匯出的 `ACTIONS`）裡的動作。沒有就先在 `src/lib/access/actions/<模組>.ts` 加一列，步驟見 `src/lib/access/README.md`。
 - `tx.grant.onBehalf` 為真時，稽核事件的 payload 必須帶它。
+- 排程與系統工作的交易寫 `system: true`，寫入之前呼叫 `actForCurrentHandler`（`src/lib/case-store/acting-handler.ts`）。沒寫 `system` 時讀不到已換手的案件；沒呼叫時動作會記在前一手的稽核鏈（#1593，ADR-0122 決議 6）。
 - 第 3 步之後，這個交易看得到整個組織的資料。callback 內不得直接寫 SQL，只呼叫收 `CaseMemberTx` 的 repository 方法。
 - 新的案件範圍表必須在 `CASE_SCOPED_READS` 登記可讀的關係。
 
