@@ -1,4 +1,5 @@
 import type { CaseLinkKind, DocumentItem } from '../case-model';
+import { prerequisiteText } from '../labels/prerequisite-labels';
 
 // 案件詳情的文件項目寫法（#874）。狀態與原因由 case-model 的 deriveDocumentItems 算出，
 // 這裡只把它們寫成「下一步」一句話，不重新判斷任何規則。純函式，沒有 I/O。
@@ -8,6 +9,8 @@ export interface WordsContext {
   titleOf: (requirementKey: string) => string | undefined;
   /** 每一種前提關係對應的前提案件名稱。前提屬於別家業者時名稱已加註。 */
   waitingOn: Record<CaseLinkKind, string>;
+  /** 已經結束的前提關係。沒給時視為沒有。 */
+  endedLinks?: ReadonlySet<CaseLinkKind>;
   /** 把示範資料的日期平移到今天。 */
   day: (date: string) => string;
 }
@@ -32,7 +35,10 @@ export function documentNextStep(item: DocumentItem, ctx: WordsContext): string 
     case 'blocked':
       switch (reason?.type) {
         case 'prerequisite':
-          return `等${reason.links.map((link) => ctx.waitingOn[link]).join('、')}生效`;
+          return prerequisiteText(
+            reason.links.map((link) => ctx.waitingOn[link]),
+            reason.links.filter((link) => ctx.endedLinks?.has(link)).map((link) => ctx.waitingOn[link]),
+          );
         case 'document':
           return `等「${ctx.titleOf(reason.requirementKey) ?? '前一份文件'}」完成`;
         case 'parties_not_confirmed':

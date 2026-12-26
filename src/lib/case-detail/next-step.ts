@@ -1,4 +1,5 @@
 import type { CaseKind, CaseState, SpineStep } from '../case-model';
+import { endedPrerequisiteNextStep, prerequisiteText } from '../labels/prerequisite-labels';
 import { statusPresentation } from '../status-presentation';
 import { mandateEndView } from './mandate-end';
 import type { CaseDetailItem, CaseDetailView } from './view';
@@ -8,10 +9,17 @@ import type { CaseDetailItem, CaseDetailView } from './view';
 
 type NextStep = CaseDetailView['nextStep'];
 
+/** 已經結束的前提案件（#1675）。inSigning 是這件案件還有文件在簽署中，要先撤回才能放棄。 */
+export interface EndedPrerequisites {
+  names: readonly string[];
+  inSigning: boolean;
+}
+
 /** 主辦組織看到的下一步：已放棄、等前提、生效中、退租中、結算中、已結束，否則是第一個還沒完成的到簽約項目。 */
-export function nextStepOf(state: CaseState, step: SpineStep, waiting: readonly string[], items: readonly CaseDetailItem[]): NextStep {
+export function nextStepOf(state: CaseState, step: SpineStep, waiting: readonly string[], items: readonly CaseDetailItem[], ended: EndedPrerequisites | null = null): NextStep {
   if (state === 'aborted') return { headline: '案件已放棄', owner: null, tone: 'neutral' };
-  if (waiting.length > 0) return { headline: `等${waiting.join('、')}生效`, owner: null, tone: 'warning' };
+  if (ended) return { headline: endedPrerequisiteNextStep(ended.names, ended.inSigning), owner: null, tone: 'warning' };
+  if (waiting.length > 0) return { headline: prerequisiteText(waiting), owner: null, tone: 'warning' };
   if (state === 'active') return { headline: '生效中，沒有待處理的項目', owner: null, tone: 'success' };
   // 退租中與結算中在骨幹第六步（ended），但還沒結案：寫還要做的事，文字用舊版（case-next-step.ts）主辦組織的標題（#1394，留言 8038653305）
   if (state === 'move_out') return { headline: '完成退租點交', owner: null, tone: 'progress' };
@@ -27,9 +35,9 @@ export function mandateNextStep(phase: 'expired' | 'terminated'): NextStep {
 }
 
 /** 主辦組織的下一步：委託管理與委託租賃已到期或已終止時用 mandateNextStep，其他用 nextStepOf。 */
-export function caseDetailNextStep({ kind, state, step, waiting, items }: { kind: CaseKind; state: CaseState; step: SpineStep; waiting: readonly string[]; items: readonly CaseDetailItem[] }): NextStep {
+export function caseDetailNextStep({ kind, state, step, waiting, items, ended }: { kind: CaseKind; state: CaseState; step: SpineStep; waiting: readonly string[]; items: readonly CaseDetailItem[]; ended?: EndedPrerequisites | null }): NextStep {
   const mandate = mandateEndView({ kind, state, canTerminate: false });
-  return mandate && mandate.phase !== 'active' ? mandateNextStep(mandate.phase) : nextStepOf(state, step, waiting, items);
+  return mandate && mandate.phase !== 'active' ? mandateNextStep(mandate.phase) : nextStepOf(state, step, waiting, items, ended);
 }
 
 /** 別的組織的案件成員看到的下一步：只有案件狀態，文件項目由主辦組織處理。 */

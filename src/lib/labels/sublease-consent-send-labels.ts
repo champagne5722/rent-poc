@@ -10,7 +10,7 @@ export const CONSENT_ALREADY_SENT_MESSAGE = '附件二已經有人送出，請�
 export const CONSENT_FAILURE_TEXT: Readonly<Record<ConsentFailureCode, string>> = {
   case_abandoned: '包租契約書送出之後，案件被放棄了，附件二（轉租同意確認書）沒有送出',
   consent_source_changed: '包租契約書送出之後已撤回、被拒簽或換成新的一份，附件二（轉租同意確認書）沒有送出。附件二會和新的契約書一起送出',
-  consent_already_sent: '包租契約書已送出。附件二（轉租同意確認書）已經由其他人送出，不必再送',
+  consent_already_sent: '包租契約書已送出。附件二（轉租同意確認書）已經由其他人送出，請到案件頁確認',
   consent_unsent: '包租契約書已送出，附件二（轉租同意確認書）沒有送出。請到案件頁重送附件二',
 };
 

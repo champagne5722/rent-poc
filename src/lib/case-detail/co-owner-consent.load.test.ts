@@ -34,7 +34,7 @@ beforeEach(async () => {
 });
 
 const asOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, fn);
-const detailOf = (orgId: string, caseId: string) => asOrg(orgId, (tx) => readCaseDetail(tx, { caseId, now: NOW, can: { coOwnerConsentRead: async () => allowRead } }));
+const detailOf = (orgId: string, caseId: string) => asOrg(orgId, (tx) => readCaseDetail(tx, { caseId, now: NOW, can: { coOwnerConsentRead: async () => allowRead, contractActions: async () => ({ canWrite: true, canVoid: true, canSign: true, canRefetch: true }) } }));
 const listRowOf = async (orgId: string, caseId: string) => (await asOrg(orgId, (tx) => loadCaseListRows(tx, NOW))).find((r) => r.id === caseId);
 const post = (body: Record<string, unknown>) => createContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify(body) }));
 const actAs = (orgId: string, practice: boolean) => actAsContext({ kind: 'org', orgId, hasPracticeEntity: practice, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
@@ -95,6 +95,9 @@ describe('屋主主辦的案件：標的有多位所有權人', () => {
     });
     const view = await detailOf(kit.orgA, caseId);
     expect(view!.coOwnerConsent).toMatchObject({ mode: 'manage', draft: false });
+    // 送簽之後共有人撤回同意：那一項回到還沒完成，而且排在契約書前面。簽署中的契約書仍然要看得到撤回（#1677）
+    expect(view!.signingItems.map((i) => [i.requirementKey, i.status])).toEqual([['lease.co_owner_consent', 'todo'], ['lease.contract', 'signing']]);
+    expect(view!.mainAction).toMatchObject({ contractId, keys: ['void'], primary: null });
   });
 });
 

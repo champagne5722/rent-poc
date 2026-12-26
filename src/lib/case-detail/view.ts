@@ -32,7 +32,8 @@ export interface CaseDetailItem {
  */
 export type CaseDetailPrerequisite =
   | { own: false; caseName: string; effective: boolean }
-  | { own: true; caseName: string; effective: boolean; stateLabel: string; caseId: string | null };
+  /** ended：前提案件曾經生效，現在已經結束（#1675）。其他情況不帶。 */
+  | { own: true; caseName: string; effective: boolean; ended?: boolean; stateLabel: string; caseId: string | null };
 
 /** 目前待辦的期限與依據（#900）。文字與推導沿用「我的待辦」（lib/my-todo），這裡只放形狀。 */
 export interface CaseDetailDeadline {
@@ -82,6 +83,8 @@ export interface CaseMainAction {
   keys: DocActionKey[];
   /** 主要按鈕，至多一個；沒有時是 null。 */
   primary: DocActionKey | null;
+  /** 委託已經結束，撤回之後不能複製為新草稿（#1675）。撤回的確認視窗與回饋不提複製。 */
+  copyClosed?: boolean;
   /** 草稿的送簽前判斷：缺項與簽署順序。不是草稿是 null 或不帶。 */
   sendPlan?: DraftSendPlan | null;
 }

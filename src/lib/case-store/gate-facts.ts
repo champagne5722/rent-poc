@@ -20,16 +20,22 @@ export async function loadCoOwnerConsentMet(tx: OrgTx, caseIds: readonly string[
 
 /**
  * 每一件案件已連結的前提，與它是否生效。主辦組織、出租人、委託人與受託人讀得到，其他人是空的。
+ * `ended` 是前提案件曾經生效、現在已經結束，或仍是生效中但期間已過（#1675）；退租中不算，取消退租之後會再生效。看得到前提案件的人才讀得到，別家業者的前提不帶。
  * 沒有連結與讀不到的案件都不在回傳的 Map 裡。`today` 是台北日期，網站的身分必須傳資料庫的今天。
  */
 export async function loadPrerequisites(tx: OrgTx, caseIds: readonly string[], today: string): Promise<Map<string, CaseFacts['prerequisites']>> {
-  const { rows } = await tx.query<{ case_id: string; kind: CaseFacts['prerequisites'][number]['link']; effective: boolean }>(
-    `SELECT c.id AS case_id, p.kind, p.effective
+  const { rows } = await tx.query<{ case_id: string; kind: CaseFacts['prerequisites'][number]['link']; effective: boolean; ended: boolean }>(
+    `SELECT c.id AS case_id, p.kind, p.effective,
+            NOT p.effective AND EXISTS (
+              SELECT 1 FROM org.case_links l JOIN org.cases k ON k.org_id = l.org_id AND k.id = l.prerequisite_case_id
+               WHERE l.case_id = c.id AND l.kind = p.kind
+                 AND (k.state IN ('settling', 'closed', 'terminated', 'expired') OR (k.state = 'active' AND k.term_end < $2::date))
+            ) AS ended
        FROM unnest($1::text[]) AS c(id) CROSS JOIN LATERAL registry.case_prerequisites(c.id, $2::date) p ORDER BY c.id, p.kind`,
     [caseIds, today],
   );
   const out = new Map<string, CaseFacts['prerequisites']>();
-  for (const r of rows) out.set(r.case_id, [...(out.get(r.case_id) ?? []), { link: r.kind, effective: r.effective }]);
+  for (const r of rows) out.set(r.case_id, [...(out.get(r.case_id) ?? []), { link: r.kind, effective: r.effective, ...(r.ended ? { ended: true } : {}) }]);
   return out;
 }
 

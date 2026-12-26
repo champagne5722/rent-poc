@@ -12,6 +12,12 @@ describe('案件詳情的下一步', () => {
     expect(nextStepOf('draft', 'documents', ['包租案件'], [item({})])).toEqual({ headline: '等包租案件生效', owner: null, tone: 'warning' });
   });
 
+  it('前提已經結束時不寫等它生效，寫接下來能做什麼（#1675）', () => {
+    const step = (waiting: string[], inSigning: boolean) => nextStepOf('signing', 'documents', waiting, [item({})], { names: ['委託管理案件'], inSigning });
+    expect(step(['委託管理案件'], true)).toEqual({ headline: '委託管理案件已結束。不再進行時，先撤回簽署中的文件，再放棄案件', owner: null, tone: 'warning' });
+    expect(step(['委託管理案件', '委託租賃案件'], false).headline).toBe('委託管理案件已結束。不再進行時，可以放棄案件');
+  });
+
   it('草稿寫第一個還沒完成的項目與它的下一步', () => {
     expect(nextStepOf('draft', 'documents', [], [item({ status: 'done', title: '甲' }), item({ title: '乙', next: '送簽' })]).headline).toBe('乙：送簽');
   });
