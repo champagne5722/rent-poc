@@ -9,7 +9,7 @@
 export const NOT_CLOSED: Record<string, string> = {
   case_custodies: '經手紀錄本身。app_rw 沒有權限，只經定義者函式讀',
   case_record_versions: '前一手的紀錄從這裡讀。app_rw 沒有權限，只經 org.handled_case_record 讀，到迄日為止',
-  consent_records: '使用者對告知事項的同意，屬於登錄的組織。關聯對象只有委託管理申請，不指到案件',
+  consent_records: '使用者對告知事項的同意，屬於登錄的組織，不指到案件。接手的組織處理案件時記的，記下是它記的（recorded_by_org_id），兩邊各自只讀得到自己記的（0535）',
   consent_sign_request_contacts: '共有人的聯絡資料。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手。讀前一手的紀錄時只在伺服器用來比對（org.case_record_contacts）',
   consent_sign_requests: '共有人同意的簽署要求。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手',
   equipment_vocabulary: '組織自己的設備詞彙，只從組織自己的設定頁寫，案件不寫它',

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendAudit } from '../audit';
 import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
 import { insertCaseMember, withCaseMemberTx } from '../case-store';
+import { latestConsent, recordConsent } from '../consent';
 import { runScanTimers } from '../jobs/scan-timers';
 import { timerRegistry } from '../jobs/timers';
 import { createMockMailer } from '../mailer/mock-mailer';
@@ -138,6 +139,36 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
     /** 沒有登入的人用連結碼呼叫：交易沒有組織脈絡。 */
     const byLink = (sql: string, params: unknown[]) => env.withTx({ kind: 'control' }, async (tx) => (await tx.query(sql, params)).rows.length);
     const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+
+    it('接手的組織處理案件時記下告知同意：稽核在它自己的鏈，它讀得到，前一手讀不到；不得冒用別的鏈（#1594）', async () => {
+      const caseId = await newCase();
+      const consent = { notice: 'co_owner_consent_pii', subject: { partyId: lessee } } as const;
+      const mine = await inA((tx) => recordConsent(tx, { ...consent, decision: 'agree', source: 'in_app' }));
+      expect(mine.audit.chainId).toBe(env.orgA);
+      await toB(caseId);
+      const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) =>
+        env.withTx({ kind: 'org', orgId: env.orgB }, async (tx) => {
+          await tx.query(`SELECT set_config('app.actor_org_id', $1, true), set_config('app.actor_case_id', $2, true), set_config('app.org_id', $3, true)`, [env.orgB, caseId, env.orgA]);
+          return fn(tx);
+        });
+      expect(await byB((tx) => latestConsent(tx, consent)), '前一手記的同意不給接手的組織').toBeNull();
+      const theirs = await byB((tx) => recordConsent(tx, { ...consent, decision: 'object', source: 'in_app' }));
+      expect(theirs).toMatchObject({ orgId: env.orgA, audit: { chainId: env.orgB } });
+      expect(await byB((tx) => latestConsent(tx, consent))).toMatchObject({ id: theirs.id, decision: 'object' });
+      expect(await inA((tx) => latestConsent(tx, consent))).toMatchObject({ id: mine.id, decision: 'agree' });
+
+      const forge = (run: typeof byB, recordedBy: string | null, chain: string) =>
+        run((tx) =>
+          tx.query(
+            `INSERT INTO org.consent_records (id, org_id, notice_type, notice_version, text_sha256, subject_party_id, decision, source, audit_chain_id, audit_seq, recorded_by_org_id)
+             VALUES ($1, $2, 'esign', 1, repeat('a', 64), $3, 'agree', 'in_app', $4, 1, $5)`,
+            [newUlid(), env.orgA, lessee, chain, recordedBy],
+          ),
+        );
+      await expect(forge(byB, env.orgB, env.orgA), '記錄的組織和稽核鏈不同').rejects.toThrow();
+      await expect(forge(byB, null, env.orgA), '接手的組織記成資料所在的組織').rejects.toThrow();
+      await expect(forge(inA, env.orgB, env.orgB), '資料所在的組織記成接手的組織').rejects.toThrow();
+    });
 
     it('次承租人用連結下載附件二：換手前記在原來的組織，換手後記在現在的經手方', async () => {
       const deliveryId = await inA((tx) => ORG_TABLE_CASES['org.sublease_consent_deliveries'].seed(tx, env.orgA));

@@ -15,6 +15,7 @@ import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { seedInspectionCertificate } from '../pg/rls-cases/inspection-certificate';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { addInternalNote, listRepairs } from '../repairs';
 import type { RequestContext } from '../request-context';
 import { applySigningResult } from '../transitions';
 import { findHandedOverFile, getHandedOverCase, listHandedOverCases } from './index';
@@ -627,6 +628,18 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         expect(await visible(old.id)).toBe(false);
       });
 
+      it('乙上傳、現在沒有合約引用的圖：甲刪不掉，和圖不存在相同；乙自己刪得掉（#1594）', async () => {
+        const caseId = await newCase();
+        const contractId = await newDraft(caseId);
+        await giveTo(env.orgB, caseId);
+        const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
+        const theirs = await byB((tx) => upload(tx, contractId));
+        await byB((tx) => tx.query(`UPDATE org.contracts SET fields = fields - 'layoutDiagramId' WHERE id = $1`, [contractId]));
+        expect(await own((tx) => releaseLayoutDiagram(tx, theirs.id))).toBeNull();
+        expect(await byB((tx) => findLayoutDiagram(tx, theirs.id))).toMatchObject({ id: theirs.id });
+        expect(await byB((tx) => releaseLayoutDiagram(tx, theirs.id))).toBe(theirs.objectKey);
+      });
+
       it('甲自己還在經手的合約也引用同一張圖：甲照常使用；甲不再引用之後看不到它，檔案留給交出去的合約', async () => {
         const [caseId, kept] = [await newCase(), await newCase()];
         const [handed, mine] = [await newDraft(caseId), await newDraft(kept)];
@@ -687,11 +700,59 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         }
         expect(await own((tx) => updatePaymentAccount(tx, used, { ...input('已入帳'), name: '只改名稱' }))).toEqual({ ok: true });
 
-        // 乙之後收進甲的帳戶，再把案件交給丙：甲看到的都不變
-        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, later))).toMatchObject({ ok: true });
-        expect(await locked([later]), '乙入帳之後').toEqual([false]);
+        // 乙收不進甲登錄、這件案件沒用過的帳戶：只回代碼，沒有產生分錄（#1594，PR 1 的 C4）
+        const entries = (accountId: string) =>
+          env.withTx({ kind: 'org', orgId: env.orgA, system: true }, async (tx) => (await tx.query('SELECT 1 FROM org.ledger_entries WHERE account = $1', [`asset.bank.${accountId}`])).rows.length);
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, later))).toEqual({ ok: false, failure: { code: 'account_not_usable' } });
+        expect(await entries(later)).toBe(0);
+        // 乙收進這件案件換手前已用過的帳戶，再把案件交給丙：甲看到的都不變
+        const seen = await own(listPaymentAccounts);
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, used))).toMatchObject({ ok: true });
+        expect(await entries(used)).toBe(2);
+        expect(await locked([used, rentDefault, depositDefault, later]), '乙入帳之後').toEqual([true, true, true, false]);
+        expect(await own(listPaymentAccounts)).toEqual(seen);
         await giveTo(await newOrg(), caseId);
-        expect(await locked([used, later]), '乙交給丙之後').toEqual([true, false]);
+        expect(await locked([used, rentDefault, depositDefault, later]), '乙交給丙之後').toEqual([true, true, true, false]);
+        expect(await own(listPaymentAccounts)).toEqual(seen);
+      });
+
+      it('接手方入帳與設定預設帳戶：自己登錄的、這件案件用過的可以；前一手其他案件用過的、沒用過的不行，錯誤不含帳戶的內容（#1594）', async () => {
+        const [caseId, other] = [await leaseCase(), await leaseCase()];
+        const [usedHere, usedElsewhere, unused] = await own(async (tx) => {
+          const ids = [await register(tx, '甲的祕密戶名一'), await register(tx, '甲的祕密戶名二'), await register(tx, '甲的祕密戶名三')];
+          expect(await receive(tx, caseId, ids[0])).toMatchObject({ ok: true });
+          expect(await receive(tx, other, ids[1])).toMatchObject({ ok: true });
+          return ids;
+        });
+        // 換手前：甲自己的帳戶都能設成預設，和之前相同
+        for (const id of [usedElsewhere, unused, usedHere]) expect(await own((tx) => setDefaultAccounts(tx, caseId, { rentAccountId: id }))).toEqual({ ok: true });
+        await giveTo(env.orgB, caseId);
+        const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
+        const theirs = await byB((tx) => register(tx, '乙的戶名'));
+        for (const id of [theirs, usedHere]) {
+          expect(await byB((tx) => receive(tx, caseId, id))).toMatchObject({ ok: true });
+          expect(await byB((tx) => setDefaultAccounts(tx, caseId, { rentAccountId: id, depositAccountId: id }))).toEqual({ ok: true });
+        }
+        for (const id of [usedElsewhere, unused, newUlid()]) {
+          expect(await byB((tx) => receive(tx, caseId, id))).toEqual({ ok: false, failure: { code: 'account_not_usable' } });
+          expect(await byB((tx) => setDefaultAccounts(tx, caseId, { rentAccountId: id }))).toEqual({ ok: false, error: 'account_not_usable' });
+          expect(await byB((tx) => setDefaultAccounts(tx, caseId, { depositAccountId: id }))).toEqual({ ok: false, error: 'account_not_usable' });
+        }
+        // 繞過程式直接寫：資料庫也擋，訊息不含帳戶的內容
+        const direct = async (run: (tx: OrgTx) => Promise<unknown>) => {
+          const error = await byB(run).then(() => null, (e: Error & { detail?: string }) => e);
+          expect(error).toMatchObject({ code: '23514' });
+          expect(`${error!.message} ${error!.detail ?? ''}`).not.toMatch(/祕密|0123/);
+        };
+        for (const id of [usedElsewhere, unused]) {
+          await direct((tx) => tx.query('UPDATE org.cases SET default_rent_account_id = $2 WHERE id = $1', [caseId, id]));
+          await direct((tx) => tx.query('UPDATE org.cases SET default_deposit_account_id = $2 WHERE id = $1', [caseId, id]));
+          await direct(async (tx) => {
+            const journal = newUlid();
+            await tx.query(`INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', $1, '2026-11-08')`, [journal, env.orgA, caseId]);
+            await tx.query(`INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES ($1, $2, $3, $4, 1, $5, 1, 0)`, [newUlid(), env.orgA, caseId, journal, `asset.bank.${id}`]);
+          });
+        }
       });
 
       it('帳戶記下由哪個組織登錄：前一手看不到、也用不了現在的經手方登錄的帳戶；兩邊登錄同一位持有人的現金收取不互撞', async () => {
@@ -771,6 +832,48 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       expect(b.repairs.flatMap((r) => r.internalNotes.map((n) => n.body))).toEqual(['備註 乙經手']);
       expect(await recordOf(orgC, caseId)).toBeNull();
       expect(await recordOf(stranger, caseId)).toBeNull();
+    });
+
+    it('修繕的內部備註：接手方讀不到前一手寫的，只讀得到自己寫的；前一手讀不到接手方寫的；收回來之後各自只看得到自己寫的（#1594）', async () => {
+      const caseId = await newCase();
+      const made = await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
+      const repairId = made[3];
+      const notes = async (tx: OrgTx) => (await listRepairs(tx, caseId, 'lessor')).flatMap((r) => r.internalNotes!.map((n) => n.body));
+      const add = (body: string) => (tx: OrgTx) => addInternalNote(tx, { caseId, repairId, actorPartyId: party, body });
+      const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
+      const bySystem = <T,>(fn: (tx: OrgTx) => Promise<T>) => env.withTx({ kind: 'org', orgId: env.orgA, system: true }, fn);
+      expect(await inOrg(env.orgA, notes)).toEqual(['備註 換手前']);
+
+      await giveTo(env.orgB, caseId);
+      expect(await byB(notes)).toEqual([]);
+      expect(await byB(add('備註 乙寫的'))).toMatchObject({ ok: true, note: { body: '備註 乙寫的' } });
+      expect(await byB(notes)).toEqual(['備註 乙寫的']);
+      expect(await inOrg(env.orgA, async (tx) => (await tx.query('SELECT 1 FROM org.repair_internal_notes WHERE case_id = $1', [caseId])).rows)).toEqual([]);
+      expect((await recordOf(env.orgA, caseId))!.repairs.flatMap((r) => r.internalNotes.map((n) => n.body))).toEqual(['備註 換手前']);
+      expect(await bySystem(notes)).toEqual(['備註 換手前', '備註 乙寫的']);
+      // 備註只增不改：兩邊都改不到、刪不到，不論是誰寫的
+      for (const run of [byB, <T,>(fn: (tx: OrgTx) => Promise<T>) => inOrg(env.orgA, fn)]) {
+        for (const sql of [`UPDATE org.repair_internal_notes SET body = '改' WHERE case_id = $1`, 'DELETE FROM org.repair_internal_notes WHERE case_id = $1']) {
+          await expect(run((tx) => tx.query(sql, [caseId])), sql).rejects.toMatchObject({ code: '42501' });
+        }
+      }
+
+      await giveTo(env.orgA, caseId);
+      expect(await inOrg(env.orgA, notes)).toEqual(['備註 換手前']);
+      expect((await recordOf(env.orgB, caseId))!.repairs.flatMap((r) => r.internalNotes.map((n) => n.body))).toEqual(['備註 乙寫的']);
+    });
+
+    it('修繕的內部備註：接手的屋主同時是案件的出租人，用自己的成員身分也讀不到前一手寫的（#1594）', async () => {
+      const caseId = await newCase();
+      await inOrg(env.orgA, async (tx) => {
+        await work(tx, caseId, '換手前', 1000);
+        await insertCaseMember(tx, caseId, { partyId: party, relation: 'lessor' }, new Date());
+      });
+      const read = (orgId: string) =>
+        env.withTx({ kind: 'org', orgId, partyId: party }, async (tx) => (await tx.query('SELECT 1 FROM org.repair_internal_notes WHERE case_id = $1', [caseId])).rows.length);
+      expect(await read(env.orgB), '沒有換手過：成員讀得到，和之前相同').toBe(1);
+      await giveTo(env.orgB, caseId);
+      expect(await read(env.orgB)).toBe(0);
     });
 
     it('經手過的案件清單：標題與狀態停在迄日那一刻；今天在經手的、別人的、從來沒有換過手的都不列', async () => {

@@ -78,3 +78,149 @@ BEGIN
   RETURN v_handler;
 END
 $$;
+
+-- ============================================================================
+-- 2. 還沒掛上合約的位置格局示意圖，只有上傳的組織能刪
+
+-- 和 0532 相同，只加上傳的組織這個條件。別的組織上傳的圖回 NULL，和圖不存在相同。
+CREATE OR REPLACE FUNCTION org.release_layout_diagram(p_id text) RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org text := current_setting('app.org_id', true);
+  v_key text;
+BEGIN
+  IF NOT org.layout_diagram_in_use(p_id) THEN
+    DELETE FROM org.contract_layout_diagrams d
+     WHERE d.org_id = v_org AND d.id = p_id
+       AND coalesce(d.uploaded_by_org_id, d.org_id) = coalesce(nullif(current_setting('app.actor_org_id', true), ''), v_org)
+    RETURNING d.object_key INTO v_key;
+  END IF;
+  RETURN v_key;
+END
+$$;
+
+-- ============================================================================
+-- 3. 接手的組織處理案件時記下的告知同意
+
+-- 由哪個組織記錄。空值代表資料所在的組織。
+ALTER TABLE org.consent_records ADD COLUMN recorded_by_org_id text DEFAULT nullif(current_setting('app.actor_org_id', true), '');
+-- 稽核寫在記錄的組織的鏈（ADR-0122 決議 6）。沒有記錄的組織時照舊是資料所在的組織，限制的名稱不變
+ALTER TABLE org.consent_records DROP CONSTRAINT consent_audit_chain_is_org;
+ALTER TABLE org.consent_records ADD CONSTRAINT consent_audit_chain_is_org CHECK (audit_chain_id = coalesce(recorded_by_org_id, org_id));
+
+-- 記錄的組織必須就是這個交易寫稽核的組織，呼叫端不能自己填別的組織
+CREATE FUNCTION org.consent_records_recorder_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.recorded_by_org_id IS DISTINCT FROM nullif(current_setting('app.actor_org_id', true), '') THEN
+    RAISE EXCEPTION '同意紀錄的記錄組織必須是目前寫稽核的組織' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.consent_records_recorder_guard() FROM PUBLIC;
+CREATE TRIGGER consent_recorder_guard BEFORE INSERT ON org.consent_records
+  FOR EACH ROW EXECUTE FUNCTION org.consent_records_recorder_guard();
+
+-- 只讀得到自己記的。平台營運者與系統工作照舊全部讀得到。
+ALTER POLICY org_isolation_select ON org.consent_records USING (
+  org_id = nullif(current_setting('app.org_id', true), '')
+  AND (coalesce(recorded_by_org_id, org_id) = coalesce(nullif(current_setting('app.actor_org_id', true), ''), org_id)
+       OR coalesce(current_setting('app.operator_id', true), '') <> ''
+       OR coalesce(current_setting('app.system_task', true), '') = '1')
+);
+
+-- ============================================================================
+-- 4. 修繕的內部備註只給寫的組織看
+
+-- 由哪個組織寫的。空值代表資料所在的組織。
+ALTER TABLE org.repair_internal_notes ADD COLUMN author_org_id text DEFAULT nullif(current_setting('app.actor_org_id', true), '');
+
+-- 換過手的案件今天的經手方。沒有換過手，或平台營運者與系統工作在問時，回 NULL。
+-- 誰能呼叫：app_rw，用在讀取政策。目前的組織不是資料所在的組織、也不是經手方時看不到經手紀錄，同樣回 NULL。
+CREATE FUNCTION org.handler_after_handover(p_case_id text) RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT u.handler_org_id FROM org.case_custodies u
+   WHERE u.case_id = p_case_id AND u.ended_at IS NULL AND u.basis <> 'case_created'
+     AND coalesce(current_setting('app.operator_id', true), '') = '' AND coalesce(current_setting('app.system_task', true), '') <> '1'
+$$;
+REVOKE ALL ON FUNCTION org.handler_after_handover(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.handler_after_handover(text) TO app_rw;
+
+-- 限制性政策：和 org_isolation、member_read 同時成立才讀得到，所以接手的屋主用案件成員的身分也讀不到前一手寫的。
+-- 前一手讀不到接手方寫的，仍由 org_isolation 擋下（0532）。
+CREATE POLICY handler_reads_own_notes ON org.repair_internal_notes AS RESTRICTIVE FOR SELECT USING (
+  current_user <> ALL (ARRAY['app_rw', 'demo_seeder'])
+  OR coalesce(author_org_id, org_id) = coalesce(org.handler_after_handover(case_id), author_org_id, org_id)
+);
+
+-- ============================================================================
+-- 5. 收款帳戶：接手的組織只能用自己登錄的，或這件案件用過的
+
+-- 入帳與設定預設帳戶共用這一個判斷。
+-- 可以用：帳戶由案件今天的經手方登錄，或這件案件的分錄用過它。案件還沒有經手紀錄時（正在建立），經手方是資料所在的組織。
+-- 帳戶不存在時回 true：帳戶存不存在由呼叫端與外鍵檢查，這裡只管是誰的。呼叫前 app.org_id 必須是資料所在的組織。
+-- 誰能呼叫：app_rw。只回真或假。前一手拿自己的帳戶來問交出去的案件，答案在換手之後不會變。
+CREATE FUNCTION org.account_usable_for_case(p_account_id text, p_case_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT EXISTS (
+      SELECT 1 FROM org.payment_accounts a
+       WHERE a.org_id = current_setting('app.org_id', true) AND a.id = p_account_id
+         AND coalesce(a.registered_by_org_id, a.org_id) <> coalesce(
+               (SELECT u.handler_org_id FROM org.case_custodies u WHERE u.org_id = a.org_id AND u.case_id = p_case_id AND u.ended_at IS NULL), a.org_id))
+    OR EXISTS (
+      SELECT 1 FROM org.case_record_versions v
+       WHERE v.org_id = current_setting('app.org_id', true) AND v.source_table = 'ledger_entries' AND v.scope_id = p_case_id
+         AND v.content ->> 'account' = 'asset.bank.' || p_account_id)
+$$;
+REVOKE ALL ON FUNCTION org.account_usable_for_case(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.account_usable_for_case(text, text) TO app_rw;
+
+-- 程式先檢查並回可讀的錯誤，這裡是最後一道。訊息不得寫出帳戶的內容。
+CREATE FUNCTION org.ledger_entries_account_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT org.account_usable_for_case(substr(NEW.account, length('asset.bank.') + 1), NEW.case_id) THEN
+    RAISE EXCEPTION '這個收款帳戶不能用在這件案件' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.ledger_entries_account_guard() FROM PUBLIC;
+CREATE TRIGGER ledger_entries_account_guard BEFORE INSERT ON org.ledger_entries
+  FOR EACH ROW WHEN (NEW.account LIKE 'asset.bank.%') EXECUTE FUNCTION org.ledger_entries_account_guard();
+
+-- 只檢查這次改的欄位：沒有改的預設帳戶維持原值，不擋別的修改
+CREATE FUNCTION org.cases_default_account_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF (NEW.default_rent_account_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.default_rent_account_id IS DISTINCT FROM OLD.default_rent_account_id)
+      AND NOT org.account_usable_for_case(NEW.default_rent_account_id, NEW.id))
+     OR (NEW.default_deposit_account_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.default_deposit_account_id IS DISTINCT FROM OLD.default_deposit_account_id)
+      AND NOT org.account_usable_for_case(NEW.default_deposit_account_id, NEW.id)) THEN
+    RAISE EXCEPTION '這個收款帳戶不能用在這件案件' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.cases_default_account_guard() FROM PUBLIC;
+CREATE TRIGGER cases_default_account_guard BEFORE INSERT OR UPDATE OF default_rent_account_id, default_deposit_account_id ON org.cases
+  FOR EACH ROW EXECUTE FUNCTION org.cases_default_account_guard();

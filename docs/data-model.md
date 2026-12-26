@@ -164,7 +164,7 @@
 
 換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：案件資料的表的 `org_isolation` 都排除 `org.handed_over(種類)`。`org` 的每張表不是關上，就是在 `src/lib/case-custody-record/coverage.ts` 寫明不關的原因。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。沒有留版本的表，原因也在 `coverage.ts`。兩個讀取函式另外回 `contacts`：這件案件已知的 Email 與電話（`org.case_record_contacts`，0532），只給伺服器比對並拿掉文字裡的聯絡資料，不回給瀏覽器。案件成員為此也留版本（觸發器 `zz_capture_case_contacts`），不放進紀錄。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`。
 
-不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`。別的組織上傳的圖與登錄的帳戶對前一手關上。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
+不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`，以及 0535 加的 `org.consent_records.recorded_by_org_id` 與 `org.repair_internal_notes.author_org_id`。別的組織上傳的圖與登錄的帳戶對前一手關上。告知同意與修繕的內部備註，兩邊各自只讀得到自己寫的。入帳與預設帳戶只能用今天的經手方登錄的帳戶，或這件案件用過的帳戶（`org.account_usable_for_case`）。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
 
 經手過、今天不再經手的組織仍持有這個租賃單位時，`registry.unit_case_facts` 只回「有人占用」（狀態固定、迄日空值）。`registry.write_back_on_case_end` 不寫回它的動產（0534）。
 

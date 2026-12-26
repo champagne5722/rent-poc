@@ -58,6 +58,11 @@ export async function asRowOwner<T>(query: OwnerQuery, orgId: string, table: str
   return result;
 }
 
+/** 換手之後，現在的經手方也讀不到前一手寫的那一列的表：內部備註只給寫的組織看（#1594，PR 1 的 C5）。只准這一筆例外。 */
+const WRITER_ONLY: readonly string[] = ['repair_internal_notes'];
+/** 換手之後，現在的經手方讀得到幾列（每張表都由前一手建一列）。 */
+const seenByHandler = (table: string): number => (WRITER_ONLY.includes(table) ? 0 : 1);
+
 const TIME_COLUMNS = ['created_at', 'changed_at', 'recorded_at', 'posted_at', 'acknowledged_at', 'confirmed_at', 'saved_at'];
 
 export function describeCustodyBoundary(label: string, open: () => Promise<CaseCustodiesEnv>): void {
@@ -171,7 +176,7 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
         });
         expect(await seen(), `${name} 換手前`).toEqual({ host: 1, handler: 1, system: 1, stranger: 0 });
         await toB(caseId, host);
-        expect(await seen(), `${name} 換手後`).toEqual({ host: 0, handler: 1, system: 1, stranger: 0 });
+        expect(await seen(), `${name} 換手後`).toEqual({ host: 0, handler: seenByHandler(t.table), system: 1, stranger: 0 });
       }
     }, 300_000);
 
@@ -211,7 +216,7 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
 
         // 現在的資料：前一手零列，經手方照舊
         expect(await inOrg(host, (tx) => count(tx, t.table, id)), `${t.table} 前一手`).toBe(0);
-        expect(await asHandler(env.orgB, host, caseId, (tx) => count(tx, t.table, id)), `${t.table} 經手方`).toBe(1);
+        expect(await asHandler(env.orgB, host, caseId, (tx) => count(tx, t.table, id)), `${t.table} 經手方`).toBe(seenByHandler(t.table));
         for (const sql of [`UPDATE org.${t.table} SET org_id = org_id WHERE id = $1 RETURNING id`, `DELETE FROM org.${t.table} WHERE id = $1 RETURNING id`]) {
           const touched = await inOrg(host, (tx) => tx.query(sql, [id])).then(
             (r) => r.rows.length,
