@@ -28,7 +28,7 @@ const deny =(reason: AccessDenyReason): AccessDecision => ({ allowed: false, rea
 /**
  * 判斷目前身分能不能對案件（或組織）執行動作。
  *
- * 檢查順序：動作存在 → 是成員 → 動作授予這個成員 → viewer 寫入 → 組織角色 → 案件狀態 → 代操作條件。
+ * 檢查順序：動作存在 → 是成員 → 動作授予這個成員 → viewer 寫入 → 組織角色 → 終態唯讀 → 委託有效 → 案件狀態 → 代操作條件。
  * 主辦組織與案件成員是兩條路徑，任一條通過就允許。都不通過時回傳第一條路徑的原因。
  */
 export function decideAccess(facts: AccessFacts, action: ActionId): AccessDecision {
@@ -85,16 +85,18 @@ function checkPath(
   }
 
   if (rule.effect === 'write' && TERMINAL_CASE_STATES.includes(c.state)) return deny('case_closed_read_only');
+  // 凍結（MIL-245）：委託無效時，主辦組織對代管租賃案件的寫入動作全部拒絕，例外見 mandate-freeze.ts。
+  // 必須排在案件狀態之前：不看案件狀態的操作（authorizeIgnoringState）把 state_not_allowed 當成通過，先回它就漏掉委託（#1676）
+  const isManagedHost = via === 'host_org' && variant === 'lease_managed';
+  if (isManagedHost && c.kind === 'lease' && requiresValidMandate(action, rule)) {
+    const failure = checkMandateValid(c.onBehalf);
+    if (failure !== null) return deny(failure);
+  }
   if (!rule.states.includes(c.state)) return deny('state_not_allowed');
 
-  const isManagedHost = via === 'host_org' && variant === 'lease_managed' && c.kind === 'lease';
-  const isOnBehalf = via === 'host_org' && variant === 'lease_managed' && rule.onBehalfScope !== null;
+  const isOnBehalf = isManagedHost && rule.onBehalfScope !== null;
   if (isOnBehalf && c.kind === 'lease') {
     const failure = checkOnBehalf(c.onBehalf, rule.onBehalfScope);
-    if (failure !== null) return deny(failure);
-  } else if (isManagedHost && requiresValidMandate(action, rule)) {
-    // 凍結（MIL-245）：委託無效時，主辦組織對代管租賃案件的寫入動作全部拒絕，例外見 mandate-freeze.ts
-    const failure = checkMandateValid(c.onBehalf);
     if (failure !== null) return deny(failure);
   }
   return { allowed: true, via, onBehalf: isOnBehalf };

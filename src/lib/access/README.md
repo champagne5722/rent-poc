@@ -49,8 +49,11 @@
 | 6 | 寫入動作且 `orgRole` 是 `viewer` | `viewer_read_only` |
 | 7 | 主辦組織路徑：組織角色在列內 | `role_not_allowed` |
 | 8 | 寫入動作且案件在終態（`closed`、`aborted`、`terminated`、`expired`） | `case_closed_read_only` |
-| 9 | 案件狀態在該列的允許狀態內 | `state_not_allowed` |
-| 10 | 代操作的四個條件 | 見下表 |
+| 9 | 代管租賃案件的主辦組織路徑、寫入動作、不在例外清單：委託有效 | `no_mandate_link`、`mandate_not_active` |
+| 10 | 案件狀態在該列的允許狀態內 | `state_not_allowed` |
+| 11 | 代操作的四個條件 | 見下表 |
+
+第 9 項必須排在第 10 項之前：`authorizeIgnoringState` 與回 409 的 route 把 `state_not_allowed` 當成「身分已通過」，先回它，委託結束後的寫入就會放行（#1676）。代操作的其他條件（委託範圍、業者資格）仍排在案件狀態之後。
 
 對外，所有拒絕與「資料不存在」是同一個回應（P0-02 AC1）。原因碼只給內部與稽核使用，response body 必須不含原因碼。
 
@@ -71,7 +74,7 @@
 
 ### 已知的取捨，載入事實時要注意
 
-- **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246），以及 `case.abandon` 與 `contract.void`（MIL-253，草稿與簽署中的案件才有出口：有合約在簽署中時先撤回送簽，再放棄）。只有這四個，送簽、複製為新草稿、重寄與簽署連結在委託無效時仍然被拒。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。
+- **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246），以及 `case.abandon` 與 `contract.void`（MIL-253，草稿與簽署中的案件才有出口：有合約在簽署中時先撤回送簽，再放棄）。只有這四個，送簽、複製為新草稿、重寄與簽署連結在委託無效時仍然被拒，案件在什麼狀態都一樣（#1676）。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。
 - **（舊說明）委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`）原本不查委託，會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`：MIL-212 資料段二在 `dispatch()` 處理 `close_mandatary_valid_period`（`src/lib/case-store/mandate-end.ts`），並通知屋主。載入者沒有把 `isHandlerOrgMember` 設為 `false`：委託管理案件不在生效中時，`registry.on_behalf_mandate` 回零列，`onBehalf` 是 `null`，代操作動作一律回 `no_mandate_link`。
 - **`case_member.manage` 在代管案件。** 只有主辦組織（受託人）得更新，屋主（`lessor` 關係）無此權限。ADR-0023 決議 5 的「出租人或受託人」在代管案件對應主辦組織。屋主若要更新承租人 email，必須另開動作。
 - **允許狀態是推論。** P0-09 與 ADR 沒有逐動作寫案件狀態。`ledger.*`、`repair.*` 在 `active`、`move_out`、`settling`，`inspection.confirm` 在 `active`、`move_out`，`inspection.supplement` 在 `active`、`move_out`、`settling`，`move_out.start` 只在 `active`，`deposit.dispute` 在 `move_out`、`settling`，是依 ADR-0016 決議 3、6、7 推出。E 線 spec 若不同，改 `ACTIONS` 該列與測試預期表。
