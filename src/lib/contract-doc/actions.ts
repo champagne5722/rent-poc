@@ -41,6 +41,8 @@ export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'send', 'void
 export interface DocActionContext {
   /** 登入者能不能寫這份合約（身分與關係通過，不看案件狀態）。 */
   canWrite: boolean;
+  /** 登入者能不能撤回（contract.void）。沒給時看 canWrite。 */
+  canVoid?: boolean;
   /** 登入者能不能重寄與取得簽署連結。沒給時看 canWrite。 */
   canSign?: boolean;
   /** 簽署進度有目前簽署人。重寄與簽署連結都要靠簽署任務。 */
@@ -63,8 +65,10 @@ export function docActionKeys(status: ContractStatus, ctx: DocActionContext): Do
   if (signing && ctx.hasCurrentSigner && !ctx.paper) keys.push('resend', 'sign_link');
   if (status === 'completed' && ctx.filesMissing) keys.push('refetch_files');
   keys.push('preview_pdf');
+  const canVoid = ctx.canVoid ?? ctx.canWrite;
   const canSign = ctx.canSign ?? ctx.canWrite;
   const allowed = (key: DocActionKey): boolean => {
+    if (key === 'void') return canVoid;
     if (key === 'resend' || key === 'sign_link') return canSign;
     if (key === 'refetch_files') return ctx.canRefetch === true;
     // 紙本簽署沒有簽署服務商，沒有 簽署紀錄檔（簽署模組回 409）

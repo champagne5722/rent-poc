@@ -54,6 +54,21 @@ describe('docActionKeys：合約狀態與權限對照', () => {
   });
 });
 
+describe('撤回看自己的權限，不跟著寫入權限（#1668）', () => {
+  it('不能寫、能撤回：只有簽署中的合約多出撤回，其他寫入操作都沒有', () => {
+    for (const status of CONTRACT_STATUSES) {
+      const shown = docActionKeys(status, { ...base, canWrite: false, canVoid: true, canSign: false, sendable: true });
+      const signing = ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'].includes(status);
+      expect(shown.filter((key) => WRITE_ACTION_KEYS.includes(key)), status).toEqual(signing ? ['void'] : []);
+    }
+  });
+
+  it('能寫、不能撤回：簽署中沒有撤回，重寄與簽署連結照自己的權限', () => {
+    expect(docActionKeys('awaiting_tenant', { ...base, canVoid: false })).toEqual(['resend', 'sign_link', 'preview_pdf']);
+    expect(docActionKeys('awaiting_tenant', { ...base, canVoid: true, canSign: false })).toEqual(['void', 'preview_pdf']);
+  });
+});
+
 describe('visibleDocActionKeys：畫面接得上的操作', () => {
   it('撤回與複製為新草稿已接上（#943）：簽署中有撤回，已撤回與已拒簽有複製，草稿與已完成都沒有', () => {
     for (const status of ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'] as const) expect(visibleDocActionKeys(status, base)).toContain('void');

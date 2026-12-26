@@ -71,6 +71,8 @@ export interface ContractDocInput {
   derivedContracts?: readonly { id: string; status: Contract['status'] }[];
   /** 登入者能不能寫這份合約（#941）。決定操作區出現哪些操作。 */
   canWrite: boolean;
+  /** 登入者能不能撤回（contract.void）。委託結束之後不能寫，但仍然能撤回（#1668）。 */
+  canVoid: boolean;
   /** 登入者能不能重寄簽署通知與取得簽署連結（contract.resend 與 contract.sign_link）。決定這兩個操作與簽署人 email 是否下發。 */
   canSign: boolean;
   /** 登入者能不能補抓簽署文件（contract.refetch_files）。沒給時視為不能（#942）。 */
@@ -240,6 +242,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
   const sendPlan = input.canWrite && input.sendCheck ? draftSendPlan({ contract, mandateItems: input.mandateItems, check: input.sendCheck }) : null;
   const actions = visibleDocActionKeys(contract.status, {
     canWrite: input.canWrite,
+    canVoid: input.canVoid,
     canSign: input.canSign,
     hasCurrentSigner: currentSigner !== null,
     paper: contract.signing_method === 'paper',

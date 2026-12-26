@@ -244,21 +244,24 @@ async function readMemberDocuments(tx: OrgTx, record: CaseRecord): Promise<CaseD
 
 /**
  * 主要動作（#945）：下一步那一項合約文件的操作，和文件頁用同一個函式（visibleDocActionKeys），再取案件詳情放的三種。
- * 前提還沒生效時，下一步是等前提，不放送簽。沒有權限、項目不是合約、或沒有動作也沒有缺項可列時回 undefined。
+ * 前提沒有生效時（waiting），不放送簽、複製與缺項，只留簽署中合約的撤回：放棄案件要求先撤回送簽（#1668）。
+ * 沒有權限、項目不是合約、或沒有動作也沒有缺項可列時回 undefined。
  */
 async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiting: boolean, now: Date, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<CaseMainAction | undefined> {
-  if (!item?.documentId || waiting || !read) return undefined;
+  if (!item?.documentId || !read) return undefined;
   const contract = await getContract(tx, item.documentId);
   if (!contract) return undefined;
   const permissions = await read(tx, contract.id);
-  if (!permissions.canWrite) return undefined;
+  const canWrite = permissions.canWrite && !waiting;
+  if (!canWrite && !permissions.canVoid) return undefined;
   const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : null;
   // 送簽前檢查（#1116）：和送簽 API、文件頁同一份判斷。案件詳情整頁在一個交易內載入，判斷（產 PDF 算附件頁頁碼）也在這裡做，
   // 和 #951 起算附件頁頁碼的做法相同
-  const check = contract.status === 'draft' ? await checkContractSendForView(await loadSendFacts(tx, await contractAsSent(tx, contract)), null, now) : null;
+  const check = canWrite && contract.status === 'draft' ? await checkContractSendForView(await loadSendFacts(tx, await contractAsSent(tx, contract)), null, now) : null;
   const sendPlan = check ? draftSendPlan({ contract, mandateItems, check }) : null;
   const shown = visibleDocActionKeys(contract.status, {
-    canWrite: permissions.canWrite,
+    canWrite,
+    canVoid: permissions.canVoid,
     canSign: permissions.canSign,
     // 重寄、簽署連結與下載不在案件詳情，簽署任務在交易外讀，這裡不判斷
     hasCurrentSigner: false,
@@ -530,6 +533,12 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const signingItems = parts.signingItems.map(withDocument).map(withNotice).map(withConsentGap);
   // 續約（#1475）：只有主辦組織讀。來源案件有進行中的續約時與續約案件起租日已過時，下一步改寫
   const renewal = await readCaseRenewal(tx, record, today);
+  // 主要動作的項目：下一步那一項，和 nextStepOf 同一個挑法。前提沒有生效時是簽署中的合約：
+  // 委託結束之後讀不到共有人同意，那一項變成還沒完成，而且排在合約前面
+  const waiting = parts.waiting.length > 0;
+  const mainItem = signingItems.find((i) => (waiting ? i.documentId && i.status === 'signing' : i.status !== 'done' && i.next));
+  const closed = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';
+  const mainAction = closed ? undefined : await readMainAction(tx, mainItem, waiting, now, can?.contractActions);
   const otherItems = parts.otherItems.map(withDocument).map(withNotice).map(withConsentGap);
   return {
     id: record.id,
@@ -571,7 +580,6 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),
-    // 下一步那一項：和 nextStepOf 同一個挑法
-    ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),
+    ...(mainAction ? { mainAction } : {}),
   };
 }
