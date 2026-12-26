@@ -228,7 +228,7 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
       await toB(caseId);
       const rc: Extract<RequestContext, { kind: 'party' }> = { kind: 'party', userId: newUlid(), partyId: lessee, requestId: 't' };
       const receipt = await withCaseMemberTx(rc, { caseId, action: 'inspection.confirm' }, (tx) =>
-        notify(tx, { kind: 'test.mail', title: '通知', body: '內文', linkPath: `/cases/${caseId}`, email: { to: 'new-tenant@example.com', from: '租務通知' } }),
+        notify(tx, { kind: 'test.mail', title: '通知', body: '內文', linkPath: `/cases/${caseId}`, email: { to: 'new-tenant@example.com', from: '租務通知', caseId } }),
       );
       const mailer = createMockMailer();
       expect(await dispatchNotificationEmail(env.orgA, receipt.outboxId, { mailer: () => mailer })).toMatchObject({ kind: 'sent' });
@@ -240,6 +240,53 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
       expect(await mails(env.orgA)).toEqual([0, 0]);
       expect(await seenBy(env.orgA, caseId)).toEqual(NOTHING);
       expect((await seenBy(env.orgB, caseId)).notices).toEqual(['test.mail']);
+    });
+
+    it('換手之前排的信：換手之後才寄出，前一手查不到信與寄送狀態；沒有換手的案件照舊查得到（#1594）', async () => {
+      const [handed, kept] = [await newCase(), await newCase()];
+      const queue = (caseId: string) =>
+        inA((tx) => notify(tx, { kind: 'test.mail', title: '通知', body: '內文', inApp: false, email: { to: 'tenant@example.com', from: '租務通知', caseId } }));
+      const receipts = [await queue(handed), await queue(kept)];
+      await toB(handed);
+      const mailer = createMockMailer();
+      for (const r of receipts) expect(await dispatchNotificationEmail(env.orgA, r.outboxId, { mailer: () => mailer })).toMatchObject({ kind: 'sent' });
+      const seen = (r: (typeof receipts)[number]) =>
+        inA(async (tx) => [
+          (await tx.query<{ sent: boolean }>('SELECT sent_at IS NOT NULL AS sent FROM org.notification_emails WHERE id = $1', [r.emailId])).rows,
+          (await tx.query<{ status: string }>('SELECT status FROM org.outbox WHERE id = $1', [r.outboxId])).rows,
+        ]);
+      expect(await seen(receipts[0])).toEqual([[], []]);
+      expect(await seen(receipts[1])).toEqual([[{ sent: true }], [{ status: 'done' }]]);
+    });
+
+    it('排進佇列的簽署動作從合約、文件與點交證明找到案件，不必由呼叫端傳入（#1594）', async () => {
+      const queued = async (table: string, type: string): Promise<[string | null, string | null]> => {
+        const subject = await inA((tx) => ORG_TABLE_CASES[table].seed(tx, env.orgA));
+        const outboxId = newUlid();
+        await inA((tx) =>
+          tx.query(`INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status) VALUES ($1, $2, 'void_sign_task', $3, $4, 'pending')`, [outboxId, env.orgA, type, subject]),
+        );
+        return inA(async (tx) => [
+          (await tx.query<{ case_id: string | null }>('SELECT case_id FROM org.outbox WHERE id = $1', [outboxId])).rows[0].case_id,
+          (await tx.query<{ case_id: string | null }>(`SELECT case_id FROM ${table} WHERE id = $1`, [subject])).rows[0].case_id,
+        ]);
+      };
+      for (const [table, type] of [['org.documents', 'property_disclosure'], ['org.inspection_certificates', 'handover_certificate']] as const) {
+        const [found, expected] = await queued(table, type);
+        expect(expected, table).not.toBeNull();
+        expect(found, table).toBe(expected);
+      }
+      const caseId = await newCase({ state: 'signing' });
+      const contractId = newUlid();
+      const found = await inA(async (tx) => {
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, env.orgA, caseId]);
+        const { rows } = await tx.query<{ case_id: string }>(
+          `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status) VALUES ($1, $2, 'void_sign_task', 'contract', $3, 'pending') RETURNING case_id`,
+          [newUlid(), env.orgA, contractId],
+        );
+        return rows[0].case_id;
+      });
+      expect(found).toBe(caseId);
     });
   });
 }

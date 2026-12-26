@@ -265,6 +265,7 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
       const text = notice.messageKey ? (DEPOSIT_HOLDER_MESSAGE_TEXT[notice.messageKey] ?? '') : '';
       notices = (
         await notifyMandators(tx, await linkedMandateCaseId(tx, candidate.caseId), {
+          caseId: candidate.caseId,
           kind: 'deposit.holder_acknowledged',
           title: '押金入帳時，登錄者已確認押金帳戶規則的警告',
           body: [

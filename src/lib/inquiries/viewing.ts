@@ -119,9 +119,10 @@ async function enqueueMail(tx: OrgTx, kind: ViewingMailKind, current: Current, v
   if (!current.email) return null;
   await skipSupersededMails(tx, current.email, current.title);
   const text = viewingMailText(kind, current.title, viewing);
+  // 已擬約的詢問不能再改看屋時間，所以這時還沒有案件
   try {
     const receipt = await notify(tx, {
-      kind: VIEWING_MAIL_KIND[kind], title: text.title, body: text.body, inApp: false, email: { to: current.email, from: MAIL_FROM },
+      kind: VIEWING_MAIL_KIND[kind], title: text.title, body: text.body, inApp: false, email: { to: current.email, from: MAIL_FROM, caseId: null },
     });
     return receipt.outboxId;
   } catch (error) {

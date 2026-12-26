@@ -72,7 +72,7 @@ async function notifyLister(orgId: string, inquiryId: string, listingTitle: stri
     let inApp = true;
     for (const to of recipients) {
       try {
-        const r = await notify(tx, { kind: INQUIRY_NOTICE_KIND, title: text.title, body: text.body, linkPath, inApp, email: { to, from: MAIL_FROM, text: text.emailText(linkPath) } });
+        const r = await notify(tx, { kind: INQUIRY_NOTICE_KIND, title: text.title, body: text.body, linkPath, inApp, email: { to, from: MAIL_FROM, text: text.emailText(linkPath), caseId: null } });
         inApp = false;
         if (r.outboxId) ids.push(r.outboxId);
       } catch (error) {
@@ -108,7 +108,7 @@ export function inquiryReceiptText(listingId: string, listingTitle: string, orig
 async function sendReceipt(orgId: string, listingId: string, listingTitle: string, to: string): Promise<void> {
   const text = inquiryReceiptText(listingId, listingTitle);
   const { outboxId } = await withTx({ kind: 'org', orgId }, (tx) =>
-    notify(tx, { kind: INQUIRY_RECEIPT_KIND, title: text.title, body: text.body, inApp: false, email: { to, from: MAIL_FROM } }),
+    notify(tx, { kind: INQUIRY_RECEIPT_KIND, title: text.title, body: text.body, inApp: false, email: { to, from: MAIL_FROM, caseId: null } }),
   );
   await dispatchNotificationEmail(orgId, outboxId);
 }

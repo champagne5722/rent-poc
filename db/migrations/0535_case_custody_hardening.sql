@@ -224,3 +224,69 @@ $$;
 REVOKE ALL ON FUNCTION org.cases_default_account_guard() FROM PUBLIC;
 CREATE TRIGGER cases_default_account_guard BEFORE INSERT OR UPDATE OF default_rent_account_id, default_deposit_account_id ON org.cases
   FOR EACH ROW EXECUTE FUNCTION org.cases_default_account_guard();
+
+-- ============================================================================
+-- 6. 信與派送列一開始就記下案件
+--
+-- 0532 只在換手之後才記。換手之前排好、換手之後才寄出的信沒有案件編號，前一手查得到寄送狀態。
+-- 信由呼叫端寫案件編號（src/lib/notifications/notify.ts）。派送列在這裡找：寄信看那一封信，簽署動作看標的。
+-- 沒有換手過的案件看得到的內容不變：讀取的條件只排除交出去的案件。
+CREATE FUNCTION org.outbox_fill_case() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.action = 'send_email' THEN
+    SELECT e.case_id INTO NEW.case_id FROM org.notification_emails e WHERE e.org_id = NEW.org_id AND e.id = NEW.subject_id;
+  ELSE
+    NEW.case_id := org.case_of_record('subject', NEW.subject_id);
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.outbox_fill_case() FROM PUBLIC;
+CREATE TRIGGER outbox_fill_case BEFORE INSERT ON org.outbox
+  FOR EACH ROW WHEN (NEW.case_id IS NULL) EXECUTE FUNCTION org.outbox_fill_case();
+
+-- 上線前就有的信與派送列各補一次。信的案件由寄送紀錄、站內通知的連結、內文的案件連結找，而且那件案件必須在同一個組織。
+-- 找不到的留空，照舊看得到。逐一換組織脈絡的理由同 0533。能重跑：已經有值的略過。只印筆數。
+-- backfill:start
+DO $$
+DECLARE
+  v_org    record;
+  v_rows   integer;
+  v_mails  integer := 0;
+  v_queued integer := 0;
+BEGIN
+  FOR v_org IN SELECT id FROM control.orgs LOOP
+    PERFORM set_config('app.org_id', v_org.id, true);
+    UPDATE org.notification_emails e SET case_id = f.case_id
+      FROM (
+        SELECT m.id, coalesce(
+                 (SELECT d.case_id FROM org.sublease_consent_deliveries d WHERE d.org_id = m.org_id AND d.notification_email_id = m.id LIMIT 1),
+                 (SELECT o.case_id FROM org.sublease_owner_notices o WHERE o.org_id = m.org_id AND o.notification_email_id = m.id LIMIT 1),
+                 (SELECT substring(n.link_path FROM '/cases/([0-9A-HJKMNP-TV-Z]{26})') FROM org.notifications n WHERE n.org_id = m.org_id AND n.id = m.notification_id),
+                 substring(m.body_text FROM '/cases/([0-9A-HJKMNP-TV-Z]{26})')) AS case_id
+          FROM org.notification_emails m WHERE m.org_id = v_org.id AND m.case_id IS NULL
+      ) f
+     WHERE e.org_id = v_org.id AND e.id = f.id
+       AND EXISTS (SELECT 1 FROM org.cases c WHERE c.org_id = v_org.id AND c.id = f.case_id);
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    v_mails := v_mails + v_rows;
+    UPDATE org.outbox q SET case_id = f.case_id
+      FROM (
+        SELECT b.id, CASE WHEN b.action = 'send_email'
+                          THEN (SELECT e.case_id FROM org.notification_emails e WHERE e.org_id = b.org_id AND e.id = b.subject_id)
+                          ELSE org.case_of_record('subject', b.subject_id) END AS case_id
+          FROM org.outbox b WHERE b.org_id = v_org.id AND b.case_id IS NULL
+      ) f
+     WHERE q.org_id = v_org.id AND q.id = f.id AND f.case_id IS NOT NULL;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    v_queued := v_queued + v_rows;
+  END LOOP;
+  PERFORM set_config('app.org_id', '', true);
+  RAISE NOTICE '上線前的信補了案件 % 筆，派送列 % 筆', v_mails, v_queued;
+END
+$$;
+-- backfill:end

@@ -5,6 +5,9 @@ import { openCaseLedger, setDefaultAccounts } from '../case-ledger';
 import { insertCaseMember, withCaseHandlerTx, withCaseMemberTx } from '../case-store';
 import { handOver } from '../case-store/case-custodies-suite';
 import { confirmReceipt } from '../ledger/receipts';
+import type { Mailer } from '../mailer';
+import { createMockMailer } from '../mailer/mock-mailer';
+import { dispatchNotificationEmail, notify } from '../notifications';
 import { assertPaymentAccountsInOrg, deactivatePaymentAccount, listPaymentAccounts, registerPaymentAccount } from '../payment-accounts';
 import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { newUlid } from '../pg/ulid';
@@ -230,6 +233,27 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
       const { result, waited } = await writeDuringHandOver(caseId, () => markSent(emailId));
       await result;
       expect([waited, await audits(env.orgA, caseId), await audits(env.orgB, caseId)]).toEqual([true, [], ['sublease_consent_delivery.send']]);
+    });
+
+    it('從佇列寄出，寄信途中換手：換手不必等，信只寄一次、記成已寄出，前一手查不到派送狀態', async () => {
+      const { caseId } = await queued();
+      const receipt = await inA((tx) => notify(tx, { kind: 'test.mail', title: '通知', body: '內文', inApp: false, email: { to: 'concurrent-lessee@example.com', from: '業者', caseId } }));
+      const mailer = createMockMailer();
+      let release!: () => void;
+      const sending = new Promise<void>((resolve) => (release = resolve));
+      const slow: Mailer = { ...mailer, send: async (message) => (await sending, mailer.send(message)) };
+      const result = dispatchNotificationEmail(env.orgA, receipt.outboxId, { mailer: () => slow });
+      await pause();
+      // 對外寄信時沒有開著的交易，所以換手不必等寄信
+      await toB(caseId);
+      release();
+      expect(await result).toMatchObject({ kind: 'sent' });
+      const seen = await inA(async (tx) => (await tx.query('SELECT 1 FROM org.outbox WHERE id = $1', [receipt.outboxId])).rows.length);
+      const stored = await env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        return (await query<{ status: string }>('SELECT status FROM org.outbox WHERE id = $1', [receipt.outboxId])).rows;
+      });
+      expect([mailer.sent.length, seen, stored]).toEqual([1, 0, [{ status: 'done' }]]);
     });
   });
 
