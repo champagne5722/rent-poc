@@ -12,9 +12,7 @@ import { readInOrgTx } from '@/lib/org-route';
 import { renderContractPreviewPdf } from '@/lib/contracts/preview-pdf';
 import { getPracticeRegistry } from '@/lib/practice-registry';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
-import { getAssignments } from '@/lib/practitioner-assignment/repository';
-import { loadPrintedPractitioners } from '@/lib/practitioner-assignment/service';
-import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
+import { loadPrintedOf, readPrintedSource } from '@/lib/practitioner-assignment/printed';
 
 // 以目前欄位值即時產出合約 PDF（預覽與簽署區域編輯器共用）
 export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
@@ -32,17 +30,16 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
       contract,
       // 位置格局示意圖（#1337）：出租一部分而且有圖時，列印的 PDF 最後一頁要印這張圖，所以交易內只查資料列，檔案在交易外讀
       diagram: await layoutDiagramToPrint(tx, contract.contract_type, contract.fields),
-      routing: await loadContractRoutingFacts(tx, id),
-      assignments: await getAssignments(tx, id),
+      printedSource: await readPrintedSource(tx, found),
       mandateItems: await getMandateItems(tx, id),
     };
   });
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
-  const { contract, diagram, routing, assignments, mandateItems } = read.value;
+  const { contract, diagram, printedSource, mandateItems } = read.value;
 
-  // 簽署欄印已指派的執業人員（姓名、法定稱謂、執業主體）。分流條件有問題或尚未指派時留底線
-  const printed = routing.ok ? await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) : {};
+  // 簽署欄印執業人員（姓名、法定稱謂、執業主體）：草稿是席位上的人，已送簽的是送簽當時的人（#1679）
+  const printed = await loadPrintedOf(printedSource, getPracticeRegistry());
   // 產出的做法和存簽名框時算頁數的相同（#1521），放在 renderContractPreviewPdf。這種合約沒有預覽時回 null
   // 讀不到圖的檔案或內容不符時停止，不印出空白框（#1337）
   let layoutDiagram: LayoutDiagramPrint | undefined;

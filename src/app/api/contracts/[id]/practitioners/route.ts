@@ -13,13 +13,10 @@ import type { OrgTx } from '@/lib/pg/with-tx';
 import { getPracticeRegistry } from '@/lib/practice-registry';
 import { BROKER_SLOT } from '@/lib/practitioner-assignment/broker-slot';
 import { buildPractitionerPayload } from '@/lib/practitioner-assignment/payload';
+import { loadPrintedOf, readPrintedSource } from '@/lib/practitioner-assignment/printed';
 import { getAssignments, replaceAssignments } from '@/lib/practitioner-assignment/repository';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
-import {
-  loadPrintedPractitioners,
-  resolveAssignmentFacts,
-  validateAssignments,
-} from '@/lib/practitioner-assignment/service';
+import { resolveAssignmentFacts, validateAssignments } from '@/lib/practitioner-assignment/service';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 
@@ -57,10 +54,13 @@ async function loadForAssignment(tx: OrgTx, id: string, action: 'contract.read' 
 export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
-  const read = await readInOrgTx((tx) => loadForAssignment(tx, id, 'contract.read'));
+  const read = await readInOrgTx(async (tx) => {
+    const loaded = await loadForAssignment(tx, id, 'contract.read');
+    return loaded && { ...loaded, printedSource: await readPrintedSource(tx, loaded.contract) };
+  });
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
-  const { contract, routing, stored, leasingAuthority, coOwnerConsent, masterLease, mandateItems } = read.value;
+  const { contract, routing, stored, printedSource, leasingAuthority, coOwnerConsent, masterLease, mandateItems } = read.value;
   if (!routing.ok) return jsonError(400, routing.reason);
 
   const assignments = stored.map(({ slot, entityId, practitionerId, partySignerId }) => ({
@@ -69,9 +69,9 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
     practitionerId,
     partySignerId,
   }));
-  // 詳情頁只要已指派的人，不必算選項與檢查
+  // 詳情頁只要簽署欄印的人，不必算選項與檢查。已送簽的合約是送簽當時的人（#1679）
   if (request.nextUrl.searchParams.get('only') === 'printed') {
-    return jsonOk({ data: { printed: await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) } });
+    return jsonOk({ data: { printed: await loadPrintedOf(printedSource, getPracticeRegistry()) } });
   }
   // 精靈頁的 server component 用同一個函式載入首屏資料（MIL-176）
   return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, ...(mandateItems ? { mandateItems } : {}) }) });
