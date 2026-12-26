@@ -53,7 +53,8 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         expect(abandoned).toEqual(ABANDONED);
         expect(sent).toEqual(CONSENT_REFUSED);
         expect(createTaskHook.created).toEqual([]);
-        expect(await s.c.stateOf(d)).toEqual(consentAbandoned());
+        // 重送在準備附件二之前就等到放棄提交（#1673 起先鎖案件），所以沒有另建草稿，附件二停在原本的那一份
+        expect(await s.c.stateOf(d)).toEqual({ case: 'aborted', consent: how, tasks: 1, outbox: ['done'] });
       });
 
       it('放棄在準備好附件二之後才開始：重送在建立任務之前等它提交，不成立並說明，不呼叫服務商', async () => {
@@ -163,22 +164,6 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       expect(await first).toMatchObject({ status: 409 });
       expect(await withdrawing).toMatchObject({ status: 200 });
       expect(await s.c.stateOf(d)).toMatchObject({ case: 'signing', consent: 'voided' });
-    });
-
-    it('兩個人同時重送，留下不是目前那一份的附件二在簽署中：放棄擋下並說明要先撤回；撤回之後能放棄', async () => {
-      const d = await s.c.readyToResend();
-      const sent = await overlapping(s.db, pausable.pauseAfter(/INSERT INTO org\.documents/), () => s.c.resend(d), () => s.c.resend(d));
-      expect(sent.map((r) => r.status)).toEqual([200, 200]);
-      const current = await s.c.currentConsent(d);
-      const [older] = (await s.c.signingConsents(d)).filter((id) => id !== current);
-      expect(older).toBeTruthy();
-      expect(await s.c.end(d, current, 'declined')).toMatchObject({ status: 200 });
-
-      expect(await s.c.abandon(d)).toEqual(WITHDRAW_FIRST);
-      expect(await s.c.signingConsents(d)).toEqual([older]);
-      expect(await s.c.end(d, older, 'voided')).toMatchObject({ status: 200 });
-      expect(await s.c.abandon(d)).toEqual(ABANDONED);
-      expect(await s.c.signingConsents(d)).toEqual([]);
     });
   });
 

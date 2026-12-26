@@ -1,5 +1,5 @@
 import { currentDocument } from '../case-documents/repository';
-import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
+import { readConsentProgress, subleaseConsentSendBlock, type ConsentProgress } from '../case-documents/sublease-consent';
 import { caseTermOverlap, isBrokeredCase } from '../case-store';
 import { sendContractConflict, type SendContractConflict, type SendContractConflictCode } from '../case-store/current-contract';
 import { termOverlapRefusal, type CaseTermOverlap } from '../case-term-overlap';
@@ -119,8 +119,8 @@ export interface SendFacts {
   disclosurePending: boolean;
   /** 和已經佔著期間的案件重疊的那一段（#1605）。沒有重疊、沒有期間或沒有案件時是 null。 */
   termOverlap: CaseTermOverlap | null;
-  /** 案件目前的附件二（包租用）。沒有時是 null。 */
-  consentDocument: { status: string } | null;
+  /** 案件的附件二有沒有在簽或正在送（包租用）。不是包租或沒有案件時是 null。 */
+  consentProgress: ConsentProgress | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
   ownerName: OwnerNameResolution | null;
   /**
@@ -193,11 +193,11 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   const term = termOf(contract);
   // 迄日早於起日時不查（期間組不出來，資料庫會報錯）：缺漏檢查已擋下（#1475）
   const termOverlap = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) && (term[0] as string) <= (term[1] as string) ? await caseTermOverlap(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
-  const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
+  const consentProgress = contract.contract_type === 'master_lease' && caseId !== null ? await readConsentProgress(tx, caseId) : null;
   const contractConflict = caseId === null ? null : await sendContractConflict(tx, caseId, contract.id);
   const ownerName = await resolveContractOwnerName(tx, contract);
   const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, disclosurePending, termOverlap, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, disclosurePending, termOverlap, consentProgress, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
@@ -453,8 +453,8 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   }
 
   // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二送不出去時兩份都不送
-  if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
-    const blocked = subleaseConsentSendBlock(contract, facts.consentDocument, method);
+  if (contract.contract_type === 'master_lease' && facts.consentProgress !== null && usesConditionAnnex(contract.fields)) {
+    const blocked = subleaseConsentSendBlock(contract, facts.consentProgress, method);
     if (blocked) blocks.push(refusedBlock(409, blocked, 'consent_not_sendable'));
   }
 

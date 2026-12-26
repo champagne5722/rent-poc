@@ -64,6 +64,8 @@ function SendDocumentButton({ caseId, action, send, onDone }: { caseId: string; 
 
   const close = () => {
     setOpen(false);
+    // 被擋下代表頁面上的狀態可能已經過期（例如已經有人送出），重讀之後按鈕才會跟著更新
+    if (error) router.refresh();
     setError(null);
   };
   const confirm = async () => {
@@ -182,6 +184,8 @@ function WithdrawDocumentButton({ caseId, withdraw, onDone }: { caseId: string; 
 
   const close = () => {
     setOpen(false);
+    // 被擋下代表頁面上的狀態可能已經過期（例如已經有人送出），重讀之後按鈕才會跟著更新
+    if (error) router.refresh();
     setError(null);
   };
   const confirm = async () => {

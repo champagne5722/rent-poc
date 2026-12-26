@@ -77,6 +77,16 @@ describe('文件頁：網址是合約的 ID（#914）', () => {
     expect(Object.keys(wrapper.props).sort()).toEqual(['doc', 'notice']);
   });
 
+  it('契約書已送出、附件二沒有送出（#1672）：頁面寫出原因與下一步；不認得的代碼不顯示', async () => {
+    state.doc = { kind: 'ok', doc: view };
+    const noticeOf = async (notice: string) => ((await open(CONTRACT_ID, { notice })) as unknown as ReactElement<ContractDocNextProps>).props.notice;
+    expect(await noticeOf('consent_source_changed')).toBe('包租契約書送出之後已撤回、被拒簽或換成新的一份，附件二（轉租同意確認書）沒有送出。附件二會和新的契約書一起送出');
+    expect(await noticeOf('consent_already_sent')).toMatch(/契約書已送出.*不必再送/);
+    expect(await noticeOf('consent_unsent')).toMatch(/請到案件頁重送附件二/);
+    expect(await noticeOf('sent')).toMatch(/已送簽/);
+    expect(await noticeOf('toString')).toBeUndefined();
+  });
+
   it('讀不到（別的組織、不存在、沒有權限）是找不到', async () => {
     state.doc = { kind: 'not_found' };
     await expect(open(CONTRACT_ID)).rejects.toThrow('not-found');
