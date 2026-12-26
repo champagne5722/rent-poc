@@ -33,6 +33,8 @@
 @source '../proxy-confirm';
 @source '../sublease-consent-link';
 @source '../public-confirm';
+/* 屋主的申請連結頁 /request/[code]（#1538） */
+@source '../mandate-requests/official';
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant style-nova (&:where(html *));

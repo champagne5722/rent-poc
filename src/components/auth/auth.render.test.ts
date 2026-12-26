@@ -154,9 +154,9 @@ describe('畫面檔不引用舊框架', () => {
 // 只走 src/app 與 src/components 的畫面檔：規則層（src/lib）不是畫面。兩個停點：
 // - src/components/reui/ReuiRoot.tsx：官方根容器，全站共用，它提供 Tooltip 的 Provider 而匯入舊的 reui/ui/tooltip（登入頁也一樣），不在這一票的範圍；
 // - src/components/reui/official/ui/：官方工具安裝的元件，不得手改，由 scripts/ui/official-components.mjs 的雜湊守住。
-describe('三個公開連結頁不引用舊框架（含間接引用）', () => {
+function describeIndirectImports(title: string, pages: string[], expectedFiles: string[], goneFiles: string[]) {
+describe(title, () => {
   const root = path.resolve(__dirname, '../../..');
-  const pages = ['src/app/confirm/[code]/page.tsx', 'src/app/proxy-confirm/[code]/page.tsx', 'src/app/sublease-consent/[code]/page.tsx'];
   const STOPS = ['src/components/reui/ReuiRoot.tsx'];
   const exists = (file: string) => existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile();
 
@@ -204,8 +204,8 @@ describe('三個公開連結頁不引用舊框架（含間接引用）', () => {
 
   const files = reach();
 
-  it('讀得到三頁用到的畫面檔（守門測試本身沒有走空）', () => {
-    for (const expected of ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/proxy-confirm/ProxyConfirmScreen.tsx', 'src/components/proxy-confirm/ProxyContactFields.tsx', 'src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/components/public-confirm/OfficialScreens.tsx']) {
+  it('讀得到這些頁用到的畫面檔（守門測試本身沒有走空）', () => {
+    for (const expected of expectedFiles) {
       expect([...files.keys()], expected).toContain(expected);
     }
   });
@@ -233,8 +233,34 @@ describe('三個公開連結頁不引用舊框架（含間接引用）', () => {
   });
 
   it('舊檔已刪：沒有人能再引用', () => {
-    for (const gone of ['src/components/paper-confirm/ConfirmScreen.tsx', 'src/components/paper-confirm/ConfirmScreen.module.css', 'src/components/proxy-confirm/ProxyConfirmScreen.module.css', 'src/components/public-confirm/PublicScreens.tsx', 'src/components/public-confirm/PublicScreens.module.css']) {
+    for (const gone of goneFiles) {
       expect(exists(gone), gone).toBe(false);
     }
   });
 });
+}
+
+describeIndirectImports(
+  '三個公開連結頁不引用舊框架（含間接引用）',
+  ['src/app/confirm/[code]/page.tsx', 'src/app/proxy-confirm/[code]/page.tsx', 'src/app/sublease-consent/[code]/page.tsx'],
+  ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/proxy-confirm/ProxyConfirmScreen.tsx', 'src/components/proxy-confirm/ProxyContactFields.tsx', 'src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/components/public-confirm/OfficialScreens.tsx'],
+  ['src/components/paper-confirm/ConfirmScreen.tsx', 'src/components/paper-confirm/ConfirmScreen.module.css', 'src/components/proxy-confirm/ProxyConfirmScreen.module.css', 'src/components/public-confirm/PublicScreens.tsx', 'src/components/public-confirm/PublicScreens.module.css'],
+);
+
+// 屋主的申請連結頁（#1538）：同樣的檢查。後台要刪的舊頁還在用舊元件（OwnerRequestFlow 等），它們不在這條線上：新畫面只經 flow/ 的 hook 與 src/lib 共用邏輯。
+describeIndirectImports(
+  '屋主的申請連結頁不引用舊框架（含間接引用）',
+  ['src/app/request/[code]/page.tsx'],
+  [
+    'src/components/mandate-requests/official/OwnerLinkPage.tsx',
+    'src/components/mandate-requests/official/OwnerRequestScreen.tsx',
+    'src/components/mandate-requests/official/PrincipalNoticePanel.tsx',
+    'src/components/mandate-requests/official/TranscriptPanel.tsx',
+    'src/components/mandate-requests/flow/useOwnerRequestFlow.ts',
+    'src/components/mandate-requests/flow/usePrincipalNotice.ts',
+    'src/components/mandate-requests/flow/useOwnerTranscript.ts',
+    'src/components/public-confirm/OfficialScreens.tsx',
+    'src/components/auth/LogoutAction.tsx',
+  ],
+  ['src/components/mandate-requests/RequestLinkPage.tsx', 'src/components/mandate-requests/RequestLinkPage.module.css'],
+);

@@ -18,6 +18,28 @@ import OfficialConfirmScreen from '@/components/paper-confirm/OfficialConfirmScr
 import { apiData as proxyApiData, contactApiData as proxyContactApiData, PRACTICE as PROXY_PRACTICE } from '@/components/proxy-confirm/fixtures';
 import { parseContactView as parseProxyContactView, parseView as parseProxyView } from '@/components/proxy-confirm/api';
 import ProxyConfirmScreen from '@/components/proxy-confirm/ProxyConfirmScreen';
+import OwnerLinkPage from '@/components/mandate-requests/official/OwnerLinkPage';
+import OwnerRequestScreen from '@/components/mandate-requests/official/OwnerRequestScreen';
+import {
+  consentNoticeFixture,
+  DRAFT_NOTICE_TEXT,
+  draftFixture,
+  FIXTURE_USER_DATA,
+  linkViewFixture,
+  optionsFixture,
+  principalNoticeFixture,
+  PRINCIPAL_NOTICE_TEXT,
+  requestFixture,
+} from '@/components/mandate-requests/official/fixtures';
+import { decisionErrorText, OWNER_END_CONFIRM_TEXT } from '@/lib/mandate-requests/view';
+import { TrustFields } from '@/components/mandate-requests/official/TranscriptPanel';
+import { ENDED_TEXT, SUBMITTED_TEXT, TRANSCRIPT_OUTCOME_TEXT, WITHDRAWN_TEXT } from '@/lib/mandate-requests/owner-flow-texts';
+import { CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, END_FAILED_TEXT, NETWORK_RETRY_TEXT, WITHDRAW_FAILED_TEXT } from '@/lib/mandate-requests/owner-flow-client';
+import { TRUST_FIELD_MAX } from '@/lib/ownership/forms';
+import { trustCountText } from '@/lib/ownership/transcript-texts';
+import { acquiredAtError, claimedOwnerError, interpretConsentResponse, interpretTranscriptResponse, transcriptFileError, trustFieldError } from '@/lib/ownership/transcript-client';
+import { noticeFailureText } from '@/lib/mandate-requests/principal-notice';
+import { NOTICE_STALE_TEXT } from '@/lib/labels/consent-notice-labels';
 import { contactIssues as proxyContactIssues } from '@/components/proxy-confirm/state';
 import { emptyContact as proxyEmptyContact, type ScreenState as ProxyScreenState } from '@/components/proxy-confirm/screen-types';
 import type { ScreenState as PaperScreenState } from '@/components/paper-confirm/screen-types';
@@ -496,6 +518,18 @@ const COPY_SOURCES: Record<string, string[]> = {
     'src/lib/paper-signing/screen-texts.ts',
     'src/lib/public-confirm/frame-texts.ts',
   ],
+  // 屋主的申請連結頁（#1538）是真實頁面：畫面上的每一段字都登記在 terms.json，沒有 derivedFrom。
+  // 告知全文（有版本，原樣顯示）列在各畫面的 userData。這裡列畫面元件與文字檔，原始碼裡的字也要登記。
+  '/request/[code]': [
+    'src/components/mandate-requests/official/OwnerLinkPage.tsx',
+    'src/components/mandate-requests/official/OwnerRequestScreen.tsx',
+    'src/components/mandate-requests/official/PrincipalNoticePanel.tsx',
+    'src/components/mandate-requests/official/TranscriptPanel.tsx',
+    'src/components/mandate-requests/official/bits.tsx',
+    'src/components/mandate-requests/official/texts.ts',
+    'src/components/public-confirm/OfficialScreens.tsx',
+    'src/lib/public-confirm/frame-texts.ts',
+  ],
   '/proxy-confirm/[code]': [
     'src/components/proxy-confirm/ProxyConfirmScreen.tsx',
     'src/components/proxy-confirm/ProxyContactFields.tsx',
@@ -612,6 +646,7 @@ export const RENDERERS: Record<string, () => CopyRender[] | Promise<CopyRender[]
   },
   '/confirm/[code]': () => paperConfirmRenders(),
   '/proxy-confirm/[code]': () => proxyConfirmRenders(),
+  '/request/[code]': () => ownerRequestRenders(),
   ...SHOWCASE_RENDERERS,
   ...COMPOSITION_RENDERERS,
   ...PROTOTYPE_RENDERERS,
@@ -646,6 +681,71 @@ function paperConfirmRenders(): CopyRender[] {
     screen('連結無法使用', { phase: 'invalid', message: PAPER_CONFIRM_INVALID_MESSAGE }),
     screen('載入失敗', { phase: 'failed' }),
     screen('載入中', { phase: 'loading' }),
+  ];
+}
+
+/** 謄本表單的欄位錯誤與送件失敗的句子（lib/ownership/transcript-client.ts）：靜態畫面看不到，使用者會讀到。 */
+const TRANSCRIPT_CLIENT_TEXTS: string[] = [
+  transcriptFileError(null),
+  transcriptFileError({ name: 'a.docx', size: 1 }),
+  claimedOwnerError(''),
+  acquiredAtError('', '2026-01-01'),
+  acquiredAtError('2026-02-01', '2026-01-01'),
+  trustFieldError('registeredOwner', ''),
+  trustFieldError('registeredOwner', 'x'.repeat(501)),
+  claimedOwnerError('x'.repeat(101)),
+  (interpretTranscriptResponse(500, {}) as { message: string }).message,
+  (interpretTranscriptResponse(409, {}) as { message: string }).message,
+  (interpretConsentResponse(500, {}) as { message: string }).message,
+].filter((t): t is string => t !== null);
+
+/** 屋主的申請連結頁（#1538）：連結頁的各種進入狀態，與綁定後的確認頁每一種申請狀態。業者、物件、地址與告知全文是假資料。 */
+function ownerRequestRenders(): CopyRender[] {
+  const noop = () => undefined;
+  const userData = [...FIXTURE_USER_DATA, DRAFT_NOTICE_TEXT, PRINCIPAL_NOTICE_TEXT, ...DRAFT_NOTICE_TEXT.split('\n'), ...PRINCIPAL_NOTICE_TEXT.split('\n'), '物件資料告知', '申請送出者資料告知'];
+  const code = 'A'.repeat(43);
+  const page = (name: string, load: Parameters<typeof OwnerLinkPage>[0]['load']): CopyRender => ({ name: `屋主申請連結頁（${name}）`, html: html(createElement(OwnerLinkPage, { code, load })), userData });
+  const view = linkViewFixture();
+  const flow = (name: string, request: ReturnType<typeof requestFixture>, extra: Partial<Parameters<typeof OwnerRequestScreen>[0]> = {}): CopyRender => ({
+    name: `屋主確認頁（${name}）`,
+    html: html(createElement(OwnerRequestScreen, { request, onChange: noop, initialNotice: principalNoticeFixture(false), ...extra })),
+    userData,
+    // 靜態畫面看不到、使用者會讀到的字：確認視窗的內容
+    extra: [OWNER_END_CONFIRM_TEXT, SUBMITTED_TEXT, WITHDRAWN_TEXT, ENDED_TEXT, NOTICE_STALE_TEXT, ...Object.values(TRANSCRIPT_OUTCOME_TEXT).filter((t): t is string => t !== null), NETWORK_RETRY_TEXT, CLAIM_EXPIRED_TEXT, CLAIM_FAILED_TEXT, CLAIM_NETWORK_TEXT, ...TRANSCRIPT_CLIENT_TEXTS, noticeFailureText(undefined), WITHDRAW_FAILED_TEXT, decisionErrorText('not_pending', undefined, END_FAILED_TEXT), END_FAILED_TEXT],
+  });
+  const draft = { draft: draftFixture(), consent_notice: consentNoticeFixture() };
+  const submittable = optionsFixture({ U1: 'submittable', U2: 'in_review', U3: 'not_passed', U4: 'no_transcript' });
+  const submitted = { submitted_at: '2026-11-11T02:00:00.000Z', unit_ids: ['U1'], progress: 'submitted' as const, confirmed_unit_id: 'U1', principal_notice: { recorded: true, is_submitter: true } };
+  const agreed = { initialNotice: principalNoticeFixture(true) };
+  const emptyTrust = { registeredOwner: '', relatedParties: '', registrationStatus: '', leaseClause: '' };
+  return [
+    // 信託登記的四項資料：勾選「謄本顯示信託登記」之後才出現，靜態的確認頁畫不出來，另外渲染
+    { name: '屋主確認頁（謄本的信託登記四項）', html: html(createElement(TrustFields, { trust: emptyTrust, errors: {}, onChange: noop, onBlur: noop })), userData: [...userData, trustCountText(0, TRUST_FIELD_MAX)] },
+    page('連結無法使用', { kind: 'invalid' }),
+    page('還沒登入', { kind: 'anonymous', view }),
+    page('登入的不是屋主', { kind: 'not_owner', view }),
+    page('登入後綁定中', { kind: 'owner', view }),
+    page('第一次登入要建立屋主帳號', { kind: 'no_identity', view }),
+    flow('代填資料，業者沒有代傳謄本', requestFixture(draft), { options: null }),
+    flow('代填資料，業者代傳了謄本', requestFixture({ ...draft, has_transcript: true }), { options: optionsFixture({}) }),
+    flow('沒有代填資料，沒有租賃單位', requestFixture(), { options: optionsFixture({}) }),
+    flow('已確認代填，待交謄本', requestFixture({ confirmed_unit_id: 'U1', progress: 'confirmed_awaiting_transcript' }), { options: optionsFixture({ U1: 'no_transcript' }) }),
+    flow('平台核對中', requestFixture({ confirmed_unit_id: 'U1', progress: 'under_review' }), { options: optionsFixture({ U1: 'in_review' }) }),
+    flow('核對沒通過', requestFixture({ confirmed_unit_id: 'U1', progress: 'not_passed' }), { options: optionsFixture({ U1: 'not_passed' }) }),
+    flow('能送出，告知還沒同意', requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), { options: submittable }),
+    flow('能送出，告知已同意', requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), { options: submittable, ...agreed }),
+    flow('能送出，只能查看的身分', requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), { options: submittable, canConsent: false, initialNotice: { state: null } }),
+    flow('已送出，待業者接受', requestFixture({ ...submitted, status: 'pending_practice' }), { options: submittable, ...agreed }),
+    flow('已送出，補同意告知', requestFixture({ ...submitted, status: 'pending_practice', principal_notice: { recorded: false, is_submitter: true } }), { options: submittable }),
+    flow('已送出，不是送出者', requestFixture({ ...submitted, status: 'pending_practice', principal_notice: { recorded: false, is_submitter: false } }), { options: submittable }),
+    flow('已送出，只能查看的身分', requestFixture({ ...submitted, status: 'pending_practice', principal_notice: { recorded: false, is_submitter: true } }), { options: submittable, canConsent: false }),
+    flow('已接受', requestFixture({ ...submitted, status: 'accepted', accepted_at: '2026-11-12T02:00:00.000Z' }), { options: submittable, ...agreed }),
+    flow('業者未接受', requestFixture({ ...submitted, status: 'declined', closed_at: '2026-11-12T02:00:00.000Z', closed_by: 'practice' }), { options: submittable, ...agreed }),
+    flow('已收回', requestFixture({ ...submitted, status: 'withdrawn', withdrawn_at: '2026-11-12T02:00:00.000Z' }), { options: submittable, ...agreed }),
+    flow('已結束，業者結束', requestFixture({ ...submitted, status: 'ended', closed_at: '2026-11-13T02:00:00.000Z', closed_by: 'practice' }), { options: submittable, ...agreed }),
+    flow('已結束，屋主結束', requestFixture({ ...submitted, status: 'ended', closed_at: '2026-11-13T02:00:00.000Z', closed_by: 'owner' }), { options: submittable, ...agreed }),
+    flow('已過期，有登錄過的租賃單位', requestFixture({ status: 'expired', progress: null }), { options: submittable }),
+    flow('已過期，沒有租賃單位', requestFixture({ status: 'expired', progress: null }), { options: optionsFixture({}) }),
   ];
 }
 

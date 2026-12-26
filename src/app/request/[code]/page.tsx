@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import RequestLinkPage from '@/components/mandate-requests/RequestLinkPage';
+import OwnerLinkPage from '@/components/mandate-requests/official/OwnerLinkPage';
 import { loadLinkPage } from '@/lib/mandate-requests/page-load';
 import { documentTitle } from '@/lib/nav/labels';
 
@@ -11,5 +11,5 @@ export const metadata: Metadata = { title: documentTitle('申請連結'), robots
 export default async function RequestLinkRoute({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const load = await loadLinkPage(code);
-  return <RequestLinkPage code={code} load={load} />;
+  return <OwnerLinkPage code={code} load={load} />;
 }

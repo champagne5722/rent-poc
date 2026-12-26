@@ -52,6 +52,27 @@ export function draftBuildingNo(draft: MandateRequestDraft | null | undefined): 
   return key.subNo ? `${key.buildingNo}-${key.subNo}` : key.buildingNo;
 }
 
+export interface DraftRow {
+  key: string;
+  label: string;
+  value: string;
+}
+
+/** 業者代填的物件資料的列：名稱與地址一定列；建號、型態、坪數、預設租金、備註有值才列。畫面各自決定怎麼畫。 */
+export function draftRows(draft: MandateRequestDraft): DraftRow[] {
+  const building = draftBuildingNo(draft);
+  const rows: DraftRow[] = [
+    { key: 'name', label: '物件名稱', value: draft.name },
+    { key: 'address', label: '地址', value: draft.address },
+  ];
+  if (building) rows.push({ key: 'building', label: '建號', value: building });
+  if (draft.type) rows.push({ key: 'type', label: '型態', value: draft.type });
+  if (draft.size != null) rows.push({ key: 'size', label: '坪數', value: `${draft.size} 坪` });
+  if (draft.default_rent != null) rows.push({ key: 'rent', label: '預設租金', value: `${draft.default_rent.toLocaleString('zh-TW')} 元/月` });
+  if (draft.note) rows.push({ key: 'note', label: '備註', value: draft.note });
+  return rows;
+}
+
 /** 業者列表用的代填摘要：物件名稱與地址。沒有代填資料回 emptyText，預設「未代填」。 */
 export function draftSummaryText(draft: MandateRequestDraft | null | undefined, emptyText = '未代填'): string {
   if (!draft) return emptyText;
