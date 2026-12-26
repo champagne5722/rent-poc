@@ -13,7 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/official
 import { Spinner } from '@/components/reui/official/ui/spinner';
 import { shouldGuardLinkClick } from '@/lib/leave-guard';
 import FormFields, { fieldId } from './FormFields';
-import { blurValue, changeValue, firstErrorName, formErrors, isDirty, recheckErrors, settleSubmit, type FormGroupDef, type FormValues } from './form-fields';
+import { blurValue, changeValue, fieldError, firstErrorName, formErrors, isDirty, recheckErrors, resolve, settleSubmit, type Dynamic, type FormGroupDef, type FormValues } from './form-fields';
 
 // 表單頁的版型（#1354、ADR-0119）：和 DashboardListTemplate、DashboardDetailTemplate 同一層，外框是官方的 sidebar-07。
 // 由上而下：頁首（標題）、欄位（FormFields，以定義傳入）、送出失敗的原因、按鈕列（送出在左、取消在右，backoffice-ui 的表單規則）。
@@ -38,7 +38,7 @@ export interface DashboardFormTemplateProps {
   initialValues: FormValues;
   /** 算「有沒有未送出的內容」的基準。沒寫時是 initialValues；原型打開時已帶入內容的狀況，傳表單原本的預設值。 */
   pristineValues?: FormValues;
-  submit: { label: string; run: (values: FormValues) => Promise<FormSubmitResult> };
+  submit: { /** 按鈕的字。會跟著填的內容變時寫成函式。 */ label: Dynamic<string>; run: (values: FormValues) => Promise<FormSubmitResult> };
   cancel: { label: string; href: string };
   leave: LeaveConfirmText;
   /** 打開時的樣子（原型用來切換狀況）：已按過送出而有欄位錯誤、送出中、送出失敗的原因。 */
@@ -104,7 +104,10 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
   };
 
   const onChange = (name: string, value: string) => {
+    const next = changeValue(groups, values, name, value);
     setValues((prev) => changeValue(groups, prev, name, value));
+    // 改好了就馬上拿掉已經顯示的錯誤，不等離開欄位：離開欄位才拿掉時，下面的按鈕會在按下的瞬間往上移，那一下就按空了
+    setErrors((prev) => (Object.keys(prev).length === 0 ? prev : Object.fromEntries(Object.entries(prev).filter(([field]) => fieldError(groups, field, next) !== null))));
   };
 
   // 離開欄位時檢查那一欄；成對的欄位已經顯示過錯誤時一起重新檢查
@@ -140,6 +143,8 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
       },
     );
   };
+
+  const submitLabel = resolve(submit.label, values);
 
   if (notice) {
     return (
@@ -178,8 +183,8 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
             </div>
             <div data-slot="form-actions" className="flex flex-wrap gap-2">
               <Button type="submit" disabled={submitting} aria-busy={submitting || undefined}>
-                {submitting && <Spinner data-icon="inline-start" aria-label={submit.label} aria-hidden />}
-                {submit.label}
+                {submitting && <Spinner data-icon="inline-start" aria-label={submitLabel} aria-hidden />}
+                {submitLabel}
               </Button>
               <Button asChild variant="outline">
                 <Link href={cancel.href}>{cancel.label}</Link>

@@ -28,7 +28,18 @@ interface FieldBase {
   pattern?: { regex: RegExp; message: string };
   /** 成對：另一格有填、這格沒填時擋下。 */
   pairedWith?: { name: string; message: string };
+  /** 其他規則（例如迄日不得早於起日）：不合時回傳訊息。有填時才檢查。 */
+  validate?: (value: string, values: FormValues) => string | null;
 }
+
+/** 可以複選的一項。disabledReason 有值時不能選，原因寫在這一項下面。 */
+export interface CheckOption extends FieldOption {
+  description?: string;
+  disabledReason?: string | null;
+}
+
+/** 複選欄位的值是選到的 value，一行一個。 */
+export const listValue = (value: string | undefined): string[] => (value ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
 
 export type FieldDef =
   | (FieldBase & { kind: 'text'; inputMode?: 'numeric' | 'decimal' | 'text'; maxLength?: number })
@@ -41,7 +52,15 @@ export type FieldDef =
       clears?: readonly string[];
       /** 沒有選項時，選單裡的一句話。 */
       emptyText?: Dynamic<string | undefined>;
-    });
+    })
+  /** 日期，YYYY-MM-DD。 */
+  | (FieldBase & { kind: 'date'; min?: Dynamic<string | undefined> })
+  /** 2 到 5 個選項的單選，全部攤開。 */
+  | (FieldBase & { kind: 'choice'; options: Dynamic<readonly FieldOption[]>; clears?: readonly string[] })
+  /** 複選，不能選的寫原因。值見 listValue。 */
+  | (FieldBase & { kind: 'checks'; options: Dynamic<readonly CheckOption[]> })
+  /** 可以增減的幾列短文字，一行一個。 */
+  | (FieldBase & { kind: 'lines'; addLabel: string; itemLabel: string });
 
 /** 一組欄位。rows 的每一列是同一排的欄位（同一排的欄位寬度相等）。 */
 export interface FormGroupDef {
@@ -72,6 +91,7 @@ export function fieldError(groups: readonly FormGroupDef[], name: string, values
   if (field.required && !filled(value)) return field.required;
   if (field.pattern && filled(value) && !field.pattern.regex.test(value!)) return field.pattern.message;
   if (field.pairedWith && !filled(value) && filled(values[field.pairedWith.name])) return field.pairedWith.message;
+  if (field.validate && filled(value)) return field.validate(value!, values);
   return null;
 }
 
@@ -94,7 +114,7 @@ export function firstErrorName(groups: readonly FormGroupDef[], errors: Readonly
 export function changeValue(groups: readonly FormGroupDef[], values: FormValues, name: string, value: string): FormValues {
   const field = allFields(groups).find((f) => f.name === name);
   const next: Record<string, string> = { ...values, [name]: value };
-  if (field?.kind === 'select' && values[name] !== value) for (const cleared of field.clears ?? []) next[cleared] = '';
+  if ((field?.kind === 'select' || field?.kind === 'choice') && values[name] !== value) for (const cleared of field.clears ?? []) next[cleared] = '';
   return next;
 }
 

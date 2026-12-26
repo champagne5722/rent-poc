@@ -2325,6 +2325,79 @@
         "file": "src/lib/paper-signing/texts.ts",
         "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
       }
+    },
+    {
+      "text": "{n} 個",
+      "kind": "fact",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/prototype-asset-flow.ts",
+        "symbol": "asset.units.length"
+      }
+    },
+    {
+      "text": "出租中，到 {date}",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/prototype-asset-flow.ts",
+        "symbol": "KINDS[flow.kind]"
+      }
+    },
+    {
+      "text": "代管中，到 {date}",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/prototype-asset-flow.ts",
+        "symbol": "KINDS[flow.kind]"
+      }
+    },
+    {
+      "text": "自住 {n}、空置 {n}",
+      "kind": "fact",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/prototype-asset-flow-model.ts",
+        "symbol": "USE_LABEL"
+      },
+      "keepsAvoided": {
+        "words": [
+          "空置"
+        ],
+        "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
+      }
+    },
+    {
+      "text": "出租中 {n}、逾期未還 {n}、空置 {n}",
+      "kind": "fact",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/prototype-asset-flow-model.ts",
+        "symbol": "USE_LABEL"
+      },
+      "keepsAvoided": {
+        "words": [
+          "空置"
+        ],
+        "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
+      }
+    },
+    {
+      "text": "單位 {n}",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "一欄好幾列文字（FormFields 的 lines）：每一列輸入框的報讀名稱，後面是第幾列。"
+      }
+    },
+    {
+      "text": "刪除{any}",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "一欄好幾列文字（FormFields 的 lines）：只有圖示的刪除按鈕的報讀名稱，後面是那一列的內容。"
+      }
     }
   ],
   "exceptions": [
@@ -2650,6 +2723,48 @@
         "avoid:契約"
       ],
       "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "空置",
+      "rules": [
+        "avoid:空置"
+      ],
+      "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
+    },
+    {
+      "text": "空置 {any} 天",
+      "rules": [
+        "avoid:空置"
+      ],
+      "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
+    },
+    {
+      "text": "有 {any} 個單位空置",
+      "rules": [
+        "avoid:空置"
+      ],
+      "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
+    },
+    {
+      "text": "單位會變成空置，從今天開始算天數。之後可以再登記自住。",
+      "rules": [
+        "avoid:空置"
+      ],
+      "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
+    },
+    {
+      "text": "{any}已經結束自住，現在是空置。",
+      "rules": [
+        "avoid:空置"
+      ],
+      "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
+    },
+    {
+      "text": "記錄之後，單位變成空置。屋主搬回來時再登記自住。",
+      "rules": [
+        "avoid:空置"
+      ],
+      "reason": "GLOSSARY.md「待轉租」的 _Avoid_ 欄列了「空置」，因為業者包租的單位不是沒人承租。這裡是屋主自己的單位，沒有出租也沒有登記自住，就是空置（資產流動原型）。"
     }
   ]
 }

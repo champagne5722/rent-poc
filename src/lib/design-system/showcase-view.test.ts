@@ -16,6 +16,7 @@ describe('總覽', () => {
       ['案件詳情', `${DESIGN_SYSTEM_HREF}/prototypes/cases/case-1`],
       ['屋主看包租案件', `${DESIGN_SYSTEM_HREF}/prototypes/case-owner-view`],
       ['登錄物件', `${DESIGN_SYSTEM_HREF}/prototypes/properties/new`],
+      ['安排資產', `${DESIGN_SYSTEM_HREF}/prototypes/asset-flow`],
       ['新增案件', `${DESIGN_SYSTEM_HREF}/prototypes/cases/new`],
       ['簽名框編輯器', `${DESIGN_SYSTEM_HREF}/prototypes/signature-editor`],
       ['紙本簽署確認頁', `${DESIGN_SYSTEM_HREF}/prototypes/paper-confirm`],

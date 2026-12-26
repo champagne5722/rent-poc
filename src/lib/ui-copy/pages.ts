@@ -10,6 +10,7 @@ import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPro
 import PaperConfirmPrototype from '@/components/design-system-settings/PaperConfirmPrototype';
 import SignatureEditorPrototype from '@/components/design-system-settings/SignatureEditorPrototype';
 import PendingPrototype from '@/components/design-system-settings/PendingPrototype';
+import AssetFlowPrototype from '@/components/design-system-settings/AssetFlowPrototype';
 import PropertiesPrototype from '@/components/design-system-settings/PropertiesPrototype';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
 import ListComposition from '@/components/design-system-settings/ListComposition';
@@ -36,6 +37,7 @@ import { PAPER_NOTICE_STALE_MESSAGE, PAPER_PROCESSING_FAILED_MESSAGE } from '@/l
 import { OWNER_VIEW_PHASES, OWNER_VIEW_SITUATIONS, OWNER_VIEW_WAYS, ownerViewHref, ownerViewParams, ownerViewPrototype, type OwnerViewParams } from '@/lib/design-system/prototype-owner-view';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
+import { ASSET_FLOW_SITUATIONS, ASSET_FLOW_USER_DATA } from '@/lib/design-system/prototype-asset-flow';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
 import { DECISION_DONE_TEXT, endDoneText, postDecision, postEnd, recheckText, validateEndFormValues, validateReviewForm, type ReviewFormValues } from '@/lib/co-owner-consent/desk-view';
@@ -341,6 +343,12 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     ...PROPERTY_NEW_SITUATIONS.map((state) => ({ name: `登錄物件原型（${state}）`, html: html(createElement(PropertiesPrototype, { state })), userData: PROPERTY_USER_DATA, extra: PROPERTY_EXTRA })),
     { name: '登錄物件原型 不是平台營運者', html: html(createElement(PropertiesPrototype, { forbidden: true })), userData: [] },
   ],
+  // 資產流動：列表的每一種狀況，加上登錄、資產、安排資產與每一種流動各一頁
+  '/settings/design-system/prototypes/asset-flow/[[...path]]': () => [
+    ...ASSET_FLOW_SITUATIONS.map((state) => ({ name: `資產流動原型（${state}）`, html: html(createElement(AssetFlowPrototype, { state })), userData: ASSET_FLOW_USER_DATA })),
+    ...[['new'], ['assets', 'house'], ['assets', 'rooms'], ['assets', 'house', 'arrange'], ['assets', 'flat', 'arrange'], ['flows', 'flow-1'], ['flows', 'flow-2'], ['flows', 'flow-5'], ['flows', 'flow-6'], ['flows', 'flow-7'], ['unknown']].map((path) => ({ name: `資產流動原型（${path.join('/')}）`, html: html(createElement(AssetFlowPrototype, { path })), userData: ASSET_FLOW_USER_DATA })),
+    { name: '資產流動原型 不是平台營運者', html: html(createElement(AssetFlowPrototype, { forbidden: true })), userData: [] },
+  ],
   // 簽名框編輯器（#1536）：每一種狀況各一頁。PDF 在瀏覽器才讀，靜態畫面是讀取中；合約頁上的字由 signature-editor.test.ts 檢查
   '/settings/design-system/prototypes/signature-editor': () => [
     ...SIGNATURE_EDITOR_SITUATIONS.map(({ id }) => ({ name: `簽名框編輯器（${id}）`, html: html(createElement(SignatureEditorPrototype, { state: id })), userData: [] as string[] })),
@@ -497,6 +505,8 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/prototype-owner-view.ts',
   'src/lib/design-system/prototype-case-create.ts',
   'src/lib/design-system/prototype-property-new.ts',
+  'src/lib/design-system/prototype-asset-flow.ts',
+  'src/lib/design-system/prototype-asset-flow-model.ts',
   'src/lib/design-system/prototype-form-situations.ts',
   'src/lib/design-system/prototype-pending.ts',
   'src/lib/design-system/prototype-signature-editor.ts',

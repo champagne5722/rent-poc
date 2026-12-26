@@ -77,6 +77,7 @@ export const PAGE_SUBJECTS = {
   '/settings/design-system/prototypes/case-owner-view': '案件',
   '/settings/design-system/prototypes/documents/[id]': '合約文件',
   '/settings/design-system/prototypes/properties/new': '物件',
+  '/settings/design-system/prototypes/asset-flow/[[...path]]': '物件',
   '/settings/design-system/prototypes/signature-editor': '元件示範',
   '/settings/design-system/prototypes/paper-confirm': NO_SUBJECT,
   '/settings/design-system/prototypes/[...path]': NO_SUBJECT,

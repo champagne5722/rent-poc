@@ -43,12 +43,14 @@ type Status = React.ComponentProps<typeof StatusTag>['status'];
 /** 要再次確認的動作。主要動作與危險動作共用。 */
 export interface DetailConfirm {
   label: string;
-  variant: 'primary' | 'danger';
+  variant: 'primary' | 'secondary' | 'danger';
   /** 不能按時寫原因，按鈕停用，原因寫在旁邊。 */
   disabledReason?: string;
   dialog: { title: string; description: string; lines?: readonly string[]; confirm: string; cancel: string };
   /** 確認後顯示的結果。 */
   result: string;
+  /** 確認後要做的事（原型改記憶體裡的假資料）。沒有時只顯示結果。 */
+  onConfirm?: () => void;
 }
 
 export type DetailTone = 'done' | 'current' | 'todo' | 'error';
@@ -73,6 +75,7 @@ export interface DetailItem {
 }
 
 export type DetailBlock =
+  // 標題的連結底線離字 2px：項目的標題只留一行並裁掉超出的部分，離 4px 時底線會被裁掉
   | { kind: 'items'; items: readonly DetailItem[] }
   | { kind: 'table'; columns: readonly { key: string; label: string }[]; rows: readonly { id: string; cells: Record<string, string>; muted?: boolean }[] }
   | { kind: 'pairs'; groups: readonly { id: string; pairs: readonly { label: string; value: string | readonly string[] }[] }[] }
@@ -113,6 +116,8 @@ export interface DashboardDetailTemplateProps {
   facts?: readonly { label: string; value: string }[];
   /** 主要動作：頁首右端，至多一個。 */
   action?: DetailConfirm;
+  /** 主要動作是到另一頁（例如填表單）時的連結。有這一項時不畫 action。 */
+  actionLink?: { label: string; href: string };
   /** 正式頁的主要動作改成自己的元件（例如送簽按鈕）。有這一項時不畫 action。 */
   actionNode?: ReactNode;
   /** 下一步：要做什麼；有負責人時寫「負責人：」，沒有時不顯示那一行。 */
@@ -156,7 +161,7 @@ const TONE_ICON = {
 
 function ConfirmButton({ action, onDone }: { action: DetailConfirm; onDone: (result: string) => void }) {
   const reasonId = useId();
-  const variant = action.variant === 'danger' ? 'destructive' : 'default';
+  const variant = ({ primary: 'default', secondary: 'outline', danger: 'destructive' } as const)[action.variant];
   if (action.disabledReason) {
     return (
       <div className="flex flex-col items-start gap-2">
@@ -186,7 +191,13 @@ function ConfirmButton({ action, onDone }: { action: DetailConfirm; onDone: (res
         ))}
         <AlertDialogFooter>
           <AlertDialogCancel>{action.dialog.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant={variant} onClick={() => onDone(action.result)}>
+          <AlertDialogAction
+            variant={action.variant === 'danger' ? 'destructive' : 'default'}
+            onClick={() => {
+              action.onConfirm?.();
+              onDone(action.result);
+            }}
+          >
             {action.dialog.confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -210,7 +221,7 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
                 <ItemContent className="min-w-0">
                   <ItemTitle className="break-words">
                     {item.href ? (
-                      <Link href={item.href} className="underline underline-offset-4">
+                      <Link href={item.href} className="underline underline-offset-2">
                         {item.title}
                       </Link>
                     ) : (
@@ -345,7 +356,7 @@ function Loading() {
   );
 }
 
-export default function DashboardDetailTemplate({ title, status, context, facts = [], action, actionNode, lead, tabs, sections = [], state, notice, shell, sidebar, account, parent, banner }: DashboardDetailTemplateProps) {
+export default function DashboardDetailTemplate({ title, status, context, facts = [], action, actionLink, actionNode: customAction, lead, tabs, sections = [], state, notice, shell, sidebar, account, parent, banner }: DashboardDetailTemplateProps) {
   const [result, setResult] = useState<string | null>(null);
   // 換頁（換案件或換狀況）時，PrototypeTemplate 用 key 重新掛載，結果與頁籤從頭開始
   const [tab, setTab] = useState(tabs?.current);
@@ -355,6 +366,13 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
     setSeenCurrent(tabs?.current);
     setTab(tabs?.current);
   }
+  const actionNode =
+    customAction ??
+    (actionLink && (
+      <Button asChild>
+        <Link href={actionLink.href}>{actionLink.label}</Link>
+      </Button>
+    ));
   const side = sidebar ?? (shell ? sidebarFromPreview(shell, account) : EMPTY_SIDEBAR);
   if (notice) {
     return (
