@@ -3,5 +3,6 @@ dist
 # 建置時由 scripts/sync.mjs 從設計圖冊產生，不進版本控管（一個事實只放一處）。
 src/generated/
 public/img/
+public/atlas-source.json
 # 發佈時才查的成品網址與識別碼。repo 是公開的，不寫進來。
 links.local.json

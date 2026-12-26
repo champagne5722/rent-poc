@@ -122,7 +122,7 @@ test('說明檔與頁面來源檔不指到 repo 外，也不含網址與識別�
 
 test('說明檔寫出成品的名稱與查到它的方法，以及兩個固定位置的用法', () => {
   const t = read(ATLAS);
-  assert.ok(t.includes('rent-poc 設計圖冊'));
+  assert.ok(t.includes('rent-poc 知識庫'));
   assert.ok(t.includes('list_artifacts'));
   assert.ok(t.includes('docs/diagrams/drafts/<票號>/'));
   assert.ok(t.includes('docs/diagrams/decided/<票號>/'));

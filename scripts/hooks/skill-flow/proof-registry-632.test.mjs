@@ -110,7 +110,7 @@ test('成品的位置寫名稱與查法', () => {
   const { rows } = parseTable(read(REG));
   assert.ok(rows[0][4].includes('rent-poc 專案管理'));
   assert.ok(rows[0][4].includes('rent-poc 專案進度'));
-  assert.ok(rows[1][4].includes('rent-poc 設計圖冊'));
+  assert.ok(rows[1][4].includes('rent-poc 知識庫'));
   assert.ok(rows[2][4].includes('rent-poc-demo'));
   assert.ok(rows[2][4].includes('docs/agents/environment.md'));
 });

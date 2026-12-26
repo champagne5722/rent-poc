@@ -10,6 +10,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createAtlasChecks, ghFetchCommentsMany } from './atlas-checks.mjs';
+import { DIGEST_FILE, atlasDigest } from './atlas-digest.mjs';
 import { createAtlasFreshCheck, createAtlasPublishCheck } from './atlas-fresh-checks.mjs';
 import { createDiagramSourceCheck } from './diagram-source-checks.mjs';
 import { GithubUnavailable, runCheck } from './check-lib.mjs';
@@ -248,7 +249,7 @@ test('#1346：發佈圖冊頁面之前（S1-09）查這個對話送過定案留�
     fetchManyComments: async (ns) => (calls.many.push([...ns]), new Map(ns.map((n) => [n, ANSWER_ATLAS]))),
     readAtlas: () => ATLAS_TEXT,
   });
-  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/design-atlas/index.html') }] }, cwd: path.resolve(here, '../../..') };
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/km/dist/index.html') }] }, cwd: path.resolve(here, '../../..') };
   const r = await runCheck(check, event, mapBlock, { env });
   assert.equal(r.action, 'allow');
   assert.equal(calls.many.length, 1);
@@ -264,7 +265,7 @@ test('#1346：發佈圖冊頁面之前（S2-02）仍查全部的列的依據，�
     fetchManyComments: async (ns) => (calls.many.push([...ns]), new Map(ns.map((n) => [n, comments[n]]))),
     deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null },
   }).s202;
-  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/design-atlas/index.html') }] }, cwd: path.resolve(here, '../../..') };
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/km/dist/index.html') }] }, cwd: path.resolve(here, '../../..') };
   const r = await runCheck(check, event, mapFresh, { env });
   assert.equal(r.action, 'block', '圖（時間 1）比依據的定案留言（2026-12-01）舊');
   assert.equal(calls.many.length, 1);
@@ -347,7 +348,7 @@ test('第 3 輪必改 3（第 4 輪加強）：#101 答「畫，放圖冊」但�
     activity(dir2, 'decision-comment', { issue: 101 });
     activity(dir2, 'decision-comment', { issue: 102 });
     const publish = createAtlasPublishCheck({ fetchComments: single, ...(withMany ? { fetchManyComments: many } : {}), readAtlas: () => atlas });
-    const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/design-atlas/index.html') }] }, cwd: path.resolve(here, '../../..') };
+    const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/km/dist/index.html') }] }, cwd: path.resolve(here, '../../..') };
     const p = await runCheck(publish, event, mapBlock, { env: env2 });
     assert.equal(p.action, 'block', `withMany=${withMany}：發佈`);
     assert.equal(p.reason, 'not-in-atlas', `withMany=${withMany}：發佈`);
@@ -364,7 +365,7 @@ test('第 3 輪必改 4：同一次發佈，S1-02、S2-02、S1-09 合計每張�
     fetchMany: async (ns) => (seen.push(...ns), new Map(ns.map((n) => [n, comments[n]]))),
   });
   const repo = path.resolve(here, '../../..');
-  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo };
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/km/dist/index.html') }] }, cwd: repo };
   const s102 = createDiagramSourceCheck({ store, readAtlas: () => ATLAS_TEXT, ticketExists: () => true });
   const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null } }).s202;
   const s109 = createAtlasPublishCheck({ store, readAtlas: () => ATLAS_TEXT });
@@ -478,7 +479,7 @@ test('第 4 輪必改 1(b)：發佈時批次第一次失敗：S1-02 放行（not
     fetchMany: async (ns) => { many += 1; if (many === 1) throw new GithubUnavailable('批次失敗'); return new Map(ns.map((n) => [n, comments[n]])); },
   });
   const repo = path.resolve(here, '../../..');
-  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo };
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/km/dist/index.html') }] }, cwd: repo };
   const s102 = createDiagramSourceCheck({ store, readAtlas: () => ATLAS_TEXT, ticketExists: () => true });
   const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null } }).s202;
   const r1 = await runCheck(s102, event, mapBlock, { env });
@@ -616,13 +617,17 @@ test('第 4 輪建議：tool-gate 真的啟動：發佈圖冊頁面時 S1-02、S
   fs.mkdirSync(path.join(repo, 'docs/design-atlas'), { recursive: true });
   fs.writeFileSync(path.join(repo, 'docs/design-atlas/README.md'), README([ROW('D-81', '#585、#587'), ROW('D-82', '#586')]));
   fs.writeFileSync(path.join(repo, 'docs/design-atlas/index.html'), PAGE(['D-81', 'D-82']));
+  fs.mkdirSync(path.join(repo, 'docs/design-atlas/diagrams'));
+  fs.mkdirSync(path.join(repo, 'docs/km/dist'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs/km/dist/index.html'), '<html>知識庫</html>');
+  fs.writeFileSync(path.join(repo, 'docs/km/dist', DIGEST_FILE), JSON.stringify({ digest: atlasDigest(path.join(repo, 'docs/design-atlas')) }));
   const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: repo, encoding: 'utf8' });
   git('init', '-q', '-b', 'dev');
   git('add', '.');
   git('commit', '-q', '-m', 'base');
   // 先寫一筆 decision-comment（票號是目錄裡已有的 #585），S1-09 才真的查票
   const prepare = (logs) => appendRecord(loadLogPath(logs, SID), { ...baseRecord('activity', stopEv()), kind: 'decision-comment', issue: 585 });
-  const { r, calls, tickets, decided } = hookRun('tool-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo }, prepare);
+  const { r, calls, tickets, decided } = hookRun('tool-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/km/dist/index.html') }] }, cwd: repo }, prepare);
   assert.notEqual(r.status, null, r.stderr);
   assert.equal(r.status, 0, `沒有擋下：${r.stderr.slice(0, 200)}`);
   assert.deepEqual([...new Set(tickets)].sort(), ['585', '586', '587']);

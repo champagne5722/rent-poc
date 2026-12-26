@@ -1,6 +1,6 @@
 {
  "note": "一個設計就是一篇長報告。圖冊的主題（atlas）、報告（reports）與待畫的圖（gaps）照設計歸在一起，每一項只能歸到一個設計。建置時 scripts/sync.mjs 檢查有沒有漏。依據：使用者 2026-12-18「一個設計就是一則長報告」「相同設計的內容可以整理在一起」。",
- "progress": ["progress", "sheet", "delivery", "atlas"],
+ "progress": ["progress", "sheet", "delivery"],
  "designs": [
   { "id": "rental-cases", "name": "租賃情境與案件", "cat": "需求", "question": "五種出租方式各成立哪些案件、各簽哪份文件、案件之間怎麼銜接", "atlas": ["rental-cases"], "reports": ["case-split", "property-cases"], "gaps": ["gap-case-states"] },
   { "id": "assets", "name": "資產管理", "cat": "需求", "question": "誰擁有資產、資產能做哪些業務、每件案件怎麼走完，以及這一輪做到哪裡", "atlas": ["assets"], "reports": ["asset-competitors", "org-signers"], "gaps": ["gap-owner-journey", "gap-blueprint", "gap-repair"] },

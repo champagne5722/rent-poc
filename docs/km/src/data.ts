@@ -1,15 +1,13 @@
 // 知識庫的資料。設計是唯一的單元：一個設計就是一篇長報告，裡面放圖冊的主題（含圖）、相關報告與待畫的圖。
-// 圖與主題來自設計圖冊（建置時由 scripts/sync.mjs 產生），歸到哪個設計看 designs.json，報告的標題看 reports.json。
+// 圖與主題來自設計圖冊（docs/design-atlas，建置時由 scripts/sync.mjs 產生），圖冊只在知識庫看，歸到哪個設計看 designs.json，報告的標題看 reports.json。
 import atlas from "./generated/atlas.json"
 import links from "./generated/links.json"
 import designFile from "./designs.json"
 import reportFile from "./reports.json"
 
 /** 發佈時帶入的成品網址（links.local.json）。本機預覽時是空的，頁面改用文字說明。 */
-export type Links = { atlas?: string; progress?: string; sheet?: string; reports?: Record<string, string> }
+export type Links = { progress?: string; sheet?: string; reports?: Record<string, string> }
 export const LINKS = links as Links
-/** 圖冊某一段的網址；沒有帶入網址時是 undefined。 */
-export const atlasHref = (anchor: string) => (LINKS.atlas ? `${LINKS.atlas}#${anchor}` : undefined)
 
 export type Diagram = { id: string; code: string; cat: string; title: string; question: string; date: string; basis: string; topic: string; img: string }
 export type Topic = { id: string; title: string; group: string; intro: string; diagrams: Diagram[] }
@@ -20,6 +18,8 @@ export type Design = { id: string; name: string; cat: string; question: string; 
 type A = {
   diagrams: Omit<Diagram, "img" | "code">[]
   topics: Omit<Topic, "diagrams">[]
+  overview: string
+  next: { title: string; text: string }[]
   updates: { date: string; text: string; codes: string[] }[]
   adrs: { no: string; file: string; title: string; status: string }[]
 }
@@ -29,7 +29,11 @@ export const diagrams: Diagram[] = AT.diagrams.map((d) => ({ ...d, code: d.id, i
 export const topics: Topic[] = AT.topics.map((t) => ({ ...t, diagrams: diagrams.filter((d) => d.topic === t.id) }))
 export const reports = (reportFile as { reports: Report[] }).reports
 export const reportHref = (r: Report) => LINKS.reports?.[r.title]
-/** 圖冊更新紀錄最新的幾筆，直接讀 README。 */
+/** 圖冊的全貌圖（SVG 原始碼）。 */
+export const overview = AT.overview
+/** 圖和使用者的想法不同時怎麼辦。 */
+export const nextSteps = AT.next
+/** 圖冊的全部更新紀錄，新的在前。 */
 export const updates = AT.updates
 /** docs/adr 的全部決策紀錄。 */
 export const adrs = AT.adrs
@@ -61,7 +65,7 @@ export const designs: Design[] = DFILE.designs.map((x) => {
 })
 /** 設計的分類，側邊選單照這個順序分組。 */
 export const DESIGN_CATS = ["產品", "需求", "畫面", "工作流程"]
-/** 不屬於任何設計的成品：專案進度、Sheets、交付狀態、圖冊本身。 */
+/** 不屬於任何設計的成品：專案進度、Sheets、交付狀態。 */
 export const progressReports = DFILE.progress.map((id) => reports.find((r) => r.id === id)!).filter(Boolean)
 
 /** 一張圖、一份報告或一張待畫的圖在哪個設計。找不到時是 undefined。 */
