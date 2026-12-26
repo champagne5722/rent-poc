@@ -255,7 +255,7 @@ test('選租賃單位、同意告知、送出、收回：只用鍵盤走完，�
   });
   await tabTo(owner, submit);
   await owner.keyboard.press('Enter');
-  await expect(owner.getByRole('alert').getByText('暫時無法送出。')).toBeVisible();
+  await expect(owner.getByRole('alert').filter({ hasText: '暫時無法送出。' }).last()).toBeVisible();
   await focused(submit);
   expect(bodies).toHaveLength(1);
   expect(JSON.parse(bodies[0])).toEqual({ unit_ids: [expect.any(String)] });
@@ -315,7 +315,7 @@ test('綁定失敗：提示用 alert，焦點回到送出鈕；請求本文是�
   });
   await nameInput.fill(`E2E 失敗屋主 ${suffix}`);
   await owner.getByRole('button', { name: '建立屋主帳號並繼續' }).click();
-  await expect(owner.getByRole('alert').getByText('暫時無法綁定')).toBeVisible();
+  await expect(owner.getByRole('alert').filter({ hasText: '暫時無法綁定' }).last()).toBeVisible();
   await focused(owner.getByRole('button', { name: '建立屋主帳號並繼續' }));
   expect(bodies).toEqual([JSON.stringify({ owner_name: `E2E 失敗屋主 ${suffix}` })]);
   await measure(owner, '屋主-綁定失敗');
