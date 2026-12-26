@@ -516,8 +516,9 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const prerequisites: CaseDetailPrerequisite[] = links.map((l) => {
     const effective = l.effective === true;
     if (l.own_case_kind === null) return { own: false, caseName: caseNameOf(caseModel.requirementsOf(kind, facts.conditions).prerequisites.find((p) => p.link === l.kind)?.caseKind ?? '') || '前提案件', effective };
-    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, ...(l.ended ? { ended: true } : {}), // 期間已過、排程還沒轉狀態時，不寫「生效中」又寫「已結束」
-      stateLabel: l.ended && l.own_state === 'active' ? '期間已過' : statusPresentation('case', l.own_state as CaseRecord['state']).label, caseId: l.prerequisite_case_id };
+    // 期間已過、排程還沒轉狀態時，不寫「生效中」又寫「已結束」
+    const stateLabel = l.ended && l.own_state === 'active' ? '期間已過' : statusPresentation('case', l.own_state as CaseRecord['state']).label;
+    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, ...(l.ended ? { ended: true } : {}), stateLabel, caseId: l.prerequisite_case_id };
   });
   // 前提還沒有連結的案件：寫出還缺哪一種
   for (const b of caseModel.deriveBlockers(facts).filter((x) => !x.linked)) {

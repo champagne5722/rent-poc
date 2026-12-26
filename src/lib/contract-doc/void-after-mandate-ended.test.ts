@@ -253,6 +253,17 @@ it('委託期間已過、狀態還沒轉成到期時，也寫委託已經結束�
   expect(await listStepOf(d)).toBe('委託管理案件已結束');
 });
 
+it('既有資料：簽署中的不是案件目前的那一份，委託結束後也先請人撤回，和放棄案件的說明一致（#1675）', async () => {
+  const { sent } = await t.d.sentWithoutBeingCurrent('managed_lease', 'online');
+  await terminateMandate(sent);
+  const before = await caseOf(sent);
+  expect(before.abandon).toEqual({ mode: 'withdraw_first' });
+  expect(before.nextStep.headline).toBe('委託管理案件已結束。不再進行時，先撤回簽署中的文件，再放棄案件');
+
+  expect(await t.d.withdraw(sent)).toMatchObject({ status: 200 });
+  expect((await caseOf(sent)).nextStep.headline).toBe('委託管理案件已結束。不再進行時，可以放棄案件');
+});
+
 describe('共有的物件，委託結束之後（#1668）', () => {
   it('共有人同意那一項排在契約前面，讀不到答案時，案件詳情仍然有合約的撤回', async () => {
     const kit = t.db.kit as RouteDb;
