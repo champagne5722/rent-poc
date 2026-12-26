@@ -12,7 +12,7 @@ import {
 import { certificateSubject, signing, signingErrorResponse } from '@/lib/signing-module';
 
 // 撤回或作廢點交證明（MIL-138 段二決定 7）。權限是 inspection_certificate.issue，只有主辦組織的成員。
-// 案件狀態不擋：案件已經進入下一個狀態時，簽署中的證明仍要能撤回。
+// 案件狀態不擋：案件已經進入下一個狀態時，簽署中的證明仍要能撤回。代管案件的委託必須有效（#1676）。
 // - 簽署中：向簽署服務商撤回。撤回事件到達時，證明標成失效（lapsed，原因 voided），之後得重新產出。
 // - 已產出、尚未送簽：直接作廢（lapsed，原因 discarded），之後得重新產出。
 // - 已完成或已失效：409。

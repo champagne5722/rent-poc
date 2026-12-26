@@ -87,19 +87,18 @@ function checkPath(
   if (rule.effect === 'write' && TERMINAL_CASE_STATES.includes(c.state)) return deny('case_closed_read_only');
   // 凍結（MIL-245）：委託無效時，主辦組織對代管租賃案件的寫入動作全部拒絕，例外見 mandate-freeze.ts。
   // 必須排在案件狀態之前：不看案件狀態的操作（authorizeIgnoringState）把 state_not_allowed 當成通過，先回它就漏掉委託（#1676）
-  const isManagedHost = via === 'host_org' && variant === 'lease_managed';
-  if (isManagedHost && c.kind === 'lease' && requiresValidMandate(action, rule)) {
-    const failure = checkMandateValid(c.onBehalf);
+  const managed = via === 'host_org' && variant === 'lease_managed' && c.kind === 'lease' ? c : null;
+  if (managed && requiresValidMandate(action, rule)) {
+    const failure = checkMandateValid(managed.onBehalf);
     if (failure !== null) return deny(failure);
   }
   if (!rule.states.includes(c.state)) return deny('state_not_allowed');
 
-  const isOnBehalf = isManagedHost && rule.onBehalfScope !== null;
-  if (isOnBehalf && c.kind === 'lease') {
-    const failure = checkOnBehalf(c.onBehalf, rule.onBehalfScope);
-    if (failure !== null) return deny(failure);
+  if (managed && rule.onBehalfScope !== null) {
+    const failure = checkOnBehalf(managed.onBehalf, rule.onBehalfScope);
+    return failure === null ? { allowed: true, via, onBehalf: true } : deny(failure);
   }
-  return { allowed: true, via, onBehalf: isOnBehalf };
+  return { allowed: true, via, onBehalf: false };
 }
 
 /** 凍結規則只問委託有沒有效：事實是 `null`（`registry.on_behalf_mandate` 回零列）就是無效。不查委託範圍與業者資格。 */

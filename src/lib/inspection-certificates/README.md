@@ -61,7 +61,7 @@ MIL-138 段二，依據 ADR-0051 決議 1、2、4、5、11，租賃住宅市場�
 ## 動作與權限
 
 - `inspection_certificate.read`：主辦組織全部角色，與 `lessor`、`lessee`、`co_lessee`。轉租案件的 `owner` 讀不到。所有案件狀態。
-- `inspection_certificate.issue`：產出、送簽、作廢、撤回。主辦組織的寫入角色與 `lessor` 關係，案件在 `active` 或 `move_out`。代管案件是代操作，範圍 `inspection`。撤回與作廢不看案件狀態。
+- `inspection_certificate.issue`：產出、送簽、作廢、撤回。主辦組織的寫入角色與 `lessor` 關係，案件在 `active` 或 `move_out`。代管案件是代操作，範圍 `inspection`。撤回與作廢不看案件狀態，但委託必須有效：代管案件的委託結束之後，案件在什麼狀態都不能撤回（#1676）。
 - 承租人與共同承租人讀不到還沒送簽的證明（政策與查詢條件都擋）。送簽前作廢的證明承租人始終讀不到。
 - 稽核動作：`inspection_certificate.generate`、`send`、`complete`、`lapse`、`discard`、`credential_lapsed`、`auto_void_failed`。payload 只放 ID、種類、規則列、雜湊與原因。
 

@@ -44,7 +44,7 @@ function abandonResponse(result: AbandonCaseResult): Response {
   }
 }
 
-/** 只因案件狀態被拒絕的原因碼：身分與角色都通過，案件狀態與終態唯讀排在最後檢查。 */
+/** 只因案件狀態被拒絕的原因碼：身分與角色都通過（檢查順序見 src/lib/access/README.md）。 */
 const STATE_DENIALS: readonly string[] = ['state_not_allowed', 'case_closed_read_only'];
 
 export async function POST(request: NextRequest, { params }: CaseRouteCtx) {

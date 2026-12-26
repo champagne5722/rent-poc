@@ -41,7 +41,7 @@ type CertificateAction = Extract<ActionId, 'inspection_certificate.issue' | 'ins
  * 以案件成員身分（別的組織的屋主）通過動作表也不放行寫入：交易的組織脈絡不是案件的組織，回應與沒有權限相同。
  *
  * ignoreCaseState 給撤回與作廢用：案件已經進入下一個狀態時，簽署中的證明仍要能撤回。
- * 其他拒絕原因（角色、關係、viewer 寫入）照舊拒絕。狀態不符時沒有 grant，改用「案件在自己的組織內」確認是主辦組織。
+ * 其他拒絕原因（角色、關係、viewer 寫入、委託無效）照舊拒絕。狀態不符時沒有 grant，改用「案件在自己的組織內」確認是主辦組織。
  */
 export async function inHostOrgTx(
   action: CertificateAction,
@@ -60,7 +60,7 @@ export async function inHostOrgTx(
 
 /**
  * 簽署輔助的 route 共用（MIL-267）：簽署進度、取得簽署連結、模擬簽署。
- * 權限與送簽、撤回同一個動作 inspection_certificate.issue，案件狀態不擋（案件進入結算中之後，簽署中的證明仍要能簽）。
+ * 權限與送簽、撤回同一個動作 inspection_certificate.issue，案件狀態不擋（案件進入結算中之後，簽署中的證明仍要能簽），但代管案件的委託必須有效（#1676）。
  * 同一個交易確認證明屬於路徑上的點交紀錄。通過回 null，不通過回要送出的回應。
  * 簽署模組自己開交易並呼叫外部服務，所以呼叫端要在這個交易結束後才呼叫它。
  */
