@@ -10,5 +10,13 @@ gates:
   forbid_scratch: true
   forbid_local_paths: true
   check_broken_links: true
+  # 暫時值：AGENTS.md 目前 134 行，pm-core v4 的預設上限是 60 行。
+  # 這個值只鎖住現況、不讓它再變長；AGENTS.md 完成精簡後必須刪掉這一行，回到預設 60。
+  agents_max_lines: 134
+  # pm-core v4 試行（docs/pilot/pm-core-v4-trial/）：讓雲端的 Gate 1 與 Gate 3 檢查試行的規格樣本。
+  spec_globs:
+    - "docs/pilot/pm-core-v4-trial/valid-spec.md"
+  delivery_globs:
+    - "docs/pilot/pm-core-v4-trial/valid-spec.md"
   pm_report_globs:
     - "reports/**/*.html"

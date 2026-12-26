@@ -8,6 +8,6 @@ jobs:
       - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
         with:
           repository: champagne5722/pm-core # zero-secret PUBLIC core repo (never point keyless checkout at private pm-agent-playbook)
-          ref: 384dd8a3fa92aa09366149c8eadd34a7f9ff0cf7 # immutable 40-char commit SHA of champagne5722/pm-core (main)
+          ref: 4b28e3fd338590ef570745e59469c76e8788a351 # immutable 40-char commit SHA of champagne5722/pm-core v4 (main)
           path: _pm_playbook
       - run: python3 _pm_playbook/pm-gate/bin/pm_gate.py --repo . --config project.yaml --gate all

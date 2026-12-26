@@ -1,0 +1,7 @@
+# 只給本機證明用：對 /tmp/invalid-pilot-spec.md 執行 Gate 3。
+# pm_gate.py 的 Gate 3 只從設定檔的 delivery_globs 找檔案，沒有單檔參數，所以需要這份設定。
+# 用法：python3 <pm-core>/pm-gate/bin/pm_gate.py --repo /tmp --config docs/pilot/pm-core-v4-trial/gate3-invalid-proof.yaml --gate 3
+project: rent-poc-pilot-invalid-proof
+gates:
+  delivery_globs:
+    - "invalid-pilot-spec.md"
