@@ -1065,6 +1065,52 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
     expect(decideAccess(managedHostFacts('closed', null), 'case_member.manage')).toEqual({ allowed: false, reason: 'case_closed_read_only' });
   });
 
+  describe('案件狀態不允許時，也先看委託（#1676）', () => {
+    /** 不在動作的允許狀態、也不是終態的案件狀態。 */
+    const blockedStates = (id: ActionId): CaseState[] => {
+      const rule = ACTIONS[id];
+      if (rule.scope !== 'case') throw new Error('unreachable');
+      return (['draft', 'signing', 'active', 'move_out', 'settling'] as const).filter((s) => !(rule.states as readonly CaseState[]).includes(s));
+    };
+
+    it.each(writeRows)('%s：委託無效時回 no_mandate_link，不回 state_not_allowed', (id) => {
+      for (const state of blockedStates(id)) {
+        expect(decideAccess(managedHostFacts(state, null), id), state).toEqual({ allowed: false, reason: 'no_mandate_link' });
+        expect(decideAccess(managedHostFacts(state, { ...FULL_MANDATE, mandateCaseActive: false }), id), state).toEqual({ allowed: false, reason: 'mandate_not_active' });
+      }
+    });
+
+    it.each(writeRows)('%s：委託有效時仍回 state_not_allowed，範圍與業者資格不影響', (id) => {
+      const noScopes: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
+      for (const state of blockedStates(id)) {
+        for (const onBehalf of [FULL_MANDATE, noScopes]) expect(decideAccess(managedHostFacts(state, onBehalf), id), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
+      }
+    });
+
+    it('例外清單的動作與讀取，委託無效時仍回 state_not_allowed', () => {
+      for (const id of managedHostActions.filter((a) => !isWrite(a) || MANDATE_FREEZE_EXEMPT_ACTIONS.has(a))) {
+        for (const state of blockedStates(id)) expect(decideAccess(managedHostFacts(state, null), id), `${id} ${state}`).toEqual({ allowed: false, reason: 'state_not_allowed' });
+      }
+    });
+
+    it('沒有委託的案件（自管、包租、轉租）與委託管理案件仍回 state_not_allowed', () => {
+      const host = { isHandlerOrgMember: true, relations: [] };
+      for (const spec of [SELF, MASTER_LEASE, SUBLEASE]) {
+        const facts: AccessFacts = { orgRole: 'admin', caseFacts: { kind: 'lease', state: 'active', ...spec, ...host, onBehalf: null } };
+        expect(decideAccess(facts, 'contract.resend'), JSON.stringify(spec)).toEqual({ allowed: false, reason: 'state_not_allowed' });
+      }
+      expect(decideAccess({ orgRole: 'admin', caseFacts: { kind: 'management', state: 'active', ...host } }, 'contract.resend')).toEqual({ allowed: false, reason: 'state_not_allowed' });
+    });
+
+    it('屋主自己的路徑不看委託', () => {
+      const owner: AccessFacts = {
+        orgRole: 'admin',
+        caseFacts: { kind: 'lease', state: 'settling', caseKind: 'lease', businessType: 'managed', isHandlerOrgMember: false, relations: ['lessor'], onBehalf: null },
+      };
+      expect(decideAccess(owner, 'inspection_certificate.issue')).toEqual({ allowed: false, reason: 'state_not_allowed' });
+    });
+  });
+
   it('例外：寫入動作在例外清單裡，委託無效時主辦組織仍通過（用動作表裡已有的例外動作檢查）', () => {
     const present = [...MANDATE_FREEZE_EXEMPT_ACTIONS].filter((id) => Object.hasOwn(ACTIONS, id) && managedHostActions.includes(id as ActionId));
     for (const id of present) {
