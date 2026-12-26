@@ -19,7 +19,7 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 | 來源 | 放什麼 | 在哪裡 |
 | -- | -- | -- |
 | 跨專案共用核心 | 跨專案通用的核心工作法，以及 PR 的自動把關（`.github/workflows/pm-gate.yml` 鎖定 `champagne5722/pm-core` 的固定版本執行）。自動把關與通用規則以這裡為唯一正本 | 公開的 `champagne5722/pm-core`，說明在 `https://github.com/champagne5722/pm-core/blob/main/pm-gate/skills/pm-core/SKILL.md` |
-| 個人工作手冊 | 個人目標底稿、開需求流程、長報告與畫圖規範、踩雷紀錄 | 私人的 `champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo` |
+| 個人工作手冊 | 個人目標底稿、個人憲法（三個 P、產品風險分級、跨 AI 交接）、長報告與畫圖規範、踩雷紀錄 | 私人的 `champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo` |
 | 這個專案 | 租屋業務規則、領域詞、專案流程與程式碼，以及本專案自己的 skill-flow 檢查 | 本 repo 的 `project.yaml`、`docs/`、`GLOSSARY.md` 與 `scripts/hooks/skill-flow/` |
 
 三處說法衝突時：租屋業務以這個專案為準，跨專案的自動把關以共用核心為準，個人報告格式以個人工作手冊為準。
@@ -69,17 +69,17 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 ### 接點表
 
-個人工作手冊（`champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo`）的流程只寫步驟，這個專案的每一步用下表的工具。範本在 `https://github.com/champagne5722/pm-agent-playbook/blob/main/docs/adapters.md`。skill 的位置與規則以 `scripts/hooks/skill-flow/skill-map.json` 為準，這張表不複製它。
+個人工作手冊（`champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo`）的憲法是 `https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md`，只寫跨專案的原則；這個專案的每一步用下表的工具。skill 的位置與規則以 `scripts/hooks/skill-flow/skill-map.json` 為準，這張表不複製它。
 
 新需求或痛點的順序：
 
-1. 先照 `https://github.com/champagne5722/pm-agent-playbook/blob/main/docs/request-flow.md` 做第 1 到 2 步：目標講法、問「這樣對嗎」、查是否已在規劃中。使用者說對之後，才做下一步。
-2. 第 2 步之後，照「流程第一步卡」與下表選 skill。拆票、決定查核沿用這個專案既有的做法。
+1. 先照 `https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md` 的「三個 P」翻成目標講法，問「這樣對嗎」，並查是否已在規劃中。
+2. 使用者說對之後，照「流程第一步卡」與下表選 skill。拆票、決定查核沿用這個專案既有的做法。
 
 | 步驟 | 做什麼 | 這個專案用 |
 | -- | -- | -- |
-| 目標講法 | 開需求流程第 1 步：翻成目標講法，用固定的表問「這樣對嗎」 | `https://github.com/champagne5722/pm-agent-playbook/blob/main/docs/request-flow.md` |
-| 查既有規劃 | 開需求流程第 2 步：這件事是不是已在規劃中 | `wayfinder:map` 標籤的 issue，含 Notes、「還沒定」與 Out of scope 段 |
+| 目標講法 | 翻成目標講法：主指標、護欄指標、止損條件、不做範圍與完工證據，問「這樣對嗎」 | `https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md` 的「三個 P」 |
+| 查既有規劃 | 這件事是不是已在規劃中 | `wayfinder:map` 標籤的 issue，含 Notes、「還沒定」與 Out of scope 段 |
 | 地圖 | 列出一大塊工作要定的決策票 | `wayfinder` |
 | 提問釐清 | 一輪問多題，附建議 | `grilling`、`grill-with-docs` |
 | 規劃單 | 把討論整理成規格 | `to-spec` |
@@ -131,4 +131,9 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 ## 雲端對話
 
-這個專案的所有工作一律在使用者的 Mac 上跑，包含查資料、讀倉庫、對齊需求與整理草稿。原因：雲端不跑閘門，也沒有正確執行 skill（使用者 2026-12-23）。發現自己在雲端時，停下，請協調者改派到 Mac。GitHub Actions 的 CI 與部署照常使用。
+這個專案的所有工作一律在使用者的 Mac 上跑，包含查資料、讀倉庫、對齊需求與整理草稿。原因：雲端對話沒有正確執行 skill（使用者 2026-12-23）。發現自己在雲端時，停下，請協調者改派到 Mac。
+
+把關分兩處執行：
+
+- 跨專案的硬閘門：每個 PR 由 GitHub Actions 的 `PM Gate`（`pm-core` v4）自動執行。
+- 本專案的 `skill-flow`：受保護檔案只在 Mac 上修改，commit 前檢查在 Mac 上執行；PR 的 CI 再核對 commit 的載入紀錄。
