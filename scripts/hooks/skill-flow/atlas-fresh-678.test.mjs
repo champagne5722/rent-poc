@@ -364,7 +364,8 @@ test('#1688 活動紀錄：提交之後在同一個指令合併，仍記到自�
 test('#1688 發佈知識庫之前查 S1-09：讀建置它的工作資料夾的目錄，不是工具呼叫的資料夾', async () => {
   const { dir, env } = setup();
   appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', stopEv()), kind: 'decision-comment', issue: 900 });
-  const { other, git } = tempRepo();
+  const { repo, git } = tempRepo();
+  const other = path.join(repo, '.claude/worktrees/pub');
   git('init', '-q', '-b', 'dev');
   git('commit', '-q', '--allow-empty', '-m', 'base');
   git('worktree', 'add', '-q', '-b', 'pub', other);
@@ -376,8 +377,8 @@ test('#1688 發佈知識庫之前查 S1-09：讀建置它的工作資料夾的�
     fetchComments: () => [{ body: '【定案】\n圖的答案：畫，放圖冊。使用者原話：「畫，放圖冊」', createdAt: '2026-12-01T00:00:00Z' }],
     readAtlas: ({ cwd }) => (read.push(cwd), README([ROW('D-01', '#900')])),
   });
-  // cwd 是另一個工作資料夾的 docs，成品的路徑由 git 找到它自己的根目錄
-  const event = { ...publishEv(), tool_input: { files: [{ as: 'index.html', path: page }] }, cwd: path.join(other, 'docs') };
+  // 工具呼叫的資料夾是主目錄，成品在另一個工作資料夾
+  const event = { ...publishEv(), tool_input: { files: [{ as: 'index.html', path: page }] }, cwd: repo };
   assert.equal((await runCheck(check, event, { ...mapBlock, checks: { ...mapBlock.checks, 'S1-09': { status: 'block' } } }, { env })).action, 'allow');
   assert.deepEqual(read, [other]);
 });
