@@ -13,6 +13,7 @@
 //   租賃            契約沒有業者的登記欄位（出租人是屋主）
 //
 // 包租 v6 與轉租 v5 起，指派管理人員時另帶入他的聯絡資料，之後使用者得修改（#1317，managerContactSource）。
+// 換成另一位時，前一位的聯絡資料清掉：包租 v6、轉租 v5 起，委託管理與委託租賃全部版本（#1665）。規則在 lease-party-contact/practitioner-contact.ts。
 //
 // 沒有對應的登錄資料時不動原值：送簽前檢查另外會擋下沒有業別或沒有指派的合約。
 
@@ -20,11 +21,13 @@ import { coveringMasterLeaseOf } from './contracts/covering-master-lease';
 import type { LicenseKind } from './labels';
 import { assignedManagerContact, carriedContact } from './lease-party-contact/lease-family';
 import { partyContactProfileOf } from './lease-party-contact/terms';
+import { withPlatformBroker } from './letting-mandate/draft';
 import { refreshLettingPlatformFields } from './letting-mandate/platform';
+import { withPlatformManager } from './management-notice-fields';
 import { refreshManagementPlatformFields } from './management-platform';
 import type { OrgTx } from './pg/with-tx';
 import { getMyRegistration } from './practice-entities/applicant';
-import { readSeatPerson, readSeatPersonEmail } from './practitioner-assignment/seat-person';
+import { readAssignedPractitioner, readSeatPerson, readSeatPersonEmail } from './practitioner-assignment/seat-person';
 import { getAssignments } from './practitioner-assignment/repository';
 import { practiceRoleOf, withSignatoryName } from './contract-types/signatory';
 import type { Contract, ContractFields, LeaseFamilyTerms, LeaseManagerContact, MasterLeaseContractFields, SubleaseContractFields } from './types';
@@ -99,6 +102,28 @@ export async function refreshPracticeFields(tx: OrgTx, contract: Pick<Contract, 
   const role = practiceRoleOf(contract.contract_type);
   if (role === null) return registered;
   return withSignatoryName({ contract_type: contract.contract_type, fields: registered } as never, role, await assignedSignatoryName(tx, contract.id));
+}
+
+/**
+ * 委託管理與委託租賃的草稿，存著的執業人員和席位上的不是同一位時，換成席位上的人（#1665），只在記憶體換。其餘原樣回傳傳入的那一份。
+ * 席位屬於案件，改派只重新帶入當下那一份草稿：同案件的另一份草稿、從舊合約複製的草稿，存著的仍是前一位。#1665 之前改派的委託管理草稿也是。
+ * #1665 之前改派的委託租賃草稿不換：那時改派已經換了姓名與證書字號，只留下前一位的電話與地址。證書字號相同，分不出電話是誰填的，要人工核對。
+ * - 讀草稿與預覽 PDF（contracts/platform-parties.ts）：畫面與預覽印的人和簽署欄的人相同。
+ * - 存檔（PUT /api/contracts/[id]）：拿它當底稿，請求帶的證書字號才會和畫面看到的那一位比。
+ */
+export async function withAssignedPractitioner<C extends Contract>(tx: OrgTx, contract: C): Promise<C> {
+  if (contract.status !== 'draft') return contract;
+  if (contract.contract_type === 'management') {
+    const manager = await readAssignedPractitioner(tx, contract.id, 'rental_housing_manager');
+    if (!manager || manager.certificateNo === contract.fields.manager?.certificateNo) return contract;
+    return { ...contract, fields: { ...contract.fields, manager: withPlatformManager(contract.fields.manager, manager) } };
+  }
+  if (contract.contract_type === 'letting_mandate') {
+    const broker = await readAssignedPractitioner(tx, contract.id, 'real_estate_broker');
+    if (!broker || broker.certificateNo === contract.fields.broker.certificateNo) return contract;
+    return { ...contract, fields: { ...contract.fields, broker: withPlatformBroker(contract.fields.broker, broker) } };
+  }
+  return contract;
 }
 
 async function refreshRegisteredFields(tx: OrgTx, contract: Pick<Contract, 'id' | 'contract_type'>, fields: ContractFields): Promise<ContractFields> {

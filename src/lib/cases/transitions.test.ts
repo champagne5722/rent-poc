@@ -52,6 +52,7 @@ function lease(overrides: Partial<LeaseCaseSnapshot> = {}): LeaseCaseSnapshot {
     caseKind: 'lease',
     businessType: 'managed',
     documents: contractOf(`${overrides.caseKind ?? 'lease'}.contract`, 'contract-1', overrides.state),
+    contractInSigning: false,
     ...overrides,
   };
 }
@@ -64,6 +65,7 @@ function mandate(overrides: Partial<ManagementCaseSnapshot> = {}): ManagementCas
     state: 'draft',
     stateVersion: 3,
     documents: contractOf(`${overrides.caseKind ?? 'management'}.contract`, 'contract-1', overrides.state),
+    contractInSigning: false,
     validUntil: '2026-11-07',
     ...overrides,
   };

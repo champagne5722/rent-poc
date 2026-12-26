@@ -174,16 +174,23 @@ describe('有填的值的格式檢核', () => {
 });
 
 describe('平台帶入與使用者輸入的分界', () => {
-  it('平台資料只寫平台帶入的鍵，使用者填的鍵原樣留著', () => {
+  it('平台資料只寫平台帶入的鍵，使用者填的鍵原樣留著；管理人員換了人時例外', () => {
     const next = applyPlatformManagementData(NOTICE_FIELDS, {
       entity: { name: '新名稱股份有限公司', taxId: '87654321' },
       manager: { name: '李管理', certificateNo: 'ABC-1' },
       units: { '7': { buildingNo: '新建號', rightsScope: { kind: 'share', num: 1, den: 3 }, platformVerified: false } },
     });
     expect(next.mandatary).toMatchObject({ entityName: '新名稱股份有限公司', taxId: '87654321', representative: '林代表', licenseNo: '北市租管字第 0001 號' });
-    expect(next.manager).toMatchObject({ name: '李管理', certificateNo: 'ABC-1', email: 'manager@beichen.example.com', phone: '02-2345-6790' });
+    // 管理人員換成另一位：前一位的地址、電話與 Email 不留（#1665）
+    expect(next.manager).toEqual({ name: '李管理', certificateNo: 'ABC-1' });
     expect(next.units?.['7']).toMatchObject({ buildingNo: '新建號', rightsScope: { kind: 'share', num: 1, den: 3 }, platformVerified: false, lotNo: '信義段一小段 45 地號' });
     expect(NOTICE_FIELDS.mandatary?.entityName).toBe('北辰租賃住宅管理股份有限公司');
+  });
+
+  it('管理人員是同一位（證書字號相同）：使用者填的地址與電話留著，姓名與 Email 用平台的', () => {
+    const stored = NOTICE_FIELDS.manager!;
+    const next = applyPlatformManagementData(NOTICE_FIELDS, { manager: { name: '改名後', certificateNo: stored.certificateNo!, email: 'renamed@example.com' } });
+    expect(next.manager).toEqual({ ...stored, name: '改名後', email: 'renamed@example.com' });
   });
 
   it('使用者輸入丟掉平台帶入的鍵與審閱時間', () => {
@@ -213,7 +220,7 @@ describe('平台帶入與使用者輸入的分界', () => {
   });
 
   it('委託人的地址與電話只來自委託人的輸入：平台資料不碰它', () => {
-    const next = applyPlatformManagementData(BARE, { entity: { name: 'X' }, manager: { name: 'Y' } });
+    const next = applyPlatformManagementData(BARE, { entity: { name: 'X' }, manager: { name: 'Y', certificateNo: 'Z' } });
     expect(next.mandatorContact).toBeUndefined();
   });
 

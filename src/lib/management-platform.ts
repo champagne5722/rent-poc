@@ -5,6 +5,7 @@ import { getMandateItems } from './mandate-schedule/repository';
 import type { MandateItem } from './mandate-schedule';
 import type { OrgTx } from './pg/with-tx';
 import { getMyRegistration } from './practice-entities/applicant';
+import { loadPlatformPractitioner } from './practitioner-assignment/seat-person';
 import type { ManagementContractFields, RightsScope } from './types';
 
 // 委託管理合約擬約時，平台帶入的資料（MIL-212 資料段一，範本 v3 的平台帶入欄位，MIL-238）。
@@ -12,7 +13,8 @@ import type { ManagementContractFields, RightsScope } from './types';
 //
 // 來源：
 // - 受託人：業者的執業主體（公司名稱、統一編號）與委託管理業別的登記證字號（registry.my_registration）。
-// - 管理人員：申請接受時指派的人員（registry.request_manager）。姓名、證書字號與 email 取自登錄與帳號。
+// - 管理人員：席位已指派時用指派的人（#1665），還沒指派時用申請接受時指派的人員（registry.request_manager）。姓名、證書字號與 email 取自登錄與帳號。
+//   改派只換席位，不動申請。契約印的人必須和簽章的人相同，所以席位優先。委託租賃的經紀人也是這個順序（letting-mandate/platform.ts）。
 // - 每個單位的建號與委託人的權利範圍：registry.request_unit_marks。只有委託人自己的應有部分，沒有其他共有人的資料。
 //   沒有所有權部的舊物件，權利範圍不帶，契約印「未填」，送簽前檢核擋下（不放行沒核對過的內容）。
 // - 委託人的戶籍地址、通訊地址與聯絡電話：只有代辦申請有（registry.request_mandator_contact，MIL-265）。屋主在代辦確認頁自己填，
@@ -64,6 +66,7 @@ export async function loadManagementPlatformData(
   tx: OrgTx,
   requestId: string,
   items: readonly Pick<MandateItem, 'propertyId' | 'rentalUnitId'>[],
+  contractId: string | null,
 ): Promise<ManagementPlatformData> {
   const data: ManagementPlatformData = {};
 
@@ -71,8 +74,8 @@ export async function loadManagementPlatformData(
   const management = registration?.licenses.find((l) => l.kind === 'management');
   if (registration) data.entity = { name: registration.name, taxId: registration.taxId, ...(management?.permitNo ? { licenseNo: management.permitNo } : {}) };
 
-  const manager = (await tx.query<{ name: string; certificate_no: string; email: string }>('SELECT name, certificate_no, email FROM registry.request_manager($1)', [requestId])).rows[0];
-  if (manager) data.manager = { name: manager.name, certificateNo: manager.certificate_no, email: manager.email };
+  const manager = await loadPlatformPractitioner(tx, requestId, contractId, 'rental_housing_manager');
+  if (manager) data.manager = manager;
 
   const marks = (await tx.query<UnitMarkRow>('SELECT rental_unit_id, building_no, rights_kind, share_num::text AS share_num, share_den::text AS share_den FROM registry.request_unit_marks($1)', [requestId])).rows;
   const byUnit = new Map(marks.map((m) => [m.rental_unit_id, m]));
@@ -116,5 +119,5 @@ export async function refreshManagementPlatformFields(
   const caseId = await getContractCaseId(tx, contractId);
   const requestId = caseId ? await getCaseSourceRequestId(tx, caseId) : null;
   if (!requestId) return fields;
-  return applyPlatformManagementData(fields, await loadManagementPlatformData(tx, requestId, items ?? (await getMandateItems(tx, contractId))));
+  return applyPlatformManagementData(fields, await loadManagementPlatformData(tx, requestId, items ?? (await getMandateItems(tx, contractId)), contractId));
 }

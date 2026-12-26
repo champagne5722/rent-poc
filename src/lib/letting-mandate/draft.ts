@@ -1,7 +1,8 @@
 // 委託租賃契約草稿的合併（#855）。請求的內容只收範本欄位，型別不對的值丟掉，平台帶入的欄位一律不收。純函式。
 
+import { contactAfterAssignment, sentBeforeReassignment, type AssignedPractitioner } from '../lease-party-contact/practitioner-contact';
 import type { LettingMandateContractFields } from '../types';
-import type { LettingParking, LettingPeriod } from './types';
+import type { LettingParking, LettingPartyContact, LettingPeriod } from './types';
 
 type Input = Record<string, unknown>;
 const isRecord = (value: unknown): value is Input => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -17,7 +18,19 @@ const ENUMS = {
 const TEXTS = ['termStart', 'termEnd', 'paymentNote', 'purpose', 'otherTerms', 'handoverItems'] as const;
 const NUMBERS = ['rent', 'deposit', 'feeMonths', 'feeOnSigningPercent', 'feeOnDeliveryPercent', 'forfeitedDepositPercent'] as const;
 /** 委託人的姓名與 Email 來自申請，受託人與經紀人的登錄資料來自平台，受託人的 Email 來自所選的當事人簽署人，都不在這裡。 */
-const CONTACT_TEXTS = ['phone', 'mailingAddress', 'registeredAddress'] as const;
+export const LETTING_CONTACT_ITEMS = ['phone', 'mailingAddress', 'registeredAddress'] as const;
+
+type Broker = LettingMandateContractFields['broker'];
+
+/**
+ * 帶入經紀人（#1665）：電話與地址跟著人走，規則和包租、轉租共用（contactAfterAssignment）。沒有填的項目是空字串，和空白的草稿相同。
+ * 同一位時鍵的順序不變：送簽前檢查用 JSON 字串比對內容有沒有改（contracts/send-check.ts 的 contractAsSent），順序變了會被當成改動而清空交付日。
+ */
+export function withPlatformBroker(stored: Broker | undefined, broker: AssignedPractitioner, from: Partial<LettingPartyContact> = {}): Broker {
+  const next: AssignedPractitioner & Partial<LettingPartyContact> = { ...contactAfterAssignment(stored, broker, from, LETTING_CONTACT_ITEMS) };
+  for (const key of LETTING_CONTACT_ITEMS) next[key] ??= '';
+  return next as Broker;
+}
 
 function text(input: Input, key: string, current: string): string {
   return typeof input[key] === 'string' ? (input[key] as string) : current;
@@ -73,9 +86,10 @@ export function mergeLettingDraft(base: LettingMandateContractFields, input: Inp
   next.leaseTerm = period(input, 'leaseTerm', base.leaseTerm);
   next.parking = parking(input, base.parking);
 
-  next.mandatorContact = texts(base.mandatorContact, input.mandatorContact, CONTACT_TEXTS);
-  next.mandatary = texts(base.mandatary, input.mandatary, [...CONTACT_TEXTS, 'representative']);
-  next.broker = texts(base.broker, input.broker, CONTACT_TEXTS);
+  next.mandatorContact = texts(base.mandatorContact, input.mandatorContact, LETTING_CONTACT_ITEMS);
+  next.mandatary = texts(base.mandatary, input.mandatary, [...LETTING_CONTACT_ITEMS, 'representative']);
+  // 請求是改派之前的舊內容時，電話與地址是前一位的，不收（#1665）
+  next.broker = sentBeforeReassignment(base.broker, input.broker) ? base.broker : texts(base.broker, input.broker, LETTING_CONTACT_ITEMS);
   next.property = texts(base.property, input.property, ['owners', 'address', 'completedOn', 'buildingNo', 'rightsScope', 'sharedBuildingNo', 'sharedRightsScope', 'encumbrance', 'occupancy', 'note']);
   if (isRecord(input.property)) {
     for (const key of ['mainArea', 'annexArea', 'sharedArea'] as const) next.property[key] = number(input.property, key, next.property[key]);

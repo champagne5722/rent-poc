@@ -18,6 +18,7 @@ import {
   unitMarkOf,
   usesManagementNotice,
 } from './management-notice';
+import { contactAfterAssignment, type PlatformPractitioner } from './lease-party-contact/practitioner-contact';
 import type { MandateItem } from './mandate-schedule';
 import { managementStatusAnnexIssues } from './status-annex';
 import type { StatusAnnex } from './status-annex';
@@ -224,10 +225,21 @@ function sameScopes(actual: readonly string[], expected: readonly string[]): boo
 // 寫入
 // ---------------------------------------------------------------------------
 
+/** 管理人員由使用者填的聯絡資料。 */
+export const MANAGEMENT_MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone'] as const;
+
+/**
+ * 帶入管理人員（#1665）：通訊地址與電話跟著人走，規則和包租、轉租共用（contactAfterAssignment）。
+ * Email 使用者改不了，一律用平台的。換了人而平台沒有新的人的 Email 時是空的，不留前一位的。
+ */
+export function withPlatformManager(stored: LeaseManagerContact | undefined, manager: PlatformPractitioner, from: Pick<LeaseManagerContact, 'mailingAddress' | 'phone'> = {}): LeaseManagerContact {
+  return { ...contactAfterAssignment(stored, manager, from, MANAGEMENT_MANAGER_CONTACT_ITEMS), ...(manager.email !== undefined ? { email: manager.email } : {}) };
+}
+
 /** 平台從已驗證的執業主體、執業人員與已核對的所有權部取得的資料。 */
 export interface ManagementPlatformData {
   entity?: { name: string; taxId?: string; licenseNo?: string };
-  manager?: { name: string; certificateNo?: string; email?: string };
+  manager?: PlatformPractitioner;
   /** 以委託標的清單的 propertyId 為鍵。 */
   units?: Record<string, { buildingNo?: string; rightsScope?: RightsScope; platformVerified?: boolean }>;
   /**
@@ -239,7 +251,7 @@ export interface ManagementPlatformData {
 
 /**
  * 把平台的資料寫進欄位快照，回傳新物件。只動平台帶入的鍵，使用者填的鍵原樣留著。
- * 平台沒有給的值不覆蓋，也不清空既有的值。
+ * 平台沒有給的值不覆蓋，也不清空既有的值。例外是管理人員換成另一位時，前一位的聯絡資料清掉（withPlatformManager）。
  */
 export function applyPlatformManagementData(f: ManagementContractFields, data: ManagementPlatformData): ManagementContractFields {
   const next: ManagementContractFields = { ...f };
@@ -253,14 +265,7 @@ export function applyPlatformManagementData(f: ManagementContractFields, data: M
       ...(data.entity.licenseNo !== undefined ? { licenseNo: data.entity.licenseNo } : {}),
     };
   }
-  if (data.manager) {
-    next.manager = {
-      ...f.manager,
-      name: data.manager.name,
-      ...(data.manager.certificateNo !== undefined ? { certificateNo: data.manager.certificateNo } : {}),
-      ...(data.manager.email !== undefined ? { email: data.manager.email } : {}),
-    };
-  }
+  if (data.manager) next.manager = withPlatformManager(f.manager, data.manager);
   if (data.mandatorContact) {
     next.mandatorContact = { ...f.mandatorContact, ...data.mandatorContact };
   }
@@ -334,7 +339,7 @@ export function applyManagementNoticeInput(f: ManagementContractFields, input: M
     next.mandatary = { ...f.mandatary, ...pick(input.mandatary, ['representative', 'registeredAddress', 'phone'] as const) };
   }
   if (input.manager) {
-    next.manager = { ...f.manager, ...pick(input.manager, ['mailingAddress', 'phone'] as const) };
+    next.manager = { ...f.manager, ...pick(input.manager, MANAGEMENT_MANAGER_CONTACT_ITEMS) };
   }
   if (input.units) {
     const units: Record<string, ManagementUnitMark> = { ...f.units };

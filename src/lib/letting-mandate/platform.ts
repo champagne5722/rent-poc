@@ -7,10 +7,11 @@
 import { getCaseSourceRequestId } from '../case-store/repository';
 import { getContractCaseId } from '../contracts';
 import { rightsScopeOf, type UnitMarkRow } from '../management-platform';
-import { readSeatPerson } from '../practitioner-assignment/seat-person';
+import { loadPlatformPractitioner } from '../practitioner-assignment/seat-person';
 import type { OrgTx } from '../pg/with-tx';
 import { getMyRegistration } from '../practice-entities/applicant';
 import type { LettingMandateContractFields } from '../types';
+import { withPlatformBroker } from './draft';
 
 export interface LettingPlatformData {
   entity?: { name: string; taxId: string };
@@ -18,12 +19,12 @@ export interface LettingPlatformData {
   unit?: { buildingNo?: string; rightsScope?: string };
 }
 
-/** 平台資料覆蓋草稿的同名欄位。平台沒有的項目不動。 */
+/** 平台資料覆蓋草稿的同名欄位。平台沒有的項目不動。例外是經紀人換成另一位時，前一位的電話與地址清掉（withPlatformBroker）。 */
 export function applyLettingPlatformData(f: LettingMandateContractFields, data: LettingPlatformData): LettingMandateContractFields {
   return {
     ...f,
     ...(data.entity ? { mandataryName: data.entity.name, mandatary: { ...f.mandatary, taxId: data.entity.taxId } } : {}),
-    ...(data.broker ? { broker: { ...f.broker, ...data.broker } } : {}),
+    ...(data.broker ? { broker: withPlatformBroker(f.broker, data.broker) } : {}),
     ...(data.unit ? { property: { ...f.property, ...data.unit } } : {}),
   };
 }
@@ -37,9 +38,7 @@ function rightsText(row: UnitMarkRow): string | undefined {
 /** 經紀人：席位已指派時用指派的人，還沒指派時用接受申請時指定的人。兩者都取自登錄。 */
 export async function loadLettingPlatformData(tx: OrgTx, requestId: string, rentalUnitId: string, contractId: string | null): Promise<LettingPlatformData> {
   const registration = await getMyRegistration(tx);
-  const assigned = contractId === null ? null : await readSeatPerson(tx, contractId, 'real_estate_broker');
-  const accepted = (await tx.query<{ name: string; certificate_no: string }>('SELECT name, certificate_no FROM registry.request_manager($1)', [requestId])).rows[0];
-  const broker = assigned ?? (accepted ? { name: accepted.name, certificateNo: accepted.certificate_no } : null);
+  const broker = await loadPlatformPractitioner(tx, requestId, contractId, 'real_estate_broker');
   const marks = (
     await tx.query<UnitMarkRow>(
       'SELECT rental_unit_id, building_no, rights_kind, share_num::text AS share_num, share_den::text AS share_den FROM registry.request_unit_marks($1)',

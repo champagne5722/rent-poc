@@ -1,3 +1,4 @@
+import { sentBeforeReassignment } from './lease-party-contact/practitioner-contact';
 import { applyManagementNoticeInput, type ManagementNoticeInput } from './management-notice-fields';
 import { withoutUnrecordedMandatorTicks } from './mandator-notice-choice';
 import { MANAGEMENT_FEE_MODES, type ManagementContractFields, type ManagementFeeMode } from './types';
@@ -13,6 +14,7 @@ import { MANAGEMENT_FEE_MODES, type ManagementContractFields, type ManagementFee
 // - 範本綁定（templateId、templateVersion）與分流條件由建立時決定，不接受改動。
 // - 平台帶入的鍵（受託人的公司名稱、統一編號、登記證字號，管理人員的姓名與證書字號，每個單位的建號、權利範圍與核對結果）與審閱時間，
 //   只由伺服器端寫入。`applyManagementNoticeInput` 只收白名單內的鍵，其餘丟掉。
+// - 請求帶的管理人員證書字號和存著的不同時，請求是改派之前的舊內容：通訊地址與電話是前一位的，也丟掉（#1665）。
 // - 每個單位的標示只收清單裡有的單位（鍵是清單的 propertyId）。清單外的鍵丟掉。
 
 const FREE_STRING_KEYS = ['termStart', 'termEnd'] as const;
@@ -40,7 +42,7 @@ export function mergeManagementDraft(base: ManagementContractFields, input: Reco
   const units = isRecord(input.units) ? Object.fromEntries(Object.entries(input.units).filter(([id, mark]) => allowed.has(id) && isRecord(mark))) : undefined;
   const notice: ManagementNoticeInput = {
     ...(isRecord(input.mandatary) ? { mandatary: input.mandatary } : {}),
-    ...(isRecord(input.manager) ? { manager: input.manager } : {}),
+    ...(isRecord(input.manager) && !sentBeforeReassignment(base.manager, input.manager) ? { manager: input.manager } : {}),
     ...(units ? { units: units as ManagementNoticeInput['units'] } : {}),
     ...(isRecord(input.managementTerms) ? { managementTerms: input.managementTerms as ManagementNoticeInput['managementTerms'] } : {}),
     ...(isRecord(input.statusAnnex) ? { statusAnnex: input.statusAnnex as unknown as ManagementNoticeInput['statusAnnex'] } : {}),

@@ -36,7 +36,7 @@ describe('mergeManagementDraft', () => {
         feeMode: 'rent_percentage',
         feeValue: 8,
         mandatary: { entityName: '偽造公司', taxId: '0', representative: '陳代表' },
-        manager: { name: '偽造', certificateNo: 'X', phone: '02' },
+        manager: { name: '偽造', phone: '02' },
         units: { p1: { buildingNo: '99999', platformVerified: false, hasSeizure: false }, outside: { hasSeizure: true } },
         managementTerms: { feePayDay: 5, reviewProvidedAt: '2000-01-01' },
       },
@@ -48,6 +48,13 @@ describe('mergeManagementDraft', () => {
     expect(Object.keys(next.units ?? {})).toEqual(['p1']);
     expect(next.units?.p1).toMatchObject({ buildingNo: '10001', platformVerified: true, hasSeizure: false });
     expect((next.managementTerms as Record<string, unknown> | undefined)?.reviewProvidedAt).toBeUndefined();
+  });
+
+  it('請求帶的管理人員證書字號和存著的不同：是改派之前的舊內容，地址與電話也不收；相同時照收（#1665）', () => {
+    const stored = { ...BASE, manager: { ...BASE.manager, phone: '0900-000-000' } } as ManagementContractFields;
+    const sent = { mailingAddress: '前一位的地址', phone: '0988-000-888' };
+    expect(mergeManagementDraft(stored, { manager: { name: '前一位', certificateNo: 'X', ...sent } }, []).manager).toEqual(stored.manager);
+    expect(mergeManagementDraft(stored, { manager: { ...stored.manager, ...sent } }, []).manager).toEqual({ ...stored.manager, ...sent });
   });
 
   describe('電子通知的同意：業者只寫受託人的部分（#1321）', () => {
