@@ -276,6 +276,21 @@ test('#1688 發佈獨立的圖冊頁被擋下，訊息指到知識庫；內容�
   }
 });
 
+test('#1688 一次發佈很多個知識庫的檔，目錄只讀一次，讀的是建置它的工作資料夾；dist 裡的舊圖不會讓位置以外的複本放行', async () => {
+  const { repo, scratch } = repoWithAtlas();
+  spawnSync('git', ['init', '-q'], { cwd: repo });
+  const read = [];
+  const check = createDiagramSourceCheck({ repoRoots: [repo], ticketExists: () => true, fetchComments: () => [ANSWER_ATLAS], readAtlas: ({ cwd }) => (read.push(fs.realpathSync(cwd)), ATLAS([ROW('D-01', 'docs/design-atlas/diagrams/x', '#900')])) });
+  fs.mkdirSync(path.join(repo, 'docs/km/dist/img'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs/km/dist/img/d-09.png'), '舊圖');
+  const files = ['index.html', 'img/d-09.png'].map((f) => ({ as: f, path: path.join(repo, 'docs/km/dist', f) }));
+  assert.equal((await run(check, ev('mcp__claude-artifacts__publish_files', { files }))).r.action, 'allow');
+  assert.deepEqual(read, [fs.realpathSync(repo)]);
+  const copy = path.join(scratch, 'diagram-old.png');
+  fs.copyFileSync(files[1].path, copy);
+  assert.equal((await run(check, ev('SendUserFile', { file_path: copy }))).r.reason, 'outside-fixed-locations');
+});
+
 test('#1688 別的網頁不受影響：內容和圖冊頁不同的 HTML 照常放行', async () => {
   const { repo, scratch } = repoWithAtlas();
   const other = path.join(scratch, 'report.html');

@@ -22,6 +22,7 @@ export const CHECK_ID = 'S1-02';
  * 其他檔（畫面截圖、原型、報告圖）只記錄。試跑 83 筆多數是這類誤擋，主控判斷後收窄。
  */
 export const isDesignDiagram = (p) => /\.(drawio|excalidraw|mmd)$/i.test(p) || (/\.(html?|svg|png|pdf)$/i.test(p) && /diagram|atlas|ticket-\d+-options/i.test(p));
+const KM_DIST = 'docs/km/dist/';
 const MANUAL = /^docs\/manual\//;
 const PATH_KEYS = ['file_path', 'filePath', 'path', 'paths', 'file', 'files'];
 
@@ -77,6 +78,7 @@ const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).
 /**
  * 三個位置裡所有檔的內容指紋：指紋 -> 相對路徑。發佈前可能先複製到暫存資料夾，
  * 位置以外的檔內容（位元組）和三個位置裡某個檔完全相同時，當成那個檔判斷（#667）。
+ * 另收知識庫的頁面 docs/km/dist/index.html（#1688）；dist 的其他檔不收，否則 dist 裡的舊圖會讓位置以外的複本放行。
  */
 export function fixedLocationIndex(roots) {
   const index = new Map();
@@ -90,7 +92,7 @@ export function fixedLocationIndex(roots) {
     for (const e of entries) {
       const r = `${rel}/${e.name}`;
       if (e.isDirectory()) walk(root, r);
-      else if (e.isFile() && classifyPath(r).kind !== 'outside') {
+      else if (e.isFile() && classifyPath(r).kind !== 'outside' && (!r.startsWith(KM_DIST) || r === `${KM_DIST}index.html`)) {
         try {
           const h = sha(path.join(root, r));
           if (!index.has(h)) index.set(h, r);
@@ -127,6 +129,12 @@ export function isKnowledgeBasePath(file, roots, cwd) {
   return rel !== null && classifyPath(rel).kind === 'km-page';
 }
 
+/** 建置這份成品的工作資料夾。成品是複製到 repo 以外的複本時，用工具呼叫的資料夾。 */
+export function buildRoot(page, cwd) {
+  const top = git(path.dirname(page), ['rev-parse', '--show-toplevel']);
+  return !top.error && top.status === 0 ? top.stdout.trim() : cwd;
+}
+
 /** 頁面的檔：圖冊的頁面來源檔與知識庫的成品。路徑不含 diagram 或 atlas 時也要認得。 */
 const PAGE_KINDS = ['atlas-page', 'km-page'];
 
@@ -151,6 +159,7 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, fetc
     const roots = repoRoots ?? defaultRepoRoots(cwd);
     const comments = (n) => store.get(n, { cwd });
     let index = null;
+    let kmChecked = false;
     let last = { violation: false, reason: 'not-a-design-diagram' };
     for (const file of all) {
       const rel = toRepoRelative(file, roots, cwd);
@@ -161,7 +170,11 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, fetc
       if (!isDesignDiagram(file) && !/\.html?$/i.test(file) && !isKnowledgeBasePath(file, roots, cwd)) continue;
       const c = classifyFile(file, { roots, cwd, getIndex: () => (index ??= fixedLocationIndex(roots)) });
       if (!isDesignDiagram(file) && !PAGE_KINDS.includes(c.kind)) continue;
-      last = await judge(c, { cwd, comments, prefetch: (ns) => store.prefetch(ns, { cwd }), ticketExists, readCatalog, event, map: ctx?.map });
+      // 一次發佈有很多個知識庫的檔，目錄只查一次，讀建置它的工作資料夾的目錄
+      const km = c.kind === 'km-page';
+      if (km && kmChecked) continue;
+      kmChecked ||= km;
+      last = await judge(c, { cwd: km ? buildRoot(path.resolve(cwd, file), cwd) : cwd, comments, prefetch: (ns) => store.prefetch(ns, { cwd }), ticketExists, readCatalog, event, map: ctx?.map });
       if (last.violation) return last;
     }
     return last;

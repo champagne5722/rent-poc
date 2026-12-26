@@ -16,7 +16,7 @@ import path from 'node:path';
 import { ATLAS_README, ghFetchComments, ghFetchCommentsMany, gitReadAtlas, isAnswerOnlyComment, isDecisionComment, judgeS109, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
 import { checkStatus } from './check-lib.mjs';
 import { createCommentStore } from './comment-store.mjs';
-import { classifyFile, collectPaths, defaultRepoRoots, fixedLocationIndex, isKnowledgeBasePath } from './diagram-source-checks.mjs';
+import { buildRoot, classifyFile, collectPaths, defaultRepoRoots, fixedLocationIndex, isKnowledgeBasePath } from './diagram-source-checks.mjs';
 import { capMessage } from './lib.mjs';
 
 export const CHECK_ID = 'S2-02';
@@ -24,6 +24,7 @@ export const NO_CHANGE = '這次不需要換';
 export const ATLAS_DIR = 'docs/design-atlas';
 export const ATLAS_PAGE = 'docs/design-atlas/index.html';
 const DEV_REF = 'origin/dev';
+const RECENT_COMMIT_MS = 15 * 60 * 1000;
 const REASON_MIN = 4;
 
 /** 路徑最後一次提交的時間（毫秒）。沒有提交過時回傳 null。 */
@@ -165,6 +166,7 @@ async function atlasCommitStates({ cwd, records, deps }) {
 /**
  * 剛執行完的 git commit 有沒有改圖冊。dir 是提交的資料夾，count 是這個指令在那裡提交了幾次。回傳 [{ sha, ms }]。
  * 讀 reflog 裡「commit:」開頭的紀錄，所以同一個指令接著合併時仍找得到自己的提交，合併與拉進來的提交不算。
+ * 只收最近 15 分鐘的提交：指令沒有東西可提交時（例如 git commit … || true），不會取到以前留在這個資料夾的提交。
  */
 export function atlasCommitsAt(dir, count = 1) {
   const r = git(dir, ['log', '-g', `-${count + 10}`, '--format=%x00%H %ct %gs', '--name-only']);
@@ -172,7 +174,8 @@ export function atlasCommitsAt(dir, count = 1) {
   const own = r.stdout.split('\0').map((block) => block.split('\n')).filter(([head]) => /^\S+ \d+ commit(?: \((?:amend|initial)\))?: /.test(head));
   return own.slice(0, count).flatMap(([head, ...files]) => {
     const [sha, seconds] = head.split(' ');
-    return files.some((f) => f.startsWith(`${ATLAS_DIR}/`)) ? [{ sha, ms: Number(seconds) * 1000 }] : [];
+    const recent = Number(seconds) * 1000 >= Date.now() - RECENT_COMMIT_MS;
+    return recent && files.some((f) => f.startsWith(`${ATLAS_DIR}/`)) ? [{ sha, ms: Number(seconds) * 1000 }] : [];
   });
 }
 
@@ -228,12 +231,6 @@ export function knowledgeBasePublish(event, { roots, cwd = event?.cwd || process
   const abs = path.resolve(cwd, whole ?? hits[0]);
   const dist = abs.match(/^(.*[\\/]docs[\\/]km[\\/]dist)(?:[\\/]|$)/)?.[1];
   return { page: dist ? path.join(dist, 'index.html') : abs, whole: Boolean(whole) };
-}
-
-/** 建置這份成品的工作資料夾。成品是複製到 repo 以外的複本時，用工具呼叫的資料夾。 */
-export function buildRoot(page, cwd) {
-  const top = git(path.dirname(page), ['rev-parse', '--show-toplevel']);
-  return !top.error && top.status === 0 ? top.stdout.trim() : cwd;
 }
 
 /** 建置這份成品的工作資料夾目前的 origin/dev。發佈前的檢查確認過圖冊和它一致，所以它代表這次發佈的內容。查不到時回傳 null。 */
@@ -332,10 +329,11 @@ export function createAtlasPublishCheck({ fetchComments = ghFetchComments, fetch
   return {
     id: 'S1-09',
     evaluate: async (event, ctx) => {
-      if (!knowledgeBasePublish(event)) return { violation: false, reason: 'not-applicable' };
+      const kb = knowledgeBasePublish(event);
+      if (!kb) return { violation: false, reason: 'not-applicable' };
       const tickets = [...new Set((ctx?.records?.() ?? []).filter((r) => r?.type === 'activity' && r.kind === 'decision-comment' && Number.isInteger(r.issue)).map((r) => r.issue))];
       if (tickets.length === 0) return { violation: false, reason: 'no-decision-ticket' };
-      const cwd = event.cwd || process.cwd();
+      const cwd = buildRoot(kb.page, event.cwd || process.cwd());
       await store.prefetch(tickets, { cwd });
       for (const n of tickets) {
         const v = judgeS109(n, await store.get(n, { cwd }), () => readAtlas({ cwd, mode: 'current' }), { head: `發佈被擋下（S1-09）：#${n}` });

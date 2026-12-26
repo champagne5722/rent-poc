@@ -9,7 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { extractProofActivities } from './activity.mjs';
-import { atlasCommitsAt, createAtlasFreshCheck, exemptionReason, judgePublish, parseUpdateLog, atlasRows } from './atlas-fresh-checks.mjs';
+import { atlasCommitsAt, createAtlasFreshCheck, createAtlasPublishCheck, exemptionReason, judgePublish, parseUpdateLog, atlasRows } from './atlas-fresh-checks.mjs';
 import { GithubUnavailable, runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, decisionLogPath, loadLogPath } from './lib.mjs';
 import { createProofChecks } from './proof-checks.mjs';
@@ -284,13 +284,21 @@ test('活動紀錄：發佈知識庫記 atlas-publish，發佈別的頁面不記
   assert.deepEqual(extractProofActivities(other, REAL_MAP, REPO), []);
 });
 
-test('#1688 活動紀錄：自己提交圖冊改動記 atlas-commit；改別的檔、合併進來的圖冊改動、執行之前都不記', () => {
-  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1688-')));
+// 暫存的 git repo。other 是另一個工作資料夾的位置，還沒建立
+const tempRepo = () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1688-')));
+  const repo = path.join(base, 'repo');
+  fs.mkdirSync(repo);
   const git = (...a) => {
     const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
+  return { repo, other: path.join(base, 'other'), git };
+};
+
+test('#1688 活動紀錄：自己提交圖冊改動記 atlas-commit；改別的檔、合併進來的圖冊改動、執行之前都不記', () => {
+  const { repo, other, git } = tempRepo();
   const commit = (file, text) => {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), text);
@@ -309,7 +317,6 @@ test('#1688 活動紀錄：自己提交圖冊改動記 atlas-commit；改別的�
   git('checkout', '-q', '-b', 'mine');
   commit('a.txt', '我的');
   // 別人在自己的工作資料夾提交，這裡只合併進來
-  const other = `${repo}-other`;
   git('worktree', 'add', '-q', other, 'dev');
   fs.writeFileSync(path.join(other, 'docs/design-atlas/README.md'), '別人改的');
   git('-C', other, 'commit', '-q', '-am', '別人改的');
@@ -319,12 +326,7 @@ test('#1688 活動紀錄：自己提交圖冊改動記 atlas-commit；改別的�
 });
 
 test('#1688 活動紀錄：提交之後在同一個指令合併，仍記到自己的提交；發佈知識庫時記下建置它的工作資料夾的 origin/dev，只補送一張圖不記', () => {
-  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1688-')));
-  const git = (...a) => {
-    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim();
-  };
+  const { repo, git } = tempRepo();
   const write = (file, text) => (fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }), fs.writeFileSync(path.join(repo, file), text));
   git('init', '-q', '-b', 'dev');
   write('.gitignore', 'dist\n');
@@ -345,12 +347,39 @@ test('#1688 活動紀錄：提交之後在同一個指令合併，仍記到自�
   const ev = (tool_name, tool_input) => ({ session_id: SID, hook_event_name: 'PostToolUse', tool_name, tool_input, cwd: repo });
   // reflog 由新到舊：合併、切換分支、別的分支的提交……count 給 2 才會讀到前一個分支的提交
   assert.ok(atlasCommitsAt(repo, 2).some((c) => c.sha === mine));
+  // 以前留在這個資料夾的提交不算
+  write('docs/design-atlas/README.md', '以前改的');
+  git('add', '.');
+  const old = new Date(Date.now() - 3600_000).toISOString();
+  assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'old'], { cwd: repo, env: { ...process.env, GIT_COMMITTER_DATE: old } }).status, 0);
+  assert.deepEqual(atlasCommitsAt(repo, 1), []);
   const publish = (...files) => extractProofActivities(ev('mcp__claude-artifacts__publish_files', { files: files.map((f) => ({ as: path.basename(f), path: path.join(repo, 'docs/km/dist', f) })) }), REAL_MAP, repo);
   write('docs/km/dist/index.html', '<html></html>');
   write('docs/km/dist/img/d-01.png', 'png');
   assert.deepEqual(publish('index.html', 'img/d-01.png'), [{ kind: 'atlas-publish', dev: git('rev-parse', 'dev') }]);
   assert.deepEqual(publish(''), [{ kind: 'atlas-publish', dev: git('rev-parse', 'dev') }]);
   assert.deepEqual(publish('img/d-01.png'), []);
+});
+
+test('#1688 發佈知識庫之前查 S1-09：讀建置它的工作資料夾的目錄，不是工具呼叫的資料夾', async () => {
+  const { dir, env } = setup();
+  appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', stopEv()), kind: 'decision-comment', issue: 900 });
+  const { other, git } = tempRepo();
+  git('init', '-q', '-b', 'dev');
+  git('commit', '-q', '--allow-empty', '-m', 'base');
+  git('worktree', 'add', '-q', '-b', 'pub', other);
+  const page = path.join(other, 'docs/km/dist/index.html');
+  fs.mkdirSync(path.dirname(page), { recursive: true });
+  fs.writeFileSync(page, '<html></html>');
+  const read = [];
+  const check = createAtlasPublishCheck({
+    fetchComments: () => [{ body: '【定案】\n圖的答案：畫，放圖冊。使用者原話：「畫，放圖冊」', createdAt: '2026-12-01T00:00:00Z' }],
+    readAtlas: ({ cwd }) => (read.push(cwd), README([ROW('D-01', '#900')])),
+  });
+  // cwd 是另一個工作資料夾的 docs，成品的路徑由 git 找到它自己的根目錄
+  const event = { ...publishEv(), tool_input: { files: [{ as: 'index.html', path: page }] }, cwd: path.join(other, 'docs') };
+  assert.equal((await runCheck(check, event, { ...mapBlock, checks: { ...mapBlock.checks, 'S1-09': { status: 'block' } } }, { env })).action, 'allow');
+  assert.deepEqual(read, [other]);
 });
 
 // ---------- 解析 ----------

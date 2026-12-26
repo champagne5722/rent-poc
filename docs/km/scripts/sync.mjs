@@ -1,11 +1,11 @@
 // 建置前執行：從設計圖冊（docs/design-atlas）產生知識庫要用的資料，知識庫自己不存圖的副本。圖冊只在知識庫看（#1688），所以圖冊的內容要全部帶過來。
 // 產出（都不進版本控管）：
-// - src/generated/atlas.json：目錄的每張圖、頁面的主題標題、分類說明、全貌圖、「下一步」、全部的更新紀錄，以及 docs/adr 的決策紀錄清單
+// - src/generated/atlas.json：目錄的每張圖、頁面的主題標題、分類說明、換圖的規則、全貌圖、「下一步」、全部的更新紀錄，以及 docs/adr 的決策紀錄清單
 // - src/generated/links.json：成品網址（從 links.local.json 複製；沒有就是空的）
 // - public/img/d-xx.png：圖冊的匯出檔
 // - public/atlas-source.json：這次用的圖冊的摘要值，發佈前的檢查（S2-02）用它確認知識庫不是用舊的圖冊建的
 // - src/generated/long-report.css：共用 skill html-effectiveness 的長報告樣式（知識庫的介面與長報告同一套）
-// 檢查：分類說明、全貌圖（每張圖都在）、「下一步」與更新紀錄都讀得到；目錄的每張圖都要出現在圖冊頁面、有匯出檔；圖冊的每個主題、每份報告、每張待畫的圖都要歸到 src/designs.json 的一個設計；
+// 檢查：分類說明、換圖的規則、全貌圖（每張圖都在）、「下一步」與更新紀錄都讀得到；目錄的每張圖都要出現在圖冊頁面、有匯出檔；圖冊的每個主題、每份報告、每張待畫的圖都要歸到 src/designs.json 的一個設計；
 // 帶入網址時，報告清單的每個標題都要查得到網址。少一個就失敗。
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
