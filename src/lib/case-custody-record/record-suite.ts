@@ -704,7 +704,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         }
         expect(await own((tx) => updatePaymentAccount(tx, used, { ...input('已入帳'), name: '只改名稱' }))).toEqual({ ok: true });
 
-        // 乙收不進甲登錄、這件案件沒用過的帳戶：只回代碼，沒有產生分錄（#1594，PR 1 的 C4）
+        // 乙收不進甲登錄、這件案件沒用過的帳戶：只回代碼，沒有產生分錄（#1594）
         const entries = (accountId: string) =>
           env.withTx({ kind: 'org', orgId: env.orgA, system: true }, async (tx) => (await tx.query('SELECT 1 FROM org.ledger_entries WHERE account = $1', [`asset.bank.${accountId}`])).rows.length);
         expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, later))).toEqual({ ok: false, failure: { code: 'account_not_usable' } });
@@ -875,9 +875,22 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       });
       const read = (orgId: string) =>
         env.withTx({ kind: 'org', orgId, partyId: party }, async (tx) => (await tx.query('SELECT 1 FROM org.repair_internal_notes WHERE case_id = $1', [caseId])).rows.length);
+      const asPerson = () =>
+        env.withTx({ kind: 'party', partyId: party }, async (tx) => (await tx.query<{ body: string }>('SELECT body FROM org.repair_internal_notes WHERE case_id = $1 ORDER BY id', [caseId])).rows.map((r) => r.body));
       expect(await read(env.orgB), '沒有換手過：成員讀得到，和之前相同').toBe(1);
+      expect(await asPerson(), '沒有換手過：只用個人身分也讀得到').toEqual(['備註 換手前']);
       await giveTo(env.orgB, caseId);
       expect(await read(env.orgB)).toBe(0);
+      expect(await asPerson(), '只用個人身分，沒有組織').toEqual([]);
+
+      const { rows } = await inOrg(env.orgA, (tx) => tx.query<{ closed: boolean }>('SELECT org.internal_note_closed($1, $2, $3) AS closed', [env.orgA, caseId, env.orgB]));
+      expect(rows, '前一手拿組織編號來問，問不出接手的是誰').toEqual([{ closed: true }]);
+      await asHandler(env.orgB, caseId, async (tx) => {
+        const { rows: repairs } = await tx.query<{ id: string }>('SELECT id FROM org.repair_records WHERE case_id = $1', [caseId]);
+        await addInternalNote(tx, { caseId, repairId: repairs[0].id, actorPartyId: party, body: '備註 乙寫的' });
+      });
+      expect(await asPerson()).toEqual(['備註 乙寫的']);
+      expect(await read(env.orgA), '前一手的人同時是案件的出租人').toBe(0);
     });
 
     it('經手過的案件清單：標題與狀態停在迄日那一刻；今天在經手的、別人的、從來沒有換過手的都不列', async () => {
@@ -1069,6 +1082,9 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       await giveTo(env.orgB, caseId);
       expect(await mine()).toEqual([sameListing, kept].sort());
       expect(await inOrg(env.orgA, (tx) => getInquiry(tx, tenant))).toBeNull();
+      // 接手的組織刪掉那份合約草稿之後仍然關上：重新看得到，等於說出接手之後刪了合約
+      await asHandler(env.orgB, caseId, (tx) => tx.query('DELETE FROM org.contracts WHERE case_id = $1', [caseId]));
+      expect(await mine()).toEqual([sameListing, kept].sort());
       expect((await inOrg(env.orgA, (tx) => tx.query('UPDATE org.listing_inquiries SET viewing_place = NULL WHERE id = $1 RETURNING id', [tenant]))).rows).toEqual([]);
 
       // 清除聯絡資料的排程仍看得到關上的那一筆：同一個 Email 還有沒清除的詢問，寄件紀錄先留著

@@ -40,6 +40,30 @@ $$;
 REVOKE ALL ON FUNCTION org.lock_handled_case(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.lock_handled_case(text, text) TO app_rw;
 
+-- 同上，但呼叫端手上只有合約或同意書的編號（種類同 org.case_of_record）。回能不能繼續：
+-- 沒有掛案件、或目前的組織是今天的經手方時回 true。案件已經換手時回 false，呼叫端的回應和那一筆不存在相同。
+-- 編號不存在時回 true，由後面的查詢自己回「不存在」。平台營運者不是經手方，換手之後仍能處理：只鎖住，一律回 true。
+-- 誰能呼叫：app_rw。
+CREATE FUNCTION org.lock_handled_record(p_scope_kind text, p_scope_id text) RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_case text := org.case_of_record(p_scope_kind, p_scope_id);
+BEGIN
+  IF coalesce(current_setting('app.operator_id', true), '') <> '' THEN
+    PERFORM 1 FROM org.case_custodies u WHERE u.org_id = current_setting('app.org_id', true) AND u.case_id = v_case AND u.ended_at IS NULL FOR SHARE;
+    RETURN true;
+  END IF;
+  RETURN v_case IS NULL
+      OR org.lock_handled_case(coalesce(nullif(current_setting('app.actor_org_id', true), ''), current_setting('app.org_id', true)), v_case) IS NOT NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION org.lock_handled_record(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.lock_handled_record(text, text) TO app_rw;
+
 -- 和 0532 相同，只加一件事：查現在的經手方時取共享鎖。成員與系統的動作都先經過這裡，所以之後的稽核一定記在提交當下的經手方。
 -- 換手先開始時：等到之後，原來那一筆已經有迄日，新的一筆不在這個陳述式的快照裡，所以再查一次。
 CREATE OR REPLACE FUNCTION org.act_for_current_handler(p_scope_kind text, p_scope_id text) RETURNS text
@@ -142,26 +166,40 @@ ALTER POLICY org_isolation_select ON org.consent_records USING (
 -- 由哪個組織寫的。空值代表資料所在的組織。
 ALTER TABLE org.repair_internal_notes ADD COLUMN author_org_id text DEFAULT nullif(current_setting('app.actor_org_id', true), '');
 
--- 換過手的案件今天的經手方。沒有換過手，或平台營運者與系統工作在問時，回 NULL。
--- 誰能呼叫：app_rw，用在讀取政策。目前的組織不是資料所在的組織、也不是經手方時看不到經手紀錄，同樣回 NULL。
-CREATE FUNCTION org.handler_after_handover(p_case_id text) RETURNS text
-LANGUAGE sql
-STABLE
+-- 這一則備註要不要對目前的人關上：案件換過手，而且寫的組織不是今天的經手方。沒有換過手的案件一律不關。
+-- 前一手的組織問，一律回「關上」，所以拿組織編號來問，也問不出接手的是誰。平台營運者與系統工作不關。
+-- 案件成員只用個人身分讀的時候沒有組織脈絡，看不到經手紀錄，所以切到資料所在的組織再查，查完還原（寫法同 org.handled_case_org）。
+-- 誰能呼叫：app_rw，用在讀取政策。
+CREATE FUNCTION org.internal_note_closed(p_org_id text, p_case_id text, p_author_org_id text) RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT u.handler_org_id FROM org.case_custodies u
-   WHERE u.case_id = p_case_id AND u.ended_at IS NULL AND u.basis <> 'case_created'
-     AND coalesce(current_setting('app.operator_id', true), '') = '' AND coalesce(current_setting('app.system_task', true), '') <> '1'
+DECLARE
+  previous  text := coalesce(current_setting('app.org_id', true), '');
+  v_handler text;
+BEGIN
+  IF coalesce(current_setting('app.operator_id', true), '') <> '' OR coalesce(current_setting('app.system_task', true), '') = '1' THEN
+    RETURN false;
+  END IF;
+  IF org.formerly_handled(p_org_id, p_case_id) THEN
+    RETURN true;
+  END IF;
+  PERFORM set_config('app.org_id', p_org_id, true);
+  SELECT u.handler_org_id INTO v_handler
+    FROM org.case_custodies u
+   WHERE u.org_id = p_org_id AND u.case_id = p_case_id AND u.ended_at IS NULL AND u.basis <> 'case_created';
+  PERFORM set_config('app.org_id', previous, true);
+  RETURN v_handler IS NOT NULL AND v_handler <> coalesce(p_author_org_id, p_org_id);
+END
 $$;
-REVOKE ALL ON FUNCTION org.handler_after_handover(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION org.handler_after_handover(text) TO app_rw;
+REVOKE ALL ON FUNCTION org.internal_note_closed(text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.internal_note_closed(text, text, text) TO app_rw;
 
 -- 限制性政策：和 org_isolation、member_read 同時成立才讀得到，所以接手的屋主用案件成員的身分也讀不到前一手寫的。
--- 前一手讀不到接手方寫的，仍由 org_isolation 擋下（0532）。
 CREATE POLICY handler_reads_own_notes ON org.repair_internal_notes AS RESTRICTIVE FOR SELECT USING (
-  current_user <> ALL (ARRAY['app_rw', 'demo_seeder'])
-  OR coalesce(author_org_id, org_id) = coalesce(org.handler_after_handover(case_id), author_org_id, org_id)
+  current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR NOT org.internal_note_closed(org_id, case_id, author_org_id)
 );
 
 -- ============================================================================
@@ -230,14 +268,31 @@ CREATE TRIGGER cases_default_account_guard BEFORE INSERT OR UPDATE OF default_re
 --
 -- 詢問的人成為承租人之後，他的聯絡資料跟著案件走。同一個刊登的其他詢問、還沒擬約的詢問照舊。
 -- 產品的答案還沒定案。答案不同時，只改這一條政策。
+
+-- 交出去的案件有過的合約，含接手之後刪掉的草稿。org.handed_over('contract') 只有還在的合約，
+-- 只用它的話，草稿刪掉之後那筆詢問會重新打開，等於說出合約被刪了。誰能呼叫：app_rw，用在讀取政策。
+CREATE FUNCTION org.contracts_ever_handed_over() RETURNS SETOF text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT v.row_id FROM org.case_record_versions v
+   WHERE v.org_id = current_setting('app.org_id', true) AND v.source_table = 'contracts' AND v.scope_id IN (SELECT org.handed_over('case'))
+$$;
+REVOKE ALL ON FUNCTION org.contracts_ever_handed_over() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.contracts_ever_handed_over() TO app_rw;
+
 ALTER POLICY org_isolation ON org.listing_inquiries
   USING (org_id = current_setting('app.org_id', true)
-         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(contract_id, '') NOT IN (SELECT org.handed_over('contract'))))
+         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder'])
+              OR (coalesce(contract_id, '') NOT IN (SELECT org.handed_over('contract')) AND coalesce(contract_id, '') NOT IN (SELECT org.contracts_ever_handed_over()))))
   WITH CHECK (org_id = current_setting('app.org_id', true)
-         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(contract_id, '') NOT IN (SELECT org.handed_over('contract'))));
+         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder'])
+              OR (coalesce(contract_id, '') NOT IN (SELECT org.handed_over('contract')) AND coalesce(contract_id, '') NOT IN (SELECT org.contracts_ever_handed_over()))));
 
 -- ============================================================================
--- 7. 物件上有沒有案件、有沒有還沒屆滿的租約：交出去的照算
+-- 7. 物件上有沒有案件、有沒有人占用：交出去的照算
 --
 -- 前一手讀不到交出去的案件，但那個單位確實有人占用，物件也不能刪除。兩個函式只回真或假，不說是哪一件。
 -- 只回答交易的組織自己的物件。誰能呼叫：app_rw。
@@ -253,23 +308,23 @@ $$;
 REVOKE ALL ON FUNCTION org.property_has_cases(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.property_has_cases(text) TO app_rw;
 
--- p_types 是租賃類的合約種類，由呼叫端傳入（src/lib/types.ts 的 LEASE_FAMILY_TYPES）。迄日當天仍算未屆滿，沒填迄日視為未屆滿。
--- p_handed_over_only：只看交給別的組織接手的案件。
-CREATE FUNCTION org.property_has_active_lease(p_property_id text, p_today text, p_types text[], p_handed_over_only boolean) RETURNS boolean
+-- 交出去的案件占用這個物件。只看從簽署到結算（和 registry.unit_case_facts 相同），不看合約完成了沒有、屆滿了沒有：
+-- 回答跟著合約的進度變，前一手就看得出接手之後進行到哪一步。
+-- p_case_kinds 是租賃類的案件種類，由呼叫端傳入（src/lib/types.ts 的 LEASE_FAMILY_TYPES）。
+CREATE FUNCTION org.property_occupied_after_handover(p_property_id text, p_case_kinds text[]) RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT EXISTS (
-    SELECT 1 FROM org.contracts c
+    SELECT 1 FROM org.cases c
      WHERE c.org_id = current_setting('app.org_id', true) AND c.property_id = p_property_id
-       AND c.status = 'completed' AND c.contract_type = ANY (p_types)
-       AND (coalesce(c.fields ->> 'endDate', '') = '' OR (c.fields ->> 'endDate') COLLATE "C" >= p_today)
-       AND (NOT p_handed_over_only OR org.is_handed_over('case', c.case_id)))
+       AND c.case_kind = ANY (p_case_kinds) AND c.state IN ('signing', 'active', 'move_out', 'settling')
+       AND c.id IN (SELECT org.handed_over('case')))
 $$;
-REVOKE ALL ON FUNCTION org.property_has_active_lease(text, text, text[], boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION org.property_has_active_lease(text, text, text[], boolean) TO app_rw;
+REVOKE ALL ON FUNCTION org.property_occupied_after_handover(text, text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.property_occupied_after_handover(text, text[]) TO app_rw;
 
 -- ============================================================================
 -- 8. 信與派送列一開始就記下案件

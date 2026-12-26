@@ -58,7 +58,7 @@ export async function asRowOwner<T>(query: OwnerQuery, orgId: string, table: str
   return result;
 }
 
-/** 換手之後，現在的經手方也讀不到前一手寫的那一列的表：內部備註只給寫的組織看（#1594，PR 1 的 C5）。只准這一筆例外。 */
+/** 換手之後，現在的經手方也讀不到前一手寫的那一列的表：內部備註只給寫的組織看（#1594）。只准這一筆例外。 */
 const WRITER_ONLY: readonly string[] = ['repair_internal_notes'];
 /** 換手之後，現在的經手方讀得到幾列（每張表都由前一手建一列）。 */
 const seenByHandler = (table: string): number => (WRITER_ONLY.includes(table) ? 0 : 1);

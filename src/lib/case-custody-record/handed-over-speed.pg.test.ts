@@ -3,7 +3,7 @@ import { newUlid } from '../pg/ulid';
 import { listHandedOverCases } from './index';
 import { openPgEnv, type CustodyRecordEnv } from './test-env';
 
-// 前一手的案件清單有多快（#1594，PR 1 的 F5）。清單對每件案件重建標題，並讀它全部合約版本裡的聯絡資料。
+// 前一手的案件清單有多快（#1594）。清單對每件案件重建標題，並讀它全部合約版本裡的聯絡資料。
 // 量的是真實 PostgreSQL，所以只在有 TEST_DATABASE_URL 時執行。數字印在測試輸出，不設上限：CI 的機器快慢不一。
 // 工程建議：超過 2 秒時清單改成分頁。
 const adminUrl = process.env.TEST_DATABASE_URL;

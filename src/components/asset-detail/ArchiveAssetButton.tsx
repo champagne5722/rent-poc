@@ -38,7 +38,7 @@ export default function ArchiveAssetButton({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
 
   const archive = async () => {
     setBusy(true);
@@ -49,7 +49,7 @@ export default function ArchiveAssetButton({
       setError(outcome.message);
       return;
     }
-    setDone(
+    setDoneMessage(
       outcome.occupied
         ? PROPERTY_ARCHIVED_OCCUPIED_MESSAGE
         : PROPERTY_ARCHIVED_MESSAGE,
@@ -87,9 +87,9 @@ export default function ArchiveAssetButton({
           </AlertDialogContent>
         </AlertDialog>
       )}
-      {done && (
+      {doneMessage && (
         <p role="status" className="text-xs text-muted-foreground">
-          {done}
+          {doneMessage}
         </p>
       )}
       {error && (

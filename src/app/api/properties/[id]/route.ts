@@ -5,7 +5,7 @@ import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { PropertyNotEstablishedError, SourcePropertyReadOnlyError, getProperty, parsePropertyInput, removeProperty, updateProperty } from '@/lib/properties';
-import { hasHandedOverLeaseForProperty } from '@/lib/properties/contract-links';
+import { isOccupiedAfterHandover } from '@/lib/properties/contract-links';
 import { propertyNotEstablished } from '@/lib/properties/not-established';
 import { propertyNotFound } from '@/lib/properties/not-found';
 import { propertyReadOnly } from '@/lib/properties/source-read-only';
@@ -74,7 +74,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
       const result = await removeProperty(tx, id);
       if (result === 'not_found') return propertyNotFound();
       // 交出去的案件這個組織讀不到，所以只提醒有人占用，不說是哪一件（#1594）
-      const occupied = result === 'archived' && (await hasHandedOverLeaseForProperty(id, tx));
+      const occupied = result === 'archived' && (await isOccupiedAfterHandover(id, tx));
       return jsonOk({ data: { id, result, ...(occupied && { occupied }) } });
     });
   } catch (error) {

@@ -2,8 +2,8 @@ import type { OrgTx } from '@/lib/pg/with-tx';
 import { LEASE_FAMILY_TYPES } from '@/lib/types';
 
 // 物件與合約的接縫（MIL-145，MIL-83 之後的實作）。物件與合約都在 PostgreSQL，
-// 所以每個函式用呼叫端的組織交易 `tx` 查。查詢經資料庫函式（0535），只回真或假：別的組織的不算，
-// 交出去的案件與合約照算（#1594），因為前一手讀不到它們，但單位確實有人占用，物件也不能刪除。
+// 所以每個函式用呼叫端的組織交易 `tx` 查，別的組織的不算。
+// 前一手讀不到交出去的案件，但單位確實有人占用，物件也不能刪除，所以交出去的經資料庫函式查（0535，#1594），只回真或假。
 //
 // - 呼叫端：repository 的 removeProperty（刪除或封存）與 createSubletUnit（新增分租單位前的警告）。
 // - 封存規則：物件有任何案件就只能封存（ADR-0025 決議 14，租賃案件見 MIL-115）。
@@ -33,23 +33,23 @@ export function taipeiToday(now: Date = new Date()): string {
 
 /**
  * 物件有沒有已完成且租期未屆滿的租賃類合約（租賃、包租、轉租，`LEASE_FAMILY_TYPES`）（P0-06 AC4）。租期止日當天仍算未屆滿。
- * 租期止日沒填的已完成合約，無從判斷屆滿，保守視為未屆滿。
+ * 租期止日沒填的已完成合約，無從判斷屆滿，保守視為未屆滿。交給別的組織接手的案件另外判斷，見 isOccupiedAfterHandover。
  */
 export async function hasActiveLeaseForProperty(propertyId: string, tx: OrgTx, now: Date = new Date()): Promise<boolean> {
-  return activeLease(propertyId, tx, now, false);
+  const today = taipeiToday(now);
+  const { rows } = await tx.query<{ end_date: string | null }>(
+    `SELECT fields->>'endDate' AS end_date FROM org.contracts
+      WHERE property_id = $1 AND status = 'completed' AND contract_type = ANY($2::text[])`,
+    [propertyId, [...LEASE_FAMILY_TYPES]],
+  );
+  return rows.some((row) => !row.end_date || row.end_date >= today) || isOccupiedAfterHandover(propertyId, tx);
 }
 
-/** 同上，但只看交給別的組織接手的案件。前一手封存物件時用它提醒「這個單位有人占用」（#1594）。 */
-export async function hasHandedOverLeaseForProperty(propertyId: string, tx: OrgTx, now: Date = new Date()): Promise<boolean> {
-  return activeLease(propertyId, tx, now, true);
-}
-
-async function activeLease(propertyId: string, tx: OrgTx, now: Date, handedOverOnly: boolean): Promise<boolean> {
-  const { rows } = await tx.query<{ found: boolean }>('SELECT org.property_has_active_lease($1, $2, $3, $4) AS found', [
-    propertyId,
-    taipeiToday(now),
-    [...LEASE_FAMILY_TYPES],
-    handedOverOnly,
-  ]);
-  return rows[0].found;
+/**
+ * 交給別的組織接手的租賃類案件還占用這個物件：從簽署到結算都算，不看合約進行到哪一步，前一手才看不出接手之後的進度（#1594）。
+ * 前一手封存物件時用它提醒「這個單位有人占用」。
+ */
+export async function isOccupiedAfterHandover(propertyId: string, tx: OrgTx): Promise<boolean> {
+  const { rows } = await tx.query<{ occupied: boolean }>('SELECT org.property_occupied_after_handover($1, $2) AS occupied', [propertyId, [...LEASE_FAMILY_TYPES]]);
+  return rows[0].occupied;
 }

@@ -116,13 +116,14 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
 
   // 寫入時再鎖合約確認仍是草稿：驗證期間合約可能已被送簽
   return inOrgTx(async (tx) => {
+    // 合約掛在案件下時，指派是案件的成員，必須有管理案件成員的權限。
+    // 授權同時鎖住經手紀錄，所以排在鎖合約之前：順序和換手相同，相反就會互等（ADR-0122 決議 4）
+    const caseId = await getContractCaseId(tx, id);
+    if (caseId) await authorize(tx, 'case_member.manage', { type: 'case', id: caseId });
     await lockCaseDrafts(tx, id);
     const locked = await getContract(tx, id, 'update');
     if (!locked) return contractNotFound();
     if (locked.status !== 'draft') return jsonError(409, NOT_DRAFT);
-    // 合約掛在案件下時，指派是案件的成員，必須有管理案件成員的權限
-    const caseId = await getContractCaseId(tx, id);
-    if (caseId) await authorize(tx, 'case_member.manage', { type: 'case', id: caseId });
     await replaceAssignments(tx, id, assignments, resolved.value.seats);
     // 執業主體是甲方或乙方時，那一方的簽署人姓名與 email 由所選的當事人簽署人帶入（ADR-0018 決議 2）。email 在這裡補，不經過瀏覽器。
     // 當事人名稱是公司的登記名稱，由下面的 refreshPracticeFields 帶入；簽署人姓名是所選簽署人帳號的顯示名稱，平台沒有核對過（#1287）

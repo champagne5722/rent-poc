@@ -131,7 +131,7 @@
 |---|---|
 | `dispatch.ts` | `dispatch(tx, caseId, input, options)`：呼叫 `decideCaseTransition`，同交易寫狀態與案件事件，以 `state_version` 樂觀鎖 |
 | `commands.ts` | `createLeaseCase`、`attachContract`、`addCaseMember`：建案件、掛合約、加成員，各自寫事件與稽核。`replaceTenantMemberEmail` 更正同一位承租人的 email，`settleContractLessee` 在送簽時換承租人（#1268） |
-| `case-lock.ts` | `lockCase`：鎖住案件列，上鎖順序固定是合約、案件、稽核鏈 |
+| `case-lock.ts` | `lockCase`：鎖住案件列。上鎖順序固定是經手紀錄、合約、案件、稽核鏈，經手紀錄在授權時就鎖了（ADR-0122） |
 | `current-contract.ts` | 同一件案件同時只有一份進行中的合約（#1276）：這份草稿能不能送簽、能不能從舊合約複製、刪掉目前的草稿後由哪一份接替。只讀 |
 | `current-lessee.ts` | 合約上的乙方是案件現在的哪一位承租人（`findCurrentLessee`），與有效的承租人、共同承租人（`listActiveTenants`）。只讀 |
 | `repository.ts` | 讀寫三張表的 SQL，`findOrCreateParty` |

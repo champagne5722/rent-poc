@@ -36,8 +36,12 @@ export async function checkAccess(t: Tx, action: ActionId, object: AuthObject, o
 /** 寫入類的動作（動作表的 effect）鎖住案件的經手紀錄到交易結束，讀取類的不鎖。 */
 const isWrite = (action: ActionId): boolean => Object.hasOwn(ACTIONS, action) && ACTIONS[action].effect === 'write';
 
-export async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<AccessGrant> {
-  const result = await checkAccess(t, action, object, { forWrite: isWrite(action) });
+/**
+ * 授權，不通過就丟 Forbidden。讀取類的動作通過之後要在同一個交易寫稽核時（例如記錄每次下載），必須傳 `forWrite: true`：
+ * 稽核也是寫入，不鎖就可能在換手之後才記進前一手的鏈。
+ */
+export async function authorize(t: Tx, action: ActionId, object: AuthObject, options: { forWrite?: true } = {}): Promise<AccessGrant> {
+  const result = await checkAccess(t, action, object, { forWrite: options.forWrite ?? isWrite(action) });
   if (!result.allowed) throw result.forbidden;
   return result.grant;
 }

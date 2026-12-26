@@ -27,7 +27,7 @@ export async function GET(_request: NextRequest, { params }: InspectionRouteCtx)
 
   // 檔案讀取在交易外（交易內不得有檔案 I/O，ADR-0012 決議 10），所以先在交易內過權限、寫稽核並取得位置
   const found = await readInOrgTx(async (tx): Promise<{ allowed: false } | { allowed: true; ref: ExternalCompletionScanRef | null }> => {
-    const grant = await authorize(tx, 'inspection_certificate.read_external', { type: 'case', id: ids.caseId });
+    const grant = await authorize(tx, 'inspection_certificate.read_external', { type: 'case', id: ids.caseId }, { forWrite: true });
     if (grant.via !== 'host_org') return { allowed: false };
     const ref = await getExternalCompletionScanRef(tx, ids.caseId, ids.inspectionId);
     if (ref) {

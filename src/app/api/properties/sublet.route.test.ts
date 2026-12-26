@@ -375,12 +375,12 @@ describe('整戶改分租沿用同一個物件', () => {
 });
 
 describe('物件上有交出去的案件（#1594）', () => {
-  /** 甲的物件上有一件租賃案件，契約的狀態與迄日由測試決定。handed 時交給乙。 */
-  async function withCase(propertyId: string, status: string, endDate: string, handed = true): Promise<string[]> {
+  /** 甲的物件上有一件租賃案件，合約的狀態、迄日與案件的狀態由測試決定。handed 時交給乙。 */
+  async function withCase(propertyId: string, status: string, endDate: string, handed = true, state = 'active'): Promise<string[]> {
     const contractId = await addContract(propertyId, status, endDate);
     const caseId = newUlid();
     await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, property_id) VALUES ($1, $2, 'lease', 'active', 'self_managed', '案件', $3)`, [caseId, kit.orgA, propertyId]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, property_id) VALUES ($1, $2, 'lease', $4, 'self_managed', '案件', $3)`, [caseId, kit.orgA, propertyId, state]);
       await tx.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [contractId, caseId]);
     });
     if (handed) {
@@ -394,9 +394,15 @@ describe('物件上有交出去的案件（#1594）', () => {
   }
   const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
 
-  it('契約還沒屆滿：前一手新增分租單位與封存物件都收到「有人占用」的提醒，回應不含案件、契約與接手的組織', async () => {
+  // 從簽署到結算都是「有人占用」，和 0534 的單位事實相同。回應跟著合約的進度變，前一手就看得出接手之後進行到哪一步
+  it.each([
+    ['簽署中，合約還沒完成', 'awaiting_tenant', '2999-12-31', 'signing'],
+    ['合約還沒屆滿', 'completed', '2999-12-31', 'active'],
+    ['合約屆滿，還沒退租', 'completed', '2000-01-01', 'active'],
+    ['結算中', 'completed', '2000-01-01', 'settling'],
+  ])('%s：前一手新增分租單位與封存物件都收到「有人占用」的提醒，回應不含案件、合約與接手的組織', async (_label, status, endDate, state) => {
     const wholeId = await createKeyed();
-    const secrets = await withCase(wholeId, 'completed', '2999-12-31');
+    const secrets = await withCase(wholeId, status, endDate, true, state);
     const [warned, archived] = [await snap(await sublet(wholeId, { label: '301' })), await snap(await DELETE(req('DELETE'), ctx(wholeId)))];
     expect(warned).toEqual({
       status: 409,
@@ -408,15 +414,15 @@ describe('物件上有交出去的案件（#1594）', () => {
 
   it('還沒成立的物件有交出去的案件：仍然只能封存，不會被當成沒有案件而刪除', async () => {
     const id = await create();
-    await withCase(id, 'draft', '2999-12-31');
+    await withCase(id, 'draft', '2999-12-31', true, 'draft');
     expect(await snap(await DELETE(req('DELETE'), ctx(id)))).toEqual({ status: 200, body: JSON.stringify({ data: { id, result: 'archived' } }) });
   });
 
-  it('契約屆滿、或案件沒有換手：封存的回應不變', async () => {
-    for (const [endDate, handed] of [['2000-01-01', true], ['2999-12-31', false]] as const) {
+  it('案件已結案、或沒有換手：封存的回應不變', async () => {
+    for (const [state, handed] of [['closed', true], ['active', false]] as const) {
       const id = await create();
-      await withCase(id, 'completed', endDate, handed);
-      expect(await snap(await DELETE(req('DELETE'), ctx(id))), `${endDate} ${handed}`).toEqual({ status: 200, body: JSON.stringify({ data: { id, result: 'archived' } }) });
+      await withCase(id, 'completed', '2999-12-31', handed, state);
+      expect(await snap(await DELETE(req('DELETE'), ctx(id))), `${state} ${handed}`).toEqual({ status: 200, body: JSON.stringify({ data: { id, result: 'archived' } }) });
     }
   });
 });
