@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { insertCaseEvent, insertCaseMember } from '../case-store';
 import { handOver } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
 import { notify } from '../notifications';
-import { MIGRATIONS_DIR } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { capturedTables } from './boundary-suite';
 import { getHandedOverCase } from './index';
@@ -14,11 +11,9 @@ import type { CustodyRecordEnv } from './test-env';
 // 部署時補既有資料的版本（migration 0533），與信、派送列的案件（0535 最後一節，#1594）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
 // 兩份補寫都逐一補每個組織，要用自己的資料庫，不和其他測試共用。
 
-const migration = (name: string) => readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8');
-
-export function describeRecordBackfill(label: string, open: () => Promise<CustodyRecordEnv>): void {
-  const backfill = migration('0533_case_record_versions_backfill.sql');
-  const mailBackfill = migration('0535_case_custody_hardening.sql').split('-- backfill:start')[1].split('-- backfill:end')[0];
+export function describeRecordBackfill(label: string, open: () => Promise<CustodyRecordEnv>, migrations: { records: string; mails: string }): void {
+  const backfill = migrations.records;
+  const mailBackfill = migrations.mails.split('-- backfill:start')[1].split('-- backfill:end')[0];
 
   describe(label, () => {
     let env: CustodyRecordEnv;
