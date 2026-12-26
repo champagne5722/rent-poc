@@ -56,8 +56,11 @@ status: accepted
 - 新增任何一張 `org` 的表時，必須關上並決定要不要留版本，不需要時在 `src/lib/case-custody-record/coverage.ts` 寫原因。沒有做時測試失敗。測試列出資料庫的全部 `org` 表，不看欄位名稱。
 - 新增一個有組織編號、沒有案件編號的唯一鍵時，必須判斷使用者能不能自己填值去撞別的組織放進來的列。能的話，鍵要含登錄的組織。這一項沒有自動檢查。主要出租權源的唯一鍵（`leasing_authorities_one_primary`）目前不含：正式程式只由資料庫函式寫它，使用者沒有地方填。之後開放使用者自己登錄出租權源時，必須一起改。
 - 新增一個案件排程時，必須在寫入之前呼叫 `actForCurrentHandler`（`src/lib/case-store/acting-handler.ts`），否則動作會記在前一手的鏈。
-- **寫入案件之前必須先鎖還沒結束的那一筆經手紀錄（#1594，migration 0535）。** 寫入取共享鎖，換手更新同一筆，所以兩者一定分得出先後。經 `authorize()` 的寫入動作、`withCaseHandlerTx` 與 `actForCurrentHandler` 會自動鎖。讀取之後要在同一個交易寫稽核的（例如記錄每次下載），呼叫 `authorize()` 時傳 `forWrite: true`。上鎖的固定順序是經手紀錄、合約、案件、押金台帳、收款帳戶、稽核鏈，同一類依編號；順序不同時，兩個交易會互等。
-- 還有入口沒有鎖：授權之後由簽署模組另開交易的送簽、撤回與重寄（`src/lib/contracts/send.ts`、`src/lib/signing-module/module.ts` 的 `requestOrg()`）。授權的交易結束就放開鎖，之後的寫入沒有再鎖。現在沒有任何換手，不會出錯；開放換手前必須補上（#1594 做法留言的 A5）。
+- **寫入案件之前必須先鎖還沒結束的那一筆經手紀錄（#1594，migration 0535）。** 寫入取共享鎖，換手更新同一筆，所以兩者一定分得出先後。經 `authorize()` 的寫入動作、`withCaseHandlerTx` 與 `actForCurrentHandler` 會自動鎖，只鎖授權的那一件案件。同一個交易寫到第二件案件時，不會自動鎖第二件。平台帶案件進入組織（`org.record_operator_access`）與沒有登入的連結（`org.append_case_audit`）也會鎖。讀取之後要在同一個交易寫稽核的（例如記錄每次下載），呼叫 `authorize()` 時傳 `forWrite: true`。上鎖的固定順序是經手紀錄、合約、案件、押金台帳、收款帳戶、稽核鏈，同一類依編號；順序不同時，兩個交易會互等。
+- 還有入口沒有鎖。現在沒有任何換手，不會出錯；開放換手前必須補上（#1594 做法留言的 A5）：
+  - 簽署模組另開交易：授權的交易結束就放開鎖，之後的寫入沒有再鎖。送簽、撤回與重寄（`src/lib/contracts/send.ts`），以及 `src/lib/signing-module/module.ts` 裡經 `requestOrg()` 會寫入的每一個動作，含取得簽署連結（`auditSigning`）、重寄、模擬簽署事件（`simulateEvent`）與補抓文件（`saveFiles`）。
+  - 同一個交易寫到第二件案件：指派經紀人與登記不動產說明書寫租賃案件，授權的是委託案件（`src/lib/brokering/index.ts` 的 `assignBroker`、`submitDisclosure`）；新的委託連到既有的租賃案件（`src/lib/case-store/mandate-link.ts`）；委託結束時關閉連結的租賃案件的受託人（`src/lib/case-store/mandate-end.ts` 的 `closeMandataryMembers`）。
+- **平台營運者的交易沒有帶案件（`record` 是空值）時，不得鎖或寫案件的資料。** 存取紀錄在交易一開始就寫，這時已經鎖住被進入的組織的稽核鏈，之後再鎖經手紀錄會和換手互等。今天沒有帶的只有出租權源的審核（`src/lib/ownership/desk.ts`、`conflict.ts`、`rekey.ts`）：它們只寫所有權節點、錨點、通知與稽核，對案件只數件數。
 - 寄信時呼叫端必須寫明信屬於哪件案件，不屬於案件時寫空值。漏寫的話，換手之前排好、之後才寄出的信，前一手查得到寄送狀態。
 - 刊登的詢問擬成交出去的合約時，那一筆對前一手關上，其他詢問照舊。接手的組織刪掉那份合約草稿之後仍然關上。這是暫定的設計，產品還沒定案，規則只在 `org.listing_inquiries` 的讀取政策一處。
 - 前一手的物件上有交出去的租賃類案件時，從簽署到結算都回「有人占用」，不看合約完成或屆滿了沒有。回答跟著合約的進度變，前一手就看得出接手之後進行到哪一步。

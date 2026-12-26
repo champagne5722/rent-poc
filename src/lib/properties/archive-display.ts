@@ -12,7 +12,7 @@ export const ARCHIVE_CONFIRM = {
 
 export const ARCHIVE_BUTTON_TEXT = '封存';
 export const PROPERTY_ARCHIVED_MESSAGE = '物件已封存';
-/** 物件上有案件交給別的組織接手，租期還沒屆滿。不說是哪一件案件（#1594）。 */
+/** 物件上有案件交給別的組織接手，從簽署到結算都算有人占用。不說是哪一件案件與進度（#1594）。 */
 export const PROPERTY_ARCHIVED_OCCUPIED_MESSAGE = '物件已封存。這個單位有人占用';
 export const ARCHIVE_FAILED_MESSAGE = '封存失敗，請再試一次';
 

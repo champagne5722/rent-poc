@@ -63,7 +63,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 
 /**
  * 刪除物件。物件有任何合約時改為封存（P0-06 AC8），回應的 result 告訴前端是 deleted 還是 archived。
- * 物件上有交給別的組織接手、租期還沒屆滿的案件時，另外回 occupied: true。
+ * 物件上有交給別的組織接手的案件，而且還在簽署到結算之間時，另外回 occupied: true。
  */
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;

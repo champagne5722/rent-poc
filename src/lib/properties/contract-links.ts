@@ -33,7 +33,7 @@ export function taipeiToday(now: Date = new Date()): string {
 
 /**
  * 物件有沒有已完成且租期未屆滿的租賃類合約（租賃、包租、轉租，`LEASE_FAMILY_TYPES`）（P0-06 AC4）。租期止日當天仍算未屆滿。
- * 租期止日沒填的已完成合約，無從判斷屆滿，保守視為未屆滿。交給別的組織接手的案件另外判斷，見 isOccupiedAfterHandover。
+ * 租期止日沒填的已完成合約，無從判斷屆滿，保守視為未屆滿。交給別的組織接手的案件不算在內，另外用 isOccupiedAfterHandover 問，提醒的文字也不同。
  */
 export async function hasActiveLeaseForProperty(propertyId: string, tx: OrgTx, now: Date = new Date()): Promise<boolean> {
   const today = taipeiToday(now);
@@ -42,12 +42,12 @@ export async function hasActiveLeaseForProperty(propertyId: string, tx: OrgTx, n
       WHERE property_id = $1 AND status = 'completed' AND contract_type = ANY($2::text[])`,
     [propertyId, [...LEASE_FAMILY_TYPES]],
   );
-  return rows.some((row) => !row.end_date || row.end_date >= today) || isOccupiedAfterHandover(propertyId, tx);
+  return rows.some((row) => !row.end_date || row.end_date >= today);
 }
 
 /**
  * 交給別的組織接手的租賃類案件還占用這個物件：從簽署到結算都算，不看合約進行到哪一步，前一手才看不出接手之後的進度（#1594）。
- * 前一手封存物件時用它提醒「這個單位有人占用」。
+ * 前一手封存物件與新增分租單位時，用它提醒「這個單位有人占用」。
  */
 export async function isOccupiedAfterHandover(propertyId: string, tx: OrgTx): Promise<boolean> {
   const { rows } = await tx.query<{ occupied: boolean }>('SELECT org.property_occupied_after_handover($1, $2) AS occupied', [propertyId, [...LEASE_FAMILY_TYPES]]);
