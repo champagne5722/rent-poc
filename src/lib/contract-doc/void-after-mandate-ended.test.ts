@@ -13,7 +13,7 @@ import { POST as postContract } from '@/app/api/contracts/route';
 import { loadCaseDetailNext } from '../case-detail/server';
 import type { CaseDetailView } from '../case-detail/view';
 import { activateCase, activateMandate, grantPropertyToPractice } from '../case-store/entry-test-kit';
-import { useAbandonKit, type Draft } from '../contracts/abandon-sending-suite';
+import { useAbandonKit as setupAbandonKit, type Draft } from '../contracts/abandon-sending-suite';
 import { loadDraftEdit } from '../contract-draft/load';
 import { DATA_DIR } from '../db';
 import { roster, row } from '../ownership/outcome-cases';
@@ -43,7 +43,7 @@ vi.mock('@/lib/current-request-context', async () => ({
 
 afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
-const t = useAbandonKit(async () => {
+const t = setupAbandonKit(async () => {
   const kit = await setupRouteDb();
   await kit.reset();
   return { kit, driver: await kit.asOwner(async (db) => pgliteDriver(db)), close: () => kit.close() };
