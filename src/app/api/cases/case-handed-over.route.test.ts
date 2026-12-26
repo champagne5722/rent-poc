@@ -48,7 +48,7 @@ const as = (role: OrgRole, orgId = kit.orgA) =>
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
 
 /** 甲的案件，有一張修繕照片。 */
-async function seed(): Promise<{ caseId: string; photoId: string; key: string }> {
+async function seed(photoName = '照片.jpg', tenantPhone?: string): Promise<{ caseId: string; photoId: string; key: string }> {
   const [caseId, repairId, photoId] = [newUlid(), newUlid(), newUlid()];
   const key = `org/${kit.orgA}/repair/${repairId}/${photoId}.jpg`;
   await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
@@ -60,9 +60,10 @@ async function seed(): Promise<{ caseId: string; photoId: string; key: string }>
     );
     await tx.query(
       `INSERT INTO org.repair_photos (id, org_id, case_id, record_id, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
-       VALUES ($1, $2, $3, $4, $5, $6, 'image/jpeg', 6, '照片.jpg', $7)`,
-      [photoId, kit.orgA, caseId, repairId, key, sha256Hex(JPEG), TEST_PARTY_ID],
+       VALUES ($1, $2, $3, $4, $5, $6, 'image/jpeg', 6, $8, $7)`,
+      [photoId, kit.orgA, caseId, repairId, key, sha256Hex(JPEG), TEST_PARTY_ID, photoName],
     );
+    if (tenantPhone) await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, fields) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, caseId, JSON.stringify({ partyB: { phone: tenantPhone } })]);
   });
   files.set(key, JPEG);
   return { caseId, photoId, key };
@@ -112,6 +113,18 @@ describe('前一手讀紀錄的 route', () => {
     }
     expect(await snap(await file(caseId, 'repair_photo', newUlid()))).toEqual(NOT_FOUND);
     expect(await snap(await file(caseId, 'document', photoId))).toEqual(NOT_FOUND);
+  });
+
+  it('下載的回應標頭與找不到檔案的訊息，不含承租人的電話', async () => {
+    const { caseId, photoId, key } = await seed('漏水0912、345、678.jpg', '0912-345-678');
+    await toB(caseId);
+    const got = await file(caseId, 'repair_photo', photoId);
+    expect(got.headers.get('content-disposition')).toBe(`inline; filename*=UTF-8''${encodeURIComponent('漏水.jpg')}`);
+    files.delete(key);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const missing = await snap(await file(caseId, 'repair_photo', photoId));
+    expect(missing.body.replace(/\D/g, '')).not.toContain('912345678');
+    expect(JSON.stringify([await list(), await (await record(caseId)).json()]).replace(/、/g, '')).not.toContain('912345678');
   });
 
   it('檔案本體不在，或內容和紀錄的雜湊不同：不提供下載', async () => {

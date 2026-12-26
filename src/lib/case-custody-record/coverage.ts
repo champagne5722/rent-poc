@@ -31,7 +31,7 @@ export const NOT_CLOSED: Record<string, string> = {
 /** 關上了、但前一手的紀錄裡不放的表。 */
 export const NOT_RECORDED: Record<string, string> = {
   case_links: '案件之間的關係，不是經手期間做的事',
-  case_members: '含承租人與屋主的身分連結，迄日起不給前一手',
+  case_members: '含承租人與屋主的身分連結，迄日起不給前一手。Email 只在伺服器用來比對並拿掉文字裡的聯絡資料（org.case_record_contacts）',
   case_remitter_ids: '匯款帳號末碼，迄日起不給前一手',
   case_renewals: '續約與來源案件的連結，不是經手期間做的事',
   co_owner_consents: '含其他共有人的姓名與簽名，迄日起不給前一手',
@@ -43,7 +43,7 @@ export const NOT_RECORDED: Record<string, string> = {
   paper_signings: '紙本送簽的聲明與掃描；已簽的檔案在 sign_task_files',
   payment_accounts: '收款帳戶屬於登錄它的組織，不屬於案件：前一手登錄的照舊讀得到現在的列，別的組織登錄的不給前一手',
   signature_records: '執業人員的簽章資料；簽署結果在合約歷程',
-  signers: '含簽署人的 Email；簽署結果在合約歷程',
+  signers: '含簽署人的 Email，只在伺服器用來比對（org.case_record_contacts）；簽署結果在合約歷程',
   signing_lapses: '簽署失效的處理狀態；結果在合約歷程',
   sublease_consent_deliveries: '附件二的交付信與連結，含收件人',
   sublease_owner_notices: '通知出租人的信，含收件人；通知這件事在案件事件',

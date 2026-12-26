@@ -1,11 +1,12 @@
 import { getFileStore, readVerifiedPhoto } from '../file-store';
 import type { OrgTx } from '../pg/with-tx';
-import { fileNameWithoutContacts, withoutContacts } from './contacts';
+import { fileNameWithoutContacts, knownContacts, withoutContacts, type KnownContacts } from './contacts';
 import type { HandedOverCase, HandedOverCaseSummary, HandedOverFileKind, HandedOverFileRef } from './types';
 
 // 讀前一手的紀錄（#1593）。資料庫函式回的是整列，這裡逐欄挑出能給人看的。
 // 新增欄位前先想：它會不會透露迄日之後的事、是不是聯絡資料。types.ts 的檔頭列了不放的東西。
 // 清單與紀錄回傳前整份拿掉文字裡的 Email 與電話（contacts.ts），新欄位自動涵蓋；編號欄位照名稱原樣回傳。檔名在 filesOf 處理，下載時也用同一個。
+// 資料庫函式另外回這件案件已知的聯絡資料（contacts），只用來比對，不得回傳、寫進紀錄檔或錯誤訊息。
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[] | undefined>;
@@ -19,22 +20,35 @@ const objectOf = (v: unknown): Row => (typeof v === 'object' && v !== null && !A
 const sum = (rows: Row[], amount: (r: Row) => number) => rows.reduce((total, r) => total + amount(r), 0);
 
 export async function listHandedOverCases(tx: OrgTx): Promise<HandedOverCaseSummary[]> {
-  const { rows } = await tx.query<{ case_id: string; title: string; case_kind: string; state: string; started_at: Date; ended_at: Date }>(
-    'SELECT case_id, title, case_kind, state, started_at, ended_at FROM org.handed_over_cases()',
+  const { rows } = await tx.query<{ case_id: string; title: string; case_kind: string; state: string; started_at: Date; ended_at: Date; contacts?: unknown[] }>(
+    'SELECT case_id, title, case_kind, state, started_at, ended_at, contacts FROM org.handed_over_cases()',
   );
-  return withoutContacts(rows.map((r) => ({
-    caseId: r.case_id,
-    title: r.title,
-    caseKind: r.case_kind as HandedOverCaseSummary['caseKind'],
-    state: r.state as HandedOverCaseSummary['state'],
-    startedAt: r.started_at.toISOString(),
-    endedAt: r.ended_at.toISOString(),
-  })));
+  return rows.map((r) =>
+    withoutContacts(
+      {
+        caseId: r.case_id,
+        title: r.title,
+        caseKind: r.case_kind as HandedOverCaseSummary['caseKind'],
+        state: r.state as HandedOverCaseSummary['state'],
+        startedAt: r.started_at.toISOString(),
+        endedAt: r.ended_at.toISOString(),
+      },
+      knownContacts(r.contacts ?? []),
+    ),
+  );
 }
 
-async function loadRecord(tx: OrgTx, caseId: string): Promise<{ startedAt: string; endedAt: string; tables: Tables } | null> {
-  const { rows } = await tx.query<{ record: { startedAt: string; endedAt: string; tables: Tables } | null }>('SELECT org.handled_case_record($1) AS record', [caseId]);
-  return rows[0].record;
+interface LoadedRecord {
+  startedAt: string;
+  endedAt: string;
+  tables: Tables;
+  known: KnownContacts;
+}
+
+async function loadRecord(tx: OrgTx, caseId: string): Promise<LoadedRecord | null> {
+  const { rows } = await tx.query<{ record: (Omit<LoadedRecord, 'known'> & { contacts?: unknown[] }) | null }>('SELECT org.handled_case_record($1) AS record', [caseId]);
+  const { record } = rows[0];
+  return record && { startedAt: record.startedAt, endedAt: record.endedAt, tables: record.tables, known: knownContacts(record.contacts ?? []) };
 }
 
 /** 一件案件在迄日那一刻的紀錄。今天還在經手、從來沒有經手、案件不存在都回 null，分不出差別。 */
@@ -211,21 +225,21 @@ export async function getHandedOverCase(tx: OrgTx, caseId: string): Promise<Hand
       createdAt: time(r.created_at),
       internalNotes: of('repair_internal_notes', 'record_id', r.id).map((n) => ({ id: text(n.id), body: text(n.body), createdAt: time(n.created_at) })),
     })),
-    files: filesOf(record.tables).map(({ kind, id, recordId, fileName, contentType }) => ({ kind, id, recordId, fileName, contentType })),
-  });
+    files: filesOf(record).map(({ kind, id, recordId, fileName, contentType }) => ({ kind, id, recordId, fileName, contentType })),
+  }, record.known);
 }
 
 const PDF = 'application/pdf';
 
 /** 紀錄裡的檔案。沒有存到檔案的列（還沒保存、沒附憑證）略過。 */
-function filesOf(tables: Tables): HandedOverFileRef[] {
+function filesOf({ tables, known }: LoadedRecord): HandedOverFileRef[] {
   const subjectOfTask = new Map((tables.sign_tasks ?? []).map((t) => [t.id, t.subject_id]));
   const pick = (table: string, kind: HandedOverFileKind, map: (r: Row) => { recordId: unknown; key: unknown; sha: unknown; name: unknown; type?: unknown }): HandedOverFileRef[] =>
     (tables[table] ?? []).flatMap((r) => {
       const f = map(r);
       const [objectKey, sha256] = [textOrNull(f.key), textOrNull(f.sha)];
       if (!objectKey || !sha256) return [];
-      return [{ kind, id: text(r.id), recordId: text(f.recordId), fileName: fileNameWithoutContacts(text(f.name), kind), contentType: textOrNull(f.type) ?? PDF, objectKey, sha256 }];
+      return [{ kind, id: text(r.id), recordId: text(f.recordId), fileName: fileNameWithoutContacts(text(f.name), kind, known), contentType: textOrNull(f.type) ?? PDF, objectKey, sha256 }];
     });
   const diagrams = new Map((tables.contract_layout_diagrams ?? []).map((d) => [d.id, d]));
   return [
@@ -271,7 +285,7 @@ function filesOf(tables: Tables): HandedOverFileRef[] {
 /** 紀錄裡的一個檔案的位置。讀不到紀錄、檔案不在紀錄裡都回 null。 */
 export async function findHandedOverFile(tx: OrgTx, caseId: string, kind: string, fileId: string): Promise<HandedOverFileRef | null> {
   const record = await loadRecord(tx, caseId);
-  return (record && filesOf(record.tables).find((f) => f.kind === kind && f.id === fileId)) ?? null;
+  return (record && filesOf(record).find((f) => f.kind === kind && f.id === fileId)) ?? null;
 }
 
 /** 讀檔並核對雜湊。檔案不在或內容和紀錄不同時回 null。在交易外呼叫。 */

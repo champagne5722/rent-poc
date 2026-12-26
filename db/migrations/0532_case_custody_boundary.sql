@@ -686,7 +686,57 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.case_record_for_handler(text, text, text, jsonb) FROM PUBLIC;
 
--- org.handled_case_record：前一手讀一件案件在迄日那一刻的紀錄。鍵是表名，值是那張表的列。
+-- 一件案件在界線之前已知的 Email 與電話，去重複的文字陣列。只給伺服器比對用：前一手讀到的文字裡出現它們就拿掉，
+-- 不得回給瀏覽器（src/lib/case-custody-record/contacts.ts）。呼叫前 app.org_id 必須是資料所在的組織。
+-- 聯絡資料存在下列地方：
+--   案件成員        control.parties.email（org.case_members 指到的人，含已經離開的）。成員沒有電話欄位，電話只在契約上
+--   簽署人          org.signers.email：合約、案件文件、點交證明與共有人同意書的簽署任務。簽署人沒有電話欄位
+--   共有人          org.consent_sign_request_contacts 的 phone、email。同意簽署要求結束時這一列就刪掉，之後查不到
+--   契約            org.contracts.fields 裡鍵名含 email、phone、contact 的文字，不論在哪一層：雙方的 *Email、partyA、partyB、
+--                   terms.*、mandatorContact、mandatary、manager、broker、附件三的 manager、contactOther、contactNote
+--   案件文件        org.documents.field_values，同一個規則。附件二與不動產說明書目前沒有這類欄位，之後加了就自動涵蓋
+-- 契約與文件看界線之前的每一版，不只最後一版：換過承租人或改過電話時，標題與備註可能還寫著舊的。
+-- 成員與簽署人建立後不刪、Email 不改，所以直接讀現在的列，只算界線之前建立的。新增存聯絡資料的地方時，在這裡補上。
+CREATE FUNCTION org.case_record_contacts(p_case_id text, p_ended_at timestamptz, p_last_version_id bigint) RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH own AS (
+    SELECT v.source_table, v.row_id, coalesce(v.content -> 'fields', v.content -> 'field_values') AS fields
+      FROM org.case_record_versions v
+     WHERE v.org_id = current_setting('app.org_id', true) AND v.source_table IN ('contracts', 'documents', 'inspection_certificates')
+       AND v.scope_id = p_case_id AND v.id <= p_last_version_id AND v.recorded_at < p_ended_at AND v.content IS NOT NULL
+  ), consents AS (
+    SELECT q.id FROM org.consent_sign_requests q
+     WHERE q.org_id = current_setting('app.org_id', true) AND q.created_at < p_ended_at
+       AND q.contract_id IN (SELECT o.row_id FROM own o WHERE o.source_table = 'contracts')
+  )
+  SELECT coalesce(jsonb_agg(DISTINCT x.contact), '[]'::jsonb)
+    FROM (
+      SELECT p.email AS contact
+        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+       WHERE m.org_id = current_setting('app.org_id', true) AND m.case_id = p_case_id AND m.created_at < p_ended_at
+      UNION
+      SELECT s.email
+        FROM org.sign_tasks t JOIN org.signers s ON s.org_id = t.org_id AND s.sign_task_id = t.id
+       WHERE t.org_id = current_setting('app.org_id', true) AND t.created_at < p_ended_at
+         AND t.subject_id IN (SELECT o.row_id FROM own o UNION SELECT c.id FROM consents c)
+      UNION
+      SELECT unnest(ARRAY[k.phone, k.email])
+        FROM org.consent_sign_request_contacts k
+       WHERE k.org_id = current_setting('app.org_id', true) AND k.request_id IN (SELECT c.id FROM consents c)
+      UNION
+      SELECT f.value #>> '{}'
+        FROM own o CROSS JOIN LATERAL jsonb_path_query(
+               o.fields, '$.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "email|phone|contact" flag "i").value ? (@.type() == "string")') AS f(value)
+    ) x
+   WHERE btrim(x.contact) <> ''
+$$;
+REVOKE ALL ON FUNCTION org.case_record_contacts(text, timestamptz, bigint) FROM PUBLIC;
+
+-- org.handled_case_record：前一手讀一件案件在迄日那一刻的紀錄。tables 的鍵是表名，值是那張表的列；contacts 是已知的聯絡資料，只用來比對。
 -- 誰能呼叫：app_rw，只回答交易的組織自己。今天還在經手（讀現在的資料）、從來沒有經手、案件不存在：都回 NULL。
 -- 回傳的是資料庫的列，含不給人看的欄位（流水號、檔案位置）。只給 src/lib/case-custody-record 用，由它挑欄位。
 CREATE FUNCTION org.handled_case_record(p_case_id text) RETURNS jsonb
@@ -701,6 +751,7 @@ DECLARE
   v_contracts text[];
   v_subjects  text[];
   v_tasks     text[];
+  v_contacts  jsonb;
   v_result    jsonb;
 BEGIN
   SELECT * INTO b FROM org.ended_custody_of(p_case_id);
@@ -745,16 +796,18 @@ BEGIN
        WHERE x.content IS NOT NULL
        GROUP BY x.source_table
     ) s;
+  v_contacts := org.case_record_contacts(p_case_id, b.ended_at, b.last_version_id);
   PERFORM set_config('app.org_id', previous, true);
-  RETURN jsonb_build_object('endedAt', b.ended_at, 'startedAt', b.first_started_at, 'tables', coalesce(v_result, '{}'::jsonb));
+  RETURN jsonb_build_object('endedAt', b.ended_at, 'startedAt', b.first_started_at, 'contacts', v_contacts, 'tables', coalesce(v_result, '{}'::jsonb));
 END
 $$;
 REVOKE ALL ON FUNCTION org.handled_case_record(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.handled_case_record(text) TO app_rw;
 
 -- org.handed_over_cases：這個組織經手過、今天不再經手的案件。標題、種類與狀態是迄日那一刻的。只回答交易的組織自己。
+-- contacts 是那件案件已知的聯絡資料，只給伺服器拿去比對標題，不得回給瀏覽器。
 CREATE FUNCTION org.handed_over_cases()
-RETURNS TABLE (case_id text, title text, case_kind text, state text, started_at timestamptz, ended_at timestamptz)
+RETURNS TABLE (case_id text, title text, case_kind text, state text, started_at timestamptz, ended_at timestamptz, contacts jsonb)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
@@ -779,6 +832,7 @@ BEGIN
     PERFORM set_config('app.org_id', r.host_org_id, true);
     v_case := NULL;
     SELECT x.content INTO v_case FROM org.case_record_as_of(ARRAY['cases'], ARRAY[r.id], r.ended_at, r.last_version_id) x;
+    contacts := org.case_record_contacts(r.id, r.ended_at, r.last_version_id);
     PERFORM set_config('app.org_id', previous, true);
     case_id := r.id;
     title := v_case ->> 'title';

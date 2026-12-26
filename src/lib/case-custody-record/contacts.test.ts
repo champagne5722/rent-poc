@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OrgTx } from '../pg/with-tx';
-import { withoutContacts } from './contacts';
+import { knownContacts, withoutContacts } from './contacts';
 import { findHandedOverFile, getHandedOverCase, listHandedOverCases } from './index';
 
 // 拿掉聯絡資料時，編號原樣留著，長文字不會變慢（#1593）。
@@ -83,6 +83,44 @@ describe('編號原樣回傳', () => {
   });
 });
 
+describe('不在案件資料裡的聯絡資料：照號碼的樣子拿掉', () => {
+  it.each([
+    ['區碼前面有斜線', '5樓之1/02-2345-6789', '5樓之1/'],
+    ['區碼前面有句點', '1.02-2345-6789', '1.'],
+    ['分機後面接第二支', '02-2345-6789#123/02-8765-4321', '/'],
+    ['黏在英文後面，整段 20 個字以上', 'wangxiaoming0912345678', 'wangxiaoming'],
+    ['26 個字，但不是編號', 'abcdefghjkmnpqrs0912345678', 'abcdefghjkmnpqrs'],
+    ['底線、不換行空白、不換行連字號', '打 0912_345_678、0912\u00a0345\u00a0678 或 02\u20112345\u20116789', '打 、 或'],
+    ['單價後面接句點與中文', '單價@1200元.含稅', '單價@1200元.含稅'],
+    ['數字開頭的網域', '寄給 王小明@163.com 了', '寄給 了'],
+    ['日期與金額', '114-01-05 1250000 元，2026_01_05，2026-08 1500 2000', '114-01-05 1250000 元，2026_01_05，2026-08 1500 2000'],
+    ['雜湊', `雜湊 ${'ab0912345678cdef'.repeat(4)}`, `雜湊 ${'ab0912345678cdef'.repeat(4)}`],
+  ])('%s', (_name, written, read) => {
+    expect(withoutContacts(written)).toBe(read);
+  });
+});
+
+describe('案件已知的聯絡資料', () => {
+  const clean = (known: unknown[], text: string) => withoutContacts(text, knownContacts(known));
+
+  it('少於 8 碼的電話、少於 8 個英數字的 Email、像日期的 8 碼數字，不拿來比對', () => {
+    expect(clean(['123-4567', '12345', 'a@b.co', '2026-1226'], '1234567 元，12345 號，ab co，2026-12-26')).toBe('1234567 元，12345 號，ab co，2026-12-26');
+    expect(clean(['02-2026-1226'], '2026-12-26 打 02、2026、1226')).toBe('2026-12-26 打');
+    expect(clean(['23456789'], 'a23456789b')).toBe('ab');
+  });
+
+  it('一格裡寫了兩支電話、分機或說明文字：每一支都認得，說明裡的時間不當成電話', () => {
+    const known = ['0912-345-678 / 02-2345-6789 轉 12，週一到週五 09:00-18:00，或 wang.repair@example.com'];
+    expect(clean(known, 'x0912、345、678x，x02、2345、6789x，wang repair example com，09:00-18:00')).toBe('xx，xx，，09:00-18:00');
+  });
+
+  it('沒有值、不是文字的值略過；時間欄位與編號欄位不動', () => {
+    const known = knownContacts([null, undefined, true, '', 'clause', '0912345678']);
+    const value = { assetId: '0912345678', createdAt: '2026-09-12T03:45:06.780Z', on: '2026-09-12', note: '0912、345、678' };
+    expect(withoutContacts(value, known)).toEqual({ ...value, note: '' });
+  });
+});
+
 describe('長文字', () => {
   // 隨長度平方增加的規則在這個長度要好幾秒，逐字走過的只要幾毫秒
   it.each([
@@ -99,6 +137,19 @@ describe('長文字', () => {
   ])('%s：五萬字在半秒內處理完', (_name, text) => {
     const start = performance.now();
     withoutContacts(text);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it.each([
+    ['一段包著一段', `${'0912'.repeat(5_000)}${'345678'.repeat(5_000)}`],
+    ['差一碼的電話', '0912345670-'.repeat(4_500)],
+    ['差一個字的 Email', 'tenant@example.co '.repeat(2_800)],
+    ['很多電話', '0912345678 '.repeat(4_500)],
+    ['沒有空白的中文', '請'.repeat(50_000)],
+  ])('拿已知的 40 筆比對，%s：五萬字在半秒內處理完', (_name, text) => {
+    const known = knownContacts(Array.from({ length: 20 }, (_, i) => [`09123456${String(78 + i).padStart(2, '0')}`, `tenant${i || ''}@example.com`]).flat());
+    const start = performance.now();
+    withoutContacts(text, known);
     expect(performance.now() - start).toBeLessThan(500);
   });
 });

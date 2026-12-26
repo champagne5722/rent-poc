@@ -11,6 +11,7 @@ import { removeDraftPhoto } from '../inspection-records';
 import { attachLayoutDiagram, deleteDraftReleasingDiagram, detachLayoutDiagram, findLayoutDiagram, releaseLayoutDiagram } from '../lease-premises/layout-diagram';
 import { confirmReceipt, listReceipts } from '../ledger/receipts';
 import { deactivatePaymentAccount, getPaymentAccount, listPaymentAccounts, registerPaymentAccount, updatePaymentAccount } from '../payment-accounts';
+import { seedInspectionCertificate } from '../pg/rls-cases/inspection-certificate';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
@@ -29,6 +30,30 @@ function keysOf(value: unknown): string[] {
   if (typeof value !== 'object' || value === null) return [];
   return Object.entries(value).flatMap(([k, v]) => [k, ...keysOf(v)]);
 }
+
+/** 整份回傳裡的每一段文字，去掉分隔（不是字母也不是數字的字），全形換半形、換小寫。檢查用，不經過要測的程式。 */
+function squashed(value: unknown): string[] {
+  if (typeof value === 'string') return [value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.values(value).flatMap(squashed);
+}
+
+/** 一件案件的聯絡資料：每一個都存在不同的地方。squashed 是去掉分隔、國碼與開頭的 0 之後的樣子。 */
+const KNOWN = {
+  /** 承租人：簽署人與契約的 tenantEmail、partyB */
+  tenant: { email: TENANT.email, phone: TENANT.phone },
+  /** 出租人：契約的 partyA，電話帶分機 */
+  landlordPhone: '(02)2345-6789#123',
+  /** 管理人員：契約內層的 terms.manager */
+  manager: { email: 'Manager.Lin@Example.com', phone: '+886 2 8765-4321' },
+  /** 換手前改掉的電話：只在契約較早的版本 */
+  replacedPhone: '0933-222-111',
+  /** 只是案件成員，沒有簽署，也不在契約上 */
+  memberEmail: 'co.lessee@example.org',
+  /** 只是簽署人 */
+  signerEmail: 'signer_only@example.net',
+  squashed: ['912345678', '223456789', '23456789', '287654321', '933222111', 'tenantcontactexamplecom', 'managerlinexamplecom', 'colesseeexampleorg', 'signeronlyexamplenet'],
+};
 
 export function describeHandedOverRecord(label: string, open: () => Promise<CaseCustodiesEnv>): void {
   describe(label, () => {
@@ -252,6 +277,168 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       const record = (await recordOf(env.orgA, caseId))!;
       expect(record.targets.map((t) => t.assetId)).toEqual([assetId]);
       expect(record.events.map((e) => e.note)).toEqual([`單號 ${uuid}，電話`]);
+    });
+
+    /** 一件案件，聯絡資料寫在成員、簽署人與契約（KNOWN）。write 在換手前再寫別的東西。 */
+    async function caseWithContacts(title: string, write: (tx: OrgTx, caseId: string) => Promise<void> = async () => {}): Promise<{ caseId: string; contractId: string }> {
+      const caseId = await newCase();
+      const [contractId, taskId, member] = [newUlid(), newUlid(), newUlid()];
+      await env.asOwner((query) => query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '共同承租人') ON CONFLICT (email) DO NOTHING`, [member, KNOWN.memberEmail]));
+      await inOrg(env.orgA, async (tx) => {
+        await tx.query('UPDATE org.cases SET title = $2 WHERE id = $1', [caseId, title]);
+        const { rows } = await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [KNOWN.memberEmail]);
+        await insertCaseMember(tx, caseId, { partyId: rows[0].id, relation: 'co_lessee' }, new Date());
+        const fields = (phone: string) =>
+          JSON.stringify({ tenantName: TENANT.name, tenantEmail: KNOWN.tenant.email, partyA: { phone: KNOWN.landlordPhone }, partyB: { phone }, terms: { manager: KNOWN.manager } });
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, fields) VALUES ($1, $2, $3, $4)`, [contractId, env.orgA, caseId, fields(KNOWN.replacedPhone)]);
+        await tx.query(`UPDATE org.contracts SET fields = $2 WHERE id = $1`, [contractId, fields(KNOWN.tenant.phone)]);
+        await tx.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', $1, 'contract', $3)`, [taskId, env.orgA, contractId]);
+        await tx.query(`INSERT INTO org.signers (id, org_id, sign_task_id, position, role, name, email) VALUES ($1, $2, $3, 0, 'party_b', 'x', $4)`, [newUlid(), env.orgA, taskId, KNOWN.signerEmail]);
+        await write(tx, caseId);
+      });
+      return { caseId, contractId };
+    }
+    const expectNoKnownContact = (value: unknown) => {
+      const texts = squashed(value);
+      for (const secret of KNOWN.squashed) expect(texts.filter((t) => t.includes(secret)), secret).toEqual([]);
+    };
+
+    /** 案件成員與簽署人的聯絡資料，不論前後接什麼、用什麼分隔。 */
+    const WRITINGS: Array<[written: string, read: string]> = [
+      ['5樓之1/02-2345-6789', '5樓之1/'],
+      ['1.02-2345-6789', '1.'],
+      ['02-2345-6789#123/02-8765-4321', '/'],
+      ['找 wangxiaoming0912345678', '找 wangxiaoming'],
+      ['打 0912_345_678', '打'],
+      ['打 +886-912-345-678、00886912345678、886 (0)912 345 678 或 ８８６９１２３４５６７８', '打 、、 或'],
+      ['打 ０９１２－３４５－６７８ 或 (02) 2345 6789 分機 5', '打 或'],
+      ['打 0912\u00a0345\u2011678 或 0912\u200b345\u200b678', '打 或'],
+      ['打 0912、345、678 或 0912 ... 345 ★ 678', '打 或'],
+      ['夾在編號裡 AB1230912345678CD', '夾在編號裡 AB1230CD'],
+      ['市話 2345-6789 沒有區碼', '市話 沒有區碼'],
+      ['一段包著一段 0912 0912-345-678 345678', '一段包著一段'],
+      ['以前的 0933、222、111', '以前的'],
+      ['信箱 TENANT-CONTACT@EXAMPLE.COM', '信箱'],
+      ['信箱 ｔｅｎａｎｔ－ｃｏｎｔａｃｔ＠ｅｘａｍｐｌｅ．ｃｏｍ', '信箱'],
+      ['信箱 tenant-contact @ example . com 請收', '信箱 請收'],
+      ['信箱 manager.lin_example.com', '信箱'],
+      ['成員 co.lessee [at] 不算，co.lessee@example.org 算', '成員 co.lessee [at] 不算， 算'],
+      ['簽署人 signer_only@example.net', '簽署人'],
+    ];
+
+    it('案件成員與簽署人的 Email 與電話：備註不論前後接什麼、用什麼分隔都拿掉，整份去掉分隔之後找不到任何一個；日期、金額與編號不動', async () => {
+      const plain = '114-01-05 1250000 元，2026-12-26 退 912,345 元與 678 元，單號 32278bd8-4c2d-43f2-8f03-2492269bc2cd';
+      const { caseId } = await caseWithContacts('松仁路套房', async (tx, id) => {
+        for (const [written] of WRITINGS) await addEvent(tx, id, written);
+        await addEvent(tx, id, plain);
+        await work(tx, id, `找 wangxiaoming0912345678 或 ${KNOWN.manager.email}`, 1000);
+      });
+      await giveTo(env.orgB, caseId);
+      const record = (await recordOf(env.orgA, caseId))!;
+      const notes = record.events.map((e) => e.note);
+      expect(notes.slice(0, WRITINGS.length)).toEqual(WRITINGS.map(([, read]) => read));
+      expect(notes[WRITINGS.length]).toBe(plain);
+      expect(record.repairs[0].description).toBe('修繕 找 wangxiaoming 或');
+      expectNoKnownContact(record);
+      expect(keysOf(record), '比對用的資料不回傳').not.toContain('contacts');
+    });
+
+    it.each([
+      ['松仁路 5樓之1/02-2345-6789', '松仁路 5樓之1/'],
+      ['wangxiaoming0912345678', 'wangxiaoming'],
+      ['松仁路 0912_345_678', '松仁路'],
+      ['松仁路 ＋８８６ ９１２ ３４５ ６７８', '松仁路'],
+      ['松仁路 co.lessee_example.org', '松仁路'],
+      ['松仁路 ＳＩＧＮＥＲ＿ＯＮＬＹ＠example.net', '松仁路'],
+    ])('清單與紀錄的標題 %s：拿掉案件成員與簽署人的聯絡資料', async (title, read) => {
+      const { caseId } = await caseWithContacts(title);
+      await giveTo(env.orgB, caseId);
+      const listed = (await inOrg(env.orgA, listHandedOverCases)).filter((c) => c.caseId === caseId);
+      expect(listed.map((c) => c.title)).toEqual([read]);
+      expect((await recordOf(env.orgA, caseId))!.title).toBe(read);
+      expectNoKnownContact(listed);
+      expect(Object.keys(listed[0]).sort()).toEqual(['caseId', 'caseKind', 'endedAt', 'startedAt', 'state', 'title']);
+    });
+
+    it('檔名裡案件成員與簽署人的聯絡資料：紀錄與下載用的檔名都拿掉，副檔名留著', async () => {
+      const names: Record<string, string> = {
+        'wangxiaoming0912345678.jpg': 'wangxiaoming.jpg',
+        '0912_345_678.jpg': 'repair_photo.jpg',
+        '漏水_00886-912-345-678.HEIC': '漏水_.HEIC',
+        '1.02-2345-6789.png': '1..png',
+        'signer_only_example.net.jpg': 'repair_photo.jpg',
+        '20260105-1250000.jpg': '20260105-1250000.jpg',
+      };
+      const expected = new Map<string, string>();
+      const { caseId } = await caseWithContacts('松仁路套房', async (tx, id) => {
+        const recordId = newUlid();
+        await tx.query(`INSERT INTO org.repair_records (id, org_id, case_id, reporter_party_id, reporter_relation, description, created_by_party_id) VALUES ($1, $2, $3, $4, 'host', '漏水', $4)`, [recordId, env.orgA, id, party]);
+        for (const [written, read] of Object.entries(names)) {
+          const photo = newUlid();
+          expected.set(photo, read);
+          await tx.query(
+            `INSERT INTO org.repair_photos (id, org_id, case_id, record_id, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
+             VALUES ($1, $2, $3, $4, $5, $6, 'image/jpeg', 10, $7, $8)`,
+            [photo, env.orgA, id, recordId, `org/${env.orgA}/repair/${recordId}/${photo}.jpg`, 'a'.repeat(64), written, party],
+          );
+        }
+      });
+      await giveTo(env.orgB, caseId);
+      const { files } = (await recordOf(env.orgA, caseId))!;
+      expect(new Map(files.map((f) => [f.id, f.fileName]))).toEqual(expected);
+      for (const [id, read] of expected) {
+        const file = (await inOrg(env.orgA, (tx) => findHandedOverFile(tx, caseId, 'repair_photo', id)))!;
+        expect(file.fileName).toBe(read);
+        expectNoKnownContact(file.fileName);
+      }
+    });
+
+    it('共有人、案件文件與點交證明的簽署人：聯絡資料同樣拿掉', async () => {
+      const sign = async (tx: OrgTx, type: string, subjectId: string, email: string) => {
+        const taskId = newUlid();
+        await tx.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', $1, $3, $4)`, [taskId, env.orgA, type, subjectId]);
+        await tx.query(`INSERT INTO org.signers (id, org_id, sign_task_id, position, role, name, email) VALUES ($1, $2, $3, 0, 'practitioner', 'x', $4)`, [newUlid(), env.orgA, taskId, email]);
+      };
+      const [documentId, requestId, requester] = [newUlid(), newUlid(), newUlid()];
+      const { caseId, contractId } = await caseWithContacts('松仁路 0955、123、456', async (tx, id) => {
+        await addEvent(tx, id, '共有人 0955、123、456 與 co_owner_example.com，經紀人 broker_example.com');
+        await tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, $2, $3, 'property_disclosure')`, [documentId, env.orgA, id]);
+        await sign(tx, 'property_disclosure', documentId, 'broker@example.com');
+      });
+      await env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        await query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x')`, [requester, `requester-${requester.toLowerCase()}@example.com`]);
+        await query(
+          `INSERT INTO org.consent_sign_requests (id, org_id, created_by, contract_id, covered_row_no, covered_holder_masked, matter, template_version) VALUES ($1, $2, $3, $4, 1, '王*明', 'lease', 'v1')`,
+          [requestId, env.orgA, requester, contractId],
+        );
+        await query(`INSERT INTO org.consent_sign_request_contacts (org_id, request_id, phone, email) VALUES ($1, $2, '+886955123456', 'co.owner@example.com')`, [env.orgA, requestId]);
+      });
+      const certificate = await inOrg(env.orgA, async (tx) => {
+        const seeded = await seedInspectionCertificate(tx, env.orgA);
+        await sign(tx, 'handover_certificate', seeded.id, 'inspect@example.com');
+        await addEvent(tx, seeded.caseId, '點交 inspect_example.com');
+        return seeded;
+      });
+      for (const id of [caseId, certificate.caseId]) await giveTo(env.orgB, id);
+      const record = (await recordOf(env.orgA, caseId))!;
+      expect([record.title, record.events[0].note]).toEqual(['松仁路', '共有人 與 ，經紀人']);
+      expect((await recordOf(env.orgA, certificate.caseId))!.events.at(-1)!.note).toBe('點交');
+    });
+
+    it('換手之後改掉契約上的電話、換掉成員：前一手讀到的清單與紀錄不變，舊的聯絡資料照樣拿掉', async () => {
+      const { caseId, contractId } = await caseWithContacts('松仁路 0912、345、678', (tx, id) => addEvent(tx, id, '打 0912、345、678 或 0955、666、777').then(() => {}));
+      await giveTo(env.orgB, caseId);
+      const read = async () => [await recordOf(env.orgA, caseId), (await inOrg(env.orgA, listHandedOverCases)).filter((c) => c.caseId === caseId)];
+      const before = await read();
+      await asHandler(env.orgB, caseId, async (tx) => {
+        await tx.query(`UPDATE org.contracts SET fields = jsonb_build_object('partyB', jsonb_build_object('phone', '0955666777')) WHERE id = $1`, [contractId]);
+        await tx.query(`UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), greatest(now(), lower(valid_period) + interval '1 microsecond'), '[)') WHERE case_id = $1`, [caseId]);
+        await insertCaseMember(tx, caseId, { partyId: party, relation: 'lessee' }, new Date());
+      });
+      expect(await read()).toEqual(before);
+      expect((before[0] as { events: Array<{ note: string }> }).events.map((e) => e.note)).toEqual(['打 或 0955、666、777']);
+      expectNoKnownContact(before);
     });
 
     it('檔名裡的聯絡資料拿掉，副檔名留著；整個檔名都是聯絡資料時用種類當檔名', async () => {

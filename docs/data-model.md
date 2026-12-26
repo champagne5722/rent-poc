@@ -162,7 +162,7 @@
 
 `org.case_custodies` 的第一筆由 `org.cases` 的觸發器在建立案件時寫入。期間是 `[started_at, ended_at)`，不得重疊、不得有空檔，提交時檢查。只增不改，唯一能改的是把空的 `ended_at` 填上。應用程式沒有它的權限，只能呼叫 `org.handled_case_org(組織, 案件)`：組織今天是經手方時回案件所在的組織，不是時回空值。今天的經手方是還沒有 `ended_at` 的那一筆，不比時鐘；`ended_at` 不得填未來。
 
-換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：案件資料的表的 `org_isolation` 都排除 `org.handed_over(種類)`。`org` 的每張表不是關上，就是在 `src/lib/case-custody-record/coverage.ts` 寫明不關的原因。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。沒有留版本的表，原因也在 `coverage.ts`。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`。
+換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：案件資料的表的 `org_isolation` 都排除 `org.handed_over(種類)`。`org` 的每張表不是關上，就是在 `src/lib/case-custody-record/coverage.ts` 寫明不關的原因。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。沒有留版本的表，原因也在 `coverage.ts`。兩個讀取函式另外回 `contacts`：這件案件已知的 Email 與電話（`org.case_record_contacts`，0532），只給伺服器比對並拿掉文字裡的聯絡資料，不回給瀏覽器。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`。
 
 不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`。別的組織上傳的圖與登錄的帳戶對前一手關上。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
 
