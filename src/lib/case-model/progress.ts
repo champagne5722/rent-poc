@@ -31,7 +31,12 @@ export interface CaseFacts {
   /** 出面的人是所有權人，或授權文件已通過核對。 */
   authorityConfirmed: boolean;
   /** 已連結的前提案件。`effective` 用 isCaseInForce 算，而且前提案件必須涵蓋同一個租賃單位（ADR-0030 決議 5）。別家業者的前提只讀得到 effective（ADR-0106 決議 3）。 */
-  prerequisites: readonly { link: CaseLinkKind; effective: boolean }[];
+  prerequisites: readonly {
+    link: CaseLinkKind;
+    effective: boolean;
+    /** 前提案件曾經生效，現在已經結束（#1675）。別家業者的前提不帶。 */
+    ended?: boolean;
+  }[];
   documents: readonly DocumentFacts[];
 }
 
@@ -67,6 +72,8 @@ export interface CaseBlocker {
   caseKind: string;
   /** 已連到前提案件，但還沒生效。false 是還沒有連結。 */
   linked: boolean;
+  /** 已連結的前提都已經結束，不會自己生效。其他情況不帶。 */
+  ended?: true;
 }
 
 export const SPINE_STEPS = ['create', 'parties', 'documents', 'signing', 'ongoing', 'ended'] as const;
@@ -98,7 +105,7 @@ export function deriveBlockers(def: BusinessDefinition, facts: CaseFacts): CaseB
   if (!isBeforeActive(facts.state)) return [];
   return requirementsOf(def, facts.conditions).prerequisites.flatMap(({ link, caseKind }) => {
     const linked = facts.prerequisites.filter((p) => p.link === link);
-    return linked.some((p) => p.effective) ? [] : [{ link, caseKind, linked: linked.length > 0 }];
+    return linked.some((p) => p.effective) ? [] : [{ link, caseKind, linked: linked.length > 0, ...(linked.length > 0 && linked.every((p) => p.ended) ? { ended: true as const } : {}) }];
   });
 }
 

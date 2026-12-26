@@ -4,6 +4,7 @@ import { SPINE_STEPS, type CaseKind, type CaseState } from '@/lib/case-model';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
 import { CASE_STATUS_CLASS, CASE_STATUS_CLASS_LABEL, type CaseListRow } from './row';
+import { prerequisiteText } from '../labels/prerequisite-labels';
 
 // 案件列表的表格資料（#1222 的原型，#1392 串接）：正式頁（components/case-list/CaseListPage.tsx）與原型（lib/design-system/prototype-cases.ts）用同一份，
 // 只差每一列連到哪裡（hrefOf）。欄位、檢視、篩選、搜尋與排序照使用者 2026-12-24 認可的原型（ADR-0119 決議 8，docs/ui/list-spec.md 的「案件列表」）。
@@ -29,7 +30,7 @@ const COLUMNS: readonly ListColumn[] = [
   { key: 'termEnd', label: '迄日', kind: 'date', hidden: true },
 ];
 
-const stepText = (row: CaseListRow) => (row.blockedBy.length > 0 ? `等${row.blockedBy.join('、')}生效` : SPINE_STEP_LABELS[row.step]);
+const stepText = (row: CaseListRow) => (row.blockedBy.length > 0 ? prerequisiteText(row.blockedBy, row.endedPrerequisites) : SPINE_STEP_LABELS[row.step]);
 
 /** 步驟欄照底層的步驟排序：被擋住的列寫「等…生效」，和它底層的步驟排在同一個位置。 */
 function columnsOf(rows: readonly CaseListRow[]): ListColumn[] {

@@ -11,7 +11,7 @@ import { CONSENT_FAILURE_TEXT } from '@/lib/labels/sublease-consent-send-labels'
 import ForbiddenDetail from './ForbiddenDetail';
 import { documentTitle } from '@/lib/nav/labels';
 
-const NOTICES: Record<string, string> = { ...CONSENT_FAILURE_TEXT, copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: SIGNING_METHOD_TEXT.paperSent };
+const NOTICES: Record<string, string> = { ...CONSENT_FAILURE_TEXT, copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', voided_copy_closed: '合約已撤回', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: SIGNING_METHOD_TEXT.paperSent };
 
 export const metadata: Metadata = { title: documentTitle('合約詳情') };
 

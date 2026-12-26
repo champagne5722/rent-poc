@@ -21,6 +21,7 @@ import type { ContractSendCheck } from '../contracts/send-check';
 import { draftSendPlan } from './send-plan';
 import { boundTemplateOf, unreviewedNotice } from '../template-registry';
 import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus } from './view';
+import { isCopyClosed } from './permissions';
 
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
 // 純函式，沒有 I/O，不讀時鐘。載入在 load.ts。
@@ -175,6 +176,7 @@ function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): Cont
       return { headline: '已完成，所有簽署人都已簽署', owner: null, tone: 'success' };
     case 'voided':
       if (input.copyConflict) return { headline: `已撤回，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };
+      if (isCopyClosed(input)) return { headline: '已撤回', owner: null, tone: 'neutral' };
       return { headline: '已撤回，要修改請複製為新草稿', owner: hostName, tone: 'warning' };
     case 'declined': {
       const declined = signing.find((s) => s.status === 'declined');
@@ -315,6 +317,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     })),
     paper: contract.signing_method === 'paper' && contract.status !== 'draft',
     actions,
+    copyClosed: isCopyClosed(input),
     sendPlan,
     currentSigner: actions.includes('resend') || actions.includes('sign_link') ? currentSigner : null,
     signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },

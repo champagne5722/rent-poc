@@ -10,8 +10,11 @@ import { POST as postTerminate } from '@/app/api/cases/[id]/terminate/route';
 import { PUT as putContract } from '@/app/api/contracts/[id]/route';
 import { deliverDraft } from '@/app/api/contracts/review-delivery-test-kit';
 import { POST as postContract } from '@/app/api/contracts/route';
+import { overviewSections } from '../case-detail/detail-blocks';
 import { loadCaseDetailNext } from '../case-detail/server';
 import type { CaseDetailView } from '../case-detail/view';
+import { loadCaseListRows } from '../case-list/db-rows';
+import { caseTables } from '../case-list/tables';
 import { activateCase, activateMandate, grantPropertyToPractice } from '../case-store/entry-test-kit';
 import { useAbandonKit as setupAbandonKit, type Draft } from '../contracts/abandon-sending-suite';
 import { loadDraftEdit } from '../contract-draft/load';
@@ -78,6 +81,15 @@ async function caseOf(d: Draft): Promise<CaseDetailView> {
   return loaded.detail;
 }
 
+/** 案件詳情總覽的內容。 */
+const detailSections = (view: CaseDetailView) => overviewSections(view, { caseHref: (id) => id, documentHref: (id) => id });
+
+/** 案件列表「步驟」那一欄。 */
+async function listStepOf(d: Draft): Promise<string> {
+  const rows = await callAs(d.host, () => withTx({ kind: 'org', orgId: d.host.orgId, partyId: d.host.partyId }, (tx) => loadCaseListRows(tx, new Date())));
+  return String(caseTables(rows.filter((r) => r.id === d.caseId), (id) => id)[0].rows[0].values.step);
+}
+
 /** 這件租賃案件依據的委託管理案件。 */
 async function mandateCaseOf(d: Draft): Promise<string> {
   const rows = await withTx({ kind: 'org', orgId: d.host.orgId, partyId: d.host.partyId }, async (tx) =>
@@ -95,6 +107,19 @@ async function expireMandate(d: Draft): Promise<void> {
   await t.db.kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [d.host.orgId]);
     await db.query(`UPDATE org.cases SET state = 'expired' WHERE id = $1`, [id]);
+    await db.query(`SELECT set_config('app.org_id', '', false)`);
+  });
+}
+
+/** 期間已過，但排程還沒把狀態轉成已到期。生效之後不能改迄日，所以擺資料時略過觸發器。只擺案件的期間，不擺委託的權源。 */
+async function passMandateTerm(d: Draft): Promise<void> {
+  const id = await mandateCaseOf(d);
+  await t.db.kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [d.host.orgId]);
+    for (const table of ['org.cases', 'registry.case_terms']) await db.exec(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
+    await db.query(`UPDATE org.cases SET term_start = DATE '2020-01-01', term_end = DATE '2020-12-31' WHERE id = $1`, [id]);
+    await db.query(`UPDATE registry.case_terms SET term_start = DATE '2020-01-01', term_end = DATE '2020-12-31' WHERE case_id = $1`, [id]);
+    for (const table of ['org.cases', 'registry.case_terms']) await db.exec(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
 }
@@ -168,6 +193,34 @@ describe.each([
     expect((await caseOf(d)).state).toBe('aborted');
   });
 
+  it('案件詳情與案件列表寫委託已經結束，不叫人等它生效，並說明接下來能做什麼（#1675）', async () => {
+    const d = await signingLease();
+    const waitingText = /等委託管理案件生效|尚未生效/;
+    await endMandate(d);
+    const signing = await caseOf(d);
+    expect(signing.nextStep.headline).toBe('委託管理案件已結束。不再進行時，先撤回簽署中的文件，再放棄案件');
+    expect(signing.prerequisites).toEqual([expect.objectContaining({ caseName: '委託管理案件', effective: false, ended: true })]);
+    expect(JSON.stringify(detailSections(signing))).not.toMatch(waitingText);
+    expect(await listStepOf(d)).toBe('委託管理案件已結束');
+
+    expect(await t.d.withdraw(d)).toMatchObject({ status: 200 });
+    const draft = await caseOf(d);
+    expect(draft.nextStep.headline).toBe('委託管理案件已結束。不再進行時，可以放棄案件');
+    expect(JSON.stringify(detailSections(draft))).not.toMatch(waitingText);
+  });
+
+  it('撤回前後都不提複製新草稿（#1675）', async () => {
+    const d = await signingLease();
+    expect((await docOf(d)).copyClosed).toBe(false);
+    expect((await caseOf(d)).mainAction?.copyClosed).toBe(false);
+    await endMandate(d);
+    expect((await docOf(d)).copyClosed).toBe(true);
+    expect((await caseOf(d)).mainAction?.copyClosed).toBe(true);
+
+    expect(await t.d.withdraw(d)).toMatchObject({ status: 200 });
+    expect((await docOf(d)).nextStep).toEqual({ headline: '已撤回', owner: null, tone: 'neutral' });
+  });
+
   it('唯讀的成員：兩個畫面都沒有撤回', async () => {
     const d = as(await signingLease(), 'viewer');
     await endMandate(as(d, 'admin'));
@@ -187,6 +240,13 @@ describe.each([
     const edit = await callAs(d.host, () => loadDraftEdit(d.contractId));
     expect(edit.kind === 'ok' && edit.view.canWrite).toBe(false);
   });
+});
+
+it('委託期間已過、狀態還沒轉成到期時，也寫委託已經結束（#1675）', async () => {
+  const d = await signingLease();
+  await passMandateTerm(d);
+  expect((await caseOf(d)).nextStep.headline).toMatch(/^委託管理案件已結束/);
+  expect(await listStepOf(d)).toBe('委託管理案件已結束');
 });
 
 describe('共有的物件，委託結束之後（#1668）', () => {

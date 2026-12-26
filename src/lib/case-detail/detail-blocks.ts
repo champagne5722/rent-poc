@@ -73,7 +73,7 @@ function prerequisiteItem(p: CaseDetailPrerequisite, index: number, caseHref: (c
     id: `prerequisite-${index}`,
     title: p.caseName,
     suffix: p.own ? `（${p.stateLabel}）` : '（別家業者）',
-    meta: p.effective ? '已生效' : '尚未生效',
+    meta: p.effective ? '已生效' : p.own && p.ended ? '已結束' : '尚未生效',
     tone: p.effective ? 'done' : 'todo',
     href: p.own && p.caseId ? caseHref(p.caseId) : undefined,
   };

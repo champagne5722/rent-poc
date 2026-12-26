@@ -203,7 +203,8 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
             };
           });
         const holds = { state: 'active', consent: true, problem: null, prerequisites: [{ link: 'sublet_under', effective: true }] };
-        const fails = (state: string) => ({ state, consent: false, problem: 'no_valid_master_lease', prerequisites: [{ link: 'sublet_under', effective: false }] });
+        // 退租中能取消，取消之後會再生效，所以不算已經結束（#1675）
+        const fails = (state: string) => ({ state, consent: false, problem: 'no_valid_master_lease', prerequisites: [{ link: 'sublet_under', effective: false, ...(state === 'move_out' ? {} : { ended: true }) }] });
 
         expect(await read()).toEqual(holds);
         await start(m.caseId);

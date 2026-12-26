@@ -171,7 +171,7 @@ export function describeConsentSending(label: string, open: () => Promise<Concur
       it('契約書送出後、附件二送簽之前，同事已在案件頁重送附件二：只成立一份，說明已經有人送出', async () => {
         const d = await s.d.build.master_lease();
         const sent = await s.sendBoth(d, { beforeConsent: async () => expect(await s.c.resend(d)).toMatchObject({ status: 200 }) });
-        expect(sent).toMatchObject({ status: 200, body: { data: { consent_failure: '包租契約書已送出。附件二（轉租同意確認書）已經由其他人送出，不必再送', consent_failure_code: 'consent_already_sent' } } });
+        expect(sent).toMatchObject({ status: 200, body: { data: { consent_failure: '包租契約書已送出。附件二（轉租同意確認書）已經由其他人送出，請到案件頁確認', consent_failure_code: 'consent_already_sent' } } });
         expect(createTaskHook.created).toHaveLength(2);
         expect(await s.c.signingConsents(d)).toHaveLength(1);
       });

@@ -15,6 +15,9 @@ export interface DocPermissions {
   canRefetch: boolean;
 }
 
+/** 委託已經結束：能撤回，但不能寫，撤回之後不能複製為新草稿（#1675）。唯讀的人兩者都沒有，不算。 */
+export const isCopyClosed = ({ canWrite, canVoid }: Pick<DocPermissions, 'canWrite' | 'canVoid'>): boolean => canVoid && !canWrite;
+
 export async function readDocPermissions(tx: OrgTx, id: string): Promise<DocPermissions> {
   const object = { type: 'contract', id } as const;
   // 寫入權限只看身分與關係，不看案件狀態（狀態由操作區依合約狀態對照）。
