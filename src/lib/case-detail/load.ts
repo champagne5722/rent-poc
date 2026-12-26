@@ -1,4 +1,5 @@
 import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, loadCaseSnapshot, type CaseRecord } from '../case-store';
+import { copyContractConflict, isCopySource } from '../case-store/current-contract';
 import { abandonPanelView } from '../case-abandon-view';
 import { readCaseEndSource } from '../case-end-source';
 import { abandonBlocker, isTenantRelation } from '../cases';
@@ -247,7 +248,7 @@ async function readMemberDocuments(tx: OrgTx, record: CaseRecord): Promise<CaseD
  * 前提沒有生效時（waiting），不放送簽、複製與缺項，只留簽署中合約的撤回：放棄案件要求先撤回送簽（#1668）。
  * 沒有權限、項目不是合約、或沒有動作也沒有缺項可列時回 undefined。
  */
-async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiting: boolean, now: Date, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<CaseMainAction | undefined> {
+async function readMainAction(tx: OrgTx, caseId: string, item: CaseDetailItem | undefined, waiting: boolean, now: Date, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<CaseMainAction | undefined> {
   if (!item?.documentId || !read) return undefined;
   const contract = await getContract(tx, item.documentId);
   if (!contract) return undefined;
@@ -268,6 +269,7 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
     paper: contract.signing_method === 'paper',
     canRefetch: permissions.canRefetch,
     sendable: sendPlan !== null && sendPlan.blockers.length === 0,
+    copyable: !isCopySource(contract.status) || (await copyContractConflict(tx, caseId)) === null,
   });
   const keys = caseMainActionKeys(shown);
   const blocked = sendPlan !== null && sendPlan.blockers.length > 0;
@@ -539,7 +541,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const mainItem = signingItems.find((i) => (waiting ? i.documentId && i.status === 'signing' : i.status !== 'done' && i.next));
   // 已放棄、生效中與已結束的案件沒有簽約的動作
   const signingOver = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';
-  const mainAction = signingOver ? undefined : await readMainAction(tx, mainItem, waiting, now, can?.contractActions);
+  const mainAction = signingOver ? undefined : await readMainAction(tx, record.id, mainItem, waiting, now, can?.contractActions);
   const otherItems = parts.otherItems.map(withDocument).map(withNotice).map(withConsentGap);
   return {
     id: record.id,

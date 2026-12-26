@@ -1,11 +1,14 @@
 import { currentDocument, hasDocumentInSigning, isDocumentSending } from '@/lib/case-documents/repository';
 import { NextRequest } from 'next/server';
 import { authorize, authorizeIgnoringState } from '@/lib/authorize';
-import { caseHasContracts, dispatch, getCaseSourceRequestId } from '@/lib/case-store';
+import { attachContract, caseHasContracts, dispatch, getCase, getCaseSourceRequestId } from '@/lib/case-store';
+import { lockCase } from '@/lib/case-store/case-lock';
+import { draftToPromote } from '@/lib/case-store/current-contract';
 import {
   getContractCaseId,
   getContract,
   getContractRelations,
+  lockCaseDrafts,
   saveDraft,
   setDraftSigningMethod,
 } from '@/lib/contracts';
@@ -458,7 +461,13 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     const caseId = await getContractCaseId(tx, id);
     // 先鎖住契約再看文件的狀態：不動產說明書正在寫回送簽的結果時等它提交，才看得到它已在簽署中（#1654）
-    await getContract(tx, id, 'update');
+    // 同一件案件的草稿一起鎖：刪掉目前的那一份之後要改指向另一份草稿，那一份不能同時被刪掉或送簽（#1276）
+    await lockCaseDrafts(tx, id);
+    // 在寫任何東西之前鎖住案件（合約、案件、稽核鏈的順序）：放棄案件同時進行時依序執行，不互等。等到鎖時案件已放棄，回應和沒有權限相同
+    if (caseId) {
+      await lockCase(tx, caseId);
+      if ((await getCase(tx, caseId))?.state === 'aborted') return contractNotFound();
+    }
     // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
     if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');
     // 鎖住契約、讀圖的編號、刪草稿、釋放圖：和換圖並行測試共用同一個函式（deleteDraftReleasingDiagram）
@@ -471,6 +480,9 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
     // 還有舊合約的案件保留：使用者可以再複製舊合約為新草稿
     if (caseId && !(await caseHasContracts(tx, caseId))) {
       await dispatch(tx, caseId, { type: 'abandon' }, { actor: { partyId: rc.partyId } });
+    } else if (caseId) {
+      const next = await draftToPromote(tx, caseId);
+      if (next) await attachContract(tx, caseId, next, { actor: { partyId: rc.partyId }, derivedFrom: (await getContract(tx, next))?.derived_from ?? null });
     }
     return jsonOk({ data: { id } });
   });

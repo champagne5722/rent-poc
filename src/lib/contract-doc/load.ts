@@ -1,6 +1,7 @@
 import { authorize, bindAccessContext, Forbidden } from '../authorize';
 import { currentDocument } from '../case-documents/repository';
 import { getCase, getOrgName, listCaseMembers } from '../case-store';
+import { copyContractConflict, isCopySource } from '../case-store/current-contract';
 import { getContract, getContractCaseId, getContractRelations, listContractEvents } from '../contracts';
 import { requestContext } from '../current-request-context';
 import { getMandateItems } from '../mandate-schedule/repository';
@@ -77,9 +78,12 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
       // 送簽前檢查（#1116）：和送簽 API 同一份判斷。只有能送簽的人看得到缺項；交易內只讀事實，判斷在交易外
       const sendFacts: SendFacts | null = canWrite && contract.status === 'draft' ? await loadSendFacts(tx, await contractAsSent(tx, contract)) : null;
       const sendAt = sendFacts ? await dbNow(tx) : null;
+      // 複製為新草稿（#1276）：和複製 API 同一份判斷，不給按了會失敗的按鈕
+      const copyConflict = isCopySource(contract.status) ? ((await copyContractConflict(tx, caseRecord.id))?.code ?? null) : null;
       return {
         sendFacts,
         sendAt,
+        copyConflict,
         canWrite,
         canVoid,
         canSign,

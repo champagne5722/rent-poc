@@ -101,11 +101,12 @@ export function normalizeLeaseFamilyContacts(terms: LeaseFamilyTerms | null | un
 export const MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone', 'email'] as const;
 
 /**
- * 管理人員的姓名與證書字號只由平台依指派寫（practice-platform-fields.ts）：請求帶的值丟掉，保留存著的。
- * 平台拿存著的證書字號判斷有沒有換人，請求改得動的話，亂填一個值就會被當成換人而清掉聯絡資料。
+ * 管理人員的姓名與證書字號只由平台依指派寫（practice-platform-fields.ts）：請求帶的值丟掉，保留 `stored` 的。
+ * 平台拿草稿的證書字號判斷有沒有換人，請求改得動的話，亂填一個值就會被當成換人而清掉聯絡資料。
+ * 存檔傳進來的 `stored` 已經換成席位上指派的人（withAssignedPractitioner，#1670），不一定是資料庫存著的那一位。
  *
- * 請求帶的證書字號和存著的不同時，請求是改派之前的舊內容（例如另一個分頁）：地址、電話與信箱是前一位的，也丟掉，保留存著的。
- * 請求沒有帶證書字號、或還沒指派（存著的是空的）時，聯絡資料照請求的。
+ * 請求帶的證書字號和 `stored` 的不同時，請求是改派之前的舊內容（例如另一個分頁）：地址、電話與信箱是前一位的，也丟掉，保留 `stored` 的。
+ * 請求沒有帶證書字號、或還沒指派（`stored` 的是空的）時，聯絡資料照請求的。
  * `ignored` 只在請求的地址、電話或信箱因此沒有採用時才有，由存檔的回應帶給前端，前端收到後重讀草稿（#1492）。
  */
 export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: LeaseFamilyTerms | undefined): { terms: LeaseFamilyTerms | undefined; ignored: ManagerContactIgnored | null } {

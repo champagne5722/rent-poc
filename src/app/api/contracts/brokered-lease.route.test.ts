@@ -192,22 +192,22 @@ describe('委託租賃案件', () => {
     expect((await putContract(req('PUT', { fields: { ...LETTING, broker: contact }, signature_fields }), params({ id: voided }))).status).toBe(200);
     await sendDraft(voided);
     expect((await voidContract(req('POST', { reason: '要改內容' }), params({ id: voided }))).status).toBe(200);
+    // 較早的草稿：席位屬於案件，之後在它改派，席位就換了人
+    const other = await copyVoided();
     const signing = await copyVoided();
     await sendDraft(signing);
     const atSend = await contractNow(signing);
     expect(atSend).toMatchObject({ status: 'awaiting_landlord', fields: { broker: { name: '周經紀', ...contact } } });
     expect((await assign(signing, '第二位經紀')).status).toBe(409);
 
-    // 席位屬於案件：簽署中再複製撤回的那一份，在新草稿改派，席位就換了人
-    const other = await copyVoided();
     expect((await assign(other, '第二位經紀')).status).toBe(200);
     expect((await contractNow(other)).fields.broker).toMatchObject({ name: '第二位經紀', phone: '' });
     expect((await contractNow(signing)).fields).toEqual(atSend.fields);
 
     expect((await advance(req('POST', { contract_id: signing, event: 'completed' }))).status).toBe(200);
     expect((await contractNow(signing)).status).toBe('completed');
-    expect((await assign(other, '周經紀')).status).toBe(200);
-    expect((await assign(other, '第二位經紀')).status).toBe(200);
+    // 簽完的是案件目前的那一份，案件已生效，不能再從較早的草稿改派（#1276）
+    expect((await assign(other, '周經紀')).status).toBe(404);
     expect((await contractNow(signing)).fields).toEqual(atSend.fields);
   }, 60_000);
 });

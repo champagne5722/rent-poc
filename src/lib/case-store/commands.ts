@@ -27,7 +27,8 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { isSigningStatus } from '../types';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
-import { endRecipientDeliveries, lockCase } from '../sublease-consent-delivery/store';
+import { endRecipientDeliveries } from '../sublease-consent-delivery/store';
+import { lockCase } from './case-lock';
 import { findCurrentLessee, listActiveLessees } from './current-lessee';
 import {
   closeMemberPeriod,

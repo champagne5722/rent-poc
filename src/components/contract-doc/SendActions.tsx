@@ -82,6 +82,8 @@ export function SendButton({ id, documentName, signers, method }: { id: string; 
 
   const close = () => {
     setOpen(false);
+    // 被擋下代表頁面上的內容已經過期：重讀之後，頁面列出原因與前往處理的連結
+    if (error) router.refresh();
     setError(null);
   };
 

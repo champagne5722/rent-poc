@@ -8,11 +8,11 @@ import { isLeaseFamilyContract, type Contract } from '../types';
 import { settlePaperConsent } from '../case-documents/paper';
 import { isCalendarDate } from '../review-period';
 import { justActivated, onCaseActivated } from './activation';
+import { lockCase } from './case-lock';
 import { settleContractLessee } from './commands';
 import { carryRenewalCoLessees } from './renewal';
 import { dispatch } from './dispatch';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
-import { lockCase } from '../sublease-consent-delivery/store';
 import { getCaseSourceRequestId, setMandateTerm, updateLeaseTerms } from './repository';
 
 // 案件對合約的訂閱（ADR-0016 決議 11，MIL-115）：送簽、全員完成、拒簽、撤回。

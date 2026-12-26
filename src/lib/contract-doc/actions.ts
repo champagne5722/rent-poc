@@ -55,6 +55,8 @@ export interface DocActionContext {
   filesMissing?: boolean;
   /** 草稿能送簽：必填欄位填齊、可簽日已到等送簽前檢查都過了（#945，lib/contract-doc/send-plan）。沒給時視為不能，不讓人按了才被擋下。 */
   sendable?: boolean;
+  /** 能從這份合約複製新草稿：同一件案件沒有合約正在送簽、簽署中或已簽完（#1276，case-store/current-contract）。沒給時視為能。 */
+  copyable?: boolean;
 }
 
 /** 依合約狀態與登入者的權限，列出文件頁能出現的操作。順序即畫面順序，預覽 PDF 排最後。 */
@@ -71,6 +73,7 @@ export function docActionKeys(status: ContractStatus, ctx: DocActionContext): Do
     if (key === 'void') return canVoid;
     if (key === 'resend' || key === 'sign_link') return canSign;
     if (key === 'refetch_files') return ctx.canRefetch === true;
+    if (key === 'copy' && ctx.copyable === false) return false;
     // 紙本簽署沒有簽署服務商，沒有 簽署紀錄檔（簽署模組回 409）
     if (key === 'audit_trail' && ctx.paper) return false;
     return ctx.canWrite || !WRITE_ACTION_KEYS.includes(key);

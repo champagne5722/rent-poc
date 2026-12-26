@@ -4,7 +4,7 @@ import { renewalSourceOf } from '../case-store/renewal';
 import { normalizePartyEmail } from '../case-store/repository';
 import { withoutLesseeBlankRecord } from '../lease-party-contact/terms';
 import type { OrgTx } from '../pg/with-tx';
-import { lockCase } from '../sublease-consent-delivery/store';
+import { lockCase } from '../case-store/case-lock';
 import { isLeaseFamilyContract, type Contract, type ContractFields, type SubleaseContractFields } from '../types';
 import { getContractCaseId, listCaseContracts } from './repository';
 

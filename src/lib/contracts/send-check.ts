@@ -1,6 +1,7 @@
 import { currentDocument } from '../case-documents/repository';
 import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
 import { caseTermOverlap, isBrokeredCase } from '../case-store';
+import { sendContractConflict, type SendContractConflict, type SendContractConflictCode } from '../case-store/current-contract';
 import { termOverlapRefusal, type CaseTermOverlap } from '../case-term-overlap';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { extraTermsNotice, type ExtraTermsNotice } from '../lease-notice/prohibited-points';
@@ -63,6 +64,8 @@ import { withCorrectedTenantEmail } from './tenant-email';
 export type SendCheckCode =
   | SendBlockCode
   | 'not_draft'
+  // 不是案件目前的那一份，或同一件案件另有合約在簽署中或已簽完（#1276）
+  | SendContractConflictCode
   | 'type_not_supported'
   | 'signing_method_required'
   | 'disclosure_required'
@@ -89,6 +92,8 @@ export interface SendCheckReason extends Omit<SendBlockReason, 'code'> {
   code: SendCheckCode;
   /** 缺漏的欄位名稱，只在 `fields_missing` 與 `mandator_contact_required` 出現。 */
   field?: string;
+  /** 要去看的另一份合約，只在 `not_current_contract` 與 `other_contract_open` 出現（#1276）。 */
+  contractId?: string;
 }
 
 /** 送簽 API 擋下時的回應（形狀沿用 #1116 之前的送簽 route）。 */
@@ -108,6 +113,8 @@ export interface SendFacts {
   inputs: SendInputs;
   mandateItems?: MandateItem[];
   caseId: string | null;
+  /** 不能送簽這一份、要看同一件案件另一份合約的原因（#1276）。沒有案件或能送時是 null。 */
+  contractConflict: SendContractConflict | null;
   /** 仲介成交的租約，不動產說明書還沒完成。 */
   disclosurePending: boolean;
   /** 和已經佔著期間的案件重疊的那一段（#1605）。沒有重疊、沒有期間或沒有案件時是 null。 */
@@ -187,9 +194,10 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   // 迄日早於起日時不查（期間組不出來，資料庫會報錯）：缺漏檢查已擋下（#1475）
   const termOverlap = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) && (term[0] as string) <= (term[1] as string) ? await caseTermOverlap(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
+  const contractConflict = caseId === null ? null : await sendContractConflict(tx, caseId, contract.id);
   const ownerName = await resolveContractOwnerName(tx, contract);
   const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termOverlap, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, disclosurePending, termOverlap, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
@@ -209,6 +217,14 @@ const RENEWAL_START_MESSAGE: Record<RenewalStartIssueCode, (issue: RenewalStartI
   renewal_term_gap: (i) => `上一份租期屆滿前送簽的續約，租期起日必須是 ${i.earliest}（上一份迄日的次日）`,
   renewal_start_too_late: (i) => `上一份租期屆滿後才送簽的續約，租期起日得選 ${i.earliest} 到 ${i.latest}（送簽後 ${RENEWAL_START_RULES.lateStartMaxDaysAfterSend} 日內）`,
 };
+
+/** 不是案件目前的那一份，或另有合約在簽署中或已簽完（#1276）。送簽的最後防線（send-content.ts）用同一份判斷。 */
+function contractConflictBlock({ code, message, contractId }: SendContractConflict): SendBlock {
+  return {
+    response: { kind: 'refused', status: 409, message, extra: { code, ...(contractId ? { contract_id: contractId } : {}) } },
+    reasons: [{ code, message, ...(contractId ? { contractId } : {}) }],
+  };
+}
 
 /** 續約契約的擋下（#1475）：起日和上一份的租期、承租人和上一份相同。 */
 function renewalBlocks(contract: Contract, renewal: RenewalSendFacts): SendBlock[] {
@@ -385,6 +401,8 @@ function signaturePageBlock({ contract, inputs }: SendFacts, signaturePage: numb
 async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], { annex, fieldPages, signaturePage }: PdfPages): Promise<SendEvaluation> {
   const { contract, inputs } = facts;
   const blocks: SendBlock[] = [];
+  // 要改送別份時，這一份的其他缺項不必先補，所以放在最前面
+  if (facts.contractConflict) blocks.push(contractConflictBlock(facts.contractConflict));
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
 
   // 屋主那一方的姓名（#1286）：沒有核對過的姓名、含遮罩字元、委託標的的姓名不同時擋下，不用其他名稱代替。線上與紙本相同
