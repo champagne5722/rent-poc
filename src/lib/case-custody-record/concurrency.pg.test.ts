@@ -352,6 +352,35 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
       return { host: (await chainOf(env.orgA)).slice(host.length), handler: (await chainOf(env.orgB)).slice(handler.length) };
     }
 
+    /** 沒有登入的人用連結呼叫，和換手同時發生，兩種先後都對。`row` 是函式會鎖的那一列：換手先開始時，它還沒被鎖住。 */
+    async function expectBothOrders(link: { caseId: string; call: [sql: string, codeHash: string]; row: [table: string, id: string]; action: string }): Promise<void> {
+      const { caseId } = link;
+      const call = (then: () => Promise<void> = async () => {}) =>
+        env.withTx({ kind: 'control' }, async (tx) => {
+          const { rows } = await tx.query(link.call[0], [link.call[1]]);
+          await then();
+          return rows.length;
+        });
+      // 前面的題可能已經把這件案件交給乙：先收回來
+      const giveBack = async () => {
+        if ((await inA((tx) => getHandedOverCase(tx, caseId))) !== null) await env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId, to: env.orgA }));
+      };
+
+      await giveBack();
+      const first = await added(async () => {
+        const { waited } = await handOverDuring(caseId, async (handOverNow) => expect(await call(handOverNow)).toBe(1));
+        expect(waited).toBe(true);
+      });
+      expect(first, '連結先開始').toEqual({ host: [link.action], handler: [] });
+
+      await giveBack();
+      const second = await added(async () => {
+        const { result, waited } = await writeDuringHandOver(caseId, () => call(), auditAndLock(caseId, ...link.row));
+        expect([await result, waited]).toEqual([1, true]);
+      });
+      expect(second, '換手先開始').toEqual({ host: ['case_member.end'], handler: [link.action] });
+    }
+
     describe('平台審核共有人同意書', () => {
       const [operator, operatorParty] = [newUlid(), newUlid()];
       beforeAll(() =>
@@ -430,30 +459,22 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
         );
       });
       const codeHash = createHash('sha256').update(`penetration-consent:${env.orgA}`).digest('hex');
-      const download = (then: () => Promise<void> = async () => {}) =>
-        env.withTx({ kind: 'control' }, async (tx) => {
-          const { rows } = await tx.query('SELECT 1 FROM org.open_sublease_consent_link($1, true)', [codeHash]);
-          await then();
-          return rows.length;
-        });
-      // 前面的題可能已經把這件案件交給乙：先收回來
-      const giveBack = async () => {
-        if ((await inA((tx) => getHandedOverCase(tx, caseId))) !== null) await env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId, to: env.orgA }));
-      };
+      await expectBothOrders({ caseId, call: ['SELECT 1 FROM org.open_sublease_consent_link($1, true)', codeHash], row: ['org.sublease_consent_deliveries', linkId], action: 'sublease_consent_delivery.download' });
+    });
 
-      await giveBack();
-      const first = await added(async () => {
-        const { waited } = await handOverDuring(caseId, async (handOverNow) => expect(await download(handOverNow)).toBe(1));
-        expect(waited).toBe(true);
-      });
-      expect(first, '下載先開始').toEqual({ host: ['sublease_consent_delivery.download'], handler: [] });
-
-      await giveBack();
-      const second = await added(async () => {
-        const { result, waited } = await writeDuringHandOver(caseId, () => download(), auditAndLock(caseId, 'org.sublease_consent_deliveries', linkId));
-        expect([await result, waited]).toEqual([1, true]);
-      });
-      expect(second, '換手先開始').toEqual({ host: ['case_member.end'], handler: ['sublease_consent_delivery.download'] });
+    it('對方用確認連結讀紙本掃描，兩種先後：讀取先開始時換手等它；換手先開始時讀取等它，記在現在的經手方，不互等', async () => {
+      const [caseId, confirmationId] = [await newCase('signing'), await inA((tx) => ORG_TABLE_CASES['org.paper_confirmations'].seed(tx, env.orgA))];
+      await env.asOwner((query) =>
+        asRowOwner(query, env.orgA, 'contracts', () =>
+          query(
+            `UPDATE org.contracts SET case_id = $1 WHERE id = (SELECT t.subject_id FROM org.paper_confirmations c
+               JOIN org.paper_signings p ON p.id = c.paper_signing_id JOIN org.sign_tasks t ON t.id = p.sign_task_id WHERE c.id = $2)`,
+            [caseId, confirmationId],
+          ),
+        ),
+      );
+      const codeHash = createHash('sha256').update(`penetration:${env.orgA}`).digest('hex');
+      await expectBothOrders({ caseId, call: ['SELECT 1 FROM org.read_paper_scan($1)', codeHash], row: ['org.paper_confirmations', confirmationId], action: 'vault.read' });
     });
   });
 
