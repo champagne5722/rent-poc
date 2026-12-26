@@ -7,7 +7,10 @@ import { insertCaseEvent, insertCaseMember, listCaseEvents, listCaseMembers, wit
 import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
 import { getContract, listContractEvents } from '../contracts';
+import { INQUIRY_TENANT_MAIL_KINDS } from '../inquiries/notice';
+import { getInquiry, listInquiries, markInquiryDrafted } from '../inquiries/repository';
 import { removeDraftPhoto } from '../inspection-records';
+import { inquiryContactPurgeTimer } from '../jobs/timers/inquiry-contact-purge';
 import { attachLayoutDiagram, deleteDraftReleasingDiagram, detachLayoutDiagram, findLayoutDiagram, releaseLayoutDiagram } from '../lease-premises/layout-diagram';
 import { confirmReceipt, listReceipts } from '../ledger/receipts';
 import { deactivatePaymentAccount, getPaymentAccount, listPaymentAccounts, registerPaymentAccount, updatePaymentAccount } from '../payment-accounts';
@@ -18,6 +21,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { addInternalNote, listRepairs } from '../repairs';
 import type { RequestContext } from '../request-context';
 import { applySigningResult } from '../transitions';
+import { asRowOwner } from './boundary-suite';
 import { findHandedOverFile, getHandedOverCase, listHandedOverCases } from './index';
 
 // 前一手讀得到的紀錄（#1593）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
@@ -1032,6 +1036,58 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       expect(JSON.parse(before).tables).toMatchObject({ contracts: [{ id: contractId }], contract_payee_accounts: [{ contract_id: contractId }] });
       await asHandler(env.orgB, caseId, (tx) => tx.query('DELETE FROM org.contracts WHERE id = $1', [contractId]));
       expect(await stored()).toBe(before);
+    });
+
+    it('刊登的詢問：擬成交出去的合約的那一筆，前一手讀不到、件數不含、改不了；同一個刊登的其他詢問與沒有換手的照舊（#1594）', async () => {
+      const inquiry = async (listingId?: string) =>
+        inOrg(env.orgA, async (tx) => {
+          const id = await ORG_TABLE_CASES['org.listing_inquiries'].seed(tx, env.orgA);
+          if (!listingId) return id;
+          const other = newUlid();
+          await tx.query(
+            `INSERT INTO org.listing_inquiries (id, org_id, listing_id, name, phone, email, notice_version, consented_at) VALUES ($1, $2, $3, '小陳', '0911222333', 'lin@example.com', 'v', now())`,
+            [other, env.orgA, listingId],
+          );
+          return other;
+        });
+      const drafted = async (id: string) => {
+        const [caseId, contractId] = [await newCase(), newUlid()];
+        await inOrg(env.orgA, async (tx) => {
+          await tx.query('INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)', [contractId, env.orgA, caseId]);
+          await markInquiryDrafted(tx, id, contractId);
+        });
+        return caseId;
+      };
+      const tenant = await inquiry();
+      const listingId = (await inOrg(env.orgA, (tx) => getInquiry(tx, tenant)))!.listing_id;
+      const [sameListing, kept] = [await inquiry(listingId), await inquiry()];
+      const caseId = await drafted(tenant);
+      await drafted(kept);
+      const mine = async () => (await inOrg(env.orgA, listInquiries)).map((i) => i.id).filter((id) => [tenant, sameListing, kept].includes(id)).sort();
+      expect(await mine()).toEqual([tenant, sameListing, kept].sort());
+
+      await giveTo(env.orgB, caseId);
+      expect(await mine()).toEqual([sameListing, kept].sort());
+      expect(await inOrg(env.orgA, (tx) => getInquiry(tx, tenant))).toBeNull();
+      expect((await inOrg(env.orgA, (tx) => tx.query('UPDATE org.listing_inquiries SET viewing_place = NULL WHERE id = $1 RETURNING id', [tenant]))).rows).toEqual([]);
+
+      // 清除聯絡資料的排程仍看得到關上的那一筆：同一個 Email 還有沒清除的詢問，寄件紀錄先留著
+      const mailId = newUlid();
+      await inOrg(env.orgA, (tx) =>
+        tx.query(`INSERT INTO org.notification_emails (id, org_id, kind, to_email, from_name, subject, body_text) VALUES ($1, $2, $3, 'lin@example.com', '平台', '主旨', '內文')`, [mailId, env.orgA, INQUIRY_TENANT_MAIL_KINDS[0]]),
+      );
+      await env.asOwner((query) =>
+        asRowOwner(query, env.orgA, 'listings', () =>
+          query(`UPDATE org.listings SET status = 'unlisted', unlisted_reason = 'manual', unlisted_at = now() - interval '91 days' WHERE id = $1`, [listingId]),
+        ),
+      );
+      const purge = <T,>(fn: (tx: OrgTx) => Promise<T>) => env.withTx({ kind: 'org', orgId: env.orgA, system: true }, fn);
+      const fires = await purge((tx) => inquiryContactPurgeTimer.scan(tx, '2026-12-26'));
+      expect(fires.map((f) => f.subjectId)).toContain(sameListing);
+      for (const fire of fires.filter((f) => f.subjectId === sameListing)) await purge((tx) => inquiryContactPurgeTimer.fire(tx, fire));
+      expect(await inOrg(env.orgA, (tx) => getInquiry(tx, sameListing))).toMatchObject({ name: null, email: null });
+      expect((await purge((tx) => tx.query('SELECT 1 FROM org.notification_emails WHERE id = $1', [mailId]))).rows).toHaveLength(1);
+      expect((await purge((tx) => tx.query<{ email: string }>('SELECT email FROM org.listing_inquiries WHERE id = $1', [tenant]))).rows).toEqual([{ email: 'lin@example.com' }]);
     });
   });
 }

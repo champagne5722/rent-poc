@@ -226,7 +226,53 @@ CREATE TRIGGER cases_default_account_guard BEFORE INSERT OR UPDATE OF default_re
   FOR EACH ROW EXECUTE FUNCTION org.cases_default_account_guard();
 
 -- ============================================================================
--- 6. 信與派送列一開始就記下案件
+-- 6. 刊登的詢問：擬成交出去的合約的那一筆，對前一手關上
+--
+-- 詢問的人成為承租人之後，他的聯絡資料跟著案件走。同一個刊登的其他詢問、還沒擬約的詢問照舊。
+-- 產品的答案還沒定案。答案不同時，只改這一條政策。
+ALTER POLICY org_isolation ON org.listing_inquiries
+  USING (org_id = current_setting('app.org_id', true)
+         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(contract_id, '') NOT IN (SELECT org.handed_over('contract'))))
+  WITH CHECK (org_id = current_setting('app.org_id', true)
+         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(contract_id, '') NOT IN (SELECT org.handed_over('contract'))));
+
+-- ============================================================================
+-- 7. 物件上有沒有案件、有沒有還沒屆滿的租約：交出去的照算
+--
+-- 前一手讀不到交出去的案件，但那個單位確實有人占用，物件也不能刪除。兩個函式只回真或假，不說是哪一件。
+-- 只回答交易的組織自己的物件。誰能呼叫：app_rw。
+CREATE FUNCTION org.property_has_cases(p_property_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (SELECT 1 FROM org.cases c WHERE c.org_id = current_setting('app.org_id', true) AND c.property_id = p_property_id)
+      OR EXISTS (SELECT 1 FROM org.contracts c WHERE c.org_id = current_setting('app.org_id', true) AND c.property_id = p_property_id)
+$$;
+REVOKE ALL ON FUNCTION org.property_has_cases(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.property_has_cases(text) TO app_rw;
+
+-- p_types 是租賃類的合約種類，由呼叫端傳入（src/lib/types.ts 的 LEASE_FAMILY_TYPES）。迄日當天仍算未屆滿，沒填迄日視為未屆滿。
+-- p_handed_over_only：只看交給別的組織接手的案件。
+CREATE FUNCTION org.property_has_active_lease(p_property_id text, p_today text, p_types text[], p_handed_over_only boolean) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM org.contracts c
+     WHERE c.org_id = current_setting('app.org_id', true) AND c.property_id = p_property_id
+       AND c.status = 'completed' AND c.contract_type = ANY (p_types)
+       AND (coalesce(c.fields ->> 'endDate', '') = '' OR (c.fields ->> 'endDate') COLLATE "C" >= p_today)
+       AND (NOT p_handed_over_only OR org.is_handed_over('case', c.case_id)))
+$$;
+REVOKE ALL ON FUNCTION org.property_has_active_lease(text, text, text[], boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.property_has_active_lease(text, text, text[], boolean) TO app_rw;
+
+-- ============================================================================
+-- 8. 信與派送列一開始就記下案件
 --
 -- 0532 只在換手之後才記。換手之前排好、換手之後才寄出的信沒有案件編號，前一手查得到寄送狀態。
 -- 信由呼叫端寫案件編號（src/lib/notifications/notify.ts）。派送列在這裡找：寄信看那一封信，簽署動作看標的。

@@ -11,7 +11,6 @@ export {
   listContractEvents,
   listContracts,
   lockCaseDrafts,
-  propertyHasContracts,
   saveDraft,
   setDraftSigningMethod,
   setReviewDelivery,

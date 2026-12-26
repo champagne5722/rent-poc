@@ -13,7 +13,6 @@ export const NOT_CLOSED: Record<string, string> = {
   consent_sign_request_contacts: '共有人的聯絡資料。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手。讀前一手的紀錄時只在伺服器用來比對（org.case_record_contacts）',
   consent_sign_requests: '共有人同意的簽署要求。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手',
   equipment_vocabulary: '組織自己的設備詞彙，只從組織自己的設定頁寫，案件不寫它',
-  listing_inquiries: '組織自己的刊登收到的詢問。擬約時記下的合約編號之後不變，經手方改合約不寫回來',
   listing_photos: '組織自己的刊登的照片，案件不寫它',
   listings:
     '組織自己的刊登，不是案件資料。憑交出去的案件刊登的列，會隨那件案件結束自動下架（0430），從下架時間推得出案件何時結束；換手時就下架由 #1594 做，開放換手前必須完成',
@@ -38,6 +37,8 @@ export const NOT_RECORDED: Record<string, string> = {
   co_owner_consents: '含其他共有人的姓名與簽名，迄日起不給前一手',
   contract_layout_diagrams: '圖建立後不得修改，前一手的紀錄引用著就刪不掉，所以不留版本，紀錄直接讀現在的列',
   leasing_authorities: '出租權源，由系統算出',
+  listing_inquiries:
+    '刊登收到的詢問，含承租人的聯絡資料。擬成交出去的合約的那一筆關上，其他詢問照舊（0535）。只認得從詢問擬約的承租人，他另外留過、沒有擬約的詢問認不出來',
   notification_emails: '信的收件人與內容，含聯絡資料',
   outbox: '派送佇列，不是案件內容',
   paper_confirmations: '紙本確認連結與簽署人聯絡資料；簽署結果在合約歷程',

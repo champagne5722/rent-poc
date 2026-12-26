@@ -3,6 +3,7 @@ import { PLATFORM_ORG_ID } from '../auth/config';
 import { managedLeaseReadyToClose } from '../case-history/write-back-kit';
 import { recordSettlement } from '../case-settlement';
 import { handOver } from '../case-store/case-custodies-suite';
+import { LINK_CASE_SQL } from '../case-store/link-sql';
 import type { FileStore } from '../file-store';
 import type { Actor, MovableEnv } from '../movables/movable-test-env';
 import { decideCoOwnerConsentFlow, endCoOwnerConsentFlow, openCoOwnerConsentFileFlow, previewCoOwnerConsentFlow } from '../ownership/co-owner-desk';
@@ -220,6 +221,21 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       expect(await covering()).toEqual([{ id: master }]);
       await giveTo(env.stranger, master);
       expect(await covering()).toEqual([]);
+    });
+
+    // 只有換持有人的票會產生這個情況。產品還沒決定要不要關上，先固定現況（#1594，PR 1 的 D1）
+    it('包租交出去、轉租仍由前一手經手：前一手只看得到包租現在有效或無效，看不到是哪一件、迄日與原因', async () => {
+      const unit = await env.ownerUnit();
+      const master = await env.kit.seedCase(null, unit.unitId, { caseKind: 'master_lease', state: 'active' });
+      const sublease = await env.kit.seedCase(null, unit.unitId, { caseKind: 'sublease', state: 'active' });
+      await write(`UPDATE org.cases SET term_start = '2026-01-01', term_end = '2999-12-31' WHERE id = $1`, [master]);
+      await write(LINK_CASE_SQL, [sublease, 'sublet_under', master]);
+      const seen = () => env.as(env.practice, async (tx) => (await tx.query(`SELECT * FROM registry.case_prerequisites($1, ${TODAY})`, [sublease])).rows);
+      expect(await seen()).toEqual([{ kind: 'sublet_under', effective: true }]);
+      await giveTo(env.stranger, master);
+      expect(await seen()).toEqual([{ kind: 'sublet_under', effective: true }]);
+      await write(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [master]);
+      expect(await seen()).toEqual([{ kind: 'sublet_under', effective: false }]);
     });
 
     /** 平台審核台的共有人同意書：一份已通過、一份待核對、一份待開檔，屬於業者自管的租賃案件。 */

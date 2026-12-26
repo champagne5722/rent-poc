@@ -664,7 +664,7 @@ const REMOVE_SAVEPOINT = 'remove_property';
  * - 登錄申請（未成立）而且沒有案件：同一份申請還有別的物件列時只刪這一列。這是最後一列時收回申請，回 'deleted'。節點失效、審核項目與個案結案、物件列刪除、
  *   錨點與租賃單位停用都由資料庫函式 registry.withdraw_registration 做。申請已被委託管理申請引用等情況不能收回，改為封存。
  * - 找不到（含別的組織的物件）：回 'not_found'。
- * 「有沒有案件」問 contract-links.ts 的接縫，它在同一個交易內查 org.cases 與 org.contracts。
+ * 「有沒有案件」問 contract-links.ts 的接縫，它在同一個交易內查 org.cases 與 org.contracts，交出去的也算。
  */
 export async function removeProperty(tx: OrgTx, id: string): Promise<RemovePropertyResult> {
   const { rows } = await tx.query<{ rental_unit_id: string; archived_at: Date | null; source_request_id: string | null }>(

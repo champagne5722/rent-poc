@@ -12,6 +12,10 @@ describe('requestArchive', () => {
     expect(fetcher).toHaveBeenCalledWith('/api/properties/P1', { method: 'DELETE' });
   });
 
+  it('交出去的案件還在租期內：帶回有人占用，由畫面提醒（#1594）', async () => {
+    expect(await requestArchive('P1', reply(true, { data: { id: 'P1', result: 'archived', occupied: true } }))).toEqual({ kind: 'archived', occupied: true });
+  });
+
   it('伺服端回錯誤時，帶回伺服端的訊息', async () => {
     expect(await requestArchive('P1', reply(false, { error: '找不到物件' }))).toEqual({ kind: 'failed', message: '找不到物件' });
   });

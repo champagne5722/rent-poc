@@ -129,6 +129,11 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
           await env.asOwner((query) => query('ALTER TABLE org.leasing_authorities DROP CONSTRAINT IF EXISTS leasing_authorities_sublease_source'));
         }
         await env.asOwner((query) => asRowOwner(query, host, t.table, () => query(`UPDATE org.${t.table} SET ${t.column} = $1 WHERE id = $2`, [caseId, id])));
+      } else if (found.scope === null) {
+        // 刊登的詢問還沒擬約：補一份這件案件的合約，記在那一列
+        const contractId = newUlid();
+        await inOrg(host, (tx) => tx.query('INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)', [contractId, host, caseId]));
+        await env.asOwner((query) => asRowOwner(query, host, t.table, () => query(`UPDATE org.${t.table} SET ${t.column} = $1 WHERE id = $2`, [contractId, id])));
       } else {
         // 往上找到合約，掛上案件。有的測試資料指著不存在的合約，補建一份
         await env.asOwner((query) =>

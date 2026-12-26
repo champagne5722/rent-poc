@@ -5,6 +5,7 @@ import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { PropertyNotEstablishedError, SourcePropertyReadOnlyError, getProperty, parsePropertyInput, removeProperty, updateProperty } from '@/lib/properties';
+import { hasHandedOverLeaseForProperty } from '@/lib/properties/contract-links';
 import { propertyNotEstablished } from '@/lib/properties/not-established';
 import { propertyNotFound } from '@/lib/properties/not-found';
 import { propertyReadOnly } from '@/lib/properties/source-read-only';
@@ -62,6 +63,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 
 /**
  * 刪除物件。物件有任何合約時改為封存（P0-06 AC8），回應的 result 告訴前端是 deleted 還是 archived。
+ * 物件上有交給別的組織接手、租期還沒屆滿的案件時，另外回 occupied: true。
  */
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
@@ -70,7 +72,10 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
     return await inOrgTx(async (tx) => {
       await authorize(tx, 'property.manage', { type: 'property', id });
       const result = await removeProperty(tx, id);
-      return result === 'not_found' ? propertyNotFound() : jsonOk({ data: { id, result } });
+      if (result === 'not_found') return propertyNotFound();
+      // 交出去的案件這個組織讀不到，所以只提醒有人占用，不說是哪一件（#1594）
+      const occupied = result === 'archived' && (await hasHandedOverLeaseForProperty(id, tx));
+      return jsonOk({ data: { id, result, ...(occupied && { occupied }) } });
     });
   } catch (error) {
     // 業者因為申請而看得到的物件是唯讀的，removeProperty 在任何寫入之前丟出
