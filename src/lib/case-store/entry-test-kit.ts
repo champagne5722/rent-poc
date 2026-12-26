@@ -92,6 +92,29 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
   });
 }
 
+/** 同一個業者組織再加一位已驗證、任職中的執業人員，用來測改派。證書字號是「113內授營」或「113北市地登」加 serial。 */
+export async function seedAnotherPractitioner(
+  kit: RouteDb,
+  options: { orgId: string; kind: 'rental_housing_manager' | 'real_estate_broker'; name: string; email: string; serial: string },
+): Promise<void> {
+  const word = options.kind === 'rental_housing_manager' ? '內授營' : '北市地登';
+  const key = `${options.kind}:113:${word}:${options.serial}`;
+  const [partyId, practitionerId] = [newUlid(), newUlid()];
+  await kit.asOwner(async (db) => {
+    await db.query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)', [partyId, options.email, options.name]);
+    await db.query(
+      `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
+       VALUES ($1, $2, $3, '113', $4, $5, $6, '2024-03-01', '2036-03-01', 'verified')`,
+      [practitionerId, partyId, options.kind, word, options.serial, key],
+    );
+    await db.query(
+      `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on)
+       SELECT $1, $2, $3, $4, id, 'verified', '2026-01-01' FROM registry.practice_entities WHERE org_id = $5`,
+      [newUlid(), practitionerId, key, options.kind, options.orgId],
+    );
+  });
+}
+
 /**
  * 備好一份自家的有效委託管理案件，委託標的含這個物件（代管的租賃案件要連到它）。
  * 結構與 `findCoveringMandateCase` 查的一致：案件的目前合約有一列委託標的，`rental_unit_id` 是租賃單位（MIL-212）。

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { grantPropertyToPractice, seedAnotherPractitioner, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { roster, row } from '@/lib/ownership/outcome-cases';
 import { DATA_DIR } from '@/lib/db';
 import { filledManagementAnnexWithContent } from '@/lib/management-notice-fixtures';
@@ -313,6 +313,33 @@ describe('送簽到完成', () => {
     const { res } = await checkThenSend(id);
     expect(res.status).toBe(400);
   });
+
+  it('改派另一位管理人員後送簽：送出的契約記的是席位上的人；送簽後與簽完後改派被擋下，契約內容不變（#1665）', async () => {
+    const { id } = await ready();
+    await seedAnotherPractitioner(kit, { orgId: kit.orgA, kind: 'rental_housing_manager', name: '第二位經理', email: 'second-manager@example.com', serial: '000002' });
+    const assign = async (pick: (name: string) => boolean) => {
+      const seat = (await json(await getPractitioners(req('GET'), ctx(id)))).data.options.seats.find((s: { ruleId: string }) => s.ruleId.endsWith('.practitioner'));
+      const entity = seat.entities[0];
+      const person = entity.practitioners.find((p: { name: string }) => pick(p.name));
+      return putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: person.id, partySignerId: entity.partySigners[0].id }] }), ctx(id));
+    };
+    expect((await assign((name) => name === '第二位經理')).status).toBe(200);
+    const mine = { mailingAddress: '台北市大安區某路 3 號', phone: '0277778888' };
+    expect((await putContract(req('PUT', { fields: { manager: mine } }), ctx(id))).status).toBe(200);
+    await placeSignatureBoxes(id);
+    await deliverDraft(id);
+    const sent = await send(req('POST'), ctx(id));
+    expect({ status: sent.status, body: sent.status === 200 ? null : await sent.json() }).toEqual({ status: 200, body: null });
+
+    const fieldsNow = async () => (await json(await getContract(req('GET'), ctx(id)))).data.fields;
+    const atSend = await fieldsNow();
+    expect(atSend.manager).toEqual({ name: '第二位經理', certificateNo: '113內授營000002', email: 'second-manager@example.com', ...mine });
+    expect((await assign((name) => name !== '第二位經理')).status).toBe(409);
+    expect(await fieldsNow()).toEqual(atSend);
+    for (const event of ['signed', 'signed', 'completed']) expect((await mockAdvance(id, event)).status).toBe(200);
+    expect((await assign((name) => name !== '第二位經理')).status).toBe(409);
+    expect(await fieldsNow()).toEqual(atSend);
+  }, 60_000);
 
   it('王先生送申請、甲公司接受、建案、擬約、送簽、三方簽完、案件生效、申請完成、王先生讀得到案件與清單', async () => {
     const { id, caseId, granted, propertyId } = await ready();
