@@ -12,3 +12,7 @@ gates:
   check_broken_links: true
   pm_report_globs:
     - "reports/**/*.html"
+  spec_globs: ["docs/specs/**/*.md"]
+  delivery_globs: ["docs/deliveries/**/*.md"]
+  require_pr_spec: true
+  require_pr_review: true
