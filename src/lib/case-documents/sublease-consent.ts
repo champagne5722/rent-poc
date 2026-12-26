@@ -11,7 +11,7 @@ import { signing, documentSubject } from '../signing-module';
 import type { SigningModule } from '../signing-module/module';
 import type { Signer, SigningMethod } from '../signing-module/provider';
 import { SigningRefusal } from '../signing-module/subscriber';
-import { lockCase } from '../sublease-consent-delivery/store';
+import { lockCase } from '../case-store/case-lock';
 import { subleaseConsentIssues, subleaseConsentOfMasterLease, type SubleaseConsent } from '../sublease-consent';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { PDF_PAGE_SIZE } from '../pdf';

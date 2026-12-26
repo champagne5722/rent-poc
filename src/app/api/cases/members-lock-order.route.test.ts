@@ -13,8 +13,8 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 const calls = vi.hoisted(() => [] as string[]);
-vi.mock('@/lib/sublease-consent-delivery/store', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/lib/sublease-consent-delivery/store')>();
+vi.mock('@/lib/case-store/case-lock', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/case-store/case-lock')>();
   return {
     ...original,
     lockCase: async (...args: Parameters<typeof original.lockCase>) => {

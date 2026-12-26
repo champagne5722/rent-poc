@@ -1,9 +1,10 @@
 import { appendAudit } from '../audit';
+import { lockCase } from '../case-store/case-lock';
 import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
 import { LINK_PLACEHOLDER } from './content';
 import { deliveryLinkUrl } from './link';
-import { IN_ORG, lockCase, newLinkCode, recordDeliveryEvent, revokeLinks } from './store';
+import { IN_ORG, newLinkCode, recordDeliveryEvent, revokeLinks } from './store';
 import { consentMailEnabled } from './target';
 
 // 交付信的派送（#1053），由 notifications/dispatch.ts 在寄信前後呼叫。

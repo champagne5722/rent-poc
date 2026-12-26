@@ -19,7 +19,7 @@ import { documentSubject, signing } from '../signing-module';
 import type { SigningModule } from '../signing-module/module';
 import type { Signer } from '../signing-module/provider';
 import { SigningRefusal } from '../signing-module/subscriber';
-import { lockCase } from '../sublease-consent-delivery/store';
+import { lockCase } from '../case-store/case-lock';
 import { BROKER_SLOT } from '../practitioner-assignment/broker-slot';
 import { appendDisclosureSignaturePage, type DisclosureSigner } from './disclosure-pdf';
 import { currentDocument, getDocument, type CaseDocument } from './repository';

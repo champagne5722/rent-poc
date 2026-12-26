@@ -30,7 +30,7 @@ export interface RenewalSource {
 /**
  * 鎖住來源案件並讀它。回 null：不是目前組織的案件、不存在、或不是租賃自管案件（呼叫端回應與「案件不存在」相同）。
  * 同一件來源案件的兩個續約請求同時到達時，第二個在這裡等第一個結束，之後看得到第一個寫的續約案件。
- * 鎖用 FOR NO KEY UPDATE，與 sublease-consent-delivery 的 lockCase 同一個強度：不擋別的交易對這一列的外鍵檢查。
+ * 鎖用 FOR NO KEY UPDATE，與 lockCase（case-lock.ts）同一個強度：不擋別的交易對這一列的外鍵檢查。
  */
 export async function lockRenewalSource(tx: OrgTx, orgId: string, caseId: string): Promise<RenewalSource | null> {
   const { rows } = await tx.query<{ id: string; org_id: string; state: string; property_id: string | null; rental_unit_id: string | null }>(

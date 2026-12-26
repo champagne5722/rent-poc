@@ -4,7 +4,7 @@ import { getMandateItems } from '../mandate-schedule/repository';
 import type { OrgTx } from '../pg/with-tx';
 import { getAssignments, type PractitionerAssignment } from '../practitioner-assignment/repository';
 import { SigningRefusal } from '../signing-module/subscriber';
-import { lockCase } from '../sublease-consent-delivery/store';
+import { lockCase } from '../case-store/case-lock';
 import type { Contract } from '../types';
 import { withPayeeAccount } from './payee-account';
 import { getContract, getContractCaseId, lockCaseDrafts } from './repository';
