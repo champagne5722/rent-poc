@@ -183,6 +183,10 @@ BEGIN
   END LOOP;
 END
 $$;
+-- 案件成員不放進前一手的紀錄，只留版本給 org.case_record_contacts 比對：席位成員改派時會刪掉再寫，讀現在的列會隨換手之後的改派改變。
+-- 觸發器用另一個名稱，和「紀錄裡有的表」分開。
+CREATE TRIGGER zz_capture_case_contacts AFTER INSERT OR UPDATE OR DELETE ON org.case_members
+  FOR EACH ROW EXECUTE FUNCTION org.capture_case_record('case_id', 'case');
 
 -- ============================================================================
 -- 2. 迄日與「今天的經手方」
@@ -688,15 +692,19 @@ REVOKE ALL ON FUNCTION org.case_record_for_handler(text, text, text, jsonb) FROM
 
 -- 一件案件在界線之前已知的 Email 與電話，去重複的文字陣列。只給伺服器比對用：前一手讀到的文字裡出現它們就拿掉，
 -- 不得回給瀏覽器（src/lib/case-custody-record/contacts.ts）。呼叫前 app.org_id 必須是資料所在的組織。
--- 聯絡資料存在下列地方：
---   案件成員        control.parties.email（org.case_members 指到的人，含已經離開的）。成員沒有電話欄位，電話只在契約上
+-- 聯絡資料存在下列地方。新增存聯絡資料的地方時，在這裡補上：
+--   案件成員        control.parties.email（org.case_members 指到的人，含已經離開的）。成員沒有電話欄位，電話只在合約上
 --   簽署人          org.signers.email：合約、案件文件、點交證明與共有人同意書的簽署任務。簽署人沒有電話欄位
---   共有人          org.consent_sign_request_contacts 的 phone、email。同意簽署要求結束時這一列就刪掉，之後查不到
---   契約            org.contracts.fields 裡鍵名含 email、phone、contact 的文字，不論在哪一層：雙方的 *Email、partyA、partyB、
+--   合約            org.contracts.fields 裡鍵名含 email、phone、contact 的文字，不論在哪一層：雙方的 *Email、partyA、partyB、
 --                   terms.*、mandatorContact、mandatary、manager、broker、附件三的 manager、contactOther、contactNote
 --   案件文件        org.documents.field_values，同一個規則。附件二與不動產說明書目前沒有這類欄位，之後加了就自動涵蓋
--- 契約與文件看界線之前的每一版，不只最後一版：換過承租人或改過電話時，標題與備註可能還寫著舊的。
--- 成員與簽署人建立後不刪、Email 不改，所以直接讀現在的列，只算界線之前建立的。新增存聯絡資料的地方時，在這裡補上。
+--   刊登詢問        org.listing_inquiries 的 phone、email：從詢問擬約的承租人
+--   代辦申請        registry.mandate_requests.proxy_owner_contact 的 phone：屋主填的，草稿存檔之後才進合約
+--   共有人          org.consent_sign_request_contacts 的 phone、email
+-- 成員、合約與文件看界線之前的每一版，不只最後一版：換過承租人或改過電話時，標題與備註可能還寫著舊的。
+-- 簽署人建立後不刪、Email 不改，所以直接讀現在的列，只算界線之前建立的。
+-- 最後三種依個資的規定會刪除，不得為了比對另外留一份。刪除之後，只有它們知道的電話與 Email 只靠第二層：
+--   詢問與申請屬於前一手自己。同意簽署要求由現在的經手方結束，結束之後前一手可能看到原本拿掉的號碼（ADR-0122 決議 4）。
 CREATE FUNCTION org.case_record_contacts(p_case_id text, p_ended_at timestamptz, p_last_version_id bigint) RETURNS jsonb
 LANGUAGE sql
 STABLE
@@ -704,9 +712,9 @@ SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
   WITH own AS (
-    SELECT v.source_table, v.row_id, coalesce(v.content -> 'fields', v.content -> 'field_values') AS fields
+    SELECT v.source_table, v.row_id, v.content, coalesce(v.content -> 'fields', v.content -> 'field_values') AS fields
       FROM org.case_record_versions v
-     WHERE v.org_id = current_setting('app.org_id', true) AND v.source_table IN ('contracts', 'documents', 'inspection_certificates')
+     WHERE v.org_id = current_setting('app.org_id', true) AND v.source_table IN ('case_members', 'contracts', 'documents', 'inspection_certificates')
        AND v.scope_id = p_case_id AND v.id <= p_last_version_id AND v.recorded_at < p_ended_at AND v.content IS NOT NULL
   ), consents AS (
     SELECT q.id FROM org.consent_sign_requests q
@@ -716,8 +724,8 @@ AS $$
   SELECT coalesce(jsonb_agg(DISTINCT x.contact), '[]'::jsonb)
     FROM (
       SELECT p.email AS contact
-        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-       WHERE m.org_id = current_setting('app.org_id', true) AND m.case_id = p_case_id AND m.created_at < p_ended_at
+        FROM own o JOIN control.parties p ON p.id = o.content ->> 'party_id'
+       WHERE o.source_table = 'case_members'
       UNION
       SELECT s.email
         FROM org.sign_tasks t JOIN org.signers s ON s.org_id = t.org_id AND s.sign_task_id = t.id
@@ -727,6 +735,16 @@ AS $$
       SELECT unnest(ARRAY[k.phone, k.email])
         FROM org.consent_sign_request_contacts k
        WHERE k.org_id = current_setting('app.org_id', true) AND k.request_id IN (SELECT c.id FROM consents c)
+      UNION
+      SELECT unnest(ARRAY[i.phone, i.email])
+        FROM org.listing_inquiries i
+       WHERE i.org_id = current_setting('app.org_id', true) AND i.created_at < p_ended_at
+         AND i.contract_id IN (SELECT o.row_id FROM own o WHERE o.source_table = 'contracts')
+      UNION
+      SELECT r.proxy_owner_contact ->> 'phone'
+        FROM registry.request_cases c JOIN registry.mandate_requests r ON r.id = c.request_id
+       WHERE c.org_id = current_setting('app.org_id', true) AND c.case_id = p_case_id
+         AND coalesce(r.proxy_contact_notice_at, r.proxy_confirmed_at) < p_ended_at
       UNION
       SELECT f.value #>> '{}'
         FROM own o CROSS JOIN LATERAL jsonb_path_query(

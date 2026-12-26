@@ -30,7 +30,7 @@ BEGIN
     FOR t IN
       SELECT c.relname AS name, substring(pg_get_triggerdef(g.oid) FROM $re$capture_case_record\('(\w+)'$re$) AS scope_column
         FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid
-       WHERE g.tgname = 'zz_capture_case_record' AND c.relnamespace = 'org'::regnamespace
+       WHERE g.tgfoid = 'org.capture_case_record()'::regprocedure AND c.relnamespace = 'org'::regnamespace
        ORDER BY 1
     LOOP
       EXECUTE format(

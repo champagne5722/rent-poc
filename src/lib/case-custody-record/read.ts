@@ -20,7 +20,7 @@ const objectOf = (v: unknown): Row => (typeof v === 'object' && v !== null && !A
 const sum = (rows: Row[], amount: (r: Row) => number) => rows.reduce((total, r) => total + amount(r), 0);
 
 export async function listHandedOverCases(tx: OrgTx): Promise<HandedOverCaseSummary[]> {
-  const { rows } = await tx.query<{ case_id: string; title: string; case_kind: string; state: string; started_at: Date; ended_at: Date; contacts?: unknown[] }>(
+  const { rows } = await tx.query<{ case_id: string; title: string; case_kind: string; state: string; started_at: Date; ended_at: Date; contacts: unknown[] }>(
     'SELECT case_id, title, case_kind, state, started_at, ended_at, contacts FROM org.handed_over_cases()',
   );
   return rows.map((r) =>
@@ -33,7 +33,7 @@ export async function listHandedOverCases(tx: OrgTx): Promise<HandedOverCaseSumm
         startedAt: r.started_at.toISOString(),
         endedAt: r.ended_at.toISOString(),
       },
-      knownContacts(r.contacts ?? []),
+      knownContacts(r.contacts),
     ),
   );
 }
@@ -46,9 +46,9 @@ interface LoadedRecord {
 }
 
 async function loadRecord(tx: OrgTx, caseId: string): Promise<LoadedRecord | null> {
-  const { rows } = await tx.query<{ record: (Omit<LoadedRecord, 'known'> & { contacts?: unknown[] }) | null }>('SELECT org.handled_case_record($1) AS record', [caseId]);
+  const { rows } = await tx.query<{ record: (Omit<LoadedRecord, 'known'> & { contacts: unknown[] }) | null }>('SELECT org.handled_case_record($1) AS record', [caseId]);
   const { record } = rows[0];
-  return record && { startedAt: record.startedAt, endedAt: record.endedAt, tables: record.tables, known: knownContacts(record.contacts ?? []) };
+  return record && { startedAt: record.startedAt, endedAt: record.endedAt, tables: record.tables, known: knownContacts(record.contacts) };
 }
 
 /** 一件案件在迄日那一刻的紀錄。今天還在經手、從來沒有經手、案件不存在都回 null，分不出差別。 */

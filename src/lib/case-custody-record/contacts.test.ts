@@ -49,8 +49,8 @@ describe('編號原樣回傳', () => {
     const tx = {
       kind: 'org',
       query: async (sql: string, params?: unknown[]) => {
-        if (sql.includes('handed_over_cases')) return { rows: [{ case_id: id.case, title: '松仁路 0912345678', case_kind: 'lease', state: 'active', started_at: new Date(at), ended_at: new Date(at) }] };
-        return { rows: [{ record: params?.[0] === id.case ? { startedAt: at, endedAt: at, tables } : null }] };
+        if (sql.includes('handed_over_cases')) return { rows: [{ case_id: id.case, title: '松仁路 0912345678', case_kind: 'lease', state: 'active', started_at: new Date(at), ended_at: new Date(at), contacts: [] }] };
+        return { rows: [{ record: params?.[0] === id.case ? { startedAt: at, endedAt: at, contacts: [], tables } : null }] };
       },
     } as unknown as OrgTx;
 
@@ -112,6 +112,19 @@ describe('案件已知的聯絡資料', () => {
   it('一格裡寫了兩支電話、分機或說明文字：每一支都認得，說明裡的時間不當成電話', () => {
     const known = ['0912-345-678 / 02-2345-6789 轉 12，週一到週五 09:00-18:00，或 wang.repair@example.com'];
     expect(clean(known, 'x0912、345、678x，x02、2345、6789x，wang repair example com，09:00-18:00')).toBe('xx，xx，，09:00-18:00');
+  });
+
+  it('一格裡兩支電話只隔空白，其中有沒寫區碼的市話：每一支都認得', () => {
+    expect(clean(['0912345678 2345-6789'], 'x0912、345、678x，x2345、6789x')).toBe('xx，xx');
+    expect(clean(['2345-6789 8765-4321'], 'x2345、6789x，x8765、4321x')).toBe('xx，xx');
+    expect(clean(['２３４５\u2212６７８９'], 'x2345、6789x')).toBe('xx');
+  });
+
+  it('聯絡備註裡的日期與時間不當成電話', () => {
+    const known = ['114-01-05 09:00 起', '2026-01-05 09:00 起', '2026/1/5 0900 起', '20260105 0900 起', '114.01.05-114.12.31 請打 0912-345-678'];
+    const text = '114-01-05 09:30 點交，2026-01-05 09:45，2026/1/5 0900，20260105 0900，114.01.05-114.12.31';
+    expect(clean(known, text)).toBe(text);
+    expect(clean(known, '0912、345、678')).toBe('');
   });
 
   it('沒有值、不是文字的值略過；時間欄位與編號欄位不動', () => {

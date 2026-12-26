@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { insertCaseEvent } from '../case-store';
+import { insertCaseEvent, insertCaseMember } from '../case-store';
 import { handOver } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
 import { newUlid } from '../pg/ulid';
@@ -65,6 +65,28 @@ export function describeRecordBackfill(label: string, open: () => Promise<Custod
       const record = await withTx({ kind: 'org', orgId: orgA }, (tx) => getHandedOverCase(tx, caseA));
       expect(record).toMatchObject({ title: '舊案件', deposit: { balance: 500 } });
       expect(record!.events.map((e) => e.note)).toEqual(['上線前']);
+    });
+
+    it('上線前就有的案件成員也補一版：換手之後改派，前一手讀到的備註照樣不含原本那一位的 Email', async () => {
+      const { orgA, orgB, asOwner, withTx } = env;
+      const [caseId, member] = [newUlid(), newUlid()];
+      const toggle = (action: 'DISABLE' | 'ENABLE') => asOwner((query) => query(`ALTER TABLE org.case_members ${action} TRIGGER zz_capture_case_contacts`));
+      await asOwner((query) => query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'old.member@example.com', 'x')`, [member]));
+      await toggle('DISABLE');
+      await withTx({ kind: 'org', orgId: orgA }, async (tx) => {
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '舊案件')`, [caseId, orgA]);
+        await insertCaseMember(tx, caseId, { partyId: member, relation: 'lessee' }, new Date());
+        await insertCaseEvent(tx, caseId, { event: buildCaseEvent('member_added', new Date(), { note: '找 old、member_example.com' }), actorPartyId: null });
+      });
+      await toggle('ENABLE');
+      await env.execAsOwner(backfill);
+      await asOwner((query) => handOver(query, { orgId: orgA, caseId, to: orgB }));
+      await asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [orgA]);
+        await query(`DELETE FROM org.case_members WHERE case_id = $1`, [caseId]);
+      });
+      const record = await withTx({ kind: 'org', orgId: orgA }, (tx) => getHandedOverCase(tx, caseId));
+      expect(record!.events.map((e) => e.note)).toEqual(['找']);
     });
   });
 }

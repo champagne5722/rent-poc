@@ -11,6 +11,7 @@ import { removeDraftPhoto } from '../inspection-records';
 import { attachLayoutDiagram, deleteDraftReleasingDiagram, detachLayoutDiagram, findLayoutDiagram, releaseLayoutDiagram } from '../lease-premises/layout-diagram';
 import { confirmReceipt, listReceipts } from '../ledger/receipts';
 import { deactivatePaymentAccount, getPaymentAccount, listPaymentAccounts, registerPaymentAccount, updatePaymentAccount } from '../payment-accounts';
+import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { seedInspectionCertificate } from '../pg/rls-cases/inspection-certificate';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -439,6 +440,60 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       expect(await read()).toEqual(before);
       expect((before[0] as { events: Array<{ note: string }> }).events.map((e) => e.note)).toEqual(['打 或 0955、666、777']);
       expectNoKnownContact(before);
+    });
+
+    it('換手之後改派席位成員（刪掉再寫）：前一手讀到的清單與紀錄不變，原本那一位的 Email 照樣拿掉', async () => {
+      const { caseId } = await caseWithContacts('松仁路 co、lessee_example.org', (tx, id) => addEvent(tx, id, '經紀人 co、lessee_example.org').then(() => {}));
+      await giveTo(env.orgB, caseId);
+      const read = async () => [await recordOf(env.orgA, caseId), (await inOrg(env.orgA, listHandedOverCases)).filter((c) => c.caseId === caseId)];
+      const before = await read();
+      await env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        const { rows } = await query<{ id: string }>(`DELETE FROM org.case_members WHERE case_id = $1 AND relation = 'co_lessee' RETURNING id`, [caseId]);
+        expect(rows).toHaveLength(1);
+      });
+      expect(await read()).toEqual(before);
+      expectNoKnownContact(before);
+    });
+
+    it('刊登詢問的承租人、代辦申請的屋主：合約草稿還沒存到電話時，同樣拿掉；換手之後才填的不算', async () => {
+      const write = async (note: string) => {
+        const caseId = await newCase();
+        const contractId = newUlid();
+        await inOrg(env.orgA, async (tx) => {
+          await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, env.orgA, caseId]);
+          await addEvent(tx, caseId, note);
+        });
+        return { caseId, contractId };
+      };
+      const inquired = await write('小林 0912、345、678，lin_example.com');
+      await inOrg(env.orgA, async (tx) => {
+        const inquiryId = await ORG_TABLE_CASES['org.listing_inquiries'].seed(tx, env.orgA);
+        await tx.query(`UPDATE org.listing_inquiries SET contract_id = $2, status = 'drafted' WHERE id = $1`, [inquiryId, inquired.contractId]);
+      });
+      const [proxied, later] = [await write('屋主 0977、888、999'), await write('屋主 0977、888、999')];
+      const entityId = newUlid();
+      const request = (caseId: string, confirmedAt: string) =>
+        env.asOwner(async (query) => {
+          const requestId = newUlid();
+          await query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '12345678', '測試管理公司', 'company', $2) ON CONFLICT DO NOTHING`, [entityId, env.orgA]);
+          await query(
+            `INSERT INTO registry.mandate_requests (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, created_at, link_expires_at, owner_org_id, claimed_at,
+                proxy_owner, proxy_confirmed_at, proxy_notice_version, proxy_statement_version, proxy_ua_sha256, proxy_owner_contact)
+             VALUES ($1, 'management', $2, $3, $4, md5($1) || md5($1), now() - interval '1 day', now() + interval '1 day', $5, now(),
+                     '{"name":"x"}', ${confirmedAt}, 'v1', 'v1', md5($1) || md5($1),
+                     '{"registeredAddress":"x","mailingAddress":"x","phone":"0977-888-999"}')`,
+            [requestId, env.orgA, entityId, party, env.orgB],
+          );
+          await query(`INSERT INTO registry.request_cases (case_id, request_id, org_id, rental_unit_id, case_kind, state) SELECT $1, $2, $3, u.id, 'management', 'draft' FROM registry.rental_units u LIMIT 1`, [caseId, requestId, env.orgA]);
+        });
+      await request(proxied.caseId, `now() - interval '1 hour'`);
+      for (const { caseId } of [inquired, proxied, later]) await giveTo(env.orgB, caseId);
+      await request(later.caseId, 'clock_timestamp()');
+      const notes = async (caseId: string) => (await recordOf(env.orgA, caseId))!.events.map((e) => e.note);
+      expect(await notes(inquired.caseId)).toEqual(['小林 ，']);
+      expect(await notes(proxied.caseId)).toEqual(['屋主']);
+      expect(await notes(later.caseId)).toEqual(['屋主 0977、888、999']);
     });
 
     it('檔名裡的聯絡資料拿掉，副檔名留著；整個檔名都是聯絡資料時用種類當檔名', async () => {

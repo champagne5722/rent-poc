@@ -10,7 +10,7 @@ export const NOT_CLOSED: Record<string, string> = {
   case_custodies: '經手紀錄本身。app_rw 沒有權限，只經定義者函式讀',
   case_record_versions: '前一手的紀錄從這裡讀。app_rw 沒有權限，只經 org.handled_case_record 讀，到迄日為止',
   consent_records: '使用者對告知事項的同意，屬於登錄的組織。關聯對象只有委託管理申請，不指到案件',
-  consent_sign_request_contacts: '共有人的聯絡資料。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手',
+  consent_sign_request_contacts: '共有人的聯絡資料。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手。讀前一手的紀錄時只在伺服器用來比對（org.case_record_contacts）',
   consent_sign_requests: '共有人同意的簽署要求。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手',
   equipment_vocabulary: '組織自己的設備詞彙，只從組織自己的設定頁寫，案件不寫它',
   listing_inquiries: '組織自己的刊登收到的詢問。擬約時記下的合約編號之後不變，經手方改合約不寫回來',
@@ -31,7 +31,8 @@ export const NOT_CLOSED: Record<string, string> = {
 /** 關上了、但前一手的紀錄裡不放的表。 */
 export const NOT_RECORDED: Record<string, string> = {
   case_links: '案件之間的關係，不是經手期間做的事',
-  case_members: '含承租人與屋主的身分連結，迄日起不給前一手。Email 只在伺服器用來比對並拿掉文字裡的聯絡資料（org.case_record_contacts）',
+  case_members:
+    '含承租人與屋主的身分連結，迄日起不給前一手。版本另外留（zz_capture_case_contacts），Email 只在伺服器用來比對並拿掉文字裡的聯絡資料（org.case_record_contacts）',
   case_remitter_ids: '匯款帳號末碼，迄日起不給前一手',
   case_renewals: '續約與來源案件的連結，不是經手期間做的事',
   co_owner_consents: '含其他共有人的姓名與簽名，迄日起不給前一手',

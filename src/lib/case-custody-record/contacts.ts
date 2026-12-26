@@ -2,22 +2,24 @@
 // 送簽的歷程會寫收件人的 Email，使用者自己打的原因、備註、標題與檔名也可能寫進聯絡資料。
 // 已寫入的內容不改，只影響前一手讀到的。分兩層：
 //
-// 第一層，這件案件已知的聯絡資料（knownContacts）：案件成員、簽署人與契約上的 Email 與電話，來源在 org.case_record_contacts（0532）列出。
+// 第一層，這件案件已知的聯絡資料（knownContacts）：案件成員、簽署人與合約上的 Email 與電話，來源在 org.case_record_contacts（0532）列出。
 //   只比字母與數字：不看前後接什麼、用什麼分隔，全形半形與大小寫視為相同。電話不看國碼 886 與開頭的 0，02 與 04 的 8 碼市話沒寫區碼也認得。
 //   不拿來比對的（避免誤刪）：少於 8 碼的電話（不含國碼與開頭的 0）、少於 8 個英數字的 Email、寫成 8 碼時像西元日期的市話。它們只靠第二層。
-//   認不出來的：用國字寫的號碼、中間夾著字母或中文的寫法、沒有區碼的 7 碼以下市話。
+//   認不出來的：用國字寫的號碼、中間夾著字母或中文的寫法、沒有區碼的 7 碼以下市話、一格裡幾支沒有區碼的電話中間沒有標點又各自用空白分段。
 //   夾在別的長數字或編號文字裡的同一串數字也會拿掉。
 // 第二層，其他人的聯絡資料，照號碼的樣子猜，盡力而為：
 //   電話照台灣號碼的分段比對，不是看到一串數字就拿掉，日期、金額與電號才留得住。
 //   認不出來的：沒有區碼的市話、用國字寫的號碼、分隔超過 3 個字或用頓號這類標點、前後緊接別的數字、「1/02 2345 6789」這種像月日又用空白分隔的市話。
-//   分不出來而拿掉的：和電話同樣開頭、同樣碼數的帳號或序號，例如日期後面用「-」接 7 碼數字（2026-01-05-1250000）。
+//   分不出來而拿掉的：和電話同樣開頭、同樣碼數的帳號或序號，例如日期後面用空白以外的分隔接 7 或 8 碼數字
+//   （2026-01-05-1250000、2026-01-05_12345678、114-01-05 / 1250000 元）。
 //
 // 編號不是文字，一律原樣回傳：照欄位名稱判斷（id、…Id、…Ids 與分錄的 account），不看值長什麼樣，值像電話也不動。
 // 新的編號欄位照這個方式命名就不會被改；其他名稱的字串都當成文字。
 
 const D = '[0-9０-９]';
 const SPACE = ' \\t\\u00a0\\u2000-\\u200b\\u202f\\u3000';
-const MARK = '\\-－\\u2010-\\u2015\\u2212.．/()（）_＿';
+const DASH = '\\-－\\u2010-\\u2015\\u2212.．()（）_＿';
+const MARK = `${DASH}/`;
 /** 號碼中間的分隔，例如「-」「 - 」「) 」。 */
 const S = `[${SPACE}${MARK}]{0,3}`;
 const d = (min: number, max = min) => `${D}{${min},${max}}`;
@@ -52,11 +54,13 @@ const LOCAL = /[\w.!#$%&'*+/=?^{|}~`-]/;
  * 英數字的 Email 先比對，前後緊接的中文才留得住；其餘的（例如含中文）分不出前後的中文，一起拿掉。
  * 含中文的網域不得以數字開頭：「單價@1200元.含稅」不是 Email。
  */
+const ASCII_DOMAIN = '(?:[A-Za-z0-9-]+[.．])+[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?';
+const NOT_IN_EMAIL = '\\s@＠,;:()<>，。、；：（）「」';
 const EMAIL_FORMS = [
-  { local: LOCAL, domain: /(?:[A-Za-z0-9-]+[.．])+[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?/y },
+  { local: LOCAL, domain: new RegExp(ASCII_DOMAIN, 'y') },
   {
-    local: /[^\s@＠,;:()<>，。、；：（）「」]/,
-    domain: /(?:[A-Za-z0-9-]+[.．])+[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?|(?![\d０-９])[^\s@＠,;:()<>，。、；：（）「」]+[.．][^\s\d@＠,;:()<>，。、；：（）「」][^\s@＠,;:()<>，。、；：（）「」]*/y,
+    local: new RegExp(`[^${NOT_IN_EMAIL}]`),
+    domain: new RegExp(`${ASCII_DOMAIN}|(?!${D})[^${NOT_IN_EMAIL}]+[.．][^\\d${NOT_IN_EMAIL}][^${NOT_IN_EMAIL}]*`, 'y'),
   },
 ];
 /** IMG_1234@2x.png 這種圖檔倍率，不是 Email。 */
@@ -109,15 +113,19 @@ const squash = (text: string): string => Array.from(text, lettersOf).join('');
 export type KnownContacts = ReadonlyMap<string, readonly string[]>;
 const NONE: KnownContacts = new Map();
 const MIN_LENGTH = 8;
+const MAX_LENGTH = 13;
 
 const LIKE_DATE = /^(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
-/** 一格裡的一段數字，中間只有電話會用的分隔。 */
-const DIGIT_RUN = new RegExp(`${D}(?:[${SPACE}\\-－\\u2010-\\u2015.()（）_]*${D})+`, 'g');
+/** 一格裡的一段數字，中間只有電話會用的分隔。斜線隔開的當成兩支。 */
+const DIGIT_RUN = new RegExp(`${D}(?:[${SPACE}${DASH}]*${D})+`, 'g');
+/** 聯絡備註裡的日期（114-01-05、2026/1/5、20260105）。後面用同一個分隔再接數字時可能是電話，不算。 */
+const DATE_IN_CONTACT =
+  /(?<!\d)(?:\d{2,4}([-/.])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])(?!\d|\1\d)|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d))/g;
 
 /** 一支電話比對用的樣子：去掉國碼與開頭的 0；8 碼的市話另加沒寫區碼的。 */
 function phoneKeys(written: string): string[] {
   const number = squash(written).replace(/^(?:00)?886(?=0?[1-9]\d{7})/, '').replace(/^0+/, '');
-  if (number.length > 13) return [];
+  if (number.length > MAX_LENGTH) return [];
   return [number, ...(/^[24]\d{8}$/.test(number) ? [number.slice(1)] : [])].filter((key) => !LIKE_DATE.test(key));
 }
 
@@ -126,11 +134,14 @@ export function knownContacts(values: readonly unknown[]): KnownContacts {
   const keys = values.flatMap((value) => {
     if (typeof value !== 'string') return [];
     const { emails, rest } = splitEmails(value);
+    // 認得出樣子的先拿走，日期再拿走，剩下的數字才照長度收
+    const others = rest.replace(PHONE, '\n').normalize('NFKC').replace(DATE_IN_CONTACT, '\n');
     return [
       ...emails.map(squash),
       ...(/^\s*[^@\s]+@[^@\s]+\s*$/.test(value) ? [squash(value)] : []),
       ...Array.from(rest.matchAll(PHONE), (m) => m[1]).flatMap(phoneKeys),
-      ...Array.from(rest.matchAll(DIGIT_RUN), (m) => m[0]).flatMap(phoneKeys),
+      // 太長的是幾支只隔空白的電話
+      ...Array.from(others.matchAll(DIGIT_RUN), ([run]) => (squash(run).length > MAX_LENGTH ? run.split(/\s+/) : [run])).flat().flatMap(phoneKeys),
     ];
   });
   const known = new Map<string, string[]>();
