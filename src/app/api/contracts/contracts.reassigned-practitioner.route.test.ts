@@ -16,7 +16,7 @@ import { POST } from './route';
 import { checkSend } from './send-check-test-kit';
 
 // 委託管理與委託租賃契約改派執業人員之後，契約上那一位的資料（#1665）。規則和包租、轉租相同（contracts.lease-family-parties.route.test.ts，#1317、#1492）。
-// 接縫是 route。連線是 PGlite 的 app_rw，RLS 生效。姓名、地址、電話都是假的。已送簽的契約在 contracts.management-flow.route.test.ts。
+// 接縫是 route。連線是 PGlite 的 app_rw，RLS 生效。姓名、地址、電話都是假的。已送簽的契約在 contracts.management-flow.route.test.ts 與 brokered-lease.route.test.ts。
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -103,7 +103,11 @@ async function seatNames(id: string): Promise<string[]> {
   return Object.values(printed as Record<string, { name: string }>).map((p) => p.name);
 }
 
-/** 把草稿存著的執業人員換回前一位：席位已經改派，這一份草稿還沒重新帶入（同案件的另一份草稿、從舊合約複製的草稿，與 #1665 之前改派的草稿）。 */
+/**
+ * 直接改草稿存著的執業人員，代表席位已經改派、這一份草稿沒有跟著換的情況。
+ * 整組都是前一位：同案件的另一份草稿、從舊合約複製的草稿；委託管理還有 #1665 之前改派的草稿。
+ * 委託租賃在 #1665 之前改派的草稿不同，見最後一段測試。
+ */
 async function storeOutdated(id: string, key: string, person: Json): Promise<void> {
   await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
     const contract = (await loadContract(tx, id))!;
@@ -193,7 +197,7 @@ describe.each(['management', 'letting_mandate'] as const)('%s：改派執業人�
     for (const value of Object.values(typed)) expect(text).not.toContain(value);
   });
 
-  it('草稿存著的還是前一位：讀取與預覽都是席位上的人；照讀到的內容填新的聯絡資料，存得進去；舊分頁的不採用', async () => {
+  it('草稿存著的整組都是前一位（同案件的另一份草稿、從舊合約複製的草稿）：讀取與預覽都是席位上的人；照讀到的內容填新的聯絡資料，存得進去；舊分頁的不採用', async () => {
     const id = await draft(kind);
     await assign(id, first);
     await save(id, { [key]: typed });
@@ -250,5 +254,34 @@ describe('委託管理：改派之後的送簽前檢查與條文', () => {
     expect(await pdfText(id)).toContain(
       `租賃住宅管理人員之姓名：${second.name}，證書字號：${second.certificateNo}，通訊地址：新的人的地址，聯絡電話：0966-000-666，電子郵件信箱：${platform.email}`,
     );
+  });
+});
+
+describe('委託租賃：#1665 之前改派的草稿', () => {
+  // 那時改派會換姓名與證書字號，留下前一位的電話與地址。證書字號和席位上的人相同，程式分不出電話是誰填的，所以保留，要人工核對
+  it('存著新的人的證書字號與前一位的聯絡資料：讀取、預覽與存檔都保留，交付日不清空，送簽前檢查不列', async () => {
+    const { first, second, typed } = CASES.letting_mandate;
+    const id = await draft('letting_mandate');
+    await assign(id, first);
+    await assign(id, second.name);
+    const mixed = { ...(await fieldsOf(id)).broker, ...typed };
+    expect(mixed).toEqual({ ...second, ...typed });
+    await storeOutdated(id, 'broker', mixed);
+
+    expect((await fieldsOf(id)).broker).toEqual(mixed);
+    const text = await pdfText(id);
+    for (const value of Object.values(typed)) expect(text).toContain(value);
+    expect(await save(id, { termStart: '2027-01-01' })).not.toHaveProperty('manager_contact_ignored');
+    expect((await fieldsOf(id)).broker).toEqual(mixed);
+    await assign(id, second.name);
+    expect((await fieldsOf(id)).broker).toEqual(mixed);
+
+    await deliverDraft(id);
+    const asSent = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => contractAsSent(tx, (await loadContract(tx, id))!));
+    expect(asSent.review_delivered_on).toBe(DELIVERED_LONG_AGO);
+    expect(asSent.fields).toMatchObject({ broker: mixed });
+    const { reasons } = await checkSend(id);
+    expect(reasons.length).toBeGreaterThan(0);
+    expect(reasons.filter((r) => `${r.field ?? ''}${r.message}`.includes('經紀人'))).toEqual([]);
   });
 });
