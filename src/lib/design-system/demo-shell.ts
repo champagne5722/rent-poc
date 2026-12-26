@@ -1,18 +1,11 @@
-import type { ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
-import type { ShellTemplateProps } from '@/components/reui/templates/ShellTemplate';
+import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';
 import { adminMenuFor } from '@/lib/nav';
-import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { NAV_GROUP_LABEL, NAV_LABEL } from '@/lib/nav/labels';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { DemoState } from './demo-state';
 
 // 應用組合「外框」的示範資料（#1132）：租賃管理業者開一件案件的樣子。選單取自後台真正的選單（adminMenuFor），不另抄一份。
-// 固定的示範內容，不讀資料庫。外觀在 ShellTemplate 與 ShellPreview。
-
-export const SHELL_COMPOSITION_HREF = `${DESIGN_SYSTEM_HREF}/compositions/shell`;
-
-/** 應用組合各頁的頁首：設計系統 › 應用組合 › 這一頁。 */
-export const COMPOSITION_CRUMB = { label: NAV_LABEL.designSystem, href: DESIGN_SYSTEM_HREF, trail: [{ label: '應用組合', href: `${DESIGN_SYSTEM_HREF}#single-compositions` }] };
+// 固定的示範內容，不讀資料庫。外觀在 DashboardShellTemplate。
 
 const STATE_TEXT: Record<DemoState, string> = {
   loading: '案件載入中',
@@ -20,12 +13,10 @@ const STATE_TEXT: Record<DemoState, string> = {
   empty: '這件案件還沒有合約。建立合約後，租金與租期會寫進案件。',
 };
 
-export function demoShellView(state?: DemoState): ShellTemplateProps {
-  const preview = (id: string, title: string, collapsed: boolean): ShellPreviewData => ({
-    id,
-    title,
-    description: state ? `${title}時的外框：側欄、頁首、內容區與右欄。${STATE_TEXT[state]}` : `${title}時的外框：側欄、頁首、內容區與右欄。`,
-    collapsed,
+/** 示範的標題與外框內容。 */
+export function demoShellView(state?: DemoState): { title: string; data: ShellPreviewData } {
+  const data: ShellPreviewData = {
+    description: state ? `外框的示範：側欄、頁首、內容區與右欄。${STATE_TEXT[state]}` : '外框的示範：側欄、頁首、內容區與右欄。',
     org: '安心租賃管理',
     menu: adminMenuFor('practice'),
     settingsLabel: NAV_GROUP_LABEL.settings,
@@ -56,6 +47,6 @@ export function demoShellView(state?: DemoState): ShellTemplateProps {
     state,
     stateText: state && STATE_TEXT[state],
     user: { name: '陳建宏', org: '安心租賃管理' },
-  });
-  return { title: '外框', crumb: COMPOSITION_CRUMB, previews: [preview('expanded', '側欄展開', false), preview('collapsed', '側欄收合', true)] };
+  };
+  return { title: '外框', data };
 }

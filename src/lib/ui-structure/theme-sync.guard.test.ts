@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
-import { REUI_THEME_FILE } from './reui-theme';
 import { LEGACY_THEME_DATA_FILE, DESIGN_THEME_COLOR_MAP, THEME_FILE } from './theme-file';
 import { DESIGN_SYNC_COMMAND, DESIGN_THEME_FILES, PROSE_HEX_ALLOWED, designSyncProblems, withGeneratedDesign } from './design-sync';
 
@@ -11,14 +10,13 @@ import { DESIGN_SYNC_COMMAND, DESIGN_THEME_FILES, PROSE_HEX_ALLOWED, designSyncP
 const design = readRepoFile(LEGACY_THEME_DATA_FILE);
 const themes = DESIGN_THEME_FILES.map((file) => readRepoFile(file));
 const linear = readRepoFile(THEME_FILE);
-const reui = readRepoFile(REUI_THEME_FILE);
 
 describe('G13 legacy-antd-theme.yaml 與主題檔的值一致', () => {
   it('legacy-antd-theme.yaml 與產生結果沒有差異', () => {
     expect(designSyncProblems(design, themes), `失敗時執行 ${DESIGN_SYNC_COMMAND}`).toEqual([]);
   });
 
-  it('現行主題是 theme-linear.css（使用者還沒確認 ReUI 版）', () => {
+  it('舊頁的主題只有 theme-linear.css', () => {
     expect([...DESIGN_THEME_FILES]).toEqual([THEME_FILE]);
   });
 
@@ -87,14 +85,6 @@ describe('G13 legacy-antd-theme.yaml 與主題檔的值一致', () => {
       const hex = (outside.replace(/# design-sync:begin[\s\S]*?# design-sync:end [a-z.-]+\n/g, '').match(/#[0-9a-fA-F]{6}\b/g) ?? []);
       expect(hex).toContain('#abcdef');
       expect(designSyncProblems(outside, themes).some((p) => p.includes('#abcdef'))).toBe(true);
-    });
-
-    it('現行主題指到 theme-reui.css 時，產生的內容會變（不寫檔）', () => {
-      const generated = withGeneratedDesign(design, [linear, reui]);
-      expect(generated).not.toBe(design);
-      expect(generated).toContain('  lg: 10px');
-      expect(generated).toContain('  ink: "#1d1d1f"');
-      expect(designSyncProblems(design, [linear, reui]).length).toBeGreaterThan(0);
     });
   });
 });

@@ -18,7 +18,7 @@
 /** @typedef {{ route: string, page: string, mains: readonly string[], template: Template, status: 'migrated' | 'pending', kind: string, reason?: string }} RouteEntry */
 
 /** 版型對應到主元件裡必須出現的標籤。 */
-export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', single: 'SingleTemplate', shell: 'ShellTemplate', prototype: 'PrototypeTemplate', 'official-list': 'DashboardListTemplate', 'official-detail': 'DashboardDetailTemplate' };
+export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', single: 'SingleTemplate', shell: 'DashboardShellTemplate', prototype: 'PrototypeTemplate', 'official-list': 'DashboardListTemplate', 'official-detail': 'DashboardDetailTemplate' };
 
 const NO_SHELL_PUBLIC = '公開連結頁或登入頁，沒有左側選單（#1128 範圍外）';
 const REDIRECT = '只導向其他網址，沒有畫面';
@@ -63,7 +63,7 @@ export const ROUTE_REGISTRY = [
   { route: '/requests/new', page: 'src/app/requests/new/page.tsx', mains: ['src/components/mandate-requests/RequestNewPage.tsx'], template: 'info', status: 'pending', kind: '引導式建立' },
   { route: '/requests/proxy/[id]', page: 'src/app/requests/proxy/[id]/page.tsx', mains: ['src/components/proxy-requests/ProxyRequestDetail.tsx'], template: 'info', status: 'pending', kind: '詳情' },
   { route: '/requests/proxy/new', page: 'src/app/requests/proxy/new/page.tsx', mains: ['src/components/proxy-requests/ProxyRequestNewPage.tsx'], template: 'info', status: 'pending', kind: '引導式建立' },
-  // 設計系統展示站（#1132）：只開給平台營運者。版型示範頁用固定的示範資料
+  // 設計系統展示站（#1132）：只開給平台營運者。tokens 是品牌色的設定頁，舊後台頁刪完時一起刪（ADR-0121）
   { route: '/settings/design-system', page: 'src/app/settings/design-system/page.tsx', mains: ['src/components/design-system-settings/DesignSystemOverview.tsx'], template: 'official-list', status: 'migrated', kind: '列表' },
   {
     route: '/settings/design-system/tokens',
@@ -73,20 +73,9 @@ export const ROUTE_REGISTRY = [
     status: 'migrated',
     kind: '設定',
   },
-  {
-    route: '/settings/design-system/components/[id]',
-    page: 'src/app/settings/design-system/components/[id]/page.tsx',
-    mains: ['src/components/design-system-settings/DesignSystemComponent.tsx'],
-    template: 'single',
-    status: 'migrated',
-    kind: '總覽',
-  },
-  { route: '/settings/design-system/templates/single', page: 'src/app/settings/design-system/templates/single/page.tsx', mains: ['src/components/design-system-settings/DemoSingle.tsx'], template: 'single', status: 'migrated', kind: '設定' },
-  { route: '/settings/design-system/templates/list', page: 'src/app/settings/design-system/templates/list/page.tsx', mains: ['src/components/design-system-settings/DemoList.tsx'], template: 'list', status: 'migrated', kind: '列表' },
-  { route: '/settings/design-system/templates/info', page: 'src/app/settings/design-system/templates/info/page.tsx', mains: ['src/components/design-system-settings/DemoInfo.tsx'], template: 'info', status: 'migrated', kind: '詳情' },
-  // 應用組合：用現有四層組成的完整示範頁
+  // 應用組合：用官方外觀的元件與版型組成的完整示範頁，固定的示範資料
   { route: '/settings/design-system/compositions/shell', page: 'src/app/settings/design-system/compositions/shell/page.tsx', mains: ['src/components/design-system-settings/ShellComposition.tsx'], template: 'shell', status: 'migrated', kind: '總覽' },
-  { route: '/settings/design-system/compositions/list', page: 'src/app/settings/design-system/compositions/list/page.tsx', mains: ['src/components/design-system-settings/ListComposition.tsx'], template: 'list', status: 'migrated', kind: '列表' },
+  { route: '/settings/design-system/compositions/list', page: 'src/app/settings/design-system/compositions/list/page.tsx', mains: ['src/components/design-system-settings/ListComposition.tsx'], template: 'official-list', status: 'migrated', kind: '列表' },
   // 原型：給使用者確認畫面與操作，假資料，確認後才串接
   { route: '/settings/design-system/prototypes/cases', page: 'src/app/settings/design-system/prototypes/cases/page.tsx', mains: ['src/components/design-system-settings/CasesPrototype.tsx'], template: 'prototype', status: 'migrated', kind: '列表' },
   { route: '/settings/design-system/prototypes/cases/[id]', page: 'src/app/settings/design-system/prototypes/cases/[id]/page.tsx', mains: ['src/components/design-system-settings/CasesPrototype.tsx'], template: 'prototype', status: 'migrated', kind: '詳情' },

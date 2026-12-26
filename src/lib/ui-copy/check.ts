@@ -3,7 +3,8 @@
 // 不匯入 typescript，所以 e2e（e2e/flows/design-system-copy.e2e.ts）也能用。掃原始碼的部分在 source-copy.ts。
 // 用法在 registry.guard.test.ts 與 banned.guard.test.ts；要檢查的路由取自路由登記表，渲染設定在 pages.ts。
 
-import { CATALOG } from '../design-system/catalog';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import banned from './banned.json';
 import registry from './terms.json';
 
@@ -147,12 +148,16 @@ export interface BannedHit {
 
 const BANNED_PATTERNS = banned.patterns.map((p) => ({ ...p, re: new RegExp(p.regex) }));
 
-/** 元件的程式名（單一英文字的，例如 Button、Card；ListRow 這類由 code-name 擋）。畫面上寫中文名稱，程式名是程式用語。名稱取自展示站清單。 */
-const COMPONENT_NAMES = [...new Set(CATALOG.map((e) => e.name).filter((n) => /^[A-Z][a-z]+$/.test(n)))];
+/** 元件的程式名（單一英文字的，例如 Button、Card；ListRow 這類由 code-name 擋）。畫面上寫中文名稱，程式名是程式用語。名稱取自兩組 shadcn/ui 元件的檔名。 */
+const COMPONENT_NAMES = [
+  ...new Set(
+    ['src/components/reui/ui', 'src/components/reui/official/ui'].flatMap((dir) => readdirSync(join(process.cwd(), dir))).flatMap((file) => /^([a-z]+)\.tsx$/.exec(file)?.[1] ?? []),
+  ),
+].map((name) => name[0].toUpperCase() + name.slice(1));
 const COMPONENT_NAME_RULE = {
   rule: 'component-name',
   reason: '元件的程式名是程式用語，畫面上寫它的中文名稱。',
-  rewrite: '改寫元件的中文名稱（展示站清單 catalog.ts 的 label）。',
+  rewrite: '改寫元件的中文名稱，例如 Button 寫「按鈕」。',
   re: new RegExp(`(?<![A-Za-z])(?:${COMPONENT_NAMES.join('|')})(?![A-Za-z])`),
 };
 

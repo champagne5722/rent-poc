@@ -7,7 +7,7 @@ import type { AppSidebarData } from '@/components/reui/blocks/sidebar-07/app-sid
 import { EMPTY_SIDEBAR, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
 import type { AccountActions } from '@/components/reui/blocks/sidebar-07/nav-user';
 import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
-import type { ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
+import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';
 import { Alert, AlertDescription } from '@/components/reui/official/ui/alert';
 import {
   AlertDialog,

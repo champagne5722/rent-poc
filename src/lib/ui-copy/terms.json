@@ -1651,47 +1651,12 @@
       }
     },
     {
-      "text": "尺寸主題",
+      "text": "收合或展開側欄",
       "kind": "aria",
       "source": {
         "type": "code",
-        "file": "src/components/reui/templates/ThemeSwitch.tsx",
-        "symbol": "尺寸主題"
-      }
-    },
-    {
-      "text": "Linear 尺寸",
-      "kind": "action",
-      "source": {
-        "type": "code",
-        "file": "src/components/reui/templates/ThemeSwitch.tsx",
-        "symbol": "Linear 尺寸"
-      }
-    },
-    {
-      "text": "ReUI 預設",
-      "kind": "action",
-      "source": {
-        "type": "code",
-        "file": "src/components/reui/templates/ThemeSwitch.tsx",
-        "symbol": "ReUI 預設"
-      }
-    },
-    {
-      "text": "完成 {n}/{n}",
-      "kind": "aria",
-      "source": {
-        "type": "code",
-        "file": "src/components/reui/templates/InfoTemplate.tsx",
-        "symbol": "完成 ${"
-      }
-    },
-    {
-      "text": "More pages",
-      "kind": "aria",
-      "source": {
-        "type": "generic",
-        "reason": "基礎元件 PaginationEllipsis 內建的報讀名稱，原始碼不得改寫（G3 基礎元件雜湊不變），所以登記這一個英文名稱。"
+        "file": "src/components/shell/SidebarToggle.tsx",
+        "symbol": "SIDEBAR_TOGGLE_LABEL"
       }
     },
     {
@@ -1703,39 +1668,12 @@
       }
     },
     {
-      "text": "{px}",
-      "kind": "unit",
-      "source": {
-        "type": "code",
-        "file": "src/lib/design-system/view.ts",
-        "symbol": "themeValue"
-      }
-    },
-    {
       "text": "{hex}",
       "kind": "unit",
       "source": {
         "type": "code",
         "file": "src/lib/design-system/view.ts",
-        "symbol": "hexVar"
-      }
-    },
-    {
-      "text": "{px}／{px}／{n}",
-      "kind": "unit",
-      "source": {
-        "type": "code",
-        "file": "src/lib/design-system/view.ts",
-        "symbol": "typeText"
-      }
-    },
-    {
-      "text": "在{any}（{hex}）上 {ratio}",
-      "kind": "unit",
-      "source": {
-        "type": "code",
-        "file": "src/lib/design-system/view.ts",
-        "symbol": "contrastRow"
+        "symbol": "kind: 'color'"
       }
     },
     {
@@ -1916,19 +1854,11 @@
       }
     },
     {
-      "text": "清除",
-      "kind": "action",
-      "source": {
-        "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：篩選面板的按鈕，清掉這一個篩選。"
-      }
-    },
-    {
       "text": "清除篩選",
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：搜尋與篩選有條件時出現，全部清掉。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：搜尋與篩選有條件時出現，全部清掉。"
       }
     },
     {
@@ -1936,7 +1866,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：篩選按鈕上寫選了幾個選項，超過兩個時用。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：篩選按鈕上寫選了幾個選項，超過兩個時用。"
       }
     },
     {
@@ -1944,7 +1874,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：等待天數。與展示站列表示範同一個寫法。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：等待天數。"
       }
     },
     {
@@ -1952,15 +1882,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：金額。千分位的數字加單位。"
-      }
-    },
-    {
-      "text": "選取",
-      "kind": "aria",
-      "source": {
-        "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：勾選欄的欄位名稱，載入中時給報讀器。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：金額。千分位的數字加單位。"
       }
     },
     {
@@ -1968,7 +1890,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：整頁勾選框的報讀名稱。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：整頁勾選框的報讀名稱。"
       }
     },
     {
@@ -1976,15 +1898,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：一列的勾選框的報讀名稱，後面是物件名稱。"
-      }
-    },
-    {
-      "text": "每頁 {n} 筆",
-      "kind": "action",
-      "source": {
-        "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：選每頁筆數的按鈕。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：一列的勾選框的報讀名稱，後面是物件名稱。"
       }
     },
     {
@@ -1992,15 +1906,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：每頁筆數選單的報讀名稱。"
-      }
-    },
-    {
-      "text": "{n} 筆",
-      "kind": "action",
-      "source": {
-        "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：每頁筆數選單的選項。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：每頁筆數選單的報讀名稱。"
       }
     },
     {
@@ -2008,7 +1914,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：目前在第幾頁。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：目前在第幾頁。"
       }
     },
     {
@@ -2016,7 +1922,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：換頁按鈕。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：換頁按鈕。"
       }
     },
     {
@@ -2024,7 +1930,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：換頁按鈕。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：換頁按鈕。"
       }
     },
     {
@@ -2032,7 +1938,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：符合條件的筆數與這一頁的範圍。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：符合條件的筆數與這一頁的範圍。"
       }
     },
     {
@@ -2040,7 +1946,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：沒有符合條件的列時的筆數。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：沒有符合條件的列時的筆數。"
       }
     },
     {
@@ -2048,15 +1954,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：勾選後出現的一組動作的報讀名稱。只有開啟勾選多筆時才有。"
-      }
-    },
-    {
-      "text": "已選 {n} 筆",
-      "kind": "message",
-      "source": {
-        "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：勾選了幾筆。只有開啟勾選多筆時才有。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：勾選後出現的一組動作的報讀名稱。只有開啟勾選多筆時才有。"
       }
     },
     {
@@ -2064,23 +1962,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：把勾選的列全部放開。只有開啟勾選多筆時才有。"
-      }
-    },
-    {
-      "text": "搜尋",
-      "kind": "action",
-      "source": {
-        "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：搜尋框看得見的標籤。"
-      }
-    },
-    {
-      "text": "關閉",
-      "kind": "action",
-      "source": {
-        "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：關掉篩選面板的按鈕。"
+        "reason": "資料表（blocks/tasks/data-table.tsx）：把勾選的列全部放開。只有開啟勾選多筆時才有。"
       }
     },
     {
@@ -2235,7 +2117,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：目前在第幾頁、共幾頁（官方的「Page 1 of 7」）。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：目前在第幾頁、共幾頁（官方的「Page 1 of 7」）。"
       }
     },
     {
@@ -2243,7 +2125,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：換到第一頁的按鈕的報讀名稱。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：換到第一頁的按鈕的報讀名稱。"
       }
     },
     {
@@ -2251,7 +2133,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：換到最後一頁的按鈕的報讀名稱。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：換到最後一頁的按鈕的報讀名稱。"
       }
     },
     {
@@ -2259,7 +2141,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：勾選了幾筆、符合條件的共幾筆（官方的「0 of 68 row(s) selected.」）。只有開啟勾選多筆時才有。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：勾選了幾筆、符合條件的共幾筆（官方的「0 of 68 row(s) selected.」）。只有開啟勾選多筆時才有。"
       }
     },
     {
@@ -2267,7 +2149,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
       }
     },
     {
@@ -2275,7 +2157,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
       }
     },
     {
@@ -2283,7 +2165,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：視窗窄時，分頁籤換成下拉選單，沒有選的時候的提示。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：視窗窄時，分頁籤換成下拉選單，沒有選的時候的提示。"
       }
     },
     {
@@ -2291,7 +2173,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：工具列（Tasks 的 data-table-toolbar）的報讀名稱。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：工具列（Tasks 的 data-table-toolbar）的報讀名稱。"
       }
     },
     {
@@ -2299,7 +2181,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "應用組合「外框」與「資料列表」的 ReUI 版（blocks/sidebar-07 的 page-shell，#1222）：側欄第一組選單的標題（官方範例的「Home」）。"
+        "reason": "應用組合「外框」與「資料列表」（blocks/sidebar-07 的 page-shell，#1222）：側欄第一組選單的標題（官方範例的「Home」）。"
       }
     },
     {
@@ -2307,7 +2189,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：列尾「⋯」那一欄的報讀名稱。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：列尾「⋯」那一欄的報讀名稱。"
       }
     },
     {
@@ -2315,7 +2197,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：列尾「⋯」按鈕的報讀名稱，前面是物件名稱。"
+        "reason": "應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：列尾「⋯」按鈕的報讀名稱，前面是物件名稱。"
       }
     },
     {
@@ -2323,7 +2205,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「外框」的 ReUI 版（blocks/sidebar-07 的 nav-user，#1222）：使用者選單的項目，和後台側欄的登出同一個動作。"
+        "reason": "應用組合「外框」（blocks/sidebar-07 的 nav-user，#1222）：使用者選單的項目，和後台側欄的登出同一個動作。"
       }
     },
     {
@@ -2331,7 +2213,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（Tasks 的 data-table-view-options，#1222）：打開欄位顯示選單的按鈕（官方的「View」）。"
+        "reason": "應用組合「資料列表」（Tasks 的 data-table-view-options，#1222）：打開欄位顯示選單的按鈕（官方的「View」）。"
       }
     },
     {
@@ -2339,7 +2221,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（Tasks 的 data-table-view-options，#1222）：欄位顯示選單的標題（官方的「Toggle columns」）。"
+        "reason": "應用組合「資料列表」（Tasks 的 data-table-view-options，#1222）：欄位顯示選單的標題（官方的「Toggle columns」）。"
       }
     },
     {
@@ -2447,74 +2329,11 @@
   ],
   "exceptions": [
     {
-      "text": "停用",
-      "rules": [
-        "avoid:停用"
-      ],
-      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
-    },
-    {
-      "text": "停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。",
-      "rules": [
-        "avoid:停用"
-      ],
-      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
-    },
-    {
-      "text": "其中一顆停用",
-      "rules": [
-        "avoid:停用"
-      ],
-      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
-    },
-    {
-      "text": "停用的選項",
-      "rules": [
-        "avoid:停用"
-      ],
-      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
-    },
-    {
-      "text": "其中一項停用",
-      "rules": [
-        "avoid:停用"
-      ],
-      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
-    },
-    {
-      "text": "其中一頁停用",
-      "rules": [
-        "avoid:停用"
-      ],
-      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
-    },
-    {
-      "text": "觸發一個動作，例如儲存、送出或取消。",
-      "rules": [
-        "avoid:取消"
-      ],
-      "reason": "GLOSSARY.md 把「取消」列為撤回、放棄案件、終止與解除的 _Avoid_ 詞，指合約的效力。這裡是一般介面的取消按鈕（關閉視窗、放棄這次輸入），不是合約動作。"
-    },
-    {
       "text": "取消",
       "rules": [
         "avoid:取消"
       ],
       "reason": "GLOSSARY.md 把「取消」列為撤回、放棄案件、終止與解除的 _Avoid_ 詞，指合約的效力。這裡是一般介面的取消按鈕（關閉視窗、放棄這次輸入），不是合約動作。"
-    },
-    {
-      "text": "已取消",
-      "rules": [
-        "avoid:取消"
-      ],
-      "reason": "「已取消」是狀態呈現表（src/lib/status-presentation.ts）裡款項期別的狀態名稱，全站共用。GLOSSARY.md 把「取消」列為合約動作的 _Avoid_ 詞。改這個名稱是產品決定，這一張票不改，列在回報等使用者決定。"
-    },
-    {
-      "text": "顯示完成的比例。",
-      "rules": [
-        "avoid:比例"
-      ],
-      "reason": "GLOSSARY.md 的「應有部分」註明「比例（口語可）」。這裡是長寬比與完成比例，不是持分。"
     },
     {
       "text": "物件地址（核對房屋門牌）",

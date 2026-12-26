@@ -4,25 +4,16 @@ import { isKnownColor, sameColor } from './demo-acceptance-color.mjs';
 export { sameColor };
 
 // 部署後驗收：設計系統展示站（#1132）。展示站只開給平台營運者，所以用示範站的平台營運者 admin@example.com 登入（登入與其他帳號相同：email 驗證碼，
-// 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：16 頁都開得起來、有 ReUI 主題、不是沒有權限的畫面。
-// 只看展示站：除了頁首的尺寸切換（「Linear 尺寸」「ReUI 預設」），不按任何會寫入的動作；品牌色不儲存。
-// 不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）。證據改成上線後真的量到的值：每頁量頁首高、標題字級與字重、
-// 內文字級、預設按鈕高與文字主色，和 src/components/reui/theme-reui.css 的值比對，寫進步驟摘要那一列。預期值從那個檔讀，不另抄數字。
-// 切換記在 cookie（ds-theme）與網址參數 theme（src/components/reui/templates/ThemeSwitch.tsx、src/lib/design-system/ds-theme.ts）：
-// 點一次「ReUI 預設」之後，換到其他頁不必再帶參數，所以下面逐頁開啟時網址都不帶 theme。
+// 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：PAGES 的每一頁都開得起來、不是沒有權限的畫面，官方外觀的頁有主題而且尺寸照官方。
+// 只看展示站：只開頁面，不按任何東西；品牌色不儲存。
+// 不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）。證據改成上線後真的量到的值：官方外框的頁量頁首高、標題字級與字重、
+// 內文字級、預設按鈕高與文字主色，和樣式檔的值比對（theme-reui.css 疊上 theme-official.css，見 readThemeTokens），寫進步驟摘要那一列。預期值從那兩個檔讀，不另抄數字。
+// 沒有外框的整頁（standalone）只量它有的東西，品牌色設定（legacy）不量。
 // 本檔是獨立的 Node 模組，不 import 應用程式碼。page 由呼叫端傳入，所以單元測試能用假的。
-// 畫面字串由 demo-acceptance-design-system.test.mjs 對照 src 的原始檔：畫面改字時測試先失敗，同步改 UI。
+// 畫面字串由 demo-acceptance-design-system.test.mjs 對照 src 的原始檔：畫面改字時測試先失敗，同步改 FORBIDDEN_TEXTS。
 
 /** 示範站的平台營運者。 */
 export const OPERATOR_EMAIL = 'admin@example.com';
-
-/** 畫面上的字與 cookie 名稱。 */
-export const UI = {
-  switchNav: '尺寸主題',
-  reui: 'ReUI 預設',
-  linear: 'Linear 尺寸',
-};
-export const COOKIE_NAME = 'ds-theme';
 
 /** 沒有權限的畫面上會出現的字：展示站的提示（src/lib/design-system/view.ts 的 FORBIDDEN_NOTICE）與 API 的 401 訊息（src/proxy.ts）。 */
 export const FORBIDDEN_TEXTS = ['只有平台營運者身分能開啟設計系統', '尚未登入或沒有存取權'];
@@ -31,21 +22,15 @@ const BASE = '/settings/design-system';
 // 型別（#1387）：合併前的量測（e2e/flows/design-system-acceptance-measure.e2e.ts）用 typeof import 取這支腳本的匯出。
 // 下面的 JSDoc 寫明 E2E 會用到的匯出的參數與回傳型別，參數改了形狀時型別檢查失敗（沒寫時參數被推斷成 any，型別檢查抓不到）。
 /** @typedef {import('@playwright/test').Page} Page */
-/** @typedef {'reui' | 'linear'} Theme */
-/** @typedef {{ key: string, label: string, path: string, official?: boolean, standalone?: boolean }} PageSpec */
+/** @typedef {{ key: string, label: string, path: string, official?: boolean, standalone?: boolean, legacy?: boolean }} PageSpec */
 /** @typedef {{ headerHeight: number, titleSize: number, titleWeight: number, bodySize: number, buttonHeight: number, color: string }} Expected */
-/** 要開的 17 頁。key 是截圖檔名的一部分。official：整頁是 shadcn/ui 官方外框（#1222），尺寸照官方，預期值另外讀 theme-official.css。
- * standalone：沒有後台外框的整頁（簽署人用手機看的頁，#1537），沒有頁首與側欄，不量頁首與標題的尺寸；改量它有的東西（standaloneProblems）。 */
+/** 要開的頁。official：整頁是 shadcn/ui 官方外框（#1222），尺寸照官方，預期值另外讀 theme-official.css。
+ * standalone：沒有後台外框的整頁（簽署人用手機看的頁，#1537），沒有頁首與側欄，不量頁首與標題的尺寸；改量它有的東西（standaloneProblems）。
+ * legacy：還沒換成官方外觀的設定頁（品牌色，#1516）。沒有官方主題，只確認開得起來、有頁面名稱、不是沒有權限的畫面。舊後台頁刪完時跟著刪（ADR-0121）。 */
 /** @type {readonly PageSpec[]} */
 export const PAGES = [
   { key: 'overview', label: '總覽', path: BASE, official: true },
-  { key: 'tokens', label: '設計變數', path: `${BASE}/tokens` },
-  { key: 'components-button', label: '元件頁（按鈕）', path: `${BASE}/components/button` },
-  { key: 'components-input', label: '元件頁（輸入框）', path: `${BASE}/components/input` },
-  { key: 'templates-single', label: '單欄版型', path: `${BASE}/templates/single` },
-  { key: 'templates-list', label: '列表版型', path: `${BASE}/templates/list` },
-  { key: 'templates-info', label: '資訊頁版型（詳情）', path: `${BASE}/templates/info` },
-  { key: 'templates-info-guided', label: '資訊頁版型（引導式建立）', path: `${BASE}/templates/info?mode=guided` },
+  { key: 'tokens', label: '品牌色設定', path: `${BASE}/tokens`, legacy: true },
   { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell`, official: true },
   { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list`, official: true },
   { key: 'prototypes-cases', label: '原型（案件列表）', path: `${BASE}/prototypes/cases`, official: true },
@@ -70,75 +55,15 @@ export const STANDALONE_HEADING = '[data-slot="prototype-standalone"] main h1';
 const NOT_SHOWCASE = (pathname) => pathname.startsWith('/login') || pathname.startsWith('/demo/otp');
 
 /** 一頁的判定。回傳不通過的原因（空陣列代表通過）。純函式。 */
-export function pageProblems({ path, status, finalPath, hasTheme, hasHeading, bodyText }) {
+export function pageProblems({ path, status, finalPath, hasTheme, hasHeading, bodyText, legacy = false }) {
   const problems = [];
   if (!(typeof status === 'number' && status < 400)) problems.push(`${path} 回應 ${status ?? '無'}`);
   if (String(finalPath).startsWith('/login')) problems.push(`${path} 被導向登入頁`);
-  if (!hasTheme) problems.push(`${path} 沒有 ReUI 主題（找不到 ${THEME_SELECTOR}）`);
+  if (!legacy && !hasTheme) problems.push(`${path} 沒有官方外觀的主題（找不到 ${THEME_SELECTOR}）`);
   if (!hasHeading) problems.push(`${path} 沒有 h1 或麵包屑`);
   const hit = FORBIDDEN_TEXTS.find((text) => String(bodyText).includes(text));
   if (hit) problems.push(`${path} 顯示沒有權限的畫面：「${hit}」`);
   return problems;
-}
-
-/** 有頁首尺寸切換的頁：設計變數（舊版的展示頁）。總覽是官方外框，沒有切換（#1633）。 */
-export const SWITCH_PATH = `${BASE}/tokens`;
-
-/**
- * 不帶任何參數開有尺寸切換的頁（切換前的狀態）。被導向登入頁或回應失敗時丟出說明。
- * @param {Page} page
- * @returns {Promise<void>}
- */
-export async function openSwitchPage(page) {
-  const response = await page.goto(SWITCH_PATH);
-  if (!response || !response.ok()) throw new Error(`${SWITCH_PATH} 回應 ${response?.status() ?? '無'}`);
-  if (new URL(page.url()).pathname.startsWith('/login')) throw new Error(`${SWITCH_PATH} 被導向登入頁`);
-  await page.locator(HEADING_SELECTOR).first().waitFor({ timeout: 20_000 });
-}
-
-/**
- * 在瀏覽器裡判斷頁首的切換連結能不能互動（交給 page.waitForFunction）。cookie 是連結的 onClick 寫的（ThemeSwitch.tsx），
- * 頁面還沒 hydrate 時連結只有 href，點下去只換網址、不寫 cookie。React 在 hydrate 時把元件的 props 掛在 DOM 節點的 __reactProps$ 開頭的屬性上，
- * 有 onClick 才代表點下去會寫 cookie。
- */
-export function switchLinkInteractive({ nav, label }) {
-  const link = Array.from(document.querySelectorAll(`nav[aria-label="${nav}"] a`)).find((a) => a.textContent === label);
-  if (!link) return false;
-  const key = Object.keys(link).find((k) => k.startsWith('__reactProps$'));
-  return Boolean(key) && typeof link[key]?.onClick === 'function';
-}
-
-/**
- * 按頁首的尺寸切換，等網址帶上 theme，再確認 [data-theme="reui"] 的有無。這是唯一會按的東西，只改這個瀏覽器的 cookie，不寫入伺服器。
- * @param {Page} page
- * @param {Theme} theme
- * @returns {Promise<void>}
- */
-export async function switchTheme(page, theme) {
-  const label = theme === 'reui' ? UI.reui : UI.linear;
-  // 點之前先等連結可以互動（#1387，本機 E2E 的開發伺服器剛編譯完時，點擊發生在 hydrate 之前）。只點一次：
-  // 點完 cookie 不是要的值就失敗，不重試，部署後驗收才看得到「點一次沒有切成功」的情況（審查留言 8027658747）。
-  await page.waitForFunction(switchLinkInteractive, { nav: UI.switchNav, label }, { timeout: 20_000 });
-  await page.getByRole('navigation', { name: UI.switchNav }).getByRole('link', { name: label }).click();
-  await page.waitForURL((url) => url.searchParams.get('theme') === theme, { timeout: 20_000 });
-  const cookie = (await page.context().cookies()).find((c) => c.name === COOKIE_NAME)?.value;
-  if (cookie !== theme) throw new Error(`按了一次「${label}」，cookie ${COOKIE_NAME} 是「${cookie ?? '（沒有）'}」，應為 ${theme}`);
-  const has = (await page.locator(THEME_SELECTOR).count()) > 0;
-  if (theme === 'reui' && !has) throw new Error(`切到「${UI.reui}」後，頁面沒有 ${THEME_SELECTOR}`);
-  if (theme === 'linear' && has) throw new Error(`切回「${UI.linear}」後，頁面還有 ${THEME_SELECTOR}`);
-}
-
-/**
- * 逐頁開完之後切回 Linear 尺寸。官方外框的頁（PAGES 的 official）沒有頁首的尺寸切換，清單最後一頁就是官方外框的頁，
- * 所以先開設計變數（有切換導覽的頁；cookie 仍是 reui，帶 ReUI 主題）再按。部署 run 51440125495 在官方外框的頁上找不到連結而逾時。
- * @param {Page} page
- * @returns {Promise<void>}
- */
-export async function switchBackToLinear(page) {
-  await openSwitchPage(page);
-  // 先確認回到設計變數時還是 ReUI 主題，切換才有意義；沒有時代表前面的步驟沒有切成功，不按（#1364）
-  if ((await page.locator(THEME_SELECTOR).count()) === 0) throw new Error(`回到設計變數後沒有 ReUI 主題（找不到 ${THEME_SELECTOR}），無法確認切回「${UI.linear}」`);
-  await switchTheme(page, 'linear');
 }
 
 const REUI_CSS = new URL('../../src/components/reui/theme-reui.css', import.meta.url);
@@ -157,9 +82,9 @@ function rawTokens(css, opener, file) {
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 }
 
-/** 讀 theme-reui.css 第一個 :root:has([data-theme='reui']) 區塊的代號，解開 var() 的參照。回傳 { 代號: 值 }。有 officialCss 時疊上 theme-official.css 的值。 */
+/** 讀 theme-reui.css 第一個 :root:has([data-theme='reui']) 區塊的代號，疊上 theme-official.css 的值，解開 var() 的參照。回傳 { 代號: 值 }。 */
 export function readThemeTokens(css, officialCss) {
-  const raw = { ...rawTokens(css, REUI_BLOCK, 'theme-reui.css'), ...(officialCss === undefined ? {} : rawTokens(officialCss, OFFICIAL_BLOCK, 'theme-official.css')) };
+  const raw = { ...rawTokens(css, REUI_BLOCK, 'theme-reui.css'), ...rawTokens(officialCss, OFFICIAL_BLOCK, 'theme-official.css') };
   const resolve = (value, depth = 0) => (depth > 5 ? value : value.replace(/var\((--[\w-]+)\)/g, (_m, name) => (raw[name] === undefined ? _m : resolve(raw[name], depth + 1))));
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, resolve(v)]));
 }
@@ -170,7 +95,7 @@ const px = (value, name) => {
   return Number(m[1]) * (m[2] === 'rem' ? OFFICIAL_ROOT_PX : 1);
 };
 
-/** 預期值，全部從主題檔的代號來：頁首高、標題字級與字重、內文字級、預設按鈕高、文字主色。官方外框的頁傳第二個參數（theme-official.css）。 */
+/** 預期值，全部從主題檔的代號來：頁首高、標題字級與字重、內文字級、預設按鈕高、文字主色。 */
 export function expectedFromCss(css, officialCss) {
   const t = readThemeTokens(css, officialCss);
   const color = String(t['--foreground'] ?? '').toLowerCase();
@@ -183,11 +108,6 @@ export function expectedFromCss(css, officialCss) {
     buttonHeight: px(t['--control-height'], '--control-height'),
     color,
   };
-}
-
-/** @returns {Expected} */
-export function loadExpected() {
-  return expectedFromCss(readFileSync(REUI_CSS, 'utf8'));
 }
 
 /**
@@ -331,7 +251,7 @@ export function measureDetail(m) {
 }
 
 /**
- * 開一頁（網址不帶 theme，靠 cookie），逐條判定並量測。不通過時丟出所有原因；通過時回傳 { detail }，寫進步驟摘要。
+ * 開一頁，逐條判定並量測。不通過時丟出所有原因；通過時回傳 { detail }，寫進步驟摘要。
  * @param {Page} page
  * @param {PageSpec} spec
  * @param {{ expected?: Expected }} [options]
@@ -345,14 +265,14 @@ export async function visitPage(page, spec, { expected } = {}) {
   if (!redirected) hasHeading = await page.locator(spec.standalone ? STANDALONE_HEADING : HEADING_SELECTOR).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
   const hasTheme = (await page.locator(THEME_SELECTOR).count()) > 0;
   const bodyText = redirected ? '' : await page.locator('body').innerText();
-  const problems = pageProblems({ path: spec.path, status: response?.status(), finalPath, hasTheme, hasHeading, bodyText });
+  const problems = pageProblems({ path: spec.path, status: response?.status(), finalPath, hasTheme, hasHeading, bodyText, legacy: spec.legacy });
   let measured = null;
   if (!redirected && spec.standalone) {
     if (!expected) throw new Error(`${spec.path} 是沒有後台外框的整頁，必須傳官方外框的預期值（expected）`);
     // 沒有頁首與標題的官方尺寸可比，只量這一頁有的東西（#1537）
     const standalone = await page.evaluate(measureStandaloneInBrowser);
     problems.push(...standaloneProblems(standalone, expected).map((p) => `${spec.path} ${p}`));
-  } else if (!redirected && expected) {
+  } else if (!redirected && !spec.legacy && expected) {
     measured = await page.evaluate(measureInBrowser);
     problems.push(...measureProblems(measured, expected).map((p) => `${spec.path} ${p}`));
   }

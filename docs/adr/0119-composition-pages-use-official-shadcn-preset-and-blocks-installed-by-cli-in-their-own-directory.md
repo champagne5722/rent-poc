@@ -57,6 +57,7 @@ status: accepted
 | 官方元件檔沒有被手改 | `src/lib/ui-structure/official-components.guard.test.ts` 比對安裝時記下的雜湊 |
 | 外框的結構與樣式來自官方的 `sidebar-07` | 同一個測試：樣式類別逐檔比對官方原始碼，多的與少的都要登記 |
 | 顏色、圓角、字型等於官方設定 | `src/lib/ui-structure/official-theme.guard.test.ts` 比對官方工具產生的樣式檔 |
+| 展示站沒有舊外觀的頁：每一頁都登記，展示站的頁只有總覽、品牌色設定、應用組合與原型（#1516） | `src/lib/ui-structure/route-registry.guard.test.ts`、`e2e/flows/design-system-showcase.e2e.ts` |
 | 畫面上的尺寸等於官方原樣 | `e2e/flows/design-system-reui.e2e.ts` 的 `officialPartProblems`。數值取自對照專案，官方原樣的截圖在 `e2e/references/shadcn-b27GcrRo/` |
 | 原型用原型的版型，有「假資料」標示 | `src/lib/ui-structure/route-registry.guard.test.ts` 的 `prototype`、`e2e/flows/design-system-prototypes.e2e.ts` |
 

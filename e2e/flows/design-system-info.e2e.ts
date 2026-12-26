@@ -7,7 +7,7 @@ import { TWO_HALVES_ROSTER, seedCoOwnerConsent, seedDraft, seedProperty, uniqueS
 // 期望值來自主題檔 src/components/reui/theme-linear.css：頁首 44px、右欄 320px、資訊頁內容欄最寬 760px。
 // 這支測試由 CI 的 usability 工作跑；開發機不跑（#1006）。截圖上傳成 CI 的 design-system-screenshots。
 // 審核台只有平台營運者能開，所以用營運者登入（BASELINE_OPERATOR_EMAIL，PLATFORM_OPERATOR_EMAILS 由 scripts/e2e/run-e2e.sh 設定）。
-// 區塊主從（區塊分得開、右欄與內容區可分、標題字級）用 e2e/helpers/info-layout.ts 的 infoLayoutProblems 量，和展示站的資訊頁同一份（#1132）。
+// 區塊主從（區塊分得開、右欄與內容區可分、標題字級）用 e2e/helpers/info-layout.ts 的 infoLayoutProblems 量（#1132）。
 // 已遷移的資訊頁都必須有這項量測，守門測試是 src/lib/ui-structure/info-layout.guard.test.ts。
 // 測試開始前用屋主走既有的 API 備一筆共有人同意書：登記兩人各二分之一的共有物件並通過核對、建一份草稿合約、
 // 同意共有人同意書的個資告知、上傳涵蓋第 2 列的同意書。審核台因此有一筆共有人同意書待核對。
@@ -139,7 +139,7 @@ test.describe('資訊頁版型 共有人同意書核對', () => {
     await page.goto(detailHref);
     await waitForDetail(page);
     expect.soft(await infoLayoutProblems(page), '正常的頁面不該有違規').toEqual([]);
-    // 區塊之間的留白拿掉（這一頁現在是 Linear 版，區塊靠留白分開；ReUI 版的容器規則由 design-system-reui.e2e.ts 自我檢查）
+    // 區塊之間的留白拿掉（區塊靠留白分開）
     await page.evaluate(() => {
       for (const section of Array.from(document.querySelectorAll<HTMLElement>('[data-template="info"] section[aria-labelledby]'))) section.parentElement?.setAttribute('style', 'gap:0');
     });
