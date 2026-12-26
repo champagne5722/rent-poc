@@ -149,7 +149,7 @@ git fetch origin && git push origin <票上寫的版本>:refs/heads/demo
 | 類別 | 內容 |
 |---|---|
 | 後台程式 | 會改變後台行為、vitest 結果或映像內容的檔。工作習慣環境與文件的規則都沒登記的路徑一律算後台程式，所以新增目錄時忘了登記只會多跑，不會漏跑 |
-| 工作習慣環境 | `.claude/`、`scripts/hooks/`、`docs/agents/`、根目錄的 `AGENTS.md`、`CLAUDE.md`、`.mcp.json`、`.diagram-design`，以及 `pm-gate.yml`、`pm-handoff-gate.yml`。它們的測試是 `npm run test:scripts`，在 `static` 裡執行 |
+| 工作習慣環境 | `.claude/`、`scripts/hooks/`、`docs/agents/`、根目錄的 `AGENTS.md`、`CLAUDE.md`、`.mcp.json`、`.diagram-design`，以及 `pm-gate.yml`、`pm-gate-review.yml`、`pm-handoff-gate.yml`。它們的測試是 `npm run test:scripts`，在 `static` 裡執行 |
 | 文件 | `docs/`（`docs/agents/` 與條款原文除外）、後台程式目錄以外的 Markdown、`reports/`、`assets/`、`.out-of-scope/`、`.gitbook.yaml` |
 
 PR 的決定：

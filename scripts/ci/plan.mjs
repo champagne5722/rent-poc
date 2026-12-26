@@ -44,7 +44,7 @@ export const RULES = [
   { name: 'hooks', category: HARNESS, test: /^scripts\/hooks\// },
   { name: 'docs-agents', category: HARNESS, test: /^docs\/agents\// },
   { name: 'root-harness', category: HARNESS, test: /^(AGENTS\.md|CLAUDE\.md|\.mcp\.json|skills-lock\.json|project\.yaml|\.diagram-design(\/.*)?)$/ },
-  { name: 'harness-workflows', category: HARNESS, test: /^\.github\/workflows\/(pm-gate|pm-handoff-gate)\.yml$/ },
+  { name: 'harness-workflows', category: HARNESS, test: /^\.github\/workflows\/(pm-gate|pm-gate-review|pm-handoff-gate)\.yml$/ },
   // 後台程式的目錄與根目錄的設定檔。明確登記，讓「根目錄項目都有登記」的測試能分辨它們與預設。
   { name: 'code-roots', category: CODE, test: /^(src|eslint-rules|scripts|db|\.github|public|deploy|e2e)\// },
   { name: 'root-config', category: CODE, test: /^(\.dockerignore|\.env\.example|\.gitignore|Dockerfile|eslint\.config\.mjs|next\.config\.ts|package-lock\.json|package\.json|components\.json|playwright\.config\.ts|postcss\.config\.mjs|tsconfig\.json|vitest\.config\.ts|vitest\.setup\.ts)$/ },

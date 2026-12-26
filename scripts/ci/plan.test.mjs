@@ -163,7 +163,7 @@ test('分類：每一類各一個代表路徑', () => {
 test('分類：工作習慣環境清單', () => {
   for (const p of ['.claude/skills/x/SKILL.md', 'scripts/hooks/guard-heavy.mjs',
     'docs/agents/implementing.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json', 'skills-lock.json', '.diagram-design',
-    '.github/workflows/pm-gate.yml', '.github/workflows/pm-handoff-gate.yml']) {
+    '.github/workflows/pm-gate.yml', '.github/workflows/pm-gate-review.yml', '.github/workflows/pm-handoff-gate.yml']) {
     assert.equal(classifyPath(p).category, HARNESS, p);
   }
 });
