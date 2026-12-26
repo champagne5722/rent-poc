@@ -59,6 +59,13 @@ export async function handOver(query: OwnerQuery, input: { orgId: string; caseId
   if (rows.length !== 1) throw new Error('測試的換手找不到還沒結束的經手紀錄');
 }
 
+/** 最後一次鎖住這件案件經手紀錄的交易。前後不同，就是中間有交易取過鎖。單一連線的測試用它看有沒有取鎖。 */
+export async function custodyLockedBy(query: OwnerQuery, orgId: string, caseId: string): Promise<string> {
+  await query(`SELECT set_config('app.org_id', $1, true)`, [orgId]);
+  const { rows } = await query<{ by: string }>('SELECT xmax::text AS by FROM org.case_custodies WHERE case_id = $1 AND ended_at IS NULL', [caseId]);
+  return rows[0].by;
+}
+
 export function describeCaseCustodies(label: string, open: () => Promise<CaseCustodiesEnv>): void {
   describe(label, () => {
     let env: CaseCustodiesEnv;

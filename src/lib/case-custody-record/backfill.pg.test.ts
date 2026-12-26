@@ -7,9 +7,10 @@ import { openPgEnv } from './test-env';
 
 // 真實 PostgreSQL 版。只在有 TEST_DATABASE_URL 時執行。
 const adminUrl = process.env.TEST_DATABASE_URL;
-const backfill = readFileSync(path.join(MIGRATIONS_DIR, '0533_case_record_versions_backfill.sql'), 'utf8');
+const migration = (name: string) => readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8');
+const migrations = { records: migration('0533_case_record_versions_backfill.sql'), mails: migration('0535_case_custody_hardening.sql') };
 
 describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
-  describeRecordBackfill('補既有資料的版本', () => openPgEnv(adminUrl!), backfill);
+  describeRecordBackfill('補既有資料', () => openPgEnv(adminUrl!), migrations);
   it('有連線資料庫', () => expect(adminUrl).toBeTruthy());
 });

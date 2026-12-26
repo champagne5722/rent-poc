@@ -687,7 +687,7 @@ describe('代辦帳號不能登入，也收不到信', () => {
   it('寄信：outbox 排空時跳過保留網域的收件人，一般收件人照常寄出', async () => {
     const orgId = pk.kit.orgA;
     const queue = (to: string) =>
-      withTx({ kind: 'org', orgId }, (tx) => notify(tx, { kind: 'test.notice', title: '測試', body: '內文', email: { to, from: '測試業者' } }));
+      withTx({ kind: 'org', orgId }, (tx) => notify(tx, { kind: 'test.notice', title: '測試', body: '內文', email: { to, from: '測試業者', caseId: null } }));
     const proxyReceipt = await queue('owner-abc@proxy.invalid');
     const normalReceipt = await queue('someone@example.com');
     const mailer = () => pk.mailer;

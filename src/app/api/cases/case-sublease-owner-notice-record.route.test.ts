@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
+import { custodyLockedBy } from '@/lib/case-store/case-custodies-suite';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { getContract } from '@/lib/contracts';
@@ -331,7 +332,11 @@ describe('憑證：只收 PDF，檢查檔頭，10 MB 以內，讀取要寫稽核
     const s = await doneSublease();
     await recordNotice(formReq(OK_BODY, { name: '掛號回執.pdf', bytes: PDF }), ctx(s.subleaseCaseId));
     actAsPractice('viewer');
+    // 每次下載都寫稽核，所以和寫入一樣先鎖住經手紀錄：換手同時發生時，這一筆不會記在前一手（#1594）
+    const lockedBy = () => kit.asOwner((db) => db.transaction((t) => custodyLockedBy((sql, params) => t.query(sql, params), kit.orgA, s.subleaseCaseId)));
+    const before = await lockedBy();
     const res = await getEvidence(req('GET'), ctx(s.subleaseCaseId));
+    expect(await lockedBy()).not.toBe(before);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');

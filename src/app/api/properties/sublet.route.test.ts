@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handOver } from '@/lib/case-store/case-custodies-suite';
 import { createContract } from '@/lib/contracts';
 import { withTx } from '@/lib/pg/database';
 import { actAs, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -370,5 +371,64 @@ describe('整戶改分租沿用同一個物件', () => {
     const second = (await json(await sublet(first, { label: '302' }))).data;
     expect(second.suffix).toBe('0002');
     expect(await count('SELECT count(*)::int AS n FROM registry.anchors')).toBe(1);
+  });
+});
+
+describe('物件上有交出去的案件（#1594）', () => {
+  /** 甲的物件上有一件租賃案件，合約的狀態、迄日與案件的狀態由測試決定。handed 時交給乙。 */
+  async function withCase(propertyId: string, status: string, endDate: string, handed = true, state = 'active'): Promise<string[]> {
+    const contractId = await addContract(propertyId, status, endDate);
+    const caseId = newUlid();
+    await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, property_id) VALUES ($1, $2, 'lease', $4, 'self_managed', '案件', $3)`, [caseId, kit.orgA, propertyId, state]);
+      await tx.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [contractId, caseId]);
+    });
+    if (handed) {
+      await kit.asOwner(async (db) => {
+        await db.exec('BEGIN');
+        await handOver((sql, params) => db.query(sql, params), { orgId: kit.orgA, caseId, to: kit.orgB });
+        await db.exec('COMMIT');
+      });
+    }
+    return [caseId, contractId, kit.orgB];
+  }
+  const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
+
+  // 從簽署到結算都是「有人占用」，和 0534 的單位事實相同。回應跟著合約的進度變，前一手就看得出接手之後進行到哪一步
+  it.each([
+    ['簽署中，合約還沒完成', 'awaiting_tenant', '2999-12-31', 'signing'],
+    ['合約還沒屆滿', 'completed', '2999-12-31', 'active'],
+    ['合約屆滿，還沒退租', 'completed', '2000-01-01', 'active'],
+    ['結算中', 'completed', '2000-01-01', 'settling'],
+  ])('%s：前一手新增分租單位與封存物件都收到「有人占用」的提醒，回應不含案件、合約與接手的組織', async (_label, status, endDate, state) => {
+    const wholeId = await createKeyed();
+    const secrets = await withCase(wholeId, status, endDate, true, state);
+    const [warned, archived] = [await snap(await sublet(wholeId, { label: '301' })), await snap(await DELETE(req('DELETE'), ctx(wholeId)))];
+    expect(warned).toEqual({
+      status: 409,
+      body: JSON.stringify({ error: '這個單位有人占用，新增分租單位前請先確認', code: 'whole_unit_occupied' }),
+    });
+    expect(archived).toEqual({ status: 200, body: JSON.stringify({ data: { id: wholeId, result: 'archived', occupied: true } }) });
+    for (const secret of secrets) expect(warned.body + archived.body).not.toContain(secret);
+  });
+
+  it('提醒「有人占用」之後確認，照樣新增', async () => {
+    const wholeId = await createKeyed();
+    await withCase(wholeId, 'completed', '2999-12-31');
+    expect((await sublet(wholeId, { label: '301', confirmed: true })).status).toBe(201);
+  });
+
+  it('還沒成立的物件有交出去的案件：仍然只能封存，不會被當成沒有案件而刪除', async () => {
+    const id = await create();
+    await withCase(id, 'draft', '2999-12-31', true, 'draft');
+    expect(await snap(await DELETE(req('DELETE'), ctx(id)))).toEqual({ status: 200, body: JSON.stringify({ data: { id, result: 'archived' } }) });
+  });
+
+  it('案件已結案、或沒有換手：封存的回應不變', async () => {
+    for (const [state, handed] of [['closed', true], ['active', false]] as const) {
+      const id = await create();
+      await withCase(id, 'completed', '2999-12-31', handed, state);
+      expect(await snap(await DELETE(req('DELETE'), ctx(id))), `${state} ${handed}`).toEqual({ status: 200, body: JSON.stringify({ data: { id, result: 'archived' } }) });
+    }
   });
 });

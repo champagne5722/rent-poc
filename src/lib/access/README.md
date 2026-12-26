@@ -163,7 +163,7 @@ async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<v
 |---|---|
 | `orgRole` | `ctx.kind === 'org'` 時取 `ctx.role`，其他脈絡是 `null` |
 | `caseFacts.kind`、`state`、`businessType` | `cases` |
-| `isHandlerOrgMember` | `org.handled_case_org(ctx.orgId, 案件)` 有值：組織是案件今天的經手方，也就是還沒有迄日的那一筆（ADR-0122）。不看 `cases.org_id` |
+| `isHandlerOrgMember` | `org.handled_case_org(ctx.orgId, 案件)` 有值：組織是案件今天的經手方，也就是還沒有迄日的那一筆（ADR-0122）。不看 `cases.org_id`。接下來要寫入時改用 `org.lock_handled_case`，同時鎖住那一筆 |
 | `relations` | `case_members` 以 `ctx.partyId` 經 `self_read` 查，只取 `valid_period` 含 `now` 的列 |
 | `onBehalf` | 只在代管租賃案件、主辦組織成員、動作標了 `onBehalfScope` 時載入（MIL-212 資料段二，`src/lib/authorize/on-behalf-facts.ts`）。委託事實來自資料庫函式 `registry.on_behalf_mandate`（申請已完成且仍有效、委託管理案件生效中、合約已完成、單位在清單上），業者資格來自 `registry.my_registration()` 與任職。沒有有效的委託是 `null`。清單存的範圍字串 `handover` 對應動作表的 `inspection` |
 
@@ -184,7 +184,7 @@ ADR-0016 決議 16 的四個步驟，第 2 步呼叫同一個 `authorize()`：
 
 接手的組織寫入放在別的組織的案件，只走這個入口（`src/lib/case-store/handler-tx.ts`）：
 
-1. `org.handled_case_org` 查今天是不是經手方。不是就丟 `object_not_found`。
+1. `org.lock_handled_case` 查今天是不是經手方，並鎖住經手紀錄到交易結束。不是就丟 `object_not_found`。
 2. 切到案件所在的組織，並記下代表哪個組織、處理哪件案件，給稽核用。
 3. `authorize(t, action, caseObject)`。沒過就整個交易回滾。
 4. 執行固定的 repository 方法。稽核寫在經手的組織自己的鏈，資料庫自動補案件編號。

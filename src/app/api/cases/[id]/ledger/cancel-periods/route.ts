@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   return inOrgTxAs(async (tx) => {
     // 與 GET settlement 的 canCancelPeriods 用同一份授權判斷（hasCancelPeriodsAccess）。以案件成員身分（別的組織的出租人）通過動作表也不放行：
     // 交易的組織脈絡不是案件的組織，回應與沒有權限相同
-    if (!(await hasCancelPeriodsAccess(tx, caseId))) return caseNotFound();
+    if (!(await hasCancelPeriodsAccess(tx, caseId, { forWrite: true }))) return caseNotFound();
     if (terminationDate === null) return jsonError(400, '請填終止日（YYYY-MM-DD）');
     const result = await terminateCasePeriods(tx, caseId, terminationDate);
     if (result.ok) return jsonOk({ data: { cancelledPeriods: result.cancelledPeriods } });

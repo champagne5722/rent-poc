@@ -93,7 +93,7 @@ export async function queueSubleaseOwnerNotice(tx: OrgTx, caseId: string, option
     title: notice.subject,
     body: notice.text,
     inApp: false,
-    email: { to: owner.email, from: operatorName, subject: notice.subject, text: notice.text },
+    email: { to: owner.email, from: operatorName, subject: notice.subject, text: notice.text, caseId },
   });
   const noticeId = newUlid();
   await tx.query(

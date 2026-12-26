@@ -36,6 +36,8 @@ export async function composeConsentMail(tx: OrgTx, emailId: string, storedText:
   const origin = env.APP_ORIGIN;
   const delivery = await deliveryOfEmail(tx, emailId);
   if (!delivery || !origin || !consentMailEnabled(env)) return null;
+  // 先鎖經手紀錄再鎖案件，順序和其他寫入相同（#1594）
+  await actForCurrentHandler(tx, { kind: 'case', id: delivery.case_id });
   await lockCase(tx, delivery.case_id);
   const { rows } = await tx.query<{ ok: boolean }>(
     `SELECT org.sublease_consent_delivery_valid(org_id, id)

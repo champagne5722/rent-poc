@@ -26,6 +26,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
 /**
  * 新增分租單位（MIL-145，ADR-0025 決議 13）。在來源物件的錨點下建新單位與新物件，同交易。
  * 整戶有已完成且租期未屆滿的租賃合約時，第一次回 409 與 code，使用者確認後帶 confirmed: true 再送。
+ * 整戶有交給別的組織接手的案件占用時相同，但只說有人占用，code 是 whole_unit_occupied（#1594）。
  * 物件還沒成立，或呼叫者自己的所有權節點不是已核對時，回 409 與 property_not_established（MIL-222）。
  * 判定與建立案件相同，資料庫的 registry.create_sublet_unit 在 API 之外再擋一次。
  */
@@ -46,6 +47,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
           return jsonOk({ data: { id: result.id, suffix: result.suffix } }, { status: 201 });
         case 'needs_confirmation':
           return jsonError(409, '整戶有已完成且租期未屆滿的租賃合約，新增分租單位前請先確認', 'whole_unit_active_lease');
+        case 'occupied':
+          return jsonError(409, '這個單位有人占用，新增分租單位前請先確認', 'whole_unit_occupied');
         case 'archived':
           return jsonError(409, '物件已封存，不能新增分租單位');
         case 'not_established':

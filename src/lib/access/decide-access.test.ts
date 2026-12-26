@@ -1073,14 +1073,21 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
       return (['draft', 'signing', 'active', 'move_out', 'settling'] as const).filter((s) => !(rule.states as readonly CaseState[]).includes(s));
     };
 
-    it.each(writeRows)('%s：委託無效時回 no_mandate_link，不回 state_not_allowed', (id) => {
+    // 每個沒結束的狀態都允許的動作沒有狀態可測，留在清單裡會什麼都沒檢查就通過（#1594）
+    const blockedRows = writeRows.filter(([id]) => blockedStates(id).length > 0);
+    it('清單不是空的，而且排除掉的動作在每個沒結束的狀態都允許', () => {
+      expect(blockedRows.length).toBeGreaterThan(10);
+      expect(blockedRows.map(([id]) => id)).toEqual(expect.arrayContaining(['contract.resend', 'inspection_certificate.issue']));
+    });
+
+    it.each(blockedRows)('%s：委託無效時回 no_mandate_link，不回 state_not_allowed', (id) => {
       for (const state of blockedStates(id)) {
         expect(decideAccess(managedHostFacts(state, null), id), state).toEqual({ allowed: false, reason: 'no_mandate_link' });
         expect(decideAccess(managedHostFacts(state, { ...FULL_MANDATE, mandateCaseActive: false }), id), state).toEqual({ allowed: false, reason: 'mandate_not_active' });
       }
     });
 
-    it.each(writeRows)('%s：委託有效時仍回 state_not_allowed，範圍與業者資格不影響', (id) => {
+    it.each(blockedRows)('%s：委託有效時仍回 state_not_allowed，範圍與業者資格不影響', (id) => {
       const noScopes: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
       for (const state of blockedStates(id)) {
         for (const onBehalf of [FULL_MANDATE, noScopes]) expect(decideAccess(managedHostFacts(state, onBehalf), id), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
@@ -1088,7 +1095,9 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
     });
 
     it('例外清單的動作與讀取，委託無效時仍回 state_not_allowed', () => {
-      for (const id of managedHostActions.filter((a) => !isWrite(a) || MANDATE_FREEZE_EXEMPT_ACTIONS.has(a))) {
+      const blocked = managedHostActions.filter((a) => (!isWrite(a) || MANDATE_FREEZE_EXEMPT_ACTIONS.has(a)) && blockedStates(a).length > 0);
+      expect(blocked.length).toBeGreaterThan(0);
+      for (const id of blocked) {
         for (const state of blockedStates(id)) expect(decideAccess(managedHostFacts(state, null), id), `${id} ${state}`).toEqual({ allowed: false, reason: 'state_not_allowed' });
       }
     });

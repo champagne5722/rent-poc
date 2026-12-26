@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { managedLeaseReadyToClose } from '../case-history/write-back-kit';
 import { recordSettlement } from '../case-settlement';
-import { handOver } from '../case-store/case-custodies-suite';
+import { custodyLockedBy, handOver, type OwnerQuery } from '../case-store/case-custodies-suite';
+import { LINK_CASE_SQL } from '../case-store/link-sql';
+import { openConsentFile, registerConsent, withdrawConsent } from '../co-owner-consent/repository';
 import type { FileStore } from '../file-store';
 import type { Actor, MovableEnv } from '../movables/movable-test-env';
 import { decideCoOwnerConsentFlow, endCoOwnerConsentFlow, openCoOwnerConsentFileFlow, previewCoOwnerConsentFlow } from '../ownership/co-owner-desk';
@@ -213,6 +215,25 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       expect([await assign(ids.lease), await submit(ids.lease)]).toEqual(missing);
     });
 
+    it('共有人同意書的上傳、讀原檔與撤下，都先鎖住案件的經手紀錄；換手之後和同意書不存在相同（#1594）', async () => {
+      const ids = await seed();
+      const file = { id: newUlid(), objectKey: 'x', sha256: 'b'.repeat(64), byteSize: 10, contentType: 'application/pdf', fileName: 'a.pdf' };
+      const actions = {
+        上傳: (i: Ids) => env.as(env.practice, (tx) => registerConsent(tx, i.contract, 'consent_letter', [{ rowNo: 2, holderMasked: '王○華' }], file)),
+        讀原檔: (i: Ids) => env.as(env.practice, (tx) => openConsentFile(tx, i.consent)),
+        撤下: (i: Ids) => env.as(env.practice, (tx) => withdrawConsent(tx, i.withdrawn)),
+      };
+      const query: OwnerQuery = async (sql, params) => ({ rows: (await write(sql, params as unknown[])) as never });
+      const lockedBy = () => custodyLockedBy(query, env.practice.orgId, ids.ownLease);
+      for (const [name, run] of Object.entries(actions)) {
+        const before = await lockedBy();
+        await run(ids);
+        expect(await lockedBy(), name).not.toBe(before);
+      }
+      await giveTo(env.stranger, ids.ownLease);
+      for (const [name, run] of Object.entries(actions)) expect(await run(ids), name).toEqual(await run(fakeIds()));
+    });
+
     it('涵蓋一個單位的包租案件：交出去的不算自己的', async () => {
       const unit = await env.ownerUnit();
       const master = await env.kit.seedCase(null, unit.unitId, { caseKind: 'master_lease', state: 'active' });
@@ -220,6 +241,21 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       expect(await covering()).toEqual([{ id: master }]);
       await giveTo(env.stranger, master);
       expect(await covering()).toEqual([]);
+    });
+
+    // 只有換持有人的票會產生這個情況。產品還沒決定要不要關上，先固定現況（#1594）
+    it('包租交出去、轉租仍由前一手經手：前一手只看得到包租現在有效或無效，看不到是哪一件、迄日與原因', async () => {
+      const unit = await env.ownerUnit();
+      const master = await env.kit.seedCase(null, unit.unitId, { caseKind: 'master_lease', state: 'active' });
+      const sublease = await env.kit.seedCase(null, unit.unitId, { caseKind: 'sublease', state: 'active' });
+      await write(`UPDATE org.cases SET term_start = '2026-01-01', term_end = '2999-12-31' WHERE id = $1`, [master]);
+      await write(LINK_CASE_SQL, [sublease, 'sublet_under', master]);
+      const seen = () => env.as(env.practice, async (tx) => (await tx.query(`SELECT * FROM registry.case_prerequisites($1, ${TODAY})`, [sublease])).rows);
+      expect(await seen()).toEqual([{ kind: 'sublet_under', effective: true }]);
+      await giveTo(env.stranger, master);
+      expect(await seen()).toEqual([{ kind: 'sublet_under', effective: true }]);
+      await write(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [master]);
+      expect(await seen()).toEqual([{ kind: 'sublet_under', effective: false }]);
     });
 
     /** 平台審核台的共有人同意書：一份已通過、一份待核對、一份待開檔，屬於業者自管的租賃案件。 */
@@ -277,6 +313,23 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
           case_id: caseId,
         })),
       );
+    });
+
+    it('平台預覽、開啟原檔、退回、結束共有人同意書，與平台直接呼叫判定函式，都鎖住案件的經手紀錄（#1594）', async () => {
+      const { caseId, verified, pending, runs, store } = await seedConsentDesk();
+      const query: OwnerQuery = async (sql, params) => ({ rows: (await write(sql, params as unknown[])) as never });
+      const actions: Array<[string, () => Promise<unknown>]> = [
+        ['預覽', () => previewCoOwnerConsentFlow(runs, pending)],
+        ['開啟原檔', () => openCoOwnerConsentFileFlow(runs, pending, store)],
+        ['退回', () => decideCoOwnerConsentFlow(runs, pending, { verdict: 'reject', reject_reason: 'unreadable' })],
+        // 進入時沒有帶案件：函式自己鎖
+        ['直接結束', () => runs.inOrg(env.practice.orgId, 'test:1', (tx) => tx.query(`SELECT outcome FROM registry.end_co_owner_consent($1, 'lease_consent_withdrawn', '2026-01-01')`, [verified]))],
+      ];
+      for (const [name, run] of actions) {
+        const before = await custodyLockedBy(query, env.practice.orgId, caseId);
+        await run();
+        expect(await custodyLockedBy(query, env.practice.orgId, caseId), name).not.toBe(before);
+      }
     });
 
     it('平台不是為了特定案件進入：有交出去的案件時，存取紀錄仍記在被進入的組織', async () => {

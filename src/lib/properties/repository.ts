@@ -27,7 +27,7 @@ import type {
 } from '@/lib/types';
 import { syncListingsWithProperty } from '@/lib/listings/repository';
 import { claimAnchorKey } from './collision';
-import { hasActiveLeaseForProperty, hasCasesForProperty } from './contract-links';
+import { hasActiveLeaseForProperty, hasCasesForProperty, isOccupiedAfterHandover } from './contract-links';
 import type { PropertyInput } from './input';
 import { isListedAsProperty, propertyStage, registrationStep } from './stage';
 import type { SubletInput } from './sublet';
@@ -664,7 +664,7 @@ const REMOVE_SAVEPOINT = 'remove_property';
  * - 登錄申請（未成立）而且沒有案件：同一份申請還有別的物件列時只刪這一列。這是最後一列時收回申請，回 'deleted'。節點失效、審核項目與個案結案、物件列刪除、
  *   錨點與租賃單位停用都由資料庫函式 registry.withdraw_registration 做。申請已被委託管理申請引用等情況不能收回，改為封存。
  * - 找不到（含別的組織的物件）：回 'not_found'。
- * 「有沒有案件」問 contract-links.ts 的接縫，它在同一個交易內查 org.cases 與 org.contracts。
+ * 「有沒有案件」問 contract-links.ts 的接縫，它在同一個交易內查 org.cases 與 org.contracts，交出去的也算。
  */
 export async function removeProperty(tx: OrgTx, id: string): Promise<RemovePropertyResult> {
   const { rows } = await tx.query<{ rental_unit_id: string; archived_at: Date | null; source_request_id: string | null }>(
@@ -763,7 +763,9 @@ export type CreateSubletResult =
   /** 物件還沒成立，或呼叫者自己的所有權節點不是已核對（MIL-222）。什麼都沒寫。 */
   | { kind: 'not_established' }
   /** 整戶有已完成且租期未屆滿的租賃合約，使用者還沒確認（P0-06 AC4）。 */
-  | { kind: 'needs_confirmation' };
+  | { kind: 'needs_confirmation' }
+  /** 整戶有交給別的組織接手的案件占用，使用者還沒確認。不說租期與進度（#1594）。 */
+  | { kind: 'occupied' };
 
 // registry 函式丟出的 SQLSTATE（見 create_sublet_unit）
 const PG_NO_DATA_FOUND = 'P0002'; // 來源單位不存在，或不是呼叫者組織的
@@ -781,7 +783,7 @@ export class SubletUnitRejectedError extends Error {}
  * 在來源物件的錨點下新增分租單位與新物件，同一個交易（ADR-0025 決議 13）。
  * 單位後綴由 registry 函式在鎖住錨點後取下一號，從 0001 起。房號只存標籤。
  * 來源物件不是呼叫者組織的，等同找不到，所以不可能掛到別的組織的錨點。
- * 整戶有生效中的租賃合約而且 input.confirmed 不是 true 時，不建立，回 needs_confirmation。
+ * 整戶有生效中的租賃合約而且 input.confirmed 不是 true 時，不建立，回 needs_confirmation。有交給別的組織接手的案件占用時回 occupied。
  */
 export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, input: SubletInput): Promise<CreateSubletResult> {
   const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties WHERE id = $1 FOR UPDATE`, [sourcePropertyId]);
@@ -795,6 +797,7 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
   if (!input.confirmed) {
     const wholePropertyId = await findWholePropertyId(tx, source.rental_unit_id);
     if (wholePropertyId && (await hasActiveLeaseForProperty(wholePropertyId, tx))) return { kind: 'needs_confirmation' };
+    if (wholePropertyId && (await isOccupiedAfterHandover(wholePropertyId, tx))) return { kind: 'occupied' };
   }
 
   const unitId = newUlid();

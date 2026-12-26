@@ -19,6 +19,9 @@ export const SUBLET_TEXT = {
   open: '新增分租單位',
   confirmTitle: '整戶仍在租期內',
   confirmBody: '這個物件的整戶有已完成且租期未屆滿的租賃合約。仍要新增分租單位嗎？',
+  /** 整戶的案件已交給別的組織接手：只說有人占用，不說租期與合約（#1594） */
+  occupiedTitle: '這個單位有人占用',
+  occupiedBody: '仍要新增分租單位嗎？',
   confirmOk: '仍要新增',
   submit: '新增',
   cancel: '取消',
@@ -32,6 +35,7 @@ export default function AddSubletUnitDialog({ propertyId, title }: { propertyId:
   const [values, setValues] = useState<SubletFormValues>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [occupied, setOccupied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
@@ -51,6 +55,7 @@ export default function AddSubletUnitDialog({ propertyId, title }: { propertyId:
     const outcome = await submitSubletUnit(propertyId, values, confirmed);
     setBusy(false);
     if (outcome.kind === 'needs_confirmation') {
+      setOccupied(outcome.occupied === true);
       setConfirming(true);
       return;
     }
@@ -90,8 +95,8 @@ export default function AddSubletUnitDialog({ propertyId, title }: { propertyId:
           </DialogHeader>
           {confirming ? (
             <div role="alert" className="flex flex-col gap-1 rounded-md border px-3 py-2 text-sm">
-              <p className="font-medium">{SUBLET_TEXT.confirmTitle}</p>
-              <p>{SUBLET_TEXT.confirmBody}</p>
+              <p className="font-medium">{occupied ? SUBLET_TEXT.occupiedTitle : SUBLET_TEXT.confirmTitle}</p>
+              <p>{occupied ? SUBLET_TEXT.occupiedBody : SUBLET_TEXT.confirmBody}</p>
             </div>
           ) : (
             <form

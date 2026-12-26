@@ -283,22 +283,25 @@ export type AssertAccountsResult = { ok: true } | { ok: false; notFound: string[
  * 已停用的帳戶預設不通過：停用後不得再收款。沖銷舊分錄時帳戶可能已停用，傳 allowInactive。
  * 帳戶列加共享鎖（FOR SHARE）直到交易結束：同時要改持有人或停用的交易（FOR UPDATE）會等這筆分錄提交，
  * 等到時觸發器才看得到新的分錄，持有人鎖定不會因為競態失效。所以呼叫端必須在寫分錄的同一個交易內呼叫。
+ * 傳 `caseId` 時另外檢查這件案件能不能用：由今天的經手方登錄，或這件案件用過（org.account_usable_for_case）。不能用的當成不存在，不說原因（#1594）。
  */
 export async function assertPaymentAccountsInOrg(
   tx: OrgTx,
   ids: readonly string[],
-  options: { allowInactive?: boolean } = {},
+  options: { allowInactive?: boolean; caseId?: string } = {},
 ): Promise<AssertAccountsResult> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return { ok: true };
   const valid = unique.filter(isUlid);
   const found = new Map<string, boolean>();
   if (valid.length > 0) {
-    const { rows } = await tx.query<{ id: string; deactivated_at: Date | null }>(
-      'SELECT id, deactivated_at FROM org.payment_accounts WHERE id = ANY($1::text[]) FOR SHARE',
-      [valid],
+    // 依編號取鎖：兩個交易用到同樣的幾個帳戶時才不會互等（#1594）
+    const { rows } = await tx.query<{ id: string; deactivated_at: Date | null; usable: boolean }>(
+      `SELECT id, deactivated_at, $2::text IS NULL OR org.account_usable_for_case(id, $2) AS usable
+         FROM org.payment_accounts WHERE id = ANY($1::text[]) ORDER BY id FOR SHARE`,
+      [valid, options.caseId ?? null],
     );
-    for (const row of rows) found.set(row.id, row.deactivated_at === null);
+    for (const row of rows) if (row.usable) found.set(row.id, row.deactivated_at === null);
   }
   const notFound = unique.filter((id) => !found.has(id));
   const inactive = options.allowInactive ? [] : unique.filter((id) => found.get(id) === false);

@@ -167,6 +167,15 @@ export async function precheckRequestUpload(
   return { ok: true };
 }
 
+/**
+ * 登記、撤下與讀原檔都寫稽核，所以在做任何事之前先鎖住案件的經手紀錄（ADR-0122 決議 4）。
+ * 回 false 時案件已經換手，呼叫端回「不存在」。沒有掛案件的合約與綁申請的同意書不必鎖，回 true。
+ */
+async function lockCustody(tx: OrgTx, kind: 'contract' | 'co_owner_consent', id: string): Promise<boolean> {
+  const { rows } = await tx.query<{ ok: boolean }>('SELECT org.lock_handled_record($1, $2) AS ok', [kind, id]);
+  return rows[0].ok;
+}
+
 export interface StoredConsentFile {
   /** 同意書 ID，也是 FileStore 檔名。 */
   id: string;
@@ -205,6 +214,7 @@ export async function registerConsent(
   covered: readonly CoveredSelection[],
   file: StoredConsentFile,
 ): Promise<RegisterResult> {
+  if (!(await lockCustody(tx, 'contract', contractId))) return { outcome: 'not_found', detail: null };
   const { rows } = await tx.query<{ outcome: RegisterOutcome; detail: string | null }>(
     'SELECT * FROM org.register_co_owner_consent($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9)',
     [
@@ -256,6 +266,7 @@ export type WithdrawResult = { outcome: 'withdrawn'; objectKey: string } | { out
 
 /** 撤下待核對的同意書（資料庫函式 org.withdraw_co_owner_consent）。成功時回檔案 key，呼叫端在提交後刪檔。 */
 export async function withdrawConsent(tx: OrgTx, consentId: string): Promise<WithdrawResult> {
+  if (!(await lockCustody(tx, 'co_owner_consent', consentId))) return { outcome: 'not_found' };
   const { rows } = await tx.query<{ outcome: 'withdrawn' | 'not_found' | 'not_pending'; object_key: string | null }>(
     'SELECT * FROM org.withdraw_co_owner_consent($1)',
     [consentId],
@@ -277,6 +288,7 @@ export interface OpenedConsentFile {
  * 找不到同意書（含別的組織的、已撤下的）回 null，且不寫事件。
  */
 export async function openConsentFile(tx: OrgTx, consentId: string): Promise<OpenedConsentFile | null> {
+  if (!(await lockCustody(tx, 'co_owner_consent', consentId))) return null;
   const { rows } = await tx.query<{ object_key: string; sha256: string; content_type: string; file_name: string }>(
     'SELECT object_key, sha256, content_type, file_name FROM org.read_co_owner_consent_file($1)',
     [consentId],

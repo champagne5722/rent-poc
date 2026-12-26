@@ -331,12 +331,6 @@ export async function deleteDraftContract(tx: OrgTx, id: string): Promise<Delete
   return 'deleted';
 }
 
-/** 物件有沒有任何合約。刪除物件前檢查（ADR-0025 決議 14）；別的組織的合約不算。 */
-export async function propertyHasContracts(tx: OrgTx, propertyId: string): Promise<boolean> {
-  const { rows } = await tx.query('SELECT 1 FROM org.contracts WHERE property_id = $1 LIMIT 1', [propertyId]);
-  return rows.length > 0;
-}
-
 // --- 狀態轉移 ---
 
 export interface TransitionCommit {

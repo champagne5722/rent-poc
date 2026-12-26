@@ -60,9 +60,10 @@ const STATE_DENIALS: readonly string[] = ['state_not_allowed', 'case_closed_read
  * decideAccess 的檢查順序（成員、動作授予、viewer 寫入、組織角色都排在案件狀態之前）保證不洩漏任何東西。
  * 委託無效也排在案件狀態之前，所以委託結束之後，案件不在退租中也回 denied，不是 409（#1676）。終態的案件仍是 409。
  * 動作表通過後，再檢查點交紀錄與證明的事實（不能記錄時回 blocked）。
+ * 接著在同一個交易記錄時傳 `forWrite: true`（同 `checkAccess`）。
  */
-export async function checkRecordAccess(tx: OrgTx, caseId: string, inspectionId: string, options: { completedOn?: string } = {}): Promise<RecordAccess> {
-  const access = await checkAccess(tx, 'inspection_certificate.record_external', { type: 'case', id: caseId });
+export async function checkRecordAccess(tx: OrgTx, caseId: string, inspectionId: string, options: { completedOn?: string; forWrite?: boolean } = {}): Promise<RecordAccess> {
+  const access = await checkAccess(tx, 'inspection_certificate.record_external', { type: 'case', id: caseId }, { forWrite: options.forWrite });
   if (!access.allowed) {
     if (!STATE_DENIALS.includes(access.forbidden.reason)) return { kind: 'denied' };
     // 查不到原因（剛好被別的請求推進）時，也回案件不在退租中

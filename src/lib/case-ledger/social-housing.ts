@@ -83,6 +83,7 @@ export async function changeSocialHousing(
   ].join('\n');
   // 第一則帶站內通知（主辦組織的成員看得到），之後每位委託人各一封 email。沒有委託人時只有站內通知
   const { receipts, mandatorNotified } = await notifyMandators(tx, row.linked_mandate_case_id, {
+    caseId: input.caseId,
     kind: 'case.social_housing_changed',
     title,
     body,

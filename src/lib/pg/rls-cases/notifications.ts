@@ -34,7 +34,7 @@ const orgTables: Record<string, OrgTableCase> = {
 };
 
 const caseScopedReads: Record<string, CaseScopedRead> = {
-  'org.notification_emails': { readableBy: [], note: '通知 email 的內容與收件人。案件編號只在換手之後有值（#1593），用來對前一手關上。案件成員一律讀不到' },
+  'org.notification_emails': { readableBy: [], note: '通知 email 的內容與收件人。屬於案件的列記下案件編號（#1594），案件交出去之後對前一手關上。案件成員一律讀不到' },
 };
 
 export const notificationsRls: RlsRegistration = { orgTables, caseScopedReads };

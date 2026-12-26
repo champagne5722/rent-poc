@@ -36,7 +36,8 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
   const org = rc;
   return withTx(toDbContext(org), async (tx) => {
     bindAccessContext(tx, org);
-    if (!(await checkAccess(tx, 'case.read_summary', { type: 'case', id: sourceCaseId })).allowed) return caseNotFound();
+    // 續約會在來源案件寫關係與事件，所以檢查讀取權限時就鎖住它的經手紀錄
+    if (!(await checkAccess(tx, 'case.read_summary', { type: 'case', id: sourceCaseId }, { forWrite: true })).allowed) return caseNotFound();
     const source = await getCase(tx, sourceCaseId);
     if (!source || source.orgId !== org.orgId || source.caseKind !== 'lease' || source.businessType !== 'self_managed' || !source.propertyId) return caseNotFound();
     // 和「從物件建立契約草稿」同一個動作與同一批人（admin、staff）。拒絕時回應與案件不存在相同

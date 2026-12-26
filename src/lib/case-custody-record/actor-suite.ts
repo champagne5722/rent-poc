@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendAudit } from '../audit';
-import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
+import { custodyLockedBy, handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
 import { insertCaseMember, withCaseMemberTx } from '../case-store';
+import { latestConsent, recordConsent } from '../consent';
 import { runScanTimers } from '../jobs/scan-timers';
 import { timerRegistry } from '../jobs/timers';
 import { createMockMailer } from '../mailer/mock-mailer';
@@ -138,6 +139,37 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
     /** 沒有登入的人用連結碼呼叫：交易沒有組織脈絡。 */
     const byLink = (sql: string, params: unknown[]) => env.withTx({ kind: 'control' }, async (tx) => (await tx.query(sql, params)).rows.length);
     const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+    const lockedBy = (caseId: string) => env.asOwner((query) => custodyLockedBy(query, env.orgA, caseId));
+
+    it('接手的組織處理案件時記下告知同意：稽核在它自己的鏈，它讀得到，前一手讀不到；不得冒用別的鏈（#1594）', async () => {
+      const caseId = await newCase();
+      const consent = { notice: 'co_owner_consent_pii', subject: { partyId: lessee } } as const;
+      const mine = await inA((tx) => recordConsent(tx, { ...consent, decision: 'agree', source: 'in_app' }));
+      expect(mine.audit.chainId).toBe(env.orgA);
+      await toB(caseId);
+      const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) =>
+        env.withTx({ kind: 'org', orgId: env.orgB }, async (tx) => {
+          await tx.query(`SELECT set_config('app.actor_org_id', $1, true), set_config('app.actor_case_id', $2, true), set_config('app.org_id', $3, true)`, [env.orgB, caseId, env.orgA]);
+          return fn(tx);
+        });
+      expect(await byB((tx) => latestConsent(tx, consent)), '前一手記的同意不給接手的組織').toBeNull();
+      const theirs = await byB((tx) => recordConsent(tx, { ...consent, decision: 'object', source: 'in_app' }));
+      expect(theirs).toMatchObject({ orgId: env.orgA, audit: { chainId: env.orgB } });
+      expect(await byB((tx) => latestConsent(tx, consent))).toMatchObject({ id: theirs.id, decision: 'object' });
+      expect(await inA((tx) => latestConsent(tx, consent))).toMatchObject({ id: mine.id, decision: 'agree' });
+
+      const forge = (run: typeof byB, recordedBy: string | null, chain: string) =>
+        run((tx) =>
+          tx.query(
+            `INSERT INTO org.consent_records (id, org_id, notice_type, notice_version, text_sha256, subject_party_id, decision, source, audit_chain_id, audit_seq, recorded_by_org_id)
+             VALUES ($1, $2, 'esign', 1, repeat('a', 64), $3, 'agree', 'in_app', $4, 1, $5)`,
+            [newUlid(), env.orgA, lessee, chain, recordedBy],
+          ),
+        );
+      await expect(forge(byB, env.orgB, env.orgA), '記錄的組織和稽核鏈不同').rejects.toThrow();
+      await expect(forge(byB, null, env.orgA), '接手的組織記成資料所在的組織').rejects.toThrow();
+      await expect(forge(inA, env.orgB, env.orgB), '資料所在的組織記成接手的組織').rejects.toThrow();
+    });
 
     it('次承租人用連結下載附件二：換手前記在原來的組織，換手後記在現在的經手方', async () => {
       const deliveryId = await inA((tx) => ORG_TABLE_CASES['org.sublease_consent_deliveries'].seed(tx, env.orgA));
@@ -160,7 +192,9 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
         ),
       );
       const download = () => byLink('SELECT * FROM org.open_sublease_consent_link($1, true)', [hash(`penetration-consent:${env.orgA}`)]);
+      const unlocked = await lockedBy(caseId);
       expect(await download()).toBe(1);
+      expect(await lockedBy(caseId), '鎖住經手紀錄（#1594）').not.toBe(unlocked);
       const before = await chainOf(env.orgA);
       expect(before.at(-1)?.action).toBe('sublease_consent_delivery.download');
       await toB(caseId);
@@ -182,7 +216,9 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
         ),
       );
       const read = () => byLink('SELECT * FROM org.read_paper_scan($1)', [hash(`penetration:${env.orgA}`)]);
+      const unlocked = await lockedBy(caseId);
       expect(await read()).toBe(1);
+      expect(await lockedBy(caseId), '鎖住經手紀錄（#1594）').not.toBe(unlocked);
       const before = await chainOf(env.orgA);
       expect(before.at(-1)?.action).toBe('vault.read');
       await toB(caseId);
@@ -197,7 +233,7 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
       await toB(caseId);
       const rc: Extract<RequestContext, { kind: 'party' }> = { kind: 'party', userId: newUlid(), partyId: lessee, requestId: 't' };
       const receipt = await withCaseMemberTx(rc, { caseId, action: 'inspection.confirm' }, (tx) =>
-        notify(tx, { kind: 'test.mail', title: '通知', body: '內文', linkPath: `/cases/${caseId}`, email: { to: 'new-tenant@example.com', from: '租務通知' } }),
+        notify(tx, { kind: 'test.mail', title: '通知', body: '內文', linkPath: `/cases/${caseId}`, email: { to: 'new-tenant@example.com', from: '租務通知', caseId } }),
       );
       const mailer = createMockMailer();
       expect(await dispatchNotificationEmail(env.orgA, receipt.outboxId, { mailer: () => mailer })).toMatchObject({ kind: 'sent' });
@@ -209,6 +245,53 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
       expect(await mails(env.orgA)).toEqual([0, 0]);
       expect(await seenBy(env.orgA, caseId)).toEqual(NOTHING);
       expect((await seenBy(env.orgB, caseId)).notices).toEqual(['test.mail']);
+    });
+
+    it('換手之前排的信：換手之後才寄出，前一手查不到信與寄送狀態；沒有換手的案件照舊查得到（#1594）', async () => {
+      const [handed, kept] = [await newCase(), await newCase()];
+      const queue = (caseId: string) =>
+        inA((tx) => notify(tx, { kind: 'test.mail', title: '通知', body: '內文', inApp: false, email: { to: 'tenant@example.com', from: '租務通知', caseId } }));
+      const receipts = [await queue(handed), await queue(kept)];
+      await toB(handed);
+      const mailer = createMockMailer();
+      for (const r of receipts) expect(await dispatchNotificationEmail(env.orgA, r.outboxId, { mailer: () => mailer })).toMatchObject({ kind: 'sent' });
+      const seen = (r: (typeof receipts)[number]) =>
+        inA(async (tx) => [
+          (await tx.query<{ sent: boolean }>('SELECT sent_at IS NOT NULL AS sent FROM org.notification_emails WHERE id = $1', [r.emailId])).rows,
+          (await tx.query<{ status: string }>('SELECT status FROM org.outbox WHERE id = $1', [r.outboxId])).rows,
+        ]);
+      expect(await seen(receipts[0])).toEqual([[], []]);
+      expect(await seen(receipts[1])).toEqual([[{ sent: true }], [{ status: 'done' }]]);
+    });
+
+    it('排進佇列的簽署動作從合約、文件與點交證明找到案件，不必由呼叫端傳入（#1594）', async () => {
+      const queued = async (table: string, type: string): Promise<[string | null, string | null]> => {
+        const subject = await inA((tx) => ORG_TABLE_CASES[table].seed(tx, env.orgA));
+        const outboxId = newUlid();
+        await inA((tx) =>
+          tx.query(`INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status) VALUES ($1, $2, 'void_sign_task', $3, $4, 'pending')`, [outboxId, env.orgA, type, subject]),
+        );
+        return inA(async (tx) => [
+          (await tx.query<{ case_id: string | null }>('SELECT case_id FROM org.outbox WHERE id = $1', [outboxId])).rows[0].case_id,
+          (await tx.query<{ case_id: string | null }>(`SELECT case_id FROM ${table} WHERE id = $1`, [subject])).rows[0].case_id,
+        ]);
+      };
+      for (const [table, type] of [['org.documents', 'property_disclosure'], ['org.inspection_certificates', 'handover_certificate']] as const) {
+        const [found, expected] = await queued(table, type);
+        expect(expected, table).not.toBeNull();
+        expect(found, table).toBe(expected);
+      }
+      const caseId = await newCase({ state: 'signing' });
+      const contractId = newUlid();
+      const found = await inA(async (tx) => {
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, env.orgA, caseId]);
+        const { rows } = await tx.query<{ case_id: string }>(
+          `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status) VALUES ($1, $2, 'void_sign_task', 'contract', $3, 'pending') RETURNING case_id`,
+          [newUlid(), env.orgA, contractId],
+        );
+        return rows[0].case_id;
+      });
+      expect(found).toBe(caseId);
     });
   });
 }
