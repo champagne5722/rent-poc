@@ -9,50 +9,30 @@ description: 規範 rent-poc 後台（官方 shadcn/ui 元件）頁面的類型�
 
 三條最優先的規則：
 
-1. 本 skill 寫的是目標規則。共用元件與本 skill 不一致時，照「共用元件不符合規則時」一節處理，不照抄現況。
-2. 會改變操作步驟的結構變更，實作的人必須先回報主控（派這件工作給你的人或對話），不得直接做。主控依本 skill 定案。例：拆頁、把彈窗改成獨立頁、改頁籤的分法、增減精靈的步驟。
+1. 本文件寫的是目標規則。共用元件與本文件不一致時，照「共用元件不符合規則時」一節處理，不照抄現況。
+2. 會改變操作步驟的結構變更屬於新動線，動工前要先給使用者可點的畫面並取得核准（見 `AGENTS.md` 的「每個變更要交什麼」）。例：拆頁、把彈窗改成獨立頁、改頁籤的分法、增減精靈的步驟。
 3. 合約與法律用詞不改。領域詞照 `GLOSSARY.md`。
 
-新畫面用什麼、舊的怎麼處理，以 `docs/agents/ui.md` 的「現行與舊的」為準：新畫面與新元件用官方元件，還沒刪的舊後台頁（antd 與 ReUI 時期的自製元件）整套刪除，刪除之前只修錯（ADR-0121）。`docs/ui/backoffice-framework.md`（Linear 為主模型、用 ReUI 實作）與 Ant Design 設計準則只適用還沒刪的舊頁；修舊頁的錯時，它與本 skill 衝突以它為準。本 skill 的分組與主要動作規則對新舊頁都適用；舊頁的容器與間距照 `references/legacy-look.md`。
+新畫面用什麼、舊的怎麼處理，以 `docs/agents/ui.md` 的「現行與舊的」為準：新畫面與新元件用官方元件，還沒刪的舊後台頁（antd 與 ReUI 時期的自製元件）整套刪除，刪除之前只修錯（ADR-0121）。`docs/ui/backoffice-framework.md`（Linear 為主模型、用 ReUI 實作）與 Ant Design 設計準則只適用還沒刪的舊頁；修舊頁的錯時，它與本文件衝突以它為準。本文件的分組與主要動作規則對新舊頁都適用；舊頁的容器與間距照 `references/legacy-look.md`。
 
 ## 分工
 
 | 問題 | 去哪裡 |
 | --- | --- |
-| 可用性基準（回饋、防錯、對比、點擊目標、鍵盤），本 skill 不得違反 | `usability-baseline` skill，流程第 1 步之前先套用 |
+| 可用性基準（回饋、防錯、對比、點擊目標、鍵盤），本文件不得違反 | `docs/ui/usability-baseline.md`，先套用 |
 | 外觀：色、字、間距、圓角、用哪個元件與版型 | `DESIGN.md` |
-| 設計流程與稽核指令 | `impeccable` skill |
-| 還沒刪的舊頁：antd 元件的 API 與 props | `antd` skill |
-| 官方元件（shadcn/ui）怎麼找、怎麼安裝、怎麼用 | `shadcn` skill；專案的規則在 `docs/agents/ui.md` 的「使用官方元件」 |
-| 頁面有哪些區塊、怎麼分組、放哪、動作在哪 | 本 skill |
+| 還沒刪的舊頁：antd 元件的 API 與 props | antd 官方文件，或 `.claude/skills/antd/` |
+| 官方元件（shadcn/ui）怎麼找、怎麼安裝、怎麼用 | `docs/agents/ui.md` 的「使用官方元件」 |
+| 頁面有哪些區塊、怎麼分組、放哪、動作在哪 | 本文件 |
 
-## 流程
+## 怎麼用
 
-複製這份清單，逐項勾選。
-
-```
-- [ ] 1 載入 impeccable，照它的 Setup 取得專案脈絡
-- [ ] 2 判定頁面類型，只能選一種
-- [ ] 3 列出區塊，判定關聯度，選容器
-- [ ] 4 套用核心規則，寫出改動清單
-- [ ] 5 改之前跑 impeccable detect，記下基準
-- [ ] 6 修改
-- [ ] 7 跑 npm run lint 與頁面結構的守門測試
-- [ ] 8 回答 references/checklist.md 中適用的條目
-- [ ] 9 再跑 impeccable detect，與基準比較
-- [ ] 10 依問題跑 impeccable 的收尾指令
-```
-
-1. 載入 `impeccable`，模式是 Operate。完成條件：已執行它的 `context` 指令。
-2. 用「頁面類型」的表判定，再讀 `references/page-types.md` 中該類型的段落。完成條件：寫出一句「這一頁是〈類型〉，主任務是〈…〉」。
-3. 照「關聯度與容器」處理頁內區塊。完成條件：每個區塊有一個主題名稱與一種容器。任務是改共用元件時，這一步改成列出用到它的頁面。
-4. 套用「核心規則」與`docs/agents/ui.md`「兩者共用」的「使用者定的 UI 規則」。完成條件：列出要刪、要搬、要合併的項目，每項一行。改動屬於最優先規則第 2 條時，先停下來回報主控。
-5. 執行 `.claude/skills/impeccable/scripts/impeccable detect --json <要改的檔案>`。完成條件：記下違規的數量與種類。
-6. 修改程式。
-7. 跑 `npm run lint` 與 `npm test -- src/lib/ui-structure src/lib/ui-copy eslint-rules src/lib/nav.test.ts`。完成條件：兩者都沒有錯誤。有錯誤時，訊息會寫出條目編號與改法，先照改法修正，再跑一次。checklist 的「自動化」欄寫了機制的條目，通過這一步就是「是」，機制範圍之外的部分仍要人工看。
-8. 回答 `references/checklist.md`。只回答適用本頁類型的分組。有「否」就回頭改，改完重答。R 開頭的條目必須看渲染後的畫面才能答。看不到畫面時逐條寫「未驗證」，不得答「是」。
-9. 對同一批檔案再跑一次 detect。完成條件：沒有比基準多的違規。有就修正後重跑。
-10. 只在主控要求評分或收尾時做，其他情況略過。要評分用 `critique`。要刪多餘元素用 `distill`。要修分組與間距用 `layout`。要修名稱與文案用 `clarify`。收尾用 `polish`。
+1. 用「頁面類型」的表判定，只能選一種，再讀 `references/page-types.md` 中該類型的段落。寫得出一句「這一頁是〈類型〉，主任務是〈…〉」才往下做。
+2. 照「關聯度與容器」處理頁內區塊。每個區塊有一個主題名稱與一種容器。任務是改共用元件時，改成列出用到它的頁面。
+3. 套用「核心規則」與 `docs/agents/ui.md` 的「使用者定的 UI 規則」，列出要刪、要搬、要合併的項目。
+4. 修改後跑 `npm run lint` 與 `npm test -- src/lib/ui-structure src/lib/ui-copy eslint-rules src/lib/nav.test.ts`。有錯誤時，訊息會寫出條目編號與改法。
+5. 去 AI 味的樣式檢查由 CI 的 `slop` 工作執行。本機要先看時用 `npm run slop`。
+6. 回答 `references/checklist.md` 中適用的條目。有「否」就回頭改。R 開頭的條目必須看渲染後的畫面才能答，看不到時寫「未驗證」，不得答「是」。
 
 ## 頁面類型
 
@@ -69,7 +49,7 @@ description: 規範 rent-poc 後台（官方 shadcn/ui 元件）頁面的類型�
 
 新頁與換成官方外觀的頁（列表、詳情、建立），版型照使用者 2026-12-24 認可的三頁原型。先讀 `references/page-types.md` 的「官方外觀的版型」。
 
-一頁只屬於一種。一頁混了兩種時，把次要的那種改成對話框。需要拆成兩頁時，照最優先規則第 2 條回報主控。
+一頁只屬於一種。一頁混了兩種時，把次要的那種改成對話框。需要拆成兩頁時，照最優先規則第 2 條處理。
 
 ## 關聯度與容器
 
@@ -133,7 +113,7 @@ description: 規範 rent-poc 後台（官方 shadcn/ui 元件）頁面的類型�
 - 交付前：`references/checklist.md`。
 - 碰到共用元件與目標規則不一致：`references/legacy-patterns.md`。
 - 修還沒刪的舊頁：`references/legacy-look.md`。
-- 維護本 skill、查規則來源：`references/sources.md`。執行任務時不用讀。
+- 維護本文件、查規則來源：`references/sources.md`。執行任務時不用讀。
 
 ## 例子
 
@@ -144,4 +124,4 @@ description: 規範 rent-poc 後台（官方 shadcn/ui 元件）頁面的類型�
 1. 判定：這一頁是列表，主任務是找與篩物件。
 2. 頁面層能做的：標題改成選單名稱「物件」，說明留一行，其餘移到空狀態。黑色按鈕只留工具列右端的「登錄物件」。
 3. 版型已處理的：`DashboardListTemplate` 內建標題、工具列、表格與分頁，頁面只傳資料。
-4. 要先回報主控的：把登錄物件從對話框改成獨立頁。
+4. 要先取得使用者核准的：把登錄物件從對話框改成獨立頁。

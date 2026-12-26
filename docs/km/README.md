@@ -14,9 +14,9 @@
 
 ## 介面：照長報告的範本
 
-外框、側邊選單、文章與本頁目錄都照共用 skill `html-effectiveness` 的 `templates/long-report.html`，class 名稱相同（`.sb-wrap`、`.sb`、`.sb-inset`、`.reader`、`.doc`、`.otp`、`.card`、`.item`、`.badge`、`.table`）。色、字、圓角的正本是範本的 `long-report.css`：
+外框、側邊選單、文章與本頁目錄用長報告版型，class 名稱是 `.sb-wrap`、`.sb`、`.sb-inset`、`.reader`、`.doc`、`.otp`、`.card`、`.item`、`.badge`、`.table`。色、字、圓角的正本是 `src/long-report.css`：
 
-- 建置時 `scripts/sync.mjs` 把它複製到 `src/generated/long-report.css`。找檔順序：環境變數 `HTML_EFFECTIVENESS_DIR`、`~/.claude/skills/html-effectiveness`、旁邊的 pm-agent-playbook。找不到時建置失敗。
+- 它在 repo 內，建置不需要 repo 以外的檔案。
 - `src/index.css` 以 `report` 層引入它，層的順序是 theme、base、report、components、utilities，所以 Tailwind 的 utilities 能蓋過範本的元素樣式。`:root` 只把 shadcn 元件用的名稱對到範本的值，不另訂顏色。範本只有淺色，知識庫也只有淺色。
 - 讀的頁（總覽、設計、圖種對照）用 `src/kit/reader.tsx` 的 `Reader`：文章加右側本頁目錄，目錄由 h2、h3 產生，每個 h2、h3 要有唯一的 id。寫法照長報告：頁首兩句帶路、「重點」、每段第一句是結論、頁尾寫資料來源。
 - 找的頁（搜尋、需求）用 ReUI 的元件與 `src/kit/explorer.tsx` 的 `Explorer`。
@@ -39,7 +39,7 @@
 | 功能與圖、ADR 的對應 | `src/trace.json` |
 | 讀 Sheets 的方式 | `src/sheet.ts` |
 | 嵌入另一份成品 | `src/kit/LiveEmbed.tsx` |
-| 從圖冊產生資料、建置前的檢查 | `scripts/sync.mjs`，產出在 `src/generated/`、`public/img/` 與 `public/atlas-source.json`，不進版本控管 |
+| 從圖冊產生資料、建置前的檢查 | `scripts/sync.mjs`，產出在 `src/generated/` 與 `public/img/`，不進版本控管 |
 
 ## 網址
 
@@ -54,7 +54,7 @@
 - **圖冊在既有主題加了圖、換了圖或改了文字**：知識庫不用改，重新建置與發佈即可。
 - **加一份報告**：在 `src/reports.json` 加一筆，放進一個設計的 `reports`（或 `progress`），並在 `links.local.json` 加上它的網址。
 - **待畫的圖畫好了**：放進圖冊後，從 `src/data.ts` 的 `gaps` 與 `designs.json` 拿掉。
-- **改色、字、圓角**：改共用 skill 的 `long-report.css`（照範本的流程），不在知識庫另訂。
+- **改色、字、圓角**：改 `src/long-report.css`，不在個別頁面另訂。
 
 ## 建置與發佈
 
@@ -68,7 +68,7 @@
 
 1. `npm ci`，再 `npm run build`。`scripts/sync.mjs` 會先檢查：分類說明、換圖的規則、全貌圖（每張圖都在）、「下一步」與每一筆更新紀錄都讀得到；圖冊的每張圖都在圖冊頁面、都有匯出檔；每個主題與每份報告都剛好在一個設計；帶入網址時，每份報告都有網址。有一項沒過，建置失敗。
 2. 用 `mcp__claude-artifacts__publish_files` 發佈 `dist/` 的全部檔案，`mode` 用 `replace`，`contract` 用目前的版本（嵌入需要）。頁面是公開的，`shared_live` 填 `public`，發佈前先取得使用者同意。
-3. 圖冊的改動併入 `dev` 之後，重新建置並發佈知識庫。發佈前的檢查（S2-02）比對成品裡的 `atlas-source.json` 和目前的圖冊，不是用目前的圖冊建的會擋下。圖冊和 `origin/dev` 不同時也會擋下，所以在更新到最新 `dev` 的工作資料夾建置。
+3. 圖冊的改動併入 `dev` 之後，在更新到最新 `dev` 的工作資料夾重新建置並發佈知識庫，避免用舊的圖冊建置。
 
 不在 Claude 裡開的時候（本機預覽、沒有權限的人），嵌入不會出現，改顯示建置時的圖與連結。
 

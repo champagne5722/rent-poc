@@ -1,6 +1,6 @@
 // 真瀏覽器的回歸測試（#1009）：Playwright 1.65 的 chromium 只要 context 設了 httpCredentials，任何導覽都卡到逾時。
 // 驗收改成用 route 只對同 origin 的請求加 Authorization 標頭。這裡用本機要求 Basic Auth 的伺服器確認：
-// 5 秒內拿到 200，而且另一個 origin 的子資源請求沒有帶 Authorization。沒有 @playwright/test 套件或沒有 chromium 時略過（CI 的 skill-flow-tests 不安裝 npm 套件）。
+// 5 秒內拿到 200，而且另一個 origin 的子資源請求沒有帶 Authorization。沒有 @playwright/test 套件或沒有 chromium 時略過（CI 跑這些測試時還沒安裝 npm 套件）。
 // 注意：2026-12-20 在開發機實測，httpCredentials 的逾時在 127.0.0.1 與 localhost 不會發生（只在真站與外部網址發生），
 // 所以這支測試鎖的是修正後的行為（同 origin 才帶標頭、不卡住），不保證舊寫法在本機變紅。
 import assert from 'node:assert/strict';

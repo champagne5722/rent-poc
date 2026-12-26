@@ -12,8 +12,7 @@
 // - 沒有加引號的 heredoc 內文裡的 $( )
 // 已知會多擋的寫法：陣列 `tools=(ps pgrep)` 與 case 的樣式 `ps)`，因為括號一律當成命令的分隔。改寫字串就能過。
 //
-// 不沿用 skill-flow 的 splitStatements：它會把 $( ) 從中間切開，也不略過註解，這裡兩個都需要。
-import { BLOCK_LEADERS, HEREDOC, argsOf, commandName, rawOf, shellWords, skipDouble, skipHeredocBody, skipParen, skipSingle } from './skill-flow/shell-text.mjs';
+import { BLOCK_LEADERS, HEREDOC, argsOf, commandName, rawOf, shellWords, skipDouble, skipHeredocBody, skipParen, skipSingle } from './shell-text.mjs';
 
 const MESSAGE = [
   '改用兩步：先用 `pgrep -f <字串>` 取行程編號，再用 `ps -o pid,etime,comm -p <編號>` 看時間與名稱。',

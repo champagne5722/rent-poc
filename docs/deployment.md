@@ -149,7 +149,7 @@ git fetch origin && git push origin <票上寫的版本>:refs/heads/demo
 | 類別 | 內容 |
 |---|---|
 | 後台程式 | 會改變後台行為、vitest 結果或映像內容的檔。工作習慣環境與文件的規則都沒登記的路徑一律算後台程式，所以新增目錄時忘了登記只會多跑，不會漏跑 |
-| 工作習慣環境 | `.claude/`、`scripts/hooks/`、`scripts/ci/` 的 `pr-review` 相關檔與 `review-deps/`、`docs/agents/`、根目錄的 `AGENTS.md`、`CLAUDE.md`、`.mcp.json`、`.diagram-design`，以及 `skill-flow-check.yml`、`pr-review.yml`、`.github/pr-review-prompt.md`。它們的測試是 `npm run test:scripts`，由 `skill-flow` workflow 的 `skill-flow-tests` 負責 |
+| 工作習慣環境 | `.claude/`、`scripts/hooks/`、`docs/agents/`、根目錄的 `AGENTS.md`、`CLAUDE.md`、`.mcp.json`、`.diagram-design`，以及 `pm-gate.yml`、`pm-handoff-gate.yml`。它們的測試是 `npm run test:scripts`，在 `static` 裡執行 |
 | 文件 | `docs/`（`docs/agents/` 與條款原文除外）、後台程式目錄以外的 Markdown、`reports/`、`assets/`、`.out-of-scope/`、`.gitbook.yaml` |
 
 PR 的決定：
@@ -162,7 +162,6 @@ PR 的決定：
 | 工作習慣環境，base 不是 `dev` | 跑 | 跑 | 跑 |
 | 文件 | 跑 | 略過 | 略過 |
 
-- base 不是 `dev` 時，`skill-flow-tests` 不會執行，所以工作習慣環境的 PR 照常跑全部。
 - push `dev`、push `demo` 與手動重跑：`image` 一律跑。`static` 與 `test` 找得到依據就沿用（依據是 tree 相同而且 `check` 成功的 commit，見 `plan.mjs`）。
 - PR 的 head 落後 `dev` 時，PR 的 run 測的合併結果和 head 的 tree 不同（#1360）。所以 PR 的 run 標題（`run-name`，`ci-deploy.yml` 最上面）開頭寫它測的合併 commit：`[merge:<40 碼小寫十六進位>] <PR 標題>`，只有 `pull_request` 事件這樣寫，其他事件的 `run-name` 是空字串，GitHub 用預設標題（推 `dev` 是 commit 訊息，手動重跑是 workflow 名稱）。推 `dev` 時 `plan` 多查一個依據：合併 commit 的第二個 parent（PR 的 head）的 `pull_request` run，讀標題裡的合併 commit，同時成立才沿用：
   - 那次 run 來自本 repo（fork 不算），事件是 `pull_request`，標題開頭符合上面的格式（解析只看開頭，PR 標題在前綴之後，不參與解析）。
@@ -210,7 +209,7 @@ PR 的決定：
 
 每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次完整的 CI 用 17 個工作（`plan`、`static`、12 片、`usability`、`slop`、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。只改畫面的 PR 用 6 個。
 
-PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於上表的 job，也不是必要檢查。審查只在加標籤 `ready-to-merge` 時執行；沒審時檢查清單的 `ai-review` 顯示略過，合併前另由檢查點閘門 S2-10 要求有審查紀錄（#1364）。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
+變更的把關（規格、獨立審查、錯誤紀錄）在另一個檔 `.github/workflows/pm-gate.yml`，不屬於上表的 job，說明見 `AGENTS.md`。
 
 ### 映像冒煙測試
 

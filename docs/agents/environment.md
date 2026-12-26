@@ -41,7 +41,7 @@ gcloud run services describe rent-poc-demo --region asia-east1 --format='value(s
 ```
 
 - 專案 ID 從 `gcloud config get-value project` 或 `gcloud projects list` 取得。
-- demo 有 Basic Auth。帳密由使用者保管，主控與工人不讀也不寫。
+- demo 有 Basic Auth。帳密由使用者保管，代理不讀也不寫。
 - 部署來源是 `demo` 分支。目前部署的版本用 `gh run list --branch demo --limit 1` 看。
 - 所有畫面一律讀資料庫，沒有示範代號的網址，也沒有 `?account=` 參數（#986）。示範資料只剩登入頁的示範帳號清單，只在示範與測試環境出現（#955）。判斷在 `src/lib/demo-seed/login-accounts.ts` 的 `demoAccountsEnabled`：`NODE_ENV` 不是 `production`（本機、vitest、`next dev` 的 e2e），或 `K_SERVICE` 是 `rent-poc-demo`（示範站），或正式建置的 e2e 設了 `E2E_DEMO_DATA=1` 且不在 Cloud Run。其他環境不列帳號。目前只有示範站一個部署；日後新增正式站時，服務名稱必須不同於 `rent-poc-demo`。
 
@@ -93,33 +93,22 @@ webhook 接收端是 `/api/webhooks/dottedsign`。簽署流程與 Quick Sign 代
 2. 執行 `pgrep -f verify.sh`，確認沒有結果。
 3. 確認容器是自己啟動的。不是自己啟動的就不停。
 
-原因：曾經有主控停容器時，名額目錄看起來是空的，但另一個主控的 verify 正在跑，那一輪驗證因此作廢。子對話不要停這個容器。
+原因：曾經有人停容器時，名額目錄看起來是空的，但另一個對話的 verify 正在跑，那一輪驗證因此作廢。代理不要停這個容器。
 
-## 派工單要填的值
+## 快取目錄
 
-派工單有兩個值要從這份文件取得。實作子對話的開工步驟在 `docs/agents/implementing.md`。
+開工步驟在 `docs/agents/implementing.md`。
 
 | 值 | 內容 |
 |---|---|
 | `node_modules` 快取目錄 | `${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc`。裡面的 `node_modules` 是 worktree 複製用的完整副本。 |
-| `npm_config_cache` | 工人自己的暫存目錄下的 `npm-cache`，例如 `<暫存目錄>/npm-cache`。 |
+| `npm_config_cache` | 自己的暫存目錄下的 `npm-cache`，例如 `<暫存目錄>/npm-cache`。 |
 
 快取目錄的規則：
 
-- 它在共用筆記以外的固定位置，共用筆記刪除後工人仍能開工。
 - worktree 缺套件時，執行 `cp -Rc ${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc/node_modules ./node_modules`。`-c` 在 macOS 的 APFS 上用 clone，不佔用額外空間。
 - 複製後執行 `ls node_modules/@electric-sql/pglite`，確認目錄存在。
-- `package.json` 的依賴有變動時，由主控更新快取。工人不要改寫快取目錄。
-
-## skill-flow 的評估題
-
-評估題是真實需求與答案，不進 repo。它是資料，不是快取，所以放在資料目錄，不放在快取目錄。
-
-- 位置：`${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`。
-- 內容：`questions.json`（題目與標註的答案）、`requests-only.json`（只有需求原文）、`choices-baseline.json`（基準的選擇紀錄）、`README.md`（使用說明）。
-- 比對程式 `scripts/hooks/skill-flow/eval-runner.mjs` 不寫死位置。用 `--questions` 與 `--choices` 參數，或環境變數 `SKILL_FLOW_EVAL_QUESTIONS` 與 `SKILL_FLOW_EVAL_CHOICES` 指定檔案。
-- 題目檔的格式在 `scripts/hooks/skill-flow/eval-format.md`。
-- 使用者增修題目。工人不要改寫這個目錄。
+- `package.json` 的依賴有變動時才更新快取。
 
 ## 點點簽 API 文件
 

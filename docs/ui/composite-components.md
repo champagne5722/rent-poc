@@ -4,7 +4,7 @@
 
 本文說明後台列表頁與詳情頁的組合元件（MIL-174、MIL-175，ADR-0090）。修舊頁的錯時沿用這些元件，不另寫頁首、篩選列、空狀態、骨架畫面與「下一步」區塊。
 
-本文只說明元件的 props 與檔案怎麼放。頁面該由哪些區塊組成、標題怎麼命名、動作放哪，規則在 `.claude/skills/backoffice-ui`，與本文不一致時以 skill 為準。
+本文只說明元件的 props 與檔案怎麼放。頁面該由哪些區塊組成、標題怎麼命名、動作放哪，規則在 `.claude/skills/backoffice-ui`，與本文不一致時以那裡為準。
 
 組合元件只組合 antd 元件，不覆寫外觀。顏色、字級、列高來自 `src/lib/legacy-antd-theme.yaml`。元件放在 `src/components/page/`。
 
@@ -35,7 +35,7 @@
 
 - 選單名稱、頂部列的區域名稱、列表頁的標題用同一個詞，例如「合約」。不加「列表」「管理」後綴。
 - 詳情頁的標題寫物件的識別，例如「合約 #A1B2C3」。頂部列左側顯示上層的選單名稱。
-- 完整的規則在 `backoffice-ui` skill 的 `references/navigation.md`。
+- 完整的規則在 `.claude/skills/backoffice-ui/references/navigation.md`。
 
 ### 資料載入
 

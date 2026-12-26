@@ -80,7 +80,7 @@ components:
 
 # 後台設計系統
 
-這份文件寫後台新畫面的外觀，讀完就能做出一頁。前台（`/rent`）不適用，照 `front-site-ui` skill。
+這份文件寫後台新畫面的外觀，讀完就能做出一頁。前台（`/rent`）不適用，照 `.claude/skills/front-site-ui/SKILL.md`。
 
 值的正本是程式：`src/components/reui/theme-official.css`。上面的 front matter 由測試 `src/lib/ui-structure/design-doc.guard.test.ts` 比對，兩邊不同時測試失敗，以程式為準改這份。
 
@@ -88,8 +88,8 @@ components:
 | -- | -- |
 | 哪些頁與元件是現行的，還沒刪的舊頁怎麼處理 | `docs/agents/ui.md` 的「現行與舊的」 |
 | 找、安裝與升級官方元件 | `docs/agents/ui.md` 的「使用官方元件」 |
-| 每種頁面由上而下放什麼、動作放哪 | `backoffice-ui` skill 的 `references/page-types.md`「官方外觀的版型」 |
-| 對比、點擊目標、鍵盤、回饋 | `usability-baseline` skill |
+| 每種頁面由上而下放什麼、動作放哪 | `.claude/skills/backoffice-ui/references/page-types.md` 的「官方外觀的版型」 |
+| 對比、點擊目標、鍵盤、回饋 | `docs/ui/usability-baseline.md` |
 | 為什麼是這套外觀 | `docs/adr/0119-*.md` |
 
 ## Overview

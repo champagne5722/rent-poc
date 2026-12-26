@@ -3,14 +3,11 @@
 // - src/generated/atlas.json：目錄的每張圖、頁面的主題標題、分類說明、換圖的規則、全貌圖、「下一步」、全部的更新紀錄，以及 docs/adr 的決策紀錄清單
 // - src/generated/links.json：成品網址（從 links.local.json 複製；沒有就是空的）
 // - public/img/d-xx.png：圖冊的匯出檔
-// - public/atlas-source.json：這次用的圖冊的摘要值，發佈前的檢查（S2-02）用它確認知識庫不是用舊的圖冊建的
-// - src/generated/long-report.css：共用 skill html-effectiveness 的長報告樣式（知識庫的介面與長報告同一套）
 // 檢查：分類說明、換圖的規則、全貌圖（每張圖都在）、「下一步」與更新紀錄都讀得到；目錄的每張圖都要出現在圖冊頁面、有匯出檔；圖冊的每個主題、每份報告、每張待畫的圖都要歸到 src/designs.json 的一個設計；
 // 帶入網址時，報告清單的每個標題都要查得到網址。少一個就失敗。
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { DIGEST_FILE, atlasDigest } from "../../../scripts/hooks/skill-flow/atlas-digest.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const km = join(here, "..")
@@ -19,12 +16,6 @@ const readme = readFileSync(join(atlasDir, "README.md"), "utf8")
 const page = readFileSync(join(atlasDir, "index.html"), "utf8")
 const designs = JSON.parse(readFileSync(join(km, "src", "designs.json"), "utf8"))
 const reports = JSON.parse(readFileSync(join(km, "src", "reports.json"), "utf8")).reports
-
-// 長報告的樣式：照順序找共用 skill 的位置，找不到就失敗（不在 repo 留複本）。
-const home = process.env.HOME ?? ""
-const skillDirs = [process.env.HTML_EFFECTIVENESS_DIR, join(home, ".claude", "skills", "html-effectiveness"), join(km, "..", "..", "..", "pm-agent-playbook", "global", "skills", "html-effectiveness")].filter(Boolean)
-const skillDir = skillDirs.find((d) => existsSync(join(d, "templates", "long-report.css")))
-if (!skillDir) { console.error(`找不到長報告樣式 long-report.css，查過：\n- ${skillDirs.join("\n- ")}\n用環境變數 HTML_EFFECTIVENESS_DIR 指定 html-effectiveness 的位置。`); process.exit(1) }
 
 const section = (name) => {
   const start = readme.indexOf(`\n## ${name}`)
@@ -113,8 +104,6 @@ if (errors.length) { console.error(`知識庫和圖冊對不上：\n- ${errors.j
 mkdirSync(join(km, "src", "generated"), { recursive: true })
 mkdirSync(join(km, "public", "img"), { recursive: true })
 for (const d of diagrams) copyFileSync(join(km, "..", "..", `${d.src}.png`), join(km, "public", "img", `${d.id.toLowerCase()}.png`))
-writeFileSync(join(km, "public", DIGEST_FILE), JSON.stringify({ digest: atlasDigest(atlasDir) }))
-copyFileSync(join(skillDir, "templates", "long-report.css"), join(km, "src", "generated", "long-report.css"))
 writeFileSync(join(km, "src", "generated", "atlas.json"), JSON.stringify({ diagrams, topics, cats, rule, overview, next, updates, adrs }, null, 1))
 writeFileSync(join(km, "src", "generated", "links.json"), links ? JSON.stringify(links) : "{}")
 console.log(`知識庫：${diagrams.length} 張圖、${topics.length} 個主題、${updates.length} 筆更新、${adrs.length} 份決策紀錄，成品網址${links ? "已帶入" : "沒有帶入（只供本機預覽）"}`)

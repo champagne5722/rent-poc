@@ -7,12 +7,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/session-start-check.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/session-start-check.mjs\"",
-            "timeout": 10,
-            "statusMessage": "檢查 skill 位置"
-          },
-          {
-            "type": "command",
             "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/worktree-summary-hook.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; node \"$root/scripts/hooks/worktree-summary-hook.mjs\" 2>/dev/null; exit 0",
             "timeout": 10,
             "statusMessage": "檢查可清的工作資料夾"
@@ -22,16 +16,6 @@
             "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/test-tmp-sweep-hook.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; node \"$root/scripts/hooks/test-tmp-sweep-hook.mjs\" >/dev/null 2>&1; exit 0",
             "timeout": 5,
             "statusMessage": "啟動測試暫存清理"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ \"$CLAUDE_CODE_REMOTE\" = true ] || exit 0; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[雲端對話提醒] 使用者 2026-12-23 決定：這個專案的所有工作一律在使用者的 Mac 上進行，包含查資料、讀倉庫、對齊需求與整理草稿。現在是雲端對話，請停下，告訴使用者或協調者改派到 Mac。\"}}'",
-            "timeout": 10,
-            "statusMessage": "提醒改在 Mac 上工作"
           }
         ]
       }
@@ -45,172 +29,6 @@
             "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -x \"$root/scripts/hooks/guard-heavy.sh\" ] || exit 0; exec \"$root/scripts/hooks/guard-heavy.sh\"",
             "timeout": 10,
             "statusMessage": "檢查是否經過記憶體排程"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/protected-gate.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/protected-gate.mjs\"",
-            "timeout": 10,
-            "statusMessage": "檢查受保護檔案的 skill"
-          }
-        ]
-      },
-      {
-        "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/dispatch-gate.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/dispatch-gate.mjs\"",
-            "timeout": 10,
-            "statusMessage": "檢查派工是否寫明 skill"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/tool-gate.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/tool-gate.mjs\"",
-            "timeout": 10,
-            "statusMessage": "記錄工具呼叫"
-          }
-        ]
-      },
-      {
-        "matcher": "SubagentHandback",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -x \"$root/scripts/hooks/skill-flow/completion-gate.sh\" ] || exit 0; exec \"$root/scripts/hooks/skill-flow/completion-gate.sh\"",
-            "timeout": 30,
-            "statusMessage": "檢查完成檢查表"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/artifact-gate.mjs\" ] || { mkdir -p \"$root/.claude/skill-flow-loads\"; printf '{\"type\":\"error\",\"hook\":\"artifact-gate\",\"message\":\"找不到腳本 artifact-gate.mjs，已放行\",\"ts\":\"%s\"}\\n' \"$(date -u +%FT%TZ)\" >> \"$root/.claude/skill-flow-loads/errors.jsonl\"; echo \"skill-flow 警告：找不到 artifact-gate.mjs，已放行\" >&2; exit 0; }; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/artifact-gate.mjs\"",
-            "timeout": 10,
-            "statusMessage": "檢查產出物是否用對 skill"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/checkpoint-gate.mjs\" ] || { mkdir -p \"$root/.claude/skill-flow-loads\"; printf '{\"type\":\"error\",\"hook\":\"checkpoint-gate\",\"message\":\"找不到腳本 checkpoint-gate.mjs，已放行\",\"ts\":\"%s\"}\\n' \"$(date -u +%FT%TZ)\" >> \"$root/.claude/skill-flow-loads/errors.jsonl\"; echo \"skill-flow 警告：找不到 checkpoint-gate.mjs，已放行\" >&2; exit 0; }; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/checkpoint-gate.mjs\"",
-            "timeout": 10,
-            "statusMessage": "檢查留言、關票、開 PR 與圖的 skill"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/atlas-gate.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/atlas-gate.mjs\"",
-            "timeout": 10,
-            "statusMessage": "檢查圖的答案與設計圖冊"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -x \"$root/scripts/hooks/skill-flow/completion-gate.sh\" ] || exit 0; exec \"$root/scripts/hooks/skill-flow/completion-gate.sh\"",
-            "timeout": 30,
-            "statusMessage": "檢查完成檢查表"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -x \"$root/scripts/hooks/skill-flow/completion-gate.sh\" ] || exit 0; exec \"$root/scripts/hooks/skill-flow/completion-gate.sh\"",
-            "timeout": 30,
-            "statusMessage": "檢查完成檢查表"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/skip-flow.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/skip-flow.mjs\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Read|Skill",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/load-recorder.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/load-recorder.mjs\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion|Edit|Write|MultiEdit|Bash|ArtifactData|Agent|Task|mcp__.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/load-recorder.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/load-recorder.mjs\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/tool-run-recorder.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/tool-run-recorder.mjs\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/tool-run-recorder.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/tool-run-recorder.mjs\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/mark-worker.mjs\" ] || { mkdir -p \"$root/.claude/skill-flow-loads\"; printf '{\"type\":\"error\",\"hook\":\"mark-worker\",\"message\":\"找不到腳本 mark-worker.mjs，已放行\",\"ts\":\"%s\"}\\n' \"$(date -u +%FT%TZ)\" >> \"$root/.claude/skill-flow-loads/errors.jsonl\"; echo \"skill-flow 警告：找不到 mark-worker.mjs，已放行\" >&2; exit 0; }; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/mark-worker.mjs\"",
-            "timeout": 10
           }
         ]
       }

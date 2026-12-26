@@ -70,7 +70,7 @@ export const designs: Design[] = DFILE.designs.map((x) => {
   }
 })
 /** 設計的分類，側邊選單照這個順序分組。 */
-export const DESIGN_CATS = ["產品", "需求", "畫面", "工作流程"]
+export const DESIGN_CATS = ["產品", "需求", "畫面"]
 /** 不屬於任何設計的成品：專案進度、Sheets、交付狀態。 */
 export const progressReports = DFILE.progress.map((id) => reports.find((r) => r.id === id)!).filter(Boolean)
 

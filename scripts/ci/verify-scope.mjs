@@ -78,7 +78,7 @@ export function decideScope({ changes, related, exists, nodeGlobs = [], nodeGlob
       if (VITEST_TEST.test(file)) { testFiles.push(file); needsRelated = true; continue; }
       if (NODE_TEST.test(file)) continue;
     } else if (isTest) continue;
-    // scripts 與工作習慣環境（skill-map.json、README、.claude、docs/agents、AGENTS.md）：沒有 CI 的 test-related 可用，
+    // scripts 與工作習慣環境（.claude、docs/agents、AGENTS.md）：沒有 CI 的 test-related 可用，
     // 整組 node 測試都跑（nodeGlobs），不在這裡猜哪些有關
     if (/^scripts\//.test(file) || category === HARNESS) continue;
     if (deleted || shared) continue;

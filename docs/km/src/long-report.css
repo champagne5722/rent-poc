@@ -1,0 +1,512 @@
+/* 知識庫的介面樣式：色、字、圓角與長報告的元件。值以 UI 框架 shadcn/ui 的預設碼 b2fA 為底。要改外觀就改這個檔，不在個別頁面另訂顏色。 */
+:root{
+  color-scheme:light;
+  --bg:oklch(1 0 0); --fg:oklch(0.145 0 0); --card:oklch(1 0 0); --muted:oklch(0.97 0 0); --muted-fg:oklch(0.556 0 0); --border:oklch(0.922 0 0); --input:oklch(0.922 0 0); --ring:oklch(0.708 0 0); --primary:oklch(0.205 0 0); --primary-fg:oklch(0.985 0 0); --secondary:oklch(0.97 0 0); --secondary-fg:oklch(0.205 0 0); --chart-1:oklch(0.87 0 0); --chart-2:oklch(0.556 0 0); --chart-3:oklch(0.439 0 0); --chart-4:oklch(0.371 0 0); --chart-5:oklch(0.269 0 0); --destructive:oklch(0.577 0.245 27.325); --sidebar:oklch(0.985 0 0); --sidebar-fg:oklch(0.145 0 0); --sidebar-accent:oklch(0.97 0 0); --sidebar-accent-fg:oklch(0.205 0 0); --sidebar-border:oklch(0.922 0 0);
+  --radius-sm:6px; --radius-md:8px; --radius-lg:10px; --radius-xl:14px; --radius-2xl:18px; --radius-3xl:22px; --radius-4xl:26px;
+  --font:"Geist","PingFang TC","Noto Sans TC",system-ui,-apple-system,sans-serif;
+  /* 主色：蓋過框架的主色。白字在 --primary 上對比約 3.1:1，在 --primary-deep 上約 5.2:1，小字要加深時用 --primary-deep */
+  --primary:#14a58c; --primary-fg:#ffffff; --primary-deep:#0e7a68;
+  /* 圖表色：以青綠為底的五階（淺到深）。蓋過框架的灰階圖表色 */
+  --chart-1:#7ecdc0; --chart-2:#14a58c; --chart-3:#0f7c69; --chart-4:#0b5b4d; --chart-5:#073a31;
+  /* 閱讀用色與字型（reading 標記之間，預設碼更新時不會被蓋掉）：照 Apple 網頁的文字層級，使用者 2026-12-14 指定。
+     白底 #ffffff、區塊底 #f5f5f7、分隔線 #d2d2d7。文字四層：主標題 #1d1d1f（16.8:1）、長段內文 #424245（10.0:1）、
+     次要說明 #6e6e73（5.1:1）、註腳 #86868b（3.6:1，低於 4.5:1，只用在頁首小標與頁尾）。連結 #0066cc（5.6:1）。
+     字型：Mac 用系統字型（英文 SF Pro、中文蘋方），其他平台英數字先用 Inter 或 Segoe UI，中文接思源黑體、微軟正黑體 */
+  /* reading:start */
+  --font:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --bg:#ffffff; --card:#ffffff; --fg:#1d1d1f; --body-ink:#424245; --muted-fg:#6e6e73; --caption:#86868b; --link:#0066cc;
+  --muted:#f5f5f7; --border:#d2d2d7;
+  --sidebar:#f5f5f7; --sidebar-fg:#1d1d1f; --sidebar-accent:#e8e8ed; --sidebar-accent-fg:#1d1d1f; --sidebar-border:#d2d2d7;
+  /* reading:end */
+  /* 狀態色：不是 UI 框架的內容，另外指定。只用在狀態點、狀態標籤與選中 */
+  --st-live:#14a58c; --st-live-fg:#0e7a68;
+  --st-building:#f2b400; --st-building-fg:#8a6500;
+  --st-gap:#eb5757; --st-next:#8a8f98; --st-external:#c3c6cc;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/20px var(--font);-webkit-font-smoothing:antialiased}
+.page{max-width:1320px;margin:0 auto;padding:48px 24px 96px}
+.num{font-variant-numeric:tabular-nums}
+
+/* 頁首：小標（mono）＋標題 */
+.eyebrow{font:11px/1.4 var(--mono);letter-spacing:.06em;color:var(--muted-fg);margin-bottom:10px}
+h1{font-size:30px;line-height:1.25;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}
+.lead{font-size:15px;line-height:1.5;font-weight:500;max-width:860px;margin:0 0 16px}
+.hint{font-size:14px;color:var(--muted-fg);max-width:860px;margin:0 0 16px}
+
+/* 區塊：編號＋標題，依「重點 → 內容 → 下一步」排 */
+section{margin-top:48px}
+section:first-of-type{margin-top:0}
+h2{display:flex;align-items:baseline;gap:10px;font-size:18px;line-height:1.4;font-weight:600;margin:0 0 16px}
+h2 .n{font-size:14px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+h3{font-size:16px;line-height:24px;font-weight:500;margin:0}
+
+/* 卡片：照 Card（Nova）。內距上下 16px，內容區左右各 16px，1px 外圈（前景 10%），沒有陰影，圓角 14px，區塊間距 16px */
+.card{display:flex;flex-direction:column;gap:16px;padding:16px 0;background:var(--card);color:var(--fg);border-radius:var(--radius-xl);overflow:hidden;
+  box-shadow:0 0 0 1px color-mix(in oklab,var(--fg) 10%,transparent)}
+.card-head,.card-body,.card-row{padding:0 16px}
+.card-head{display:flex;align-items:center;gap:6px;font-size:16px;line-height:1.375;font-weight:500}   /* card-title */
+.card-desc{font-size:14px;line-height:20px;color:var(--muted-fg)}                                  /* card-description */
+
+/* 數字卡：Card 加 card-description 加數字。框架沒有這個元件，數字沿用 24px／600 */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stat{gap:6px}
+.stat>*{padding:0 16px}
+.stat .lbl{display:flex;align-items:center;gap:6px;font-size:14px;line-height:20px;color:var(--muted-fg)}
+.stat .val{font-size:24px;line-height:32px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .sub{font-size:12px;line-height:16px;color:var(--muted-fg)}
+.stat .val.gap{color:var(--st-gap)}
+
+/* 狀態點（不是 UI 框架的內容，沿用） */
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;flex:none}
+.dot.live{background:var(--st-live)} .dot.building{background:var(--st-building)} .dot.gap{background:var(--st-gap)}
+.dot.next{width:9px;height:9px;border:1.5px dashed var(--st-next)} .dot.external{background:var(--st-external)}
+
+/* 標籤：照 Badge（Nova）。高 20px、內距 2px 8px、全圓、12px／500。沒加變體 = default（主色底） */
+.badge{display:inline-flex;align-items:center;gap:6px;height:20px;padding:2px 8px;border-radius:var(--radius-4xl);border:1px solid transparent;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;background:var(--primary);color:var(--primary-fg)}
+.badge.secondary{background:var(--secondary);color:var(--secondary-fg)}
+.badge.outline{background:transparent;color:var(--fg);border-color:var(--border)}
+.badge.destructive{background:color-mix(in oklab,var(--destructive) 10%,transparent);color:var(--destructive)}
+/* 狀態標籤：做法同 destructive（狀態色 10% 透明底、狀態色字），顏色用狀態色 */
+.badge.pass{background:color-mix(in oklab,var(--st-live) 10%,transparent);color:var(--st-live-fg)}
+.badge.look{background:color-mix(in oklab,var(--st-building) 10%,transparent);color:var(--st-building-fg)}
+.badge.fail{background:color-mix(in oklab,var(--st-gap) 10%,transparent);color:var(--st-gap)}
+
+/* 按鈕：照 Button（Nova）。default 高 32px、內距 0 10px、14px／500、圓角 10px。尺寸 xs 24、sm 28、default 32、lg 36 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 10px;border-radius:var(--radius-lg);border:1px solid transparent;font:500 14px/20px var(--font);cursor:pointer;white-space:nowrap;background:var(--primary);color:var(--primary-fg);transition:background-color .15s}
+.btn:hover{background:color-mix(in oklab,var(--primary) 80%,transparent)}   /* 框架：hover:bg-primary/80 */
+.btn:active{translate:0 1px}
+.btn.xs{height:24px;padding:0 8px;font-size:12px;line-height:16px;gap:4px;border-radius:var(--radius-md)}
+.btn.sm{height:28px;padding:0 10px;font-size:12.8px;gap:4px;border-radius:var(--radius-md)}
+.btn.lg{height:36px;padding:0 10px}
+.btn.secondary{background:var(--secondary);color:var(--secondary-fg)} .btn.secondary:hover{background:color-mix(in oklab,var(--secondary),var(--fg) 5%)}
+.btn.outline{background:var(--bg);color:var(--fg);border-color:var(--border)} .btn.outline:hover{background:var(--muted)}
+.btn.ghost{background:transparent;color:var(--fg)} .btn.ghost:hover{background:var(--muted)}
+.btn.destructive{background:color-mix(in oklab,var(--destructive) 10%,transparent);color:var(--destructive)} .btn.destructive:hover{background:color-mix(in oklab,var(--destructive) 20%,transparent)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}   /* 框架：focus-visible:ring-3 ring-ring/50 */
+
+/* 輸入框與標籤：照 Input、Label（Nova）。高 32px、內距 4px 10px、圓角 10px、透明底、1px --input 框 */
+.label{font-size:14px;line-height:14px;font-weight:500}
+.input{height:32px;width:100%;padding:4px 10px;border:1px solid var(--input);border-radius:var(--radius-lg);background:transparent;color:var(--fg);font:400 14px/20px var(--font)}
+.input::placeholder{color:var(--muted-fg)}
+.input[aria-invalid="true"]{border-color:var(--destructive);box-shadow:0 0 0 3px color-mix(in oklab,var(--destructive) 20%,transparent)}
+.input:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}   /* 框架：ring-3 ring-ring/50 */
+
+/* 頁籤：照 Tabs（Nova）。列高 32px、內距 3px、圓角 10px、底 --muted。選中白底、圓角 8px、沒有陰影；沒選中字色是前景 60% 透明 */
+.tabs{display:inline-flex;align-items:center;height:32px;padding:3px;border-radius:var(--radius-lg);background:var(--muted);max-width:100%;overflow-x:auto}
+.tab{flex:none;height:calc(100% - 1px);padding:2px 6px;border:0;border-radius:var(--radius-md);background:transparent;color:color-mix(in oklab,var(--fg) 60%,transparent);font:500 14px/20px var(--font);cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--fg)}
+.tab:focus-visible{outline:0;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}   /* 框架：ring-[3px] ring-ring/50 */
+.tab[aria-selected="true"]{background:var(--bg);color:var(--fg)}
+
+/* 表格：照 Table（Nova）。14px／20px，外層沒有框與圓角；表頭高 40px、內距 0 8px、字重 500、字色前景、沒有底色；儲存格內距 8px；列底線 1px */
+.table{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
+.table th{height:40px;padding:0 8px;text-align:left;font-weight:500;color:var(--fg);border-bottom:1px solid var(--border)}
+.table td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+.table tbody tr:last-child td{border-bottom:0}
+.table tbody tr:hover td{background:color-mix(in oklab,var(--muted) 50%,transparent)}   /* 框架：hover:bg-muted/50 */
+.card>.table th:first-child,.card>.table td:first-child{padding-left:16px}   /* 放在卡片裡時，與卡片內容的 16px 對齊 */
+.card>.table th:last-child,.card>.table td:last-child{padding-right:16px}
+
+/* 提示與警告：照 Alert（Nova）。細框、圓角 10px、左邊一個圖示、標題加說明，不加左側色條。只用在需要讀者注意的事 */
+.alert{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:8px;row-gap:2px;align-items:start;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);color:var(--fg);font-size:14px;line-height:20px}
+.alert>svg{width:16px;height:16px;grid-row:span 2;translate:0 2px;color:currentColor}
+.alert-title{grid-column:2;font-weight:500}
+.alert-description{grid-column:2;color:var(--muted-fg)}
+.alert.destructive{color:var(--destructive)}
+.alert.destructive .alert-description{color:var(--destructive);opacity:.9}
+
+/* 收合段：照 Accordion（Nova）。沒有外框；項目間 1px 分隔線；標題上下內距 10px、14px／500、右側 Lucide chevron-down（16px、灰）；內容下內距 10px。左右不加內距 */
+details{border-bottom:1px solid var(--border)}
+details>summary:hover{text-decoration:underline}   /* 框架：hover:underline */
+details>summary{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0;border-radius:var(--radius-lg);cursor:pointer;list-style:none;font-weight:500}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:"";flex:none;width:16px;height:16px;background:var(--muted-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+details[open]>summary::after{rotate:180deg}
+details>:not(summary){padding:0 0 10px}
+.accordion{display:flex;flex-direction:column;width:100%}
+.accordion>details:last-child{border-bottom:0}
+
+/* 按鈕尺寸：icon 32、icon-xs 24（圖示 12）、icon-sm 28、icon-lg 36，都是正方形 */
+.btn.icon{width:32px;padding:0} .btn.icon-xs{width:24px;height:24px;padding:0;border-radius:var(--radius-md)} .btn.icon-xs svg{width:12px;height:12px}
+.btn.icon-sm{width:28px;height:28px;padding:0;border-radius:var(--radius-md)} .btn.icon-lg{width:36px;height:36px;padding:0}
+.btn svg{width:16px;height:16px;flex:none}
+
+/* 進度條：照 Progress（Nova）。軌道高 4px、全圓、底 --muted；指示條 --primary；標籤 14px／500，數值靠右、灰字 */
+.progress{display:flex;flex-wrap:wrap;gap:12px}
+.progress-label{font-size:14px;line-height:20px;font-weight:500}
+.progress-value{margin-left:auto;font-size:14px;line-height:20px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+.progress-track{display:flex;align-items:center;width:100%;height:4px;border-radius:999px;background:var(--muted);overflow:hidden}
+.progress-bar{height:100%;background:var(--primary);transition:width .2s}
+
+/* 分隔線：照 Separator。1px、--border 色 */
+.separator{flex:none;width:100%;height:1px;margin:0;border:0;background:var(--border)}
+.separator.vertical{width:1px;height:auto;align-self:stretch}
+
+/* 列表項：照 Item（Nova）。一列含圖示或圖、標題、說明、動作。預設內距 10px 12px、圓角 10px、無框；outline 有框；muted 底 --muted 的 50%；sm、xs 較緊 */
+.item-group{display:flex;flex-direction:column;gap:16px;width:100%}
+.item-group.tight{gap:10px}
+.item{display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1px solid transparent;border-radius:var(--radius-lg);font-size:14px;line-height:20px;color:inherit;text-decoration:none;transition:background-color .1s}
+.item.outline{border-color:var(--border)}
+.item.muted-bg{background:color-mix(in oklab,var(--muted) 50%,transparent)}
+.item.sm{gap:10px;padding:10px 12px} .item.xs{gap:8px;padding:8px 10px}
+a.item:hover{background:var(--muted)}
+.item-media{display:flex;flex:none;align-items:center;justify-content:center;gap:8px}
+.item-media svg{width:16px;height:16px}
+.item:has(.item-description)>.item-media{align-self:flex-start;translate:0 2px}
+.item-media.image{width:40px;height:40px;border-radius:var(--radius-sm);overflow:hidden}
+.item.sm .item-media.image{width:32px;height:32px} .item.xs .item-media.image{width:24px;height:24px}
+.item-media.image img{width:100%;height:100%;object-fit:cover}
+.item-content{display:flex;flex:1;flex-direction:column;gap:4px}
+.item.xs .item-content{gap:0}
+.item-title{display:flex;align-items:center;gap:8px;width:fit-content;font-weight:500;line-height:1.375}
+.item-description{margin:0;color:var(--muted-fg);font-weight:400;line-height:1.5;text-align:left}
+.item-actions{display:flex;align-items:center;gap:8px}
+.item-header,.item-footer{display:flex;flex-basis:100%;align-items:center;justify-content:space-between;gap:8px}
+.item-separator{margin:8px 0}
+
+/* 空狀態：照 Empty（Nova）。置中、虛線框（文件範例加框）、圓角 14px、內距 24px；圖示框 32px、圓角 10px、底 --muted；標題 14px／500；說明 14px 灰字 */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;width:100%;padding:24px;border:1px dashed var(--border);border-radius:var(--radius-xl);text-align:center;text-wrap:balance}
+.empty-header{display:flex;max-width:384px;flex-direction:column;align-items:center;gap:8px}
+.empty-media{display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin-bottom:8px;border-radius:var(--radius-lg);background:var(--muted);color:var(--fg)}
+.empty-media svg{width:16px;height:16px}
+.empty-title{font-size:14px;line-height:20px;font-weight:500;letter-spacing:-.025em}
+.empty-description{margin:0;font-size:14px;line-height:1.625;color:var(--muted-fg)}
+.empty-content{display:flex;width:100%;max-width:384px;flex-direction:column;align-items:center;gap:10px;font-size:14px}
+
+/* 路徑導覽：照 Breadcrumb（Nova）。14px 灰字，項目間距 6px，分隔符是 Lucide chevron-right（14px），目前頁是前景色 */
+.breadcrumb ol{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;padding:0;list-style:none;font-size:14px;line-height:20px;color:var(--muted-fg);overflow-wrap:anywhere}
+.breadcrumb li{display:inline-flex;align-items:center;gap:4px}
+.breadcrumb a{color:inherit;text-decoration:none;transition:color .15s} .breadcrumb a:hover{color:var(--fg)}
+.breadcrumb [aria-current="page"]{color:var(--fg)}
+.breadcrumb .sep{width:14px;height:14px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* 頭像：照 Avatar。預設 32px，sm 24px、lg 40px，全圓；框是 1px --border；沒有圖時顯示文字，底 --muted、灰字 14px（sm 12px）。一組時重疊 8px、外圈 2px 白 */
+.avatar{position:relative;display:flex;flex:none;width:32px;height:32px;border-radius:999px;user-select:none}
+.avatar.sm{width:24px;height:24px} .avatar.lg{width:40px;height:40px}
+.avatar::after{content:"";position:absolute;inset:0;border-radius:999px;border:1px solid var(--border);mix-blend-mode:darken;pointer-events:none}
+.avatar img{width:100%;height:100%;border-radius:999px;object-fit:cover;aspect-ratio:1}
+.avatar-fallback{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:999px;background:var(--muted);color:var(--muted-fg);font-size:14px;line-height:20px}
+.avatar.sm .avatar-fallback{font-size:12px}
+.avatar-group{display:flex}
+.avatar-group>.avatar{box-shadow:0 0 0 2px var(--bg)} .avatar-group>.avatar+.avatar{margin-left:-8px}
+
+/* 切換鈕與切換鈕組：照 Toggle、Toggle Group（Nova）。高 32px、內距 0 10px、圓角 10px、14px／500；按下去（aria-pressed）底 --muted。組內項目接在一起，頭尾全圓；outline 變體每個有 1px 框 */
+.toggle{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;min-width:32px;padding:0 10px;border:1px solid transparent;border-radius:var(--radius-lg);background:transparent;color:inherit;font:500 14px/20px var(--font);white-space:nowrap;cursor:pointer;transition:background-color .15s}
+.toggle:hover{background:var(--muted);color:var(--fg)}
+.toggle[aria-pressed="true"]{background:var(--muted)}
+.toggle:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+.toggle.outline{border-color:var(--input)}
+.toggle svg{width:16px;height:16px;flex:none}
+.toggle-group{display:flex;width:fit-content;align-items:center;flex-wrap:wrap}
+.toggle-group>.toggle{border-radius:0;position:relative;padding:0 8px}
+.toggle-group>.toggle:first-child{border-top-left-radius:var(--radius-lg);border-bottom-left-radius:var(--radius-lg)}
+.toggle-group>.toggle:last-child{border-top-right-radius:var(--radius-lg);border-bottom-right-radius:var(--radius-lg)}
+.toggle-group>.toggle:focus-visible{z-index:1}
+.toggle-group.outline{border-radius:var(--radius-lg)}
+.toggle-group.outline>.toggle{border-color:var(--input);border-left-width:0}
+.toggle-group.outline>.toggle:first-child{border-left-width:1px}
+
+/* 提示：照 Tooltip（Nova）。前景色底、背景色字、12px、圓角 8px、內距 6px 12px、最寬 320px，帶一個 10px 的小箭頭；滑過或聚焦才顯示。內容多時改用說明文字 */
+.tip{position:relative;display:inline-block}
+.tip-content{position:absolute;z-index:50;bottom:calc(100% + 10px);left:50%;translate:-50% 0;width:max-content;max-width:320px;padding:6px 12px;border-radius:var(--radius-md);background:var(--fg);color:var(--bg);font-size:12px;line-height:16px;font-weight:400;text-align:left;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .1s}
+.tip-content::after{content:"";position:absolute;left:50%;bottom:-10px;width:10px;height:10px;border-radius:2px;background:var(--fg);translate:-50% calc(-50% - 2px);rotate:45deg}
+.tip:hover>.tip-content,.tip:focus-within>.tip-content{opacity:1;visibility:visible}
+.card:has(.tip){overflow:visible}   /* 卡片預設裁掉超出的內容，含提示的卡片要放開，提示才不會被切 */
+.tip-trigger{border-bottom:1px dotted var(--muted-fg);cursor:help}
+
+/* 彈出視窗與側板：照 Dialog、Sheet（Nova），用瀏覽器原生 dialog。底 --card、字 --fg；Dialog 沒有陰影、1px 外圈（前景 10%），Sheet 陰影 shadow-lg；背景罩黑 10% 加輕微模糊。
+   Dialog：圓角 14px、內距 16px、最寬 384px、置中，footer 灰底接到邊。Sheet：靠右滿高、寬 75% 最寬 384px、左側 1px 框、內距在 header 與 footer（16px） */
+.dialog,.sheet{padding:0;border:0;background:var(--card);color:var(--fg);font-size:14px;line-height:20px;box-shadow:0 0 0 1px color-mix(in oklab,var(--fg) 10%,transparent)}
+.dialog::backdrop,.sheet::backdrop{background:rgb(0 0 0/.1);backdrop-filter:blur(2px)}
+.dialog{width:calc(100% - 32px);max-width:384px;border-radius:var(--radius-xl);overflow:hidden}
+.dialog[open]{display:grid;gap:16px;padding:16px}
+.dialog.wide{max-width:min(1100px,calc(100% - 32px))}
+/* 互動示範（Demo）：框架沒有這個元件，照 Card 的框與圓角組。頂部一列放情境頁籤與按鈕，頁籤放不下時換行，不壓扁文字；
+   內文欄太窄時按「全螢幕操作」（按鈕加 data-demo-full），整個示範搬進全螢幕的 Dialog，關掉或按 Esc 後搬回原處，操作進度保留 */
+.demo-frame{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--radius-xl);background:var(--card);color:var(--fg);font-size:14px;line-height:20px;letter-spacing:0;overflow:hidden}
+.demo-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.demo-bar .tabs{flex-wrap:wrap;height:auto;row-gap:2px}
+.demo-bar .tab{height:26px}
+.demo-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.demo-body{overflow-x:auto}
+.dialog.demo-full{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:12px;overflow:auto}
+.dialog.demo-full[open]{display:block}
+.dialog.demo-full>.demo-frame{min-height:100%}
+/* 按鈕的 link 變體：照 Button variant="link"。透明底、主色字、滑過加底線 */
+.btn.link{height:auto;padding:0;background:transparent;color:var(--primary);text-underline-offset:4px}
+.btn.link:hover{background:transparent;text-decoration:underline}
+/* 表格選中的列：照 Table 的 data-[state=selected]:bg-muted */
+.table tbody tr[data-state="selected"] td{background:var(--muted)}
+/* 勾選框：照 Checkbox。16px、圓角 4px、1px --input 框；勾選後主色底、前景色的勾（Lucide check）。用原生 input[type=checkbox] 加 class */
+.checkbox{appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1px solid var(--input);border-radius:4px;background:transparent;cursor:pointer;transition:background-color .15s}
+.checkbox::before{content:"";width:14px;height:14px;background:var(--primary-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;scale:0}
+.checkbox:checked{background:var(--primary);border-color:var(--primary)}
+.checkbox:checked::before{scale:1}
+/* 單選：照 Radio Group Item。16px 圓形、1px --input 框；選中後主色底、中間 8px 前景色圓點。一組放在 .radio-group（直排、間距 8px） */
+.radio-group{display:grid;gap:8px;width:100%}
+.radio{appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1px solid var(--input);border-radius:999px;background:transparent;cursor:pointer}
+.radio::before{content:"";width:8px;height:8px;border-radius:999px;background:var(--primary-fg);scale:0}
+.radio:checked{background:var(--primary);border-color:var(--primary)}
+.radio:checked::before{scale:1}
+.checkbox:focus-visible,.radio:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+.checkbox:disabled,.radio:disabled{opacity:.5;cursor:not-allowed}
+/* 多行輸入：照 Textarea。最小高 64px、內距 8px 10px、圓角 10px、1px --input 框、14px */
+.textarea{display:flex;width:100%;min-height:64px;padding:8px 10px;border:1px solid var(--input);border-radius:var(--radius-lg);background:transparent;color:var(--fg);font:400 14px/20px var(--font);resize:vertical;field-sizing:content}
+.textarea::placeholder{color:var(--muted-fg)}
+/* 原生下拉選單：照 Native Select。外框 .native-select 包 select；高 32px（sm 28px）、圓角 10px、右側 Lucide chevron-down（16px、灰） */
+.native-select{position:relative;width:fit-content}
+.native-select select{height:32px;width:100%;min-width:0;appearance:none;padding:4px 32px 4px 10px;border:1px solid var(--input);border-radius:var(--radius-lg);background:transparent;color:var(--fg);font:400 14px/20px var(--font);cursor:pointer}
+.native-select.sm select{height:28px;padding-top:2px;padding-bottom:2px}
+.native-select::after{content:"";position:absolute;top:50%;right:10px;width:16px;height:16px;translate:0 -50%;background:var(--muted-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
+.textarea:focus-visible,.native-select select:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+.textarea:disabled,.native-select select:disabled{opacity:.5;cursor:not-allowed}
+/* 欄位：照 Field。.field 直排間距 8px；.field.horizontal 橫排（勾選框、單選在左）；.field-content 放 .field-title 與 .field-description；錯誤訊息 .field-error；
+   一組用 .field-set 加 .field-legend。選項做成卡片時，用 label.field-choice 包住 .field：細框、圓角 10px、內距 10px，選中時主色 30% 框加 5% 底 */
+.field-set{display:flex;flex-direction:column;gap:12px;min-width:0;margin:0;padding:0;border:0}
+.field-legend{margin-bottom:6px;padding:0;font-size:14px;line-height:20px;font-weight:500}
+.field{display:flex;flex-direction:column;gap:8px;width:100%}
+.field.horizontal{flex-direction:row;align-items:flex-start}
+.field.horizontal>.checkbox,.field.horizontal>.radio{margin-top:2px}
+.field-content{display:flex;flex:1;flex-direction:column;gap:2px;line-height:1.375}
+.field-label,.field-title{display:flex;width:fit-content;align-items:center;gap:8px;font-size:14px;line-height:1.375;font-weight:500}
+.field-description{margin:0;text-align:left;font-size:14px;line-height:1.5;font-weight:400;color:var(--muted-fg)}
+.field-error{font-size:14px;line-height:1.5;font-weight:400;color:var(--destructive)}
+.field[data-disabled="true"]{opacity:.5}
+label.field-choice{display:flex;width:100%;border:1px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:background-color .15s}
+label.field-choice>.field{padding:10px}
+label.field-choice:not(:has(:disabled)):hover{background:color-mix(in oklab,var(--muted) 50%,transparent)}
+label.field-choice:has(:checked){border-color:color-mix(in oklab,var(--primary) 30%,transparent);background:color-mix(in oklab,var(--primary) 5%,transparent)}
+label.field-choice:has(:focus-visible){border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+label.field-choice:has(:disabled){cursor:not-allowed}
+/* 步驟條：照 reui Stepper（以 shadcn/ui 為基礎）的直排。圓點 24px：未到是 --muted 底，進行中與完成是主色底；完成時圓點內是勾；步驟之間 2px 的線，完成後變主色。
+   標記：ol.stepper > li.stepper-item[data-state=completed|active|inactive] > .stepper-indicator ＋ .stepper-body（.stepper-title、.stepper-description，可再放內容） */
+.stepper{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.stepper-item{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:12px;padding-bottom:20px}
+.stepper-item:last-child{padding-bottom:0}
+.stepper-item:not(:last-child)::after{content:"";position:absolute;left:11px;top:28px;bottom:4px;width:2px;border-radius:2px;background:var(--muted)}
+.stepper-item[data-state="completed"]:not(:last-child)::after{background:var(--primary)}
+.stepper-indicator{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:var(--muted);color:var(--muted-fg);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.stepper-item[data-state="active"] .stepper-indicator,.stepper-item[data-state="completed"] .stepper-indicator{background:var(--primary);color:var(--primary-fg)}
+.stepper-item[data-state="completed"] .stepper-indicator{font-size:0}
+.stepper-item[data-state="completed"] .stepper-indicator::before{content:"";width:14px;height:14px;background:var(--primary-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat}
+.stepper-body{display:flex;flex-direction:column;gap:4px;min-width:0;padding-top:2px}
+.stepper-title{font-size:14px;line-height:20px;font-weight:500;color:var(--fg)}
+.stepper-item[data-state="inactive"] .stepper-title{color:var(--muted-fg)}
+.stepper-description{margin:0;font-size:14px;line-height:20px;color:var(--muted-fg)}
+/* 步驟條的橫排：照 reui Stepper orientation="horizontal"。佔滿整列寬，圓點右邊接標題，步驟之間的線拉滿剩下的寬度；完成的線是主色 */
+.stepper.horizontal{flex-direction:row;align-items:center;width:100%}
+.stepper.horizontal>.stepper-item{display:flex;align-items:center;gap:8px;padding-bottom:0}
+.stepper.horizontal>.stepper-item:not(:last-child){flex:1}
+.stepper.horizontal>.stepper-item:not(:last-child)::after{position:static;flex:1;min-width:16px;width:auto;height:2px;margin:0 4px}
+.stepper.horizontal .stepper-title{white-space:nowrap}
+/* 時間軸：照 reui Timeline 的直排。左側 16px 圓點（2px 主色 20% 框，完成時主色底）與 2px 的線；日期 12px、標題 14px／500、內容 14px 灰字。
+   標記：ol.timeline > li.timeline-item[data-completed] > .timeline-date、.timeline-title、.timeline-content */
+.timeline{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.timeline-item{position:relative;display:flex;flex-direction:column;gap:2px;margin-left:32px;padding-bottom:24px}
+.timeline-item:last-child{padding-bottom:0}
+.timeline-item::before{content:"";position:absolute;left:-32px;top:0;width:16px;height:16px;box-sizing:border-box;border:2px solid color-mix(in oklab,var(--primary) 20%,transparent);border-radius:999px;background:var(--card)}
+.timeline-item[data-completed]::before{border-color:var(--primary);background:var(--primary)}
+.timeline-item:not(:last-child)::after{content:"";position:absolute;left:-25px;top:20px;bottom:4px;width:2px;background:color-mix(in oklab,var(--primary) 10%,transparent)}
+.timeline-date{margin-bottom:2px;font-size:12px;line-height:16px;font-weight:500;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+.timeline-title{font-size:14px;line-height:20px;font-weight:500;color:var(--fg)}
+.timeline-content{font-size:14px;line-height:20px;color:var(--muted-fg)}
+/* 情境入口卡：示範不放在內文欄，頁面上只放一排入口卡。卡片是 button.item.outline，加 data-demo-open="對話框 id"，
+   可再加 data-demo-pick="選擇器"：打開前先點對話框裡符合的元素（例如切到那個情境）。對話框是 dialog.dialog.demo-full，裡面放 .demo-frame；關閉鈕加 data-demo-close */
+.demo-entries{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.demo-entries>.item{text-align:left;cursor:pointer;background:var(--card);font:inherit;color:inherit;align-items:flex-start}
+.demo-entries>.item:hover{background:var(--muted)}
+.demo-entries>.item:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 30%,transparent)}
+.sheet{position:fixed;inset:0 0 0 auto;width:75%;max-width:384px;height:100%;max-height:none;margin:0;border-left:1px solid var(--border);box-shadow:0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1)}
+.sheet[open]{display:flex;flex-direction:column;gap:16px}
+.sheet.left{inset:0 auto 0 0;border-left:0;border-right:1px solid var(--border)}
+.dialog-header{display:flex;flex-direction:column;gap:8px}
+.sheet-header{display:flex;flex-direction:column;gap:2px;padding:16px}
+.dialog-title,.sheet-title{margin:0;font-size:16px;line-height:1;font-weight:500}
+.sheet-title{line-height:24px}
+.dialog-description,.sheet-description{margin:0;color:var(--muted-fg)}
+.dialog-footer,.sheet-footer{display:flex;flex-direction:column-reverse;gap:8px}
+.dialog-footer{justify-content:flex-end;margin:0 -16px -16px;padding:16px;border-top:1px solid var(--border);background:color-mix(in oklab,var(--muted) 50%,transparent)} .sheet-footer{margin-top:auto;padding:16px}
+@media(min-width:640px){.dialog-footer{flex-direction:row}}
+.sheet-body{flex:1;overflow:auto;padding:0 16px}
+.dialog-close{position:absolute;top:8px;right:8px} .sheet-close{position:absolute;top:12px;right:12px}
+
+/* 程式碼區塊：照 Code Block（Nova）。透明底、1px --input 框、圓角 10px；標題 14px／500；內文 mono、行高 1.625、內距 20px。added 行底前景 5% 加「+」，removed 行底紅 10% 加「−」；destructive 變體整塊偏紅 */
+.code-block{position:relative;display:flex;flex-direction:column;width:100%;min-width:0;overflow:hidden;border-radius:var(--radius-lg);border:1px solid var(--input);color:var(--fg);font-size:14px;line-height:20px}
+.code-block.destructive{border-color:color-mix(in oklab,var(--destructive) 30%,transparent);color:var(--destructive)}
+.code-block.sm{font-size:12px}
+.code-block-header{display:flex;align-items:center;gap:8px;min-width:0;padding:12px 12px 0;color:var(--muted-fg)}
+.code-block.destructive .code-block-header{color:var(--destructive)}
+.code-block-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font);font-weight:500;color:var(--fg)}
+.code-block.destructive .code-block-title{color:var(--destructive)}
+.code-block-actions{display:flex;align-items:center;gap:4px;margin:-4px -6px -4px auto}
+.code-block pre{margin:0;min-width:0;overflow:auto;padding:12px;font:13px/1.625 var(--mono);tab-size:2}
+.code-block-header+pre{padding-top:8px}
+.code-line{position:relative;display:block;min-height:1lh;margin:0 -12px;padding:0 12px}
+.code-line.added{background:var(--muted)} .code-line.added::after{content:"+";position:absolute;left:4px;top:0;color:var(--muted-fg)}
+.code-line.removed{background:color-mix(in oklab,var(--destructive) 10%,transparent)} .code-line.removed::after{content:"−";position:absolute;left:4px;top:0;color:var(--destructive)}
+.code-line.highlighted{background:var(--muted)}
+.code-block[data-numbered] pre{counter-reset:line}
+.code-block[data-numbered] .code-line::before{content:counter(line);counter-increment:line;display:inline-block;min-width:24px;margin-right:12px;text-align:end;color:var(--muted-fg)}
+
+/* 圖表：照 Chart 的容器樣式。軸上文字 12px 灰字，格線是 --border 的 50%，圖例項目的色塊 8px、圓角 2px，提示框圓角 14px。
+   框架的圖表用 recharts 畫，這裡用 SVG 畫同樣的樣子；色用 --chart-1 到 --chart-5 */
+.chart{display:flex;flex-direction:column;gap:12px;width:100%;font-size:12px}
+.chart svg{width:100%;max-width:640px;height:auto;display:block;margin:0 auto}   /* 不放大過 viewBox，軸上文字才會維持 12px */
+.chart .tick{fill:var(--muted-fg);font-size:12px}
+.chart .grid{stroke:var(--border);stroke-opacity:.5}
+.chart-legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px}
+.chart-legend>span{display:flex;align-items:center;gap:6px}
+.chart-legend i{width:8px;height:8px;border-radius:2px;background:var(--c)}
+.chart-tooltip{display:inline-grid;min-width:128px;gap:6px;padding:6px 10px;border-radius:var(--radius-lg);border:1px solid color-mix(in oklab,var(--border) 50%,transparent);background:var(--bg);color:var(--fg);font-size:12px;box-shadow:0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1)}
+
+/* 流程圖：內嵌 SVG 用 .dg。形狀表示類型（圓角長條＝起點與終點、矩形＝步驟、菱形＝決定），色用本範本的變數。主色（.focal）只標一個焦點。
+   待決的題目用琥珀色 .tag 標在步驟右上角。畫法照 diagram skill 的流程圖種：連線只走直角、標籤離線 6 到 10px、先畫線再畫方塊 */
+.dg{width:100%;min-width:1100px;display:block}
+.dg-wrap{overflow-x:auto}
+.dg .box{fill:var(--card);stroke:var(--border);stroke-width:1}
+.dg .focal{fill:color-mix(in oklab,var(--primary) 8%,var(--card));stroke:var(--primary);stroke-width:1.5}
+.dg .mask{fill:var(--bg)}
+.dg .name{fill:var(--fg);font-size:13px;font-weight:600;text-anchor:middle}
+.dg .sub{fill:var(--muted-fg);font-size:10.5px;text-anchor:middle}
+.dg .lbl{fill:var(--muted-fg);font-size:10.5px}
+.dg .ln{fill:none;stroke:var(--muted-fg);stroke-width:1.2}
+.dg .tag{fill:color-mix(in oklab,var(--st-building) 15%,var(--card));stroke:var(--st-building);stroke-width:.8}
+.dg .tagt{fill:var(--st-building-fg);font-size:9px;font-weight:600;text-anchor:middle}
+.dg .leg{fill:var(--muted-fg);font-size:10.5px}
+.dg .rule{stroke:var(--border);stroke-width:1}
+
+/* 側邊導覽加內容面板：照 Sidebar 的 inset 變體（框架範例 sidebar-inset-example）。兩層：外層是 --sidebar 灰底，左邊放導覽（寬 256px、內距 8px、沒有框）；
+   內容面板 .sb-inset 浮在灰底上：白底、外距 8px（左邊 0）、圓角 14px、shadow-sm。面板頂端是 64px 的 header：收合鈕、直分隔線、路徑導覽，下框線 1px。
+   寬度小於 768px 時導覽收起，按收合鈕從左側滑出（寬 288px），點外面關閉。長報告的頁面目錄用這個 */
+.sb-wrap{display:flex;min-height:100vh;width:100%;background:var(--sidebar)}
+.sb{position:sticky;top:0;display:flex;flex:none;flex-direction:column;width:256px;height:100vh;padding:8px;color:var(--sidebar-fg)}
+.sb-wrap[data-state="collapsed"] .sb{display:none}
+.sb-header,.sb-footer{display:flex;flex-direction:column;gap:8px;padding:8px}
+.sb-content{display:flex;flex:1;min-height:0;flex-direction:column;overflow:auto}
+.sb-group{display:flex;flex-direction:column;width:100%;padding:8px}
+.sb-group-label{display:flex;align-items:center;height:32px;padding:0 8px;border-radius:var(--radius-md);font-size:12px;font-weight:500;color:color-mix(in oklab,var(--sidebar-fg) 70%,transparent)}
+.sb-menu{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.sb-btn{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:8px;border:0;border-radius:var(--radius-md);background:transparent;color:inherit;font:400 14px/20px var(--font);text-align:left;text-decoration:none;cursor:pointer;overflow:hidden}
+.sb-btn:hover{background:var(--sidebar-accent);color:var(--sidebar-accent-fg)}
+.sb-btn[data-active="true"]{background:var(--sidebar-accent);color:var(--sidebar-accent-fg);font-weight:500}
+.sb-btn:focus-visible{outline:0;box-shadow:0 0 0 2px var(--ring)}
+.sb-btn svg{width:16px;height:16px;flex:none}
+.sb-btn .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 框架：選單文字 truncate */
+.sb-btn .sb-badge{margin-left:auto;font-size:12px;font-weight:500;color:var(--sidebar-fg);font-variant-numeric:tabular-nums}
+.sb-sub{display:flex;flex-direction:column;gap:4px;margin:0 14px;padding:2px 10px;border-left:1px solid var(--sidebar-border);list-style:none}
+.sb-sub .sb-btn{height:28px;padding:0 8px}
+.sb-inset{position:relative;display:flex;flex:1;flex-direction:column;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-xl);background:var(--bg);box-shadow:0 1px 3px 0 rgb(0 0 0/.1),0 1px 2px -1px rgb(0 0 0/.1)}
+.sb-wrap[data-state="collapsed"] .sb-inset{margin-left:8px}
+.sb-inset-head{position:sticky;top:0;z-index:5;display:flex;flex:none;align-items:center;gap:8px;height:64px;padding:0 16px;border-bottom:1px solid var(--border);border-radius:var(--radius-xl) var(--radius-xl) 0 0;background:var(--bg)}
+.sb-inset-head .separator.vertical{height:16px;align-self:center;margin-right:8px}
+.sb-inset-body{display:flex;flex:1;flex-direction:column;gap:16px;padding:16px}
+.sb-backdrop{display:none}
+@media (max-width:767px){
+  .sb{display:none;position:fixed;inset:0 auto 0 0;z-index:50;width:288px;background:var(--sidebar);box-shadow:0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1)}
+  .sb-wrap[data-mobile="open"] .sb{display:flex}
+  .sb-wrap[data-mobile="open"] .sb-backdrop{display:block;position:fixed;inset:0;z-index:40;background:rgb(0 0 0/.1)}
+  .sb-inset,.sb-wrap[data-state="collapsed"] .sb-inset{margin:0;border-radius:0;box-shadow:none}
+  .sb-inset-head{border-radius:0}
+}
+
+/* 資料表：照 Data Table。表格上方一列工具列（搜尋框、篩選、清除），下方一列「顯示幾筆」與分頁。資料列超過約 30 列才用；少於 30 列用一般 Table */
+.dt-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dt-toolbar .input{width:auto;flex:1 1 220px;max-width:320px}
+.dt-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted-fg)}
+.dt-frame{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-lg)}
+.dt-frame .table th:first-child,.dt-frame .table td:first-child{padding-left:12px}
+
+/* 分頁：照 Pagination。頁碼是 icon 尺寸的按鈕（32px）：目前頁 outline，其他 ghost；上一頁、下一頁在小螢幕只留箭頭 */
+.pagination{display:flex;align-items:center;gap:2px}
+.pagination .btn{min-width:32px}
+.pagination .btn[aria-current="page"]{background:var(--bg);color:var(--fg);border-color:var(--border)}
+@media (max-width:639px){.pagination .txt{display:none}}
+
+/* 文章排版（長報告的內文，class doc）：使用者 2026-12-14 選定的 SaaS 字級（內文 15px 為基準），以 claude.com/docs 的版面為底。
+   內容最寬 680px（一行約 42 個中文字）並置中；段落間距 16px；標題與所屬內文綁緊（標題下 12 到 16px），換主題前留 28 到 36px；
+   中英文之間自動留間距（text-autospace）；粗體只用在畫面上的名稱與條列標籤；表格沒有外框，只有淺色列線；數字用等寬數字 */
+.doc{max-width:none;width:100%;container-type:inline-size;color:var(--body-ink);font-size:15px;line-height:1.7;letter-spacing:.01em;text-autospace:normal}
+.doc h1{margin:4px 0 16px;font-size:30px;line-height:1.25;font-weight:700;letter-spacing:-.02em;color:var(--fg);text-wrap:balance}
+.doc h2{scroll-margin-top:80px;margin:36px 0 14px;font-size:21px;line-height:1.35;font-weight:600;letter-spacing:-.01em;color:var(--fg);text-wrap:balance}
+.doc h3{scroll-margin-top:80px;margin:28px 0 12px;font-size:17px;line-height:1.4;font-weight:600;letter-spacing:0;color:var(--fg);text-wrap:balance}
+.doc p{margin:0 0 16px}
+.doc .lede{font-size:16px;line-height:1.6;letter-spacing:0;color:var(--fg)}
+.doc .meta{margin:-8px 0 12px;font-size:13px;line-height:1.5;letter-spacing:0;color:var(--muted-fg)}
+.doc .eyebrow{font:12px/1.4 var(--font);letter-spacing:0;color:var(--caption)}
+.doc footer{color:var(--caption)}
+.doc b,.doc strong{font-weight:600;color:var(--fg)}
+.doc ul,.doc ol{margin:0 0 16px;padding-left:24px}
+.doc li{margin:6px 0}
+.doc a{color:var(--link)}
+.doc code{font:13px/1.4 var(--mono);padding:1px 6px;border-radius:var(--radius-sm);background:var(--muted);color:var(--fg)}
+.doc .card-head{font-size:15px;font-weight:600}
+.doc .table{font-size:14px;line-height:22px;letter-spacing:0;color:var(--body-ink)}
+.doc .table th{height:auto;padding:0 8px 8px 0;font-weight:600;color:var(--fg);white-space:nowrap;border-bottom:1px solid var(--border)}
+.doc .table td{padding:8px 8px 8px 0;border-bottom:1px solid color-mix(in oklab,var(--border) 60%,var(--bg))}
+.doc .table tbody tr:hover td{background:transparent}
+.doc .dt-frame{border:0;border-radius:0}
+.doc .dt-frame .table th:first-child,.doc .dt-frame .table td:first-child{padding-left:0}
+.doc td.rid,.doc .num{font-variant-numeric:tabular-nums}
+.doc td.rid{width:1%;white-space:nowrap;color:var(--muted-fg)}
+.doc .alert{font-size:14px;line-height:22px;letter-spacing:0;padding:12px 14px}
+.doc .item{font-size:14px;line-height:22px;letter-spacing:0}
+/* 補充資訊拆成條列：兩個主題以上的補充資訊，每條一個主題，「粗體標籤：說明」 */
+.doc ul.notes{margin:0 0 16px;padding-left:20px;font-size:13px;line-height:1.6;letter-spacing:0;color:var(--muted-fg)}
+.doc ul.notes li{margin:2px 0}
+.doc ul.notes b{color:var(--body-ink);font-weight:500}
+.doc .demo-frame :is(p,ul,ol,li){margin:0}
+.doc .demo-frame .table{font-size:13px;line-height:20px;color:var(--fg)}
+.doc .demo-frame .table th{padding:8px 10px;color:var(--muted-fg);font-weight:500}
+.doc .demo-frame .table td{padding:8px 10px}
+/* 側欄與目錄的字級：選單 14px（一般內文色，選中加粗、主標題色）；分組小標 12px 粗體註腳色；目錄 13px */
+.sb-btn{color:var(--body-ink)}
+.sb-btn[data-active="true"]{color:var(--fg)}
+.sb-group-label{font-size:12px;font-weight:600;line-height:1.3;color:var(--caption)}
+.breadcrumb ol{font-size:13px}
+
+/* 本頁目錄：照 shadcn 文件網站的 docs-toc（清單版與下拉版）。.reader 放文章與右側目錄（三欄版面：文章在可用寬度內置中；目錄 220px、離面板右緣 24px；兩者至少隔 48px）；寬螢幕目錄固定在右側並標出目前讀到的標題，
+   1180px 以下改成文章上方的下拉選單。標題清單由程式讀文章的 h2、h3 產生，見 templates/long-report.html */
+.reader{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:48px;align-items:start;padding:0 8px 0 32px}
+.otp{position:sticky;top:80px}
+.toc{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 112px);overflow:auto;font-size:13px;line-height:1.4}
+.toc .ttl{margin:0;font-size:12px;font-weight:600;color:var(--caption)}
+.toc a{color:var(--muted-fg);text-decoration:none}
+.toc a:hover{color:var(--fg)}
+.toc a[data-active="true"]{color:var(--fg);font-weight:500}
+.toc a[data-depth="3"]{padding-left:12px}
+.ddbar{display:none;position:sticky;top:64px;z-index:4;margin-bottom:8px;padding:8px 0;border-bottom:1px solid var(--border);background:var(--bg)}
+.dd{position:relative;display:inline-block}
+.dd-menu{display:none;position:absolute;left:0;top:calc(100% + 6px);min-width:240px;max-height:60vh;overflow:auto;padding:4px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg);box-shadow:0 10px 15px -3px rgb(0 0 0/.1)}
+.dd-menu[data-open="true"]{display:block}
+.dd-menu a{display:block;padding:6px 10px;border-radius:var(--radius-md);font-size:14px;line-height:20px;color:var(--fg);text-decoration:none}
+.dd-menu a:hover{background:var(--muted)}
+.dd-menu a[data-depth="3"]{padding-left:22px}
+@media (max-width:1180px){.reader{grid-template-columns:minmax(0,1fr);padding:0 32px}.otp{display:none}.ddbar{display:block}}
+@media (max-width:767px){.reader{padding:0 16px}}
+
+/* 寬元素與放大圖（使用者 2026-12-16）：文字欄維持 680px，寬表格與資料表加 class wide 突破文字欄。
+   寬元素左邊對齊文字欄、只往右邊的留白放寬，最寬 1000px，右邊至少留 32px（兩邊一起放寬會和標題左右對不齊）。
+   左右邊距要加 !important：.doc p、.doc h2 這類規則自帶 margin:0 …，權重比 .doc>* 高，會蓋掉置中，段落就會靠左。
+   文字欄窄於 680px（窄螢幕或導覽展開）時，寬元素改成與文字欄同寬。 */
+.doc>*:not(dialog):not(script){max-width:680px;margin-left:auto!important;margin-right:auto!important}
+.doc>.wide{max-width:none!important;width:min(1000px,calc(50% + 308px));margin-left:calc(50% - 340px)!important;margin-right:0!important}
+@container (max-width:680px){.doc>.wide{width:100%;margin-left:0!important}}
+/* 寬表格：只有表格在框內左右滑，整頁沒有水平捲軸；加 stick2 時前兩欄固定在左邊（第一欄寬 44px，放編號） */
+.doc .wide .dt-frame>.table{min-width:640px}
+.doc .table.stick2 th:nth-child(1),.doc .table.stick2 td:nth-child(1){position:sticky;left:0;z-index:1;background:var(--bg);width:44px}
+.doc .table.stick2 th:nth-child(2),.doc .table.stick2 td:nth-child(2){position:sticky;left:44px;z-index:1;background:var(--bg)}
+.doc .table .nowrap{white-space:nowrap}
+/* 圖的放大：卡片加 zoomable，卡頭右側寫「點圖放大」；點卡片裡的 svg 開全螢幕對話框，程式在本檔最後的 script */
+.zoomable svg{cursor:zoom-in}
+.zoombar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--border)}
+.zoombody{padding:24px;overflow:auto}
+.zoombody svg{cursor:zoom-out}
+
+.muted{color:var(--muted-fg)} .faint{color:var(--muted-fg)}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);font:11px/1.6 var(--mono);color:var(--muted-fg)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

@@ -1,5 +1,5 @@
 // 列表取詳情連結的回歸測試（#1392）：新的案件列表是官方表格，舊的列表是 [data-list-row]。
-// 用真瀏覽器開一段 HTML；沒有 @playwright/test 套件或沒有 chromium 時略過（CI 的 skill-flow-tests 不安裝 npm 套件）。
+// 用真瀏覽器開一段 HTML；沒有 @playwright/test 套件或沒有 chromium 時略過（CI 跑這些測試時還沒安裝 npm 套件）。
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';

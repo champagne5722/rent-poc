@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "第三方 Skill 的核可紀錄（#1366）。.claude/skills/ 底下每個資料夾都要在 skills 裡分類：own（自己寫的）或 third-party（第三方，分不出來的也算）。第三方的 files 是核可內容的逐檔 sha256；改了、多了、少了任何一個檔，CI 的 skill-flow-tests 就失敗。commands 逐條列出確實需要的自動執行與預先核准指令並寫原因（預先核准只有「可以的寫法」不用列，其餘都要列）。更新做法見 docs/agents/third-party-skills.md，重算指令是 npm run skills:approve。",
+  "about": "第三方 Skill 的核可紀錄（#1366）。.claude/skills/ 底下每個資料夾都要在 skills 裡分類：own（自己寫的）或 third-party（第三方，分不出來的也算）。第三方的 files 是核可內容的逐檔 sha256；改了、多了、少了任何一個檔，CI 的 static 就失敗。commands 逐條列出確實需要的自動執行與預先核准指令並寫原因（預先核准只有「可以的寫法」不用列，其餘都要列）。更新做法見 docs/agents/third-party-skills.md，重算指令是 npm run skills:approve。",
   "skills": {
     "antd": {
       "origin": "third-party",
@@ -22,7 +22,7 @@
     },
     "backoffice-ui": {
       "origin": "own",
-      "basis": "git 紀錄 39 個 commit，從 5d8249d78（MIL-277，本專案新增）起都是本專案的修改；內容是繁體中文的 rent-poc 後台規範，AGENTS.md 與 skill-map.json 指為專案自己的版型 Skill"
+      "basis": "git 紀錄 39 個 commit，從 5d8249d78（MIL-277，本專案新增）起都是本專案的修改；內容是繁體中文的 rent-poc 後台規範，docs/agents/ui.md 指為專案自己的版型規則"
     },
     "design-system": {
       "origin": "third-party",

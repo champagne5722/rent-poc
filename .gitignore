@@ -2,7 +2,6 @@
 
 # dependencies
 /node_modules
-/scripts/ci/review-deps/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -57,7 +56,7 @@ next-env.d.ts
 # agent worktree（session 暫用）
 /.claude/worktrees/
 
-# skill-flow 載入紀錄（#302）：本機每個對話一份，不納入版本控制
+# 已退場的舊檢查留在各台電腦的紀錄，不納入版本控制
 /.claude/skill-flow-loads/
 
 # 行銷網站用的 UI skill，assets 37 MB，不納入版控；後台用的 impeccable、ui-ux-pro-max、design-system 有 commit

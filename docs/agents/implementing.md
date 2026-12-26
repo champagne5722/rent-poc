@@ -1,6 +1,6 @@
-# 實作子對話的環境與規則
+# 實作的環境與規則
 
-實作票（`/implement`）的 agent 開工前讀一次。派工單只寫這份文件沒有的值：主幹分支名、`npm_config_cache`、冒煙用的 port、migration 編號區段。快取目錄固定是 `${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc`，環境文件 `docs/agents/environment.md` 有說明。
+實作前讀一次。快取目錄固定是 `${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc`，環境文件 `docs/agents/environment.md` 有說明。文中的「派工單」指交代這件工作的說明，沒有寫的值自己決定並寫進回報。
 
 開發機只有 16 GB 記憶體，資料磁碟約 460 GB。多個重命令同時執行會讓整台機器停止回應，磁碟滿了系統會強制結束程式（2026-12-19 當機，根因在 #940 留言），所以重命令必須經過排程（下一節），而且預設交給 CI。
 
@@ -13,7 +13,7 @@
 - 工作對話（同時開著的 worktree 與子代理，含已做完、等合併的）的常駐上限是 3 個。它不是工人名額：它限制記憶體與磁碟的常駐佔用，兩個數字管不同的事，衝突時以工人名額為準。理由：
   - 記憶體：16 GB 扣掉常駐的 Docker 虛擬機約 5 GB，再扣系統與瀏覽器，剩的給重任務只夠一個。每個工作對話本身（Claude 與編輯用的 node 行程）常駐約 1 GB。
   - 磁碟：每個 worktree 含 `node_modules` 與 `.next` 約 1.3 GB，2026-12-19 的 17 GB 來自 13 個多數已合併的 worktree。
-  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉：只清自己用的；在使用那個工作資料夾的對話結束後，從主工作目錄執行 `npm run worktree:clean -- <路徑>`（對話還開著時，行程檢查會擋下；一次一個，條件與限制見 `docs/agents/practices.md`「對話、worktree 與 git」；清單用 `npm run worktree:list`）。
+  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉：只清自己用的；在使用那個工作資料夾的對話結束後，從主工作目錄執行 `npm run worktree:clean -- <路徑>`（一次清一個；不符合條件時不動任何東西並列出原因；清單用 `npm run worktree:list`。不得移除別人的工作資料夾，也不得解鎖別人的鎖）。
 
 ## 本機驗證：`npm run verify`（#1006）
 
@@ -46,24 +46,19 @@
 - 算不出範圍時（改到共用設定、資料庫結構、測試環境、CI 設定，刪掉或改名程式類的檔，改到對不到 shell 測試的 `.sh`，或讀不到改動清單與整組 node 測試的清單），印出「範圍無法判斷，完整測試交給合併前檢查」和原因，並照跑已經算得出的有關 vitest 與整組 node 測試。
 - 沒有任何改動時，印出「沒有相關的測試」，結束碼 0。型別檢查照跑。有改動時一定跑整組 node 測試，所以不會出現「範圍無法判斷又沒跑到任何測試」。
 - 任何一項實際失敗，結束碼非 0；其餘項照樣跑完，讓一次看到全部的失敗。
-- 完成檢查（skill-flow）：`npm run verify` 記為「部分測試」，`npm run verify:full` 記為「完整測試」。最後一次測試必須通過，這一條沒有放寬。比舊版更嚴的地方有下列幾處：
-  - verify 失敗時，`RESULT mode=` 那一行有任何一項 `名稱=數字` 的數字不是 0（shell 測試每個檔各一項，例如 `shell-test-heavy=1`），記成失敗。指令接了 `; echo` 或 `| tail` 時結束碼是 0，失敗明細也可能沒有 vitest 的失敗標記，所以不能只靠它們。
-  - 失敗先查，只有成功的事件才可能不記，所以任何失敗都會記成失敗。
-  - verify 的輸出寫 `ran=no`（一個測試都沒跑到）時，只略過 verify 那個陳述，不記成測試通過；同一個指令裡的其他測試照記。
-  - 用 `run_in_background` 跑的測試指令，成功的事件不記（啟動時就回傳成功，之後失敗不會更新）；失敗的事件仍記成失敗。
-  - node 測試或 shell 測試結束碼 0 卻沒有摘要（`tests N`、「通過 N，失敗 M」）時，verify 視為失敗。
+- node 測試或 shell 測試結束碼 0 卻沒有摘要（`tests N`、「通過 N，失敗 M」）時，verify 視為失敗。
 
 ## 久的命令與背景行程（#1006）
 
 這一節是這條規則的唯一正本，其他文件引用這裡。
 
-1. 預期要 2 分鐘以上的命令，用 Claude Code 的背景執行（Bash 工具的 `run_in_background`），由完成通知接續。命令跑完時對話會收到通知；收到之前去做別的事。例外：回報前最後一次 `npm run verify` 在前景跑，Bash 的 `timeout` 設 `600000`。背景執行的成功測試，完成檢查不記成通過。前景的 verify 逾時（超過 `600000`）時，再跑一次；仍逾時就照第 7 點「排隊逾時兩次」處理：不再重試，直接推送由 CI 驗，回報寫「verify 逾時兩次，本機沒有驗，由 CI 驗」，CI 通過前不算完成。
+1. 預期要 2 分鐘以上的命令，用工具提供的背景執行，由完成通知接續。例外：回報前最後一次 `npm run verify` 在前景跑，逾時設 10 分鐘。逾時的話再跑一次；仍逾時就照第 7 點處理：不再重試，直接推送由 CI 驗，回報寫「verify 逾時兩次，本機沒有驗，由 CI 驗」，CI 通過前不算完成。
 2. 不用 `sleep` 或迴圈等結果，不得用 `nohup` 或 `&` 把命令丟到背景。這兩種做法沒有完成通知，行程也不在對話的管理之內，結束時容易殘留。例外：`scripts/ci/test-tmp-sweep.mjs` 的 `launchSweep` 由程式啟動獨立行程，有時間上限與鎖，不在此限；代理自己執行命令時仍不得用 `nohup` 或 `&`。
 3. 預期不到 2 分鐘的命令在前景跑完。
 4. 推送後不在原地輪詢 CI。用背景指令執行 `gh pr checks <編號> --watch`，由完成通知接續。檢查還在排隊時，這個指令可能立刻結束，而且結束碼是 0：結果行沒有 `check` 的結論時，再執行一次。
 5. 回報前收掉自己啟動的行程：背景命令、dev server、瀏覽器、vitest。先執行 `npm run heavy:orphans` 查（唯讀，只列出 next、vitest、playwright、無頭瀏覽器與 PGlite 的行程與是否孤兒），確認是自己啟動的才結束。回報寫明收掉了哪些，沒有殘留就寫「沒有殘留行程」。
 6. 不得結束不是自己啟動的行程。
-7. `scripts/heavy.sh` 回傳 75（排隊逾時）兩次就不再重試，也不在原地反覆重試（重試會一直占排隊的位置，#1006 的 C 線逾時就是這樣）。直接推送，由 CI 驗，回報寫「排隊逾時兩次，本機沒有驗，由 CI 驗」，CI 通過前不算完成。完成檢查不因此放寬：沒有通過的測試紀錄時仍會擋下，擋住時回報主控，由使用者用 `[skip-flow]` 放行（見 `scripts/hooks/skill-flow/README.md`）。
+7. `scripts/heavy.sh` 回傳 75（排隊逾時）兩次就不再重試，也不在原地反覆重試（重試會一直占排隊的位置，#1006 的 C 線逾時就是這樣）。直接推送，由 CI 驗，回報寫「排隊逾時兩次，本機沒有驗，由 CI 驗」，CI 通過前不算完成。
 
 ## 開工
 
@@ -144,7 +139,7 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 > - 畫面的驗證改成元件與頁面的單元測試、型別檢查與 lint。
 > - 例外：前台找租屋地圖截圖（#1324）與示範租屋的照片截圖（#1327）。用途：前台列表頁、租屋頁與地圖是電腦版 1440 寬與手機版 iPhone 14 各一張，後台照片區四張只有電腦版，圖上方註明「測試環境，示範資料」，給人看畫面，因為示範站有密碼保護，不在示範站拍。獨立的 Playwright 專案 `map-shots`（`e2e/map-shots/`），外殼 `scripts/e2e/run-e2e.sh map-shots` 先在記憶體資料庫灌示範種子（`scripts/e2e/seed-demo-in-process.mjs`，和示範站同一份種子）。啟動方式：到 GitHub Actions 執行 `map-shots`，或只在截圖相關檔案有改動的 PR 自動執行（範圍以 `.github/workflows/map-shots.yml` 的 `paths` 為準）；不在開發機執行。圖磚載不到、地圖顯示失敗、公開刊登有漏標或頁面上有照片沒解碼成功時，測試失敗而且不留截圖（判斷在 `scripts/ci/map-shots-core.mjs`）。#1327 加拍前台找租屋列表與租屋頁的實景照片，以及後台刊登照片區的上傳前、上傳後、換封面後、移除後（`e2e/map-shots/listing-photos.shot.ts`）：前台沒有登入，後台用示範種子的刊登者帳號登入，登入頁與驗證碼頁不截，不留 trace。成品保存 3 天。
 > - 下面各節是暫停前的做法，保留作為恢復時的參考。其中「必須」的要求在暫停期間不適用。
-> - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它與 `design-system-*.e2e.ts`，這兩者用到的 `e2e/helpers/` 與 `e2e/baseline/session.ts` 也照常維護。新增或改版頁面時，照 `usability-baseline` skill 的流程更新它的頁面清單與基準。
+> - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它與 `design-system-*.e2e.ts`，這兩者用到的 `e2e/helpers/` 與 `e2e/baseline/session.ts` 也照常維護。新增或改版頁面時，照 `docs/agents/usability.md` 的「這個專案的落地」更新它的頁面清單與基準。
 > - 例外：走查（#1278），有兩條。五種業務走查（`five-businesses.walk.ts`）：把租賃、委託管理、包租、轉租、委託租賃各從入口走到合約生效。屋主自租走查（`self-rental.walk.ts`）：屋主自己出租，從登錄物件走到雙方簽完。兩條都是每一步留截圖，給人看畫面。它們是獨立的 Playwright 專案 `walkthrough`（`e2e/walkthrough/`），不在 `npm run e2e` 與 `e2e:visual` 裡。啟動方式：到 GitHub Actions 執行 `walkthrough`（分支任選），手動執行時得用 `only` 輸入只跑名稱符合的走查；或只在走查相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖與摘要）保存 3 天。摘要列出目前用 API 代替、還沒走畫面的步驟。
 > - 例外：示範站走查（#1278）。屋主自租那一條對真的示範站走一次：簽署走點點簽沙盒，地圖用真的圖資，每一步記下示範站的版本並留截圖。啟動方式只有到 GitHub Actions 執行 `demo-walkthrough`，分支選 `demo`，再選走到送簽前（預設，不用點點簽沙盒額度：`gh workflow run demo-walkthrough.yml --ref demo`）或九步全走（用 1 份額度：`gh workflow run demo-walkthrough.yml --ref demo -f "until=九步全走（用 1 份點點簽額度）"`）；其他分支執行時明確失敗。開發機不得對示範站發請求，也不在開發機執行。成品（截圖與摘要）保存 3 天，共用清單頁只拍自己那一列或那張卡。做法與資料的規定見 `docs/deployment.md` 的「示範站走查」。
 > - 例外：刊登照片的畫面測試（#1326）。使用者 2026-12-22 要求從畫面測完。用途：刊登者在後台上傳、換封面、移除、下架、重新上架照片，每個動作後用沒有登入的瀏覽器（桌機與手機）確認前台的列表與租屋頁，並留後台與前台的截圖。流程檔是 `e2e/flows/listing-photos.e2e.ts`。啟動方式：到 GitHub Actions 執行 `listing-photos`（分支任選），或只在照片相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖）保存 3 天。
@@ -187,7 +182,7 @@ npm run e2e:visual
 
 ### 更新截圖基準
 
-只有主控在階段驗收時更新基準。重構票不更新。
+只在階段驗收時更新基準。重構票不更新。
 
 1. 先跑 `npm run e2e:visual`，確認差異都是預期的外觀變動。
 2. 執行下列指令更新基準：
@@ -319,7 +314,7 @@ docker stop rentpoc-pg-verify
 1. 不得結束、重新啟動或重設 Docker Desktop。用完只移除自己建立的容器與它的儲存區。沒有容器在跑時，Docker 會自己進入省電模式。
 2. Docker 同時只給一條線用。開始前先用 `docker ps` 確認沒有別人的演練或測試在跑；有的話改用 CI，或等它結束。
 3. 能在 CI 跑的測試一律送 CI。本機只跑 CI 沒有的演練（例如補資料演練）。
-4. 派工單沒有寫要用 Docker 時，工人不得開啟它。
+4. 派工單沒有寫要用 Docker 時，不得開啟它。
 
 ## 開發階段的資料
 
@@ -329,11 +324,9 @@ docker stop rentpoc-pg-verify
 
 動到畫面（`.tsx`、`.css`、`.module.css`）的票必須遵守 `docs/agents/frontend-guidance.md`（MIL-229）。
 
-1. Skill 清單裡有 `modern-web-guidance:modern-web-guidance` 時，實作畫面前先載入它查對應的指南。沒有時讀 `docs/agents/frontend-guidance.md`。
-2. 清單與 `DESIGN.md` 或 `impeccable` 衝突時，以 `DESIGN.md` 為準，並在回報寫明。
-3. 瀏覽器支援的目標是 Baseline Widely available。較新的功能必須有後備。
-4. 「必須」與「不得」的條目不符合時，PR 的自動審查會列為退回項（見 `docs/agents/pr-review.md`）。
-5. 驗證畫面用元件與頁面的單元測試、型別檢查與 lint。不跑 E2E（2026-11-28 起暫停）。回報寫明每個畫面對應的元件與測試檔。
+1. 清單與 `DESIGN.md` 或 `impeccable` 衝突時，以 `DESIGN.md` 為準，並在回報寫明。
+2. 瀏覽器支援的目標是 Baseline Widely available。較新的功能必須有後備。
+3. 驗證畫面用元件與頁面的單元測試、型別檢查與 lint。不跑 E2E（2026-11-28 起暫停）。回報寫明每個畫面對應的元件與測試檔。
 
 ## commit 前
 
@@ -344,8 +337,8 @@ docker stop rentpoc-pg-verify
 ## 回報前
 
 1. 執行 `git fetch origin && git merge origin/<主幹分支>`。
-2. 在前景執行 `npm run verify`（Bash 的 `timeout` 設 `600000`；內容與範圍見「本機驗證」一節）。它跑的每一項都必須通過。
-3. PR 本文必須有「驗收條件對照」一節：把票上的驗收條件逐條列出，每條寫做到了沒有與對應的檔或測試。CI 的自動審查靠這一節對照 Spec（MIL-215，見 `docs/agents/pr-review.md`）。
+2. 在前景執行 `npm run verify`（逾時設 10 分鐘；內容與範圍見「本機驗證」一節）。它跑的每一項都必須通過。
+3. PR 說明照 `.github/PULL_REQUEST_TEMPLATE.md` 填。票上的每一條驗收條件都要在「證據對照」有一列。
 4. 單一步驟卡住超過 10 分鐘時，放棄那一步並寫進回報。
 
 ## 新增東西時的登記位置
@@ -372,8 +365,8 @@ docker stop rentpoc-pg-verify
   - `0001` 到 `0199` 只給基準檔（目前用到 `0130`）。新檔不得用這一段。
   - `0200` 到 `0299` 不再領號。重整前的舊檔用過這一段。`0279`（刊登照片）在重整前已經指定給還沒併入的分支，只有那條線得用。
   - 新檔從 `0300` 起。一條線領一段 10 個連續號碼，第一條線是 `0300` 到 `0309`，下一條線是 `0310` 到 `0319`，依此類推。
-  - 由主控領號，寫進派工單的「migration 編號區段」。領號前必須查兩處已用到的最大號碼：`git fetch origin && git ls-tree --name-only origin/dev db/migrations/`，與還開著的 PR 和進行中派工單的區段。新的區段從下一個沒人領的整十號開始。
-  - 工人只用自己區段的號碼，從小到大用，不補用別條線的空號。一段不夠時回報主控再領一段。
+  - 開工前先領號，寫進票裡。領號前必須查兩處已用到的最大號碼：`git fetch origin && git ls-tree --name-only origin/dev db/migrations/`，與還開著的 PR 和進行中的票寫的區段。新的區段從下一個沒人領的整十號開始。
+  - 只用自己區段的號碼，從小到大用，不補用別條線的空號。一段不夠時再領一段。
   - 一條線的 migration 依賴另一條線的表時，自己的號碼必須比較大，而且那條線先併入。空資料庫依檔名順序執行，號碼較小會先跑而失敗。
 - 改基準檔時要知道改了什麼：`npm run db:catalog -- compare` 列出系統目錄與 ADR-0111 第一步之前的差異，用法在 `scripts/db/catalog.mjs` 的檔頭。
 - 基準併入 `dev` 之前，`dev` 可能再多出 migration。併入最新的 `dev` 後執行 `npm run db:catalog -- refresh --ref origin/dev`：它列出新增的檔、重產舊快照並比對。把新增的內容寫進領域檔、刪掉原檔，再執行到以碼 0 結束。

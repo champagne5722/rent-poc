@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const COPIED = ['docs/design-atlas', 'docs/adr', 'docs/km/scripts', 'docs/km/src/designs.json', 'docs/km/src/reports.json', 'docs/km/src/long-report.css'];
+const COPIED = ['docs/design-atlas', 'docs/adr', 'docs/km/scripts', 'docs/km/src/designs.json', 'docs/km/src/reports.json'];
 
 function build(change = (page) => page) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'km-sync-1688-'));

@@ -77,5 +77,4 @@ test('[L5] 說明文件寫的指令也是 `npm run lint`，不再教另外帶旗
   assert.match(read('docs/agents/implementing.md'), /\| eslint \| `npm run lint` \|/);
   assert.doesNotMatch(read('docs/agents/implementing.md'), /npm run lint -- --max-warnings/);
   assert.doesNotMatch(read('.claude/skills/front-site-ui/SKILL.md'), /npm run lint -- --max-warnings/);
-  assert.doesNotMatch(read('docs/handover/README.md'), /eslint src --max-warnings/);
 });

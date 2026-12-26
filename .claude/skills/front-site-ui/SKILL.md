@@ -9,7 +9,7 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 
 三條最優先的規則：
 
-1. 版面與流程已定案（ADR-0102 決議 5 與它的修訂）。實作只調外觀與元件，不增減頁面、不改區塊順序。要改時先回報主控。需要新的互動時，同類產品（Airbnb、Booking、591）已有的做法先照著做，不自創（#818）。
+1. 版面與流程已定案（ADR-0102 決議 5 與它的修訂）。實作只調外觀與元件，不增減頁面、不改區塊順序。要改時先給使用者看可點的畫面並取得核准。需要新的互動時，同類產品（Airbnb、Booking、591）已有的做法先照著做，不自創（#818）。
 2. 前台的標的稱「租屋」，發布者稱「刊登者」。其餘領域詞照 `GLOSSARY.md`。
 3. 前台只顯示公開刊登的欄位（ADR-0107 決議 2）。公開刊登沒有的欄位不得編造，例如捷運距離、格局、評價。
 
@@ -19,12 +19,10 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 
 | 問題 | 去哪裡 |
 | -- | -- |
-| 可用性基準（回饋、防錯、對比、點擊目標、鍵盤），本 skill 不得違反 | `usability-baseline` skill，流程第 1 步之前先套用 |
-| 前台的區塊、token、文案寫法、法規限制 | 本 skill |
-| 設計流程、稽核指令（detect、critique、polish） | `impeccable` skill |
-| 查配色對比、字型的繁中子集、無障礙清單 | `ui-ux-pro-max` skill（只查資料，不照它的風格推薦） |
+| 可用性基準（回饋、防錯、對比、點擊目標、鍵盤），本文件不得違反 | `docs/ui/usability-baseline.md`，先套用 |
+| 前台的區塊、token、文案寫法、法規限制 | 本文件 |
 | HTML、CSS、瀏覽器支援 | `docs/agents/frontend-guidance.md` |
-| 後台的任何頁面 | `backoffice-ui` skill。前台不套用 `DESIGN.md` |
+| 後台的任何頁面 | `.claude/skills/backoffice-ui/SKILL.md`。前台不套用 `DESIGN.md` |
 
 ## 流程
 

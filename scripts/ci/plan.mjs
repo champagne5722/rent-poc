@@ -10,8 +10,8 @@
 // 後台程式裡再分出「只改畫面」（見 isUiPath 的正面清單）。
 // 1. draft 的 PR：全部略過。
 // 2. 只改文件的 PR：只跑 static。
-// 3. 只改工作習慣環境、base 是 dev 的 PR：只跑 static。它們的測試是 test:scripts，由 skill-flow-tests 負責。
-//    base 不是 dev 時 skill-flow-tests 不會執行，所以跑全部。
+// 3. 只改工作習慣環境、base 是 dev 的 PR：只跑 static。它們的測試是 test:scripts，在 static 裡執行。
+//    base 不是 dev 時跑全部，和後台程式的 PR 相同。
 // 4. 只改畫面、base 是 dev 的 PR：related 取代 test，畫面只量受影響的，其餘照跑。
 // 5. 其他有後台程式改動的 ready PR：test 全部跑，畫面只量受影響的，其餘照跑。
 // 6. push dev、push demo 與手動重跑：image 一律跑。static 與 test 找得到依據就略過（見 findEvidence 與 findMergeEvidence）。
@@ -39,13 +39,12 @@ export const CATEGORY_LABEL = { [CODE]: '後台程式', [HARNESS]: '工作習慣
 export const RULES = [
   { name: 'legal-sources', category: CODE, test: /^docs\/research\/asset-mgmt-platform\/legal-sources\// },
   { name: 'root-tested-docs', category: CODE, test: /^(GLOSSARY|DESIGN)\.md$/ },
-  // 工作習慣環境：主控、工人與 CI 檢查用的設定、檢查程式與流程說明
+  // 工作習慣環境：代理用的設定與說明、把關流程檔
   { name: 'claude', category: HARNESS, test: /^\.claude\// },
   { name: 'hooks', category: HARNESS, test: /^scripts\/hooks\// },
-  { name: 'pr-review-scripts', category: HARNESS, test: /^scripts\/ci\/(pr-review[^/]*|review-deps\/.*)$/ },
   { name: 'docs-agents', category: HARNESS, test: /^docs\/agents\// },
   { name: 'root-harness', category: HARNESS, test: /^(AGENTS\.md|CLAUDE\.md|\.mcp\.json|skills-lock\.json|project\.yaml|\.diagram-design(\/.*)?)$/ },
-  { name: 'harness-workflows', category: HARNESS, test: /^\.github\/(workflows\/(skill-flow-check|pr-review|pm-gate)\.yml|pr-review-prompt\.md)$/ },
+  { name: 'harness-workflows', category: HARNESS, test: /^\.github\/workflows\/(pm-gate|pm-handoff-gate)\.yml$/ },
   // 後台程式的目錄與根目錄的設定檔。明確登記，讓「根目錄項目都有登記」的測試能分辨它們與預設。
   { name: 'code-roots', category: CODE, test: /^(src|eslint-rules|scripts|db|\.github|public|deploy|e2e)\// },
   { name: 'root-config', category: CODE, test: /^(\.dockerignore|\.env\.example|\.gitignore|Dockerfile|eslint\.config\.mjs|next\.config\.ts|package-lock\.json|package\.json|components\.json|playwright\.config\.ts|postcss\.config\.mjs|tsconfig\.json|vitest\.config\.ts|vitest\.setup\.ts)$/ },
@@ -111,7 +110,7 @@ const JOBS = {
 
 const SKIP_REASON = {
   [DOCS]: (n) => `只改文件（${n} 個檔）：略過 test 與 image，static 照跑`,
-  [HARNESS]: (n) => `只改工作習慣環境或文件（${n} 個檔），base 是 dev：略過 test 與 image，static 照跑。測試由 skill-flow-tests 負責`,
+  [HARNESS]: (n) => `只改工作習慣環境或文件（${n} 個檔），base 是 dev：略過 test 與 image，static 照跑`,
 };
 
 export function decidePullRequest({ draft, paths, base }) {
@@ -122,7 +121,7 @@ export function decidePullRequest({ draft, paths, base }) {
   if (category === DOCS) return { ...JOBS.staticOnly, category, reason: SKIP_REASON[DOCS](paths.length) };
   if (category === HARNESS) {
     if (base === 'dev') return { ...JOBS.staticOnly, category, reason: SKIP_REASON[HARNESS](paths.length) };
-    return { ...JOBS.all, category, reason: `只改工作習慣環境，但 base 是 ${base || '未知'}，不是 dev（skill-flow-tests 不會執行）：跑全部` };
+    return { ...JOBS.all, category, reason: `只改工作習慣環境，但 base 是 ${base || '未知'}，不是 dev：跑全部` };
   }
   if (base !== 'dev') return { ...JOBS.all, category, reason: `base 是 ${base || '未知'}，不是 dev：跑全部` };
   if (isUiOnly(paths)) return { ...JOBS.ui, category, ui: true, reason: `只改畫面（${paths.length} 個檔）：測試只跑和改動有關的與守門測試，畫面只量受影響的` };

@@ -10,7 +10,7 @@
 - 每個資料夾（自己寫的也算）的 `SKILL.md` 另外查兩種指令，判斷表在下一節。確實需要的，逐條列在那一筆的 `commands`（`kind`、`text`、`reason`），`reason` 寫為什麼需要。紀錄列了、`SKILL.md` 已經沒有的指令也失敗，避免紀錄越積越多。
 - `.claude/skills/` 第一層只能是 Skill 資料夾。出現符號連結就失敗，Skill 資料夾裡的符號連結也失敗：連到外面的內容，核可紀錄比對不到。必須改成複製安裝。第一層出現不是資料夾的檔，一律不認得，也失敗。git 列到的路徑是資料夾時也失敗，例如用 `git clone` 或 submodule 放進來的子倉庫。原因相同：必須把檔案直接放進這個 repo。檔名不是合法 UTF-8 時，同樣失敗，不會無聲略過。
 - 檔案清單來自 git：追蹤的檔，加上沒有被 `.gitignore` 排除的新檔。本機與 CI 的差異如下。個人的全域忽略設定（`core.excludesFile`）只影響本機，會讓本機少看到一些新檔。還沒提交的新檔只在本機看得到，CI 只看已提交的內容。被 `.gitignore` 排除的資料夾與暫存檔（例如 `__pycache__/`）不檢查。被追蹤的檔，即使符合 `.gitignore`，照樣比對。
-- 檢查程式是 `scripts/hooks/skill-flow/skill-approval.mjs`，測試是 `skill-approval-1366.test.mjs`。它由 `npm run test:scripts` 執行，也就是 CI 必要檢查 `skill-flow-tests`。這個工作對每個目標分支是 `dev` 的 PR 執行，沒有路徑篩選，所以只改 `.claude/skills/` 的 PR 也會跑到。
+- 檢查程式是 `scripts/ci/skill-approval.mjs`，測試是 `scripts/ci/skill-approval.test.mjs`。它由 `npm run test:scripts` 執行，也就是 CI 的 `static` 工作，結果彙整到必要檢查 `check`。每個轉成 ready 的 PR 都會執行，沒有路徑篩選，所以只改 `.claude/skills/` 的 PR 也會跑到。
 - 不連網路、不執行 Skill 裡的任何程式，只讀檔。
 
 ## 判斷表
@@ -91,4 +91,4 @@ PR 本文必須寫出：看過哪些檔的差異、`commands` 有沒有新增、
 - 路徑用 `/`，依位元組排序。
 - 依序送進 sha256：路徑、NUL、內容的位元組長度、NUL、內容。內容不含 NUL 位元組而且有 CRLF 時，先換成 LF。
 
-`node scripts/hooks/skill-flow/skill-approval.mjs --installer-hash <名稱>` 用同一個算法印出現在資料夾的雜湊。它不能直接比對 `skills-lock.json`。本機修改過的 Skill 一定不同，例如 `shadcn` 的 `SKILL.md`。所以核可紀錄另存逐檔雜湊。`skills-lock.json` 的雜湊記在 `shadcn` 那一筆的 `upstreamTreeHash`，代表安裝當時的來源內容。
+`node scripts/ci/skill-approval.mjs --installer-hash <名稱>` 用同一個算法印出現在資料夾的雜湊。它不能直接比對 `skills-lock.json`。本機修改過的 Skill 一定不同，例如 `shadcn` 的 `SKILL.md`。所以核可紀錄另存逐檔雜湊。`skills-lock.json` 的雜湊記在 `shadcn` 那一筆的 `upstreamTreeHash`，代表安裝當時的來源內容。

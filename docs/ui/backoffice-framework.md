@@ -8,12 +8,12 @@
 | -- | -- | -- |
 | 1 | UI/UX 的主模型 | Linear。外框、導覽、列表、詳情、操作手感都以 Linear 為準 |
 | 2 | 實作框架 | ReUI（建在 shadcn/ui 上的元件庫，`src/components/reui/`）加 shadcn/ui 官方元件（`src/components/reui/ui/`，preset b2fA）。已被取代：`src/components/reui/ui/` 是舊的自製基礎元件，不得新增，和舊後台頁一起刪除（ADR-0121 決議 1） |
-| 3 | 舊版頁面 | 已被取代：不再逐頁移到新版，舊後台頁整套刪除（ADR-0121 決議 2）。以下是取代前的紀錄。仍是 antd 的頁面逐頁移到新版。我的待辦、資產總覽、資產列表、資產詳情、案件列表、案件詳情、合約文件頁與包租附件頁已經只有新版：網址不再帶 `ui=next`，舊的合約列表、詳情、建立與草稿續編的網址導到新頁（#955，使用者 2026-12-18：不用有舊畫面了）。新版還做不到的操作（建立案件與合約、草稿續編、送簽、撤回、複製為新草稿、重寄簽署通知、取得簽署連結）暫時沒有畫面入口，由 #942 到 #954 補上；其他頁面移轉前照舊維護（`AGENTS.md` 接點表的「後台舊版」）。新頁面不得再用 antd 寫 |
+| 3 | 舊版頁面 | 已被取代：不再逐頁移到新版，舊後台頁整套刪除（ADR-0121 決議 2）。以下是取代前的紀錄。仍是 antd 的頁面逐頁移到新版。我的待辦、資產總覽、資產列表、資產詳情、案件列表、案件詳情、合約文件頁與包租附件頁已經只有新版：網址不再帶 `ui=next`，舊的合約列表、詳情、建立與草稿續編的網址導到新頁（#955，使用者 2026-12-18：不用有舊畫面了）。新版還做不到的操作（建立案件與合約、草稿續編、送簽、撤回、複製為新草稿、重寄簽署通知、取得簽署連結）暫時沒有畫面入口，由 #942 到 #954 補上；其他頁面移轉前照舊維護（`docs/agents/ui.md` 的「現行與舊的」）。新頁面不得再用 antd 寫 |
 | 4 | 引導式建立 | Linear 沒有分步引導（建立議題是單一撰寫視窗，靠範本與草稿）。建約這類分步工作，做法以引導式建立的調研為準，外觀與手感仍照 Linear |
 | 5 | 鍵盤操作 | 先不做（使用者 2026-12-17） |
 | 6 | 一套語言 | 做法可以來自不同產品，畫面只能有一套外框、元件與數值；每條規則都要有自動檢查 |
 
-決策紀錄是 [ADR-0110](../adr/0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md)，它取代 ADR-0107「後台維持 antd，ReUI 之後評估」的部分，以及 ADR-0001、ADR-0009、ADR-0090 的相關決議。`backoffice-ui` skill 的「佈局邏輯以 Ant Design 設計準則為準」改以本檔為準。
+決策紀錄是 [ADR-0110](../adr/0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md)，它取代 ADR-0107「後台維持 antd，ReUI 之後評估」的部分，以及 ADR-0001、ADR-0009、ADR-0090 的相關決議。`.claude/skills/backoffice-ui/` 的「佈局邏輯以 Ant Design 設計準則為準」改以本檔為準。
 
 ## 資料來源的限制
 
@@ -52,7 +52,7 @@ Linear 管的是會結束的工作；我們管的是不會結束的資產，工�
 | 編號 | 項目 | 規則 | 檢查 |
 | -- | -- | -- | -- |
 | 1 | 外框 | 列表、詳情、引導式建立都放在同一個工作區卡片，只有中間捲動 | `npm run e2e -- e2e/flows/usability.e2e.ts` 的 `frame:` 項目。這項檢查隨 #817 加入，合併前這一列沒有自動檢查 |
-| 2 | 版面位置 | 照使用者 2026-12-24 認可的三頁原型（ADR-0119 決議 9）：列表的建立動作在工具列右端；詳情一欄，主要動作在頁首右端，屬性在頁籤外；建立是整頁表單或對話框。細節在 `backoffice-ui` 的 `references/page-types.md`「官方外觀的版型」 | `npx vitest run src/components/reui/templates src/lib/ui-structure` |
+| 2 | 版面位置 | 照使用者 2026-12-24 認可的三頁原型（ADR-0119 決議 9）：列表的建立動作在工具列右端；詳情一欄，主要動作在頁首右端，屬性在頁籤外；建立是整頁表單或對話框。細節在 `.claude/skills/backoffice-ui/references/page-types.md`「官方外觀的版型」 | `npx vitest run src/components/reui/templates src/lib/ui-structure` |
 | 3 | 元件 | 只用 ReUI 與 shadcn/ui 元件；不為某個來源另做樣式 | `npm run lint` |
 | 4 | 數值 | 色、字級、間距、圓角只用 `src/lib/legacy-antd-theme.yaml` 與 `src/components/reui/reui.css` 的值 | `impeccable detect` 的違規數不增加 |
 | 5 | 用詞 | 按鈕寫下一個動作的名稱；領域詞照 `GLOSSARY.md` | 審查時對照詞彙表 |

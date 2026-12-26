@@ -1,5 +1,5 @@
 // 長報告的閱讀區：文章（.doc）加右側本頁目錄（.otp），窄螢幕改成文章上方的下拉選單。
-// 樣式與結構照共用 skill html-effectiveness 的 templates/long-report.html，class 名稱與範本相同，樣式來自 long-report.css。
+// 樣式與結構用長報告版型，樣式在 src/long-report.css。
 // 範本的程式用 #錨點跳轉；知識庫的網址 # 給路由用，所以目錄改成點了捲動，網址記成 #<頁>/<段落>。
 import { useEffect, useRef, useState, type ReactNode } from "react"
 

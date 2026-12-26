@@ -14,7 +14,6 @@
 - 範圍：新增或修改的畫面。既有畫面的差距由 MIL-230 盤點，不在每張票補齊。
 - 本專案已有的規則不在這裡重寫。
 - inline style 是 lint 錯誤（MIL-185）。
-- 畫面流程用 `impeccable`。
 
 ## 怎麼讀這份清單
 
@@ -23,7 +22,6 @@
 - antd 元件的內建行為視為已符合。審查只查自寫的元素、傳給 antd 的 props 與 CSS。
 - 原生元素的建議在 React 裡照樣適用。`onClick` 不算 inline event handler，不受限。
 - 兩份來源或本專案規則衝突時，以 `DESIGN.md` 為準。差異列在檔尾。
-- 實作時如果有 `modern-web-guidance:modern-web-guidance` skill，先載入它查對應的指南。沒有時讀這份清單。
 
 ## 瀏覽器支援門檻
 

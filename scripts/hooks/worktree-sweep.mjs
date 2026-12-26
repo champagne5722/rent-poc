@@ -27,7 +27,7 @@ const PROTECTED_BRANCHES = new Set(['dev', 'demo', 'main']);
  */
 export const REBUILDABLE_IGNORED = {
   // 完整相對路徑。
-  exact: new Set(['node_modules/', 'scripts/ci/review-deps/node_modules/', '.next/', 'out/', 'build/', 'coverage/', 'e2e-results/', 'walkthrough-out/', 'map-shots-out/', 'listing-photos-out/', 'playwright-report/', 'vitest-report.json', 'next-env.d.ts', '.claude/skill-flow-loads/']),
+  exact: new Set(['node_modules/', '.next/', 'out/', 'build/', 'coverage/', 'e2e-results/', 'walkthrough-out/', 'map-shots-out/', 'listing-photos-out/', 'playwright-report/', 'vitest-report.json', 'next-env.d.ts', '.claude/skill-flow-loads/']),
   // 根目錄下 `.next-` 開頭的資料夾。
   rootDirPrefix: ['.next-'],
   // 任何位置的檔名或資料夾名。

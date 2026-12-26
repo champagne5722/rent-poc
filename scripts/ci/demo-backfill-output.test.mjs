@@ -1,5 +1,5 @@
 // 補示範資料入口的輸出規則（#1091）：repo 與 Actions 的紀錄是公開的，失敗時只印例外類別與錯誤碼，不印例外訊息。
-// 這裡只做讀檔的靜態檢查（skill-flow-tests 不安裝套件）。spawn 入口的連線失敗測試在 src/lib/demo-seed/backfill/demo-backfill-output.test.ts。
+// 這裡只做讀檔的靜態檢查（CI 跑這些測試時還沒安裝套件）。spawn 入口的連線失敗測試在 src/lib/demo-seed/backfill/demo-backfill-output.test.ts。
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';

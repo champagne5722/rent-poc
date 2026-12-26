@@ -1,5 +1,5 @@
-// 外框：照共用 skill html-effectiveness 的長報告版型（Sidebar inset）。左邊是側邊選單，右邊是內容面板，面板頂端是收合鈕與路徑導覽。
-// class 名稱與範本相同，樣式來自範本的 long-report.css（建置時由 scripts/sync.mjs 複製）。頁面內容在 src/pages，導覽設定在 src/nav.ts。
+// 外框：長報告版型（Sidebar inset）。左邊是側邊選單，右邊是內容面板，面板頂端是收合鈕與路徑導覽。
+// class 名稱與範本相同，樣式在 src/long-report.css。頁面內容在 src/pages，導覽設定在 src/nav.ts。
 import { Fragment, useEffect, useState } from "react"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { DESIGN_CATS, designs } from "@/data"

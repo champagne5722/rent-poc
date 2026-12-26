@@ -1,10 +1,12 @@
 # 畫面的規則
 
-改畫面前讀這份。這份從 `AGENTS.md` 的「畫面」搬來，第 1 層的來源改指共用正本。工具、裝置與基準照 `AGENTS.md` 接點表「畫面：」開頭的列。
+改畫面前讀這份。
 
-畫面分成後台與前台。前台是 `/rent` 底下的租屋網站，其餘都是後台（ADR-0107）。兩者的 skill 與設計來源不同，不得混用。
+畫面分成後台與前台。前台是 `/rent` 底下的租屋網站，其餘都是後台（ADR-0107）。兩者的規則與設計來源不同，不得混用。後台以滑鼠為主，點擊目標至少 24px；前台以觸控為主，至少 44px。
 
-畫面的規則分三層。第 1 層是可用性基準，前台與後台共用，來源是共用正本的 `usability-baseline` skill，工具、裝置與基準照接點表「畫面：」開頭的列。實作或審查畫面時，先套用它，再套用 `backoffice-ui` 或 `front-site-ui`。第 2 層的版型與第 3 層風格的值必須符合基準。風格的值讓畫面不合格時，改值，基準不放寬。
+畫面的規則分三層。第 1 層是可用性基準，前台與後台共用，正本是 `docs/ui/usability-baseline.md`。第 2 層是版型：後台 `.claude/skills/backoffice-ui/SKILL.md`，前台 `.claude/skills/front-site-ui/SKILL.md`。第 3 層是風格的值：後台 `DESIGN.md`，前台 `.claude/skills/front-site-ui/SKILL.md` 的「識別色 C 的 token」。第 2 層與第 3 層必須符合第 1 層。風格的值讓畫面不合格時，改值，基準不放寬。
+
+`.claude/skills/` 底下的規則都是一般的 Markdown，直接開檔讀即可，不限工具。設計與稽核工具（`impeccable`、`shadcn`、`antd`、`ui-ux-pro-max` 等）是可選的輔助，用不用都以這份文件的規則與自動檢查為準。
 
 ## 後台
 
@@ -24,52 +26,42 @@
 - 保留而且仍用 antd 的頁（承租人的案件頁）先換成官方元件的簡單版，功能、API 與連結不變（ADR-0121 決議 3）。屋主的申請連結頁 `/request/[code]` 已經換好（#1538）：畫面在 `src/components/mandate-requests/official/`，狀態與動作在 `src/components/mandate-requests/flow/`（與還沒刪的後台申請詳情共用），API 呼叫與結果判讀在 `src/lib/mandate-requests/owner-flow-client.ts`、`principal-notice-client.ts` 與 `src/lib/ownership/transcript-client.ts`。簽署人從信件或簡訊連結進來的三個公開頁已經換好（#1537）：紙本簽署確認 `/confirm/[code]`、代辦確認 `/proxy-confirm/[code]`（含補填）、轉租同意 `/sublease-consent/[code]`；畫面在 `src/components/paper-confirm/`、`src/components/proxy-confirm/`、`src/components/sublease-consent-link/`，共用的外殼與摘要資料列在 `src/components/public-confirm/OfficialScreens.tsx`。登入頁、第一次登入填組織資料、示範站看驗證碼、信件、簡訊的三頁，以及登入後的簡單落點頁 `/home` 已經換好（#1520）：畫面在 `src/components/auth/` 與 `src/components/demo/`，登入後的落點規則在 `src/lib/orgs/onboarding-rules.ts` 的 `landingPath` 與 `landingPathFor`。
 - 前端的新頁在使用者提供新的設計系統與範例之前暫停（使用者 2026-12-25）。
 
-實作或修改後台的畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入這兩個專案 skill，並照它們的流程做：
-
-1. `.claude/skills/impeccable`：設計流程與稽核指令。
-2. `.claude/skills/backoffice-ui`：頁面類型、區塊分組、容器、主要動作位置、說明文字、選單與標題。
-
-用官方元件做的頁（原型、已經換成官方外觀的頁、保留頁的簡單版）另外載入 `.claude/skills/shadcn`，做法照下面的「使用官方元件」。
+實作或修改後台的畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）前，先讀 `docs/ui/usability-baseline.md` 與 `.claude/skills/backoffice-ui/SKILL.md`。用官方元件做的頁，做法照下面的「使用官方元件」。
 
 每一類問題只有一個來源。不得從別處另找答案，也不得照抄既有頁面。
 
 | 問題 | 唯一來源 |
 | -- | -- |
-| 回饋、防錯、對比、點擊目標、鍵盤等可用性基準 | `usability-baseline` skill |
-| 頁面結構與佈局 | `backoffice-ui` skill |
+| 回饋、防錯、對比、點擊目標、鍵盤等可用性基準 | `docs/ui/usability-baseline.md` |
+| 頁面結構與佈局 | `.claude/skills/backoffice-ui/SKILL.md` |
 | 色彩、字級、間距、圓角、元件的外觀 | `DESIGN.md`。值由 `src/components/reui/theme-official.css` 定，測試比對兩邊（ADR-0119） |
-| antd 元件的 props、semantic 欄位、token 名稱 | `antd` skill |
+| antd 元件的 props、semantic 欄位、token 名稱 | antd 官方文件；`.claude/skills/antd/` 有整理好的說明 |
 | HTML、CSS、瀏覽器支援 | `docs/agents/frontend-guidance.md` |
 
-- 既有頁面與 `backoffice-ui` 不一致時，以 skill 為準。
-- 來源之間衝突時，可用性基準以 `usability-baseline` 為準，頁面結構以 `backoffice-ui` 為準，外觀以 `DESIGN.md` 為準。
+- 既有頁面與 `backoffice-ui` 的規則不一致時，以規則為準。
+- 來源之間衝突時，先看可用性基準，再看頁面結構，最後看外觀。
 - `ui-ux-pro-max` 只用來選圖表類型。`design-taste-frontend` 只用於行銷網站，後台不用。
 - 純後端、資料層、測試的工作不受此限。
 
 ## 前台
 
-實作或修改 `/rent` 的畫面時，必須先載入 `.claude/skills/front-site-ui` 與 `.claude/skills/impeccable`，照 `front-site-ui` 的流程做。前台不套用 `backoffice-ui` 與 `DESIGN.md`。
+實作或修改 `/rent` 的畫面前，先讀 `docs/ui/usability-baseline.md` 與 `.claude/skills/front-site-ui/SKILL.md`。前台不套用 `backoffice-ui` 與 `DESIGN.md`。
 
 | 問題 | 唯一來源 |
 | -- | -- |
-| 回饋、防錯、對比、點擊目標、鍵盤等可用性基準 | `usability-baseline` skill |
-| 區塊順序、token 的值、租屋資料的寫法、刊登法規限制 | `front-site-ui` skill |
-| 設計流程與稽核指令 | `impeccable` skill |
-| 配色對比、字型的繁中子集、無障礙清單 | `ui-ux-pro-max` skill，只查資料 |
+| 回饋、防錯、對比、點擊目標、鍵盤等可用性基準 | `docs/ui/usability-baseline.md` |
+| 區塊順序、token 的值、租屋資料的寫法、刊登法規限制 | `.claude/skills/front-site-ui/SKILL.md` |
 | HTML、CSS、瀏覽器支援 | `docs/agents/frontend-guidance.md` |
 
 - 前台用 shadcn/ui 加 Tailwind v4，元件在 `src/components/front/ui/`。不用 antd。
 - `design-taste-frontend` 只用於行銷官網。前台是找租屋的工具，不用它。
-- `src/app/` 的畫面檔由 commit 前檢查歸給 `backoffice-ui`，所以 commit 前台的頁面時也要載入 `backoffice-ui`，只取得紀錄，不照它的規則做。
 
 ## 兩者共用
 
-瀏覽器支援的目標是 Baseline Widely available，較新的功能必須有後備。Skill 清單裡有 `modern-web-guidance:modern-web-guidance` 時，實作畫面前先載入它查對應的指南。沒有時讀 `docs/agents/frontend-guidance.md`。PR 的自動審查會對照這份清單。
+瀏覽器支援的目標是 Baseline Widely available，較新的功能必須有後備。HTML、CSS 與表單的逐條清單在 `docs/agents/frontend-guidance.md`。
 
-另外兩個 skill：
-
-- `antd`：寫 antd 程式碼前，查 props、semantic 欄位與 token。改完後用 `antd lint` 掃已棄用的 API。CLI 由主控安裝，agent 不得自行安裝或升級。
-- `react-best-practices`：資料改在 server component 載入，client component 只管互動。
+- 還沒刪的舊頁改 antd 程式碼後，用 `antd lint` 掃已棄用的 API。CLI 由使用者安裝，代理不得自行安裝或升級。
+- 資料在 server component 載入，client component 只管互動。
 
 ### 使用官方元件（shadcn/ui）
 
@@ -122,15 +114,15 @@
 
 安裝與使用官方元件的步驟（指令一律用 `npx --no-install shadcn`，版本是根目錄 `package.json` 鎖定的那一版，不用 `shadcn@latest`）：
 
-1. 新增或修改任何畫面前，必須先用 Skill 工具載入 `shadcn`（`.claude/skills/shadcn`），元件的用法照它的規則。實測（2026-12-23）：沒寫這條時 3 次都沒有載入，寫了之後 5 次都有。
+1. 元件的用法照官方文件。`.claude/skills/shadcn/` 有整理好的說明，可以直接讀。
 2. 先找現成的：整頁或區塊查 https://ui.shadcn.com/blocks ，元件查 https://ui.shadcn.com/docs/components ，或執行 `npx --no-install shadcn search @shadcn -q "<關鍵字>"`。
 3. 看用法：`npx --no-install shadcn docs <元件>`。
 4. 安裝到專用目錄：先照 `docs/agents/environment.md` 的「開發環境」設定 `npm_config_cache`（沒設時 `npx` 會因為 `~/.npm` 的權限失敗），再執行 `npx --no-install shadcn add <名稱>`。根目錄的 `components.json` 已指到 `src/components/reui/official/`，不用加 `-c`（加了會在專用目錄多出 `node_modules/` 與 `package-lock.json`，並改到 `package.json`，要自己清掉與還原）。不得加 `--overwrite`。先加 `--dry-run` 看會寫哪些檔。
 5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`，另外會多建範例頁（例如 `src/app/dashboard/page.tsx`），裝完刪掉它。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
 6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
-   - 指令前的檢查（S2-11，#1365）會擋下在 repo 裡的 `init`、`apply`、`add --overwrite`、`add --all`，以及不是專案固定版本的 shadcn。執行方式只准 `npx --no-install shadcn …` 或 `npx [-y] shadcn@<固定版本> …`；`add <元件>`、`info`、`docs`、`search`、`view`、`--dry-run`、`--diff` 照常可用。規則、判斷表與已知漏掉的寫法在 `scripts/hooks/skill-flow/README.md` 的「擋下會整批蓋掉元件與設定的 shadcn 指令」。
-   - 要在 repo 外的空白專案看官方原樣，照抄下面的指令，不需要使用者放行。先建立有框架的空白專案（例如 Next.js；只有 `package.json` 時官方工具可能認不出框架而停止）。資料夾必須已經存在、有 `package.json`，不在這個 repo 與任何工作樹裡面（也不是它們的上層），路徑寫完整的字面路徑（不寫 `~`、變數、`..`）；不加 `--name`、`--monorepo`；標準輸入不接管線或檔案。`<固定版本>` 是根目錄 `package.json` 的 `shadcn` 版本。
+   - 也不得用 `add --overwrite`、`add --all` 或專案固定版本以外的 shadcn。執行方式只用 `npx --no-install shadcn …`；`add <元件>`、`info`、`docs`、`search`、`view`、`--dry-run`、`--diff` 照常可用。元件檔與顏色設定被整批改掉時，`src/lib/ui-structure/official-components.guard.test.ts` 與 `design-doc.guard.test.ts` 會失敗。
+   - 要在 repo 外的空白專案看官方原樣，照抄下面的指令。先建立有框架的空白專案（例如 Next.js；只有 `package.json` 時官方工具可能認不出框架而停止）。資料夾必須已經存在、有 `package.json`，不在這個 repo 與任何工作樹裡面（也不是它們的上層），路徑寫完整的字面路徑（不寫 `~`、變數、`..`）；不加 `--name`、`--monorepo`；標準輸入不接管線或檔案。`<固定版本>` 是根目錄 `package.json` 的 `shadcn` 版本。
      - `npx -y shadcn@<固定版本> init --preset <代碼> -c /完整/路徑/空白專案`
      - `npx -y shadcn@<固定版本> apply <代碼> -c /完整/路徑/空白專案`
    - 實測（2026-12-24，`shadcn@4.24.1`，在 repo 外的副本）：在專用目錄執行 `shadcn apply <代碼> -c src/components/reui/official`，官方工具認不出框架，直接停止，不改任何檔。
@@ -195,4 +187,4 @@
    - 暫時例外：示範站登入的驗證碼頁 `/demo/otp`（含 `/demo/mail`、`/demo/sms`、`api/demo/notify`）依 #845 2026-12-19T07:15 的【定案】暫時保留。移除由 #988 處理，#988 完成後刪掉這個例外。
 3. 重大與不可逆的操作必須再次確認。
 4. 內容未完成時不得送出（例如合約沒寫完不得送簽）。
-5. 基本 UI/UX 問題不得問使用者，必須依 `usability-baseline`、`backoffice-ui`、`front-site-ui` 與同類產品的做法自行定案，在 PR 寫出依據。品質必須以資深設計師的標準評估（`impeccable` 的 `critique`）。
+5. 基本 UI/UX 問題不得問使用者，必須依可用性基準、版型規則與同類產品的做法自行定案，在 PR 寫出依據。品質必須以資深設計師的標準評估。

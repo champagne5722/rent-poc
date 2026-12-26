@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>rent-poc 設計圖冊</title>
-<meta name="claude:search" content="rent-poc 的設計圖冊：22 張定案的架構圖與流程圖，分成產品需求與工作流程兩類。讀者從左側導覽或目錄跳到一張圖，點圖放大。頁面最後有每張圖的更新紀錄。">
+<meta name="claude:search" content="rent-poc 的設計圖冊：13 張定案的架構圖與流程圖，說明產品要做什麼。讀者從左側導覽或目錄跳到一張圖，點圖放大。頁面最後有每張圖的更新紀錄。">
 <style>
 /* ── 統一介面（2026-12-14 改）：照 UI 框架 shadcn/ui 的預設碼（現在是 b2fA：Nova、Neutral、Geist、Lucide）。
    改樣式的流程：使用者在 https://ui.shadcn.com/create 調好，給預設碼，執行
@@ -542,7 +542,7 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);font:
 <!-- 版型是共用的長報告範本，樣式已放進這個檔。這個檔只給知識庫的建置讀，不單獨發佈（README 的「發佈步驟」）。左側導覽與右側目錄由程式讀 h2、h3 產生。 -->
 <div class="sb-wrap" id="wrap" data-state="expanded">
   <aside class="sb" id="sb" aria-label="段落導覽">
-    <div class="sb-header"><div style="display:flex;flex-direction:column;gap:2px;padding:4px 8px"><b style="font-size:15px;font-weight:600">rent-poc 設計圖冊</b><span style="font-size:12px;color:var(--muted-fg)">更新於 2026-12-18</span></div></div>
+    <div class="sb-header"><div style="display:flex;flex-direction:column;gap:2px;padding:4px 8px"><b style="font-size:15px;font-weight:600">rent-poc 設計圖冊</b><span style="font-size:12px;color:var(--muted-fg)">更新於 2026-12-27</span></div></div>
     <div class="sb-content"><div class="sb-group"><div class="sb-group-label">目錄</div><ul class="sb-menu" id="nav"></ul></div></div>
   </aside>
   <div class="sb-backdrop" id="backdrop"></div>
@@ -555,20 +555,19 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);font:
     <div class="sb-inset-body"><div class="reader">
       <article class="doc" id="doc">
         <div class="ddbar"><div class="dd"><button type="button" class="btn outline sm" id="ddBtn" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>本頁目錄</button><div class="dd-menu" id="ddMenu" role="menu"></div></div></div>
-        <div class="eyebrow">設計圖冊・更新於 2026-12-18</div>
+        <div class="eyebrow">設計圖冊・更新於 2026-12-27</div>
         <h1>rent-poc 設計圖冊</h1>
-        <p class="lede">這一頁放目前有效的架構圖與流程圖，說明產品要做什麼，以及主控怎麼工作。</p>
+        <p class="lede">這一頁放目前有效的架構圖與流程圖，說明產品要做什麼。</p>
         <p>先讀「重點」與它下方的全貌圖，找到主題後，從左邊導覽或「目錄」跳到那張圖。</p>
 
         <h2 id="summary">重點</h2>
-        <p>圖冊只放你確認過、已定案的圖，分成兩類。</p>
+        <p>圖冊只放你確認過、已定案的產品需求圖。</p>
         <ul>
           <li><b><a href="#req">需求（13 張）</a>：</b>產品要做什麼，包含租賃的情境、案件與文件、資產，以及租屋前台。</li>
-          <li><b><a href="#flow">工作流程（9 張）</a>：</b>主控怎麼工作，怎麼向你證明做對了。這一類不是產品的功能。</li>
         </ul>
         <p>設計有更新時，同一個編號的圖直接換成新版，不另外留舊圖。草案掛在它的決策票上，不放這一頁。</p>
-        <div class="card zoomable"><div class="card-head">全貌：兩類、十個主題各有哪些圖<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">點圖放大</span></div><div class="card-body">
-          <svg class="dg" viewBox="0 0 640 533" style="min-width:0" role="img" aria-labelledby="overview-title overview-desc"><title id="overview-title">圖冊的全貌</title><desc id="overview-desc">圖冊分成需求與工作流程兩類，每一類底下有幾個主題，主題列出它的圖的編號。</desc><rect class="focal" x="1" y="1" width="308" height="531" rx="12" style="fill:none"/><text class="name" style="font-size:15px" x="155" y="34">需求：產品要做什麼</text><rect class="box" x="331" y="1" width="308" height="531" rx="12" style="fill:none"/><text class="name" style="font-size:15px" x="485" y="34">工作流程：主控怎麼工作</text><rect class="box" x="12" y="56" width="284" height="56" rx="8"/><text class="name" x="154" y="79">租賃情境的架構</text><text class="sub" style="font-size:12px" x="154" y="98">D-01　D-02　D-03</text><rect class="box" x="12" y="124" width="284" height="76" rx="8"/><text class="name" x="154" y="147">資產管理的架構</text><text class="sub" style="font-size:12px" x="154" y="166">D-17　D-18　D-19　D-20</text><text class="sub" style="font-size:12px" x="154" y="184">D-21　D-22　D-23　D-24</text><rect class="box" x="12" y="212" width="284" height="56" rx="8"/><text class="name" x="154" y="235">租屋前台與詢問</text><text class="sub" style="font-size:12px" x="154" y="254">D-25　D-26</text><rect class="box" x="344" y="56" width="284" height="56" rx="8"/><text class="name" x="486" y="79">做完要交證明</text><text class="sub" style="font-size:12px" x="486" y="98">D-07　D-08　D-09</text><rect class="box" x="344" y="124" width="284" height="56" rx="8"/><text class="name" x="486" y="147">出錯之後</text><text class="sub" style="font-size:12px" x="486" y="166">D-10</text><rect class="box" x="344" y="192" width="284" height="56" rx="8"/><text class="name" x="486" y="215">主控讀什麼</text><text class="sub" style="font-size:12px" x="486" y="234">D-11</text><rect class="box" x="344" y="260" width="284" height="56" rx="8"/><text class="name" x="486" y="283">交給你之前先查</text><text class="sub" style="font-size:12px" x="486" y="302">D-12</text><rect class="box" x="344" y="328" width="284" height="56" rx="8"/><text class="name" x="486" y="351">學 Matt 的 skill</text><text class="sub" style="font-size:12px" x="486" y="370">D-14</text><rect class="box" x="344" y="396" width="284" height="56" rx="8"/><text class="name" x="486" y="419">誰做什麼、什麼時候停下</text><text class="sub" style="font-size:12px" x="486" y="438">D-15</text><rect class="box" x="344" y="464" width="284" height="56" rx="8"/><text class="name" x="486" y="487">skill-flow 的檢查</text><text class="sub" style="font-size:12px" x="486" y="506">D-16</text></svg>
+        <div class="card zoomable"><div class="card-head">全貌：三個主題各有哪些圖<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">點圖放大</span></div><div class="card-body">
+          <svg class="dg" viewBox="0 0 310 281" style="min-width:0;max-width:420px" role="img" aria-labelledby="overview-title overview-desc"><title id="overview-title">圖冊的全貌</title><desc id="overview-desc">產品需求的三個主題，每個主題列出它的圖的編號。</desc><rect class="focal" x="1" y="1" width="308" height="279" rx="12" style="fill:none"/><text class="name" style="font-size:15px" x="155" y="34">需求：產品要做什麼</text><rect class="box" x="12" y="56" width="284" height="56" rx="8"/><text class="name" x="154" y="79">租賃情境的架構</text><text class="sub" style="font-size:12px" x="154" y="98">D-01　D-02　D-03</text><rect class="box" x="12" y="124" width="284" height="76" rx="8"/><text class="name" x="154" y="147">資產管理的架構</text><text class="sub" style="font-size:12px" x="154" y="166">D-17　D-18　D-19　D-20</text><text class="sub" style="font-size:12px" x="154" y="184">D-21　D-22　D-23　D-24</text><rect class="box" x="12" y="212" width="284" height="56" rx="8"/><text class="name" x="154" y="235">租屋前台與詢問</text><text class="sub" style="font-size:12px" x="154" y="254">D-25　D-26</text></svg>
         </div></div>
 
         <h2 id="toc">目錄</h2>
@@ -589,21 +588,6 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);font:
 <tr><td class="nowrap">D-24</td><td><a href="#d-24">小林從找租屋到退租，每一步在哪裡發生</a></td><td class="nowrap">定案 2026-12-12</td></tr>
 <tr><td class="nowrap">D-25</td><td><a href="#d-25">刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</a></td><td class="nowrap">定案 2026-12-12</td></tr>
 <tr><td class="nowrap">D-26</td><td><a href="#d-26">前台與後台是同一個程式的兩個分區，前台只讀公開刊登</a></td><td class="nowrap">定案 2026-12-12</td></tr>
-</tbody>
-</table></div>
-<p class="grp">工作流程：主控怎麼工作，怎麼向你證明</p>
-<div class="dt-frame"><table class="table">
-<thead><tr><th>編號</th><th>圖</th><th>狀態</th></tr></thead>
-<tbody>
-<tr><td class="nowrap">D-07</td><td><a href="#d-07">證明登記表：你要看什麼，我就必須交什麼</a></td><td class="nowrap">定案 2026-12-06</td></tr>
-<tr><td class="nowrap">D-08</td><td><a href="#d-08">我說「做完」之前，程式先查</a></td><td class="nowrap">定案 2026-12-06</td></tr>
-<tr><td class="nowrap">D-09</td><td><a href="#d-09">你要看新的證明時</a></td><td class="nowrap">定案 2026-12-06</td></tr>
-<tr><td class="nowrap">D-10</td><td><a href="#d-10">出一次錯之後，怎麼變成一道檢查</a></td><td class="nowrap">定案 2026-12-06</td></tr>
-<tr><td class="nowrap">D-11</td><td><a href="#d-11">主控能當依據的來源</a></td><td class="nowrap">定案 2026-12-06</td></tr>
-<tr><td class="nowrap">D-12</td><td><a href="#d-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</a></td><td class="nowrap">定案 2026-12-05</td></tr>
-<tr><td class="nowrap">D-14</td><td><a href="#d-14">Matt 的 skill：一件事從想法到上線，走哪些 skill</a></td><td class="nowrap">定案 2026-12-06</td></tr>
-<tr><td class="nowrap">D-15</td><td><a href="#d-15">你回答需求的決定，地圖之後由我做，三種情況才停下找你</a></td><td class="nowrap">定案 2026-12-07</td></tr>
-<tr><td class="nowrap">D-16</td><td><a href="#d-16">skill-flow：照對照表做事，沒照做就被擋下</a></td><td class="nowrap">定案 2026-12-07</td></tr>
 </tbody>
 </table></div>
 
@@ -681,82 +665,16 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);font:
         <div class="card zoomable wide"><div class="card-head">D-26<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-12，點圖放大，或<a href="img/d-26.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
           <img loading="lazy" src="img/d-26.png" alt="前台免登入只讀公開刊登，詢問與匿名使用紀錄只經定義者函式寫入" width="1600" height="896">
         </div></div>
-        <div class="eyebrow" id="flow">工作流程：主控怎麼工作</div>
-        <h2 id="proof" data-group="工作流程">做完要交證明</h2>
-        <p>主控說「做完」之前，必須交出你要看的證明。三張圖是要交哪些、誰檢查、你想多看一種時怎麼做。</p>
-        <h3 id="d-07" data-no="D-07">證明登記表：你要看什麼，我就必須交什麼</h3>
-        <p>回答的問題：你要看哪些證明，各自從哪裡產生，什麼時候必須更新。表上五列都已生效。</p>
-        <div class="card zoomable wide"><div class="card-head">D-07<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-07.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-07.png" alt="證明登記表的五列與四條規則" width="1440" height="1012">
-        </div></div>
-        <h3 id="d-08" data-no="D-08">我說「做完」之前，程式先查</h3>
-        <p>回答的問題：主控說「做完」之前，誰檢查證明有沒有交齊。</p>
-        <div class="card zoomable wide"><div class="card-head">D-08<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-08.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-08.png" alt="主控說做完之前由程式逐列檢查證明登記表的流程圖" width="1440" height="804">
-        </div></div>
-        <h3 id="d-09" data-no="D-09">你要看新的證明時</h3>
-        <p>回答的問題：你想多看一種證明時，要做什麼，什麼時候生效。</p>
-        <div class="card zoomable wide"><div class="card-head">D-09<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-09.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-09.png" alt="新增一種證明的三個步驟" width="1440" height="536">
-        </div></div>
-        <div class="eyebrow">工作流程：主控怎麼工作</div>
-        <h2 id="errors">出錯之後</h2>
-        <p>主控出一次錯，就多一道檢查。</p>
-        <h3 id="d-10" data-no="D-10">出一次錯之後，怎麼變成一道檢查</h3>
-        <p>回答的問題：主控出錯之後，誰在什麼時候把這個錯變成一道會擋下的檢查。</p>
-        <div class="card zoomable wide"><div class="card-head">D-10<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-10.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-10.png" alt="出錯之後由主控啟動回顧、交給程式做成檢查的泳道圖" width="1440" height="996">
-        </div></div>
-        <div class="eyebrow">工作流程：主控怎麼工作</div>
-        <h2 id="sources">主控讀什麼</h2>
-        <p>主控只能讀三個地方當依據。</p>
-        <h3 id="d-11" data-no="D-11">主控能當依據的來源</h3>
-        <p>回答的問題：主控做事時能讀哪些地方當依據，哪些停用，換對話時怎麼不漏。</p>
-        <div class="card zoomable wide"><div class="card-head">D-11<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-11.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-11.png" alt="主控能當依據的三個地方、停用的四項、進行中的東西寫在哪裡、換對話時照順序問的五個問題" width="1440" height="1700">
-        </div></div>
-        <div class="eyebrow">工作流程：主控怎麼工作</div>
-        <h2 id="review">交給你之前先查</h2>
-        <p>規格與設計圖交給你之前，先對照你的決定查一遍。</p>
-        <h3 id="d-12" data-no="D-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</h3>
-        <p>回答的問題：哪些產出交給你之前要先查，誰查，拿什麼對照，查到問題怎麼處理，程式擋什麼。</p>
-        <div class="card zoomable wide"><div class="card-head">D-12<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-05，點圖放大，或<a href="img/d-12.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-12.png" alt="決定查核要查的產出、五個步驟、對照的決定範圍、程式擋下的三種情況、證明登記表新增的一列" width="1440" height="1620">
-        </div></div>
-        <div class="eyebrow">工作流程：主控怎麼工作</div>
-        <h2 id="matt-skills">學 Matt 的 skill</h2>
-        <p>一件事從想法到上線，依序走固定的 skill。</p>
-        <h3 id="d-14" data-no="D-14">Matt 的 skill：一件事從想法到上線，走哪些 skill</h3>
-        <p>回答的問題：一件事從想法到上線，走哪些 skill，每個 skill 什麼時候用，誰啟動。</p>
-        <div class="card zoomable wide"><div class="card-head">D-14<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-14.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-14.png" alt="一件事從想法到上線走的 skill、每個 skill 的用途、哪些你也能輸入指令、哪些只由你啟動、這個 repo 多加的規定" width="1440" height="2992">
-        </div></div>
-        <div class="eyebrow">工作流程：主控怎麼工作</div>
-        <h2 id="roles">誰做什麼、什麼時候停下</h2>
-        <p>你回答需求的決定，主控做其餘的事，只在三種情況停下找你。</p>
-        <h3 id="d-15" data-no="D-15">你回答需求的決定，地圖之後由我做，三種情況才停下找你</h3>
-        <p>回答的問題：誰回答需求的決定、誰做地圖之後的工作、什麼時候停下來找你。</p>
-        <div class="card zoomable wide"><div class="card-head">D-15<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-15.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-15.png" alt="你回答需求的決定、主控做地圖之後的工作、技術的確認列在證明裡、主控停下的三種情況、context 接近 30 萬 token 時在階段的邊界換對話" width="1440" height="1512">
-        </div></div>
-        <div class="eyebrow">工作流程：主控怎麼工作</div>
-        <h2 id="skill-flow">skill-flow 的檢查</h2>
-        <p>主控照對照表選 skill，沒照做就被擋下。</p>
-        <h3 id="d-16" data-no="D-16">skill-flow：照對照表做事，沒照做就被擋下</h3>
-        <p>回答的問題：一件工作經過哪些關卡，每一關擋不擋，被擋下時怎麼辦。</p>
-        <div class="card zoomable wide"><div class="card-head">D-16<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-16.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
-          <img loading="lazy" src="img/d-16.png" alt="三種角色透過對照表選 skill 並派工、一件工作依序碰到的七個關卡與每一關的種類、被擋下時的四步、總開關 enforce 的現況" width="1320" height="773">
-        </div></div>
-
         <h2 id="next" data-group="其他">下一步</h2>
         <div class="item-group tight">
-          <div class="item outline"><div class="item-content"><div class="item-title">你：圖和你的想法不同時，說出編號與那一格</div><p class="item-description">例如「D-25 的寄看屋的信」。主控確認後換同一個編號的圖。</p></div></div>
-          <div class="item outline"><div class="item-content"><div class="item-title">主控：決定有變更時，換圖或寫出不用換的理由</div><p class="item-description">兩種情況都寫在下面的更新紀錄，你看得到，也能退回。</p></div></div>
+          <div class="item outline"><div class="item-content"><div class="item-title">你：圖和你的想法不同時，說出編號與那一格</div><p class="item-description">例如「D-25 的寄看屋的信」。代理確認後換同一個編號的圖。</p></div></div>
+          <div class="item outline"><div class="item-content"><div class="item-title">代理：決定有變更時，換圖或寫出不用換的理由</div><p class="item-description">兩種情況都寫在下面的更新紀錄，你看得到，也能退回。</p></div></div>
         </div>
 
         <h2 id="log">更新紀錄</h2>
         <p>每次換圖、加圖或拿下圖都記一筆，新的在前。</p>
         <ul class="log">
+<li><time>2026-12-27</time>拿下 D-07 到 D-12、D-14 到 D-16 九張「工作流程」的圖，編號作廢。原因：工作流程改用一份跨專案的說明，圖冊只放產品需求。你確認過（原話：「可以都照建議」）。舊圖在版本紀錄裡找得回來。</li>
 <li><time>2026-12-26</time>圖冊改成只在知識庫看（依據 #1688）：目錄、全貌圖與更新紀錄都在知識庫的「設計圖冊」頁，圖的內容沒有改。</li>
 <li><time>2026-12-26</time>D-24 依據 ADR-0016，這次不需要換：2026-12-25 的修訂（#1593）只寫換過手的案件，稽核與站內通知寫在經手方的組織，圖上沒有畫稽核與通知寫在哪個組織，步驟與誰做沒有改。</li>
 <li><time>2026-12-26</time>D-22 依據 ADR-0014，這次不需要換：2026-12-26 的修訂（#1593）只在入帳確認的去重鍵加一欄登錄的組織，圖上沒有畫去重鍵，哪些現在做也沒有改。</li>

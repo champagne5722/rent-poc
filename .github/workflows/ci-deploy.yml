@@ -10,7 +10,7 @@
 # 1. draft 的 PR：略過 static、test 與 image。轉成 ready 時（ready_for_review）依類別判斷。
 # 2. 只改文件的 PR：略過 test 與 image，static 照跑。
 # 3. 【新增的略過條件 1】只改工作習慣環境、base 是 dev 的 PR：略過 test 與 image，static 照跑。
-#    它們的測試是 test:scripts，由 skill-flow workflow 的 skill-flow-tests 負責，而 skill-flow-tests 只在 base 是 dev 的 PR 執行。
+#    它們的測試是 npm run test:scripts，在 static 裡執行。
 #    base 不是 dev 時跑全部。
 # 4. 有後台程式改動的 ready PR：test 跑全部，只改畫面的除外（見下面的「依風險分級」）。混合後台程式與工作習慣環境的 PR 也一樣。
 # 5. push dev、push demo 與手動重跑：image 一律跑（deploy 的條件不變）。static 與 test 這樣判斷：
@@ -113,7 +113,7 @@ jobs:
     steps:
       - run: echo "沿用已通過的結果，依據與這次補跑的工作見 plan 工作的輸出"
 
-  # 型別檢查與 ESLint 只跑一次，不放進每一片（MIL-228）。
+  # scripts 的測試、型別檢查與 ESLint 只跑一次，不放進每一片（MIL-228）。
   # plan 判斷略過時（draft 的 PR、沿用已通過的結果），這個工作是「略過」。
   static:
     needs: plan
@@ -126,6 +126,12 @@ jobs:
         with:
           node-version: 26
           cache: npm
+      # 排在安裝套件之前：這些測試只用 Node 內建模組與 bash，順便守住「不裝套件也能跑」。
+      # CI=true 讓 scripts/heavy.sh 直接放行，不排隊。
+      - name: scripts 的測試（檢查程式、部署與走查腳本、第三方技能、文件）
+        run: npm run test:scripts
+        env:
+          CI: "true"
       - run: npm ci --ignore-scripts
       - name: 型別檢查
         run: npx next typegen && npx tsc --noEmit

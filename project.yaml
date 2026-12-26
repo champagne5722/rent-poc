@@ -1,18 +1,12 @@
-# Project config for rent-poc PM gate
 project: rent-poc
-ssot_dirs:
-  - docs
-skills:
-  packs:
-    - diagram-design
-  extra: .claude/skills
+ssot_dirs: [docs]
 gates:
+  spec_globs: ["docs/specs/**/*.md"]
+  delivery_globs: ["docs/deliveries/**/*.md"]
+  pm_report_globs: ["docs/reports/**/*.html", "docs/reports/**/*.md"]
+  require_pr_spec: true
+  require_pr_review: true
   forbid_scratch: true
   forbid_local_paths: true
   check_broken_links: true
-  pm_report_globs:
-    - "reports/**/*.html"
-  spec_globs: ["docs/specs/**/*.md"]
-  delivery_globs: ["docs/deliveries/**/*.md"]
-  require_pr_spec: true
-  require_pr_review: true
+  agents_max_lines: 150

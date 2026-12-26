@@ -7,7 +7,6 @@
   { "id": "front-site", "name": "租屋前台與詢問", "cat": "需求", "question": "承租人在前台怎麼找租屋、詢問怎麼變成合約、前台與後台怎麼分", "atlas": ["front-site"], "reports": ["front-map", "alley-rent"], "gaps": ["gap-listing"] },
   { "id": "signing", "name": "簽約流程", "cat": "需求", "question": "合約怎麼擬、怎麼送簽、簽約清單怎麼看進度", "atlas": [], "reports": ["signing-direction", "signing-list", "owner-signing-list", "signing-now"], "gaps": ["gap-signing"] },
   { "id": "backoffice", "name": "後台改版", "cat": "畫面", "question": "後台要改成什麼樣子、照什麼順序改、怎麼檢查好不好用", "atlas": [], "reports": ["linear-wireframe", "backoffice-map", "backoffice-plan", "uiux-review", "usability"], "gaps": [] },
-  { "id": "positioning", "name": "產品定位與商業模式", "cat": "產品", "question": "平台做什麼、怎麼賺錢、和競品差在哪、系統由哪些模組組成", "atlas": [], "reports": ["business-req", "business-model", "competitors-oct", "architecture"], "gaps": ["gap-context"] },
-  { "id": "workflow", "name": "我們怎麼協作", "cat": "工作流程", "question": "需求怎麼變成上線、我何時停下找你、怎麼證明做完、出錯之後怎麼改", "atlas": ["proof", "errors", "sources", "review", "matt-skills", "roles", "skill-flow"], "reports": ["skill-flow", "after-658"], "gaps": [] }
+  { "id": "positioning", "name": "產品定位與商業模式", "cat": "產品", "question": "平台做什麼、怎麼賺錢、和競品差在哪、系統由哪些模組組成", "atlas": [], "reports": ["business-req", "business-model", "competitors-oct", "architecture"], "gaps": ["gap-context"] }
  ]
 }

@@ -4,15 +4,15 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./reui-style-nova.css" layer(base);
-@import "./generated/long-report.css" layer(report);
+@import "./long-report.css" layer(report);
 
-/* 範本只有淺色。dark 綁在不會出現的 .dark class 上，避免跟著系統的深色模式變色。 */
+/* 樣式只有淺色。dark 綁在不會出現的 .dark class 上，避免跟著系統的深色模式變色。 */
 @custom-variant dark (&:is(.dark *));
 @custom-variant style-nova (&:where(.style-nova *));
 
 
 :root {
-  /* 色、字、圓角的正本是長報告範本的 long-report.css（上面以 report 層引入）。
+  /* 色、字、圓角的正本是同資料夾的 long-report.css（上面以 report 層引入）。
      這裡只把 shadcn 元件用的名稱對到範本的值，不另訂顏色。 */
   --background: var(--bg);
   --foreground: var(--fg);

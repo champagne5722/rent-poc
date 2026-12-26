@@ -1,6 +1,6 @@
 # 可用性基準在這個專案的工具與缺口
 
-可用性基準（第 1 層）的規則在共用正本的 `usability-baseline` skill。這份文件只放這個專案的部分：哪個工具判定、和 impeccable 衝突時怎麼辦、目前已知的缺口。接點表「畫面：自動檢查」列指到這裡。
+可用性基準（第 1 層）的規則在 `docs/ui/usability-baseline.md`。這份文件只放這個專案的部分：哪個工具判定、和 impeccable 衝突時怎麼辦、目前已知的缺口。
 
 ## 檢查的分工
 
@@ -10,7 +10,7 @@
 | -- | -- | -- |
 | 第 1 層的靜態條目（標籤、ARIA、鍵盤事件、alt） | `jsx-a11y`（lint，CI 擋） | impeccable `audit` 的 Accessibility |
 | 第 1 層的渲染條目（對比、標籤、名稱、24px 目標、焦點） | `e2e/flows/usability.e2e.ts`（axe，基準比對，CI 擋） | impeccable detect 的 `low-contrast`、`gray-on-color`；`audit` 的 Responsive |
-| 第 1 層要人判斷的條目（回饋、防錯、掌控） | `usability-baseline` 的 `references/checklist.md` | impeccable `critique` 的 Nielsen 十項評分 |
+| 第 1 層要人判斷的條目（回饋、防錯、掌控） | `docs/ui/usability-baseline.md` 的「檢查表」 | impeccable `critique` 的 Nielsen 十項評分 |
 | 第 2 層的結構（卡片巢狀、primary 數、頁籤、表單） | `rent/ui-*` 規則與守門測試 | impeccable detect 的 `nested-cards`、`monotonous-spacing` |
 | 第 3 層的風格：去 AI 味 | impeccable detect 的 slop 類 31 條（`npm run slop`，和 `scripts/ci/impeccable-slop-baseline.json` 比對，CI 的 `slop` 工作擋，納入 `check`），加上 `front-site-ui` 的 A 組 | impeccable detect 的 quality 類（只報告，不擋） |
 | 第 3 層的風格：值有沒有離開設計系統 | 後台：`rent/ui-no-hardcoded-style` 與 impeccable 的 `design-system-*`；前台：`front-site-ui` D2 | 無 |
@@ -22,7 +22,7 @@
 - 判定以表格第二欄為準。例如 axe 與 impeccable 的對比數字不同時，以 axe 為準（WCAG 的演算法）。
 - impeccable `audit` 以 44px 為觸控目標。後台不是觸控為主，以 WCAG 2.5.8 的 24px 為準；前台照 44px。
 - impeccable 的 craft-floor 鼓勵有個性的外觀。後台是 Operate 模式，以 `DESIGN.md` 為準，克制優先；第 1 層的條目不因外觀讓步。
-- impeccable `critique` 的分數是參考，不是合格標準。合格看 `usability-baseline` 的檢查表。
+- impeccable `critique` 的分數是參考，不是合格標準。合格看 `docs/ui/usability-baseline.md` 的檢查表。
 
 ## 這個專案的落地
 

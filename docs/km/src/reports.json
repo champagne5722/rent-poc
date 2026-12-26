@@ -12,8 +12,6 @@
   { "id": "front-map", "title": "租屋前台：用地圖找租屋", "kind": "設計與計畫", "date": "2026-12-17", "status": "現行", "about": "找租屋頁加上地圖的設計" },
   { "id": "signing-direction", "title": "簽約流程改版方向", "kind": "設計與計畫", "date": "2026-12-12", "status": "現行", "about": "簽約流程改版的方向與取捨" },
   { "id": "usability", "title": "可用性基準三層架構", "kind": "工作流程", "date": "2026-12-12", "status": "現行", "about": "可用性檢查分三層：共用基準、專案規則、自動量測" },
-  { "id": "skill-flow", "title": "skill-flow 圖解", "kind": "工作流程", "date": "2026-12-06", "status": "舊版參考", "about": "照對照表做事、沒照做就被擋下的機制；現行版本見圖冊 D-16" },
-  { "id": "after-658", "title": "#658 改完之後", "kind": "工作流程", "date": "2026-12-06", "status": "舊版參考", "about": "#658 改完之後的工作方式" },
   { "id": "signing-list", "title": "租賃簽約清單示意", "kind": "示意畫面", "date": "2026-12-03", "status": "舊版參考", "about": "簽約清單的示意畫面" },
   { "id": "case-split", "title": "案件照什麼切", "kind": "圖解", "date": "2026-12-03", "status": "舊版參考", "about": "案件的切法；現行版本見圖冊 D-01、D-19" },
   { "id": "owner-signing-list", "title": "簽約清單示意畫面（屋主視角）", "kind": "示意畫面", "date": "2026-12-03", "status": "舊版參考", "about": "屋主看到的簽約清單" },
