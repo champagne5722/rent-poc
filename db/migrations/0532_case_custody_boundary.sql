@@ -693,7 +693,7 @@ REVOKE ALL ON FUNCTION org.case_record_for_handler(text, text, text, jsonb) FROM
 -- 一件案件在界線之前已知的 Email 與電話，去重複的文字陣列。只給伺服器比對用：前一手讀到的文字裡出現它們就拿掉，
 -- 不得回給瀏覽器（src/lib/case-custody-record/contacts.ts）。呼叫前 app.org_id 必須是資料所在的組織。
 -- 聯絡資料存在下列地方。新增存聯絡資料的地方時，在這裡補上：
---   案件成員        control.parties.email（org.case_members 指到的人，含已經離開的）。成員沒有電話欄位，電話只在合約上
+--   案件成員        control.parties.email（org.case_members 指到的人，含期間已經結束的）。成員沒有電話欄位，電話只在合約上
 --   簽署人          org.signers.email：合約、案件文件、點交證明與共有人同意書的簽署任務。簽署人沒有電話欄位
 --   合約            org.contracts.fields 裡鍵名含 email、phone、contact 的文字，不論在哪一層：雙方的 *Email、partyA、partyB、
 --                   terms.*、mandatorContact、mandatary、manager、broker、附件三的 manager、contactOther、contactNote
@@ -702,9 +702,11 @@ REVOKE ALL ON FUNCTION org.case_record_for_handler(text, text, text, jsonb) FROM
 --   代辦申請        registry.mandate_requests.proxy_owner_contact 的 phone：屋主填的，草稿存檔之後才進合約
 --   共有人          org.consent_sign_request_contacts 的 phone、email
 -- 成員、合約與文件看界線之前的每一版，不只最後一版：換過承租人或改過電話時，標題與備註可能還寫著舊的。
+-- 換手之前就改派掉的席位成員不在內：還沒交出去的案件，刪掉的列不留版本。
 -- 簽署人建立後不刪、Email 不改，所以直接讀現在的列，只算界線之前建立的。
--- 最後三種依個資的規定會刪除，不得為了比對另外留一份。刪除之後，只有它們知道的電話與 Email 只靠第二層：
---   詢問與申請屬於前一手自己。同意簽署要求由現在的經手方結束，結束之後前一手可能看到原本拿掉的號碼（ADR-0122 決議 4）。
+-- 詢問只算已經擬約的，它的聯絡資料不會清除。
+-- 最後兩種在申請結束或完成、要求結束時依個資的規定清除，不得為了比對另外留一份。清除之後，只有它們知道的電話與 Email 只靠第二層，
+-- 前一手可能看到原本拿掉的號碼（ADR-0122 決議 4 寫了這個限制）。
 CREATE FUNCTION org.case_record_contacts(p_case_id text, p_ended_at timestamptz, p_last_version_id bigint) RETURNS jsonb
 LANGUAGE sql
 STABLE

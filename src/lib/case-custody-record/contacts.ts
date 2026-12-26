@@ -140,8 +140,8 @@ export function knownContacts(values: readonly unknown[]): KnownContacts {
       ...emails.map(squash),
       ...(/^\s*[^@\s]+@[^@\s]+\s*$/.test(value) ? [squash(value)] : []),
       ...Array.from(rest.matchAll(PHONE), (m) => m[1]).flatMap(phoneKeys),
-      // 太長的是幾支只隔空白的電話
-      ...Array.from(others.matchAll(DIGIT_RUN), ([run]) => (squash(run).length > MAX_LENGTH ? run.split(/\s+/) : [run])).flat().flatMap(phoneKeys),
+      // 空白隔開的可能是一支電話的分段，也可能是另一支電話或時間，兩種都收
+      ...Array.from(others.matchAll(DIGIT_RUN), ([run]) => [run, ...run.split(/\s+/)]).flat().flatMap(phoneKeys),
     ];
   });
   const known = new Map<string, string[]>();
