@@ -23,7 +23,7 @@ const ABSENT: ResolvedObject = { exists: false, caseId: null };
  * - `property`：查詢帶 `org_id`，別的組織的資料一律當作不存在。
  * - `contract`：同上，另外帶出 `case_id`（MIL-115）。合約只在組織脈絡內可見，承租人（party）脈絡走案件物件。
  * - `case`：不綁 `org_id`。案件可能在別的組織（屋主是代管案件的 lessor，案件在代管業者的組織），
- *   可見性交給 RLS：主辦組織（org_isolation）或案件成員（member_read）看得到才算存在，其餘當作不存在。
+ *   可見性交給 RLS：今天的經手方（org_isolation，換手之後對前一手關上）或案件成員（member_read）看得到才算存在，其餘當作不存在。
  */
 async function resolveObject(t: Tx, rc: RequestContext, object: AuthObject): Promise<ResolvedObject> {
   if (object.type === 'org') return { exists: true, caseId: null };
@@ -125,7 +125,7 @@ export async function loadAccessFacts(
     if (effective === null) return { ok: false, reason: 'no_case' };
     return { ok: true, facts: { orgRole, caseFacts: null }, action: effective };
   }
-  // 標了委託範圍的動作，與凍結規則管的寫入動作（MIL-245，委託無效時主辦組織不能寫）才需要委託事實。讀取與例外動作不多查
+  // 標了委託範圍的動作，與凍結規則管的寫入動作（MIL-245，委託無效時經手方不能寫）才需要委託事實。讀取與例外動作不多查
   const rule = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   const needsOnBehalf = rule !== null && rule.scope === 'case' && (rule.onBehalfScope !== null || requiresValidMandate(action, rule));
   return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId, needsOnBehalf) }, action };

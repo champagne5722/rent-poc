@@ -34,7 +34,7 @@ export async function createOrgFor(account: Account, now: Date, create: (token: 
 export function operatorRunsOf(operatorUserId: string): OperatorRuns {
   return {
     platform: (ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx as OrgTx)),
-    inOrg: (orgId, ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId }, (tx) => fn(tx as OrgTx)),
+    inOrg: (orgId, ticketId, fn, record) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId, record }, (tx) => fn(tx as OrgTx)),
   };
 }
 
@@ -46,8 +46,8 @@ export function operatorRunsAt(operatorUserId: string, at: Date): OperatorRuns {
         await setSeedClock(tx, at);
         return fn(tx as OrgTx);
       }),
-    inOrg: (orgId, ticketId, fn) =>
-      withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId }, async (tx) => {
+    inOrg: (orgId, ticketId, fn, record) =>
+      withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId, record }, async (tx) => {
         await setSeedClock(tx, at);
         return fn(tx as OrgTx);
       }),

@@ -35,7 +35,7 @@ import type {
   ReceiptCandidate,
   ReceiptConfirmation,
 } from './receipt-types';
-import { findConfirmationByKey, listAllocations, listConfirmationAllocations } from './receipt-reads';
+import { findConfirmationByKey, isReceiptKeyUsed, listAllocations, listConfirmationAllocations } from './receipt-reads';
 
 export const MAX_EXTERNAL_ID_LENGTH = 200;
 export const MAX_EVIDENCE_NAME_LENGTH = 200;
@@ -113,8 +113,10 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
   if (!ledger.rows[0]) return fail({ code: 'ledger_not_open' });
 
-  const existing = await findConfirmationByKey(tx, candidate.source, candidate.externalId);
+  const existing = await findConfirmationByKey(tx, candidate.source, candidate.externalId, candidate.caseId);
   if (existing) return sameContent(existing, candidate) ? replayDuplicate(tx, existing) : fail({ code: 'idempotency_conflict' });
+  // 自己以前用在別件案件、那件案件已經交出去：看不到那一筆，仍算用過
+  if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
 

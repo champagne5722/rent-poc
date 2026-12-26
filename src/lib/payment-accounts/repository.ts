@@ -16,6 +16,8 @@ import type { PaymentAccountInput } from './input';
 //   不存在的 party 與別的組織的 party 回應相同。資料庫另有 holder_party_id 到 control.parties 的外鍵。
 // - 每位持有人一個現金收取帳戶：登錄與修改時，同交易補上持有人缺的那一個。
 // - 有分錄引用後，持有人與遮罩識別不得修改。這裡先檢查回 locked，資料庫觸發器是最後一道防線。
+//   案件換手後，前一手看不到分錄，換手時的鎖定記在 locked_at_handover（#1593，migration 0532）。
+// - 帳戶記下由哪個組織登錄。清單、修改、停用與「一位持有人一個現金收取」只看呼叫的組織自己登錄的。
 
 interface Row {
   id: string;
@@ -47,11 +49,15 @@ export interface PaymentAccount {
   createdAt: string;
 }
 
+/** 呼叫的組織自己登錄的帳戶。案件換過手時，呼叫的組織是現在的經手方（app.actor_org_id）。 */
+const OWN_ACCOUNT = `COALESCE(registered_by_org_id, org_id) = COALESCE(nullif(current_setting('app.actor_org_id', true), ''), org_id)`;
+
 // locked 的子查詢走 ledger_entries (org_id, account) 索引。RLS 讓它只看得到本組織的分錄
 const SELECT_ACCOUNTS = `
   SELECT a.id, a.name, a.holder_kind, a.holder_party_id, a.holder_name, a.account_kind, a.bank_code,
          a.account_last4, a.created_at, a.deactivated_at,
-         EXISTS (SELECT 1 FROM org.ledger_entries e WHERE e.org_id = a.org_id AND e.account = 'asset.bank.' || a.id) AS locked
+         a.locked_at_handover
+           OR EXISTS (SELECT 1 FROM org.ledger_entries e WHERE e.org_id = a.org_id AND e.account = 'asset.bank.' || a.id) AS locked
     FROM org.payment_accounts a`;
 
 function toAccount(row: Row): PaymentAccount {
@@ -72,7 +78,7 @@ function toAccount(row: Row): PaymentAccount {
 
 /** 新的在前，含已停用的。ULID 隨時間遞增，所以 id DESC 就是建立時間由新到舊。 */
 export async function listPaymentAccounts(tx: OrgTx): Promise<PaymentAccount[]> {
-  const { rows } = await tx.query<Row>(`${SELECT_ACCOUNTS} ORDER BY a.id DESC`);
+  const { rows } = await tx.query<Row>(`${SELECT_ACCOUNTS} WHERE ${OWN_ACCOUNT} ORDER BY a.id DESC`);
   return rows.map(toAccount);
 }
 
@@ -104,7 +110,7 @@ const methodOf = (accountKind: 'general' | 'cash'): 'bank' | 'cash' => (accountK
 async function activeCashAccountId(tx: OrgTx, holder: Holder): Promise<string | null> {
   const { rows } = await tx.query<{ id: string }>(
     `SELECT id FROM org.payment_accounts
-      WHERE account_kind = 'cash' AND deactivated_at IS NULL AND holder_kind = $1
+      WHERE ${OWN_ACCOUNT} AND account_kind = 'cash' AND deactivated_at IS NULL AND holder_kind = $1
         AND COALESCE(holder_party_id, 'name:' || holder_name) = COALESCE($2::text, 'name:' || $3::text)`,
     [holder.kind, holder.partyId, holder.name],
   );
@@ -200,7 +206,7 @@ export async function updatePaymentAccount(
   fallbackPartyId: string | null = null,
 ): Promise<UpdateResult> {
   // 鎖住這一列再讀：兩個修改重疊時，後到的看到的是前一個提交後的值
-  const { rows } = await tx.query<Row>(`${SELECT_ACCOUNTS} WHERE a.id = $1 FOR UPDATE OF a`, [id]);
+  const { rows } = await tx.query<Row>(`${SELECT_ACCOUNTS} WHERE a.id = $1 AND ${OWN_ACCOUNT} FOR UPDATE OF a`, [id]);
   if (!rows[0]) return { ok: false, error: 'not_found' };
   const before = rows[0];
   if (before.deactivated_at !== null) return { ok: false, error: 'inactive' };
@@ -254,7 +260,7 @@ export type DeactivateResult = { ok: true } | { ok: false; error: 'not_found' | 
 /** 停用。有分錄引用的帳戶也能停用。停用是單向的，不能重新啟用。 */
 export async function deactivatePaymentAccount(tx: OrgTx, id: string): Promise<DeactivateResult> {
   const { rows } = await tx.query<{ deactivated_at: Date | null; holder_kind: HolderKind; account_kind: 'general' | 'cash' }>(
-    'SELECT deactivated_at, holder_kind, account_kind FROM org.payment_accounts WHERE id = $1 FOR UPDATE',
+    `SELECT deactivated_at, holder_kind, account_kind FROM org.payment_accounts WHERE id = $1 AND ${OWN_ACCOUNT} FOR UPDATE`,
     [id],
   );
   if (!rows[0]) return { ok: false, error: 'not_found' };

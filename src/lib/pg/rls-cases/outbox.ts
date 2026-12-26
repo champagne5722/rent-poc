@@ -1,6 +1,6 @@
 // 外送動作佇列（org.outbox）。
 import { newUlid } from '../ulid';
-import type { OrgTableCase, RlsRegistration } from './types';
+import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
 
 const orgTables: Record<string, OrgTableCase> = {
   'org.outbox': {
@@ -16,4 +16,8 @@ const orgTables: Record<string, OrgTableCase> = {
   },
 };
 
-export const outboxRls: RlsRegistration = { orgTables };
+const caseScopedReads: Record<string, CaseScopedRead> = {
+  'org.outbox': { readableBy: [], note: '外送動作佇列。案件編號只在換手之後有值（#1593），用來對前一手關上。案件成員一律讀不到' },
+};
+
+export const outboxRls: RlsRegistration = { orgTables, caseScopedReads };

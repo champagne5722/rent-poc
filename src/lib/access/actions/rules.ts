@@ -47,10 +47,10 @@ export interface OrgActionRule {
 /**
  * 案件層動作。
  *
- * - `hostRoles`：主辦組織成員走這條路徑，依變體列出允許的組織角色。沒有列的變體不允許。
+ * - `hostRoles`：今天經手方的成員（ADR-0122）走這條路徑，依變體列出允許的組織角色。沒有列的變體不允許。
  * - `relations`：案件成員走這條路徑，依變體列出允許的關係。沒有列的變體不允許。
  * - `states`：允許的案件狀態。寫入動作必須不含終態。
- * - `onBehalfScope`：非 null 時，代管案件的主辦組織成員（受託人）走這個動作屬於代操作，必須通過委託範圍的四個條件。
+ * - `onBehalfScope`：非 null 時，代管案件經手方的成員（受託人）走這個動作屬於代操作，必須通過委託範圍的四個條件。
  *   只適用 `lease_managed` 變體的 `hostRoles` 路徑，屋主（`lessor` 關係）是本人，不查委託。
  */
 export interface CaseActionRule {

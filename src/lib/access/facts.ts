@@ -91,7 +91,7 @@ export const ACCESS_DENY_REASONS = [
 ] as const;
 export type AccessDenyReason = (typeof ACCESS_DENY_REASONS)[number];
 
-/** 通過的路徑：組織角色、主辦組織成員、案件成員。稽核用。 */
+/** 通過的路徑：組織角色、今天經手方的成員（代號仍是 host_org）、案件成員。稽核用。 */
 export type AccessVia = 'org_role' | 'host_org' | 'case_relation';
 
 export type AccessDecision =

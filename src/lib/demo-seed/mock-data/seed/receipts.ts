@@ -132,7 +132,7 @@ interface Plan {
 async function readPlan(ctx: SeedCtx, item: ReceiptItem, caseId: string): Promise<Plan> {
   const org = orgOf(ctx, item.rec.host);
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
-    const found = await findConfirmationByKey(tx, 'manual', item.externalId);
+    const found = await findConfirmationByKey(tx, 'manual', item.externalId, caseId);
     const kase = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId]);
     const ledger = await tx.query(`SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId]);
     const period = item.period ? (await listPeriods(tx, caseId)).find((p) => p.state === 'active' && p.periodKey === item.period!.periodKey) : undefined;

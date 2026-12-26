@@ -28,6 +28,6 @@ export async function requireOwnershipOperator(): Promise<OwnershipOperator> {
 export function operatorRuns(operator: Extract<RequestContext, { kind: 'operator' }>): OperatorRuns {
   return {
     platform: (ticketId, fn) => withTx({ kind: 'operator', operatorId: operator.userId, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx as OrgTx)),
-    inOrg: (orgId, ticketId, fn) => withTx({ kind: 'operator', operatorId: operator.userId, orgId, ticketId }, (tx) => fn(tx as OrgTx)),
+    inOrg: (orgId, ticketId, fn, record) => withTx({ kind: 'operator', operatorId: operator.userId, orgId, ticketId, record }, (tx) => fn(tx as OrgTx)),
   };
 }
