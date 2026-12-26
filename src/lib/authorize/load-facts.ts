@@ -44,9 +44,12 @@ async function resolveObject(t: Tx, rc: RequestContext, object: AuthObject): Pro
   return rows.length > 0 ? { exists: true, caseId: rows[0].case_id } : ABSENT;
 }
 
-/** 這個組織今天是不是案件的經手方。案件的狀態與成員不影響這個判斷。 */
-async function isHandlerOrg(t: Tx, orgId: string, caseId: string): Promise<boolean> {
-  const { rows } = await t.query<{ handles: boolean }>('SELECT org.handled_case_org($1, $2) IS NOT NULL AS handles', [orgId, caseId]);
+/**
+ * 這個組織今天是不是案件的經手方。案件的狀態與成員不影響這個判斷。
+ * `lock` 為真時（接下來要寫入）鎖住經手紀錄到交易結束：換手會等這個交易；換手先開始時，這裡等它提交後才回答（ADR-0122 決議 4）。
+ */
+async function isHandlerOrg(t: Tx, orgId: string, caseId: string, lock: boolean): Promise<boolean> {
+  const { rows } = await t.query<{ handles: boolean }>(`SELECT org.${lock ? 'lock_handled_case' : 'handled_case_org'}($1, $2) IS NOT NULL AS handles`, [orgId, caseId]);
   return rows[0].handles;
 }
 
@@ -61,7 +64,7 @@ async function isHandlerOrg(t: Tx, orgId: string, caseId: string): Promise<boole
  *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時經手方的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
  * - 事實欄位來源見 `src/lib/access/README.md`。
  */
-async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
+async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandlerOrgMember: boolean, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
   const { rows } = await t.query<{
     state: string;
     business_type: BusinessType | null;
@@ -77,7 +80,7 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnB
     [caseId, rc.partyId],
   );
   const base = {
-    isHandlerOrgMember: rc.kind === 'org' && (await isHandlerOrg(t, rc.orgId, caseId)),
+    isHandlerOrgMember,
     relations: memberRows.map((r) => r.relation),
   };
   // 委託租賃案件的狀態與權限和委託管理案件相同（#855）
@@ -109,12 +112,15 @@ export type LoadedFacts =
  *
  * 物件沒有案件時，案件動作改用它的 `uncased` 對應動作（依組織角色）。沒有對應的動作回 `no_case`。
  * 物件查不到一律回 `object_not_found`，不看角色，避免角色不同洩漏物件存在與否。
+ *
+ * `lock`：接下來要寫入這件案件。在讀任何案件資料之前鎖住經手紀錄，所以事實與之後的寫入都是同一個經手方。
  */
 export async function loadAccessFacts(
   t: Tx,
   rc: RequestContext,
   action: ActionId,
   object: AuthObject,
+  lock: boolean,
 ): Promise<LoadedFacts> {
   const resolved = await resolveObject(t, rc, object);
   if (!resolved.exists) return { ok: false, reason: 'object_not_found' };
@@ -125,8 +131,11 @@ export async function loadAccessFacts(
     if (effective === null) return { ok: false, reason: 'no_case' };
     return { ok: true, facts: { orgRole, caseFacts: null }, action: effective };
   }
+  const isHandlerOrgMember = rc.kind === 'org' && (await isHandlerOrg(t, rc.orgId, resolved.caseId, lock));
+  // 等鎖的時候案件剛換手：上面查到的已經看不到了，和不存在相同。還看得到的是案件成員（例如別的組織的屋主）
+  if (lock && !isHandlerOrgMember && !(await resolveObject(t, rc, object)).exists) return { ok: false, reason: 'object_not_found' };
   // 標了委託範圍的動作，與凍結規則管的寫入動作（MIL-245，委託無效時經手方不能寫）才需要委託事實。讀取與例外動作不多查
   const rule = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   const needsOnBehalf = rule !== null && rule.scope === 'case' && (rule.onBehalfScope !== null || requiresValidMandate(action, rule));
-  return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId, needsOnBehalf) }, action };
+  return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId, isHandlerOrgMember, needsOnBehalf) }, action };
 }

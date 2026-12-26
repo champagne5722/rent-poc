@@ -111,7 +111,7 @@ export async function POST(request: NextRequest, { params }: InspectionRouteCtx)
   try {
     // 授權與寫入在同一個交易：交易開頭再檢查一次權限（狀態不符時回 409）
     response = await inHostTx(rc, async (tx) => {
-      const access = await checkRecordAccess(tx, ids.caseId, ids.inspectionId);
+      const access = await checkRecordAccess(tx, ids.caseId, ids.inspectionId, { forWrite: true });
       if (access.kind === 'denied') return caseNotFound();
       if (access.kind === 'blocked') return externalCompletionFailureResponse(access.failure);
       const result = (outcome.result = await recordExternalCompletion(tx, {
