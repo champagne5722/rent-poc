@@ -1,9 +1,11 @@
 import { getFileStore, readVerifiedPhoto } from '../file-store';
 import type { OrgTx } from '../pg/with-tx';
+import { withoutContacts } from './contacts';
 import type { HandedOverCase, HandedOverCaseSummary, HandedOverFileKind, HandedOverFileRef } from './types';
 
 // 讀前一手的紀錄（#1593）。資料庫函式回的是整列，這裡逐欄挑出能給人看的。
 // 新增欄位前先想：它會不會透露迄日之後的事、是不是聯絡資料。types.ts 的檔頭列了不放的東西。
+// 文字裡的 Email 與電話在回傳前整份拿掉（contacts.ts），新欄位自動涵蓋。
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[] | undefined>;
@@ -22,7 +24,7 @@ export async function listHandedOverCases(tx: OrgTx): Promise<HandedOverCaseSumm
   );
   return rows.map((r) => ({
     caseId: r.case_id,
-    title: r.title,
+    title: withoutContacts(r.title),
     caseKind: r.case_kind as HandedOverCaseSummary['caseKind'],
     state: r.state as HandedOverCaseSummary['state'],
     startedAt: r.started_at.toISOString(),
@@ -46,7 +48,7 @@ export async function getHandedOverCase(tx: OrgTx, caseId: string): Promise<Hand
   const external = (id: unknown) => of('inspection_external_completions', 'inspection_id', id)[0];
   const settlement = all('case_settlements')[0];
 
-  return {
+  return withoutContacts({
     caseId,
     title: text(theCase.title),
     caseKind: theCase.case_kind as HandedOverCase['caseKind'],
@@ -210,7 +212,7 @@ export async function getHandedOverCase(tx: OrgTx, caseId: string): Promise<Hand
       internalNotes: of('repair_internal_notes', 'record_id', r.id).map((n) => ({ id: text(n.id), body: text(n.body), createdAt: time(n.created_at) })),
     })),
     files: filesOf(record.tables).map(({ kind, id, recordId, fileName, contentType }) => ({ kind, id, recordId, fileName, contentType })),
-  };
+  });
 }
 
 const PDF = 'application/pdf';
@@ -223,7 +225,7 @@ function filesOf(tables: Tables): HandedOverFileRef[] {
       const f = map(r);
       const [objectKey, sha256] = [textOrNull(f.key), textOrNull(f.sha)];
       if (!objectKey || !sha256) return [];
-      return [{ kind, id: text(r.id), recordId: text(f.recordId), fileName: textOrNull(f.name) ?? kind, contentType: textOrNull(f.type) ?? PDF, objectKey, sha256 }];
+      return [{ kind, id: text(r.id), recordId: text(f.recordId), fileName: textOrNull(withoutContacts(f.name)) ?? kind, contentType: textOrNull(f.type) ?? PDF, objectKey, sha256 }];
     });
   const diagrams = new Map((tables.contract_layout_diagrams ?? []).map((d) => [d.id, d]));
   return [

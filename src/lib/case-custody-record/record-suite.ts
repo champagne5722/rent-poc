@@ -6,7 +6,7 @@ import { setDefaultAccounts } from '../case-ledger/default-accounts';
 import { insertCaseEvent, insertCaseMember, listCaseEvents, listCaseMembers, withCaseHandlerTx } from '../case-store';
 import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
-import { getContract } from '../contracts';
+import { getContract, listContractEvents } from '../contracts';
 import { removeDraftPhoto } from '../inspection-records';
 import { attachLayoutDiagram, deleteDraftReleasingDiagram, detachLayoutDiagram, findLayoutDiagram, releaseLayoutDiagram } from '../lease-premises/layout-diagram';
 import { confirmReceipt, listReceipts } from '../ledger/receipts';
@@ -14,6 +14,7 @@ import { deactivatePaymentAccount, getPaymentAccount, listPaymentAccounts, regis
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
+import { applySigningResult } from '../transitions';
 import { findHandedOverFile, getHandedOverCase, listHandedOverCases } from './index';
 
 // 前一手讀得到的紀錄（#1593）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
@@ -178,6 +179,60 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       expect(keysOf(record).filter((k) => FORBIDDEN_KEYS.test(k))).toEqual([]);
       expect(JSON.stringify(record)).not.toContain(TENANT.email);
       expect(JSON.stringify(record)).not.toContain(TENANT.phone);
+    });
+
+    it('整份紀錄的文字裡沒有簽署人與案件成員的 Email 與電話：送簽、拒簽、撤回的歷程與自己打的原因都拿掉，事件與角色保留；現在的經手方看到的不變', async () => {
+      const caseId = await newCase();
+      const [sentThenDeclined, sentThenVoided] = [newUlid(), newUlid()];
+      const contact = `${TENANT.email} 電話 ${TENANT.phone}`;
+      const photo = await inOrg(env.orgA, async (tx) => {
+        const made = await work(tx, caseId, `請聯絡 ${contact}`, 1000);
+        await insertCaseEvent(tx, caseId, { event: buildCaseEvent('terminated', new Date(), { reason: `改寄 ${contact}` }), actorPartyId: null });
+        await tx.query('UPDATE org.cases SET title = $2 WHERE id = $1', [caseId, `松仁路套房 ${contact}`]);
+        const named = newUlid();
+        await tx.query(
+          `INSERT INTO org.repair_photos (id, org_id, case_id, record_id, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
+           VALUES ($1, $2, $3, $4, $5, $6, 'image/jpeg', 10, $7, $8)`,
+          [named, env.orgA, caseId, made[3], `org/${env.orgA}/repair/${made[3]}/${named}.jpg`, 'a'.repeat(64), `${TENANT.phone} 漏水.jpg`, party],
+        );
+        for (const id of [sentThenDeclined, sentThenVoided]) {
+          await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [id, env.orgA, caseId]);
+          await applySigningResult(tx, id, { type: 'sent', first: { role: 'party_b', name: TENANT.name, email: TENANT.email } });
+        }
+        await applySigningResult(tx, sentThenDeclined, { type: 'declined', signer: { role: 'party_b', name: TENANT.name, email: TENANT.email }, reason: `請改寄 ${contact}` });
+        await applySigningResult(tx, sentThenVoided, { type: 'voided' }, { note: `撤回原因：Email 打錯，應為 ${contact}` });
+        return named;
+      });
+      const written = await inOrg(env.orgA, (tx) => listContractEvents(tx, sentThenDeclined));
+      expect(written.map((e) => e.note)).toEqual([`寄送給承租人 ${TENANT.email}`, `請改寄 ${contact}`]);
+      await giveTo(env.orgB, caseId);
+
+      const record = (await recordOf(env.orgA, caseId))!;
+      const historyOf = (id: string) => record.contracts.find((c) => c.id === id)!.events.map((e) => [e.type, e.note]);
+      expect(historyOf(sentThenDeclined)).toEqual([['sent', '寄送給承租人'], ['declined', '請改寄 電話']]);
+      expect(historyOf(sentThenVoided)).toEqual([['sent', '寄送給承租人'], ['voided', '撤回原因：Email 打錯，應為 電話']]);
+      const file = await inOrg(env.orgA, (tx) => findHandedOverFile(tx, caseId, 'repair_photo', photo));
+      const listed = (await inOrg(env.orgA, listHandedOverCases)).filter((c) => c.caseId === caseId);
+      expect(listed.map((c) => c.title)).toEqual(['松仁路套房 電話']);
+      const body = JSON.stringify([record, listed, file]);
+      for (const secret of [TENANT.email, TENANT.phone]) expect(body).not.toContain(secret);
+      expect(await asHandler(env.orgB, caseId, (tx) => listContractEvents(tx, sentThenDeclined))).toEqual(written);
+    });
+
+    it.each([
+      ['Email 前後緊接中文', '請寄到a.b+c@mail.example.com謝謝', '請寄到謝謝'],
+      ['Email 含中文', '寄給 王小明@例子.tw 了', '寄給 了'],
+      ['全形的 Email 與電話', '找 a＠example.com 或 ０９１２－３４５－６７８', '找 或'],
+      ['手機分段', '打 0912-345-678 或 0912 345 678', '打 或'],
+      ['國碼', '打 +886 912-345-678 或 886912345678', '打 或'],
+      ['市話與分機', '打 (02)2345-6789#123 或 037-123456 分機 5', '打 或'],
+      ['日期、時間、金額與門牌不動', '2026-01-02 2026-02-03 09:30 退 30000 元，松仁路 7 號 09 樓，單價 2@500', '2026-01-02 2026-02-03 09:30 退 30000 元，松仁路 7 號 09 樓，單價 2@500'],
+      ['編號不動', '合約 #01KDC0912345678ABCDEFGHJKM', '合約 #01KDC0912345678ABCDEFGHJKM'],
+    ])('備註裡的聯絡資料：%s', async (_name, written, read) => {
+      const caseId = await newCase();
+      await inOrg(env.orgA, (tx) => addEvent(tx, caseId, written));
+      await giveTo(env.orgB, caseId);
+      expect((await recordOf(env.orgA, caseId))!.events.map((e) => e.note)).toEqual([read]);
     });
 
     it('迄日早於填寫的時間（排程晚跑）：迄日之後、填寫之前寫的也讀不到', async () => {
@@ -498,6 +553,47 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       for (const action of writes) {
         expect([await reason(caseId, action), await reason(newUlid(), action)], action).toEqual(['object_not_found', 'object_not_found']);
       }
+    });
+
+    it.each([
+      ['合約', 'CS001'],
+      ['不動產說明書', 'CS002'],
+      ['附件二', 'CS003'],
+    ] as const)('%s送簽處理中換手：現在的經手方放棄案件、換簽署人、改派經紀人，該擋的照樣擋，送簽結束後就不擋；前一手什麼都改不到', async (name, code) => {
+      const caseId = await newCase();
+      const [contractId, documentId, outboxId] = [newUlid(), newUlid(), newUlid()];
+      const [subjectType, subjectId] = { 合約: ['contract', contractId], 不動產說明書: ['property_disclosure', documentId], 附件二: ['sublease_consent', documentId] }[name];
+      await inOrg(env.orgA, async (tx) => {
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, fields) VALUES ($1, $2, $3, $4)`, [contractId, env.orgA, caseId, JSON.stringify({ tenantName: TENANT.name, tenantEmail: TENANT.email })]);
+        if (subjectType !== 'contract') await tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, $2, $3, $4)`, [documentId, env.orgA, caseId, subjectType]);
+        await tx.query(`INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, updated_at) VALUES ($1, $2, 'create_sign_task', $3, $4, 'sending', now())`, [outboxId, env.orgA, subjectType, subjectId]);
+      });
+      await giveTo(env.orgB, caseId);
+
+      const abandon = (tx: OrgTx) => tx.query(`UPDATE org.cases SET state = 'aborted' WHERE id = $1 RETURNING id`, [caseId]);
+      const changeTenant = (tx: OrgTx) => tx.query(`UPDATE org.contracts SET fields = fields || '{"tenantEmail":"other@example.com"}' WHERE id = $1 RETURNING id`, [contractId]);
+      const seatBroker = (tx: OrgTx) =>
+        tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot) VALUES ($1, $2, $3, $4, 'broker', 'lease.broker') RETURNING id`, [newUlid(), env.orgA, caseId, party]);
+      /** 做完就復原，每一個動作看到的都是同一個狀態。回改到幾列，或資料庫的錯誤代碼。 */
+      const UNDO = new Error('復原');
+      const attempt = async (as: (fn: (tx: OrgTx) => Promise<never>) => Promise<never>, act: (tx: OrgTx) => Promise<{ rows: unknown[] }>) => {
+        let changed = -1;
+        return as(async (tx) => {
+          changed = (await act(tx)).rows.length;
+          throw UNDO;
+        }).catch((error: { code?: string }) => (error === UNDO ? changed : error.code));
+      };
+      const byB = (fn: (tx: OrgTx) => Promise<never>) => asHandler(env.orgB, caseId, fn);
+      const byA = (fn: (tx: OrgTx) => Promise<never>) => inOrg(env.orgA, fn);
+
+      expect(await attempt(byB, abandon)).toBe(code);
+      if (name !== '附件二') expect(await attempt(byB, changeTenant)).toBe(code);
+      if (name === '不動產說明書') expect(await attempt(byB, seatBroker)).toBe(code);
+      expect([await attempt(byA, abandon), await attempt(byA, changeTenant), await attempt(byA, seatBroker)], '前一手').toEqual([0, 0, '42501']);
+
+      await asHandler(env.orgB, caseId, (tx) => tx.query(`UPDATE org.outbox SET status = 'failed' WHERE id = $1`, [outboxId]));
+      // 席位沒帶執業主體：通過守門之後才被欄位的限制（23514）擋下，用來和守門的代碼區分
+      expect([await attempt(byB, abandon), await attempt(byB, changeTenant), await attempt(byB, seatBroker)], '送簽結束後').toEqual([1, 1, '23514']);
     });
 
     it('案件成員與平台營運者：換手之後照舊讀得到現在的資料', async () => {
