@@ -1,5 +1,6 @@
 import { BUSINESS_DEFINITIONS, type CaseKind, type CaseState } from '../case-model';
 import { caseNameOf } from '../case-detail/derive';
+import type { CopyContractConflictCode } from '../case-store/current-contract';
 import { hasAnnexPages } from '../contract-annex/from-contract';
 import { ANNEX_LINKS } from '../contract-annex/view';
 import { contractEventEntries } from '../contract-detail';
@@ -84,6 +85,8 @@ export interface ContractDocInput {
    * 只有能寫的草稿才算；沒給時不做送簽前判斷（沒有寫入權限的檢視不需要），不會出現送簽。
    */
   sendCheck?: Pick<ContractSendCheck, 'reasons' | 'caseId'> | null;
+  /** 不能從這份合約複製新草稿的原因（#1276）。只有已撤回與已拒簽的合約才查；能複製時是 null。 */
+  copyConflict?: CopyContractConflictCode | null;
 }
 
 const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
@@ -156,6 +159,13 @@ function currentSignerOf(input: ContractDocInput): { name: string; email: string
   return next ? { name: next.name, email: next.email } : null;
 }
 
+/** 已撤回的舊合約，案件已改用另一份時，不叫人複製（#1276）。 */
+const VOIDED_WITH_OTHER: Record<CopyContractConflictCode, string> = {
+  contract_sending: '已撤回，案件的另一份合約正在送簽',
+  contract_in_signing: '已撤回，案件的另一份合約正在簽署中',
+  contract_completed: '已撤回，案件的另一份合約已簽署完成',
+};
+
 function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): ContractDocView['nextStep'] {
   const { contract, hostName } = input;
   switch (contract.status) {
@@ -164,6 +174,7 @@ function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): Cont
     case 'completed':
       return { headline: '已完成，所有簽署人都已簽署', owner: null, tone: 'success' };
     case 'voided':
+      if (input.copyConflict) return { headline: VOIDED_WITH_OTHER[input.copyConflict], owner: null, tone: 'neutral' };
       return { headline: '已撤回，要修改請複製為新草稿', owner: hostName, tone: 'warning' };
     case 'declined': {
       const declined = signing.find((s) => s.status === 'declined');
@@ -249,6 +260,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     canRefetch: input.canRefetch,
     filesMissing: input.filesMissing,
     sendable: sendPlan !== null && sendPlan.blockers.length === 0,
+    copyable: !input.copyConflict,
   });
   const annex = contractEquipmentAnnex(contract.fields as EquipmentAnnexSnapshot);
   const contractDate = masterLeaseContractDateOf(input);

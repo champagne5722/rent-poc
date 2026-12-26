@@ -1,3 +1,4 @@
+import { sendContractConflict, type SendContractConflict } from '../case-store/current-contract';
 import { getCase } from '../case-store/repository';
 import type { MandateItem } from '../mandate-schedule';
 import { getMandateItems } from '../mandate-schedule/repository';
@@ -36,6 +37,17 @@ export class SendingCaseAbandoned extends SigningRefusal {
   readonly code = CASE_ABANDONED_CODE;
   constructor(message: string = CASE_ABANDONED_MESSAGE) {
     super(409, message);
+  }
+}
+
+/** 送簽的途中案件改用另一份合約（#1276）。這次送簽不成立，說明和送簽前檢查相同。 */
+export class SendingContractConflict extends SigningRefusal {
+  readonly code: SendContractConflict['code'];
+  readonly contractId: string | null;
+  constructor({ code, message, contractId }: SendContractConflict) {
+    super(409, message);
+    this.code = code;
+    this.contractId = contractId;
   }
 }
 
@@ -78,8 +90,9 @@ export async function compareDraftContent(tx: OrgTx, contractId: string, printed
 }
 
 /**
- * 簽署模組的 verifyInTx：草稿的內容和 `printed` 相同，而且案件沒有被放棄（#1664）。不成立時丟 ContractContentChanged 或 SendingCaseAbandoned。
- * 鎖的順序是合約、案件（compareDraftContent、lockCase）。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件；
+ * 簽署模組的 verifyInTx：草稿的內容和 `printed` 相同、案件沒有被放棄（#1664），而且仍是案件目前的那一份（#1276）。
+ * 不成立時丟 ContractContentChanged、SendingCaseAbandoned 或 SendingContractConflict。
+ * 鎖的順序是合約、案件（compareDraftContent、lockCase）。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件或複製出另一份；
  * 提交之後由資料庫擋下放棄（migration 0527）。
  * 只在這兩個交易用。準備附件二的交易會寫文件，那裡只用 compareDraftContent，不鎖案件。
  */
@@ -90,4 +103,6 @@ export async function verifyDraftForSigning(tx: OrgTx, contractId: string, print
   if (caseId === null) return;
   await lockCase(tx, caseId);
   if ((await getCase(tx, caseId))?.state === 'aborted') throw new SendingCaseAbandoned();
+  const conflict = await sendContractConflict(tx, caseId, contractId);
+  if (conflict) throw new SendingContractConflict(conflict);
 }

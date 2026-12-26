@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { attachContract } from '@/lib/case-store';
+import { lockCase } from '@/lib/case-store/case-lock';
+import { copyContractConflict } from '@/lib/case-store/current-contract';
 import { copyContractAsDraft, getContract, getContractCaseId } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -25,6 +27,14 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     if (source && source.status !== 'voided' && source.status !== 'declined') {
       return jsonError(409, '僅已撤回或已拒簽的合約可複製為新草稿', 'contract_not_copyable');
     }
+    const caseId = source ? await getContractCaseId(tx, id) : null;
+    // 新草稿會變成案件目前的那一份。同一件案件有合約正在送簽、簽署中或已簽完時不能換掉它，否則那一份簽完後案件不會前進（#1276）。
+    // 先鎖住案件再判斷，和送簽的兩個交易依序進行（send-content.ts 的 verifyDraftForSigning）
+    if (caseId) {
+      await lockCase(tx, caseId);
+      const conflict = await copyContractConflict(tx, caseId);
+      if (conflict) return jsonError(409, conflict.message, conflict.code);
+    }
     if (source?.contract_type === 'sublease') {
       const facts = await loadMasterLeaseSendFacts(tx, source);
       // 沒有案件的舊轉租合約沒有事實，不檢查（舊建約路徑已關閉，MIL-211 資料段二乙、MIL-235）
@@ -34,12 +44,9 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     const newId = await copyContractAsDraft(tx, id);
     // 新草稿留在同一案件，所以沿用案件上執業人員的指派。改派一律是撤回後衍生新草稿（ADR-0018 決議 11），新草稿仍要重新通過送簽前檢查。
     // 案件的合約項目改指向它（P0-09 AC7）。案件狀態不由這裡指定：由必要項目的狀態照 data-model 4.1 推導（ADR-0016 決議 11 的 current_contract_id 已不是依據）
-    if (newId) {
-      const caseId = await getContractCaseId(tx, id);
-      if (caseId) {
-        const derivedFrom = (await getContract(tx, newId))?.derived_from ?? null;
-        await attachContract(tx, caseId, newId, { actor: { partyId: rc.partyId }, derivedFrom });
-      }
+    if (newId && caseId) {
+      const derivedFrom = (await getContract(tx, newId))?.derived_from ?? null;
+      await attachContract(tx, caseId, newId, { actor: { partyId: rc.partyId }, derivedFrom });
     }
     // 委託標的清單（委託管理合約）也沿用。租賃合約沒有清單，複製是空操作
     if (newId) await copyMandateItems(tx, id, newId);

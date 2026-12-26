@@ -4,7 +4,7 @@ import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
-import { ABANDON_BLOCKED, ABANDONED, abandonedState, describeAbandonSending, expectWithdrawFirst, SEND_REFUSED, SENDS, SENT, useAbandonKit, WITHDRAW_FIRST, type Reply } from './abandon-sending-suite';
+import { ABANDON_BLOCKED, ABANDONED, abandonedState, describeAbandonSending, SEND_REFUSED, SENDS, SENT, useAbandonKit, type Reply } from './abandon-sending-suite';
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -78,17 +78,6 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         expect(sent).toMatchObject({ status: 200 });
         expect(blocked).toMatchObject({ status: 409, body: { code: 'document_in_signing' } });
         expect(await s.d.stateOf(draft)).toEqual(SENT);
-      });
-
-      it('送出的不是案件目前的那一份，正在寫回結果：放棄等它提交後擋下，說明要先撤回，送簽成立；撤回之後能放棄', async () => {
-        const source = await s.d.withdrawn(kind, method);
-        const older = await s.d.copy(source);
-        await s.d.copy(source);
-        const [sent, blocked] = await overlapping(s.db, pausable.pauseAfter(/UPDATE org\.contracts\s+SET status/), () => s.d.send(older, { method }), () => s.d.abandon(older));
-        expect(sent).toMatchObject({ status: 200 });
-        expect(blocked).toEqual(WITHDRAW_FIRST);
-        await s.d.withdrawAnnex(older);
-        await expectWithdrawFirst(s.d, older);
       });
 
       it('中斷的送簽晚回來時正在放棄：等它提交，送簽不成立，服務商的任務撤回', async () => {
