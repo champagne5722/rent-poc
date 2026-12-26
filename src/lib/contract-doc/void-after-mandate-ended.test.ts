@@ -250,7 +250,7 @@ describe('委託結束之後，簽署中的不動產說明書', () => {
     return { contractId: lease.id, caseId: lease.case_id, host };
   }
 
-  it('案件詳情要求先撤回送簽，說明書那一列就有撤回；撤回之後能放棄案件', async () => {
+  it('案件詳情要求先撤回送簽，不動產說明書那一列就有撤回；撤回之後能放棄案件', async () => {
     const d = await signingDisclosure();
     await terminateMandate(d);
     const detail = await caseOf(d);
