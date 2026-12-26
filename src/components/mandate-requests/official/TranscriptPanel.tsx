@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import BusyIcon from '@/components/auth/BusyIcon';
 import { TOUCH_TARGET, WRAP, OfficialRows } from '@/components/public-confirm/OfficialScreens';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
-import { Badge } from '@/components/reui/official/ui/badge';
+import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
 import { Button } from '@/components/reui/official/ui/button';
 import { Checkbox } from '@/components/reui/official/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/reui/official/ui/field';
@@ -106,7 +106,7 @@ export function OwnershipView({ ownership: loaded, registrationStep, onChanged, 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-base font-medium">{TRANSCRIPT_TEXT.panelTitle}</h3>
-          <Badge variant={badge.tone === 'error' ? 'destructive' : badge.tone === 'success' ? 'default' : 'secondary'}>{badge.label}</Badge>
+          <StatusTag status={badge} />
         </div>
         <StatusBlock ownership={ownership} registration={registrationStep !== undefined} />
       </div>

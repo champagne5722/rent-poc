@@ -56,7 +56,7 @@ export function Notice({ kind, children, title, live = false, id }: { kind: 'suc
   );
 }
 
-/** 狀態標籤：官方的 Badge 加後台的狀態色（StatusTag），文字一定寫出來，不只靠顏色。 */
+/** 狀態標籤：用 StatusTag（官方的 Badge 加後台的狀態色），文字一定寫出來，不只靠顏色。 */
 export function StatusBadge({ status }: { status: MandateRequestStatus }) {
   return <StatusTag status={statusPresentation('mandateRequest', status)} />;
 }

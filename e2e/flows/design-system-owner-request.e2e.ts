@@ -225,6 +225,9 @@ test('代填資料：第一次登入建立屋主帳號，確認代填資料，�
   expect(await submitTranscript.evaluate((el) => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= window.innerHeight), '送出鈕與提示同時在 375 寬的視窗內').toBe(true);
   expect(await failure.evaluate((el) => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
   await shot(owner, '屋主-謄本-送出失敗-375');
+  await owner.setViewportSize(DESKTOP);
+  await shot(owner, '屋主-謄本-送出失敗-1280');
+  await owner.setViewportSize(MOBILE);
   await owner.unroute('**/api/properties/*/ownership');
   // 再按一次：先清除舊提示；成功之後提示讀屏讀得到，申請走到平台核對
   await submitTranscript.click();
