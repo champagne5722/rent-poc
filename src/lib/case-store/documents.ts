@@ -60,12 +60,15 @@ export async function listCaseDocuments(tx: OrgTx, caseId: string): Promise<Case
   }));
 }
 
-/** 案件有沒有任何一份合約在簽署中，不只看文件項目目前指向的那一份（#1664）。 */
-export async function hasContractInSigning(tx: OrgTx, caseId: string): Promise<boolean> {
-  const { rows } = await tx.query(`SELECT 1 FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND status = ANY($2::text[]) LIMIT 1`, [
-    caseId,
-    [...SIGNING_STATUSES],
-  ]);
+/** 案件有沒有任何一份合約（#1664）或附件二（#1667）在簽署中，不只看文件項目目前指向的那一份。 */
+export async function hasSubjectInSigning(tx: OrgTx, caseId: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND status = ANY($2::text[])
+     UNION ALL
+     SELECT 1 FROM org.documents WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND document_type = 'sublease_consent' AND status = 'signing'
+     LIMIT 1`,
+    [caseId, [...SIGNING_STATUSES]],
+  );
   return rows.length > 0;
 }
 

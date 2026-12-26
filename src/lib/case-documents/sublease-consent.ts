@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { getCase } from '../case-store';
 import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
 import { getContract } from '../contracts';
+import { SendingCaseAbandoned } from '../contracts/send-content';
 import { getFileStore } from '../file-store';
 import { layoutDiagramToPrint, loadLayoutDiagramPrint, type LayoutDiagramFile } from '../lease-premises/layout-diagram';
 import type { OrgTx } from '../pg/with-tx';
@@ -9,6 +10,8 @@ import { stampFieldRect } from '../signature-layout';
 import { signing, documentSubject } from '../signing-module';
 import type { SigningModule } from '../signing-module/module';
 import type { Signer, SigningMethod } from '../signing-module/provider';
+import { SigningRefusal } from '../signing-module/subscriber';
+import { lockCase } from '../sublease-consent-delivery/store';
 import { subleaseConsentIssues, subleaseConsentOfMasterLease, type SubleaseConsent } from '../sublease-consent';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { PDF_PAGE_SIZE } from '../pdf';
@@ -16,7 +19,7 @@ import { templateReviewBlockOf } from '../template-review';
 import { signingMethodOf } from '../contracts/signing-method';
 import { CONTRACT_DATE_REQUIRED_MESSAGE } from '../master-lease-annex/contract-date';
 import type { MasterLeaseContract } from '../types';
-import { currentDocument, saveDocumentDraft } from './repository';
+import { currentDocument, getDocument, saveDocumentDraft } from './repository';
 
 // 附件二「出租人同意轉租範圍、租賃期間及終止租約事由確認書」（#855，ADR-0112 決議 5）。
 // 內容由包租契約書帶出，使用者不另外填。它是獨立的簽署標的，只有出租人簽，和包租契約書同一個動作送出。
@@ -80,8 +83,26 @@ export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract
   return { ok: true, done: false, documentId: saved.id, consent, diagram, signer };
 }
 
+export const CONSENT_CASE_ABANDONED_MESSAGE = '案件剛被放棄，附件二沒有送出';
+
 /**
- * 產生 PDF 並線上送簽。讀圖與外部呼叫，不得在交易內。圖讀不到或內容不符時丟 LayoutDiagramUnreadableError，不送出沒有圖的一頁。紙本的附件二隨契約書走（paper.ts）。
+ * 簽署模組的 verifyInTx：案件沒有被放棄，附件二還是草稿（#1667）。不成立時丟例外，這次送簽不成立。
+ * 先鎖案件，再看狀態，不看等鎖之前的狀態。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件；提交之後由資料庫擋下放棄（migration 0528）。
+ * 鎖的順序是合約、案件、附件二，簽署結果與撤回相反（先鎖附件二，再寫案件）。它們只碰已經離開草稿的附件二，
+ * 所以這裡讀附件二時不鎖它，已離開草稿就立刻結束，不握著案件等附件二，兩邊才不會互等。
+ * 看到草稿之後，別的送簽要等案件的鎖，它就一直是草稿。
+ */
+async function verifyConsentForSigning(tx: OrgTx, documentId: string): Promise<void> {
+  const caseId = (await getDocument(tx, documentId))?.caseId;
+  // 不存在時由簽署訂閱者擋下並說明原因
+  if (!caseId) return;
+  await lockCase(tx, caseId);
+  if ((await getCase(tx, caseId))?.state === 'aborted') throw new SendingCaseAbandoned(CONSENT_CASE_ABANDONED_MESSAGE);
+  if ((await getDocument(tx, documentId))?.status !== 'draft') throw new SigningRefusal(409, '附件二已經送簽，這次沒有再送出。請重新整理頁面');
+}
+
+/**
+ * 產生 PDF 並線上送簽。建立簽署任務之前與寫回結果之前，各確認一次案件沒有被放棄（verifyConsentForSigning）。讀圖與外部呼叫，不得在交易內。圖讀不到或內容不符時丟 LayoutDiagramUnreadableError，不送出沒有圖的一頁。紙本的附件二隨契約書走（paper.ts）。
  * deps.signing 與 deps.at 給種子與測試：換簽署模組、指定送簽時間。route 不傳，用預設的簽署模組與系統時鐘。
  */
 export async function sendSubleaseConsent(prepared: Extract<PreparedConsent, { ok: true }>, deps: { signing?: Pick<SigningModule, 'send'>; at?: Date } = {}): Promise<void> {
@@ -91,7 +112,10 @@ export async function sendSubleaseConsent(prepared: Extract<PreparedConsent, { o
     ...prepared.signer,
     signatureFields: [{ id: 'consent-lessor', signer: 'party_a', page: pages.signaturePage, ...stampFieldRect(pages.stampBaseline) }],
   };
-  await (deps.signing ?? signing).send(documentSubject('sublease_consent', prepared.documentId), { fileName: SUBLEASE_CONSENT_TEMPLATE.name, pdf, pageSize: PDF_PAGE_SIZE }, [signer], deps.at ? { at: deps.at } : {});
+  await (deps.signing ?? signing).send(documentSubject('sublease_consent', prepared.documentId), { fileName: SUBLEASE_CONSENT_TEMPLATE.name, pdf, pageSize: PDF_PAGE_SIZE }, [signer], {
+    verifyInTx: (tx) => verifyConsentForSigning(tx, prepared.documentId),
+    ...(deps.at ? { at: deps.at } : {}),
+  });
 }
 
 /** 單獨重送附件二：契約書已送簽或已完成，上一份附件二被拒簽、撤回或沒送出去時用。 */

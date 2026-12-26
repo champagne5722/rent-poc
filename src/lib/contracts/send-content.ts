@@ -31,11 +31,11 @@ export class ContractContentChanged extends SigningRefusal {
 export const CASE_ABANDONED_MESSAGE = '案件剛被放棄，合約沒有送出';
 export const CASE_ABANDONED_CODE = 'case_abandoned';
 
-/** 送簽的途中案件被放棄（#1664）。這次送簽不成立。 */
+/** 送簽的途中案件被放棄（#1664）。這次送簽不成立。附件二（#1667）用自己的說明，代碼相同。 */
 export class SendingCaseAbandoned extends SigningRefusal {
   readonly code = CASE_ABANDONED_CODE;
-  constructor() {
-    super(409, CASE_ABANDONED_MESSAGE);
+  constructor(message: string = CASE_ABANDONED_MESSAGE) {
+    super(409, message);
   }
 }
 
