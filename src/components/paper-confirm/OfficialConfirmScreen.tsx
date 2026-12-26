@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { CircleAlertIcon } from 'lucide-react';
 import BusyIcon from '@/components/auth/BusyIcon';
 import {
@@ -10,8 +10,10 @@ import {
   OfficialFrame,
   OfficialInvalidScreen,
   OfficialLoadingScreen,
+  OfficialRows,
   OfficialTitle,
   TOUCH_TARGET,
+  WRAP,
 } from '@/components/public-confirm/OfficialScreens';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
@@ -55,9 +57,6 @@ const REASON_ID = 'paper-confirm-reason';
 const REASON_COUNT_ID = 'paper-confirm-reason-count';
 const ERROR_ID = 'paper-confirm-error';
 
-/** 長的公司名、姓名、地址與文件名稱在窄螢幕換行，不撐出橫向捲動。 */
-const WRAP = 'min-w-0 break-words';
-
 function ContractSummary({ view }: { view: ConfirmationView }) {
   const address = view.property_address.trim();
   const rows = [
@@ -67,26 +66,17 @@ function ContractSummary({ view }: { view: ConfirmationView }) {
     ...(address === '' ? [] : [{ key: 'address', label: CONFIRM_TEXT.addressLabel, value: address }]),
     { key: 'signed', label: CONFIRM_TEXT.signedOnLabel, value: formatSignedOn(view.signed_on) },
   ];
-  return (
-    <dl className="flex flex-col rounded-xl border text-sm">
-      {rows.map((row) => (
-        <div key={row.key} className="flex min-w-0 flex-col gap-0.5 border-b px-4 py-2.5 last:border-b-0 sm:flex-row sm:gap-4">
-          <dt className="shrink-0 text-muted-foreground sm:w-28">{row.label}</dt>
-          <dd className={WRAP}>{row.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <OfficialRows rows={rows} />;
 }
 
-function AnswerErrorAlert({ error, onReload }: { error: AnswerError; onReload: () => void }) {
+function AnswerErrorAlert({ error, onReload, reloadRef }: { error: AnswerError; onReload: () => void; reloadRef: RefObject<HTMLButtonElement | null> }) {
   return (
     <Alert variant="destructive" id={ERROR_ID}>
       <CircleAlertIcon aria-hidden />
       <AlertTitle className={WRAP}>{error.message}</AlertTitle>
       {error.kind === 'stale' && (
         <AlertDescription>
-          <Button type="button" variant="outline" className={TOUCH_TARGET} onClick={onReload}>
+          <Button ref={reloadRef} type="button" variant="outline" className={TOUCH_TARGET} onClick={onReload}>
             {FRAME_TEXT.reload}
           </Button>
         </AlertDescription>
@@ -105,6 +95,12 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
   useEffect(() => {
     if (retry) submitRef.current?.focus();
   }, [retry]);
+  // 409（版本過期）時送出鈕不是下一步：焦點移到重新整理的按鈕，同樣不掉到頁面最上面
+  const reloadRef = useRef<HTMLButtonElement>(null);
+  const stale = review.error?.kind === 'stale' ? review.error : null;
+  useEffect(() => {
+    if (stale) reloadRef.current?.focus();
+  }, [stale]);
   return (
     // 送出用原生的送出按鈕（F14）。原因欄是多行輸入，Enter 是換行，不會送出
     <form
@@ -140,7 +136,7 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
           </FieldDescription>
         </Field>
       )}
-      {review.error && <AnswerErrorAlert error={review.error} onReload={handlers.onReload} />}
+      {review.error && <AnswerErrorAlert error={review.error} onReload={handlers.onReload} reloadRef={reloadRef} />}
       <div className="flex flex-col gap-2">
         <Button ref={submitRef} type="submit" size="lg" className={`${TOUCH_TARGET} w-full`} disabled={review.submitting} aria-busy={review.submitting || undefined} aria-describedby={describedBy}>
           {review.submitting && <BusyIcon />}

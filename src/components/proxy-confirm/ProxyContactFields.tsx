@@ -1,4 +1,4 @@
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/reui/official/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/reui/official/ui/field';
 import { Input } from '@/components/reui/official/ui/input';
 import { Textarea } from '@/components/reui/official/ui/textarea';
 import { MANDATOR_CONTACT_FIELD_HINTS, MANDATOR_CONTACT_FIELD_LABELS } from '@/lib/labels/mandator-contact-labels';
@@ -45,11 +45,12 @@ export default function ProxyContactFields({ title, intro, contact, errors, disa
         {title}
       </h2>
       <p className="min-w-0 break-words">{intro}</p>
-      <div className="flex flex-col gap-4">
+      <FieldGroup>
         {MANDATOR_CONTACT_KEYS.map((key) => {
           const error = errors[key];
           const common = {
             id: fieldId(key),
+            name: key,
             autoComplete: AUTO_COMPLETE[key],
             value: contact[key],
             disabled,
@@ -82,7 +83,7 @@ export default function ProxyContactFields({ title, intro, contact, errors, disa
             </Field>
           );
         })}
-      </div>
+      </FieldGroup>
     </section>
   );
 }

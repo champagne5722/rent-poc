@@ -161,12 +161,25 @@ describe('三個公開連結頁不引用舊框架（含間接引用）', () => {
   const exists = (file: string) => existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile();
 
   function resolveImport(from: string, spec: string): string | null {
-    let base: string;
-    if (spec.startsWith('@/')) base = `src/${spec.slice(2)}`;
-    else if (spec.startsWith('.')) base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
-    else return null;
+    const base = targetPath(from, spec);
+    if (base === null) return null;
     for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`, base]) if (exists(candidate)) return candidate;
     return null;
+  }
+
+  /** import 位置換成相對於 repo 根目錄的路徑（不要求檔案存在，也不補副檔名）。套件名稱回傳 null。 */
+  function targetPath(from: string, spec: string): string | null {
+    if (spec.startsWith('@/')) return `src/${spec.slice(2)}`;
+    if (spec.startsWith('.')) return path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+    return null;
+  }
+
+  /** 舊框架（套件）、舊的自製基礎元件（reui/ui、components/page）與舊的樣式檔（*.module.css）。看解析後的路徑，不看 import 寫的字串。 */
+  function isForbiddenImport(from: string, spec: string): boolean {
+    if (/^(antd|@ant-design\/|dayjs\/plugin\/antd)/.test(spec)) return true;
+    const target = targetPath(from, spec);
+    if (target === null) return false;
+    return target.startsWith('src/components/reui/ui/') || target.startsWith('src/components/page/') || target.endsWith('.module.css');
   }
 
   /** 從頁面檔出發能讀到的畫面檔，和每個檔案寫出的 import 位置。 */
@@ -200,11 +213,23 @@ describe('三個公開連結頁不引用舊框架（含間接引用）', () => {
   it('沒有人引用 antd、@ant-design/*、舊的自製基礎元件（reui/ui、components/page）與舊的樣式檔（*.module.css）', () => {
     const offenders: string[] = [];
     for (const [file, specs] of files) {
-      for (const spec of specs) {
-        if (/^(antd|@ant-design\/|dayjs\/plugin\/antd)/.test(spec) || /components\/reui\/ui\//.test(spec) || /components\/page\//.test(spec) || /\.module\.css$/.test(spec)) offenders.push(`${file} 匯入 ${spec}`);
-      }
+      for (const spec of specs) if (isForbiddenImport(file, spec)) offenders.push(`${file} 匯入 ${spec}`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  // 比對的是解析後的檔案路徑，不是 import 寫的字串：../reui/ui/tooltip 與 ../page/PageHeader 這種相對路徑也抓得到。
+  // 下面的樣本是「會被擋下」的寫法：把守門寫回比對字串，這一條就會失敗。
+  it('守門抓得到相對路徑與別名：每一種舊框架、舊基礎元件與舊樣式的寫法都被擋下', () => {
+    const from = 'src/components/proxy-confirm/ProxyConfirmScreen.tsx';
+    const bad = ['antd', 'antd/es/button', '@ant-design/icons', 'dayjs/plugin/antd', '@/components/reui/ui/button', '../reui/ui/tooltip', '../../components/reui/ui/tooltip', '../page/PageHeader', '@/components/page/PageHeader', './ProxyConfirmScreen.module.css', '../paper-confirm/ConfirmScreen.module.css'];
+    for (const spec of bad) expect(isForbiddenImport(from, spec), spec).toBe(true);
+  });
+
+  it('守門不誤擋官方元件與共用畫面檔', () => {
+    const from = 'src/components/proxy-confirm/ProxyConfirmScreen.tsx';
+    const ok = ['react', '@/components/reui/official/ui/button', '../reui/official/ui/button', '@/components/public-confirm/OfficialScreens', '../public-confirm/OfficialScreens', './texts', '@/components/auth/BusyIcon', '@/components/reui/ReuiRoot'];
+    for (const spec of ok) expect(isForbiddenImport(from, spec), spec).toBe(false);
   });
 
   it('舊檔已刪：沒有人能再引用', () => {

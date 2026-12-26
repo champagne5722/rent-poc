@@ -2309,6 +2309,546 @@
         "file": "src/lib/paper-signing/texts.ts",
         "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
       }
+    },
+    {
+      "text": "業者",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SUMMARY_LABELS"
+      }
+    },
+    {
+      "text": "出租人",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "出租人"
+      }
+    },
+    {
+      "text": "承租人",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "承租人"
+      }
+    },
+    {
+      "text": "簽署日",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "signedOnLabel"
+      }
+    },
+    {
+      "text": "個人資料告知",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "noticeTitle"
+      }
+    },
+    {
+      "text": "契約掃描檔",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "scanTitle"
+      }
+    },
+    {
+      "text": "你的確認",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "choiceTitle"
+      }
+    },
+    {
+      "text": "再確認一次",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "reviewTitle"
+      }
+    },
+    {
+      "text": "已記錄你的確認",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "DONE_TITLES"
+      }
+    },
+    {
+      "text": "已記錄你的否認",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "DONE_TITLES"
+      }
+    },
+    {
+      "text": "已記錄你的聯絡資料",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "DONE_TITLES"
+      }
+    },
+    {
+      "text": "原因（選填，{n} 字以內）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "reasonLabel"
+      }
+    },
+    {
+      "text": "確認契約",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/app/confirm/[code]/page.tsx",
+        "symbol": "確認契約"
+      }
+    },
+    {
+      "text": "確認代辦申請",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "PAGE_TITLE"
+      }
+    },
+    {
+      "text": "申請內容",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SECTION_TITLES"
+      }
+    },
+    {
+      "text": "確認文字",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SECTION_TITLES"
+      }
+    },
+    {
+      "text": "你的同意",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SECTION_TITLES"
+      }
+    },
+    {
+      "text": "你的回答",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SECTION_TITLES"
+      }
+    },
+    {
+      "text": "統一編號",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SUMMARY_LABELS"
+      }
+    },
+    {
+      "text": "屋主姓名（業者代填）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SUMMARY_LABELS"
+      }
+    },
+    {
+      "text": "物件地址",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SUMMARY_LABELS"
+      }
+    },
+    {
+      "text": "建號",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "SUMMARY_LABELS"
+      }
+    },
+    {
+      "text": "代辦申請個資告知",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "NOTICE_TITLE"
+      }
+    },
+    {
+      "text": "你的聯絡資料",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "CONTACT_SECTION_TITLE"
+      }
+    },
+    {
+      "text": "補填聯絡資料",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "CONTACT_PAGE_TITLE"
+      }
+    },
+    {
+      "text": "補填聯絡資料的個資告知",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/proxy-confirm/texts.ts",
+        "symbol": "CONTACT_NOTICE_TITLE"
+      }
+    },
+    {
+      "text": "戶籍地址",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/labels/mandator-contact-labels.ts",
+        "symbol": "MANDATOR_CONTACT_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "通訊地址",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/labels/mandator-contact-labels.ts",
+        "symbol": "MANDATOR_CONTACT_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "聯絡電話",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/labels/mandator-contact-labels.ts",
+        "symbol": "MANDATOR_CONTACT_FIELD_LABELS"
+      }
+    },
+    {
+      "text": "確認",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁的「確認」按鈕（proxy-confirm/texts.ts 的 CONFIRM_BUTTON_LABEL），也是紙本確認頁區段的報讀名稱（screen-texts.ts 的 CONFIRM_TEXT.sectionLabel）。"
+      }
+    },
+    {
+      "text": "否認",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁的「否認」按鈕（proxy-confirm/texts.ts 的 DECLINE_BUTTON_LABEL）。"
+      }
+    },
+    {
+      "text": "送出",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "代辦補填頁的送出按鈕（proxy-confirm/texts.ts 的 CONTACT_SUBMIT_LABEL）。"
+      }
+    },
+    {
+      "text": "送出確認",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁再確認一次之後的送出按鈕（screen-texts.ts 的 CONFIRM_TEXT.submitConfirm）。"
+      }
+    },
+    {
+      "text": "送出否認",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁與代辦確認頁的否認送出按鈕（screen-texts.ts 的 CONFIRM_TEXT.submitDecline、proxy-confirm/texts.ts 的 SUBMIT_DECLINE_LABEL）。"
+      }
+    },
+    {
+      "text": "回上一步",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "兩個確認頁再確認一次的返回按鈕（screen-texts.ts 的 CONFIRM_TEXT.back、proxy-confirm/texts.ts 的 BACK_LABEL）。"
+      }
+    },
+    {
+      "text": "這是我簽的契約",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁的確認按鈕（screen-texts.ts 的 CONFIRM_BUTTON_LABEL）。"
+      }
+    },
+    {
+      "text": "我沒有簽這份契約",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁的否認按鈕（screen-texts.ts 的 DECLINE_BUTTON_LABEL）。"
+      }
+    },
+    {
+      "text": "我已閱讀個人資料告知",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁的核取方塊標籤（screen-texts.ts 的 ACKNOWLEDGE_LABEL）。"
+      }
+    },
+    {
+      "text": "開啟契約掃描檔（新分頁）",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁的掃描檔連結（screen-texts.ts 的 CONFIRM_TEXT.scanLink）。"
+      }
+    },
+    {
+      "text": "請讀完下面的內容，再確認這份契約是不是你簽的。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁的開頭說明（screen-texts.ts 的 CONFIRM_TEXT.intro）。"
+      }
+    },
+    {
+      "text": "你是這份契約的{any}。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁的稱謂說明（screen-texts.ts 的 seatLine），稱謂是 API 給的出租人或承租人。"
+      }
+    },
+    {
+      "text": "勾選「我已閱讀個人資料告知」後，才能按下按鈕。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁沒勾選時的提示（screen-texts.ts 的 gateHint）。"
+      }
+    },
+    {
+      "text": "掃描檔打不開時，請向業者索取新的連結。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁的掃描檔提示（screen-texts.ts 的 SCAN_UNAVAILABLE_HINT）。"
+      }
+    },
+    {
+      "text": "你要記錄「{any}」嗎？送出後不能更改。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "紙本確認頁再確認一次的提問（screen-texts.ts 的 reviewPrompt），{any} 是確認或否認按鈕的文字。"
+      }
+    },
+    {
+      "text": "個資告知已更新，請重新整理頁面並閱讀後再回答",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "告知版本過期（409）時 API 回的固定訊息（paper-signing/texts.ts 的 PAPER_NOTICE_STALE_MESSAGE）。"
+      }
+    },
+    {
+      "text": "處理時發生錯誤，請稍後再按一次",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "送出失敗時 API 回的固定訊息（paper-signing/texts.ts 的 PAPER_PROCESSING_FAILED_MESSAGE）。"
+      }
+    },
+    {
+      "text": "連結無效或已失效，請向業者索取新的連結",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "連結無效時 API 回的固定訊息，三個公開連結頁同一句（paper-signing/texts.ts 的 PAPER_LINK_INVALID_MESSAGE、proxy-requests/texts.ts 的 PROXY_LINK_INVALID_MESSAGE）。"
+      }
+    },
+    {
+      "text": "你可以關閉這個頁面。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "送出後的說明，三個公開連結頁共用（public-confirm/frame-texts.ts 的 doneHint）。"
+      }
+    },
+    {
+      "text": "{any}替你提出「{any}」。請讀完下面的內容，再決定要確認或否認。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁的開頭說明（proxy-confirm/texts.ts 的 introText），{any} 是業者名稱與申請種類。"
+      }
+    },
+    {
+      "text": "請先讀完下面三份告知，再決定要確認或否認。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁的告知說明（proxy-confirm/texts.ts 的 NOTICE_INTRO）。"
+      }
+    },
+    {
+      "text": "確認之前，請先勾選下面的同意句。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁的同意說明（proxy-confirm/texts.ts 的 CONSENT_INTRO）。"
+      }
+    },
+    {
+      "text": "委託管理契約必須記載你的戶籍地址、通訊地址與聯絡電話。{any}看得到你填的這三項，契約會印出這三項。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁屋主填三項的說明（proxy-confirm/texts.ts 的 contactIntro）。"
+      }
+    },
+    {
+      "text": "{any}請你補填委託管理契約要記載的三項資料。你已經確認過這份申請，這一頁只填這三項。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦補填頁的說明（proxy-confirm/texts.ts 的 contactPageIntro）。"
+      }
+    },
+    {
+      "text": "照戶籍謄本或身分證背面填寫。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "戶籍地址欄的提示（labels/mandator-contact-labels.ts 的 MANDATOR_CONTACT_FIELD_HINTS）。"
+      }
+    },
+    {
+      "text": "收信的地址。與戶籍地址相同時，再填一次。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "通訊地址欄的提示（labels/mandator-contact-labels.ts 的 MANDATOR_CONTACT_FIELD_HINTS）。"
+      }
+    },
+    {
+      "text": "例如 0912-345-678 或 (02) 2345-6789。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "聯絡電話欄的提示（labels/mandator-contact-labels.ts 的 MANDATOR_CONTACT_FIELD_HINTS）。"
+      }
+    },
+    {
+      "text": "戶籍地址、通訊地址與聯絡電話都必須填寫",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "三個欄位都沒填時的錯誤（mandator-contact-rules.ts 的 required）。"
+      }
+    },
+    {
+      "text": "勾選上面的同意句後，才能按「確認」。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁沒勾選時的提示（proxy-confirm/texts.ts 的 CONFIRM_GATE_HINT）。"
+      }
+    },
+    {
+      "text": "勾選上面的同意句後，才能按「送出」。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦補填頁沒勾選時的提示（proxy-confirm/texts.ts 的 CONTACT_SUBMIT_GATE_HINT）。"
+      }
+    },
+    {
+      "text": "你要否認這份申請嗎？送出後，這個連結立即失效，不能更改。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁否認第二步的說明（proxy-confirm/texts.ts 的 DECLINE_STEP_BODY）。"
+      }
+    },
+    {
+      "text": "告知或確認文字已更新，頁面已重新載入。請從頭再讀一次，再回答。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "409 之後重新讀取的提示（proxy-confirm/texts.ts 的 UPDATED_MESSAGE）。"
+      }
+    },
+    {
+      "text": "暫時無法完成，請稍後再按一次。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "送出失敗的後備訊息（proxy-confirm/texts.ts 的 RETRY_FALLBACK_MESSAGE）；其他情況用 API 回的固定訊息。"
+      }
+    },
+    {
+      "text": "{n} 年 {n} 月 {n} 日",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/screen-texts.ts",
+        "symbol": "formatSignedOn"
+      }
+    },
+    {
+      "text": "網路發生問題，請檢查連線後再按一次。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "代辦確認頁在網路中斷時的後備訊息（proxy-confirm/texts.ts 的 NETWORK_FAILED_MESSAGE）。"
+      }
     }
   ],
   "exceptions": [
@@ -2537,7 +3077,7 @@
       "reason": "「更正」「停止」是個資法第 3 條規定的當事人權利用語（查詢或閱覽、複製、補充或更正、停止蒐集處理或利用、刪除；src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_V2_PARAGRAPHS 第 7 段）。個資告知是有版本的文字（PAPER_NOTICE_TEXTS），改字必須升版。GLOSSARY.md「沖銷」的 _Avoid_ 列「更正」、「終止」的 _Avoid_ 列「停止」，指的是帳務與合約，不是這裡的權利用語。"
     },
     {
-      "text": "你是這份契約的承租人。",
+      "text": "你是這份契約的{any}。",
       "rules": [
         "avoid:契約"
       ],
@@ -2647,14 +3187,14 @@
       "rules": [
         "avoid:代辦"
       ],
-      "reason": "代辦申請確認頁的頁面標題與瀏覽器分頁標題（src/components/proxy-confirm/texts.ts、src/app/proxy-confirm/[code]/page.tsx）。「代辦申請」是 MIL-258 起對屋主與業者一直用的名稱。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
+      "reason": "代辦申請確認頁的頁面標題與瀏覽器分頁標題（src/components/proxy-confirm/texts.ts、src/app/proxy-confirm/[code]/page.tsx）。「代辦申請」是 GLOSSARY.md 的正式詞（705 行「代辦申請（Proxy Request）」）；734 行「代操作」的 _Avoid_ 欄註明「代辦」專指代辦申請與代辦帳號，所以這一句的用法符合詞彙表。放行的原因是 avoid:代辦 這條規則只看字面，認不得詞彙表的這個註記。"
     },
     {
       "text": "代辦申請個資告知",
       "rules": [
         "avoid:代辦"
       ],
-      "reason": "代辦申請確認頁的告知標題（src/components/proxy-confirm/texts.ts）。簽署人從信件或簡訊進來的公開連結頁（#1537，ADR-0121 決議 3）換成官方元件，畫面上的文字沿用原文，一字不改；改用詞不在 #1537 範圍。"
+      "reason": "代辦申請確認頁的告知標題（src/components/proxy-confirm/texts.ts）。「代辦申請」是 GLOSSARY.md 的正式詞（705 行「代辦申請（Proxy Request）」）；734 行「代操作」的 _Avoid_ 欄註明「代辦」專指代辦申請與代辦帳號，所以這一句的用法符合詞彙表。放行的原因是 avoid:代辦 這條規則只看字面，認不得詞彙表的這個註記。"
     },
     {
       "text": "委託管理契約必須記載你的戶籍地址、通訊地址與聯絡電話。{any}看得到你填的這三項，契約會印出這三項。",

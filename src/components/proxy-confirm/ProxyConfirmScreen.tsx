@@ -10,8 +10,10 @@ import {
   OfficialFrame,
   OfficialInvalidScreen,
   OfficialLoadingScreen,
+  OfficialRows,
   OfficialTitle,
   TOUCH_TARGET,
+  WRAP,
 } from '@/components/public-confirm/OfficialScreens';
 import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
@@ -56,8 +58,6 @@ import {
 // 不顯示：物件是否在平台、核對的狀態、別人的申請、連結的期限、謄本。這些資料 API 本來就不回。
 // 用詞：用「確認」，不用「電子簽署」，不宣稱確認有電子簽章的效力。
 
-export type { AnswerError, ScreenHandlers, ScreenState } from './screen-types';
-
 const GATE_HINT_ID = 'proxy-confirm-gate-hint';
 const CONTACT_GATE_HINT_ID = 'proxy-contact-gate-hint';
 const CONSENT_ID = 'proxy-confirm-consent';
@@ -65,8 +65,6 @@ const CONSENT_ID = 'proxy-confirm-consent';
 const CONSENT_TITLE_ID = 'proxy-confirm-consent-title';
 const ERROR_ID = 'proxy-confirm-error';
 
-/** 長的公司名、姓名、地址與告知全文在窄螢幕換行，不撐出橫向捲動。 */
-const WRAP = 'min-w-0 break-words';
 /** 告知與確認文字的面板：16 px 字級，年長的屋主也讀得到。 */
 const PANEL = `${WRAP} flex flex-col gap-2 rounded-xl border p-4 text-base`;
 
@@ -77,19 +75,6 @@ function useFocusAfterError(ref: RefObject<HTMLButtonElement | null>, error: unk
   }, [ref, error]);
 }
 
-function Rows({ rows }: { rows: { key: string; label: string; value: string }[] }) {
-  return (
-    <dl className="flex flex-col rounded-xl border text-sm">
-      {rows.map((row) => (
-        <div key={row.key} className="flex min-w-0 flex-col gap-0.5 border-b px-4 py-2.5 last:border-b-0 sm:flex-row sm:gap-4">
-          <dt className="shrink-0 text-muted-foreground sm:w-28">{row.label}</dt>
-          <dd className={WRAP}>{row.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function Summary({ view }: { view: ProxyConfirmView }) {
   const address = view.property.address.trim();
   const building = view.property.building_text?.trim() ?? '';
@@ -98,7 +83,7 @@ function Summary({ view }: { view: ProxyConfirmView }) {
       <h2 id="proxy-confirm-summary-title" className="text-base font-medium">
         {SECTION_TITLES.summary}
       </h2>
-      <Rows
+      <OfficialRows
         rows={[
           { key: 'practice', label: SUMMARY_LABELS.practice, value: view.practice.name },
           { key: 'taxId', label: SUMMARY_LABELS.taxId, value: view.practice.tax_id },
@@ -160,11 +145,11 @@ function Statement({ view }: { view: ProxyConfirmView }) {
 }
 
 /** 獨立的同意句：整列都是標籤，點文字也能勾選，點擊區至少 44 px 高。 */
-function ConsentRow({ sentence, checked, disabled, describedBy, onChange }: { sentence: string; checked: boolean; disabled: boolean; describedBy?: string; onChange: (checked: boolean) => void }) {
+function ConsentRow({ sentence, checked, disabled, onChange }: { sentence: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
   return (
     <FieldLabel htmlFor={CONSENT_ID} className="min-h-11">
       <Field orientation="horizontal" className="items-start">
-        <Checkbox id={CONSENT_ID} name="consent" aria-labelledby={CONSENT_TITLE_ID} aria-describedby={describedBy} checked={checked} disabled={disabled} onCheckedChange={(next) => onChange(next === true)} />
+        <Checkbox id={CONSENT_ID} name="consent" aria-labelledby={CONSENT_TITLE_ID} checked={checked} disabled={disabled} onCheckedChange={(next) => onChange(next === true)} />
         <FieldTitle id={CONSENT_TITLE_ID} className={`${WRAP} text-base`}>
           {sentence}
         </FieldTitle>
@@ -204,13 +189,12 @@ function ChoicePanel({ state, handlers }: { state: ReadyState; handlers: ScreenH
       <div className="flex flex-col gap-2">
         <Button
           ref={confirmRef}
-          type="button"
+          type="submit"
           size="lg"
           className={`${TOUCH_TARGET} w-full`}
           disabled={!consented || submitting}
           aria-busy={submitting || undefined}
           aria-describedby={[consented ? null : GATE_HINT_ID, error ? ERROR_ID : null].filter(Boolean).join(' ') || undefined}
-          onClick={handlers.onConfirm}
         >
           <SubmitLabel busy={submitting}>{CONFIRM_BUTTON_LABEL}</SubmitLabel>
         </Button>
@@ -239,7 +223,7 @@ function DeclinePanel({ state, handlers }: { state: ReadyState; handlers: Screen
       <p className={WRAP}>{DECLINE_STEP_BODY}</p>
       {error && <ErrorAlert message={error.message} />}
       <div className="flex flex-col gap-2">
-        <Button ref={submitRef} type="button" size="lg" className={`${TOUCH_TARGET} w-full`} disabled={submitting} aria-busy={submitting || undefined} aria-describedby={error ? ERROR_ID : undefined} onClick={handlers.onSubmitDecline}>
+        <Button ref={submitRef} type="submit" size="lg" className={`${TOUCH_TARGET} w-full`} disabled={submitting} aria-busy={submitting || undefined} aria-describedby={error ? ERROR_ID : undefined}>
           <SubmitLabel busy={submitting}>{SUBMIT_DECLINE_LABEL}</SubmitLabel>
         </Button>
         <Button type="button" variant="outline" size="lg" className={`${TOUCH_TARGET} w-full`} disabled={submitting} onClick={handlers.onBack}>
@@ -273,18 +257,30 @@ function ReadyScreen({ state, handlers }: { state: ReadyState; handlers: ScreenH
           <Summary view={view} />
           <Notices view={view} />
           <Statement view={view} />
-          {view.kind === 'management' && state.step === 'choose' && (
-            <ProxyContactFields
-              title={CONTACT_SECTION_TITLE}
-              intro={contactIntro(view.practice.name)}
-              contact={state.contact}
-              errors={state.contactErrors}
-              disabled={state.submitting}
-              onChange={handlers.onContactChange}
-              onBlur={handlers.onContactBlur}
-            />
-          )}
-          <section aria-label={SECTION_TITLES.answer}>{state.step === 'decline' ? <DeclinePanel state={state} handlers={handlers} /> : <ChoicePanel state={state} handlers={handlers} />}</section>
+          {/* 送出用原生的送出按鈕（F14）。欄位與按鈕同在一個表單：在電話欄按 Enter 只觸發主要送出（確認，或否認的第二步的送出），
+              「否認」「回上一步」是 type="button"，不會被觸發。勾選與欄位檢查、重複送出的擋法都在送出的處理裡，Enter 繞不過。 */}
+          <form
+            noValidate
+            className="flex flex-col gap-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (state.step === 'decline') handlers.onSubmitDecline();
+              else handlers.onConfirm();
+            }}
+          >
+            {view.kind === 'management' && state.step === 'choose' && (
+              <ProxyContactFields
+                title={CONTACT_SECTION_TITLE}
+                intro={contactIntro(view.practice.name)}
+                contact={state.contact}
+                errors={state.contactErrors}
+                disabled={state.submitting}
+                onChange={handlers.onContactChange}
+                onBlur={handlers.onContactBlur}
+              />
+            )}
+            <section aria-label={SECTION_TITLES.answer}>{state.step === 'decline' ? <DeclinePanel state={state} handlers={handlers} /> : <ChoicePanel state={state} handlers={handlers} />}</section>
+          </form>
         </CardContent>
       </Card>
     </OfficialFrame>
@@ -305,7 +301,7 @@ function ContactScreen({ state, handlers }: { state: ContactState; handlers: Scr
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           {updated && <UpdatedAlert />}
-          <Rows
+          <OfficialRows
             rows={[
               { key: 'practice', label: SUMMARY_LABELS.practice, value: view.practice.name },
               { key: 'owner', label: SUMMARY_LABELS.owner, value: view.owner_name },
@@ -325,36 +321,45 @@ function ContactScreen({ state, handlers }: { state: ContactState; handlers: Scr
               ))}
             </div>
           </section>
-          <ProxyContactFields
-            title={CONTACT_SECTION_TITLE}
-            intro={contactIntro(view.practice.name)}
-            contact={state.contact}
-            errors={state.contactErrors}
-            disabled={submitting}
-            onChange={handlers.onContactChange}
-            onBlur={handlers.onContactBlur}
-          />
-          <ConsentRow sentence={view.consent_sentence} checked={consented} disabled={submitting} onChange={handlers.onConsent} />
-          {error && <ErrorAlert message={error.message} />}
-          <div className="flex flex-col gap-2">
-            <Button
-              ref={submitRef}
-              type="button"
-              size="lg"
-              className={`${TOUCH_TARGET} w-full`}
-              disabled={!consented || submitting}
-              aria-busy={submitting || undefined}
-              aria-describedby={[consented ? null : CONTACT_GATE_HINT_ID, error ? ERROR_ID : null].filter(Boolean).join(' ') || undefined}
-              onClick={handlers.onSubmitContact}
-            >
-              <SubmitLabel busy={submitting}>{CONTACT_SUBMIT_LABEL}</SubmitLabel>
-            </Button>
-            {!consented && (
-              <p id={CONTACT_GATE_HINT_ID} className="text-sm text-muted-foreground">
-                {CONTACT_SUBMIT_GATE_HINT}
-              </p>
-            )}
-          </div>
+          {/* 送出用原生的送出按鈕（F14）：在電話欄按 Enter 觸發「送出」。勾選與欄位檢查、重複送出的擋法在送出的處理裡，Enter 繞不過。 */}
+          <form
+            noValidate
+            className="flex flex-col gap-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              handlers.onSubmitContact();
+            }}
+          >
+            <ProxyContactFields
+              title={CONTACT_SECTION_TITLE}
+              intro={contactIntro(view.practice.name)}
+              contact={state.contact}
+              errors={state.contactErrors}
+              disabled={submitting}
+              onChange={handlers.onContactChange}
+              onBlur={handlers.onContactBlur}
+            />
+            <ConsentRow sentence={view.consent_sentence} checked={consented} disabled={submitting} onChange={handlers.onConsent} />
+            {error && <ErrorAlert message={error.message} />}
+            <div className="flex flex-col gap-2">
+              <Button
+                ref={submitRef}
+                type="submit"
+                size="lg"
+                className={`${TOUCH_TARGET} w-full`}
+                disabled={!consented || submitting}
+                aria-busy={submitting || undefined}
+                aria-describedby={[consented ? null : CONTACT_GATE_HINT_ID, error ? ERROR_ID : null].filter(Boolean).join(' ') || undefined}
+              >
+                <SubmitLabel busy={submitting}>{CONTACT_SUBMIT_LABEL}</SubmitLabel>
+              </Button>
+              {!consented && (
+                <p id={CONTACT_GATE_HINT_ID} className="text-sm text-muted-foreground">
+                  {CONTACT_SUBMIT_GATE_HINT}
+                </p>
+              )}
+            </div>
+          </form>
         </CardContent>
       </Card>
     </OfficialFrame>

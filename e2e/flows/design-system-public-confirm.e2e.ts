@@ -214,6 +214,29 @@ test.describe('紙本簽署確認頁', () => {
     expect(JSON.parse(bodies[0])).toEqual({ noticeVersion: 'paper-notice-v2', reason: '不是我簽的' });
   });
 
+  test('409（告知版本過期）：訊息顯示，焦點在「重新整理頁面」，不掉到頁面最上面', async ({ page }) => {
+    await page.setViewportSize(MOBILE);
+    await plan(page, '/api/paper-confirm/', { status: 200, body: { data: paperView() } }, [{ status: 409, body: { error: '個資告知已更新，請重新整理頁面並閱讀後再回答' } }]);
+    await page.goto(`/confirm/${CODE}`);
+    await page.getByRole('checkbox').click();
+    await page.getByRole('button', { name: '這是我簽的契約' }).click();
+    await page.getByRole('button', { name: '送出確認' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: '個資告知已更新' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '重新整理頁面' })).toBeFocused();
+  });
+
+  test('320 寬：可處理、再確認與資料很長都沒有橫向捲動', async ({ page }) => {
+    await page.setViewportSize(NARROW);
+    await plan(page, '/api/paper-confirm/', { status: 200, body: { data: paperView(true) } });
+    await page.goto(`/confirm/${CODE}`);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('超長文件名稱');
+    expect(await horizontalOverflow(page), '可處理').toBeLessThanOrEqual(0);
+    await page.getByRole('checkbox').click();
+    await page.getByRole('button', { name: '我沒有簽這份契約' }).click();
+    await expect(page.getByRole('heading', { name: '再確認一次' })).toBeFocused();
+    expect(await horizontalOverflow(page), '再確認').toBeLessThanOrEqual(0);
+  });
+
   test('連點兩下送出，只送出一次', async ({ page }) => {
     await page.setViewportSize(MOBILE);
     const { bodies } = await plan(page, '/api/paper-confirm/', { status: 200, body: { data: paperView() } }, [{ status: 200, body: { data: { outcome: 'confirmed' } } }]);
@@ -267,6 +290,11 @@ test.describe('代辦確認頁', () => {
       await page.getByRole('button', { name: '否認', exact: true }).click();
       await expect(page.getByRole('heading', { name: '再確認一次' })).toBeFocused();
       await measure(page, `proxy-否認第二步-${label}`, { touch });
+
+      // 否認的第二步送出失敗：訊息顯示，焦點回到「送出否認」
+      await page.getByRole('button', { name: '送出否認' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: '服務暫時無法使用' })).toBeVisible();
+      await expect(page.getByRole('button', { name: '送出否認' })).toBeFocused();
     });
 
     test(`${label} 寬：資料很長、住宅包租沒有聯絡欄位、補填頁、連結失效、載入失敗`, async ({ page }) => {
@@ -311,6 +339,23 @@ test.describe('代辦確認頁', () => {
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 
+  test('320 寬：住宅包租、否認的第二步與補填頁也沒有橫向捲動', async ({ page }) => {
+    await page.setViewportSize(NARROW);
+    await plan(page, '/api/proxy-confirm/', { status: 200, body: { data: proxyView('master_lease', true) } });
+    await page.goto(`/proxy-confirm/${CODE}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await horizontalOverflow(page), '住宅包租').toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: '否認', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '再確認一次' })).toBeFocused();
+    expect(await horizontalOverflow(page), '否認的第二步').toBeLessThanOrEqual(0);
+
+    await page.unroute('**/api/proxy-confirm/**');
+    await plan(page, '/api/proxy-confirm/', { status: 404, body: { error: INVALID } }, undefined, { status: 200, body: { data: contactView() } });
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: '補填聯絡資料' })).toBeVisible();
+    expect(await horizontalOverflow(page), '補填頁').toBeLessThanOrEqual(0);
+  });
+
   test('375 寬：告知的換行原樣保留', async ({ page }) => {
     await page.setViewportSize(MOBILE);
     await plan(page, '/api/proxy-confirm/', { status: 200, body: { data: proxyView() } });
@@ -322,7 +367,7 @@ test.describe('代辦確認頁', () => {
     expect(box).toBeGreaterThanOrEqual(lineHeight * 3);
   });
 
-  test('375 寬：只用鍵盤填三項、勾選、確認，請求內容與現在相同', async ({ page }) => {
+  test('375 寬：只用鍵盤填三項、勾選、確認，請求內容的欄位名稱與版本號不變', async ({ page }) => {
     await page.setViewportSize(MOBILE);
     const { bodies } = await plan(page, '/api/proxy-confirm/', { status: 200, body: { data: proxyView() } }, [{ status: 200, body: { data: { outcome: 'confirmed' } } }]);
     await page.goto(`/proxy-confirm/${CODE}`);
@@ -345,6 +390,44 @@ test.describe('代辦確認頁', () => {
       principalNoticeVersion: 1,
       mandatorContact: GOOD_CONTACT,
     });
+  });
+
+  // 在單行的電話欄按 Enter：只觸發表單的主要送出（確認），不繞過勾選與欄位檢查，也不觸發「否認」
+  test('375 寬：在電話欄按 Enter，已勾選就送出確認，不是否認', async ({ page }) => {
+    await page.setViewportSize(MOBILE);
+    const { bodies } = await plan(page, '/api/proxy-confirm/', { status: 200, body: { data: proxyView() } }, [{ status: 200, body: { data: { outcome: 'confirmed' } } }]);
+    await page.goto(`/proxy-confirm/${CODE}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await fillContact(page);
+    await page.getByRole('checkbox').click();
+    await page.getByLabel('聯絡電話').press('Enter');
+    await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toBeVisible();
+    expect(bodies).toHaveLength(1);
+    expect(JSON.parse(bodies[0])).toMatchObject({ mandatorContact: GOOD_CONTACT });
+  });
+
+  test('375 寬：在電話欄按 Enter，沒勾選同意就不送出，也不進否認的第二步', async ({ page }) => {
+    await page.setViewportSize(MOBILE);
+    const { bodies } = await plan(page, '/api/proxy-confirm/', { status: 200, body: { data: proxyView() } }, [{ status: 200, body: { data: { outcome: 'confirmed' } } }]);
+    await page.goto(`/proxy-confirm/${CODE}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await fillContact(page);
+    await page.getByLabel('聯絡電話').press('Enter');
+    await page.waitForTimeout(300);
+    expect(bodies).toHaveLength(0);
+    await expect(page.getByRole('heading', { name: '再確認一次' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '確認', exact: true })).toBeDisabled();
+  });
+
+  test('375 寬：已勾選但欄位沒填，在電話欄按 Enter 不送出，焦點到第一個錯誤欄位', async ({ page }) => {
+    await page.setViewportSize(MOBILE);
+    const { bodies } = await plan(page, '/api/proxy-confirm/', { status: 200, body: { data: proxyView() } });
+    await page.goto(`/proxy-confirm/${CODE}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('checkbox').click();
+    await page.getByLabel('聯絡電話').press('Enter');
+    await expect(page.getByLabel('戶籍地址')).toBeFocused();
+    expect(bodies).toHaveLength(0);
   });
 
   test('375 寬：只用鍵盤走完否認，不需要勾選，也不送聯絡資料', async ({ page }) => {
@@ -392,6 +475,23 @@ test.describe('代辦確認頁', () => {
     await expect(page.getByRole('heading', { name: '已記錄你的聯絡資料' })).toBeVisible();
     expect(JSON.parse(bodies[0])).toEqual({ noticeVersion: 'proxy-notice-v3', ...GOOD_CONTACT });
   });
+
+  test('補填頁：在電話欄按 Enter 送出；送出失敗後焦點回到「送出」，已填的資料保留', async ({ page }) => {
+    await page.setViewportSize(MOBILE);
+    const { bodies } = await plan(page, '/api/proxy-confirm/', { status: 404, body: { error: INVALID } }, [{ status: 503, body: { error: '服務暫時無法使用，請稍後再按一次。' } }, { status: 200, body: { data: {} } }], { status: 200, body: { data: contactView() } });
+    await page.goto(`/proxy-confirm/${CODE}`);
+    await expect(page.getByRole('heading', { level: 1, name: '補填聯絡資料' })).toBeVisible();
+    await fillContact(page);
+    await page.getByRole('checkbox').click();
+    await page.getByLabel('聯絡電話').press('Enter');
+    await expect(page.getByRole('alert').filter({ hasText: '服務暫時無法使用' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '送出', exact: true })).toBeFocused();
+    await expect(page.getByLabel('聯絡電話')).toHaveValue(GOOD_CONTACT.phone);
+    // 再按一次就送出，請求只多一次
+    await page.getByRole('button', { name: '送出', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '已記錄你的聯絡資料' })).toBeVisible();
+    expect(bodies).toHaveLength(2);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -427,6 +527,14 @@ test.describe('轉租同意頁', () => {
       await measure(page, `consent-載入失敗-${label}`, { touch });
     });
   }
+
+  test('320 寬：可處理與資料很長都沒有橫向捲動', async ({ page }) => {
+    await page.setViewportSize(NARROW);
+    await plan(page, '/api/sublease-consent/', { status: 200, body: { data: { practice_name: LONG_NAME, property_address: LONG_ADDRESS } } });
+    await page.goto(`/sublease-consent/${CODE}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  });
 
   test('只用鍵盤能走到下載連結', async ({ page }) => {
     await page.setViewportSize(MOBILE);

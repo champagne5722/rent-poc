@@ -19,6 +19,23 @@ export const focusOnMount = (node: HTMLElement | null) => node?.focus();
 /** 對方用手機：按鈕至少 44 px 高。 */
 export const TOUCH_TARGET = 'min-h-11';
 
+/** 長的公司名、姓名、地址與文件名稱在窄螢幕換行，不撐出橫向捲動。 */
+export const WRAP = 'min-w-0 break-words';
+
+/** 摘要資料列：窄螢幕標籤在上、值在下，寬螢幕並排。三個公開連結頁共用。 */
+export function OfficialRows({ rows }: { rows: { key: string; label: string; value: string }[] }) {
+  return (
+    <dl className="flex flex-col rounded-xl border text-sm">
+      {rows.map((row) => (
+        <div key={row.key} className="flex min-w-0 flex-col gap-0.5 border-b px-4 py-2.5 last:border-b-0 sm:flex-row sm:gap-4">
+          <dt className="shrink-0 text-muted-foreground sm:w-28">{row.label}</dt>
+          <dd className={WRAP}>{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** embedded：嵌在別的頁面裡（展示站的原型），不撐滿整個視窗的高度。 */
 export function OfficialFrame({ children, embedded = false }: { children: ReactNode; embedded?: boolean }) {
   return (

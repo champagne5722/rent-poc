@@ -223,9 +223,10 @@ describe('勾選同意句：「確認」才能按', () => {
     expect(DECLINE_BUTTON_LABEL).toBe('否認');
   });
 
-  it('送出確認中：按鈕轉圈，勾選框與「否認」鎖住', () => {
+  it('送出確認中：按鈕轉圈而且停用，勾選框與「否認」鎖住', () => {
     const html = render(ready({ consented: true, submitting: true }));
     expect(html).toContain('aria-busy="true"');
+    expect(isDisabled(buttonTag(html, CONFIRM_BUTTON_LABEL))).toBe(true);
     expect(isDisabled(buttonTag(html, DECLINE_BUTTON_LABEL))).toBe(true);
     expect(isDisabled(tagOf(html, VIEW.statement.consent_sentence))).toBe(true);
   });
@@ -252,9 +253,10 @@ describe('否認：頁面內的第二步', () => {
     expect(second).toMatch(/<h2[^>]*tabindex="-1"[^>]*>再確認一次/);
   });
 
-  it('送出中：「回上一步」鎖住，送出鈕轉圈', () => {
+  it('送出中：「回上一步」鎖住，送出鈕轉圈而且停用', () => {
     const html = render(ready({ step: 'decline', submitting: true }));
     expect(isDisabled(buttonTag(html, BACK_LABEL))).toBe(true);
+    expect(isDisabled(buttonTag(html, SUBMIT_DECLINE_LABEL))).toBe(true);
     expect(html).toContain('aria-busy="true"');
   });
 
@@ -496,7 +498,7 @@ describe('官方元件版的畫面（#1537）', () => {
     expect(tagOf(html, DECLINE_BUTTON_LABEL)).toContain('data-variant="outline"');
   });
 
-  it('三個聯絡欄位：標籤、必填、提示、autocomplete、type、inputMode 與現在相同；提示用 aria-describedby 關聯', () => {
+  it('三個聯絡欄位：標籤、必填、提示、autocomplete、type、inputMode 照 mandator-contact-labels 的寫法；提示用 aria-describedby 關聯', () => {
     const phone = html.match(/<input[^>]*id="proxy-contact-phone"[^>]*>/)?.[0] ?? '';
     expect(phone).toContain('type="tel"');
     expect(phone).toMatch(/inputMode="tel"/);
@@ -518,9 +520,57 @@ describe('官方元件版的畫面（#1537）', () => {
     expect(bad).toMatch(/<div[^>]*id="proxy-contact-error-phone"[^>]*role="alert"|<div[^>]*role="alert"[^>]*id="proxy-contact-error-phone"/);
   });
 
-  it('送出失敗後焦點回到送出鈕：確認、否認的送出與補填頁的送出都有焦點處理', () => {
-    const text = readFileSync(join(__dirname, 'ProxyConfirmScreen.tsx'), 'utf8');
-    expect(text.match(/useFocusAfterError|focus\(\)/g)?.length).toBeGreaterThanOrEqual(3);
+  it('三個聯絡欄位都有 name（前端指引 F2），放在官方的 FieldGroup 裡，欄位之間 gap-6', () => {
+    for (const key of ['registeredAddress', 'mailingAddress', 'phone']) expect(html).toMatch(new RegExp(`<(input|textarea)[^>]*name="${key}"`));
+    const group = html.match(/<div[^>]*data-slot="field-group"[^>]*>/)?.[0] ?? '';
+    expect(group).toMatch(/\bgap-6\b/);
+    expect(html.indexOf('data-slot="field-group"')).toBeLessThan(html.indexOf('id="proxy-contact-registeredAddress"'));
+  });
+
+  // 送出用原生的送出按鈕（前端指引 F14）。在手機欄位按 Enter 只觸發表單的主要送出，不觸發「否認」或「回上一步」。
+  const formOf = (page: string) => page.slice(page.indexOf('<form'), page.indexOf('</form>'));
+  const typeOf = (tag: string) => tag.match(/\stype="(\w+)"/)?.[1];
+
+  it('確認：三個欄位、同意句與兩個按鈕在同一個表單，「確認」是送出鈕，「否認」明寫 type=button', () => {
+    const form = formOf(html);
+    expect(html.match(/<form/g)).toHaveLength(1);
+    for (const key of ['registeredAddress', 'mailingAddress', 'phone']) expect(form).toContain(`id="proxy-contact-${key}"`);
+    expect(form).toContain('role="checkbox"');
+    expect(typeOf(buttonTag(form, CONFIRM_BUTTON_LABEL))).toBe('submit');
+    expect(typeOf(buttonTag(form, DECLINE_BUTTON_LABEL))).toBe('button');
+    expect(typeOf(html.match(/<button[^>]*role="checkbox"[^>]*>/)?.[0] ?? '')).toBe('button');
+    expect(html.match(/type="submit"/g)).toHaveLength(1);
+  });
+
+  it('否認的第二步：送出鈕是送出鈕，「回上一步」明寫 type=button', () => {
+    const form = formOf(render(ready({ step: 'decline' })));
+    expect(typeOf(buttonTag(form, SUBMIT_DECLINE_LABEL))).toBe('submit');
+    expect(typeOf(buttonTag(form, BACK_LABEL))).toBe('button');
+  });
+
+  it('住宅包租申請：沒有聯絡欄位，確認鈕仍在表單裡', () => {
+    const paragraphs = proxyNoticeParagraphsFor(PRACTICE, PROXY_NOTICE_VERSION, 'master_lease');
+    const other = render(ready({ consented: true, view: { ...VIEW, kind: 'master_lease', notice: { ...VIEW.notice, paragraphs } } }));
+    expect(typeOf(buttonTag(formOf(other), CONFIRM_BUTTON_LABEL))).toBe('submit');
+  });
+
+  it('補填頁：欄位、同意句與「送出」在同一個表單，「送出」是送出鈕', () => {
+    const state: ScreenState = {
+      phase: 'contact',
+      view: parseContactView(contactApiData())!,
+      contact: { registeredAddress: '', mailingAddress: '', phone: '' },
+      contactErrors: {},
+      consented: true,
+      submitting: false,
+      error: null,
+      updated: false,
+    };
+    const page = render(state);
+    const form = formOf(page);
+    expect(page.match(/<form/g)).toHaveLength(1);
+    expect(form).toContain('id="proxy-contact-phone"');
+    expect(form).toContain('role="checkbox"');
+    expect(typeOf(buttonTag(form, '送出'))).toBe('submit');
   });
 
   it('三個頁面共用官方外殼；不引用 antd、舊的基礎元件與舊樣式檔', () => {

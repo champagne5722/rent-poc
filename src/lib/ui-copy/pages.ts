@@ -488,24 +488,23 @@ const COPY_SOURCES: Record<string, string[]> = {
   '/desk': ['src/lib/practice-entities/display.ts'],
   '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],
   '/sublease-consent/[code]': ['src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/lib/sublease-consent-delivery/texts.ts'],
-  // 紙本簽署確認頁（#1537）：畫面元件與外殼的原始碼
-  '/settings/design-system/prototypes/paper-confirm': ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx', 'src/components/public-confirm/OfficialScreens.tsx'],
-};
-
-/**
- * 簽署人的公開連結頁（#1537）：畫面上的字寫在文字檔（screen-texts.ts、texts.ts、frame-texts.ts），個資告知、確認文字與 API 訊息由法律文件與伺服端決定（字句改版要升版）。
- * 畫面上的字對得到這些檔裡寫的字就算有來源，不逐句抄進 terms.json（一個事實只放一處，和展示站的原型同一種做法）。
- * 禁用詞的檢查照樣套用在畫面上的每一段字：這幾頁沿用的原文用了「契約」「代辦」，在 terms.json 的 exceptions 逐句登記理由。
- */
-const SIGNER_PAGE_TEXT_SOURCES: Record<string, string[]> = {
-  '/confirm/[code]': ['src/lib/paper-signing/texts.ts', 'src/lib/paper-signing/screen-texts.ts', 'src/lib/public-confirm/frame-texts.ts', 'src/lib/design-system/prototype-paper-confirm.ts'],
-  '/proxy-confirm/[code]': [
-    'src/components/proxy-confirm/texts.ts',
-    'src/lib/proxy-requests/texts.ts',
-    'src/lib/labels/mandator-contact-labels.ts',
-    'src/lib/mandator-contact-rules.ts',
+  // 簽署人的公開連結頁（#1537）是真實頁面：畫面上的每一段字都登記在 terms.json，沒有 derivedFrom。
+  // 只有告知與確認文字（有版本、改字要升版）當資料原樣顯示，列在各畫面的 userData。這裡列畫面元件與文字檔，原始碼裡的字也要登記。
+  '/confirm/[code]': [
+    'src/components/paper-confirm/OfficialConfirmScreen.tsx',
+    'src/components/public-confirm/OfficialScreens.tsx',
+    'src/lib/paper-signing/screen-texts.ts',
     'src/lib/public-confirm/frame-texts.ts',
   ],
+  '/proxy-confirm/[code]': [
+    'src/components/proxy-confirm/ProxyConfirmScreen.tsx',
+    'src/components/proxy-confirm/ProxyContactFields.tsx',
+    'src/components/proxy-confirm/texts.ts',
+    'src/components/public-confirm/OfficialScreens.tsx',
+    'src/lib/public-confirm/frame-texts.ts',
+  ],
+  // 紙本簽署確認頁（#1537）的展示站原型：畫面元件與外殼的原始碼
+  '/settings/design-system/prototypes/paper-confirm': ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx', 'src/components/public-confirm/OfficialScreens.tsx'],
 };
 
 /** 展示站的資料檔：畫面上的字寫在這些檔，來源就是它們（CopyPage 的 derivedFrom）。掃禁用詞時也掃它們。 */
@@ -677,11 +676,11 @@ function proxyConfirmRenders(): CopyRender[] {
   const ready = (view: NonNullable<typeof management>, extra: object = {}): ProxyScreenState => ({ phase: 'ready', view, consented: false, step: 'choose', submitting: false, error: null, updated: false, contact: proxyEmptyContact(), contactErrors: {}, ...extra });
   const contact = (extra: object = {}): ProxyScreenState => ({ phase: 'contact', view: contactView, contact: proxyEmptyContact(), contactErrors: {}, consented: false, submitting: false, error: null, updated: false, ...extra });
   // 欄位的錯誤用規則檔的原句：三欄都沒填
-  const phoneError = proxyContactIssues(proxyEmptyContact());
+  const contactFieldErrors = proxyContactIssues(proxyEmptyContact());
   return [
     screen('委託管理，未勾選', ready(management)),
     screen('委託管理，已勾選', ready(management, { consented: true })),
-    screen('委託管理，欄位有錯', ready(management, { consented: true, contactErrors: phoneError })),
+    screen('委託管理，欄位有錯', ready(management, { consented: true, contactErrors: contactFieldErrors })),
     screen('住宅包租', ready(masterLease)),
     screen('版本更新後重新載入', ready(management, { updated: true })),
     screen('送出失敗', ready(management, { consented: true, error: { message: '暫時無法完成，請稍後再按一次。' } })),
@@ -689,7 +688,7 @@ function proxyConfirmRenders(): CopyRender[] {
     screen('否認的第二步', ready(management, { step: 'decline' })),
     screen('否認送出失敗', ready(management, { step: 'decline', error: { message: '暫時無法完成，請稍後再按一次。' } })),
     screen('補填頁', contact()),
-    screen('補填頁，已勾選且欄位有錯', contact({ consented: true, contactErrors: phoneError })),
+    screen('補填頁，已勾選且欄位有錯', contact({ consented: true, contactErrors: contactFieldErrors })),
     screen('補填頁，送出失敗', contact({ consented: true, error: { message: '暫時無法完成，請稍後再按一次。' } })),
     screen('送出後：確認', { phase: 'done', outcome: 'confirmed' }),
     screen('送出後：否認', { phase: 'done', outcome: 'declined' }),
@@ -704,7 +703,7 @@ export function copyPages(): CopyPage[] {
   return ROUTE_REGISTRY.filter((e) => e.status === 'migrated').map((e) => ({
     route: e.route,
     files: [e.page, ...e.mains, ...stateFilesOf(e.page), ...(COPY_SOURCES[e.route] ?? []), ...(isShowcase(e.route) ? SHOWCASE_DATA : [])],
-    derivedFrom: isShowcase(e.route) ? [...SHOWCASE_DATA, ...SHOWCASE_SOURCE_ONLY] : (SIGNER_PAGE_TEXT_SOURCES[e.route] ?? []),
+    derivedFrom: isShowcase(e.route) ? [...SHOWCASE_DATA, ...SHOWCASE_SOURCE_ONLY] : [],
     renders: RENDERERS[e.route] ?? (() => []),
   }));
 }
