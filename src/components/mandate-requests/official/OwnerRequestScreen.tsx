@@ -165,8 +165,8 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
   // 結果提示的區塊一直在頁面上：成功是 status，失敗是 alert
   const live = (
     <>
-      <div role="status" className="empty:hidden">{success && <Notice kind="success" title={success} />}</div>
-      <div role="alert" className="empty:hidden">{failure && <Notice kind="error" title={failure} />}</div>
+      <div role="status" className="empty:hidden">{success && <Notice kind="success" live={false} title={success} />}</div>
+      <div role="alert" className="empty:hidden">{failure && <Notice kind="error" live={false} title={failure} />}</div>
     </>
   );
   const detailLink =

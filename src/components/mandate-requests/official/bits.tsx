@@ -35,11 +35,11 @@ export function Section({ id, title, children }: { id: string; title: string; ch
   );
 }
 
-/** 成功與狀態訊息用 role="status"（polite），失敗與錯誤用 role="alert"。 */
-export function Notice({ kind, children, title }: { kind: 'success' | 'info' | 'warning' | 'error'; children?: ReactNode; title: string }) {
+/** 成功與狀態訊息用 role="status"（polite），失敗與錯誤用 role="alert"。已經放在一直在頁面上的 status 或 alert 區塊裡的提示，傳 live={false}，不重複宣告。 */
+export function Notice({ kind, children, title, live = true }: { kind: 'success' | 'info' | 'warning' | 'error'; children?: ReactNode; title: string; live?: boolean }) {
   const Icon = kind === 'success' ? CheckCircle2Icon : kind === 'error' ? CircleAlertIcon : TriangleAlertIcon;
   return (
-    <Alert variant={kind === 'error' ? 'destructive' : 'default'} role={kind === 'error' ? 'alert' : 'status'}>
+    <Alert variant={kind === 'error' ? 'destructive' : 'default'} role={live ? (kind === 'error' ? 'alert' : 'status') : undefined}>
       <Icon aria-hidden />
       <AlertTitle className={WRAP}>{title}</AlertTitle>
       {children ? <AlertDescription className={WRAP}>{children}</AlertDescription> : null}

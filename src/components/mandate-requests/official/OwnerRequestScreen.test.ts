@@ -66,6 +66,9 @@ describe('連結頁：登入之前與登入的身分', () => {
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="正在開啟申請"');
+    // 標題與業者資料照舊
+    expect(html).toContain('北辰租賃 的委託管理申請');
+    expect(html).toContain('24680135');
     expect(html).not.toContain('aria-live');
   });
 

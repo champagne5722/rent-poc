@@ -422,7 +422,7 @@ function TranscriptForm({ ownership, onSubmitted, onNotice }: { ownership: Prope
                         field === 'leaseClause' ? (
                           <Textarea {...props} rows={3} maxLength={TRUST_FIELD_MAX} value={trust[field]} className="min-h-16" onChange={(event) => { setTrust((p) => ({ ...p, [field]: event.target.value })); clearError(name); }} onBlur={() => blurCheck(name)} />
                         ) : (
-                          <Input {...props} type="text" value={trust[field]} className={TOUCH_TARGET} onChange={(event) => { setTrust((p) => ({ ...p, [field]: event.target.value })); clearError(name); }} onBlur={() => blurCheck(name)} />
+                          <Input {...props} type="text" maxLength={TRUST_FIELD_MAX} value={trust[field]} className={TOUCH_TARGET} onChange={(event) => { setTrust((p) => ({ ...p, [field]: event.target.value })); clearError(name); }} onBlur={() => blurCheck(name)} />
                         )
                       }
                     </Labeled>

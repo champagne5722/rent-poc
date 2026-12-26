@@ -83,15 +83,19 @@ function OwnerClaim({ code, view, needsName }: { code: string; view: MandateRequ
 
   const claiming = state.phase === 'claiming';
   if (!needsName && claiming) {
+    // 綁定中：標題與業者資料照舊，下面是讀取中的骨架（progressbar，不是 live region）
     return (
       <OfficialFrame>
-        <Card role="progressbar" aria-busy="true" aria-label={LINK_TEXT.opening}>
+        <Card>
           <CardHeader>
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-4 w-full" />
+            <LinkTitle view={view} />
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <Skeleton className="h-24 w-full" />
+          <CardContent className="flex flex-col gap-6">
+            <PracticeRows view={view} />
+            <div role="progressbar" aria-busy="true" aria-label={LINK_TEXT.opening} className="flex flex-col gap-2">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-11 w-full" />
+            </div>
           </CardContent>
         </Card>
       </OfficialFrame>
