@@ -240,6 +240,20 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       expect((await recordOf(env.orgA, caseId))!.events.map((e) => e.note)).toEqual([read]);
     });
 
+    it.each(['e076d772-0969-4146-87e5-01e976bea49a', 'P-0912-345-678', '0223456789'])('資料庫沒有限制格式的編號 %s：原樣回傳；備註裡夾著的 UUID 也不變', async (assetId) => {
+      const caseId = newUlid();
+      const uuid = '32278bd8-4c2d-43f2-8f03-2492269bc2cd';
+      await inOrg(env.orgA, async (tx) => {
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [caseId, env.orgA]);
+        await tx.query(`INSERT INTO org.case_targets (id, org_id, case_id, asset_type, asset_id) VALUES ($1, $2, $3, 'movable', $4)`, [newUlid(), env.orgA, caseId, assetId]);
+        await addEvent(tx, caseId, `單號 ${uuid}，電話 ${TENANT.phone}`);
+      });
+      await giveTo(env.orgB, caseId);
+      const record = (await recordOf(env.orgA, caseId))!;
+      expect(record.targets.map((t) => t.assetId)).toEqual([assetId]);
+      expect(record.events.map((e) => e.note)).toEqual([`單號 ${uuid}，電話`]);
+    });
+
     it('檔名裡的聯絡資料拿掉，副檔名留著；整個檔名都是聯絡資料時用種類當檔名', async () => {
       const caseId = await newCase();
       const names = { [`合約_${TENANT.email}.pdf`]: '合約.pdf', [`${TENANT.phone}.jpg`]: 'repair_photo.jpg', [TENANT.email]: 'repair_photo', 'IMG_1234@2x.png': 'IMG_1234@2x.png' };

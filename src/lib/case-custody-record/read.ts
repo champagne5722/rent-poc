@@ -5,7 +5,7 @@ import type { HandedOverCase, HandedOverCaseSummary, HandedOverFileKind, HandedO
 
 // 讀前一手的紀錄（#1593）。資料庫函式回的是整列，這裡逐欄挑出能給人看的。
 // 新增欄位前先想：它會不會透露迄日之後的事、是不是聯絡資料。types.ts 的檔頭列了不放的東西。
-// 清單與紀錄回傳前整份拿掉文字裡的 Email 與電話（contacts.ts），新欄位自動涵蓋。檔名在 filesOf 處理，下載時也用同一個。
+// 清單與紀錄回傳前整份拿掉文字裡的 Email 與電話（contacts.ts），新欄位自動涵蓋；編號欄位照名稱原樣回傳。檔名在 filesOf 處理，下載時也用同一個。
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[] | undefined>;
