@@ -1,10 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Flex, Typography } from 'antd';
 import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
-import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
+import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import {
   backfillObjectedText,
   BACKFILL_AGREED_TEXT,
@@ -12,24 +11,21 @@ import {
   BACKFILL_NOT_SUBMITTER_TEXT,
   BACKFILL_TITLE,
   BACKFILL_VIEWER_TEXT,
-  noticeFailureText,
   NOTICE_AGREE_LABEL,
   NOTICE_AGREED_TEXT,
   NOTICE_LOAD_FAILED_TEXT,
   NOTICE_LOADING_TEXT,
   NOTICE_OBJECT_LABEL,
-  NOTICE_SAVE_FAILED_TEXT,
   NOTICE_SECTION_HINT,
   NOTICE_SECTION_TITLE,
   NOTICE_VIEWER_TEXT,
-  parseNoticeResponse,
-  submitNoticePhase,
   type NoticeAnswer,
   type NoticeDecision,
   type PrincipalNoticeState,
   type SubmitNoticePhase,
 } from '@/lib/mandate-requests/principal-notice';
 import type { OwnerMandateRequest } from '@/lib/types';
+import { usePrincipalNotice } from './flow/usePrincipalNotice';
 import styles from './mandate-requests.module.css';
 
 // 「申請送出者資料告知」區塊（MIL-210 畫面段）。屋主端兩個地方共用：
@@ -52,11 +48,6 @@ export interface PrincipalNoticeBlockProps {
   onRecorded?: () => void;
 }
 
-interface ApiError {
-  error?: string;
-  code?: string;
-}
-
 export default function PrincipalNoticeBlock(props: PrincipalNoticeBlockProps) {
   return (
     <AntApp>
@@ -66,78 +57,8 @@ export default function PrincipalNoticeBlock(props: PrincipalNoticeBlockProps) {
 }
 
 function PrincipalNoticeBody({ requestId, mode, canConsent, requestStatus = 'pending_owner', reloadKey = 0, initial, onPhaseChange, onRecorded }: PrincipalNoticeBlockProps) {
-  const [state, setState] = useState<PrincipalNoticeState | null>(initial?.state ?? null);
-  const [answer, setAnswer] = useState<NoticeAnswer>(initial?.answer ?? 'none');
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [busy, setBusy] = useState<NoticeDecision | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const phase = submitNoticePhase({ canConsent, state, loadFailed, answer });
-  const endpoint = `/api/mandate-requests/${encodeURIComponent(requestId)}/principal-notice`;
-
-  useEffect(() => {
-    onPhaseChange?.(phase);
-  }, [phase, onPhaseChange]);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch(endpoint);
-      const parsed = res.ok ? parseNoticeResponse(await res.json().catch(() => null)) : null;
-      if (!parsed) {
-        setLoadFailed(true);
-        return;
-      }
-      setLoadFailed(false);
-      setState(parsed);
-      // 重新讀到的是伺服端的事實：本頁之前按的鍵作廢
-      setAnswer('none');
-    } catch (loadError) {
-      console.error('讀取告知失敗', loadError);
-      setLoadFailed(true);
-    }
-  }, [endpoint]);
-
-  // 掛載與 reloadKey 改變時讀告知。viewer 不能表態，也不需要全文，不讀。有 initial 的第一次不重讀
-  const skipFirst = useRef(initial !== undefined);
-  useEffect(() => {
-    if (!canConsent) return;
-    if (skipFirst.current) {
-      skipFirst.current = false;
-      return;
-    }
-    void load();
-  }, [reloadKey, canConsent, load]);
-
-  const decide = async (decision: NoticeDecision) => {
-    // 送出的版本是畫面顯示的那份告知的版本（MIL-262）。還沒載入告知時不送
-    const version = state?.version;
-    if (!hasNoticeVersion(version)) return;
-    setBusy(decision);
-    setError(null);
-    try {
-      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, version }) });
-      const json: unknown = await res.json().catch(() => ({}));
-      if (isNoticeStale(res.status, json)) {
-        // 告知已更新：重新讀告知、清掉本頁的答案，再顯示固定文字。不自動重送
-        await load();
-        setError(NOTICE_STALE_TEXT);
-        return;
-      }
-      const parsed = res.ok ? parseNoticeResponse(json) : null;
-      if (!parsed) {
-        setError(noticeFailureText((json as ApiError).error));
-        return;
-      }
-      setState(parsed);
-      setAnswer(decision);
-      if (decision === 'agree' && mode === 'backfill') onRecorded?.();
-    } catch (decideError) {
-      console.error('告知表態失敗', decideError);
-      setError(NOTICE_SAVE_FAILED_TEXT);
-    } finally {
-      setBusy(null);
-    }
-  };
+  // 狀態與動作在 flow/usePrincipalNotice.ts，屋主連結頁的官方版畫面共用同一份
+  const { state, answer, loadFailed, busy, error, phase, decide } = usePrincipalNotice({ requestId, mode, canConsent, reloadKey, initial, onPhaseChange, onRecorded });
 
   const fullText = state ? <Typography.Paragraph className={styles.noticeText}>{state.text}</Typography.Paragraph> : null;
 

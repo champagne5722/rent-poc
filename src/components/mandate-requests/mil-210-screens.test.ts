@@ -170,10 +170,11 @@ describe('送出步驟的告知區塊', () => {
   });
 
   it('送出得到 409 principal_notice_required 時，重新讀告知狀態並顯示告知區塊', () => {
-    const source = readFileSync(join(__dirname, 'OwnerRequestFlow.tsx'), 'utf8');
-    expect(source).toContain('principalNoticeRequired(json.code)');
+    // 狀態與動作搬到 flow/ 的共用 hook 與 lib 的 API 呼叫之後（#1538），讀它們的原始碼；行為本身另有 owner-flow-client.test.ts 驗
+    const source = readFileSync(join(__dirname, 'flow/useOwnerRequestFlow.ts'), 'utf8');
+    expect(readFileSync(join(__dirname, '../../lib/mandate-requests/owner-flow-client.ts'), 'utf8')).toContain('principalNoticeRequired(json.code)');
     expect(source).toContain('setNoticeReload');
-    const block = readFileSync(join(__dirname, 'PrincipalNoticeBlock.tsx'), 'utf8');
+    const block = readFileSync(join(__dirname, 'flow/usePrincipalNotice.ts'), 'utf8');
     // reloadKey 改變時重新讀 GET，讀到的結果取代本頁按過的鍵
     expect(block).toMatch(/\[reloadKey, canConsent, load\]/);
     expect(block).toContain("setAnswer('none')");
