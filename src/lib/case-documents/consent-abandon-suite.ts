@@ -109,10 +109,11 @@ export function createConsentKit(kit: () => AbandonKit) {
   /**
    * #1673 之前的舊資料：兩個人同時重送，留下兩份附件二。較早的那一份在簽署中，案件目前的是較新的那一份。
    * 現在從畫面做不出來，所以較新的那一份直接寫進資料庫。它沒有簽署任務。
+   * 沒給 sent 時用契約書已簽完、附件二重送過的案件。
    */
-  async function twoSent(newer: 'signing' | 'declined'): Promise<{ d: Draft; older: string; current: string }> {
-    const d = await readyToResend();
-    expect(await resend(d)).toMatchObject({ status: 200 });
+  async function twoSent(newer: 'signing' | 'declined', sent?: Draft): Promise<{ d: Draft; older: string; current: string }> {
+    const d = sent ?? (await readyToResend());
+    if (!sent) expect(await resend(d)).toMatchObject({ status: 200 });
     const older = await currentConsent(d);
     const current = newUlid();
     await inHost(

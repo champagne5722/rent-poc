@@ -95,6 +95,9 @@ describe('撤回簽署中的文件（#1084）', () => {
         notified: [{ role: '出租人', name: '陳大明', signed: false }],
       });
     }
+    // 契約書撤回之後案件回到草稿，較早的那一份仍在簽署中，不撤回就不能放棄也不能重新送簽
+    expect(documentActionOf(consent({ status: 'declined', documentId: 'C1', caseSigning: false, older })).withdraw).toMatchObject({ documentId: 'C0' });
+    expect(documentActionOf(consent({ status: 'declined', documentId: 'C1', canVoid: false, older })).withdraw).toBeNull();
   });
   it('其他狀態都不出現', () => {
     for (const status of ['draft', 'completed', 'declined', 'voided', null] as const) {

@@ -105,7 +105,7 @@ const sameContent = (stored: Record<string, unknown>, consent: SubleaseConsent):
 
 const REFUSED_MESSAGE: Readonly<Record<Exclude<ConsentFailureCode, 'consent_unsent'>, string>> = {
   case_abandoned: '案件剛被放棄，附件二沒有送出',
-  consent_source_changed: '包租契約書已撤回、被拒簽或換成新的一份，附件二沒有送出。契約書重新送簽時，附件二會一起送出',
+  consent_source_changed: '包租契約書已撤回、被拒簽或換成新的一份，附件二沒有送出。附件二會和新的契約書一起送出',
   consent_already_sent: CONSENT_ALREADY_SENT_MESSAGE,
 };
 

@@ -43,9 +43,10 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
 /** 案件的情況已經改變時的 409，說明現在的情況。沒有改變時是 null。 */
 async function refusalOf(error: unknown, prepared: ReadyConsent): Promise<Response | null> {
   if (error instanceof ConsentSendRefused) return jsonError(error.status, error.message, error.code);
+  // 讀不到現在的情況時回 null，由呼叫端說明原本的錯誤
   const response = await inOrgTxAs(async (tx) => {
     const refused = await explainConsentFailure(tx, prepared);
     return refused ? jsonError(refused.status, refused.message, refused.code) : jsonOk({ data: null });
-  });
-  return response.status === 409 ? response : null;
+  }).catch(() => null);
+  return response?.status === 409 ? response : null;
 }

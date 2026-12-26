@@ -25,7 +25,7 @@ export interface DocumentActionInput {
   recipients: readonly { role: string; name: string }[];
   /** 登入者能不能撤回（`contract.void`）。和送簽權限分開，委託無效時仍能撤回。 */
   canVoid: boolean;
-  /** 案件在簽署中。附件二或不動產說明書在簽時，案件一定在簽署中。 */
+  /** 案件在簽署中。目前的那一份附件二或不動產說明書在簽時，案件一定在簽署中；較早的一份（older）不影響案件狀態，不看這個值。 */
   caseSigning: boolean;
   /** 簽署任務的簽署人，依簽署順序；沒有簽署任務是空陣列。 */
   signers: readonly { role: SignerRole; name: string; status: 'pending' | 'signed' | 'declined' }[];
@@ -64,7 +64,7 @@ export function documentActionOf(input: DocumentActionInput): CaseDetailDocument
   const download = input.status === 'completed' && input.documentId !== null ? { documentId: input.documentId, label: DOWNLOAD_LABEL[type] } : null;
   const withdrawable = input.older ?? (input.status === 'signing' && input.documentId !== null ? { documentId: input.documentId, signers: input.signers } : null);
   const withdraw =
-    input.canVoid && input.caseSigning && withdrawable
+    input.canVoid && (input.caseSigning || input.older) && withdrawable
       ? {
           label: input.older ? '撤回較早的附件二' : '撤回',
           documentId: withdrawable.documentId,

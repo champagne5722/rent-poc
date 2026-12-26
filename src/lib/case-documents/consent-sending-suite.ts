@@ -171,7 +171,7 @@ export function describeConsentSending(label: string, open: () => Promise<Concur
       it('契約書送出後、附件二送簽之前，同事已在案件頁重送附件二：只成立一份，說明已經有人送出', async () => {
         const d = await s.d.build.master_lease();
         const sent = await s.sendBoth(d, { beforeConsent: async () => expect(await s.c.resend(d)).toMatchObject({ status: 200 }) });
-        expect(sent).toMatchObject({ status: 200, body: { data: { consent_failure: '附件二已經有人送出，請重新整理頁面', consent_failure_code: 'consent_already_sent' } } });
+        expect(sent).toMatchObject({ status: 200, body: { data: { consent_failure: '包租契約書已送出。附件二（轉租同意確認書）已經由其他人送出，不必再送', consent_failure_code: 'consent_already_sent' } } });
         expect(createTaskHook.created).toHaveLength(2);
         expect(await s.c.signingConsents(d)).toHaveLength(1);
       });
@@ -225,6 +225,21 @@ export function describeConsentSending(label: string, open: () => Promise<Concur
         expect((await s.c.actions(d)).withdraw).toMatchObject({ label: '撤回', documentId: current, documentName: '附件二 轉租同意確認書' });
         expect(await s.c.end(d, current, 'voided')).toMatchObject({ status: 200 });
         expect(await s.c.abandon(d)).toEqual(ABANDONED);
+      });
+
+      it('目前的那一份被拒簽，契約書也撤回，案件回到草稿：較早的那一份仍能撤回，撤回之後新的契約書能送簽', async () => {
+        const sent = await s.d.build.master_lease();
+        expect(await s.d.send(sent)).toMatchObject({ status: 200 });
+        const { d, older } = await s.c.twoSent('declined', sent);
+        expect(await s.d.withdraw(d)).toMatchObject({ status: 200 });
+        const next = await s.d.copy(d);
+        expect(await s.d.stateOf(next)).toMatchObject({ case: 'draft' });
+        expect(await s.d.send(next)).toMatchObject({ status: 409 });
+
+        expect((await s.c.actions(d)).withdraw).toMatchObject({ label: '撤回較早的附件二', documentId: older });
+        expect(await s.c.end(d, older, 'voided')).toMatchObject({ status: 200 });
+        expect(await s.d.send(next)).toMatchObject({ status: 200 });
+        expect(await s.c.signingConsents(d)).toHaveLength(1);
       });
     });
   });
