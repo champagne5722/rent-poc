@@ -73,7 +73,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         const document = await currentDocument(tx, caseRecord.id, type);
         if (document) documents.push({ type, status: document.status });
       }
-      const { canWrite, canSign, canRefetch } = await readDocPermissions(tx, id);
+      const { canWrite, canVoid, canSign, canRefetch } = await readDocPermissions(tx, id);
       // 送簽前檢查（#1116）：和送簽 API 同一份判斷。只有能送簽的人看得到缺項；交易內只讀事實，判斷在交易外
       const sendFacts: SendFacts | null = canWrite && contract.status === 'draft' ? await loadSendFacts(tx, await contractAsSent(tx, contract)) : null;
       const sendAt = sendFacts ? await dbNow(tx) : null;
@@ -81,6 +81,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         sendFacts,
         sendAt,
         canWrite,
+        canVoid,
         canSign,
         canRefetch,
         // 草稿的當事人在記憶體帶入平台的資料（屋主核對過的姓名、更正後的 email），和送簽的相同（#1286）

@@ -53,6 +53,7 @@ export async function loadContractDocForMember(rc: Extract<RequestContext, { kin
         listing: null,
         documents: [],
         canWrite: false,
+        canVoid: false,
         canSign: false,
       });
       return { kind: 'member', doc: toMemberContractDoc(view, { contractStatus: contract.status, signedPdfHref: memberSignedPdfHref({ caseKind: record.caseKind, caseId: record.id, isCurrent: record.currentContractId === contractId }, contract.status) }) };

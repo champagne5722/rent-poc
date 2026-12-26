@@ -63,7 +63,7 @@
 
 | 狀態 | 輸入 → 下一狀態 |
 |---|---|
-| `draft` | `contract_sent` → `signing`；`abandon` → `aborted`，案件有合約在簽署中時不接受（見 `abandonBlocker`） |
+| `draft` | `contract_sent` → `signing`；`abandon` → `aborted`，案件有合約或附件二在簽署中時不接受（見 `abandonBlocker`） |
 | `signing` | 必要的文件全部完成 → `active`。一份被拒簽或撤回時，其他文件還在簽或已完成就留在 `signing`，否則回 `draft`。`abandon` → `aborted`，條件見 `abandonBlocker` |
 | `active` | `start_move_out` → `move_out`；`handover_effective`、`release_master_lease` → `closed` |
 | `move_out` | `cancel_move_out` → `active`；`complete_move_out_inspection`、`complete_move_out_certificate_external`、`advance_after_notice` → `settling`；`handover_effective`、`release_master_lease` → `closed` |
