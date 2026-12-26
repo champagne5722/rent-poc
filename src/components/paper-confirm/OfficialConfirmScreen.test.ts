@@ -350,7 +350,7 @@ describe('原始碼的守門', () => {
   });
 });
 
-// 以下是原本 ConfirmScreen.test.ts（Ant Design 版）的每一項，改用官方畫面元件驗證（#1537）。
+// 以下是原本 ConfirmScreen.test.ts的每一項，改用官方畫面元件驗證（#1537）。
 const CODE = 'A'.repeat(43);
 const VIEW: ConfirmationView = {
   practice_name: '北辰租賃',

@@ -593,7 +593,7 @@ const SHOWCASE_DATA = [
 const SHOWCASE_SOURCE_ONLY = [
   // 紙本簽署確認頁的個資告知、確認文字與 API 訊息取自系統現有的來源（#1537）。字句由法律文件與 API 決定，不在這裡改
   'src/lib/paper-signing/texts.ts',
-  // 現行確認頁的固定文字，一字不改搬來（#1537）。現行頁用「契約」，詞彙表的 _Avoid_ 欄列了它；改用詞不在 #1537 範圍，這裡不掃禁用詞
+  // 確認頁的固定文字，一字不改搬來（#1537）。原文用「契約」，詞彙表的 _Avoid_ 欄列了它；改用詞不在 #1537 範圍，這裡不掃禁用詞
   'src/lib/paper-signing/screen-texts.ts',
   'src/lib/status-presentation.ts',
   'src/lib/types.ts',

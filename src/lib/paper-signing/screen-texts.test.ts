@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONFIRM_BUTTON_LABEL, DECLINE_BUTTON_LABEL, formatSignedOn, gateHint, reasonLabel, reviewPrompt, seatLine } from './screen-texts';
 
 describe('紙本簽署確認頁的畫面文字', () => {
-  it('句子照現行畫面的寫法', () => {
+  it('句子照原文的寫法', () => {
     expect(seatLine('承租人')).toBe('你是這份契約的承租人。');
     expect(gateHint()).toBe('勾選「我已閱讀個人資料告知」後，才能按下按鈕。');
     expect(reviewPrompt('confirmed')).toBe(`你要記錄「${CONFIRM_BUTTON_LABEL}」嗎？送出後不能更改。`);
