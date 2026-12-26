@@ -85,6 +85,17 @@ describe('撤回簽署中的文件（#1084）', () => {
     const a = documentActionOf(consent({ status: 'signing', documentId: 'C1', shown: false, signers: [{ role: 'party_a', name: '陳大明', status: 'pending' }] }));
     expect(a.withdraw).toMatchObject({ label: '撤回', documentName: '附件二 轉租同意確認書', notified: [{ role: '出租人', name: '陳大明', signed: false }] });
   });
+  it('較早的一份附件二還在簽署中（#1673 之前的舊資料）：不論目前那一份的狀態，先給較早那一份的撤回，並寫明是哪一份', () => {
+    const older = { documentId: 'C0', signers: [{ role: 'party_a', name: '陳大明', status: 'pending' }] } as const;
+    for (const status of ['draft', 'signing', 'declined', 'voided'] as const) {
+      expect(documentActionOf(consent({ status, documentId: 'C1', shown: false, older })).withdraw).toEqual({
+        label: '撤回較早的附件二',
+        documentId: 'C0',
+        documentName: '附件二 轉租同意確認書（較早送出的那一份）',
+        notified: [{ role: '出租人', name: '陳大明', signed: false }],
+      });
+    }
+  });
   it('其他狀態都不出現', () => {
     for (const status of ['draft', 'completed', 'declined', 'voided', null] as const) {
       expect(documentActionOf(signing({ status })).withdraw).toBeNull();

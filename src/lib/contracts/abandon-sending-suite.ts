@@ -44,6 +44,8 @@ import { getContract } from './repository';
 
 const OWNER = newUlid();
 const BROKER = { partyId: newUlid(), email: 'broker@example.com', name: '周經紀' };
+/** seed 備好的管理人員與經紀人。測試另外加人時，草稿仍指派這兩位。 */
+const SEEDED = ['路由測試帳號', BROKER.name];
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, payload?: unknown) => new NextRequest('http://localhost/api/x', { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
 /** 臺北日期，今天加上 days 天。 */
@@ -110,13 +112,13 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
   }
   const save = (d: Draft, payload: Record<string, unknown>) => ok(d.host, () => putContract(req('PUT', payload), params(d.contractId)));
 
-  /** 執業人員的席位指派第一位可選的人，回傳席位編號。 */
+  /** 執業人員的席位指派 seed 備好的那一位，回傳席位編號。 */
   async function assign(d: Draft): Promise<string> {
-    type Seat = { ruleId: string; entities: { id: string; practitioners: { id: string }[]; partySigners: { id: string }[] }[] };
+    type Seat = { ruleId: string; entities: { id: string; practitioners: { id: string; name: string }[]; partySigners: { id: string }[] }[] };
     const { options } = await ok<{ options: { seats: Seat[] } }>(d.host, () => getPractitioners(req('GET'), params(d.contractId)));
     const seat = options.seats.find((s) => s.ruleId.endsWith('.practitioner')) ?? options.seats[0];
     const entity = seat.entities.find((e) => e.practitioners.length > 0 && e.partySigners.length > 0)!;
-    const assignments = [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }];
+    const assignments = [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners.find((p) => SEEDED.includes(p.name))!.id, partySignerId: entity.partySigners[0].id }];
     await ok(d.host, () => putPractitioners(req('PUT', { assignments }), params(d.contractId)));
     return seat.ruleId;
   }
@@ -353,7 +355,7 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     return { case: kase.state, contract: status, tasks: tasks.length, outbox: outbox.map((o) => o.status) };
   }
 
-  return { seed, build, abandon, withdraw, withdrawAnnex, pressCopy, discard, sendCheck, currentOf, advance, sentWithoutBeingCurrent, copy, withdrawn, abandonEntry, docPage, makeCurrent, abandonInDatabase, send, startedAgo, stateOf };
+  return { seed, build, save, abandon, withdraw, withdrawAnnex, pressCopy, discard, sendCheck, currentOf, advance, sentWithoutBeingCurrent, copy, withdrawn, abandonEntry, docPage, makeCurrent, abandonInDatabase, send, startedAgo, stateOf };
 }
 
 /** 送簽成立、案件沒有被放棄的樣子。 */

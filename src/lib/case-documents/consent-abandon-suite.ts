@@ -7,9 +7,13 @@ import { POST as postSendConsent } from '@/app/api/cases/[id]/documents/sublease
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { POST as advanceContract } from '@/app/api/mock/advance/route';
 import { ABANDONED, useAbandonKit, WITHDRAW_FIRST, type AbandonKit, type Draft, type Reply } from '../contracts/abandon-sending-suite';
+import { loadCaseDetailNext } from '../case-detail/server';
+import type { CaseDetailDocumentAction } from '../case-detail/view';
 import { callAs, type ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
 import { withTx } from '../pg/database';
+import { newUlid } from '../pg/ulid';
 import { afterConsentRenderHook } from '../sublease-consent/after-render-hook-test-kit';
+import { REQUIREMENT_OF } from './repository';
 
 // 附件二送簽處理中放棄案件（#1667）的測試本體。PGlite 版是 consent-abandon.test.ts，真實 PostgreSQL 版是 consent-abandon.pg.test.ts（另有兩個交易真的重疊的案例）。
 // 送簽、拒簽、撤回、重送與放棄都從使用者的入口（route）走，建案件用合約那一組的工具（abandon-sending-suite.ts）。
@@ -94,7 +98,36 @@ export function createConsentKit(kit: () => AbandonKit) {
   /** 案件在簽署中的每一份附件二。 */
   const signingConsents = async (d: Draft): Promise<string[]> => (await inHost<{ id: string }>(d, `SELECT id FROM org.documents WHERE case_id = $1 AND status = 'signing' ORDER BY id`, [d.caseId])).map((r) => r.id);
 
-  return { readyToResend, resend, abandon, end, startedAgo, stateOf, currentConsent, signingConsents };
+  /** 案件詳情附件二那一列的操作。 */
+  async function actions(d: Draft): Promise<CaseDetailDocumentAction> {
+    const page = await callAs(d.host, () => loadCaseDetailNext(d.caseId));
+    const action = page.kind === 'ok' ? page.detail.documentActions?.[REQUIREMENT_OF.sublease_consent] : undefined;
+    if (!action) throw new Error(`讀不到附件二的操作：${page.kind}`);
+    return action;
+  }
+
+  /**
+   * #1673 之前的舊資料：兩個人同時重送，留下兩份附件二。較早的那一份在簽署中，案件目前的是較新的那一份。
+   * 現在從畫面做不出來，所以較新的那一份直接寫進資料庫。它沒有簽署任務。
+   */
+  async function twoSent(newer: 'signing' | 'declined'): Promise<{ d: Draft; older: string; current: string }> {
+    const d = await readyToResend();
+    expect(await resend(d)).toMatchObject({ status: 200 });
+    const older = await currentConsent(d);
+    const current = newUlid();
+    await inHost(
+      d,
+      `INSERT INTO org.documents (id, org_id, case_id, document_type, status, field_values, source_contract_id, derived_from, created_at, updated_at)
+       SELECT $2, org_id, case_id, document_type, 'signing', field_values, source_contract_id, derived_from, now(), now() FROM org.documents WHERE id = $1`,
+      [older, current],
+    );
+    if (newer === 'declined') await inHost(d, `UPDATE org.documents SET status = 'declined' WHERE id = $1`, [current]);
+    await inHost(d, `UPDATE org.case_documents SET subject_id = $2 WHERE case_id = $1 AND requirement_key = $3`, [d.caseId, current, REQUIREMENT_OF.sublease_consent]);
+    createTaskHook.created.length = 0;
+    return { d, older, current };
+  }
+
+  return { readyToResend, resend, abandon, end, startedAgo, stateOf, currentConsent, signingConsents, actions, twoSent };
 }
 
 export type ConsentKit = ReturnType<typeof createConsentKit>;
@@ -161,7 +194,7 @@ export function describeConsentAbandon(label: string, open: () => Promise<Concur
       });
     });
 
-    it('和契約書一起送出的附件二正在送簽，同事撤回契約書再放棄：擋下並說明', async () => {
+    it('和契約書一起送出的附件二正在送簽，同事撤回契約書再放棄：擋下並說明；附件二因契約書已撤回而不成立，之後能放棄', async () => {
       const d = await s.d.build.master_lease();
       let blocked!: Reply;
       const sent = await s.d.send(d, {
@@ -174,8 +207,9 @@ export function describeConsentAbandon(label: string, open: () => Promise<Concur
         },
       });
       expect(blocked).toEqual(CONSENT_BLOCKED);
-      expect(sent).toMatchObject({ status: 200 });
-      expect(await s.c.stateOf(d)).toEqual(CONSENT_SENT);
+      expect(sent).toMatchObject({ status: 200, body: { data: { consent_failure_code: 'consent_source_changed' } } });
+      expect(await s.c.stateOf(d)).toEqual({ case: 'draft', consent: 'draft', tasks: 0, outbox: ['failed'] });
+      expect(await s.d.abandon(d)).toEqual(ABANDONED);
     });
 
     it('附件二在簽署中：不經應用程式直接改，資料庫也擋下；撤回之後放行', async () => {

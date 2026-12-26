@@ -164,22 +164,6 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       expect(await withdrawing).toMatchObject({ status: 200 });
       expect(await s.c.stateOf(d)).toMatchObject({ case: 'signing', consent: 'voided' });
     });
-
-    it('兩個人同時重送，留下不是目前那一份的附件二在簽署中：放棄擋下並說明要先撤回；撤回之後能放棄', async () => {
-      const d = await s.c.readyToResend();
-      const sent = await overlapping(s.db, pausable.pauseAfter(/INSERT INTO org\.documents/), () => s.c.resend(d), () => s.c.resend(d));
-      expect(sent.map((r) => r.status)).toEqual([200, 200]);
-      const current = await s.c.currentConsent(d);
-      const [older] = (await s.c.signingConsents(d)).filter((id) => id !== current);
-      expect(older).toBeTruthy();
-      expect(await s.c.end(d, current, 'declined')).toMatchObject({ status: 200 });
-
-      expect(await s.c.abandon(d)).toEqual(WITHDRAW_FIRST);
-      expect(await s.c.signingConsents(d)).toEqual([older]);
-      expect(await s.c.end(d, older, 'voided')).toMatchObject({ status: 200 });
-      expect(await s.c.abandon(d)).toEqual(ABANDONED);
-      expect(await s.c.signingConsents(d)).toEqual([]);
-    });
   });
 
   it('有連線資料庫', () => expect(adminUrl).toBeTruthy());
