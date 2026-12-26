@@ -53,7 +53,8 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         expect(abandoned).toEqual(ABANDONED);
         expect(sent).toEqual(CONSENT_REFUSED);
         expect(createTaskHook.created).toEqual([]);
-        expect(await s.c.stateOf(d)).toEqual(consentAbandoned());
+        // 重送在準備附件二之前就等到放棄提交（#1673 起先鎖案件），所以沒有另建草稿，附件二停在原本的那一份
+        expect(await s.c.stateOf(d)).toEqual({ case: 'aborted', consent: how, tasks: 1, outbox: ['done'] });
       });
 
       it('放棄在準備好附件二之後才開始：重送在建立任務之前等它提交，不成立並說明，不呼叫服務商', async () => {
