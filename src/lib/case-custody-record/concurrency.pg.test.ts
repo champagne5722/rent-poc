@@ -6,9 +6,11 @@ import { insertCaseMember, withCaseHandlerTx, withCaseMemberTx } from '../case-s
 import { handOver } from '../case-store/case-custodies-suite';
 import { confirmReceipt } from '../ledger/receipts';
 import { assertPaymentAccountsInOrg, deactivatePaymentAccount, listPaymentAccounts, registerPaymentAccount } from '../payment-accounts';
+import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
+import { recordConsentMailSent } from '../sublease-consent-delivery/mail';
 import { getHandedOverCase } from './index';
 import { openPgEnv, type CustodyRecordEnv } from './test-env';
 
@@ -197,6 +199,37 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
       const { result, waited } = await writeDuringHandOver(caseId, () => report(caseId));
       await result;
       expect([waited, await audits(env.orgA, caseId), await audits(env.orgB, caseId)]).toEqual([true, [], ['case_member.end']]);
+    });
+  });
+
+  describe('轉租同意書的信寄出之後的回寫（系統工作，先切經手方再鎖案件）', () => {
+    /** 已簽約的轉租案件，附件二的交付信已排入。 */
+    async function queued(): Promise<{ caseId: string; emailId: string }> {
+      return inA(async (tx) => {
+        const linkId = await ORG_TABLE_CASES['org.sublease_consent_deliveries'].seed(tx, env.orgA);
+        const { rows } = await tx.query<{ case_id: string; contract_id: string; document_id: string }>('SELECT case_id, contract_id, document_id FROM org.sublease_consent_deliveries WHERE id = $1', [linkId]);
+        const [{ case_id: caseId, contract_id, document_id }] = rows;
+        await insertCaseMember(tx, caseId, { partyId: lessee, relation: 'lessee' }, new Date());
+        const emailId = newUlid();
+        await tx.query(
+          `INSERT INTO org.notification_emails (id, org_id, kind, to_email, from_name, subject, body_text) VALUES ($1, $2, 'sublease.consent_delivery', 'concurrent-lessee@example.com', '業者', '主旨', '內文')`,
+          [emailId, env.orgA],
+        );
+        await tx.query(
+          `INSERT INTO org.sublease_consent_deliveries (id, org_id, case_id, contract_id, document_id, origin, recipient_party_id, recipient_email, notification_email_id)
+           VALUES ($1, $2, $3, $4, $5, 'case_activated', $6, 'concurrent-lessee@example.com', $7)`,
+          [newUlid(), env.orgA, caseId, contract_id, document_id, lessee, emailId],
+        );
+        return { caseId, emailId };
+      });
+    }
+    const markSent = (emailId: string) => env.withTx({ kind: 'org', orgId: env.orgA, system: true }, (tx) => recordConsentMailSent(tx, emailId));
+
+    it('換手寫了還沒提交時回寫：回寫等它，稽核在現在的經手方，前一手沒有', async () => {
+      const { caseId, emailId } = await queued();
+      const { result, waited } = await writeDuringHandOver(caseId, () => markSent(emailId));
+      await result;
+      expect([waited, await audits(env.orgA, caseId), await audits(env.orgB, caseId)]).toEqual([true, [], ['sublease_consent_delivery.send']]);
     });
   });
 
