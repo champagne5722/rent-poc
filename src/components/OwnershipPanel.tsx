@@ -17,7 +17,6 @@ import {
   TRUST_FIELD_LABELS,
   TRUST_FIELD_MAX,
   TRUST_FIELDS,
-  type TrustField,
 } from '@/lib/ownership/forms';
 import { buildTranscriptBody, fetchOwnership, postConsent, postTranscript, transcriptFileError, TRUST_FORM_NAMES } from '@/lib/ownership/transcript-client';
 import { AWAITING_REVIEW_MESSAGE, LAPSED_NOTIFICATION, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';

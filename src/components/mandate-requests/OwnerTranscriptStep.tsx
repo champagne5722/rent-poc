@@ -4,6 +4,7 @@ import { Alert, Skeleton } from 'antd';
 import OwnershipPanel from '@/components/OwnershipPanel';
 import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
+import { TRANSCRIPT_NOTE } from '@/lib/mandate-requests/owner-flow-texts';
 import type { OwnerRequestStep } from '@/lib/types';
 import { REGISTRATION_STEP, useOwnerTranscript } from './flow/useOwnerTranscript';
 import styles from './mandate-requests.module.css';
@@ -19,9 +20,6 @@ export interface OwnerTranscriptStepProps {
   /** 送件成功或狀態改變後呼叫，父層重讀申請與選單。 */
   onChanged: () => void;
 }
-
-/** 物件成立的條件，放在上傳控制項之前。含法律效果，原文不改。 */
-const TRANSCRIPT_NOTE = '上傳第二類謄本，平台核對後，物件才會成立。';
 
 export default function OwnerTranscriptStep({ propertyId, step, onChanged }: OwnerTranscriptStepProps) {
   // 資料的讀取在 flow/useOwnerTranscript.ts，屋主連結頁的官方版畫面共用同一份

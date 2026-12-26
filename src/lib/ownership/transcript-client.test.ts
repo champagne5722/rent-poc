@@ -111,3 +111,11 @@ describe('呼叫 API', () => {
     expect(await postConsent('p', 'object', 3)).toEqual({ kind: 'failed', message: '網路發生問題。請檢查連線後再按一次。' });
   });
 });
+
+describe('今天的日期（取得時間的上限，臺北時間）', () => {
+  it('UTC 傍晚已經是臺北的隔天', async () => {
+    const { taipeiToday } = await import('./transcript-client');
+    expect(taipeiToday(new Date('2026-12-25T17:30:00Z'))).toBe('2026-12-26');
+    expect(taipeiToday(new Date('2026-12-25T15:59:00Z'))).toBe('2026-12-25');
+  });
+});

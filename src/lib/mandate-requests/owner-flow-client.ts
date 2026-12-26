@@ -13,7 +13,10 @@ interface ApiBody {
   data?: { request?: OwnerMandateRequest } & Record<string, unknown>;
 }
 
-const NETWORK_RETRY_TEXT = '網路發生問題。請檢查連線後再按一次。';
+export const NETWORK_RETRY_TEXT = '網路發生問題。請檢查連線後再按一次。';
+export const CLAIM_EXPIRED_TEXT = '登入已失效，請重新登入';
+export const CLAIM_FAILED_TEXT = '綁定失敗，請稍後再試';
+export const CLAIM_NETWORK_TEXT = '網路發生問題，請檢查連線後再試';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 // ---------------------------------------------------------------------------
@@ -36,10 +39,10 @@ export async function claimLink(code: string, ownerName: string | null): Promise
     const json = (await res.json().catch(() => ({}))) as ApiBody;
     if (res.ok && json.data?.request) return { phase: 'done', request: json.data.request };
     if (res.status === 404) return { phase: 'invalid' };
-    if (res.status === 401) return { phase: 'error', message: '登入已失效，請重新登入', code: 'unauthenticated' };
-    return { phase: 'error', message: json.error ?? '綁定失敗，請稍後再試', code: json.code };
+    if (res.status === 401) return { phase: 'error', message: CLAIM_EXPIRED_TEXT, code: 'unauthenticated' };
+    return { phase: 'error', message: json.error ?? CLAIM_FAILED_TEXT, code: json.code };
   } catch {
-    return { phase: 'error', message: '網路發生問題，請檢查連線後再試' };
+    return { phase: 'error', message: CLAIM_NETWORK_TEXT };
   }
 }
 

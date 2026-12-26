@@ -20,7 +20,6 @@ import {
   NOTICE_SECTION_TITLE,
   NOTICE_VIEWER_TEXT,
   type NoticeAnswer,
-  type NoticeDecision,
   type PrincipalNoticeState,
   type SubmitNoticePhase,
 } from '@/lib/mandate-requests/principal-notice';

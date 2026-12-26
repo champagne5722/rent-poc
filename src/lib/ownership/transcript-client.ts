@@ -165,3 +165,8 @@ export async function fetchOwnership(propertyId: string): Promise<PropertyOwners
     return null;
   }
 }
+
+/** 今天的日期（YYYY-MM-DD，臺北時間）。謄本的取得時間不得晚於今天。 */
+export function taipeiToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}

@@ -22,6 +22,7 @@ import {
   withdrawRequest,
   type TranscriptOutcome,
 } from '@/lib/mandate-requests/owner-flow-client';
+import { ENDED_TEXT, SUBMITTED_TEXT, WITHDRAWN_TEXT } from '@/lib/mandate-requests/owner-flow-texts';
 import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 
@@ -141,7 +142,7 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
     try {
       const outcome = await submitRequest(request.id, pickedUnits);
       if (outcome.kind === 'ok') {
-        notify.success('申請已送出');
+        notify.success(SUBMITTED_TEXT);
         onChange(outcome.request);
         return;
       }
@@ -166,7 +167,7 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
         notify.error(outcome.message);
         return;
       }
-      notify.success('申請已收回');
+      notify.success(WITHDRAWN_TEXT);
       onChange(outcome.request);
     } finally {
       setWithdrawing(false);
@@ -182,7 +183,7 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
         if (outcome.reload) await refreshRequest();
         return;
       }
-      notify.success('申請已結束');
+      notify.success(ENDED_TEXT);
       onChange(outcome.request);
     } finally {
       setEnding(false);
