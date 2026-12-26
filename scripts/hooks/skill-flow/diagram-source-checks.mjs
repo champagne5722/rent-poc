@@ -37,11 +37,11 @@ export function collectPaths(input) {
   return out;
 }
 
-/** 分類相對於 repo 根目錄的路徑。kind：atlas、atlas-page（圖冊的頁面來源檔）、km-page（知識庫的成品）、draft、decided、bad-folder、outside。 */
+/** 分類相對於 repo 根目錄的路徑。kind：atlas、atlas-page（圖冊的頁面來源檔）、km-page（知識庫的成品，含整個資料夾）、draft、decided、bad-folder、outside。 */
 export function classifyPath(rel) {
   const p = String(rel).replace(/\\/g, '/');
   if (p === 'docs/design-atlas/index.html') return { kind: 'atlas-page' };
-  if (p === 'docs/km/dist/index.html') return { kind: 'km-page' };
+  if (/^docs\/km\/dist(?:\/|$)/.test(p)) return { kind: 'km-page' };
   const atlas = p.match(/^docs\/design-atlas\/diagrams\/([^/]+?)\.[A-Za-z0-9]+$/);
   if (atlas) return { kind: 'atlas', source: `docs/design-atlas/diagrams/${atlas[1]}` };
   const folder = p.match(/^docs\/diagrams\/(drafts|decided)\/([^/]+)\/[^/]+/);
@@ -75,7 +75,7 @@ export function toRepoRelative(p, roots, cwd) {
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 /**
- * 三個位置裡所有檔的內容指紋：指紋 -> 相對路徑。發佈步驟要求把頁面與 PNG 複製到暫存資料夾再發佈，
+ * 三個位置裡所有檔的內容指紋：指紋 -> 相對路徑。發佈前可能先複製到暫存資料夾，
  * 位置以外的檔內容（位元組）和三個位置裡某個檔完全相同時，當成那個檔判斷（#667）。
  */
 export function fixedLocationIndex(roots) {
@@ -121,6 +121,12 @@ export function classifyFile(file, { roots, cwd, getIndex }) {
   }
 }
 
+/** 知識庫成品資料夾（docs/km/dist）或它底下的檔。只看路徑，不讀內容。 */
+export function isKnowledgeBasePath(file, roots, cwd) {
+  const rel = toRepoRelative(file, roots, cwd);
+  return rel !== null && classifyPath(rel).kind === 'km-page';
+}
+
 /** 頁面的檔：圖冊的頁面來源檔與知識庫的成品。路徑不含 diagram 或 atlas 時也要認得。 */
 const PAGE_KINDS = ['atlas-page', 'km-page'];
 
@@ -152,7 +158,7 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, fetc
         last = { violation: false, reason: 'manual-diagram-record-only' };
         continue;
       }
-      if (!isDesignDiagram(file) && !/\.html?$/i.test(file)) continue;
+      if (!isDesignDiagram(file) && !/\.html?$/i.test(file) && !isKnowledgeBasePath(file, roots, cwd)) continue;
       const c = classifyFile(file, { roots, cwd, getIndex: () => (index ??= fixedLocationIndex(roots)) });
       if (!isDesignDiagram(file) && !PAGE_KINDS.includes(c.kind)) continue;
       last = await judge(c, { cwd, comments, prefetch: (ns) => store.prefetch(ns, { cwd }), ticketExists, readCatalog, event, map: ctx?.map });
@@ -181,7 +187,7 @@ async function judge(c, { cwd, comments, prefetch, ticketExists, readCatalog, ev
     case 'atlas': {
       const rows = parseAtlasDirectory(await readCatalog({ cwd, event }));
       const row = rows.find((r) => r.source === c.source);
-      if (!row) return fail('not-in-atlas-directory', `${c.source} 不在設計圖冊的目錄。`, '補法：照 docs/design-atlas/README.md 的規則 6，在目錄加一列，來源檔寫這個路徑，依據寫票號，再重新發佈頁面。');
+      if (!row) return fail('not-in-atlas-directory', `${c.source} 不在設計圖冊的目錄。`, '補法：照 docs/design-atlas/README.md 的規則 6，在目錄加一列，來源檔寫這個路徑，依據寫票號，併入 dev 之後重新發佈知識庫。');
       if (row.basis.length === 0) return fail('atlas-row-without-basis', `目錄的 ${row.id} 沒有「依據」。`, '補法：在目錄把這一列的「依據」寫成票號（例如 #624）。');
       return { violation: false, reason: 'atlas-row-found' };
     }

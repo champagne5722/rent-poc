@@ -63,7 +63,10 @@ test('分類路徑：三個固定位置與其他', () => {
   assert.deepEqual(classifyPath('docs/design-atlas/diagrams/proof-registry.svg'), { kind: 'atlas', source: 'docs/design-atlas/diagrams/proof-registry' });
   assert.deepEqual(classifyPath('docs/design-atlas/index.html'), { kind: 'atlas-page' });
   assert.deepEqual(classifyPath('docs/km/dist/index.html'), { kind: 'km-page' });
-  assert.equal(classifyPath('docs/km/dist/assets/index.js').kind, 'outside');
+  // 只補送一張圖或整個資料夾，也是在發佈知識庫（#1688）
+  assert.equal(classifyPath('docs/km/dist/img/d-01.png').kind, 'km-page');
+  assert.equal(classifyPath('docs/km/dist').kind, 'km-page');
+  assert.equal(classifyPath('docs/km/dist-old/index.html').kind, 'outside');
   assert.deepEqual(classifyPath('docs/diagrams/drafts/700/a.html'), { kind: 'draft', ticket: 700 });
   assert.deepEqual(classifyPath('docs/diagrams/decided/622/a.png'), { kind: 'decided', ticket: 622 });
   assert.equal(classifyPath('docs/diagrams/drafts/abc/a.svg').kind, 'bad-folder');
@@ -232,7 +235,7 @@ const withRepo = (repo, atlas) =>
   createDiagramSourceCheck({ repoRoots: [repo], ticketExists: () => true, fetchComments: () => [ANSWER_ATLAS], readAtlas: () => atlas });
 const publish = (scratch) => ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: `${scratch}/atlas/index.html` }, { as: 'img/d-01.png', path: `${scratch}/atlas/img/d-01.png` }] });
 
-test('#667 試跑誤擋：照發佈步驟把頁面與 PNG 複製到暫存資料夾的 atlas/ 與 atlas/img/，內容相同，放行', async () => {
+test('#667 試跑誤擋：發佈前把頁面與 PNG 複製到暫存資料夾的 atlas/ 與 atlas/img/，內容相同，放行', async () => {
   const { repo, scratch } = repoWithAtlas();
   fs.copyFileSync(path.join(repo, 'docs/km/dist/index.html'), path.join(scratch, 'atlas/index.html'));
   fs.copyFileSync(path.join(repo, 'docs/design-atlas/diagrams/x.png'), path.join(scratch, 'atlas/img/d-01.png'));

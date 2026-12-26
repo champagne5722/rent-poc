@@ -18,6 +18,8 @@ export type Design = { id: string; name: string; cat: string; question: string; 
 type A = {
   diagrams: Omit<Diagram, "img" | "code">[]
   topics: Omit<Topic, "diagrams">[]
+  cats: { id: string; name: string; about: string }[]
+  rule: string
   overview: string
   next: { title: string; text: string }[]
   updates: { date: string; text: string; codes: string[] }[]
@@ -29,6 +31,10 @@ export const diagrams: Diagram[] = AT.diagrams.map((d) => ({ ...d, code: d.id, i
 export const topics: Topic[] = AT.topics.map((t) => ({ ...t, diagrams: diagrams.filter((d) => d.topic === t.id) }))
 export const reports = (reportFile as { reports: Report[] }).reports
 export const reportHref = (r: Report) => LINKS.reports?.[r.title]
+/** 圖冊的分類與說明。 */
+export const cats = AT.cats
+/** 換圖的規則。 */
+export const atlasRule = AT.rule
 /** 圖冊的全貌圖（SVG 原始碼）。 */
 export const overview = AT.overview
 /** 圖和使用者的想法不同時怎麼辦。 */

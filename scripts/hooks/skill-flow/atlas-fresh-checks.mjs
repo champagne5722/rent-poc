@@ -6,8 +6,8 @@
 // 圖比依據舊時，更新紀錄必須有一筆「這次不需要換」：寫出圖的編號、依據與理由，而且比依據的變更新，理由還要顯示在頁面上。
 // 另查三件事。
 // 頁面的編號與張數和目錄一致（讀 index.html 比對）。
-// 發佈知識庫之前，成品必須是用目前的圖冊建的（#1688）。
-// 結束回合時，這個對話自己提交、已經併入 dev 的圖冊改動，之後必須有發佈知識庫的紀錄（#1688）。
+// 發佈知識庫之前，成品必須是用目前的圖冊建的，而且圖冊和 dev 一致（#1688）。
+// 結束回合時，這個對話自己提交、已經併入 dev 的圖冊改動，必須已經發佈到知識庫（#1688）。
 // 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。時間與檔案的讀取可注入，測試不連線。
 import { DIGEST_FILE, atlasDigest } from './atlas-digest.mjs';
 import { git } from './gh-lib.mjs';
@@ -16,13 +16,14 @@ import path from 'node:path';
 import { ATLAS_README, ghFetchComments, ghFetchCommentsMany, gitReadAtlas, isAnswerOnlyComment, isDecisionComment, judgeS109, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
 import { checkStatus } from './check-lib.mjs';
 import { createCommentStore } from './comment-store.mjs';
-import { classifyFile, collectPaths, defaultRepoRoots, fixedLocationIndex } from './diagram-source-checks.mjs';
+import { classifyFile, collectPaths, defaultRepoRoots, fixedLocationIndex, isKnowledgeBasePath } from './diagram-source-checks.mjs';
 import { capMessage } from './lib.mjs';
 
 export const CHECK_ID = 'S2-02';
 export const NO_CHANGE = '這次不需要換';
 export const ATLAS_DIR = 'docs/design-atlas';
 export const ATLAS_PAGE = 'docs/design-atlas/index.html';
+const DEV_REF = 'origin/dev';
 const REASON_MIN = 4;
 
 /** 路徑最後一次提交的時間（毫秒）。沒有提交過時回傳 null。 */
@@ -137,39 +138,41 @@ export async function judgeFreshness({ readme, page, deps, onlyIds = null }) {
 
 /**
  * 結束回合時的發佈檢查（#1688）。
- * commits：這個對話自己提交的圖冊改動 [{ sha, ms, landed }]，landed 是已經併入 dev。publishMs：這個對話最近一次發佈知識庫。
+ * commits：這個對話自己提交的圖冊改動 [{ ms, landed, published }]。landed 是已經併入 dev，published 是已經含在這個對話發佈的知識庫裡。
  * 別的對話的提交不算。還沒併入 dev 的提交也不算，因為知識庫是公開的，只放定案的內容。
  */
-export function judgePublish({ commits = [], publishMs = null }) {
-  const landed = commits.filter((c) => c.landed).map((c) => c.ms);
-  if (landed.length === 0) return null;
-  const latest = Math.max(...landed);
-  if (Number.isFinite(publishMs) && publishMs >= latest) return null;
+export function judgePublish({ commits = [] }) {
+  const pending = commits.filter((c) => c.landed && !c.published).map((c) => c.ms);
+  if (pending.length === 0) return null;
   return {
     reason: 'not-published-after-commit',
-    text: `這個對話改了圖冊（${ATLAS_DIR}，${new Date(latest).toISOString()} 的提交），已經併入 dev，之後還沒有發佈知識庫。補法：照 docs/km/README.md 的「建置與發佈」重新發佈知識庫。知識庫是公開的頁面：使用者還沒同意發佈時，先問使用者，不得自行發佈。`,
+    text: `這個對話改了圖冊（${ATLAS_DIR}，${new Date(Math.max(...pending)).toISOString()} 的提交），已經併入 dev，還沒有發佈到知識庫。補法：照 docs/km/README.md 的「建置與發佈」重新發佈知識庫。知識庫是公開的頁面：使用者還沒同意發佈時，先問使用者，不得自行發佈。`,
   };
 }
 
-/** 這個對話自己提交的圖冊改動。landed 的算法：提交已在 origin/dev，或提交之後這個對話合併過 PR。 */
-async function ownAtlasCommits({ cwd, records, deps }) {
+/**
+ * 這個對話提交過的圖冊改動，各自併入 dev 與發佈了沒有。只看 commit 在不在，不看時間：
+ * 自動合併（gh pr merge --auto）下指令時還沒併入；提交之後也可能發佈過不含這個提交的知識庫。
+ */
+async function atlasCommitStates({ cwd, records, deps }) {
   const activities = records.filter((r) => r?.type === 'activity');
-  const merges = activities.filter((r) => r.kind === 'pr-merge').map((r) => Date.parse(r.ts));
-  const own = activities.filter((r) => r.kind === 'atlas-commit' && typeof r.sha === 'string' && Number.isFinite(r.ms));
-  return Promise.all(own.map(async ({ sha, ms }) => ({ sha, ms, landed: merges.some((t) => t >= ms) || (await deps.onDev({ cwd }, sha)) === true })));
+  const published = [...new Set(activities.filter((r) => r.kind === 'atlas-publish' && typeof r.dev === 'string').map((r) => r.dev))];
+  const own = new Map(activities.filter((r) => r.kind === 'atlas-commit' && typeof r.sha === 'string' && Number.isFinite(r.ms)).map((r) => [r.sha, r.ms]));
+  const within = async (sha, ref) => (await deps.isAncestor({ cwd }, sha, ref)) === true;
+  return Promise.all([...own].map(async ([sha, ms]) => ({ ms, landed: await within(sha, DEV_REF), published: (await Promise.all(published.map((ref) => within(sha, ref)))).some(Boolean) })));
 }
 
 /**
  * 剛執行完的 git commit 有沒有改圖冊。dir 是提交的資料夾，count 是這個指令在那裡提交了幾次。回傳 [{ sha, ms }]。
- * 合併產生的 commit 不列檔案，所以併入別的對話的圖冊改動不算。
+ * 讀 reflog 裡「commit:」開頭的紀錄，所以同一個指令接著合併時仍找得到自己的提交，合併與拉進來的提交不算。
  */
 export function atlasCommitsAt(dir, count = 1) {
-  const r = git(dir, ['log', `-${count}`, '--format=%x00%H %ct', '--name-only']);
+  const r = git(dir, ['log', '-g', `-${count + 10}`, '--format=%x00%H %ct %gs', '--name-only']);
   if (r.error || r.status !== 0) return [];
-  return r.stdout.split('\0').filter(Boolean).flatMap((block) => {
-    const [head, ...files] = block.split('\n');
-    const [commit, seconds] = head.split(' ');
-    return files.some((f) => f.startsWith(`${ATLAS_DIR}/`)) ? [{ sha: commit, ms: Number(seconds) * 1000 }] : [];
+  const own = r.stdout.split('\0').map((block) => block.split('\n')).filter(([head]) => /^\S+ \d+ commit(?: \((?:amend|initial)\))?: /.test(head));
+  return own.slice(0, count).flatMap(([head, ...files]) => {
+    const [sha, seconds] = head.split(' ');
+    return files.some((f) => f.startsWith(`${ATLAS_DIR}/`)) ? [{ sha, ms: Number(seconds) * 1000 }] : [];
   });
 }
 
@@ -193,7 +196,9 @@ export function defaultFreshDeps({ fetchComments = ghFetchComments } = {}) {
     // 不略過補記留言的時間。只用來判斷略過有沒有改變結果。
     ticketTimeAll: async ({ cwd }, n) => latestDecisionMs(await fetchComments(n, { cwd }), false),
     folderTime: ({ cwd }) => gitCommitMs(rootOf(cwd), [ATLAS_DIR]),
-    onDev: ({ cwd }, commit) => git(rootOf(cwd), ['merge-base', '--is-ancestor', commit, 'origin/dev']).status === 0,
+    isAncestor: ({ cwd }, commit, ref) => git(rootOf(cwd), ['merge-base', '--is-ancestor', commit, ref]).status === 0,
+    // 圖冊和 origin/dev 不同（結束碼 1）才算不一致。沒有 origin/dev 時查不到，放行
+    matchesDev: ({ cwd }) => git(rootOf(cwd), ['diff', '--quiet', DEV_REF, '--', ATLAS_DIR]).status !== 1,
     sourceDigest: ({ cwd }) => atlasDigest(path.join(rootOf(cwd), ATLAS_DIR)),
     builtDigest: (_c, page) => {
       try {
@@ -205,20 +210,41 @@ export function defaultFreshDeps({ fetchComments = ghFetchComments } = {}) {
   };
 }
 
-/** 這次工具呼叫發佈的知識庫成品（docs/km/dist/index.html，或內容完全相同的複本）的路徑。不是在發佈知識庫時回傳 null。 */
-export function knowledgeBasePage(event, { roots, cwd = event?.cwd || process.cwd() } = {}) {
-  const pages = collectPaths(event?.tool_input).filter((f) => /\.html?$/i.test(f));
-  if (pages.length === 0) return null;
+/**
+ * 這次工具呼叫發佈的知識庫成品。不是在發佈知識庫時回傳 null。
+ * page：成品的 index.html 路徑（docs/km/dist/ 底下的任何一個檔、整個資料夾，或內容和 index.html 完全相同的複本都認得）。
+ * whole：發佈的檔含頁面本身或整個資料夾。只補送一張圖時是 false。
+ */
+export function knowledgeBasePublish(event, { roots, cwd = event?.cwd || process.cwd() } = {}) {
+  const paths = collectPaths(event?.tool_input);
+  if (paths.length === 0) return null;
   const rs = roots ?? defaultRepoRoots(cwd);
   let index = null;
   const getIndex = () => (index ??= fixedLocationIndex(rs));
-  const hit = pages.find((f) => classifyFile(f, { roots: rs, cwd, getIndex }).kind === 'km-page');
-  return hit ? path.resolve(cwd, hit) : null;
+  const isPage = (f) => /\.html?$/i.test(f);
+  const hits = paths.filter((f) => isKnowledgeBasePath(f, rs, cwd) || (isPage(f) && classifyFile(f, { roots: rs, cwd, getIndex }).kind === 'km-page'));
+  if (hits.length === 0) return null;
+  const whole = hits.find((f) => isPage(f) || path.basename(f) === 'dist');
+  const abs = path.resolve(cwd, whole ?? hits[0]);
+  const dist = abs.match(/^(.*[\\/]docs[\\/]km[\\/]dist)(?:[\\/]|$)/)?.[1];
+  return { page: dist ? path.join(dist, 'index.html') : abs, whole: Boolean(whole) };
+}
+
+/** 建置這份成品的工作資料夾。成品是複製到 repo 以外的複本時，用工具呼叫的資料夾。 */
+export function buildRoot(page, cwd) {
+  const top = git(path.dirname(page), ['rev-parse', '--show-toplevel']);
+  return !top.error && top.status === 0 ? top.stdout.trim() : cwd;
+}
+
+/** 建置這份成品的工作資料夾目前的 origin/dev。發佈前的檢查確認過圖冊和它一致，所以它代表這次發佈的內容。查不到時回傳 null。 */
+export function publishedDev(page, cwd) {
+  const r = git(buildRoot(page, cwd), ['rev-parse', '--verify', '--quiet', DEV_REF]);
+  return !r.error && r.status === 0 ? r.stdout.trim() : null;
 }
 
 /**
  * 查一次。phase 是 'publish'（發佈知識庫之前）或 'stop'（結束回合，另查發佈紀錄）。
- * records 是這個對話的紀錄（含活動 atlas-commit、atlas-publish、pr-merge）。builtPage 是要發佈的知識庫成品，有給時另查它是不是用目前的圖冊建的。回傳 null（通過）或 { reason, message }。
+ * records 是這個對話的紀錄（含活動 atlas-commit、atlas-publish）。builtPage 是要發佈的知識庫成品，有給時另查它是不是用目前的圖冊建的，而且圖冊和 dev 一致；這時 cwd 是建置它的工作資料夾。回傳 null（通過）或 { reason, message }。
  */
 export async function evaluateFreshness({ cwd, phase, records = [], deps, head, onlyIds = null, builtPage = null }) {
   const at = (f) => (...a) => deps[f]({ cwd }, ...a);
@@ -226,12 +252,13 @@ export async function evaluateFreshness({ cwd, phase, records = [], deps, head, 
   const page = await deps.readPage({ cwd });
   const problems = await judgeFreshness({ readme, page, deps: { diagramTime: at('diagramTime'), ticketTime: at('ticketTime'), adrTime: at('adrTime') }, onlyIds });
   if (phase === 'stop') {
-    const pubs = records.filter((r) => r?.type === 'activity' && r.kind === 'atlas-publish').map((r) => Date.parse(r.ts));
-    const p = judgePublish({ commits: await ownAtlasCommits({ cwd, records, deps }), publishMs: pubs.length ? Math.max(...pubs) : null });
+    const p = judgePublish({ commits: await atlasCommitStates({ cwd, records, deps }) });
     if (p) problems.push(p);
   }
-  // 測試注入的 deps 沒有 builtDigest 時不查
-  if (builtPage && typeof deps.builtDigest === 'function' && (await deps.builtDigest({ cwd }, builtPage)) !== (await deps.sourceDigest({ cwd }))) {
+  if (builtPage && (await deps.matchesDev({ cwd })) !== true) {
+    problems.push({ reason: 'atlas-not-on-dev', text: `要發佈的知識庫用的圖冊（${ATLAS_DIR}）和 origin/dev 不同。知識庫是公開的頁面，只放已經併入 dev 的內容。補法：先把圖冊的改動併入 dev，或把這個工作資料夾更新到最新的 dev，重新建置再發佈。` });
+  }
+  if (builtPage && (await deps.builtDigest({ cwd }, builtPage)) !== (await deps.sourceDigest({ cwd }))) {
     problems.push({ reason: 'knowledge-base-build-outdated', text: '要發佈的知識庫不是用目前的圖冊建的。補法：在 docs/km 重新執行 npm run build，再發佈 dist/ 的全部檔案。' });
   }
   if (problems.length === 0) return null;
@@ -255,19 +282,19 @@ export async function answerOnlySkipChangedResult({ cwd, deps }) {
 /** 建 S2-02。deps 給測試注入。 */
 export function createAtlasFreshCheck({ deps: injected, fetchComments = ghFetchComments, fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined, store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }) } = {}) {
   const defaults = defaultFreshDeps({ fetchComments: store.get });
-  // 測試注入的 deps 只補 ticketTime（查票走共用快取）與 onDev，其餘照注入的，沒注入的 ticketTimeAll 維持沒有
-  const deps = injected ? { ticketTime: defaults.ticketTime, onDev: defaults.onDev, ...injected } : defaults;
+  // 測試注入的 deps 只補 ticketTime（查票走共用快取），其餘照注入的，沒注入的 ticketTimeAll 維持沒有
+  const deps = injected ? { ticketTime: defaults.ticketTime, ...injected } : defaults;
   const memo = new Map();
   const s202 = {
     id: CHECK_ID,
     evaluate: async (event, ctx) => {
       const stop = event?.hook_event_name === 'Stop';
       if (stop && (event.agent_id || event.turn_end === false)) return { violation: false, reason: 'not-applicable' };
-      const builtPage = stop ? null : knowledgeBasePage(event);
+      const builtPage = stop ? null : (knowledgeBasePublish(event)?.page ?? null);
       if (!stop && !builtPage) return { violation: false, reason: 'not-applicable' };
       // 狀態是 block 時，結束回合的部分由 S1-06 的「高層設計圖」列查，這裡不重複擋
       if (stop && checkStatus(ctx?.map, CHECK_ID) === 'block') return { violation: false, reason: 'covered-by-s1-06' };
-      const cwd = event.cwd || process.cwd();
+      const cwd = builtPage ? buildRoot(builtPage, event.cwd || process.cwd()) : event.cwd || process.cwd();
       const phase = stop ? 'stop' : 'publish';
       const head = stop ? '結束回合被擋下（S2-02，高層設計圖比依據舊）：' : '發佈被擋下（S2-02，高層設計圖比依據舊）：';
       const memoized = memoDeps(deps, memo);
@@ -305,7 +332,7 @@ export function createAtlasPublishCheck({ fetchComments = ghFetchComments, fetch
   return {
     id: 'S1-09',
     evaluate: async (event, ctx) => {
-      if (!knowledgeBasePage(event)) return { violation: false, reason: 'not-applicable' };
+      if (!knowledgeBasePublish(event)) return { violation: false, reason: 'not-applicable' };
       const tickets = [...new Set((ctx?.records?.() ?? []).filter((r) => r?.type === 'activity' && r.kind === 'decision-comment' && Number.isInteger(r.issue)).map((r) => r.issue))];
       if (tickets.length === 0) return { violation: false, reason: 'no-decision-ticket' };
       const cwd = event.cwd || process.cwd();

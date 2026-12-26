@@ -9,7 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { extractProofActivities } from './activity.mjs';
-import { createAtlasFreshCheck, exemptionReason, judgePublish, parseUpdateLog, atlasRows } from './atlas-fresh-checks.mjs';
+import { atlasCommitsAt, createAtlasFreshCheck, exemptionReason, judgePublish, parseUpdateLog, atlasRows } from './atlas-fresh-checks.mjs';
 import { GithubUnavailable, runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, decisionLogPath, loadLogPath } from './lib.mjs';
 import { createProofChecks } from './proof-checks.mjs';
@@ -39,7 +39,7 @@ const README = (rows, log = []) =>
 const PAGE = (ids, extra = '') => `<p class="jump"><a>需求（${ids.length} 張）</a></p>${ids.map((i) => `<span class="no">${i}</span>`).join('')}${extra}`;
 
 // 假資料：D-07 的圖 2026-12-06 提交，依據 #604 的定案留言在 2026-12-07
-const make = ({ readme, page, diagram = {}, tickets = {}, adrs = {}, folder = null, onDev = false, digests = null, unavailable = false } = {}) =>
+const make = ({ readme, page, diagram = {}, tickets = {}, adrs = {}, folder = null, ancestors = [], matchesDev = true, digests = { built: 'same', source: 'same' }, unavailable = false } = {}) =>
   createAtlasFreshCheck({
     deps: {
       readReadme: () => readme,
@@ -51,8 +51,11 @@ const make = ({ readme, page, diagram = {}, tickets = {}, adrs = {}, folder = nu
         return tickets[n] ?? null;
       },
       folderTime: () => folder,
-      onDev: () => onDev,
-      ...(digests ? { builtDigest: () => digests.built, sourceDigest: () => digests.source } : {}),
+      // ancestors：[提交, 它已經在哪個版本裡]
+      isAncestor: (_c, sha, ref) => ancestors.some(([a, b]) => a === sha && b === ref),
+      matchesDev: () => matchesDev,
+      builtDigest: () => digests.built,
+      sourceDigest: () => digests.source,
     },
   }).s202;
 
@@ -150,41 +153,50 @@ test('S2-02：頁面寫的張數不等於目錄的列數，被擋下；沒有寫
 });
 
 // ---------- #1688：發佈的對象是知識庫，只管這個對話自己提交、已經併入 dev 的圖冊改動 ----------
-const commitActivity = (dir, ts) => appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', stopEv()), kind: 'atlas-commit', sha: 'a'.repeat(40), ms: T(ts), ts });
+const MINE = 'a'.repeat(40);
+const commitActivity = (dir, ts) => appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', stopEv()), kind: 'atlas-commit', sha: MINE, ms: T(ts), ts });
+const publishActivity = (dir, dev) => appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', stopEv()), kind: 'atlas-publish', dev });
 const oneRow = { readme: README([ROW('D-01', '#1')]), page: PAGE(['D-01']) };
 
-test('#1688 自己提交的圖冊改動併入 dev 之後沒有發佈知識庫，結束回合被擋下，訊息要求先問使用者；發佈知識庫之後放行', async () => {
+test('#1688 自己提交的圖冊改動併入 dev 之後沒有發佈知識庫，結束回合被擋下，訊息要求先問使用者；發佈含這個提交的知識庫之後放行', async () => {
   const { dir, env } = setup();
   commitActivity(dir, '2026-12-08T05:00:00.000Z');
-  const check = () => make({ ...oneRow, onDev: true });
+  const check = () => make({ ...oneRow, ancestors: [[MINE, 'origin/dev'], [MINE, 'new-dev']] });
   const blocked = await runCheck(check(), stopEv(), mapLog, { env });
   assert.equal(blocked.reason, 'not-published-after-commit');
   assert.match(blocked.message, /docs\/km\/README\.md/);
   assert.match(blocked.message, /先問使用者/);
-  activity(dir, 'atlas-publish', '2026-12-08T06:00:00.000Z');
+  publishActivity(dir, 'old-dev');
+  assert.equal((await runCheck(check(), stopEv(), mapLog, { env })).reason, 'not-published-after-commit', '提交之後發佈過，但那一版不含這個提交');
+  publishActivity(dir, 'new-dev');
   assert.equal((await runCheck(check(), stopEv(), mapLog, { env })).action, 'allow');
 });
 
 test('#1688 誤擋：圖冊有新提交，但不是這個對話提交的，結束回合放行', async () => {
   const { dir, env } = setup();
   activity(dir, 'user-reply', '2026-12-08T00:00:00.000Z');
-  const r = await runCheck(make({ ...oneRow, folder: T('2026-12-08T05:00:00Z'), onDev: true }), stopEv(), mapLog, { env });
+  const r = await runCheck(make({ ...oneRow, folder: T('2026-12-08T05:00:00Z') }), stopEv(), mapLog, { env });
   assert.equal(r.action, 'allow');
 });
 
-test('#1688 自己提交的圖冊改動還沒併入 dev 時放行；這個對話合併過 PR 之後才擋', async () => {
+test('#1688 誤擋：自己提交的圖冊改動還沒併入 dev 時放行，下過合併指令（自動合併還在等檢查，或合併的是別的 PR）也一樣', async () => {
   const { dir, env } = setup();
   commitActivity(dir, '2026-12-08T05:00:00.000Z');
-  assert.equal((await runCheck(make(oneRow), stopEv(), mapLog, { env })).action, 'allow');
   activity(dir, 'pr-merge', '2026-12-08T05:30:00.000Z');
-  assert.equal((await runCheck(make(oneRow), stopEv(), mapLog, { env })).reason, 'not-published-after-commit');
+  assert.equal((await runCheck(make(oneRow), stopEv(), mapLog, { env })).action, 'allow');
 });
 
-test('#1688 judgePublish：發佈早於最後一次併入的提交仍要擋，沒有提交時不查', () => {
+test('#1688 judgePublish：只擋已併入而且沒發佈的提交', () => {
   assert.equal(judgePublish({}), null);
-  assert.equal(judgePublish({ commits: [{ ms: 200, landed: false }] }), null);
-  assert.equal(judgePublish({ commits: [{ ms: 200, landed: true }], publishMs: 100 }).reason, 'not-published-after-commit');
-  assert.equal(judgePublish({ commits: [{ ms: 200, landed: true }], publishMs: 200 }), null);
+  assert.equal(judgePublish({ commits: [{ ms: 1, landed: false, published: false }, { ms: 2, landed: true, published: true }] }), null);
+  assert.equal(judgePublish({ commits: [{ ms: 1, landed: true, published: false }, { ms: 2, landed: true, published: true }] }).reason, 'not-published-after-commit');
+});
+
+test('#1688 要發佈的知識庫用的圖冊和 dev 不同（有還沒併入的改動，或落後 dev），被擋下', async () => {
+  const { env } = setup();
+  const r = await runCheck(make({ ...oneRow, matchesDev: false }), publishEv(), mapBlock, { env });
+  assert.equal(r.action, 'block');
+  assert.equal(r.reason, 'atlas-not-on-dev');
 });
 
 test('#1688 要發佈的知識庫不是用目前的圖冊建的，被擋下；用目前的圖冊重建之後放行', async () => {
@@ -267,13 +279,13 @@ test('結束回合的檢查清單有 S2-02，輸出工具表的發佈頁面帶 S
 });
 
 test('活動紀錄：發佈知識庫記 atlas-publish，發佈別的頁面不記', () => {
-  assert.deepEqual(extractProofActivities(publishEv(), REAL_MAP, REPO), [{ kind: 'atlas-publish' }]);
+  assert.deepEqual(extractProofActivities(publishEv(), REAL_MAP, REPO).map((a) => a.kind), ['atlas-publish']);
   const other = { ...publishEv(), tool_input: { files: [{ as: 'index.html', path: '/tmp/some-other-page.html' }] } };
   assert.deepEqual(extractProofActivities(other, REAL_MAP, REPO), []);
 });
 
 test('#1688 活動紀錄：自己提交圖冊改動記 atlas-commit；改別的檔、合併進來的圖冊改動、執行之前都不記', () => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1688-'));
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1688-')));
   const git = (...a) => {
     const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
@@ -296,11 +308,49 @@ test('#1688 活動紀錄：自己提交圖冊改動記 atlas-commit；改別的�
   assert.deepEqual(after(`git -C ${repo} commit -m x`, 'PreToolUse'), []);
   git('checkout', '-q', '-b', 'mine');
   commit('a.txt', '我的');
+  // 別人在自己的工作資料夾提交，這裡只合併進來
+  const other = `${repo}-other`;
+  git('worktree', 'add', '-q', other, 'dev');
+  fs.writeFileSync(path.join(other, 'docs/design-atlas/README.md'), '別人改的');
+  git('-C', other, 'commit', '-q', '-am', '別人改的');
+  git('merge', '-q', '--no-edit', 'dev');
+  assert.equal(git('log', '-1', '--format=%s', 'dev'), '別人改的');
+  assert.deepEqual(after(`git -C ${repo} commit --no-edit`), []);
+});
+
+test('#1688 活動紀錄：提交之後在同一個指令合併，仍記到自己的提交；發佈知識庫時記下建置它的工作資料夾的 origin/dev，只補送一張圖不記', () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1688-')));
+  const git = (...a) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const write = (file, text) => (fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }), fs.writeFileSync(path.join(repo, file), text));
+  git('init', '-q', '-b', 'dev');
+  write('.gitignore', 'dist\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'base');
+  git('checkout', '-q', '-b', 'mine');
+  write('docs/design-atlas/README.md', '自己改的');
+  git('add', '.');
+  git('commit', '-q', '-m', 'mine');
+  const mine = git('rev-parse', 'HEAD');
   git('checkout', '-q', 'dev');
-  commit('docs/design-atlas/README.md', '別人改的');
+  write('b.txt', 'b');
+  git('add', '.');
+  git('commit', '-q', '-m', 'other');
   git('checkout', '-q', 'mine');
   git('merge', '-q', '--no-edit', 'dev');
-  assert.deepEqual(after(`git -C ${repo} commit --no-edit`), []);
+  git('update-ref', 'refs/remotes/origin/dev', 'dev');
+  const ev = (tool_name, tool_input) => ({ session_id: SID, hook_event_name: 'PostToolUse', tool_name, tool_input, cwd: repo });
+  // reflog 由新到舊：合併、切換分支、別的分支的提交……count 給 2 才會讀到前一個分支的提交
+  assert.ok(atlasCommitsAt(repo, 2).some((c) => c.sha === mine));
+  const publish = (...files) => extractProofActivities(ev('mcp__claude-artifacts__publish_files', { files: files.map((f) => ({ as: path.basename(f), path: path.join(repo, 'docs/km/dist', f) })) }), REAL_MAP, repo);
+  write('docs/km/dist/index.html', '<html></html>');
+  write('docs/km/dist/img/d-01.png', 'png');
+  assert.deepEqual(publish('index.html', 'img/d-01.png'), [{ kind: 'atlas-publish', dev: git('rev-parse', 'dev') }]);
+  assert.deepEqual(publish(''), [{ kind: 'atlas-publish', dev: git('rev-parse', 'dev') }]);
+  assert.deepEqual(publish('img/d-01.png'), []);
 });
 
 // ---------- 解析 ----------

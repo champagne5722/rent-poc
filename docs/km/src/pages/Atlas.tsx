@@ -1,12 +1,9 @@
 // 設計圖冊頁：定案的圖照編號列出，加上全貌圖、圖和想法不同時怎麼辦，以及全部的更新紀錄。
 // 每張圖的內容在它所在的設計頁，這裡只連過去。內容都由 scripts/sync.mjs 從 docs/design-atlas 讀取。
-import { designOf, diagrams, nextSteps, overview, updates } from "@/data"
+import { atlasRule, cats, designOf, diagrams, nextSteps, overview, updates } from "@/data"
 import { Reader } from "@/kit"
 
-const CATS = [
-  { id: "req", name: "需求", about: "產品要做什麼" },
-  { id: "flow", name: "工作流程", about: "主控怎麼工作，怎麼向你證明" },
-].map((c) => ({ ...c, items: diagrams.filter((d) => d.cat === c.name) }))
+const CATS = cats.map((c) => ({ ...c, items: diagrams.filter((d) => d.cat === c.name) }))
 
 export function AtlasPage({ focus }: { focus?: string }) {
   return (
@@ -17,9 +14,9 @@ export function AtlasPage({ focus }: { focus?: string }) {
       <p>先看全貌圖找到主題，再從目錄點進那張圖；圖的說明與依據在它所在的設計。</p>
 
       <h2 id="summary">重點</h2>
-      <p>目前有 {diagrams.length} 張定案的圖，分成兩類。</p>
-      <ul>{CATS.map((c) => <li key={c.id}><b>{c.name}（{c.items.length} 張）：</b>{c.about}。</li>)}</ul>
-      <p>設計有更新時，同一個編號的圖直接換成新版，不另外留舊圖。草案不放這裡。</p>
+      <p>目前有 {diagrams.length} 張定案的圖，分成 {CATS.length} 類。</p>
+      <ul>{CATS.map((c) => <li key={c.id}><b>{c.name}（{c.items.length} 張）：</b>{c.about}</li>)}</ul>
+      <p>{atlasRule}</p>
       <div className="card">
         <div className="card-head">全貌：每一類、每個主題各有哪些圖</div>
         <div className="card-body overflow-x-auto [&_.dg]:min-w-[560px]!" dangerouslySetInnerHTML={{ __html: overview }} />
@@ -29,7 +26,7 @@ export function AtlasPage({ focus }: { focus?: string }) {
       <p>照編號排，點標題打開那張圖。</p>
       {CATS.map((c) => (
         <section key={c.id}>
-          <h3 id={c.id}>{c.name}：{c.about}</h3>
+          <h3 id={c.id}>{c.name}</h3>
           <div className="dt-frame"><table className="table">
             <thead><tr><th>編號</th><th>圖</th><th className="hidden sm:table-cell">所在的設計</th><th>定案日</th></tr></thead>
             <tbody>{c.items.map((d) => {

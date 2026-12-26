@@ -75,6 +75,9 @@ const make = ({ comments = {}, fresh = {}, atlas = ATLAS_TEXT, withMany = false,
 const total = (calls) => calls.single.length + calls.many.reduce((a, b) => a + b.length, 0);
 
 // ---------- 範圍：只查相關的列 ----------
+// 發佈知識庫之前另查的兩件事（#1688）：成品是用目前的圖冊建的、圖冊和 dev 一致。這裡都通過
+const PUBLISHABLE = { matchesDev: () => true, builtDigest: () => 'same', sourceDigest: () => 'same' };
+
 test('#1346：這個對話沒有關票、沒有送定案留言時，不呼叫 gh，原因代號照常記錄為 all-rows-ok', async () => {
   const { dir, env } = setup();
   activity(dir, 'worker-done');
@@ -177,7 +180,7 @@ test('#1346：圖冊資料夾的提交比對話開始更早時，不因為資料
   assert.equal(total(calls), 0);
 });
 
-test('#1346：這個對話發佈過圖冊頁面（atlas-publish）時，查全部的列', async () => {
+test('#1346：這個對話發佈過知識庫（atlas-publish）時，查全部的列', async () => {
   const { dir, env } = setup();
   activity(dir, 'atlas-publish');
   const { s106, calls } = make({ withMany: true, comments: { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: NO_ANSWER } });
@@ -239,7 +242,7 @@ test('#1346：提交圖冊目錄（S1-10）仍查全部的列，用一次批次�
   assert.equal(calls.single.length, 0);
 });
 
-test('#1346：發佈圖冊頁面之前（S1-09）查這個對話送過定案留言的每張票，用一次批次查詢', async () => {
+test('#1346：發佈知識庫之前（S1-09）查這個對話送過定案留言的每張票，用一次批次查詢', async () => {
   const { dir, env } = setup();
   activity(dir, 'decision-comment', { issue: 101 });
   activity(dir, 'decision-comment', { issue: 102 });
@@ -256,14 +259,14 @@ test('#1346：發佈圖冊頁面之前（S1-09）查這個對話送過定案留�
   assert.equal(calls.single.length, 0);
 });
 
-test('#1346：發佈圖冊頁面之前（S2-02）仍查全部的列的依據，用一次批次查詢', async () => {
+test('#1346：發佈知識庫之前（S2-02）仍查全部的列的依據，用一次批次查詢', async () => {
   const { env } = setup();
   const calls = { single: [], many: [] };
   const comments = { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: ANSWER_ATLAS };
   const check = createAtlasFreshCheck({
     fetchComments: (n) => (calls.single.push(n), comments[n]),
     fetchManyComments: async (ns) => (calls.many.push([...ns]), new Map(ns.map((n) => [n, comments[n]]))),
-    deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null },
+    deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null, ...PUBLISHABLE },
   }).s202;
   const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/km/dist/index.html') }] }, cwd: path.resolve(here, '../../..') };
   const r = await runCheck(check, event, mapFresh, { env });
@@ -340,7 +343,7 @@ test('第 3 輪必改 3（第 4 輪加強）：#101 答「畫，放圖冊」但�
     const { dir, env } = setup();
     activity(dir, 'issue-close', { issue: 101 });
     activity(dir, 'decision-comment', { issue: 102 });
-    const s106 = createProofChecks({ readRegistry: () => REGISTRY, fetchComments: single, ...(withMany ? { fetchManyComments: many } : {}), readAtlas: () => atlas, fresh: { readReadme: () => atlas, readPage: () => PAGE(['D-02']), diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
+    const s106 = createProofChecks({ readRegistry: () => REGISTRY, fetchComments: single, ...(withMany ? { fetchManyComments: many } : {}), readAtlas: () => atlas, fresh: { readReadme: () => atlas, readPage: () => PAGE(['D-02']), diagramTime: () => null, adrTime: () => null, folderTime: () => null, ...PUBLISHABLE } }).s106;
     const r = await runCheck(s106, stopEv(), mapBlock, { env });
     assert.equal(r.action, 'block', `withMany=${withMany}：結束回合`);
     assert.equal(r.reason, 'not-in-atlas', `withMany=${withMany}：結束回合`);
@@ -367,7 +370,7 @@ test('第 3 輪必改 4：同一次發佈，S1-02、S2-02、S1-09 合計每張�
   const repo = path.resolve(here, '../../..');
   const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/km/dist/index.html') }] }, cwd: repo };
   const s102 = createDiagramSourceCheck({ store, readAtlas: () => ATLAS_TEXT, ticketExists: () => true });
-  const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null } }).s202;
+  const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null, ...PUBLISHABLE } }).s202;
   const s109 = createAtlasPublishCheck({ store, readAtlas: () => ATLAS_TEXT });
   const map = { ...mapFresh, atlasLegacy: { ids: [] } };
   const r1 = await runCheck(s102, event, map, { env });
@@ -386,7 +389,7 @@ test('第 3 輪建議：關票時 createAtlasChecks 與 createProofChecks 共用
   const store = createCommentStore({ fetchComments: (n) => (seen.push(n), NO_ANSWER) });
   const closeEv = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 104 -R champagne5722/rent-poc' }, cwd: '/repo' };
   const checks = createAtlasChecks({ store, readAtlas: () => ATLAS_TEXT });
-  const s106 = createProofChecks({ store, readRegistry: () => REGISTRY, readAtlas: () => ATLAS_TEXT, fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
+  const s106 = createProofChecks({ store, readRegistry: () => REGISTRY, readAtlas: () => ATLAS_TEXT, fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null, ...PUBLISHABLE } }).s106;
   await runCheck(checks.s108, closeEv, mapBlock, { env });
   await runCheck(checks.s109, closeEv, mapBlock, { env });
   await runCheck(s106, closeEv, mapBlock, { env });
@@ -481,7 +484,7 @@ test('第 4 輪必改 1(b)：發佈時批次第一次失敗：S1-02 放行（not
   const repo = path.resolve(here, '../../..');
   const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/km/dist/index.html') }] }, cwd: repo };
   const s102 = createDiagramSourceCheck({ store, readAtlas: () => ATLAS_TEXT, ticketExists: () => true });
-  const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null } }).s202;
+  const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null, ...PUBLISHABLE } }).s202;
   const r1 = await runCheck(s102, event, mapBlock, { env });
   assert.equal(r1.action, 'note');
   assert.equal(r1.reason, 'github-unavailable');
@@ -536,7 +539,7 @@ test('#1346：runCheck 在查詢卡住時放行並留 github-unavailable，整�
     readRegistry: () => REGISTRY,
     fetchComments: (n) => JSON.parse(ghText(['issue', 'view', String(n)], { env: ghEnv, timeoutMs: 20000 })),
     readAtlas: () => ATLAS_TEXT,
-    fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null },
+    fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null, ...PUBLISHABLE },
   }).s106;
   const t0 = Date.now();
   const r = await withGithubBudget(700, () => runCheck(check, stopEv(), mapBlock, { env }));
@@ -611,7 +614,7 @@ if (args[0] === 'api' && args[1] === 'graphql') {
   return { r, calls, tickets: calls.flatMap((l) => l.split(',')), decided };
 }
 
-test('第 4 輪建議：tool-gate 真的啟動：發佈圖冊頁面時 S1-02、S2-02、S1-09 共用快取，同一張票只查一次，三道都有跑', () => {
+test('第 4 輪建議：tool-gate 真的啟動：發佈知識庫時 S1-02、S2-02、S1-09 共用快取，同一張票只查一次，三道都有跑', () => {
   // 用暫存的 git repo 放一份最小的圖冊（兩列、依據 #585 #587 與 #586、頁面張數一致），不受這個 repo 目前的圖冊狀態影響
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-atlas-'));
   fs.mkdirSync(path.join(repo, 'docs/design-atlas'), { recursive: true });
@@ -682,7 +685,7 @@ esac
   const oldPath = process.env.PATH;
   process.env.PATH = `${dir}:${oldPath}`;
   try {
-    const s106 = createProofChecks({ readRegistry: () => REGISTRY, readAtlas: () => ATLAS_TEXT, fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
+    const s106 = createProofChecks({ readRegistry: () => REGISTRY, readAtlas: () => ATLAS_TEXT, fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null, ...PUBLISHABLE } }).s106;
     const t0 = Date.now();
     const r = await withGithubBudget(GITHUB_BUDGET_STOP_MS, () => runCheck(s106, { ...stopEv(), cwd: path.resolve(here, '../../..') }, mapBlock, { env }));
     const took = Date.now() - t0;

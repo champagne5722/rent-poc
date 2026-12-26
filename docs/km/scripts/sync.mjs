@@ -1,11 +1,11 @@
 // 建置前執行：從設計圖冊（docs/design-atlas）產生知識庫要用的資料，知識庫自己不存圖的副本。圖冊只在知識庫看（#1688），所以圖冊的內容要全部帶過來。
 // 產出（都不進版本控管）：
-// - src/generated/atlas.json：目錄的每張圖、頁面的主題標題、全貌圖、「下一步」、全部的更新紀錄，以及 docs/adr 的決策紀錄清單
+// - src/generated/atlas.json：目錄的每張圖、頁面的主題標題、分類說明、全貌圖、「下一步」、全部的更新紀錄，以及 docs/adr 的決策紀錄清單
 // - src/generated/links.json：成品網址（從 links.local.json 複製；沒有就是空的）
 // - public/img/d-xx.png：圖冊的匯出檔
 // - public/atlas-source.json：這次用的圖冊的摘要值，發佈前的檢查（S2-02）用它確認知識庫不是用舊的圖冊建的
 // - src/generated/long-report.css：共用 skill html-effectiveness 的長報告樣式（知識庫的介面與長報告同一套）
-// 檢查：全貌圖、「下一步」與更新紀錄都讀得到；目錄的每張圖都要出現在圖冊頁面、有匯出檔；圖冊的每個主題、每份報告、每張待畫的圖都要歸到 src/designs.json 的一個設計；
+// 檢查：分類說明、全貌圖（每張圖都在）、「下一步」與更新紀錄都讀得到；目錄的每張圖都要出現在圖冊頁面、有匯出檔；圖冊的每個主題、每份報告、每張待畫的圖都要歸到 src/designs.json 的一個設計；
 // 帶入網址時，報告清單的每個標題都要查得到網址。少一個就失敗。
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -60,6 +60,10 @@ for (const m of page.matchAll(/<h([23]) id="([^"]+)"([^>]*)>([^<]+)<\/h\1>(?:\s*
 const pagePart = (id) => page.split(new RegExp(`<h2 id="${id}"[^>]*>[^<]*</h2>`))[1]?.split("<h2 ")[0] ?? ""
 const plain = (html) => html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").trim()
 
+// 圖冊的分類說明與換圖的規則：頁面「重點」段的清單與清單後的那一段。
+const cats = [...pagePart("summary").matchAll(/<li><b><a href="#([^"]+)">([^（<]+)（\d+ 張）<\/a>：<\/b>([\s\S]*?)<\/li>/g)].map((m) => ({ id: m[1], name: plain(m[2]), about: plain(m[3]) }))
+const rule = plain(pagePart("summary").match(/<\/ul>\s*<p>([\s\S]*?)<\/p>/)?.[1] ?? "")
+
 // 全貌圖：頁面「重點」段的那一張 SVG。
 const overview = pagePart("summary").match(/<svg class="dg"[\s\S]*?<\/svg>/)?.[0] ?? ""
 
@@ -82,10 +86,13 @@ const adrs = readdirSync(adrDir).filter((f) => /^\d{4}-.*\.md$/.test(f)).map((fi
 
 const errors = []
 if (!overview) errors.push("圖冊頁面 index.html 的「重點」讀不到全貌圖")
+if (!rule) errors.push("圖冊頁面 index.html 的「重點」讀不到換圖的規則")
+for (const c of new Set(diagrams.map((d) => d.cat))) if (!cats.some((x) => x.name === c)) errors.push(`圖冊頁面 index.html 的「重點」讀不到分類「${c}」的說明`)
 if (next.length === 0) errors.push("圖冊頁面 index.html 讀不到「下一步」的項目")
 if (updates.length === 0 || updates.length !== (logList.match(/<li[ >]/g) ?? []).length) errors.push("圖冊頁面 index.html 的更新紀錄有讀不到的項目")
 for (const d of diagrams) {
   d.topic = topicOf[d.id]
+  if (overview && !new RegExp(`${d.id}(?!\\d)`).test(overview)) errors.push(`${d.id} 不在全貌圖`)
   if (!page.includes(`id="${d.id.toLowerCase()}"`)) errors.push(`${d.id} 不在圖冊頁面 index.html`)
   if (!existsSync(join(km, "..", "..", `${d.src}.png`))) errors.push(`${d.id} 找不到匯出檔 ${d.src}.png`)
 }
@@ -108,6 +115,6 @@ mkdirSync(join(km, "public", "img"), { recursive: true })
 for (const d of diagrams) copyFileSync(join(km, "..", "..", `${d.src}.png`), join(km, "public", "img", `${d.id.toLowerCase()}.png`))
 writeFileSync(join(km, "public", DIGEST_FILE), JSON.stringify({ digest: atlasDigest(atlasDir) }))
 copyFileSync(join(skillDir, "templates", "long-report.css"), join(km, "src", "generated", "long-report.css"))
-writeFileSync(join(km, "src", "generated", "atlas.json"), JSON.stringify({ diagrams, topics, overview, next, updates, adrs }, null, 1))
+writeFileSync(join(km, "src", "generated", "atlas.json"), JSON.stringify({ diagrams, topics, cats, rule, overview, next, updates, adrs }, null, 1))
 writeFileSync(join(km, "src", "generated", "links.json"), links ? JSON.stringify(links) : "{}")
 console.log(`知識庫：${diagrams.length} 張圖、${topics.length} 個主題、${updates.length} 筆更新、${adrs.length} 份決策紀錄，成品網址${links ? "已帶入" : "沒有帶入（只供本機預覽）"}`)
