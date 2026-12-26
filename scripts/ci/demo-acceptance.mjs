@@ -13,7 +13,7 @@ import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
-import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openSwitchPage, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadOfficialExpected, visitPage } from './demo-acceptance-design-system.mjs';
 import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
 import { homeContentFlow, landingCheckName, landingOutcome, loadLandingPaths, settledPath } from './demo-acceptance-landing.mjs';
 import { acceptanceOutcome, authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, failureReason, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow, unverifiedItems } from './demo-acceptance-core.mjs';
@@ -208,27 +208,19 @@ await check('下載已簽 PDF', async () => {
   throw new Error(tried.length > 0 ? `已簽 PDF 的下載回應 ${tried.join('、')}，內容不是 PDF` : '三個帳號的案件裡都找不到已簽 PDF 的下載連結');
 }, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
 
-// #1132：設計系統展示站。平台營運者 admin@example.com 登入後只看展示站：不帶參數開設計變數，按頁首的「ReUI 預設」，逐頁開 16 頁，最後切回「Linear 尺寸」。
-// 除了切換尺寸不按任何會寫入的動作（品牌色不儲存）。不存截圖、不上傳成品；每頁量到的值（頁首高、標題、內文、按鈕高、文字色）和 theme-reui.css 比對，寫進摘要那一列。
+// #1132、#1516：設計系統展示站。平台營運者 admin@example.com 登入後逐頁開清單 PAGES 的每一頁，只看不按。
+// 不存截圖、不上傳成品；每頁量到的值（頁首高、標題、內文、按鈕高、文字色）和 theme-official.css 比對，寫進摘要那一列。
 // 排在點點簽等長時間項目之前。
-const DS_EXPECTED = loadExpected();
-const DS_OFFICIAL_EXPECTED = loadOfficialExpected();
+const DS_EXPECTED = loadOfficialExpected();
 const DS_LOGIN = '設計系統展示站：平台營運者登入';
-const DS_SWITCH = `設計系統展示站：切到「ReUI 預設」`;
 await check(DS_LOGIN, () => login('operator'), [FIRST_LAYER]);
 // 平台營運者的落點是簡單落點頁：頁面上要有目前身分與登出。登入後還沒離開那一頁，所以在這裡立刻看
 await landingCheck('operator', [DS_LOGIN], async () => {
   await homeContentFlow(sessions.operator.page);
 });
-await check(DS_SWITCH, async () => {
-  const { page } = sessions.operator;
-  await openSwitchPage(page);
-  await switchTheme(page, 'reui');
-}, [DS_LOGIN]);
 for (const spec of DESIGN_SYSTEM_PAGES) {
-  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: spec.official || spec.standalone ? DS_OFFICIAL_EXPECTED : DS_EXPECTED }), [DS_SWITCH]);
+  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: DS_EXPECTED }), [DS_LOGIN]);
 }
-await check('設計系統展示站：切回「Linear 尺寸」', () => switchBackToLinear(sessions.operator.page), [DS_SWITCH]);
 
 // #1026：示範站必須連到點點簽沙盒。找一份簽署中的合約，取得簽署連結（任務真的建在沙盒），再重寄簽署通知。
 // 三個帳號各試一遍，因為簽署中的合約分屬不同組織。「簽完到合約生效」不在這裡：見 docs/deployment.md 的「部署後驗收」。

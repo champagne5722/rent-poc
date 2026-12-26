@@ -4,10 +4,6 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CoOwnerConsentReviewPanel, { confirmText, reviewFields } from '@/components/CoOwnerConsentReviewPanel';
 import DeskQueue from '@/components/DeskQueue';
-import DemoInfo from '@/components/design-system-settings/DemoInfo';
-import DemoList from '@/components/design-system-settings/DemoList';
-import DemoSingle from '@/components/design-system-settings/DemoSingle';
-import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
 import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
@@ -27,15 +23,13 @@ import { emptyContact as proxyEmptyContact, type ScreenState as ProxyScreenState
 import type { ScreenState as PaperScreenState } from '@/components/paper-confirm/screen-types';
 import type { PageLoad } from '@/components/sublease-consent-link/api';
 import ConsentLinkScreen from '@/components/sublease-consent-link/ConsentLinkScreen';
+import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
 import InfoSkeleton from '@/components/reui/templates/InfoSkeleton';
-import InfoTemplate from '@/components/reui/templates/InfoTemplate';
 import ListSkeleton from '@/components/reui/templates/ListSkeleton';
 import ListTemplate from '@/components/reui/templates/ListTemplate';
 import SingleTemplate from '@/components/reui/templates/SingleTemplate';
-import { SidebarProvider } from '@/components/reui/ui/sidebar';
-import { CATALOG } from '@/lib/design-system/catalog';
-import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/demo-views';
 import { demoListComposition } from '@/lib/design-system/demo-list';
+import { demoShellView } from '@/lib/design-system/demo-shell';
 import { CREATE_CASE_ASSETS, CREATE_CASE_SITUATIONS, createCaseStart, createCaseView } from '@/lib/design-system/prototype-case-create';
 import { NEW_CASE_ID, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype-cases';
 import { PROPERTY_TYPES } from '@/lib/types';
@@ -51,7 +45,6 @@ import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailT
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
-import { componentView } from '@/lib/design-system/showcase-view';
 import { DECISION_DONE_TEXT, endDoneText, postDecision, postEnd, recheckText, validateEndFormValues, validateReviewForm, type ReviewFormValues } from '@/lib/co-owner-consent/desk-view';
 import { CHECK_FAILED_MESSAGES, END_REASONS, RECHECK_MESSAGES, REJECT_REASONS } from '@/lib/co-owner-consent/review';
 import { NAV_LABEL } from '@/lib/nav/labels';
@@ -282,34 +275,26 @@ function consentRenders(): CopyRender[] {
 const noop = () => undefined;
 
 function tokensRenders(): CopyRender[] {
-  const out: CopyRender[] = [];
-  for (const theme of ['linear', 'reui'] as const) {
-    const vars = loadThemeVars(theme);
-    const base: DesignSystemViewInput = { vars, defaultBrand: defaultBrandOf(vars), saved: null, surfaces: brandSurfacesOf(vars), theme };
-    const state = (input: DesignSystemViewInput, over: Partial<DesignSystemViewState> = {}): DesignSystemViewState => {
-      const effective = input.saved ?? input.defaultBrand;
-      return { input: effective, lastValid: effective, busy: false, ...over };
-    };
-    const view = (name: string, input: DesignSystemViewInput, over: Partial<DesignSystemViewState> = {}) => {
-      const v = designSystemView(input, state(input, over), { onInput: noop, onSave: noop, onReset: noop });
-      out.push({ name: `代號（${theme}）${name}`, html: html(createElement(SingleTemplate, { ...v, theme })), userData: [] });
-    };
-    view('預設', base);
-    view('已存的品牌色', { ...base, saved: '#7a1f1f' });
-    view('色碼格式不對', base, { input: 'xyz' });
-    view('對比不足', base, { input: '#ffffcc', lastValid: '#ffffcc' });
-    view('存檔被拒', base, { serverError: '沒有存成功，請再試一次' });
-    view('已儲存', base, { notice: 'saved' });
-    view('已還原', base, { notice: 'reset' });
-    view('處理中', base, { busy: true });
-    out.push({ name: `代號（${theme}）完整頁面`, html: html(createElement(DesignSystemSettings, { ...base })), userData: [] });
-  }
-  out.push({ name: '代號 不是平台營運者', html: html(createElement(DesignSystemSettings, { kind: 'forbidden' })), userData: [] });
-  return out;
+  const vars = loadThemeVars();
+  const base: DesignSystemViewInput = { vars, defaultBrand: defaultBrandOf(vars), saved: null, surfaces: brandSurfacesOf(vars) };
+  const view = (name: string, input: DesignSystemViewInput = base, over: Partial<DesignSystemViewState> = {}): CopyRender => {
+    const effective = input.saved ?? input.defaultBrand;
+    const v = designSystemView(input, { input: effective, lastValid: effective, busy: false, ...over }, { onInput: noop, onSave: noop, onReset: noop });
+    return { name: `品牌色（${name}）`, html: html(createElement(SingleTemplate, v)), userData: [] };
+  };
+  return [
+    view('預設'),
+    view('已存的品牌色', { ...base, saved: '#7a1f1f' }),
+    view('色碼格式不對', base, { input: 'xyz' }),
+    view('對比不足', base, { input: '#ffffcc', lastValid: '#ffffcc' }),
+    view('存檔被拒', base, { serverError: '沒有存成功，請再試一次' }),
+    view('已儲存', base, { notice: 'saved' }),
+    view('已還原', base, { notice: 'reset' }),
+    view('處理中', base, { busy: true }),
+    { name: '品牌色 完整頁面', html: html(createElement(DesignSystemSettings, base)), userData: [] },
+    { name: '品牌色 不是平台營運者', html: html(createElement(DesignSystemSettings, { kind: 'forbidden' })), userData: [] },
+  ];
 }
-
-/** 外框示範的側欄元件要讀側欄狀態，頁面上由 AppShell 的 SidebarProvider 提供，這裡自己包一層。 */
-const inShell = (element: ReactElement) => html(createElement(SidebarProvider, null, element));
 
 const SHOWCASE_RENDERERS: Record<string, () => CopyRender[]> = {
   '/settings/design-system': () => [
@@ -317,51 +302,20 @@ const SHOWCASE_RENDERERS: Record<string, () => CopyRender[]> = {
     { name: '總覽 不是平台營運者', html: html(createElement(DesignSystemOverview, { forbidden: true })), userData: [] },
   ],
   '/settings/design-system/tokens': tokensRenders,
-  '/settings/design-system/components/[id]': () => [
-    ...CATALOG.filter((e) => componentView(e.id)).map((e) => ({ name: `元件頁 ${e.id}`, html: html(createElement(DesignSystemComponent, { id: e.id })), userData: [] as string[] })),
-    { name: '元件頁（reui）button', html: html(createElement(DesignSystemComponent, { id: 'button', theme: 'reui' })), userData: [] },
-    { name: '元件頁 不是平台營運者', html: html(createElement(DesignSystemComponent, { id: 'button', forbidden: true })), userData: [] },
-    { name: '元件頁 找不到的代號', html: html(createElement(DesignSystemComponent, { id: 'no-such-component' })), userData: [] },
-  ],
-  '/settings/design-system/templates/single': () => [
-    { name: '單欄示範', html: html(createElement(DemoSingle, {})), userData: [] },
-    { name: '單欄示範 不是平台營運者', html: html(createElement(DemoSingle, { forbidden: true })), userData: [] },
-  ],
-  '/settings/design-system/templates/list': () => [
-    ...eachViewFirst(createElement(ListTemplate as never, demoListView() as never) as ReactElement).map((r) => ({ name: `列表示範（${r.view}）`, html: r.html, userData: [] as string[] })),
-    { name: '列表示範（reui）', html: html(createElement(DemoList, { theme: 'reui' })), userData: [] },
-    { name: '列表示範 不是平台營運者', html: html(createElement(DemoList, { forbidden: true })), userData: [] },
-    { name: '列表示範 載入中', html: html(createElement(ListSkeleton, { title: NAV_LABEL.designSystem })), userData: [] },
-  ],
-  '/settings/design-system/templates/info': () => {
-    const guided = (name: string, draft: typeof EMPTY_GUIDED, submitted: boolean): CopyRender => ({
-      name,
-      html: html(createElement(InfoTemplate, demoGuidedView(draft, submitted, { onChange: noop, onSubmit: noop }))),
-      userData: [],
-    });
-    return [
-      { name: '資訊頁示範（詳情）', html: html(createElement(DemoInfo, { mode: 'detail' })), userData: [] },
-      { name: '資訊頁示範（引導式建立）', html: html(createElement(DemoInfo, { mode: 'guided' })), userData: [] },
-      guided('資訊頁示範（引導式建立，送出後缺欄位）', EMPTY_GUIDED, true),
-      guided('資訊頁示範（引導式建立，填好）', { cycle: 'monthly', payDay: '5', start: '2027-01-01', note: '無' }, true),
-      { name: '資訊頁示範 不是平台營運者', html: html(createElement(DemoInfo, { mode: 'detail', forbidden: true })), userData: [] },
-      { name: '資訊頁示範 載入中', html: html(createElement(InfoSkeleton, { title: '資訊頁', list: { label: '列表', href: '/x' } })), userData: [] },
-    ];
-  },
 };
 
 const COMPOSITION_RENDERERS: Record<string, () => CopyRender[]> = {
   '/settings/design-system/compositions/shell': () => [
-    ...(['linear', 'reui'] as const).map((theme) => ({ name: `外框（${theme}）`, html: inShell(createElement(ShellComposition, { theme })), userData: [] as string[] })),
-    ...DEMO_STATES.map((state) => ({ name: `外框（${state}）`, html: inShell(createElement(ShellComposition, { theme: 'reui', state })), userData: [] as string[] })),
-    { name: '外框 不是平台營運者', html: inShell(createElement(ShellComposition, { forbidden: true })), userData: [] },
+    { name: '外框', html: html(createElement(ShellComposition, {})), userData: [] },
+    ...DEMO_STATES.map((state) => ({ name: `外框（${state}）`, html: html(createElement(ShellComposition, { state })), userData: [] as string[] })),
+    { name: '外框 不是平台營運者', html: html(createElement(ShellComposition, { forbidden: true })), userData: [] },
   ],
   // 每個情境輪流放到第一個；找不到結果與批次操作要操作後才出現，字由原始碼掃描涵蓋（registry.guard.test.ts）
   '/settings/design-system/compositions/list': () => {
     const { tables = [], ...rest } = demoListComposition({ params: {} });
     return [
-      ...tables.map((t) => ({ name: `資料列表（${t.label}）`, html: html(createElement(ListTemplate, { ...rest, tables: [t, ...tables.filter((o) => o !== t)], theme: 'reui' })), userData: [] as string[] })),
-      ...[{}, { select: 'multi' }, ...DEMO_STATES.map((state) => ({ state }))].map((params) => ({ name: `資料列表 ${JSON.stringify(params)}`, html: html(createElement(ListComposition, { params, theme: 'reui' })), userData: [] as string[] })),
+      ...tables.map((t) => ({ name: `資料列表（${t.label}）`, html: html(createElement(DashboardListTemplate, { ...rest, tables: [t, ...tables.filter((o) => o !== t)], shell: demoShellView().data })), userData: [] as string[] })),
+      ...[{}, ...DEMO_STATES.map((state) => ({ state }))].map((params) => ({ name: `資料列表 ${JSON.stringify(params)}`, html: html(createElement(ListComposition, { params })), userData: [] as string[] })),
       { name: '資料列表 不是平台營運者', html: html(createElement(ListComposition, { forbidden: true })), userData: [] },
     ];
   },
@@ -522,7 +476,7 @@ function detailRender(caseId: string, state?: string): CopyRender {
 
 /** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
 const COPY_SOURCES: Record<string, string[]> = {
-  // 應用組合的 ReUI 版用 shadcn/ui 官方範例的原始碼（#1222）：選單裡的字要打開才看得到，掃原始碼
+  // 應用組合用 shadcn/ui 官方範例的原始碼（#1222）：選單裡的字要打開才看得到，掃原始碼
   '/settings/design-system/compositions/shell': ['src/components/reui/blocks/sidebar-07/nav-user.tsx'],
   '/settings/design-system/compositions/list': [
     'src/components/reui/blocks/tasks/data-table.tsx',
@@ -558,7 +512,6 @@ const SIGNER_PAGE_TEXT_SOURCES: Record<string, string[]> = {
 const SHOWCASE_DATA = [
   'src/lib/design-system/catalog.ts',
   'src/lib/design-system/showcase-view.ts',
-  'src/lib/design-system/demo-views.ts',
   'src/lib/design-system/demo-shell.ts',
   'src/lib/design-system/demo-list.ts',
   'src/lib/design-system/prototype-cases.ts',
@@ -584,9 +537,6 @@ const SHOWCASE_DATA = [
   'src/components/reui/templates/DashboardDetailTemplate.tsx',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
-  'src/components/reui/showcase/specimens.tsx',
-  'src/components/reui/showcase/ShellPreview.tsx',
-  'src/components/reui/showcase/token-demos.tsx',
 ] as const;
 /** 畫面上的字來自這些檔，但它們是全站共用的，不掃禁用詞（狀態名稱與選單名稱的改動是各自的票）：寫在這裡的字有來源，檢查仍然套用在畫面上。 */
 // 案件詳情原型（#1353）的字取自正式系統：下一步（和正式頁同一份規則）、案件成員的關係名稱、頁籤、放棄案件與送簽的文字、文件項目的名稱與下一步、期限的依據

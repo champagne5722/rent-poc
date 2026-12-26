@@ -16,7 +16,6 @@ export default function DesignSystemOverview({ forbidden = false }: { forbidden?
       heading={OVERVIEW_HEADING}
       sidebar={sidebar}
       parent={home}
-      views={[]}
       tables={overviewTables()}
       notice={forbidden ? FORBIDDEN_NOTICE : undefined}
     />

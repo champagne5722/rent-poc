@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import InfoSkeleton from './InfoSkeleton';
-import InfoTemplate, { showsRecordPager, type InfoAside, type InfoTemplateProps } from './InfoTemplate';
+import InfoTemplate, { type InfoAside, type InfoTemplateProps } from './InfoTemplate';
 
 // 資訊頁版型的結構（#1131，#1128 的 G7、G8、G14、G17、G18 的伺服器端部分）。
 // 尺寸、右欄收起與從列表點進後的「第 n／共 m」由渲染後量測驗（e2e/flows/design-system-info.e2e.ts）。
@@ -56,11 +56,11 @@ describe('資訊頁版型的結構', () => {
     expect(html()).not.toContain('換一筆');
   });
 
-  it('內容欄由上而下：標題、屬於誰、進度、狀態文字、內容（G17）', () => {
-    const out = html({ progress: { done: 1, total: 3 } });
+  it('內容欄由上而下：標題、屬於誰、狀態文字、內容（G17）', () => {
+    const out = html();
     // 依序往後找：每一項都要在前一項之後出現
     let at = out.indexOf('data-slot="page-content"');
-    for (const text of ['<h1', '王家', '1/3', '核對同意書原檔並判定。', '>同意書資訊<', '>涵蓋的共有人<', '>判定<']) {
+    for (const text of ['<h1', '王家', '核對同意書原檔並判定。', '>同意書資訊<', '>涵蓋的共有人<', '>判定<']) {
       const next = out.indexOf(text, at);
       expect(next, text).toBeGreaterThan(at);
       at = next;
@@ -136,32 +136,20 @@ describe('資訊頁版型的結構', () => {
   });
 });
 
-// G7：右欄的型別只收屬性、清單、摘要，值只收文字。這是型別測試，由 tsc 檢查：
+// G7：右欄的型別只收屬性與摘要，值只收文字。這是型別測試，由 tsc 檢查：
 // 下面幾行少了 @ts-expect-error 或多了錯誤，npm run typecheck 都會失敗。
-describe('右欄的型別只收唯讀與導覽資料（G7）', () => {
+describe('右欄的型別只收唯讀資料（G7）', () => {
   it('錯的寫法過不了型別檢查', () => {
-    const ok: InfoAside = { facts: [{ label: '類型', value: '同意書' }], list: { title: '項目', items: [{ key: 'a', title: '甲', state: 'done' }] }, summary: [{ label: '下一步', value: '判定' }] };
+    const ok: InfoAside = { facts: [{ label: '類型', value: '同意書' }], summary: [{ label: '下一步', value: '判定' }] };
     // @ts-expect-error 右欄不收任意的畫面內容
     const node: InfoAside = { facts: [{ label: '原檔', value: createElement('input') }] };
     // @ts-expect-error 右欄沒有放欄位或按鈕的位置
     const field: InfoAside = { fields: [{ name: 'x' }] };
     // @ts-expect-error 右欄沒有動作
     const action: InfoAside = { action: { label: '送出' } };
-    // @ts-expect-error 標題、屬於誰、進度是版型的參數，不能塞進內容（G17）
+    // @ts-expect-error 標題、屬於誰是版型的參數，不能塞進內容（G17）
     const heading: InfoTemplateProps['sections'][number] = { kind: 'title', id: 't', title: '標題' };
     expect([ok, node, field, action, heading]).toHaveLength(5);
-  });
-
-  describe('多層的麵包屑（設計系統的版型示範頁，#1132）', () => {
-    const header = (out: string) => out.slice(out.indexOf('<header'), out.indexOf('</header>'));
-    const crumb = { label: '設計系統', href: '/settings/design-system', trail: [{ label: '版型', href: '/settings/design-system#single-templates' }] };
-    it('頁首依序是第一層、中間層、這一頁，前兩層是連結', () => {
-      const out = header(html({ breadcrumb: crumb, crumb: '資訊頁' }));
-      expect(out).toMatch(/href="\/settings\/design-system"[^>]*>設計系統<[\s\S]*href="\/settings\/design-system#single-templates"[^>]*>版型<[\s\S]*>資訊頁</);
-    });
-    it('頁面仍有唯一的 h1', () => {
-      expect(html({ breadcrumb: crumb, crumb: '資訊頁' }).match(/<h1/g)).toHaveLength(1);
-    });
   });
 
   it('頁首的主要動作是預設尺寸（28px，G9），和單欄、列表一樣', () => {
@@ -177,10 +165,5 @@ describe('右欄的型別只收唯讀與導覽資料（G7）', () => {
     expect(heading).toContain('text-base');
     expect(heading).toContain('font-semibold');
     expect(out).toContain('gap-(--section-gap)');
-  });
-
-  it('「第 n／共 m」只在詳情：引導式建立不顯示上一筆、下一筆', () => {
-    expect(showsRecordPager('detail')).toBe(true);
-    expect(showsRecordPager('guided')).toBe(false);
   });
 });

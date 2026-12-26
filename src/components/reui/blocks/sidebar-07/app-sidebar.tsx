@@ -3,10 +3,9 @@
 // 由官方工具裝進來的 sidebar-07（做法見 docs/agents/ui.md），結構與類別照原檔。
 // 和原檔不同：選單不寫死，用後台真實的選單（src/lib/nav 的 adminMenuFor）。
 //   沒有下一層的項目照原檔的 NavProjects 畫，一個群組一塊；有下一層的（設定）照原檔的 NavMain 畫。
-//   圖示和後台側欄同一組（ShellPreview 的 MENU_ICON_NAMES）。
+//   圖示和後台側欄同一組（shell-data.ts 的 MENU_ICON_NAMES）。
 import * as React from "react"
 
-import { MENU_ICON_NAMES } from "@/components/reui/showcase/ShellPreview"
 import {
   Sidebar,
   SidebarContent,
@@ -19,6 +18,7 @@ import { BellIcon, BriefcaseBusinessIcon, ClipboardCheckIcon, GalleryVerticalEnd
 import { NavMain } from "./nav-main"
 import { NavProjects } from "./nav-projects"
 import { NavUser, type AccountActions } from "./nav-user"
+import { MENU_ICON_NAMES } from "./shell-data"
 import { TeamSwitcher, type IdentitySwitcherData } from "./team-switcher"
 
 const ICONS = {

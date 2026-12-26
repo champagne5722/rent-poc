@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cellText, initialListState, queryOf, runQuery, titleOf } from '@/components/reui/templates/list-table';
+import { cellText, titleOf } from '@/components/reui/templates/list-table';
+import { rowsOf } from '@/components/reui/templates/list-table-test-rows';
 import { caseRow, CASE_ROWS } from './test-fixtures';
 import { CASE_LIST_HEADING, caseTables } from './tables';
 
@@ -65,7 +66,7 @@ describe('案件列表的表格資料', () => {
 
   it('搜尋物件、案件種類或當事人', () => {
     const all = caseTables(CASE_ROWS, href)[1];
-    const search = (text: string) => runQuery(all, { ...queryOf(initialListState([all]), all), search: text }).rows.map((r) => r.id);
+    const search = (text: string) => rowsOf(all, { search: text }).map((r) => r.id);
     expect(search('新北市')).toEqual(['C-ACTIVE']);
     expect(search('王出租')).toEqual(['C-MGMT']);
     expect(search('委託管理')).toEqual(['C-MGMT']);
@@ -73,7 +74,7 @@ describe('案件列表的表格資料', () => {
 
   it('篩選後沒有結果：每個檢視都寫「找不到」與下一步，和沒有資料的文字不同', () => {
     for (const table of caseTables(CASE_ROWS, href)) {
-      expect(runQuery(table, { ...queryOf(initialListState([table]), table), search: '不存在的關鍵字' }).rows).toEqual([]);
+      expect(rowsOf(table, { search: '不存在的關鍵字' })).toEqual([]);
       expect(table.noMatchText).toBe('找不到符合的案件。換個關鍵字，或清除篩選。');
       expect(table.noMatchText).not.toBe(table.emptyText);
     }
@@ -87,6 +88,6 @@ describe('案件列表的表格資料', () => {
     ];
     const all = caseTables(rows, href)[1];
     expect(all.sort).toEqual({ key: 'termEnd', direction: 'asc' });
-    expect(runQuery(all, queryOf(initialListState([all]), all)).rows.map((r) => r.id)).toEqual(['SOON', 'LATE', 'NONE']);
+    expect(rowsOf(all).map((r) => r.id)).toEqual(['SOON', 'LATE', 'NONE']);
   });
 });

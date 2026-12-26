@@ -8,12 +8,11 @@
 // 基準只能取自 CI 的候選圖（Linux 字型），不得在開發機產生。
 
 /** 主題對應的測試檔（e2e/flows 底下）。 */
-export const THEMES = { reui: 'design-system-reui.e2e.ts', linear: 'design-system-showcase.e2e.ts' };
+export const THEMES = { reui: 'design-system-reui.e2e.ts' };
 
-/** 每個主題要有基準的頁名。ReUI 版 17 頁，Linear 版 6 頁。 */
+/** 每個主題要有基準的頁名。reui 是官方外觀的頁，8 張。 */
 export const EXPECTED_BASELINES = {
-  reui: ['overview', 'tokens-comfortable', 'tokens-compact', 'confirm-dialog', 'component-button', 'component-input', 'single', 'list', 'info', 'guided', 'composition-shell', 'composition-list', 'composition-receivables', 'composition-list-select', 'composition-list-loading', 'composition-list-error', 'composition-list-empty'],
-  linear: ['tokens', 'component-button', 'demo-single', 'demo-list', 'demo-info', 'demo-guided'],
+  reui: ['overview', 'composition-shell', 'composition-list', 'composition-receivables', 'composition-list-select', 'composition-list-loading', 'composition-list-error', 'composition-list-empty'],
 };
 
 export const CANDIDATE_PREFIX = 'design-system-baseline-';

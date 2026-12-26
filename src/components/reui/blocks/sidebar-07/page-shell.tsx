@@ -1,13 +1,12 @@
 "use client"
 
 // 官方 sidebar-07 的 page.tsx（官方工具裝這個 block 時附的整頁範例），結構與類別照原檔：SidebarProvider、側欄、SidebarInset、頁首、內容區（p-4 pt-0）。
-// 應用組合的 ReUI 版（#1222）不在後台外框裡，自己就是整頁的外框（AppShell 讓出位置，src/lib/design-system/official-shell.ts）。
+// 用這個外框的頁（#1222）不在後台外框裡，自己就是整頁的外框（AppShell 讓出位置，src/lib/design-system/official-shell.ts）。
 // 和原檔不同：
 //   頁首下面的內容區自己捲動（data-scroll-region="workspace"），頁首與側欄不跟著捲，和後台外框相同。原檔是整個視窗捲動。
 //   根節點帶 data-ds、data-theme、data-template、data-official：主題檔與渲染後量測靠它們。data-official 的頁用官方設定的顏色、字型與根字級（theme-official.css）。
 //   側欄開關的名稱改中文；麵包屑的內容從參數來。
 import ReuiRoot from "@/components/reui/ReuiRoot"
-import type { ShellPreviewData } from "@/components/reui/showcase/ShellPreview"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -27,6 +26,7 @@ import Link from "next/link"
 
 import { AppSidebar, type AppSidebarData } from "./app-sidebar"
 import { type AccountActions } from "./nav-user"
+import type { ShellPreviewData } from "./shell-data"
 import { BRAND_NAME } from "@/lib/brand-name"
 
 export function PageShell({

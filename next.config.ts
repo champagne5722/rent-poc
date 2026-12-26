@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
     // 舊後台頁的主題值在執行時才讀檔（src/lib/design-theme-loader.ts），每一頁的外框都用到
     "/*": ["./src/lib/legacy-antd-theme.yaml"],
     "/settings/design-system": ["./src/components/reui/theme-linear.css"],
-    "/settings/design-system/tokens": ["./src/components/reui/theme-linear.css", "./src/components/reui/theme-reui.css"],
+    "/settings/design-system/tokens": ["./src/components/reui/theme-linear.css"],
     "/api/settings/design-system": ["./src/components/reui/theme-linear.css"],
   },
   // 允許同資料夾跑第二個 dev server（各自的 dist dir，避免 .next/dev lock 衝突）

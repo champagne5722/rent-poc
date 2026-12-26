@@ -3,9 +3,7 @@
 // 是 antd 頁面的值，舊頁刪除之前不得改。所以這裡不產生，只做「綁住」：
 // - 對照表：legacy-antd-theme.yaml 的欄位對主題檔的代號。
 // - 現行主題下的已知差異逐項登記（KNOWN_DESIGN_DIFFS）。沒登記的差異、登記的值過期、差異消失了還留著登記，都算問題。
-// - 用 ReUI 尺寸的清單比對時（activeKnownDiffs 回傳空陣列）不接受任何差異，問題訊息列出每一個不同的欄位與值。
 
-import { REUI_THEME_FILE } from './reui-theme';
 import { mergeThemeVars } from './design-sync';
 import { resolveThemeVar } from './theme-file';
 
@@ -39,11 +37,6 @@ export const KNOWN_DESIGN_DIFFS: readonly KnownDiff[] = [
   { field: 'typography.caption.lineHeight', design: '1.5', theme: '1.33', reason: '主題檔 12px 配 16px 行高，比值 1.33' },
   { field: 'components.Layout.headerHeight', design: '48px', theme: '44px', reason: 'antd 頂部列 48px；新版頁面頁首 --shell-header-height 44px' },
 ];
-
-/** 現行主題清單有 ReUI 主題檔時不接受任何已知差異：切換時每一個差異都要改 legacy-antd-theme.yaml。 */
-export function activeKnownDiffs(themeFiles: readonly string[]): readonly KnownDiff[] {
-  return themeFiles.includes(REUI_THEME_FILE) ? [] : KNOWN_DESIGN_DIFFS;
-}
 
 const num = (value: string): number => parseFloat(value);
 const ratio = (line: string, size: string): string => String(Math.round((num(line) / num(size)) * 100) / 100);
@@ -94,15 +87,10 @@ export function designTypographyDiffs(design: string, themeCssList: readonly str
  * - 有差異而且沒登記：未登記的差異。
  * - 登記了，但值（legacy-antd-theme.yaml 或主題檔）與現在不同：登記的值過期。
  * - 登記了，但已經沒有差異：差異已消失，刪掉登記。
- * known 是空陣列（換成 ReUI 版）時，每個差異都寫成「要改」的指示：把 legacy-antd-theme.yaml 的欄位改成主題檔的值。
  */
 export function designTypographyProblems(design: string, themeCssList: readonly string[], known: readonly KnownDiff[]): string[] {
   const diffs = designTypographyDiffs(design, themeCssList);
   const out: string[] = [];
-  if (known.length === 0) {
-    for (const d of diffs) out.push(`${d.field}：legacy-antd-theme.yaml 是 ${d.design}，主題檔是 ${d.theme}。把 legacy-antd-theme.yaml 的 ${d.field} 改成 ${d.theme}`);
-    return out;
-  }
   const byField = new Map(known.map((k) => [k.field, k]));
   for (const d of diffs) {
     const k = byField.get(d.field);

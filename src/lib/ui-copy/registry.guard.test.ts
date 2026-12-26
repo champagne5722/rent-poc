@@ -56,8 +56,6 @@ function listEntryRenders(): { route: string; name: string; html: string; userDa
     const props = { list: { label: NAV_LABEL.desk, href: '/desk' }, title: '共有人同意書核對', sections: [], aside: { facts: [{ label: '類型', value: queueTypeLabel('co_owner_consent') }] } };
     return [
       { route: '/desk/co-owner-consents/[id]', name: '從列表進來（上一筆、下一筆）', html: renderToStaticMarkup(createElement(InfoTemplate, props)), userData: [] },
-      // 引導式建立是在做一筆新的，沒有上一筆、下一筆
-      { route: '/desk/co-owner-consents/[id]', name: '引導式建立不顯示上一筆、下一筆', html: renderToStaticMarkup(createElement(InfoTemplate, { ...props, mode: 'guided' })), userData: [] },
     ];
   } finally {
     listPosition.armed = false;
@@ -158,11 +156,9 @@ describe('真實頁面原始碼裡使用者看得到的字都有登記（不靠�
     expect([...new Set(missing)], `原始碼裡有沒登記的字。在 src/lib/ui-copy/terms.json 登記並寫來源，或改用已登記的詞：\n${[...new Set(missing)].join('\n')}`).toEqual([]);
   });
 
-  it('「從列表進來」的畫面有第 n／共 m 與上一筆、下一筆；引導式建立沒有', () => {
-    const [detail, guided] = listEntryRenders().map((r) => visibleCopyOf(r.html));
+  it('「從列表進來」的畫面有第 n／共 m 與上一筆、下一筆', () => {
+    const [detail] = listEntryRenders().map((r) => visibleCopyOf(r.html));
     expect(detail).toEqual(expect.arrayContaining(['換一筆', '第 2／共 5', '上一筆', '下一筆', '查看屬性']));
-    expect(guided).not.toContain('第 2／共 5');
-    expect(guided).not.toContain('下一筆');
   });
 
   it('屬性抽屜打開後的字（屬性、{標題}的屬性、Close）靜態渲染看不到，只能靠原始碼掃描涵蓋', () => {

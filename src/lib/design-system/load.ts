@@ -33,7 +33,7 @@ export interface DesignSystemData {
 export type DesignSystemLoad = ({ kind: 'ok' } & DesignSystemData) | { kind: 'forbidden' };
 
 /**
- * 設計系統展示站（總覽、元件頁、版型示範頁）能不能開：只有平台營運者身分。
+ * 設計系統展示站（總覽、應用組合與原型）能不能開：只有平台營運者身分。
  * 沒登入時丟 Unauthenticated，由頁面導向登入。示範頁的資料是固定的，不讀資料庫。
  */
 export async function designSystemAccess(): Promise<'ok' | 'forbidden'> {
@@ -42,10 +42,10 @@ export async function designSystemAccess(): Promise<'ok' | 'forbidden'> {
 }
 
 /** 設定頁的資料。沒登入時丟 Unauthenticated，由頁面導向登入；不是平台營運者身分回 forbidden。 */
-export async function loadDesignSystem(theme: 'linear' | 'reui' = 'linear'): Promise<DesignSystemLoad> {
+export async function loadDesignSystem(): Promise<DesignSystemLoad> {
   const rc = await requestContext();
   if (rc.kind !== 'operator') return { kind: 'forbidden' };
-  const vars = loadThemeVars(theme);
+  const vars = loadThemeVars();
   // 只讀不開營運者交易：營運者交易會自動寫 operator.access，只看設定不該在稽核鏈留下事件
   const override = await readBrandOverrideAnyContext();
   return { kind: 'ok', vars, defaultBrand: defaultBrandOf(vars), override, surfaces: brandSurfacesOf(vars) };
