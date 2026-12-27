@@ -11,7 +11,7 @@
     {
       "item": "規則、金額與只做一次",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts：PGlite 與真實 PostgreSQL 16.16 共用一份，兩個同時執行的案例只在真實 PostgreSQL 執行"
+      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts：PGlite 與真實 PostgreSQL 16.16 共用一份，四個案例只在真實 PostgreSQL 執行（三個並行、一個 migration 件數）"
     },
     {
       "item": "盲審 5 項必改：前四項先寫測試重現，再修正；第五項改決策紀錄",
@@ -25,23 +25,48 @@
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "盲審前的 commit cd02381 全部通過。修正後的程式重跑中，結果寫在 PR 內文"
+      "status": "verified",
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52188012631（commit a533243a，全部通過）"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定租金收足了沒有時先不動。",
   "blind_review": {
     "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "fake_compliance_checked": true,
     "drift_findings": [
-      "必改 1：既有續約上線時可能轉入兩倍押金",
-      "必改 2：簽完與登錄入帳互等（死結）",
-      "必改 3：三種不該結束的情況會結束",
-      "必改 4：押金在誰手上沒有算代收交付，跨組織寫入舊組織的帳戶編號",
-      "必改 5：決策紀錄的歸屬與修訂沒有照實寫"
+      {
+        "type": "missing",
+        "description": "必改 1：續約案件已有押金入帳時會再轉一次；沒寫上線當下已過起租日的既有續約怎麼處理",
+        "resolution_status": "resolved",
+        "resolution_note": "兩件都有押金時不結束、不轉；migration 0560 印出件數；PR 內文寫明處理方式。已修正於 commit a533243a，複審結論「已修好」"
+      },
+      {
+        "type": "mismatch",
+        "description": "必改 2：續約簽完與登錄入帳同時進行會互等（死結）",
+        "resolution_status": "resolved",
+        "resolution_note": "案件生效之前先鎖上一件與它的押金台帳。加真實 PostgreSQL 的並行測試。已修正於 commit a533243a，複審結論「已修好」"
+      },
+      {
+        "type": "missing",
+        "description": "必改 3：已住完但付款日較晚的期別沒收足、沒有應收期別、租賃單位不同時仍會結束",
+        "resolution_status": "resolved",
+        "resolution_note": "三種情況都不結束，請屋主核對。已修正於 commit a533243a，複審結論「已修好」"
+      },
+      {
+        "type": "mismatch",
+        "description": "必改 4：押金在誰手上沒有算代收交付；跨組織把舊組織的帳戶編號寫進新組織",
+        "resolution_status": "resolved",
+        "resolution_note": "代收交付算進去；在業者帳戶或看不出來時不轉；新組織用自己的帳戶，沒有時不轉。已修正於 commit a533243a，複審結論「已修好」"
+      },
+      {
+        "type": "mismatch",
+        "description": "必改 5：決策紀錄沒有照實寫誰定的，對 ADR-0015 的修訂寫成補充",
+        "resolution_status": "resolved",
+        "resolution_note": "ADR-0123 分成使用者定案、主控設計、待確認三類；ADR-0015 決議 9 寫成修訂。已修正於 commit a533243a，複審結論「已修好」"
+      }
     ],
-    "raw_verdict": "FAIL",
-    "raw_report_excerpt": "判定：**FAIL**（非因等待使用者核准或四關留空，而是程式碼、併發上鎖、上線切點、金流邊界與 ADR-0123 存在 **5 項必改問題**）。"
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "判定：**PASS**\n\n第一次盲審（commit `8cab6d45`）指出的 **5 項必改項目已全部實質修好**，新增測試經逐案推導與實際執行皆能在修正前重現失敗、修正後通過（含真實 PostgreSQL 下的並行無死鎖與 migration 0560 印出件數）。押金移轉五種情境逐筆借貸手算皆平衡，未發現新的鎖順序、交易邊界、既有收款或結案流程回歸問題。`changes/current/` 交件檔整體如實（知識指紋完全吻合、未偽造 PASS 或使用者核准）。"
   },
   "reconciliation_table": [
     {
@@ -56,7 +81,7 @@
     },
     {
       "ceo_requirement": "同一天執行兩次，或兩個執行同時進行，結案、押金紀錄與通知都只有一筆。有真實 PostgreSQL 的測試",
-      "delivered_evidence": "共用測試「只做一次」，兩個同時執行的案例在 renewal-settlement.pg.test.ts",
+      "delivered_evidence": "共用測試「只做一次」，三個並行的案例在 renewal-settlement.pg.test.ts",
       "status": "pass"
     },
     {
@@ -106,13 +131,13 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52180511705）。npm run verify 在本機逾時兩次，沒有跑完，由 CI 驗",
+      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52188012631）。npm run verify 在本機逾時兩次，沒有跑完，由 CI 驗",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "第一次（commit 8cab6d45）結論 FAIL，全文：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8132586623 。五項已修正，等複審",
-      "status": "pending_stage2"
+      "delivered_evidence": "第一次（commit 8cab6d45）FAIL：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8132586623 。複審（commit a533243a）PASS：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8133507223",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
