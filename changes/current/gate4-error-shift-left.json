@@ -11,6 +11,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-011",
+      "trigger_condition": "後到的一位剛撞到前一位的送簽，前一位這時被服務商拒絕，enqueueOutbox 讀不回那一列而回 502（盲審必改 1）",
+      "root_cause": "修正時只查了說明原因的兩次查詢，沒有往上查擋下的那一步也是先寫再讀；自己的測試停在那一刻，卻先放行才讓前一位寫回",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
     }
   ]
 }

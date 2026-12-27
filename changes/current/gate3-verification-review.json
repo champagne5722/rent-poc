@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1686-CONSENT-RESEND-RACE",
   "author_model": "claude-opus-5-6",
-  "reviewer_model": "",
+  "reviewer_model": "Google Gemini",
   "empirical_evidence": [
     {
       "item": "修正前穩定失敗",
@@ -9,55 +9,91 @@
       "proof_ref": "真實 PostgreSQL 18，commit 538b833：consent-sending.pg.test.ts 8 項失敗、23 項通過（共 31 項）。另外只跑 #1686 的 12 項兩次，都是同樣的 8 項失敗。收到「送簽處理中，請稍後再試」，沒有代碼，和議題記的相同"
     },
     {
+      "item": "盲審必改項修正前失敗",
+      "status": "verified",
+      "proof_ref": "真實 PostgreSQL 18，commit 7927855a 的兩項新測試：單獨重送回 502「Cannot read properties of undefined (reading 'id')」，和契約書一起送簽回 consent_unsent"
+    },
+    {
       "item": "修正後通過",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18，commit cdb443f：同一個檔 31 項全部通過。consent-sending（PGlite）、consent-abandon（PGlite 與真實 PostgreSQL）、module.outbox 共 4 個檔 95 項全部通過"
+      "proof_ref": "真實 PostgreSQL 18，commit a99ce50d：同一個檔 35 項全部通過。把判斷順序故意對調時，案件放棄與契約書撤回兩項會失敗。cdb443f 時 consent-sending（PGlite）、consent-abandon（PGlite 與真實 PostgreSQL）、module.outbox 共 4 個檔 95 項全部通過"
     },
     {
       "item": "npm run verify（Node 26）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒有結果。第一次（cdb443f）型別檢查通過，測試跑到一半超過排程的 1500 秒上限被收掉（結束碼 124），沒有測試失敗的紀錄；放寬上限重跑中"
+      "status": "verified",
+      "proof_ref": "commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes"
     },
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "commit cdb443f：測試 28114 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1936 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52175630070"
+      "proof_ref": "commit a99ce50d：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082"
     }
   ],
-  "senior_pm_perspective": "後到的同事不論早一點或晚一點被擋下，看到的都是同一句說明。前一位最後沒有送成時也是這一句，重新整理後能重送；要不要另寫一句，在議題留言等使用者決定。",
+  "senior_pm_perspective": "後到的同事不論早一點或晚一點被擋下，看到的都是同一句說明。前一位最後沒有送成時也是這一句，重新整理後能重送；這是主控決定的做法。",
   "blind_review": {
     "blind_inputs_only": false,
-    "fake_compliance_checked": false,
-    "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "fake_compliance_checked": true,
+    "drift_findings": [
+      {
+        "type": "mismatch",
+        "description": "第一次盲審必改 1：前一位在 enqueueOutbox 的 INSERT 與 SELECT 之間被服務商拒絕時，後到的一位回 502",
+        "resolution_status": "resolved",
+        "resolution_note": "commit 2e479386：建立簽署任務改用 enqueueSignTaskCreation，沒有第二次查詢。測試 7927855a。複審確認已修好"
+      },
+      {
+        "type": "missing",
+        "description": "第一次盲審建議 1：沒有測案件已放棄、契約書已換掉的優先順序",
+        "resolution_status": "resolved",
+        "resolution_note": "commit a99ce50d 補兩項真實 PostgreSQL 測試。複審確認守得住"
+      },
+      {
+        "type": "missing",
+        "description": "複審建議 1：交件檔、PR 內文與接力卡停在 2b0df319",
+        "resolution_status": "resolved",
+        "resolution_note": "這次更新到 a99ce50d"
+      },
+      {
+        "type": "extra",
+        "description": "複審建議 2：撤回與重寄有同類的時間差，原本就在，不在議題範圍",
+        "resolution_status": "resolved",
+        "resolution_note": "本 PR 不改，另開 #1717"
+      },
+      {
+        "type": "mismatch",
+        "description": "複審建議 3（備忘）：送簽卡住超過 10 分鐘的極端情況，與測試掛鉤的清理",
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。複審列為非必改的備忘，不影響驗收條件與測試結果"
+      }
+    ],
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "複審 commit a99ce50d 的原文節錄（一、總結與二、必改），全文在 https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295 。第一次審 2b0df319 是 FAIL：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8132400868\n\n## 一、總結\n\n`a99ce50d` 的程式碼與測試已完整解決前次盲審（commit `2b0df319`）指出的必改項 1 與建議 1，且完整 CI Run `52183996082` 全數通過，程式碼層面無必改項目，判為 **PASS**。\n\n- **必改 1 已修好**：`create_sign_task` 改走單句 SQL 的 `enqueueSignTaskCreation`（`INSERT ... ON CONFLICT DO NOTHING RETURNING id`），不再做第二次 `SELECT`，徹底消除 `INSERT` 與 `SELECT` 之間因前一位寫回結果造成 `toRow(undefined)` 崩潰回 502 的時間差。\n- **共用 `enqueueOutbox` 零回歸**：全 repo 盤點其餘 4 處呼叫端（`save_sign_task_files`、`void_sign_task`、`resend_sign_task`、`send_email`），行為與修改前完全一致，無重複送或漏送。\n- **建議 1 測試有效守住順序**：`a99ce50d` 透過 `beforeNextTx` 在 `SendInProgressRefusal` 丟出且交易 1 回滾後、進入 `explainConsentFailure` 交易前插入案件放棄與契約書撤回，若將 `error instanceof SendInProgressRefusal` 誤移到 `consentRefusal` 之前，兩項測試皆會失敗。\n- **合併前待同步項目（非程式碼必改）**：`changes/current/` 四關交件檔自 `2b0df319` 後尚未更新，尚未反映 `2e479386` 修改的 `src/lib/signing-module/outbox.ts`、新增至 16 項（全檔 35 項）的測試、主控對選項 A 的定案以及最新 CI Run `52183996082`；於後續回填本複審結論與 `npm run verify` 結果時應一併補齊（詳見下方「五、交件檔核對」與「三、建議」）。\n\n---\n\n## 二、必改（Blocker）\n\n無。"
   },
   "reconciliation_table": [
     {
       "ceo_requirement": "先有穩定重現的失敗測試（讓前一位停在兩次查詢之間寫回結果），再修",
-      "delivered_evidence": "commit 538b833 只有測試，連跑三次都是同樣的 8 項失敗；修正在 cdb443f",
+      "delivered_evidence": "commit 538b833 只有測試，連跑三次都是同樣的 8 項失敗；修正在 cdb443f。盲審必改項的測試在 7927855a，修正在 2e479386",
       "status": "pass"
     },
     {
       "ceo_requirement": "不論前一位何時寫回結果，後到的一位看到的都是「附件二已經有人送出，請重新整理頁面」",
-      "delivered_evidence": "consent-sending.pg.test.ts「後到的一方正在查原因，前一位寫回結果（#1686）」12 項通過。和契約書一起送簽的入口沿用 #1673 的同義說明（代碼 consent_already_sent）",
+      "delivered_evidence": "consent-sending.pg.test.ts「後到的一方正在查原因，前一位寫回結果（#1686）」16 項通過，其中 14 項看說明是否正確，2 項看判斷的順序。和契約書一起送簽的入口沿用 #1673 的同義說明（代碼 consent_already_sent）",
       "status": "pass"
     },
     {
       "ceo_requirement": "npm run verify 通過，完整 CI 通過",
-      "delivered_evidence": "verify：還沒有結果。第一次（cdb443f）型別檢查通過，測試跑到一半超過排程的 1500 秒上限被收掉（結束碼 124），沒有測試失敗的紀錄；放寬上限重跑中。CI：commit cdb443f：測試 28114 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1936 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52175630070",
-      "status": "pending_stage2"
+      "delivered_evidence": "verify：commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit a99ce50d：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082",
+      "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "還沒審",
-      "status": "pending_stage2"
+      "delivered_evidence": "Gemini 複審 commit a99ce50d：PASS。https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295 。第一次審 2b0df319 是 FAIL，必改項已修正",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }

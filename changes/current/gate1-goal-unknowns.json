@@ -2,7 +2,7 @@
   "change_id": "RENT-1686-CONSENT-RESEND-RACE",
   "business_problem": "兩位同事同時重送附件二時，後到的一位偶爾看到「送簽處理中，請稍後再試」，不是 #1673 定的「附件二已經有人送出，請重新整理頁面」。守這條規則的測試也會偶爾失敗，擋住不相干的合併。資料沒有錯：仍只成立一份。",
   "p1_success": {
-    "primary_metric": "後到的一位被擋下後，前一位在查原因的途中寫回結果時，看到正確說明的情況由 12 種中的 4 種提升至 12 種（2 個入口、2 個時間點、3 種結果）。",
+    "primary_metric": "後到的一位被擋下後，前一位在查原因的途中寫回結果時，看到正確說明的情況由 14 種中的 4 種提升至 14 種（2 個入口；查原因途中 2 個時間點各 3 種結果，加上剛撞到前一位的那一刻被服務商拒絕）。",
     "counter_metrics": [
       "同一件案件成立兩份附件二 0 件",
       "案件已放棄或契約書已換掉時，說明被改成「已經有人送出」0 件",
@@ -10,7 +10,7 @@
     ],
     "stop_loss_line": "重現不出來，或必須改送簽的鎖或資料結構才能完成時，停止並寫在議題留言。",
     "exception_escape_hatch": "只改錯誤的種類與說明的判斷，有問題時 git revert 該次合併，不影響資料。",
-    "error_and_edge_handling": "（1）前一位成立、被服務商拒絕、成立後馬上被拒簽，三種結果各測兩個時間點。（2）案件已放棄、契約書已撤回或換掉：先說明那個原因，和原本相同。（3）讀不到案件現在的情況：回原本的錯誤，和原本相同。",
+    "error_and_edge_handling": "（1）前一位成立、被服務商拒絕、成立後馬上被拒簽，三種結果各測兩個時間點；另測後到的一位剛撞到前一位的那一刻，前一位被拒絕。（2）案件已放棄、契約書已撤回或換掉：先說明那個原因，和原本相同。（3）讀不到案件現在的情況：回原本的錯誤，和原本相同。",
     "verification_timing": "修正前先跑失敗的測試；開 PR 前跑真實 PostgreSQL 18 的測試、npm run verify 與手動的完整 CI；合併前由另一家模型盲審。",
     "if_p_then_q": "如果被擋下的原因直接帶到說明，不靠事後重查，前一位何時寫回結果就不影響後到的一位看到的說明。",
     "out_of_scope": [
@@ -30,12 +30,12 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini"
     },
     "new_flow_usability": {
       "touched": false,
@@ -53,18 +53,18 @@
   "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
-    "reviewer_model": "",
+    "reviewer_model": "Google Gemini",
     "four_roles": {
       "frontline_opponent": "後到的同事會說：說明寫已經有人送出，重新整理後卻看到沒有送出。這只在前一位被服務商拒絕時發生，重新整理後能重送。",
       "extreme_edge_tester": "前一位在兩次查詢之間成立、被服務商拒絕、成立後馬上被拒簽；和契約書一起送簽時同事單獨重送。",
-      "system_reality_checker": "已用真實 PostgreSQL 18 重現，失敗的回應和議題記的相同。呼叫 explainConsentFailure 的只有兩處，都已改。中斷超過 10 分鐘的送簽會先被標成失敗，不會走到這個錯誤。",
+      "system_reality_checker": "已用真實 PostgreSQL 18 重現，失敗的回應和議題記的相同。呼叫 explainConsentFailure 的只有兩處，都已改。盲審另外查出 enqueueOutbox 有同類的兩段查詢，開工時沒有想到，已重現並修正。中斷超過 10 分鐘的送簽會先被標成失敗，不會走到這個錯誤。",
       "business_guardrail_auditor": "說明文字沿用 #1673，沒有新增對外的內容，不寫送出的人是誰。"
     },
     "top_unknowns": [
       {
         "concrete_case": "前一位最後被服務商拒絕，附件二其實沒有送出。",
         "consequence_if_ignored": "後到的一位看到「已經有人送出」，重新整理後才知道要重送。",
-        "options_ab_and_recommendation": "A（這次照驗收條件的字面做）：不論結果都是同一句。B：另外定一句說明。留在議題留言等使用者決定。"
+        "options_ab_and_recommendation": "A（這次照驗收條件的字面做）：不論結果都是同一句。B：另外定一句說明。主控決定採用 A（不是使用者決定）：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8131662564"
       },
       {
         "concrete_case": "只把兩次查詢的順序對調。",
@@ -74,10 +74,10 @@
       {
         "concrete_case": "之後有人在別處改寫這個錯誤，或另寫一個相同文字的錯誤。",
         "consequence_if_ignored": "判斷失效，回到偶爾出錯。",
-        "options_ab_and_recommendation": "A（採用）：以錯誤的類別判斷，不比對文字，並由 12 項並行測試守住。B：比對訊息文字，改字就失效。"
+        "options_ab_and_recommendation": "A（採用）：以錯誤的類別判斷，不比對文字，並由並行測試守住。B：比對訊息文字，改字就失效。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "事前驗屍是實作修正後才補審，不是開工前審的。第一次審 2b0df319 指出漏了兩項風險（https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8132400868），已補測試與修正。複審 a99ce50d 的原文：「`premortem_unknowns`：前次審查指出的兩個遺漏（`enqueueOutbox` 502 競態、以及 `SendInProgressRefusal` 後放棄／撤回優先序測試）皆已於 `7927855a`、`2e479386`、`a99ce50d` 補齊，現已無未解之高風險未知；回填時請如實註明事前驗屍為實作修正後補審通過，並同步補寫這兩項。」全文：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295"
   }
 }
