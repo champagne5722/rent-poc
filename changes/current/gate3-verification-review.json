@@ -42,8 +42,8 @@
       {
         "type": "missing",
         "description": "漏列候選（不擋合併）：test-tmp-root.test.mjs、scratch-data.test.sh、pg-test.test.sh 沒有列進 9 支名單",
-        "resolution_status": "open",
-        "resolution_note": "盲審查證 3 支都在使用、必須保留，刪 0 支的結論不變；只在 PR 內文註明"
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。盲審列為不擋合併；使用者指示本 PR 不改程式或其他文件，只在 PR 內文註明（已註明）。盲審查證 3 支都在使用、必須保留，刪 0 支的結論不變；只在 PR 內文註明"
       },
       {
         "type": "mismatch",
@@ -54,14 +54,14 @@
       {
         "type": "mismatch",
         "description": "分支名稱和議題原訂的 chore/retire-unused-script-tests 不同（不擋合併）",
-        "resolution_status": "open",
-        "resolution_note": "沿用雲端對話指定的分支，議題與 PR 內文已揭露"
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。盲審列為不擋合併；使用者指示本 PR 不改程式或其他文件，只在 PR 內文註明（已註明）。沿用雲端對話指定的分支，議題與 PR 內文已揭露"
       },
       {
         "type": "mismatch",
         "description": "docs/agents/project-instructions.md 第 5 行仍寫舊手冊庫 pm-agent-playbook 網址（不擋合併，範圍外）",
-        "resolution_status": "open",
-        "resolution_note": "本票不改「環境」一節以外的內容；只在 PR 內文註明"
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。盲審列為不擋合併；使用者指示本 PR 不改程式或其他文件，只在 PR 內文註明（已註明）。本票不改「環境」一節以外的內容；只在 PR 內文註明"
       }
     ],
     "raw_verdict": "PASS",
