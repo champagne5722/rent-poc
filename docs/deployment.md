@@ -13,7 +13,7 @@ demo 環境跑在 GCP Cloud Run（asia-east1），服務名稱 `rent-poc-demo`�
 | `main` | 留給未來的正式環境 | 不觸發任何事 |
 
 - 更新 `demo` 有兩種方式，由 repo 變數 `AUTO_DEPLOY_DEMO` 決定，預設關閉：
-  - 關閉時：主控在功能做到一個斷點時，把 `dev` 快轉推到 `demo`，並回報使用者。子對話不推 `demo`。
+  - 關閉時：功能做到一個斷點時，由負責部署的人把 `dev` 快轉推到 `demo`，並回報使用者。只負責其中一件工作的人或 AI 不推 `demo`。
   - 打開時：`dev` 的檢查通過後，`auto-deploy-demo` 自動快轉 `demo`、部署並驗收，沒有人需要手動推。見「自動更新示範站」。
 - `demo` 只接受 `dev` 的快轉。不在 `demo` 上直接提交。
 - Workload Identity 的條件只接受 `refs/heads/demo`。其他分支即使改了 workflow，也拿不到 GCP 權限。
@@ -42,12 +42,12 @@ wizard 有 16 個階段，設定值存在 `.env.deploy`（不進版控，不含�
 | 10 | 執行示範資料種子 |
 | 11 | 驗證角色、連線池隔離與 `max_connections` |
 | 12 | 寫入 GitHub repo variables |
-| 13 | 請主控推 `demo`，等部署結束 |
+| 13 | 請負責部署的人推 `demo`，等部署結束 |
 | 14 | 建立 Cloud Scheduler 的 6 個 job |
 | 15 | 冒煙測試與驗收 |
 | 16 | 記錄與回滾說明 |
 
-wizard 不建立 `dev` 與 `demo` 分支，也不推 `demo`。階段 13 會停下來，等主控推。wizard 的命令第一次在真實環境執行是 MIL-92，寫成之前只用 `bash -n` 與替身工具空跑檢查過。
+wizard 不建立 `dev` 與 `demo` 分支，也不推 `demo`。階段 13 會停下來，等負責部署的人推（wizard 的畫面文字仍寫舊稱「主控」，指的就是負責部署的人）。wizard 的命令第一次在真實環境執行是 MIL-92，寫成之前只用 `bash -n` 與替身工具空跑檢查過。
 
 ### 切換前檢查清單
 
