@@ -5,6 +5,7 @@
 // 並攔截三類常見送審證據不實（執行中 CI 誤標已驗證、宣稱零殘留但 ACTIVE_FILES 仍有殘留、抽查紀錄借用不在範圍內的他案）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
-const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check|skills:approve|skill-flow-tests|S2-11|檢查點閘門擋下|合併閘門另外查|合併閘門擋下|合併閘門要求|閘門擋下一般合併|程式記下報告的摘要值|少一列，留言被擋下|程式看到.{0,4}就放行|load-recorder\.mjs|skill-flow 的 README|完成檢查（skill-flow）|pm-agent-playbook\/blob\/main\/AGENTS\.md|\[skip-flow\]|再執行第 6 步|no-new-error-declared/;
+const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check|skills:approve|skill-flow-tests|S2-11|檢查點閘門擋下|合併閘門另外查|合併閘門擋下|合併閘門要求|閘門擋下一般合併|程式記下報告的摘要值|少一列，留言被擋下|程式看到.{0,4}就放行|load-recorder\.mjs|skill-flow 的 README|完成檢查（skill-flow）|pm-agent-playbook\/blob\/main\/AGENTS\.md|\[skip-flow\]|再執行第 6 步|no-new-error-declared|merge-env-gh-missing|merge-env-cwd-missing|merge-form-unparsable|merge-form-selector|github-unavailable|review-stale-uncomparable|閘門只解析一次|只略過 verify 那個陳述|完成檢查不記成通過|成功的事件不記|記成失敗|檢查在 S2-10|審查檢查（S2-10）仍要求|命中就擋下|只有連線失敗、逾時與時間總額用完才放行/;
 // 現役設定、腳本與操作文件清單（docs/agents/error-log.md 下方歷史表格列為明確例外，僅留作歷史追溯）
 const ACTIVE_FILES = [
   'package.json',
@@ -39,7 +40,10 @@ function findRetiredRefs(repoRoot = REPO) {
   const hits = [];
   for (const rel of ACTIVE_FILES) {
     const full = path.join(repoRoot, rel);
-    if (!fs.existsSync(full)) continue;
+    if (!fs.existsSync(full)) {
+      hits.push(`${rel}:MISSING`);
+      continue;
+    }
     const lines = fs.readFileSync(full, 'utf8').split('\n');
     lines.forEach((line, idx) => {
       if (RETIRED_RE.test(line)) hits.push(`${rel}:${idx + 1}`);
@@ -144,6 +148,17 @@ test('validateGate3Consistency 會攔截三類證據不實（執行中標 verifi
     gate1: { p1_success: { out_of_scope: ['不實作 #1699 功能本身'] } },
   });
   assert.equal(bad3.length, 1);
+});
+
+test('findRetiredRefs 遇到清單中的檔案不存在時會回報 MISSING，不靜默跳過', () => {
+  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'four-gates-hygiene-'));
+  try {
+    const hits = findRetiredRefs(emptyDir);
+    assert.equal(hits.length, ACTIVE_FILES.length);
+    assert.ok(hits.every((h) => h.endsWith(':MISSING')));
+  } finally {
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+  }
 });
 
 test('目前的 changes/current/gate3-verification-review.json 通過證據一致性檢查', () => {

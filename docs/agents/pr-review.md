@@ -2,7 +2,7 @@
 
 主控在 PR 的內容定稿時加標籤 `ready-to-merge`，CI 呼叫一次 Claude，審查 Standards、Spec、安全三面，結果貼成 PR 上的一則留言。主控讀這則留言，決定合併或退回。中途的每一次推送不審（#1364）。
 
-合併前，PR 目前的內容必須有獨立審查的紀錄：CI 的審查留言，或主控的【審查】留言。兩者都沒有就不得合併，檢查在 S2-10（見「合併前的審查紀錄」）。
+合併前，PR 目前的內容必須通過跨模型獨立盲審並記錄於四關第 3 關（`changes/current/gate3-verification-review.json`，由 `gates / four-gates` 必要檢查強制把關；見「合併前的審查紀錄」）。本頁的 CI `ai-review` 屬選用輔助審查，不取代跨模型盲審。
 
 這個工作取代主控收票時由子代理做的兩面審查閱讀。子代理的用量扣訂閱額度。CI 用 API 金鑰呼叫，扣的是 Max 方案附的 API 額度（MIL-215）。
 
@@ -86,55 +86,19 @@ diff 含 `.tsx`、`.css` 或 `.module.css` 時，審查對照 `docs/agents/front
 
 ## 合併前的審查紀錄
 
-原本的本機檢查點閘門（S2-10）已於 2026-12-27 切換至新版共用四關引擎（`.github/workflows/gates.yml`）時退役，合併前的獨立審查改由四關第 3 關（`changes/current/gate3-verification-review.json` 的跨模型盲審 `PASS`）把關。下列舊留言格式僅供參考：
+原本的本機檢查點／合併閘門（S2-10）已於 2026-12-27 切換至新版共用四關引擎（`.github/workflows/gates.yml`）時整層退役，不再由本機掛鉤攔截或解析 `gh pr merge` 指令，亦不再使用舊的本機放行與檢查點機制。
 
-審查紀錄二選一，審查的 commit 必須是 PR 目前的 head（留言用 `\r?\n` 切行，CRLF 的留言照樣認得）：
+現行合併前把關規則：
 
-| 來源 | 辨識 |
-|---|---|
-| CI 自動審查 | 留言作者是 `github-actions`，本文以標記 `<!-- pr-review-bot:mil-215 -->` 開頭，結論行是「沒有退回項」或「有 N 個退回項」，頁尾「審查的 commit」是目前的 head。 |
-| 主控 | 留言作者有寫入權限（OWNER、MEMBER、COLLABORATOR），本文以「【審查】」開頭，行首有「審查的 commit：<7 到 40 碼>」（舊寫法：第一行寫「對象／commit／head <hex>」），並有行首的「結論：可以合併」或「結論：通過」。結論那一行後面只接行尾，或標點加說明。任何一行行首的「結論：」不是通過就不算通過（例如「結論：還不能合併」、「結論：可以合併前必須先修 2 項」、「結論：通過前要補測試」），內文引用別處的「結論：可以合併」也不能翻案。引用（`>`）、行中的文字不算。 |
-
-- CI 留言寫的審查 commit 是實際審的內容：取出的 PR 合併 commit 的第二個 parent（`git rev-parse HEAD^2`），不是執行當下 API 回的 head。重跑舊的 run、加標籤後馬上推送時，留言仍寫實際審的那個 commit。
-- CI 留言保留舊審查、只加一行「最近一次沒有審查」時，頁尾的 commit 仍是舊的，所以不算。
-- 同一個 commit 較晚的主控否定結論，撤銷先前的通過（CI 或主控的都算）。之後同一個 commit 又有主控的通過，則恢復。
-- 舊的審查要沿用（內容沒變）時，依留言的時間順序：最後一筆主控的否定之後，必須有較晚的通過，舊的通過才算。例：CI 審過 A；併入 `dev` 成為 B；主控否定 B；再併入 `dev` 成為 C，C 一律擋下，不能靠 A 的審查放行。
-- 沒有寫入權限的人貼出相同格式的留言不算。
-- 審查之後又推送：舊的審查只在 PR 自己的內容沒變時繼續算。判斷方式是比對 PR 相對 base 的實際內容：用 compare API 取目前 head 與審過的 commit 各自相對 base 的檔案清單，檔案集合、狀態相同，而且每個檔的 patch 相同（前後文也比，只去掉 `@@` 的行號與後面帶的函式名稱；patch 從 `@@` 開始，沒有檔頭，所以開頭是 `---`、`+++` 的行是內容，不過濾）。沒有 patch 的檔（圖片、太大）比 blob。這涵蓋「只併入最新的 `dev`」的情況。`dev` 改到 PR 相鄰的行時前後文不同，要求重審，這是可以接受的代價。併入 `dev` 時有衝突、解衝突的改動讓內容不同，或檔案達 300 個（compare 只回前 300 個，全在第 1 頁，所以只查一次，達 300 個就不知道有沒有被截斷）、查不到審過的 commit，一律比不出來，要求重審。
-- 兩邊 compare 都沒有任何檔，或審過的 commit 沒有檔時比不出來，原因是 `review-stale-uncomparable`。
-- 為什麼這樣定：併入最新 `dev` 不改 PR 自己的內容，重審只花錢，不增加安全；內容比對是程式算的事實，不靠人說「沒改」。
-- base 不是 `dev` 的 PR 不檢查。
-- （歷史紀錄）原本的合併指令寫法檢查（S2-10）已於 2026-12-27 隨舊本機掛鉤退役，建議的標準合併指令寫法如下（一次一張）：
+- **必要獨立審查**：由四關第 3 關（`gates / four-gates`）強制把關，須由另一家模型以嚴格盲審檢視需求、交付物與實測證據，並將原文結論 `PASS` 寫入 `changes/current/gate3-verification-review.json`。
+- **分支保護必要檢查**：`dev` 分支由 GitHub 分支保護強制要求 `gates / four-gates`、`script-tests`、`check`、`image` 全數綠燈始得合併。
+- **標準合併指令**（與 `docs/agents/practices.md` 一致，一次一張）：
 
   ```text
-  gh pr merge <編號> --auto --merge --subject "合併 #<票號>：<摘要>（PR <編號>）"
+  gh pr merge <編號> --merge --subject "合併 #<票號>：<摘要>（PR <編號>）"
   ```
 
-  准許：一個指令裡剛好一個 `gh pr merge`，編號直接寫數字或 PR 網址，`-R` 沒寫或寫明 `owner/repo`，前後可以有其他不是合併的指令（例如 `cd … &&`、`| tail`、`2>&1`）。
-  擋下：沒寫編號、分支名稱、變數（含前面指定過的 `N=5`，沒有變數解析）、命令替換、`gh api …/merge`、一個指令有兩個以上的合併、寫在 `for`／`while`／`until`／`if`／`case`／函式／子殼層／群組裡、`xargs gh pr merge`、`bash -c`／`sh -c`／`eval` 與其他包裝（`env`、`sudo`、`command`、`find -exec`、`timeout`）裡的合併。`--disable-auto` 不是合併，放行。
-  「真的是合併指令」用 `shell-text.mjs` 的 `shellWords` 看實際執行的程式與參數，不用正規式比對整段文字。`echo`、`grep`、多行 commit 訊息、heredoc、單引號字串裡提到 `gh pr merge` 不是合併，不擋。`--subject="合併 1364 修正" 1365`、`2>&1`、`| tail` 都取到 1365。
-- 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 `cd` 之後的目錄。沒寫 `-R` 時，repo 是事件的 cwd 所在的 repo；指令 `cd` 到別的 repo 時必須寫 `-R`（限制，程式不判斷）。`gh` 不存在、事件的工作目錄不存在（ENOENT）不是連線失敗：擋下（`merge-env-gh-missing`、`merge-env-cwd-missing`），查詢時遇到同樣擋下。
-- 只有連線失敗、逾時與時間總額用完才放行並留紀錄（原因 `github-unavailable`）。連線失敗指 `error connecting`、`dial tcp`、`no such host`、HTTP 5xx、API rate limit 等；認證失敗與認不得的失敗擋下。合併前查 GitHub 的檢查（CI、S2-06、S2-10）共用 9 秒的時間總額，加起來不超過 hook 的 10 秒；用完時直接記 `github-unavailable`，沒有保底秒數。卡住的 gh 實測：一般合併與 `--auto` 都是 9.06 秒結束。
-- （註：原本的本機緊急出口放行機制已於 2026-12-27 隨舊本機掛鉤退役。）
-- 偵測的範圍（#1364 第 4 輪）：開頭的環境變數指定（`PATH=$PATH gh pr merge 5`、`GH_TOKEN="$(gh auth token)" gh pr merge 5`）不論值是什麼都略過；切陳述之前先去掉引號外、位於字首的 `#` 註解，所以註解裡沒配對的引號（`# Don't wait for CI`）不會吃掉後面的合併，行尾註解（`gh pr merge 5 --merge # 備註`）准許。去掉註解之後仍有沒配對的引號時，程式看不懂這個指令：改用第 2 輪（d825e17fc）的正規式判斷，命中就擋下（`merge-form-unparsable`），要求照准許的寫法重寫；只在這種情況用正規式。`gh pr -R o/r merge 5` 直接支援，repo 取自 `-R`。包裝類（`xargs`、`bash -c`、`sh -c`、`eval`、`env`、`sudo`、`find -exec`、`timeout`）看被包住的指令實際執行什麼：`xargs grep -n "gh pr merge"`、`bash -c 'grep "gh pr merge" docs'` 只是文字，不擋。
-- 閘門只解析一次（#1364 第 5 輪）：`checkMergeForm(command)` 判定是准許的合併時，CI 檢查（含 `decideMerge` 的 auto）、S2-06、S2-10 都用它給的編號、repo、auto，不各自重切原始指令。所以 `# Don't wait for CI` 換行 `gh pr merge 5 --auto --merge` 與 `gh pr merge 5 --merge # 不用 --auto` 都取到正確的編號與旗標。
-- `gh -R o/r pr merge 5`（`-R` 放在 `pr` 前面）是擋下（`merge-form-selector`），不是偵測不到；`gh pr -R o/r merge 5` 是支援的寫法。
-- 限制：偵測不到的寫法，看不到就不擋，由主控遵守「只准一種寫法」：把指令寫進 heredoc 再餵給 `bash`（`bash <<EOF`、`bash < script`）、指令檔裡的合併（`bash merge.sh`）、GraphQL 的合併（`gh api graphql -f query='mutation { mergePullRequest … }'`）、不在包裝清單（`xargs`、`find`、`parallel`、`env`、`command`、`exec`、`sudo`、`nohup`、`time`、`timeout`、`nice`、`watch`、`setsid`、`stdbuf`、`script`、`bash`、`sh`、`zsh`、`dash`、`ksh`、`eval`）裡的程式的包裝。這些寫法程式偵測不到。
-- 限制：包裝類只看被包住的第一個程式。被包住的程式名稱剛好和 `echo`、`grep`、`git` 等只印文字的程式同名時，程式當成只是文字：例如 `sudo -u git gh pr merge 5`（使用者名稱 `git` 被當成程式）。`watch` 與 `script -c '…'` 的參數寫法與一般包裝不同，同樣可能看不到。`$'…\'…'`（含跳脫的單引號的 ANSI-C 字串）、`-Ro/r`（`-R` 與 repo 連寫）、`GH_REPO=o/r` 前綴（用環境變數指定 repo）也不在判斷範圍：`-Ro/r` 會被當成沒有 repo 的旗標，`GH_REPO=` 前綴被略過，編號與 repo 取不到對應。
-- 限制：CI 的審查留言原地更新，順序停在第一次貼出的位置（`gh pr view` 的留言資料沒有更新時間，沒有用 REST 另外查）。所以 CI 的重審不會算比主控的否定晚；擋下的訊息會說出這件事，重審後請主控在 PR 留言「【審查】」。
-- 限制：主控留言「結論：可以合併」之後的說明文字不檢查（例如「可以合併，前提是 CI 全部通過」，程式只看前面的「可以合併」）。前提寫在說明裡時，由主控自己負責。
-- 限制：已設定自動合併的 PR，設定之後再推送新內容，閘門看不到（它只在下指令的當下判斷），GitHub 的自動合併不查審查。設定自動合併之後不得再推送；必須推送時先 `gh pr merge <n> --disable-auto`，審完再設定。分支保護與必要檢查沒有改。
-
-主控的審查留言範本：
-
-```text
-【審查】PR <編號>，Standards 與 Spec 兩軸
-
-審查的 commit：<目前 head 的前 12 碼>
-結論：可以合併
-
-（必改項、建議與依據寫在下面）
-```
+- **選用 CI 自動審查（`ai-review`）**：加標籤 `ready-to-merge` 時可產生帶 `<!-- pr-review-bot:mil-215 -->` 標記的輔助審查留言，供工程與主控參考；它不是必要檢查，也不能取代四關第 3 關的跨模型盲審。
 
 ## 什麼時候不審查
 
@@ -152,7 +116,7 @@ diff 含 `.tsx`、`.css` 或 `.module.css` 時，審查對照 `docs/agents/front
 
 選一種：
 
-1. 單張 PR：加標籤 `skip-ai-review`。審查檢查（S2-10）仍要求有主控的【審查】留言。
+1. 單張 PR：加標籤 `skip-ai-review`。合併前的獨立審查仍由四關第 3 關（`gates / four-gates`，另一家模型盲審 `PASS`）強制把關。
 2. 全部 PR：刪除 repository secret `ANTHROPIC_API_KEY`。工作會印訊息後略過。
 3. 完全停用：在 Actions 頁面選 `pr-review` 工作流程，選 Disable workflow。
 
@@ -297,7 +261,7 @@ Max 方案每月 US$100。以中位數 US$0.21 計，每月約 470 次。以上�
 | 同上，加 25% 重審 | 約 US$85 |
 | 12 月 17 到 23 日那一週的合併量（227 張）持續整個月，每張審一次 | 約 US$135 |
 
-結論：照最近一週的合併量，每月約 US$135，會超過 US$100。超過時 API 回 HTTP 400，留言寫「用到自己設的花費上限」，審查自動略過，改由獨立審查補上（主控派沒有參與實作的審查者並留【審查】留言），合併照常進行。小而單純的 PR 本來就可以直接用子代理審查，不必加標籤。這個數字是估計，以每個月 Console 的實際用量為準。
+結論：照最近一週的合併量，每月約 US$135，會超過 US$100。超過時 API 回 HTTP 400，留言寫「用到自己設的花費上限」，審查自動略過，由四關第 3 關的另一家模型獨立盲審把關，合併照常進行。小而單純的 PR 本來就可以直接用子代理審查，不必加標籤。這個數字是估計，以每個月 Console 的實際用量為準。
 
 ## 金鑰放入後的實測步驟
 
