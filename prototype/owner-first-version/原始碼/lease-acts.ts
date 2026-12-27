@@ -1,7 +1,7 @@
 // 一件出租現在怎樣、能做什麼。流程頁和資產頁都問這裡，同一件事只有一種寫法。
 import type { FieldDef } from './form';
 import { MY_TURN, R, addDays, agentOf, cj, daysTo, depositState, dueOf, goingOf, holderName, insideOf, label, leaseSkip, newId, oldOf, owedAtEnd, renewalOf, stepOf, amount, type Case, type Deposit, type Entry, type Skip, type State } from './store';
-import { casePath, rentPath, termsPath, yuan, PATH, type Act, type Status, type Ui } from './ui';
+import { casePath, existingPath, rentPath, termsPath, yuan, PATH, type Act, type Status, type Ui } from './ui';
 
 /* R.useOf 是規則函式，不是 React Hook */
 /* eslint-disable react-hooks/rules-of-hooks */
@@ -222,6 +222,7 @@ export function leaseActs(ui: Ui, c: Case) {
       },
     } as Act,
     unsettle: { label: '更正：還沒結清', ask: () => ({ title: '取消結清？', text: '退還的押金會變回在你手上，扣下的錢也會抵掉。原本的帳都留著。', ok: '取消結清', go: () => act([{ type: 'unsettle', id }], '結清取消了，押金回到你手上。') }) } as Act,
+    unexisting: { label: '更正：這份租約填錯了', ask: () => ({ title: `拿掉${who}的租約，重新填？`, text: '這份租約、押金和租約檔案都會拿掉。', ok: '拿掉重填', go: () => act([{ type: 'unexisting', id }], cj(`${who}的租約拿掉了，請重新填。`), existingPath(c.units[0])) }) } as Act,
     find: find(),
     rescind: {
       label: '不租了，解除租約',
@@ -335,7 +336,7 @@ export function leaseNow(ui: Ui, c: Case): Now {
   const left = daysTo(s, c.to);
   const links: Act[] = [...(next ? [{ label: '看續約', href: casePath(next) }] : []), ...(going ? [{ label: '看下一位房客', href: casePath(going) }] : [])];
   const canUnmove = c.before && !c.leavingOn && !next && !s.entries.some((e: Entry) => e.caseId === c.id && e.period && !R.voided(s, e));
-  const rest = { second: links, more: [...(!next && !going && (over || !c.leaveDate) ? [a.renew] : []), ...(!next && !c.leaveDate && !over ? [a.leave] : []), ...(c.leaveDate && !c.leaveAsk && !over ? [a.unleave] : []), ...(!going && !next && (c.leaveDate || over) ? [a.find] : []), ...(canUnmove ? [a.unmoveIn] : [])] };
+  const rest = { second: links, more: [...(!next && !going && (over || !c.leaveDate) ? [a.renew] : []), ...(!next && !c.leaveDate && !over ? [a.leave] : []), ...(c.leaveDate && !c.leaveAsk && !over ? [a.unleave] : []), ...(!going && !next && (c.leaveDate || over) ? [a.find] : []), ...(canUnmove ? [a.unmoveIn] : []), ...(c.paper && !next && !agent && !s.entries.some((e: Entry) => e.caseId === c.id && e.cat !== '押金' && !R.voided(s, e)) ? [a.unexisting] : [])] };
   if (due.length && !agent) {
     const total = due.reduce((t, p) => t + p.left, 0);
     return now(due.length > 1 ? `${due.length} 期租金還沒記，共 ${yuan(total)}` : `${due[0].due.slice(0, 7)} 的租金還沒記`, `${who}，${due[0].due} 要付 ${yuan(due[0].left)}。收到之後記下來。`, { ...rest, main: a.rent, more: [...rest.more, ...((c.leaveDate && c.leaveDate <= s.today) || over ? (next ? [] : [a.moveOut]) : [])] });

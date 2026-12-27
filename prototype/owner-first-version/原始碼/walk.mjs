@@ -788,6 +788,74 @@ const BACK = {
     await w.press('記下來');
     w.expect('退差額後的押金', (await w.facts()).deps.find((d) => d[0] === '4 樓'), ['4 樓', '你', 30000]);
   },
+  補上的租約: async (w) => {
+    await w.start('剛登錄');
+    await at(w, '');
+    const f = await w.facts();
+    const old = { 房客姓名: '周小姐', 結束日: '2027-05-31', '每月租金（元）': '22000', '押金（元）': '44000' };
+    await at(w, '/existing/u3');
+    await w.fill({ ...old, 開始日: '2027-06-01' });
+    await w.press('存好');
+    await w.see('還沒放');
+    await w.file('租約', '手寫租約.jpg');
+    await w.fill({ 開始日: '2026-06-01', 結束日: '2027-05-31', '押金（元）': '4000' });
+    await w.press('存好');
+    await w.page.getByRole('link', { name: '看租約：3 樓出租' }).click();
+    await w.more('更正：這份租約填錯了');
+    await w.press('拿掉重填');
+    await w.see('請重新填');
+    await same(w, '補租約', f);
+    await at(w, '/existing/u3');
+    await w.fill({ ...old, 開始日: '2026-06-01' });
+    await w.file('租約', '手寫租約.jpg');
+    await w.press('存好');
+    w.expect('重填後的押金', (await w.facts()).deps, [['3 樓', '你', 44000]]);
+  },
+  欠租從押金抵: async (w) => {
+    await w.start('出租中');
+    const f = await w.facts();
+    await at(w, '/rent/Lu3');
+    await w.more('房客要搬走');
+    await w.choose('雙方說好提早搬');
+    await w.fill({ 最後一天: '2027-01-20' });
+    await w.press('記下來');
+    await w.day(/2027-01-20|3 樓/);
+    await w.more('記下搬走');
+    await w.press('記下搬走');
+    const g = await w.facts();
+    await w.press('退押金並結清');
+    await w.fill({ '從押金抵租金（元）': '1000' });
+    await w.press('記下退還並結清');
+    await w.see('還沒填');
+    const owed = g.left; // 先記住抵租金前的收支
+    await w.shot('欠租從押金抵');
+    await w.press('取消');
+    await w.press('退押金並結清');
+    await w.press('記下退還並結清');
+    const h = await w.facts();
+    w.expect('抵掉的租金算進收支，押金退清', [h.left > owed, h.deps.some((d) => d[0] === '3 樓'), f.deps.length], [true, false, 2]);
+    await w.press('更正：還沒結清');
+    await w.press('取消結清');
+    await same(w, '從押金抵租金', g);
+  },
+  交還項目: async (w) => {
+    await w.start('代管中');
+    await w.press('記下業者交來租金');
+    await w.press('記下來');
+    await w.more('提早結束委託');
+    await w.fill({ 做到哪一天: '2027-01-31' });
+    await w.press('記下來');
+    await w.day(/3 樓委託結束的隔天/);
+    const f = await w.facts();
+    for (const [open, title] of [['記下收到契約與點交文件', '契約與點交文件'], ['記下收到鑰匙', '鑰匙']]) {
+      await w.press(open);
+      await w.press('記下來');
+      await w.press(`更正：${title}`);
+      await w.press('取消紀錄');
+      await w.page.getByRole('button', { name: open }).waitFor();
+    }
+    await same(w, '交還項目', f);
+  },
   委託: async (w) => {
     await w.start('代管中');
     const f = await w.facts();

@@ -400,6 +400,16 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (a.deposit) s.entries.push({ id: nid(s, 'e'), date: a.from, item: cj(`${label(s, c.units)}押金，登錄前就收的`), in: a.deposit, out: 0, cat: '押金', units: c.units.slice(), caseId: id, dep: nid(s, 'p'), holder: 'seller' });
     log(s, c, '補上登錄之前就有的租約');
   },
+  /* 補錯了：整份拿掉重填。記過租金就不能拿掉，要先更正那幾筆 */
+  unexisting(s, a) {
+    const c = get(s, a.id);
+    if (!c.paper || c.movedOut) stop('這一件不能拿掉。');
+    if (s.entries.some((e: Entry) => e.caseId === c.id && e.cat !== '押金' && !R.voided(s, e))) stop('已經記過租金，要先更正那幾筆。');
+    if (s.cases.some((x: Case) => x.renewOf === c.id)) stop('續約已經在辦，要先拿掉續約。');
+    s.entries = s.entries.filter((e: Entry) => e.caseId !== c.id);
+    dropDocs(s, (d) => d.onId === c.id);
+    s.cases = s.cases.filter((x: Case) => x.id !== c.id);
+  },
 
   /* 房客要搬走、更正與取消（#1585） */
   leave(s, a) {
