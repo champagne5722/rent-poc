@@ -14,7 +14,7 @@
       "proof_ref": "src/app/api/cases/owner-handles-lease.route.test.ts 全部通過"
     },
     {
-      "item": "104 支案件與合約 API 認得屋主接手的案件，用不到的逐支寫原因",
+      "item": "全部 101 個案件與合約 API 檔 認得屋主接手的案件，用不到的逐支寫原因",
       "status": "verified",
       "proof_ref": "src/app/api/cases/handled-elsewhere-routes.route.test.ts 通過"
     },
