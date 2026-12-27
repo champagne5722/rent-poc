@@ -1,11 +1,11 @@
 {
   "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "spec_summary": "AGENTS.md「雲端實作」一條的本機例外改成只剩「非用本機專屬工具不可」；使用者當次指定照指定，不算常設例外。9 支舊測試逐支查證後全部保留，沒有刪任何檔案。",
+  "spec_summary": "AGENTS.md「雲端實作」一條的本機例外改成只剩「非用本機專屬工具不可」；使用者當次指定照指定，不算常設例外。9 支舊測試逐支查證後全部保留，沒有刪任何檔案。docs/agents/project-instructions.md 的「環境」一節改成一律上雲端，常設例外與 AGENTS.md 相同。",
   "out_of_scope": [
     "src/",
     "db/",
     "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-    "docs/agents/project-instructions.md（待使用者決定）"
+    "docs/agents/project-instructions.md「環境」一節以外的規則"
   ],
   "system_impact_table": [
     {
@@ -20,8 +20,8 @@
     },
     {
       "module": "docs/agents/project-instructions.md",
-      "status": "unaffected",
-      "conflict_notes": "內容和雲端實作規則相反，列在 PR 內文請使用者決定。"
+      "status": "modify",
+      "conflict_notes": "只改「環境」一節，和 AGENTS.md 的雲端實作對齊；合併後要重貼專案指示。"
     },
     {
       "module": "changes/",

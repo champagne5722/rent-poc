@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "author_model": "claude",
+  "author_model": "claude-sonnet-5-6",
   "reviewer_model": "",
   "empirical_evidence": [
     {
@@ -27,6 +27,11 @@
       "item": "CI 的 script-tests 全部通過",
       "status": "verified",
       "proof_ref": "commit 90ae49b 的 script-tests（job 161212167290）：node 1193 項，1188 通過、0 失敗、5 略過；shell 68、10、79 項全部通過"
+    },
+    {
+      "item": "專案指示「環境」一節沒有和雲端實作相反的條目",
+      "status": "verified",
+      "proof_ref": "以 git grep 搜尋「不在雲端、Mac 上跑、Mac 離線、轉到 Mac、Mac 補跑、環境切換」（排除 changes/），0 筆；git diff 只動到「環境」一節"
     }
   ],
   "senior_pm_perspective": "9 支保護的東西都還有接線，這次沒有可安全刪除的項目；實際改變只有雲端實作的例外收成一種。",
@@ -54,6 +59,11 @@
       "status": "pass"
     },
     {
+      "ceo_requirement": "專案指示「環境」一節和 AGENTS.md「雲端實作」說同一件事",
+      "delivered_evidence": "docs/agents/project-instructions.md 的「環境」一節",
+      "status": "pass"
+    },
+    {
       "ceo_requirement": "CI 全部通過",
       "delivered_evidence": "盲審未完成，gates / four-gates 預期不通過",
       "status": "pending"
@@ -72,7 +82,7 @@
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
+    "ceo_decision_rounds": 2,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
