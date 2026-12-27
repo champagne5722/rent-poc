@@ -1,8 +1,6 @@
 // 出租的流程頁：從找房客到結清，同一個網址一路走完。另外兩頁是填租約，和補上登錄前就有的租約。
-import { useState } from 'react';
 import type { DetailItem } from '@/components/reui/templates/DashboardDetailTemplate';
 import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon } from 'lucide-react';
-import { Button } from '@/components/reui/official/ui/button';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/reui/official/ui/item';
 import { DocRows, Grid, None, Part, Tag, entryActs, putDoc } from './content';
 import { FormBody } from './form';
@@ -50,7 +48,6 @@ const ROWS = 6;
 function Rents({ c }: { c: Case }) {
   const ui = useUi();
   const { s } = ui;
-  const [all, setAll] = useState(false);
   const agent = agentOf(s, c);
   const list = periodsOf(s, c);
   const next = c.closedOn || c.movedOut ? undefined : list.find((p) => p.due > s.today);
@@ -61,16 +58,13 @@ function Rents({ c }: { c: Case }) {
     <>
       <Grid
         head={['期間', '要付的日子', '狀況', '應收', '收到', '能做的事']}
-        rows={(all ? rows : rows.slice(0, ROWS)).map((p) => {
+        first={ROWS}
+        unit="期"
+        rows={rows.map((p) => {
           const got: Entry[] = s.entries.filter((e: Entry) => e.caseId === c.id && e.period === p.key && !R.voided(s, e));
           return { id: p.key, cells: [`${p.from} 到 ${p.to}`, p.due, <Tag key="t" status={tag(p)} />, yuan(p.amount), p.paid ? yuan(p.paid) : '', got.length === 1 ? <More key="a" acts={entryActs(ui, got[0])} name={`${p.from.slice(0, 7)} 租金`} /> : null] };
         })}
       />
-      {rows.length > ROWS && !all && (
-        <Button variant="outline" className="self-start" onClick={() => setAll(true)}>
-          看全部 {rows.length} 期
-        </Button>
-      )}
       {agent && <p className="text-muted-foreground">{agent.who}代收的，由業者記，每月扣掉代管費後交給你。</p>}
     </>
   );
@@ -134,7 +128,7 @@ export function RentPage({ id }: { id: string }) {
               { label: '房客', value: c.who },
               { label: '租期', value: `${c.from} 到 ${c.to}` },
               { label: '每月租金', value: yuan(c.rent) },
-              { label: '押金', value: !c.deposit ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : lived && dep.list.length ? `${yuan(c.deposit)}，${HOW[dep.list.at(-1)!.at]}` : `${yuan(c.deposit)}，還沒收` },
+              { label: '押金', value: !c.deposit ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : lived && dep.list.length ? `${yuan(c.deposit)}，${HOW[dep.list.at(-1)!.at]}` : `${yuan(c.deposit)}，${old && !lived ? '開始時從上一份轉來' : '還沒收'}` },
             ]
           : []
       }

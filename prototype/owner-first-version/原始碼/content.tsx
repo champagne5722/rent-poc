@@ -16,9 +16,13 @@ const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '�
 const RIGHT = ['押金', '金額', '收到', '付出', '應收', '還有幾天', '能做的事'];
 
 export const Tag = ({ status }: { status: Status }) => <StatusTag status={status} />;
-/** 金額靠右。能按的列（link）滑過才變色。 */
-export function Grid({ head, rows }: { head: readonly string[]; rows: readonly { id: string; link?: boolean; muted?: boolean; cells: readonly React.ReactNode[] }[] }) {
+/** 金額靠右。能按的列（link）滑過才變色。first：先列前幾筆，其他按了才看。 */
+export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonly string[]; first?: number; unit?: string; rows: readonly { id: string; link?: boolean; muted?: boolean; cells: readonly React.ReactNode[] }[] }) {
+  const [all, setAll] = useState(false);
+  const cut = !!first && every.length > first && !all;
+  const rows = cut ? every.slice(0, first) : every;
   return (
+    <>
     <Table>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
@@ -41,6 +45,12 @@ export function Grid({ head, rows }: { head: readonly string[]; rows: readonly {
         ))}
       </TableBody>
     </Table>
+    {cut && (
+      <Button variant="outline" className="self-start" onClick={() => setAll(true)}>
+        看全部 {every.length} {unit}
+      </Button>
+    )}
+    </>
   );
 }
 export const Strong = ({ children }: { children: React.ReactNode }) => <span className="font-medium">{children}</span>;
@@ -74,8 +84,8 @@ export const Pairs = ({ items }: { items: readonly (readonly [string, string])[]
 /* ---------- 正在辦的事 ---------- */
 export const caseStatus = (s: State, c: Case): Status => (c.type === 'lease' ? leaseStatus(s, c) : c.type === 'mandate' ? mandateStatus(s, c) : s.transfer ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' });
 /** 真的在辦的：還沒開始的，和還沒收尾的。住進去、管起來之後就不算「正在辦」。 */
-export const isDoing = (s: State, c: Case) => (c.type === 'lease' ? !['living', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
-const isOver = (s: State, c: Case) => (c.type === 'lease' ? stepOf(s, c) === 'closed' : c.type === 'mandate' ? mandateStep(s, c) === 'done' : !!s.transfer);
+export const isDoing = (s: State, c: Case) => s.transfer ? c.type === 'lease' && ['settle', 'refund'].includes(stepOf(s, c)) : (c.type === 'lease' ? !['living', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
+const isOver = (s: State, c: Case) => s.transfer ? !isDoing(s, c) : (c.type === 'lease' ? stepOf(s, c) === 'closed' : c.type === 'mandate' ? mandateStep(s, c) === 'done' : !!s.transfer);
 
 export function MattersPage() {
   const { s } = useUi();
@@ -167,11 +177,10 @@ export const receivedOn = (s: State, d: Deposit) => s.entries.find((e: Entry) =>
 export function MoneyPage() {
   const ui = useUi();
   const { s } = ui;
-  const [all, setAll] = useState(false);
   const l = R.ledger(s);
   const trade = l.trade;
   const rows = l.rows.map((e: Entry, i: number) => ({ e, i })).filter(({ e }: any) => e.cat !== '押金').sort((a: any, b: any) => (a.e.date === b.e.date ? b.i - a.i : a.e.date < b.e.date ? 1 : -1)).map((x: any) => x.e);
-  const deposits = byCase(R.deposits(s).filter((d: Deposit) => d.held));
+  const deposits = byCase(R.deposits(s).filter((d: Deposit) => d.held)).sort((a, b) => (a.units[0] < b.units[0] ? -1 : 1));
   const total = deposits.reduce((t: number, d: Deposit) => t + d.amount, 0);
   return (
     <Page title={VIEWS.money} parent={houseOf(s)} main={s.transfer ? null : { label: '記一筆', href: PATH.entry }}>
@@ -181,7 +190,8 @@ export function MoneyPage() {
             <Pairs items={[['收到', yuan(l.income)], ['付出', yuan(l.expense)], ['剩下', yuan(l.left)], ...(trade ? ([['買賣的錢，另外算', yuan(trade.in - trade.out)]] as const) : ([['記到哪天', rows[0].date]] as const))]} />
             <Grid
               head={['日期', '項目', '單位', '收到', '付出', '能做的事']}
-              rows={(all ? rows : rows.slice(0, FIRST)).map((e: Entry) => {
+              first={FIRST}
+              rows={rows.map((e: Entry) => {
                 const off = R.voided(s, e);
                 const c = e.caseId && caseOf(s, e.caseId);
                 return {
@@ -210,11 +220,6 @@ export function MoneyPage() {
                 };
               })}
             />
-            {rows.length > FIRST && !all && (
-              <Button variant="outline" className="self-start" onClick={() => setAll(true)}>
-                看全部 {rows.length} 筆
-              </Button>
-            )}
           </>
         ) : (
           <None>還沒有收支。</None>

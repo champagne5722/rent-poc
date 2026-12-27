@@ -384,10 +384,505 @@ async function whole(width) {
   await w.close();
 }
 
+
+/** 每個起點各走一次，到那個情境的下一個停點。 */
+const STARTS = {
+  剛登錄: async (w) => {
+    await w.shot('起點', true);
+    await w.pick('1 樓', '自己住');
+    await w.pick('3 樓', '已經租給別人');
+    await w.press('存好');
+    await w.see('補上現在的租約');
+    await w.press('存好');
+    await w.fill({ 房客姓名: '周小姐', 開始日: '2026-06-01', 結束日: '2027-05-31', '每月租金（元）': '22000', '押金（元）': '44000' });
+    await w.file('租約', '手寫租約.jpg');
+    await w.shot('補租約', true);
+    await w.press('存好');
+    await w.shot('資產頁', true);
+    const f = await w.facts();
+    w.expect('補好之後', [f.use, f.deps, f.docs], ['自己住 1、出租 1、還沒登記 2', [['3 樓', '你', 44000]], 3]);
+    await w.press('登記誰在用');
+    await w.press('之後再說');
+    await w.page.getByRole('link', { name: '看租約：3 樓出租' }).click();
+    await w.shot('補好的租約', true);
+  },
+  出租中: async (w) => {
+    await w.shot('起點', true);
+    w.expect('起點的帳', (await w.facts()).left, 211600);
+    await w.press('記下收到租金：3 樓');
+    await w.press('記下來');
+    w.expect('記完租金', (await w.facts()).left, 233600);
+    await w.day('過一個月');
+    await w.day(/3 樓租約剩 60 天/);
+    await w.home();
+    await w.shot('三樓快到期', true);
+    await w.page.locator('a[href$="/docs"]').click();
+    await w.shot('文件', true);
+    await w.press('看內容：3 樓租約');
+    await w.shot('文件內容');
+    await w.press('看完了');
+    await w.home();
+    await w.page.locator('a[href$="/matters"]').click();
+    await w.shot('正在辦的事', true);
+  },
+  租約快到期: async (w) => {
+    // 房客不續：找到下一位、搬走點交、退押金、新房客入住
+    await w.shot('起點', true);
+    for (const u of ['3 樓', '4 樓']) {
+      const b = w.page.getByRole('button', { name: `記下收到租金：${u}` });
+      if (await b.count()) {
+        await b.click();
+        await w.press('記下來');
+      }
+    }
+    await w.press('續約或換房客：4 樓');
+    await w.choose('王先生不續租，找下一位房客');
+    await w.press('下一步');
+    await w.press('填寫租約');
+    await w.fill({ 房客姓名: '李小姐', '房客 Email': 'tenant@example.com', 開始日: '2027-02-20', '每月租金（元）': '21000', '押金（元）': '42000' });
+    await w.press('存好，下一步');
+    await w.see('4 樓租給王先生到 2027-02-28');
+    await w.fill({ 結束日: '2028-02-29', 開始日: '2027-03-01' });
+    await w.press('存好，下一步');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('快轉到對方簽好名');
+    await w.press('記下收到押金');
+    await w.press('記下來');
+    await w.day(/2027-03-01/);
+    await w.see('王先生還沒搬走，李小姐不能入住');
+    await w.shot('前房客還沒搬', true);
+    await w.press('去辦王先生搬走');
+    await w.press('記下已請房客搬走');
+    await w.press('記下來');
+    await w.press('記下搬走');
+    await w.press('記下搬走');
+    await w.press('退押金並結清');
+    await w.press('記下退還並結清');
+    await w.home();
+    await w.shot('資產頁-可以交屋', true);
+    await w.page.getByRole('link', { name: '繼續辦：4 樓出租' }).click();
+    await w.press('記下入住');
+    await w.press('記下入住');
+    const f = await w.facts();
+    w.expect('換好房客', [f.use, f.deps], ['自己住 1、借人 1、出租 2', [['3 樓', '你', 44000], ['4 樓', '你', 42000]]]);
+  },
+  代管中: async (w) => {
+    await w.shot('起點', true);
+    await w.press('記下業者交來租金');
+    await w.press('記下來');
+    await w.more('提早結束委託');
+    await w.fill({ 做到哪一天: '2026-12-31' });
+    await w.press('記下來');
+    await w.see('不能早於今天');
+    await w.fill({ 做到哪一天: '2027-01-31' });
+    await w.press('記下來');
+    await w.day(/3 樓委託結束的隔天/);
+    await w.shot('要交還的', true);
+    for (const [open, ok] of [['記下業者交來押金', '記下來'], ['記下收到契約與點交文件', '記下來'], ['記下收到鑰匙', '記下來']]) {
+      const b = w.page.getByRole('button', { name: new RegExp(`^${open}`) }).first();
+      if (await b.count()) await b.click();
+      await w.press(ok);
+    }
+    await w.press('快轉到安心代管通知好了');
+    await w.see('都交還給你了');
+    await w.home();
+    await w.shot('自己接回來管', true);
+    w.expect('押金都在你手上', (await w.facts()).deps, [['3 樓', '你', 44000], ['4 樓', '你', 40000]]);
+  },
+  準備賣: async (w) => {
+    const f = await w.facts();
+    await w.shot('起點', true);
+    await w.press('記下簽了買賣契約');
+    await w.press('記下來');
+    await w.press('記下業者交來押金：3 樓');
+    await w.press('記下來');
+    await w.press('記下管到哪天');
+    await w.fill({ 做到哪一天: '2027-01-31' });
+    await w.press('記下來');
+    await w.press('記下過戶');
+    await w.press('記下過戶');
+    await w.shot('過戶後', true);
+    for (const u of ['4', '3']) {
+      const top = w.page.getByRole('button', { name: `記下 ${u} 樓押金交給買方`, exact: true });
+      if (await top.count()) await top.click();
+      else await w.press(`記下交給買方：${u} 樓押金`);
+      await w.press('記下來');
+    }
+    for (const [open, ok] of [['記下搬走', '記下搬走'], ['記下搬走', '記下搬走'], ['記下管到哪天', '記下來'], ['記下已通知', '記下來'], ['記下辦好了', '記下來']]) {
+      const b = w.page.getByRole('button', { name: new RegExp(`^${open}`) }).first();
+      if (!(await b.count())) continue;
+      await b.click();
+      const day = w.page.getByLabel('做到哪一天', { exact: true });
+      if (await day.count()) await day.fill('2027-01-31');
+      await w.press(ok);
+    }
+    await w.shot('剩下的', true);
+    const money = w.page.getByRole('link', { name: '看委託' });
+    if (await money.count()) await money.click();
+    await w.home();
+    await w.shot('以前持有的', true);
+    const g = await w.facts();
+    w.expect('賣掉前後', [g.use, g.left, g.deps], [f.use, f.left, []]);
+  },
+};
+const starts = (width) => Object.entries(STARTS).map(([name, go]) => async () => {
+  const w = await open(width, `${name}-${width}`);
+  await w.start(name);
+  await go(w).catch((e) => { throw Object.assign(e, { message: `${name}：${e.message}`, stack: `${name} ${e.stack}` }); });
+  await w.close();
+});
+
+/** 每件事各做錯一次、退回一次。退回之後，誰在用、收支、押金、文件都要和做之前一樣。 */
+const same = async (w, what, before, docs = 0) => {
+  const now = await w.facts();
+  w.expect(`${what}退回後`, [now.use, now.left, now.deps, now.docs], [before.use, before.left, before.deps, before.docs + docs]);
+};
+const at = (w, hash) => w.page.evaluate((h) => (location.hash = `/properties/house${h}`), hash).then(() => w.page.waitForTimeout(100));
+const BACK = {
+  誰在用: async (w) => {
+    await w.start('剛登錄');
+    await at(w, '');
+    const f = await w.facts();
+    await w.press('登記誰在用：1 樓');
+    await w.press('存好');
+    await w.see('還沒選誰在用。');
+    await w.choose('借給別人');
+    await w.fill({ 借給誰: '弟弟', 借到哪一天: '2026-01-01' });
+    await w.press('存好');
+    await w.see('要在今天');
+    await w.fill({ 借到哪一天: '2027-02-30' });
+    await w.press('存好');
+    await w.see('日期看不懂');
+    await w.fill({ 借到哪一天: '2027-03-31' });
+    await w.press('存好');
+    await w.more('更正：這筆記錯了', '其他：1 樓');
+    await w.press('拿掉');
+    await same(w, '借給別人', f);
+    // 自己住、不再自己住、借人、延長、搬走
+    await w.press('登記誰在用：1 樓');
+    await w.choose('自己住');
+    await w.press('存好');
+    await w.more('不再自己住', '其他：1 樓');
+    await w.press('不再自己住');
+    await w.more('借給別人', '其他：1 樓沒有人用');
+    await w.fill({ 借給誰: '弟弟', 借到哪一天: '2027-03-31' });
+    await w.press('存好');
+    await w.more('延長借用', '其他：1 樓');
+    await w.fill({ 借到哪一天: '2027-04-30' });
+    await w.press('存好');
+    await w.see('借給弟弟，到 2027-04-30');
+    await w.press('記下搬走：1 樓');
+    await w.press('記下搬走');
+    w.expect('借用結束', (await w.facts()).use, '沒有人用 1、還沒登記 3');
+  },
+  出租到入住: async (w) => {
+    await w.start('剛登錄');
+    await at(w, '');
+    const f = await w.facts();
+    await w.press('出租 4 樓');
+    await w.press('開始出租');
+    await w.press('先不出租');
+    await w.press('先不出租');
+    await same(w, '開始出租', f);
+    await w.press('出租 4 樓');
+    await w.press('開始出租');
+    await w.press('填寫租約');
+    await w.fill({ ...RENT, 開始日: '2027-01-10', '每月租金（元）': '20000', '押金（元）': '40000' });
+    await w.press('存好，下一步');
+    await w.press('修改租約');
+    await w.fill({ '每月租金（元）': '21000' });
+    await w.press('存好，下一步');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('收回租約');
+    await w.press('收回租約');
+    await w.see('租約寫好了');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('快轉到對方簽好名');
+    const g = await w.facts();
+    await w.press('記下收到押金');
+    await w.press('記下來');
+    await w.more('更正：沒有收到押金');
+    await w.press('取消這筆紀錄');
+    await same(w, '收押金', g);
+    await w.press('記下收到押金');
+    await w.press('記下來');
+    // 解除：先收回，再真的解除
+    const h = await w.facts();
+    await w.more('不租了，解除租約');
+    await w.fill({ 為什麼: '房客臨時換工作' });
+    await w.pick('要不要補償', '你補償');
+    await w.fill({ '補償多少（元）': '99999' });
+    await w.press('請周小姐同意');
+    await w.see('補償最多一個月租金');
+    await w.fill({ '補償多少（元）': '5000' });
+    await w.press('請周小姐同意');
+    await w.shot('等同意解除');
+    await w.press('收回，租約照舊');
+    await w.press('收回');
+    await same(w, '解除租約', h);
+    await w.press('快轉到 2027-01-10');
+    await w.press('記下入住');
+    await w.press('記下入住');
+    await w.more('更正：還沒入住');
+    await w.press('取消入住紀錄');
+    await same(w, '入住', h);
+  },
+  真的解除: async (w) => {
+    await w.start('剛登錄');
+    await at(w, '');
+    const f = await w.facts();
+    await w.press('出租 4 樓');
+    await w.press('開始出租');
+    await sign(w, { ...RENT, 開始日: '2027-01-20', '每月租金（元）': '20000', '押金（元）': '40000' });
+    await w.press('記下收到押金');
+    await w.press('記下來');
+    await w.more('不租了，解除租約');
+    await w.fill({ 為什麼: '房客臨時換工作' });
+    await w.pick('要不要補償', '周小姐補償你');
+    await w.fill({ '補償多少（元）': '5000' });
+    await w.press('請周小姐同意');
+    await w.press('快轉到房客同意');
+    await w.shot('解除-要退還');
+    await w.press('記下退還');
+    await w.press('記下來');
+    await w.see('租約已經解除，錢也退清了');
+    const g = await w.facts();
+    w.expect('解除後', [g.use, g.left, g.deps], [f.use, 5000, []]);
+  },
+  收租與記帳: async (w) => {
+    await w.start('出租中');
+    const f = await w.facts();
+    await w.press('記下收到租金：3 樓');
+    await w.fill({ '收到多少（元）': '30000' });
+    await w.press('記下來');
+    await w.see('這一期只剩 22,000 元沒收');
+    await w.fill({ '收到多少（元）': '20000' });
+    await w.press('記下來');
+    await w.see('2027-01-01 要付 2,000 元');
+    await at(w, '/rent/Lu3');
+    await w.shot('只收到一部分', true);
+    await w.more('更正金額', '其他：2027-01 租金');
+    await w.fill({ '正確的金額（元）': '22000' });
+    await w.press('更正');
+    w.expect('更正租金', (await w.facts()).left, f.left + 22000);
+    await w.more('這筆不該記', '其他：2027-01 租金');
+    await w.press('取消這一筆');
+    await same(w, '記租金', f);
+    await at(w, '/money/new');
+    await w.fill({ 項目: '火險', '金額（元）': '2400', 哪一天: '2027-02-01' });
+    await w.pick('類別', '保險');
+    await w.press('記下來');
+    await w.see('還沒到這一天');
+    await w.fill({ 哪一天: '2026-12-20' });
+    await w.press('記下來');
+    await w.more('放收據', '其他：2026-12-20 火險');
+    await w.press('放好');
+    await w.see('還沒放收據');
+    await w.file('收據', '火險收據.pdf');
+    await w.press('放好');
+    await w.more('這筆不該記', '其他：2026-12-20 火險');
+    await w.press('取消這一筆');
+    await same(w, '記一筆', f, 1);
+    await at(w, '/docs');
+    await w.press('放一份文件');
+    await w.fill({ 這是什麼: '火險保單' });
+    await w.file('檔案', '保單.pdf');
+    await w.press('放好');
+    await w.press('看內容：火險保單');
+    await w.press('拿掉這份');
+    await same(w, '放文件', f, 1);
+  },
+  搬走與結清: async (w) => {
+    await w.start('出租中');
+    await w.press('記下收到租金：3 樓');
+    await w.press('記下來');
+    await at(w, '/rent/Lu3');
+    const f = await w.facts();
+    await w.more('房客要搬走');
+    await w.choose('雙方說好提早搬');
+    await w.fill({ 最後一天: '2028-01-01' });
+    await w.press('記下來');
+    await w.see('租約只到 2027-06-30');
+    await w.fill({ 最後一天: '2027-01-20' });
+    await w.press('記下來');
+    await w.more('房客不搬了');
+    await w.choose('說好要搬，現在改成不搬');
+    await w.press('送出');
+    await w.shot('等同意不搬');
+    await w.press('不用問了，照原本搬');
+    await w.more('房客不搬了');
+    await w.choose('記錯了，沒有說過要搬');
+    await w.fill({ 哪裡記錯: '記成別的房客' });
+    await w.press('送出');
+    await same(w, '房客要搬走', f);
+    await w.more('房客要搬走');
+    await w.choose('雙方說好提早搬');
+    await w.fill({ 最後一天: '2027-01-20' });
+    await w.press('記下來');
+    await w.press(/快轉到 2027-01-20/);
+    await w.press('記下搬走');
+    await w.press('記下搬走');
+    await w.press('更正：還沒搬走');
+    await w.press('取消搬走紀錄');
+    await same(w, '搬走', { ...f, left: f.left + 20000 }); // 走到 1 月 20 日，中間 4 樓收了一期
+    await w.press('記下搬走');
+    await w.press('記下搬走');
+    const g = await w.facts();
+    await w.press('退押金並結清');
+    await w.fill({ '扣修理費（元）': '3000', 修理什麼: '換鎖' });
+    await w.press('記下退還並結清');
+    w.expect('扣下的算收入', (await w.facts()).left, g.left + 3000);
+    await w.press('更正：還沒結清');
+    await w.press('取消結清');
+    await same(w, '結清', g);
+  },
+  續約: async (w) => {
+    await w.start('租約快到期');
+    await at(w, '/rent/Lu4');
+    if (await w.page.getByRole('button', { name: '記下收到租金', exact: true }).count()) {
+      await w.press('記下收到租金');
+      await w.press('記下來');
+    }
+    const f = await w.facts();
+    await w.press('續約或換房客');
+    await w.choose('和王先生續約');
+    await w.press('下一步');
+    await w.fill({ 開始日: '2027-02-20' });
+    await w.press('存好，下一步');
+    await w.see('上一份租到 2027-02-28');
+    await w.fill({ 開始日: '2027-03-01', '押金（元）': '30000' });
+    await w.press('存好，下一步');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('快轉到對方簽好名').catch(() => {});
+    await w.more('不租了，解除租約');
+    await w.fill({ 為什麼: '王先生改變主意' });
+    await w.press('請王先生同意');
+    await w.press('快轉到房客同意');
+    await at(w, '/rent/Lu4');
+    await w.press('續約或換房客');
+    await w.choose('和王先生續約');
+    await w.press('下一步');
+    await w.press('先離開');
+    await w.more('先不續約');
+    await w.press('先不續約');
+    await same(w, '續約', f, 2); // 解除的續約與解除紀錄留著
+    // 押金變少，退差額；上一份欠租時續約接不上
+    await w.press('續約或換房客');
+    await w.choose('和王先生續約');
+    await w.press('下一步');
+    await w.fill({ '押金（元）': '30000' });
+    await w.press('存好，下一步');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('快轉到對方簽好名');
+    await w.press(/快轉到 2027-03-01/);
+    await w.press('記下收到租金');
+    await w.press('記下來');
+    await w.press('記下退還押金差額');
+    await w.press('記下來');
+    w.expect('退差額後的押金', (await w.facts()).deps.find((d) => d[0] === '4 樓'), ['4 樓', '你', 30000]);
+  },
+  委託: async (w) => {
+    await w.start('代管中');
+    const f = await w.facts();
+    await w.press('記下業者交來租金');
+    await w.press('記下來');
+    await w.more('更正：還沒收到租金');
+    await w.press('取消紀錄');
+    await w.see('要交給你 20,000 元');
+    await w.more('提早結束委託');
+    await w.fill({ 做到哪一天: '2027-01-10' });
+    await w.press('記下來');
+    await w.more('更正：照原本的日子結束');
+    await w.press('取消提早結束');
+    await same(w, '提早結束委託', f);
+    await w.more('提早結束委託');
+    await w.fill({ 做到哪一天: '2027-01-10' });
+    await w.press('記下來');
+    await w.day(/3 樓委託結束的隔天/);
+    await w.press(/^記下業者交來押金/);
+    await w.press('記下來');
+    w.expect('押金交回', (await w.facts()).deps.find((d) => d[0] === '3 樓'), ['3 樓', '你', 44000]);
+    await w.press('更正：押金');
+    await w.press('取消紀錄');
+    await same(w, '押金交回', f);
+    await w.home();
+    await w.press('委託代管');
+    await w.choose('4 樓');
+    await w.press('開始找業者');
+    await w.press('填寫委託契約');
+    await w.press('存好，下一步');
+    await w.see('還沒填業者名稱。');
+    await w.fill({ 業者名稱: '安心代管', '業者 Email': 'agent@example.com', 開始日: '2027-02-01', '每月代管費（元）': '2000' });
+    await w.press('存好，下一步');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('收回委託契約');
+    await w.press('收回委託契約');
+    await w.press('先不委託');
+    await w.press('先不委託');
+    await same(w, '開始委託', f);
+  },
+  賣房: async (w) => {
+    await w.start('準備賣');
+    const f = await w.facts();
+    await w.press('記下簽了買賣契約');
+    await w.press('記下來');
+    await w.press('更正：沒有要賣了');
+    await w.press('取消紀錄');
+    await same(w, '買賣契約', f);
+    await w.press('記下簽了買賣契約');
+    await w.press('記下來');
+    for (const [open, ok, title] of [['記下已通知', '記下來', '書面通知房客換房東'], ['記下辦好了', '記下來', '還清房貸，取消抵押']]) {
+      await w.press(open);
+      await w.press(ok);
+      await w.press(`更正：${title}`);
+      await w.press('取消紀錄');
+    }
+    await same(w, '通知與塗銷', f, 1);
+    await w.press('記下過戶');
+    await w.press('記下過戶');
+    await w.press('記下 4 樓押金交給買方');
+    await w.press('記下來');
+    await w.press('更正：還沒過戶');
+    await w.press('取消過戶紀錄');
+    await w.see('要先更正那一筆');
+    await w.shot('擋下-先更正押金');
+    await w.press('先不要');
+    await w.press('更正：4 樓押金');
+    await w.press('取消紀錄');
+    await w.press('更正：還沒過戶');
+    await w.press('取消過戶紀錄');
+    await same(w, '過戶', f, 1);
+    // 過戶以後別的頁只能看
+    await w.press('記下過戶');
+    await w.press('記下過戶');
+    for (const h of ['/money', '/docs', '/rent/Lu3', '/mandate/M3', '/matters']) {
+      await at(w, h);
+      await w.check(`賣掉後 ${h}`);
+      for (const b of ['記一筆', '放一份文件', '記下收到租金']) if (await w.page.getByRole('button', { name: b, exact: true }).or(w.page.getByRole('link', { name: b, exact: true })).count()) w.bad(`賣掉後 ${h} 還有「${b}」`);
+    }
+  },
+};
+const back = Object.entries(BACK).map(([name, go]) => async () => {
+  const w = await open(1280, `退回-${name}`);
+  await go(w).catch((e) => { throw Object.assign(e, { stack: `退回-${name} ${e.stack}` }); });
+  await w.close();
+});
+
 const both = (f) => [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).map((x) => () => f(x));
-const RUN = { 從頭: both(whole) };
+const RUN = { 從頭: both(whole), 起點: [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).flatMap(starts), 退回: back };
 const jobs = Object.entries(RUN).filter(([k]) => !ONLY || k === ONLY).flatMap(([, v]) => v);
-await Promise.all(jobs.map((f) => f().catch((e) => problems.push(`走不下去：${e.stack.split('\n').filter((l) => /Error|walk|waiting/.test(l)).slice(0, 6).join(' / ')}`))));
+// 一次最多四頁同時走，不把電腦佔滿
+const line = [...jobs];
+const lane = async () => {
+  for (let f = line.shift(); f; f = line.shift()) await f().catch((e) => problems.push(`走不下去：${e.stack.replace(/\u001b\[\d+m/g, '').split('\n').filter((l) => /Error|walk\.mjs|waiting/.test(l)).slice(0, 5).map((l) => l.trim().replace(/file:.*\//, '')).join(' / ').slice(0, 500)}`));
+};
+await Promise.all([lane(), lane(), lane(), lane()]);
 await browser.close();
 console.log(`檢查 ${checked} 個畫面。無障礙檢查：${findings.size ? [...findings].join('；') : '沒有發現'}`);
 if (problems.length) {

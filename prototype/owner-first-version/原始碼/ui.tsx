@@ -80,7 +80,7 @@ export function More({ acts, name }: { acts: readonly Act[]; name?: string }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const picked = useRef<Act | null>(null);
   if (!acts.length) return null;
-  if (acts.length === 1) return <ActButton act={{ ...acts[0], name: acts[0].name ?? (name && `${acts[0].label}：${name}`) }} />;
+  if (acts.length === 1) return <ActButton act={{ ...acts[0], name: acts[0].name ?? (name && !acts[0].label.includes(name) ? `${acts[0].label}：${name}` : undefined) }} />;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

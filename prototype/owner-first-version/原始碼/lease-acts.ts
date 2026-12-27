@@ -10,6 +10,8 @@ export const SOON = 60;
 
 export function leaseStatus(s: State, c: Case): Status {
   const again = !!c.renewOf;
+  // 賣掉以後，跟著房子走的租約由買方當房東
+  if (s.transfer && !['settle', 'refund', 'closed'].includes(stepOf(s, c))) return R.landlord(s, c) === R.BUYER ? { label: '房東換成買方了', tone: 'neutral' } : { label: '等買方決定', tone: 'warning' };
   switch (stepOf(s, c)) {
     case 'finding':
       return { label: '找房客中', tone: 'progress' };

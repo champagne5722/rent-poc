@@ -102,7 +102,7 @@ export function MandatePage({ id }: { id: string }) {
       )}
       {active && (
         <Part title={`${m.who}代收的錢`}>
-          {waiting.length > 0 && <Grid head={['日期', '項目', '收到', '付出']} rows={[...waiting].reverse().map((e: Entry) => ({ id: e.id, cells: [e.date, e.item, e.in ? yuan(e.in) : '', e.out ? yuan(e.out) : ''] }))} />}
+          {waiting.length > 0 && <Grid first={6} head={['日期', '項目', '收到', '付出']} rows={[...waiting].reverse().map((e: Entry) => ({ id: e.id, cells: [e.date, e.item, e.in ? yuan(e.in) : '', e.out ? yuan(e.out) : ''] }))} />}
           {waiting.length > 0 && holds.net < 0 && <p className="text-muted-foreground">代管費比租金多 {yuan(-holds.net)}，會從下一次的租金扣。</p>}
           {m.delivered?.length ? (
             <Grid head={['日期', '交給你', '金額']} rows={[...m.delivered].reverse().map((x: { on: string; amount: number }, i: number) => ({ id: `${x.on}-${i}`, cells: [x.on, '租金扣掉代管費', yuan(x.amount)] }))} />

@@ -108,7 +108,8 @@ export function SalePage() {
         <Grid
           head={['單位', '結果', '說明', '能做的事']}
           rows={s.units.flatMap((u: Case) =>
-            R.unitOutcomes(s, u.id).map((o: Case, i: number) => {
+            // 簽了約還沒入住的，裡面本來就空著，不用再寫一列空屋
+            R.unitOutcomes(s, u.id).filter((o: Case, _: number, of: Case[]) => o.key !== 'empty' || of.length === 1).map((o: Case, i: number) => {
               const c = o.caseId && caseOf(s, o.caseId);
               return {
                 id: `${u.id}-${i}`,
