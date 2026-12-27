@@ -5,6 +5,7 @@ import { addCaseMember, findOrCreateParty, listCaseMembers, replaceTenantMemberE
 import { seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { bindTemplate, LEASE_TEMPLATE_V7 } from '@/lib/clause-library';
 import { createContract, getContract, getContractCaseId, setDraftSigningMethod } from '@/lib/contracts';
+import { withPayeeAccount } from '@/lib/contracts/payee-account';
 import { contractPreviewPageMap } from '@/lib/contracts/preview-pdf';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
@@ -43,6 +44,11 @@ vi.mock('@/lib/contracts/preview-pdf', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/contracts/preview-pdf')>();
   return { ...original, contractPreviewPageMap: vi.fn(original.contractPreviewPageMap) };
 });
+// 包一層記下有沒有讀完整帳號，其他行為不變
+vi.mock('@/lib/contracts/payee-account', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/contracts/payee-account')>();
+  return { ...original, withPayeeAccount: vi.fn(original.withPayeeAccount) };
+});
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
@@ -67,7 +73,7 @@ afterEach(() => {
 });
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
-const req = (method: string, payload?: unknown) => new NextRequest('http://localhost/api/x', { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const req = (method: string, payload?: unknown, query = '') => new NextRequest(`http://localhost/api/x${query}`, { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const asHost = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
 
@@ -231,5 +237,24 @@ describe('指派執業人員時算的附件頁碼', () => {
     // 指派真的寫過合約欄位（出租人的 Email 換成所選簽署人的），遮罩留著，帳號表不變
     expect(JSON.parse(fields)).toMatchObject({ landlordEmail: 'route-test@example.com', paymentTerms: { transferAccountMasked: MASKED } });
     expect(account).toEqual([ACCOUNT]);
+  });
+
+  it('只要簽署欄印的人（?only=printed）時不讀完整帳號，也不算頁碼；印的人和完整回應相同', async () => {
+    const id = await createOldSubleaseLease();
+    await assign(id);
+    const account = vi.mocked(withPayeeAccount);
+    const pageMap = vi.mocked(contractPreviewPageMap);
+    account.mockClear();
+    const { printed } = await practitionersOf(id);
+    expect(Object.keys(printed)).toHaveLength(1);
+    expect(account).toHaveBeenCalledTimes(1);
+
+    account.mockClear();
+    pageMap.mockClear();
+    const res = await getPractitioners(req('GET', undefined, '?only=printed'), ctx(id));
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect((await json(res)).data).toEqual({ printed });
+    expect(account).not.toHaveBeenCalled();
+    expect(pageMap).not.toHaveBeenCalled();
   });
 });
