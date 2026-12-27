@@ -3,6 +3,8 @@ import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { authorize } from '@/lib/authorize';
 import { getContract, getContractCaseId, lockCaseDrafts, saveDraft } from '@/lib/contracts';
 import { withSignatory } from '@/lib/contract-types/signatory';
+import { withPayeeAccount } from '@/lib/contracts/payee-account';
+import { contractAsSent } from '@/lib/contracts/send-check';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { loadMasterLeaseSendFacts } from '@/lib/master-lease-validity/facts';
@@ -56,11 +58,17 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
   if (!id) return contractNotFound();
   const read = await readInOrgTx(async (tx) => {
     const loaded = await loadForAssignment(tx, id, 'contract.read');
-    return loaded && { ...loaded, printedSource: await readPrintedSource(tx, loaded.contract) };
+    if (!loaded) return null;
+    return {
+      ...loaded,
+      printedSource: await readPrintedSource(tx, loaded.contract),
+      // 算附件頁碼用送簽時會印的那一份（和送簽前檢查相同），含完整的收款帳號：只留在記憶體，不進回應，也不寫回合約（#1567）
+      previewContract: await withPayeeAccount(tx, await contractAsSent(tx, loaded.contract)),
+    };
   });
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
-  const { contract, routing, stored, printedSource, leasingAuthority, coOwnerConsent, masterLease, mandateItems } = read.value;
+  const { contract, previewContract, routing, stored, printedSource, leasingAuthority, coOwnerConsent, masterLease, mandateItems } = read.value;
   if (!routing.ok) return jsonError(400, routing.reason);
 
   const assignments = stored.map(({ slot, entityId, practitionerId, partySignerId }) => ({
@@ -74,7 +82,7 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
     return jsonOk({ data: { printed: await loadPrintedOf(printedSource, getPracticeRegistry()) } });
   }
   // 精靈頁的 server component 用同一個函式載入首屏資料（MIL-176）
-  return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, ...(mandateItems ? { mandateItems } : {}) }) });
+  return jsonOk({ data: await buildPractitionerPayload({ contract, previewContract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, ...(mandateItems ? { mandateItems } : {}) }) });
 }
 
 function parseAssignments(body: unknown): PractitionerAssignmentInput[] | null {
