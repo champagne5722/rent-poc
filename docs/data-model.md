@@ -295,7 +295,7 @@
 | `lessee_statutory` 承租人的法定事由 | 承租人 | 滿 30 日 |
 | `lessee_death` 承租人死亡，繼承人終止 | 繼承人 | 滿 30 日。包租案件沒有這一種 |
 
-- 日期規則有兩份：程式的 `src/lib/termination-notices/rules.ts` 與資料庫的 `org.earliest_termination_date`，測試逐日比對。契約有沒有約定得任意終止、得用電子郵件通知，只由程式判斷（`contract-terms.ts`）。
+- 日期規則有兩份：程式的 `src/lib/termination-notices/rules.ts` 與資料表的計算欄位 `earliest_termination_date`，測試逐日比對。契約有沒有約定得任意終止、得用電子郵件通知，只由程式判斷（`contract-terms.ts`）。
 - 有效的通知是沒有被更正的那一筆。更正另加一筆，原本那一筆不改。
 - 案件進退租中的時點：已經入住的在登記當下；還沒入住的在入住點交雙方確認後；有草稿或簽署中的續約時在那份續約放棄後；續約案件在起租日，由每日的計時器 `termination_notice_advance` 執行。都走 `startMoveOut`，事件的終止日與原因取自有效的通知。
 - 退租中更正終止日時，`registry.case_terms.terminated_on` 在同一個交易更新。延後的那一段已有別的契約時，整筆不寫。

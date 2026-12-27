@@ -5,36 +5,13 @@
 --
 -- org.termination_notices 只增不改。記錯時再加一筆更正（corrects_notice_id 指向被更正的那一筆），有效的是沒有被更正的那一筆。
 --   一件案件只有一筆第一次的通知，每一筆最多被更正一次，所以有效的永遠只有一筆。
--- 日期規則在資料庫再守一次（CHECK 用 org.earliest_termination_date），和 src/lib/termination-notices/rules.ts 是同一份規則，改動時兩邊一起改。
+-- 日期規則在資料庫再守一次（計算欄位 earliest_termination_date 與 CHECK），和 src/lib/termination-notices/rules.ts 是同一份規則，改動時兩邊一起改。
 -- 資料庫不檢查的一條：契約有沒有約定得任意終止、得用電子郵件通知。它要看契約範本的版本，由應用程式判斷。
 --
 -- 終止日有三處讀取，更正之後都要跟著變：
 --   registry.case_terms.terminated_on（期間重疊，0514）：退租中更正時由下面的觸發器更新，延後時由守衛檢查重疊。
 --   registry.rental_unit_history（租賃單位履歷）：結案寫入時由下面的觸發器改用有效的通知。不改 registry.write_back_on_case_end。
 --   getTerminationDate（取消應收期別）：應用程式讀有效的通知。
-
--- 最早的終止日。期間從送達日的隔天起算（民法第 120 條第 2 項）；最後之月沒有相當日時是那個月的末日（第 121 條第 2 項）。
--- 出租人依任意終止時算到當月月底（第 450 條第 3 項、第 453 條）。依據不認得時是空值。
-CREATE FUNCTION org.earliest_termination_date(p_basis text, p_given_by text, p_served_on date) RETURNS date
-LANGUAGE sql IMMUTABLE
-SET search_path = pg_catalog, pg_temp
-AS $$
-  SELECT CASE WHEN p_basis = 'agreed_any_time' AND p_given_by = 'lessor' THEN (date_trunc('month', y.d::timestamp) + interval '1 month')::date - 1 ELSE y.d END
-    FROM (
-      SELECT CASE
-               WHEN x.months IS NULL THEN CASE WHEN p_basis IN ('lessor_statutory', 'lessee_statutory', 'lessee_death') THEN p_served_on + 30 END
-               WHEN extract(day FROM x.moved) < extract(day FROM p_served_on + 1) THEN x.moved
-               ELSE x.moved - 1
-             END AS d
-        FROM (
-          SELECT m.months, (p_served_on + 1 + make_interval(months => m.months))::date AS moved
-            FROM (SELECT CASE p_basis WHEN 'agreed_any_time' THEN 1 WHEN 'lessor_rebuild' THEN 3 END AS months) m
-        ) x
-    ) y
-$$;
-REVOKE ALL ON FUNCTION org.earliest_termination_date(text, text, date) FROM PUBLIC;
--- CHECK 用寫入者的身分執行
-GRANT EXECUTE ON FUNCTION org.earliest_termination_date(text, text, date) TO app_rw;
 
 CREATE TABLE org.termination_notices (
   id                    text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
@@ -50,6 +27,17 @@ CREATE TABLE org.termination_notices (
   served_on             date NOT NULL,
   method                text NOT NULL CHECK (method IN ('mail', 'email', 'hand_delivery_signed')),
   termination_date      date NOT NULL,
+  -- 最早的終止日。期間從送達日的隔天起算（民法第 120 條第 2 項）；最後之月沒有相當日時是那個月的末日（第 121 條第 2 項）。
+  -- 出租人依任意終止時算到當月月底（第 450 條第 3 項、第 453 條）
+  earliest_termination_date date GENERATED ALWAYS AS (CASE
+    WHEN basis = 'agreed_any_time' AND given_by = 'lessor' THEN
+      (date_trunc('month', ((served_on + 1 + interval '1 month')::date - CASE WHEN extract(day FROM (served_on + 1 + interval '1 month')) < extract(day FROM served_on + 1) THEN 0 ELSE 1 END)::timestamp) + interval '1 month')::date - 1
+    WHEN basis = 'agreed_any_time' THEN
+      ((served_on + 1 + interval '1 month')::date - CASE WHEN extract(day FROM (served_on + 1 + interval '1 month')) < extract(day FROM served_on + 1) THEN 0 ELSE 1 END)
+    WHEN basis = 'lessor_rebuild' THEN
+      ((served_on + 1 + interval '3 month')::date - CASE WHEN extract(day FROM (served_on + 1 + interval '3 month')) < extract(day FROM served_on + 1) THEN 0 ELSE 1 END)
+    WHEN basis IN ('lessor_statutory', 'lessee_statutory', 'lessee_death') THEN served_on + 30
+  END) STORED NOT NULL,
   -- 欠租的事由：另外催告的日期與所定期限
   demand_noticed_on     date,
   demand_deadline_on    date,
@@ -82,7 +70,7 @@ CREATE TABLE org.termination_notices (
     END),
   CONSTRAINT termination_notices_dates CHECK (
     served_on >= noticed_on
-    AND termination_date >= org.earliest_termination_date(basis, given_by, served_on)
+    AND termination_date >= earliest_termination_date
     -- 出租人依任意終止時，終止日是月底
     AND (NOT (basis = 'agreed_any_time' AND given_by = 'lessor') OR extract(day FROM termination_date + 1) = 1)),
   CHECK (starts_with(evidence_key, 'org/' || org_id || '/termination-notice/'))

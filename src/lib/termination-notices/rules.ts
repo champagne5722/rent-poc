@@ -1,7 +1,7 @@
 // 終止通知的規則（#1603，規格 #1585「終止通知」）。純函式，沒有資料庫，畫面與伺服端共用。
 //
 // 通知到達就生效（民法第 95 條），所以記的是已經發生的事實。系統只算最早的終止日，不判斷事由成不成立。
-// 同一組規則在資料庫再守一次（migration 0580：org.earliest_termination_date 與 org.termination_notices 的 CHECK），改這裡時兩邊要一起改。
+// 同一組規則在資料庫再守一次（migration 0580：org.termination_notices 的計算欄位 earliest_termination_date 與 CHECK），改這裡時兩邊要一起改。
 
 import { daysInMonth, formatDate, parseDate } from '../receivables/dates';
 

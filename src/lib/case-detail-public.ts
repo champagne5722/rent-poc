@@ -64,7 +64,8 @@ export async function publicCaseDetail(
   void _rent;
   void _deposit;
   const endSource = isHost ? await readCaseEndSource(tx, record.id) : null;
-  const endBasis = isHost ? ((await effectiveNoticeOf(tx, record.id))?.basis ?? null) : null;
+  // 依據只在案件以提前終止結束時才有意義，其他情況不查
+  const endBasis = endSource === 'early_termination' ? ((await effectiveNoticeOf(tx, record.id))?.basis ?? null) : null;
   const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId, endSource, endBasis } : { ...rest, endSource, endBasis };
   if (!isHost && (await isOwnerOnly(tx, record.id))) {
     publicRecord.monthlyRent = null;

@@ -60,12 +60,18 @@ export function describeTerminationNotice(label: string, open: () => Promise<Ove
     }
     const terminatedOn = async (draft: Draft) => (await s.db.owner<{ d: string | null }>(`SELECT to_char(terminated_on, 'YYYY-MM-DD') AS d FROM registry.case_terms WHERE case_id = $1`, [draft.caseId]))[0].d;
 
-    it('最早的終止日：資料庫的函式和程式的規則，兩年內每一天都相同', async () => {
+    it('最早的終止日：資料表的計算欄位和程式的規則，兩年內每一天都相同', async () => {
       const cases = [['agreed_any_time', 'lessor'], ['agreed_any_time', 'lessee'], ['lessor_statutory', 'lessor'], ['lessor_rebuild', 'lessor'], ['lessee_statutory', 'lessee'], ['lessee_death', 'lessee_heir']] as const;
+      // 直接用資料表上的那一條算式，不另寫一份
+      const [{ expr }] = await s.db.owner<{ expr: string }>(
+        `SELECT pg_get_expr(d.adbin, d.adrelid) AS expr FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+          WHERE d.adrelid = 'org.termination_notices'::regclass AND a.attname = 'earliest_termination_date'`,
+        [],
+      );
       for (const [basis, givenBy] of cases) {
         const rows = await s.db.owner<{ served: string; earliest: string }>(
-          `SELECT to_char(d, 'YYYY-MM-DD') AS served, to_char(org.earliest_termination_date($1, $2, d::date), 'YYYY-MM-DD') AS earliest
-             FROM generate_series('2027-01-01'::date, '2028-12-31'::date, interval '1 day') d`,
+          `SELECT to_char(served_on, 'YYYY-MM-DD') AS served, to_char(${expr}, 'YYYY-MM-DD') AS earliest
+             FROM (SELECT $1::text AS basis, $2::text AS given_by, d::date AS served_on FROM generate_series('2027-01-01'::date, '2028-12-31'::date, interval '1 day') d) n`,
           [basis, givenBy],
         );
         expect(rows).toHaveLength(731);
