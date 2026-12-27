@@ -11,6 +11,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
+    },
+    {
+      "id": "PE-RENT-010",
+      "trigger_condition": "雲端容器跑 npm run verify 時用 VITEST_MAX_WORKERS=3 加速，記憶體超過排程上限被收掉，整套沒有結果",
+      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }
