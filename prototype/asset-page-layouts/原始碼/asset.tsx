@@ -8,10 +8,10 @@ import { Button } from '@/components/reui/official/ui/button';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/reui/official/ui/item';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
 import { go } from '../../asset-screens/原始碼/next-shim';
-import { Docs, Grid, Matters, Money, Pairs, Part, Strong, Tags, doing, houseFacts } from './content';
-import { MY_TURN, R, stepOf, type State } from './store';
+import { Docs, Grid, Matters, Money, Pairs, Part, Strong, Tags, doing, hasContent, houseFacts } from './content';
+import { R, type State } from './store';
 import { LIST, PATH, SIDEBAR, VIEWS, viewPath, yuan, type Layout, type View } from './ui';
-import { CaseButton, MainAction, OtherAction, depositLine, goingText, infos, todosOf, useUi, type Info } from './unit';
+import { CaseButton, MainAction, OtherAction, depositLine, goingText, infos, rentLine, share, todosOf, useUi, type Info } from './unit';
 
 export const WHOLE = 'whole';
 export interface AssetProps {
@@ -23,18 +23,22 @@ export interface AssetProps {
 
 const content = (view: Exclude<View, 'units'>, s: State, unit?: string) => ({ matters: <Matters s={s} unit={unit} />, money: <Money key={unit} s={s} unit={unit} />, docs: <Docs s={s} unit={unit} /> })[view];
 
-/** 頁籤跟著網址走，三種排法共用同一組網址。 */
-function Views({ view, first, name, children, unit }: { view: View; first: string; name: string; children: React.ReactNode; unit?: string }) {
+/** 頁籤跟著網址走，三種排法共用同一組網址。lead 與 action 和頁籤排在同一行，省下高度給內容。 */
+function Views({ view, first, name, children, unit, lead, action }: { view: View; first: string; name: string; children: React.ReactNode; unit?: string; lead?: React.ReactNode; action?: React.ReactNode }) {
   const { store } = useUi();
   return (
     <Tabs value={view} onValueChange={(key) => go(viewPath(key as View))}>
-      <TabsList aria-label={name}>
-        {(Object.keys(VIEWS) as View[]).map((key) => (
-          <TabsTrigger key={key} value={key}>
-            {key === 'units' ? first : VIEWS[key]}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      <div className="flex min-h-8 flex-wrap items-center gap-4">
+        {lead}
+        <TabsList aria-label={name}>
+          {(Object.keys(VIEWS) as View[]).map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {key === 'units' ? first : VIEWS[key]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {action && <div className="ml-auto flex gap-2">{action}</div>}
+      </div>
       <TabsContent value={view} className="pt-4">
         {view === 'units' ? children : content(view, store.state, unit)}
       </TabsContent>
@@ -44,6 +48,19 @@ function Views({ view, first, name, children, unit }: { view: View; first: strin
 
 function Frame({ s, title, context, action, facts, parent, children }: { s: State; title?: string; context?: string; action?: React.ReactNode; facts?: boolean; parent?: { label: string; href: string }; children: React.ReactNode }) {
   const { store } = useUi();
+  // 剛做完的事寫在標題下面：標題和右上角的按鈕才不會被往下推
+  const body = (
+    <div>
+      <div role="status" className="not-empty:mb-6">
+        {store.notice && (
+          <Alert role="note">
+            <AlertDescription>{store.notice}</AlertDescription>
+          </Alert>
+        )}
+      </div>
+      {children}
+    </div>
+  );
   return (
     <DashboardDetailTemplate
       title={title ?? s.asset.name}
@@ -51,17 +68,8 @@ function Frame({ s, title, context, action, facts, parent, children }: { s: Stat
       sidebar={SIDEBAR}
       parent={parent ?? LIST}
       actionNode={action}
-      banner={
-        <div role="status" className="empty:hidden">
-          {store.notice && (
-            <Alert role="note">
-              <AlertDescription>{store.notice}</AlertDescription>
-            </Alert>
-          )}
-        </div>
-      }
       facts={facts ? houseFacts(s).map(([label, value]) => ({ label, value })) : []}
-      tabs={{ label: '內容', current: 'all', items: [{ key: 'all', label: '內容', content: children }] }}
+      tabs={{ label: '內容', current: 'all', items: [{ key: 'all', label: '內容', content: body }] }}
     />
   );
 }
@@ -125,7 +133,7 @@ function LayoutA({ view }: AssetProps) {
                 id: i.id,
                 cells: [
                   <Strong key="n">{i.name}</Strong>,
-                  i.going ? `${i.lease ? i.line : goingText(s, i.going).now}。${goingText(s, i.going).detail}` : i.line,
+                  (i.going ? `${i.lease ? i.line : goingText(s, i.going).now}。${goingText(s, i.going).detail}` : i.line) + (i.together && (i.going ? `${i.together}。` : `，${i.together}`)),
                   <div key="a" className="flex justify-end gap-2">
                     <OtherAction unit={i} />
                     <MainAction unit={i} />
@@ -160,20 +168,29 @@ function LayoutA({ view }: AssetProps) {
 
 /* ---------- 排法 B：先看房子 ---------- */
 
-const PLACE = 'cursor-pointer text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted';
-
-function Place({ title, text, tags, on, onClick }: { title: string; text: string; tags?: Info['tags']; on: boolean; onClick: () => void }) {
+/** 一個可以按的地方。整塊都能按，名稱畫底線，和其他能按進去看的列相同。右邊的動作是另一顆按鈕。 */
+function Place({ title, text, tags = [], on, onClick, wide, action }: { title: string; text: string; tags?: Info['tags']; on: boolean; onClick: () => void; wide?: boolean; action?: React.ReactNode }) {
   return (
-    <Item asChild size="sm" variant="outline" className={PLACE}>
-      <button type="button" aria-pressed={on} onClick={onClick}>
-        <ItemContent className="min-w-0">
-          <ItemTitle>{title}</ItemTitle>
-          <ItemDescription className="tabular-nums">{text}</ItemDescription>
-        </ItemContent>
-        {tags && <Tags tags={tags} />}
+    <Item size="xs" variant="outline" className={`relative min-h-10 hover:bg-muted has-aria-pressed:border-primary has-aria-pressed:bg-muted ${wide ? 'py-1!' : ''}`}>
+      <button type="button" aria-pressed={on} onClick={onClick} className={`flex min-w-0 flex-1 cursor-pointer items-center gap-x-3 text-left outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 ${wide ? '' : 'justify-between'}`}>
+        <span className={wide ? 'contents' : 'flex min-w-0 flex-col gap-0.5'}>
+          <span className={`font-medium underline underline-offset-4 ${wide ? 'w-10 shrink-0' : ''}`}>{title}</span>
+          <span className="text-muted-foreground tabular-nums">{text}</span>
+        </span>
+        {tags.length > 0 && <Tags tags={tags} />}
       </button>
+      {action && <ItemActions className="relative">{action}</ItemActions>}
     </Item>
   );
+}
+
+/** 整棟的一句話。每一個單位只算一次：已經在辦的，不再算進沒有人用或快到期。 */
+function summary(all: Info[], word: string): string {
+  const going = all.filter((i) => i.going).length;
+  const empty = all.filter((i) => i.kind === 'empty' && !i.going).length;
+  const soon = all.filter((i) => i.left !== undefined && !i.going).length;
+  const rest = [empty && `${empty} ${word}沒有人用`, soon && `${soon} ${word}租約快到期`].filter(Boolean).join('，');
+  return [going && `${going} ${word}正在辦出租`, rest && (going ? `另外 ${rest}` : rest)].filter(Boolean).join('，') || `每一${word}都有人用`;
 }
 
 function LayoutB({ view, picked, onPick }: AssetProps) {
@@ -183,52 +200,66 @@ function LayoutB({ view, picked, onPick }: AssetProps) {
   const single = all.length === 1;
   const unit = single ? all[0] : all.find((i) => i.id === picked);
   const floors = [...new Set(all.map((i) => i.floor))].sort((a, b) => b - a);
-  const word = s.asset.word;
-  const empty = all.filter((i) => i.kind === 'empty' && !i.going).length;
-  const soon = all.filter((i) => i.left !== undefined && !i.going).length;
-  const mine = all.filter((i) => i.going && MY_TURN.includes(stepOf(s, i.going))).length;
-  const need = [mine && `${mine} ${word}正在辦出租`, empty && `${empty} ${word}沒有人用`, soon && `${soon} ${word}租約快到期`].filter(Boolean);
+  // 一層只有一個單位時，一排放得下動作，直接放在那一層。一層好幾間時放不下，選了才出現在下面
+  const wide = floors.length === all.length;
+  const pick = (id: string) => {
+    onPick(id);
+    // 那一層在這個頁籤沒有東西可看，就回到它的現況
+    if (id !== WHOLE && !hasContent(view, s, id)) go(viewPath('units'));
+  };
+  const name = unit?.name ?? '整棟';
   return (
     <Frame s={s} context={about(s)}>
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         {!single && (
           <div role="group" aria-label="選一個單位" className="flex flex-col gap-1">
-            <Place title="整棟" text={need.length ? `${need.join('，')}。按那一${word}開始辦` : `每一${word}都有人用`} on={!unit} onClick={() => onPick(WHOLE)} />
-            {floors.map((f) => {
-              const row = all.filter((i) => i.floor === f);
-              return (
-                <div key={f} className="flex gap-1 *:flex-1">
-                  {row.map((i) => (
-                    <Place key={i.id} title={i.name} text={i.kind === 'self' ? `從 ${i.since} 起` : i.line} tags={i.left === undefined ? i.tags : i.tags.slice(1)} on={unit?.id === i.id} onClick={() => onPick(i.id)} />
+            <Place wide title="整棟" text={summary(all, s.asset.word) + (wide ? '' : `。按那一${s.asset.word}開始辦`)} on={!unit} onClick={() => pick(WHOLE)} />
+            {floors.map((f) => (
+              <div key={f} className="flex gap-1 *:flex-1">
+                {all
+                  .filter((i) => i.floor === f)
+                  .map((i) => (
+                    <Place
+                      key={i.id}
+                      wide={wide}
+                      title={i.name}
+                      text={[i.kind === 'self' ? `從 ${i.since} 起` : i.line, i.together].filter(Boolean).join('，')}
+                      tags={i.left === undefined ? i.tags : i.tags.slice(1)}
+                      on={unit?.id === i.id}
+                      onClick={() => pick(i.id)}
+                      action={wide && <MainAction unit={i} primary={unit?.id === i.id} />}
+                    />
                   ))}
-                </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         )}
-        <section aria-label={unit?.name ?? '整棟'} className="flex flex-col gap-4">
-          <div className="flex min-h-8 flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-medium">{unit?.name ?? '整棟'}</h2>
-              {unit?.going && <span className="text-sm text-muted-foreground tabular-nums">{goingText(s, unit.going).detail}</span>}
-            </div>
-            {unit && (
-              <div className="flex gap-2">
-                <OtherAction unit={unit} />
-                <MainAction unit={unit} primary />
-              </div>
-            )}
-          </div>
-          <Views view={view} first="現況" name={`${unit?.name ?? '整棟'}的內容`} unit={single ? undefined : unit?.id}>
+        <section aria-label={name}>
+          <Views
+            view={view}
+            first="現況"
+            name={`${name}的內容`}
+            unit={single ? undefined : unit?.id}
+            lead={<h2 className="text-base font-medium">{name}</h2>}
+            action={
+              unit && (
+                <>
+                  <OtherAction unit={unit} />
+                  {(single || !wide) && <MainAction unit={unit} primary />}
+                </>
+              )
+            }
+          >
             {unit ? (
               <div className="flex flex-col gap-6">
+                {unit.going && <p className="tabular-nums">{`${goingText(s, unit.going).now}。${goingText(s, unit.going).detail}`}</p>}
                 <Pairs
                   items={[
                     ['誰在用', unit.who || '沒有人用'],
-                    ...(unit.lease ? ([['租到哪天', unit.lease.to], ['每月租金', yuan(unit.lease.rent)]] as const) : unit.since ? ([['從哪天起', unit.since]] as const) : []),
+                    ...(unit.lease ? ([['租到哪天', unit.lease.to], ['每月租金', rentLine(s, unit.lease)]] as const) : unit.since ? ([['從哪天起', unit.since]] as const) : []),
                     ...(depositLine(s, unit.lease ?? unit.going) ? ([['押金', depositLine(s, unit.lease ?? unit.going)]] as const) : []),
                     ['誰在管', R.manageOf(s, unit.id).text],
-                    ...(unit.going?.from && unit.going !== unit.lease ? ([['下一位房客', unit.going.who], ['從哪天開始', unit.going.from], ['新的每月租金', yuan(unit.going.rent)], ...(unit.lease ? ([['新房客的押金', depositLine(s, unit.going) || '還沒收']] as const) : [])] as const) : []),
+                    ...(unit.going?.from && unit.going !== unit.lease ? ([['下一位房客', unit.going.who], ['從哪天開始', unit.going.from], ['新的每月租金', rentLine(s, unit.going)], ...(unit.lease ? ([['新房客的押金', depositLine(s, unit.going) || '還沒收']] as const) : [])] as const) : []),
                   ]}
                 />
                 {single && <Pairs items={houseFacts(s).filter(([k]) => k === '誰的' || k === '有什麼限制')} />}
@@ -245,46 +276,56 @@ function LayoutB({ view, picked, onPick }: AssetProps) {
 
 /* ---------- 排法 C：先說要做什麼 ---------- */
 
+const Note = ({ children }: { children: string }) => children && <div className="text-muted-foreground">{children}</div>;
+
 function LayoutC({ view }: AssetProps) {
   const { store, ask } = useUi();
   const s = store.state;
   const all = infos(s);
-  const free = all.filter((i) => i.kind === 'empty' && !i.going);
-  const only = all.length === 1 ? [all[0].id] : [];
-  const canRent = all.some((i) => !i.going);
+  const single = all.length === 1;
+  // 只有一個單位、而且現在就能辦時，不用再勾
+  const only = (ok: boolean) => (single && ok ? [all[0].id] : []);
+  // 和排法 A 同一份順序，直接寫在表上
+  const todos = todosOf(s);
+  const order = (i: Info) => todos.findIndex((t) => (t.going ? t.going.units.includes(i.id) : t.unit!.id === i.id)) + 1;
   return (
     <Frame
       s={s}
       context={about(s)}
       facts
       action={
+        // 兩顆一直都在，樣子也不變。沒有單位能選時，對話框裡會寫原因
         <div className="flex gap-2">
-          {free.length > 0 && (
-            <Button variant="outline" onClick={() => ask({ kind: 'self', units: only })}>
-              改成自己住
-            </Button>
-          )}
-          {canRent && (
-            <Button variant={free.length ? 'default' : 'outline'} onClick={() => ask({ kind: 'rent', units: only })}>
-              出租
-            </Button>
-          )}
+          <Button variant="outline" onClick={() => ask({ kind: 'self', units: only(all[0].kind === 'empty' && !all[0].going) })}>
+            改成自己住
+          </Button>
+          <Button onClick={() => ask({ kind: 'rent', units: only(!all[0].going) })}>出租</Button>
         </div>
       }
     >
       <Views view={view} first="單位" name="資產內容">
         <Grid
-          head={['單位', '狀況', '誰在用', '到哪天', '押金', '能做的事']}
+          head={['單位', '狀況', '幾天', '先辦哪件', '誰在用', '到哪天', '押金', '能做的事']}
           rows={all.map((i) => ({
             id: i.id,
             cells: [
               <Strong key="n">{i.name}</Strong>,
-              <Tags key="t" tags={i.tags} />,
+              <div key="t" className="flex flex-col gap-1">
+                <Tags tags={i.left === undefined ? i.tags : i.tags.filter((t) => !t.label.startsWith('剩 '))} />
+                <Note>{i.together}</Note>
+              </div>,
+              i.kind === 'empty' ? i.line : i.left === undefined ? '' : `剩 ${i.left} 天`,
+              order(i) ? `第 ${order(i)} 件` : '',
               i.who,
               i.to,
-              i.deposit,
-              <div key="a" className="flex justify-end">
-                {i.kind === 'self' && !i.going ? <OtherAction unit={i} /> : /* 只有一個單位時，右上角已經有「出租」 */ only.length && i.kind === 'empty' && !i.going ? null : <MainAction unit={i} />}
+              <div key="d">
+                {i.deposit}
+                <Note>{i.deposit.endsWith('元') ? share(s, i.lease ?? i.going) : ''}</Note>
+              </div>,
+              <div key="a" className="flex justify-end gap-2">
+                {(i.kind === 'self' || i.left !== undefined) && <OtherAction unit={i} />}
+                {/* 只有一個單位時，右上角已經有「出租」 */}
+                {(!single || i.going || i.lease) && <MainAction unit={i} />}
               </div>,
             ],
           }))}

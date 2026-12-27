@@ -46,10 +46,18 @@ export interface Info {
   /** 空了幾天。 */
   vacant: number;
   deposit: string;
+  /** 和別的單位是同一份租約，或正在一起出租時，寫出是哪幾個。 */
+  together: string;
 }
 
 /** 裡面還住著人的時候，正在辦的是新房客，標籤要說清楚。 */
 const NEXT: Record<string, string> = { 找房客中: '找新房客中', 等對方簽名: '等新房客簽名', '已簽約，還沒入住': '新房客已簽約' };
+
+/** 一份租約包含好幾個單位時，金額是合計，不是每個單位各一筆。 */
+export const share = (s: State, c: Lease | undefined): string => (c && c.units.length > 1 ? `${c.units.length} ${s.asset.word}合計` : '');
+const shared = (s: State, c: Lease | undefined) => (share(s, c) ? `（${share(s, c)}）` : '');
+/** 每月租金，寫明是不是好幾個單位合計。 */
+export const rentLine = (s: State, c: Lease): string => yuan(c.rent) + shared(s, c);
 
 export function infoOf(s: State, u: { id: string; name: string; floor: number }): Info {
   const now = R.useOf(s, u.id);
@@ -75,7 +83,9 @@ export function infoOf(s: State, u: { id: string; name: string; floor: number })
     const t = leaseStatus(s, going);
     tags.push(lease ? { ...t, label: NEXT[t.label] ?? t.label } : t);
   }
-  return { ...u, kind: now.kind, who: now.kind === 'self' ? '你' : (lease?.who ?? ''), line, tags, lease, going, to: lease?.to ?? '', since: now.from ?? '', left, vacant, deposit: depositLine(s, lease ?? going, true) };
+  const others = (c: Lease | undefined) => (c && c.units.length > 1 ? label(s, c.units.filter((x: string) => x !== u.id)) : '');
+  const together = cj([others(lease) && `和${others(lease)}同一份租約`, others(going) && `和${others(going)}一起出租`].filter(Boolean).join('，'));
+  return { ...u, together, kind: now.kind, who: now.kind === 'self' ? '你' : (lease?.who ?? ''), line, tags, lease, going, to: lease?.to ?? '', since: now.from ?? '', left, vacant, deposit: depositLine(s, lease ?? going, true) };
 }
 export const infos = (s: State): Info[] => s.units.map((u: any) => infoOf(s, u));
 
@@ -102,7 +112,7 @@ export function todosOf(s: State): Todo[] {
   return [
     ...cases.map((c: Lease) => ({ key: c.id, ...goingText(s, c), going: c })),
     ...all.filter((i) => i.kind === 'empty').sort((a, b) => b.vacant - a.vacant).map((i) => ({ key: i.id, title: cj(`${i.name}沒有人用`), detail: i.line, unit: i })),
-    ...all.filter((i) => i.left !== undefined).sort((a, b) => a.left! - b.left!).map((i) => ({ key: i.id, title: cj(`${i.name}租約剩 ${i.left} 天`), detail: `${i.who}租到 ${i.to}，每月租金 ${yuan(i.lease.rent)}`, unit: i })),
+    ...all.filter((i) => i.left !== undefined).sort((a, b) => a.left! - b.left!).map((i) => ({ key: i.id, title: cj(`${i.name}租約剩 ${i.left} 天`), detail: [`${i.who}租到 ${i.to}`, `每月租金 ${rentLine(s, i.lease)}`, `押金 ${i.deposit}${i.lease.deposit ? shared(s, i.lease) : ''}`, i.together].filter(Boolean).join('，'), unit: i })),
   ];
 }
 
@@ -117,6 +127,12 @@ export function CaseButton({ lease, primary }: { lease: Lease; primary?: boolean
   );
 }
 
+const LeaseButton = ({ unit }: { unit: Info }) => (
+  <GoButton href={rentPath(unit.lease.id)} name={cj(`看租約：${unit.name}`)}>
+    看租約
+  </GoButton>
+);
+
 /** 對一個單位最該做的那件事。按鈕上寫著是哪一個單位，由那一列帶進來。 */
 export function MainAction({ unit, primary }: { unit: Info; primary?: boolean }) {
   const { ask } = useUi();
@@ -128,12 +144,7 @@ export function MainAction({ unit, primary }: { unit: Info; primary?: boolean })
         續約或換房客
       </Button>
     );
-  if (unit.lease)
-    return (
-      <GoButton href={rentPath(unit.lease.id)} name={cj(`看${unit.name}租約`)}>
-        看租約
-      </GoButton>
-    );
+  if (unit.lease) return <LeaseButton unit={unit} />;
   return (
     <Button variant={unit.kind === 'self' ? 'outline' : variant} onClick={() => ask({ kind: 'rent', units: [unit.id] })}>
       {cj(`出租${unit.name}`)}
@@ -141,11 +152,12 @@ export function MainAction({ unit, primary }: { unit: Info; primary?: boolean })
   );
 }
 
-/** 出租以外的另一件事：改成自己住，或不再自己住。 */
+/** 另一件事：改成自己住、不再自己住；快到期的是看租約。 */
 export function OtherAction({ unit }: { unit: Info }) {
   const { store, onChange } = useUi();
   const s = store.state;
   if (unit.going) return null;
+  if (unit.left !== undefined) return <LeaseButton unit={unit} />;
   if (unit.kind === 'empty') return <ConfirmAction outline label="改成自己住" title={cj(`${unit.name}改成你自己住？`)} description={`從今天 ${s.today} 起算。之後想出租，隨時可以再改。`} confirm="改成自己住" onConfirm={() => onChange(register(store, 'self', [unit.id]))} />;
   if (unit.kind === 'self') return <ConfirmAction outline label="不再自己住" title={cj(`${unit.name}不再自己住了？`)} description={cj(`從今天 ${s.today} 起，${unit.name}會寫成沒有人用。原本自己住的紀錄會留著。`)} confirm="不再自己住" onConfirm={() => onChange(register(store, 'empty', [unit.id]))} />;
   return null;
@@ -156,5 +168,5 @@ export function depositLine(s: State, c: Lease | undefined, short = false): stri
   if (!c?.signedOn) return '';
   if (c.deposit === 0) return '不收';
   const d = depositOf(s, c);
-  return d?.held ? yuan(d.amount) + (short ? '' : '，你保管') : '';
+  return d?.held ? yuan(d.amount) + (short ? '' : `${shared(s, c)}，你保管`) : '';
 }

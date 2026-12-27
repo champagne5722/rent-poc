@@ -1,5 +1,6 @@
 // 用瀏覽器照屋主的順序按，每一步截圖。用法（在專案根目錄）：node prototype/asset-page-layouts/原始碼/walk.mjs（瀏覽器不在預設位置時，用環境變數 CHROMIUM 指定），約半分鐘
-// 有錯誤、連網、橫向捲動、多於一顆主要按鈕就失敗。
+// 有錯誤、連網、橫向捲動、多於一顆主要按鈕、件數對不上就失敗。
+// 只跑一部分：ONLY=逐項、ONLY=組合（可用 HTML 指定別的網頁檔，例如舊版）。只跑一部分時不動截圖。
 import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -10,9 +11,10 @@ const { chromium } = require('playwright');
 const sharp = require('sharp');
 const { AxeBuilder } = require('@axe-core/playwright');
 const here = dirname(fileURLToPath(import.meta.url));
-const FILE = pathToFileURL(resolve(here, '../資產頁三種排法.html')).href;
+const FILE = pathToFileURL(resolve(process.env.HTML ?? resolve(here, '../資產頁三種排法.html'))).href;
+const ONLY = process.env.ONLY;
 const SHOTS = resolve(here, '../截圖');
-rmSync(SHOTS, { recursive: true, force: true });
+if (!ONLY) rmSync(SHOTS, { recursive: true, force: true });
 mkdirSync(SHOTS, { recursive: true });
 
 const problems = [];
@@ -50,6 +52,7 @@ async function open(width, prefix, data = '') {
     expect: (what, ok) => ok || bad(what),
     shot: async (name, fullPage) => {
       await check(name);
+      if (ONLY) return;
       // 內容區自己捲動，要拍完整一頁時把視窗拉高
       if (fullPage) {
         const more = await page.evaluate(() => { const el = document.querySelector('[data-scroll-region]'); return el.scrollHeight - el.clientHeight; });
@@ -61,8 +64,13 @@ async function open(width, prefix, data = '') {
     },
     press: (name) => page.getByRole('button', { name, exact: true }).click(),
     link: (name) => page.getByRole('link', { name, exact: true }).click(),
-    crumb: (name) => page.getByRole('navigation', { name: '目前位置' }).getByRole('link', { name }).click(),
+    crumb: async (name) => {
+      await page.getByRole('navigation', { name: '目前位置' }).getByRole('link', { name }).click();
+      await page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
+    },
     tab: (name) => page.getByRole('tab', { name, exact: true }).click(),
+    /** 排法 B 的一層（或整棟）。 */
+    floor: (name) => page.getByRole('group', { name: '選一個單位' }).locator('button[aria-pressed]').filter({ hasText: new RegExp(`^${name}`) }),
     layout: (key) => page.getByRole('button', { name: `排法 ${key}`, exact: true }).click(),
     fill: async (values) => {
       for (const [label, value] of Object.entries(values)) {
@@ -89,7 +97,7 @@ const SIGN = '快轉到對方簽好名';
 const BEGIN = {
   A: (w, u = '2 樓') => w.press(`出租 ${u}`),
   B: async (w, u = '2 樓') => {
-    await w.page.getByRole('group', { name: '選一個單位' }).getByRole('button', { name: new RegExp(`^${u}`) }).click();
+    await w.floor(u).click();
     await w.press(`出租 ${u}`);
   },
   C: async (w, u = '2 樓') => {
@@ -123,7 +131,7 @@ async function whole(key, width) {
   await same();
   if (key === 'B') {
     for (const u of ['1 樓', '4 樓', '3 樓', '2 樓']) {
-      await w.page.getByRole('group', { name: '選一個單位' }).getByRole('button', { name: new RegExp(`^${u}`) }).click();
+      await w.floor(u).click();
       await w.shot(`選了${u.replace(' ', '')}`);
     }
     await w.axe('排法 B 選了一層');
@@ -250,7 +258,7 @@ async function two() {
   await w.press('快轉到 2027-02-10');
   await w.press('記下入住');
   await w.press('記下入住');
-  await w.link('看 3 樓租約');
+  await w.link('看租約：3 樓');
   await w.press('退回上一步');
   await w.press('取消入住紀錄');
   await w.see('可以把 3 樓交給何先生了');
@@ -290,7 +298,7 @@ async function next() {
   for (const key of 'ABC') {
     const w = await open(1280, `4樓換房客-排法${key}`);
     await w.layout(key);
-    if (key === 'B') await w.page.getByRole('button', { name: /^4 樓/ }).click();
+    if (key === 'B') await w.floor('4 樓').click();
     await w.press('4 樓續約或換房客');
     await w.shot('先問要怎麼辦');
     await w.press('開始找房客');
@@ -431,7 +439,230 @@ async function keyboard(key) {
   await w.close();
 }
 
-const jobs = [
+/** 真的用鍵盤與滑鼠填日期：系統先填好的結束日，直接打字要能取代。 */
+async function retype(width) {
+  const w = await open(width, `逐項-日期-${width}`);
+  const k = w.page.keyboard;
+  const box = (name) => w.page.getByLabel(name, { exact: true });
+  const is = async (name, want, why) => {
+    const got = await box(name).inputValue();
+    w.expect(`${why}：${name}是「${got}」，應該是「${want}」`, got === want);
+  };
+  await BEGIN.A(w);
+  await w.press('開始找房客');
+  await w.link('填寫租約');
+  await box('開始日').click();
+  await k.type('2027-02-01');
+  await box('結束日').click();
+  await k.type('2028-01-31');
+  await is('結束日', '2028-01-31', '點進去就打');
+  await k.press('Tab');
+  await w.unseen('日期看不懂');
+  await box('結束日').click();
+  await k.type('2028-06-30');
+  await is('結束日', '2028-06-30', '離開再點進去打');
+  await box('結束日').click();
+  await k.press('End');
+  await k.press('Backspace');
+  await k.type('1');
+  await is('結束日', '2028-06-31', '再點一次，只改最後一個字');
+  await box('開始日').click();
+  await k.type('20270210');
+  await k.press('Tab');
+  await k.press('Tab');
+  await k.type('20280209');
+  await k.press('Tab');
+  await is('開始日', '2027-02-10', '用 Tab 走');
+  await is('結束日', '2028-02-09', '用 Tab 走');
+  await box('房客姓名').click();
+  await k.type('周小姐');
+  await box('房客 Email').click();
+  await k.type('tenant@example.com');
+  await box('每月租金（元）').click();
+  await k.type('18000');
+  await box('押金（元）').click();
+  await k.type('36000');
+  await w.press('存好，下一步');
+  await w.press('簽名並寄出');
+  await w.press('簽名並寄出');
+  await w.press(SIGN);
+  await w.press('記下收到押金');
+  await box('哪一天收到').click();
+  await k.type('2027-02-02');
+  await is('哪一天收到', '2027-02-02', '收押金的日期');
+  await w.press('記下來');
+  await w.see('等到 2027-02-10 交屋');
+  await w.close();
+}
+
+const TOP = (w) => w.page.locator('[data-slot="page-actions"] button').evaluateAll((all) => all.map((b) => [b.innerText, b.dataset.variant, b.disabled, b.getBoundingClientRect().x, b.getBoundingClientRect().y].join()).join('｜'));
+const text = async (at) => (await at.innerText()).replace(/\s+/g, ' ');
+
+/** 另一家模型走查提出的事，逐項看。日期在 retype，件數在 counts。 */
+async function items(width) {
+  const w = await open(width, `逐項-${width}`);
+  const four = await text(w.page.getByRole('listitem').filter({ hasText: '4 樓' }));
+  w.expect(`A 的 4 樓沒有押金或看租約：${four}`, four.includes('押金 40,000 元') && four.includes('看租約'));
+  await w.link('看租約：4 樓');
+  await w.see('王先生住在 4 樓');
+  await w.crumb('四層透天');
+
+  await w.layout('B');
+  for (const u of ['1 樓', '2 樓', '3 樓']) w.expect(`B 一打開看不到出租 ${u}`, await w.page.getByRole('button', { name: `出租 ${u}`, exact: true }).isVisible().catch(() => false));
+  for (const u of ['整棟', '4 樓', '3 樓', '2 樓', '1 樓']) w.expect(`B 的${u}看不出能按`, await w.floor(u).locator('span', { hasText: new RegExp(`^${u}$`) }).last().evaluate((el) => getComputedStyle(el).textDecorationLine === 'underline').catch(() => false));
+  await w.floor('4 樓').click();
+  await w.tab('現金帳');
+  await w.see('4 樓租金');
+  const area = await w.page.getByRole('group', { name: '選一個單位' }).boundingBox();
+  const seen = () => w.page.locator('table').first().locator('tbody tr').evaluateAll((all) => all.filter((r) => r.getBoundingClientRect().bottom <= innerHeight - 40).length);
+  const rows = await seen();
+  console.log(`${width}：樓層區高 ${area.height}，現金帳看得到 ${rows} 列`);
+  w.expect(`B 的現金帳只看得到 ${rows} 列`, rows >= 7);
+  await w.floor('3 樓').click();
+  w.expect('B 換到有帳的 3 樓，沒有停在現金帳', (await w.page.getByRole('tab', { selected: true }).innerText()) === '現金帳');
+  await w.floor('1 樓').click();
+  await w.page.waitForTimeout(100);
+  w.expect('B 換到沒有帳的 1 樓，沒有回到現況', (await w.page.getByRole('tab', { selected: true }).innerText()) === '現況');
+
+  await w.layout('C');
+  for (const [u, want] of [['1 樓', ['不再自己住', '出租 1 樓']], ['2 樓', ['空了 16 天', '第 2 件']], ['3 樓', ['空了 62 天', '第 1 件']], ['4 樓', ['剩 27 天', '第 3 件']]]) {
+    const row = await text(w.row(u));
+    w.expect(`C 的${u}缺資料：${row}`, want.every((t) => row.includes(t)));
+  }
+  // 右上角：從頭到尾、每一個頁籤都一樣
+  const top = await TOP(w);
+  const same = async (when) => w.expect(`C 右上角的按鈕變了（${when}）：${await TOP(w)}`, (await TOP(w)) === top);
+  for (const t of ['正在辦的事', '現金帳', '文件', '單位']) {
+    await w.tab(t);
+    await same(t);
+  }
+  await w.press('出租');
+  for (const u of ['2 樓', '3 樓']) await w.page.getByRole('checkbox', { name: u, exact: true }).check();
+  await w.press('開始找房客（2 樓、3 樓）');
+  await w.crumb('四層透天');
+  await w.see('找房客中');
+  await same('兩層開始辦');
+  const pair = async (words) => {
+    for (const [u, other] of [['2 樓', '3 樓'], ['3 樓', '2 樓']]) {
+      await w.layout('C');
+      w.expect(`C 的${u}看不出和${other}一起`, (await text(w.row(u))).includes(`和 ${other}${words}`));
+      await w.layout('B');
+      w.expect(`B 的${u}看不出和${other}一起`, (await text(w.floor(u))).includes(`和 ${other}${words}`));
+      await w.layout('C');
+    }
+  };
+  await pair('一起出租');
+  // 沒有空的可選時，按鈕還在，按了說原因
+  await w.press('改成自己住');
+  await w.see('現在沒有空著、可以改成自己住的。');
+  await w.check('改成自己住，沒有能選的');
+  await w.press('取消');
+  await w.press('出租 1 樓');
+  await w.press('開始找房客');
+  await w.crumb('四層透天');
+  await w.press('4 樓續約或換房客');
+  await w.press('開始找房客');
+  await w.crumb('四層透天');
+  await w.see('找新房客中');
+  await same('每一層都在辦');
+  await w.press('出租');
+  await w.see('每一層都已經在辦出租了。');
+  await w.press('取消');
+  await w.page.getByRole('link', { name: '繼續辦：2 樓、3 樓出租' }).first().click();
+  await rest(w);
+  for (const name of [SIGN, '記下收到押金', '記下來', '快轉到 2027-02-10', '記下入住', '記下入住']) await w.press(name);
+  await w.see('2 樓、3 樓已經租給周小姐');
+  await same('兩層入住');
+  await pair('同一份租約');
+  w.expect('C 的押金沒寫合計', (await text(w.row('2 樓'))).includes('2 層合計'));
+  await w.close();
+}
+
+const STAGES = ['none', 'finding', 'draft', 'signing', 'deposit', 'waiting', 'handover', 'done'];
+const MINE = ['finding', 'draft', 'deposit', 'handover'];
+let combos = 0;
+/** 把一件出租往前推一步。從資產頁開始，做完回到資產頁。 */
+async function advance(w, c) {
+  const to = STAGES[STAGES.indexOf(c.stage) + 1];
+  await w.layout('A');
+  if (to === 'finding') {
+    await w.press(c.units[0] === '4 樓' ? '4 樓續約或換房客' : `出租 ${c.units[0]}`);
+    for (const u of c.units.slice(1)) await w.page.getByRole('checkbox', { name: u, exact: true }).check();
+    await w.page.getByRole('button', { name: /^開始找房客/ }).click();
+  } else {
+    await w.page.getByRole('link', { name: new RegExp(`^(繼續辦|看進度)：${c.units.join('、')}出租$`) }).first().click();
+    if (to === 'draft') {
+      await w.link('填寫租約');
+      await w.fill({ ...TERMS, 開始日: c.from });
+      await w.press('存好，下一步');
+    }
+    if (to === 'deposit') await w.press(SIGN);
+    if (to === 'handover') await w.page.getByRole('button', { name: new RegExp(`^快轉到 ${c.from}`) }).click();
+    const press = { signing: ['簽名並寄出', '簽名並寄出'], waiting: ['記下收到押金', '記下來'], done: ['記下入住', '記下入住'] }[to] ?? [];
+    for (const name of press) await w.press(name);
+  }
+  c.stage = to;
+  if (to !== 'done') await w.crumb('四層透天');
+  await w.page.getByRole('heading', { level: 1, name: '四層透天' }).waitFor();
+}
+/** 三種排法寫的件數，和照規則自己數的一樣。 */
+async function counts(w, cases) {
+  combos++;
+  const at = cases.map((c) => `${c.units.join('、')} ${c.stage}`).join(' + ');
+  const stage = (u) => cases.find((c) => c.units.includes(u) && c.stage !== 'none')?.stage;
+  const active = cases.filter((c) => !['none', 'done'].includes(c.stage));
+  const going = active.flatMap((c) => c.units).length;
+  const empty = ['2 樓', '3 樓'].filter((u) => !stage(u)).length;
+  const soon = stage('4 樓') ? 0 : 1;
+  const todo = active.filter((c) => MINE.includes(c.stage)).length + empty + soon;
+  const eq = (what, got, want) => w.expect(`${at}：${what}是「${got}」，應該是「${want}」`, String(got) === String(want));
+
+  await w.layout('A');
+  const a = await w.page.locator('[data-scroll-region]').innerText();
+  eq('A 要處理的事', a.match(/要處理的事\s+(\d+) 件/)?.[1] ?? 0, todo);
+  eq('A 列出的事', await w.page.locator('[data-scroll-region] [role="listitem"]').count(), todo);
+  eq('A 正在辦的事', a.match(/(\d+) 件，也看得到/)?.[1] ?? 0, active.length);
+
+  await w.layout('B');
+  const whole = await text(w.floor('整棟'));
+  const n = (words) => whole.match(new RegExp(`(\\d+) 層${words}`))?.[1] ?? 0;
+  eq('B 正在辦出租', n('正在辦出租'), going);
+  eq('B 沒有人用', n('沒有人用'), empty);
+  eq('B 快到期', n('租約快到期'), soon);
+  const floors = await Promise.all(['1 樓', '2 樓', '3 樓', '4 樓'].map((u) => text(w.floor(u))));
+  const busy = /找房客中|找新房客中|租約還沒送出|等對方簽名|等新房客簽名|已簽約/;
+  eq('B 樓層上正在辦的', floors.filter((t) => busy.test(t)).length, going);
+  eq('B 樓層上沒有人用的', floors.filter((t) => !busy.test(t) && t.includes('沒有人用')).length, empty);
+
+  await w.layout('C');
+  const table = await w.page.locator('tbody tr').allInnerTexts();
+  eq('C 正在辦的', table.filter((t) => busy.test(t)).length, going);
+  eq('C 先辦哪件', [...new Set(table.flatMap((t) => t.match(/第 (\d+) 件/)?.[1] ?? []))].sort().join(), Array.from({ length: todo }, (_, i) => i + 1).join());
+  await w.tab('正在辦的事');
+  await w.see('以前的租約與委託');
+  eq('頁籤裡正在辦的事', await w.page.getByRole('tabpanel').locator('section').first().locator('tbody tr').count(), active.length);
+  await w.tab('單位');
+}
+/** 其他幾件停在固定的階段，這一件從頭走到尾，每一步都數。 */
+async function matrix(fixed, moving) {
+  const w = await open(1280, '件數');
+  const cases = [...fixed.map(({ stop, ...c }) => ({ ...c, stage: 'none', stop })), { ...moving, stage: 'none' }];
+  for (const c of cases.slice(0, -1)) while (c.stage !== c.stop) await advance(w, c);
+  const last = cases.at(-1);
+  await counts(w, cases);
+  while (last.stage !== 'done') {
+    await advance(w, last);
+    await counts(w, cases);
+  }
+  await w.close();
+}
+// 3 樓停在 8 種階段，2 樓各走 8 種，共 64 種。3 樓要先能交屋時，開始日排在 2 樓前面，否則排在後面
+const pairs = STAGES.map((stop) => () => matrix([{ units: ['3 樓'], from: ['handover', 'done'].includes(stop) ? '2027-02-08' : '2027-02-27', stop }], { units: ['2 樓'], from: '2027-02-26' }));
+// 一份租約包含 2、3 樓，4 樓也同時在換房客
+const joint = ['none', 'finding', 'signing', 'waiting'].map((stop) => () => matrix([{ units: ['4 樓'], from: '2027-03-01', stop }], { units: ['2 樓', '3 樓'], from: '2027-02-26' }));
+
+const checks = [1280, 1440].flatMap((width) => [() => retype(width), () => items(width)]);
+const all = [
   ...[1280, 1440].flatMap((width) => [...'ABC'].map((key) => () => whole(key, width))),
   () => size('one', '一個單位'),
   () => size('twelve', '十二個單位'),
@@ -441,7 +672,11 @@ const jobs = [
   self,
   wander,
   ...[...'ABC'].map((key) => () => keyboard(key)),
+  ...checks,
+  ...pairs,
+  ...joint,
 ];
+const jobs = ONLY === '逐項' ? checks : ONLY === '組合' ? [...pairs, ...joint] : all;
 // 一次跑 4 個，不把機器塞滿
 const worker = async () => {
   for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch((e) => problems.push(String(e.stack).slice(0, 700)));
@@ -453,4 +688,4 @@ if (problems.length) {
   console.error(problems.join('\n'));
   process.exit(1);
 }
-console.log(`全部走到底，檢查了 ${checked} 個畫面。沒有錯誤、連網與橫向捲軸，每個畫面至多一顆主要按鈕`);
+console.log(`全部走到底，檢查了 ${checked} 個畫面、${combos} 種階段組合。沒有錯誤、連網與橫向捲軸，每個畫面至多一顆主要按鈕`);

@@ -6,12 +6,12 @@ import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
 import { Button } from '@/components/reui/official/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
 import { R, caseName, heldDeposits, label, receivedOn, type Lease, type State } from './store';
-import { leaseStatus, rentPath, yuan } from './ui';
+import { leaseStatus, rentPath, yuan, type View } from './ui';
 import type { Status } from './unit';
 
 /* R.useOf 這些是規則函式，不是 React Hook */
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/rules-of-hooks */
-const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '能做的事'];
+const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '幾天', '先辦哪件', '能做的事'];
 const RIGHT = ['押金', '金額', '收到', '付出', '能做的事'];
 
 export const Tags = ({ tags }: { tags: readonly Status[] }) => (
@@ -133,11 +133,11 @@ export function Matters({ s, unit, titled = true }: { s: State; unit?: string; t
 }
 
 const FIRST = 10;
+/** 一個單位的帳：只算記在它身上的。整棟一起付的在整棟看，不硬拆。 */
+const entriesOf = (s: State, unit: string) => s.entries.filter((e: any) => e.units.includes(unit) && !(e.units.length === s.units.length && s.units.length > 1));
 export function Money({ s, unit }: { s: State; unit?: string }) {
   const [all, setAll] = useState(false);
-  // 一個單位的帳：只算記在它身上的。整棟一起付的在整棟看，不硬拆
-  const whole = (e: any) => e.units.length === s.units.length && s.units.length > 1;
-  const view = unit ? { ...s, entries: s.entries.filter((e: any) => e.units.includes(unit) && !whole(e)) } : s;
+  const view = unit ? { ...s, entries: entriesOf(s, unit) } : s;
   const l = R.ledger(view);
   const rows = l.rows.filter((e: any) => e.cat !== '押金').sort((a: any, b: any) => (a.date < b.date ? 1 : -1));
   const deposits = heldDeposits(s).filter(mine(unit));
@@ -176,10 +176,14 @@ export function Money({ s, unit }: { s: State; unit?: string }) {
   );
 }
 
+const docsOf = (s: State, unit?: string) =>
+  s.docs.map((d: any) => ({ ...d, c: d.on === 'case' ? s.cases.find((c: Lease) => c.id === d.onId) : null })).filter((d: any) => !unit || s.units.length === 1 || d.c?.units.includes(unit));
+
+/** 這個單位在這一塊有沒有東西可看。「正在辦的事」一定有得看，沒有事也會說沒有。 */
+export const hasContent = (view: View, s: State, unit: string): boolean => (view === 'money' ? entriesOf(s, unit).length > 0 || heldDeposits(s).some(mine(unit)) : view === 'docs' ? docsOf(s, unit).length > 0 : true);
+
 export function Docs({ s, unit }: { s: State; unit?: string }) {
-  const docs = s.docs
-    .map((d: any) => ({ ...d, c: d.on === 'case' ? s.cases.find((c: Lease) => c.id === d.onId) : null }))
-    .filter((d: any) => !unit || s.units.length === 1 || d.c?.units.includes(unit))
+  const docs = docsOf(s, unit)
     .sort((a: any, b: any) => ((a.date ?? '') < (b.date ?? '') ? 1 : -1));
   if (!docs.length) return <None>還沒有這個單位的文件。</None>;
   return <Grid head={['文件', '和什麼有關', '日期']} rows={docs.map((d: any) => ({ id: d.id, cells: [<Strong key="n">{d.name}</Strong>, d.c ? caseName(s, d.c) + (d.c.who ? `，${d.c.who}` : '') : s.asset.name, d.date ?? ''] }))} />;

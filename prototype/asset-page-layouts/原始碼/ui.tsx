@@ -1,5 +1,5 @@
 // 各畫面共用的小件：外框資料、金額、狀態標籤、按下先確認的按鈕、最下面的原型列。
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { ArrowRightIcon, FastForwardIcon, RotateCcwIcon, Undo2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/reui/official/ui/alert-dialog';
@@ -38,6 +38,30 @@ export function leaseStatus(s: State, c: Lease): Status {
   if (c.stage === 'signing') return { label: '等對方簽名', tone: 'progress' };
   if (!c.movedIn) return { label: '已簽約，還沒入住', tone: 'warning' };
   return s.today > c.to ? { label: '租期過了還沒搬', tone: 'error' } : { label: '出租中', tone: 'success' };
+}
+
+/** 日期欄位：進去之後第一次按，選取整個日期，直接打字會取代原本的，不會接在後面。再按一次才放游標，改其中幾個字。 */
+export function useRetype() {
+  const fresh = useRef(false);
+  return {
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
+      fresh.current = true;
+      e.currentTarget.select();
+    },
+    onKeyDown: () => {
+      fresh.current = false;
+    },
+    // 已經整個選取時（例如對話框一打開），瀏覽器會在 click 之後取消選取，所以第一次按下先擋住
+    onMouseDown: (e: React.MouseEvent<HTMLInputElement>) => {
+      if (fresh.current && document.activeElement === e.currentTarget) e.preventDefault();
+    },
+    // 用滑鼠按進去時，瀏覽器在聚焦之後會再放一次游標，所以放開時重選。自己拖曳選了一段的不動
+    onClick: (e: React.MouseEvent<HTMLInputElement>) => {
+      const box = e.currentTarget;
+      if (fresh.current && box.selectionStart === box.selectionEnd) box.select();
+      fresh.current = false;
+    },
+  };
 }
 
 export function depositText(s: State, c: Lease | undefined): string {
