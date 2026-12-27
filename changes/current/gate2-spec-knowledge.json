@@ -1,63 +1,32 @@
 {
-  "change_id": "RENT-1699-SUBMIT-REASON",
-  "spec_summary": "（1）ownerSubmitState（src/lib/mandate-requests/owner-steps.ts:246-255）在 step 是 ready_to_submit、告知已同意、pickedCount 是 0 時，hint 由 null 改成常數 SUBMIT_PICK_UNIT_HINT「請先選擇至少一個租賃單位，才能送出申請。」，文字已和 CEO 抽查過的原型核對並鎖定。選填的 optionsLoading（預設 false）是 true 時，租賃單位清單還在載入，不給這個原因（第 1 段審查裁定採選項 A）。disabled 的算法與其他原因文字不變，畫面不另外判斷。（2）OwnerRequestScreen.tsx 沿用既有的 hint 段落與 aria-describedby 顯示新的原因；PrincipalNoticePanel.tsx 在「同意」或「不同意」的動作開始時通知父層，清除標題下方先前的失敗提示。（3）新文字登記在 terms.json，並補一個會顯示它的渲染情境。（4）claim/route.ts 只改註解，讓業者開自己的連結回 404 的說明和行為一致。（5）單元測試涵蓋物件階段 × 告知狀態 × 已選數量的所有組合：7 種階段值（6 個步驟加 null）× 6 種告知狀態 × 已選 0 個與 1 個以上，共 84 組；清除提示用瀏覽器流程測試。每一組另驗 optionsLoading 是 true 與 false：只影響新的原因，其他文字與 disabled 都不變。",
+  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "spec_summary": "AGENTS.md「雲端實作」一條的本機例外改成只剩「非用本機專屬工具不可」；使用者當次指定照指定，不算常設例外。9 支舊測試逐支查證後全部保留，沒有刪任何檔案。",
   "out_of_scope": [
-    "不動能不能送出的條件",
-    "不動任何 API 的行為與回應",
-    "不動其他停用原因的文字",
-    "不動資料庫與遷移",
-    "不修改 DESIGN.md、docs/agents/ui.md、GLOSSARY.md"
+    "src/",
+    "db/",
+    "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+    "docs/agents/project-instructions.md（待使用者決定）"
   ],
   "system_impact_table": [
     {
-      "module": "src/lib/mandate-requests/owner-steps.ts",
+      "module": "AGENTS.md",
       "status": "modify",
-      "conflict_notes": "ownerSubmitState 加選填的 optionsLoading，並匯出常數 SUBMIT_PICK_UNIT_HINT。改動前：nothingPicked 時用 submitBlockedText(step)（117-130 行），它對 ready_to_submit 回 null；告知已同意時 submitNoticeHint 也回 null，所以 hint 是 null 而 disabled 是 true。新文字加在 ownerSubmitState，不加進 submitBlockedText：後者有 null 的既有斷言，也供工作台提示（206 行）使用。submitted 與 null 階段在填寫畫面不出現，hint 維持 null。順序是步驟的原因、告知的原因、沒選租賃單位；清單載入中（optionsLoading）不給最後一項，disabled 不看 optionsLoading。"
+      "conflict_notes": "只改「雲端實作」一條的例外說法。"
     },
     {
-      "module": "src/components/mandate-requests/official/OwnerRequestScreen.tsx",
-      "status": "modify",
-      "conflict_notes": "hint 段落（408-412 行，id 為 SUBMIT_HINT_ID）與按鈕的 aria-describedby（423 行）已依 submitState.hint 運作，補上原因後自動關聯，第 2 段以測試確認。要改的是 404 行的 PrincipalNoticePanel（送出步驟）與 275 行（補同意）：接上 notify.start（167-170 行，清 success 與 panelAlert）。34 行的註解「下一次動作開始或成功時清除」因此和行為一致。"
-    },
-    {
-      "module": "src/components/mandate-requests/official/PrincipalNoticePanel.tsx",
-      "status": "modify",
-      "conflict_notes": "PrincipalNoticePanelProps（39-48 行）新增選填的 onStart；表單 onSubmit（85-90 行）確認 decision 是 agree 或 object 之後、呼叫 decide 之前觸發。不接在 onPhaseChange，避免載入造成的階段改變誤清提示。"
-    },
-    {
-      "module": "src/components/mandate-requests/flow/useOwnerRequestFlow.ts",
-      "status": "modify",
-      "conflict_notes": "唯一呼叫 ownerSubmitState 的地方，傳入既有的 optionsLoading（清單還沒讀到時是 true，選項 A）。FlowNotify.start 的註解補上告知表態。清單一直讀不到時，optionsLoading 維持 true，畫面停在既有的讀取骨架，不寫新的原因。"
-    },
-    {
-      "module": "src/components/mandate-requests/flow/usePrincipalNotice.ts、src/components/mandate-requests/OwnerRequestFlow.tsx",
+      "module": "scripts/、.claude/settings.json、.github/workflows/",
       "status": "unaffected",
-      "conflict_notes": "檔案不改。usePrincipalNotice 的 loadFailed 與 error 是自己的狀態，不受清除影響。OwnerRequestFlow.tsx（還沒刪的後台申請詳情）共用 useOwnerRequestFlow，325-328 行會一起顯示新的原因，這是共用純函式的結果，不另改外觀。"
+      "conflict_notes": "沒有刪檔、沒有改接線。"
     },
     {
-      "module": "src/lib/ui-copy/terms.json 與 src/lib/ui-copy/pages.ts",
-      "status": "modify",
-      "conflict_notes": "terms.json 登記 SUBMIT_PICK_UNIT_HINT 的文字（kind 是 message，來源是 owner-steps.ts）。registry.guard.test.ts 要求登記的字真的出現在畫面上，所以 pages.ts 的 ownerRequestRenders 必須加「能送出，告知已同意，沒選租賃單位」的渲染；現有的「能送出，告知已同意」已預選 U1，不會顯示新文字。"
-    },
-    {
-      "module": "src/app/api/mandate-requests/link/[code]/claim/route.ts",
-      "status": "modify",
-      "conflict_notes": "只改 POST 的註解（26-27 行）。現況寫 403 包含「帳號屬於業者」。實際上業者開自己發出的連結時，registry.claim_mandate_request（db/migrations/0090_proxy_requests.sql:159）查無資料而回 unavailable，route 58 行回 404，和無效連結的回應相同；mandate-requests-owner.route.test.ts:178-185 已守住。403 只剩平台組織（同一支 SQL 142 行）與唯讀成員。不改任何程式行為。"
-    },
-    {
-      "module": "src/lib/mandate-requests/owner-steps.test.ts、src/components/mandate-requests/official/OwnerRequestScreen.test.ts",
-      "status": "modify",
-      "conflict_notes": "owner-steps.test.ts:234-236 的 hint: null 改成新的原因，並新增 84 組組合的測試。OwnerRequestScreen.test.ts 新增：沒選時顯示原因、按鈕停用且 aria-describedby 指到原因、原因在按鈕之前；選了之後原因消失、按鈕可按。這個檔用 react-dom/server 只看第一次渲染，不能驗按下按鈕。PrincipalNoticePanel 沒有自己的測試檔，由這個檔涵蓋。"
-    },
-    {
-      "module": "e2e/flows/design-system-owner-request.e2e.ts",
-      "status": "modify",
-      "conflict_notes": "既有流程改成先同意告知再選租賃單位，驗原因顯示、關聯、消失與取消勾選後再出現。新增流程：屋主填好謄本表單時，同一個物件已由 API 送出謄本並核對通過，按送出得到真的 409，重讀後走到 ready_to_submit；再按「不同意」與「同意」，各確認標題下方提示消失，並確認告知自己的錯誤仍在。既有的謄本 409 與重送步驟不動。"
-    },
-    {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md、db/",
+      "module": "docs/agents/project-instructions.md",
       "status": "unaffected",
-      "conflict_notes": "只引用，不修改。新文字用 GLOSSARY.md 的「租賃單位」，不新增領域詞；外觀沿用既有段落樣式。"
+      "conflict_notes": "內容和雲端實作規則相反，列在 PR 內文請使用者決定。"
+    },
+    {
+      "module": "changes/",
+      "status": "modify",
+      "conflict_notes": "四關交件；前案 PE-RENT-004、005 結轉到 error-history.json。PR #1706 也改這幾個檔，它合併後要解衝突。"
     }
   ],
   "knowledge_citations": [
@@ -83,5 +52,5 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增新模組或新流程（僅補齊既有按鈕停用原因提示、清除舊提示與對齊註解）。"
+  "skip_reason": "沒有新增模組或流程。"
 }

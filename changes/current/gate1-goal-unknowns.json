@@ -1,43 +1,43 @@
 {
-  "change_id": "RENT-1699-SUBMIT-REASON",
-  "business_problem": "屋主處理委託申請時，物件已成立、也同意了告知，但還沒選租賃單位，「送出申請」停用而旁邊沒有原因，只有「已選 0 個租賃單位」。屋主容易以為系統故障而卡住。其他停用情境都有原因文字，只漏這一種。同一次改動修兩處說明與行為不一致：（1）綁定申請連結的 API 註解把業者開自己的連結歸在 403，實際回 404；（2）畫面註解寫「下一次動作開始時清除提示」，但按告知的「同意」或「不同意」時，標題下方先前送出謄本失敗的提示不會消失。",
+  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "business_problem": "專案裡有一批早期流程留下的腳本測試，不確定保護的東西是否還有人用，沒人用的會拖慢檢查並誤導之後的工作者。另外「雲端實作」規則有多種本機例外，工作者可以自行解讀成在本機做。",
   "p1_success": {
-    "primary_metric": "物件已成立、已同意告知、未選租賃單位時，停用原因的顯示與讀屏關聯涵蓋率由 0% 提升至 100%（4 種停用情境：還沒交謄本、平台核對、還沒同意告知、沒選租賃單位，都有明確原因文字，單元測試涵蓋物件階段 × 告知狀態 × 已選數量的所有組合）；按下告知的「同意」或「不同意」時，標題下方先前失敗提示的清除率由 0% 提升至 100%。",
+    "primary_metric": "#1707 列的 9 支舊測試都有附證據的刪留結論（0/9 到 9/9）；AGENTS.md「雲端實作」的常設本機例外只剩 1 種。",
     "counter_metrics": [
-      "既有其他 3 種停用情境的原因文字 0 變動（程式裡共 9 段：submitBlockedText 4 段、submitNoticeHint 5 段）",
-      "能不能送出的條件（ownerSubmitState 的 disabled）與 API 行為 0 變動",
-      "design-doc.guard.test.ts、ci-deploy（check、image）與 script-tests 100% 通過，0 迴歸"
+      "仍在執行的防護失去測試的數量是 0",
+      "線上必要檢查的數量與名稱不變（4 項）",
+      "src/ 與 db/ 變動 0 檔"
     ],
-    "stop_loss_line": "實作時若必須改動送出條件、API 行為或既有停用文字才能完成，立刻停止並回報，不自行擴大範圍。必要檢查失敗且 1 次技術修正仍無法修通時，不合併，dev 維持原狀。",
-    "exception_escape_hatch": "改動只有前端文字、清除提示的時機、註解與測試，沒有資料庫遷移。上線後有問題時，直接 git revert 該次合併，不影響已送出的申請。",
-    "error_and_edge_handling": "（1）選了租賃單位後原因消失、按鈕可按；取消到 0 個時原因再出現。（2）還沒同意告知又沒選時，維持先顯示告知的原因。（3）送出得到物件未成立的錯誤而清空已選時，錯誤與新的原因同時存在，兩者都由 aria-describedby 關聯。（4）租賃單位清單還在載入時，不寫沒選租賃單位的原因，按鈕照樣停用；載入後仍沒選才寫（第 1 段審查裁定採選項 A）。（5）告知載入失敗、版本過期與表態失敗的訊息留在告知區塊，不被清除標題下方提示的動作波及。",
-    "verification_timing": "第 1 段：本次規格建檔後，由另一家模型審查，通過才開始實作。第 2 段：實作後執行單元測試、元件渲染測試與瀏覽器流程測試；開 PR 後由 CI 的 gates / four-gates、script-tests、check、image 驗證，再做跨模型盲審。",
-    "if_p_then_q": "如果每一種停用情境都寫出原因並讓讀屏讀得到，屋主就知道下一步是選租賃單位，不會把停用誤認為故障，能自己完成送出。",
+    "stop_loss_line": "無法證明保護對象沒人用時，不刪，列出缺的證據。",
+    "exception_escape_hatch": "改動只有規則文字與四關交件，有問題時 git revert 該次合併即可。",
+    "error_and_edge_handling": "雲端看不到使用者電腦上的執行情形；只靠本機才看得出用途的項目一律保留。",
+    "verification_timing": "實作後在雲端容器跑 npm run test:scripts，開草稿 PR 後由 CI 驗證，再由另一家模型盲審。盲審尚未做。",
+    "if_p_then_q": "如果每支測試的刪留都有接線或執行紀錄佐證，就不會再像 PR #1703 那樣差點刪掉仍有用的安全測試。",
     "out_of_scope": [
-      "不動能不能送出的條件",
-      "不動任何 API 的行為與回應，只改註解",
-      "不動其他停用原因的文字",
-      "不動資料庫與遷移",
-      "不把停用按鈕改成可聚焦的 aria-disabled 做法"
+      "不改 src/ 與 db/",
+      "不動示範站、部署、安全、行程金鑰與流程衛生的測試",
+      "不停用任何仍在執行的防護",
+      "不決定 pr-review 自動審查是否退役",
+      "不改 docs/agents/project-instructions.md 的執行位置規定"
     ],
-    "stakeholder_win_win": "屋主知道下一步要做什麼；業者少收到「按鈕壞了」的詢問；CEO 用一張小票驗證新的跨模型流程；工程端的註解與行為一致，之後不會照錯的註解改壞程式。"
+    "stakeholder_win_win": "使用者看得到每支舊測試留下的理由；之後的工作者只有一種常設例外可循。"
   },
   "p2_direction": {
-    "restated_problem": "讓判斷「能不能送出」的同一個純函式，在物件已成立、已同意告知而沒選租賃單位時也給出原因，畫面照樣顯示並關聯到按鈕；按告知的「同意」或「不同意」時先清掉標題下方的舊失敗提示；把綁定連結 API 的註解改成和實際行為一致。不改送出條件、API 行為與其他文字。",
+    "restated_problem": "逐支查 9 支舊測試保護的東西是否仍有接線或執行紀錄，只刪確定沒人用的；把 AGENTS.md 的本機例外收成本機專屬工具一種。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
-      "assessed": true,
+      "assessed": false,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "gemini-3.5-pro"
+      "reviewer_model": ""
     },
     "routine_usability": {
-      "assessed": true,
+      "assessed": false,
       "owner": "bot",
-      "reviewer_model": "gemini-3.5-pro"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
       "touched": false,
@@ -57,44 +57,37 @@
       "risk_categories": [
         "business_value"
       ],
-      "decision_quote": "CEO 選定 #1699 為首輪試跑時回覆：「都可以，依照你建議」",
-      "approved_date": "2026-12-27"
-    },
-    {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "CEO 完成 #1699 的 2 分鐘互動原型抽查後回覆：「那就先沒問題，先往下」（0 個問題）",
-      "approved_date": "2026-12-27"
+      "decision_quote": "使用者對 #1707 兩題的回覆：「兩題都 Yes，舊測試逐支確認後再刪」",
+      "approved_date": "2026-12-28"
     }
   ],
   "premortem_unknowns": {
-    "author_model": "claude-opus-5-6",
-    "reviewer_model": "gemini-3.5-pro",
+    "author_model": "claude",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "屋主會說：頁面步驟條已寫「選租賃單位，再送出申請。」，按鈕旁再寫一句是否重複？反駁：步驟條在頁面上方，手機寬度下離按鈕很遠，屋主卡住時看的是按鈕旁邊。文字必須短，只說下一步。正式文字已核對 CEO 抽查過的互動原型並鎖定為 '請先選擇至少一個租賃單位，才能送出申請。'。",
-      "extreme_edge_tester": "（1）屋主連結頁 OwnerLinkPage.tsx:82 不傳 options，清單由畫面自己讀。告知先讀到、清單後讀到時，已預選的單位暫時不算已選，新的原因會閃一下；已裁定清單載入中不寫這個原因。（2）清單讀完是空的：叫屋主選卻沒有東西能選。（3）勾選後又取消到 0 個。（4）送出失敗清空已選。（5）連按「同意」再按「不同意」。",
-      "system_reality_checker": "已實讀程式：（1）owner-steps.test.ts:234-236 斷言這個情境的 hint 是 null，必須改成新的原因，這是預期的行為改變；同檔 129-133 斷言 submitBlockedText('ready_to_submit') 是 null，所以新文字放在 ownerSubmitState，不放進 submitBlockedText。（2）專案沒有 DOM 測試環境（OwnerRequestScreen.test.ts 檔頭），元件測試只看第一次渲染，按下按鈕後的清除必須用瀏覽器流程測試。（3）用字表的守門測試要求每一筆登記都真的出現在畫面上，所以 src/lib/ui-copy/pages.ts 必須加一個「已同意、沒選」的渲染。（4）還沒刪的後台申請詳情 OwnerRequestFlow.tsx 共用同一個 hook，會一起顯示新的原因。",
-      "business_guardrail_auditor": "送出條件與伺服器檢查不變，不會讓不該送出的申請送出。無效連結對外一律回相同的 404，註解修正不得順手改回應，否則會洩漏連結是否存在。新文字不得提到業者能看到什麼，也不得改寫含法律效果的固定文字。"
+      "frontline_opponent": "9 支全留等於沒清。回應：使用者已定「逐支確認沒人用再刪」，不湊數字。",
+      "extreme_edge_tester": "雲端容器裡暫存清理永遠不刪檔（暫存就是 /tmp），容易誤判成沒用；它在本機的用途雲端觀察不到。",
+      "system_reality_checker": "9 份保護對象逐一查 package.json、.claude/settings.json、workflow 與執行紀錄，結果寫在 PR 內文。",
+      "business_guardrail_auditor": "guard-heavy 是行程金鑰防護的入口，刪它會讓安全防護失效。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "屋主送出謄本得到「狀態已改變」，失敗提示留在標題下方；重讀後物件已成立，畫面出現告知區塊。屋主按「同意」或「不同意」時清除標題下方提示，會不會誤清還沒處理的載入錯誤？",
-        "consequence_if_ignored": "清除的時機接錯（例如接在 onPhaseChange），告知載入完成就會清掉屋主還沒看到的失敗原因；或把告知載入失敗的說明一起清掉。",
-        "options_ab_and_recommendation": "選項 A（建議）：PrincipalNoticePanel 新增選填的 onStart，在表單送出且確認是「同意」或「不同意」之後、呼叫 decide 之前觸發，接到 OwnerRequestScreen 既有的 notify.start。它只清 success 與 panelAlert；告知的 loadFailed 與 error 在 usePrincipalNotice 自己的狀態裡，不受影響。TranscriptPanel 的 ConsentBlock 已是同樣做法。選項 B：在 onPhaseChange 清除。階段會因載入而變，會誤清，不建議。"
+        "concrete_case": "pr-review 自 2026-12-21 後因花費上限沒有審到內容，但流程仍啟用且仍被標籤觸發。",
+        "consequence_if_ignored": "當成沒人用而刪掉，會替使用者決定退役自動審查。",
+        "options_ab_and_recommendation": "A（建議）：本票保留，退役與否交使用者在 #1364 決定。B：本票一併退役。"
       },
       {
-        "concrete_case": "「送出申請」用原生 disabled，鍵盤 Tab 停不到它。讀屏使用者用 Tab 走過時，聽不到 aria-describedby 關聯的原因。",
-        "consequence_if_ignored": "屬性檢查通過，但只用 Tab 的讀屏使用者仍不知道為什麼不能送出，「讀屏讀得到」名實不符。",
-        "options_ab_and_recommendation": "選項 A（建議）：沿用既有做法，原因是按鈕之前的可見段落（id 為 owner-submit-blocked），讀屏逐段瀏覽讀得到段落，瀏覽到按鈕時也讀得到關聯的說明；第 2 段用測試確認關聯與先後順序，並誠實寫明 Tab 停不到停用按鈕的限制。選項 B：改成 aria-disabled 讓按鈕可聚焦，但會改動送出的防護與其他停用情境，超出範圍。"
+        "concrete_case": "實作改上雲端後，worktree 清理與測試暫存清理只在本機有作用，使用者電腦上是否還在跑看不到。",
+        "consequence_if_ignored": "刪掉後本機例外的工作沒有清理工具。",
+        "options_ab_and_recommendation": "A（建議）：保留。B：使用者確認本機不再開發後另開票退役。"
       },
       {
-        "concrete_case": "新文字要同時通過三道檢查：用字表登記而且真的出現在某個渲染情境；清單比告知晚載入時不能閃過「請先選擇」；按「同意」或「不同意」清除提示要有測試，但專案沒有 DOM 測試環境，元件渲染測試按不了按鈕。",
-        "consequence_if_ignored": "registry.guard.test.ts 因沒登記或用不到的登記失敗，owner-steps.test.ts 的舊斷言也失敗；已預選單位的屋主看到閃過的錯誤指示；清除動作沒有測過卻被寫成已通過。",
-        "options_ab_and_recommendation": "選項 A（已採用）：同一次改動更新 owner-steps.ts、terms.json、pages.ts 的渲染情境與舊斷言；ownerSubmitState 加選填的 optionsLoading，載入中不給新的原因而 disabled 不變；清除動作在 e2e/flows/design-system-owner-request.e2e.ts 用真的 409 製造標題下方提示，再按「不同意」與「同意」各驗一次。選項 B：登記例外、接受閃過、新增 DOM 測試套件。例外的用途不符，閃過會誤導，多一個相依套件不值得，不採用。"
+        "concrete_case": "docs/agents/project-instructions.md 寫「所有工作一律在我的 Mac 上跑」，和 AGENTS.md 的雲端實作相反。",
+        "consequence_if_ignored": "貼進 Claude 專案指示的對話會照舊把實作放在 Mac。",
+        "options_ab_and_recommendation": "A（建議）：使用者同意後改成和 AGENTS.md 同一條並重貼。B：維持。本票沒有自行改。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "gemini-3.5-pro 已完成第 1 段跨模型審查（結論由派工單轉述），三項裁定：（1）正式文字與 CEO 2026-12-27 抽查過的原型一致，鎖定為「請先選擇至少一個租賃單位，才能送出申請。」。（2）清單載入中採選項 A：ownerSubmitState 加選填的 optionsLoading，載入中不給這個原因，disabled 的算法不變。（3）top_unknowns 整併為 3 項。審查另核對：db/migrations/0090_proxy_requests.sql 的 403 與 404 分界和註解修正方向一致；既有單元、元件與瀏覽器測試的結構能容納新增的情境。"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": "未完成：還沒有另一家模型審過。"
   }
 }
