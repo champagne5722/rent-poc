@@ -1,0 +1,81 @@
+// 起點的假資料：每一個起點都是從「從頭」一步一步走出來的，用的是畫面上同一套動作，所以帳、押金、文件一定對得起來。
+import { act, addDays, dueOf, type State } from './owner-rules';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const empty = (today: string): State => ({ asset: null, units: [], today, wording: 'unregistered', regs: [], cases: [], entries: [], docs: [], transfer: null, mortgageCleared: null, notified: null, seq: 100 });
+
+function play(today: string) {
+  let s = empty(today);
+  const p = {
+    get s() {
+      return s;
+    },
+    do(type: string, a: object = {}) {
+      const r = act(s, { type, ...a });
+      if (r.blocked) throw new Error(`起點資料 ${type}：${r.blocked}`);
+      s = r.state;
+      return p;
+    },
+    /** 到那一天，到期該收的租金當天都記下來。 */
+    to: (day: string): any => (day > s.today ? p.do('goto', { to: day, auto: true }).paid() : p),
+    paid() {
+      for (const c of s.cases.filter((x: any) => x.type === 'lease')) for (const due of dueOf(s, c)) p.do('rent', { id: c.id, period: due.key, date: s.today, amount: due.left });
+      return p;
+    },
+    lease(unit: string, who: string, from: string, to: string, rent: number, holder?: 'agent') {
+      const id = `L${unit}`;
+      p.do('arrange', { kind: 'lease', units: [unit], id }).do('agree', { id, who }).do('fillTerms', { id, from, to, rent, deposit: rent * 2 }).do('sendSign', { id }).to(addDays(from, -5)).do('signed', { id });
+      s.cases.find((c: any) => c.id === id).email = 'tenant@example.com';
+      p.to(from);
+      if (holder) p.do('addDepositAtAgent', { id });
+      else p.do('collect', { id, date: from });
+      return p.do('moveIn', { id }).paid();
+    },
+    cost: (date: string, item: string, amount: number, cat: string, file?: string) => p.do('addEntry', { date, item, amount, cat, dir: 'out', units: s.units.map((u: any) => u.id), file }),
+  };
+  return p;
+}
+type Play = ReturnType<typeof play>;
+
+const HOUSE = { name: '四層透天', address: '台北市大安區和平東路二段 100 號', count: 4, file: '建物謄本.pdf' };
+const registered = (day: string) => play(day).do('submit', HOUSE).to(addDays(day, 3)).do('approve');
+const settled = (p: Play) => p.do('use', { unit: 'u1', kind: 'self' }).do('use', { unit: 'u2', kind: 'lend', who: '弟弟', to: '2027-12-31', file: '借用契約.pdf' });
+
+export const START_LABEL = { begin: '從頭', fresh: '剛登錄', renting: '出租中', soon: '租約快到期', managed: '代管中', sale: '準備賣' } as const;
+export type StartKey = keyof typeof START_LABEL;
+
+const SEEDS: Record<StartKey, () => State> = {
+  begin: () => empty('2026-12-28'),
+  fresh: () => registered('2026-12-25').s,
+  renting: () =>
+    settled(registered('2026-05-05'))
+      .to('2026-05-12')
+      .cost('2026-05-12', '房屋稅', 8400, '稅', '房屋稅繳款書.pdf')
+      .lease('u3', '林小姐', '2026-07-01', '2027-06-30', 22000)
+      .lease('u4', '王先生', '2026-08-15', '2027-08-14', 20000)
+      .to('2026-11-18')
+      .cost('2026-11-18', '修水塔', 12000, '修繕', '修水塔收據.jpg')
+      // 停在收租日當天，3 樓這一期還沒記
+      .do('goto', { to: '2027-01-01', auto: true }).s,
+  soon: () =>
+    settled(registered('2026-01-05'))
+      .lease('u4', '王先生', '2026-03-01', '2027-02-28', 20000)
+      .to('2026-05-12')
+      .cost('2026-05-12', '房屋稅', 8400, '稅', '房屋稅繳款書.pdf')
+      .lease('u3', '林小姐', '2026-07-01', '2027-06-30', 22000)
+      .to('2027-02-01').s,
+  managed: () => managed().s,
+  sale: () => managed().s,
+};
+/** 3 樓交給安心代管，押金在業者手上；4 樓自己管。 */
+function managed() {
+  const p = settled(registered('2026-01-05')).lease('u4', '王先生', '2026-03-01', '2027-08-31', 20000).to('2026-05-12').cost('2026-05-12', '房屋稅', 8400, '稅', '房屋稅繳款書.pdf').to('2026-06-20');
+  const id = 'M3';
+  p.do('arrange', { kind: 'mandate', units: ['u3'], id }).do('agree', { id, who: '安心代管' }).do('fillTerms', { id, from: '2026-07-01', to: '2027-06-30', fee: 2000 }).do('sendSign', { id }).do('signed', { id });
+  p.lease('u3', '林小姐', '2026-07-01', '2027-06-30', 22000, 'agent');
+  // 業者記的第一筆：入住當天代收的租金
+  for (const d of ['2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05', '2026-12-05']) p.to(d).do('deliver', { id, date: d });
+  return p.to('2027-01-10');
+}
+
+export const seed = (key: StartKey) => SEEDS[key]();
