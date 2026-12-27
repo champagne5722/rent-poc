@@ -8,22 +8,21 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 本檔給所有 AI 代理與協作者讀，不限工具，也不限在哪一台電腦或雲端工作。
 
-流程規則的正本是 [pm-core 工作流程](https://github.com/champagne5722/pm-core/blob/main/docs/workflow.md)。開工前先讀，本檔只列出每個變更要交什麼。
+本檔只寫東西放在哪裡、語言，以及本專案的界線。
 
 ## 每個變更要交什麼
 
-| 時間 | 交什麼 | 寫法 |
-| --- | --- | --- |
-| 開工前 | 規格：三個 P、系統現況衝擊表、風險分級與未知風險。高風險另附事前驗屍、前三大未知、外部對標；新動線再加可點擊雛形與案例推演 | [規格說明](docs/specs/README.md) |
-| 進行中 | Issue 開頭的四行白板，隨進度更新 | Issue 範本 |
-| 交付時 | PR 說明：規格連結、建置者、證據對照、缺口、結案紀錄 | PR 範本 |
-| 合併前 | 另一個模型或另一個人對目前版本送出 PR 審查，寫明獨立盲審者與審查結論 | PR 範本 |
-| 出錯時 | 錯誤紀錄加一列。同一類錯誤第二次發生時，另附測試或檢查程式 | [錯誤紀錄](docs/error-log.md) |
-| 需要給決策者看時 | 網頁報告 | [報告說明](docs/reports/README.md) |
+開工前先讀 [pm-core 工作流程](https://github.com/champagne5722/pm-core/blob/main/docs/workflow.md)。要交什麼、怎麼寫、什麼條件才能合併，都以那份文件為準。下表只列本專案把各類產出放在哪裡。
 
-微調用字這類小修只交短驗收卡，寫在 PR 說明，見 PR 範本的「變更大小」。
-
-每個新對話先讀白板與規格，用自己的話重述目標，決策者確認後才動手。確認過的方向沿用，不重複問。
+| 產出 | 位置 |
+| --- | --- |
+| 知識正本 | `docs/` |
+| 規格與鎖定檔 | `docs/specs/` |
+| 交付文件 | `docs/deliveries/` |
+| 給決策者看的報告 | `docs/reports/` |
+| 錯誤紀錄 | `docs/error-log.md` |
+| 交接白板 | Issue 內文開頭 |
+| 交付說明與獨立審查 | PR 說明，以及 PR 的「送出審查」 |
 
 ## 語言
 

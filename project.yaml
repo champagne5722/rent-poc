@@ -10,3 +10,4 @@ gates:
   forbid_local_paths: true
   check_broken_links: true
   agents_max_lines: 150
+  handoff_since: 2026-12-27
