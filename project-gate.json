@@ -1,0 +1,20 @@
+{
+  "project_name": "rent-poc 租屋平台",
+  "knowledge_dir": null,
+  "must_cite": [
+    "DESIGN.md",
+    "docs/agents/ui.md",
+    "GLOSSARY.md"
+  ],
+  "major_only_paths": [
+    "DESIGN.md",
+    "docs/agents/ui.md",
+    "GLOSSARY.md",
+    "src/",
+    ".github/",
+    "project-gate.json",
+    "changes/error-history.json"
+  ],
+  "error_history_path": "changes/error-history.json",
+  "work_method": "prototype-first"
+}

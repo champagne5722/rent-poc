@@ -1,0 +1,39 @@
+{
+  "change_id": "",
+  "spec_summary": "",
+  "out_of_scope": [],
+  "system_impact_table": [
+    {
+      "module": "",
+      "status": "",
+      "conflict_notes": ""
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "",
+      "file_path": "",
+      "recorded_sha256": ""
+    }
+  ],
+  "p1_p2_knowledge_baseline": {},
+  "triggers_external_benchmark": null,
+  "skip_reason": "",
+  "external_benchmark": {
+    "benchmarks": [
+      {
+        "name": "",
+        "source_ref": "",
+        "similarities": "",
+        "differences": "",
+        "why_they_do_it": ""
+      }
+    ],
+    "track_switch_alternative": "",
+    "prototype_stress_test": {
+      "prototype_path": "",
+      "normal_cases": [],
+      "tricky_edge_cases": []
+    }
+  }
+}

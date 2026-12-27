@@ -1,0 +1,88 @@
+{
+  "change_id": "RENT-1699-01",
+  "business_problem": "屋主從業者給的連結進到申請頁。物件已成立、屋主也已同意「申請送出者資料告知」，但還沒選租賃單位時，「送出申請」是停用的，旁邊卻沒有任何原因，讀屏也讀不到。屋主不知道還差哪一步，可能離開頁面或去問業者。程式的原因是 src/lib/mandate-requests/owner-steps.ts 的 ownerSubmitState：submitBlockedText 對 ready_to_submit 回 null，submitNoticeHint 對 agreed 也回 null，所以 disabled 是 true 而 hint 是 null。另有兩個相關問題。一、殘留提示：OwnerRequestScreen.tsx 檔頭寫「下一次動作開始或成功時清除」，但確認代填資料（useOwnerRequestFlow.ts 的 confirmDraftAs）與對告知表態（PrincipalNoticePanel.tsx）開始時沒有清除標題下方的舊提示，舊的成功或失敗訊息會和新的結果同時出現。二、註解出入：claim/route.ts 的註解寫「403 帳號屬於業者或其他組織」，但資料庫函式 registry.claim_mandate_request 只對平台組織回 not_owner；業者組織能當屋主，只有綁定自己發出的申請時回 404。",
+  "p1_success": {
+    "primary_metric": "屋主申請頁四種送出申請停用情境之原因提示與讀屏關聯覆蓋率由 75%（3/4）提升至 100%（4/4），且 2 分鐘原型抽查抓漏數維持 0 件",
+    "counter_metrics": [
+      "既有其他 3 種停用情境的提示文字與停用條件 0 變動",
+      "既有用字表檢查、設計系統測試與 dev 的必要檢查 0 迴歸",
+      "一個畫面的主要按鈕維持至多 1 顆，新增的元件與樣式 0 個"
+    ],
+    "stop_loss_line": "第二棒實作時，只要有 1 項既有停用情境的文字或條件改變，或 dev 的必要檢查有 1 項因這次改動失敗而當天修不好，就停止合併，退回只補停用原因這一項。",
+    "exception_escape_hatch": "三項修正（停用原因、清除提示、註解）各自一個 commit，任一項出問題能單獨還原。停用原因只影響畫面說明，送出的檢查仍由伺服器的 submit route 執行，還原不影響資料。",
+    "error_and_edge_handling": "沒選單位又沒同意告知時，維持顯示告知的原因，不同時列兩句。租賃單位清單載入中或是空的時候，不得顯示要求選單位的說明，因為畫面上沒有東西能選。送出中按鈕停用但標 aria-busy，不另加原因。送出失敗的提示與停用原因分開顯示，aria-describedby 兩個都指到。",
+    "verification_timing": "實作前：由 Gemini 審這份事前驗屍。實作完成、開放合併前：執行 owner-steps 單元測試、OwnerRequestScreen 渲染測試、用字表檢查與屋主申請頁的瀏覽器測試，再由 Gemini 盲審。",
+    "if_p_then_q": "若在已同意告知但沒選單位時顯示原因並用 aria-describedby 關聯，則屋主在 4 種停用情境都看得到下一步，不必猜測或詢問業者。若補上後原型抽查仍有人說不出要做什麼，代表問題在文字或位置，不在有沒有提示。",
+    "out_of_scope": [
+      "不改送出申請的伺服器檢查、API 回應與資料庫函式",
+      "不改既有 3 種停用情境的文字、條件與優先順序",
+      "不改告知全文、告知版本與同意的紀錄方式",
+      "不改還沒刪的舊後台頁外觀，也不新增元件或設計代號",
+      "第一棒不改 src/ 的任何產品程式碼"
+    ],
+    "stakeholder_win_win": "屋主知道還差哪一步，能自己完成送出。業者少接到「按鈕不能按」的詢問，也更快收到申請。平台的四種停用情境用同一套規則，維護時只看一個純函式。"
+  },
+  "p2_direction": {
+    "restated_problem": "「送出申請」停用時，每一種情境都必須看得到也讀得到原因。目前漏掉「物件已成立、已同意告知、沒選租賃單位」這一種。補上這一種、讓舊提示在下一個動作開始時清掉、把 claim 的註解改成和實際行為一致，其餘不動。",
+    "conversation_alignment_confirmed": true,
+    "unasked_assumptions_treated_as_decided": []
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": true,
+      "hurts_core_or_irreversible_schema": false,
+      "owner": "bot",
+      "reviewer_model": "gemini-3.5-pro"
+    },
+    "routine_usability": {
+      "assessed": true,
+      "owner": "bot",
+      "reviewer_model": "gemini-3.5-pro"
+    },
+    "new_flow_usability": {
+      "touched": false,
+      "owner": "ceo"
+    },
+    "business_value": {
+      "touched": true,
+      "owner": "ceo"
+    },
+    "business_viability_irreversible": {
+      "touched": false,
+      "owner": "ceo"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [
+        "business_value"
+      ],
+      "decision_quote": "統一用今天新做的就好；都可以，依照你建議；簡單來說，就是讓專案接到你新做的共用流程",
+      "approved_date": "2026-12-27"
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "claude-opus-5-6",
+    "reviewer_model": "gemini-3.5-pro",
+    "four_roles": {
+      "frontline_opponent": "第一線業者會說：屋主是因為頁面太長、沒看到上方的租賃單位清單才卡住，只在按鈕旁多一句話不夠。查證：OwnerRequestScreen.tsx 的順序是步驟條、代填資料、謄本、租賃單位、告知、送出，清單與按鈕之間隔著告知全文；按鈕上方已有「已選 0 個租賃單位」，但那是數量，不是原因，也沒有和按鈕關聯。所以說明必須寫出要做的動作，不能只寫數量。",
+      "extreme_edge_tester": "查證到三個容易做錯的狀況。一、清單載入中（options 是 null）而申請進度已是 ready_to_submit：沒選單位的判斷同樣成立，會叫屋主選還不存在的清單。二、送出得到 409 property_not_established 後，程式清空已選單位，舊的失敗提示仍在，會和新的原因並排。三、按鈕用原生 disabled，鍵盤 Tab 不會停在上面，aria-describedby 只有用讀屏瀏覽模式才讀得到，所以原因必須同時是看得見的文字。",
+      "system_reality_checker": "查證 owner-steps.test.ts：測試「沒選租賃單位：不能送出，已同意告知也一樣」目前把 hint 鎖成 null，實作時必須先把這個斷言改成有原因，否則修好會被既有測試擋下。useOwnerRequestFlow.ts 由屋主連結頁與還沒刪的後台申請詳情共用，在裡面加清除動作會同時影響兩處。提示文字會經過用字表檢查：「選租賃單位，再送出申請。」已登記在 terms.json，改用沒登記的文字時必須同時登記。",
+      "business_guardrail_auditor": "護欄是既有 3 種情境 0 變動，以及不洩漏不該知道的事。查證 owner-steps.ts 檔頭：核對中、被個案擋住與已核對但物件未成立，屋主看到的字必須一樣（ADR-0028 決議 1）；新的原因只在 ready_to_submit 出現，只說屋主自己還沒選，不碰這條界線。claim 的註解只改文字，404 回應逐位元相同的行為不得改。改 GLOSSARY.md 或 DESIGN.md 會讓指紋失效，這次不需要改它們。"
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "屋主已同意告知、物件已成立，打開申請頁時租賃單位清單還在載入，或載入後是空的；這時已選數是 0，新的說明會叫屋主選單位，但畫面上沒有任何單位能選。",
+        "consequence_if_ignored": "原本沒有原因的按鈕，變成給了做不到的指示，屋主會以為頁面壞了。",
+        "options_ab_and_recommendation": "A：在 ownerSubmitState 多收一個「有沒有能選的單位」的輸入，沒有時不顯示這句，由清單區既有的載入中或空狀態說明。B：只看已選數是 0 就顯示。建議 A，因為多一個輸入就能避免錯誤指示，也能用單元測試鎖住。"
+      },
+      {
+        "concrete_case": "屋主送出謄本後，標題下方留著成功提示；接著對告知按「不同意」，或確認代填資料失敗，舊的成功提示仍在，和新的結果同時出現。",
+        "consequence_if_ignored": "屋主同時看到成功與失敗，無法判斷哪一個是現在的狀況；讀屏使用者也可能依舊訊息行動。",
+        "options_ab_and_recommendation": "A：確認代填資料與告知表態開始時，都呼叫既有的 notify.start 清除提示，告知區塊由官方版畫面傳入回呼。B：只修改檔頭註解，承認這兩個動作不清除。建議 A，因為檔頭已寫明的行為是對的，謄本區塊也已用同樣的回呼。"
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": "已由作者完成事前驗屍初稿，送交另一家模型（Gemini）執行實作前第一段獨立審查。"
+  }
+}

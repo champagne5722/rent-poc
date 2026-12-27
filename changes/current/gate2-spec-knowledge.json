@@ -1,0 +1,82 @@
+{
+  "change_id": "RENT-1699-01",
+  "spec_summary": "分兩棒。第一棒：接入四關引擎（固定在 5b9c136f24847f678c7b869939410471dc7a5d0a）、退役 pm-gate 與 pm-handoff-gate 兩個 workflow、移除舊的雲端提醒掛鉤，並交出規格與事前驗屍，不改 src/。第二棒：一、ownerSubmitState 在步驟是 ready_to_submit、告知已同意、沒選租賃單位，而且清單有能選的單位時，必須回傳停用原因；畫面沿用既有的說明段落與 aria-describedby，不新增元件。二、確認代填資料與告知表態開始時，必須清除標題下方的舊提示。三、claim/route.ts 與 claim.ts 的註解必須改成和實際行為一致：目前身分不是組織（例如平台營運者），或組織是平台組織時，得到 403 not_owner；業者組織能當屋主，綁定自己發出的申請得到 404。驗收：owner-steps 的單元測試涵蓋 4 種停用情境與清單載入中、空清單；渲染測試確認按鈕的 aria-describedby 指到看得見的原因；既有 3 種情境的斷言不變。",
+  "out_of_scope": [
+    "伺服器的送出檢查、API 回應與資料庫函式",
+    "告知全文與版本",
+    "舊後台申請詳情的外觀",
+    "AGENTS.md、skill-flow-check.yml 與 skill-map.json",
+    "第一棒不改 src/ 的產品程式碼"
+  ],
+  "system_impact_table": [
+    {
+      "module": "src/lib/mandate-requests/owner-steps.ts 的 ownerSubmitState",
+      "status": "modify",
+      "conflict_notes": "第二棒修改。owner-steps.test.ts 有一個斷言把這個情境的 hint 鎖成 null，必須一起改；其他斷言不變。"
+    },
+    {
+      "module": "src/components/mandate-requests/flow/useOwnerRequestFlow.ts",
+      "status": "modify",
+      "conflict_notes": "第二棒修改。和還沒刪的後台申請詳情共用，清除動作必須在 notify.start 沒給時照常運作。"
+    },
+    {
+      "module": "src/components/mandate-requests/official/PrincipalNoticePanel.tsx",
+      "status": "modify",
+      "conflict_notes": "第二棒修改。加上開始表態時的回呼；送出步驟與補同意兩種用法都要確認。"
+    },
+    {
+      "module": "src/components/mandate-requests/official/OwnerRequestScreen.tsx",
+      "status": "modify",
+      "conflict_notes": "第二棒修改。只傳入清除提示的回呼，說明段落與 aria-describedby 沿用現有寫法。"
+    },
+    {
+      "module": "src/app/api/mandate-requests/link/[code]/claim/route.ts 與 src/lib/mandate-requests/claim.ts",
+      "status": "modify",
+      "conflict_notes": "第二棒只改註解，不改行為；404 回應逐位元相同的規則不得改變。"
+    },
+    {
+      "module": "src/lib/ui-copy/terms.json",
+      "status": "reuse",
+      "conflict_notes": "「選租賃單位，再送出申請。」已登記，沿用時不必新增；若原型定案的文字不同，必須在第二棒登記。"
+    },
+    {
+      "module": ".github/workflows 的跨專案把關",
+      "status": "modify",
+      "conflict_notes": "第一棒修改。gates.yml 取代 pm-gate.yml 與 pm-handoff-gate.yml。AGENTS.md 仍寫舊的把關名稱，這一棒依範圍不改。"
+    },
+    {
+      "module": "scripts/ci/plan.mjs 的檔案分類",
+      "status": "modify",
+      "conflict_notes": "第一棒修改。plan.test.mjs 要求根目錄的新項目都登記，所以把 changes/、project-gate.json 與 gates.yml 登記為工作習慣環境。"
+    },
+    {
+      "module": "送出申請的 submit route 與 registry.submit_mandate_request",
+      "status": "unaffected",
+      "conflict_notes": "無。伺服器有自己的完整檢查。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN.md「Overview」一頁一個主角、同類的東西長得一樣",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d"
+    },
+    {
+      "rule_id": "docs/agents/ui.md「現行與舊的」申請連結頁用官方元件，以及「使用者定的 UI 規則」第 4、5 條",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "fbdd54bf2967a84c53a0aacb537059b5f0b9cc5b820e482f7969a28323481136"
+    },
+    {
+      "rule_id": "GLOSSARY.md「租賃單位」與「委託管理申請」的用詞",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
+    "docs/agents/ui.md": "fbdd54bf2967a84c53a0aacb537059b5f0b9cc5b820e482f7969a28323481136",
+    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "不是新模組、新流程或重大決策，僅在既有官方元件屋主申請頁補齊漏掉的停用原因提示、接上清除提示並修正註解，完全沿用既定設計系統與規範。"
+}

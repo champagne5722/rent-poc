@@ -1,0 +1,68 @@
+{
+  "change_id": "RENT-1699-01",
+  "author_model": "claude-opus-5-6",
+  "reviewer_model": "gemini-3.5-pro",
+  "empirical_evidence": [
+    {
+      "item": "npm run test:scripts 的全部組成部分在雲端通過",
+      "status": "verified",
+      "proof_ref": "2026-12-27 雲端執行，Node 24.24.0、CI=true。把 package.json 的 test:scripts 拆成 4 個部分並行，參數相同：Node 測試 3763 項，3754 通過、0 失敗、9 略過；heavy 68 項、scratch-data 10 項、pg-test 80 項全部通過。執行時用獨立的行程命名空間，因為雲端容器的 1 號行程不回收已結束的子行程；直接執行時 pg-test 有 1 項失敗（kill -9：死掉的使用者不擋住最後一個的刪除），在沒改過的 dev 上也相同。"
+    },
+    {
+      "item": "停用原因的缺口存在：已成立、已同意、沒選租賃單位時沒有原因",
+      "status": "verified",
+      "proof_ref": "讀 src/lib/mandate-requests/owner-steps.ts 的 ownerSubmitState，以及 owner-steps.test.ts 的「沒選租賃單位：不能送出，已同意告知也一樣」，斷言是 disabled: true、hint: null。"
+    },
+    {
+      "item": ".claude/settings.json 只移除舊的雲端提醒",
+      "status": "verified",
+      "proof_ref": "用程式比對修改前後的 JSON：除了 SessionStart 少一組含 CLAUDE_CODE_REMOTE 的掛鉤，其餘完全相同。"
+    },
+    {
+      "item": "GitHub Actions 上的四關檢查實際執行結果",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "第一棒交出時 PR 還沒開，雲端流程沒有執行過。PR 開啟後看「四關檢查」工作的紀錄。"
+    }
+  ],
+  "senior_pm_perspective": "這個專案原本已有三層規則：跨專案的 pm-core、個人工作手冊、專案自己的 skill-flow。接入統一四關時，最容易忽略的不是檢查跑不跑得起來，而是舊說明還在：AGENTS.md 仍寫 PR 由 pm-gate.yml 把關，也仍寫所有工作只在 Mac 上跑，和這次的決定相反。下一個接手的人或模型會照舊說明停下來。建議在第二棒之前另開一張票更新 AGENTS.md，並決定 project.yaml 裡只給 pm-core 用的設定要不要退役。另外，四關檢查在兩段 Gemini 審查完成之前會顯示未通過，這是預期的結果，不得為了變綠而先填 true。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": "第一棒僅完成四關接入與規格交件，尚未實作產品程式；實作完成後由獨立 Gemini 執行第二段盲審。"
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "專案接到新的共用四關流程",
+      "delivered_evidence": "project-gate.json 與 .github/workflows/gates.yml，兩處版本都固定在 5b9c136f24847f678c7b869939410471dc7a5d0a；舊的 pm-gate.yml 與 pm-handoff-gate.yml 已刪除。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "改在個人 Claude 雲端執行，移除舊的雲端提醒",
+      "delivered_evidence": ".claude/settings.json 已移除那一組 SessionStart 掛鉤，其餘掛鉤不變。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "交出 #1699 的規格與事前驗屍",
+      "delivered_evidence": "changes/current/ 的五份交件，代號都是 RENT-1699-01；事前驗屍還沒經過 Gemini 審查，已如實標成 false。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "屋主沒選租賃單位時看得到停用原因",
+      "delivered_evidence": "第一棒只完成規格，產品程式碼還沒改；排在第二棒實作。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "舊提示在下一個動作開始時清除，並修正註解出入",
+      "delivered_evidence": "已查出 confirmDraftAs 與告知表態沒有清除提示，以及 claim 註解和資料庫函式不一致；排在第二棒修改。",
+      "status": "honestly_limited"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "completed",
+    "ceo_spot_check_bugs_found": 0,
+    "ceo_decision_rounds": 3,
+    "design_items_mapped_to_goal_ratio": null
+  }
+}
