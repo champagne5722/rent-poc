@@ -1,0 +1,71 @@
+{
+  "change_id": "",
+  "business_problem": "",
+  "p1_success": {
+    "primary_metric": "",
+    "counter_metrics": [],
+    "stop_loss_line": "",
+    "exception_escape_hatch": "",
+    "error_and_edge_handling": "",
+    "verification_timing": "",
+    "if_p_then_q": "",
+    "out_of_scope": [],
+    "stakeholder_win_win": ""
+  },
+  "p2_direction": {
+    "restated_problem": "",
+    "conversation_alignment_confirmed": false,
+    "unasked_assumptions_treated_as_decided": []
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": false,
+      "hurts_core_or_irreversible_schema": null,
+      "owner": "bot",
+      "reviewer_model": ""
+    },
+    "routine_usability": {
+      "assessed": false,
+      "owner": "bot",
+      "reviewer_model": ""
+    },
+    "new_flow_usability": {
+      "touched": null,
+      "owner": "ceo"
+    },
+    "business_value": {
+      "touched": null,
+      "owner": "ceo"
+    },
+    "business_viability_irreversible": {
+      "touched": null,
+      "owner": "ceo"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "",
+    "reviewer_model": "",
+    "four_roles": {
+      "frontline_opponent": "",
+      "extreme_edge_tester": "",
+      "system_reality_checker": "",
+      "business_guardrail_auditor": ""
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "",
+        "consequence_if_ignored": "",
+        "options_ab_and_recommendation": ""
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
+  }
+}

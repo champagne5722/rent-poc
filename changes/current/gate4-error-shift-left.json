@@ -1,0 +1,36 @@
+{
+  "change_id": "RENT-1701-CUTOVER",
+  "no_errors_confirmed": false,
+  "errors": [
+    {
+      "id": "PE-RENT-001",
+      "trigger_condition": "公開 repo（rent-poc）在 gates.yml 呼叫私有 repo（four-gates-engine）共用 workflow，未先實測即推 PR 導致初次 run 52105890684 在 0 秒失敗",
+      "root_cause": "誤判四關引擎 access_level=user 可讓同帳號公開 repo 呼叫私有共用 workflow，忽略 GitHub 公開 repo 不得呼叫私有共用 workflow 之限制",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-002",
+      "trigger_condition": "送審材料曾出現執行中 CI 誤標已驗證、宣稱零殘留但現役檔仍有殘留引用與失效自動放行／攔截說法（含「程式看到它就放行」變體、第 6 輪 pr-review.md S2-10 舊閘門行為殘留與 implementing.md 舊完成檢查紀錄規則殘留）、以及借用不在範圍內他案（#1699）抽查紀錄等證據敘述出入",
+      "root_cause": "未先透過涵蓋同義變體詞且缺檔即失敗的自動掃描核對現役文件清單與 gate3 證據一致性就直接撰寫送審摘要，且局部修改舊段落容易遺漏同段殘留敘述，造成敘述與實物落差",
+      "category": "reporting",
+      "occurrence_count": 5,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/four-gates-hygiene.test.mjs"
+    },
+    {
+      "id": "PE-RENT-003",
+      "trigger_condition": "整批刪除 scripts/hooks/skill-flow/ 時，一併誤刪原本存放在該目錄內但保護保留中 guard-process-list.mjs 的 123 項安全測試（process-list-1646.test.mjs）",
+      "root_cause": "刪除舊目錄前未先檢查目錄內是否有保護現行保留模組的測試檔",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/four-gates-hygiene.test.mjs"
+    }
+  ]
+}

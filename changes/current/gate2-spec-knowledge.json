@@ -1,0 +1,71 @@
+{
+  "change_id": "RENT-1701-CUTOVER",
+  "spec_summary": "將 rent-poc 接入新版共用四關引擎（champagne5722/four-gates-engine @ 5b9c136f24847f678c7b869939410471dc7a5d0a，已掃描乾淨並依 CEO 拍板改為 PUBLIC）：新增 project-gate.json（knowledge_dir: null，must_cite 原地鎖定 DESIGN.md、docs/agents/ui.md、GLOSSARY.md，major_only_paths 保護設計系統、AGENTS.md、.claude/、src/、db/、scripts/ci/、.github/ 等）、.github/workflows/gates.yml（對象 dev，包含四關檢查 gates / four-gates 與自動執行完整 npm run test:scripts 的 script-tests 工作）、changes/templates/、changes/error-history.json（依引擎規範起始為空，本次錯誤於合併後始寫入歷史避免重複計數）與 scripts/ci/four-gates-hygiene.test.mjs（守住必讀檔、核心保護、script-tests 接線、行程金鑰防護鏈路、18 份現役設定與操作文件缺檔即報錯且無退役殘留及 gate3 證據一致性）；整層退役舊 pm-gate.yml、pm-handoff-gate.yml、skill-flow-check.yml、project.yaml、scripts/hooks/skill-flow/ 218 檔（含舊本機掛鉤與耦合之 progress-sheet.mjs、decision-audit-*、eval-runner.mjs、skill-approval.mjs；抽出共用 shell-text.mjs 與 123 項行程金鑰測試 process-list-1646.test.mjs 至 scripts/hooks/）與 .claude/settings.json 舊本機鎖及雲端禁令；同步清理 AGENTS.md（個人軌道實作「一律」經雙軌守門員派進個人 Claude 雲端，僅於本機專屬工具、阻擋雲端之環境切換例外或 CEO 明確同意時得於本機執行）、docs/agents/ui.md（移除已退役 S2-11 宣稱並重算指紋）、docs/agents/pr-review.md（整段取代已退役 S2-10 舊本機閘門規則並對齊 practices.md 無 --auto 之合併指令）、docs/agents/implementing.md（修正本機驗證腳本判讀說明，移除舊完成檢查掛鉤紀錄行為）及其他現役操作文件中的過期引用（docs/agents/error-log.md 歷史表格列明確保留作歷史追溯）；更新 package.json、scripts/ci/plan.mjs、scripts/ci/verify-scope.test.mjs 與 scripts/pg-test.test.sh。本次切換 PR #1703 執行方式例外說明：因 origin/dev 原有之舊本機防呆鎖（skill-flow）已實際阻擋 2 次個人 Claude 雲端任務（session_01N2EvWUQyCHVrmoGtkT9RkE、session_01N2EvWVcKawB2Fg1hvLHSdn），故依 CEO 2026-12-27 核准先於本機拆除舊鎖並完成切換；合併後 #1699 與後續個人軌道實作一律經 dual_track_guard.py cloud-launch 派進個人 Claude 雲端。已依 CEO 授權關閉舊 PR #1702，並於本 PR 的 gates / four-gates、script-tests、check、image 全數實測綠燈後更新 dev 主線保護規則（切為 gates / four-gates、script-tests、check、image）。",
+  "out_of_scope": [
+    "不修改任何 src/ 產品功能程式碼、API、資料庫或前後台畫面",
+    "不修改 DESIGN.md、GLOSSARY.md 原文，亦不修改 docs/agents/ui.md 的任何產品畫面與設計規格（僅更新第 132 行移除已退役 S2-11 本機掛鉤宣稱並重算指紋）",
+    "不修改 docs/agents/error-log.md 歷史表格列之原始紀錄",
+    "不在本 PR 實作 #1699（合併後立刻派個人 Claude 雲端獨立開分支執行）"
+  ],
+  "system_impact_table": [
+    {
+      "module": "project-gate.json、changes/ 與 scripts/ci/four-gates-hygiene.test.mjs",
+      "status": "modify",
+      "conflict_notes": "新增四關專案設定、空白範本、錯誤歷史（合併後再寫入本次錯誤以防重複計數）與自動衛生測試（掃描 18 份現役設定與操作文件並驗 gates.yml 的 script-tests 接線與 gate3 一致性）。"
+    },
+    {
+      "module": ".github/workflows/gates.yml（取代 pm-gate、pm-handoff-gate、skill-flow-check）",
+      "status": "modify",
+      "conflict_notes": "統一由 gates.yml 執行四關檢查（gates / four-gates）與腳本測試（script-tests：於 Ubuntu Linux 自動跑完整 npm run test:scripts，涵蓋 1190+ node 測試與 3 支 shell 測試）；其中 5 項略過均為 demo-acceptance 系列真瀏覽器測試（CI 未安裝 @playwright/test，原因：沒有安裝 @playwright/test 套件（npm ci），略過真瀏覽器測試：「真瀏覽器：5 秒內拿到 200，另一個 origin 的子資源沒有帶 Authorization」、「表格列：取得標題欄連到詳情的連結，表頭那一列不算」、「舊的 [data-list-row]：列內有連結照舊取得」、「舊的 [data-list-row]：列內沒有連結時點列開摘要，取「開啟完整頁」」、「有列但沒有可開啟詳情的連結：拋出「沒有可開啟詳情的列」」），0 項失敗。刪除 pm-handoff-gate.yml 歸類為 CODE 會保守觸發完整 ci-deploy，無安全風險。"
+    },
+    {
+      "module": "GitHub dev 分支保護與舊 PR #1702",
+      "status": "modify",
+      "conflict_notes": "PR #1702 已於 2026-12-27 依 CEO 拍板關閉；dev 分支保護將於本 PR 的 gates / four-gates、script-tests、check、image 全數跑出綠燈後，切換為該 4 項必要檢查。"
+    },
+    {
+      "module": ".claude/settings.json、scripts/hooks/skill-flow/ 與 scripts/hooks/{shell-text.mjs,process-list-1646.test.mjs}",
+      "status": "modify",
+      "conflict_notes": "整層退役 scripts/hooks/skill-flow/ 218 檔（含舊本機鎖與耦合之進度表／決定查核／評估題／第三方核可腳本），保留記憶體排程、暫存清理、shell-text.mjs 與行程金鑰防護鏈路及 123 項安全測試。"
+    },
+    {
+      "module": "AGENTS.md、docs/agents/ui.md 與 11 份現役操作文件（docs/agents/*、.claude/agents/decision-auditor.md、.claude/skill-approvals.json）",
+      "status": "modify",
+      "conflict_notes": "AGENTS.md 依 CEO 2026-12-27 回答（「看不懂，統一用今天新做的就好」、「同上，就看新做的，看你要怎麼完成我的目標」、「因為我原本打算用舊的 repo 去處理，但發現效果不好，所以有重新做一套新的共用，全部接上去」），將個人工作手冊參考由舊 pm-agent-playbook 換成今日新版 ceo-workflow-playbook 並對齊接點表與衝突優先順序（租屋業務以本專案為準、跨專案把關以四關引擎為準、個人報告與目標記分以個人工作流程手冊為準），同時對齊「個人軌道實作一律經雙軌守門員派進個人 Claude 雲端」（僅本機專屬工具、環境切換例外或 CEO 明確同意得於本機執行）；本切換 PR #1703 因舊本機鎖阻擋 2 次雲端任務而屬環境切換本機例外，合併後 #1699 起一律派雲端。衛生測試清單 18 份檔案中實際異動 17 份（guard-heavy.mjs 未改）另加 error-log.md 檔頭，pr-review.md 已整段取代已退役 S2-10 舊本機閘門規則並與 practices.md 對齊無 --auto 之合併指令，implementing.md 已移除舊完成檢查掛鉤紀錄行為並修正為 verify.sh 判讀說明，docs/agents/ui.md 已重算 SHA-256（fa1648ad...501d）並重確認 P1/P2 目標不變；docs/agents/error-log.md 下方歷史表格維持原樣。註：pr-review.md（第 5、155、290 行）與 implementing.md（第 60 行）之殘留已於本輪一併清除並補入衛生測試關鍵字。"
+    },
+    {
+      "module": "package.json、scripts/ci/plan.mjs、scripts/ci/verify-scope.test.mjs、scripts/pg-test.test.sh（及既有 ci-deploy.yml 註解）",
+      "status": "modify",
+      "conflict_notes": "移除已刪 skill-flow 測試 glob 與過期 dispatch-template.md 檢查；plan.mjs 登記 project-gate.json、changes/、gates.yml。已知限制：scripts/ci/plan.mjs（第 13、14、116、127 行）與 .github/workflows/ci-deploy.yml（第 13 行）仍保留舊字樣 skill-flow-tests，係因既有 scripts/ci/plan.test.mjs 第 392 行明確斷言該字樣，本 PR 刻意不動 ci-deploy.yml 以維持既有分流測試通過。"
+    },
+    {
+      "module": "DESIGN.md、GLOSSARY.md、src/、db/",
+      "status": "unaffected",
+      "conflict_notes": "原文與產品程式未動；三份知識正本納入 project-gate.json 的 must_cite，src/ 與 db/ 納入 major_only_paths。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN-SSOT-01",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d"
+    },
+    {
+      "rule_id": "UI-BOUNDARY-01",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
+    },
+    {
+      "rule_id": "GLOSSARY-SSOT-01",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
+    "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
+    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "沒有新增產品新模組或使用者新流程（本次為導入已在獨立沙盒驗證完成之既有共用四關引擎與公開引擎權限，不涉及同業租屋產品功能競品比較），故免做外部標竿。"
+}

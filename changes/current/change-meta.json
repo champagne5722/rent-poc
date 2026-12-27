@@ -1,0 +1,6 @@
+{
+  "change_id": "RENT-1701-CUTOVER",
+  "title": "切換租屋專案至新版共用四關引擎（5b9c136f）並拆除舊本機防呆鎖",
+  "mode": "major",
+  "handoff_issue": 1701
+}

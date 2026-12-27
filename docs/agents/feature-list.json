@@ -1,5 +1,5 @@
 {
- "comment": "功能清單：進度表（Sheets「rent-poc 專案管理」）的來源之一（#677，S2-01）。第一版從試算表匯出（2026-12-06，revision 83）。狀態、子票數字、規格的進度由 scripts/hooks/skill-flow/progress-sheet.mjs 從票算出，這份檔只放人工維護的欄位。issue 是 GitHub 規格票號，null 表示沒有 GitHub 規格（只在 Linear 結案），那一列必須寫 legacyProgress。deferred 為 true 的功能固定是 Backlog。",
+ "comment": "功能清單：歷史進度表資料（#677）。第一版從試算表匯出（2026-12-06，revision 83），只放人工維護欄位；原自動換算腳本已於 2026-12-27 切換四關引擎時退役。deferred 為 true 的功能固定是 Backlog。",
  "features": [
   {
    "id": "F01",

@@ -18,11 +18,11 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 | 來源 | 放什麼 | 在哪裡 |
 | -- | -- | -- |
-| 跨專案共用核心 | 跨專案通用的核心工作法，以及 PR 的自動把關（`.github/workflows/pm-gate.yml` 鎖定 `champagne5722/pm-core` 的固定版本執行）。自動把關與通用規則以這裡為唯一正本 | 公開的 `champagne5722/pm-core`，說明在 `https://github.com/champagne5722/pm-core/blob/main/pm-gate/skills/pm-core/SKILL.md` |
-| 個人工作手冊 | 個人目標底稿、個人憲法（三個 P、產品風險分級、跨 AI 交接）、長報告與畫圖規範、踩雷紀錄 | 私人的 `champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo` |
-| 這個專案 | 租屋業務規則、領域詞、專案流程與程式碼，以及本專案自己的 skill-flow 檢查 | 本 repo 的 `project.yaml`、`docs/`、`GLOSSARY.md` 與 `scripts/hooks/skill-flow/` |
+| 跨專案共用四關引擎 | 跨專案通用的四關自動把關（`.github/workflows/gates.yml` 鎖定 `champagne5722/four-gates-engine` 完整 SHA 執行） | `champagne5722/four-gates-engine` |
+| 個人工作流程手冊 | 四項個人目標與記分板、專案清單、每週帳本、踩雷紀錄、正式報告與畫圖規範 | `champagne5722/ceo-workflow-playbook` |
+| 這個專案 | 租屋業務規則、設計系統、領域詞與程式碼 | 本 repo 的 `project-gate.json`、`DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md`、`changes/` |
 
-三處說法衝突時：租屋業務以這個專案為準，跨專案的自動把關以共用核心為準，個人報告格式以個人工作手冊為準。
+三處說法衝突時：租屋業務與外觀以這個專案為準，跨專案自動把關以四關引擎為準，個人報告與目標記分以個人工作流程手冊為準。
 
 ## 分工
 
@@ -69,16 +69,16 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 ### 接點表
 
-個人工作手冊（`champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo`）的憲法是 `https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md`，只寫跨專案的原則；這個專案的每一步用下表的工具。skill 的位置與規則以 `scripts/hooks/skill-flow/skill-map.json` 為準，這張表不複製它。
+個人工作流程手冊放在 `champagne5722/ceo-workflow-playbook`，跨專案四關把關放在 `champagne5722/four-gates-engine`；這個專案的每一步用下表的工具與知識正本。
 
 新需求或痛點的順序：
 
-1. 先照 `https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md` 的「三個 P」翻成目標講法，問「這樣對嗎」，並查是否已在規劃中。
-2. 使用者說對之後，照「流程第一步卡」與下表選 skill。拆票、決定查核沿用這個專案既有的做法。
+1. 先依四關第 1 關（`changes/templates/gate1-goal-unknowns.json`）把問題翻成可量測指標、反向指標、停損線與不做範圍，和使用者對齊。
+2. 使用者確認後，依 `project-gate.json` 與下表選工具並引用必讀知識檔（`DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md`）。
 
 | 步驟 | 做什麼 | 這個專案用 |
 | -- | -- | -- |
-| 目標講法 | 翻成目標講法：主指標、護欄指標、止損條件、不做範圍與完工證據，問「這樣對嗎」 | `https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md` 的「三個 P」 |
+| 目標講法 | 翻成可量測指標、反向指標、停損線與不做範圍，問「這樣對嗎」 | `changes/templates/gate1-goal-unknowns.json` |
 | 查既有規劃 | 這件事是不是已在規劃中 | `wayfinder:map` 標籤的 issue，含 Notes、「還沒定」與 Out of scope 段 |
 | 地圖 | 列出一大塊工作要定的決策票 | `wayfinder` |
 | 提問釐清 | 一輪問多題，附建議 | `grilling`、`grill-with-docs` |
@@ -94,16 +94,6 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 | 畫面：風格的值 | 色、字、間距、圓角與元件的外觀（第 3 層） | 後台 `DESIGN.md`；前台 `front-site-ui` 的識別色 C（ADR-0102） |
 | 畫面：主要裝置 | 點擊目標的下限：滑鼠 24px、觸控 44px | 後台滑鼠、前台觸控 |
 | 畫面：自動檢查 | 靜態檢查與渲染後量測的指令、基準檔 | 靜態：`npm run lint`（jsx-a11y）；渲染：`npm run e2e -- e2e/flows/usability.e2e.ts`，基準 `e2e/flows/usability-baseline.json`；分工與已知缺口：`docs/agents/usability.md` |
-
-### Skill 對照表
-
-主控選 skill、派工、檢查產出物前，先讀 `scripts/hooks/skill-flow/README.md`，再查 `scripts/hooks/skill-flow/skill-map.json`。對照表是唯一來源，這裡不複製它的內容。詞彙（主控、工作對話、子代理、工人、閘門等）的定義也在那份 README，不在 `GLOSSARY.md`。
-
-- 派工指令必須寫明 skill 名稱與 SKILL.md 位置，只給輸入：skill 名稱、票號、檔案位置、完成條件。做法由 skill 決定，派工指令不重寫。
-- 工人開工前必須先讀指定的 SKILL.md。
-- 開場內容出現 `[skill-flow 警告]` 時，主控必須在第一則回覆轉述給使用者。
-- 總開關 `enforce` 目前是 `true`：閘門與完成檢查會擋下不合規的操作，CI 的受保護檔案檢查會讓 PR 失敗。關閉方式在 README 的「打開與關閉」。
-- 被擋下時，閘門回傳擋下與訊息。補上缺的項目後重做同一個操作；擋錯時回報主控，由使用者用 `[skip-flow]` 放行。細節在 README 的「被擋下時怎麼處理」。
 
 ## 實作
 
@@ -129,11 +119,12 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 畫或修改操作手冊（`docs/manual/`）的圖前，先讀 `docs/agents/manual-diagrams.md`：用 `diagram-design` skill 畫，套用品牌設定檔 `rent-cloud-admin`，匯出 GitBook 用的 SVG。
 
-## 雲端對話
+## 四關把關與雲端執行（2026-12-27 統一版）
 
-這個專案的所有工作一律在使用者的 Mac 上跑，包含查資料、讀倉庫、對齊需求與整理草稿。原因：雲端對話沒有正確執行 skill（使用者 2026-12-23）。發現自己在雲端時，停下，請協調者改派到 Mac。
+本專案統一採用跨專案共用的四關引擎（`champagne5722/four-gates-engine`，透過 `.github/workflows/gates.yml` 鎖定完整 SHA 執行）與專案設定 `project-gate.json`：
 
-把關分兩處執行：
-
-- 跨專案的硬閘門：每個 PR 由 GitHub Actions 的 `PM Gate`（`pm-core` v4）自動執行。
-- 本專案的 `skill-flow`：受保護檔案只在 Mac 上修改，commit 前檢查在 Mac 上執行；PR 的 CI 再核對 commit 的載入紀錄。
+- **必讀知識正本（`must_cite`）**：大改動必須引用 `DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md` 並記錄真實 SHA-256 指紋；知識檔一改，必須重新確認目標與方向。
+- **交件位置**：依 `changes/templates/` 填寫 `changes/current/`（同一個 `change_id`，大改動須綁定開著的 `handoff_issue` 並更新頂樓 7 欄接力卡）。
+- **跨模型盲審**：事前驗屍（第 1 段）與最終交付盲審（第 2 段）皆須由另一家模型獨立執行，不可自己審自己。
+- **雲端實作**：個人軌道實作一律經雙軌守門員派進個人 Claude 雲端執行，避免消耗本機效能（僅於本機專屬工具需求、阻擋雲端之環境切換例外或 CEO 明確同意時得於本機執行）；原本的本機防呆鎖（`skill-flow`）與舊流程（`pm-core`）已退役。
+- **30 萬內文換棒**：跨大階段、單棒讀寫達 15–20 檔、接近 25–30 萬內文或自動壓縮後，推送分支並覆蓋更新議題頂樓 7 欄接力卡後換棒。

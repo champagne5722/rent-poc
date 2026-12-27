@@ -1,17 +1,17 @@
 # 第三方 Skill 的核可（#1366）
 
-第三方 Skill 的內容必須和核可的版本相同。內容被改、增加或刪除，而核可紀錄沒有更新時，CI 失敗。
+> **狀態說明（2026-12-27）**：原本的第三方 Skill 自動檢查腳本已隨舊本機流程退役，以下欄位與判斷標準保留作為人工與跨模型盲審的審查基準，不再由舊腳本自動攔截；`.github/workflows/gates.yml` 的 `script-tests` 工作負責執行現行 `npm run test:scripts`。
 
-## 檢查什麼
+第三方 Skill 的內容應與核可紀錄（`.claude/skill-approvals.json`）維持一致；修改、新增或刪除時須於同一個 PR 更新核可紀錄，並由跨模型盲審核對。
 
-- 核可紀錄是 `.claude/skill-approvals.json`。`.claude/skills/` 底下每個資料夾都必須在裡面分類：`own`（自己寫的）或 `third-party`（第三方）。沒有分類的資料夾讓檢查失敗。紀錄有、資料夾不存在，也失敗。
+## 核對基準
+
+- 核可紀錄是 `.claude/skill-approvals.json`。`.claude/skills/` 底下每個資料夾應在裡面分類為 `own`（自己寫的）或 `third-party`（第三方，分不出來的也算）。
 - 分類的依據寫在每一筆的 `basis`：git 紀錄、檔頭（作者、授權）、授權檔。分不出來的當第三方。
-- 第三方每一筆必須有四個欄位。`source` 是來源。`sourceVersion` 是來源版本，查不到就寫「不明」並寫查過什麼。`localChanges` 是本機改了什麼與原因，沒改寫「無」。`files` 是每個檔的 sha256。訊息會列出哪個檔被改、增加或刪除。
-- 每個資料夾（自己寫的也算）的 `SKILL.md` 另外查兩種指令，判斷表在下一節。確實需要的，逐條列在那一筆的 `commands`（`kind`、`text`、`reason`），`reason` 寫為什麼需要。紀錄列了、`SKILL.md` 已經沒有的指令也失敗，避免紀錄越積越多。
-- `.claude/skills/` 第一層只能是 Skill 資料夾。出現符號連結就失敗，Skill 資料夾裡的符號連結也失敗：連到外面的內容，核可紀錄比對不到。必須改成複製安裝。第一層出現不是資料夾的檔，一律不認得，也失敗。git 列到的路徑是資料夾時也失敗，例如用 `git clone` 或 submodule 放進來的子倉庫。原因相同：必須把檔案直接放進這個 repo。檔名不是合法 UTF-8 時，同樣失敗，不會無聲略過。
-- 檔案清單來自 git：追蹤的檔，加上沒有被 `.gitignore` 排除的新檔。本機與 CI 的差異如下。個人的全域忽略設定（`core.excludesFile`）只影響本機，會讓本機少看到一些新檔。還沒提交的新檔只在本機看得到，CI 只看已提交的內容。被 `.gitignore` 排除的資料夾與暫存檔（例如 `__pycache__/`）不檢查。被追蹤的檔，即使符合 `.gitignore`，照樣比對。
-- 檢查程式是 `scripts/hooks/skill-flow/skill-approval.mjs`，測試是 `skill-approval-1366.test.mjs`。它由 `npm run test:scripts` 執行，也就是 CI 必要檢查 `skill-flow-tests`。這個工作對每個目標分支是 `dev` 的 PR 執行，沒有路徑篩選，所以只改 `.claude/skills/` 的 PR 也會跑到。
-- 不連網路、不執行 Skill 裡的任何程式，只讀檔。
+- 第三方每一筆應有四個欄位：`source`（來源）、`sourceVersion`（來源版本，查不到寫「不明」並寫查過什麼）、`localChanges`（本機改了什麼與原因，沒改寫「無」）、`files`（每個檔的 sha256）。
+- 每個資料夾（自己寫的也算）的 `SKILL.md` 另依下一節判斷表核對自動執行與預先核准指令，確實需要的逐條列在 `commands`（`kind`、`text`、`reason`）。
+- `.claude/skills/` 第一層只放實際的 Skill 資料夾，不得使用符號連結或 submodule 子倉庫，確保內容完整納入版本控管與審查。
+- （註：原自動核可檢查程式已於 2026-12-27 切換至新版共用四關引擎時退役，`.claude/skill-approvals.json` 保留作為核可基準紀錄；`.github/workflows/gates.yml` 的 `script-tests` 工作接手執行 `npm run test:scripts`。）
 
 ## 判斷表
 
@@ -63,10 +63,8 @@
 2. 看差異：`git diff HEAD -- .claude/skills/<名稱>`。修改、刪除、新增三種變動都看得到（用暫時的倉庫實測，測試「文件的更新步驟」每次都會重測）。每個變動的檔都要看過，新增的檔必須讀內容。特別看 `SKILL.md` 的檔頭，以及有 `` !` `` 的行。
 3. 不要把新增的自動執行或預先核准的指令直接放行。能拿掉就拿掉。確實需要時，才在核可紀錄的 `commands` 逐條列出並寫原因。
 4. 更新來源資訊：`sourceVersion` 寫新的 commit 或版本，`localChanges` 寫這次保留或重做的本機修改與原因。
-5. 列出差異：執行 `npm run skills:approve`。不帶名稱時只印出哪些檔「改了」「多了」「少了」，不寫入，有差異時結束碼不是 0。確認印出的檔和第 2 步看過的差異相同。
-6. 更新那幾個 Skill：執行 `npm run skills:approve -- <名稱>`。它先印出改了、多了、少了的檔，再重算那幾個 Skill 的 `files`。它不替人決定分類、來源與指令。
-7. 執行 `npm run skills:check`（或 `npm run test:scripts`）確認通過，再 commit。核可紀錄的 diff 必須和 Skill 的 diff 在同一個 commit。
-8. 新增一個 Skill 資料夾時，先在核可紀錄加一筆（`origin`、`basis`，第三方還要 `source`、`sourceVersion`、`localChanges`），再執行第 6 步補上 `files`。
+5. 更新 `.claude/skill-approvals.json` 的分類、來源版本、本機修改說明與檔案雜湊，並執行 `npm run test:scripts` 確認通過再 commit（原自動核可指令已於 2026-12-27 隨四關切換退役）。
+6. 新增一個 Skill 資料夾時，先在核可紀錄加一筆（`origin`、`basis`，第三方還要 `source`、`sourceVersion`、`localChanges`），再執行第 5 步補上 `files`。
 
 PR 本文必須寫出：看過哪些檔的差異、`commands` 有沒有新增、來源版本從哪個變到哪個。
 
@@ -91,4 +89,4 @@ PR 本文必須寫出：看過哪些檔的差異、`commands` 有沒有新增、
 - 路徑用 `/`，依位元組排序。
 - 依序送進 sha256：路徑、NUL、內容的位元組長度、NUL、內容。內容不含 NUL 位元組而且有 CRLF 時，先換成 LF。
 
-`node scripts/hooks/skill-flow/skill-approval.mjs --installer-hash <名稱>` 用同一個算法印出現在資料夾的雜湊。它不能直接比對 `skills-lock.json`。本機修改過的 Skill 一定不同，例如 `shadcn` 的 `SKILL.md`。所以核可紀錄另存逐檔雜湊。`skills-lock.json` 的雜湊記在 `shadcn` 那一筆的 `upstreamTreeHash`，代表安裝當時的來源內容。
+（註：原雜湊比對腳本已於 2026-12-27 隨舊本機流程退役，`.claude/skill-approvals.json` 與 `skills-lock.json` 仍保留紀錄供人工與盲審核對。）

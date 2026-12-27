@@ -517,7 +517,7 @@ test('verify.sh：結束碼是執行結果與被忽略檔案檢查的合併，�
 });
 
 // ---- #1006 審查第 2 輪：整組 node 測試、shell 測試、真的 repo 案例 ----
-const REAL_GLOBS = ['scripts/hooks/*.test.mjs', 'scripts/hooks/skill-flow/*.test.mjs', 'scripts/ci/*.test.mjs', 'scripts/demo-reset/*.test.mjs'];
+const REAL_GLOBS = ['scripts/hooks/*.test.mjs', 'scripts/ci/*.test.mjs', 'scripts/demo-reset/*.test.mjs'];
 
 test('整組 node 測試的清單只有一份定義：package.json 的 test:scripts；verify 與 npm run test:scripts 用同一份', () => {
   assert.deepEqual(nodeTestGlobs(REPO), REAL_GLOBS);

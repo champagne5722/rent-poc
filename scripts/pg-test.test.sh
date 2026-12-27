@@ -226,7 +226,6 @@ kill "$A" "$B" 2>/dev/null
 # --- 12 規則文字寫明派工不得使用 PG_TEST_KEEP=1 ---
 ROOT=$(cd "$HERE/.." && pwd)
 grep "PG_TEST_KEEP=1" "$ROOT/docs/agents/implementing.md" | grep -q "不得" && ok "implementing.md 寫明派工不得用 PG_TEST_KEEP=1" || bad "implementing.md 寫明派工不得用 PG_TEST_KEEP=1"
-grep "PG_TEST_KEEP=1" "$ROOT/scripts/hooks/skill-flow/dispatch-template.md" | grep -q "不得" && ok "dispatch-template.md 寫明派工不得用 PG_TEST_KEEP=1" || bad "dispatch-template.md 寫明派工不得用 PG_TEST_KEEP=1"
 
 # --- 13 審閱後補的案例 ---
 # 語系與時區不同的兩個執行：活著的登記不得被當成已死
