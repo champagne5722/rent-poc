@@ -39,14 +39,19 @@
       "proof_ref": "雲端沙盒執行 npm run lint：用了 5469 MB，超過排程上限 5120 MB 而被收掉，結束碼 78，依規則不重跑。由 GitHub Actions 的 ci-deploy 驗證"
     },
     {
-      "item": "瀏覽器流程測試 design-system-owner-request.e2e.ts 還沒有結果",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "寫這一筆時沙盒仍在做正式建置，沒有任何通過或失敗的紀錄。由 GitHub Actions 的 usability 工作驗證"
+      "item": "瀏覽器流程測試 design-system-owner-request.e2e.ts 全部通過，含未選租賃單位的原因，以及按「不同意」與「同意」清除標題下方提示",
+      "status": "verified",
+      "proof_ref": "雲端沙盒執行 npm run e2e -- e2e/flows/design-system-owner-request.e2e.ts（正式建置）：6 項通過，0 項失敗。沙盒的 Chromium 版本（1243）和專案的 Playwright 要的（1254）不同，所以用不進版控的暫時設定指定瀏覽器路徑。先前兩次執行失敗：第一次是瀏覽器版本不符，沒有跑到測試；第二次是新測試讀錯 API（見 gate4），修正後通過"
     },
     {
-      "item": "完整 CI（check、image、gates / four-gates、script-tests）還沒有結果",
+      "item": "清除提示的瀏覽器測試抓得到漏接",
+      "status": "verified",
+      "proof_ref": "雲端沙盒暫時拿掉 PrincipalNoticePanel 的 onStart 呼叫後執行同一項測試：失敗，標題下方提示預期 0 個、實際 1 個。驗完已還原"
+    },
+    {
+      "item": "完整 CI 沒有驗到這次改動",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "寫這一筆時這個提交還沒推送。以 PR #1704 的執行紀錄為準"
+      "proof_ref": "PR #1704 是草稿，提交 7894cc6 的 static、test-related、usability、image 都被略過；check 顯示成功，但不代表這些工作跑過。PR 轉成可審查後，以 GitHub Actions 的紀錄為準"
     }
   ],
   "senior_pm_perspective": "對屋主：停用的按鈕說明下一步，屋主不必猜是不是系統故障，能自己完成送出。對流程：這是切換到共用四關後的第一張產品票，用小範圍驗證兩家模型分段審查是否順暢。PR #1703 盲審提醒的三件事統一由本票 #1699 承接：個人目標第一筆基線、2 分鐘原型抽查、雙模型手感一致。目前原型抽查完成（0 個問題），第 2 段實作已完成；另外兩件要等第 2 段盲審有結果才能結案。",
@@ -60,33 +65,33 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "物件已成立、已同意告知、沒選租賃單位時，「送出申請」停用，旁邊寫出要先選租賃單位；讀屏也讀得到",
-      "delivered_evidence": "單元測試驗 ownerSubmitState 給出 SUBMIT_PICK_UNIT_HINT；元件渲染測試驗按鈕停用、aria-describedby 指到 owner-submit-blocked、原因段落在按鈕之前。限制：按鈕是原生 disabled，Tab 停不到它，讀屏靠逐段瀏覽讀到原因。實際操作的瀏覽器測試已寫好，還沒有結果",
-      "status": "verified"
+      "delivered_evidence": "單元測試驗 ownerSubmitState 給出 SUBMIT_PICK_UNIT_HINT；元件渲染測試驗按鈕停用、aria-describedby 指到 owner-submit-blocked、原因段落在按鈕之前；瀏覽器測試驗同意告知後原因看得見，375、1280、320 寬的量測與 axe 通過。限制：按鈕是原生 disabled，Tab 停不到它，讀屏靠逐段瀏覽讀到原因；沒有用真的讀屏軟體試過",
+      "status": "pass"
     },
     {
       "ceo_requirement": "選了租賃單位後，原因消失，按鈕能按",
-      "delivered_evidence": "元件渲染測試驗已選 U1 時原因消失、按鈕沒有 disabled；清單載入中不顯示這個原因。勾選與取消勾選的瀏覽器測試已寫好，還沒有結果",
-      "status": "verified"
+      "delivered_evidence": "元件渲染測試驗已選時原因消失、按鈕可按，清單載入中不顯示這個原因；瀏覽器測試驗勾選後原因消失、按鈕可按，取消勾選後原因再出現",
+      "status": "pass"
     },
     {
       "ceo_requirement": "其他停用情況的文字不變；純函式的測試涵蓋每一種組合",
       "delivered_evidence": "84 組組合測試通過（7 種步驟 × 6 種告知 × 已選 0 或 1 個），每組另驗 optionsLoading 是 true 與 false；期望的既有文字逐字寫在測試裡，沒有改變",
-      "status": "verified"
+      "status": "pass"
     },
     {
       "ceo_requirement": "新的文字登記在用字表",
       "delivered_evidence": "terms.json 登記 SUBMIT_PICK_UNIT_HINT，pages.ts 新增「能送出，告知已同意，沒選租賃單位」的渲染；registry.guard.test.ts 通過",
-      "status": "verified"
+      "status": "pass"
     },
     {
       "ceo_requirement": "按告知的「同意」或「不同意」時，標題下方先前的失敗提示消失，有測試",
-      "delivered_evidence": "程式已接上：PrincipalNoticePanel 的 onStart 在表態送出之前呼叫 notify.start，兩個使用處都有接。瀏覽器測試已寫好（真的 409 之後按「不同意」與「同意」），還沒有結果，不視為已通過",
-      "status": "unverified_pending_ci"
+      "delivered_evidence": "PrincipalNoticePanel 的 onStart 在表態送出之前呼叫 notify.start。瀏覽器測試用真的 409 產生標題下方提示並走到送出申請那一步：告知載入後提示仍在；按「不同意」與「同意」各驗一次提示消失；表態失敗時，告知自己的錯誤仍在。補同意畫面（backfill）的接線相同，沒有另外的瀏覽器測試",
+      "status": "pass"
     },
     {
       "ceo_requirement": "線上檢查全部通過",
-      "delivered_evidence": "還沒有這個提交的 CI 結果，不視為已通過",
-      "status": "unverified_pending_ci"
+      "delivered_evidence": "沒有完整的 CI 結果，不視為已通過：PR 是草稿，多數檢查被略過；gates / four-gates 要等第 2 段盲審",
+      "status": "pending_stage2"
     }
   ],
   "indirect_design_metrics": {

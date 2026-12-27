@@ -400,8 +400,9 @@ test('對告知按「不同意」與「同意」：標題下方先前的失敗�
     await expect(submitTranscript).toBeEnabled();
     await fillTranscript(owner);
 
-    const groups = (await (await owner.request.get('/api/properties?group=object')).json()) as { data: Array<{ units: Array<{ id: string; name: string }> }> };
-    const id = groups.data.flatMap((group) => group.units).find((u) => u.name === name)?.id;
+    // 這時還是登錄申請，不在物件列表裡，所以讀畫面自己用的選單
+    const options = (await (await owner.request.get('/api/mandate-requests/unit-options')).json()) as { data: { groups: Array<{ units: Array<{ id: string; name: string }> }> } };
+    const id = options.data.groups.flatMap((group) => group.units).find((u) => u.name === name)?.id;
     expect(id, `找不到物件 ${name}`).toBeDefined();
     await verifyPropertyViaApi(owner, browser, { id: id as string, name, address, buildingNo });
 

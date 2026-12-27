@@ -1,5 +1,26 @@
 {
   "change_id": "RENT-1699-SUBMIT-REASON",
-  "no_errors_confirmed": true,
-  "errors": []
+  "no_errors_confirmed": false,
+  "errors": [
+    {
+      "id": "PE-RENT-004",
+      "trigger_condition": "新的瀏覽器測試用 GET /api/properties?group=object 找還沒成立的登錄申請，沙盒第一次實跑時找不到物件而失敗",
+      "root_cause": "寫測試前沒有先確認這個 API 預設只回已成立的物件（登錄申請要從 unit-options 讀）",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "e2e/flows/design-system-owner-request.e2e.ts"
+    },
+    {
+      "id": "PE-RENT-005",
+      "trigger_condition": "提交 7894cc6 的 gate3 對帳表用了自訂的狀態字，four-gates 回報 G2-09 與 G3-11",
+      "root_cause": "沒有先對照上一次通過的 gate3 使用的狀態字就填寫",
+      "category": "reporting",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    }
+  ]
 }
