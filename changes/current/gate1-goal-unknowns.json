@@ -19,28 +19,26 @@
       "例外清單（結案、結束案件、放棄案件、撤回送簽）",
       "不是代操作的動作（合約、紙本簽署、記錄系統外完成）",
       "畫面、資料庫、ADR 與操作手冊",
-      "業者失去範圍或資格之後，簽署中的點交證明由誰處理（寫在議題留言，等使用者決定）"
+      "業者失去範圍或資格之後，簽署中的點交證明由誰處理（維持現狀，主控決定）"
     ],
     "stakeholder_win_win": "屋主沒有委託點交時，業者不能動點交證明；範圍與資格都符合的業者照常操作。"
   },
   "p2_direction": {
-    "restated_problem": "decideAccess 先回「案件狀態不允許」，不看案件狀態的操作把它當成通過，後面的委託範圍與業者資格沒有檢查。把代操作的條件移到案件狀態之前。",
+    "restated_problem": "decideAccess 先回「案件狀態不允許」，不看案件狀態的操作把它當成通過，後面的委託範圍與業者資格沒有檢查。把代操作的條件移到案件狀態之前。「業者資格」照 ADR-0023 決議 7 條件 4：代管業別已驗證，而且至少有一位可簽章的專任管理人員。",
     "conversation_alignment_confirmed": false,
-    "unasked_assumptions_treated_as_decided": [
-      "沒有可簽章的專任管理人員也算「業者資格失效」：依 ADR-0023 決議 7 條件 4，不是另外問過使用者"
-    ]
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini (High)"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini (High)"
     },
     "new_flow_usability": {
       "touched": false,
@@ -58,7 +56,7 @@
   "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
-    "reviewer_model": "",
+    "reviewer_model": "Google Gemini (High)",
     "four_roles": {
       "frontline_opponent": "業者會說：證明是我送簽的，專任管理人員一離職，連撤回都不行。這和生效中、退租中的現況相同，也是 ADR-0023 決議 7 的規則；補上管理人員之後自動恢復。",
       "extreme_edge_tester": "測了三種不符的情況，各在生效中、退租中、結算中，證明各在簽署中與未送簽。沒有測：真的簽署服務商、委託範圍真的經由重新委託而變小的完整流程（測試直接改登錄資料模擬）。",
@@ -69,7 +67,7 @@
       {
         "concrete_case": "案件在結算中，點交證明還在簽署中，業者失去點交範圍或資格。",
         "consequence_if_ignored": "業者不能撤回，屋主也沒有撤回的入口，證明停在簽署中，直到簽完或有人拒簽。",
-        "options_ab_and_recommendation": "這是產品決定，不在這張票。選項寫在議題留言，等使用者決定。"
+        "options_ab_and_recommendation": "A（採用）：維持現狀。B：讓屋主能撤回。C：業者仍能撤回，和這張票的規則相反。主控在 PR #1713 的留言決定照 A（不是使用者決定）：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8131662066"
       },
       {
         "concrete_case": "線上已有業者靠這個漏洞在結算中撤回證明。",
@@ -82,7 +80,7 @@
         "options_ab_and_recommendation": "已處理：測試從動作表逐一列出代操作的動作，新動作會自動納入。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "實作完成後才審，不是開工前。審查 commit f651623c，結論 PASS。以下照報告第四節原文：\n\n## 四、第 1 關風險、事前驗屍與四關交件檢核\n\n- **如實度**：\n  - `changes/current/gate1-goal-unknowns.json` 的指標、反向指標、停損線、不做範圍與四角色事前驗屍均如實反映改動範圍與限制（包含未測真簽署服務商、未走完整重新委託縮減範圍流程、未查示範站件數）。\n  - `changes/current/gate2-spec-knowledge.json` 的三份必讀知識檔 SHA-256（`DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md`）經本機 `shasum -a 256` 逐一核對，完全相符。\n  - `changes/current/gate4-error-shift-left.json` 記錄 `PE-RENT-010` 並指向新增測試檔 `src/lib/access/decide-access.test.ts`，如實。\n- **事前驗屍漏了什麼（非阻斷）**：\n  1. 未盤點「業者換手後（ADR-0122）」與 `inHostOrgTx` fallback（`loadCaseFacts` 查 `cases.org_id`）及 `loadOnBehalfFacts`（讀 `app.org_id`）的交互邊界（見第三節第 3 點）。\n  2. 未說明 `unit_not_in_mandate` 在實務資料庫層（`registry.on_behalf_request` 直接回 0 列 → `no_mandate_link`）與純函式層（`decideAccess` 單測 `unit_not_in_mandate`）的分工差異，易讓讀者以為路由測試漏測條件 2。\n  3. `gate1-goal-unknowns.json` 與 `gate2-spec-knowledge.json` 仍寫「業者失去範圍或資格之後，簽署中的點交證明由誰處理：等使用者決定」，但 PR #1713 最新留言已由主控拍板採選項 A，更新四關檔案時可同步對齊。\n\n原文：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8132368666"
   }
 }
