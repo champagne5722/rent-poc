@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1705-LEASE-HOLDOVER",
-  "title": "後端：租約到期、房客還沒搬走時，同一個單位不能再簽給別人（#1705）",
+  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "title": "清掉沒人用的舊腳本測試，雲端執行只留一種例外（#1707）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1705"
+  "handoff_issue": 1707
 }
