@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1701-CUTOVER",
-  "title": "切換租屋專案至新版共用四關引擎（5b9c136f）並拆除舊本機防呆鎖",
+  "change_id": "RENT-1699-SUBMIT-REASON",
+  "title": "屋主申請頁：沒選租賃單位時，「送出申請」停用要寫原因（#1699）",
   "mode": "major",
-  "handoff_issue": 1701
+  "handoff_issue": 1699
 }
