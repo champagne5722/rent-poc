@@ -29,7 +29,7 @@ export function MandatePage({ id }: { id: string }) {
       parent={houseOf(s)}
       lead={{ headline: now.headline, detail: now.detail }}
       main={now.main}
-      second={[...(now.second ?? []), ...(sold ? [{ label: '看賣房', href: PATH.sale }] : [])]}
+      second={[...(now.second ?? []), ...(sold ? [{ label: '看賣掉的經過', href: PATH.sale }] : [])]}
       more={now.more}
       skip={now.skip}
       facts={

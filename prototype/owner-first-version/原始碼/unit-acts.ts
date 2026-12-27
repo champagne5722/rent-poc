@@ -43,6 +43,14 @@ export function infoOf(s: State, u: { id: string; name: string }): Info {
 }
 export const infos = (s: State): Info[] => s.units.map((u: any) => infoOf(s, u));
 
+const COUNT: [Info['kind'], string][] = [['self', '自己住'], ['lend', '借人'], ['lendLate', '借人過期還沒還'], ['leased', '出租'], ['overdue', '租期過了還沒搬'], ['empty', '沒有人用'], ['none', '還沒登記']];
+/** 整棟誰在用，一句話。今天搬走的就算空出來了。 */
+export function whoLine(s: State): string {
+  const all = infos(s).map((i) => (i.lease?.movedOut ? 'empty' : i.kind));
+  if (all.length === 1) return infos(s)[0].line;
+  return COUNT.map(([kind, text]) => [text, all.filter((k) => k === kind).length] as const).filter(([, n]) => n).map(([text, n]) => `${text} ${n}`).join('、');
+}
+
 const lendFields = (s: State, who?: string): FieldDef[] => [
   ...(who ? [] : [{ id: 'who', label: '借給誰', kind: 'text', placeholder: '例如：弟弟' } as FieldDef]),
   { id: 'to', label: '借到哪一天', kind: 'date', hint: '到期前會列在資產頁提醒你。' },

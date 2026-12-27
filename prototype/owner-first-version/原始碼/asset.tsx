@@ -7,13 +7,13 @@ import { saleLeft } from './sale';
 import { R, cj, goingOf, label, saleOf, type Case, type State } from './store';
 import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
 import { leaseNow } from './lease-acts';
-import { entrust, infos, todosOf, unitDo, upcomingOf } from './unit-acts';
+import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-acts';
 
 const about = (s: State) => (s.units.length > 1 ? `${s.asset.address}。底下有 ${s.units.length} 個單位。` : `${s.asset.address}。`);
 const facts = (s: State) =>
   [
     ['誰的', '你一個人的'],
-    ['誰在用', s.units.length > 1 ? R.useSummary(s).text : R.useText(s, s.units[0].id)],
+    ['誰在用', whoLine(s)],
     ['誰在管', R.manageSummary(s).replace(/自己管/g, '你自己管')],
     ['有什麼限制', R.limits(s)],
   ] as const;
@@ -51,7 +51,7 @@ function Sold() {
   const ui = useUi();
   const { s } = ui;
   const left = saleLeft(ui);
-  const go: Act = { label: left ? '繼續辦交接' : '看賣房', href: PATH.sale };
+  const go: Act = { label: left ? '繼續辦交接' : '看賣掉的經過', href: PATH.sale };
   return (
     <Page title={s.asset.name} status={{ label: '以前持有的', tone: 'neutral' }} context={about(s)} lead={{ headline: `${s.transfer.date} 過戶給買方了`, detail: left ? `還有 ${left} 件要交接。` : '交接都辦完了。這裡留著以前的紀錄。' }} main={left ? go : null} second={left ? [] : [go]}>
       <Part title="賣掉以前的樣子">
@@ -72,7 +72,7 @@ export function AssetPage() {
   const quiet = all.filter((i) => !busy.includes(i.id));
   const soon = upcomingOf(s);
   const none = all.filter((i) => i.kind === 'none').length;
-  const second: Act[] = [...(none > 1 ? [{ label: '登記誰在用', href: PATH.who }] : []), entrust(ui), { label: saleOf(s) ? '看賣房' : `賣掉這${s.units.length > 1 ? '棟' : '間'}`, href: PATH.sale }];
+  const second: Act[] = [...(none > 1 ? [{ label: '登記誰在用', href: PATH.who }] : []), entrust(ui), { label: saleOf(s) ? '看賣掉的經過' : `賣掉這${s.units.length > 1 ? '棟' : '間'}`, href: PATH.sale }];
   return (
     <Page title={s.asset.name} context={about(s)} second={second}>
       <Part title="要處理的事" note={todos.length ? `${todos.length} 件${todos.length > 1 ? '，最要緊的排最前面' : ''}` : undefined}>

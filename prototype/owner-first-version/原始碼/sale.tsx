@@ -5,11 +5,9 @@ import { CaseDocs, Log } from './lease';
 import { depositBack, lendOut } from './lease-acts';
 import { mandateActs } from './mandate-acts';
 import { infos, unitActs } from './unit-acts';
-import { R, buyerSkip, byCase, caseOf, cj, holderName, label, newId, saleOf, saleTodos, stepOf, type Case, type Deposit, type Skip } from './store';
+import { R, agentHolds, agentOf, buyerSkip, byCase, caseOf, cj, dueOf, holderName, label, newId, saleOf, saleTodos, stepOf, type Case, type Deposit, type Skip } from './store';
 import { ActButton, More, Page, casePath, houseOf, rentPath, useUi, yuan, type Act, type Ui } from './ui';
 
-/* R.useOf 是規則函式，不是 React Hook */
-/* eslint-disable react-hooks/rules-of-hooks */
 interface Row {
   id: string;
   title: string;
@@ -42,7 +40,7 @@ export function saleRows(ui: Ui): Row[] {
       row.title = cj(`${label(s, m.units)}決定${m.who}管到哪一天`);
       row.note = t.done ? `管到 ${m.lastDay}` : `契約到 ${m.to}。過戶不會讓契約自動結束`;
       row.main = t.done ? null : { ...mandateActs(ui, m).end, label: '記下管到哪天' };
-      row.undo = t.done && !sold ? { ...mandateActs(ui, m).unend, label: '更正', name: `更正：${row.title}` } : null;
+      row.undo = t.done && !sold ? { ...mandateActs(ui, m).unend, label: '更正', name: `更正：${row.title}` } : t.done ? { ...mandateActs(ui, m).end, label: '改日期', name: cj(`改日期：${label(s, m.units)}`) } : null;
     }
     if (kind === 'notify') {
       row.title = '書面通知房客換房東';
@@ -59,6 +57,10 @@ export function saleRows(ui: Ui): Row[] {
     if (kind === 'back') row.main = depositBack(ui, R.deposits(s).find((d: Deposit) => d.id === ref));
     return row;
   });
+  // 業者代收、還沒交給你的錢，過戶之後仍是你的
+  for (const m of s.cases.filter((x: Case) => x.type === 'mandate' && x.stage === 'signed' && agentHolds(s, x).net > 0)) rows.push({ id: `rent-${m.id}`, title: cj(`收回${m.who}代收的租金`), note: `扣掉代管費，要交給你 ${yuan(agentHolds(s, m).net)}`, done: false, main: { ...mandateActs(ui, m).deliver, name: cj(`記下業者交來租金：${label(s, m.units)}`) }, undo: null });
+  // 過戶之後帳只能看，沒記的租金要先記
+  if (!sold) for (const c of s.cases.filter((x: Case) => x.type === 'lease' && !agentOf(s, x) && dueOf(s, x).length)) rows.push({ id: `due-${c.id}`, title: cj(`${label(s, c.units)}還沒記的租金先記好`), note: '過戶之後，這間房子的帳只能看', done: false, main: { label: '去記租金', name: cj(`去記租金：${label(s, c.units)}`), href: rentPath(c.id) }, undo: null });
   // 已經搬走或解除、錢還沒退清的，仍由你和房客結清
   for (const c of s.cases.filter((x: Case) => x.type === 'lease' && ['settle', 'refund'].includes(stepOf(s, x)))) rows.push({ id: c.id, title: cj(`${label(s, c.units)}和${c.who}結清`), note: '房客已經搬走，押金由你退', done: false, main: { label: '去結清', name: cj(`去結清：${label(s, c.units)}`), href: rentPath(c.id) }, undo: null });
   return rows;
@@ -70,7 +72,7 @@ const toBuyer = (ui: Ui, d: Moving): Act => ({
   ask: () => ({ title: `押金 ${yuan(d.amount)}交給買方了？`, text: cj(`${label(ui.s, d.units)}${caseOf(ui.s, d.caseId)!.who}的押金。以後由買方退給房客。`), ok: '記下來', go: () => ui.act(d.ids.map((dep) => ({ type: 'depositToBuyer', dep })), cj(`${label(ui.s, d.units)}押金 ${yuan(d.amount)}交給買方了。`)) }),
 });
 /** 跟著房子走的押金：不含已經搬走、要退給房客的。 */
-const moving = (ui: Ui): Moving[] => byCase(R.deposits(ui.s)).filter((d: Deposit) => ['agent', 'seller', 'buyer'].includes(d.at) && ['living', 'deposit', 'waiting', 'blocked', 'handover'].includes(stepOf(ui.s, caseOf(ui.s, d.caseId))));
+const moving = (ui: Ui): Moving[] => byCase(R.deposits(ui.s)).filter((d: Deposit) => ['agent', 'seller', 'buyer'].includes(d.at) && ['living', 'deposit', 'waiting', 'blocked', 'handover'].includes(stepOf(ui.s, caseOf(ui.s, d.caseId)))).sort((a, b) => (a.units[0] < b.units[0] ? -1 : 1));
 /** 過戶之後還有幾件沒交接好。 */
 export const saleLeft = (ui: Ui): number => saleRows(ui).filter((r) => !r.done && !r.id.startsWith('back-')).length + moving(ui).filter((d) => d.held).length;
 

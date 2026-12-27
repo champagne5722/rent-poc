@@ -379,7 +379,7 @@ async function whole(width) {
   w.expect('賣掉前後，收支剩下不變', after.left, f.left);
   w.expect('賣掉前後，誰在用（停在過戶前一天）', after.use, f.use);
   w.expect('賣掉後，押金都不在你手上', after.deps, []);
-  w.expect('賣掉後多三份文件：過戶後的權狀、通知房客', after.docs, f.docs + 2);
+  w.expect('過戶之後多兩份文件：過戶後的權狀、通知房客換房東', after.docs, f.docs + 2);
   console.log(`從頭 ${width}：賣掉前`, JSON.stringify(f), '賣掉後', JSON.stringify(after));
   await w.close();
 }
@@ -509,7 +509,7 @@ const STARTS = {
       else await w.press(`記下交給買方：${u} 樓押金`);
       await w.press('記下來');
     }
-    for (const [open, ok] of [['記下搬走', '記下搬走'], ['記下搬走', '記下搬走'], ['記下管到哪天', '記下來'], ['記下已通知', '記下來'], ['記下辦好了', '記下來']]) {
+    for (const [open, ok] of [['記下搬走', '記下搬走'], ['記下搬走', '記下搬走'], ['記下管到哪天', '記下來'], ['記下業者交來租金', '記下來'], ['記下已通知', '記下來'], ['記下辦好了', '記下來']]) {
       const b = w.page.getByRole('button', { name: new RegExp(`^${open}`) }).first();
       if (!(await b.count())) continue;
       await b.click();
@@ -518,8 +518,7 @@ const STARTS = {
       await w.press(ok);
     }
     await w.shot('剩下的', true);
-    const money = w.page.getByRole('link', { name: '看委託' });
-    if (await money.count()) await money.click();
+    await w.see('交接都辦完了。');
     await w.home();
     await w.shot('以前持有的', true);
     const g = await w.facts();
@@ -655,6 +654,9 @@ const BACK = {
   收租與記帳: async (w) => {
     await w.start('出租中');
     const f = await w.facts();
+    await w.press('記下收到租金：3 樓');
+    await w.press('取消');
+    w.expect('關掉對話框後，焦點回到原本的按鈕', await w.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '記下收到租金：3 樓');
     await w.press('記下收到租金：3 樓');
     await w.fill({ '收到多少（元）': '30000' });
     await w.press('記下來');

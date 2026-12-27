@@ -4,8 +4,11 @@ import DashboardListTemplate from '@/components/reui/templates/DashboardListTemp
 import { Part, Pairs } from './content';
 import { FormBody, type FieldDef } from './form';
 import { R, cj, reviewSkip, type Case, type Values } from './store';
+import { infos, whoLine } from './unit-acts';
 import { ActButton, FormPage, LIST, Leave, PATH, Page, SIDEBAR, existingPath, useUi, type Status } from './ui';
 
+/* R.useOf 是規則函式，不是 React Hook */
+/* eslint-disable react-hooks/rules-of-hooks */
 /** 至多幾個單位。原型用得到的範圍。 */
 const MAX = 20;
 export function ListPage() {
@@ -14,7 +17,7 @@ export function ListPage() {
   const status = (): Status => {
     if (a.stage !== 'ready') return { label: '核對中', tone: 'progress' };
     if (s.transfer) return { label: '以前持有的', tone: 'neutral' };
-    const { vacant } = R.useSummary(s);
+    const vacant = infos(s).filter((i) => i.kind === 'empty').length;
     return vacant ? { label: `${vacant} 個單位沒有人用`, tone: 'warning' } : s.units.some((u: Case) => R.useOf(s, u.id).kind === 'none') ? { label: '還沒登記誰在用', tone: 'neutral' } : { label: '都有人用', tone: 'success' };
   };
   const listed = a && a.stage !== 'form';
@@ -33,7 +36,7 @@ export function ListPage() {
             { key: 'status', label: '狀況', kind: 'status' },
             { key: 'use', label: '誰在用', kind: 'text' },
           ],
-          rows: listed ? [{ id: 'house', href: PATH.house, values: { title: a.name, status: status(), use: a.stage === 'ready' ? (s.transfer ? '買方' : R.useSummary(s).text) : '' } }] : [],
+          rows: listed ? [{ id: 'house', href: PATH.house, values: { title: a.name, status: status(), use: a.stage === 'ready' ? (s.transfer ? '買方' : whoLine(s)) : '' } }] : [],
           facets: [],
           search: { label: '搜尋名稱', placeholder: '搜尋名稱', keys: ['title'] },
           emptyText: '還沒有不動產。登錄第一間，之後的租約、收支和文件都會跟著它。',

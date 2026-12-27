@@ -119,7 +119,7 @@ export function RentPage({ id }: { id: string }) {
       parent={houseOf(s)}
       lead={sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: '租約後來怎樣，在賣房那一頁看。' } : { headline: now.headline, detail: now.detail }}
       main={open ? now.main : null}
-      second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : [{ label: '看賣房', href: PATH.sale }]}
+      second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : [{ label: '看賣掉的經過', href: PATH.sale }]}
       more={sold ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])]}
       skip={sold ? null : now.skip}
       facts={
