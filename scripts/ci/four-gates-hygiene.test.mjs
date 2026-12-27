@@ -1,7 +1,8 @@
-// 四關接入、CI 腳本測試接線、現役文件殘留掃描與交件證據一致性測試（#1701）：
+// 四關接入、CI 腳本測試接線、指定 18 份現役檔殘留掃描與交件證據一致性測試（#1701）：
 // 守住必讀知識檔存在、核心目錄受大改動保護、行程金鑰防護鏈路不斷線、gates.yml 自動執行 test:scripts、
-// 現役腳本與操作文件無已退役流程殘留（歷史紀錄 docs/agents/error-log.md 表格列除外），
-// 並攔截三類常見送審證據不實（執行中 CI 誤標已驗證、宣稱零殘留但仍有殘留、抽查紀錄借用不在範圍內的他案）。
+// 下方 ACTIVE_FILES 清單之 18 份現役檔與 docs/agents/error-log.md 檔頭（前 35 行，排除下方歷史表格列）
+// 無已退役流程殘留與失效攔截宣稱（plan.test.mjs 第 392 行斷言保留的 plan.mjs/ci-deploy.yml 舊文字為已知例外），
+// 並攔截三類常見送審證據不實（執行中 CI 誤標已驗證、宣稱零殘留但 ACTIVE_FILES 仍有殘留、抽查紀錄借用不在範圍內的他案）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
-const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check|skills:approve|skill-flow-tests|S2-11/;
+const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check|skills:approve|skill-flow-tests|S2-11|檢查點閘門擋下|合併閘門另外查|閘門擋下一般合併|程式記下報告的摘要值|少一列，留言被擋下|程式看到這一行就放行|再執行第 6 步|no-new-error-declared/;
 // 現役設定、腳本與操作文件清單（docs/agents/error-log.md 下方歷史表格列為明確例外，僅留作歷史追溯）
 const ACTIVE_FILES = [
   'package.json',
@@ -110,6 +111,15 @@ test('行程金鑰防護鏈路完整：settings.json -> guard-heavy.sh -> guard-
 
 test('現役設定、腳本與操作文件不含已退役流程殘留（error-log 歷史表格為明確例外）', () => {
   assert.deepEqual(findRetiredRefs(), []);
+});
+
+test('docs/agents/error-log.md 檔頭（前 35 行，不含歷史表格）不含已退役自動放行或攔截說法', () => {
+  const headerLines = read('docs/agents/error-log.md').split('\n').slice(0, 35);
+  const hits = [];
+  headerLines.forEach((line, idx) => {
+    if (RETIRED_RE.test(line)) hits.push(`docs/agents/error-log.md:${idx + 1}`);
+  });
+  assert.deepEqual(hits, []);
 });
 
 test('validateGate3Consistency 會攔截三類證據不實（執行中標 verified、殘留不實、借用他案抽查）', () => {
