@@ -4,13 +4,23 @@
   "errors": [
     {
       "id": "PE-RENT-010",
-      "trigger_condition": "新表用外鍵指到分錄表之後，「分錄表不得清空」的真實 PostgreSQL 測試失敗，因為資料庫先擋在外鍵，不是觸發器",
-      "root_cause": "新增指到分錄表的表時，沒有先查哪些測試逐一列出指到分錄表的表",
+      "trigger_condition": "新表用外鍵指到分錄表之後，「分錄表不得清空」的兩份測試（真實 PostgreSQL 與 PGlite 各一份）失敗，因為資料庫先擋在外鍵，不是觸發器。第二份到線上檢查才發現",
+      "root_cause": "修好第一份測試時，沒有搜尋整個 repo 還有哪裡列出同一組表",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/ledger/ledger.pg.test.ts、src/lib/pg/ledger-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-011",
+      "trigger_condition": "新增的測試資料型別不符，推送後線上的型別檢查才失敗",
+      "root_cause": "本機單獨執行型別檢查超過記憶體上限，沒有等 npm run verify 的型別檢查結果就推送",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/ledger/ledger.pg.test.ts"
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }

@@ -63,5 +63,5 @@
     "GLOSSARY.md": "ce8be999c50b4d706a92ca7a744d74942bc9fa567e6634eea4cf14106a0cf4f3"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "後端規則由規格 #1553 定下，沒有新的使用者流程或畫面。"
+  "skip_reason": "不是新模組，也不是新的使用者流程，因為這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。結案與押金移轉寫入後不能回復，這一點由使用者核准欄位把關，目前留空。"
 }

@@ -38,7 +38,7 @@
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": true,
-      "owner": "bot",
+      "owner": "ceo",
       "reviewer_model": ""
     },
     "routine_usability": {
