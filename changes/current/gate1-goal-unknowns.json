@@ -11,7 +11,7 @@
     "stop_loss_line": "無法證明保護對象沒人用時，不刪，列出缺的證據。",
     "exception_escape_hatch": "改動只有規則文字與四關交件，有問題時 git revert 該次合併；專案指示已重貼的話，再重貼舊版。",
     "error_and_edge_handling": "雲端看不到使用者電腦上的執行情形；只靠本機才看得出用途的項目一律保留。",
-    "verification_timing": "實作後在雲端容器跑 npm run test:scripts，開草稿 PR 後由 CI 驗證，再由另一家模型盲審。盲審尚未做。",
+    "verification_timing": "實作後在雲端容器跑 npm run test:scripts，開草稿 PR 後由 CI 驗證，再由另一家模型盲審。盲審已做（commit a5682cf6，PASS）。",
     "if_p_then_q": "如果每支測試的刪留都有接線或執行紀錄佐證，就不會再像 PR #1703 那樣差點刪掉仍有用的安全測試。",
     "out_of_scope": [
       "不改 src/ 與 db/",
@@ -96,6 +96,6 @@
       }
     ],
     "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": "未完成：還沒有另一家模型審過。"
+    "premortem_review_summary": "未完成：還沒有另一家模型做過事前驗屍。Gemini 對 a5682cf6 的盲審是最終交付審查，沒有事前驗屍與風險評估的結論。"
   }
 }

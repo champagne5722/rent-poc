@@ -173,6 +173,15 @@ async function confirmMoveOut(o: { caseId: string; lessee: string }): Promise<vo
   actAs(kit.orgA);
 }
 
+/** 承租人不會同：送出點交、登錄催告，期限過後標記視為完成，案件推進到結算中。 */
+async function deemMoveOut(caseId: string): Promise<void> {
+  const id = await submitMoveOut(caseId);
+  await ok(await postNotice(req('POST', { noticedOn: TODAY, deadlineOn: day(5), method: 'registered_letter', content: '請會同點交' }), inspectionCtx(caseId, id)), 201);
+  // 催告的期限過了才能標記。只撥檢查期限用的「今天」，完成的時間仍是現在
+  await kit.asOwner((db) => db.exec(`CREATE OR REPLACE FUNCTION org.inspection_today() RETURNS date LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$ SELECT (now() AT TIME ZONE 'Asia/Taipei')::date + 6 $$`));
+  await ok(await postDeem(req('POST'), inspectionCtx(caseId, id)));
+}
+
 describe('租賃：期間重疊在送簽前擋下', () => {
   const property = () => createPropertyAt(kit, 'verified', { orgId: kit.orgA });
 
@@ -443,11 +452,7 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
   it('退租點交視為完成：以標記視為完成的那一天為準，隔天起能送簽', async () => {
     const o = await occupied();
     await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
-    const id = await submitMoveOut(o.caseId);
-    await ok(await postNotice(req('POST', { noticedOn: TODAY, deadlineOn: day(5), method: 'registered_letter', content: '請會同點交' }), inspectionCtx(o.caseId, id)), 201);
-    // 催告的期限過了才能標記。只撥檢查期限用的「今天」，完成的時間仍是現在
-    await kit.asOwner((db) => db.exec(`CREATE OR REPLACE FUNCTION org.inspection_today() RETURNS date LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$ SELECT (now() AT TIME ZONE 'Asia/Taipei')::date + 6 $$`));
-    await ok(await postDeem(req('POST'), inspectionCtx(o.caseId, id)));
+    await deemMoveOut(o.caseId);
     await expectBlocked((await readyLease(o.propertyId, term(0, 400))).id, overlapMessage('整戶', '租約', day(0), day(0)), 'whole_unit');
     await sendOk((await readyLease(o.propertyId, term(1, 400))).id);
   });
@@ -470,6 +475,74 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
     await ok(await cancelMoveOut(req('POST'), ctx(o.caseId)));
     expect(await caseStateOf(o.caseId)).toBe('active');
     await expectBlocked((await readyLease(o.propertyId, term(61, 400))).id, overlapMessage('整戶', '租約', day(61), day(300)), 'whole_unit');
+  });
+});
+
+describe('原租約已到期、房子還沒點交歸還（#1705）', () => {
+  const holdover = (who: string) => `這個物件的${who}，原租約已到期或終止，房子還沒點交歸還，不能再簽給別人。原租約完成退租點交，或登錄催告後推進到結算中，才能送簽。同一位承租人續約而換了 Email 時，請先在原租約的案件更正 Email`;
+  /** 昨天到期的生效中租約。 */
+  async function expired(): Promise<{ propertyId: string; caseId: string; contractId: string; lessee: string }> {
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    return { propertyId, ...(await activeLease(propertyId, term(-366, -1))) };
+  }
+  /** 填好、可以送簽的草稿，承租人是另一位。 */
+  async function otherTenant(propertyId: string): Promise<Draft> {
+    const draft = await createDraft(propertyId, 'lease');
+    await ok(await putContract(req('PUT', { fields: { ...PARTIES, tenantName: '陳新客', tenantEmail: 'new-tenant@example.com', ...term(10, 375), rent: 21000 }, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(draft.id)));
+    await deliverDraft(draft.id);
+    return draft;
+  }
+
+  it('生效中與退租中都擋下，回 409 與看得懂的說明；承租人確認退租點交後能送簽', async () => {
+    const o = await expired();
+    const next = await otherTenant(o.propertyId);
+    await expectBlocked(next.id, holdover('整戶'), 'whole_unit');
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
+    await expectBlocked(next.id, holdover('整戶'), 'whole_unit');
+    await confirmMoveOut(o);
+    await sendOk(next.id);
+  });
+
+  it('登錄催告後推進到結算中，能送簽', async () => {
+    const o = await expired();
+    const next = await otherTenant(o.propertyId);
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
+    await deemMoveOut(o.caseId);
+    expect(await caseStateOf(o.caseId)).toBe('settling');
+    await sendOk(next.id);
+  });
+
+  it('屋主自租的續約在到期後才送簽，不被自己的舊約擋下', async () => {
+    const o = await expired();
+    const renewal = await ok(await postRenewal(req('POST'), ctx(o.caseId)), 201);
+    const fields = (await ownerSql('SELECT fields FROM org.contracts WHERE id = $1', [renewal.contract_id]))[0]!.fields;
+    await ok(await putContract(req('PUT', { fields: { ...(fields as object), ...term(0, 364) }, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(renewal.contract_id)));
+    await deliverDraft(renewal.contract_id);
+    await sendOk(renewal.contract_id);
+  });
+
+  it('屋主自租的續約換了 Email：只列「先更正 Email」，不同時叫屋主去做退租點交', async () => {
+    const o = await expired();
+    const renewal = await ok(await postRenewal(req('POST'), ctx(o.caseId)), 201);
+    const fields = (await ownerSql('SELECT fields FROM org.contracts WHERE id = $1', [renewal.contract_id]))[0]!.fields;
+    await ok(await putContract(req('PUT', { fields: { ...(fields as object), ...term(0, 364), tenantEmail: 'changed@example.com' }, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(renewal.contract_id)));
+    await deliverDraft(renewal.contract_id);
+    const { res, check } = await checkThenSend(renewal.contract_id);
+    expect(check.reasons.map((r) => r.code)).toEqual(['renewal_lessee_changed']);
+    expect(res.status).toBe(409);
+  });
+
+  it('規則上線前的承租人：補資料之後認得出同一位；補資料能重跑，不改案件', async () => {
+    const o = await expired();
+    const same = await readyLease(o.propertyId, term(10, 375));
+    await ownerSql('DELETE FROM registry.case_lessee_parties');
+    await expectBlocked(same.id, holdover('整戶'), 'whole_unit');
+    const before = await ownerSql('SELECT * FROM org.cases ORDER BY id');
+    const backfill = readFileSync(path.join(MIGRATIONS_DIR, '0541_case_lessee_mirror_backfill.sql'), 'utf8');
+    for (let i = 0; i < 2; i += 1) await kit.asOwner((db) => db.exec(backfill));
+    expect(await ownerSql('SELECT * FROM org.cases ORDER BY id')).toEqual(before);
+    expect(await ownerSql('SELECT party_id FROM registry.case_lessee_parties WHERE case_id = $1', [o.caseId])).toEqual([{ party_id: o.lessee }]);
+    await sendOk(same.id);
   });
 });
 

@@ -3,7 +3,7 @@
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-007",
+      "id": "PE-RENT-009",
       "trigger_condition": "雲端容器預設 Node 22 直接跑 npm run test:scripts，因不認得 --test-global-setup 而沒有跑到任何測試",
       "root_cause": "跑測試前沒有先確認容器的 Node 版本和指令需要的版本",
       "category": "P3",

@@ -26,7 +26,7 @@
     {
       "module": "changes/",
       "status": "modify",
-      "conflict_notes": "四關交件；前案 PE-RENT-004、005 結轉到 error-history.json。PR #1706 也改這幾個檔，它合併後要解衝突。"
+      "conflict_notes": "四關交件；前案 PE-RENT-004～008 結轉到 error-history.json。已併入含 PR #1706 的 dev，衝突已解。"
     }
   ],
   "knowledge_citations": [
