@@ -64,9 +64,11 @@ function masterLeaseHoldoverMessage(o: MasterLeaseHoldover): string {
   return `這個物件的${occupantOf(o)}，${old}已到期或終止，房子還沒點交歸還，不能${action}。${old}${exits}，才能送簽`;
 }
 
+const isLeaseOverlap = (o: CaseTermOverlap): o is LeaseOverlap => o.rule === 'same_unit' || o.rule === 'whole_sublet';
+
 export function termOverlapRefusal(o: CaseTermOverlap): TermOverlapRefusal {
   const code = 'term_overlap';
-  if (o.rule === 'same_unit' || o.rule === 'whole_sublet') {
+  if (isLeaseOverlap(o)) {
     const who = occupantOf(o);
     if (o.holdover) {
       // 最後一句對誰都寫，不看承租人是不是同一位：只對同一位寫，就等於說出原承租人是誰
