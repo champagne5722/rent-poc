@@ -20,8 +20,8 @@
     },
     {
       "item": "npm run verify",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "修正後的版本還沒有完整結果。修正前的版本（10501f5）在雲端沙盒跑過：型別檢查、7511 項測試與 lint 通過，node 測試因為沙盒是 Node 22 而沒有執行，換成 Node 26 單獨跑是 1188 項通過、0 項失敗、5 項略過"
+      "status": "verified",
+      "proof_ref": "雲端沙盒、Node 26、commit cb09016（程式與 a372eca 相同），結束碼 0。型別檢查通過；vitest 316 檔通過、21 檔略過，7522 項通過、969 項略過；node 測試 1193 項，1188 項通過、0 項失敗；改到的 7 個檔 lint 通過。原始輸出：RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes"
     },
     {
       "item": "完整 ci-deploy 通過，不部署",
@@ -59,8 +59,8 @@
       {
         "type": "mismatch",
         "description": "必改 3：verify 沒有通過的證據，第 1 關的風險低估",
-        "resolution_status": "open",
-        "resolution_note": "第 1 關已如實改寫，複審核對過。npm run verify 還沒有完整結果"
+        "resolution_status": "resolved",
+        "resolution_note": "第 1 關已如實改寫，複審核對過。npm run verify 在複審之後跑完並通過，結果見 empirical_evidence"
       },
       {
         "type": "mismatch",
@@ -95,8 +95,8 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "完整 ci-deploy 與 verify 的結果見 empirical_evidence；gates / four-gates 要等跨模型審查",
-      "status": "pending_stage2"
+      "delivered_evidence": "verify 在 cb09016 通過，結束碼 0。完整 ci-deploy 在 a372eca 通過：https://github.com/champagne5722/rent-poc/actions/runs/52148888271 ，之後的 commit 只改 changes/current/。PR 轉 ready 後會依 PR 的規則再跑一次",
+      "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
