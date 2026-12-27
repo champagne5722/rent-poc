@@ -10,7 +10,7 @@
     ],
     "stop_loss_line": "實作時若必須改動送出條件、API 行為或既有停用文字才能完成，立刻停止並回報，不自行擴大範圍。必要檢查失敗且 1 次技術修正仍無法修通時，不合併，dev 維持原狀。",
     "exception_escape_hatch": "改動只有前端文字、清除提示的時機、註解與測試，沒有資料庫遷移。上線後有問題時，直接 git revert 該次合併，不影響已送出的申請。",
-    "error_and_edge_handling": "（1）選了租賃單位後原因消失、按鈕可按；取消到 0 個時原因再出現。（2）還沒同意告知又沒選時，維持先顯示告知的原因。（3）送出得到物件未成立的錯誤而清空已選時，錯誤與新的原因同時存在，兩者都由 aria-describedby 關聯。（4）租賃單位清單還沒載入時的處理方式，列為事前驗屍待審項目。（5）告知載入失敗、版本過期與表態失敗的訊息留在告知區塊，不被清除標題下方提示的動作波及。",
+    "error_and_edge_handling": "（1）選了租賃單位後原因消失、按鈕可按；取消到 0 個時原因再出現。（2）還沒同意告知又沒選時，維持先顯示告知的原因。（3）送出得到物件未成立的錯誤而清空已選時，錯誤與新的原因同時存在，兩者都由 aria-describedby 關聯。（4）租賃單位清單還在載入時，不寫沒選租賃單位的原因，按鈕照樣停用；載入後仍沒選才寫（第 1 段審查裁定採選項 A）。（5）告知載入失敗、版本過期與表態失敗的訊息留在告知區塊，不被清除標題下方提示的動作波及。",
     "verification_timing": "第 1 段：本次規格建檔後，由另一家模型審查，通過才開始實作。第 2 段：實作後執行單元測試、元件渲染測試與瀏覽器流程測試；開 PR 後由 CI 的 gates / four-gates、script-tests、check、image 驗證，再做跨模型盲審。",
     "if_p_then_q": "如果每一種停用情境都寫出原因並讓讀屏讀得到，屋主就知道下一步是選租賃單位，不會把停用誤認為故障，能自己完成送出。",
     "out_of_scope": [
@@ -72,8 +72,8 @@
     "author_model": "claude-opus-5-6",
     "reviewer_model": "gemini-3.5-pro",
     "four_roles": {
-      "frontline_opponent": "屋主會說：頁面步驟條已寫「選租賃單位，再送出申請。」，按鈕旁再寫一句是否重複？反駁：步驟條在頁面上方，手機寬度下離按鈕很遠，屋主卡住時看的是按鈕旁邊。文字必須短，只說下一步。待確認：正式文字的草案是「請先選租賃單位，再送出申請。」，作者沒有看到原型檔，第 2 段動工前必須和 CEO 抽查過的原型文字核對。",
-      "extreme_edge_tester": "（1）屋主連結頁 OwnerLinkPage.tsx:82 不傳 options，清單由畫面自己讀。告知先讀到、清單後讀到時，已預選的單位暫時不算已選，新的原因會閃一下。（2）清單讀完是空的：叫屋主選卻沒有東西能選。（3）勾選後又取消到 0 個。（4）送出失敗清空已選。（5）連按「同意」再按「不同意」。",
+      "frontline_opponent": "屋主會說：頁面步驟條已寫「選租賃單位，再送出申請。」，按鈕旁再寫一句是否重複？反駁：步驟條在頁面上方，手機寬度下離按鈕很遠，屋主卡住時看的是按鈕旁邊。文字必須短，只說下一步。正式文字已核對 CEO 抽查過的互動原型並鎖定為 '請先選擇至少一個租賃單位，才能送出申請。'。",
+      "extreme_edge_tester": "（1）屋主連結頁 OwnerLinkPage.tsx:82 不傳 options，清單由畫面自己讀。告知先讀到、清單後讀到時，已預選的單位暫時不算已選，新的原因會閃一下；已裁定清單載入中不寫這個原因。（2）清單讀完是空的：叫屋主選卻沒有東西能選。（3）勾選後又取消到 0 個。（4）送出失敗清空已選。（5）連按「同意」再按「不同意」。",
       "system_reality_checker": "已實讀程式：（1）owner-steps.test.ts:234-236 斷言這個情境的 hint 是 null，必須改成新的原因，這是預期的行為改變；同檔 129-133 斷言 submitBlockedText('ready_to_submit') 是 null，所以新文字放在 ownerSubmitState，不放進 submitBlockedText。（2）專案沒有 DOM 測試環境（OwnerRequestScreen.test.ts 檔頭），元件測試只看第一次渲染，按下按鈕後的清除必須用瀏覽器流程測試。（3）用字表的守門測試要求每一筆登記都真的出現在畫面上，所以 src/lib/ui-copy/pages.ts 必須加一個「已同意、沒選」的渲染。（4）還沒刪的後台申請詳情 OwnerRequestFlow.tsx 共用同一個 hook，會一起顯示新的原因。",
       "business_guardrail_auditor": "送出條件與伺服器檢查不變，不會讓不該送出的申請送出。無效連結對外一律回相同的 404，註解修正不得順手改回應，否則會洩漏連結是否存在。新文字不得提到業者能看到什麼，也不得改寫含法律效果的固定文字。"
     },
@@ -89,22 +89,12 @@
         "options_ab_and_recommendation": "選項 A（建議）：沿用既有做法，原因是按鈕之前的可見段落（id 為 owner-submit-blocked），讀屏逐段瀏覽讀得到段落，瀏覽到按鈕時也讀得到關聯的說明；第 2 段用測試確認關聯與先後順序，並誠實寫明 Tab 停不到停用按鈕的限制。選項 B：改成 aria-disabled 讓按鈕可聚焦，但會改動送出的防護與其他停用情境，超出範圍。"
       },
       {
-        "concrete_case": "新文字登記到 terms.json，但沒有任何渲染情境會顯示它；或既有測試仍斷言這個情境沒有原因。",
-        "consequence_if_ignored": "registry.guard.test.ts 因「沒登記的字」或「用不到的登記」失敗，owner-steps.test.ts:234-236 也會失敗，第 2 段會被 CI 擋下。",
-        "options_ab_and_recommendation": "選項 A（建議）：同一次改動更新 owner-steps.ts、terms.json（來源 symbol 指到新文字的常數）、pages.ts（加「能送出，告知已同意，沒選租賃單位」的渲染）與舊斷言。選項 B：在 terms.json 登記例外。例外用來放行禁用詞，用途不符，不建議。"
-      },
-      {
-        "concrete_case": "屋主連結頁的告知比租賃單位清單先載入：這時已選數量算成 0，畫面會短暫寫「請先選租賃單位」，清單載入後又消失，即使屋主確認過的單位已預選。",
-        "consequence_if_ignored": "屋主看到閃過的錯誤指示，或在清單還是骨架時被要求去選，新文字反而造成誤會。",
-        "options_ab_and_recommendation": "選項 A（建議）：把「清單是否已載入」當成 ownerSubmitState 的輸入，未載入時不給新的原因（清單區塊已顯示讀取中），仍由同一個純函式判斷，disabled 不變。選項 B：接受短暫閃過，改動最少。請審查者裁定，裁定前不視為定案。"
-      },
-      {
-        "concrete_case": "驗收要求「按同意或不同意時提示消失，有測試」，但專案沒有 DOM 測試環境，元件渲染測試按不了按鈕。",
-        "consequence_if_ignored": "只測得到屬性，測不到清除動作，可能把沒驗過的項目寫成已通過。",
-        "options_ab_and_recommendation": "選項 A（建議）：在 e2e/flows/design-system-owner-request.e2e.ts 加情境，攔截謄本送出回應製造失敗提示，再按「同意」與「不同意」各驗一次；這支測試屬於 CI 的 usability 工作。選項 B：新增 DOM 測試套件。多一個相依套件，這張小票不值得。"
+        "concrete_case": "新文字要同時通過三道檢查：用字表登記而且真的出現在某個渲染情境；清單比告知晚載入時不能閃過「請先選擇」；按「同意」或「不同意」清除提示要有測試，但專案沒有 DOM 測試環境，元件渲染測試按不了按鈕。",
+        "consequence_if_ignored": "registry.guard.test.ts 因沒登記或用不到的登記失敗，owner-steps.test.ts 的舊斷言也失敗；已預選單位的屋主看到閃過的錯誤指示；清除動作沒有測過卻被寫成已通過。",
+        "options_ab_and_recommendation": "選項 A（已採用）：同一次改動更新 owner-steps.ts、terms.json、pages.ts 的渲染情境與舊斷言；ownerSubmitState 加選填的 optionsLoading，載入中不給新的原因而 disabled 不變；清除動作在 e2e/flows/design-system-owner-request.e2e.ts 用真的 409 製造標題下方提示，再按「不同意」與「同意」各驗一次。選項 B：登記例外、接受閃過、新增 DOM 測試套件。例外的用途不符，閃過會誤導，多一個相依套件不值得，不採用。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": "待另一家模型（gemini-3.5-pro）執行第 1 段事前驗屍審查。"
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "gemini-3.5-pro 已完成第 1 段跨模型審查（結論由派工單轉述），三項裁定：（1）正式文字與 CEO 2026-12-27 抽查過的原型一致，鎖定為「請先選擇至少一個租賃單位，才能送出申請。」。（2）清單載入中採選項 A：ownerSubmitState 加選填的 optionsLoading，載入中不給這個原因，disabled 的算法不變。（3）top_unknowns 整併為 3 項。審查另核對：db/migrations/0090_proxy_requests.sql 的 403 與 404 分界和註解修正方向一致；既有單元、元件與瀏覽器測試的結構能容納新增的情境。"
   }
 }

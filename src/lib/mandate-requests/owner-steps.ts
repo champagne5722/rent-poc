@@ -229,6 +229,9 @@ export function showsTranscriptStep(input: { status: OwnerMandateRequest['status
   return input.step === 'confirmed_awaiting_transcript' || input.step === 'under_review' || input.step === 'not_passed';
 }
 
+/** 物件已成立、已同意告知，只差沒選租賃單位時，「送出申請」停用的原因（#1699）。 */
+export const SUBMIT_PICK_UNIT_HINT = '請先選擇至少一個租賃單位，才能送出申請。';
+
 export interface OwnerSubmitState {
   /** 顯示「申請送出者資料告知」。 */
   showNotice: boolean;
@@ -240,16 +243,19 @@ export interface OwnerSubmitState {
 
 /**
  * 「送出申請」能不能按：選了能送出的租賃單位，而且同意了告知。
- * 到送出那一步，或已選租賃單位時，才顯示告知。說明先寫步驟的原因，再寫告知的原因。
+ * 到送出那一步，或已選租賃單位時，才顯示告知。說明先寫步驟的原因，再寫告知的原因，最後寫沒選租賃單位。
+ * 租賃單位清單還在載入時（optionsLoading）不寫沒選的原因：預選的單位要等清單載入後才算已選，先寫會閃過錯的說明。按鈕照樣停用。
  * 伺服器有自己的完整檢查（submit route 與 registry.submit_mandate_request），這裡只決定畫面。
  */
-export function ownerSubmitState(input: { step: OwnerRequestStep | null; pickedCount: number; noticePhase: SubmitNoticePhase }): OwnerSubmitState {
+export function ownerSubmitState(input: { step: OwnerRequestStep | null; pickedCount: number; noticePhase: SubmitNoticePhase; optionsLoading?: boolean }): OwnerSubmitState {
   const nothingPicked = input.pickedCount === 0;
   const showNotice = input.step === 'ready_to_submit' || !nothingPicked;
   const blockedText = nothingPicked ? submitBlockedText(input.step) : null;
+  const noticeHint = showNotice ? submitNoticeHint(input.noticePhase) : null;
+  const needsPick = nothingPicked && input.step === 'ready_to_submit' && !input.optionsLoading;
   return {
     showNotice,
     disabled: nothingPicked || (showNotice && !noticeAllowsSubmit(input.noticePhase)),
-    hint: blockedText ?? (showNotice ? submitNoticeHint(input.noticePhase) : null),
+    hint: blockedText ?? noticeHint ?? (needsPick ? SUBMIT_PICK_UNIT_HINT : null),
   };
 }

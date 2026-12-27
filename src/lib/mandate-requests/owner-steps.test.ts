@@ -13,10 +13,12 @@ import {
   REVIEW_TARGET_TEXT,
   showsOwnerSteps,
   showsTranscriptStep,
+  SUBMIT_PICK_UNIT_HINT,
   submitBlockedText,
   unitChoices,
 } from './owner-steps';
 import { PRINCIPAL_NOTICE_REQUIRED_MESSAGE } from './messages';
+import type { SubmitNoticePhase } from './principal-notice';
 
 // 物件成立才能送出申請的畫面判斷（MIL-224 畫面段）。純函式，沒有 I/O。
 
@@ -231,8 +233,14 @@ describe('送出申請的按鈕與告知', () => {
     expect(state()).toEqual({ showNotice: true, disabled: false, hint: null });
   });
 
-  it('沒選租賃單位：不能送出，已同意告知也一樣', () => {
-    expect(state({ pickedCount: 0 })).toEqual({ showNotice: true, disabled: true, hint: null });
+  it('沒選租賃單位：不能送出，已同意告知也一樣，說明是要先選租賃單位（#1699）', () => {
+    expect(SUBMIT_PICK_UNIT_HINT).toBe('請先選擇至少一個租賃單位，才能送出申請。');
+    expect(state({ pickedCount: 0 })).toEqual({ showNotice: true, disabled: true, hint: SUBMIT_PICK_UNIT_HINT });
+  });
+
+  it('租賃單位清單還在載入：不寫沒選的原因，仍然停用；載入後才寫', () => {
+    expect(state({ pickedCount: 0, optionsLoading: true })).toEqual({ showNotice: true, disabled: true, hint: null });
+    expect(state({ pickedCount: 0, optionsLoading: false })).toEqual({ showNotice: true, disabled: true, hint: SUBMIT_PICK_UNIT_HINT });
   });
 
   it('到了送出那一步，沒選也沒同意：說明是告知的階段', () => {
@@ -256,6 +264,48 @@ describe('送出申請的按鈕與告知', () => {
   it('已選能送出的租賃單位時，步驟不在送出那一步也要顯示告知並同意', () => {
     expect(state({ step: 'under_review', noticePhase: 'ask' })).toEqual({ showNotice: true, disabled: true, hint: PRINCIPAL_NOTICE_REQUIRED_MESSAGE });
     expect(state({ step: 'under_review' })).toEqual({ showNotice: true, disabled: false, hint: null });
+  });
+});
+
+describe('送出申請的所有組合：步驟 7 種 × 告知 6 種 × 已選 0 或 1 個，共 84 組（#1699）', () => {
+  // 期望的文字照抄在這裡，不呼叫被測的函式：既有的停用原因一個字都不能變
+  const STEP_TEXT: Record<OwnerRequestStep, string | null> = {
+    not_confirmed: '請先確認資料並上傳謄本。平台核對通過後，才能送出申請。',
+    confirmed_awaiting_transcript: '請先上傳謄本。平台核對通過後，才能送出申請。',
+    under_review: '平台核對通過後，才能送出申請。核對的目標時間是 1 個工作日。',
+    not_passed: '核對沒通過。請修正後重新送出謄本。核對通過後，才能送出申請。',
+    ready_to_submit: null,
+    submitted: null,
+  };
+  const NOTICE_TEXT: Record<SubmitNoticePhase, string | null> = {
+    viewer: '你的身分只能查看，不能對這份告知表態。請由組織的管理員或成員閱讀並同意後再送出。',
+    loading: '載入告知中',
+    failed: '讀不到告知。請重新整理頁面後再試。',
+    ask: '送出申請前，請先閱讀並同意「申請送出者資料告知」',
+    agreed: null,
+    objected: '你不同意時，本平台不會送出你的申請。要送出時，請改按「同意」。',
+  };
+  const steps = [...OWNER_REQUEST_STEPS, null];
+  const phases = Object.keys(NOTICE_TEXT) as SubmitNoticePhase[];
+  const rows = steps.flatMap((step) => phases.flatMap((noticePhase) => [0, 1].map((pickedCount) => ({ step, noticePhase, pickedCount }))));
+
+  it('組合齊全：84 組，沒有重複', () => {
+    expect(steps).toHaveLength(7);
+    expect(phases).toHaveLength(6);
+    expect(new Set(rows.map((row) => JSON.stringify(row))).size).toBe(84);
+  });
+
+  it.each(rows)('步驟 $step、告知 $noticePhase、已選 $pickedCount 個', ({ step, noticePhase, pickedCount }) => {
+    const showNotice = step === 'ready_to_submit' || pickedCount > 0;
+    const disabled = pickedCount === 0 || noticePhase !== 'agreed';
+    const stepText = pickedCount === 0 && step !== null ? STEP_TEXT[step] : null;
+    const existing = stepText ?? (showNotice ? NOTICE_TEXT[noticePhase] : null);
+    const missingPick = step === 'ready_to_submit' && noticePhase === 'agreed' && pickedCount === 0;
+    const loaded = { showNotice, disabled, hint: missingPick ? '請先選擇至少一個租賃單位，才能送出申請。' : existing };
+    expect(ownerSubmitState({ step, noticePhase, pickedCount })).toEqual(loaded);
+    expect(ownerSubmitState({ step, noticePhase, pickedCount, optionsLoading: false })).toEqual(loaded);
+    // 清單載入中只影響新的原因，其他文字與停用都不變
+    expect(ownerSubmitState({ step, noticePhase, pickedCount, optionsLoading: true })).toEqual({ showNotice, disabled, hint: existing });
   });
 });
 

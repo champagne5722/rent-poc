@@ -4,12 +4,52 @@
   "reviewer_model": "gemini-3.5-pro",
   "empirical_evidence": [
     {
-      "item": "本棒僅為第 1 段規格建檔，尚未修改 src/ 產品程式碼，待第 1 段審查後於第 2 段實作與實測",
+      "item": "指定的 5 個測試檔（owner-steps、OwnerRequestScreen、用字表守門、設計文件守門、屋主端 API 路由）全部通過",
+      "status": "verified",
+      "proof_ref": "雲端沙盒執行 npm test -- <5 個檔>（底層是 vitest run；直接用 npx vitest 會被記憶體排程的掛鉤擋下）：5 個檔、733 項通過，0 項失敗，結束碼 0"
+    },
+    {
+      "item": "相鄰範圍的測試全部通過",
+      "status": "verified",
+      "proof_ref": "雲端沙盒執行 npm test -- src/lib/ui-structure src/lib/ui-copy eslint-rules src/lib/nav.test.ts src/components/mandate-requests src/lib/mandate-requests：66 個檔、1557 項通過，0 項失敗，結束碼 0"
+    },
+    {
+      "item": "型別檢查通過",
+      "status": "verified",
+      "proof_ref": "雲端沙盒執行 npm run typecheck（next typegen 與 tsc --noEmit）：結束碼 0"
+    },
+    {
+      "item": "改動的 9 個 TypeScript 檔 lint 通過，0 個警告",
+      "status": "verified",
+      "proof_ref": "雲端沙盒執行 npm run lint -- <9 個改動檔>（--max-warnings=0）：結束碼 0"
+    },
+    {
+      "item": "四關衛生測試通過",
+      "status": "verified",
+      "proof_ref": "雲端沙盒執行 TEST_TMP_SWEEP=0 node --test scripts/ci/four-gates-hygiene.test.mjs：8 項通過，0 項失敗"
+    },
+    {
+      "item": "3 份必讀知識檔沒有變動",
+      "status": "verified",
+      "proof_ref": "sha256sum 重算 DESIGN.md、docs/agents/ui.md、GLOSSARY.md，和 gate2 記錄的指紋相同"
+    },
+    {
+      "item": "全專案 lint 沒有得到結果",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "claude/1699-submit-reason 第 1 段規格提交"
+      "proof_ref": "雲端沙盒執行 npm run lint：用了 5469 MB，超過排程上限 5120 MB 而被收掉，結束碼 78，依規則不重跑。由 GitHub Actions 的 ci-deploy 驗證"
+    },
+    {
+      "item": "瀏覽器流程測試 design-system-owner-request.e2e.ts 還沒有結果",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "寫這一筆時沙盒仍在做正式建置，沒有任何通過或失敗的紀錄。由 GitHub Actions 的 usability 工作驗證"
+    },
+    {
+      "item": "完整 CI（check、image、gates / four-gates、script-tests）還沒有結果",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "寫這一筆時這個提交還沒推送。以 PR #1704 的執行紀錄為準"
     }
   ],
-  "senior_pm_perspective": "對屋主：停用的按鈕說明下一步，屋主不必猜是不是系統故障，能自己完成送出。對流程：這是切換到共用四關後的第一張產品票，用小範圍驗證兩家模型分段審查是否順暢。PR #1703 盲審提醒的三件事統一由本票 #1699 承接：個人目標第一筆基線、2 分鐘原型抽查、雙模型手感一致。目前只有原型抽查完成（0 個問題），另外兩件要等第 2 段有實作與審查結果才能結案。",
+  "senior_pm_perspective": "對屋主：停用的按鈕說明下一步，屋主不必猜是不是系統故障，能自己完成送出。對流程：這是切換到共用四關後的第一張產品票，用小範圍驗證兩家模型分段審查是否順暢。PR #1703 盲審提醒的三件事統一由本票 #1699 承接：個人目標第一筆基線、2 分鐘原型抽查、雙模型手感一致。目前原型抽查完成（0 個問題），第 2 段實作已完成；另外兩件要等第 2 段盲審有結果才能結案。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -20,33 +60,33 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "物件已成立、已同意告知、沒選租賃單位時，「送出申請」停用，旁邊寫出要先選租賃單位；讀屏也讀得到",
-      "delivered_evidence": "第 1 段只完成規格，尚未實作與驗證；規格見 gate2 的 owner-steps.ts 與 OwnerRequestScreen.tsx 兩列",
-      "status": "pending_stage2"
+      "delivered_evidence": "單元測試驗 ownerSubmitState 給出 SUBMIT_PICK_UNIT_HINT；元件渲染測試驗按鈕停用、aria-describedby 指到 owner-submit-blocked、原因段落在按鈕之前。限制：按鈕是原生 disabled，Tab 停不到它，讀屏靠逐段瀏覽讀到原因。實際操作的瀏覽器測試已寫好，還沒有結果",
+      "status": "verified"
     },
     {
       "ceo_requirement": "選了租賃單位後，原因消失，按鈕能按",
-      "delivered_evidence": "第 1 段只完成規格，尚未實作與驗證；規格見 gate2 的 OwnerRequestScreen.test.ts 一列",
-      "status": "pending_stage2"
+      "delivered_evidence": "元件渲染測試驗已選 U1 時原因消失、按鈕沒有 disabled；清單載入中不顯示這個原因。勾選與取消勾選的瀏覽器測試已寫好，還沒有結果",
+      "status": "verified"
     },
     {
       "ceo_requirement": "其他停用情況的文字不變；純函式的測試涵蓋每一種組合",
-      "delivered_evidence": "第 1 段只完成規格，尚未實作與驗證；規格見 gate2 的 owner-steps.test.ts 一列（84 組組合）",
-      "status": "pending_stage2"
+      "delivered_evidence": "84 組組合測試通過（7 種步驟 × 6 種告知 × 已選 0 或 1 個），每組另驗 optionsLoading 是 true 與 false；期望的既有文字逐字寫在測試裡，沒有改變",
+      "status": "verified"
     },
     {
       "ceo_requirement": "新的文字登記在用字表",
-      "delivered_evidence": "第 1 段只完成規格，尚未實作與驗證；規格見 gate2 的 terms.json 與 pages.ts 一列",
-      "status": "pending_stage2"
+      "delivered_evidence": "terms.json 登記 SUBMIT_PICK_UNIT_HINT，pages.ts 新增「能送出，告知已同意，沒選租賃單位」的渲染；registry.guard.test.ts 通過",
+      "status": "verified"
     },
     {
       "ceo_requirement": "按告知的「同意」或「不同意」時，標題下方先前的失敗提示消失，有測試",
-      "delivered_evidence": "第 1 段只完成規格，尚未實作與驗證；規格見 gate2 的 PrincipalNoticePanel.tsx 與瀏覽器流程測試兩列",
-      "status": "pending_stage2"
+      "delivered_evidence": "程式已接上：PrincipalNoticePanel 的 onStart 在表態送出之前呼叫 notify.start，兩個使用處都有接。瀏覽器測試已寫好（真的 409 之後按「不同意」與「同意」），還沒有結果，不視為已通過",
+      "status": "unverified_pending_ci"
     },
     {
       "ceo_requirement": "線上檢查全部通過",
-      "delivered_evidence": "第 1 段只完成規格，尚未實作與驗證；還沒開 PR，沒有執行紀錄",
-      "status": "pending_stage2"
+      "delivered_evidence": "還沒有這個提交的 CI 結果，不視為已通過",
+      "status": "unverified_pending_ci"
     }
   ],
   "indirect_design_metrics": {

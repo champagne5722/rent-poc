@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1699-SUBMIT-REASON",
-  "spec_summary": "（1）ownerSubmitState（src/lib/mandate-requests/owner-steps.ts:246-255）在 step 是 ready_to_submit、告知已同意、pickedCount 是 0 時，hint 由 null 改成要先選租賃單位的原因；草案文字「請先選租賃單位，再送出申請。」，第 2 段動工前必須和 CEO 抽查過的原型核對。disabled 的算法與其他原因文字不變，畫面不另外判斷。（2）OwnerRequestScreen.tsx 沿用既有的 hint 段落與 aria-describedby 顯示新的原因；PrincipalNoticePanel.tsx 在「同意」或「不同意」的動作開始時通知父層，清除標題下方先前的失敗提示。（3）新文字登記在 terms.json，並補一個會顯示它的渲染情境。（4）claim/route.ts 只改註解，讓業者開自己的連結回 404 的說明和行為一致。（5）單元測試涵蓋物件階段 × 告知狀態 × 已選數量的所有組合：7 種階段值（6 個步驟加 null）× 6 種告知狀態 × 已選 0 個與 1 個以上，共 84 組；清除提示用瀏覽器流程測試。租賃單位清單載入中的處理方式，等第 1 段審查裁定。本次提交只有規格，沒有改產品程式碼。",
+  "spec_summary": "（1）ownerSubmitState（src/lib/mandate-requests/owner-steps.ts:246-255）在 step 是 ready_to_submit、告知已同意、pickedCount 是 0 時，hint 由 null 改成常數 SUBMIT_PICK_UNIT_HINT「請先選擇至少一個租賃單位，才能送出申請。」，文字已和 CEO 抽查過的原型核對並鎖定。選填的 optionsLoading（預設 false）是 true 時，租賃單位清單還在載入，不給這個原因（第 1 段審查裁定採選項 A）。disabled 的算法與其他原因文字不變，畫面不另外判斷。（2）OwnerRequestScreen.tsx 沿用既有的 hint 段落與 aria-describedby 顯示新的原因；PrincipalNoticePanel.tsx 在「同意」或「不同意」的動作開始時通知父層，清除標題下方先前的失敗提示。（3）新文字登記在 terms.json，並補一個會顯示它的渲染情境。（4）claim/route.ts 只改註解，讓業者開自己的連結回 404 的說明和行為一致。（5）單元測試涵蓋物件階段 × 告知狀態 × 已選數量的所有組合：7 種階段值（6 個步驟加 null）× 6 種告知狀態 × 已選 0 個與 1 個以上，共 84 組；清除提示用瀏覽器流程測試。每一組另驗 optionsLoading 是 true 與 false：只影響新的原因，其他文字與 disabled 都不變。",
   "out_of_scope": [
     "不動能不能送出的條件",
     "不動任何 API 的行為與回應",
@@ -12,7 +12,7 @@
     {
       "module": "src/lib/mandate-requests/owner-steps.ts",
       "status": "modify",
-      "conflict_notes": "ownerSubmitState(input: { step, pickedCount, noticePhase }): OwnerSubmitState 在 246-255 行。現況：nothingPicked 時用 submitBlockedText(step)（117-130 行），它對 ready_to_submit 回 null；告知已同意時 submitNoticeHint 也回 null，所以 hint 是 null 而 disabled 是 true。新文字加在 ownerSubmitState，不加進 submitBlockedText：後者有 null 的既有斷言，也供工作台提示（206 行）使用。submitted 與 null 階段在填寫畫面不出現，hint 維持 null。"
+      "conflict_notes": "ownerSubmitState 加選填的 optionsLoading，並匯出常數 SUBMIT_PICK_UNIT_HINT。改動前：nothingPicked 時用 submitBlockedText(step)（117-130 行），它對 ready_to_submit 回 null；告知已同意時 submitNoticeHint 也回 null，所以 hint 是 null 而 disabled 是 true。新文字加在 ownerSubmitState，不加進 submitBlockedText：後者有 null 的既有斷言，也供工作台提示（206 行）使用。submitted 與 null 階段在填寫畫面不出現，hint 維持 null。順序是步驟的原因、告知的原因、沒選租賃單位；清單載入中（optionsLoading）不給最後一項，disabled 不看 optionsLoading。"
     },
     {
       "module": "src/components/mandate-requests/official/OwnerRequestScreen.tsx",
@@ -27,7 +27,7 @@
     {
       "module": "src/components/mandate-requests/flow/useOwnerRequestFlow.ts",
       "status": "modify",
-      "conflict_notes": "101 行呼叫 ownerSubmitState，是唯一的呼叫處。只有第 1 段審查裁定要傳入清單是否已載入（89 行的 optionsLoading）時才改；否則不改。FlowNotify.start（28-29 行）的註解列出的動作，視接線補上告知表態。"
+      "conflict_notes": "唯一呼叫 ownerSubmitState 的地方，傳入既有的 optionsLoading（清單還沒讀到時是 true，選項 A）。FlowNotify.start 的註解補上告知表態。清單一直讀不到時，optionsLoading 維持 true，畫面停在既有的讀取骨架，不寫新的原因。"
     },
     {
       "module": "src/components/mandate-requests/flow/usePrincipalNotice.ts、src/components/mandate-requests/OwnerRequestFlow.tsx",
@@ -37,7 +37,7 @@
     {
       "module": "src/lib/ui-copy/terms.json 與 src/lib/ui-copy/pages.ts",
       "status": "modify",
-      "conflict_notes": "terms.json 登記新文字（kind 是 message，來源是 owner-steps.ts）。registry.guard.test.ts 要求登記的字真的出現在畫面上，所以 pages.ts 的 ownerRequestRenders 必須加「能送出，告知已同意，沒選租賃單位」的渲染；現有的「能送出，告知已同意」已預選 U1，不會顯示新文字。"
+      "conflict_notes": "terms.json 登記 SUBMIT_PICK_UNIT_HINT 的文字（kind 是 message，來源是 owner-steps.ts）。registry.guard.test.ts 要求登記的字真的出現在畫面上，所以 pages.ts 的 ownerRequestRenders 必須加「能送出，告知已同意，沒選租賃單位」的渲染；現有的「能送出，告知已同意」已預選 U1，不會顯示新文字。"
     },
     {
       "module": "src/app/api/mandate-requests/link/[code]/claim/route.ts",
@@ -52,7 +52,7 @@
     {
       "module": "e2e/flows/design-system-owner-request.e2e.ts",
       "status": "modify",
-      "conflict_notes": "新增流程：製造送出謄本失敗留在標題下方的提示，再按告知的「同意」與「不同意」，各確認提示消失，並確認告知自己的錯誤仍在。"
+      "conflict_notes": "既有流程改成先同意告知再選租賃單位，驗原因顯示、關聯、消失與取消勾選後再出現。新增流程：屋主填好謄本表單時，同一個物件已由 API 送出謄本並核對通過，按送出得到真的 409，重讀後走到 ready_to_submit；再按「不同意」與「同意」，各確認標題下方提示消失，並確認告知自己的錯誤仍在。既有的謄本 409 與重送步驟不動。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md、db/",
