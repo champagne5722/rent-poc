@@ -6,6 +6,11 @@ import { GET as getContract } from '@/app/api/contracts/[id]/route';
 import { GET as getAuditTrail } from '@/app/api/contracts/[id]/audit-trail/route';
 import { GET as getContractEvents } from '@/app/api/contracts/[id]/events/route';
 import { POST as postAccount } from '@/app/api/payment-accounts/route';
+import { loadCaseListNext } from '@/lib/case-list/load';
+import { loadContractDoc } from '@/lib/contract-doc/load';
+import { loadMyTodo } from '@/lib/my-todo/load';
+import { deliverDraft } from '@/app/api/contracts/review-delivery-test-kit';
+import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { useAbandonKit as setupDraftKit, type Draft } from '@/lib/contracts/abandon-sending-suite';
 import { DATA_DIR } from '@/lib/db';
 import { callAs } from '@/lib/pg/concurrent-route-test-kit';
@@ -16,11 +21,13 @@ import { newUlid } from '@/lib/pg/ulid';
 import type { RequestContext } from '@/lib/request-context';
 import { taipeiDateOf } from '@/lib/review-period';
 import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import { GET as listCases } from './route';
 import { POST as postAbandon } from './[id]/abandon/route';
 import { PATCH as patchInspection } from './[id]/inspections/[inspectionId]/route';
 import { POST as postSubmit } from './[id]/inspections/[inspectionId]/submit/route';
 import { POST as postInspection } from './[id]/inspections/route';
 import { GET as getLedger } from './[id]/ledger/route';
+import { POST as postMember } from './[id]/members/route';
 import { POST as postMoveOut } from './[id]/move-out/route';
 import { POST as postReceipt } from './[id]/receipts/route';
 import { POST as postRenewal } from './[id]/renewal/route';
@@ -122,6 +129,20 @@ describe('屋主接手後，從記帳走到結案', () => {
     }
   });
 
+  it('案件列表、待辦、案件 API 與文件頁：屋主看得到這件案件，業者看不到', async () => {
+    const reads: Record<string, () => Promise<unknown>> = {
+      案件列表: () => loadCaseListNext(),
+      案件詳情: () => loadCaseDetailNext(d.caseId),
+      文件頁: () => loadContractDoc(d.contractId),
+      '案件 API': async () => (await listCases(req('GET'))).json(),
+    };
+    const seen = async (rc: RequestContext) =>
+      Object.fromEntries(await Promise.all(Object.entries(reads).map(async ([name, read]) => [name, JSON.stringify(await callAs(rc, read)).includes(d.caseId)] as const)));
+    expect(await seen(owner)).toEqual({ 案件列表: true, 案件詳情: true, 文件頁: true, '案件 API': true });
+    expect(await seen(d.host)).toEqual({ 案件列表: false, 案件詳情: false, 文件頁: false, '案件 API': false });
+    for (const rc of [owner, d.host]) expect(await callAs(rc, () => loadMyTodo())).toMatchObject({ kind: 'ok' });
+  });
+
   it('第一次登錄收款前必須選帳戶：預設是空的，業者的帳戶不能用；選了自己的帳戶之後入帳', async () => {
     const before = (await ok(owner, () => getLedger(req('GET'), at()))).data;
     expect(before.canRecordPayment).toBe(true);
@@ -182,6 +203,54 @@ describe('屋主接手後，從記帳走到結案', () => {
     expect((await ok(owner, () => getSettlement(req('GET'), at()))).data.note).toBe('屋主自行結清');
     await practiceRefused((id) => getSettlement(req('GET'), ids({ id })));
     await practiceRefused((id) => getCase(req('GET'), ids({ id })));
+  });
+});
+
+describe('屋主接手後的續約送得出去', () => {
+  /** 續約草稿備到送簽前：起日是上一份迄日的隔天（day(300) 的隔天）。 */
+  async function renew(owner: Draft['host'], sourceCaseId: string, over: Record<string, unknown> = {}): Promise<Draft> {
+    const { case_id, contract_id } = (await ok(owner, () => postRenewal(req('POST'), ids({ id: sourceCaseId })), 201)).data;
+    const next: Draft = { caseId: case_id, contractId: contract_id, host: owner };
+    const { fields } = (await ok(owner, () => getContract(req('GET'), ids({ id: contract_id })))).data;
+    const box = { page: 0, x: 0.1, w: 0.2, h: 0.05 };
+    await t.d.save(next, {
+      fields: { ...fields, landlordName: '王大明', landlordEmail: 'owner@example.com', startDate: day(301), endDate: day(600), rent: 21000, ...over },
+      signature_fields: [{ id: 'a', signer: 'party_a', ...box, y: 0.1 }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }],
+      signing_method: 'online',
+    });
+    await callAs(owner, () => deliverDraft(contract_id));
+    return next;
+  }
+
+  it('同一位承租人接續：送簽、全員簽完，續約案件生效；共同承租人一起帶過去，來源案件不變', async () => {
+    const d = await signedLease();
+    const owner = await ownerOf(d);
+    await terminate(d);
+    await ok(owner, () => postMember(req('POST', { email: 'co-lessee@example.com', name: '共同承租人' }), ids({ id: d.caseId })), 201);
+    const next = await renew(owner, d.caseId);
+    const sent = await t.d.send(next);
+    expect(sent, JSON.stringify(sent.body)).toMatchObject({ status: 200 });
+    for (const event of ['signed', 'signed', 'completed'] as const) expect(await t.d.advance(next, event)).toMatchObject({ status: 200 });
+    expect(await inOrg(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [next.caseId])).toEqual([{ state: 'active' }]);
+    expect(await inOrg(owner.orgId, `SELECT p.email FROM org.case_members m JOIN control.parties p ON p.id = m.party_id WHERE m.case_id = $1 AND m.relation IN ('lessee', 'co_lessee') ORDER BY 1`, [next.caseId])).toEqual([
+      { email: 'co-lessee@example.com' },
+      { email: 'lessee@example.com' },
+    ]);
+    expect(await inOrg(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [d.caseId], d.caseId)).toEqual([{ state: 'active' }]);
+    // 續約與上一份在案件詳情互相看得到
+    const detail = async (id: string) => callAs(owner, () => loadCaseDetailNext(id));
+    expect(await detail(d.caseId)).toMatchObject({ kind: 'ok', detail: { renewal: { renewalCase: { caseId: next.caseId, state: 'active' } } } });
+    expect(await detail(next.caseId)).toMatchObject({ kind: 'ok', detail: { renewal: { renewedFrom: { caseId: d.caseId } } } });
+  });
+
+  it('續約的承租人換成別人：送簽被擋', async () => {
+    const d = await signedLease();
+    const owner = await ownerOf(d);
+    await terminate(d);
+    const next = await renew(owner, d.caseId, { tenantName: '別人', tenantEmail: 'someone-else@example.com' });
+    const sent = await t.d.send(next);
+    expect(sent.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(sent.body)).toContain('續約的承租人必須和上一份完全相同');
   });
 });
 

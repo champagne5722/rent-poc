@@ -77,27 +77,46 @@ END
 $$;
 REVOKE ALL ON FUNCTION registry.term_on_side_of(text, text, text) FROM PUBLIC;
 
--- 和 0542 相同，只把「同一個主辦組織」放寬成也含「由這一方經手、資料放在別的組織」。
+-- 和目前的版本相同，只把「同一個主辦組織」放寬成也含「由這一方經手、資料放在別的組織」。
+-- 目前的版本有兩種寫法：0542 的，與 0550（#1710，包租也算還沒歸還）的，每種寫法列出要換的每一段。
+-- 每一段都剛好出現一次才算認得。兩種都認不得就停下，不留下沒有改到的規則。
 DO $$
 DECLARE
-  f   record;
-  def text;
+  f       record;
+  v       jsonb;
+  pair    jsonb;
+  def     text;
+  changed text;
 BEGIN
   FOR f IN
     SELECT * FROM (VALUES
-      ('registry.same_tenant(text,text)',
-       't.org_id = c.org_id AND NOT org.formerly_handled(t.org_id, t.case_id)',
-       'registry.term_on_side_of(c.org_id, t.org_id, t.case_id)'),
-      ('registry.holdover_range(registry.case_terms)',
-       'n.org_id = t.org_id',
-       '(n.org_id = t.org_id OR registry.term_on_side_of(n.org_id, t.org_id, t.case_id))')
-    ) AS t (signature, old_text, new_text)
+      ('registry.same_tenant(text,text)', jsonb_build_array(
+         jsonb_build_array(
+           jsonb_build_array('t.org_id = c.org_id AND NOT org.formerly_handled(t.org_id, t.case_id)', 'registry.term_on_side_of(c.org_id, t.org_id, t.case_id)')),
+         jsonb_build_array(
+           jsonb_build_array('t.org_id = mine.org_id AND t.case_kind = mine.case_kind', 't.case_kind = mine.case_kind'),
+           jsonb_build_array('NOT org.formerly_handled(t.org_id, t.case_id)', 'registry.term_on_side_of(mine.org_id, t.org_id, t.case_id)')))),
+      ('registry.holdover_range(registry.case_terms)', jsonb_build_array(
+         jsonb_build_array(
+           jsonb_build_array('n.org_id = t.org_id', '(n.org_id = t.org_id OR registry.term_on_side_of(n.org_id, t.org_id, t.case_id))'))))
+    ) AS t (signature, versions)
   LOOP
     def := pg_get_functiondef(f.signature::regprocedure);
-    IF (length(def) - length(replace(def, f.old_text, ''))) <> length(f.old_text) THEN
+    FOR v IN SELECT * FROM jsonb_array_elements(f.versions) LOOP
+      changed := def;
+      FOR pair IN SELECT * FROM jsonb_array_elements(v) LOOP
+        IF length(changed) - length(replace(changed, pair ->> 0, '')) <> length(pair ->> 0) THEN
+          changed := NULL;
+          EXIT;
+        END IF;
+        changed := replace(changed, pair ->> 0, pair ->> 1);
+      END LOOP;
+      EXIT WHEN changed IS NOT NULL;
+    END LOOP;
+    IF changed IS NULL THEN
       RAISE EXCEPTION '% 比對組織的寫法和預期不同，沒有修改', f.signature;
     END IF;
-    EXECUTE replace(replace(def, f.old_text, f.new_text), ' STABLE ', ' VOLATILE ');
+    EXECUTE replace(changed, ' STABLE ', ' VOLATILE ');
   END LOOP;
 END
 $$;
