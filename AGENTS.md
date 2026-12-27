@@ -18,11 +18,11 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 | 來源 | 放什麼 | 在哪裡 |
 | -- | -- | -- |
-| 跨專案共用核心 | 跨專案通用的核心工作法，以及 PR 的自動把關（`.github/workflows/pm-gate.yml` 鎖定 `champagne5722/pm-core` 的固定版本執行）。自動把關與通用規則以這裡為唯一正本 | 公開的 `champagne5722/pm-core`，說明在 `https://github.com/champagne5722/pm-core/blob/main/pm-gate/skills/pm-core/SKILL.md` |
-| 個人工作手冊 | 個人目標底稿、個人憲法（三個 P、產品風險分級、跨 AI 交接）、長報告與畫圖規範、踩雷紀錄 | 私人的 `champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo` |
-| 這個專案 | 租屋業務規則、領域詞、專案流程與程式碼，以及本專案自己的 skill-flow 檢查 | 本 repo 的 `project.yaml`、`docs/`、`GLOSSARY.md` 與 `scripts/hooks/skill-flow/` |
+| 跨專案共用四關引擎 | 跨專案通用的四關自動把關（`.github/workflows/gates.yml` 鎖定 `champagne5722/four-gates-engine` 完整 SHA 執行） | `champagne5722/four-gates-engine` |
+| 個人工作流程手冊 | 四項個人目標與記分板、專案清單、每週帳本、踩雷紀錄、正式報告與畫圖規範 | `champagne5722/ceo-workflow-playbook` |
+| 這個專案 | 租屋業務規則、設計系統、領域詞與程式碼 | 本 repo 的 `project-gate.json`、`DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md`、`changes/` |
 
-三處說法衝突時：租屋業務以這個專案為準，跨專案的自動把關以共用核心為準，個人報告格式以個人工作手冊為準。
+三處說法衝突時：租屋業務與外觀以這個專案為準，跨專案自動把關以四關引擎為準，個人報告與目標記分以個人工作流程手冊為準。
 
 ## 分工
 
@@ -129,11 +129,12 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 畫或修改操作手冊（`docs/manual/`）的圖前，先讀 `docs/agents/manual-diagrams.md`：用 `diagram-design` skill 畫，套用品牌設定檔 `rent-cloud-admin`，匯出 GitBook 用的 SVG。
 
-## 雲端對話
+## 四關把關與雲端執行（2026-12-27 統一版）
 
-這個專案的所有工作一律在使用者的 Mac 上跑，包含查資料、讀倉庫、對齊需求與整理草稿。原因：雲端對話沒有正確執行 skill（使用者 2026-12-23）。發現自己在雲端時，停下，請協調者改派到 Mac。
+本專案統一採用跨專案共用的四關引擎（`champagne5722/four-gates-engine`，透過 `.github/workflows/gates.yml` 鎖定完整 SHA 執行）與專案設定 `project-gate.json`：
 
-把關分兩處執行：
-
-- 跨專案的硬閘門：每個 PR 由 GitHub Actions 的 `PM Gate`（`pm-core` v4）自動執行。
-- 本專案的 `skill-flow`：受保護檔案只在 Mac 上修改，commit 前檢查在 Mac 上執行；PR 的 CI 再核對 commit 的載入紀錄。
+- **必讀知識正本（`must_cite`）**：大改動必須引用 `DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md` 並記錄真實 SHA-256 指紋；知識檔一改，必須重新確認目標與方向。
+- **交件位置**：依 `changes/templates/` 填寫 `changes/current/`（同一個 `change_id`，大改動須綁定開著的 `handoff_issue` 並更新頂樓 7 欄接力卡）。
+- **跨模型盲審**：事前驗屍（第 1 段）與最終交付盲審（第 2 段）皆須由另一家模型獨立執行，不可自己審自己。
+- **雲端實作預設**：個人軌道實作一律經雙軌守門員派進個人 Claude 雲端執行，避免消耗本機效能；原本的本機 `skill-flow` 與 `pm-core` 已退役。
+- **30 萬內文換棒**：跨大階段、單棒讀寫達 15–20 檔、接近 25–30 萬內文或自動壓縮後，推送分支並覆蓋更新議題頂樓 7 欄接力卡後換棒。

@@ -1,0 +1,33 @@
+{
+  "change_id": "",
+  "author_model": "",
+  "reviewer_model": "",
+  "empirical_evidence": [
+    {
+      "item": "",
+      "status": "",
+      "proof_ref": ""
+    }
+  ],
+  "senior_pm_perspective": "",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "",
+      "delivered_evidence": "",
+      "status": ""
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": null
+  }
+}

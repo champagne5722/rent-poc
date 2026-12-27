@@ -1,0 +1,38 @@
+{
+  "change_id": "RENT-1701-CUTOVER",
+  "author_model": "gemini-3.5-pro",
+  "reviewer_model": "claude-opus-5-6",
+  "empirical_evidence": [
+    {
+      "item": "scripts/ci/plan.test.mjs 與 scripts/ci/verify-scope.test.mjs 通過（135/135）",
+      "status": "verified",
+      "proof_ref": "本機執行 node --test scripts/ci/plan.test.mjs scripts/ci/verify-scope.test.mjs 全數通過"
+    }
+  ],
+  "senior_pm_perspective": "既有專案導入新共用流程最大的坑往往不是新引擎本身，而是與殘留舊本機掛鉤打架；把舊流程一次清乾淨、但完整保留產品測試與設計系統守門測試，後續雲端迭代才不會反覆在工具層耗損時間。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": "待個人 Claude（claude-opus-5-6）執行嚴格隔離盲審後照原文回填。"
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "統一接入新版共用四關引擎（5b9c136f）並把設計系統檔綁進必讀清單",
+      "delivered_evidence": "新增 project-gate.json（must_cite 含 DESIGN.md、docs/agents/ui.md、GLOSSARY.md）與 .github/workflows/gates.yml（雙處釘死 5b9c136f24847f678c7b869939410471dc7a5d0a）",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "拆除阻擋個人 Claude 雲端的舊防呆鎖並關閉舊 PR #1702",
+      "delivered_evidence": "已關閉 PR #1702；移除 .claude/settings.json 舊本機鎖與雲端禁令及舊 pm-gate/pm-handoff-gate/skill-flow-check，不碰任何產品程式碼",
+      "status": "pass"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "completed",
+    "ceo_spot_check_bugs_found": 0,
+    "ceo_decision_rounds": 4,
+    "design_items_mapped_to_goal_ratio": 1.0
+  }
+}

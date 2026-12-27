@@ -1,0 +1,16 @@
+{
+  "change_id": "",
+  "no_errors_confirmed": false,
+  "errors": [
+    {
+      "id": "",
+      "trigger_condition": "",
+      "root_cause": "",
+      "category": "",
+      "occurrence_count": null,
+      "high_loss": null,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    }
+  ]
+}

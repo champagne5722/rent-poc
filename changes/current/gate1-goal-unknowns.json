@@ -1,0 +1,89 @@
+{
+  "change_id": "RENT-1701-CUTOVER",
+  "business_problem": "租屋專案主線原本綁定舊版 Mac 本機防呆鎖（skill-flow）與舊流程（pm-core），導致派進個人 Claude 雲端時連續 2 次（session_01N2EvWUQyCHVrmoGtkT9RkE 與 session_01N2EvWVcKawB2Fg1hvLHSdn）被舊掛鉤硬擋無法推檔，也無法與新版共用四關引擎保持跨專案一致。",
+  "p1_success": {
+    "primary_metric": "個人 Claude 雲端遭舊本機防呆鎖攔截寫檔次數由 2 次（100% 失敗）降為 0 次，專案流程把關工作流由 3 套（pm-gate、pm-handoff-gate、skill-flow-check）統一為 1 套（gates.yml），且產品程式碼（src/ 與 db/）變動數為 0 檔。",
+    "counter_metrics": [
+      "既有的 ci-deploy（check、image）與 design-doc.guard.test.ts 維持 100% 通過，0 迴歸",
+      "剩餘 scripts 與 ci 單元測試（node --test 988+ 案例與 pg-test.test.sh / scratch-data.test.sh）100% 通過，0 失敗"
+    ],
+    "stop_loss_line": "若 ci-deploy、根目錄登記檢查（plan.test.mjs）或四關檢查任一項失敗（包含公開 repo 無法呼叫私有四關引擎）且無法於 1 輪修通，立刻停止合併並維持原 dev 主線保護不動。",
+    "exception_escape_hatch": "此 PR 不改動任何產品程式碼或資料庫；若公開 repo 呼叫私有引擎失敗，可即時依 CEO 指示開放引擎可見度或調整引用方式；若有未預期衝突，可直接 git revert 本單一合併提交並恢復原分支保護。",
+    "error_and_edge_handling": "四關引擎以 40 碼完整 SHA 鎖定；project-gate.json 以 knowledge_dir: null 原地直綁根目錄 DESIGN.md、GLOSSARY.md 與 docs/agents/ui.md，不複製多份造成漂移；保留 scripts/hooks/shell-text.mjs 供 guard-process-list.mjs 續用。",
+    "verification_timing": "本 PR 合併至 dev 前於 GitHub Actions 實際跑完四關檢查、check 與 image 全數綠燈，合併後立刻以 #1699 派個人 Claude 雲端實作驗證零攔截。",
+    "if_p_then_q": "若拆除舊本機防呆鎖與舊流程並換上新版共用四關引擎且保留全部產品與設計系統測試，則後續所有租屋專案需求都能經雙軌守門員派進個人 Claude 雲端順跑，並與其他個人專案保持一致的把關體驗。",
+    "out_of_scope": [
+      "不修改任何 src/ 產品功能程式碼、資料庫遷移或前後台畫面",
+      "不實作 #1699 功能本身（於本切換 PR 合併後立刻交由個人 Claude 雲端執行）"
+    ],
+    "stakeholder_win_win": "CEO 獲得跨專案一致的四關白話流程與零本機負載雲端執行；工程與 AI 代理不再被舊本機掛鉤誤擋，同時產品測試、設計系統守門測試與建置檢查完整保留。"
+  },
+  "p2_direction": {
+    "restated_problem": "在不動任何租屋產品程式碼與品質測試的前提下，將 rent-poc 流程層完整切換為 champagne5722/four-gates-engine（5b9c136f）並原地綁定設計系統與領域正本，拆除阻擋個人 Claude 雲端的舊本機防呆鎖，關閉舊 PR #1702，並於四關檢查實際跑通後更新 dev 主線保護。",
+    "conversation_alignment_confirmed": true,
+    "unasked_assumptions_treated_as_decided": []
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": true,
+      "hurts_core_or_irreversible_schema": false,
+      "owner": "bot",
+      "reviewer_model": "claude-opus-5-6"
+    },
+    "routine_usability": {
+      "assessed": true,
+      "owner": "bot",
+      "reviewer_model": "claude-opus-5-6"
+    },
+    "new_flow_usability": {
+      "touched": false,
+      "owner": "ceo"
+    },
+    "business_value": {
+      "touched": true,
+      "owner": "ceo"
+    },
+    "business_viability_irreversible": {
+      "touched": false,
+      "owner": "ceo"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [
+        "business_value"
+      ],
+      "decision_quote": "目標就是讓 rent 都可以接上這次做的共用流程（並於選擇卡點選：方案 A 授權拆掉舊本機鎖、換上今天的新共用四關並更新主線保護，以及順手關掉舊 PR #1702）",
+      "approved_date": "2026-12-27"
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "gemini-3.5-pro",
+    "reviewer_model": "claude-opus-5-6",
+    "four_roles": {
+      "frontline_opponent": "被刪除的 skill-flow 內含本機掛鉤（artifact-gate、protected-gate、checkpoint-gate、shadcn-guard、skill-approval），退役後這類開發習慣改由四關引擎第 2 關必引知識（DESIGN.md、docs/agents/ui.md、GLOSSARY.md）與第 3 關跨模型盲審把關，產品面的設計系統測試（design-doc.guard.test.ts、reui-tokens.guard.test.ts 等）與 ci-deploy 完全保留。註：new_flow_usability=false 僅指不改動租屋產品終端使用者流程，CEO/AI 流程切換已歸 business_value 並取得 CEO 核准。",
+      "extreme_edge_tester": "最大技術未知在於 rent-poc 為公開 repo、four-gates-engine 為私有 repo（雖 access_level=user），GitHub Actions 實際執行時公開 repo 可能無法呼叫私有共用 workflow，必須在開啟 PR 時實測驗證，不可假設必過。",
+      "system_reality_checker": "已查證 dev 主線保護目前必過 5 項（check、image 與 3 項 skill-flow-*），且 scripts/hooks/guard-process-list.mjs 依賴 shell-text.mjs、scripts/pg-test.test.sh 曾檢查 dispatch-template.md，已一併抽出與更新；plan.test.mjs 要求所有根目錄項目登記於 RULES。",
+      "business_guardrail_auditor": "拆除舊本機鎖時絕對不能順手關掉 check、image 或 design-doc.guard.test.ts 等保護產品品質與設計系統一致性的測試；同時將 db/、AGENTS.md、.claude/、scripts/ci/ 納入 major_only_paths。"
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "公開 repo（champagne5722/rent-poc）透過 gates.yml 呼叫私有 repo（champagne5722/four-gates-engine）的共用 workflow 時，GitHub Actions 可能拒絕公開 repo 存取私有 workflow。",
+        "consequence_if_ignored": "四關檢查在 PR 上根本無法啟動或直接報錯，導致新流程無法生效、主線保護無法切換。",
+        "options_ab_and_recommendation": "選項 A（建議）：立刻推送本 PR 到 GitHub 實測 gates.yml 能否啟動與執行；若 GitHub 明確拒絕公開呼叫私有，立即回報 CEO 決定將引擎改為公開或將 rent-poc 改為私有。選項 B：不實測就直接改保護規則（不可行）。"
+      },
+      {
+        "concrete_case": "更新 GitHub dev 分支保護時，若提前猜測四關檢查的 check-run 名稱而非讀取實際 PR 回報名稱，會導致必要檢查永遠卡在等待中。",
+        "consequence_if_ignored": "dev 分支會卡在等待不存在的檢查名稱而無法合併任何 PR。",
+        "options_ab_and_recommendation": "選項 A（建議）：先推 PR 讓 GitHub Actions 實際跑完並讀取真實 check-run 名稱後，再精準更新分支保護並合併；選項 B：先改保護再推 PR。採選項 A。"
+      },
+      {
+        "concrete_case": "刪除 scripts/hooks/skill-flow/ 後，既有 scripts/hooks/guard-process-list.mjs 匯入 shell-text.mjs 且 scripts/pg-test.test.sh 檢查 dispatch-template.md，若未清理會造成腳本測試失敗。",
+        "consequence_if_ignored": "npm run test:scripts 紅燈，連帶影響本地與 CI 驗證可信度。",
+        "options_ab_and_recommendation": "選項 A（建議）：將共用的 shell-text.mjs 移至 scripts/hooks/shell-text.mjs、移除 pg-test.test.sh 過期檢查並全數實跑驗證；選項 B：保留整個 skill-flow 資料夾。採選項 A。"
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": "第 1 輪個人 Claude 審查判 FAIL（指出公開叫私有未知、db/ 未進大改動清單、gate2 缺主線保護與 #1702 關閉、AGENTS.md 變更未列等 6 項），已逐項修補，待推 PR 實測 gates.yml 後送第 2 輪複審。"
+  }
+}
