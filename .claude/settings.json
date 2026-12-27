@@ -24,16 +24,6 @@
             "statusMessage": "啟動測試暫存清理"
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ \"$CLAUDE_CODE_REMOTE\" = true ] || exit 0; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[雲端對話提醒] 使用者 2026-12-23 決定：這個專案的所有工作一律在使用者的 Mac 上進行，包含查資料、讀倉庫、對齊需求與整理草稿。現在是雲端對話，請停下，告訴使用者或協調者改派到 Mac。\"}}'",
-            "timeout": 10,
-            "statusMessage": "提醒改在 Mac 上工作"
-          }
-        ]
       }
     ],
     "PreToolUse": [

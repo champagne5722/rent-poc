@@ -1,0 +1,93 @@
+{
+  "change_id": "RENT-1699-01",
+  "spec_summary": "分兩棒。第一棒（本次）：安裝四關引擎、退役 pm-gate 與 pm-handoff-gate、移除舊雲端提醒、交出規格與事前驗屍，不改 src/。第二棒：(1) ownerSubmitState 在步驟是 ready_to_submit、選單已載入、沒選租賃單位、已同意告知時，hint 必須回「請先選租賃單位，才能送出申請。」；選了之後 hint 回 null、按鈕能按。畫面不得另外判斷。說明段落與按鈕的 aria-describedby 沿用現有的 owner-submit-blocked。(2) 新文字必須登記在 src/lib/ui-copy/terms.json，來源指向 owner-steps.ts。(3) 按告知的「同意」或「不同意」時，必須先呼叫 OwnerRequestScreen 既有的 notify.start，清除標題下方的舊提示。(4) claim route 的註解必須改成：業者開自己發出的連結回 404，與無效連結相同；行為不改。驗收：owner-steps.test.ts 涵蓋每一種組合；官方版畫面測試檢查文字與 aria-describedby；專案沒有 DOM 測試環境，清除提示的驗收用既有的 e2e/flows/design-system-owner-request.e2e.ts 走真的操作。",
+  "out_of_scope": [
+    "能不能送出的條件",
+    "API 的行為、狀態碼與回應內容",
+    "其他停用原因的文字",
+    "舊後台申請詳情的版面與元件",
+    "skill-map.json 與 skill-flow-check.yml",
+    "第一棒不改 src/ 的任何檔案"
+  ],
+  "system_impact_table": [
+    {
+      "module": "src/lib/mandate-requests/owner-steps.ts 的 ownerSubmitState",
+      "status": "modify",
+      "conflict_notes": "第二棒改。補一個 hint，disabled 不變。owner-steps.test.ts 有一條把這個缺口寫成 hint 為 null，期望值要一起改。"
+    },
+    {
+      "module": "src/components/mandate-requests/flow/useOwnerRequestFlow.ts",
+      "status": "modify",
+      "conflict_notes": "第二棒改。把選單是否載入完成傳給 ownerSubmitState。新舊兩個畫面共用。"
+    },
+    {
+      "module": "src/components/mandate-requests/official/OwnerRequestScreen.tsx",
+      "status": "modify",
+      "conflict_notes": "第二棒改。把 notify.start 傳給告知區塊的兩種用法。說明段落與 aria-describedby 沿用，不重做。"
+    },
+    {
+      "module": "src/components/mandate-requests/official/PrincipalNoticePanel.tsx",
+      "status": "modify",
+      "conflict_notes": "第二棒改。表態開始時通知父層。按鈕、文字與版面不變。"
+    },
+    {
+      "module": "src/app/api/mandate-requests/link/[code]/claim/route.ts",
+      "status": "modify",
+      "conflict_notes": "第二棒只改註解。資料庫函式排除發出申請的業者組織，實際回 404。"
+    },
+    {
+      "module": "src/lib/ui-copy/terms.json",
+      "status": "modify",
+      "conflict_notes": "第二棒登記一筆新文字。"
+    },
+    {
+      "module": "src/components/mandate-requests/OwnerRequestFlow.tsx（舊後台申請詳情）",
+      "status": "unaffected",
+      "conflict_notes": "檔案不改。它共用 ownerSubmitState，所以同一種情況下也會出現新的原因文字，與屋主申請頁一致。"
+    },
+    {
+      "module": "src/lib/mandate-requests/claim.ts 與資料庫函式 registry.claim_mandate_request",
+      "status": "unaffected",
+      "conflict_notes": "無"
+    },
+    {
+      "module": "DESIGN.md 的官方元件與樣式",
+      "status": "reuse",
+      "conflict_notes": "無。沿用現有的說明文字樣式，不新增元件。"
+    },
+    {
+      "module": ".github/workflows 的 PR 把關",
+      "status": "modify",
+      "conflict_notes": "本棒改。新增 gates.yml，刪除 pm-gate.yml 與 pm-handoff-gate.yml。dev 的 5 項必要檢查不含被刪的兩項。"
+    },
+    {
+      "module": "skill-flow 的檢查程式與 workflow",
+      "status": "reuse",
+      "conflict_notes": "無。維持原樣，與四關檢查並行。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "official-ui-form-states",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d"
+    },
+    {
+      "rule_id": "backoffice-ui-sources-and-owner-request-page",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "fbdd54bf2967a84c53a0aacb537059b5f0b9cc5b820e482f7969a28323481136"
+    },
+    {
+      "rule_id": "domain-terms-owner-property-rental-unit",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
+    "docs/agents/ui.md": "fbdd54bf2967a84c53a0aacb537059b5f0b9cc5b820e482f7969a28323481136",
+    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "不是新模組、新流程或重大決策，僅在既有官方元件屋主申請頁補齊停用按鈕原因、接上清除提示並修正註解，完全沿用既定設計系統與規範。"
+}

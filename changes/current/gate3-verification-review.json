@@ -1,0 +1,78 @@
+{
+  "change_id": "RENT-1699-01",
+  "author_model": "claude-opus-5-6",
+  "reviewer_model": "gemini-3.5-pro",
+  "empirical_evidence": [
+    {
+      "item": "安裝後執行 npm run test:scripts 的 Node 測試部分",
+      "status": "verified",
+      "proof_ref": "Node 24 執行：3763 項，通過 3754、失敗 0、略過 9，與安裝前的 dev 相同"
+    },
+    {
+      "item": "安裝後執行 heavy.test.sh 與 scratch-data.test.sh（test:scripts 的後段）",
+      "status": "verified",
+      "proof_ref": "heavy 通過 68、失敗 0；scratch-data 通過 10、失敗 0"
+    },
+    {
+      "item": "安裝後執行 pg-test.test.sh（test:scripts 的最後一段）",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "雲端機器上通過 79、失敗 1，失敗的是「kill -9：死掉的使用者不擋住最後一個的刪除」。沒有任何改動的 dev 在同一台機器也失敗同一項，所以 npm run test:scripts 整體結束碼是 1。以 PR 的 skill-flow-tests 結果為準"
+    },
+    {
+      "item": "現況缺口重現：列舉 ownerSubmitState 的 84 種輸入組合",
+      "status": "verified",
+      "proof_ref": "77 種停用。待屋主確認的五個步驟裡，停用而沒有原因的只有 1 種：ready_to_submit、選 0 個、告知 agreed。其餘沒有原因的組合屬於已送出或連結失效，那時不顯示這顆按鈕"
+    },
+    {
+      "item": "屋主申請頁既有測試（owner-steps、OwnerRequestScreen、owner-request-screens）",
+      "status": "verified",
+      "proof_ref": "npm test 指定三個測試檔，全部通過；本棒沒有改 src/"
+    },
+    {
+      "item": "業者開自己的連結的實際回應",
+      "status": "verified",
+      "proof_ref": "讀 db/migrations/0090_proxy_requests.sql 的 practice_org_id 條件，以及 mandate-requests-owner.route.test.ts「發出申請的業者不能綁定自己的申請」的 404 斷言；本棒沒有執行需要資料庫的這個測試"
+    }
+  ],
+  "senior_pm_perspective": "同一時間可能有兩個原因：沒同意告知，也沒選租賃單位。一次只寫一個時，屋主同意後會看到下一個原因，要確認他不會覺得「剛做完又被擋」。抽查時請特別走這個順序：先同意、後選單位。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": "尚未實作完成，待第二棒實作完成後由獨立 Gemini 執行第二段盲審"
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "專案改接今天新做的共用流程",
+      "delivered_evidence": "project-gate.json、gates.yml、錯誤歷史與六份範本已安裝；pm-gate 與 pm-handoff-gate 已刪除",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "取消舊的雲端禁令，改在個人 Claude 雲端執行",
+      "delivered_evidence": ".claude/settings.json 已移除雲端提醒。AGENTS.md 的「雲端對話」已擬好新文字，提交時被本機的受保護檔案檢查擋下（負責的 skill 在雲端沒有安裝），等 CEO 放行後補提交",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "沒選租賃單位時，「送出申請」旁邊寫出原因，讀屏讀得到",
+      "delivered_evidence": "本棒只完成規格與事前驗屍，實作排在第二棒",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "按「同意」或「不同意」時清除先前的失敗提示",
+      "delivered_evidence": "本棒只完成規格與事前驗屍，實作排在第二棒",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "綁定連結的 API 註解改成與行為一致",
+      "delivered_evidence": "已查證實際回 404，註解修改排在第二棒",
+      "status": "honestly_limited"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": 2,
+    "design_items_mapped_to_goal_ratio": null
+  }
+}

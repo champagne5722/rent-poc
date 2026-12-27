@@ -1,0 +1,93 @@
+{
+  "change_id": "RENT-1699-01",
+  "business_problem": "屋主走到送出委託申請的最後一步，物件已成立、也同意了告知，但還沒選租賃單位時，「送出申請」停用而畫面沒有寫原因，只看到「已選 0 個租賃單位」。屋主不知道下一步要做什麼，申請可能停在最後一步。",
+  "p1_success": {
+    "primary_metric": "屋主申請頁四種送出停用情境之原因提示與讀屏關聯覆蓋率由 75%（3/4）提升至 100%（4/4），且 2 分鐘原型抽查抓漏數為 0 件。四種情境：還沒交謄本、平台核對中或沒通過、還沒同意告知、沒選租賃單位；目前缺的是最後一種。",
+    "counter_metrics": [
+      "其他停用原因的文字改動 0 處",
+      "「送出申請」能不能按的條件改動 0 處：ownerSubmitState 的 84 種輸入組合，disabled 的值前後相同（目前 77 種停用、7 種可按）",
+      "綁定申請連結 API 的狀態碼與回應內容改動 0 處",
+      "dev 分支的 5 項必要檢查失敗 0 項"
+    ],
+    "stop_loss_line": "實作後只要有 1 種既有停用情境的文字或 disabled 值改變，或 dev 的必要檢查有 1 項因這次改動失敗，就停止合併並退回該次提交。",
+    "exception_escape_hatch": "產品改動與四關引擎的安裝分開提交。產品改動出問題時，單獨還原第二棒的提交；引擎誤擋時，還原 gates.yml，dev 既有的 5 項必要檢查仍然有效。",
+    "error_and_edge_handling": "選單還在載入時不顯示「請先選租賃單位」，避免已預選的屋主看到錯的提示；還沒同意告知又沒選時，維持先顯示告知的原因，同意後再顯示選租賃單位的原因；告知表態失敗時，錯誤仍顯示在告知按鈕旁邊，只清除標題下方的舊提示。",
+    "verification_timing": "第一段：實作前由另一家模型審查規格與事前驗屍，並由 CEO 做 2 分鐘原型抽查。第二段：實作完成、線上檢查跑完後，由另一家模型只看需求與成品做盲審。",
+    "if_p_then_q": "如果停用的按鈕旁邊寫出要先選租賃單位，而且讀屏讀得到，屋主就能自己完成最後一步，不必猜測或詢問業者。",
+    "out_of_scope": [
+      "能不能送出的條件",
+      "API 的行為、狀態碼與回應內容",
+      "其他停用原因的文字",
+      "舊後台申請詳情的版面與元件"
+    ],
+    "stakeholder_win_win": "屋主知道下一步要做什麼；業者少收到「為什麼不能按」的詢問；維護的人只要看同一個純函式就知道全部的停用原因。"
+  },
+  "p2_direction": {
+    "restated_problem": "不是按鈕壞了，也不是條件要放寬，而是四種停用情境中有一種漏寫原因。做法是讓判斷能不能送出的同一個純函式補上這個原因，並修正同一頁兩處說明與行為的出入。",
+    "conversation_alignment_confirmed": true,
+    "unasked_assumptions_treated_as_decided": []
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": true,
+      "hurts_core_or_irreversible_schema": false,
+      "owner": "bot",
+      "reviewer_model": "gemini-3.5-pro"
+    },
+    "routine_usability": {
+      "assessed": true,
+      "owner": "bot",
+      "reviewer_model": "gemini-3.5-pro"
+    },
+    "new_flow_usability": {
+      "touched": false,
+      "owner": "ceo"
+    },
+    "business_value": {
+      "touched": true,
+      "owner": "ceo"
+    },
+    "business_viability_irreversible": {
+      "touched": false,
+      "owner": "ceo"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [
+        "business_value"
+      ],
+      "decision_quote": "統一用今天新做的就好；都可以，依照你建議；簡單來說，就是讓專案接到你新做的共用流程",
+      "approved_date": "2026-12-27"
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "claude-opus-5-6",
+    "reviewer_model": "gemini-3.5-pro",
+    "four_roles": {
+      "frontline_opponent": "屋主會說：步驟條已經寫了「選租賃單位，再送出申請。」，我還是沒看到，因為它在頁面上方，按鈕在最下方。所以原因必須寫在按鈕旁邊，只靠步驟條不夠。",
+      "extreme_edge_tester": "申請已預選租賃單位時，選單還沒載入完，useOwnerRequestFlow 會先把已選數量算成 0。告知若先讀到「已同意」，直接補字會閃出「請先選租賃單位」，載入後又消失。選單讀取失敗時 fetchUnitOptions 回 null，畫面會一直停在載入中，這時提示也不得出現。",
+      "system_reality_checker": "查證結果：ownerSubmitState 在 ready_to_submit、選 0 個、告知 agreed 時回 disabled 為 true、hint 為 null。OwnerRequestScreen 只有在 hint 有值時才輸出說明段落與 aria-describedby，所以補上 hint 就同時補上讀屏關聯。這個函式也供舊的後台申請詳情（OwnerRequestFlow）使用，新文字會同時出現在那裡。claim 的資料庫函式排除發出申請的業者組織，結果是 unavailable，API 回 404；route 的註解寫 403 是錯的，既有測試驗證的是 404。",
+      "business_guardrail_auditor": "原因若放寬成「可以先送出再補」，會改變送出條件，超出這張票。這次只補說明；伺服器的送出檢查、個資告知的同意要求與業者看不到屋主進度的限制都不動。"
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "屋主重新整理頁面，申請已預選 1 個租賃單位而且先前已同意告知，告知比選單先載入完成，畫面短暫出現「請先選租賃單位」。",
+        "consequence_if_ignored": "屋主明明已經選好，卻看到相反的提示，讀屏也可能念出錯的原因。",
+        "options_ab_and_recommendation": "A：把選單是否載入完成傳進 ownerSubmitState，載入中不給這個原因。B：接受短暫閃現。建議 A，判斷仍留在同一個純函式，disabled 的值不變。"
+      },
+      {
+        "concrete_case": "屋主送出謄本時平台剛好已核對通過，標題下方出現失敗提示，頁面同時走到送出步驟；屋主按告知的「同意」後，舊的失敗提示還留在上方。",
+        "consequence_if_ignored": "屋主看到「已同意」和舊的失敗提示同時存在，會以為同意沒有成功。",
+        "options_ab_and_recommendation": "A：官方版 PrincipalNoticePanel 加 onStart，表態開始時呼叫，由 OwnerRequestScreen 傳入既有的 notify.start。B：改共用的 usePrincipalNotice，舊後台一起改。建議 A，影響範圍只有官方版畫面，送出前與補同意兩種用法都接上。"
+      },
+      {
+        "concrete_case": "第二棒的工人把新原因寫進 submitBlockedText 的 ready_to_submit，而不是寫在 ownerSubmitState，既有測試要求那裡回 null。",
+        "consequence_if_ignored": "submitBlockedText 也供工作台提示使用，改它會動到這張票以外的用法，也會讓既有測試失敗。",
+        "options_ab_and_recommendation": "A：在 ownerSubmitState 補原因，submitBlockedText 不動。B：改 submitBlockedText 並改它的測試。建議 A。既有測試只有「沒選租賃單位、已同意告知」那一條的 hint 期望值要從 null 改成新文字，那一條正是這次要補的缺口。"
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": "尚由另一家模型（Gemini）執行實作前第一段審查，未審前維持 false"
+  }
+}

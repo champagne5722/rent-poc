@@ -1,0 +1,6 @@
+{
+  "change_id": "RENT-1699-01",
+  "title": "接入四關引擎並試跑 #1699：屋主申請頁沒選租賃單位時補停用原因",
+  "mode": "major",
+  "handoff_issue": 1699
+}
