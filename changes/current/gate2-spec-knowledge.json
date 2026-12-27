@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1701-CUTOVER",
-  "spec_summary": "將 rent-poc 接入新版共用四關引擎（champagne5722/four-gates-engine @ 5b9c136f24847f678c7b869939410471dc7a5d0a）：新增 project-gate.json（knowledge_dir: null，must_cite 原地鎖定 DESIGN.md、docs/agents/ui.md、GLOSSARY.md，major_only_paths 保護設計系統、AGENTS.md、.claude/、src/、db/、scripts/ci/、.github/ 等）、.github/workflows/gates.yml（對象 dev）、changes/templates/ 與 changes/error-history.json；退役舊 pm-gate.yml、pm-handoff-gate.yml、skill-flow-check.yml、project.yaml、scripts/hooks/skill-flow/（抽出共用 shell-text.mjs 至 scripts/hooks/shell-text.mjs）與 .claude/settings.json 舊本機鎖及雲端禁令；更新 AGENTS.md（對齊 four-gates-engine、ceo-workflow-playbook、30 萬內文換棒與個人雲端預設）；同步更新 package.json、scripts/ci/plan.mjs（暫留已刪檔名規則使本 PR 刪除動作正確歸類為 HARNESS）、scripts/ci/verify-scope.test.mjs 與 scripts/pg-test.test.sh；已依 CEO 授權關閉舊 PR #1702，並於本 PR 的四關檢查、check、image 全數實測綠燈後更新 dev 主線保護規則（以真實四關 check 名稱取代舊 3 項 skill-flow-*，保留 check 與 image）。",
+  "spec_summary": "將 rent-poc 接入新版共用四關引擎（champagne5722/four-gates-engine @ 5b9c136f24847f678c7b869939410471dc7a5d0a，已掃描乾淨並依 CEO 拍板改為 PUBLIC）：新增 project-gate.json（knowledge_dir: null，must_cite 原地鎖定 DESIGN.md、docs/agents/ui.md、GLOSSARY.md，major_only_paths 保護設計系統、AGENTS.md、.claude/、src/、db/、scripts/ci/、.github/ 等）、.github/workflows/gates.yml（對象 dev）、changes/templates/、changes/error-history.json（依四關引擎規範起始為空，本次錯誤於 PR 合併後始寫入歷史以避免重複計數）與 scripts/ci/four-gates-hygiene.test.mjs（守住必讀檔存在、核心保護、行程金鑰防護鏈路、無執行期殘留與 gate3 證據一致性）；退役舊 pm-gate.yml、pm-handoff-gate.yml、skill-flow-check.yml、project.yaml、scripts/hooks/skill-flow/（抽出共用 shell-text.mjs 與行程金鑰防護測試 process-list-1646.test.mjs 至 scripts/hooks/）與 .claude/settings.json 舊本機鎖及雲端禁令；清理 AGENTS.md 舊 skill-flow 連結並更新為四關引擎、ceo-workflow-playbook、30 萬內文換棒與雲端實作說明；同步更新 package.json、scripts/ci/plan.mjs（登記 project-gate.json、changes/、gates.yml，並暫留舊正則；註：刪除 pm-handoff-gate.yml 歸類為 CODE 會安全觸發完整 ci-deploy）、scripts/ci/verify-scope.test.mjs 與 scripts/pg-test.test.sh；已依 CEO 授權關閉舊 PR #1702，並於本 PR 的 gates / four-gates、check、image 全數實測綠燈後更新 dev 主線保護規則（以 gates / four-gates 取代舊 3 項 skill-flow-*，保留 check 與 image）。",
   "out_of_scope": [
     "不修改任何 src/ 產品功能程式碼、API、資料庫或前後台畫面",
     "不修改 DESIGN.md、docs/agents/ui.md、GLOSSARY.md 原文內容",
@@ -8,34 +8,34 @@
   ],
   "system_impact_table": [
     {
-      "module": "project-gate.json 與 changes/（含 templates/ 與 error-history.json）",
+      "module": "project-gate.json、changes/ 與 scripts/ci/four-gates-hygiene.test.mjs",
       "status": "modify",
-      "conflict_notes": "新增四關專案設定、空白範本與錯誤歷史；已同步登記於 scripts/ci/plan.mjs 並通過 plan.test.mjs（135/135）。"
+      "conflict_notes": "新增四關專案設定、空白範本、錯誤歷史與自動衛生防護測試；已同步登記於 scripts/ci/plan.mjs 並通過整組 node 測試。"
     },
     {
       "module": ".github/workflows/gates.yml（取代 pm-gate、pm-handoff-gate、skill-flow-check）",
       "status": "modify",
-      "conflict_notes": "退役舊三套流程檔改由統一四關引擎接管；既有 ci-deploy.yml 保留不動；須於推送 PR 後實測公開 repo 呼叫私有引擎是否可執行。"
+      "conflict_notes": "退役舊三套流程檔改由統一四關引擎接管（註：刪除 pm-handoff-gate.yml 在 plan.mjs 歸類為 CODE，會保守觸發完整 ci-deploy，無安全風險）；既有 ci-deploy.yml 保留不動；引擎已改 PUBLIC，run 52107870235 已實測啟動並確認 job 名稱為 gates / four-gates。"
     },
     {
       "module": "GitHub dev 分支保護與舊 PR #1702",
       "status": "modify",
-      "conflict_notes": "PR #1702 已於 2026-12-27 依 CEO 拍板關閉；dev 分支保護將於本 PR 的 gates.yml、check、image 全數跑出綠燈後，以真實四關 check 名稱取代舊 3 項 skill-flow-*，保留 check 與 image。"
+      "conflict_notes": "PR #1702 已於 2026-12-27 依 CEO 拍板關閉；dev 分支保護將於本 PR 的 gates / four-gates、check、image 全數跑出綠燈後，以 gates / four-gates 取代舊 3 項 skill-flow-*，保留 check 與 image。"
     },
     {
-      "module": ".claude/settings.json、scripts/hooks/skill-flow/ 與 scripts/hooks/shell-text.mjs",
+      "module": ".claude/settings.json、scripts/hooks/skill-flow/ 與 scripts/hooks/{shell-text.mjs,process-list-1646.test.mjs}",
       "status": "modify",
-      "conflict_notes": "移除阻擋個人 Claude 雲端寫檔的舊本機鎖與雲端禁令（artifact-gate、protected-gate、checkpoint-gate、shadcn-guard、skill-approval），抽出 shell-text.mjs 給 guard-process-list.mjs 續用，保留記憶體排程與暫存清理。"
+      "conflict_notes": "移除阻擋個人 Claude 雲端寫檔的舊本機鎖與雲端禁令，保留記憶體排程、暫存清理、shell-text.mjs 與行程金鑰防護鏈路（settings.json -> guard-heavy.sh -> guard-heavy.mjs -> guard-process-list.mjs）及 123 項安全測試。"
     },
     {
       "module": "package.json、scripts/ci/plan.mjs、scripts/ci/verify-scope.test.mjs、scripts/pg-test.test.sh",
       "status": "modify",
-      "conflict_notes": "移除已刪 skill-flow 測試 glob 與過期 dispatch-template.md 檢查；plan.mjs 登記 project-gate.json、changes/、gates.yml，並暫留舊檔名正則使本次刪除正確歸類為 HARNESS。"
+      "conflict_notes": "移除已刪 skill-flow 測試 glob 與過期 dispatch-template.md 檢查；plan.mjs 登記 project-gate.json、changes/、gates.yml。"
     },
     {
       "module": "AGENTS.md",
       "status": "modify",
-      "conflict_notes": "規則來源表改指 four-gates-engine 與 ceo-workflow-playbook，雲端段落改為四關引擎、30 萬內文換棒與個人雲端預設。"
+      "conflict_notes": "移除已刪 skill-flow 對照表與連結，規則來源表改指 four-gates-engine 與 ceo-workflow-playbook，雲端段落改為四關引擎、30 萬內文換棒與個人雲端可派說明。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md、src/、db/",
@@ -66,5 +66,5 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "不是新模組、新流程或重大決策，而是把已於獨立沙盒（champagne5722/four-gates-sandbox）驗證完成的新版共用四關引擎（5b9c136f）接入既有專案並移除舊流程衝突檔。"
+  "skip_reason": "沒有新增產品新模組或使用者新流程（本次為導入已在獨立沙盒驗證完成之既有共用四關引擎與公開引擎權限，不涉及同業租屋產品功能競品比較），故免做外部標竿。"
 }

@@ -4,73 +4,94 @@
   "reviewer_model": "claude-opus-5-6",
   "empirical_evidence": [
     {
-      "item": "PR #1703 完整 ci-deploy（static、slop、usability、image、12/12 test 分片與 check）全數綠燈",
+      "item": "commit 9a74763c 完整 ci-deploy（plan、static、slop、usability、image、12/12 test 分片與 check）全數綠燈",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52105890529"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52105890529（conclusion=success）"
     },
     {
-      "item": "scripts/ci/plan.test.mjs 與 scripts/ci/verify-scope.test.mjs（135/135）與 scripts/hooks/guard-heavy.test.mjs（69/69）全數通過",
-      "status": "verified",
-      "proof_ref": "本機實跑 node --test 通過，零殘留非測試檔 skill-flow 引用"
+      "item": "後續新增 scripts/hooks/process-list-1646.test.mjs 與交件檔更新後之最新提交尚未跑完雲端 ci-deploy，將於本輪盲審通過推送後取得最終全綠紀錄",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "commit 0542cabc 對應之 run 52107869642 仍在進行中，且本輪尚待提交救回之 process-list-1646.test.mjs 與交件檔"
     },
     {
-      "item": "四關引擎 champagne5722/four-gates-engine 已通過全歷史外洩掃描（乾淨）並依 CEO 2026-12-27 拍板改為公開（PUBLIC）",
+      "item": "公開後四關引擎 gates.yml 於 PR #1703 實跑 106/110 通過（改動分級、#1701 7 欄接力卡、第 2 關三份知識指紋與第 4 關全過），job 名稱確認為 gates / four-gates",
       "status": "verified",
-      "proof_ref": "scan_leaks.py --check-git-log 輸出「外洩掃描：乾淨」；gh repo view 確認 visibility=PUBLIC"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52107870235"
     },
     {
-      "item": "舊 PR #1702 已依 CEO 2026-12-27 拍板關閉",
+      "item": "整組 node 腳本測試 1062 筆中 1057 通過、0 失敗、5 略過（含 plan.test.mjs、verify-scope.test.mjs、guard-heavy.test.mjs）；救回的行程金鑰防護測試 scripts/hooks/process-list-1646.test.mjs 123/123 通過、0 失敗",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/pull/1702（state=CLOSED）"
+      "proof_ref": "本機實跑 node --test 結束碼皆為 0（5 筆略過為既有環境條件略過，0 筆失敗）"
+    },
+    {
+      "item": "shell 測試（scripts/pg-test.test.sh、scripts/scratch-data.test.sh、scripts/heavy.test.sh）受限本機 macOS 內建 /bin/bash 3.2 對中文變數邊界（$passed，）之語法限制，未於本機完整收尾",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "本機僅有 /bin/bash 3.2；pg-test.test.sh 僅移除已退役 dispatch-template.md 一行檢查，待 Linux 環境（GitHub Actions）驗證"
+    },
+    {
+      "item": "殘留引用掃描（scripts/、.github/、package.json）：原始輸出共 4 行（plan.mjs:47 暫留正則說明註解 1 行；verify-scope.test.mjs:241、256 與 plan.test.mjs:164 路徑測試字串 3 行）；scripts/hooks/skill-flow/ 共刪除 218 檔，另有 2 檔搬回 scripts/hooks/（shell-text.mjs、process-list-1646.test.mjs）",
+      "status": "verified",
+      "proof_ref": "grep -rn 與 git diff --name-status origin/dev 原始輸出"
+    },
+    {
+      "item": "四關引擎 champagne5722/four-gates-engine 已通過全歷史外洩掃描（乾淨）並依 CEO 2026-12-27 拍板改為公開（PUBLIC）；舊 PR #1702 已關閉",
+      "status": "verified",
+      "proof_ref": "scan_leaks.py --check-git-log 輸出「外洩掃描：乾淨」；gh repo view 確認 visibility=PUBLIC；https://github.com/champagne5722/rent-poc/pull/1702 state=CLOSED"
     }
   ],
-  "senior_pm_perspective": "既有專案導入新共用流程最大的坑不是新引擎本身，而是與舊本機掛鉤打架及公開／私有倉庫權限邊界；這次靠跨模型盲審提前點出公開叫私有問題與資料庫目錄大改動保護，並保留全部產品測試與設計系統守門測試，後續雲端迭代才不會反覆在工具層耗損時間。",
+  "senior_pm_perspective": "既有專案導入新共用流程最大的坑不是新引擎本身，而是與舊本機掛鉤打架、公開／私有倉庫權限邊界、以及退役舊目錄時誤刪混在裡面的安全測試；三輪嚴格個人 Claude 盲審實際救回了 123 筆行程金鑰防護測試並逼出每一條誠實邊界，驗證跨模型盲審確有實質防呆價值。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
     "drift_findings": [
       {
         "type": "missing",
-        "description": "第 1 輪盲審指出公開 repo 呼叫私有四關引擎可能無法執行，須實測確認兩邊公開狀態",
+        "description": "第 1 輪條件 1：確認公開狀態並實跑 gates.yml",
         "resolution_status": "resolved",
-        "resolution_note": "實測 run 52105890684 證實 GitHub 擋下公開叫私有；已掃描引擎無外洩並經 CEO 拍板將 four-gates-engine 改為 PUBLIC，本提交實測 gates.yml 運作"
-      },
-      {
-        "type": "mismatch",
-        "description": "第 1 輪盲審指出 major_only_paths 漏列 db/（以及 AGENTS.md、.claude/、scripts/ci/）",
-        "resolution_status": "resolved",
-        "resolution_note": "已於 project-gate.json 補入 db/、AGENTS.md、.claude/、scripts/ci/"
+        "resolution_note": "引擎掃描乾淨並經 CEO 核准改為 PUBLIC，run 52107870235 已實跑通過 106/110"
       },
       {
         "type": "missing",
-        "description": "第 1 輪盲審指出 gate2 漏列更新主線保護、關閉 #1702 與 AGENTS.md 變更說明，且第 1 輪未附完整新增檔與 CI 執行結果",
+        "description": "第 1 輪條件 2 與第 2 輪偏離 2：附未截短異動清單與完整新增檔",
         "resolution_status": "resolved",
-        "resolution_note": "已補齊 gate2 說明與影響表，並附上 PR #1702 關閉證據與 ci-deploy run 52105890529 全綠紀錄"
+        "resolution_note": "已附未過濾 git diff --name-status 完整清點與所有新增檔內容"
+      },
+      {
+        "type": "missing",
+        "description": "第 1 輪條件 3、4 與第 2 輪偏離 3、4：補齊 gate1 不可逆風險與 CEO 核准原話、gate2 主線保護與 #1702 關閉、handoff_issue #1701、gate4 錯誤登記",
+        "resolution_status": "resolved",
+        "resolution_note": "已全數更新 gate1、gate2、change-meta.json 與 gate4（PE-RENT-001/002，upgraded_to_check=false）"
+      },
+      {
+        "type": "mismatch",
+        "description": "第 2、3 輪偏離：修正殘留掃描敘述、拆出未完成 CI 與 macOS bash 3.2 限制、停損線釐清、不借用 #1699 原型抽查紀錄並救回誤刪的 process-list-1646.test.mjs",
+        "resolution_status": "resolved",
+        "resolution_note": "已搬回 scripts/hooks/process-list-1646.test.mjs（123/123 通過）、改附原始 grep 輸出、拆出執行中 CI 與 shell 限制、本流程切換 PR 之 ceo_spot_check_status 誠實改回 pending / null"
       }
     ],
     "raw_verdict": "PENDING",
-    "raw_report_excerpt": "第 1 輪個人 Claude 盲審判 FAIL；已補齊所有缺項與實測證據，待 gates.yml 實跑後送個人 Claude 第 2 輪複審。"
+    "raw_report_excerpt": "第 3 輪個人 Claude 盲審指出 5 項擋關偏離並救回 process-list-1646.test.mjs；已逐項修畢並送第 4 輪嚴格隔離盲審。"
   },
   "reconciliation_table": [
     {
       "ceo_requirement": "統一接入新版共用四關引擎（5b9c136f）並把設計系統檔綁進必讀清單",
-      "delivered_evidence": "新增 project-gate.json（must_cite 含 DESIGN.md、docs/agents/ui.md、GLOSSARY.md；major_only_paths 含 src/ 與 db/）與 .github/workflows/gates.yml（雙處釘死 5b9c136f24847f678c7b869939410471dc7a5d0a）",
+      "delivered_evidence": "新增 project-gate.json（must_cite 含 DESIGN.md、docs/agents/ui.md、GLOSSARY.md；major_only_paths 含 src/ 與 db/）與 .github/workflows/gates.yml（雙處釘死 5b9c136f24847f678c7b869939410471dc7a5d0a），run 52107870235 實跑驗證通過 106/110",
       "status": "pass"
     },
     {
-      "ceo_requirement": "拆除阻擋個人 Claude 雲端的舊防呆鎖、關閉舊 PR #1702 並保留產品測試",
-      "delivered_evidence": "PR #1702 已關閉；移除 .claude/settings.json 舊本機鎖與雲端禁令及舊 pm-gate/pm-handoff-gate/skill-flow-check；ci-deploy run 52105890529 全數通過（0 產品程式碼改動）",
+      "ceo_requirement": "拆除阻擋個人 Claude 雲端的舊防呆鎖、關閉舊 PR #1702 並保留產品與安全測試",
+      "delivered_evidence": "PR #1702 已關閉；刪除 scripts/hooks/skill-flow/ 218 檔（保留搬移 shell-text.mjs 與 123 筆安全測試 process-list-1646.test.mjs）；ci-deploy run 52105890529 全綠、node 測試 1062 筆中 1057 通過／5 略過／0 失敗＋安全測試 123/123 通過（0 產品程式碼改動）",
       "status": "pass"
     },
     {
       "ceo_requirement": "把四關引擎改為公開以解除 GitHub 公開專案呼叫私有流程限制",
-      "delivered_evidence": "scan_leaks.py 全歷史掃描乾淨，champagne5722/four-gates-engine 已改為 PUBLIC",
+      "delivered_evidence": "scan_leaks.py 全歷史掃描乾淨，經 CEO 2026-12-27 拍板將 champagne5722/four-gates-engine 改為 PUBLIC，已於 gate1 歸類為 business_viability_irreversible 並記錄選項文字",
       "status": "pass"
     }
   ],
   "indirect_design_metrics": {
-    "ceo_spot_check_status": "completed",
-    "ceo_spot_check_bugs_found": 0,
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 5,
     "design_items_mapped_to_goal_ratio": 1.0
   }
