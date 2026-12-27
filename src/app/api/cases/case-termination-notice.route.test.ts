@@ -8,7 +8,7 @@ import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { DATA_DIR } from '@/lib/db';
 import { runScanTimers } from '@/lib/jobs/scan-timers';
-import { createTimerRegistry } from '@/lib/jobs/timers/registry';
+import { createTimerRegistry, type TimerFire } from '@/lib/jobs/timers/registry';
 import { terminationNoticeAdvanceTimer } from '@/lib/jobs/timers/termination-notice-advance';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
@@ -355,7 +355,7 @@ describe('送達之後的案件', () => {
       const timers = createTimerRegistry();
       timers.register({
         ...terminationNoticeAdvanceTimer,
-        fire: async (tx, fire) => {
+        fire: async (tx: OrgTx, fire: TimerFire) => {
           if (blockBeforeFire) {
             await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '續約案件')`, [renewalId, kit.orgA]);
             await tx.query(`INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, renewalId, caseId]);
