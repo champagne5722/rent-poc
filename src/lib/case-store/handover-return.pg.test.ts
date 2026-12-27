@@ -6,6 +6,7 @@ import { timerRegistry } from '../jobs/timers';
 import { callAs, overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver } from '../pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver, withTx } from '../pg/database';
 import { TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
+import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
 import { grantPropertyToPractice } from './entry-test-kit';
 import { onContractOutcomeForCase } from './contract-subscription';
@@ -36,7 +37,7 @@ describe.skipIf(!adminUrl)('委託接續與換回，和換手同時發生（真�
   afterAll(() => db?.close());
 
   const owner = (): RequestContext => ({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: OWNER_USER, partyId: OWNER, role: 'admin', requestId: 't' });
-  const practice = <T,>(fn: Parameters<typeof withTx<T>>[1]) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+  const practice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
   const handlers = async (caseId: string) => (await custodies(kit, caseId)).map((c) => (c.handler_org_id === kit.orgB ? '屋主' : '業者'));
   const linkedTo = async (caseId: string) =>
     (await practice((tx) => tx.query<{ id: string }>(`SELECT org.case_prerequisite_id(org_id, id, 'managed_under') AS id FROM org.cases WHERE id = $1`, [caseId]))).rows[0].id;

@@ -1,16 +1,46 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "change_id": "RENT-1594-OWNER-TAKES-OVER",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-009",
-      "trigger_condition": "雲端容器預設 Node 22 直接跑 npm run test:scripts，因不認得 --test-global-setup 而沒有跑到任何測試",
-      "root_cause": "跑測試前沒有先確認容器的 Node 版本和指令需要的版本",
+      "id": "PE-RENT-010",
+      "trigger_condition": "第一版只處理授權那一個交易。送簽、紙本簽署等分成幾個交易的 API，後面的交易沒有切到案件的資料所在的組織，屋主重送時失敗",
+      "root_cause": "只看單一交易的授權入口，沒有先列出一個請求會開幾個交易",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/owner-handles-lease.route.test.ts、src/app/api/cases/handled-elsewhere-routes.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-011",
+      "trigger_condition": "第一版讓屋主能用這件案件用過的業者帳戶入帳，和驗收條件「不能沿用業者的帳戶」相反",
+      "root_cause": "照做法留言實作，沒有逐條和議題的驗收條件比對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/handover-concurrency.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-012",
+      "trigger_condition": "新的稽核動作 case.handover 沒有登記，稽核鏈驗證回報 unknown_action",
+      "root_cause": "從資料庫函式直接寫稽核，不經過 TypeScript 的動作清單，型別檢查抓不到",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/handler-tx.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-013",
+      "trigger_condition": "守門測試第一次有 42 支 API 分不出認不認得案件，其中有些是送出的內容不合法，在查案件之前就回 400",
+      "root_cause": "寫測試時對每一支 API 都送空內容，沒有先看哪些會先檢查內容",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/handled-elsewhere-routes.route.test.ts"
     }
   ]
 }

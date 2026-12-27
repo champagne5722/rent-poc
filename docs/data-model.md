@@ -169,6 +169,10 @@
 
 委託結束的換手（0570，ADR-0123）：`registry.hand_over_ended_mandate` 把一件已結束的委託底下的代管租賃案件交給屋主，條件與起日由資料庫判斷；`registry.reconcile_case_handlers` 每日對帳，補交漏掉的，並在同一家業者的新委託開始後換回。接手的組織經 `org.enter_handled_record` 切到案件的資料所在的組織，交易設定 `app.actor_org_id` 記動作的人所屬的組織（`org.acting_org()`）。自己經手、資料放在別的組織的案件，另有 `handler_read` 讀取政策，給清單與總覽用。沒有屋主能接手的案件由 `registry.case_without_successor` 回答。上線時已經無效的委託由 0572 換手一次。
 
+接手的組織用自己的收款帳戶時（0570），`org.bring_handler_account` 把那個帳戶以同一個編號帶一份到案件的資料所在的組織，`registered_by_org_id` 記接手的組織，所以 `org.payment_accounts` 的主鍵是 `(org_id, id)`。名稱與停用狀態每次選用時更新。`org.account_of_case_handler` 判斷帳戶是不是今天的經手方登錄的，入帳與設定預設帳戶都用它。
+
+物件列 `org.properties` 多一條讀取政策 `properties_case_handler_read`（0570）：交易切到接手的案件時，讀得到那一件案件的租賃單位的物件列。業者因為申請而有的物件列在委託結束後照舊看不到。
+
 續約關係 `org.case_renewals` 多一欄 `source_org_id`（0571）：來源案件放在哪個組織。屋主接手後的續約，新案件建在屋主自己的組織，來源案件留在前一手的組織。
 
 經手過、今天不再經手的組織仍持有這個租賃單位時，`registry.unit_case_facts` 只回「有人占用」（狀態固定、迄日空值）。`registry.write_back_on_case_end` 不寫回它的動產（0534）。
