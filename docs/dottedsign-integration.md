@@ -194,7 +194,7 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 | 5. `occasion: read` 在驗證前不顯示文件 | 未測 |
 | 6. 簽署紀錄檔是否含驗證結果 | 未測 |
 
-別名被拒絕時的備案（改用申請人填的真實 email，仍用 `informable: false`）要使用者確認後才啟用。實測發現別名被當成點點簽會員時，回報主控。
+別名被拒絕時的備案（改用申請人填的真實 email，仍用 `informable: false`）要使用者確認後才啟用。實測發現別名被當成點點簽會員時，回報交代工作的人。
 
 ## Mock 模式
 

@@ -217,7 +217,7 @@ while [ $i -lt 24 ]; do
 done
 f=$(free_pct)
 if [ -n "$f" ] && [ "$f" -lt "$FREE_MIN" ]; then
-  echo "heavy.sh：系統空閒記憶體只有 ${f}%，不執行「$label」。回報主控。" >&2
+  echo "heavy.sh：系統空閒記憶體只有 ${f}%，不執行「$label」。把這則訊息回報給交代工作的人。" >&2
   exit 76
 fi
 
@@ -228,7 +228,7 @@ while [ -n "$df_gb" ] && [ "$df_gb" -lt "$DISK_MIN" ] && [ $((i * 2)) -lt "$DISK
   sleep 2; i=$((i + 1)); df_gb=$(disk_free_gb)
 done
 if [ -n "$df_gb" ] && [ "$df_gb" -lt "$DISK_MIN" ]; then
-  echo "heavy.sh：資料磁碟可用只有 ${df_gb} GB（門檻 ${DISK_MIN} GB），不執行「$label」。磁碟滿了系統會強制結束程式。先清掉已合併的 worktree、Docker 建置快取與暫存，或改由 CI 跑。回報主控。" >&2
+  echo "heavy.sh：資料磁碟可用只有 ${df_gb} GB（門檻 ${DISK_MIN} GB），不執行「$label」。磁碟滿了系統會強制結束程式。先清掉已合併的 worktree、Docker 建置快取與暫存，或改由 CI 跑。把這則訊息回報給交代工作的人。" >&2
   exit 77
 fi
 
@@ -261,12 +261,12 @@ while kill -0 "$child" 2>/dev/null; do
   if [ "${HEAVY_NO_MONITOR:-}" != "1" ] && [ $((ticks % (MONITOR_SEC * 4))) -eq 0 ]; then
     mb=$(group_mb); limit=$((c * 1024 + MARGIN_MB))
     if [ "${mb:-0}" -gt "$limit" ]; then
-      echo "heavy.sh：「$label」的行程群組用了 ${mb} MB，超過上限 ${limit} MB（成本 ${c} GB 加餘裕），整組收掉。回報主控，不要重跑。" >&2
+      echo "heavy.sh：「$label」的行程群組用了 ${mb} MB，超過上限 ${limit} MB（成本 ${c} GB 加餘裕），整組收掉。把這則訊息回報給交代工作的人，不要重跑。" >&2
       killed_rc=78; reap_group; break
     fi
     f=$(sys_free_pct)
     if [ -n "$f" ] && [ "$f" -lt "$FREE_KILL" ]; then
-      echo "heavy.sh：系統空閒記憶體只剩 ${f}%（下限 ${FREE_KILL}%），把「$label」整組收掉。回報主控。" >&2
+      echo "heavy.sh：系統空閒記憶體只剩 ${f}%（下限 ${FREE_KILL}%），把「$label」整組收掉。把這則訊息回報給交代工作的人。" >&2
       killed_rc=79; reap_group; break
     fi
   fi
