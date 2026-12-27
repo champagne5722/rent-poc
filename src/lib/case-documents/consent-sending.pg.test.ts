@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
-import type { Draft, Reply } from '@/lib/contracts/abandon-sending-suite';
+import { ABANDONED, type Draft, type Reply } from '@/lib/contracts/abandon-sending-suite';
 import { DATA_DIR } from '@/lib/db';
 import { overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
+import { CONSENT_REFUSED } from './consent-abandon-suite';
 import { ALREADY_SENT, describeConsentSending, SOURCE_CHANGED, useSendingKit } from './consent-sending-suite';
 
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -36,10 +37,21 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
 
   describe('兩個交易真的重疊', () => {
     let pausable: PausableDriver;
+    /** 下一個交易開始之前做事。只執行一次。 */
+    let beforeNextTx: (() => Promise<void>) | null = null;
     const s = useSendingKit(async (): Promise<ConcurrentRouteDb> => {
       const db = await open();
       pausable = pausableDriver(db.driver);
-      installTxDriver(pausable.driver);
+      const { driver } = pausable;
+      installTxDriver({
+        close: () => driver.close(),
+        async acquire() {
+          const run = beforeNextTx;
+          beforeNextTx = null;
+          await run?.();
+          return driver.acquire();
+        },
+      });
       return db;
     });
     const someoneWaits = () => vi.waitFor(async () => expect(await s.db.lockWaiters!()).toBeGreaterThan(0), { timeout: 20_000 });
@@ -69,9 +81,10 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       /**
        * 後到的一方產生 PDF 之後，前一位才開始重送，停在服務商建立任務的期間，所以後到的一方一定被簽署模組擋下。
        * 它查原因時停在符合 `at` 的查詢之後，前一位寫回 `outcome`，再放行。回傳後到的一方的回應。
-       * `at` 是 'blocked' 時，停在它剛撞到前一位的送簽、還沒離開簽署模組的那一刻。`meanwhile` 在前一位寫回之後、放行之前執行。
+       * `at` 是 'blocked' 時，停在它剛撞到前一位的送簽、還沒離開簽署模組的那一刻。
+       * `beforeReading` 在前一位寫回之後、後到的一方開始查原因之前執行，只搭配 'blocked'。
        */
-      async function writeBackDuring(d: Draft, at: RegExp | 'blocked', outcome: Outcome, sendLate: (afterRender: () => Promise<void>) => Promise<Reply>, meanwhile?: () => Promise<void>): Promise<Reply> {
+      async function writeBackDuring(d: Draft, at: RegExp | 'blocked', outcome: Outcome, sendLate: (afterRender: () => Promise<void>) => Promise<Reply>, beforeReading?: () => Promise<void>): Promise<Reply> {
         let finish!: () => void;
         const finished = new Promise<void>((resolve) => (finish = resolve));
         let first!: Promise<Reply>;
@@ -104,7 +117,8 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
           finish();
           expect((await first).status === 200).toBe(outcome !== 'refused');
           if (outcome === 'declined') expect(await s.c.end(d, await s.c.currentConsent(d), 'declined')).toMatchObject({ status: 200 });
-          await meanwhile?.();
+          // 後到的一方的下一個交易就是查原因
+          beforeNextTx = beforeReading ?? null;
         } finally {
           finish();
           blocked?.resume();
@@ -135,9 +149,19 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         expect(await s.c.signingConsents(d)).toHaveLength(outcome === 'sent' ? 1 : 0);
       }, 60_000);
 
-      it('被擋下之後正在查原因，前一位被服務商拒絕，契約書也被撤回：說明契約書已撤回，不說已經有人送出', async () => {
+      it('被擋下之後、查原因之前，案件被放棄：說明案件已放棄，不說已經有人送出', async () => {
+        const d = await s.c.readyToResend();
+        let abandoned: Reply | undefined;
+        const late = await writeBackDuring(d, 'blocked', 'refused', (afterRender) => s.c.resend(d, { afterRender }), async () => void (abandoned = await s.c.abandon(d)));
+        expect(abandoned).toEqual(ABANDONED);
+        expect(late).toEqual(CONSENT_REFUSED);
+      }, 60_000);
+
+      it('被擋下之後、查原因之前，契約書被撤回：說明契約書已撤回，不說已經有人送出', async () => {
         const d = await s.d.build.master_lease();
-        const late = await writeBackDuring(d, READS[0].at, 'refused', (beforeConsent) => s.sendBoth(d, { beforeConsent }), async () => expect(await s.d.withdraw(d)).toMatchObject({ status: 200 }));
+        let withdrawn: Reply | undefined;
+        const late = await writeBackDuring(d, 'blocked', 'refused', (beforeConsent) => s.sendBoth(d, { beforeConsent }), async () => void (withdrawn = await s.d.withdraw(d)));
+        expect(withdrawn).toMatchObject({ status: 200 });
         expect(late).toMatchObject(SOURCE_CHANGED);
       }, 60_000);
     });
