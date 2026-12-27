@@ -1,0 +1,25 @@
+/* 後台官方外觀的樣式檔原樣載入，這裡只補瀏覽器預設值與最下面那一條原型列 */
+@import '../../../src/components/reui/reui.css';
+@source './';
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* 原型列放在產品畫面外面：外框讓出 2.5rem，兩者不重疊 */
+:root {
+  --prototype-bar: 2.5rem;
+}
+#root [data-slot='sidebar-wrapper'],
+#root [data-slot='sidebar-container'] {
+  height: calc(100svh - var(--prototype-bar));
+}
+#root [data-slot='sidebar-wrapper'] {
+  min-height: 0;
+}
+/* 列表頁是這次的最上層，麵包屑不放回不去的上一層 */
+[data-template='list'] [data-slot='breadcrumb-list'] > :not(:last-child) {
+  display: none;
+}
