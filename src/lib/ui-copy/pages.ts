@@ -734,6 +734,7 @@ function ownerRequestRenders(): CopyRender[] {
     flow('核對沒通過', requestFixture({ confirmed_unit_id: 'U1', progress: 'not_passed' }), { options: optionsFixture({ U1: 'not_passed' }) }),
     flow('能送出，告知還沒同意', requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), { options: submittable }),
     flow('能送出，告知已同意', requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), { options: submittable, ...agreed }),
+    flow('能送出，告知已同意，沒選租賃單位', requestFixture({ confirmed_unit_id: null, progress: 'ready_to_submit' }), { options: submittable, ...agreed }),
     flow('能送出，只能查看的身分', requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), { options: submittable, canConsent: false, initialNotice: { state: null } }),
     flow('已送出，待業者接受', requestFixture({ ...submitted, status: 'pending_practice' }), { options: submittable, ...agreed }),
     flow('已送出，補同意告知', requestFixture({ ...submitted, status: 'pending_practice', principal_notice: { recorded: false, is_submitter: true } }), { options: submittable }),

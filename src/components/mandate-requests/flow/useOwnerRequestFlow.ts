@@ -25,7 +25,7 @@ import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 
 export interface FlowNotify {
   success: (text: string) => void;
-  /** 收回、結束、送出開始時呼叫：畫面清掉先前的成功與失敗提示，舊的提示不會和新的結果同時出現。 */
+  /** 收回、結束、送出，以及對告知表態（同意或不同意）開始時呼叫：畫面清掉先前的成功與失敗提示，舊的提示不會和新的結果同時出現。 */
   start?: () => void;
   /** 收回與結束失敗時的提示。不給時，畫面自己用 withdrawError 與 endError 放在按鈕旁邊。 */
   error?: (text: string) => void;
@@ -98,7 +98,7 @@ export function useOwnerRequestFlow({ request, options, onChange, canConsent, in
   const transcriptPropertyId = current ? propertyIdOfUnit(current.groups, request.confirmed_unit_id) : null;
   const showTranscript = showsTranscriptStep({ status: request.status, step, propertyId: transcriptPropertyId });
   const waitingForDraft = hasDraft && !draftConfirmed;
-  const submitState = ownerSubmitState({ step, pickedCount: pickedUnits.length, noticePhase });
+  const submitState = ownerSubmitState({ step, pickedCount: pickedUnits.length, noticePhase, optionsLoading });
 
   const refreshRequest = async () => {
     const next = await fetchOwnerRequest(request.id);

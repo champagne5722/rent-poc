@@ -272,7 +272,7 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
           {header}
           <CardContent className="flex flex-col gap-6">
             {live}
-            {backfill === 'ask' && <PrincipalNoticePanel mode="backfill" requestId={request.id} requestStatus={request.status} canConsent={canConsent} initial={initialNotice} onRecorded={() => void refreshRequest()} />}
+            {backfill === 'ask' && <PrincipalNoticePanel mode="backfill" requestId={request.id} requestStatus={request.status} canConsent={canConsent} initial={initialNotice} onRecorded={() => void refreshRequest()} onStart={notify.start} />}
             {(backfill === 'not_submitter' || backfill === 'viewer') && <BackfillNoticeText view={backfill} />}
             {stepsView && <StepsList view={stepsView} />}
             <Section id="owner-content" title={SECTION_TEXT.content}>
@@ -401,7 +401,7 @@ export default function OwnerRequestScreen({ request, options = null, onChange, 
             )}
             <p className={`${WRAP} text-sm`}>{UNIT_PICK_NOTE}</p>
           </Section>
-          {submitState.showNotice && <PrincipalNoticePanel mode="submit" requestId={request.id} canConsent={canConsent} reloadKey={noticeReload} initial={initialNotice} onPhaseChange={setNoticePhase} />}
+          {submitState.showNotice && <PrincipalNoticePanel mode="submit" requestId={request.id} canConsent={canConsent} reloadKey={noticeReload} initial={initialNotice} onPhaseChange={setNoticePhase} onStart={notify.start} />}
           <div className="flex flex-col gap-3">
             {waitingForDraft && <Notice kind="warning" title={FLOW_TEXT.waitingDraftWarning} />}
             {submitError && <Notice id={SUBMIT_ERROR_ID} kind="error" live title={submitError} />}

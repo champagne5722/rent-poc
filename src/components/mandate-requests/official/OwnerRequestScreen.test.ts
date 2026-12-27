@@ -6,6 +6,7 @@ import { LINK_INVALID_MESSAGE, NOT_OWNER_ORG_MESSAGE } from '@/lib/mandate-reque
 import OwnerLinkPage from './OwnerLinkPage';
 import OwnerRequestScreen, { ConfirmAction, ResultRegions, type OwnerRequestScreenProps } from './OwnerRequestScreen';
 import { failurePlacements } from '@/lib/mandate-requests/owner-flow-alerts';
+import { SUBMIT_PICK_UNIT_HINT } from '@/lib/mandate-requests/owner-steps';
 import { canEndRequest, ownerCanWithdraw } from '@/lib/mandate-requests/view';
 import { consentNoticeFixture, DRAFT_NOTICE_TEXT, draftFixture, linkViewFixture, optionsFixture, principalNoticeFixture, requestFixture } from './fixtures';
 import { OfficialInvalidScreen } from '@/components/public-confirm/OfficialScreens';
@@ -169,6 +170,35 @@ describe('確認頁：待屋主處理', () => {
     const viewer = screen({ request, options: states, canConsent: false, initialNotice: { state: null } });
     expect(viewer).toContain('你的身分只能查看，不能對這份告知表態。');
     expect(hasButton(viewer, '同意')).toBe(false);
+  });
+
+  it('已同意告知、沒選租賃單位：送出鈕停用，原因寫在按鈕之前並用 aria-describedby 關聯；已選時原因消失、按鈕可按（#1699）', () => {
+    const unpicked = screen({ request: requestFixture({ confirmed_unit_id: null, progress: 'ready_to_submit' }), options: states });
+    expect(unpicked).toContain('你已同意這份告知。');
+    expect(unpicked).toContain('已選 0 個租賃單位');
+    expect(unpicked).toMatch(new RegExp(`<p id="owner-submit-blocked"[^>]*>${SUBMIT_PICK_UNIT_HINT}</p>`));
+    const blocked = buttonTag(unpicked, '送出申請');
+    expect(blocked).toContain('disabled');
+    expect(blocked).toContain('aria-describedby="owner-submit-blocked"');
+    expect(unpicked.indexOf('id="owner-submit-blocked"')).toBeLessThan(unpicked.indexOf('form="owner-submit-form"'));
+
+    const picked = screen({ request: requestFixture({ confirmed_unit_id: 'U1', progress: 'ready_to_submit' }), options: states });
+    expect(picked).toContain('已選 1 個租賃單位');
+    expect(picked).not.toContain(SUBMIT_PICK_UNIT_HINT);
+    expect(picked).not.toContain('id="owner-submit-blocked"');
+    expect(buttonTag(picked, '送出申請')).not.toContain('disabled');
+    expect(buttonTag(picked, '送出申請')).not.toContain('aria-describedby');
+  });
+
+  it('租賃單位清單載入中：不寫沒選租賃單位的原因，送出鈕仍停用（#1699）', () => {
+    for (const confirmed_unit_id of ['U1', null]) {
+      const html = screen({ request: requestFixture({ confirmed_unit_id, progress: 'ready_to_submit' }), options: null });
+      expect(html).toContain('data-slot="skeleton"');
+      expect(html).toContain('你已同意這份告知。');
+      expect(html).not.toContain(SUBMIT_PICK_UNIT_HINT);
+      expect(html).not.toContain('id="owner-submit-blocked"');
+      expect(buttonTag(html, '送出申請')).toContain('disabled');
+    }
   });
 
   it('一頁只有一個 h1，狀態標籤有文字', () => {

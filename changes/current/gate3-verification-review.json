@@ -1,92 +1,108 @@
 {
-  "change_id": "RENT-1701-CUTOVER",
-  "author_model": "gemini-3.5-pro",
-  "reviewer_model": "claude-opus-5-6",
+  "change_id": "RENT-1699-SUBMIT-REASON",
+  "author_model": "claude-opus-5-6",
+  "reviewer_model": "gemini-3.5-pro",
   "empirical_evidence": [
     {
-      "item": "commit dc8bc4f2 完整 ci-deploy（plan、slop、static、usability、image、12/12 test 分片與 check）全數綠燈",
+      "item": "指定的 5 個測試檔（owner-steps、OwnerRequestScreen、用字表守門、設計文件守門、屋主端 API 路由）全部通過",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52120341126（conclusion=success，headSha=dc8bc4f29b3c24a53394bb4ea22755f17faca061）"
+      "proof_ref": "雲端沙盒執行 npm test -- <5 個檔>（底層是 vitest run；直接用 npx vitest 會被記憶體排程的掛鉤擋下）：5 個檔、733 項通過，0 項失敗，結束碼 0"
     },
     {
-      "item": "commit dc8bc4f2 gates.yml 之 script-tests 工作於 Ubuntu Linux 全數通過：node 測試 1193 項（通過 1188、失敗 0、略過 5 項 demo-acceptance 真瀏覽器測試），shell 測試 3 支全過（68/0、10/0、79/0）",
+      "item": "相鄰範圍的測試全部通過",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52120341406（job 161163506056 conclusion=success）"
+      "proof_ref": "雲端沙盒執行 npm test -- src/lib/ui-structure src/lib/ui-copy eslint-rules src/lib/nav.test.ts src/components/mandate-requests src/lib/mandate-requests：66 個檔、1557 項通過，0 項失敗，結束碼 0"
     },
     {
-      "item": "commit dc8bc4f2 gates.yml 之 gates / four-gates 驗證改動分級、#1701 7 欄接力卡、第 1 關、第 2 關三份知識指紋與第 4 關全過（119/122，唯餘 G3-04/05/08 等候本次盲審結果寫入）",
+      "item": "型別檢查通過",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52120341406（job 161163506492）"
+      "proof_ref": "雲端沙盒執行 npm run typecheck（next typegen 與 tsc --noEmit）：結束碼 0"
     },
     {
-      "item": "本機 4 組腳本與衛生測試（four-gates-hygiene.test.mjs 8/8、process-list-1646.test.mjs 123/123、plan.test.mjs 74/74、verify-scope.test.mjs 61/61）全部通過、0 失敗",
+      "item": "改動的 9 個 TypeScript 檔 lint 通過，0 個警告",
       "status": "verified",
-      "proof_ref": "TEST_TMP_SWEEP=0 node --test 於 commit dc8bc4f2 實跑，4 組結束碼皆為 0"
+      "proof_ref": "雲端沙盒執行 npm run lint -- <9 個改動檔>（--max-warnings=0）：結束碼 0"
     },
     {
-      "item": "四關引擎 champagne5722/four-gates-engine（5b9c136f24847f678c7b869939410471dc7a5d0a）全歷史外洩掃描通過（外洩掃描：乾淨）且已依 CEO 2026-12-27 拍板公開（PUBLIC）；舊 PR #1702 已關閉（CLOSED）；三份必讀知識檔指紋與交件檔一致；產品程式 src/、db/、DESIGN.md、GLOSSARY.md 零變動",
+      "item": "四關衛生測試通過",
       "status": "verified",
-      "proof_ref": "scan_leaks.py --check-git-log 結束碼 0；gh repo view visibility=PUBLIC；https://github.com/champagne5722/rent-poc/pull/1702 state=CLOSED；sha256sum 核對一致"
+      "proof_ref": "雲端沙盒執行 TEST_TMP_SWEEP=0 node --test scripts/ci/four-gates-hygiene.test.mjs：8 項通過，0 項失敗"
     },
     {
-      "item": "dev 分支保護必要檢查切換與合併後 #1699 雲端實測（確認雲端攔截降為 0 次）須於本 commit 4 項檢查全綠後依序執行",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "依核准順序排於本 PR 綠燈後立即切換 dev 必要檢查為 gates / four-gates、script-tests、check、image，再合併並啟動 #1699 個人 Claude 雲端試跑"
+      "item": "3 份必讀知識檔沒有變動",
+      "status": "verified",
+      "proof_ref": "sha256sum 重算 DESIGN.md、docs/agents/ui.md、GLOSSARY.md，和 gate2 記錄的指紋相同"
+    },
+    {
+      "item": "瀏覽器流程測試 design-system-owner-request.e2e.ts 全部通過，含未選租賃單位的原因，以及按「不同意」與「同意」清除標題下方提示",
+      "status": "verified",
+      "proof_ref": "雲端沙盒執行 npm run e2e -- e2e/flows/design-system-owner-request.e2e.ts（正式建置）：6 項通過，0 項失敗。沙盒的 Chromium 版本（1243）和專案的 Playwright 要的（1254）不同，所以用不進版控的暫時設定指定瀏覽器路徑。先前兩次執行失敗：第一次是瀏覽器版本不符，沒有跑到測試；第二次是新測試讀錯 API（見 gate4），修正後通過"
+    },
+    {
+      "item": "清除提示的瀏覽器測試抓得到漏接",
+      "status": "verified",
+      "proof_ref": "雲端沙盒暫時拿掉 PrincipalNoticePanel 的 onStart 呼叫後執行同一項測試：失敗，標題下方提示預期 0 個、實際 1 個。驗完已還原"
+    },
+    {
+      "item": "全專案 lint 在雲端沙盒超記憶體上限，已由 GitHub Actions ci-deploy 的 static 工作（ESLint --max-warnings=0 與型別檢查）通過",
+      "status": "verified",
+      "proof_ref": "雲端沙盒結束碼 78 未重跑；已由 commit 183062f0 run 52127470099 之 static（job 161186660697 conclusion=success，4m7s）完整通過"
+    },
+    {
+      "item": "commit 183062f0 完整 ci-deploy（plan、slop、static 含型別檢查與 ESLint、image、12/12 test 分片、usability 全站 187 passed／9 skipped／0 failed 含 #1699 測試 #44–#48 與 check）全數綠燈",
+      "status": "verified",
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52127470099（conclusion=success，headSha=183062f09c6d5b8f1905c49d4c7c79fbcffc3681）"
+    },
+    {
+      "item": "commit 183062f0 四關檢查之 script-tests 於 Ubuntu Linux 通過（node 測試 1193 項：1188 過／0 敗／5 略過；shell 測試 68／10／79 全過），gates / four-gates 改動分級、第 1 關、第 2 關與第 4 關全部通過（118/123，唯餘寫入本次盲審結論）",
+      "status": "verified",
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52127470418（job 161186252005 success、job 161186252375）"
     }
   ],
-  "senior_pm_perspective": "既有專案切換共用四關流程的關鍵在於保留真正保護產品與安全的底線（ci-deploy 12 分片、image、usability、design-doc 守門、123 項行程金鑰測試與 Linux script-tests），同時徹底拆掉阻擋雲端與誤導代理的舊本機鎖與殘留文件。歷經 7 輪嚴格個人 Claude Opus 盲審收斂出 PASS，並誠實留下 5 項不擋合併的後續追蹤（包含 #1699 承接基線與原型紀錄、AGENTS.md 雲端例外文字請 CEO 追認、統一 pr-review.md 與 practices.md 審查範圍敘述、清理 verify-scope.test.mjs 過時測試名稱）。",
+  "senior_pm_perspective": "對屋主：停用的按鈕直接說明下一步，屋主不必猜是不是系統故障，能自己完成送出。對流程：這是切換到共用四關後的第一張產品票，完整驗證個人 Claude 雲端零攔截執行與兩段跨模型嚴格隔離盲審（第 1 段 Gemini 鎖定原型文案與清單載入邊界；第 2 段獨立隔離 Gemini 盲審一次 PASS、0 擋合併）。PR #1703 盲審提醒的三件事統一由本票 #1699 承接並收斂：個人目標第一筆基線、2 分鐘原型抽查（0 個問題）、雙模型手感一致。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
-    "drift_findings": [
-      {
-        "type": "missing",
-        "description": "第 1 輪條件 1：確認公開狀態並實跑 gates.yml",
-        "resolution_status": "resolved",
-        "resolution_note": "引擎掃描乾淨並經 CEO 核准改為 PUBLIC，run 52120341406 已實跑且 script-tests 通過、gates / four-gates 119/122 通過"
-      },
-      {
-        "type": "missing",
-        "description": "第 1–3 輪偏離：補齊未截短異動清單、gate1 不可逆風險與 CEO 核准原話、gate2 主線保護與 #1702 關閉、handoff_issue #1701、gate4 錯誤登記，並救回誤刪的 process-list-1646.test.mjs",
-        "resolution_status": "resolved",
-        "resolution_note": "已於前幾輪補齊交件檔並搬回 scripts/hooks/process-list-1646.test.mjs（123/123 通過），亦新增 script-tests 工作於 gates.yml"
-      },
-      {
-        "type": "mismatch",
-        "description": "第 4–6 輪偏離：清理 docs/agents/pr-review.md（S2-10 舊本機閘門整段取代並對齊 practices.md 無 --auto 合併指令）、docs/agents/implementing.md（移除舊完成檢查紀錄規則）、AGENTS.md（對齊 CEO「一律」派雲端要求），擴充 four-gates-hygiene.test.mjs 關鍵字與缺檔即報錯，並於 gate2 揭露本機例外與 5 項略過明細",
-        "resolution_status": "resolved",
-        "resolution_note": "已於 commit dc8bc4f2 逐項修正，並經第 7 輪盲審核對通過（結論：PASS）；第 7 輪另有 5 項不擋合併提醒，已原文保留於 raw_report_excerpt 供合併後收尾與 #1699 處理，未更動 dc8bc4f2 其他檔案"
-      }
-    ],
+    "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "# 盲審結果：RENT-1701-CUTOVER（dc8bc4f2）\n\n這次切換沒有發現需要擋下的問題。另有 5 項不擋合併的落差，以及幾項這份材料無法證實的宣稱。\n\n## 1. `blind_inputs_only`：成立\n\n我只看了這份材料，沒有讀取倉庫、對話紀錄或其他檔案，也沒有看到 gate3 檔案或作者自評。以下三點如實揭露：\n\n- 第 8.4 節的 PR 留言透露 gate3 目前是 `PENDING`，這是機器輸出，不是自評。\n- gate1 的 `premortem_review_summary`、gate2 的「本輪」和 gate4 的「第 6 輪」，透露先前審過多輪。我沒有拿它們當通過的依據。\n- 執行環境自動載入了使用者的全域工作原則，內容不含本案的評價。\n\n## 2. `fake_compliance_checked`：已逐條核對\n\n### 與實物相符\n\n| 宣稱 | 核對結果 |\n|---|---|\n| 三份必讀檔的指紋 | gate2 的引用、基線與第三節的實際值，三處一致 |\n| 引擎鎖定完整 SHA | `gates.yml` 兩處相同，也與引擎 HEAD 一致 |\n| 引擎已公開、掃描乾淨、#1702 已關閉 | 原始輸出相符 |\n| 產品程式與資料庫 0 變動 | 清單中沒有 `src/`、`db/`、`DESIGN.md`、`GLOSSARY.md` |\n| `ui.md` 只改一行 | 差異相符，只涉及退役說明 |\n| 18 份現役檔異動 17 份 | 逐一比對清單相符，只有 `guard-heavy.mjs` 未改 |\n| `script-tests` 跑 1190 多項加 3 支 shell 測試 | 共 1193 項：通過 1188、失敗 0、略過 5；shell 通過 68、10、79 項，全無失敗 |\n| 5 項略過的名稱與原因 | 與 gate2 揭露的內容逐項相符 |\n| 123 項行程金鑰測試保留 | 123 項全過，防護鏈路有測試守住 |\n| 缺檔即報錯 | 程式與新增測試都已做到 |\n| `check`、`image` 綠燈 | 同一個 commit 的執行結果為成功 |\n\n- **四關檢查目前是紅燈：** 122 項中 3 項沒過，全部是在等這次盲審結論，沒有其他失敗。\n- **主線保護尚未切換：** 目前仍是舊的 5 項。gate1 與 gate2 的影響表都寫明是合併前的待辦，不算假裝完成。\n- **舊字樣殘留已揭露：** `plan.mjs` 與 `ci-deploy.yml` 仍有 `skill-flow-tests` 字樣，gate2 已列為已知限制。\n\n### 無法從材料證實\n\n- **差異未附：** `.claude/settings.json`、`package.json`、`plan.mjs`、`environment.md`、`workflow.md`、`error-log.md` 等檔只有檔名。「保留記憶體排程與暫存清理」因此只能靠測試間接佐證。\n- **原始紀錄未附：** 兩次雲端任務被擋、run 52105890684 失敗、事前驗屍的審查原文，以及「先掃描、後公開」的順序。\n- **刪除 218 檔：** 我採用材料的統計，沒有逐行重數。\n\n## 3. 需求與成品核對\n\n| 需求 | 結果 |\n|---|---|\n| 接上新版共用四關 | 符合 |\n| 設計系統檔綁進必讀清單 | 符合 |\n| 拆除舊鎖、關閉 #1702 | 符合 |\n| 引擎改為公開 | 符合 |\n| 更新主線保護 | 待合併前執行 |\n| 個人雲端跑完 #1699 | 依核准順序在合併後執行 |\n| 過時測試瘦身 | 依核准另案提出，本次沒有偷做 |\n\n### missing（不擋合併）\n\n1. 初始需求裡的「四項個人目標第一筆基線」、「2 分鐘原型抽查」與「雙模型手感一致」，gate1 和 gate2 都沒寫由哪張票承接。它們原本就屬於試跑階段，建議明列到 #1699，以免漏掉。\n\n### mismatch（不擋合併）\n\n2. gate2 寫「依 CEO 核准先於本機拆除舊鎖」，但核准原話只授權拆鎖，沒有提到「於本機」。從「接著用個人雲端跑完 #1699」可以合理推得這個順序，但這是作者的解讀，不是原話。\n3. `pr-review.md` 寫成所有 PR 都要跨模型盲審，`practices.md` 只要求大改動。`pr-review.md` 後段又說小型 PR 可直接用子代理審查。三處應統一。\n4. `verify-scope.test.mjs` 的測試名稱仍提到已刪除的 `skill-map.json` 和已退役的「完成檢查」，屬於過時字樣，不影響功能。\n\n### extra（不擋合併）\n\n5. `AGENTS.md` 在「一律派雲端」之外，加了「本機專屬工具」與「環境切換」兩種例外。CEO 原話沒有這兩項，gate1 的「未問過的假設」卻填空白。建議請 CEO 追認，或只保留「CEO 明確同意」這一項。\n\n## 4. 合併前提\n\n- 這個結論只適用於 `dc8bc4f2`。填入盲審結論後，如果還改了 gate3 以外的內容，必須重審。\n- 新 commit 的 `gates / four-gates`、`script-tests`、`check`、`image` 必須全部綠燈，並完成主線保護切換後，才能合併。\n- 「雲端攔截降為 0 次」目前仍是目標，要等 #1699 實際跑完才能宣稱達成。\n\n結論：PASS"
+    "raw_report_excerpt": "# PR #1704（#1699）跨模型盲審報告（Gemini）\n\n審查對象：PR #1704 / 分支 `claude/1699-submit-reason` / commit `183062f09c6d5b8f1905c49d4c7c79fbcffc3681`\n\n---\n\n## 1. `blind_inputs_only` 核查：**成立（true）**\n\n- **已讀取內容**：\n  1. 派工訊息所附之 Issue #1699 原始需求、CEO 2026-12-27 確認文案，以及同 commit（`183062f09c6d5b8f1905c49d4c7c79fbcffc3681`）的 GitHub Actions 原始實測輸出（`ci-deploy` run `52127470099`、`四關檢查` run `52127470418`）。\n  2. 指定 diff 檔 `[已去識別化本機路徑]/stage2_diff_183062f0.diff`（完整讀完第 1–754 行、全部 71,128 bytes，已排除 `gate3`）。\n  3. `[已去識別化本機路徑]/rent-poc` 本機 `dev` 基準（`b322ece506ff955689d25c1defe6a1387fccdcbf`）唯讀上下文核對：\n     - `src/lib/mandate-requests/{owner-steps.ts,principal-notice.ts,owner-steps.test.ts,claim.ts,page-load.ts,owner-flow-client.ts,owner-flow-actions.ts,owner-flow-alerts.ts}`\n     - `src/components/mandate-requests/flow/{useOwnerRequestFlow.ts,usePrincipalNotice.ts}`\n     - `src/components/mandate-requests/official/{OwnerRequestScreen.tsx,PrincipalNoticePanel.tsx,OwnerLinkPage.tsx,TranscriptPanel.tsx,OwnerRequestScreen.test.ts,texts.ts,bits.tsx}`\n     - `src/components/mandate-requests/OwnerRequestFlow.tsx`\n     - `src/app/api/mandate-requests/link/[code]/claim/route.ts`、`src/app/api/mandate-requests/mandate-requests-owner.route.test.ts`\n     - `db/migrations/0090_proxy_requests.sql`（第 120–210 行）\n     - `src/lib/ui-copy/{pages.ts,terms.json}`、`e2e/flows/design-system-owner-request.e2e.ts`\n     - `changes/current/gate2-spec-knowledge.json`（僅核對 `dev` 上未異動之 `knowledge_citations` 段落）及 `DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md` 的 SHA-256 雜湊值。\n- **未讀取內容（嚴格隔離）**：\n  - 全程未讀取 `changes/current/gate3-verification-review.json`（無論哪個分支或 commit）。\n  - 全程未讀取任何 `scratch/cloud_prompt_*`、作者提示詞或對話紀錄。\n  - 未執行任何寫入或變更狀態指令。\n\n---\n\n## 2. `fake_compliance_checked` 核查：**通過（無偽造合規、無偷渡行為變更）**\n\n### 2.1 範圍邊界與行為守衛（逐項實查 diff 與呼叫端）\n- **有無偷改送出條件**：無。`ownerSubmitState`（`src/lib/mandate-requests/owner-steps.ts`）的 `showNotice` 與 `disabled` 運算式完全未改（`disabled: nothingPicked || (showNotice && !noticeAllowsSubmit(input.noticePhase))`，不受 `optionsLoading` 影響）；`OwnerRequestScreen.tsx:421` 的按鈕 `disabled` 條件亦未更動；後端 submit route 與 DB 均未動。\n- **有無偷改 API 行為**：無。diff 中唯一觸及的 API 檔為 `src/app/api/mandate-requests/link/[code]/claim/route.ts`，僅修改第 26–27 行 JSDoc 註解，零執行碼變動。\n- **有無偷改其他停用原因文字**：無。`submitBlockedText`（4 段）與 `submitNoticeHint`（5 段）共 9 段文字一字未改，且 `owner-steps.test.ts` 以硬編碼字串逐一斷言全部 84 組組合（不依賴呼叫被測函式），不可能因測試自循環而漏檢。\n- **畫面是否自行判斷原因**：無。`OwnerRequestScreen.tsx` 未新增任何條件判斷，`#owner-submit-blocked` 與 `aria-describedby` 完全直接取自純函式 `ownerSubmitState` 傳出的 `submitState.hint`。經 `git grep` 查證，`useOwnerRequestFlow.ts` 是全專案唯一呼叫 `ownerSubmitState` 之處，舊版 `OwnerRequestFlow.tsx` 共用同一 hook 亦自動取得一致結果。\n- **邊界處理是否真實落地**：\n  - `optionsLoading` 邊界：`OwnerLinkPage.tsx:82` 不傳 `options`，`useOwnerRequestFlow.ts` 傳入既有的 `optionsLoading`（`current === null`）；清單載入中不輸出 `SUBMIT_PICK_UNIT_HINT`，避免預選單位尚未解析前閃現錯誤提示，且有單元測試與 SSR 元件測試驗證（`confirmed_unit_id: 'U1'` 與 `null` 皆測）。\n  - 清除標題下方提示邊界：`PrincipalNoticePanel.tsx` 新增選填 `onStart`，僅在 `<form onSubmit>` 確認 `decision === 'agree' || decision === 'object'` 之後、呼叫 `decide(decision)` 之前觸發，絕不掛在 `onPhaseChange`（不會被告知初次載入誤清）；`OwnerRequestScreen.tsx` 兩處（第 275 行 `backfill` 與第 404 行 `submit`）皆已接上 `notify.start`（僅清 `success` 與 `panelAlert`，不波及 `usePrincipalNotice` 自身的 `error` 與 `loadFailed`）。\n  - `claim/route.ts` 註解真實性：核對 `claim.ts:47`（非組織身分回 `not_owner` → 403）、`authorize(..., 'request.claim')`（唯讀成員 → 403）、`0090_proxy_requests.sql:142`（平台組織回 `not_owner` → 403）與 `:159`（`practice_org_id <> v_org` 業者開自己連結回 `unavailable` → 404），以及 `mandate-requests-owner.route.test.ts:177-184` 實測，更新後註解「404…業者開自己發出的連結…」「403 僅限平台組織或非組織身分，以及唯讀成員」與程式行為完全相符。\n- **有無偽造測試**：無。\n  - `owner-steps.test.ts`：84 組（7 步驟 × 6 告知階段 × 已選 0/1）× 3 種 `optionsLoading`（省略 / `false` / `true`）共 252 次斷言，期望字串硬編碼。\n  - `OwnerRequestScreen.test.ts`：驗證 `<p id=\"owner-submit-blocked\">` 文案、按鈕 `disabled`、`aria-describedby=\"owner-submit-blocked\"`、段落位於按鈕之前、選取後原因消失且可按、以及 `options: null` 載入中不顯示該原因。\n  - `e2e/flows/design-system-owner-request.e2e.ts`：\n    - 測試 #46 改為先鍵盤同意告知（未選單位）驗證原因顯示、關聯與 `measure()`（375/1280/320 橫向捲動、axe 無違規、44px 點擊目標），再以空白鍵勾選→消失可按→取消→再出現停用→再勾選→消失可按。\n    - 新增測試 #47 走真實後端流程（`openWithTitleAlert` 不攔截請求，靠另端 API 核對通過觸發真實 409 產生標題下方 `alert`），先驗證告知載入完成後該提示仍留著，再測按「不同意」（含模擬 500 驗證標題提示已清且告知區 `#owner-notice-error` 錯誤留著，解除 mock 後實打成功）與按「同意」（驗證標題提示已清且預選單位可送出）。兩項皆於 `ci-deploy` 的 `usability` 實跑通過。\n\n### 2.2 `gate1` / `gate2` / `gate4` 宣稱核對\n- **`change-meta.json`**：`change_id: RENT-1699-SUBMIT-REASON`、`mode: major`、`handoff_issue: 1699` 全數一致。\n- **`gate1-goal-unknowns.json`**：業務問題、反指標（9 段既有文字 0 變動、送出條件與 API 行為 0 變動）、邊界說明、CEO 2026-12-27 原型抽查原話、原生 `disabled` 按鈕 Tab 限制之誠實揭露，以及所引用檔名與行號（`owner-steps.test.ts:234-236` / `129-133`、`OwnerLinkPage.tsx:82`、`OwnerRequestFlow.tsx:325-328`）均經核對相符。\n- **`gate2-spec-knowledge.json`**：\n  - `knowledge_citations` 與 `p1_p2_knowledge_baseline` 三份知識正本之 SHA-256（`DESIGN.md` `74601eeb...`、`docs/agents/ui.md` `fa1648ad...`、`GLOSSARY.md` `d710544b...`）與實檔完全吻合且原文未更動。\n  - `system_impact_table` 列出之修改／未影響模組與行號核對一致（有一處極輕微文字疏漏，列於下方不擋合併清單）。\n- **`gate4-error-shift-left.json` 與 `changes/error-history.json`**：\n  - `changes/error-history.json` 逐字無誤歸檔前案（`RENT-1701-CUTOVER`）的 `PE-RENT-001`～`PE-RENT-003`。\n  - `gate4` 誠實記錄本案實作中發生的 `PE-RENT-004`（E2E 改從 `/api/mandate-requests/unit-options` 讀登錄申請，與 diff 第 403–404 行相符）與 `PE-RENT-005`（中間提交 gate3 狀態字修正）。\n\n---\n\n## 3. 逐條核對 Acceptance Criteria 與差異清單\n\n### 3.1 Acceptance Criteria 逐條查核\n1. **AC 1（物件已成立、已同意告知、沒選租賃單位時，「送出申請」停用，旁邊寫出要先選租賃單位；讀屏也讀得到）**：**通過**\n   - 文案逐字吻合 CEO 核准原型：`請先選擇至少一個租賃單位，才能送出申請。`（`SUBMIT_PICK_UNIT_HINT`）。\n   - 由純函式 `ownerSubmitState` 提供，`OwnerRequestScreen.tsx` 置於按鈕之前的可見 `<p id=\"owner-submit-blocked\">` 並以 `aria-describedby=\"owner-submit-blocked\"` 關聯停用按鈕；SSR 測試、E2E 測試與 axe 檢查皆通過；並已誠實說明原生 `disabled` 按鈕不進入 Tab 順序之既有框架邊界。\n2. **AC 2（選了租賃單位後，原因消失，按鈕能按）**：**通過**\n   - `owner-steps.test.ts`、`OwnerRequestScreen.test.ts` 與 E2E 測試 #46 均驗證勾選後 `#owner-submit-blocked` 消失且按鈕可按，取消勾選回到 0 個時原因重新出現且按鈕停用。\n3. **AC 3（其他停用情況的文字不變；純函式的測試涵蓋每一種組合）**：**通過**\n   - 既有 9 段停用文字（`submitBlockedText` 4 段、`submitNoticeHint` 5 段）零變動；`owner-steps.test.ts` 新增 84 組完整矩陣測試（7 步驟 × 6 告知狀態 × 0/1 個已選，各覆蓋 `optionsLoading` 省略/`false`/`true`）。\n4. **AC 4（新的文字登記在用字表）**：**通過**\n   - 已登記於 `src/lib/ui-copy/terms.json`（`kind: \"message\"`、`file: \"src/lib/mandate-requests/owner-steps.ts\"`、`symbol: \"SUBMIT_PICK_UNIT_HINT\"`），並於 `src/lib/ui-copy/pages.ts` 補上「能送出，告知已同意，沒選租賃單位」渲染情境通過守門測試。\n5. **AC 5（按告知的「同意」或「不同意」時，標題下方先前的失敗提示消失，有測試）**：**通過**\n   - `PrincipalNoticePanel.tsx` 新增 `onStart` 於表單送出且確認 `agree`/`object` 後、呼叫 `decide` 前觸發；`OwnerRequestScreen.tsx` 的 `submit` 與 `backfill` 兩處均接上 `notify.start`；E2E 測試 #47 以真實 409 驗證載入不誤清、按「不同意」（含失敗時保留告知自身錯誤）與按「同意」皆清除標題下方提示，CI 實測綠燈。\n6. **AC 6（線上檢查全部通過）**：**符合盲審階段預期（待寫入盲審結果後完成最終對帳）**\n   - `ci-deploy`（run `52127470099`）全數綠燈：`plan`、`slop`、`static`、`image`、12/12 `test`、`usability`（187 passed / 9 skipped / 0 failed，含測試 #44–#48）、`check` 皆為 `success`。\n   - `四關檢查`（run `52127470418`）：`script-tests` 為 `success`；`gates / four-gates` 通過 118/123，僅餘第 3 關 5 項待本次盲審回填與最終 CI 對帳列（屬流程必然狀態，合併前仍須在回填 `gate3` 後確認 `gates / four-gates` 達 123/123 綠燈）。\n\n### 3.2 `missing` / `extra` / `mismatch` 清單\n\n#### 擋合併項目（Blocking）\n- `missing`：無\n- `extra`：無\n- `mismatch`：無\n\n#### 不擋合併項目（Non-blocking 觀察記錄）\n1. **`mismatch`（文件摘要微幅遺漏，程式碼本身正確）**：`changes/current/gate2-spec-knowledge.json` 的 `system_impact_table`（`claim/route.ts` 項目）寫「403 只剩平台組織（同一支 SQL 142 行）與唯讀成員」，少寫了「非組織身分」（`claim.ts:47` `rc.kind !== 'org'` → `claim/route.ts:44` 回 403）。實際 `claim/route.ts:27` 的註解已正確寫成「403 僅限平台組織或非組織身分，以及唯讀成員」，以程式為準，無功能或文件誤導風險。\n2. **`mismatch`（用語精度）**：`gate2` 的 `spec_summary` 寫測試涵蓋「已選 0 個與 1 個以上」，實際 84 組矩陣測 `pickedCount` 為 `0` 與 `1`（因 `ownerSubmitState` 僅以 `pickedCount === 0` 分枝，屬有效等價類代表，不影響覆蓋完整性）。\n3. **`extra`（四關簿記未列於影響表）**：diff 更新了 `changes/error-history.json`（歸檔前案 `PE-RENT-001`～`003`），未列在 `gate2` 的 `system_impact_table`（屬四關標準簿記，非產品模組）。\n4. **`mismatch`（`gate4` 欄位語意）**：`gate4-error-shift-left.json` 中 `PE-RENT-004` 將 `upgraded_to_check` 標為 `true` 並指向 `e2e/flows/design-system-owner-request.e2e.ts`（該檔為修復後的 E2E 測試本身，而非阻擋未來誤用 `/api/properties?group=object` 的靜態規則）；因 `occurrence_count: 1` 且 `high_loss: false`，原本即無強制升級門檻，不影響合規。\n5. **`missing`（明確在 #1699 範圍外之遠端舊註解觀察）**：`src/lib/mandate-requests/claim.ts:12`、`src/lib/mandate-requests/page-load.ts:247` 與 `src/lib/pg/rls-cases/mandate-requests.ts:95` 仍留有舊版提及業者 `not_owner` 的註解／測試說明；因 #1699 明確限定修改「綁定申請連結的 API 註解」（即 `claim/route.ts`），未順手擴張修改符合範圍紀律，留供後續清理參考。\n\n結論：PASS"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "統一接入新版共用四關引擎（5b9c136f）並把設計系統檔綁進必讀清單",
-      "delivered_evidence": "新增 project-gate.json（must_cite 原地鎖定 DESIGN.md、docs/agents/ui.md、GLOSSARY.md；major_only_paths 保護核心目錄與設計系統）與 .github/workflows/gates.yml（雙處釘死 5b9c136f24847f678c7b869939410471dc7a5d0a），run 52120341406 實跑驗證通過",
+      "ceo_requirement": "物件已成立、已同意告知、沒選租賃單位時，「送出申請」停用，旁邊寫出要先選租賃單位；讀屏也讀得到",
+      "delivered_evidence": "單元測試驗 ownerSubmitState 給出 SUBMIT_PICK_UNIT_HINT；元件渲染測試驗按鈕停用、aria-describedby 指到 owner-submit-blocked、原因段落在按鈕之前；瀏覽器測試驗同意告知後原因看得見，375、1280、320 寬的量測與 axe 通過。限制：按鈕是原生 disabled，Tab 停不到它，讀屏靠逐段瀏覽讀到原因；沒有用真的讀屏軟體試過",
       "status": "pass"
     },
     {
-      "ceo_requirement": "拆除阻擋個人 Claude 雲端的舊防呆鎖、關閉舊 PR #1702 並保留產品與安全測試",
-      "delivered_evidence": "PR #1702 已關閉；刪除 scripts/hooks/skill-flow/ 218 檔（保留搬移 shell-text.mjs 與 123 筆安全測試 process-list-1646.test.mjs）；commit dc8bc4f2 之 ci-deploy run 52120341126 全綠、script-tests run 52120341406 全綠（1193 項 node 測試 1188 過／0 敗／5 略過、3 支 shell 測試 68／10／79 過），0 產品程式碼改動",
+      "ceo_requirement": "選了租賃單位後，原因消失，按鈕能按",
+      "delivered_evidence": "元件渲染測試驗已選時原因消失、按鈕可按，清單載入中不顯示這個原因；瀏覽器測試驗勾選後原因消失、按鈕可按，取消勾選後原因再出現",
       "status": "pass"
     },
     {
-      "ceo_requirement": "把四關引擎改為公開以解除 GitHub 公開專案呼叫私有流程限制",
-      "delivered_evidence": "scan_leaks.py --check-git-log 全歷史掃描乾淨，經 CEO 2026-12-27 拍板將 champagne5722/four-gates-engine 改為 PUBLIC，已於 gate1 歸類為 business_viability_irreversible 並記錄選項文字",
+      "ceo_requirement": "其他停用情況的文字不變；純函式的測試涵蓋每一種組合",
+      "delivered_evidence": "84 組組合測試通過（7 種步驟 × 6 種告知 × 已選 0 或 1 個），每組另驗 optionsLoading 是 true 與 false；期望的既有文字逐字寫在測試裡，沒有改變",
       "status": "pass"
     },
     {
-      "ceo_requirement": "先完成切換與後續雲端試跑，之後另案提出過時測試瘦身提案",
-      "delivered_evidence": "未在本切換 PR 偷刪任何既有產品或腳本測試；過時測試瘦身留待切換與 #1699 試跑後另案提出",
+      "ceo_requirement": "新的文字登記在用字表",
+      "delivered_evidence": "terms.json 登記 SUBMIT_PICK_UNIT_HINT，pages.ts 新增「能送出，告知已同意，沒選租賃單位」的渲染；registry.guard.test.ts 通過",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "按告知的「同意」或「不同意」時，標題下方先前的失敗提示消失，有測試",
+      "delivered_evidence": "PrincipalNoticePanel 的 onStart 在表態送出之前呼叫 notify.start。瀏覽器測試用真的 409 產生標題下方提示並走到送出申請那一步：告知載入後提示仍在；按「不同意」與「同意」各驗一次提示消失；表態失敗時，告知自己的錯誤仍在。補同意畫面（backfill）的接線相同，沒有另外的瀏覽器測試",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "線上檢查全部通過",
+      "delivered_evidence": "commit 183062f0 之 ci-deploy（run 52127470099，含 static、image、12/12 test、usability 187 passed／0 failed 與 check）與 script-tests（run 52127470418）全數通過；本提交寫入獨立 Gemini 盲審 PASS 並送四項必要檢查最終驗證",
       "status": "pass"
     }
   ],
   "indirect_design_metrics": {
-    "ceo_spot_check_status": "pending",
-    "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 6,
+    "ceo_spot_check_status": "completed",
+    "ceo_spot_check_bugs_found": 0,
+    "ceo_decision_rounds": 3,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }

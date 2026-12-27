@@ -45,12 +45,14 @@ export interface PrincipalNoticePanelProps {
   initial?: { state: PrincipalNoticeState | null; answer?: NoticeAnswer };
   onPhaseChange?: (phase: SubmitNoticePhase) => void;
   onRecorded?: () => void;
+  /** 按下「同意」或「不同意」、送出之前呼叫：父層清掉標題下方先前的提示。告知載入造成的階段改變不呼叫。 */
+  onStart?: () => void;
 }
 
 const SECTION_ID = 'owner-notice';
 const ERROR_ID = 'owner-notice-error';
 
-export default function PrincipalNoticePanel({ requestId, mode, canConsent, requestStatus = 'pending_owner', reloadKey = 0, initial, onPhaseChange, onRecorded }: PrincipalNoticePanelProps) {
+export default function PrincipalNoticePanel({ requestId, mode, canConsent, requestStatus = 'pending_owner', reloadKey = 0, initial, onPhaseChange, onRecorded, onStart }: PrincipalNoticePanelProps) {
   const { state, answer, loadFailed, busy, error, phase, decide } = usePrincipalNotice({ requestId, mode, canConsent, reloadKey, initial, onPhaseChange, onRecorded });
   const agreeRef = useRef<HTMLButtonElement>(null);
   useRefocusWhenIdle(busy !== null, agreeRef);
@@ -86,6 +88,7 @@ export default function PrincipalNoticePanel({ requestId, mode, canConsent, requ
             event.preventDefault();
             const decision = submitterValue(event);
             if (decision !== 'agree' && decision !== 'object') return;
+            onStart?.();
             void decide(decision);
           }}
         >

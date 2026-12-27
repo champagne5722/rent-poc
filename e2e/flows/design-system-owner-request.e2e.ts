@@ -20,6 +20,7 @@ const SHOTS_DIR = process.env.OWNER_REQUEST_SHOTS_DIR;
 const MOBILE = { width: 375, height: 812 };
 const NARROW = { width: 320, height: 640 };
 const DESKTOP = { width: 1280, height: 800 };
+const PICK_UNIT_HINT = '請先選擇至少一個租賃單位，才能送出申請。';
 const INVALID_MESSAGE = '連結無效或已失效，請向業者索取新的連結';
 /** 最小的 PDF 檔頭。伺服器端以內容判斷類型，只認開頭的 %PDF。 */
 const TRANSCRIPT = { name: '第二類謄本.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%E2E 測試用謄本\n') };
@@ -293,14 +294,32 @@ test('選租賃單位、同意告知、送出、收回：只用鍵盤走完，�
   await expect(submit).toHaveAttribute('aria-describedby', /owner-submit-blocked/);
   await measure(owner, '屋主-能送出-告知還沒同意');
 
-  // 只用鍵盤：勾選租賃單位（空白鍵），同意告知（Enter）
+  // 只用鍵盤：先同意告知（Enter），還沒選租賃單位。原因換成要先選租賃單位，按鈕仍停用而且關聯到原因（#1699）
+  const blockedReason = owner.locator('#owner-submit-blocked');
+  await tabTo(owner, owner.getByRole('button', { name: '同意', exact: true }));
+  await owner.keyboard.press('Enter');
+  await expect(owner.getByText('你已同意這份告知。')).toBeVisible();
+  await expect(owner.getByText('已選 0 個租賃單位')).toBeVisible();
+  await expect(blockedReason).toBeVisible();
+  await expect(blockedReason).toHaveText(PICK_UNIT_HINT);
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveAttribute('aria-describedby', /owner-submit-blocked/);
+  await measure(owner, '屋主-能送出-沒選租賃單位');
+
+  // 勾選租賃單位（空白鍵）：原因消失，按鈕可按。取消勾選時原因再出現
   await tabTo(owner, unit);
   await owner.keyboard.press('Space');
   await expect(unit).toBeChecked();
   await expect(owner.getByText('已選 1 個租賃單位')).toBeVisible();
-  await tabTo(owner, owner.getByRole('button', { name: '同意', exact: true }));
-  await owner.keyboard.press('Enter');
-  await expect(owner.getByText('你已同意這份告知。')).toBeVisible();
+  await expect(blockedReason).toHaveCount(0);
+  await expect(submit).toBeEnabled();
+  await owner.keyboard.press('Space');
+  await expect(unit).not.toBeChecked();
+  await expect(blockedReason).toHaveText(PICK_UNIT_HINT);
+  await expect(submit).toBeDisabled();
+  await owner.keyboard.press('Space');
+  await expect(unit).toBeChecked();
+  await expect(blockedReason).toHaveCount(0);
   await expect(submit).toBeEnabled();
   await measure(owner, '屋主-能送出-可送出');
 
@@ -352,6 +371,79 @@ test('選租賃單位、同意告知、送出、收回：只用鍵盤走完，�
   const anon = await (await newUserContext(browser)).newPage();
   await anon.goto(linkPath);
   await expect(anon.getByText(INVALID_MESSAGE)).toBeVisible();
+});
+
+test('對告知按「不同意」與「同意」：標題下方先前的失敗提示消失，告知自己的錯誤留著（#1699）', async ({ browser }) => {
+  test.setTimeout(480_000);
+  const ctx = await newUserContext(browser, { viewport: MOBILE });
+  contexts.push(ctx);
+  const owner = await ctx.newPage();
+  await signIn(owner, `e2e-owner-req-clear-${suffix}@example.com`);
+  await createOwnerOrg(owner, `E2E 清除提示屋主 ${suffix}`);
+
+  /**
+   * 走到「標題下方有失敗提示，而且告知區塊已載入」，回傳那個提示。不攔截任何請求：
+   * 屋主填好謄本表單還沒送出時，同一個物件的謄本已從別的視窗送出並核對通過。這時按送出，伺服器回真的 409，畫面重讀後走到送出申請那一步。
+   */
+  const openWithTitleAlert = async (name: string): Promise<Locator> => {
+    const address = '台北市大安區和平東路二段 100 號 3 樓';
+    const buildingNo = uniqueBuildingNo();
+    const { linkPath } = await createLink({ name, address, default_rent: 20000, anchor: { key: { city: 'A', town: '02', section: '0021', buildingNo, subNo: '' } } });
+    await owner.goto(linkPath);
+    await owner.getByRole('button', { name: '不同意，仍確認資料' }).click();
+    await expect(owner.getByText('已確認，登錄申請已建立在你的帳號')).toBeVisible();
+    // 個資告知記在使用者身上：第二份申請可能已經同意過，那時表單直接能用
+    const consent = owner.getByRole('button', { name: '同意並繼續' });
+    const submitTranscript = owner.getByRole('button', { name: '送出謄本' });
+    await expect(submitTranscript).toBeVisible();
+    if (await consent.isVisible()) await consent.click();
+    await expect(submitTranscript).toBeEnabled();
+    await fillTranscript(owner);
+
+    // 這時還是登錄申請，不在物件列表裡，所以讀畫面自己用的選單
+    const options = (await (await owner.request.get('/api/mandate-requests/unit-options')).json()) as { data: { groups: Array<{ units: Array<{ id: string; name: string }> }> } };
+    const id = options.data.groups.flatMap((group) => group.units).find((u) => u.name === name)?.id;
+    expect(id, `找不到物件 ${name}`).toBeDefined();
+    await verifyPropertyViaApi(owner, browser, { id: id as string, name, address, buildingNo });
+
+    await submitTranscript.click();
+    const titleAlert = owner.getByRole('alert').filter({ hasText: '物件已通過核對，不需要再送謄本。畫面已更新為最新狀態。' });
+    await expect(titleAlert).toBeVisible();
+    // 告知載入完成（階段改變）不清提示，只有表態才清
+    await expect(owner.getByRole('button', { name: '同意', exact: true })).toBeEnabled();
+    await expect(submitTranscript).toHaveCount(0);
+    await expect(titleAlert).toBeVisible();
+    return titleAlert;
+  };
+  const noticeError = owner.locator('#owner-notice-error');
+
+  // 不同意，而且表態失敗（固定的回應）：標題下方的提示已清除，告知區塊自己的錯誤仍在
+  const beforeObject = await openWithTitleAlert(`E2E 清除提示甲 ${suffix}`);
+  await measure(owner, '屋主-能送出-標題下方有失敗提示');
+  const object = owner.getByRole('button', { name: '不同意（申請送出者資料告知）' });
+  await owner.route('**/api/mandate-requests/*/principal-notice', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '暫時無法記錄' }) });
+  });
+  await object.click();
+  await expect(noticeError).toContainText('暫時無法記錄。');
+  await expect(beforeObject).toHaveCount(0);
+  await expect(noticeError.getByRole('alert')).toBeVisible();
+  await owner.unroute('**/api/mandate-requests/*/principal-notice');
+  // 再按一次成功：告知的錯誤清除，原因是不同意的說明
+  await object.click();
+  await expect(owner.locator('#owner-submit-blocked')).toHaveText('你不同意時，本平台不會送出你的申請。要送出時，請改按「同意」。');
+  await expect(noticeError).toBeEmpty();
+
+  // 同意：標題下方的提示消失；確認過的租賃單位已預選，可以送出
+  const beforeAgree = await openWithTitleAlert(`E2E 清除提示乙 ${suffix}`);
+  await owner.getByRole('button', { name: '同意', exact: true }).click();
+  await expect(owner.getByText('你已同意這份告知。')).toBeVisible();
+  await expect(beforeAgree).toHaveCount(0);
+  await expect(noticeError).toBeEmpty();
+  await expect(owner.getByText('已選 1 個租賃單位')).toBeVisible();
+  await expect(owner.locator('#owner-submit-blocked')).toHaveCount(0);
+  await expect(owner.getByRole('button', { name: '送出申請' })).toBeEnabled();
 });
 
 test('綁定失敗：提示用 alert，焦點回到送出鈕；請求本文是填的名稱', async ({ browser }) => {

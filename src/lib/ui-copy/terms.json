@@ -3184,6 +3184,15 @@
       }
     },
     {
+      "text": "請先選擇至少一個租賃單位，才能送出申請。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/mandate-requests/owner-steps.ts",
+        "symbol": "SUBMIT_PICK_UNIT_HINT"
+      }
+    },
+    {
       "text": "請先確認資料並上傳謄本。平台核對通過後，才能送出申請。",
       "kind": "message",
       "source": {

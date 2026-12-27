@@ -1,26 +1,29 @@
 {
-  "change_id": "RENT-1701-CUTOVER",
-  "business_problem": "租屋專案主線原本綁定舊版 Mac 本機防呆鎖與舊流程層（skill-flow 整套腳本含本機掛鉤、試算表換算、決定查核與評估題腳本，及 pm-core），導致派進個人 Claude 雲端時連續 2 次（session_01N2EvWUQyCHVrmoGtkT9RkE 與 session_01N2EvWVcKawB2Fg1hvLHSdn）被舊掛鉤硬擋無法推檔，也無法與新版共用四關引擎保持跨專案一致。",
+  "change_id": "RENT-1699-SUBMIT-REASON",
+  "business_problem": "屋主處理委託申請時，物件已成立、也同意了告知，但還沒選租賃單位，「送出申請」停用而旁邊沒有原因，只有「已選 0 個租賃單位」。屋主容易以為系統故障而卡住。其他停用情境都有原因文字，只漏這一種。同一次改動修兩處說明與行為不一致：（1）綁定申請連結的 API 註解把業者開自己的連結歸在 403，實際回 404；（2）畫面註解寫「下一次動作開始時清除提示」，但按告知的「同意」或「不同意」時，標題下方先前送出謄本失敗的提示不會消失。",
   "p1_success": {
-    "primary_metric": "個人 Claude 雲端遭舊本機防呆鎖攔截寫檔次數由 2 次（100% 失敗）降為 0 次，專案流程把關工作流由 3 套（pm-gate、pm-handoff-gate、skill-flow-check）統一為 1 套（gates.yml 含 gates / four-gates 與 script-tests），且產品程式碼（src/ 與 db/）變動數為 0 檔。",
+    "primary_metric": "物件已成立、已同意告知、未選租賃單位時，停用原因的顯示與讀屏關聯涵蓋率由 0% 提升至 100%（4 種停用情境：還沒交謄本、平台核對、還沒同意告知、沒選租賃單位，都有明確原因文字，單元測試涵蓋物件階段 × 告知狀態 × 已選數量的所有組合）；按下告知的「同意」或「不同意」時，標題下方先前失敗提示的清除率由 0% 提升至 100%。",
     "counter_metrics": [
-      "既有的 ci-deploy（check、image）與 design-doc.guard.test.ts 維持 100% 通過，0 迴歸",
-      "gates.yml 的 script-tests 工作（執行完整 npm run test:scripts，涵蓋 1190+ 項 node 測試含救回的 process-list-1646.test.mjs 與新增的 four-gates-hygiene.test.mjs，以及 3 支 Linux shell 測試）100% 通過，0 失敗"
+      "既有其他 3 種停用情境的原因文字 0 變動（程式裡共 9 段：submitBlockedText 4 段、submitNoticeHint 5 段）",
+      "能不能送出的條件（ownerSubmitState 的 disabled）與 API 行為 0 變動",
+      "design-doc.guard.test.ts、ci-deploy（check、image）與 script-tests 100% 通過，0 迴歸"
     ],
-    "stop_loss_line": "若合併前發生無法排除的技術相容問題或產品測試（ci-deploy check／image）或 script-tests 失敗且 1 次技術修正仍無法修通，立刻停止合併並維持原 dev 主線保護不動（正常的跨模型盲審退回補正屬把關機制本身，不屬停損觸發）。",
-    "exception_escape_hatch": "此 PR 不改動任何產品程式碼或資料庫；四關引擎已先以 scan_leaks.py 全歷史掃描確認無金鑰無個資後始改為公開；若有未預期流程衝突，可直接 git revert 本單一合併提交並恢復原分支保護。",
-    "error_and_edge_handling": "四關引擎以 40 碼完整 SHA 鎖定並改為 PUBLIC 供公開專案安全呼叫；gates.yml 內建 script-tests 工作於每次 PR 自動執行 npm run test:scripts；project-gate.json 原地直綁 DESIGN.md、docs/agents/ui.md、GLOSSARY.md；抽出 scripts/hooks/shell-text.mjs 與 scripts/hooks/process-list-1646.test.mjs 保留，並新增 scripts/ci/four-gates-hygiene.test.mjs 守住必讀檔、核心目錄保護、CI 接線、防護鏈路與現役文件殘留。",
-    "verification_timing": "本 PR 合併至 dev 前於 GitHub Actions 實際跑完 gates / four-gates、script-tests、check 與 image 全數綠燈，合併後立刻以 #1699 派個人 Claude 雲端實作驗證零攔截。",
-    "if_p_then_q": "若整層退役舊 skill-flow 與 pm-core 並換上新版共用四關引擎（含自動執行 script-tests）且保留全部產品與設計系統測試，則後續所有租屋專案需求都能經雙軌守門員派進個人 Claude 雲端順跑，並與其他個人專案保持一致的把關體驗。",
+    "stop_loss_line": "實作時若必須改動送出條件、API 行為或既有停用文字才能完成，立刻停止並回報，不自行擴大範圍。必要檢查失敗且 1 次技術修正仍無法修通時，不合併，dev 維持原狀。",
+    "exception_escape_hatch": "改動只有前端文字、清除提示的時機、註解與測試，沒有資料庫遷移。上線後有問題時，直接 git revert 該次合併，不影響已送出的申請。",
+    "error_and_edge_handling": "（1）選了租賃單位後原因消失、按鈕可按；取消到 0 個時原因再出現。（2）還沒同意告知又沒選時，維持先顯示告知的原因。（3）送出得到物件未成立的錯誤而清空已選時，錯誤與新的原因同時存在，兩者都由 aria-describedby 關聯。（4）租賃單位清單還在載入時，不寫沒選租賃單位的原因，按鈕照樣停用；載入後仍沒選才寫（第 1 段審查裁定採選項 A）。（5）告知載入失敗、版本過期與表態失敗的訊息留在告知區塊，不被清除標題下方提示的動作波及。",
+    "verification_timing": "第 1 段：本次規格建檔後，由另一家模型審查，通過才開始實作。第 2 段：實作後執行單元測試、元件渲染測試與瀏覽器流程測試；開 PR 後由 CI 的 gates / four-gates、script-tests、check、image 驗證，再做跨模型盲審。",
+    "if_p_then_q": "如果每一種停用情境都寫出原因並讓讀屏讀得到，屋主就知道下一步是選租賃單位，不會把停用誤認為故障，能自己完成送出。",
     "out_of_scope": [
-      "不修改任何 src/ 產品功能程式碼、資料庫遷移或前後台畫面",
-      "不修改 DESIGN.md、GLOSSARY.md 原文，亦不修改 docs/agents/ui.md 的任何產品畫面規則（僅更新第 132 行移除指向已退役 S2-11 本機掛鉤的失效說明，並已重算指紋與重新確認目標與方向）",
-      "不實作 #1699 功能本身（於本切換 PR 合併後立刻交由個人 Claude 雲端執行）"
+      "不動能不能送出的條件",
+      "不動任何 API 的行為與回應，只改註解",
+      "不動其他停用原因的文字",
+      "不動資料庫與遷移",
+      "不把停用按鈕改成可聚焦的 aria-disabled 做法"
     ],
-    "stakeholder_win_win": "CEO 獲得跨專案一致的四關白話流程與零本機負載雲端執行；工程與 AI 代理不再被舊本機掛鉤誤擋，同時產品測試、設計系統守門測試與腳本測試（script-tests）在 CI 完整保留。"
+    "stakeholder_win_win": "屋主知道下一步要做什麼；業者少收到「按鈕壞了」的詢問；CEO 用一張小票驗證新的跨模型流程；工程端的註解與行為一致，之後不會照錯的註解改壞程式。"
   },
   "p2_direction": {
-    "restated_problem": "在不動任何租屋產品程式碼與品質測試的前提下，將 rent-poc 流程層完整切換為公開的 champagne5722/four-gates-engine（5b9c136f）與 gates.yml（含自動執行 npm run test:scripts 的 script-tests），原地綁定設計系統與領域正本，整層退役舊本機防呆鎖與舊流程工具（含與 skill-flow 耦合之 progress-sheet.mjs、decision-audit-*、eval-runner.mjs、skill-approval.mjs）並同步更新現役操作文件，關閉舊 PR #1702，並於全部綠燈後更新 dev 主線保護（納入 gates / four-gates、script-tests、check、image）。",
+    "restated_problem": "讓判斷「能不能送出」的同一個純函式，在物件已成立、已同意告知而沒選租賃單位時也給出原因，畫面照樣顯示並關聯到按鈕；按告知的「同意」或「不同意」時先清掉標題下方的舊失敗提示；把綁定連結 API 的註解改成和實際行為一致。不改送出條件、API 行為與其他文字。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
@@ -29,12 +32,12 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "claude-opus-5-6"
+      "reviewer_model": "gemini-3.5-pro"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "claude-opus-5-6"
+      "reviewer_model": "gemini-3.5-pro"
     },
     "new_flow_usability": {
       "touched": false,
@@ -45,7 +48,7 @@
       "owner": "ceo"
     },
     "business_viability_irreversible": {
-      "touched": true,
+      "touched": false,
       "owner": "ceo"
     }
   },
@@ -54,44 +57,44 @@
       "risk_categories": [
         "business_value"
       ],
-      "decision_quote": "CEO 於互動選擇卡回覆：「看不懂，統一用今天新做的就好」、「同上，就看新做的，看你要怎麼完成我的目標」；後續回覆：「因為我原本打算用舊的 repo 去處理，但發現效果不好，所以有重新做一套新的共用，全部接上去，讓後續的工作可以是共用 + 專案需求來處理驗證等流程，確保我的工作是一致的」、「簡單來說，就是讓專案接到你新做的共用流程」、「目標就是讓 rent 都可以接上這次做的共用流程」，並點選「方案 A：授權拆掉舊本機鎖、換上今天的新共用四關並更新主線保護，接著用個人雲端跑完 #1699」與「順手關掉舊 PR #1702，統一以今天的新共用四關為準」，以及「依照建議」（先接新流程再單獨提出過時測試瘦身）。",
+      "decision_quote": "CEO 選定 #1699 為首輪試跑時回覆：「都可以，依照你建議」",
       "approved_date": "2026-12-27"
     },
     {
       "risk_categories": [
-        "business_viability_irreversible"
+        "business_value"
       ],
-      "decision_quote": "CEO 於互動選擇卡點選「方案 A：把四關引擎（four-gates-engine）改為公開（已掃描無個資無金鑰，以後個人與公司專案都能直接共用）」",
+      "decision_quote": "CEO 完成 #1699 的 2 分鐘互動原型抽查後回覆：「那就先沒問題，先往下」（0 個問題）",
       "approved_date": "2026-12-27"
     }
   ],
   "premortem_unknowns": {
-    "author_model": "gemini-3.5-pro",
-    "reviewer_model": "claude-opus-5-6",
+    "author_model": "claude-opus-5-6",
+    "reviewer_model": "gemini-3.5-pro",
     "four_roles": {
-      "frontline_opponent": "整層退役 scripts/hooks/skill-flow/（218 檔）會一併移除本機掛鉤（artifact-gate、protected-gate、checkpoint-gate、shadcn-guard、skill-approval）及與之耦合的舊工具（progress-sheet.mjs、decision-audit-input.mjs、decision-audit-report.mjs、eval-runner.mjs）；納入衛生測試清單的 18 份現役檔中已實際異動 17 份（scripts/hooks/guard-heavy.mjs 未更動），另同步更新 docs/agents/error-log.md 檔頭規則，移除失效路徑、舊手冊連結與已退役本機閘門自動攔截／自動放行宣稱，並重算 docs/agents/ui.md 指紋，改由四關必引知識、跨模型盲審與 GitHub Issues 7 欄接力卡接手。保留的 guard-process-list 測試（process-list-1646.test.mjs）與 shell-text.mjs 已搬回 scripts/hooks/。",
-      "extreme_edge_tester": "兩項高風險實測項目：(1) 公開 repo 呼叫私有引擎已實測遭拒，已掃描乾淨並經 CEO 核准改為 PUBLIC 且實測啟動；(2) 移除 skill-flow-check.yml 後若無人接手執行 npm run test:scripts，1190+ 腳本與安全測試會於 CI 斷線，已於 gates.yml 新增 script-tests 工作於 Ubuntu Linux 自動執行完整 npm run test:scripts（含 3 支 shell 測試）。",
-      "system_reality_checker": "已查證 dev 主線保護目前必過 5 項（check、image 與 3 項 skill-flow-*），四關檢查 job 名稱為 gates / four-gates，新增腳本測試 job 名稱為 script-tests；合併前將把 dev 必要檢查精準切換為 gates / four-gates、script-tests、check、image。docs/agents/ui.md 僅更新第 132 行並重算 SHA-256（fa1648ad...501d）且重確認 P1/P2 目標不變。",
-      "business_guardrail_auditor": "拆除舊本機流程層時保留全部產品與設計系統測試（check、image、usability、design-doc.guard.test.ts）與行程金鑰防護測試（process-list-1646.test.mjs），並透過 script-tests 確保四關衛生檢查（four-gates-hygiene.test.mjs）於每次 PR 在 CI 自動執行；同時將 db/、AGENTS.md、.claude/、scripts/ci/、scripts/hooks/、package.json 納入 major_only_paths。"
+      "frontline_opponent": "屋主會說：頁面步驟條已寫「選租賃單位，再送出申請。」，按鈕旁再寫一句是否重複？反駁：步驟條在頁面上方，手機寬度下離按鈕很遠，屋主卡住時看的是按鈕旁邊。文字必須短，只說下一步。正式文字已核對 CEO 抽查過的互動原型並鎖定為 '請先選擇至少一個租賃單位，才能送出申請。'。",
+      "extreme_edge_tester": "（1）屋主連結頁 OwnerLinkPage.tsx:82 不傳 options，清單由畫面自己讀。告知先讀到、清單後讀到時，已預選的單位暫時不算已選，新的原因會閃一下；已裁定清單載入中不寫這個原因。（2）清單讀完是空的：叫屋主選卻沒有東西能選。（3）勾選後又取消到 0 個。（4）送出失敗清空已選。（5）連按「同意」再按「不同意」。",
+      "system_reality_checker": "已實讀程式：（1）owner-steps.test.ts:234-236 斷言這個情境的 hint 是 null，必須改成新的原因，這是預期的行為改變；同檔 129-133 斷言 submitBlockedText('ready_to_submit') 是 null，所以新文字放在 ownerSubmitState，不放進 submitBlockedText。（2）專案沒有 DOM 測試環境（OwnerRequestScreen.test.ts 檔頭），元件測試只看第一次渲染，按下按鈕後的清除必須用瀏覽器流程測試。（3）用字表的守門測試要求每一筆登記都真的出現在畫面上，所以 src/lib/ui-copy/pages.ts 必須加一個「已同意、沒選」的渲染。（4）還沒刪的後台申請詳情 OwnerRequestFlow.tsx 共用同一個 hook，會一起顯示新的原因。",
+      "business_guardrail_auditor": "送出條件與伺服器檢查不變，不會讓不該送出的申請送出。無效連結對外一律回相同的 404，註解修正不得順手改回應，否則會洩漏連結是否存在。新文字不得提到業者能看到什麼，也不得改寫含法律效果的固定文字。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "公開 repo（champagne5722/rent-poc）呼叫私有 repo（champagne5722/four-gates-engine）共用 workflow 時遭 GitHub Actions 拒絕（已於 run 52105890684 發生），須改為公開引擎（屬不可逆對外發布）。",
-        "consequence_if_ignored": "四關檢查永遠無法在公開 repo 上啟動，或未先掃描就公開恐造成金鑰／個資外洩。",
-        "options_ab_and_recommendation": "選項 A（已採行）：先對 four-gates-engine 全歷史執行 scan_leaks.py 確認乾淨，取得 CEO 2026-12-27 明確核准改為 PUBLIC，並實測成功啟動。選項 B：把 rent-poc 改為私有（CEO 未採用）。"
+        "concrete_case": "屋主送出謄本得到「狀態已改變」，失敗提示留在標題下方；重讀後物件已成立，畫面出現告知區塊。屋主按「同意」或「不同意」時清除標題下方提示，會不會誤清還沒處理的載入錯誤？",
+        "consequence_if_ignored": "清除的時機接錯（例如接在 onPhaseChange），告知載入完成就會清掉屋主還沒看到的失敗原因；或把告知載入失敗的說明一起清掉。",
+        "options_ab_and_recommendation": "選項 A（建議）：PrincipalNoticePanel 新增選填的 onStart，在表單送出且確認是「同意」或「不同意」之後、呼叫 decide 之前觸發，接到 OwnerRequestScreen 既有的 notify.start。它只清 success 與 panelAlert；告知的 loadFailed 與 error 在 usePrincipalNotice 自己的狀態裡，不受影響。TranscriptPanel 的 ConsentBlock 已是同樣做法。選項 B：在 onPhaseChange 清除。階段會因載入而變，會誤清，不建議。"
       },
       {
-        "concrete_case": "刪除 skill-flow-check.yml 後，原本負責執行 npm run test:scripts 的 skill-flow-tests 會一起消失，導致 1190+ 項腳本、安全與衛生測試不再於 CI 自動執行。",
-        "consequence_if_ignored": "四關衛生測試、行程金鑰防護測試與 ci 腳本測試形同虛設，改壞也不會被 CI 攔下。",
-        "options_ab_and_recommendation": "選項 A（已採行）：在 .github/workflows/gates.yml 新增 script-tests 工作執行完整 npm run test:scripts，並納入 dev 必要檢查；選項 B：改動 ci-deploy.yml（侵入性較高，不採）。"
+        "concrete_case": "「送出申請」用原生 disabled，鍵盤 Tab 停不到它。讀屏使用者用 Tab 走過時，聽不到 aria-describedby 關聯的原因。",
+        "consequence_if_ignored": "屬性檢查通過，但只用 Tab 的讀屏使用者仍不知道為什麼不能送出，「讀屏讀得到」名實不符。",
+        "options_ab_and_recommendation": "選項 A（建議）：沿用既有做法，原因是按鈕之前的可見段落（id 為 owner-submit-blocked），讀屏逐段瀏覽讀得到段落，瀏覽到按鈕時也讀得到關聯的說明；第 2 段用測試確認關聯與先後順序，並誠實寫明 Tab 停不到停用按鈕的限制。選項 B：改成 aria-disabled 讓按鈕可聚焦，但會改動送出的防護與其他停用情境，超出範圍。"
       },
       {
-        "concrete_case": "整層退役 scripts/hooks/skill-flow/ 時，現役 docs/agents/（含必讀檔 docs/agents/ui.md）與 .claude/agents/ 仍指向已刪除的腳本與 S2-11 掛鉤，可能誤導後續代理以為仍有本機攔截。",
-        "consequence_if_ignored": "代理依文件執行已不存在的指令失敗，或誤信 S2-11 仍存在而降低警覺。",
-        "options_ab_and_recommendation": "選項 A（已採行）：同步更新 12 份現役操作文件移除失效指令與 S2-11 宣稱（歷史錯誤表格除外），重算 docs/agents/ui.md 指紋並將 18 份現役檔納入 four-gates-hygiene.test.mjs 持續監控；選項 B：放任文件過期（不採）。"
+        "concrete_case": "新文字要同時通過三道檢查：用字表登記而且真的出現在某個渲染情境；清單比告知晚載入時不能閃過「請先選擇」；按「同意」或「不同意」清除提示要有測試，但專案沒有 DOM 測試環境，元件渲染測試按不了按鈕。",
+        "consequence_if_ignored": "registry.guard.test.ts 因沒登記或用不到的登記失敗，owner-steps.test.ts 的舊斷言也失敗；已預選單位的屋主看到閃過的錯誤指示；清除動作沒有測過卻被寫成已通過。",
+        "options_ab_and_recommendation": "選項 A（已採用）：同一次改動更新 owner-steps.ts、terms.json、pages.ts 的渲染情境與舊斷言；ownerSubmitState 加選填的 optionsLoading，載入中不給新的原因而 disabled 不變；清除動作在 e2e/flows/design-system-owner-request.e2e.ts 用真的 409 製造標題下方提示，再按「不同意」與「同意」各驗一次。選項 B：登記例外、接受閃過、新增 DOM 測試套件。例外的用途不符，閃過會誤導，多一個相依套件不值得，不採用。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "獨立審查（claude-opus-5-6）已完成事前驗屍與風險分類審查，並依後續發現補齊 gates.yml 的 script-tests 自動接線、揭露完整 skill-flow 退役範圍（含進度表／決定查核／評估腳本）、擴充 major_only_paths（加入 scripts/hooks/ 與 package.json）並清理 17 份異動之現役文件與 error-log.md 檔頭失效宣稱及重算 docs/agents/ui.md 指紋。"
+    "premortem_review_summary": "gemini-3.5-pro 已完成第 1 段跨模型審查（結論由派工單轉述），三項裁定：（1）正式文字與 CEO 2026-12-27 抽查過的原型一致，鎖定為「請先選擇至少一個租賃單位，才能送出申請。」。（2）清單載入中採選項 A：ownerSubmitState 加選填的 optionsLoading，載入中不給這個原因，disabled 的算法不變。（3）top_unknowns 整併為 3 項。審查另核對：db/migrations/0090_proxy_requests.sql 的 403 與 404 分界和註解修正方向一致；既有單元、元件與瀏覽器測試的結構能容納新增的情境。"
   }
 }
