@@ -22,12 +22,9 @@
     "stakeholder_win_win": "業者之後在畫面看到這個結果時不會和送簽矛盾；收款帳號與合約不會不一致。"
   },
   "p2_direction": {
-    "restated_problem": "讓指派資料的附件頁檢查改用送簽會印的那一份內容，完整帳號不外流；存草稿時帳號與合約同時成功或同時還原；更正沒有依據的註解。",
+    "restated_problem": "讓指派資料的附件頁檢查改用送簽會印的那一份內容，完整帳號不外流；存草稿時帳號與合約同時成功或同時還原；更正沒有依據的註解。議題沒寫到的兩項實作做法由主控決定（PR #1712 留言，不是使用者核准）：（1）同一份內容包含送簽前會重新帶入的欄位，例如案件更正過的承租人 Email；（2）簽署方式沒寫到時，收款帳號也一起還原。",
     "conversation_alignment_confirmed": false,
-    "unasked_assumptions_treated_as_decided": [
-      "「和送簽的合約用同一份內容」包含送簽前會重新帶入的欄位（例如案件更正過的承租人 Email），不只收款帳號",
-      "簽署方式沒寫到時也整筆還原。議題只寫合約欄位，來源的審查寫的是帳號寫入之後的兩個 404"
-    ]
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
