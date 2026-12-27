@@ -1,32 +1,56 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "spec_summary": "AGENTS.md「雲端實作」一條的本機例外改成只剩「非用本機專屬工具不可」；使用者當次指定照指定，不算常設例外。9 支舊測試逐支查證後全部保留，沒有刪任何檔案。docs/agents/project-instructions.md 的「環境」一節改成一律上雲端，常設例外與 AGENTS.md 相同。",
+  "change_id": "RENT-1603-TERMINATION-NOTICE",
+  "spec_summary": "新增 org.termination_notices（只增不改）與三個 API：登記與讀取、更正、下載證明檔。依五種依據算最早的終止日，太早時擋下並寫出最早的一天。已入住的案件同一個交易進退租中，其他時點由入住點交確認、放棄續約與每日計時器推進。",
   "out_of_scope": [
-    "src/",
-    "db/",
-    "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-    "docs/agents/project-instructions.md「環境」一節以外的規則"
+    "畫面",
+    "#1602、#1554、#1604 的內容",
+    "示範資料"
   ],
   "system_impact_table": [
     {
-      "module": "AGENTS.md",
-      "status": "modify",
-      "conflict_notes": "只改「雲端實作」一條的例外說法。"
+      "module": "db/migrations/0580_termination_notices.sql",
+      "status": "new",
+      "conflict_notes": "新表（含計算欄位）與觸發器。registry.rental_unit_history 多一個寫入前的觸發器，registry.write_back_on_case_end 沒有改。"
     },
     {
-      "module": "scripts/、.claude/settings.json、.github/workflows/",
-      "status": "unaffected",
-      "conflict_notes": "沒有刪檔、沒有改接線。"
+      "module": "src/lib/termination-notices/、src/app/api/cases/[id]/termination-notices/",
+      "status": "new",
+      "conflict_notes": "規則、讀寫與三個 route。"
     },
     {
-      "module": "docs/agents/project-instructions.md",
+      "module": "src/lib/inspection-records/（move-out.ts、repository.ts、route-support.ts）",
       "status": "modify",
-      "conflict_notes": "只改「環境」一節，和 AGENTS.md 的雲端實作對齊；合併後要重貼專案指示。"
+      "conflict_notes": "發起退租時有通知就用通知的終止日；有通知時不能單方取消；入住點交確認後推進。#1602 會改同一段取消退租。"
+    },
+    {
+      "module": "src/lib/case-ledger/terminate.ts",
+      "status": "modify",
+      "conflict_notes": "終止日先讀有效的通知。"
+    },
+    {
+      "module": "src/app/api/cases/[id]/abandon/route.ts",
+      "status": "modify",
+      "conflict_notes": "放棄續約後推進來源案件。"
+    },
+    {
+      "module": "src/lib/case-detail/、src/lib/case-detail-public.ts",
+      "status": "modify",
+      "conflict_notes": "多終止通知、依據與下一步。畫面沒有改。#1557 可能改同一處的續約。"
+    },
+    {
+      "module": "src/lib/access/、src/lib/audit/actions.ts、src/lib/pg/rls-cases.ts、src/lib/case-custody-record/coverage.ts、src/lib/jobs/timers/index.ts",
+      "status": "modify",
+      "conflict_notes": "各加一筆登記。#1594 可能改 coverage.ts。"
+    },
+    {
+      "module": "GLOSSARY.md、docs/data-model.md、docs/adr/0016、src/lib/access/README.md",
+      "status": "modify",
+      "conflict_notes": "新增終止通知。PR #1711 也改 data-model.md。"
     },
     {
       "module": "changes/",
       "status": "modify",
-      "conflict_notes": "四關交件；前案 PE-RENT-004～008 結轉到 error-history.json。已併入含 PR #1706 的 dev，衝突已解。"
+      "conflict_notes": "四關交件；前案 PE-RENT-009 結轉到 error-history.json。"
     }
   ],
   "knowledge_citations": [
@@ -43,14 +67,14 @@
     {
       "rule_id": "GLOSSARY-SSOT-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "de16f1455f6d577074e27b8b154c44d559b6a955110f59ed7653c4c692885a90"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "GLOSSARY.md": "de16f1455f6d577074e27b8b154c44d559b6a955110f59ed7653c4c692885a90"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程。"
+  "skip_reason": "依據表與流程由規格 #1585 定案，這張票只做後端，沒有新的畫面或流程設計要比對外部做法。"
 }

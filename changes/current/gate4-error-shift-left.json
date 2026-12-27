@@ -1,11 +1,21 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "change_id": "RENT-1603-TERMINATION-NOTICE",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-009",
-      "trigger_condition": "雲端容器預設 Node 22 直接跑 npm run test:scripts，因不認得 --test-global-setup 而沒有跑到任何測試",
-      "root_cause": "跑測試前沒有先確認容器的 Node 版本和指令需要的版本",
+      "id": "PE-RENT-012",
+      "trigger_condition": "登記終止通知和發起退租（到期）同時進行，轉租案件的結束原因記成到期，終止日不見（提交前自查發現）",
+      "root_cause": "發起退租只有租賃自管案件先鎖案件，其他案件種類先讀通知才等鎖，讀到的是舊的",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/termination-notices/termination-notice-suite.ts"
+    },
+    {
+      "id": "PE-RENT-013",
+      "trigger_condition": "為上一項寫的並行測試，第一版用租賃自管案件，拿掉鎖也會通過",
+      "root_cause": "沒有先用拿掉修正的版本確認測試會失敗，就當作測試有效",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
