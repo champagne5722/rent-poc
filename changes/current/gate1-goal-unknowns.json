@@ -31,12 +31,12 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini（Antigravity 高推理模式）"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini（Antigravity 高推理模式）"
     },
     "new_flow_usability": {
       "touched": false,
@@ -54,7 +54,7 @@
   "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
-    "reviewer_model": "",
+    "reviewer_model": "Google Gemini（Antigravity 高推理模式）",
     "four_roles": {
       "frontline_opponent": "現在沒有畫面顯示這個結果，業者感覺不到差別。價值在之後的合約頁使用這份資料時不會和送簽矛盾。",
       "extreme_edge_tester": "用 20 個「1」的帳號，金融機構與備註湊到剛好多一行、多一頁：完整帳號與遮罩的附件頁差一頁。只有舊的轉租租賃合約同時有現況確認附件與收款帳號。",
@@ -73,7 +73,7 @@
         "options_ab_and_recommendation": "A（採用）：和送簽前檢查用同一個函式，內容才保證相同。B：只補帳號，更正過的 Email 仍可能不同。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "事前驗屍是實作後由建置者填寫，再由另一家模型在最終盲審時一併審查，不是開工前做的。審查 commit 543f7b2，風險分類的結論是「如實」。審查者指出三項落差或遺漏：（1）src/lib/contract-wizard-load.ts 用的是 withPlatformParties，不是 contractAsSent，平台欄位更新的行為和指派的 GET 不同；它目前沒有正式頁面引用，只有 4 支測試引用。（2）指派的 GET 帶 ?only=printed 時不需要頁碼，仍會多查一次並短暫把完整帳號載入記憶體。（3）「讀不到完整帳號的身分照舊用遮罩算」比現況寬：目前只有主辦組織能通過授權進入這個路由。原文：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8132368754"
   }
 }
