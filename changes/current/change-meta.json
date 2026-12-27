@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1699-SUBMIT-REASON",
-  "title": "屋主申請頁：沒選租賃單位時，「送出申請」停用要寫原因（#1699）",
+  "change_id": "RENT-1705-LEASE-HOLDOVER",
+  "title": "後端：租約到期、房客還沒搬走時，同一個單位不能再簽給別人（#1705）",
   "mode": "major",
-  "handoff_issue": 1699
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1705"
 }

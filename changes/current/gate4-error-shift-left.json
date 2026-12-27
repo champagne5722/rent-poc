@@ -1,26 +1,36 @@
 {
-  "change_id": "RENT-1699-SUBMIT-REASON",
+  "change_id": "RENT-1705-LEASE-HOLDOVER",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-004",
-      "trigger_condition": "新的瀏覽器測試用 GET /api/properties?group=object 找還沒成立的登錄申請，沙盒第一次實跑時找不到物件而失敗",
-      "root_cause": "寫測試前沒有先確認這個 API 預設只回已成立的物件（登錄申請要從 unit-options 讀）",
+      "id": "PE-RENT-006",
+      "trigger_condition": "#1605 的期間終點只看日期，租約到期而房子沒歸還時，同一個單位能再簽給別人（#1705）",
+      "root_cause": "#1605 的驗收條件只寫「終點之後能再送簽」，沒有把 #1585「承租人不搬」這個例外列成驗收條件與測試",
       "category": "P3",
       "occurrence_count": 1,
-      "high_loss": false,
+      "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "e2e/flows/design-system-owner-request.e2e.ts"
+      "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
     },
     {
-      "id": "PE-RENT-005",
-      "trigger_condition": "提交 7894cc6 的 gate3 對帳表用了自訂的狀態字，four-gates 回報 G2-09 與 G3-11",
-      "root_cause": "沒有先對照上一次通過的 gate3 使用的狀態字就填寫",
-      "category": "reporting",
+      "id": "PE-RENT-007",
+      "trigger_condition": "同一位承租人的例外跨組織放行，持有同一個單位的別的組織能填 Email 看擋不擋，試出原承租人是誰（盲審必改 1）",
+      "root_cause": "知道有這個試探方式，只列成已知限制，沒有對照 ADR-0028「不接受探測的風險」；又把沒問過的假設寫成對到 ADR-0024，沒有核對條文說的是舊案件先結束",
+      "category": "P3",
       "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
+    },
+    {
+      "id": "PE-RENT-008",
+      "trigger_condition": "到期後才補簽、中間有空檔的續約簽完後，空檔期不再擋第三人（盲審必改 2）",
+      "root_cause": "把「由後面那一件決定」寫成整件不再佔著，測試只有接在隔天的續約，沒有測中間有空檔的情況",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
     }
   ]
 }

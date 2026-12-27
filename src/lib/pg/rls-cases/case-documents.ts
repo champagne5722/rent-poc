@@ -80,12 +80,14 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
 
 const PURPOSE = '每一件有標的的案件，在每一個租賃單位上的種類、狀態與期間，含所有組織。只有觸發器寫入';
 const HOLD_PURPOSE = '送簽處理中的案件暫時佔用的期間（#1639），一次送簽在一個租賃單位上一列，含所有組織。只有 org.outbox 的觸發器寫入與刪除';
+const LESSEE_PURPOSE = '每一件租賃與轉租案件現在的承租人，與更正 Email 之前的同一人（#1705），只有當事人編號，含所有組織。只有觸發器與 0541 的補資料寫入';
 const BROKERED_PURPOSE = '居間關係的鏡像：哪一件租賃案件在哪一件委託租賃案件之下。只有觸發器寫入';
 const ASSIGNMENT_PURPOSE = '經紀業者替仲介成交的租約指派的自家經紀人。只有 org.assign_broker 寫入';
 const CONSENT_SCOPE_PURPOSE = '每件包租案件最後簽完的附件二，明細表是不是每一列都是「全部」（#1260）。只有觸發器與 0430 的補資料寫入';
 const registryTables: Record<string, RegistryTableCase> = {
   'registry.case_terms': { purpose: PURPOSE },
   'registry.case_term_holds': { purpose: HOLD_PURPOSE },
+  'registry.case_lessee_parties': { purpose: LESSEE_PURPOSE },
   'registry.master_lease_consent_scopes': { purpose: CONSENT_SCOPE_PURPOSE },
   'registry.brokered_cases': { purpose: BROKERED_PURPOSE },
   'registry.brokering_assignments': { purpose: ASSIGNMENT_PURPOSE },
@@ -100,6 +102,9 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.case_term_holds': {
     reason: `${HOLD_PURPOSE}。app_rw 沒有任何權限，比對只經 registry.case_term_overlap 與觸發器，只回重疊的期間與哪一個單位，不回別的組織是誰`,
+  },
+  'registry.case_lessee_parties': {
+    reason: `${LESSEE_PURPOSE}。app_rw 沒有任何權限，只由 registry.holdover_range 與 registry.same_tenant（都不開放給 app_rw）比對是不是同一位承租人，不回任何編號`,
   },
   'registry.master_lease_consent_scopes': {
     reason: `${CONSENT_SCOPE_PURPOSE}。app_rw 沒有任何權限，只由 registry.master_lease_covers_unit（不開放給 app_rw）讀，經 case_prerequisites、unit_case_facts 與 caller_master_leases_covering 只回判斷的結果`,
@@ -152,7 +157,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.case_term_overlap': {
     probe: (tx) => tx.query('SELECT registry.case_term_overlap($1, CURRENT_DATE, NULL) AS o', [newUlid()]).then((r) => r.rows),
     reason: `只看呼叫者組織自己的案件，其他案件一律回空值（#1605）。${NO_OBJECT_ID}`,
-    disclosure: { kind: 'none', reason: '兩份租約或兩份轉租時回案件種類、規則、重疊的期間、整戶或分租單位，與分租單位的房號（規格 #1585：說明寫明哪一個分租單位佔著）。委託與包租的規則只回案件種類與規則。不回案件編號、組織與當事人' },
+    disclosure: { kind: 'none', reason: '兩份租約或兩份轉租時回案件種類、規則、重疊的期間、整戶或分租單位，與分租單位的房號（規格 #1585：說明寫明哪一個分租單位佔著）。委託與包租的規則只回案件種類與規則。原租約已到期或終止、還沒點交歸還時只多一個布林（#1705），不分是哪一種；別的組織的案件不看承租人是誰，填對 Email 也照樣擋，所以試不出原承租人。不回案件編號、組織與當事人' },
   },
   'registry.case_term_available': {
     probe: (tx) => tx.query('SELECT registry.case_term_available($1, CURRENT_DATE, NULL) AS ok', [newUlid()]).then((r) => r.rows),

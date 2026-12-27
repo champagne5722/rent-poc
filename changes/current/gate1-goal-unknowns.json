@@ -1,46 +1,48 @@
 {
-  "change_id": "RENT-1699-SUBMIT-REASON",
-  "business_problem": "屋主處理委託申請時，物件已成立、也同意了告知，但還沒選租賃單位，「送出申請」停用而旁邊沒有原因，只有「已選 0 個租賃單位」。屋主容易以為系統故障而卡住。其他停用情境都有原因文字，只漏這一種。同一次改動修兩處說明與行為不一致：（1）綁定申請連結的 API 註解把業者開自己的連結歸在 403，實際回 404；（2）畫面註解寫「下一次動作開始時清除提示」，但按告知的「同意」或「不同意」時，標題下方先前送出謄本失敗的提示不會消失。",
+  "change_id": "RENT-1705-LEASE-HOLDOVER",
+  "business_problem": "原租約到期日一過，系統就不再擋同一個單位的新租約，就算原承租人還住著、房子還沒點交歸還。出租人會簽出一份交不出房子的租約，要賠償新承租人（民法第 226、423 條）。",
   "p1_success": {
-    "primary_metric": "物件已成立、已同意告知、未選租賃單位時，停用原因的顯示與讀屏關聯涵蓋率由 0% 提升至 100%（4 種停用情境：還沒交謄本、平台核對、還沒同意告知、沒選租賃單位，都有明確原因文字，單元測試涵蓋物件階段 × 告知狀態 × 已選數量的所有組合）；按下告知的「同意」或「不同意」時，標題下方先前失敗提示的清除率由 0% 提升至 100%。",
+    "primary_metric": "原租約終點已過、案件仍是生效中或退租中、沒有退租點交完成日時，別人的新租約送簽被擋下的比例由 0% 變成 100%（租賃與轉租各 4 種單位組合：整戶對整戶、分租對同一分租、整戶對分租、分租對整戶）；送簽前檢查、暫時佔用、資料庫守衛三處答案相同。",
     "counter_metrics": [
-      "既有其他 3 種停用情境的原因文字 0 變動（程式裡共 9 段：submitBlockedText 4 段、submitNoticeHint 5 段）",
-      "能不能送出的條件（ownerSubmitState 的 disabled）與 API 行為 0 變動",
-      "design-doc.guard.test.ts、ci-deploy（check、image）與 script-tests 100% 通過，0 迴歸"
+      "還沒到期時，接在迄日之後的下一份租約被誤擋 0 件",
+      "同一個主辦組織內，同一位承租人（Email 相同或已在原案件更正）的續約被自己的舊約擋下 0 件",
+      "已簽完的案件改狀態或取消退租時，因這條規則被擋 0 件",
+      "既有案件、合約與成員資料被改寫 0 筆",
+      "別的組織填對原承租人的 Email 而得到不同答案 0 件"
     ],
-    "stop_loss_line": "實作時若必須改動送出條件、API 行為或既有停用文字才能完成，立刻停止並回報，不自行擴大範圍。必要檢查失敗且 1 次技術修正仍無法修通時，不合併，dev 維持原狀。",
-    "exception_escape_hatch": "改動只有前端文字、清除提示的時機、註解與測試，沒有資料庫遷移。上線後有問題時，直接 git revert 該次合併，不影響已送出的申請。",
-    "error_and_edge_handling": "（1）選了租賃單位後原因消失、按鈕可按；取消到 0 個時原因再出現。（2）還沒同意告知又沒選時，維持先顯示告知的原因。（3）送出得到物件未成立的錯誤而清空已選時，錯誤與新的原因同時存在，兩者都由 aria-describedby 關聯。（4）租賃單位清單還在載入時，不寫沒選租賃單位的原因，按鈕照樣停用；載入後仍沒選才寫（第 1 段審查裁定採選項 A）。（5）告知載入失敗、版本過期與表態失敗的訊息留在告知區塊，不被清除標題下方提示的動作波及。",
-    "verification_timing": "第 1 段：本次規格建檔後，由另一家模型審查，通過才開始實作。第 2 段：實作後執行單元測試、元件渲染測試與瀏覽器流程測試；開 PR 後由 CI 的 gates / four-gates、script-tests、check、image 驗證，再做跨模型盲審。",
-    "if_p_then_q": "如果每一種停用情境都寫出原因並讓讀屏讀得到，屋主就知道下一步是選租賃單位，不會把停用誤認為故障，能自己完成送出。",
+    "stop_loss_line": "必須改寫既有案件資料、改委託管理或包租的規則、或新增放行選項才能完成時，立刻停止並在 PR 留言問使用者。",
+    "exception_escape_hatch": "規則集中在 migration 0542 的 registry.holdover_range。要停用時，另加一個 migration 讓它一律回空的期間，不影響任何案件資料，也不必還原其他函式。鏡像表與觸發器會留著。",
+    "error_and_edge_handling": "（1）今天是最後一天：還沒過終點，隔天起的新租約能簽。（2）終止日早於起租日：沒有住進去，不擋。（3）續約生效後舊約仍停在生效中：續約開始之後由續約決定；續約開始之前的空檔仍由舊約擋下別人。（4）更正過 Email 的承租人仍是同一人。（5）有效的承租人認不出是哪一位的舊資料：沒有同一人的例外，走點交或催告。（6）送簽剛好跨過午夜：第二個交易被守衛擋下時，沿用既有的撤回任務。（7）續約時換了 Email 而沒有先在原案件更正：會被當成別人而擋下，說明對誰都寫先更正 Email。（8）別的組織：不比對承租人，一律擋下。",
+    "verification_timing": "開 PR 前：真實 PostgreSQL 18 與 PGlite 的測試、npm run verify。開 PR 後：CI。合併前：另一家模型盲審。",
+    "if_p_then_q": "如果房子還沒歸還就擋下別人的送簽，就不會有新承租人拿著交不出房子的契約，出租人也不必賠償。",
     "out_of_scope": [
-      "不動能不能送出的條件",
-      "不動任何 API 的行為與回應，只改註解",
-      "不動其他停用原因的文字",
-      "不動資料庫與遷移",
-      "不把停用按鈕改成可聚焦的 aria-disabled 做法"
+      "不做畫面",
+      "不改既有資料",
+      "不改委託管理、包租、委託租賃，與租賃對包租的規則（查明的結果寫在議題留言）",
+      "不做資產改版的其他票",
+      "不新增放行選項"
     ],
-    "stakeholder_win_win": "屋主知道下一步要做什麼；業者少收到「按鈕壞了」的詢問；CEO 用一張小票驗證新的跨模型流程；工程端的註解與行為一致，之後不會照錯的註解改壞程式。"
+    "stakeholder_win_win": "出租人不會簽出交不出房子的約；原承租人續約不受影響；新承租人不會白等；工程端仍只有一份比對規則。"
   },
   "p2_direction": {
-    "restated_problem": "讓判斷「能不能送出」的同一個純函式，在物件已成立、已同意告知而沒選租賃單位時也給出原因，畫面照樣顯示並關聯到按鈕；按告知的「同意」或「不同意」時先清掉標題下方的舊失敗提示；把綁定連結 API 的註解改成和實際行為一致。不改送出條件、API 行為與其他文字。",
+    "restated_problem": "佔用的終點只看日期，沒看房子還了沒。讓同一份比對規則在終點已過而房子沒歸還時，視為原承租人一直佔著，並排除同一個主辦組織內的同一位承租人。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
-      "hurts_core_or_irreversible_schema": false,
-      "owner": "bot",
-      "reviewer_model": "gemini-3.5-pro"
+      "hurts_core_or_irreversible_schema": true,
+      "owner": "ceo",
+      "reviewer_model": "Google Gemini"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "gemini-3.5-pro"
+      "reviewer_model": "Google Gemini"
     },
     "new_flow_usability": {
-      "touched": false,
+      "touched": true,
       "owner": "ceo"
     },
     "business_value": {
@@ -57,44 +59,51 @@
       "risk_categories": [
         "business_value"
       ],
-      "decision_quote": "CEO 選定 #1699 為首輪試跑時回覆：「都可以，依照你建議」",
+      "decision_quote": "提問：「租約到期日一過，系統就不擋新租約，就算原房客還住著。要開一張議題修這個漏洞嗎？」回答：「Yes」",
       "approved_date": "2026-12-27"
     },
     {
       "risk_categories": [
-        "business_value"
+        "technical_feasibility"
       ],
-      "decision_quote": "CEO 完成 #1699 的 2 分鐘互動原型抽查後回覆：「那就先沒問題，先往下」（0 個問題）",
-      "approved_date": "2026-12-27"
+      "decision_quote": "提問：「核心資料結構這樣改，最後檢查全過後就合併進開發版，要嗎？」回答：「要，核准改資料結構，檢查全過就合併」（出處：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8128000971）",
+      "approved_date": "2026-12-28"
+    },
+    {
+      "risk_categories": [
+        "new_flow_usability"
+      ],
+      "decision_quote": "提問：「沒登記點交的舊租約，也一律擋下嗎？」回答：「一律擋下，補登記才能再簽」（出處：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8128000971）",
+      "approved_date": "2026-12-28"
     }
   ],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
-    "reviewer_model": "gemini-3.5-pro",
+    "reviewer_model": "Google Gemini",
     "four_roles": {
-      "frontline_opponent": "屋主會說：頁面步驟條已寫「選租賃單位，再送出申請。」，按鈕旁再寫一句是否重複？反駁：步驟條在頁面上方，手機寬度下離按鈕很遠，屋主卡住時看的是按鈕旁邊。文字必須短，只說下一步。正式文字已核對 CEO 抽查過的互動原型並鎖定為 '請先選擇至少一個租賃單位，才能送出申請。'。",
-      "extreme_edge_tester": "（1）屋主連結頁 OwnerLinkPage.tsx:82 不傳 options，清單由畫面自己讀。告知先讀到、清單後讀到時，已預選的單位暫時不算已選，新的原因會閃一下；已裁定清單載入中不寫這個原因。（2）清單讀完是空的：叫屋主選卻沒有東西能選。（3）勾選後又取消到 0 個。（4）送出失敗清空已選。（5）連按「同意」再按「不同意」。",
-      "system_reality_checker": "已實讀程式：（1）owner-steps.test.ts:234-236 斷言這個情境的 hint 是 null，必須改成新的原因，這是預期的行為改變；同檔 129-133 斷言 submitBlockedText('ready_to_submit') 是 null，所以新文字放在 ownerSubmitState，不放進 submitBlockedText。（2）專案沒有 DOM 測試環境（OwnerRequestScreen.test.ts 檔頭），元件測試只看第一次渲染，按下按鈕後的清除必須用瀏覽器流程測試。（3）用字表的守門測試要求每一筆登記都真的出現在畫面上，所以 src/lib/ui-copy/pages.ts 必須加一個「已同意、沒選」的渲染。（4）還沒刪的後台申請詳情 OwnerRequestFlow.tsx 共用同一個 hook，會一起顯示新的原因。",
-      "business_guardrail_auditor": "送出條件與伺服器檢查不變，不會讓不該送出的申請送出。無效連結對外一律回相同的 404，註解修正不得順手改回應，否則會洩漏連結是否存在。新文字不得提到業者能看到什麼，也不得改寫含法律效果的固定文字。"
+      "frontline_opponent": "日常使用風險高。出租人會說：房客早就搬走了，只是沒在系統做點交，為什麼不能簽？說明寫了兩條出路，但對早已搬走的房客都不順手：點交要舊房客確認；催告要先發起退租、填點交表，所定期限最早是明天，期限過後才能推進，至少要多等兩天。受影響的件數還不知道。",
+      "extreme_edge_tester": "最後一天當天、終止日早於起租日、續約後舊約仍停在生效中、續約也到期、更正 Email、別的組織持有同一單位、整戶與分租單位、送簽跨過午夜、到期後補簽續約中間有空檔、有兩位連不起來的有效承租人（舊資料）。",
+      "system_reality_checker": "已實讀程式並用測試確認：續約關係 org.case_renewals 只有屋主自租有；續約生效後舊案件不會自動結束；org.case_members 有 FORCE RLS，跨組織讀不到，所以需要鏡像；送簽前承租人還不是案件成員，要讀契約的乙方 Email。技術風險：新增一張跨組織的鏡像表、4 支觸發器、一次全庫補資料，並改寫三處共用的比對函式，屬於核心資料結構的改動。",
+      "business_guardrail_auditor": "說明不寫對方是誰，也不分到期或提前終止。同一人的例外只在同一個主辦組織內成立：別的組織填對 Email 也照樣擋，試不出原承租人是誰（ADR-0028）。提示「請先更正 Email」對誰都寫同一句。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "屋主送出謄本得到「狀態已改變」，失敗提示留在標題下方；重讀後物件已成立，畫面出現告知區塊。屋主按「同意」或「不同意」時清除標題下方提示，會不會誤清還沒處理的載入錯誤？",
-        "consequence_if_ignored": "清除的時機接錯（例如接在 onPhaseChange），告知載入完成就會清掉屋主還沒看到的失敗原因；或把告知載入失敗的說明一起清掉。",
-        "options_ab_and_recommendation": "選項 A（建議）：PrincipalNoticePanel 新增選填的 onStart，在表單送出且確認是「同意」或「不同意」之後、呼叫 decide 之前觸發，接到 OwnerRequestScreen 既有的 notify.start。它只清 success 與 panelAlert；告知的 loadFailed 與 error 在 usePrincipalNotice 自己的狀態裡，不受影響。TranscriptPanel 的 ConsentBlock 已是同樣做法。選項 B：在 onPhaseChange 清除。階段會因載入而變，會誤清，不建議。"
+        "concrete_case": "甲續約後，舊約仍停在生效中，乙想先簽接在續約之後的租約。",
+        "consequence_if_ignored": "到期的舊約會一直擋住乙，違反「提前簽下一份不受影響」。",
+        "options_ab_and_recommendation": "A（採用）：同一個主辦組織內，同一位承租人在同一單位已有之後簽完的案件時，前一件只佔到那一件起日的前一天。B：要求出租人先把舊約走退租，會多做一次沒有實際發生的點交。"
       },
       {
-        "concrete_case": "「送出申請」用原生 disabled，鍵盤 Tab 停不到它。讀屏使用者用 Tab 走過時，聽不到 aria-describedby 關聯的原因。",
-        "consequence_if_ignored": "屬性檢查通過，但只用 Tab 的讀屏使用者仍不知道為什麼不能送出，「讀屏讀得到」名實不符。",
-        "options_ab_and_recommendation": "選項 A（建議）：沿用既有做法，原因是按鈕之前的可見段落（id 為 owner-submit-blocked），讀屏逐段瀏覽讀得到段落，瀏覽到按鈕時也讀得到關聯的說明；第 2 段用測試確認關聯與先後順序，並誠實寫明 Tab 停不到停用按鈕的限制。選項 B：改成 aria-disabled 讓按鈕可聚焦，但會改動送出的防護與其他停用情境，超出範圍。"
+        "concrete_case": "代管的租約或轉租續約，系統沒有續約關係。",
+        "consequence_if_ignored": "只看續約關係時，續約會被自己的舊約擋下。",
+        "options_ab_and_recommendation": "A（採用）：比對承租人，沿用系統靠 Email 認人與更正紀錄的規則。B：只看續約關係，範圍只有屋主自租。"
       },
       {
-        "concrete_case": "新文字要同時通過三道檢查：用字表登記而且真的出現在某個渲染情境；清單比告知晚載入時不能閃過「請先選擇」；按「同意」或「不同意」清除提示要有測試，但專案沒有 DOM 測試環境，元件渲染測試按不了按鈕。",
-        "consequence_if_ignored": "registry.guard.test.ts 因沒登記或用不到的登記失敗，owner-steps.test.ts 的舊斷言也失敗；已預選單位的屋主看到閃過的錯誤指示；清除動作沒有測過卻被寫成已通過。",
-        "options_ab_and_recommendation": "選項 A（已採用）：同一次改動更新 owner-steps.ts、terms.json、pages.ts 的渲染情境與舊斷言；ownerSubmitState 加選填的 optionsLoading，載入中不給新的原因而 disabled 不變；清除動作在 e2e/flows/design-system-owner-request.e2e.ts 用真的 409 製造標題下方提示，再按「不同意」與「同意」各驗一次。選項 B：登記例外、接受閃過、新增 DOM 測試套件。例外的用途不符，閃過會誤導，多一個相依套件不值得，不採用。"
+        "concrete_case": "房客早已搬走，但沒有點交紀錄的舊租約。",
+        "consequence_if_ignored": "上線後同一單位送簽會被擋，出租人不知道原因。",
+        "options_ab_and_recommendation": "A（採用）：照規則擋下，說明寫出路，部署紀錄印出件數。B：自動視為已歸還，會把真的沒搬走的也放行。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "gemini-3.5-pro 已完成第 1 段跨模型審查（結論由派工單轉述），三項裁定：（1）正式文字與 CEO 2026-12-27 抽查過的原型一致，鎖定為「請先選擇至少一個租賃單位，才能送出申請。」。（2）清單載入中採選項 A：ownerSubmitState 加選填的 optionsLoading，載入中不給這個原因，disabled 的算法不變。（3）top_unknowns 整併為 3 項。審查另核對：db/migrations/0090_proxy_requests.sql 的 403 與 404 分界和註解修正方向一致；既有單元、元件與瀏覽器測試的結構能容納新增的情境。"
+    "premortem_review_summary": "第一次審 commit 10501f5，結論不通過，已修正。複審 commit fa949a83，原文：「6. 事前驗屍（`gate1` 的 `premortem_unknowns`）複審 — **通過（附 2 點細微補充建議）**」。全文：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8127254548"
   }
 }

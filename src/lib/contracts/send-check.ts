@@ -414,7 +414,10 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   if (facts.renewal) blocks.push(...renewalBlocks(contract, facts.renewal));
 
   // 期間重疊：說明與資料庫擋下時是同一句（case-term-overlap.ts）
-  if (facts.termOverlap) {
+  // 續約的承租人和上一份對不上時，上一份會被當成別人的、還沒歸還的租約（#1705）。這時只留續約那一項：先更正 Email 才對，
+  // 不該叫屋主去做退租點交。更正之後會重新檢查，資料庫也照樣擋
+  const lesseeMismatch = facts.renewal != null && facts.renewal.lessee.kind !== 'same';
+  if (facts.termOverlap && !(lesseeMismatch && 'holdover' in facts.termOverlap && facts.termOverlap.holdover)) {
     const { message, extra } = termOverlapRefusal(facts.termOverlap);
     blocks.push({ response: { kind: 'refused', status: 409, message, extra }, reasons: [{ code: extra.code, message }] });
   }
