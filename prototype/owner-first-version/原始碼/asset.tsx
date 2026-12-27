@@ -1,0 +1,132 @@
+// 資產頁，排法 A：先看要處理的事。使用者還沒挑排法，換成 B 或 C 只換這個檔；流程頁都不引用它。
+import { ChevronRightIcon } from 'lucide-react';
+import Link from 'next/link';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/reui/official/ui/item';
+import { Grid, None, Pairs, Part, RowLink, Strong, isDoing } from './content';
+import { saleLeft } from './sale';
+import { R, cj, goingOf, label, saleOf, type Case, type State } from './store';
+import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
+import { leaseNow } from './lease-acts';
+import { entrust, infos, todosOf, unitDo, upcomingOf } from './unit-acts';
+
+const about = (s: State) => (s.units.length > 1 ? `${s.asset.address}。底下有 ${s.units.length} 個單位。` : `${s.asset.address}。`);
+const facts = (s: State) =>
+  [
+    ['誰的', '你一個人的'],
+    ['誰在用', s.units.length > 1 ? R.useSummary(s).text : R.useText(s, s.units[0].id)],
+    ['誰在管', R.manageSummary(s).replace(/自己管/g, '你自己管')],
+    ['有什麼限制', R.limits(s)],
+  ] as const;
+
+function Doors({ s }: { s: State }) {
+  const l = R.ledger(s);
+  const held = R.depositTotals(s).held;
+  const doing = s.cases.filter((c: Case) => isDoing(s, c)).length;
+  const doors: [View, string][] = [
+    ['matters', `${doing ? `${doing} 件` : '現在沒有'}，也看得到現在與以前的租約`],
+    ['money', `${l.none ? '還沒有收支' : `收支剩 ${yuan(l.left)}`}${held ? `，另外保管押金 ${yuan(held)}` : ''}`],
+    ['docs', `${s.docs.length} 份`],
+  ];
+  return (
+    <Part title="其他資料">
+      <div className="grid grid-cols-3 gap-2">
+        {doors.map(([key, text]) => (
+          <Item key={key} asChild size="sm" variant="outline">
+            <Link href={viewPath(key)}>
+              <ItemContent className="min-w-0">
+                <ItemTitle>{VIEWS[key]}</ItemTitle>
+                <ItemDescription className="tabular-nums">{text}</ItemDescription>
+              </ItemContent>
+              <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+            </Link>
+          </Item>
+        ))}
+      </div>
+    </Part>
+  );
+}
+
+/** 賣掉之後：變成以前持有的，只能看。四項現況停在過戶前一天。 */
+function Sold() {
+  const ui = useUi();
+  const { s } = ui;
+  const left = saleLeft(ui);
+  const go: Act = { label: left ? '繼續辦交接' : '看賣房', href: PATH.sale };
+  return (
+    <Page title={s.asset.name} status={{ label: '以前持有的', tone: 'neutral' }} context={about(s)} lead={{ headline: `${s.transfer.date} 過戶給買方了`, detail: left ? `還有 ${left} 件要交接。` : '交接都辦完了。這裡留著以前的紀錄。' }} main={left ? go : null} second={left ? [] : [go]}>
+      <Part title="賣掉以前的樣子">
+        <Pairs items={facts(R.frozenForSeller(s))} />
+      </Part>
+      <Doors s={s} />
+    </Page>
+  );
+}
+
+export function AssetPage() {
+  const ui = useUi();
+  const { s } = ui;
+  if (s.transfer) return <Sold />;
+  const todos = todosOf(ui);
+  const busy = todos.flatMap((t) => t.units);
+  const all = infos(s);
+  const quiet = all.filter((i) => !busy.includes(i.id));
+  const soon = upcomingOf(s);
+  const none = all.filter((i) => i.kind === 'none').length;
+  const second: Act[] = [...(none > 1 ? [{ label: '登記誰在用', href: PATH.who }] : []), entrust(ui), { label: saleOf(s) ? '看賣房' : `賣掉這${s.units.length > 1 ? '棟' : '間'}`, href: PATH.sale }];
+  return (
+    <Page title={s.asset.name} context={about(s)} second={second}>
+      <Part title="要處理的事" note={todos.length ? `${todos.length} 件${todos.length > 1 ? '，最要緊的排最前面' : ''}` : undefined}>
+        {todos.length ? (
+          <ItemGroup>
+            {todos.map((t, i) => (
+              <Item key={t.key} role="listitem" size="sm" variant="outline">
+                <ItemContent className="min-w-0">
+                  <ItemTitle>{t.title}</ItemTitle>
+                  <ItemDescription className="tabular-nums">{t.detail}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <More acts={t.more} name={t.title} />
+                  <ActButton act={t.main} primary={i === 0} />
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
+        ) : (
+          <None>現在沒有要處理的事。</None>
+        )}
+      </Part>
+      {quiet.length > 0 && (
+        <Part title="現在不用處理">
+          <Grid
+            head={['單位', '現在怎樣', '能做的事']}
+            rows={quiet.map((i) => {
+              const { main, more } = unitDo(ui, i);
+              const going = goingOf(s, i.id);
+              const together = i.lease && i.lease.units.length > 1 ? `，和${label(s, i.lease.units.filter((u: string) => u !== i.id))}同一份租約` : '';
+              return {
+                id: i.id,
+                cells: [
+                  <Strong key="n">{i.name}</Strong>,
+                  cj([i.line + together, i.agent && `${i.agent.who}代管`, going && leaseNow(ui, going).headline].filter(Boolean).join('。')),
+                  <div key="a" className="contents">
+                    <More acts={more} name={i.name} />
+                    {main && <ActButton act={{ ...main, name: main.name ?? `${main.label}` }} />}
+                  </div>,
+                ],
+              };
+            })}
+          />
+        </Part>
+      )}
+      {soon.length > 0 && (
+        <Part title="接下來 90 天會到期">
+          <Grid head={['日期', '什麼事', '還有幾天']} rows={soon.map((x) => ({ id: x.date + x.text, link: !!x.href, cells: [x.date, x.href ? <RowLink key="t" href={x.href}>{x.text}</RowLink> : x.text, `${x.days} 天`] }))} />
+        </Part>
+      )}
+      <Doors s={s} />
+      <Part title="房子資料">
+        <Pairs items={facts(s)} />
+      </Part>
+    </Page>
+  );
+}

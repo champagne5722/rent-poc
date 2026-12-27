@@ -105,6 +105,16 @@ export function depositState(s: State, c: Case) {
     list: all,
   };
 }
+/** 同一份租約、同一個人保管的押金合成一列（續約後補收過差額的會有兩筆）。 */
+export function byCase(list: Deposit[]): (Deposit & { ids: string[] })[] {
+  const out: (Deposit & { ids: string[] })[] = [];
+  for (const d of list) {
+    const x = out.find((o) => o.caseId === d.caseId && o.at === d.at);
+    if (x) Object.assign(x, { amount: x.amount + d.amount, ids: [...x.ids, d.id] });
+    else out.push({ ...d, ids: [d.id] });
+  }
+  return out;
+}
 export const holderName = (s: State, d: Deposit) => (d.at === 'agent' ? (s.cases.filter((c: Case) => c.type === 'mandate' && share(c.units, d.units)).at(-1)?.who ?? '代管業者') : d.at === 'seller' ? '你' : d.at === 'buyer' ? '買方' : d.at === 'renewal' ? '轉到續約' : '已退還房客');
 
 /* ---------- 一件出租走到哪一步 ---------- */
@@ -218,7 +228,7 @@ function reverse(s: State, e: Entry) {
   s.entries.splice(s.entries.indexOf(e) + 1, 0, { ...e, id: nid(s, 'e'), item: `取消記錯的：${e.item}`, in: e.out, out: e.in, dep: undefined, move: undefined, fix: 'reverse', fixes: e.id });
 }
 /** 房子過戶後，賣方還能做的事（AssetRules 的清單，加上 #1584：已還屋、錢還沒結清的仍由舊持有人結算）。 */
-const AFTER_SALE = ['goto', 'deliver', 'undeliver', 'back', 'unback', 'settle', 'rescindRefund', 'vacated', 'untransfer', 'unBuyer', 'unnotify', 'unclear'];
+const AFTER_SALE = ['goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'rescindRefund', 'vacated', 'untransfer', 'unBuyer', 'unnotify', 'unclear'];
 
 const MORE: Record<string, (s: State, a: any) => void> = {
   /* 登錄（#1586：不問型態與租金；核對後單位才成立） */
@@ -258,6 +268,40 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     r.void = s.today;
     for (const p of JSON.parse(r.prev)) Object.assign(s.regs.find((x: any) => x.id === p.id), { to: null, leftOn: undefined, replaced: undefined, plannedTo: undefined }, p);
     dropDocs(s, (d) => d.on === 'reg' && d.onId === r.id);
+  },
+
+  /* 還沒簽好之前：填內容、收回來改、不辦了 */
+  terms(s, a) {
+    const c = caseOf(s, a.id) ?? stop('找不到這一件。');
+    if (!['recruit', 'draft'].includes(c.stage)) stop('已經送出簽名，要先收回來才能改。');
+    if (c.renewOf) return MORE.renewTerms(s, a);
+    if (c.stage === 'draft') c.who = a.who;
+    for (const step of [...(c.stage === 'recruit' ? [{ type: 'agree', id: a.id, who: a.who }] : []), { ...a, type: 'fillTerms' }]) {
+      const r = R.apply(s, step);
+      if (r.blocked) stop(r.blocked);
+      Object.assign(s, r.state);
+    }
+    get(s, a.id, c.type).email = a.email;
+  },
+  pullBack(s, a) {
+    const c = caseOf(s, a.id);
+    if (c?.stage !== 'signing') stop('現在沒有在等簽名。');
+    c.stage = 'draft';
+    log(s, c, `把寄給${c.who}的文件收回來`);
+  },
+  drop(s, a) {
+    const c = caseOf(s, a.id);
+    if (!['recruit', 'draft'].includes(c?.stage)) stop('這一件已經寄出或簽好，不能直接拿掉。');
+    s.cases = s.cases.filter((x: Case) => x !== c);
+  },
+  /* 自己放進來的文件 */
+  putDoc(s, a) {
+    doc(s, a.name, a.on, a.onId, [`檔案：${a.file}`]);
+    s.docs.at(-1).own = true;
+  },
+  dropDoc(s, a) {
+    if (!s.docs.find((d: any) => d.id === a.id)?.own) stop('這份文件是辦事時產生的，不能拿掉。');
+    dropDocs(s, (d) => d.id === a.id);
   },
 
   /* 每月租金 */
@@ -559,6 +603,12 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     delete m.back[a.key];
     if (a.key === 'notice') dropDocs(s, (d) => d.onId === m.id && d.name.includes('通知房客'));
     log(s, m, '更正：取消剛才的交還紀錄');
+  },
+  /** 記錯業者交來押金：改回在業者手上。 */
+  toAgent(s, a) {
+    const d = R.deposits(s).find((x: Deposit) => x.id === a.dep);
+    if (d?.at !== 'seller' || !s.entries.some((e: Entry) => e.dep === a.dep && e.move === 'seller')) stop('這筆押金不是從業者交來的。');
+    s.entries.push({ id: nid(s, 'e'), date: s.today, item: cj(`取消記錯的：${label(s, d.units)}押金，業者交回`), in: 0, out: 0, amount: d.amount, cat: '押金', units: d.units, caseId: d.caseId, dep: d.id, move: 'agent' });
   },
   unendMandate(s, a) {
     const m = get(s, a.id, 'mandate');

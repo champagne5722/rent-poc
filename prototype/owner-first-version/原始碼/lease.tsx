@@ -1,0 +1,268 @@
+// 出租的流程頁：從找房客到結清，同一個網址一路走完。另外兩頁是填租約，和補上登錄前就有的租約。
+import { useState } from 'react';
+import type { DetailItem } from '@/components/reui/templates/DashboardDetailTemplate';
+import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon } from 'lucide-react';
+import { Button } from '@/components/reui/official/ui/button';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/reui/official/ui/item';
+import { DocRows, Grid, None, Part, Tag, entryActs, putDoc } from './content';
+import { FormBody } from './form';
+import { leaseNow, leaseStatus } from './lease-acts';
+import { R, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
+import { FormPage, Leave, More, PATH, Page, existingPath, houseOf, rentPath, useUi, yuan, type Status } from './ui';
+import { toDate } from '../../asset-screens/原始碼/fields';
+
+/* R.useOf 是規則函式，不是 React Hook */
+/* eslint-disable react-hooks/rules-of-hooks */
+const ICON = { done: CircleCheckIcon, current: CircleDotIcon, todo: CircleDashedIcon, error: CircleDotIcon };
+/** 走到哪一步。樣子和詳情版型的項目列相同。 */
+export const Steps = ({ items }: { items: readonly DetailItem[] }) => (
+  <ItemGroup>
+    {items.map((x) => {
+      const Icon = ICON[x.tone];
+      return (
+        <Item key={x.id} role="listitem" size="sm" variant="outline">
+          <ItemMedia variant="icon">
+            <Icon aria-hidden />
+          </ItemMedia>
+          <ItemContent className="min-w-0">
+            <ItemTitle>{x.title}</ItemTitle>
+            {x.note && <ItemDescription className="wrap-anywhere tabular-nums">{x.note}</ItemDescription>}
+          </ItemContent>
+          <ItemActions>
+            <span className="text-muted-foreground">{x.meta}</span>
+          </ItemActions>
+        </Item>
+      );
+    })}
+  </ItemGroup>
+);
+export const stepItem = (at: number, i: number, title: string, note: string): DetailItem => ({ id: title, title, note: at > i ? note : null, meta: at > i ? '完成' : at === i ? '現在' : '還沒', tone: at > i ? 'done' : at === i ? 'current' : 'todo' });
+
+const ORDER: Record<Step, number> = { finding: 0, draft: 1, signing: 1, deposit: 2, waiting: 3, blocked: 3, handover: 3, stuck: 3, rescinding: 3, refund: 3, living: 4, settle: 5, closed: 6 };
+function progress(s: State, c: Case): DetailItem[] {
+  const at = ORDER[stepOf(s, c)];
+  const dep = depositState(s, c);
+  if (c.renewOf) return [stepItem(at || 1, 1, '談好條件並簽名', `${c.signedOn} 雙方都簽好了`), stepItem(at, 3, '續約開始', '')];
+  return [stepItem(at, 0, '找房客', c.who), stepItem(at, 1, '簽租約', `${c.signedOn} 雙方都簽好了`), ...(c.deposit === 0 ? [] : [stepItem(at, 2, '收押金', dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list[0])}保管` : '')]), stepItem(at, 3, '交屋入住', '')];
+}
+
+const ROWS = 6;
+function Rents({ c }: { c: Case }) {
+  const ui = useUi();
+  const { s } = ui;
+  const [all, setAll] = useState(false);
+  const agent = agentOf(s, c);
+  const list = periodsOf(s, c);
+  const next = c.closedOn || c.movedOut ? undefined : list.find((p) => p.due > s.today);
+  const rows = [...list.filter((p) => p.due <= s.today || p.paid), ...(next && !next.paid ? [next] : [])].reverse();
+  if (!rows.length) return <None>還沒有要收的租金。</None>;
+  const tag = (p: (typeof list)[number]): Status => (!p.left ? { label: '收到了', tone: 'success' } : p.due > s.today ? { label: '還沒到', tone: 'neutral' } : c.closedOn ? { label: '沒收齊', tone: 'neutral' } : p.paid ? { label: '只收到一部分', tone: 'warning' } : { label: p.due < s.today ? '過了還沒收' : '今天要收', tone: p.due < s.today ? 'error' : 'warning' });
+  return (
+    <>
+      <Grid
+        head={['期間', '要付的日子', '狀況', '應收', '收到', '能做的事']}
+        rows={(all ? rows : rows.slice(0, ROWS)).map((p) => {
+          const got: Entry[] = s.entries.filter((e: Entry) => e.caseId === c.id && e.period === p.key && !R.voided(s, e));
+          return { id: p.key, cells: [`${p.from} 到 ${p.to}`, p.due, <Tag key="t" status={tag(p)} />, yuan(p.amount), p.paid ? yuan(p.paid) : '', got.length === 1 ? <More key="a" acts={entryActs(ui, got[0])} name={`${p.from.slice(0, 7)} 租金`} /> : null] };
+        })}
+      />
+      {rows.length > ROWS && !all && (
+        <Button variant="outline" className="self-start" onClick={() => setAll(true)}>
+          看全部 {rows.length} 期
+        </Button>
+      )}
+      {agent && <p className="text-muted-foreground">{agent.who}代收的，由業者記，每月扣掉代管費後交給你。</p>}
+    </>
+  );
+}
+const HOW: Record<string, string> = { agent: '', seller: '你保管', buyer: '已經交給買方', tenant: '已經退還', renewal: '轉到續約' };
+export const Log = ({ c }: { c: Case }) => (
+  <Part title="經過">
+    <ul className="flex flex-col gap-2">
+      {[...(c.log ?? [])].reverse().map((x: { on: string; text: string }, i: number) => (
+        <li key={i} className="flex gap-4">
+          <span className="shrink-0 text-muted-foreground tabular-nums">{x.on}</span>
+          <span className="wrap-anywhere">{x.text}</span>
+        </li>
+      ))}
+    </ul>
+  </Part>
+);
+export function CaseDocs({ c }: { c: Case }) {
+  const ui = useUi();
+  const { s } = ui;
+  const docs = s.docs.filter((d: Case) => d.onId === c.id);
+  return (
+    <Part title="文件">
+      {docs.length ? <DocRows docs={[...docs].reverse()} where={false} /> : <None>簽好之後，文件會放在這裡。</None>}
+      {!s.transfer && c.stage === 'signed' && (
+        <div>
+          <More acts={[putDoc(ui, 'case', c.id)]} />
+        </div>
+      )}
+    </Part>
+  );
+}
+
+export function RentPage({ id }: { id: string }) {
+  const ui = useUi();
+  const { s } = ui;
+  const c = caseOf(s, id)!;
+  const step = stepOf(s, c);
+  const now = leaseNow(ui, c);
+  const dep = depositState(s, c);
+  const lived = ['living', 'settle', 'closed'].includes(step);
+  const sold = !!s.transfer;
+  const old = oldOf(s, c);
+  const next = renewalOf(s, c);
+  const pair = old ? { label: '看上一份租約', href: rentPath(old.id) } : null;
+  // 賣掉之後只能看；已經搬走、錢還沒退的，仍由你結清
+  const open = !sold || ['settle', 'refund'].includes(step);
+  return (
+    <Page
+      title={caseName(s, c)}
+      status={leaseStatus(s, c)}
+      parent={houseOf(s)}
+      lead={sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: '租約後來怎樣，在賣房那一頁看。' } : { headline: now.headline, detail: now.detail }}
+      main={open ? now.main : null}
+      second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : [{ label: '看賣房', href: PATH.sale }]}
+      more={sold ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])]}
+      skip={sold ? null : now.skip}
+      facts={
+        c.from
+          ? [
+              { label: '房客', value: c.who },
+              { label: '租期', value: `${c.from} 到 ${c.to}` },
+              { label: '每月租金', value: yuan(c.rent) },
+              { label: '押金', value: !c.deposit ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : lived && dep.list.length ? `${yuan(c.deposit)}，${HOW[dep.list.at(-1)!.at]}` : `${yuan(c.deposit)}，還沒收` },
+            ]
+          : []
+      }
+    >
+      {!lived && step !== 'refund' && (
+        <Part title="進度">
+          <Steps items={progress(s, c)} />
+        </Part>
+      )}
+      {lived && (
+        <Part title="每月租金">
+          <Rents c={c} />
+        </Part>
+      )}
+      {(lived || c.stage === 'signed' || c.rescindedOn) && <CaseDocs c={c} />}
+      {(c.log ?? []).length > 0 && <Log c={c} />}
+    </Page>
+  );
+}
+
+/* ---------- 填租約 ---------- */
+const oneYear = (from: string) => addDays(addMonths(from, 12), -1);
+/** 開始日填好時，先帶一年的結束日；自己改過就不再動它。 */
+export const fillYear = (v: Values, changed: string): Values => {
+  const from = toDate(v.from ?? '');
+  return changed === 'from' && from && (!v.to || v.to === v.autoTo) ? { ...v, to: oneYear(from), autoTo: oneYear(from) } : v;
+};
+export const yearHint = (v: Values) => (v.to && v.to === v.autoTo ? '先幫你填滿一年，可以改。' : undefined);
+
+/** 這幾個單位最早哪天能開始租，和卡在哪一個。 */
+function earliest(s: State, c: Case): { day: string; why: string } {
+  const old = oldOf(s, c);
+  if (old) return { day: addDays(old.to, 1), why: `上一份租到 ${old.to}` };
+  return c.units
+    .map((u: string) => {
+      const x = R.useOf(s, u);
+      const where = label(s, [u]);
+      if (x.kind === 'leased') return { day: addDays(x.to, 1), why: cj(`${where}租給${x.who}到 ${x.to}`) };
+      if (x.kind === 'lend') return { day: addDays(x.to, 1), why: cj(`${where}借給${x.who}到 ${x.to}`) };
+      return { day: s.today, why: '已經過去的日子不能選' };
+    })
+    .reduce((a: { day: string }, b: { day: string }) => (b.day > a.day ? b : a));
+}
+const RENT_FIELDS = (hint = '最多兩個月租金。不收就填 0。') => ({
+  legend: '租金與押金',
+  fields: [
+    { id: 'rent', label: '每月租金（元）', kind: 'money', half: true, placeholder: '例如：18000' },
+    { id: 'deposit', label: '押金（元）', kind: 'money', half: true, zero: true, missing: '還沒填押金。不收就填 0。', placeholder: '例如：36000', hint },
+  ] as const,
+});
+const tooMuch = (v: Values) => (amount(v.deposit) > amount(v.rent) * 2 ? `押金最多兩個月租金，也就是 ${yuan(amount(v.rent) * 2)}。` : '');
+
+export function TermsPage({ id }: { id: string }) {
+  const { s, store, set, act } = useUi();
+  const c = caseOf(s, id)!;
+  const old = oldOf(s, c);
+  const saved: Values = c.from ? { who: c.who, email: c.email ?? '', from: c.from, to: c.to, rent: String(c.rent), deposit: String(c.deposit) } : old ? fillYear({ email: old.email ?? '', from: s.today > old.to ? s.today : addDays(old.to, 1), rent: String(old.rent), deposit: String(old.deposit) }, 'from') : {};
+  const v = store.forms[id] ?? saved;
+  const free = earliest(s, c);
+  const where = label(s, c.units);
+  return (
+    <FormPage title={old ? '填寫續約' : '填寫租約'} text={cj(old ? `${where}，${c.who}。已經帶入現在的條件，改要變的就好。` : `${where}。把和房客談好的內容填進來。寄出簽名之前都可以改。`)} parent={houseOf(s)}>
+      <FormBody
+        name={old ? '填寫續約' : '填寫租約'}
+        value={v}
+        onValue={(next) => set({ ...store, forms: { ...store.forms, [id]: next } })}
+        fill={fillYear}
+        groups={[
+          {
+            legend: '房客',
+            fields: [...(old ? [] : [{ id: 'who', label: '房客姓名', kind: 'text', placeholder: '例如：周小姐' } as const]), { id: 'email', label: '房客 Email', kind: 'email', placeholder: '例如：name@example.com', hint: '會寄到這裡，請房客簽名。' }],
+          },
+          {
+            legend: '租期',
+            fields: [
+              { id: 'from', label: '開始日', kind: 'date', half: true },
+              { id: 'to', label: '結束日', kind: 'date', half: true, hint: yearHint },
+            ],
+          },
+          RENT_FIELDS(old ? '變多會請你補收，變少會請你退還差額。最多兩個月租金。' : undefined),
+        ]}
+        check={(x) => ({ from: x.from < free.day ? `${free.why}。請選 ${free.day} 或之後的日期。` : '', to: x.to < x.from ? `結束日比開始日早。請選 ${x.from} 之後的日期。` : '', deposit: tooMuch(x) })}
+        ok="存好，下一步"
+        cancel={<Leave href={rentPath(id)} />}
+        go={(x) => act([{ type: 'terms', id, who: x.who ?? c.who, email: x.email, from: x.from, to: x.to, rent: amount(x.rent), deposit: amount(x.deposit) }], '', rentPath(id))}
+      />
+    </FormPage>
+  );
+}
+
+/** 登錄以前就有房客：把現在的租約補進來。 */
+export function ExistingPage({ unit }: { unit: string }) {
+  const { s, store, set, act } = useUi();
+  const key = `existing-${unit}`;
+  const where = label(s, [unit]);
+  return (
+    <FormPage title="補上現在的租約" text={cj(`${where}已經有房客。照手上的租約填，以前收過的租金不用補。`)} parent={houseOf(s)}>
+      <FormBody
+        name="補上現在的租約"
+        value={store.forms[key] ?? {}}
+        onValue={(next) => set({ ...store, forms: { ...store.forms, [key]: next } })}
+        groups={[
+          {
+            legend: '房客',
+            fields: [
+              { id: 'who', label: '房客姓名', kind: 'text', placeholder: '例如：周小姐' },
+              { id: 'email', label: '房客 Email', kind: 'email', optional: true, placeholder: '例如：name@example.com', hint: '以後續約會寄到這裡。' },
+              { id: 'file', label: '租約', kind: 'file' },
+            ],
+          },
+          {
+            legend: '租期',
+            fields: [
+              { id: 'from', label: '開始日', kind: 'date', half: true },
+              { id: 'to', label: '結束日', kind: 'date', half: true },
+            ],
+          },
+          RENT_FIELDS('填現在在你手上的金額。沒有就填 0。'),
+        ]}
+        check={(x) => ({ from: x.from > s.today ? `這裡補已經開始的租約。還沒開始的，請回去按「出租」。` : '', to: x.to < x.from ? `結束日比開始日早。請選 ${x.from} 之後的日期。` : x.to < s.today ? `這份租約 ${x.to} 就到期了。請填現在還有效的租約。` : '', deposit: tooMuch(x) })}
+        ok="存好"
+        cancel={<Leave href={PATH.house} label="先不補" />}
+        go={(x) => {
+          // 登錄時說好幾個單位都有房客，一個補完接著補下一個
+          const rest = s.units.map((u: Case) => u.id).filter((u: string) => u !== unit && store.forms.who?.[`${u}-kind`] === 'leased' && R.useOf(s, u).kind === 'none');
+          return act([{ type: 'existing', unit, who: x.who, email: x.email, from: x.from, to: x.to, rent: amount(x.rent), deposit: amount(x.deposit), file: x.file }], cj(`${where}的租約補好了。`), rest[0] ? existingPath(rest[0]) : PATH.house);
+        }}
+      />
+    </FormPage>
+  );
+}

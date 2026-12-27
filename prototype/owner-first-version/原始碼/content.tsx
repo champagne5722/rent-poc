@@ -1,0 +1,362 @@
+// 正在辦的事、現金帳、文件，各自一頁。換資產頁的排法時，這三頁不用改。
+import { useState } from 'react';
+import { cn } from 'cn';
+import Link from 'next/link';
+import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
+import { Button } from '@/components/reui/official/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
+import { leaseStatus } from './lease-acts';
+import { mandateStatus } from './mandate-acts';
+import { FormBody, type FieldDef } from './form';
+import { R, amount, byCase, caseName, caseOf, cj, holderName, label, mandateStep, stepOf, type Case, type Deposit, type Entry, type State } from './store';
+import { FormPage, Leave, More, PATH, Page, VIEWS, casePath, houseOf, rentPath, useUi, viewPath, yuan, type Act, type Status, type Ui } from './ui';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '要付的日子', '應收', '還有幾天', '能做的事'];
+const RIGHT = ['押金', '金額', '收到', '付出', '應收', '還有幾天', '能做的事'];
+
+export const Tag = ({ status }: { status: Status }) => <StatusTag status={status} />;
+/** 金額靠右。能按的列（link）滑過才變色。 */
+export function Grid({ head, rows }: { head: readonly string[]; rows: readonly { id: string; link?: boolean; muted?: boolean; cells: readonly React.ReactNode[] }[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          {head.map((h) => (
+            <TableHead key={h} className={cn(RIGHT.includes(h) && 'text-right')}>
+              {h === '能做的事' ? <span className="sr-only">{h}</span> : h}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.id} className={cn(r.link ? 'relative' : 'hover:bg-transparent', r.muted && 'text-muted-foreground')}>
+            {r.cells.map((c, i) => (
+              <TableCell key={head[i]} className={cn('tabular-nums', !ONE_LINE.includes(head[i]) && 'wrap-anywhere whitespace-normal', RIGHT.includes(head[i]) && 'text-right')}>
+                {head[i] === '能做的事' ? <div className="flex justify-end gap-2">{c}</div> : c}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+export const Strong = ({ children }: { children: React.ReactNode }) => <span className="font-medium">{children}</span>;
+/** 整列都能按的連結。 */
+export const RowLink = ({ href, children }: { href: string; children: React.ReactNode }) => (
+  <Link href={href} className="font-medium underline underline-offset-4 after:absolute after:inset-0">
+    {children}
+  </Link>
+);
+export const None = ({ children }: { children: string }) => <p className="text-muted-foreground">{children}</p>;
+export const Part = ({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) => (
+  <section className="flex flex-col gap-3">
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <h2 className="text-base font-medium">{title}</h2>
+      {note && <span className="text-muted-foreground tabular-nums">{note}</span>}
+    </div>
+    {children}
+  </section>
+);
+export const Pairs = ({ items }: { items: readonly (readonly [string, string])[] }) => (
+  <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    {items.map(([k, v]) => (
+      <div key={k} className="flex min-w-0 flex-col gap-1">
+        <dt className="text-muted-foreground">{k}</dt>
+        <dd className="wrap-anywhere tabular-nums">{v || '—'}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/* ---------- 正在辦的事 ---------- */
+export const caseStatus = (s: State, c: Case): Status => (c.type === 'lease' ? leaseStatus(s, c) : c.type === 'mandate' ? mandateStatus(s, c) : s.transfer ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' });
+/** 真的在辦的：還沒開始的，和還沒收尾的。住進去、管起來之後就不算「正在辦」。 */
+export const isDoing = (s: State, c: Case) => (c.type === 'lease' ? !['living', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
+const isOver = (s: State, c: Case) => (c.type === 'lease' ? stepOf(s, c) === 'closed' : c.type === 'mandate' ? mandateStep(s, c) === 'done' : !!s.transfer);
+
+export function MattersPage() {
+  const { s } = useUi();
+  const cases = [...s.cases].reverse();
+  const now = cases.filter((c: Case) => isDoing(s, c));
+  const past = cases.filter((c: Case) => isOver(s, c));
+  const held = cases.filter((c: Case) => !now.includes(c) && !past.includes(c));
+  const used = s.regs.filter((r: any) => !r.replaced && r.kind !== 'empty');
+  const list = (of: Case[]) => (
+    <Grid
+      head={['事情', '狀況', '對方', '期間']}
+      rows={of.map((c) => ({
+        id: c.id,
+        link: true,
+        cells: [
+          <RowLink key="n" href={casePath(c)}>
+            {caseName(s, c)}
+          </RowLink>,
+          <Tag key="t" status={caseStatus(s, c)} />,
+          c.who || '還在找',
+          c.from ? `${c.from} 到 ${c.lastDay || (c.movedOut && c.movedOut < c.to ? c.movedOut : c.to)}` : '',
+        ],
+      }))}
+    />
+  );
+  return (
+    <Page title={VIEWS.matters} parent={houseOf(s)}>
+      {now.length ? list(now) : <None>現在沒有正在辦的事。</None>}
+      {held.length > 0 && <Part title="現在的租約與委託">{list(held)}</Part>}
+      {past.length > 0 && <Part title="以前的租約與委託">{list(past)}</Part>}
+      {used.length > 0 && (
+        <Part title="自己住與借人的紀錄">
+          <Grid head={['單位', '誰在用', '期間']} rows={used.map((r: any) => ({ id: r.id, cells: [<Strong key="n">{label(s, r.units)}</Strong>, r.kind === 'self' ? '自己住' : `借給${r.who}`, r.to ? `${r.from} 到 ${r.leftOn ?? r.to}` : `${r.from} 起`] }))} />
+        </Part>
+      )}
+    </Page>
+  );
+}
+
+/* ---------- 現金帳 ---------- */
+const FIRST = 12;
+const correctable = (s: State, e: Entry) => !s.transfer && !e.dep && !e.settle && e.fix !== 'reverse' && !R.voided(s, e);
+/** 一筆帳能做的事。租金從租約改，業者記的由業者改。 */
+export function entryActs(ui: Ui, e: Entry): Act[] {
+  const { s, act } = ui;
+  if (e.by === 'agent' || !correctable(s, e)) return [];
+  const drop: Act = { label: '這筆不該記', ask: () => ({ title: '取消這一筆？', text: '原本那筆會留著，並多一筆把它抵掉，合計就不算它。', lines: [`${e.date}，${e.item}，${yuan(e.in || e.out)}`], ok: '取消這一筆', go: () => act([{ type: 'voidEntry', id: e.id }], `「${e.item}」取消了。`) }) };
+  const file: Act = { label: '放收據', ask: () => ({ title: '放收據', text: e.item, fields: [{ id: 'file', label: '收據', kind: 'file' }], ok: '放好', go: (v) => act([{ type: 'attach', id: e.id, name: v.file }], `收據放好了，在「文件」找得到。`) }) };
+  if (e.period) {
+    const c = caseOf(s, e.caseId);
+    if (c.closedOn) return [];
+    return [
+      {
+        label: '更正金額',
+        ask: () => ({ title: '更正收到的租金', text: `現在記的是 ${yuan(e.in)}。原本那筆會留著。`, fields: [{ id: 'amount', label: '正確的金額（元）', kind: 'money' }], init: { amount: String(e.in) }, check: (v): Record<string, string> => ({ amount: amount(v.amount) === e.in ? '和原本一樣，不用更正。' : '' }), ok: '更正', go: (v) => act([{ type: 'fixRent', id: e.id, amount: amount(v.amount) }], `租金更正成 ${yuan(amount(v.amount))}。`) }),
+      },
+      drop,
+      file,
+    ];
+  }
+  if (e.cat === '補償') return [];
+  return [
+    {
+      label: '更正',
+      ask: () => ({
+        title: '更正這一筆',
+        text: '原本那筆會留著，並多一筆正確的。',
+        fields: [
+          { id: 'amount', label: '正確的金額（元）', kind: 'money', half: true },
+          { id: 'cat', label: '類別', kind: 'select', half: true, options: CATS.map((c) => ({ value: c, label: c })) },
+          { id: 'units', label: '記在哪裡', kind: 'select', options: places(s, e.units) },
+        ],
+        init: { amount: String(e.in || e.out), cat: e.cat, units: e.units.join(',') },
+        ok: '更正',
+        go: (v) => act([{ type: 'correct', id: e.id, amount: amount(v.amount), cat: v.cat, units: v.units.split(',') }], `「${e.item}」更正好了。`),
+      }),
+    },
+    drop,
+    file,
+  ];
+}
+const CATS = R.CATS.filter((c: string) => c !== '押金') as string[];
+const places = (s: State, now?: string[]) => {
+  const list = [...(s.units.length > 1 ? [{ value: s.units.map((u: any) => u.id).join(','), label: '整棟' }] : []), ...s.units.map((u: any) => ({ value: u.id, label: u.name }))];
+  return now && !list.some((x) => x.value === now.join(',')) ? [...list, { value: now.join(','), label: label(s, now) }] : list;
+};
+export const receivedOn = (s: State, d: Deposit) => s.entries.find((e: Entry) => e.dep === d.id && !e.move)?.date ?? '';
+
+export function MoneyPage() {
+  const ui = useUi();
+  const { s } = ui;
+  const [all, setAll] = useState(false);
+  const l = R.ledger(s);
+  const trade = l.trade;
+  const rows = l.rows.map((e: Entry, i: number) => ({ e, i })).filter(({ e }: any) => e.cat !== '押金').sort((a: any, b: any) => (a.e.date === b.e.date ? b.i - a.i : a.e.date < b.e.date ? 1 : -1)).map((x: any) => x.e);
+  const deposits = byCase(R.deposits(s).filter((d: Deposit) => d.held));
+  const total = deposits.reduce((t: number, d: Deposit) => t + d.amount, 0);
+  return (
+    <Page title={VIEWS.money} parent={houseOf(s)} main={s.transfer ? null : { label: '記一筆', href: PATH.entry }}>
+      <Part title="收支">
+        {rows.length ? (
+          <>
+            <Pairs items={[['收到', yuan(l.income)], ['付出', yuan(l.expense)], ['剩下', yuan(l.left)], ...(trade ? ([['買賣的錢，另外算', yuan(trade.in - trade.out)]] as const) : ([['記到哪天', rows[0].date]] as const))]} />
+            <Grid
+              head={['日期', '項目', '單位', '收到', '付出', '能做的事']}
+              rows={(all ? rows : rows.slice(0, FIRST)).map((e: Entry) => {
+                const off = R.voided(s, e);
+                const c = e.caseId && caseOf(s, e.caseId);
+                return {
+                  id: e.id,
+                  muted: off,
+                  cells: [
+                    e.date,
+                    <div key="n" className="flex flex-col gap-1">
+                      <Strong>{e.item}</Strong>
+                      {(c || off) && (
+                        <span className="text-muted-foreground">
+                          {off && e.fix !== 'reverse' ? '記錯的，不算在合計。' : off ? '和記錯的那筆抵掉。' : ''}
+                          {c && (
+                            <Link href={casePath(c)} className="underline underline-offset-4">
+                              {caseName(s, c)}
+                            </Link>
+                          )}
+                        </span>
+                      )}
+                    </div>,
+                    label(s, e.units),
+                    e.in ? yuan(e.in) : '',
+                    e.out ? yuan(e.out) : '',
+                    <More key="a" acts={entryActs(ui, e)} name={`${e.date} ${e.item}`} />,
+                  ],
+                };
+              })}
+            />
+            {rows.length > FIRST && !all && (
+              <Button variant="outline" className="self-start" onClick={() => setAll(true)}>
+                看全部 {rows.length} 筆
+              </Button>
+            )}
+          </>
+        ) : (
+          <None>還沒有收支。</None>
+        )}
+      </Part>
+      <Part title="押金" note={deposits.length ? `共 ${yuan(total)}，以後要還給房客，不算在收支裡` : undefined}>
+        {deposits.length ? (
+          <Grid
+            head={['單位', '房客', '收到日期', '誰保管', '金額']}
+            rows={deposits.map((d: Deposit) => ({
+              id: d.id,
+              link: true,
+              cells: [
+                <RowLink key="u" href={rentPath(d.caseId)}>
+                  {label(s, d.units)}
+                </RowLink>,
+                caseOf(s, d.caseId).who,
+                receivedOn(s, d),
+                holderName(s, d),
+                yuan(d.amount),
+              ],
+            }))}
+          />
+        ) : (
+          <None>現在沒有替房客保管的押金。</None>
+        )}
+      </Part>
+    </Page>
+  );
+}
+
+export function EntryPage() {
+  const { s, store, set, act } = useUi();
+  const v = { dir: 'out', date: s.today, units: s.units.map((u: any) => u.id).join(','), ...store.forms.entry };
+  const fields: FieldDef[] = [
+    {
+      id: 'dir',
+      label: '收到還是付出',
+      kind: 'radio',
+      options: [
+        { value: 'out', label: '付出', note: '修繕、稅、保險等' },
+        { value: 'in', label: '收到', note: '每月租金請到租約記，會自動出現在這裡' },
+      ],
+    },
+  ];
+  return (
+    <FormPage title="記一筆" text="修繕、稅費和其他收支。記錯了之後可以更正。" parent={houseOf(s)}>
+      <FormBody
+        name="記一筆"
+        value={v}
+        onValue={(next) => set({ ...store, forms: { ...store.forms, entry: next } })}
+        groups={[
+          { fields },
+          {
+            fields: [
+              { id: 'item', label: '項目', kind: 'text', placeholder: '例如：修水塔' },
+              { id: 'cat', label: '類別', kind: 'select', half: true, options: CATS.map((c) => ({ value: c, label: c })) },
+              { id: 'units', label: '記在哪裡', kind: 'select', half: true, options: places(s) },
+              { id: 'amount', label: '金額（元）', kind: 'money', half: true, placeholder: '例如：3000' },
+              { id: 'date', label: '哪一天', kind: 'date', half: true },
+              { id: 'file', label: '收據', kind: 'file', optional: true },
+            ],
+          },
+        ]}
+        check={(x) => ({ date: x.date > s.today ? `今天是 ${s.today}，還沒到這一天。` : '' })}
+        ok="記下來"
+        cancel={<Leave href={viewPath('money')} />}
+        go={(x) => {
+          const why = act([{ type: 'addEntry', date: x.date, item: x.item, amount: amount(x.amount), cat: x.cat, dir: x.dir, units: x.units.split(','), file: x.file }], `記下${x.dir === 'in' ? '收到' : '付出'}「${x.item}」${yuan(amount(x.amount))}。`, viewPath('money'));
+          if (!why) set((now) => ({ ...now, forms: { ...now.forms, entry: {} } }));
+          return why;
+        }}
+      />
+    </FormPage>
+  );
+}
+
+/* ---------- 文件 ---------- */
+const about = (s: State, d: any): { text: string; href?: string } => {
+  const c = d.on === 'case' ? caseOf(s, d.onId) : d.on === 'entry' ? null : undefined;
+  if (c) return { text: caseName(s, c) + (c.who && c.type !== 'sale' ? `，${c.who}` : ''), href: casePath(c) };
+  if (d.on === 'entry') return { text: s.entries.find((e: Entry) => e.id === d.onId)?.item ?? '', href: viewPath('money') };
+  if (d.on === 'reg') return { text: cj(`${label(s, s.regs.find((r: any) => r.id === d.onId)?.units ?? [])}借用`) };
+  return { text: s.asset.name };
+};
+/** 看一份文件的內容。原型沒有真的檔案，只列出重點。 */
+export const docAct = (ui: Ui, d: any): Act => ({
+  label: '看內容',
+  name: `看內容：${d.name}`,
+  ask: () => ({ title: d.name, text: `${d.date}，${about(ui.s, d).text}`, lines: d.info?.length ? d.info : [`檔案：${d.name}`], ok: '看完了', cancel: d.own ? '拿掉這份' : undefined, view: true, onCancel: d.own ? () => void ui.act([{ type: 'dropDoc', id: d.id }], `「${d.name}」拿掉了。`) : undefined, go: () => '' }),
+});
+export const putDoc = (ui: Ui, on: 'asset' | 'case', onId?: string): Act => ({
+  label: '放一份文件',
+  ask: () => ({
+    title: '放一份文件',
+    text: '會一直跟著這間房子。',
+    fields: [
+      { id: 'name', label: '這是什麼', kind: 'text', placeholder: '例如：火險保單' },
+      { id: 'file', label: '檔案', kind: 'file' },
+    ],
+    ok: '放好',
+    go: (v) => ui.act([{ type: 'putDoc', name: v.name, file: v.file, on, onId }], `「${v.name}」放好了。`),
+  }),
+});
+export function DocRows({ docs, where = true }: { docs: any[]; where?: boolean }) {
+  const ui = useUi();
+  const { s } = ui;
+  return (
+    <Grid
+      head={['文件', ...(where ? ['和什麼有關'] : []), '日期', '能做的事']}
+      rows={docs.map((d: any) => {
+        const a = about(s, d);
+        return {
+          id: d.id,
+          cells: [
+            <Strong key="n">{d.name}</Strong>,
+            ...(where
+              ? [
+                  a.href ? (
+                    <Link key="w" href={a.href} className="underline underline-offset-4">
+                      {a.text}
+                    </Link>
+                  ) : (
+                    a.text
+                  ),
+                ]
+              : []),
+            d.date ?? '',
+            <More key="a" acts={[docAct(ui, d)]} />,
+          ],
+        };
+      })}
+    />
+  );
+}
+export function DocsPage() {
+  const ui = useUi();
+  const { s } = ui;
+  const docs = s.docs.map((d: any, i: number) => ({ d, i })).sort((a: any, b: any) => (a.d.date === b.d.date ? b.i - a.i : a.d.date < b.d.date ? 1 : -1)).map((x: any) => x.d);
+  return (
+    <Page title={VIEWS.docs} parent={houseOf(s)} main={s.transfer ? null : putDoc(ui, 'asset')}>
+      <DocRows docs={docs} />
+    </Page>
+  );
+}

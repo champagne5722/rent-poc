@@ -40,6 +40,27 @@ export interface GroupDef {
   legend?: string;
   fields: readonly FieldDef[];
 }
+/** 日期欄位：進去之後第一次按，選取整個日期，直接打字會取代原本的。再按一次才放游標。和 asset-page-layouts 的修正相同。 */
+function useRetype() {
+  const fresh = useRef(false);
+  return {
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
+      fresh.current = true;
+      e.currentTarget.select();
+    },
+    onKeyDown: () => {
+      fresh.current = false;
+    },
+    onMouseDown: (e: React.MouseEvent<HTMLInputElement>) => {
+      if (fresh.current && document.activeElement === e.currentTarget) e.preventDefault();
+    },
+    onClick: (e: React.MouseEvent<HTMLInputElement>) => {
+      const box = e.currentTarget;
+      if (fresh.current && box.selectionStart === box.selectionEnd) box.select();
+      fresh.current = false;
+    },
+  };
+}
 type Errors = Record<string, string>;
 export type Check = (v: Values) => Errors;
 
@@ -130,11 +151,12 @@ function Choices({ f, value, error, onChange }: { f: FieldDef; value: string; er
 
 function OneInput({ f, v, error, onText, onDone }: { f: FieldDef; v: Values; error?: string; onText: (text: string) => void; onDone: (text: string) => void }) {
   const value = v[f.id] ?? '';
+  const retype = useRetype();
   const hint = typeof f.hint === 'function' ? f.hint(v) : f.hint;
   const name = f.label + (f.optional ? '（選填）' : '');
   if (f.kind === 'file') return <FileField f={f} value={value} error={error} onChange={onText} />;
   if (f.kind === 'radio' || f.kind === 'checks') return <Choices f={f} value={value} error={error} onChange={onText} />;
-  if (f.kind === 'date') return <DateField id={f.id} label={name} value={value} error={error} hint={hint} onText={onText} onDone={onDone} />;
+  if (f.kind === 'date') return <DateField {...retype} id={f.id} label={name} value={value} error={error} hint={hint} onText={onText} onDone={onDone} />;
   if (f.kind === 'select')
     return (
       <Field data-invalid={error ? true : undefined}>
@@ -213,8 +235,14 @@ export interface Ask {
   fields?: readonly FieldDef[];
   init?: Values;
   check?: Check;
+  /** 改了一欄，跟著帶入別欄。 */
+  fill?: (v: Values, changed: string) => Values;
   ok: string;
   cancel?: string;
+  /** 只是看內容，沒有要做什麼。 */
+  view?: boolean;
+  /** 看內容時，左邊那顆按鈕要做的事。 */
+  onCancel?: () => void;
   /** 回一句話表示擋下的原因。 */
   go: (v: Values) => string | void;
 }
@@ -238,7 +266,7 @@ const Failure = ({ text }: { text: string }) =>
 export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   const fields = ask.fields ?? [];
   const [v, setV] = useState<Values>(ask.init ?? {});
-  const { failure, submit, row } = useForm(fields, v, setV, ask.check);
+  const { failure, submit, row } = useForm(fields, v, setV, ask.check, ask.fill);
   // 關掉時焦點回到開它的那顆按鈕；按鈕已經不在時交給瀏覽器
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const back = (e: Event) => {
@@ -251,6 +279,32 @@ export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
       if (!why) onClose();
       return why;
     });
+  if (ask.view)
+    return (
+      <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent showCloseButton={false} onCloseAutoFocus={back}>
+          <DialogHeader>
+            <DialogTitle className="wrap-anywhere">{ask.title}</DialogTitle>
+            <DialogDescription className="wrap-anywhere">{ask.text}</DialogDescription>
+          </DialogHeader>
+          <Lines lines={ask.lines} />
+          <DialogFooter>
+            {ask.onCancel && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  ask.onCancel!();
+                  onClose();
+                }}
+              >
+                {ask.cancel}
+              </Button>
+            )}
+            <Button onClick={onClose}>{ask.ok}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
   if (!fields.length)
     return (
       <AlertDialog open onOpenChange={(open) => !open && onClose()}>
