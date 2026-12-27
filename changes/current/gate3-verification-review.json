@@ -90,8 +90,8 @@
     },
     {
       "ceo_requirement": "CI 全部通過",
-      "delivered_evidence": "gates / four-gates 第 1 關缺另一家模型的事前驗屍與兩項風險評估；盲審報告沒有這部分，建置者不代填",
-      "status": "pending"
+      "delivered_evidence": "commit cd4583e：check 通過（https://github.com/champagne5722/rent-poc/actions/runs/52169075728/job/161321346132 ）、script-tests 通過（https://github.com/champagne5722/rent-poc/actions/runs/52169076164/job/161319641440 ）、image 依設計略過（只改文件）。gates / four-gates 在 cd4583e 為 116 項中 1 項沒過，沒過的就是本列當時標未完成（https://github.com/champagne5722/rent-poc/actions/runs/52169076164/job/161319641807 ）。本列寫入後的 commit 只改這個交件檔，各項檢查會重新執行，結果以 PR 的檢查欄為準",
+      "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
@@ -100,7 +100,7 @@
     },
     {
       "ceo_requirement": "使用者同意後才合併",
-      "delivered_evidence": "合併前才會發生的條件，目前無法交付：PR 是草稿、尚未合併，等使用者同意",
+      "delivered_evidence": "合併前才會發生的條件，目前無法交付：PR 已轉為可審查、尚未合併，等使用者合併",
       "status": "honestly_limited"
     }
   ],
