@@ -250,7 +250,13 @@ export function describeHoldoverLease(label: string, open: () => Promise<Overlap
         expect(await s.db.owner('SELECT state FROM registry.case_terms WHERE case_id = $1', [next.caseId])).toEqual([{ state: 'closed' }]);
       });
 
-      it('租賃與包租、委託管理、包租對包租的規則不變：到期後照舊能送簽', async () => {
+      it.each<SentKind>(['management', 'letting_mandate'])('%s 的規則不變：到期後照舊能送簽', async (kind) => {
+        const units = await property();
+        await expired(kind, units.whole);
+        await steps.expectAllAllow(await draft(kind, units.whole, NEW_TERM, TENANT_B, s.otherOrg), NEW_TERM);
+      });
+
+      it('租賃與包租、包租對包租的規則不變：到期後照舊能送簽', async () => {
         const [a, b, c] = [await property(), await property(), await property()];
         await expired('lease', a.whole);
         await steps.expectAllAllow(await draft('master_lease', a.whole, NEW_TERM), NEW_TERM);
