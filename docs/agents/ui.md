@@ -121,10 +121,10 @@
 5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`，另外會多建範例頁（例如 `src/app/dashboard/page.tsx`），裝完刪掉它。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
 6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
-   - 也不得用 `add --overwrite`、`add --all` 或專案固定版本以外的 shadcn。執行方式只用 `npx --no-install shadcn …`；`add <元件>`、`info`、`docs`、`search`、`view`、`--dry-run`、`--diff` 照常可用。元件檔與顏色設定被整批改掉時，`src/lib/ui-structure/official-components.guard.test.ts` 與 `design-doc.guard.test.ts` 會失敗。
-   - 要在 repo 外的空白專案看官方原樣，照抄下面的指令。先建立有框架的空白專案（例如 Next.js；只有 `package.json` 時官方工具可能認不出框架而停止）。資料夾必須已經存在、有 `package.json`，不在這個 repo 與任何工作樹裡面（也不是它們的上層），路徑寫完整的字面路徑（不寫 `~`、變數、`..`）；不加 `--name`、`--monorepo`；標準輸入不接管線或檔案。`<固定版本>` 是根目錄 `package.json` 的 `shadcn` 版本。
-     - `npx -y shadcn@<固定版本> init --preset <代碼> -c /完整/路徑/空白專案`
-     - `npx -y shadcn@<固定版本> apply <代碼> -c /完整/路徑/空白專案`
+   - 也不得用 `add --overwrite`、`add --all` 或專案固定版本以外的 shadcn。執行方式只用 `npx --no-install shadcn …`；`add <元件>`、`info`、`docs`、`search`、`view`、`--dry-run`、`--diff` 照常可用。元件檔與顏色設定被整批改掉時，三個測試會在 PR 的檢查失敗：後台元件是 `src/lib/ui-structure/official-components.guard.test.ts`，後台設定是同資料夾的 `design-doc.guard.test.ts`，前台的 12 個顏色是 `scripts/ci/front-colors.test.mjs`。
+   - 要看官方原樣，先在這個 repo 與它的工作資料夾以外，建立有框架的空白專案（例如 Next.js；只有 `package.json` 時官方工具可能認不出框架而停止），再執行下面其中一個指令。`<固定版本>` 是根目錄 `package.json` 的 `shadcn` 版本。
+     - `npx -y shadcn@<固定版本> init --preset <代碼> -c <空白專案的路徑>`
+     - `npx -y shadcn@<固定版本> apply <代碼> -c <空白專案的路徑>`
    - 實測（2026-12-24，`shadcn@4.24.1`，在 repo 外的副本）：在專用目錄執行 `shadcn apply <代碼> -c src/components/reui/official`，官方工具認不出框架，直接停止，不改任何檔。
    - 替專用目錄補上框架標記後，同一個指令會改寫共用的 `src/lib/utils.ts`，並留下 `node_modules/` 與 `package-lock.json`。換樣式時，23 個元件檔改了 18 個。
 
