@@ -176,6 +176,10 @@ describe('簽完時起租日還沒到，由每日排程處理', () => {
     // 起租日到了的樣子：把兩件的租期往前移，等於過了 5 天
     // 先移上一件，再移續約案件：同一個租賃單位的租期不得重疊
     for (const id of [s.sourceId, s.renewalId]) await ownerSql(`UPDATE org.cases SET term_start = term_start - 5, term_end = term_end - 5 WHERE id = $1`, [id]);
+    // 上一件的應收期別一起往前移，期別才蓋得滿移動後的租期
+    await ownerSql('ALTER TABLE org.receivable_periods DISABLE TRIGGER USER');
+    await ownerSql(`UPDATE org.receivable_periods SET period_start = period_start - 5, period_end = period_end - 5, due_date = due_date - 5 WHERE case_id = $1`, [s.sourceId]);
+    await ownerSql('ALTER TABLE org.receivable_periods ENABLE TRIGGER USER');
     const result = await daily();
     expect(result.failures).toEqual([]);
     expect(await detail(s.sourceId)).toMatchObject({ state: 'closed', endSource: 'renewal' });
@@ -199,5 +203,25 @@ describe('上一件沒有登錄過押金', () => {
     const after = await detail(s.renewalId);
     expect(after.renewal?.depositToRecord).toBe(false);
     expect(after.nextStep.headline).not.toContain('沒有押金轉入');
+  });
+});
+
+describe('續約案件已登錄押金，上一件也還有押金', () => {
+  it('每日排程不結束也不轉，請屋主核對一次；隔天再跑不重複通知', async () => {
+    const s = await seed(0);
+    // 上線前的樣子：簽完時還沒有自動結束，屋主自己在續約案件登錄了押金
+    const [{ id: accountId }] = await inA(async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.payment_accounts WHERE name = '收租帳戶'`)).rows);
+    await inA((tx) => openCaseLedger(tx, s.renewalId, { deposit: DEPOSIT, startDate: s.start, endDate: addDays(s.start, 364), payDay: 5, rent: RENT }));
+    const recorded = await inA((tx) =>
+      confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId: s.renewalId, purpose: 'security_deposit', amount: DEPOSIT, valueDate: today(), paymentAccountId: accountId, recordedByPartyId: TEST_PARTY_ID, onBehalf: false }),
+    );
+    expect(recorded.ok).toBe(true);
+    await sign(s);
+    for (const day of [today(), addDays(today(), 1)]) expect((await daily(day)).failures).toEqual([]);
+    expect((await detail(s.sourceId)).state).toBe('active');
+    expect(await ledger(s.sourceId)).toMatchObject({ depositBalance: DEPOSIT });
+    expect(await ledger(s.renewalId)).toMatchObject({ depositBalance: DEPOSIT });
+    const notices = await inA(async (tx) => (await tx.query(`SELECT 1 FROM org.notifications WHERE kind = 'case.renewal_on_hold'`)).rows);
+    expect(notices).toHaveLength(1);
   });
 });

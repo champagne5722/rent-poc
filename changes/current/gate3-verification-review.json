@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
   "author_model": "Claude Code",
-  "reviewer_model": "",
+  "reviewer_model": "Google Gemini",
   "empirical_evidence": [
     {
       "item": "從正式入口（每日排程、簽完的回報）測的四個案例，在 dev e2d4791 失敗，修正後通過",
@@ -14,23 +14,34 @@
       "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts：PGlite 與真實 PostgreSQL 16.16 共用一份，兩個同時執行的案例只在真實 PostgreSQL 執行"
     },
     {
+      "item": "盲審 5 項必改：前四項先寫測試重現，再修正；第五項改決策紀錄",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts 在真實 PostgreSQL 執行：修正前 12 項失敗，其中並行那一項的資料庫記錄是 deadlock detected；修正後全部通過"
+    },
+    {
       "item": "npm run verify（Node 26）",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "沒有跑完：型別檢查通過，160 個測試檔超過本機排程的 25 分鐘上限被結束，沒有測試結果。逾時兩次，依 docs/agents/implementing.md 由 CI 驗"
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "verified",
-      "proof_ref": "commit cd02381 手動執行，12 組測試、靜態檢查、可用性與映像檔全部通過，沒有部署：https://github.com/champagne5722/rent-poc/actions/runs/52180511705"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "盲審前的 commit cd02381 全部通過。修正後的程式重跑中，結果寫在 PR 內文"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定租金收足了沒有時先不動。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
-    "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "drift_findings": [
+      "必改 1：既有續約上線時可能轉入兩倍押金",
+      "必改 2：簽完與登錄入帳互等（死結）",
+      "必改 3：三種不該結束的情況會結束",
+      "必改 4：押金在誰手上沒有算代收交付，跨組織寫入舊組織的帳戶編號",
+      "必改 5：決策紀錄的歸屬與修訂沒有照實寫"
+    ],
+    "raw_verdict": "FAIL",
+    "raw_report_excerpt": "判定：**FAIL**（非因等待使用者核准或四關留空，而是程式碼、併發上鎖、上線切點、金流邊界與 ADR-0123 存在 **5 項必改問題**）。"
   },
   "reconciliation_table": [
     {
@@ -65,7 +76,7 @@
     },
     {
       "ceo_requirement": "有到期未收足的租金時不結束",
-      "delivered_evidence": "共用測試「有到期未收足的租金」",
+      "delivered_evidence": "共用測試「有到期未收足的租金」，與「已住完但付款日在今天之後」「一期都沒有」「中間少一期」",
       "status": "pass"
     },
     {
@@ -85,7 +96,7 @@
     },
     {
       "ceo_requirement": "上一件在別的組織時兩個組織各寫一筆，同一個編號，重複執行只做一次",
-      "delivered_evidence": "共用測試「兩件案件在不同組織」第一項。用測試工具換手並直接給兩件案件，正式的跨組織連結屬 #1594",
+      "delivered_evidence": "共用測試「兩件案件在不同組織」第一項。用測試工具換手並直接給兩件案件，正式的跨組織連結屬 #1594。新組織用自己的收款帳戶，沒有時不轉",
       "status": "pass"
     },
     {
@@ -100,7 +111,7 @@
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "還沒審",
+      "delivered_evidence": "第一次（commit 8cab6d45）結論 FAIL，全文：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8132586623 。五項已修正，等複審",
       "status": "pending_stage2"
     }
   ],

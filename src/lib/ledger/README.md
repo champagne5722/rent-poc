@@ -100,7 +100,7 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 | `funds_handed_over` | `fromPaymentAccountId`、`toPaymentAccountId`、`amount` | 收受方帳戶 | 交付方帳戶 |
 | `reversal` | 不得直接寫入，由 `buildReversal` 產生 | 原分錄的貸方 | 原分錄的借方 |
 
-續約時另有兩個事件（#1557，ADR-0123），用 `extendLedgerRegistry` 登錄，不在 E1 的註冊表。錢沒有離開收款帳戶，兩件案件的帳戶與押金合計都不變：
+續約時另有兩個事件（#1557，ADR-0123），用 `extendLedgerRegistry` 登錄，不在 E1 的註冊表。同一個組織時錢沒有離開收款帳戶，兩件案件的帳戶與押金合計都不變。不同組織時，轉入記在續約案件那個組織自己的帳戶，兩個組織加起來的合計不變：
 
 | 事件 | payload | 借方 | 貸方 |
 |---|---|---|---|

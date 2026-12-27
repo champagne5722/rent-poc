@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
-  "spec_summary": "每日排程與續約案件生效的當下走同一個函式 settleRenewal：先鎖兩件案件，再判斷起租日、狀態與欠租，成立時在同一個交易寫押金轉出與轉入（兩件各一筆分錄，同一個編號）、上一件結案（來源是續約，結束日期是新約起租日）、一則站內通知與一筆稽核。不成立時什麼都不寫。決策在 ADR-0123。",
+  "spec_summary": "每日排程與續約案件生效的當下走同一個函式 settleRenewal：先鎖兩件案件與押金台帳，再判斷起租日、狀態、租賃單位、租金收足與押金在哪個帳戶，成立時在同一個交易寫押金轉出與轉入（兩件各一筆分錄，同一個編號）、上一件結案（來源是續約，結束日期是新約起租日）、一則站內通知與一筆稽核。不成立時不寫案件與帳，需要核對的由每日排程通知屋主一次。決策在 ADR-0123。",
   "out_of_scope": [
     "畫面",
     "#1558 空檔補應收與欠款的下一步",
@@ -12,17 +12,17 @@
     {
       "module": "db/migrations/0560_renewal_settlement.sql",
       "status": "modify",
-      "conflict_notes": "新增 org.deposit_transfers；重建 registry.write_back_on_case_end（以 0534 為底，只多結束日期）。別的 PR 若也重建這個函式，後合併的要以先合併的為底。"
+      "conflict_notes": "新增 org.deposit_transfers；重建 registry.write_back_on_case_end（以 0534 為底，只多結束日期）。別的 PR 若也重建這個函式，後合併的要以先合併的為底。 另印出上線當下已過起租日的續約件數，不改資料。"
     },
     {
-      "module": "src/lib/case-store/",
+      "module": "src/lib/case-store/、src/lib/case-documents/subscriber.ts",
       "status": "modify",
-      "conflict_notes": "新增 renewal-settlement.ts。contract-subscription.ts 與 activation.ts 各多一個呼叫，和 #1594 可能同檔。"
+      "conflict_notes": "新增 renewal-settlement.ts。contract-subscription.ts 與 activation.ts 各多一個呼叫，和 #1594 可能同檔。 文件的訂閱者也多一個預先上鎖的呼叫。"
     },
     {
       "module": "src/lib/ledger/、src/lib/case-ledger/",
       "status": "modify",
-      "conflict_notes": "新增兩個分錄事件；押金累計已收含轉入；持有人檢查改用各帳戶的押金。原有事件不變。"
+      "conflict_notes": "新增兩個分錄事件；押金累計已收含轉入；持有人檢查改用各帳戶的押金。原有事件不變。 押金在哪個帳戶的推算含代收交付，持有人衝突的顯示跟著更準。"
     },
     {
       "module": "src/lib/cases/transitions.ts",

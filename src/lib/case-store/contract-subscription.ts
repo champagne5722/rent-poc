@@ -106,7 +106,7 @@ export async function onContractOutcomeForCase(
   if (caseId === null) return;
   const eventAt = at ?? (await dbNow(tx));
   const processed = processedAt ?? (await dbNow(tx));
-  // 續約案件簽完時可能當下就要結束上一件案件（#1557）：先鎖上一件，再動續約案件與稽核鏈
+  // 續約案件簽完時可能當下就要結束上一件案件（#1557）：先鎖上一件與它的押金台帳，再動續約案件與稽核鏈
   if (outcome.type === 'completed') await lockSourceBeforeActivation(tx, caseId);
   // 事件時間（eventAt）重送時可能很早，案件這一列的更新時間是處理當下（processed）
   const result = await dispatch(tx, caseId, input, { now: eventAt, recordedAt: processed });

@@ -21,6 +21,46 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-012",
+      "trigger_condition": "續約簽完的交易先鎖稽核鏈再等押金台帳，登錄入帳的交易順序相反，兩邊互等",
+      "root_cause": "上鎖順序只和案件的寫入比對，沒有和入帳確認比對；並行測試只測了直接呼叫結束的函式，沒有測簽完的入口",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
+    },
+    {
+      "id": "PE-RENT-013",
+      "trigger_condition": "屋主已自己在續約案件登錄押金時，上線後會再轉入一次",
+      "root_cause": "只想到新發生的續約，沒有查上線當下已經存在的資料會怎樣",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
+    },
+    {
+      "id": "PE-RENT-014",
+      "trigger_condition": "押金在哪個帳戶沒有算代收交付；跨組織時把舊組織的帳戶編號寫進新組織",
+      "root_cause": "只看會動到押金科目的分錄，沒有逐一核對帳本的每一種事件",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
+    },
+    {
+      "id": "PE-RENT-015",
+      "trigger_condition": "沒有應收期別、付款日較晚的最後一期沒收足、租賃單位不同時，仍會自動結束",
+      "root_cause": "查不到資料時預設成沒有欠款，而不是預設成不確定",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
     }
   ]
 }

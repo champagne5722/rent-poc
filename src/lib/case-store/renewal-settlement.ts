@@ -1,8 +1,10 @@
 import { appendAudit } from '../audit';
-import { getDepositBalance, listDepositAccounts, listPeriods } from '../case-ledger/reads';
+import { getDepositBalance, getDepositLedger, listPeriods, locateDeposit, type DepositAccount } from '../case-ledger/reads';
 import { taiwanDate } from '../cases';
+import { addDays } from '../contracts/renewal-draft';
 import { getDepositCollected, getPrepaidBalance, listAllocations, lockDepositLedger, recordDepositTransfer, settleDepositLedger } from '../ledger/receipts';
 import { notify } from '../notifications';
+import { assertPaymentAccountsInOrg } from '../payment-accounts';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { outstandingAmount } from '../receivables';
@@ -17,12 +19,15 @@ import { dispatch } from './dispatch';
 //   續約案件簽完的當下（activation.ts）                簽完時起租日已過（含當天）
 //
 // 規則：
-// - 結束的條件：續約案件生效中、今天不早於新約起租日、上一件案件生效中、上一件沒有到期未收足的租金。
-//   上一件在退租中就不處理：屋主已經發起退租，照退租流程走。
+// - 結束的條件：續約案件生效中、今天不早於新約起租日、上一件案件生效中、兩件是同一個租賃單位、
+//   上一件到新約起租日前一天的每一天都有應收期別而且都收足。上一件在退租中就不處理：屋主已經發起退租，照退租流程走。
+// - 押金在誰的帳戶必須算得出來，而且不在業者的帳戶；續約案件已經登錄過押金時不再轉一次。
+//   條件不確定時一律不結束、不轉，由每日排程通知屋主要核對什麼（noticeRenewalHold）。結案與轉押金都不能回復。
 // - 全部寫入在同一個交易：押金轉出、上一件結案、台帳結清、押金轉入、通知、稽核。任何一步失敗就全部回滾，帳不會只動一半。
 // - 只做一次：先鎖住兩件案件，再讀狀態。第二個執行等第一個提交，看到上一件已結案就停下。唯一鍵是第二道防線。
 // - 不符合條件時什麼都不寫，回原因碼。每天都會再看一次，所以收足租金之後的下一次執行就會結束。
-// - 上鎖順序：上一件案件（經手紀錄、合約、案件）、續約案件、兩件的押金台帳、稽核鏈。先舊後新，和更正承租人 Email 相同。
+// - 上鎖順序：上一件案件（經手紀錄、合約、案件）、上一件的押金台帳、續約案件、續約案件的押金台帳、收款帳戶、稽核鏈。
+//   押金台帳在稽核鏈之前，和入帳確認（confirmReceipt）相同。簽完的當下由 lockSourceBeforeActivation 先鎖，因為案件生效就會寫稽核。
 // - 兩件案件得在不同組織（ADR-0015 決議 9、#1584 的例外）：各自的資料寫在各自的組織，換組織前先讓延後檢查的限制檢查完。
 //   現在的續約連結（org.case_renewals）只連得到同一個組織，所以哪兩件是一對只由 renewalPairOf 與 listDuePairs 回答，連結放寬時改這兩處。
 
@@ -35,6 +40,7 @@ export type RenewalDepositMode = 'carry_over' | 'return_and_recollect';
 export const RENEWAL_DEPOSIT_MODE: RenewalDepositMode = 'carry_over';
 
 export const RENEWAL_SETTLED_NOTICE_KIND = 'case.renewal_settled';
+export const RENEWAL_HOLD_NOTICE_KIND = 'case.renewal_on_hold';
 
 /** 一對案件，與它們各自所在的組織。 */
 export interface RenewalPair {
@@ -53,12 +59,24 @@ export type RenewalHold =
   | 'not_started'
   /** 上一件不是生效中：已結案，或屋主已發起退租。 */
   | 'source_not_active'
-  /** 上一件有到期未收足的租金。 */
+  /** 兩件不是同一個租賃單位的租賃案件，或有一件沒有租賃單位。 */
+  | 'unit_mismatch'
+  /** 上一件有未收足的租金：已到期的，或新約起租日之前的期別（付款日還沒到也算）。 */
   | 'rent_outstanding'
+  /** 上一件的租期內有日子沒有應收期別，不知道租金收足了沒有。 */
+  | 'receivables_missing'
   /** 上一件到期之後、新約起租之前有空檔，而這段期間沒有應收期別，不知道租金收足了沒有。 */
   | 'gap_without_receivables'
   /** 設定是退還後重收，而上一件的押金還沒退完。 */
   | 'deposit_not_returned'
+  /** 上一件還有押金，續約案件也已經登錄過押金：可能是同一筆。 */
+  | 'renewal_deposit_exists'
+  /** 上一件的押金有一部分在業者的帳戶。 */
+  | 'deposit_held_by_manager'
+  /** 從分錄看不出押金在哪個帳戶。 */
+  | 'deposit_location_unclear'
+  /** 續約案件的組織沒有能用的收款帳戶，或不知道是哪一個。 */
+  | 'renewal_account_unavailable'
   /** 續約案件沒有能收押金的台帳。 */
   | 'renewal_ledger_unavailable';
 
@@ -94,14 +112,14 @@ async function listDuePairs(tx: OrgTx, today: string): Promise<RenewalPair[]> {
   return rows.map((r) => ({ renewalOrgId: r.org_id, renewalCaseId: r.case_id, sourceOrgId: r.org_id, sourceCaseId: r.source_case_id }));
 }
 
-/** 今天能結束上一件的續約案件編號。只讀，不上鎖。today 是台灣日期。 */
-export async function listReadyRenewals(tx: OrgTx, today: string): Promise<string[]> {
-  const ready: string[] = [];
+/** 起租日已到、兩件都在生效中的續約案件，與現在不能結束的原因（能結束時是 null）。只讀，不上鎖。today 是台灣日期。 */
+export async function listStartedRenewals(tx: OrgTx, today: string): Promise<{ caseId: string; hold: RenewalHold | null }[]> {
+  const started: { caseId: string; hold: RenewalHold | null }[] = [];
   for (const pair of await listDuePairs(tx, today)) {
-    if ('hold' in (await assess(tx, pair, today, { lock: false, depositMode: RENEWAL_DEPOSIT_MODE }))) continue;
-    ready.push(pair.renewalCaseId);
+    const result = await assess(tx, pair, today, { lock: false, depositMode: RENEWAL_DEPOSIT_MODE });
+    started.push({ caseId: pair.renewalCaseId, hold: 'hold' in result ? result.hold : null });
   }
-  return ready;
+  return started;
 }
 
 /**
@@ -126,7 +144,14 @@ async function inCaseOrg<T>(tx: OrgTx, orgId: string, caseId: string, fn: () => 
   } else if (orgId !== before.org) {
     await switchTo(orgId, before.actor, before.actor_case);
   }
-  const result = await fn();
+  let result: T;
+  try {
+    result = await fn();
+  } catch (error) {
+    // 呼叫端得接住錯誤再用同一個交易：組織一定要還原。資料庫錯誤之後交易已中止，還原會再失敗，不蓋掉原本的錯誤
+    await switchTo(before.org, before.actor, before.actor_case).catch(() => undefined);
+    throw error;
+  }
   await switchTo(before.org, before.actor, before.actor_case);
   return result;
 }
@@ -134,109 +159,163 @@ async function inCaseOrg<T>(tx: OrgTx, orgId: string, caseId: string, fn: () => 
 interface CaseRow {
   state: string;
   title: string;
+  case_kind: string;
+  rental_unit_id: string | null;
   term_start: string | null;
   term_end: string | null;
 }
 
 async function readCase(tx: OrgTx, caseId: string): Promise<CaseRow | null> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT state, title, to_char(term_start, 'YYYY-MM-DD') AS term_start, to_char(term_end, 'YYYY-MM-DD') AS term_end
+    `SELECT state, title, case_kind, rental_unit_id, to_char(term_start, 'YYYY-MM-DD') AS term_start, to_char(term_end, 'YYYY-MM-DD') AS term_end
        FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`,
     [caseId],
   );
   return rows[0] ?? null;
 }
 
-interface Ready {
-  termStart: string;
-  sourceTitle: string;
-  /** 轉入的押金在哪些帳戶。加總就是上一件的押金餘額。 */
-  accounts: { paymentAccountId: string; amount: number }[];
+/** 上一件案件那一側的事實。 */
+interface SourceFacts {
+  title: string;
+  /** 押金在哪些帳戶。加總就是上一件的押金餘額。 */
+  accounts: DepositAccount[];
   /** 上一件曾經收過押金（餘額是 0 時，用來分辨「沒登錄過」與「已經退完」）。 */
   everCollected: boolean;
   /** 上一件還沒抵充的預收租金。 */
   prepaid: number;
 }
 
+interface Ready {
+  termStart: string;
+  source: SourceFacts;
+  /** 續約案件那一側記在哪些帳戶。同一個組織時和上一件相同，不同組織時是續約案件那個組織自己的帳戶。 */
+  renewalAccounts: DepositAccount[];
+  /** 續約案件已經登錄過押金。 */
+  renewalCollected: boolean;
+  /** 續約契約約定的押金。沒有台帳時是 null。 */
+  renewalExpected: number | null;
+  /** 不同組織時，押金改記到的帳戶名稱。 */
+  movedToAccount: string | null;
+}
+
+type Held = { hold: RenewalHold };
+const isHeld = (value: object): value is Held => 'hold' in value;
+
 /** 能不能結束。lock 為 true 時依固定順序鎖住兩件案件與押金台帳，之後讀到的就是提交時的樣子。 */
-async function assess(tx: OrgTx, pair: RenewalPair, today: string, { lock, depositMode }: { lock: boolean; depositMode: RenewalDepositMode }): Promise<Ready | { hold: RenewalHold }> {
-  const act = { act: lock };
-  if (lock) await inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, () => lockCase(tx, pair.sourceCaseId));
-  const renewal = await inCaseOrg(
-    tx,
-    pair.renewalOrgId,
-    pair.renewalCaseId,
-    async () => {
-      if (lock) await lockCase(tx, pair.renewalCaseId);
-      return readCase(tx, pair.renewalCaseId);
-    },
-    act,
-  );
+async function assess(tx: OrgTx, pair: RenewalPair, today: string, { lock, depositMode }: { lock: boolean; depositMode: RenewalDepositMode }): Promise<Ready | Held> {
+  const inSource = <T>(fn: () => Promise<T>) => inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, fn, { act: lock });
+  const inRenewal = <T>(fn: () => Promise<T>) => inCaseOrg(tx, pair.renewalOrgId, pair.renewalCaseId, fn, { act: lock });
+  if (lock) await lockSource(tx, pair);
+  const renewal = await inRenewal(async () => {
+    if (lock) await lockCase(tx, pair.renewalCaseId);
+    return readCase(tx, pair.renewalCaseId);
+  });
   if (renewal?.state !== 'active') return { hold: 'renewal_not_active' };
   const termStart = renewal.term_start;
   if (termStart === null || today < termStart) return { hold: 'not_started' };
 
-  const source = await inCaseOrg(
-    tx,
-    pair.sourceOrgId,
-    pair.sourceCaseId,
-    async (): Promise<Ready | { hold: RenewalHold }> => {
-      const row = await readCase(tx, pair.sourceCaseId);
-      if (row?.state !== 'active') return { hold: 'source_not_active' };
-      if (lock) await lockDepositLedger(tx, pair.sourceCaseId);
+  const source = await inSource(async (): Promise<SourceFacts | Held> => {
+    const row = await readCase(tx, pair.sourceCaseId);
+    if (row?.state !== 'active') return { hold: 'source_not_active' };
+    if (row.case_kind !== 'lease' || renewal.case_kind !== 'lease' || row.rental_unit_id === null || row.rental_unit_id !== renewal.rental_unit_id) return { hold: 'unit_mismatch' };
+    const rent = await rentHold(tx, pair.sourceCaseId, row, termStart, today);
+    if (rent) return { hold: rent };
 
-      const periods = await listPeriods(tx, pair.sourceCaseId);
-      const allocations = await listAllocations(tx, pair.sourceCaseId);
-      // 到期日當天就算到期。押金與還沒到期的期別不算（規格 #1553）
-      if (periods.some((p) => p.dueDate <= today && outstandingAmount(p, allocations) > 0)) return { hold: 'rent_outstanding' };
-      // 空檔的應收由 #1558 補上。補上之前系統不知道這段租金收了沒有，結束之後也不能回復，所以先不結束
-      const lastCovered = periods.filter((p) => p.state === 'active').reduce((last, p) => (p.periodEnd > last ? p.periodEnd : last), row.term_end ?? '');
-      if (row.term_end !== null && dayBefore(termStart) > lastCovered) return { hold: 'gap_without_receivables' };
-
-      const balance = await getDepositBalance(tx, pair.sourceCaseId);
-      if (depositMode === 'return_and_recollect' && balance !== 0) return { hold: 'deposit_not_returned' };
-      return {
-        termStart,
-        sourceTitle: row.title,
-        accounts: accountsHolding(balance, await listDepositAccounts(tx, pair.sourceCaseId)),
-        everCollected: (await getDepositCollected(tx, pair.sourceCaseId)) > 0,
-        prepaid: await getPrepaidBalance(tx, pair.sourceCaseId),
-      };
-    },
-    act,
-  );
-  if ('hold' in source || source.accounts.length === 0) return source;
-
-  const ledger = await inCaseOrg(
-    tx,
-    pair.renewalOrgId,
-    pair.renewalCaseId,
-    async () => {
-      if (lock) return lockDepositLedger(tx, pair.renewalCaseId);
-      return (await tx.query<{ status: string }>('SELECT status FROM org.deposit_ledgers WHERE case_id = $1', [pair.renewalCaseId])).rows[0]?.status ?? null;
-    },
-    act,
-  );
-  return ledger === 'open' ? source : { hold: 'renewal_ledger_unavailable' };
-}
-
-function dayBefore(date: string): string {
-  const day = new Date(`${date}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() - 1);
-  return day.toISOString().slice(0, 10);
-}
-
-/** 押金餘額分在哪些帳戶。扣抵只減負債、不動帳戶，所以帳戶的合計可能大於餘額，多的部分已經是出租人的錢，不轉。 */
-function accountsHolding(balance: number, accounts: { paymentAccountId: string; amount: number }[]): { paymentAccountId: string; amount: number }[] {
-  if (balance < 0) throw new Error('上一件案件的押金餘額是負數，不能移轉');
-  let left = balance;
-  const holding = accounts.flatMap((a) => {
-    const amount = Math.min(a.amount, left);
-    left -= amount;
-    return amount > 0 ? [{ paymentAccountId: a.paymentAccountId, amount }] : [];
+    const balance = await getDepositBalance(tx, pair.sourceCaseId);
+    if (depositMode === 'return_and_recollect' && balance !== 0) return { hold: 'deposit_not_returned' };
+    const accounts = await holdingAccounts(tx, pair.sourceCaseId, balance);
+    if (!Array.isArray(accounts)) return accounts;
+    return {
+      title: row.title,
+      accounts,
+      everCollected: (await getDepositCollected(tx, pair.sourceCaseId)) > 0,
+      prepaid: await getPrepaidBalance(tx, pair.sourceCaseId),
+    };
   });
-  if (left !== 0) throw new Error('上一件案件的押金餘額和收款帳戶的合計對不上，不能移轉');
-  return holding;
+  if (isHeld(source)) return source;
+
+  return inRenewal(async (): Promise<Ready | Held> => {
+    if (lock) await lockDepositLedger(tx, pair.renewalCaseId);
+    const ledger = await getDepositLedger(tx, pair.renewalCaseId);
+    const ready: Ready = {
+      termStart,
+      source,
+      renewalAccounts: [],
+      renewalCollected: (await getDepositCollected(tx, pair.renewalCaseId)) > 0,
+      renewalExpected: ledger?.expectedAmount ?? null,
+      movedToAccount: null,
+    };
+    if (source.accounts.length === 0) return ready;
+    if (ledger?.status !== 'open') return { hold: 'renewal_ledger_unavailable' };
+    if (ready.renewalCollected) return { hold: 'renewal_deposit_exists' };
+    if (pair.sourceOrgId === pair.renewalOrgId) {
+      // 押金留在原本的帳戶。這件案件不能用那個帳戶時（換手之後），資料庫會擋下分錄
+      const { rows } = await tx.query<{ usable: boolean }>('SELECT org.account_usable_for_case(a, $2) AS usable FROM unnest($1::text[]) AS a', [source.accounts.map((a) => a.paymentAccountId), pair.renewalCaseId]);
+      return rows.every((r) => r.usable) ? { ...ready, renewalAccounts: source.accounts } : { hold: 'renewal_account_unavailable' };
+    }
+    // 不同組織：上一件組織的帳戶編號不得寫進這個組織，押金改記到這個組織自己的帳戶（ADR-0015 決議 9）
+    const own = await ownDepositAccount(tx, pair.renewalCaseId, lock);
+    if (!own) return { hold: 'renewal_account_unavailable' };
+    return { ...ready, renewalAccounts: [{ paymentAccountId: own.id, amount: totalOf(source.accounts) }], movedToAccount: own.name };
+  });
+}
+
+/** 鎖住上一件案件與它的押金台帳。 */
+async function lockSource(tx: OrgTx, pair: RenewalPair): Promise<void> {
+  await inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, async () => {
+    await lockCase(tx, pair.sourceCaseId);
+    await lockDepositLedger(tx, pair.sourceCaseId);
+  });
+}
+
+const totalOf = (accounts: DepositAccount[]) => accounts.reduce((sum, a) => sum + a.amount, 0);
+
+/** 上一件的租金有沒有不能結束的原因。押金與新約起租日之後才開始、還沒到期的期別不算（規格 #1553）。 */
+async function rentHold(tx: OrgTx, caseId: string, row: CaseRow, termStart: string, today: string): Promise<RenewalHold | null> {
+  const periods = await listPeriods(tx, caseId);
+  const allocations = await listAllocations(tx, caseId);
+  // 到期日當天就算到期。已經住完、付款日還沒到的期別也算：結束之後就沒有人追這一期
+  if (periods.some((p) => (p.dueDate <= today || p.periodStart < termStart) && outstandingAmount(p, allocations) > 0)) return 'rent_outstanding';
+  // 從上一件的起日到新約起租日前一天，每一天都必須有應收期別。沒有的那幾天，系統不知道租金收了沒有
+  if (row.term_start === null || row.term_end === null) return 'receivables_missing';
+  let uncovered = row.term_start;
+  for (const p of periods.filter((p) => p.state === 'active').sort((a, b) => (a.periodStart < b.periodStart ? -1 : 1))) {
+    if (p.periodStart > uncovered) break;
+    if (p.periodEnd >= uncovered) uncovered = addDays(p.periodEnd, 1);
+  }
+  if (uncovered >= termStart) return null;
+  // 租期內缺期別是契約缺欄位；租期之後的空檔由 #1558 補應收
+  return uncovered <= row.term_end ? 'receivables_missing' : 'gap_without_receivables';
+}
+
+/** 押金餘額在哪些帳戶。看不出來、或有一部分在業者的帳戶時回原因。 */
+async function holdingAccounts(tx: OrgTx, caseId: string, balance: number): Promise<DepositAccount[] | Held> {
+  if (balance === 0) return [];
+  const { accounts, certain } = await locateDeposit(tx, caseId);
+  const total = totalOf(accounts);
+  if (accounts.length > 0) {
+    const { rows } = await tx.query<{ holder_kind: string }>('SELECT holder_kind FROM org.payment_accounts WHERE id = ANY($1::text[])', [accounts.map((a) => a.paymentAccountId)]);
+    if (rows.some((r) => r.holder_kind === 'manager')) return { hold: 'deposit_held_by_manager' };
+    if (rows.length !== accounts.length) return { hold: 'deposit_location_unclear' };
+  }
+  if (!certain || balance < 0 || total < balance) return { hold: 'deposit_location_unclear' };
+  if (total === balance) return accounts;
+  // 扣抵只減負債、不動帳戶，所以帳戶的合計大於餘額，多的部分已經是出租人的錢。只有一個帳戶時不轉那一部分；有好幾個時看不出扣哪一個
+  return accounts.length === 1 ? [{ ...accounts[0], amount: balance }] : { hold: 'deposit_location_unclear' };
+}
+
+/** 續約案件的組織自己的收款帳戶：案件預設的押金帳戶，沒有設定時取唯一能用的那一個。業者持有的不算。 */
+async function ownDepositAccount(tx: OrgTx, caseId: string, lock: boolean): Promise<{ id: string; name: string } | null> {
+  const { rows } = await tx.query<{ id: string; name: string; is_default: boolean }>(
+    `SELECT a.id, a.name, a.id IS NOT DISTINCT FROM k.default_deposit_account_id AS is_default
+       FROM org.cases k JOIN org.payment_accounts a ON a.org_id = k.org_id
+      WHERE k.id = $1 AND k.org_id = current_setting('app.org_id', true) AND a.deactivated_at IS NULL AND a.holder_kind <> 'manager'
+        AND org.account_usable_for_case(a.id, k.id)`,
+    [caseId],
+  );
+  const own = rows.find((r) => r.is_default) ?? (rows.length === 1 ? rows[0] : null);
+  if (!own) return null;
+  return !lock || (await assertPaymentAccountsInOrg(tx, [own.id], { caseId })).ok ? { id: own.id, name: own.name } : null;
 }
 
 /** 結束上一件案件並轉入押金。tx 的組織脈絡是續約案件所在的組織。now 是處理當下的時間。 */
@@ -253,19 +332,19 @@ export async function settleRenewalPair(tx: OrgTx, pair: RenewalPair, now: Date,
   const ready = await assess(tx, pair, taiwanDate(now), { lock: true, depositMode: options.depositMode ?? RENEWAL_DEPOSIT_MODE });
   if ('hold' in ready) return { settled: false, hold: ready.hold };
 
-  const { termStart, accounts } = ready;
-  const transferred = accounts.reduce((sum, a) => sum + a.amount, 0);
+  const { termStart } = ready;
+  const transferred = totalOf(ready.source.accounts);
   const transferId = transferred > 0 ? newUlid() : null;
 
   await inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, async () => {
-    if (transferId) await recordDepositTransfer(tx, { caseId: pair.sourceCaseId, direction: 'out', transferId, accounts, effectiveDate: termStart });
+    if (transferId) await recordDepositTransfer(tx, { caseId: pair.sourceCaseId, direction: 'out', transferId, accounts: ready.source.accounts, effectiveDate: termStart });
     await settleDepositLedger(tx, pair.sourceCaseId);
     const closed = await dispatch(tx, pair.sourceCaseId, { type: 'renewal_effective', effectiveDate: termStart }, { now });
     if (!closed.ok) throw new Error(`上一件案件 ${pair.sourceCaseId} 不接受因續約結案`);
   });
 
   await inCaseOrg(tx, pair.renewalOrgId, pair.renewalCaseId, async () => {
-    if (transferId) await recordDepositTransfer(tx, { caseId: pair.renewalCaseId, direction: 'in', transferId, accounts, effectiveDate: termStart });
+    if (transferId) await recordDepositTransfer(tx, { caseId: pair.renewalCaseId, direction: 'in', transferId, accounts: ready.renewalAccounts, effectiveDate: termStart });
     await notify(tx, { kind: RENEWAL_SETTLED_NOTICE_KIND, ...settledNotice(ready, transferred), linkPath: `/cases/${pair.renewalCaseId}` });
     // payload 只放編號，不放金額：canonical 寫入後刪不掉（ADR-0019 決議 5）
     await appendAudit(tx, {
@@ -277,16 +356,53 @@ export async function settleRenewalPair(tx: OrgTx, pair: RenewalPair, now: Date,
   return { settled: true, sourceCaseId: pair.sourceCaseId, endedOn: termStart, transferred, transferId };
 }
 
+const yuan = (n: number) => `${n.toLocaleString('zh-TW')} 元`;
+
 function settledNotice(ready: Ready, transferred: number): { title: string; body: string } {
-  const yuan = (n: number) => `${n.toLocaleString('zh-TW')} 元`;
-  const deposit =
-    transferred > 0
-      ? `押金 ${yuan(transferred)}已轉入續約案件。`
-      : ready.everCollected
-        ? '上一件案件的押金餘額是 0 元，沒有押金轉入。'
-        : '上一件案件沒有登錄過押金，沒有押金轉入。已經收過的押金，必須在續約案件登錄。';
-  const prepaid = ready.prepaid > 0 ? `上一件案件還有預收租金 ${yuan(ready.prepaid)}，沒有轉入，仍記在上一件案件。` : '';
-  return { title: '上一件案件已因續約結束', body: `上一件案件「${ready.sourceTitle}」在 ${ready.termStart} 因續約結束。${deposit}${prepaid}` };
+  const { source } = ready;
+  const prepaid = source.prepaid > 0 ? `上一件案件還有預收租金 ${yuan(source.prepaid)}，沒有轉入，仍記在上一件案件。` : '';
+  return { title: '上一件案件已因續約結束', body: `上一件案件「${source.title}」在 ${ready.termStart} 因續約結束。${depositNote(ready, transferred)}${prepaid}` };
+}
+
+function depositNote(ready: Ready, transferred: number): string {
+  if (transferred > 0) {
+    const account = ready.movedToAccount ? `押金記在收款帳戶「${ready.movedToAccount}」，請核對款項確實在這個帳戶。` : '';
+    return `押金 ${yuan(transferred)}已轉入續約案件。${account}`;
+  }
+  if (ready.renewalCollected) return '上一件案件沒有押金餘額，沒有押金轉入。續約案件已經登錄的押金不變。';
+  if (ready.source.everCollected) return '上一件案件的押金餘額是 0 元，沒有押金轉入。';
+  if (ready.renewalExpected === 0) return '上一件案件沒有登錄過押金，續約契約也沒有約定押金。';
+  return '上一件案件沒有登錄過押金，沒有押金轉入。已經收過的押金，必須在續約案件登錄。';
+}
+
+/** 不能結束時請屋主核對什麼。沒有列的原因是正常的等待或已經處理完，不通知。 */
+const HOLD_NOTICES: Partial<Record<RenewalHold, string>> = {
+  unit_mismatch: '兩件案件的租賃單位不同，或有一件沒有租賃單位。請核對續約案件是不是同一間房子。',
+  rent_outstanding: '上一件案件還有沒收足的租金。請核對並登錄收到的租金，收足之後系統會自動結束上一件案件。',
+  receivables_missing: '上一件案件的租期內有應收期別沒有建立，系統不知道租金收足了沒有。請核對上一件案件的租金。',
+  gap_without_receivables: '上一件案件到期之後、新約起租之前有空檔，這段期間沒有應收期別。請核對這段期間的租金收了沒有。',
+  renewal_deposit_exists: '上一件案件還有押金，續約案件也已經登錄過押金。請核對是不是同一筆押金登錄了兩次。',
+  deposit_held_by_manager: '上一件案件的押金有一部分還在業者的收款帳戶。請核對業者是否已經把押金交付給出租人。',
+  deposit_location_unclear: '從上一件案件的紀錄看不出押金現在在哪個收款帳戶。請核對押金的收取、交付、退還與扣抵。',
+  renewal_account_unavailable: '續約案件沒有能記押金的收款帳戶，或有好幾個而沒有設定預設的押金帳戶。請登錄收款帳戶並設為續約案件預設的押金帳戶。',
+  renewal_ledger_unavailable: '續約案件的押金已經結清，不能再轉入。請核對續約案件的押金。',
+  deposit_not_returned: '上一件案件的押金還沒退完。退完之後系統會自動結束上一件案件。',
+};
+
+/** 這個原因要不要通知屋主核對。 */
+export const needsOwnerCheck = (hold: RenewalHold): boolean => HOLD_NOTICES[hold] !== undefined;
+
+/** 通知屋主：上一件案件沒有自動結束，要核對什麼。只寫通知，不改案件與帳。同一個原因只通知一次由計時器的冪等鍵負責。 */
+export async function noticeRenewalHold(tx: OrgTx, renewalCaseId: string, hold: RenewalHold): Promise<void> {
+  const check = HOLD_NOTICES[hold];
+  if (!check) return;
+  await actForCurrentHandler(tx, { kind: 'case', id: renewalCaseId });
+  await notify(tx, {
+    kind: RENEWAL_HOLD_NOTICE_KIND,
+    title: '續約已起租，上一件案件還沒結束',
+    body: `系統沒有結束上一件案件，也沒有轉入押金。${check}不想等系統處理時，得在上一件案件發起退租。`,
+    linkPath: `/cases/${renewalCaseId}`,
+  });
 }
 
 /** 在 SAVEPOINT 內執行。失敗時只回滾這一段並記 log：簽完是法律事實，不得因為結束上一件失敗而回滾（ADR-0016 決議 11），每日排程會再試。 */
@@ -301,10 +417,14 @@ async function attempt(tx: OrgTx, renewalCaseId: string, fn: () => Promise<unkno
   }
 }
 
-/** 合約簽完、寫案件與稽核之前呼叫：先鎖上一件案件。稽核鏈鎖住之後才等案件，會和正在處理上一件的交易互等。不是續約案件時只查一次。 */
+/**
+ * 合約或文件簽完、寫案件與稽核之前呼叫：先鎖上一件案件與它的押金台帳。
+ * 案件生效會鎖稽核鏈；之後才等案件或押金台帳，會和正在登錄上一件入帳的交易互等（它先鎖台帳，再等稽核鏈）。
+ * 不是續約案件時只查一次。跨組織的續約連結開放時（#1594），續約案件那個組織的收款帳戶也要在這裡先鎖。
+ */
 export async function lockSourceBeforeActivation(tx: OrgTx, caseId: string): Promise<void> {
   const pair = await renewalPairOf(tx, caseId);
-  if (pair) await attempt(tx, caseId, () => inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, () => lockCase(tx, pair.sourceCaseId)));
+  if (pair) await attempt(tx, caseId, () => lockSource(tx, pair));
 }
 
 /** 續約案件生效的當下呼叫。起租日還沒到時什麼都不做。 */
