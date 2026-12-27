@@ -22,6 +22,11 @@
       "item": "3 份必讀知識檔沒有變動",
       "status": "verified",
       "proof_ref": "gate2 的指紋由本次實檔計算"
+    },
+    {
+      "item": "CI 的 script-tests 全部通過",
+      "status": "verified",
+      "proof_ref": "commit 90ae49b 的 script-tests（job 161212167290）：node 1193 項，1188 通過、0 失敗、5 略過；shell 68、10、79 項全部通過"
     }
   ],
   "senior_pm_perspective": "9 支保護的東西都還有接線，這次沒有可安全刪除的項目；實際改變只有雲端實作的例外收成一種。",
@@ -40,8 +45,8 @@
     },
     {
       "ceo_requirement": "留下的腳本測試全部通過，並列出刪除前後的檔案數與測試數",
-      "delivered_evidence": "檔案數與測試數已列在 PR 內文；本機容器有 1 項 shell 測試失敗，以 CI 的 script-tests 為準",
-      "status": "pending"
+      "delivered_evidence": "CI script-tests（job 161212167290）全部通過；刪除前後都是 50 個測試檔、node 1193 項、shell 157 項",
+      "status": "pass"
     },
     {
       "ceo_requirement": "全專案搜尋不到指向已刪檔案的引用",
@@ -60,14 +65,14 @@
     },
     {
       "ceo_requirement": "使用者同意後才合併",
-      "delivered_evidence": "尚未合併",
-      "status": "pending"
+      "delivered_evidence": "合併前才會發生的條件，目前無法交付：PR 是草稿、尚未合併，等使用者同意",
+      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": null
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }
