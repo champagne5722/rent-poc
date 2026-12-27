@@ -1,16 +1,16 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-009",
-      "trigger_condition": "雲端容器預設 Node 22 直接跑 npm run test:scripts，因不認得 --test-global-setup 而沒有跑到任何測試",
-      "root_cause": "跑測試前沒有先確認容器的 Node 版本和指令需要的版本",
+      "id": "PE-RENT-010",
+      "trigger_condition": "新表用外鍵指到分錄表之後，「分錄表不得清空」的真實 PostgreSQL 測試失敗，因為資料庫先擋在外鍵，不是觸發器",
+      "root_cause": "新增指到分錄表的表時，沒有先查哪些測試逐一列出指到分錄表的表",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/ledger/ledger.pg.test.ts"
     }
   ]
 }

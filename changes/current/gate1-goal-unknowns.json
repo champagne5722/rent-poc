@@ -1,44 +1,50 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "business_problem": "專案裡有一批早期流程留下的腳本測試，不確定保護的東西是否還有人用，沒人用的會拖慢檢查並誤導之後的工作者。另外「雲端實作」規則有多種本機例外，工作者可以自行解讀成在本機做。",
+  "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
+  "business_problem": "屋主自租的租客續約後，新約起租日到了，上一件案件還在生效中，押金也還記在上一件。屋主要自己走一次沒有發生的退租與退押金，帳才對得起來。",
   "p1_success": {
-    "primary_metric": "#1707 列的 9 支舊測試中，附證據的刪留結論由 0 支提升至 9 支；AGENTS.md「雲端實作」的常設本機例外由 3 種降至 1 種。docs/agents/project-instructions.md「環境」一節和雲端實作相反的條目由 4 條降至 0 條。",
+    "primary_metric": "沒有欠款而且新舊押金相同時，屋主在續約簽完之後要做的動作降到 0 個：上一件自動結案，押金自動轉入續約案件。",
     "counter_metrics": [
-      "仍在執行的防護失去測試的數量是 0",
-      "線上必要檢查的數量與名稱不變（4 項）",
-      "src/ 與 db/ 變動 0 檔"
+      "轉入前後兩件案件的押金合計差 0 元",
+      "重複執行或同時執行時，結案、押金移轉與通知多寫 0 筆",
+      "承租人與別的組織讀得到兩件案件關係的地方 0 處",
+      "上一件有到期未收足的租金時誤結案 0 件"
     ],
-    "stop_loss_line": "無法證明保護對象沒人用時，不刪，列出缺的證據。",
-    "exception_escape_hatch": "改動只有規則文字與四關交件，有問題時 git revert 該次合併；專案指示已重貼的話，再重貼舊版。",
-    "error_and_edge_handling": "雲端看不到使用者電腦上的執行情形；只靠本機才看得出用途的項目一律保留。",
-    "verification_timing": "實作後在雲端容器跑 npm run test:scripts，開草稿 PR 後由 CI 驗證，再由另一家模型盲審。盲審已做（commit a5682cf6，PASS）。",
-    "if_p_then_q": "如果每支測試的刪留都有接線或執行紀錄佐證，就不會再像 PR #1703 那樣差點刪掉仍有用的安全測試。",
+    "stop_loss_line": "押金合計對不上、上一件餘額不是 0，或任何一步失敗時，整個交易回滾，什麼都不寫。做不到這一點時停止，在議題留言。",
+    "exception_escape_hatch": "把計時器的註冊與 activation.ts 的呼叫拿掉，就不再自動結束；已結束的案件不會回復。資料表與科目是新增的，留著不影響其他功能。",
+    "error_and_edge_handling": "（1）漏跑幾天：補跑一次就處理，結束日期仍是新約起租日。（2）有欠租、上一件在退租中：不處理，每天再看一次。（3）沒有登錄過押金：照樣結束，新案件提醒登錄。（4）空檔沒有應收期別：先不結束，等 #1558。（5）簽完當下處理失敗：簽署結果照樣成立，由每日排程再試。（6）兩件在不同組織：各寫一筆，同一個編號。",
+    "verification_timing": "修正前先跑測試確認失敗；修正後跑同一份測試、真實 PostgreSQL 的並行測試、npm run verify 與手動執行的完整 CI；合併前由另一家模型盲審。",
+    "if_p_then_q": "如果結案與押金移轉在同一個交易、先鎖兩件案件再判斷，帳就不會只動一半，也不會做兩次。",
     "out_of_scope": [
-      "不改 src/ 與 db/",
-      "不動示範站、部署、安全、行程金鑰與流程衛生的測試",
-      "不停用任何仍在執行的防護",
-      "不決定 pr-review 自動審查是否退役",
-      "不處理本機清理工具是否退役",
-      "不改 docs/agents/project-instructions.md「環境」一節以外的規則"
+      "不改畫面",
+      "欠款的下一步與空檔補應收（#1558）",
+      "押金差額、退還與寄信給承租人（#1559）",
+      "待辦、計數、點交對照與報修例外（#1560）",
+      "跨組織的續約連結（#1594）"
     ],
-    "stakeholder_win_win": "使用者看得到每支舊測試留下的理由；之後的工作者只有一種常設例外可循。"
+    "stakeholder_win_win": "屋主不必走假的退租；承租人的押金紀錄連續，不會看到一筆沒有發生的退還。"
   },
   "p2_direction": {
-    "restated_problem": "逐支查 9 支舊測試保護的東西是否仍有接線或執行紀錄，只刪確定沒人用的；把 AGENTS.md 的本機例外收成本機專屬工具一種。把專案指示正本的「環境」一節改成同一條規定。",
-    "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": []
+    "restated_problem": "新約起租日到了而且沒有欠租時，系統在同一個交易結束上一件案件，把押金餘額轉入續約案件，只做一次。",
+    "conversation_alignment_confirmed": false,
+    "unasked_assumptions_treated_as_decided": [
+      "空檔沒有應收期別時先不結束，等 #1558 補應收",
+      "應收期別的到期日當天就算到期",
+      "上一件的預收租金餘額不轉，只在通知寫出金額",
+      "通知只發給主辦組織的站內通知；給承租人的信屬 #1559",
+      "上一件從生效中直接到已結案、不做退租點交，是規格 #1553 的主控設計，使用者沒有逐點回答"
+    ]
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
-      "hurts_core_or_irreversible_schema": false,
+      "hurts_core_or_irreversible_schema": true,
       "owner": "bot",
-      "reviewer_model": "gemini-4-carbon"
+      "reviewer_model": ""
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "gemini-4-carbon"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
       "touched": false,
@@ -49,53 +55,38 @@
       "owner": "ceo"
     },
     "business_viability_irreversible": {
-      "touched": false,
+      "touched": true,
       "owner": "ceo"
     }
   },
-  "ceo_approvals": [
-    {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "使用者對 #1707 兩題的回覆：「兩題都 Yes，舊測試逐支確認後再刪」",
-      "approved_date": "2026-12-28"
-    },
-    {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "提問：「把那段『一律在 Mac 上跑』改成『一律上雲端』嗎？改好後要請你重貼一次專案指示。」回答：「Yes」",
-      "approved_date": "2026-12-28"
-    }
-  ],
+  "ceo_approvals": [],
   "premortem_unknowns": {
-    "author_model": "claude-sonnet-5-6",
-    "reviewer_model": "gemini-4-carbon",
+    "author_model": "Claude Code",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "9 支全留等於沒清。回應：使用者已定「逐支確認沒人用再刪」，不湊數字。",
-      "extreme_edge_tester": "雲端容器裡暫存清理永遠不刪檔（暫存就是 /tmp），容易誤判成沒用；它在本機的用途雲端觀察不到。",
-      "system_reality_checker": "9 份保護對象逐一查 package.json、.claude/settings.json、workflow 與執行紀錄，結果寫在 PR 內文。",
-      "business_guardrail_auditor": "guard-heavy 是行程金鑰防護的入口，刪它會讓安全防護失效。"
+      "frontline_opponent": "屋主沒有按任何東西，案件就結束了，會以為系統弄丟案件。回應：同一個交易寫一則站內通知，說明哪一天因續約結束、轉入多少押金，連到續約案件。",
+      "extreme_edge_tester": "兩個執行同時進行、結束的同時有人登錄押金、漏跑三天、押金分在兩個帳戶、簽完時起租日已過，都有測試。兩個真正同時的案例只在真實 PostgreSQL 執行。",
+      "system_reality_checker": "實讀狀態機、分錄觸發器、換手的讀取界線與履歷寫回函式。履歷原本用執行的那一天當結束日期，漏跑時會錯，所以在 0560 改用新約起租日。",
+      "business_guardrail_auditor": "結案與押金移轉不能回復，所以條件不確定時一律不結束。承租人讀得到自己案件的分錄，所以分錄不放移轉編號。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "pr-review 自 2026-12-21 後因花費上限沒有審到內容，但流程仍啟用且仍被標籤觸發。",
-        "consequence_if_ignored": "當成沒人用而刪掉，會替使用者決定退役自動審查。",
-        "options_ab_and_recommendation": "A（建議）：本票保留，退役與否交使用者在 #1364 決定。B：本票一併退役。"
+        "concrete_case": "舊約 12/31 到期，新約 2/1 才起租，中間一個月沒有應收期別。",
+        "consequence_if_ignored": "系統以為沒有欠租而結束，一個月的租金沒有人追。",
+        "options_ab_and_recommendation": "A（採用）：先不結束，等 #1558 補應收後自然放行。B：照樣結束，只在通知提醒。"
       },
       {
-        "concrete_case": "實作改上雲端後，worktree 清理與測試暫存清理只在本機有作用，使用者電腦上是否還在跑看不到。",
-        "consequence_if_ignored": "刪掉後本機例外的工作沒有清理工具。",
-        "options_ab_and_recommendation": "A（建議）：保留。B：使用者確認本機不再開發後另開票退役。"
+        "concrete_case": "上一件還有預收租金 5,000 元。",
+        "consequence_if_ignored": "押金轉走了，預收租金留在已結束的案件，屋主忘記。",
+        "options_ab_and_recommendation": "A（採用）：不轉，通知寫出金額，留言請使用者決定。B：一起轉入續約案件。"
       },
       {
-        "concrete_case": "專案指示的正本改好並合併了，但 Claude 專案設定裡貼的仍是舊版「一律在 Mac 上跑」。",
-        "consequence_if_ignored": "依專案指示開工的對話照舊把工作放在 Mac，和 AGENTS.md 相反。",
-        "options_ab_and_recommendation": "A（建議）：PR 內文附貼上區段的位置連結，合併後請使用者重貼。B：只改正本，不提醒重貼。"
+        "concrete_case": "換手之後兩件案件在不同組織，續約案件的分錄引用上一件組織登錄的收款帳戶。",
+        "consequence_if_ignored": "接手的組織看得到金額，看不到帳戶名稱。",
+        "options_ab_and_recommendation": "A（採用）：現在沒有任何換手，列為 #1594 開放前要處理的事。B：這張票就建跨組織的帳戶對照。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "本次事前驗屍與兩項風險評估是在實作完成、最終交付盲審通過之後才補做，不是開工前做的。實際模型 Gemini Carbon (High)（model=gemini-4-carbon, effort=high），審查 commit b4a802bd，結論 PASS，無必改項。審查者推演最可能出事的原因：專案指示合併後沒有重貼、雲端看不到本機清理紀錄而誤刪清理工具、pr-review 額度恢復後的認知落差、本機專屬工具例外被曲解；四個角色與三個未知沒有遺漏足以影響交付安全或需退回修改的重大未知。原文：https://github.com/champagne5722/rent-poc/pull/1708#issuecomment-8130078357"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }
