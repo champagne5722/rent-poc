@@ -24,32 +24,21 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 | HTML、CSS、瀏覽器支援 | `docs/agents/frontend-guidance.md` |
 | 後台的任何頁面 | `.claude/skills/backoffice-ui/SKILL.md`。前台不套用 `DESIGN.md` |
 
-## 流程
+## 怎麼用
 
-複製這份清單，逐項勾選。
-
-```
-- [ ] 1 判定頁面，讀 references/page-blocks.md 的該頁
-- [ ] 2 列出這一頁會用到的公開刊登欄位
-- [ ] 3 選 shadcn/ui 元件，缺的才新增
-- [ ] 4 修改
-- [ ] 5 390px 寬檢查
-- [ ] 6 回答 references/checklist.md
-- [ ] 7 typecheck、lint、元件測試
-```
-
-1. 頁面只有五種：首頁、搜尋結果、租屋頁、詢問、送出完成。完成條件：寫出一句「這一頁是〈頁面〉，小林在這一頁要〈動作〉」。
-2. 完成條件：每個要顯示的資料都對應到 `src/lib/listings/public.ts` 的一個欄位。沒有對應的，照最優先規則第 3 條刪掉或用不誤導的占位。
-3. 元件放在 `src/components/front/ui/`，是 shadcn/ui 的原始碼，用前台的 token。完成條件：每個互動元素都用這裡的元件或原生 HTML 元素，不用 antd。
-4. 修改程式。資料在 server component 載入，client component 只管互動。
-5. 完成條件：390px 寬沒有橫向捲動，觸控目標至少 44px，主要動作在第一屏或固定在底部。
-6. 完成條件：每一條答「是」或寫明不適用的理由。R 開頭的條目要看渲染後的畫面，看不到時寫「未驗證」。
-7. 完成條件：`npm run typecheck`、`npm run lint` 與動到的測試都通過。
+1. 頁面只有五種：首頁、搜尋結果、租屋頁、詢問、送出完成。先讀 `references/page-blocks.md` 的該頁，寫得出一句「這一頁是〈頁面〉，小林在這一頁要〈動作〉」才往下做。
+2. 每個要顯示的資料都對應到 `src/lib/listings/public.ts` 的一個欄位。沒有對應的，照最優先規則第 3 條刪掉或用不誤導的占位。
+3. 元件放在 `src/components/front/ui/`，是 shadcn/ui 的原始碼，用前台的 token。每個互動元素都用這裡的元件或原生 HTML 元素，不用 antd，缺的才新增。
+4. 資料在 server component 載入，client component 只管互動。
+5. 390px 寬沒有橫向捲動，觸控目標至少 44px，主要動作在第一屏或固定在底部。
+6. 修改後跑 `npm run typecheck`、`npm run lint` 與動到的測試。
+7. 回答 `references/checklist.md`，每一條答「是」或寫明不適用的理由。R 開頭的條目要看渲染後的畫面，看不到時寫「未驗證」。
 
 ## 技術
 
 - Tailwind 只在 `src/app/rent/rent.css` 載入，由 `src/app/rent/layout.tsx` 引入。不載入 Tailwind 的 preflight。基礎樣式只寫在 `.front-site` 容器底下，後台的外觀不得改變。
 - token 寫在 `rent.css` 的 `@theme`。元件只用語意名（`bg-primary`、`text-muted-foreground`），不寫色碼。
+- 色值由 `scripts/ci/front-colors.test.mjs` 和下表比對。換色時，下表與 `rent.css` 一起改。
 - 標題字用 Huninn（`next/font/google`），內文用系統的繁中字型。
 - 圖示用 `lucide-react`，單一線寬。
 
@@ -109,5 +98,5 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 
 - 每一頁的區塊順序、手機的差異、空狀態：`references/page-blocks.md`。
 - 交付前：`references/checklist.md`。
-- 維護本 skill、查規則從哪來：`references/sources.md`。執行任務時不用讀。
-- 評估情境：`evals/evals.md`。改本 skill 後拿它驗證。
+- 維護本文件、查規則從哪來：`references/sources.md`。執行任務時不用讀。
+- 評估情境：`evals/evals.md`。改本文件後可以拿它驗證。

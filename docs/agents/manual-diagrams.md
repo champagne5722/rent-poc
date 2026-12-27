@@ -38,7 +38,7 @@ mkdir -p ~/.diagram-design/profiles && cp docs/agents/diagram-design/rent-cloud-
 
 匯出環境（外掛的來源、專用的 python 環境、安裝瀏覽器前的注意事項）寫在環境文件 `docs/agents/environment.md` 的「圖的匯出環境」一節，這裡不重複。環境文件的那一節也指回這一節的檢查與匯出步驟。
 
-這台開發機的 `python3` 是 3.9，沒有 Playwright。`diagram-design` 的腳本一律用 `python` 執行。
+`diagram-design` 的腳本要用裝有 Playwright 的 Python 3 執行。各台電腦的指令名稱不同，先執行 `python3 -c "import playwright"`：沒有錯誤，就把下面指令的 `python` 換成 `python3`；有錯誤，就改用那台電腦上裝有 Playwright 的 Python。
 
 下面的指令用 `diagram-design` 附的腳本，`<工具目錄>` 是它的安裝位置。用別的工具畫時，做等效的檢查並匯出同名的 SVG。
 

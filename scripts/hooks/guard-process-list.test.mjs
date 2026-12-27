@@ -23,7 +23,7 @@ const BLOCKED = [
   'pgrep -fl "scripts/verify.sh"',
   'pgrep -lf verify.sh',
   'pgrep -f -l verify.sh',
-  'pgrep -l -u miles -f npm',
+  'pgrep -l -u someone -f npm',
   'pgrep -ilf npm',
   '/usr/bin/pgrep -fl node',
   // ps 沒有指定欄位：預設就印啟動參數

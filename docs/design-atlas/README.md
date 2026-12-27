@@ -73,7 +73,7 @@
 
 1. 檢查 `docs/design-atlas/index.html`：只改圖、目錄與更新紀錄，不改骨架與樣式。每個主題與每張圖的標題都要有唯一的 `id`。
 2. 圖冊的改動併入 `dev`。
-3. 使用者同意發佈之後，照 `docs/km/README.md` 的「建置與發佈」建置並發佈知識庫。成品在使用者的 Artifact 清單（工具是 `list_artifacts`），依名稱查。
+3. 使用者同意發佈之後，照 `docs/km/README.md` 的「建置與發佈」建置並發佈知識庫。成品目前放在 Claude Artifacts，依名稱在使用者的 Artifact 清單查（那個平台的工具是 `list_artifacts`）；用別的 AI 平台時怎麼發佈，見同一節。
 
 ## 更新紀錄
 

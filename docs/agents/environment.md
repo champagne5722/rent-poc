@@ -47,11 +47,11 @@ gcloud run services describe rent-poc-demo --region asia-east1 --format='value(s
 
 ## 圖的匯出環境
 
-畫圖與匯出的規則、命令在 `docs/agents/manual-diagrams.md`，匯出命令看它的「檢查與匯出」一節。這裡只寫那份文件沒有的環境事實：
+畫圖與匯出的規則、命令在 `docs/agents/manual-diagrams.md`，匯出命令看它的「檢查與匯出」一節。這裡只寫那份文件沒有的環境事實。下面的位置與版本只適用目前的 Mac 開發機，別的電腦或雲端自己準備裝有 Playwright 的 Python 3：
 
 - 外掛是 `diagram-design@diagram-design`，安裝在使用者層級，來源是 GitHub 上的 `cathrynlavery/diagram-design`。
 - 匯出用專用的 Python 3.14 venv，位置是 `~/.diagram-design/venv`。裡面有 Playwright 與 Chromium headless shell。
-- `~/.local/bin/python` 是包裝腳本，會執行這個 venv 的 python。外掛的腳本一律用 `python` 執行。
+- `~/.local/bin/python` 是包裝腳本，會執行這個 venv 的 python，所以在這台 Mac 上用 `python` 執行外掛的腳本。
 - `python3` 仍是系統的 3.9，沒有 Playwright。不要把 `python3` 改指到 3.14，其他工具可能依賴系統 Python。
 - 品牌設定檔以 repo 的 `docs/agents/diagram-design/rent-cloud-admin.md` 為準。`~/.diagram-design/profiles/` 是安裝後的副本。
 
