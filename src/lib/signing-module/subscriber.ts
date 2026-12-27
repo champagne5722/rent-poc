@@ -13,6 +13,13 @@ export class SigningRefusal extends Error {
   }
 }
 
+/** 同一個簽署標的有另一個送簽正在處理中，這次被擋下，沒有請服務商建立任務。呼叫端靠它知道原因，不必事後重查：那時另一個可能已經寫回結果（#1686）。 */
+export class SendInProgressRefusal extends SigningRefusal {
+  constructor() {
+    super(409, '送簽處理中，請稍後再試');
+  }
+}
+
 // 送簽時實際送給簽署服務商的驗證資訊：各簽署人驗證方式的聯集（服務商不送驗證時是空清單）與簽署人數量。
 // 不含姓名、手機號碼與 email，能放進稽核事件的 payload。
 export interface SentVerification {

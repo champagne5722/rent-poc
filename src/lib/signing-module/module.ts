@@ -76,6 +76,7 @@ import {
   type SigningProgress,
 } from './sign-task-store';
 import {
+  SendInProgressRefusal,
   SigningRefusal,
   type AfterOutcomeTools,
   type OutcomeContext,
@@ -644,7 +645,7 @@ export function createSigningModule({
         await subscriber.beforeSend?.(tx, subject, { method, ...(options.at ? { at: options.at } : {}) });
         await recoverStaleOutbox(tx, subject);
         const { row, created } = await enqueueOutbox(tx, { action: 'create_sign_task', subject, sending: true });
-        if (!created) throw new SigningRefusal(409, '送簽處理中，請稍後再試');
+        if (!created) throw new SendInProgressRefusal();
         return { outboxId: row.id, subscriber };
       });
       const outbox = { id: outboxId, action: 'create_sign_task', attempts: 1 } as const;
