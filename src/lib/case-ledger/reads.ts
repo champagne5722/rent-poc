@@ -49,6 +49,27 @@ export async function getDepositBalance(tx: OrgTx, caseId: string): Promise<numb
   return rows[0] ? toMoney(rows[0].balance) : 0;
 }
 
+/**
+ * 押金在哪些收款帳戶、各收了多少（收取與轉入減返還與轉出）。扣抵沒有動到帳戶，所以合計可能大於押金餘額。
+ * 一筆分錄只有一個帳戶時取押金科目的金額（同一筆入帳得含租金），有好幾個帳戶時（續約轉入）取各帳戶自己的金額。
+ */
+export async function listDepositAccounts(tx: OrgTx, caseId: string): Promise<{ paymentAccountId: string; amount: number }[]> {
+  const { rows } = await tx.query<{ id: string; amount: string }>(
+    `SELECT substr(b.account, length('asset.bank.') + 1) AS id,
+            sum(CASE WHEN b.banks = 1 THEN dep.credit - dep.debit ELSE b.debit - b.credit END)::text AS amount
+       FROM org.ledger_entries dep
+       JOIN (SELECT e.org_id, e.journal_id, e.account, e.debit, e.credit, count(*) OVER (PARTITION BY e.org_id, e.journal_id) AS banks
+               FROM org.ledger_entries e WHERE e.case_id = $1 AND e.account LIKE 'asset.bank.%') b
+         ON b.org_id = dep.org_id AND b.journal_id = dep.journal_id
+      WHERE dep.case_id = $1 AND dep.account = 'liability.deposit.' || $1
+      GROUP BY 1
+     HAVING sum(CASE WHEN b.banks = 1 THEN dep.credit - dep.debit ELSE b.debit - b.credit END) > 0
+      ORDER BY 1`,
+    [caseId],
+  );
+  return rows.map((r) => ({ paymentAccountId: r.id, amount: toMoney(r.amount) }));
+}
+
 interface PeriodRow {
   id: string;
   case_id: string;

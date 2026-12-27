@@ -105,15 +105,19 @@ export async function getPrepaidBalance(tx: OrgTx, caseId: string): Promise<numb
 }
 
 /**
- * 押金累計已收：這個案件的押金入帳確認金額合計，扣掉已被沖銷的。
+ * 押金累計已收：這個案件的押金入帳確認金額合計，扣掉已被沖銷的，加上續約時從上一件案件轉入的押金（#1557）。
  * 不含扣抵與返還，那是押金餘額（case-ledger 的 getDepositBalance）的事。
  */
 export async function getDepositCollected(tx: OrgTx, caseId: string): Promise<number> {
   const { rows } = await tx.query<{ total: string | null }>(
-    `SELECT sum(c.amount)::text AS total
-       FROM org.receipt_confirmations c
-      WHERE c.case_id = $1 AND c.purpose = 'security_deposit'
-        AND NOT EXISTS (SELECT 1 FROM org.ledger_journals r WHERE r.org_id = c.org_id AND r.reverses_journal_id = c.journal_id)`,
+    `SELECT (coalesce((SELECT sum(c.amount)
+                         FROM org.receipt_confirmations c
+                        WHERE c.case_id = $1 AND c.purpose = 'security_deposit'
+                          AND NOT EXISTS (SELECT 1 FROM org.ledger_journals r WHERE r.org_id = c.org_id AND r.reverses_journal_id = c.journal_id)), 0)
+           + coalesce((SELECT sum(e.credit)
+                         FROM org.ledger_journals j JOIN org.ledger_entries e ON e.org_id = j.org_id AND e.journal_id = j.id
+                        WHERE j.case_id = $1 AND j.business_event_type = 'deposit_transferred_in' AND e.account = 'liability.deposit.' || $1
+                          AND NOT EXISTS (SELECT 1 FROM org.ledger_journals r WHERE r.org_id = j.org_id AND r.reverses_journal_id = j.id)), 0))::text AS total`,
     [caseId],
   );
   return rows[0]?.total ? toMoney(rows[0].total) : 0;

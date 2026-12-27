@@ -302,6 +302,11 @@ export interface CaseDetailRenewal {
   sourceContinuesUntil: string | null;
   /** 續約案件在簽署中而起租日已經過了（起租日當天不算）。只提醒，不擋簽署，系統不自動撤回。 */
   startPassedWhileSigning: boolean;
+  /**
+   * 續約案件要登錄押金（#1557）：上一件案件已因續約結束，沒有押金轉入，契約約定了押金，而這件案件還沒有登錄過押金。
+   * 屋主已經收過的押金要在這件案件登錄。登錄之後是 false。
+   */
+  depositToRecord: boolean;
   /** 續約案件的起租日：案件的租期起日，還沒送簽時取契約草稿的起日。不是續約案件或還沒填時是 null。 */
   startDate: string | null;
 }

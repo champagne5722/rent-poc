@@ -4,6 +4,7 @@ import { mandateExpiryTimer } from './mandate-expiry';
 import { masterLeaseExpiryTimer } from './master-lease-expiry';
 import { proxyResubmitTimer } from './proxy-resubmit';
 import { createTimerRegistry } from './registry';
+import { renewalSettlementTimer } from './renewal-settlement';
 import { subleaseOwnerNoticeRemindersTimer } from './sublease-owner-notice-reminders';
 
 // 正式環境的計時器註冊處。scan-timers 只執行這裡註冊的計時器。
@@ -33,3 +34,6 @@ timerRegistry.register(proxyResubmitTimer);
 
 // #765：未擬約詢問的聯絡資料，刊登下架後 90 天刪除（個資法第 11 條第 3 項）。
 timerRegistry.register(inquiryContactPurgeTimer);
+
+// #1557：續約案件的新約起租日到了，結束上一件案件並轉入押金。
+timerRegistry.register(renewalSettlementTimer);

@@ -120,6 +120,8 @@ export type CaseInput =
   | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null; endSource?: CaseEndSource | null }
   | { type: 'terminate_mandate'; reason: string }
   // 系統轉移
+  /** 續約案件的新約起租日到了，上一件案件結束（#1557）。effectiveDate 是新約起租日。欠租、押金轉入與續約關係由 case-store/renewal-settlement.ts 判斷，純函式只管狀態與日期。 */
+  | { type: 'renewal_effective'; effectiveDate: string }
   | { type: 'mandate_expired' }
   | { type: 'handover_effective'; handoverId: string; effectiveDate: string };
 
@@ -374,6 +376,11 @@ function decideLease(
       if (state !== 'active' && state !== 'move_out' && state !== 'settling') return null;
       return decision('closed', 'closed', now, { via: 'owner_release' });
     }
+    case 'renewal_effective':
+      // 生效中直接到已結案，不經退租、點交與結算（只限續約，修訂 ADR-0016 決議 3）。退租中的案件照退租流程走，不接受。
+      // 事件沿用 closed。endedOn 是新約起租日：漏跑幾天才執行時，結束日期不是執行的那一天。沒有未結原因：押金在同一個交易轉走
+      if (state !== 'active' || !isOnOrAfter(now, input.effectiveDate)) return null;
+      return decision('closed', 'closed', now, { endSource: 'renewal', endedOn: input.effectiveDate });
     case 'terminate_mandate':
     case 'mandate_expired':
       return null;
@@ -465,6 +472,7 @@ function decideManagement(
     case 'complete_move_out_certificate_external':
     case 'advance_after_notice':
     case 'release_master_lease':
+    case 'renewal_effective':
     case 'close':
       return null;
   }
