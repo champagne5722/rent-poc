@@ -62,7 +62,7 @@
         "type": "mismatch",
         "description": "必改 5：決策紀錄沒有照實寫誰定的，對 ADR-0015 的修訂寫成補充",
         "resolution_status": "resolved",
-        "resolution_note": "ADR-0123 分成使用者定案、主控設計、待確認三類；ADR-0015 決議 9 寫成修訂。已修正於 commit a533243a，複審結論「已修好」"
+        "resolution_note": "ADR-0123 把使用者定案、主控設計、規格沒寫到的保守做法分成三類；ADR-0015 決議 9 寫成修訂。已修正於 commit a533243a，複審結論「已修好」"
       }
     ],
     "raw_verdict": "PASS",
