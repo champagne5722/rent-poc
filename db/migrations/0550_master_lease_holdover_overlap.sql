@@ -12,6 +12,7 @@
 -- 三處（送簽前檢查、暫時佔用、守衛）的函式不改，它們都問同一份規則。已經佔著期間的案件不因為這條規則被擋（0542 的守衛）。
 -- 不變：委託管理、委託租賃；包租與它底下的轉租不互相比對；包租結束不結束轉租（ADR-0104 決議 4）。
 -- 出路用現有的：完成退租點交、登錄催告後推進到結算中，或期滿的包租由屋主結束此案件（案件變成已結案，不再佔著期間）。
+-- 取代函式會保留 0542 撤銷過的權限，這裡照慣例再寫一次 REVOKE，避免以後改成先刪再建時漏掉。
 -- 不改任何既有案件。函式的簽章不變，所以部署時舊版程式照常運作：它讀不到新的說明，仍會說「已經有包租」。
 
 -- ============================================================================
@@ -47,6 +48,7 @@ AS $$
                           WHERE a.case_id = t.case_id AND b.case_id = n.case_id)))
     END
 $$;
+REVOKE ALL ON FUNCTION registry.holdover_range(registry.case_terms) FROM PUBLIC;
 
 -- 正要送簽的 p_case_id，承租方和 p_other_case_id 現在的承租方是不是同一方（取代 0542 的版本）。
 -- 只比對同一種案件、同一個主辦組織、而且這個組織還在經手的案件，其他一律回 false。
@@ -71,6 +73,7 @@ AS $$
                  OR (EXISTS (SELECT 1 FROM registry.case_lessee_parties m WHERE m.case_id = p_case_id AND m.party_id = p.id)
                      AND EXISTS (SELECT 1 FROM registry.case_lessee_parties m WHERE m.case_id = p_case_id AND m.party_id = o.party_id))))))
 $$;
+REVOKE ALL ON FUNCTION registry.same_tenant(text, text) FROM PUBLIC;
 
 -- ============================================================================
 -- 2. 比對規則（取代 0542 的版本）
@@ -129,6 +132,7 @@ AS $$
    WHERE o.case_id <> p_case_id
    ORDER BY y.holdover, lower(y.r), o.case_id
 $$;
+REVOKE ALL ON FUNCTION registry.find_overlapping_terms(text, text, text, date, date, boolean) FROM PUBLIC;
 
 -- 給應用程式組說明的內容（取代 0542 的版本）：還沒歸還時，每一種規則都回哪一個單位，不然看不出整戶還是哪一間房佔著。
 -- 期間真的重疊時，欄位不變。仍然不含案件編號、組織與當事人，也不說是到期還是提前終止。
@@ -146,6 +150,7 @@ AS $$
          || CASE WHEN p_holdover THEN '{"holdover": true}'::jsonb ELSE '{}'::jsonb END
     FROM registry.rental_units u WHERE u.id = p_other_unit_id
 $$;
+REVOKE ALL ON FUNCTION registry.term_overlap_detail(text, text, text, date, date, boolean) FROM PUBLIC;
 
 -- 擋下的例外（取代 0542 的版本）：約束名稱不變，還沒歸還的訊息寫明原本是租約、轉租或包租。
 CREATE OR REPLACE FUNCTION registry.refuse_term_overlap(p_case_kind text, p_rule text, p_other_unit_id text, p_start date, p_end date, p_holdover boolean) RETURNS void
@@ -177,6 +182,7 @@ BEGIN
     DETAIL = registry.term_overlap_detail(p_case_kind, p_rule, p_other_unit_id, p_start, p_end, p_holdover)::text;
 END
 $$;
+REVOKE ALL ON FUNCTION registry.refuse_term_overlap(text, text, text, date, date, boolean) FROM PUBLIC;
 
 -- ============================================================================
 -- 3. 印出部署當下算「還沒歸還」的件數

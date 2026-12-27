@@ -1205,7 +1205,7 @@ describe('租賃與包租之間，房子還沒點交歸還（#1710）', () => {
     const w = await activeMasterLease(await acceptedMasterLeaseRequest('master-holdover'));
     await expire(w.practice.orgId, w.masterCaseId);
     const lease = await ownerLeaseDraft(w);
-    await expectBlocked(lease.id, '這個物件的整戶，原包租已到期或終止，房子還沒點交歸還，不能再租給別人。原包租完成退租點交、登錄催告後推進到結算中，或期滿後由屋主結束此案件，才能送簽');
+    await expectBlocked(lease.id, '這個物件的整戶，原包租已到期或終止，房子還沒點交歸還，不能再租給別人。原包租由業者完成退租點交，或登錄催告後推進到結算中，或期滿且沒有進行中的轉租時由屋主結束此案件，才能送簽');
     const released = await postRelease(req('POST'), ctx(w.masterCaseId));
     expect(released.status, await released.clone().text()).toBe(200);
     await sendOk(lease.id);

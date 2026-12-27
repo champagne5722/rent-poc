@@ -20,7 +20,7 @@ export const holdoverMessage = (who: string, noun: string) => `這個物件的${
 type OwnerKind = 'lease' | 'master_lease';
 /** 租賃與包租之間、包租與包租之間擋下的說明（#1710）。held 是還沒歸還的那一件，next 是要送簽的那一件。 */
 const crossMessage = (who: string, held: OwnerKind, next: OwnerKind) => {
-  const [old, exits] = held === 'lease' ? ['原租約', '完成退租點交，或登錄催告後推進到結算中'] : ['原包租', '完成退租點交、登錄催告後推進到結算中，或期滿後由屋主結束此案件'];
+  const [old, exits] = held === 'lease' ? ['原租約', '完成退租點交，或登錄催告後推進到結算中'] : ['原包租', '由業者完成退租點交，或登錄催告後推進到結算中，或期滿且沒有進行中的轉租時由屋主結束此案件'];
   const action = next === 'lease' ? '再租給別人' : held === 'lease' ? '包租給業者' : '再包租給別家業者';
   return `這個物件的${who}，${old}已到期或終止，房子還沒點交歸還，不能${action}。${old}${exits}，才能送簽`;
 };

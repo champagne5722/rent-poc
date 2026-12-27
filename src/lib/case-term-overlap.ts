@@ -59,7 +59,7 @@ const occupantOf = (o: OccupiedUnit) => (o.occupied_by === 'whole_unit' ? '整�
 /** 租賃與包租之間、包租與包租之間還沒歸還的說明。只依案件種類，不依對方是誰。 */
 function masterLeaseHoldoverMessage(o: MasterLeaseHoldover): string {
   const heldByLease = o.rule === 'lease_master' && o.case_kind === 'master_lease';
-  const [old, exits] = heldByLease ? ['原租約', '完成退租點交，或登錄催告後推進到結算中'] : ['原包租', '完成退租點交、登錄催告後推進到結算中，或期滿後由屋主結束此案件'];
+  const [old, exits] = heldByLease ? ['原租約', '完成退租點交，或登錄催告後推進到結算中'] : ['原包租', '由業者完成退租點交，或登錄催告後推進到結算中，或期滿且沒有進行中的轉租時由屋主結束此案件'];
   const action = o.case_kind === 'lease' ? '再租給別人' : heldByLease ? '包租給業者' : '再包租給別家業者';
   return `這個物件的${occupantOf(o)}，${old}已到期或終止，房子還沒點交歸還，不能${action}。${old}${exits}，才能送簽`;
 }
