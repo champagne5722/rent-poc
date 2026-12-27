@@ -479,7 +479,7 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
 });
 
 describe('原租約已到期、房子還沒點交歸還（#1705）', () => {
-  const holdover = (who: string) => `這個物件的${who}，原租約已到期或終止，房子還沒點交歸還，不能再簽給別人。原租約完成退租點交，或登錄催告後推進到結算中，才能送簽`;
+  const holdover = (who: string) => `這個物件的${who}，原租約已到期或終止，房子還沒點交歸還，不能再簽給別人。原租約完成退租點交，或登錄催告後推進到結算中，才能送簽。同一位承租人續約而換了 Email 時，請先在原租約的案件更正 Email`;
   /** 昨天到期的生效中租約。 */
   async function expired(): Promise<{ propertyId: string; caseId: string; contractId: string; lessee: string }> {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
@@ -521,13 +521,24 @@ describe('原租約已到期、房子還沒點交歸還（#1705）', () => {
     await sendOk(renewal.contract_id);
   });
 
+  it('屋主自租的續約換了 Email：只列「先更正 Email」，不同時叫屋主去做退租點交', async () => {
+    const o = await expired();
+    const renewal = await ok(await postRenewal(req('POST'), ctx(o.caseId)), 201);
+    const fields = (await ownerSql('SELECT fields FROM org.contracts WHERE id = $1', [renewal.contract_id]))[0]!.fields;
+    await ok(await putContract(req('PUT', { fields: { ...(fields as object), ...term(0, 364), tenantEmail: 'changed@example.com' }, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(renewal.contract_id)));
+    await deliverDraft(renewal.contract_id);
+    const { res, check } = await checkThenSend(renewal.contract_id);
+    expect(check.reasons.map((r) => r.code)).toEqual(['renewal_lessee_changed']);
+    expect(res.status).toBe(409);
+  });
+
   it('規則上線前的承租人：補資料之後認得出同一位；補資料能重跑，不改案件', async () => {
     const o = await expired();
     const same = await readyLease(o.propertyId, term(10, 375));
     await ownerSql('DELETE FROM registry.case_lessee_parties');
     await expectBlocked(same.id, holdover('整戶'), 'whole_unit');
     const before = await ownerSql('SELECT * FROM org.cases ORDER BY id');
-    const backfill = readFileSync(path.join(MIGRATIONS_DIR, '0541_lease_holdover_backfill.sql'), 'utf8');
+    const backfill = readFileSync(path.join(MIGRATIONS_DIR, '0541_case_lessee_mirror_backfill.sql'), 'utf8');
     for (let i = 0; i < 2; i += 1) await kit.asOwner((db) => db.exec(backfill));
     expect(await ownerSql('SELECT * FROM org.cases ORDER BY id')).toEqual(before);
     expect(await ownerSql('SELECT party_id FROM registry.case_lessee_parties WHERE case_id = $1', [o.caseId])).toEqual([{ party_id: o.lessee }]);

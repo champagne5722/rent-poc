@@ -5,13 +5,14 @@
     "primary_metric": "原租約終點已過、案件仍是生效中或退租中、沒有退租點交完成日時，別人的新租約送簽被擋下的比例由 0% 變成 100%（租賃與轉租各 4 種單位組合：整戶對整戶、分租對同一分租、整戶對分租、分租對整戶）；送簽前檢查、暫時佔用、資料庫守衛三處答案相同。",
     "counter_metrics": [
       "還沒到期時，接在迄日之後的下一份租約被誤擋 0 件",
-      "同一位承租人的續約被自己的舊約擋下 0 件",
+      "同一個主辦組織內，同一位承租人（Email 相同或已在原案件更正）的續約被自己的舊約擋下 0 件",
       "已簽完的案件改狀態或取消退租時，因這條規則被擋 0 件",
-      "既有案件、合約與成員資料被改寫 0 筆"
+      "既有案件、合約與成員資料被改寫 0 筆",
+      "別的組織填對原承租人的 Email 而得到不同答案 0 件"
     ],
     "stop_loss_line": "必須改寫既有案件資料、改委託管理或包租的規則、或新增放行選項才能完成時，立刻停止並在 PR 留言問使用者。",
-    "exception_escape_hatch": "規則集中在 migration 0540 的 registry.holds_over。要停用時，另加一個 migration 讓它一律回 false，不影響任何案件資料，也不必還原其他函式。",
-    "error_and_edge_handling": "（1）今天是最後一天：還沒過終點，隔天起的新租約能簽。（2）終止日早於起租日：沒有住進去，不擋。（3）續約生效後舊約仍停在生效中：由續約決定，舊約不再擋。（4）更正過 Email 的承租人仍是同一人。（5）有效的承租人認不出是哪一位的舊資料：沒有同一人的例外，走點交或催告。（6）送簽剛好跨過午夜：第二個交易被守衛擋下時，沿用既有的撤回任務。",
+    "exception_escape_hatch": "規則集中在 migration 0542 的 registry.holdover_range。要停用時，另加一個 migration 讓它一律回空的期間，不影響任何案件資料，也不必還原其他函式。鏡像表與觸發器會留著。",
+    "error_and_edge_handling": "（1）今天是最後一天：還沒過終點，隔天起的新租約能簽。（2）終止日早於起租日：沒有住進去，不擋。（3）續約生效後舊約仍停在生效中：續約開始之後由續約決定；續約開始之前的空檔仍由舊約擋下別人。（4）更正過 Email 的承租人仍是同一人。（5）有效的承租人認不出是哪一位的舊資料：沒有同一人的例外，走點交或催告。（6）送簽剛好跨過午夜：第二個交易被守衛擋下時，沿用既有的撤回任務。（7）續約時換了 Email 而沒有先在原案件更正：會被當成別人而擋下，說明對誰都寫先更正 Email。（8）別的組織：不比對承租人，一律擋下。",
     "verification_timing": "開 PR 前：真實 PostgreSQL 18 與 PGlite 的測試、npm run verify。開 PR 後：CI。合併前：另一家模型盲審。",
     "if_p_then_q": "如果房子還沒歸還就擋下別人的送簽，就不會有新承租人拿著交不出房子的契約，出租人也不必賠償。",
     "out_of_scope": [
@@ -24,24 +25,24 @@
     "stakeholder_win_win": "出租人不會簽出交不出房子的約；原承租人續約不受影響；新承租人不會白等；工程端仍只有一份比對規則。"
   },
   "p2_direction": {
-    "restated_problem": "佔用的終點只看日期，沒看房子還了沒。讓同一份比對規則在終點已過而房子沒歸還時，視為原承租人一直佔著，並排除同一位承租人。",
+    "restated_problem": "佔用的終點只看日期，沒看房子還了沒。讓同一份比對規則在終點已過而房子沒歸還時，視為原承租人一直佔著，並排除同一個主辦組織內的同一位承租人。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
-      "hurts_core_or_irreversible_schema": false,
+      "hurts_core_or_irreversible_schema": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini"
     },
     "new_flow_usability": {
-      "touched": false,
+      "touched": true,
       "owner": "ceo"
     },
     "business_value": {
@@ -64,18 +65,18 @@
   ],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
-    "reviewer_model": "",
+    "reviewer_model": "Google Gemini",
     "four_roles": {
-      "frontline_opponent": "出租人會說：房客早就搬走了，只是沒在系統做點交，為什麼不能簽？回答：說明寫明兩條出路，完成點交或登錄催告後推進到結算中，走完就能簽。",
+      "frontline_opponent": "日常使用風險高。出租人會說：房客早就搬走了，只是沒在系統做點交，為什麼不能簽？說明寫了兩條出路，但對早已搬走的房客都不順手：點交要舊房客確認；催告要先發起退租、填點交表，所定期限最早是明天，期限過後才能推進，至少要多等兩天。受影響的件數還不知道。",
       "extreme_edge_tester": "最後一天當天、終止日早於起租日、續約後舊約仍停在生效中、續約也到期、更正 Email、別的組織持有同一單位、整戶與分租單位、送簽跨過午夜。",
-      "system_reality_checker": "已實讀程式並用測試確認：續約關係 org.case_renewals 只有屋主自租有；續約生效後舊案件不會自動結束；org.case_members 有 FORCE RLS，跨組織讀不到，所以需要鏡像；送簽前承租人還不是案件成員，要讀契約的乙方 Email。",
-      "business_guardrail_auditor": "說明不寫對方是誰，也不分到期或提前終止。同一人的例外讓持有同一單位的人能用「填 Email 看擋不擋」確認猜測；前提是他持有這個單位而且已經知道完整的 Email，列在 PR 的已知限制。"
+      "system_reality_checker": "已實讀程式並用測試確認：續約關係 org.case_renewals 只有屋主自租有；續約生效後舊案件不會自動結束；org.case_members 有 FORCE RLS，跨組織讀不到，所以需要鏡像；送簽前承租人還不是案件成員，要讀契約的乙方 Email。技術風險：新增一張跨組織的鏡像表、4 支觸發器、一次全庫補資料，並改寫三處共用的比對函式，屬於核心資料結構的改動。",
+      "business_guardrail_auditor": "說明不寫對方是誰，也不分到期或提前終止。同一人的例外只在同一個主辦組織內成立：別的組織填對 Email 也照樣擋，試不出原承租人是誰（ADR-0028）。提示「請先更正 Email」對誰都寫同一句。"
     },
     "top_unknowns": [
       {
         "concrete_case": "甲續約後，舊約仍停在生效中，乙想先簽接在續約之後的租約。",
         "consequence_if_ignored": "到期的舊約會一直擋住乙，違反「提前簽下一份不受影響」。",
-        "options_ab_and_recommendation": "A（採用）：同一位承租人在同一單位已有之後簽完的案件時，由後面那一件決定。B：要求出租人先把舊約走退租，會多做一次沒有實際發生的點交。"
+        "options_ab_and_recommendation": "A（採用）：同一個主辦組織內，同一位承租人在同一單位已有之後簽完的案件時，前一件只佔到那一件起日的前一天。B：要求出租人先把舊約走退租，會多做一次沒有實際發生的點交。"
       },
       {
         "concrete_case": "代管的租約或轉租續約，系統沒有續約關係。",
@@ -89,6 +90,6 @@
       }
     ],
     "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": "還沒審。雲端環境沒有另一家模型，等 Potato 安排。"
+    "premortem_review_summary": "另一家模型（Google Gemini，執行環境沒有揭露版本號）審過 commit 10501f5，第一段結論是「不通過」，原文在 https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8126717925。已依意見修正本檔的風險與規則，修正後的版本等複審，所以這一欄先維持 false。"
   }
 }

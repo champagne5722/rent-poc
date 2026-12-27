@@ -1,32 +1,32 @@
 {
   "change_id": "RENT-1705-LEASE-HOLDOVER",
   "author_model": "claude-opus-5-6",
-  "reviewer_model": "",
+  "reviewer_model": "Google Gemini",
   "empirical_evidence": [
     {
       "item": "重現漏洞的測試在修正前失敗",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18，dev 的 1b91f6d 加上 holdover-lease.pg.test.ts：22 項失敗、14 項通過（共 36 項）。失敗訊息是「送簽前檢查: expected null to be '這個物件的整戶，原租約已到期或終止…'」，表示舊程式沒有擋"
+      "proof_ref": "真實 PostgreSQL 18，dev 的 1b91f6d 加上第一版的 holdover-lease.pg.test.ts：22 項失敗、14 項通過（共 36 項）。失敗訊息是「送簽前檢查: expected null to be '這個物件的整戶，原租約已到期或終止…'」，表示舊程式沒有擋"
     },
     {
-      "item": "同一套測試在修正後通過",
+      "item": "盲審必改 1、2 的新測試在修正前失敗",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18 與 PGlite 一起跑：2 個檔、72 項通過，0 項失敗"
+      "proof_ref": "真實 PostgreSQL 18，commit 10501f5 的 migration 加上新的測試：6 項失敗、40 項通過（共 46 項）。失敗的是別的組織填原承租人的 Email、別的組織先簽好之後的案件、續約中間有空檔，租賃與轉租各 3 項"
     },
     {
-      "item": "全部真實 PostgreSQL 測試通過",
+      "item": "修正後相關測試通過",
       "status": "verified",
-      "proof_ref": "npm test -- .pg.test.ts（PostgreSQL 18）：101 個檔、1914 項通過，0 項失敗"
+      "proof_ref": "PostgreSQL 18 與 PGlite：holdover-lease、overlapping-send、case-term-overlap、send-check、case-renewal-send-check、rls-catalog 共 8 個檔、280 項通過，0 項失敗"
     },
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端沙盒執行 1500 秒後被 heavy.sh 的逾時停掉，結束碼 124，停掉前型別檢查通過，測試沒有結果。相同範圍的完整測試由 ci-deploy 跑過"
+      "proof_ref": "修正後的版本還沒有完整結果。修正前的版本（10501f5）在雲端沙盒跑過：型別檢查、7511 項測試與 lint 通過，node 測試因為沙盒是 Node 22 而沒有執行，換成 Node 26 單獨跑是 1188 項通過、0 項失敗、5 項略過"
     },
     {
-      "item": "完整 ci-deploy 通過，不部署",
-      "status": "verified",
-      "proof_ref": "手動執行 ci-deploy，commit ffbbf11（之後的 commit 只改 changes/current/）：static、12 片 test、image、slop、usability 都是 success，deploy 略過。https://github.com/champagne5722/rent-poc/actions/runs/52138179063"
+      "item": "完整 ci-deploy",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "修正後的版本推送後才能執行。修正前的 ffbbf11 全部通過：https://github.com/champagne5722/rent-poc/actions/runs/52138179063"
     },
     {
       "item": "demo 資料庫裡已到期而沒有點交紀錄的租約件數",
@@ -36,11 +36,16 @@
   ],
   "senior_pm_perspective": "對出租人：原房客還沒搬走時，系統在送簽前就說明原因與兩條出路，不會簽出一份交不了屋的租約。代價是房客早已搬走、但沒有做點交的舊租約，也要先補走一條出路。提前簽下一份、同一位承租人的續約與已簽完的案件不受影響。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
-    "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
+    "drift_findings": [
+      "必改 1：同一位承租人的例外跨組織放行，能試出原承租人的 Email",
+      "必改 2：續約中間有空檔時，空檔期不擋第三人",
+      "必改 3：verify 沒有通過的證據，第 1 關的風險低估",
+      "必改 4：換 Email 的說明會誤導，屋主自租續約同時出現兩個矛盾的原因，舊租約件數未知"
+    ],
+    "raw_verdict": "FAIL",
+    "raw_report_excerpt": "審查 commit 10501f5e，原文在 https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8126717925 。節錄：「### 總結論：**FAIL** 理由摘要：發現 **2 項實質程式／安全缺陷**（跨組織 Email 探測通道且缺乏規格授權；續約存在空檔期時 `holds_over` 失效導致第三人可插隊簽約）、**1 項交付與驗收門檻未達標**（`npm run verify` 逾時未完成、PR 維持 Draft、`gates / four-gates` 未通過），以及 **2 項必須在合併前收斂的產品／操作風險**」"
   },
   "reconciliation_table": [
     {
@@ -65,19 +70,19 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "完整 ci-deploy 通過；npm run verify 在雲端沙盒逾時，沒有結果；gates / four-gates 要等跨模型審查",
+      "delivered_evidence": "完整 ci-deploy 與 verify 的結果見 empirical_evidence；gates / four-gates 要等跨模型審查",
       "status": "pending_stage2"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "等 Potato 安排盲審",
+      "delivered_evidence": "第一次盲審是 FAIL，已修正，等複審",
       "status": "pending_stage2"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }

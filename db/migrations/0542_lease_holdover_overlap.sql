@@ -4,11 +4,12 @@
 --   案件仍是生效中或退租中、沒有退租點交完成日時，終點一過就不再佔用，送簽前檢查、暫時佔用（0522）與守衛都不擋。
 --
 -- 規則（只用在租賃對租賃、轉租對轉租，含整戶與分租單位）：
---   1. 還沒歸還（registry.holds_over）：案件是生效中或退租中，沒有退租點交完成日，終點早於今天（台北）。從終點的隔天起一直佔著，沒有終點。
+--   1. 還沒歸還（registry.holdover_range）：案件是生效中或退租中，沒有退租點交完成日，終點早於今天（台北）。從終點的隔天起一直佔著，沒有終點。
 --      今天還沒過終點時照 0514，所以接在迄日之後的下一份仍能先簽。
---   2. 同一位承租人不擋自己（registry.same_tenant）。續約關係（org.case_renewals）只有屋主自租有，代管的租約與轉租續約是另開一件案件，所以比對承租人。
---   3. 同一位承租人在同一個單位已有之後的、簽完的案件時，前一件不算還沒歸還：接下來由後面那一件決定。
---      沒有這一條，續約生效後仍停在生效中的舊約會一直擋住下一位承租人。
+--   2. 同一個主辦組織裡，同一位承租人不擋自己（registry.same_tenant）。續約關係（org.case_renewals）只有屋主自租有，代管的租約與轉租續約是另開一件案件，所以比對承租人。
+--      別的組織一律擋，填對承租人的 Email 也一樣：不然持有同一個單位的人能用擋或不擋試出原承租人是誰（ADR-0028）。
+--   3. 同一個主辦組織裡，同一位承租人在同一個單位已有之後的、簽完的案件時，前一件只佔到後面那一件起日的前一天，接下來由後面那一件決定。
+--      沒有這一條，續約生效後仍停在生效中的舊約會一直擋住下一位承租人。中間有空檔時（到期後才補簽），空檔仍然佔著。
 --   4. 只有「新佔用」時才看：已經佔著期間的案件改狀態、取消退租，都不因為這條規則被擋（簽完是法律事實）。
 -- 出路不變：完成退租點交，或登錄催告後推進到結算中。
 -- 委託管理、包租、委託租賃，與租賃對包租的規則不變。
@@ -17,103 +18,44 @@
 -- registry.last_occupied_day 不改，所以既有案件的終點、取消退租的檢查與既有重疊的清單都不變。
 
 -- ============================================================================
--- 1. 承租人的鏡像
---
--- 每一件租賃或轉租案件現在的承租人，加上和他有更正 Email 紀錄相連的當事人（更正 Email 會換成新的當事人，仍是同一人）。
--- 為什麼要鏡像：同一個單位的案件可能屬於別的組織，org.case_members 有 FORCE RLS，換了脈絡就讀不到。
--- 有效的承租人連不成同一人時（#1268 之前換過人的舊資料）認不出是誰，不留任何一列，這件案件就沒有「同一位承租人」。
--- 只有觸發器與 0541 寫入。只放編號，不放姓名與 Email。app_rw 沒有任何權限。
-CREATE TABLE registry.case_lessee_parties (
-  case_id  text NOT NULL,
-  party_id text NOT NULL,
-  PRIMARY KEY (case_id, party_id)
-);
-REVOKE ALL ON registry.case_lessee_parties FROM PUBLIC, app_rw;
+-- 1. 還沒歸還，與同一位承租人
 
--- 重新算出一件案件的鏡像。呼叫前 app.org_id 必須是案件所在的組織。
--- 和 src/lib/case-store/corrections.ts 的 samePerson 同一個意思：更正紀錄不論方向，連得起來就是同一人。
-CREATE FUNCTION registry.refresh_case_lessee_parties(p_org_id text, p_case_id text) RETURNS void
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, registry, pg_temp
-AS $$
-BEGIN
-  DELETE FROM registry.case_lessee_parties WHERE case_id = p_case_id;
-  INSERT INTO registry.case_lessee_parties (case_id, party_id)
-  WITH RECURSIVE active AS (
-    SELECT m.party_id FROM org.case_members m
-      JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id AND k.case_kind IN ('lease', 'sublease')
-     WHERE m.org_id = p_org_id AND m.case_id = p_case_id AND m.relation = 'lessee' AND upper_inf(m.valid_period)
-  ), corrected AS (
-    SELECT e.payload ->> 'fromPartyId' AS a, e.payload ->> 'toPartyId' AS b FROM org.case_events e
-     WHERE e.org_id = p_org_id AND e.case_id = p_case_id AND e.type = 'member_replaced' AND e.payload ->> 'relation' = 'lessee'
-  ), same AS (
-    SELECT min(party_id) AS party_id FROM active
-    UNION
-    SELECT CASE s.party_id WHEN c.a THEN c.b ELSE c.a END FROM same s JOIN corrected c ON s.party_id IN (c.a, c.b)
-  )
-  SELECT p_case_id, s.party_id FROM same s
-   WHERE s.party_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM active a WHERE a.party_id NOT IN (SELECT x.party_id FROM same x WHERE x.party_id IS NOT NULL));
-END
-$$;
-REVOKE ALL ON FUNCTION registry.refresh_case_lessee_parties(text, text) FROM PUBLIC;
-
-CREATE FUNCTION registry.mirror_case_lessee() RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, registry, pg_temp
-AS $$
-DECLARE
-  v_row record;
-BEGIN
-  IF TG_OP = 'DELETE' THEN v_row := OLD; ELSE v_row := NEW; END IF;
-  PERFORM registry.refresh_case_lessee_parties(v_row.org_id, v_row.case_id);
-  RETURN NULL;
-END
-$$;
-REVOKE ALL ON FUNCTION registry.mirror_case_lessee() FROM PUBLIC;
-
-CREATE TRIGGER case_members_mirror_lessee_added AFTER INSERT ON org.case_members
-  FOR EACH ROW WHEN (NEW.relation = 'lessee') EXECUTE FUNCTION registry.mirror_case_lessee();
-CREATE TRIGGER case_members_mirror_lessee_changed AFTER UPDATE ON org.case_members
-  FOR EACH ROW WHEN (NEW.relation = 'lessee' OR OLD.relation = 'lessee') EXECUTE FUNCTION registry.mirror_case_lessee();
-CREATE TRIGGER case_members_mirror_lessee_removed AFTER DELETE ON org.case_members
-  FOR EACH ROW WHEN (OLD.relation = 'lessee') EXECUTE FUNCTION registry.mirror_case_lessee();
--- 更正 Email 時先換成員、後寫事件，所以寫事件時再算一次
-CREATE TRIGGER case_events_mirror_lessee AFTER INSERT ON org.case_events
-  FOR EACH ROW WHEN (NEW.type = 'member_replaced') EXECUTE FUNCTION registry.mirror_case_lessee();
-
--- ============================================================================
--- 2. 還沒歸還，與同一位承租人
-
+-- 還沒歸還時佔著的那一段：從終點的隔天起，沒有迄日；同一位承租人已有之後簽完的案件時，到那一件起日的前一天。不算還沒歸還時是空的。
 -- 終點早於起租日時（起租前就終止），承租人沒有住進去，不算還沒歸還。
+-- 之後的案件只看同一個主辦組織的：別的組織先簽好的案件不影響這裡的答案，所以試不出兩邊的承租人是不是同一位。
 -- 今天讀 control.clock_now()：網站一律是資料庫時間，只有種子能撥。
-CREATE FUNCTION registry.holds_over(t registry.case_terms) RETURNS boolean
+CREATE FUNCTION registry.holdover_range(t registry.case_terms) RETURNS daterange
 LANGUAGE sql STABLE
 SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
-  SELECT coalesce(
-    t.case_kind IN ('lease', 'sublease') AND t.state IN ('active', 'move_out') AND t.handed_back_on IS NULL
-    AND registry.last_occupied_day(t) >= t.term_start
-    AND registry.last_occupied_day(t) < (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date, false)
-    AND NOT EXISTS (
-      SELECT 1 FROM registry.case_terms n
+  SELECT CASE
+    WHEN NOT coalesce(
+      t.case_kind IN ('lease', 'sublease') AND t.state IN ('active', 'move_out') AND t.handed_back_on IS NULL
+      AND registry.last_occupied_day(t) >= t.term_start
+      AND registry.last_occupied_day(t) < (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date, false) THEN 'empty'::daterange
+    ELSE (
+      -- 之後的案件已經走完點交或催告：房子還了，前一件也不再佔著
+      SELECT CASE WHEN coalesce(bool_or(n.handed_back_on IS NOT NULL OR n.state IN ('settling', 'closed')), false) THEN 'empty'::daterange
+                  ELSE registry.occupied_range(registry.last_occupied_day(t) + 1, min(n.term_start) - 1) END
+        FROM registry.case_terms n
         JOIN registry.rental_units nu ON nu.id = n.rental_unit_id
         JOIN registry.rental_units tu ON tu.id = t.rental_unit_id
        WHERE n.rental_unit_id IN (SELECT registry.same_property_units(t.rental_unit_id))
          AND (n.rental_unit_id = t.rental_unit_id OR (nu.unit_type = 'whole' AND tu.unit_type = 'whole'))
-         AND n.case_id <> t.case_id AND n.case_kind = t.case_kind
-         -- 簽完的才算。結案也算：那一件已經走完點交或催告。起租前就終止的不算，它沒有接手
+         AND n.case_id <> t.case_id AND n.case_kind = t.case_kind AND n.org_id = t.org_id
+         -- 簽完的才算。起租前就終止的不算，它沒有接手
          AND n.state IN ('active', 'move_out', 'settling', 'closed')
          AND n.term_start > t.term_start
          AND NOT isempty(registry.occupied_range(n.term_start, registry.last_occupied_day(n)))
          AND EXISTS (SELECT 1 FROM registry.case_lessee_parties a JOIN registry.case_lessee_parties b ON b.party_id = a.party_id
                       WHERE a.case_id = t.case_id AND b.case_id = n.case_id))
+    END
 $$;
-REVOKE ALL ON FUNCTION registry.holds_over(registry.case_terms) FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.holdover_range(registry.case_terms) FROM PUBLIC;
 
--- 正要送簽的 p_case_id，承租人和 p_other_case_id 現在的承租人是不是同一人。
+-- 正要送簽的 p_case_id，承租人和 p_other_case_id 現在的承租人是不是同一人。只比對同一個主辦組織、而且這個組織還在經手的案件。
+-- 別的組織（或已經交出去）的案件一律回 false，不管填的 Email 對不對。
 -- 送簽前承租人還不是案件成員，所以讀案件目前契約的乙方 Email（寫法同 src/lib/party-email.ts），再加上這件案件自己的更正紀錄。
 -- 讀 org.contracts 受 RLS 限制：送簽前檢查、暫時佔用與守衛的交易，app.org_id 都是 p_case_id 所在的組織。讀不到時當成不同人。
 CREATE FUNCTION registry.same_tenant(p_case_id text, p_other_case_id text) RETURNS boolean
@@ -127,6 +69,7 @@ AS $$
       JOIN registry.case_lessee_parties o ON o.case_id = p_other_case_id
      WHERE c.org_id = current_setting('app.org_id', true)
        AND c.id = org.case_contract_id(current_setting('app.org_id', true), p_case_id)
+       AND EXISTS (SELECT 1 FROM registry.case_terms t WHERE t.case_id = p_other_case_id AND t.org_id = c.org_id AND NOT org.formerly_handled(t.org_id, t.case_id))
        AND (o.party_id = p.id
             OR (EXISTS (SELECT 1 FROM registry.case_lessee_parties m WHERE m.case_id = p_case_id AND m.party_id = p.id)
                 AND EXISTS (SELECT 1 FROM registry.case_lessee_parties m WHERE m.case_id = p_case_id AND m.party_id = o.party_id))))
@@ -134,12 +77,12 @@ $$;
 REVOKE ALL ON FUNCTION registry.same_tenant(text, text) FROM PUBLIC;
 
 -- ============================================================================
--- 3. 比對規則（取代 0534 的版本）
+-- 2. 比對規則（取代 0534 的版本）
 --
 -- 原本的重疊照舊，欄位與順序不變。多一種：期間沒有重疊，但對方還沒歸還，holdover 是 true。
--- 這時重疊從這一件的起日算起，沒有迄日。原本的重疊排在前面。
+-- 原本的重疊排在前面。p_with_holdover 是 false 時不算還沒歸還的（既有重疊的清單用）。
 DROP FUNCTION registry.find_overlapping_terms(text, text, text, date, date);
-CREATE FUNCTION registry.find_overlapping_terms(p_case_id text, p_case_kind text, p_unit_id text, p_start date, p_end date)
+CREATE FUNCTION registry.find_overlapping_terms(p_case_id text, p_case_kind text, p_unit_id text, p_start date, p_end date, p_with_holdover boolean DEFAULT true)
 RETURNS TABLE (other_case_id text, rule text, other_unit_id text, overlap_start date, overlap_end date, held boolean, holdover boolean)
 LANGUAGE sql STABLE
 SECURITY DEFINER
@@ -176,15 +119,15 @@ AS $$
       SELECT x.r, false AS holdover WHERE NOT isempty(x.r)
       UNION ALL
       SELECT z.r, true
-        FROM (SELECT registry.occupied_range(o.term_end + 1, NULL) * registry.occupied_range(p_start, p_end) AS r) z
-       WHERE isempty(x.r) AND NOT isempty(z.r) AND NOT o.held AND k.rule IN ('same_unit', 'whole_sublet')
-         AND registry.holds_over(o.term) AND NOT registry.same_tenant(p_case_id, o.case_id)
+        FROM (SELECT registry.holdover_range(o.term) * registry.occupied_range(p_start, p_end) AS r
+               WHERE p_with_holdover AND isempty(x.r) AND NOT o.held AND k.rule IN ('same_unit', 'whole_sublet')) z
+       WHERE NOT isempty(z.r) AND NOT registry.same_tenant(p_case_id, o.case_id)
     ) y
    WHERE o.case_id <> p_case_id
      AND k.rule IS NOT NULL
    ORDER BY y.holdover, lower(y.r), o.case_id
 $$;
-REVOKE ALL ON FUNCTION registry.find_overlapping_terms(text, text, text, date, date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.find_overlapping_terms(text, text, text, date, date, boolean) FROM PUBLIC;
 
 -- 給應用程式組說明的內容（取代 0514 的版本）。還沒歸還時多 holdover: true，迄日是空的：對方何時搬走沒有人知道。
 -- 其他欄位不變，仍然不含案件編號、組織與當事人，也不說是到期還是提前終止（結束的種類不給後手看，#1585）。
@@ -237,7 +180,7 @@ $$;
 REVOKE ALL ON FUNCTION registry.refuse_term_overlap(text, text, text, date, date, boolean) FROM PUBLIC;
 
 -- ============================================================================
--- 4. 三處改用新的欄位
+-- 3. 三處改用新的欄位
 
 -- 守衛（取代 0522 的版本）：什麼時候檢查不變。已經佔著期間的案件（取消退租讓終點延後）不看還沒歸還。
 CREATE OR REPLACE FUNCTION registry.guard_case_term_overlap() RETURNS trigger
@@ -345,7 +288,25 @@ AS $$
          END,
          o.overlap_start, o.overlap_end
     FROM registry.case_terms a
-    CROSS JOIN LATERAL registry.find_overlapping_terms(a.case_id, a.case_kind, a.rental_unit_id, a.term_start, registry.last_occupied_day(a)) o
-   WHERE registry.occupies_term(a.state) AND a.case_id < o.other_case_id AND NOT o.held AND NOT o.holdover
+    CROSS JOIN LATERAL registry.find_overlapping_terms(a.case_id, a.case_kind, a.rental_unit_id, a.term_start, registry.last_occupied_day(a), false) o
+   WHERE registry.occupies_term(a.state) AND a.case_id < o.other_case_id AND NOT o.held
    ORDER BY 4, 1, 2
+$$;
+
+-- ============================================================================
+-- 4. 印出部署當下算「還沒歸還」的件數
+
+-- 部署紀錄是公開的，所以只印筆數與類別。要知道是哪幾件，由有權限的人在資料庫查：
+-- SELECT DISTINCT case_id FROM registry.case_terms t WHERE registry.holdover_range(t) @> (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date
+DO $$
+DECLARE
+  v_row record;
+BEGIN
+  FOR v_row IN
+    SELECT k.kind, k.label, (SELECT count(DISTINCT t.case_id) FROM registry.case_terms t WHERE t.case_kind = k.kind AND registry.holdover_range(t) @> (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date) AS n
+      FROM (VALUES ('lease', '租賃'), ('sublease', '轉租')) AS k (kind, label)
+  LOOP
+    RAISE NOTICE '已到期或終止、還沒點交歸還的%案件 % 件，完成點交或推進到結算中之前，同一個單位不能簽給別人', v_row.label, v_row.n;
+  END LOOP;
+END
 $$;

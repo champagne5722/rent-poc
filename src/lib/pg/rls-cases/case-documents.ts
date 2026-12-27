@@ -104,7 +104,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
     reason: `${HOLD_PURPOSE}。app_rw 沒有任何權限，比對只經 registry.case_term_overlap 與觸發器，只回重疊的期間與哪一個單位，不回別的組織是誰`,
   },
   'registry.case_lessee_parties': {
-    reason: `${LESSEE_PURPOSE}。app_rw 沒有任何權限，只由 registry.holds_over 與 registry.same_tenant（都不開放給 app_rw）比對是不是同一位承租人，不回任何編號`,
+    reason: `${LESSEE_PURPOSE}。app_rw 沒有任何權限，只由 registry.holdover_range 與 registry.same_tenant（都不開放給 app_rw）比對是不是同一位承租人，不回任何編號`,
   },
   'registry.master_lease_consent_scopes': {
     reason: `${CONSENT_SCOPE_PURPOSE}。app_rw 沒有任何權限，只由 registry.master_lease_covers_unit（不開放給 app_rw）讀，經 case_prerequisites、unit_case_facts 與 caller_master_leases_covering 只回判斷的結果`,
@@ -157,7 +157,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.case_term_overlap': {
     probe: (tx) => tx.query('SELECT registry.case_term_overlap($1, CURRENT_DATE, NULL) AS o', [newUlid()]).then((r) => r.rows),
     reason: `只看呼叫者組織自己的案件，其他案件一律回空值（#1605）。${NO_OBJECT_ID}`,
-    disclosure: { kind: 'none', reason: '兩份租約或兩份轉租時回案件種類、規則、重疊的期間、整戶或分租單位，與分租單位的房號（規格 #1585：說明寫明哪一個分租單位佔著）。委託與包租的規則只回案件種類與規則。原租約已到期或終止、還沒點交歸還時只多一個布林（#1705），不分是哪一種。不回案件編號、組織與當事人' },
+    disclosure: { kind: 'none', reason: '兩份租約或兩份轉租時回案件種類、規則、重疊的期間、整戶或分租單位，與分租單位的房號（規格 #1585：說明寫明哪一個分租單位佔著）。委託與包租的規則只回案件種類與規則。原租約已到期或終止、還沒點交歸還時只多一個布林（#1705），不分是哪一種；別的組織的案件不看承租人是誰，填對 Email 也照樣擋，所以試不出原承租人。不回案件編號、組織與當事人' },
   },
   'registry.case_term_available': {
     probe: (tx) => tx.query('SELECT registry.case_term_available($1, CURRENT_DATE, NULL) AS ok', [newUlid()]).then((r) => r.rows),

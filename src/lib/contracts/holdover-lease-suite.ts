@@ -5,7 +5,7 @@ import { taipeiDateOf } from '../review-period';
 import { NOUN, overlapMessage, SENT, useSendKit, type Draft, type LeaseKind, type OverlappingSendDatabase, type SentKind, type Term, type UnitName, type Units } from './overlapping-send-suite';
 import { addDays } from './renewal-draft';
 
-// 原租約已到期、房子還沒點交歸還時，同一個單位的新租約送簽被擋下（#1705，migration 0540、0541）的測試本體。
+// 原租約已到期、房子還沒點交歸還時，同一個單位的新租約送簽被擋下（#1705，migration 0540 到 0542）的測試本體。
 // PGlite 版是 holdover-lease.test.ts，真實 PostgreSQL 版是 holdover-lease.pg.test.ts。
 // 每一種情況都比對三處的答案：送簽前檢查、送簽的暫時佔用（org.outbox 的觸發器）、案件離開草稿時的守衛。
 // 日期一律從今天（台北）推算，測試不會因為日期到了而改變意思。
@@ -14,7 +14,7 @@ const day = (offset: number) => addDays(taipeiDateOf(new Date()), offset);
 const term = (from: number, to: number): Term => ({ start: day(from), end: day(to) });
 
 /** 擋下的說明。只寫哪一個單位與原因，不寫對方姓名、組織或案件編號。 */
-export const holdoverMessage = (who: string, noun: string) => `這個物件的${who}，原${noun}已到期或終止，房子還沒點交歸還，不能再簽給別人。原${noun}完成退租點交，或登錄催告後推進到結算中，才能送簽`;
+export const holdoverMessage = (who: string, noun: string) => `這個物件的${who}，原${noun}已到期或終止，房子還沒點交歸還，不能再簽給別人。原${noun}完成退租點交，或登錄催告後推進到結算中，才能送簽。同一位承租人續約而換了 Email 時，請先在原${noun}的案件更正 Email`;
 
 const TENANT_A = { tenantName: '甲承租人', tenantEmail: 'tenant-a@example.com' };
 const TENANT_B = { tenantName: '乙承租人', tenantEmail: 'tenant-b@example.com' };
@@ -81,6 +81,22 @@ function createSteps(s: Db) {
     return null;
   }
 
+  /** 讓時間經過：把幾件案件的期間一起往前移，關掉守衛寫入。 */
+  async function shiftBack(drafts: Draft[], days: number): Promise<void> {
+    await s.db.owner('ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_no_overlap');
+    await s.db.owner('UPDATE registry.case_terms SET term_start = term_start - $2::int, term_end = term_end - $2::int WHERE case_id = ANY($1)', [drafts.map((d) => d.caseId), days]);
+    await s.db.owner('ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap');
+  }
+
+  /** 再加一位有效的承租人，沒有更正紀錄。 */
+  async function addLessee(draft: Draft): Promise<void> {
+    await s.kit.run(draft.orgId, async (tx) => {
+      const party = newUlid();
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '另一位')`, [party, `other-${party.toLowerCase()}@example.com`]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), draft.orgId, draft.caseId, party]);
+    });
+  }
+
   /** 三處都擋下，說明相同，沒有寄出邀請。 */
   async function expectAllRefuse(draft: Draft, t: Term, message: string): Promise<void> {
     expect(await s.kit.checkMessage(draft, t), '送簽前檢查').toBe(message);
@@ -97,7 +113,7 @@ function createSteps(s: Db) {
     expect(await s.kit.stateOf(draft)).toEqual(SENT);
   }
 
-  return { inOrg, complete, startMoveOut, advanceAfterNotice, signed, correctEmail, expectAllRefuse, expectAllAllow };
+  return { inOrg, complete, startMoveOut, advanceAfterNotice, signed, correctEmail, shiftBack, addLessee, expectAllRefuse, expectAllAllow };
 }
 
 export function describeHoldoverLease(label: string, open: () => Promise<OverlappingSendDatabase>): void {
@@ -184,13 +200,58 @@ export function describeHoldoverLease(label: string, open: () => Promise<Overlap
     });
 
     describe.each<LeaseKind>(['lease', 'sublease'])('%s：同一位承租人的續約', (kind) => {
-      it('舊約已到期，續約不被自己的舊約擋下；跨組織、承租人住的單位不同也一樣', async () => {
+      it('舊約已到期，續約不被自己的舊約擋下；Email 大小寫與空白不同也一樣', async () => {
         const units = await property();
         await expired(kind, units.roomA);
         await steps.expectAllAllow(await draft(kind, units.roomA, NEW_TERM, TENANT_A), NEW_TERM);
         const other = await property();
         await expired(kind, other.whole);
-        await steps.expectAllAllow(await draft(kind, other.whole, NEW_TERM, { ...TENANT_A, tenantEmail: ' Tenant-A@Example.com ' }, s.otherOrg), NEW_TERM);
+        await steps.expectAllAllow(await draft(kind, other.whole, NEW_TERM, { ...TENANT_A, tenantEmail: ' Tenant-A@Example.com ' }), NEW_TERM);
+      });
+
+      it('別的組織填原承租人的 Email，更正前後的都一樣擋下，說明和填別人時相同：試不出原承租人是誰', async () => {
+        const email = `before-${newUlid().toLowerCase()}@example.com`;
+        const corrected = `after-${newUlid().toLowerCase()}@example.com`;
+        const units = await property();
+        const old = await steps.signed(await draft(kind, units.whole, term(-366, -1), { tenantName: '丁', tenantEmail: email }));
+        await steps.correctEmail(old, corrected);
+        for (const tenantEmail of [email, corrected, TENANT_B.tenantEmail]) {
+          await steps.expectAllRefuse(await draft(kind, units.whole, NEW_TERM, { tenantName: '丁', tenantEmail }, s.otherOrg), NEW_TERM, holdoverMessage('整戶', NOUN[kind]));
+        }
+      });
+
+      it.each([
+        ['同一位', TENANT_A],
+        ['別人', TENANT_B],
+      ])('別的組織先簽好之後的案件，承租人是%s：原租約照樣佔著，答案不變', async (_label, tenant) => {
+        const units = await property();
+        const old = await steps.signed(await draft(kind, units.whole, term(-300, 30), TENANT_A));
+        const next = await steps.signed(await draft(kind, units.whole, term(81, 100), tenant, s.otherOrg));
+        await steps.shiftBack([old, next], 60);
+        const gap = term(5, 20);
+        await steps.expectAllRefuse(await draft(kind, units.whole, gap, TENANT_C, s.otherOrg), gap, holdoverMessage('整戶', NOUN[kind]));
+        const after = term(41, 400);
+        await steps.expectAllRefuse(await draft(kind, units.whole, after, TENANT_C, s.otherOrg), after, holdoverMessage('整戶', NOUN[kind]));
+      });
+
+      it('到期後補簽的續約，中間有空檔：空檔擋下別人，續約開始之後由續約決定', async () => {
+        const units = await property();
+        await steps.signed(await draft(kind, units.whole, term(-366, -10), TENANT_A));
+        await steps.signed(await draft(kind, units.whole, term(20, 385), TENANT_A));
+        const gap = term(1, 19);
+        await steps.expectAllRefuse(await draft(kind, units.whole, gap), gap, holdoverMessage('整戶', NOUN[kind]));
+        const during = term(20, 60);
+        await steps.expectAllRefuse(await draft(kind, units.whole, during), during, overlapMessage('整戶', NOUN[kind], day(20), day(60)));
+        const after = term(386, 700);
+        await steps.expectAllAllow(await draft(kind, units.whole, after), after);
+      });
+
+      it('有兩位連不起來的有效承租人（舊資料）：認不出是哪一位，沒有同一人的例外', async () => {
+        const units = await property();
+        const old = await expired(kind, units.whole);
+        await steps.addLessee(old);
+        expect(await s.db.owner('SELECT party_id FROM registry.case_lessee_parties WHERE case_id = $1', [old.caseId])).toEqual([]);
+        await steps.expectAllRefuse(await draft(kind, units.whole, NEW_TERM, TENANT_A), NEW_TERM, holdoverMessage('整戶', NOUN[kind]));
       });
 
       it('續約生效後，舊約停在生效中也不擋下一位先簽', async () => {
@@ -236,10 +297,7 @@ export function describeHoldoverLease(label: string, open: () => Promise<Overlap
         const old = await steps.signed(await draft('lease', units.whole, term(-300, 30), TENANT_A));
         const next = await draft('lease', units.whole, term(31, 400));
         await s.kit.send(next).result;
-        // 讓時間經過：把兩件的期間一起往前移 60 天，關掉守衛寫入
-        await s.db.owner('ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_no_overlap');
-        await s.db.owner('UPDATE registry.case_terms SET term_start = term_start - 60, term_end = term_end - 60 WHERE case_id = ANY($1)', [[old.caseId, next.caseId]]);
-        await s.db.owner('ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap');
+        await steps.shiftBack([old, next], 60);
         const third = term(500, 800);
         expect(await s.kit.checkMessage(await draft('lease', units.whole, third, TENANT_C), third)).toBe(holdoverMessage('整戶', '租約'));
         const setState = (state: string) => s.db.owner('UPDATE registry.case_terms SET state = $2 WHERE case_id = $1', [next.caseId, state]);
@@ -272,7 +330,7 @@ export function describeHoldoverLease(label: string, open: () => Promise<Overlap
         const next = await draft('lease', units.whole, NEW_TERM);
         const [{ o }] = (await steps.inOrg(next, 'SELECT registry.case_term_overlap($1, $2::date, $3::date) AS o', [next.caseId, NEW_TERM.start, NEW_TERM.end])) as { o: object }[];
         expect(o).toEqual({ case_kind: 'lease', rule: 'same_unit', occupied_by: 'whole_unit', unit_label: null, start: NEW_TERM.start, end: null, holdover: true });
-        await s.kit.send(await draft('lease', units.whole, NEW_TERM, TENANT_A)).result;
+        await s.kit.send(await draft('lease', units.whole, NEW_TERM, TENANT_A, s.otherOrg)).result;
         expect(await s.db.owner('SELECT * FROM registry.existing_term_overlaps() WHERE case_a = $1 OR case_b = $1', [old.caseId])).toEqual([]);
       });
     });

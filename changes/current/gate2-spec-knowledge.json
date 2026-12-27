@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1705-LEASE-HOLDOVER",
-  "spec_summary": "租賃或轉租案件仍是生效中或退租中、沒有退租點交完成日、終點（租期迄日與終止日中較早的）早於今天（台北）時，registry.holds_over 視為還沒歸還，從終點隔天起一直佔著。registry.find_overlapping_terms 多回 holdover，送簽前檢查、暫時佔用與守衛共用。同一位承租人不擋自己；他已有之後簽完的案件時，前一件不算。守衛只在新佔用時看這條規則。說明是「這個物件的整戶，原租約已到期或終止，房子還沒點交歸還，不能再簽給別人。原租約完成退租點交，或登錄催告後推進到結算中，才能送簽」。",
+  "spec_summary": "租賃或轉租案件仍是生效中或退租中、沒有退租點交完成日、終點（租期迄日與終止日中較早的）早於今天（台北）時，視為還沒歸還，從終點隔天起一直佔著（registry.holdover_range）。registry.find_overlapping_terms 多回 holdover，送簽前檢查、暫時佔用與守衛共用。同一個主辦組織內，同一位承租人不擋自己；他已有之後簽完的案件時，前一件只佔到那一件起日的前一天。別的組織不比對承租人，一律擋下。守衛只在新佔用時看這條規則。說明是「這個物件的整戶，原租約已到期或終止，房子還沒點交歸還，不能再簽給別人。原租約完成退租點交，或登錄催告後推進到結算中，才能送簽。同一位承租人續約而換了 Email 時，請先在原租約的案件更正 Email」。",
   "out_of_scope": [
     "不做畫面",
     "不改既有資料",
@@ -9,19 +9,29 @@
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0540_lease_holdover_overlap.sql",
+      "module": "db/migrations/0540_case_lessee_mirror.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔案。規則、承租人鏡像與觸發器。取代 0522、0534 的 find_overlapping_terms、守衛、暫時佔用與送簽前檢查。registry.last_occupied_day 不改，原本的重疊與說明不變。"
+      "conflict_notes": "新增的檔案。承租人鏡像表，與 org.case_members、org.case_events 上的 4 支觸發器。app_rw 沒有權限。"
     },
     {
-      "module": "db/migrations/0541_lease_holdover_backfill.sql",
+      "module": "db/migrations/0542_lease_holdover_overlap.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔案。補既有案件的承租人鏡像，印出還沒歸還的件數。只寫新的鏡像表，不改案件、合約與成員。"
+      "conflict_notes": "新增的檔案。規則與部署時印出的件數。取代 0522、0534 的 find_overlapping_terms、守衛、暫時佔用與送簽前檢查。registry.last_occupied_day 不改，原本的重疊與說明不變。"
+    },
+    {
+      "module": "db/migrations/0541_case_lessee_mirror_backfill.sql",
+      "status": "modify",
+      "conflict_notes": "新增的檔案。補既有案件的承租人鏡像，在規則生效之前執行。只寫新的鏡像表，不改案件、合約與成員。"
     },
     {
       "module": "src/lib/case-term-overlap.ts",
       "status": "modify",
       "conflict_notes": "多一種說明。回應的 code 與 blocked_by 不變。"
+    },
+    {
+      "module": "src/lib/contracts/send-check.ts",
+      "status": "modify",
+      "conflict_notes": "續約的承租人和上一份對不上時，不同時列出還沒歸還的原因，避免兩個說明互相矛盾。資料庫照樣擋。"
     },
     {
       "module": "src/lib/pg/rls-cases/case-documents.ts",
