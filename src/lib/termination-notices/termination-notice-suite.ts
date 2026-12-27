@@ -97,6 +97,28 @@ export function describeTerminationNotice(label: string, open: () => Promise<Ove
       expect(await as(draft.orgId, (tx) => listNotices(tx, draft.caseId))).toHaveLength(2);
     });
 
+    it('更正只能指向已經存在的通知：指向自己、或同一句寫入兩筆互相更正，資料庫都擋下，有效的通知仍然只有一筆', async () => {
+      const { draft } = await activeLease();
+      const first = await terminated(draft, 60);
+      const insert = (pairs: [string, string][]) =>
+        as(draft.orgId, (tx) =>
+          tx.query(
+            `INSERT INTO org.termination_notices
+               (id, org_id, case_id, corrects_notice_id, correction_reason, given_by, basis, cause, noticed_on, served_on, method, termination_date, reason,
+                evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id)
+             SELECT x.id, n.org_id, n.case_id, x.corrects, '抄錯', n.given_by, n.basis, n.cause, n.noticed_on, n.served_on, n.method, n.termination_date, n.reason,
+                    n.evidence_key, n.evidence_sha256, n.evidence_name, n.evidence_content_type, n.recorded_by_party_id
+               FROM org.termination_notices n, unnest($2::text[], $3::text[]) AS x(id, corrects) WHERE n.id = $1`,
+            [first.id, pairs.map((p) => p[0]), pairs.map((p) => p[1])],
+          ),
+        );
+      const [a, b] = [newUlid(), newUlid()];
+      await expect(insert([[a, a]])).rejects.toThrow(/更正必須指向已經存在的通知/);
+      await expect(insert([[a, b], [b, a]])).rejects.toThrow(/更正必須指向已經存在的通知/);
+      expect((await as(draft.orgId, (tx) => effectiveNoticeOf(tx, draft.caseId)))?.id).toBe(first.id);
+      expect(await as(draft.orgId, (tx) => listNotices(tx, draft.caseId))).toHaveLength(1);
+    });
+
     it('結案寫進租賃單位履歷的是更正後的終止日', async () => {
       const { draft, unit } = await activeLease();
       const first = await terminated(draft, 60);

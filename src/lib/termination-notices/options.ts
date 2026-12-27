@@ -5,7 +5,7 @@ import { readRentArrears } from './arrears';
 import { effectiveNoticeOf, listNotices } from './read';
 import { handlerCanRecord, noticeFactsOf } from './record';
 import { availableBases, causesOf, earliestTerminationDate, giversOf } from './rules';
-import { hostNotice, publicNotice } from './views';
+import { hostNotice, publicNotice, recorderNotice } from './views';
 
 // 讀終止通知的回應（#1603）。呼叫端先授權。
 
@@ -43,10 +43,11 @@ export async function hostNoticesView(tx: OrgTx, caseId: string, input: { canRec
 }
 
 /** 案件成員。能登記的只有代管案件的屋主，而且業者的委託範圍不含點交；呼叫端的動作表已限定關係，這裡看目前使用者是不是出租人。 */
-export async function memberNoticesView(tx: OrgTx, caseId: string, servedOn: string | null) {
+export async function memberNoticesView(tx: OrgTx, caseId: string, partyId: string, servedOn: string | null) {
   const kase = (await getCase(tx, caseId))!;
   const effective = await effectiveNoticeOf(tx, caseId);
   const open = effective ? RECORDABLE.includes(kase.state) : kase.state === 'active';
   const canRecord = open && kase.caseKind === 'lease' && kase.businessType === 'managed' && (await listCurrentPartyRelations(tx, caseId)).includes('lessor') && !(await handlerCanRecord(tx, caseId));
-  return { notice: effective && publicNotice(effective), canRecord, options: canRecord ? await noticeOptions(tx, kase, servedOn) : null };
+  if (!canRecord) return { notice: effective && publicNotice(effective), canRecord, options: null };
+  return { notice: effective && recorderNotice(effective, partyId), hold: await noticeHoldOf(tx, caseId), canRecord, options: await noticeOptions(tx, kase, servedOn) };
 }

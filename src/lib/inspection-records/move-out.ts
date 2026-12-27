@@ -123,15 +123,16 @@ export async function startMoveOut(
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
 
-  let subleaseNotice: SubleaseNoticeReminder | null = null;
-  if (noticeDeadline !== null) {
-    const open = await openSubleasesOf(tx, input.caseId);
-    subleaseNotice = { deadline: noticeDeadline, subleaseCaseIds: open.ids, total: open.total };
-    if (open.total > 0) {
-      await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(noticeDeadline, open.total), linkPath: `/cases/${input.caseId}` });
-    }
-  }
+  const subleaseNotice = endReason?.kind === 'early_termination' && noticeDeadline !== null ? await remindSubleaseNotice(tx, input.caseId, endReason.knownOn!) : null;
   return { ok: true, state: 'move_out', subleaseNotice };
+}
+
+/** 屋主提前終止包租：算出通知轉租承租人的期限，列出還沒結束的轉租案件，有的話在主辦組織寫站內通知。 */
+export async function remindSubleaseNotice(tx: OrgTx, caseId: string, knownOn: string): Promise<SubleaseNoticeReminder> {
+  const deadline = subleaseNoticeDeadline(knownOn);
+  const open = await openSubleasesOf(tx, caseId);
+  if (open.total > 0) await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(deadline, open.total), linkPath: `/cases/${caseId}` });
+  return { deadline, subleaseCaseIds: open.ids, total: open.total };
 }
 
 /** 終止通知換成發起退租的結束原因。包租要說明是不是屋主終止，屋主終止時業者知悉的日期是送達日。 */

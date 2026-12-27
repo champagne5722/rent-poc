@@ -5,6 +5,7 @@ import { leaseTermBounds } from '../case-ledger/terminate';
 import { getCase, type CaseRecord } from '../case-store';
 import { lockCase } from '../case-store/case-lock';
 import { getContract } from '../contracts/repository';
+import { remindSubleaseNotice, type SubleaseNoticeReminder } from '../inspection-records/move-out';
 import { dbToday } from '../inspection-records/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -29,6 +30,8 @@ export type NoticeFailure =
   | { reason: 'notice_exists' }
   /** 要更正的不是有效的那一筆（沒有這一筆，或已經被更正過）。 */
   | { reason: 'notice_not_effective' }
+  /** 屋主更正業者附證明檔的那一筆，沒有附自己的：屋主讀不到業者的檔，不能沿用。 */
+  | { reason: 'evidence_required' }
   /** 退租中的案件，終止日更正成早於租期起日。 */
   | { reason: 'before_term_start' }
   | { reason: NoticeRefusal; earliestDate: string | null };
@@ -62,7 +65,7 @@ export async function handlerCanRecord(tx: OrgTx, caseId: string): Promise<boole
 }
 
 /** 能不能寫入。只讀不寫，route 在寫證明檔之前先呼叫一次，交易內再呼叫一次。 */
-export async function checkNotice(tx: OrgTx, input: NoticeRequest): Promise<NoticeFailure | null> {
+export async function checkNotice(tx: OrgTx, input: NoticeRequest & { hasEvidence: boolean }): Promise<NoticeFailure | null> {
   const kase = await getCase(tx, input.caseId);
   if (!kase) return { reason: 'not_found' };
   if (!CASE_KINDS.includes(kase.caseKind)) return { reason: 'not_applicable' };
@@ -73,13 +76,17 @@ export async function checkNotice(tx: OrgTx, input: NoticeRequest): Promise<Noti
   if (input.correction === null && effective) return { reason: 'notice_exists' };
   if (input.correction !== null && effective?.id !== input.correction.noticeId) return { reason: 'notice_not_effective' };
 
+  if (input.path === 'case_member' && !input.hasEvidence && effective?.recordedByPartyId !== input.actorPartyId) return { reason: 'evidence_required' };
+
   const decision = decideNotice(input.notice, await noticeFactsOf(tx, kase));
   if (!decision.ok) return { reason: decision.reason, earliestDate: decision.earliestDate ?? null };
-  if (kase.state === 'move_out' && kase.termStart !== null && input.notice.terminationDate < kase.termStart) return { reason: 'before_term_start' };
+  // 起日和發起退租用同一個來源，舊案件沒有租期時用應收期別補
+  const { termStart } = await leaseTermBounds(tx, input.caseId);
+  if (kase.state === 'move_out' && termStart !== null && input.notice.terminationDate < termStart) return { reason: 'before_term_start' };
   return null;
 }
 
-export type RecordNoticeResult = { ok: true; notice: TerminationNotice; advance: NoticeAdvance } | { ok: false; failure: NoticeFailure };
+export type RecordNoticeResult = { ok: true; notice: TerminationNotice; advance: NoticeAdvance; subleaseNotice: SubleaseNoticeReminder | null } | { ok: false; failure: NoticeFailure };
 
 /**
  * 寫一筆通知（或更正），再看案件能不能進退租中，同一個交易。
@@ -90,9 +97,10 @@ export type RecordNoticeResult = { ok: true; notice: TerminationNotice; advance:
 export async function recordNotice(tx: OrgTx, input: NoticeRequest & { evidence: EvidenceRef | null }): Promise<RecordNoticeResult> {
   // 同一件案件的兩個請求依序進來，第二個讀得到第一個寫的通知
   await lockCase(tx, input.caseId);
-  const failure = await checkNotice(tx, input);
+  const failure = await checkNotice(tx, { ...input, hasEvidence: input.evidence !== null });
   if (failure) return { ok: false, failure };
 
+  const previous = input.correction && (await effectiveNoticeOf(tx, input.caseId));
   const id = newUlid();
   const { notice, correction, evidence } = input;
   await tx.query(
@@ -115,5 +123,10 @@ export async function recordNotice(tx: OrgTx, input: NoticeRequest & { evidence:
     payload: { caseId: input.caseId, noticeId: id, ...(correction ? { correctsNoticeId: correction.noticeId } : {}), basis: notice.basis, givenBy: notice.givenBy, method: notice.method },
   });
   const advance = await advanceAfterTerminationNotice(tx, { caseId: input.caseId, actorPartyId: input.actorPartyId });
-  return { ok: true, notice: (await listNotices(tx, input.caseId)).find((n) => n.id === id)!, advance };
+  // 包租已在退租中時，更正成屋主終止或更正送達日，會改變通知轉租承租人的期限：重新算，並再通知一次
+  const deadlineChanged = previous !== null && notice.givenBy === 'lessor' && (previous.givenBy !== 'lessor' || previous.servedOn !== notice.servedOn);
+  const kase = (await getCase(tx, input.caseId))!;
+  const corrected = !advance.advanced && deadlineChanged && kase.state === 'move_out' && kase.caseKind === 'master_lease';
+  const subleaseNotice = advance.advanced ? advance.subleaseNotice : corrected ? await remindSubleaseNotice(tx, input.caseId, notice.servedOn) : null;
+  return { ok: true, notice: (await listNotices(tx, input.caseId)).find((n) => n.id === id)!, advance, subleaseNotice };
 }

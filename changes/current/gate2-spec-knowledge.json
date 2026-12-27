@@ -9,13 +9,13 @@
   "system_impact_table": [
     {
       "module": "db/migrations/0580_termination_notices.sql",
-      "status": "new",
-      "conflict_notes": "新表（含計算欄位）與觸發器。registry.rental_unit_history 多一個寫入前的觸發器，registry.write_back_on_case_end 沒有改。"
+      "status": "modify",
+      "conflict_notes": "新增檔案。新表（含計算欄位）與觸發器。registry.rental_unit_history 多一個寫入前的觸發器，registry.write_back_on_case_end 沒有改。"
     },
     {
       "module": "src/lib/termination-notices/、src/app/api/cases/[id]/termination-notices/",
-      "status": "new",
-      "conflict_notes": "規則、讀寫與三個 route。"
+      "status": "modify",
+      "conflict_notes": "新增檔案。規則、讀寫與三個 route。"
     },
     {
       "module": "src/lib/inspection-records/（move-out.ts、repository.ts、route-support.ts）",
@@ -76,5 +76,5 @@
     "GLOSSARY.md": "de16f1455f6d577074e27b8b154c44d559b6a955110f59ed7653c4c692885a90"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "依據表與流程由規格 #1585 定案，這張票只做後端，沒有新的畫面或流程設計要比對外部做法。"
+  "skip_reason": "這張票不是新流程的設計或重大決策，因為依據表、日期規則與流程已由規格 #1585 定案，這裡只照規格做後端與 API，沒有另外設計流程或畫面。沒有做外部標竿。"
 }

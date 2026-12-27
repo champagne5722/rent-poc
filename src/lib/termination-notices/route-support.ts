@@ -10,6 +10,7 @@ import { readJson } from '../org-route';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { Unauthenticated, type RequestContext } from '../request-context';
+import type { SubleaseNoticeReminder } from '../inspection-records/move-out';
 import type { NoticeAdvance } from './advance';
 import type { EvidenceRef } from './read';
 import { checkNotice, recordNotice, type NoticeFailure, type NoticeRequest, type RecordNoticeResult } from './record';
@@ -63,6 +64,8 @@ function failureResponse(failure: NoticeFailure, request: NoticeRequest): Respon
       return refuse(409, '這件案件已經有終止通知。記錯時請更正那一筆');
     case 'notice_not_effective':
       return refuse(409, '這筆終止通知已經更正過，或不存在。請重新整理後再更正');
+    case 'evidence_required':
+      return refuse(422, '這筆通知的證明檔是業者附的，不能沿用。請附上你自己的證明檔');
     case 'before_term_start':
       return refuse(422, '案件已在退租中，終止日不得早於租期起日');
     case 'basis_not_applicable':
@@ -99,10 +102,10 @@ function failureResponse(failure: NoticeFailure, request: NoticeRequest): Respon
 }
 
 /** 案件接下來怎麼走，給回應用。hold 是還留在生效中的原因。 */
-export const advanceView = (advance: NoticeAdvance) => ({
+const advanceView = (advance: NoticeAdvance, subleaseNotice: SubleaseNoticeReminder | null) => ({
   state: advance.advanced ? ('move_out' as const) : null,
   hold: advance.advanced ? null : advance.hold,
-  subleaseNotice: advance.advanced ? advance.subleaseNotice : null,
+  subleaseNotice,
 });
 
 interface Upload {
@@ -143,7 +146,7 @@ export async function writeNotice(rc: MemberContext, input: Omit<NoticeRequest, 
 
   // 寫檔在交易外，所以先過一次權限與檢查，不能記的時候不寫檔。key 用案件所在的組織（資料庫的 CHECK 要求一致）
   const check = async (tx: OrgTx, path: NoticeRequest['path'], orgId: string) => {
-    const failure = await checkNotice(tx, requestOf(path));
+    const failure = await checkNotice(tx, { ...requestOf(path), hasEvidence: upload !== null });
     return failure ? { failure } : { orgId };
   };
   const pre = await writeAsHostOrMember<{ failure: NoticeFailure } | { orgId: string }>(rc, {
@@ -175,7 +178,7 @@ export async function writeNotice(rc: MemberContext, input: Omit<NoticeRequest, 
     if (written.kind === 'denied') return caseNotFound();
     if (!written.value.ok) return failureResponse(written.value.failure, requestOf('host_org'));
     saved = true;
-    return jsonOk({ data: { notice: hostNotice(written.value.notice), case: advanceView(written.value.advance) } }, { status: 201 });
+    return jsonOk({ data: { notice: hostNotice(written.value.notice), case: advanceView(written.value.advance, written.value.subleaseNotice) } }, { status: 201 });
   } catch (error) {
     // 更正讓終止日延後，延後的那一段已有別的契約：資料庫擋下整個交易
     const overlap = termOverlapRefusalOf(error);

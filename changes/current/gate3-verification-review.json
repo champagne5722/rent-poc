@@ -1,10 +1,10 @@
 {
   "change_id": "RENT-1603-TERMINATION-NOTICE",
-  "author_model": "Claude Code",
-  "reviewer_model": "",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "Google Gemini",
   "empirical_evidence": [
     {
-      "item": "終止通知的規則 23 項、介面 35 項測試通過",
+      "item": "終止通知的規則 23 項、介面 41 項測試通過",
       "status": "verified",
       "proof_ref": "src/lib/termination-notices/rules.test.ts、src/app/api/cases/case-termination-notice.route.test.ts"
     },
@@ -16,16 +16,16 @@
     {
       "item": "真實 PostgreSQL 18 上同時登記、同時更正、登記與發起退租同時進行",
       "status": "verified",
-      "proof_ref": "src/lib/termination-notices/termination-notice.pg.test.ts，6 項通過"
+      "proof_ref": "src/lib/termination-notices/termination-notice.pg.test.ts，7 項通過"
     },
     {
       "item": "npm run verify（Node 26.15.1）",
-      "status": "pending",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "執行中"
     },
     {
       "item": "手動執行的完整 CI",
-      "status": "pending",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "執行中"
     },
     {
@@ -38,9 +38,52 @@
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
-    "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "drift_findings": [
+      {
+        "type": "mismatch",
+        "description": "必改 1：排程忽略傳入的日期；被暫時擋住時，冪等鍵用送達日會讓案件永久卡住",
+        "resolution_status": "resolved",
+        "resolution_note": "已重現並修正：判斷用排程的日期，冪等鍵改用掃描當天。這項改動在盲審的 commit 之後，等複審"
+      },
+      {
+        "type": "missing",
+        "description": "必改 2：資料庫允許更正指向自己，有效的通知會消失",
+        "resolution_status": "resolved",
+        "resolution_note": "已重現並修正：加 CHECK，並由觸發器規定更正必須指向已經存在的通知，也擋下同一句寫入兩筆互相更正。這項改動在盲審的 commit 之後，等複審"
+      },
+      {
+        "type": "mismatch",
+        "description": "必改 3：舊案件的租期起日來源不一致，會變成系統錯誤",
+        "resolution_status": "resolved",
+        "resolution_note": "已重現並修正：判斷、更正檢查與發起退租都用 leaseTermBounds。這項改動在盲審的 commit 之後，等複審"
+      },
+      {
+        "type": "missing",
+        "description": "建議 1：能登記的屋主讀不到催告日、檔名與案件還沒進退租中的原因",
+        "resolution_status": "resolved",
+        "resolution_note": "採用：更正要整筆重填，讀不到就填不回去。這項改動在盲審的 commit 之後，等複審"
+      },
+      {
+        "type": "missing",
+        "description": "建議 2：包租在退租中更正後，沒有重算通知轉租承租人的期限",
+        "resolution_status": "resolved",
+        "resolution_note": "採用：五日期限是法定的，更正後不重算會讓業者照錯的日期通知。這項改動在盲審的 commit 之後，等複審"
+      },
+      {
+        "type": "mismatch",
+        "description": "建議 3：議題留言有 4 處和實作不一致或漏列",
+        "resolution_status": "resolved",
+        "resolution_note": "採用：已改議題留言。其中時間來源沿用報修既有的寫法，沒有改"
+      },
+      {
+        "type": "missing",
+        "description": "建議 4：補高風險權限路徑的測試",
+        "resolution_status": "resolved",
+        "resolution_note": "部分採用：補了委託已結束、已入住由屋主登記。轉租與包租的屋主沒有另補測試"
+      }
+    ],
+    "raw_verdict": "FAIL",
+    "raw_report_excerpt": "第 1 次盲審，審查 commit b9440378，審查者 Google Gemini（High）。公開連結：https://github.com/champagne5722/rent-poc/pull/1716#issuecomment-8132598048。以下是報告全文：\n\n跨模型獨立盲審的報告原文（審查者：Gemini，審 commit b9440378，結論 FAIL）。填 gate1、gate3 時引用這裡，不改字。\n\nFAIL\n\n## 審查資訊\n\n- 審查標的：`champagne5722/rent-poc#1716`（議題 #1603，規格 #1585「終止通知」）\n- 審查版本：最新 commit `b9440378`（程式最後變動 commit `1c83253b`，`b9440378` 僅更新四關交件檔與錯誤紀錄）\n- 實際審查模型：Google Gemini (High)\n- 審查方式：先獨立閱讀議題 #1603 主文、規格 #1585「終止通知」全節、#1486、ADR-0016 與 ADR-0104 並推導規則，再檢視程式碼、migration 與測試，最後才對照 PR 內文、議題留言與 `changes/current/`。只讀不改。\n\n---\n\n## 一、必改項目（導致 FAIL 的原因）\n\n### 1. 排程計時器忽略 `today` 參數，且以 `servedOn` 作冪等鍵會在競態遇 `hold` 時永久鎖死\n- **檔案與行號**：\n  - `src/lib/jobs/timers/termination-notice-advance.ts:17-36`\n  - `src/lib/termination-notices/advance.ts:28-47`\n  - `src/lib/jobs/scan-timers.ts:154-179`\n  - `src/app/api/cases/case-termination-notice.route.test.ts:355`\n- **問題說明**：\n  1. **忽略 `today` 參數**：`OrgTimer.scan(tx, today)` 由排程器傳入台灣日期 `today`（`scan-timers.ts:15` 規範函式內不讀時鐘），但 `terminationNoticeAdvanceTimer.scan` 未接收 `today`，經由 `noticeHoldOf` → `movedIn` 直接讀取資料庫時鐘 `dbToday(tx)`。測試 `case-termination-notice.route.test.ts:355` 在 `term_start = '2027-03-01'` 時呼叫 `scan(tx, '2027-03-01')` 卻斷言回傳 `[]`，正是因為 `today` 被忽略。補跑指定日期或在跨午夜邊界時，掃描結果會與排程日期脫鉤。\n  2. **競態遇 `hold` 會永久燒掉冪等鍵**：`termination-notice-advance.ts:27` 將冪等鍵日期固定為 `notice.servedOn`（鍵值為 `<caseId>:move_out_due:<servedOn>`）。`scan-timers.ts:156-176` 會先在同一交易寫入 `control.timer_fires`，再呼叫 `timer.fire()`。由於 `scan` 與 `fire` 分屬不同交易，若兩者之間該案件暫時進入 `hold`（例如同時建立續約草稿，或更正終止日使其早於起租日），`fire()` 內的 `advanceAfterTerminationNotice()` 會回傳 `{ advanced: false, hold }` 而不拋例外，交易正常提交並永久佔住 `<caseId>:move_out_due:<servedOn>`。日後即使 `hold` 解除或需要排程安全網補推，因 `servedOn` 未變，排程每次都會 `skipped`，案件永遠停在 `active`。\n- **建議修法**：\n  - 讓 `movedIn`、`noticeHoldOf`、`advanceAfterTerminationNotice` 接受可選 `today` 參數（預設 `await dbToday(tx)`），計時器 `scan(tx, today)` 與 `fire` 統一使用傳入的 `today`（或條件日期）判斷。\n  - 冪等鍵日期不應在「未實際推進」時永久鎖死同一個 `servedOn`：若改以 `today` 作為安全網重試鍵（`advanceAfterTerminationNotice` 本身已於 `lockCase` 下具狀態冪等性，進 `move_out` 後不會再被 `scan` 掃出），或僅在確實推進或已是 `move_out` 時保留鍵、遇到暫時 `hold` 時回滾不佔鍵，即可同時守住漏跑、重複與併發。\n\n### 2. 資料庫缺少自指防線，允許寫入「自己更正自己」的終止通知而破壞不變量\n- **檔案與行號**：\n  - `db/migrations/0580_termination_notices.sql:55-56`\n  - `db/migrations/0580_termination_notices.sql:82-83`\n- **問題說明**：\n  - 表註解承諾「一件案件只有一筆第一次的通知，每一筆最多被更正一次，所以有效的永遠只有一筆」。\n  - `0580` 第 55 行僅設了自我參照外鍵 `FOREIGN KEY (org_id, case_id, corrects_notice_id) REFERENCES org.termination_notices (org_id, case_id, id)`，未加 `CHECK (corrects_notice_id IS DISTINCT FROM id)`。\n  - 在 PostgreSQL 中，非延遲自我參照外鍵於 `AFTER INSERT` 檢查時，新列已在表內，因此直接 `INSERT` 一列 `id = X, corrects_notice_id = X` 會同時繞過外鍵、`termination_notices_one_first`（因 `corrects_notice_id IS NOT NULL`）與 `termination_notices_one_correction`。\n  - 一旦寫入，這筆列因「自己更正自己」，`NOT EXISTS (... WHERE corrects_notice_id = n.id)` 永遠為 `false`，使該案有效通知查詢永遠回 `null`，且因只增不改觸發器無法刪除或修改。由於 `0580` 併入後不可事後修改，必須在合併前補進 `0580`。\n- **建議修法**：\n  - 在 `db/migrations/0580_termination_notices.sql` 的表定義加上 `CONSTRAINT termination_notices_no_self_correction CHECK (corrects_notice_id IS DISTINCT FROM id)`，並在資料庫測試補驗自指寫入被擋下。\n\n### 3. `noticeHoldOf`／`checkNotice` 與 `startMoveOut` 對租期起日（`termStart`）來源不一致，舊案件恐拋 500 並回滾\n- **檔案與行號**：\n  - `src/lib/termination-notices/advance.ts:45, 56-58`\n  - `src/lib/termination-notices/record.ts:55, 77`\n  - `src/lib/inspection-records/move-out.ts:105`\n  - `src/lib/case-ledger/terminate.ts:15-23`\n- **問題說明**：\n  - `record.ts:55` 讀 `termEnd` 與 `startMoveOut`（`move-out.ts:105`）檢查終止日是否在租期內，皆透過 `leaseTermBounds(tx, caseId)` 取值（當舊案件 `org.cases.term_start` 或 `term_end` 為 `NULL` 時，會以 `org.receivable_periods` 的 `min(period_start)`／`max(period_end)` 補上）。\n  - 但 `noticeHoldOf`（`advance.ts:45`）與 `checkNotice`（`record.ts:77`）卻直接讀 `kase.termStart`（`org.cases.term_start`）。\n  - 若舊案件 `org.cases.term_start IS NULL`、已有應收期別且已完成入住點交，而終止日早於 `min(period_start)` 時：`noticeHoldOf` 會因 `kase.termStart === null` 不判定為 `before_term_start` 而回 `null`；接著 `advanceAfterTerminationNotice` 呼叫 `startMoveOut`，`withinTerm` 讀到應收期別起日而回 `out_of_term`，最後在 `advance.ts:58` 直接 `throw new Error(...)`，造成 500 錯誤並回滾整個登記／入住點交確認交易（或令排程反覆失敗）。\n- **建議修法**：\n  - `noticeHoldOf` 與 `checkNotice` 統一改用 `leaseTermBounds(tx, caseId)` 的 `termStart`，使 `hold` 判斷、更正檢查與 `startMoveOut` 完全一致。\n\n---\n\n## 二、建議項目（非本次 FAIL 理由，建議補強或併入後續修正）\n\n1. **代管屋主（有權登記／更正者）呼叫 `GET /api/cases/[id]/termination-notices` 缺少自己填寫的欄位與 `hold`**\n   - **檔案與行號**：`src/lib/termination-notices/options.ts:45-52`、`src/lib/termination-notices/views.ts:6-27`\n   - **說明**：當代管案件委託不含點交（或委託失效）時，屋主 `canRecord = true` 且可下載自己附的證明檔，但 `memberNoticesView` 固定回 `publicNotice(effective)`，不含 `demandNoticedOn`、`demandDeadlineOn`、`evidenceName`、`hold` 與 `history`。之後串畫面時，屋主將無法看到為何案件留在生效中，也無法於更正時回填催告日、期限與原檔名。建議當 `canRecord` 為真或該筆由該屋主登記時，回傳對應欄位（或至少回傳 `hold` 及自己登記筆的明細）。\n\n2. **包租案件在 `move_out` 狀態更正 `givenBy` 或 `servedOn` 時，不會重算或補發條例第 30 條 5 日通知提醒**\n   - **檔案與行號**：`src/lib/termination-notices/record.ts:116`、`src/lib/termination-notices/advance.ts:52`、`src/lib/inspection-records/move-out.ts:124-132`\n   - **說明**：若包租案件登記時誤選 `lessee`（業者終止）進 `move_out`，之後更正為 `lessor`（屋主終止），或更正了屋主送達日（影響 5 日通知轉租承租人的期限），因案件已非 `active`，`advanceAfterTerminationNotice` 直接返回，既不會補發站內通知，回應的 `case.subleaseNotice` 也是 `null`。建議評估在 `move_out` 更正包租通知時補算 `subleaseNotice` 與提醒。\n\n3. **議題 #1603 留言的「已採用的保守做法」有 4 處落差或漏列，建議補清讓使用者確認**\n   - **檔案與行號**：`src/lib/termination-notices/record.ts:61-63, 69`、`db/migrations/0580_termination_notices.sql:74, 105`、`src/lib/termination-notices/rules.ts:159`、`src/app/api/cases/[id]/termination-notices/[noticeId]/evidence/route.ts:36-41`\n   - **說明**：\n     1. 留言第 12 條寫「**結案之後**不能再更正通知」，但程式與 `0580` 實際是在**進入結算中（`settling`）之後**就禁止更正（只允許 `active` 與 `move_out`）。在 `settling` 禁止更正是合理的，但應更正留言說法以符合實作。\n     2. 出租人依約任意終止時，程式與 `0580` 不僅把「最早終止日」算到月底，更強制之後選擇的任何終止日都必須是月底（`not_month_end`），雖符合民法第 450 條第 3 項推論，但規格僅寫「終止日算到當月月底」，建議明列給使用者知道。\n     3. 代管案件由業者登記通知時，委託屋主下載證明檔會回 404（僅主辦組織與記下該筆的屋主本人可下載），建議明列於保守做法。\n     4. `handlerCanRecord`（`record.ts:61-63`）在業者業別未驗證或無可簽章管理人員時亦允許屋主登記（不限於「委託範圍不含點交」），且內部直接傳入 `new Date()` 而非資料庫時鐘／注入時間。\n\n4. **補齊高風險權限路徑的 route 整合測試**\n   - **檔案與行號**：`src/app/api/cases/case-termination-notice.route.test.ts:427-468`\n   - **說明**：目前代管案件測試僅覆蓋「委託含／不含點交」且皆為未入住狀態；建議補測：\n     - 代管案件**委託已失效（`expired`／`terminated`）**：業者登記／更正回 404、屋主可登記與更正。\n     - 代管案件**委託不含點交且已完成入住點交**：屋主透過 `withCaseMemberTx` 登記通知後同交易推進到 `move_out`。\n     - 轉租案件屋主（`owner`）與包租案件屋主（`lessor`）的讀取、寫入與證明檔下載邊界。\n\n---\n\n## 三、七項審查重點逐項核對結果\n\n| 重點 | 核對項目 | 結果 | 檔案與行號／證據 |\n| -- | -- | -- | -- |\n| 1 | 規格依據表 5 列（6 組 `basis × givenBy`）最早終止日手算比對（月底、跨年、閏年、通知日與送達日不同、滿 30 日、出租人任意終止至月底） | **通過** | `src/lib/termination-notices/rules.ts:52-74`、`db/migrations/0580_termination_notices.sql:38-48`。依民法第 120 條第 2 項（始日不算入）與第 121 條第 2 項逐案手算（含 1/10→2/10 與 2/28、1/30→2/28、1/31→2/28、2/28→3/31、12/28→1/28 與 1/31、滿 30 日 1/10→2/09、收回重建 1/10→4/10、2/28→5/31），TS 與 SQL 計算欄位完全一致，測試亦涵蓋 2027–2028 兩年 731 天全量比對。 |\n| 2 | 權限與證明檔讀取（屋主、業者含／不含點交與委託失效、承租人、別的組織、前一手） | **大體通過（見建議 1、3、4）** | `src/lib/access/actions/termination-notice.ts:8-29`、`src/app/api/cases/[id]/termination-notices/route.ts`、`.../evidence/route.ts`、`db/migrations/0580_termination_notices.sql:87-91`、`src/lib/case-custody-record/coverage.ts:52`。跨組織、前一手（RLS `org.handed_over('case')`）、承租人、轉租屋主皆無法越權寫入或讀取證明檔；委託失效業者受 `decideAccess` 凍結攔截。惟缺代管委託失效與代管已入住屋主登記的 route 測試，且屋主 `GET` 回傳缺 `hold`/催告/檔名。 |\n| 3 | 狀態流轉（未入住、已入住、草稿／簽署中續約、起租日前終止）與排程自動推進（漏跑、重複、同時執行） | **未通過（必改 1、必改 3）** | `src/lib/termination-notices/advance.ts:28-59`、`src/lib/jobs/timers/termination-notice-advance.ts:17-36`、`src/app/api/cases/[id]/abandon/route.ts:81-84`、`src/lib/inspection-records/repository.ts:799, 828`。登記、入住點交確認（含線上與現場確認）與放棄續約的鎖順序與狀態推進正確；但排程忽略 `today` 且 `servedOn` 冪等鍵在競態遇 `hold` 會永久鎖死，舊案件缺 `cases.term_start` 也會在自動推進拋 500。 |\n| 4 | 通知寫入後不可改、只能另加更正，資料庫層防線 | **未通過（必改 2）** | `db/migrations/0580_termination_notices.sql:55-56, 82-83, 134-152`。`REVOKE UPDATE/DELETE/TRUNCATE` 與 `BEFORE UPDATE OR DELETE`/`TRUNCATE` 觸發器完整守住表擁有者與 `app_rw`；但缺少 `CHECK (corrects_notice_id IS DISTINCT FROM id)`，允許自指更正列破壞有效通知唯一性。 |\n| 5 | 既有退租、放棄案件、點交流程相容性 | **通過** | `src/lib/inspection-records/move-out.ts:91-163`、`src/lib/inspection-records/repository.ts:799, 828`、`src/app/api/cases/[id]/abandon/route.ts:79-85`。無終止通知案件的發起退租、取消退租、入住／退租點交與放棄案件行為不變；有通知時正確阻擋單方取消退租（409 `termination_notice_served`），且相關既有回歸測試全數通過。 |\n| 6 | Migration `0580`：權限、部署中途失敗與重跑、舊案件 | **未通過（必改 2、必改 3）** | `db/migrations/0580_termination_notices.sql`、`src/lib/pg/migrate.ts:110-126`。RLS `ENABLE`/`FORCE`、函式 `search_path` 與 `REVOKE ALL FROM PUBLIC`、單檔交易回滾重跑皆符合專案規範，亦不改寫舊案件資料；但 `0580` 須於合併前補上自指 CHECK（必改 2），另舊案件缺 `term_start` 對應到必改 3。 |\n| 7 | 議題留言「已採用的保守做法」與規格有無牴觸；有無把沒問過的事寫成已決定 | **無牴觸、未偽裝已決定（見建議 3）** | 議題 #1603 留言與 `changes/current/gate1-goal-unknowns.json:33-42` 誠實列出 5 題待決定事項與未問過假設，`conversation_alignment_confirmed` 維持 `false`、`ceo_approvals` 留空，無假造核准。第 6–12 條保守做法未牴觸規格 #1585，惟留言第 12 條與實作時點（結算中 vs 結案後）有落差，且有 3 項未明列的保守做法建議補齊。 |\n\n---\n\n## 四、實測執行結果與完整 CI 核對\n\n### 1. 本次盲審實際執行的相關測試（Node `v26.5.0`、Vitest `v4.1.10`）\n\n1. **終止通知核心單元、PGlite 資料庫、Route 整合與權限矩陣**\n   指令：`npx vitest run src/lib/termination-notices/rules.test.ts src/lib/termination-notices/arrears.test.ts src/lib/termination-notices/contract-terms.test.ts src/lib/termination-notices/termination-notice.test.ts src/app/api/cases/case-termination-notice.route.test.ts src/lib/access/decide-access.test.ts`\n   實際輸出摘要：\n   ```text\n   ✓ src/lib/access/decide-access.test.ts (2834 tests) 109ms\n   ✓ src/lib/termination-notices/rules.test.ts (23 tests) 4ms\n   ✓ src/lib/termination-notices/arrears.test.ts (5 tests) 2ms\n   ✓ src/lib/termination-notices/contract-terms.test.ts (7 tests) 4ms\n   ✓ src/lib/termination-notices/termination-notice.test.ts (6 tests | 3 skipped) 2031ms\n   ✓ src/app/api/cases/case-termination-notice.route.test.ts (35 tests) 8892ms\n\n   Test Files  6 passed (6)\n        Tests  2907 passed | 3 skipped (2910)\n     Duration  11.55s\n   ```\n   （註：`termination-notice.test.ts` 中 3 項 skipped 為多連線併發測試，僅在 `.pg.test.ts` 執行。）\n\n2. **既有退租、期間重疊、結束來源、RLS 滲透與 Migration 回歸**\n   指令：`npx vitest run src/app/api/cases/case-move-out.route.test.ts src/app/api/cases/case-move-out-end-reason.route.test.ts src/app/api/cases/case-term-overlap.route.test.ts src/app/api/cases/case-end-source.route.test.ts src/lib/pg/case-rls.test.ts src/lib/pg/migrate.test.ts`\n   實際輸出摘要：\n   ```text\n   ✓ 讀 org.termination_notices 的結果符合 CASE_SCOPED_READS\n   Test Files  6 passed (6)\n        Tests  448 passed | 12 skipped (460)\n     Duration  91.83s\n   ```\n\n3. **案件換手邊界（前一手隔離）、放棄案件、時鐘視窗與排程執行器**\n   指令：`npx vitest run src/lib/case-custody-record/ src/app/api/cases/case-abandon.route.test.ts src/lib/pg/clock-window.test.ts src/lib/jobs/scan-timers.test.ts`\n   實際輸出摘要：\n   ```text\n   ✓ src/lib/case-custody-record/boundary.test.ts (73 tests) 11088ms\n     ✓ 每張和案件有關的表：換手之後前一手直接查是零列，經手方與系統工作照舊讀得到\n   ✓ src/lib/case-custody-record/functions.test.ts (12 tests) 4080ms\n   Test Files  7 passed | 5 skipped (12)\n        Tests  245 passed | 116 skipped (361)\n     Duration  47.06s\n   ```\n   （註：5 個 skipped 檔案為需要 `TEST_DATABASE_URL` 的 `.pg.test.ts`。）\n\n4. **案件詳情、各計時器與帳務終止日回歸**\n   指令：`npx vitest run src/lib/case-detail/load.test.ts src/lib/jobs/timers/ src/lib/case-ledger/terminate.test.ts`\n   實際輸出摘要：\n   ```text\n   ✓ src/lib/jobs/timers/mandate-expiry.test.ts (9 tests) 3700ms\n   Test Files  6 passed (6)\n        Tests  104 passed (104)\n     Duration  36.34s\n   ```\n\n### 2. 未於本機執行的測試與原因\n- **真實 PostgreSQL 18 測試（`src/lib/termination-notices/termination-notice.pg.test.ts` 及其他 `*.pg.test.ts`）**：本機共用驗證容器 port 54329 未開啟（`nc -z 127.0.0.1 54329` 回傳關閉）且未設定 `TEST_DATABASE_URL`，依只讀審查原則未擅自啟動容器。\n- **`npm run verify`（全量 typecheck、build、E2E、全套 PG）**：屬高資源耗時重命令，本次僅於本機重跑與本 PR 直接相關之單元／PGlite／Route／RLS／邊界回歸測試，完整驗證改核對 GitHub Actions 完整 CI。\n\n### 3. 完整 CI（run `52181568430`）核對結果\n- 對應 commit：`1c83253b2af48ea6b4252166979532b5a5010a36`（其後最新 commit `b9440378` 僅改動 `changes/` 內交件檔，未動程式碼與 migration）。\n- 最終狀態：**`completed` / `success`**。\n- Job 明細：`plan`、`image`（含建置映像與冒煙測試）、`static`、`slop`、`usability`、`test (1/12)` 至 `test (12/12)`、`check`（含確認真實 PostgreSQL 測試有執行）全數 **`success`**；部署相關 job（`deploy`、`refill`、`acceptance`）為 `skipped`。\n\n---\n\n## 五、未驗證項目（誠實標示）\n\n1. 本機未重跑真實 PostgreSQL 18 併發測試（`termination-notice.pg.test.ts` 的 3 個併發連線案例：同時登記、同時更正、登記通知與發起退租同時進行），其通過係採信完整 CI run `52181568430` 的執行結果。\n2. 未實測跨過台北午夜（00:00）時刻的送達日與計時器行為。\n3. 未實測案件換手寫入與登記終止通知同時發生的併發行為（作者亦已於 PR 缺口聲明標示）。\n4. 未於測試中實際驗證「代管案件委託已失效」與「代管案件委託不含點交且已入住時屋主登記自動進 `move_out`」的端到端 route 行為（本輪係以程式碼路徑追蹤檢視）。\n5. 本機未重跑全套 `npm run verify`、Next.js 正式建置與 Playwright 可用性 E2E（係核對完整 CI run `52181568430` 結果）。\n\n---\n\n## 六、待外部條件（不計入 FAIL 理由）\n\n1. **等使用者決定與核准**：\n   - 議題 #1603 留言的 5 題產品決定（登記錯通知的撤銷方式、舊版住宅租約違約金條款、舊「發起退租選提前終止」路徑去留、無入住點交紀錄時是否自動進退租、終止日晚於租期迄日處理）。\n   - 四關第 1 關的 `conversation_alignment_confirmed`、`unasked_assumptions_treated_as_decided` 與 `ceo_approvals`（需等使用者正式確認與原話）。\n2. **等本次獨立盲審結果回填**：\n   - `changes/current/gate1-goal-unknowns.json`、`gate3-verification-review.json` 的跨模型盲審欄位與 PR #1716 內文的獨立盲審者欄位。\n3. **仍在跑／待回填之檢查與四關填表格式**：\n   - PR 內文與 `gate3-verification-review.json` 仍標示 `npm run verify` 執行中，以及完整 CI（run `52181568430` 已通過）尚未回填進 `gate3`。\n   - 最新 commit `b9440378` 的 `gates / four-gates`（run `52181611849`）失敗 27 項，除上述等使用者與等盲審項目外，另含作者於 PR 留言註明下次推送修正的 4 類填表格式錯誤（G1-03 指標寫法、模型家族名稱、G2-04 影響表狀態字、G2-19 跳過外部標竿理由）。"
   },
   "reconciliation_table": [
     {
@@ -115,7 +158,7 @@
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "還沒做，等主控安排",
+      "delivered_evidence": "第 1 次結論 FAIL，三項必改已修正，等複審",
       "status": "pending_stage2"
     }
   ],

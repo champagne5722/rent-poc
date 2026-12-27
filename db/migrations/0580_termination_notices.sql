@@ -53,6 +53,7 @@ CREATE TABLE org.termination_notices (
   -- 外鍵含 org_id（陷阱 5）：通知只能掛在同一個組織的案件上，更正只能指向同一件案件的通知
   FOREIGN KEY (org_id, case_id) REFERENCES org.cases (org_id, id),
   FOREIGN KEY (org_id, case_id, corrects_notice_id) REFERENCES org.termination_notices (org_id, case_id, id),
+  CONSTRAINT termination_notices_no_self_correction CHECK (corrects_notice_id IS DISTINCT FROM id),
   CONSTRAINT termination_notices_correction_shape CHECK ((corrects_notice_id IS NULL) = (correction_reason IS NULL)),
   -- 依據、通知的一方與事由必須對得上
   CONSTRAINT termination_notices_basis_shape CHECK (coalesce(
@@ -102,6 +103,11 @@ BEGIN
     FROM org.cases k WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id;
   IF NOT FOUND OR v_case.case_kind NOT IN ('lease', 'master_lease', 'sublease') THEN
     RAISE EXCEPTION '只有租賃、包租與轉租案件能記終止通知';
+  END IF;
+  -- 更正必須指向已經存在的通知。外鍵在整句寫完才檢查，擋不住指向自己，或同一句寫入兩筆互相更正；那樣會一筆有效的都沒有
+  IF NEW.corrects_notice_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM org.termination_notices n WHERE n.org_id = NEW.org_id AND n.case_id = NEW.case_id AND n.id = NEW.corrects_notice_id) THEN
+    RAISE EXCEPTION '更正必須指向已經存在的通知';
   END IF;
   -- 第一次的通知在生效中記；更正在生效中與退租中都能做
   IF NOT (v_case.state = 'active' OR (v_case.state = 'move_out' AND NEW.corrects_notice_id IS NOT NULL)) THEN

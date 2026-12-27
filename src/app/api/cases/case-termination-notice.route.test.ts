@@ -7,6 +7,8 @@ import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { DATA_DIR } from '@/lib/db';
+import { runScanTimers } from '@/lib/jobs/scan-timers';
+import { createTimerRegistry } from '@/lib/jobs/timers/registry';
 import { terminationNoticeAdvanceTimer } from '@/lib/jobs/timers/termination-notice-advance';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
@@ -333,14 +335,62 @@ describe('送達之後的案件', () => {
     await inA((tx) => tx.query(`INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, caseId, source.caseId]));
     await ownerSql(`UPDATE org.cases SET term_start = '2027-03-01', term_end = '2029-02-28' WHERE id = $1`, [caseId]);
     expect((await recorded(caseId, { ...ANY_TIME, terminationDate: '2027-04-30' })).case).toMatchObject({ hold: 'not_moved_in' });
-    const scan = () => withTx({ kind: 'org', orgId: kit.orgA, system: true }, (tx) => terminationNoticeAdvanceTimer.scan(tx, '2027-03-01'));
-    expect(await scan()).toEqual([]);
-    await ownerSql(`UPDATE org.cases SET term_start = '2026-01-01' WHERE id = $1`, [caseId]);
-    const fires = await scan();
-    expect(fires).toEqual([{ subjectId: caseId, event: 'move_out_due', date: '2026-01-10' }]);
+    const scan = (today: string) => withTx({ kind: 'org', orgId: kit.orgA, system: true }, (tx) => terminationNoticeAdvanceTimer.scan(tx, today));
+    expect(await scan('2027-02-28')).toEqual([]);
+    const fires = await scan('2027-03-01');
+    expect(fires).toEqual([{ subjectId: caseId, event: 'move_out_due', date: '2027-03-01' }]);
     await withTx({ kind: 'org', orgId: kit.orgA, system: true }, (tx) => terminationNoticeAdvanceTimer.fire(tx, fires[0]));
     expect(await stateOf(caseId)).toBe('move_out');
-    expect(await scan()).toEqual([]);
+    expect(await scan('2027-03-02')).toEqual([]);
+  });
+
+  it('排程掃描之後才被續約擋住：那次不進退租中，續約結束後下一次排程補推進，不會永久卡住', async () => {
+    const { caseId } = await seed({ movedIn: false });
+    await recorded(caseId, ANY_TIME);
+    // 直接改成已入住、不經確認的流程，讓案件只能靠排程推進
+    const source = await seed({ state: 'closed' });
+    await inA((tx) => tx.query(`INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, caseId, source.caseId]));
+    const renewalId = newUlid();
+    const registry = (blockBeforeFire: boolean) => {
+      const timers = createTimerRegistry();
+      timers.register({
+        ...terminationNoticeAdvanceTimer,
+        fire: async (tx, fire) => {
+          if (blockBeforeFire) {
+            await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '續約案件')`, [renewalId, kit.orgA]);
+            await tx.query(`INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, renewalId, caseId]);
+          }
+          return terminationNoticeAdvanceTimer.fire(tx, fire);
+        },
+      });
+      return timers;
+    };
+    expect(await runScanTimers(registry(true), { today: '2026-02-01', limit: 10 })).toMatchObject({ fired: 1, failed: 0 });
+    expect(await stateOf(caseId)).toBe('active');
+    // 續約不在了，但沒有經過會順便推進的放棄流程
+    await ownerSql(`UPDATE org.cases SET state = 'aborted' WHERE id = $1`, [renewalId]);
+    expect(await runScanTimers(registry(false), { today: '2026-02-02', limit: 10 })).toMatchObject({ fired: 1, failed: 0 });
+    expect(await stateOf(caseId)).toBe('move_out');
+    expect(await runScanTimers(registry(false), { today: '2026-02-03', limit: 10 })).toMatchObject({ fired: 0, skipped: 0, failed: 0 });
+  });
+
+  it('舊案件沒有租期起日：用應收期別最早的一天判斷，登記與更正都不會是系統錯誤', async () => {
+    const legacy = async () => {
+      const { caseId } = await seed();
+      await ownerSql(`UPDATE org.cases SET term_start = NULL, term_end = NULL WHERE id = $1`, [caseId]);
+      await inA((tx) =>
+        tx.query(`INSERT INTO org.receivable_periods (id, org_id, case_id, period_key, period_start, period_end, due_date, amount) VALUES ($1, $2, $3, '2026-03', '2026-03-01', '2027-02-28', '2026-03-01', 20000)`, [newUlid(), kit.orgA, caseId]),
+      );
+      return caseId;
+    };
+    const early = await legacy();
+    expect((await recorded(early, LESSOR_STATUTORY)).case).toMatchObject({ state: null, hold: 'before_term_start' });
+    expect(await stateOf(early)).toBe('active');
+    // 已在退租中時，更正成早於起日：擋下並說明
+    const later = await legacy();
+    const { notice } = await recorded(later, { ...LESSOR_STATUTORY, terminationDate: '2026-04-15' });
+    expect(await stateOf(later)).toBe('move_out');
+    await refused(await postCorrection(req('POST', { ...LESSOR_STATUTORY, correctionReason: '抄錯' }), nid(later, notice.id)), 422, 'before_term_start');
   });
 
   it('包租由屋主終止：同時回通知轉租承租人的期限，從送達日算', async () => {
@@ -349,6 +399,27 @@ describe('送達之後的案件', () => {
     const data = await recorded(master.caseId, ANY_TIME);
     expect(data.case.subleaseNotice).toMatchObject({ deadline: '2026-01-15', subleaseCaseIds: [sub.caseId] });
     expect((await started(master.caseId))[0]).toMatchObject({ terminatedByLessor: true, knownOn: '2026-01-10' });
+  });
+
+  it('包租在退租中更正成屋主終止，或更正送達日：重新算通知轉租承租人的期限並再通知一次', async () => {
+    const master = await seed({ kind: 'master_lease' });
+    await seed({ kind: 'sublease', master: master.caseId });
+    const reminders = async () => (await rowsOf<{ body: string }>(`SELECT body FROM org.notifications WHERE kind = 'master_lease.sublease_notice_due' ORDER BY created_at, id`)).map((r) => r.body);
+    const first = await recorded(master.caseId, { ...ANY_TIME, givenBy: 'lessee' });
+    expect(first.case.subleaseNotice).toBeNull();
+    expect(await reminders()).toHaveLength(0);
+    const correct = async (id: string, fields: Json) => {
+      const res = await postCorrection(req('POST', { ...ANY_TIME, correctionReason: '抄錯', ...fields }), nid(master.caseId, id));
+      expect(res.status, await res.clone().text()).toBe(201);
+      return (await json(res)).data;
+    };
+    const second = await correct(first.notice.id, {});
+    expect(second.case.subleaseNotice).toMatchObject({ deadline: '2026-01-15', total: 1 });
+    const third = await correct(second.notice.id, { servedOn: '2026-01-12' });
+    expect(third.case.subleaseNotice).toMatchObject({ deadline: '2026-01-17' });
+    // 期限沒有變時不重複通知
+    expect((await correct(third.notice.id, { servedOn: '2026-01-12', reason: '改寫原因' })).case.subleaseNotice).toBeNull();
+    expect(await reminders()).toHaveLength(2);
   });
 
   it('結案後：結束的來源是提前終止，並分得出依據', async () => {
@@ -431,11 +502,12 @@ describe('誰讀得到、誰能記', () => {
 
   describe('代管案件', () => {
     const WANG = newUlid();
+    let mandateCaseId = '';
     async function managed(scopes: string[]): Promise<string> {
       await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生')`, [WANG]));
       await seedPracticeOrg(kit, { orgId: kit.orgA });
       const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
-      await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes });
+      mandateCaseId = (await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes })).caseId;
       asOrg();
       const created = await createContract(req('POST', { case_kind: 'lease', property_id: granted.propertyId }));
       expect(created.status, await created.clone().text()).toBe(201);
@@ -454,6 +526,38 @@ describe('誰讀得到、誰能記', () => {
       expect((await getEvidence(req('GET'), nid(caseId, notice.id))).status).toBe(200);
       asOrg();
       expect((await json(await getNotices(req('GET'), ids(caseId)))).data).toMatchObject({ canRecord: false, notice: { id: notice.id } });
+    });
+
+    it('屋主登記後，讀得到催告日、檔名與案件還沒進退租中的原因，更正時才填得回去', async () => {
+      const caseId = await managed(['repair']);
+      asOwnerParty(WANG);
+      const { notice } = await recorded(caseId, ARREARS);
+      const { data } = await json(await getNotices(req('GET'), ids(caseId)));
+      expect(data).toMatchObject({ canRecord: true, hold: 'not_moved_in', notice: { id: notice.id, demandNoticedOn: '2025-12-20', demandDeadlineOn: '2026-01-05', evidenceName: '回執.pdf' } });
+    });
+
+    it('委託範圍不含點交、已經入住：屋主登記後同一個交易進退租中', async () => {
+      const caseId = await managed(['repair']);
+      await ownerSql(`INSERT INTO org.inspection_records (id, org_id, case_id, kind, state, submitted_at, submitted_by_party_id, confirmed_at, created_by_party_id, inspected_on) VALUES ($1, $2, $3, 'move_in', 'confirmed', now(), $4, now(), $4, '2025-07-01')`, [newUlid(), kit.orgA, caseId, TEST_PARTY_ID]);
+      asOwnerParty(WANG);
+      expect((await recorded(caseId, ANY_TIME)).case).toMatchObject({ state: 'move_out', hold: null });
+      expect(await stateOf(caseId)).toBe('move_out');
+    });
+
+    it('委託範圍含點交但委託已結束：業者不能登記也不能更正，屋主可以；業者附的證明檔屋主仍下載不到，也看不到檔名', async () => {
+      const caseId = await managed(['handover']);
+      const { notice } = await recorded(caseId, ANY_TIME);
+      await ownerSql(`UPDATE org.cases SET state = 'terminated' WHERE id = $1`, [mandateCaseId]);
+      const fix = { ...ANY_TIME, terminationDate: '2026-03-31', correctionReason: '抄錯' };
+      expect(await snap(await postCorrection(req('POST', fix), nid(caseId, notice.id)))).toEqual(NOT_FOUND);
+      asOwnerParty(WANG);
+      const { data } = await json(await getNotices(req('GET'), ids(caseId)));
+      expect(data).toMatchObject({ canRecord: true, notice: { id: notice.id, evidenceName: null } });
+      expect(await snap(await getEvidence(req('GET'), nid(caseId, notice.id)))).toEqual(NOT_FOUND);
+      // 沿用業者的證明檔會讓屋主下載到它，所以必須附自己的
+      await refused(await postCorrection(req('POST', fix), nid(caseId, notice.id)), 422, 'evidence_required');
+      const corrected = await postCorrection(form(fix), nid(caseId, notice.id));
+      expect(corrected.status, await corrected.clone().text()).toBe(201);
     });
 
     it('委託範圍含點交：業者登記，屋主看得到種類、日期與原因，自己不能登記', async () => {

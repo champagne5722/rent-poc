@@ -15,6 +15,14 @@ export const publicNotice = (n: TerminationNotice) => ({
   reason: n.reason,
 });
 
+/** 能更正的屋主另外看得到的欄位，更正要整筆重填。檔名只給自己附的那一份，別人附的證明檔讀不到。 */
+export const recorderNotice = (n: TerminationNotice, partyId: string) => ({
+  ...publicNotice(n),
+  demandNoticedOn: n.demandNoticedOn,
+  demandDeadlineOn: n.demandDeadlineOn,
+  evidenceName: n.recordedByPartyId === partyId ? n.evidenceName : null,
+});
+
 /** 主辦組織看得到的欄位。證明檔只給有沒有與檔名，記錄人不給編號。 */
 export const hostNotice = (n: TerminationNotice) => ({
   ...publicNotice(n),
