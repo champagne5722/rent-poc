@@ -21,6 +21,7 @@ import {
   claimOutbox,
   completeOutbox,
   enqueueOutbox,
+  enqueueSignTaskCreation,
   failOutbox,
   findOpenOutbox,
   lockOutbox,
@@ -644,9 +645,9 @@ export function createSigningModule({
         await options.verifyInTx?.(tx);
         await subscriber.beforeSend?.(tx, subject, { method, ...(options.at ? { at: options.at } : {}) });
         await recoverStaleOutbox(tx, subject);
-        const { row, created } = await enqueueOutbox(tx, { action: 'create_sign_task', subject, sending: true });
-        if (!created) throw new SendInProgressRefusal();
-        return { outboxId: row.id, subscriber };
+        const outboxId = await enqueueSignTaskCreation(tx, subject);
+        if (outboxId === null) throw new SendInProgressRefusal();
+        return { outboxId, subscriber };
       });
       const outbox = { id: outboxId, action: 'create_sign_task', attempts: 1 } as const;
 
