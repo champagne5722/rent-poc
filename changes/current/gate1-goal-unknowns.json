@@ -54,7 +54,7 @@
       "risk_categories": [
         "business_value"
       ],
-      "decision_quote": "CEO 於互動選擇卡點選「方案 A：授權拆掉舊本機鎖、換上今天的新共用四關並更新主線保護，接著用個人雲端跑完 #1699」與「順手關掉舊 PR #1702，統一以今天的新共用四關為準」，並補充原話「目標就是讓 rent 都可以接上這次做的共用流程」（承接 #1701 既定方向：流程層整層換掉，不搬舊零件）",
+      "decision_quote": "CEO 於互動選擇卡回覆：「看不懂，統一用今天新做的就好」、「同上，就看新做的，看你要怎麼完成我的目標」；後續回覆：「因為我原本打算用舊的 repo 去處理，但發現效果不好，所以有重新做一套新的共用，全部接上去，讓後續的工作可以是共用 + 專案需求來處理驗證等流程，確保我的工作是一致的」、「簡單來說，就是讓專案接到你新做的共用流程」、「目標就是讓 rent 都可以接上這次做的共用流程」，並點選「方案 A：授權拆掉舊本機鎖、換上今天的新共用四關並更新主線保護，接著用個人雲端跑完 #1699」與「順手關掉舊 PR #1702，統一以今天的新共用四關為準」，以及「依照建議」（先接新流程再單獨提出過時測試瘦身）。",
       "approved_date": "2026-12-27"
     },
     {
@@ -69,10 +69,10 @@
     "author_model": "gemini-3.5-pro",
     "reviewer_model": "claude-opus-5-6",
     "four_roles": {
-      "frontline_opponent": "整層退役 scripts/hooks/skill-flow/（218 檔）會一併移除本機掛鉤（artifact-gate、protected-gate、checkpoint-gate、shadcn-guard、skill-approval）及與之耦合的舊工具（progress-sheet.mjs、decision-audit-input.mjs、decision-audit-report.mjs、eval-runner.mjs）；已同步更新納入衛生測試清單的 18 份現役設定與操作檔及 docs/agents/error-log.md 檔頭規則（移除失效路徑與舊本機閘門自動攔截宣稱，並重算 docs/agents/ui.md 指紋），改由四關必引知識、跨模型盲審與 GitHub Issues 7 欄接力卡接手。保留的 guard-process-list 測試（process-list-1646.test.mjs）與 shell-text.mjs 已搬回 scripts/hooks/。",
+      "frontline_opponent": "整層退役 scripts/hooks/skill-flow/（218 檔）會一併移除本機掛鉤（artifact-gate、protected-gate、checkpoint-gate、shadcn-guard、skill-approval）及與之耦合的舊工具（progress-sheet.mjs、decision-audit-input.mjs、decision-audit-report.mjs、eval-runner.mjs）；納入衛生測試清單的 18 份現役檔中已實際異動 17 份（scripts/hooks/guard-heavy.mjs 未更動），另同步更新 docs/agents/error-log.md 檔頭規則，移除失效路徑、舊手冊連結與已退役本機閘門自動攔截／自動放行宣稱，並重算 docs/agents/ui.md 指紋，改由四關必引知識、跨模型盲審與 GitHub Issues 7 欄接力卡接手。保留的 guard-process-list 測試（process-list-1646.test.mjs）與 shell-text.mjs 已搬回 scripts/hooks/。",
       "extreme_edge_tester": "兩項高風險實測項目：(1) 公開 repo 呼叫私有引擎已實測遭拒，已掃描乾淨並經 CEO 核准改為 PUBLIC 且實測啟動；(2) 移除 skill-flow-check.yml 後若無人接手執行 npm run test:scripts，1190+ 腳本與安全測試會於 CI 斷線，已於 gates.yml 新增 script-tests 工作於 Ubuntu Linux 自動執行完整 npm run test:scripts（含 3 支 shell 測試）。",
       "system_reality_checker": "已查證 dev 主線保護目前必過 5 項（check、image 與 3 項 skill-flow-*），四關檢查 job 名稱為 gates / four-gates，新增腳本測試 job 名稱為 script-tests；合併前將把 dev 必要檢查精準切換為 gates / four-gates、script-tests、check、image。docs/agents/ui.md 僅更新第 132 行並重算 SHA-256（fa1648ad...501d）且重確認 P1/P2 目標不變。",
-      "business_guardrail_auditor": "拆除舊本機流程層時保留全部產品與設計系統測試（check、image、usability、design-doc.guard.test.ts）與行程金鑰防護測試（process-list-1646.test.mjs），並透過 script-tests 確保四關衛生檢查（four-gates-hygiene.test.mjs）於每次 PR 在 CI 自動執行；同時將 db/、AGENTS.md、.claude/、scripts/ci/ 納入 major_only_paths。"
+      "business_guardrail_auditor": "拆除舊本機流程層時保留全部產品與設計系統測試（check、image、usability、design-doc.guard.test.ts）與行程金鑰防護測試（process-list-1646.test.mjs），並透過 script-tests 確保四關衛生檢查（four-gates-hygiene.test.mjs）於每次 PR 在 CI 自動執行；同時將 db/、AGENTS.md、.claude/、scripts/ci/、scripts/hooks/、package.json 納入 major_only_paths。"
     },
     "top_unknowns": [
       {
@@ -92,6 +92,6 @@
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "獨立審查（claude-opus-5-6）已完成事前驗屍與風險分類審查，並依後續發現補齊 gates.yml 的 script-tests 自動接線、揭露完整 skill-flow 退役範圍（含進度表／決定查核／評估腳本）及同步更新 docs/agents/ui.md 與現役文件指紋。"
+    "premortem_review_summary": "獨立審查（claude-opus-5-6）已完成事前驗屍與風險分類審查，並依後續發現補齊 gates.yml 的 script-tests 自動接線、揭露完整 skill-flow 退役範圍（含進度表／決定查核／評估腳本）、擴充 major_only_paths（加入 scripts/hooks/ 與 package.json）並清理 17 份異動之現役文件與 error-log.md 檔頭失效宣稱及重算 docs/agents/ui.md 指紋。"
   }
 }

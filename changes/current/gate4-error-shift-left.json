@@ -14,10 +14,10 @@
     },
     {
       "id": "PE-RENT-002",
-      "trigger_condition": "送審材料曾出現執行中 CI 誤標已驗證、宣稱零殘留但現役檔仍有殘留引用、以及借用不在範圍內他案（#1699）抽查紀錄等三類證據敘述出入",
-      "root_cause": "未先透過自動檢查核對現役殘留與 gate3 證據一致性就直接撰寫送審摘要，造成敘述與實物落差",
+      "trigger_condition": "送審材料曾出現執行中 CI 誤標已驗證、宣稱零殘留但現役檔仍有殘留引用與失效自動放行／攔截說法（含「程式看到它就放行」等變體）、以及借用不在範圍內他案（#1699）抽查紀錄等證據敘述出入",
+      "root_cause": "未先透過涵蓋同義變體詞的自動掃描核對現役文件清單與 gate3 證據一致性就直接撰寫送審摘要，造成敘述與實物落差",
       "category": "reporting",
-      "occurrence_count": 3,
+      "occurrence_count": 4,
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/four-gates-hygiene.test.mjs"

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
-const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check|skills:approve|skill-flow-tests|S2-11|檢查點閘門擋下|合併閘門另外查|閘門擋下一般合併|程式記下報告的摘要值|少一列，留言被擋下|程式看到這一行就放行|再執行第 6 步|no-new-error-declared/;
+const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check|skills:approve|skill-flow-tests|S2-11|檢查點閘門擋下|合併閘門另外查|合併閘門擋下|合併閘門要求|閘門擋下一般合併|程式記下報告的摘要值|少一列，留言被擋下|程式看到.{0,4}就放行|load-recorder\.mjs|skill-flow 的 README|完成檢查（skill-flow）|pm-agent-playbook\/blob\/main\/AGENTS\.md|\[skip-flow\]|再執行第 6 步|no-new-error-declared/;
 // 現役設定、腳本與操作文件清單（docs/agents/error-log.md 下方歷史表格列為明確例外，僅留作歷史追溯）
 const ACTIVE_FILES = [
   'package.json',
@@ -86,7 +86,7 @@ test('project-gate.json 必讀知識檔與錯誤歷史皆存在，且保護 src/
   for (const rel of [...cfg.must_cite, cfg.error_history_path]) {
     assert.ok(fs.existsSync(path.join(REPO, rel)), `檔案不存在：${rel}`);
   }
-  for (const dir of ['src/', 'db/', '.github/', 'project-gate.json']) {
+  for (const dir of ['src/', 'db/', 'scripts/hooks/', 'package.json', '.github/', 'project-gate.json']) {
     assert.ok(cfg.major_only_paths.includes(dir), `major_only_paths 缺少 ${dir}`);
   }
 });

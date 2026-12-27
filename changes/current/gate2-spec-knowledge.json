@@ -31,7 +31,7 @@
     {
       "module": "AGENTS.md、docs/agents/ui.md 與 11 份現役操作文件（docs/agents/*、.claude/agents/decision-auditor.md、.claude/skill-approvals.json）",
       "status": "modify",
-      "conflict_notes": "AGENTS.md 依 CEO 2026-12-27「統一用今天新做的就好」方向，將個人工作手冊參考由舊 pm-agent-playbook 更換為今日新版 ceo-workflow-playbook 並更新三方衝突優先順序（租屋業務以本專案為準、跨專案把關以四關引擎為準、個人報告與目標記分以個人工作流程手冊為準）；其餘現役文件已移除已退役本機閘門自動攔截宣稱與失效路徑（含 practices.md、pr-review.md、workflow.md、third-party-skills.md 與 error-log.md 檔頭規則），docs/agents/ui.md 已重算 SHA-256（fa1648ad...501d）並重確認 P1/P2 目標不變；docs/agents/error-log.md 下方歷史表格維持原樣。"
+      "conflict_notes": "AGENTS.md 依 CEO 2026-12-27 回答（「看不懂，統一用今天新做的就好」、「同上，就看新做的，看你要怎麼完成我的目標」、「因為我原本打算用舊的 repo 去處理，但發現效果不好，所以有重新做一套新的共用，全部接上去」），將個人工作手冊參考由舊 pm-agent-playbook 換成今日新版 ceo-workflow-playbook 並對齊接點表與衝突優先順序（租屋業務以本專案為準、跨專案把關以四關引擎為準、個人報告與目標記分以個人工作流程手冊為準）；衛生測試清單 18 份檔案中實際異動 17 份（guard-heavy.mjs 未改）另加 error-log.md 檔頭，已移除失效路徑與舊本機閘門自動攔截／放行宣稱，docs/agents/ui.md 已重算 SHA-256（fa1648ad...501d）並重確認 P1/P2 目標不變；docs/agents/error-log.md 下方歷史表格維持原樣。"
     },
     {
       "module": "package.json、scripts/ci/plan.mjs、scripts/ci/verify-scope.test.mjs、scripts/pg-test.test.sh（及既有 ci-deploy.yml 註解）",

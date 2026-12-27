@@ -78,7 +78,7 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 | 步驟 | 做什麼 | 這個專案用 |
 | -- | -- | -- |
-| 目標講法 | 翻成目標講法：主指標、護欄指標、止損條件、不做範圍與完工證據，問「這樣對嗎」 | `https://github.com/champagne5722/pm-agent-playbook/blob/main/AGENTS.md` 的「三個 P」 |
+| 目標講法 | 翻成可量測指標、反向指標、停損線與不做範圍，問「這樣對嗎」 | `changes/templates/gate1-goal-unknowns.json` |
 | 查既有規劃 | 這件事是不是已在規劃中 | `wayfinder:map` 標籤的 issue，含 Notes、「還沒定」與 Out of scope 段 |
 | 地圖 | 列出一大塊工作要定的決策票 | `wayfinder` |
 | 提問釐清 | 一輪問多題，附建議 | `grilling`、`grill-with-docs` |
