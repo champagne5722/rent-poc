@@ -4,35 +4,74 @@
   "reviewer_model": "claude-opus-5-6",
   "empirical_evidence": [
     {
-      "item": "scripts/ci/plan.test.mjs 與 scripts/ci/verify-scope.test.mjs 通過（135/135）",
+      "item": "PR #1703 完整 ci-deploy（static、slop、usability、image、12/12 test 分片與 check）全數綠燈",
       "status": "verified",
-      "proof_ref": "本機執行 node --test scripts/ci/plan.test.mjs scripts/ci/verify-scope.test.mjs 全數通過"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52105890529"
+    },
+    {
+      "item": "scripts/ci/plan.test.mjs 與 scripts/ci/verify-scope.test.mjs（135/135）與 scripts/hooks/guard-heavy.test.mjs（69/69）全數通過",
+      "status": "verified",
+      "proof_ref": "本機實跑 node --test 通過，零殘留非測試檔 skill-flow 引用"
+    },
+    {
+      "item": "四關引擎 champagne5722/four-gates-engine 已通過全歷史外洩掃描（乾淨）並依 CEO 2026-12-27 拍板改為公開（PUBLIC）",
+      "status": "verified",
+      "proof_ref": "scan_leaks.py --check-git-log 輸出「外洩掃描：乾淨」；gh repo view 確認 visibility=PUBLIC"
+    },
+    {
+      "item": "舊 PR #1702 已依 CEO 2026-12-27 拍板關閉",
+      "status": "verified",
+      "proof_ref": "https://github.com/champagne5722/rent-poc/pull/1702（state=CLOSED）"
     }
   ],
-  "senior_pm_perspective": "既有專案導入新共用流程最大的坑往往不是新引擎本身，而是與殘留舊本機掛鉤打架；把舊流程一次清乾淨、但完整保留產品測試與設計系統守門測試，後續雲端迭代才不會反覆在工具層耗損時間。",
+  "senior_pm_perspective": "既有專案導入新共用流程最大的坑不是新引擎本身，而是與舊本機掛鉤打架及公開／私有倉庫權限邊界；這次靠跨模型盲審提前點出公開叫私有問題與資料庫目錄大改動保護，並保留全部產品測試與設計系統守門測試，後續雲端迭代才不會反覆在工具層耗損時間。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
-    "drift_findings": [],
+    "drift_findings": [
+      {
+        "type": "missing",
+        "description": "第 1 輪盲審指出公開 repo 呼叫私有四關引擎可能無法執行，須實測確認兩邊公開狀態",
+        "resolution_status": "resolved",
+        "resolution_note": "實測 run 52105890684 證實 GitHub 擋下公開叫私有；已掃描引擎無外洩並經 CEO 拍板將 four-gates-engine 改為 PUBLIC，本提交實測 gates.yml 運作"
+      },
+      {
+        "type": "mismatch",
+        "description": "第 1 輪盲審指出 major_only_paths 漏列 db/（以及 AGENTS.md、.claude/、scripts/ci/）",
+        "resolution_status": "resolved",
+        "resolution_note": "已於 project-gate.json 補入 db/、AGENTS.md、.claude/、scripts/ci/"
+      },
+      {
+        "type": "missing",
+        "description": "第 1 輪盲審指出 gate2 漏列更新主線保護、關閉 #1702 與 AGENTS.md 變更說明，且第 1 輪未附完整新增檔與 CI 執行結果",
+        "resolution_status": "resolved",
+        "resolution_note": "已補齊 gate2 說明與影響表，並附上 PR #1702 關閉證據與 ci-deploy run 52105890529 全綠紀錄"
+      }
+    ],
     "raw_verdict": "PENDING",
-    "raw_report_excerpt": "待個人 Claude（claude-opus-5-6）執行嚴格隔離盲審後照原文回填。"
+    "raw_report_excerpt": "第 1 輪個人 Claude 盲審判 FAIL；已補齊所有缺項與實測證據，待 gates.yml 實跑後送個人 Claude 第 2 輪複審。"
   },
   "reconciliation_table": [
     {
       "ceo_requirement": "統一接入新版共用四關引擎（5b9c136f）並把設計系統檔綁進必讀清單",
-      "delivered_evidence": "新增 project-gate.json（must_cite 含 DESIGN.md、docs/agents/ui.md、GLOSSARY.md）與 .github/workflows/gates.yml（雙處釘死 5b9c136f24847f678c7b869939410471dc7a5d0a）",
+      "delivered_evidence": "新增 project-gate.json（must_cite 含 DESIGN.md、docs/agents/ui.md、GLOSSARY.md；major_only_paths 含 src/ 與 db/）與 .github/workflows/gates.yml（雙處釘死 5b9c136f24847f678c7b869939410471dc7a5d0a）",
       "status": "pass"
     },
     {
-      "ceo_requirement": "拆除阻擋個人 Claude 雲端的舊防呆鎖並關閉舊 PR #1702",
-      "delivered_evidence": "已關閉 PR #1702；移除 .claude/settings.json 舊本機鎖與雲端禁令及舊 pm-gate/pm-handoff-gate/skill-flow-check，不碰任何產品程式碼",
+      "ceo_requirement": "拆除阻擋個人 Claude 雲端的舊防呆鎖、關閉舊 PR #1702 並保留產品測試",
+      "delivered_evidence": "PR #1702 已關閉；移除 .claude/settings.json 舊本機鎖與雲端禁令及舊 pm-gate/pm-handoff-gate/skill-flow-check；ci-deploy run 52105890529 全數通過（0 產品程式碼改動）",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "把四關引擎改為公開以解除 GitHub 公開專案呼叫私有流程限制",
+      "delivered_evidence": "scan_leaks.py 全歷史掃描乾淨，champagne5722/four-gates-engine 已改為 PUBLIC",
       "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "completed",
     "ceo_spot_check_bugs_found": 0,
-    "ceo_decision_rounds": 4,
+    "ceo_decision_rounds": 5,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
