@@ -143,6 +143,7 @@
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
 | 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
+| 終止通知 | `org.termination_notices` | 誰通知、依據、事由、通知日、送達日、方式、終止日、欠租的催告日與期限、原因、證明檔、更正了哪一筆 | 已實作（0580，#1603）。只增不改，一件案件只有一筆有效 |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
@@ -281,6 +282,25 @@
 期滿或提前終止的原因記在發起退租的案件事件（`move_out_started` 的結束原因，#1038），結束時寫進租賃單位的履歷。屋主與包租業者之間的押金與結算在平台外處理，所以包租案件沒有押金結算單與退還押金證明，既有的 `decideClose` 不用改。條例第 32 條第 1 項第 6 款的退還押金證明，用在包租業者退還次承租人押金的轉租案件。
 
 包租結束時，轉租案件照 ADR-0104 決議 4 與 `src/lib/master-lease-validity/` 的規則處理。
+
+#### 終止通知（單方終止，#1603）
+
+任一方依約定或法定事由終止租約時，經手方記下已送達的通知（`org.termination_notices`）。適用租賃、包租與轉租案件。
+
+| 依據 | 誰能通知 | 最早的終止日（從送達日隔天起算） |
+| -- | -- | -- |
+| `agreed_any_time` 約定得任意終止 | 出租人、承租人 | 滿一個月；出租人通知時算到當月月底 |
+| `lessor_statutory` 出租人的法定事由 | 出租人 | 滿 30 日 |
+| `lessor_rebuild` 收回重建 | 出租人 | 滿三個月 |
+| `lessee_statutory` 承租人的法定事由 | 承租人 | 滿 30 日 |
+| `lessee_death` 承租人死亡，繼承人終止 | 繼承人 | 滿 30 日。包租案件沒有這一種 |
+
+- 日期規則有兩份：程式的 `src/lib/termination-notices/rules.ts` 與資料庫的 `org.earliest_termination_date`，測試逐日比對。契約有沒有約定得任意終止、得用電子郵件通知，只由程式判斷（`contract-terms.ts`）。
+- 有效的通知是沒有被更正的那一筆。更正另加一筆，原本那一筆不改。
+- 案件進退租中的時點：已經入住的在登記當下；還沒入住的在入住點交雙方確認後；有草稿或簽署中的續約時在那份續約放棄後；續約案件在起租日，由每日的計時器 `termination_notice_advance` 執行。都走 `startMoveOut`，事件的終止日與原因取自有效的通知。
+- 退租中更正終止日時，`registry.case_terms.terminated_on` 在同一個交易更新。延後的那一段已有別的契約時，整筆不寫。
+- 結案時，租賃單位履歷的終止日與原因取自有效的通知。結束的來源是「提前終止」，依據從有效的通知讀。
+- 有終止通知時不能單方取消退租。
 
 #### 委託管理案件與委託租賃案件的結束
 

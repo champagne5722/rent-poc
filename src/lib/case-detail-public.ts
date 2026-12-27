@@ -1,6 +1,8 @@
 import { readCaseEndSource, type CaseEndSource } from './case-end-source';
 import { listCurrentPartyRelations, type CaseEventRecord, type CaseMemberRecord, type CaseRecord } from './case-store';
 import type { OrgTx } from './pg/with-tx';
+import { effectiveNoticeOf } from './termination-notices/read';
+import type { TerminationBasis } from './termination-notices/rules';
 
 // 案件詳情送到瀏覽器前的過濾（#1377）。案件 API（GET /api/cases/[id]）與屋主的案件頁（case-detail-load.ts）共用，
 // 兩條路徑不各寫一份，所以不會一邊拿掉的欄位另一邊還留著。
@@ -13,6 +15,8 @@ export type PublicCaseRecord = Omit<CaseRecord, 'defaultRentAccountId' | 'defaul
   linkedMasterLeaseCaseId?: string | null;
   /** 結案後結束的來源（#1556）。只給主辦組織；別的組織的成員、還沒結案或沒有紀錄時是 null。 */
   endSource: CaseEndSource | null;
+  /** 提前終止的依據（#1603）：有效的終止通知記的那一種。只給主辦組織；沒有終止通知時是 null。 */
+  endBasis: TerminationBasis | null;
 };
 
 /**
@@ -60,7 +64,8 @@ export async function publicCaseDetail(
   void _rent;
   void _deposit;
   const endSource = isHost ? await readCaseEndSource(tx, record.id) : null;
-  const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId, endSource } : { ...rest, endSource };
+  const endBasis = isHost ? ((await effectiveNoticeOf(tx, record.id))?.basis ?? null) : null;
+  const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId, endSource, endBasis } : { ...rest, endSource, endBasis };
   if (!isHost && (await isOwnerOnly(tx, record.id))) {
     publicRecord.monthlyRent = null;
     publicRecord.currentContractId = null;
