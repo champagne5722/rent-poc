@@ -264,3 +264,14 @@ export const CROSS_ORG_UNIQUE_KEY_EXCEPTIONS: Record<string, { scope: 'schema' |
     reason: 'registry 不掛組織 RLS，建號、證書、任職的唯一鍵本來就跨組織，隔離靠定義者函式（ADR-0012 決議 8）',
   },
 };
+
+/**
+ * 刻意指到別的組織的外鍵。鍵是「表.外鍵名」，外鍵不存在時檢查失敗。
+ * 登記的條件：寫入前有觸發器先確認呼叫者有權指到那一列，沒有權限與不存在的錯誤完全相同，所以不能拿來試探別的組織的編號。
+ */
+export const CROSS_ORG_FOREIGN_KEY_EXCEPTIONS: Record<string, { reason: string }> = {
+  'org.case_renewals.case_renewals_source_fkey': {
+    reason:
+      '屋主接手後的續約，新案件在屋主的組織，來源案件留在前一手的組織（#1594，ADR-0123）。觸發器 case_renewals_guard 先確認來源案件今天由這個組織經手，由 mandate-ended-handover.route.test.ts 驗證試探不出來',
+  },
+};

@@ -2,7 +2,7 @@
 // 表掛組織 RLS（org_isolation、handler_read），但 app_rw 沒有任何直接權限：第一筆由 org.cases 的觸發器寫，
 // 讀只經 org.handled_case_org（這個組織今天是不是經手方）與同時鎖住那一筆的 org.lock_handled_case（0535）。所以登記 orgDefinerOnlyTables，不登記 orgTables。
 // 列的隔離、期間連續與只增不改由 src/lib/case-store/case-custodies-suite.ts 驗證，版本紀錄由 src/lib/case-custody-record/boundary-suite.ts 驗證。
-import type { OrgDefinerOnlyTable, RlsRegistration } from './types';
+import type { OrgDefinerOnlyTable, RegistryFunctionCase, RlsRegistration } from './types';
 
 const orgDefinerOnlyTables: Record<string, OrgDefinerOnlyTable> = {
   'org.case_custodies': {
@@ -15,4 +15,33 @@ const orgDefinerOnlyTables: Record<string, OrgDefinerOnlyTable> = {
   },
 };
 
-export const caseCustodiesRls: RlsRegistration = { orgDefinerOnlyTables };
+const NO_OBJECT_ID = '參數不是物件或租賃單位的 ID，沒有「A 組織的物件」可探測。換手的條件與隔離在 src/lib/case-store/handover-*.test.ts 與 src/app/api/cases/mandate-ended-handover.route.test.ts';
+
+/** 委託結束後的換手（#1594，migration 0570，ADR-0123）。 */
+const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.hand_over_ended_mandate': {
+    probe: null,
+    reason: `參數是委託管理案件 ID。必須在業者組織的脈絡內呼叫，只處理呼叫者組織自己的、已終止或已到期的委託。別的組織的案件與不存在的案件都回 0，什麼都不寫。交給誰由函式從申請判斷，呼叫端不能指定。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '寫入函式。只回換手的件數。對屋主與業者的組織各寫一則站內通知，內容只有起日與件數，不含承租人與地址',
+    },
+  },
+  'registry.reconcile_case_handlers': {
+    probe: null,
+    reason: `不收物件或案件的 ID，只對帳呼叫者組織自己的案件。沒有組織脈絡與營運者脈絡 42501。${NO_OBJECT_ID}`,
+    disclosure: { kind: 'none', reason: '寫入函式。只回換手與換回的件數。通知的內容同 registry.hand_over_ended_mandate' },
+  },
+  'registry.case_without_successor': {
+    probe: null,
+    reason: `參數是案件 ID，只看呼叫者組織自己的代管租賃案件。別的組織的、已交出去的與不存在的案件都回 false。${NO_OBJECT_ID}`,
+    disclosure: { kind: 'none', reason: '只回是或否：這件案件有沒有屋主能接手。不回屋主是誰' },
+  },
+  'registry.lock_brokered_case': {
+    probe: null,
+    reason: `參數是租賃案件 ID。不是呼叫者組織居間的草稿租約時什麼都不鎖，也不說原因。${NO_OBJECT_ID}`,
+    disclosure: { kind: 'none', reason: '只上鎖，沒有回傳值' },
+  },
+};
+
+export const caseCustodiesRls: RlsRegistration = { orgDefinerOnlyTables, registryFunctions };

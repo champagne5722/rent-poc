@@ -174,4 +174,16 @@ describe('通知與看得到的範圍', () => {
     asOwner();
     expect(await statusOf(getCase(jsonReq({}), ids(leaseCaseId)))).toBe(200);
   });
+
+  it('不能用續約的來源案件試探別的組織的案件：沒經手的和不存在的，錯誤完全相同', async () => {
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(30) });
+    const probe = (source: string) =>
+      inOrg(kit.orgB, `INSERT INTO org.case_renewals (org_id, case_id, source_case_id, source_org_id) VALUES ($1, $2, $3, $4)`, [kit.orgB, newUlid(), source, kit.orgA]).then(
+        () => 'ok',
+        (e: { code?: string; message: string }) => `${e.code} ${e.message}`,
+      );
+    const denied = await probe(leaseCaseId);
+    expect(denied).toContain('42501');
+    expect(await probe(newUlid())).toBe(denied);
+  });
 });
