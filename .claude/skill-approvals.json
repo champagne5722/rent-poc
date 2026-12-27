@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "第三方 Skill 的核可紀錄（#1366）。.claude/skills/ 底下每個資料夾都要在 skills 裡分類：own（自己寫的）或 third-party（第三方，分不出來的也算）。第三方的 files 是核可內容的逐檔 sha256；改了、多了、少了任何一個檔，CI 的 skill-flow-tests 就失敗。commands 逐條列出確實需要的自動執行與預先核准指令並寫原因（預先核准只有「可以的寫法」不用列，其餘都要列）。更新做法見 docs/agents/third-party-skills.md，重算指令是 npm run skills:approve。",
+  "about": "第三方 Skill 的核可紀錄（#1366）。.claude/skills/ 底下每個資料夾在此分類為 own 或 third-party 並記錄來源與檔案 sha256；原自動核可腳本已於 2026-12-27 切換四關引擎時退役，本檔保留作核可基準紀錄。更新做法見 docs/agents/third-party-skills.md。",
   "skills": {
     "antd": {
       "origin": "third-party",

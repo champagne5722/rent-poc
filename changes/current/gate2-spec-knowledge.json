@@ -1,31 +1,37 @@
 {
   "change_id": "RENT-1701-CUTOVER",
-  "spec_summary": "將 rent-poc 接入新版共用四關引擎（champagne5722/four-gates-engine @ 5b9c136f24847f678c7b869939410471dc7a5d0a，已掃描乾淨並依 CEO 拍板改為 PUBLIC）：新增 project-gate.json（knowledge_dir: null，must_cite 原地鎖定 DESIGN.md、docs/agents/ui.md、GLOSSARY.md，major_only_paths 保護設計系統、AGENTS.md、.claude/、src/、db/、scripts/ci/、.github/ 等）、.github/workflows/gates.yml（對象 dev）、changes/templates/、changes/error-history.json（依四關引擎規範起始為空，本次錯誤於 PR 合併後始寫入歷史以避免重複計數）與 scripts/ci/four-gates-hygiene.test.mjs（守住必讀檔存在、核心保護、行程金鑰防護鏈路、無執行期殘留與 gate3 證據一致性）；退役舊 pm-gate.yml、pm-handoff-gate.yml、skill-flow-check.yml、project.yaml、scripts/hooks/skill-flow/（抽出共用 shell-text.mjs 與行程金鑰防護測試 process-list-1646.test.mjs 至 scripts/hooks/）與 .claude/settings.json 舊本機鎖及雲端禁令；清理 AGENTS.md 舊 skill-flow 連結並更新為四關引擎、ceo-workflow-playbook、30 萬內文換棒與雲端實作說明；同步更新 package.json、scripts/ci/plan.mjs（登記 project-gate.json、changes/、gates.yml，並暫留舊正則；註：刪除 pm-handoff-gate.yml 歸類為 CODE 會安全觸發完整 ci-deploy）、scripts/ci/verify-scope.test.mjs 與 scripts/pg-test.test.sh；已依 CEO 授權關閉舊 PR #1702，並於本 PR 的 gates / four-gates、check、image 全數實測綠燈後更新 dev 主線保護規則（以 gates / four-gates 取代舊 3 項 skill-flow-*，保留 check 與 image）。",
+  "spec_summary": "將 rent-poc 接入新版共用四關引擎（champagne5722/four-gates-engine @ 5b9c136f24847f678c7b869939410471dc7a5d0a，已掃描乾淨並依 CEO 拍板改為 PUBLIC）：新增 project-gate.json（knowledge_dir: null，must_cite 原地鎖定 DESIGN.md、docs/agents/ui.md、GLOSSARY.md，major_only_paths 保護設計系統、AGENTS.md、.claude/、src/、db/、scripts/ci/、.github/ 等）、.github/workflows/gates.yml（對象 dev，包含四關檢查 gates / four-gates 與自動執行完整 npm run test:scripts 的 script-tests 工作）、changes/templates/、changes/error-history.json（依引擎規範起始為空，本次錯誤於合併後始寫入歷史避免重複計數）與 scripts/ci/four-gates-hygiene.test.mjs（守住必讀檔、核心保護、script-tests 接線、行程金鑰防護鏈路、18 份現役設定與操作文件無退役殘留及 gate3 證據一致性）；整層退役舊 pm-gate.yml、pm-handoff-gate.yml、skill-flow-check.yml、project.yaml、scripts/hooks/skill-flow/ 218 檔（含舊本機掛鉤與耦合之 progress-sheet.mjs、decision-audit-*、eval-runner.mjs、skill-approval.mjs；抽出共用 shell-text.mjs 與 123 項行程金鑰測試 process-list-1646.test.mjs 至 scripts/hooks/）與 .claude/settings.json 舊本機鎖及雲端禁令；同步清理 AGENTS.md、docs/agents/ui.md（移除已退役 S2-11 宣稱並重算指紋）及其他 11 份現役操作文件中的過期引用（docs/agents/error-log.md 歷史表格列明確保留作歷史追溯）；更新 package.json、scripts/ci/plan.mjs、scripts/ci/verify-scope.test.mjs 與 scripts/pg-test.test.sh；已依 CEO 授權關閉舊 PR #1702，並於本 PR 的 gates / four-gates、script-tests、check、image 全數實測綠燈後更新 dev 主線保護規則（切為 gates / four-gates、script-tests、check、image）。",
   "out_of_scope": [
     "不修改任何 src/ 產品功能程式碼、API、資料庫或前後台畫面",
-    "不修改 DESIGN.md、docs/agents/ui.md、GLOSSARY.md 原文內容",
+    "不修改 DESIGN.md、GLOSSARY.md 原文，亦不修改 docs/agents/ui.md 的任何產品畫面與設計規格（僅更新第 132 行移除已退役 S2-11 本機掛鉤宣稱並重算指紋）",
+    "不修改 docs/agents/error-log.md 歷史表格列之原始紀錄",
     "不在本 PR 實作 #1699（合併後立刻派個人 Claude 雲端獨立開分支執行）"
   ],
   "system_impact_table": [
     {
       "module": "project-gate.json、changes/ 與 scripts/ci/four-gates-hygiene.test.mjs",
       "status": "modify",
-      "conflict_notes": "新增四關專案設定、空白範本、錯誤歷史與自動衛生防護測試；已同步登記於 scripts/ci/plan.mjs 並通過整組 node 測試。"
+      "conflict_notes": "新增四關專案設定、空白範本、錯誤歷史（合併後再寫入本次錯誤以防重複計數）與自動衛生測試（掃描 18 份現役設定與操作文件並驗 gates.yml 的 script-tests 接線與 gate3 一致性）。"
     },
     {
       "module": ".github/workflows/gates.yml（取代 pm-gate、pm-handoff-gate、skill-flow-check）",
       "status": "modify",
-      "conflict_notes": "退役舊三套流程檔改由統一四關引擎接管（註：刪除 pm-handoff-gate.yml 在 plan.mjs 歸類為 CODE，會保守觸發完整 ci-deploy，無安全風險）；既有 ci-deploy.yml 保留不動；引擎已改 PUBLIC，run 52107870235 已實測啟動並確認 job 名稱為 gates / four-gates。"
+      "conflict_notes": "統一由 gates.yml 執行四關檢查（gates / four-gates）與腳本測試（script-tests：於 Ubuntu Linux 自動跑完整 npm run test:scripts，涵蓋 1190+ node 測試與 3 支 shell 測試）；刪除 pm-handoff-gate.yml 歸類為 CODE 會保守觸發完整 ci-deploy，無安全風險。"
     },
     {
       "module": "GitHub dev 分支保護與舊 PR #1702",
       "status": "modify",
-      "conflict_notes": "PR #1702 已於 2026-12-27 依 CEO 拍板關閉；dev 分支保護將於本 PR 的 gates / four-gates、check、image 全數跑出綠燈後，以 gates / four-gates 取代舊 3 項 skill-flow-*，保留 check 與 image。"
+      "conflict_notes": "PR #1702 已於 2026-12-27 依 CEO 拍板關閉；dev 分支保護將於本 PR 的 gates / four-gates、script-tests、check、image 全數跑出綠燈後，切換為該 4 項必要檢查。"
     },
     {
       "module": ".claude/settings.json、scripts/hooks/skill-flow/ 與 scripts/hooks/{shell-text.mjs,process-list-1646.test.mjs}",
       "status": "modify",
-      "conflict_notes": "移除阻擋個人 Claude 雲端寫檔的舊本機鎖與雲端禁令，保留記憶體排程、暫存清理、shell-text.mjs 與行程金鑰防護鏈路（settings.json -> guard-heavy.sh -> guard-heavy.mjs -> guard-process-list.mjs）及 123 項安全測試。"
+      "conflict_notes": "整層退役 scripts/hooks/skill-flow/ 218 檔（含舊本機鎖與耦合之進度表／決定查核／評估題／第三方核可腳本），保留記憶體排程、暫存清理、shell-text.mjs 與行程金鑰防護鏈路及 123 項安全測試。"
+    },
+    {
+      "module": "AGENTS.md、docs/agents/ui.md 與 11 份現役操作文件（docs/agents/*、.claude/agents/decision-auditor.md、.claude/skill-approvals.json）",
+      "status": "modify",
+      "conflict_notes": "清理已退役 skill-flow 指令與 S2-11 宣稱，docs/agents/ui.md 已重算 SHA-256（fa1648ad...501d）並重確認 P1/P2 目標不變；docs/agents/error-log.md 僅改檔頭規則、下方歷史表格維持原樣。"
     },
     {
       "module": "package.json、scripts/ci/plan.mjs、scripts/ci/verify-scope.test.mjs、scripts/pg-test.test.sh",
@@ -33,12 +39,7 @@
       "conflict_notes": "移除已刪 skill-flow 測試 glob 與過期 dispatch-template.md 檢查；plan.mjs 登記 project-gate.json、changes/、gates.yml。"
     },
     {
-      "module": "AGENTS.md",
-      "status": "modify",
-      "conflict_notes": "移除已刪 skill-flow 對照表與連結，規則來源表改指 four-gates-engine 與 ceo-workflow-playbook，雲端段落改為四關引擎、30 萬內文換棒與個人雲端可派說明。"
-    },
-    {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md、src/、db/",
+      "module": "DESIGN.md、GLOSSARY.md、src/、db/",
       "status": "unaffected",
       "conflict_notes": "原文與產品程式未動；三份知識正本納入 project-gate.json 的 must_cite，src/ 與 db/ 納入 major_only_paths。"
     }
@@ -52,7 +53,7 @@
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "fbdd54bf2967a84c53a0aacb537059b5f0b9cc5b820e482f7969a28323481136"
+      "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
     },
     {
       "rule_id": "GLOSSARY-SSOT-01",
@@ -62,7 +63,7 @@
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "fbdd54bf2967a84c53a0aacb537059b5f0b9cc5b820e482f7969a28323481136",
+    "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,

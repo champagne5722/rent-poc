@@ -1,25 +1,26 @@
 {
   "change_id": "RENT-1701-CUTOVER",
-  "business_problem": "租屋專案主線原本綁定舊版 Mac 本機防呆鎖（skill-flow）與舊流程（pm-core），導致派進個人 Claude 雲端時連續 2 次（session_01N2EvWUQyCHVrmoGtkT9RkE 與 session_01N2EvWVcKawB2Fg1hvLHSdn）被舊掛鉤硬擋無法推檔，也無法與新版共用四關引擎保持跨專案一致。",
+  "business_problem": "租屋專案主線原本綁定舊版 Mac 本機防呆鎖與舊流程層（skill-flow 整套腳本含本機掛鉤、試算表換算、決定查核與評估題腳本，及 pm-core），導致派進個人 Claude 雲端時連續 2 次（session_01N2EvWUQyCHVrmoGtkT9RkE 與 session_01N2EvWVcKawB2Fg1hvLHSdn）被舊掛鉤硬擋無法推檔，也無法與新版共用四關引擎保持跨專案一致。",
   "p1_success": {
-    "primary_metric": "個人 Claude 雲端遭舊本機防呆鎖攔截寫檔次數由 2 次（100% 失敗）降為 0 次，專案流程把關工作流由 3 套（pm-gate、pm-handoff-gate、skill-flow-check）統一為 1 套（gates.yml），且產品程式碼（src/ 與 db/）變動數為 0 檔。",
+    "primary_metric": "個人 Claude 雲端遭舊本機防呆鎖攔截寫檔次數由 2 次（100% 失敗）降為 0 次，專案流程把關工作流由 3 套（pm-gate、pm-handoff-gate、skill-flow-check）統一為 1 套（gates.yml 含 gates / four-gates 與 script-tests），且產品程式碼（src/ 與 db/）變動數為 0 檔。",
     "counter_metrics": [
       "既有的 ci-deploy（check、image）與 design-doc.guard.test.ts 維持 100% 通過，0 迴歸",
-      "整組 node 腳本單元測試（scripts/hooks/*.test.mjs、scripts/ci/*.test.mjs、scripts/demo-reset/*.test.mjs，共 1188 項含救回的 process-list-1646.test.mjs 與新增的 four-gates-hygiene.test.mjs）0 失敗"
+      "gates.yml 的 script-tests 工作（執行完整 npm run test:scripts，涵蓋 1190+ 項 node 測試含救回的 process-list-1646.test.mjs 與新增的 four-gates-hygiene.test.mjs，以及 3 支 Linux shell 測試）100% 通過，0 失敗"
     ],
-    "stop_loss_line": "若合併前發生無法排除的技術相容問題或產品測試（ci-deploy check／image）失敗且 1 次技術修正仍無法修通，立刻停止合併並維持原 dev 主線保護不動（正常的跨模型盲審退回補正屬把關機制本身，不屬停損觸發）。",
+    "stop_loss_line": "若合併前發生無法排除的技術相容問題或產品測試（ci-deploy check／image）或 script-tests 失敗且 1 次技術修正仍無法修通，立刻停止合併並維持原 dev 主線保護不動（正常的跨模型盲審退回補正屬把關機制本身，不屬停損觸發）。",
     "exception_escape_hatch": "此 PR 不改動任何產品程式碼或資料庫；四關引擎已先以 scan_leaks.py 全歷史掃描確認無金鑰無個資後始改為公開；若有未預期流程衝突，可直接 git revert 本單一合併提交並恢復原分支保護。",
-    "error_and_edge_handling": "四關引擎以 40 碼完整 SHA 鎖定並改為 PUBLIC 供公開專案安全呼叫；project-gate.json 以 knowledge_dir: null 原地直綁根目錄 DESIGN.md、GLOSSARY.md 與 docs/agents/ui.md；保留 scripts/hooks/shell-text.mjs 與 scripts/hooks/process-list-1646.test.mjs 供 guard-process-list.mjs 續用，並新增 scripts/ci/four-gates-hygiene.test.mjs 守住必讀檔、核心目錄保護與防護鏈路。",
-    "verification_timing": "本 PR 合併至 dev 前於 GitHub Actions 實際跑完 gates / four-gates、check 與 image 全數綠燈，合併後立刻以 #1699 派個人 Claude 雲端實作驗證零攔截。",
-    "if_p_then_q": "若拆除舊本機防呆鎖與舊流程並換上新版共用四關引擎且保留全部產品與設計系統測試，則後續所有租屋專案需求都能經雙軌守門員派進個人 Claude 雲端順跑，並與其他個人專案保持一致的把關體驗。",
+    "error_and_edge_handling": "四關引擎以 40 碼完整 SHA 鎖定並改為 PUBLIC 供公開專案安全呼叫；gates.yml 內建 script-tests 工作於每次 PR 自動執行 npm run test:scripts；project-gate.json 原地直綁 DESIGN.md、docs/agents/ui.md、GLOSSARY.md；抽出 scripts/hooks/shell-text.mjs 與 scripts/hooks/process-list-1646.test.mjs 保留，並新增 scripts/ci/four-gates-hygiene.test.mjs 守住必讀檔、核心目錄保護、CI 接線、防護鏈路與現役文件殘留。",
+    "verification_timing": "本 PR 合併至 dev 前於 GitHub Actions 實際跑完 gates / four-gates、script-tests、check 與 image 全數綠燈，合併後立刻以 #1699 派個人 Claude 雲端實作驗證零攔截。",
+    "if_p_then_q": "若整層退役舊 skill-flow 與 pm-core 並換上新版共用四關引擎（含自動執行 script-tests）且保留全部產品與設計系統測試，則後續所有租屋專案需求都能經雙軌守門員派進個人 Claude 雲端順跑，並與其他個人專案保持一致的把關體驗。",
     "out_of_scope": [
       "不修改任何 src/ 產品功能程式碼、資料庫遷移或前後台畫面",
+      "不修改 DESIGN.md、GLOSSARY.md 原文，亦不修改 docs/agents/ui.md 的任何產品畫面規則（僅更新第 132 行移除指向已退役 S2-11 本機掛鉤的失效說明，並已重算指紋與重新確認目標與方向）",
       "不實作 #1699 功能本身（於本切換 PR 合併後立刻交由個人 Claude 雲端執行）"
     ],
-    "stakeholder_win_win": "CEO 獲得跨專案一致的四關白話流程與零本機負載雲端執行；工程與 AI 代理不再被舊本機掛鉤誤擋，同時產品測試、設計系統守門測試與建置檢查完整保留。"
+    "stakeholder_win_win": "CEO 獲得跨專案一致的四關白話流程與零本機負載雲端執行；工程與 AI 代理不再被舊本機掛鉤誤擋，同時產品測試、設計系統守門測試與腳本測試（script-tests）在 CI 完整保留。"
   },
   "p2_direction": {
-    "restated_problem": "在不動任何租屋產品程式碼與品質測試的前提下，將 rent-poc 流程層完整切換為公開的 champagne5722/four-gates-engine（5b9c136f）並原地綁定設計系統與領域正本，拆除阻擋個人 Claude 雲端的舊本機防呆鎖，關閉舊 PR #1702，並於四關檢查與 ci-deploy 全數綠燈後更新 dev 主線保護。",
+    "restated_problem": "在不動任何租屋產品程式碼與品質測試的前提下，將 rent-poc 流程層完整切換為公開的 champagne5722/four-gates-engine（5b9c136f）與 gates.yml（含自動執行 npm run test:scripts 的 script-tests），原地綁定設計系統與領域正本，整層退役舊本機防呆鎖與舊流程工具（含與 skill-flow 耦合之 progress-sheet.mjs、decision-audit-*、eval-runner.mjs、skill-approval.mjs）並同步更新現役操作文件，關閉舊 PR #1702，並於全部綠燈後更新 dev 主線保護（納入 gates / four-gates、script-tests、check、image）。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
@@ -53,7 +54,7 @@
       "risk_categories": [
         "business_value"
       ],
-      "decision_quote": "CEO 於互動選擇卡點選「方案 A：授權拆掉舊本機鎖、換上今天的新共用四關並更新主線保護，接著用個人雲端跑完 #1699」與「順手關掉舊 PR #1702，統一以今天的新共用四關為準」，並補充原話「目標就是讓 rent 都可以接上這次做的共用流程」",
+      "decision_quote": "CEO 於互動選擇卡點選「方案 A：授權拆掉舊本機鎖、換上今天的新共用四關並更新主線保護，接著用個人雲端跑完 #1699」與「順手關掉舊 PR #1702，統一以今天的新共用四關為準」，並補充原話「目標就是讓 rent 都可以接上這次做的共用流程」（承接 #1701 既定方向：流程層整層換掉，不搬舊零件）",
       "approved_date": "2026-12-27"
     },
     {
@@ -68,29 +69,29 @@
     "author_model": "gemini-3.5-pro",
     "reviewer_model": "claude-opus-5-6",
     "four_roles": {
-      "frontline_opponent": "被刪除的 skill-flow 內含本機掛鉤（artifact-gate、protected-gate、checkpoint-gate、shadcn-guard、skill-approval），退役後這類開發習慣改由四關引擎第 2 關必引知識（DESIGN.md、docs/agents/ui.md、GLOSSARY.md）與第 3 關跨模型盲審把關；原本誤放於 skill-flow 內的 guard-process-list 測試（process-list-1646.test.mjs）與共用解析器（shell-text.mjs）已搬回 scripts/hooks/ 保留，並新增 four-gates-hygiene.test.mjs 守住防護鏈路。註：new_flow_usability=false 僅指不改動租屋產品終端使用者流程，CEO/AI 流程切換已歸 business_value 並取得 CEO 核准。",
-      "extreme_edge_tester": "公開 repo（rent-poc）呼叫私有引擎（four-gates-engine）於初次實測 run 52105890684 確實遭 GitHub 拒絕；已先對引擎全歷史跑完 scan_leaks.py（外洩掃描：乾淨）並經 CEO 2026-12-27 拍板將引擎改為 PUBLIC（不可逆對外公開風險已歸類為 business_viability_irreversible 並取得核准），改公開後實測 run 52107870235 已成功啟動並通過 106/110 項檢查。",
-      "system_reality_checker": "已查證 dev 主線保護目前必過 5 項（check、image 與 3 項 skill-flow-*），四關檢查實際回報的 check-run 名稱已實測確認為 gates / four-gates；scripts/hooks/guard-process-list.mjs 依賴 shell-text.mjs 且對應測試為 process-list-1646.test.mjs，已搬回 scripts/hooks/ 並併入整組 node 測試（1188 項中 1183 通過、5 略過、0 失敗）；scripts/pg-test.test.sh 移除過期 dispatch-template.md 檢查行，但受限本機 macOS 內建 /bin/bash 3.2 語法限制未在本機完整收尾（已誠實標示 unverifiable_honestly_marked）。",
-      "business_guardrail_auditor": "拆除舊本機鎖時保留全部產品與設計系統測試（check、image、usability、design-doc.guard.test.ts）與行程金鑰防護測試（process-list-1646.test.mjs）；同時將 db/、AGENTS.md、.claude/、scripts/ci/ 納入 major_only_paths，並以 scan_leaks.py 確保公開引擎絕不外洩金鑰或個資。"
+      "frontline_opponent": "整層退役 scripts/hooks/skill-flow/（218 檔）會一併移除本機掛鉤（artifact-gate、protected-gate、checkpoint-gate、shadcn-guard、skill-approval）及與之耦合的舊工具（progress-sheet.mjs、decision-audit-input.mjs、decision-audit-report.mjs、eval-runner.mjs）；已同步更新 docs/agents/ 全部現役操作文件與 docs/agents/ui.md（移除已不存在的 S2-11 自動擋下宣稱並重算指紋），改由四關必引知識、cross-model 盲審與 GitHub Issues 7 欄接力卡接手。保留的 guard-process-list 測試（process-list-1646.test.mjs）與 shell-text.mjs 已搬回 scripts/hooks/。",
+      "extreme_edge_tester": "兩項高風險實測項目：(1) 公開 repo 呼叫私有引擎已實測遭拒，已掃描乾淨並經 CEO 核准改為 PUBLIC 且實測啟動；(2) 移除 skill-flow-check.yml 後若無人接手執行 npm run test:scripts，1190+ 腳本與安全測試會於 CI 斷線，已於 gates.yml 新增 script-tests 工作於 Ubuntu Linux 自動執行完整 npm run test:scripts（含 3 支 shell 測試）。",
+      "system_reality_checker": "已查證 dev 主線保護目前必過 5 項（check、image 與 3 項 skill-flow-*），四關檢查 job 名稱為 gates / four-gates，新增腳本測試 job 名稱為 script-tests；合併前將把 dev 必要檢查精準切換為 gates / four-gates、script-tests、check、image。docs/agents/ui.md 僅更新第 132 行並重算 SHA-256（fa1648ad...501d）且重確認 P1/P2 目標不變。",
+      "business_guardrail_auditor": "拆除舊本機流程層時保留全部產品與設計系統測試（check、image、usability、design-doc.guard.test.ts）與行程金鑰防護測試（process-list-1646.test.mjs），並透過 script-tests 確保四關衛生檢查（four-gates-hygiene.test.mjs）於每次 PR 在 CI 自動執行；同時將 db/、AGENTS.md、.claude/、scripts/ci/ 納入 major_only_paths。"
     },
     "top_unknowns": [
       {
         "concrete_case": "公開 repo（champagne5722/rent-poc）呼叫私有 repo（champagne5722/four-gates-engine）共用 workflow 時遭 GitHub Actions 拒絕（已於 run 52105890684 發生），須改為公開引擎（屬不可逆對外發布）。",
         "consequence_if_ignored": "四關檢查永遠無法在公開 repo 上啟動，或未先掃描就公開恐造成金鑰／個資外洩。",
-        "options_ab_and_recommendation": "選項 A（已採行）：先對 four-gates-engine 全歷史執行 scan_leaks.py 確認乾淨，取得 CEO 2026-12-27 明確核准改為 PUBLIC，並實測 run 52107870235 成功執行。選項 B：把 rent-poc 改為私有（CEO 未採用）。"
+        "options_ab_and_recommendation": "選項 A（已採行）：先對 four-gates-engine 全歷史執行 scan_leaks.py 確認乾淨，取得 CEO 2026-12-27 明確核准改為 PUBLIC，並實測成功啟動。選項 B：把 rent-poc 改為私有（CEO 未採用）。"
       },
       {
-        "concrete_case": "更新 GitHub dev 分支保護時，若提前猜測四關檢查的 check-run 名稱而非讀取實際 PR 回報名稱，會導致必要檢查永遠卡在等待中。",
-        "consequence_if_ignored": "dev 分支會卡在等待不存在的檢查名稱而無法合併任何 PR。",
-        "options_ab_and_recommendation": "選項 A（已採行）：從實跑 run 52107870235 讀取確切 job 名稱為「gates / four-gates」，待全綠後再精準更新分支保護並合併；選項 B：先改保護再推 PR（不採）。"
+        "concrete_case": "刪除 skill-flow-check.yml 後，原本負責執行 npm run test:scripts 的 skill-flow-tests 會一起消失，導致 1190+ 項腳本、安全與衛生測試不再於 CI 自動執行。",
+        "consequence_if_ignored": "四關衛生測試、行程金鑰防護測試與 ci 腳本測試形同虛設，改壞也不會被 CI 攔下。",
+        "options_ab_and_recommendation": "選項 A（已採行）：在 .github/workflows/gates.yml 新增 script-tests 工作執行完整 npm run test:scripts，並納入 dev 必要檢查；選項 B：改動 ci-deploy.yml（侵入性較高，不採）。"
       },
       {
-        "concrete_case": "刪除 scripts/hooks/skill-flow/ 後，既有 scripts/hooks/guard-process-list.mjs 匯入 shell-text.mjs、對應測試 process-list-1646.test.mjs 也在該目錄內，且 scripts/pg-test.test.sh 曾檢查已刪的 dispatch-template.md。",
-        "consequence_if_ignored": "腳本單元測試紅燈或遺失行程金鑰防護測試，影響安全防護與測試可信度。",
-        "options_ab_and_recommendation": "選項 A（已採行）：將 shell-text.mjs 與 process-list-1646.test.mjs 移至 scripts/hooks/ 並新增 four-gates-hygiene.test.mjs（整組 1188 項 node 測試 0 失敗），移除 pg-test.test.sh 過期檢查行（並誠實標註本機 macOS bash 3.2 無法收尾該 shell 測試之環境限制）；選項 B：保留整個 skill-flow 資料夾（不採）。"
+        "concrete_case": "整層退役 scripts/hooks/skill-flow/ 時，現役 docs/agents/（含必讀檔 docs/agents/ui.md）與 .claude/agents/ 仍指向已刪除的腳本與 S2-11 掛鉤，可能誤導後續代理以為仍有本機攔截。",
+        "consequence_if_ignored": "代理依文件執行已不存在的指令失敗，或誤信 S2-11 仍存在而降低警覺。",
+        "options_ab_and_recommendation": "選項 A（已採行）：同步更新 12 份現役操作文件移除失效指令與 S2-11 宣稱（歷史錯誤表格除外），重算 docs/agents/ui.md 指紋並將 18 份現役檔納入 four-gates-hygiene.test.mjs 持續監控；選項 B：放任文件過期（不採）。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "獨立審查（claude-opus-5-6）事前驗屍與風險分類審查結論 PASS：三個未知點具體且具處置、引擎公開已正確歸類為不可逆商業風險並具 CEO 核准、三份必讀知識檔指紋一致且未改動 src/ 或 db/；已同步修正 gate2 理由措辭、gate1 測試總數與 pm-handoff-gate.yml 歸類說明。"
+    "premortem_review_summary": "獨立審查（claude-opus-5-6）已完成事前驗屍與風險分類審查，並依後續發現補齊 gates.yml 的 script-tests 自動接線、揭露完整 skill-flow 退役範圍（含進度表／決定查核／評估腳本）及同步更新 docs/agents/ui.md 與現役文件指紋。"
   }
 }

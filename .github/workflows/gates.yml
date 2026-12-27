@@ -15,3 +15,19 @@ jobs:
     uses: champagne5722/four-gates-engine/.github/workflows/four-gates-check.yml@5b9c136f24847f678c7b869939410471dc7a5d0a
     with:
       engine_ref: 5b9c136f24847f678c7b869939410471dc7a5d0a
+
+  script-tests:
+    name: script-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 執行腳本與衛生防護測試
+        run: npm run test:scripts
+        env:
+          CI: "true"

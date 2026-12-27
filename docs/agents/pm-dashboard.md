@@ -43,28 +43,17 @@ Sheets 的「在途」與「已結束」兩個分頁已停用。主控不讀也�
 
 進行中的工作與已結束的工作，記錄在票與地圖。主控判斷哪些工作還沒做完時，讀票的狀態與負責人。
 
-## 更新步驟
+## 更新步驟（已隨 2026-12-27 切換四關流程退役）
 
-更新時點有四個：規格發佈、拆票完成、成果併入 `dev`、主控交接。主控不手改數字。數字由指令從功能清單與 GitHub 的票算出，主控只把指令的輸出寫進試算表。
+原本的試算表自動換算腳本已隨舊本機流程於 2026-12-27 退役；進度追蹤改以 GitHub Issues 頂樓 7 欄接力卡與個人工作流程手冊（`ceo-workflow-playbook`）為準。下列舊步驟保留作歷史參考（不再執行舊腳本）：
 
-功能清單在 `docs/agents/feature-list.json`。它放人工維護的欄位：功能的編號、目標、名稱、階段、備註，與每個功能的規格票號。新增功能或規格時改這個檔，並用 PR 併入。
+功能清單在 `docs/agents/feature-list.json`。它放人工維護的欄位：功能的編號、目標、名稱、階段、備註，與每個功能的規格票號。
 
-1. 執行指令：
-
-   ```bash
-   node scripts/hooks/skill-flow/progress-sheet.mjs
-   ```
-
-   指令輸出一份 payload（`kind` 是 `applyEdits`），含「功能」與「規格」兩個分頁的每一列。要看列的內容與摘要值時，加 `--rows`。「最後更新日」預設是當天，用 `--date YYYY-MM-DD` 指定。
-
+1. （已退役：原由本地試算表腳本計算「功能」與「規格」分頁。）
 2. 用 Claude Docs 連接器的 `read` 取得試算表最近的 `revision`。
 3. 把 payload 的 `base` 改成那個 `revision`。其他欄位不改。
 4. 用連接器的 `update` 送出 payload。一次只送一個 `update`。被拒絕時，重讀取得新的 `revision`，再送一次。
-5. 查 demo 的版本時間。指令輸出儀表板那一行完整的文字：
-
-   ```bash
-   node scripts/hooks/skill-flow/progress-sheet.mjs --demo-line
-   ```
+5. （已退役：原由本地試算表腳本查詢 demo 版本時間行。）
 
 6. demo 換版本時，改儀表板頁面上那一行「示範站停在 … 的版本」。這一行是頁面裡的固定文字，不在 Sheets。先讀出那一行目前的時間，再用 `ArtifactData` 對儀表板的 `files/index.html` 做 `str_replace`，換成步驟 5 輸出的那一行。
 

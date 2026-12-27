@@ -84,9 +84,9 @@ diff 含 `.tsx`、`.css` 或 `.module.css` 時，審查對照 `docs/agents/front
 
 `ai-review` 不是必要檢查，必要檢查與分支保護沒有改。顯示「略過」不代表可以合併：合併閘門另外查審查紀錄。
 
-## 合併前的審查紀錄（S2-10）
+## 合併前的審查紀錄
 
-檢查點閘門在 `gh pr merge`（含 `--auto`）與合併 API 之前，查 PR 目前的內容有沒有獨立審查的紀錄。沒有就擋下，訊息寫出補法。函式在 `scripts/hooks/skill-flow/review-checks.mjs`，說明在 `scripts/hooks/skill-flow/README.md` 的檢查表。
+原本的本機檢查點閘門（S2-10）已於 2026-12-27 切換至新版共用四關引擎（`.github/workflows/gates.yml`）時退役，合併前的獨立審查改由四關第 3 關（`changes/current/gate3-verification-review.json` 的跨模型盲審 `PASS`）把關。下列舊留言格式僅供參考：
 
 審查紀錄二選一，審查的 commit 必須是 PR 目前的 head（留言用 `\r?\n` 切行，CRLF 的留言照樣認得）：
 

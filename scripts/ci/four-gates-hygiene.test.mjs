@@ -1,5 +1,6 @@
-// 四關接入、殘留掃描與交件證據一致性測試（#1701）：
-// 守住必讀知識檔存在、核心目錄受大改動保護、行程金鑰防護鏈路不斷線、無已退役流程執行期殘留，
+// 四關接入、CI 腳本測試接線、現役文件殘留掃描與交件證據一致性測試（#1701）：
+// 守住必讀知識檔存在、核心目錄受大改動保護、行程金鑰防護鏈路不斷線、gates.yml 自動執行 test:scripts、
+// 現役腳本與操作文件無已退役流程殘留（歷史紀錄 docs/agents/error-log.md 表格列除外），
 // 並攔截三類常見送審證據不實（執行中 CI 誤標已驗證、宣稱零殘留但仍有殘留、抽查紀錄借用不在範圍內的他案）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,15 +11,27 @@ import { fileURLToPath } from 'node:url';
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
-const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check/;
+const RETIRED_RE = /scripts\/hooks\/skill-flow|CLAUDE_CODE_REMOTE|pm-gate\.yml|pm-handoff-gate|skills:check|skills:approve|skill-flow-tests|S2-11/;
+// 現役設定、腳本與操作文件清單（docs/agents/error-log.md 下方歷史表格列為明確例外，僅留作歷史追溯）
 const ACTIVE_FILES = [
   'package.json',
   '.claude/settings.json',
+  '.claude/agents/decision-auditor.md',
+  '.claude/skill-approvals.json',
   '.github/workflows/gates.yml',
   'AGENTS.md',
   'scripts/hooks/guard-heavy.mjs',
   'scripts/hooks/guard-process-list.mjs',
   'scripts/hooks/process-list-1646.test.mjs',
+  'docs/agents/ui.md',
+  'docs/agents/implementing.md',
+  'docs/agents/practices.md',
+  'docs/agents/pr-review.md',
+  'docs/agents/pm-dashboard.md',
+  'docs/agents/environment.md',
+  'docs/agents/workflow.md',
+  'docs/agents/third-party-skills.md',
+  'docs/agents/feature-list.json',
 ];
 
 function findRetiredRefs(repoRoot = REPO) {
@@ -56,7 +69,7 @@ function validateGate3Consistency({ gate3, gate1, retiredHits = [] }) {
       .flatMap((line) => [...String(line).matchAll(/#(\d+)/g)].map((m) => `#${m[1]}`));
     const gate3Text = JSON.stringify(gate3);
     for (const issueRef of excludedIssues) {
-      if (gate3Text.includes(`抽查`) && gate3Text.includes(issueRef)) {
+      if (gate3Text.includes('抽查') && gate3Text.includes(issueRef)) {
         problems.push(`ceo_spot_check_status=completed 疑似借用不在範圍內之 ${issueRef}`);
       }
     }
@@ -77,6 +90,12 @@ test('project-gate.json 必讀知識檔與錯誤歷史皆存在，且保護 src/
   }
 });
 
+test('.github/workflows/gates.yml 包含 script-tests 工作執行 npm run test:scripts', () => {
+  const yml = read('.github/workflows/gates.yml');
+  assert.match(yml, /^\s*script-tests:\s*$/m);
+  assert.match(yml, /npm run test:scripts/);
+});
+
 test('行程金鑰防護鏈路完整：settings.json -> guard-heavy.sh -> guard-heavy.mjs -> guard-process-list.mjs 與測試檔皆存在', () => {
   const settings = JSON.parse(read('.claude/settings.json'));
   const preBash = (settings.hooks?.PreToolUse ?? [])
@@ -89,7 +108,7 @@ test('行程金鑰防護鏈路完整：settings.json -> guard-heavy.sh -> guard-
   assert.ok(fs.existsSync(path.join(REPO, 'scripts/hooks/process-list-1646.test.mjs')));
 });
 
-test('現役設定、AGENTS.md 與腳本不含已退役 skill-flow / pm-gate / pm-handoff-gate / 雲端禁令殘留', () => {
+test('現役設定、腳本與操作文件不含已退役流程殘留（error-log 歷史表格為明確例外）', () => {
   assert.deepEqual(findRetiredRefs(), []);
 });
 
@@ -103,7 +122,7 @@ test('validateGate3Consistency 會攔截三類證據不實（執行中標 verifi
   const bad2 = validateGate3Consistency({
     gate3: { empirical_evidence: [{ item: '掃描確認零殘留', status: 'verified', proof_ref: 'grep' }] },
     gate1: {},
-    retiredHits: ['AGENTS.md:72'],
+    retiredHits: ['docs/agents/ui.md:132'],
   });
   assert.equal(bad2.length, 1);
 
