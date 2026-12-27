@@ -61,6 +61,20 @@
       ],
       "decision_quote": "提問：「租約到期日一過，系統就不擋新租約，就算原房客還住著。要開一張議題修這個漏洞嗎？」回答：「Yes」",
       "approved_date": "2026-12-27"
+    },
+    {
+      "risk_categories": [
+        "technical_feasibility"
+      ],
+      "decision_quote": "提問：「核心資料結構這樣改，最後檢查全過後就合併進開發版，要嗎？」回答：「要，核准改資料結構，檢查全過就合併」（出處：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8128000971）",
+      "approved_date": "2026-12-28"
+    },
+    {
+      "risk_categories": [
+        "new_flow_usability"
+      ],
+      "decision_quote": "提問：「沒登記點交的舊租約，也一律擋下嗎？」回答：「一律擋下，補登記才能再簽」（出處：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8128000971）",
+      "approved_date": "2026-12-28"
     }
   ],
   "premortem_unknowns": {
