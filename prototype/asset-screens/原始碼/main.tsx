@@ -6,7 +6,8 @@ import { AssetPage, ListPage } from './asset';
 import { go } from './next-shim';
 import { RentPage, TermsPage } from './rent';
 import { initial, lastDemo, leaseOf, stepOf, type Store } from './store';
-import { PATH, PrototypeBar } from './ui';
+import { Above } from './breadcrumb';
+import { LIST, PATH, PrototypeBar } from './ui';
 
 const read = () => window.location.hash.slice(1) || PATH.asset;
 
@@ -37,9 +38,12 @@ function App() {
       {path === PATH.list && <ListPage store={store} />}
       {/* 重來時換 key：頁籤也回到第一個 */}
       {path === PATH.asset && <AssetPage key={lastDemo(store) ?? ''} {...props} />}
-      {path === PATH.rent && <RentPage {...props} />}
-      {path === PATH.terms && <TermsPage {...props} />}
-      <PrototypeBar store={store} onChange={setStore} />
+      <Above value={LIST}>
+        {path === PATH.rent && <RentPage {...props} />}
+        {path === PATH.terms && <TermsPage {...props} />}
+      </Above>
+      {/* 「2 樓出租」頁自己在主要按鈕的位置放快轉，下面這條就不重複 */}
+      <PrototypeBar showForward={path !== PATH.rent} store={store} onChange={setStore} />
     </>
   );
 }

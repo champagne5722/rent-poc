@@ -6,7 +6,7 @@ import { Button } from '@/components/reui/official/ui/button';
 import type { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
 import { officialSidebar } from '@/lib/design-system/official-sidebar';
 import { NAV_LABEL } from '@/lib/nav/labels';
-import { R, depositOf, fastForward, lastDemo, restart, back, type Lease, type State, type Store } from './store';
+import { R, canRestart, depositOf, fastForward, lastDemo, restart, back, type Lease, type State, type Store } from './store';
 
 export const ASSET = '四層透天';
 export const PATH = { list: '/properties', asset: '/properties/house', rent: '/properties/house/2f', terms: '/properties/house/2f/terms' };
@@ -43,13 +43,15 @@ export function ConfirmAction({ label, title, description, lines = [], confirm, 
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {lines.length > 0 && (
           <ul className="flex flex-col gap-1 text-sm">
             {lines.map((line) => (
-              <li key={line}>{line}</li>
+              <li key={line} className="wrap-anywhere">
+                {line}
+              </li>
             ))}
           </ul>
         )}
@@ -62,9 +64,24 @@ export function ConfirmAction({ label, title, description, lines = [], confirm, 
   );
 }
 
-/** 產品畫面以外的一條：假資料標示、今天是哪天、快轉、重來。虛線上緣與灰底，和產品分開。 */
-export function PrototypeBar({ store, onChange }: { store: Store; onChange: (next: Store) => void }) {
+/** 等對方或等日子的那兩步，產品沒有按鈕。這一塊放在平常主要按鈕的位置，虛線灰底和最下面的原型列相同，看得出不是產品功能。 */
+export function WaitingSkip({ store, onChange }: { store: Store; onChange: (next: Store) => void }) {
   const forward = fastForward(store);
+  if (!forward) return null;
+  return (
+    <aside aria-label="原型快轉" className="flex items-center gap-3 rounded-2xl border border-dashed border-muted-foreground bg-muted py-1.5 pr-1.5 pl-4 text-sm">
+      <span>原型：不用真的等，按這裡往下走</span>
+      <Button variant="outline" onClick={() => onChange(forward.go())}>
+        <FastForwardIcon data-icon="inline-start" />
+        {forward.label}
+      </Button>
+    </aside>
+  );
+}
+
+/** 產品畫面以外的一條：假資料標示、今天是哪天、快轉、重來。虛線上緣與灰底，和產品分開。 */
+export function PrototypeBar({ store, showForward, onChange }: { store: Store; showForward: boolean; onChange: (next: Store) => void }) {
+  const forward = showForward ? fastForward(store) : null;
   const undo = lastDemo(store);
   return (
     <aside aria-label="原型" className="fixed inset-x-0 bottom-0 z-20 flex h-10 items-center gap-4 border-0 border-t border-dashed bg-muted px-4 text-xs text-muted-foreground">
@@ -86,7 +103,7 @@ export function PrototypeBar({ store, onChange }: { store: Store; onChange: (nex
             </Button>
           </>
         )}
-        <Button size="xs" variant="ghost" disabled={store.past.length === 0} onClick={() => onChange(restart(store))}>
+        <Button size="xs" variant="ghost" disabled={!canRestart(store)} onClick={() => onChange(restart(store))}>
           <RotateCcwIcon data-icon="inline-start" />
           重來
         </Button>

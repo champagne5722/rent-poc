@@ -1,16 +1,16 @@
 // 2 樓出租這一件事：進度頁與「填寫租約」表單。
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Undo2Icon } from 'lucide-react';
+import { PencilIcon, Undo2Icon } from 'lucide-react';
 import { PageShell } from '@/components/reui/blocks/sidebar-07/page-shell';
 import DashboardDetailTemplate, { type DetailItem } from '@/components/reui/templates/DashboardDetailTemplate';
 import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/reui/official/ui/dialog';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSeparator, FieldSet } from '@/components/reui/official/ui/field';
-import { Input } from '@/components/reui/official/ui/input';
-import { R, UNIT, amount, back, canStepBack, collect, depositOf, leaseOf, moveIn, saveTerms, send, stepOf, type Step, type Store, type Terms } from './store';
-import { ASSET, PATH, SIDEBAR, ConfirmAction, depositText, leaseStatus, yuan } from './ui';
+import { FieldGroup, FieldLegend, FieldSeparator, FieldSet } from '@/components/reui/official/ui/field';
+import { R, UNIT, amount, back, canStepBack, collect, depositOf, leaseOf, moveIn, receivedOn, saveTerms, send, stepOf, type Step, type Store, type Terms } from './store';
+import { ASSET, PATH, SIDEBAR, ConfirmAction, WaitingSkip, depositText, leaseStatus, yuan } from './ui';
+import { BAD_DATE, DateField, OneField, toDate } from './fields';
 import { go } from './next-shim';
 
 interface PageProps {
@@ -20,26 +20,17 @@ interface PageProps {
 
 const PARENT = { label: ASSET, href: PATH.asset };
 
-function OneField({ id, label, error, hint, ...input }: { id: string; label: string; error?: string; hint?: string } & React.ComponentProps<typeof Input>) {
-  const described = [error ? `${id}-error` : hint && `${id}-hint`].filter(Boolean).join(' ') || undefined;
-  return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input id={id} name={id} aria-invalid={error ? true : undefined} aria-required aria-describedby={described} autoComplete="off" {...input} />
-      {hint && !error && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
-      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
-    </Field>
-  );
-}
-
-const halfTyped = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.validity?.badInput;
-const HALF = '日期沒填完整，或沒有這一天。請把年、月、日都填好。';
-
 function Collect({ store, onChange }: PageProps) {
   const c = leaseOf(store.state);
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(store.state.today);
   const [error, setError] = useState('');
+  const change = (text: string) => {
+    // 離開欄位時內容沒變，錯誤要留著
+    if (text !== date) setError('');
+    setDate(text);
+  };
+  const early = toDate(date) !== '' && toDate(date) < c.signedOn;
   return (
     <Dialog
       open={open}
@@ -65,9 +56,11 @@ function Collect({ store, onChange }: PageProps) {
           onSubmit={(e) => {
             e.preventDefault();
             const today = store.state.today;
-            const why = halfTyped('received') ? HALF : !date ? '還沒填哪一天收到。' : date > today ? `今天是 ${today}，還沒到這一天。請填真的收到錢的日期。` : '';
-            const r = why ? null : collect(store, date);
+            const day = toDate(date);
+            const why = !date.trim() ? '還沒填哪一天收到。' : !day ? BAD_DATE : day > today ? `今天是 ${today}，還沒到這一天。請填真的收到錢的日期。` : '';
+            const r = why ? null : collect(store, day);
             if (!r || r.blocked) {
+              if (day) setDate(day);
               setError(why || r!.blocked);
               document.getElementById('received')?.focus();
               return;
@@ -76,7 +69,7 @@ function Collect({ store, onChange }: PageProps) {
             onChange(r.store);
           }}
         >
-          <OneField id="received" label="哪一天收到" type="date" value={date} error={error} onChange={(e) => { setDate(e.target.value); setError(''); }} />
+          <DateField id="received" label="哪一天收到" value={date} error={error} hint={early ? `這天比簽約日 ${c.signedOn} 早。真的是先收到押金的話，可以直接記下來。` : undefined} onText={change} onDone={change} />
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">
@@ -116,11 +109,11 @@ export function RentPage({ store, onChange }: PageProps) {
   const s = store.state;
   const c = leaseOf(s);
   const step = stepOf(s);
-  const terms = c.from ? [`房客：${c.who}`, `租期：${c.from} 到 ${c.to}`, `每月租金：${yuan(c.rent)}`, `押金：${yuan(c.deposit)}`] : [];
+  const terms = c.from ? [`房客：${c.who}`, `租期：${c.from} 到 ${c.to}`, `每月租金：${yuan(c.rent)}`, `押金：${c.deposit ? yuan(c.deposit) : '不收'}`, `寄到：${store.terms.email}`] : [];
   const lead: Record<Exclude<Step, 'vacant'>, { headline: string; detail: string }> = {
     finding: { headline: '找到房客了嗎？', detail: '談好租金和租期之後，按「填寫租約」。還在找的話，可以先離開，之後再回來。' },
-    draft: { headline: '租約寫好了，請你簽名', detail: `先看過下面的內容。你簽名之後，租約會寄給${c.who}簽。` },
-    signing: { headline: `你簽好了，等${c.who}簽名`, detail: `租約已經寄給${c.who}。對方簽好後，這裡會自動變成下一步。` },
+    draft: { headline: '租約寫好了，請你簽名', detail: `先看過下面的內容，要改就按「修改租約」。你簽名之後，租約會寄到 ${store.terms.email}，請${c.who}簽。` },
+    signing: { headline: `你簽好了，等${c.who}簽名`, detail: `租約已經寄到 ${store.terms.email}。對方簽好後，這裡會自動變成下一步。` },
     deposit: { headline: `租約簽好了，向${c.who}收押金`, detail: `押金 ${yuan(c.deposit)}。收到錢之後，按「記下收到押金」。` },
     waiting: { headline: `等到 ${c.from} 交屋`, detail: '現在不用做什麼。到那天再回來記下入住。' },
     handover: { headline: `可以把 2 樓交給${c.who}了`, detail: '一起看過屋況、交了鑰匙之後，按「記下入住」。' },
@@ -133,9 +126,9 @@ export function RentPage({ store, onChange }: PageProps) {
       </Button>
     ),
     draft: <ConfirmAction label="簽名並寄出" title={`簽名，並把租約寄給${c.who}？`} description="寄出後，內容就不能直接改了。" lines={terms} confirm="簽名並寄出" onConfirm={() => onChange(send(store).store)} />,
-    signing: null,
+    signing: <WaitingSkip store={store} onChange={onChange} />,
     deposit: <Collect store={store} onChange={onChange} />,
-    waiting: null,
+    waiting: <WaitingSkip store={store} onChange={onChange} />,
     handover: (
       <ConfirmAction
         label="記下入住"
@@ -151,18 +144,27 @@ export function RentPage({ store, onChange }: PageProps) {
     done: null,
     vacant: null,
   }[step];
-  // 退回上一步：回到上一個畫面的樣子。寄出去的租約要先說清楚後果
+  // 退回上一步：回到上一個畫面的樣子。會撤銷已完成紀錄的，先說清楚會改變什麼
   const stepBack = () => {
     onChange(back(store));
     if (step === 'finding') go(PATH.asset);
     if (step === 'draft') go(PATH.terms);
   };
-  const backButton = !canStepBack(store) ? null : step === 'signing' ? (
-    <ConfirmAction outline icon={<Undo2Icon data-icon="inline-start" />} label="退回上一步" title={`把寄給${c.who}的租約收回來？`} description={`收回後${c.who}就不能簽這一份。你可以改內容，再寄一次。`} confirm="收回租約" onConfirm={stepBack} />
+  const paid = depositOf(s, c);
+  const undo =
+    step === 'signing'
+      ? { title: `把寄給${c.who}的租約收回來？`, description: `收回後${c.who}就不能簽這一份。你可以改內容，再寄一次。`, confirm: '收回租約' }
+      : step === 'done'
+        ? { title: `取消${c.who}的入住紀錄？`, description: `${c.movedIn} 的入住紀錄和點交紀錄會拿掉，2 樓變回「已簽約，還沒入住」。租約和押金不變。`, confirm: '取消入住紀錄' }
+        : paid
+          ? { title: '取消收到押金的紀錄？', description: `${receivedOn(s, paid)} 收到的 ${yuan(paid.amount)}會從現金帳和單位表拿掉，2 樓變回等你收押金。租約不變。`, confirm: '取消押金紀錄' }
+          : null;
+  const backButton = !canStepBack(store) ? null : undo ? (
+    <ConfirmAction outline icon={<Undo2Icon data-icon="inline-start" />} label="退回上一步" {...undo} onConfirm={stepBack} />
   ) : (
     <Button variant="outline" onClick={stepBack}>
-      <Undo2Icon data-icon="inline-start" />
-      退回上一步
+      {step === 'draft' ? <PencilIcon data-icon="inline-start" /> : <Undo2Icon data-icon="inline-start" />}
+      {step === 'draft' ? '修改租約' : '退回上一步'}
     </Button>
   );
   return (
@@ -172,7 +174,7 @@ export function RentPage({ store, onChange }: PageProps) {
       sidebar={SIDEBAR}
       parent={PARENT}
       actionNode={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {backButton}
           {primary}
         </div>
@@ -184,7 +186,7 @@ export function RentPage({ store, onChange }: PageProps) {
               { label: '房客', value: c.who },
               { label: '租期', value: `${c.from} 到 ${c.to}` },
               { label: '每月租金', value: yuan(c.rent) },
-              { label: '押金', value: yuan(c.deposit) },
+              { label: '押金', value: c.deposit ? yuan(c.deposit) : '不收' },
             ]
           : []
       }
@@ -194,19 +196,25 @@ export function RentPage({ store, onChange }: PageProps) {
 }
 
 type Errors = Partial<Record<keyof Terms, string>>;
-const FIELDS: readonly (keyof Terms)[] = ['who', 'from', 'to', 'rent', 'deposit'];
+const FIELDS: readonly (keyof Terms)[] = ['who', 'email', 'from', 'to', 'rent', 'deposit'];
 const oneYear = (from: string): string => R.addDays(R.addYears(from, 1), -1);
+
+const EMAIL = /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;.]+$/;
 
 function check(store: Store, v: Terms): Errors {
   const e: Errors = {};
   const free = R.useOf(store.state, UNIT).from;
   if (!v.who.trim()) e.who = '還沒填房客姓名。';
-  if (halfTyped('from')) e.from = HALF;
-  else if (!v.from) e.from = '還沒填開始日。';
-  else if (v.from < free) e.from = `2 樓從 ${free} 起才空出來，請選這天或之後的日期。`;
-  if (halfTyped('to')) e.to = HALF;
-  else if (!v.to) e.to = '還沒填結束日。';
-  else if (v.from && v.to < v.from) e.to = `結束日比開始日早。請選 ${v.from} 之後的日期。`;
+  if (!v.email.trim()) e.email = '還沒填房客 Email。租約要寄到這裡。';
+  else if (!EMAIL.test(v.email.trim())) e.email = 'Email 格式不對，要像 name@example.com。';
+  const from = toDate(v.from);
+  const to = toDate(v.to);
+  if (!v.from.trim()) e.from = '還沒填開始日。';
+  else if (!from) e.from = BAD_DATE;
+  else if (from < free) e.from = `2 樓從 ${free} 起才空出來，請選這天或之後的日期。`;
+  if (!v.to.trim()) e.to = '還沒填結束日。';
+  else if (!to) e.to = BAD_DATE;
+  else if (from && to < from) e.to = `結束日比開始日早。請選 ${from} 之後的日期。`;
   const rent = amount(v.rent);
   const deposit = amount(v.deposit);
   if (!v.rent.trim()) e.rent = '還沒填每月租金。';
@@ -226,8 +234,8 @@ export function TermsPage({ store, onChange }: PageProps) {
   const [failure, setFailure] = useState('');
   const [filledYear, setFilledYear] = useState(false);
 
-  const change = (name: keyof Terms) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const next = { ...v, [name]: e.target.value };
+  const type = (name: keyof Terms, text: string) => {
+    const next = { ...v, [name]: text };
     setV(next);
     setFailure('');
     if (name === 'to') setFilledYear(false);
@@ -235,13 +243,15 @@ export function TermsPage({ store, onChange }: PageProps) {
     const now = check(store, next);
     setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => now[k as keyof Terms])));
   };
-  const blur = (name: keyof Terms) => () => {
-    let next = v;
-    if (name === 'from' && v.from && !check(store, v).from && (!v.to || filledYear)) {
-      next = { ...v, to: oneYear(v.from) };
-      setV(next);
+  /** 離開欄位，或在月曆選好一天。 */
+  const done = (name: keyof Terms, text: string) => {
+    let next = { ...v, [name]: text };
+    if (name === 'to' && text !== v.to) setFilledYear(false);
+    if (name === 'from' && text && !check(store, next).from && (!v.to || filledYear)) {
+      next = { ...next, to: oneYear(text) };
       setFilledYear(true);
     }
+    setV(next);
     const now = check(store, next);
     setErrors((prev) => Object.fromEntries([...new Set([...Object.keys(prev), name])].map((k) => [k, now[k as keyof Terms]]).filter(([, m]) => m)));
   };
@@ -254,7 +264,7 @@ export function TermsPage({ store, onChange }: PageProps) {
       document.getElementById(first)?.focus();
       return;
     }
-    const r = saveTerms(store, v);
+    const r = saveTerms(store, { ...v, email: v.email.trim(), from: toDate(v.from), to: toDate(v.to) });
     if (r.blocked) {
       setFailure(r.blocked);
       return;
@@ -262,10 +272,12 @@ export function TermsPage({ store, onChange }: PageProps) {
     onChange(r.store);
     go(PATH.rent);
   };
-  const field = (name: keyof Terms) => ({ id: name, value: v[name], error: errors[name], onChange: change(name), onBlur: blur(name) });
+  const field = (name: keyof Terms) => ({ id: name, value: v[name], error: errors[name], onChange: (e: React.ChangeEvent<HTMLInputElement>) => type(name, e.target.value), onBlur: () => done(name, v[name]) });
+  const day = (name: 'from' | 'to') => ({ id: name, value: v[name], error: errors[name], onText: (text: string) => type(name, text), onDone: (text: string) => done(name, text) });
 
+  // 麵包屑至多三層：這頁放「不動產 › 四層透天」，回「2 樓出租」用「先離開」
   return (
-    <PageShell sidebar={SIDEBAR} parent={{ label: '2 樓出租', href: PATH.rent }} title="填寫租約" template="form">
+    <PageShell sidebar={SIDEBAR} parent={PARENT} title="填寫租約" template="form">
       <div className="@container/main flex w-full max-w-3xl flex-1 flex-col gap-6">
         <div data-slot="page-heading" className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">填寫租約</h1>
@@ -276,13 +288,14 @@ export function TermsPage({ store, onChange }: PageProps) {
             <FieldSet>
               <FieldLegend>房客</FieldLegend>
               <OneField {...field('who')} label="房客姓名" placeholder="例如：周小姐" />
+              <OneField {...field('email')} label="房客 Email" type="email" placeholder="例如：name@example.com" hint="租約會寄到這裡，請房客簽名。" />
             </FieldSet>
             <FieldSeparator />
             <FieldSet>
               <FieldLegend>租期</FieldLegend>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <OneField {...field('from')} label="開始日" type="date" />
-                <OneField {...field('to')} label="結束日" type="date" hint={filledYear ? '先幫你填滿一年，可以改。' : undefined} />
+                <DateField {...day('from')} label="開始日" />
+                <DateField {...day('to')} label="結束日" hint={filledYear ? '先幫你填滿一年，可以改。' : undefined} />
               </div>
             </FieldSet>
             <FieldSeparator />

@@ -11,17 +11,21 @@ const LEASE = 'N2';
 
 export interface Terms {
   who: string;
+  /** 租約寄到哪裡。規則沒有這一項，只記在表單內容裡。 */
+  email: string;
   from: string;
   to: string;
   rent: string;
   deposit: string;
 }
-export const NO_TERMS: Terms = { who: '', from: '', to: '', rent: '', deposit: '' };
+export const NO_TERMS: Terms = { who: '', email: '', from: '', to: '', rent: '', deposit: '' };
 
 /** 做過的每一步。demo 是「快轉」：對方或時間做的事，不是屋主做的。 */
 interface Past {
   state: State;
   demo?: string;
+  /** 只有「重來」會清掉表單，所以只有它要記住清掉之前的內容。 */
+  terms?: Terms;
 }
 export interface Store {
   state: State;
@@ -47,6 +51,10 @@ export function initial(): Store {
 
 export const leaseOf = (s: State): Lease | undefined => s.cases.find((c: Lease) => c.id === LEASE);
 export const depositOf = (s: State, c: Lease) => R.deposits(s).find((d: any) => d.caseId === c.id);
+/** 還在手上的押金。單位表與現金帳都用這一份，兩邊才不會不同。 */
+export const heldDeposits = (s: State) => R.deposits(s).filter((d: any) => d.held);
+/** 哪一天收到這筆押金。 */
+export const receivedOn = (s: State, d: any): string => s.entries.find((e: any) => e.dep === d.id && !e.move).date;
 
 export type Step = 'vacant' | 'finding' | 'draft' | 'signing' | 'deposit' | 'waiting' | 'handover' | 'done';
 /** 2 樓走到哪一步。由規則的紀錄算出，不另外存。 */
@@ -94,7 +102,7 @@ export function fastForward(store: Store): { label: string; go: () => Store } | 
   switch (stepOf(s)) {
     case 'signing': {
       const twoDays = R.addDays(s.today, 2);
-      return { label: `快轉到${c.who}簽好名`, go: () => run(store, [{ type: 'advance', to: twoDays }, { type: 'signed', id: LEASE }], '倒回簽好之前').store };
+      return { label: '快轉到對方簽好名', go: () => run(store, [{ type: 'advance', to: twoDays }, { type: 'signed', id: LEASE }], '倒回簽好之前').store };
     }
     case 'waiting':
       return { label: `快轉到 ${c.from}`, go: () => run(store, [{ type: 'advance', to: c.from }], '倒回快轉之前').store };
@@ -106,5 +114,9 @@ export function fastForward(store: Store): { label: string; go: () => Store } | 
 export const lastDemo = (store: Store) => store.past.at(-1)?.demo;
 /** 上一步是屋主自己做的，才能從產品畫面退回。 */
 export const canStepBack = (store: Store) => store.past.length > 0 && !lastDemo(store);
-export const back = (store: Store): Store => ({ ...store, state: store.past.at(-1)!.state, past: store.past.slice(0, -1) });
-export const restart = (store: Store): Store => ({ ...step(store, initial().state, '取消重來') });
+export const back = (store: Store): Store => {
+  const last = store.past.at(-1)!;
+  return { state: last.state, past: store.past.slice(0, -1), terms: last.terms ?? store.terms };
+};
+export const canRestart = (store: Store) => store.past.length > 0 || Object.values(store.terms).some(Boolean);
+export const restart = (store: Store): Store => ({ ...initial(), past: [...store.past, { state: store.state, demo: '取消重來', terms: store.terms }] });

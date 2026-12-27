@@ -1,14 +1,15 @@
 // 側欄：結構與類別照 src/components/reui/blocks/sidebar-07 的 app-sidebar、team-switcher、nav-projects、nav-user。
+// 「資產總覽」的圖示和舊側欄（AdminSidebar）相同；官方外框的共用選單（shell-data.ts 的 MENU_ICON_NAMES）沒有登記它。
 // 差別只有一個：這次不走的項目用官方選單按鈕的 disabled（變淡），滑過時游標是禁止、提示寫「這次不能按」。
 import type { ComponentProps, ReactNode } from 'react';
 import { Avatar, AvatarFallback } from '@/components/reui/official/ui/avatar';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail } from '@/components/reui/official/ui/sidebar';
-import { BellIcon, BriefcaseBusinessIcon, ChevronRightIcon, GalleryVerticalEndIcon, HouseIcon, InboxIcon, ListTodoIcon, MessagesSquareIcon, Settings2Icon } from 'lucide-react';
+import { BellIcon, BriefcaseBusinessIcon, ChevronRightIcon, GalleryVerticalEndIcon, HouseIcon, InboxIcon, LayoutGridIcon, ListTodoIcon, MessagesSquareIcon, Settings2Icon } from 'lucide-react';
 import type { AppSidebarData as RealSidebarData } from '@/components/reui/blocks/sidebar-07/app-sidebar';
 
 export type AppSidebarData = RealSidebarData;
 
-const ICONS: Record<string, ReactNode> = { workbench: <ListTodoIcon />, properties: <HouseIcon />, inquiries: <MessagesSquareIcon />, cases: <BriefcaseBusinessIcon />, requests: <InboxIcon />, notifications: <BellIcon /> };
+const ICONS: Record<string, ReactNode> = { workbench: <ListTodoIcon />, 'owner-overview': <LayoutGridIcon />, properties: <HouseIcon />, inquiries: <MessagesSquareIcon />, cases: <BriefcaseBusinessIcon />, requests: <InboxIcon />, notifications: <BellIcon /> };
 
 function Off({ children }: { children: ReactNode }) {
   return (

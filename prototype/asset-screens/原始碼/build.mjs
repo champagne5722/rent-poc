@@ -35,6 +35,8 @@ const result = await build({
         if (source === 'virtual:rules') return '\0rules';
         // 側欄換成這一份：選單取自真實的 adminMenuFor，這次不能按的項目用官方元件的停用樣子
         if (source === './app-sidebar' && importer?.endsWith('page-shell.tsx')) return resolve(here, 'sidebar.tsx');
+        // 麵包屑多一層上層，理由在 breadcrumb.tsx
+        if (source.endsWith('/reui/official/ui/breadcrumb') && importer?.endsWith('page-shell.tsx')) return resolve(here, 'breadcrumb.tsx');
       },
       load(id) {
         if (id === '\0rules') return `${script('rules')}\n${script('scenarios')}\nexport { AssetRules, Demo };`;

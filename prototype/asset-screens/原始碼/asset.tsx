@@ -1,5 +1,5 @@
 // 資產列表與資產頁。
-import { useRef, useState } from 'react';
+import { cn } from 'cn';
 import Link from 'next/link';
 import DashboardDetailTemplate from '@/components/reui/templates/DashboardDetailTemplate';
 import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
@@ -8,12 +8,17 @@ import { Button } from '@/components/reui/official/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/reui/official/ui/dialog';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/reui/official/ui/item';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
-import { R, UNIT, leaseOf, startFinding, stepOf, type Lease, type State, type Store } from './store';
+import { R, UNIT, heldDeposits, leaseOf, receivedOn, startFinding, stepOf, type Lease, type State, type Store } from './store';
 import { ASSET, LIST, PATH, SIDEBAR, depositText, leaseStatus, yuan } from './ui';
 import { go } from './next-shim';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/** 日期與金額不折行。 */
+const ONE_LINE = ['到哪天', '收到日期', '押金', '金額'];
+
 type Status = React.ComponentProps<typeof StatusTag>['status'];
+
+const keeper = (d: any) => (d.at === 'agent' ? '代管公司' : '你');
 
 function unitRow(s: State, u: { id: string; name: string }) {
   const use = R.useOf(s, u.id);
@@ -31,11 +36,16 @@ function unitRow(s: State, u: { id: string; name: string }) {
     tags.push({ label: '沒有人用', tone: 'warning' });
   }
   if (going && !going.movedIn) tags.push(leaseStatus(s, going));
-  return { id: u.id, name: u.name, who, to: use.to ?? '', deposit: depositText(s, inside), tags, href: going ? PATH.rent : undefined };
+  // 押金看錢在不在手上，不看房客入住了沒：收到那天起就和現金帳相同
+  const held = heldDeposits(s).filter((d: any) => d.units.includes(u.id));
+  const lease = inside ?? going;
+  const waived = lease?.signedOn && lease.deposit === 0;
+  return { id: u.id, name: u.name, who, to: use.to ?? '', deposit: held.length ? held.map((d: any) => yuan(d.amount)).join('、') : waived ? '不收' : '', keeper: held.map(keeper).join('、'), tags };
 }
 
+/** 連結蓋滿整列，整列都能按。 */
 const NextLink = ({ href, children }: { href: string; children: string }) => (
-  <Link href={href} className="font-medium underline underline-offset-4">
+  <Link href={href} className="font-medium underline underline-offset-4 after:absolute after:inset-0">
     {children}
   </Link>
 );
@@ -47,22 +57,25 @@ const Tags = ({ tags }: { tags: readonly Status[] }) => (
   </div>
 );
 
-function Grid({ head, rows }: { head: readonly string[]; rows: readonly { id: string; cells: readonly React.ReactNode[] }[] }) {
+/** money 是金額欄的名稱，靠右對齊。能按的列（link）滑過才變色。 */
+function Grid({ head, rows, money }: { head: readonly string[]; rows: readonly { id: string; link?: boolean; cells: readonly React.ReactNode[] }[]; money?: string }) {
   return (
     <Table>
       <TableHeader>
-        <TableRow>
+        <TableRow className="hover:bg-transparent">
           {head.map((h) => (
-            <TableHead key={h}>{h}</TableHead>
+            <TableHead key={h} className={cn(h === money && 'text-right')}>
+              {h}
+            </TableHead>
           ))}
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={r.id}>
+          <TableRow key={r.id} className={r.link ? 'relative' : 'hover:bg-transparent'}>
             {r.cells.map((c, i) => (
-              <TableCell key={head[i]} className="whitespace-normal tabular-nums">
-                {c || '—'}
+              <TableCell key={head[i]} className={cn('tabular-nums', !ONE_LINE.includes(head[i]) && 'wrap-anywhere whitespace-normal', head[i] === money && 'text-right')}>
+                {c}
               </TableCell>
             ))}
           </TableRow>
@@ -74,7 +87,7 @@ function Grid({ head, rows }: { head: readonly string[]; rows: readonly { id: st
 
 function Units({ s }: { s: State }) {
   const rows = s.units.map((u: any) => unitRow(s, u));
-  return <Grid head={['單位', '狀況', '誰在用', '到哪天', '押金']} rows={rows.map((r: any) => ({ id: r.id, cells: [r.href ? <NextLink href={r.href}>{r.name}</NextLink> : <span className="font-medium">{r.name}</span>, <Tags key="t" tags={r.tags} />, r.who, r.to, r.deposit] }))} />;
+  return <Grid head={['單位', '狀況', '誰在用', '到哪天', '押金', '押金誰保管']} money="押金" rows={rows.map((r: any) => ({ id: r.id, cells: [<span key="n" className="font-medium">{r.name}</span>, <Tags key="t" tags={r.tags} />, r.who, r.to, r.deposit, r.keeper] }))} />;
 }
 
 function Matters({ s }: { s: State }) {
@@ -86,7 +99,7 @@ function Matters({ s }: { s: State }) {
       rows={cases.map((c: Lease) => {
         const name = R.caseName(s, c);
         const p = R.progress(s, c);
-        return { id: c.id, cells: [c === mine ? <NextLink href={PATH.rent}>{name}</NextLink> : <span className="font-medium">{name}</span>, <Tags key="t" tags={[c.type === 'lease' ? leaseStatus(s, c) : { label: p.status, tone: p.tone }]} />, c.who || '還在找', c.from ? `${c.from} 到 ${c.to}` : ''] };
+        return { id: c.id, link: c === mine, cells: [c === mine ? <NextLink href={PATH.rent}>{name}</NextLink> : <span className="font-medium">{name}</span>, <Tags key="t" tags={[c.type === 'lease' ? leaseStatus(s, c) : { label: p.status, tone: p.tone }]} />, c.who || '還在找', c.from ? `${c.from} 到 ${c.to}` : ''] };
       })}
     />
   );
@@ -94,8 +107,7 @@ function Matters({ s }: { s: State }) {
 
 function Money({ s }: { s: State }) {
   const l = R.ledger(s);
-  const deposits = R.deposits(s).filter((d: any) => d.held);
-  const entry = (d: any) => s.entries.find((e: any) => e.dep === d.id && !e.move);
+  const deposits = heldDeposits(s);
   const others = l.rows.filter((e: any) => e.cat !== '押金').map((e: any) => e.date).sort();
   return (
     <div className="flex flex-col gap-8">
@@ -106,8 +118,9 @@ function Money({ s }: { s: State }) {
         </div>
         <Grid
           head={['單位', '房客', '收到日期', '金額', '誰保管']}
+          money="金額"
           rows={deposits
-            .map((d: any) => ({ id: d.id, date: entry(d).date, cells: [<span key="u" className="font-medium">{R.unitsLabel(s, d.units)}</span>, s.cases.find((c: Lease) => c.id === d.caseId).who, entry(d).date, yuan(d.amount), d.at === 'agent' ? '代管公司' : '你'] }))
+            .map((d: any) => ({ id: d.id, date: receivedOn(s, d), cells: [<span key="u" className="font-medium">{R.unitsLabel(s, d.units)}</span>, s.cases.find((c: Lease) => c.id === d.caseId).who, receivedOn(s, d), yuan(d.amount), keeper(d)] }))
             .sort((a: any, b: any) => (a.date < b.date ? 1 : -1))}
         />
       </section>
@@ -137,21 +150,13 @@ function Docs({ s }: { s: State }) {
 
 const CHOICES = [
   { key: 'lease', title: '出租', note: '找房客、簽租約、收押金', off: false },
-  { key: 'self', title: '自己住', note: '這次不能選', off: true },
-  { key: 'lend', title: '借給別人', note: '這次不能選', off: true },
+  { key: 'self', title: '自己住', note: '這份原型還沒做', off: true },
+  { key: 'lend', title: '借給別人', note: '這份原型還沒做', off: true },
 ];
 
 function Arrange({ store, onChange }: { store: Store; onChange: (next: Store) => void }) {
-  const [picked, setPicked] = useState('');
-  const [missing, setMissing] = useState(false);
-  const first = useRef<HTMLInputElement>(null);
   return (
-    <Dialog
-      onOpenChange={() => {
-        setPicked('');
-        setMissing(false);
-      }}
-    >
+    <Dialog>
       <DialogTrigger asChild>
         <Button>安排 2 樓</Button>
       </DialogTrigger>
@@ -165,30 +170,20 @@ function Arrange({ store, onChange }: { store: Store; onChange: (next: Store) =>
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!picked) {
-              setMissing(true);
-              first.current?.focus();
-              return;
-            }
             onChange(startFinding(store).store);
             go(PATH.rent);
           }}
         >
-          <ItemGroup role="radiogroup" aria-label="2 樓接下來要做什麼" aria-describedby={missing ? 'arrange-error' : undefined}>
+          <ItemGroup role="radiogroup" aria-label="2 樓接下來要做什麼">
             {CHOICES.map((c) => (
               <Item key={c.key} asChild size="sm" variant="outline" className={c.off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer has-checked:border-primary has-checked:bg-muted/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/30'}>
                 <label>
                   <input
-                    ref={c.off ? undefined : first}
                     type="radio"
                     name="arrange"
                     value={c.key}
                     disabled={c.off}
-                    checked={picked === c.key}
-                    onChange={() => {
-                      setPicked(c.key);
-                      setMissing(false);
-                    }}
+                    defaultChecked={!c.off}
                     className="size-4 accent-primary outline-none"
                   />
                   <ItemContent>
@@ -199,11 +194,6 @@ function Arrange({ store, onChange }: { store: Store; onChange: (next: Store) =>
               </Item>
             ))}
           </ItemGroup>
-          {missing && (
-            <p id="arrange-error" role="alert" className="text-sm text-destructive">
-              還沒選。要租出去，請點「出租」。
-            </p>
-          )}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">
