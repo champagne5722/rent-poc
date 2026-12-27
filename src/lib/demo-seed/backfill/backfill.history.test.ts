@@ -218,8 +218,7 @@ describe('示範案件：建置日之後的另一天補資料', () => {
     expect(first.failed).toBe(0);
     expect(first.skipped).toEqual({
       '仲介成交的租約（委託租賃已結束，經紀業者不能再補說明書）': 1,
-      // L-06c 的委託已終止，由屋主接手（#1594）：業者的組織補不到
-      '示範案件（示範站上找不到，或已由屋主接手）': 1,
+      // L-06c 的委託已終止，由屋主接手（#1594），不列
       '入住點交（案件已過生效中）': 5,
       '入住點交（租約還沒生效）': 1,
       '入帳確認（案件已結案）': 3,
@@ -569,8 +568,7 @@ describe('停在說明書與租約送簽之間，委託管理被終止；暫存�
   it('委託管理已終止：案件由屋主接手，補資料不碰它，業者讀不到，也沒有改送沙盒', async () => {
     expect(resent).toEqual([]);
     for (const r of [report, second]) {
-      // L-05c 與 L-06c
-      expect(r.skipped['示範案件（示範站上找不到，或已由屋主接手）']).toBe(2);
+      expect(r.skipped['示範案件（示範站上找不到，或已由屋主接手）']).toBe(1);
       expect(r.rerouted.contract).toBe(0);
     }
   });

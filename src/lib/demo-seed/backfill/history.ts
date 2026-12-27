@@ -261,6 +261,8 @@ export async function backfillHistory(runCtx: SeedCtx): Promise<HistoryResult> {
 
   for (const rec of startedRentRecs(allCases(ctx))) {
     const caseId = ctx.cases.get(rec.code);
+    // 示範資料裡本來就由屋主接手的案件（L-06c），接手之後的步驟是屋主做的，沒有要替業者補的
+    if (!caseId && rec.kind === 'lease' && rec.handledBy) continue;
     if (!caseId) tally.skip('示範案件', NOT_FOUND);
     else if ((await backfillRentCase(ctx, tally, rec, caseId)).unfinished) unfinishedCaseIds.add(caseId);
   }

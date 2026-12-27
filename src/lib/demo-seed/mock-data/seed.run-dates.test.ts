@@ -59,8 +59,10 @@ describe.each([
 
   const rents = () => (ctx.data.cases as readonly CaseRec[]).filter((c): c is Rent => (c.kind === 'lease' || c.kind === 'sublease') && ['active', 'move_out', 'settling', 'closed'].includes(c.state));
   const query = async <T extends Record<string, unknown>>(rec: CaseRec, sql: string): Promise<T[]> => {
-    const org = ctx.orgs.get(rec.host)!;
-    return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => (await tx.query<T>(sql, [ctx.cases.get(rec.code as CaseCode)!])).rows);
+    // 委託結束後由屋主接手的案件，業者讀不到（#1594）
+    const org = ctx.orgs.get((rec.kind === 'lease' && rec.handledBy) || rec.host)!;
+    const caseId = ctx.cases.get(rec.code as CaseCode)!;
+    return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId, record: { kind: 'case', id: caseId } }, async (tx) => (await tx.query<T>(sql, [caseId])).rows);
   };
 
   it('到期未付的期別只有 L-05e 的一期，是它最後一個已到期的期別；還沒到期的期別都沒有入帳', async () => {
