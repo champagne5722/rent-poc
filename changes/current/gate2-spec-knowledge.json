@@ -1,32 +1,37 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "spec_summary": "AGENTS.md「雲端實作」一條的本機例外改成只剩「非用本機專屬工具不可」；使用者當次指定照指定，不算常設例外。9 支舊測試逐支查證後全部保留，沒有刪任何檔案。docs/agents/project-instructions.md 的「環境」一節改成一律上雲端，常設例外與 AGENTS.md 相同。",
+  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
+  "spec_summary": "同一個簽署標的已有送簽在處理中而擋下時，簽署模組丟 SendInProgressRefusal，狀態碼與訊息不變。explainConsentFailure 多收這次的錯誤：先看案件已放棄、契約書已換掉或附件二已離開草稿，都不是而錯誤是 SendInProgressRefusal 時，說明附件二已經有人送出。單獨重送與和契約書一起送簽兩個入口都用它。",
   "out_of_scope": [
-    "src/",
-    "db/",
-    "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-    "docs/agents/project-instructions.md「環境」一節以外的規則"
+    "說明文字",
+    "送簽的鎖與資料庫",
+    "畫面",
+    "DESIGN.md、docs/agents/ui.md、GLOSSARY.md 只引用"
   ],
   "system_impact_table": [
     {
-      "module": "AGENTS.md",
+      "module": "src/lib/signing-module/subscriber.ts、module.ts",
       "status": "modify",
-      "conflict_notes": "只改「雲端實作」一條的例外說法。"
+      "conflict_notes": "新增錯誤的類別並在原處丟出。它是 SigningRefusal 的子類別，狀態碼與訊息不變，其他呼叫端不受影響。"
     },
     {
-      "module": "scripts/、.claude/settings.json、.github/workflows/",
+      "module": "src/lib/case-documents/sublease-consent.ts",
+      "status": "modify",
+      "conflict_notes": "explainConsentFailure 多一個參數。"
+    },
+    {
+      "module": "src/lib/contracts/send.ts、src/app/api/cases/[id]/documents/sublease-consent/send/route.ts",
+      "status": "modify",
+      "conflict_notes": "把錯誤傳進去。回應的格式不變。"
+    },
+    {
+      "module": "src/lib/case-documents/consent-sending.pg.test.ts",
+      "status": "modify",
+      "conflict_notes": "新增 12 項並行測試。"
+    },
+    {
+      "module": "db/、畫面",
       "status": "unaffected",
-      "conflict_notes": "沒有刪檔、沒有改接線。"
-    },
-    {
-      "module": "docs/agents/project-instructions.md",
-      "status": "modify",
-      "conflict_notes": "只改「環境」一節，和 AGENTS.md 的雲端實作對齊；合併後要重貼專案指示。"
-    },
-    {
-      "module": "changes/",
-      "status": "modify",
-      "conflict_notes": "四關交件；前案 PE-RENT-004～008 結轉到 error-history.json。已併入含 PR #1706 的 dev，衝突已解。"
+      "conflict_notes": "沒有改。"
     }
   ],
   "knowledge_citations": [
@@ -41,7 +46,7 @@
       "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
     },
     {
-      "rule_id": "GLOSSARY-SSOT-01",
+      "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
       "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
     }
@@ -52,5 +57,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程。"
+  "skip_reason": "沒有新增模組或流程：修正既有說明的判斷，依據是已定案的 #1673。",
+  "external_benchmark": null
 }
