@@ -1,86 +1,61 @@
 {
-  "change_id": "RENT-1705-LEASE-HOLDOVER",
+  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
   "author_model": "claude-opus-5-6",
-  "reviewer_model": "Google Gemini",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
       "item": "重現漏洞的測試在修正前失敗",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18，dev 的 1b91f6d 加上第一版的 holdover-lease.pg.test.ts：22 項失敗、14 項通過（共 36 項）。失敗訊息是「送簽前檢查: expected null to be '這個物件的整戶，原租約已到期或終止…'」，表示舊程式沒有擋"
+      "proof_ref": "真實 PostgreSQL 18，commit f85469e（dev 的 aa05e30 加上測試）：holdover-lease.pg.test.ts 27 項失敗、63 項通過（共 90 項）。失敗訊息是「送簽前檢查: expected null to be '這個物件的整戶，原租約已到期或終止…'」，表示舊規則沒有擋"
     },
     {
-      "item": "盲審必改 1、2 的新測試在修正前失敗",
+      "item": "修正後同一份測試與相關的資料庫測試通過",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18，commit 10501f5 的 migration 加上新的測試：6 項失敗、40 項通過（共 46 項）。失敗的是別的組織填原承租人的 Email、別的組織先簽好之後的案件、續約中間有空檔，租賃與轉租各 3 項"
+      "proof_ref": "真實 PostgreSQL 18：holdover-lease、overlapping-send、rls-catalog、rls-penetration 共 4 個檔、650 項通過，0 項失敗"
     },
     {
-      "item": "修正後相關測試通過",
+      "item": "正式路由",
       "status": "verified",
-      "proof_ref": "PostgreSQL 18 與 PGlite：holdover-lease、overlapping-send、case-term-overlap、send-check、case-renewal-send-check、rls-catalog 共 8 個檔、280 項通過，0 項失敗"
+      "proof_ref": "PGlite：master-lease-practice-flow 的 #1710 兩項、case-term-overlap.route 全部、case-terms 42 項通過"
     },
     {
       "item": "npm run verify",
-      "status": "verified",
-      "proof_ref": "雲端沙盒、Node 26、commit cb09016（程式與 a372eca 相同），結束碼 0。型別檢查通過；vitest 316 檔通過、21 檔略過，7522 項通過、969 項略過；node 測試 1193 項，1188 項通過、0 項失敗；改到的 7 個檔 lint 通過。原始輸出：RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes"
-    },
-    {
-      "item": "完整 ci-deploy 通過，不部署",
-      "status": "verified",
-      "proof_ref": "手動執行 ci-deploy，commit a372eca（之後的 commit 只改 changes/current/）：static、12 片 test、image、slop、usability 與 check 都是 success，deploy 略過。https://github.com/champagne5722/rent-poc/actions/runs/52148888271"
-    },
-    {
-      "item": "demo 資料庫裡已到期而沒有點交紀錄的租約件數",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端環境連不到 demo 資料庫。migration 0541 部署時會在紀錄印出件數"
+      "proof_ref": "執行中（1921d66）。第一次執行（80e08cc）的型別檢查失敗，已在 1921d66 修正；1921d66 的型別檢查已通過，測試還沒跑完"
     },
     {
-      "item": "真實資料規模下 0541 的執行時間、跨連線並行、跨過台北午夜的那一刻",
+      "item": "完整 ci-deploy，不部署",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有實測。複審也列為沒驗到的事"
+      "proof_ref": "執行中（1921d66），還沒有結果。https://github.com/champagne5722/rent-poc/actions/runs/52169113264"
+    },
+    {
+      "item": "demo 資料庫裡到期未點交的包租與租賃件數",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "雲端環境連不到 demo 資料庫。migration 0550 部署時會在紀錄印出件數"
+    },
+    {
+      "item": "真實跨連線並行送簽、跨過台北午夜的那一刻、真實資料規模下的查詢時間",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有實測。鎖的順序與日界線的寫法沿用 0542，沒有改"
     }
   ],
-  "senior_pm_perspective": "對出租人：原房客還沒搬走時，系統在送簽前就說明原因與兩條出路，不會簽出一份交不了屋的租約。代價是房客早已搬走、但沒有做點交的舊租約，也要先補走一條出路。提前簽下一份、同一位承租人的續約與已簽完的案件不受影響。",
+  "senior_pm_perspective": "對屋主：房子還沒收回來時，系統在送簽前就說明原因與出路，不會同時欠兩邊一間房子。代價是到期未登記點交的舊包租也要先處理；其中底下還有轉租、而業者不配合的，屋主現在沒有自己能走的路，要等 #1604。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
-    "drift_findings": [
-      {
-        "type": "extra",
-        "description": "必改 1：同一位承租人的例外跨組織放行，能試出原承租人的 Email",
-        "resolution_status": "resolved",
-        "resolution_note": "例外只在同一個主辦組織內成立，別的組織一律擋。commit a372eca，有真實 PostgreSQL 測試。複審通過"
-      },
-      {
-        "type": "missing",
-        "description": "必改 2：續約中間有空檔時，空檔期不擋第三人",
-        "resolution_status": "resolved",
-        "resolution_note": "前一件佔到續約起日的前一天。commit a372eca，有真實 PostgreSQL 測試。複審通過"
-      },
-      {
-        "type": "mismatch",
-        "description": "必改 3：verify 沒有通過的證據，第 1 關的風險低估",
-        "resolution_status": "resolved",
-        "resolution_note": "第 1 關已如實改寫，複審核對過。npm run verify 在複審之後跑完並通過，結果見 empirical_evidence"
-      },
-      {
-        "type": "mismatch",
-        "description": "必改 4：換 Email 的說明會誤導，屋主自租續約同時出現兩個矛盾的原因，舊租約件數未知",
-        "resolution_status": "resolved",
-        "resolution_note": "說明與矛盾的原因已修正，件數未知已照實寫明，複審通過。件數由部署紀錄印出"
-      }
-    ],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "複審 commit fa949a83 的原文節錄，全文在 https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8127254548 。第一次審 10501f5 是 FAIL：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8126717925\n\n- **整體結論**：**PASS**（第一段事前驗屍修正版通過、第二段程式碼／SQL／權限／測試審查通過；無新增阻斷性缺陷。`npm run verify` 尚未完成，不計為已通過，合併前仍須補齊結果並完成 CEO 核准項。）\n\n**無新增必改項目**（上一輪 4 項必改之程式碼、SQL、測試與風險描述均已修正到位）。\n\n## 六、沒驗到的事\n\n1. **未完成 `npm run verify`**：PR 說明仍在執行，本審查亦未重跑全套 `verify`，不得視為已通過。\n2. **未在審查環境實跑真實 PostgreSQL 測試（`.pg.test.ts`）與完整 E2E**：因未啟動 Docker daemon 且未設 `TEST_DATABASE_URL`，改以核對 CI run `52148888271` 產物確認 `a372ecac` 已實跑通過。\n3. **未連線至示範站或正式資料庫**：未實測 `0541` 在真實資料規模下的耗時，也未知實際受影響之無點交舊租約件數。\n4. **未測真實跨連線併發與台北午夜 00:00 跨日當下**：僅靜態確認鎖順序未變及日界線使用 `control.clock_now() AT TIME ZONE 'Asia/Taipei'`。\n5. **未讀取 `changes/current/gate3-verification-review.json` 內文**（僅核對 `git diff --stat a372ecac..fa949a83` 確認 `fa949a83` 只改兩個交件檔）。\n6. **未驗證 PR 轉 Ready 後的完整 PR CI 與 `gates / four-gates` 通過狀態**（目前 PR 仍為 Draft）。"
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "先有一個測試重現漏洞，修好後通過",
-      "delivered_evidence": "holdover-lease.pg.test.ts：修正前 22 項失敗，修正後全部通過",
+      "ceo_requirement": "先有測試重現漏洞，修好後通過",
+      "delivered_evidence": "holdover-lease.pg.test.ts：修正前 27 項失敗，修正後全部通過",
       "status": "pass"
     },
     {
       "ceo_requirement": "「要的結果」與「不得改變」每一條各有測試，資料庫規則用真實 PostgreSQL 測",
-      "delivered_evidence": "對照表在 PR #1706 內文；測試在 holdover-lease-suite.ts 與 case-term-overlap.route.test.ts",
+      "delivered_evidence": "對照表在 PR 內文；測試在 holdover-lease-suite.ts 與路由測試",
       "status": "pass"
     },
     {
@@ -89,25 +64,25 @@
       "status": "pass"
     },
     {
-      "ceo_requirement": "說明列出沒有點交紀錄的舊租約會受什麼影響",
-      "delivered_evidence": "PR #1706 內文「沒有點交紀錄的舊租約會受什麼影響」",
+      "ceo_requirement": "列出到期未點交的舊包租會受什麼影響，部署紀錄印出件數",
+      "delivered_evidence": "PR 內文「到期未點交的舊包租會受什麼影響」；case-terms.test.ts 驗證印出的文字與件數",
       "status": "pass"
     },
     {
-      "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "verify 在 cb09016 通過，結束碼 0。完整 ci-deploy 在 a372eca 通過：https://github.com/champagne5722/rent-poc/actions/runs/52148888271 ，之後的 commit 只改 changes/current/。PR 轉 ready 後會依 PR 的規則再跑一次",
-      "status": "pass"
+      "ceo_requirement": "npm run verify 通過，完整 CI 通過",
+      "delivered_evidence": "verify：執行中（1921d66）。第一次執行（80e08cc）的型別檢查失敗，已在 1921d66 修正；1921d66 的型別檢查已通過，測試還沒跑完。CI：執行中（1921d66），還沒有結果。https://github.com/champagne5722/rent-poc/actions/runs/52169113264",
+      "status": "pending_stage2"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "Gemini 複審 commit fa949a83：PASS。https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8127254548",
-      "status": "pass"
+      "delivered_evidence": "還沒審",
+      "status": "pending_stage2"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": null
   }
 }

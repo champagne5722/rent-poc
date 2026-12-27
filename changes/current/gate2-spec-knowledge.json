@@ -1,52 +1,45 @@
 {
-  "change_id": "RENT-1705-LEASE-HOLDOVER",
-  "spec_summary": "租賃或轉租案件仍是生效中或退租中、沒有退租點交完成日、終點（租期迄日與終止日中較早的）早於今天（台北）時，視為還沒歸還，從終點隔天起一直佔著（registry.holdover_range）。registry.find_overlapping_terms 多回 holdover，送簽前檢查、暫時佔用與守衛共用。同一個主辦組織內，同一位承租人不擋自己；他已有之後簽完的案件時，前一件只佔到那一件起日的前一天。別的組織不比對承租人，一律擋下。守衛只在新佔用時看這條規則。說明是「這個物件的整戶，原租約已到期或終止，房子還沒點交歸還，不能再簽給別人。原租約完成退租點交，或登錄催告後推進到結算中，才能送簽。同一位承租人續約而換了 Email 時，請先在原租約的案件更正 Email」。",
+  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
+  "spec_summary": "包租案件也算還沒歸還：仍是生效中或退租中、沒有退租點交完成日、終點早於今天（台北）時，從終點隔天起一直佔著（registry.holdover_range）。租賃與包租之間、包租與包租之間用同一份 registry.find_overlapping_terms，送簽前檢查、暫時佔用與守衛共用。還沒歸還時整戶與分租單位互相擋，分租單位彼此不擋，包租涵蓋多個單位時逐一判斷。同一個主辦組織的兩件包租是同一家業者，不擋自己（registry.same_tenant）；租賃與包租之間沒有例外。出路是完成退租點交、登錄催告後推進到結算中，或期滿的包租由屋主結束此案件。包租與轉租不比對。",
   "out_of_scope": [
     "不做畫面",
     "不改既有資料",
-    "不改委託管理、包租、委託租賃，與租賃對包租的規則",
+    "不改委託管理與委託租賃的規則",
+    "不改期間真的重疊時的比對（租賃與包租仍只比對同一個單位）",
+    "不處理包租已結束、底下轉租的承租人還住著時能不能再簽（查明結果寫在議題留言，等使用者決定）",
+    "不做屋主自己記包租退租或催告（#1604）",
     "不修改 DESIGN.md、docs/agents/ui.md、GLOSSARY.md"
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0540_case_lessee_mirror.sql",
+      "module": "db/migrations/0550_master_lease_holdover_overlap.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔案。承租人鏡像表，與 org.case_members、org.case_events 上的 4 支觸發器。app_rw 沒有權限。"
-    },
-    {
-      "module": "db/migrations/0542_lease_holdover_overlap.sql",
-      "status": "modify",
-      "conflict_notes": "新增的檔案。規則與部署時印出的件數。取代 0522、0534 的 find_overlapping_terms、守衛、暫時佔用與送簽前檢查。registry.last_occupied_day 不改，原本的重疊與說明不變。"
-    },
-    {
-      "module": "db/migrations/0541_case_lessee_mirror_backfill.sql",
-      "status": "modify",
-      "conflict_notes": "新增的檔案。補既有案件的承租人鏡像，在規則生效之前執行。只寫新的鏡像表，不改案件、合約與成員。"
+      "conflict_notes": "新增的檔案。用 CREATE OR REPLACE 取代 0542 的 holdover_range、same_tenant、find_overlapping_terms、term_overlap_detail、refuse_term_overlap，簽章不變。部署時印出包租與租賃還沒歸還的件數。沒有新表、新欄位、新觸發器，不改資料。"
     },
     {
       "module": "src/lib/case-term-overlap.ts",
       "status": "modify",
-      "conflict_notes": "多一種說明。回應的 code 與 blocked_by 不變。"
+      "conflict_notes": "多一種說明：租賃與包租之間、包租與包租之間還沒歸還。code 不變，這種情況多帶 blocked_by。"
     },
     {
       "module": "src/lib/contracts/send-check.ts",
       "status": "modify",
-      "conflict_notes": "續約的承租人和上一份對不上時，不同時列出還沒歸還的原因，避免兩個說明互相矛盾。資料庫照樣擋。"
+      "conflict_notes": "續約的承租人對不上時，只隱藏租約對租約的還沒歸還，包租的照樣列出。"
     },
     {
       "module": "src/lib/pg/rls-cases/case-documents.ts",
       "status": "modify",
-      "conflict_notes": "登記新的鏡像表 registry.case_lessee_parties，app_rw 沒有權限。"
+      "conflict_notes": "更新 registry.case_term_overlap 的揭露說明。權限不變。"
     },
     {
-      "module": "src/lib/contracts/holdover-lease-suite.ts、holdover-lease.test.ts、holdover-lease.pg.test.ts",
+      "module": "src/lib/contracts/holdover-lease-suite.ts",
       "status": "modify",
-      "conflict_notes": "新增的檔案。同一套測試在 PGlite 與真實 PostgreSQL 各跑一次。"
+      "conflict_notes": "沿用 #1706 的測試套件，PGlite 與真實 PostgreSQL 各跑一次。原本「租賃與包租的規則不變」那一項由新的測試取代。"
     },
     {
-      "module": "src/app/api/cases/case-term-overlap.route.test.ts",
+      "module": "src/app/api/cases/master-lease-practice-flow.route.test.ts、case-term-overlap.route.test.ts、src/lib/pg/case-terms.test.ts",
       "status": "modify",
-      "conflict_notes": "走正式路由的四項測試：擋下與兩條出路、續約、補資料。"
+      "conflict_notes": "正式路由兩個方向與屋主結束此案件、續約的兩個原因、部署紀錄的件數。"
     },
     {
       "module": "docs/data-model.md、docs/adr/0013",
@@ -54,19 +47,19 @@
       "conflict_notes": "寫明新的規則與理由。"
     },
     {
-      "module": "registry.case_term_conflict、registry.case_term_available",
+      "module": "registry.guard_case_term_overlap、registry.hold_case_term、registry.case_term_overlap",
       "status": "unaffected",
-      "conflict_notes": "簽章與回傳值不變，經同一份規則得到新的答案，舊版程式照常運作。"
+      "conflict_notes": "函式不改，經同一份規則得到新的答案。"
     },
     {
-      "module": "委託管理、包租、委託租賃",
+      "module": "轉租、委託管理、委託租賃",
       "status": "unaffected",
-      "conflict_notes": "比對規則 same_kind 與 lease_master 不看還沒歸還，有測試。"
+      "conflict_notes": "規則不變，有測試。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
-      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md（租賃單位、承租人、轉租）。"
+      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md（租賃單位、包租案件、結束此案件）。"
     }
   ],
   "knowledge_citations": [
@@ -92,6 +85,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增新模組或新流程：修正既有送簽檢查漏掉的一種情況，規則依據是已定案的 #1585「承租人不搬」。",
+  "skip_reason": "沒有新增新模組或新流程：把 #1706 已有的規則套用到漏掉的案件種類，依據是已定案的 #1585「承租人不搬」。",
   "external_benchmark": null
 }

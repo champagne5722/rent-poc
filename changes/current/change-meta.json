@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1705-LEASE-HOLDOVER",
-  "title": "後端：租約到期、房客還沒搬走時，同一個單位不能再簽給別人（#1705）",
+  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
+  "title": "後端：租約或包租到期、房子還沒歸還時，同一個單位不能再包租或租給別人（#1710）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1705"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1710"
 }
