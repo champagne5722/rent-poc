@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { dataOrgId } from '@/lib/authorize';
 import { caseNotFound } from '@/lib/case-store/route';
 import { jsonOk } from '@/lib/http';
 import { submitInspection, type SubmitResult } from '@/lib/inspection-records';
@@ -17,7 +18,7 @@ export async function POST(_request: NextRequest, { params }: InspectionRouteCtx
 
   const outcome: { result: SubmitResult | null; orgId: string } = { result: null, orgId: '' };
   const response = await inHostOrgTx('inspection.record', ids.caseId, async (tx, rc) => {
-    outcome.orgId = rc.orgId;
+    outcome.orgId = dataOrgId(tx);
     const result = await submitInspection(tx, { caseId: ids.caseId, recordId: ids.inspectionId, actorPartyId: rc.partyId });
     outcome.result = result;
     return result.ok ? jsonOk({ data: result.view }) : submitFailureResponse(result);

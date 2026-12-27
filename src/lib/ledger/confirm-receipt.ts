@@ -103,7 +103,7 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   if (problem) return invalid(problem);
 
   const found = await tx.query<CaseFacts>(
-    `SELECT case_kind, business_type, social_housing, title FROM org.cases WHERE id = $1 AND case_kind <> 'management'`,
+    `SELECT case_kind, coalesce(handled_as, business_type) AS business_type, social_housing, title FROM org.cases WHERE id = $1 AND case_kind <> 'management'`,
     [candidate.caseId],
   );
   const facts = found.rows[0];

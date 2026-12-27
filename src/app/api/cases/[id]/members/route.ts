@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
+import { authorize, dataOrgId } from '@/lib/authorize';
 import { addCaseMember, findOrCreateParty, getCase, normalizePartyEmail } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     const partyId = await findOrCreateParty(tx, email, name);
     const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee' }, { actor: { partyId: rc.partyId } });
     if (!added) return jsonError(409, '這位共同承租人已經在案件中');
-    orgId = rc.orgId;
+    orgId = dataOrgId(tx);
     return jsonOk({ data: { partyId } }, { status: 201 });
   });
   // 轉租：加入時排入的附件二交付信馬上派送（#1053）

@@ -63,6 +63,9 @@ const WRITER_ONLY: readonly string[] = ['repair_internal_notes'];
 /** 換手之後，現在的經手方讀得到幾列（每張表都由前一手建一列）。 */
 const seenByHandler = (table: string): number => (WRITER_ONLY.includes(table) ? 0 : 1);
 
+/** 經手方在自己組織的交易裡（還沒切過去）就讀得到的表：清單、待辦與總覽用（0570 的 handler_read，#1594）。新增一張要在這裡登記。 */
+const READ_WITHOUT_ENTERING: readonly string[] = ['cases', 'case_targets', 'case_members', 'contracts', 'repair_records', 'case_documents', 'case_links', 'case_events'];
+
 const TIME_COLUMNS = ['created_at', 'changed_at', 'recorded_at', 'posted_at', 'acknowledged_at', 'confirmed_at', 'saved_at'];
 
 export function describeCustodyBoundary(label: string, open: () => Promise<CaseCustodiesEnv>): void {
@@ -169,6 +172,7 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
       // 收款帳戶不屬於案件，依登錄的組織關上，不隨換手改變：record-suite.ts「帳戶記下由哪個組織登錄」另外測
       const closed = (await env.asOwner(closedTables)).filter((t) => t.kind !== 'payment_account');
       expect(closed.length).toBeGreaterThan(40);
+      const outsider = await newOrg();
       for (const t of closed) {
         const name = `${t.table}.${t.column}`;
         const host = await newOrg();
@@ -177,11 +181,13 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
           host: await inOrg(host, (tx) => count(tx, t.table, id)),
           handler: await asHandler(env.orgB, host, caseId, (tx) => count(tx, t.table, id)),
           system: await env.withTx({ kind: 'org', orgId: host, system: true }, (tx) => count(tx, t.table, id)),
-          stranger: await inOrg(env.orgB, (tx) => count(tx, t.table, id)),
+          // 經手方在自己組織的交易裡，沒有切過去
+          ownOrg: await inOrg(env.orgB, (tx) => count(tx, t.table, id)),
+          stranger: await inOrg(outsider, (tx) => count(tx, t.table, id)),
         });
-        expect(await seen(), `${name} 換手前`).toEqual({ host: 1, handler: 1, system: 1, stranger: 0 });
+        expect(await seen(), `${name} 換手前`).toEqual({ host: 1, handler: 1, system: 1, ownOrg: 0, stranger: 0 });
         await toB(caseId, host);
-        expect(await seen(), `${name} 換手後`).toEqual({ host: 0, handler: seenByHandler(t.table), system: 1, stranger: 0 });
+        expect(await seen(), `${name} 換手後`).toEqual({ host: 0, handler: seenByHandler(t.table), system: 1, ownOrg: READ_WITHOUT_ENTERING.includes(t.table) ? 1 : 0, stranger: 0 });
       }
     }, 300_000);
 

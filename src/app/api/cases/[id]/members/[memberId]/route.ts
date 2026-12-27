@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
+import { authorize, dataOrgId } from '@/lib/authorize';
 import { getCase, normalizePartyEmail, replaceTenantMemberEmail } from '@/lib/case-store';
 import { caseIdOf, caseNotFound } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -29,7 +29,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const result = await replaceTenantMemberEmail(tx, id, memberId, { email, displayName }, { actor: { partyId: rc.partyId } });
     if (result.ok) {
-      orgId = rc.orgId;
+      orgId = dataOrgId(tx);
       return jsonOk({ data: { partyId: result.newPartyId } });
     }
     switch (result.reason) {

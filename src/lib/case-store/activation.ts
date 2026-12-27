@@ -5,6 +5,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { queueOwnerNoticeOnCompletion } from '../sublease-owner-notice/queue';
 import { isLeaseFamilyContract } from '../types';
+import { takeBackHandledLeases } from './handler-reconcile';
 import { getCase, getCaseSourceRequestId } from './repository';
 import type { DispatchResult } from './types';
 
@@ -22,7 +23,11 @@ export function justActivated(result: DispatchResult): boolean {
 export async function onCaseActivated(tx: OrgTx, caseId: string, processedAt: Date = new Date()): Promise<void> {
   // 申請轉成已完成（MIL-239、MIL-212）。住宅包租與委託租賃申請還有單位沒涵蓋時回 units_pending，申請維持已接受（MIL-266）
   const requestId = await getCaseSourceRequestId(tx, caseId);
-  if (requestId !== null) await completeRequestForCase(tx, requestId, caseId, processedAt);
+  if (requestId !== null) {
+    await completeRequestForCase(tx, requestId, caseId, processedAt);
+    // 委託管理簽完而且期間已經開始：空檔由屋主經手的租賃案件換回同一家業者（#1594）。期間還沒開始的由每日對帳處理
+    await takeBackHandledLeases(tx, processedAt);
+  }
   // 轉租：排入「通知屋主」的 email（條例第 29 條第 3 項，30 日內）。通知失敗不讓簽完事件回滾（內有 SAVEPOINT）。
   // 包租到期與否不影響完成：送簽之後、簽完之前包租到期，照常完成（法律事實優先）
   await queueOwnerNoticeOnCompletion(tx, caseId, processedAt);

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { bindAccessContext, checkAccess } from '@/lib/authorize';
-import { getCase } from '@/lib/case-store';
+import { getCase, inOwnOrg, renewalPropertyOf } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { createRenewalCaseDraft } from '@/lib/contracts/create-draft';
 import { requestContext } from '@/lib/current-request-context';
@@ -39,9 +39,12 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     // 續約會在來源案件寫關係與事件，所以檢查讀取權限時就鎖住它的經手紀錄
     if (!(await checkAccess(tx, 'case.read_summary', { type: 'case', id: sourceCaseId }, { forWrite: true })).allowed) return caseNotFound();
     const source = await getCase(tx, sourceCaseId);
-    if (!source || source.orgId !== org.orgId || source.caseKind !== 'lease' || source.businessType !== 'self_managed' || !source.propertyId) return caseNotFound();
+    if (!source || source.handlerOrgId !== org.orgId || source.caseKind !== 'lease' || source.businessType !== 'self_managed') return caseNotFound();
+    // 屋主接手的案件，資料在前一手的組織：新案件建在屋主自己的組織，用自己的物件（#1594）
+    const propertyId = await inOwnOrg(tx, sourceCaseId, () => renewalPropertyOf(tx, org.orgId, source));
+    if (!propertyId) return caseNotFound();
     // 和「從物件建立契約草稿」同一個動作與同一批人（admin、staff）。拒絕時回應與案件不存在相同
-    if (!(await checkAccess(tx, 'contract.draft_send', { type: 'property', id: source.propertyId })).allowed) return caseNotFound();
+    if (!(await checkAccess(tx, 'contract.draft_send', { type: 'property', id: propertyId })).allowed) return caseNotFound();
     const result = await createRenewalCaseDraft(tx, { orgId: org.orgId, partyId: org.partyId, hasPracticeEntity: org.hasPracticeEntity }, { sourceCaseId });
     switch (result.kind) {
       case 'created':

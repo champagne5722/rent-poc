@@ -375,7 +375,7 @@ await check('案件生命週期：業者不能代為處理修繕時，屋主推�
   const owner = getJson(sessions.mandateOwner.page);
   return ownerRepairFlow({
     ownerPage: sessions.mandateOwner.page,
-    api: { cases: () => host('/api/cases'), hostRepairs: (id) => host(`/api/cases/${id}/repairs`), ownerRepairs: (id) => owner(`/api/cases/${id}/repairs`) },
+    api: { cases: () => owner('/api/cases'), hostRepairs: (id) => host(`/api/cases/${id}/repairs`), ownerRepairs: (id) => owner(`/api/cases/${id}/repairs`) },
     onRemaining: (n) => {
       remaining.repairs = n;
     },

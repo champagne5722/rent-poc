@@ -12,7 +12,8 @@ import { getMandatorPartyId, setPrerequisite } from './repository';
 //   2. 案件在生效中、退租中或結算中。已結案的案件不連。
 //   3. 案件的租賃單位是新委託管理案件的標的之一。
 //   4. 案件原本連的委託管理案件已經結束（終止或到期）。原本連的還在生效中就不動。
-//   5. 案件的出租人（`lessor` 成員）就是新委託管理案件的委託人。屋主換人（例如物件轉讓）時不連，由業者另建案件。
+//   5. 案件今天仍由業者經手。已經交給屋主的案件由對帳換回時改連（`registry.reconcile_case_handlers`）。
+//   6. 案件的出租人（`lessor` 成員）就是新委託管理案件的委託人。屋主換人（例如物件轉讓）時不連，由業者另建案件。
 // 不搬資料、不建成員、不通知。回連結的案件數。
 
 export async function linkManagedLeaseCases(tx: OrgTx, mandateCaseId: string): Promise<number> {
@@ -22,7 +23,7 @@ export async function linkManagedLeaseCases(tx: OrgTx, mandateCaseId: string): P
   const { rows } = await tx.query<{ id: string }>(
     `SELECT l.id FROM org.cases l
       WHERE l.org_id = current_setting('app.org_id', true)
-        AND l.case_kind = 'lease' AND l.business_type = 'managed'
+        AND l.case_kind = 'lease' AND l.business_type = 'managed' AND l.handled_as IS NULL
         AND l.state IN ('active', 'move_out', 'settling')
         AND l.rental_unit_id IS NOT NULL
         AND org.case_prerequisite_id(l.org_id, l.id, 'managed_under') IS DISTINCT FROM $1

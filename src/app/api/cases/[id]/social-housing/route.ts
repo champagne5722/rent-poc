@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
+import { authorize, dataOrgId } from '@/lib/authorize';
 import { changeSocialHousing, MAX_REASON_LENGTH } from '@/lib/case-ledger';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -39,7 +39,7 @@ export async function PUT(request: NextRequest, { params }: CaseRouteCtx) {
       }
     }
     receipts = result.receipts;
-    orgId = rc.orgId;
+    orgId = dataOrgId(tx);
     return jsonOk({
       data: { socialHousing: result.changed.to, mandatorNotified: result.mandatorNotified, holderConflicts: result.conflicts },
     });

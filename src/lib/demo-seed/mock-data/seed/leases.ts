@@ -76,6 +76,19 @@ export async function seedDownstreamCase(ctx: SeedCtx, rec: Downstream): Promise
   const all = downstreamRecs(ctx);
   const org = orgOf(ctx, rec.host);
   const unit = unitHandle(ctx, rec.units[0]);
+  // 屋主已經接手的案件（#1594）：業者讀不到，從屋主的組織找。接手之前的步驟都做過了，不再跑
+  if (rec.kind === 'lease' && rec.handledBy) {
+    const owner = orgOf(ctx, rec.handledBy);
+    const { rows } = await withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.admin.partyId }, (tx) =>
+      tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = $1 AND case_kind = 'lease' AND rental_unit_id = $2 ORDER BY created_at, id LIMIT 1`, [org.orgId, unit.unitId]),
+    );
+    if (rows[0]) {
+      ctx.cases.set(rec.code as CaseCode, rows[0].id);
+      ctx.handedOver.add(rec.code as CaseCode);
+      record(ctx, `案件：${rec.code}`, false);
+      return;
+    }
+  }
   // 同一組織在同一租賃單位的同種案件，依建立日由舊到新，第 n 件對應第 n 筆
   const sameUnit = all.filter((l) => l.host === rec.host && l.kind === rec.kind && l.units[0] === rec.units[0]);
   const order = sameUnit.findIndex((l) => l.code === rec.code);

@@ -11,7 +11,7 @@ import {
 import type { OrgTx } from '../pg/with-tx';
 import { hasCompletedContract } from './current-contract';
 import { hasSubjectInSigning, isBrokeredCase, listCaseDocuments } from './documents';
-import { endMandate } from './mandate-end';
+import { endMandate, lockLeasesUnderMandate } from './mandate-end';
 import { linkManagedLeaseCases } from './mandate-link';
 import { getCase, insertCaseEvent } from './repository';
 import { CaseNotFound, CaseVersionConflict, type CaseActor, type CaseRecord, type DispatchResult } from './types';
@@ -99,6 +99,12 @@ export async function dispatch(
     return { ok: false, reason: 'rejected', state: record.state };
   }
 
+  const closing = decision.outbox.find((task): task is Extract<OutboxTask, { type: 'close_mandatary_valid_period' }> => task.type === 'close_mandatary_valid_period');
+  const linking = decision.outbox.find((task): task is Extract<OutboxTask, { type: 'link_managed_lease_cases' }> => task.type === 'link_managed_lease_cases');
+  // 委託就要結束或生效：在寫任何東西之前鎖住底下案件的經手紀錄。進行中的寫入先完成，之後才換手或改連
+  const mandateCaseId = closing?.mandateCaseId ?? linking?.mandateCaseId;
+  if (mandateCaseId) await lockLeasesUnderMandate(tx, mandateCaseId);
+
   const { rows } = await tx.query(
     // 提前終止：迄日改成終止的那一天，原訂的迄日另存。只能縮短，不得早於起日（資料庫的 cases_term_freeze 再擋一次）
     `UPDATE org.cases SET state = $2, state_version = state_version + 1, updated_at = $3,
@@ -117,10 +123,9 @@ export async function dispatch(
     actorPartyId,
   });
 
-  // 委託管理案件終止或到期的收尾（MIL-212 資料段二）：關閉受託人在連結案件的成員有效期，通知屋主。同一個交易，只做一次
-  const closing = decision.outbox.find((task): task is Extract<OutboxTask, { type: 'close_mandatary_valid_period' }> => task.type === 'close_mandatary_valid_period');
+  // 委託管理案件終止或到期的收尾（MIL-212 資料段二、#1594）：底下的租賃案件交給屋主，關閉受託人的成員有效期，通知屋主。同一個交易，只做一次
   if (closing) {
-    await endMandate(tx, closing.mandateCaseId, { notifyMandator: decision.outbox.some((task) => task.type === 'notify_mandator_handover') });
+    await endMandate(tx, closing.mandateCaseId, { notifyMandator: decision.outbox.some((task) => task.type === 'notify_mandator_handover'), now: options.recordedAt ?? now });
   }
 
   for (const task of decision.outbox) {

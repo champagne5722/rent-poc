@@ -404,9 +404,9 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const record = await getCase(tx, caseId);
   if (!record) return null;
   const today = taipeiDateOf(now);
-  const { rows: current } = await tx.query<{ org: string | null }>(`SELECT nullif(current_setting('app.org_id', true), '') AS org`);
-  const isHost = current[0]?.org === record.orgId;
-  const host = (await getOrgName(tx, record.orgId)) ?? '';
+  const { rows: current } = await tx.query<{ org: string | null }>('SELECT org.acting_org() AS org');
+  const isHost = current[0]?.org === record.handlerOrgId;
+  const host = (await getOrgName(tx, record.handlerOrgId)) ?? '';
 
   const allMembers = await listCaseMembers(tx, caseId);
   const members = allMembers.filter((m) => m.validUntil === null);

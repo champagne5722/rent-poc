@@ -1,0 +1,225 @@
+import { NextRequest } from 'next/server';
+import fs from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
+import { GET as getContract } from '@/app/api/contracts/[id]/route';
+import { GET as getAuditTrail } from '@/app/api/contracts/[id]/audit-trail/route';
+import { GET as getContractEvents } from '@/app/api/contracts/[id]/events/route';
+import { POST as postAccount } from '@/app/api/payment-accounts/route';
+import { useAbandonKit as setupDraftKit, type Draft } from '@/lib/contracts/abandon-sending-suite';
+import { DATA_DIR } from '@/lib/db';
+import { callAs } from '@/lib/pg/concurrent-route-test-kit';
+import { withTx } from '@/lib/pg/database';
+import { pgliteDriver } from '@/lib/pg/drivers';
+import { setupRouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import type { RequestContext } from '@/lib/request-context';
+import { taipeiDateOf } from '@/lib/review-period';
+import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import { POST as postAbandon } from './[id]/abandon/route';
+import { PATCH as patchInspection } from './[id]/inspections/[inspectionId]/route';
+import { POST as postSubmit } from './[id]/inspections/[inspectionId]/submit/route';
+import { POST as postInspection } from './[id]/inspections/route';
+import { GET as getLedger } from './[id]/ledger/route';
+import { POST as postMoveOut } from './[id]/move-out/route';
+import { POST as postReceipt } from './[id]/receipts/route';
+import { POST as postRenewal } from './[id]/renewal/route';
+import { GET as getCase } from './[id]/route';
+import { GET as getSettlement, POST as postSettlement } from './[id]/settlement/route';
+import { POST as postTerminate } from './[id]/terminate/route';
+
+// 委託結束後，屋主從接手走到結案（#1594）。契約由業者送簽、全員簽完、案件生效，再由業者終止委託；之後每一步都由屋主做。
+// 接縫是 route handler 的回應，資料庫是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效，簽署走模擬。
+
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'owner-handles-lease-')) };
+});
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/concurrent-route-test-kit')).callerRequestContext,
+}));
+vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) =>
+  (await import('@/app/api/contracts/create-task-hook-test-kit')).withCreateTaskHook(await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>()),
+);
+afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
+
+const t = setupDraftKit(async () => {
+  const kit = await setupRouteDb();
+  await kit.reset();
+  return { kit, driver: await kit.asOwner(async (db) => pgliteDriver(db)), close: () => kit.close() };
+});
+
+const ids = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) });
+const req = (method: string, payload?: unknown) =>
+  new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const day = (days: number) => taipeiDateOf(new Date(Date.now() + days * 86_400_000));
+type Reply = { status: number; body: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const as = async (rc: RequestContext, call: () => Promise<Response>): Promise<Reply> => {
+  const res = await callAs(rc, call);
+  return { status: res.status, body: (await res.json()) as Reply['body'] };
+};
+async function ok(rc: RequestContext, call: () => Promise<Response>, status = 200): Promise<Reply['body']> {
+  const reply = await as(rc, call);
+  expect(reply.status, JSON.stringify(reply.body).slice(0, 400)).toBe(status);
+  return reply.body;
+}
+const inOrg = <T>(orgId: string, sql: string, values: unknown[] = [], caseId?: string, partyId?: string) =>
+  withTx({ kind: 'org', orgId, partyId, record: caseId ? { kind: 'case', id: caseId } : undefined }, async (tx) => (await tx.query<T>(sql, values)).rows);
+
+/** 這件案件的屋主，用他自己的組織操作。 */
+async function ownerOf(d: Draft): Promise<Draft['host']> {
+  const [lessor] = await inOrg<{ party_id: string }>(d.host.orgId, `SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessor' AND upper_inf(valid_period)`, [d.caseId]);
+  return { kind: 'org', orgId: t.db.kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: lessor.party_id, role: 'admin', requestId: 't' };
+}
+async function terminate(d: Draft): Promise<void> {
+  const [link] = await inOrg<{ id: string }>(d.host.orgId, `SELECT prerequisite_case_id AS id FROM org.case_links WHERE case_id = $1 AND kind = 'managed_under'`, [d.caseId]);
+  await ok(d.host, () => postTerminate(req('POST', { reason: '雙方合意終止' }), ids({ id: link.id })));
+}
+/** 業者送簽、全員簽完、案件生效。 */
+async function signedLease(): Promise<Draft> {
+  const d = await t.d.build.managed_lease();
+  expect(await t.d.send(d)).toMatchObject({ status: 200 });
+  for (const event of ['signed', 'signed', 'completed'] as const) expect(await t.d.advance(d, event)).toMatchObject({ status: 200 });
+  return d;
+}
+const newAccount = async (rc: RequestContext, last4: string) =>
+  (await ok(rc, () => postAccount(req('POST', { name: '租金帳戶', holderKind: 'other', holderName: '持有人', method: 'bank', bankCode: '812', accountLast4: last4 })), 201)).data.id as string;
+const receipt = (paymentAccountId: string, over: Record<string, unknown> = {}) => ({ idempotencyKey: `form-${newUlid()}`, purpose: 'rent', amount: 20000, valueDate: day(0), paymentAccountId, ...over });
+
+describe('屋主接手後，從記帳走到結案', () => {
+  let d: Draft;
+  let owner: Draft['host'];
+  let tenant: RequestContext;
+  let practiceAccount: string;
+  const at = () => ids({ id: d.caseId });
+  /** 業者對這件案件做同一個動作，回應和案件不存在相同。 */
+  const practiceRefused = async (call: (caseId: string) => Promise<Response>) => {
+    const [mine, missing] = [await as(d.host, () => call(d.caseId)), await as(d.host, () => call(newUlid()))];
+    expect(mine).toEqual(missing);
+    expect(mine.status).toBe(404);
+  };
+
+  beforeAll(async () => {
+    d = await signedLease();
+    owner = await ownerOf(d);
+    const [lessee] = await inOrg<{ party_id: string }>(d.host.orgId, `SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee'`, [d.caseId]);
+    tenant = { kind: 'party', userId: newUlid(), partyId: lessee.party_id, requestId: 't' };
+    practiceAccount = await newAccount(d.host, '1111');
+    await ok(d.host, () => postReceipt(req('POST', receipt(practiceAccount, { amount: 8000 })), at()), 201);
+    await terminate(d);
+  }, 60_000);
+
+  it('合約：屋主讀得到全部；業者的回應與合約不存在相同，沒有承租人與簽署人的聯絡資料', async () => {
+    const contract = await ok(owner, () => getContract(req('GET'), ids({ id: d.contractId })));
+    expect(JSON.stringify(contract)).toContain('lessee@example.com');
+    for (const read of [getContract, getAuditTrail, getContractEvents]) {
+      await ok(owner, () => read(req('GET'), ids({ id: d.contractId })));
+      const refused = await as(d.host, () => read(req('GET'), ids({ id: d.contractId })));
+      expect(refused).toEqual(await as(d.host, () => read(req('GET'), ids({ id: newUlid() }))));
+      expect(JSON.stringify(refused)).not.toMatch(/@|09\d{2}/);
+    }
+  });
+
+  it('第一次登錄收款前必須選帳戶：預設是空的，業者的帳戶不能用；選了自己的帳戶之後入帳', async () => {
+    const before = (await ok(owner, () => getLedger(req('GET'), at()))).data;
+    expect(before.canRecordPayment).toBe(true);
+    expect(await inOrg(d.host.orgId, `SELECT default_rent_account_id AS r, default_deposit_account_id AS d FROM org.cases WHERE id = $1`, [d.caseId])).toEqual([]);
+    expect(await inOrg(owner.orgId, `SELECT default_rent_account_id AS r, default_deposit_account_id AS d FROM org.cases WHERE id = $1`, [d.caseId], d.caseId)).toEqual([{ r: null, d: null }]);
+
+    expect(await as(owner, () => postReceipt(req('POST', receipt(practiceAccount)), at()))).toMatchObject({ status: 422, body: { code: 'account_not_usable' } });
+    const mine = await newAccount(owner, '2222');
+    await ok(owner, () => postReceipt(req('POST', receipt(mine)), at()), 201);
+    await practiceRefused((id) => getLedger(req('GET'), ids({ id })));
+    await practiceRefused((id) => postReceipt(req('POST', receipt(practiceAccount)), ids({ id })));
+  });
+
+  const inspect = async (kind: 'move_in' | 'move_out') => {
+    const view = (await ok(owner, () => postInspection(req('POST', { kind }), at()), 201)).data;
+    const at2 = ids({ id: d.caseId, inspectionId: view.record.id as string });
+    const rows = ((view.record.rows ?? view.rows ?? []) as { rowNo: number }[]).map((r) => ({ rowNo: r.rowNo, condition: '正常' }));
+    await ok(owner, () => patchInspection(req('PATCH', { inspectedOn: day(0), meters: { electricity: 100, gas: 10, water: null }, rows }), at2));
+    await ok(owner, () => postSubmit(req('POST'), at2));
+    await ok(tenant, () => tenantConfirm(req('POST'), at2));
+  };
+  const stateOf = async () => (await ok(owner, () => getCase(req('GET'), at()))).data.state ?? (await inOrg<{ state: string }>(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [d.caseId], d.caseId))[0].state;
+
+  it('入住點交：屋主建立並送出，承租人確認，不需要業者', async () => {
+    await inspect('move_in');
+    await practiceRefused((id) => postInspection(req('POST', { kind: 'move_in' }), ids({ id })));
+  });
+
+  it('續約：新案件建在屋主自己的組織，是自管案件，不帶業者的收款帳戶；業者讀不到新案件，也不能續約', async () => {
+    await practiceRefused((id) => postRenewal(req('POST'), ids({ id })));
+    const { case_id, contract_id } = (await ok(owner, () => postRenewal(req('POST'), at()), 201)).data;
+    expect(await inOrg(owner.orgId, `SELECT org_id, business_type, state FROM org.cases WHERE id = $1`, [case_id])).toEqual([{ org_id: owner.orgId, business_type: 'self_managed', state: 'draft' }]);
+    expect(await inOrg(owner.orgId, `SELECT source_case_id, source_org_id FROM org.case_renewals WHERE case_id = $1`, [case_id])).toEqual([{ source_case_id: d.caseId, source_org_id: d.host.orgId }]);
+    expect(await inOrg(d.host.orgId, `SELECT 1 FROM org.case_renewals WHERE case_id = $1`, [case_id])).toEqual([]);
+    expect(await as(d.host, () => getCase(req('GET'), ids({ id: case_id })))).toMatchObject({ status: 404 });
+    const draft = (await ok(owner, () => getContract(req('GET'), ids({ id: contract_id })))).data;
+    expect(draft.fields.tenantName).toBe('王小明');
+    expect(JSON.stringify(draft)).not.toContain('1111');
+    // 兩件案件的稽核都在屋主的鏈，各寫一筆案件事件
+    expect(await inOrg(d.host.orgId, `SELECT 1 FROM audit.events WHERE action = 'case.renew'`)).toEqual([]);
+    expect(await inOrg(owner.orgId, `SELECT payload FROM audit.events WHERE action = 'case.renew'`)).toHaveLength(1);
+    expect(await inOrg(owner.orgId, `SELECT type FROM org.case_events WHERE type = 'renewal_started' AND case_id = $1`, [d.caseId], d.caseId)).toHaveLength(1);
+
+    // 已經有一件進行中的續約：不能再建，也不能退租；放棄之後照常
+    expect(await as(owner, () => postRenewal(req('POST'), at()))).toMatchObject({ status: 409, body: { code: 'renewal_exists' } });
+    expect(await as(owner, () => postMoveOut(req('POST', { endReason: 'expiry' }), at()))).toMatchObject({ status: 409, body: { code: 'renewal_in_progress' } });
+    await ok(owner, () => postAbandon(req('POST', {}), ids({ id: case_id })));
+  });
+
+  it('退租、退租點交、結算、結案都由屋主完成，不需要業者簽章', async () => {
+    await practiceRefused((id) => postMoveOut(req('POST', { endReason: 'expiry' }), ids({ id })));
+    await ok(owner, () => postMoveOut(req('POST', { endReason: 'early_termination', terminationDate: day(20), reason: '雙方合意' }), at()));
+    await inspect('move_out');
+    expect(await stateOf()).toBe('settling');
+    const settle = { settledOn: day(0), note: '屋主自行結清', unsettledReason: '押金另行返還' };
+    await practiceRefused((id) => postSettlement(req('POST', settle), ids({ id })));
+    expect((await ok(owner, () => postSettlement(req('POST', settle), at()), 201)).data.state).toBe('closed');
+    expect((await ok(owner, () => getSettlement(req('GET'), at()))).data.note).toBe('屋主自行結清');
+    await practiceRefused((id) => getSettlement(req('GET'), ids({ id })));
+    await practiceRefused((id) => getCase(req('GET'), ids({ id })));
+  });
+});
+
+describe('委託結束當天有送簽中的文件', () => {
+  it('換手照常發生：業者不能撤回，屋主撤回、複製、重送，全員簽完後案件生效', async () => {
+    const d = await t.d.build.managed_lease();
+    expect(await t.d.send(d)).toMatchObject({ status: 200 });
+    const owner = await ownerOf(d);
+    await terminate(d);
+
+    expect(await t.d.withdraw(d)).toMatchObject({ status: 404 });
+    const mine: Draft = { ...d, host: owner };
+    expect(await t.d.withdraw(mine)).toMatchObject({ status: 200 });
+    const next = await t.d.copy(mine);
+    const sent = await t.d.send(next);
+    expect(sent, JSON.stringify(sent.body)).toMatchObject({ status: 200 });
+    for (const event of ['signed', 'signed', 'completed'] as const) expect(await t.d.advance(next, event)).toMatchObject({ status: 200 });
+    expect(await inOrg(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [d.caseId], d.caseId)).toEqual([{ state: 'active' }]);
+  });
+
+  it('簽署繼續走完也成立：換手之後對方簽完，案件生效，由屋主經手', async () => {
+    const d = await t.d.build.managed_lease();
+    expect(await t.d.send(d)).toMatchObject({ status: 200 });
+    const owner = await ownerOf(d);
+    await terminate(d);
+    for (const event of ['signed', 'signed', 'completed'] as const) expect(await t.d.advance({ ...d, host: owner }, event)).toMatchObject({ status: 200 });
+    expect(await inOrg(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [d.caseId], d.caseId)).toEqual([{ state: 'active' }]);
+  });
+
+  it('正在送出、服務商建立任務的期間換手：這次送簽不成立，服務商的任務收回，合約留在草稿由屋主處理', async () => {
+    const d = await t.d.build.managed_lease();
+    const owner = await ownerOf(d);
+    const sent = await t.d.send(d, { during: () => terminate(d) });
+    expect(sent.status).toBeGreaterThanOrEqual(400);
+    expect(createTaskHook.created).toHaveLength(1);
+    expect(createTaskHook.voided).toEqual(createTaskHook.created);
+    expect(await inOrg(owner.orgId, 'SELECT status FROM org.contracts WHERE id = $1', [d.contractId], d.caseId)).toEqual([{ status: 'draft' }]);
+    const again = await t.d.send({ ...d, host: owner });
+    expect(again, JSON.stringify(again.body)).toMatchObject({ status: 200 });
+  });
+});

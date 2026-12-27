@@ -70,6 +70,11 @@ export function buildOps(ctx: SeedCtx): Op[] {
     ops.push({ at: requestSettledAt(rq), rank: RANK.request, label: `代辦申請 ${rq.code}`, run: () => seedProxyRequest(ctx, rq) });
   }
 
+  // 屋主接手之前的步驟：重跑時案件已經換手，就都做過了
+  const beforeHandover = (rec: CaseRec, run: () => Promise<void>) => async () => {
+    if (!ctx.handedOver.has(rec.code as CaseCode)) await run();
+  };
+
   const addContract = (rec: CaseRec, patch: DriveInput['patch']) => {
     if (!contractKinds(rec)) return;
     const plan = planOf(ctx, rec);
@@ -87,6 +92,7 @@ export function buildOps(ctx: SeedCtx): Op[] {
         rank: RANK.contract,
         label: `合約 ${rec.code}`,
         run: guard(rec, async () => {
+          if (ctx.handedOver.has(rec.code as CaseCode)) return;
           const drive = input();
           if (!drive) return;
           const result = await advanceContract(seedSigning(ctx, rec.host), drive, at);
@@ -109,21 +115,22 @@ export function buildOps(ctx: SeedCtx): Op[] {
     const life = lifecycleOf(ctx, rec);
     if (life) ops.push({ at: life.when, rank: RANK.after, label: `狀態 ${rec.code}`, run: () => runLifecycle(ctx, rec, life) });
   }
-  // 結束：退租點交到結算與結案（租賃、轉租），結束此案件（租賃 L-06c、包租 P-06）。P-06 排在轉租結案之後：底下的轉租都結束了才放行
+  // 結束：退租點交到結算與結案（租賃、轉租），結束此案件（包租 P-06）。P-06 排在轉租結案之後：底下的轉租都結束了才放行
   for (const rec of ctx.data.cases as readonly CaseRec[]) {
     const target = moveOutTargetOf(rec);
     if (target && (rec.kind === 'lease' || rec.kind === 'sublease')) {
       ops.push({ at: moveOutAt(rec), rank: RANK.after, label: `退租 ${rec.code}`, run: () => runMoveOut(ctx, rec, target) });
     }
-    const releaseAt = (code: CaseRec) => new Date(`${addDays(code.termEnd as SpecDate, 1)}T${code.kind === 'master_lease' ? '12' : '10'}:00:00+08:00`);
-    if (rec.kind === 'lease' && rec.endedBy === 'owner_ended') ops.push({ at: releaseAt(rec), rank: RANK.after, label: `結束 ${rec.code}`, run: () => runReleaseAsOwner(ctx, rec, releaseAt(rec)) });
-    if (rec.kind === 'master_lease' && rec.state === 'closed') ops.push({ at: releaseAt(rec), rank: RANK.after, label: `結束 ${rec.code}`, run: () => runReleaseAsOwner(ctx, rec, releaseAt(rec)) });
+    if (rec.kind === 'master_lease' && rec.state === 'closed') {
+      const releaseAt = new Date(`${addDays(rec.termEnd as SpecDate, 1)}T12:00:00+08:00`);
+      ops.push({ at: releaseAt, rank: RANK.after, label: `結束 ${rec.code}`, run: () => runReleaseAsOwner(ctx, rec, releaseAt) });
+    }
   }
   // 入住點交與入帳（#1205）：租賃與轉租案件生效之後，租期開始時的入住點交，押金與到期的租金。
   // 每件事排在自己的時間，案件那時還在生效中（退租與結案排在它們之後）
   for (const rec of startedRentRecs(ctx.data.cases as readonly CaseRec[])) {
-    ops.push({ at: moveInAt(ctx, rec), rank: RANK.after, label: `入住點交 ${rec.code}`, run: () => runMoveIn(ctx, rec) });
-    for (const item of receiptItemsOf(ctx, rec)) ops.push({ at: receiptAtOf(ctx, item), rank: RANK.after, label: item.label, run: () => runReceipt(ctx, item) });
+    ops.push({ at: moveInAt(ctx, rec), rank: RANK.after, label: `入住點交 ${rec.code}`, run: beforeHandover(rec, () => runMoveIn(ctx, rec)) });
+    for (const item of receiptItemsOf(ctx, rec)) ops.push({ at: receiptAtOf(ctx, item), rank: RANK.after, label: item.label, run: beforeHandover(rec, () => runReceipt(ctx, item)) });
   }
   for (const rec of draftFillRecs(ctx)) {
     ops.push({ at: draftFillAtOf(ctx, rec), rank: RANK.after, label: `草稿 ${rec.code}`, run: guard(rec, () => fillDraft(ctx, rec)) });

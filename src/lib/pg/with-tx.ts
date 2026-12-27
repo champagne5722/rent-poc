@@ -36,11 +36,14 @@ export interface CaseRecordRef {
  *
  * `record`：這個交易處理的是哪一筆案件資料。稽核、站內通知與信記在那件案件現在的經手方（org.act_for_current_handler）。
  * 開交易時還不知道的，查到之後呼叫 case-store/acting-handler.ts 的 actForCurrentHandler。
+ * 使用者操作的交易也得帶（#1594）：送簽、撤回與共有人同意書這類自己開好幾個交易的流程，每個交易都先鎖住那件案件的經手紀錄，
+ * 資料放在別的組織時切過去（org.enter_handled_record）。使用者的組織已經不是經手方時不切換，之後讀不到那筆資料。
+ * 它不做權限檢查，呼叫端必須先經過 authorize()。
  */
 export type OrgContext = {
   kind: 'org';
   orgId: string;
-} & ({ partyId?: string; system?: undefined; record?: undefined } | { partyId?: undefined; system: true; record?: CaseRecordRef });
+} & ({ partyId?: string; system?: undefined; record?: CaseRecordRef } | { partyId?: undefined; system: true; record?: CaseRecordRef });
 
 /** 沒有組織的案件成員讀取（承租人）。只設定 app.party_id。 */
 export interface PartyContext {
@@ -134,7 +137,6 @@ function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
         if (ctx.system !== true || ctx.partyId !== undefined) throw new Error('withTx 的 system 只給沒有使用者的系統工作');
         s.push(['app.system_task', '1']);
       }
-      if (ctx.record !== undefined && ctx.system !== true) throw new Error('withTx 的 record 只給系統工作');
       return s;
     }
     case 'party':
@@ -180,12 +182,15 @@ export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
 // 執行
 
 /**
- * 平台營運者存取組織資料時，同交易留下紀錄（P0-23 AC5）。系統工作寫明處理哪一筆案件資料時，設定現在的經手方（#1593）。
- * 兩者不可關閉，之後才執行呼叫端的 afterBegin。
+ * 平台營運者存取組織資料時，同交易留下紀錄（P0-23 AC5）。系統工作寫明處理哪一筆案件資料時，設定現在的經手方（#1593）；
+ * 使用者的交易寫明時，切到資料所在的組織並鎖住經手紀錄（#1594）。三者不可關閉，之後才執行呼叫端的 afterBegin。
  */
 async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['afterBegin']): Promise<void> {
   if (ctx.kind === 'operator') await recordOperatorAccess(conn, ctx.record);
-  if (ctx.kind === 'org' && ctx.record) await conn.query('SELECT org.act_for_current_handler($1, $2)', [ctx.record.kind, ctx.record.id]);
+  if (ctx.kind === 'org' && ctx.record) {
+    if (ctx.system) await conn.query('SELECT org.act_for_current_handler($1, $2)', [ctx.record.kind, ctx.record.id]);
+    else await conn.query('SELECT 1 FROM org.enter_handled_record($1, $2, $3, true)', [ctx.orgId, ctx.record.kind, ctx.record.id]);
+  }
   await extra?.(ctx, conn);
 }
 

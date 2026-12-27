@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize, authorizeIgnoringState } from '@/lib/authorize';
+import { authorize, authorizeIgnoringState, dataOrgId } from '@/lib/authorize';
 import { getContract } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { getFileStore, PHOTO_ERROR_MESSAGES, PHOTO_MAX_BYTES, readPhotoUpload } from '@/lib/file-store';
@@ -48,10 +48,10 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
   if (!id) return contractNotFound();
 
   const pre: { orgId: string } = { orgId: '' };
-  const checked = await inOrgTxAs(async (tx, rc) => {
+  const checked = await inOrgTxAs(async (tx) => {
     const draft = await writableDraft(tx, id);
     if ('response' in draft) return draft.response;
-    pre.orgId = rc.orgId;
+    pre.orgId = dataOrgId(tx);
     return jsonOk({ ok: true });
   });
   if (checked.status !== 200) return checked;

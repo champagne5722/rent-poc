@@ -12,7 +12,7 @@ import { Unauthenticated, toDbContext } from '@/lib/request-context';
 // 放棄案件（MIL-253，事實檔 2.2、G3，#855）。案件轉成已放棄（`aborted`），沿用既有的 `abandon` 轉移。
 // 動作是 `case.abandon`：主辦組織的 admin、staff，案件在草稿或簽署中。沒有案件關係的路徑，所以不經 `withCaseMemberTx`：
 // 屋主、承租人、別的組織、viewer、營運者與只有個人身分的人，回應都與案件不存在逐位元相同。
-// 委託已無效的代管租賃案件也能放棄（動作在 MANDATE_FREEZE_EXEMPT_ACTIONS）。
+// 委託已無效的代管租賃案件也能放棄，條件是沒有屋主能接手（ENDING_ACTIONS_WITHOUT_SUCCESSOR）。
 // 案件下的合約與文件不刪除，也不改狀態。還有文件在簽署中時必須先撤回。
 //
 // 請求：POST。本文是選填的 JSON `{ reason, contract_ended_by_agreement }`。契約已簽完、另一份必要文件被拒簽或撤回時，兩項都必填。

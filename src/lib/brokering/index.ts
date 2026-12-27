@@ -41,9 +41,15 @@ export async function brokerCandidates(tx: OrgTx, now: Date): Promise<{ employme
   return signableBrokers(await listOrgEmployments(tx), now).map((e) => ({ employmentId: e.id, name: e.displayName }));
 }
 
+/** 授權鎖的是委託案件的經手紀錄。寫到租賃案件之前也必須鎖它的（ADR-0122 Consequences）。 */
+async function lockBrokeredCase(tx: OrgTx, leaseCaseId: string): Promise<void> {
+  await tx.query('SELECT registry.lock_brokered_case($1)', [leaseCaseId]);
+}
+
 /** 指派或改派。不是自家可簽章的經紀人回 false。居間關係與案件狀態由資料庫檢查。不動產說明書送簽處理中或簽署中，資料庫擋下（0526，CS002）。 */
 export async function assignBroker(tx: OrgTx, input: { leaseCaseId: string; mandateCaseId: string; employmentId: string; actorPartyId: string; now: Date }): Promise<boolean> {
   if (!(await brokerCandidates(tx, input.now)).some((b) => b.employmentId === input.employmentId)) return false;
+  await lockBrokeredCase(tx, input.leaseCaseId);
   await tx.query('SELECT org.assign_broker($1, $2, $3, $4)', [input.leaseCaseId, input.employmentId, input.actorPartyId, input.now.toISOString()]);
   await appendAudit(tx, { action: 'case.broker_assign', object: { type: 'case', id: input.mandateCaseId }, payload: { lease_case_id: input.leaseCaseId, employment_id: input.employmentId } });
   return true;
@@ -61,6 +67,7 @@ export async function submitDisclosure(
   input: { leaseCaseId: string; mandateCaseId: string; file: { key: string; sha256: string; name: string; byteSize: number }; now: Date },
 ): Promise<boolean> {
   const { key, sha256, name, byteSize } = input.file;
+  await lockBrokeredCase(tx, input.leaseCaseId);
   const { rows } = await tx.query<{ ok: boolean }>('SELECT org.submit_property_disclosure($1, $2, $3, $4, $5, $6) AS ok', [input.leaseCaseId, key, sha256, name, byteSize, input.now.toISOString()]);
   if (!rows[0].ok) return false;
   await appendAudit(tx, { action: 'case.disclosure_submit', object: { type: 'case', id: input.mandateCaseId }, payload: { lease_case_id: input.leaseCaseId, sha256 } });

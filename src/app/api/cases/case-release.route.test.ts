@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
-import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
+import { activateMandate, grantPropertyToPractice, markProxyOwner, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { recordSettlement } from '@/lib/case-settlement';
 import { findOrCreateParty, insertCaseMember, listCaseMembers, releaseCase, withCaseMemberTx } from '@/lib/case-store';
 import { onContractOutcomeForCase } from '@/lib/case-store/contract-subscription';
@@ -23,7 +23,8 @@ import { POST as postTerminate } from './[id]/terminate/route';
 
 // 結束此案件與屋主結案（MIL-246 資料段，安全相關）。接縫是 route handler 的 response。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。委託是真正生效的（申請已完成、案件生效中、清單有這個單位）。
-// 兩條路徑：受託的業者（主辦組織）的管理員，與屋主（另一個組織，走 withCaseMemberTx）。
+// 委託結束後，屋主能接手的案件由屋主經手，照自管走退租、結算與結案，沒有「結束此案件」（#1594，ADR-0123）。
+// 沒有屋主能接手時（代辦帳號）案件仍由業者經手，由業者的管理員結束。seedManaged 的預設是代辦帳號，要測接手時用 seedHandedToOwner。
 // 拒絕的回應必須與案件不存在逐位元相同（P0-02 AC1）。
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -84,8 +85,14 @@ const asPractice = (role: OrgRole = 'admin') =>
 const asOwnerOrg = (partyId: string, role: OrgRole = 'admin') => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId, role, requestId: 't' });
 const asParty = (partyId: string) => actAsContext({ kind: 'party', userId: newUlid(), partyId, requestId: 't' });
 
-const rowsOf = <T>(orgId: string, sql: string, params: unknown[] = [], partyId = TEST_PARTY_ID) =>
-  withTx({ kind: 'org', orgId, partyId }, async (tx) => (await tx.query<T>(sql, params)).rows);
+/** 看資料庫裡真正寫了什麼，不受經手方影響：換手之後業者讀不到案件。 */
+const rowsOf = <T>(orgId: string, sql: string, params: unknown[] = []): Promise<T[]> =>
+  kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
+    const { rows } = await db.query<T>(sql, params);
+    await db.query(`SELECT set_config('app.org_id', '', false)`);
+    return rows;
+  });
 const stateOf = async (caseId: string) => (await rowsOf<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]))[0].state;
 const setState = (caseId: string, state: string) =>
   kit.asOwner(async (db) => {
@@ -111,11 +118,12 @@ interface Managed {
 }
 
 /** 與 mandate-terminate.route.test.ts 相同：委託生效（屋主是 WANG）、業者在受託的單位上建代管的租賃案件，推到 active，有一位承租人。 */
-async function seedManaged(scopes: Array<'repair' | 'handover' | 'rent_collection' | 'deposit_management'> = ['repair', 'handover', 'rent_collection', 'deposit_management']): Promise<Managed> {
+async function seedManaged(scopes: Array<'repair' | 'handover' | 'rent_collection' | 'deposit_management'> = ['repair', 'handover', 'rent_collection', 'deposit_management'], proxyOwner = true): Promise<Managed> {
   await seedParties();
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
   const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes });
+  if (proxyOwner) await markProxyOwner(kit, granted.requestId);
   asPractice();
   const res = await createContract(jsonReq('POST', { case_kind: 'lease', property_id: granted.propertyId }));
   const body = await json(res);
@@ -136,6 +144,14 @@ async function seedManaged(scopes: Array<'repair' | 'handover' | 'rent_collectio
     return partyId;
   });
   return { granted, mandate, leaseCaseId, tenantPartyId };
+}
+
+/** 屋主有自己的帳號：委託終止之後，案件由屋主經手。state 是終止當下的案件狀態。 */
+async function seedHandedToOwner(state = 'active'): Promise<Managed> {
+  const managed = await seedManaged(undefined, false);
+  if (state !== 'active') await setState(managed.leaseCaseId, state);
+  await endMandate(managed.mandate.caseId);
+  return managed;
 }
 
 /** 業者的管理員終止委託。之後租賃案件的委託無效。 */
@@ -253,56 +269,33 @@ describe('結束此案件：主辦組織的管理員', () => {
   });
 });
 
-describe('結束此案件：屋主', () => {
-  it('屋主組織的成員結束：200，稽核標示 lessor，行為者是屋主', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await endMandate(mandate.caseId);
-    asOwnerOrg(WANG);
-    const res = await release(leaseCaseId);
-    expect({ status: res.status, body: await json(res) }).toEqual({ status: 200, body: { data: { state: 'closed' } } });
-    expect(await stateOf(leaseCaseId)).toBe('closed');
-    expect((await auditRows('case.release')).map((a) => a.payload)).toEqual([{ by: 'lessor' }]);
-    expect((await caseEvents(leaseCaseId)).find((e) => e.type === 'handed_over')).toMatchObject({ actor_party_id: WANG, from_state: 'active', to_state: 'closed' });
-  });
-
-  it('沒有組織脈絡的屋主（party 脈絡）也能結束', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await endMandate(mandate.caseId);
-    asParty(WANG);
-    expect((await release(leaseCaseId)).status).toBe(200);
-    expect(await stateOf(leaseCaseId)).toBe('closed');
-  });
-
-  it('委託仍然有效：屋主 409 mandate_still_valid，什麼都沒有寫（屋主交易在案件所在的組織內判定）', async () => {
-    const { leaseCaseId } = await seedManaged();
+describe('結束此案件：屋主能接手的案件沒有這個動作（#1594）', () => {
+  it('委託終止後：屋主（組織與 party 脈絡）與業者都是 404，和案件不存在相同，案件不變', async () => {
+    const { leaseCaseId } = await seedHandedToOwner();
     const before = await counts(leaseCaseId);
-    for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
+    for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG), () => asPractice('admin')]) {
       as();
-      const res = await release(leaseCaseId);
-      expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'mandate_still_valid' });
+      expect(await snap(await release(leaseCaseId))).toEqual(NOT_FOUND);
     }
     expect(await stateOf(leaseCaseId)).toBe('active');
     expect(await counts(leaseCaseId)).toEqual(before);
   });
 
-  it('不在生效中或退租中：屋主 409 wrong_state', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await endMandate(mandate.caseId);
-    for (const state of ['settling', 'closed']) {
-      await setState(leaseCaseId, state);
-      asOwnerOrg(WANG);
-      const res = await release(leaseCaseId);
-      expect({ state, status: res.status, code: (await json(res)).code }).toEqual({ state, status: 409, code: 'wrong_state' });
+  it('委託仍然有效：屋主也是 404，什麼都沒有寫', async () => {
+    const { leaseCaseId } = await seedManaged(undefined, false);
+    const before = await counts(leaseCaseId);
+    for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
+      as();
+      expect(await snap(await release(leaseCaseId))).toEqual(NOT_FOUND);
     }
+    expect(await counts(leaseCaseId)).toEqual(before);
   });
 
-  it('結束後屋主仍讀得到案件（唯讀），業者仍讀得到；舊業者不能再寫', async () => {
+  it('代辦帳號的案件由業者結束之後：業者仍讀得到（唯讀），不能再寫', async () => {
     const { mandate, leaseCaseId } = await seedManaged();
     await endMandate(mandate.caseId);
-    asOwnerOrg(WANG);
-    expect((await release(leaseCaseId)).status).toBe(200);
-    expect((await getCase(getReq(), ids(leaseCaseId))).status).toBe(200);
     asPractice('admin');
+    expect((await release(leaseCaseId)).status).toBe(200);
     expect((await getCase(getReq(), ids(leaseCaseId))).status).toBe(200);
     expect(await snap(await postMember(jsonReq('POST', { email: 'co@example.com', name: '共同承租人' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     expect(await snap(await postMoveOut(jsonReq('POST'), ids(leaseCaseId)))).toEqual(NOT_FOUND);
@@ -381,9 +374,7 @@ describe('滲透：不能結束的人，回應與案件不存在逐位元相同�
 
 describe('屋主在委託無效後結算結案（case.close 加 lessor 關係）', () => {
   it('委託已無效：屋主結案 201，紀錄寫進案件所在的組織，記錄人是屋主，案件已結案', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await setState(leaseCaseId, 'settling');
-    await endMandate(mandate.caseId);
+    const { leaseCaseId } = await seedHandedToOwner('settling');
     asOwnerOrg(WANG);
     const res = await postSettlement(jsonReq('POST', SETTLE_BODY), ids(leaseCaseId));
     expect({ status: res.status, state: (await json(res)).data?.state }).toEqual({ status: 201, state: 'closed' });
@@ -398,9 +389,7 @@ describe('屋主在委託無效後結算結案（case.close 加 lessor 關係）
   });
 
   it('沒有組織脈絡的屋主（party 脈絡）也能結案，附證明檔寫在案件所在的組織', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await setState(leaseCaseId, 'settling');
-    await endMandate(mandate.caseId);
+    const { leaseCaseId } = await seedHandedToOwner('settling');
     asParty(WANG);
     const res = await postSettlement(formReq(SETTLE_BODY, { name: '屋主結算證明.pdf', bytes: PDF }), ids(leaseCaseId));
     expect(res.status).toBe(201);
@@ -429,15 +418,14 @@ describe('屋主在委託無效後結算結案（case.close 加 lessor 關係）
   });
 
   it('不在結算中：屋主 409 wrong_state', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await endMandate(mandate.caseId);
+    const { leaseCaseId } = await seedHandedToOwner();
     asOwnerOrg(WANG);
     const res = await postSettlement(jsonReq('POST', SETTLE_BODY), ids(leaseCaseId));
     expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'wrong_state' });
     expect(await stateOf(leaseCaseId)).toBe('active');
   });
 
-  it('主辦組織的業者在委託無效後仍能結案（例外清單），不受影響', async () => {
+  it('代辦帳號的案件：業者在委託無效後仍能結案', async () => {
     const { mandate, leaseCaseId } = await seedManaged();
     await setState(leaseCaseId, 'settling');
     await endMandate(mandate.caseId);
@@ -457,13 +445,20 @@ describe('屋主在委託無效後結算結案（case.close 加 lessor 關係）
     expect(await rowsOf(kit.orgA, `SELECT id FROM org.case_settlements`)).toEqual([]);
   });
 
-  it('屋主讀不到結算紀錄（case.read_settlement 只有主辦組織）', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await setState(leaseCaseId, 'settling');
-    await endMandate(mandate.caseId);
+  it('屋主接手的案件：業者不能結案，回應與案件不存在相同', async () => {
+    const { leaseCaseId } = await seedHandedToOwner('settling');
+    asPractice('admin');
+    expect(await snap(await postSettlement(jsonReq('POST', SETTLE_BODY), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+    expect(await stateOf(leaseCaseId)).toBe('settling');
+  });
+
+  it('屋主接手後照自管：結案後讀得到自己登錄的結算紀錄，業者讀不到', async () => {
+    const { leaseCaseId } = await seedHandedToOwner('settling');
     asOwnerOrg(WANG);
     expect((await postSettlement(jsonReq('POST', SETTLE_BODY), ids(leaseCaseId))).status).toBe(201);
-    // 結案後屋主讀 GET 也是 404（路徑只在結算中開放），結算紀錄與證明檔不外洩
+    const read = await getSettlementRoute(getReq(), ids(leaseCaseId));
+    expect({ status: read.status, note: (await json(read)).data?.note }).toEqual({ status: 200, note: SETTLE_BODY.note });
+    asPractice('admin');
     expect(await snap(await getSettlementRoute(getReq(), ids(leaseCaseId)))).toEqual(NOT_FOUND);
   });
 
@@ -524,8 +519,7 @@ describe('同一家業者續約：舊的代管租賃案件重新連結，代操�
     // 恢復：同一個身分、同一個案件，凍結的寫入現在通過
     asPractice('admin');
     expect((await postMember(jsonReq('POST', { email: 'co-2@example.com', name: '共同承租人二' }), ids(managed.leaseCaseId))).status).toBe(201);
-    // 屋主不能再結束：委託又有效了
-    asOwnerOrg(WANG);
+    // 不能再結束：委託又有效了
     const res = await release(managed.leaseCaseId);
     expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'mandate_still_valid' });
   });
@@ -536,8 +530,7 @@ describe('同一家業者續約：舊的代管租賃案件重新連結，代操�
     await complete(renewal.contractId);
     asPractice('admin');
     expect((await postTerminate(jsonReq('POST', { reason: '再次終止' }), ids(renewal.caseId))).status).toBe(200);
-    // 連結指向新案件，所以案件仍在凍結中，屋主能結束
-    asOwnerOrg(WANG);
+    // 連結指向新案件，所以案件仍在凍結中，業者的管理員能結束
     expect((await release(managed.leaseCaseId)).status).toBe(200);
   });
 
@@ -658,12 +651,12 @@ describe('案件詳情的載入：終止與結束的旗標', () => {
     asPractice('admin');
     expect(await flags(leaseCaseId)).toEqual({ canTerminate: false, canRelease: true, mandateEnded: false });
     asOwnerOrg(WANG);
-    expect(await flags(leaseCaseId)).toEqual({ canTerminate: false, canRelease: true, mandateEnded: false });
+    expect(await flags(leaseCaseId)).toEqual({ canTerminate: false, canRelease: false, mandateEnded: false });
     asPractice('staff');
     expect((await detail(leaseCaseId)).mandateEnded).toBe(false);
   });
 
-  it('委託終止後：業者與屋主都讀到 mandateEnded true；canRelease 只給業者的管理員與屋主', async () => {
+  it('委託終止後：業者與屋主都讀到 mandateEnded true；canRelease 只給業者的管理員', async () => {
     const { mandate, leaseCaseId } = await seedManaged();
     await endMandate(mandate.caseId);
     asPractice('admin');
@@ -673,7 +666,7 @@ describe('案件詳情的載入：終止與結束的旗標', () => {
     asPractice('viewer');
     expect(await flags(leaseCaseId)).toEqual({ canTerminate: false, canRelease: false, mandateEnded: true });
     asOwnerOrg(WANG);
-    expect(await flags(leaseCaseId)).toEqual({ canTerminate: false, canRelease: true, mandateEnded: true });
+    expect(await flags(leaseCaseId)).toEqual({ canTerminate: false, canRelease: false, mandateEnded: true });
     asOwnerOrg(WANG, 'viewer');
     expect((await detail(leaseCaseId)).mandateEnded).toBe(true);
   });
@@ -757,10 +750,8 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     return { status: res.status, body: await res.json() };
   };
 
-  it('結算中而且委託已無效：屋主 canClose true，data 是 null；沒有組織脈絡的屋主也一樣', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
-    await setState(leaseCaseId, 'settling');
-    await endMandate(mandate.caseId);
+  it('屋主接手後在結算中：屋主 canClose true，data 是 null；沒有組織脈絡的屋主也一樣', async () => {
+    const { leaseCaseId } = await seedHandedToOwner('settling');
     for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
       as();
       expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });

@@ -24,7 +24,7 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
     const record = await getCase(tx, id);
     if (!record) return caseNotFound();
     const [orgName, members, contracts, events, manage] = await Promise.all([
-      getOrgName(tx, record.orgId),
+      getOrgName(tx, record.handlerOrgId),
       listCaseMembers(tx, id),
       listContractsOfCase(tx, id),
       listCaseEvents(tx, id),

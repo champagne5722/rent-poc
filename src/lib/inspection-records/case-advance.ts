@@ -39,8 +39,8 @@ export interface AdvanceInput {
   certificateCompleted?: boolean;
   /** 業者已記錄點交證明在系統外完成（MIL-254）。只有 recordCertificateExternalCompletion 傳 true。 */
   certificateExternallyCompleted?: boolean;
-  /** 觸發的人，寫進案件事件。 */
-  actorPartyId: string;
+  /** 觸發的人，寫進案件事件。系統排程觸發時是 null。 */
+  actorPartyId: string | null;
   /** 案件事件發生的時間，預設是現在。 */
   now?: Date;
 }
@@ -73,7 +73,7 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
   const decision = canAdvanceToSettling(facts);
   if (!decision.ok) return { advanced: false, reason: 'prerequisites_missing', missing: decision.missing };
 
-  const result = await dispatch(tx, input.caseId, caseInputFor(decision.via), { actor: { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) });
+  const result = await dispatch(tx, input.caseId, caseInputFor(decision.via), { actor: input.actorPartyId === null ? undefined : { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) });
   return result.ok ? { advanced: true, via: decision.via } : { advanced: false, reason: 'rejected' };
 }
 

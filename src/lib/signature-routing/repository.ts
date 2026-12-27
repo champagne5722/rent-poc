@@ -44,7 +44,7 @@ export async function loadContractRoutingFacts(tx: OrgTx, contractId: string): P
   if (!result.ok) return { ok: false, code: 'invalid_routing', reason: result.reason };
 
   const { rows } = await tx.query<CaseBasisRow>(
-    `SELECT k.case_kind, k.business_type
+    `SELECT k.case_kind, coalesce(k.handled_as, k.business_type) AS business_type
        FROM org.contracts c JOIN org.cases k ON k.org_id = c.org_id AND k.id = c.case_id
       WHERE c.id = $1 AND c.org_id = current_setting('app.org_id', true)`,
     [contractId],

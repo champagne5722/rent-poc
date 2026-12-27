@@ -1,5 +1,6 @@
 import { buildObjectKey, discardPhoto, parseObjectKey, safeUploadName, sha256Hex, type FileStore } from '../file-store';
 import { withTx } from '../pg/database';
+import type { OrgContext } from '../pg/with-tx';
 import type { CoOwnerConsentView } from '../types';
 import {
   listConsents,
@@ -83,14 +84,17 @@ export async function uploadConsentFlow(actor: ConsentActor, target: string | Co
   const file = checkConsentFile(input.upload);
   if (!file.ok) return { status: 'invalid', field: 'file', message: CONSENT_FILE_MESSAGES[file.problem], code: FILE_CODES[file.problem] };
 
-  const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
-  const pre = await withTx(ctx, async (tx): Promise<{ ok: true } | { ok: false; problem: PrecheckProblem | RequestPrecheckProblem }> =>
-    to.kind === 'contract' ? precheckUpload(tx, to.contractId, actor.partyId) : precheckRequestUpload(tx, to.requestId, to.unitId, actor.partyId),
-  );
+  // 合約的案件由這個組織經手、資料放在別的組織時，交易與檔案都在那個組織（#1594）
+  const ctx: OrgContext = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId, ...(to.kind === 'contract' ? { record: { kind: 'contract', id: to.contractId } } : {}) };
+  let dataOrg = actor.orgId;
+  const pre = await withTx(ctx, async (tx): Promise<{ ok: true } | { ok: false; problem: PrecheckProblem | RequestPrecheckProblem }> => {
+    dataOrg = (await tx.query<{ id: string }>(`SELECT current_setting('app.org_id') AS id`)).rows[0].id;
+    return to.kind === 'contract' ? precheckUpload(tx, to.contractId, actor.partyId) : precheckRequestUpload(tx, to.requestId, to.unitId, actor.partyId);
+  });
   if (!pre.ok) return { status: pre.problem };
 
   const id = newConsentId();
-  const key = buildObjectKey(actor.orgId, CONSENT_FILE_AREA, `${id}.${CONSENT_EXTENSIONS[file.value.contentType]}`);
+  const key = buildObjectKey(dataOrg, CONSENT_FILE_AREA, `${id}.${CONSENT_EXTENSIONS[file.value.contentType]}`);
   await deps.store.write(key, file.value.bytes, { contentType: file.value.contentType });
   const stored: StoredConsentFile = {
     id,
@@ -135,11 +139,18 @@ function outcomeToResult(outcome: RegisterOutcome, detail: string | null): Uploa
   }
 }
 
+const forConsent = (actor: ConsentActor, consentId: string): OrgContext => ({
+  kind: 'org',
+  orgId: actor.orgId,
+  partyId: actor.partyId,
+  record: { kind: 'co_owner_consent', id: consentId },
+});
+
 export type WithdrawFlowResult = { status: 'withdrawn' } | { status: 'not_found' } | { status: 'not_pending' };
 
 /** 撤下待核對的同意書。提交後刪 FileStore 的檔。 */
 export async function withdrawConsentFlow(actor: ConsentActor, consentId: string, deps: ConsentFlowDeps): Promise<WithdrawFlowResult> {
-  const result = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => withdrawConsent(tx, consentId));
+  const result = await withTx(forConsent(actor, consentId), (tx) => withdrawConsent(tx, consentId));
   if (result.outcome !== 'withdrawn') return { status: result.outcome };
   await discardPhoto(deps.store, result.objectKey);
   return { status: 'withdrawn' };
@@ -153,7 +164,7 @@ export type OpenFileFlowResult =
 
 /** 組織成員開啟原檔。資料庫函式同交易寫稽核事件，提交後讀檔並核對 SHA-256。 */
 export async function openConsentFileFlow(actor: ConsentActor, consentId: string, deps: ConsentFlowDeps): Promise<OpenFileFlowResult> {
-  const opened = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => openConsentFile(tx, consentId));
+  const opened = await withTx(forConsent(actor, consentId), (tx) => openConsentFile(tx, consentId));
   if (!opened) return { status: 'not_found' };
   const bytes = await deps.store.read(parseObjectKey(opened.key));
   if (!bytes) return { status: 'file_missing' };

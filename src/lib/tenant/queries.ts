@@ -24,7 +24,7 @@ interface CaseRow {
   created_at: Date;
 }
 
-const CASE_COLUMNS = `k.id, o.name AS org_name, k.state, k.business_type, k.case_kind, k.title,
+const CASE_COLUMNS = `k.id, o.name AS org_name, k.state, coalesce(k.handled_as, k.business_type) AS business_type, k.case_kind, k.title,
   to_char(k.term_start, 'YYYY-MM-DD') AS lease_start, to_char(k.term_end, 'YYYY-MM-DD') AS lease_end,
   k.monthly_rent, k.created_at`;
 
@@ -40,7 +40,8 @@ export async function selectTenantCases(tx: PartyTx, partyId: string): Promise<T
               WHERE m.case_id = k.id AND m.party_id = $1 AND m.relation = ANY($2::text[]) AND m.valid_period @> now()
               ORDER BY m.relation LIMIT 1) AS relation
        FROM org.cases k
-       JOIN control.orgs o ON o.id = k.org_id
+       CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
+       JOIN control.orgs o ON o.id = h.org_id
        LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
       WHERE EXISTS (SELECT 1 FROM org.case_members m
                      WHERE m.case_id = k.id AND m.party_id = $1 AND m.relation = ANY($2::text[]) AND m.valid_period @> now())
@@ -162,7 +163,7 @@ export async function findSignedPdf(
 /** 案件詳情。在 withCaseMemberTx 內呼叫。E 線的資料（押金、點交、報修）也加在這裡，一律用 tx.caseId 過濾。 */
 export async function readTenantCaseDetail(tx: CaseMemberTx): Promise<TenantCaseDetail> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT ${CASE_COLUMNS} FROM org.cases k JOIN control.orgs o ON o.id = k.org_id WHERE k.id = $1`,
+    `SELECT ${CASE_COLUMNS} FROM org.cases k JOIN control.orgs o ON o.id = org.case_handler(k.org_id, k.id) WHERE k.id = $1`,
     [tx.caseId],
   );
   const row = rows[0];

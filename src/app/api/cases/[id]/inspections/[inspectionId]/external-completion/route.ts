@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { bindAccessContext, checkAccess } from '@/lib/authorize';
+import { bindAccessContext, checkAccess, dataOrgId } from '@/lib/authorize';
 import { caseNotFound } from '@/lib/case-store/route';
 import { buildObjectKey, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -93,14 +93,14 @@ export async function POST(request: NextRequest, { params }: InspectionRouteCtx)
   const rc = ctx.rc;
 
   // 寫檔在交易外，所以先過一次權限與事實檢查。沒有權限，或不能記錄時就不寫檔
-  const pre = await inHostTx(rc, (tx) => checkRecordAccess(tx, ids.caseId, ids.inspectionId, { completedOn: parsed.value.completedOn }));
+  const pre = await inHostTx(rc, async (tx) => ({ ...(await checkRecordAccess(tx, ids.caseId, ids.inspectionId, { completedOn: parsed.value.completedOn })), orgId: dataOrgId(tx) }));
   if (pre.kind === 'denied') return caseNotFound();
   if (pre.kind === 'blocked') return externalCompletionFailureResponse(pre.failure);
 
   let scan: ExternalCompletionScanInput | null = null;
   let storedKey: ReturnType<typeof buildObjectKey> | null = null;
   if (bytes && body.file) {
-    storedKey = buildObjectKey(rc.orgId, 'inspection-completion', `${newUlid()}.pdf`);
+    storedKey = buildObjectKey(pre.orgId, 'inspection-completion', `${newUlid()}.pdf`);
     await getFileStore('general').write(storedKey, bytes, { contentType: 'application/pdf' });
     scan = { objectKey: storedKey, sha256: sha256Hex(bytes), fileName: safeEvidenceName(body.file.name, '點交證明掃描檔.pdf'), contentType: 'application/pdf' };
   }

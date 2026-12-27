@@ -387,6 +387,8 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       expect(owner.history).toEqual([{ case_id: null, own: false }]);
       expect(await unitSeenBy(env.practice, unit.unitId)).toEqual({ facts: [{ ...OCCUPIED, case_id: lease, term_end: '2027-06-30', own: true }], flow: [], history: [{ case_id: lease, own: true }] });
       await giveTo(env.stranger, lease);
+      // 換手會更新案件，期間表跟著重新帶入；測試的迄日只寫在期間表，所以再寫一次
+      await setTermEnd(lease, '2027-06-30');
       expect(await unitSeenBy(env.practice, unit.unitId)).toEqual({ facts: [OCCUPIED], flow: [{ code: 'rented' }], history: [] });
       expect(await unitSeenBy(env.owner, unit.unitId)).toEqual(owner);
     });
@@ -417,13 +419,15 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       const unit = await env.ownerUnit();
       const requestId = await env.kit.seedRequest('accepted', [unit.unitId], { contractSent: true });
       const lease = await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'lease', state: 'active' });
-      await write(`UPDATE registry.case_terms SET term_start = '2026-01-01', term_end = '2027-06-30' WHERE case_id = $1`, [lease]);
+      const setTerm = () => write(`UPDATE registry.case_terms SET term_start = '2026-01-01', term_end = '2027-06-30' WHERE case_id = $1`, [lease]);
+      await setTerm();
       const drafts = { practice: await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'lease' }), owner: await env.kit.seedCase(null, unit.unitId, { caseKind: 'lease', orgId: env.owner.orgId }) };
       const overlap = async (actor: Actor, caseId: string) =>
         (await env.as(actor, (tx) => tx.query<{ r: { start: string; end: string | null } }>(`SELECT registry.case_term_overlap($1, '2026-01-01', '2099-12-31') AS r`, [caseId]))).rows[0].r;
       const seen = async () => [await overlap(env.practice, drafts.practice), await overlap(env.owner, drafts.owner)].map((r) => [r.start, r.end]);
       expect(await seen()).toEqual([['2026-01-01', '2027-06-30'], ['2026-01-01', '2027-06-30']]);
       await giveTo(env.stranger, lease);
+      await setTerm();
       expect(await seen()).toEqual([['2026-01-01', null], ['2026-01-01', '2027-06-30']]);
       // 資料庫擋下時的說明是同一份
       const blocked = write(`UPDATE registry.case_terms SET state = 'active', term_start = '2026-01-01', term_end = '2099-12-31' WHERE case_id = $1`, [drafts.practice]);

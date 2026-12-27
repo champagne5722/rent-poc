@@ -427,3 +427,18 @@ export async function attachValidMandate(
   });
   return { granted, mandate };
 }
+
+/**
+ * 把屋主組織登記成代辦帳號（不能登入）。委託結束後沒有屋主能接手，案件仍由業者經手，由業者的管理員結束（#1594）。
+ * 沒有登記的屋主，委託結束時案件就換手，業者讀不到。
+ */
+export async function markProxyOwner(kit: RouteDb, requestId: string): Promise<void> {
+  const [partyId, userId] = [newUlid(), newUlid()];
+  await kit.asOwner(async (db) => {
+    const { rows } = await db.query<{ done: boolean }>('SELECT EXISTS (SELECT 1 FROM registry.proxy_owners p JOIN registry.mandate_requests r ON r.owner_org_id = p.org_id WHERE r.id = $1) AS done', [requestId]);
+    if (rows[0].done) return;
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '代辦屋主')`, [partyId, `owner-${partyId.toLowerCase()}@proxy.invalid`]);
+    await db.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [userId, partyId]);
+    await db.query('INSERT INTO registry.proxy_owners (org_id, user_id, party_id, request_id) SELECT r.owner_org_id, $2, $3, r.id FROM registry.mandate_requests r WHERE r.id = $1', [requestId, userId, partyId]);
+  });
+}

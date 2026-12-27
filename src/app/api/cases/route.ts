@@ -7,7 +7,7 @@ import { isUlid } from '@/lib/pg/ulid';
 import { getProperty } from '@/lib/properties';
 import { propertyNotFound } from '@/lib/properties/not-found';
 
-// 案件清單（MIL-115）：目前組織主辦的案件，加上自己是成員的別組織案件。
+// 案件清單（MIL-115）：目前組織經手的案件（`orgId` 是今天的經手方），加上自己是成員的別組織案件。
 // 每一列的 isHost 讓畫面分出「我主辦」與「我是成員」。成員名稱依 RLS 篩選，讀不到時是 null。
 //
 // 加 `?property_id=<id>`（MIL-209）：只回這個物件的案件，畫面據 `caseKind`、`state` 與兩個連結欄位顯示物件的案件列表。

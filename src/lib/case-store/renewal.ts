@@ -18,7 +18,30 @@ export const CASE_NOT_IN_FORCE_MESSAGE = '只有生效中而且有已簽完的�
 export const RENEWAL_EXISTS_CODE = 'renewal_exists';
 export const RENEWAL_EXISTS_MESSAGE = '這件案件已有進行中的續約案件';
 
-/** 來源案件。只有目前組織主辦的租賃自管案件讀得到。 */
+// 屋主接手的案件（#1594，ADR-0123）：來源案件的資料放在前一手的組織，續約案件是屋主自己的，建在屋主的組織。
+// 讀寫來源案件要切過去（inSourceOrg），讀寫續約案件要在自己的組織（inOwnOrg）。兩邊同一個組織時，兩個函式都不切換。
+
+/** 在來源案件的資料所在的組織做一段，做完回到自己的組織。切過去時鎖住來源案件的經手紀錄。呼叫前交易必須在自己的組織。 */
+export async function inSourceOrg<R>(tx: OrgTx, ownOrgId: string, sourceCaseId: string, fn: (sourceOrgId: string) => Promise<R>): Promise<R> {
+  const { rows } = await tx.query<{ org: string }>(`SELECT data_org_id AS org FROM org.enter_handled_record($1, 'case', $2, true)`, [ownOrgId, sourceCaseId]);
+  if (!rows[0]) return fn(ownOrgId);
+  const result = await fn(rows[0].org);
+  await tx.query(`SELECT 1 FROM org.enter_handled_record($1, 'case', NULL, false)`, [ownOrgId]);
+  return result;
+}
+
+/** 交易切到來源案件所在的組織時，先回自己的組織做一段，做完再切回去。交易本來就在自己的組織時直接做。 */
+export async function inOwnOrg<R>(tx: OrgTx, sourceCaseId: string, fn: () => Promise<R>): Promise<R> {
+  const { rows } = await tx.query<{ own: string | null; at: string | null }>(`SELECT org.acting_org() AS own, nullif(current_setting('app.org_id', true), '') AS at`);
+  const { own, at } = rows[0];
+  if (own === null || own === at) return fn();
+  await tx.query(`SELECT 1 FROM org.enter_handled_record($1, 'case', NULL, false)`, [own]);
+  const result = await fn();
+  await tx.query(`SELECT 1 FROM org.enter_handled_record($1, 'case', $2, false)`, [own, sourceCaseId]);
+  return result;
+}
+
+/** 來源案件。只有目前組織經手的租賃自管案件讀得到。 */
 export interface RenewalSource {
   id: string;
   orgId: string;
@@ -28,19 +51,29 @@ export interface RenewalSource {
 }
 
 /**
- * 鎖住來源案件並讀它。回 null：不是目前組織的案件、不存在、或不是租賃自管案件（呼叫端回應與「案件不存在」相同）。
+ * 鎖住來源案件並讀它。orgId 是來源案件的資料所在的組織，交易必須在那裡。回 null：不是目前組織的案件、不存在、或不是租賃自管案件（呼叫端回應與「案件不存在」相同）。
  * 同一件來源案件的兩個續約請求同時到達時，第二個在這裡等第一個結束，之後看得到第一個寫的續約案件。
  * 鎖用 FOR NO KEY UPDATE，與 lockCase（case-lock.ts）同一個強度：不擋別的交易對這一列的外鍵檢查。
  */
 export async function lockRenewalSource(tx: OrgTx, orgId: string, caseId: string): Promise<RenewalSource | null> {
   const { rows } = await tx.query<{ id: string; org_id: string; state: string; property_id: string | null; rental_unit_id: string | null }>(
     `SELECT id, org_id, state, property_id, rental_unit_id FROM org.cases
-      WHERE id = $1 AND org_id = $2 AND case_kind = 'lease' AND business_type = 'self_managed'
+      WHERE id = $1 AND org_id = $2 AND case_kind = 'lease' AND coalesce(handled_as, business_type) = 'self_managed'
       FOR NO KEY UPDATE`,
     [caseId, orgId],
   );
   const row = rows[0];
   return row ? { id: row.id, orgId: row.org_id, state: row.state, propertyId: row.property_id, rentalUnitId: row.rental_unit_id } : null;
+}
+
+/**
+ * 新的租約要建在哪一個物件。來源案件在自己的組織時是它的物件；資料放在前一手的組織時，前一手的物件不能用，
+ * 改用自己組織裡同一個租賃單位的物件。沒有時回 null。交易必須在自己的組織。
+ */
+export async function renewalPropertyOf(tx: OrgTx, ownOrgId: string, source: Pick<RenewalSource, 'orgId' | 'propertyId' | 'rentalUnitId'>): Promise<string | null> {
+  if (source.orgId === ownOrgId) return source.propertyId;
+  const { rows } = await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE org_id = $1 AND rental_unit_id = $2 ORDER BY archived_at IS NOT NULL, id LIMIT 1', [ownOrgId, source.rentalUnitId]);
+  return rows[0]?.id ?? null;
 }
 
 export type RenewalBlock = { code: typeof CASE_NOT_IN_FORCE_CODE | typeof RENEWAL_EXISTS_CODE; message: string };
@@ -70,15 +103,18 @@ export async function openRenewalOf(tx: OrgTx, sourceCaseId: string): Promise<st
  * 記下續約關係，新舊案件各寫一筆案件事件，稽核鏈記一筆。內容只放案件編號，不放姓名、地址、租金：canonical 寫入後刪不掉（ADR-0019 決議 5）。
  * 來源案件與來源契約不改寫：只讀，案件事件寫在來源案件的歷程上。
  */
-export async function linkRenewal(tx: OrgTx, input: { caseId: string; sourceCaseId: string; actorPartyId: string; now: Date }): Promise<void> {
-  await tx.query(
-    `INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id) VALUES ($1, current_setting('app.org_id', true), $2, $3)`,
-    [newUlid(), input.caseId, input.sourceCaseId],
+export async function linkRenewal(tx: OrgTx, input: { caseId: string; sourceCaseId: string; sourceOrgId?: string; actorPartyId: string; now: Date }): Promise<void> {
+  const { rows } = await tx.query<{ org_id: string }>(
+    `INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id, source_org_id)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, coalesce($4, current_setting('app.org_id', true))) RETURNING org_id`,
+    [newUlid(), input.caseId, input.sourceCaseId, input.sourceOrgId ?? null],
   );
-  await insertCaseEvent(tx, input.sourceCaseId, {
-    event: buildCaseEvent('renewal_started', input.now, { renewalCaseId: input.caseId }),
-    actorPartyId: input.actorPartyId,
-  });
+  await inSourceOrg(tx, rows[0].org_id, input.sourceCaseId, () =>
+    insertCaseEvent(tx, input.sourceCaseId, {
+      event: buildCaseEvent('renewal_started', input.now, { renewalCaseId: input.caseId }),
+      actorPartyId: input.actorPartyId,
+    }),
+  );
   await insertCaseEvent(tx, input.caseId, {
     event: buildCaseEvent('renewed_from', input.now, { sourceCaseId: input.sourceCaseId }),
     actorPartyId: input.actorPartyId,
@@ -101,7 +137,7 @@ export interface RenewalSourceRef {
 export async function renewalSourceOf(tx: OrgTx, caseId: string): Promise<RenewalSourceRef | null> {
   const { rows } = await tx.query<{ source_case_id: string; title: string; term_end: string | null }>(
     `SELECT r.source_case_id, k.title, to_char(k.term_end, 'YYYY-MM-DD') AS term_end
-       FROM org.case_renewals r JOIN org.cases k ON k.org_id = r.org_id AND k.id = r.source_case_id
+       FROM org.case_renewals r JOIN org.cases k ON k.org_id = r.source_org_id AND k.id = r.source_case_id
       WHERE r.org_id = current_setting('app.org_id', true) AND r.case_id = $1`,
     [caseId],
   );
@@ -119,17 +155,17 @@ export async function renewalSourceTermEnd(tx: OrgTx, caseId: string): Promise<s
 }
 
 /**
- * 來源案件進行中的續約案件、它的狀態（不是已放棄，也不是已結案）與起租日。沒有時回 null。
+ * 來源案件進行中的續約案件（在自己組織的那一件）、它的狀態（不是已放棄，也不是已結案）與起租日。沒有時回 null。
  * 起租日：案件的租期起日（送簽時由契約寫入）；還沒送簽時取目前契約草稿的起日，和案件詳情續約案件那一側的取法相同。沒填時是 null。
  */
 export async function openRenewalCaseOf(tx: OrgTx, sourceCaseId: string): Promise<{ caseId: string; state: CaseState; termStart: string | null } | null> {
-  const { rows } = await tx.query<{ case_id: string; state: CaseState; term_start: string | null }>(
+  const { rows } = await inOwnOrg(tx, sourceCaseId, () => tx.query<{ case_id: string; state: CaseState; term_start: string | null }>(
     `SELECT r.case_id, n.state,
             coalesce(to_char(n.term_start, 'YYYY-MM-DD'), nullif((SELECT c.fields ->> 'startDate' FROM org.contracts c WHERE c.org_id = n.org_id AND c.id = org.case_contract_id(n.org_id, n.id)), '')) AS term_start FROM org.case_renewals r JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
       WHERE r.org_id = current_setting('app.org_id', true) AND r.source_case_id = $1 AND n.state NOT IN ('aborted', 'closed')
       ORDER BY r.id LIMIT 1`,
     [sourceCaseId],
-  );
+  ));
   return rows[0] ? { caseId: rows[0].case_id, state: rows[0].state, termStart: rows[0].term_start } : null;
 }
 

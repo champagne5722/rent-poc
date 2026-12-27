@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
+import { activateMandate, grantPropertyToPractice, markProxyOwner, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { listUnitCaseHistory } from '@/lib/case-history';
 import { dispatch, findOrCreateParty, insertCaseMember, listCaseMembers } from '@/lib/case-store';
 import { setMailer } from '@/lib/mailer';
@@ -117,11 +117,15 @@ async function seedManaged(options: { validUntil?: string } = {}): Promise<Manag
   return { granted, mandate, leaseCaseId, tenantPartyId };
 }
 
+/** 屋主接手後的租賃案件成員。業者讀不到（#1594）。 */
+const membersAfter = (caseId: string) =>
+  withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG, record: { kind: 'case', id: caseId } }, (tx) => listCaseMembers(tx, caseId));
+
 const terminate = (caseId: string, body: unknown = { reason: '雙方合意終止' }) => postTerminate(jsonReq('POST', body), ids(caseId));
 const ownerNotices = (partyId = WANG) =>
   rowsOf<{ kind: string; recipient_party_id: string | null; link_path: string }>(
     kit.orgB,
-    `SELECT kind, recipient_party_id, link_path FROM org.notifications WHERE kind = 'mandate.ended'`,
+    `SELECT kind, recipient_party_id, link_path FROM org.notifications WHERE kind IN ('mandate.ended', 'mandate.handed_over')`,
     [],
     partyId,
   );
@@ -145,7 +149,7 @@ describe('終止：受託業者的管理員', () => {
     ]);
     expect((await auditPayloads('case.mandate_terminate')).map((a) => a.payload)).toEqual([{ by: 'host_org' }]);
     expect(JSON.stringify(await auditPayloads('case.mandate_terminate'))).not.toContain('雙方合意');
-    expect(await ownerNotices()).toEqual([{ kind: 'mandate.ended', recipient_party_id: WANG, link_path: `/owner/cases/${mandate.caseId}` }]);
+    expect(await ownerNotices()).toEqual([{ kind: 'mandate.handed_over', recipient_party_id: WANG, link_path: `/owner/cases/${mandate.caseId}` }]);
   });
 
   it('結束原因寫進租賃單位的履歷（#1039）：提前終止與終止原因，屋主與業者都看得到', async () => {
@@ -163,12 +167,12 @@ describe('終止：受託業者的管理員', () => {
     asPractice();
     expect((await postInspection(jsonReq('POST', { kind: 'move_in' }), ids(leaseCaseId))).status).toBe(201);
     expect((await terminate(mandate.caseId)).status).toBe(200);
-    const members = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => listCaseMembers(tx, leaseCaseId));
+    const members = await membersAfter(leaseCaseId);
     const closed = (relation: string) => members.filter((m) => m.relation === relation).map((m) => m.validUntil !== null);
     expect(closed('mandatary')).toEqual([true]);
     expect(closed('lessor')).toEqual([false]);
     expect(await snap(await postInspection(jsonReq('POST', { kind: 'move_out' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
-    expect((await auditPayloads('case.mandate_end')).map((a) => a.payload)).toEqual([{ closedMembers: 1, notified: 'notified' }]);
+    expect((await auditPayloads('case.mandate_end')).map((a) => a.payload)).toEqual([{ handedOver: 1, closedMembers: 0, notified: 'skipped' }]);
   });
 
   it('重複終止：第二次 409 wrong_state，不再通知、不再寫事件', async () => {
@@ -213,7 +217,7 @@ describe('終止：委託人（屋主）', () => {
       { payload: { reason: '業者不配合' }, actor_party_id: WANG, from_state: 'active', to_state: 'terminated' },
     ]);
     expect((await auditPayloads('case.mandate_terminate')).map((a) => a.payload)).toEqual([{ by: 'mandator' }]);
-    const members = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => listCaseMembers(tx, leaseCaseId));
+    const members = await membersAfter(leaseCaseId);
     expect(members.filter((m) => m.relation === 'mandatary').map((m) => m.validUntil !== null)).toEqual([true]);
     expect(await ownerNotices()).toHaveLength(1);
     // 代操作被拒
@@ -373,8 +377,8 @@ describe('滲透：不能終止的人，回應與案件不存在逐位元相同�
   });
 });
 
-describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍結規則）', () => {
-  it('終止前業者能改成員與記轉知，終止後全部被拒，回應與案件不存在相同；讀取、屋主與承租人不受影響', async () => {
+describe('終止之後：租賃案件由屋主經手，業者的讀寫全部被拒（#1594）', () => {
+  it('終止前業者能改成員與記轉知，終止後全部被拒，回應與案件不存在相同；屋主與承租人不受影響', async () => {
     const { mandate, leaseCaseId, tenantPartyId } = await seedManaged();
     asPractice();
     // 終止前：對照組，證明下面的拒絕是凍結造成的
@@ -396,12 +400,12 @@ describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍�
     expect(await snap(await postInspection(jsonReq('POST', { kind: 'move_in' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     expect(await snap(await postMoveOut(jsonReq('POST'), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     // 承租人的 email 沒有被舊業者改掉：舊成員列仍然有效，沒有新成員
-    const after = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => listCaseMembers(tx, leaseCaseId));
+    const after = await membersAfter(leaseCaseId);
     expect(after.filter((m) => m.relation === 'lessee').map((m) => [m.partyId, m.validUntil === null])).toEqual([[tenantPartyId, true]]);
     expect(after.filter((m) => m.relation === 'co_lessee')).toHaveLength(1);
 
-    // 讀取不受影響
-    expect((await getCase(getReq(), ids(leaseCaseId))).status).toBe(200);
+    // 業者讀不到現在的案件
+    expect(await snap(await getCase(getReq(), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     // 屋主讀得到
     asOwnerOrg(WANG);
     expect((await getCase(getReq(), ids(leaseCaseId))).status).toBe(200);
@@ -411,11 +415,13 @@ describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍�
     expect({ status: report.status }).toEqual({ status: 201 });
   });
 
-  it('例外：委託終止後，結算中的租賃案件仍能由主辦組織結案（case.close）', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
+  it('代辦帳號的屋主不能接手：業者的其他寫入被拒，結算中的租賃案件仍能由業者結案（case.close）', async () => {
+    const { granted, mandate, leaseCaseId } = await seedManaged();
+    await markProxyOwner(kit, granted.requestId);
     await setState(leaseCaseId, 'settling');
     asPractice();
     expect((await terminate(mandate.caseId)).status).toBe(200);
+    expect(await ownerNotices()).toEqual([expect.objectContaining({ kind: 'mandate.ended' })]);
     // 同一個案件，同一個身分：其他寫入被拒，結案通過
     expect(await snap(await postMember(jsonReq('POST', { email: 'co-x@example.com', name: '共同承租人' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     const closed = await postSettlement(jsonReq('POST', { settledOn: '2026-01-15', note: '已在系統外結清' }), ids(leaseCaseId));
@@ -435,8 +441,9 @@ describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍�
     expect((await postTenantReport(jsonReq('POST', { description: '浴室漏水', location: '浴室' }), ids(leaseCaseId))).status).toBe(201);
   });
 
-  it('凍結不在案件上存旗標：判定只看 registry.on_behalf_mandate，續約生效後自動恢復', async () => {
-    const { mandate, leaseCaseId } = await seedManaged();
+  it('代辦帳號的案件，凍結不在案件上存旗標：判定只看 registry.on_behalf_mandate，續約生效後自動恢復', async () => {
+    const { granted, mandate, leaseCaseId } = await seedManaged();
+    await markProxyOwner(kit, granted.requestId);
     asPractice();
     expect((await terminate(mandate.caseId)).status).toBe(200);
     expect(await snap(await postMember(jsonReq('POST', { email: 'co-1@example.com', name: '共同承租人' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);

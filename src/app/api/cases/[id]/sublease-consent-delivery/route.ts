@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
+import { authorize, dataOrgId } from '@/lib/authorize';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonOk } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     if (recipient instanceof Response) return recipient;
     const result = await resendConsent(tx, id, recipient.partyId, rc.partyId);
     if (!result.ok) return deliveryRefused(result.reason);
-    orgId = rc.orgId;
+    orgId = dataOrgId(tx);
     return jsonOk({ data: { id: result.deliveryId } }, { status: 201 });
   });
   if (orgId !== null) await dispatchConsentMails(orgId, id);

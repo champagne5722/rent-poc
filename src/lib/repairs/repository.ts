@@ -883,7 +883,7 @@ async function notifyOwnerOfReport(tx: CaseMemberTx, recordId: string): Promise<
  */
 async function repairHandler(tx: CaseMemberTx): Promise<'host' | 'owner'> {
   const { rows } = await tx.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM org.cases WHERE id = $1 AND org_id = ${ORG} AND case_kind = 'lease' AND business_type = 'managed'`,
+    `SELECT count(*)::int AS n FROM org.cases WHERE id = $1 AND org_id = ${ORG} AND case_kind = 'lease' AND business_type = 'managed' AND handled_as IS NULL`,
     [tx.caseId],
   );
   if (rows[0].n === 0) return 'host';

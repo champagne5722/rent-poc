@@ -27,7 +27,7 @@ export async function listAffectedCases(tx: OrgTx, ruleId: string, version: numb
         AND c.org_id = current_setting('app.org_id', true)
         AND EXISTS (SELECT 1 FROM org.deposit_ledgers d WHERE d.org_id = c.org_id AND d.case_id = c.id)
         AND ($1::text IS NULL OR c.case_kind = $1)
-        AND ($2::text IS NULL OR c.business_type = $2)
+        AND ($2::text IS NULL OR coalesce(c.handled_as, c.business_type) = $2)
         AND ($3::boolean IS NULL OR c.social_housing = $3)
         AND ($4::text IS NULL OR EXISTS (
               SELECT 1

@@ -10,11 +10,12 @@ export interface Correction {
   to: string;
 }
 
+/** 不另外比對組織：續約案件和來源案件可能放在不同的組織（#1594），讀不讀得到由讀取政策決定。 */
 /** 幾件案件的更正紀錄合在一條時間線上（依發生時間，同一時間依事件編號）。relation 是承租人或共同承租人。 */
 export async function loadCorrections(tx: OrgTx, caseIds: readonly string[], relation: 'lessee' | 'co_lessee'): Promise<Correction[]> {
   const { rows } = await tx.query<{ from: string; to: string }>(
     `SELECT payload ->> 'fromPartyId' AS "from", payload ->> 'toPartyId' AS "to" FROM org.case_events
-      WHERE case_id = ANY($1::text[]) AND org_id = current_setting('app.org_id', true) AND type = 'member_replaced' AND payload ->> 'relation' = $2
+      WHERE case_id = ANY($1::text[]) AND type = 'member_replaced' AND payload ->> 'relation' = $2
       ORDER BY occurred_at, id`,
     [[...caseIds], relation],
   );

@@ -37,10 +37,10 @@ export interface MandatorNotifyResult {
   mandatorNotified: boolean;
 }
 
-/** 租賃案件連到的委託管理案件 ID。沒有連結時是 null。 */
+/** 租賃案件連到的委託管理案件 ID，用來通知委託人。沒有連結，或委託結束後已由屋主自己經手（#1594）時是 null。 */
 export async function linkedMandateCaseId(tx: OrgTx, leaseCaseId: string): Promise<string | null> {
   const { rows } = await tx.query<{ linked_mandate_case_id: string | null }>(
-    `SELECT org.case_prerequisite_id(org_id, id, 'managed_under') AS linked_mandate_case_id FROM org.cases WHERE id = $1`,
+    `SELECT CASE WHEN handled_as IS NULL THEN org.case_prerequisite_id(org_id, id, 'managed_under') END AS linked_mandate_case_id FROM org.cases WHERE id = $1`,
     [leaseCaseId],
   );
   return rows[0]?.linked_mandate_case_id ?? null;
@@ -50,7 +50,7 @@ export async function notifyMandators(tx: OrgTx, mandateCaseId: string | null, {
   const emails = mandateCaseId ? await mandatorEmails(tx, mandateCaseId) : [];
   if (emails.length === 0) return { receipts: [await notify(tx, notice)], mandatorNotified: false };
 
-  const { rows } = await tx.query<{ org_id: string }>(`SELECT current_setting('app.org_id', true) AS org_id`);
+  const { rows } = await tx.query<{ org_id: string }>('SELECT org.acting_org() AS org_id');
   const orgName = await getOrgName(tx, rows[0].org_id);
   const from = (orgName ?? '管理公司').slice(0, 100);
   const receipts: NotifyReceipt[] = [];

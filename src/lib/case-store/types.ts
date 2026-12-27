@@ -14,7 +14,10 @@ import type {
 /** 案件列。日期欄位一律是 YYYY-MM-DD 字串（台灣日期），時間欄位是 ISO 8601。 */
 export interface CaseRecord {
   id: string;
+  /** 資料所在的組織，換手之後不變。判斷「主辦」看 `handlerOrgId`。 */
   orgId: string;
+  /** 今天的經手方（ADR-0122）。呼叫者既不是經手方也不是案件成員時，和 `orgId` 相同。 */
+  handlerOrgId: string;
   /** 舊欄位：租賃或委託管理。新程式碼判斷案件種類看 `caseKind`。 */
   kind: CaseKind;
   /**

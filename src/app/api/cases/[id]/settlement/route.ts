@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { bindAccessContext, checkAccess, Forbidden } from '@/lib/authorize';
+import { bindAccessContext, checkAccess, dataOrgId, Forbidden } from '@/lib/authorize';
 import { hasValidMandate, withCaseMemberTx, writeAsHostOrMember } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import {
@@ -70,14 +70,13 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   }
   // 營運者脈絡不是案件成員
   if (rc.kind === 'operator') return caseNotFound();
-  const hostOrgId = rc.kind === 'org' ? rc.orgId : null;
 
   // 寫檔在交易外，所以先過一次權限。沒有權限，或案件不能記錄時就不寫檔。
-  // 證明檔的 key 用案件所在的組織：主辦組織是自己的組織，屋主是 withCaseMemberTx 切過去的組織（資料庫的 CHECK 要求一致）
+  // 證明檔的 key 用案件所在的組織：經手方是資料所在的組織，屋主是 withCaseMemberTx 切過去的組織（資料庫的 CHECK 要求一致）
   const pre = await writeAsHostOrMember<Precheck>(rc, {
     action: 'case.close',
     caseId: id,
-    host: async () => ({ kind: 'ok', orgId: hostOrgId as string }),
+    host: async (tx) => ({ kind: 'ok', orgId: dataOrgId(tx) }),
     member: async (tx) =>
       (await hasValidMandate(tx, tx.caseId)) ? { kind: 'failure', failure: { reason: 'mandate_still_valid' } } : { kind: 'ok', orgId: tx.orgId },
     stateBlocked: async (tx) => ({ kind: 'failure', failure: (tx ? await settlementBlocker(tx, id) : null) ?? { reason: 'wrong_state' } }),

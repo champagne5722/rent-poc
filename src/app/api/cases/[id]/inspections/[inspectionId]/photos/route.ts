@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { dataOrgId } from '@/lib/authorize';
 import { caseNotFound } from '@/lib/case-store/route';
 import { discardPhoto, getFileStore, PHOTO_ERROR_MESSAGES, readPhotoUpload, storePhoto, type StoredPhoto } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -35,12 +36,12 @@ export async function POST(request: NextRequest, { params }: InspectionRouteCtx)
   const caption = typeof rawCaption === 'string' ? rawCaption.trim() : '';
   if ([...caption].length > CAPTION_MAX_CHARS) return jsonError(400, `照片說明最長 ${CAPTION_MAX_CHARS} 字`);
 
-  // 第一個交易：權限與狀態檢查，取得組織 ID。沒通過就不寫檔
+  // 第一個交易：權限與狀態檢查，取得資料所在的組織（檔案跟著案件放）。沒通過就不寫檔
   const pre: { orgId: string } = { orgId: '' };
-  const denied = await inHostOrgTx('inspection.record', ids.caseId, async (tx, rc) => {
+  const denied = await inHostOrgTx('inspection.record', ids.caseId, async (tx) => {
     const checked = await checkCanAddDraftPhoto(tx, ids.caseId, ids.inspectionId);
     if (!checked.ok) return draftFailureResponse(checked.reason);
-    pre.orgId = rc.orgId;
+    pre.orgId = dataOrgId(tx);
     return jsonOk({ ok: true });
   });
   if (denied.status !== 200) return denied;

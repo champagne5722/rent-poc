@@ -1,6 +1,6 @@
 import { ACTIONS, decideAccess, type ActionId } from '../access';
 import type { Tx } from '../pg/with-tx';
-import { accessContextOf } from './context';
+import { accessContextOf, enterHandledRecord, enteredCaseOf } from './context';
 import { Forbidden } from './forbidden';
 import { loadAccessFacts } from './load-facts';
 import type { AccessGrant, AuthObject } from './types';
@@ -21,17 +21,29 @@ export type AccessCheck = { allowed: true; grant: AccessGrant } | { allowed: fal
  * 同 authorize，但拒絕時回傳而不丟錯。成員管理這類要自己決定怎麼回應的呼叫端用。
  *
  * 讀取的請求也用它算「畫面要不要顯示寫入的按鈕」，所以預設不鎖案件的經手紀錄。
+ * 由呼叫者的組織經手、資料放在別的組織的案件，授權的同時把交易切到資料所在的組織（ADR-0123）。
+ * 一個交易同時只在一件案件裡：再授權另一件案件或合約時跟著切過去，授權組織層的物件時不動。
+ *
  * 通過之後要在同一個交易寫入案件時，必須傳 `forWrite: true`，否則換手可能發生在檢查與寫入之間（ADR-0122 決議 4）。
  */
 export async function checkAccess(t: Tx, action: ActionId, object: AuthObject, options: { forWrite?: boolean } = {}): Promise<AccessCheck> {
   const rc = accessContextOf(t);
+  const before = enteredCaseOf(t);
   const loaded = await loadAccessFacts(t, rc, action, object, options.forWrite === true);
-  if (!loaded.ok) return { allowed: false, forbidden: new Forbidden(loaded.reason, action, object) };
-
-  const decision = decideAccess(loaded.facts, loaded.action);
-  if (!decision.allowed) return { allowed: false, forbidden: new Forbidden(decision.reason, action, object) };
+  const decision = loaded.ok ? decideAccess(loaded.facts, loaded.action) : loaded;
+  if (!('allowed' in decision) || !decision.allowed) {
+    // 被拒絕之後不得留在別的組織的資料裡，回到呼叫前的位置。狀態不符例外：身分與角色都已經通過，
+    // 呼叫端接著讀案件，回自己的 409（authorizeIgnoringState、write-paths）
+    if (rc.kind === 'org' && t.kind === 'org' && !KEEPS_ENTERED.has(decision.reason)) {
+      await enterHandledRecord(t, rc.orgId, before && { kind: 'case', id: before.caseId }, false);
+    }
+    return { allowed: false, forbidden: new Forbidden(decision.reason, action, object) };
+  }
   return { allowed: true, grant: { via: decision.via, onBehalf: decision.onBehalf } };
 }
+
+/** 被拒絕但身分與角色都已經通過的原因。 */
+const KEEPS_ENTERED: ReadonlySet<string> = new Set(['state_not_allowed', 'case_closed_read_only']);
 
 /** 寫入類的動作（動作表的 effect）鎖住案件的經手紀錄到交易結束，讀取類的不鎖。 */
 const isWrite = (action: ActionId): boolean => Object.hasOwn(ACTIONS, action) && ACTIONS[action].effect === 'write';

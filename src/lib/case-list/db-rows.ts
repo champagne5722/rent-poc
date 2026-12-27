@@ -10,7 +10,7 @@ import { caseListRowOf, type DbCaseInput } from './db-row';
 import type { CaseListRow } from './row';
 
 // 新版案件列表讀資料庫（#911）。看得到的範圍交給資料庫的讀取政策（RLS）：
-// 目前組織主辦的案件，加上目前身分是成員（出租人、委託人、受託人等）的別組織案件。這裡不另外篩選。
+// 目前組織經手的案件（含資料放在別的組織、委託結束後由自己接手的），加上目前身分是成員（出租人、委託人、受託人等）的別組織案件。這裡不另外篩選。
 // 每種資料各一次查詢，不逐案查：案件、標的、成員、文件項目、前提、條件。再交給 `caseListRowOf` 組成列。
 // 共有人同意有沒有完成、前提是否生效、是不是共有與有沒有經紀，由 `case-store/gate-facts.ts` 讀（#484、#1378）：看得到案件的人只得到布林。
 // 文件項目的狀態由 registry.case_document_states 讀（#1378）：看得到案件的人讀到和主辦組織相同的狀態，不含合約內容與 ID。
@@ -19,6 +19,7 @@ import type { CaseListRow } from './row';
 
 interface CaseRow {
   id: string;
+  /** 今天的經手方（ADR-0122），不是資料所在的組織。主辦的名稱與 isHost 都看它。 */
   org_id: string;
   org_name: string;
   case_kind: string;
@@ -41,11 +42,13 @@ const group = <T extends { case_id: string }>(rows: readonly T[]) => {
 export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRow[]> {
   const today = taipeiDateOf(now);
   const { rows: cases } = await tx.query<CaseRow>(
-    `SELECT k.id, k.org_id, o.name AS org_name, k.case_kind, k.state, k.business_type, k.title,
+    `SELECT k.id, h.org_id, o.name AS org_name, k.case_kind, k.state, coalesce(k.handled_as, k.business_type) AS business_type, k.title,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             to_char(k.created_at AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS created_on,
-            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source
-       FROM org.cases k JOIN control.orgs o ON o.id = k.org_id
+            CASE WHEN h.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source
+       FROM org.cases k
+       CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
+       JOIN control.orgs o ON o.id = h.org_id
       ORDER BY k.id DESC`,
   );
   // 業務定義還沒有的案件種類（資料庫先於程式）不列，免得整頁壞掉

@@ -25,11 +25,11 @@ import type { ContractDocView } from './view';
 // 格式錯誤的 id、別的組織的合約、不存在的合約、沒有權限，對外同一個結果（not_found）。
 // 沒有案件的舊合約（執業主體的合約、遷移前的合約）沒有「案件 › 文件」的麵包屑，回 no_case，頁面改用舊版。
 
-/** 這份合約是從哪一筆刊登的詢問擬出來的（詢問擬約時記下合約編號）。自己組織的刊登才找得到。 */
+/** 這份合約是從哪一筆刊登的詢問擬出來的（詢問擬約時記下合約編號）。自己組織的刊登才找得到：接手的屋主看不到業者的刊登（#1594）。 */
 async function listingOf(tx: OrgTx, contractId: string): Promise<ContractDocInput['listing']> {
   const { rows } = await tx.query<{ id: string; status: 'draft' | 'published' | 'unlisted' }>(
     `SELECT l.id, l.status FROM org.listing_inquiries i JOIN org.listings l ON l.org_id = i.org_id AND l.id = i.listing_id
-      WHERE i.contract_id = $1 AND i.org_id = current_setting('app.org_id', true) ORDER BY i.created_at DESC LIMIT 1`,
+      WHERE i.contract_id = $1 AND i.org_id = current_setting('app.org_id', true) AND i.org_id = org.acting_org() ORDER BY i.created_at DESC LIMIT 1`,
     [contractId],
   );
   return rows[0] ?? null;
@@ -63,7 +63,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
       const caseId = await getContractCaseId(tx, id);
       const caseRecord = caseId ? await getCase(tx, caseId) : null;
       if (!caseRecord) return 'no_case' as const;
-      const hostName = (await getOrgName(tx, caseRecord.orgId)) ?? '';
+      const hostName = (await getOrgName(tx, caseRecord.handlerOrgId)) ?? '';
       const members = (await listCaseMembers(tx, caseRecord.id)).filter((m) => m.validUntil === null);
       const events = await listContractEvents(tx, id);
       const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, id) : null;
