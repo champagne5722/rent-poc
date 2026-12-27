@@ -26,11 +26,7 @@
   "p2_direction": {
     "restated_problem": "佔用的終點只看日期，沒看房子還了沒。讓同一份比對規則在終點已過而房子沒歸還時，視為原承租人一直佔著，並排除同一位承租人。",
     "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": [
-      "提前終止的終止日已過、還沒點交，也算沒歸還（議題寫「原租約的終點已過」，終點含終止日）",
-      "同一位承租人換一家業者簽約，也不被舊約擋下",
-      "房子歸還之前，不論新租約多久以後才開始都擋（議題寫「別的租約送簽時必須擋下」）"
-    ]
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
