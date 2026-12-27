@@ -18,7 +18,7 @@ button,input,select{font:inherit;color:inherit}
 .tag{display:inline-block;font-size:.75rem;line-height:1.125rem;font-weight:500;border-radius:1rem;padding:0 .5rem;border:1px solid transparent;background:var(--muted);white-space:nowrap}
 .tag.success{background:var(--okbg);color:var(--ok)}.tag.warning{background:var(--warnbg);color:var(--warn)}.tag.progress{background:var(--bg);border-color:var(--border)}
 /* 還沒做、還沒定 */
-.flag{display:inline-block;position:relative;font-weight:400}.flag summary,.flag.solo{list-style:none;font-size:.75rem;line-height:1.25rem;min-height:1.5rem;padding:.0625rem .5rem;border:1px dashed var(--line);border-radius:1rem;color:var(--muted-fg);white-space:nowrap}.flag summary{cursor:pointer}.flag summary::-webkit-details-marker{display:none}
+.flag{display:inline-block;position:relative;font-weight:400}.flag summary,.flag.solo{list-style:none;font-size:.75rem;line-height:1.25rem;min-height:1.5rem;padding:.0625rem .5rem;border:0;border-radius:.375rem;background:var(--muted);color:var(--muted-fg);white-space:nowrap}.flag summary{cursor:pointer}.flag summary::-webkit-details-marker{display:none}
 .flag summary::after{content:' ▾'}.flag>div{position:absolute;z-index:5;top:1.75rem;left:0;width:15rem;padding:.75rem;background:var(--bg);border:1px solid var(--border);border-radius:.875rem;box-shadow:0 10px 15px -3px rgb(0 0 0/.1);font-size:.875rem;color:var(--fg)}.flag.r>div{left:auto;right:0}
 /* 頁首 */
 .top{grid-area:top;padding:.625rem 1.5rem .375rem;border-bottom:1px solid var(--border);display:grid;gap:.25rem}.top .t{font-weight:600;font-size:1rem}.fake{background:var(--mark);color:#fff;border-radius:1rem;padding:0 .625rem;font-size:.75rem;font-weight:600}
@@ -35,7 +35,7 @@ button,input,select{font:inherit;color:inherit}
 .main{grid-area:main;overflow:auto;padding:1rem 1.75rem 3rem;min-width:0}.wrap{max-width:64rem;display:grid;gap:.75rem}
 .bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;min-height:2rem}.today{font-weight:600;font-variant-numeric:tabular-nums}
 h1{font-size:1.5rem;line-height:2rem;font-weight:600;letter-spacing:-.02em}h2{font-size:1rem;line-height:1.5rem;font-weight:500}h3{font-size:.875rem;font-weight:600}
-.chgbox{background:var(--markbg);border-radius:.875rem;padding:.625rem .875rem;display:grid;gap:.125rem}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 1.5rem}.chgbox b{color:var(--mark)}.chgbox del{color:var(--muted-fg)}
+.chgbox{background:var(--markbg);border-radius:.875rem;padding:.625rem .875rem;display:grid;gap:.125rem}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 1.5rem}.chgbox b{color:var(--mark)}.chgbox summary{cursor:pointer;color:var(--mark);min-height:1.5rem}.chgbox del{color:var(--muted-fg)}
 .stopbox{background:var(--badbg);border-radius:.875rem;padding:.625rem .875rem;color:var(--bad)}.stopbox b{display:block}
 .chg{background:var(--markbg);box-shadow:0 0 0 .25rem var(--markbg);border-radius:.125rem}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
@@ -55,7 +55,7 @@ dialog{border:0;border-radius:1.625rem;padding:1.5rem;width:27rem;max-width:calc
 <body>
 <header class="top"><div class="row"><span class="fake">原型，假資料</span><span class="t">一件資產走一輪，從現在的狀況到帶著租約賣掉</span></div>
 <p>要回答的問題：以資產為主體，把案件、文件、現金帳掛在它底下，現況由紀錄算出來。這套規則放進一棟四層透天，走到賣掉為止，會不會說不通？</p>
-<details><summary>這份原型的說明：哪些還沒做、這一輪不照的兩條規則</summary><div class="about" id="about"></div></details></header>
+<details><summary>這份原型的說明：哪些功能系統還沒有、這一輪先不照的兩條規則</summary><div class="about" id="about"></div></details></header>
 <aside class="guide" aria-label="原型操作"></aside>
 <main class="main"><div class="wrap"><div id="bar"></div><div id="news" role="status" aria-live="polite"></div><div id="screen" class="stack"></div></div></main>
 <dialog id="dlg" aria-label="填寫"></dialog>
@@ -137,15 +137,15 @@ const AssetRules = (() => {
     const ks = Object.keys(g); return ks.length === 1 ? ks[0] : ks.map((k) => unitsLabel(s, g[k]) + '：' + k).join('；');
   }
   const holder = (s) => (s.transfer ? BUYER : SELLER);
-  const limits = (s) => (s.mortgageCleared && s.mortgageCleared <= s.today ? '房貸抵押已塗銷，沒有查封' : '有房貸抵押，沒有查封');
+  const limits = (s) => (s.mortgageCleared && s.mortgageCleared <= s.today ? '房貸抵押已取消（塗銷），沒有查封' : '有房貸抵押，沒有查封');
   const landlord = (s, c) => { if (!s.transfer) return SELLER; const o = leaseOutcome(s, c); return o.key === 'follow' || c.takenOver ? BUYER : SELLER; };
 
   /* ---------- 案件：五步與狀態 ---------- */
   const STEPS = ['定內容', '找對方（招募）', '簽文件', '生效', '結束'];
-  const stepStatuses = (type) => (type === 'sale' ? [null, null, '還沒定', '還沒定', '還沒定'] : ['還沒有案件', '還沒有案件', '草稿、簽署中', '生效中', type === 'lease' ? '退租中、結算中、已結案' : '已終止、已到期']);
+  const stepStatuses = (type) => (type === 'sale' ? [null, null, '系統還沒定', '系統還沒定', '系統還沒定'] : ['還沒有案件', '還沒有案件', '草稿、簽署中', '生效中', type === 'lease' ? '退租中、結算中、已結案' : '已終止、已到期']);
   function progress(s, c) {
     const r = (step, status, tone, flag) => ({ step, status, tone, flag });
-    if (c.type === 'sale') return s.transfer ? r(5, '還沒定', 'neutral', '已過戶') : r(4, '還沒定', 'warning', '已簽買賣契約，等過戶');
+    if (c.type === 'sale') return s.transfer ? r(5, '系統還沒定', 'neutral', '已過戶') : r(4, '系統還沒定', 'warning', '已簽買賣契約，等過戶');
     if (c.stage === 'recruit') return r(2, '還沒有案件', 'neutral');
     if (c.stage === 'draft') return r(3, '草稿', 'neutral');
     if (c.stage === 'signing') return r(3, '簽署中', 'progress');
@@ -161,10 +161,12 @@ const AssetRules = (() => {
   const isPast = (s, c) => ['已結案', '已終止', '已到期'].includes(progress(s, c).status) || (c.type === 'sale' && !!s.transfer);
 
   /* ---------- 現金帳與押金 ---------- */
+  // 更正過的：記錯的那筆和取消它的那筆互相抵掉，兩筆都留著看，但不算進收、付的合計
+  const voided = (s, e) => e.fix === 'reverse' || s.entries.some((x) => x.fixes === e.id);
   function ledger(s, view) {
     const rows = view === 'buyer' ? s.entries.filter((e) => e.move === 'buyer').map((e) => ({ ...e, in: e.amount, out: 0, cat: '押金', item: e.item.replace('交給買方', '，陳先生交來') })) : s.entries;
     const sum = (list, k) => list.reduce((t, e) => t + (e[k] || 0), 0);
-    const earn = rows.filter((e) => !APART.includes(e.cat)), trade = rows.filter((e) => e.cat === '買賣');
+    const real = rows.filter((e) => !voided(s, e)), earn = real.filter((e) => !APART.includes(e.cat)), trade = real.filter((e) => e.cat === '買賣');
     return { rows, income: sum(earn, 'in'), expense: sum(earn, 'out'), left: sum(earn, 'in') - sum(earn, 'out'), none: earn.length === 0, trade: trade.length ? { in: sum(trade, 'in'), out: sum(trade, 'out') } : null, upTo: rows.length ? rows.map((e) => e.date).sort().pop() : null };
   }
   const HOLD = { agent: '代管公司', seller: SELLER, buyer: '已交給買方', tenant: '已退還房客' };
@@ -172,9 +174,9 @@ const AssetRules = (() => {
     return s.entries.filter((e) => e.dep && !e.move).map((e) => {
       const moves = s.entries.filter((m) => m.dep === e.dep && m.move), at = moves.length ? last(moves).move : e.holder, c = by(s.cases, e.caseId);
       const over = !!c.movedOut; // 房客已點交還屋：押金是要退房客的，不是交給買方的
-      const pending = at === 'agent' || at === 'seller';
-      return { id: e.dep, caseId: c.id, units: e.units, amount: e.in, at, held: pending, over, owedToBuyer: !!s.transfer && pending && !over,
-        text: (s.transfer && pending && !over ? '還沒交，在' : at === 'buyer' || at === 'tenant' ? '' : '在') + HOLD[at], why: toBuyerWhy(s, c, at) };
+      const pending = at === 'agent' || at === 'seller', undecided = !!s.transfer && pending && !over && landlord(s, c) !== BUYER;
+      return { id: e.dep, caseId: c.id, units: e.units, amount: e.in, at, held: pending, over, undecided, owedToBuyer: !!s.transfer && pending && !over && !undecided,
+        text: (undecided ? '還沒交，等買方決定要不要接手租約，在' : s.transfer && pending && !over ? '還沒交，在' : at === 'buyer' || at === 'tenant' ? '' : '在') + HOLD[at], why: toBuyerWhy(s, c, at) };
     });
   }
   function toBuyerWhy(s, c, at) {
@@ -186,7 +188,7 @@ const AssetRules = (() => {
     return '';
   }
   const sumOf = (list) => list.reduce((t, d) => t + d.amount, 0);
-  const depositTotals = (s) => { const d = deposits(s); return { held: sumOf(d.filter((x) => x.held)), agent: sumOf(d.filter((x) => x.at === 'agent')), seller: sumOf(d.filter((x) => x.at === 'seller')), buyer: sumOf(d.filter((x) => x.at === 'buyer')), owed: sumOf(d.filter((x) => x.owedToBuyer)) }; };
+  const depositTotals = (s) => { const d = deposits(s); return { held: sumOf(d.filter((x) => x.held)), agent: sumOf(d.filter((x) => x.at === 'agent')), seller: sumOf(d.filter((x) => x.at === 'seller')), buyer: sumOf(d.filter((x) => x.at === 'buyer')), owed: sumOf(d.filter((x) => x.owedToBuyer)), undecided: sumOf(d.filter((x) => x.undecided)) }; };
 
   /* ---------- 賣掉時每一層怎麼辦 ---------- */
   function leaseOutcome(s, c) {
@@ -214,20 +216,22 @@ const AssetRules = (() => {
     return rows;
   }
   const pendingMandates = (s) => signed(s, 'mandate').filter((c) => mandateEnd(c) >= (s.transfer ? s.transfer.date : s.today));
+  // 過戶前就登記的結束日，如果落在過戶之後，過戶後還是一件待辦：陳先生要決定提早結束，還是讓它到期
+  const mandateSettled = (s, c) => !!c.lastDay && (!s.transfer || !!c.endedAfterSale || c.lastDay < s.today);
   function todos(s) {
     const sale = s.cases.find((c) => c.type === 'sale'); if (!sale) return [];
     const list = [], add = (id, text, done, act) => list.push({ id, text, done, act });
     s.units.forEach((u) => unitOutcomes(s, u.id).filter((o) => o.key === 'vacate').forEach((o) => add('vacate-' + u.id, u.name + '：' + (s.transfer ? '還沒搬走' : '交屋前搬空') + '（' + o.note + '）', false)));
-    pendingMandates(s).forEach((c) => add('mandate-' + c.id, '結束代管契約（' + caseName(s, c) + '，' + c.who + '）', !!c.lastDay, c.lastDay ? null : { type: 'endMandate', id: c.id }));
+    pendingMandates(s).forEach((c) => add('mandate-' + c.id, '結束代管契約（' + caseName(s, c) + '，' + c.who + (c.lastDay ? '，已登記做到 ' + c.lastDay : '') + '）', mandateSettled(s, c), mandateSettled(s, c) ? null : { type: 'endMandate', id: c.id }));
     if (signed(s, 'lease').some((c) => leaseOutcome(s, c).key !== 'over')) add('notify', '書面通知房客房東換人', !!s.notified, s.notified ? null : { type: 'notify' });
-    add('mortgage', '塗銷房貸抵押', !!s.mortgageCleared, s.mortgageCleared ? null : { type: 'clearMortgage' });
+    add('mortgage', '房貸還清後，取消抵押登記（塗銷）', !!s.mortgageCleared, s.mortgageCleared ? null : { type: 'clearMortgage' });
     return list;
   }
 
   /* ---------- 日期與文件 ---------- */
   function upcoming(s) {
     const days = (d) => Math.round((Date.parse(d) - Date.parse(s.today)) / 864e5), out = [];
-    signed(s, 'lease').filter((c) => !c.movedOut && !c.closedOn && c.to >= s.today).forEach((c) => out.push({ date: c.to, text: unitsLabel(s, c.units) + '租約到期（' + c.who + '）', kind: 'lease' }));
+    signed(s, 'lease').filter((c) => !c.movedOut && !c.closedOn && c.to >= s.today && (!s.transfer || landlord(s, c) === BUYER)).forEach((c) => out.push({ date: c.to, text: unitsLabel(s, c.units) + '租約到期（' + c.who + '）', kind: 'lease' }));
     if (!s.transfer) {
       signed(s, 'mandate').filter((c) => mandateEnd(c) >= s.today).forEach((c) => out.push({ date: mandateEnd(c), text: unitsLabel(s, c.units) + '委託' + (c.lastDay ? '結束' : '到期') + '（' + c.who + '）', kind: 'mandate' }));
       s.regs.filter((r) => r.kind === 'lend' && !r.replaced && r.to >= s.today).forEach((r) => out.push({ date: r.to, text: unitsLabel(s, r.units) + '借用到期（' + r.who + '）', kind: 'lend' }));
@@ -235,7 +239,7 @@ const AssetRules = (() => {
     return out.map((x) => ({ ...x, days: days(x.date) })).sort((a, b) => (a.date < b.date ? -1 : 1));
   }
   // 過戶之後陳先生看到的四項現況：停在過戶前一天
-  const frozenForSeller = (s) => { if (!s.transfer) return s; const today = addDays(s.transfer.date, -1); return { ...s, today, transfer: null, mortgageCleared: s.mortgageCleared && s.mortgageCleared <= today ? s.mortgageCleared : null }; };
+  const frozenForSeller = (s) => { if (!s.transfer) return s; const today = addDays(s.transfer.date, -1); const cases = s.cases.map((c) => (c.endedAfterSale ? { ...c, lastDay: c.lastDayAtSale } : c)); return { ...s, today, cases, transfer: null, mortgageCleared: s.mortgageCleared && s.mortgageCleared <= today ? s.mortgageCleared : null }; };
 
   /* ---------- 擋下的檢查 ---------- */
   function checkScope(s, kind, units) {
@@ -328,6 +332,7 @@ const AssetRules = (() => {
     endMandate(s, a) {
       const c = isSigned(pick(s, a, 'mandate', '只有委託管理要這樣結束。')); const d = a.lastDay; if (!isDate(d)) stop('請填做到哪一天。');
       if (mandateEnd(c) < s.today) stop('這份委託已經結束了。'); if (d < s.today) stop('最後一天不能早於今天。'); if (d > c.to) stop('委託本來就只到 ' + c.to + '。');
+      if (s.transfer && !c.endedAfterSale) { c.lastDayAtSale = c.lastDay || null; c.endedAfterSale = true; }
       c.lastDay = d;
     },
 
@@ -347,27 +352,29 @@ const AssetRules = (() => {
       need(CATS.includes(a.cat), '請選類別。'); const n = amount(a.amount, '請填金額，只填數字。'); need(a.units && a.units.length, '請選記在哪裡。');
       const c = a.caseId ? pick(s, { id: a.caseId }) : null;
       if (c && c.stage === 'recruit') stop('這一件還在招募，還沒有案件可以連。');
-      if (a.cat === '押金') { if (a.dir === 'out') stop('押金交給誰或退給誰，請在押金那一筆記，不能當成一般的付款。'); if (!c || c.type !== 'lease') stop('押金要選是哪一件出租收的。'); DO.collect(s, { id: c.id, amount: n, date: a.date, holder: 'seller' }); return; }
+      if (a.cat === '押金') { if (a.dir === 'out') stop('押金交給誰或退給誰，請在押金那一筆記，不能當成一般的付款。'); if (!c || c.type !== 'lease') stop('押金要選是哪一件出租收的。'); DO.collect(s, { id: c.id, amount: n, date: a.date, holder: 'seller', item: (a.item || '').trim(), file: a.file }); return; }
       const id = a.id || nid(s, 'e');
       s.entries.push({ id, date: a.date, item: (a.item || '').trim() || a.cat, in: a.dir === 'in' ? n : 0, out: a.dir === 'in' ? 0 : n, cat: a.cat, units: a.units.slice(), caseId: a.caseId || null });
       if (a.file) addDoc(s, a.file, 'entry', id);
     },
     correct(s, a) {
       const e = by(s.entries, a.id); if (!e) stop('請選要更正哪一筆。'); if (e.dep) stop('押金要在押金那一筆處理，不能這樣更正。');
-      if (e.fix === 'reverse') stop('這一筆是用來沖掉的，不能再更正。'); if (s.entries.some((x) => x.fixes === e.id)) stop('這一筆更正過了。要再改，請更正後來那一筆。');
+      if (e.fix === 'reverse') stop('這一筆是用來取消記錯的，不能再更正。'); if (s.entries.some((x) => x.fixes === e.id)) stop('這一筆更正過了。要再改，請更正後來那一筆。');
       const n = amount(a.amount, '請填正確的金額，只填數字。'), units = a.units && a.units.length ? a.units : e.units, cat = a.cat || e.cat;
       if (cat === '押金') stop('一般的帳不能改成押金，請到那件出租收押金。');
       if (n === (e.in || e.out) && cat === e.cat && units.join() === e.units.join()) stop('和原本那一筆一樣，沒有東西要更正。');
       const group = e.group || e.id; e.group = group;
-      const at = s.entries.indexOf(e) + 1;
-      s.entries.splice(at, 0, { ...e, id: nid(s, 'e'), item: '沖掉：' + e.item, in: e.out, out: e.in, fix: 'reverse', fixes: e.id, group }, { ...e, id: a.newId || nid(s, 'e'), item: e.item.replace(/（更正後）$/, '') + '（更正後）', in: e.in ? n : 0, out: e.out ? n : 0, cat, units: units.slice(), fix: 'right', group });
+      const at = s.entries.indexOf(e) + 1, rightId = a.newId || nid(s, 'e');
+      s.docs.forEach((d) => { if (d.on === 'entry' && d.onId === e.id) { d.onId = rightId; e.docMoved = true; } }); // 收據跟到更正後那筆
+      s.entries.splice(at, 0, { ...e, id: nid(s, 'e'), item: '取消記錯的：' + e.item, in: e.out, out: e.in, fix: 'reverse', fixes: e.id, group }, { ...e, id: rightId, docMoved: false, item: e.item.replace(/（更正後）$/, '') + '（更正後）', in: e.in ? n : 0, out: e.out ? n : 0, cat, units: units.slice(), fix: 'right', group });
     },
     attach(s, a) { const e = by(s.entries, a.id); if (!e) stop('請選要附在哪一筆。'); addDoc(s, need((a.name || '').trim(), '請填檔案名稱。'), 'entry', e.id); },
     collect(s, a) {
       const c = isSigned(pick(s, a, 'lease', '只有出租才有押金。')); if (c.movedOut) stop('租約已經結束，不能再收押金。');
       if (deposits(s).some((d) => d.caseId === c.id)) stop('這一件的押金已經收過了。'); const n = amount(a.amount || c.deposit, '這一件的押金是 0，沒有要收。');
       if (a.holder === 'agent' && !c.units.every((u) => mandateOf(s, u))) stop('這裡沒有代管公司在管，押金只能由陳先生收。');
-      s.entries.push({ id: nid(s, 'e'), date: a.date || s.today, item: unitsLabel(s, c.units) + '押金' + (a.holder === 'agent' ? '，在代管公司' : ''), in: n, out: 0, cat: '押金', units: c.units.slice(), caseId: c.id, dep: a.depId || nid(s, 'p'), holder: a.holder || 'seller' });
+      s.entries.push({ id: nid(s, 'e'), date: a.date || s.today, item: a.item || unitsLabel(s, c.units) + '押金' + (a.holder === 'agent' ? '，在代管公司' : ''), in: n, out: 0, cat: '押金', units: c.units.slice(), caseId: c.id, dep: a.depId || nid(s, 'p'), holder: a.holder || 'seller' });
+      if (a.file) addDoc(s, a.file, 'entry', last(s.entries).id);
     },
     depositBack(s, a) { const d = deposits(s).find((x) => x.id === a.dep) || stop('請選哪一筆押金。'); if (d.at !== 'agent') stop('這筆押金不在代管公司手上。'); move(s, d, 'seller', '押金，代管公司交回' + SELLER); },
     depositToBuyer(s, a) { const d = deposits(s).find((x) => x.id === a.dep) || stop('請選哪一筆押金。'); if (d.why) stop(d.why + (d.why.endsWith('。') ? '' : '。')); move(s, d, 'buyer', '押金交給買方'); },
@@ -380,7 +387,7 @@ const AssetRules = (() => {
       c.takenOver = s.today;
     },
     notify(s) { if (!s.cases.some((c) => c.type === 'sale')) stop('還沒有要賣，不用通知房客換房東。'); if (s.notified) stop('已經通知過了。'); s.notified = s.today; },
-    clearMortgage(s) { if (s.mortgageCleared) stop('抵押已經塗銷了。'); s.mortgageCleared = s.today; },
+    clearMortgage(s) { if (s.mortgageCleared) stop('已經記過抵押取消（塗銷）了。'); s.mortgageCleared = s.today; },
   };
   function move(s, d, to, text) { s.entries.push({ id: nid(s, 'e'), date: s.today, item: unitsLabel(s, d.units) + text, in: 0, out: to === 'buyer' ? d.amount : 0, amount: d.amount, cat: '押金', units: d.units, caseId: d.caseId, dep: d.id, move: to }); }
   // 新的一段開始，原本那一段就結束在前一天；原本排在後面、被蓋到的，標成被取代
@@ -409,7 +416,7 @@ const AssetRules = (() => {
   // 一件事接下來能做的，第一個是主要的那一步
   function nextFor(s, c) {
     if (c.type === 'sale') return s.transfer ? [] : ['transfer'];
-    if (c.type === 'mandate' && c.stage === 'signed') return c.lastDay || mandateEnd(c) < s.today ? [] : ['endMandate'];
+    if (c.type === 'mandate' && c.stage === 'signed') return mandateSettled(s, c) || mandateEnd(c) < s.today ? [] : ['endMandate'];
     if (s.transfer) return [];
     if (c.stage === 'recruit') return ['agree'];
     if (c.stage === 'draft') return c.from ? ['sendSign', 'fillTerms'] : ['fillTerms'];
@@ -431,7 +438,7 @@ const AssetRules = (() => {
     });
     s.cases.forEach((c) => { const p = progress(s, c); add('case-' + c.id, caseName(s, c), STEPS[p.step - 1] + '，' + (c.type === 'sale' ? p.flag : p.status + (p.flag ? '（' + p.flag + '）' : '')) + (c.from ? '，' + c.from + ' 到 ' + (c.lastDay || c.to) : '')); if (c.type === 'lease' && c.stage === 'signed') add('landlord-' + c.id, caseName(s, c) + '的房東', landlord(s, c)); });
     const l = ledger(s); add('left', '剩多少', l.none ? '還沒有收支' : money(l.left)); add('entries', '現金帳', l.rows.length + ' 筆');
-    const t = depositTotals(s); add('deposit', s.transfer ? '押金還沒交給買方' : '押金', money(s.transfer ? t.owed : t.held));
+    const t = depositTotals(s); if (!s.transfer) add('deposit', '押金', money(t.held)); else { add('owed', '應交給買方、還沒交的押金', money(t.owed)); if (t.undecided) add('undecided', '等買方決定的押金', money(t.undecided)); }
     deposits(s).forEach((d) => add('dep-' + d.id, unitsLabel(s, d.units) + '押金 ' + money(d.amount), d.text));
     add('docs', '文件', s.docs.length + ' 份'); s.regs.filter((r) => !r.replaced).forEach((r) => add('reg-' + r.id, unitsLabel(s, r.units) + '登記', REG[r.kind] + (r.who ? r.who : '') + ' ' + r.from + (r.to ? ' 到 ' + r.to : ' 起')));
     if (s.notified) add('notified', '通知房客', s.notified + ' 已通知');
@@ -440,10 +447,10 @@ const AssetRules = (() => {
   const REG = { self: '自己住', lend: '借給', empty: '沒有人用' };
   function changes(a, b) {
     const before = new Map(facts(a).map((x) => [x.key, x])), after = facts(b), keys = new Set(after.map((x) => x.key));
-    return [...after.filter((x) => !before.has(x.key) || before.get(x.key).value !== x.value).map((x) => ({ ...x, was: before.has(x.key) ? before.get(x.key).value : null })), ...[...before.values()].filter((x) => !keys.has(x.key)).map((x) => ({ ...x, was: x.value, value: null }))];
+    return [...after.filter((x) => !before.has(x.key) || before.get(x.key).value !== x.value).map((x) => ({ ...x, was: before.has(x.key) ? before.get(x.key).value : null })), ...[...before.values()].filter((x) => !keys.has(x.key) && x.key !== 'deposit').map((x) => ({ ...x, was: x.value, value: null }))];
   }
 
-  return { nextFor, SELLER, BUYER, CATS, STEPS, REG, apply, changes, facts, useOf, useText, useSummary, waitingLeases, manageOf, manageSummary, mandateEnd, holder, limits, landlord, progress, stepStatuses, isPast, ledger, deposits, depositTotals, leaseOutcome, unitOutcomes, todos, upcoming, frozenForSeller, checkScope, checkRegister, checkTerms, caseName, unitsLabel, addDays, addYears, money };
+  return { voided, nextFor, SELLER, BUYER, CATS, STEPS, REG, apply, changes, facts, useOf, useText, useSummary, waitingLeases, manageOf, manageSummary, mandateEnd, holder, limits, landlord, progress, stepStatuses, isPast, ledger, deposits, depositTotals, leaseOutcome, unitOutcomes, todos, upcoming, frozenForSeller, checkScope, checkRegister, checkTerms, caseName, unitsLabel, addDays, addYears, money };
 })();
 if (typeof module !== 'undefined') module.exports = AssetRules;
 </script>
@@ -515,7 +522,7 @@ const Demo = (() => {
       row('2027-01-31', '1、2 樓與委託都到 1 月底', [b('登記 1、2 樓：2027-02-01 起沒有人用', [reg(['u1', 'u2'], '2027-02-01')], tab('units')), b('登記 3 樓委託做到 2027-01-31', [{ type: 'endMandate', id: 'M3', lastDay: '2027-01-31' }], tab('units'))], '今天的使用與管理變了沒。', '使用與管理還沒變。'),
       row('2027-01-31', '3 樓押金交回陳先生', [{ ...back3, go: tab('ledger') }], '押金在誰手上。', '押金 84,000，都在陳先生手上。'),
       row('2027-02-01', '記錄過戶登記完成', [transfer], '持有人、每一層的結果、押金。', '持有人是買方；1、2 樓沒有人用；3、4 樓租約跟著走，都是自己管；押金兩筆都是「還沒交」。', ['押金現在算交給買方了嗎？']),
-      row('2027-02-05', '3 樓押金交給買方', [b('記錄：3 樓押金交給買方', [{ type: 'depositToBuyer', dep: 'P3' }], result)], '還沒交的剩多少。', '還沒交的剩 40,000。'),
+      row('2027-02-05', '3 樓押金交給買方', [b('記錄：3 樓押金交給買方', [{ type: 'depositToBuyer', dep: 'P3' }], result)], '應交給買方、還沒交的剩多少。', '還沒交的剩 40,000。'),
       row('2027-02-05', '4 樓押金交給買方', [b('記錄：4 樓押金交給買方', [{ type: 'depositToBuyer', dep: 'P4' }], result), b('看陳先生的現金帳', [], { screen: 'asset', tab: 'ledger', view: 'seller' }), b('換成買方看現金帳', [], { screen: 'asset', tab: 'ledger', view: 'buyer' })], '還沒交的剩多少；兩個人的帳各自長怎樣。', '還沒交的剩 0；陳先生的帳仍剩 319,600。')] },
     { id: 't1', group: '刁鑽', n: 1, name: '租期過了沒搬，剛好賣掉', seed: 'base', intro: '4 樓王先生租期到了，沒續約也沒搬，房子剛好在這時候過戶。', rows: [
       row('2027-02-14', '到 4 樓租期最後一天', [b('到 2027-02-14', [], tab('units'))], '4 樓那一列。', '4 樓出租給王先生。'),
@@ -556,8 +563,9 @@ if (typeof module !== 'undefined') module.exports = Demo;
   const R = AssetRules, { SEEDS, SCENARIOS, ALL } = Demo, $ = (q) => document.querySelector(q);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const m = (n) => R.money(n), tag = (t, tone) => (t ? `<span class="tag ${tone || ''}">${esc(t)}</span>` : '');
-  const flag = (word, text, right) => (text ? `<details class="flag${right ? ' r' : ''}"><summary>${word}</summary><div>${esc(text)}</div></details>` : `<span class="flag solo">${word}</span>`);
-  const TODO = '還沒做', UNSET = '還沒定';
+  const flag = (word, text, right) => ((text = text || ABOUT[word]) ? `<details class="flag${right ? ' r' : ''}"><summary>${word}</summary><div>${esc(text)}</div></details>` : `<span class="flag solo">${word}</span>`);
+  const TODO = '系統還沒做', UNSET = '系統還沒定做法', PART = '系統部分還沒做';
+  const ABOUT = { [TODO]: '這個功能系統還沒有，先用假的給你看。不是你漏填。', [UNSET]: '這個功能連做法都還沒決定，先用假的給你看。不是你漏填。' };
   let s, ui, sc, at, diff = [], blocked = '', pressed = false, old4 = null;
 
   /* ---------- 開始與派送 ---------- */
@@ -576,28 +584,32 @@ if (typeof module !== 'undefined') module.exports = Demo;
   const optUnits = () => [['all', '整棟'], ...s.units.map((u) => [u.id, u.name])];
   const optEntry = () => s.entries.filter((e) => !e.dep).slice().reverse().map((e) => [e.id, e.date + ' ' + e.item + ' ' + m(e.in || e.out)]);
   const toUnits = (v) => (v === 'all' ? ALL : [v]), fromUnits = (u) => (u.length === ALL.length ? 'all' : u[0]);
+  // 現在做得到的排前面；做不到的仍然選得到，按下去會寫出原因
+  const able = (list, id, ok, opts) => { const good = new Set(list.filter(ok).map((x) => x[id])); return [...opts.filter((o) => good.has(o[0])), ...opts.filter((o) => !good.has(o[0])).map((o) => [o[0], o[1] + '　現在不能做'])]; };
+  const byNext = (name, list) => able(list, 'id', (c) => R.nextFor(s, c).includes(name), optCase(list));
+  const byDep = (ok) => able(R.deposits(s), 'id', ok, optDep());
   const target = (label, opts) => ({ k: 'id', label, type: 'select', opts });
   const FORMS = {
     jump: { title: '跳到某一天', ok: '跳到這天', fields: () => [{ k: 'to', label: '示範日期', type: 'date', v: R.addDays(s.today, 1) }], act: (v) => ({ type: 'advance', to: v.to }) },
-    agree: { title: '談成，記下對方', ok: '談成', fields: () => [target('哪一件', optCase(s.cases.filter((c) => c.type !== 'sale'))), { k: 'who', label: '對方是誰', type: 'text' }], act: (v) => ({ type: 'agree', ...v }) },
-    fillTerms: { title: '填日期與金額', ok: '存起來', fields: (v) => { const c = caseOf(v.id); return [target('哪一件', optCase(s.cases.filter((x) => x.type !== 'sale'))), { k: 'from', label: '開始日', type: 'date', v: (c && c.from) || s.today }, { k: 'to', label: '結束日', type: 'date', v: (c && c.to) || R.addDays(R.addYears(s.today, 1), -1) }, ...(c && c.type === 'mandate' ? [{ k: 'fee', label: '每月代管費（元）', type: 'number', v: c.fee }] : [{ k: 'rent', label: '月租金（元）', type: 'number', v: c && c.rent }, { k: 'deposit', label: '押金（元），沒有就填 0', type: 'number', v: c && c.deposit }, { k: 'notarized', label: '這份租約有公證', type: 'check' }])]; }, act: (v) => ({ type: 'fillTerms', ...v }) },
-    sendSign: { title: '送出簽名', ok: '送出簽名', fields: () => [target('哪一件', optCase(s.cases))], act: (v) => ({ type: 'sendSign', ...v }) },
-    signed: { title: '記錄雙方都簽好了', ok: '簽好了', fields: () => [target('哪一件', optCase(s.cases))], act: (v) => ({ type: 'signed', ...v }) },
-    collect: { title: '收押金', ok: '記錄收到押金', fields: () => [target('哪一件出租', optCase(leases())), { k: 'holder', label: '押金放在誰那裡', type: 'select', opts: [['seller', '陳先生'], ['agent', '代管公司']] }], act: (v) => ({ type: 'collect', ...v }) },
-    handIn: { title: '記錄點交入住', ok: '記錄點交入住', fields: () => [target('哪一件出租', optCase(leases()))], act: (v) => ({ type: 'handIn', ...v }) },
-    noticeOut: { title: '登記要退租', ok: '登記要退租', fields: () => [target('哪一件出租', optCase(leases()))], act: (v) => ({ type: 'noticeOut', ...v }) },
-    handOut: { title: '記錄點交還屋', ok: '記錄點交還屋', fields: () => [target('哪一件出租', optCase(leases()))], act: (v) => ({ type: 'handOut', ...v }) },
-    close: { title: '退還押金並結案', ok: '退還押金並結案', fields: () => [target('哪一件出租', optCase(leases()))], act: (v) => ({ type: 'close', ...v }) },
-    endMandate: { title: '結束代管契約', ok: '登記結束', fields: () => [target('哪一件委託', optCase(mandates())), { k: 'lastDay', label: '做到哪一天（含這一天）', type: 'date', v: s.today }], act: (v) => ({ type: 'endMandate', ...v }) },
+    agree: { title: '談成，記下對方', ok: '談成', fields: () => [target('哪一件', byNext('agree', s.cases.filter((c) => c.type !== 'sale'))), { k: 'who', label: '對方是誰', type: 'text' }], act: (v) => ({ type: 'agree', ...v }) },
+    fillTerms: { title: '填日期與金額', ok: '存起來', fields: (v) => { const c = caseOf(v.id); return [target('哪一件', byNext('fillTerms', s.cases.filter((x) => x.type !== 'sale'))), { k: 'from', label: '開始日', type: 'date', v: (c && c.from) || s.today }, { k: 'to', label: '結束日', type: 'date', v: (c && c.to) || R.addDays(R.addYears(s.today, 1), -1) }, ...(c && c.type === 'mandate' ? [{ k: 'fee', label: '每月代管費（元）', type: 'number', v: c.fee }] : [{ k: 'rent', label: '月租金（元）', type: 'number', v: c && c.rent }, { k: 'deposit', label: '押金（元），沒有就填 0', type: 'number', v: c && c.deposit }, { k: 'notarized', label: '這份租約有公證', type: 'check', v: !!(c && c.notarized) }])]; }, act: (v) => ({ type: 'fillTerms', ...v }) },
+    sendSign: { title: '送出簽名', ok: '送出簽名', fields: () => [target('哪一件', byNext('sendSign', s.cases))], act: (v) => ({ type: 'sendSign', ...v }) },
+    signed: { title: '記錄雙方都簽好了', ok: '簽好了', fields: () => [target('哪一件', byNext('signed', s.cases))], act: (v) => ({ type: 'signed', ...v }) },
+    collect: { title: '收押金', ok: '記錄收到押金', fields: () => [target('哪一件出租', byNext('collect', leases())), { k: 'holder', label: '押金放在誰那裡', type: 'select', opts: [['seller', '陳先生'], ['agent', '代管公司']] }], act: (v) => ({ type: 'collect', ...v }) },
+    handIn: { title: '記錄點交入住', ok: '記錄點交入住', fields: () => [target('哪一件出租', byNext('handIn', leases()))], act: (v) => ({ type: 'handIn', ...v }) },
+    noticeOut: { title: '登記要退租', ok: '登記要退租', fields: () => [target('哪一件出租', byNext('noticeOut', leases()))], act: (v) => ({ type: 'noticeOut', ...v }) },
+    handOut: { title: '記錄點交還屋', ok: '記錄點交還屋', fields: () => [target('哪一件出租', byNext('handOut', leases()))], act: (v) => ({ type: 'handOut', ...v }) },
+    close: { title: '退還押金並結案', ok: '退還押金並結案', fields: () => [target('哪一件出租', byNext('close', leases()))], act: (v) => ({ type: 'close', ...v }) },
+    endMandate: { title: '結束代管契約', ok: '登記結束', fields: () => [target('哪一件委託', byNext('endMandate', mandates())), { k: 'lastDay', label: '做到哪一天（含這一天）', type: 'date', v: s.today }], act: (v) => ({ type: 'endMandate', ...v }) },
     entry: { title: '記一筆', ok: '記下來', fields: () => [{ k: 'date', label: '日期', type: 'date', v: s.today }, { k: 'dir', label: '收或付', type: 'select', opts: [['out', '付出去'], ['in', '收進來']] }, { k: 'amount', label: '金額（元）', type: 'number' }, { k: 'cat', label: '類別', type: 'select', opts: R.CATS.map((c) => [c, c]), v: '修繕' }, { k: 'item', label: '項目（選填）', type: 'text' }, { k: 'where', label: '記在哪', type: 'select', opts: optUnits() }, { k: 'caseId', label: '連到哪件案件（選填）', type: 'select', opts: [['', '不連案件'], ...optCase(s.cases)] }, { k: 'file', label: '附件名稱（選填）', type: 'text' }], act: ({ where, ...v }) => ({ type: 'addEntry', ...v, units: toUnits(where) }) },
-    correct: { title: '更正一筆', ok: '更正', note: '原本那一筆會留著，另外加一筆沖掉、一筆正確的。', fields: (v) => { const e = s.entries.find((x) => x.id === v.id); return [target('更正哪一筆', optEntry()), { k: 'amount', label: '正確的金額（元）', type: 'number', v: e && (e.in || e.out) }, { k: 'cat', label: '類別', type: 'select', opts: R.CATS.map((c) => [c, c]), v: e && e.cat }, { k: 'where', label: '記在哪', type: 'select', opts: optUnits(), v: e && fromUnits(e.units) }]; }, act: ({ where, ...v }) => ({ type: 'correct', ...v, units: toUnits(where) }) },
+    correct: { title: '更正一筆', ok: '更正', note: '原本那一筆會留著，另外加一筆把它取消、一筆正確的。附件會跟到正確的那筆。', fields: (v) => { const e = s.entries.find((x) => x.id === v.id); return [target('更正哪一筆', able(s.entries, 'id', (e) => !R.voided(s, e), optEntry())), { k: 'amount', label: '正確的金額（元）', type: 'number', v: e && (e.in || e.out) }, { k: 'cat', label: '類別', type: 'select', opts: R.CATS.map((c) => [c, c]), v: e && e.cat }, { k: 'where', label: '記在哪', type: 'select', opts: optUnits(), v: e && fromUnits(e.units) }]; }, act: ({ where, ...v }) => ({ type: 'correct', ...v, units: toUnits(where) }) },
     attach: { title: '附上檔案', ok: '附上', fields: () => [target('附在哪一筆', optEntry()), { k: 'name', label: '檔案名稱', type: 'text' }], act: (v) => ({ type: 'attach', ...v }) },
-    depositBack: { title: '押金交回陳先生', ok: '記錄交回', fields: () => [{ k: 'dep', label: '哪一筆押金', type: 'select', opts: optDep() }], act: (v) => ({ type: 'depositBack', ...v }) },
-    depositToBuyer: { title: '押金交給買方', ok: '記錄交給買方', fields: () => [{ k: 'dep', label: '哪一筆押金', type: 'select', opts: optDep() }], act: (v) => ({ type: 'depositToBuyer', ...v }) },
+    depositBack: { title: '押金交回陳先生', ok: '記錄交回', fields: () => [{ k: 'dep', label: '哪一筆押金', type: 'select', opts: byDep((d) => d.at === 'agent') }], act: (v) => ({ type: 'depositBack', ...v }) },
+    depositToBuyer: { title: '押金交給買方', ok: '記錄交給買方', fields: () => [{ k: 'dep', label: '哪一筆押金', type: 'select', opts: byDep((d) => !d.why) }], act: (v) => ({ type: 'depositToBuyer', ...v }) },
     transfer: { title: '記錄過戶登記完成？', ok: '記錄過戶登記完成', note: '今天起持有人換成買方，不能復原。租約、代管、借用和押金不會自動變動，結果會逐層列出來。', fields: () => [], act: () => ({ type: 'transfer' }), go: { screen: 'result' } },
-    accept: { title: '買方同意接手租約', ok: '同意接手', fields: () => [target('哪一份租約', optCase(leases()))], act: (v) => ({ type: 'accept', ...v }) },
+    accept: { title: '買方同意接手租約', ok: '同意接手', fields: () => [target('哪一份租約', able(leases(), 'id', (c) => ['confirm', 'await'].includes(R.leaseOutcome(s, c).key) && !c.takenOver, optCase(leases())))], act: (v) => ({ type: 'accept', ...v }) },
     notify: { title: '記錄已書面通知房客', ok: '記錄已通知', fields: () => [], act: () => ({ type: 'notify' }) },
-    clearMortgage: { title: '記錄抵押已塗銷', ok: '記錄已塗銷', fields: () => [], act: () => ({ type: 'clearMortgage' }) },
+    clearMortgage: { title: '記錄已塗銷', note: '房貸還清、銀行同意之後，到地政事務所取消抵押登記，就叫塗銷。', ok: '記錄已塗銷', fields: () => [], act: () => ({ type: 'clearMortgage' }) },
   };
   let dlg = null;
   function openForm(name, preset) { dlg = { name, vals: { ...preset }, fixed: preset ? Object.keys(preset) : [], err: '' }; drawDlg(); $('#dlg').showModal(); }
@@ -606,7 +618,7 @@ if (typeof module !== 'undefined') module.exports = Demo;
     if (first && first.type === 'select' && dlg.vals[first.k] === undefined) { dlg.vals[first.k] = first.opts.length ? first.opts[0][0] : ''; fs = F.fields(dlg.vals); }
     $('#dlg').innerHTML = `<form data-form="${dlg.name}"><h2>${F.title}</h2>${F.note ? `<p class="mut">${F.note}</p>` : ''}${fs.map((f, i) => { const v = dlg.vals[f.k] ?? f.v ?? (f.opts && f.opts[0] ? f.opts[0][0] : ''), id = 'f-' + f.k;
       if (f.k === 'id' && dlg.fixed.includes('id') || f.k === 'dep' && dlg.fixed.includes('dep')) return `<input type="hidden" name="${f.k}" value="${esc(v)}"><p>${esc((f.opts.find((o) => o[0] === v) || ['', ''])[1])}</p>`;
-      if (f.type === 'check') return `<label class="opt"><input type="checkbox" name="${f.k}" id="${id}">${f.label}</label>`;
+      if (f.type === 'check') return `<label class="opt"><input type="checkbox" name="${f.k}" id="${id}"${v === true ? ' checked' : ''}>${f.label}</label>`;
       if (f.type === 'select') return `<div class="f"><label for="${id}">${f.label}</label>${f.opts.length ? `<select id="${id}" name="${f.k}"${i === 0 ? ' data-first' : ''}>${f.opts.map((o) => `<option value="${esc(o[0])}"${o[0] === v ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>` : '<p class="mut">現在沒有可以選的。</p>'}</div>`;
       return `<div class="f"><label for="${id}">${f.label}</label><input id="${id}" name="${f.k}" type="${f.type === 'number' ? 'text' : f.type}"${f.type === 'number' ? ' inputmode="numeric"' : ''} value="${esc(v)}" autocomplete="off"></div>`; }).join('')}<p class="err" role="alert">${esc(dlg.err)}</p><div class="row end"><button type="button" class="btn" data-x="close">取消</button><button class="btn pri">${F.ok}</button></div></form>`;
   }
@@ -614,7 +626,7 @@ if (typeof module !== 'undefined') module.exports = Demo;
 
   /* ---------- 頁首 ---------- */
   const TABLE = [['資產和單位、誰的', '登錄、四個單位、單獨所有', '', ''], ['誰在用', '簽完約就算出租', '自己住、借人、點交後才算出租、還沒登記', ''], ['誰在管', '代管公司', '它負責做什麼（有存，頁面看不到）', ''], ['有什麼限制', '', '抵押、查封記在資產上', ''], ['案件', '出租、委託管理', '', '五步與招募、整棟出售、一份租約包含四個單位'], ['文件', '租約、委託契約、點交紀錄', '借用契約、收據', '權狀、保單直接放在資產；買賣契約'], ['現金帳', '租金、押金', '其他全部，與整棟合計', ''], ['到期日', '租約 60 天內', '借用、委託', ''], ['換持有人之後', '持有人改成買方', '租約接手、押金交接', '']];
-  $('#about').innerHTML = `<div class="sec"><h3>這一輪不照的兩條規則</h3><p>決策紀錄 ADR-0119 要求原型做出載入中、載入失敗、資料很長。這一輪只驗證規則，等規則認可後做畫面原型時再補。</p><p>畫面規則 docs/agents/ui.md 規定原型放在展示站。這一份是規則原型，放在自己的目錄。</p></div><div class="sec"><h3>哪些系統已經有，哪些還沒有</h3><p>「還沒做」是有規格、沒有程式；「還沒定」是連做法都沒有。</p><div class="tbl"><table><thead><tr><th>區塊</th><th>系統已有</th><th>還沒做</th><th>還沒定</th></tr></thead><tbody>${TABLE.map((r) => '<tr>' + r.map((c, i) => (i ? `<td>${c || '—'}</td>` : `<th scope="row">${c}</th>`)).join('') + '</tr>').join('')}</tbody></table></div></div>`;
+  $('#about').innerHTML = `<div class="sec"><h3>這一輪先不照的兩條規則</h3><p>平常的原型要畫出「載入中」「載入失敗」「資料很多」的樣子。這一輪只看規則說不說得通，等規則定了再補。</p><p>平常的原型放在公司的展示站。這一份是單獨一個檔案，雙擊就能開。</p></div><div class="sec"><h3>哪些系統已經有，哪些還沒有</h3><p>畫面上標「系統還沒做」的，是已經想好、功能還沒寫出來；標「系統還沒定做法」的，是連怎麼做都還沒決定。兩種都不是你漏填。</p><div class="tbl"><table><thead><tr><th>區塊</th><th>系統已有</th><th>系統還沒做</th><th>系統還沒定做法</th></tr></thead><tbody>${TABLE.map((r) => '<tr>' + r.map((c, i) => (i ? `<td>${c || '—'}</td>` : `<th scope="row">${c}</th>`)).join('') + '</tr>').join('')}</tbody></table></div></div>`;
 
   /* ---------- 左邊：情境與自由按 ---------- */
   function guide() {
@@ -628,7 +640,7 @@ if (typeof module !== 'undefined') module.exports = Demo;
         return `<li class="${cur ? 'now' : done ? 'done' : ''}"><div><span class="mut">${r.date}</span><h3>${done ? '✓ ' : ''}${r.title}</h3></div>${r.btns.map((b) => { n++; const k = n; return `<button class="btn ${k === at ? 'cur' : k < at ? 'was' : ''}" data-step="${k}"${k === at ? '' : ' disabled'}>${k < at ? '✓ ' : ''}${b.t}</button>`; }).join('')}${begun ? `<p>看哪裡：${r.look}</p>${done && r.ask ? `<div class="ask"><strong>想一想</strong>${r.ask.map((q) => `<p>${q}</p>`).join('')}</div>` : ''}${done ? `<details><summary>對答案：應該看到什麼</summary><p>${r.expect}</p></details>` : ''}` : ''}</li>`; }).join('')}</ol>
       ${at >= f.length ? '<p><strong>這個情境走完了。</strong>有沒有哪一步讓你覺得「不應該這樣」？</p>' : ''}<button class="btn" data-x="restart">回到這個情境的起點</button>`;
   }
-  const FREE = [['時間', [['next', '到隔天'], ['jump', '跳到某一天']]], ['安排', [['arr:lease', '出租'], ['arr:mandate', '委託管理'], ['arr:sale', '出售'], ['arr:self', '自己住'], ['arr:lend', '借人'], ['arr:empty', '沒有人用']]], ['案件往下走', ['agree', 'fillTerms', 'sendSign', 'signed', 'collect', 'handIn', 'noticeOut', 'handOut', 'close', 'endMandate']], ['現金帳', ['entry', 'correct', 'attach']], ['賣掉與押金', ['transfer', 'depositBack', 'depositToBuyer', 'accept', 'notify', 'clearMortgage']]];
+  const FREE = [['時間', [['next', '到隔天'], ['jump', '跳到某一天']]], ['安排', [['arr:lease', '出租'], ['arr:mandate', '委託管理'], ['arr:sale', '出售'], ['arr:self', '自己住'], ['arr:lend', '借人'], ['arr:empty', '沒有人用（結束自己住、借人）']]], ['案件往下走', ['agree', 'fillTerms', 'sendSign', 'signed', 'collect', 'handIn', 'noticeOut', 'handOut', 'close', 'endMandate']], ['現金帳', ['entry', 'correct', 'attach']], ['賣掉與押金', ['transfer', 'depositBack', 'depositToBuyer', 'accept', 'notify', 'clearMortgage']]];
   const free = () => `<div class="free"><p>想按什麼就按什麼。不合規則的會擋下，並寫出原因。現在用的是「${sc.group} ${sc.n}」的起點。</p>${FREE.map(([t, bs]) => `<div class="sec"><h3>${t}</h3><div class="row">${bs.map((b) => { const [k, l] = Array.isArray(b) ? b : [b, FORMS[b].title.replace('？', '')]; return `<button class="btn" data-free="${k}">${l}</button>`; }).join('')}</div></div>`).join('')}<button class="btn" data-x="restart">回到這個情境的起點</button></div>`;
 
   /* ---------- 右邊 ---------- */
@@ -636,7 +648,11 @@ if (typeof module !== 'undefined') module.exports = Demo;
     if (blocked) return `<div class="stopbox"><b>這一步不行</b>${esc(blocked)}</div>` + (diff.length ? changed() : '');
     return pressed ? changed() : '';
   }
-  const changed = () => `<div class="chgbox"><b>剛才變了什麼</b>${diff.length ? `<ul${diff.length > 5 ? ' class="two"' : ''}>${diff.map((d) => `<li>${esc(d.label)}：${d.was === null ? '多了「' + esc(d.value) + '」' : d.value === null ? '不再有「' + esc(d.was) + '」' : `<del>${esc(d.was)}</del> → <strong>${esc(d.value)}</strong>`}</li>`).join('')}</ul>` : '<p>今天的現況和帳都沒有變。</p>'}</div>`;
+  const line = (d) => `<li>${esc(d.label)}：${d.was === null ? '多了「' + esc(d.value) + '」' : d.value === null ? '不再有「' + esc(d.was) + '」' : `<del>${esc(d.was)}</del> → <strong>${esc(d.value)}</strong>`}</li>`;
+  // 一次變很多時只先列最要緊的三處，其餘收起來
+  const FIRST = ['holder', 'owed', 'undecided', 'left', 'deposit'];
+  const major = () => { const top = FIRST.map((k) => diff.find((d) => d.key === k)).filter(Boolean); return [...top, ...diff.filter((d) => !top.includes(d))].slice(0, 3); };
+  const changed = () => `<div class="chgbox"><b>剛才變了什麼</b>${diff.length > 7 ? `<ul>${major().map(line).join('')}</ul><details><summary>看全部 ${diff.length} 處變動（畫面上標藍底的）</summary><ul class="two">${diff.map(line).join('')}</ul></details>` : diff.length ? `<ul>${diff.map(line).join('')}</ul>` : '<p>今天的現況和帳都沒有變。</p>'}</div>`;
   const isBuyer = () => !!s.transfer && ui.view === 'buyer';
   const seen = () => (s.transfer && ui.view === 'seller' ? R.frozenForSeller(s) : s); // 陳先生過戶後看到的停在前一天
   function bar() {
@@ -652,9 +668,9 @@ if (typeof module !== 'undefined') module.exports = Demo;
     return `<div class="head"><div><div class="row"><h1>四層透天</h1>${old ? tag('以前持有的，' + s.transfer.date + ' 過戶') : ''}</div><p class="mut">一張權狀，連土地${old ? '。只能看，現況停在過戶前一天（' + v.today + '）' : ''}</p></div>${s.transfer ? '' : '<button class="btn pri" data-go="arrange">安排</button>'}</div>
       ${sale && !s.transfer ? `<div class="next"><span>整棟出售：已簽買賣契約，等過戶。持有人還是陳先生。</span><button class="btn" data-go="result">看賣掉的結果（預計）</button></div>` : ''}
       <div class="four"><div><div class="k">誰的</div><div${any('holder')}>${R.holder(v)}<div class="mut">${s.transfer && isBuyer() ? s.transfer.date + ' 起' : '房子和土地都是一個人的'}</div></div></div>
-      <div><div class="k">誰在用 ${flag('部分還沒做', '還沒做：自己住、借人、點交後才算出租、還沒登記。系統現在是簽完約就算出租。')}</div><div${any('use')}>${esc(sum.text)}<div class="mut">${sum.vacantText}</div></div></div>
-      <div><div class="k">誰在管 ${flag('部分還沒做', '還沒做：代管公司負責做什麼。系統有存，頁面看不到。')}</div><div${any('manage')}>${esc(isBuyer() ? '自己管' : R.manageSummary(v))}</div></div>
-      <div><div class="k">有什麼限制 ${flag(TODO, '抵押、查封記在資產上，有規格，還沒有程式。', 1)}</div><div${any('limits')}>${R.limits(v)}<div class="mut">整棟一起</div></div></div></div>
+      <div><div class="k">誰在用 ${flag(PART, '不是你漏填。系統還沒有的功能：自己住、借人、點交後才算出租、還沒登記。系統現在是簽完約就算出租。')}</div><div${any('use')}>${esc(sum.text)}<div class="mut">${sum.vacantText}</div></div></div>
+      <div><div class="k">誰在管 ${flag(PART, '不是你漏填。系統存了代管公司負責做什麼，但現在的頁面還看不到。')}</div><div${any('manage')}>${esc(isBuyer() ? '自己管' : R.manageSummary(v))}</div></div>
+      <div><div class="k">有什麼限制 ${flag(TODO, '不是你漏填。系統還不能把抵押、查封記在資產上。', 1)}</div><div${any('limits')}>${R.limits(v)}<div class="mut">整棟一起</div></div></div></div>
       ${isBuyer() ? decide() : ''}
       <div class="tabs" role="tablist" aria-label="資產內容">${tabs.map(([id, t]) => `<button role="tab" aria-selected="${ui.tab === id}" data-tab="${id}">${t}</button>`).join('')}</div>
       <div role="tabpanel" class="stack tight">${{ units, matters, ledger, docs }[ui.tab](v, k)}</div>`;
@@ -667,7 +683,7 @@ if (typeof module !== 'undefined') module.exports = Demo;
     const up = R.upcoming(v), regs = v.regs.filter((r) => !isBuyer());
     const none = R.useSummary(v).unregistered;
     return `${none ? `<div class="next"><span>沒有登記的單位，要怎麼寫？ ${flag(UNSET)}</span><div class="seg" role="group" aria-label="沒有登記的單位怎麼寫"><button data-word="unregistered" aria-pressed="${s.wording !== 'idle'}">還沒登記</button><button data-word="idle" aria-pressed="${s.wording === 'idle'}">閒置</button></div></div>` : ''}
-    ${up.length ? `<div class="sec"><div class="row"><h2>會到期的日子</h2>${flag('部分還沒做', '還沒做：借用與委託的到期日。系統現在只有 60 天內到期的租約。')}</div><ul class="due">${up.map((x) => `<li><span class="num">${x.date}</span>　${esc(x.text)}，<span class="mut">${x.days ? '還有 ' + x.days + ' 天' : '就是今天'}</span></li>`).join('')}</ul></div>` : ''}
+    ${up.length ? `<div class="sec"><div class="row"><h2>會到期的日子</h2>${flag(PART, '系統還沒有借用與委託的到期日，現在只有 60 天內到期的租約。')}</div><ul class="due">${up.map((x) => `<li><span class="num">${x.date}</span>　${esc(x.text)}，<span class="mut">${x.days ? '還有 ' + x.days + ' 天' : '就是今天'}</span></li>`).join('')}</ul></div>` : ''}
     <div class="sec"><h2>每一層</h2><div class="tbl"><table><thead><tr><th>單位</th><th>誰在用</th><th>憑什麼</th><th>期間</th><th>誰在管</th></tr></thead><tbody>${v.units.map((u) => {
       const x = R.useOf(v, u.id), c = x.caseId && caseOf(x.caseId), r = x.regId && v.regs.find((y) => y.id === x.regId), mg = R.manageOf(v, u.id), w = R.waitingLeases(v, u.id);
       const lease = c && ['leased', 'overdue'].includes(x.kind);
@@ -684,7 +700,7 @@ if (typeof module !== 'undefined') module.exports = Demo;
     if (isBuyer()) { now = leases().filter((c) => R.landlord(s, c) === R.BUYER); past = []; }
     else if (s.transfer) { const gone = (c) => c.type === 'lease' && R.landlord(s, c) === R.BUYER; past = past.concat(now.filter(gone)); now = now.filter((c) => !gone(c)); }
     const n = now.filter((c) => c.stage !== 'recruit').length, q = now.length - n;
-    return `<div class="sec"><div class="row"><h2>正在辦的事</h2><span class="mut">${n} 件案件${q ? '，' + q + ' 筆招募（還沒有案件）' : ''}</span>${flag('部分還沒定', '還沒定：五步與招募、整棟出售、一份租約包含四個單位。五步和案件狀態並列，是讓你比較要留哪一個。')}</div>${now.length ? caseRows(now) : '<p class="mut">現在沒有正在辦的事。要出租、委託管理或出售，從「安排」開始。</p>'}</div>
+    return `<div class="sec"><div class="row"><h2>正在辦的事</h2><span class="mut">${n} 件案件${q ? '，' + q + ' 筆招募（還沒有案件）' : ''}</span>${flag('系統部分還沒定做法', '還沒定做法：五步與招募、整棟出售、一份租約包含四個單位。五步和案件狀態並列，是讓你比較要留哪一個。')}</div>${now.length ? caseRows(now) : '<p class="mut">現在沒有正在辦的事。要出租、委託管理或出售，從「安排」開始。</p>'}</div>
       ${isBuyer() ? '' : `<div class="sec"><h2>以前的租約與委託</h2>${past.length ? caseRows(past) : '<p class="mut">還沒有結束的租約或委託。</p>'}</div>`}`;
   }
   function deposit(d, act) {
@@ -695,10 +711,10 @@ if (typeof module !== 'undefined') module.exports = Demo;
     const buyer = isBuyer(), l = R.ledger(s, buyer ? 'buyer' : 'seller'), t = R.depositTotals(s), deps = R.deposits(s).filter((d) => !buyer || d.at === 'buyer');
     const rows = l.rows.map((e, i) => ({ e, i })).filter(({ e }) => ui.filter === 'all' || (ui.filter === 'house' ? e.units.length === ALL.length : e.units.includes(ui.filter) && e.units.length < ALL.length)).sort((a, b) => (a.e.date === b.e.date ? b.i - a.i : a.e.date < b.e.date ? 1 : -1));
     const file = (id) => s.docs.filter((d) => d.on === 'entry' && d.onId === id).map((d) => esc(d.name)).join('、');
-    return `<div class="sum">${buyer ? `<div><p class="mut">要還的錢（押金）</p><p class="big">${m(t.buyer)}</p><p class="mut">從過戶日 ${s.transfer.date} 開始記</p></div>` : `<div><div class="row"><span class="mut">剩多少</span>${flag('部分還沒做', '系統已有租金與押金。其他類別，和整棟加起來的合計還沒做。')}</div><p class="big"><span${mark('left')}>${l.none ? '還沒有收支' : m(l.left)}</span></p>${l.none ? '' : `<p class="mut">收 ${m(l.income)}，付 ${m(l.expense)}${l.upTo ? '。帳更新到 ' + l.upTo : ''}</p>`}</div><div><p class="mut">${s.transfer ? '押金，還沒交給買方' : '押金，要還的，不算在剩多少裡'}</p><p class="big"><span${mark('deposit')}>${m(s.transfer ? t.owed : t.held)}</span></p>${l.trade ? `<p class="mut">買賣另外列：收 ${m(l.trade.in)}，付 ${m(l.trade.out)}</p>` : ''}</div>`}</div>
+    return `<div class="sum">${buyer ? `<div><p class="mut">要還的錢（押金）</p><p class="big">${m(t.buyer)}</p><p class="mut">從過戶日 ${s.transfer.date} 開始記</p></div>` : `<div><div class="row"><span class="mut">剩多少</span>${flag(PART, '不是你漏填。系統現在只能記租金與押金，其他類別和整棟的合計還沒有。')}</div><p class="big"><span${mark('left')}>${l.none ? '還沒有收支' : m(l.left)}</span></p>${l.none ? '' : `<p class="mut">收 ${m(l.income)}，付 ${m(l.expense)}${l.upTo ? '。帳更新到 ' + l.upTo : ''}</p>`}</div><div><p class="mut">${s.transfer ? '押金，應交給買方、還沒交' : '押金，要還的，不算在剩多少裡'}</p><p class="big"><span${mark(s.transfer ? 'owed' : 'deposit')}>${m(s.transfer ? t.owed : t.held)}</span></p>${s.transfer && t.undecided ? `<p class="mut">另有 ${m(t.undecided)} 等買方決定要不要接手租約</p>` : ''}${l.trade ? `<p class="mut">買賣另外列：收 ${m(l.trade.in)}，付 ${m(l.trade.out)}</p>` : ''}</div>`}</div>
       ${deps.length ? `<div class="sec"><div class="row"><h2>押金在誰手上</h2>${s.transfer ? flag(TODO) : ''}</div><div>${deps.map((d) => deposit(d, !buyer)).join('')}</div></div>` : ''}
       <div class="sec"><div class="bar"><h2>每一筆</h2><div class="row"><label for="flt" class="mut">記在哪</label><div class="f"><select id="flt">${[['all', '全部'], ['house', '整棟'], ...s.units.map((u) => [u.id, u.name])].map((o) => `<option value="${o[0]}"${ui.filter === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>${s.transfer ? '' : '<button class="btn" data-do="entry">記一筆</button>'}</div></div>
-      ${rows.length ? `<div class="tbl"><table><thead><tr><th>日期</th><th>項目</th><th class="num">收</th><th class="num">付</th><th>記在</th><th>連到案件</th><th>附件</th><th><span class="mut">動作</span></th></tr></thead><tbody>${rows.map(({ e }) => { const c = e.caseId && caseOf(e.caseId), can = !s.transfer && !e.dep && e.fix !== 'reverse' && !s.entries.some((x) => x.fixes === e.id); return `<tr class="${e.fix === 'reverse' || s.entries.some((x) => x.fixes === e.id) ? 'fixold' : ''}"><td class="nw">${e.date}</td><td>${esc(e.item)}<br><span class="mut">${e.cat}${e.cat === '押金' ? '，要還，不算' : e.cat === '買賣' ? '，另外列' : ''}${e.group && !e.fix ? '，已更正' : ''}</span></td><td class="num">${e.in ? m(e.in) : ''}</td><td class="num">${e.out ? m(e.out) : e.move === 'seller' ? '<span class="mut">換人保管</span>' : ''}</td><td class="nw">${esc(R.unitsLabel(s, e.units))}</td><td>${c ? `<button class="link" data-case="${c.id}">${esc(R.caseName(s, c))}</button>` : '<span class="mut">不連</span>'}</td><td>${file(e.id)}</td><td>${can ? `<span class="row"><button class="btn sm" data-do="correct" data-id="${e.id}" aria-label="更正 ${e.date} ${esc(e.item)}">更正</button><button class="btn sm" data-do="attach" data-id="${e.id}" aria-label="附檔到 ${e.date} ${esc(e.item)}">附檔</button></span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="mut">這裡還沒有任何一筆帳。</p>'}</div>`;
+      ${rows.length ? `<div class="tbl"><table><thead><tr><th>日期</th><th>項目</th><th class="num">收</th><th class="num">付</th><th>記在</th><th>連到案件</th><th>附件</th><th><span class="mut">動作</span></th></tr></thead><tbody>${rows.map(({ e }) => { const c = e.caseId && caseOf(e.caseId), can = !s.transfer && !e.dep && !R.voided(s, e); return `<tr class="${R.voided(s, e) ? 'fixold' : ''}"><td class="nw">${e.date}</td><td>${esc(e.item)}<br><span class="mut">${e.cat}${e.cat === '押金' ? '，要還，不算' : e.cat === '買賣' ? '，另外列' : ''}${R.voided(s, e) ? (e.fix === 'reverse' ? '，不算進合計' : '，記錯了，不算進合計') : ''}</span></td><td class="num">${e.in ? m(e.in) : ''}</td><td class="num">${e.out ? m(e.out) : e.move === 'seller' ? '<span class="mut">換人保管</span>' : ''}</td><td class="nw">${esc(R.unitsLabel(s, e.units))}</td><td>${c ? `<button class="link" data-case="${c.id}">${esc(R.caseName(s, c))}</button>` : '<span class="mut">不連</span>'}</td><td>${file(e.id) || (e.docMoved ? '<span class="mut">已移到更正後那筆</span>' : '')}</td><td>${can ? `<span class="row"><button class="btn sm" data-do="correct" data-id="${e.id}" aria-label="更正 ${e.date} ${esc(e.item)}">更正</button><button class="btn sm" data-do="attach" data-id="${e.id}" aria-label="附檔到 ${e.date} ${esc(e.item)}">附檔</button></span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="mut">這裡還沒有任何一筆帳。</p>'}</div>`;
   }
   function docs() {
     const buyer = isBuyer(), mine = (d) => !buyer || d.on === 'case' && (R.landlord(s, caseOf(d.onId)) === R.BUYER && caseOf(d.onId).type === 'lease' || caseOf(d.onId).type === 'sale');
@@ -725,15 +741,15 @@ if (typeof module !== 'undefined') module.exports = Demo;
       <div class="sec"><h2>連到的錢</h2>${money.length ? `<div>${money.map((e) => `<div class="li"><span>${e.date}　${esc(e.item)}</span><span class="num">${e.in ? '收 ' + m(e.in) : e.out ? '付 ' + m(e.out) : '換人保管 ' + m(e.amount)}</span></div>`).join('')}</div>` : '<p class="mut">還沒有連到的帳。</p>'}</div>`;
   }
 
-  const KINDS = [['lease', '出租', ''], ['mandate', '委託管理', ''], ['sale', '出售', UNSET], ['self', '自己住', TODO], ['lend', '借人', TODO], ['empty', '沒有人用', TODO]];
+  const KINDS = [['lease', '出租', ''], ['mandate', '委託管理', ''], ['sale', '出售', UNSET], ['self', '自己住', TODO], ['lend', '借人', TODO], ['empty', '沒有人用', TODO, '要結束自己住或借人，選這個']];
   function arrange() {
     const a = ui.arr, deal = ['lease', 'mandate', 'sale'].includes(a.kind), five5 = a.kind === 'lease' || a.kind === 'mandate';
     const inp = (k, label, type) => `<div class="f"><label for="a-${k}">${label}</label><input id="a-${k}" data-arr="${k}" type="${type}" value="${esc(a[k])}" autocomplete="off"></div>`;
     return `<h1>安排四層透天</h1>${deal ? five(a.kind, a.kind === 'sale' ? 3 : 1) : ''}
-      <fieldset><legend>要做什麼</legend><div class="opts">${KINDS.map(([k, t, f]) => `<label class="opt"><input type="radio" name="kind" value="${k}"${a.kind === k ? ' checked' : ''}><span>${t} ${f ? flag(f) : ''}</span></label>`).join('')}</div></fieldset>
+      <fieldset><legend>要做什麼</legend><div class="opts">${KINDS.map(([k, t, f, h]) => `<label class="opt"><input type="radio" name="kind" value="${k}"${a.kind === k ? ' checked' : ''}><span>${t} ${f ? flag(f) : ''}${h ? `<br><span class="mut">${h}</span>` : ''}</span></label>`).join('')}</div></fieldset>
       ${a.kind ? `<fieldset><legend>哪個範圍</legend><div class="opts">${s.units.map((u) => `<label class="opt"><input type="checkbox" name="unit" value="${u.id}"${a.units.includes(u.id) ? ' checked' : ''}><span>${u.name}<br><span class="mut">${esc(R.useText(s, u.id))}</span></span></label>`).join('')}</div>${a.kind === 'sale' ? '<p class="mut">出售只能整棟：這棟只有一張權狀，不能單獨賣一層。</p>' : ''}<p class="err" role="alert">${esc(a.err || '')}</p></fieldset>` : ''}
       ${five5 ? `<fieldset><legend>有對方了嗎 ${flag(UNSET, '招募的做法還沒定。')}</legend><label class="opt"><input type="radio" name="party" value="none"${a.party === 'none' ? ' checked' : ''}>還沒有，先開始招募</label><label class="opt"><input type="radio" name="party" value="known"${a.party === 'known' ? ' checked' : ''}>已經有了，跳過招募</label>${a.party === 'known' ? inp('who', a.kind === 'lease' ? '房客是誰' : '代管公司是哪一家', 'text') : ''}</fieldset>` : ''}
-      ${a.kind && !deal ? `${a.kind === 'lend' ? inp('who', '借給誰', 'text') : ''}<div class="opts">${inp('from', '從哪一天開始', 'date')}${a.kind === 'lend' ? inp('to', '借到哪一天', 'date') : ''}</div><p class="mut">原本的使用會結束在前一天，留在登記紀錄裡。</p>` : ''}
+      ${a.kind && !deal ? `${a.kind === 'lend' ? inp('who', '借給誰', 'text') : ''}<div class="opts">${inp('from', a.kind === 'empty' ? '從哪一天起沒有人用' : '從哪一天開始', 'date')}${a.kind === 'lend' ? inp('to', '借到哪一天', 'date') : ''}</div><p class="mut">${a.kind === 'empty' ? '原本的自己住或借人' : '原本的使用'}會結束在這天的前一天，留在登記紀錄裡。</p>` : ''}
       ${a.kind ? `<div class="row"><button class="btn pri" data-x="arrange">${a.kind === 'sale' ? '已簽買賣契約' : five5 ? (a.party === 'known' ? '建立案件' : '開始招募') : '登記'}</button><button class="btn" data-go="asset">取消</button></div>` : '<div><button class="btn" data-go="asset">取消</button></div>'}`;
   }
   function submitArrange() {
@@ -745,10 +761,12 @@ if (typeof module !== 'undefined') module.exports = Demo;
   function result() {
     const sale = s.cases.find((c) => c.type === 'sale'); if (!sale) return asset();
     const done = !!s.transfer, deps = R.deposits(s), t = R.depositTotals(s), list = R.todos(s), ACT = { endMandate: '登記結束', notify: '記錄已通知', clearMortgage: '記錄已塗銷' };
-    return `<div class="head"><div><div class="row"><h1>${done ? '賣掉的結果' : '賣掉的結果（預計）'}</h1>${flag('部分還沒做', '系統已有：持有人改成買方。還沒做：租約接手、押金交接。整棟出售的做法還沒定。')}</div><p class="mut">${done ? s.transfer.date + ' 過戶登記完成' : '還沒過戶，四項現況都沒有變。下面是照今天的情形預計'}</p></div>${done ? '' : '<button class="btn pri" data-do="transfer">記錄過戶登記完成</button>'}</div>
+    const floors = `<div class="sec"><h2>每一層${done ? '的結果' : '會怎樣'}</h2><div class="tbl"><table><thead><tr><th>單位</th><th>今天誰在用</th><th>${done ? '結果' : '預計結果'}</th><th>說明</th><th>誰在管</th></tr></thead><tbody>${s.units.map((u) => { const o = R.unitOutcomes(s, u.id); return `<tr><th scope="row">${u.name}</th><td><span${mark('use-' + u.id)}>${esc(R.useText(s, u.id))}</span></td><td><span${mark('sold-' + u.id)}>${o.map((x) => tag(x.label, x.tone)).join('<br>')}</span></td><td>${o.map((x) => esc(x.note)).join('<br>')}</td><td class="nw"><span${mark('manage-' + u.id)}>${esc(R.manageOf(s, u.id).text)}</span></td></tr>`; }).join('')}</tbody></table></div></div>`;
+    const money = deps.length ? `<div class="sec"><div class="bar"><div class="row"><h2>押金在誰手上</h2>${flag(TODO)}</div><span>${done ? '應交給買方、還沒交的剩' : '押金共'} <strong${mark(done ? 'owed' : 'deposit')}>${m(done ? t.owed : t.held)}</strong>${done && t.undecided ? `　等買方決定的 <strong${mark('undecided')}>${m(t.undecided)}</strong>` : ''}</span></div><div>${deps.map((d) => deposit(d, true)).join('')}</div><p class="mut">押金不會自動轉給買方，要一筆一筆記。</p></div>` : '';
+    // 過戶後最先要看的是押金交了沒，所以排在每一層前面
+    return `<div class="head"><div><div class="row"><h1>${done ? '賣掉的結果' : '賣掉的結果（預計）'}</h1>${flag(PART, '不是你漏填。系統現在只能把持有人改成買方；租約接手、押金交接還沒有，整棟出售的做法還沒定。')}</div><p class="mut">${done ? s.transfer.date + ' 過戶登記完成' : '還沒過戶，四項現況都沒有變。下面是照今天的情形預計'}</p></div>${done ? '' : '<button class="btn pri" data-do="transfer">記錄過戶登記完成</button>'}</div>
       <div class="four"><div><div class="k">誰的</div><div class="v"><span${mark('holder')}>${R.holder(s)}</span></div></div><div><div class="k">誰在用</div><div class="v">${esc(R.useSummary(s).text)}<div class="mut">${R.useSummary(s).vacantText}</div></div></div><div><div class="k">誰在管</div><div class="v">${esc(R.manageSummary(s))}</div></div><div><div class="k">有什麼限制</div><div class="v"><span${mark('limits')}>${R.limits(s)}</span></div></div></div>
-      <div class="sec"><h2>每一層${done ? '的結果' : '會怎樣'}</h2><div class="tbl"><table><thead><tr><th>單位</th><th>今天誰在用</th><th>${done ? '結果' : '預計結果'}</th><th>說明</th><th>誰在管</th></tr></thead><tbody>${s.units.map((u) => { const o = R.unitOutcomes(s, u.id); return `<tr><th scope="row">${u.name}</th><td><span${mark('use-' + u.id)}>${esc(R.useText(s, u.id))}</span></td><td><span${mark('sold-' + u.id)}>${o.map((x) => tag(x.label, x.tone)).join('<br>')}</span></td><td>${o.map((x) => esc(x.note)).join('<br>')}</td><td class="nw"><span${mark('manage-' + u.id)}>${esc(R.manageOf(s, u.id).text)}</span></td></tr>`; }).join('')}</tbody></table></div></div>
-      ${deps.length ? `<div class="sec"><div class="bar"><div class="row"><h2>押金在誰手上</h2>${flag(TODO)}</div><span>${done ? '還沒交給買方的剩' : '押金共'} <strong${mark('deposit')}>${m(done ? t.owed : t.held)}</strong></span></div><div>${deps.map((d) => deposit(d, true)).join('')}</div><p class="mut">押金不會自動轉給買方，要一筆一筆記。</p></div>` : ''}
+      ${done ? money + floors : floors + money}
       <div class="sec"><h2>還要做什麼</h2><div>${list.map((x) => `<div class="li"><span>${x.done ? '✓ ' : ''}${esc(x.text)}${x.done ? '　<span class="mut">已記錄</span>' : ''}</span>${x.act ? `<button class="btn sm" data-do="${x.act.type}"${x.act.id ? ` data-id="${x.act.id}"` : ''}>${ACT[x.act.type]}</button>` : ''}</div>`).join('')}</div></div>
       ${done ? '<div class="sec"><h2>換個角度看這棟</h2><div class="row"><button class="btn" data-view="seller">陳先生看到的</button><button class="btn" data-view="buyer">買方看到的</button></div></div>' : ''}`;
   }
