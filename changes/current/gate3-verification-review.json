@@ -16,12 +16,12 @@
     {
       "item": "npm run verify（Node 26）",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒有結果"
+      "proof_ref": "沒有跑完：型別檢查通過，160 個測試檔超過本機排程的 25 分鐘上限被結束，沒有測試結果。逾時兩次，依 docs/agents/implementing.md 由 CI 驗"
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒有結果"
+      "status": "verified",
+      "proof_ref": "commit cd02381 手動執行，12 組測試、靜態檢查、可用性與映像檔全部通過，沒有部署：https://github.com/champagne5722/rent-poc/actions/runs/52180511705"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定租金收足了沒有時先不動。",
@@ -95,8 +95,8 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "還沒有結果",
-      "status": "pending_stage2"
+      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52180511705）。npm run verify 在本機逾時兩次，沒有跑完，由 CI 驗",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
