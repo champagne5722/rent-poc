@@ -68,7 +68,7 @@
     "reviewer_model": "Google Gemini",
     "four_roles": {
       "frontline_opponent": "日常使用風險高。出租人會說：房客早就搬走了，只是沒在系統做點交，為什麼不能簽？說明寫了兩條出路，但對早已搬走的房客都不順手：點交要舊房客確認；催告要先發起退租、填點交表，所定期限最早是明天，期限過後才能推進，至少要多等兩天。受影響的件數還不知道。",
-      "extreme_edge_tester": "最後一天當天、終止日早於起租日、續約後舊約仍停在生效中、續約也到期、更正 Email、別的組織持有同一單位、整戶與分租單位、送簽跨過午夜。",
+      "extreme_edge_tester": "最後一天當天、終止日早於起租日、續約後舊約仍停在生效中、續約也到期、更正 Email、別的組織持有同一單位、整戶與分租單位、送簽跨過午夜、到期後補簽續約中間有空檔、有兩位連不起來的有效承租人（舊資料）。",
       "system_reality_checker": "已實讀程式並用測試確認：續約關係 org.case_renewals 只有屋主自租有；續約生效後舊案件不會自動結束；org.case_members 有 FORCE RLS，跨組織讀不到，所以需要鏡像；送簽前承租人還不是案件成員，要讀契約的乙方 Email。技術風險：新增一張跨組織的鏡像表、4 支觸發器、一次全庫補資料，並改寫三處共用的比對函式，屬於核心資料結構的改動。",
       "business_guardrail_auditor": "說明不寫對方是誰，也不分到期或提前終止。同一人的例外只在同一個主辦組織內成立：別的組織填對 Email 也照樣擋，試不出原承租人是誰（ADR-0028）。提示「請先更正 Email」對誰都寫同一句。"
     },
@@ -89,7 +89,7 @@
         "options_ab_and_recommendation": "A（採用）：照規則擋下，說明寫出路，部署紀錄印出件數。B：自動視為已歸還，會把真的沒搬走的也放行。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": "另一家模型（Google Gemini，執行環境沒有揭露版本號）審過 commit 10501f5，第一段結論是「不通過」，原文在 https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8126717925。已依意見修正本檔的風險與規則，修正後的版本等複審，所以這一欄先維持 false。"
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "第一次審 commit 10501f5，結論不通過，已修正。複審 commit fa949a83，原文：「6. 事前驗屍（`gate1` 的 `premortem_unknowns`）複審 — **通過（附 2 點細微補充建議）**」。全文：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8127254548"
   }
 }

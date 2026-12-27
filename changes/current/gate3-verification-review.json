@@ -24,14 +24,19 @@
       "proof_ref": "修正後的版本還沒有完整結果。修正前的版本（10501f5）在雲端沙盒跑過：型別檢查、7511 項測試與 lint 通過，node 測試因為沙盒是 Node 22 而沒有執行，換成 Node 26 單獨跑是 1188 項通過、0 項失敗、5 項略過"
     },
     {
-      "item": "完整 ci-deploy",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "修正後的 a372eca 還沒有完整結果：https://github.com/champagne5722/rent-poc/actions/runs/52148888271 。修正前的 ffbbf11 全部通過：https://github.com/champagne5722/rent-poc/actions/runs/52138179063"
+      "item": "完整 ci-deploy 通過，不部署",
+      "status": "verified",
+      "proof_ref": "手動執行 ci-deploy，commit a372eca（之後的 commit 只改 changes/current/）：static、12 片 test、image、slop、usability 與 check 都是 success，deploy 略過。https://github.com/champagne5722/rent-poc/actions/runs/52148888271"
     },
     {
       "item": "demo 資料庫裡已到期而沒有點交紀錄的租約件數",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "雲端環境連不到 demo 資料庫。migration 0541 部署時會在紀錄印出件數"
+    },
+    {
+      "item": "真實資料規模下 0541 的執行時間、跨連線並行、跨過台北午夜的那一刻",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有實測。複審也列為沒驗到的事"
     }
   ],
   "senior_pm_perspective": "對出租人：原房客還沒搬走時，系統在送簽前就說明原因與兩條出路，不會簽出一份交不了屋的租約。代價是房客早已搬走、但沒有做點交的舊租約，也要先補走一條出路。提前簽下一份、同一位承租人的續約與已簽完的案件不受影響。",
@@ -43,29 +48,29 @@
         "type": "extra",
         "description": "必改 1：同一位承租人的例外跨組織放行，能試出原承租人的 Email",
         "resolution_status": "resolved",
-        "resolution_note": "例外只在同一個主辦組織內成立，別的組織一律擋。commit a372eca，有真實 PostgreSQL 測試。等複審確認"
+        "resolution_note": "例外只在同一個主辦組織內成立，別的組織一律擋。commit a372eca，有真實 PostgreSQL 測試。複審通過"
       },
       {
         "type": "missing",
         "description": "必改 2：續約中間有空檔時，空檔期不擋第三人",
         "resolution_status": "resolved",
-        "resolution_note": "前一件佔到續約起日的前一天。commit a372eca，有真實 PostgreSQL 測試。等複審確認"
+        "resolution_note": "前一件佔到續約起日的前一天。commit a372eca，有真實 PostgreSQL 測試。複審通過"
       },
       {
         "type": "mismatch",
         "description": "必改 3：verify 沒有通過的證據，第 1 關的風險低估",
         "resolution_status": "open",
-        "resolution_note": "第 1 關已如實改寫。核心結構與舊租約的影響還沒有使用者的核准"
+        "resolution_note": "第 1 關已如實改寫，複審核對過。npm run verify 還沒有完整結果"
       },
       {
         "type": "mismatch",
         "description": "必改 4：換 Email 的說明會誤導，屋主自租續約同時出現兩個矛盾的原因，舊租約件數未知",
-        "resolution_status": "open",
-        "resolution_note": "說明與矛盾的原因已修正。舊租約件數要由能連資料庫的人查"
+        "resolution_status": "resolved",
+        "resolution_note": "說明與矛盾的原因已修正，件數未知已照實寫明，複審通過。件數由部署紀錄印出"
       }
     ],
-    "raw_verdict": "FAIL",
-    "raw_report_excerpt": "審查 commit 10501f5e，原文在 https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8126717925 。節錄：「### 總結論：**FAIL** 理由摘要：發現 **2 項實質程式／安全缺陷**（跨組織 Email 探測通道且缺乏規格授權；續約存在空檔期時 `holds_over` 失效導致第三人可插隊簽約）、**1 項交付與驗收門檻未達標**（`npm run verify` 逾時未完成、PR 維持 Draft、`gates / four-gates` 未通過），以及 **2 項必須在合併前收斂的產品／操作風險**」"
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "複審 commit fa949a83 的原文節錄，全文在 https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8127254548 。第一次審 10501f5 是 FAIL：https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8126717925\n\n- **整體結論**：**PASS**（第一段事前驗屍修正版通過、第二段程式碼／SQL／權限／測試審查通過；無新增阻斷性缺陷。`npm run verify` 尚未完成，不計為已通過，合併前仍須補齊結果並完成 CEO 核准項。）\n\n**無新增必改項目**（上一輪 4 項必改之程式碼、SQL、測試與風險描述均已修正到位）。\n\n## 六、沒驗到的事\n\n1. **未完成 `npm run verify`**：PR 說明仍在執行，本審查亦未重跑全套 `verify`，不得視為已通過。\n2. **未在審查環境實跑真實 PostgreSQL 測試（`.pg.test.ts`）與完整 E2E**：因未啟動 Docker daemon 且未設 `TEST_DATABASE_URL`，改以核對 CI run `52148888271` 產物確認 `a372ecac` 已實跑通過。\n3. **未連線至示範站或正式資料庫**：未實測 `0541` 在真實資料規模下的耗時，也未知實際受影響之無點交舊租約件數。\n4. **未測真實跨連線併發與台北午夜 00:00 跨日當下**：僅靜態確認鎖順序未變及日界線使用 `control.clock_now() AT TIME ZONE 'Asia/Taipei'`。\n5. **未讀取 `changes/current/gate3-verification-review.json` 內文**（僅核對 `git diff --stat a372ecac..fa949a83` 確認 `fa949a83` 只改兩個交件檔）。\n6. **未驗證 PR 轉 Ready 後的完整 PR CI 與 `gates / four-gates` 通過狀態**（目前 PR 仍為 Draft）。"
   },
   "reconciliation_table": [
     {
@@ -95,8 +100,8 @@
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "第一次盲審是 FAIL，已修正，等複審",
-      "status": "pending_stage2"
+      "delivered_evidence": "Gemini 複審 commit fa949a83：PASS。https://github.com/champagne5722/rent-poc/pull/1706#issuecomment-8127254548",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
