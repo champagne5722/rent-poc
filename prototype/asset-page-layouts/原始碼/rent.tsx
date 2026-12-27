@@ -9,7 +9,7 @@ import { Button } from '@/components/reui/official/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/reui/official/ui/dialog';
 import { FieldGroup, FieldLegend, FieldSeparator, FieldSet } from '@/components/reui/official/ui/field';
 import { R, amount, canStepBack, caseName, caseOf, cj, collect, depositOf, label, moveIn, receivedOn, saveTerms, send, setTerms, stepBack, stepOf, termsOf, type Lease, type Step, type Store, type Terms } from './store';
-import { PATH, SIDEBAR, ConfirmAction, WaitingSkip, daysTo, depositText, leaseStatus, termsPath, rentPath, yuan } from './ui';
+import { PATH, SIDEBAR, ConfirmAction, WaitingSkip, daysTo, depositText, leaseStatus, termsPath, rentPath, useRetype, yuan } from './ui';
 import { BAD_DATE, DateField, OneField, toDate } from '../../asset-screens/原始碼/fields';
 import { go } from '../../asset-screens/原始碼/next-shim';
 
@@ -26,6 +26,7 @@ function Collect({ id, store, onChange }: PageProps) {
   const c = caseOf(store.state, id);
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(store.state.today);
+  const retype = useRetype();
   const [error, setError] = useState('');
   const change = (text: string) => {
     // 離開欄位時內容沒變，錯誤要留著
@@ -71,7 +72,7 @@ function Collect({ id, store, onChange }: PageProps) {
             onChange(r.store);
           }}
         >
-          <DateField id="received" label="哪一天收到" value={date} error={error} hint={early ? `這天比簽約日 ${c.signedOn} 早。真的是先收到押金的話，可以直接記下來。` : undefined} onText={change} onDone={change} />
+          <DateField {...retype} id="received" label="哪一天收到" value={date} error={error} hint={early ? `這天比簽約日 ${c.signedOn} 早。真的是先收到押金的話，可以直接記下來。` : undefined} onText={change} onDone={change} />
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">
@@ -291,7 +292,8 @@ export function TermsPage({ id, store, onChange }: PageProps) {
     go(rentPath(id));
   };
   const field = (name: keyof Terms) => ({ id: name, value: v[name], error: errors[name], onChange: (e: React.ChangeEvent<HTMLInputElement>) => type(name, e.target.value), onBlur: () => done(name, v[name]) });
-  const day = (name: 'from' | 'to') => ({ id: name, value: v[name], error: errors[name], onText: (text: string) => type(name, text), onDone: (text: string) => done(name, text) });
+  const retype = useRetype();
+  const day = (name: 'from' | 'to') => ({ ...retype, id: name, value: v[name], error: errors[name], onText: (text: string) => type(name, text), onDone: (text: string) => done(name, text) });
 
   // 麵包屑至多三層：這頁放「不動產 › 房子」，回那一件出租用「先離開」
   return (
