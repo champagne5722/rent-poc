@@ -1,51 +1,52 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "business_problem": "專案裡有一批早期流程留下的腳本測試，不確定保護的東西是否還有人用，沒人用的會拖慢檢查並誤導之後的工作者。另外「雲端實作」規則有多種本機例外，工作者可以自行解讀成在本機做。",
+  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
+  "business_problem": "業者指派執業人員時，系統算現況確認附件在第幾頁用的是遮罩帳號，送簽印的是完整帳號。字寬不同時差一頁，系統會說可以送、實際送簽卻被擋（或相反）。另外，存草稿時收款帳號寫入之後若合約沒寫到，程式沒有還原帳號。",
   "p1_success": {
-    "primary_metric": "#1707 列的 9 支舊測試中，附證據的刪留結論由 0 支提升至 9 支；AGENTS.md「雲端實作」的常設本機例外由 3 種降至 1 種。docs/agents/project-instructions.md「環境」一節和雲端實作相反的條目由 4 條降至 0 條。",
+    "primary_metric": "用完整帳號與遮罩換行不同的帳號測試時，指派資料與送簽前檢查對附件頁的結論由不一致變成一致；帳號寫入後合約沒寫到的 3 種測試情況，由 0 種還原變成 3 種都還原。",
     "counter_metrics": [
-      "仍在執行的防護失去測試的數量是 0",
-      "線上必要檢查的數量與名稱不變（4 項）",
-      "src/ 與 db/ 變動 0 檔"
+      "指派的回應與合約欄位出現完整帳號 0 處",
+      "送簽、預覽與送簽前檢查的行為改變 0 項",
+      "存草稿失敗時的回應不變（仍是 404）"
     ],
-    "stop_loss_line": "無法證明保護對象沒人用時，不刪，列出缺的證據。",
-    "exception_escape_hatch": "改動只有規則文字與四關交件，有問題時 git revert 該次合併；專案指示已重貼的話，再重貼舊版。",
-    "error_and_edge_handling": "雲端看不到使用者電腦上的執行情形；只靠本機才看得出用途的項目一律保留。",
-    "verification_timing": "實作後在雲端容器跑 npm run test:scripts，開草稿 PR 後由 CI 驗證，再由另一家模型盲審。盲審已做（commit a5682cf6，PASS）。",
-    "if_p_then_q": "如果每支測試的刪留都有接線或執行紀錄佐證，就不會再像 PR #1703 那樣差點刪掉仍有用的安全測試。",
+    "stop_loss_line": "測試重現不出頁碼不同，或必須讓回應帶出完整帳號、改資料結構才能完成時，停止並在議題留言。",
+    "exception_escape_hatch": "沒有改資料庫結構與既有資料。有問題時還原這個 PR 的合併即可。",
+    "error_and_edge_handling": "（1）讀不到完整帳號的身分：資料庫的讀取政策決定，照舊用遮罩算。（2）沒有存帳號：和原本相同。（3）已送簽的合約：不重新帶入平台欄位。（4）簽署方式沒寫到：和合約欄位沒寫到一樣整筆還原。",
+    "verification_timing": "修正前先跑測試確認失敗；修正後跑同一份測試、npm run verify 與手動執行的完整 CI；合併前由另一家模型盲審。",
+    "if_p_then_q": "如果指派時和送簽用同一份內容算頁碼，兩處對附件頁簽名框的結論就相同。",
     "out_of_scope": [
-      "不改 src/ 與 db/",
-      "不動示範站、部署、安全、行程金鑰與流程衛生的測試",
-      "不停用任何仍在執行的防護",
-      "不決定 pr-review 自動審查是否退役",
-      "不處理本機清理工具是否退役",
-      "不改 docs/agents/project-instructions.md「環境」一節以外的規則"
+      "不改畫面（現在沒有畫面顯示這個結果）",
+      "不改送簽、預覽與送簽前檢查",
+      "不改資料庫結構與既有資料",
+      "不改複製草稿與續約的帳號處理"
     ],
-    "stakeholder_win_win": "使用者看得到每支舊測試留下的理由；之後的工作者只有一種常設例外可循。"
+    "stakeholder_win_win": "業者之後在畫面看到這個結果時不會和送簽矛盾；收款帳號與合約不會不一致。"
   },
   "p2_direction": {
-    "restated_problem": "逐支查 9 支舊測試保護的東西是否仍有接線或執行紀錄，只刪確定沒人用的；把 AGENTS.md 的本機例外收成本機專屬工具一種。把專案指示正本的「環境」一節改成同一條規定。",
-    "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": []
+    "restated_problem": "讓指派資料的附件頁檢查改用送簽會印的那一份內容，完整帳號不外流；存草稿時帳號與合約同時成功或同時還原；更正沒有依據的註解。",
+    "conversation_alignment_confirmed": false,
+    "unasked_assumptions_treated_as_decided": [
+      "「和送簽的合約用同一份內容」包含送簽前會重新帶入的欄位（例如案件更正過的承租人 Email），不只收款帳號",
+      "簽署方式沒寫到時也整筆還原。議題只寫合約欄位，來源的審查寫的是帳號寫入之後的兩個 404"
+    ]
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "gemini-4-carbon"
+      "reviewer_model": ""
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "gemini-4-carbon"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo"
     },
     "business_value": {
-      "touched": true,
+      "touched": false,
       "owner": "ceo"
     },
     "business_viability_irreversible": {
@@ -53,49 +54,29 @@
       "owner": "ceo"
     }
   },
-  "ceo_approvals": [
-    {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "使用者對 #1707 兩題的回覆：「兩題都 Yes，舊測試逐支確認後再刪」",
-      "approved_date": "2026-12-28"
-    },
-    {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "提問：「把那段『一律在 Mac 上跑』改成『一律上雲端』嗎？改好後要請你重貼一次專案指示。」回答：「Yes」",
-      "approved_date": "2026-12-28"
-    }
-  ],
+  "ceo_approvals": [],
   "premortem_unknowns": {
-    "author_model": "claude-sonnet-5-6",
-    "reviewer_model": "gemini-4-carbon",
+    "author_model": "claude-opus-5-6",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "9 支全留等於沒清。回應：使用者已定「逐支確認沒人用再刪」，不湊數字。",
-      "extreme_edge_tester": "雲端容器裡暫存清理永遠不刪檔（暫存就是 /tmp），容易誤判成沒用；它在本機的用途雲端觀察不到。",
-      "system_reality_checker": "9 份保護對象逐一查 package.json、.claude/settings.json、workflow 與執行紀錄，結果寫在 PR 內文。",
-      "business_guardrail_auditor": "guard-heavy 是行程金鑰防護的入口，刪它會讓安全防護失效。"
+      "frontline_opponent": "現在沒有畫面顯示這個結果，業者感覺不到差別。價值在之後的合約頁使用這份資料時不會和送簽矛盾。",
+      "extreme_edge_tester": "用 20 個「1」的帳號，金融機構與備註湊到剛好多一行、多一頁：完整帳號與遮罩的附件頁差一頁。只有舊的轉租租賃合約同時有現況確認附件與收款帳號。",
+      "system_reality_checker": "已實讀送簽、送簽前檢查、預覽與指派四條路徑：前三條都先帶入完整帳號，只有指派的 GET 沒有。建約精靈的首屏本來就帶入，不受影響。交易只有丟例外才會回滾，原本的 404 是用回傳表示。",
+      "business_guardrail_auditor": "完整帳號多進了一條路徑的記憶體。它只傳給算頁碼的函式，不進回應、不寫回合約；測試檢查 PUT 與 GET 的回應和合約欄位，並以故意寫入帳號的改壞版本確認測試會失敗。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "pr-review 自 2026-12-21 後因花費上限沒有審到內容，但流程仍啟用且仍被標籤觸發。",
-        "consequence_if_ignored": "當成沒人用而刪掉，會替使用者決定退役自動審查。",
-        "options_ab_and_recommendation": "A（建議）：本票保留，退役與否交使用者在 #1364 決定。B：本票一併退役。"
+        "concrete_case": "範本 v7 改版後，測試湊好的換行位置不再造成頁碼不同。",
+        "consequence_if_ignored": "測試變成兩邊剛好相同，守不住問題。",
+        "options_ab_and_recommendation": "A（採用）：備註條數由測試自己找，找不到差一頁的內容時測試失敗並說明要調整什麼。B：寫死頁碼。"
       },
       {
-        "concrete_case": "實作改上雲端後，worktree 清理與測試暫存清理只在本機有作用，使用者電腦上是否還在跑看不到。",
-        "consequence_if_ignored": "刪掉後本機例外的工作沒有清理工具。",
-        "options_ab_and_recommendation": "A（建議）：保留。B：使用者確認本機不再開發後另開票退役。"
-      },
-      {
-        "concrete_case": "專案指示的正本改好並合併了，但 Claude 專案設定裡貼的仍是舊版「一律在 Mac 上跑」。",
-        "consequence_if_ignored": "依專案指示開工的對話照舊把工作放在 Mac，和 AGENTS.md 相反。",
-        "options_ab_and_recommendation": "A（建議）：PR 內文附貼上區段的位置連結，合併後請使用者重貼。B：只改正本，不提醒重貼。"
+        "concrete_case": "指派的 GET 多了一次重新帶入平台欄位的查詢。",
+        "consequence_if_ignored": "讀取稍慢。沒有量測。",
+        "options_ab_and_recommendation": "A（採用）：和送簽前檢查用同一個函式，內容才保證相同。B：只補帳號，更正過的 Email 仍可能不同。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "本次事前驗屍與兩項風險評估是在實作完成、最終交付盲審通過之後才補做，不是開工前做的。實際模型 Gemini Carbon (High)（model=gemini-4-carbon, effort=high），審查 commit b4a802bd，結論 PASS，無必改項。審查者推演最可能出事的原因：專案指示合併後沒有重貼、雲端看不到本機清理紀錄而誤刪清理工具、pr-review 額度恢復後的認知落差、本機專屬工具例外被曲解；四個角色與三個未知沒有遺漏足以影響交付安全或需退回修改的重大未知。原文：https://github.com/champagne5722/rent-poc/pull/1708#issuecomment-8130078357"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }

@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "title": "清掉沒人用的舊腳本測試，雲端執行只留一種例外（#1707）",
+  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
+  "title": "後端：指派執業人員時算的附件頁碼和送簽一致，存草稿失敗時收款帳號一起還原（#1567）",
   "mode": "major",
-  "handoff_issue": 1707
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1567"
 }

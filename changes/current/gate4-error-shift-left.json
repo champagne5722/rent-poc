@@ -1,16 +1,26 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-009",
-      "trigger_condition": "雲端容器預設 Node 22 直接跑 npm run test:scripts，因不認得 --test-global-setup 而沒有跑到任何測試",
-      "root_cause": "跑測試前沒有先確認容器的 Node 版本和指令需要的版本",
+      "id": "PE-RENT-010",
+      "trigger_condition": "指派執業人員時用遮罩帳號算附件頁碼，和送簽差一頁（#1567）",
+      "root_cause": "註解寫「PDF 的換行和完整帳號相同」但沒有查證，字寬其實不同；#1336 改送簽與預覽印完整帳號時漏了指派這條路徑",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.assignment-pages.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-011",
+      "trigger_condition": "存草稿時收款帳號寫入之後，合約沒寫到卻用回傳 404 表示失敗，交易照樣提交（#1567）",
+      "root_cause": "交易只有丟例外才會回滾，寫入之後的失敗沿用了寫入之前的回傳寫法",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.lease-payment.route.test.ts"
     }
   ]
 }
