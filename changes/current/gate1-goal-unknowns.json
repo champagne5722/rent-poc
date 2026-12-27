@@ -74,6 +74,6 @@
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後由建置者填寫，再由另一家模型在最終盲審時一併審查，不是開工前做的。審查 commit 543f7b2，風險分類的結論是「如實」。審查者指出三項落差或遺漏：（1）src/lib/contract-wizard-load.ts 用的是 withPlatformParties，不是 contractAsSent，平台欄位更新的行為和指派的 GET 不同；它目前沒有正式頁面引用，只有 4 支測試引用。（2）指派的 GET 帶 ?only=printed 時不需要頁碼，仍會多查一次並短暫把完整帳號載入記憶體。（3）「讀不到完整帳號的身分照舊用遮罩算」比現況寬：目前只有主辦組織能通過授權進入這個路由。原文：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8132368754"
+    "premortem_review_summary": "事前驗屍是實作後由建置者填寫，再由另一家模型在最終盲審時一併審查，不是開工前做的。審查 commit 543f7b2，風險分類的結論是「如實」。審查者指出三項落差或遺漏：（1）src/lib/contract-wizard-load.ts 用的是 withPlatformParties，不是 contractAsSent，平台欄位更新的行為和指派的 GET 不同；它目前沒有正式頁面引用，只有 4 支測試引用。（2）指派的 GET 帶 ?only=printed 時不需要頁碼，仍會多查一次並短暫把完整帳號載入記憶體（盲審後已在 397338c 修正）。（3）「讀不到完整帳號的身分照舊用遮罩算」比現況寬：目前只有主辦組織能通過授權進入這個路由。原文：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8132368754"
   }
 }
