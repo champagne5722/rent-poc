@@ -10,7 +10,7 @@
       "occurrence_count": 2,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/ledger/ledger.pg.test.ts、src/lib/pg/ledger-schema.test.ts"
+      "new_check_or_test_ref": "src/lib/pg/ledger-schema.test.ts"
     },
     {
       "id": "PE-RENT-011",
