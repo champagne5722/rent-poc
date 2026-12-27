@@ -109,13 +109,13 @@ describe('到期的轉移：案件轉 expired，同一個交易收尾', () => {
     expect(await ownerNotices()).toEqual([]);
   });
 
-  it('移交生效（handover_effective）：租賃案件由屋主接手，受託人成員關閉，不寫「委託已結束」的通知', async () => {
+  it('移交生效（handover_effective）：租賃案件由屋主接手，受託人成員關閉，屋主只收到換手的那一則通知', async () => {
     const { mandate, leaseCaseId } = await seed(null);
     const result = await inPractice((tx) => dispatch(tx, mandate.caseId, { type: 'handover_effective', handoverId: newUlid(), effectiveDate: '2020-01-01' }, { now: new Date() }));
     expect(result).toMatchObject({ ok: true, state: 'terminated' });
     const members = await inPractice((tx) => listCaseMembers(tx, leaseCaseId));
     expect(members.filter((m) => m.relation === 'mandatary').map((m) => m.validUntil !== null)).toEqual([true]);
-    expect(await ownerNotices()).toEqual([]);
+    expect(await ownerNotices()).toEqual([{ kind: 'mandate.handed_over' }]);
   });
 });
 

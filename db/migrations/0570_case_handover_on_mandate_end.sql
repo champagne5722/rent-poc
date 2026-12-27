@@ -259,6 +259,108 @@ ALTER TABLE org.listings DROP CONSTRAINT listings_unlisted_reason_check;
 ALTER TABLE org.listings ADD CONSTRAINT listings_unlisted_reason_check
   CHECK (unlisted_reason IN ('manual', 'case_signing', 'case_ended', 'property_changed', 'whole_unit_sublet', 'sublet_unit_sublet', 'case_handed_over'));
 
+-- 入帳與設定預設帳戶只能用今天的經手方自己登錄的帳戶。前一手的帳戶就算這件案件用過，也不得沿用：租金會收進前一手的帳戶。
+-- 0535 的 org.account_usable_for_case 另外放行「這件案件用過的」，只留給分錄的守門：更正換手之前的入帳時，要在原本的帳戶記反向分錄。
+-- 帳戶不存在時回 true，由呼叫端與外鍵檢查。呼叫前 app.org_id 必須是資料所在的組織。誰能呼叫：app_rw，只回真或假。
+CREATE FUNCTION org.account_of_case_handler(p_account_id text, p_case_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT EXISTS (
+      SELECT 1 FROM org.payment_accounts a
+       WHERE a.org_id = current_setting('app.org_id', true) AND a.id = p_account_id
+         AND coalesce(a.registered_by_org_id, a.org_id) <> coalesce(
+               (SELECT u.handler_org_id FROM org.case_custodies u WHERE u.org_id = a.org_id AND u.case_id = p_case_id AND u.ended_at IS NULL), a.org_id))
+$$;
+REVOKE ALL ON FUNCTION org.account_of_case_handler(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.account_of_case_handler(text, text) TO app_rw;
+
+-- 屋主的收款帳戶登錄在自己的組織，接手的案件與它的分錄放在業者的組織，外鍵只認同一個組織的帳戶。
+-- 所以同一個帳戶在兩個組織各有一列，編號相同：畫面上選的、入帳記的、帳戶清單裡的是同一個編號。
+-- 編號本來只在整張表唯一，改成在組織內唯一。所有外鍵都指向 (org_id, id)，不受影響。
+ALTER TABLE org.payment_accounts DROP CONSTRAINT payment_accounts_pkey;
+ALTER TABLE org.payment_accounts ADD CONSTRAINT payment_accounts_pkey PRIMARY KEY (org_id, id);
+
+-- 今天的經手方要用自己登錄的帳戶入帳或設為預設：把那一列帶到資料所在的組織，記成經手方登錄的。已經帶過時更新名稱與停用時間。
+-- 原本那一列同時鎖定：分錄在別的組織，經手方在自己的組織看不到，不鎖就改得掉已經入過帳的持有人。
+-- 呼叫者的組織不是今天的經手方、資料就在自己的組織、帳戶不是自己登錄的：什麼都不做，由呼叫端照舊檢查，看不出是哪一種。
+-- 誰能呼叫：app_rw，在案件資料所在的組織的交易裡。
+CREATE FUNCTION org.bring_handler_account(p_account_id text, p_case_id text) RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org     text := current_setting('app.org_id', true);
+  v_actor   text := org.acting_org();
+  v_account org.payment_accounts%ROWTYPE;
+  v_retired text[];
+BEGIN
+  IF v_actor IS NULL OR v_actor = v_org OR NOT EXISTS (
+    SELECT 1 FROM org.case_custodies u WHERE u.org_id = v_org AND u.case_id = p_case_id AND u.ended_at IS NULL AND u.handler_org_id = v_actor) THEN
+    RETURN;
+  END IF;
+  PERFORM set_config('app.org_id', v_actor, true);
+  SELECT a.* INTO v_account FROM org.payment_accounts a
+   WHERE a.org_id = v_actor AND a.id = p_account_id AND coalesce(a.registered_by_org_id, a.org_id) = v_actor FOR NO KEY UPDATE;
+  IF v_account.id IS NOT NULL AND v_account.deactivated_at IS NULL AND NOT v_account.locked_at_handover THEN
+    UPDATE org.payment_accounts a SET locked_at_handover = true WHERE a.org_id = v_actor AND a.id = p_account_id;
+  END IF;
+  -- 一位持有人只有一個啟用中的現金收取帳戶：停用後重新登錄的，先把帶過來的舊列也停用
+  IF v_account.account_kind = 'cash' THEN
+    SELECT array_agg(a.id) INTO v_retired FROM org.payment_accounts a WHERE a.org_id = v_actor AND a.account_kind = 'cash' AND a.deactivated_at IS NOT NULL;
+  END IF;
+  PERFORM set_config('app.org_id', v_org, true);
+  IF v_account.id IS NULL THEN
+    RETURN;
+  END IF;
+  UPDATE org.payment_accounts a SET deactivated_at = now()
+   WHERE a.org_id = v_org AND a.registered_by_org_id = v_actor AND a.deactivated_at IS NULL AND a.id = ANY (v_retired);
+  INSERT INTO org.payment_accounts AS a
+    (id, org_id, name, holder_kind, holder_party_id, holder_name, account_kind, bank_code, account_last4, created_at, deactivated_at, registered_by_org_id)
+  VALUES (v_account.id, v_org, v_account.name, v_account.holder_kind, v_account.holder_party_id, v_account.holder_name, v_account.account_kind,
+          v_account.bank_code, v_account.account_last4, v_account.created_at, v_account.deactivated_at, v_actor)
+  ON CONFLICT (org_id, id) DO UPDATE SET name = EXCLUDED.name, deactivated_at = coalesce(a.deactivated_at, EXCLUDED.deactivated_at)
+   WHERE a.name <> EXCLUDED.name OR (a.deactivated_at IS NULL AND EXCLUDED.deactivated_at IS NOT NULL);
+END
+$$;
+REVOKE ALL ON FUNCTION org.bring_handler_account(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.bring_handler_account(text, text) TO app_rw;
+
+-- 和 0535 相同，只換判斷
+CREATE OR REPLACE FUNCTION org.cases_default_account_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF (NEW.default_rent_account_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.default_rent_account_id IS DISTINCT FROM OLD.default_rent_account_id)
+      AND NOT org.account_of_case_handler(NEW.default_rent_account_id, NEW.id))
+     OR (NEW.default_deposit_account_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.default_deposit_account_id IS DISTINCT FROM OLD.default_deposit_account_id)
+      AND NOT org.account_of_case_handler(NEW.default_deposit_account_id, NEW.id)) THEN
+    RAISE EXCEPTION '這個收款帳戶不能用在這件案件' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION org.receipt_confirmations_account_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT org.account_of_case_handler(NEW.payment_account_id, NEW.case_id) THEN
+    RAISE EXCEPTION '這個收款帳戶不能用在這件案件' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.receipt_confirmations_account_guard() FROM PUBLIC;
+CREATE TRIGGER receipt_confirmations_account_guard BEFORE INSERT ON org.receipt_confirmations
+  FOR EACH ROW EXECUTE FUNCTION org.receipt_confirmations_account_guard();
+
 -- 把一件案件交給另一個組織經手。只給下面的函式呼叫。呼叫前 app.org_id 必須是資料所在的組織，經手紀錄必須已經鎖住。
 -- p_at 早於目前那一筆的起日時取較晚的（案件在委託期滿之後才建立）。
 CREATE FUNCTION org.transfer_case(p_case_id text, p_to_org_id text, p_basis text, p_basis_id text, p_at timestamptz, p_now timestamptz) RETURNS void
@@ -756,6 +858,24 @@ $$;
 REVOKE ALL ON FUNCTION org.acting_org() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.acting_org() TO app_rw;
 
+-- 業者因為申請而有的物件列，委託結束後整列看不到（0085）。屋主接手的案件與合約仍指到那一列，送簽前的核對、契約的租賃標的都要讀它，
+-- 所以交易切到接手的案件時，那一件案件的租賃單位的物件列讀得到。只給讀；業者自己的交易沒有切換，照舊看不到。
+CREATE FUNCTION org.unit_of_handled_case() RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT k.rental_unit_id FROM org.cases k
+    JOIN org.case_custodies u ON u.org_id = k.org_id AND u.case_id = k.id AND u.ended_at IS NULL
+   WHERE k.org_id = current_setting('app.org_id', true) AND k.id = nullif(current_setting('app.actor_case_id', true), '')
+     AND u.handler_org_id = nullif(current_setting('app.actor_org_id', true), '') AND u.handler_org_id <> k.org_id
+$$;
+REVOKE ALL ON FUNCTION org.unit_of_handled_case() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.unit_of_handled_case() TO app_rw;
+CREATE POLICY properties_case_handler_read ON org.properties FOR SELECT TO app_rw
+  USING (org_id = current_setting('app.org_id', true) AND rental_unit_id = (SELECT org.unit_of_handled_case()));
+
 -- 每個函式只換一處，換不到或不只一處時失敗，不會悄悄留下舊的判斷。
 DO $$
 DECLARE
@@ -770,6 +890,9 @@ BEGIN
       ('org.withdraw_co_owner_consent(text)',                                                 'WHERE m.org_id = v_org AND u.party_id = v_party', 'WHERE m.org_id = org.acting_org() AND u.party_id = v_party'),
       ('org.list_consent_sign_requests(text,text,text)',                                      'WHERE m.org_id = v_org AND u.party_id = v_party', 'WHERE m.org_id = org.acting_org() AND u.party_id = v_party'),
       ('registry.co_owner_consent_summary(text)',                                             'WHERE m.org_id = v_org AND u.party_id = v_party', 'WHERE m.org_id = org.acting_org() AND u.party_id = v_party'),
+      -- 契約上的屋主姓名：屋主接手的案件，屋主組織自己核對過的節點也算
+      ('registry.unit_owner_names(text)', 'SELECT v_org AS org_id', 'SELECT org.acting_org() AS org_id'),
+      ('registry.unit_owner_names(text)', 'v.org_id = v_org AND registry.anchor_survivor', 'v.org_id = org.acting_org() AND registry.anchor_survivor'),
       ('registry.org_employments()', $q$nullif(current_setting('app.org_id', true), '')$q$, 'org.acting_org()')
     ) AS t (signature, old_text, new_text)
   LOOP

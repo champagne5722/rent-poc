@@ -3,6 +3,7 @@ import { getContractCaseId } from '../contracts';
 import { contractTypeDefinition } from '../contract-types';
 import type { LeasingAuthoritySendFacts, LeasingAuthoritySendFactsInput } from '../leasing-authority/preconditions';
 import { getMandateItems } from '../mandate-schedule/repository';
+import { inOwnOrg } from '../pg/acting-org';
 import type { OrgTx } from '../pg/with-tx';
 import type { Contract } from '../types';
 import { leasingAuthorityFactsOf } from './gate';
@@ -32,7 +33,8 @@ export async function loadLeasingAuthorityFacts(
   // 委託租賃契約不從物件建立，但受託的單位就是合約的物件：來源申請必須仍然有效（#855）
   if (contract.contract_type !== 'letting_mandate' && !contractTypeDefinition(contract.contract_type).requiresProperty) return undefined;
   const rentalUnitId = contract.property_id ? await rentalUnitOf(tx, contract.property_id) : null;
-  const gate = rentalUnitId ? await getOwnershipGate(tx, rentalUnitId) : { established: false, nodeStatus: null, node: null };
+  // 屋主接手的案件：出租權源是屋主自己的節點，回屋主的組織讀（#1594）
+  const gate = rentalUnitId ? await inOwnOrg(tx, () => getOwnershipGate(tx, rentalUnitId)) : { established: false, nodeStatus: null, node: null };
   return leasingAuthorityFactsOf(rentalUnitId ?? '', gate);
 }
 

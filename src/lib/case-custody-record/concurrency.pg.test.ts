@@ -118,9 +118,10 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
         throw error;
       },
     );
+  // 換手本身在接手方的鏈留一筆 case.handover，這個檔案看的是別的動作
   const audits = (orgId: string, caseId: string) =>
     env.withTx({ kind: 'org', orgId }, async (tx) =>
-      (await tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE object_id = $1 ORDER BY seq`, [caseId])).rows.map((r) => r.action),
+      (await tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE object_id = $1 AND action <> 'case.handover' ORDER BY seq`, [caseId])).rows.map((r) => r.action),
     );
   /** 案件真正的入帳筆數，由擁有者查。 */
   const storedReceipts = (caseId: string) =>
@@ -176,7 +177,7 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
   /** 一個組織的稽核鏈上，和這件案件有關的動作。換手之後記在接手的組織的那幾筆帶案件編號。 */
   const about = (orgId: string, caseId: string, objectId: string) =>
     env.withTx({ kind: 'org', orgId }, async (tx) =>
-      (await tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE (object_id IN ($1, $2) OR payload ->> 'caseId' = $1) AND action <> 'case_ledger.open' ORDER BY seq`, [caseId, objectId])).rows.map((r) => r.action),
+      (await tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE (object_id IN ($1, $2) OR payload ->> 'caseId' = $1) AND action NOT IN ('case_ledger.open', 'case.handover') ORDER BY seq`, [caseId, objectId])).rows.map((r) => r.action),
     );
   /** 擁有者看到的現況，不受換手影響。 */
   const stateOf = (table: 'cases' | 'contracts' | 'inspection_records', column: 'state' | 'status', id: string) =>
@@ -339,7 +340,7 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
 
   // 換手也寫稽核，所以會在鎖住經手紀錄之後再鎖原來組織的稽核鏈。平台與連結先鎖稽核鏈再等經手紀錄時，兩邊互等
   describe('平台營運者與沒有登入的連結（先鎖經手紀錄，再鎖別的）', () => {
-    const chainOf = (orgId: string) => env.withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<{ action: string }>('SELECT action FROM audit.events ORDER BY seq')).rows.map((r) => r.action));
+    const chainOf = (orgId: string) => env.withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE action <> 'case.handover' ORDER BY seq`)).rows.map((r) => r.action));
     /** 換手寫稽核，並且拿得到那一列：等著的那一邊還沒有鎖住任何東西。 */
     const auditAndLock = (caseId: string, table: string, id: string) => async (query: OwnerQuery) => {
       await query(`SELECT audit.append('case_member.end', 'case', $1, '{"reason": "test"}'::jsonb)`, [caseId]);

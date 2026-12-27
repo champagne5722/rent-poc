@@ -3,12 +3,14 @@ import fs from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { PATCH as patchInspection } from '@/app/api/cases/[id]/inspections/[inspectionId]/route';
 import { POST as postSubmit } from '@/app/api/cases/[id]/inspections/[inspectionId]/submit/route';
+import { PUT as putDefaults } from '@/app/api/cases/[id]/default-accounts/route';
 import { POST as postInspection } from '@/app/api/cases/[id]/inspections/route';
 import { POST as postMoveOut } from '@/app/api/cases/[id]/move-out/route';
 import { POST as postReceipt } from '@/app/api/cases/[id]/receipts/route';
 import { POST as postSettlement } from '@/app/api/cases/[id]/settlement/route';
 import { POST as postTerminate } from '@/app/api/cases/[id]/terminate/route';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
+import { POST as postDeactivate } from '@/app/api/payment-accounts/[id]/deactivate/route';
 import { POST as postAccount } from '@/app/api/payment-accounts/route';
 import { POST as tenantConfirm } from '@/app/api/tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
 import { getHandedOverCase } from '../case-custody-record';
@@ -98,7 +100,9 @@ describe.skipIf(!adminUrl)('換手和其他寫入同時發生（真實 PostgreSQ
   const receive = (d: Draft, paymentAccountId: string) =>
     as(d.host, () => postReceipt(req({ idempotencyKey: `form-${newUlid()}`, purpose: 'rent', amount: 20000, valueDate: day(0), paymentAccountId }), ids({ id: d.caseId })));
   const receipts = async (d: Draft) => (await rows('SELECT 1 FROM org.receipt_confirmations WHERE case_id = $1', [d.caseId])).length;
-  const daily = () => runScanTimers(timerRegistry, { today: day(0), limit: 500 });
+  /** 每日排程同一天只執行一次，所以每次呼叫用不同的一天當冪等鍵。換手的時間由資料庫當下的時間決定，不看這個日期。 */
+  let runs = 0;
+  const daily = () => runScanTimers(timerRegistry, { today: day(-(runs += 1)), limit: 500 });
 
   it('入帳寫到一半遇到換手：換手等入帳提交，前一手的紀錄有那一筆', async () => {
     const { d, mandate } = await signedLease();
@@ -119,11 +123,73 @@ describe.skipIf(!adminUrl)('換手和其他寫入同時發生（真實 PostgreSQ
     expect(await receipts(d)).toBe(0);
   });
 
-  it('手動終止與每日排程同時：只換一次，通知各一則', async () => {
+  it('設定預設帳戶寫到一半遇到換手：設定成立，換手後預設是空的', async () => {
     const { d, mandate } = await signedLease();
-    // 第一次對帳先跑完別的案件，留下這一件和終止同時
-    const [ended, timers] = await overlapping(t.db, pausable.pauseAfter(HANDED), () => terminate(d, mandate), daily);
-    expect(ended.status).toBe(200);
+    const account = await newAccount(d.host);
+    const [set, ended] = await overlapping(
+      t.db,
+      pausable.pauseAfter(/UPDATE org\.cases SET default_rent_account_id/),
+      () => as(d.host, () => putDefaults(req({ rentAccountId: account }, 'PUT'), ids({ id: d.caseId }))),
+      () => terminate(d, mandate),
+    );
+    expect([set.status, ended.status]).toEqual([200, 200]);
+    expect(await rows('SELECT default_rent_account_id AS id FROM org.cases WHERE id = $1', [d.caseId])).toEqual([{ id: null }]);
+    expect(await handlers(d)).toEqual(['業者', '屋主']);
+  });
+
+  it('換手寫到一半，業者停用這件案件用過的帳戶：不互等，兩邊都成立', async () => {
+    const { d, mandate } = await signedLease();
+    const account = await newAccount(d.host);
+    expect((await receive(d, account)).status).toBe(201);
+    const [ended, stopped] = await overlapping(
+      t.db,
+      pausable.pauseAfter(HANDED),
+      () => terminate(d, mandate),
+      () => as(d.host, () => postDeactivate(req(), ids({ id: account }))),
+    );
+    expect([ended.status, stopped.status], JSON.stringify(stopped.body)).toEqual([200, 200]);
+    expect(await rows('SELECT locked_at_handover AS locked, deactivated_at IS NOT NULL AS stopped FROM org.payment_accounts WHERE id = $1', [account])).toEqual([{ locked: true, stopped: true }]);
+  });
+
+  it('屋主用自己的帳戶入帳寫到一半，同時停用它：停用等入帳提交，之後不能再用', async () => {
+    const { d, mandate } = await signedLease();
+    const owner = await ownerOf(d);
+    expect((await terminate(d, mandate)).status).toBe(200);
+    const account = await newAccount(owner);
+    const mine = { ...d, host: owner };
+    const [received, stopped] = await overlapping(
+      t.db,
+      pausable.pauseAfter(/INSERT INTO org\.receipt_confirmations/),
+      () => receive(mine, account),
+      () => as(owner, () => postDeactivate(req(), ids({ id: account }))),
+    );
+    expect([received.status, stopped.status], JSON.stringify([received.body, stopped.body])).toEqual([201, 200]);
+    expect(await receive(mine, account)).toMatchObject({ status: 422, body: { code: 'account_not_usable' } });
+  });
+
+  it('手動終止與每日對帳同時：對帳先鎖住案件，終止等到之後換手，只換一次，通知各一則', async () => {
+    const { d, mandate } = await signedLease();
+    // 對帳看不到還沒提交的終止，所以先由對帳那一邊拿鎖：入帳之類的寫入也走同一把鎖
+    const locking = () => withTx({ kind: 'org', orgId: d.host.orgId }, async (tx) => {
+      await tx.query('SELECT org.lock_mandate_leases($1)', [mandate]);
+      return (await tx.query<{ handed_over: number }>('SELECT handed_over FROM registry.reconcile_case_handlers(clock_timestamp(), false)')).rows[0].handed_over;
+    });
+    const [none, ended] = await overlapping(t.db, pausable.pauseAfter(/lock_mandate_leases/), locking, () => terminate(d, mandate));
+    expect([none, ended.status]).toEqual([0, 200]);
+    // 終止提交之後排程照常再跑一次，不多換
+    expect((await daily()).failures).toEqual([]);
+    expect(await handlers(d)).toEqual(['業者', '屋主']);
+    expect(await notices(mandate)).toEqual([1, 1]);
+  });
+
+  it('終止還沒提交時，每日排程照常跑完，不等也不換；提交之後只換一次', async () => {
+    const { d, mandate } = await signedLease();
+    const paused = pausable.pauseAfter(HANDED);
+    const ending = terminate(d, mandate);
+    await paused.reached;
+    const timers = await daily();
+    paused.resume();
+    expect((await ending).status).toBe(200);
     expect(timers.failures).toEqual([]);
     expect(await handlers(d)).toEqual(['業者', '屋主']);
     expect(await notices(mandate)).toEqual([1, 1]);

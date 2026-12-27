@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { bindAccessContext, checkAccess } from '@/lib/authorize';
-import { getCase, inOwnOrg, renewalPropertyOf } from '@/lib/case-store';
+import { getCase, renewalPropertyOf } from '@/lib/case-store';
+import { inOwnOrg } from '@/lib/pg/acting-org';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { createRenewalCaseDraft } from '@/lib/contracts/create-draft';
 import { requestContext } from '@/lib/current-request-context';
@@ -41,7 +42,7 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     const source = await getCase(tx, sourceCaseId);
     if (!source || source.handlerOrgId !== org.orgId || source.caseKind !== 'lease' || source.businessType !== 'self_managed') return caseNotFound();
     // 屋主接手的案件，資料在前一手的組織：新案件建在屋主自己的組織，用自己的物件（#1594）
-    const propertyId = await inOwnOrg(tx, sourceCaseId, () => renewalPropertyOf(tx, org.orgId, source));
+    const propertyId = await inOwnOrg(tx, () => renewalPropertyOf(tx, org.orgId, source));
     if (!propertyId) return caseNotFound();
     // 和「從物件建立契約草稿」同一個動作與同一批人（admin、staff）。拒絕時回應與案件不存在相同
     if (!(await checkAccess(tx, 'contract.draft_send', { type: 'property', id: propertyId })).allowed) return caseNotFound();

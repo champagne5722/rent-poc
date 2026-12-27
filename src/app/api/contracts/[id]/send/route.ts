@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorizeIgnoringState } from '@/lib/authorize';
+import { authorizeIgnoringState, continueOnRecord } from '@/lib/authorize';
 import { getContractCaseId } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { sendContractForSigning } from '@/lib/contracts/send';
@@ -67,7 +67,11 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     const result = await sendContractForSigning(
       {
         inOrg: async (fn) => {
-          const read = await readInOrgTx(fn);
+          // 送簽分好幾個交易，只有第一個授權。屋主接手的案件每個交易都要切到資料所在的組織（#1594）
+          const read = await readInOrgTx(async (tx) => {
+            await continueOnRecord(tx, { kind: 'contract', id });
+            return fn(tx);
+          });
           if (!read.ok) throw new EarlyResponse(read.response);
           return read.value;
         },

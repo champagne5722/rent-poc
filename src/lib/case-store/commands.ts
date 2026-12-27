@@ -29,7 +29,7 @@ import { isSigningStatus } from '../types';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { endRecipientDeliveries } from '../sublease-consent-delivery/store';
 import { lockCase } from './case-lock';
-import { inOwnOrg } from './renewal';
+import { inOwnOrg } from '../pg/acting-org';
 import { findCurrentLessee, listActiveLessees } from './current-lessee';
 import {
   closeMemberPeriod,
@@ -476,7 +476,7 @@ export async function replaceTenantMemberEmail(
   // 續約（#1475，主控定案）：這件案件是來源案件時，對還沒結束的續約案件裡的同一位成員做同一個更正，兩邊的成員一致，
   // 被更正掉的地址也讀不到續約案件。走同一個正式的更正寫入（事件與稽核照常）。續約案件已經是更正後的人、或已有這個 Email 的成員時不動。
   // 只從來源帶到續約：在續約案件更正時不改來源案件，舊約的成員由屋主在舊約那一件自己更正
-  await inOwnOrg(tx, caseId, async () => {
+  await inOwnOrg(tx, async () => {
     for (const target of await openRenewalMembersOf(tx, caseId, old.partyId, old.relation)) {
       await replaceTenantMemberEmail(tx, target.caseId, target.memberId, input, options);
     }

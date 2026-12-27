@@ -51,13 +51,13 @@ const SCOPES = ['repair', 'handover', 'rent_collection', 'deposit_management'];
 /**
  * 一件生效中的代管租賃案件，60 天前建立，合約已簽完，有一位承租人。
  * validUntil 是委託期間的最後一天；給過去的日期就是「已經期滿、排程還沒跑」。
+ * createdNow：案件當下才建立。真實 PostgreSQL 的測試資料庫沒有種子的身分，只能這樣建。
  */
-export async function seedManagedLease(kit: RouteDb, options: { validUntil?: string; granted?: GrantedProperty; state?: string } = {}): Promise<ManagedLease> {
+export async function seedManagedLease(kit: RouteDb, options: { validUntil?: string; granted?: GrantedProperty; state?: string; createdNow?: boolean } = {}): Promise<ManagedLease> {
   const granted = options.granted ?? (await seedPeople(kit));
-  const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: OWNER, scopes: SCOPES, validUntil: options.validUntil });
-  const created = new Date(Date.now() - 60 * 86_400_000);
-  // 過去的建立時間只有種子的身分能寫（ADR-0115）
-  const leaseCaseId = await kit.asSeed(() =>
+  const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: OWNER, scopes: SCOPES, validUntil: options.createdNow ? null : options.validUntil });
+  const created = new Date(options.createdNow ? Date.now() : Date.now() - 60 * 86_400_000);
+  const create = () =>
     withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
       const id = await createCaseFromProperty(
         tx,
@@ -72,8 +72,9 @@ export async function seedManagedLease(kit: RouteDb, options: { validUntil?: str
       );
       await insertCaseMember(tx, id, { partyId: TENANT, relation: 'lessee' }, created);
       return id;
-    }),
-  );
+    });
+  // 過去的建立時間只有種子的身分能寫（ADR-0115）
+  const leaseCaseId = await (options.createdNow ? create() : kit.asSeed(create));
   const contractId = newUlid();
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
@@ -92,13 +93,15 @@ export async function seedManagedLease(kit: RouteDb, options: { validUntil?: str
     await db.query(`UPDATE org.cases SET state = $2, term_start = $3::date, term_end = $4::date WHERE id = $1`, [leaseCaseId, options.state ?? 'active', day(-60), day(305)]);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
+  // 委託已經期滿時建不了案件，所以當下建立的案件先建好再改期間
+  if (options.createdNow && options.validUntil) await setMandateTerm(kit, mandate.caseId, { start: day(-60), end: options.validUntil });
   return { granted, mandate, leaseCaseId, contractId };
 }
 
-/** 屋主再委託同一家業者：新的申請、同一個單位，委託期間由 start 起。委託已簽完、生效中。 */
-export async function seedNextMandate(kit: RouteDb, granted: GrantedProperty, term: { start: string; end: string }): Promise<ActiveMandate> {
+/** 屋主再委託同一家業者：新的申請、同一個單位，委託期間由 start 起。委託已簽完、生效中；stage 給 signing 時停在全員簽完的前一刻。 */
+export async function seedNextMandate(kit: RouteDb, granted: GrantedProperty, term: { start: string; end: string }, stage: 'active' | 'signing' = 'active'): Promise<ActiveMandate> {
   const next = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER, ownerPropertyId: granted.ownerPropertyId });
-  const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted: next, mandatorPartyId: OWNER, scopes: SCOPES, validUntil: term.end });
+  const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted: next, mandatorPartyId: OWNER, scopes: SCOPES, validUntil: term.end, stage });
   await setMandateTerm(kit, mandate.caseId, term);
   return mandate;
 }

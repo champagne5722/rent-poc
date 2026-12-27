@@ -2,6 +2,7 @@ import { appendAudit } from '../audit';
 import type { CaseState } from '../cases';
 import { buildCaseEvent } from '../cases';
 import { newUlid } from '../pg/ulid';
+import { inOwnOrg } from '../pg/acting-org';
 import type { OrgTx } from '../pg/with-tx';
 import { loadCorrections, samePerson } from './corrections';
 import { listActiveLessees, listActiveTenants } from './current-lessee';
@@ -19,7 +20,7 @@ export const RENEWAL_EXISTS_CODE = 'renewal_exists';
 export const RENEWAL_EXISTS_MESSAGE = '這件案件已有進行中的續約案件';
 
 // 屋主接手的案件（#1594，ADR-0123）：來源案件的資料放在前一手的組織，續約案件是屋主自己的，建在屋主的組織。
-// 讀寫來源案件要切過去（inSourceOrg），讀寫續約案件要在自己的組織（inOwnOrg）。兩邊同一個組織時，兩個函式都不切換。
+// 讀寫來源案件要切過去（inSourceOrg），讀寫續約案件要在自己的組織（inOwnOrg，src/lib/pg/acting-org.ts）。兩邊同一個組織時，兩個函式都不切換。
 
 /** 在來源案件的資料所在的組織做一段，做完回到自己的組織。切過去時鎖住來源案件的經手紀錄。呼叫前交易必須在自己的組織。 */
 export async function inSourceOrg<R>(tx: OrgTx, ownOrgId: string, sourceCaseId: string, fn: (sourceOrgId: string) => Promise<R>): Promise<R> {
@@ -27,17 +28,6 @@ export async function inSourceOrg<R>(tx: OrgTx, ownOrgId: string, sourceCaseId: 
   if (!rows[0]) return fn(ownOrgId);
   const result = await fn(rows[0].org);
   await tx.query(`SELECT 1 FROM org.enter_handled_record($1, 'case', NULL, false)`, [ownOrgId]);
-  return result;
-}
-
-/** 交易切到來源案件所在的組織時，先回自己的組織做一段，做完再切回去。交易本來就在自己的組織時直接做。 */
-export async function inOwnOrg<R>(tx: OrgTx, sourceCaseId: string, fn: () => Promise<R>): Promise<R> {
-  const { rows } = await tx.query<{ own: string | null; at: string | null }>(`SELECT org.acting_org() AS own, nullif(current_setting('app.org_id', true), '') AS at`);
-  const { own, at } = rows[0];
-  if (own === null || own === at) return fn();
-  await tx.query(`SELECT 1 FROM org.enter_handled_record($1, 'case', NULL, false)`, [own]);
-  const result = await fn();
-  await tx.query(`SELECT 1 FROM org.enter_handled_record($1, 'case', $2, false)`, [own, sourceCaseId]);
   return result;
 }
 
@@ -159,7 +149,7 @@ export async function renewalSourceTermEnd(tx: OrgTx, caseId: string): Promise<s
  * 起租日：案件的租期起日（送簽時由契約寫入）；還沒送簽時取目前契約草稿的起日，和案件詳情續約案件那一側的取法相同。沒填時是 null。
  */
 export async function openRenewalCaseOf(tx: OrgTx, sourceCaseId: string): Promise<{ caseId: string; state: CaseState; termStart: string | null } | null> {
-  const { rows } = await inOwnOrg(tx, sourceCaseId, () => tx.query<{ case_id: string; state: CaseState; term_start: string | null }>(
+  const { rows } = await inOwnOrg(tx, () => tx.query<{ case_id: string; state: CaseState; term_start: string | null }>(
     `SELECT r.case_id, n.state,
             coalesce(to_char(n.term_start, 'YYYY-MM-DD'), nullif((SELECT c.fields ->> 'startDate' FROM org.contracts c WHERE c.org_id = n.org_id AND c.id = org.case_contract_id(n.org_id, n.id)), '')) AS term_start FROM org.case_renewals r JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
       WHERE r.org_id = current_setting('app.org_id', true) AND r.source_case_id = $1 AND n.state NOT IN ('aborted', 'closed')

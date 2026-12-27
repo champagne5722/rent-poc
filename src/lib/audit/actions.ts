@@ -183,6 +183,7 @@ export const AUDIT_ACTIONS = [
   'contract.mandator_contact_fill', // 委託人填自己的戶籍地址、通訊地址與電話，寫在案件所在組織（業者）的鏈，行為者是委託人。payload 放案件 ID 與欄位名稱
   'contract.mandator_notice_choose', // 委託人本人選電子通知的同意（#1321），和聯絡資料同一次存檔。payload 放案件 ID、兩項選擇與當時看到的文字版本
   'case.mandate_end', // 委託管理案件終止或到期後的收尾：關閉受託人在連結案件的成員有效期，通知屋主。payload 放案件 ID、關閉的成員數與通知結果
+  'case.handover', // 案件換經手方（委託結束交給屋主、新委託開始換回業者）。由資料庫函式 org.transfer_case 寫在接手方的鏈。payload 放依據與依據的案件 ID（#1594）
   'case.mandate_terminate', // 終止委託管理（MIL-245）：受託人的管理員或委託人記錄終止。payload 放案件 ID 與終止方（host_org 或 mandator），不放原因：原因在案件事件，使用者輸入，刪不掉
 
   // 修繕紀錄（MIL-133）：payload 只放紀錄 ID、狀態、欄位名稱、費用與付款方，不放報修內容、備註與檔名。

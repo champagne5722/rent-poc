@@ -168,10 +168,12 @@ const caseEvents = (caseId: string) =>
     `SELECT type, payload, actor_party_id, from_state, to_state FROM org.case_events WHERE case_id = $1 ORDER BY occurred_at, id`,
     [caseId],
   );
-const auditRows = (action: string) => rowsOf<{ payload: Record<string, unknown> }>(kit.orgA, `SELECT payload FROM audit.events WHERE action = $1 ORDER BY seq`, [action]);
+/** 稽核鏈只有鏈的組織讀得到，資料表的擁有者也讀不到。屋主接手後的動作在屋主的鏈。 */
+const auditOf = <T>(orgId: string, sql: string, params: unknown[] = []): Promise<T[]> => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<T>(sql, params)).rows);
+const auditRows = (action: string, orgId = kit.orgA) => auditOf<{ payload: Record<string, unknown> }>(orgId, `SELECT payload FROM audit.events WHERE action = $1 ORDER BY seq`, [action]);
 const counts = async (caseId: string) => ({
   events: (await caseEvents(caseId)).length,
-  audit: (await rowsOf(kit.orgA, `SELECT seq FROM audit.events`)).length,
+  audit: (await auditOf(kit.orgA, `SELECT seq FROM audit.events`)).length,
   members: (await rowsOf(kit.orgA, `SELECT id FROM org.case_members WHERE case_id = $1`, [caseId])).length,
 });
 const notificationCount = async () => (await rowsOf(kit.orgA, `SELECT id FROM org.notifications`)).length + (await rowsOf(kit.orgB, `SELECT id FROM org.notifications`)).length;
@@ -381,16 +383,18 @@ describe('屋主在委託無效後結算結案（case.close 加 lessor 關係）
     expect(await stateOf(leaseCaseId)).toBe('closed');
     const rows = await rowsOf<{ org_id: string; recorded_by_party_id: string; note: string }>(kit.orgA, `SELECT org_id, recorded_by_party_id, note FROM org.case_settlements WHERE case_id = $1`, [leaseCaseId]);
     expect(rows).toEqual([{ org_id: kit.orgA, recorded_by_party_id: WANG, note: SETTLE_BODY.note }]);
-    expect((await auditRows('case.settlement_record')).map((a) => a.payload)).toEqual([{ case_id: leaseCaseId, method: 'external' }]);
+    expect((await auditRows('case.settlement_record', kit.orgB)).map((a) => a.payload)).toEqual([{ caseId: leaseCaseId, case_id: leaseCaseId, method: 'external' }]);
     expect((await caseEvents(leaseCaseId)).filter((e) => e.type === 'closed')).toHaveLength(1);
     // 備註不進稽核與案件事件
-    expect(JSON.stringify(await auditRows('case.settlement_record'))).not.toContain(SETTLE_BODY.note);
+    expect(JSON.stringify(await auditRows('case.settlement_record', kit.orgB))).not.toContain(SETTLE_BODY.note);
     expect(JSON.stringify(await caseEvents(leaseCaseId))).not.toContain(SETTLE_BODY.note);
   });
 
-  it('沒有組織脈絡的屋主（party 脈絡）也能結案，附證明檔寫在案件所在的組織', async () => {
+  it('附證明檔：寫在案件所在的組織。沒有組織脈絡的屋主（party 脈絡）照自管，不能結案', async () => {
     const { leaseCaseId } = await seedHandedToOwner('settling');
     asParty(WANG);
+    expect(await snap(await postSettlement(jsonReq('POST', SETTLE_BODY), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+    asOwnerOrg(WANG);
     const res = await postSettlement(formReq(SETTLE_BODY, { name: '屋主結算證明.pdf', bytes: PDF }), ids(leaseCaseId));
     expect(res.status).toBe(201);
     const row = (await rowsOf<{ evidence_key: string; evidence_sha256: string }>(kit.orgA, `SELECT evidence_key, evidence_sha256 FROM org.case_settlements WHERE case_id = $1`, [leaseCaseId]))[0];
@@ -750,12 +754,12 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     return { status: res.status, body: await res.json() };
   };
 
-  it('屋主接手後在結算中：屋主 canClose true，data 是 null；沒有組織脈絡的屋主也一樣', async () => {
+  it('屋主接手後在結算中：照自管，能結案也能取消應收期別。沒有組織脈絡的屋主讀不到，和案件不存在相同', async () => {
     const { leaseCaseId } = await seedHandedToOwner('settling');
-    for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
-      as();
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });
-    }
+    asOwnerOrg(WANG);
+    expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: true, terminationDate: null } } });
+    asParty(WANG);
+    expect(await read(leaseCaseId)).toEqual(await read(newUlid()));
   });
 
   it('結算中但委託仍然有效：屋主 canClose false（委託在案件所在的組織內判定，不會誤判成無效）', async () => {

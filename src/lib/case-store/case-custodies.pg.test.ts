@@ -36,8 +36,9 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         const asSecondOwner = ownerTransactions(async (sql, params) => ({ rows: (await second.query(sql, params)).rows }));
         let waiting: Promise<unknown> | undefined;
         await env.asOwner(async (query) => {
-          await handOver(query, { orgId: env.orgA, caseId, to: env.orgB });
-          waiting = asSecondOwner((q) => handOver(q, { orgId: env.orgA, caseId, to: env.orgB })).then(
+          // 直接寫經手紀錄：正式的函式由上層先鎖住並判斷，這裡看的是資料庫的最後一道
+          await handOver(query, { orgId: env.orgA, caseId, to: env.orgB, gap: '0 seconds' });
+          waiting = asSecondOwner((q) => handOver(q, { orgId: env.orgA, caseId, to: env.orgB, gap: '0 seconds' })).then(
             () => '成功',
             (error: { constraint?: string }) => error.constraint,
           );

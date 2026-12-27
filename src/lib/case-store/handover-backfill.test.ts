@@ -28,7 +28,7 @@ const setState = (caseId: string, state: string) =>
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
 const handlers = async (caseId: string) => (await custodies(kit, caseId)).map((c) => (c.handler_org_id === kit.orgB ? '屋主' : '業者'));
-const notices = async () => [...(await inOrg(kit.orgA, `SELECT id FROM org.notifications ORDER BY id`)), ...(await inOrg(kit.orgB, `SELECT id FROM org.notifications ORDER BY id`))];
+const notices = async () => [...(await inOrg(kit.orgA, `SELECT id FROM org.notifications WHERE kind = 'mandate.handed_over' ORDER BY id`)), ...(await inOrg(kit.orgB, `SELECT id FROM org.notifications WHERE kind = 'mandate.handed_over' ORDER BY id`))];
 
 it('換手之前先補信與派送列的案件：內容和 0535 逐字相同，而且排在換手前面', () => {
   expect(section(migration, 'backfill')).toBe(section(read('0535_case_custody_hardening.sql'), 'backfill'));
@@ -62,20 +62,13 @@ describe('委託已經無效的既有案件', () => {
     expect(await notices()).toEqual(sent);
   });
 
-  it('不換手的：已結案、已放棄、委託仍有效、屋主是代辦帳號', async () => {
+  it.each(['委託仍有效', 'closed', 'aborted', '屋主是代辦帳號'])('不換手：%s', async (why) => {
     const { mandate, leaseCaseId, granted } = await seedManagedLease(kit);
+    if (why === '屋主是代辦帳號') await markProxyOwner(kit, granted.requestId);
+    if (why === 'closed' || why === 'aborted') await setState(leaseCaseId, why);
+    if (why !== '委託仍有效') await setState(mandate.caseId, 'terminated');
     await run();
-    expect(await handlers(leaseCaseId), '委託仍有效').toEqual(['業者']);
-    await setState(mandate.caseId, 'terminated');
-    for (const state of ['closed', 'aborted']) {
-      await setState(leaseCaseId, state);
-      await run();
-      expect(await handlers(leaseCaseId), state).toEqual(['業者']);
-    }
-    await setState(leaseCaseId, 'active');
-    await markProxyOwner(kit, granted.requestId);
-    await run();
-    expect(await handlers(leaseCaseId), '代辦帳號').toEqual(['業者']);
+    expect(await handlers(leaseCaseId)).toEqual(['業者']);
     expect(await notices()).toEqual([]);
   });
 });

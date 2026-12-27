@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize, authorizeIgnoringState, dataOrgId } from '@/lib/authorize';
+import { authorize, authorizeIgnoringState, continueOnRecord, dataOrgId } from '@/lib/authorize';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { getFileStore } from '@/lib/file-store';
 import { jsonOk } from '@/lib/http';
@@ -43,6 +43,7 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
         resend = 'sent';
         // 事件處理完，任務的狀態已經變了。重讀，回應才是補送之後的狀態
         const after = await readInOrgTx(async (tx) => {
+          await continueOnRecord(tx, { kind: 'contract', id });
           const context = await loadPaperContext(tx, id);
           return context ? readPaperStatus(tx, context) : null;
         });

@@ -106,7 +106,6 @@ export { openSubleasesOf } from './open-subleases';
 export {
   CASE_NOT_IN_FORCE_CODE,
   linkRenewal,
-  inOwnOrg,
   inSourceOrg,
   lockRenewalSource,
   renewalPropertyOf,

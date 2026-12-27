@@ -55,6 +55,15 @@ export async function enterHandledRecord(tx: Tx, orgId: string, target: { kind: 
 }
 
 /**
+ * 同一個請求的後續交易：前一個交易已經授權過，這個交易不再授權，只切到同一筆資料所在的組織並鎖住經手紀錄。
+ * 切換只在交易內有效，所以每開一個新的交易都要再呼叫一次。中間換過手時不切換，之後讀不到那筆資料。
+ */
+export async function continueOnRecord(tx: Tx, target: { kind: 'case' | 'contract'; id: string }): Promise<void> {
+  const rc = accessContextOf(tx);
+  if (rc.kind === 'org') await enterHandledRecord(tx, rc.orgId, target, true);
+}
+
+/**
  * 目前這個交易的資料放在哪個組織：授權過的案件由呼叫者的組織經手、資料在別的組織時，是那個組織；其他情況是呼叫者自己的組織。
  * 用在檔案的鍵、帶 org_id 的查詢與交給背景工作的參數。必須在 `authorize()` 之後呼叫。
  * 不得拿它當「呼叫者是誰」：寫信的署名、收款帳戶的登錄者與通知的對象，看呼叫者自己的組織。

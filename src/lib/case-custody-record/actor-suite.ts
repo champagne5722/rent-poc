@@ -41,11 +41,12 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
       return row.id;
     }
     /** 一個組織看得到的稽核與站內通知，只算和這件案件有關的。 */
+    // 換手本身在接手方的鏈留一筆 case.handover，這裡看的是別的動作
     const seenBy = (orgId: string, caseId: string) =>
       env.withTx({ kind: 'org', orgId }, async (tx) => ({
         audit: (
           await tx.query<{ action: string; case_id: string | null }>(
-            `SELECT action, payload ->> 'caseId' AS case_id FROM audit.events WHERE payload ->> 'caseId' = $1 OR object_id = $1 ORDER BY seq`,
+            `SELECT action, payload ->> 'caseId' AS case_id FROM audit.events WHERE (payload ->> 'caseId' = $1 OR object_id = $1) AND action <> 'case.handover' ORDER BY seq`,
             [caseId],
           )
         ).rows,
@@ -134,7 +135,7 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
     /** 一個組織自己稽核鏈上的動作，依寫入順序。 */
     const chainOf = (orgId: string) =>
       env.withTx({ kind: 'org', orgId }, async (tx) =>
-        (await tx.query<{ action: string; case_id: string | null }>(`SELECT action, payload ->> 'caseId' AS case_id FROM audit.events ORDER BY seq`)).rows,
+        (await tx.query<{ action: string; case_id: string | null }>(`SELECT action, payload ->> 'caseId' AS case_id FROM audit.events WHERE action <> 'case.handover' ORDER BY seq`)).rows,
       );
     /** 沒有登入的人用連結碼呼叫：交易沒有組織脈絡。 */
     const byLink = (sql: string, params: unknown[]) => env.withTx({ kind: 'control' }, async (tx) => (await tx.query(sql, params)).rows.length);

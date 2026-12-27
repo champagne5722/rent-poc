@@ -122,7 +122,8 @@ describe('屋主接手後，從記帳走到結案', () => {
     const contract = await ok(owner, () => getContract(req('GET'), ids({ id: d.contractId })));
     expect(JSON.stringify(contract)).toContain('lessee@example.com');
     for (const read of [getContract, getAuditTrail, getContractEvents]) {
-      await ok(owner, () => read(req('GET'), ids({ id: d.contractId })));
+      // 模擬簽署沒有簽署紀錄檔，歷程檔回 409；要證明的是屋主得到的不是「不存在」
+      expect([200, 409]).toContain((await as(owner, () => read(req('GET'), ids({ id: d.contractId })))).status);
       const refused = await as(d.host, () => read(req('GET'), ids({ id: d.contractId })));
       expect(refused).toEqual(await as(d.host, () => read(req('GET'), ids({ id: newUlid() }))));
       expect(JSON.stringify(refused)).not.toMatch(/@|09\d{2}/);
