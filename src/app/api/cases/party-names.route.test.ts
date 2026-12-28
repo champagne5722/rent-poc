@@ -113,9 +113,13 @@ describe('各組織只看得到自己填的姓名', () => {
     await insertLegacyMember(kit.orgB, caseB, 'shared@example.com', 'co_lessee');
     await insertLegacyMember(kit.orgB, caseB, 'nobody@example.com', 'co_lessee');
     expect(await namesOf(kit.orgB, caseB)).toEqual(['', '']);
-    // 其中一位之後自己註冊：主辦組織看到的仍然是空白
+    const before = await membersOf(kit.orgB, caseB);
+    // 兩列除了編號、Email 與加入時間，其他欄位都相同（編號是另一張票 #1818）
+    const same = before.map((m) => ({ ...m, id: '', partyId: '', email: '', validFrom: '' }));
+    expect(same[0]).toEqual(same[1]);
+    // 其中一位之後自己註冊：主辦組織看到的每一個欄位都和註冊之前一樣
     await withTx({ kind: 'control' }, (tx) => createAccount(tx, { email: 'shared@example.com', now: new Date() }));
-    expect(await namesOf(kit.orgB, caseB)).toEqual(['', '']);
+    expect(await membersOf(kit.orgB, caseB)).toEqual(before);
   });
 
   it('成員列沒有姓名的承租人：顯示主辦組織自己在這件案件的合約填的乙方姓名；別的組織的合約不算', async () => {
@@ -160,7 +164,9 @@ describe('主辦組織自己重新填姓名', () => {
     actAs(kit.orgA);
     const refused = await patchMember(patch({ name: '改出租人的姓名' }), memberCtx(caseA, lessorId));
     expect(refused.status).toBe(409);
-    expect((await membersOf(kit.orgA, caseA)).find((m) => m.id === lessorId)!.displayName).toBe('lessor');
+    const refusedEmail = await patchMember(patch({ email: 'other@example.com' }), memberCtx(caseA, lessorId));
+    expect(refusedEmail.status).toBe(409);
+    expect((await membersOf(kit.orgA, caseA)).filter((m) => m.relation === 'lessor')).toEqual([expect.objectContaining({ id: lessorId, email: 'lessor@example.com', displayName: 'lessor', validUntil: null })]);
   });
 });
 
@@ -204,6 +210,9 @@ describe('回應推不出 Email 在不在平台', () => {
     expect(Object.keys(fresh.body.data!)).toEqual(['memberId']);
     const rows = await membersOf(kit.orgB, caseB);
     expect(rows.map((m) => m.id).sort()).toEqual([existing.body.data!.memberId, fresh.body.data!.memberId].sort());
+    // 每個編號對到的是自己加的那一列，不是對調或共用
+    expect(rows.find((m) => m.id === existing.body.data!.memberId)).toMatchObject({ displayName: '陳大文', relation: 'co_lessee' });
+    expect(rows.find((m) => m.id === fresh.body.data!.memberId)).toMatchObject({ displayName: '林新人', relation: 'co_lessee' });
     const partyIds = [(await partyRow('existing@example.com')).id, (await partyRow('fresh@example.com')).id];
     expect(JSON.stringify([existing.body, fresh.body])).not.toContain(partyIds[0]);
     expect(JSON.stringify([existing.body, fresh.body])).not.toContain(partyIds[1]);

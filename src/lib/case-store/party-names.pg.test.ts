@@ -239,6 +239,19 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       expect(notices.join()).not.toMatch(/@example|別的組織填的|合約上的/);
     });
 
+    it('照部署文件還原一筆名稱：資料庫擁有者寫得回去，留著的原名還在，其他人不受影響', async () => {
+      const names = () => owner<{ id: string; display_name: string }>('SELECT id, display_name FROM control.parties ORDER BY id');
+      const before = await names();
+      await owner('BEGIN');
+      try {
+        await owner('UPDATE control.parties p SET display_name = n.display_name FROM control.party_unverified_names n WHERE n.party_id = p.id AND p.id = $1', [party.typed]);
+        expect(await names()).toEqual(before.map((r) => (r.id === party.typed ? { ...r, display_name: '王小明' } : r)));
+        expect(await owner('SELECT 1 FROM control.party_unverified_names WHERE party_id = $1', [party.typed])).toHaveLength(1);
+      } finally {
+        await owner('ROLLBACK');
+      }
+    });
+
     it('整段既有資料的處理再跑一次：留下來的原名與當事人名稱都不變', async () => {
       const block = readFileSync(path.join(MIGRATIONS_DIR, MIGRATION), 'utf8').split('-- names-data:start')[1].split('-- names-data:end')[0];
       const state = async () =>
