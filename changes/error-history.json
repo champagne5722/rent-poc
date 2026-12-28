@@ -159,6 +159,16 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-017",
+      "trigger_condition": "shell 訊息裡沒加大括號的變數後面直接接全形標點，macOS 的 UTF-8 語系下 set -u 中斷整支腳本（#1764）",
+      "root_cause": "bash 逐個位元組用 isalnum 判斷變數名結尾；只在 Linux 的 CI 測過，那裡重現不出來",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
     }
   ]
 }

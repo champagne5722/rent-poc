@@ -1,38 +1,26 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
+  "spec_summary": "scripts/ 底下 shell 檔裡後面直接接非 ASCII 字元的 $名稱 改成 ${名稱}；scripts/heavy.test.sh 加重現測試；scripts/ci/shell-var-boundary.test.mjs 擋同類寫法。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "不改排程邏輯",
+    "不改 scripts/ 以外的檔",
+    "不加 macOS 的 CI 工作"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
+      "module": "scripts/ 的 shell 檔",
       "status": "modify",
-      "conflict_notes": "新增。"
+      "conflict_notes": "只加大括號。"
     },
     {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "scripts/ci/shell-var-boundary.test.mjs",
       "status": "modify",
-      "conflict_notes": "新增，只用 Node 內建模組。"
+      "conflict_notes": "新增，經現有 test:scripts 執行。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
-      "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
-    },
-    {
-      "module": "AGENTS.md",
-      "status": "modify",
-      "conflict_notes": "加一小節。"
-    },
-    {
-      "module": "gates.yml、ci-deploy.yml、src、db",
+      "module": "src、db、.github",
       "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
+      "conflict_notes": "不改。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
@@ -63,6 +51,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
+  "skip_reason": "修腳本錯誤，沒有新模組或新流程。",
   "external_benchmark": null
 }

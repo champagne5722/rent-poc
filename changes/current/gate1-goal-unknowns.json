@@ -1,31 +1,27 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "business_problem": "使用者定過的事散在對話、議題與決策紀錄裡，沒有地方列出「已定、還沒做」，也沒有東西會在它被忘掉時提醒。承租人不進後台 2026-12-05 就定了，登入頁到 2026-12-28 還在。",
+  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
+  "business_problem": "排程腳本要排隊時會直接中斷，兩位工人都遇到。原因是訊息裡的變數後面直接接全形標點，bash 把標點的第一個位元組當成變數名的一部分。",
   "p1_success": {
-    "primary_metric": "已定事項有狀態、有出處、可由檢查盯著的比例，由 0% 變成 100%（57 條已定事項與 13 條主控解讀，共 70 條）；每個缺口在票的本文找得到對應的驗收句子，155 個都有。",
+    "primary_metric": "scripts/ 底下 shell 檔的同類寫法由 54 處變 0 處；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
     "counter_metrics": [
-      "GitHub 連線失敗擋住 PR 0 次",
-      "沒檢查到的結果被當成通過 0 次",
-      "主控解讀標成原話 0 條",
-      "缺口綁的票做完，缺口卻沒補上 0 個（靠人核對）"
+      "一般寫法被檢查誤擋 0 次",
+      "排程的成本、排隊與收掉邏輯改動 0 行"
     ],
-    "stop_loss_line": "檢查需要改產品程式，或必須在每張 PR 連 GitHub 才能成立時，停下並在議題留言。",
-    "exception_escape_hatch": "停用排程 workflow；或整張 PR 還原，不影響產品。",
-    "error_and_edge_handling": "缺狀態、缺口沒綁票、任一缺口的票已關、少了盤點清單裡的條目、刪條或沒寫理由的修改、解讀標成原話、逐字引文空白或標點不同、轉寫標逐字、出處指到 PR 留言、短回答沒有提問、已做到沒寫怎麼走到、畸形資料、連不到 GitHub、排程中斷或送不出結果、補報腳本各有測試。",
-    "verification_timing": "開 PR 前：先寫會失敗的測試、實際改錯資料、對 GitHub 跑一次查票、指到不通的代理跑一次。",
-    "if_p_then_q": "如果每一條已定事項都有狀態與票、而且有檢查盯著，沒做的事就不會因為沒人記得而消失。",
+    "stop_loss_line": "要改排程邏輯或靠改語系才能修時停下回報。",
+    "exception_escape_hatch": "整張 PR 還原，不影響產品。",
+    "error_and_edge_handling": "單引號、註解、跳脫、有引號的 heredoc、位置參數與特殊參數不擋；引號或 heredoc 讀不完時檢查失敗。",
+    "verification_timing": "修之前先看測試失敗，修之後同一批測試通過。",
+    "if_p_then_q": "如果變數後面接非 ASCII 時一律加大括號、而且寫不回去，腳本就不會因為訊息文字而中斷。",
     "out_of_scope": [
-      "不改產品程式行為",
-      "不改畫面",
-      "不校正文件（另一張 PR）",
-      "查票不掛在 PR 上",
-      "對照表不取代 GitHub 票與決策紀錄"
+      "不改排程邏輯",
+      "不改 scripts/ 以外的檔（deploy/cloudsql-cutover-wizard.sh 第 379 行有同類寫法，只回報）",
+      "不加 macOS 的 CI 工作"
     ],
-    "stakeholder_win_win": "使用者看一張表就知道哪些定了還沒做；主控開票前對表，不必重問。"
+    "stakeholder_win_win": "工人不必自己設 LC_ALL=C，排隊時看得到原因。"
   },
   "p2_direction": {
-    "restated_problem": "放一份機器讀得懂的已定事項對照表，加離線檢查進現有 CI、查票放每日排程。依據使用者 2026-12-28 原話「然後確保後續不要再漏，把錯誤的地方都校正」（#1723 留言 8142203647）。",
-    "conversation_alignment_confirmed": true,
+    "restated_problem": "先寫會重現的測試，再修 heavy.sh 與 scripts/ 底下同樣寫法，加檢查擋回歸。",
+    "conversation_alignment_confirmed": false,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -33,29 +29,29 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff origin/dev...HEAD 只有 docs/decisions、scripts/ci/decision-register.*、.github/workflows/decision-register.yml、AGENTS.md 與 changes/。沒有 src、db、migration 與 API，整張 PR 能直接還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "reviewer_model": "",
+      "basis": "git diff origin/dev...HEAD 只有 scripts/ 與 changes/，沒有 src、db 與 migration，能整張還原。沒有另一家模型核對過。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "沒有改產品畫面、信件與選單。會變的是主控與開票的人：開票前要先對表，改狀態要留理由。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "reviewer_model": "",
+      "basis": "訊息文字不變，只有變數的寫法改變。沒有另一家模型核對過。"
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的產品流程，屋主、業者與承租人看到的都不變。但新增了一個內部流程：每天排程查表，主控 Potato 每天早上看執行紀錄，有問題當天告訴使用者。AGENTS.md 把工程的事交給主控決定，所以先標沒有碰到；內部流程算不算這一類，repo 內的文件沒有寫。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "basis": "沒有新的產品流程與畫面。"
     },
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的商業決定，只記下已經定過的事，並把主控的整理和使用者的原話分開。S22 的法定例外與「屋裡還有人住就不解除」不是這張 PR 定的，出自法規查證 ADR-0126（PR 1749，還沒併入），標主控定。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "basis": "沒有新的商業決定。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。在 28 張票的本文最下面加註驗收條件，舊內容沒有刪改，能還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "basis": "沒有付費、刪除資料或對外寄送。"
     }
   },
   "ceo_approvals": [
@@ -67,31 +63,26 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "OpenAI gpt-6.1-terra",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "表沒人更新就會過時；缺口的票一關，每日排程當天就失敗，要有人接。票的本文被別的工作階段整份改寫時，加註的驗收會消失，程式看不出來。處置：主控 Potato 每天早上直接看執行紀錄與 #1723 的那一則，當天告訴使用者；關缺口的票之前，回頭對那張票的驗收句子。",
-      "extreme_edge_tester": "首次匯入時 dev 上沒有表，基準比對擋不到少一條，所以把 70 個編號固定在檢查程式（SEED_IDS），刪 S04、刪舊補新都擋。併入後另有基準比對。擋不住：首次匯入併入前某一條被整條改寫、附一筆敷衍的 history、亂寫 reach 並拿不相干的測試當證據、引文存在但意思不是那樣。",
-      "system_reality_checker": "現在沒有任何一條標已做到。S13 原本標已做到，但自己寫著畫面沒有實際操作，改沒驗到，綁 #1746 去走畫面。S22 的催告出口和「一律擋下」有落差：催告期限過後標記視為完成點交，程式不問屋裡還有沒有人就讓人再簽；視為完成點交是租賃條例第 12 條第 1 項給的，屋裡還有人就不解除是主控定。S22 改做了一部分，界線另記 I13，自租、代管、包租、轉租都由 #1736 的驗收涵蓋，業者那一層另有 #1757，走畫面在 #1746。這次只改表與票，沒有改這個行為。S51、S52 仍是沒驗到，S53 仍是做了一部分。--tickets 實際對 GitHub 跑過並通過。排程要併入 dev 之後才會跑，沒有在 Actions 上跑過；留言用假的 GitHub 測過，補報腳本用假的 gh 測過。",
-      "business_guardrail_auditor": "repo 公開；表與票的加註只放議題上已公開的文字，推送前用字串掃過 email、金鑰與本機路徑，沒有另做全文掃描工具。公開紀錄裡的文字不保證是使用者原始發言，所以分逐字、轉寫、轉述三種。內容欄超出原話的部分移到備註或另開條目並附出處。條文依 repo 內的範本文字與 PR 1749 的查證全文，沒有重新連到全國法規資料庫，也沒有律師審過。每一類風險的判斷依據寫在 risk_classification 的 basis，都沒有對過四關引擎正本，由主控核對。"
+      "frontline_opponent": "工人在 macOS 上跑，Linux 的測試通過不代表他們的機器通過。",
+      "extreme_edge_tester": "單引號或有引號的 heredoc 裡的字交給另一個 shell 執行時，檢查看不到。",
+      "system_reality_checker": "CI 是 ubuntu，它的 UTF-8 語系重現不出來，測試要自己用 localedef 做語系；做不出來時失敗，不略過。",
+      "business_guardrail_auditor": "repo 公開；內容沒有金鑰、個資與本機路徑。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "引文在出處裡有，但不是使用者說的、抄錯、意思不是表上寫的，或語音、簡轉繁的文字被當成逐字、日期用了 UTC。",
-        "consequence_if_ignored": "主控的解讀被當成使用者定案，先後順序判斷錯。",
-        "options_ab_and_recommendation": "A（採用）：分逐字、轉寫、轉述三級，日期一律台北時間；逐字比對保留空白與標點，轉寫與提問的比對忽略；出處不得指到 PR 留言。意思靠審查，註記寫在別處時擋不到。B：請使用者逐條認可，成本高。"
+        "concrete_case": "macOS 實機的行為和模擬不同。",
+        "consequence_if_ignored": "工人仍然遇到中斷，或 heavy.test.sh 在開發機失敗。",
+        "options_ab_and_recommendation": "A（建議）：併入前在一台 macOS 跑一次 scripts/heavy.test.sh。B：加 macOS 的 CI 工作，超出這次範圍。"
       },
       {
-        "concrete_case": "票開著，但驗收沒有蓋住缺口，做完關票後缺口就消失。實際發生：S09 的登入落點只寫在 #1616 的留言；S41 的簡訊不在 #218 的本文；S42 的連續 10 次不在 #1278；S22 的催告出口沒有票。同一種錯全表再掃，另有缺口指到 9 份沒有驗收條件的規格。",
-        "consequence_if_ignored": "排程全部通過，事情還是漏掉。",
-        "options_ab_and_recommendation": "A（採用）：155 個缺口逐一打開票，找出本文裡對應的驗收句子，用腳本比對句子真的在票上；沒有的加註進本文或改指實作票，整張表貼在 PR 留言。之後的負責方式：開缺口的人找出句子，審查的人抽查，關票的人關票前對一次；README 已寫成規則。B：把驗收句子放進表、由每日排程比對，本文被改寫就會失敗；這次沒有做，列給主控決定。"
-      },
-      {
-        "concrete_case": "排程沒啟動、啟動後中斷或超時、查完但留言送不出去，舊的通過留著，沒有人知道。",
-        "consequence_if_ignored": "回到沒人主動告知的狀態。",
-        "options_ab_and_recommendation": "A（採用）：開始查之前先把留言改成檢查中；中斷、超時、送不出去由補報步驟改成未解決；主控 Potato 每天早上直接看 Actions 執行紀錄，不只看留言。保證不了：排程沒被觸發、連不上 GitHub、執行機掛掉，這三種只能靠看執行紀錄。B：只靠留言。"
+        "concrete_case": "新的 shell 寫法讓檢查程式讀錯引號。",
+        "consequence_if_ignored": "漏擋或誤擋。",
+        "options_ab_and_recommendation": "A（採用）：引號或 heredoc 讀不完就讓檢查失敗。B：改用只看文字的比對，會誤擋單引號與註解。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "由另一家模型審過（實作之後才審，不是開工前）。第三次隔離盲審時 FAIL 4 項，修正後同一位審查者延續複查，最後卡住的一處（#1746 的 S13 驗收）確認 PASS。排程還沒有在 Actions 上實際跑過，人工接手也還沒驗證，都照實留著。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }
