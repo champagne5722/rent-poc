@@ -26,7 +26,7 @@
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "a4f050a 全部通過：測試 28194 項通過、0 失敗、9 項略過，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52176359978"
+      "proof_ref": "1252063（已併入含 #1686 的 dev）全部通過：測試 28210 項通過、0 失敗、9 項略過，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52220844340"
     },
     {
       "item": "demo 資料庫裡到期未點交的包租與租賃件數",
@@ -119,7 +119,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，完整 CI 通過",
-      "delivered_evidence": "verify：沒有整套跑完。型別檢查通過；測試階段因為實作端把 worker 從 2 個開到 3 個，記憶體用到 6202 MB，超過 6144 MB 上限，被排程收掉（代碼 78），照 implementing.md 的規則不重跑。分開跑的結果：lint 通過；node 測試 1188 項通過、0 失敗、5 項略過；shell 測試有 1 項失敗（pg-test.test.sh 的 kill -9），這個 PR 沒有改 scripts/，同一個 commit 的 CI script-tests 通過。沒跑完的測試由完整 CI 涵蓋。CI：a4f050a 全部通過：測試 28194 項通過、0 失敗、9 項略過，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52176359978",
+      "delivered_evidence": "verify：沒有整套跑完。型別檢查通過；測試階段因為實作端把 worker 從 2 個開到 3 個，記憶體用到 6202 MB，超過 6144 MB 上限，被排程收掉（代碼 78），照 implementing.md 的規則不重跑。分開跑的結果：lint 通過；node 測試 1188 項通過、0 失敗、5 項略過；shell 測試有 1 項失敗（pg-test.test.sh 的 kill -9），這個 PR 沒有改 scripts/，同一個 commit 的 CI script-tests 通過。沒跑完的測試由完整 CI 涵蓋。CI：1252063（已併入含 #1686 的 dev）全部通過：測試 28210 項通過、0 失敗、9 項略過，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52220844340",
       "status": "honestly_limited"
     },
     {
