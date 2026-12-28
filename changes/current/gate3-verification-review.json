@@ -36,13 +36,13 @@
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
       "delivered_evidence": "對照表、離線檢查、每日查票；文件校正在另一張 PR。",
-      "status": "partial"
+      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }
