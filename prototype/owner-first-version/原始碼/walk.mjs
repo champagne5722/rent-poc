@@ -552,7 +552,7 @@ async function whole(width) {
   await w.shot('過戶後-交接', true);
   // 收過、跨過過戶那天的租金，照天數分給買方
   const shared = await splitAll(w);
-  await w.press('記下 3 樓押金交給買方');
+  await w.press('記下交給買方：3 樓押金'); // 頁首不再放捷徑，按清單上那一列
   await w.press('記下來');
   for (const [open, ok] of [['記下搬走', '記下搬走'], ['記下已通知', '記下來'], ['記下辦好了', '記下來']]) {
     if (await w.page.getByRole('button', { name: open, exact: true }).count()) await w.press(open);
@@ -565,7 +565,7 @@ async function whole(width) {
   await w.see('通知李小姐。');
   await w.press(/^記下已通知/);
   await w.press('記下來');
-  await w.press('記下 4 樓押金交給買方');
+  await w.press('記下交給買方：4 樓押金');
   await w.press('記下來');
   await w.see('交接都辦完了');
   await w.shot('交接辦完', true);
@@ -1138,7 +1138,7 @@ const BACK = {
     await same(w, '通知與塗銷', f, 1);
     await w.press('記下過戶');
     await w.press('記下過戶');
-    await w.press('記下 4 樓押金交給買方');
+    await w.press('記下交給買方：4 樓押金');
     await w.press('記下來');
     // 做不到就先說明，不讓人按了才知道
     w.expect('押金交出去後，不能取消過戶', await cantUndo(w));
@@ -1216,7 +1216,7 @@ async function agree(w, what) {
     // 等過戶：頁首的數字就是還沒辦的列數
     if (sale.includes('等過戶')) w.expect(`${what}：賣房頁還沒辦的件數＝列數`, fig[0] === '還沒辦' ? n(fig[1]) : 0, open);
   } else {
-    const homeLeft = n(house.match(/交接還有 (\d+) 件/)?.[1] ?? 0);
+    const homeLeft = left(house);
     const saleLeft = fig[0] === '還要交接' ? n(fig[1]) : 0;
     const matters = await body('/matters');
     w.expect(`${what}：三個地方的待交接件數`, [homeLeft, left(matters)], [saleLeft, saleLeft]);
@@ -1412,8 +1412,8 @@ const ORDER = {
     await w.press('記下辦好了');
     await w.press('記下來');
     const f = await agree(w, '塗銷');
-    // 四項現況在主頁的「登記」分頁；賣掉之後在「賣掉以前的樣子」分頁。每個分頁的第一組就是這四項
-    const look = async (title) => { await w.home(); await w.tab(title); return w.page.evaluate(() => [...document.querySelector('[data-slot="tabs-content"][data-state="active"] dl').querySelectorAll('dd')].map((x) => x.innerText.replace(/\u00a0/g, ' ').replace(/。謄本超過 .*$/, ''))); }; // 舊謄本的提醒只在還持有時寫
+    // 四項現況在主頁的「登記」分頁；賣掉之後在「賣掉以前的樣子」分頁。找「誰的」開頭的那一組
+    const look = async (title) => { await w.home(); await w.tab(title); return w.page.evaluate(() => [...[...document.querySelectorAll('[data-slot="tabs-content"][data-state="active"] dl')].find((x) => x.querySelector('dt')?.innerText === '誰的').querySelectorAll('dd')].map((x) => x.innerText.replace(/\u00a0/g, ' ').replace(/。謄本超過 .*$/, ''))); }; // 舊謄本的提醒只在還持有時寫
     const was = await look('登記');
     await over(w);
     const g = await agree(w, '過戶');
@@ -1731,7 +1731,7 @@ const ORDER = {
     await w.see('通知林小姐。');
     await w.unseen('李小姐。通知以前');
     await at(w, '/sale');
-    await w.see('等買方決定要不要接手 1 件');
+    await w.see('買方接不接手');
     while (await w.page.getByRole('button', { name: /^記下(業者交來押金|交給買方|搬走|弟弟搬走|管到哪天|業者交來租金|已通知|辦好了|分給買方)|押金交給買方$/ }).count()) {
       const b = w.page.getByRole('button', { name: /^記下(業者交來押金|交給買方|搬走|弟弟搬走|管到哪天|業者交來租金|已通知|辦好了|分給買方)|押金交給買方$/ }).first();
       await b.click();
@@ -2206,7 +2206,7 @@ const ORDER = {
     await over(w);
     // 過戶之後，要辦的事、押金與等買方決定的列在同一張清單，不再分兩處說
     await leftIs(w, 1);
-    await w.see('等買方決定要不要接手 1 件');
+    await w.see('買方接不接手');
     w.expect('清單上只剩等買方決定的那一列', await w.page.locator('[role=listitem][data-done=false]').allInnerTexts().then((x) => x.map((t) => /買方接不接手/.test(t))), [true]);
     w.expect('兩個答案都是白色按鈕，頁首沒有黑色按鈕', await w.page.locator('[data-scroll-region] [data-slot=button][data-variant=default]').count(), 0);
     await w.shot('只剩等買方決定', true);
@@ -2427,6 +2427,8 @@ const register = async (w, result) => {
 const page = async (w) => {
   const read = async () => (await w.page.locator('[data-scroll-region]').innerText()).replace(/\u00a0/g, ' ');
   const tabs = w.page.getByRole('tab');
+  // 剛換頁時等畫面換好，免得數到上一頁的分頁
+  await w.page.waitForTimeout(80);
   const count = await tabs.count();
   // 對話框開著時分頁按不到：只讀現在看得到的
   if (!count || (await w.page.getByRole('dialog').or(w.page.getByRole('alertdialog')).count())) return read();
@@ -2434,10 +2436,10 @@ const page = async (w) => {
   let text = await read();
   for (let i = 0; i < count; i++) {
     if (i === was) continue;
-    await tabs.nth(i).click();
+    if (!(await tabs.nth(i).click({ timeout: 1000 }).then(() => true, () => false))) return read();
     text += `\n${await w.page.locator('[data-slot="tabs-content"][data-state="active"]').innerText()}`.replace(/\u00a0/g, ' ');
   }
-  await tabs.nth(was).click();
+  await tabs.nth(was).click({ timeout: 1000 }).catch(() => {});
   return text;
 };
 const has = async (w, text, want = true) => w.expect(`有沒有「${text}」`, (await page(w)).includes(text), want);

@@ -2,6 +2,7 @@
 // 兩頁樣本的排法：頁首一列講現在到哪一步與還有幾件沒辦，要辦的事與要留意固定在分頁上面，
 // 單位、押金、文件、登記一次看一種，右邊一張卡是經過。規則沒有改，只換位置。
 import { HandshakeIcon } from 'lucide-react';
+import { copyHeed } from './asset';
 import { CalmPage, Heeds, Lines, RowMenu, Sheet, SmallAct, TabHead, Timeline, moment, type CalmTab, type Heed, type Line } from './calm';
 import { None, Pairs, Tag, docAct, putDoc } from './content';
 import { SharedSale } from './title';
@@ -11,7 +12,7 @@ import { mandateActs } from './mandate-acts';
 import { infos } from './unit-acts';
 import { Basis } from './law';
 import { shareSaleActs, warnLines } from './title-acts';
-import { COPY_MONTHS, R, oldCopy, agentHolds, amount, backItems, book, buyerCredits, splitsOf, newLandlord, toNotify, saleShareOf, shared, seizedWhy, badDay, byCase, caseOf, cj, currentOf, oldOf, rentTodo, holderName, seizureOf, label, mandateStep, newId, saleOf, saleTodos, stepOf, transferBlock, unsigned, untransferBlock, waitOf, type Case, type Deposit, type State } from './store';
+import { R, mortgageOf, oldCopy, agentHolds, amount, backItems, book, buyerCredits, splitsOf, newLandlord, toNotify, saleShareOf, shared, seizedWhy, badDay, byCase, caseOf, cj, currentOf, oldOf, rentTodo, holderName, seizureOf, label, mandateStep, newId, saleOf, saleTodos, stepOf, transferBlock, unsigned, untransferBlock, waitOf, type Case, type Deposit, type State } from './store';
 import { PATH, casePath, houseOf, mandatePath, rentPath, useUi, yuan, type Act, type Ui } from './ui';
 
 interface Row {
@@ -63,12 +64,16 @@ export function saleRows(ui: Ui): Row[] {
     }
     if (kind === 'mortgage') {
       row.title = '還清房貸，取消抵押';
-      row.note = t.done ? `${s.mortgageCleared} 辦好了` : '過戶不會讓抵押消失，要和買方說好怎麼還清。塗銷後請上傳新謄本';
+      row.note = t.done ? `${s.mortgageCleared} 辦好了` : '過戶不會讓抵押消失。清償塗銷後請上傳新謄本';
       row.main = t.done ? null : { label: '記下辦好了', ask: () => ({ title: '房貸抵押取消了？', text: `日期會記成今天，${s.today}。`, ok: '記下來', go: () => act([{ type: 'clearMortgage' }], '房貸抵押取消了。') }) };
       row.head = '記下抵押取消了';
       row.undo = t.done ? undo(row.title, '會變回還有房貸抵押。', { type: 'unclear' }, '變回還有房貸抵押。') : null;
     }
-    if (kind === 'back') row.main = depositBack(ui, R.deposits(s).find((d: Deposit) => d.id === ref));
+    if (kind === 'back') {
+      row.main = depositBack(ui, R.deposits(s).find((d: Deposit) => d.id === ref));
+      // 「也得由業者」讀起來像「必須」。這裡是兩條路都行
+      row.note = row.note.replace('也得由業者', '也可以由業者');
+    }
     return row;
   });
   // 業者代收、還沒交給你的錢，過戶之後仍是你的
@@ -225,7 +230,6 @@ export function SalePage() {
   /** 過戶之後，這筆押金下一步要按的。 */
   const depAct = (d: Moving): Act | null => (!sold || !d.held || busy(s, d) ? null : d.at === 'agent' ? depositBack(ui, d) : !toTenant(s, d) && d.owedToBuyer && !d.why ? toBuyer(ui, d) : null);
   const direct = (d: Moving): Act | null => (sold && d.at === 'agent' && d.held && !busy(s, d) && !toTenant(s, d) && d.owedToBuyer ? { ...toBuyer(ui, d), label: '業者直接交給買方', name: cj(`業者直接交給買方：${label(s, d.units)}押金`) } : null);
-  const first = deps.find((d) => d.at !== 'agent' && !toTenant(s, d) && d.owedToBuyer && !d.why && !busy(s, d)) ?? deps.find((d) => depAct(d));
   /** 只有查封會擋。其他沒辦完的列出來，過戶照樣能記。 */
   const block = sale && !sold ? transferBlock(s) : '';
   let second: Act[] = [];
@@ -239,34 +243,43 @@ export function SalePage() {
   const priced = book(s).sale?.price;
   if (!sale) main = { label: '記下簽了買賣契約', ask: () => ({ title: '已經和買方簽了買賣契約？', text: '過戶以前，租約、收租和委託都照舊。', lines: [...shareWarn, ...warn], law: [...(seizureOf(s) ? (['seizedMove'] as const) : []), ...(shareWarn.length ? (['shareSale'] as const) : [])], fields: [{ id: 'date', label: '哪一天簽的', kind: 'date', half: true }, { id: 'price', label: '賣價（元）', kind: 'money', half: true, optional: true, placeholder: '例如：12000000', hint: '之後也能補。沒有賣價，就算不出賣掉的獲利。' }], init: { date: s.today }, check: (v) => ({ date: badDay.sell(s, v.date) }), ok: '記下來', go: (v) => act([{ type: 'sell', id: newId(s), date: v.date, price: amount(v.price) || undefined }], `記下 ${v.date} 簽了買賣契約。`) }) };
   else if (!sold) {
-    const go: Act = { label: '記下過戶', off: block || undefined, ask: () => ({ title: '買方登記成新的所有權人了？', text: '過戶登記那天起，房子就是對方的。交屋日只影響你們之間租金和費用怎麼分。這是你自己記的，平台沒有核對，不影響地政登記和承租人的權利。', lines: left.length ? ['過戶已經發生就可以記。下面這些事不會消失，記完請處理。', ...left.map((r) => `還沒辦：${r.title}`)] : [], fields: [{ id: 'date', label: '登記完成日', kind: 'date', half: true }, { id: 'handover', label: '交屋日', kind: 'date', half: true, optional: true, hint: '和過戶同一天，或還沒交屋，就空著。' }, ...(priced ? [] : [{ id: 'price', label: '賣價（元）', kind: 'money' as const, optional: true, placeholder: '例如：12000000' }]), { id: 'proof', label: '證明', kind: 'file', optional: true, hint: '例如新的謄本或過戶完成的通知。' }], init: { date: s.today, price: sale.price ? String(sale.price) : '' }, check: (v) => ({ date: badDay.transfer(s, v.date), handover: badDay.handover(s, v.handover) }), law: ['transfer', 'follow'], ok: '記下過戶', go: (v) => act([{ type: 'transfer', date: v.date, handover: v.handover, price: amount(v.price) || undefined, proof: v.proof }], `所有權移轉登記 ${v.date} 完成，房子是買方的了。`) }) };
+    const go: Act = { label: '記下過戶', off: block || undefined, ask: () => ({ title: '買方登記成新的所有權人了？', text: '過戶登記那天起，房子就是對方的。交屋日只影響你們之間租金和費用怎麼分。這是你自己記的，平台沒有核對，不影響地政登記和承租人的權利。', lines: [...(deps.some((d) => !toTenant(s, d)) ? ['記完之後，要辦的事會多出交接的：押金交給買方；過戶那一期已經收的租金，按天分給買方。'] : []), ...(left.length ? ['過戶已經發生就可以記。下面這些事不會消失，記完請處理。', ...left.map((r) => `還沒辦：${r.title}`)] : [])], fields: [{ id: 'date', label: '登記完成日', kind: 'date', half: true }, { id: 'handover', label: '交屋日', kind: 'date', half: true, optional: true, hint: '和過戶同一天，或還沒交屋，就空著。' }, ...(priced ? [] : [{ id: 'price', label: '賣價（元）', kind: 'money' as const, optional: true, placeholder: '例如：12000000' }]), { id: 'proof', label: '證明', kind: 'file', optional: true, hint: '例如新的謄本或過戶完成的通知。' }], init: { date: s.today, price: sale.price ? String(sale.price) : '' }, check: (v) => ({ date: badDay.transfer(s, v.date), handover: badDay.handover(s, v.handover) }), law: ['transfer', 'follow'], ok: '記下過戶', go: (v) => act([{ type: 'transfer', date: v.date, handover: v.handover, price: amount(v.price) || undefined, proof: v.proof }], `所有權移轉登記 ${v.date} 完成，房子是買方的了。`) }) };
     // 被查封擋住時：頁首帶去看登記；「記下過戶」不能按，原因寫在「要留意」
-    main = block ? { label: '看登記', href: PATH.title } : go;
-    if (block) second = [go];
-  } else {
-    main = first ? { ...depAct(first)!, ...(first.at === 'agent' ? {} : { label: cj(`記下${label(s, first.units)}押金交給買方`) }) } : next ? { ...next.main!, label: next.head ?? next.main!.name ?? next.main!.label } : null;
+    // 還有事沒辦：黑色按鈕在清單第一件，「記下過戶」是白的（已經過戶照樣能記）。都辦好了，「記下過戶」才是黑的
+    if (block) {
+      main = { label: '看登記', href: PATH.title };
+      second = [go];
+    } else if (next) second = [go];
+    else main = go;
   }
+  // 過戶之後，頁首不再放捷徑：下一件就是清單第一列的黑色按鈕
   const more: Act[] = !sale
     ? []
     : !sold
       ? [{ label: '更正：沒有要賣了', ask: () => ({ title: '取消買賣契約的紀錄？', text: '買賣契約會從文件拿掉。租約、收租和委託不受影響。', ok: '取消紀錄', go: () => act([{ type: 'unsell' }], '買賣契約的紀錄取消了，房子照舊。') }) }]
       : [];
 
-  /* ---------- 要辦的事：一件一列，過戶之後押金和等買方決定的也列進來，件數就是頁首那個數字 ---------- */
+  /* ---------- 要辦的事：一件一列。過戶之後押金和等買方決定的也列進來，件數就是頁首那個數字 ---------- */
   const lines: Line[] = rows.map((r) => ({ id: r.id, title: r.title, note: r.note, done: sale || r.done ? r.done : undefined, main: sale ? r.main : null, menu: [sale && r.undo] }));
   if (sold) {
-    const held = deps.filter((d) => d.held && !toTenant(s, d) && !busy(s, d));
-    for (const d of held.filter((x) => !(x.undecided && wait.some((g) => g.some((c) => c.id === x.caseId))))) lines.push({ id: `dep-${d.id}`, title: cj(`${label(s, d.units)}押金 ${yuan(d.amount)}${d.undecided ? '' : '交給買方'}`), note: cj(`${caseOf(s, d.caseId)!.who}的押金，${whereIs(s, d)}`), done: false, main: depAct(d), menu: [direct(d)] });
+    // 押金排最前面：沒交給買方以前，承租人仍可向你要。你手上的先，業者手上的後
+    const held = deps.filter((d) => d.held && !toTenant(s, d) && !busy(s, d)).sort((a, b) => Number(a.at === 'agent') - Number(b.at === 'agent'));
+    lines.unshift(...held.filter((x) => !(x.undecided && wait.some((g) => g.some((c) => c.id === x.caseId)))).map((d) => ({ id: `dep-${d.id}`, title: cj(`${label(s, d.units)}押金 ${yuan(d.amount)}${d.undecided ? '' : '交給買方'}`), note: cj(`${caseOf(s, d.caseId)!.who}的押金，${whereIs(s, d)}`), done: false, main: depAct(d), menu: [direct(d)] })));
     for (const g of wait) lines.push({ id: `wait-${g[0].id}`, title: cj(`${label(s, g[0].units)}${g[0].who}的${g.every((x) => x.renewOf) ? '續約' : '租約'}，買方接不接手`), note: '兩個答案都能記，由買方決定', done: false, main: accept(ui, g), other: refuse(ui, g) });
   }
+  const mortgage = mortgageOf(s) && !(s.mortgageCleared && s.mortgageCleared <= s.today);
+  const toHand = deps.filter((d) => d.held && !toTenant(s, d));
+  const inHand = toHand.filter((d) => d.at === 'seller').reduce((n, d) => n + d.amount, 0);
   const heeds: Heed[] = [
     ...(block ? [{ id: 'block', text: cj(`現在不能記過戶。${block}`) }] : []),
-    ...warn.filter((x) => x !== oldCopy(s) && !(x.startsWith('這間房子有抵押') && rows.some((r) => r.id.startsWith('mortgage')))).map((x, i) => ({ id: `warn-${i}`, text: x })),
-    ...(!sold && oldCopy(s) ? [{ id: 'copy', text: `謄本是 ${s.title.printedOn} 印的，超過 ${COPY_MONTHS} 個月，內容可能已經不同。`, act: { label: '看登記', name: '看登記：謄本', href: PATH.title } }] : []),
-    ...(sold && deps.some((d) => d.at === 'seller' && !toTenant(s, d)) ? [{ id: 'deposit', text: '押金還在你手上。沒交給買方前，承租人仍可向你要。' }] : []),
+    // 抵押排第一：過戶之後還沒還清的，換一句話再說一次
+    ...(sold && mortgage ? [{ id: 'mortgage', text: '已經過戶，房貸抵押還在。照和買方說好的還清，塗銷後上傳新謄本。' }] : []),
+    ...warn.filter((x) => x !== oldCopy(s) && !(sold && x.startsWith('這間房子有抵押'))).map((x, i) => ({ id: `warn-${i}`, text: x })),
+    ...(!sold && toHand.length ? [{ id: 'deposit', text: cj(`替承租人保管的押金，${heldText(s, toHand)}。租約還在的，過戶之後要交給買方。`) }] : []),
+    ...(sold && inHand ? [{ id: 'deposit', text: `押金 ${yuan(inHand)}還在你手上。沒交給買方前，承租人仍可向你要。` }] : []),
+    ...(sold ? [] : copyHeed(s)),
   ];
-  const done = rows.length - left.length;
-  const figure = !sale ? { label: '到時候要辦', value: `${rows.length} 件` } : !sold ? (left.length ? { label: '還沒辦', value: `${left.length} 件`, note: done ? `共 ${rows.length} 件，辦好 ${done} 件` : undefined } : { label: '要辦的事', value: '都辦好了' }) : all ? { label: '還要交接', value: `${all} 件`, note: saleParts(ui).join('、') } : { label: '交接', value: '都辦完了' };
+  const figure = !sale ? { label: '到時候要辦', value: `${rows.length} 件` } : !sold ? (left.length ? { label: '還沒辦', value: `${left.length} 件` } : { label: '要辦的事', value: '都辦好了' }) : all ? { label: '還要交接', value: `${all} 件` } : { label: '交接', value: '都辦完了' };
   const signedOn = sale?.signedOn ?? sale?.log?.[0]?.on;
   const context = !sale ? '先看賣掉會怎樣。簽了買賣契約，再回來記下。' : !sold ? cj(`${signedOn} 簽了買賣契約${sale.price ? `，賣價 ${yuan(sale.price)}` : ''}。${block ? '' : '已經過戶就能記，沒辦完的之後接著辦。'}`) : cj(`${s.transfer.date} 過戶給買方了。${all ? '' : '交接都辦完了，以前的租約、帳和文件都留著。'}`);
 
@@ -313,7 +326,7 @@ export function SalePage() {
           {deps.length ? (
             <Sheet
               name="deposits"
-              head={['單位', '承租人', '現在在哪', '金額', '能做的事']}
+              head={['單位', '承租人', '現在在哪', '金額', ...(deps.some((d) => d.at === 'buyer' || depAct(d)) ? ['能做的事'] : [])]}
               rows={deps.map((d) => ({
                 id: d.id,
                 cells: [
@@ -321,7 +334,7 @@ export function SalePage() {
                   caseOf(s, d.caseId)!.who,
                   whereIs(s, d),
                   yuan(d.amount),
-                  d.at === 'buyer' ? <RowMenu key="a" name={cj(`${label(s, d.units)}押金`)} acts={[{ label: '更正', name: cj(`更正：${label(s, d.units)}押金`), ask: () => ({ title: '取消交給買方的紀錄？', text: `押金 ${yuan(d.amount)}會變回在你手上。`, ok: '取消紀錄', go: () => act(d.ids.map((dep) => ({ type: 'unBuyer', dep })), '押金變回在你手上。') }) }]} /> : <RowMenu key="a" name={cj(`${label(s, d.units)}押金`)} acts={[depAct(d), direct(d)]} />,
+                  !deps.some((x) => x.at === 'buyer' || depAct(x)) ? null : d.at === 'buyer' ? <RowMenu key="a" name={cj(`${label(s, d.units)}押金`)} acts={[{ label: '更正', name: cj(`更正：${label(s, d.units)}押金`), ask: () => ({ title: '取消交給買方的紀錄？', text: `押金 ${yuan(d.amount)}會變回在你手上。`, ok: '取消紀錄', go: () => act(d.ids.map((dep) => ({ type: 'unBuyer', dep })), '押金變回在你手上。') }) }]} /> : <RowMenu key="a" name={cj(`${label(s, d.units)}押金`)} acts={[depAct(d), direct(d)]} />,
                 ],
               }))}
             />
@@ -363,8 +376,8 @@ export function SalePage() {
       more={more}
       top={
         <>
-          <Lines title={sale ? '要辦的事' : '到時候要辦的事'} fold={8} empty={sale ? '沒有要辦的事。' : '沒有要另外辦的事。'} lines={sale ? [...lines].sort((a, b) => Number(!!a.done) - Number(!!b.done)) : lines} />
           <Heeds items={heeds} />
+          <Lines title={sale ? '要辦的事' : '到時候要辦的事'} primary={!!sale && !main} fold={8} empty={sale ? '沒有要辦的事。' : '沒有要另外辦的事。'} lines={sale ? [...lines].sort((a, b) => Number(!!a.done) - Number(!!b.done)) : lines} />
         </>
       }
       tabs={tabs}
@@ -393,7 +406,7 @@ export const Moved = ({ ui, fix }: { ui: Ui; fix?: boolean }) => {
         <RowMenu name="所有權移轉登記" more={acts} />
       </TabHead>
       <Pairs items={[['登記完成日', s.transfer.date], ['登記原因', '買賣'], ['現在的所有權人', '買方'], ['交屋日', handover || '沒填，照過戶那天算'], ['證明', proof || '沒附'], ['以前的登記', `${s.title.printedOn} 的謄本`]]} />
-      <p>買方登錄並通過核對後，才會接手租約。</p>
+      <p>買方在平台登錄這間房子、通過核對以後，租約才會出現在買方那邊。</p>
       {/* 做不到的先說明，不讓人打開選單才知道 */}
       {fix && block && <p className="text-muted-foreground">現在不能取消過戶紀錄。{block}</p>}
       {handover > date && <p>{`${date} 到 ${handover} 還沒交屋，這段期間的租金和費用照買賣契約算；沒有約定時，交屋以前的算你的。`}</p>}

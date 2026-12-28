@@ -1,10 +1,11 @@
 // 兩頁樣本的共用版面：頁首一列、要處理的事與要留意固定在分頁上面、內容分頁、右邊一張經過。
 // 元件全部是官方的（official/ui），這裡只排版。和 DESIGN.md 不同的地方列在「兩頁樣本-說明.md」。
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowRightIcon, CircleCheckIcon, CircleDashedIcon, EllipsisIcon, TriangleAlertIcon } from 'lucide-react';
+import { ArrowRightIcon, CircleCheckIcon, EllipsisIcon, TriangleAlertIcon } from 'lucide-react';
 import Link from 'next/link';
 import { PageShell } from '@/components/reui/blocks/sidebar-07/page-shell';
 import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
+import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Badge } from '@/components/reui/official/ui/badge';
 import { Button } from '@/components/reui/official/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/reui/official/ui/card';
@@ -13,7 +14,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia } from '@/componen
 import { Separator } from '@/components/reui/official/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
 import { Grid } from './content';
-import { ActButton, LIST, More, Notice, SIDEBAR, startAct, useUi, type Act, type Status } from './ui';
+import { ActButton, LIST, Notice, SIDEBAR, startAct, useUi, type Act, type Status } from './ui';
 
 /* ---------- 一列的動作 ---------- */
 /** 一列收起來的動作。acts 用完整的名稱（給報讀器），more 只寫動作。 */
@@ -57,18 +58,18 @@ export function RowMenu({ name, acts = [], more = [] }: { name: string; acts?: r
   );
 }
 
-/** 列上直接看得到的一顆。只有整頁最要緊的那一顆是黑的，其他不加框。 */
-export function RowButton({ act, primary }: { act: Act; primary?: boolean }) {
+/** 列上直接看得到的一顆。整頁最要緊的那一顆是黑的，其他是淡灰底：看得出是按鈕，又不用每一列都畫框。 */
+export function RowButton({ act, primary, plain = 'secondary' }: { act: Act; primary?: boolean; plain?: 'secondary' | 'outline' }) {
   const ui = useUi();
   const why = useId();
-  const variant = primary ? 'default' : 'ghost';
+  const variant = primary ? 'default' : plain;
   if (act.off)
     return (
       <>
         <span id={why} className="max-w-xs text-right text-balance wrap-anywhere text-muted-foreground">
           {act.off}
         </span>
-        <Button variant="ghost" size="sm" disabled aria-label={act.name} aria-describedby={why}>
+        <Button variant={plain} size="sm" disabled aria-label={act.name} aria-describedby={why}>
           {act.label}
         </Button>
       </>
@@ -118,7 +119,7 @@ export function Lines({ title, count, lines, empty, first = 99, fold = 99, prima
   return (
     <section aria-labelledby={id} data-part={title} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <h2 id={id} className="text-sm font-medium">
+        <h2 id={id} className="text-base font-medium">
           {title}
         </h2>
         {count && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
@@ -128,18 +129,20 @@ export function Lines({ title, count, lines, empty, first = 99, fold = 99, prima
           {shown.map((x, i) => (
             <Item key={x.id} role="listitem" size="xs" data-done={x.done === undefined ? undefined : x.done} className="min-h-11 flex-nowrap max-md:flex-wrap">
               {x.done !== undefined && (
-                <ItemMedia className="text-muted-foreground [&_svg]:size-4">
-                  {x.done ? <CircleCheckIcon aria-hidden /> : <CircleDashedIcon aria-hidden />}
+                <ItemMedia className="size-4 text-muted-foreground [&_svg]:size-4">
+                  {/* 還沒辦的只畫一個點：畫成圓圈會像可以勾的框 */}
+                  {x.done ? <CircleCheckIcon aria-hidden /> : <span aria-hidden className="size-1.5 rounded-full bg-foreground" />}
                   <span className="sr-only">{x.done ? '好了' : '還沒'}</span>
                 </ItemMedia>
               )}
               <ItemContent className="min-w-0 flex-row flex-wrap items-baseline gap-x-3! gap-y-0!">
-                <span className={x.done ? 'text-muted-foreground' : 'font-medium'}>{x.title}</span>
+                <span className={x.done ? 'text-muted-foreground tabular-nums' : 'font-medium tabular-nums'}>{x.title}</span>
                 {x.note && <span className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</span>}
               </ItemContent>
               <ItemActions className="shrink-0 gap-1">
                 {x.other && <RowButton act={x.other} />}
-                {x.main && <RowButton act={x.main} primary={primary && i === 0} />}
+                {/* 兩個答案的那一列不放黑色按鈕：系統不替人選 */}
+                {x.main && <RowButton act={x.main} primary={primary && i === 0 && !x.done && !x.other} />}
                 <RowMenu name={x.title} acts={x.menu} more={x.more} />
               </ItemActions>
             </Item>
@@ -163,25 +166,27 @@ export interface Heed {
   text: string;
   act?: Act;
 }
-/** 不用按、但不知道會吃虧的事：抵押、查封、謄本過期。固定在分頁上面。 */
+/** 不用按、但不知道會吃虧的事：抵押、查封、謄本過期、押金。固定在最上面，用官方 Alert 的警示色調，一件一行。 */
 export function Heeds({ items }: { items: readonly Heed[] }) {
   const id = useId();
   if (!items.length) return null;
   return (
-    <section aria-labelledby={id} data-part="要留意" className="flex flex-col gap-2">
-      <h2 id={id} className="text-sm font-medium">
+    <Alert role="note" data-tone="warning" data-part="要留意" aria-labelledby={id} className="px-3 py-2.5">
+      <TriangleAlertIcon aria-hidden />
+      <AlertTitle id={id} role="heading" aria-level={2}>
         要留意
-      </h2>
-      <ul className="flex flex-col rounded-2xl border text-sm">
-        {items.map((x) => (
-          <li key={x.id} className="flex min-h-11 items-center gap-2 border-b px-2.5 py-1.5 last:border-b-0">
-            <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 wrap-anywhere">{x.text}</span>
-            {x.act && <RowButton act={x.act} />}
-          </li>
-        ))}
-      </ul>
-    </section>
+      </AlertTitle>
+      <AlertDescription className="text-pretty [&_a]:no-underline">
+        <ul className="flex flex-col gap-1">
+          {items.map((x) => (
+            <li key={x.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className="min-w-0 flex-1 basis-80 wrap-anywhere tabular-nums">{x.text}</span>
+              {x.act && <RowButton act={x.act} plain="outline" />}
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -251,13 +256,13 @@ function Dots({ items }: { items: readonly Moment[] }) {
             <span className="size-2 shrink-0 rounded-full border border-muted-foreground bg-background" />
             {i < items.length - 1 && <span className="w-px flex-1 bg-border" />}
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5 pb-4">
+          <div className={`flex min-w-0 flex-1 flex-col gap-0.5 ${i < items.length - 1 ? 'pb-4' : ''}`}>
             {x.href ? (
-              <Link href={x.href} className="w-fit font-medium wrap-anywhere underline-offset-4 hover:underline">
+              <Link href={x.href} className="w-fit wrap-anywhere tabular-nums underline-offset-4 hover:underline">
                 {x.title}
               </Link>
             ) : (
-              <span className="font-medium wrap-anywhere">{x.title}</span>
+              <span className="wrap-anywhere tabular-nums">{x.title}</span>
             )}
             {x.note && <p className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</p>}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -271,17 +276,20 @@ function Dots({ items }: { items: readonly Moment[] }) {
   );
 }
 /** 一張卡：接下來的（有才畫）和經過的。經過的先列 first 筆。 */
-export function Timeline({ title = '經過', soon, soonEmpty, past, empty, first = 6 }: { title?: string; soon?: readonly Moment[]; soonEmpty?: string; past: readonly Moment[]; empty: string; first?: number }) {
+export function Timeline({ title = '經過', soon, past, empty, first = 6 }: { title?: string; soon?: readonly Moment[]; past: readonly Moment[]; empty: string; first?: number }) {
   const [all, setAll] = useState(false);
   const cut = past.length > first && !all;
   return (
     <Card size="sm" data-slot="timeline" className="gap-3 shadow-none ring-border">
-      {soon && (
+      {/* 沒有快到期的事就不佔位置（改版面以前也是有才出現） */}
+      {soon && soon.length > 0 && (
         <>
           <CardHeader>
             <CardTitle className="text-sm">接下來 90 天</CardTitle>
           </CardHeader>
-          <CardContent>{soon.length ? <Dots items={soon} /> : <p className="text-muted-foreground">{soonEmpty}</p>}</CardContent>
+          <CardContent>
+            <Dots items={soon} />
+          </CardContent>
           <Separator />
         </>
       )}
@@ -331,7 +339,7 @@ export function CalmPage({ icon, title, code, tags = [], context, figure, more =
   return (
     <PageShell sidebar={SIDEBAR} parent={parent} title={title} template="detail">
       <div data-calm="" className="@container/main flex w-full max-w-7xl flex-1 flex-col gap-4">
-        <div data-slot="page-heading" className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div data-slot="page-heading" className="flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-1 basis-80 items-center gap-3">
             <div aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-2xl border bg-muted text-muted-foreground [&_svg]:size-5">
               {icon}
@@ -349,14 +357,13 @@ export function CalmPage({ icon, title, code, tags = [], context, figure, more =
           </div>
           {figure && (
             <div data-slot="key-figure" className="flex flex-col items-end">
-              <span className="text-xs text-muted-foreground">{figure.label}</span>
+              <span className="text-sm text-muted-foreground">{figure.label}</span>
               <span className="text-2xl font-semibold tracking-tight tabular-nums">{figure.value}</span>
               {figure.note && <span className="text-xs text-muted-foreground tabular-nums">{figure.note}</span>}
             </div>
           )}
           {(more.length > 0 || second.length > 0 || main) && (
             <div data-slot="page-actions" className="flex flex-wrap items-center gap-2">
-              <More acts={more} />
               {second.map((a) =>
                 a.off ? (
                   // 不能按的原因寫在「要留意」，這裡不重複一次
@@ -368,6 +375,8 @@ export function CalmPage({ icon, title, code, tags = [], context, figure, more =
                 ),
               )}
               {main && <ActButton act={{ ...main, name: undefined }} primary />}
+              {/* 不常用的、要更正的，收在最右邊 */}
+              <RowMenu name="這一頁" more={more} />
             </div>
           )}
         </div>
