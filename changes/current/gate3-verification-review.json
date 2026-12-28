@@ -46,7 +46,7 @@
     {
       "ceo_requirement": "屋主在現有的案件頁選「雙方同意提前終止」，填同意日與結束日，走完點交、結清、結案",
       "delivered_evidence": "本機畫面走查 16 張截圖（docs/research/mutual-termination-walk-1786/）；route 測試。欄位名稱沿用畫面原本的「終止日」。",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "單方通知不在這張做，不能從這條路冒充成雙方同意；舊的「提前終止」改成什麼、還能選什麼，畫面寫清楚",
@@ -56,7 +56,7 @@
     {
       "ceo_requirement": "已經用舊值記下的案件照樣走得完，不改它的意思",
       "delivered_evidence": "case-mutual-termination.route.test.ts「已經用舊值記下的案件」：照記下的終止日取消期別，事件沒有被改寫、沒有 terminationKind。",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "畫面真的走得到：用現有元件與 DESIGN.md，附截圖，本機從畫面走一次",
@@ -66,7 +66,7 @@
     {
       "ceo_requirement": "補償是雙方談的，不套用單方終止的上限，也不寫法律結論",
       "delivered_evidence": "畫面只寫「補償或違約金照雙方談好的內容，系統不計算，也不判斷」；CaseMoveOutStart.test.ts 檢查沒有「一個月租金、上限、依法、有效、無效」。",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "結束日只有一個來源；取消應收期別、結算、「結束此案件」都照它；給多收租金那一張可靠的日期，列出會碰到的地方",
@@ -76,7 +76,7 @@
     {
       "ceo_requirement": "視為完成點交和更正同時發生不會互等",
       "delivered_evidence": "更正的做法是取消退租再重新發起。真實 PostgreSQL、正式 route 的測試：視為完成與取消退租依序完成（改之前就不會互等）；另外找到並修掉視為完成、承租人確認與先鎖案件的寫入互等（改之前 40P01）。",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "換手後由新的經手方接得下去",
@@ -86,13 +86,13 @@
     {
       "ceo_requirement": "不支援舊版程式配新資料庫的過渡期；migration 不可因既有資料失敗",
       "delivered_evidence": "沒有 migration（git diff origin/dev...HEAD 沒有 db/ 的檔）。",
-      "status": "delivered"
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": null
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }

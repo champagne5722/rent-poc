@@ -33,6 +33,16 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": "沒有加檢查。當場的補救：把那一份改動暫存起來，在原本的程式上跑新測試確認 14 項失敗，再放回改動；之後每一段都先寫測試。"
+    },
+    {
+      "id": "PE-RENT-084",
+      "trigger_condition": "第 3 關對帳表的狀態填了自訂的字（delivered），four-gates 回報 G3-11（#1786，檢查版本 cbbeca7）。和 PE-RENT-005 是同一種錯，第二次發生",
+      "root_cause": "照樣板與上一張的 honestly_limited 推測通過的字，沒有查上一次通過的 gate3 用的是 pass；PE-RENT-005 當時沒有升級成檢查。",
+      "category": "reporting",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有加檢查。這次改成 pass。可用的字只有 pass 與 honestly_limited，建議寫進 changes/templates 的說明或加一支本機檢查，由主控決定。"
     }
   ]
 }
