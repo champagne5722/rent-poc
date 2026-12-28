@@ -139,10 +139,10 @@ export function createCertificateSubscriber({
           }
           break;
         case 'declined':
-          await markLapsed(tx, subject.id, 'declined', at);
+          if (await markLapsed(tx, subject.id, 'declined', at)) await advanceWithoutCertificate(tx, certificate);
           break;
         case 'voided':
-          await markLapsed(tx, subject.id, 'voided', at);
+          if (await markLapsed(tx, subject.id, 'voided', at)) await advanceWithoutCertificate(tx, certificate);
           break;
         case 'signer_signed':
           break;
@@ -154,7 +154,9 @@ export function createCertificateSubscriber({
 
     // 簽署中卻沒有任務編號時的撤回。點交證明在送簽的同一個交易建立任務，正常不會發生，仍要能撤回
     voidWithoutTask: async (tx, subject) => {
+      const certificate = await certificateOf(tx, subject);
       if (!(await markLapsed(tx, subject.id, 'voided', null))) throw new SigningRefusal(409, '僅簽署中的點交證明可撤回');
+      await advanceWithoutCertificate(tx, certificate);
     },
 
     // 簽署當下不可簽章且任務未結束：交易提交後才自動撤回，外部 API 不在交易內（ADR-0018 決議 11、ADR-0010 決議 8）。
@@ -181,6 +183,17 @@ export function createCertificateSubscriber({
     // 文件保存已由簽署模組負責，完成後沒有其他處理
     afterCompleted: async () => {},
   };
+}
+
+/**
+ * 退租點交的證明簽不成之後（拒簽、撤回、逾期被撤回）：今天的經手方照自管規則時，不需要點交證明，承租人確認過就當下進入結算。
+ * 發生在點交證明正在簽的時候委託結束、案件交給屋主（#1594，ADR-0124 決議 7）。不做的話屋主要等隔天的每日對帳才有下一步。
+ * 業者仍經手的代管、包租與轉租案件，規則仍要求點交證明：條件不成立，什麼都不寫，要重新產出證明。
+ * 推進走案件的狀態機，案件事件的行為者是空的：這一步是系統依規則推進，不是誰按的。
+ */
+async function advanceWithoutCertificate(tx: OrgTx, certificate: InspectionCertificate): Promise<void> {
+  if (certificate.kind !== 'move_out') return;
+  await advanceCaseAfterMoveOutInspection(tx, { caseId: certificate.caseId, actorPartyId: null });
 }
 
 interface WrittenSignSnapshot {
