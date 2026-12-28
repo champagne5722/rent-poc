@@ -268,13 +268,16 @@ export function SalePage() {
     for (const g of wait) lines.push({ id: `wait-${g[0].id}`, title: cj(`${label(s, g[0].units)}${g[0].who}的${g.every((x) => x.renewOf) ? '續約' : '租約'}，買方接不接手`), note: '兩個答案都能記，由買方決定', done: false, main: accept(ui, g), other: refuse(ui, g) });
   }
   const toHand = deps.filter((d) => d.held && !toTenant(s, d));
+  const inCare = deps.filter((d) => d.held);
+  const goBack = inCare.filter((d) => toTenant(s, d));
   const inHand = toHand.filter((d) => d.at === 'seller').reduce((n, d) => n + d.amount, 0);
   // 要知道：長期的事實，一般文字。擋住你的事（查封不能記過戶）不在這裡，寫在待辦最上面那一塊
   // 抵押：還沒辦的那一列待辦已經寫了，這裡不重複（簽約以前那一列只是預告，照樣寫在這裡）
   const mortgageRow = !!sale && rows.some((r) => r.id.startsWith('mortgage') && !r.done);
   const heeds: Heed[] = [
     ...warn.filter((x) => x !== oldCopy(s) && !((sold || mortgageRow) && x.startsWith('這間房子有抵押'))).map((x, i) => ({ id: `warn-${i}`, lead: x.startsWith('這間房子有抵押') ? '有房貸抵押' : x.startsWith('這間房子有查封') ? '有查封' : '要留意', text: x.replace(/^這間房子有(抵押|查封)。/, '') })),
-    ...(!sold && toHand.length ? [{ id: 'deposit', lead: `保管押金 ${yuan(toHand.reduce((n, d) => n + d.amount, 0))}`, text: '租約還在的，過戶之後要交給買方。', more: [cj(`替承租人保管的押金，${heldText(s, toHand)}。`)] }] : []),
+    // 金額和主頁的「保管押金」是同一個數字：承租人搬走了、要退還沒退的也還在保管，不能少算，另外寫是哪一筆
+    ...(!sold && inCare.length ? [{ id: 'deposit', lead: `保管押金 ${yuan(inCare.reduce((n, d) => n + d.amount, 0))}`, text: goBack.length ? '搬走的要退給承租人，其他的過戶之後要交給買方。' : '租約還在的，過戶之後要交給買方。', more: [cj(`替承租人保管的押金，${heldText(s, inCare)}。`), ...goBack.map((d) => cj(`其中 ${label(s, d.units)}的 ${yuan(d.amount)}要退給${caseOf(s, d.caseId)!.who}。`))] }] : []),
     ...(sold && inHand ? [{ id: 'deposit', lead: `押金 ${yuan(inHand)}還在你手上`, text: '沒交給買方前，承租人仍可向你要。' }] : []),
     ...(sold ? [] : copyHeed(s)),
   ];

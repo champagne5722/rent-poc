@@ -130,14 +130,20 @@ export async function compareNumbers(page, spoil) {
   if (await page.locator('[data-calm]').count()) {
     await openAll();
     const sale = await page.evaluate(readHome);
+    const sold2 = (await page.locator('[data-part="走到哪一步"]').innerText()).includes('已過戶');
+    if (!sold2) eq('賣掉這棟有沒有寫保管押金', !!sale.held, total > 0);
     if (sale.held) {
       eq('賣掉這棟寫的保管押金＝每一筆加起來', plain(sale.held.lead), total);
-      const each = [...sale.held.each.join('').matchAll(/([\d,]+) 元/g)].map((x) => plain(x[1])).sort();
+      const each = [...(sale.held.each[0] ?? '').matchAll(/([\d,]+) 元/g)].map((x) => plain(x[1])).sort();
       const by = [...new Set(book.deposits.map((d) => d.by))].map((who) => add(book.deposits.filter((d) => d.by === who).map((d) => plain(d.amount)))).sort();
       // 不只一個人保管時，前面多寫一次合計
       if (by.length > 1) by.push(total);
       by.sort();
       eq('賣掉這棟的細節，依誰保管分開的金額', each, by);
+      // 要退給搬走的承租人的：和「押金」頁籤標「要退給」的那幾列一樣
+      await tab('押金');
+      const back = await page.evaluate(() => [...document.querySelectorAll('[data-name="deposits"] tbody tr')].filter((r) => r.cells[2].innerText.includes('要退給')).map((r) => r.cells[3].innerText));
+      eq('賣掉這棟的細節，要退給承租人的金額', sale.held.each.slice(1).map((x) => plain(x.match(/的 ?([\d,]+) 元/)?.[1])).sort(), back.map(plain).sort());
     }
   }
   await go(was);
