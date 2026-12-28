@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DIAGRAM_CSS } from './diagrams.mjs';
-import { redact } from './text.mjs';
+import { redactJson } from './text.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '../..');
@@ -45,7 +45,7 @@ async function pack() {
 
 export async function renderBoard(board) {
   const { js, css } = await bundle();
-  const { text, found } = redact(JSON.stringify(board));
+  const { text, found } = redactJson(board);
   const html = `<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>資產管理系統進度</title>
 <style>${statusColors()}${css}${DIAGRAM_CSS}</style></head>

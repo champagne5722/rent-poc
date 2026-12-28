@@ -1,12 +1,13 @@
 // 更新看板，一次做完：抓最新的狀態、產在旁邊、檢查、一次換上去。任何一步失敗，舊的看板原封不動。
 //   node scripts/workbench/update.mjs --board <看板資料夾> [--accept-smaller]
 // 平常不直接叫這一支，叫看板資料夾裡的 update.sh（這個資料夾的 update.sh 的複本）：這支自己掛掉時，要由外面那層發現。
+// 換的方式：整套檔案做好在旁邊，最後只換一個捷徑（store.mjs 的 publish），所以看到的不是整套舊的就是整套新的。
 // 看板資料夾要先有：需求清單.json、現在的狀況.json（人寫的，這裡只讀）。其餘由這裡產生：
 //   看板.html、證明.html、leaks.md 與 leaks.json（漏接）、history.json 與它的上一份、上次成功.json、更新紀錄.jsonl、last-error.txt（失敗才有，成功就刪掉）。
 // --accept-smaller：清單真的刪減很多時，用這個讓「件數合理」放行一次。
 // 結束碼：20 換上去了（不用 0：什麼都沒做就結束的程式也是 0）；3 另一次更新正在跑，這次沒做；10 失敗，原因在 last-error.txt；其他是這支程式自己壞了。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -19,6 +20,8 @@ export const BUSY = 3;
 export const FAILED = 10;
 const LIMITS = { all: 100_000, generate: 75_000, check: 50_000 };
 const STAGE = '.staging-';
+// 一起換上去的整套。上次成功的時間也在裡面，和看板同一刻換
+export const OUTPUTS = ['看板.html', '證明.html', 'leaks.md', 'leaks.json', 'history.json', 'history.prev.json', '上次成功.json'];
 
 /** 可以直接給人看的原因。其他的錯一律寫成「更新程式出錯」，細節放紀錄。 */
 class Reason extends Error {}
@@ -55,8 +58,8 @@ function needFile(dir, name) {
   try { read(file); } catch { throw new Reason(`「${name}」讀不懂，格式壞了`); }
 }
 
-/** 更新一次。make 換掉產生與檢查的指令、put 換掉寫檔，只給測試用。 */
-export async function update(dir, { acceptSmaller = false, make = steps, put = writeSafely, limits = LIMITS } = {}) {
+/** 更新一次。make 換掉產生與檢查的指令，只給測試用。 */
+export async function update(dir, { acceptSmaller = false, make = steps, limits = LIMITS } = {}) {
   const started = Date.now();
   const at = (name) => path.join(dir, name);
   const lock = at('.lock');
@@ -76,10 +79,9 @@ export async function update(dir, { acceptSmaller = false, make = steps, put = w
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, onSignal);
   let detail = '';
   try {
-    // 上一次被強制關掉時留下的半成品：從來沒有換上去，直接清掉
-    // 暫存檔要放超過五分鐘才清：剛寫的可能是同時在搶鎖的另一次更新的
-    const stray = (f) => /^\.{1,2}.+\.(?:new|old)$|^\.lock\../.test(f) && Date.now() - statSync(at(f), { throwIfNoEntry: false })?.mtimeMs > 5 * 60_000;
-    for (const f of readdirSync(dir)) if (f.startsWith(STAGE) || stray(f)) rmSync(at(f), { recursive: true, force: true });
+    // 被強制關掉的那幾次留下的半成品：從來沒有換上去。放超過五分鐘才清，剛寫的可能是同時在搶鎖的另一次更新的
+    const stray = (f) => (f.startsWith(STAGE) || /^\.{1,2}.+\.(?:new|old)$|^\.lock\../.test(f)) && Date.now() - lstatSync(at(f), { throwIfNoEntry: false })?.mtimeMs > 5 * 60_000;
+    for (const f of readdirSync(dir)) if (stray(f)) rmSync(at(f), { recursive: true, force: true });
     for (const f of ['需求清單.json', '現在的狀況.json']) needFile(dir, f);
     const previous = readOr(at('上次成功.json'), null);
     let old;
@@ -95,6 +97,7 @@ export async function update(dir, { acceptSmaller = false, make = steps, put = w
     if (made.late) throw new Reason('讀資料與產生看板等太久，沒有做完');
     const summary = readOr(path.join(stage, 'summary.json'), null);
     if (made.code === 2 && summary?.broken?.length) throw new Reason(`有資料讀不到：${summary.broken.map((b) => `${b.name}（${b.error}）`).join('、')}`);
+    if (/ENOSPC/.test(made.out)) throw new Reason('磁碟滿了，寫不下');
     if (made.code !== 0 || !summary) throw new Reason(made.out.match(/^沒有產生：(.*)$/m)?.[1] ? `產生器出錯：${made.out.match(/^沒有產生：(.*)$/m)[1]}` : '產生器出錯，沒有跑完');
 
     const checked = await run(plan.check, Math.min(limits.check, left()), children);
@@ -115,22 +118,21 @@ export async function update(dir, { acceptSmaller = false, make = steps, put = w
     if (cut) throw cut;
     if (left() <= 0) throw new Reason('更新花太久，這份資料不換上去');
     if (!holdsLock(lock, token)) throw new Busy();
-    const staged = (f) => readFileSync(path.join(stage, f));
-    publish(dir, [
-      ...(old.history ? [['history.prev.json', JSON.stringify(old.history)]] : []),
-      ['history.json', staged('history.json')], ['leaks.md', staged('leaks.md')], ['leaks.json', staged('leaks.json')], ['證明.html', proof],
-      ['上次成功.json', `${JSON.stringify({ takenAt: summary.takenAt, counts: summary.counts })}\n`], ['看板.html', staged('看板.html')],
-    ], put);
+    writeFileSync(path.join(stage, '證明.html'), proof);
+    writeFileSync(path.join(stage, 'history.prev.json'), JSON.stringify(old.history ?? read(path.join(stage, 'history.json'))));
+    writeFileSync(path.join(stage, '上次成功.json'), `${JSON.stringify({ takenAt: summary.takenAt, counts: summary.counts })}\n`);
+    for (const f of readdirSync(stage)) if (!OUTPUTS.includes(f)) rmSync(path.join(stage, f), { recursive: true, force: true });
+    publish(dir, stage, OUTPUTS);
     // 看板已經換好。剩下的只是紀錄，寫不進去也不算這次失敗
     try { rmSync(errorFile, { force: true }); log({ ok: true, takenAt: summary.takenAt, ...(old.from === 'previous' ? { note: '歷史檔讀不懂，接上一份' } : {}) }); } catch { /* 下一次再記 */ }
     return { code: DONE, text: `看板更新好了，資料是 ${clock(summary.takenAt)} 的，花 ${((Date.now() - started) / 1000).toFixed(1)} 秒。`, summary, checks };
   } catch (error) {
     if (error instanceof Busy) return { code: BUSY, text: '另一次更新接手了，這次不換。' };
-    const why = redact(error instanceof Reason ? error.message : `更新程式出錯（${error.code || error.name}）`).text;
+    const why = redact(error instanceof Reason ? error.message : error.code === 'ENOSPC' ? '磁碟滿了，寫不下' : `更新程式出錯（${error.code || error.name}）`).text;
     const now = readOr(at('上次成功.json'), null)?.takenAt;
     const text = `${clock(new Date().toISOString())} 沒有更新：${why}。看板留著${now ? ` ${clock(now)} ` : '原本'}那一份。`;
-    writeSafely(errorFile, `${text}\n`);
-    log({ ok: false, reason: why, detail: redact(error instanceof Reason ? detail.slice(-1000) : String(error.stack)).text });
+    // 磁碟滿時連原因都寫不進去：畫面照樣印出來，結束碼照樣是失敗
+    try { writeSafely(errorFile, `${text}\n`); log({ ok: false, reason: why, detail: redact(error instanceof Reason ? detail.slice(-1000) : String(error.stack)).text }); } catch { /* 見上 */ }
     return { code: FAILED, text };
   } finally {
     stopAll();

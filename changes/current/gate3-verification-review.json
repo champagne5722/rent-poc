@@ -4,14 +4,44 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "更新一次的時間",
+      "item": "更新一次的時間（上限 120 秒）",
       "status": "verified",
-      "proof_ref": "2026-12-29 本機連真的 GitHub 成功 8 次，每次 12.4 到 14.5 秒；上限設 100 秒，超過就停掉不換。"
+      "proof_ref": "2026-12-29 本機連真的 GitHub、用真的瀏覽器檢查：這次修改後量到 13.6 與 13.9 秒；之前每小時的正式更新是 13.1 到 15.2 秒。程式自己的上限 100 秒。"
     },
     {
-      "item": "五種故意弄壞",
+      "item": "五種故意弄壞，對真的產出頁面做",
       "status": "verified",
-      "proof_ref": "2026-12-29 本機各用一份看板的複本、連真的 GitHub 演練：連不上、只回 800 筆、產生器出錯與當掉、頁面帶電子郵件與路徑或打不開、第 2、8、12 秒強制關掉。每一種看板的指紋都沒有變、用瀏覽器打得開、排程結束碼都是叫人。"
+      "proof_ref": "2026-12-29 用正式看板的複本、連真的 GitHub：連不上、只回 800 筆、產生器寫錯與當掉、頁面帶個資或打不開、第 2、8、12 秒強制關掉。每次七個檔的指紋都沒有變，用瀏覽器打得開，排程結束碼都是叫人；之後重跑成功。"
+    },
+    {
+      "item": "每一個寫檔位置的中斷與磁碟滿",
+      "status": "verified",
+      "proof_ref": "用真的產出頁面，在更新程式每一個會動到磁碟的動作前強制關掉、以及從那裡起磁碟一直是滿的，共 216 次：新舊混搭 0 次，每次看板都打得開，下一次都跑到全部一致。同樣的做法用小檔案寫成 scripts/workbench/update.test.mjs；把換檔改回逐檔替換，測試會失敗。"
+    },
+    {
+      "item": "設定檔寫壞、外層被要求結束",
+      "status": "verified",
+      "proof_ref": "修正前實測：語法錯回 1、自己 exit 回 1、收到結束訊號回 143，排程都會當成沒事。修正後三種都回 0，有測試。"
+    },
+    {
+      "item": "外層整支不見、不能執行、被強制關掉",
+      "status": "verified",
+      "proof_ref": "實跑排程那一行 sh -c '…/update.sh --for-schedule; [ $? -ne 1 ]'：三種都是 0（叫人），正常更新是 1（安靜）。"
+    },
+    {
+      "item": "頁面開很久、中間壞過又恢復",
+      "status": "verified",
+      "proof_ref": "workbench.test.mjs 用真的瀏覽器撥時鐘：變過期重讀一次，之後隔十分鐘再讀，檔案換新後自己變成新的。舊寫法跑同一個測試會失敗。CI 沒有套件，那裡略過。"
+    },
+    {
+      "item": "同時跑",
+      "status": "verified",
+      "proof_ref": "六個程序同時搶一個過期的鎖，只有一個做事，有測試。"
+    },
+    {
+      "item": "測試、型別與語法",
+      "status": "verified",
+      "proof_ref": "npm run verify：typecheck=0 node-test=0 lint=0，node 測試 1334 項 0 失敗。"
     },
     {
       "item": "歷史檔剩一半",
@@ -19,34 +49,14 @@
       "proof_ref": "演練裡把歷史檔截成一半後重跑：接上一份，更新成功，歷史 10 天都在。"
     },
     {
-      "item": "同時跑兩次",
-      "status": "verified",
-      "proof_ref": "正式資料夾同時叫兩次：一個更新成功，一個回「另一次更新正在跑，這次不做」。"
-    },
-    {
-      "item": "換到一半被中斷或寫不進去",
-      "status": "verified",
-      "proof_ref": "scripts/workbench/update.test.mjs：在每一個換檔的位置強制關掉或丟出磁碟滿了，看板都是完整的舊檔。"
-    },
-    {
       "item": "看板的畫面沒有退步",
       "status": "verified",
       "proof_ref": "上線後對正式的看板重跑原本的畫面檢查：鍵盤 19 步都走得到，無障礙 19 個畫面 0 項違規，94 件逐件比對清單與詳情不一致 0 件。"
     },
     {
-      "item": "測試、型別與語法",
-      "status": "verified",
-      "proof_ref": "scripts/workbench 74 項全過；npm run typecheck 與 npm run lint -- scripts/workbench 通過。"
-    },
-    {
-      "item": "CI 的 script-tests 不裝套件",
-      "status": "verified",
-      "proof_ref": "畫頁面的 1 項在那裡略過，本機會跑。用沒有套件的乾淨複本重現：73 過、1 略過。"
-    },
-    {
       "item": "排程實際叫人",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "排程還沒有建，只驗到結束碼。電腦睡著後醒來沒有實測。"
+      "proof_ref": "排程由主控建在 Orca，每小時成功的更新有紀錄；失敗時真的把人叫來還沒有發生過，只驗到結束碼。電腦睡著後醒來沒有實測。"
     }
   ],
   "senior_pm_perspective": "使用者要的是打開就能信。這張保證的是「更新過的一定檢查過、壞了留著舊的並叫人」；它不保證狀態的算法對，也不保證排程本身有在跑，後者靠頁面自己標出太久沒更新。",
@@ -60,12 +70,12 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "確定東西不會壞就先上吧",
-      "delivered_evidence": "五種弄壞都試過，舊看板都還在、打得開；已在本機上線。",
+      "delivered_evidence": "五種弄壞與每一個寫檔位置的中斷都試過，舊看板都還在、打得開；已在本機上線。排程整個沒跑時不會主動叫人。",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "一個更新指令，120 秒內做完",
-      "delivered_evidence": "update.sh，實測 12.4 到 14.5 秒。",
+      "delivered_evidence": "update.sh，實測 13.6 與 13.9 秒。",
       "status": "pass"
     },
     {

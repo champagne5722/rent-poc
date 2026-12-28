@@ -130,7 +130,7 @@ async function main() {
   const text = (name) => readFileSync(path.join(opt.stage, name), 'utf8');
   const maybe = (file) => (file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
   const { results, board } = check({
-    files: { '看板.html': text('看板.html') }, counts: JSON.parse(text('summary.json')).counts,
+    files: Object.fromEntries(['看板.html', 'leaks.md', 'leaks.json', 'history.json'].map((f) => [f, text(f)])), counts: JSON.parse(text('summary.json')).counts,
     previous: maybe(opt.previous), history: JSON.parse(text('history.json')), oldHistory: maybe(opt['old-history']), acceptSmaller: opt['accept-smaller'],
   });
   if (results.every((r) => r.ok)) results.push(...await inspectPage(path.join(opt.stage, '看板.html'), board));

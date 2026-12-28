@@ -1,15 +1,17 @@
 // 更新看板的測試：成功才換、失敗時舊的看板一個字都不動、排程看得懂的結束碼。產生與檢查用假的程式代替，不連網、不開瀏覽器。
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { check, COUNTS } from './check.mjs';
 import { renderProof } from './proof.mjs';
-import { loadHistory, publish, releaseLock, takeLock, writeSafely } from './store.mjs';
-import { BUSY, DONE, FAILED, update } from './update.mjs';
+import { loadHistory, releaseLock, takeLock } from './store.mjs';
+import { redactJson } from './text.mjs';
+import { BUSY, DONE, FAILED, OUTPUTS, update } from './update.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const T1 = '2026-12-28T10:00:00.000Z';
@@ -35,7 +37,8 @@ const fake = ({ generate = '', checking = '', passed = true } = {}) => (stage) =
     check: ['-e', `${start}${checking};w('check.json',[{name:'件數合理',ok:${passed},detail:'票從 100 變成 40'}]);process.exitCode=${passed ? 0 : 1};`],
   };
 };
-const hidden = (dir) => readdirSync(dir).filter((f) => f.startsWith('.'));
+// 整套檔案的資料夾與指到它的捷徑是該有的，其餘隱藏的都是沒收乾淨
+const hidden = (dir) => readdirSync(dir).filter((f) => f.startsWith('.') && f !== '.current' && !f.startsWith('.set-'));
 
 test('成功：看板、證明、歷史、漏接一起換上去，舊的錯誤訊息清掉，沒有留下半成品', async (t) => {
   const { dir, put } = board(t);
@@ -81,28 +84,65 @@ test('錯誤訊息不帶出本機路徑與金鑰', async (t) => {
   assert.doesNotMatch(read(dir, 'last-error.txt') + read(dir, '更新紀錄.jsonl'), /someone|ghp_/);
 });
 
-test('換到一半寫不進去：已經換的都換回原本的', async (t) => {
-  for (const stopAt of ['history.json', '證明.html', '看板.html']) {
-    const { dir } = board(t);
-    const before = read(dir, 'history.json');
-    const put = (file, text) => { if (path.basename(file) === stopAt) throw Object.assign(new Error('滿了'), { code: 'ENOSPC' }); writeSafely(file, text); };
-    assert.equal((await update(dir, { make: fake(), put })).code, FAILED, stopAt);
-    assert.equal(read(dir, '看板.html'), '舊的看板', stopAt);
-    assert.equal(read(dir, 'history.json'), before, stopAt);
-    assert.equal(existsSync(path.join(dir, '證明.html')), false, stopAt);
+/** 外面看得到的整套檔案的內容。沒有的檔記成 null。 */
+const visible = (dir) => JSON.stringify(OUTPUTS.map((f) => { try { return createHash('sha256').update(readFileSync(path.join(dir, f))).digest('hex'); } catch { return null; } }));
+/** 另開一個程序跑真的 update()，在第 n 個會動到磁碟的動作出事（fixtures/crash.mjs）。 */
+const crash = (dir, mode, n) => new Promise((done) => {
+  const child = spawn(process.execPath, [path.join(HERE, 'fixtures/crash.mjs'), dir, mode, String(n)], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.on('close', (code, signal) => done({ code, signal, out }));
+});
+/** 以前更新過的看板：每個檔案都有舊的內容。linked 是已經換成捷徑的，不然是第一次改用這個做法。 */
+async function oldBoard(t, linked) {
+  const { dir, put } = board(t);
+  for (const f of ['證明.html', 'leaks.md', 'leaks.json']) put(f, `舊的 ${f}`);
+  if (linked) assert.equal((await crash(dir, 'none', 0)).code, DONE);
+  return dir;
+}
+
+describe('換檔中斷與磁碟滿', { concurrency: 3 }, () => {
+  for (const [linked, mode] of [[true, 'kill'], [true, 'full'], [true, 'dead'], [false, 'kill'], [false, 'full']]) {
+    test(`${{ kill: '每一個寫檔動作前強制關掉', full: '從每一個寫檔動作起磁碟一直是滿的', dead: '從每一個動作起什麼都改不了' }[mode]}（${linked ? '平常' : '第一次改用捷徑'}）：看到的是整套舊的或整套新的，下一次跑完全部一致`, async (t) => {
+      const start = await oldBoard(t, linked);
+      const copy = () => { const dir = mkdtempSync(path.join(os.tmpdir(), 'board-')); t.after(() => rmSync(dir, { recursive: true, force: true })); cpSync(start, dir, { recursive: true, verbatimSymlinks: true }); return dir; };
+      const probe = copy();
+      const steps = Number((await crash(probe, 'count', 0)).out);
+      assert.ok(steps > 20, `只數到 ${steps} 個動作`);
+      const seen = { old: 0, new: 0 };
+      const one = async (n) => {
+        const dir = copy();
+        const before = visible(dir);
+        const r = await crash(dir, mode, n);
+        if (mode === 'kill') assert.equal(r.signal, 'SIGKILL', `第 ${n} 個動作`);
+        const after = visible(dir);
+        // 每次更新的歷史、件數都帶這一次的代號，所以整套新的裡面全部是同一個代號
+        const ids = new Set(OUTPUTS.filter((f) => f !== 'history.prev.json').map((f) => readFileSync(path.join(dir, f), 'utf8').match(/第[0-9a-f]+次/)?.[0] ?? '沒有代號'));
+        if (after === before) seen.old += 1; else { assert.equal(ids.size, 1, `第 ${n} 個動作之後新舊混在一起：${[...ids]}`); seen.new += 1; }
+        if (r.code === DONE) assert.notEqual(after, before, `第 ${n} 個動作：說成功就要真的換了`);
+        const again = await crash(dir, 'none', 0);
+        assert.equal(again.code, DONE, `第 ${n} 個動作之後，下一次要能照常更新：${again.out}`);
+        const last = new Set(OUTPUTS.filter((f) => f !== 'history.prev.json').map((f) => readFileSync(path.join(dir, f), 'utf8').match(/第[0-9a-f]+次/)?.[0]));
+        assert.deepEqual([...last], [again.out.match(/第[0-9a-f]+次/)[0]], '下一次跑完全部是同一次的');
+      };
+      const queue = Array.from({ length: steps }, (_, i) => i + 1);
+      await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await one(queue.shift()); }));
+      assert.ok(seen.old && seen.new, `換之前與換之後都要試到：${JSON.stringify(seen)}`);
+    });
   }
 });
 
-test('換到一半被強制關掉：看板還是完整的舊檔，歷史讀得懂，下一次照常更新', async (t) => {
-  await Promise.all([1, 2, 3].map(async (n) => {
-    const { dir } = board(t);
-    const files = [['history.json', JSON.stringify(history(T2))], ['證明.html', '新'], ['看板.html', '新的看板']];
-    const code = `import{publish,writeSafely,takeLock}from${JSON.stringify(path.join(HERE, 'store.mjs'))};takeLock(${JSON.stringify(path.join(dir, '.lock'))});let n=0;publish(${JSON.stringify(dir)},${JSON.stringify(files)},(f,x)=>{n+=1;if(n===${n})process.kill(process.pid,'SIGKILL');writeSafely(f,x)})`;
-    assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', code]).signal, 'SIGKILL');
-    assert.equal(read(dir, '看板.html'), '舊的看板');
-    assert.equal(loadHistory(dir, true).from, 'now');
-    assert.equal((await update(dir, { make: fake() })).code, DONE, '死掉的程序留下的鎖要能接手');
-  }));
+test('留著上一套，更早的刪掉', async (t) => {
+  const dir = await oldBoard(t, true);
+  for (let i = 0; i < 3; i += 1) assert.equal((await crash(dir, 'none', 0)).code, DONE);
+  assert.equal(readdirSync(dir).filter((f) => f.startsWith('.set-')).length, 2);
+});
+
+test('不同程序同時搶一個過期的鎖：只有一個做事，檔案是同一套', async (t) => {
+  const dir = await oldBoard(t, true);
+  writeFileSync(path.join(dir, '.lock'), JSON.stringify({ pid: 999999, token: 'x', at: Date.now() - 36e5 }));
+  const codes = (await Promise.all(Array.from({ length: 6 }, () => crash(dir, 'slow', 0)))).map((r) => r.code).sort((a, b) => a - b);
+  assert.deepEqual(codes, [BUSY, BUSY, BUSY, BUSY, BUSY, DONE]);
 });
 
 test('同時跑：只有一個做事，另外的不動任何檔案', async (t) => {
@@ -166,6 +206,10 @@ test('update.sh：排程的結束碼是反的，更新程式自己掛掉也要�
   assert.match(read(dir, 'last-error.txt'), /沒有跑完就結束了（結束碼 1）/);
   writeFileSync(program, 'console.log(process.argv.slice(4).join("|"));process.exit(20)');
   assert.equal(spawnSync(path.join(dir, 'update.sh'), ['--accept-smaller', '--for-schedule', 'a b'], { encoding: 'utf8' }).stdout.trim(), '--accept-smaller|a b', '其他參數原樣交過去');
+  // 設定檔寫壞、寫了會提早結束的指令：不執行它，照樣說得出原因
+  for (const bad of ['REPO=(壞\n', 'exit 1\n', 'if\n', '']) { put('設定.sh', bad); assert.deepEqual([call(), call('--for-schedule')], [1, 0], bad); }
+  put('設定.sh', `exit 1\nREPO='${path.join(dir, 'repo')}'\n`);
+  assert.deepEqual([call(), call('--for-schedule')], [0, 1], '其他行不影響');
   put('設定.sh', 'REPO=/沒有這個地方\n');
   assert.deepEqual([call(), call('--for-schedule')], [1, 0]);
   assert.match(read(dir, 'last-error.txt'), /找不到更新程式/);
@@ -197,9 +241,41 @@ test('證明頁：寫的是這次的結果，讀來的字不會變成網頁的�
   assert.match(html, /<a href="[^"]+\.html">/);
 });
 
-test('換上去的順序：看板排最後，它換了才算更新完成', (t) => {
+test('update.sh 自己被要求結束：排程照樣叫人，更新程式也跟著停', async (t) => {
+  const { dir, put } = board(t);
+  const program = path.join(dir, 'repo/scripts/workbench/update.mjs');
+  mkdirSync(path.dirname(program), { recursive: true });
+  copyFileSync(path.join(HERE, 'update.sh'), path.join(dir, 'update.sh'));
+  put('設定.sh', `REPO=${path.join(dir, 'repo')}\n`);
+  writeFileSync(program, "require('fs').writeFileSync(process.argv[3]+'/pid',String(process.pid));setTimeout(()=>process.exit(20),20000)".replace("require('fs')", "(await import('node:fs'))"));
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+    rmSync(path.join(dir, 'pid'), { force: true });
+    const child = spawn('sh', [path.join(dir, 'update.sh'), '--for-schedule'], { stdio: 'ignore' });
+    const ended = new Promise((done) => { child.on('close', (code) => done(code)); });
+    while (!existsSync(path.join(dir, 'pid')) || !read(dir, 'pid')) await new Promise((r) => { setTimeout(r, 20); });
+    child.kill(signal);
+    assert.equal(await ended, 0, signal);
+    assert.match(read(dir, 'last-error.txt'), /被中斷/);
+    assert.throws(() => process.kill(Number(read(dir, 'pid')), 0), '更新程式要跟著停');
+  }
+});
+
+test('排程那一行：外層整支不見、不能執行、被強制關掉也會叫人', async (t) => {
   const { dir } = board(t);
-  const order = [];
-  publish(dir, [['a', '1'], ['看板.html', '2']], (f, x) => { order.push(path.basename(f)); writeSafely(f, x); });
-  assert.deepEqual(order, ['a', '看板.html']);
+  const script = path.join(dir, 'update.sh');
+  const line = () => spawnSync('sh', ['-c', `${script} --for-schedule; [ $? -ne 1 ]`]).status;
+  assert.equal(line(), 0, '不見');
+  writeFileSync(script, '#!/bin/sh\nexit 1\n');
+  assert.equal(line(), 0, '不能執行');
+  chmodSync(script, 0o755);
+  assert.equal(line(), 1, '成功才安靜');
+  writeFileSync(script, '#!/bin/sh\nkill -9 $$\n');
+  assert.equal(line(), 0, '被強制關掉');
+});
+
+test('一起輸出的檔案都要過個資檢查；遮過的 JSON 還讀得懂', () => {
+  for (const f of ['leaks.md', 'leaks.json', 'history.json']) assert.deepEqual(failed({ files: { ...page(), [f]: '寄到 a@example.com' } }), ['沒有電子郵件、金鑰、本機路徑與個資'], f);
+  const { text, found } = redactJson({ a: '在 /tmp/x"後面', b: ['a@example.com'], c: 1 });
+  assert.deepEqual(JSON.parse(text), { a: '在 （已遮住）"後面', b: ['（已遮住）'], c: 1 });
+  assert.deepEqual(found, { 本機路徑: 1, 電子郵件: 1 });
 });

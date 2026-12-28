@@ -1,6 +1,6 @@
 // 看板資料夾的讀寫：寫到一半被中斷不會留下半份檔案；同時跑兩次時只有一次做事；歷史壞了有上一份可以接。只用 Node 內建的功能。
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, linkSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeSync } from 'node:fs';
 import path from 'node:path';
 
 /** 先完整寫進旁邊的暫存檔、確定進了磁碟，再換名字。任何時候讀到的都是完整的舊檔或完整的新檔。 */
@@ -53,17 +53,38 @@ export function takeLock(file, { maxAge = 5 * 60_000, now = Date.now() } = {}) {
 export const holdsLock = (file, token) => parse(file)?.token === token;
 export function releaseLock(file, token) { if (holdsLock(file, token)) rmSync(file, { force: true }); }
 
-/**
- * 把旁邊做好的檔案換上去。files 是 [檔名, 內容]，最後一個是看板：它換了才算更新完成。
- * 前面任何一個換到一半失敗，已經換的都換回原本的，錯誤照樣丟出去。
- */
-export function publish(dir, files, write = writeSafely) {
-  const before = files.map(([name]) => { const f = path.join(dir, name); return existsSync(f) ? readFileSync(f) : null; });
-  let done = 0;
-  try {
-    for (const [name, text] of files) { write(path.join(dir, name), text); done += 1; }
-  } catch (error) {
-    for (let i = 0; i < done; i += 1) { const f = path.join(dir, files[i][0]); if (before[i] === null) rmSync(f, { force: true }); else writeSafely(f, before[i]); }
-    throw error;
+// 每次更新的整套檔案放在自己的資料夾（.set-…）。CURRENT 是指到現在這一套的捷徑，外面看到的每個檔名都是「CURRENT 裡的那個檔」的捷徑。
+// 換上新的一套就是換 CURRENT 這一個捷徑，一個動作，所以任何時候中斷，看到的不是整套舊的就是整套新的，不用復原。
+export const CURRENT = '.current';
+const SET = '.set-';
+const isLink = (file) => Boolean(lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink());
+const flush = (file) => { const fd = openSync(file, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } };
+
+/** 建一個捷徑，已經有同名的檔就蓋過去。先建在旁邊再換名字，中間不會有檔案不見的時候。 */
+function point(target, file) {
+  if (isLink(file) && readlinkSync(file) === target) return;
+  const temp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.new`);
+  rmSync(temp, { force: true });
+  try { symlinkSync(target, temp); renameSync(temp, file); } catch (error) { rmSync(temp, { force: true }); throw error; }
+}
+
+/** 旁邊做好的一整套（stage，在 dir 裡面）換上去。names 是外面看得到的檔名。舊的那一套留著，再更早的刪掉。 */
+export function publish(dir, stage, names) {
+  const at = (name) => path.join(dir, name);
+  // 先確定整套都寫進磁碟：滿了會在這裡停，外面還沒動過
+  for (const name of names) flush(path.join(stage, name));
+  flush(stage);
+  // 第一次用這個做法，或有人放了真的檔案進來：現在看得到的先照原樣收成一套。內容一樣，換成捷徑前後看到的相同
+  if (!isLink(at(CURRENT)) || names.some((name) => existsSync(at(name)) && !isLink(at(name)))) {
+    const first = mkdtempSync(at(SET));
+    for (const name of names) if (existsSync(at(name))) { copyFileSync(at(name), path.join(first, name)); flush(path.join(first, name)); }
+    point(path.basename(first), at(CURRENT));
   }
+  for (const name of names) point(path.join(CURRENT, name), at(name));
+  const before = readlinkSync(at(CURRENT));
+  const now = `${SET}${path.basename(stage).replace(/^.*-/, '')}`;
+  renameSync(stage, at(now));
+  try { point(now, at(CURRENT)); } catch (error) { rmSync(at(now), { recursive: true, force: true }); throw error; }
+  // 已經換好了。清不掉更早的只是多占一點空間，不算失敗
+  try { for (const f of readdirSync(dir)) if (f.startsWith(SET) && f !== now && f !== before) rmSync(at(f), { recursive: true, force: true }); } catch { /* 下一次再清 */ }
 }

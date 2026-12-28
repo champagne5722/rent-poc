@@ -35,6 +35,10 @@ function useAge(at: string) {
   return hours;
 }
 
+const REREAD_MS = 10 * 60_000;
+/** 打開的時候就已經過期：剛讀過，馬上再讀也是同一份。 */
+const openedStale = Date.now() - Date.parse(board.takenAt) > board.staleHours * 36e5;
+
 /** 詳情是從哪一列打開的。同一個功能在一頁裡可能出現兩次，所以記元素，不記代號。 */
 let opener: HTMLElement | null = null;
 document.addEventListener('click', (e) => { const row = (e.target as Element).closest<HTMLElement>('main [data-row]'); if (row && !row.closest('[data-detail]')) opener = row; }, true);
@@ -115,11 +119,11 @@ function App() {
   const scope = scopeOf(params);
   const detail = detailOf(open, scope);
   const full = Boolean(detail) && params.get('full') === '1';
-  // 這個分頁開著的時候，檔案可能已經更新過。標「沒有更新」之前先重新讀一次；讀完還是同一份，才是真的沒更新。
+  // 這個分頁開著的時候，檔案可能已經更新過。變過期的那一刻重新讀一次；讀完還是過期的，之後每十分鐘再讀，恢復更新後就會換成新的。
   useEffect(() => {
     if (!stale) return;
-    try { if (sessionStorage.getItem('reread') === board.takenAt) return; sessionStorage.setItem('reread', board.takenAt); } catch { return; }
-    window.location.reload();
+    const timer = setTimeout(() => window.location.reload(), openedStale ? REREAD_MS : 0);
+    return () => clearTimeout(timer);
   }, [stale]);
   // 詳情把清單擠窄之後，打開它的那一列要留在看得到的地方
   useEffect(() => { if (open) requestAnimationFrame(() => (opener?.isConnected ? opener : rows().find((r) => r.dataset.row === open))?.scrollIntoView({ block: 'nearest', inline: 'nearest' })); }, [open]);

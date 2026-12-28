@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { buildBoard, questionList, questionTexts } from './board.mjs';
 import { readBusiness } from './business.mjs';
 import { buildDiagrams } from './diagrams.mjs';
@@ -593,4 +596,36 @@ test('同一份資料畫兩次，檔案逐字相同，而且不連外部檔案',
   assert.ok(a.html.includes('.bg-background'), '少了樣式');
   assert.ok(!/<(?:link|script|img)[^>]+(?:src|href)=["']?https?:/.test(a.html), '連了外部檔案');
   assert.ok(!/url\((?!["']?data:)[^)]*woff/.test(a.html), '字型沒有放進檔案');
+});
+
+test('分頁一直開著：變過期會自己重讀，更新中間壞過、之後恢復，也會換成新的', { skip: !installed && '這裡沒有安裝套件' }, async (t) => {
+  const { chromium } = await import('@playwright/test');
+  const browser = await chromium.launch();
+  const dir = mkdtempSync(path.join(tmpdir(), 'page-'));
+  t.after(async () => { await browser.close(); rmSync(dir, { recursive: true, force: true }); });
+  const file = path.join(dir, 'board.html');
+  const write = async (takenAt) => writeFileSync(file, (await renderBoard({ ...buildBoard(withRealPlan(), { prdDraft }), takenAt })).html);
+  const start = Date.parse(AT);
+  const at = (hours) => new Date(start + hours * 36e5).toISOString();
+  await write(at(0));
+  const page = await browser.newPage();
+  let loads = 0;
+  page.on('load', () => { loads += 1; });
+  await page.clock.install({ time: new Date(start + 36e5) });
+  await page.goto(pathToFileURL(file).href);
+  const old = page.getByText(/這一頁已經 .+沒有更新/);
+  const pass = async (minutes) => { await page.clock.runFor(minutes * 60_000); await page.waitForLoadState(); await page.locator('main h1').first().waitFor(); };
+  assert.equal(await old.count(), 0);
+  await pass(125);
+  await old.waitFor();
+  assert.equal(loads, 2, '變過期的那一刻重讀一次');
+  await pass(5);
+  assert.equal(loads, 2, '還是舊的也不會一直重讀');
+  await pass(25);
+  await old.waitFor();
+  assert.ok(loads >= 3, '還是過期就隔一陣子再讀');
+  await write(at(3.5));
+  await pass(11);
+  await old.waitFor({ state: 'detached' });
+  await page.getByText('資料時間').waitFor();
 });

@@ -35,3 +35,15 @@ export function redact(text) {
   for (const [name, re] of SECRETS) out = out.replace(re, () => { found[name] = (found[name] || 0) + 1; return '（已遮住）'; });
   return { text: out, found };
 }
+
+/** 整份資料裡的每一段文字都遮過，再轉成 JSON。先轉再遮會把引號前的符號吃掉，變成讀不懂的檔。 */
+export function redactJson(data, space) {
+  const found = {};
+  const text = JSON.stringify(data, (_, v) => {
+    if (typeof v !== 'string') return v;
+    const r = redact(v);
+    for (const [k, n] of Object.entries(r.found)) found[k] = (found[k] || 0) + n;
+    return r.text;
+  }, space);
+  return { text, found };
+}

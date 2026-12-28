@@ -19,6 +19,7 @@ import { findLeaks, leaksMarkdown } from './leaks.mjs';
 import { renderBoard, warmUp } from './page.mjs';
 import { takeSnapshot } from './sources.mjs';
 import { ORDER, STAGE } from './status.mjs';
+import { redact, redactJson } from './text.mjs';
 import { writeSafely as save } from './store.mjs';
 
 const { values: opt } = parseArgs({
@@ -51,11 +52,11 @@ async function main() {
   save(opt.out, html);
   const leaks = findLeaks(snapshot, prdDraft);
   if (opt.leaks) {
-    save(opt.leaks, leaksMarkdown(leaks));
-    save(opt.leaks.replace(/\.md$/, '.json'), `${JSON.stringify({ takenAt: leaks.takenAt, unread: leaks.unread, counts: leaks.counts, leaks: leaks.leaks, capabilities: leaks.capabilities }, null, 1)}\n`);
+    save(opt.leaks, redact(leaksMarkdown(leaks)).text);
+    save(opt.leaks.replace(/\.md$/, '.json'), `${redactJson({ takenAt: leaks.takenAt, unread: leaks.unread, counts: leaks.counts, leaks: leaks.leaks, capabilities: leaks.capabilities }, 1).text}\n`);
   }
   // 功能清單讀不到的那次不記：記了，下一次會把每一件都當成新加的。
-  if (opt.history && snapshot.sources.plan.ok) save(opt.history, `${JSON.stringify(writeHistory(snapshot.history, snapshot.takenAt, [...buildFacts(snapshot).capabilities.values()], leaks.counts, (c) => gateOf(c).blocks[0]?.text ?? null), null, 1)}\n`);
+  if (opt.history && snapshot.sources.plan.ok) save(opt.history, `${redactJson(writeHistory(snapshot.history, snapshot.takenAt, [...buildFacts(snapshot).capabilities.values()], leaks.counts, (c) => gateOf(c).blocks[0]?.text ?? null), 1).text}\n`);
   for (const s of Object.values(board.scopes)) console.log(s.total ? `${s.name}：${s.total} 件，${ORDER.filter((k) => s[k]).map((k) => `${STAGE[k]} ${s[k]}`).join('、')}` : `${s.name}：沒有讀到任何一件`);
   for (const w of board.note?.warnings ?? []) console.log(`現在的狀況：${w}`);
   for (const p of board.problems) console.log(`注意：${p}`);
