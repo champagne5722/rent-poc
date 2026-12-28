@@ -4,6 +4,7 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { dispatch } from './dispatch';
 import { masterLeaseReleasable } from './master-lease-release';
+import { getTerminationDate } from './termination-date';
 
 // 結束此案件的資料函式（MIL-246，事實檔 2.4，ADR-0024 修訂）。委託已無效的代管租賃案件，在生效中或退租中轉成已結案。
 // 主辦組織的管理員與屋主共用同一個函式：管理員走 `inOrgTxAs`，屋主走 `withCaseMemberTx`（屋主是別的組織的成員，
@@ -24,6 +25,10 @@ import { masterLeaseReleasable } from './master-lease-release';
 // - 轉移是 `release_master_lease`：事件 `closed` 加 `via=owner_release`，沒有 `audit_unsettled_close`。
 // - 允許的狀態多一個結算中（包租案件進結算後屋主也要有出口）。代管租賃在結算中另有屋主的結算路徑，這裡仍回 `wrong_state`。
 // - 稽核沿用 `case.release`，payload 只有 `{ by }`。
+//
+// 記了終止日的代管租賃案件（#1786）：終止日只有一個來源（getTerminationDate）。這一天還沒到時租約還沒結束，
+// 不能用這個入口先把案件結掉，回 `end_date_not_reached`，什麼都不寫。到了之後和以前一樣能結束。
+// 沒有記終止日（到期、沒有填原因、已取消退租）的案件不受影響。包租案件的條件不動。
 
 /** 誰結束的：主辦組織的管理員（`host_org`）或屋主（`lessor`）。只進稽核事件。 */
 export type ReleasedBy = 'host_org' | 'lessor';
@@ -34,6 +39,8 @@ export type ReleaseCaseResult =
   | { ok: false; reason: 'wrong_state' }
   /** 委託仍然有效：由業者照常處理，不能結束。 */
   | { ok: false; reason: 'mandate_still_valid' }
+  /** 代管租賃案件記下的終止日還沒到（#1786）。terminationDate 是記下的那一天。 */
+  | { ok: false; reason: 'end_date_not_reached'; terminationDate: string }
   /** 包租案件：租期還沒過，或沒填租期。 */
   | { ok: false; reason: 'master_lease_term_not_ended' }
   /** 包租案件：這個物件有進行中的轉租案件。 */
@@ -97,6 +104,9 @@ export async function releaseCase(
   if (state !== 'active' && state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   // 委託仍然有效：什麼都不寫
   if (await hasValidMandate(tx, caseId)) return { ok: false, reason: 'mandate_still_valid' };
+  // 案件列已經鎖住：發起與取消退租都要改案件列，所以這裡讀到的終止日在這個交易結束前不會變
+  const terminationDate = await getTerminationDate(tx, caseId);
+  if (terminationDate !== null && taiwanDate(now) < terminationDate) return { ok: false, reason: 'end_date_not_reached', terminationDate };
 
   const result = await dispatch(
     tx,

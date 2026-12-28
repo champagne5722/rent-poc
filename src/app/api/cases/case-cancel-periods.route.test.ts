@@ -35,7 +35,8 @@ const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在'
 // 三期：2026-11、2026-12、2027-01
 const TERMS = { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 };
 
-async function insertCase(orgId: string, over: { state?: string; businessType?: string; caseKind?: string } = {}): Promise<string> {
+/** 案件記下的終止日預設是 2026-12-10（發起退租事件）。取消應收期別只收這一天（#1786）；要用別的日期時傳 terminationDate。 */
+async function insertCase(orgId: string, over: { state?: string; businessType?: string; caseKind?: string; terminationDate?: string } = {}): Promise<string> {
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId }, async (tx) => {
     await tx.query(
@@ -44,6 +45,11 @@ async function insertCase(orgId: string, over: { state?: string; businessType?: 
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
     await openCaseLedger(tx, caseId, TERMS);
+    await tx.query(
+      `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
+       VALUES ($1, $2, $3, 'move_out_started', 'active', 'move_out', $4::jsonb, now())`,
+      [newUlid(), orgId, caseId, JSON.stringify({ endReason: 'early_termination', terminationDate: over.terminationDate ?? '2026-12-10' })],
+    );
   });
   return caseId;
 }
@@ -121,7 +127,7 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
     });
 
     it.each(['2026-11-01', '2027-01-31'])('租期的第一天與最後一天都可以（%s）', async (terminationDate) => {
-      const caseId = await insertCase(kit.orgA);
+      const caseId = await insertCase(kit.orgA, { terminationDate });
       expect((await postCancelPeriods(jsonReq({ terminationDate }), ctx(caseId))).status).toBe(200);
     });
 

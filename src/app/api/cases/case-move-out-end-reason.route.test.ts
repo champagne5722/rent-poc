@@ -62,6 +62,8 @@ const notices = () =>
   inA(async (tx) => (await tx.query<{ kind: string; title: string; body: string; link_path: string }>(`SELECT kind, title, body, link_path FROM org.notifications ORDER BY id`)).rows);
 
 const EARLY = { endReason: 'early_termination', terminationDate: '2027-03-31', reason: '承租人工作調動' };
+// 舊的「提前終止」只剩包租案件能用（#1786）；租賃與轉租案件改用雙方同意提前終止，見 case-mutual-termination.route.test.ts
+const MASTER_EARLY = { ...EARLY, terminatedByLessor: false };
 
 describe('POST /api/cases/[id]/move-out：結束原因（#1038）', () => {
   it('到期：事件記 endReason expiry', async () => {
@@ -72,9 +74,9 @@ describe('POST /api/cases/[id]/move-out：結束原因（#1038）', () => {
     expect((await startedEvent(caseId)).map((e) => e.payload)).toEqual([{ endReason: 'expiry' }]);
   });
 
-  it('提前終止：事件記終止日與原因文字', async () => {
-    const caseId = await seedCase();
-    expect((await postStart(jsonReq(EARLY), ids(caseId))).status).toBe(200);
+  it('提前終止（包租）：事件記終止日與原因文字', async () => {
+    const caseId = await seedCase({ kind: 'master_lease' });
+    expect((await postStart(jsonReq(MASTER_EARLY), ids(caseId))).status).toBe(200);
     expect((await startedEvent(caseId))[0].payload).toMatchObject({ endReason: 'early_termination', terminationDate: '2027-03-31', endReasonText: '承租人工作調動' });
   });
 
@@ -100,16 +102,16 @@ describe('POST /api/cases/[id]/move-out：結束原因（#1038）', () => {
     ['早於租期開始', '2025-12-31'],
     ['晚於租期結束', '2028-01-01'],
   ])('終止日%s：400 out_of_term，案件留在生效中', async (_label, terminationDate) => {
-    const caseId = await seedCase();
-    const res = await postStart(jsonReq({ ...EARLY, terminationDate }), ids(caseId));
+    const caseId = await seedCase({ kind: 'master_lease' });
+    const res = await postStart(jsonReq({ ...MASTER_EARLY, terminationDate }), ids(caseId));
     expect(res.status).toBe(400);
     expect((await json(res)).code).toBe('out_of_term');
     expect(await caseState(caseId)).toBe('active');
   });
 
   it.each(['2026-01-01', '2027-12-31'])('終止日是租期的第一天或最後一天（%s）：可以', async (terminationDate) => {
-    const caseId = await seedCase();
-    expect((await postStart(jsonReq({ ...EARLY, terminationDate }), ids(caseId))).status).toBe(200);
+    const caseId = await seedCase({ kind: 'master_lease' });
+    expect((await postStart(jsonReq({ ...MASTER_EARLY, terminationDate }), ids(caseId))).status).toBe(200);
   });
 });
 

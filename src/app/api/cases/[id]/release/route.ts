@@ -27,6 +27,7 @@ import { Unauthenticated } from '@/lib/request-context';
 //       代管租賃案件：案件事件是 `handed_over`，同交易寫 `case.release` 與 `case.unsettled_close` 稽核。
 //       包租案件：案件事件是 `closed`，payload 是 `{ via: 'owner_release' }`，同交易只寫 `case.release` 稽核。
 //   409 `mandate_still_valid`：代管租賃案件的委託仍然有效，由業者照常處理。什麼都沒有寫。
+//   409 `end_date_not_reached`：代管租賃案件記下的終止日還沒到（#1786），帶 terminationDate。什麼都沒有寫。
 //   409 `master_lease_term_not_ended`：包租案件的租期還沒過，或沒填租期。什麼都沒有寫。
 //   409 `sublease_in_progress`：包租案件的物件有進行中的轉租案件。固定文字，不帶案件 ID、次承租人與數量。什麼都沒有寫。
 //   409 `wrong_state`：案件的狀態不能結束（草稿、簽署中、已結案，代管租賃案件另加結算中）。
@@ -45,6 +46,10 @@ function releaseResponse(result: ReleaseCaseResult): Response {
       return wrongState();
     case 'mandate_still_valid':
       return mandateStillValid();
+    case 'end_date_not_reached':
+      return jsonError(409, `這件案件記下的終止日是 ${result.terminationDate}，還沒有到。這一天之前租約還沒結束，不能結束此案件；到了之後再按一次`, {
+        extra: { code: 'end_date_not_reached', terminationDate: result.terminationDate },
+      });
     case 'master_lease_term_not_ended':
       return masterLeaseTermNotEnded();
     case 'sublease_in_progress':

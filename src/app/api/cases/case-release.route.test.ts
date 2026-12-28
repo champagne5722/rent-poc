@@ -253,6 +253,47 @@ describe('結束此案件：主辦組織的管理員', () => {
   });
 });
 
+describe('結束此案件照記下的終止日（#1786）', () => {
+  const taipeiDate = (offsetDays = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(Date.now() + offsetDays * 86_400_000));
+  /** 業者（委託還有效）登記雙方同意提前終止，之後委託終止。 */
+  async function seedMutual(terminationDate: string): Promise<Managed> {
+    const managed = await seedManaged();
+    asPractice('admin');
+    const started = await postMoveOut(jsonReq('POST', { endReason: 'mutual_termination', agreedOn: taipeiDate(), terminationDate }), ids(managed.leaseCaseId));
+    expect(started.status).toBe(200);
+    await endMandate(managed.mandate.caseId);
+    return managed;
+  }
+
+  it('雙方同意的終止日還沒到：管理員與屋主都是 409 end_date_not_reached，寫出終止日，案件不變', async () => {
+    const terminationDate = taipeiDate(30);
+    const { leaseCaseId } = await seedMutual(terminationDate);
+    const before = await counts(leaseCaseId);
+    for (const act of [() => asPractice('admin'), () => asOwnerOrg(WANG)]) {
+      act();
+      const res = await release(leaseCaseId);
+      const body = await json(res);
+      expect({ status: res.status, code: body.code, terminationDate: body.terminationDate }).toEqual({ status: 409, code: 'end_date_not_reached', terminationDate });
+      expect(body.error).toContain(terminationDate);
+    }
+    expect(await stateOf(leaseCaseId)).toBe('move_out');
+    expect(await counts(leaseCaseId)).toEqual(before);
+  });
+
+  it('終止日是今天或已經過了：能結束', async () => {
+    const { leaseCaseId } = await seedMutual(taipeiDate());
+    asPractice('admin');
+    expect((await release(leaseCaseId)).status).toBe(200);
+    expect(await stateOf(leaseCaseId)).toBe('closed');
+  });
+
+  it('沒有權限的人看不出有沒有記終止日：回應仍與案件不存在相同', async () => {
+    const { leaseCaseId } = await seedMutual(taipeiDate(30));
+    asOwnerOrg(LIN);
+    expect(await snap(await release(leaseCaseId))).toEqual(NOT_FOUND);
+  });
+});
+
 describe('結束此案件：屋主', () => {
   it('屋主組織的成員結束：200，稽核標示 lessor，行為者是屋主', async () => {
     const { mandate, leaseCaseId } = await seedManaged();

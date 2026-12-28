@@ -604,7 +604,7 @@ describe('結案時寫回資產（ADR-0094「結束：把結果寫回資產」�
     const annex = placed.map((m) => annexRowOf({ movableId: m.id, provider: 'host', kindName: m.kind_name, model: null, quantity: 1, nature: 'physical' }));
     const { caseId, lessees } = await seedCase({ annex, rentalUnitId: placed[0].rental_unit_id! });
     await inA((tx) => tx.query(`UPDATE org.cases SET term_start = '2026-01-01', term_end = '2027-12-31' WHERE id = $1`, [caseId]));
-    expect((await postStart(jsonReq('POST', { endReason: 'early_termination', terminationDate: '2027-03-31', reason: '承租人工作調動' }), ids(caseId))).status).toBe(200);
+    expect((await postStart(jsonReq('POST', { endReason: 'mutual_termination', agreedOn: '2026-01-15', terminationDate: '2027-03-31', note: '承租人工作調動' }), ids(caseId))).status).toBe(200);
     const id = await submitted(caseId, 'move_out');
     return { caseId, lessees, id, placed, propertyId };
   }

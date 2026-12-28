@@ -528,7 +528,11 @@ const assetRowOf = async (account: { orgId: string; partyId: string; userId: str
 };
 
 /** 提前終止、終止日今天的發起退租本文。包租要說明是不是屋主提前終止。 */
-const earlyTermination = (reason: string, masterLease: boolean, terminationDate = taipeiDate(0)) => ({ endReason: 'early_termination', terminationDate, reason, ...(masterLease ? { terminatedByLessor: false } : {}) });
+// 包租案件照舊用提前終止；轉租案件改走雙方同意提前終止（#1786）
+const earlyTermination = (reason: string, masterLease: boolean, terminationDate = taipeiDate(0)) =>
+  masterLease
+    ? { endReason: 'early_termination', terminationDate, reason, terminatedByLessor: false }
+    : { endReason: 'mutual_termination', agreedOn: taipeiDate(0), terminationDate, note: reason };
 
 describe('包租給業者：從屋主同意申請到轉租與包租結案（#1456）', () => {
   let w: World;

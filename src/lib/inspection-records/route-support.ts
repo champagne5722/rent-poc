@@ -137,6 +137,16 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
       return jsonError(409, '退租點交已經確認完成，不能取消退租', 'inspection_submitted');
     case 'out_of_term':
       return jsonError(400, '終止日不得早於租期開始，也不得晚於租期結束', 'out_of_term');
+    case 'early_termination_retired':
+      return jsonError(
+        422,
+        '「提前終止」已經不能選。雙方談好提早結束時，選「雙方同意提前終止」（mutual_termination），填雙方同意的日期與終止日；租期到了，選「到期」（expiry）。一方通知要結束、雙方沒有談好的情況，目前還不能登記，不得用「雙方同意提前終止」代替。',
+        'early_termination_retired',
+      );
+    case 'mutual_termination_not_available':
+      return jsonError(422, '包租案件還不能登記「雙方同意提前終止」。請照原本的做法選「提前終止」，並說明是不是屋主提前終止。', 'mutual_termination_not_available');
+    case 'agreed_on_in_future':
+      return jsonError(400, '雙方同意的日期不得晚於今天', 'agreed_on_in_future');
     case 'terminated_by_required':
       return jsonError(400, '包租案件提前終止時，請說明是不是屋主提前終止', 'terminated_by_required');
     case 'known_on_required':
@@ -177,6 +187,8 @@ export function deemFailureResponse(failure: { reason: DeemFailure; deadlineOn?:
       return jsonError(409, `催告的所定期限（${failure.deadlineOn ?? ''}）還沒屆至，期限過了之後才能標記視為完成`, 'deadline_not_passed');
     case 'already_confirmed':
       return jsonError(409, '全部承租人已經確認，不需要標記視為完成', 'already_confirmed');
+    case 'case_not_in_move_out':
+      return jsonError(409, '案件已經不在退租中，不能標記視為完成', 'case_not_in_move_out');
   }
 }
 

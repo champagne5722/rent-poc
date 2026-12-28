@@ -1,6 +1,7 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { dispatch, getCase, openSubleasesOf } from '../case-store';
+import { lockCase } from '../case-store/case-lock';
 import { lockRenewalSource, renewalInProgressOf } from '../case-store/renewal';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
@@ -33,6 +34,12 @@ export type MoveOutFailure =
   | 'inspection_submitted'
   /** 提前終止的終止日早於租期開始或晚於租期結束（#1038）。 */
   | 'out_of_term'
+  /** 租賃或轉租案件送舊的「提前終止」（#1786）：它分不出是一方通知還是雙方談好，不收，也不當成雙方同意。 */
+  | 'early_termination_retired'
+  /** 包租案件送雙方同意提前終止（#1786）：包租的選項與規則這一次不動，還不能用。 */
+  | 'mutual_termination_not_available'
+  /** 雙方同意的日期晚於今天（#1786）。 */
+  | 'agreed_on_in_future'
   /** 包租案件提前終止，沒有說是不是屋主提前終止（R12 要靠它判斷）。 */
   | 'terminated_by_required'
   /** 屋主提前終止包租，沒有填包租業者知悉的日期。 */
@@ -73,6 +80,9 @@ export function subleaseNoticeDueText(deadline: string, total: number): { title:
  * 承租人沒有這個權限（ADR-0016 決議 7），權限由 route 的 authorize('move_out.start') 把關。
  *
  * 結束原因（#1038）寫進 move_out_started 事件。提前終止時終止日必須在租期內。
+ * 雙方同意提前終止（#1786）：租賃與轉租案件用，記同意日（不得晚於今天）與終止日。經手方登記的是雙方談好的內容，
+ * 系統沒有向另一方求證，也不判斷補償；一方通知終止不得用它代替，由 #1603 處理。
+ * 租賃與轉租案件送舊的「提前終止」會被擋下（early_termination_retired），不改寫成雙方同意。
  * 包租案件提前終止時必須說明是不是屋主提前終止；是的話必須填知悉日，系統算出通知轉租承租人的期限，
  * 列出底下還沒結束的轉租案件，並在主辦組織寫站內通知（R12）。轉租案件不自動結束，狀態不變。
  * `endReason` 是 null 時照舊發起（結束原因由畫面補上之前的相容），事件的 endReason 是 null。
@@ -94,7 +104,13 @@ export async function startMoveOut(
 
   const endReason = input.endReason ?? null;
   let noticeDeadline: string | null = null;
+  if (endReason?.kind === 'mutual_termination') {
+    if (kase.caseKind === 'master_lease') return { ok: false, reason: 'mutual_termination_not_available' };
+    if (!withinTerm(endReason.terminationDate, await leaseTermBounds(tx, input.caseId))) return { ok: false, reason: 'out_of_term' };
+    if (endReason.agreedOn > (await dbToday(tx))) return { ok: false, reason: 'agreed_on_in_future' };
+  }
   if (endReason?.kind === 'early_termination') {
+    if (kase.caseKind !== 'master_lease') return { ok: false, reason: 'early_termination_retired' };
     if (!withinTerm(endReason.terminationDate, await leaseTermBounds(tx, input.caseId))) return { ok: false, reason: 'out_of_term' };
     if (kase.caseKind === 'master_lease') {
       if (endReason.terminatedByLessor === null) return { ok: false, reason: 'terminated_by_required' };
@@ -214,7 +230,9 @@ export type DeemFailure =
   /** 所定期限最晚的那一筆還沒屆至。 */
   | 'deadline_not_passed'
   /** 全部承租人已經確認：那是確認完成，不是視為完成。 */
-  | 'already_confirmed';
+  | 'already_confirmed'
+  /** 等到案件的鎖之後，案件已經不在退租中（例如同時有人結束了案件，#1786）。 */
+  | 'case_not_in_move_out';
 
 export type DeemResult =
   | { ok: true; view: InspectionView; noticeId: string; advance: AdvanceOutcome }
@@ -225,12 +243,19 @@ export type DeemResult =
  * 條件：退租點交、待承租人確認、有催告、所定期限最晚的那一筆已屆至（資料庫日期，期限當天不算屆至）、
  * 全部承租人還沒有都確認。紀錄的狀態是 deemed_completed，與承租人確認的 confirmed 分開，並記下依據的催告與標記的人。
  * 標記之後案件進 settling（催告路徑，任何案件種類都能推進）。同一個交易，推進失敗時標記一起回滾。
+ *
+ * 上鎖順序（#1786）：先鎖這筆退租點交，再鎖案件，之後才寫任何東西（點交紀錄、期間的終點、稽核、案件）。
+ * 取消退租也是先鎖同一筆點交，所以兩者依序進行；其他先鎖案件、後寫稽核的寫入（加入共同承租人、結束此案件）也和這裡依序。
+ * 以前是寫完點交與稽核才鎖案件，兩邊同時送出時會互等，資料庫中止其中一個。
+ * 拿到案件的鎖之後重查案件狀態：已經不在退租中就不標記。
  */
 export async function markDeemedCompleted(tx: OrgTx, input: { caseId: string; recordId: string; actorPartyId: string }): Promise<DeemResult> {
   const record = await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true);
   if (!record) return { ok: false, reason: 'not_found' };
   if (record.kind !== 'move_out') return { ok: false, reason: 'not_move_out' };
   if (!decideHandoverRecordTransition(record.state, { type: 'deem_completed' }).ok) return { ok: false, reason: 'invalid_transition' };
+  await lockCase(tx, input.caseId);
+  if ((await getCase(tx, input.caseId))?.state !== 'move_out') return { ok: false, reason: 'case_not_in_move_out' };
 
   const latest = latestDeadlineNotice(await listDemandNotices(tx, input.caseId, record.id));
   if (!latest) return { ok: false, reason: 'no_demand_notice' };

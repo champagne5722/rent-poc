@@ -344,7 +344,8 @@ describe('轉租：業者送簽前就擋下', () => {
 });
 
 describe('期間的終點：租期迄日、終止日、退租點交完成日，取最早的一天', () => {
-  const earlyEnd = (terminationDate: string) => ({ endReason: 'early_termination', terminationDate, reason: '工作調動' });
+  // 租賃與轉租案件的提前終止走雙方同意提前終止（#1786），期間的終點同樣是終止日
+  const earlyEnd = (terminationDate: string) => ({ endReason: 'mutual_termination', agreedOn: '2026-01-15', terminationDate, note: '工作調動' });
   async function occupied(): Promise<{ propertyId: string; caseId: string; contractId: string; lessee: string }> {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     return { propertyId, ...(await activeLease(propertyId, term(-30, 300))) };

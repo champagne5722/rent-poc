@@ -3,6 +3,43 @@ import { END_REASON_TEXT_MAX, endReasonPayload, parseMoveOutEndReason, subleaseN
 
 // 結束原因的請求格式（#1038，規格 #1028 User Story 6）與包租提前終止時通知轉租承租人的期限（R12，條例第 30 條第 1 項）。
 
+describe('雙方同意提前終止（#1786）', () => {
+  it('同意日與終止日必填；補充說明選填，去掉前後空白，空白當成沒有填', () => {
+    expect(parseMoveOutEndReason({ endReason: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-03-31' })).toEqual({
+      ok: true,
+      value: { kind: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-03-31', note: null },
+    });
+    expect(parseMoveOutEndReason({ endReason: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-03-31', note: '  調職  ' })).toMatchObject({ value: { note: '調職' } });
+    expect(parseMoveOutEndReason({ endReason: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-03-31', note: '   ' })).toMatchObject({ value: { note: null } });
+  });
+
+  it.each([
+    ['沒有同意日', { endReason: 'mutual_termination', terminationDate: '2027-03-31' }],
+    ['同意日不存在', { endReason: 'mutual_termination', agreedOn: '2027-02-30', terminationDate: '2027-03-31' }],
+    ['沒有終止日', { endReason: 'mutual_termination', agreedOn: '2027-02-20' }],
+    ['終止日不存在', { endReason: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-13-01' }],
+    ['補充說明不是文字', { endReason: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-03-31', note: 1 }],
+    ['補充說明太長', { endReason: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-03-31', note: '字'.repeat(END_REASON_TEXT_MAX + 1) }],
+  ])('格式錯誤（%s）：不通過', (_label, body) => {
+    expect(parseMoveOutEndReason(body).ok).toBe(false);
+  });
+
+  it('事件記 early_termination 與終止日（下游讀同一個欄位），另記 terminationKind 與同意日；不帶屋主終止與知悉日', () => {
+    expect(endReasonPayload({ kind: 'mutual_termination', agreedOn: '2027-02-20', terminationDate: '2027-03-31', note: null }, null)).toEqual({
+      endReason: 'early_termination',
+      terminationKind: 'mutual_agreement',
+      terminationDate: '2027-03-31',
+      agreedOn: '2027-02-20',
+      endReasonText: null,
+    });
+  });
+
+  it('舊的提前終止寫出的事件不帶 terminationKind：不把它標成雙方同意', () => {
+    const payload = endReasonPayload({ kind: 'early_termination', terminationDate: '2027-03-31', reason: '原因', terminatedByLessor: false, knownOn: null }, null);
+    expect(payload).not.toHaveProperty('terminationKind');
+  });
+});
+
 describe('parseMoveOutEndReason', () => {
   it('沒有本文或沒有 endReason：null（舊的呼叫端照常發起退租）', () => {
     expect(parseMoveOutEndReason(undefined)).toEqual({ ok: true, value: null });

@@ -2,12 +2,17 @@ import { checkAccess } from '../authorize';
 import { getCase } from '../case-store';
 import type { OrgTx } from '../pg/with-tx';
 import { parseDate } from '../receivables/dates';
+import { getTerminationDate } from '../case-store/termination-date';
 import { cancelPeriodsAfterTermination } from './open';
 
 export type TerminatePeriodsResult =
   | { ok: true; cancelledPeriods: string[] }
   | { ok: false; reason: 'not_found' | 'wrong_state' | 'invalid_date' }
-  | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null };
+  | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null }
+  /** 送來的日期和案件記下的終止日不同（#1786）。terminationDate 是記下的那一天。 */
+  | { ok: false; reason: 'termination_date_mismatch'; terminationDate: string }
+  /** 案件沒有記終止日（到期，或發起退租時沒有填原因）：租期照原本的迄日，沒有期別要取消（#1786）。 */
+  | { ok: false; reason: 'no_termination_date' };
 
 /** 租期的第一天與最後一天（含）。案件沒有租期時，以應收期別最早的起日與最晚的迄日補上。都沒有時是 null，不檢查那一端。 */
 export async function leaseTermBounds(tx: OrgTx, caseId: string): Promise<{ termStart: string | null; termEnd: string | null }> {
@@ -32,6 +37,9 @@ export function withinTerm(date: string, bounds: { termStart: string | null; ter
  * 提前終止後取消應收期別（R14，ADR-0050 決議 5）。案件必須在結算中：取消不能復原（資料庫觸發器擋 cancelled 回 active），
  * 而取消退租只在退租中，所以結算中之後才不會有「取消退租卻回不去」的情況。終止日格式或日期不合法回 invalid_date，什麼都不改。
  * 終止日不得早於租期開始，也不得晚於租期結束（#1038），超出時回 out_of_term，什麼都不改。
+ * 終止日只有一個來源（#1786）：案件記下的那一天（getTerminationDate）。送來的日期不同時回 termination_date_mismatch，
+ * 沒有記終止日時回 no_termination_date，都什麼都不改。取消不能復原，所以不收畫面或舊請求帶來的別的日期。
+ * 案件已在結算中，不能再取消退租，所以檢查之後記下的終止日不會再變。
  * 權限由呼叫端先用 hasCancelPeriodsAccess() 確認（只放行主辦組織的路徑，不能用 authorize() 取代）。
  */
 export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminationDate: string): Promise<TerminatePeriodsResult> {
@@ -46,6 +54,9 @@ export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminatio
   if (kase.state !== 'settling') return { ok: false, reason: 'wrong_state' };
   const bounds = await leaseTermBounds(tx, caseId);
   if (!withinTerm(terminationDate, bounds)) return { ok: false, reason: 'out_of_term', ...bounds };
+  const recorded = await getTerminationDate(tx, caseId);
+  if (recorded === null) return { ok: false, reason: 'no_termination_date' };
+  if (recorded !== terminationDate) return { ok: false, reason: 'termination_date_mismatch', terminationDate: recorded };
   return { ok: true, cancelledPeriods: await cancelPeriodsAfterTermination(tx, caseId, terminationDate) };
 }
 
@@ -70,25 +81,4 @@ export async function canCancelPeriods(tx: OrgTx, caseId: string): Promise<boole
   return kase?.kind === 'lease' && kase.state === 'settling';
 }
 
-/**
- * 案件的終止日（#1038）：最新一筆發起退租事件（move_out_started）記下的終止日。
- * 結束原因不是提前終止（到期、沒有記錄），或沒有發起退租事件時是 null。最新一筆是到期時也是 null，不回頭找舊的。
- * 權限由呼叫端先確認。
- */
-export async function getTerminationDate(tx: OrgTx, caseId: string): Promise<string | null> {
-  const { rows } = await tx.query<{ payload: Record<string, unknown> }>(
-    `SELECT payload FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started' ORDER BY id DESC LIMIT 1`,
-    [caseId],
-  );
-  const payload = rows[0]?.payload;
-  if (!payload || payload.endReason !== 'early_termination') return null;
-  const date = payload.terminationDate;
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  try {
-    parseDate(date);
-  } catch (error) {
-    if (error instanceof RangeError) return null;
-    throw error;
-  }
-  return date;
-}
+export { getTerminationDate };
