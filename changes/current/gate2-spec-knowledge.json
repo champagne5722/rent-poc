@@ -1,42 +1,42 @@
 {
-  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
-  "spec_summary": "同一個簽署標的已有送簽在處理中而擋下時，簽署模組丟 SendInProgressRefusal，狀態碼與訊息不變。explainConsentFailure 多收這次的錯誤：先看案件已放棄、契約書已換掉或附件二已離開草稿，都不是而錯誤是 SendInProgressRefusal 時，說明附件二已經有人送出。單獨重送與和契約書一起送簽兩個入口都用它。建立簽署任務改用 enqueueSignTaskCreation，撞到進行中的那一列時只回 null，不再讀回它。",
+  "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
+  "spec_summary": "新增 org.before_start_cancellations（一份解除）與 org.before_start_cancellation_consents（每位承租人一列）。屋主送出原因，期限是送出後 7 天或起租日前一天，先到者。屋主上傳雙方簽名的掃描檔並指出每一位簽名的承租人；一位都不少時，同一個交易寫同意、結案、取消全部應收、寫履歷並通知。不同意、收回、過期、入帳、送出入住點交或案件離開生效中時，這一份結束，契約不變。規則由資料庫守住。",
   "out_of_scope": [
-    "說明文字",
-    "送簽的鎖與資料庫",
-    "畫面",
-    "DESIGN.md、docs/agents/ui.md、GLOSSARY.md 只引用"
+    "畫面：DESIGN.md 與 docs/agents/ui.md 只引用，沒有改",
+    "退款紀錄、示範資料（#1563）",
+    "代管、包租、轉租（#1564）",
+    "免登入連結（#1588）"
   ],
   "system_impact_table": [
     {
-      "module": "src/lib/signing-module/subscriber.ts、module.ts",
-      "status": "modify",
-      "conflict_notes": "新增錯誤的類別並在原處丟出。它是 SigningRefusal 的子類別，狀態碼與訊息不變，其他呼叫端不受影響。"
+      "module": "db/migrations/0600",
+      "status": "add",
+      "conflict_notes": "兩張新表、一個判斷函式與觸發器；放寬履歷結束原因的 CHECK。沒有改寫 write_back_on_case_end 與 holdover_range。#1715 也改同一個 CHECK 與結案寫回"
     },
     {
-      "module": "src/lib/signing-module/outbox.ts",
-      "status": "modify",
-      "conflict_notes": "新增 enqueueSignTaskCreation，只給建立簽署任務用。enqueueOutbox 不再收 create_sign_task；撤回、重寄、保存檔案與通知信 4 個呼叫端的 SQL 與行為不變。"
+      "module": "src/lib/before-start-cancellation、src/app/api/cases/[id]/before-start-cancellations",
+      "status": "add",
+      "conflict_notes": "新的模組與五支路由"
     },
     {
-      "module": "src/lib/case-documents/sublease-consent.ts",
+      "module": "src/lib/cases/transitions.ts",
       "status": "modify",
-      "conflict_notes": "explainConsentFailure 多一個參數。"
+      "conflict_notes": "生效中的租賃案件多一個輸入 cancel_before_start，直接到已結案。#1715、#1718 也改這個檔"
     },
     {
-      "module": "src/lib/contracts/send.ts、src/app/api/cases/[id]/documents/sublease-consent/send/route.ts",
+      "module": "src/lib/ledger/confirm-receipt.ts、src/lib/inspection-records/repository.ts",
       "status": "modify",
-      "conflict_notes": "把錯誤傳進去。回應的格式不變。"
+      "conflict_notes": "拿到鎖之後重查案件是否已解除；入住點交送出前先鎖案件。#1718 也改這兩個檔"
     },
     {
-      "module": "src/lib/case-documents/consent-sending.pg.test.ts",
+      "module": "src/lib/case-ledger/open.ts、src/lib/case-history、src/lib/jobs/timers、src/lib/access、src/lib/audit",
       "status": "modify",
-      "conflict_notes": "新增 16 項並行測試。"
+      "conflict_notes": "取消全部期別、履歷標明沒有起租、每日計時器、兩個動作、六種稽核"
     },
     {
-      "module": "db/、畫面",
-      "status": "unaffected",
-      "conflict_notes": "沒有改。"
+      "module": "GLOSSARY.md、docs/adr、docs/data-model.md",
+      "status": "modify",
+      "conflict_notes": "新增 ADR-0125；0013、0015、0016、0050 加修訂註記。#1715 與 #1718 都用了 ADR-0123，由主控排號"
     }
   ],
   "knowledge_citations": [
@@ -53,15 +53,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "0c40b08cec284d9c5b103a95be2749775142a01ac7191e7b37c9a10b27404a8d"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "GLOSSARY.md": "0c40b08cec284d9c5b103a95be2749775142a01ac7191e7b37c9a10b27404a8d"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程：修正既有說明的判斷，依據是已定案的 #1673。",
+  "skip_reason": "規格 #1554 已查過法條與同業做法，這張只實作其中一段，沒有新的產品方向。",
   "external_benchmark": null
 }

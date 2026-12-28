@@ -1,83 +1,86 @@
 {
-  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
-  "business_problem": "兩位同事同時重送附件二時，後到的一位偶爾看到「送簽處理中，請稍後再試」，不是 #1673 定的「附件二已經有人送出，請重新整理頁面」。守這條規則的測試也會偶爾失敗，擋住不相干的合併。資料沒有錯：仍只成立一份。",
+  "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
+  "business_problem": "租約簽完、起租日還沒到，雙方都同意不租了，系統沒有這條路。屋主只能做一次假的退租、點交與結算，房子不能重新刊登，承租人仍看到之後每一期應收租金。",
   "p1_success": {
-    "primary_metric": "後到的一位被擋下後，前一位在查原因的途中寫回結果時，看到正確說明的情況由 14 種中的 4 種提升至 14 種（2 個入口；查原因途中 2 個時間點各 3 種結果，加上剛撞到前一位的那一刻被服務商拒絕）。",
+    "primary_metric": "雙方同意不租時，屋主要做的假退租與假點交由 1 次降至 0 次：送出 1 次，每一位承租人各簽名 1 次，案件當下結案。",
     "counter_metrics": [
-      "同一件案件成立兩份附件二 0 件",
-      "案件已放棄或契約書已換掉時，說明被改成「已經有人送出」0 件",
-      "其他簽署標的送簽撞在一起時的說明改變 0 處"
+      "少一位承租人同意就結束的契約 0 件",
+      "不同意、收回、過期、入帳或點交之後，契約被改變的 0 件",
+      "別的組織讀得到或能同意的 0 件",
+      "已簽完的其他案件被改動的 0 件"
     ],
-    "stop_loss_line": "重現不出來，或必須改送簽的鎖或資料結構才能完成時，停止並寫在議題留言。",
-    "exception_escape_hatch": "只改錯誤的種類與說明的判斷，有問題時 git revert 該次合併，不影響資料。",
-    "error_and_edge_handling": "（1）前一位成立、被服務商拒絕、成立後馬上被拒簽，三種結果各測兩個時間點；另測後到的一位剛撞到前一位的那一刻，前一位被拒絕。（2）案件已放棄、契約書已撤回或換掉：先說明那個原因，和原本相同。（3）讀不到案件現在的情況：回原本的錯誤，和原本相同。",
-    "verification_timing": "修正前先跑失敗的測試；開 PR 前跑真實 PostgreSQL 18 的測試、npm run verify 與手動的完整 CI；合併前由另一家模型盲審。",
-    "if_p_then_q": "如果被擋下的原因直接帶到說明，不靠事後重查，前一位何時寫回結果就不影響後到的一位看到的說明。",
+    "stop_loss_line": "真實 PostgreSQL 測試證明同意與排程、入帳或送出點交能同時成功，或少一位同意也能結案時，不合併。",
+    "exception_escape_hatch": "只新增資料表、欄位值與觸發器，不改既有的列。退版時先還原程式，入口就消失；已解除的案件是已結案，不自動復原。",
+    "error_and_edge_handling": "過期看當下的日期，不等排程；沒有租期起日的舊案件擋下；帳上有錢時擋下，等 #1563；承租人 Email 不合格時照樣解除，回應寫出通知了幾位；檔案寫入後交易失敗時刪掉檔案。",
+    "verification_timing": "開 Draft PR 前跑相關測試、真實 PostgreSQL 18 的並行測試與 npm run verify；開 PR 後手動跑一次完整 CI（不部署）；之後由另一家模型盲審。",
+    "if_p_then_q": "如果解除只看每一位承租人的同意，而且同意與結案在同一個交易，就不需要假的退租與點交，也不會有只做一半的狀態。",
     "out_of_scope": [
-      "不改 #1673 定的說明文字",
-      "不改送簽的鎖、資料庫與畫面",
-      "不改契約書與其他文件送簽撞在一起時的說明"
+      "畫面（#1562）",
+      "有錢要退時的退款紀錄、示範資料與解除的紀錄（#1563）",
+      "代管、包租與轉租案件（#1564）",
+      "免登入連結的同意（#1588）",
+      "起租前的單方通知（#1585）"
     ],
-    "stakeholder_win_win": "後到的同事知道要重新整理；屋主照舊只收到一份邀請；工程端不再被偶發的測試失敗擋住合併。"
+    "stakeholder_win_win": "屋主當天就得重新刊登；承租人不會收到一份不存在的租約的帳；每一位承租人都不會被別人替他放棄租約。"
   },
   "p2_direction": {
-    "restated_problem": "簽署模組擋下後到的一位時，已經確定有人正在送，但這個事實沒有傳出來，之後用兩次查詢去猜。改成把它傳出來直接用。",
-    "conversation_alignment_confirmed": true,
+    "restated_problem": "生效中的自管租賃案件多一條結束的路：起租日之前，每一位承租人與共同承租人都在紙本簽名同意後，直接結案，應收全部取消，房子空出來。少一位同意時什麼都不變。",
+    "conversation_alignment_confirmed": false,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
-      "assessed": true,
-      "hurts_core_or_irreversible_schema": false,
-      "owner": "bot",
-      "reviewer_model": "Google Gemini"
+      "assessed": false,
+      "hurts_core_or_irreversible_schema": true,
+      "owner": "ceo",
+      "reviewer_model": ""
     },
     "routine_usability": {
-      "assessed": true,
+      "assessed": false,
       "owner": "bot",
-      "reviewer_model": "Google Gemini"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo"
     },
     "business_value": {
-      "touched": false,
+      "touched": true,
       "owner": "ceo"
     },
     "business_viability_irreversible": {
-      "touched": false,
+      "touched": true,
       "owner": "ceo"
     }
   },
   "ceo_approvals": [],
   "premortem_unknowns": {
-    "author_model": "claude-opus-5-6",
-    "reviewer_model": "Google Gemini",
+    "author_model": "Claude Code",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "後到的同事會說：說明寫已經有人送出，重新整理後卻看到沒有送出。這只在前一位被服務商拒絕時發生，重新整理後能重送。",
-      "extreme_edge_tester": "前一位在兩次查詢之間成立、被服務商拒絕、成立後馬上被拒簽；和契約書一起送簽時同事單獨重送。",
-      "system_reality_checker": "已用真實 PostgreSQL 18 重現，失敗的回應和議題記的相同。呼叫 explainConsentFailure 的只有兩處，都已改。盲審另外查出 enqueueOutbox 有同類的兩段查詢，開工時沒有想到，已重現並修正。中斷超過 10 分鐘的送簽會先被標成失敗，不會走到這個錯誤。",
-      "business_guardrail_auditor": "說明文字沿用 #1673，沒有新增對外的內容，不寫送出的人是誰。"
+      "frontline_opponent": "屋主會說：我自己上傳就算承租人同意，承租人沒看過怎麼辦。回應：必須附雙方簽名的掃描檔並逐一指出簽名的人，解除後寄信給每一位承租人。平台目前沒有讓承租人提出異議的入口。",
+      "extreme_edge_tester": "同意和排程、入帳、送出點交、收回、另一份同意同時發生，都用兩條連線的真實 PostgreSQL 測試。送出之後才加入的共同承租人也必須簽。",
+      "system_reality_checker": "其他還沒合併的分支也在改結案寫回、佔用期間、入帳與點交。所以不改寫既有的資料庫函式，只加觸發器；PR 列出合併後要一起檢查的地方。",
+      "business_guardrail_auditor": "解除不能復原，而且影響住的權利。少一位同意時由資料庫擋下，不只靠程式；通知寫明不影響其他權利，不寫「沒有同意就不能離開」。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "前一位最後被服務商拒絕，附件二其實沒有送出。",
-        "consequence_if_ignored": "後到的一位看到「已經有人送出」，重新整理後才知道要重送。",
-        "options_ab_and_recommendation": "A（這次照驗收條件的字面做）：不論結果都是同一句。B：另外定一句說明。主控決定採用 A（不是使用者決定）：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8131662564"
+        "concrete_case": "承租人住在不同地方，各簽一張紙，不是同一張。",
+        "consequence_if_ignored": "屋主得先合併成一個檔案才能上傳。",
+        "options_ab_and_recommendation": "A（目前做法，最保守）：一次上傳一個檔案，內含每一位的簽名。B：逐位上傳。還沒問使用者，寫在 #1561 的留言。"
       },
       {
-        "concrete_case": "只把兩次查詢的順序對調。",
-        "consequence_if_ignored": "前一位成立時會對，但前一位被服務商拒絕時仍看到「送簽處理中」，說明還是看時間點。",
-        "options_ab_and_recommendation": "A（採用）：用擋下的錯誤判斷，和時間點無關。B：對調順序，改動少一點但不完整。"
+        "concrete_case": "承租人說不同意，但他不登入平台。",
+        "consequence_if_ignored": "沒有人登記時，這一份要等到過期。",
+        "options_ab_and_recommendation": "A（目前做法）：由屋主代為登記。B：等 #1588 的免登入連結才開放。還沒問使用者，寫在 #1561 的留言。"
       },
       {
-        "concrete_case": "之後有人在別處改寫這個錯誤，或另寫一個相同文字的錯誤。",
-        "consequence_if_ignored": "判斷失效，回到偶爾出錯。",
-        "options_ab_and_recommendation": "A（採用）：以錯誤的類別判斷，不比對文字，並由並行測試守住。B：比對訊息文字，改字就失效。"
+        "concrete_case": "已經收了押金或第一期租金，雙方想解除。",
+        "consequence_if_ignored": "這張票的入口會擋下，屋主仍要走退租。",
+        "options_ab_and_recommendation": "A（目前做法，議題的範圍）：擋下並說明原因，等 #1563 的退款紀錄。B：先沖銷入帳再解除，但帳上會看不出退了錢，不建議。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作修正後才補審，不是開工前審的。第一次審 2b0df319 指出漏了兩項風險（https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8132400868），已補測試與修正。複審 a99ce50d 的原文：「`premortem_unknowns`：前次審查指出的兩個遺漏（`enqueueOutbox` 502 競態、以及 `SendInProgressRefusal` 後放棄／撤回優先序測試）皆已於 `7927855a`、`2e479386`、`a99ce50d` 補齊，現已無未解之高風險未知；回填時請如實註明事前驗屍為實作修正後補審通過，並同步補寫這兩項。」全文：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }

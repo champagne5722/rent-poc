@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
-  "title": "兩個人同時重送附件二，後到的一位一律看到附件二已經有人送出（#1686）",
+  "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
+  "title": "屋主自管的租約在起租前解除：屋主送出，每一位承租人紙本同意後結案（#1561）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1686"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1561"
 }

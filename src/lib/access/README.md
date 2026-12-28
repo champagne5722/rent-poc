@@ -110,6 +110,7 @@
 | `inspection.read`、`inspection.record` | 讀點交紀錄，與建立、改草稿、送出、出租方補充（MIL-135，事實檔 F1）。承租人沒有 `inspection.record`，只有確認與補充。`inspection.record` 是 `inspection` 範圍的代操作 |
 | `move_out.start` | 發起退租，ADR-0016 決議 7 與 ADR-0023 決議 7 |
 | `move_out.cancel` | 取消退租（MIL-136）。案件在 `move_out`。與發起退租同一批人，承租人沒有。`inspection` 範圍的代操作 |
+| `before_start_cancellation.manage`、`before_start_cancellation.read` | 起租前解除（#1561，ADR-0125）：送出、上傳紙本同意、登記不同意、收回，與讀取。只有主辦組織：寫入是 `admin`、`staff`，案件在 `active`；讀取所有角色、任何狀態。承租人沒有，他的同意是紙本。包租案件沿用自管的主辦組織角色，送出時由資料庫函式擋下，回 409 `not_applicable`。代管與轉租沒有這兩個動作（#1564） |
 | `inspection.demand_notice`、`inspection.deem_complete` | 退租點交的記催告與標記視為完成（MIL-136，條例第 12 條第 1 項）。案件在 `move_out`。與 `inspection.record` 同一批人，承租人沒有。`inspection` 範圍的代操作。所定期限與催告由 repository 與觸發器檢查 |
 | `sublease_consent_delivery.read`、`sublease_consent_delivery.send` | 把附件二交給轉租案件的承租人與共同承租人的狀態、重寄與取得連結（#1053，條例第 29 條第 2 項）。只有轉租案件的主辦組織：讀取所有角色，重寄與取得連結 `admin`、`staff`，案件在送簽之後（含簽署中）、結案之前。次承租人經免登入連結下載，不經這兩個動作 |
 | `sublease_owner_notice.read`、`sublease_owner_notice.send`、`sublease_owner_notice.record` | 轉租簽約後通知屋主的狀態、補寄與記錄系統外的書面通知（MIL-211、MIL-259，條例第 29 條第 3 項）。只有轉租案件的主辦組織：讀取所有角色，補寄與記錄 `admin`、`staff`，案件在簽完之後、結案之前。屋主與承租人一律沒有，因為通知內文有次承租人的姓名與通訊地址。屋主只經案件詳情看到「業者已記錄書面通知」與通知日期，讀不到備註與憑證 |

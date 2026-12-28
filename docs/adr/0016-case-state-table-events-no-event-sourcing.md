@@ -4,6 +4,8 @@ status: accepted
 
 # 案件用狀態表加事件表，不採全面事件溯源
 
+> 2026-12-28 修訂（#1561，[ADR-0125](0125-a-lease-can-end-before-it-starts-when-every-tenant-agrees.md)）：決議 3 多一條路，生效中的租賃案件在起租日之前得因起租前解除直接轉 `closed`，不經 `move_out` 與 `settling`。決議 6 多一種結案：帳上沒有錢時由系統在承租人全部同意的同一個交易結案，沒有結算單與退還證明，不算未結。原文保留。
+>
 > 2026-12-25 修訂（#1593，[ADR-0122](0122-who-handles-a-case-comes-from-custody-records-not-from-the-hosting-org.md)）：決議 16 的案件換過手之後，步驟 3 切換組織時一併帶入今天的經手方，步驟 4 的稽核與站內通知寫在經手方的組織，不寫在案件的 `org_id`。沒有換手過的案件不變。原文保留。
 >
 > 2026-12-17 修訂（#854，[ADR-0112](0112-signing-checklist-is-case-documents-cases-link-by-prerequisite-case-active-when-required-documents-done.md)）：決議 11 的「案件只認目前合約」修訂。案件底下有文件項目，必要項目全部完成時案件才生效。原文保留。
