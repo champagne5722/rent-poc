@@ -172,3 +172,25 @@ test('目前的 changes/current/gate3-verification-review.json 通過證據一�
   });
   assert.deepEqual(problems, []);
 });
+
+// 第 3 關對帳表的狀態字（PE-RENT-005、PE-RENT-084）：填自訂的字會被四關引擎退回（G3-11），推上去才知道。
+// 引擎通過過的只有這兩個字：pass（做到）與 honestly_limited（沒有完全做到，照實寫）。引擎改了可用的字時，這裡跟著改。
+const RECONCILIATION_STATUSES = ['pass', 'honestly_limited'];
+function invalidReconciliationStatuses(gate3) {
+  return (gate3.reconciliation_table ?? [])
+    .map((row, index) => ({ index, status: row?.status }))
+    .filter((row) => !RECONCILIATION_STATUSES.includes(row.status))
+    .map((row) => `對帳表第 ${row.index + 1} 列的狀態「${row.status ?? ''}」不是 ${RECONCILIATION_STATUSES.join(' 或 ')}`);
+}
+
+test('invalidReconciliationStatuses 擋下自訂的狀態字', () => {
+  assert.deepEqual(invalidReconciliationStatuses({ reconciliation_table: [{ status: 'pass' }, { status: 'honestly_limited' }] }), []);
+  assert.deepEqual(invalidReconciliationStatuses({ reconciliation_table: [{ status: 'delivered' }, { status: 'pass' }, {}] }), [
+    '對帳表第 1 列的狀態「delivered」不是 pass 或 honestly_limited',
+    '對帳表第 3 列的狀態「」不是 pass 或 honestly_limited',
+  ]);
+});
+
+test('目前的 changes/current/gate3-verification-review.json 對帳表只用引擎認得的狀態字', () => {
+  assert.deepEqual(invalidReconciliationStatuses(JSON.parse(read('changes/current/gate3-verification-review.json'))), []);
+});

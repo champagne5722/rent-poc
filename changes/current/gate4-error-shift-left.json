@@ -37,12 +37,13 @@
     {
       "id": "PE-RENT-084",
       "trigger_condition": "第 3 關對帳表的狀態填了自訂的字（delivered），four-gates 回報 G3-11（#1786，檢查版本 cbbeca7）。和 PE-RENT-005 是同一種錯，第二次發生",
-      "root_cause": "照樣板與上一張的 honestly_limited 推測通過的字，沒有查上一次通過的 gate3 用的是 pass；PE-RENT-005 當時沒有升級成檢查。",
+      "root_cause": "照樣板與上一張的 honestly_limited 推測通過的字，沒有查上一次通過的 gate3 用的是 pass；PE-RENT-005 當時沒有升級成檢查，所以推上去才知道。",
       "category": "reporting",
       "occurrence_count": 2,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": "沒有加檢查。這次改成 pass。可用的字只有 pass 與 honestly_limited，建議寫進 changes/templates 的說明或加一支本機檢查，由主控決定。"
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/four-gates-hygiene.test.mjs",
+      "check_scope": "只擋第 3 關對帳表的狀態字不是 pass 或 honestly_limited。其他欄位的可用值（例如實測證據的 status、第 2 關影響表的 status）沒有擋。"
     }
   ]
 }
