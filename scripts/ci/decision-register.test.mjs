@@ -8,7 +8,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import * as register_ from './decision-register.mjs';
 
-const { SEED_IDS, checkBaseline, checkRegister, checkSeed, checkTickets, parseRegister, readBase, run } = register_;
+const { SEED_IDS, askSection, checkBaseline, checkRegister, checkSeed, checkSpecSources, checkTickets, isActive } = register_;
+const { parseRegister, readBase, run, runSpec } = register_;
 const REPO = new URL('../..', import.meta.url);
 const read = (rel) => fs.readFileSync(new URL(rel, REPO), 'utf8');
 
@@ -29,6 +30,7 @@ const inferred = (over = {}) => ({
   kind: '主控解讀',
   date: '2026-12-25',
   sources: ['#1588'],
+  basis: { type: '不是規則' },
   status: '已定還沒做',
   gaps: [{ ticket: 1629, what: '還沒做' }],
   ...over,
@@ -531,4 +533,228 @@ test('第三次盲審退回改過的條目', () => {
   const specs = [461, 1478, 1553, 1554, 1584, 1585, 1586, 1587, 1588];
   const onSpec = real().data.items.filter((item) => item.id !== 'I08' && (item.gaps ?? []).some((gap) => specs.includes(gap.ticket)));
   assert.deepEqual(onSpec.map((item) => item.id), []);
+});
+
+// 來源核對（#1792）。下面的條目、留言與規格段落抄自公開的票與 dev（be7dbd4）上的表；
+// 抄成固定資料，之後使用者回覆、表改了，這裡的案例不跟著變。
+const S34 = {
+  id: 'S34',
+  group: '錢與文件',
+  content: '不放現值',
+  kind: '轉述',
+  date: '2026-12-25',
+  sources: ['#1587', '#1709'],
+  status: '照舊',
+  evidence: ['GLOSSARY.md'],
+  note: '只有主控轉述（#1587）。',
+};
+const S51 = {
+  id: 'S51',
+  group: '畫面',
+  content: '屋主在合約頁看得到當事人稱謂與簽署進度',
+  kind: '轉述',
+  date: '2026-12-18',
+  sources: ['#952 comment 7855857517', '#1760'],
+  status: '沒驗到',
+  gaps: [{ ticket: 1746, what: '測試直接寫資料庫與替身資料，沒有從屋主的案件頁走到合約頁' }],
+  evidence: ['src/lib/contract-doc/member-load.pg.test.ts'],
+  unverified: '測試直接寫資料庫與替身資料，沒有從屋主的案件頁走到合約頁',
+};
+const DECISION_CARD = '使用者在決策卡「屋主打開自己案件的合約頁時，要看到簽署進度嗎？」選「看稱謂與簽署進度」。';
+const READ_BACK = `- 對照表 S51 的內容：屋主在合約頁看得到當事人稱謂與簽署進度
+- 使用者 2026-12-18 的回覆，抄自 #952 留言 7855857517：${DECISION_CARD}`;
+const s51Github = () => ({
+  issues: { 952: open, 1746: open, 1760: open, 1792: open },
+  comments: { 952: [{ id: 7855857517, body: DECISION_CARD }], 1792: [{ id: 8149224170, body: READ_BACK }] },
+});
+const confirmedAt = (source) => ({ ...S51, confirmed: { source, date: '2026-12-28' } });
+
+test('案例 1：S34 只有主控轉述，判成待確認；寫照舊被擋；每日報告最上面有它與問句', async () => {
+  assert.match(problems(S34), /S34：轉述而沒有 confirmed，status 必須是 待確認/);
+  assert.equal(isActive(S34), false);
+  const pending = { ...S34, status: '待確認' };
+  assert.deepEqual(checkRegister(register(pending)), []);
+  assert.equal(isActive(pending), false);
+
+  const comments = {};
+  const code = await run({
+    required: [],
+    raw: JSON.stringify(register(pending)),
+    tickets: true,
+    report: true,
+    fetchJson: fakeGithub({ issues: { 1587: open, 1709: open }, comments }),
+    log: () => {},
+  });
+  assert.equal(code, 0);
+  const body = comments[900][0].body;
+  assert.match(body, /- S34：你 2026-12-25 說的是『不放現值』，對嗎？出處：#1587、#1709/);
+  assert.ok(body.indexOf('等使用者一句話') < body.indexOf('狀態：'), '問句要排在狀態前面');
+});
+
+test('案例 2：S51 指到有那句話的紀錄後有效；指到沒有那句話的決策卡留言，每日檢查擋下', async () => {
+  assert.match(problems(S51), /S51.*status 必須是 待確認/);
+  const good = confirmedAt('#1792 comment 8149224170');
+  assert.deepEqual(checkRegister(register(good)), []);
+  assert.equal(isActive(good), true);
+  assert.equal(await tickets([good], s51Github()), '');
+
+  const wrong = confirmedAt('#952 comment 7855857517');
+  assert.match(await tickets([wrong], s51Github()), /S51：confirmed 指的 #952 comment 7855857517 裡找不到/);
+});
+
+test('confirmed 只認票的留言與有效日期；排程自己的問句不能當回覆；留言要屬於寫的那張票', async () => {
+  for (const source of ['#952', 'PRODUCT.md', 'PR 1724 comment 1']) {
+    assert.match(problems(confirmedAt(source)), /confirmed 要寫/, source);
+    assert.equal(isActive(confirmedAt(source)), false, source);
+  }
+  assert.match(problems({ ...S51, confirmed: { source: '#1792 comment 1', date: '昨天' } }), /confirmed 要寫/);
+  const github = s51Github();
+  github.comments[1792][0].body = `<!-- decision-register-report -->\n${READ_BACK}`;
+  assert.match(await tickets([confirmedAt('#1792 comment 8149224170')], github), /S51.*找不到/);
+  assert.match(await tickets([confirmedAt('#952 comment 8149224170')], s51Github()), /S51.*屬於 #1792/);
+});
+
+// #1586「主控定的事」。2026-12-25 的本文：現行本文把查封那一條劃掉並註明已取代，這裡還原成劃掉前的字。
+const SPEC_1586 = `## Further Notes
+
+主控定的事，使用者看到後仍能改：
+
+- 業者只知道有沒有人用。
+- 上線前沒有點交紀錄的租約視為已點交。
+- 有查封時只警告不擋下。平台不判斷能不能出租。
+- 委託申請與代填的預設租金一起移除（#1572 沒定的那一題）。
+
+---
+`;
+
+test('案例 3：#1586 查封只警告不擋下那一條沒有來源標記，回報出來', () => {
+  const { found, missing } = checkSpecSources(SPEC_1586);
+  assert.equal(found, true);
+  assert.equal(missing.length, 4);
+  assert.ok(missing.some(({ line, text }) => line === 7 && text === '有查封時只警告不擋下。平台不判斷能不能出租。'));
+});
+
+test('四種來源標記放行；沒寫條號、不在結尾、空的標記不放行；劃掉已取代的不算', () => {
+  const lines = [
+    '主控定的事，使用者看到後仍能改：',
+    '',
+    '- 續約時舊約不做退租點交。（法：租賃住宅市場發展及管理條例第 12 條第 1 項）',
+    '- 整棟租給一個人簽一份。（沒有明文，查過：民法第 421、422、425、443 條）。',
+    '- 租賃範圍可勾「全部」。（範：內政部住宅租賃契約書範本第一條）',
+    '- 返還要看占有有沒有交回出租人。（判：最高法院 111 年度台上字第 2180 號）',
+    '- ~~有查封時只警告不擋下。平台不判斷能不能出租。~~（已被取代，見修訂註記第 1 列與 #1750：擋下）',
+    '- 包租期滿時，底下有轉租也能記結束（#1572 沒定的那一題）。',
+    '- 出租人任意終止算到月底。（沒有明文，查過：應記載事項第十四點）',
+    '- （法：民法第 451 條）期滿後承租人繼續住時，提醒可能視為不定期租約。',
+    '- 期滿後承租人繼續住時提醒。（法：）',
+    '',
+    '## 下一節',
+    '',
+    '- 這一條不在那一節裡。',
+  ];
+  assert.deepEqual(
+    checkSpecSources(lines.join('\r\n')).missing.map((item) => item.line),
+    [8, 9, 10, 11],
+  );
+  assert.deepEqual(checkSpecSources('# 規格\n\n- 沒有那一節。'), { found: false, missing: [] });
+});
+
+test('--spec 指令：缺標記結束碼 1 並印出行號，都有標 0，讀不到檔 2', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decision-spec-'));
+  const file = path.join(dir, '1586.md');
+  fs.writeFileSync(file, SPEC_1586);
+  const lines = [];
+  assert.equal(runSpec(file, (line) => lines.push(line)), 1);
+  assert.match(lines.join('\n'), /第 7 行缺來源標記：有查封時只警告不擋下/);
+  const script = new URL('./decision-register.mjs', import.meta.url);
+  assert.throws(() => execFileSync('node', [script.pathname, '--spec', file], { stdio: 'pipe' }), { status: 1 });
+  fs.writeFileSync(file, '主控定的事：\n\n- 續約時舊約不做退租點交。（法：條例第 12 條）\n');
+  assert.equal(runSpec(file, () => {}), 0);
+  assert.equal(runSpec(path.join(dir, '沒有.md'), () => {}), 2);
+});
+
+const I05 = {
+  id: 'I05',
+  group: '資產',
+  content: '沒登記的單位寫「還沒登記／沒有人用」；整棟租給一個人簽一份',
+  kind: '主控解讀',
+  date: '2026-12-28',
+  sources: ['#1709 comment 8128144635'],
+  status: '做了一部分',
+  gaps: [{ ticket: 1758, what: '租賃案件只能有一個單位，整棟簽不了一份' }],
+};
+
+test('案例 4：basis 寫沒有明文卻沒有任何條號，擋下', () => {
+  const withRef = (ref) => ({ ...I05, basis: { type: '沒有明文', ref } });
+  const bad = withRef('沒有看到要求逐層簽約的規定。');
+  assert.match(problems(bad), /I05：寫「沒有明文」必須在 basis\.ref 寫出查過哪幾條/);
+  assert.equal(isActive(bad), false);
+  for (const ref of ['民法第 421 條', '條例第 3、4、5、7、9 條', '民法第 421、450 條', '第三條', '民法第 3-1 條', '第 10 至 12 條']) {
+    assert.deepEqual(checkRegister(register(withRef(ref))), [], ref);
+  }
+});
+
+test('basis：沒填就待確認；類型只認五種；只有不是規則能省略依據', () => {
+  assert.match(problems(I05), /I05：主控解讀沒有可用的 basis.*status 必須是 待確認/);
+  assert.match(problems({ ...I05, basis: { type: '' } }), /I05.*basis\.type/);
+  assert.match(problems({ ...I05, basis: { type: '慣例', ref: '第 1 條' } }), /I05.*basis\.type/);
+  assert.match(problems({ ...I05, basis: { type: '法條' } }), /I05.*basis\.ref/);
+  assert.equal(isActive({ ...I05, basis: { type: '不是規則' } }), true);
+  // 使用者回覆過的主控解讀，不必另外找依據
+  assert.equal(isActive({ ...I05, confirmed: { source: '#1792 comment 1', date: '2026-12-28' } }), true);
+});
+
+// S30：引文是語音轉述，公開紀錄寫明可能有錯字。
+const S30 = {
+  id: 'S30',
+  group: '流動',
+  content: '先把屋主自租的整條做完',
+  kind: '原話',
+  quotes: [{ text: '先把屋主自租的整條做完', date: '2026-12-25', level: '轉寫', source: '#1467' }],
+  sources: ['#1467'],
+  status: '做了一部分',
+  gaps: [{ ticket: 1583, what: '自租整條還沒做完' }],
+};
+
+test('案例 5：新增語音引文的條目沒有 confirmed，擋下並寫出怎麼補；舊條目不追溯，只列建議讀回', () => {
+  const data = parseRegister(read('docs/decisions/register.json')).data;
+  const real30 = data.items.find((item) => item.id === 'S30');
+  const added = { ...structuredClone(real30), id: 'S58', related: undefined, status: '做了一部分' };
+  const message = checkRegister({ ...register(added), umbrella_tickets: [] }).join('\n');
+  assert.match(message, /S58：新增條目的引文是轉寫（語音或簡轉繁），沒有 confirmed，status 必須是 待確認/);
+  assert.match(message, /貼在一則票留言，填 confirmed/);
+  assert.equal(isActive(added), false);
+  assert.equal(isActive({ ...added, confirmed: { source: '#1792 comment 1', date: '2026-12-28' } }), true);
+
+  const old = { ...S30, gaps: [{ ticket: 1630, what: S30.gaps[0].what }] };
+  assert.deepEqual(checkRegister(register(old)), []);
+  assert.equal(isActive(old), true);
+  assert.match(askSection([old]).join('\n'), /建議一併讀回.*S30/);
+  assert.doesNotMatch(askSection([old]).join('\n'), /等使用者一句話/);
+});
+
+test('isActive：作廢、待確認、空值回 false；有原話的回 true；程式判有效卻寫待確認，擋下', () => {
+  assert.equal(isActive(settled()), true);
+  assert.equal(isActive(done()), true);
+  assert.equal(isActive(settled({ status: '作廢' })), false);
+  assert.equal(isActive(null), false);
+  assert.match(problems(settled({ status: '待確認' })), /S01：程式判得出這一條有效，status 不得寫 待確認/);
+  assert.equal(isActive(settled({ status: '待確認' })), false);
+});
+
+test('問句：主控解讀不得寫成使用者說的；作廢的不問', () => {
+  const text = askSection([S34, I05, { ...S34, id: 'S35', status: '作廢' }]).join('\n');
+  assert.match(text, /S34：你 2026-12-25 說的是/);
+  assert.match(text, /I05：主控 2026-12-28 定的是.*（不是你說的）/);
+  assert.doesNotMatch(text, /S35/);
+});
+
+test('改成待確認、或從待確認改走，都要寫 history', () => {
+  const before = register(settled(), inferred());
+  const after = structuredClone(before);
+  after.items[0].status = '待確認';
+  assert.match(checkBaseline(after, before).join('\n'), /S01.*status/);
+  assert.match(checkBaseline(before, after).join('\n'), /S01.*status/);
+  after.items[0].history = [reason('status')];
+  assert.deepEqual(checkBaseline(after, before), []);
 });

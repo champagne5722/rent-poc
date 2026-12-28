@@ -2,6 +2,7 @@
 //
 //   node scripts/ci/decision-register.mjs            查表本身，並和 dev 上的版本比對；不連網
 //   node scripts/ci/decision-register.mjs --tickets  查表本身，再查 GitHub 的票、出處與原話
+//   node scripts/ci/decision-register.mjs --spec <檔案>  列出規格「主控定」那一節沒寫來源的條列
 //   加上 --report（每日排程用）：有問題或沒檢查到時，在 report_issue 指的票留一則並更新同一則。
 //
 // 結束碼：0 通過；1 表有問題；2 有項目沒有檢查到（連不到 GitHub、比對不到基準），不可當成通過。
@@ -14,13 +15,18 @@ const REGISTER = 'docs/decisions/register.json';
 const REPOSITORY = 'champagne5722/rent-poc';
 const FALLBACK_REPORT_ISSUE = 1723; // 表壞到讀不出 report_issue 時用
 
-const STATUSES = ['已做到', '沒驗到', '做了一部分', '已定還沒做', '照舊', '作廢'];
+const PENDING = '待確認';
+const STATUSES = ['已做到', '沒驗到', '做了一部分', '已定還沒做', '照舊', '作廢', PENDING];
 const NEEDS_GAP = ['沒驗到', '做了一部分', '已定還沒做'];
 const NO_GAP = ['已做到', '照舊', '作廢'];
 // 改成這幾個狀態代表「不再追」，必須留理由與證據。
 const CLOSING = ['已做到', '沒驗到', '照舊', '作廢'];
 const KINDS = ['原話', '轉述', '主控解讀'];
 const LEVELS = ['逐字', '轉寫'];
+const BASIS_TYPES = ['法條', '範本', '判決', '沒有明文', '不是規則'];
+// 條號：第 3 條、第三條、第 3 條之 1、第 3、4、5 條、第 10 至 12 條、第 3-1 條。「第十六點」不是條號。
+const NUMBER = '[\\d０-９一二三四五六七八九十百千零〇]+(?:\\s*(?:之|-)\\s*[\\d一二三四五六七八九十]+)?';
+const CLAUSE = new RegExp(`第\\s*${NUMBER}(?:\\s*(?:[、，,]|至|到|及|和|與)\\s*(?:第\\s*)?${NUMBER})*\\s*條`);
 const HISTORY_FIELDS = ['content', 'kind', 'quotes', 'status', 'gaps', 'report_issue', 'umbrella_tickets'];
 const SHORT_QUOTE = 6; // 這麼短的回答（Yes、B、不做社宅）單看看不出在答什麼
 const TRANSCRIBED = /語音|簡體|簡轉繁|轉成繁體|可能有錯字/;
@@ -29,6 +35,7 @@ const REPORTER = 'github-actions[bot]';
 const PR_COMMENT_SOURCE = /^PR \d+ comment \d+$/;
 const COMMENT_SOURCE = /^(?:#|PR )(\d+) comment (\d+)$/;
 const ISSUE_SOURCE = /^(?:#|PR )(\d+)$/;
+const CONFIRM_SOURCE = /^#\d+ comment \d+$/; // 只認票的留言
 
 const sequence = (prefix, last) => Array.from({ length: last }, (_, index) => `${prefix}${String(index + 1).padStart(2, '0')}`);
 /** 2026-12-28 盤點匯入的完整編號。只准加，不准減；dev 上還沒有表時，靠這份清單擋住少一條。 */
@@ -84,6 +91,58 @@ const repoUrl = (file) => {
 };
 const isRecord = (source) => COMMENT_SOURCE.test(source) || ISSUE_SOURCE.test(source);
 const fileExists = (file) => Boolean(repoUrl(file) && fs.existsSync(repoUrl(file)) && fs.statSync(repoUrl(file)).isFile());
+
+/** basis 寫得不對時回傳哪裡不對；寫對回傳 null。 */
+function basisProblem(basis) {
+  if (!isObject(basis) || !BASIS_TYPES.includes(basis.type)) return `basis.type 必須是 ${BASIS_TYPES.join('、')} 之一`;
+  if (basis.type === '不是規則') return null;
+  if (blank(basis.ref)) return `basis.type 是${basis.type}，必須在 basis.ref 寫依據`;
+  if (basis.type === '沒有明文' && !CLAUSE.test(basis.ref)) return '寫「沒有明文」必須在 basis.ref 寫出查過哪幾條（至少一個「第…條」）';
+  return null;
+}
+
+/** 這裡只看格式。那一則留言裡找不找得到這句話，每日查票時才查得到。 */
+const isConfirmed = (item) =>
+  isObject(item.confirmed) && CONFIRM_SOURCE.test(item.confirmed.source ?? '') && validDate(item.confirmed.date);
+
+/** 語音轉文字的引文一定標「轉寫」（每日查票會擋標成逐字的），所以離線看分級就夠。轉寫也含簡轉繁。 */
+const hasTranscribedQuote = (item) => list(item.quotes).some((quote) => quote?.level === '轉寫');
+
+/**
+ * 這一條為什麼還不能當成已定的事；沒有理由回傳 null。只看表本身，不連網。
+ * 「新條目」是不在首次匯入清單（SEED_IDS，就是導入這條規則時 dev 上的全部條目）裡的編號；
+ * 併入 dev 之後判定不變。
+ */
+export function pendingReason(item) {
+  if (item.status === '作廢' || isConfirmed(item)) return null;
+  if (item.kind === '轉述') return '轉述而沒有 confirmed';
+  if (item.kind === '主控解讀') {
+    return basisProblem(item.basis) ? '主控解讀沒有可用的 basis，也沒有 confirmed' : null;
+  }
+  if (!SEED_IDS.includes(item.id) && hasTranscribedQuote(item)) return '新增條目的引文是轉寫（語音或簡轉繁），沒有 confirmed';
+  return null;
+}
+
+/** 別的檢查用：這一條能不能拿來當依據。待確認與作廢回 false。 */
+export function isActive(item) {
+  if (!isObject(item) || item.status === '作廢' || item.status === PENDING) return false;
+  return pendingReason(item) === null;
+}
+
+function checkSourcing(item, report) {
+  if (item.confirmed !== undefined && !isConfirmed(item)) {
+    report('confirmed 要寫 { "source": "#票號 comment 留言編號", "date": "YYYY-MM-DD" }');
+  }
+  if (item.basis !== undefined && basisProblem(item.basis)) report(basisProblem(item.basis));
+  const reason = pendingReason(item);
+  if (reason && item.status !== PENDING) {
+    report(
+      `${reason}，status 必須是 ${PENDING}。要啟用：把這一條的 content 與使用者的回覆貼在一則票留言，填 confirmed` +
+        (item.kind === '主控解讀' ? '；或填 basis（依據哪一條）' : ''),
+    );
+  }
+  if (!reason && item.status === PENDING) report(`程式判得出這一條有效，status 不得寫 ${PENDING}`);
+}
 
 function checkQuotes(item, report) {
   const quotes = list(item.quotes);
@@ -182,6 +241,7 @@ export function checkRegister(data) {
     checkQuotes(item, report);
     checkGaps(item, umbrella, report);
     checkEvidence(item, report);
+    checkSourcing(item, report);
     if (item.status === '作廢' && blank(item.note)) report('作廢的條目必須在 note 寫為什麼');
     for (const entry of list(item.history)) {
       if (!isObject(entry) || !validDate(entry.date) || !HISTORY_FIELDS.includes(entry.field) || blank(entry.reason) || blank(entry.evidence)) {
@@ -232,7 +292,9 @@ export function checkBaseline(data, before) {
     if (now.content !== old.content) need('content', '內容改了');
     if (now.kind !== old.kind) need('kind', '出處性質改了');
     if (!kept(now.quotes, old.quotes)) need('quotes', '原話改了或拿掉了');
-    if (now.status !== old.status && CLOSING.includes(now.status)) need('status', `狀態從${old.status}改成${now.status}`);
+    if (now.status !== old.status && (CLOSING.includes(now.status) || [now.status, old.status].includes(PENDING))) {
+      need('status', `狀態從${old.status}改成${now.status}`);
+    }
     const gaps = (item) => list(item.gaps).filter(isObject).map((gap) => [gap.ticket, gap.what]);
     if (!kept(gaps(now), gaps(old))) need('gaps', '缺口被拿掉或改寫');
   }
@@ -300,6 +362,15 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
         else if (labels.includes('wayfinder:map')) report(`缺口「${gap.what}」的 #${gap.ticket} 是地圖，不能當缺口的票`);
         else if (issue.state === 'closed') report(`#${gap.ticket} 已關，缺口「${gap.what}」還列著`);
       }
+      if (isConfirmed(item)) {
+        const { source } = item.confirmed;
+        const found = await sourceBody(source);
+        if (found.problem) report(found.problem);
+        // 排程自己的留言裡有待確認的問句，不能拿來當使用者的回覆。
+        else if (found.body.includes(REPORT_MARKER) || !normalize(found.body).includes(normalize(item.content))) {
+          report(`confirmed 指的 ${source} 裡找不到這一條的內容「${item.content}」`);
+        }
+      }
       const bodies = new Map();
       for (const source of new Set([...item.sources, ...list(item.evidence).filter(isRecord)])) {
         const found = await sourceBody(source);
@@ -327,6 +398,26 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
 
 const taipeiTime = (now) => now.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 16);
 const HEADING = [REPORT_MARKER, '**已定事項對照表的每日檢查**', ''];
+/** 排程留言最上面的兩段：要問使用者的問句，以及順便讀回的舊轉寫。 */
+export function askSection(items) {
+  const valid = list(items).filter((item) => isObject(item) && item.status !== '作廢');
+  const questions = valid.filter(pendingReason).map((item) => {
+    const date = item.date ?? item.quotes?.[0]?.date;
+    const sources = list(item.sources).join('、');
+    // 主控解讀不是使用者說的話，問句不得寫「你說的」。
+    const ask =
+      item.kind === '主控解讀'
+        ? `主控 ${date} 定的是『${item.content}』（不是你說的），照這樣嗎？`
+        : `你 ${date} 說的是『${item.content}』，對嗎？`;
+    return `- ${item.id}：${ask}出處：${sources}`;
+  });
+  const readBack = valid.filter((item) => !pendingReason(item) && !isConfirmed(item) && hasTranscribedQuote(item)).map((item) => item.id);
+  return [
+    ...(questions.length ? ['### 等使用者一句話', '', ...questions, ''] : []),
+    ...(readBack.length ? [`建議一併讀回（引文是語音或簡轉繁，不擋）：${readBack.join('、')}`, ''] : []),
+  ].map((line) => line.replaceAll('@', '＠'));
+}
+
 const runLine = (runUrl) => (runUrl ? ['', `執行紀錄：${runUrl}`] : []);
 
 /** 全部只維持一則留言。只認排程帳號自己的。 */
@@ -358,7 +449,7 @@ export async function markRunning(issue, fetchJson, { now = new Date(), runUrl =
 }
 
 /** 寫這次的結果。上一次沒過、這次全部查過且沒問題時寫「已恢復」。 */
-export async function publishReport({ problems, unchecked }, issue, fetchJson, { now = new Date(), runUrl = '', wasBad = false } = {}) {
+export async function publishReport({ problems, unchecked, items }, issue, fetchJson, { now = new Date(), runUrl = '', wasBad = false } = {}) {
   const mine = await findReport(issue, fetchJson);
   const failed = problems.length + unchecked.length > 0;
   const time = `${taipeiTime(now)} 台北時間`;
@@ -369,6 +460,7 @@ export async function publishReport({ problems, unchecked }, issue, fetchJson, {
     issue,
     [
       ...HEADING,
+      ...askSection(items),
       failed ? `狀態：未解決（${time}）` : `狀態：${passed}（${time}），這次全部查過、沒有問題。`,
       ...section('表和實際對不起來', problems),
       ...section('沒有檢查到（不能當成沒問題）', unchecked),
@@ -441,7 +533,7 @@ export async function run({ raw, base, tickets = false, report = false, fetchJso
     // 開頭沒標成檢查中也照樣送結果；送成功才告訴排程「已回報」，否則由排程補報。
     reportFailed = false;
     await attempt(async () => {
-      await publishReport({ problems, unchecked }, issue, fetchJson, { runUrl, wasBad: before?.wasBad });
+      await publishReport({ problems, unchecked, items: data?.items }, issue, fetchJson, { runUrl, wasBad: before?.wasBad });
       if (output) fs.appendFileSync(output, 'reported=true\n');
       log(`已更新 #${issue} 的排程留言。`);
     });
@@ -451,12 +543,79 @@ export async function run({ raw, base, tickets = false, report = false, fetchJso
     log('有項目沒有檢查到或沒有回報，這次的結果不能當成沒問題。');
     return 2;
   }
-  const open = list(data.items).filter((item) => item.status === '沒驗到').length;
-  log(`${tickets ? '對照表、票與原話出處檢查通過。' : '對照表離線檢查通過（沒有查票）。'}另有 ${open} 條標「沒驗到」。`);
+  const count = (status) => list(data.items).filter((item) => item.status === status).length;
+  log(
+    `${tickets ? '對照表、票與原話出處檢查通過。' : '對照表離線檢查通過（沒有查票）。'}另有 ${count('沒驗到')} 條標「沒驗到」、${count(PENDING)} 條${PENDING}。`,
+  );
   return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+const SPEC_HEADING = /^\s*(?:#{1,6}\s*)?(?:\*\*)?主控定的/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.、)])\s+/;
+const SOURCE_PREFIX = ['法：', '範：', '判：', '沒有明文，查過：'];
+
+/** 條列結尾是不是四種來源標記之一。括號裡可以再有括號；「沒有明文」要寫出條號。 */
+function hasSourceMark(text) {
+  const line = text.trim().replace(/。+$/, '');
+  if (!line.endsWith('）')) return false;
+  let depth = 0;
+  for (let at = line.length - 1; at >= 0; at -= 1) {
+    if (line[at] === '）') depth += 1;
+    else if (line[at] === '（' && (depth -= 1) === 0) {
+      const inside = line.slice(at + 1, -1);
+      const prefix = SOURCE_PREFIX.find((value) => inside.startsWith(value));
+      if (!prefix || blank(inside.slice(prefix.length))) return false;
+      return !prefix.startsWith('沒有明文') || CLAUSE.test(inside);
+    }
+  }
+  return false;
+}
+
+/**
+ * 規格本文「主控定的事」那一節裡，結尾沒有來源標記的條列。整條劃掉並註明已被取代的不算。
+ * 回傳 { found: 有沒有那一節, missing: [{ line, text }] }。
+ */
+export function checkSpecSources(markdown) {
+  const items = [];
+  let found = false;
+  let inSection = false;
+  let current = null;
+  for (const [index, line] of String(markdown).split(/\r?\n/).entries()) {
+    if (SPEC_HEADING.test(line)) {
+      found = inSection = true;
+      current = null;
+    } else if (!inSection || line.trim() === '') continue;
+    else if (LIST_ITEM.test(line)) {
+      current = { line: index + 1, text: line.replace(LIST_ITEM, '') };
+      items.push(current);
+    } else if (current && /^\s+/.test(line)) current.text += line.trim();
+    // 標題、分隔線或下一段文字：這一節結束。導言和第一個條列之間的說明不算結束。
+    else if (current || /^(#{1,6}\s|---)/.test(line)) inSection = false;
+  }
+  const replaced = /^~~.*~~（已被取代.*）。?$/;
+  return { found, missing: items.filter(({ text }) => !replaced.test(text.trim()) && !hasSourceMark(text)) };
+}
+
+/** --spec：讀一份 Markdown，印出缺來源標記的條列。0 都有標、1 有缺、2 讀不到檔。 */
+export function runSpec(file, log = console.log) {
+  let markdown;
+  try {
+    markdown = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    log(`讀不到 ${file ?? '（沒有給檔案）'}：${error.code ?? error.message}`);
+    return 2;
+  }
+  const { found, missing } = checkSpecSources(markdown);
+  if (!found) log('沒有找到「主控定的事」那一節。');
+  else if (missing.length === 0) log('「主控定的事」每一條都有來源標記。');
+  for (const { line, text } of missing) log(`第 ${line} 行缺來源標記：${text}`);
+  if (missing.length > 0) log(`結尾要寫其中一種：（法：…）（範：…）（判：…）（沒有明文，查過：第…條）`);
+  return missing.length > 0 ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--spec')) {
+  process.exitCode = runSpec(process.argv[process.argv.indexOf('--spec') + 1]);
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const raw = fs.readFileSync(new URL(REGISTER, REPO_ROOT), 'utf8');
   const tickets = process.argv.includes('--tickets');
   const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
