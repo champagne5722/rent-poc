@@ -88,6 +88,8 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
   const practitioners = read.routing.ok
     ? await buildPractitionerPayload({
         contract: read.contract,
+        // 已帶入完整帳號，和預覽 PDF 印的相同
+        previewContract: read.contract,
         routing: read.routing,
         assignments: read.stored.map(({ slot, entityId, practitionerId, partySignerId }) => ({ slot, entityId, practitionerId, partySignerId })),
         leasingAuthority: read.leasingAuthority,
