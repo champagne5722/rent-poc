@@ -1,5 +1,5 @@
 // 用瀏覽器照屋主的順序走。用法（在專案根目錄）：node prototype/owner-first-version/原始碼/walk.mjs
-// 有錯誤、連網、橫向捲軸、多於一顆黑色主要按鈕、帳對不起來就失敗。只跑一段：ONLY=從頭、ONLY=起點、ONLY=退回、ONLY=先後、ONLY=登記、ONLY=確認（這時不動截圖）。
+// 有錯誤、連網、橫向捲軸、多於一顆黑色主要按鈕、帳對不起來就失敗。只跑一段：ONLY=從頭、ONLY=起點、ONLY=退回、ONLY=先後、ONLY=登記、ONLY=確認、ONLY=手機（這時不動截圖）。
 // 分兩段同時跑：PART=1/2 與 PART=2/2（截圖要先自己清空，加上 SHOTS=截圖資料夾）。
 import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -1419,12 +1419,12 @@ const ORDER = {
     w.expect('過戶前', (await row()).map((x) => x.replace(/\s+/g, ' ')), want);
     await over(w);
     w.expect('過戶後仍然算數', (await row()).map((x) => x.replace(/\s+/g, ' ')), want);
-    await w.see('還有 7 件要交接');
+    await w.see('還有 9 件要交接'); // 原本 7 件，加上 3 樓、4 樓各一期照天數分給買方
     await agree(w, '過戶');
     await w.shot('過戶後-管到哪天還在', true);
     await at(w, '/matters');
     await w.see('做到 2027-01-31');
-    await w.see('已過戶，還有 7 件要交接');
+    await w.see('已過戶，還有 9 件要交接');
   },
   '續約-簽好又欠一期': async (w) => {
     await w.start('租約快到期');
@@ -1850,6 +1850,7 @@ const ORDER = {
     await w.see('買方不接手，和王先生說好怎麼結束');
     await w.press('和王先生結清');
     await w.fill({ '另外補償王先生多少（元）': '5000' });
+    await w.see('要還給王先生 25,000 元，含另外補償 5,000 元');
     await w.shot('買方不接手-結清');
     await w.press('記下退還並結清');
     const h = await agree(w, '結清');
@@ -2682,8 +2683,35 @@ const confirms = picked(CONFIRM).map(([name, go], i) => async () => {
   await w.close();
 });
 
+/** 手機寬 390：每個起點把每一頁打開，沒有字或按鈕跑到畫面外，回得了上一層，工具列整排看得到。 */
+const phones = ['剛登錄', '出租中', '租約快到期', '代管中', '準備賣'].map((name) => async () => {
+  const w = await open(390, `手機-${name}`);
+  await w.start(name);
+  if (name === '準備賣') {
+    await sign2(w);
+    await over(w);
+  }
+  const ids = await w.page.evaluate(() => [...document.querySelectorAll('a[href*="/rent/"], a[href*="/mandate/"]')].map((a) => a.getAttribute('href').split('house')[1]));
+  const out = () => w.page.evaluate(() => [...document.querySelectorAll('[data-scroll-region] *, nav *, [data-prototype-bar] *, header *')].filter((el) => {
+    if (!el.childElementCount && !el.textContent.trim() && el.tagName !== 'INPUT') return false;
+    if (el.closest('[aria-hidden="true"], .sr-only') || !el.getClientRects().length) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && (r.right > innerWidth + 1 || r.left < -1);
+  }).map((el) => el.textContent.trim().slice(0, 20)).slice(0, 3));
+  for (const p of ['', '/money', '/docs', '/who', '/title', '/matters', '/sale', ...new Set(ids), ...[...new Set(ids)].filter((x) => x.startsWith('/rent/')).map((x) => `${x}/text`)]) {
+    await at(w, p);
+    const cut = await out();
+    if (cut.length) w.bad(`${p || '總覽'} 有東西在畫面外：${cut.join('、')}`);
+    await w.shot(`${(p || '總覽').replace(/^\//, '').replace(/\//g, '-')}`, ['', '/money', '/sale'].includes(p));
+  }
+  await at(w, '/money');
+  await w.crumb('四層透天');
+  for (const b of ['看說明', '快轉日期']) if (!(await w.page.getByRole('button', { name: b }).count())) continue; else w.expect(`「${b}」整顆在畫面裡`, await w.page.getByRole('button', { name: b }).first().evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }));
+  await w.close();
+});
+
 const both = (f) => [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).map((x) => () => f(x));
-const RUN = { 從頭: both(whole), 起點: [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).flatMap(starts), 退回: back, 先後: order, 登記: titles, 確認: confirms };
+const RUN = { 從頭: both(whole), 起點: [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).flatMap(starts), 退回: back, 先後: order, 登記: titles, 確認: confirms, 手機: phones };
 const jobs = Object.entries(RUN).filter(([k]) => !ONLY || k === ONLY).flatMap(([, v]) => v);
 // 一次最多四頁同時走，不把電腦佔滿
 const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);

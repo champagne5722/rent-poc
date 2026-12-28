@@ -11,6 +11,18 @@
   :not([data-template='list']) [data-slot='breadcrumb-list'] > .hidden:nth-last-child(-n + 3) {
     display: inline-flex;
   }
+  /* 標題和按鈕放不下同一排時，按鈕換到下一排，標題不會被擠成直的 */
+  /* 待辦一列：文字放不下時，按鈕換到下一排 */
+  [data-slot='item'][role='listitem'] {
+    flex-wrap: wrap;
+  }
+  [data-slot='item'][role='listitem'] > [data-slot='item-content'] {
+    min-width: min(14rem, 100%);
+  }
+  /* 標題也一樣，不會被兩顆按鈕擠成直的 */
+  [data-slot='page-heading'] > :first-child {
+    min-width: min(12rem, 100%);
+  }
   [data-slot='breadcrumb-list'] {
     flex-wrap: nowrap;
   }

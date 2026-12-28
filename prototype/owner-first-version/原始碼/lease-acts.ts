@@ -96,7 +96,7 @@ export function leaseActs(ui: Ui, c: Case) {
             : []),
           ...(c.refusedOn ? [{ id: 'comp', label: `另外補償${who}多少（元）`, kind: 'money', zero: true, optional: true } as FieldDef] : []),
           { id: 'owedWhy', label: '租金沒收齊，為什麼先結清', kind: 'text', placeholder: '例如：說好不收了', show: (v) => owed > (all ? amount(v.rentPart) || 0 : 0) } as FieldDef,
-          { ...dateField('date', all || over ? '哪一天退還' : '哪一天結清'), hint: all || over ? (v) => (left(v) >= 0 ? `要還給${who} ${yuan(left(v))}` : undefined) : undefined },
+          { ...dateField('date', all || over ? '哪一天退還' : '哪一天結清'), hint: all || over || c.refusedOn ? (v) => (left(v) >= 0 ? `要還給${who} ${yuan(left(v) + (amount(v.comp) || 0))}${amount(v.comp) ? `，含另外補償 ${yuan(amount(v.comp))}` : ''}` : undefined) : undefined },
         ],
         init: { date: s.today, overBack: String(old ? settledOver(s, c) : over), rentPart: String(old ? old.rent : Math.min(owed, held)), fixPart: String(old?.fix ?? 0), why: old ? (c.fixWhy ?? '') : '', owedWhy: old ? (c.owedWhy ?? '') : '' },
         check: (v) => ({ date: badDay.settle(s, c, v.date), overBack: over && amount(v.overBack) > over ? `多收的只有 ${yuan(over)}。` : '', fixPart: (amount(v.rentPart) || 0) + (amount(v.fixPart) || 0) > all ? `押金只有 ${yuan(all)}，不能扣超過。` : '', rentPart: (amount(v.rentPart) || 0) > owed ? `只有 ${yuan(owed)}租金沒收。` : '' }),

@@ -41,7 +41,7 @@ export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonl
         {rows.map((r) => (
           <TableRow key={r.id} className={cn('max-md:flex max-md:flex-col max-md:gap-1 max-md:py-3', r.link ? 'relative' : 'hover:bg-transparent', r.muted && 'text-muted-foreground')}>
             {r.cells.map((c, i) => (
-              <TableCell key={head[i]} data-label={i && head[i] !== '能做的事' ? head[i] : undefined} className={cn(CARD_CELL, 'tabular-nums', !ONE_LINE.includes(head[i]) && 'wrap-anywhere whitespace-normal', RIGHT.includes(head[i]) && 'text-right')}>
+              <TableCell key={head[i]} data-label={i && head[i] !== '能做的事' ? head[i] : undefined} className={cn(CARD_CELL, !i && 'max-md:justify-start max-md:before:hidden', 'tabular-nums', !ONE_LINE.includes(head[i]) && 'wrap-anywhere whitespace-normal', RIGHT.includes(head[i]) && 'text-right')}>
                 {head[i] === '能做的事' ? c && <div className="flex flex-wrap justify-end gap-2">{c}</div> : c}
               </TableCell>
             ))}
