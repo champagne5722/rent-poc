@@ -70,24 +70,14 @@
     },
     "top_unknowns": [
       {
-        "concrete_case": "引文在出處裡有，但不是使用者說的、抄錯，或意思不是表上寫的。",
-        "consequence_if_ignored": "主控的解讀被當成使用者定案。",
-        "options_ab_and_recommendation": "A（採用）：分級標示逐字、轉寫、轉述，程式查出處與轉寫註記，意思靠審查；查不到原始對話的寫明。B：請使用者逐條認可，成本高。"
+        "concrete_case": "引文在出處裡有，但不是使用者說的、抄錯、意思不是表上寫的，或語音、簡轉繁的文字被當成逐字、日期用了 UTC。",
+        "consequence_if_ignored": "主控的解讀被當成使用者定案，先後順序判斷錯。",
+        "options_ab_and_recommendation": "A（採用）：分逐字、轉寫、轉述三級，日期一律台北時間，程式查出處與轉寫註記，意思靠審查。註記寫在別處時擋不到。B：請使用者逐條認可，成本高。"
       },
       {
-        "concrete_case": "語音或簡轉繁的文字標成逐字，或日期用了 UTC。",
-        "consequence_if_ignored": "引文的可信度與先後順序判斷錯。",
-        "options_ab_and_recommendation": "A（採用）：日期一律台北時間；出處同一行或導言寫明轉寫時擋下逐字。註記寫在別處時擋不到。B：不分級。"
-      },
-      {
-        "concrete_case": "一條有兩個缺口，票只蓋住一個；或缺口改綁到一張不相干的開著的票。",
-        "consequence_if_ignored": "缺口看起來有人處理，實際沒有。",
-        "options_ab_and_recommendation": "A（採用）：逐缺口綁票，任一張關了就失敗；改綁要寫 history；票的內容是否蓋住缺口靠審查。B：一條一個票清單。"
-      },
-      {
-        "concrete_case": "狀態標錯：沒做完標已做到。",
+        "concrete_case": "缺口看起來有人處理，實際沒有：兩個缺口只綁一張票、改綁不相干的開著的票，或沒做完就標已做到。",
         "consequence_if_ignored": "缺口從追蹤消失。",
-        "options_ab_and_recommendation": "A（採用）：已做到要附程式或測試檔案，證據不完整標沒驗到；改成不再追要寫理由。檔案是否真的證明整條靠審查。B：沒有證據欄。"
+        "options_ab_and_recommendation": "A（採用）：逐缺口綁票，任一張關了就失敗；已做到要附程式或測試檔案，不完整標沒驗到；改綁與改成不再追要寫理由。票與檔案是否真的蓋住整條靠審查。B：一條一個票清單、沒有證據欄。"
       },
       {
         "concrete_case": "排程失敗或被停用，沒有人看到。",
