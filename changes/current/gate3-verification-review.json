@@ -6,12 +6,32 @@
     {
       "item": "會失敗的測試先寫，修正前失敗",
       "status": "verified",
-      "proof_ref": "commit d2acd97 只有測試：40 項裡 37 項失敗，原因都是該擋卻記進去。"
+      "proof_ref": "第一輪 commit d2acd97：40 項裡 37 項失敗。隔離盲審退回後 commit 0fe9259：48 項裡 20 項失敗，原因都是該擋卻記進去、分不清說成不符、migration 中止或訊息缺金額。"
     },
     {
-      "item": "修正後同樣 40 項全部通過",
+      "item": "資料庫在提交時驗整筆入帳，不看寫入順序；分錄的銀行日與入帳日一致；讀不到最新餘額的隔離等級拒絕",
       "status": "verified",
-      "proof_ref": "commit 0e86656：PGlite 加本機真實 PostgreSQL 16，40 項通過、0 項失敗。"
+      "proof_ref": "src/lib/pg/receipt-limits-schema.test.ts（16 項）；src/app/api/cases/case-receipts-limits.pg.test.ts 有一項在真實 PostgreSQL 用舊快照的交易驗。續約轉入、分次收款、租金照常成立。"
+    },
+    {
+      "item": "有簽約日、沒有租約開始日與期別：盤點列分不清；登錄時請人補，補上後同一張表單能再送",
+      "status": "verified",
+      "proof_ref": "receipt-limits-schema.test.ts、src/lib/ledger/confirm-receipt-limits.pglite.test.ts（24 項）、src/app/api/cases/case-receipts-limits.route.test.ts。"
+    },
+    {
+      "item": "migration 遇到不符、缺漏或合計超出 bigint 的既有資料不失敗、不改寫、失敗時整個回滾、可重跑",
+      "status": "verified",
+      "proof_ref": "receipt-limits-schema.test.ts「裝在已經有不符資料的資料庫上」。"
+    },
+    {
+      "item": "押金超過約定的訊息寫出約定、餘額與還能登錄多少，約定 0 元也一樣",
+      "status": "verified",
+      "proof_ref": "case-receipts-limits.route.test.ts，約定 0 元測餘額 0 元與 5,000 元。"
+    },
+    {
+      "item": "扣抵、返還之後補收差額",
+      "status": "verified",
+      "proof_ref": "confirm-receipt-limits.pglite.test.ts，用正式的扣抵與返還分錄。"
     },
     {
       "item": "電子簽署、紙本簽署、起租後才簽的舊約，從正式入口走到登錄入帳",
@@ -19,62 +39,57 @@
       "proof_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts，6 項：建約、送簽、簽完、登錄入帳都走正式的 route；前一天擋、當天可以。"
     },
     {
+      "item": "押金同時送出多筆，合計不超過約定",
+      "status": "verified",
+      "proof_ref": "case-receipts-limits.pg.test.ts：真實 PostgreSQL，走 POST route，8 筆同時送出，重複 5 回；另有不經應用程式的寫入被資料庫擋下。"
+    },
+    {
+      "item": "示範種子的入帳合規則",
+      "status": "verified",
+      "proof_ref": "src/lib/demo-seed/mock-data/seed.receipt-limits.test.ts：六類都是 0 筆、每件有押金台帳的案件都查得到簽約日、沒有入帳被新規則擋下。"
+    },
+    {
+      "item": "和 #1781（b921a345）、#1784（315aadf3）、#1557（556b5dbe）合在一起",
+      "status": "verified",
+      "proof_ref": "暫存的工作區，沒有推送，只跑和入帳有關的測試。測試補上簽約紀錄後，#1781 91 項、#1784 86 項、#1557 131 項通過，0 項失敗。要做的清單寫在 PR 內文。"
+    },
+    {
+      "item": "正式續約的轉入與正式登錄入帳合在一起",
+      "status": "verified",
+      "proof_ref": "暫存的工作區（#1557 合併預演），走續約、簽完、排程與 POST route：先轉入 4 萬（約定 6 萬）再收，2 萬能記、2 萬零 1 元擋下。先收 2 萬的話排程停住、上一件不結束，由 #1559 處理。這兩項沒有留在這張的分支。"
+    },
+    {
+      "item": "完整 CI，手動執行，不部署",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "進行中：執行編號 52351466290（commit b0e2f63）"
+    },
+    {
+      "item": "npm run verify",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "進行中（commit b0e2f63）"
+    },
+    {
       "item": "補登租約的正式入口",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "入口還沒做（#1752），沒有東西可以走。舊約的邊界用「租約先開始、之後才在平台簽」驗。"
     },
     {
-      "item": "押金同時送出多筆，合計不超過約定",
-      "status": "verified",
-      "proof_ref": "src/app/api/cases/case-receipts-limits.pg.test.ts：真實 PostgreSQL，走 POST route，8 筆同時送出，重複 5 回；另有不經應用程式的寫入被資料庫擋下。"
-    },
-    {
-      "item": "帳務相關既有測試沒有被改壞",
-      "status": "verified",
-      "proof_ref": "本機：交接紀錄 255 項、權限與隔離 327 項、代操作與入帳結構 38 項、帳務與收款帳戶目錄全部通過；示範種子兩個大檔加包租走查 71 項通過。夾具有改：先簽完合約再開帳。"
-    },
-    {
-      "item": "示範種子的入帳合規則",
-      "status": "verified",
-      "proof_ref": "src/lib/demo-seed/mock-data/seed.receipt-limits.test.ts，3 項：四類都是 0 筆、每件有押金台帳的案件都查得到簽約日、沒有入帳被新規則擋下。"
-    },
-    {
       "item": "示範站現有資料的不符筆數",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端環境連不到示範站資料庫，沒有數。migration 0622 部署時會印出四類的筆數，不改寫。種子的 0 筆不能代替這個數字。"
+      "proof_ref": "雲端環境連不到示範站資料庫，沒有數。migration 0622 部署時會印出六類的筆數，不改寫。種子的 0 筆不能代替這個數字。"
     },
     {
-      "item": "migration 遇到不符的既有資料不失敗、不改寫、失敗時整個回滾、可重跑",
-      "status": "verified",
-      "proof_ref": "src/lib/pg/receipt-limits-schema.test.ts，8 項。"
-    },
-    {
-      "item": "和 #1715（037f01a）、#1716（8a31d94）合在一起",
-      "status": "verified",
-      "proof_ref": "暫存的工作區，沒有推送。程式沒有文字衝突。#1715 的兩個測試檔補上簽約紀錄後，續約結束與取消應收期別 76 項裡 75 項通過；剩 1 項是在還沒簽約的續約案件先登錄押金，照新規則就是要擋，那個測試要改寫。"
-    },
-    {
-      "item": "和 #1718（b624e79）合在一起",
-      "status": "verified",
-      "proof_ref": "暫存的工作區，沒有推送。confirm-receipt.ts 一處衝突，解法寫在 PR 留言。換手後的屋主讀得到原合約的簽約日，能登錄入帳（owner-handles-lease 全部通過）。handover-concurrency.pg.test.ts 有 3 項失敗，在 #1718 自己的 commit 上也失敗，不是合併造成的。"
-    },
-    {
-      "item": "完整 CI，手動執行，不部署",
+      "item": "日常使用的四種情況：約定押金填錯、實收無法登錄、簽約前的定金、補簽約日",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "進行中：執行編號 52288811778（commit 0e86656）。結果寫在 PR 留言。"
+      "proof_ref": "只驗了系統的行為與訊息，沒有找真實的使用者試；處理窗口還沒指定。"
     },
     {
-      "item": "npm run verify",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒有結果。結果寫在 PR 留言。"
-    },
-    {
-      "item": "舊版程式配新資料庫的過渡期、REPEATABLE READ 以上的交易、真實資料量下的鎖等待時間",
+      "item": "舊版程式配新資料庫的過渡期、真實資料量下的鎖等待時間",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "沒有測。過渡期由主控定為不必支援。"
     }
   ],
-  "senior_pm_perspective": "對出租人與業者：日期填成明天、填成簽約以前，或押金收超過約定，登錄當下就看到原因與能填的日期或金額。代價：合約押金填錯或沒填時，實收的押金登錄不進去，沒有更正入口；簽約前收的定金要改填簽約日。規則由主控定，細節由實作端定，使用者沒有逐項核准。",
+  "senior_pm_perspective": "對出租人與業者：日期填成明天、填成簽約以前，或押金收超過約定，登錄當下就看到原因與能填的日期或金額；資料不夠判斷時說明缺哪一項、請誰補，不說是使用者填錯。代價：合約押金填錯或沒填時，實收的押金登錄不進去，沒有更正入口；簽約前收的定金要填抵作的日期，和銀行紀錄不同。規則由主控定，細節由實作端定，使用者沒有逐項核准。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -100,27 +115,27 @@
     },
     {
       "ceo_requirement": "沒有簽約日的來源時擋下並請人補",
-      "delivered_evidence": "signing_date_missing，訊息寫明要補簽約日。沒有自己補的畫面，只能請人聯絡平台",
+      "delivered_evidence": "signing_date_missing 與 term_start_missing，訊息寫明缺哪一項、聯絡平台補上、補好後再送。沒有自己補的畫面，由平台人員照合約補",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "押金超收擋下；分次收、補差額、調高押金的續約能記",
-      "delivered_evidence": "confirm-receipt-limits.pglite.test.ts、case-receipts-limits.route.test.ts。續約的轉入用分錄模擬，#1715 合併後的真實轉入在暫存工作區跑過它自己的測試",
+      "delivered_evidence": "confirm-receipt-limits.pglite.test.ts、case-receipts-limits.route.test.ts，含扣抵與返還之後補收、約定 0 元。正式續約的先轉後補在 #1557 合併預演走過；先補後轉由 #1559 處理",
       "status": "pass"
     },
     {
       "ceo_requirement": "定金沒有單獨用途時，寫明現在怎麼記",
-      "delivered_evidence": "操作手冊 docs/manual/cases/progress.md、src/lib/ledger/README.md、PR 內文",
+      "delivered_evidence": "操作手冊 docs/manual/cases/progress.md、src/lib/ledger/README.md、PR 內文，都把實際收款日與抵作的日期分開寫",
       "status": "pass"
     },
     {
       "ceo_requirement": "資料庫規則一次上到位，不因既有資料失敗、不改寫、分不清的寫分不清",
-      "delivered_evidence": "migration 0622、receipt-limits-schema.test.ts",
+      "delivered_evidence": "migration 0622 在提交時驗整筆、不看寫入順序；receipt-limits-schema.test.ts",
       "status": "pass"
     },
     {
       "ceo_requirement": "盤點涵蓋兩類日期下限，不把估計寫成確定",
-      "delivered_evidence": "簽約日與租約開始日取較早的那一天算同一個下限，早於它的都算不符；找不到簽約日的另列為分不清",
+      "delivered_evidence": "六類：四類不符、兩類分不清（找不到簽約日、找不到租約開始日）。早於簽約日又沒有租約開始日的列分不清",
       "status": "pass"
     },
     {
@@ -130,7 +145,7 @@
     },
     {
       "ceo_requirement": "另外兩件只列會碰到的地方，不做",
-      "delivered_evidence": "PR 留言",
+      "delivered_evidence": "PR 內文「合併時要做的清單」",
       "status": "pass"
     }
   ],
