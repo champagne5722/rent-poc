@@ -56,17 +56,17 @@
     {
       "item": "手動的完整 CI（不部署）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52295904680，commit 8366384，結論通過。static、image、slop、usability 通過；測試 12 片：1,245 個測試檔通過、1 個略過，28,357 項通過、0 失敗、9 項略過；check 的真實 PostgreSQL 18 檢查：104 個檔 2,029 項通過，沒有跳過。deploy、acceptance、refill 略過（分支不是 demo）。這個 commit 之後只有 changes/ 的四關檔與錯誤歷史"
+      "proof_ref": "合併 dev 之後：https://github.com/champagne5722/rent-poc/actions/runs/52316597881，commit 8c99084，結論通過。合併之前：https://github.com/champagne5722/rent-poc/actions/runs/52295904680，commit 8366384，結論通過。兩次的數字相同：static、image、slop、usability 通過；測試 12 片：1,245 個測試檔通過、1 個略過，28,357 項通過、0 失敗、9 項略過；check 的真實 PostgreSQL 18 檢查：104 個檔 2,029 項通過，沒有跳過。deploy、acceptance、refill 略過（分支不是 demo）。8c99084 之後只有 changes/ 的四關檔與錯誤歷史"
     },
     {
       "item": "node 測試與 shell 測試",
       "status": "verified",
-      "proof_ref": "CI 的 script-tests 在 8366384 通過。本機 Node 26.15.1 跑 npm run test:scripts：node 測試 1,234 項，1,229 通過、0 失敗、5 略過；shell 測試 heavy 68、scratch-data 10 全過，pg-test 78 過 1 失敗（kill -9 那一項，沒有改動的 dev 在這個容器同樣失敗，CI 通過）"
+      "proof_ref": "CI 的 script-tests 在 8366384、8c99084、bc38ffb 都通過。本機 Node 26.15.1 跑 npm run test:scripts：node 測試 1,234 項，1,229 通過、0 失敗、5 略過；shell 測試 heavy 68、scratch-data 10 全過，pg-test 78 過 1 失敗（kill -9 那一項，沒有改動的 dev 在這個容器同樣失敗，CI 通過）"
     },
     {
       "item": "npm run verify",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "本機用 Node 26.15.1 執行中，結果補在 PR 留言與這一欄；還沒跑完之前不算驗過"
+      "status": "verified",
+      "proof_ref": "本機 Node 26.15.1，commit 6db1a05，結果行 RESULT run=0（typecheck=0 vitest=0 node-test=0 lint=0 ran=yes）。型別檢查通過；有關的 vitest 547 個測試檔通過，12,911 項通過、7 項略過（接了本機真實 PostgreSQL 16）；node 測試整組 1,234 項，1,229 通過、0 失敗、5 略過；lint 改到的 51 個檔通過。範圍判斷印出「範圍無法判斷，完整測試交給合併前檢查」（改到資料庫結構與測試環境），完整測試以 CI 為準。這個 commit 之後合併了 dev（文件與一支腳本測試）並改了四關檔，沒有重跑 verify"
     }
   ],
   "senior_pm_perspective": "使用者看得到的結果只有一句：人一離開公司，立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常。這一句現在由測試守住。要讓使用者知道的代價有一個：沒有來源申請的舊包租案件，真的屋主在有人核對之前也讀不到，而核對的畫面還沒有做；示範站有幾件要等部署紀錄。",
@@ -110,7 +110,7 @@
     },
     {
       "ceo_requirement": "完整 CI（手動、不部署）",
-      "delivered_evidence": "執行 52295904680 通過",
+      "delivered_evidence": "合併 dev 前後各一次：52295904680（8366384）與 52316597881（8c99084），都通過",
       "status": "pass"
     },
     {
