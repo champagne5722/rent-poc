@@ -1,68 +1,88 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
+  "change_id": "RENT-1766-CITE-DECISIONS",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "對照表的單元測試",
+      "item": "反例：新增承租人登入頁，卻宣稱六個分類都沒碰到",
       "status": "verified",
-      "proof_ref": "node --test scripts/ci/decision-register.test.mjs（Node 26.15.1）：41 項，40 通過、0 失敗、1 略過（dev 上還沒有對照表可比）。前兩次退回時先失敗再通過的紀錄見前一位的留言；這一次新增 1 項，檢查 S13、S18、S22 與缺口不得指到規格"
+      "proof_ref": "scripts/ci/decision-citation.test.mjs「反例：新增承租人登入，卻宣稱沒有碰到任何一條，失敗並指出 S04」：在暫存 repo 實際執行檢查程式，結束碼 1"
     },
     {
-      "item": "其他腳本測試",
+      "item": "編號不存在、已作廢、內容或版本不同、沒寫、沿用上一張的交件檔",
       "status": "verified",
-      "proof_ref": "hooks 247 通過；ci 930 項，924 通過、0 失敗、6 略過；demo-reset 57 通過；heavy.test.sh、scratch-data.test.sh 通過；兩個改到的 .mjs 通過 eslint。pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），在 origin/dev 23d8eda 上也是 78 通過、1 失敗"
+      "proof_ref": "scripts/ci/decision-citation.test.mjs 第 2 到 4 項"
     },
     {
-      "item": "對 GitHub 查票與原話",
+      "item": "擋不住的兩種真的會放行：換說法；引用了但寫的和做的相反",
       "status": "verified",
-      "proof_ref": "--tickets 結束碼 0"
+      "proof_ref": "scripts/ci/decision-citation.test.mjs 兩項「擋不住」，結束碼 0"
     },
     {
-      "item": "每個缺口對到票的驗收句子",
+      "item": "關卡之前就開著的 PR 只提醒，併入新的 dev 後照常檢查",
       "status": "verified",
-      "proof_ref": "155 個缺口、83 張票，腳本比對每一句都在票的本文、票都開著；句子是不是真的蓋住缺口是人判斷的，還沒有別人複核"
+      "proof_ref": "scripts/ci/decision-citation.test.mjs 以合併提交模擬；另把開著的 PR 逐張和這個分支合併跑過，結果在 PR 1773 內文"
     },
     {
-      "item": "票的加註沒有改到原文",
+      "item": "整組 node 測試",
       "status": "verified",
-      "proof_ref": "28 張票加註前後比對，文字相同；差別只有平台把全形空白換成半形、頁尾簽名移到最下面，以及 #1745 原本壞掉的連結多了兩個反引號"
+      "proof_ref": "Node 26.15.1 分兩批跑：1249 項，1244 通過、0 失敗、5 略過"
     },
     {
-      "item": "從畫面走過",
+      "item": "shell 測試",
+      "status": "verified",
+      "proof_ref": "heavy.test.sh 68 通過、scratch-data.test.sh 通過；pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），未修改的 origin/dev 9b7c26d 同樣 78 通過、1 失敗"
+    },
+    {
+      "item": "npm run verify 與型別檢查",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "這次沒有操作任何畫面；沒走過的條目標沒驗到，綁 #1746 或 #1278"
+      "proof_ref": "沒有跑；這張沒有 TypeScript 與畫面的改動，由 CI 跑"
     },
     {
-      "item": "條文",
+      "item": "小改動的短卡",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "租賃條例第 12 條依 PR 1749 的查證全文與 repo 內的範本文字；全國法規資料庫在這個環境連不到，沒有重新核對"
+      "proof_ref": "repo 裡還沒有任何 PR 用過短卡，放在 changes/current/short-card.json 是照範本推定"
     },
     {
-      "item": "排程在 GitHub Actions 上執行與留言",
+      "item": "寫在「怎麼守住」裡的話是不是真的",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "workflow 併入 dev 之後才能手動或排程執行；留言用假的 GitHub 測過，補報腳本用假的 gh 測過"
+      "proof_ref": "程式看不出來，靠盲審"
     }
   ],
-  "senior_pm_perspective": "表的價值在每次開票前真的去對。檢查只保證每一條有狀態、有票、票還開著，不保證排得上時間。",
+  "senior_pm_perspective": "這道檢查讓「沒看表」和「拿舊資料」會被發現，但不保證做對；衝突寫得很隱晦時仍要靠審查。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "整份隔離盲審是第三次（commit 069351ee，FAIL 6 項），審查者聲明沒有讀 PR 1734、1724 的本文與留言、changes 資料夾、commit 說明與其他審查報告。修正後由同一位審查者延續複查 b253a5f3，只剩 #1746 的 S13 一句，改寫後確認 PASS。假合規的檢查寫在延續複查：查到 #1728 的出售實作票還沒拆，表上已照實寫。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280\n\nPASS\n同一位審查者延續複查：#1746 的 S13 驗收已改為以分租單位為來源時，新單位與其同層，不要求拒絕。\n這與 `registry.create_sublet_unit` 使用來源錨點建立同層單位，以及「單位底下不再分單位」的決定一致。\n這是靜態核對；未實際操作畫面或執行 API。審查登記與分類正本不在本次確認範圍。\n實際使用模型：gpt-6.1-terra，effort=high。\n"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "對照表 70 條、離線檢查、每日查票；155 個缺口都對到票的驗收句子。文件校正在另一張 PR。",
+      "ceo_requirement": "每張 PR 寫出碰到對照表的哪幾條、怎麼守住；沒有碰到的寫查過哪些分類",
+      "delivered_evidence": "decision_check 的 touched 與 not_touched，六個分類都要交代",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "編號不存在或已作廢、內容和現在的版本不同，過不了關",
+      "delivered_evidence": "必要檢查 script-tests 失敗",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "承租人登入的反例會紅；擋不住的明寫",
+      "delivered_evidence": "反例測試；docs/decisions/README.md「擋不住的」",
       "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "開著的 PR 不要無故變紅",
+      "delivered_evidence": "之前開的只提醒；每張要補哪幾條列在 PR 1773 內文",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
+    "ceo_decision_rounds": null,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }

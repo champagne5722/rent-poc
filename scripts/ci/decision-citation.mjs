@@ -19,7 +19,7 @@ const REGISTER = 'docs/decisions/register.json';
 const CURRENT = 'changes/current';
 const MIN_TEXT = 8; // 「不相關」「有守住」這種看不出理由的不收
 /** 編號比這個小的 PR 在關卡之前就開了，見 startedBefore。 */
-export const FIRST_PR = 1767;
+export const FIRST_PR = 1773;
 /** 這些地方會照抄或談論已定事項，出現關鍵字不代表改動碰到它。 */
 const NOT_SCANNED = ['changes/', 'docs/decisions/'];
 
