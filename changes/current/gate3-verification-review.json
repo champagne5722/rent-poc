@@ -4,32 +4,37 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "送出、同意、不同意、收回、過期、自動結束、解除之後、權限",
+      "item": "送出、同意、不同意、收回、過期、自動結束、解除之後、權限、承租人知情",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/case-before-start-cancellation.route.test.ts 39 項通過"
+      "proof_ref": "src/app/api/cases/case-before-start-cancellation.route.test.ts 49 項通過。被擋下的都比對確切的狀態碼與代碼；沒有代碼的 400 比對完整訊息，404 比對和案件不存在相同的回應"
     },
     {
-      "item": "同意與每日排程、入帳、送出入住點交、收回同時發生",
+      "item": "同意與每日排程、入帳、送出入住點交、收回、加入共同承租人同時發生",
       "status": "verified",
-      "proof_ref": "src/lib/before-start-cancellation/concurrency.pg.test.ts，真實 PostgreSQL 18，15 項通過"
+      "proof_ref": "src/lib/before-start-cancellation/concurrency.pg.test.ts，真實 PostgreSQL 18，19 項通過"
+    },
+    {
+      "item": "加入共同承租人的並行測試，修正前會失敗",
+      "status": "verified",
+      "proof_ref": "commit 7752e56 只有測試、沒有修正：同一個檔 3 項失敗、15 項通過（少一位照樣結案、觸發器沒有擋下、剛加入的人被當成不是承租人）。commit b08c232 修正後全部通過"
     },
     {
       "item": "拿掉守衛時測試會失敗",
       "status": "verified",
-      "proof_ref": "逐一拿掉 11 個守衛（資料庫 6 個、程式 5 個），每一次都有測試失敗。清單在 PR 內文。這是實作後補的，不是實作前的失敗紀錄"
+      "proof_ref": "第一輪 11 個守衛（資料庫 6 個、程式 5 個），第二輪 9 個（加入共同承租人的重查、通知、附件與待辦），每一次都有測試失敗。清單在 PR 內文。第二輪原本漏了 SHA-256 核對，補測試之後才會失敗"
     },
     {
       "item": "npm run verify",
-      "status": "verified",
-      "proof_ref": "commit 18a53c3、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 17851 項通過、0 失敗、1455 項略過（沒有連真實 PostgreSQL，由完整 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "本機沒有跑完：Node 26，跑滿 90 分鐘被排程強制結束（結束碼 124），型別檢查通過，vitest 沒有結果，node 測試與 lint 沒有跑到。同樣的內容由 CI 在 7fea951 跑過而且全部通過：型別檢查、lint 與完整 vitest 在 ci-deploy，整組 node 測試在 script-tests"
     },
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "commit 8a24b3e 全部通過：28466 項通過、0 失敗、9 項略過；真實 PostgreSQL 102 個檔、2013 項通過，沒有跳過；部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52244201295 。之後再併入 dev（#1723，只有文件與腳本）的結果寫在 PR 內文"
+      "proof_ref": "commit 7fea951（已含 #1724）全部通過：28504 項通過、0 失敗、9 項略過；其中真實 PostgreSQL 102 個檔、2024 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52285190571 。之後再併入 dev（#1811，只有文件）的結果寫在 PR 內文"
     }
   ],
-  "senior_pm_perspective": "雙方同意不租時，屋主不必再做假的退租與點交。這一張沒有畫面，所以併入後屋主還按不到，要等 #1562。已經收過押金或租金的案件也還走不了，要等 #1563。",
+  "senior_pm_perspective": "雙方同意不租時，屋主不必再做假的退租與點交，而且不能悄悄做完：每一位承租人在送出與完成時各收到一封信，完成的信附上簽名文件。沒收到的人逐位列給出租人。這一張沒有畫面，所以併入後屋主還按不到，要等 #1562。平台還沒接上真實的寄信服務，接上之前每一位都會列為沒收到，由出租人自行轉告；出租人沒有轉告時，承租人仍不會知道。已經收過押金或租金的案件也還走不了，要等 #1563。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -40,7 +45,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "少一位承租人同意時，契約照舊有效",
-      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「少一位承租人的簽名」「送出之後又加了一位共同承租人」「資料庫自己守住」",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「少一位承租人的簽名」「送出之後又加了一位共同承租人」「資料庫自己守住」；src/lib/before-start-cancellation/concurrency.pg.test.ts「同意與加入共同承租人」4 項",
       "status": "pass"
     },
     {
@@ -90,7 +95,27 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "commit 18a53c3、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 17851 項通過、0 失敗、1455 項略過（沒有連真實 PostgreSQL，由完整 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit 8a24b3e 全部通過：28466 項通過、0 失敗、9 項略過；真實 PostgreSQL 102 個檔、2013 項通過，沒有跳過；部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52244201295 。之後再併入 dev（#1723，只有文件與腳本）的結果寫在 PR 內文",
+      "delivered_evidence": "本機沒有跑完：Node 26，跑滿 90 分鐘被排程強制結束（結束碼 124），型別檢查通過，vitest 沒有結果，node 測試與 lint 沒有跑到。同樣的內容由 CI 在 7fea951 跑過而且全部通過：型別檢查、lint 與完整 vitest 在 ci-deploy，整組 node 測試在 script-tests。CI：commit 7fea951（已含 #1724）全部通過：28504 項通過、0 失敗、9 項略過；其中真實 PostgreSQL 102 個檔、2024 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52285190571 。之後再併入 dev（#1811，只有文件）的結果寫在 PR 內文",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "（預審必改）同意和加入共同承租人同時發生時，不會少一位同意就結案",
+      "delivered_evidence": "src/lib/before-start-cancellation/concurrency.pg.test.ts「同意與加入共同承租人」4 項；修正前 3 項失敗",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "（主控定，不是使用者的決定）送出與完成時通知每一位承租人；寫明怎麼提出異議、不經出租人拿到文件；沒收到的列給出租人",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「承租人知情」一組。限制：平台還沒接上真實的寄信服務，也沒有提出異議的入口",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "（預審必改）自動結束的通知只寫做得到的下一步",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「等同意期間登錄入帳」「等同意期間送出入住點交」：照通知寫的發起退租做得到",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "（預審必改）路由測試比對確切的狀態碼與代碼",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts 沒有「不是 2xx」的斷言",
       "status": "pass"
     },
     {
@@ -100,7 +125,7 @@
     },
     {
       "ceo_requirement": "每條驗收條件先有會失敗的測試，再修",
-      "delivered_evidence": "測試比程式先寫，但沒有留下實作前失敗的執行輸出；事後以拿掉守衛的方式確認測試會失敗",
+      "delivered_evidence": "第一輪沒有留下實作前失敗的執行輸出，事後以拿掉守衛的方式確認。預審修正的並行項目先有失敗的測試（commit 7752e56）再修",
       "status": "honestly_limited"
     }
   ],
