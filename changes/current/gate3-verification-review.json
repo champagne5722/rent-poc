@@ -56,7 +56,7 @@
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "本機沒有跑完（Node 22.24.0）。型別檢查每次都通過；有關的 167 個測試檔那一段，前三次各跑了 20 到 34 分鐘還沒結束，因為要改程式而由實作端停掉。逾時超過兩次，依 docs/agents/implementing.md 由 CI 驗。改到的檔另外單獨跑過 lint（npm run lint 指定檔案，沒有警告）"
+      "proof_ref": "本機第四次跑到結束（4e3c9f4，程式和 47f902a4 相同），整體結束碼 1，四段裡三段通過：型別檢查通過；有關的測試 727 個檔、19539 個通過、11 個跳過、2 個待補、0 個失敗；改到的 37 個檔 lint 通過。腳本測試那一段沒有起來：本機是 Node 22.24.0，不認得 --test-global-setup 這個參數（CI 用 Node 26）。改用容器裡的 Node 24.24.0 補跑 npm run test:scripts：node --test 1241 個、1236 通過、5 跳過、0 失敗；heavy.test.sh 68 通過；scratch-data.test.sh 10 通過；pg-test.test.sh 78 通過、1 失敗（「kill -9：死掉的使用者不擋住最後一個的刪除」）。這一項失敗是容器的環境造成：這裡的 1 號行程不回收孤兒行程，被強制結束的行程留成殭屍，腳本把它當成還活著（已實測確認）；這條分支沒有改 scripts/ 底下任何檔，同一項在完整 CI 的 static 通過。前三次各跑了 20 到 34 分鐘，因為要改程式而由實作端停掉"
     },
     {
       "item": "完整 ci-deploy（手動執行，不部署）",
@@ -165,7 +165,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52312565907，commit 47f902a4）。npm run verify 在本機沒有跑完，由 CI 驗",
+      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52312565907，commit 47f902a4）。npm run verify 在本機跑到結束但整體沒有通過：型別檢查、測試、lint 三段通過，腳本測試那一段受本機環境限制（Node 版本與容器不回收孤兒行程），由 CI 驗",
       "status": "honestly_limited"
     },
     {
