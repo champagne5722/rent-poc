@@ -28,11 +28,12 @@
     "restated_problem": "新增只增不改的終止通知，依依據算出最早的終止日，並在該進退租中的時點自動推進案件。",
     "conversation_alignment_confirmed": false,
     "unasked_assumptions_treated_as_decided": [
-      "第 6 版以前的住宅租賃契約視為沒有約定得任意終止",
-      "證明檔必填",
-      "既有的「發起退租，原因選提前終止」保留，沒有依據",
-      "電子通知只支援 Email",
-      "其餘列在議題 #1603 的留言，都採最保守的做法，等使用者決定"
+      "主控暫定、使用者未決定：第 6 版以前的住宅租賃契約有提前解約違約金的，視為沒有約定得任意終止",
+      "主控暫定、使用者未決定：租期已開始但沒有入住點交紀錄的案件，不自動進退租中",
+      "主控暫定、使用者未決定：最早的終止日晚於租期迄日時擋下，不登記",
+      "主控暫定、使用者未決定：既有的「發起退租，原因選提前終止」保留，沒有依據",
+      "主控正在問使用者：不該有的通知怎麼撤銷，現在只能更正",
+      "其餘採用的保守做法（證明檔必填、電子通知只支援 Email 等）列在議題 #1603 的留言第 6 到 13 項，使用者沒有逐項確認"
     ]
   },
   "risk_classification": {
@@ -40,7 +41,7 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": true,
       "owner": "ceo",
-      "reviewer_model": ""
+      "reviewer_model": "Google Gemini"
     },
     "routine_usability": {
       "assessed": true,
@@ -94,6 +95,6 @@
       }
     ],
     "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_review_summary": "事前驗屍還沒有另一家模型審過。複審報告原文：「未對四關第 1 關（事前驗屍）與 5 題產品決定作核准判定：屬獨立之產品決策與事前驗屍流程，仍待使用者確認與回填。」複審 PASS 全文在第 3 關"
   }
 }
