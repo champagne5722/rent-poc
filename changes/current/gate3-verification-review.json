@@ -6,7 +6,7 @@
     {
       "item": "對照表離線檢查與它的測試",
       "status": "verified",
-      "proof_ref": "node scripts/ci/decision-register.mjs 通過，93 條；decision-register.test.mjs 41 項全過"
+      "proof_ref": "node scripts/ci/decision-register.mjs 通過，98 條；decision-register.test.mjs 41 項全過"
     },
     {
       "item": "對照表連 GitHub 查票與出處",
@@ -36,7 +36,7 @@
     {
       "item": "條文",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "依 PR 1749 的查證文件，沒有重新連到全國法規資料庫，也沒有律師審過"
+      "proof_ref": "依 PR 1749（4fe34063）的核對結果，這張沒有自己重新核對；裁判全文沒有重讀，也沒有律師審過"
     }
   ],
   "senior_pm_perspective": "文件對齊只解決「讀到舊說法」。真正讓人不再做錯，要靠開工前先對表，以及做完功能時把手冊的「還沒上線」拿掉。",
@@ -50,7 +50,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "對照表加主控解讀，含 21 題與八個細節，標明不是使用者的決定",
-      "delivered_evidence": "I14 到 I36，每條備註都寫明。21 題的原文不在 repo，題號對不回去；細節 4 的繼承沒有寫成已定",
+      "delivered_evidence": "I14 到 I36，每條備註都寫明。21 題的原文不在 repo，題號對不回去；細節 4 的繼承照主控回覆改以 ADR-0126 的 3.1 為準",
       "status": "honestly_limited"
     },
     {
@@ -66,6 +66,11 @@
     {
       "ceo_requirement": "核准欄留白、不合併",
       "delivered_evidence": "ceo_approvals、盲審與事前驗屍審查都留白，PR 是 Draft",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "主控在 PR 上補的兩件：併入最新 dev；照 PR 1749 改 I29、I31 並掃一次條目與手冊，另加五條主控解讀",
+      "delivered_evidence": "已併入 be7dbd4d；I15、I17、I18、I19、I21、I22、I23、I29、I31、I32 改寫，I39 到 I43 新增，手冊 4 處改成提前終止當下接手",
       "status": "pass"
     }
   ],
