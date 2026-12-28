@@ -6,7 +6,7 @@
     {
       "item": "測試先失敗再通過",
       "status": "verified",
-      "proof_ref": "實作前 node --test scripts/ci/decision-register.test.mjs 因找不到模組失敗；實作後 17 項通過"
+      "proof_ref": "實作前 node --test scripts/ci/decision-register.test.mjs 因找不到模組失敗；實作後 17 項通過；2026-12-28 加排程留言，新增的 4 項與改過的 2 項先失敗，實作後 21 項通過"
     },
     {
       "item": "故意改錯現役的表",

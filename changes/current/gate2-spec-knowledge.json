@@ -22,7 +22,7 @@
     {
       "module": ".github/workflows/decision-register.yml",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動，唯讀權限。"
+      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留不一致的言。"
     },
     {
       "module": "AGENTS.md",

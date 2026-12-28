@@ -35,8 +35,13 @@ const problems = (...items) => checkRegister(register(...items)).join('\n');
 
 const notFound = () => Object.assign(new Error('not found'), { status: 404 });
 function fakeGithub({ issues = {}, comments = {}, fail } = {}) {
-  return async (path) => {
+  return async (path, payload) => {
     if (fail) throw fail;
+    if (payload) {
+      const target = /^issues\/(\d+)\/comments$/.exec(path)[1];
+      (comments[target] ??= []).push({ ...payload, user: { login: 'github-actions[bot]' } });
+      return {};
+    }
     const issue = /^issues\/(\d+)$/.exec(path);
     if (issue) {
       const found = issues[issue[1]];
@@ -141,6 +146,59 @@ test('連不到 GitHub 時說沒有檢查，結束碼 2，不當成通過', asyn
   assert.doesNotMatch(lines.join('\n'), /通過/);
 });
 
+const daily = (items, comments, issues = { 561: source, 1630: closed }) =>
+  run({
+    raw: JSON.stringify({ ...register(...items), report_issue: 900 }),
+    tickets: true,
+    report: true,
+    fetchJson: fakeGithub({ issues, comments }),
+    log: () => {},
+  });
+
+test('每日排程查到不一致，在指定的票留言；同一個問題不重複留', async () => {
+  const comments = {};
+  assert.equal(await daily([settled()], comments), 1);
+  assert.equal(comments[900].length, 1);
+  assert.match(comments[900][0].body, /S01.*#1630.*已關/);
+  assert.equal(await daily([settled()], comments), 1);
+  assert.equal(comments[900].length, 1);
+  // 多了新問題：只留新的那一條
+  assert.equal(await daily([settled(), settled({ id: 'S02', content: '另一件', quotes: [{ text: '沒說過', date: '2026-12-05' }] })], comments), 1);
+  assert.equal(comments[900].length, 2);
+  assert.match(comments[900][1].body, /S02/);
+  assert.doesNotMatch(comments[900][1].body, /S01/);
+});
+
+test('別人貼的記號不能讓問題消音', async () => {
+  const comments = {};
+  await daily([settled()], comments);
+  const forged = { 900: [{ body: comments[900][0].body, user: { login: 'someone' } }] };
+  await daily([settled()], forged);
+  assert.equal(forged[900].length, 2);
+});
+
+test('排程自己留的言不能當成原話的出處', async () => {
+  const comments = { 561: [{ body: '<!-- decision-register:000000000000 -->\n原話「不做進後台」在出處裡找不到', user: { login: 'github-actions[bot]' } }] };
+  const result = await checkTickets(register(settled()), fakeGithub({ issues: { 561: { state: 'closed', body: '' }, 1630: open }, comments }));
+  assert.match(result.problems.join('\n'), /S01.*原話.*找不到/);
+});
+
+test('沒有不一致時不留言；沒指定留言的票就說沒有留言', async () => {
+  const comments = {};
+  assert.equal(await daily([settled()], comments, { 561: source, 1630: open }), 0);
+  assert.deepEqual(comments, {});
+  const lines = [];
+  const code = await run({
+    raw: JSON.stringify(register(settled())),
+    tickets: true,
+    report: true,
+    fetchJson: fakeGithub({ issues: { 561: source, 1630: closed } }),
+    log: (line) => lines.push(line),
+  });
+  assert.equal(code, 1);
+  assert.match(lines.join('\n'), /沒有留言/);
+});
+
 test('結束碼：有問題 1，沒問題 0', async () => {
   const quiet = () => {};
   assert.equal(await run({ raw: JSON.stringify(register()), log: quiet }), 0);
@@ -154,12 +212,16 @@ test('現役的對照表通過離線檢查，盤點的條目都在', () => {
   assert.deepEqual(checkRegister(data), []);
   assert.ok(data.items.filter((item) => item.id.startsWith('S')).length >= 41);
   assert.ok(data.items.filter((item) => item.id.startsWith('I')).length >= 10);
+  assert.ok(Number.isInteger(data.report_issue));
 });
 
 test('查票放在每日排程，不掛在 PR 上；AGENTS.md 指到對照表', () => {
   const workflow = read('.github/workflows/decision-register.yml');
   assert.match(workflow, /schedule:/);
-  assert.match(workflow, /decision-register\.mjs --tickets/);
+  assert.match(workflow, /decision-register\.mjs --tickets --report/);
+  assert.match(workflow, /issues: write/);
   assert.doesNotMatch(workflow, /pull_request/);
   assert.match(read('AGENTS.md'), /docs\/decisions\/register\.json/);
+  assert.match(read('AGENTS.md'), /先查台灣法規與租賃規定/);
+  assert.match(read('docs/decisions/README.md'), /主控當天必須/);
 });

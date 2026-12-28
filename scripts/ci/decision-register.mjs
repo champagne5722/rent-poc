@@ -2,8 +2,10 @@
 //
 //   node scripts/ci/decision-register.mjs            只查表本身，不連網
 //   node scripts/ci/decision-register.mjs --tickets  再查 GitHub 的票與原話出處
+//   加上 --report（每日排程用）：有不一致時，在表內 report_issue 指的票留言，同一個問題只留一次。
 //
 // 結束碼：0 通過；1 表有問題；2 有項目沒有檢查到（連不到 GitHub），不可當成通過。
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +16,9 @@ const REPOSITORY = 'champagne5722/rent-poc';
 const STATUSES = ['已做到', '做了一部分', '已定還沒做', '照舊'];
 const NOT_DONE = ['做了一部分', '已定還沒做'];
 const KINDS = ['原話', '主控解讀', '沒查到原話'];
+// 排程留言的記號。帶記號的留言不算原話出處，否則留言裡引用的「找不到的原話」隔天就會被找到。
+const MARKER = /<!-- decision-register:([0-9a-f]{12}) -->/g;
+const REPORTER = 'github-actions[bot]';
 
 /** JSON.parse 遇到重複的鍵只會留後面那個，同一條寫兩次狀態就看不出來，所以另外掃一次。 */
 function duplicateKeys(raw) {
@@ -125,13 +130,13 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
 
   async function sourceTexts(source) {
     const comment = /^(?:#|PR )(\d+) comment (\d+)$/.exec(source);
-    if (comment) return [(await get(`issues/comments/${comment[2]}`)).body ?? ''];
+    if (comment) return quotable([await get(`issues/comments/${comment[2]}`)]);
     const issue = /^(?:#|PR )(\d+)$/.exec(source);
     if (!issue) return [readFile(source)];
     const texts = [(await get(`issues/${issue[1]}`)).body ?? ''];
     for (let page = 1; ; page += 1) {
       const list = await get(`issues/${issue[1]}/comments?per_page=100&page=${page}`);
-      texts.push(...list.map((entry) => entry.body ?? ''));
+      texts.push(...quotable(list));
       if (list.length < 100) return texts;
     }
   }
@@ -169,23 +174,56 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
   return { problems, unchecked };
 }
 
+function quotable(entries) {
+  return entries.map((entry) => entry.body ?? '').filter((body) => !body.includes('<!-- decision-register:'));
+}
+
+/** 把還沒留過的問題留在指定的票上。回傳這次新留幾條。只認排程帳號自己的記號，別人貼記號不能讓問題消音。 */
+export async function reportProblems(problems, issue, fetchJson) {
+  const known = new Set();
+  for (let page = 1; ; page += 1) {
+    const list = await fetchJson(`issues/${issue}/comments?per_page=100&page=${page}`);
+    for (const comment of list) {
+      if (comment.user?.login !== REPORTER) continue;
+      for (const match of (comment.body ?? '').matchAll(MARKER)) known.add(match[1]);
+    }
+    if (list.length < 100) break;
+  }
+  const fresh = problems
+    .map((text) => ({ text, hash: createHash('sha256').update(text).digest('hex').slice(0, 12) }))
+    .filter((problem) => !known.has(problem.hash));
+  if (fresh.length === 0) return 0;
+  const body = [
+    '已定事項對照表（`docs/decisions/register.json`）的每日檢查查到不一致：',
+    '',
+    ...fresh.map((problem) => `- ${problem.text.replaceAll('@', '＠')} <!-- decision-register:${problem.hash} -->`),
+    '',
+    '處理方式：開 PR 改對照表，或把票重新打開。同一個問題不會重複留言。',
+  ].join('\n');
+  await fetchJson(`issues/${issue}/comments`, { body });
+  return fresh.length;
+}
+
 function readRepoFile(source) {
   const url = new URL(source, REPO_ROOT);
   if (!url.href.startsWith(REPO_ROOT.href) || !fs.existsSync(url)) return '';
   return fs.readFileSync(url, 'utf8');
 }
 
-async function githubJson(path) {
+/** 有 payload 時是 POST。 */
+async function githubJson(path, payload) {
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${path}`, {
+    method: payload ? 'POST' : 'GET',
     headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: payload ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw Object.assign(new Error(`GitHub 回應 ${response.status}`), { status: response.status });
   return response.json();
 }
 
-export async function run({ raw, tickets = false, fetchJson = githubJson, log = console.log }) {
+export async function run({ raw, tickets = false, report = false, fetchJson = githubJson, log = console.log }) {
   const { data, problems } = parseRegister(raw);
   if (data) problems.push(...checkRegister(data));
   let unchecked = [];
@@ -196,6 +234,15 @@ export async function run({ raw, tickets = false, fetchJson = githubJson, log = 
     unchecked = result.unchecked;
   }
   for (const line of [...problems, ...unchecked]) log(line);
+  if (report && problems.length > 0) {
+    try {
+      if (!Number.isInteger(data?.report_issue)) throw new Error('對照表沒有指定 report_issue');
+      const count = await reportProblems(problems, data.report_issue, fetchJson);
+      log(count > 0 ? `已在 #${data.report_issue} 留言 ${count} 條。` : `#${data.report_issue} 已經留過，不重複留。`);
+    } catch (error) {
+      log(`沒有留言：${error.status ?? error.message}`);
+    }
+  }
   if (problems.length > 0) return 1;
   if (unchecked.length > 0) {
     log(`沒有檢查：${unchecked.length} 條連不到 GitHub，這次的結果不能當成沒問題。`);
@@ -207,5 +254,5 @@ export async function run({ raw, tickets = false, fetchJson = githubJson, log = 
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const raw = fs.readFileSync(new URL(REGISTER, REPO_ROOT), 'utf8');
-  process.exitCode = await run({ raw, tickets: process.argv.includes('--tickets') });
+  process.exitCode = await run({ raw, tickets: process.argv.includes('--tickets'), report: process.argv.includes('--report') });
 }
