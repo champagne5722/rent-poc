@@ -11,7 +11,7 @@
     {
       "item": "視為完成點交、承租人確認與其他寫入同時送出（真實 PostgreSQL，走正式的 route）",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/case-mutual-termination-concurrency.pg.test.ts。本機 PostgreSQL 16：改之前 2 項失敗（40P01 deadlock detected），改之後 5 項通過。視為完成與取消退租的 2 項在改之前就通過（兩邊本來就先鎖同一筆點交）。CI 的 PostgreSQL 18 結果見 PR 留言。"
+      "proof_ref": "src/app/api/cases/case-mutual-termination-concurrency.pg.test.ts。本機 PostgreSQL 16：改之前 2 項失敗（40P01 deadlock detected），改之後 5 項通過。視為完成與取消退租的 2 項在改之前就通過（兩邊本來就先鎖同一筆點交）。CI 的 PostgreSQL 18：完整 CI 執行 52293926749 的 test (12/12) 跑了這個檔，5 項通過。"
     },
     {
       "item": "換手之後的發起與取消退租",
@@ -29,9 +29,19 @@
       "proof_ref": "docs/research/mutual-termination-walk-1786/：本機站（PGlite、next dev、mock 簽署），16 張截圖與腳本。只走租賃自管與現場確認。"
     },
     {
-      "item": "npm run verify 與完整 CI",
-      "status": "pending",
-      "proof_ref": "見 PR 留言的執行編號。這個檔寫入時還沒有結果。"
+      "item": "完整 CI（手動執行，沒有部署）",
+      "status": "verified",
+      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52293926749（workflow_dispatch，commit cbbeca7，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；deploy、acceptance、refill、reuse、test-related 是略過。check 的結果行：真實 PostgreSQL 的測試 12 份報告、102 個檔案、1989 個測試通過、沒有跳過。cbbeca7 之後只改 changes/ 與 scripts/ci/four-gates-hygiene.test.mjs，src/ 沒有再改。"
+    },
+    {
+      "item": "本機 npm run verify",
+      "status": "verified",
+      "proof_ref": "在 e2c3c31 執行（Node 22.24.0）：型別檢查通過；有關的 vitest 458 個檔通過、38 個檔略過（略過的是沒有 TEST_DATABASE_URL 的 *.pg.test.ts）；改到的 27 個檔 lint 通過。結束碼是 1，原因在下一列。"
+    },
+    {
+      "item": "本機整組 node 測試",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "npm run verify 的這一段沒有跑成：容器是 Node 22，不認得 --test-global-setup（和 PE-RENT-009 同一個環境問題）。拿掉旗標直接跑：1243 項裡 1230 通過、8 失敗、5 略過，失敗的 8 項都是測那個旗標本身的 scripts/ci/test-tmp-root 測試。以 CI 為準：gates.yml 的 script-tests 在 e2c3c31 成功。"
     }
   ],
   "senior_pm_perspective": "雙方談好的案件原本被一方通知終止的規則綁住。拆開之後，談好的這條路只多兩個日期欄位，沒有新表；代價是一方通知的使用者在 #1603 做完前沒有專用的選項，畫面有寫明。",
