@@ -13,7 +13,17 @@
       "new_check_or_test_ref": "scripts/ci/vitest-workers.test.mjs"
     },
     {
-      "id": "PE-RENT-014",
+      "id": "PE-RENT-016",
+      "trigger_condition": "雲端容器跑 npm run verify 時指定了 Node 26，實際用的是 Node 22：node 測試階段不認得 --test-global-setup，沒有執行；PR 內文有一個版本把 verify 標成 Node 26（已更正）。dev 在這個 PR 開著的期間已經記過同一個錯",
+      "root_cause": "scripts/verify.sh 會把系統路徑排在前面，蓋掉指定的 Node；只看自己設定的 PATH，沒有核對 verify 實際用的版本。verify 的輸出也沒有寫出實際用的版本",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/verify-scope.test.mjs"
+    },
+    {
+      "id": "PE-RENT-017",
       "trigger_condition": "組織移除成員之後，他仍以案件成員的身分讀得到原組織的案件：建約的人被記成出租人或受託人，成員讀取政策只看成員列與有效期",
       "root_cause": "ADR-0016 決議 15 把成員資格當成跟著人走，建約流程把組織自己的人記成成員時，沒有對照 P0-02 AC6「移除成員立即失效」；組織脈絡的交易同時帶 app.party_id，成員讀取政策在任何組織身分下都生效",
       "category": "P3",
@@ -23,7 +33,7 @@
       "new_check_or_test_ref": "src/lib/pg/case-member-staff-gate.guard.test.ts"
     },
     {
-      "id": "PE-RENT-015",
+      "id": "PE-RENT-018",
       "trigger_condition": "用 Email 加案件成員時，組織填的姓名寫進跨組織共用的 control.parties，別的組織讀得到，還沒註冊的人的帳號名稱被先定下，回應的編號帶建立時間",
       "root_cause": "control.parties 不掛 RLS（ADR-0012 決議 3），卻存了單一組織填的資料；找或建當事人的函式把「組織對這個人的稱呼」和「帳號名稱」當成同一欄",
       "category": "P3",
@@ -33,7 +43,7 @@
       "new_check_or_test_ref": "src/lib/case-store/party-name.guard.test.ts"
     },
     {
-      "id": "PE-RENT-016",
+      "id": "PE-RENT-019",
       "trigger_condition": "統編已被登錄的業者註冊後，執業人員、組織型態與動產預設持有人的結果和一般登錄者不同，註冊的人推得出統編的登錄狀態",
       "root_cause": "ADR-0012 決議 8 的對等只做在 registry.my_registration，之後新增的函式直接看有沒有執業主體列，沒有檢查清單提醒",
       "category": "P3",
@@ -43,7 +53,7 @@
       "new_check_or_test_ref": "src/lib/pg/practice-entity-lookup.guard.test.ts"
     },
     {
-      "id": "PE-RENT-017",
+      "id": "PE-RENT-020",
       "trigger_condition": "登入驗證碼的猜錯次數記在每一組驗證碼上，重新要碼就歸零；新的一組寄出時舊的作廢，寄送間隔只看 Email",
       "root_cause": "ADR-0022 決議 1 的數字是照「同一組驗證碼」訂的，沒有把重新要碼與別人代為要碼列成驗收條件",
       "category": "P3",
