@@ -18,7 +18,7 @@ import { bundle } from './bundle.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { ONLY, SHOW } = process.env;
 const TODAY = '2027-03-10';
-const NAMES = ['欠租', '代管中', '代管剛結束', '快到期', '過期沒搬', '續約已簽', '已搬走沒結清', '等承租人確認', '承租人不同意', '沒有 Email', '賣房進行中', '已過戶'];
+const NAMES = ['欠租', '代管中', '代管剛結束', '快到期', '過期沒搬', '續約已簽', '已搬走沒結清', '等承租人確認', '承租人不同意', '沒有 Email', '沒有期限', '還沒入住', '補登', '賣房進行中', '已過戶'];
 const REG = ['共有', '抵押塗銷了', '查封', '新謄本核對中', '新謄本補件'];
 const PEOPLE = { u3: { who: '林小姐', rent: 22000, where: '3 樓', agent: '安心代管', next: '永信代管' }, u4: { who: '王先生', rent: 20000, where: '4 樓', agent: '好家代管', next: '大同代管' } };
 const yuan = (n) => `${n.toLocaleString('en-US')} 元`;
@@ -27,8 +27,15 @@ const yuan = (n) => `${n.toLocaleString('en-US')} 元`;
 function plan(unit, states) {
   const on = (x) => states.includes(x);
   const p = { unit, ...PEOPLE[unit], on };
-  p.to = on('快到期') ? '2027-04-30' : on('過期沒搬') || on('續約已簽') ? '2027-02-28' : '2027-08-31';
-  p.from = { '2027-04-30': '2026-05-01', '2027-02-28': '2026-03-01', '2027-08-31': '2026-09-01' }[p.to];
+  // 還沒入住：04-01 才開始，押金先收了。補登：登錄（2026-01）以前就住著，屋主自己補上，從 2026-02 起記租金
+  p.future = on('還沒入住');
+  p.imported = on('補登');
+  p.to = p.future ? '2028-03-31' : on('快到期') ? '2027-04-30' : on('過期沒搬') || on('續約已簽') || on('沒有期限') ? '2027-02-28' : '2027-08-31';
+  p.from = p.imported ? '2025-09-01' : { '2027-04-30': '2026-05-01', '2027-02-28': '2026-03-01', '2027-08-31': '2026-09-01', '2028-03-31': '2027-04-01' }[p.to];
+  p.recordFrom = p.imported ? '2026-02-01' : p.from;
+  // 到期後續住、屋主沒有馬上反對：沒有期限。過期沒搬的，屋主 03-01 就請他搬走
+  p.rolled = on('沒有期限');
+  p.asked = on('過期沒搬') && !on('續約已簽');
   // 續約：還沒到期就簽好（到期隔天開始）；過期幾天才補簽的，從 03-20 開始；其他的 03-01 已經開始
   p.renew = on('續約已簽') ? { from: on('快到期') ? '2027-05-01' : on('過期沒搬') ? '2027-03-20' : '2027-03-01', to: '2028-02-29' } : null;
   p.started = !!p.renew && p.renew.from <= TODAY;
@@ -38,10 +45,10 @@ function plan(unit, states) {
   p.owed = on('欠租') ? p.rent : 0;
   p.managed = on('代管中') || on('代管剛結束');
   p.startedOn = p.owed ? '2027-02-15' : '2026-02-20';
-  p.atAgent = p.managed && !p.owed; // 委託在前、入住在後的，押金約定由業者保管
+  p.atAgent = p.managed && !p.owed && !p.future && !p.imported; // 委託在前、入住在後的，押金約定由業者保管
   p.deposit = p.rent * 2;
   // 業者代收、還沒交給屋主的
-  p.collects = p.managed && !(p.owed && p.to === '2027-02-28' && !p.started);
+  p.collects = p.managed && !p.future && !(p.owed && p.to === '2027-02-28' && !p.started && !p.rolled && !p.asked);
   p.live = !p.gone;
   // 搬走點交 03-08 送出，承租人還沒確認：住的還是原本的承租人
   p.objected = on('承租人不同意');
@@ -51,7 +58,7 @@ function plan(unit, states) {
   // 業者代收了幾期：從委託開始到今天，每月 1 日一期
   const months = [];
   for (let m = '2026-01'; m <= '2027-03'; m = m.endsWith('-12') ? `${Number(m.slice(0, 4)) + 1}-01` : `${m.slice(0, 5)}${String(Number(m.slice(5)) + 1).padStart(2, '0')}`) months.push(`${m}-01`);
-  p.months = months.filter((d) => d >= p.from && (d <= p.to || (p.renew && d >= p.renew.from)) && !(p.gone && d > p.gone));
+  p.months = months.filter((d) => d >= p.recordFrom && d >= p.from && (d <= p.to || p.rolled || (p.asked && p.managed) || (p.renew && d >= p.renew.from)) && !(p.gone && d > p.gone));
   p.agentRent = p.managed ? p.months.filter((d) => d >= p.startedOn).length * p.rent : 0;
   return p;
 }
@@ -106,19 +113,35 @@ function build({ plans, sale, sold, today, stopOn, reg }) {
       at(day, 'handSend', { id: x, kind, date: day, by, direct: !by && p.noMail });
       if (how) at(day, 'confirm', { id: x, by, ...how });
     };
+    if (p.imported) at('2026-01-08', 'existing', { unit: p.unit, who: p.who, email, from: p.from, to: p.to, rent: p.rent, deposit: p.deposit, file: '舊租約.pdf', written: 'yes', recordFrom: p.recordFrom, as: id });
+    else if (p.future) {
+      at('2027-02-20', 'arrange', { kind: 'lease', units: [p.unit], id });
+      at('2027-02-20', 'terms', { id, who: p.who, from: p.from, to: p.to, rent: p.rent, deposit: p.deposit, email, early: 'yes' });
+      sign('2027-02-20', '2027-02-24', id, 'signed');
+      at('2027-02-24', 'collect', { id, date: '2027-02-24' });
+    } else {
     at('2026-02-20', 'arrange', { kind: 'lease', units: [p.unit], id });
     at('2026-02-20', 'terms', { id, who: p.who, from: p.from, to: p.to, rent: p.rent, deposit: p.deposit, email, early: 'yes' });
     sign('2026-02-20', '2026-02-24', id, 'signed');
     at(p.from, p.atAgent ? 'addDepositAtAgent' : 'collect', { id, date: p.from });
     hand(p.from, id, 'in', p.atAgent ? p.agent : undefined, { how: p.noMail ? 'onsite' : 'link' });
-    if (p.managed) at('2027-03-02', 'agentFee', { id: `M${p.unit}` });
+    }
+    // 過期沒搬：到期隔天就請他搬走，之後不再自己收租金
+    if (p.asked) {
+      at('2027-02-20', '到期後不自己收租金', { id });
+      at('2027-03-01', 'ask', { id, date: '2027-03-01' });
+    }
+    if (p.managed && !p.future) at('2027-03-02', 'agentFee', { id: `M${p.unit}` });
     if (p.owed) at('2027-02-02', '沒收到 2 月租金', { id });
     if (p.renew) {
       const n = `R${p.unit}`;
       const day = p.gap ? '2027-03-02' : '2027-02-18';
+      // 到期後那一期還沒收，續約才接得到 03-20；簽好之後補收中間 19 天
+      if (p.gap) for (const d of ['2027-02-18', '2027-03-01']) at(d, '到期後不自己收租金', { id }); // 停在 03-01，快轉才不會順手收掉
       at(day, 'renew', { id, newId: n });
       at(day, 'terms', { id: n, from: p.renew.from, to: p.renew.to, rent: p.rent, deposit: p.deposit, email, early: 'no' });
       sign(day, day, n, 'renewSigned');
+      if (p.gap) at(day, '補收中間那幾天', { id });
     }
     const last = p.started ? `R${p.unit}` : id;
     if (p.gone) hand(p.gone, last, 'out', p.managed ? p.agent : undefined, p.noMail ? { how: 'paper', file: '點交紀錄.jpg' } : { how: 'link' });
@@ -139,7 +162,13 @@ function build({ plans, sale, sold, today, stopOn, reg }) {
   };
   for (const x of todo) {
     go(x.day);
-    if (x.type.startsWith('沒收到')) {
+    if (x.type.startsWith('補收')) window.__skip = window.__skip.filter((k) => k !== `${x.a.id}gap-2027-03-01`);
+    else if (x.type.startsWith('到期後')) window.__skip.push(`${x.a.id}gap-2027-03-01`);
+    else if (x.type === 'existing') {
+      act(x.type, x.a);
+      // 補登的編號是系統給的，換成和別的租約一樣的寫法，後面才對得到
+      s = JSON.parse(JSON.stringify(s).replaceAll(`"${s.cases.at(-1).id}"`, `"${x.a.as}"`));
+    } else if (x.type.startsWith('沒收到')) {
       const e = s.entries.find((y) => y.caseId === x.a.id && y.period === '2027-02-01');
       window.__skip.push(`${x.a.id}2027-02-01`);
       act('voidEntry', { id: e.id });
@@ -314,16 +343,18 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
   } else if (blocked) say(`過戶被擋：${blocked}`);
 
   /* ---------- 應該看到什麼：從日子推，不問原型 ---------- */
-  const use = plans.map((p) => (p.gone ? '沒有人用' : p.to < TODAY && !p.renew ? '租期過了還沒搬' : '出租'));
+  const use = plans.map((p) => (p.future ? '還沒登記' : p.gone ? '沒有人用' : p.to < TODAY && !p.renew && !p.rolled ? '租期過了還沒搬' : '出租'));
   const count = (k) => use.filter((x) => x === k).length;
-  const who = ['自己住 1', '借人 1', ...['出租', '租期過了還沒搬', '沒有人用'].filter(count).map((k) => `${k} ${count(k)}`)].join('、');
+  const who = ['自己住 1', '借人 1', ...['出租', '租期過了還沒搬', '沒有人用', '還沒登記'].filter(count).map((k) => `${k} ${count(k)}`)].join('、');
   const todos = plans.flatMap((p) => [
-    p.owed && p.live && `${p.where} 2027-02 的租金還沒記`,
+    p.owed && p.live && `${p.where}欠 2027-02 的租金 ${yuan(p.rent)}，晚了 37 天`,
     p.on.soon && p.live && !p.wait && `${p.where}租約剩 51 天`,
-    p.on.over && p.live && !p.wait && `${p.where}租期過了，${p.who}還沒搬`,
+    p.on.over && p.live && !p.wait && !p.byAgent && `${p.where}租期過了，${p.who}還沒搬`,
+    // 業者代收的不算你同意續住：到期 30 天內，還來得及請他搬走
+    p.rolled && p.managed && !p.renew && p.live && !p.wait && `${p.where}租期過了，${p.who}還住著`,
     // 對方寫了不同意，換你處理；業者經手的由業者談。只是在等，就不算要處理的事
     p.objected && !p.byAgent && `${p.where}：${p.who}不同意搬走點交`,
-    p.noMail && new RegExp(`^${p.where}：\\d+ 份文件要印出來交給${p.who}$`),
+    p.noMail && !p.imported && new RegExp(`^${p.where}：\\d+ 份文件要印出來交給${p.who}$`),
     p.noMail && p.renew && new RegExp(`^${p.where}續約：\\d+ 份文件要印出來交給${p.who}$`),
     p.gone && (p.atAgent ? `${p.where}：押金還在${p.agent}` : `${p.where}：${p.who}搬走了，退還押金`),
     p.on.ended && `${p.where}：委託在 2027-03-05 結束了，還有`,
@@ -338,7 +369,7 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
   same('總覽的「誰在用」', home.facts['誰在用'], who);
   if (!home.text.includes(`另外保管押金 ${yuan(all)}`)) say(`總覽的押金合計不是 ${yuan(all)}`);
   same('總覽的「誰的」', home.facts['誰的'], reg.includes('共有') ? '你和其他 1 人共有，你有 2 分之 1' : '你一個人的');
-  same('總覽的限制', home.facts['有什麼限制（系統還沒做）'], `${mortgage ? '有房貸抵押' : '沒有抵押'}，${seized ? '有查封' : '沒有查封'}`);
+  same('總覽的限制', home.facts['有什麼限制'], `${mortgage ? '有房貸抵押' : '沒有抵押'}，${seized ? '有查封' : '沒有查封'}`);
   /* 登記內容：新謄本核對好以前，仍是舊的那一份 */
   const deed = await at('/title');
   const printed = seized ? '2027-03-04' : reg.includes('抵押塗銷了') ? '2027-03-03' : '2026-01-04';
@@ -364,7 +395,7 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
     // 不用處理的單位：一句話要說對誰住著、到哪天
     for (const p of plans) {
       const line = part(home, '現在不用處理').rows.find((r) => r.cells[0] === p.where)?.cells[1];
-      const to = p.wait ? `租給${p.who}，等對方確認搬走點交` : p.gap ? `租給${p.who}，續約 ${p.renew.from} 開始，到 ${p.renew.to}` : `租給${p.who}，到 ${p.started ? p.renew.to : p.to}`;
+      const to = p.wait ? `租給${p.who}，等對方確認搬走點交` : p.gap ? `租給${p.who}，續約 ${p.renew.from} 開始，到 ${p.renew.to}` : p.future ? `還沒登記誰在用。${p.byAgent ? `${p.byAgent}代管。` : ''}等到 2027-04-01 交屋` : p.rolled && !p.renew ? `租給${p.who}，沒有期限` : p.asked ? `租給${p.who}，2027-02-28 就到期了，還沒搬` : `租給${p.who}，到 ${p.started ? p.renew.to : p.to}`;
       if (line && p.live && !line.startsWith(to)) say(`總覽寫${p.where}「${line}」，應該是「${to}」`);
     }
     // 90 天內到期的都列出來，已經在「要處理的事」的也列（#1586）
@@ -395,6 +426,10 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
       const here = p.gone ? last : L;
       if (!here.buttons.some((b) => b.name.startsWith('記下收到租金') && !b.off)) say(`${p.where}欠租，租約頁沒有「記下收到租金」`);
     } else for (const r of [L, R].filter(Boolean)) if (r.buttons.some((b) => b.name.startsWith('記下收到租金'))) say(`${p.where}沒有欠租，租約頁卻有「記下收到租金」`);
+    if (p.rolled && !p.renew && p.live && !p.wait && !sold && (!L.text.includes('出租中，沒有期限') || /還沒搬/.test(L.text))) say(`${p.where}屋主沒有反對，租約頁要寫沒有期限，不寫還沒搬`);
+    if (p.imported && (!L.text.includes('屋主自己填的，承租人沒確認') || L.text.includes('雙方都簽好了'))) say(`${p.where}補登的租約，沒有寫承租人沒確認`);
+    // 房貸在 2015 年就登記了，租約都比它晚簽：要說可能被法院除去
+    if (mortgage && !sold && !p.gone && !(p.started ? R : L).text.includes('可能被法院解除')) say(`${p.where}有抵押，租約頁沒有說`);
     if (p.renew && /還沒搬/.test(L.text + R.text)) say(`${p.where}續約簽好了，租約頁還寫沒搬`);
     if (p.on.over && !p.renew && p.live && !p.wait && !sold && !L.text.includes('租期過了還沒搬')) say(`${p.where}過期沒搬，租約頁沒有寫`);
   }
@@ -413,9 +448,9 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
       if (p.byAgent && can(/重寄|改用|更正：還沒搬走/)) say(`${p.where}由業者經手，屋主卻能代為確認`);
     }
     if (p.gone && can(/更正：還沒搬走|不搬了/)) say(`${p.where}雙方確認過搬走，還能取消`);
-    if (p.gone || !p.started) if (!ask.rows.length && !p.renew) say(`${p.where}看不到以前確認過的點交`);
+    if (p.gone || !p.started) if (!ask.rows.length && !p.renew && !p.future && !(p.imported && !p.gone)) say(`${p.where}看不到以前確認過的點交`);
     if (p.noMail) {
-      if (!part(pages[`L${p.unit}`], '印出來交給承租人的').rows.length) say(`${p.where}沒有 Email，看不到要印出來交的文件`);
+      if (!p.imported && !part(pages[`L${p.unit}`], '印出來交給承租人的').rows.length) say(`${p.where}沒有 Email，看不到要印出來交的文件`);
       if (/寄信告訴|寄給/.test(pages[`L${p.unit}`].text)) say(`${p.where}沒有 Email，卻寫寄了信`);
     }
   }
@@ -428,29 +463,41 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
   // 兩個數字自己加一遍：收入是收到的租金，付給業者是業者記的代管費（每家一筆 2,000）
   const n = (x) => Number((x ?? '').replace(/[^\d-]/g, '') || 0);
   const rentIn = sum(plans.map((p) => p.months.length * p.rent - p.owed + (p.gap ? Math.round((p.rent * 19) / 31) : 0))); // 補簽的續約 03-20 才開始，中間 19 天照原本的租金算
-  const fees = plans.filter((p) => p.managed).length * 2000;
+  const fees = plans.filter((p) => p.managed && !p.future).length * 2000;
   same('現金帳的四個數字', ['持有的收入', '持有的支出', '付給業者', '持有期間的收益'].map((k) => n(money.facts[k])), [rentIn, 0, fees, rentIn - fees]);
-  for (const p of plans.filter((x) => x.managed)) same(`${p.where}委託頁寫的代收與沒交`, part(await at(`/mandate/M${p.unit}`), `${p.agent}代收的錢`).note, `代收 ${yuan(p.agentRent)}，${p.agent}記的代管費 2,000 元，已經交給你 0 元，還沒交 ${yuan(p.agentRent - 2000)}`);
+  for (const p of plans.filter((x) => x.managed && !x.future)) same(`${p.where}委託頁寫的代收與沒交`, part(await at(`/mandate/M${p.unit}`), `${p.agent}代收的錢`).note, `代收 ${yuan(p.agentRent)}，${p.agent}記的代管費 2,000 元，已經交給你 0 元，還沒交 ${yuan(p.agentRent - 2000)}`);
   if (!!atAgent !== AWAY.test(money.text)) say(`現金帳${atAgent ? '沒有說業者手上還有錢' : '說業者手上還有錢，其實沒有'}`);
 
+  /** 月中過戶要分給買方的：搬走的、還在等確認搬走的由承租人拿回去，不分。 */
+  const toBuyer = (p) => (p.gone || p.wait || p.future ? 0 : p.gap ? Math.round((Math.round((p.rent * 19) / 31) * 10) / 19) : p.months.includes('2027-03-01') ? Math.round((p.rent * 22) / 31) : 0);
+  /** 月中搬走，3 月收了整月：照天數退。 */
+  const toTenant = (p) => {
+    // 委託結束後，過期還住著的由屋主請他搬走、今天點交；業者代收過 3 月整月
+    const out = p.gone ?? p.wait ?? (!sold && (p.asked || p.rolled) && p.on.ended && !p.byAgent && !p.renew ? TODAY : null);
+    return out && p.months.includes('2027-03-01') ? p.rent - Math.round((p.rent * Number(out.slice(8))) / 31) : 0;
+  };
   /* ---------- 賣房頁 ---------- */
   const sell = await at('/sale');
   const table = part(sell, sold ? '每個單位後來怎樣' : '賣掉之後，每個單位會怎樣').rows;
   for (const p of plans) {
     const mine = table.filter((r) => r.cells[0] === p.where);
-    const want = p.gone ? null : p.wait ? '等承租人確認搬走' : p.to < TODAY && !p.started ? '還要確認' : sold && p.renew && !p.started ? '續約等買方同意' : '租約跟著房子';
+    const want = p.gone ? null : p.wait ? '等承租人確認搬走' : p.future ? '等買方同意' : p.to < TODAY && !p.renew ? '買方可以不接' : p.to < TODAY && !p.started ? '還要確認' : sold && p.renew && !p.started ? '續約等買方同意' : '租約跟著房子';
     if (mine.length !== 1) say(`賣房頁把${p.where}列成 ${mine.length} 列`);
     if (want) same(`賣房頁的${p.where}`, mine[0]?.cells[1], want);
-    else if (/租約跟著房子|還要確認|等買方/.test(mine[0]?.cells[1])) say(`${p.where}搬走了，賣房頁還寫「${mine[0].cells[1]}」`);
+    else if (/租約跟著房子|買方可以不接|還要確認|等買方/.test(mine[0]?.cells[1])) say(`${p.where}搬走了，賣房頁還寫「${mine[0].cells[1]}」`);
   }
   same('賣房頁的押金', part(sell, sold ? '押金' : '押金怎麼交').rows.map((r) => [r.cells[0], r.cells[1], r.cells[2].split(/保管/)[0], r.cells[3]]).sort(), deposits.slice().sort());
   const jobs = part(sell, sale ? '要辦的事' : '到時候要辦的事').items;
   for (const p of plans) {
     const has = (re) => jobs.filter((x) => x.title.startsWith(p.where) && re.test(x.title)).length;
-    same(`賣房頁${p.where}欠租的件數`, has(/租金/), p.owed && p.live ? 1 : 0);
+    // 月中過戶：03-01 收了整月，03-10 起 22 天算買方。補簽續約的中間 19 天，買方 10 天。搬走的、還在等確認的另外算
+    const cut = sold ? toBuyer(p) : 0;
+    const split = jobs.filter((x) => x.title === `${p.where} 2027-03 的租金按天分給買方`);
+    same(`賣房頁${p.where}分租金`, split.map((x) => x.detail.match(/交給新屋主 ([\d,]+ 元)/)?.[1]), cut ? [yuan(cut)] : []);
+    same(`賣房頁${p.where}欠租的件數`, has(/租金(先記好|還沒收)/), p.owed && p.live ? 1 : 0);
     same(`賣房頁${p.where}結清的件數`, has(/結清/), p.gone ? 1 : 0);
     same(`賣房頁${p.where}等確認的件數`, has(/搬走點交還沒確認/), p.wait ? 1 : 0);
-    same(`賣房頁${p.where}要印出來交的件數`, has(/印出來交給/), p.noMail ? (p.renew ? 2 : 1) : 0);
+    same(`賣房頁${p.where}要印出來交的件數`, has(/印出來交給/), p.noMail ? (p.renew ? 1 : 0) + (p.imported ? 0 : 1) : 0);
     same(`賣房頁${p.where}決定管到哪天的件數`, has(/管到哪一天/), p.on.running ? 1 : 0);
     if (stopOn && p.managed) same(`賣房頁${p.where}管到哪天`, jobs.filter((x) => /管到哪一天/.test(x.title)).map((x) => [x.state, x.detail]), [['好了', `管到 ${stopOn}`]]);
   }
@@ -478,7 +525,7 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
     const mine = rows.filter((r) => r[2] === p.who);
     same(`正在辦的事裡${p.who}的份數`, mine.length, p.renew ? 2 : 1);
     const now = mine.find((r) => r[0].includes(p.started ? '續約' : '出租'));
-    const want = p.gone ? '已搬走，還沒結清' : p.wait ? (p.objected ? '承租人不同意搬走點交' : '等承租人確認搬走點交') : sold ? (p.to < TODAY && !p.started ? '等買方決定' : '出租人換成買方了') : p.gap ? `續約 ${p.renew.from} 開始` : p.to < TODAY && !p.renew ? '租期過了還沒搬' : '出租中';
+    const want = p.gone ? '已搬走，還沒結清' : p.wait ? (p.objected ? '承租人不同意搬走點交' : '等承租人確認搬走點交') : sold ? (p.future || (p.to < TODAY && !p.started) ? '等買方決定' : '出租人換成買方了') : p.future ? '已簽約，還沒入住' : p.gap ? `續約 ${p.renew.from} 開始` : p.rolled && !p.renew ? '出租中，沒有期限' : p.to < TODAY && !p.renew ? '租期過了還沒搬' : '出租中';
     same(`正在辦的事裡${p.where}的狀況`, now?.[1], want);
     if (p.gone && !now[3].endsWith(p.gone)) say(`正在辦的事裡${p.where}的期間寫「${now[3]}」，搬走是 ${p.gone}`);
     if (p.started && p.owed && !sold) same(`正在辦的事裡${p.where}上一份的狀況`, mine.find((r) => r[0].includes('出租'))[1], p.gone ? '已續約，還沒結束' : '已續約，還有租金沒收');
@@ -578,9 +625,9 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
       if (/件要交接/.test(m.text)) say('交接辦完了，正在辦的事還寫著');
     }
   }
-  // 錢：搬走的有從押金抵；其他欠租照數收到。收支只多了欠的那一期
+  // 錢：搬走的有從押金抵；其他欠租照數收到。收支只多了欠的那一期，少了照天數退給承租人的、分給買方的
   const got = (await total()) - income;
-  same('做完之後多收的租金', got, sum(plans.map((p) => p.owed)));
+  same('做完之後多收的租金', got, sum(plans.map((p) => p.owed - toTenant(p) - (sold ? toBuyer(p) : 0))));
   const over = await at('/money');
   if (AWAY.test(over.text) && sold) say('都辦完了，現金帳還說業者手上有錢');
   page.off('pageerror', onError);
@@ -591,6 +638,18 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
 const SALE = ['賣房進行中', '已過戶'];
 /** 同一戶不可能同時成立的。 */
 const APART = {
+  '快到期×沒有期限': '租約只有一個到期日',
+  '過期沒搬×沒有期限': '屋主有反對就不是沒有期限',
+  '續約已簽×沒有期限': '簽了續約就有期限',
+  '還沒入住×補登': '補登的只有已經住著的',
+  '沒有期限×還沒入住': '還沒開始，不會過期',
+  '欠租×還沒入住': '還沒開始，沒有租金',
+  '快到期×還沒入住': '還沒開始',
+  '過期沒搬×還沒入住': '還沒開始',
+  '續約已簽×還沒入住': '還沒開始',
+  '已搬走沒結清×還沒入住': '還沒開始',
+  '等承租人確認×還沒入住': '還沒開始，沒有搬走點交',
+  '承租人不同意×還沒入住': '還沒開始，沒有搬走點交',
   '快到期×過期沒搬': '租約只有一個到期日',
   '已搬走沒結清×等承租人確認': '確認過的不會再等',
   '已搬走沒結清×承租人不同意': '確認過的不會再等',

@@ -93,6 +93,7 @@ export function AssetPage() {
                 </ItemContent>
                 <ItemActions>
                   <More acts={t.more} name={t.title} />
+                  {t.side && <ActButton act={t.side} />}
                   <ActButton act={t.main} primary={i === 0} />
                 </ItemActions>
               </Item>
@@ -107,7 +108,7 @@ export function AssetPage() {
           <Grid
             head={['單位', '現在怎樣', '能做的事']}
             rows={quiet.map((i) => {
-              const { main, more } = unitDo(ui, i);
+              const { main, side, more } = unitDo(ui, i);
               const going = goingOf(s, i.id);
               const together = i.lease && i.lease.units.length > 1 ? `，和${label(s, i.lease.units.filter((u: string) => u !== i.id))}同一份租約` : '';
               return {
@@ -117,6 +118,7 @@ export function AssetPage() {
                   cj([i.line + together, i.agent && i.kind !== 'empty' && `${i.agent.who}代管`, going && leaseNow(ui, going).headline].filter(Boolean).join('。')),
                   <div key="a" className="contents">
                     <More acts={more} name={i.name} />
+                    {side && <ActButton act={side} />}
                     {main && <ActButton act={{ ...main, name: main.name ?? `${main.label}` }} />}
                   </div>,
                 ],

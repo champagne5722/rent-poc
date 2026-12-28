@@ -170,7 +170,7 @@ export function RentPage({ id }: { id: string }) {
           </ItemGroup>
         </Part>
       )}
-      {lived && !c.closedOn && !sold && <MortgagePart c={c} />}
+      {(lived || c.stage === 'signed') && !c.closedOn && !c.rescindedOn && !sold && <MortgagePart c={c} />}
       <AskPart c={c} />
       <SlipPart c={c} />
       <ConsentPart c={c} />

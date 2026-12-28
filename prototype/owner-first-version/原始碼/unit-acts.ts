@@ -166,7 +166,7 @@ export function entrust(ui: Ui): Act {
 }
 
 /** 一個單位的動作：最該做的一件，和其他的。 */
-export function unitDo(ui: Ui, i: Info): { main: Act | null; more: Act[] } {
+export function unitDo(ui: Ui, i: Info): { main: Act | null; side?: Act; more: Act[] } {
   const a = unitActs(ui, i);
   const fix = a.fix ? [a.fix] : [];
   const see = (c: Case, text: string): Act => ({ label: text, name: `${text}：${caseName(ui.s, c)}`, href: casePath(c) });
@@ -177,15 +177,15 @@ export function unitDo(ui: Ui, i: Info): { main: Act | null; more: Act[] } {
     case 'overdue':
       return { main: see(i.lease!, '看租約'), more: [...(go ? [{ ...go, label: '看下一位承租人' }] : []), ...agent] };
     case 'none':
-      return { main: go ?? a.register, more: go ? [a.register] : [a.rent] };
+      return { main: go ?? a.register, side: agent[0], more: go ? [a.register] : [a.rent] };
     case 'self':
-      return { main: go ?? a.rent, more: [a.empty, a.lend, ...fix] };
+      return { main: go ?? a.rent, side: agent[0], more: [a.empty, a.lend, ...fix] };
     case 'lend':
-      return { main: go ?? { ...a.lendOut, label: '記下搬走', name: cj(`記下搬走：${i.name}`) }, more: [...(go ? [a.lendOut] : [a.rent]), a.longer, a.self, ...fix] };
+      return { main: go ?? { ...a.lendOut, label: '記下搬走', name: cj(`記下搬走：${i.name}`) }, side: agent[0], more: [...(go ? [a.lendOut] : [a.rent]), a.longer, a.self, ...fix] };
     case 'lendLate':
-      return { main: a.lendOut, more: [a.longer, ...(go ? [go] : [])] };
+      return { main: a.lendOut, side: agent[0], more: [a.longer, ...(go ? [go] : [])] };
     default:
-      return { main: go ?? a.rent, more: [...agent, a.self, a.lend, ...fix] };
+      return { main: go ?? a.rent, side: agent[0], more: [a.self, a.lend, ...fix] };
   }
 }
 
@@ -194,6 +194,8 @@ export interface Todo {
   title: string;
   detail: string;
   main: Act;
+  /** 直接看得到的第二顆，例如「看代管」。 */
+  side?: Act;
   more: Act[];
   units: string[];
 }
@@ -234,7 +236,7 @@ export function todosOf(ui: Ui): Todo[] {
   if (saleOf(s)) push(2, 1, { key: 'sale', units: [], title: `${label(s, s.units.map((u: any) => u.id))}：簽了買賣契約，等過戶`, detail: '過戶之後，回來記下日期。', main: { label: '繼續辦', name: `繼續辦：${label(s, s.units.map((u: any) => u.id))}出售`, href: PATH.sale }, more: [] });
   for (const i of all) {
     if (i.kind === 'lendLate') push(0, daysTo(s, i.to!), { key: i.id, units: [i.id], title: cj(`${i.name}${i.who}過了期限還沒還`), detail: `借到 ${i.to}`, main: unitActs(ui, i).lendOut, more: [unitActs(ui, i).longer] });
-    if (i.kind === 'empty' && !i.going && !s.cases.some((c: Case) => c.type === 'lease' && c.units.includes(i.id) && stepOf(s, c) === 'settle')) push(3, daysTo(s, i.since!), { key: i.id, units: [i.id], title: cj(`${i.name}沒有人用`), detail: cj(i.line.replace('沒有人用，', '')), main: unitDo(ui, i).main!, more: unitDo(ui, i).more });
+    if (i.kind === 'empty' && !i.going && !s.cases.some((c: Case) => c.type === 'lease' && c.units.includes(i.id) && stepOf(s, c) === 'settle')) push(3, daysTo(s, i.since!), { key: i.id, units: [i.id], title: cj(`${i.name}沒有人用`), detail: cj(i.line.replace('沒有人用，', '')), main: unitDo(ui, i).main!, side: unitDo(ui, i).side, more: unitDo(ui, i).more });
   }
   return list.sort((a, b) => a.rank - b.rank || a.day - b.day);
 }

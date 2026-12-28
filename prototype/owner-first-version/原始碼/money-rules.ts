@@ -1,5 +1,5 @@
 // 錢怎麼照天數分、多收的怎麼退。純函式。條號見 laws.ts。
-import { R, addDays, bundleOf, caseOf, daysBetween, dueAll, periodsOf, type Case, type Entry, type State } from './owner-rules';
+import { R, addDays, bundleOf, caseOf, daysBetween, dueAll, periodsOf, waitOf, type Case, type Entry, type State } from './owner-rules';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const live = (s: State, e: Entry) => !R.voided(s, e);
@@ -77,17 +77,18 @@ export interface Split {
 /** 分錢的那一天：交屋日，沒填就用登記完成日。當天算買方的（民法第 373 條）。 */
 export const splitDay = (s: State): string => s.transfer.handover || s.transfer.date;
 /** 月中過戶：賣方已經收的租金，跨過交屋日的那幾期。 */
+// 搬走點交寄出去、還在等確認的先不列：確認了就由你和承租人照天數退，不必分給買方
 export function splitsOf(s: State): Split[] {
   if (!s.transfer) return [];
   const at = splitDay(s);
   const out: Split[] = [];
-  for (const c of s.cases.filter((x: Case) => x.type === 'lease' && x.stage === 'signed' && x.movedIn && !(x.movedOut && x.movedOut < at) && !x.refusedOn)) {
+  for (const c of s.cases.filter((x: Case) => x.type === 'lease' && x.stage === 'signed' && x.movedIn && !(x.movedOut && x.movedOut < at) && !x.refusedOn && !((waitOf(x, 'out')?.day ?? at) < at))) {
     for (const p of periodsOf(s, c).filter((q) => q.paid > 0 && q.to >= at)) {
       const total = days(p.from, p.to);
       const theirs = p.from >= at ? total : days(at, p.to);
       const id = `${c.id}/${p.key}`;
       const done = s.entries.filter((e: Entry) => e.what === 'split' && e.splitOf === id && live(s, e));
-      const buyer = Math.round((p.paid * theirs) / total);
+      const buyer = Math.round((Math.min(p.paid, p.amount) * theirs) / total);
       out.push({ id, caseId: c.id, units: c.units.slice(), label: p.from.slice(0, 7), from: p.from, to: p.to, paid: p.paid, theirs, total, buyer, given: done.reduce((t: number, e: Entry) => t + e.out, 0), left: buyer - done.reduce((t: number, e: Entry) => t + e.base, 0) });
     }
   }

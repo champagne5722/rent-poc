@@ -163,7 +163,7 @@ const waitBuyer = (s: State): Case[][] => {
 /** 每個單位的結果。同一位承租人的續約併進現在這一份，不另外列一列。 */
 function outcomes(s: State, u: string) {
   // 簽了約還沒入住的，裡面本來就空著，不用再寫一列空屋
-  const all: Case[] = R.unitOutcomes(s, u).filter((o: Case, _: number, of: Case[]) => o.key !== 'empty' || of.length === 1);
+  const all: Case[] = R.unitOutcomes(s, u).filter((o: Case, _: number, of: Case[]) => !['empty', 'none'].includes(o.key) || of.length === 1);
   const nextOf = (o: Case) => all.find((x) => x.caseId && caseOf(s, x.caseId)!.renewOf === o.caseId);
   return all
     .filter((o) => !o.caseId || !all.some((x) => x.caseId && x.caseId === caseOf(s, o.caseId)!.renewOf))
@@ -229,7 +229,7 @@ export function SalePage() {
       : [{ label: '更正：還沒過戶', off: untransferBlock(s), ask: () => ({ title: '取消過戶紀錄？', text: '房子會變回你的，可以繼續收租和安排。', ok: '取消過戶紀錄', go: () => act([{ type: 'untransfer' }], '過戶紀錄取消了。') }) }];
   return (
     <Page title={`賣掉這${s.units.length > 1 ? '棟' : '間'}`} status={sale ? (sold ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' }) : undefined} parent={houseOf(s)} lead={lead} main={main} second={second} more={more}>
-      {!sold && sale && warn.length > 0 && (
+      {!sold && warn.length > 0 && (
         <Part title="賣掉以前要知道">
           {warn.map((x) => (
             <p key={x}>{x}</p>

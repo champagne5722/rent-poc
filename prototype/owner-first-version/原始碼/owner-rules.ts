@@ -92,7 +92,7 @@ const live = (s: State, e: Entry) => !R.voided(s, e);
 export function periodsOf(s: State, c: Case): Period[] {
   const out: Period[] = [];
   if (!c.from || c.stage !== 'signed') return out;
-  const cut = (from: string, end: string, tag: string) => {
+  const cut = (from: string, end: string, tag: string, paidOnly = false) => {
     for (let i = 0; ; i++) {
       const a = addMonths(from, i);
       // 沒有期限的，只列到今天之後的下一期
@@ -105,15 +105,19 @@ export function periodsOf(s: State, c: Case): Period[] {
       const amount = to === full ? c.rent : Math.round((c.rent * (daysBetween(a, to) + 1)) / monthDays(y, m));
       const key = tag + a;
       const paid = s.entries.filter((e: Entry) => e.caseId === c.id && e.period === key && live(s, e)).reduce((t: number, e: Entry) => t + e.in - e.out, 0);
+      if (paidOnly && paid <= 0) continue;
       const waived = c.waived?.[key] ?? 0;
       out.push({ key, from: a, to, due: a, amount, paid, waived, left: amount - waived - paid });
     }
   };
   cut(c.from, c.movedOut ? min(c.movedOut, c.to) : c.to, '');
   // 到期後才補簽續約：中間那段照舊約的租金補上應收（#1553）
-  if (c.gap && R.nextOf(s, c)) cut(c.gap.from, c.gap.to, 'gap-');
+  if (R.nextOf(s, c)) {
+    if (c.gap) cut(c.gap.from, c.gap.to, 'gap-');
+  }
   // 到期後續住、屋主沒有馬上反對：照原本的租金繼續（民法第 451 條）
-  else if (c.to !== FOREVER && c.movedIn && !R.against(c) && (c.movedOut ? c.movedOut > c.to : s.today > c.to)) cut(addDays(c.to, 1), c.movedOut ?? FOREVER, 'gap-');
+  // 有反對的不再列應收；業者已經代收的那幾期照樣列著，搬走時才能照天數退
+  else if (c.to !== FOREVER && c.movedIn && (c.movedOut ? c.movedOut > c.to : s.today > c.to)) cut(addDays(c.to, 1), c.movedOut ?? FOREVER, 'gap-', R.against(c));
   return out;
 }
 export const dueOf = (s: State, c: Case) => (c.closedOn || !c.movedIn ? [] : dueAll(s, c));
@@ -1512,7 +1516,8 @@ function giveOver(s: State, c: Case, all: Case[], a: any, fix: boolean): number 
 export function tooLate(s: State, c: Case, day: string): string {
   if (!isDate(day)) return '';
   if (day <= c.to) return `租期到 ${c.to}，這裡記到期之後請他搬走。`;
-  if (periodsOf(s, c).some((p) => p.key.startsWith('gap-') && p.paid > 0)) return '你已經收了到期之後的租金，比較像同意他繼續住。這份租約算沒有期限，要收回請用「結束租約」。';
+  // 只看你自己收的：業者每個月自動代收，不代表你同意他繼續住
+  if (s.entries.some((e: Entry) => e.caseId === c.id && e.period?.startsWith('gap-') && e.in > 0 && e.by !== 'agent' && live(s, e))) return '你已經收了到期之後的租金，比較像同意他繼續住。這份租約算沒有期限，要收回請用「結束租約」。';
   return day > addDays(c.to, OBJECT_DAYS) ? `${c.to} 就到期了，超過 ${OBJECT_DAYS} 天才說，不算馬上反對。這份租約算沒有期限，要收回請用「結束租約」。` : '';
 }
 /** 補登的租約旁邊一定要寫的一句。 */

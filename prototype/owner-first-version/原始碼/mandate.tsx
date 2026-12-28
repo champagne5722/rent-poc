@@ -106,7 +106,7 @@ export function MandatePage({ id }: { id: string }) {
       {active && (
         <Part title={`${m.who}代收的錢`} note={cj(`代收 ${yuan(sum('in'))}，${m.who}記的代管費 ${yuan(sum('out'))}，已經交給你 ${yuan(given)}，還沒交 ${yuan(Math.max(0, holds.net))}`)}>
           {waiting.length > 0 && <Grid first={6} head={['日期', '項目', '收到', '付出']} rows={[...waiting].reverse().map((e: Entry) => ({ id: e.id, cells: [e.date, e.item, e.in ? yuan(e.in) : '', e.out ? yuan(e.out) : ''] }))} />}
-          {waiting.length > 0 && holds.net < 0 && <p className="text-muted-foreground">{m.who}記的代管費，比還沒交的租金多 {yuan(-holds.net)}。</p>}
+          {waiting.length > 0 && holds.net < 0 && <p>代收的租金不夠扣代管費，還要付{m.who} {yuan(-holds.net)}。付了才算進你的支出。</p>}
           <p className="text-muted-foreground">租金和代管費都由{m.who}自己記，系統不會自動扣。覺得不對，請{m.who}更正。</p>
           {m.delivered?.length ? (
             <Grid

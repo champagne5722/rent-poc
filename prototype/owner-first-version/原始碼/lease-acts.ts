@@ -128,7 +128,7 @@ export function leaseActs(ui: Ui, c: Case) {
         lines: [...terms, ...signLines(s)],
         ok: '內容固定，去印',
         law: signLaw(s),
-        go: () => act([{ type: 'sendSign', id, paper: true }], '內容固定下來了。先印出來，雙方簽好之後回來上傳。', leaseTextPath(id)),
+        go: () => act([{ type: 'sendSign', id, paper: true }], '內容固定下來了。先按「列印／下載」印出來，雙方簽好之後上傳。'),
       }),
     } as Act,
     scan: {
