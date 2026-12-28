@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
+import { saveDraft, setDraftSigningMethod } from '@/lib/contracts';
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
@@ -42,6 +43,12 @@ vi.mock('@/lib/db', async (importOriginal) => {
 vi.mock('@/lib/contracts/preview-pdf', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/contracts/preview-pdf')>();
   return { ...original, contractPreviewPageCount: vi.fn(original.contractPreviewPageCount), contractPreviewPageMap: vi.fn(original.contractPreviewPageMap) };
+});
+
+// 帳號寫入之後的兩個寫入（#1567）：包一層，測試讓它們回報沒有寫到
+vi.mock('@/lib/contracts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/contracts')>();
+  return { ...original, saveDraft: vi.fn(original.saveDraft), setDraftSigningMethod: vi.fn(original.setDraftSigningMethod) };
 });
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -352,6 +359,33 @@ describe('存簽名框時量頁數的內容（#1521）', () => {
     expect(res.status).toBe(400);
     expect(await accountRows()).toEqual([FAKE_ACCOUNT]);
     expect((await read(id)).fields.paymentTerms).toEqual(before.fields.paymentTerms);
+  });
+});
+
+// 帳號先寫、合約欄位後寫。後面的寫入沒寫到時整筆還原，不留下只改一半的資料（#1567）
+describe('帳號寫入之後，合約寫不進去', () => {
+  const OTHER = '9999-0000-1234';
+  /** 主辦組織直接從資料庫讀兩邊存的內容。 */
+  const storedOf = (id: string) =>
+    asHost(async (tx) => ({
+      contract: (await tx.query('SELECT fields, signature_fields, signing_method, updated_at FROM org.contracts WHERE id = $1', [id])).rows[0],
+      accounts: (await tx.query<{ a: string }>('SELECT account_number AS a FROM org.contract_payee_accounts WHERE contract_id = $1', [id])).rows.map((r) => r.a),
+    }));
+
+  it.each([
+    ['合約欄位沒寫到，改帳號', () => vi.mocked(saveDraft).mockResolvedValueOnce(false), { transferAccount: OTHER }],
+    ['合約欄位沒寫到，刪帳號', () => vi.mocked(saveDraft).mockResolvedValueOnce(false), { transferAccount: null }],
+    ['簽署方式沒寫到，改帳號', () => vi.mocked(setDraftSigningMethod).mockResolvedValueOnce(false), { transferAccount: OTHER }],
+  ])('%s：回 404，帳號與合約都和存檔前相同', async (_name, failNext, change) => {
+    const id = await create();
+    expect((await put(id, { ...READY, paymentTerms: TRANSFER })).status).toBe(200);
+    const before = await storedOf(id);
+    expect(before.accounts).toEqual([FAKE_ACCOUNT]);
+    failNext();
+    const res = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: { paymentTerms: { ...TRANSFER, ...change } }, signing_method: 'paper' }) }), ctx(id));
+    expect(await storedOf(id)).toEqual(before);
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({ error: '合約不存在' });
   });
 });
 
