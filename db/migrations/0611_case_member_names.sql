@@ -97,8 +97,13 @@ AS $$
       ORDER BY lower(m.valid_period) DESC, m.id DESC LIMIT 1),
     CASE WHEN EXISTS (SELECT 1 FROM org.case_members m
                        WHERE m.case_id = p_case_id AND m.party_id = p_party_id AND m.relation IN ('lessee', 'co_lessee'))
-      THEN (SELECT btrim(c.fields ->> 'tenantName') FROM org.contracts c JOIN control.parties a ON a.id = p_party_id
-             WHERE c.case_id = p_case_id AND lower(btrim(c.fields ->> 'tenantEmail')) = a.email
+      -- 合約從成員列的 org_id 與 case_id 找（contracts_case 索引），不整張掃
+      THEN (SELECT btrim(c.fields ->> 'tenantName')
+              FROM org.case_members m
+              JOIN org.contracts c ON c.org_id = m.org_id AND c.case_id = m.case_id
+              JOIN control.parties a ON a.id = m.party_id
+             WHERE m.case_id = p_case_id AND m.party_id = p_party_id AND m.relation IN ('lessee', 'co_lessee')
+               AND lower(btrim(c.fields ->> 'tenantEmail')) = a.email
                AND btrim(coalesce(c.fields ->> 'tenantName', '')) <> ''
              ORDER BY c.id DESC LIMIT 1)
       ELSE (SELECT a.display_name FROM control.parties a WHERE a.id = p_party_id)
