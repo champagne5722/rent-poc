@@ -64,16 +64,26 @@
     "author_model": "claude-sonnet-5-6",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "承租人手冊加了過渡提示，示範的人可能以為連結已經能用；提示寫明還沒上線。",
+      "frontline_opponent": "仍有教承租人登入卻沒標過渡的入口（登入手冊、部署指引、屋主手冊、修繕頁、切換身分頁曾漏標），部署指引還同時寫「承租人沒有帳號」與教承租人登入。讀的人照過時指引操作或以為不能登入。處置：以「承租人登入、/tenant」掃全部現行文件，逐頁加過渡說明，寫清楚種子不建帳號與程式仍可登入是兩件事。",
       "extreme_edge_tester": "手冊裡的示範帳號與畫面引文有測試比對，改動不新增帳號、不改引號內的畫面文字。",
-      "system_reality_checker": "只改 Markdown、設計圖冊的一張圖與更新紀錄；沒有改 src、db、scripts。",
-      "business_guardrail_auditor": "repo 公開；改動不寫個資、金鑰、本機路徑與漏洞細節。"
+      "system_reality_checker": "只看改了哪些檔案類型不夠：圖和詞彙可能說相反的話（D-22 曾畫估值在「現在做」，詞彙表寫不做）。處置：圖的 HTML、SVG、PNG 三檔一起改並目視，對照圖冊更新紀錄、GLOSSARY.md 與決定的來源。",
+      "business_guardrail_auditor": "repo 公開；改動不寫個資、金鑰、本機路徑與漏洞細節。沒有新增商業功能或不可逆決定，但文件寫錯仍會讓定過的事漏掉。D-22 是定案的圖，圖冊規則 1 要求改定案內容先經使用者確認，所以併入前要使用者確認。"
     },
     "top_unknowns": [
       {
         "concrete_case": "校正時把主控解讀寫成使用者原話。",
         "consequence_if_ignored": "之後的人把沒問過的事當成定案。",
         "options_ab_and_recommendation": "A（採用）：只寫查得到的原話與日期，其餘寫「主控」。B：略過出處，之後無法查核。"
+      },
+      {
+        "concrete_case": "狀態標籤或取代關係判錯，例如把還有效的決定標成歷史，或把沒做的寫成做了（本案 ADR-0095 加註、簡訊驗證的說法曾寫錯）。",
+        "consequence_if_ignored": "之後的人照錯的標籤停掉該做的事，或重做已經定案的事。",
+        "options_ab_and_recommendation": "A（採用）：每一處回檔頭、程式與議題核對，查不到就不加標籤並在 PR 寫明。B：照盤點清單直接標，錯了不會有人發現。"
+      },
+      {
+        "concrete_case": "不同文件、圖與詞彙表互相矛盾，例如 D-22 的估值、PRODUCT.md 把平台營運者算成使用者、詞彙表漏「同意確認連結」。",
+        "consequence_if_ignored": "讀不同檔案的人得到相反的規格。",
+        "options_ab_and_recommendation": "A（採用）：改一處時用詞掃全部現行文件與圖，以 GLOSSARY.md 為準；要使用者確認的列出來等回答。B：只改盤點點到的檔案，矛盾留著。"
       }
     ],
     "premortem_reviewed_by_other_model": false,
