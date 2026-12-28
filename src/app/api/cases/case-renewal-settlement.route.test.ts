@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openCaseLedger } from '@/lib/case-ledger';
+import { listPeriods, openCaseLedger } from '@/lib/case-ledger';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
@@ -107,7 +107,8 @@ async function seed(startIn: number, deposit = DEPOSIT): Promise<Seeded> {
     );
     if (!result.ok) throw new Error(JSON.stringify(result.failure));
   };
-  await receive('rent', opened.periodCount * RENT);
+  // 剛好收足，最後不滿一個月的那一期照比例；多收會變成預收租金，系統就不會自動結束
+  await receive('rent', await inA(async (tx) => (await listPeriods(tx, sourceId)).reduce((sum, p) => sum + p.amount, 0)));
   if (deposit > 0) await receive('security_deposit', deposit);
 
   const renewed = await postRenewal(req('POST'), ids(sourceId));
