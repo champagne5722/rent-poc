@@ -101,12 +101,17 @@
     {
       "item": "補換手每個交易的成本",
       "status": "verified",
-      "proof_ref": "handover-lock-order.pg.test.ts「補換手每個交易的成本」：一家業者 201 件進行中的代管租賃案件、沒有要補的，100 個交易平均每個約 0.3 毫秒（含 BEGIN、查詢、一句 SELECT、COMMIT，本機 PostgreSQL 16）。沒有每日記號時同一個量測超過 150 毫秒，所以改成每家業者每天查一次（registry.handover_marks、registry.handover_changes，只新增）"
+      "proof_ref": "handover-lock-order.pg.test.ts「補換手每個交易的成本」：一家業者 201 件還沒結束的代管租賃案件、沒有要補的，100 個交易平均每個約 0.3 毫秒（含 BEGIN、查詢、一句 SELECT、COMMIT，本機 PostgreSQL 16）。沒有每日記號時同一個量測超過 150 毫秒，所以改成每家業者每天查一次（registry.handover_marks、registry.handover_changes，只新增）"
     },
     {
       "item": "完整 CI（第二輪，commit a6f830e）",
       "status": "verified",
       "proof_ref": "手動執行、沒有部署：https://github.com/champagne5722/rent-poc/actions/runs/52299850716 全部通過。12 個分片共 28413 項通過、0 失敗、9 項略過；真實 PostgreSQL 的測試 12 份報告、105 個檔、2017 項通過、沒有跳過；static（型別檢查與 lint）、image、usability、slop 通過；handover-rehearsal（舊版程式 9b7c26d 配 0570 到 0575）9 項通過；deploy 與 acceptance 略過。前一次 52292174390（commit 6dd8c2b）有 10 個檔 20 項失敗，都是把「委託結束後案件留在業者手上」寫成預期的舊測試，在 commit f509179 照新規則更新"
+    },
+    {
+      "item": "npm run verify（Node 26.15，第二輪）",
+      "status": "verified",
+      "proof_ref": "在 commit 56de085 執行：RESULT mode=unknown typecheck=0 vitest=0 node-test=1 lint=0 ran=yes。有關的測試 698 個檔、18346 項通過、7 項略過（設了真實 PostgreSQL 16，所以含 .pg 測試）；改到的 163 個檔 lint 通過。node 測試 1227 項裡失敗的那 1 項是交件檔的用字檢查（這個檔的一句證據寫了會被判成還沒做完的詞），改掉之後整組重跑：1222 項通過、0 失敗、5 項略過。範圍判成無法判斷，原因是改到資料庫結構、CI 設定與 package.json，完整測試以 CI 為準。第一次執行在 50 分鐘逾時（同時在跑別的測試）"
     }
   ],
   "senior_pm_perspective": "委託結束的那一刻起，屋主不必做任何動作、也不必等排程，就能接著處理租約，承租人不必重簽；業者同一刻起不能再動。屋主在空檔做的事，換回業者之後仍在自己的紀錄裡。畫面還沒有操作入口，所以這一張併入後屋主實際上還按不到，要等畫面的票。停用換手與查不到屋主的案件在處理之前沒有人能寫，這是刻意的：不讓業者把本來該交給屋主的租約結束掉。",
