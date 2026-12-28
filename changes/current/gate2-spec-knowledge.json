@@ -1,65 +1,48 @@
 {
-  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
-  "spec_summary": "包租案件也算還沒歸還：仍是生效中或退租中、沒有退租點交完成日、終點早於今天（台北）時，從終點隔天起一直佔著（registry.holdover_range）。租賃與包租之間、包租與包租之間用同一份 registry.find_overlapping_terms，送簽前檢查、暫時佔用與守衛共用。還沒歸還時整戶與分租單位互相擋，分租單位彼此不擋，包租涵蓋多個單位時逐一判斷。同一個主辦組織的兩件包租是同一家業者，不擋自己（registry.same_tenant）；租賃與包租之間沒有例外。出路是完成退租點交、登錄催告後推進到結算中，或期滿的包租由屋主結束此案件。包租與轉租不比對。",
+  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
+  "spec_summary": "代管租賃案件的主辦組織做代操作時，先查委託範圍與業者資格（ADR-0023 決議 7），再看案件狀態。條件不符時，不論案件在什麼狀態都拒絕。檢查順序變成：終態唯讀、委託有效、代操作條件、案件狀態。",
   "out_of_scope": [
-    "不做畫面",
-    "不改既有資料",
-    "不改委託管理與委託租賃的規則",
-    "不改期間真的重疊時的比對（租賃與包租仍只比對同一個單位）",
-    "不處理包租已結束、底下轉租的承租人還住著時能不能再簽（查明結果寫在議題留言，等使用者決定）",
-    "不做屋主自己記包租退租或催告（#1604）",
-    "不修改 DESIGN.md、docs/agents/ui.md、GLOSSARY.md"
+    "範圍與資格都符合時，各操作的結果、錯誤代碼與訊息",
+    "例外清單（結案、結束案件、放棄案件、撤回送簽）",
+    "不是代操作的動作（合約、紙本簽署、記錄系統外完成）",
+    "畫面、資料庫、ADR 與操作手冊",
+    "業者失去範圍或資格之後，簽署中的點交證明由誰處理（維持現狀，主控暫定，沒有問過使用者）"
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0550_master_lease_holdover_overlap.sql",
+      "module": "src/lib/access/decide-access.ts",
       "status": "modify",
-      "conflict_notes": "新增的檔案。用 CREATE OR REPLACE 取代 0542 的 holdover_range、same_tenant、find_overlapping_terms、term_overlap_detail、refuse_term_overlap，簽章不變。部署時印出包租與租賃還沒歸還的件數。沒有新表、新欄位、新觸發器，不改資料。"
+      "conflict_notes": "只調換代操作條件與案件狀態的先後。"
     },
     {
-      "module": "src/lib/case-term-overlap.ts",
+      "module": "點交證明的簽署進度、簽署連結、模擬簽署、撤回與作廢 API",
       "status": "modify",
-      "conflict_notes": "多一種說明：租賃與包租之間、包租與包租之間還沒歸還。code 不變，這種情況多帶 blocked_by。"
+      "conflict_notes": "程式不改，經同一個判斷得到新的結果：結算中而範圍或資格不符時，由放行改成 404。"
     },
     {
-      "module": "src/lib/contracts/send-check.ts",
+      "module": "src/lib/authorize/authorize.ts、src/lib/access/README.md、src/lib/inspection-certificates/",
       "status": "modify",
-      "conflict_notes": "續約的承租人對不上時，只隱藏租約對租約的還沒歸還，包租的照樣列出。"
+      "conflict_notes": "只更正寫著舊檢查順序的說明。"
     },
     {
-      "module": "src/lib/pg/rls-cases/case-documents.ts",
+      "module": "src/lib/access/decide-access.test.ts",
       "status": "modify",
-      "conflict_notes": "更新 registry.case_term_overlap 的揭露說明。權限不變。"
+      "conflict_notes": "原本「委託有效時仍回 state_not_allowed，範圍與業者資格不影響」固定了這個漏洞，拆成符合、不符與不是代操作三組。"
     },
     {
-      "module": "src/lib/contracts/holdover-lease-suite.ts",
+      "module": "src/app/api/cases/case-inspection-certificates-managed.route.test.ts",
       "status": "modify",
-      "conflict_notes": "沿用 #1706 的測試套件，PGlite 與真實 PostgreSQL 各跑一次。原本「租賃與包租的規則不變」那一項由新的測試取代。"
+      "conflict_notes": "新增路由測試，既有的測試不改。"
     },
     {
-      "module": "src/app/api/cases/master-lease-practice-flow.route.test.ts、case-term-overlap.route.test.ts、src/lib/pg/case-terms.test.ts",
-      "status": "modify",
-      "conflict_notes": "正式路由兩個方向與屋主結束此案件、續約的兩個原因、部署紀錄的件數。"
-    },
-    {
-      "module": "docs/data-model.md、docs/adr/0013",
-      "status": "modify",
-      "conflict_notes": "寫明新的規則與理由。"
-    },
-    {
-      "module": "registry.guard_case_term_overlap、registry.hold_case_term、registry.case_term_overlap",
+      "module": "合約、紙本簽署、不動產說明書、記錄系統外完成、結案、結束案件、放棄案件",
       "status": "unaffected",
-      "conflict_notes": "函式不改，經同一份規則得到新的答案。"
-    },
-    {
-      "module": "轉租、委託管理、委託租賃",
-      "status": "unaffected",
-      "conflict_notes": "規則不變，有測試。"
+      "conflict_notes": "都不是代操作，窮舉比對沒有差異。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
-      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md（租賃單位、包租案件、結束此案件）。"
+      "conflict_notes": "只引用，不修改。"
     }
   ],
   "knowledge_citations": [
@@ -85,6 +68,5 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增新模組或新流程：把 #1706 已有的規則套用到漏掉的案件種類，依據是已定案的 #1585「承租人不搬」。",
-  "external_benchmark": null
+  "skip_reason": "沒有新增模組或流程：讓已定案的 ADR-0023 決議 7 在每個案件狀態都生效。"
 }

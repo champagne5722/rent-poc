@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
-  "title": "後端：租約或包租到期、房子還沒歸還時，同一個單位不能再包租或租給別人（#1710）",
+  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
+  "title": "後端：委託範圍不含點交或業者資格失效時，案件在什麼狀態都不能撤回點交證明（#1693）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1710"
+  "handoff_issue": 1693
 }
