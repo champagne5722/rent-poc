@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "title": "文件校正：改成現況或標明已定還沒做、歷史文件、已被取代（#1723）",
+  "change_id": "RENT-1792-SOURCE-VERIFY",
+  "title": "對照表核對來源：核對不到的自動判成待確認（#1792）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1723"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1792"
 }
