@@ -6,17 +6,17 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "在 8da54aa 重跑，Node 26.15.1，scripts/hooks、scripts/ci、scripts/demo-reset 共 47 個測試檔：1193 項，1188 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 通過"
+      "proof_ref": "在 1a83cd5 跑 npm run test:scripts，Node 24.24.0，scripts/hooks、scripts/ci、scripts/demo-reset 共 48 個測試檔：1200 項，1195 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
     },
     {
       "item": "讀文件與用詞的程式測試、手冊示範帳號測試",
       "status": "verified",
-      "proof_ref": "npm test 指定 16 個測試檔（Node 22.24.0）：977 項通過、0 失敗"
+      "proof_ref": "npm test 指定 16 個測試檔（Node 22.24.0）：977 項通過、0 失敗。1a83cd5 上 npm run verify 另跑有關的 130 個檔（Node 24 環境）：3113 項通過，型別檢查與改到檔案的 lint 通過；verify 的 node 測試那一段在本機啟動不了（旗標不認得），改由上一項的 test:scripts 補跑"
     },
     {
       "item": "文件檢查",
       "status": "verified",
-      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉（不含錨點與外部連結）；改到的 JSON 能解析；D-22 與 D-26 的 SVG 通過 xmllint；決策紀錄相對 dev 刪除 0 行；相對 dev 沒有改 .ts、.tsx、.sql、.mjs"
+      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉（不含錨點與外部連結）；改到的 JSON 能解析；D-22 與 D-26 的 SVG 通過 xmllint；決策紀錄相對 dev 刪除 0 行；相對 dev 沒有改 .ts、.tsx、.sql，.mjs 只新增 scripts/ci/doc-status-consistency.test.mjs"
     },
     {
       "item": "D-26 的 PNG",
@@ -26,7 +26,7 @@
     {
       "item": "pg-test.test.sh 的 kill -9 一項",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端容器 79 項失敗 1 項，和前一輪同一項；本 PR 沒有改 scripts/"
+      "proof_ref": "雲端容器 79 項失敗 1 項，和前一輪同一項；本 PR 在 scripts/ 只新增一支 scripts/ci 的測試檔，沒有改 pg-test 相關檔案"
     },
     {
       "item": "承租人登入掃描沒有遺漏",
@@ -37,6 +37,16 @@
       "item": "「現在是這樣」的說法對到程式位置",
       "status": "verified",
       "proof_ref": "相同的說法併成 31 項，每項的程式位置由腳本找出行號，找不到的 0 項；清單在 PR 留言。是人工逐行讀新增內容列出來的，不能證明沒有漏列；是讀程式碼，沒有實際操作畫面"
+    },
+    {
+      "item": "文件現況說法的檢查在舊內容上會紅、現在是綠的",
+      "status": "verified",
+      "proof_ref": "scripts/ci/doc-status-consistency.test.mjs：目前分支 7 項通過。origin/dev 的舊內容上，教承租人登入卻沒標示的檢查擋下 12 個位置；舊文件配目前的用詞表，寫成現況的檢查擋下 4 處。dev 自己的用詞表沒有「還沒做」標示，第二項在那一版不會紅"
+    },
+    {
+      "item": "新增的檢查經另一家模型盲審",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有。檢查是最後一次盲審 PASS（cda0c592）之後才加的"
     }
   ],
   "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
@@ -93,7 +103,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生的檢查在另一張 PR（#1734），還沒併入。",
+      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生加了一支小檢查（scripts/ci/doc-status-consistency.test.mjs），只管兩種出過的錯，範圍寫在檔頭；已定事項對照表與檢查在另一張 PR（#1734），還沒併入。",
       "status": "honestly_limited"
     }
   ],

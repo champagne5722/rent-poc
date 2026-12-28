@@ -9,7 +9,7 @@
       "決策紀錄舊內容被改寫 0 處"
     ],
     "stop_loss_line": "要改程式行為、畫面文字或使用者原話才能完成時，停下並在議題留言。",
-    "exception_escape_hatch": "只改文件，整張 PR 可以直接還原。",
+    "exception_escape_hatch": "只改文件與加一支只讀文件的測試檔，整張 PR 可以直接還原。",
     "error_and_edge_handling": "每一項動手前查程式、文件或議題；查不到或不成立就不改，寫在 PR。",
     "verification_timing": "開 PR 前跑腳本測試與引用文件的測試；合併前另一家模型盲審。",
     "if_p_then_q": "如果文件照現況寫、沒做的標明沒做，之後寫規格與拆票的人就不會把舊內容當成要做的事，也不會以為已經做好。",
@@ -25,7 +25,8 @@
   },
   "p2_direction": {
     "restated_problem": "把文件校正到和已定事項一致：現況寫現況，沒做的標「已定、還沒做」，舊的標「歷史文件」或「已被哪一份取代」。",
-    "conversation_alignment_confirmed": false,
+    "conversation_alignment_confirmed": true,
+    "conversation_alignment_basis": "使用者 2026-12-28 原話「然後確保後續不要再漏，把錯誤的地方都校正」（出處：https://github.com/champagne5722/rent-poc/issues/1723 的留言 8142203647）。這句是對目標的指示；以它作為方向已對齊的依據，是主控 Potato 2026-12-28 派工決定的。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -34,7 +35,7 @@
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
       "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff origin/dev...HEAD 沒有 .ts、.tsx、.sql、.mjs 檔，src 底下只動 src/lib/tenant/README.md 的說明；沒有 migration、API 與設定檔。整張 PR 能直接還原。"
+      "basis": "可核對：git diff origin/dev...HEAD 沒有 .ts、.tsx、.sql 檔，.mjs 只新增 scripts/ci/doc-status-consistency.test.mjs（只讀文件的測試；盲審 PASS 之後才加，沒有經過盲審），src 底下只動 src/lib/tenant/README.md 的說明；沒有 migration、API 與設定檔。整張 PR 能直接還原。"
     },
     "routine_usability": {
       "assessed": true,

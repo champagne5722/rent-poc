@@ -9,8 +9,9 @@
       "category": "P3",
       "occurrence_count": 5,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
+      "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
     }
   ]
 }

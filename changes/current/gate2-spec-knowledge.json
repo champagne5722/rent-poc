@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。",
+  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
   "out_of_scope": [
     "不改程式行為",
     "不改畫面文字、信件、選單與產品名稱（之後做）",
@@ -46,9 +46,14 @@
       "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
     },
     {
-      "module": "src、db、scripts",
+      "module": "src、db",
       "status": "unaffected",
       "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+    },
+    {
+      "module": "scripts/ci",
+      "status": "modify",
+      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
     },
     {
       "module": "DESIGN.md",
