@@ -83,7 +83,7 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 - 找不到 node 或腳本、腳本出錯、逾時：沒有輸出，回到原本的允許流程，不會放行。
 - 有其他程式代替使用者回答允許時（例如 Agent SDK 的宿主）：兩邊誰先回答就算誰的。
 
-判斷依據是 Claude Code 給的 `CLAUDE_CODE_REMOTE` 與 `CLAUDE_PROJECT_DIR`。本機若自己把前者設成 `true`，也會被拒絕。
+是不是雲端、專案在哪裡，都看 Claude Code 給的環境變數（名稱在腳本裡）。本機若自己設成雲端，也會被拒絕。
 
 | 要做的事 | 命令 | 成本 |
 |---|---|---|
