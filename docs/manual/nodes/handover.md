@@ -1,5 +1,9 @@
 # 點交與點交證明
 
+{% hint style="info" %}
+承租人用 email 登入是過渡做法，之後改用信裡的連結，還沒上線。見[我是承租人](../tenant/README.md)。
+{% endhint %}
+
 適用：屋主、代管業者、包租業者（建立與送出）。承租人（確認與簽署）。
 
 前置條件：[案件](../reference/terms.md)狀態是「生效中」，而且合約已簽完，見[線上簽署](signing-online.md)。

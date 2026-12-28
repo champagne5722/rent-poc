@@ -1,6 +1,6 @@
 # Rent PoC — 電子簽約物業管理系統
 
-驗證「房東建立物件與租賃合約 → 設定簽署區域 → 透過點點簽（DottedSign）完成雙方電子簽約」核心流程的 PoC。
+屋主與業者登入後台管理資產、建立案件與合約並完成簽署；承租人在租屋前台（`/rent`）找房源與詢問。專案已從 PoC 進入產品階段，範圍與現況見 [PRODUCT.md](./PRODUCT.md)。
 
 - 領域詞彙表：[GLOSSARY.md](./GLOSSARY.md)
 - 狀態機與資料模型：[docs/domain-model.md](./docs/domain-model.md)
@@ -11,7 +11,7 @@
 
 ## 技術棧
 
-Next.js（App Router）＋ React ＋ Ant Design ＋ PostgreSQL（pg，測試用 PGlite）＋ pdf-lib（合約 PDF 產生）＋ pdf.js（預覽與簽署區域拖放）。
+Next.js（App Router）＋ React ＋ shadcn/ui（官方元件）＋ Tailwind ＋ PostgreSQL（組織隔離用 RLS，測試用 PGlite）＋ pdf-lib（合約 PDF 產生）＋ pdf.js（預覽與簽署區域拖放）。還沒刪的舊後台頁仍用 Ant Design（ADR-0121，#1142）。
 
 ## 啟動
 
@@ -47,6 +47,14 @@ npm run dev
 
 ## Demo 流程
 
-物件頁「新增物件」→「建立合約」→ 填欄位、儲存 → 右側預覽上為甲／乙方各拖放簽名框 → 送簽 → 乙方（租客）先簽、甲方（房東）後簽 → 完成後可下載已簽 PDF。例外流程：乙方拒簽、甲方撤回，兩者皆可「複製為新草稿」重走。
+示範資料已含各狀態的案件，登入示範帳號就能看。從頭走一次屋主自租：
+
+1. 屋主登錄不動產並上傳謄本，平台營運者核對通過後物件成立。
+2. 屋主建立租賃案件與合約草稿，填欄位並記錄合約全文的交付日。
+3. 在合約文件上放簽署區域，審閱期滿後送簽（或改用紙本簽署）。
+4. 承租人先簽、屋主後簽，合約生效。
+5. 屋主送出入住點交，承租人確認（目前要用合約上的 email 登入；已定改用免登入連結，還沒做）。
+
+各角色的操作步驟見 [操作手冊](./docs/manual/README.md)。
 
 資料在 PostgreSQL。要重置，刪掉容器重建，再重跑 `db:migrate` 與 `db:seed`。文件檔案存在 `data/files/`（已 gitignore）。
