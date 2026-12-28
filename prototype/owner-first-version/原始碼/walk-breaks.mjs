@@ -46,7 +46,7 @@ const BREAKS = [
   // 下面四條是兩頁樣本換排法之後改寫的：頁首不再放捷徑，押金與等買方決定的都列在同一張清單，所以改成弄壞清單
   // 改成一欄之後，後兩條再改寫一次：第一件放大成一塊，兩個答案的那一塊不放黑色按鈕；頁首的數字改成待辦標題旁的那一句
   ['押金那一列沒有按鈕', 'sale.tsx', 'main: depAct(d), menu: [direct(d)] })));', 'main: null, menu: [] })));', '先後', '沒押金的新租約', '那一列沒有按鈕|走不下去'],
-  ['要辦的事那一列沒有按鈕', 'sale.tsx', 'main: sale ? r.main : null, menu: [sale && r.undo] }));', 'main: null, menu: [sale && r.undo] }));', '先後', '還沒入住就賣', '那一列沒有按鈕|走不下去'],
+  ['要辦的事那一列沒有按鈕', 'sale.tsx', 'main: sale ? r.main : null, menu: [sale && r.undo], more:', 'main: null, menu: [sale && r.undo], more:', '先後', '還沒入住就賣', '那一列沒有按鈕|走不下去'],
   ['黑色按鈕替買方選了接手', 'calm.tsx', '{hero.main && <BigButton act={hero.main} />}', '{hero.main && <BigButton act={hero.main} primary />}', '先後', '只剩等買方決定', '替買方選|沒有黑色按鈕'],
   ['待辦標題旁的件數和清單對不起來', 'sale.tsx', '`還有 ${leftCount} 件${doneCount', '`還有 ${leftCount + 1} 件${doneCount', '先後', '只剩等買方決定', '還要交接幾件|待交接件數'],
   ['沒入住的寫成搬走', 'lease-acts.ts', "c.movedIn ? `${who}搬走了，押金也處理好了` : `${who}沒有入住，租約結清了`", '`${who}搬走了，押金也處理好了`', '先後', '還沒入住就賣', '沒有入住|搬走了'],

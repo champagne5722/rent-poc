@@ -130,6 +130,8 @@ interface Slots {
   main: string;
   side: string;
   menu: boolean;
+  /** 「其他」放在第一個動作的左邊（和待辦第一件一樣），主要的那一顆固定在最右邊，不會因為某一列多了「其他」就整欄移位。 */
+  menuFirst?: boolean;
 }
 const SlotContext = createContext<Slots | null>(null);
 export interface RowDo {
@@ -154,10 +156,10 @@ const boxOf = (labels: string[]) => {
   const n = Math.max(0, ...labels.map(wide));
   return !n ? '' : n <= 4 ? 'md:w-22' : n <= 5 ? 'md:w-26' : n <= 6 ? 'md:w-30' : n <= 7 ? 'md:w-34' : n <= 8 ? 'md:w-38' : n <= 10 ? 'md:w-46' : 'md:w-54';
 };
-export function Aligned({ rows, children }: { rows: readonly (RowDo | null | undefined | false)[]; children: ReactNode }) {
+export function Aligned({ rows, menuFirst, children }: { rows: readonly (RowDo | null | undefined | false)[]; menuFirst?: boolean; children: ReactNode }) {
   const list = rows.filter((x): x is RowDo => !!x).map(split);
   const side = boxOf(list.map((x) => x.shown[1]?.label ?? ''));
-  return <SlotContext value={{ main: boxOf(list.map((x) => x.shown[0]?.label ?? (x.menuMore.length ? '其他字' : ''))), side, menu: list.some((x) => x.shown.length > (side ? 1 : 0) && x.menuNamed.length + x.menuMore.length > 0) }}>{children}</SlotContext>;
+  return <SlotContext value={{ main: boxOf(list.map((x) => x.shown[0]?.label ?? (x.menuMore.length ? '其他字' : ''))), side, menu: list.some((x) => x.shown.length > (side ? 1 : 0) && x.menuNamed.length + x.menuMore.length > 0), menuFirst }}>{children}</SlotContext>;
 }
 export function RowActs({ name, ...what }: { name: string } & RowDo) {
   const slots = use(SlotContext);
@@ -168,11 +170,13 @@ export function RowActs({ name, ...what }: { name: string } & RowDo) {
   // 別列有第二個動作、這一列沒有：「其他」就放在第二格，緊接著第一個動作，不會孤零零在最右邊
   const inSide = menu && shown.length === 1 && !!slots?.side && !off;
   const box = (cls: string | undefined, child: ReactNode) => (slots && !off ? <span data-cell="" className={`flex max-md:empty:hidden md:*:w-full ${cls ?? ''}`}>{child}</span> : child);
+  const tail = menu && shown.length > 0 && !inSide;
   return (
     <div data-row-acts="" className="flex items-center justify-end gap-1 max-md:ml-auto">
+      {tail && slots?.menuFirst && <RowMenu name={name} acts={menuNamed} more={menuMore} />}
       {box(slots?.main, shown[0] ? <LinkAct act={shown[0]} /> : menu && <RowMenu name={name} acts={menuNamed} more={menuMore} alone />)}
       {(shown[1] || slots?.side) && box(slots?.side, shown[1] ? <LinkAct act={shown[1]} /> : inSide && <RowMenu name={name} acts={menuNamed} more={menuMore} />)}
-      {menu && shown.length && !inSide ? <RowMenu name={name} acts={menuNamed} more={menuMore} /> : slots?.menu && <span aria-hidden className="w-19 shrink-0 max-md:hidden" />}
+      {slots?.menuFirst ? null : tail ? <RowMenu name={name} acts={menuNamed} more={menuMore} /> : slots?.menu && <span aria-hidden className="w-19 shrink-0 max-md:hidden" />}
     </div>
   );
 }
@@ -264,7 +268,7 @@ export function LeadBlock({ lead }: { lead: Lead }) {
  * 還沒辦的第一件用全頁最大的字與唯一的主要按鈕（primary）；其餘是細列，動作是文字按鈕。
  * label：接在第一件前面的字（賣掉這棟寫「下一件」）。plain：沒有待辦的那一句用一般大小。fold：整張清單超過這麼多列時，辦好的先收成一行（只收一層）。
  */
-export function Lines({ title, count, flash, lines, empty, fold = 99, primary, label, plain }: { title: string; count?: string; flash?: string; lines: readonly Line[]; empty?: string; fold?: number; primary?: boolean; label?: string; plain?: boolean }) {
+export function Lines({ title, count, flash, lines, empty, fold = 99, primary, label, plain, menuFirst }: { menuFirst?: boolean; title: string; count?: string; flash?: string; lines: readonly Line[]; empty?: string; fold?: number; primary?: boolean; label?: string; plain?: boolean }) {
   const [all, setAll] = useState(false);
   const done = lines.filter((x) => x.done).length;
   const folded = lines.length > fold && done > 0 && !all;
@@ -280,7 +284,7 @@ export function Lines({ title, count, flash, lines, empty, fold = 99, primary, l
         {title}
       </SectionTitle>
       {lines.length ? (
-        <Aligned rows={rest.map(doOf)}>
+        <Aligned rows={rest.map(doOf)} menuFirst={menuFirst}>
           <div role="list" className="flex flex-col">
             {hero && (
               <div role="listitem" data-hero="" data-done={hero.done === undefined ? undefined : hero.done} className={LEAD}>

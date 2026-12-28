@@ -245,6 +245,10 @@
 [data-calm] [data-variant='default'][data-size]:active:active:active {
   background-color: color-mix(in srgb, var(--primary), #000 26%);
 }
+/* 「細節」的按鈕範圍撐滿整列。官方按鈕按下去會下移 1px，那一瞬間範圍會縮回按鈕本身，放開時就不算按到：這一顆不移 */
+[data-calm] [data-more]:active:active:active {
+  translate: none;
+}
 /* 對話框比畫面高時，自己捲；按鈕那一列留在底下，一直按得到 */
 :root:has([data-calm]) [data-slot='dialog-content'] {
   max-height: calc(100dvh - 2rem);

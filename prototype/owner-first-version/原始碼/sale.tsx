@@ -421,7 +421,7 @@ export function SalePage() {
         <>
           <Stages items={stages} />
           {lead && <LeadBlock lead={lead} />}
-          <Lines title={sale ? '待辦' : '簽約之後的待辦'} count={count} flash={flashOf(ui.store.last?.n, changed.some((x) => x.startsWith('待辦')))} primary={!!sale && !lead} plain={!!lead} label="下一件" fold={8} empty={sale ? '沒有待辦。' : '沒有要另外辦的事。'} lines={sale ? [...lines].sort((a, b) => Number(!!a.done) - Number(!!b.done)) : lines} />
+          <Lines menuFirst title={sale ? '待辦' : '簽約之後的待辦'} count={count} flash={flashOf(ui.store.last?.n, changed.some((x) => x.startsWith('待辦')))} primary={!!sale && !lead} plain={!!lead} label="下一件" fold={8} empty={sale ? '沒有待辦。' : '沒有要另外辦的事。'} lines={sale ? [...lines].sort((a, b) => Number(!!a.done) - Number(!!b.done)) : lines} />
           <Knows items={heeds} />
         </>
       }

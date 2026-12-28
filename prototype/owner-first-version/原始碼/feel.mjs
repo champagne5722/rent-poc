@@ -115,6 +115,23 @@ async function feel(page) {
     await page.mouse.move(2, 2);
     await page.mouse.up();
   }
+  // 「要知道」整列按得到：真的滑鼠按在字上（左、中、右），按一次展開、再按一次收起來
+  const heeds = page.locator('section[data-part="要知道"] [data-row]').filter({ has: page.locator('[data-more]') });
+  for (let i = 0; i < (await heeds.count()); i++) {
+    const row = heeds.nth(i);
+    const more = row.locator('[data-more]');
+    await more.scrollIntoViewIfNeeded();
+    for (const at of [0.03, 0.35, 0.65]) for (const want of ['true', 'false']) {
+      const b = await row.locator(':scope > div').first().boundingBox();
+      await page.mouse.move(b.x + b.width * at, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(60);
+      await page.mouse.up();
+      await page.waitForTimeout(60);
+      const got = await more.getAttribute('aria-expanded');
+      if (got !== want) bad.push(`按下：「要知道」第 ${i + 1} 列按在字上（${at * 100}% 的地方），沒有${want === 'true' ? '展開' : '收起來'}`);
+    }
+  }
   // 頁籤用滑鼠點：只有底線，不出現鍵盤的框
   for (const i of [1, 2, 0]) {
     const one = page.getByRole('tab').nth(i);
@@ -289,6 +306,7 @@ if (process.argv.includes('--breaks')) {
     ['不能按的列也變色', '滑過', () => touch(css('[data-calm] [data-slot="sheet"] tbody tr:hover{background-color:#eef0f0!important}'))],
     ['滑鼠點頁籤留下框', '滑過', () => touch(css('[data-calm] [role=tab]:focus{outline:2px solid teal!important}'))],
     ['按下去沒有反應', '按下', () => touch(css('[data-calm] [data-variant="ghost"]{background-color:#e5e7eb!important}'))],
+    ['整列看起來按得到，按字卻沒反應', '按下', () => touch(css('[data-calm] [data-more]:active:active:active:active{transform:translateY(1px)!important}'))],
     ['焦點的框拿掉', '鍵盤', () => touch(css('*:focus-visible{outline:none!important}'))],
     ['有一顆鍵盤走不到', '鍵盤', () => touch(`document.querySelectorAll('[data-calm] [data-row-act]')[1].tabIndex = -1`)],
     ['記完沒說變了什麼', '記完', async () => (await roundTrip('managed', HOME, record, `document.querySelector('[data-part="剛做完"] span + span').remove()`)).bad],
