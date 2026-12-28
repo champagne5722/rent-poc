@@ -716,7 +716,8 @@ describe('退租點交在案件生效中不得往前走（#1720）', () => {
     await confirmedWhile(caseId, lessees[0], 'active');
     const res = await postStart(jsonReq('POST'), ids(caseId));
     expect(res.status).toBe(200);
-    expect((await json(res)).data.state).toBe('settling');
+    // 回應的 state 是「發起退租」這個動作造成的轉移；同一個交易裡接著推進到結算中，要讀案件才看得到（畫面按下之後會重新讀案件）
+    expect((await json(res)).data.state).toBe('move_out');
     expect(await caseState(caseId)).toBe('settling');
     expect(await caseEvents(caseId)).toEqual(expect.arrayContaining(['move_out_started', 'move_out_inspection_completed']));
   });

@@ -451,7 +451,8 @@ describe('轉租案件：送簽到完成', () => {
     await setState('active');
     const started = await postStartMoveOut(jsonReq('POST'), caseCtx);
     expect(started.status).toBe(200);
-    expect((await started.json()).data.state).toBe('settling');
+    // 回應的 state 是發起退租這個動作造成的轉移；案件在同一個交易接著被推進，讀案件才看得到
+    expect((await started.json()).data.state).toBe('move_out');
     expect(await caseState()).toBe('settling');
   });
 
