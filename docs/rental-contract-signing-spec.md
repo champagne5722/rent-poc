@@ -1,5 +1,7 @@
 # 租賃合約簽約流程規格（房東端後台）
 
+> **歷史文件（2026-12-28 標記）**：這是最早一版的簽約規格，「正式版以本文件為準」已經失效。現行的範圍看 [PRODUCT.md](../PRODUCT.md) 與 [docs/adr/](./adr/)，詞彙看 [GLOSSARY.md](../GLOSSARY.md)，資料模型看 [data-model.md](./data-model.md)。以下原文保留。
+
 本文件彙整「[地圖：租賃合約簽約流程規格](https://linear.app/miles-rent-poc/issue/MIL-7/地圖租賃合約簽約流程規格)」八個決策票的結論，是可直接交付開發的規格。以**完整系統**（SaaS、使用者已登入、資料已隔離）角度撰寫，聚焦簽約流程；實作不在本文件範圍。
 
 - 詞彙以 [GLOSSARY.md](../GLOSSARY.md) 為準；狀態機與資料模型見 [domain-model.md](./domain-model.md)。
