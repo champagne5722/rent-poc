@@ -29,7 +29,7 @@ describe('publicCaseMembers（#1377）', () => {
 });
 
 describe('publicCaseEvents（#1556、#1557）', () => {
-  const events = [
+  const events: { payload: Record<string, string> }[] = [
     { payload: { endSource: 'renewal', endedOn: '2027-01-01' } },
     { payload: { endSource: 'expiry', via: 'settlement' } },
     { payload: { endReason: 'expiry' } },
