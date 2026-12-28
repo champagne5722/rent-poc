@@ -9,6 +9,7 @@ import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
 import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
 import PaperConfirmPrototype from '@/components/design-system-settings/PaperConfirmPrototype';
 import SignatureEditorPrototype from '@/components/design-system-settings/SignatureEditorPrototype';
+import SecondAdminPrototype from '@/components/design-system-settings/SecondAdminPrototype';
 import PendingPrototype from '@/components/design-system-settings/PendingPrototype';
 import PropertiesPrototype from '@/components/design-system-settings/PropertiesPrototype';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
@@ -58,6 +59,7 @@ import { PROPERTY_TYPES } from '@/lib/types';
 import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
 import { SIGNATURE_EDITOR_SITUATIONS } from '@/lib/design-system/prototype-signature-editor';
+import { REMINDER, SECOND_ADMIN_DATA_STATES, SECOND_ADMIN_SITUATIONS, secondAdminParams, secondAdminView } from '@/lib/design-system/prototype-second-admin';
 import { PAPER_CONFIRM_SITUATIONS, PAPER_CONFIRM_USER_DATA, paperConfirmDemoView, PAPER_CONFIRM_INVALID_MESSAGE } from '@/lib/design-system/prototype-paper-confirm';
 import { CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DECLINE_BUTTON_LABEL, DONE_TITLES, gateHint, reasonLabel, reviewPrompt } from '@/lib/paper-signing/screen-texts';
 import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
@@ -376,6 +378,20 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     ...SIGNATURE_EDITOR_SITUATIONS.map(({ id }) => ({ name: `簽名框編輯器（${id}）`, html: html(createElement(SignatureEditorPrototype, { state: id })), userData: [] as string[] })),
     { name: '簽名框編輯器 不是平台營運者', html: html(createElement(SignatureEditorPrototype, { forbidden: true })), userData: [] },
   ],
+  // 只有一位管理員的提醒（#1788）：兩個畫面、四種組織狀況、四種資料狀況各一頁。姓名、email 與地址是假資料，不算用詞
+  '/settings/design-system/prototypes/second-admin': () => [
+    ...(['members', 'todo'] as const).flatMap((screen) =>
+      SECOND_ADMIN_SITUATIONS.flatMap(({ id: state }) =>
+        SECOND_ADMIN_DATA_STATES.map(({ id: data }) => {
+          const params = secondAdminParams({ screen, state, data });
+          const view = secondAdminView(params);
+          const userData = [...view.members.flatMap((m) => [m.name, m.email]), ...view.invitations.map((i) => i.email), ...view.todos.map((t) => t.place)];
+          return { name: `只有一位管理員的原型（${screen}，${state}，${data}）`, html: html(createElement(SecondAdminPrototype, { params })), userData, extra: [REMINDER.invited] };
+        }),
+      ),
+    ),
+    { name: '只有一位管理員的原型 不是平台營運者', html: html(createElement(SecondAdminPrototype, { params: secondAdminParams({}), forbidden: true })), userData: [] },
+  ],
   // 紙本簽署確認頁（#1537）：八種狀況各一頁。公司、姓名、地址與文件名稱是假資料，不算用詞。
   // 再確認一次、送出後、送出失敗與內容已更新在互動之後才出現，靜態畫面看不到，放 extra 照樣檢查
   '/settings/design-system/prototypes/paper-confirm': () => [
@@ -558,6 +574,7 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/prototype-pending.ts',
   'src/lib/design-system/prototype-signature-editor.ts',
   'src/lib/design-system/prototype-paper-confirm.ts',
+  'src/lib/design-system/prototype-second-admin.ts',
   // 公開連結頁三頁共用的外殼文字（#1537）
   'src/lib/public-confirm/frame-texts.ts',
   // 簽名框編輯器（#1536）：合約編輯頁用的同一個元件，字寫在元件檔
@@ -567,6 +584,8 @@ const SHOWCASE_DATA = [
   'src/components/signature-editor/StaleFields.tsx',
   'src/components/signature-editor/ResultNotice.tsx',
   'src/components/signature-editor/SignatureEditorDemo.tsx',
+  // 只有一位管理員的提醒原型（#1788）：成員頁與我的待辦的字寫在元件檔
+  'src/components/second-admin/SecondAdminDemo.tsx',
   'src/components/reui/templates/DashboardDetailTemplate.tsx',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',

@@ -38,6 +38,7 @@ export const PAGES = [
   { key: 'prototypes-case-owner-view', label: '原型（屋主看包租案件）', path: `${BASE}/prototypes/case-owner-view`, official: true },
   { key: 'prototypes-property-new', label: '原型（登錄物件）', path: `${BASE}/prototypes/properties/new`, official: true },
   { key: 'prototypes-case-new', label: '原型（新增案件對話框）', path: `${BASE}/prototypes/cases/new`, official: true },
+  { key: 'prototypes-second-admin', label: '原型（只有一位管理員的提醒）', path: `${BASE}/prototypes/second-admin`, official: true },
   { key: 'prototypes-paper-confirm', label: '原型（紙本簽署確認頁）', path: `${BASE}/prototypes/paper-confirm`, standalone: true },
   { key: 'prototypes-signature-editor', label: '原型（簽名框編輯器）', path: `${BASE}/prototypes/signature-editor`, official: true },
 ];

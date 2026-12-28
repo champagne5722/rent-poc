@@ -4475,6 +4475,13 @@
       "reason": "新增案件對話框原型（#1354）。擋下的原因由正式系統的 creationPermissionNotice（src/lib/case-create/businesses.ts）產生，原型照原文顯示。「角色」改詞是正式頁的另一張票，尚未開票。"
     },
     {
+      "text": "組織角色",
+      "rules": [
+        "avoid:角色"
+      ],
+      "reason": "「組織角色」是 GLOSSARY.md 自己的詞條。「身分」的 _Avoid_ 寫「角色（另指組織角色）」，意思是不得用角色稱身分；比對子字串把詞條本名擋下是誤判。用在只有一位管理員的原型（#1788）。"
+    },
+    {
       "text": "執業主體",
       "rules": [
         "avoid:業主"

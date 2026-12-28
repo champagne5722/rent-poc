@@ -91,7 +91,7 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 11);
+  assert.equal(PAGES.length, 12);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
@@ -136,7 +136,7 @@ test('預期值跟著樣式檔走：CSS 的值改了，預期值也改（沒有�
 test('官方外框的 9 頁（#1222、#1353、#1354、#1536、#1633）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
   const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
-  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['overview', 'compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-case-owner-view', 'prototypes-property-new', 'prototypes-case-new', 'prototypes-signature-editor']);
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['overview', 'compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-case-owner-view', 'prototypes-property-new', 'prototypes-case-new', 'prototypes-second-admin', 'prototypes-signature-editor']);
   const good = { headerHeight: 64, title: { inHeader: false, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
   assert.deepEqual(measureProblems(good, official), []);
   // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）

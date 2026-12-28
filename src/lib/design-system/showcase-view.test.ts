@@ -18,6 +18,7 @@ describe('總覽', () => {
       ['登錄物件', `${DESIGN_SYSTEM_HREF}/prototypes/properties/new`],
       ['新增案件', `${DESIGN_SYSTEM_HREF}/prototypes/cases/new`],
       ['簽名框編輯器', `${DESIGN_SYSTEM_HREF}/prototypes/signature-editor`],
+      ['只有一位管理員的提醒', `${DESIGN_SYSTEM_HREF}/prototypes/second-admin`],
       ['紙本簽署確認頁', `${DESIGN_SYSTEM_HREF}/prototypes/paper-confirm`],
     ]);
   });
