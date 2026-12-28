@@ -25,8 +25,8 @@
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "上一版 cea3d35f 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52224538412）。這一版重跑中"
+      "status": "verified",
+      "proof_ref": "7464e811 全部通過：12 組測試共 28615 項通過，沒有失敗；真實 PostgreSQL 的續約測試 51 項全部執行（https://github.com/champagne5722/rent-poc/actions/runs/52231722390）"
     },
     {
       "item": "和 #1603 合起來才會出錯：上一件已登記終止通知時仍被當成續約結束，押金被轉走",
