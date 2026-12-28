@@ -1,31 +1,30 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
-  "business_problem": "代管業者的委託還有效，但委託範圍不含點交，或業者資格已失效。案件在結算中時，業者仍能經 API 撤回或作廢點交證明、讀簽署進度、取得簽署連結與模擬簽署；生效中與退租中時同一個操作會被擋下。",
+  "change_id": "RENT-1723-DECISION-REGISTER",
+  "business_problem": "使用者定過的事散在對話、議題與決策紀錄裡，沒有地方列出「已定、還沒做」，也沒有東西會在它被忘掉時提醒。承租人不進後台 2026-12-05 就定了，登入頁到 2026-12-28 還在。",
   "p1_success": {
-    "primary_metric": "委託有效而範圍不含點交、代管業別失效、沒有可簽章的專任管理人員這三種情況，案件在結算中時，五個點交證明操作（簽署進度、簽署連結、模擬簽署、撤回、作廢）被擋下的比例由 0% 變成 100%，回應和案件不存在逐位元相同。",
+    "primary_metric": "盤點的 41 條與 10 條解讀都在表上，每一條有狀態；還沒做到的每一條有票。",
     "counter_metrics": [
-      "範圍與資格都符合時，判斷結果或原因碼改變 0 件",
-      "原本允許的結果變成拒絕、或原本拒絕的變成允許 0 件",
-      "例外清單四個動作的結果改變 0 件",
-      "不是代操作的動作結果改變 0 件"
+      "GitHub 連線失敗擋住 PR 0 次",
+      "沒檢查到的結果被當成通過 0 次",
+      "主控解讀標成原話 0 條"
     ],
-    "stop_loss_line": "重現不出來，或必須改動範圍與資格都符合時的結果才能修好時，停止並在議題留言。",
-    "exception_escape_hatch": "沒有資料庫變更，還原這個 PR 就回到原狀。",
-    "error_and_edge_handling": "（1）案件已結束：仍先回唯讀，和以前相同。（2）委託無效：仍先回委託無效的原因（#1676）。（3）屋主自己的路徑：不查範圍與資格，不變。（4）同一人兼有主辦組織與屋主身分：任一條通過就允許，不變；都不通過時回主辦組織的原因。",
-    "verification_timing": "開 PR 前：判斷函式與路由測試、新舊判斷的窮舉比對。開 PR 後：npm run verify 與手動執行的完整 CI。合併前：另一家模型盲審。",
-    "if_p_then_q": "如果代操作的條件排在案件狀態之前檢查，不看案件狀態的操作就不會略過委託範圍與業者資格。",
+    "stop_loss_line": "檢查需要改產品程式，或必須在每張 PR 連 GitHub 才能成立時，停下並在議題留言。",
+    "exception_escape_hatch": "停用排程 workflow；或整張 PR 還原，不影響產品。",
+    "error_and_edge_handling": "缺狀態、缺票、解讀標成原話、重複編號或重複鍵、編號跳號、票已關、票不存在、原話找不到、連不到 GitHub 各有測試。",
+    "verification_timing": "開 PR 前：先寫會失敗的測試、實際改錯資料、對 GitHub 跑一次查票、指到不通的代理跑一次。",
+    "if_p_then_q": "如果每一條已定事項都有狀態與票、而且有檢查盯著，沒做的事就不會因為沒人記得而消失。",
     "out_of_scope": [
-      "範圍與資格都符合時，各操作的結果、錯誤代碼與訊息",
-      "例外清單（結案、結束案件、放棄案件、撤回送簽）",
-      "不是代操作的動作（合約、紙本簽署、記錄系統外完成）",
-      "畫面、資料庫、ADR 與操作手冊",
-      "業者失去範圍或資格之後，簽署中的點交證明由誰處理（維持現狀，主控暫定，沒有問過使用者）"
+      "不改產品程式行為",
+      "不改畫面",
+      "不校正文件（另一張 PR）",
+      "查票不掛在 PR 上",
+      "對照表不取代 GitHub 票與決策紀錄"
     ],
-    "stakeholder_win_win": "屋主沒有委託點交時，業者不能動點交證明；範圍與資格都符合的業者照常操作。"
+    "stakeholder_win_win": "使用者看一張表就知道哪些定了還沒做；主控開票前對表，不必重問。"
   },
   "p2_direction": {
-    "restated_problem": "decideAccess 先回「案件狀態不允許」，不看案件狀態的操作把它當成通過，後面的委託範圍與業者資格沒有檢查。把代操作的條件移到案件狀態之前。「業者資格」照 ADR-0023 決議 7 條件 4：代管業別已驗證，而且至少有一位可簽章的專任管理人員。",
-    "conversation_alignment_confirmed": true,
+    "restated_problem": "放一份機器讀得懂的已定事項對照表，加離線檢查進現有 CI、查票放每日排程。",
+    "conversation_alignment_confirmed": false,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -33,12 +32,12 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Google Gemini (High)"
+      "reviewer_model": ""
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Google Gemini (High)"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
       "touched": false,
@@ -56,37 +55,27 @@
   "ceo_approvals": [
     {
       "risk_categories": [],
-      "decision_quote": "問：「兩個小修，檢查全過就合併，要嗎？」答：「Yes，兩個都合」（主控轉述的原話，出處：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8139064496。核准只涵蓋問題說明寫過的內容：業者資格失效就不能撤回點交證明）",
-      "approved_date": "2026-12-28"
+      "decision_quote": "",
+      "approved_date": ""
     }
   ],
   "premortem_unknowns": {
-    "author_model": "claude-opus-5-6",
-    "reviewer_model": "Google Gemini (High)",
+    "author_model": "claude-sonnet-5-6",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "業者會說：證明是我送簽的，專任管理人員一離職，連撤回都不行。這和生效中、退租中的現況相同，也是 ADR-0023 決議 7 的規則。資格失效的，補上管理人員或業別驗證後恢復；委託範圍變小的，補人不會恢復，證明停到簽完或有人拒簽。頁面在退租中就開著、之後案件進到結算中或資格失效才按按鈕的，會看到「案件不存在」。退租中失去範圍或資格時，記錄系統外完成會要求先撤回證明，而業者已不能撤回，這個矛盾本來就有，這次沒有改。",
-      "extreme_edge_tester": "測了三種不符的情況，各在生效中、退租中、結算中，證明各在簽署中與未送簽。沒有測：真的簽署服務商、委託範圍真的經由重新委託而變小的完整流程（測試直接改登錄資料模擬）。單位不在委託清單上時，資料庫直接當成沒有有效委託，「單位不符」這個原因只由判斷函式的測試涵蓋；證書效期過期也沒有在路由層測。",
-      "system_reality_checker": "查過所有把「案件狀態不允許」當成通過的地方，只有點交證明的動作是代操作，其他用到的動作都沒有委託範圍。12 個代操作動作的原因碼會變，但其餘 11 個只經 authorize 或只看允不允許，對外都是同一個 404。開放換業者（ADR-0122）之前，點交證明在結算中判斷主辦組織的方式要一併調整，接手的業者可能被誤擋；這是既有邊界，寫在議題留言。",
-      "business_guardrail_auditor": "拒絕的回應和案件不存在逐位元相同，不說明是範圍還是資格不符。"
+      "frontline_opponent": "表沒人更新就會過時。票關掉會讓每日排程失敗，改狀態之前每天紅一次。",
+      "extreme_edge_tester": "總表永遠開著會遮住實作票已關，所以總表另列、不算數。原話很短（例如「Yes」）時，比對幾乎一定找得到，擋不住。刪掉最後一條不會被跳號檢查發現，另有條數下限。",
+      "system_reality_checker": "實際對 GitHub 跑過查票並通過；指到不通的代理時結束碼 2。排程要併入預設分支 dev 之後才會自己跑，還沒有在 Actions 上跑過。",
+      "business_guardrail_auditor": "repo 公開；表裡只放議題上已公開的原話，不放個資、金鑰、本機路徑與漏洞細節。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "案件在結算中，點交證明還在簽署中，業者失去點交範圍或資格。",
-        "consequence_if_ignored": "業者不能撤回，屋主也沒有撤回的入口，證明停在簽署中，直到簽完或有人拒簽。",
-        "options_ab_and_recommendation": "A（採用）：維持現狀。B：讓屋主能撤回。C：業者仍能撤回，和這張票的規則相反。主控暫定照 A，沒有問過使用者：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8131662066"
-      },
-      {
-        "concrete_case": "線上已有業者靠這個漏洞在結算中撤回證明。",
-        "consequence_if_ignored": "上線後那些業者會看到案件不存在。",
-        "options_ab_and_recommendation": "照規則擋下。畫面在結算中不顯示這些按鈕，要直接呼叫 API，或用先前就開著沒重整的頁面才碰得到。件數沒有查，雲端連不到示範站資料庫。"
-      },
-      {
-        "concrete_case": "日後新增的操作又略過案件狀態。",
-        "consequence_if_ignored": "同一類漏洞再出現。",
-        "options_ab_and_recommendation": "部分處理：測試從動作表逐一列出已標委託範圍的代操作動作，新動作會自動納入。攔不到漏標委託範圍的動作，也攔不到新 API 自己把已結案的拒絕改回 409，這兩種仍要靠審查。例外清單由固定清單的測試守著。"
+        "concrete_case": "條目附了出處裡真的有、但意思不是那樣的一句話，標成原話。",
+        "consequence_if_ignored": "主控的解讀被當成使用者定案。",
+        "options_ab_and_recommendation": "A（採用）：程式只擋編號與出處，意思靠審查，README 寫明擋不到。B：要求使用者逐條認可整張表，成本高。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "實作完成後才審，不是開工前；在隔離盲審定稿之後才讀這份檔案。結論 PASS。審查列出的遺漏已對照程式補進上面各欄。以下是報告原文（https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8139783964），講的是補寫之前的版本：\n\n盲審定稿之後才讀交件檔的事前驗屍審查：**PASS**。原文如下。\n\n\n# 議題 #1693 事前驗屍與風險分級審查（第二階段）\n\n- **隔離時序聲明**：本審查係於第一階段盲審報告（`report.md`）定稿且不再修改之後，才首度開啟並閱讀 `changes/current/gate1-goal-unknowns.json`。\n- **審查範圍**：僅審查 `changes/current/gate1-goal-unknowns.json` 的 `premortem_unknowns` 與 `risk_classification` 兩節。\n- **審查結論**：**PASS**（風險分級整體合理，核心未知風險與未測限制均有誠實揭露；另列出若干遺漏的失敗情境與處理方式過於樂觀之處，作為非阻斷補充建議）。\n\n---\n\n## 一、`risk_classification` 審查：日常使用風險評得對不對？\n\n| 分類 | 檔案評定 | 審查判斷 | 說明 |\n|---|---|---|---|\n| `technical_feasibility` | `assessed: true`, `hurts_core_or_irreversible_schema: false`, `owner: \"bot\"` | **正確** | 僅調整 `decideAccess` 單一純函式檢查順序，無資料庫 migration，可透過單一 PR 還原。 |\n| `routine_usability` | `assessed: true`, `owner: \"bot\"` | **大致正確（附邊界註記）** | 經查 `GET /api/cases/[id]/inspections` 的 `meta.canWrite` 取自 `inspection.record`（允許狀態僅 `active`、`move_out`，且須符合點交代操作條件），畫面在 `settling` 或業者失格時原本就不顯示操作按鈕；合法且資格完整的業者不受任何影響。**邊界註記**：若業者在 `move_out` 期間已開著頁籤，期間案件推進至 `settling` 或資格失效後才點擊按鈕，依 P0-02 AC1 會收到 404「案件不存在」而非權限說明；此為系統既有安全原則的取捨，不構成日常流程退化。 |\n| `new_flow_usability` | `touched: false`, `owner: \"ceo\"` | **正確** | 未新增畫面或使用者操作流程。 |\n| `business_value` | `touched: false`, `owner: \"ceo\"` | **大致正確（附產品決策註記）** | 本次為修補既有規則（ADR-0023 決議 7）在 `settling` 的授權漏口，未改變既有商業主張。惟 `top_unknowns[0]` 觸及「業者失去範圍或資格後，屋主是否應有權撤回簽署中的點交證明」，原屬產品取捨，檔案誠實標明由主控暫定維持現狀（且核准僅覆蓋資格失效不得撤回）。 |\n| `business_viability_irreversible` | `touched: false`, `owner: \"ceo\"` | **正確** | 無不可逆資料或對外合約承諾變動。 |\n\n---\n\n## 二、`premortem_unknowns` 審查：漏掉哪些失敗情境？處理方式站不站得住？\n\n### 1. 肯定之處\n- 四個角色與 `top_unknowns` 未掩飾限制：誠實寫出未測真實簽署服務商、未走完整重新委託縮減範圍流程、未查線上／示範站實際依賴此漏洞的件數，也明寫主控暫定選項 A 並未詢問使用者，以及事前驗屍係實作後才審而非開工前。\n\n### 2. 處理方式站不完全住腳之處\n\n1. **`top_unknowns[2]`（「日後新增的操作又略過案件狀態」）的防護宣稱過於樂觀**：\n   - 檔案寫「已處理：測試從動作表逐一列出代操作的動作，新動作會自動納入」。\n   - **不足之處**：`decide-access.test.ts` 的動態檢查只能涵蓋「**走 `authorizeIgnoringState` 且已在動作表正確標註 `onBehalfScope` 的動作**」。若日後新增 API 發生以下三種錯誤，該測試**全部攔不到**：\n     - (a) 動作表漏標 `onBehalfScope`（誤設為 `null`）；\n     - (b) 新 route 仿照 `abandon`/`settlement`/`external-completion` 使用 `STATE_DENIALS`（把 `case_closed_read_only` 也當成狀態訊息回 409），由於 `TERMINAL_CASE_STATES` 排在委託與代操作檢查之前，終態時會對已失格或委託無效的業者洩漏 409 狀態資訊；\n     - (c) 新動作同時誤入 `MANDATE_FREEZE_EXEMPT_ACTIONS` 又標上 `onBehalfScope`，造成凍結例外與代操作語意衝突。\n   - **建議**：不要宣稱單靠 `decide-access.test.ts` 即「完全已處理」，日後新增 `STATE_DENIALS` 或例外清單動作時仍需審查與守門測試搭配。\n\n2. **`frontline_opponent` 的緩解說法只涵蓋「人員離職」，未涵蓋「委託範圍縮減」**：\n   - 檔案稱「補上管理人員之後自動恢復」，這僅適用「資格失效（無可簽章專任管理人員或業別補驗）」的情境。\n   - 若原因是「續約後新委託不含點交範圍」，業者補聘管理人員並不會恢復權限，簽署中證明仍會持續卡住直到簽完、拒簽或外部任務過期。\n\n### 3. 遺漏的重要失敗與邊界情境\n\n1. **與 `inspection_certificate.record_external`（記錄系統外完成）的提示矛盾（卡關情境）**：\n   - 退租點交證明在 `move_out` 送簽後，若業者失去點交範圍或資格：撤回 API 會回 404（無權限）；但 `inspection_certificate.record_external` 依 MIL-254 設計非代操作（`onBehalfScope: null`），業者呼叫它時會收到 `409 certificate_signing`（「點交證明還在簽署中，請先撤回，才能記錄在系統外完成」），形成「系統要求先撤回、但業者無權撤回」的矛盾循環。此現象在 `move_out` 原即存在，本次封住 `settling` 後更無任何繞道撤回入口，事前驗屍未盤點此交互邊界。\n2. **未來開放換業者（ADR-0122／#1594）與 `inHostOrgTx` fallback 的交互風險**：\n   - 雖然 `premortem_review_summary` 有收錄前次審查對此點的提醒，但 `four_roles` 與 `top_unknowns` 本體並未補記：`src/lib/inspection-certificates/route-support.ts:55` 在 `authorizeIgnoringState` 回 `null` 時以 `loadCaseFacts(tx, caseId)`（查 `cases.org_id = current_setting('app.org_id', true)`）判斷主辦組織，而非查經手紀錄（`org.handled_case_org`）。未來開放換業者後，合法的接手業者於 `settling` 操作時可能被誤擋為 404。\n3. **條件 2（租賃單位不在委託清單上）與證書效期過期在路由層的驗證分工未寫明**：\n   - `extreme_edge_tester` 僅列「三種不符的情況」，未說明：資料庫函式 `registry.on_behalf_mandate` 在單位不在清單時直接回 0 列（落入 `no_mandate_link` 而非 `unit_not_in_mandate`，後者僅由純函式單測覆蓋），以及「任職仍 `verified` 但證書 `valid_until` 過期」僅由 `signableManagers` 單測覆蓋、未在路由層實測。\n4. **前端已開啟頁籤（stale tab）操作遭遇 404 的客服風險**：\n   - `top_unknowns[1]` 假設「畫面本來就不顯示這些按鈕，只有直接呼叫 API 才做得到」，忽略使用者於 `move_out` 先打開頁面、頁籤未重整下案件轉 `settling` 或資格失效後才按按鈕，仍會從正常 UI 打到該 API 並看到令人困惑的「案件不存在」。\n\n---\n\n## 三、總結\n\n`risk_classification` 的分級合理，`premortem_unknowns` 誠實呈現了主要業務卡關點與測試盲區，沒有掩蓋高風險或把不可逆風險誤評為低風險。上述遺漏情境與 `top_unknowns[2]` 的過度樂觀敘述皆屬非阻斷改進項目，不影響本票安全合併，因此判定 **PASS**。\n\n---\n\n審查模型：Google Gemini（高思考模式，與實作者不同家模型）"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }

@@ -1,131 +1,48 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
-  "author_model": "claude-opus-5-6",
-  "reviewer_model": "Google Gemini (High)",
+  "change_id": "RENT-1723-DECISION-REGISTER",
+  "author_model": "claude-sonnet-5-6",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "重現漏洞的測試在修正前失敗",
+      "item": "測試先失敗再通過",
       "status": "verified",
-      "proof_ref": "PGlite，只加測試、還沒改程式：2 個檔 18 項失敗、2778 項通過。失敗的是結算中的點交證明 6 項與判斷函式的 12 個代操作動作；生效中與退租中的對照題都通過"
+      "proof_ref": "實作前 node --test scripts/ci/decision-register.test.mjs 因找不到模組失敗；實作後 17 項通過"
     },
     {
-      "item": "修正後同樣兩個檔全部通過",
+      "item": "故意改錯現役的表",
       "status": "verified",
-      "proof_ref": "commit bcc835b：2 個檔 2797 項通過，0 項失敗"
+      "proof_ref": "拿掉狀態、清空票、解讀改標原話、同編號相反狀態、指到已關的 #1592、改掉原話，六種結束碼都是 1"
     },
     {
-      "item": "新舊判斷窮舉比對",
+      "item": "連不到 GitHub",
       "status": "verified",
-      "proof_ref": "約 1298 萬種事實組合（全部動作、角色、關係、案件狀態、委託的五項事實）。允許與拒絕的結果沒有任何改變；差異全是代管案件的 12 個代操作動作，由 state_not_allowed 改成範圍或資格不符的原因；預期外的差異 0 種。暫時的腳本，沒有進版"
+      "proof_ref": "把代理指到不通的埠，--tickets 結束碼 2，列出沒有檢查的條目"
     },
     {
-      "item": "npm run verify（Node 26）",
-      "status": "verified",
-      "proof_ref": "通過（Node 26.15.1，f651623）：型別檢查、lint 通過；有關的測試 12467 項通過、861 項略過（沒有設真實 PostgreSQL，由 CI 執行）；node 測試 1193 項，1188 通過、0 失敗、5 略過。第一次執行實際用到 Node 22，而且跑到 1500 秒上限被收掉，不算數。併版後沒有重跑，以完整 CI 為準"
-    },
-    {
-      "item": "完整 ci-deploy，手動執行，不部署",
-      "status": "verified",
-      "proof_ref": "commit 418e237（已併入最新 dev 與 #1711）：全部通過，28255 項通過、0 失敗、9 項略過，其中真實 PostgreSQL 1984 項，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52224684937 。併版前 bcc835b 也通過：https://github.com/champagne5722/rent-poc/actions/runs/52175441714"
-    },
-    {
-      "item": "真的簽署服務商、示範站上受影響的件數",
+      "item": "排程在 GitHub Actions 上執行",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有實測。測試用模擬的簽署服務商；雲端環境連不到示範站資料庫"
+      "proof_ref": "workflow 併入 dev 之後才能手動或排程執行"
     }
   ],
-  "senior_pm_perspective": "對屋主：沒有委託點交、或業者資格失效時，業者在案件的每個階段都動不了點交證明。代價是業者失去資格之後，結算中而簽署中的證明沒有人能撤回；主控暫定先維持現狀，沒有問過使用者。",
+  "senior_pm_perspective": "表的價值在每次開票前真的去對。檢查只保證每一條有狀態、有票、票還開著，不保證排得上時間。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
-    "drift_findings": [
-      {
-        "type": "missing",
-        "description": "前次審查（f651623）：inHostOrgTx 忽略案件狀態時看 cases.org_id 判斷主辦組織，換手開放後前一手組織含該案屋主時可能誤判（既有）",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。盲審列為建議、不擋合併。換手還沒開放，不在 #1693 範圍；寫在 PR 內文，由主控安排（報告建議記入 #1594）"
-      },
-      {
-        "type": "missing",
-        "description": "前次審查（f651623）：loadOnBehalfFacts 讀 app.org_id 而不是 app.actor_org_id，開放換業者前要補齊（既有）",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。盲審列為建議、不擋合併。處理方式同上"
-      },
-      {
-        "type": "missing",
-        "description": "前次審查（f651623）：路由測試可再補結算中的 staff、viewer、屋主，以及已結案",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。盲審列為建議、不擋合併。報告寫明對應規則已由其他測試涵蓋"
-      },
-      {
-        "type": "mismatch",
-        "description": "前次審查（f651623）：四關檔案仍寫「等使用者決定」，主控已決定照 A",
-        "resolution_status": "resolved",
-        "resolution_note": "已更新，並寫明是主控暫定，沒有問過使用者"
-      },
-      {
-        "type": "missing",
-        "description": "隔離盲審：驗收條件 1 的受影響操作清單在議題留言，依隔離規則沒有讀，標為部分無證據",
-        "resolution_status": "resolved",
-        "resolution_note": "清單在 https://github.com/champagne5722/rent-poc/issues/1693#issuecomment-8131607912 。盲審另外獨立盤點，實質受影響的是同樣的 4 支 API（撤回與作廢是同一支）"
-      },
-      {
-        "type": "missing",
-        "description": "隔離盲審：驗收條件 5 的提交先後順序依隔離規則沒有查，標為無證據；確認 18 項測試在修正前必然失敗",
-        "resolution_status": "resolved",
-        "resolution_note": "提交順序：測試 228c44a 在前，修正 bcc835b 在後"
-      },
-      {
-        "type": "missing",
-        "description": "隔離盲審的兩項非阻斷觀察：換業者開放前要調整主辦組織的判斷；例外清單沒有測「失格而非空」加不允許狀態，邏輯等價",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。前者是既有邊界，寫在 https://github.com/champagne5722/rent-poc/issues/1693#issuecomment-8132380933 ；後者報告寫明不構成缺口"
-      }
-    ],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "隔離盲審，審 commit 418e237。原文：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8139783575\n\n隔離盲審對 418e2379 的結論：**PASS，無必改項**。原文如下。\n\n\n# 議題 #1693 隔離盲審報告\n\n- **審查標的**：`champagne5722/rent-poc` 議題 #1693，commit `418e237981aec71e86c6a6ddc0ffb01aac3b3977`（工作區 `HEAD` 與標的完全一致，無額外提交）\n- **審查範圍**：`git diff 1d312071 HEAD -- . ':!changes'`（共 8 個檔案，+104 / -20 行）及其與底層程式、未合併基底（`05cd30b2..1d312071`）之互動\n- **審查結論**：**PASS**，無必改項，可安全合併（待基底與 PR 合併順序安排）。\n\n---\n\n## 一、審閱範圍揭露（已讀與未讀）\n\n### 已讀內容\n- 議題 #1693 本文的目標、問題描述與驗收條件（本文後半的進度自述未作為證據，內文所有連結均未點擊）。\n- 議題 #1693 引用的議題 #1676 本文（僅本文，未讀留言）。\n- 設計與專案文件：`AGENTS.md`、`GLOSSARY.md`、`docs/adr/0023-cases-born-from-contract-wizard-on-behalf-by-mandate-scope.md`、`docs/agents/implementing.md`、`src/lib/access/README.md`、`src/lib/inspection-certificates/README.md`。\n- 差異與相關程式碼：`git diff 1d312071 HEAD -- . ':!changes'`、`src/lib/access/decide-access.ts`、`src/lib/access/mandate-freeze.ts`、`src/lib/access/actions.ts` 與 `src/lib/access/actions/{case,contract,inspection,inspection-certificate,ledger,move-out,repair}.ts`、`src/lib/authorize/{authorize,load-facts,on-behalf-facts,response}.ts`、`src/lib/org-route.ts`、`src/lib/inspection-certificates/{route-support,send,send-flow}.ts`、`src/lib/case-documents/{route,repository,signing-actions}.ts`、`src/lib/contract-doc/permissions.ts`、`src/lib/case-store/write-paths.ts`、`src/lib/case-settlement/route-support.ts`、`src/lib/inspection-external-completion/route-support.ts`、`src/lib/inspection-records/route-support.ts`、`src/lib/case-ledger/terminate.ts`、`src/app/api/cases/[id]/{abandon,release,settlement}/route.ts`、`src/app/api/cases/[id]/inspections/[inspectionId]/external-completion/route.ts`、`src/app/api/cases/[id]/inspections/[inspectionId]/certificates/**` 全部 route、`src/app/api/mock/advance/route.ts`。\n- 基底差異（不含 commit 說明）：`05cd30b2..1d312071` 的檔案清單及 `src/lib/case-term-overlap.ts`、`src/lib/contracts/send-check.ts`、`src/lib/pg/rls-cases/case-documents.ts`。\n- 測試檔：`src/lib/access/decide-access.test.ts`、`src/app/api/cases/case-inspection-certificates-managed.route.test.ts`、`src/lib/contract-doc/void-after-mandate-ended.test.ts`。\n- CI 紀錄：GitHub Actions run `52224684937`（`ci-deploy`）最終結果與分片／真實 PostgreSQL 檢查紀錄。\n\n### 未讀內容與禁看確認\n- 未讀 PR #1713 內文與留言。\n- 未讀任何議題留言（#1693、#1676 等皆僅查 `--json number,title,state,labels,body`）。\n- 第一階段完全未讀 `changes/` 目錄內任何檔案內容。\n- 未執行任何會印出 commit 說明的指令（未使用 `git log` 或 `git show`）。\n- 未讀系統暫存目錄內其他報告。\n- **是否誤觸禁看項目**：否。\n\n---\n\n## 二、逐條驗收條件查核\n\n| # | 議題 #1693 驗收條件 | 判定 | 證據位置與說明 |\n|---|---|---|---|\n| 1 | 先重現，並列出有哪些操作受影響。重現不出來時，寫下原因後關票。 | **部分成立／部分無證據** | **漏洞重現與測試覆蓋成立**：由 `src/lib/access/decide-access.ts:88-102` 與 `src/lib/inspection-certificates/route-support.ts:54,67-76` 可獨立重現 `inspection_certificate.issue` 的 4 支不看案件狀態 route（`void`、`signing`、`sign-link`、`simulate`）在修正前於 `settling` 狀態繞過代操作條件；新測試已落於 `src/app/api/cases/case-inspection-certificates-managed.route.test.ts:232-270` 與 `src/lib/access/decide-access.test.ts:1094-1118`。<br>**「列出受影響操作清單」之議題留言無證據**：依盲審規則未讀取任何議題留言，亦不採信本文後半進度自述，故無法直接查證留言內清單是否完整（但已於下方第三節獨立盤點全專案受影響操作）。 |\n| 2 | 委託範圍不含這個操作，或業者資格失效時，不論案件在什麼狀態都被拒絕。 | **成立** | `src/lib/access/decide-access.ts:96-102` 將 `checkOnBehalf` 移至 `!rule.states.includes(c.state)` 之前；`src/lib/authorize/load-facts.ts:138-140` 對 `onBehalfScope !== null` 的動作一律載入 `loadOnBehalfFacts`；`src/lib/authorize/on-behalf-facts.ts:40-62` 載入委託範圍、代管業別狀態與可簽章專任管理人員；`src/lib/authorize/authorize.ts:63-72` 僅將 `state_not_allowed` 轉為 `null`，其餘原因（`unit_not_in_mandate`、`scope_not_covered`、`practice_not_verified`、`no_signable_manager`、`case_closed_read_only`）均丟出 `Forbidden`（對外回 404）。涵蓋測試：`src/lib/access/decide-access.test.ts:1106-1118`（全 12 個代操作動作 × 全部非終態不允許狀態 × 4 項條件）、`src/app/api/cases/case-inspection-certificates-managed.route.test.ts:232-270`（`active`、`move_out`、`settling` × 3 種失格情境）。 |\n| 3 | 範圍與資格都符合時，各操作的結果、錯誤代碼與訊息不變。 | **成立** | `src/lib/access/decide-access.ts:96-102` 在 `checkOnBehalf` 通過後仍執行 `if (!rule.states.includes(c.state)) return deny('state_not_allowed')`，且非代操作動作（`onBehalfScope === null`）不進入 `checkOnBehalf`。涵蓋測試：`src/lib/access/decide-access.test.ts:1090-1092,1120-1123`、`src/app/api/cases/case-inspection-certificates-managed.route.test.ts:191-200,272-277` 及既存 `void-after-mandate-ended.test.ts` 全數通過。 |\n| 4 | 例外清單（結案、結束案件、放棄案件、撤回送簽）維持放行。 | **成立** | `src/lib/access/mandate-freeze.ts:27,33-35` 定義例外清單為 `case.close`、`case.release`、`case.abandon`、`contract.void`，四者在動作表（`src/lib/access/actions/case.ts:59,76,114`、`src/lib/access/actions/contract.ts:33`）之 `onBehalfScope` 皆為 `null`，且 `requiresValidMandate` 為 `false`，故於 `decide-access.ts:92-100` 均略過委託有效與代操作條件檢查。涵蓋測試：`src/lib/access/decide-access.test.ts:1125-1139` 與本機實跑 `case-settlement`、`case-release`、`case-abandon`、`void-after-mandate-ended` 路由測試全數通過。 |\n| 5 | 先有失敗的測試，再修。 | **歷史順序無證據／修正前必失敗成立** | 依盲審規則不得查閱 commit 紀錄與訊息，亦不採信議題後半自述，故**無證據**驗證實作當下的提交先後順序。但經以修正前程式（`1d312071` 之 `src/lib/access/decide-access.ts`）逐行推導，本次新增測試中共有 18 組測項在修正前**必然失敗**（`decide-access.test.ts:1106-1118` 全 12 個代操作動作在 `blockedStates` 會先回 `state_not_allowed`；`case-inspection-certificates-managed.route.test.ts:249-270` 於 `settling` 狀態的 6 組測項會放行而非回 404）。 |\n\n---\n\n## 三、權限矩陣與安全邊界獨立推導\n\n### 1. 全專案「不看案件狀態」操作完整盤點\n\n經全文檢索 `authorizeIgnoringState`、`ignoreCaseState`、`state_not_allowed` 與 `STATE_DENIALS`，全專案不看案件狀態的操作分為四類：\n\n1. **代操作且不看案件狀態（唯一受 #1693 實質影響之類）**：\n   - 動作：`inspection_certificate.issue`（`effect: 'write'`、`states: ['active', 'move_out']`、`onBehalfScope: 'inspection'`、不在例外清單）。\n   - 對應 4 支 API（皆經 `src/lib/inspection-certificates/route-support.ts:46-77` 的 `inHostOrgTx(..., { ignoreCaseState: true })`）：\n     - `POST /api/cases/[id]/inspections/[inspectionId]/certificates/[certId]/void`（撤回或作廢點交證明）\n     - `GET /api/cases/[id]/inspections/[inspectionId]/certificates/[certId]/signing`（簽署進度）\n     - `GET /api/cases/[id]/inspections/[inspectionId]/certificates/[certId]/sign-link`（取得簽署連結）\n     - `POST /api/cases/[id]/inspections/[inspectionId]/certificates/[certId]/simulate`（模擬簽署）\n2. **非代操作、非例外清單，走 `authorizeIgnoringState` / `ignoreCaseState` 或 `state_not_allowed` 放行**：\n   - 動作：`contract.draft_send`（8 支合約編輯／送簽 route）、`contract.resend`（合約與案件文件重寄）、`contract.sign_link`（合約與案件文件簽署連結）、`contract.refetch_files`（補抓文件）、`contract.simulate_signing`（`/api/mock/advance`）、`contract.paper_upload`、`contract.paper_link`（紙本簽署上傳／重發／作廢連結），以及 `src/lib/contract-doc/permissions.ts` 的 `readDocPermissions`。\n   - 共通屬性：`onBehalfScope: null`、`requiresValidMandate: true`。\n3. **非代操作、非例外清單，走 `STATE_DENIALS`（`['state_not_allowed', 'case_closed_read_only']`）**：\n   - 動作：`inspection_certificate.record_external`（`GET/POST /api/cases/[id]/inspections/[inspectionId]/external-completion`，見 `src/lib/inspection-external-completion/route-support.ts:55-72`）。\n   - 屬性：`onBehalfScope: null`（MIL-254 既定設計為業者自身紀錄，非代屋主操作，見 `src/lib/access/actions/inspection-certificate.ts:32`、`src/lib/access/README.md:121`）、`requiresValidMandate: true`。\n4. **例外清單（非代操作、`requiresValidMandate: false`）**：\n   - `contract.void`（`POST /api/contracts/[id]/void`，`authorizeOnly(..., { ignoreCaseState: true })`；另 `readDocPermissions` 的 `canVoid`）\n   - `case.abandon`（`POST /api/cases/[id]/abandon`，`STATE_DENIALS`）\n   - `case.close`（`POST /api/cases/[id]/settlement` 經 `writeAsHostOrMember`、`GET` 經 `checkCloseAccess`，`STATE_DENIALS`）\n   - `case.release`（`POST /api/cases/[id]/release` 經 `writeAsHostOrMember`，`STATE_DENIALS`）\n   - （另 `mandate.terminate` 僅適用委託管理案件，不屬代管租賃案件，不受影響。）\n\n### 2. 租賃代管案件主辦組織（`admin`/`staff`）結果與錯誤代碼對照\n\n#### A. 第 1 類：`inspection_certificate.issue`（`void` / `signing` / `sign-link` / `simulate`）\n\n| 資格組合 ＼ 案件狀態 | 允許狀態（`active`、`move_out`） | 非終態不允許（`draft`、`signing`、`settling`） | 終態（`closed`、`aborted`、`terminated`、`expired`） |\n|---|---|---|---|\n| **委託範圍不含點交** | 內部 `scope_not_covered` → **404 `案件不存在`**（拒絕） | 內部 `scope_not_covered` → **404 `案件不存在`**（拒絕，修正前此格為漏放） | 內部 `case_closed_read_only` → **404 `案件不存在`**（拒絕） |\n| **業者資格失效**（業別失效或無可簽章專任管理人員） | 內部 `practice_not_verified` / `no_signable_manager` → **404 `案件不存在`**（拒絕） | 內部 `practice_not_verified` / `no_signable_manager` → **404 `案件不存在`**（拒絕，修正前此格為漏放） | 內部 `case_closed_read_only` → **404 `案件不存在`**（拒絕） |\n| **委託無效**（終止、到期、無連結或單位不在清單） | 內部 `no_mandate_link` / `mandate_not_active` → **404 `案件不存在`**（拒絕） | 內部 `no_mandate_link` / `mandate_not_active` → **404 `案件不存在`**（拒絕） | 內部 `case_closed_read_only` → **404 `案件不存在`**（拒絕） |\n| **全部符合** | 允許（`onBehalf: true`），依證明狀態回 200 / 409 / 404（證明不存在） | 內部 `state_not_allowed` → `authorizeIgnoringState` 回 `null` → 經 `loadCaseFacts` 驗為主辦組織後放行，依證明狀態回 200 / 409 / 404（證明不存在） | 內部 `case_closed_read_only` → **404 `案件不存在`**（拒絕） |\n\n#### B. 第 2 類：合約生命週期非代操作寫入（`contract.draft_send` / `resend` / `sign_link` / `refetch_files` / `simulate_signing` / `paper_upload` / `paper_link`）\n\n| 資格組合 ＼ 案件狀態 | 動作允許狀態 | 非終態不允許狀態 | 終態（`closed`/`aborted`/`terminated`/`expired`） |\n|---|---|---|---|\n| **委託範圍不含**（委託仍有效） | 允許（非代操作，不查範圍） | `state_not_allowed` → 交由合約狀態檢查（回 200 / 409，行為不變） | `case_closed_read_only` → 404（拒絕） |\n| **業者資格失效**（委託仍有效） | 允許（非代操作，不查代操作資格；送簽另有送簽前檢查把關） | `state_not_allowed` → 交由合約狀態檢查（行為不變） | `case_closed_read_only` → 404（拒絕） |\n| **委託無效** | `no_mandate_link` / `mandate_not_active` → 404（拒絕） | `no_mandate_link` / `mandate_not_active` → 404（拒絕） | `case_closed_read_only` → 404（拒絕） |\n| **全部符合** | 允許 | `state_not_allowed` → 交由合約狀態檢查（回 200 / 409，行為不變） | `case_closed_read_only` → 404（拒絕） |\n\n#### C. 第 3 類：`inspection_certificate.record_external`（系統外完成）\n\n| 資格組合 ＼ 案件狀態 | `move_out` | `draft` / `signing` / `active` / `settling` | 終態 |\n|---|---|---|---|\n| **委託範圍不含／業者資格失效**（委託有效） | 允許（依點交事實回 201 / 409；MIL-254 既定 `onBehalfScope: null`） | `state_not_allowed` → 409 `wrong_state`（行為不變） | `case_closed_read_only` → 409 `wrong_state`（既有行為不變） |\n| **委託無效** | `no_mandate_link` → 404 `案件不存在` | `no_mandate_link` → 404 `案件不存在` | `case_closed_read_only` → 409 `wrong_state`（既有行為，見 `inspection-external-completion/route-support.ts:61`） |\n| **全部符合** | 允許（依點交事實回 201 / 409） | `state_not_allowed` → 409 `wrong_state` | `case_closed_read_only` → 409 `wrong_state` |\n\n#### D. 第 4 類：例外清單（`case.close`、`case.release`、`case.abandon`、`contract.void`）\n\n- 四個動作均為 `onBehalfScope: null` 且 `requiresValidMandate === false`，`decideAccess` 完全不檢查委託有效、委託範圍或業者資格：\n  - 允許狀態（`case.close`: `settling`；`case.release`: `active`/`move_out`/`settling`，其中代管 `settling` 由 `releaseCase` 回 409 `wrong_state`；`case.abandon`: `draft`/`signing`；`contract.void`: `draft`/`signing`）：**全部放行**（再由各自業務函式依合約／文件狀態或委託無效條件回覆 200 / 201 / 409）。\n  - 非終態不允許狀態：均回 `state_not_allowed` → `contract.void` 交合約狀態檢查，`case.close`/`case.release`/`case.abandon` 經 `STATE_DENIALS` 回 409 `wrong_state`（`case.close` 對委託管理回 `not_applicable`）。\n  - 終態：`case_closed_read_only` → `contract.void` 經 `authorizeIgnoringState` 回 404（終態合約唯讀），`case.close`/`case.release`/`case.abandon` 經 `STATE_DENIALS` 回 409 `wrong_state`。\n- **確認結果**：四個例外操作在任何資格組合下皆**沒有被誤擋**。\n\n### 3. 繞過路徑、雙路徑與資訊洩漏查核\n\n- **其他點交證明與點交 route**：\n  - `certificates/route.ts`（POST 產出）、`check/route.ts`、`send/route.ts`、`practitioner-options/route.ts` 均走嚴格 `authorize('inspection_certificate.issue')`（不忽略案件狀態）。\n  - `certificates/route.ts`（GET）、`[certId]/route.ts`（GET）、`pdf/route.ts`（GET）、`signed-pdf/route.ts`（GET）為讀取動作 `inspection_certificate.read`，符合動作表規範。\n  - 其他點交與退租寫入 route（`inspections`、`on-site-confirm`、`submit`、`supplements`、`photos`、`demand-notices`、`deem-complete`、`move-out`、`move-out/cancel`）皆走嚴格 `authorize()`，無 `ignoreCaseState`。\n  - `/api/mock/advance` 僅處理 `contractSubject`，無法操作 `certificateSubject`；`/api/cases/[id]/documents/*` 僅操作 `org.documents`（附件二與不動產說明書），無法觸及 `org.inspection_certificates`。\n  - 屋主（跨組織 `lessor`）呼叫 `void`/`signing`/`sign-link`/`simulate`：於 `active`/`move_out` 得 `via: 'case_relation'` 被 `inHostOrgTx` 拒為 404；於 `settling` 得 `grant === null` 後，`loadCaseFacts` 檢查 `org_id = current_setting('app.org_id', true)` 回 `null` 亦被拒為 404。\n  - 若同一身分同時滿足 `host_org` 與 `case_relation`（雙路徑）：`decideCaseAction` 先檢查 `host_org`，失格時 `firstDenial` 記下 `scope_not_covered`（非 `state_not_allowed`），於 `settling` 兩路徑皆失敗後回傳 `firstDenial`，不會誤轉成 `state_not_allowed` 而放行。\n  - 並發換手鎖：`authorizeIgnoringState` 傳 `{ forWrite: isWrite(action) }`，寫入動作仍以 `org.lock_handled_case` 鎖定經手紀錄。\n- **拒絕訊息是否洩漏資訊**：\n  - `src/lib/authorize/response.ts` 對 `case` 與 `contract` 物件一律忽略 `forbidden.reason`，固定回 404 `{ \"error\": \"案件不存在\" }` 或 `{ \"error\": \"合約不存在\" }`，與物件不存在逐位元相同，不洩漏原因碼、委託範圍或業者資格狀態。\n  - 唯一進入 409 的情境為「通過身分、角色、委託與代操作條件」後僅因狀態不符；已由 `case-inspection-certificates-managed.route.test.ts:249-270` 以逐位元比對 `NOT_FOUND` 驗證。\n\n### 4. 非阻斷觀察（非本票缺陷，備查）\n\n1. `src/lib/inspection-certificates/route-support.ts:55` 於 `grant === null` 時以 `loadCaseFacts(tx, caseId)`（`org_id = current_setting('app.org_id', true)`）確認主辦組織；目前未開放換業者下行為正確，未來開放換業者（#1594）時需隨經手方（ADR-0122）調整，此為既有邊界，不在 #1693 範圍。\n2. `src/lib/access/decide-access.test.ts:1125-1139` 對四個例外動作測試了「失格＋允許狀態」與「`onBehalf: null`＋不允許狀態」，未額外重複測「非空但失格之 `OnBehalfFacts`＋不允許狀態」；因程式碼在 `!requiresValidMandate && onBehalfScope === null` 時完全不讀取 `managed.onBehalf`，邏輯等價，不構成缺口。\n\n---\n\n## 四、測試強度、範圍控管與基底相容性\n\n### 1. 測試是否守得住、修正前是否失敗、有無假通過\n- **無假通過**：\n  - `case-inspection-certificates-managed.route.test.ts:241-245` 的 `disqualify()` 斷言 `expect(changed).toBeGreaterThan(0)`，避免 SQL 改到 0 列造成假通過。\n  - `UNQUALIFIED_BY_STATE` 同時驗證 4 支 API 回應皆逐位元等於 `NOT_FOUND` 且資料庫內證明狀態維持 `'signing'`（以及未送簽證明作廢後維持 `'generated'`）。\n  - `decide-access.test.ts:1094-1118` 動態由 `ACTIONS` 推導全部 `onBehalfRows`（含 `inspection_certificate.issue` 等全 12 個代操作動作），並斷言清單非空且包含關鍵動作，逐一驗證 4 種 `checkOnBehalf` 拒絕原因於每個非終態不允許狀態都不再回 `state_not_allowed`。\n- **修正前必然失敗**：對照 `1d312071` 的 `decide-access.ts`，`decide-access.test.ts` 的 12 組 `onBehalfRows` 測項與 `case-inspection-certificates-managed.route.test.ts` 的 6 組 `settling` 測項（共 18 組）在修正前皆必失敗。\n\n### 2. 是否超出議題範圍與基底規則衝突\n- **範圍控管良好**：排除 `changes/` 後僅動到 8 個檔案（核心邏輯 1 檔 `decide-access.ts`、測試 2 檔、註解與說明文件 5 檔），無 migration、無無關重構。\n- **與底層未合併票（`05cd30b2..1d312071`）相容性**：底層 10 個變更檔皆屬於包租／租賃期間重疊與未點交歸還防呆（migration `0550`、`case-term-overlap.ts`、`send-check.ts` 等），與 `src/lib/access/`、`src/lib/authorize/`、`src/lib/inspection-certificates/` 零交集、無規則衝突。\n\n---\n\n## 五、實際驗證紀錄\n\n### 本機驗證（未啟動 Docker，僅跑直接相關測試）\n1. `npm test -- src/lib/access/decide-access.test.ts src/app/api/cases/case-inspection-certificates-managed.route.test.ts src/lib/authorize/authorize-case.test.ts src/lib/contract-doc/void-after-mandate-ended.test.ts`\n   - 結果：**4 個測試檔、2,842 項測試全數通過**（0 失敗、0 略過，耗時 29.69s）。\n2. `npm test -- src/app/api/cases/case-abandon.route.test.ts src/app/api/cases/case-release.route.test.ts src/app/api/cases/case-settlement.route.test.ts src/app/api/cases/inspection-external-completion.route.test.ts src/app/api/cases/case-inspection-certificates-signing.route.test.ts`\n   - 結果：**5 個測試檔、238 項測試全數通過**（0 失敗、0 略過，耗時 52.24s）。\n- **未於本機執行項目**：完整測試套件、ESLint、TypeScript 型別檢查、E2E 與本機 Docker 真實 PostgreSQL 測試（均改查核下方完整 CI 紀錄）。\n\n### 完整 CI 查核（run `52224684937`）\n- **Commit 比對**：`headSha` 為 `418e237981aec71e86c6a6ddc0ffb01aac3b3977`，與審查標的 `HEAD` 完全一致。\n- **整體結果**：`completed / success`（`plan`、`static`［型別檢查與 ESLint］、`slop`、`usability`、`image`［建置映像與冒煙］、12 個 `test` 分片與 `check` 均為 `success`）。\n- **目標測試實際執行確認**：\n  - `test (9/12)` 實際執行 `src/app/api/cases/case-inspection-certificates-managed.route.test.ts (35 tests)` 通過。\n  - `test (10/12)` 實際執行 `src/lib/access/decide-access.test.ts (2762 tests)` 通過。\n  - 12 個分片合計 1,238 個測試檔通過、1 個略過、0 失敗。\n- **真實 PostgreSQL 測試確認**：`check` 工作（`check-pg-tests-ran.mjs`）實證輸出：`真實 PostgreSQL 的測試檢查通過：12 份報告，101 個檔案，1984 個測試通過，沒有跳過。`\n\n---\n\n審查模型：Google Gemini（高思考模式，與實作者不同家模型）"
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "先重現，並列出有哪些操作受影響",
-      "delivered_evidence": "修正前 18 項失敗；受影響的操作列在 PR 內文與議題留言",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "委託範圍不含這個操作，或業者資格失效時，不論案件在什麼狀態都被拒絕",
-      "delivered_evidence": "decide-access.test.ts 逐一檢查 12 個代操作動作；路由測試三種情況各測生效中、退租中、結算中",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "範圍與資格都符合時，各操作的結果、錯誤代碼與訊息不變",
-      "delivered_evidence": "窮舉比對 0 件差異；既有的路由測試沒有改任何預期值",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "例外清單維持放行",
-      "delivered_evidence": "「例外清單的動作不是代操作：…仍通過」",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "先有失敗的測試，再修",
-      "delivered_evidence": "測試 228c44a 在前，修正 bcc835b 在後",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "npm run verify 用 Node 26，手動跑一次完整 CI",
-      "delivered_evidence": "verify：通過（Node 26.15.1，f651623）：型別檢查、lint 通過；有關的測試 12467 項通過、861 項略過（沒有設真實 PostgreSQL，由 CI 執行）；node 測試 1193 項，1188 通過、0 失敗、5 略過。第一次執行實際用到 Node 22，而且跑到 1500 秒上限被收掉，不算數。併版後沒有重跑 verify。CI：commit 418e237（已併入最新 dev 與 #1711）：全部通過，28255 項通過、0 失敗、9 項略過，其中真實 PostgreSQL 1984 項，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52224684937",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "獨立盲審",
-      "delivered_evidence": "Gemini 隔離盲審 commit 418e237：PASS，無必改項。https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8139783575 。之後只改 changes/",
-      "status": "pass"
+      "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
+      "delivered_evidence": "對照表、離線檢查、每日查票；文件校正在另一張 PR。",
+      "status": "partial"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": null
   }
 }

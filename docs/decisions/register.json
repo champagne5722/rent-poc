@@ -1,0 +1,1078 @@
+{
+  "as_of": "2026-12-28",
+  "umbrella_tickets": [
+    336,
+    845,
+    1583
+  ],
+  "items": [
+    {
+      "id": "S01",
+      "group": "資產",
+      "content": "這是資產管理系統，不是租屋系統定位",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "不要以出租的角度來看這整個系統，是資產管理系統才對。",
+          "date": "2026-12-24"
+        }
+      ],
+      "sources": [
+        "#1534",
+        "#1583"
+      ],
+      "status": "做了一部分",
+      "gap": "登入後的落點依身分決定，屋主仍先到案件；資產狀態由租約推導（src/lib/asset-list/flow.ts）；分頁說明仍寫租賃合約電子簽約（src/app/layout.tsx）。",
+      "tickets": [
+        1583,
+        1586,
+        1709
+      ],
+      "note": "資料模型已以資產為上層，所以記做了一部分。"
+    },
+    {
+      "id": "S02",
+      "group": "資產",
+      "content": "平台讓人管理與流動資產，用合約保障",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "這個平台讓使用者可以管理與流動資產，用合約保障。",
+          "date": "2026-12-02"
+        }
+      ],
+      "sources": [
+        "#336",
+        "docs/adr/0103-platform-lets-users-manage-and-move-assets-under-contracts-pricing-deferred-billed-to-orgs.md"
+      ],
+      "status": "做了一部分",
+      "gap": "流動只有租屋的五種案件（src/lib/cases/case-kind.ts）；買賣、繼承沒有案件。",
+      "tickets": [
+        336,
+        845
+      ]
+    },
+    {
+      "id": "S03",
+      "group": "資產",
+      "content": "以台灣法規為準；現況站不住腳就要改定位",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "我的意思是 如果現況有問題 法律站不住腳 那就要改",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#336 comment 8058404874",
+        "#1583"
+      ],
+      "status": "做了一部分",
+      "gap": "委託結束後屋主接手、退租不得單方取消、依約或依法單方終止都還沒併入 dev（PR 1718、1716 開著）。",
+      "tickets": [
+        1584,
+        1585,
+        1594,
+        1602,
+        1603
+      ]
+    },
+    {
+      "id": "S04",
+      "group": "角色",
+      "content": "承租人不進後台",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "不做進後台，他只在前台找房源",
+          "date": "2026-12-05"
+        }
+      ],
+      "sources": [
+        "#561 comment 7436135890",
+        "docs/adr/0100-tenant-is-a-party-not-a-user-login-free-links-repair-report-and-handling-are-two-nodes.md"
+      ],
+      "status": "已定還沒做",
+      "gap": "承租人仍能登入；src/app/tenant/ 的頁面與功能都還在。",
+      "tickets": [
+        1588,
+        1625,
+        1626,
+        1627,
+        1628,
+        1629,
+        1630
+      ],
+      "note": "2026-12-09 在 #618 再確認（ADR-0100 確認註記）。"
+    },
+    {
+      "id": "S05",
+      "group": "角色",
+      "content": "把後台做錯的承租人功能拿掉",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "租屋前台我要納入 Phase 1 ，並且把後台原本做錯的租屋的人功能拿掉",
+          "date": "2026-12-03"
+        }
+      ],
+      "sources": [
+        "#561",
+        "#614 comment 7460702392"
+      ],
+      "status": "已定還沒做",
+      "gap": "同 S04：src/app/tenant/ 還在。前台已納入 Phase 1（src/app/rent/）。",
+      "tickets": [
+        1630
+      ]
+    },
+    {
+      "id": "S06",
+      "group": "角色",
+      "content": "承租人只用信裡的四種連結；四種連結做好後才拆承租人登入頁",
+      "kind": "沒查到原話",
+      "quotes": [],
+      "date": "2026-12-28",
+      "sources": [
+        "#1588",
+        "#571 comment 8057551332",
+        "#571 comment 8060325661"
+      ],
+      "status": "已定還沒做",
+      "gap": "四種連結一種都還沒做；src/app/tenant/ 仍在。",
+      "tickets": [
+        1588,
+        1625,
+        1626,
+        1627,
+        1628,
+        1629,
+        1630
+      ]
+    },
+    {
+      "id": "S07",
+      "group": "角色",
+      "content": "代租與代管可以是兩家，兩家不用在系統裡合作",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "理論上一個屋主是可以分找公司的，但兩間公司不用在系統中合作",
+          "date": "2026-12-09"
+        }
+      ],
+      "sources": [
+        "#587 comment 7547971941",
+        "docs/adr/0106-letting-and-management-may-go-to-two-operators-no-cross-operator-collaboration.md"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": []
+    },
+    {
+      "id": "S08",
+      "group": "角色",
+      "content": "業者不能主動找沒有關係的屋主；委託與包租由屋主送出",
+      "kind": "沒查到原話",
+      "quotes": [],
+      "date": "2026-11-10",
+      "sources": [
+        "docs/adr/0029-cases-start-from-property-mandate-request-no-cross-org-selection.md"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": [],
+      "note": "ADR-0029 只轉述使用者指出的問題，沒有逐字原話。"
+    },
+    {
+      "id": "S09",
+      "group": "角色",
+      "content": "屋主從資產進，業者從案件進",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "依照你建議",
+          "date": "2026-12-17"
+        }
+      ],
+      "sources": [
+        "docs/adr/0113-two-entries-owners-enter-by-asset-managers-by-case-same-data.md",
+        "#886",
+        "#781 comment 8029326175"
+      ],
+      "status": "已定還沒做",
+      "gap": "屋主登入後仍落在案件列表，沒有從資產頁進（src/lib/orgs/onboarding-rules.ts）。",
+      "tickets": [
+        1616
+      ]
+    },
+    {
+      "id": "S10",
+      "group": "角色",
+      "content": "屋主組織的唯讀成員只看得到遮住的屋主姓名，管理員與業務人員看完整姓名",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "好，可以先这样吧，有问题我们再看，先往下做吧。",
+          "date": "2026-12-24"
+        }
+      ],
+      "sources": [
+        "#1384 comment 8027049852",
+        "#1384 comment 8044758588"
+      ],
+      "status": "做了一部分",
+      "gap": "自營租賃契約上的出租人姓名和這條規則字面上有落差，記在 #1384，等決定。",
+      "tickets": [
+        1384
+      ],
+      "note": "原話是簡體，照抄。指的是屋主組織的唯讀成員。"
+    },
+    {
+      "id": "S11",
+      "group": "資產",
+      "content": "資產分不動產、動產、其他；先做房子與動產",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "就是照之前說的要有資產，動產 / 不動產這個大方向",
+          "date": "2026-12-17"
+        }
+      ],
+      "sources": [
+        "#336",
+        "PRODUCT.md"
+      ],
+      "status": "做了一部分",
+      "gap": "房子有登錄畫面；動產有後端（src/app/api/movables/route.ts），沒有畫面呼叫它。",
+      "tickets": [
+        461
+      ]
+    },
+    {
+      "id": "S12",
+      "group": "資產",
+      "content": "用持有、使用、管理、限制四項表示現況",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "看起來資產用四個維度表示現況我覺得沒有問題",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#1583",
+        "#1586"
+      ],
+      "status": "已定還沒做",
+      "gap": "持有有紀錄、管理看得到委託方；使用只從租約推，分不出自住與借人（src/lib/asset-list/flow.ts）；限制沒有紀錄。畫面沒有四項現況。",
+      "tickets": [
+        1586,
+        1608,
+        1609,
+        1610,
+        1611,
+        1616,
+        1617
+      ]
+    },
+    {
+      "id": "S13",
+      "group": "資產",
+      "content": "單位只有一層",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "先一層",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#1534 comment 8060772759",
+        "#1586"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": []
+    },
+    {
+      "id": "S14",
+      "group": "資產",
+      "content": "登錄不問租金",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "這個不對，為什麼會出現租金，已經有說資產管理才是重點",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#1572",
+        "#1534 comment 8060772759"
+      ],
+      "status": "已定還沒做",
+      "gap": "登錄表單仍有「型態」與「預設租金」（src/components/PropertyBasicFields.tsx）。",
+      "tickets": [
+        1614,
+        1618
+      ]
+    },
+    {
+      "id": "S15",
+      "group": "資產",
+      "content": "地號、面積、車位記在不動產，合約直接帶入",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "你就在不動產補那些資料進去吧。然後讓它可以從合約直接帶進去。",
+          "date": "2026-12-24"
+        }
+      ],
+      "sources": [
+        "#1337 comment 8038967125",
+        "#1478"
+      ],
+      "status": "做了一部分",
+      "gap": "寫入介面已有、草稿會帶入；資產頁沒有畫面能填。",
+      "tickets": [
+        1725,
+        1478
+      ],
+      "note": "原話日期為 UTC；台北時間是 12-25。"
+    },
+    {
+      "id": "S16",
+      "group": "資產",
+      "content": "原型要有不動產登記",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "也要有不動產登記",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "#1709 comment 8139650058"
+      ],
+      "status": "做了一部分",
+      "gap": "原型已補（拋棄式分支）；使用者還沒看、還沒認可，做法是主控解讀。",
+      "tickets": [
+        1709
+      ]
+    },
+    {
+      "id": "S17",
+      "group": "資產",
+      "content": "資產頁先看要處理的事",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "A 先看要處理的事",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "#1709 comment 8139076127"
+      ],
+      "status": "做了一部分",
+      "gap": "原型照此排法；正式資產頁有「需要處理」區（src/components/asset-detail/AssetDetailNext.tsx），資料不含四項現況與期限清單。",
+      "tickets": [
+        1616,
+        1617,
+        1709
+      ]
+    },
+    {
+      "id": "S18",
+      "group": "流動",
+      "content": "五種業務都要能從建立走到簽完",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "系統要可以完成 phase 1 可以做到的資產流動的所有事情",
+          "date": "2026-12-17"
+        }
+      ],
+      "sources": [
+        "#845 comment 7871982792",
+        "PRODUCT.md"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": [],
+      "note": "只讀程式判斷，沒有實際操作。#1720 記了少數走不出去的路徑。"
+    },
+    {
+      "id": "S19",
+      "group": "流動",
+      "content": "合約用法定名稱",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "合約要用法定名稱，不要代租合約這種",
+          "date": "2026-12-17"
+        }
+      ],
+      "sources": [
+        "#586 comment 7809892776",
+        "docs/adr/0030-four-case-kinds-by-statutory-contract.md"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": []
+    },
+    {
+      "id": "S20",
+      "group": "流動",
+      "content": "上一步沒完成不能往下；卡住要有副流程",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "擋住，上面一個步驟沒有完成就不要往下",
+          "date": "2026-11-11"
+        },
+        {
+          "text": "不是就停在某個節點上不能推進",
+          "date": "2026-11-29"
+        }
+      ],
+      "sources": [
+        "docs/adr/0094-hierarchy-asset-line-case-contract-lines-are-a-list-six-step-spine.md",
+        "#616 comment 7472566454"
+      ],
+      "status": "做了一部分",
+      "gap": "簽署任務在服務商過期後合約停在簽署中；其他走不出去的路徑見 #1720。",
+      "tickets": [
+        1720,
+        1733
+      ]
+    },
+    {
+      "id": "S21",
+      "group": "流動",
+      "content": "承租人自己不能轉租",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "先維持不讓租客轉租好了，這個範圍太大",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#1511 comment 8044488532"
+      ],
+      "status": "照舊",
+      "gap": "",
+      "tickets": []
+    },
+    {
+      "id": "S22",
+      "group": "流動",
+      "content": "到期沒點交的房子，一律不能再簽給別人",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "Yes",
+          "date": "2026-12-27"
+        },
+        {
+          "text": "一律擋下，補登記才能再簽",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "#1705",
+        "#1710",
+        "PR 1706",
+        "PR 1711"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": [],
+      "note": "業者不配合點交時，屋主沒有自己解開的出路，見 #1710。包租結束後的情形另見 S24。"
+    },
+    {
+      "id": "S23",
+      "group": "流動",
+      "content": "案件的步驟不要和狀態不一樣",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "步驟不要和的狀態機不一樣",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#1569"
+      ],
+      "status": "已定還沒做",
+      "gap": "案件頁仍有另一套步驟名稱；改好的版本等使用者認可。",
+      "tickets": [
+        1569
+      ],
+      "note": "原話照抄（含「和的」）。"
+    },
+    {
+      "id": "S24",
+      "group": "流動",
+      "content": "包租結束後業者的房客還住著時，擋到房客搬走",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "不行，擋到房客搬走",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "#1719"
+      ],
+      "status": "已定還沒做",
+      "gap": "現在不擋。",
+      "tickets": [
+        1719
+      ]
+    },
+    {
+      "id": "S25",
+      "group": "流動",
+      "content": "整棟已包租時不能再出租其中單間",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "Yes",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "#1719"
+      ],
+      "status": "已定還沒做",
+      "gap": "現在不擋。",
+      "tickets": [
+        1719
+      ]
+    },
+    {
+      "id": "S26",
+      "group": "流動",
+      "content": "提前終止要有依據、通知日、送達日",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "要，核准新增資料表，檢查全過就合併",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "PR 1716 comment 8139065666",
+        "#1603"
+      ],
+      "status": "已定還沒做",
+      "gap": "dev 上只填終止日與原因；PR 1716 是 Draft、還沒合併。畫面還沒接。",
+      "tickets": [
+        1603,
+        1607
+      ]
+    },
+    {
+      "id": "S27",
+      "group": "流動",
+      "content": "續約：舊約在新約起租日結束，押金直接轉",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "依照建議，這題你問過了",
+          "date": "2026-12-24"
+        },
+        {
+          "text": "要，核准動帳和資料表，檢查全過就合併",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "#1471 comment 8048215447",
+        "PR 1715 comment 8139066100",
+        "#1553"
+      ],
+      "status": "已定還沒做",
+      "gap": "PR 1715 是 Draft、還沒合併；畫面也沒有續約按鈕（API src/app/api/cases/[id]/renewal/route.ts 沒有畫面呼叫）。",
+      "tickets": [
+        1553,
+        1557,
+        1558,
+        1727
+      ]
+    },
+    {
+      "id": "S28",
+      "group": "流動",
+      "content": "起租前解除：一方提出，另一方確認",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "還有其他更好的做法嗎？沒有的話照第二次的建議",
+          "date": "2026-12-24"
+        }
+      ],
+      "sources": [
+        "#1486",
+        "#1554"
+      ],
+      "status": "已定還沒做",
+      "gap": "dev 上只能走退租；自管租賃的後端在 PR 1722（Draft）。",
+      "tickets": [
+        1554,
+        1561,
+        1562,
+        1563,
+        1564
+      ]
+    },
+    {
+      "id": "S29",
+      "group": "流動",
+      "content": "先把資料和原型處理好",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "可以先把資料和原型處理好",
+          "date": "2026-12-28"
+        }
+      ],
+      "sources": [
+        "#1583 comment 8124779734"
+      ],
+      "status": "做了一部分",
+      "gap": "原型還在做（#1709）；#1583 第 1 批暫停，但仍有其他後端在進行。",
+      "tickets": [
+        1583,
+        1709
+      ]
+    },
+    {
+      "id": "S30",
+      "group": "流動",
+      "content": "先把屋主這條做完，再做承租人的四種連結",
+      "kind": "沒查到原話",
+      "quotes": [],
+      "date": "2026-12-28",
+      "sources": [
+        "#1583"
+      ],
+      "status": "做了一部分",
+      "gap": "順序已寫進 #1583；四種連結一種都還沒做。",
+      "tickets": [
+        1583
+      ],
+      "note": "使用者 2026-12-28 核准的派工順序，沒有記到逐字原話。"
+    },
+    {
+      "id": "S31",
+      "group": "錢與文件",
+      "content": "平台不經手錢",
+      "kind": "沒查到原話",
+      "quotes": [],
+      "date": "2026-12-02",
+      "sources": [
+        "docs/adr/0014-no-custody-receipt-confirmation-adapter.md",
+        "#336"
+      ],
+      "status": "照舊",
+      "gap": "",
+      "tickets": [],
+      "note": "ADR-0014 寫使用者 2026-12-02 定案，沒有逐字原話。"
+    },
+    {
+      "id": "S32",
+      "group": "錢與文件",
+      "content": "收支是流水帳",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "對，單次通常就好，因為它其實就是流水帳。",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#1587"
+      ],
+      "status": "已定還沒做",
+      "gap": "帳只記得到租金、押金、預收租金，每筆都要有案件（db/migrations/0060_ledger.sql）。",
+      "tickets": [
+        1587,
+        1619,
+        1620,
+        1621,
+        1622,
+        1623,
+        1624
+      ]
+    },
+    {
+      "id": "S33",
+      "group": "錢與文件",
+      "content": "文件和錢掛在資產下，再連到案件",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "文件是掛在資產下，然後會關聯到案件，這個沒有錯，跟錢是一樣的概念。",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "#1587"
+      ],
+      "status": "已定還沒做",
+      "gap": "org.ledger_journals 與 org.documents 的 case_id 都必填（db/migrations/0060_ledger.sql、0310_case_documents.sql）。",
+      "tickets": [
+        1587,
+        1619,
+        1726
+      ]
+    },
+    {
+      "id": "S34",
+      "group": "錢與文件",
+      "content": "不放現值",
+      "kind": "沒查到原話",
+      "quotes": [],
+      "date": "2026-12-25",
+      "sources": [
+        "#1587",
+        "#1709"
+      ],
+      "status": "照舊",
+      "gap": "",
+      "tickets": [],
+      "note": "只有主控轉述（#1587）。"
+    },
+    {
+      "id": "S35",
+      "group": "畫面",
+      "content": "畫面先給原型，看過才串接畫面",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "等於說你先把前端的樣子都先給我，我看完之後你才可以往下串。",
+          "date": "2026-12-24"
+        }
+      ],
+      "sources": [
+        "#1468"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": []
+    },
+    {
+      "id": "S36",
+      "group": "畫面",
+      "content": "舊框架的後台頁整套刪掉，前端重做",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "就刪了，如果用不到要清框架的話，就是刪掉吧。",
+          "date": "2026-12-25"
+        }
+      ],
+      "sources": [
+        "docs/adr/0121-legacy-backoffice-pages-are-deleted-not-migrated-rules-apis-login-and-the-signature-field-editor-stay.md",
+        "#1142",
+        "#1520"
+      ],
+      "status": "做了一部分",
+      "gap": "多數後台頁仍經元件載入 antd 或 ReUI 時期元件。",
+      "tickets": [
+        1142,
+        1630
+      ]
+    },
+    {
+      "id": "S37",
+      "group": "畫面",
+      "content": "後台以自己的設計系統為準，不再要求像 Linear",
+      "kind": "沒查到原話",
+      "quotes": [],
+      "date": "2026-12-27",
+      "sources": [
+        "PRODUCT.md"
+      ],
+      "status": "做了一部分",
+      "gap": "部分文件仍把 Linear 寫成目標，由文件校正處理。",
+      "tickets": [
+        1723
+      ],
+      "note": "PRODUCT.md 寫明是整理後的文字，不是原話。"
+    },
+    {
+      "id": "S38",
+      "group": "畫面",
+      "content": "功能不要超過後端有做的",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "然後要注意功能不要超過後端有實作的內容",
+          "date": "2026-12-24"
+        }
+      ],
+      "sources": [
+        "#1534",
+        "#845 comment 8048641947"
+      ],
+      "status": "做了一部分",
+      "gap": "原型畫了後端還沒有的功能並標「還沒做」（見 I04）；正式畫面沒有超出。",
+      "tickets": [
+        1709
+      ]
+    },
+    {
+      "id": "S39",
+      "group": "前台",
+      "content": "前台像 591，風格參考 Airbnb",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "前台就是 591，但風格我不希望完全都是 AI 的樣子，可以參考 airbnb",
+          "date": "2026-12-03"
+        }
+      ],
+      "sources": [
+        "docs/adr/0102-front-site-is-a-591-like-rental-search-site-styled-after-airbnb.md"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": [],
+      "note": "只讀程式判斷。"
+    },
+    {
+      "id": "S40",
+      "group": "前台",
+      "content": "看屋時間雙方自己談，平台只記錄",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "B",
+          "date": "2026-12-18"
+        }
+      ],
+      "sources": [
+        "#561",
+        "#869"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": [],
+      "note": "原話「B」是在兩個方案中選 B。"
+    },
+    {
+      "id": "S41",
+      "group": "前台",
+      "content": "寄信與簡訊由平台負責；收不到時能複製連結",
+      "kind": "原話",
+      "quotes": [
+        {
+          "text": "流程中，系統可以寄信與補寄，若收不到，使用者也能複製連結，不要只有一種",
+          "date": "2026-12-03"
+        }
+      ],
+      "sources": [
+        "#505 comment 7370635397",
+        "#616",
+        "docs/adr/0096-consent-invitation-link-derived-by-hmac-not-stored-two-delivery-ways-platform-may-send.md"
+      ],
+      "status": "做了一部分",
+      "gap": "能複製連結；平台的信只寫紀錄、不會寄出（src/lib/mailer/index.ts）。",
+      "tickets": [
+        218
+      ],
+      "note": "原話針對共有人同意邀請。寄信服務要付費並對外寄信，動工前必須先問使用者（#218）。"
+    },
+    {
+      "id": "I01",
+      "group": "角色",
+      "content": "承租人的第四種連結「同意或不同意」",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-25",
+      "sources": [
+        "#1588",
+        "docs/adr/0100-tenant-is-a-party-not-a-user-login-free-links-repair-report-and-handling-are-two-nodes.md"
+      ],
+      "status": "已定還沒做",
+      "gap": "還沒做。",
+      "tickets": [
+        1588,
+        1628,
+        1629
+      ],
+      "note": "前三種是 ADR-0100 定的，第四種是主控加的。"
+    },
+    {
+      "id": "I02",
+      "group": "流動",
+      "content": "委託結束後租約照舊，隔天自動由屋主經手",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-25",
+      "sources": [
+        "#336 comment 8058404874",
+        "#1584"
+      ],
+      "status": "已定還沒做",
+      "gap": "PR 1718 是 Draft、還沒合併。",
+      "tickets": [
+        1584,
+        1594
+      ],
+      "note": "使用者沒有逐題回答。"
+    },
+    {
+      "id": "I03",
+      "group": "流動",
+      "content": "續約時舊約自動結束、不做點交、有欠租就不結束",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-25",
+      "sources": [
+        "#1553",
+        "PR 1715 comment 8139066100"
+      ],
+      "status": "已定還沒做",
+      "gap": "PR 1715 還沒合併。",
+      "tickets": [
+        1553,
+        1557,
+        1558
+      ],
+      "note": "2026-12-28 核准合併的提問寫過舊約自動結束與租金沒收齊先不動；「不做點交」沒有寫在那段說明。"
+    },
+    {
+      "id": "I04",
+      "group": "畫面",
+      "content": "原型可以畫後端還沒做的功能，只要標明",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-28",
+      "sources": [
+        "#1709",
+        "#1534 comment 8124779353"
+      ],
+      "status": "已做到",
+      "gap": "",
+      "tickets": [
+        1709
+      ],
+      "note": "原型已照此做法。會放寬 S38 的原話；#1709 寫使用者沒有反對，也沒有逐字確認。"
+    },
+    {
+      "id": "I05",
+      "group": "資產",
+      "content": "沒登記的單位寫「還沒登記／沒有人用」；整棟租給一個人簽一份",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-28",
+      "sources": [
+        "#1709 comment 8128144635"
+      ],
+      "status": "做了一部分",
+      "gap": "只在原型暫定；使用者沒有明確同意。",
+      "tickets": [
+        1709
+      ]
+    },
+    {
+      "id": "I06",
+      "group": "資產",
+      "content": "原型裡不動產登記的做法（多 7 格必填、有查封不能過戶等）",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-28",
+      "sources": [
+        "#1709 comment 8139650058"
+      ],
+      "status": "做了一部分",
+      "gap": "只在原型；使用者還沒確認。",
+      "tickets": [
+        1709
+      ]
+    },
+    {
+      "id": "I07",
+      "group": "資產",
+      "content": "登錄連「型態」也不問；委託申請的預設租金也拿掉",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-25",
+      "sources": [
+        "#1586",
+        "#1534 comment 8060772759"
+      ],
+      "status": "已定還沒做",
+      "gap": "登錄表單仍有型態與預設租金。",
+      "tickets": [
+        1586,
+        1614,
+        1618
+      ],
+      "note": "使用者原話只講登錄不該出現租金（S14）。"
+    },
+    {
+      "id": "I08",
+      "group": "流動",
+      "content": "五份規格裡主控定的細節（五份的清單合計 73 項）",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-25",
+      "sources": [
+        "#1584",
+        "#1585",
+        "#1586",
+        "#1587",
+        "#1588"
+      ],
+      "status": "做了一部分",
+      "gap": "部分後端已併入 dev，多數還沒做。",
+      "tickets": [
+        1584,
+        1585,
+        1586,
+        1587,
+        1588
+      ],
+      "note": "項數是各規格「主控定的事」條列數的粗算。"
+    },
+    {
+      "id": "I09",
+      "group": "資產",
+      "content": "成功定義表裡標「主控補充」的指標",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-24",
+      "sources": [
+        "PRODUCT.md"
+      ],
+      "status": "做了一部分",
+      "gap": "指標尚未全部達到，細項使用者沒有逐項看過。",
+      "tickets": [
+        845
+      ],
+      "note": "使用者回「可」的是結果句，指標細項沒有逐項看過。"
+    },
+    {
+      "id": "I10",
+      "group": "流動",
+      "content": "接下來的整串派工順序（先屋主後承租人以外的部分）",
+      "kind": "主控解讀",
+      "quotes": [],
+      "date": "2026-12-28",
+      "sources": [
+        "#1583"
+      ],
+      "status": "已定還沒做",
+      "gap": "整串順序已寫進 #1583 並標明是主控安排；還沒照順序做完。",
+      "tickets": [
+        1583
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+name: 已定事項對照表：查票
+
+# 每天查一次對照表裡的票有沒有被關掉、原話在出處還找不找得到（#1723）。
+# 只放排程與手動執行：GitHub 連線不穩不能擋住每一張 PR。表本身的格式在 script-tests 查。
+on:
+  schedule:
+    - cron: '43 20 * * *' # 台北時間每天 04:43
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  tickets:
+    name: decision-register-tickets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # 結束碼 1：表和票對不起來；2：有項目沒檢查到。兩種都讓這次執行失敗。
+      - name: 查票與原話出處
+        run: node scripts/ci/decision-register.mjs --tickets
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
