@@ -567,6 +567,11 @@
    "id": "S15",
    "group": "資產",
    "content": "地號、面積、車位記在不動產（物件）上",
+   "triggers": {
+    "paths": [
+     "src/lib/premises-mark/"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -738,6 +743,15 @@
    "id": "S20",
    "group": "流動",
    "content": "上一步沒完成不能往下；卡住要有副流程",
+   "triggers": {
+    "paths": [
+     "src/lib/contracts/send-content.ts",
+     "src/lib/contracts/send-check.ts",
+     "src/lib/cases/transitions.ts",
+     "src/lib/case-detail/next-step.ts",
+     "src/lib/case-abandon-view.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -801,6 +815,11 @@
    "id": "S22",
    "group": "流動",
    "content": "到期沒登記點交的房子，一律不能再簽給別人，補登記才能再簽",
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -872,6 +891,12 @@
    "id": "S23",
    "group": "流動",
    "content": "案件的步驟不要和狀態不一樣",
+   "triggers": {
+    "paths": [
+     "src/lib/case-model/progress.ts",
+     "src/lib/case-list/tables.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -897,6 +922,11 @@
    "id": "S24",
    "group": "流動",
    "content": "包租結束後業者的房客還住著時，擋到房客搬走",
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -929,6 +959,11 @@
    "id": "S25",
    "group": "流動",
    "content": "整棟已包租時不能再出租其中單間",
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -998,6 +1033,11 @@
    "id": "S27",
    "group": "流動",
    "content": "續約：舊約在新約起租日自動結束，押金直接轉進新約，多退少補",
+   "triggers": {
+    "paths": [
+     "src/lib/case-store/renewal.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -1319,6 +1359,11 @@
    "id": "S36",
    "group": "畫面",
    "content": "舊框架的後台頁整套刪掉，前端重做",
+   "triggers": {
+    "paths": [
+     "src/lib/ui-structure/route-registry.mjs"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -1352,6 +1397,17 @@
    "id": "S37",
    "group": "畫面",
    "content": "後台以自己的設計系統為準，不再要求像 Linear",
+   "triggers": {
+    "paths": [
+     "DESIGN.md",
+     "src/app/settings/design-system/"
+    ],
+    "words": [
+     [
+      "Linear"
+     ]
+    ]
+   },
    "kind": "轉述",
    "date": "2026-12-27",
    "sources": [
@@ -1851,6 +1907,11 @@
    "id": "S50",
    "group": "流動",
    "content": "續約起租日：到期前簽固定接在到期隔天；到期後補簽可以選",
+   "triggers": {
+    "paths": [
+     "src/lib/case-store/renewal.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -1940,6 +2001,11 @@
    "id": "S53",
    "group": "流動",
    "content": "代管的委託範圍不含修繕時，報修送給屋主",
+   "triggers": {
+    "paths": [
+     "src/lib/access/repair-handler.ts"
+    ]
+   },
    "kind": "原話",
    "quotes": [
     {
@@ -2111,6 +2177,11 @@
    "id": "I02",
    "group": "流動",
    "content": "委託結束後租約照舊，隔天自動由屋主經手",
+   "triggers": {
+    "paths": [
+     "src/lib/case-custody-record/"
+    ]
+   },
    "kind": "主控解讀",
    "date": "2026-12-25",
    "sources": [
@@ -2134,6 +2205,12 @@
    "id": "I03",
    "group": "流動",
    "content": "續約時舊約不做退租點交",
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts",
+     "src/lib/case-store/renewal.ts"
+    ]
+   },
    "kind": "主控解讀",
    "date": "2026-12-25",
    "sources": [
@@ -2311,6 +2388,11 @@
    "id": "I11",
    "group": "資產",
    "content": "「讓它可以從合約直接帶進去」判讀為合約從不動產帶入地號、面積與車位",
+   "triggers": {
+    "paths": [
+     "src/lib/premises-mark/"
+    ]
+   },
    "kind": "主控解讀",
    "date": "2026-12-25",
    "sources": [
@@ -2377,6 +2459,11 @@
    "id": "I13",
    "group": "流動",
    "content": "催告期限過後視為完成點交，得當成補登記點交；屋裡還有人住時照舊不能再簽給別人",
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   },
    "kind": "主控解讀",
    "date": "2026-12-28",
    "sources": [

@@ -40,7 +40,7 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 寫規格、拆票、交件之前，必須先對已定事項對照表 `docs/decisions/register.json`；怎麼讀、怎麼更新見 `docs/decisions/README.md`。
 
-每張 PR 必須在交件檔的 `decision_check` 寫出碰到哪幾條、怎麼守住，其餘分類寫查過之後為什麼沒碰到。沒寫，或編號不存在、已作廢、不是現在的版本，`script-tests` 會失敗。執行 `node scripts/ci/decision-citation.mjs --draft` 印出要填的樣子。發現改動和某一條衝突時，停下並在票上寫明，不得用引用帶過。
+每張 PR 必須在交件檔的 `decision_check` 寫出碰到哪幾條、怎麼守住；沒有碰到任何一條時，列出查過哪些分類，不必寫理由。編號不存在、已作廢、不是現在的版本，或漏掉程式認出來的條目，`script-tests` 會失敗。執行 `node scripts/ci/decision-citation.mjs --draft` 印出要填的樣子。發現改動和某一條衝突時，停下並在票上寫明，不得用引用帶過。
 
 ### 用到時才讀
 

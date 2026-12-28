@@ -20,8 +20,8 @@ const CURRENT = 'changes/current';
 const MIN_TEXT = 8; // 「有守住」這種看不出做法的不收
 const HISTORY = 50; // 往回看幾次交件檔的修改，找照抄的舊宣告
 
-/** 線索只看產品：程式、資料庫、決策紀錄、手冊與用詞表。測試與示範資料常寫反例，不看。 */
-const PRODUCT = /^(src\/|db\/|docs\/adr\/|docs\/manual\/|GLOSSARY\.md$|PRODUCT\.md$)/;
+/** 線索只看產品：程式、資料庫、決策紀錄、手冊、用詞表與設計系統。測試與示範資料常寫反例，不看。 */
+const PRODUCT = /^(src\/|db\/|docs\/adr\/|docs\/manual\/|GLOSSARY\.md$|PRODUCT\.md$|DESIGN\.md$)/;
 const TESTS = /\.(test|spec|e2e|walk|shot|fixture)\.[a-z]+$|(^|[-/])(suite|kit|fixtures?|test-[a-z-]+)\.ts$|\/(mock-data|fixtures)\//;
 const isProduct = (file) => PRODUCT.test(file) && !TESTS.test(file);
 const COMMENT = /^\s*(\/\/|\/?\*|\{\/\*|--)/; // 程式註解
