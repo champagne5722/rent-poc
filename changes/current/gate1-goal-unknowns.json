@@ -74,7 +74,7 @@
     }
   ],
   "premortem_unknowns": {
-    "author_model": "claude-fable-5-2",
+    "author_model": "Anthropic Claude",
     "reviewer_model": "",
     "four_roles": {
       "frontline_opponent": "做原型或實作的人讀到「法律規定」四個字就照做，不會再查。來源標錯時，系統政策會被寫成法律印在畫面上（例如公同共有要全體同意、公會不得拒絕協調）。處置：決策紀錄每一條分層標來源，並寫明畫面不得把主控定寫成法律規定。",
