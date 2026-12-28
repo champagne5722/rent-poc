@@ -1,26 +1,46 @@
 {
-  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
+  "change_id": "RENT-1720-DEAD-ENDS-HALF-WRITES",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-006",
-      "trigger_condition": "期間終點只看日期，房子沒歸還時同一個單位能再簽出去。#1705 修了同一種租約，租賃與包租之間、包租與包租之間還有同一種漏洞（#1710）",
-      "root_cause": "#1605 的驗收條件只寫「終點之後能再送簽」，沒有把 #1585「承租人不搬」套用到每一種會佔用房子的案件；#1705 查明後依範圍另開票",
+      "id": "PE-RENT-020",
+      "trigger_condition": "交易的 callback 回傳 4xx 的回應，或回傳 { ok: false } 這類結果由呼叫端在交易外轉成 4xx，交易照樣提交：送簽失敗時已簽完的附件二被換掉、被擋下的送簽改掉草稿的簽署方式、領取連結失敗多一個空的屋主組織、登錄證書被擋下留下沒有檔案的證書（#1720，稽核 dev 05cd30b）",
+      "root_cause": "withTx 的規則只寫「丟例外才回滾」，route 的慣用寫法卻是回傳錯誤回應；一個請求開好幾個交易時，寫入的先後沒有規則，也沒有任何檢查看整個請求的結果",
+      "category": "P3",
+      "occurrence_count": 4,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/half-write-test-kit.ts"
+    },
+    {
+      "id": "PE-RENT-021",
+      "trigger_condition": "退租點交在案件生效中被確認，之後再發起退租，案件永遠卡在退租中；紙本的附件二被單獨撤回，契約書簽完後案件停在簽署中（#1720）",
+      "root_cause": "推進案件的判斷只在子流程完成的那一刻評估一次，前提由呼叫端用旗標傳入；案件狀態機與子流程狀態機各自有測試，兩邊相乘的組合沒有人檢查",
       "category": "P3",
       "occurrence_count": 2,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
+      "new_check_or_test_ref": "src/app/api/cases/case-exits.guard.route.test.ts"
     },
     {
-      "id": "PE-RENT-012",
-      "trigger_condition": "雲端容器跑 npm run verify 時用 VITEST_MAX_WORKERS=3 加速，記憶體超過排程上限被收掉，整套沒有結果",
-      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上",
+      "id": "PE-RENT-022",
+      "trigger_condition": "實作端用 git add -A 提交時，把查明用的子代理還在寫的測試檔一起帶進兩個 commit，其中一版含除錯用的寫檔程式（沒有個資，後面的 commit 已換成定稿）",
+      "root_cause": "同一個工作目錄同時有兩條線在寫檔，提交時沒有先看 git status 逐一確認要提交的檔",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-023",
+      "trigger_condition": "新加的自動檢查在交易處於失敗狀態（savepoint 裡的語句出錯）時多查了一次統計，讓原本能回 409 的並行發布變成丟錯。本機抽跑沒有跑到，第一輪完整 CI 才發現",
+      "root_cause": "只想到「收回到 savepoint 之前讀數字」，沒有想到那一刻交易不接受任何查詢；自己的測試只有正常的收回",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/half-write-test-kit.test.ts"
     }
   ]
 }
