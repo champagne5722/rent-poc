@@ -6,6 +6,9 @@ import type { CaseDetailMember } from '@/lib/case-detail/view';
 import CaseMembers from './CaseMembers';
 import MemberNameDialog, { MEMBER_NAME_TEXT, MemberNameField, memberLabel } from './MemberNameDialog';
 import { CORRECT_EMAIL_TEXT, CorrectEmailConfirm, CorrectEmailField } from './CorrectEmailDialog';
+import CertificateSendPanel from '@/components/inspection/CertificateSendPanel';
+import { HolderMissingNames } from '@/components/PaymentAccountList';
+import { caseMembersHref, FILL_MEMBER_NAME_LABEL } from '@/lib/inspection-certificates/send';
 
 // 案件成員區的「更正 Email」（#1051）：承租人與共同承租人各有入口；沒有權限、已結束的成員、非承租人沒有。
 // 送出前再次確認，寫出舊的與新的 Email；轉租案件已送簽時，寫明先前的轉租同意確認書連結會立刻失效。
@@ -174,5 +177,39 @@ describe('新的 email 欄位', () => {
     expect(bad).toMatch(/aria-describedby="correct-email-error"/);
     expect(bad).toMatch(/role="alert"[^>]*>新的 email 與目前相同/);
     expect(field()).not.toContain('aria-invalid');
+  });
+});
+
+describe('姓名會出現在哪裡、缺姓名時從哪裡走過來（#1783）', () => {
+  it('填寫姓名的對話框寫明：會印在點交證明上，簽的人都看得到', () => {
+    expect(MEMBER_NAME_TEXT.description).toContain('會印在點交證明上，簽的人都看得到');
+    const html = renderToStaticMarkup(createElement(MemberNameField, { value: '', error: null, onChange: () => undefined }));
+    expect(html).toContain('姓名');
+  });
+
+  it('案件成員區有固定的錨點：送簽被擋與持有人選單的「到案件成員填寫姓名」連到這裡', () => {
+    expect(render({ canCorrectEmail: true })).toMatch(/<section id="case-members"/);
+    expect(caseMembersHref('C1')).toBe('/cases/C1#case-members');
+  });
+
+  it('送簽被擋的原因帶著處理的地方時，畫面顯示成連結', () => {
+    const html = renderToStaticMarkup(
+      createElement(CertificateSendPanel, {
+        contractType: 'sublease',
+        options: { status: 'loading' },
+        assignments: [],
+        onAssignmentsChange: () => undefined,
+        onRecheck: () => undefined,
+        check: { status: 'blocked', reasons: [{ code: 'lessee_name_missing', message: '有承租人或共同承租人還沒有填姓名', action: { label: FILL_MEMBER_NAME_LABEL, href: caseMembersHref('C1') } }] },
+      }),
+    );
+    expect(html).toMatch(/<a[^>]*href="\/cases\/C1#case-members"[^>]*>到案件成員填寫姓名<\/a>/);
+  });
+
+  it('收款帳戶持有人的選單：有人因為沒有姓名而不在選單時，列出要去補填的案件與連結', () => {
+    const html = renderToStaticMarkup(createElement(HolderMissingNames, { cases: [{ caseId: 'C1', title: '信義路三段 3 樓', count: 2, href: caseMembersHref('C1') }] }));
+    expect(text(html)).toContain('還沒填姓名的承租人與共同承租人不在選單內');
+    expect(html).toMatch(/<a[^>]*href="\/cases\/C1#case-members"[^>]*>信義路三段 3 樓（2 位）<\/a>/);
+    expect(renderToStaticMarkup(createElement(HolderMissingNames, { cases: [] }))).toBe('');
   });
 });

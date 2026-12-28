@@ -141,27 +141,30 @@
 | 案件的標的 | `org.case_targets` | `case_id`、`org_id`、`asset_type`、`asset_id`、`rental_unit_id`（資產是物件時必填） | 已實作 |
 | 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 已實作 |
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
-| 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period`、`display_name`（加他進案件的組織填的姓名，0611） | 第一步後沿用 |
+| 當事人 | `org.case_members`；主辦組織替他填的姓名在 `org.case_member_names`（0611） | `relation`、`party_id`、`valid_period`；姓名表是 `id`（成員列的編號）、`display_name` | 第一步後沿用 |
 | 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
-案件裡的人的姓名存在成員列，不存在當事人表（0611）。
+案件裡的人的姓名不存在當事人表，也不存在成員列（0611）。
 
-- `org.case_members.display_name`：主辦組織替這位成員填的姓名，只給主辦組織看。
+- `org.case_member_names`：主辦組織替一列成員填的姓名，主鍵是成員列的編號。只有主辦組織自己開的交易讀得到、寫得進：讀取政策要求 `app.org_id` 與 `app.home_org_id` 都是這個組織。`app.home_org_id` 只在開交易時設定（`withTx` 的 org 與 operator 脈絡）；中途把 `app.org_id` 切到案件所在組織的交易（`withCaseMemberTx`、`withCaseHandlerTx`、資料庫的定義者函式）不會跟著換，所以讀不到。這張表沒有給案件成員或同案別的組織讀的政策。案件換手之後，前一手也讀不到。
+- 成員列（`org.case_members`）沒有姓名欄：同案的出租人、委託人、受託人與本人讀得到成員列。
 - `control.parties.display_name`：帳號名稱，一律是 email 的 @ 前段。應用程式的連線新增當事人時由觸發器決定，改不了；代辦帳號的名稱由代辦確認的定義者函式寫入。
-- 一列成員顯示什麼姓名，只由 `org.case_member_name(成員)` 決定：
+- 一列成員顯示什麼姓名，只由 `org.case_member_name(成員)` 決定。函式以呼叫者的身分執行，不收「讀的人是誰」的參數：
 
   | 誰在看 | 看到什麼 |
   | --- | --- |
-  | 主辦組織 | 成員列上填的姓名。承租人沒有填時，取同一件案件合約的乙方姓名；email 更正過的，沿 `member_replaced` 事件找回更正之前的那一位再比對合約。承租人與共同承租人都找不到時是空字串，畫面顯示「未填姓名」。其他人是帳號名稱 |
-  | 別的組織、承租人端 | 只有自己是合約當事人、而且已經完成的那份合約上寫的姓名。沒有這種合約時，自己那一列顯示自己的帳號名稱，其他人顯示「沒有權限看姓名」 |
+  | 主辦組織自己的交易 | 自己替這一列填的姓名。沒有填時，取同一件案件自己的合約上那一方的姓名（出租人看甲方、承租人看乙方、委託人看委託人；業者那一方是公司名稱，不取）；email 更正過的，沿 `member_replaced` 事件找回更正之前的那一位再比對合約。都沒有時：承租人與共同承租人是空字串，畫面顯示「未填姓名」；自己組織的人與其他關係是帳號名稱 |
+  | 別的組織、承租人端、接手的組織 | 自己那一列是自己的帳號名稱。看別人，只有自己簽過、已經完成的那份合約上寫的姓名；其他情況顯示「沒有權限看姓名」，不留空白，也不整個不列 |
 
-- 承租人端的請求在案件所在組織的交易裡執行（`withCaseMemberTx`），用交易範圍的設定 `app.member_view` 標明「看的人是案件成員，不是主辦組織」。
+- 「自己簽過的合約」依契約類型實際的兩方判斷（`org.contract_party_sides`）：租賃、包租、轉租是甲方與乙方，委託管理與委託租賃是委託人與受託人；業者那一方的 Email 欄位是代表公司簽署的人。合約上留著的其他欄位不算。對照表和 `src/lib/contract-types` 的定義由 `src/lib/case-store/contract-party-sides.test.ts` 逐類型比對。
+- 簽署文件是簽的人共同的文件，上面的姓名簽的人都看得到。點交證明上承租人與共同承租人的姓名由 `org.case_member_document_name` 決定：有已經完成的合約，用合約上的姓名；沒有的（例如共同承租人），用主辦組織填的，填的對話框寫明「會印在點交證明上，簽的人都看得到」。都沒有時送簽前檢查擋下，原因附上到案件成員補填的連結。
+- 點交證明送簽當下的簽署人要和讀取時一致：送簽的兩個交易各核對一次（`verifyCertificateSend`），讀完之後有人改了姓名、更正了 Email 或加了共同承租人，就不送，請使用者重新確認。送簽處理中（簽署服務建立任務的期間），資料庫擋下承租人、共同承租人與姓名的改動（錯誤代碼 CS004）。
 - 知道是哪一列成員時用 `CASE_MEMBER_NAME_SQL`；只知道案件與當事人時用 `CASE_PARTY_NAME_SQL`（`org.case_party_name`，可以指定關係與當時的時間）。同一個人在同一件案件有兩種關係或兩段期間時，各用自己那一段的姓名，不取最新一筆。不分案件的地方（收款帳戶持有人的選單）用 `org.org_party_name`，逐列問 `org.case_member_name`。
-- 例外一種：入帳的登錄者。出租人讀到的入帳要和主辦組織相同（#1591），所以出租人看得到登錄者，但只給帳號名稱，不給主辦組織替他填的姓名（`RECORDER_NAME_SQL`）。
-- 成員列的版本紀錄（`org.case_record_versions`）含當時填的姓名。只有案件所在組織的讀取政策，網站的連線沒有任何權限，只由前一手紀錄的定義者函式讀。
-- 程式不得直接讀當事人表的名稱或成員列的 `display_name` 來顯示案件裡的人，`src/lib/case-store/party-name.guard.test.ts` 會檢查。
+- 入帳的登錄者一律顯示帳號名稱（`RECORDER_NAME_SQL`）：登錄者是有帳號的人，出租人讀到的入帳要和主辦組織逐筆相同（#1591）。
+- 姓名表不留版本紀錄，前一手的紀錄不含主辦組織填的姓名。
+- 程式不得直接讀當事人表的名稱來顯示案件裡的人；碰姓名表的程式集中在 `src/lib/case-store/repository.ts`。`src/lib/case-store/party-name.guard.test.ts` 會檢查。
 - 上線前查不出是誰填的名稱留在 `control.party_unverified_names`，網站的連線讀不到，沒有程式讀它。還原與刪除的規定見 `docs/deployment.md` 的「案件成員的姓名」。
 - 對外的回應用成員列的編號（`org.case_members.id`，只在這件案件有意義），不用跨組織共用的當事人編號。目前只有成員新增與更正做到，讀取端由 #1818 處理。
 
