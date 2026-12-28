@@ -24,7 +24,7 @@
   "p2_direction": {
     "restated_problem": "讓程式分出來源核對得到與核對不到的條目，核對不到的不能當依據。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "目標、底線、做法、驗收與不做範圍照本次派工訊息（工作單 E）；沒有另外向使用者逐項確認。",
+    "conversation_alignment_basis": "目標、底線、做法、驗收與不做範圍照本次派工訊息（工作單 E）；沒有另外向使用者逐項確認。併入 dev 的 3ac92c2（#1811）後重看過：GLOSSARY.md 只改「估值」一條，對照表改 S34、加 I44 與 I45，這張的目標與方向不變。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
