@@ -76,6 +76,8 @@ export type ConfirmReceiptFailure =
   | { code: 'value_date_before_lease'; earliest: string; basis: 'signed_on' | 'term_start' }
   /** 案件沒有簽約日的紀錄，無法判斷入帳日（#1721）。要先補簽約日。 */
   | { code: 'signing_date_missing' }
+  /** 入帳日早於簽約日，而案件沒有租約開始日的紀錄（#1793）：可能是先起租、後簽約的舊約，分不清。要先補租約開始日。 */
+  | { code: 'term_start_missing'; signedOn: string }
   /** 押金餘額加上這一筆會超過約定金額（#1721）。acceptable 是還能登錄的金額。 */
   | { code: 'deposit_exceeds_expected'; expectedAmount: number; balance: number; acceptable: number }
   /** 鏡像帳的檢查沒通過（純函式層）。通常代表程式有誤，錯誤清單原樣帶出。 */

@@ -32,6 +32,7 @@ import { newUlid } from '@/lib/pg/ulid';
 //   400 `value_date_in_future`：入帳日晚於今天。帶 latest。
 //   400 `value_date_before_lease`：入帳日早於簽約日或租約開始日。帶 earliest、basis。
 //   409 `signing_date_missing`：案件沒有簽約日的紀錄，要先補。
+//   409 `term_start_missing`：入帳日早於簽約日，案件又沒有租約開始日的紀錄，要先補。帶 signedOn。
 //   422 `deposit_exceeds_expected`：押金餘額加上這一筆超過約定金額。帶 expectedAmount、balance、acceptable。
 
 const noticeBody = (failure: Extract<ConfirmReceiptFailure, { notice: HolderRuleNotice }>) => ({
@@ -66,14 +67,19 @@ function failureResponse(failure: ConfirmReceiptFailure): Response {
     case 'value_date_before_lease':
       return refusal(400, `入帳日不得早於${failure.basis === 'signed_on' ? '簽約日' : '租約開始日'} ${failure.earliest}`, failure);
     case 'signing_date_missing':
-      // 現在沒有補簽約日的畫面：線上與紙本簽署完成時都會留下簽約日，補登租約的入口（#1752）還沒做
-      return refusal(409, '這件案件沒有簽約日的紀錄，無法判斷入帳日對不對，還不能登錄入帳。請先補上簽約日：聯絡平台協助處理', failure);
+      // 現在沒有補簽約日與租約開始日的畫面：正式流程簽完時兩個都會留下，補登租約的入口（#1752）還沒做。所以只能請平台補
+      return refusal(409, '這件案件沒有簽約日的紀錄，無法判斷入帳日對不對，還不能登錄入帳。請備妥雙方簽好的合約，聯絡平台補上簽約日，補好後再送一次', failure);
+    case 'term_start_missing':
+      return refusal(
+        409,
+        `這件案件沒有租約開始日的紀錄，無法判斷早於簽約日 ${failure.signedOn} 的款項是不是租期內收的，還不能登錄。請備妥雙方簽好的合約，聯絡平台補上租約開始日，補好後再送一次`,
+        failure,
+      );
     case 'deposit_exceeds_expected':
       return refusal(
         422,
-        failure.expectedAmount === 0
-          ? '合約沒有約定押金，不能登錄押金入帳。租金請把用途改成租金'
-          : `押金超過約定金額：約定 ${yuan(failure.expectedAmount)}，目前押金餘額 ${yuan(failure.balance)}，最多還能登錄 ${yuan(failure.acceptable)}`,
+        `押金超過約定金額：約定 ${yuan(failure.expectedAmount)}，目前押金餘額 ${yuan(failure.balance)}，最多還能登錄 ${yuan(failure.acceptable)}` +
+          (failure.expectedAmount === 0 ? '。合約沒有約定押金；這筆如果是租金，請把用途改成租金' : ''),
         failure,
       );
     case 'ledger_rejected':
