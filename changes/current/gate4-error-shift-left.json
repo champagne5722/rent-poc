@@ -1,16 +1,36 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
+  "change_id": "RENT-1721-LEDGER-GUARDS",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-013",
-      "trigger_condition": "不看案件狀態的操作把「案件狀態不允許」當成通過，排在後面的權限條件沒有檢查。#1676 修了委託有沒有效，委託範圍與業者資格還有同一種漏洞（#1693）",
-      "root_cause": "#1676 的驗收條件要求委託有效時結果不變，所以範圍與資格另開票；當時的測試把漏洞固定成預期值",
+      "id": "PE-RENT-014",
+      "trigger_condition": "帳務的規則只在應用程式的一條路徑上檢查，資料庫沒有對應的規則：入帳鎖押金台帳、結算鎖案件，兩邊鎖不同的列；入帳確認在鎖內不看案件狀態；配置能指向已取消的期別（稽核 dev 05cd30b，#1721）",
+      "root_cause": "MIL-125 寫入帳確認時，案件狀態交給 route 的權限檢查，而權限檢查在鎖之前；各張票各自選鎖，沒有一份「寫案件的帳要鎖哪一列」的規則，也沒有並行的測試把兩個入口放在一起跑",
       "category": "P3",
-      "occurrence_count": 2,
+      "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/access/decide-access.test.ts"
+      "new_check_or_test_ref": "db/migrations/0620_ledger_guards.sql；src/lib/pg/ledger-guards-schema.test.ts；src/lib/pg/ledger-guards.pg.test.ts；src/lib/ledger/receipt-settlement-race.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-015",
+      "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳，多繳的錢留在租金收入（#1721）",
+      "root_cause": "R14 的驗收條件只寫期別的狀態，測試都在「沒有入帳」的案件上取消，沒有一個測試把入帳與取消放在同一件案件；也沒有檢查「同一組事實不論先後結果相同」",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-ledger/terminate-order.property.test.ts；src/lib/case-ledger/terminate-release.test.ts"
+    },
+    {
+      "id": "PE-RENT-016",
+      "trigger_condition": "入帳確認的輸入只檢查格式，不檢查業務上的範圍：押金沒有比對約定金額，入帳日只檢查是存在的日期，取消應收期別的終止日沒有比對案件記下的終止日（#1721）",
+      "root_cause": "約定金額、租期與終止日都已經存在資料庫，寫入的函式沒有拿來比對；測試只用合理的值，沒有邊界值",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/ledger/confirm-receipt-limits.pglite.test.ts；src/app/api/cases/case-receipts-guards.route.test.ts；src/lib/demo-seed/mock-data/seed.ledger-guards.test.ts"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
-  "title": "後端：委託範圍不含點交或業者資格失效時，案件在什麼狀態都不能撤回點交證明（#1693）",
+  "change_id": "RENT-1721-LEDGER-GUARDS",
+  "title": "後端：帳務四項錯誤與資料庫約束：預繳後提前終止、結案後入帳、押金超收、入帳日範圍（#1721）",
   "mode": "major",
-  "handoff_issue": 1693
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1721"
 }

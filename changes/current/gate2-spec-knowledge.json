@@ -1,48 +1,59 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
-  "spec_summary": "代管租賃案件的主辦組織做代操作時，先查委託範圍與業者資格（ADR-0023 決議 7），再看案件狀態。條件不符時，不論案件在什麼狀態都拒絕。檢查順序變成：終態唯讀、委託有效、代操作條件、案件狀態。",
+  "change_id": "RENT-1721-LEDGER-GUARDS",
+  "spec_summary": "（1）取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金：配置標成失效，寫一筆 rent_released_to_prepaid 分錄（借租金收入，貸預收租金）。（2）入帳確認先鎖案件列，和結案、取消應收期別同一把鎖，在鎖內重讀案件狀態。（3）押金餘額加上這一筆不得超過約定金額。（4）入帳日不得晚於今天（台北），不得早於租期開始日前 366 天。（5）取消應收期別的終止日必須和案件記下的終止日相同。（6）資料庫的觸發器：已結束的案件不得新增分錄（同一個交易內結束並寫分錄不擋）、有效的配置不得指向已取消的期別、每一期的有效配置合計不得超過應收金額、入帳日不得晚於今天。（7）一個只讀的函式數出既有資料不符的筆數，部署時印出。",
   "out_of_scope": [
-    "範圍與資格都符合時，各操作的結果、錯誤代碼與訊息",
-    "例外清單（結案、結束案件、放棄案件、撤回送簽）",
-    "不是代操作的動作（合約、紙本簽署、記錄系統外完成）",
-    "畫面、資料庫、ADR 與操作手冊",
-    "業者失去範圍或資格之後，簽署中的點交證明由誰處理（維持現狀，主控暫定，沒有問過使用者）"
+    "畫面",
+    "既有資料的補正",
+    "預收租金的退還、押金的更正與沖銷的寫入流程",
+    "結案時預收租金有餘額要不要填未結原因",
+    "案件狀態機與動作表",
+    "資料庫層級的押金上限"
   ],
   "system_impact_table": [
     {
-      "module": "src/lib/access/decide-access.ts",
-      "status": "modify",
-      "conflict_notes": "只調換代操作條件與案件狀態的先後。"
+      "module": "db/migrations/0620_ledger_guards.sql、0621_ledger_guard_violations.sql",
+      "status": "new",
+      "conflict_notes": "只加觸發器與一個只讀函式，不改表的結構與既有的列。org.cases 多一個 AFTER 觸發器，只在狀態進入終態時設交易內的設定。"
     },
     {
-      "module": "點交證明的簽署進度、簽署連結、模擬簽署、撤回與作廢 API",
-      "status": "modify",
-      "conflict_notes": "程式不改，經同一個判斷得到新的結果：結算中而範圍或資格不符時，由放行改成 404。"
+      "module": "src/lib/ledger/period-release.ts、receipt-guards.ts",
+      "status": "new",
+      "conflict_notes": "新的分錄事件用 extendLedgerRegistry 登錄，不改核心函式。"
     },
     {
-      "module": "src/lib/authorize/authorize.ts、src/lib/access/README.md、src/lib/inspection-certificates/",
+      "module": "src/lib/ledger/confirm-receipt.ts",
       "status": "modify",
-      "conflict_notes": "只更正寫著舊檢查順序的說明。"
+      "conflict_notes": "只多兩段呼叫。和 PR #1718 有文字衝突：#1718 把函式開頭搬到新函式之後，解衝突時在它的 confirmReceipt 同樣兩個位置放回這兩段。"
     },
     {
-      "module": "src/lib/access/decide-access.test.ts",
+      "module": "src/lib/case-ledger/open.ts、terminate.ts",
       "status": "modify",
-      "conflict_notes": "原本「委託有效時仍回 state_not_allowed，範圍與業者資格不影響」固定了這個漏洞，拆成符合、不符與不是代操作三組。"
+      "conflict_notes": "cancelPeriodsAfterTermination 的回傳值由期別鍵的陣列改成物件。terminate.ts 的改動避開 PR #1716、#1715 動到的行，試併沒有衝突。"
     },
     {
-      "module": "src/app/api/cases/case-inspection-certificates-managed.route.test.ts",
+      "module": "src/app/api/cases/[id]/receipts、[id]/ledger/cancel-periods",
       "status": "modify",
-      "conflict_notes": "新增路由測試，既有的測試不改。"
+      "conflict_notes": "新增拒絕的回應：wrong_state、value_date_out_of_range、deposit_exceeds_expected、no_termination_date、termination_date_mismatch。成功的回應多一個 releasedToPrepaid。"
     },
     {
-      "module": "合約、紙本簽署、不動產說明書、記錄系統外完成、結案、結束案件、放棄案件",
+      "module": "src/lib/case-settlement/record.ts",
       "status": "unaffected",
-      "conflict_notes": "都不是代操作，窮舉比對沒有差異。"
+      "conflict_notes": "結算原本就鎖案件列，沒有改。"
+    },
+    {
+      "module": "PR #1715 的續約結束與押金移轉",
+      "status": "unaffected",
+      "conflict_notes": "在暫存的合併結果上實測：移轉與結案不被擋。它的測試有 3 項的資料準備是把押金登錄在已結案或還沒簽完的案件，合併後要改成先登錄再改狀態。"
+    },
+    {
+      "module": "示範種子",
+      "status": "unaffected",
+      "conflict_notes": "入帳沒有被擋下，資料五類不符都是 0 筆。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
-      "conflict_notes": "只引用，不修改。"
+      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md：入帳確認、應收期別、押金台帳、預收租金。"
     }
   ],
   "knowledge_citations": [
@@ -68,5 +79,5 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程：讓已定案的 ADR-0023 決議 7 在每個案件狀態都生效。"
+  "skip_reason": "沒有新增模組或流程：修正既有帳務規則（ADR-0015、ADR-0050）沒有被守住的地方，做法沿用鏡像帳既有的事件登錄表與觸發器寫法。"
 }
