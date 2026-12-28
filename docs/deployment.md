@@ -272,6 +272,8 @@ Cloud Run 的環境變數：
 
 登入（MIL-103）與 Basic Auth 並存：先過 Basic Auth，再用 email 驗證碼登入。`/demo/otp` 只在 `log` adapter 下存在。信件清單存在各實例自己的記憶體，所以多於一個實例時，驗證碼可能出現在另一個實例的 `/demo/otp`。demo 流量低，通常只有一個實例。找不到驗證碼時重新整理幾次，或重寄。這是已知限制，真實寄信服務選定後消失。
 
+登入驗證碼的累計上限（0613）分同一個 Email 與同一個來源。來源取請求的 `X-Forwarded-For` 最後一段（`src/lib/auth/client-source.ts`），只存雜湊。依據是服務直接跑在 Cloud Run 對外，最後一段由 Google 的前端寫入。服務前面加上負載平衡或 CDN 時，最後一段會變成那一層的位址，所有人會被算成同一個來源，必須同時改這個檔。這個標頭還沒有在示範站實測過。上限的數字在 `src/lib/auth/config.ts`。
+
 GitHub repo variables：
 
 | 名稱 | 內容 |

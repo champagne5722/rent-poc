@@ -141,7 +141,7 @@
 | 案件的標的 | `org.case_targets` | `case_id`、`org_id`、`asset_type`、`asset_id`、`rental_unit_id`（資產是物件時必填） | 已實作 |
 | 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 已實作 |
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
-| 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
+| 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period`、`display_name`（加他進案件的組織填的姓名，0611） | 第一步後沿用 |
 | 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
@@ -207,6 +207,10 @@
 | 屋主，對業者的刊登 | 業者憑包租或委託租賃案件刊登在自己租賃單位上的刊登（刊登中與已下架，草稿不算）的公開欄位，唯讀 | 案件、申請與業者組織的編號；標的位置座標；照片檔案；指定的經紀人 |
 | 前提案件屬於別家業者時 | 只有「前提已生效」與否 | 前提案件的內容與業者的資料 |
 | 居間的經紀業者 | 這一件租賃案件的簽章任務 | 租賃案件的其他內容 |
+
+案件成員讀自己的案件有兩種依據（0610）。一種是本人就是當事人：承租人、共同承租人、委託人、屋主，以及代管租賃與包租案件的出租人；成員列在有效期間內就算數。另一種是因為在職才被記上：自管租賃與轉租的出租人、受託人、包租案件的承租人、有席位的簽章人員（執業人員、經紀人）；當事人必須仍是對應組織的成員，成員列才算數，判斷在讀取當下，寫在 `org.case_member_live`。對應的組織：有席位的看席位的執業主體所屬的組織，其餘看成員列所在的組織。所有憑成員列的讀取政策都經 `org.case_relations_of_current_party`，新增查成員資格的函式或政策時必須經同一個判斷，`src/lib/pg/case-member-staff-gate.guard.test.ts` 會檢查。
+
+案件裡的人的姓名存在成員列，不存在當事人表（0611）。讀姓名一律經 `org.case_party_name(案件, 當事人)`：先取這件案件成員列上的姓名，沒有時當事人有帳號才取帳號名稱，都沒有回空字串。不分案件的地方（收款帳戶的戶名候選）用 `org.org_party_name`，只看目前組織的成員列。程式不得直接讀當事人表的名稱來顯示案件裡的人，`src/lib/case-store/party-name.guard.test.ts` 會檢查。
 
 跨組織的讀取只經定義者函式。函式在資料庫裡算出結果，不把別的組織的列交給呼叫的組織。屋主讀轉租通知的四項用 `org.owner_sublease_notice`（#1025）。屋主讀業者在自己租賃單位上的刊登用 `registry.owner_visible_listings`（#1024，0331）：誰能看這筆刊登只有 `registry.listing_viewer_is_owner` 一個判斷，列表與詳情都經過它。是不是屋主：刊登憑據的案件來自屋主組織送出的申請，或看的人是案件的 lessor、mandator、owner 成員；兩條路徑都不看案件是否已結束，唯一的門檻是看的組織現在仍在該租賃單位上有物件，所以委託或包租結束後仍讀得到已下架的刊登。其他一律讀不到。
 
