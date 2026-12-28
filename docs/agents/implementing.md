@@ -74,6 +74,17 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 
 重命令有五種：vitest、eslint、tsc、`next dev`、`next build`。直接執行它們會被專案的 PreToolUse hook 擋下（`.claude/settings.json`，判斷邏輯在 `scripts/hooks/guard-heavy.mjs`）。被擋時，訊息會寫出正確的命令。
 
+雲端工作階段裡，走 `PermissionRequest` 事件的允許詢問（包含改 `.claude/` 的設定檔）由 `scripts/hooks/no-human-prompt.mjs` 自動拒絕並說明怎麼繼續。它只拒絕、不放行；本機與 `AskUserQuestion`、`ExitPlanMode` 不受影響。有人正在看那個雲端對話時也一樣拒絕，需要人允許的事改在本機做。
+
+它管不到、仍會停下來問人的情況（依[官方設定文件](https://code.claude.com/docs/en/settings)與 [hook 文件](https://code.claude.com/docs/en/hooks)）：
+
+- 工作階段有第二個 repo（開始時就有或中途加入），或是專案的雲端討論串：repo 的 hook 不會讀。
+- 沙盒指令的網路許可：不走這個事件。
+- 找不到 node 或腳本、腳本出錯、逾時：沒有輸出，回到原本的允許流程，不會放行。
+- 有其他程式代替使用者回答允許時（例如 Agent SDK 的宿主）：兩邊誰先回答就算誰的。
+
+是不是雲端、專案在哪裡，都看 Claude Code 給的環境變數（名稱在腳本裡）。本機若自己設成雲端，也會被拒絕。
+
 | 要做的事 | 命令 | 成本 |
 |---|---|---|
 | 完整測試 | `npm test` | 4 GB |
