@@ -162,7 +162,7 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 - 同一個交易把這些配置標成失效，之後這筆錢和入帳時超額的預收沒有差別，預收租金餘額就是多收的金額。
 - 為什麼需要：入帳時租金配到期別、貸記租金收入；期別後來因提前終止而取消，那筆錢不再是租金。不轉回去，「先入帳再取消」與「先取消再入帳」會得到兩種帳，該退的金額也看不到。`terminate-order.property.test.ts` 用隨機的金額與終止日驗證兩種順序的帳相同。
 - 只處理這次取消的期別。修正前就已取消、上面還留著有效配置的期別不動，筆數由 `org.ledger_guard_violations()` 的 `allocation_on_cancelled_period` 列出，要不要補正由使用者決定。
-- 系統外結算（`src/lib/case-settlement/record.ts`）不代為取消：終止日之後還有已經配了租金、還沒取消的期別時（`case-ledger` 的 `pendingCancellation`），它回 `periods_pending_cancellation`，請使用者先取消應收期別。結案後不能再取消，放行的話多繳的租金會留在租金收入。只擋自己能取消的人：屋主路徑與委託範圍不含收租的業者不擋，否則案件結不了。
+- 系統外結算（`src/lib/case-settlement/record.ts`）不代為取消：終止日之後還有沒取消的期別時（不論上面有沒有配租金；`case-ledger` 的 `pendingCancellation`），它回 `periods_pending_cancellation`，請使用者先取消應收期別。結案後不能再取消，放行的話多繳的租金會留在租金收入，沒有配置的也會留成生效未入帳的期別。只擋自己能取消的人：屋主路徑與委託範圍不含收租的業者不擋，否則案件結不了。
 
 ## 新增事件（給 F 線等其他線）
 
