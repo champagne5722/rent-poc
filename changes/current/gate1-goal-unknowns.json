@@ -31,12 +31,12 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Google Gemini（Antigravity 高推理模式）"
+      "reviewer_model": "Google Gemini（High 推理模式）"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Google Gemini（Antigravity 高推理模式）"
+      "reviewer_model": "Google Gemini（High 推理模式）"
     },
     "new_flow_usability": {
       "touched": false,
@@ -60,11 +60,11 @@
   ],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
-    "reviewer_model": "Google Gemini（Antigravity 高推理模式）",
+    "reviewer_model": "Google Gemini（High 推理模式）",
     "four_roles": {
       "frontline_opponent": "現在沒有畫面顯示這個結果，業者感覺不到差別。價值在之後的合約頁使用這份資料時不會和送簽矛盾。",
       "extreme_edge_tester": "用 20 個「1」的帳號，金融機構與備註湊到剛好多一行、多一頁：完整帳號與遮罩的附件頁差一頁。只有舊的轉租租賃合約同時有現況確認附件與收款帳號。",
-      "system_reality_checker": "已實讀送簽、送簽前檢查、預覽與指派四條路徑：前三條都先帶入完整帳號，只有指派的 GET 沒有。建約精靈的首屏本來就帶入，不受影響。交易只有丟例外才會回滾，原本的 404 是用回傳表示。",
+      "system_reality_checker": "已實讀送簽、送簽前檢查、預覽與指派四條路徑：前三條都先帶入完整帳號，只有指派的 GET 沒有。建約精靈的首屏（contract-wizard-load.ts）本來就帶入完整帳號，但用的是 withPlatformParties，不是 contractAsSent，不會刷新執業登記資料、清理委託人未記錄的勾選或清空交付日，所以和指派的 GET 不完全相同；它目前沒有正式頁面呼叫。交易只有丟例外才會回滾，原本的 404 是用回傳表示。",
       "business_guardrail_auditor": "完整帳號多進了一條路徑的記憶體。它只傳給算頁碼的函式，不進回應、不寫回合約；測試檢查 PUT 與 GET 的回應和合約欄位，並以故意寫入帳號的改壞版本確認測試會失敗。"
     },
     "top_unknowns": [
@@ -80,6 +80,6 @@
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後由建置者填寫，再由另一家模型在最終盲審時一併審查，不是開工前做的。審查 commit 543f7b2，風險分類的結論是「如實」。審查者指出三項落差或遺漏：（1）src/lib/contract-wizard-load.ts 用的是 withPlatformParties，不是 contractAsSent，平台欄位更新的行為和指派的 GET 不同；它目前沒有正式頁面引用，只有 4 支測試引用。（2）指派的 GET 帶 ?only=printed 時不需要頁碼，仍會多查一次並短暫把完整帳號載入記憶體（盲審後已在 397338c 修正）。（3）「讀不到完整帳號的身分照舊用遮罩算」比現況寬：目前只有主辦組織能通過授權進入這個路由。原文：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8132368754"
+    "premortem_review_summary": "事前驗屍是實作後由建置者填寫，不是開工前做的。另一家模型在隔離盲審定稿之後才讀這一份，結論 PASS（審查 commit ab6c9399）：風險分類正確，既有處理方式站得住。審查者指出一處說法不準（system_reality_checker 寫建約精靈「不受影響」），已照報告改準。另列出漏掉的情境：（1）存草稿的寫入階段以後若有人改用回傳 4xx，會重演只寫一半，目前只靠註解提醒；（2）不需要現況確認附件的合約，指派的 GET 仍會載入完整帳號；（3）並行存草稿與頁數重算的交互沒有納入，現行程式與測試已守住；（4）已送簽的合約不帶 ?only=printed 查詢時，仍會載入完整帳號。補強建議由主控決定不在這張做。原文：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139498461"
   }
 }
