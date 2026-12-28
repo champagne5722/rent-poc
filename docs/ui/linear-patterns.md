@@ -1,5 +1,7 @@
 # Linear 操作模式清單
 
+> **歷史文件（2026-12-28 標記）：以 Linear 為目標的部分已經失效。** 使用者 2026-12-27 決定不再要求像 Linear，改為「第一次用就知道怎麼操作」（PRODUCT.md 目標 3）。現行的外觀與版型看 `DESIGN.md` 與 `backoffice-ui` skill。以下原文保留。
+
 適用範圍：外觀與元件的部分只適用還沒刪的舊後台頁（ADR-0121）；新畫面用什麼，以 `docs/agents/ui.md` 的「現行與舊的」為準。操作模式（導覽、列表、詳情的手感）仍是 `PRODUCT.md` 引用的參考，直到使用者提供新的設計系統。
 
 狀態：規格（#838，地圖 #778）。設計規範見 `docs/ui/backoffice-framework.md`（#828），任務清單與指標見 `docs/ui/daily-tasks.md`。

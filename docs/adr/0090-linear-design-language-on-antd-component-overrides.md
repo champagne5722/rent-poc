@@ -4,6 +4,8 @@ status: accepted
 
 # 以 antd 實現 Linear 設計語言：DESIGN.md 擴充到元件層，允許組合元件
 
+> **2026-12-28 加註：「至少達到 Linear 介面等級」的目標已由使用者 2026-12-27 的決定取代**（不再要求像 Linear，改為第一次用就知道怎麼操作，見 PRODUCT.md 目標 3）。原文保留。
+
 > 2026-12-17 修訂（#832，[ADR-0110](0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md)）：決議 1「不換元件庫」不再適用。決議 2、決議 3 只適用於還沒重寫的 antd 頁面。原文保留。
 
 使用者回報介面操作彆扭、元件樣式不一致。產品目標是重構後至少達到 Linear 介面的等級。ADR-0009 只把全域 token 映射到 antd，也接受「字階、精細間距做不到」的限制，並寫明要求更高精緻度時需重評。本 ADR 是那次重評。決議：保留 antd 與 `DESIGN.md` 單一來源，把 `DESIGN.md` 擴充到元件層，並允許只組合 antd 元件的組合元件。

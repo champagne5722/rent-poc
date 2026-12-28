@@ -1,54 +1,51 @@
 {
-  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
-  "business_problem": "租約到期、承租人還沒搬走時，屋主能把同一個單位包租給業者；包租到期、業者還沒點交歸還時，屋主能把同一個單位租給別人，或包租給另一家業者。屋主會簽出交不出房子的契約，要賠償對方（民法第 226、423 條）。#1705 只修了租賃對租賃、轉租對轉租。",
+  "change_id": "RENT-1723-DOC-CORRECTION",
+  "business_problem": "文件與用詞表寫法互相矛盾或已過時：已定還沒做的事寫得像已經有，舊決定沒有標明被取代。做事的人與代理照舊文件做，使用者定過的事就會漏掉。",
   "p1_success": {
-    "primary_metric": "原案件終點已過、仍是生效中或退租中、沒有退租點交完成日時，另一種案件（租賃遇到包租、包租遇到租賃）與別家業者的包租，送簽被擋下的比例由 0% 變成 100%（三種案件組合，各 4 種單位組合）；送簽前檢查、暫時佔用、資料庫守衛三處答案相同。",
+    "primary_metric": "盤點表第 4 到 7、17 到 29、38 項與用詞表、決策紀錄同類錯誤，每一項都改成現況或標明狀態；不改的寫明原因。",
     "counter_metrics": [
-      "還沒到期時，接在迄日之後的下一份被誤擋 0 件",
-      "同一家業者的包租續約被自己的舊約擋下 0 件；同一位承租人的續約照 #1706，不變",
-      "包租與它底下的轉租互相擋下 0 件",
-      "已簽完的案件改狀態或取消退租時，因這條規則被擋 0 件",
-      "既有案件、合約與成員資料被改寫 0 筆",
-      "別的組織填對原承租方的 Email 而得到不同答案 0 件"
+      "程式行為改變 0 處",
+      "使用者原話被改 0 處",
+      "決策紀錄舊內容被改寫 0 處"
     ],
-    "stop_loss_line": "必須改寫既有案件、改委託管理或委託租賃的規則、讓包租結束自動結束轉租、或新增放行選項才能完成時，立刻停止並在議題留言問使用者。",
-    "exception_escape_hatch": "適用的案件種類集中在 migration 0550 的 registry.holdover_range。要停用時，另加一個 migration 把包租從這個函式與 registry.find_overlapping_terms 的還沒歸還規則拿掉，就回到 0542 的行為，不影響任何案件資料。",
-    "error_and_edge_handling": "（1）今天是最後一天：還沒過終點，隔天起的下一份能簽。（2）同一家業者到期後才補簽、中間有空檔：空檔仍擋別人，續約開始之後由續約決定。（3）續約已歸還或結束：停在生效中的舊約不再擋。（4）包租涵蓋多個單位：逐一單位判斷，整戶與分租單位互相擋，分租單位彼此不擋。（5）同一個組織先代管租約、再包租：承租方不同，沒有例外，照樣擋。（6）別的組織填對 Email：一律擋，說明相同。（7）屋主自租的續約換了 Email，又有包租還沒歸還：兩個原因都列出。（8）規則上線前已簽完、排在未歸還案件之後的契約：不擋它往前走，但它之後的續約會被更早那一件擋下，要先補登記。",
-    "verification_timing": "開 PR 前：真實 PostgreSQL 18 與 PGlite 的測試。開 PR 後：npm run verify 與手動執行的完整 CI。合併前：另一家模型盲審。",
-    "if_p_then_q": "如果房子還沒歸還就擋下另一種案件與別家業者的送簽，屋主就不會簽出交不出房子的包租或租約，也不必賠償。",
+    "stop_loss_line": "要改程式行為、畫面文字或使用者原話才能完成時，停下並在議題留言。",
+    "exception_escape_hatch": "只改文件，整張 PR 可以直接還原。",
+    "error_and_edge_handling": "每一項動手前查程式、文件或議題；查不到或不成立就不改，寫在 PR。",
+    "verification_timing": "開 PR 前跑腳本測試與引用文件的測試；合併前另一家模型盲審。",
+    "if_p_then_q": "如果文件照現況寫、沒做的標明沒做，之後寫規格與拆票的人就不會把舊內容當成要做的事，也不會以為已經做好。",
     "out_of_scope": [
-      "不做畫面",
-      "不改既有資料",
-      "不改委託管理與委託租賃的規則",
-      "不改期間真的重疊時的比對（租賃與包租仍只比對同一個單位）",
-      "不處理包租已結束、底下轉租的承租人還住著時能不能再簽（查明結果寫在議題留言，等使用者決定）",
-      "不做屋主自己記包租退租或催告（#1604）"
+      "不改程式行為",
+      "不改畫面文字、信件、選單與產品名稱（之後做）",
+      "不改使用者原話",
+      "不改寫決策紀錄的舊內容，只加註",
+      "不重新發佈公開的知識庫",
+      "不做已定事項對照表與檢查（另一張 PR）"
     ],
-    "stakeholder_win_win": "屋主不會簽出交不出房子的約；同一家業者續約不受影響；新的業者與承租人不會白等；工程端仍只有一份比對規則。"
+    "stakeholder_win_win": "使用者看文件就知道哪些定了還沒做；代理照文件做不會走回舊方向。"
   },
   "p2_direction": {
-    "restated_problem": "#1706 的「還沒歸還」規則只套用在同一種租約。把同一份規則放寬到租賃與包租之間、包租與包租之間，並維持同一家業者的續約與包租底下的轉租不受影響。",
-    "conversation_alignment_confirmed": true,
+    "restated_problem": "把文件校正到和已定事項一致：現況寫現況，沒做的標「已定、還沒做」，舊的標「歷史文件」或「已被哪一份取代」。",
+    "conversation_alignment_confirmed": false,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
-      "hurts_core_or_irreversible_schema": true,
-      "owner": "ceo",
-      "reviewer_model": "Google Gemini"
+      "hurts_core_or_irreversible_schema": false,
+      "owner": "bot",
+      "reviewer_model": ""
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Google Gemini"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
-      "touched": true,
+      "touched": false,
       "owner": "ceo"
     },
     "business_value": {
-      "touched": true,
+      "touched": false,
       "owner": "ceo"
     },
     "business_viability_irreversible": {
@@ -58,48 +55,28 @@
   },
   "ceo_approvals": [
     {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "提問：「「租給房客」和「包租給業者」之間還有同一種漏洞，開一張票修，要嗎？」回答：「Yes」（出處：https://github.com/champagne5722/rent-poc/issues/1710）",
-      "approved_date": "2026-12-28"
-    },
-    {
-      "risk_categories": [
-        "technical_feasibility",
-        "new_flow_usability"
-      ],
-      "decision_quote": "提問：「改共用規則、到期沒點交的包租也一律擋，檢查全過就合併，示範站跟著更新，要嗎？」回答：「要，核准改規則，檢查全過就合併」。提問的說明寫過：業者不配合點交時，屋主自己沒辦法登記，會卡住；同一家業者續約不擋。（出處：Potato 的追蹤卡「租給房客和包租給業者之間，房子沒還也能重複簽約」，使用者 2026-12-28 直接作答，由主控 Potato 填入）",
-      "approved_date": "2026-12-28"
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
     }
   ],
   "premortem_unknowns": {
-    "author_model": "claude-opus-5-6",
-    "reviewer_model": "Google Gemini",
+    "author_model": "claude-sonnet-5-6",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "日常使用風險高。屋主會說：包租早就到期了，業者不處理，為什麼我不能租給別人？出路有三條，但退租點交與催告現在只有業者的組織能記；屋主自己能用的只有「結束此案件」，而它在底下還有進行中的轉租、包租是提前終止而租期還沒滿、或舊案件沒有來源申請時都不能用。盲審另查出三種：轉租只是草稿或已在結算中、包租沒填迄日而提前終止、屋主是接手的新屋主或不是原包租出租人的共有人。這些情況下屋主只能等業者處理，直到 #1604 完成。受影響的件數還不知道。",
-      "extreme_edge_tester": "最後一天當天、提前終止、整戶與分租單位、涵蓋多個單位的包租、續約有空檔、續約也到期、同一個組織又代管又包租、別的組織填對 Email、上線前就簽好的下一份、期滿由屋主結束。沒有測：真實跨連線並行送簽、跨過台北午夜的那一刻、案件換手（ADR-0122）與包租沒歸還同時發生。 事前驗屍審查補充三種情況，這次都不改：（1）同一家業者只續約一部分房間：原包租涵蓋 301 到 305，只續 301 到 303，屋主要把 304 租給別人。後果：點交與結案是整件案件一起記，304 會一直被原包租擋住，直到原包租整件點交或結案。處理：A（這次採用）：維持多擋，寫在議題留言。B：改成逐一單位記歸還，會擴大範圍。建議和 #1719 一起評估。（2）同一家業者續約時，標的由整戶改成分租單位，或反過來。後果：系統不當成接手，續約點交之後，原包租仍擋住別人，直到它自己點交或結案。處理：A（這次採用）：維持多擋，寫在議題留言。B：放寬接手的判斷，有漏擋的風險。建議和 #1719 一起評估。（3）分租單位的租約還沒到期時，屋主簽整戶包租不會被擋；到期沒歸還後反而會被擋。後果：屋主會覺得規則前後矛盾，也可能簽出交不出房子的包租。處理：這次不改期間真的重疊時的比對，由 #1719 處理。 原列三個沒問過的假設，處理如下：（1）到期未點交的包租一律擋，使用者 2026-12-28 已核准。（2）「同一個主辦組織的兩件包租算同一家業者，不比對屋主是不是同一位」是主控定的工程定義，沒有逐字問過使用者；使用者看過的說法是「同一家業者續約不擋」。（3）期間真的重疊時整戶與分租單位也要互擋，使用者 2026-12-28 回答「Yes」另開票處理（#1719），這張不改。",
-      "system_reality_checker": "已實讀程式並用測試確認：包租案件的主辦組織就是承租的業者；退租點交完成日與終止日的鏡像本來就含包租；屋主結束此案件會讓案件變成已結案，不再佔著期間；守衛對已經佔著期間的案件不看還沒歸還。技術風險：取代三處共用的比對函式，屬於核心資料結構。沒有新增表、欄位或觸發器，不補資料，函式簽章不變。",
-      "business_guardrail_auditor": "說明只依案件種類決定，不寫對方姓名、組織或案件編號，也不分到期或提前終止。會看得出佔著的是租約還是包租，因為出路不同；原本期間重疊的說明對租約送簽的一方也已經說是包租。同一方的例外只在同一個主辦組織、同一種案件內成立，別的組織試不出原業者是誰。"
+      "frontline_opponent": "承租人手冊加了過渡提示，示範的人可能以為連結已經能用；提示寫明還沒上線。",
+      "extreme_edge_tester": "手冊裡的示範帳號與畫面引文有測試比對，改動不新增帳號、不改引號內的畫面文字。",
+      "system_reality_checker": "只改 Markdown、設計圖冊的一張圖與更新紀錄；沒有改 src、db、scripts。",
+      "business_guardrail_auditor": "repo 公開；改動不寫個資、金鑰、本機路徑與漏洞細節。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "包租到期，底下還有進行中的轉租，業者不處理。",
-        "consequence_if_ignored": "屋主不能用「結束此案件」（轉租只是草稿或結算中也算進行中；包租沒填迄日而提前終止、新屋主或不是原出租人的共有人也不能用），也不能自己記退租或催告，新的租約與包租都簽不了，只能等業者。",
-        "options_ab_and_recommendation": "A（這次採用，最保守）：照議題擋下，出路維持現有的，缺口寫給使用者。B：等 #1604 完成再一起上線。先後由使用者決定，建議先查示範站的件數，不是 0 就先做 #1604。"
-      },
-      {
-        "concrete_case": "包租已經結束，底下轉租的承租人還住著，屋主再簽新約。",
-        "consequence_if_ignored": "現況不擋，屋主仍可能簽出交不出房子的約。",
-        "options_ab_and_recommendation": "議題明訂不得自行處理。查明結果與選項寫在議題留言，等使用者決定。"
-      },
-      {
-        "concrete_case": "業者早已交還房子，但沒有登記點交的舊包租。",
-        "consequence_if_ignored": "上線後同一個單位送簽會被擋，屋主不知道原因。",
-        "options_ab_and_recommendation": "A（採用）：照 #1705 的原則擋下，說明寫出路，部署紀錄印出件數。B：到期自動視為歸還，會把真的沒歸還的也放行。"
+        "concrete_case": "校正時把主控解讀寫成使用者原話。",
+        "consequence_if_ignored": "之後的人把沒問過的事當成定案。",
+        "options_ab_and_recommendation": "A（採用）：只寫查得到的原話與日期，其餘寫「主控」。B：略過出處，之後無法查核。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "最新一次由 Google Gemini (High) 審查 commit 1d312071，在隔離盲審定稿之後才讀這個檔，結論 PASS。補充的三個情境已寫進 extreme_edge_tester。審查者提醒：routine_usability 的 owner 是 bot，不代表日常使用風險可以自動放行，要以使用者核准新流程與 #1604 的先後為合併前提。原文：https://github.com/champagne5722/rent-poc/pull/1711#issuecomment-8139274778。更早的一次：這次事前驗屍是在實作完成之後，和最終盲審同一次審的，不是開工前審的。審查者 Google Gemini（High 推理模式），審查 commit 5cae5d5b，結論 PASS，無必改項。審查者指出事前驗屍漏了三項：（1）另外三種屋主沒有出路的情況，已補進上面的第一個未知；（2）案件換手（ADR-0122）與包租沒歸還的交互行為，沒有列入測試盤點，已補進邊界測試的「沒有測」；（3）migration 上線後、新版程式上線前，續約承租人對不上又有包租沒歸還時，送簽前檢查會暫時少列一個原因，仍由資料庫擋下，不會誤放行。原文：https://github.com/champagne5722/rent-poc/pull/1711#issuecomment-8131204228"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }
