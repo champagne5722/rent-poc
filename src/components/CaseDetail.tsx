@@ -32,6 +32,7 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
+import { OwnerCancelPeriods } from './case-detail/settlement/CaseCancelPeriods';
 import CaseReleasePanel from './mandate-end/CaseReleasePanel';
 import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
 import CaseSettlementPanel from './settlement/CaseSettlementPanel';
@@ -177,6 +178,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
   // 結算頁籤：主辦組織的可寫入版本（委託管理案件沒有結算，MIL-243），或屋主頁在代管租賃案件的委託已無效時（MIL-246）。
   // 元件自己讀 canClose，屋主只在能記錄時看到表單
   const showSettlement = (detail.isHost && !readOnly && !isEntrustmentCaseKind(record.caseKind)) || showOwnerSettlement(endView);
+  // 屋主頁的取消應收期別（#1784）：代管租賃與包租案件的屋主，在退租中與結算中。能不能取消由元件讀 API 判定
+  const showOwnerCancelPeriods = readOnly && !detail.isHost && !isEntrustmentCaseKind(record.caseKind) && (record.state === 'move_out' || record.state === 'settling');
   const plan = caseTabsPlan({ caseKind: record.caseKind, state: record.state, showLedger, showSettlement, hasEvents: detail.events.length > 0 });
   const gotoLabel = next.linkToTab ? plan.tabs.find((t) => t.key === next.linkToTab)?.label : undefined;
   const gotoTab = next.linkToTab && gotoLabel ? (
@@ -313,6 +316,10 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
       {/* 危險動作排在概況的最後，確認的方式不變 */}
       {/* 終止委託（MIL-245 畫面段）：委託管理案件生效中，受託的管理員與委託人都有。授權在 POST /terminate */}
       {showTerminatePanel(endView) && <MandateTerminatePanel caseId={caseId} />}
+
+      {/* 取消終止日之後的應收期別（#1784）：只給屋主頁。輪到屋主取消、而且還有沒取消的期別時才出現，條件由元件讀 API 判定。
+          結算與「結束此案件」被這些期別擋下時，訊息請屋主到這一區取消，所以排在「結束此案件」的前面 */}
+      {showOwnerCancelPeriods && <OwnerCancelPeriods caseId={caseId} />}
 
       {/* 結束此案件（MIL-246 畫面段）：代管租賃案件的委託已無效，屋主頁與主辦組織頁各有說明。條件在 POST /release 再判定一次 */}
       {releaseView && <CaseReleasePanel caseId={caseId} view={releaseView} />}

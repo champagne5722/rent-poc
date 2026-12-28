@@ -14,6 +14,22 @@ export function cancelPeriodsTerminationDate(meta: CancelPeriodsMeta): string | 
   return typeof meta.terminationDate === 'string' && meta.terminationDate !== '' ? meta.terminationDate : null;
 }
 
+/** GET /api/cases/[id]/ledger/cancel-periods 的讀取結果（#1784）：現在能不能取消、案件的終止日、還沒取消的期別。 */
+export interface CancelPeriodsStatus {
+  canCancel?: boolean;
+  terminationDate?: string | null;
+  pending?: { periodKeys: string[]; allocated: number } | null;
+}
+
+/**
+ * 屋主頁要不要顯示取消應收期別（#1784）：呼叫者現在能取消、案件有終止日，而且還有沒取消的期別時回終止日，否則回 null。
+ * 屋主頁沒有結算頁籤可看（退租中更沒有結算區），所以用這個讀取結果，不用結算的 meta。
+ */
+export function ownerCancelPeriodsDate(status: CancelPeriodsStatus | null): string | null {
+  if (!status || status.canCancel !== true || !status.pending || status.pending.periodKeys.length === 0) return null;
+  return typeof status.terminationDate === 'string' && status.terminationDate !== '' ? status.terminationDate : null;
+}
+
 export const CANCEL_PERIODS_TEXT = {
   title: '取消終止日之後的應收期別',
   detail: (terminationDate: string) => `這個案件提前終止，終止日是 ${terminationDate}。終止日之後才開始的應收期別可以取消，終止日所在的期別不調整金額。`,
@@ -23,7 +39,11 @@ export const CANCEL_PERIODS_TEXT = {
   confirmOk: '確認取消',
   confirmBack: '先不要',
   busy: '取消中…',
-  done: (periods: readonly string[]) => (periods.length > 0 ? `已取消 ${periods.length} 期應收期別：${periods.join('、')}` : '終止日之後沒有需要取消的應收期別'),
+  /** released 是這些期別上已收的租金，同一個動作轉成預收租金（#1784）。0 時不寫。 */
+  done: (periods: readonly string[], released = 0) =>
+    periods.length > 0
+      ? `已取消 ${periods.length} 期應收期別：${periods.join('、')}${released > 0 ? `。這幾期已收的 ${released.toLocaleString('zh-TW')} 元租金轉成預收租金，帳務看得到這筆金額` : ''}`
+      : '終止日之後沒有需要取消的應收期別',
   genericError: '目前無法取消應收期別，請稍後再試。',
 } as const;
 

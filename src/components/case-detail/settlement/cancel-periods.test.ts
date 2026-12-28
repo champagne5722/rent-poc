@@ -2,8 +2,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cancelPeriods } from './cancel-periods-api';
-import { cancelPeriodsErrorText, CANCEL_PERIODS_TEXT, cancelPeriodsTerminationDate } from './cancel-periods';
+import { cancelPeriods, getCancelPeriodsStatus } from './cancel-periods-api';
+import { cancelPeriodsErrorText, CANCEL_PERIODS_TEXT, cancelPeriodsTerminationDate, ownerCancelPeriodsDate } from './cancel-periods';
 import { CancelPeriodsView, type CancelPeriodsViewProps } from './CaseCancelPeriods';
 
 // 取消終止日之後的應收期別（#1043，R14）：何時出現、確認文字、錯誤、API 形狀。
@@ -44,8 +44,8 @@ describe('錯誤文字', () => {
 
 describe('API', () => {
   it('POST cancel-periods，本文帶終止日；成功回被取消的期別', async () => {
-    const fn = mockFetch(200, { data: { cancelledPeriods: ['2027-01'] } });
-    expect(await cancelPeriods('C1', '2026-12-10')).toEqual({ ok: true, cancelledPeriods: ['2027-01'] });
+    const fn = mockFetch(200, { data: { cancelledPeriods: ['2027-01'], releasedToPrepaid: 30000 } });
+    expect(await cancelPeriods('C1', '2026-12-10')).toEqual({ ok: true, cancelledPeriods: ['2027-01'], releasedToPrepaid: 30000 });
     const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/cases/C1/ledger/cancel-periods');
     expect(init.method).toBe('POST');
@@ -55,9 +55,46 @@ describe('API', () => {
     mockFetch(400, { error: 'x', code: 'out_of_term', termStart: '2026-11-01', termEnd: '2027-01-31' });
     expect(await cancelPeriods('C1', '2030-01-01')).toMatchObject({ ok: false, status: 400, code: 'out_of_term', message: '終止日不在租期內。租期是 2026-11-01 至 2027-01-31。' });
   });
+  it('回應沒有 releasedToPrepaid（舊版的回應）：當成 0', async () => {
+    mockFetch(200, { data: { cancelledPeriods: ['2027-01'] } });
+    expect(await cancelPeriods('C1', '2026-12-10')).toEqual({ ok: true, cancelledPeriods: ['2027-01'], releasedToPrepaid: 0 });
+  });
+  it('409 termination_date_mismatch：顯示伺服器的訊息（寫了案件記下的終止日）', async () => {
+    mockFetch(409, { error: '終止日必須和案件記下的終止日相同（2026-12-10）', code: 'termination_date_mismatch', terminationDate: '2026-12-10' });
+    expect(await cancelPeriods('C1', '2026-11-20')).toMatchObject({ ok: false, status: 409, code: 'termination_date_mismatch', message: '終止日必須和案件記下的終止日相同（2026-12-10）' });
+  });
   it('網路失敗：status 0', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('x'))));
     expect(await cancelPeriods('C1', '2026-12-10')).toMatchObject({ ok: false, status: 0 });
+  });
+});
+
+describe('屋主頁要不要顯示取消（#1784）：讀 GET cancel-periods', () => {
+  const READY = { canCancel: true, terminationDate: '2026-11-20', pending: { periodKeys: ['2026-12', '2027-01'], allocated: 60000 } };
+  it('能取消、有終止日、還有沒取消的期別：回終止日', () => {
+    expect(ownerCancelPeriodsDate(READY)).toBe('2026-11-20');
+  });
+  it('現在不是由這個人取消：null', () => {
+    expect(ownerCancelPeriodsDate({ ...READY, canCancel: false })).toBeNull();
+  });
+  it('沒有待取消的期別（已經取消過，或沒有提前終止）：null', () => {
+    expect(ownerCancelPeriodsDate({ ...READY, pending: null })).toBeNull();
+    expect(ownerCancelPeriodsDate({ ...READY, pending: { periodKeys: [], allocated: 0 } })).toBeNull();
+    expect(ownerCancelPeriodsDate({ ...READY, terminationDate: null })).toBeNull();
+  });
+  it('讀不到：null', () => {
+    expect(ownerCancelPeriodsDate(null)).toBeNull();
+    expect(ownerCancelPeriodsDate({})).toBeNull();
+  });
+  it('GET 同一個網址；404 與網路失敗回 null，畫面什麼都不顯示', async () => {
+    const fn = mockFetch(200, { data: READY });
+    expect(await getCancelPeriodsStatus('C1')).toEqual(READY);
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method]).toEqual(['/api/cases/C1/ledger/cancel-periods', 'GET']);
+    mockFetch(404, { error: '案件不存在' });
+    expect(await getCancelPeriodsStatus('C1')).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('x'))));
+    expect(await getCancelPeriodsStatus('C1')).toBeNull();
   });
 });
 
@@ -79,5 +116,8 @@ describe('畫面', () => {
   it('失敗與成功的文字', () => {
     expect(view({ failure: '終止日不在租期內。租期是 2026-11-01 至 2027-01-31。' })).toContain('租期是 2026-11-01 至 2027-01-31');
     expect(view({ notice: CANCEL_PERIODS_TEXT.done(['2027-01']) })).toContain('已取消 1 期應收期別：2027-01');
+    // 這幾期已收的租金轉成預收租金時寫出金額（#1784）：該退的錢看得到
+    expect(CANCEL_PERIODS_TEXT.done(['2026-12', '2027-01'], 60000)).toBe('已取消 2 期應收期別：2026-12、2027-01。這幾期已收的 60,000 元租金轉成預收租金，帳務看得到這筆金額');
+    expect(CANCEL_PERIODS_TEXT.done(['2027-01'], 0)).toBe('已取消 1 期應收期別：2027-01');
   });
 });

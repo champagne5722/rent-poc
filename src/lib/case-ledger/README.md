@@ -11,8 +11,11 @@
 | 檔案 | 函式 | 作用 |
 |---|---|---|
 | `open.ts` | `openCaseLedger(tx, caseId, terms)` | 合約全員完成時建立押金台帳與全部應收期別。已存在回 `already_open`。欄位不足以切期別時台帳照建、期別跳過並回報原因，不丟錯 |
-| `open.ts` | `cancelPeriodsAfterTermination(tx, caseId, terminationDate)` | 提前終止：終止日之後才開始的期別改 `cancelled`，回傳期別鍵。呼叫端是 `terminateCasePeriods` |
-| `terminate.ts` | `terminateCasePeriods(tx, caseId, terminationDate)` | R14（#1037）：案件在結算中才做（取消不能復原），檢查終止日後呼叫 `cancelPeriodsAfterTermination`。route 是 `POST /api/cases/[id]/ledger/cancel-periods`，動作 `ledger.cancel_periods` |
+| `open.ts` | `cancelPeriodsAfterTermination(tx, caseId, terminationDate)` | 提前終止：終止日之後才開始的期別改 `cancelled`，回傳期別鍵與轉成預收租金的金額。配在被取消期別上的租金先轉回預收租金（`ledger/period-release.ts`，#1784），再取消期別。呼叫端是 `terminateCasePeriods` |
+| `terminate.ts` | `terminateCasePeriods(tx, caseId, terminationDate, caller)` | R14（#1037）：先鎖住案件（和入帳確認、結案同一把鎖，#1784）。終止日必須在租期內，而且等於案件的終止日（`readTermination`）；案件沒有終止日時不能取消。狀態：結算中都可以，退租中只有屋主、而且屋主有「結束此案件」的出口。通過後呼叫 `cancelPeriodsAfterTermination`。route 是 `POST /api/cases/[id]/ledger/cancel-periods`，動作 `ledger.cancel_periods` |
+| `terminate.ts` | `readTermination(tx, caseId)`、`getTerminationDate(tx, caseId)` | 案件終止日唯一的來源（#1784）：最新一筆發起退租或取消退租事件。取消退租之後沒有終止日。讀取、取消、結算、結束此案件都用它，`termination-date-source.guard.test.ts` 守住。終止通知（#1603）要接在 `readTermination` 裡 |
+| `cancel-authority.ts` | `periodCancellers(tx, caseId, caller)`、`cancelStateAllowed(state, caller)` | 這件案件的應收期別現在誰能取消（#1784）：主辦組織，或屋主。代管租賃在業者不能代收租金時（委託範圍不含收租、委託已失效）由屋主取消；包租在屋主能結束案件時屋主也能。規則寫在檔頭 |
+| `pending-cancellation.ts` | `pendingCancellation(tx, caseId)`、`periodsCloseBlocker(tx, caseId, caller)`、`periodsCloseBlockerText(blocker, then)` | 終止日之後還沒取消的期別（#1784）。系統外結算（`case-settlement/record.ts`）與結束此案件（`case-store/case-release.ts`）遇到它一律擋下，不看是誰按的，不代為取消。訊息寫出哪幾期、收了多少、誰可以取消、去哪裡按。終止日用不了的既有異常也擋下並說明 |
 | `reads.ts` | `getDepositLedger`、`getDepositBalance`、`listPeriods` | 讀取。餘額由 view `org.deposit_balances` 加總 |
 | `remitters.ts` | `addRemitterId`、`listRemitterIds`、`removeRemitterId` | 匯款識別。戶名與末五碼先正規化再存（`remitter-input.ts`） |
 | `default-accounts.ts` | `getDefaultAccounts`、`setDefaultAccounts` | 租金與押金的預設收款帳戶。帳戶必須屬於本組織且啟用中 |

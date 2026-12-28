@@ -19,6 +19,31 @@
 - 新增事件類型：寫事件定義，用 `extendLedgerRegistry` 擴充登錄表，當 `postJournal` 的第三個參數傳入。不改 `post.ts`，也不改 migration（資料庫的事件類型欄位是開放字串）。
 - 業務函式（`confirmReceipt()` 等）放在本目錄，組好 payload 再呼叫 `postJournal()`。F 線的 `recordHandoverRelease`、`recordHandoverReceipt` 也放這裡（ADR-0024）。
 
+## 鎖的順序（#1784）
+
+寫案件的帳，上鎖順序固定：**經手紀錄（授權時）、合約、案件、押金台帳、收款帳戶、稽核鏈**。前三項是 `lockCase`（`src/lib/case-store/case-lock.ts`）與 `authorize()` 原本的順序，這裡規定押金台帳排在案件之後。
+
+- 會寫分錄，或會改變「這件案件的期別還能不能配置」的流程，必須先 `lockCase(tx, caseId)`，再讀案件與期別，再做其他事。現在有：入帳確認、取消應收期別、系統外結算、結束此案件（它用 `FOR UPDATE` 鎖同一列）、取消退租。
+- 要鎖押金台帳列（`SELECT … FROM org.deposit_ledgers … FOR UPDATE`）時，必須已經鎖住案件。
+- 期別與配置必須在鎖住案件之後讀。在鎖之前讀到的內容（例如 route 的權限檢查）不能拿來決定怎麼配置。
+- 一個交易鎖兩件案件時（續約結束），順序由那個流程自己固定，並寫在流程的檔頭。
+
+理由：取消應收期別、結案都先鎖案件列。入帳確認不鎖案件時，取消與入帳不會依序進行：入帳算好的配置可能落在正要取消的期別上，租金就留在已取消的期別。順序反過來（先鎖押金台帳、之後才等案件）的交易，會和照順序的交易互等，資料庫中止其中一個。
+
+怎麼守：
+
+- `lock-order.guard.test.ts` 掃原始碼。新的寫分錄入口（`src/lib/ledger/` 裡呼叫 `postJournal`、`reverseJournal` 的檔）與新的押金台帳鎖必須在它的登記表登記「案件由誰鎖」，沒登記就失敗；登記成自己鎖的檔，鎖案件的呼叫必須出現在鎖押金台帳之前。
+- `src/app/api/cases/prepaid-termination-race.pg.test.ts`「上鎖順序：…」在真實 PostgreSQL 驗證入帳確認的執行順序。新的入口照這個寫法加一項。
+
+## 取消應收期別時轉回預收（#1784）
+
+`period-release.ts` 的 `releasePeriodAllocations(tx, caseId, periodIds, fallbackDate)`，不從 `receipts.ts` 匯出，唯一的呼叫端是 `case-ledger` 的取消應收期別。
+
+- 事件 `rent_released_to_prepaid`（用 `extendLedgerRegistry` 登錄，不在 E1 的登錄表）：借 `income.rent.{案件}`，貸 `liability.prepaid_rent.{案件}`。
+- 被取消期別上的有效配置標成失效，金額轉到預收租金。先轉、再取消期別：有效的配置不會有一刻指向已取消的期別。
+- 分錄的生效日取原本那筆款項的入帳日，不取終止日。一次取消牽涉到入帳日不同的幾筆款項時，每個入帳日各一筆分錄。這樣「先入帳再取消」與「先取消再入帳」不只餘額相同，用任何一天截帳也相同；轉回預收也不會早於入帳本身。
+- 只處理這次取消的期別。之前就已取消、上面還留著有效配置的期別（修正前留下的）不動。
+
 ## 業務函式：入帳確認（MIL-125）
 
 入口是 `src/lib/ledger/receipts.ts`，不從 `index.ts` 匯出，因為 `index.ts` 只放不碰資料庫的純函式。
@@ -29,7 +54,7 @@
 | `findConfirmationByKey`、`listReceipts`、`listAllocations`、`listPeriodViews`、`getPrepaidBalance`、`getDepositCollected` | 讀取：入帳確認、配置、含入帳狀態與差額的期別、預收租金餘額、押金累計已收 |
 
 - `confirmReceipt` 同交易寫入：入帳確認、分錄、配置、持有人確認紀錄（押金規則為 warn 時）、通知、稽核事件。任一步失敗整筆回滾。
-- 先鎖案件的押金台帳列，同一案件的入帳一次一筆。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
+- 先鎖案件列（`lockCase`，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列，同一案件的入帳一次一筆。期別與配置在鎖內讀，入帳與取消應收期別同時送出時依序進行。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
 - 租金：`allocateReceipt()` 預設配給最舊的未足額期別，超額寫 `liability.prepaid_rent.{case}`。押金不進應收期別。
 - 押金：`evaluateHolderRule()` 判定。`block` 回 `holder_blocked`，`warn` 與 `warn_fix_mandate` 沒有 `acknowledgeHolderWarning` 時回 `holder_ack_required`，兩者都帶 `notice`。委託範圍是否含押金案件上還沒有資料，先當 false。
 - 業務失敗回傳 `{ ok: false, failure }`，什麼都不寫。權限由呼叫端先 `authorize()`（動作 `ledger.record_payment`）。

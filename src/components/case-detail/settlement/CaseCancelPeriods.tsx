@@ -1,11 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
-import { cancelPeriods } from './cancel-periods-api';
-import { CANCEL_PERIODS_TEXT } from './cancel-periods';
+import { cancelPeriods, getCancelPeriodsStatus } from './cancel-periods-api';
+import { CANCEL_PERIODS_TEXT, ownerCancelPeriodsDate, type CancelPeriodsStatus } from './cancel-periods';
 
 // 結算頁籤的「取消終止日之後的應收期別」（#1043，R14）。是否顯示與終止日都由呼叫端依結算的讀取結果決定（#1196）。
 // 取消不能復原：確認視窗寫明，確認前不呼叫 API。終止日不在租期內（400 out_of_term）時顯示租期起訖。
@@ -94,7 +94,7 @@ export default function CaseCancelPeriods({ caseId, terminationDate }: { caseId:
     }
     setFailure(null);
     setCancelled(true);
-    setNotice(CANCEL_PERIODS_TEXT.done(result.cancelledPeriods));
+    setNotice(CANCEL_PERIODS_TEXT.done(result.cancelledPeriods, result.releasedToPrepaid));
   };
 
   return (
@@ -109,4 +109,24 @@ export default function CaseCancelPeriods({ caseId, terminationDate }: { caseId:
       onConfirm={() => void onConfirm()}
     />
   );
+}
+
+/**
+ * 屋主頁的取消應收期別（#1784）。屋主頁沒有結算頁籤，所以自己讀 GET /api/cases/[id]/ledger/cancel-periods：
+ * 現在輪到屋主取消（業者的委託範圍不含收租、委託已失效，或包租案件屋主能結束）而且還有沒取消的期別時才顯示，其餘什麼都不顯示。
+ * 結算與「結束此案件」被擋下時，訊息請屋主到這一區取消。取消的畫面與確認沿用上面的元件。
+ */
+export function OwnerCancelPeriods({ caseId }: { caseId: string }) {
+  const [status, setStatus] = useState<CancelPeriodsStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void getCancelPeriodsStatus(caseId).then((next) => {
+      if (alive) setStatus(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [caseId]);
+  const terminationDate = ownerCancelPeriodsDate(status);
+  return terminationDate ? <CaseCancelPeriods key={terminationDate} caseId={caseId} terminationDate={terminationDate} /> : null;
 }
