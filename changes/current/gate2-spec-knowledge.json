@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
-  "spec_summary": "新增 org.before_start_cancellations（一份解除）與 org.before_start_cancellation_consents（每位承租人一列）。屋主送出原因，期限是送出後 7 天或起租日前一天，先到者。屋主上傳雙方簽名的掃描檔並指出每一位簽名的承租人；一位都不少時，同一個交易寫同意、結案、取消全部應收、寫履歷並通知。不同意、收回、過期、入帳、送出入住點交或案件離開生效中時，這一份結束，契約不變。規則由資料庫守住。",
+  "spec_summary": "新增 org.before_start_cancellations（一份解除）、org.before_start_cancellation_consents（每位承租人一列同意）與 org.before_start_cancellation_notices（每次通知每位承租人一列）。屋主送出原因，期限是送出後 7 天或起租日前一天，先到者。屋主上傳雙方簽名的掃描檔並指出每一位簽名的承租人；一位都不少時，同一個交易寫同意、結案、取消全部應收、寫履歷並通知。現任承租人看有效期是否已結束，等鎖期間加入的人也算。送出與完成時各通知每一位承租人，完成的信附掃描檔，沒收到的逐位列給出租人（主控定，不是使用者的決定）。不同意、收回、過期、入帳、送出入住點交或案件離開生效中時，這一份結束，契約不變。規則由資料庫守住。",
   "out_of_scope": [
     "畫面：DESIGN.md 與 docs/agents/ui.md 只引用，沒有改",
     "退款紀錄、示範資料（#1563）",
@@ -11,7 +11,7 @@
     {
       "module": "db/migrations/0600",
       "status": "modify",
-      "conflict_notes": "新增。兩張新表、一個判斷函式與觸發器；放寬履歷結束原因的 CHECK。沒有改寫 write_back_on_case_end 與 holdover_range。#1715 也改同一個 CHECK 與結案寫回"
+      "conflict_notes": "新增。三張新表、兩個判斷函式與觸發器；放寬履歷結束原因的 CHECK。沒有改寫 write_back_on_case_end 與 holdover_range。#1715 也改同一個 CHECK 與結案寫回"
     },
     {
       "module": "src/lib/before-start-cancellation、src/app/api/cases/[id]/before-start-cancellations",
@@ -32,6 +32,21 @@
       "module": "src/lib/case-ledger/open.ts、src/lib/case-history、src/lib/jobs/timers、src/lib/access、src/lib/audit",
       "status": "modify",
       "conflict_notes": "取消全部期別、履歷標明沒有起租、每日計時器、兩個動作、六種稽核"
+    },
+    {
+      "module": "src/lib/notifications/dispatch.ts、src/lib/mailer/types.ts",
+      "status": "modify",
+      "conflict_notes": "完成信附掃描檔；寄送失敗而且不再重試時站內通知出租人。附件多允許 JPEG 與 PNG。其他種類的信不受影響"
+    },
+    {
+      "module": "src/app/api/cases/[id]/members/route.ts",
+      "status": "modify",
+      "conflict_notes": "拿到案件鎖之後重查是否已解除，已解除回 409 case_cancelled。#1718、#1747 也改這個檔"
+    },
+    {
+      "module": "src/lib/my-todo",
+      "status": "modify",
+      "conflict_notes": "多一種待辦：承租人沒收到起租前解除的通知。沒有新畫面。#1718、#1747 也改 load.ts；#1747 改了姓名的讀法，合併後這裡要一起改"
     },
     {
       "module": "GLOSSARY.md、docs/adr、docs/data-model.md",
@@ -99,7 +114,9 @@
         "送出之後才加入的共同承租人沒有簽，不能完成",
         "起租日前一天仍能送出，當天結束時失效",
         "同意和入帳、送出點交、排程、收回同時發生，只有一個成功（concurrency.pg.test.ts）",
-        "續約案件解除後，來源案件仍佔著房子並得再續約"
+        "續約案件解除後，來源案件仍佔著房子並得再續約",
+        "同意的交易在等案件鎖時，另一條連線加入共同承租人：少一位同意，契約不變（concurrency.pg.test.ts）",
+        "一位承租人沒有能用的 Email、一位寄送失敗：照樣解除，兩位都列給出租人"
       ]
     }
   }

@@ -146,6 +146,7 @@
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 起租前解除 | `org.before_start_cancellations` | `case_id`、`org_id`、`reason`、`sent_on`、`term_start`、`expires_on`（資料庫算）、`status`（`pending`、`agreed`、`declined`、`withdrawn`、`expired`、`interrupted`）、`interrupted_by`。一件案件最多一份等同意或已同意 | 已實作（0600，ADR-0125）。只有屋主自管的租賃案件 |
 | 起租前解除的同意 | `org.before_start_cancellation_consents` | `cancellation_id`、`case_id`、`org_id`、`party_id`、`method`（`paper`）、`signed_on`、掃描檔。每位承租人一列，只增不改 | 已實作（0600，ADR-0125） |
+| 起租前解除的通知 | `org.before_start_cancellation_notices` | `cancellation_id`、`case_id`、`org_id`、`party_id`、`event`（`proposed`、`agreed`）、`notification_email_id`（排進寄件匣的信）、`not_queued_reason`（`no_email`、`mail_off`）。後兩欄只有一欄有值。每次通知每位承租人一列，只增不改 | 已實作（0600，ADR-0125 決議 11） |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
 `org.cases` 的欄位：
@@ -292,6 +293,8 @@
 
 - 能不能送出與同意，由資料庫函式 `org.before_start_cancellation_blocker` 判斷，回傳擋下的原因。
 - 期限是送出後 7 天，或起租日前一天，先到者。等同意期間登錄入帳、送出入住點交或案件離開生效中時，由觸發器自動結束。每日的計時器 `before_start_cancellation_expiry` 把過期的標成已失效。
+- 現任承租人由資料庫函式 `org.before_start_cancellation_tenants` 判斷，看有效期是否已結束，等鎖的期間才加入的人也算。程式與觸發器共用。
+- 送出與完成時各通知每一位承租人。沒有收到的人與原因，由 `src/lib/before-start-cancellation/notices.ts` 從通知與寄件匣算出，不另存狀態。
 - 解除時全部應收期別改 `cancelled`。結案事件的 `endSource` 是 `before_start_cancellation`，沒有這份已同意的解除時，資料庫不收這個事件。
 - `registry.case_terms.terminated_on` 寫解除日，早於起租日，所以這件案件不佔用任何一天。
 

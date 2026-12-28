@@ -21,6 +21,36 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-040",
+      "trigger_condition": "同意的交易在等案件鎖時，另一條連線加入共同承租人；同意照樣完成，少一位就結案（預審找到）",
+      "root_cause": "用 now() 判斷現任承租人。now() 停在交易開始的時間，等鎖期間才加入的人，有效期的起點比它晚，所以看不到；程式與觸發器用同一種寫法，兩道檢查一起漏",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/before-start-cancellation/concurrency.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-041",
+      "trigger_condition": "入帳後自動結束的通知寫「請重新送出」，但有入帳的案件不能再送出（預審找到）",
+      "root_cause": "寫通知時沒有回頭走一次下一步，三種原因共用同一句",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-before-start-cancellation.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-042",
+      "trigger_condition": "路由測試用「不是 2xx」當成被擋下，換成別的錯誤也會通過（預審找到）",
+      "root_cause": "只驗證沒有成功，沒有驗證是因為哪個原因被擋下",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-before-start-cancellation.route.test.ts"
     }
   ]
 }
