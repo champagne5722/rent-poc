@@ -33,9 +33,19 @@ export async function waitSaved(page: Page): Promise<void> {
   await expect(statusOf(page), '頁首的儲存狀態').toHaveText(STATUS_TEXT, { timeout: 60_000 });
 }
 
+/**
+ * 等連結所在的頁面載入完再點，跟一般使用者的速度一樣。
+ * 頁面還在載入就點時，後台的內容區有時會一直空白（#1801，產品的問題，另外修）。這裡不重試、不重新整理：等過之後仍然空白就照樣失敗。
+ */
+export async function openLink(link: Locator): Promise<void> {
+  await link.waitFor({ timeout: 60_000 });
+  await link.page().waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+  await link.click();
+}
+
 /** 從文件頁進入草稿續編頁（點「繼續編輯」）。 */
 export async function openEditor(page: Page, contractId: string): Promise<void> {
-  await page.getByRole('link', { name: '繼續編輯' }).first().click();
+  await openLink(page.getByRole('link', { name: '繼續編輯' }).first());
   await page.waitForURL(new RegExp(`/contracts/${contractId}/edit`), { timeout: 60_000 });
   await expect(page.getByRole('heading', { name: '簽署區與預覽' })).toBeVisible({ timeout: 60_000 });
 }

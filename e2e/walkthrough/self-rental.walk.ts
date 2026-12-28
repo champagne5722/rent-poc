@@ -28,7 +28,7 @@ import { newUserContext, signIn } from '../baseline/session';
 import { seedProperty, uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
 import { must, startOwner, taipeiDate, type Actor } from '../helpers/business';
 import { clickUntil, visit } from '../helpers/ui';
-import { chooseOnline, expectSendable, fillFields, finishDraft, openEditor, placeSignatureBoxes, recordReviewDate, type FieldEntry } from './draft-ui';
+import { chooseOnline, expectSendable, fillFields, finishDraft, openEditor, openLink, placeSignatureBoxes, recordReviewDate, type FieldEntry } from './draft-ui';
 import { walkRules } from './self-rental-rules';
 import { CLAIMED_OWNER, expectInAssets, expectInRegistrations, failFirst, fillRegistration, fillTranscript, fillViewing, HOLDER_MASKED, inquiryRow, TRANSCRIPT, verify, type Example, type StepOptions, type Walk } from './self-rental-ui';
 import { loadTarget, type WalkTarget } from './target';
@@ -420,7 +420,7 @@ test(MAIN_TEST, async ({ browser }) => {
         }
       }],
       ['2. 開核對畫面，判定建號與名義人相符、填所有權部與理由，按「送出判定」：確認視窗', async () => {
-        await deskPage.getByRole('listitem').filter({ hasText: owner.orgName }).first().getByRole('link').first().click();
+        await openLink(deskPage.getByRole('listitem').filter({ hasText: owner.orgName }).first().getByRole('link').first());
         await deskPage.waitForURL(/\/desk\/ownership\//, { timeout: 60_000 });
         await expect(deskPage.getByRole('heading', { name: '出租權源核對' })).toBeVisible({ timeout: 60_000 });
         await deskPage.getByRole('radio', { name: '建號相符' }).check();
@@ -468,7 +468,7 @@ test(MAIN_TEST, async ({ browser }) => {
         await visit(on(tenantPage), '/rent/search');
         const card = tenantPage.getByRole('link', { name: new RegExp(LISTING_TITLE) }).first();
         await expect(card, '前台搜得到這間').toBeVisible({ timeout: 15_000 });
-        await card.click();
+        await openLink(card);
         await tenantPage.waitForURL(/\/rent\/listings\/[^/]+$/, { timeout: 60_000 });
         const main = tenantPage.getByRole('main');
         await expect(main.getByRole('heading', { level: 1, name: LISTING_TITLE })).toBeVisible({ timeout: 60_000 });
@@ -547,7 +547,7 @@ test(MAIN_TEST, async ({ browser }) => {
     // ---- 4. 承租人在租屋前台送出詢問（沒有登入） ----
     const openInquiry = async () => {
       await visit(on(ownerPage), '/inquiries');
-      await inquiryRow(ownerPage, TENANT.name).getByRole('link', { name: '查看' }).click();
+      await openLink(inquiryRow(ownerPage, TENANT.name).getByRole('link', { name: '查看' }));
       await ownerPage.waitForURL(/\/inquiries\/[^/?#]+/, { timeout: 60_000 });
       inquiryId = new URL(ownerPage.url()).pathname.split('/')[2];
       await expect(ownerPage.getByRole('heading', { level: 1, name: new RegExp(TENANT.name) })).toBeVisible({ timeout: 60_000 });
@@ -573,9 +573,9 @@ test(MAIN_TEST, async ({ browser }) => {
         await expect(tenantPage.getByRole('link', { name: new RegExp(LISTING_TITLE) }).first()).toBeVisible({ timeout: 60_000 });
       }],
       ['4. 點進租屋頁，按「詢問刊登者」，填姓名、手機、Email、看屋時間、留言並勾同意', async () => {
-        await tenantPage.getByRole('link', { name: new RegExp(LISTING_TITLE) }).first().click();
+        await openLink(tenantPage.getByRole('link', { name: new RegExp(LISTING_TITLE) }).first());
         await tenantPage.waitForURL(/\/rent\/listings\/[^/]+$/, { timeout: 60_000 });
-        await tenantPage.getByRole('link', { name: '詢問刊登者' }).first().click();
+        await openLink(tenantPage.getByRole('link', { name: '詢問刊登者' }).first());
         await tenantPage.waitForURL(/\/inquiry$/, { timeout: 60_000 });
         await tenantPage.getByLabel('姓名（必填）').fill(TENANT.name);
         await tenantPage.getByLabel('手機（必填）').fill(TENANT.phone);
@@ -653,7 +653,7 @@ test(MAIN_TEST, async ({ browser }) => {
         await expect(ownerPage.getByRole('row').filter({ hasText: TENANT.name })).toHaveCount(1, { timeout: 60_000 });
       }],
       ['5. 按「查看」：詢問詳情', async () => {
-        await ownerPage.getByRole('row').filter({ hasText: TENANT.name }).getByRole('link', { name: '查看' }).click();
+        await openLink(ownerPage.getByRole('row').filter({ hasText: TENANT.name }).getByRole('link', { name: '查看' }));
         await ownerPage.waitForURL(/\/inquiries\/[^/?#]+/, { timeout: 60_000 });
         inquiryId = new URL(ownerPage.url()).pathname.split('/')[2];
         await expect(ownerPage.getByRole('button', { name: '用這筆詢問擬約' })).toBeVisible({ timeout: 60_000 });
@@ -908,7 +908,7 @@ test(MAIN_TEST, async ({ browser }) => {
       await expect.poll(() => caseState(ownerPage, caseId), { timeout: 60_000 }).toBe('active');
       // 從合約文件頁的「所屬案件」連結點進案件頁
       await visit(on(ownerPage), `/contracts/${contractId}`);
-      await ownerPage.getByRole('listitem').filter({ hasText: '所屬案件' }).getByRole('link').click();
+      await openLink(ownerPage.getByRole('listitem').filter({ hasText: '所屬案件' }).getByRole('link'));
       await ownerPage.waitForURL(new RegExp(`/cases/${caseId}(?:[?#].*)?$`), { timeout: 60_000 });
       await expect(ownerPage.getByText('文件項目').first()).toBeVisible({ timeout: 60_000 });
       const badge = ownerPage.getByText('生效中', { exact: true }).first();

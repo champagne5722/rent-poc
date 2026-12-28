@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { ACKNOWLEDGE_LABEL, CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DONE_TITLES } from '../../src/lib/paper-signing/screen-texts';
 import { must, taipeiDate, type Actor } from '../helpers/business';
 import { clickUntil, visit } from '../helpers/ui';
-import { chooseOnline, expectOldReviewDateBlocked, expectReviewCleared, fillFields, finishDraft, missingList, openEditor, recordReviewDate, waitSaved } from './draft-ui';
+import { chooseOnline, expectOldReviewDateBlocked, expectReviewCleared, fillFields, finishDraft, missingList, openEditor, openLink, recordReviewDate, waitSaved } from './draft-ui';
 import {
   decideOnDesk,
   expectInAssets,
@@ -496,7 +496,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   await b.step('承租人在租屋頁送出詢問', 'screen', () => sendInquiry(on(T()), listingId, TENANT), { shot: true });
   const openInquiry = async (name: string) => {
     await visit(on(A()), '/inquiries');
-    await inquiryRow(A(), name).getByRole('link', { name: '查看' }).click();
+    await openLink(inquiryRow(A(), name).getByRole('link', { name: '查看' }));
     await A().waitForURL(/\/inquiries\/[^/?#]+/, { timeout: 60_000 });
     await expect(A().getByRole('button', { name: '記下並寄信給承租人' })).toBeVisible({ timeout: 60_000 });
   };

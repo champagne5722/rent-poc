@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { deskMissingMessage } from '../../scripts/ci/demo-walkthrough-core.mjs';
 import { must, taipeiDate } from '../helpers/business';
 import { chooseOption, visit } from '../helpers/ui';
+import { openLink } from './draft-ui';
 
 // 屋主自租走查（self-rental.walk.ts、self-rental-rules.ts）共用的畫面操作（#1278、#1767）。
 // 只操作畫面，用角色、文字與 label 找元素。每個檢查的錯誤訊息第一行寫中文，摘要與「先失敗」的對照才看得懂。
@@ -102,7 +103,7 @@ export async function openDeskItem(page: Page, orgName: string): Promise<void> {
     const queue = await must<{ data: { items: unknown[] } }>(page, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
     throw new Error(deskMissingMessage(orgName, queue.data.items.length));
   }
-  await mine.getByRole('link').first().click();
+  await openLink(mine.getByRole('link').first());
   await page.waitForURL(/\/desk\/ownership\//, { timeout: 60_000 });
   await expect(page.getByRole('heading', { name: '出租權源核對' })).toBeVisible({ timeout: 60_000 });
 }
@@ -150,7 +151,7 @@ export async function expectInAssets(page: Page, name: string, present: boolean)
 /** 承租人在租屋前台打開一間租屋，填詢問表單並送出。 */
 export async function sendInquiry(page: Page, listingId: string, tenant: { name: string; phone: string; email: string }): Promise<void> {
   await visit(page, `/rent/listings/${listingId}`);
-  await page.getByRole('link', { name: '詢問刊登者' }).first().click();
+  await openLink(page.getByRole('link', { name: '詢問刊登者' }).first());
   await page.waitForURL(/\/inquiry$/, { timeout: 60_000 });
   await page.getByLabel('姓名（必填）').fill(tenant.name);
   await page.getByLabel('手機（必填）').fill(tenant.phone);
