@@ -1,31 +1,31 @@
 {
-  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
-  "business_problem": "雲端工作階段沒有人在旁邊時，遇到要人按允許的動作會停著等。先前雲端工人多次停在允許畫面，有的停了一小時以上沒有人知道，使用者得一直被問。",
+  "change_id": "RENT-1822-TEST-WORKER-LIMIT",
+  "business_problem": "本機或雲端容器跑測試時把同時跑的數量開太大，超過記憶體上限，整組被收掉，沒有任何結果，時間白花。同一種錯（PE-RENT-012）已發生兩次，靠文字提醒擋不住。",
   "p1_success": {
-    "primary_metric": "要人按允許的呼叫讓雲端工作停著等人的時間，從有的超過 60 分鐘降到 0 分鐘（範圍：本專案單一 repo、讀得到這個 hook 的雲端工作階段）。目前只實測過三種呼叫（變數組路徑的 rm、get_environment、修改 .claude/settings.json），沒有長期統計。",
+    "primary_metric": "不在 CI 時，把 vitest 同時執行數設到超過 2（環境變數或命令列）後仍開始跑測試的次數為 0。",
     "counter_metrics": [
-      "本機行為改變 0 處",
-      "hook 回傳放行 0 次",
-      "原本自動執行的呼叫被拒絕 0 次"
+      "CI 現行設定（CI=true、4 個）被擋下的次數為 0",
+      "CI 測試分片的時間沒有明顯變長",
+      "沒有覆寫、或覆寫成 1 到 2 時被擋下的次數為 0"
     ],
-    "stop_loss_line": "原本自動執行的呼叫被拒絕，或任何情況下 hook 回傳放行時，移除設定檔裡的 PermissionRequest 段落。",
-    "exception_escape_hatch": "本機不受影響；要人決定的事改在本機或設定頁做。整個改動能直接還原。",
-    "error_and_edge_handling": "hook 找不到腳本或 node 時結束碼 0、沒有輸出；逾時或出錯時輸出被丟棄。這些情況照原本方式詢問（工作會停下來），不會放行。",
-    "verification_timing": "開 PR 前跑腳本測試與 npm run verify；合併前另一家模型盲審。",
-    "if_p_then_q": "如果要人按允許的呼叫立刻得到拒絕與改法，雲端工作就能換寫法繼續做完，使用者不必一直回覆。",
+    "stop_loss_line": "CI 或沒有覆寫的本機測試被這個檢查擋下時，移除 vitest.config.ts 的 plugins 段落。",
+    "exception_escape_hatch": "整個改動能直接還原。需要更多同時執行數時交給 CI。",
+    "error_and_edge_handling": "0、非數字的命令列值會讓 Vitest 改開「核心數減 1」個，一併擋下；環境變數不是正整數時照原有檢查丟錯。",
+    "verification_timing": "開 PR 後跑 npm run verify 與 CI 完整測試；合併前另一家模型盲審。",
+    "if_p_then_q": "如果開太大時在開始前就失敗並寫明改法，工作者會立刻改用可行的設定，不再等到整組被收掉。",
     "out_of_scope": [
-      "不改本機對話的行為",
-      "不自動放行任何動作",
-      "不攔 AskUserQuestion 與 ExitPlanMode",
-      "不改產品程式、資料庫與畫面",
-      "不改其他既有 hook"
+      "不改 CI 的 workflow 與 CI 的 worker 數",
+      "不改記憶體排程（scripts/heavy.sh）的成本與上限",
+      "不改本機預設的 worker 數（2）",
+      "不處理刻意換掉設定檔（--config）來繞過的情況",
+      "不改產品程式、資料庫與畫面"
     ],
-    "stakeholder_win_win": "使用者不必守著允許畫面；工作者拿到明確的改法，不空等。"
+    "stakeholder_win_win": "工作者不再白等沒有結果的測試；使用者不必再為同一種錯付時間。"
   },
   "p2_direction": {
-    "restated_problem": "雲端工作停下來等人按允許的次數太多，使用者沒辦法一直回覆；要讓工作不必等人。",
+    "restated_problem": "測試同時執行數開太大要在開始前被程式擋下，不靠人記得。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "使用者 2026-12-29 原話「但頻率很高 怎麼可能我一直問你 想辦法解決」（由派工內容轉述）。這句確認的是目標；自動拒絕這個做法是工作者選的，使用者沒有個別確認。",
+    "conversation_alignment_basis": "使用者派工原話：「做 champagne5722/rent-poc 的議題 #1822（先讀議題與 AGENTS.md）」「完成標準：議題的驗收條件都有證據」。目標與驗收條件寫在議題本文。上限值 2 與檢查位置是工作者依實測紀錄決定的工程事項。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -33,14 +33,14 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff origin/dev...HEAD 排除 changes/ 有五個檔：.claude/settings.json、scripts/hooks 的 no-human-prompt 入口、腳本與測試、docs/agents/implementing.md；沒有 src、db 與 migration。"
+      "reviewer_model": "",
+      "basis": "可核對：git diff origin/dev...HEAD 排除 changes/ 只有 vitest.config.ts 與 src/lib/vitest-workers.test.ts；沒有產品程式、db 與 migration。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：產品畫面沒有改。改變的是雲端工作階段裡代理遇到允許畫面時的行為。"
+      "reviewer_model": "",
+      "basis": "可核對：產品畫面沒有改。改變的是本機跑測試時超限的行為。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -55,7 +55,7 @@
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "這次的差異沒有付費、刪除資料或對外發佈。間接風險是代理被拒絕後換寫法刪掉救不回來的檔；訊息已改成一律不刪、留著回報。限制：這是文字要求，代理不照做時，由系統原本的允許流程把關，這支 hook 不會讓它更容易通過。"
+      "basis": "沒有付費、刪除資料或對外發佈。"
     }
   },
   "ceo_approvals": [
@@ -67,31 +67,31 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "OpenAI gpt-6.1-terra",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。本機執行這支 hook 時會短暫顯示狀態文字，已改成不預告結果的說法。",
-      "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（已改成只執行本專案的那一支，附反例測試）。",
-      "system_reality_checker": "官方文件寫明多個 repo 的雲端工作階段與專案討論串不讀 repo 的 hook；沙盒指令的網路請求不經 PermissionRequest；逾時的 hook 輸出被丟棄。預設分支是 dev，併入後從含本改動的分支開的工作階段才有。有其他程式代替使用者回答允許時（例如 Agent SDK 的宿主），官方文件寫誰先回答就算誰的；沒有宿主的非互動執行可能直接拒絕。這張不保證所有宿主都一樣。",
-      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行；審查發現兩種例外：別的 repo 的同名腳本、執行環境帶進來的 Node 啟動選項或假的 node，能讓輸出變成放行。都已改成固定路徑與清空環境後執行，附反例測試。"
+      "frontline_opponent": "開發機記憶體比較大的人想開更多，現在本機一律被擋。處置：訊息寫明改交 CI；要量更多同時執行數時得在指令前明確設 CI=true，列為限制。",
+      "extreme_edge_tester": "--maxWorkers=0、非數字、百分比、--max-workers 拼法、環境變數與命令列同時給。處置：檢查 Vitest 解析後的值，不比對字串；0 與拼法變形有測試。百分比換算後的值照同一條件判斷。",
+      "system_reality_checker": "Vitest 升版可能改掉 configureVitest 掛鉤或 maxWorkers 的解析。處置：測試用真的設定檔啟動 vitest，掛鉤失效時測試會失敗。",
+      "business_guardrail_auditor": "repo 公開；改動不含個資、金鑰與本機路徑。CI=true 是放行條件，任何人都能自己設，這個檢查防的是失手，不是防蓄意。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "工作階段 cd 進另一個放了 scripts/hooks/no-human-prompt.mjs 的 repo，或執行環境帶了 NODE_OPTIONS，之後出現允許畫面。",
-        "consequence_if_ignored": "那個 repo 的程式被執行，而且能替使用者放行。",
-        "options_ab_and_recommendation": "A（已採用）：只用 $CLAUDE_PROJECT_DIR 找腳本，清空環境、固定搜尋路徑後執行，附反例測試。B：維持現狀，靠代理不進不明的 repo；擋不住。"
+        "concrete_case": "有人用 npm test -- <路徑> --maxWorkers=4 加速，舊做法只看環境變數，照樣跑到一半被收掉。",
+        "consequence_if_ignored": "驗收條件的命令列寫法沒有被擋，同一種錯會再發生。",
+        "options_ab_and_recommendation": "A（已採用）：在 Vitest 解析完設定後檢查最終值。B：自己解析命令列參數；拼法多，容易漏。"
       },
       {
-        "concrete_case": "代理刪一個不是自己建立的檔被拒絕，照拒絕訊息把變數改成完整路徑，再送一次就刪掉了。",
-        "consequence_if_ignored": "原本要人點頭的刪除，變成換個寫法就能做，可能刪掉救不回來的東西。",
-        "options_ab_and_recommendation": "A（已採用）：被拒絕的刪除一律不准再送，留在原處並回報；測試擋住訊息再出現改寫的教法。B：准許改寫後只刪自己建立的檔；程式無法核對是誰建的，審查不接受。"
+        "concrete_case": "CI 的測試工作把同時執行數設成 4，檢查誤把 CI 當本機。",
+        "consequence_if_ignored": "12 個測試分片全部失敗，或被迫降到 2 而超過 20 分鐘時限。",
+        "options_ab_and_recommendation": "A（已採用）：CI=true 時不限制，和記憶體排程同一個判斷，有放行測試。B：改 workflow 另設旗標；多一個要維護的地方。"
       },
       {
-        "concrete_case": "工作階段中途加了第二個 repo，或在專案討論串裡執行；或有人在設定加了篩選條件、改了型別、關掉 hook，測試照樣全過。",
-        "consequence_if_ignored": "hook 沒有讀到，工作照舊停在允許畫面，卻以為已經解決。",
-        "options_ab_and_recommendation": "A（建議）：文件寫明限制，需要時另查環境層級的設定是否可行（沒有查證）。B：在每個 repo 各放一份；依官方文件，多 repo 工作階段一樣不讀。 設定被改壞的部分已採用整段比對的測試，任何改動都失敗。"
+        "concrete_case": "記憶體排程的上限或測試的記憶體用量之後改變，2 不再是合適的值。",
+        "consequence_if_ignored": "上限太高時照樣被收掉；太低時本機變慢。",
+        "options_ab_and_recommendation": "A（已採用）：依據寫在常數旁，改值只改一處。B：依機器記憶體動態計算；沒有實測資料支持。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型每輪都在盲審報告定稿之後才讀，共四輪、每輪換沒看過前一份的審查者：前三輪 FAIL，要求補上執行環境注入、拒絕訊息教人換寫法刪除、設定被改到失效而測試照過等情境；第四輪（82578f2）PASS，並提醒文字指示不能保證代理遵守、真實雲端逾時沒有實測。原文：https://github.com/champagne5722/rent-poc/pull/1817#issuecomment-8159160391"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }
