@@ -26,5 +26,5 @@ echo "vitest 結束碼：$rc"
 echo "耗時：$(( $(date +%s) - t0 )) 秒"
 echo "node RSS 總和尖峰：${peak} MB（取樣最低 ${base} MB，取樣 $(wc -l < "$SAMPLES") 次）"
 grep -E "^ +(Test Files|Tests) " "$LOG"
-if [ $rc -ne 0 ]; then echo "--- 失敗摘要（log：$LOG）"; grep -E "FAIL|Error:" "$LOG" | head -20; fi
+if [ $rc -ne 0 ]; then echo "--- 失敗摘要（log：${LOG}）"; grep -E "FAIL|Error:" "$LOG" | head -20; fi
 exit $rc

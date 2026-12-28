@@ -313,7 +313,7 @@ punct_case() { # 名稱 預期結束碼 標籤 環境變數... -- 命令...
   local envs=() d rc
   while [ "$1" != "--" ]; do envs+=("$1"); shift; done; shift
   d=${PUNCT_DIR:-$(new_dir)}
-  heavy HEAVY_DIR="$d" "${loc[@]}" "${envs[@]}" "$sh_bin" "$HEAVY" "$lb" "$@" >/dev/null 2>"$TMP/punct.err"
+  heavy HEAVY_DIR="$d" "${loc[@]}" ${envs[@]+"${envs[@]}"} "$sh_bin" "$HEAVY" "$lb" "$@" >/dev/null 2>"$TMP/punct.err"
   rc=$?
   if [ "$rc" = "$want" ] && grep -qF "「${lb}」" "$TMP/punct.err"; then ok "全形標點（${sh_name}）：${name}"
   else bad "全形標點（${sh_name}）：${name}" "預期結束碼 ${want}，實際 ${rc}：$(cat "$TMP/punct.err")"; fi
@@ -343,5 +343,5 @@ for sh_bin in "${shells[@]}"; do
 done
 
 echo
-echo "通過 $passed，失敗 $failed"
+echo "通過 ${passed}，失敗 $failed"
 [ "$failed" -eq 0 ]

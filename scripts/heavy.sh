@@ -139,7 +139,7 @@ if [ "$is_e2e" -eq 1 ]; then
   find "$FAILS_DIR" -type f -mmin +60 -delete 2>/dev/null
   fails=$(cat "$fail_file" 2>/dev/null || echo 0)
   if [ "${fails:-0}" -ge "$MAX_FAILS" ]; then
-    echo "heavy.sh：「$label」在這個目錄已連續失敗 ${fails} 次，不再執行。停下來回報失敗原因，不要重跑。查明並修好後，用 HEAVY_RESET_FAILS=1 歸零。" >&2
+    echo "heavy.sh：「${label}」在這個目錄已連續失敗 ${fails} 次，不再執行。停下來回報失敗原因，不要重跑。查明並修好後，用 HEAVY_RESET_FAILS=1 歸零。" >&2
     exit 80
   fi
 fi
@@ -187,7 +187,7 @@ while true; do
   fi
   unlock
   if [ "$waited" -ge "$next_report" ]; then
-    echo "heavy.sh：「$label」要 ${c} GB，已用 ${u}/${eb} GB，已等 ${waited} 秒。佔用者：$(holders)" >&2
+    echo "heavy.sh：「${label}」要 ${c} GB，已用 ${u}/${eb} GB，已等 ${waited} 秒。佔用者：$(holders)" >&2
     next_report=$((next_report + 30))
   fi
   sleep "$POLL"; waited=$((waited + POLL))
@@ -217,7 +217,7 @@ while [ $i -lt 24 ]; do
 done
 f=$(free_pct)
 if [ -n "$f" ] && [ "$f" -lt "$FREE_MIN" ]; then
-  echo "heavy.sh：系統空閒記憶體只有 ${f}%，不執行「$label」。回報主控。" >&2
+  echo "heavy.sh：系統空閒記憶體只有 ${f}%，不執行「${label}」。回報主控。" >&2
   exit 76
 fi
 
@@ -228,7 +228,7 @@ while [ -n "$df_gb" ] && [ "$df_gb" -lt "$DISK_MIN" ] && [ $((i * 2)) -lt "$DISK
   sleep 2; i=$((i + 1)); df_gb=$(disk_free_gb)
 done
 if [ -n "$df_gb" ] && [ "$df_gb" -lt "$DISK_MIN" ]; then
-  echo "heavy.sh：資料磁碟可用只有 ${df_gb} GB（門檻 ${DISK_MIN} GB），不執行「$label」。磁碟滿了系統會強制結束程式。先清掉已合併的 worktree、Docker 建置快取與暫存，或改由 CI 跑。回報主控。" >&2
+  echo "heavy.sh：資料磁碟可用只有 ${df_gb} GB（門檻 ${DISK_MIN} GB），不執行「${label}」。磁碟滿了系統會強制結束程式。先清掉已合併的 worktree、Docker 建置快取與暫存，或改由 CI 跑。回報主控。" >&2
   exit 77
 fi
 
@@ -261,17 +261,17 @@ while kill -0 "$child" 2>/dev/null; do
   if [ "${HEAVY_NO_MONITOR:-}" != "1" ] && [ $((ticks % (MONITOR_SEC * 4))) -eq 0 ]; then
     mb=$(group_mb); limit=$((c * 1024 + MARGIN_MB))
     if [ "${mb:-0}" -gt "$limit" ]; then
-      echo "heavy.sh：「$label」的行程群組用了 ${mb} MB，超過上限 ${limit} MB（成本 ${c} GB 加餘裕），整組收掉。回報主控，不要重跑。" >&2
+      echo "heavy.sh：「${label}」的行程群組用了 ${mb} MB，超過上限 ${limit} MB（成本 ${c} GB 加餘裕），整組收掉。回報主控，不要重跑。" >&2
       killed_rc=78; reap_group; break
     fi
     f=$(sys_free_pct)
     if [ -n "$f" ] && [ "$f" -lt "$FREE_KILL" ]; then
-      echo "heavy.sh：系統空閒記憶體只剩 ${f}%（下限 ${FREE_KILL}%），把「$label」整組收掉。回報主控。" >&2
+      echo "heavy.sh：系統空閒記憶體只剩 ${f}%（下限 ${FREE_KILL}%），把「${label}」整組收掉。回報主控。" >&2
       killed_rc=79; reap_group; break
     fi
   fi
   if [ $((ticks / 4)) -ge "$TIMEOUT" ]; then
-    echo "heavy.sh：「$label」超過 ${TIMEOUT} 秒，強制結束" >&2
+    echo "heavy.sh：「${label}」超過 ${TIMEOUT} 秒，強制結束" >&2
     timed_out=1
     kill -TERM -- -"$child" 2>/dev/null
     n=0; while [ $n -lt 20 ] && kill -0 "$child" 2>/dev/null; do sleep 0.25; n=$((n + 1)); done

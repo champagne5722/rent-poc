@@ -28,7 +28,7 @@ resolve_backup_root() {
   local root
   if [ -n "${BACKUP_ROOT:-}" ]; then
     root="$(abspath "$BACKUP_ROOT")"
-    if inside_repo "$root"; then die "BACKUP_ROOT 指到 repo 之內（$root）。worktree 清掉時備份會一起不見。請指向 repo 之外的目錄"; fi
+    if inside_repo "$root"; then die "BACKUP_ROOT 指到 repo 之內（${root}）。worktree 清掉時備份會一起不見。請指向 repo 之外的目錄"; fi
     printf '%s' "$root"
     return 0
   fi
@@ -101,7 +101,7 @@ restore_dump() { # restore_dump <備份檔> <目標資料庫的管理者連線> 
   role="$(urlf "$url" user)"
   pg_tool pg_restore "$url" --exit-on-error --role="$role" < "$dump" > "$log" 2>&1 || rc=$?
   if [ "$rc" -ne 0 ]; then
-    echo "pg_restore 結束碼 $rc（完整訊息在 $log）：" >&2
+    echo "pg_restore 結束碼 ${rc}（完整訊息在 ${log}）：" >&2
     head -n 10 "$log" >&2
     return 1
   fi
@@ -152,7 +152,7 @@ cloudsql_full_backup() {
   node "$TOOLS/url-tool.mjs" check-backup-status "$status" || return 1
   printf 'backup_id=%s\nstatus=%s\ndescription=%s\nproject=%s\ninstance=%s\n' "$id" "$status" "$desc" "$PROJECT" "$SQL_INSTANCE" > "$BACKUP_DIR/cloudsql-backup.txt"
   FULL_BACKUP_OK=1
-  echo "Cloud SQL 整台備份 $id：$status → $BACKUP_DIR/cloudsql-backup.txt"
+  echo "Cloud SQL 整台備份 ${id}：$status → $BACKUP_DIR/cloudsql-backup.txt"
 }
 
 # cloudsql 模式：核對連線端就是 PROJECT 與 SQL_INSTANCE 指定的執行個體。
@@ -169,7 +169,7 @@ check_cloudsql_target() { # check_cloudsql_target <連線字串>
   gcloud sql databases delete "$marker" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet || echo "標記資料庫 $marker 沒刪掉，請手動刪除" >&2
   MARKER_DB=""
   [ "$seen" = 1 ] || { echo "連線端看不到 gcloud 在 $PROJECT/$SQL_INSTANCE 建立的標記資料庫。連線端不是指定的執行個體，停下" >&2; return 64; }
-  echo "連線端確認是 $PROJECT/$SQL_INSTANCE（標記資料庫看得到，已刪除）"
+  echo "連線端確認是 $PROJECT/${SQL_INSTANCE}（標記資料庫看得到，已刪除）"
 }
 
 # 建立（先刪除同名的）與刪除資料庫。清空、回復、驗證的暫存庫都走這兩個函式：cloudsql 模式用 gcloud，sql 模式用 SQL
@@ -209,14 +209,14 @@ load_dottedsign_keys() {
   case "$mode" in
     off) return 0 ;;
     secret-manager) ;;
-    *) die "SEED_DOTTEDSIGN 只能是 secret-manager 或 off，目前是「$mode」" ;;
+    *) die "SEED_DOTTEDSIGN 只能是 secret-manager 或 off，目前是「${mode}」" ;;
   esac
   [ "$RESET_MODE" = cloudsql ] || die "SEED_DOTTEDSIGN=secret-manager 只能用在 cloudsql 模式（本機演練不得碰點點簽沙盒）"
   DS_ID="$(gcloud secrets versions access latest --secret dottedsign-client-id --project "$PROJECT" 2>/dev/null)" \
-    || die "讀不到 Secret Manager 的 dottedsign-client-id（專案 $PROJECT）。資料庫沒動。示範站用 mock 簽署（DOTTEDSIGN_ENABLED 是 false）時，設 SEED_DOTTEDSIGN=off 重跑"
+    || die "讀不到 Secret Manager 的 dottedsign-client-id（專案 ${PROJECT}）。資料庫沒動。示範站用 mock 簽署（DOTTEDSIGN_ENABLED 是 false）時，設 SEED_DOTTEDSIGN=off 重跑"
   DS_SECRET="$(gcloud secrets versions access latest --secret dottedsign-client-secret --project "$PROJECT" 2>/dev/null)" \
-    || die "讀不到 Secret Manager 的 dottedsign-client-secret（專案 $PROJECT）。資料庫沒動。示範站用 mock 簽署（DOTTEDSIGN_ENABLED 是 false）時，設 SEED_DOTTEDSIGN=off 重跑"
-  [ -n "$DS_ID" ] && [ -n "$DS_SECRET" ] || die "Secret Manager 的點點簽金鑰是空的（專案 $PROJECT）。資料庫沒動"
+    || die "讀不到 Secret Manager 的 dottedsign-client-secret（專案 ${PROJECT}）。資料庫沒動。示範站用 mock 簽署（DOTTEDSIGN_ENABLED 是 false）時，設 SEED_DOTTEDSIGN=off 重跑"
+  [ -n "$DS_ID" ] && [ -n "$DS_SECRET" ] || die "Secret Manager 的點點簽金鑰是空的（專案 ${PROJECT}）。資料庫沒動"
   DS_ENABLED=1
 }
 
@@ -227,7 +227,7 @@ check_seed_matches_service() {
   [ "$RESET_MODE" = cloudsql ] || return 0
   local service="${CLOUD_RUN_SERVICE:-rent-poc-demo}" json
   json="$(gcloud run services describe "$service" --region "$REGION" --project "$PROJECT" --format json 2>/dev/null)" \
-    || die "讀不到 Cloud Run 服務 $service（專案 $PROJECT，區域 $REGION），無法確認示範站有沒有掛載點點簽金鑰。資料庫沒動。服務名稱不同時設 CLOUD_RUN_SERVICE"
+    || die "讀不到 Cloud Run 服務 ${service}（專案 ${PROJECT}，區域 ${REGION}），無法確認示範站有沒有掛載點點簽金鑰。資料庫沒動。服務名稱不同時設 CLOUD_RUN_SERVICE"
   printf '%s' "$json" | node "$TOOLS/url-tool.mjs" check-seed-service "$(seed_dottedsign_mode)" /dev/stdin || exit 64
 }
 
@@ -262,7 +262,7 @@ export_iam_grant() {
   gcloud storage buckets get-iam-policy "gs://$EXPORT_BUCKET" --project "$PROJECT" --format json > "$before" || return 1
   for role in $EXPORT_ROLES; do
     if node "$TOOLS/url-tool.mjs" policy-has "$before" "$EXPORT_MEMBER" "$role" 2>/dev/null; then
-      echo "儲存區 $EXPORT_BUCKET 原本就有 $role，不加也不撤"
+      echo "儲存區 $EXPORT_BUCKET 原本就有 ${role}，不加也不撤"
       continue
     fi
     EXPORT_ROLES_ADDED="$EXPORT_ROLES_ADDED $role"
@@ -285,11 +285,11 @@ export_iam_revoke() {
     [ "$pc" -eq 1 ] || rc=1
   done
   if [ "$rc" -ne 0 ]; then
-    echo "儲存區權限沒有確認撤掉。請手動執行：gcloud storage buckets remove-iam-policy-binding gs://$EXPORT_BUCKET --member $EXPORT_MEMBER --role <角色> --project $PROJECT（角色：$EXPORT_ROLES_ADDED）" >&2
+    echo "儲存區權限沒有確認撤掉。請手動執行：gcloud storage buckets remove-iam-policy-binding gs://$EXPORT_BUCKET --member $EXPORT_MEMBER --role <角色> --project ${PROJECT}（角色：${EXPORT_ROLES_ADDED}）" >&2
     return 1
   fi
   printf '%s 撤掉 %s 的%s，已用 get-iam-policy 核對沒有殘留\n' "$(date -u +%FT%TZ)" "$EXPORT_MEMBER" "$EXPORT_ROLES_ADDED" >> "$BACKUP_DIR/export-iam.txt"
-  echo "儲存區權限已恢復：已撤掉$EXPORT_ROLES_ADDED，核對沒有殘留"
+  echo "儲存區權限已恢復：已撤掉${EXPORT_ROLES_ADDED}，核對沒有殘留"
   EXPORT_ROLES_ADDED=""
 }
 
@@ -311,7 +311,7 @@ export_with_retry() { # export_with_retry <gs 位置>
 # Cloud SQL 匯出：存到 EXPORT_BUCKET 的 reset-860/<備份目錄名稱>.sql，再下載到備份目錄。bucket 裡的檔案不刪（備份的第二份）
 cloudsql_export() {
   local object="reset-860/$(basename "$BACKUP_DIR").sql" out="$BACKUP_DIR/$DB_NAME.export.sql"
-  echo "暫時授權執行個體的服務帳戶寫入 gs://$EXPORT_BUCKET（結束時撤掉）"
+  echo "暫時授權執行個體的服務帳戶寫入 gs://${EXPORT_BUCKET}（結束時撤掉）"
   export_iam_grant || return 1
   echo "gcloud sql export sql → gs://$EXPORT_BUCKET/$object"
   export_with_retry "gs://$EXPORT_BUCKET/$object" || return 1

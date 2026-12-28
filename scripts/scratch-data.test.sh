@@ -46,5 +46,5 @@ expect_eq "異常結束碼原樣" 3 "$rc"
 [ ! -e "$out" ] && ok "exit 觸發 trap 後目錄已刪" || bad "exit 觸發 trap 後目錄已刪" "$out"
 
 echo
-echo "通過 $passed，失敗 $failed"
+echo "通過 ${passed}，失敗 $failed"
 [ "$failed" -eq 0 ]

@@ -36,9 +36,9 @@ set -u
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
 if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline|walkthrough|map-shots> [Playwright 參數...]" >&2; exit 64; fi
 PROJECT=$1; shift
-case "$PROJECT" in flows|visual|baseline|walkthrough|map-shots) ;; *) echo "第一個參數必須是 flows、visual、baseline、walkthrough 或 map-shots，收到「$PROJECT」" >&2; exit 64 ;; esac
+case "$PROJECT" in flows|visual|baseline|walkthrough|map-shots) ;; *) echo "第一個參數必須是 flows、visual、baseline、walkthrough 或 map-shots，收到「${PROJECT}」" >&2; exit 64 ;; esac
 SERVER=${E2E_SERVER:-start}
-case "$SERVER" in start|dev) ;; *) echo "E2E_SERVER 必須是 start 或 dev，收到「$SERVER」" >&2; exit 64 ;; esac
+case "$SERVER" in start|dev) ;; *) echo "E2E_SERVER 必須是 start 或 dev，收到「${SERVER}」" >&2; exit 64 ;; esac
 
 PORT=${E2E_PORT:-3410}
 PG_PORT=${E2E_PG_PORT:-$((54000 + PORT % 1000))}
@@ -88,7 +88,7 @@ done
 
 # 正式建置在 PGlite 啟動前跑完：建置不連資料庫，也不需要登入的金鑰。兩者錯開，記憶體尖峰才不會疊加
 if [ "$SERVER" = start ]; then
-  echo "正式建置中（log：$BUILD_LOG）"
+  echo "正式建置中（log：${BUILD_LOG}）"
   if ! env NEXT_DIST_DIR=$DIST NEXT_TELEMETRY_DISABLED=1 E2E_DEMO_DATA=1 npx next build > "$BUILD_LOG" 2>&1; then
     echo "正式建置失敗" >&2; tail -40 "$BUILD_LOG" >&2; exit 1
   fi

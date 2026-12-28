@@ -25,6 +25,6 @@ wait "$ROOT"; rc=$?
 wait "$SP" 2>/dev/null
 echo "E2E 結束碼：$rc"
 echo "耗時：$(( $(date +%s) - t0 )) 秒"
-echo "行程樹 RSS 總和尖峰：$(sort -n "$SAMPLES" | tail -1) MB（取樣 $(wc -l < "$SAMPLES") 次，log：$LOG）"
+echo "行程樹 RSS 總和尖峰：$(sort -n "$SAMPLES" | tail -1) MB（取樣 $(wc -l < "$SAMPLES") 次，log：${LOG}）"
 grep -E "passed|failed|LISTEN" "$LOG"
 exit $rc

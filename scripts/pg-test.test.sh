@@ -187,9 +187,9 @@ for sig in INT TERM; do
   wait "$pid" 2>/dev/null
   # 外層函式的子 shell 先結束，腳本的清理可能還在跑：等整個群組都結束（最多 10 秒）
   n=0; while pgrep -g "$pid" >/dev/null 2>&1 && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
-  expect_eq "收到 $sig：容器已刪除" "" "$(containers)"
-  expect_eq "收到 $sig：匿名儲存區也清掉" "" "$(volumes)"
-  expect_eq "收到 $sig：名額目錄沒有殘留使用者" 0 "$(ls "$PG_TEST_STATE_DIR/c1.users" 2>/dev/null | wc -l | tr -d ' ')"
+  expect_eq "收到 ${sig}：容器已刪除" "" "$(containers)"
+  expect_eq "收到 ${sig}：匿名儲存區也清掉" "" "$(volumes)"
+  expect_eq "收到 ${sig}：名額目錄沒有殘留使用者" 0 "$(ls "$PG_TEST_STATE_DIR/c1.users" 2>/dev/null | wc -l | tr -d ' ')"
 done
 set +m
 
@@ -377,5 +377,5 @@ grep -n "docker rm" "$HERE/../deploy/smoke-test.sh" | grep -v -e "docker rm -f -
 unset -f docker
 
 echo
-echo "通過 $passed，失敗 $failed"
+echo "通過 ${passed}，失敗 $failed"
 [ "$failed" -eq 0 ]

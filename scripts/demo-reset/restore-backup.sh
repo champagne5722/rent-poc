@@ -46,7 +46,7 @@ if [ ! -e "$DUMP" ] && [ -s "$BACKUP_DIR/cloudsql-backup.txt" ] && [ -s "$BACKUP
   exit 64
 fi
 [ -s "$DUMP" ] || die "找不到備份檔 $DUMP"
-for f in row-counts-source.tsv fingerprint-source.tsv toc-count-source.txt; do [ -s "$BACKUP_DIR/$f" ] || die "備份目錄缺少 $f，無法比對還原結果"; done
+for f in row-counts-source.tsv fingerprint-source.tsv toc-count-source.txt; do [ -s "$BACKUP_DIR/$f" ] || die "備份目錄缺少 ${f}，無法比對還原結果"; done
 (cd "$BACKUP_DIR" && shasum -a 256 -c "$DB_NAME.dump.sha256") || die "備份檔的 SHA-256 與記錄不符，不還原"
 detect_pg_tools
 
@@ -67,4 +67,4 @@ unquiesce_site
 # 清空到一半的標記：它記的就是這個備份目錄時，還原成功後撤掉，之後才能重跑
 MARKER_FILE="$(dirname "$BACKUP_DIR")/WIPE-IN-PROGRESS.txt"
 if [ -f "$MARKER_FILE" ] && [ "$(head -n 1 "$MARKER_FILE")" = "$BACKUP_DIR" ]; then rm -f "$MARKER_FILE"; echo "已撤掉 $MARKER_FILE"; fi
-echo "已還原 $DB_NAME，耗時 $(( $(date +%s) - started )) 秒，全部比對相符，網站寫入已恢復。接著恢復排程並部署回原本的版本（見 docs/demo-reset-runbook.md）。"
+echo "已還原 ${DB_NAME}，耗時 $(( $(date +%s) - started )) 秒，全部比對相符，網站寫入已恢復。接著恢復排程並部署回原本的版本（見 docs/demo-reset-runbook.md）。"
