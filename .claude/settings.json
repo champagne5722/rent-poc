@@ -32,6 +32,19 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/no-human-prompt.mjs\" ] || root=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$root/scripts/hooks/no-human-prompt.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; exec node \"$root/scripts/hooks/no-human-prompt.mjs\"",
+            "timeout": 10,
+            "statusMessage": "雲端沒有人可以按允許，改成自動拒絕"
+          }
+        ]
+      }
     ]
   }
 }
