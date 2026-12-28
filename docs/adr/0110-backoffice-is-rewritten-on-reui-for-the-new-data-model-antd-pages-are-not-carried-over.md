@@ -4,6 +4,8 @@ status: accepted
 
 # 後台依新的資料結構用 ReUI 重寫，不沿用 antd 舊頁面
 
+> **2026-12-28 加註：部分已被取代。** 「用 ReUI」與逐頁換完才移除 antd，由 [ADR-0119](0119-composition-pages-use-official-shadcn-preset-and-blocks-installed-by-cli-in-their-own-directory.md)（官方 shadcn/ui 元件）與 [ADR-0121](0121-legacy-backoffice-pages-are-deleted-not-migrated-rules-apis-login-and-the-signature-field-editor-stay.md)（舊頁直接刪除）取代。「操作品質以 Linear 為目標」由使用者 2026-12-27 的決定取代（見 PRODUCT.md 目標 3）。原文保留。
+
 使用者 2026-12-12 決定後台逐步從 antd 換成 shadcn/ui 與 ReUI，操作品質以 Linear 為目標。2026-12-17 試用物件列表、建立合約、合約詳情與案件詳情的新版後確認：「基本上都用新版了，後面就以此來迭代，我不會再看舊版」。同一天又決定：「後台 UI 在基於剛剛說到的 Linear，基本上都要重構，不要遷就於現況，我要一個最直覺的後台」。決議：後台整個依新的資料結構重寫，用 ReUI 與 shadcn/ui，不把 antd 舊頁面的版面搬過去，寫完後移除 antd。
 
 重寫的地圖是 #845，元件框架的地圖是 #778，四個頁面先改成新版的票是 #832。主模型、版面與操作規則在 [後台的設計框架](../ui/backoffice-framework.md)，這裡不重複。
