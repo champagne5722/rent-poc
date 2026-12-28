@@ -20,8 +20,8 @@
     },
     {
       "item": "npm run verify（Node 26）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "更正：先前三次實際用的是 Node 22，不是 Node 26（verify.sh 把 /usr/local/bin 放在 PATH 最前面，雲端容器那裡是 Node 22）。第三次（commit 56d281d，Node 22）沒有通過：型別檢查、有關的 vitest（10877 通過、714 略過）、lint 通過；整組 node 測試因 Node 22 不認得 --test-global-setup 而沒有執行。用 Node 26 單獨跑整組 node 測試：1188 通過、0 失敗、5 略過。整個 verify 用 Node 26 重跑中，還沒有結果"
+      "status": "verified",
+      "proof_ref": "commit 2a1a0f8（程式與 56d281d 相同，之後只改交件檔）用 Node 26.15.1 跑完，整體通過：RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0。有關的 vitest 10877 通過、714 略過；整組 node 測試 1193 項，1188 通過、0 失敗、5 略過。更正：在這之前的三次實際用的是 Node 22，不是 Node 26（verify.sh 把 /usr/local/bin 放在 PATH 前面，雲端容器那裡是 Node 22），都不算通過；這次在容器裡另外設定讓 verify.sh 用到 Node 26，沒有改 repo"
     },
     {
       "item": "完整 ci-deploy，不部署",
