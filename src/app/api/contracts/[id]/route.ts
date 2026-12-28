@@ -132,6 +132,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         }),
       );
     } catch (error) {
+      // 交易已回滾，帳號表也還原
+      if (error instanceof DraftNotWritten) return contractNotFound();
       if (!(error instanceof PageCountNeeded)) throw error;
       if (attempt >= MAX_MEASURE_ATTEMPTS) return jsonError(409, '合約內容剛被改動，請重新整理後再存一次', 'contract_changed');
       // 產不出來時（欄位還不足以排版）不查頁碼，其他檢查照做：編輯器那時也讀不到預覽，不會有人在上面放框
@@ -145,6 +147,16 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
 class PageCountNeeded extends Error {
   constructor(readonly layout: PreviewLayout) {
     super('需要先在交易外算出合約的頁數');
+  }
+}
+
+/**
+ * 收款帳號寫入之後，合約沒有寫到。丟出來讓整個交易回滾，由 PUT 回 404：
+ * 只回傳 404 時交易照樣提交，會留下只改了帳號的資料（#1567）。合約已鎖住而且是草稿，正常不會發生。
+ */
+class DraftNotWritten extends Error {
+  constructor() {
+    super('草稿沒有寫入');
   }
 }
 
@@ -398,12 +410,13 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       if (offPage) return jsonError(400, offPage.message, offPage.code);
     }
   }
+  // 從這裡開始寫入：之後的失敗一律丟例外，不得回傳錯誤的回應，交易才會回滾
   await payee?.commit();
   // 只寫已知的欄位：請求多帶的鍵不進資料庫，沒動過的框也一樣（#1536）
   const signatureFields = Array.isArray(body.signature_fields) ? knownSignatureFieldKeys(body.signature_fields as SignatureField[]) : contract.signature_fields;
-  if (!(await saveDraft(tx, id, { fields: payee?.stored ?? fields, signature_fields: signatureFields }))) return contractNotFound();
+  if (!(await saveDraft(tx, id, { fields: payee?.stored ?? fields, signature_fields: signatureFields }))) throw new DraftNotWritten();
   if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
-    if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
+    if (!(await setDraftSigningMethod(tx, id, body.signing_method))) throw new DraftNotWritten();
   }
   // lessee_contact_cleared 只在清過時帶（true）：伺服器分不出「舊內容再存一次」和「新承租人剛好同一個地址」，所以由前端重讀草稿，不在這裡猜（#1337）
   return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}), ...(managerContactIgnored ? { manager_contact_ignored: managerContactIgnored } : {}), ...(bound.ignored ? { template_binding_ignored: bound.ignored } : {}) } });

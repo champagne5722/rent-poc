@@ -1,6 +1,8 @@
 import { readCaseEndSource, type CaseEndSource } from './case-end-source';
 import { listCurrentPartyRelations, type CaseEventRecord, type CaseMemberRecord, type CaseRecord } from './case-store';
 import type { OrgTx } from './pg/with-tx';
+import { effectiveNoticeOf } from './termination-notices/read';
+import type { TerminationBasis } from './termination-notices/rules';
 
 // 案件詳情送到瀏覽器前的過濾（#1377）。案件 API（GET /api/cases/[id]）與屋主的案件頁（case-detail-load.ts）共用，
 // 兩條路徑不各寫一份，所以不會一邊拿掉的欄位另一邊還留著。
@@ -13,18 +15,21 @@ export type PublicCaseRecord = Omit<CaseRecord, 'defaultRentAccountId' | 'defaul
   linkedMasterLeaseCaseId?: string | null;
   /** 結案後結束的來源（#1556）。只給主辦組織；別的組織的成員、還沒結案或沒有紀錄時是 null。 */
   endSource: CaseEndSource | null;
+  /** 提前終止的依據（#1603）：有效的終止通知記的那一種。只給主辦組織；沒有終止通知時是 null。 */
+  endBasis: TerminationBasis | null;
 };
 
 /**
  * 案件事件的對外形狀（#1556）。結束的來源只給主辦組織：別的組織的成員讀到的事件內容拿掉 `endSource` 這個鍵，
- * 否則結案事件會把來源帶出去。發起退租事件既有的 `endReason` 維持原樣，那是這張票之前就有的行為。
+ * 否則結案事件會把來源帶出去。因續約結束的 `endedOn`（新約起租日，#1557）一起拿掉：它說得出有下一份契約。發起退租事件既有的 `endReason` 維持原樣，那是這張票之前就有的行為。
  */
 export function publicCaseEvents<T extends Pick<CaseEventRecord, 'payload'>>(events: readonly T[], viewer: { isHost: boolean }): T[] {
   if (viewer.isHost) return [...events];
   return events.map((e) => {
     if (!('endSource' in e.payload)) return e;
-    const { endSource: _omit, ...payload } = e.payload;
-    void _omit;
+    const { endSource: _source, endedOn: _endedOn, ...payload } = e.payload;
+    void _source;
+    void _endedOn;
     return { ...e, payload };
   });
 }
@@ -60,7 +65,9 @@ export async function publicCaseDetail(
   void _rent;
   void _deposit;
   const endSource = isHost ? await readCaseEndSource(tx, record.id) : null;
-  const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId, endSource } : { ...rest, endSource };
+  // 依據只在案件以提前終止結束時才有意義，其他情況不查
+  const endBasis = endSource === 'early_termination' ? ((await effectiveNoticeOf(tx, record.id))?.basis ?? null) : null;
+  const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId, endSource, endBasis } : { ...rest, endSource, endBasis };
   if (!isHost && (await isOwnerOnly(tx, record.id))) {
     publicRecord.monthlyRent = null;
     publicRecord.currentContractId = null;

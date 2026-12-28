@@ -145,6 +145,8 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
       return jsonError(400, '知悉的日期不得晚於今天', 'known_on_in_future');
     case 'renewal_in_progress':
       return jsonError(409, RENEWAL_IN_PROGRESS_MESSAGE, RENEWAL_IN_PROGRESS_CODE);
+    case 'termination_notice_served':
+      return jsonError(409, '終止通知已經送達，不能單方取消退租', 'termination_notice_served');
   }
 }
 

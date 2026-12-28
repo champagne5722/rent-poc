@@ -2,6 +2,7 @@ import { checkAccess } from '../authorize';
 import { getCase } from '../case-store';
 import type { OrgTx } from '../pg/with-tx';
 import { parseDate } from '../receivables/dates';
+import { effectiveNoticeOf } from '../termination-notices/read';
 import { cancelPeriodsAfterTermination } from './open';
 
 export type TerminatePeriodsResult =
@@ -73,6 +74,7 @@ export async function canCancelPeriods(tx: OrgTx, caseId: string): Promise<boole
 /**
  * 案件的終止日（#1038）：最新一筆發起退租事件（move_out_started）記下的終止日。
  * 結束原因不是提前終止（到期、沒有記錄），或沒有發起退租事件時是 null。最新一筆是到期時也是 null，不回頭找舊的。
+ * 有終止通知時用有效的那一筆（#1603）：發起退租的事件寫入後不能改，更正只在通知上。
  * 權限由呼叫端先確認。
  */
 export async function getTerminationDate(tx: OrgTx, caseId: string): Promise<string | null> {
@@ -82,6 +84,8 @@ export async function getTerminationDate(tx: OrgTx, caseId: string): Promise<str
   );
   const payload = rows[0]?.payload;
   if (!payload || payload.endReason !== 'early_termination') return null;
+  const notice = await effectiveNoticeOf(tx, caseId);
+  if (notice) return notice.terminationDate;
   const date = payload.terminationDate;
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   try {

@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
-  "title": "後端：委託範圍不含點交或業者資格失效時，案件在什麼狀態都不能撤回點交證明（#1693）",
+  "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
+  "title": "新約起租日到了，自動結束上一件案件並轉入押金（#1557）",
   "mode": "major",
-  "handoff_issue": 1693
+  "handoff_issue": 1557
 }

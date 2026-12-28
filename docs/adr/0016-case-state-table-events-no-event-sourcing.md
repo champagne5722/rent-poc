@@ -4,6 +4,10 @@ status: accepted
 
 # 案件用狀態表加事件表，不採全面事件溯源
 
+> 2026-12-28 修訂（#1603，規格 #1585）：決議 7 之外，多一種進退租中的方式。任一方依約定或法定事由終止，經手方記下已送達的終止通知，已經入住的案件在同一個交易進 `move_out`；還沒入住的在入住點交雙方確認後才進；有草稿或簽署中的續約時，那份續約放棄後才進。終止日早於起租日的不進，由 #1554 處理。有終止通知時，發起者不得單方取消退租。委託範圍不含點交的代管案件，通知由屋主登記。原文保留。
+>
+> 2026-12-27 修訂（#1557，[ADR-0123](0123-renewal-is-succession-prior-case-closes-from-active-and-deposit-moves-on-the-new-start-date.md)）：只限續約：決議 3 的 `active` 得直接轉 `closed`；決議 6、8 的 `closed` 得由系統在新約起租日觸發，不適用未結原因；Consequences 的「續約時押金要手動處理」由押金轉入取代。因續約結案的案件，還沒完成的報修仍得寫入。原文保留。
+>
 > 2026-12-25 修訂（#1593，[ADR-0122](0122-who-handles-a-case-comes-from-custody-records-not-from-the-hosting-org.md)）：決議 16 的案件換過手之後，步驟 3 切換組織時一併帶入今天的經手方，步驟 4 的稽核與站內通知寫在經手方的組織，不寫在案件的 `org_id`。沒有換手過的案件不變。原文保留。
 >
 > 2026-12-17 修訂（#854，[ADR-0112](0112-signing-checklist-is-case-documents-cases-link-by-prerequisite-case-active-when-required-documents-done.md)）：決議 11 的「案件只認目前合約」修訂。案件底下有文件項目，必要項目全部完成時案件才生效。原文保留。

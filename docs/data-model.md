@@ -143,6 +143,7 @@
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
 | 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
+| 終止通知 | `org.termination_notices` | 誰通知、依據、事由、通知日、送達日、方式、終止日、欠租的催告日與期限、原因、證明檔、更正了哪一筆 | 已實作（0580，#1603）。只增不改，一件案件只有一筆有效 |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
@@ -284,6 +285,25 @@
 
 包租結束時，轉租案件照 ADR-0104 決議 4 與 `src/lib/master-lease-validity/` 的規則處理。
 
+#### 終止通知（單方終止，#1603）
+
+任一方依約定或法定事由終止租約時，經手方記下已送達的通知（`org.termination_notices`）。適用租賃、包租與轉租案件。
+
+| 依據 | 誰能通知 | 最早的終止日（從送達日隔天起算） |
+| -- | -- | -- |
+| `agreed_any_time` 約定得任意終止 | 出租人、承租人 | 滿一個月；出租人通知時算到當月月底 |
+| `lessor_statutory` 出租人的法定事由 | 出租人 | 滿 30 日 |
+| `lessor_rebuild` 收回重建 | 出租人 | 滿三個月 |
+| `lessee_statutory` 承租人的法定事由 | 承租人 | 滿 30 日 |
+| `lessee_death` 承租人死亡，繼承人終止 | 繼承人 | 滿 30 日。包租案件沒有這一種 |
+
+- 日期規則有兩份：程式的 `src/lib/termination-notices/rules.ts` 與資料表的計算欄位 `earliest_termination_date`，測試逐日比對。契約有沒有約定得任意終止、得用電子郵件通知，只由程式判斷（`contract-terms.ts`）。
+- 有效的通知是沒有被更正的那一筆。更正另加一筆，原本那一筆不改。更正必須指向已經存在的通知，由資料庫守住，所以有效的永遠只有一筆。屋主更正業者附證明檔的那一筆時，必須附自己的證明檔。
+- 案件進退租中的時點：已經入住的在登記當下；還沒入住的在入住點交雙方確認後；有草稿或簽署中的續約時在那份續約放棄後；續約案件在起租日，由每日的計時器 `termination_notice_advance` 執行；其他時點漏掉或當時被擋住的，計時器隔天再試。租期起日一律用 `leaseTermBounds`，舊案件沒有租期時用應收期別補。都走 `startMoveOut`，事件的終止日與原因取自有效的通知。
+- 退租中更正終止日時，`registry.case_terms.terminated_on` 在同一個交易更新。延後的那一段已有別的契約時，整筆不寫。包租更正成屋主終止，或更正送達日時，重新算通知轉租承租人的期限並再通知一次。
+- 結案時，租賃單位履歷的終止日與原因取自有效的通知。結束的來源是「提前終止」，依據從有效的通知讀。
+- 有終止通知時不能單方取消退租。
+
 #### 委託管理案件與委託租賃案件的結束
 
 委託管理案件與委託租賃案件用同一套規則結束：
@@ -306,7 +326,7 @@
 
 清單寫在業務定義的 `writeBacks`。刊登資格在案件離開生效中時就失去，所以刊登在同一個交易下架，不等到已結案（`case_terms_unlist`）。包租期滿而案件還沒退租時，由每日的計時器下架。轉租同意的權源在包租案件離開生效中或被放棄時，由觸發器在同一個交易失效（`cases_lapse_sublease_consent`）；取消退租時重新登錄（見 4.4 的「包租案件」）。履歷與動產狀況由觸發器在案件轉成已結案、已終止或已到期的同一個交易寫回（`registry.write_back_on_case_end`，migration 0401，#1038）：
 
-- 履歷寫進 `registry.rental_unit_history`，案件的每個租賃單位一筆。結束原因是到期、提前終止（附原因文字）、續約、屋主記錄結束此案件、移交生效，或沒有記結束原因。租賃案件的結束原因與案件的「結束的來源」值相同，但規則有兩處：案件詳情與列表讀 `org.case_end_source`，履歷由 `registry.write_back_on_case_end` 自己對照（migration 0481，#1556）。改來源的值或對照時，這兩處必須一起改。結案事件記 `endSource`，走退租結案時取自發起退租那一筆；續約由 #1557 寫入。`before_start_cancellation` 現在沒有寫入履歷，#1554 寫入時必須一起改履歷的 CHECK 與寫回函式。經 `registry.rental_unit_history_for` 讀：自己登錄這個單位的組織（屋主）看全部，其他組織只看自己主辦的案件。業者因為申請而看得到這個單位時，也只看自己主辦的，看不出別家業者有沒有（ADR-0106 決議 3，migration 0513，#1576）。別的組織填的結束原因文字，只給屋主是當事人的四種業務（租賃、包租、委託管理、委託租賃）。轉租與日後新增的業務回空值，業務、期間、結束日與結束原因的類別照回：屋主不是轉租契約的當事人（ADR-0112 決議 8，#1470）。包租結案後業者讀不到房子，從自己主辦的案件讀履歷：`GET /api/cases/[id]/case-history`，只給主辦組織。
+- 履歷寫進 `registry.rental_unit_history`，案件的每個租賃單位一筆。結束原因是到期、提前終止（附原因文字）、續約、屋主記錄結束此案件、移交生效，或沒有記結束原因。租賃案件的結束原因與案件的「結束的來源」值相同，但規則有兩處：案件詳情與列表讀 `org.case_end_source`，履歷由 `registry.write_back_on_case_end` 自己對照（migration 0481，#1556）。改來源的值或對照時，這兩處必須一起改。結案事件記 `endSource`，走退租結案時取自發起退租那一筆；續約由系統在新約起租日寫入，另帶 `endedOn`（新約起租日），履歷的結束日期用它，不用執行的那一天（migration 0560，#1557）。`before_start_cancellation` 現在沒有寫入履歷，#1554 寫入時必須一起改履歷的 CHECK 與寫回函式。經 `registry.rental_unit_history_for` 讀：自己登錄這個單位的組織（屋主）看全部，其他組織只看自己主辦的案件。業者因為申請而看得到這個單位時，也只看自己主辦的，看不出別家業者有沒有（ADR-0106 決議 3，migration 0513，#1576）。別的組織填的結束原因文字，只給屋主是當事人的四種業務（租賃、包租、委託管理、委託租賃）。轉租與日後新增的業務回空值，業務、期間、結束日與結束原因的類別照回：屋主不是轉租契約的當事人（ADR-0112 決議 8，#1470）。包租結案後業者讀不到房子，從自己主辦的案件讀履歷：`GET /api/cases/[id]/case-history`，只給主辦組織。
 - 動產狀況只在已結案時寫：退租點交每一列的狀況寫到對應動產的狀況備註。屋主提供的動產寫在屋主的組織。
 
 已放棄的案件不寫回。
