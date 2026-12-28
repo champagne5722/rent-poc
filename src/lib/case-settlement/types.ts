@@ -80,5 +80,9 @@ export type SettlementFailure =
   | { reason: 'open_subleases'; subleaseCaseIds: string[]; total: number };
 
 export type RecordSettlementResult =
-  | { ok: true; record: SettlementRecord; unsettledDeposit: boolean }
+  /**
+   * cancelledPeriods、releasedToPrepaid（#1721）：結案時一併取消的應收期別（提前終止、使用者還沒按取消的那些），
+   * 與配在上面、轉成預收租金的金額。沒有時是空陣列與 0。
+   */
+  | { ok: true; record: SettlementRecord; unsettledDeposit: boolean; cancelledPeriods: string[]; releasedToPrepaid: number }
   | { ok: false; failure: SettlementFailure };

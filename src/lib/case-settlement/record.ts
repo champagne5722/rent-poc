@@ -1,6 +1,6 @@
 import { appendAudit } from '../audit';
 import { moveOutEndSource } from '../case-end-source';
-import { getDepositBalance } from '../case-ledger';
+import { cancelPeriodsAfterTermination, getDepositBalance, getTerminationDate, leaseTermBounds, withinTerm } from '../case-ledger';
 import { dispatch, getCase, hasValidMandate, openSubleasesOf } from '../case-store';
 import { MOVE_OUT_CLOSE_FIXED_FACTS } from '../inspection-records/case-advance';
 import { newUlid } from '../pg/ulid';
@@ -21,8 +21,10 @@ import {
 // （`registry.on_behalf_mandate` 回零列）。判定必須在案件所在的組織內做，授權當下屋主的交易還沒有組織脈絡。資料庫的觸發器 org.case_settlements_before_insert 再檢查一次：
 // 案件是租賃案件、正在結算中、結算日不晚於今天、記錄人是目前的使用者、包租案件底下沒有未結束的轉租案件。
 //
+// 結案前順帶取消提前終止之後的應收期別（#1721）：見函式內的說明。這是這個函式唯一寫帳的地方。
+//
 // 押金餘額不是 0 時仍然結案，但必須填未結原因（R2，ADR-0016 決議 6，#1038）。沿用 decideClose：事件放使用者填的未結原因，
-// dispatch 另寫 case.unsettled_close 稽核（稽核不放原因文字）。只讀餘額，不寫任何台帳。
+// dispatch 另寫 case.unsettled_close 稽核（稽核不放原因文字）。押金只讀餘額，不寫押金的分錄。
 // 備註只存在 org.case_settlements。案件事件與稽核事件都不放備註（事件寫入後刪不掉，ADR-0019 決議 5）。
 
 /** 資料庫的台北日期，與觸發器用同一個來源。 */
@@ -75,6 +77,17 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
   const unsettledReason = input.unsettledReason?.trim() || null;
   if (unsettledDeposit && unsettledReason === null) return { ok: false, failure: { reason: 'unsettled_reason_required' } };
 
+  // 提前終止而還沒取消的應收期別，在結案的同一把鎖內取消，配在上面的租金轉回預收租金（#1721）。
+  // 結案後不能再取消（取消只在結算中做），不在這裡處理的話，多繳的租金會永遠留在租金收入，該退的金額看不到；
+  // 而且「先取消再結案」與「直接結案」同一組事實會得到兩種帳。
+  // 依據是案件記下的終止日，和取消應收期別用的是同一天；沒有記下終止日（到期結束），或終止日不在租期內（資料有誤）時不處理。
+  // 放在全部的拒絕之後：結算被擋下時什麼都不寫。
+  const terminationDate = await getTerminationDate(tx, input.caseId);
+  const cancelled =
+    terminationDate !== null && withinTerm(terminationDate, await leaseTermBounds(tx, input.caseId))
+      ? await cancelPeriodsAfterTermination(tx, input.caseId, terminationDate)
+      : { cancelledPeriods: [], releasedToPrepaid: 0 };
+
   // 先寫紀錄再結案：觸發器要求案件仍在結算中
   const id = newUlid();
   const evidence = input.evidence;
@@ -119,5 +132,5 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
     object: { type: 'case', id: input.caseId },
     payload: { case_id: input.caseId, method: input.method },
   });
-  return { ok: true, record: toRecord(rows[0]), unsettledDeposit };
+  return { ok: true, record: toRecord(rows[0]), unsettledDeposit, ...cancelled };
 }

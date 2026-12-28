@@ -1,10 +1,10 @@
 import { Client, type Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getDepositBalance } from '../case-ledger';
+import { getDepositBalance, terminateCasePeriods } from '../case-ledger';
 import { recordSettlement } from '../case-settlement/record';
 import { pgDriver } from '../pg/drivers';
 import { fromPgClient } from '../pg/executor';
-import { seedLedgerCase, seedLedgerMember, setCaseState } from '../pg/ledger-test-kit';
+import { ledgerFacts, moveToSettling, seedLedgerCase, seedLedgerMember, setCaseState } from '../pg/ledger-test-kit';
 import { migrate } from '../pg/migrate';
 import { closeTestPool, createTestPool, dropTestDatabase } from '../pg/pg-database-kit';
 import { withClusterLock } from '../pg/pg-test-support';
@@ -134,6 +134,32 @@ describe.skipIf(!adminUrl)('入帳與系統外結算同時送出：真實 Postgr
     expect(await settlement).toEqual({ ok: false, failure: { reason: 'unsettled_reason_required' } });
     expect(await stateOf(caseId)).toBe('settling');
     expect(await inOrg((tx) => getDepositBalance(tx, caseId))).toBe(60000);
+  });
+
+  it('預繳後提前終止，取消應收期別與結算同時送出 20 回：不論誰先，結案後的帳都是租金 3 萬、預收 6 萬', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const caseId = await inOrg(async (tx) => {
+        const id = await seedLedgerCase(tx, orgA);
+        const received = await confirmReceipt(tx, candidate(id, { purpose: 'rent', amount: 90000 }));
+        if (!received.ok) throw new Error(`入帳失敗：${received.failure.code}`);
+        await moveToSettling(tx, id, '2026-11-20');
+        return id;
+      });
+      const [cancel, settlement] = await Promise.all([inOrg((tx) => terminateCasePeriods(tx, caseId, '2026-11-20')), inOrg((tx) => settle(tx, caseId))]);
+      expect(settlement.ok, `第 ${round + 1} 回`).toBe(true);
+      // 取消先到就由它取消，結算先到就由結算取消，取消回 wrong_state
+      expect(cancel.ok ? 'ok' : cancel.reason, `第 ${round + 1} 回`).toMatch(/^(ok|wrong_state)$/);
+      expect(await stateOf(caseId)).toBe('closed');
+      expect(await inOrg((tx) => ledgerFacts(tx, caseId)), `第 ${round + 1} 回`).toEqual({
+        balances: { 'asset.bank': 90000, 'income.rent': 30000, 'liability.prepaid_rent': 60000 },
+        activeAllocations: [['2026-11', 30000]],
+        periods: [
+          ['2026-11', 'active'],
+          ['2026-12', 'cancelled'],
+          ['2027-01', 'cancelled'],
+        ],
+      });
+    }
   });
 
   it('不控制先後，同時送出 20 回：每一回恰好一個成立，不會兩個都成立', async () => {
