@@ -25,3 +25,5 @@ export {
   type RemitterKind,
   type SocialHousingChange,
 } from './types';
+export { cancelStateAllowed, periodCancellers, type CancelCaller, type PeriodCanceller } from './cancel-authority';
+export { pendingCancellation, periodsCloseBlocker, periodsCloseBlockerText, type PendingCancellation, type PeriodsCloseBlocker } from './pending-cancellation';

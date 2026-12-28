@@ -2,16 +2,18 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// #1721：寫案件的帳，上鎖順序固定是「案件、押金台帳」。規則的正本在 src/lib/ledger/README.md 的「鎖的順序」。
+// #1784（#1721 拆出）：寫案件的帳，上鎖順序固定是「案件、押金台帳」。規則的正本在 src/lib/ledger/README.md 的「鎖的順序」。
 //
-// 為什麼要守：結案、取消應收期別、續約結束都先鎖案件列。寫分錄的流程如果先鎖押金台帳、之後才等案件
-// （第二階段的分錄觸發器會鎖案件列，db/staged/ledger_guards_phase2.sql），兩個交易會互等，資料庫中止其中一個。
-// 更糟的是完全不鎖案件：案件狀態在鎖外讀，同時送出的結案先成立時，款項會寫進已結案的案件。
+// 為什麼要守：取消應收期別、結案、結束此案件都先鎖案件列。入帳確認不鎖案件的話，取消與入帳不會依序進行：
+// 入帳算好的配置可能落在正要取消的期別上，租金就留在已取消的期別。順序反過來（先鎖押金台帳、之後才等案件）的話，
+// 兩個交易會互等，資料庫中止其中一個。
 //
 // 這個測試掃原始碼，新的寫分錄入口或新的押金台帳鎖出現時會失敗，要求登記「案件由誰鎖」：
 // - self：這個檔自己鎖。鎖案件的呼叫必須出現在鎖押金台帳之前（依原始碼的先後）。
 // - caller：由呼叫端鎖。列出的每個呼叫端檔案都必須有鎖案件的呼叫。
-// 掃原始碼分不出執行時的先後，所以另有執行時的測試：receipt-settlement-race.pg.test.ts「案件被別的交易鎖住時…」。
+// 新的入口沒登記就失敗，這是設計：例如 PR #1715（續約轉押金）的 src/lib/ledger/deposit-transfer.ts 併進來時，
+// 兩項檢查都會失敗，必須登記並確認它（或它的呼叫端）先鎖案件。
+// 掃原始碼分不出執行時的先後，所以另有執行時的測試：src/app/api/cases/prepaid-termination-race.pg.test.ts「上鎖順序：…」。
 
 const SRC = join(__dirname, '..', '..'); // src/
 
@@ -20,7 +22,8 @@ type CaseLock = { by: 'self' } | { by: 'caller'; callers: string[] };
 /** 寫分錄的檔（呼叫 postJournal 或 reverseJournal），以及案件由誰鎖。路徑相對於 src/。 */
 const JOURNAL_WRITERS: Record<string, CaseLock> = {
   'lib/ledger/confirm-receipt.ts': { by: 'self' },
-  // 取消應收期別與它的呼叫端：terminateCasePeriods 先 lockCase，才呼叫 cancelPeriodsAfterTermination
+  // 取消應收期別與它的呼叫端：terminateCasePeriods 先 lockCase，才呼叫 cancelPeriodsAfterTermination。
+  // cancelPeriodsAfterTermination 另一個呼叫端是示範資料的補資料測試，不是正式入口
   'lib/ledger/period-release.ts': { by: 'caller', callers: ['lib/case-ledger/terminate.ts'] },
 };
 

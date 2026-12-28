@@ -1,6 +1,7 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { dispatch, getCase, openSubleasesOf } from '../case-store';
+import { lockCase } from '../case-store/case-lock';
 import { lockRenewalSource, renewalInProgressOf } from '../case-store/renewal';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
@@ -40,7 +41,9 @@ export type MoveOutFailure =
   /** 知悉日晚於今天。 */
   | 'known_on_in_future'
   /** 屋主自租的案件有草稿或簽署中的續約案件（#1475）：先放棄續約才能退租。 */
-  | 'renewal_in_progress';
+  | 'renewal_in_progress'
+  /** 終止日之後的應收期別已經取消（#1784）：取消不能復原，退租不能再取消。 */
+  | 'periods_cancelled';
 
 /**
  * 屋主提前終止包租時給包租業者的提醒（R12，ADR-0104 決議 4，條例第 30 條第 1 項）。
@@ -133,6 +136,7 @@ export async function startMoveOut(
  *   部分承租人的確認與已記的催告留在撤回的紀錄上，當作歷史。
  * - 退租點交已確認或視為完成：雙方已確認，不能取消（inspection_submitted）。
  * - 終點延後的那一段已有別的契約：資料庫擋下，丟出 23P01（termOverlapRefusalOf 轉成說明），呼叫端的交易必須回滾（#1605）。
+ * - 終止日之後的應收期別已經取消：不能取消（periods_cancelled，#1784）。
  */
 export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
   const kase = await getCase(tx, input.caseId);
@@ -141,6 +145,10 @@ export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPar
   if (kase.state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   const record = await findRecord(tx, input.caseId, { kind: 'move_out' }, 'lessor', true);
   if (record && record.state !== 'draft' && record.state !== 'pending_lessee_confirmation') return { ok: false, reason: 'inspection_submitted' };
+  // 應收期別已經取消過（#1784）：取消不能復原，退租也就不能再取消。屋主有「結束此案件」的出口時能在退租中取消應收期別
+  // （src/lib/case-ledger/cancel-authority.ts）；之後案件只能往前走（結算，或結束此案件）。先鎖案件，和取消應收期別依序進行
+  await lockCase(tx, input.caseId);
+  if (await hasCancelledPeriods(tx, input.caseId)) return { ok: false, reason: 'periods_cancelled' };
   const withdrawn = record?.state === 'pending_lessee_confirmation' ? record : null;
   if (withdrawn) {
     // 先撤回再轉移：資料庫要求撤回時案件仍在退租中
@@ -253,4 +261,13 @@ export async function markDeemedCompleted(tx: OrgTx, input: { caseId: string; re
   });
   const advance = await advanceCaseAfterMoveOutInspection(tx, { caseId: input.caseId, actorPartyId: input.actorPartyId });
   return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))!, noticeId: latest.id, advance };
+}
+
+/** 這件案件有沒有已取消的應收期別。只有取消應收期別（提前終止）會把期別改成已取消。 */
+async function hasCancelledPeriods(tx: OrgTx, caseId: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM org.receivable_periods WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND state = 'cancelled' LIMIT 1`,
+    [caseId],
+  );
+  return rows.length > 0;
 }

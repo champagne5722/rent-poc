@@ -10,6 +10,7 @@ import { inHostOrgTx, moveOutFailureResponse } from '@/lib/inspection-records/ro
 // 取消退租讓期間的終點延後（提前終止的終止日不再算數）。延後的那一段已有另一份簽署中或簽完的契約時，資料庫擋下整個交易，
 // 回 409 term_overlap 與送簽相同的說明，案件留在退租中（#1605）。
 // 回應：200 { data: { state: 'active' } }。不在 move_out 回 409 wrong_state。
+// 終止日之後的應收期別已經取消時回 409 periods_cancelled（#1784）：取消應收期別不能復原，退租不能再取消。
 
 export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { releaseCase, writeAsHostOrMember, type ReleaseCaseResult } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
+import { periodsCloseBlockerResponse } from '@/lib/case-settlement/route-support';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk } from '@/lib/http';
 import { Unauthenticated } from '@/lib/request-context';
@@ -29,6 +30,10 @@ import { Unauthenticated } from '@/lib/request-context';
 //   409 `mandate_still_valid`：代管租賃案件的委託仍然有效，由業者照常處理。什麼都沒有寫。
 //   409 `master_lease_term_not_ended`：包租案件的租期還沒過，或沒填租期。什麼都沒有寫。
 //   409 `sublease_in_progress`：包租案件的物件有進行中的轉租案件。固定文字，不帶案件 ID、次承租人與數量。什麼都沒有寫。
+//   409 `periods_pending_cancellation`（#1784）：案件提前終止，終止日之後還有沒取消的應收期別。不看是誰按的。什麼都沒有寫。
+//       error 寫出哪幾期、收了多少、誰可以取消、去哪裡按；另帶 terminationDate、periodKeys、allocated、cancelBy、callerCanCancel。
+//       委託已失效的代管租賃與能結束的包租，屋主在退租中就能取消（POST /api/cases/[id]/ledger/cancel-periods），取消後再結束。
+//   409 `termination_date_unusable`（#1784）：案件記的終止日用不了（資料異常），帶 problem、terminationDate、termStart、termEnd。
 //   409 `wrong_state`：案件的狀態不能結束（草稿、簽署中、已結案，代管租賃案件另加結算中）。
 //   404：案件不存在、不是代管租賃案件或包租案件、沒有來源申請的舊包租案件、不是成員、承租人、別的屋主、viewer、staff，
 //       回應逐位元相同。409 只有通過授權的人看得到，所以不洩漏案件存在。
@@ -49,6 +54,8 @@ function releaseResponse(result: ReleaseCaseResult): Response {
       return masterLeaseTermNotEnded();
     case 'sublease_in_progress':
       return subleaseInProgress();
+    case 'periods_blocked':
+      return periodsCloseBlockerResponse(result.blocker, '結束此案件');
     case 'not_found':
       // 授權通過後不會發生，防禦用，回應與案件不存在相同
       return caseNotFound();

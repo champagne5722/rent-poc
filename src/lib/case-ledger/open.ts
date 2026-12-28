@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import { releasePeriodAllocations } from '../ledger/period-release';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { cancelPeriodsAfter, splitPeriods, type PeriodDraft } from '../receivables';
@@ -73,15 +74,26 @@ export async function openCaseLedger(tx: OrgTx, caseId: string, terms: LeaseTerm
   return { opened: true, ledgerId, periodCount: drafts.length, periodsSkipped: skipped };
 }
 
+/** 取消應收期別的結果。 */
+export interface CancelledPeriods {
+  /** 這次取消的期別鍵。 */
+  cancelledPeriods: string[];
+  /** 已取消的期別上原本配的租金，轉成預收租金的金額（#1784）。沒有時是 0。 */
+  releasedToPrepaid: number;
+}
+
 /**
- * 合約提前終止：終止日之後才開始的期別改 cancelled，回傳被取消的期別鍵。
- * 終止日所在的期別不調整金額，也不取消（ADR-0050 決議 5）。已取消的期別不重複處理。
- * 終止日格式不對時丟 RangeError。權限與終止的業務判斷由呼叫端負責。
+ * 合約提前終止：終止日之後才開始的期別改 cancelled，並把配在這些期別上的租金轉回預收租金（#1784）。
+ * 終止日所在的期別不調整金額，也不取消（ADR-0050 決議 5）。已取消的期別不重複取消。
+ * 先轉回預收、再取消期別：有效的配置不會有一刻指向已取消的期別。
+ * 只處理這次取消的期別。之前就已取消、上面還留著有效配置的期別（修正前留下的）不動：既有資料要不要補正由使用者決定（#1721）。
+ * 終止日格式不對時丟 RangeError。權限、鎖住案件（lockCase）與終止的業務判斷由呼叫端負責。
  */
-export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, terminationDate: string): Promise<string[]> {
+export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, terminationDate: string): Promise<CancelledPeriods> {
   const periods = await listPeriods(tx, caseId);
   const after = cancelPeriodsAfter(periods, terminationDate);
   const toCancel = after.filter((p, i) => p.state === 'cancelled' && periods[i].state === 'active');
+  const released = await releasePeriodAllocations(tx, caseId, toCancel.map((p) => p.id), terminationDate);
   for (const period of toCancel) {
     await tx.query(`UPDATE org.receivable_periods SET state = 'cancelled' WHERE id = $1 AND state = 'active'`, [period.id]);
   }
@@ -92,5 +104,5 @@ export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, t
       payload: { cancelled_count: toCancel.length },
     });
   }
-  return toCancel.map((p) => p.periodKey);
+  return { cancelledPeriods: toCancel.map((p) => p.periodKey), releasedToPrepaid: released.released };
 }

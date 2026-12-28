@@ -757,13 +757,14 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     return { status: res.status, body: await res.json() };
   };
 
+  // canCancelPeriods（#1784）：委託已無效時，業者的寫入凍結，應收期別由屋主取消，所以是 true。畫面另看 terminationDate，沒有終止日時不顯示取消
   it('結算中而且委託已無效：屋主 canClose true，data 是 null；沒有組織脈絡的屋主也一樣', async () => {
     const { mandate, leaseCaseId } = await seedManaged();
     await setState(leaseCaseId, 'settling');
     await endMandate(mandate.caseId);
     for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
       as();
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });
+      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: true, terminationDate: null } } });
     }
   });
 
@@ -818,10 +819,11 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
       );
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
+    // 委託已無效：由屋主取消應收期別（#1784）
     asOwnerOrg(WANG);
-    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: false, terminationDate: '2026-12-10' });
+    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: true, terminationDate: '2026-12-10' });
     asParty(WANG);
-    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: false, terminationDate: '2026-12-10' });
+    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: true, terminationDate: '2026-12-10' });
   });
 
   it.each(['active', 'move_out', 'closed'])('案件在 %s：屋主讀到的是 404，與案件不存在相同', async (state) => {

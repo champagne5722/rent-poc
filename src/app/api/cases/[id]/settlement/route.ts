@@ -12,7 +12,7 @@ import {
   type SettlementFailure,
 } from '@/lib/case-settlement';
 import { checkCloseAccess, readSettlementBody, settlementFailureResponse } from '@/lib/case-settlement/route-support';
-import { canCancelPeriods, getDepositBalance, getTerminationDate } from '@/lib/case-ledger';
+import { canCancelPeriods, getDepositBalance, getTerminationDate, periodCancellers } from '@/lib/case-ledger';
 import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -36,6 +36,9 @@ import { toDbContext, Unauthenticated } from '@/lib/request-context';
 // 回應：201 { data: { state: 'closed', record, unsettledDeposit } }。
 // 錯誤：400 請求不合法、413 證明檔太大、409 mandate_still_valid（屋主結案時委託仍然有效）、409 wrong_state（不在結算中，含已結案）、409 not_applicable（委託管理案件）、
 //       409 open_subleases（包租案件底下有未結束的轉租案件，帶 subleaseCaseIds 與 total）、422 settled_on_in_future、
+//       409 periods_pending_cancellation（#1784：案件提前終止，終止日之後還有沒取消的應收期別。兩條路徑都擋，不看是誰按的。
+//       error 寫出哪幾期、收了多少、誰可以取消、去哪裡按；另帶 terminationDate、periodKeys、allocated、cancelBy、callerCanCancel）、
+//       409 termination_date_unusable（#1784：案件記的終止日用不了，資料異常；帶 problem、terminationDate、termStart、termEnd）、
 //       422 unsettled_reason_required（押金餘額不是 0，沒有填未結原因）。
 // 押金餘額不是 0 時仍然結案，unsettledDeposit 是 true，未結原因寫進結案事件，並寫未結稽核（ADR-0016 決議 6）。
 
@@ -146,11 +149,12 @@ function created(result: Extract<RecordSettlementResult, { ok: true }>): Respons
 // 回應：200 { data: SettlementRecord | null, meta: { canClose, unsettledReasonRequired, canCancelPeriods, terminationDate } }。案件還沒結案時 data 是 null。
 // canClose 是呼叫者現在能不能記錄（case.close，含案件狀態），給畫面決定要不要顯示表單。
 // canCancelPeriods（boolean，#1182）是呼叫者現在能不能取消應收期別（ledger.cancel_periods，含案件狀態），與 POST cancel-periods 用同一份授權判斷（hasCancelPeriodsAccess()），再加案件必須在結算中（不在結算中時 POST 回 409）。
-// 只有主辦組織有寫入權限的人才是 true；代管業者要委託範圍含收租；屋主路徑一律 false。
+// 主辦組織有寫入權限的人才是 true；代管業者要委託範圍含收租。屋主路徑（#1784）：現在輪到屋主取消時是 true
+// （業者的委託範圍不含收租，或委託已失效；src/lib/case-ledger/cancel-authority.ts），和 POST cancel-periods 的屋主路徑同一份判斷。
 // terminationDate（string | null，YYYY-MM-DD，#1182）是最新一筆發起退租記下的終止日。提前終止才有值；到期、沒有記錄結束原因或沒有發起退租時是 null。
 // unsettledReasonRequired 是押金餘額不是 0：畫面必須顯示未結原因欄並要求填寫（R2，#1038）。
 // 屋主（代管租賃案件的 lessor，MIL-246 畫面段）走第二條路徑，只在案件結算中時讀得到：data 一律是 null，不給結算紀錄與證明檔，
-// canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。canCancelPeriods 是 false，terminationDate 照案件的記錄回（屋主讀得到案件事件）。委託是否有效在案件所在的組織內判定。
+// canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。canCancelPeriods 見上，terminationDate 照案件的記錄回（屋主讀得到案件事件）。委託是否有效在案件所在的組織內判定。
 // 其他人與其他狀態（承租人、別的屋主、別的案件變體的 lessor、不是成員、案件不在結算中）回 404，與案件不存在逐位元相同。
 export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
   const id = await caseIdOf(params);
@@ -193,8 +197,8 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
         meta: {
           canClose: !(await hasValidMandate(tx, tx.caseId)),
           unsettledReasonRequired: (await getDepositBalance(tx, tx.caseId)) !== 0,
-          // 取消應收期別只有主辦組織的路徑能做（POST cancel-periods 擋下案件成員）
-          canCancelPeriods: false,
+          // 現在輪到屋主取消時才是 true（#1784），和 POST cancel-periods 的屋主路徑同一份判斷
+          canCancelPeriods: tx.relations.includes('lessor') && (await periodCancellers(tx, tx.caseId, 'lessor')).includes('lessor'),
           terminationDate: await getTerminationDate(tx, tx.caseId),
         },
       }),

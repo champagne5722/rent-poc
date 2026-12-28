@@ -1,9 +1,11 @@
 import type { NextRequest } from 'next/server';
 import { checkAccess } from '../authorize';
+import { periodsCloseBlockerText } from '../case-ledger/pending-cancellation';
 import { caseNotFound } from '../case-store/route';
 import { jsonError, jsonOk, readJson } from '../http';
 import type { OrgTx } from '../pg/with-tx';
 import { settlementBlocker } from './record';
+import type { PeriodsCloseBlocker } from '../case-ledger/pending-cancellation';
 import type { SettlementFailure } from './types';
 
 // 系統外結算紀錄 route 共用的小工具（MIL-243）。
@@ -22,6 +24,9 @@ export function settlementFailureResponse(failure: SettlementFailure): Response 
       return jsonError(409, '案件必須在結算中，才能記錄系統外結算', 'wrong_state');
     case 'settled_on_in_future':
       return jsonError(422, '結算日不得晚於今天', 'settled_on_in_future');
+    case 'periods_pending_cancellation':
+    case 'termination_date_unusable':
+      return periodsCloseBlockerResponse(failure, '記錄結算');
     case 'unsettled_reason_required':
       return jsonError(422, '押金餘額不是 0，請填未結原因', 'unsettled_reason_required');
     case 'mandate_still_valid':
@@ -37,6 +42,15 @@ export function settlementFailureResponse(failure: SettlementFailure): Response 
         { status: 409 },
       );
   }
+}
+
+/**
+ * 結案被待取消的期別擋下時的回應（#1784）：409，error 寫出哪幾期、收了多少、誰可以取消、去哪裡按，其餘欄位原樣帶出。
+ * 系統外結算與結束此案件共用。只有通過授權的人看得到。
+ */
+export function periodsCloseBlockerResponse(blocker: PeriodsCloseBlocker, then: '記錄結算' | '結束此案件'): Response {
+  const { reason, ...detail } = blocker;
+  return jsonOk({ error: periodsCloseBlockerText(blocker, then), code: reason, ...detail }, { status: 409 });
 }
 
 export type CloseAccess =

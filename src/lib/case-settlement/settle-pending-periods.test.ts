@@ -26,6 +26,8 @@ const AFTER_CANCEL = {
     ['2026-12', 'cancelled'],
     ['2027-01', 'cancelled'],
   ],
+  // 依分錄生效日：全部記在入帳日，轉回預收也是
+  byDate: [['2026-11-08', { 'asset.bank': 90000, 'income.rent': 30000, 'liability.prepaid_rent': 60000 }]],
 };
 const WHO = { cancelBy: ['host_org'], callerCanCancel: true };
 const BLOCKED = { ok: false, failure: { reason: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2026-12', '2027-01'], allocated: 60000, ...WHO } };

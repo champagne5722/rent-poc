@@ -211,8 +211,9 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     states: { lease: OPERATING, management: [] },
   },
   // 提前終止後取消應收期別（R14，#1037）：與登錄入帳同一批人。取消不能復原，「只在結算中」由資料函式檢查，動作表只擋終態
+  // 屋主（代管租賃與包租的 lessor，#1784）：業者不能取消時由屋主取消。條件在資料函式（case-ledger/cancel-authority.ts）判定，不在這張表
   'ledger.cancel_periods': {
-    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'sublease.lessor'],
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
     states: { lease: OPERATING, management: [] },
   },
   // 案件的帳務設定（MIL-123）：匯款識別與預設收款帳戶。不是代操作，所以代管案件不查委託範圍

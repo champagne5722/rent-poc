@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import { periodsCloseBlocker, type PeriodsCloseBlocker } from '../case-ledger/pending-cancellation';
 import { taiwanDate } from '../cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -24,6 +25,11 @@ import { masterLeaseReleasable } from './master-lease-release';
 // - 轉移是 `release_master_lease`：事件 `closed` 加 `via=owner_release`，沒有 `audit_unsettled_close`。
 // - 允許的狀態多一個結算中（包租案件進結算後屋主也要有出口）。代管租賃在結算中另有屋主的結算路徑，這裡仍回 `wrong_state`。
 // - 稽核沿用 `case.release`，payload 只有 `{ by }`。
+//
+// 待取消的應收期別（#1784）：案件提前終止、終止日之後還有沒取消的應收期別時，兩種案件、兩條路徑都先擋下，什麼都不寫。
+// 這條出口不經過結算，以前也不檢查：提前終止的包租案件留到原租期屆滿，屋主就能直接結案，多收的租金留在租金收入。
+// 判斷與系統外結算共用 `periodsCloseBlocker`（終止日只有一個來源）。排在其他條件之後：先確定這個人真的有這條出口，再說要先取消。
+// 屋主在退租中就能取消（src/lib/case-ledger/cancel-authority.ts），取消後回來結束。
 
 /** 誰結束的：主辦組織的管理員（`host_org`）或屋主（`lessor`）。只進稽核事件。 */
 export type ReleasedBy = 'host_org' | 'lessor';
@@ -38,6 +44,8 @@ export type ReleaseCaseResult =
   | { ok: false; reason: 'master_lease_term_not_ended' }
   /** 包租案件：這個物件有進行中的轉租案件。 */
   | { ok: false; reason: 'sublease_in_progress' }
+  /** 終止日之後還有沒取消的應收期別，或案件記的終止日用不了（#1784）。`blocker` 寫出哪幾期、收了多少、誰可以取消。 */
+  | { ok: false; reason: 'periods_blocked'; blocker: PeriodsCloseBlocker }
   /** 不是這個組織的代管租賃或包租案件，或沒有來源申請的舊包租案件。授權通過後不會發生，保留給防禦。 */
   | { ok: false; reason: 'not_found' };
 
@@ -87,6 +95,8 @@ export async function releaseCase(
       case 'no_source_request':
         return { ok: false, reason: 'not_found' };
     }
+    const blocker = await periodsCloseBlocker(tx, caseId, 'lessor', now);
+    if (blocker) return { ok: false, reason: 'periods_blocked', blocker };
     const released = await dispatch(tx, caseId, { type: 'release_master_lease' }, { now, actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion });
     // 狀態與案件種類都已檢查，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
     if (!released.ok) throw new Error(`案件 ${caseId} 在 ${state} 卻不接受屋主結束包租`);
@@ -97,6 +107,9 @@ export async function releaseCase(
   if (state !== 'active' && state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   // 委託仍然有效：什麼都不寫
   if (await hasValidMandate(tx, caseId)) return { ok: false, reason: 'mandate_still_valid' };
+
+  const blocker = await periodsCloseBlocker(tx, caseId, input.by, now);
+  if (blocker) return { ok: false, reason: 'periods_blocked', blocker };
 
   const result = await dispatch(
     tx,
