@@ -125,7 +125,7 @@ export async function loadAccessFacts(
   object: AuthObject,
   lock: boolean,
 ): Promise<LoadedFacts> {
-  // 由呼叫者的組織經手、資料放在別的組織的案件：先切到那裡，下面的查詢才讀得到（ADR-0123）。
+  // 由呼叫者的組織經手、資料放在別的組織的案件：先切到那裡，下面的查詢才讀得到（ADR-0124）。
   // 組織層的物件不動，同一個交易可能正在處理案件；物件只在自己的組織查，所以先回來
   if (rc.kind === 'org' && t.kind === 'org' && object.type !== 'org') {
     await enterHandledRecord(t, rc.orgId, object.type === 'property' ? null : { kind: object.type, id: object.id }, lock);

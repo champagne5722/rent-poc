@@ -4,7 +4,7 @@ status: accepted
 
 # 案件用狀態表加事件表，不採全面事件溯源
 
-> 2026-12-28 修訂（#1594，[ADR-0123](0123-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)）：代管租賃案件在委託結束後由屋主經手時，決議 6 的退租點交照自管，由雙方確認，不需要點交證明。決議 10 的「有進行中的簽署任務時必須擋下」取消，簽署中的文件不擋換手。
+> 2026-12-28 修訂（#1594，[ADR-0124](0124-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)）：代管租賃案件在委託結束後由屋主經手時，決議 6 的退租點交照自管，由雙方確認，不需要點交證明。決議 10 的「有進行中的簽署任務時必須擋下」取消，簽署中的文件不擋換手。
 
 > 2026-12-25 修訂（#1593，[ADR-0122](0122-who-handles-a-case-comes-from-custody-records-not-from-the-hosting-org.md)）：決議 16 的案件換過手之後，步驟 3 切換組織時一併帶入今天的經手方，步驟 4 的稽核與站內通知寫在經手方的組織，不寫在案件的 `org_id`。沒有換手過的案件不變。原文保留。
 >

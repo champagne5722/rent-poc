@@ -8,7 +8,7 @@ import { closeMemberPeriod } from './repository';
 // `dispatch()` 在同一個交易呼叫這裡處理它們，所以不論是屋主終止、計時器到期還是移交生效，收尾都只有一個入口。
 //
 // 做三件事：
-//   1. 底下還沒結束的代管租賃案件交給屋主經手（`handOverLeases`，#1594，ADR-0123）。條件與起日由資料庫函式判斷。
+//   1. 底下還沒結束的代管租賃案件交給屋主經手（`handOverLeases`，#1594，ADR-0124）。條件與起日由資料庫函式判斷。
 //      屋主使用代辦帳號、或找不到屋主的組織時不換手，業者仍是經手方。
 //   2. 沒有換手的案件：關閉受託人在連結的租賃案件的成員有效期（`mandatary` 關係）。連結是 `org.case_links` 的 `managed_under`。
 //      受託人之後的代操作也被擋下：委託管理案件不在生效中，`registry.on_behalf_mandate` 回零列，authorize() 回 `no_mandate_link`。

@@ -17,7 +17,7 @@ const orgDefinerOnlyTables: Record<string, OrgDefinerOnlyTable> = {
 
 const NO_OBJECT_ID = '參數不是物件或租賃單位的 ID，沒有「A 組織的物件」可探測。換手的條件與隔離在 src/lib/case-store/handover-*.test.ts 與 src/app/api/cases/mandate-ended-handover.route.test.ts';
 
-/** 委託結束後的換手（#1594，migration 0570，ADR-0123）。 */
+/** 委託結束後的換手（#1594，migration 0570，ADR-0124）。 */
 const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.hand_over_ended_mandate': {
     probe: null,

@@ -74,7 +74,7 @@
 
 ### 已知的取捨，載入事實時要注意
 
-- **委託結束後由屋主經手（#1594，ADR-0123）。** 委託終止或到期時，代管租賃案件換成屋主經手，業者不再是主辦組織的成員（`isHandlerOrgMember` 是假），讀寫都和案件不存在相同。屋主的 `businessType` 事實是 `self_managed`，照自管判斷。
+- **委託結束後由屋主經手（#1594，ADR-0124）。** 委託終止或到期時，代管租賃案件換成屋主經手，業者不再是主辦組織的成員（`isHandlerOrgMember` 是假），讀寫都和案件不存在相同。屋主的 `businessType` 事實是 `self_managed`，照自管判斷。
 - **委託無效時的凍結（MIL-245）。** 剩兩種時候用得到：到期之後、每日排程換手之前，以及沒有屋主能接手的案件（代辦帳號）。`onBehalf` 是 `null` 時，業者的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`repair.forward`。唯一的例外是事實 `withoutSuccessor` 為真時，`src/lib/access/mandate-freeze.ts` 的 `ENDING_ACTIONS_WITHOUT_SUCCESSOR`：`case.close`、`case.release`、`case.abandon`、`contract.void`。不在案件上存旗標。案件成員（承租人）的寫入不受影響。
 - **`case_member.manage` 在代管案件。** 只有主辦組織（受託人）得更新，屋主（`lessor` 關係）無此權限。ADR-0023 決議 5 的「出租人或受託人」在代管案件對應主辦組織。屋主若要更新承租人 email，必須另開動作。
 - **允許狀態是推論。** P0-09 與 ADR 沒有逐動作寫案件狀態。`ledger.*`、`repair.*` 在 `active`、`move_out`、`settling`，`inspection.confirm` 在 `active`、`move_out`，`inspection.supplement` 在 `active`、`move_out`、`settling`，`move_out.start` 只在 `active`，`deposit.dispute` 在 `move_out`、`settling`，是依 ADR-0016 決議 3、6、7 推出。E 線 spec 若不同，改 `ACTIONS` 該列與測試預期表。

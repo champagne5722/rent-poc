@@ -4,7 +4,7 @@ status: accepted
 
 # 案件從建約流程長出，代操作以委託範圍授權
 
-> 2026-12-28 修訂（#1594，[ADR-0123](0123-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)）：決議 4 的委託管理案件轉 `terminated` 或 `expired` 時，除了通知屋主，底下的代管租賃案件也換成屋主經手。決議 7 的凍結（委託無效時代操作全部拒絕）因此只剩沒有屋主能接手的案件用得到（代辦帳號），業者的管理員只能把那些案件結束。能代操作的委託另外要求今天在委託期間內，不等排程把狀態改成 `expired`。
+> 2026-12-28 修訂（#1594，[ADR-0124](0124-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)）：決議 4 的委託管理案件轉 `terminated` 或 `expired` 時，除了通知屋主，底下的代管租賃案件也換成屋主經手。決議 7 的凍結（委託無效時代操作全部拒絕）因此只剩沒有屋主能接手的案件用得到（代辦帳號），業者的管理員只能把那些案件結束。能代操作的委託另外要求今天在委託期間內，不等排程把狀態改成 `expired`。
 
 > 2026-12-25 修訂（#1592）：決議 6、7 判斷「主辦組織的成員」的來源改成經手紀錄，看今天由哪個組織經手，不看案件放在哪個組織。委託範圍與凍結規則不變。見 [ADR-0122](0122-who-handles-a-case-comes-from-custody-records-not-from-the-hosting-org.md)。
 

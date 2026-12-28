@@ -4,7 +4,7 @@ import { advanceCaseAfterMoveOutInspection } from '../../inspection-records/case
 import type { OrgTx } from '../../pg/with-tx';
 import type { OrgTimer, TimerFire } from './registry';
 
-// 每日對帳：案件的經手方和今天的委託是否一致（#1594，ADR-0123）。委託到期當下的換手在 mandate_expiry，這裡處理其他三種：
+// 每日對帳：案件的經手方和今天的委託是否一致（#1594，ADR-0124）。委託到期當下的換手在 mandate_expiry，這裡處理其他三種：
 //   1. 漏掉的換手：委託已結束，底下還有案件由業者經手。
 //   2. 空檔之後的換回：同一家業者的新委託，起日到了。
 //   3. 卡在退租中的案件：承租人在業者經手期間確認了退租點交，點交證明還沒簽。交給屋主之後照自管，不需要點交證明，直接進入結算。

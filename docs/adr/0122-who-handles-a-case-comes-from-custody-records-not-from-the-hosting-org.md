@@ -40,7 +40,7 @@ status: accepted
 | [ADR-0019](0019-audit-log-org-chain-stored-bytes-daily-anchor.md) 決議 2 | 接手的組織寫入別的組織的案件時，寫在接手組織自己的鏈。換手之後，案件成員、排程、簽署回報、沒有登入的連結、平台的同意書判定，以及平台為了案件進入組織的存取紀錄，也寫在經手方的鏈（決議 6） |
 | [ADR-0023](0023-cases-born-from-contract-wizard-on-behalf-by-mandate-scope.md) 決議 6、7 | 判斷「主辦組織的成員」的來源改成經手紀錄（決議 4）。委託無效時的凍結規則在這一步不變 |
 
-委託結束要修訂的決策列在 [ADR-0123](0123-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)。換業者與換持有人要修訂的其他決策（ADR-0024、0025、0026、0028、0029、0031、0106），由實作那一段的票在各自的 ADR 註明。在那之前，那些決策仍照原文。
+委託結束要修訂的決策列在 [ADR-0124](0124-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)。換業者與換持有人要修訂的其他決策（ADR-0024、0025、0026、0028、0029、0031、0106），由實作那一段的票在各自的 ADR 註明。在那之前，那些決策仍照原文。
 
 ## 考慮過的做法
 

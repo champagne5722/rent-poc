@@ -4,7 +4,7 @@ status: accepted
 
 # 點交證明、押金結算單、退還證明是三種簽署標的，結算單送簽中擋押金寫入
 
-> 2026-12-28 修訂（#1594，[ADR-0123](0123-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)）：決議 4 的點交完成看今天由誰經手。代管租賃案件由屋主經手時，照自管，由雙方確認。
+> 2026-12-28 修訂（#1594，[ADR-0124](0124-when-a-mandate-ends-the-owner-handles-the-lease-on-the-next-day.md)）：決議 4 的點交完成看今天由誰經手。代管租賃案件由屋主經手時，照自管，由雙方確認。
 
 > 2026-11-28：本文的「代管與包租案件」讀作「租賃代管案件與轉租案件」，見 ADR-0030。
 

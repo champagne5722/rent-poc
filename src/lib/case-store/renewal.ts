@@ -19,7 +19,7 @@ export const CASE_NOT_IN_FORCE_MESSAGE = '只有生效中而且有已簽完的�
 export const RENEWAL_EXISTS_CODE = 'renewal_exists';
 export const RENEWAL_EXISTS_MESSAGE = '這件案件已有進行中的續約案件';
 
-// 屋主接手的案件（#1594，ADR-0123）：來源案件的資料放在前一手的組織，續約案件是屋主自己的，建在屋主的組織。
+// 屋主接手的案件（#1594，ADR-0124）：來源案件的資料放在前一手的組織，續約案件是屋主自己的，建在屋主的組織。
 // 讀寫來源案件要切過去（inSourceOrg），讀寫續約案件要在自己的組織（inOwnOrg，src/lib/pg/acting-org.ts）。兩邊同一個組織時，兩個函式都不切換。
 
 /** 在來源案件的資料所在的組織做一段，做完回到自己的組織。切過去時鎖住來源案件的經手紀錄。呼叫前交易必須在自己的組織。 */

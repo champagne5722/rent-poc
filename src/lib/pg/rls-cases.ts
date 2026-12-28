@@ -272,6 +272,6 @@ export const CROSS_ORG_UNIQUE_KEY_EXCEPTIONS: Record<string, { scope: 'schema' |
 export const CROSS_ORG_FOREIGN_KEY_EXCEPTIONS: Record<string, { reason: string }> = {
   'org.case_renewals.case_renewals_source_fkey': {
     reason:
-      '屋主接手後的續約，新案件在屋主的組織，來源案件留在前一手的組織（#1594，ADR-0123）。觸發器 case_renewals_guard 先確認來源案件今天由這個組織經手，由 mandate-ended-handover.route.test.ts 驗證試探不出來',
+      '屋主接手後的續約，新案件在屋主的組織，來源案件留在前一手的組織（#1594，ADR-0124）。觸發器 case_renewals_guard 先確認來源案件今天由這個組織經手，由 mandate-ended-handover.route.test.ts 驗證試探不出來',
   },
 };
