@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1792-SOURCE-VERIFY",
-  "spec_summary": "decision-register.mjs 加待確認判定、confirmed 與 basis 兩欄、isActive、每日報告的問句段、checkSpecSources 與 --spec；回填對照表；更新 README 與 AGENTS.md。",
+  "spec_summary": "decision-register.mjs 加來源核對的判定（核對不到的列為未啟用）、confirmed 與 basis 兩欄、isActive、每日報告的問句段、checkSpecSources 與 --spec；回填對照表；更新 README 與 AGENTS.md。",
   "out_of_scope": [
     "不掃文件與票的內容",
     "不接 GitHub 的票事件",
@@ -19,7 +19,7 @@
     },
     {
       "module": ".github/workflows/decision-register.yml",
-      "status": "unchanged",
+      "status": "unaffected",
       "conflict_notes": "指令沒有變。"
     }
   ],

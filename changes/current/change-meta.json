@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1792-SOURCE-VERIFY",
-  "title": "對照表核對來源：核對不到的自動判成待確認（#1792）",
+  "title": "對照表核對來源：核對不到的列為未啟用（#1792）",
   "mode": "major",
   "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1792"
 }

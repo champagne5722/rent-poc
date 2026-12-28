@@ -2,7 +2,7 @@
   "change_id": "RENT-1792-SOURCE-VERIFY",
   "business_problem": "對照表裡有些條目的來源本身不可靠：一句轉述被當成使用者的決定（S34），或主控定的規則沒有查法條就寫得像定案（#1586 查封只警告不擋）。照這種條目做事，錯的決定會被執行得更徹底。",
   "p1_success": {
-    "primary_metric": "對照表 70 條裡，程式判得出有效或待確認的比例由 0% 變成 100%。",
+    "primary_metric": "對照表 70 條裡，程式判得出能不能當依據的比例由 0% 變成 100%。",
     "counter_metrics": [
       "條目的 content 與 quotes 被改 0 處",
       "每張 PR 新增必填的欄位 0 個",
@@ -10,9 +10,9 @@
     ],
     "stop_loss_line": "要改條目的內容或原話、新增權限或外部服務才能完成時，停下並在 #1792 留言。",
     "exception_escape_hatch": "整張 PR 可以直接還原，沒有資料庫與執行期行為。",
-    "error_and_edge_handling": "查不到依據的留空、進待確認清單，不猜。confirmed 指的留言裡找不到那句話時每日檢查失敗。",
+    "error_and_edge_handling": "查不到依據的留空、列為未啟用，不猜。confirmed 指的留言裡找不到那句話時每日檢查失敗。",
     "verification_timing": "開 PR 前跑 npm run test:scripts；合併前另一家模型盲審；併入 dev 後手動跑一次每日排程。",
-    "if_p_then_q": "如果來源核對不到的條目被程式標成待確認，之後的檢查與派工就不會把它當成已定的事。",
+    "if_p_then_q": "如果來源核對不到的條目被程式列為未啟用，之後的檢查與派工就不會把它當成已定的事。",
     "out_of_scope": [
       "不掃文件、票、原型或報告的內容",
       "不接 GitHub 的票事件",
@@ -67,7 +67,7 @@
     "author_model": "claude-sonnet-5-6",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "做事的人把待確認的條目改寫 kind 或填 basis「不是規則」就能放行。程式擋不住，寫在 README「只能靠人核對」。",
+      "frontline_opponent": "做事的人把未啟用的條目改寫 kind 或填 basis「不是規則」就能放行。程式擋不住，寫在 README「只能靠人核對」。",
       "extreme_edge_tester": "排程自己的留言含有問句本身，拿它當 confirmed 會通過字串比對；檢查程式排除排程留言並有測試。",
       "system_reality_checker": "離線檢查不能讀 GitHub，語音只能用引文分級「轉寫」判斷；每日查票才比對 confirmed 的留言。",
       "business_guardrail_auditor": "S51 的 confirmed 指到代理事後彙整的留言，不是使用者讀回後的回覆；留言內已寫明，盲審要看這一點。"
@@ -75,12 +75,12 @@
     "top_unknowns": [
       {
         "concrete_case": "決策卡有使用者的選擇，但沒有一字不差的那句話（S51）。",
-        "consequence_if_ignored": "照規定永遠待確認，使用者要再回答一次已經選過的事。",
-        "options_ab_and_recommendation": "A（採用）：在 #1792 彙整一則，寫明是代理抄錄。B：留待確認，再問使用者一次。"
+        "consequence_if_ignored": "照規定永遠啟用不了，使用者要再回答一次已經選過的事。",
+        "options_ab_and_recommendation": "A（採用）：在 #1792 彙整一則，寫明是代理抄錄。B：列為未啟用，再問使用者一次。"
       },
       {
         "concrete_case": "「新增條目」照「和 dev 比對」判，併入 dev 後就變成舊條目。",
-        "consequence_if_ignored": "併入當下待確認的狀態反而被擋。",
+        "consequence_if_ignored": "併入當下，已經列為未啟用的條目反而被擋。",
         "options_ab_and_recommendation": "A（採用）：新條目＝編號不在首次匯入清單 SEED_IDS。B：和 dev 比對，併入後失效。"
       }
     ],

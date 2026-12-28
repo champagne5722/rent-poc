@@ -15,8 +15,8 @@
     },
     {
       "item": "併入後手動跑每日排程",
-      "status": "pending",
-      "proof_ref": "要併入 dev 後才能跑。"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "每日排程只在 dev 上跑，併入前跑不到，所以還沒驗。併入後手動跑一次，執行紀錄補在 #1792。"
     }
   ],
   "senior_pm_perspective": "先讓來源分得出可靠與否，後面清舊說法才不會清錯方向。",
@@ -30,14 +30,14 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "核對不到來源的 12 條標成待確認，每日報告附問句；文件與票的內容不在這張掃。",
+      "delivered_evidence": "核對不到來源的 12 條列為未啟用，每日報告附問句；文件與票的內容不在這張掃。",
       "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }
