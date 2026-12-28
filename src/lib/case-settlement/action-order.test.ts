@@ -141,7 +141,7 @@ describe('五個動作的每一種先後：最後成立的動作相同，帳就�
     return { order, done: ACTIONS.filter((a) => done.has(a)), refused, first, facts: { ...(await inOrg((tx) => ledgerFacts(tx, caseId))), state } };
   }
 
-  let runs: Run[] = [];
+  const runs: Run[] = [];
   beforeAll(async () => {
     for (const order of permutations(ACTIONS)) runs.push(await play(order));
   }, 600_000);

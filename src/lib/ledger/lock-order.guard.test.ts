@@ -14,7 +14,6 @@ import { describe, expect, it } from 'vitest';
 // 掃原始碼分不出執行時的先後，所以另有執行時的測試：receipt-settlement-race.pg.test.ts「案件被別的交易鎖住時…」。
 
 const SRC = join(__dirname, '..', '..'); // src/
-const LEDGER_DIR = __dirname;
 
 type CaseLock = { by: 'self' } | { by: 'caller'; callers: string[] };
 
