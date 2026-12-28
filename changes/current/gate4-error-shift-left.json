@@ -1,26 +1,26 @@
 {
-  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
+  "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-010",
-      "trigger_condition": "兩個人同時重送附件二，前一位在後到的一位兩次查詢之間寫回結果時，後到的一位看到「送簽處理中」（#1686），PR 1684 的 CI 因此偶發失敗",
-      "root_cause": "#1673 的說明靠事後重查去猜被擋下的原因，兩次查詢之間狀態會變；並行測試只控制兩個交易重疊，沒有控制查原因的時間點",
+      "id": "PE-RENT-018",
+      "trigger_condition": "履歷的回應多了「有沒有起租」欄位，兩個既有測試逐欄比對而失敗，推送並觸發完整 CI 之後才發現",
+      "root_cause": "加回應欄位時沒有先搜尋讀同一個函式的既有測試",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
+      "new_check_or_test_ref": "src/lib/case-history/write-back.test.ts"
     },
     {
-      "id": "PE-RENT-011",
-      "trigger_condition": "後到的一位剛撞到前一位的送簽，前一位這時被服務商拒絕，enqueueOutbox 讀不回那一列而回 502（盲審必改 1）",
-      "root_cause": "修正時只查了說明原因的兩次查詢，沒有往上查擋下的那一步也是先寫再讀；自己的測試停在那一刻，卻先放行才讓前一位寫回",
+      "id": "PE-RENT-019",
+      "trigger_condition": "測試比程式先寫，但沒有在實作前執行並保留失敗的輸出",
+      "root_cause": "寫完測試就接著實作，沒有把「先跑出失敗」當成獨立的一步",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }

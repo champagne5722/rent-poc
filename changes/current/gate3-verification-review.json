@@ -1,111 +1,113 @@
 {
-  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
-  "author_model": "claude-opus-5-6",
-  "reviewer_model": "Google Gemini",
+  "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
+  "author_model": "Claude Code",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "修正前穩定失敗",
+      "item": "送出、同意、不同意、收回、過期、自動結束、解除之後、權限",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18，commit 538b833：consent-sending.pg.test.ts 8 項失敗、23 項通過（共 31 項）。另外只跑 #1686 的 12 項兩次，都是同樣的 8 項失敗。收到「送簽處理中，請稍後再試」，沒有代碼，和議題記的相同"
+      "proof_ref": "src/app/api/cases/case-before-start-cancellation.route.test.ts 39 項通過"
     },
     {
-      "item": "盲審必改項修正前失敗",
+      "item": "同意與每日排程、入帳、送出入住點交、收回同時發生",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18，commit 7927855a 的兩項新測試：單獨重送回 502「Cannot read properties of undefined (reading 'id')」，和契約書一起送簽回 consent_unsent"
+      "proof_ref": "src/lib/before-start-cancellation/concurrency.pg.test.ts，真實 PostgreSQL 18，15 項通過"
     },
     {
-      "item": "修正後通過",
+      "item": "拿掉守衛時測試會失敗",
       "status": "verified",
-      "proof_ref": "真實 PostgreSQL 18，commit a99ce50d：同一個檔 35 項全部通過。把判斷順序故意對調時，案件放棄與契約書撤回兩項會失敗。cdb443f 時 consent-sending（PGlite）、consent-abandon（PGlite 與真實 PostgreSQL）、module.outbox 共 4 個檔 95 項全部通過"
+      "proof_ref": "逐一拿掉 11 個守衛（資料庫 6 個、程式 5 個），每一次都有測試失敗。清單在 PR 內文。這是實作後補的，不是實作前的失敗紀錄"
     },
     {
-      "item": "npm run verify（Node 26）",
-      "status": "verified",
-      "proof_ref": "commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes"
+      "item": "npm run verify",
+      "status": "pending",
+      "proof_ref": "還在跑"
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "verified",
-      "proof_ref": "commit a99ce50d 與 5e547e7b 各跑一次，結果相同：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082 、https://github.com/champagne5722/rent-poc/actions/runs/52190840324"
+      "status": "pending",
+      "proof_ref": "commit e223552 有 2 項失敗，已在 6eea81a 補上預期：https://github.com/champagne5722/rent-poc/actions/runs/52227205543 。修正後的重跑還在跑"
     }
   ],
-  "senior_pm_perspective": "後到的同事不論早一點或晚一點被擋下，看到的都是同一句說明。前一位最後沒有送成時也是這一句，重新整理後能重送；這是主控決定的做法。",
+  "senior_pm_perspective": "雙方同意不租時，屋主不必再做假的退租與點交。這一張沒有畫面，所以併入後屋主還按不到，要等 #1562。已經收過押金或租金的案件也還走不了，要等 #1563。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
-    "drift_findings": [
-      {
-        "type": "mismatch",
-        "description": "第一次盲審必改 1：前一位在 enqueueOutbox 的 INSERT 與 SELECT 之間被服務商拒絕時，後到的一位回 502",
-        "resolution_status": "resolved",
-        "resolution_note": "commit 2e479386：建立簽署任務改用 enqueueSignTaskCreation，沒有第二次查詢。測試 7927855a。複審確認已修好"
-      },
-      {
-        "type": "missing",
-        "description": "第一次盲審建議 1：沒有測案件已放棄、契約書已換掉的優先順序",
-        "resolution_status": "resolved",
-        "resolution_note": "commit a99ce50d 補兩項真實 PostgreSQL 測試。複審確認守得住"
-      },
-      {
-        "type": "missing",
-        "description": "複審建議 1：交件檔、PR 內文與接力卡停在 2b0df319",
-        "resolution_status": "resolved",
-        "resolution_note": "這次更新到 a99ce50d"
-      },
-      {
-        "type": "extra",
-        "description": "複審建議 2：撤回與重寄有同類的時間差，原本就在，不在議題範圍",
-        "resolution_status": "resolved",
-        "resolution_note": "本 PR 不改，另開 #1717"
-      },
-      {
-        "type": "mismatch",
-        "description": "複審建議 3（備忘）：送簽卡住超過 10 分鐘的極端情況，與測試掛鉤的清理",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。複審列為非必改的備忘，不影響驗收條件與測試結果"
-      },
-      {
-        "type": "missing",
-        "description": "隔離盲審建議 1（非阻斷）：consent-sending.pg.test.ts 的 beforeNextTx 沒有用 afterEach 清掉，測試提早中止時可能留到下一項",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。非必改，主控決定不在這張做"
-      },
-      {
-        "type": "missing",
-        "description": "隔離盲審建議 2（非阻斷）：簽署模組自己的測試沒有直接斷言 SendInProgressRefusal，目前由 consent-sending.pg.test.ts 間接守住",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。非必改，主控決定不在這張做"
-      }
-    ],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "隔離盲審 commit 5e547e7b 的原文節錄（結論、必改、建議、盲審邊界），全文在 https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8138186830 。前兩次審查（2b0df319 是 FAIL：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8132400868；a99ce50d 是 PASS：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295）都看過 PR 內文或留言，不算隔離盲審。建置者補充：審查者讀過的議題 #1686 本文含接力卡，卡上寫了前兩次審查的結論與修正摘要，不只是連結。審查者聲明沒有開啟連結，結論由程式碼與測試獨立推導。\n\nPASS\n\n審查標的：`champagne5722/rent-poc` 議題 #1686，commit `5e547e7b`，比對基準 `origin/dev`。\n\n---\n\n## 一、必改項\n\n無。\n\n---\n\n## 二、建議項（非阻斷）\n\n1. **`src/lib/case-documents/consent-sending.pg.test.ts`（第 41、119 行）**：`beforeNextTx` 只有在下一次 `acquire()` 被呼叫時才會清為 `null`。若測試在設定 `beforeNextTx` 後異常提早中止而 `late` 未再進入下一個交易，該 hook 可能殘留至同一 `describe` 內的下一個案例。建議加上 `afterEach(() => { beforeNextTx = null; })` 確保測試間狀態完全歸零。\n2. **`src/lib/signing-module/outbox.ts`（第 123–132 行）與 `src/lib/signing-module/module.ts`（第 648–649 行）**：目前 `SendInProgressRefusal` 型別與 `enqueueSignTaskCreation` 在衝突當下前一位轉 `failed` 不崩潰的保護，是由 `src/lib/case-documents/consent-sending.pg.test.ts` 端到端間接守住；建議後續可視需要在 `src/lib/signing-module/module.outbox.test.ts` 或 `module.pg.test.ts` 補一筆直接針對 `SendInProgressRefusal` 的斷言。\n\n## 五、盲審邊界與透明度聲明\n\n### 實際讀過的東西\n- 議題 #1686 本文（`gh issue view 1686 --json number,title,body,labels,state`，未讀留言）。**透明註記**：議題 #1686 本文內含 7 欄接力卡，文字中提及 PR 編號、先前提交雜湊與先前審查連結；審查過程中未開啟任何該等連結，亦未讀取任何 PR 或審查內容，所有技術結論均由程式碼與測試獨立推導。\n- 議題 #1673 本文（`gh issue view 1673 --json number,title,body,labels,state`）。\n- Diff：`git diff origin/dev...HEAD -- . ':!changes'`。\n- 規則與 ADR：`AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/practices.md`、`docs/adr/0012-postgresql-rls-organization-isolation.md`、`docs/adr/0020-worker-internal-routes-cloud-scheduler.md`。\n- 程式碼、migration 與測試：`src/app/api/cases/[id]/documents/sublease-consent/send/route.ts`、`src/lib/case-documents/sublease-consent.ts`、`src/lib/case-documents/repository.ts`、`src/lib/case-documents/subscriber.ts`、`src/lib/case-documents/property-disclosure.ts`、`src/lib/case-documents/consent-sending.pg.test.ts`、`src/lib/case-documents/consent-sending.test.ts`、`src/lib/case-documents/consent-sending-suite.ts`、`src/lib/case-documents/consent-abandon-suite.ts`、`src/lib/contracts/send.ts`、`src/lib/labels/sublease-consent-send-labels.ts`、`src/lib/notifications/notify.ts`、`src/lib/signing-module/index.ts`、`src/lib/signing-module/module.ts`、`src/lib/signing-module/outbox.ts`、`src/lib/signing-module/subscriber.ts`、`src/lib/signing-module/module.outbox.test.ts`、`src/lib/signing-module/module.pg.test.ts`、`src/lib/pg/concurrent-route-test-kit.ts`、`src/lib/sublease-consent/after-render-hook-test-kit.ts`、`src/app/api/contracts/create-task-hook-test-kit.ts`、`db/migrations/0050_signing.sql`、`db/migrations/0330_outbox_resend_target.sql`、`db/migrations/0523_disclosure_sending_guard.sql`、`db/migrations/0528_case_abandon_sublease_consent_sending_guard.sql`、`package.json`。\n- CI 執行紀錄：`gh run list` 與 `gh run view`（`ci-deploy` run `52190840324` 之 job 狀態與 `static`、`test (3/12)`、`check` 日誌）。\n\n### 沒讀的東西\n- PR 內文與任何 PR 留言。\n- 議題 #1686 的留言（及議題 #1673 的留言）。\n- `changes/` 整個資料夾。\n- 任何 commit 說明（未執行 `git log` / `git show` 提交訊息）。\n- 其他人的審查報告。\n\n### 沒驗到的事\n- **本機真實 PostgreSQL 測試未親自重跑**：本機未啟動 Docker 且依 `docs/agents/implementing.md` 規則不自行開啟 Docker，故 `consent-sending.pg.test.ts`（35 項）與 `module.pg.test.ts` 的真實 PostgreSQL 執行結果係依 CI run `52190840324` 實跑紀錄查核，未在本機重跑。\n- **未在本機切換回 `origin/dev` 實跑新增測試**：依唯讀原則未改動工作區，舊程式必敗係依 diff 逐行推演。\n- **未驗證「先有失敗測試、再修」之 commit 時間序**：因禁止讀取 commit 歷史與 PR 內文而未核對。\n- **未在本機執行 `npm run typecheck` 或完整 `npm run verify`**：型別檢查與全量測試以 CI run `52190840324`（`static` 與 12 片測試）結果為準。\n- **未檢查 `changes/` 與四關檢查失敗原因**（屬盲審禁止讀取範圍）。"
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "先有穩定重現的失敗測試（讓前一位停在兩次查詢之間寫回結果），再修",
-      "delivered_evidence": "commit 538b833 只有測試，連跑三次都是同樣的 8 項失敗；修正在 cdb443f。盲審必改項的測試在 7927855a，修正在 2e479386",
+      "ceo_requirement": "少一位承租人同意時，契約照舊有效",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「少一位承租人的簽名」「送出之後又加了一位共同承租人」「資料庫自己守住」",
       "status": "pass"
     },
     {
-      "ceo_requirement": "不論前一位何時寫回結果，後到的一位看到的都是「附件二已經有人送出，請重新整理頁面」",
-      "delivered_evidence": "consent-sending.pg.test.ts「後到的一方正在查原因，前一位寫回結果（#1686）」16 項通過，其中 14 項看說明是否正確，2 項看判斷的順序。和契約書一起送簽的入口沿用 #1673 的同義說明（代碼 consent_already_sent）",
+      "ceo_requirement": "全部同意後案件結案，來源是「起租前解除」，應收全部取消，房子得重新刊登",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「全部同意：當下結案」「房子得重新刊登，但不自動刊登」",
       "status": "pass"
     },
     {
-      "ceo_requirement": "npm run verify 通過，完整 CI 通過",
-      "delivered_evidence": "verify：commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit a99ce50d：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082 、https://github.com/champagne5722/rent-poc/actions/runs/52190840324",
+      "ceo_requirement": "起租日當天、已送出點交、已有一份等同意時，送出被擋下並回原因",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「起租日當天」「已送出入住點交」「已有一份等同意」",
       "status": "pass"
+    },
+    {
+      "ceo_requirement": "不同意、收回、過期、等同意期間登錄入帳或送出點交，這一份結束，契約不變",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「這一份結束，契約不變」一組",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "紙本同意走得完全程。少一位承租人的簽名時不能完成",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「紙本同意」一組",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "送出後 7 天，或起租日前一天結束時，先到者失效",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「回傳內容與期限」「起租日前一天比 7 天早時」「最後一天仍能同意」「隔天不能同意」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "租賃單位的出租履歷寫「起租前解除」，標明沒有起租",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「履歷寫起租前解除」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "同意與每日排程同時執行只有一個成功，有真實 PostgreSQL 的測試",
+      "delivered_evidence": "src/lib/before-start-cancellation/concurrency.pg.test.ts「同意與每日排程」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "別的組織讀不到也不能同意，有測試",
+      "delivered_evidence": "src/app/api/cases/case-before-start-cancellation.route.test.ts「別的組織讀不到」；src/lib/pg/rls-cases/before-start-cancellation.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "決策紀錄與 GLOSSARY.md 已更新",
+      "delivered_evidence": "docs/adr/0125-a-lease-can-end-before-it-starts-when-every-tenant-agrees.md；GLOSSARY.md「起租前解除」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "npm run verify 通過，CI 全部通過",
+      "delivered_evidence": "還在跑。CI：commit e223552 有 2 項失敗，已在 6eea81a 補上預期：https://github.com/champagne5722/rent-poc/actions/runs/52227205543 。修正後的重跑還在跑",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "Gemini 隔離盲審 commit 5e547e7b：PASS，無必改項。https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8138186830 。前兩次審查：2b0df319 是 FAIL，必改項已修正；a99ce50d 是 PASS。審查者沒驗到：先有失敗測試再修的 commit 順序、在本機重跑真實 PostgreSQL 測試、在 dev 實跑新測試（舊程式會失敗是逐行推演）",
-      "status": "pass"
+      "delivered_evidence": "還沒審，欄位留白",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "每條驗收條件先有會失敗的測試，再修",
+      "delivered_evidence": "測試比程式先寫，但沒有留下實作前失敗的執行輸出；事後以拿掉守衛的方式確認測試會失敗",
+      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
+    "ceo_decision_rounds": 0,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
