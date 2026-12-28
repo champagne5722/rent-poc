@@ -1,5 +1,5 @@
 // 一件委託代管現在怎樣、能做什麼。
-import { R, addDays, agentHolds, backItems, cj, label, mandateEnd, mandateSkip, mandateStep, noticeSkip, type Case, type State } from './store';
+import { R, addDays, agentHolds, backItems, cj, label, feeSkips, feeIn, mandateEnd, mandateSkip, mandateStep, noticeSkip, type Case, type State } from './store';
 import { depositBack, dayCheck, type Now } from './lease-acts';
 import { consentNow, signLines } from './title-acts';
 import { PATH, termsPath, yuan, type Act, type Status, type Ui } from './ui';
@@ -49,7 +49,7 @@ export function mandateActs(ui: Ui, m: Case) {
     unend: { label: '更正：照原本的日子結束', ask: () => ({ title: '取消提早結束？', text: `${who}會繼續管到 ${m.to}。`, ok: '取消提早結束', go: () => act([{ type: 'unendMandate', id }], `${who}照原本的約定管到 ${m.to}。`) }) } as Act,
     docs: got('docs', '契約與點交文件', '契約與點交文件收到了。'),
     keys: got('keys', '鑰匙', '鑰匙收到了。'),
-    notice: { label: '記下已通知房客', ask: () => ({ title: '已經通知房客改付給你？', text: `從 ${addDays(mandateEnd(m), 1)} 起，租金付給你，報修也找你。`, ok: '記下來', go: () => act([{ type: 'back', id, key: 'notice' }], '房客通知好了。') }) } as Act,
+    notice: { label: '記下已通知承租人', ask: () => ({ title: '已經通知承租人改付給你？', text: `從 ${addDays(mandateEnd(m), 1)} 起，租金付給你，報修也找你。`, ok: '記下來', go: () => act([{ type: 'back', id, key: 'notice' }], '承租人通知好了。') }) } as Act,
     unback: (key: string, title: string): Act => ({
       label: '更正',
       name: `更正：${title}`,
@@ -96,17 +96,20 @@ export function mandateNow(ui: Ui, m: Case): Now & { turn: boolean; late: boolea
     case 'waiting':
       return now(`等到 ${m.from}，${who}開始代管`, '在那之前，收租和修繕仍由你自己來。', { skip }, false);
     case 'running': {
-      const { net } = agentHolds(s, m);
+      const { net, fee } = agentHolds(s, m);
+      const month = s.today.slice(0, 7);
+      const note = feeIn(s, m, month) ? `${month} 的代管費${who}記過了。` : `${month} 的代管費${who}還沒記。`;
+      const skips = s.transfer ? [] : feeSkips(s, m);
       const until = m.lastDay && m.lastDay < m.to ? `做到 ${m.lastDay}。` : `約定到 ${m.to}。`;
       const end = s.transfer ? [] : m.lastDay ? [a.unend] : [a.end];
-      if (net > 0) return now(`${who}代收了租金，要交給你 ${yuan(net)}`, `收到之後記下來。${until}`, { main: a.deliver, more: [...paid, ...end] });
-      return now(`${who}代管中`, `收租、修繕和點交由${who}做。${until}`, { more: [...paid, ...end] }, false);
+      if (net > 0) return now(`${who}代收了租金，還有 ${yuan(net)}沒交給你`, `${fee ? `已經減掉${who}記的代管費 ${yuan(fee)}。` : ''}收到之後記下來。${note}${until}`, { main: a.deliver, more: [...paid, ...end], skips });
+      return now(`${who}代管中`, `收租、修繕和點交由${who}做。${note}${until}`, { more: [...paid, ...end], skips }, false);
     }
     case 'returning': {
       const left = backItems(s, m).filter((i) => !i.done);
       const first = left.map((i) => backAct(ui, m, i)).find(Boolean) ?? null;
       const wait = !first && left.some((i) => i.waiting);
-      return now(wait ? `等${who}通知房客` : `委託在 ${mandateEnd(m)} 結束了，還有 ${left.length} 件沒交還`, wait ? '其他都交還了。' : '一件一件收回來，之後由你自己管。', { main: first, skip: wait ? noticeSkip(m) : null }, !!first, true);
+      return now(wait ? `等${who}通知承租人` : `委託在 ${mandateEnd(m)} 結束了，還有 ${left.length} 件沒交還`, wait ? '其他都交還了。' : '一件一件收回來，之後由你自己管。', { main: first, skip: wait ? noticeSkip(m) : null }, !!first, true);
     }
     default:
       return now('都交還給你了', cj(`${label(s, m.units)}現在由你自己管。`), {}, false);

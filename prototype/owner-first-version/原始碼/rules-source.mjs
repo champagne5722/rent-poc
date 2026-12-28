@@ -31,7 +31,11 @@ const FIXES = [
   ['  const limits = (s) =>', "  const limitOf = (s, kind) => (s.title?.limits ?? []).some((x) => x.kind === kind);\n  const limits = (s) =>"],
   ["    add('mortgage', '房貸還清後", "    if (limitOf(s, 'mortgage')) add('mortgage', '房貸還清後"],
   ['這棟只有一張權狀，不能單獨賣一層', '這棟只有一個建號，不能單獨賣一層'],
+  // 收支帳的類別照 #1587。押金自成一類，畫面上叫「要還或代收的錢」
+  ["const CATS = ['租金', '代管費', '修繕', '稅', '保險', '押金', '買賣'];", "const CATS = ['買進', '改良', '賣出', '土地增值稅', '持有的收入', '持有的支出', '付給業者', '要還或代收的錢', '其他', '押金'];"],
 ];
+/** 用詞照 GLOSSARY：承租人、出租人。上面的 FIXES 先套完，再整份換。 */
+const WORDS = [['房東已換成買方', '出租人已換成買方'], ['買方會變成房東', '買方會變成出租人'], ['房東才換', '出租人才換'], ['通知房客房東換人', '通知承租人換出租人'], ['房客', '承租人'], ['房東', '出租人']];
 
 export function rulesSource() {
   const hit = readFileSync(from, 'utf8').match(/<script id="rules">\n([\s\S]*?)<\/script>/);
@@ -41,5 +45,6 @@ export function rulesSource() {
     if (code.split(old).length !== 2) throw new Error(`規則對不到要改的地方：${old}`);
     code = code.replace(old, () => now);
   }
+  for (const [old, now] of WORDS) code = code.replaceAll(old, now);
   return `${code}\nexport { AssetRules };`;
 }

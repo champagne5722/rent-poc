@@ -5,7 +5,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { Grid, None, Pairs, Part, RowLink, Strong, isDoing } from './content';
 import { Moved, saleLeft, saleLeftText } from './sale';
 import { TitlePart } from './title';
-import { R, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
+import { R, book, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
 import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
 import { leaseNow } from './lease-acts';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-acts';
@@ -23,12 +23,12 @@ function Doors() {
   const ui = useUi();
   const { s } = ui;
   const left = s.transfer ? saleLeft(ui).all : 0;
-  const l = R.ledger(s);
+  const l = book(s);
   const held = R.depositTotals(s).held;
   const doing = s.cases.filter((c: Case) => isDoing(s, c)).length;
   const doors: [View, string][] = [
     ['matters', `${left ? `交接還有 ${left} 件` : doing ? `${doing} 件` : '現在沒有'}，也看得到現在與以前的租約`],
-    ['money', `${l.none ? '還沒有收支' : `收支剩 ${yuan(l.left)}`}${held ? `，另外保管押金 ${yuan(held)}` : ''}`],
+    ['money', `${l.none ? '還沒有收支' : `持有期間的收益 ${yuan(l.left)}`}${held ? `，另外保管押金 ${yuan(held)}` : ''}`],
     ['docs', `${s.docs.length} 份`],
   ];
   return (

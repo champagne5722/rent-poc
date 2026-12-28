@@ -118,20 +118,14 @@ export function ConsentPart({ c }: { c: Case }) {
     </Part>
   );
 }
-/** 租約會用到的登記資料。還沒補的，在這裡就能補。 */
+/** 租約會用到的登記資料。還缺的在右上角補。 */
 export function SignPart({ c }: { c: Case }) {
-  const ui = useUi();
-  const { s } = ui;
+  const { s } = useUi();
   if (c.stage !== 'draft' || !c.from) return null;
-  const pick = markPairs(s).filter(([k]) => ['專有部分面積', '主要用途', '坐落地號'].includes(k));
+  const pick = markPairs(s).filter(([k]) => !['附屬建物', '共有部分'].includes(k));
   return (
-    <Part title="租約上的登記資料" note={s.mark ? undefined : '還沒填的，簽名前建議先補'}>
+    <Part title="租約上的登記資料" note="面積和用途是你照謄本填的，平台沒有核對">
       <Pairs items={[['建號', titleNo(s.asset)], ...pick, ['抵押與查封', R.limits(s)]]} />
-      {!s.mark && (
-        <div>
-          <ActButton act={markAct(ui)} />
-        </div>
-      )}
     </Part>
   );
 }

@@ -9,11 +9,11 @@ import { leaseStatus } from './lease-acts';
 import { mandateStatus } from './mandate-acts';
 import { FormBody, type FieldDef } from './form';
 import { saleLeft } from './sale';
-import { NO_END, R, agentHolds, amount, canFix, byCase, caseName, caseOf, cj, holderName, label, mandateStep, stepOf, type Case, type Deposit, type Entry, type State } from './store';
+import { BOOK_CATS, NO_END, R, agentHolds, book, catOf, waitOf, amount, canFix, byCase, caseName, caseOf, cj, holderName, label, mandateStep, stepOf, type Case, type Deposit, type Entry, type State } from './store';
 import { FormPage, Leave, More, PATH, Page, VIEWS, casePath, houseOf, rentPath, useUi, viewPath, yuan, type Act, type Status, type Ui } from './ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '要付的日子', '應收', '還有幾天', '代收租金', '代管費', '交給你', '能做的事'];
+const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '要付的日子', '應收', '還有幾天', '代收租金', '代管費', '交給你', '類別', '能做的事'];
 const RIGHT = ['代收租金', '代管費', '交給你', '押金', '金額', '收到', '付出', '應收', '還有幾天', '能做的事'];
 
 export const Tag = ({ status }: { status: Status }) => <StatusTag status={status} />;
@@ -87,7 +87,7 @@ export const Pairs = ({ items }: { items: readonly (readonly [string, string])[]
 /* ---------- 正在辦的事 ---------- */
 export const caseStatus = (s: State, c: Case): Status => (c.type === 'lease' ? leaseStatus(s, c) : c.type === 'mandate' ? mandateStatus(s, c) : s.transfer ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' });
 /** 真的在辦的：還沒開始的，和還沒收尾的。住進去、管起來之後就不算「正在辦」。 */
-export const isDoing = (s: State, c: Case) => s.transfer ? c.type === 'lease' && ['settle', 'refund'].includes(stepOf(s, c)) : (c.type === 'lease' ? !['living', 'owing', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
+export const isDoing = (s: State, c: Case) => s.transfer ? c.type === 'lease' && (['settle', 'refund'].includes(stepOf(s, c)) || !!waitOf(c)) : (c.type === 'lease' ? !['living', 'owing', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
 const isOver = (s: State, c: Case) => s.transfer ? !isDoing(s, c) : (c.type === 'lease' ? stepOf(s, c) === 'closed' : c.type === 'mandate' ? mandateStep(s, c) === 'done' : !!s.transfer);
 
 export function MattersPage() {
@@ -161,7 +161,7 @@ export function entryActs(ui: Ui, e: Entry): Act[] {
       ...(s.transfer ? [] : [file]),
     ];
   }
-  if (e.cat === '補償') return [];
+  if (e.what === 'comp') return [];
   return [
     {
       label: '更正項目、日期或金額',
@@ -173,11 +173,11 @@ export function entryActs(ui: Ui, e: Entry): Act[] {
           { id: 'dir', label: '收到還是付出', kind: 'select', half: true, options: DIRS },
           { id: 'amount', label: '金額（元）', kind: 'money', half: true },
           { id: 'date', label: '哪一天', kind: 'date', half: true },
-          { id: 'cat', label: '類別', kind: 'select', half: true, options: CATS.map((c) => ({ value: c, label: c })) },
+          { id: 'cat', label: '類別', kind: 'select', half: true, options: CATS.map((c) => ({ value: c, label: c })), hint: catHint },
           { id: 'units', label: '記在哪裡', kind: 'select', options: places(s, e.units) },
         ],
         init: { item: e.item.replace(/（更正後）$/, ''), dir: e.in ? 'in' : 'out', date: e.date, amount: String(e.in || e.out), cat: e.cat, units: e.units.join(',') },
-        check: (v) => ({ date: notYet(s, v.date) }),
+        check: (v) => ({ date: notYet(s, v.date), cat: wrongWay(v) }),
         ok: '更正',
         go: (v) => act([{ type: 'fixEntry', id: e.id, item: v.item, dir: v.dir, date: v.date, amount: amount(v.amount), cat: v.cat, units: v.units.split(',') }], `「${v.item}」更正好了。`),
       }),
@@ -191,7 +191,14 @@ const DIRS = [
   { value: 'in', label: '收到' },
 ];
 const notYet = (s: State, d: string) => (d > s.today ? `今天是 ${s.today}，還沒到這一天。` : '');
-const CATS = R.CATS.filter((c: string) => c !== '押金') as string[];
+const CATS = BOOK_CATS.map((c) => c.name);
+/** 選了類別，用一句話說明差別（#1587）。不說哪一筆能扣稅。 */
+const catHint = (v: Record<string, string>) => BOOK_CATS.find((c) => c.name === v.cat)?.hint;
+/** 收到的選了付出的類別，或反過來。 */
+const wrongWay = (v: Record<string, string>) => {
+  const c = BOOK_CATS.find((x) => x.name === v.cat);
+  return c && c.dir !== 'both' && c.dir !== v.dir ? `「${c.name}」是${c.dir === 'in' ? '收到' : '付出'}的錢。請改選類別，或改上面的收到與付出。` : '';
+};
 const places = (s: State, now?: string[]) => {
   const list = [...(s.units.length > 1 ? [{ value: s.units.map((u: any) => u.id).join(','), label: '整棟' }] : []), ...s.units.map((u: any) => ({ value: u.id, label: u.name }))];
   return now && !list.some((x) => x.value === now.join(',')) ? [...list, { value: now.join(','), label: label(s, now) }] : list;
@@ -201,8 +208,7 @@ export const receivedOn = (s: State, d: Deposit) => s.entries.find((e: Entry) =>
 export function MoneyPage() {
   const ui = useUi();
   const { s } = ui;
-  const l = R.ledger(s);
-  const trade = l.trade;
+  const l = book(s);
   const rows = l.rows.map((e: Entry, i: number) => ({ e, i })).filter(({ e }: any) => e.cat !== '押金').sort((a: any, b: any) => (a.e.date === b.e.date ? b.i - a.i : a.e.date < b.e.date ? 1 : -1)).map((x: any) => x.e);
   const deposits = byCase(R.deposits(s).filter((d: Deposit) => d.held)).sort((a, b) => (a.units[0] < b.units[0] ? -1 : 1));
   const total = deposits.reduce((t: number, d: Deposit) => t + d.amount, 0);
@@ -213,10 +219,11 @@ export function MoneyPage() {
       <Part title="收支">
         {rows.length ? (
           <>
-            <Pairs items={[['收到', yuan(l.income)], ['付出', yuan(l.expense)], ['剩下', yuan(l.left)], ...(trade ? ([['買賣的錢，另外算', yuan(trade.in - trade.out)]] as const) : ([['記到哪天', rows[0].date]] as const))]} />
-            {away.length > 0 && <p>{cj(`剩下的 ${yuan(l.left)}裡，有 ${away.map((x: { who: string; net: number }) => `${yuan(x.net)}還在${x.who}手上`).join('、')}，還沒交給你。`)}</p>}
+            <Pairs items={[['持有的收入', yuan(l.income)], ['持有的支出', yuan(l.expense)], ['付給業者', yuan(l.agent)], ['持有期間的收益', yuan(l.left)]]} />
+            <p className="text-muted-foreground tabular-nums">持有期間的收益是收入減掉支出和付給業者的錢，不是稅額。帳記到 {rows[0].date}。</p>
+            {away.length > 0 && <p>{cj(`業者代收的租金裡，還有 ${away.map((x: { who: string; net: number }) => `${yuan(x.net)}在${x.who}那裡`).join('、')}，沒交給你。`)}</p>}
             <Grid
-              head={['日期', '項目', '單位', '收到', '付出', '能做的事']}
+              head={['日期', '項目', '類別', '單位', '收到', '付出', '能做的事']}
               first={FIRST}
               rows={rows.map((e: Entry) => {
                 const off = R.voided(s, e);
@@ -228,8 +235,9 @@ export function MoneyPage() {
                     e.date,
                     <div key="n" className="flex flex-col gap-1">
                       <Strong>{e.item}</Strong>
-                      {(c || off) && (
+                      {(c || off || e.by === 'agent') && (
                         <span className="text-muted-foreground">
+                          {!off && e.by === 'agent' && (e.in ? (e.settledOn ? '業者代收，交給你了。' : '業者代收，還在業者那裡。') : '業者記的。')}
                           {off && e.fix !== 'reverse' ? '記錯的，不算在合計。' : off ? '和記錯的那筆抵掉。' : ''}
                           {c && (
                             <Link href={casePath(c)} className={LINK}>
@@ -239,6 +247,7 @@ export function MoneyPage() {
                         </span>
                       )}
                     </div>,
+                    catOf(e),
                     label(s, e.units),
                     e.in ? yuan(e.in) : '',
                     e.out ? yuan(e.out) : '',
@@ -247,17 +256,22 @@ export function MoneyPage() {
                 };
               })}
             />
-            {!s.transfer && rows.some((e: Entry) => e.by === 'agent') && <p className="text-muted-foreground">業者代收的，記錯了請業者更正。</p>}
-            {!s.transfer && rows.some((e: Entry) => !R.voided(s, e) && (e.settle || (e.period && !e.late && caseOf(s, e.caseId).closedOn && caseOf(s, e.caseId).endedBy !== '續約'))) && <p className="text-muted-foreground">租約結清之後，要先到那份租約更正結清，才能改它的帳。</p>}
+            {!s.transfer && rows.some((e: Entry) => e.by === 'agent') && <p className="text-muted-foreground">業者代收和業者記的，記錯了請業者更正。</p>}
+            {!s.transfer && rows.some((e: Entry) => !R.voided(s, e) && e.settle) && <p className="text-muted-foreground">從押金扣的，要到那份租約按「更正結清的金額」。</p>}
           </>
         ) : (
           <None>還沒有收支。</None>
         )}
       </Part>
-      <Part title="押金" note={deposits.length ? `共 ${yuan(total)}，以後要還給房客，不算在收支裡` : undefined}>
+      {l.sale && (
+        <Part title="賣掉的獲利" note={l.sale.lack.length ? `還沒記${l.sale.lack.join('和')}，算不出來` : '和持有期間的收益分開算，不是稅額'}>
+          <Pairs items={[['賣價', l.sale.price ? yuan(l.sale.price) : '還沒記'], ['買進花的', l.sale.bought ? yuan(l.sale.bought) : '還沒記'], ['改良花的', yuan(l.sale.better)], ['賣出的費用', yuan(l.sale.fee)], ['土地增值稅', yuan(l.sale.tax)], ['賣掉的獲利', l.sale.lack.length ? '算不出來' : yuan(l.sale.profit)]]} />
+        </Part>
+      )}
+      <Part title="押金" note={deposits.length ? `共 ${yuan(total)}，以後要還給承租人，不算在收支裡` : undefined}>
         {deposits.length ? (
           <Grid
-            head={['單位', '房客', '收到日期', '誰保管', '金額']}
+            head={['單位', '承租人', '收到日期', '誰保管', '金額']}
             rows={deposits.map((d: Deposit) => ({
               id: d.id,
               link: true,
@@ -273,7 +287,7 @@ export function MoneyPage() {
             }))}
           />
         ) : (
-          <None>現在沒有替房客保管的押金。</None>
+          <None>現在沒有替承租人保管的押金。</None>
         )}
       </Part>
     </Page>
@@ -289,13 +303,13 @@ export function EntryPage() {
       label: '收到還是付出',
       kind: 'radio',
       options: [
-        { value: 'out', label: '付出', note: '修繕、稅、保險等' },
+        { value: 'out', label: '付出', note: '修理、稅費、保險、裝修、買房子的錢等' },
         { value: 'in', label: '收到', note: '租金請到租約記，搬走後補收的也是，會自動出現在這裡' },
       ],
     },
   ];
   return (
-    <FormPage title="記一筆" text="修繕、稅費和其他收支。記錯了之後可以更正。" parent={houseOf(s)}>
+    <FormPage title="記一筆" text="修理、稅費和其他收支。記錯了之後可以更正。" parent={houseOf(s)}>
       <FormBody
         name="記一筆"
         value={v}
@@ -305,7 +319,7 @@ export function EntryPage() {
           {
             fields: [
               { id: 'item', label: '項目', kind: 'text', placeholder: '例如：修水塔' },
-              { id: 'cat', label: '類別', kind: 'select', half: true, options: CATS.map((c) => ({ value: c, label: c })) },
+              { id: 'cat', label: '類別', kind: 'select', half: true, options: CATS.map((c) => ({ value: c, label: c })), hint: catHint },
               { id: 'units', label: '記在哪裡', kind: 'select', half: true, options: places(s) },
               { id: 'amount', label: '金額（元）', kind: 'money', half: true, placeholder: '例如：3000' },
               { id: 'date', label: '哪一天', kind: 'date', half: true },
@@ -313,7 +327,7 @@ export function EntryPage() {
             ],
           },
         ]}
-        check={(x) => ({ date: x.date > s.today ? `今天是 ${s.today}，還沒到這一天。` : '' })}
+        check={(x) => ({ date: x.date > s.today ? `今天是 ${s.today}，還沒到這一天。` : '', cat: wrongWay(x) })}
         ok="記下來"
         cancel={<Leave href={viewPath('money')} />}
         go={(x) => {

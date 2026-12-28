@@ -148,5 +148,26 @@ export const consentCount = (s: State, c: Case) => {
   const { people, all, share } = agreedOf(s, c);
   return `${all} 人裡有 ${people} 人同意${s.title.hold === 'joint' ? '' : `，應有部分合計 ${shareText(share)}`}`;
 };
+/* ---------- 房屋標示：簽租約以前要補齊哪幾項（src/lib/premises-mark/missing.ts、ADR-0120） ---------- */
+/** 段在登錄時就填了；有門牌，所以不用房屋稅籍編號。附屬建物與共有部分得不填。 */
+export function markGap(s: State): string[] {
+  const m = s.mark ?? {};
+  const out: string[] = [];
+  const has = (k: string) => !!String(m[k] ?? '').trim();
+  if (!has('lotNos')) out.push('坐落地號');
+  if (!has('area')) out.push('專有部分面積');
+  if (!has('floors')) out.push('各層面積');
+  if (!has('use')) out.push('主要用途');
+  if (!has('parking')) out.push('有沒有車位');
+  if (m.parking === '有') {
+    const cars = Number(m.cars);
+    const motos = Number(m.motos);
+    if (!has('cars') || !has('motos') || !(cars + motos)) out.push('車位個數');
+    if (cars > 0 && !['carLevel', 'carFloor', 'carKind', 'carNo'].every(has)) out.push('汽車停車位的位置');
+    if (motos > 0 && !['motoFloor', 'motoNo'].every(has)) out.push('機車停車位的位置');
+  }
+  return out;
+}
+
 /** 為什麼還不能送簽。空字串是可以。 */
 export const consentGap = (s: State, c: Case): string => (!shared(s) || agreedOf(s, c).met ? '' : `${consentRule(s)}現在 ${consentCount(s, c)}，還不夠。`);

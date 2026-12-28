@@ -1,5 +1,5 @@
 // 狀態與快轉。規則一律問 owner-rules 與 AssetRules，這裡只決定按鈕對到哪些動作。
-import { CHANGE, FAIL, R, RESULT, changesFor, NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, periodsOf, renewalOf, stepOf, type Case, type State } from './owner-rules';
+import { CHANGE, FAIL, R, RESULT, agentEntries, changesFor, feeIn, isHand, objected, waitOf, NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, periodsOf, renewalOf, stepOf, type AskKind, type Case, type Confirm, type Entry, type State } from './owner-rules';
 import { START_LABEL, empty, seed, type StartKey } from './seeds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -77,19 +77,50 @@ export function copySkips(s: State): Skip[] {
   ];
 }
 export const consentSkips = (c: Case): Skip[] => [jump('快轉到同意書核對通過', [{ type: 'consentOk', id: c.id }]), jump('同意書被退回', [{ type: 'consentBack', id: c.id }])];
-export function leaseSkip(s: State, c: Case): Skip | null {
+/** 沒有真的承租人：等確認的時候，用快轉看每一種回覆。 */
+const SAID: Record<AskKind, string> = { in: '浴室的水龍頭本來就會漏水，紀錄上沒有寫', out: '牆上的洞入住前就有，不是我弄的', rescind: '已經退掉原本的住處，沒有別的地方住', stay: '已經租好別的地方了', sign: '這不是我的簽名' };
+export function askSkips(s: State, c: Case, x: Confirm): Skip[] {
+  const id = c.id;
+  const verb = isHand(x) || x.kind === 'sign' ? '確認' : '同意';
+  if (x.by && !x.sent) return [jump(`快轉到${x.by}記下當面確認`, [{ type: 'confirm', id, how: 'onsite', by: x.by }])];
+  if (x.by && s.today > x.until) return [jump(`快轉到${x.by}重寄`, [{ type: 'resend', id, email: c.email }])];
+  if (!x.sent || s.today > x.until) return [];
+  const over = addDays(x.until, 1);
+  return [
+    jump(`快轉到承租人${verb}`, [{ type: 'opened', id }, { type: 'confirm', id, how: 'link' }]),
+    ...(x.by && objected(x) ? [jump(`${x.by}更正後重寄`, [{ type: 'handSend', id, kind: x.kind, date: x.day, by: x.by, again: true }])] : []),
+    ...(objected(x) ? [] : [jump(x.kind === 'sign' ? '對方說不是自己簽的' : '承租人不同意，寫了原因', [{ type: 'opened', id }, { type: 'object', id, text: SAID[x.kind] }])]),
+    ...(x.opened ? [] : [jump('承租人打開了，還沒回覆', [{ type: 'opened', id }])]),
+    jump(`${x.until} 以前都沒有回覆${passes(s, over)}`, [to(over)]),
+  ];
+}
+/** 等對方或等日子時的快轉。第一個是按鈕，其他收在「換一種結果」。 */
+export function leaseSkips(s: State, c: Case): Skip[] {
   const agent = agentOf(s, c);
   const step = stepOf(s, c);
-  if (step === 'signing') return jump('快轉到對方簽好名', [to(addDays(s.today, 2)), { type: c.renewOf ? 'renewSigned' : 'signed', id: c.id }]);
-  if (step === 'waiting') return jump(`快轉到 ${c.from}${passes(s, c.from)}`, [to(c.from)]);
-  if (step === 'rescinding') return jump('快轉到房客同意', [{ type: 'rescindAgree', id: c.id }]);
-  if (step === 'handover' && agent) return jump(`快轉到${agent.who}辦好入住`, [{ type: 'moveIn', id: c.id, by: agent.who }]);
-  if (step !== 'living') return null;
-  if (c.leaveAsk) return jump('快轉到房客同意', [{ type: 'unleave', id: c.id, agreed: true }]);
+  const x = waitOf(c);
+  if (x) return askSkips(s, c, x);
+  const byAgent = (kind: 'in' | 'out', day: string): Skip[] => {
+    const before = day > s.today ? [to(day)] : [];
+    const send = { type: 'handSend', id: c.id, kind, date: day, by: agent!.who };
+    const word = kind === 'in' ? '入住' : '搬走';
+    return [jump(`快轉到${agent!.who}辦好${word}`, [...before, send, { type: 'confirm', id: c.id, how: c.email ? 'link' : 'onsite', by: agent!.who }]), jump(`${agent!.who}送出點交，等承租人確認`, [...before, send])];
+  };
+  if (step === 'signing') return c.byPaper ? [] : [jump('快轉到對方簽好名', [to(addDays(s.today, 2)), { type: c.renewOf ? 'renewSigned' : 'signed', id: c.id }])];
+  if (step === 'waiting') return [jump(`快轉到 ${c.from}${passes(s, c.from)}`, [to(c.from)])];
+  if (step === 'handover' && agent) return byAgent('in', s.today);
+  if (step !== 'living') return [];
   const day = c.leaveDate ?? (s.today > c.to ? s.today : null);
-  if (day && agent) return jump(`快轉到${agent.who}辦好搬走`, [...(day > s.today ? [to(day)] : []), { type: 'moveOut', id: c.id, by: agent.who }]);
-  if (c.leaveDate && c.leaveDate > s.today) return jump(`快轉到 ${c.leaveDate}${passes(s, c.leaveDate)}`, [to(c.leaveDate)]);
-  return null;
+  if (day && agent) return byAgent('out', day > s.today ? day : s.today);
+  if (c.leaveDate && c.leaveDate > s.today) return [jump(`快轉到 ${c.leaveDate}${passes(s, c.leaveDate)}`, [to(c.leaveDate)])];
+  return [];
+}
+/** 代管費由業者自己記，不由系統扣。原型用快轉代替業者。 */
+export function feeSkips(s: State, m: Case): Skip[] {
+  if (mandateStep(s, m) !== 'running') return [];
+  const month = s.today.slice(0, 7);
+  const got = agentEntries(s, m).some((e: Entry) => e.feeOf && !e.settledOn);
+  return [...(feeIn(s, m, month) ? [] : [jump(`快轉到${m.who}記下 ${month} 代管費`, [{ type: 'agentFee', id: m.id }])]), ...(got ? [jump(`${m.who}更正，拿掉最近一筆代管費`, [{ type: 'agentFix', id: m.id }])] : [])];
 }
 export function mandateSkip(s: State, m: Case): Skip | null {
   const step = mandateStep(s, m);
@@ -113,6 +144,7 @@ export function dateSkips(s: State): Skip[] {
     if (step !== 'living') continue;
     if (c.leaveDate) add(c.leaveDate, `${where}${c.who}要搬走`);
     else if (!renewalOf(s, c)) {
+      if (!goingOf(s, c.units[0])) add(addDays(c.to, -90), `${where}租約剩 90 天`);
       if (!goingOf(s, c.units[0])) add(addDays(c.to, -60), `${where}租約剩 60 天`);
       add(c.to, `${where}租約最後一天`);
       add(addDays(c.to, 1), `${where}租期過了，${c.who}還沒搬`);

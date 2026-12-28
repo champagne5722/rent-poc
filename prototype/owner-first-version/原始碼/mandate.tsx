@@ -20,6 +20,8 @@ export function MandatePage({ id }: { id: string }) {
   const holds = agentHolds(s, m);
   const inside = s.cases.filter((c: Case) => c.type === 'lease' && c.movedIn && !c.closedOn && !startedNext(s, c) && c.units.some((u: string) => m.units.includes(u)));
   const waiting: Entry[] = agentEntries(s, m).filter((e: Entry) => !e.settledOn);
+  const sum = (k: 'in' | 'out') => agentEntries(s, m).reduce((t: number, e: Entry) => t + e[k], 0);
+  const given = (m.delivered ?? []).reduce((t: number, x: { amount: number }) => t + x.amount, 0);
   const items = step === 'returning' || step === 'done' ? backItems(s, m) : [];
   const sold = !!s.transfer;
   // 賣掉之後，業者還沒交清的錢和東西仍要收回來；日期在賣房那一頁改
@@ -75,10 +77,10 @@ export function MandatePage({ id }: { id: string }) {
         </Part>
       )}
       {step === 'running' && (
-        <Part title="現在的房客">
+        <Part title="現在的承租人">
           {inside.length ? (
             <Grid
-              head={['單位', '房客', '狀況', '到哪天', '押金']}
+              head={['單位', '承租人', '狀況', '到哪天', '押金']}
               rows={inside.map((c: Case) => {
                 const d = [...depositState(s, c).before, ...R.deposits(s).filter((x: Case) => x.caseId === c.id && x.held)];
                 return {
@@ -97,14 +99,15 @@ export function MandatePage({ id }: { id: string }) {
               })}
             />
           ) : (
-            <None>現在沒有房客。找房客和簽約由你自己辦，業者不包這一項。</None>
+            <None>現在沒有承租人。找承租人和簽約由你自己辦，業者不包這一項。</None>
           )}
         </Part>
       )}
       {active && (
-        <Part title={`${m.who}代收的錢`}>
+        <Part title={`${m.who}代收的錢`} note={cj(`代收 ${yuan(sum('in'))}，${m.who}記的代管費 ${yuan(sum('out'))}，已經交給你 ${yuan(given)}，還沒交 ${yuan(Math.max(0, holds.net))}`)}>
           {waiting.length > 0 && <Grid first={6} head={['日期', '項目', '收到', '付出']} rows={[...waiting].reverse().map((e: Entry) => ({ id: e.id, cells: [e.date, e.item, e.in ? yuan(e.in) : '', e.out ? yuan(e.out) : ''] }))} />}
-          {waiting.length > 0 && holds.net < 0 && <p className="text-muted-foreground">代管費比租金多 {yuan(-holds.net)}，會從下一次的租金扣。</p>}
+          {waiting.length > 0 && holds.net < 0 && <p className="text-muted-foreground">{m.who}記的代管費，比還沒交的租金多 {yuan(-holds.net)}。</p>}
+          <p className="text-muted-foreground">租金和代管費都由{m.who}自己記，系統不會自動扣。覺得不對，請{m.who}更正。</p>
           {m.delivered?.length ? (
             <Grid
               head={['日期', '包含哪幾期', '代收租金', '代管費', '交給你', '能做的事']}
@@ -130,7 +133,7 @@ export function MandateTermsPage({ id }: { id: string }) {
   const m = caseOf(s, id)!;
   const saved: Values = m.from ? { who: m.who, email: m.email ?? '', from: m.from, to: m.to, fee: String(m.fee) } : {};
   return (
-    <FormPage title="填寫委託契約" text={cj(`${label(s, m.units)}。業者負責收租、修繕和點交；找房客、簽約和押金仍由你自己辦。`)} parent={houseOf(s)}>
+    <FormPage title="填寫委託契約" text={cj(`${label(s, m.units)}。業者負責收租、修繕和點交；找承租人、簽約和押金仍由你自己辦。`)} parent={houseOf(s)}>
       <FormBody
         name="填寫委託契約"
         value={store.forms[id] ?? saved}
@@ -149,7 +152,7 @@ export function MandateTermsPage({ id }: { id: string }) {
             fields: [
               { id: 'from', label: '開始日', kind: 'date', half: true },
               { id: 'to', label: '結束日', kind: 'date', half: true, hint: yearHint },
-              { id: 'fee', label: '每月代管費（元）', kind: 'money', placeholder: '例如：2000', hint: '從代收的租金扣。有收到租金的月份才扣，每個月扣一次。' },
+              { id: 'fee', label: '每月代管費（元）', kind: 'money', placeholder: '例如：2000', hint: '由業者每個月自己記，系統不會自動扣。你看得到業者記了多少、還有多少沒交給你。' },
             ],
           },
         ]}

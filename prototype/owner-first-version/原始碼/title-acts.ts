@@ -1,31 +1,91 @@
 // 登記資料能做的事：換新謄本、補房屋標示、放共有人同意書。出租、代管、賣房、資產頁都問這裡。
 import type { FieldDef } from './form';
 import type { Now } from './lease-acts';
-import { R, badDay, cj, consentCount, consentGap, consentRule, consentSkips, consentsOf, others, pendingConsent, rowKey, seizureOf, shareText, titleNo, type Case, type State, type Values } from './store';
+import { R, badDay, cj, markGap, consentCount, consentGap, consentRule, consentSkips, consentsOf, others, pendingConsent, rowKey, seizureOf, shareText, titleNo, type Case, type State, type Values } from './store';
 import type { Act, Ui } from './ui';
 
-/** 補房屋標示的欄位。名稱照正式系統的登記標示。全部能之後再補。 */
-const MARK: (FieldDef & { name: string })[] = [
-  { id: 'area', name: '專有部分面積', label: '專有部分面積（平方公尺）', kind: 'text', half: true, optional: true, placeholder: '例如：62.15' },
-  { id: 'use', name: '主要用途', label: '主要用途', kind: 'text', half: true, optional: true, placeholder: '例如：住家用' },
-  { id: 'floors', name: '各層面積', label: '各層面積', kind: 'text', optional: true, placeholder: '例如：三層 62.15' },
-  { id: 'annex', name: '附屬建物', label: '附屬建物', kind: 'text', half: true, optional: true, placeholder: '例如：陽台 8.2' },
-  { id: 'common', name: '共有部分', label: '共有部分', kind: 'text', half: true, optional: true, placeholder: '例如：大廳 12.3' },
-  { id: 'lotNos', name: '坐落地號', label: '坐落地號', kind: 'text', half: true, optional: true, placeholder: '例如：56' },
-  { id: 'parking', name: '車位', label: '車位', kind: 'select', half: true, optional: true, options: ['有', '沒有'].map((x) => ({ value: x, label: x })) },
+/** 補房屋標示的欄位。名稱照正式系統的登記標示。附屬建物與共有部分不一定有，其他幾項簽租約以前要填。 */
+const has = (v: Values) => v.parking === '有';
+const cars = (v: Values) => has(v) && Number(v.cars) > 0;
+const motos = (v: Values) => has(v) && Number(v.motos) > 0;
+const pickOf = (list: string[]) => list.map((x) => ({ value: x, label: x }));
+const BASE: (FieldDef & { name: string })[] = [
+  { id: 'lotNos', name: '坐落地號', label: '坐落地號', kind: 'text', half: true, placeholder: '例如：56', hint: '房子蓋在哪一塊土地上。' },
+  { id: 'area', name: '專有部分面積', label: '專有部分面積（平方公尺）', kind: 'text', half: true, placeholder: '例如：62.15', hint: '只屬於你的空間，全部加起來。' },
+  { id: 'floors', name: '各層面積', label: '各層面積', kind: 'text', half: true, placeholder: '例如：三層 62.15' },
+  { id: 'use', name: '主要用途', label: '主要用途', kind: 'text', half: true, placeholder: '例如：住家用' },
 ];
-export const markPairs = (s: State): [string, string][] => MARK.map((f) => [f.name, s.mark?.[f.id] ? (f.id === 'area' ? `${s.mark.area} 平方公尺` : f.id === 'lotNos' ? `${s.asset.section} ${s.mark.lotNos} 地號` : s.mark[f.id]) : '還沒填']);
+const EXTRA: (FieldDef & { name: string })[] = [
+  { id: 'annex', name: '附屬建物', label: '附屬建物', kind: 'text', half: true, placeholder: '例如：陽台 8.2' },
+  { id: 'common', name: '共有部分', label: '共有部分', kind: 'text', half: true, placeholder: '例如：大廳 12.3' },
+];
+const PARK: FieldDef[] = [
+  { id: 'parking', label: '有沒有車位', kind: 'select', options: pickOf(['有', '沒有']) },
+  { id: 'cars', label: '汽車位幾個', kind: 'number', zero: true, half: true, show: has },
+  { id: 'motos', label: '機車位幾個', kind: 'number', zero: true, half: true, show: has },
+  { id: 'carLevel', label: '汽車位在地上或地下', kind: 'select', half: true, options: pickOf(['地上', '地下']), show: cars },
+  { id: 'carFloor', label: '汽車位在第幾層', kind: 'text', half: true, placeholder: '例如：2', show: cars },
+  { id: 'carKind', label: '汽車位是平面或機械', kind: 'select', half: true, options: pickOf(['平面', '機械']), show: cars },
+  { id: 'carNo', label: '汽車位編號', kind: 'text', half: true, placeholder: '例如：15', show: cars },
+  { id: 'motoFloor', label: '機車位在第幾層', kind: 'text', half: true, placeholder: '例如：地下 1', show: motos },
+  { id: 'motoNo', label: '機車位編號', kind: 'text', half: true, placeholder: '例如：7', show: motos },
+];
+const parkText = (m: Values) => {
+  if (m.parking !== '有') return m.parking ?? '';
+  const list = [Number(m.cars) > 0 && `汽車位 ${m.cars} 個，${m.carLevel}第 ${m.carFloor} 層，${m.carKind}，編號 ${m.carNo}`, Number(m.motos) > 0 && `機車位 ${m.motos} 個，第 ${m.motoFloor} 層，編號 ${m.motoNo}`].filter(Boolean);
+  return list.length ? list.join('；') : '有';
+};
+export const markPairs = (s: State): [string, string][] => {
+  const m: Values = s.mark ?? {};
+  const text = (id: string) => (!m[id] ? '還沒填' : id === 'area' ? `${m.area} 平方公尺` : id === 'lotNos' ? `${s.asset.section} ${m.lotNos} 地號` : m[id]);
+  return [...BASE, ...EXTRA].map((f): [string, string] => [f.name, text(f.id)]).concat([['車位', parkText(m) ? cj(parkText(m)) : '還沒填']]);
+};
+const markCheck = (v: Values): Values => ({
+  area: v.area && !(/^\d+(\.\d{1,2})?$/.test(v.area) && Number(v.area) > 0) ? '請填數字，最多兩位小數，例如 62.15。' : '',
+  cars: has(v) && v.cars && v.motos && !(Number(v.cars) + Number(v.motos)) ? '有車位時，汽車位和機車位不能都是 0。' : '',
+});
+/** 沒有顯示出來的車位細項不留。 */
+const markOf = (old: Values, v: Values): Values => {
+  const m = { ...old, ...v };
+  for (const f of PARK) if (f.show && !f.show(m)) delete m[f.id];
+  return m;
+};
 export const markAct = ({ s, act }: Ui): Act => ({
   label: s.mark ? '修改房屋標示' : '補上房屋標示',
   ask: () => ({
     title: s.mark ? '修改房屋標示' : '補上房屋標示',
-    text: '照謄本「標示部」填，就是寫房子多大、做什麼用的那一段。沒有的留空。專有部分是只屬於你的空間，共有部分是大家一起用的。',
-    fields: MARK,
+    text: '照謄本「標示部」填，就是寫房子多大、做什麼用的那一段。可以先留空，簽租約以前再補齊。專有部分是只屬於你的空間，共有部分是大家一起用的。',
+    fields: [...BASE, ...EXTRA, ...PARK].map((f) => ({ ...f, optional: true })),
     init: s.mark ?? {},
-    check: (v): Values => (v.area && !(Number(v.area) > 0) ? { area: '請填數字，例如 62.15。' } : ({} as Values)),
+    check: markCheck,
     ok: '存好',
-    go: (v) => act([{ type: 'mark', mark: v }], '房屋標示存好了。'),
+    go: (v) => act([{ type: 'mark', mark: markOf(s.mark ?? {}, v) }], '房屋標示存好了。'),
   }),
+});
+/** 簽租約以前補齊：只問還缺的、租約用得到的那幾格。 */
+export const fillMarkAct = ({ s, act }: Ui): Act => ({
+  label: '補齊房屋資料',
+  ask: () => {
+    const m: Values = s.mark ?? {};
+    const gap = markGap(s);
+    return {
+      title: '補齊租約上的房屋資料',
+      text: '照謄本「標示部」填，就是寫房子多大、做什麼用的那一段。這裡只問租約用得到、還沒填的。填過一次，以後的租約不用再填。',
+      fields: [...BASE.filter((f) => !m[f.id]), ...(gap.some((x) => x.includes('車')) ? PARK : [])],
+      init: m,
+      check: markCheck,
+      ok: '存好',
+      go: (v) => act([{ type: 'mark', mark: markOf(m, v) }], '房屋資料補齊了，可以簽名了。'),
+    };
+  },
+});
+/** 租約寫好、房屋標示還沒齊的時候，這一件先做這個。 */
+export const markNow = (ui: Ui, edit: Act, drop: Act): Now => ({
+  headline: '租約上的房屋資料還沒填齊',
+  detail: `還缺：${markGap(ui.s).join('、')}。這些會印在租約上，補齊才能簽名。`,
+  main: fillMarkAct(ui),
+  second: [edit],
+  more: [drop],
 });
 export const copyAct = ({ s, act }: Ui, again = false): Act => ({
   label: again ? '換一份再送' : '換新謄本',
@@ -80,4 +140,4 @@ export function consentNow(ui: Ui, c: Case, edit: Act, drop: Act): Now | null {
 }
 
 /** 簽名寄出以前要看到的登記資料。 */
-export const signLines = (s: State): string[] => (s.title ? [cj(`登記：${titleNo(s.asset)}`), `抵押與查封：${R.limits(s)}（${s.title.printedOn} 的謄本）`, ...(seizureOf(s) ? ['有查封時，房子可能被拍賣。先讓對方知道，再決定要不要簽。'] : [])] : []);
+export const signLines = (s: State): string[] => (s.title ? [cj(`登記：${titleNo(s.asset)}`), ...(s.mark?.use ? [cj(`房屋：${s.mark.floors}，專有部分 ${s.mark.area} 平方公尺，${s.mark.use}，${s.mark.parking === '有' ? parkText(s.mark) : '沒有車位'}`)] : []), `抵押與查封：${R.limits(s)}（${s.title.printedOn} 的謄本）`, ...(seizureOf(s) ? ['有查封時，房子可能被拍賣。先讓對方知道，再決定要不要簽。'] : [])] : []);

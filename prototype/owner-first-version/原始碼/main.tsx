@@ -11,8 +11,9 @@ import { ExistingPage, RentPage, TermsPage } from './lease';
 import { MandatePage, MandateTermsPage } from './mandate';
 import { AddPage, ListPage, ReviewPage, WhoPage } from './register';
 import { SalePage } from './sale';
+import { TenantPage } from './tenant';
 import { TitlePage } from './title';
-import { R, caseOf, initial, run, switchTo, type Case, type StartKey, type Store } from './store';
+import { R, asksOf, caseOf, initial, waitOf, run, switchTo, type Case, type StartKey, type Store } from './store';
 import { LIST, PATH, PrototypeBar, UiContext, casePath, mandatePath, termsPath, viewPath, type Ui } from './ui';
 
 /* R.useOf 是規則函式，不是 React Hook */
@@ -38,10 +39,13 @@ function open(hash: string, { state: s, forms, others }: Store): { path: string;
   if (hash === PATH.who && s.units.some((u: Case) => unset(u.id))) return { path: hash, page: <WhoPage /> };
   const unit = hash.match(/\/existing\/(\w+)$/)?.[1];
   if (unit && s.units.some((u: Case) => u.id === unit) && unset(unit)) return { path: hash, page: <ExistingPage key={unit} unit={unit} /> };
-  const [, id, form] = hash.match(/\/(?:rent|mandate)\/([^/]+)(\/terms)?$/) ?? [];
+  const link = caseOf(s, hash.match(/\/rent\/([^/]+)\/tenant$/)?.[1] ?? '');
+  const x = link && (waitOf(link) ?? asksOf(link).filter((y) => y.sent).at(-1));
+  if (x?.sent) return { path: hash, page: <TenantPage key={x.id} c={link} x={x} /> };
+  const [, id, form] = hash.match(/\/(?:rent|mandate)\/([^/]+)(\/terms|\/tenant)?$/) ?? [];
   const c = id && caseOf(s, id);
   if (!c || c.type === 'sale') return house;
-  if (form && !s.transfer && ['recruit', 'draft'].includes(c.stage)) return { path: termsPath(c), page: c.type === 'lease' ? <TermsPage key={id} id={id} /> : <MandateTermsPage key={id} id={id} /> };
+  if (form === '/terms' && !s.transfer && ['recruit', 'draft'].includes(c.stage)) return { path: termsPath(c), page: c.type === 'lease' ? <TermsPage key={id} id={id} /> : <MandateTermsPage key={id} id={id} /> };
   return { path: casePath(c), page: c.type === 'lease' ? <RentPage key={id} id={id} /> : <MandatePage key={id} id={id} /> };
 }
 /** 跳到起點時停在哪一頁。 */

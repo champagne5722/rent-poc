@@ -1,7 +1,8 @@
 // 一個單位現在怎樣、能做什麼，還有整棟「要處理的事」的順序。排法 A、B、C 都能問這裡，差別只在擺哪裡。
 import type { FieldDef } from './form';
-import { FAIL, seizureOf, MY_TURN, NO_END, R, renewalOf, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
-import { SOON, leaseNow, leaveUnit, lendOut, matterList } from './lease-acts';
+import { FAIL, seizureOf, myTurn, waitOf, NO_END, R, renewalOf, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
+import { gaveAct, slipsLeft } from './confirm-acts';
+import { leaseNow, leaveUnit, lendOut, matterList } from './lease-acts';
 import { mandateNow as mandateGuide } from './mandate-acts';
 import { PATH, casePath, existingPath, mandatePath, rentPath, type Act, type Ui } from './ui';
 
@@ -38,9 +39,12 @@ export function infoOf(s: State, u: { id: string; name: string }): Info {
     overdue: `租給${x.who}，${x.to} 就到期了，還沒搬`,
   };
   const kind = x.kind as Info['kind'];
-  // 上一份到期、續約簽好還沒開始的那幾天：房客照樣住著
+  // 上一份到期、續約簽好還沒開始的那幾天：承租人照樣住著
   const next = lease && s.today > lease.to ? renewalOf(s, lease) : undefined;
   if (kind === 'leased' && next) line.leased = `租給${x.who}，續約 ${next.from} 開始，到 ${next.to}`;
+  // 搬走點交寄出了、承租人還沒確認：仍算住著
+  const out = s.cases.find((c: Case) => c.type === 'lease' && c.units.includes(u.id) && !!waitOf(c, 'out'));
+  if (out) line.leased = line.overdue = `租給${x.who}，等對方確認搬走點交`;
   return { ...u, kind, who: kind === 'self' ? '你' : (x.who ?? ''), line: cj(line[kind]), since: x.from, to: x.to, regId: x.regId, lease, going: goingOf(s, u.id), agent: agent && s.cases.find((c: Case) => c.id === agent) };
 }
 export const infos = (s: State): Info[] => s.units.map((u: any) => infoOf(s, u));
@@ -117,13 +121,13 @@ export function rentOut(ui: Ui, unit?: string): Act {
     label: cj(`出租${name}`),
     ask: () => ({
       title: cj(`出租${free.length > 1 ? '' : name}`),
-      text: '先開始找房客。租期和租金，談好之後再填。',
+      text: '先開始找承租人。租期和租金，談好之後再填。',
       fields: free.length > 1 ? [{ id: 'units', label: '出租哪裡', kind: 'checks', missing: '還沒選要出租哪裡。', options: free.map((i) => ({ value: i.id, label: i.name, note: i.line })), hint: '租給同一個人才一起選。' }] : [],
       init: { units: unit ?? '' },
       ok: '開始出租',
       go: (v) => {
         const units = (v.units || unit || '').split(',');
-        return act([{ type: 'arrange', kind: 'lease', units, id: newId(s) }], cj(`${label(s, units)}開始找房客。`), rentPath(newId(s)));
+        return act([{ type: 'arrange', kind: 'lease', units, id: newId(s) }], cj(`${label(s, units)}開始找承租人。`), rentPath(newId(s)));
       },
     }),
   };
@@ -158,11 +162,11 @@ export function unitDo(ui: Ui, i: Info): { main: Act | null; more: Act[] } {
   const a = unitActs(ui, i);
   const fix = a.fix ? [a.fix] : [];
   const see = (c: Case, text: string): Act => ({ label: text, name: `${text}：${caseName(ui.s, c)}`, href: casePath(c) });
-  const go = i.going && see(i.going, MY_TURN.includes(stepOf(ui.s, i.going)) ? '繼續辦' : '看進度');
+  const go = i.going && see(i.going, myTurn(ui.s, i.going) ? '繼續辦' : '看進度');
   switch (i.kind) {
     case 'leased':
     case 'overdue':
-      return { main: see(i.lease!, '看租約'), more: go ? [{ ...go, label: '看下一位房客' }] : [] };
+      return { main: see(i.lease!, '看租約'), more: go ? [{ ...go, label: '看下一位承租人' }] : [] };
     case 'none':
       return { main: go ?? a.register, more: go ? [a.register] : [a.rent] };
     case 'self':
@@ -201,14 +205,15 @@ export function todosOf(ui: Ui): Todo[] {
       // 同一份租約有好幾件事時，一件一列，不會只剩最前面那件
       for (const m of matterList(now)) {
         if (!m.main) continue;
-        // 收租、續約或換房客，在這裡就能做；其他的進去那一頁做
+        // 收租、續約或換承租人，在這裡就能做；其他的進去那一頁做
         const here = ['rent', 'soon'].includes(m.kind);
-        const title = cj(['rent', 'soon', 'over'].includes(m.kind) ? `${where}${m.headline}` : m.headline);
+        const title = cj(['rent', 'soon', 'over'].includes(m.kind) ? `${where}${m.headline}` : m.kind === 'check' ? `${where}：${m.headline}` : m.headline);
         push(m.rank, daysTo(s, m.day), { ...base, key: `${c.id}-${m.kind}`, title, detail: m.kind === 'soon' ? cj(`${c.who}租到 ${c.to}，每月租金 ${R.money(c.rent)} 元`) : m.detail, main: here ? { ...m.main, name: cj(`${m.main.label}：${where}`) } : { ...see(c, '去處理'), name: `去處理：${title}` }, more: here ? [see(c)] : [] });
       }
-      if (step !== 'living' && now.main && MY_TURN.includes(step)) {
+      if (step !== 'living' && now.main && myTurn(s, c)) {
         push(2, 0, { ...base, title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, '繼續辦'), more: [] });
       }
+      if (slipsLeft(c).length) push(4, 0, { ...base, key: `${c.id}-slip`, title: cj(`${where}${c.renewOf ? '續約' : ''}：${slipsLeft(c).length} 份文件要印出來交給${c.who}`), detail: '沒有對方的 Email，寄不出去', main: gaveAct(ui, c), more: [see(c)] });
     } else if (c.type === 'mandate') {
       const now = mandateGuide(ui, c);
       if (now.main && now.turn) push(now.late ? 0 : 2, 0, { key: c.id, units: [], title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, mandateStep(s, c) === 'running' ? '去處理' : '繼續辦'), more: [] });
@@ -224,11 +229,11 @@ export function todosOf(ui: Ui): Todo[] {
   }
   return list.sort((a, b) => a.rank - b.rank || a.day - b.day);
 }
-/** 接下來 90 天會到期的，已經列在要處理的事裡的不重複。 */
+/** 接下來 90 天會到期的，全部列出來（#1586：期限清單看 90 天）。已經過期的在「要處理的事」。 */
 export function upcomingOf(s: State): { date: string; text: string; days: number; href: string | null }[] {
   if (s.transfer) return [];
   return R.upcoming(s)
-    .filter((x: any) => x.days <= 90 && !(x.kind === 'lease' && x.days <= SOON))
+    .filter((x: any) => x.days <= 90)
     .map((x: any) => {
       const c = s.cases.find((y: Case) => y.type === x.kind && y.stage === 'signed' && (y.type === 'mandate' ? R.mandateEnd(y) : y.to) === x.date);
       return { date: x.date, days: x.days, text: cj(x.text.replace('（', '，').replace('）', '').replace('委託結束', '委託結束').replace('借用到期', '借用到期')), href: c ? casePath(c) : null };

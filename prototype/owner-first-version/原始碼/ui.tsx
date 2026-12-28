@@ -21,6 +21,8 @@ export const rentPath = (id: string) => `${HOUSE}/rent/${id}`;
 export const mandatePath = (id: string) => `${HOUSE}/mandate/${id}`;
 export const casePath = (c: { type: string; id: string }) => (c.type === 'lease' ? rentPath(c.id) : c.type === 'mandate' ? mandatePath(c.id) : PATH.sale);
 export const termsPath = (c: { type: string; id: string }) => `${casePath(c)}/terms`;
+/** 承租人從連結打開的那一頁（示意）。 */
+export const tenantPath = (id: string) => `${HOUSE}/rent/${id}/tenant`;
 export const existingPath = (unit: string) => `${HOUSE}/existing/${unit}`;
 /** 資產頁的四塊內容，各有自己的網址。換排法時網址不變。 */
 export const VIEWS = { units: '單位', matters: '正在辦的事', money: '現金帳', docs: '文件' } as const;
