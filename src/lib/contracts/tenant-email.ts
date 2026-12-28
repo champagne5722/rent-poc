@@ -1,6 +1,6 @@
 import { findCurrentLessee, listActiveLessees } from '../case-store/current-lessee';
 import { followCorrections, loadCorrections } from '../case-store/corrections';
-import { renewalSourceOf } from '../case-store/renewal';
+import { renewalSourceLookup } from '../case-store/renewal';
 import { normalizePartyEmail } from '../case-store/repository';
 import { withoutLesseeBlankRecord } from '../lease-party-contact/terms';
 import type { OrgTx } from '../pg/with-tx';
@@ -46,7 +46,9 @@ export async function withCorrectedTenantEmail<C extends Contract>(tx: OrgTx, co
  *   結果不會是被更正掉、之後兩邊都沒有再更正回來的 Email。
  */
 async function currentTenantEmail(tx: OrgTx, caseId: string, tenantEmail: string): Promise<string> {
-  const source = await renewalSourceOf(tx, caseId);
+  // 來源案件現在讀不到時只看自己案件的更正紀錄：這裡只帶入顯示用的 Email，不是守門。存檔與送簽另由續約的守門擋下
+  const found = await renewalSourceLookup(tx, caseId);
+  const source = found.kind === 'available' ? found.source : null;
   if (!source) {
     const lessee = await findCurrentLessee(tx, caseId, tenantEmail);
     return lessee?.corrected ? lessee.email : tenantEmail;

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markProxyOwner } from '@/lib/case-store/entry-test-kit';
-import { confirmMoveOut, custodies, day, inOrg, midnight, OWNER, OWNER_USER, ownerSql, runDailyTimers, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from '@/lib/case-store/handover-test-kit';
+import { confirmMoveOut, custodies, day, inOrg, midnight, OWNER, OWNER_USER, ownerSql, rawRows, runDailyTimers, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from '@/lib/case-store/handover-test-kit';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -205,6 +205,83 @@ describe('結束此案件', () => {
     asPractice();
     expect(await statusOf(repair(leaseCaseId))).toBe(404);
     expect(await statusOf(postRelease(jsonReq({}), ids(leaseCaseId)))).toBe(200);
+  });
+});
+
+describe('結束此案件的出口只留給代辦帳號：不能交給屋主的案件列為待處理（盲審必改 5）', () => {
+  const setSwitch = (enabled: boolean) =>
+    kit.asOwner((db) => db.query(`INSERT INTO control.switches (name, enabled) VALUES ('handover:mandate_ended', $1) ON CONFLICT (name) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`, [enabled]));
+  const pendingOf = (orgId: string) => rawRows<{ kind: string; body: string }>(kit, orgId, `SELECT kind, body FROM org.notifications WHERE kind LIKE 'mandate.pending_%' ORDER BY id`);
+  /** 業者對這件案件能做的結束動作，和案件不存在的回應相同。 */
+  const noExit = async (caseId: string) => {
+    asPractice();
+    const [mine, missing] = [await postRelease(jsonReq({}), ids(caseId)), await postRelease(jsonReq({}), ids(newUlid()))];
+    expect({ s: mine.status, b: await mine.text() }).toEqual({ s: missing.status, b: await missing.text() });
+    expect(mine.status).toBe(404);
+    expect(await statusOf(repair(caseId))).toBe(404);
+  };
+  const stateOf = async (caseId: string) => (await rawRows<{ state: string }>(kit, kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]))[0].state;
+
+  it('換手被維運關掉、屋主是一般帳號：業者的管理員沒有結束案件的動作。業者與屋主各收到一則待處理的通知，不重複；打開之後交給屋主', async () => {
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-1) });
+    await setSwitch(false);
+    await noExit(leaseCaseId);
+    await runDailyTimers();
+    await noExit(leaseCaseId);
+    expect(await stateOf(leaseCaseId)).toBe('active');
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
+    const [toPractice, toOwner] = [await pendingOf(kit.orgA), await pendingOf(kit.orgB)];
+    expect([toPractice.map((n) => n.kind), toOwner.map((n) => n.kind)]).toEqual([['mandate.pending_handover_disabled'], ['mandate.pending_handover_disabled']]);
+    expect(toPractice[0].body).toContain('不能由你結束');
+    expect(JSON.stringify([toPractice, toOwner])).not.toMatch(/@|承租人乙|地址/);
+
+    await setSwitch(true);
+    asOwner();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+  });
+
+  it('找不到屋主的組織（委託沒有來源申請）：業者的管理員沒有結束案件的動作，案件不換手也不結束。業者收到一則待處理的通知', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(300) });
+    // 舊資料：委託管理案件與租賃案件都沒有連到申請，單位上也沒有申請的委託範圍，查不到屋主是哪一個組織
+    await kit.asOwner(async (db) => {
+      await db.query('DELETE FROM registry.request_cases WHERE case_id IN ($1, $2)', [mandate.caseId, leaseCaseId]);
+      await db.query('DELETE FROM registry.request_mandate_scopes WHERE case_id = $1', [mandate.caseId]);
+    });
+    // 來源申請建立後不得修改，所以暫時關掉守門：這種資料只有更早的舊版留得下來
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.exec('ALTER TABLE org.cases DISABLE TRIGGER cases_source_guard; ALTER TABLE org.cases DISABLE TRIGGER cases_source_sync');
+      try {
+        await db.query('UPDATE org.cases SET source_request_id = NULL WHERE id IN ($1, $2)', [mandate.caseId, leaseCaseId]);
+      } finally {
+        await db.exec('ALTER TABLE org.cases ENABLE TRIGGER cases_source_guard; ALTER TABLE org.cases ENABLE TRIGGER cases_source_sync');
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    await setMandateTerm(kit, mandate.caseId, { start: day(-300), end: day(-1) });
+    await noExit(leaseCaseId);
+    await runDailyTimers();
+    await noExit(leaseCaseId);
+    expect(await stateOf(leaseCaseId)).toBe('active');
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
+    const toPractice = await pendingOf(kit.orgA);
+    expect(toPractice.map((n) => n.kind)).toEqual(['mandate.pending_no_owner_org']);
+    expect(toPractice[0].body).toContain('請聯絡平台處理');
+    expect(await pendingOf(kit.orgB)).toEqual([]);
+  });
+
+  it('案件的出租人已經不是委託人：不交給原委託人，業者也不能結束，列為待處理', async () => {
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(300) });
+    // 出租人換成另一位（不是委託人，也不是委託人組織的成員）
+    const other = newUlid();
+    await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'new-owner@example.com', '新屋主')`, [other]));
+    await ownerSql(kit, `UPDATE org.case_members SET party_id = $2 WHERE case_id = $1 AND relation = 'lessor' AND upper_inf(valid_period)`, [leaseCaseId, other]);
+    const [{ id: mandateId }] = await rawRows<{ id: string }>(kit, kit.orgA, `SELECT prerequisite_case_id AS id FROM org.case_links WHERE case_id = $1 AND kind = 'managed_under'`, [leaseCaseId]);
+    await setMandateTerm(kit, mandateId, { start: day(-300), end: day(-1) });
+    await noExit(leaseCaseId);
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
+    expect((await pendingOf(kit.orgA)).map((n) => n.kind)).toEqual(['mandate.pending_lessor_changed']);
   });
 });
 

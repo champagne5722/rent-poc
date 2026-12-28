@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
-import { GET as getContract } from '@/app/api/contracts/[id]/route';
+import { GET as getContract, PUT as putContract } from '@/app/api/contracts/[id]/route';
 import { GET as getAuditTrail } from '@/app/api/contracts/[id]/audit-trail/route';
 import { GET as getContractEvents } from '@/app/api/contracts/[id]/events/route';
 import { POST as postAccount } from '@/app/api/payment-accounts/route';
@@ -254,6 +254,86 @@ describe('屋主接手後的續約送得出去', () => {
     const sent = await t.d.send(next);
     expect(sent.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(sent.body)).toContain('續約的承租人必須和上一份完全相同');
+  });
+});
+
+describe('續約草稿建好之後，上一件案件不再由屋主經手（盲審必改 4）', () => {
+  const sql = (name: string) => fs.readFileSync(`${process.cwd()}/scripts/handover/${name}`, 'utf8');
+  const setSwitch = (enabled: boolean) =>
+    t.db.kit.asOwner((db) => db.query(`INSERT INTO control.switches (name, enabled) VALUES ('handover:mandate_ended', $1) ON CONFLICT (name) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`, [enabled]));
+  /** 上一件案件換回業者經手：這裡用退版的換回（關掉換手，再執行 revert.sql）。新的委託開始時的換回，結果相同。 */
+  const handBack = async () => {
+    await setSwitch(false);
+    await t.db.kit.asOwner((db) => db.exec(`BEGIN; ${sql('revert.sql')}; COMMIT;`));
+  };
+  /** 屋主組織裡的另一位管理員：不是上一件案件的成員，只能憑組織經手讀到它。出租人本人另有成員身分，換回之後仍讀得到自己的案件。 */
+  async function staffOf(owner: Draft['host']): Promise<Draft['host']> {
+    const [partyId, userId] = [newUlid(), newUlid()];
+    await t.db.kit.asOwner(async (db) => {
+      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '屋主的同仁')`, [partyId, `staff-${partyId.toLowerCase()}@example.com`]);
+      await db.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [userId, partyId]);
+      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), owner.orgId, userId]);
+    });
+    return { ...owner, userId, partyId };
+  }
+  async function renewWith(owner: Draft['host'], sourceCaseId: string, over: Record<string, unknown>): Promise<{ next: Draft; fields: Record<string, unknown> }> {
+    const { case_id, contract_id } = (await ok(owner, () => postRenewal(req('POST'), ids({ id: sourceCaseId })), 201)).data;
+    const next: Draft = { caseId: case_id, contractId: contract_id, host: owner };
+    const { fields } = (await ok(owner, () => getContract(req('GET'), ids({ id: contract_id })))).data;
+    const box = { page: 0, x: 0.1, w: 0.2, h: 0.05 };
+    const filled = { ...fields, landlordName: '王大明', landlordEmail: 'owner@example.com', startDate: day(301), endDate: day(600), rent: 21000, ...over };
+    await t.d.save(next, { fields: filled, signature_fields: [{ id: 'a', signer: 'party_a', ...box, y: 0.1 }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }], signing_method: 'online' });
+    await callAs(owner, () => deliverDraft(contract_id));
+    return { next, fields: filled };
+  }
+
+  it('存檔與送簽都被擋下並說明原因，不會當成一般新約放行；上一件案件回到屋主經手之後，照原本的守門走', async () => {
+    const d = await signedLease();
+    const owner = await ownerOf(d);
+    await terminate(d);
+    // 承租人換成別人：原本的守門會擋下這份續約
+    const { next: draft, fields } = await renewWith(owner, d.caseId, { tenantName: '別人', tenantEmail: 'someone-else@example.com' });
+    // 之後由屋主組織的同仁處理這份草稿
+    const staff = await staffOf(owner);
+    const next: Draft = { ...draft, host: staff };
+    await handBack();
+    try {
+      // 存檔：起日改成和上一份的租期重疊的一天。來源讀不到時，原本鎖住起日的檢查沒有依據，所以整個存檔擋下
+      const saved = await as(staff, () => putContract(req('PUT', { fields: { ...fields, startDate: day(10) } }), ids({ id: next.contractId })));
+      expect(saved, JSON.stringify(saved.body)).toMatchObject({ status: 409, body: { code: 'renewal_source_unavailable' } });
+      // 送簽前檢查與送簽：同一個原因，不是「承租人相同」那一項，也不是放行
+      const check = await t.d.sendCheck(next);
+      expect(JSON.stringify(check.body)).toContain('renewal_source_unavailable');
+      const sent = await t.d.send(next);
+      expect(sent, JSON.stringify(sent.body)).toMatchObject({ status: 409 });
+      expect(JSON.stringify(sent.body)).toContain('renewal_source_unavailable');
+      expect(JSON.stringify(sent.body)).toContain('上一件案件');
+      expect(await inOrg(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [next.caseId])).toEqual([{ state: 'draft' }]);
+      expect((await ok(staff, () => getContract(req('GET'), ids({ id: next.contractId })))).data.fields.startDate).toBe(day(301));
+      // 案件詳情仍讀得到，並標示上一件案件現在讀不到
+      expect(await callAs(staff, () => loadCaseDetailNext(next.caseId))).toMatchObject({ kind: 'ok', detail: { renewal: { sourceUnavailable: true } } });
+    } finally {
+      await setSwitch(true);
+    }
+    // 換手恢復，上一件案件回到屋主經手：原本的守門照舊擋下換了承租人的續約
+    const again = await t.d.send(next);
+    expect(again.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(again.body)).toContain('續約的承租人必須和上一份完全相同');
+  });
+
+  it('上一件案件不再由屋主經手時，屋主仍能放棄這份續約草稿', async () => {
+    const d = await signedLease();
+    const owner = await ownerOf(d);
+    await terminate(d);
+    const { next: draft } = await renewWith(owner, d.caseId, {});
+    const next: Draft = { ...draft, host: await staffOf(owner) };
+    await handBack();
+    try {
+      expect(await t.d.abandon(next)).toMatchObject({ status: 200 });
+      expect(await inOrg(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [next.caseId])).toEqual([{ state: 'aborted' }]);
+    } finally {
+      await setSwitch(true);
+    }
   });
 });
 

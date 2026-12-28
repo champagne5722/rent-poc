@@ -23,7 +23,9 @@ import { loadSendInputs, prepareContractSend, type PreparedContractSend, type Se
 import {
   renewalLesseeCheck,
   renewalSourceLesseeUnclearMessage,
-  renewalSourceOf,
+  renewalSourceLookup,
+  RENEWAL_SOURCE_UNAVAILABLE_CODE,
+  RENEWAL_SOURCE_UNAVAILABLE_MESSAGE,
   RENEWAL_LESSEE_CHANGED_CODE,
   RENEWAL_LESSEE_CHANGED_MESSAGE,
   RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE,
@@ -132,15 +134,20 @@ export interface SendFacts {
   renewal?: RenewalSendFacts | null;
 }
 
-/** 續約契約送簽前要比對的事實。 */
-export interface RenewalSendFacts {
-  /** 來源案件的租期迄日。沒有時是 null，不判起日。 */
-  sourceTermEnd: string | null;
-  /** 送簽當天：資料庫的現在換成台灣日期，和起日鎖的「存檔當天」同一個來源（lockedRenewalStart）。 */
-  sendDay: string;
-  /** 承租人和來源案件相同嗎：same、changed（人數或身分不同），或 source_unclear（來源案件的有效承租人不是剛好一位）。 */
-  lessee: RenewalLesseeCheck;
-}
+/**
+ * 續約契約送簽前要比對的事實。
+ * `sourceUnavailable`：這件案件是續約案件，但上一件案件現在讀不到（它不再由這個組織經手，#1594）。沒有東西能比對，送簽一律擋下。
+ */
+export type RenewalSendFacts =
+  | { sourceUnavailable: true }
+  | {
+      /** 來源案件的租期迄日。沒有時是 null，不判起日。 */
+      sourceTermEnd: string | null;
+      /** 送簽當天：資料庫的現在換成台灣日期，和起日鎖的「存檔當天」同一個來源（lockedRenewalStart）。 */
+      sendDay: string;
+      /** 承租人和來源案件相同嗎：same、changed（人數或身分不同），或 source_unclear（來源案件的有效承租人不是剛好一位）。 */
+      lessee: RenewalLesseeCheck;
+    };
 
 export type SendEvaluation =
   | { ok: true; method: SigningMethod; prepared: Extract<PreparedContractSend, { ok: true }>; facts: SendFacts }
@@ -202,8 +209,11 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
 async function loadRenewalSendFacts(tx: OrgTx, caseId: string, tenantEmail: string): Promise<RenewalSendFacts | null> {
-  const source = await renewalSourceOf(tx, caseId);
-  if (!source) return null;
+  const found = await renewalSourceLookup(tx, caseId);
+  if (found.kind === 'not_renewal') return null;
+  // 上一件案件現在讀不到（它不再由這個組織經手，#1594）：起日與承租人都無從核對，送簽擋下，不當成一般新約
+  if (found.kind === 'unavailable') return { sourceUnavailable: true };
+  const source = found.source;
   return {
     sourceTermEnd: source.termEnd,
     sendDay: taipeiDateOf(await dbNow(tx)),
@@ -228,6 +238,7 @@ function contractConflictBlock({ code, message, contractId }: SendContractConfli
 
 /** 續約契約的擋下（#1475）：起日和上一份的租期、承租人和上一份相同。 */
 function renewalBlocks(contract: Contract, renewal: RenewalSendFacts): SendBlock[] {
+  if ('sourceUnavailable' in renewal) return [refusedBlock(409, RENEWAL_SOURCE_UNAVAILABLE_MESSAGE, RENEWAL_SOURCE_UNAVAILABLE_CODE)];
   const blocks: SendBlock[] = [];
   const startDate = contract.contract_type === 'lease' ? contract.fields.startDate : '';
   const issue = renewalStartIssue({ startDate, sourceTermEnd: renewal.sourceTermEnd, sendDay: renewal.sendDay });
@@ -416,7 +427,7 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   // 期間重疊：說明與資料庫擋下時是同一句（case-term-overlap.ts）
   // 續約的承租人和上一份對不上時，上一份會被當成別人的、還沒歸還的租約（#1705）。這時只留續約那一項：先更正 Email 才對，
   // 不該叫屋主去做退租點交。更正之後會重新檢查，資料庫也照樣擋。包租還沒歸還（#1710）和承租人是誰無關，照樣列出
-  const lesseeMismatch = facts.renewal != null && facts.renewal.lessee.kind !== 'same';
+  const lesseeMismatch = facts.renewal != null && ('sourceUnavailable' in facts.renewal || facts.renewal.lessee.kind !== 'same');
   if (facts.termOverlap && !(lesseeMismatch && facts.termOverlap.holdover && facts.termOverlap.rule !== 'lease_master')) {
     const { message, extra } = termOverlapRefusal(facts.termOverlap);
     blocks.push({ response: { kind: 'refused', status: 409, message, extra }, reasons: [{ code: extra.code, message }] });

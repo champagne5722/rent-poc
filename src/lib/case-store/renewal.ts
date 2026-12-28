@@ -123,21 +123,56 @@ export interface RenewalSourceRef {
   termEnd: string | null;
 }
 
-/** 讀續約案件的來源案件。只有讀得到 org.case_renewals 的人讀得到（主辦組織與現任出租人，migration 0480）。 */
-export async function renewalSourceOf(tx: OrgTx, caseId: string): Promise<RenewalSourceRef | null> {
-  const { rows } = await tx.query<{ source_case_id: string; title: string; term_end: string | null }>(
-    `SELECT r.source_case_id, k.title, to_char(k.term_end, 'YYYY-MM-DD') AS term_end
-       FROM org.case_renewals r JOIN org.cases k ON k.org_id = r.source_org_id AND k.id = r.source_case_id
+export const RENEWAL_SOURCE_UNAVAILABLE_CODE = 'renewal_source_unavailable';
+export const RENEWAL_SOURCE_UNAVAILABLE_MESSAGE =
+  '這份續約的上一件案件現在不是由你經手，系統無法核對續約的租期與承租人，所以這份草稿現在不能修改，也不能送簽。上一件案件回到你經手之後得繼續；不續約時，請放棄這份草稿';
+
+/**
+ * 這件案件是續約案件，但來源案件現在讀不到（#1594 盲審必改 4）。
+ * 會發生在屋主接手的案件：屋主在經手期間建了續約草稿，之後來源案件換回業者經手（同一家業者的新委託開始，或退版時換回），
+ * 屋主的組織就不再憑經手讀得到它。續約的守門（起日接在上一份之後、承租人和上一份相同、共同承租人帶入）都要讀來源案件，
+ * 讀不到時不得當成一般新約放行：寫入的呼叫端必須擋下並說明，只讀的呼叫端用 `renewalSourceLookup` 自己決定怎麼顯示。
+ */
+export class RenewalSourceUnavailable extends Error {
+  readonly code = RENEWAL_SOURCE_UNAVAILABLE_CODE;
+  constructor(readonly caseId: string, readonly sourceCaseId: string) {
+    super(RENEWAL_SOURCE_UNAVAILABLE_MESSAGE);
+    this.name = 'RenewalSourceUnavailable';
+  }
+}
+
+export type RenewalSourceLookup = { kind: 'not_renewal' } | { kind: 'available'; source: RenewalSourceRef } | { kind: 'unavailable'; sourceCaseId: string };
+
+/**
+ * 這件案件是不是續約案件、來源案件讀不讀得到。三種結果分開回，不把「讀不到」併進「不是續約案件」。
+ * 續約關係（org.case_renewals）放在續約案件自己的組織，主辦組織一定讀得到；來源案件可能放在別的組織，只有今天經手它的組織與它的成員讀得到。
+ */
+export async function renewalSourceLookup(tx: OrgTx, caseId: string): Promise<RenewalSourceLookup> {
+  const { rows } = await tx.query<{ source_case_id: string; visible: boolean; title: string | null; term_end: string | null }>(
+    `SELECT r.source_case_id, k.id IS NOT NULL AS visible, k.title, to_char(k.term_end, 'YYYY-MM-DD') AS term_end
+       FROM org.case_renewals r LEFT JOIN org.cases k ON k.org_id = r.source_org_id AND k.id = r.source_case_id
       WHERE r.org_id = current_setting('app.org_id', true) AND r.case_id = $1`,
     [caseId],
   );
   const row = rows[0];
-  return row ? { sourceCaseId: row.source_case_id, title: row.title, termEnd: row.term_end } : null;
+  if (!row) return { kind: 'not_renewal' };
+  if (!row.visible) return { kind: 'unavailable', sourceCaseId: row.source_case_id };
+  return { kind: 'available', source: { sourceCaseId: row.source_case_id, title: row.title ?? '', termEnd: row.term_end } };
+}
+
+/**
+ * 讀續約案件的來源案件。不是續約案件回 null。是續約案件而來源案件現在讀不到時丟 `RenewalSourceUnavailable`：
+ * 續約的守門都經過這裡，預設就是擋下，不會因為漏接一個呼叫端而被當成一般新約。
+ */
+export async function renewalSourceOf(tx: OrgTx, caseId: string): Promise<RenewalSourceRef | null> {
+  const found = await renewalSourceLookup(tx, caseId);
+  if (found.kind === 'unavailable') throw new RenewalSourceUnavailable(caseId, found.sourceCaseId);
+  return found.kind === 'available' ? found.source : null;
 }
 
 /**
  * 續約案件的來源案件的租期迄日（YYYY-MM-DD）。沒有迄日回 null；這件案件不是續約案件回 undefined。
- * 續約草稿存檔時，起日的鎖用它（src/lib/contracts/renewal-draft.ts）。
+ * 續約草稿存檔時，起日的鎖用它（src/lib/contracts/renewal-draft.ts）。來源案件讀不到時丟 `RenewalSourceUnavailable`。
  */
 export async function renewalSourceTermEnd(tx: OrgTx, caseId: string): Promise<string | null | undefined> {
   const source = await renewalSourceOf(tx, caseId);

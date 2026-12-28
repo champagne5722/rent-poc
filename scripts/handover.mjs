@@ -5,8 +5,9 @@
 // 用法：DATABASE_URL=postgres://... npm run db:handover -- <指令>
 //   count                      只讀。現在執行換手會交給屋主幾件，與不換的原因。還沒跑新 migration 的資料庫也能執行（部署前）；
 //                              連資料表都還沒有的全新資料庫印一句說明，以 0 結束
-//   status                     只讀。兩個開關與現在由屋主經手的件數
-//   run                        把委託已經無效的既有案件交給屋主。新版上線、流量切換之後執行
+//   status                     只讀。兩個開關、現在由屋主經手的件數，與待處理的件數（還不能交給屋主的，依原因分開）
+//   run                        把委託已經無效的既有案件整批交給屋主。新版上線、流量切換之後執行。不是屋主能處理的前提：
+//                              沒有執行時，新版程式的第一個交易就會補上（registry.settle_handovers）
 //   disable <handover|timer|all>   關掉換手、每日對帳的計時器，或兩個都關。立刻生效，不必重新部署
 //   enable  <handover|timer|all>   打開
 //   revert --confirm           關掉換手，並把因為委託結束而交給屋主、還沒結束的案件換回業者。沒帶 --confirm 時只印會換回幾件
@@ -84,6 +85,11 @@ export async function main(argv, client) {
       const s = await inTx(client, true, () => runSql(client, 'status'));
       console.log(`換手：${s.handover_enabled ? '開著' : '關掉'}。每日對帳的計時器：${s.timer_enabled ? '開著' : '關掉'}。`);
       console.log(`因為委託結束、現在由屋主經手、還沒結束的案件 ${s.handled_by_owner} 件。換回業者、仍由業者經手的 ${s.reverted} 件。`);
+      console.log(
+        `待處理（委託已經無效、還沒交給屋主，業者也不能結束）：等下一個交易補上 ${s.pending_to_settle} 件` +
+          `${s.handover_enabled ? '' : '（換手關著，不會補）'}、找不到屋主的組織 ${s.pending_no_owner_org} 件、出租人不是委託人 ${s.pending_lessor_changed} 件。` +
+          `屋主使用代辦帳號、由業者的管理員結束的 ${s.proxy_owner} 件。`,
+      );
       return 0;
     }
     case 'run': {

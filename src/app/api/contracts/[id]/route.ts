@@ -15,6 +15,7 @@ import {
 import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { ownerNameOf, refreshOwnerName } from '@/lib/contracts/owner-name';
+import { RENEWAL_SOURCE_UNAVAILABLE_CODE, RENEWAL_SOURCE_UNAVAILABLE_MESSAGE, renewalSourceLookup } from '@/lib/case-store/renewal';
 import { lockedRenewalStart } from '@/lib/contracts/renewal-draft';
 import { selfManagedLessorEmailOf } from '@/lib/contracts/self-managed-lessor';
 import { keepBoundTemplate } from '@/lib/contracts/template-lock';
@@ -369,6 +370,9 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   // 回應的 start_date_reverted_to：請求的起日被改回時是改回的日期，給畫面提示屋主；沒被改回是 null（#1475）
   let startDateRevertedTo: string | null = null;
   if (contract.contract_type === 'lease' && caseId !== null) {
+    // 續約草稿的上一件案件現在讀不到（它不再由這個組織經手，#1594）：起日的鎖沒有依據，整個存檔擋下，不當成一般新約
+    const source = await renewalSourceLookup(tx, caseId);
+    if (source.kind === 'unavailable') return jsonError(409, RENEWAL_SOURCE_UNAVAILABLE_MESSAGE, RENEWAL_SOURCE_UNAVAILABLE_CODE);
     const lockedStart = await lockedRenewalStart(tx, caseId);
     // 只在請求帶了起日（非空字串）、而且和鎖定的不同時才算「改回」。沒帶、空字串或 null 都是沒有填起日，存的是鎖定的起日，不提示
     const requested = isRecord(body.fields) ? body.fields.startDate : undefined;

@@ -291,8 +291,13 @@ export interface CaseDetailRenewal {
   expiringSoon: boolean;
   /** 進行中的續約案件（狀態不是已放棄，也不是已結案）與它的起租日（案件的租期起日；還沒送簽時取契約草稿的起日，沒填是 null）。沒有時是 null。 */
   renewalCase: { caseId: string; state: CaseState; startDate: string | null } | null;
-  /** 這件案件是續約案件時，續約自哪一件：來源案件的編號、標題、租期迄日。不是續約案件時是 null。 */
+  /** 這件案件是續約案件時，續約自哪一件：來源案件的編號、標題、租期迄日。不是續約案件，或來源案件現在讀不到時是 null。 */
   renewedFrom: { caseId: string; title: string; termEnd: string | null } | null;
+  /**
+   * 這件案件是續約案件，但上一件案件現在讀不到（它不再由這個組織經手，#1594）。這時草稿不能存檔、不能送簽，只能放棄。
+   * 沒有帶時視為 false。
+   */
+  sourceUnavailable?: boolean;
   /** 續約案件生效後：awaiting_start 是已簽約，等起租（今天早於起租日）；in_term 是新租期中。還沒生效或不是續約案件時是 null。 */
   phase: 'awaiting_start' | 'in_term' | null;
   /**

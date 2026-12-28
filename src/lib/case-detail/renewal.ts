@@ -1,6 +1,6 @@
 import type { CaseState } from '../case-model';
 import type { CaseRecord } from '../case-store';
-import { openRenewalCaseOf, renewalBlock, renewalSourceOf, type RenewalBlock } from '../case-store/renewal';
+import { openRenewalCaseOf, renewalBlock, renewalSourceLookup, type RenewalBlock } from '../case-store/renewal';
 import { getContract } from '../contracts';
 import { addDays, renewalSourceContinuesUntil, renewalStartPassedWhileSigning } from '../contracts/renewal-draft';
 import { effectiveDefaultDays, getRule } from '../my-todo/deadline-rules';
@@ -27,7 +27,9 @@ export async function readCaseRenewal(tx: OrgTx, record: CaseRecord, today: stri
     block = await renewalBlock(tx, { id: record.id, orgId: record.orgId, state: record.state, propertyId: record.propertyId, rentalUnitId: record.rentalUnitId });
     open = await openRenewalCaseOf(tx, record.id);
   }
-  const source = await renewalSourceOf(tx, record.id);
+  // 只讀：來源案件現在讀不到時（上一件案件不再由這個組織經手）照樣顯示這件案件，另外標示出來。寫入的守門不靠這裡
+  const found = await renewalSourceLookup(tx, record.id);
+  const source = found.kind === 'available' ? found.source : null;
   const contract = source && record.currentContractId ? await getContract(tx, record.currentContractId) : null;
   const startDate = record.termStart ?? (contract?.contract_type === 'lease' ? contract.fields.startDate : '');
   return {
@@ -41,6 +43,7 @@ export async function readCaseRenewal(tx: OrgTx, record: CaseRecord, today: stri
     sourceContinuesUntil: source ? renewalSourceContinuesUntil(startDate, source.termEnd) : open?.termStart ? renewalSourceContinuesUntil(open.termStart, record.termEnd) : null,
     startPassedWhileSigning: source !== null && renewalStartPassedWhileSigning({ signing: record.state === 'signing', startDate, today }),
     startDate: source && startDate ? startDate : null,
+    sourceUnavailable: found.kind === 'unavailable',
   };
 }
 
