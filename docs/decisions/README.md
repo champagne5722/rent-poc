@@ -107,6 +107,7 @@
 3. 每一條填 `how`。
 4. 沒有碰到任何一條時，`touched` 留空，在 `checked_groups` 列出查過哪些分類，例如 `["角色", "流動"]`。只列名稱，不寫理由。
 5. 新檔先 `git add`，再檢查：`node scripts/ci/decision-citation.mjs`。還沒加進版控的檔，本機看不到。
+6. 併入 `dev` 解衝突時，先提交合併再執行。還沒提交時，`dev` 帶進來的內容會被算成這張 PR 新增的。
 
 `version` 是決定本身的指紋，由 `content`、`kind`、`quotes`、`date`、`status`、`note`、`related` 算出。這些改了，舊的引用就失效，要重讀。`gaps`、`evidence`、`sources`、`triggers` 改了不影響。
 
