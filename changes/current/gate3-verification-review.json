@@ -20,8 +20,8 @@
     },
     {
       "item": "這一輪：npm run verify",
-      "status": "honestly_limited",
-      "proof_ref": "npm run verify 第三次（Node 26.15.1）還在執行，結果下一個提交補上。前兩次都中止，沒有當作結果：第一次執行途中改了程式；第二次發現用的是 Node 22，整組 node 測試跑不起來"
+      "status": "verified",
+      "proof_ref": "npm run verify（Node 26.15.1，程式是 192a432，執行途中只多了一個只改 changes/ 的提交）通過：型別檢查通過；有關的測試 721 個檔，660 個通過、61 個略過（要真實 PostgreSQL，由完整 CI 執行），17749 項通過、1430 項略過、0 失敗；整組 node 測試 1193 項，1188 通過、0 失敗；改到的 67 個檔 lint 通過；結果行 typecheck=0 vitest=0 node-test=0 lint=0 ran=yes ignored=0。範圍判斷是「無法判斷」（改到資料庫結構與 GLOSSARY.md），完整測試以完整 CI 為準。前兩次都中止，沒有當作結果：第一次執行途中改了程式；第二次發現用的是 Node 22，整組 node 測試跑不起來"
     },
     {
       "item": "這一輪：手動執行的完整 CI，不部署",
@@ -275,7 +275,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "完整 CI（192a432）：全部通過。12 片測試 28530 項通過、0 失敗、13 項略過；真實 PostgreSQL 102 個檔、2000 項通過、沒有略過；靜態檢查、可用性、映像通過；沒有部署。前兩次：2baa0f4（52259181866）失敗，lint 3 個錯誤、出租權源套件 28 項失敗；bd03b02（52263277621）全部通過。192a432 和 bd03b02 的程式只差 scripts/ci/affected.mjs 的一行登記。 https://github.com/champagne5722/rent-poc/actions/runs/52281632556；npm run verify：npm run verify 第三次（Node 26.15.1）還在執行，結果下一個提交補上。前兩次都中止，沒有當作結果：第一次執行途中改了程式；第二次發現用的是 Node 22，整組 node 測試跑不起來",
+      "delivered_evidence": "完整 CI（192a432）：全部通過。12 片測試 28530 項通過、0 失敗、13 項略過；真實 PostgreSQL 102 個檔、2000 項通過、沒有略過；靜態檢查、可用性、映像通過；沒有部署。前兩次：2baa0f4（52259181866）失敗，lint 3 個錯誤、出租權源套件 28 項失敗；bd03b02（52263277621）全部通過。192a432 和 bd03b02 的程式只差 scripts/ci/affected.mjs 的一行登記。 https://github.com/champagne5722/rent-poc/actions/runs/52281632556；npm run verify：npm run verify（Node 26.15.1，程式是 192a432，執行途中只多了一個只改 changes/ 的提交）通過：型別檢查通過；有關的測試 721 個檔，660 個通過、61 個略過（要真實 PostgreSQL，由完整 CI 執行），17749 項通過、1430 項略過、0 失敗；整組 node 測試 1193 項，1188 通過、0 失敗；改到的 67 個檔 lint 通過；結果行 typecheck=0 vitest=0 node-test=0 lint=0 ran=yes ignored=0。範圍判斷是「無法判斷」（改到資料庫結構與 GLOSSARY.md），完整測試以完整 CI 為準。前兩次都中止，沒有當作結果：第一次執行途中改了程式；第二次發現用的是 Node 22，整組 node 測試跑不起來",
       "status": "pass"
     },
     {
