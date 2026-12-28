@@ -357,7 +357,7 @@ export async function attachContract(
 export async function addCaseMember(
   tx: OrgTx,
   caseId: string,
-  member: { partyId: string; relation: CaseMemberRelation },
+  member: { partyId: string; relation: CaseMemberRelation; displayName?: string | null },
   options: { now?: Date; actor?: CaseActor } = {},
 ): Promise<boolean> {
   const now = options.now ?? new Date();
@@ -415,7 +415,8 @@ export async function settleContractLessee(
       payload: { relation: 'lessee', party_id: former.partyId },
     });
   }
-  if (partyId !== null) await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now: options.now });
+  // 姓名用合約上填的那一個，存在成員列（各組織只看得到自己填的姓名，migration 0611）
+  if (partyId !== null) await addCaseMember(tx, caseId, { partyId, relation: 'lessee', displayName: tenantName }, { now: options.now });
 }
 
 export type ReplaceMemberEmailResult =
@@ -452,10 +453,11 @@ export async function replaceTenantMemberEmail(
   if (email === old.email) return { ok: false, reason: 'same_email' };
   if (await isEmailActiveMember(tx, caseId, email)) return { ok: false, reason: 'already_member' };
 
+  // 沒有另外填姓名時，沿用這個案件裡原本替他填的（old.displayName 取自成員列，不取當事人的帳號名稱）
   const newPartyId = await findOrCreateParty(tx, email, input.displayName?.trim() || old.displayName);
   // 先加新列再關舊列：加入被唯一索引擋下（並行的請求搶先加了同一個人）時，回 already_member，舊列原封不動。
   // 成員列在上面已 FOR UPDATE 鎖住，同一列的並行更新會排隊，後到的看到 not_active
-  const added = await insertCaseMember(tx, caseId, { partyId: newPartyId, relation: old.relation }, now);
+  const added = await insertCaseMember(tx, caseId, { partyId: newPartyId, relation: old.relation, displayName: input.displayName?.trim() || old.displayName || null }, now);
   if (!added) return { ok: false, reason: 'already_member' };
   await closeMemberPeriod(tx, memberId);
   // 轉租的附件二（#1053）：舊收件人的連結與排隊中的信同一個交易作廢，作廢失敗時更正也不成立。

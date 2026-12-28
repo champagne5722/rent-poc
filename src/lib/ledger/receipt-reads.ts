@@ -7,6 +7,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { periodStatus, type Allocation, type PeriodStatus } from '../receivables';
 import type { PeriodRecord } from '../case-ledger/types';
 import type { ReceiptConfirmation, ReceiptPurpose, ReceiptSource } from './receipt-types';
+import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 
 interface ConfirmationRow {
   id: string;
@@ -145,7 +146,7 @@ export async function listReceipts(tx: OrgTx, caseId: string): Promise<ReceiptLi
     ConfirmationRow & { account_name: string | null; is_cash: boolean | null; visible_reuse_of: string | null; recorded_by_name: string | null; reversed: boolean; holder_acknowledged: boolean }
   >(
     `SELECT ${CONFIRMATION_COLUMNS},
-            a.name AS account_name, k.is_cash, p.display_name AS recorded_by_name,
+            a.name AS account_name, k.is_cash, CASE WHEN p.id IS NOT NULL THEN ${CASE_PARTY_NAME_SQL('c.case_id', 'p.id')} END AS recorded_by_name,
             CASE WHEN c.evidence_reuse_of IS NOT NULL THEN COALESCE(
               (SELECT e.id FROM org.receipt_confirmations e WHERE e.org_id = c.org_id AND e.id = c.evidence_reuse_of),
               (SELECT min(e.id) FROM org.receipt_confirmations e

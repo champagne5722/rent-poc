@@ -102,6 +102,27 @@ describe('剛註冊的業者：統編沒人登錄與已被登錄，看到的與�
   });
 });
 
+describe('剛註冊的業者：不帶參數、問自己組織的資料庫函式，兩者的結果相同', () => {
+  // 每一支都依呼叫者的組織查執業主體。認領方沒有執業主體列，結果不得因此不同。
+  // 新增這一類函式時，在 src/lib/pg/practice-entity-lookup.guard.test.ts 登記，能不帶參數呼叫的也加在這裡
+  const QUERIES: Record<string, string> = {
+    my_registration: `SELECT kind, state, permit_no, phase, last_result, last_note FROM registry.my_registration() ORDER BY kind`,
+    my_practitioner: `SELECT registry.my_practitioner() AS r`,
+    org_employments: `SELECT registry.org_employments() AS r`,
+    org_form: `SELECT registry.org_form() AS r`,
+    manager_capability: `SELECT registry.manager_capability() AS r`,
+    manager_scope: `SELECT registry.manager_scope() AS r`,
+    default_movable_holders: `SELECT titleholder_id FROM registry.default_movable_holders()`,
+  };
+
+  it.each(['company', 'firm'] as const)('%s', async (entityType) => {
+    const { fresh, claimant } = await twoNewcomers(entityType);
+    for (const [name, sql] of Object.entries(QUERIES)) {
+      expect(await inOrg(claimant, sql), name).toEqual(await inOrg(fresh, sql));
+    }
+  });
+});
+
 describe('業別通過驗證之後', () => {
   it('登錄者的 entityRegistered 是 true，能登錄證書', async () => {
     const { fresh } = await twoNewcomers();

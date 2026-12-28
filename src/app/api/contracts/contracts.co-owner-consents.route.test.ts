@@ -47,7 +47,7 @@ beforeEach(async () => {
   await kit.reset();
   // actAs 的使用者必須是組織成員：資料庫函式自己查 control.org_memberships
   await kit.kit.asOwner(async (db) => {
-    await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [TEST_USER_ID, TEST_PARTY_ID]);
+    await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [TEST_USER_ID, TEST_PARTY_ID]);
     for (const orgId of [kit.kit.orgA, kit.kit.orgB]) {
       await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), orgId, TEST_USER_ID]);
     }

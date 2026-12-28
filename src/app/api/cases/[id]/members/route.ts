@@ -27,8 +27,9 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
 
     // 寫入會交付附件二（#1053）：先鎖案件，再建當事人。同時加入的請求依序進行，不會各自先建了當事人才互等
     await lockCase(tx, id);
-    const partyId = await findOrCreateParty(tx, email, name);
-    const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee' }, { actor: { partyId: rc.partyId } });
+    // 姓名存在成員列，不寫進當事人（各組織只看得到自己填的姓名）。回應的編號不透露這個 email 原本在不在平台
+    const partyId = await findOrCreateParty(tx, email);
+    const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee', displayName: name }, { actor: { partyId: rc.partyId } });
     if (!added) return jsonError(409, '這位共同承租人已經在案件中');
     orgId = rc.orgId;
     return jsonOk({ data: { partyId } }, { status: 201 });

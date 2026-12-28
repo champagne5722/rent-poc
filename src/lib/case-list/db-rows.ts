@@ -8,6 +8,7 @@ import { taipeiDateOf } from '../review-period';
 import { BUSINESS_DEFINITIONS } from '../case-model';
 import { caseListRowOf, type DbCaseInput } from './db-row';
 import type { CaseListRow } from './row';
+import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 
 // 新版案件列表讀資料庫（#911）。看得到的範圍交給資料庫的讀取政策（RLS）：
 // 目前組織主辦的案件，加上目前身分是成員（出租人、委託人、受託人等）的別組織案件。這裡不另外篩選。
@@ -57,8 +58,8 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
     [ids],
   );
   const { rows: members } = await tx.query<{ case_id: string; relation: CaseMemberRelation; name: string | null }>(
-    `SELECT m.case_id, m.relation, p.display_name AS name
-       FROM org.case_members m LEFT JOIN control.parties p ON p.id = m.party_id
+    `SELECT m.case_id, m.relation, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS name
+       FROM org.case_members m
       WHERE m.case_id = ANY($1::text[]) AND m.valid_period @> now() ORDER BY m.id`,
     [ids],
   );

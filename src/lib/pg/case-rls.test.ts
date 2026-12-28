@@ -206,6 +206,16 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       for (const [i, id] of [...Object.values(partyOf), outsider, expired].entries()) {
         await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [id, `p${i}@example.com`, `p${i}`]);
       }
+    });
+    // 轉租案件的出租人與受託人是主辦組織自己的人：要還是主辦組織的成員，成員列才算數（migration 0610）
+    await asRole(db, 'app_owner', async () => {
+      for (const relation of ['lessor', 'mandatary'] as const) {
+        const userId = newUlid();
+        await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [userId, partyOf[relation]]);
+        await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'staff')`, [newUlid(), host, userId]);
+      }
+    });
+    await withTx({ kind: 'org', orgId: host }, async (tx) => {
       for (const id of [caseId, otherCaseId]) {
         await tx.query(
           `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'active', NULL, 'sublease', '測試案件')`,
@@ -325,10 +335,11 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
           relation,
         ]);
       }
-      // 已過期的出租人：valid_period 在過去就結束
+      // 已過期的承租人：valid_period 在過去就結束。用承租人而不用出租人：轉租案件的出租人是主辦組織自己的人，
+      // 不是組織成員時連自己的成員列都讀不到（migration 0610），這裡要測的只是有效期
       await tx.query(
         `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
-         VALUES ($1, $2, $3, $4, 'lessor', tstzrange(now() - interval '2 days', now() - interval '1 day', '[)'))`,
+         VALUES ($1, $2, $3, $4, 'lessee', tstzrange(now() - interval '2 days', now() - interval '1 day', '[)'))`,
         [newUlid(), host, caseId, expired],
       );
       // 入住點交（MIL-135）：已送出的紀錄加照片、補充紀錄、承租人確認，只種 caseId。承租人確認要求寫入者是有效的承租人，所以放在成員之後
@@ -491,6 +502,8 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
     const both = newUlid();
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'both@example.com', '屋主')`, [both]);
+      // otherCaseId 改成真的包租案件：包租的出租人是屋主本人；轉租的出租人是主辦組織自己的人，要是組織成員才算數（migration 0610）
+      await tx.query(`UPDATE org.cases SET case_kind = 'master_lease' WHERE id = $1`, [otherCaseId]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'owner')`, [newUlid(), host, caseId, both]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), host, otherCaseId, both]);
     });

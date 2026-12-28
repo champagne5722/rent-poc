@@ -8,7 +8,7 @@ import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { placeMovable } from '@/lib/movables/test-kit';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
 import type { EquipmentAnnexRow } from '@/lib/types';
@@ -103,6 +103,8 @@ async function seedCase(opts: { state?: string; variant?: Variant | 'management'
       lessees.push(partyId);
     }
   });
+  // 包租案件的承租人是業者（主辦組織）的簽署人：要是主辦組織的成員，成員列才算數（migration 0610）
+  if (variant === 'master_lease') for (const partyId of lessees) await joinOrg(kit, orgId, partyId);
   return { caseId, lessees };
 }
 

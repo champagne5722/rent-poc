@@ -1,5 +1,5 @@
 import type { ControlTx } from '../pg/with-tx';
-import { newUlid } from '../pg/ulid';
+import { newOpaqueId, newUlid } from '../pg/ulid';
 import { bootstrapGrants, seedOwnerEmails, seedOwnerGrants, type BootstrapGrant } from './bootstrap';
 import { SEED_OWNER_ORG_NAME } from './config';
 import { displayNameFromEmail } from './email';
@@ -15,7 +15,8 @@ export interface Account {
 /**
  * 明確建立帳號：依 email 找或建帳號（party 與 user），不補任何成員資格（#424）。
  * 登入、註冊、種子與測試工具都呼叫這一個函式，帳號種類只需在這裡加。能重複呼叫：帳號已存在時沿用，created 是 false。
- * party 可能早就存在：承租人在登入前，送簽時就會依 email 建 party（MIL-115）。
+ * party 可能早就存在：承租人在登入前，送簽時就會依 email 建 party（MIL-115）。那時的名稱同樣由 email 推導
+ * （case-store 的 findOrCreateParty），組織替他填的姓名不寫進 party，所以帳號名稱不會是別人先定下的。
  * 並發建立同一個 email 只會有一個 party 與一個 user：UNIQUE(email) 與 UNIQUE(party_id) 擋下重複，
  * ON CONFLICT 讓後到的請求直接沿用。同一時間只有一個請求的 created 是 true。
  */
@@ -29,7 +30,8 @@ export async function createAccount(
   await tx.query(
     `INSERT INTO control.parties (id, email, display_name, created_at) VALUES ($1, $2, $3, $4)
      ON CONFLICT (email) DO NOTHING`,
-    [newUlid(), email, displayNameFromEmail(email), at],
+    // 當事人的編號不帶建立時間（用 email 加成員的人拿得到它，見 newOpaqueId）
+    [newOpaqueId(), email, displayNameFromEmail(email), at],
   );
   const party = await tx.query<{ id: string; display_name: string }>(
     'SELECT id, display_name FROM control.parties WHERE email = $1',

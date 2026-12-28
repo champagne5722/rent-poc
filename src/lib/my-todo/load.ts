@@ -13,6 +13,7 @@ import { getSubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
 import { subleaseNoticeTodoReason } from '../sublease-owner-notice/todo';
 import type { MyTodoRow } from './row';
 import { buildRealTodoRows, type RealTodoFact } from './real-todo';
+import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 
 // 「我的待辦」的資料載入（#910）。新版首頁在 server component 呼叫它。
 // 看得到的範圍由登入者與資料的關係決定，全部靠資料庫的列級安全（RLS）與既有的讀取函式：
@@ -50,8 +51,8 @@ async function draftCaseFacts(tx: OrgTx, partyId: string): Promise<RealTodoFact[
             to_char(k.created_at AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS created_on,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             to_char(c.review_delivered_on, 'YYYY-MM-DD') AS delivered_on,
-            (SELECT string_agg(p.display_name, '、' ORDER BY m.id)
-               FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+            (SELECT string_agg(${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')}, '、' ORDER BY m.id)
+               FROM org.case_members m
               WHERE m.case_id = k.id AND upper_inf(m.valid_period)
                 AND m.relation = ANY (CASE k.case_kind
                       WHEN 'lease' THEN ARRAY['lessee', 'co_lessee'] WHEN 'sublease' THEN ARRAY['lessee', 'co_lessee']

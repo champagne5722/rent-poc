@@ -2,7 +2,7 @@
 --
 -- 案件成員列有兩種來源：
 --   1. 本人就是當事人：承租人、共同承租人、委託人、代管與包租的出租人（屋主）、轉租案件的屋主。
---   2. 因為是組織的成員才被記上：建約的人被記成出租人（自管租賃、轉租、沒有來源申請的舊包租案件）或受託人，
+--   2. 因為是組織的成員才被記上：建約的人被記成出租人（自管租賃、轉租）或受託人，
 --      包租案件的承租人（業者的簽署人），以及有席位的簽章人員（任職於執業主體）。
 -- 第 2 種列只在當事人仍是那個組織的成員時算數。成員資格一刪除（src/lib/orgs/members.ts 的 removeMember），同一個交易起就不算。
 -- 判斷在讀取當下，不改任何一列：成員列、期間與契約上印的人都不變，組織的其他成員照常經 org_isolation 處理案件。
@@ -11,8 +11,11 @@
 -- 規則只在 org.case_member_staff_org 一處。新增一種「因在職而成為成員」的關係時改它，
 -- 並在 src/lib/pg/case-member-staff-gate.guard.test.ts 的對照表補一列。
 --
--- 沒有處理（PR 的待決定題目）：屋主組織有多位成員時，送出申請的那一位被記成委託人或出租人。他離開屋主組織之後仍是成員。
--- 這一種列目前只認人、不認屋主組織，屋主組織的其他成員本來就讀不到，改之前要先決定由誰接替。
+-- 沒有處理（PR 的待決定題目）：
+--   - 屋主組織有多位成員時，送出申請的那一位被記成委託人或出租人。他離開屋主組織之後仍是成員。
+--     這一種列目前只認人、不認屋主組織，屋主組織的其他成員本來就讀不到，改之前要先決定由誰接替。
+--   - 包租案件的出租人一律當成屋主本人。MIL-211 之前建立、沒有來源申請的包租案件，出租人是業者自己的人；
+--     現在的程式建不出這種案件。最下面印出這種案件的件數，不是 0 時要另外處理。
 
 -- 這一列靠哪個組織的成員資格。NULL：本人就是當事人，不靠任何組織。空字串：查不到依據（執業主體或案件不存在），一律不算數。
 -- 誰能呼叫：只有定義者函式與下面的 org.case_member_live。
@@ -29,7 +32,6 @@ DECLARE
   v_prev_lookup text := coalesce(current_setting('app.in_member_lookup', true), '');
   v_kind        text;
   v_business    text;
-  v_request     text;
   v_found       boolean;
 BEGIN
   -- 有席位的簽章人員：任職的執業主體所屬的組織。經紀人的執業主體是經紀業者，不是案件所在的組織
@@ -43,18 +45,17 @@ BEGIN
     RETURN NULL;
   END IF;
   PERFORM set_config('app.org_id', p_org_id, true), set_config('app.in_member_lookup', '1', true);
-  SELECT k.case_kind, k.business_type, k.source_request_id, true INTO v_kind, v_business, v_request, v_found
+  SELECT k.case_kind, k.business_type, true INTO v_kind, v_business, v_found
     FROM org.cases k WHERE k.org_id = p_org_id AND k.id = p_case_id;
   PERFORM set_config('app.org_id', v_prev_org, true), set_config('app.in_member_lookup', v_prev_lookup, true);
   IF v_found IS NOT TRUE THEN
     RETURN '';
   END IF;
   IF p_relation = 'lessor' THEN
-    -- 自管租賃與轉租的出租人是建約的人。包租案件沒有來源申請時（舊資料），出租人也是業者自己的人
+    -- 自管租賃與轉租的出租人是建約的人。代管租賃與包租的出租人是屋主本人
     RETURN CASE
       WHEN v_kind = 'sublease' THEN p_org_id
       WHEN v_kind = 'lease' AND v_business = 'self_managed' THEN p_org_id
-      WHEN v_kind = 'master_lease' AND v_request IS NULL THEN p_org_id
     END;
   END IF;
   -- 包租案件的承租人是包租業者，成員列記的是業者的簽署人
@@ -153,5 +154,23 @@ BEGIN
     INTO v_member;
   PERFORM set_config('app.org_id', coalesce(v_prev, ''), true);
   RETURN v_member;
+END
+$$;
+
+-- 沒有來源申請的包租案件有幾件（只印件數）。這種案件的出租人可能是業者自己的人，上面的規則把他當成屋主本人。
+-- 執行身分是 app_owner，org 的表是 FORCE RLS，所以逐一換組織脈絡，做完換回空的（同 0541）。
+DO $$
+DECLARE
+  v_org   record;
+  v_count integer := 0;
+  v_n     integer;
+BEGIN
+  FOR v_org IN SELECT id FROM control.orgs LOOP
+    PERFORM set_config('app.org_id', v_org.id, true);
+    SELECT count(*) INTO v_n FROM org.cases k WHERE k.org_id = v_org.id AND k.case_kind = 'master_lease' AND k.source_request_id IS NULL;
+    v_count := v_count + v_n;
+  END LOOP;
+  PERFORM set_config('app.org_id', '', true);
+  RAISE NOTICE '沒有來源申請的包租案件：% 件', v_count;
 END
 $$;

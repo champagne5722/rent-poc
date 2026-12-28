@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { attachValidMandate } from '@/lib/case-store/entry-test-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer, type MockMailer } from '@/lib/mailer/mock-mailer';
@@ -962,6 +962,8 @@ describe('countOpenRepairsByUnit：未完成修繕數（給屋主總覽）', () 
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner-count@example.com', '屋主')`, [ownerParty]);
       await insertCaseMember(tx, caseId, { partyId: ownerParty, relation: 'lessor' }, PAST);
     });
+    // 自管租賃的出租人是主辦組織自己的人：要還是主辦組織的成員，成員列才算數（migration 0610）
+    await joinOrg(kit, kit.orgA, ownerParty);
     expect(await withTx({ kind: 'org', orgId: kit.orgB }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
     expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: newUlid() }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
     expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: ownerParty }, (tx) => countOpenRepairsByUnit(tx))).toEqual({ [unitId!]: 1 });

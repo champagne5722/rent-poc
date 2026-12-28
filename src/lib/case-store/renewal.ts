@@ -203,7 +203,17 @@ export async function pendingRenewalCoLessees(tx: OrgTx, caseId: string, sourceC
 export async function carryRenewalCoLessees(tx: OrgTx, caseId: string, now: Date): Promise<void> {
   const source = await renewalSourceOf(tx, caseId);
   if (!source) return;
-  for (const partyId of await pendingRenewalCoLessees(tx, caseId, source.sourceCaseId)) {
-    await addCaseMember(tx, caseId, { partyId, relation: 'co_lessee' }, { now });
+  const pending = await pendingRenewalCoLessees(tx, caseId, source.sourceCaseId);
+  if (pending.length === 0) return;
+  // 姓名跟著成員列走（migration 0611）：帶入時沿用來源案件裡替他填的那一個，沒有填過就不帶
+  const { rows } = await tx.query<{ party_id: string; display_name: string }>(
+    `SELECT DISTINCT ON (party_id) party_id, display_name FROM org.case_members
+      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND relation = 'co_lessee' AND display_name IS NOT NULL
+      ORDER BY party_id, lower(valid_period) DESC, id DESC`,
+    [source.sourceCaseId],
+  );
+  const names = new Map(rows.map((r) => [r.party_id, r.display_name]));
+  for (const partyId of pending) {
+    await addCaseMember(tx, caseId, { partyId, relation: 'co_lessee', displayName: names.get(partyId) ?? null }, { now });
   }
 }

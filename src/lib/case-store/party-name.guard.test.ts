@@ -1,0 +1,109 @@
+import type { PGliteInterface } from '@electric-sql/pglite';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestDb, type TestDb } from '../pg/test-harness';
+
+// 守門：當事人的名稱（control.parties.display_name）是帳號名稱，那張表每個組織都讀得到（migration 0611）。
+// 案件裡某個人的姓名一律經 org.case_party_name（party-name-sql.ts）。直接取那一欄的程式與資料庫函式必須登記在這裡，
+// 寫明顯示的是誰的帳號名稱。沒有登記的新讀取會讓這個測試失敗。
+
+const SRC = join(__dirname, '..', '..'); // src/
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : sourceFiles(path);
+    return /\.(ts|tsx)$/.test(name) ? [path] : [];
+  });
+}
+const rel = (path: string) => relative(SRC, path).split(sep).join('/');
+const isTestSupport = (path: string) => /\.test\.tsx?$|-suite\.ts$|test-kit|-kit\.ts$|test-cases|test-parties|test-env|\/rls-cases\/|\/demo-seed\//.test(path);
+
+const SQL_KEYWORDS = new Set(['where', 'on', 'set', 'values', 'for', 'order', 'join', 'left', 'inner', 'using', 'as', 'to', 'from', 'and', 'or', 'limit', 'group']);
+
+/** 這個檔有沒有直接讀當事人的名稱：`<別名>.display_name`（別名綁在 control.parties），或沒有別名的 SELECT display_name ... FROM control.parties。 */
+function readsPartyName(source: string): boolean {
+  const aliases = new Set(
+    [...source.matchAll(/control\.parties\s+(?:AS\s+)?([a-z][a-z0-9_]*)\b/gi)].map((m) => m[1].toLowerCase()).filter((a) => !SQL_KEYWORDS.has(a)),
+  );
+  for (const alias of aliases) if (new RegExp(`\\b${alias}\\.display_name\\b`).test(source)) return true;
+  return /SELECT\b[^;`]*\bdisplay_name\b[^;`]*\bFROM\s+control\.parties\s+WHERE\b/i.test(source);
+}
+
+/** 直接讀帳號名稱的程式。值是「顯示的是誰的名稱」。 */
+const ALLOWED_FILES: Record<string, string> = {
+  'lib/auth/account-service.ts': '本人的帳號',
+  'lib/auth/whoami.ts': '本人的帳號',
+  'lib/orgs/members.ts': '自己組織的成員（都是有帳號的人）',
+  'lib/contracts/create-draft.ts': '建約的人自己（受託人姓名）',
+};
+
+/** 直接讀帳號名稱的資料庫函式。 */
+const ALLOWED_FUNCTIONS: Record<string, string> = {
+  'org.case_party_name': '規則本身：成員列上填的姓名優先，有帳號才回帳號名稱',
+  'org.org_party_name': '規則本身（不指定案件的版本）',
+  'org.brokering_tasks': '被指派的經紀人（執業人員，有帳號）',
+  'registry.org_employments': '自己組織的執業人員（有帳號）',
+  'registry.party_signer_candidates': '執業主體的當事人簽署人，取自組織成員（有帳號）',
+  'registry.signing_view': '簽章席位上的執業人員（有帳號）',
+  'registry.request_manager': '業者自己的管理人員（有帳號）',
+  'registry.request_principal': '送出申請的屋主（有帳號）。代辦帳號的名稱是業者在代辦申請填的',
+  'registry.proxy_confirm_begin': '建立代辦帳號，名稱取自業者在代辦申請填的屋主姓名（寫入，不是讀取）',
+  'registry.review_queue': '平台營運者的審核台：執業人員的名稱',
+  'registry.review_item_detail': '平台營運者的審核台：執業人員的名稱',
+};
+
+describe('程式：直接讀當事人名稱的檔案', () => {
+  const files = sourceFiles(SRC).filter((f) => !isTestSupport(rel(f)));
+
+  it('有掃到 src 底下的檔案', () => {
+    expect(files.length).toBeGreaterThan(300);
+  });
+
+  it('只有登記過的檔案直接讀 control.parties.display_name', () => {
+    const offenders = files.filter((f) => readsPartyName(readFileSync(f, 'utf8'))).map(rel).sort();
+    // 修法：案件裡的人改用 CASE_PARTY_NAME_SQL（src/lib/case-store/party-name-sql.ts）；確定顯示的是有帳號的人自己的名稱時才登記
+    expect(offenders.filter((f) => !Object.hasOwn(ALLOWED_FILES, f))).toEqual([]);
+    expect(Object.keys(ALLOWED_FILES).filter((f) => !offenders.includes(f)).sort()).toEqual([]);
+  });
+
+  it('偵測得到三種寫法（別名、AS 別名、沒有別名）', () => {
+    expect(readsPartyName('SELECT p.display_name FROM org.x m JOIN control.parties p ON p.id = m.party_id')).toBe(true);
+    expect(readsPartyName('LEFT JOIN control.parties AS rp ON true ... rp.display_name')).toBe(true);
+    expect(readsPartyName('SELECT display_name, email FROM control.parties WHERE id = $1')).toBe(true);
+    expect(readsPartyName('SELECT org.case_party_name(m.case_id, p.id) AS display_name, p.email FROM control.parties p')).toBe(false);
+    expect(readsPartyName('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)')).toBe(false);
+  });
+});
+
+describe('資料庫：直接讀當事人名稱的函式', () => {
+  let testDb: TestDb;
+  let db: PGliteInterface;
+  beforeAll(async () => {
+    testDb = await createTestDb();
+    db = await testDb.raw();
+  });
+  afterAll(async () => {
+    await db.close();
+    await testDb.close();
+  });
+
+  it('只有登記過的函式讀 control.parties 的名稱', async () => {
+    const { rows } = await db.query<{ key: string }>(
+      `SELECT DISTINCT n.nspname || '.' || p.proname AS key FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname IN ('org', 'registry', 'control', 'audit', 'vault') AND p.prosrc ~ 'parties' AND p.prosrc ~ 'display_name'`,
+    );
+    const found = rows.map((r) => r.key).sort();
+    expect(found.filter((k) => !Object.hasOwn(ALLOWED_FUNCTIONS, k))).toEqual([]);
+    expect(Object.keys(ALLOWED_FUNCTIONS).filter((k) => !found.includes(k)).sort()).toEqual([]);
+  });
+
+  it('網站的連線不能修改或刪除當事人：帳號名稱沒有別人能改的路徑', async () => {
+    const { rows } = await db.query<{ privilege_type: string }>(
+      `SELECT privilege_type FROM information_schema.role_table_grants
+        WHERE table_schema = 'control' AND table_name = 'parties' AND grantee = 'app_rw' ORDER BY privilege_type`,
+    );
+    expect(rows.map((r) => r.privilege_type)).toEqual(['INSERT', 'SELECT']);
+  });
+});
