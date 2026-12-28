@@ -87,13 +87,8 @@ export async function dispatchNotificationEmail(
       }
       return { row, email: { ...email, body_text: text }, evidence: null };
     }
-    // 起租前解除的完成信附簽名的掃描檔。這裡只讀位置，檔案在交易外讀（#1561）
-    const evidence = await evidenceOfMail(tx, email);
-    if (evidence === 'missing') {
-      await failOutbox(tx, row, '找不到要附上的簽名文件');
-      return null;
-    }
-    return { row, email, evidence };
+    // 起租前解除的完成信附簽名的掃描檔。這裡只讀位置，檔案在交易外讀；找不到時和其他寄送失敗走同一條路（#1561）
+    return { row, email, evidence: await evidenceOfMail(tx, email) };
   });
   if (!claimed) return { kind: 'skipped' };
   const { row, email, evidence } = claimed;

@@ -350,6 +350,18 @@ describe('承租人知情：送出與完成都通知每一位，沒收到的列�
   }
   const undelivered = async (caseId: string) => (await ok(await getAll(req('GET'), ctx(caseId)))).undelivered;
   const RESERVED = 'owner-test@proxy.invalid';
+  /** 把寄件匣重試到不再重試。before 在每一次之前執行。 */
+  async function retryUntilDead(before: () => void = () => {}) {
+    for (let i = 0; i < OUTBOX_MAX_RETRIES; i += 1) {
+      before();
+      await kit.asOwner(async (db) => {
+        await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+        await db.query(`UPDATE org.outbox SET updated_at = now() - interval '2 days' WHERE status = 'pending'`);
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      });
+      await drainNotificationEmails(kit.orgA, 10);
+    }
+  }
 
   it('送出時通知每一位承租人：還沒解除、得不同意、期限到就失效；沒有人漏掉時不產生待辦', async () => {
     const c = await lease();
@@ -383,21 +395,46 @@ describe('承租人知情：送出與完成都通知每一位，沒收到的列�
     }
   });
 
-  it('掃描檔讀不到或內容不同時，不寄出沒有附件的信，列成沒有收到', async () => {
+  it.each([
+    ['讀不到', null],
+    ['內容和上傳時不同', new Uint8Array([...PDF, 0])],
+  ])('掃描檔%s時，不寄出，列成沒有收到', async (_label, onDisk) => {
     const c = await lease();
+    const objectKey = `org/${kit.orgA}/before-start-cancellation/${newUlid()}.pdf`;
+    if (onDisk) stored.set(objectKey, onDisk);
     const id = await proposed(c.caseId);
     const { recordPaperConsent } = await import('@/lib/before-start-cancellation/record');
     const { dispatchNotices } = await import('@/lib/inspection-records/route-support');
     const result = await inA((tx) =>
       recordPaperConsent(tx, {
         caseId: c.caseId, cancellationId: id, signerPartyIds: c.tenants, signedOn: day(0), actorPartyId: TEST_PARTY_ID,
-        evidence: { objectKey: `org/${kit.orgA}/before-start-cancellation/${newUlid()}.pdf`, sha256: 'a'.repeat(64), fileName: '同意書.pdf', contentType: 'application/pdf' },
+        evidence: { objectKey, sha256: 'a'.repeat(64), fileName: '同意書.pdf', contentType: 'application/pdf' },
       }),
     );
     if (!result.ok) throw new Error(result.failure.reason);
     await dispatchNotices(kit.orgA, result.notices);
     expect(mailsOf('before_start_cancellation.agreed')).toEqual([]);
     expect(await undelivered(c.caseId)).toMatchObject([{ event: 'agreed', reason: 'retrying' }, { event: 'agreed', reason: 'retrying' }]);
+  });
+
+  it('完成信找不到對應的同意：不寄出，重試用完後照樣站內通知是哪一位', async () => {
+    const c = await lease({ tenants: ['tenant-one@example.com'] });
+    const id = await proposed(c.caseId);
+    const { notifyTenants } = await import('@/lib/before-start-cancellation/notices');
+    const { dispatchNotices } = await import('@/lib/inspection-records/route-support');
+    // 還沒有同意就排完成信：正常流程不會發生，用來測這條分支
+    const queued = await inA((tx) =>
+      notifyTenants(tx, {
+        caseId: c.caseId, cancellationId: id, event: 'agreed', termStart: day(30), expiresOn: day(7),
+        tenants: [{ partyId: c.tenants[0], name: '承租人1', email: 'tenant-one@example.com', relation: 'lessee' }],
+      }),
+    );
+    await dispatchNotices(kit.orgA, queued);
+    await retryUntilDead();
+    expect(mailsOf('before_start_cancellation.agreed')).toEqual([]);
+    const notices = await orgNotices('before_start_cancellation.undelivered');
+    expect(notices).toHaveLength(1);
+    expect(notices[0].body).toContain('承租人1（寄送失敗，系統不會再試）');
   });
 
   it('沒有能用的 Email：不擋解除，送出與完成時都列在回應、案件、站內通知與待辦', async () => {
@@ -432,15 +469,7 @@ describe('承租人知情：送出與完成都通知每一位，沒收到的列�
     const data = await ok(await propose(c.caseId), 201);
     expect(data.undelivered).toMatchObject([{ partyId: c.tenants[0], reason: 'retrying' }]);
     expect(await orgNotices('before_start_cancellation.undelivered')).toEqual([]);
-    for (let i = 0; i < OUTBOX_MAX_RETRIES; i += 1) {
-      mailer.failNext(new MailDeliveryError('recipient_rejected', 'tenant-one@example.com 不存在'));
-      await kit.asOwner(async (db) => {
-        await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-        await db.query(`UPDATE org.outbox SET updated_at = now() - interval '2 days' WHERE status = 'pending'`);
-        await db.query(`SELECT set_config('app.org_id', '', false)`);
-      });
-      await drainNotificationEmails(kit.orgA, 10);
-    }
+    await retryUntilDead(() => mailer.failNext(new MailDeliveryError('recipient_rejected', 'tenant-one@example.com 不存在')));
     expect(mailer.sent).toEqual([]);
     expect(await undelivered(c.caseId)).toMatchObject([{ partyId: c.tenants[0], reason: 'mailbox_rejected', reasonText: '收件信箱無法投遞' }]);
     const notices = await orgNotices('before_start_cancellation.undelivered');

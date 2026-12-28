@@ -25,7 +25,8 @@ export async function evidenceOfMail(tx: OrgTx, email: { id: string; kind: strin
 }
 
 /** 讀出掃描檔並核對 SHA-256。檔名用固定的字，不用出租人上傳時的檔名。讀不到或被改過就丟錯，這封信算寄送失敗。 */
-export async function evidenceAttachment(ref: EvidenceRef): Promise<MailAttachment> {
+export async function evidenceAttachment(ref: EvidenceRef | 'missing'): Promise<MailAttachment> {
+  if (ref === 'missing') throw new Error('找不到要附上的簽名文件');
   const bytes = await getFileStore('general').read(parseObjectKey(ref.objectKey));
   if (!bytes) throw new Error('簽名的掃描檔已遺失');
   if (sha256Hex(bytes) !== ref.sha256) throw new Error('簽名的掃描檔和記錄時不同');
