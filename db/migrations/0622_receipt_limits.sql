@@ -13,7 +13,8 @@
 --               （和包租契約書印的簽約日同一個規則，#1315）。紙本是業者在紙本簽署登記填的簽署日，不是對方按確認的那一天。
 --               只看案件目前的合約，而且合約與簽署任務都已完成。找不到時是 NULL。
 --               線上只採當事人自己的簽署時間，不拿「全部完成」的時間頂替，任一方拿不到就是 NULL。
---               點點簽讀服務商送來的「已簽」事件（control.inbox_messages 只增不刪，同一個任務的 email 不重複），不讀 org.signers.signed_at：
+--               點點簽讀服務商送來、系統已接受或因順序略過的「已簽」事件（control.inbox_messages 只增不刪，同一個任務的 email 不重複；
+--               時間不合理而處理失敗的不算），不讀 org.signers.signed_at：
 --               #1793 之前的程式在完成事件先到時會填完成時間，從那一欄看不出來。模擬簽署不經過這張表，讀 org.signers.signed_at。
 --   term_start  租約開始日。取案件的租期，沒有時取最早的應收期別起日（和取消應收期別的 leaseTermBounds 同一個來源）。
 --   earliest    從哪一天起照收（含）。簽約日與租約開始日兩者較早的那一天。缺租約開始日時是簽約日：簽約日當天或之後的，
@@ -32,8 +33,6 @@
 --   不用寬鬆的天數，兩個日期都來自這件案件自己的紀錄。
 --
 -- 以呼叫者的身分執行，讀到的列受 RLS 限制。
-CREATE INDEX inbox_messages_signed ON control.inbox_messages (provider, provider_task_ref) WHERE event_type = 'signed';
-
 CREATE FUNCTION org.case_receipt_floor(p_case_id text) RETURNS TABLE (signed_on date, term_start date, earliest date, before_problem text)
 LANGUAGE sql
 STABLE
@@ -52,7 +51,8 @@ AS $$
                            FROM (SELECT CASE t.provider
                                           WHEN 'dottedsign' THEN (SELECT min(i.occurred_at) FROM control.inbox_messages i
                                                                    WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
-                                                                     AND i.event_type = 'signed' AND lower(btrim(i.event_email)) = lower(btrim(g.email)))
+                                                                     AND i.event_type = 'signed' AND i.status IN ('done', 'ignored')
+                                                                     AND lower(btrim(i.event_email)) = lower(btrim(g.email)))
                                           ELSE g.signed_at
                                         END AS own_signed_at,
                                         g.role = 'party_a' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_a' AS a,
@@ -70,6 +70,8 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION org.case_receipt_floor(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_receipt_floor(text) TO app_rw;
+-- 上面找某一個簽署任務的「已簽」事件用
+CREATE INDEX inbox_messages_signed ON control.inbox_messages (provider, provider_task_ref) WHERE event_type = 'signed';
 
 -- ============================================================================
 -- 2. 入帳確認和分錄是不是同一筆
