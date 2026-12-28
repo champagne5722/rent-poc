@@ -13,11 +13,6 @@
         "how": ""
       }
     ],
-    "not_touched": [
-      {
-        "group": "",
-        "why": ""
-      }
-    ]
+    "checked_groups": []
   }
 }

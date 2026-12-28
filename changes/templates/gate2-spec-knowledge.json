@@ -26,12 +26,7 @@
         "how": ""
       }
     ],
-    "not_touched": [
-      {
-        "group": "",
-        "why": ""
-      }
-    ]
+    "checked_groups": []
   },
   "triggers_external_benchmark": null,
   "skip_reason": "",

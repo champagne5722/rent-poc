@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { FIRST_PR, addedLines, checkCitations, inspect, requiredItems, versionOf } from './decision-citation.mjs';
+import { addedLines, checkCitations, inspect, requiredItems, versionOf } from './decision-citation.mjs';
 import { checkRegister } from './decision-register.mjs';
 
 const REPO = new URL('../..', import.meta.url);
@@ -21,69 +21,76 @@ const money = item('S02', '錢', '平台不經手錢');
 const gone = item('S03', '錢', '舊的收款規則', { status: '作廢', note: '被 S02 取代' });
 const register = { items: [login, money, gone] };
 const cite = (of, over = {}) => ({ id: of.id, content: of.content, version: versionOf(of), how: `這張只改說明，${of.content}照舊`, ...over });
-const skip = (group) => ({ group, why: `讀過${group}的每一條，這張只改腳本` });
 const problems = (check, over = {}) => checkCitations({ check, register, changeId: 'NEW', baseChangeId: 'OLD', ...over }).join('\n');
 
-test('引用與查過的分類都寫了、版本是現在的，通過', () => {
-  assert.equal(problems({ touched: [cite(login)], not_touched: [skip('錢')] }), '');
-  assert.equal(problems({ touched: [], not_touched: [skip('角色'), skip('錢')] }), '');
+test('引用的版本是現在的、寫了怎麼守住，通過；其他分類不必交代', () => {
+  assert.equal(problems({ touched: [cite(login)] }), '');
+  assert.equal(problems({ touched: [cite(login), cite(money)] }), '');
+});
+
+test('沒有碰到任何一條：只要列出查過的分類，不必寫理由', () => {
+  assert.equal(problems({ touched: [], checked_groups: ['角色', '錢'] }), '');
+  assert.match(problems({ touched: [] }), /checked_groups 列出查過哪些分類（角色、錢）/);
+  assert.match(problems({ touched: [], checked_groups: ['外觀'] }), /分類「外觀」不在表上/);
 });
 
 test('沒有寫、或還是上一張 PR 的交件檔，擋下', () => {
   assert.match(problems(undefined), /沒有 decision_check/);
-  assert.match(problems({ touched: [] }), /沒有 decision_check/);
-  assert.match(problems({ touched: [], not_touched: [skip('角色'), skip('錢')] }, { baseChangeId: 'NEW' }), /上一張 PR/);
+  assert.match(problems({}), /沒有 decision_check/);
+  assert.match(problems({ touched: [], checked_groups: ['角色'] }, { baseChangeId: 'NEW' }), /上一張 PR/);
 });
 
 test('編號不存在、已作廢、重複，擋下', () => {
-  const rest = [skip('角色'), skip('錢')];
-  assert.match(problems({ touched: [cite(login, { id: 'S99' })], not_touched: rest }), /S99：表上沒有這一條/);
-  assert.match(problems({ touched: [cite(gone)], not_touched: rest }), /S03：已作廢.*被 S02 取代/);
-  assert.match(problems({ touched: [cite(login), cite(login)], not_touched: [skip('錢')] }), /S01：重複引用/);
-  assert.match(problems({ touched: [null], not_touched: rest }), /沒寫編號/);
+  assert.match(problems({ touched: [cite(login, { id: 'S99' })] }), /S99：表上沒有這一條/);
+  assert.match(problems({ touched: [cite(gone)] }), /S03：已作廢.*被 S02 取代/);
+  assert.match(problems({ touched: [cite(login), cite(login)] }), /S01：重複引用/);
+  assert.match(problems({ touched: [null] }), /沒寫編號/);
 });
 
 test('引用的內容或版本和表上現在的不同，擋下；只改缺口與證據不算換版本', () => {
-  const at = (entry, items) => problems({ touched: [entry], not_touched: [skip('錢')] }, { register: { items } });
+  const at = (entry, items) => problems({ touched: [entry] }, { register: { items } });
   const old = cite(login);
   for (const change of [{ content: '承租人可以進後台' }, { note: '另有例外' }, { status: '已做到' }, { related: ['S02'] }]) {
     assert.match(at(old, [{ ...login, ...change }, money]), /S01：引用的不是表上現在的版本/, JSON.stringify(change));
   }
   assert.equal(at(old, [{ ...login, gaps: [], evidence: ['AGENTS.md'] }, money]), '');
-  assert.match(problems({ touched: [cite(login, { content: '承租人不登入' })], not_touched: [skip('錢')] }), /S01：引用的不是/);
+  assert.match(problems({ touched: [cite(login, { content: '承租人不登入' })] }), /S01：引用的不是/);
 });
 
-test('怎麼守住、為什麼沒碰到：空的、太短、照抄、貼同一句，擋下', () => {
-  const how = (value) => problems({ touched: [cite(login, { how: value })], not_touched: [skip('錢')] });
+test('怎麼守住：空的、太短、照抄條目、照抄以前的 PR，擋下', () => {
+  const how = (value, over) => problems({ touched: [cite(login, { how: value })] }, over);
   assert.match(how(''), /S01：how/);
   assert.match(how('有守住'), /S01：how/);
-  assert.match(problems({ touched: [cite({ ...login, content: login.content }, { how: login.content })], not_touched: [skip('錢')] }), /只是照抄/);
-  const same = '這張 PR 和這個分類沒有關係';
-  assert.match(problems({ touched: [], not_touched: [{ group: '角色', why: same }, { group: '錢', why: same }] }), /一字不差/);
+  assert.match(problems({ touched: [cite({ ...money, content: '平台完全不經手任何錢' }, { how: '平台完全不經手任何錢' })] }, { register: { items: [{ ...money, content: '平台完全不經手任何錢' }] } }), /只是照抄/);
+  assert.match(how('上一張寫過的守住方式', { oldReasons: new Set(['上一張寫過的守住方式']) }), /和以前的 PR 一字不差/);
 });
 
-test('每個分類都要交代：漏一個、寫了不存在的、已引用又說沒碰到，擋下', () => {
-  assert.match(problems({ touched: [], not_touched: [skip('角色')] }), /分類「錢」沒有交代/);
-  assert.match(problems({ touched: [cite(login)], not_touched: [] }), /分類「錢」沒有交代/);
-  assert.match(problems({ touched: [cite(login)], not_touched: [skip('錢'), skip('外觀')] }), /分類「外觀」不在表上/);
-  assert.match(problems({ touched: [cite(login)], not_touched: [skip('錢'), skip('角色')] }), /分類「角色」已經引用/);
-});
+const ids = (over) => [...requiredItems({ register, baseRegister: register, ...over }).keys()];
+const adds = (file, line) => ids({ added: [{ file, line }] });
 
-test('程式看得出來的條目：議題、路徑、同一行的字、交件檔的說明、改表', () => {
-  const ids = (over) => [...requiredItems({ register, baseRegister: register, ...over }).keys()];
+test('程式看得出來的條目：議題、路徑、同一句的字、交件檔的說明、改了決定', () => {
   assert.deepEqual(ids({}), []);
   assert.deepEqual(ids({ issue: 1630 }), ['S01']);
-  assert.deepEqual(ids({ files: ['src/app/tenant/login/page.tsx'] }), ['S01']);
-  assert.deepEqual(ids({ added: [{ file: 'docs/spec.md', line: '承租人用 Email 登入' }] }), ['S01']);
-  assert.deepEqual(ids({ added: [{ file: 'docs/spec.md', line: '承租人' }, { file: 'docs/spec.md', line: '登入' }] }), []);
-  assert.deepEqual(ids({ added: [{ file: 'changes/current/x.json', line: '承租人登入不動' }] }), []);
+  assert.deepEqual(adds('src/app/tenant/login/page.tsx', 'export {};'), ['S01']);
+  assert.deepEqual(adds('docs/adr/0200-x.md', '承租人用 Email 登入。'), ['S01']);
   assert.deepEqual(ids({ describes: ['新增承租人登入'] }), ['S01']);
   assert.deepEqual(ids({ register: { items: [login, { ...money, note: '補充' }, gone] } }), ['S02']);
   // 在同一張 PR 把線索與缺口拿掉，照樣要引用
   const stripped = { items: [{ ...login, triggers: undefined, gaps: [] }, money, gone] };
-  assert.match(requiredItems({ register: stripped, baseRegister: register, files: ['src/app/tenant/a.tsx'] }).get('S01'), /改到 src\/app\/tenant/);
-  const required = requiredItems({ register, files: ['src/app/tenant/a.tsx'] });
-  assert.match(problems({ touched: [], not_touched: [skip('角色'), skip('錢')] }, { required }), /S01「承租人不進後台」：沒有引用，但改到/);
+  assert.match(requiredItems({ register: stripped, baseRegister: register, added: [{ file: 'src/app/tenant/a.tsx', line: 'x' }] }).get('S01'), /src\/app\/tenant/);
+  const required = requiredItems({ register, issue: 1630 });
+  assert.match(problems({ touched: [], checked_groups: ['角色'] }, { required }), /S01「承租人不進後台」：沒有引用，但 交接議題 #1630/);
+});
+
+test('不算碰到：否定句、不在同一句、註解、測試、無關文件、只改進度', () => {
+  for (const line of ['承租人不能登入', '承租人改用免登入連結', '承租人看合約。業者登入後台', '拿掉承租人登入']) assert.deepEqual(adds('GLOSSARY.md', line), [], line);
+  assert.deepEqual(adds('GLOSSARY.md', '承租人登入不動產平台'), ['S01']);
+  for (const line of ['// 承租人登入', ' * 承租人登入', '-- 承租人登入']) assert.deepEqual(adds('src/a.ts', line), [], line);
+  for (const file of ['src/a.test.ts', 'src/lib/x/login-suite.ts', 'src/lib/x/test-kit.ts', 'e2e/a.e2e.ts', 'scripts/ci/a.mjs', 'docs/research/a.md', 'changes/current/a.json', 'docs/decisions/README.md']) {
+    assert.deepEqual(adds(file, '承租人登入'), [], file);
+  }
+  assert.deepEqual(adds('src/app/tenant/page.test.tsx', 'x'), []);
+  assert.deepEqual(ids({ register: { items: [{ ...login, gaps: [], evidence: ['AGENTS.md'], triggers: { words: [['承租人', '帳號']] } }, money, gone] } }), []);
 });
 
 test('讀 diff：檔頭不算內容，內容以 ++ 開頭也讀得到', () => {
@@ -100,9 +107,10 @@ test('表上的線索寫壞，擋下', () => {
 /** 暫存 repo：dev 上有現役的表與檢查程式，另開分支放一張 PR。 */
 function sandbox({ gateOnDev = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decision-citation-'));
-  const env = { ...process.env, GITHUB_REF: '' };
-  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'DECISION_BASE']) delete env[key];
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const env = { ...process.env };
+  for (const key of ['GITHUB_EVENT_PATH', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'DECISION_BASE']) delete env[key];
+  const clock = { at: '2026-01-01T00:00:00Z' };
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, env: { ...env, GIT_AUTHOR_DATE: clock.at, GIT_COMMITTER_DATE: clock.at }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const write = (rel, body) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), typeof body === 'string' ? body : JSON.stringify(body, null, 2));
@@ -117,23 +125,22 @@ function sandbox({ gateOnDev = true } = {}) {
   commit('dev');
   toDev();
   git('checkout', '-qb', 'pr');
-  const run = (ref = '') => {
-    const out = spawnSync(process.execPath, ['scripts/ci/decision-citation.mjs'], { cwd: dir, env: { ...env, GITHUB_REF: ref }, encoding: 'utf8' });
+  /** opened 是 GitHub 事件裡的開 PR 時間；不給就是在本機執行。 */
+  const run = (opened) => {
+    const event = path.join(dir, '.git', 'event.json');
+    fs.writeFileSync(event, JSON.stringify({ pull_request: { created_at: opened } }));
+    const out = spawnSync(process.execPath, ['scripts/ci/decision-citation.mjs'], { cwd: dir, env: { ...env, ...(opened ? { GITHUB_EVENT_PATH: event } : {}) }, encoding: 'utf8' });
     return { code: out.status, out: out.stdout + out.stderr };
   };
-  const declare = ({ title, summary, touched = [] }) => {
-    const { items } = JSON.parse(read('docs/decisions/register.json'));
-    const used = new Set(touched.map((id) => items.find((one) => one.id === id).group));
-    write('changes/current/change-meta.json', { change_id: 'THIS', title, mode: 'major', handoff_issue: 99999 });
+  const { items } = JSON.parse(read('docs/decisions/register.json'));
+  const declare = ({ title, summary, touched = [], changeId = 'THIS' }) => {
+    write('changes/current/change-meta.json', { change_id: changeId, title, mode: 'major', handoff_issue: 99999 });
     write('changes/current/gate2-spec-knowledge.json', {
       spec_summary: summary,
-      decision_check: {
-        touched: touched.map((id) => cite(items.find((one) => one.id === id))),
-        not_touched: [...new Set(items.map((one) => one.group))].filter((group) => !used.has(group)).map(skip),
-      },
+      decision_check: { touched: touched.map((id) => cite(items.find((one) => one.id === id))), checked_groups: [...new Set(items.map((one) => one.group))] },
     });
   };
-  return { git, write, commit, gate, toDev, run, declare };
+  return { git, write, commit, gate, toDev, run, declare, clock };
 }
 
 test('反例：新增承租人登入，卻宣稱沒有碰到任何一條，失敗並指出 S04', () => {
@@ -143,8 +150,7 @@ test('反例：新增承租人登入，卻宣稱沒有碰到任何一條，失�
   pr.commit('反例');
   const { code, out } = pr.run();
   assert.equal(code, 1, out);
-  assert.match(out, /S04「承租人不進後台」：沒有引用，但改到 src\/app\/tenant\/login\/page\.tsx/);
-  assert.match(out, /S06/);
+  assert.match(out, /S04「承租人不進後台」：沒有引用，但 src\/app\/tenant\/login\/page\.tsx 有新增的內容/);
 });
 
 test('擋不住：同一件事換說法、放別的路徑，宣稱沒碰到會放行', () => {
@@ -163,39 +169,54 @@ test('擋不住：引用了 S04，「怎麼守住」寫的和做的相反，會�
   assert.equal(pr.run().code, 0);
 });
 
-test('關卡之前就開著的 PR：還沒併入新的 dev 只提醒，併入後或新開的 PR 照常檢查', () => {
-  const merged = (body) => {
-    const repo = sandbox({ gateOnDev: false });
-    repo.write('src/a.ts', 'export {};\n');
-    repo.commit('舊 PR 的改動');
-    repo.git('checkout', '-q', 'dev');
-    repo.gate();
-    repo.commit('關卡併入 dev');
-    repo.toDev();
-    body?.(repo);
-    repo.git('checkout', '-q', '--detach', 'dev');
-    repo.git('merge', '-q', '--no-ff', '-m', 'CI 的合併版本', 'pr');
-    return repo;
-  };
-  const old = merged();
-  const before = old.run(`refs/pull/${FIRST_PR - 1}/merge`);
+test('只換 change_id、照抄以前 PR 的宣告，擋下；改寫過就放行', () => {
+  const pr = sandbox();
+  pr.write('src/a.ts', 'export {};\n');
+  pr.declare({ title: '前一張', summary: '改登錄表單', touched: ['S14'], changeId: 'FIRST' });
+  pr.commit('前一張');
+  pr.toDev();
+  pr.declare({ title: '中間一張', summary: '改別的', changeId: 'SECOND' });
+  pr.commit('中間一張');
+  pr.toDev();
+  pr.declare({ title: '這一張', summary: '改登錄表單', touched: ['S14'], changeId: 'THIRD' });
+  pr.commit('照抄');
+  const copied = pr.run();
+  assert.equal(copied.code, 1, copied.out);
+  assert.match(copied.out, /S14：how 和以前的 PR 一字不差/);
+});
+
+test('關卡併入之前就開著的 PR 只提醒、不擋；併入之後才開的照常檢查', () => {
+  const repo = sandbox({ gateOnDev: false });
+  repo.write('src/app/tenant/login/page.tsx', '<h1>承租人登入</h1>\n');
+  repo.commit('舊 PR 的改動');
+  repo.git('checkout', '-q', 'dev');
+  repo.clock.at = '2026-01-03T00:00:00Z';
+  repo.gate();
+  repo.commit('關卡併入 dev');
+  repo.toDev();
+  repo.clock.at = '2026-01-05T00:00:00Z';
+  repo.git('checkout', '-q', '--detach', 'dev');
+  repo.git('merge', '-q', '--no-ff', '-m', 'CI 的合併版本', 'pr');
+  // 編號不看，只看開 PR 的時間：關卡這張 PR 之後、併入之前才開的也算
+  const before = repo.run('2026-01-02T23:59:59Z');
   assert.equal(before.code, 0, before.out);
-  assert.match(before.out, /只提醒/);
-  assert.equal(old.run(`refs/pull/${FIRST_PR}/merge`).code, 1);
-  assert.equal(old.run().code, 1);
-  const updated = merged((repo) => {
-    repo.git('checkout', '-q', 'pr');
-    repo.git('merge', '-q', '--no-edit', 'dev');
-  });
-  const after = updated.run(`refs/pull/${FIRST_PR - 1}/merge`);
-  assert.equal(after.code, 1);
-  assert.match(after.out, /沒有 decision_check/);
+  assert.match(before.out, /只提醒，不擋[\s\S]*S04/);
+  assert.equal(repo.run('2026-01-03T00:00:01Z').code, 1);
+  // 分支自己併入新的 dev 之後，仍然只提醒；本機沒有開 PR 的時間，看最早的 commit
+  repo.git('checkout', '-q', 'pr');
+  repo.git('merge', '-q', '--no-edit', 'dev');
+  assert.equal(repo.run('2026-01-02T00:00:00Z').code, 0);
+  assert.equal(repo.run().code, 0);
+  repo.git('checkout', '-q', '-b', 'later', 'dev');
+  repo.write('src/a.ts', 'export {};\n');
+  repo.commit('之後才開的');
+  assert.equal(repo.run().code, 1);
 });
 
 test('範本有要填的欄位，說明寫了擋得住與擋不住的', () => {
   for (const name of ['gate2-spec-knowledge', 'short-card']) {
     const check = JSON.parse(read(`changes/templates/${name}.json`)).decision_check;
-    assert.deepEqual([Object.keys(check.touched[0]), Object.keys(check.not_touched[0])], [['id', 'content', 'version', 'how'], ['group', 'why']]);
+    assert.deepEqual([Object.keys(check.touched[0]), check.checked_groups], [['id', 'content', 'version', 'how'], []]);
   }
   assert.match(read('docs/decisions/README.md'), /### 擋不住的/);
   assert.match(read('AGENTS.md'), /decision-citation\.mjs --draft/);
@@ -208,5 +229,6 @@ test('這張 PR 寫出了碰到的已定事項', (t) => {
     return t.skip(result.error);
   }
   if (result.skipped) return t.skip(result.skipped);
+  if (result.reminder) return t.skip([result.reminder, ...result.problems].join('；'));
   assert.deepEqual(result.problems, [], '用 node scripts/ci/decision-citation.mjs --draft 印出要填的樣子，寫法見 docs/decisions/README.md');
 });

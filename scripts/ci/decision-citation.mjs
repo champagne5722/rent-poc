@@ -17,11 +17,17 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SELF = 'scripts/ci/decision-citation.mjs';
 const REGISTER = 'docs/decisions/register.json';
 const CURRENT = 'changes/current';
-const MIN_TEXT = 8; // 「不相關」「有守住」這種看不出理由的不收
-/** 編號比這個小的 PR 在關卡之前就開了，見 startedBefore。 */
-export const FIRST_PR = 1773;
-/** 這些地方會照抄或談論已定事項，出現關鍵字不代表改動碰到它。 */
-const NOT_SCANNED = ['changes/', 'docs/decisions/'];
+const MIN_TEXT = 8; // 「有守住」這種看不出做法的不收
+const HISTORY = 50; // 往回看幾次交件檔的修改，找照抄的舊宣告
+
+/** 線索只看產品：程式、資料庫、決策紀錄、手冊與用詞表。測試與示範資料常寫反例，不看。 */
+const PRODUCT = /^(src\/|db\/|docs\/adr\/|docs\/manual\/|GLOSSARY\.md$|PRODUCT\.md$)/;
+const TESTS = /\.(test|spec|e2e|walk|shot|fixture)\.[a-z]+$|(^|[-/])(suite|kit|fixtures?|test-[a-z-]+)\.ts$|\/(mock-data|fixtures)\//;
+const isProduct = (file) => PRODUCT.test(file) && !TESTS.test(file);
+const COMMENT = /^\s*(\/\/|\/?\*|\{\/\*|--)/; // 程式註解
+/** 「承租人不能登入」「免登入連結」講的是守住。不動產的「不」不是否定。 */
+const NEGATED = /不(?!動產)|沒|無|免|未|非|禁|勿|拿掉|移除|拆掉|停用/;
+const claims = (line) => line.toLowerCase().split(/[。；！？\n]/).filter((part) => !NEGATED.test(part));
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -38,55 +44,48 @@ export function versionOf(item) {
 const issueNumber = (value) => Number(/(\d+)\/?$/.exec(String(value ?? ''))?.[1]) || null;
 
 /**
- * 不必懂語意就看得出這張 PR 碰到的條目，回傳 編號 → 理由。
+ * 不必懂語意就看得出這張 PR 碰到的條目，回傳 編號 → 理由。added 是這次新增的行。
  * 線索同時看 dev 上的表，所以在同一張 PR 把線索或缺口拿掉，照樣要引用。
  */
-export function requiredItems({ register, baseRegister, issue, files = [], added = [], describes = [] }) {
+export function requiredItems({ register, baseRegister, issue, added = [], describes = [] }) {
   const found = new Map();
   const current = new Map(itemsOf(register).map((item) => [item.id, item]));
   const mark = (id, why) => {
     if (current.has(id) && live(current.get(id)) && !found.has(id)) found.set(id, why);
   };
+  const product = added.filter(({ file, line }) => isProduct(file) && line.trim() && !COMMENT.test(line));
+  const files = [...new Set(product.map(({ file }) => file))];
   const lines = [
-    ...added.filter(({ file }) => !NOT_SCANNED.some((at) => file.startsWith(at))).map(({ file, line }) => ({ at: `${file} 新增的內容`, line })),
-    ...describes.map((line) => ({ at: '交件檔的標題或說明', line })),
-  ].map(({ at, line }) => ({ at, line: line.toLowerCase() }));
+    ...product.flatMap(({ file, line }) => claims(line).map((part) => ({ at: `${file} 新增的內容`, part }))),
+    ...describes.flatMap((line) => claims(line).map((part) => ({ at: '交件檔的標題或說明', part }))),
+  ];
 
   for (const item of [...itemsOf(register), ...itemsOf(baseRegister)]) {
     if (issue && list(item.gaps).some((gap) => gap.ticket === issue)) mark(item.id, `交接議題 #${issue} 是它的缺口要做的票`);
     const file = files.find((name) => list(item.triggers?.paths).some((prefix) => name.startsWith(prefix)));
-    if (file) mark(item.id, `改到 ${file}`);
+    if (file) mark(item.id, `${file} 有新增的內容`);
     for (const words of list(item.triggers?.words)) {
-      const hit = lines.find(({ line }) => words.every((word) => line.includes(word.toLowerCase())));
-      if (hit) mark(item.id, `${hit.at}同一行有「${words.join('」「')}」`);
+      const hit = lines.find(({ part }) => words.every((word) => part.includes(word.toLowerCase())));
+      if (hit) mark(item.id, `${hit.at}同一句有「${words.join('」「')}」`);
     }
   }
-  if (baseRegister) {
-    const before = new Map(itemsOf(baseRegister).map((item) => [item.id, JSON.stringify(item)]));
-    for (const item of current.values()) if (before.get(item.id) !== JSON.stringify(item)) mark(item.id, '這張 PR 改了表上的這一條');
+  for (const old of itemsOf(baseRegister)) {
+    const now = current.get(old.id);
+    if (now && versionOf(now) !== versionOf(old)) mark(old.id, '這張 PR 改了這個決定');
   }
   return found;
 }
 
-/** 檢查宣告，回傳問題清單。 */
-export function checkCitations({ check, register, required = new Map(), changeId, baseChangeId }) {
+/** 檢查宣告，回傳問題清單。oldReasons 是以前的 PR 寫過的 how。 */
+export function checkCitations({ check, register, required = new Map(), changeId, baseChangeId, oldReasons = new Set() }) {
   const problems = [];
   if (text(changeId) && changeId === baseChangeId) problems.push(`交件檔還是上一張 PR 的（change_id ${changeId}），要換成這張 PR 的`);
-  if (!check || !Array.isArray(check.touched) || !Array.isArray(check.not_touched)) {
-    return [...problems, '交件檔沒有 decision_check，或缺 touched、not_touched 清單'];
-  }
+  const declared = Array.isArray(check?.touched);
+  if (!declared) problems.push('交件檔沒有 decision_check，或缺 touched 清單');
   const byId = new Map(itemsOf(register).map((item) => [item.id, item]));
-  const reasons = new Set();
-  const reason = (label, field, value) => {
-    const said = text(value);
-    if (said.length < MIN_TEXT) problems.push(`${label}：${field} 沒寫，或短到看不出理由`);
-    else if (reasons.has(said)) problems.push(`${label}：${field} 和另一處一字不差，要各自寫`);
-    reasons.add(said);
-  };
 
   const cited = new Set();
-  const groups = new Set();
-  for (const entry of check.touched) {
+  for (const entry of list(check?.touched)) {
     const id = text(entry?.id) || '（沒寫編號）';
     const item = byId.get(id);
     if (cited.has(id)) problems.push(`${id}：重複引用`);
@@ -99,27 +98,22 @@ export function checkCitations({ check, register, required = new Map(), changeId
       problems.push(`${id}：已作廢，不能再當依據。原因：${item.note}`);
       continue;
     }
-    groups.add(item.group);
     if (entry.content !== item.content || entry.version !== versionOf(item)) {
       problems.push(`${id}：引用的不是表上現在的版本。現在是「${item.content}」（${versionOf(item)}），重讀這一條再改`);
     }
-    if (text(entry.how) === item.content) problems.push(`${id}：how 只是照抄條目，要寫這張 PR 怎麼守住`);
-    else reason(id, 'how', entry.how);
+    const how = text(entry.how);
+    if (how.length < MIN_TEXT) problems.push(`${id}：how 沒寫，或短到看不出怎麼守住`);
+    else if (how === item.content) problems.push(`${id}：how 只是照抄條目，要寫這張 PR 怎麼守住`);
+    else if (oldReasons.has(how)) problems.push(`${id}：how 和以前的 PR 一字不差，要寫這張 PR 怎麼守住`);
   }
-  for (const [id, why] of required) if (!cited.has(id)) problems.push(`${id}「${byId.get(id).content}」：沒有引用，但${why}`);
+  for (const [id, why] of required) if (!cited.has(id)) problems.push(`${id}「${byId.get(id).content}」：沒有引用，但 ${why}`);
 
-  const known = new Set(itemsOf(register).filter(live).map((item) => item.group));
-  const reviewed = new Set();
-  for (const entry of check.not_touched) {
-    const group = text(entry?.group) || '（沒寫分類）';
-    if (!known.has(group)) problems.push(`分類「${group}」不在表上（有：${[...known].join('、')}）`);
-    else if (groups.has(group)) problems.push(`分類「${group}」已經引用了條目，不能又寫沒碰到`);
-    else if (reviewed.has(group)) problems.push(`分類「${group}」重複`);
-    reviewed.add(group);
-    reason(`分類「${group}」`, 'why', entry?.why);
-  }
-  for (const group of known) {
-    if (!groups.has(group) && !reviewed.has(group)) problems.push(`分類「${group}」沒有交代：引用碰到的條目，或在 not_touched 寫查過之後為什麼沒碰到`);
+  // 沒有碰到任何一條時，只要列出查過哪些分類，不必寫理由。
+  if (declared && check.touched.length === 0) {
+    const known = [...new Set(itemsOf(register).filter(live).map((item) => item.group))];
+    const checked = list(check.checked_groups);
+    if (checked.length === 0) problems.push(`沒有引用任何一條，要在 checked_groups 列出查過哪些分類（${known.join('、')}）`);
+    for (const group of checked) if (!known.includes(group)) problems.push(`分類「${group}」不在表上（有：${known.join('、')}）`);
   }
   return problems;
 }
@@ -148,53 +142,61 @@ const tryGit = (...args) => {
 };
 const readJson = (rel) => (fs.existsSync(`${ROOT}${rel}`) ? JSON.parse(fs.readFileSync(`${ROOT}${rel}`, 'utf8')) : null);
 
-/**
- * 關卡併入之前就開著的 PR，分支上還沒有這支程式時只提醒、不擋。
- * CI 簽出的是和 dev 合併後的版本，第二個父節點才是 PR 自己的分支。分支併入新的 dev 之後就照常檢查。
- */
-function startedBefore(env) {
-  const pr = Number(/^refs\/pull\/(\d+)\/merge$/.exec(env.GITHUB_REF ?? '')?.[1]);
-  return pr > 0 && pr < FIRST_PR && tryGit('rev-parse', '--verify', 'HEAD^2') !== null && tryGit('cat-file', '-e', `HEAD^2:${SELF}`) === null;
+/** 以前的 PR 寫過的 how，用來擋換了 change_id 卻照抄的舊宣告。 */
+function reasonsBefore(commit) {
+  const files = ['gate2-spec-knowledge.json', 'short-card.json'].map((name) => `${CURRENT}/${name}`);
+  const patch = git('log', '-n', String(HISTORY), '--format=', '--no-color', '--no-ext-diff', '-p', '-U0', commit, '--', ...files);
+  return new Set([...patch.matchAll(/^\+\s*"how": ("(?:\\.|[^"\\])*")/gm)].map(([, how]) => text(JSON.parse(how))));
 }
 
-/** 讀目前分支的宣告並檢查。回傳 { problems }，或 { skipped }、{ error }。 */
+/**
+ * 這張 PR 是不是在關卡併入 dev 之前就開了。是的話只提醒、不擋。
+ * CI 用 GitHub 給的開 PR 時間；本機沒有這個時間，用分支上最早的 commit 代替。
+ */
+function openedBeforeGate(env) {
+  const dev = env.DECISION_BASE || 'origin/dev';
+  const started = tryGit('log', '--first-parent', '-m', '--diff-filter=A', '--format=%cI', dev, '--', SELF)?.trim().split('\n').at(-1);
+  if (!started) return false; // dev 上還沒有關卡：就是帶它進來的這張 PR
+  const event = env.GITHUB_EVENT_PATH && fs.existsSync(env.GITHUB_EVENT_PATH) ? JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : null;
+  const times = event?.pull_request?.created_at ? [event.pull_request.created_at] : git('log', '--no-merges', '--format=%cI', `${dev}..HEAD`).split('\n').filter(Boolean);
+  return times.some((time) => Date.parse(time) < Date.parse(started));
+}
+
+/** 讀目前分支的宣告並檢查。回傳 { problems, required }；只提醒時多一個 reminder；沒有檢查時是 { skipped } 或 { error }。 */
 export function inspect(env = process.env) {
   const base = readBase();
   if (base.error) return { error: base.error };
-  const files = git('diff', '--no-renames', '--name-only', '-z', base.commit).split('\0').filter(Boolean);
-  if (files.length === 0) return { skipped: '和 dev 沒有差異，沒有要宣告的改動' };
-  if (startedBefore(env)) return { skipped: '這張 PR 在關卡之前就開了，這次只提醒。併入最新的 dev 時要補 decision_check' };
+  if (git('diff', '--no-renames', '--name-only', base.commit) === '') return { skipped: '和 dev 沒有差異，沒有要宣告的改動' };
 
   const { data: register, problems: broken } = parseRegister(fs.readFileSync(`${ROOT}${REGISTER}`, 'utf8'));
   if (!register) return { problems: broken };
   const meta = readJson(`${CURRENT}/change-meta.json`) ?? {};
   const baseMeta = JSON.parse(tryGit('show', `${base.commit}:${CURRENT}/change-meta.json`) ?? '{}');
-  const gate1 = readJson(`${CURRENT}/gate1-goal-unknowns.json`);
   const major = meta.mode === 'major';
   const card = readJson(`${CURRENT}/${major ? 'gate2-spec-knowledge.json' : 'short-card.json'}`);
-  const describes = [meta.title, ...(major ? [gate1?.business_problem, gate1?.p2_direction?.restated_problem, card?.spec_summary] : [card?.change_summary])];
   const required = requiredItems({
     register,
     baseRegister: base.raw ? parseRegister(base.raw).data : null,
     issue: issueNumber(meta.handoff_issue),
-    files,
     added: addedLines(git('diff', '--no-renames', '--no-color', '--no-ext-diff', '-U0', base.commit)),
-    describes: describes.map(text).filter(Boolean),
+    describes: [meta.title, major ? card?.spec_summary : card?.change_summary].map(text).filter(Boolean),
   });
-  const problems = checkCitations({ check: card?.decision_check, register, required, changeId: meta.change_id, baseChangeId: baseMeta.change_id });
-  return { problems, required, register };
+  const problems = checkCitations({
+    check: card?.decision_check,
+    register,
+    required,
+    changeId: meta.change_id,
+    baseChangeId: baseMeta.change_id,
+    oldReasons: reasonsBefore(base.commit),
+  });
+  return { problems, required, ...(problems.length > 0 && openedBeforeGate(env) ? { reminder: '這張 PR 在關卡併入之前就開了，下面只提醒，不擋' } : {}) };
 }
 
 function draft(register, ids) {
-  const picked = itemsOf(register).filter((item) => ids.includes(item.id));
-  const groups = new Set(picked.map((item) => item.group));
-  const rest = new Set(itemsOf(register).filter((item) => live(item) && !groups.has(item.group)).map((item) => item.group));
-  return {
-    decision_check: {
-      touched: picked.map((item) => ({ id: item.id, content: item.content, version: versionOf(item), how: '' })),
-      not_touched: [...rest].map((group) => ({ group, why: '' })),
-    },
-  };
+  const touched = itemsOf(register)
+    .filter((item) => ids.includes(item.id))
+    .map((item) => ({ id: item.id, content: item.content, version: versionOf(item), how: '' }));
+  return { decision_check: touched.length > 0 ? { touched } : { touched, checked_groups: [] } };
 }
 
 function main([mode, ...names]) {
@@ -213,10 +215,11 @@ function main([mode, ...names]) {
     console.log(result.error);
     return 2;
   }
+  if (result.reminder) console.log(result.reminder);
   for (const line of result.problems ?? []) console.log(line);
   if (result.problems?.length) {
-    console.log(`共 ${result.problems.length} 項沒過。用 node ${SELF} --draft 印出要填的樣子，寫法見 docs/decisions/README.md。`);
-    return 1;
+    console.log(`共 ${result.problems.length} 項。用 node ${SELF} --draft 印出要填的樣子，寫法見 docs/decisions/README.md。`);
+    return result.reminder ? 0 : 1;
   }
   console.log(result.skipped ?? '已定事項的引用通過。通過只代表寫了、版本對；「怎麼守住」是不是真的，要人看。');
   return 0;
