@@ -1,19 +1,31 @@
 {
   "change_id": "RENT-1721-LEDGER-GUARDS",
-  "spec_summary": "（1）取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金：配置標成失效，寫一筆 rent_released_to_prepaid 分錄（借租金收入，貸預收租金）。（2）入帳確認先鎖案件列，和結案、取消應收期別同一把鎖，在鎖內重讀案件狀態。（3）押金餘額加上這一筆不得超過約定金額。（4）入帳日不得晚於今天（台北），不得早於租期開始日前 366 天。（5）取消應收期別的終止日必須和案件記下的終止日相同。（6）資料庫的觸發器：已結束的案件不得新增分錄（同一個交易內結束並寫分錄不擋）、有效的配置不得指向已取消的期別、每一期的有效配置合計不得超過應收金額、入帳日不得晚於今天。（7）系統外結算的結算日不得早於租期開始日（和入帳日同一類）。（8）一個只讀的函式數出既有資料不符的筆數，部署時印出。",
+  "spec_summary": "（1）取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金：配置標成失效，寫一筆 rent_released_to_prepaid 分錄（借租金收入，貸預收租金）。（2）入帳確認先鎖案件列，和結案、取消應收期別同一把鎖，在鎖內重讀案件狀態。（3）押金餘額加上這一筆不得超過約定金額。（4）入帳日不得晚於今天（台北），不得早於租期開始日前 366 天。（5）取消應收期別的終止日必須和案件記下的終止日相同。（6）系統外結算在結案的同一把鎖內，依案件記下的終止日取消還沒取消的期別並轉回預收。（7）資料庫先盤點（0620，只讀，分成數得準與只能估計），再加第一階段的觸發器（0621，和舊版程式並存）：已結束的案件不得新增分錄（同一個交易內結束並寫分錄不擋）、配置寫入時期別必須生效且合計不超過應收、入帳日不得晚於今天。（8）第二階段的觸發器（分錄寫入前鎖案件列、期別有有效配置不得取消）放在 db/staged/，等這一版上線後的下一次部署。",
   "out_of_scope": [
     "畫面",
     "既有資料的補正",
     "預收租金的退還、押金的更正與沖銷的寫入流程",
     "結案時預收租金有餘額要不要填未結原因",
     "案件狀態機與動作表",
-    "資料庫層級的押金上限"
+    "資料庫層級的押金上限",
+    "系統外結算的結算日下限",
+    "第二階段的資料庫規則在這次部署生效"
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0620_ledger_guards.sql、0621_ledger_guard_violations.sql",
+      "module": "db/migrations/0620_ledger_guard_inventory.sql、0621_ledger_guards.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔。只加觸發器與一個只讀函式，不改表的結構與既有的列。org.cases 多一個 AFTER 觸發器，只在狀態進入終態時設交易內的設定。"
+      "conflict_notes": "新增的檔。0620 只加一個只讀函式並印出筆數；0621 只加觸發器，不改表的結構與既有的列，而且只放舊版程式正常操作不會撞到的規則。org.cases 多一個 AFTER 觸發器，只在狀態進入終態時設交易內的設定。"
+    },
+    {
+      "module": "db/staged/ledger_guards_phase2.sql",
+      "status": "modify",
+      "conflict_notes": "新增的檔，不是 migration，部署不會執行。會讓舊版程式正常操作失敗或互等，要等這一版上線後的下一次部署才搬成 migration。測試現在就套上它跑。"
+    },
+    {
+      "module": "src/lib/case-settlement/record.ts、types.ts",
+      "status": "modify",
+      "conflict_notes": "結案前在同一把鎖內取消提前終止之後的期別並轉回預收；回傳值多兩個欄位。結算原本就鎖案件列，鎖沒有改。原本會成功的結算仍然成功。排隊中的分支沒有動這兩個檔；route 沒有改。"
     },
     {
       "module": "src/lib/ledger/period-release.ts、receipt-guards.ts",
@@ -34,11 +46,6 @@
       "module": "src/app/api/cases/[id]/receipts、[id]/ledger/cancel-periods",
       "status": "modify",
       "conflict_notes": "新增拒絕的回應：wrong_state、value_date_out_of_range、deposit_exceeds_expected、no_termination_date、termination_date_mismatch。成功的回應多一個 releasedToPrepaid。"
-    },
-    {
-      "module": "src/lib/case-settlement/record.ts、route-support.ts、types.ts",
-      "status": "modify",
-      "conflict_notes": "同類一併修：結算日不得早於租期開始日，新增拒絕 settled_on_before_term。結算原本就鎖案件列，鎖沒有改。排隊中的分支沒有動這三個檔。"
     },
     {
       "module": "PR #1715 的續約結束與押金移轉",
