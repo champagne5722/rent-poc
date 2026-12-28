@@ -11,7 +11,7 @@
     {
       "item": "既有資料套上 0611（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/party-names.pg.test.ts「既有資料套上 0611」6 項：資料庫先停在 0611 之前寫入上線前的資料（被組織加成成員後才註冊的人、自己註冊的人、代辦帳號、沒有帳號的人、之後成為別的組織員工的人），再跑 0611。查不出來源的 3 筆名稱移走並保留、自己註冊與代辦帳號不動、既有成員列與版本紀錄筆數不變、既有資料的處理重跑一次結果相同。本機 PostgreSQL 16 通過；PostgreSQL 18 由完整 CI 執行。"
+      "proof_ref": "src/lib/case-store/party-names.pg.test.ts「既有資料套上 0611」6 項：資料庫先停在 0611 之前寫入上線前的資料（被組織加成成員後才註冊的人、自己註冊的人、代辦帳號、沒有帳號的人、之後成為別的組織員工的人），再跑 0611。查不出來源的 3 筆名稱移走並保留、自己註冊與代辦帳號不動、既有成員列與版本紀錄筆數不變、既有資料的處理重跑一次結果相同。本機 PostgreSQL 16 與完整 CI 的 PostgreSQL 18 都通過。"
     },
     {
       "item": "舊版程式的寫法配新的資料庫（真實 PostgreSQL）",
@@ -26,7 +26,7 @@
     {
       "item": "並行（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "同一個檔「並行」2 項：兩個組織同時用同一個新的 email 加成員 12 輪，各自看到自己填的，當事人各只有一位；同一位成員同時改姓名兩次與更正 email 一次 8 輪，都不出錯，最後只有一列有效。連線池 8 條。本機 PostgreSQL 16 通過。"
+      "proof_ref": "同一個檔「並行」2 項：兩個組織同時用同一個新的 email 加成員 12 輪，各自看到自己填的，當事人各只有一位；同一位成員同時改姓名兩次與更正 email 一次 8 輪，都不出錯，最後只有一列有效。連線池 8 條。本機 PostgreSQL 16 與完整 CI 的 PostgreSQL 18 都通過。"
     },
     {
       "item": "守門與系統目錄",
@@ -36,7 +36,7 @@
     {
       "item": "受影響的既有測試",
       "status": "verified",
-      "proof_ref": "本機跑有關的資料夾時整組被排程收掉（見第 4 關），收掉前跑完 109 個檔，其中 5 個檔 12 項因為姓名來源改了而失敗；調整後這 5 個檔與相關的檔共 8 檔 149 項通過。完整的結果以完整 CI 為準。"
+      "proof_ref": "本機第一次跑有關的資料夾時整組被排程收掉（見第 4 關），收掉前跑完 109 個檔，其中 5 個檔 12 項因為姓名來源改了而失敗；第二次用預設的 worker 數補跑其餘的檔，超過排程的 25 分鐘上限被結束，沒有結果。完整的結果以完整 CI 為準：共調整 9 個既有的測試檔與 1 個共用的測試資料工具，完整 CI 執行 52306572150（手動啟動，不部署），測的提交是 a502029全部通過。"
     },
     {
       "item": "畫面",
@@ -55,8 +55,8 @@
     },
     {
       "item": "完整 CI（手動、不部署）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "執行編號與結果在 CI 跑完後補上，補上之前不算驗過。"
+      "status": "verified",
+      "proof_ref": "完整 CI 執行 52306572150（手動啟動，不部署），測的提交是 a502029：型別檢查與完整 lint、12 片測試（共 28,300 項通過、9 項略過）、彙整的 check（真實 PostgreSQL 18：12 份報告、102 個檔、1,996 項通過、沒有跳過）、映像冒煙（含用管理者與 app_owner 跑 migration、種子、登入到送簽完成）、可用性檢查都成功；部署、部署後驗收與補資料略過。新增的三個測試檔都在其中：party-names.route.test.ts 12 項、party-names.pg.test.ts 12 項、party-name.guard.test.ts 6 項。這次執行之後的提交只改四關檔。前一次完整 CI（52292989450，提交 d24edcb）有 3 個檔 4 項失敗，都是測試資料把姓名直接寫進當事人，照新規則改成寫進成員列後通過。"
     },
     {
       "item": "既有部署資料",
@@ -71,12 +71,12 @@
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端容器只有 Node 22，整組 node 測試要 Node 26 才跑得起來（PE-RENT-009），所以沒有跑 npm run verify；型別檢查、改到的檔的 lint 與有關的 vitest 分開跑，node 測試由 CI 執行。"
+      "proof_ref": "沒有跑 npm run verify：雲端容器預設是 Node 22，verify 會用到它（PE-RENT-016）。改成分開跑：型別檢查、改到的檔的 lint、有關的 vitest；整組腳本測試另外用下載的 Node 26.15.1 跑 npm run test:scripts，1,247 項、0 項失敗、5 項略過。CI 的 script-tests 在提交 a502029 也通過。"
     },
     {
       "item": "worker 數量的自動檢查（PE-RENT-012）",
       "status": "verified",
-      "proof_ref": "node --test scripts/ci/vitest-workers.test.mjs：6 項通過（本機 Node 22）。"
+      "proof_ref": "scripts/ci/vitest-workers.test.mjs 6 項通過（本機 Node 22 與 Node 26、CI 的 script-tests）。"
     }
   ],
   "senior_pm_perspective": "對承租人：姓名只留在加他的那個組織的案件裡，自己註冊後的帳號名稱不會是別人先定的。對主辦組織：新加的成員照常看到自己填的姓名；舊案件的承租人姓名照常顯示，舊案件的共同承租人顯示「未填姓名」，要自己補一次，送點交證明前也會被提醒。部署那幾分鐘，舊版畫面上的姓名會變成 email 的前段，要挑沒有人送簽的時段。還沒做到的寫在 PR：其餘回應裡的當事人編號、本人設定帳號名稱。",
@@ -120,7 +120,7 @@
     },
     {
       "ceo_requirement": "並行的用真 PostgreSQL",
-      "delivered_evidence": "party-names.pg.test.ts「並行」2 項，本機 PostgreSQL 16；PostgreSQL 18 由完整 CI 執行",
+      "delivered_evidence": "party-names.pg.test.ts「並行」2 項，本機 PostgreSQL 16 與完整 CI 的 PostgreSQL 18（執行 52306572150）都通過",
       "status": "pass"
     },
     {
@@ -136,6 +136,11 @@
     {
       "ceo_requirement": "盲審與核准欄留白，不合併",
       "delivered_evidence": "第 1 關的核准、第 3 關的盲審都留白；PR 是 Draft",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "完整 CI（手動、不部署）",
+      "delivered_evidence": "完整 CI 執行 52306572150（手動啟動，不部署），測的提交是 a502029，全部成功，部署略過",
       "status": "pass"
     }
   ],
