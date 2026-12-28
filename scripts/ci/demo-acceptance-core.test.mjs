@@ -501,7 +501,8 @@ test('contractToEffectFlow（#1126）：等待超過 4 分鐘後放慢輪詢，3
 });
 
 test('驗收腳本：驗收資料用完或帳號沒建時，生命週期各項判失敗，不回傳 { skip }（#1188）', () => {
-  const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
+  // 生命週期各項登記在 demo-acceptance-lifecycle.mjs 的 registerLeaseChecks（#1772）
+  const script = readFileSync(new URL('./demo-acceptance-lifecycle.mjs', import.meta.url), 'utf8');
   assert.ok(!/skip:\s*ACCEPTANCE_NO_CASE/.test(script));
   assert.ok(/throw new Error\(ACCEPTANCE_NO_CASE\)/.test(script));
 });

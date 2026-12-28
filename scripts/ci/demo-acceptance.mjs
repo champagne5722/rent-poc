@@ -8,11 +8,12 @@
 // 瀏覽器請求經 context.route 補標頭，page.request 與 Node fetch 經 authHeadersFor 補標頭。
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
-import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
+import { registerLeaseChecks, sendOnScreen } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadOfficialExpected, visitPage } from './demo-acceptance-design-system.mjs';
 import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
 import { homeContentFlow, landingCheckName, landingOutcome, loadLandingPaths, settledPath } from './demo-acceptance-landing.mjs';
@@ -51,8 +52,8 @@ const results = [];
 const sessions = {}; // 登入成功的帳號 -> { context, page }
 const landings = {}; // 登入成功的帳號 -> 登入後停留的頁 { path, settled }（只有路徑，#1547）
 // signLink：簽署連結只在記憶體，給「讀得到任務編號」那一項解析，不印出
-// leaseCase：「簽完到合約生效」那一項剛生效的案件編號，給後面的生命週期項目走入住點交到結案（#1045）
-const state = { caseLinks: [], propertyLinks: [], signLink: null, leaseCase: null };
+// lease：「簽完到合約生效」那一項剛生效的案件與合約編號，給後面的生命週期項目走下載到結案（#1045、#1772）
+const state = { caseLinks: [], propertyLinks: [], signLink: null, lease: null };
 // 驗收用的消耗品，驗收前剩幾份（#1340）：contracts、terminations、repairs。用完時也會記 0，所以合約用完而判失敗時仍能啟動補資料。
 // 只有數字進輸出。DEMO_REFILL_ALLOWED 只有 ci-deploy 的驗收是 true；補資料之後接著跑的驗收與密碼輪換之後的驗收不啟動補資料，所以不會循環。
 const remaining = {};
@@ -85,7 +86,8 @@ async function fetchLogin(withAuth) {
 
 /** 驗證碼存在各實例自己的記憶體，/demo/otp 可能打到另一個實例，所以整段登入能重做。 */
 async function login(key) {
-  const email = ACCOUNTS[key];
+  // 承租人的帳號每次不同（跟著剛生效的那一份合約），直接用 email 當代號
+  const email = ACCOUNTS[key] ?? key;
   const context = await newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
@@ -180,34 +182,6 @@ await check('lin 物件列表', async () => {
   await expectPage(sessions.lin.page, links[0]);
 }, ['lin 登入']);
 
-await check('下載已簽 PDF', async () => {
-  const tried = [];
-  for (const key of ['admin', 'lin', 'haoju']) {
-    const session = sessions[key];
-    if (!session) continue;
-    const { page } = session;
-    const caseLinks = key === 'admin' && state.caseLinks.length > 0 ? state.caseLinks : await collectDetailLinks(page, '/cases', (p) => /^\/cases\/[^/]+$/.test(p), 12).catch(() => []);
-    const contracts = [];
-    for (const href of caseLinks) {
-      await page.goto(href);
-      for (const a of await page.locator('a[href^="/contracts/"]').all()) {
-        const link = await a.getAttribute('href');
-        const path = link ? new URL(link, ORIGIN).pathname : '';
-        if (/^\/contracts\/[^/]+$/.test(path) && !contracts.includes(path)) contracts.push(path);
-      }
-    }
-    for (const path of contracts.slice(0, 20)) {
-      await page.goto(path);
-      const pdf = page.locator('a[href$="/signed-pdf"]').first();
-      if ((await pdf.count()) === 0) continue;
-      const response = await apiGet(page, new URL(await pdf.getAttribute('href'), ORIGIN).pathname);
-      tried.push(response.status());
-      if (response.ok() && isPdf(await response.body())) return;
-    }
-  }
-  throw new Error(tried.length > 0 ? `已簽 PDF 的下載回應 ${tried.join('、')}，內容不是 PDF` : '三個帳號的案件裡都找不到已簽 PDF 的下載連結');
-}, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
-
 // #1132、#1516：設計系統展示站。平台營運者 admin@example.com 登入後逐頁開清單 PAGES 的每一頁，只看不按。
 // 不存截圖、不上傳成品；每頁量到的值（頁首高、標題、內文、按鈕高、文字色）和 theme-official.css 比對，寫進摘要那一列。
 // 排在點點簽等長時間項目之前。
@@ -280,7 +254,8 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
       if (status !== 200) throw new Error(`合約列表回應 ${status}`);
       return body?.data ?? [];
     },
-    send: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/send`)),
+    // #1772：送簽在合約頁按，不由程式代送
+    send: (id) => sendOnScreen(page, id),
     getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
     quickSign,
     onRemaining: (n) => {
@@ -296,48 +271,15 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
       return null;
     },
   });
-  state.leaseCase = outcome.caseId ?? null;
+  state.lease = outcome.caseId ? { caseId: outcome.caseId, contractId: outcome.contractId } : null;
   return outcome;
 }, [LINK_CHECK, FIRST_LAYER]);
 // 驗收專用屋主組織的帳號在上一項裡登入；上一項沒有執行或登入失敗時，這一項判失敗，訊息寫「這次沒有登入成功，沒有驗到落點」
 await landingCheck('acceptance');
 
-// #1045：租期中與結束的每一步經畫面走一遍。案件是上一項剛生效的驗收案件（租賃自管，驗收專用組織），每次驗收用一份新的，所以重跑不衝突，
-// 也不碰示範資料與使用者自己建立的資料。上一項失敗（驗收合約用完、驗收帳號還沒建立）時，這四項判失敗，不算通過。
-const LIFECYCLE_REQUIRES = ['點點簽沙盒：簽完到合約生效'];
-const lifecycle = (name, flow, extra = []) =>
-  check(name, async () => {
-    if (!state.leaseCase) throw new Error(ACCEPTANCE_NO_CASE);
-    const { page } = sessions.acceptance;
-    const caseId = state.leaseCase;
-    const get = async (path) => asJson(await apiGet(page, path));
-    return flow({
-      page,
-      caseId,
-      today: taipeiToday(),
-      api: {
-        inspections: (id) => get(`/api/cases/${id}/inspections`),
-        repairs: (id) => get(`/api/cases/${id}/repairs`),
-        ledger: (id) => get(`/api/cases/${id}/ledger`),
-        caseDetail: (id) => get(`/api/cases/${id}`),
-        // 驗收組織沒有可用的收款帳戶時，備一個現金收取的帳戶。有就不再建，所以只建一次
-        ensureAccount: async () => {
-          const list = await get('/api/payment-accounts');
-          if (list.status !== 200) throw new Error(`收款帳戶列表回應 ${list.status}`);
-          if ((list.body?.data ?? []).some((a) => a.active)) return;
-          const created = await asJson(await apiPostJson(page, '/api/payment-accounts', { name: '收款帳戶', holderKind: 'lessor', holderName: '周○生', method: 'cash' }));
-          if (created.status !== 201) throw new Error(`備收款帳戶回應 ${created.status} ${String(created.body?.error ?? '').slice(0, 120)}`.trim());
-        },
-      },
-    });
-  }, [...LIFECYCLE_REQUIRES, ...extra]);
-
-const MOVE_IN_CHECK = '案件生命週期：入住點交';
-await lifecycle(MOVE_IN_CHECK, moveInFlow);
-await lifecycle('案件生命週期：報修處理', repairFlow);
-await lifecycle('案件生命週期：收租登錄', receiptFlow);
-// 退租點交對照入住點交，所以入住點交沒有通過時不走
-await lifecycle('案件生命週期：退租到結案', moveOutFlow, [MOVE_IN_CHECK]);
+// #1045、#1772：簽完之後到退租結案的每一步經畫面走一遍（下載、押金與應收、點交、報修、收租、提前終止、結案）。
+// 案件是上一項剛生效的驗收案件（租賃自管，驗收專用組織），每次驗收用一份新的，所以重跑不衝突，也不碰示範資料與使用者自己建立的資料。
+await registerLeaseChecks({ check, after: '點點簽沙盒：簽完到合約生效', lease: () => state.lease, ownerPage: () => sessions.acceptance.page, signInAs: async (email) => (await login(email), sessions[email].page), get: async (page, path) => asJson(await apiGet(page, path)), post: async (page, path, data) => asJson(await apiPostJson(page, path, data)), readFile, isPdf });
 
 // 委託終止與「業者不能代為處理修繕時，屋主推進同一筆修繕」（#1083）用種子備好的驗收專用組織（#1188）：
 // 代管業者名下一批生效中的委託管理案件（每次終止一件），以及一件已終止委託之下的代管租賃案件與數筆報修（每次由屋主推進一筆）。

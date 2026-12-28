@@ -1,10 +1,12 @@
-// 部署後驗收的生命週期步驟（#1045）：純函式、流程順序、完成條件，以及「驗收腳本的字串對得上畫面的字串」。
+// 部署後驗收的生命週期步驟（#1045、#1772）：純函式（畫面讀值的判斷）、流程順序、登記與前置關係，以及「驗收腳本的字串對得上畫面的字串」。
+// 需要真畫面的步驟由部署後驗收本身跑；這裡守的是「畫面上的值不對時會判失敗」。
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ACCEPTANCE_NO_CASE, inspectionOf, moveInFlow, moveOutFlow, receiptFlow, repairFlow, repairRecords, taipeiToday, UI, waitUntil } from './demo-acceptance-lifecycle.mjs';
+import { runCheck } from './demo-acceptance-core.mjs';
+import { ACCEPTANCE_NO_CASE, addDays, CHECKS, depositBlock, inspectionOf, moveInFlow, parseMoney, partialReceipts, periodMismatch, periodRow, periodsAfterCancel, registerLeaseChecks, repairRecords, taipeiToday, tenantFeedbackFlow, terminationDateOf, UI, waitUntil } from './demo-acceptance-lifecycle.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 
@@ -74,26 +76,82 @@ test('moveInFlow：先開「點交與修繕」頁籤，再建立、填表、送�
   assert.ok(at(UI.moveIn.confirmSubmit) < at(UI.moveIn.onSite));
 });
 
-test('repairFlow：沒有已完成的修繕紀錄時失敗', async () => {
-  const { page } = fakePage();
-  await assert.rejects(repairFlow({ page, api: { repairs: async () => res([{ record: { kind: 'repair', state: 'in_progress' } }]) }, caseId: 'K1', poll: FAST }), /沒有已完成/);
-  assert.match((await repairFlow({ page, api: { repairs: async () => res([{ record: { kind: 'repair', state: 'completed' } }]) }, caseId: 'K1', poll: FAST })).detail, /完成/);
+test('parseMoney、addDays、periodRow：讀畫面上的金額、日期與應收期別的一列', () => {
+  assert.equal(parseMoney('$38,000'), 38000);
+  assert.equal(parseMoney('—'), 0);
+  assert.equal(addDays('2026-02-28', 1), '2026-03-01');
+  assert.deepEqual(periodRow(['2027-01', '2027-01-27 至 2027-01-31', '2027-01-05', '$3,065', '$0', '$3,065', '未入帳']), { key: '2027-01', start: '2027-01-27', end: '2027-01-31', amount: 3065, allocated: 0, outstanding: 3065, status: '未入帳' });
 });
 
-test('receiptFlow：先備好收款帳戶；入帳紀錄沒有增加時失敗', async () => {
-  const { page } = fakePage();
-  const calls = [];
-  const base = { ensureAccount: async () => calls.push('account') };
-  await assert.rejects(receiptFlow({ page, api: { ...base, ledger: async () => res({ receipts: [{}] }) }, caseId: 'K1', poll: FAST }), /入帳紀錄沒有增加/);
-  assert.deepEqual(calls, ['account']);
-  let n = 0;
-  await receiptFlow({ page, api: { ...base, ledger: async () => res({ receipts: n++ === 0 ? [] : [{}] }) }, caseId: 'K1', poll: FAST });
+const period = (start, end, amount, status = '未入帳') => ({ key: start.slice(0, 7), start, end, amount, allocated: 0, outstanding: amount, status });
+const YEAR = [period('2027-01-27', '2027-01-31', 3000), period('2027-02-01', '2027-02-28', 18000), period('2027-03-01', '2027-03-31', 18000), period('2027-04-01', '2027-04-30', 18000), period('2027-05-01', '2027-05-10', 6000)];
+
+test('periodMismatch：期別蓋滿租期、整月是月租才算對；缺一期、少一天、金額錯都講出來', () => {
+  const terms = { startDate: '2027-01-27', endDate: '2027-05-10', rent: 18000 };
+  assert.equal(periodMismatch(YEAR, terms), null);
+  assert.match(periodMismatch([], terms), /沒有任何應收期別/);
+  assert.match(periodMismatch(YEAR.slice(1), terms), /第一期/);
+  assert.match(periodMismatch(YEAR.slice(0, -1), terms), /最後一期/);
+  assert.match(periodMismatch([YEAR[0], YEAR[1], YEAR[3], YEAR[4]], terms), /沒有接著上一期/);
+  assert.match(periodMismatch(YEAR.map((p, i) => (i === 2 ? { ...p, amount: 17000 } : p)), terms), /月租是 \$18,000/);
 });
 
-test('moveOutFlow：案件讀回來不是已結案時失敗；已結案時通過', async () => {
-  const { page } = fakePage();
-  await assert.rejects(moveOutFlow({ page, api: { caseDetail: async () => res({ case: { state: 'settling' } }) }, caseId: 'K1', today: '2026-12-21', poll: FAST }), /不是 closed/);
-  assert.match((await moveOutFlow({ page, api: { caseDetail: async () => res({ case: { state: 'closed' } }) }, caseId: 'K1', today: '2026-12-21', poll: FAST })).detail, /結案/);
+test('partialReceipts：第一筆讓第一期部分入帳，第二筆補足第一期再進第二期（30000 的租約是 12000、25000）', () => {
+  assert.deepEqual(partialReceipts(30000, 30000), { a: 12000, b: 25000, firstShort: 18000, secondPaid: 7000, secondShort: 23000 });
+  const p = partialReceipts(3065, 19000);
+  assert.ok(p.a > 0 && p.firstShort > 0 && p.secondPaid > 0 && p.secondShort > 0);
+  assert.equal(p.a + p.b, 3065 + p.secondPaid);
+});
+
+test('depositBlock：讀押金區塊的約定、已收與尚未收足', () => {
+  assert.deepEqual(depositBlock('押金\n約定金額\n$36,000\n累計已收\n$36,000\n尚未收足\n已收足\n狀態\n進行中'), { agreed: 36000, received: 36000, short: '已收足' });
+});
+
+test('terminationDateOf 與 periodsAfterCancel：終止日之後開始的期別要取消，其他期別不動', () => {
+  const date = terminationDateOf(YEAR);
+  assert.equal(date, '2027-03-15');
+  assert.throws(() => terminationDateOf(YEAR.slice(0, 3)), /不夠/);
+  const cancelled = YEAR.map((p) => (p.start > date ? { ...p, status: '已取消' } : p));
+  assert.equal(periodsAfterCancel(YEAR, cancelled, date), null);
+  assert.match(periodsAfterCancel(YEAR, YEAR, date), /2027-04/);
+  assert.match(periodsAfterCancel(YEAR, cancelled.map((p, i) => (i === 2 ? { ...p, status: '已取消' } : p)), date), /2027-03/);
+  assert.match(periodsAfterCancel(YEAR, cancelled.map((p, i) => (i === 2 ? { ...p, amount: 9000 } : p)), date), /應收金額/);
+  assert.match(periodsAfterCancel(YEAR, cancelled.slice(1), date), /期數/);
+});
+
+test('tenantFeedbackFlow：承租人送出當下沒看到已送出就失敗', async () => {
+  await assert.rejects(tenantFeedbackFlow({ journey: { tenantSawDone: false } }), /#1777/);
+  await assert.rejects(tenantFeedbackFlow({ journey: {} }), /沒有出現「已送出報修」/);
+  assert.match((await tenantFeedbackFlow({ journey: { tenantSawDone: true } })).detail, /已送出報修/);
+});
+
+async function registered({ lease, blocked }) {
+  const results = [{ name: '生效', ok: !blocked }];
+  const names = [];
+  await registerLeaseChecks({
+    check: async (name, _fn, requires) => {
+      names.push(name);
+      await runCheck(results, name, _fn, { requires });
+    },
+    after: '生效',
+    lease: () => lease,
+    ownerPage: () => fakePage().page,
+    signInAs: async () => fakePage().page,
+    get: async () => ({ status: 500, body: null }),
+    post: async () => ({ status: 500, body: null }),
+    readFile: async () => Buffer.alloc(0),
+    isPdf: () => false,
+  });
+  return { results: results.slice(1), names };
+}
+
+test('registerLeaseChecks：每一項都登記；「生效」沒通過時全部略過，沒有驗收案件時判失敗', async () => {
+  const blocked = await registered({ lease: null, blocked: true });
+  assert.deepEqual(blocked.names, Object.values(CHECKS));
+  assert.ok(blocked.results.every((r) => !r.ok && r.skipped));
+  const noCase = await registered({ lease: null, blocked: false });
+  assert.equal(noCase.results[0].detail, ACCEPTANCE_NO_CASE);
+  assert.ok(noCase.results.every((r) => !r.ok && !r.unverified));
 });
 
 test('API 非 200 時，錯誤寫出是哪一個讀取', async () => {
