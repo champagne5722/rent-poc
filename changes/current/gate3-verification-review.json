@@ -26,7 +26,7 @@
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "commit 18a53c3 全部通過：28459 項通過、0 失敗、9 項略過；其中真實 PostgreSQL 102 個檔、2013 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52233177260。之後再併入 dev（#1712）的重跑結果寫在 PR 內文"
+      "proof_ref": "commit 8a24b3e 全部通過：28466 項通過、0 失敗、9 項略過；真實 PostgreSQL 102 個檔、2013 項通過，沒有跳過；部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52244201295 。之後再併入 dev（#1723，只有文件與腳本）的結果寫在 PR 內文"
     }
   ],
   "senior_pm_perspective": "雙方同意不租時，屋主不必再做假的退租與點交。這一張沒有畫面，所以併入後屋主還按不到，要等 #1562。已經收過押金或租金的案件也還走不了，要等 #1563。",
@@ -90,7 +90,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "commit 18a53c3、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 17851 項通過、0 失敗、1455 項略過（沒有連真實 PostgreSQL，由完整 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit 18a53c3 全部通過：28459 項通過、0 失敗、9 項略過；其中真實 PostgreSQL 102 個檔、2013 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52233177260。之後再併入 dev（#1712）的重跑結果寫在 PR 內文",
+      "delivered_evidence": "commit 18a53c3、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 17851 項通過、0 失敗、1455 項略過（沒有連真實 PostgreSQL，由完整 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit 8a24b3e 全部通過：28466 項通過、0 失敗、9 項略過；真實 PostgreSQL 102 個檔、2013 項通過，沒有跳過；部署略過：https://github.com/champagne5722/rent-poc/actions/runs/52244201295 。之後再併入 dev（#1723，只有文件與腳本）的結果寫在 PR 內文",
       "status": "pass"
     },
     {
