@@ -34,6 +34,3 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: 要先備起點的驗收
         run: scripts/e2e/run-e2e.sh acceptance
-        env:
-          # 「先失敗」的紀錄：下一個 commit 拿掉這行
-          PREPARED_BROKEN: '1'
