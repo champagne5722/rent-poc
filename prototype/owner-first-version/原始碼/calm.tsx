@@ -1,17 +1,14 @@
-// 兩頁樣本的共用版面：頁首一列、要處理的事與要留意固定在分頁上面、內容分頁、右邊一張經過。
-// 元件全部是官方的（official/ui），這裡只排版。和 DESIGN.md 不同的地方列在「兩頁樣本-說明.md」。
+// 兩頁樣本的共用版面（第二棒，排法甲）：一欄。頁首一列 → 待辦（第一件用全頁最大的字）→ 要知道 → 這一頁的主體 → 頁籤。
+// 元件全部是官方的（official/ui），這裡只排版。和 DESIGN.md 不同的地方列在「兩頁樣本-層次與配色-說明.md」。
+// 層次的規則：字級只有四種（20 待辦第一件、16 頁面標題、14 內文、12 欄名與日期）；主色只給主要按鈕與目前位置；
+// 列上的動作是有底線的文字連結，最常用的一個露出，三個以上其餘才收進「⋯」。
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowRightIcon, CircleCheckIcon, EllipsisIcon, TriangleAlertIcon } from 'lucide-react';
+import { ArrowRightIcon, CheckIcon, EllipsisIcon } from 'lucide-react';
 import Link from 'next/link';
 import { PageShell } from '@/components/reui/blocks/sidebar-07/page-shell';
 import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
-import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
-import { Badge } from '@/components/reui/official/ui/badge';
 import { Button } from '@/components/reui/official/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/reui/official/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/reui/official/ui/dropdown-menu';
-import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia } from '@/components/reui/official/ui/item';
-import { Separator } from '@/components/reui/official/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
 import { Grid } from './content';
 import { ActButton, LIST, Notice, SIDEBAR, startAct, useUi, type Act, type Status } from './ui';
@@ -58,39 +55,54 @@ export function RowMenu({ name, acts = [], more = [] }: { name: string; acts?: r
   );
 }
 
-/** 列上直接看得到的一顆。整頁最要緊的那一顆是黑的，其他是淡灰底：看得出是按鈕，又不用每一列都畫框。 */
-export function RowButton({ act, primary, plain = 'secondary' }: { act: Act; primary?: boolean; plain?: 'secondary' | 'outline' }) {
+/** 有底線的文字連結：列上的動作都用它。字色和內文相同，靠底線認得出能按，不用主色。高 24px。 */
+const LINK = 'h-6 rounded-sm px-0 font-normal text-foreground underline decoration-aux underline-offset-4 hover:decoration-foreground';
+export function LinkAct({ act }: { act: Act }) {
   const ui = useUi();
   const why = useId();
-  const variant = primary ? 'default' : plain;
   if (act.off)
     return (
       <>
         <span id={why} className="max-w-xs text-right text-balance wrap-anywhere text-muted-foreground">
           {act.off}
         </span>
-        <Button variant={plain} size="sm" disabled aria-label={act.name} aria-describedby={why}>
+        <Button variant="link" size="sm" className={LINK} disabled aria-label={act.name} aria-describedby={why} data-row-act="">
           {act.label}
         </Button>
       </>
     );
   if (act.href)
     return (
-      <Button asChild variant={variant} size="sm">
+      <Button asChild variant="link" size="sm" className={LINK} data-row-act="">
         <Link href={act.href} aria-label={act.name}>
           {act.label}
-          <ArrowRightIcon data-icon="inline-end" />
         </Link>
       </Button>
     );
   return (
-    <Button variant={variant} size="sm" aria-label={act.name} onClick={() => startAct(ui, act)}>
+    <Button variant="link" size="sm" className={LINK} aria-label={act.name} data-row-act="" onClick={() => startAct(ui, act)}>
       {act.label}
     </Button>
   );
 }
+/**
+ * 一列能做的事（原則 8）：最常用的一個露出來；一共只有一兩個就都露出來；三個以上，其餘收進「⋯」。
+ * 「⋯」那一格一律留著寬度，沒有選單的列，連結也和其他列對齊。
+ */
+export function RowActs({ name, main, rest = [], more = [], slot = true }: { name: string; main?: Act | null; rest?: readonly (Act | null | undefined | false)[]; more?: readonly Act[]; slot?: boolean }) {
+  const named = rest.filter((a): a is Act => !!a);
+  const all = [...(main ? [main] : []), ...named, ...more];
+  if (!all.length) return null;
+  const open = all.length <= 2;
+  return (
+    <div className="flex items-center justify-end gap-3">
+      {open ? all.map((a) => <LinkAct key={a.name ?? a.label} act={a} />) : <LinkAct act={all[0]} />}
+      {open ? slot && <span aria-hidden className="w-7 max-md:hidden" /> : <RowMenu name={name} acts={main ? named : named.slice(1)} more={main || named.length ? more : more.slice(1)} />}
+    </div>
+  );
+}
 
-/* ---------- 要處理的事 ---------- */
+/* ---------- 待辦 ---------- */
 export interface Line {
   id: string;
   title: string;
@@ -104,134 +116,198 @@ export interface Line {
   menu?: readonly (Act | null | undefined | false)[];
   more?: readonly Act[];
 }
+/** 沒有清單上的事可以按時，最上面那一塊寫的話與按鈕（例如「記下簽了買賣契約」）。 */
+export interface Lead {
+  title: string;
+  note?: string;
+  main?: Act | null;
+  second?: readonly Act[];
+}
+const LEAD = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl bg-muted p-4';
+const LeadText = ({ label, title, note }: { label?: string; title: string; note?: string }) => (
+  <div className="flex min-w-0 flex-1 basis-80 flex-col">
+    {label && <span className="text-xs text-muted-foreground">{label}</span>}
+    <span className="text-xl font-semibold wrap-anywhere tabular-nums">{title}</span>
+    {note && <span className="wrap-anywhere tabular-nums">{note}</span>}
+  </div>
+);
+/** 清單上沒有可以按的事時，待辦上面那一塊：一句話說現在該做什麼，加這一頁唯一的主要按鈕。 */
+export function LeadBlock({ lead }: { lead: Lead }) {
+  return (
+    <div data-hero="" data-part="現在" className={LEAD}>
+      <LeadText title={lead.title} note={lead.note} />
+      <div data-slot="page-actions" className="flex shrink-0 flex-wrap items-center gap-2">
+        {(lead.second ?? []).map((a) =>
+          a.off ? (
+            // 不能按的原因就是左邊那一句，不重複
+            <Button key={a.label} variant="outline" disabled>
+              {a.label}
+            </Button>
+          ) : (
+            <ActButton key={a.label} act={a} />
+          ),
+        )}
+        {lead.main && <ActButton act={{ ...lead.main, name: undefined }} primary />}
+      </div>
+    </div>
+  );
+}
 /**
- * 一件一列，固定在分頁上面。
- * first：超過這麼多件，先列前面幾件，按了才全部列出（主頁的待辦已經照要緊的順序排）。
- * fold：整張清單超過這麼多列時，辦好的先收起來；還沒辦的一律全部列出。
+ * 待辦：一件一列，永遠在頁籤上面，還沒辦的一律全部列出，不收起來。
+ * 還沒辦的第一件用全頁最大的字與唯一的主要按鈕（primary）；其餘是細列，動作是文字連結。
+ * label：第一件上面的小字（賣掉這棟寫「下一件」）。fold：整張清單超過這麼多列時，辦好的先收成一行（只收一層）。
  */
-export function Lines({ title, count, lines, empty, first = 99, fold = 99, primary }: { title: string; count?: string; lines: readonly Line[]; empty?: string; first?: number; fold?: number; primary?: boolean }) {
+export function Lines({ title, count, lines, empty, fold = 99, primary, label }: { title: string; count?: string; lines: readonly Line[]; empty?: string; fold?: number; primary?: boolean; label?: string }) {
   const [all, setAll] = useState(false);
   const done = lines.filter((x) => x.done).length;
   const folded = lines.length > fold && done > 0 && !all;
-  const cut = lines.length > first && !all;
-  const shown = folded ? lines.filter((x) => !x.done) : cut ? lines.slice(0, first) : lines;
+  const shown = folded ? lines.filter((x) => !x.done) : lines;
   const id = useId();
+  // 第一件還沒辦、而且有事可以按的，放大。辦好的與只是預告的（沒有按鈕）不放大
+  const hero = primary ? shown.find((x) => !x.done && (x.main || x.other)) : undefined;
+  const rest = shown.filter((x) => x !== hero);
   return (
     <section aria-labelledby={id} data-part={title} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <h2 id={id} className="text-base font-medium">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 id={id} className="font-medium">
           {title}
         </h2>
-        {count && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
+        {count && <span className="tabular-nums">{count}</span>}
       </div>
       {lines.length ? (
-        <ItemGroup className="gap-0! overflow-hidden rounded-2xl border">
-          {shown.map((x, i) => (
-            <Item key={x.id} role="listitem" size="xs" data-done={x.done === undefined ? undefined : x.done} className="min-h-11 flex-nowrap max-md:flex-wrap">
-              {x.done !== undefined && (
-                <ItemMedia className="size-4 text-muted-foreground [&_svg]:size-4">
-                  {/* 還沒辦的只畫一個點：畫成圓圈會像可以勾的框 */}
-                  {x.done ? <CircleCheckIcon aria-hidden /> : <span aria-hidden className="size-1.5 rounded-full bg-foreground" />}
-                  <span className="sr-only">{x.done ? '好了' : '還沒'}</span>
-                </ItemMedia>
-              )}
-              <ItemContent className="min-w-0 flex-row flex-wrap items-baseline gap-x-3! gap-y-0!">
-                <span className={x.done ? 'text-muted-foreground tabular-nums' : 'font-medium tabular-nums'}>{x.title}</span>
-                {x.note && <span className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</span>}
-              </ItemContent>
-              <ItemActions className="shrink-0 gap-1">
-                {x.other && <RowButton act={x.other} />}
-                {/* 兩個答案的那一列不放黑色按鈕：系統不替人選 */}
-                {x.main && <RowButton act={x.main} primary={primary && i === 0 && !x.done && !x.other} />}
-                <RowMenu name={x.title} acts={x.menu} more={x.more} />
-              </ItemActions>
-            </Item>
+        <div role="list" className="flex flex-col">
+          {hero && (
+            <div role="listitem" data-hero="" data-done={hero.done === undefined ? undefined : hero.done} className={LEAD}>
+              <LeadText label={label} title={hero.title} note={hero.note} />
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
+                {/* 兩個答案的那一列不放主要按鈕：系統不替人選 */}
+                {hero.other ? (
+                  <>
+                    <ActButton act={hero.other} />
+                    {hero.main && <ActButton act={hero.main} />}
+                  </>
+                ) : (
+                  <>
+                    <RowActs name={hero.title} rest={hero.menu} more={hero.more} slot={false} />
+                    {hero.main && <ActButton act={hero.main} primary />}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+          {rest.map((x) => (
+            <div key={x.id} role="listitem" data-done={x.done === undefined ? undefined : x.done} className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b py-2 last:border-b-0">
+              <div className="flex min-w-0 flex-1 basis-80 items-baseline gap-2">
+                {x.done !== undefined && (
+                  <span className="flex w-4 shrink-0 justify-center self-center text-muted-foreground [&_svg]:size-4">
+                    {/* 還沒辦的只畫一個點：畫成圓圈會像可以勾的框 */}
+                    {x.done ? <CheckIcon aria-hidden /> : <span aria-hidden className="size-1.5 rounded-full bg-foreground" />}
+                    <span className="sr-only">{x.done ? '好了' : '還沒'}</span>
+                  </span>
+                )}
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                  <span className={x.done ? 'text-muted-foreground tabular-nums' : 'font-medium tabular-nums'}>{x.title}</span>
+                  {x.note && <span className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</span>}
+                </div>
+              </div>
+              <RowActs name={x.title} main={x.main} rest={[x.other, ...(x.menu ?? [])]} more={x.more} slot={false} />
+            </div>
           ))}
-        </ItemGroup>
+        </div>
       ) : (
-        empty && <p className="rounded-2xl border px-3 py-2.5 text-sm text-muted-foreground">{empty}</p>
+        empty && <p>{empty}</p>
       )}
-      {(cut || folded) && (
-        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
-          {folded ? `看辦好的 ${done} 件` : `看全部 ${lines.length} 件`}
+      {folded && (
+        <Button variant="link" size="sm" className={`${LINK} self-start`} onClick={() => setAll(true)}>
+          看辦好的 {done} 件
         </Button>
       )}
     </section>
   );
 }
 
-/* ---------- 要留意 ---------- */
+/* ---------- 要知道 ---------- */
 export interface Heed {
   id: string;
   text: string;
   act?: Act;
 }
-/** 不用按、但不知道會吃虧的事：抵押、查封、謄本過期、押金。固定在最上面，用官方 Alert 的警示色調，一件一行。 */
-export function Heeds({ items }: { items: readonly Heed[] }) {
+/** 長期的事實（抵押、押金、謄本多久以前申請的）：一般文字，一件一行，不用顏色。現在擋住你的事不放這裡，放待辦。 */
+export function Knows({ items }: { items: readonly Heed[] }) {
   const id = useId();
   if (!items.length) return null;
   return (
-    <Alert role="note" data-tone="warning" data-part="要留意" aria-labelledby={id} className="px-3 py-2.5">
-      <TriangleAlertIcon aria-hidden />
-      <AlertTitle id={id} role="heading" aria-level={2}>
-        要留意
-      </AlertTitle>
-      <AlertDescription className="text-pretty [&_a]:no-underline">
-        <ul className="flex flex-col gap-1">
-          {items.map((x) => (
-            <li key={x.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="min-w-0 flex-1 basis-80 wrap-anywhere tabular-nums">{x.text}</span>
-              {x.act && <RowButton act={x.act} plain="outline" />}
-            </li>
-          ))}
-        </ul>
-      </AlertDescription>
-    </Alert>
+    <section aria-labelledby={id} data-part="要知道" className="flex flex-col gap-2">
+      <h2 id={id} className="font-medium">
+        要知道
+      </h2>
+      <ul className="flex flex-col gap-2">
+        {items.map((x) => (
+          <li key={x.id} className="wrap-anywhere tabular-nums">
+            {x.text}
+            {x.act && (
+              <span className="ml-2 inline-flex align-baseline">
+                <LinkAct act={x.act} />
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-/* ---------- 分頁裡的東西 ---------- */
-/** 分頁開頭：小標題、一行說明、右邊的小按鈕。三樣都沒有就不畫。 */
+/* ---------- 走到哪一步（賣掉這棟） ---------- */
+export interface Stage {
+  label: string;
+  note?: string;
+  state: 'done' | 'now' | 'next';
+}
+/** 一行字：辦過的打勾，現在這一步加粗並用主色（目前位置），還沒到的用輔助色。不能按。 */
+export function Stages({ items }: { items: readonly Stage[] }) {
+  return (
+    <ol aria-label="走到哪一步" data-part="走到哪一步" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {items.map((x, i) => (
+        <li key={x.label} aria-current={x.state === 'now' ? 'step' : undefined} data-state={x.state} className="flex items-center gap-2">
+          {i > 0 && <ArrowRightIcon aria-hidden className="size-3 text-aux" />}
+          <span className={x.state === 'now' ? 'font-medium text-primary-text tabular-nums' : x.state === 'done' ? 'flex items-center gap-1 text-muted-foreground tabular-nums' : 'text-aux tabular-nums'}>
+            {x.state === 'done' && <CheckIcon aria-hidden className="size-3.5" />}
+            <span className="sr-only">{x.state === 'done' ? '辦過了：' : x.state === 'now' ? '現在：' : '還沒到：'}</span>
+            {x.label}
+            {x.note && <span className="font-normal"> {x.note}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* ---------- 頁籤裡的東西 ---------- */
+/** 頁籤開頭：小標題、一行說明、右邊的動作。三樣都沒有就不畫。 */
 export function TabHead({ title, note, children }: { title?: string; note?: string; children?: ReactNode }) {
   if (!title && !note && !children) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-col">
-        {title && <h2 className="text-sm font-medium">{title}</h2>}
+        {title && <h2 className="font-medium">{title}</h2>}
         {note && <p className="wrap-anywhere text-muted-foreground tabular-nums">{note}</p>}
       </div>
-      {children && <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
+      {children && <div className="flex shrink-0 flex-wrap items-center gap-3">{children}</div>}
     </div>
   );
 }
-/** 分頁右上的小按鈕。 */
-export function SmallAct({ act }: { act: Act }) {
-  const ui = useUi();
-  if (act.href)
-    return (
-      <Button asChild variant="outline" size="sm">
-        <Link href={act.href} aria-label={act.name}>
-          {act.label}
-          <ArrowRightIcon data-icon="inline-end" />
-        </Link>
-      </Button>
-    );
-  return (
-    <Button variant="outline" size="sm" aria-label={act.name} disabled={!!act.off} onClick={() => startAct(ui, act)}>
-      {act.label}
-    </Button>
-  );
-}
-/** 有細框的表格。欄位的對齊與手機的排法沿用原本的 Grid。 */
+/** 頁籤右上的動作：文字連結。 */
+export const SmallAct = ({ act }: { act: Act }) => <LinkAct act={act} />;
+/** 表格：沒有外框，欄名用輔助色的小字，一列一條底線。欄位的對齊與手機的排法沿用原本的 Grid。 */
 export function Sheet({ name, ...props }: React.ComponentProps<typeof Grid> & { name?: string }) {
   return (
-    <div data-slot="sheet" data-name={name} className="flex flex-col gap-2 overflow-hidden rounded-2xl border [&_thead]:bg-muted/50 [&_th]:font-normal [&_th]:text-muted-foreground [&_th:first-child]:pl-3 [&_td]:md:h-11 [&_td:first-child]:pl-3 [&_td:last-child]:pr-2">
+    <div data-slot="sheet" data-name={name} className="flex flex-col gap-2 [&_th]:h-8 [&_th]:text-xs [&_th]:font-normal [&_th]:text-aux [&_th:first-child]:pl-0 [&_td]:md:h-10 [&_td:first-child]:md:pl-0 [&_td:last-child]:md:pr-0 [&_th:last-child]:pr-0">
       <Grid {...props} />
     </div>
   );
 }
 
-/* ---------- 右邊的經過 ---------- */
+/* ---------- 經過 ---------- */
 export interface Moment {
   id: string;
   date: string;
@@ -247,64 +323,38 @@ export function moment(id: string, date: string, text: string, more: Partial<Mom
   const at = body.search(/[，。]/);
   return { id, date, title: at > 0 ? body.slice(0, at) : body, note: at > 0 ? body.slice(at + 1).replace(/。$/, '') : undefined, tag: fix ? '更正' : undefined, ...more };
 }
-function Dots({ items }: { items: readonly Moment[] }) {
-  return (
-    <ol className="flex flex-col">
-      {items.map((x, i) => (
-        <li key={x.id} className="flex gap-3">
-          <div aria-hidden className="flex flex-col items-center pt-1.5">
-            <span className="size-2 shrink-0 rounded-full border border-muted-foreground bg-background" />
-            {i < items.length - 1 && <span className="w-px flex-1 bg-border" />}
-          </div>
-          <div className={`flex min-w-0 flex-1 flex-col gap-0.5 ${i < items.length - 1 ? 'pb-4' : ''}`}>
-            {x.href ? (
-              <Link href={x.href} className="w-fit wrap-anywhere tabular-nums underline-offset-4 hover:underline">
-                {x.title}
-              </Link>
-            ) : (
-              <span className="wrap-anywhere tabular-nums">{x.title}</span>
-            )}
-            {x.note && <p className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</p>}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <time className="text-xs text-muted-foreground tabular-nums">{x.date}</time>
-              {x.tag && <Badge variant="secondary">{x.tag}</Badge>}
-            </div>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-/** 一張卡：接下來的（有才畫）和經過的。經過的先列 first 筆。 */
-export function Timeline({ title = '經過', soon, past, empty, first = 6 }: { title?: string; soon?: readonly Moment[]; past: readonly Moment[]; empty: string; first?: number }) {
+/** 經過：一筆一列，日期在最前面。先列 first 筆。 */
+export function Timeline({ past, empty, first = 8 }: { past: readonly Moment[]; empty: string; first?: number }) {
   const [all, setAll] = useState(false);
   const cut = past.length > first && !all;
+  if (!past.length) return <p className="text-muted-foreground">{empty}</p>;
   return (
-    <Card size="sm" data-slot="timeline" className="gap-3 shadow-none ring-border">
-      {/* 沒有快到期的事就不佔位置（改版面以前也是有才出現） */}
-      {soon && soon.length > 0 && (
-        <>
-          <CardHeader>
-            <CardTitle className="text-sm">接下來 90 天</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Dots items={soon} />
-          </CardContent>
-          <Separator />
-        </>
+    <div data-slot="timeline" className="flex flex-col gap-2">
+      <ol className="flex flex-col">
+        {(cut ? past.slice(0, first) : past).map((x) => (
+          <li key={x.id} className="flex min-h-10 flex-wrap items-baseline gap-x-4 border-b py-2 last:border-b-0">
+            <time className="w-24 shrink-0 text-xs text-aux tabular-nums">{x.date}</time>
+            <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-baseline gap-x-3">
+              <span className="wrap-anywhere tabular-nums">{x.title}</span>
+              {x.note && <span className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</span>}
+            </div>
+            {x.tag &&
+              (x.href ? (
+                <Button asChild variant="link" size="sm" className={LINK}>
+                  <Link href={x.href}>{x.tag}</Link>
+                </Button>
+              ) : (
+                <span className="text-muted-foreground">{x.tag}</span>
+              ))}
+          </li>
+        ))}
+      </ol>
+      {cut && (
+        <Button variant="link" size="sm" className={`${LINK} self-start`} onClick={() => setAll(true)}>
+          看全部 {past.length} 筆
+        </Button>
       )}
-      <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col">
-        {past.length ? <Dots items={cut ? past.slice(0, first) : past} /> : <p className="text-muted-foreground">{empty}</p>}
-        {cut && (
-          <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
-            看全部 {past.length} 筆
-          </Button>
-        )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }
 
@@ -316,57 +366,38 @@ export interface CalmTab {
   content: ReactNode;
 }
 interface CalmProps {
-  icon: ReactNode;
   title: string;
-  /** 標題旁的編號。 */
-  code?: string;
+  /** 只放現在的狀況（等過戶、有查封、以前持有的）。長期的事實寫在「要知道」。 */
   tags?: readonly Status[];
   context?: string;
-  /** 這一頁唯一的關鍵數字。 */
-  figure?: { label: string; value: string; note?: string };
   more?: readonly Act[];
   second?: readonly Act[];
-  main?: Act | null;
   parent?: { label: string; href: string };
-  /** 分頁上面，不會被分頁收起來的：要處理的事、要留意。 */
+  /** 頁籤上面，不會被頁籤收起來的：走到哪一步、待辦、要知道、這一頁的主體。 */
   top?: ReactNode;
   tabs: readonly CalmTab[];
-  aside?: ReactNode;
 }
-export function CalmPage({ icon, title, code, tags = [], context, figure, more = [], second = [], main, parent = LIST, top, tabs, aside }: CalmProps) {
+export function CalmPage({ title, tags = [], context, more = [], second = [], parent = LIST, top, tabs }: CalmProps) {
   const [tab, setTab] = useState(tabs[0]?.key);
   const now = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key;
   return (
     <PageShell sidebar={SIDEBAR} parent={parent} title={title} template="detail">
-      <div data-calm="" className="@container/main flex w-full max-w-7xl flex-1 flex-col gap-4">
-        <div data-slot="page-heading" className="flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-1 basis-80 items-center gap-3">
-            <div aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-2xl border bg-muted text-muted-foreground [&_svg]:size-5">
-              {icon}
+      <div data-calm="" className="@container/main flex w-full max-w-4xl flex-1 flex-col gap-6 text-sm">
+        <div data-slot="page-heading" className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-80 flex-col">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className="min-w-0 text-base font-semibold wrap-anywhere">{title}</h1>
+              {tags.map((t) => (
+                <StatusTag key={t.label} status={t} />
+              ))}
             </div>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="min-w-0 text-lg font-semibold tracking-tight wrap-anywhere">{title}</h1>
-                {code && <span className="text-sm text-muted-foreground tabular-nums">{code}</span>}
-                {tags.map((t) => (
-                  <StatusTag key={t.label} status={t} />
-                ))}
-              </div>
-              {context && <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">{context}</p>}
-            </div>
+            {context && <p className="wrap-anywhere text-muted-foreground tabular-nums">{context}</p>}
           </div>
-          {figure && (
-            <div data-slot="key-figure" className="flex flex-col items-end">
-              <span className="text-sm text-muted-foreground">{figure.label}</span>
-              <span className="text-2xl font-semibold tracking-tight tabular-nums">{figure.value}</span>
-              {figure.note && <span className="text-xs text-muted-foreground tabular-nums">{figure.note}</span>}
-            </div>
-          )}
-          {(more.length > 0 || second.length > 0 || main) && (
+          {(more.length > 0 || second.length > 0) && (
             <div data-slot="page-actions" className="flex flex-wrap items-center gap-2">
               {second.map((a) =>
                 a.off ? (
-                  // 不能按的原因寫在「要留意」，這裡不重複一次
+                  // 不能按的原因寫在待辦最上面那一塊，這裡不重複一次
                   <Button key={a.label} variant="outline" disabled title={a.off}>
                     {a.label}
                   </Button>
@@ -374,40 +405,33 @@ export function CalmPage({ icon, title, code, tags = [], context, figure, more =
                   <ActButton key={a.label} act={a} />
                 ),
               )}
-              {main && <ActButton act={{ ...main, name: undefined }} primary />}
               {/* 不常用的、要更正的，收在最右邊 */}
               <RowMenu name="這一頁" more={more} />
             </div>
           )}
         </div>
-        <Separator />
-        <div className="empty:hidden *:last:mb-0">
+        {/* 剛做完的那一行結果。沒有的時候這一格不佔間距 */}
+        <div className="*:last:mb-0 has-[>[role=status]:empty]:-mb-6">
           <Notice />
         </div>
-        <div className="grid gap-6 xl:grid-cols-10">
-          <div className="flex min-w-0 flex-col gap-5 text-sm xl:col-span-7">
-            {top}
-            <Tabs value={now} onValueChange={setTab} className="gap-3">
-              <div className="flex flex-col">
-                <TabsList variant="line" aria-label="內容" className="max-w-full flex-wrap justify-start">
-                  {tabs.map((t) => (
-                    <TabsTrigger key={t.key} value={t.key} className="flex-none px-2.5">
-                      {t.label}
-                      {t.count !== undefined && <span className="text-muted-foreground tabular-nums">{t.count}</span>}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-                <Separator className="mt-1" />
-              </div>
+        {top}
+        <Tabs value={now} onValueChange={setTab} className="gap-4">
+          <div className="border-b pb-1">
+            <TabsList variant="line" aria-label="其他資料" className="max-w-full flex-wrap justify-start gap-x-4">
               {tabs.map((t) => (
-                <TabsContent key={t.key} value={t.key} className="flex flex-col gap-3">
-                  {t.content}
-                </TabsContent>
+                <TabsTrigger key={t.key} value={t.key} className="flex-none px-0">
+                  {t.label}
+                  {t.count !== undefined && <span className="text-muted-foreground tabular-nums">{t.count}</span>}
+                </TabsTrigger>
               ))}
-            </Tabs>
+            </TabsList>
           </div>
-          {aside && <aside className="min-w-0 text-sm xl:col-span-3">{aside}</aside>}
-        </div>
+          {tabs.map((t) => (
+            <TabsContent key={t.key} value={t.key} className="flex flex-col gap-4">
+              {t.content}
+            </TabsContent>
+          ))}
+        </Tabs>
       </div>
     </PageShell>
   );

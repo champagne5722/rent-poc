@@ -267,9 +267,14 @@ export const Leave = ({ href, label = '先離開' }: { href: string; label?: str
   </Button>
 );
 
+/* ---------- 配色 ---------- */
+/** 同一個檔裡切換的四套：現行的黑白，加三套亮色。值在 style.css，這裡只有名稱。 */
+export const SCHEMES = { bw: '黑白（現行）', indigo: '靛藍', teal: '青藍', plum: '葡萄紫' } as const;
+export type Scheme = keyof typeof SCHEMES;
+
 /* ---------- 最下面的橫條 ---------- */
 /** 產品畫面以外的一條：假資料標示、今天是哪天、跳到起點、快轉、倒回、重來。 */
-export function PrototypeBar({ at, onStart }: { at: StartKey; onStart: (key: StartKey) => void }) {
+export function PrototypeBar({ at, onStart, scheme, onScheme }: { at: StartKey; onStart: (key: StartKey) => void; scheme: Scheme; onScheme: (key: Scheme) => void }) {
   const { store, s, set, move, open } = useUi();
   const picked = useRef<Skip | null>(null);
   /** 中間有收租日：先說清楚這是示範，再問要不要代記。 */
@@ -301,6 +306,14 @@ export function PrototypeBar({ at, onStart }: { at: StartKey; onStart: (key: Sta
         {(Object.keys(START_LABEL) as StartKey[]).map((key) => (
           <Button key={key} size="xs" variant={key === at ? 'outline' : 'ghost'} aria-pressed={key === at} onClick={() => onStart(key)}>
             {START_LABEL[key]}
+          </Button>
+        ))}
+      </div>
+      <div role="group" aria-label="配色" className="flex flex-wrap items-center gap-1">
+        <span aria-hidden>配色</span>
+        {(Object.keys(SCHEMES) as Scheme[]).map((key) => (
+          <Button key={key} size="xs" variant={key === scheme ? 'outline' : 'ghost'} aria-pressed={key === scheme} onClick={() => onScheme(key)}>
+            {SCHEMES[key]}
           </Button>
         ))}
       </div>

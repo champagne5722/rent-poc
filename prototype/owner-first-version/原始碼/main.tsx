@@ -14,13 +14,17 @@ import { SalePage } from './sale';
 import { TenantPage } from './tenant';
 import { TitlePage } from './title';
 import { R, asksOf, caseOf, initial, waitOf, run, switchTo, type Case, type StartKey, type Store } from './store';
-import { LIST, PATH, PrototypeBar, UiContext, casePath, mandatePath, termsPath, viewPath, type Ui } from './ui';
+import { LIST, PATH, PrototypeBar, SCHEMES, UiContext, casePath, mandatePath, termsPath, viewPath, type Scheme, type Ui } from './ui';
 
 /* R.useOf 是規則函式，不是 React Hook */
 /* eslint-disable react-hooks/rules-of-hooks */
 /** 一打開從哪個起點開始。樣本檔寫在 #root 的 data-start；走查腳本用 window.__START__ 改回從頭。 */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const FIRST: StartKey = (window as any).__START__ ?? (document.getElementById('root')!.dataset.start as StartKey | undefined) ?? 'begin';
+/** 一打開用哪一套配色。樣本檔寫在 #root 的 data-scheme；截圖與檢查用 window.__SCHEME__ 指定。 */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const asked = ((window as any).__SCHEME__ ?? document.getElementById('root')!.dataset.scheme) as Scheme | undefined;
+const FIRST_SCHEME: Scheme = asked && asked in SCHEMES ? asked : 'bw';
 const read = () => window.location.hash.slice(1) || (FIRST === 'begin' ? PATH.list : PATH.house);
 
 /** 網址指到現在開不了的畫面時（例如按瀏覽器的上一頁），改開走得到的那一頁。 */
@@ -62,6 +66,11 @@ function App() {
   const [hash, setHash] = useState(read);
   const [at, setAt] = useState<StartKey>(FIRST);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [scheme, setScheme] = useState<Scheme>(FIRST_SCHEME);
+  // 配色寫在最外層：選單與對話框掛在 body，也要跟著換
+  useEffect(() => {
+    document.documentElement.dataset.scheme = scheme;
+  }, [scheme]);
   // 換頁時，上一頁的結果只留到剛到的那一頁
   const fresh = useRef(false);
   useEffect(() => {
@@ -115,6 +124,8 @@ function App() {
       <Above value={top ? null : LIST}>{page}</Above>
       {ask && <AskDialog ask={ask} onClose={() => setAsk(null)} />}
       <PrototypeBar
+        scheme={scheme}
+        onScheme={setScheme}
         at={at}
         onStart={(key) => {
           setAt(key);

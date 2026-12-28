@@ -1,14 +1,14 @@
-// 不動產的主頁，兩頁樣本的排法：頁首一列講現在怎樣與「剩多少」，要處理的事與要留意固定在分頁上面，
-// 其他內容一次看一種（單位、正在辦的事、現金帳、文件、登記），右邊一張卡是接下來 90 天與經過。
-import { HouseIcon } from 'lucide-react';
-import { CalmPage, Heeds, Lines, RowMenu, Sheet, SmallAct, TabHead, Timeline, moment, type CalmTab, type Heed, type Moment } from './calm';
+// 不動產的主頁，兩頁樣本第二棒的排法（甲）：一欄。頁首一列 → 待辦（第一件最大）→ 要知道（長期的事實，一般文字）→ 單位（永遠看得到）
+// → 頁籤（現金帳、正在辦的事、文件、登記、經過）。規則函式沒有改，只換位置、字的大小與說法。
+import { CalmPage, Knows, Lines, RowActs, Sheet, SmallAct, TabHead, Timeline, moment, type CalmTab, type Heed, type Line, type Moment } from './calm';
 import { None, Pairs, RowLink, Strong, Tag, caseStatus, docAbout, docAct, isDoing, isOver, putDoc } from './content';
 import { Moved, saleLeft, saleLeftText } from './sale';
-import { COPY_MONTHS, HOLD, NO_END, R, beforeSale, book, caseName, cj, daysTo, goingOf, holderText, label, mineOf, mortgageOf, oldCopy, saleOf, seizureOf, shareText, termText, titleNo, type Case, type State } from './store';
+import { COPY_MONTHS, HOLD, NO_END, R, agentHolds, beforeSale, book, caseName, cj, daysTo, goingOf, holderText, label, mandateStep, mineOf, mortgageOf, oldCopy, saleOf, seizureOf, shareText, termText, titleNo, type Case, type State } from './store';
 import { PATH, VIEWS, casePath, useUi, viewPath, yuan, type Act, type Status, type Ui } from './ui';
 import { leaseNow } from './lease-acts';
+import { mandateActs } from './mandate-acts';
 import { selling } from './title-acts';
-import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine, type Info } from './unit-acts';
+import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine, type Info, type Todo } from './unit-acts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const about = (s: State) => cj(`${s.asset.address}${s.units.length > 1 ? `，${s.units.length} 個單位` : ''}`);
@@ -22,62 +22,62 @@ const facts = (s: State, old = false) =>
   ] as const;
 const unpaidMortgage = (s: State) => !!mortgageOf(s) && !(s.mortgageCleared && s.mortgageCleared <= s.today);
 
-/** 頁首的關鍵數字：剩多少（#1587），持有至今的收入減支出。押金與買賣的錢不算在內。 */
-function leftOf(s: State) {
-  const l = book(s);
-  // 三個數字和「現金帳」分頁、現金帳那一頁寫的是同一組，不用心算
-  return l.none ? { label: '剩多少', value: '還沒有收支' } : { label: '剩多少', value: yuan(l.left), note: `持有至今：收入 ${R.money(l.income)}，支出 ${R.money(l.expense)}${l.agent ? `，付給業者 ${R.money(l.agent)}` : ''}` };
-}
-/** 標題旁的標籤：這間房子現在怎樣。 */
+/** 幾天前，寫成人話：兩個月內寫天，一年內寫月，再久寫年。確切的日期寫在旁邊。 */
+const ago = (days: number) => (days < 60 ? `${days} 天前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年多前`);
+/** 標題旁的標籤：只放現在的狀況。有抵押、謄本多久以前申請的是長期的事實，寫在「要知道」，這裡不重複。 */
 function tagsOf(s: State): Status[] {
   return [
     ...(selling(s) ? [{ label: '等過戶', tone: 'warning' } as const] : []),
     ...(seizureOf(s) ? [{ label: '有查封', tone: 'error' } as const] : []),
-    ...(unpaidMortgage(s) ? [{ label: '有房貸抵押', tone: 'neutral' } as const] : []),
     ...(s.recheck?.stage === 'review' ? [{ label: '新謄本核對中', tone: 'progress' } as const] : []),
-    ...(oldCopy(s) ? [{ label: `謄本超過 ${COPY_MONTHS} 個月`, tone: 'warning' } as const] : []),
   ];
 }
-/** 謄本太舊：寫幾天前申請的、超過幾個月，按鈕帶去換新的。兩頁用同一句。 */
-export const copyHeed = (s: State): Heed[] => (oldCopy(s) ? [{ id: 'copy', text: `謄本是 ${-daysTo(s, s.title.printedOn)} 天前申請的（${s.title.printedOn}），超過 ${COPY_MONTHS} 個月，內容可能已經不同。`, act: { label: '去換新謄本', name: '去換新謄本', href: PATH.title } }] : []);
-const USE: Record<Info['kind'] | 'staying', Status> = {
+/** 謄本太舊：寫多久以前申請的、超過幾個月，連結帶去換新的。兩頁用同一句。 */
+export const copyHeed = (s: State): Heed[] => (oldCopy(s) ? [{ id: 'copy', text: `謄本是 ${ago(-daysTo(s, s.title.printedOn))}申請的（${s.title.printedOn}），超過 ${COPY_MONTHS} 個月，內容可能已經不同。`, act: { label: '去換新謄本', name: '去換新謄本', href: PATH.title } }] : []);
+/** 每一列都寫的事不用標籤，那一句已經說了。只有不正常的才用有顏色的標籤，而且一定有字。 */
+const ODD: Partial<Record<Info['kind'] | 'staying', Status>> = {
   none: { label: '還沒登記', tone: 'warning' },
-  self: { label: '自己住', tone: 'neutral' },
-  lend: { label: '借人', tone: 'neutral' },
   lendLate: { label: '借人過期沒還', tone: 'error' },
-  empty: { label: '沒有人用', tone: 'neutral' },
-  leased: { label: '出租', tone: 'success' },
   staying: { label: '租期滿了還住著', tone: 'warning' },
   overdue: { label: '租期過了還沒搬', tone: 'error' },
 };
 
-/* ---------- 分頁 ---------- */
+/* ---------- 單位：這一頁的主體，在頁籤上面，切到哪個頁籤都看得到 ---------- */
 function Units({ ui }: { ui: Ui }) {
   const { s } = ui;
+  const all = infos(s);
   return (
-    <Sheet
-      head={['單位', '現在怎樣', '誰在管', '能做的事']}
-      rows={infos(s).map((i) => {
-        const { main, side, more } = unitDo(ui, i);
-        const going = goingOf(s, i.id);
-        const together = i.lease && i.lease.units.length > 1 ? `，和${label(s, i.lease.units.filter((u: string) => u !== i.id))}同一份租約` : '';
-        return {
-          id: i.id,
-          cells: [
-            <Strong key="n">{i.name}</Strong>,
-            // 標籤和那一句寫在同一格：標籤掃得快，句子說是誰、到哪天
-            <div key="t" className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Tag status={USE[i.staying ? 'staying' : i.kind]} />
-              <span>{cj([i.line + together, going && leaseNow(ui, going).headline, i.kind === 'empty' && !going && selling(s) && '等過戶，留給買方'].filter(Boolean).join('。'))}</span>
-            </div>,
-            i.agent ? i.agent.who : '你自己',
-            <RowMenu key="a" name={i.name} acts={[main && { ...main, name: main.name ?? main.label }, side]} more={more} />,
-          ],
-        };
-      })}
-    />
+    <section aria-label={VIEWS.units} data-part={VIEWS.units} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="font-medium">{VIEWS.units}</h2>
+        <span className="tabular-nums">{cj(whoLine(s))}</span>
+      </div>
+      <Sheet
+        head={['單位', '現在怎樣', '能做的事']}
+        rows={all.map((i) => {
+          const { main, side, more } = unitDo(ui, i);
+          const going = goingOf(s, i.id);
+          const together = i.lease && i.lease.units.length > 1 ? `，和${label(s, i.lease.units.filter((u: string) => u !== i.id))}同一份租約` : '';
+          const odd = ODD[i.staying ? 'staying' : i.kind];
+          return {
+            id: i.id,
+            cells: [
+              <Strong key="n">{i.name}</Strong>,
+              // 誰在管只在不是自己管的時候寫：四列裡三列都是「你自己」，不用一欄
+              <div key="t" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {odd && <Tag status={odd} />}
+                <span>{cj([i.line + together + (i.agent ? `，${i.agent.who}在管` : ''), going && leaseNow(ui, going).headline, i.kind === 'empty' && !going && selling(s) && '等過戶，留給買方'].filter(Boolean).join('。'))}</span>
+              </div>,
+              <RowActs key="a" name={i.name} main={main && { ...main, name: main.name ?? main.label }} rest={[side]} more={more} />,
+            ],
+          };
+        })}
+      />
+    </section>
   );
 }
+
+/* ---------- 頁籤 ---------- */
 function Matters({ ui }: { ui: Ui }) {
   const { s } = ui;
   const left = s.transfer ? saleLeft(ui).all : 0;
@@ -116,11 +116,25 @@ function Money({ ui }: { ui: Ui }) {
   const held = R.depositTotals(s).held;
   return (
     <>
-      <TabHead note={l.none ? undefined : `帳記到 ${l.upTo}。不是稅額`}>
+      <TabHead>
         {!s.transfer && <SmallAct act={{ label: '記一筆', href: PATH.entry }} />}
         <SmallAct act={{ label: '看每一筆', name: `看每一筆：${VIEWS.money}`, href: viewPath('money') }} />
       </TabHead>
-      {l.none ? <None>還沒有收支。</None> : <Pairs items={[['持有的收入', yuan(l.income)], ['持有的支出', yuan(l.expense)], ['付給業者', yuan(l.agent)], ['剩多少', yuan(l.left)]]} />}
+      {l.none ? (
+        <div data-slot="key-figure" className="flex flex-col">
+          <span className="text-xs text-aux">收入扣掉支出</span>
+          <span>還沒有收支</span>
+        </div>
+      ) : (
+        <>
+          {/* 名稱就是算法，不用另外解釋「剩」的是什麼 */}
+          <div data-slot="key-figure" className="flex flex-col">
+            <span className="text-xs text-aux">收入扣掉支出</span>
+            <span className="text-base font-semibold tabular-nums">{yuan(l.left)}</span>
+          </div>
+          <p className="tabular-nums">{`收入 ${R.money(l.income)} − 支出 ${R.money(l.expense)}${l.agent ? ` − 付給業者 ${R.money(l.agent)}` : ''}。持有至今，帳記到 ${l.upTo}。不是稅額。`}</p>
+        </>
+      )}
       {held > 0 && <p className="tabular-nums">另外保管押金 {yuan(held)}，以後要還給承租人，不算在裡面。</p>}
     </>
   );
@@ -136,7 +150,7 @@ function Docs({ ui }: { ui: Ui }) {
         <SmallAct act={{ label: `看全部 ${docs.length} 份`, href: viewPath('docs') }} />
       </TabHead>
       {docs.length ? (
-        <Sheet head={['文件', '和什麼有關', '日期', '能做的事']} rows={docs.slice(0, DOCS_FIRST).map((d: any) => ({ id: d.id, cells: [<Strong key="n">{d.name}</Strong>, docAbout(s, d).text, d.date ?? '', <RowMenu key="a" name={d.name} acts={[docAct(ui, d)]} />] }))} />
+        <Sheet head={['文件', '和什麼有關', '日期', '能做的事']} rows={docs.slice(0, DOCS_FIRST).map((d: any) => ({ id: d.id, cells: [<Strong key="n">{d.name}</Strong>, docAbout(s, d).text, d.date ?? '', <RowActs key="a" name={d.name} main={docAct(ui, d)} slot={false} />] }))} />
       ) : (
         <None>還沒有文件。</None>
       )}
@@ -165,21 +179,39 @@ function Title({ ui, s, old }: { ui: Ui; s: State; old?: boolean }) {
   );
 }
 
-/** 右邊那張卡的經過：每一件租約、委託、買賣自己記的，合在一起，新的在上面。 */
+/** 每個月都有的例行帳：業者記代管費、交來租金、你付代管費。 */
+const ROUTINE = /記了\s*\d{4}-\d{2}\s*的代管費|交來\s*-?[\d,]+\s*元$|^你付給.+代管費/;
+/**
+ * 經過：每一件租約、委託、買賣自己記的，合在一起，新的在上面。
+ * 同一件委託的例行帳有 3 筆以上時合成一筆，寫從哪個月到哪個月、共幾筆；每一筆在委託那一頁看。真正的變化（簽約、入住、收押金）一筆一筆列。
+ */
 function pastOf(s: State): Moment[] {
-  return s.cases
-    .flatMap((c: Case) => (c.log ?? []).map((x: { on: string; text: string }, i: number) => ({ c, x, i })))
-    .sort((a: any, b: any) => (a.x.on === b.x.on ? b.i - a.i : a.x.on < b.x.on ? 1 : -1))
+  const all = s.cases.flatMap((c: Case) => (c.log ?? []).map((x: { on: string; text: string }, i: number) => ({ c, x, i })));
+  const routine = new Map<string, typeof all>();
+  for (const e of all) if (ROUTINE.test(e.x.text)) routine.set(e.c.id, [...(routine.get(e.c.id) ?? []), e]);
+  const merged = new Set([...routine.values()].filter((g) => g.length >= 3).flat());
+  const one = all
+    .filter((e: any) => !merged.has(e))
     .map(({ c, x, i }: any) => {
       const m = moment(`${c.id}-${i}`, x.on, x.text, { href: casePath(c) });
-      return { ...m, tag: cj(caseName(s, c) + (m.tag ? `，${m.tag}` : '')) };
+      return { m: { ...m, tag: cj(caseName(s, c) + (m.tag ? `，${m.tag}` : '')) }, i };
     });
+  const many = [...routine.values()]
+    .filter((g) => g.length >= 3)
+    .map((g: any) => {
+      const days = g.map((e: any) => e.x.on).sort();
+      const c = g[0].c;
+      return { m: { id: `${c.id}-routine`, date: days.at(-1), title: `${c.who}每月記代管費、交來租金`, note: `${days[0].slice(0, 7)} 到 ${days.at(-1).slice(0, 7)}，${g.length} 筆`, tag: cj(caseName(s, c)), href: casePath(c) } as Moment, i: 0 };
+    });
+  return [...many, ...one].sort((a, b) => (a.m.date === b.m.date ? b.i - a.i : a.m.date < b.m.date ? 1 : -1)).map((x) => x.m);
 }
+/** 現金帳排第一：單位已經在上面，打開頁面第一個看到的數字就是收入扣掉支出（#1587）。 */
 const sharedTabs = (ui: Ui): CalmTab[] => [
-  { key: 'matters', label: VIEWS.matters, content: <Matters ui={ui} /> },
   { key: 'money', label: VIEWS.money, content: <Money ui={ui} /> },
+  { key: 'matters', label: VIEWS.matters, content: <Matters ui={ui} /> },
   { key: 'docs', label: VIEWS.docs, count: ui.s.docs.length, content: <Docs ui={ui} /> },
 ];
+const pastTab = (s: State): CalmTab => ({ key: 'past', label: '經過', content: <Timeline past={pastOf(s)} empty="還沒有紀錄。" /> });
 
 /** 賣掉之後：變成以前持有的，只能看。四項現況停在過戶前一刻。 */
 function Sold() {
@@ -189,14 +221,11 @@ function Sold() {
   const go: Act = { label: left ? '繼續辦交接' : '看賣掉的經過', href: PATH.sale };
   return (
     <CalmPage
-      icon={<HouseIcon />}
       title={s.asset.name}
-      code={titleNo(s.asset)}
       tags={[{ label: '以前持有的', tone: 'neutral' }]}
       context={cj(`${about(s)}。${s.transfer.date} 過戶給買方了${left ? '' : '，交接都辦完了'}`)}
-      figure={leftOf(s)}
       second={left ? [] : [go]}
-      top={left ? <Lines title="要處理的事" primary lines={[{ id: 'sale', title: `還有 ${left} 件要交接`, note: saleLeftText(ui).replace(/^還有 \d+ 件要交接：/, '').replace(/。$/, ''), main: go }]} /> : null}
+      top={left ? <Lines title="待辦" primary lines={[{ id: 'sale', title: `還有 ${left} 件要交接`, note: saleLeftText(ui).replace(/^還有 \d+ 件要交接：/, '').replace(/。$/, ''), main: go }]} /> : null}
       tabs={[
         {
           key: 'before',
@@ -209,8 +238,8 @@ function Sold() {
           ),
         },
         ...sharedTabs(ui),
+        pastTab(s),
       ]}
-      aside={<Timeline past={pastOf(s)} empty="還沒有紀錄。" />}
     />
   );
 }
@@ -223,27 +252,38 @@ export function AssetPage() {
   const all = infos(s);
   const none = all.filter((i) => i.kind === 'none').length;
   const second: Act[] = [...(none > 1 ? [{ label: '登記誰在用', href: PATH.who }] : []), entrust(ui), { label: saleOf(s) ? '看賣掉的經過' : `賣掉這${s.units.length > 1 ? '棟' : '間'}`, href: PATH.sale }];
-  // 查封已經列在要處理的事。抵押不用現在處理，但出租、賣掉都會受影響，所以和謄本太舊一起寫在最上面
+  // 查封已經列在待辦。抵押不用現在處理，但出租、賣掉都會受影響：一般文字寫在「要知道」，不用顏色
   const m = unpaidMortgage(s) ? mortgageOf(s) : undefined;
   const heeds: Heed[] = [...(m ? [{ id: 'mortgage', text: cj(`有房貸抵押（${m.who}，${m.on} 登記）。可以出租；之後被拍賣時，抵押以後簽的租約可能被解除。賣掉時，過戶不會讓抵押消失。`), act: { label: '看登記', name: '看登記：抵押', href: PATH.title } }] : []), ...copyHeed(s)];
-  const soon: Moment[] = upcomingOf(s).map((x) => ({ id: x.date + x.text, date: x.date, title: x.text, note: `還有 ${x.days} 天`, href: x.href ?? undefined }));
+  // 接下來 90 天會到期的：一樣是要知道的事，有才寫
+  // 已經列在待辦的（例如租約快到期）不再寫一次
+  const listed = (href: string | null) => !!href && todos.some((t) => [href.split('/').at(-1), `${href.split('/').at(-1)}-soon`].includes(t.key));
+  const soon: Heed[] = upcomingOf(s).filter((x) => !listed(x.href)).map((x) => ({ id: x.date + x.text, text: cj(`${x.date} ${x.text}，還有 ${x.days} 天。`), act: x.href ? { label: '去看', name: `去看：${x.text}`, href: x.href } : undefined }));
+  /** 待辦的一列。業者手上有錢要交給你（或你要補代管費）時：按鈕直接寫動作與金額，在這一頁就能記；說明只留這個金額怎麼來的。 */
+  const lineOf = (t: Todo): Line => {
+    const c = s.cases.find((x: Case) => x.type === 'mandate' && x.id === t.key && mandateStep(s, x) === 'running');
+    const h = c && agentHolds(s, c);
+    const see: Act | undefined = c && { label: '看代管', name: `看代管：${caseName(s, c)}`, href: casePath(c) };
+    if (c && h && h.net > 0) return { id: t.key, title: t.title, note: cj(`代收 ${h.periods} 的租金 ${R.money(h.rent)} 元${h.fee ? `，已經減掉代管費 ${R.money(h.fee)} 元` : ''}。`), main: { ...mandateActs(ui, c).deliver, label: `記下收到 ${yuan(h.net)}`, name: cj(`記下收到 ${yuan(h.net)}：${caseName(s, c)}`) }, menu: [see] };
+    if (c && h && h.net < 0) return { id: t.key, title: t.title, note: cj(`${c.who}記了代管費 ${R.money(h.fee)} 元，代收的租金不夠扣。付了才算進你的支出。`), main: { ...mandateActs(ui, c).pay, label: `記下付了 ${yuan(-h.net)}`, name: cj(`記下付了 ${yuan(-h.net)}：${caseName(s, c)}`) }, menu: [see] };
+    // 要到另一頁才能辦的：寫出那一頁等著你按的動作，不寫「去處理」
+    const main = t.what && t.main.label === '去處理' ? { ...t.main, label: `去辦：${t.what}`, name: `去辦：${t.what}：${t.title}` } : t.main;
+    return { id: t.key, title: t.title, note: t.detail, main, menu: [t.side], more: t.more };
+  };
   return (
     <CalmPage
-      icon={<HouseIcon />}
       title={s.asset.name}
-      code={titleNo(s.asset)}
       tags={tagsOf(s)}
-      context={cj(`${about(s)}。${whoLine(s)}`)}
-      figure={leftOf(s)}
+      context={about(s)}
       second={second}
       top={
         <>
-          <Heeds items={heeds} />
-          <Lines title="要處理的事" count={todos.length ? `${todos.length} 件` : undefined} primary first={6} empty="現在沒有要處理的事。" lines={todos.map((t) => ({ id: t.key, title: t.title, note: t.detail, main: t.main, menu: [t.side], more: t.more }))} />
+          <Lines title="待辦" count={todos.length ? `${todos.length} 件` : undefined} primary empty="現在沒有待辦。" lines={todos.map(lineOf)} />
+          <Knows items={[...soon, ...heeds]} />
+          <Units ui={ui} />
         </>
       }
-      tabs={[{ key: 'units', label: VIEWS.units, count: all.length, content: <Units ui={ui} /> }, ...sharedTabs(ui), { key: 'title', label: '登記', content: <Title ui={ui} s={s} /> }]}
-      aside={<Timeline soon={soon} past={pastOf(s)} empty="還沒有紀錄。" first={5} />}
+      tabs={[...sharedTabs(ui), { key: 'title', label: '登記', content: <Title ui={ui} s={s} /> }, pastTab(s)]}
     />
   );
 }

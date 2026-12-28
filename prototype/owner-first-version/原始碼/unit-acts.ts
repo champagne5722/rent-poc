@@ -199,6 +199,8 @@ export interface Todo {
   title: string;
   detail: string;
   main: Act;
+  /** 要到另一頁才能辦的，那一頁等著你按的動作叫什麼。主頁把「去處理」寫成「去辦：這個動作」。 */
+  what?: string;
   /** 直接看得到的第二顆，例如「看代管」。 */
   side?: Act;
   more: Act[];
@@ -224,7 +226,7 @@ export function todosOf(ui: Ui): Todo[] {
         // 收租、續約或換承租人，在這裡就能做；其他的進去那一頁做
         const here = ['rent', 'soon'].includes(m.kind);
         const title = cj(['rent', 'soon', 'over'].includes(m.kind) ? `${where}${m.headline}` : m.kind === 'check' ? `${where}：${m.headline}` : m.headline);
-        push(m.rank, daysTo(s, m.day), { ...base, key: `${c.id}-${m.kind}`, title, detail: m.kind === 'soon' ? cj(`${c.who}租到 ${c.to}，每月租金 ${R.money(c.rent)} 元`) : m.detail, main: here ? { ...m.main, name: cj(`${m.main.label}：${where}`) } : { ...see(c, '去處理'), name: `去處理：${title}` }, more: here ? [see(c)] : [] });
+        push(m.rank, daysTo(s, m.day), { ...base, key: `${c.id}-${m.kind}`, title, detail: m.kind === 'soon' ? cj(`${c.who}租到 ${c.to}，每月租金 ${R.money(c.rent)} 元`) : m.detail, main: here ? { ...m.main, name: cj(`${m.main.label}：${where}`) } : { ...see(c, '去處理'), name: `去處理：${title}` }, what: here ? undefined : m.main.label, more: here ? [see(c)] : [] });
       }
       if (step !== 'living' && now.main && myTurn(s, c)) {
         // 等過戶時還在找承租人的，不排在過戶前面

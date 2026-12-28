@@ -70,7 +70,96 @@
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-4xl: calc(var(--radius) * 2.6);
 }
-/* 主題把清單的每一列畫成底下一條細線。樣本的清單外面有細框，最後一列不再多畫一條 */
-:root:has([data-theme='reui']) [data-calm] [data-slot='item-group'] [data-slot='item']:last-child {
-  border-bottom-width: 0;
+/* ---------- 三套配色（#1709 第二棒）----------
+   只在這份原型生效，沒有進 theme-official.css 與 DESIGN.md：黑白外觀是使用者 2026-12-24 定的，換不換、換哪一套由他選。
+   每一套的規則相同：
+   - 主色（--primary）只給主要按鈕與目前位置（選到的頁籤、側欄選到的那一項、勾選的控制項）。
+   - 中性色三層：--foreground 主要內容、--muted-foreground 次要、--aux-foreground 輔助（欄名、日期、筆數）。三層對白底與淡底都至少 4.5:1。
+   - --control-border 是按鈕與輸入框的邊界，對白底至少 3:1；--border 只當分隔線。
+   - 紅、橙、綠沿用 theme-reui.css 的狀態色，只給狀態，一定帶文字。
+   黑白（data-scheme='bw'）就是現行主題的值，沒有第三層灰，邊界也照現行。 */
+:root {
+  --aux-foreground: var(--muted-foreground);
+  --control-border: var(--border);
+  --primary-text: var(--primary);
+}
+@theme inline {
+  --color-aux: var(--aux-foreground);
+  --color-control: var(--control-border);
+  --color-primary-text: var(--primary-text);
+}
+:root[data-scheme='indigo']:has([data-official]) {
+  /* 舊版 DESIGN.md（2026-08 到 2026-12-25）的薰衣草藍，配偏冷的灰 */
+  --primary: #5e6ad2;
+  /* 主色當文字用時（側欄選到的那一項）深一階：#5e6ad2 在淡底上只有 4.3:1 */
+  --primary-text: #4f5ac4;
+  --primary-foreground: #ffffff;
+  --foreground: #1b1b1f;
+  --muted-foreground: #55565e;
+  --aux-foreground: #696a73;
+  --border: #e3e3e8;
+  --input: #e3e3e8;
+  --control-border: #8b8c96;
+  --muted: #f5f5f8;
+  --sidebar: #f9f9fb;
+}
+:root[data-scheme='teal']:has([data-official]) {
+  /* 青藍，配中性的灰 */
+  --primary: #0b6e8a;
+  --primary-text: #0b6e8a;
+  --primary-foreground: #ffffff;
+  --foreground: #1a1c1c;
+  --muted-foreground: #525757;
+  --aux-foreground: #676c6c;
+  --border: #e2e5e5;
+  --input: #e2e5e5;
+  --control-border: #858b8b;
+  --muted: #f3f6f6;
+  --sidebar: #f8fafa;
+}
+:root[data-scheme='plum']:has([data-official]) {
+  /* 葡萄紫，配偏暖的灰 */
+  --primary: #8a3a8f;
+  --primary-text: #8a3a8f;
+  --primary-foreground: #ffffff;
+  --foreground: #1f1b1d;
+  --muted-foreground: #5a5356;
+  --aux-foreground: #6e6669;
+  --border: #e8e3e5;
+  --input: #e8e3e5;
+  --control-border: #8f8589;
+  --muted: #f8f4f6;
+  --sidebar: #fbf9fa;
+}
+/* 跟著上面的值走的代號，三套共用 */
+:root:is([data-scheme='indigo'], [data-scheme='teal'], [data-scheme='plum']):has([data-official]) {
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --ring: var(--primary);
+  --checkbox-border: var(--control-border);
+  --sidebar-foreground: var(--foreground);
+  /* 側欄左上的小方塊是裝飾，不用主色 */
+  --sidebar-primary: var(--foreground);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: color-mix(in oklch, var(--muted), var(--foreground) 4%);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
+  --state-info-fg: var(--foreground);
+  --state-info-border: var(--control-border);
+}
+/* 操作元件的邊界：白底有框的按鈕、輸入框、下拉選單 */
+:root:is([data-scheme='indigo'], [data-scheme='teal'], [data-scheme='plum']) :is([data-slot='button'][data-variant='outline'], [data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):not([aria-invalid='true']) {
+  border-color: var(--control-border);
+}
+/* 目前位置：選到的頁籤底線、側欄選到的那一項，用主色。黑白時就是黑色 */
+:root[data-scheme] [data-official] [data-slot='tabs-trigger']::after {
+  background-color: var(--primary);
+}
+:root:is([data-scheme='indigo'], [data-scheme='teal'], [data-scheme='plum']) [data-slot='sidebar-menu-button'][data-active='true'] {
+  color: var(--primary-text);
 }
