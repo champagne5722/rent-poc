@@ -60,10 +60,11 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 migration `0620_ledger_guards.sql`（#1721）再加四條，都是 BEFORE 觸發器，只擋之後的寫入：
 
 - 已結束的案件不得新增分錄。終態是 `closed`、`aborted`、`terminated`、`expired`，和動作表的 `TERMINAL_CASE_STATES` 相同（`ledger-guards-schema.test.ts` 逐一比對）。觸發器先用 `FOR NO KEY UPDATE` 鎖住案件列，所以應用程式忘了鎖案件時，結案與分錄仍然依序。
-- 同一個交易內結束案件並寫分錄不擋，先後都可以（續約結束在結案的同一個交易轉出押金）。案件進入終態時，觸發器在交易內的設定 `app.ledger_ending` 記下「交易編號:案件編號」，分錄的觸發器比對它。設定隨交易結束或 `ROLLBACK TO SAVEPOINT` 消失。
+- 同一個交易內結束案件並寫分錄不擋，先後都可以（續約結束在結案的同一個交易轉出押金）。案件進入終態時，觸發器在交易內的設定 `app.ledger_ending` 記下「交易編號:案件編號」，分錄的觸發器比對它。設定隨交易結束或 `ROLLBACK TO SAVEPOINT` 消失。這個記號擋的是程式的錯：它帶交易編號，別的交易留下或誤設的值對不上；應用程式刻意照格式寫出自己的交易編號就能繞過，所以它不是對惡意寫入的防線（`app.org_id` 等設定也是同樣的性質）。
 - 有效的配置不得指向已取消的期別：配置寫入時期別必須生效；期別還有有效配置時不得取消。所以取消期別之前必須先讓配置失效（見下面「已取消期別的租金轉回預收」）。
 - 每一期的有效配置合計不得超過應收金額。觸發器先鎖住期別列，同一期的配置依序寫入。
 - 入帳確認的入帳日不得晚於今天（台北）。下限要看案件的租期，由 `confirmReceipt` 檢查。
+- 系統外結算的結算日（`src/lib/case-settlement/record.ts`）同一類：不得晚於今天（原本就有，觸發器也擋），不得早於租期開始日（#1721，只在函式檢查）。
 - 這些檢查以 READ COMMITTED 為前提（`withTx` 的預設）。交易改用 REPEATABLE READ 以上時，並行的檢查不成立。
 - 既有資料不符的筆數由 `org.ledger_guard_violations()` 數（migration `0621`），部署時印出，不改寫任何資料。示範種子跑完必須五類都是 0（`seed.ledger-guards.test.ts`）。
 
