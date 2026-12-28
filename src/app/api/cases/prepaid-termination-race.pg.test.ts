@@ -1,0 +1,227 @@
+import { NextRequest } from 'next/server';
+import { Client, type Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { terminateCasePeriods } from '@/lib/case-ledger';
+import { lockCase } from '@/lib/case-store/case-lock';
+import { confirmReceipt } from '@/lib/ledger/receipts';
+import type { ReceiptCandidate } from '@/lib/ledger/receipt-types';
+import { useTxDriver as installTxDriver } from '@/lib/pg/database';
+import { pgDriver } from '@/lib/pg/drivers';
+import { fromPgClient } from '@/lib/pg/executor';
+import { ledgerFacts, moveToSettling, seedLedgerCase, seedLedgerMember } from '@/lib/pg/ledger-test-kit';
+import { migrate } from '@/lib/pg/migrate';
+import { closeTestPool, createTestPool, dropTestDatabase } from '@/lib/pg/pg-database-kit';
+import { withClusterLock } from '@/lib/pg/pg-test-support';
+import { actAsContext, TEST_USER_ID } from '@/lib/pg/route-test-kit';
+import { MIGRATIONS_DIR } from '@/lib/pg/test-harness';
+import { newUlid } from '@/lib/pg/ulid';
+import { createWithTx, type OrgTx, type WithTx } from '@/lib/pg/with-tx';
+import { POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
+import { POST as postReceipt } from './[id]/receipts/route';
+import { POST as postSettlement } from './[id]/settlement/route';
+
+// #1784（#1721 拆出）在真實 PostgreSQL 的驗證：取消應收期別、入帳、系統外結算同時送出時，帳只有一種結果。
+// PGlite 只有單一連線，測不到。只在有 TEST_DATABASE_URL 時執行，說明見 src/lib/pg/pg-integration.test.ts。
+// 不控制先後的測試走 route（正式入口：授權、交易、回應都是正式的那一份），同一個身分同時送出多個請求。
+// 固定先後的測試要在交易中間停住，route 做不到，所以直接呼叫 route 用的同一個資料函式，用閘門控制兩個交易的順序。
+// 期別：2026-11、2026-12、2027-01 各 30000。終止日 2026-11-20 在第一期內，後兩期該取消。
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+const adminUrl = process.env.TEST_DATABASE_URL;
+const TERMINATION = '2026-11-20';
+const ROUNDS = 20;
+
+describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：真實 PostgreSQL', () => {
+  const dbName = `prepaid_race_${Math.random().toString(36).slice(2, 10)}`;
+  const urlFor = (user: string, password: string, db: string) => {
+    const u = new URL(adminUrl!);
+    u.username = user;
+    u.password = password;
+    u.pathname = `/${db}`;
+    return u.toString();
+  };
+  let admin: Client;
+  let pool: Pool;
+  let withTx: WithTx;
+  const orgA = newUlid();
+  let accountId = '';
+  let partyId = '';
+
+  beforeAll(async () => {
+    const root = new Client({ connectionString: adminUrl });
+    await root.connect();
+    await root.query(`CREATE DATABASE ${dbName}`);
+    await root.end();
+    const { username, password } = new URL(adminUrl!);
+    admin = new Client({ connectionString: urlFor(decodeURIComponent(username), decodeURIComponent(password), dbName) });
+    await admin.connect();
+    await withClusterLock(adminUrl!, async () => {
+      await migrate(fromPgClient(admin), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
+      await admin.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
+    });
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgA]);
+    pool = createTestPool({ connectionString: urlFor('app_rw', 'rw-test', dbName), max: 10 });
+    installTxDriver(pgDriver(pool));
+    withTx = createWithTx(pgDriver(pool));
+    ({ partyId, accountId } = await seedLedgerMember(withTx, orgA));
+    // route 看到的請求脈絡：甲組織的管理員。三個請求同一個身分，所以同時送出時脈絡不會互相蓋掉
+    actAsContext({ kind: 'org', orgId: orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role: 'admin', requestId: 't' });
+    }, 300_000);
+  afterAll(async () => {
+    installTxDriver(undefined);
+    await closeTestPool(pool);
+    await admin.end();
+    await dropTestDatabase(adminUrl!, dbName);
+  });
+
+  const inOrg = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: orgA, partyId }, fn);
+  const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+  const jsonReq = (payload: unknown) => new NextRequest('http://localhost/api/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  const candidate = (caseId: string, over: Partial<ReceiptCandidate> = {}): ReceiptCandidate => ({
+    source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount: 90000, valueDate: '2026-11-08',
+    paymentAccountId: accountId, recordedByPartyId: partyId, onBehalf: false, ...over,
+  });
+  /** 提前終止、已進到結算中的自管案件。prepaid 是已經預繳的租金。 */
+  const settlingCase = (prepaid = 0) =>
+    inOrg(async (tx) => {
+      const caseId = await seedLedgerCase(tx, orgA);
+      if (prepaid > 0) {
+        const received = await confirmReceipt(tx, candidate(caseId, { amount: prepaid }));
+        if (!received.ok) throw new Error(`入帳失敗：${received.failure.code}`);
+      }
+      await moveToSettling(tx, caseId, TERMINATION);
+      return caseId;
+    });
+  const receiptRoute = (caseId: string, amount = 90000) =>
+    postReceipt(jsonReq({ idempotencyKey: `form-${newUlid()}`, purpose: 'rent', amount, valueDate: '2026-11-08', paymentAccountId: accountId }), ctx(caseId));
+  const cancelRoute = (caseId: string) => postCancelPeriods(jsonReq({ terminationDate: TERMINATION }), ctx(caseId));
+  const settleRoute = (caseId: string) => postSettlement(jsonReq({ settledOn: '2026-01-15', note: '已在系統外結清' }), ctx(caseId));
+  const stateOf = async (caseId: string) => (await admin.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [caseId])).rows[0].state;
+  const books = async (caseId: string) => {
+    const facts = await inOrg((tx) => ledgerFacts(tx, caseId));
+    return { balances: facts.balances, activeAllocations: facts.activeAllocations, periods: facts.periods, byDate: facts.byDate };
+  };
+  /** 9 萬租金、後兩期已取消：租金 3 萬、預收 6 萬，全部記在入帳日。 */
+  const AFTER = {
+    balances: { 'asset.bank': 90000, 'income.rent': 30000, 'liability.prepaid_rent': 60000 },
+    activeAllocations: [['2026-11', 30000]],
+    periods: [
+      ['2026-11', 'active'],
+      ['2026-12', 'cancelled'],
+      ['2027-01', 'cancelled'],
+    ],
+    byDate: [['2026-11-08', { 'asset.bank': 90000, 'income.rent': 30000, 'liability.prepaid_rent': 60000 }]],
+  };
+  const gate = () => {
+    let open!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { open, closed };
+  };
+  const pause = (ms: number) => new Promise<'waiting'>((resolve) => setTimeout(() => resolve('waiting'), ms));
+
+  it('上鎖順序：案件被別的交易鎖住時，入帳的 route 在案件這一關等，還沒有鎖押金台帳', async () => {
+    const caseId = await settlingCase();
+    const caseLocked = gate();
+    const release = gate();
+    const holder = inOrg(async (tx) => {
+      await lockCase(tx, caseId);
+      caseLocked.open();
+      await release.closed;
+    });
+    await caseLocked.closed;
+    const receipt = receiptRoute(caseId, 100);
+    expect(await Promise.race([receipt.then(() => 'done'), pause(500)])).toBe('waiting');
+    // 第三個交易鎖得到押金台帳：入帳還沒碰它。順序反過來（先鎖押金台帳、再等案件）的話，這裡會拿不到鎖
+    await expect(inOrg((tx) => tx.query(`SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE NOWAIT`, [caseId]))).resolves.toBeTruthy();
+    release.open();
+    await holder;
+    expect((await receipt).status).toBe(201);
+  });
+
+  it('入帳寫好配置、還沒提交時送出取消：取消等入帳提交，再把那筆配置轉成預收', async () => {
+    const caseId = await settlingCase();
+    const written = gate();
+    const mayCommit = gate();
+    const receipt = inOrg(async (tx) => {
+      const result = await confirmReceipt(tx, candidate(caseId));
+      written.open();
+      await mayCommit.closed;
+      return result;
+    });
+    await written.closed;
+    const cancel = inOrg((tx) => terminateCasePeriods(tx, caseId, TERMINATION));
+    // 入帳還沒提交，取消不得先成立：先成立的話，它看不到那筆配置，租金會留在已取消的期別上
+    expect(await Promise.race([cancel.then(() => 'done'), pause(500)])).toBe('waiting');
+    mayCommit.open();
+    expect((await receipt).ok).toBe(true);
+    expect(await cancel).toMatchObject({ ok: true, cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 });
+    expect(await books(caseId)).toEqual(AFTER);
+  });
+
+  it('取消還沒提交時送出入帳：入帳等取消提交，只配到還生效的期別', async () => {
+    const caseId = await settlingCase();
+    const written = gate();
+    const mayCommit = gate();
+    const cancel = inOrg(async (tx) => {
+      const result = await terminateCasePeriods(tx, caseId, TERMINATION);
+      written.open();
+      await mayCommit.closed;
+      return result;
+    });
+    await written.closed;
+    const receipt = inOrg((tx) => confirmReceipt(tx, candidate(caseId)));
+    expect(await Promise.race([receipt.then(() => 'done'), pause(500)])).toBe('waiting');
+    mayCommit.open();
+    expect(await cancel).toMatchObject({ ok: true, cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 0 });
+    expect(await receipt).toMatchObject({ ok: true, prepaid: 60000 });
+    expect(await books(caseId)).toEqual(AFTER);
+  });
+
+  it(`入帳與取消的 route 同時送出 ${ROUNDS} 回：兩個都成立，帳都是租金 3 萬、預收 6 萬，已取消的期別上沒有有效配置`, async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const caseId = await settlingCase();
+      const [receipt, cancel] = await Promise.all([receiptRoute(caseId), cancelRoute(caseId)]);
+      expect([receipt.status, cancel.status], `第 ${round + 1} 回`).toEqual([201, 200]);
+      expect(await books(caseId), `第 ${round + 1} 回`).toEqual(AFTER);
+    }
+  });
+
+  it(`預繳後，取消與結算的 route 同時送出 ${ROUNDS} 回：取消一定成立；結算不是在取消之後成立，就是被擋下，再送一次就成立`, async () => {
+    const seen = new Set<number>();
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const caseId = await settlingCase(90000);
+      const [cancel, settlement] = await Promise.all([cancelRoute(caseId), settleRoute(caseId)]);
+      expect(cancel.status, `第 ${round + 1} 回`).toBe(200);
+      expect([201, 409], `第 ${round + 1} 回`).toContain(settlement.status);
+      seen.add(settlement.status);
+      if (settlement.status === 409) {
+        expect((await settlement.json()).code).toBe('periods_pending_cancellation');
+        expect(await stateOf(caseId)).toBe('settling');
+        expect((await settleRoute(caseId)).status).toBe(201);
+      }
+      expect(await stateOf(caseId)).toBe('closed');
+      // 不論哪一種，帳相同：沒有租金留在已取消的期別上
+      expect(await books(caseId), `第 ${round + 1} 回`).toEqual(AFTER);
+    }
+    expect([...seen].every((status) => status === 201 || status === 409)).toBe(true);
+  });
+
+  it(`入帳、取消、結算三個 route 同時送出 ${ROUNDS} 回：案件不會帶著沒取消的期別結案，成立的入帳都照取消後的期別記帳`, async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const caseId = await settlingCase();
+      const [receipt, cancel, settlement] = await Promise.all([receiptRoute(caseId), cancelRoute(caseId), settleRoute(caseId)]);
+      expect(cancel.status, `第 ${round + 1} 回`).toBe(200);
+      expect([201, 409], `第 ${round + 1} 回`).toContain(settlement.status);
+      // 結案之後的入帳要不要擋是另一張票（#1721 第 2 項）：成立（201）或被擋下（409）都接受
+      expect([201, 409], `第 ${round + 1} 回`).toContain(receipt.status);
+      const facts = await books(caseId);
+      expect(facts.periods, `第 ${round + 1} 回`).toEqual(AFTER.periods);
+      expect(facts, `第 ${round + 1} 回`).toEqual(receipt.status === 201 ? AFTER : { balances: {}, activeAllocations: [], periods: AFTER.periods, byDate: [] });
+    }
+  });
+});

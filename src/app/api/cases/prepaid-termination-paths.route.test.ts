@@ -1,0 +1,372 @@
+import { NextRequest } from 'next/server';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openCaseLedger } from '@/lib/case-ledger';
+import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate } from '@/lib/case-store/entry-test-kit';
+import { confirmReceipt } from '@/lib/ledger/receipts';
+import { setMailer } from '@/lib/mailer';
+import { createMockMailer } from '@/lib/mailer/mock-mailer';
+import { registerPaymentAccount } from '@/lib/payment-accounts';
+import { withTx } from '@/lib/pg/database';
+import { LEDGER_TEST_TERMS, ledgerFacts, recordMoveOutCancelled, recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
+import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import type { OrgTx } from '@/lib/pg/with-tx';
+import type { OrgRole } from '@/lib/request-context';
+import { POST as createContract } from '../contracts/route';
+import { GET as getCancelPeriods, POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
+import { POST as postCancelMoveOut } from './[id]/move-out/cancel/route';
+import { POST as postRelease } from './[id]/release/route';
+import { GET as getSettlement, POST as postSettlement } from './[id]/settlement/route';
+import { POST as postTerminate } from './[id]/terminate/route';
+
+// #1784（#1721 拆出，PR #1735 盲審必改 2）：多收的租金不會因為誰按結案就變成收入。
+// 結算與「結束此案件」遇到終止日之後還沒取消的應收期別，一律先擋下，不看是誰按的；被擋的每一種人都有人能取消：
+// - 業者的委託範圍不含收租：由屋主取消。
+// - 委託已失效、屋主還沒接手：屋主本人取消（結算中，或要「結束此案件」的退租中）。
+// - 包租案件屋主要「結束此案件」：屋主取消。
+// 接縫是 route 的回應與案件的帳。連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。委託是真正生效的。
+// 甲組織（kit.orgA）是業者，屋主是王先生（乙組織 kit.orgB 的成員，或沒有組織的個人）。
+// 期別：2026-11、2026-12、2027-01 各 30000。終止日 2026-11-20 在第一期內，後兩期該取消。預繳 9 萬。
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(() => kit.close());
+beforeEach(async () => {
+  await kit.reset();
+  setMailer(createMockMailer());
+  await seedPracticeOrg(kit, { orgId: kit.orgA });
+  await kit.asOwner(async (db) => {
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生'), ($2, 'stranger@example.com', '路人') ON CONFLICT DO NOTHING`, [WANG, STRANGER]);
+  });
+});
+afterEach(() => setMailer(undefined));
+
+const WANG = newUlid();
+const STRANGER = newUlid();
+const TERMINATION = '2026-11-20';
+type Scope = 'repair' | 'handover' | 'rent_collection' | 'deposit_management';
+const ALL_SCOPES: Scope[] = ['repair', 'handover', 'rent_collection', 'deposit_management'];
+const NO_RENT: Scope[] = ['repair', 'handover', 'deposit_management'];
+
+const ids = (id: string) => ({ params: Promise.resolve({ id }) });
+const jsonReq = (method: string, payload?: unknown) =>
+  new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
+const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在' }) };
+/** 台北今天加減幾天，YYYY-MM-DD。 */
+const taipeiDay = (offsetDays = 0): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(Date.now() + offsetDays * 86_400_000));
+
+const asPractice = (role: OrgRole = 'admin') =>
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+const asOwnerOrg = () => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: WANG, role: 'admin', requestId: 't' });
+const asParty = (partyId: string) => actAsContext({ kind: 'party', userId: newUlid(), partyId, requestId: 't' });
+
+const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+const stateOf = async (caseId: string) => (await inA((tx) => tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [caseId]))).rows[0].state;
+const books = async (caseId: string) => {
+  const facts = await inA((tx) => ledgerFacts(tx, caseId));
+  return { balances: facts.balances, activeAllocations: facts.activeAllocations, periods: facts.periods };
+};
+const BEFORE_CANCEL = {
+  balances: { 'asset.bank': 90000, 'income.rent': 90000 },
+  activeAllocations: [
+    ['2026-11', 30000],
+    ['2026-12', 30000],
+    ['2027-01', 30000],
+  ],
+  periods: [
+    ['2026-11', 'active'],
+    ['2026-12', 'active'],
+    ['2027-01', 'active'],
+  ],
+};
+const AFTER_CANCEL = {
+  balances: { 'asset.bank': 90000, 'income.rent': 30000, 'liability.prepaid_rent': 60000 },
+  activeAllocations: [['2026-11', 30000]],
+  periods: [
+    ['2026-11', 'active'],
+    ['2026-12', 'cancelled'],
+    ['2027-01', 'cancelled'],
+  ],
+};
+const PENDING = { code: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2026-12', '2027-01'], allocated: 60000 };
+
+const setCase = (caseId: string, patch: { state: string; termEnd?: string }) =>
+  kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+    await db.query(`UPDATE org.cases SET state = $2, term_end = coalesce($3::date, term_end) WHERE id = $1`, [caseId, patch.state, patch.termEnd ?? null]);
+    await db.query(`SELECT set_config('app.org_id', '', false)`);
+  });
+
+/** 開帳、預繳三期 9 萬，記下提前終止（終止日在第一期內）。案件的狀態由呼叫端另外設。 */
+async function prepayAndTerminate(caseId: string, options: { terminate?: boolean } = {}): Promise<void> {
+  await inA(async (tx) => {
+    await openCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
+    const account = await registerPaymentAccount(tx, { name: '收款帳戶', holderKind: 'lessor', holderName: '某人', method: 'bank', bankCode: '812', accountLast4: '0123' }, TEST_PARTY_ID);
+    if (!account.ok) throw new Error('登錄收款帳戶失敗');
+    const received = await confirmReceipt(tx, {
+      source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount: 90000, valueDate: '2026-11-08',
+      paymentAccountId: account.id, recordedByPartyId: TEST_PARTY_ID, onBehalf: false,
+    });
+    if (!received.ok) throw new Error(`入帳失敗：${received.failure.code}`);
+    if (options.terminate !== false) await recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate: TERMINATION });
+  });
+}
+
+/** 委託生效（屋主是王先生），業者在受託的單位上建代管的租賃案件，預繳三期後提前終止，停在指定的狀態。 */
+async function seedManaged(options: { scopes?: Scope[]; state: 'move_out' | 'settling' | 'active'; terminate?: boolean }): Promise<{ caseId: string; mandate: ActiveMandate }> {
+  const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
+  const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: options.scopes ?? ALL_SCOPES });
+  asPractice();
+  const res = await createContract(jsonReq('POST', { case_kind: 'lease', property_id: granted.propertyId }));
+  expect(res.status).toBe(201);
+  const caseId = ((await json(res)).data as { case_id: string }).case_id;
+  await setCase(caseId, { state: 'active' });
+  await prepayAndTerminate(caseId, { terminate: options.terminate });
+  await setCase(caseId, { state: options.state });
+  return { caseId, mandate };
+}
+
+/** 業者因為已接受的包租申請建包租案件（屋主是 lessor），預繳三期後提前終止，租期昨天已過。 */
+async function seedMaster(state: 'move_out' | 'settling' | 'active', options: { terminate?: boolean } = {}): Promise<string> {
+  const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
+  asPractice();
+  const res = await createContract(jsonReq('POST', { property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId }));
+  expect(res.status).toBe(201);
+  const caseId = ((await json(res)).data as { case_id: string }).case_id;
+  await setCase(caseId, { state: 'active' });
+  await prepayAndTerminate(caseId, { terminate: options.terminate });
+  await setCase(caseId, { state, termEnd: taipeiDay(-1) });
+  return caseId;
+}
+
+async function endMandate(mandateCaseId: string): Promise<void> {
+  asPractice('admin');
+  expect((await postTerminate(jsonReq('POST', { reason: '雙方合意終止' }), ids(mandateCaseId))).status).toBe(200);
+}
+
+const settle = (caseId: string) => postSettlement(jsonReq('POST', { settledOn: '2026-01-15', note: '已在系統外結清' }), ids(caseId));
+const cancel = (caseId: string, terminationDate = TERMINATION) => postCancelPeriods(jsonReq('POST', { terminationDate }), ids(caseId));
+const release = (caseId: string) => postRelease(jsonReq('POST'), ids(caseId));
+const cancelStatus = async (caseId: string) => json(await getCancelPeriods(jsonReq('GET'), ids(caseId)));
+
+describe('代管租賃，業者的委託範圍不含收租：結算擋下，由屋主取消', () => {
+  it('業者結算被擋下，訊息寫明由屋主取消；業者自己不能取消；屋主取消後，業者結算成立，帳是租金 3 萬、預收 6 萬', async () => {
+    const { caseId } = await seedManaged({ scopes: NO_RENT, state: 'settling' });
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+
+    asPractice();
+    const blocked = await settle(caseId);
+    expect(blocked.status).toBe(409);
+    expect(await json(blocked)).toEqual({
+      ...PENDING,
+      error:
+        '終止日（2026-11-20）之後還有 2 期應收期別沒有取消（2026-12、2027-01），上面已經收了 60,000 元租金。這些期別由屋主取消：請屋主登入後開啟這個案件，在「取消終止日之後的應收期別」按「取消應收期別」。屋主取消之後，再記錄結算',
+      cancelBy: ['lessor'],
+      callerCanCancel: false,
+    });
+    expect(await stateOf(caseId)).toBe('settling');
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+    // 業者沒有收租範圍：取消的回應與案件不存在相同（和以前一樣）
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+    expect((await cancelStatus(caseId)).data).toMatchObject({ canCancel: false, cancelBy: ['lessor'], terminationDate: TERMINATION, pending: { periodKeys: ['2026-12', '2027-01'], allocated: 60000 } });
+
+    // 屋主（沒有組織的個人）：讀得到自己能取消，取消成立
+    asParty(WANG);
+    expect((await cancelStatus(caseId)).data).toMatchObject({ canCancel: true, cancelBy: ['lessor'], terminationDate: TERMINATION, pending: { periodKeys: ['2026-12', '2027-01'], allocated: 60000 } });
+    const cancelled = await cancel(caseId);
+    expect({ status: cancelled.status, body: await json(cancelled) }).toEqual({ status: 200, body: { data: { cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 } } });
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+    expect((await cancelStatus(caseId)).data).toMatchObject({ pending: null });
+
+    asPractice();
+    expect((await settle(caseId)).status).toBe(201);
+    expect(await stateOf(caseId)).toBe('closed');
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  it('屋主是另一個組織的成員時也一樣能取消', async () => {
+    const { caseId } = await seedManaged({ scopes: NO_RENT, state: 'settling' });
+    asOwnerOrg();
+    expect((await cancel(caseId)).status).toBe(200);
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  it('屋主填的終止日和案件記下的不同：409，帶記下的終止日，什麼都不改', async () => {
+    const { caseId } = await seedManaged({ scopes: NO_RENT, state: 'settling' });
+    asParty(WANG);
+    const res = await cancel(caseId, '2026-12-10');
+    expect({ status: res.status, body: await json(res) }).toEqual({
+      status: 409,
+      body: { error: '終止日必須和案件記下的終止日相同（2026-11-20）', code: 'termination_date_mismatch', terminationDate: TERMINATION },
+    });
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+  });
+
+  it('不是這個案件的人：取消與讀取的回應都與案件不存在相同', async () => {
+    const { caseId } = await seedManaged({ scopes: NO_RENT, state: 'settling' });
+    asParty(STRANGER);
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+    expect(await snap(await getCancelPeriods(jsonReq('GET'), ids(caseId)))).toEqual(NOT_FOUND);
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+  });
+});
+
+describe('代管租賃，委託有效、範圍含收租：由業者取消，屋主不能', () => {
+  it('屋主取消的回應與案件不存在相同；業者結算被擋下時寫明自己可以取消；業者取消後結算成立', async () => {
+    const { caseId } = await seedManaged({ state: 'settling' });
+    asParty(WANG);
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+    expect((await cancelStatus(caseId)).data).toMatchObject({ canCancel: false, cancelBy: ['host_org'] });
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+
+    asPractice();
+    const blocked = await json(await settle(caseId));
+    expect(blocked).toMatchObject({ ...PENDING, cancelBy: ['host_org'], callerCanCancel: true });
+    expect((await cancel(caseId)).status).toBe(200);
+    expect((await settle(caseId)).status).toBe(201);
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+});
+
+describe('代管租賃，委託已失效、屋主還沒接手', () => {
+  it('結算中：業者與屋主的結算都被擋下；屋主取消後，屋主結算成立', async () => {
+    const { caseId, mandate } = await seedManaged({ state: 'settling' });
+    await endMandate(mandate.caseId);
+
+    asPractice();
+    expect(await json(await settle(caseId))).toMatchObject({ ...PENDING, cancelBy: ['lessor'], callerCanCancel: false });
+    // 委託失效後業者的寫入凍結：不能取消
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+
+    asParty(WANG);
+    const blocked = await settle(caseId);
+    expect(blocked.status).toBe(409);
+    expect(await json(blocked)).toEqual({
+      ...PENDING,
+      error: '終止日（2026-11-20）之後還有 2 期應收期別沒有取消（2026-12、2027-01），上面已經收了 60,000 元租金。你可以取消：請先在這個案件的「取消終止日之後的應收期別」按「取消應收期別」，再記錄結算',
+      cancelBy: ['lessor'],
+      callerCanCancel: true,
+    });
+    expect(await stateOf(caseId)).toBe('settling');
+    // 屋主的結算讀取結果：能取消，有終止日（畫面用這兩個欄位決定要不要顯示取消）
+    expect((await json(await getSettlement(jsonReq('GET'), ids(caseId)))).meta).toMatchObject({ canClose: true, canCancelPeriods: true, terminationDate: TERMINATION });
+
+    expect((await cancel(caseId)).status).toBe(200);
+    expect((await settle(caseId)).status).toBe(201);
+    expect(await stateOf(caseId)).toBe('closed');
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  it('退租中，「結束此案件」：管理員與屋主都被擋下；屋主在退租中就能取消；取消後結束成立', async () => {
+    const { caseId, mandate } = await seedManaged({ state: 'move_out' });
+    await endMandate(mandate.caseId);
+
+    asPractice('admin');
+    const byAdmin = await release(caseId);
+    expect(byAdmin.status).toBe(409);
+    expect(await json(byAdmin)).toEqual({
+      ...PENDING,
+      error:
+        '終止日（2026-11-20）之後還有 2 期應收期別沒有取消（2026-12、2027-01），上面已經收了 60,000 元租金。這些期別由屋主取消：請屋主登入後開啟這個案件，在「取消終止日之後的應收期別」按「取消應收期別」。屋主取消之後，再結束此案件',
+      cancelBy: ['lessor'],
+      callerCanCancel: false,
+    });
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+
+    asParty(WANG);
+    expect(await json(await release(caseId))).toMatchObject({ ...PENDING, cancelBy: ['lessor'], callerCanCancel: true });
+    expect(await stateOf(caseId)).toBe('move_out');
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+
+    const cancelled = await cancel(caseId);
+    expect({ status: cancelled.status, body: await json(cancelled) }).toEqual({ status: 200, body: { data: { cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 } } });
+    const released = await release(caseId);
+    expect({ status: released.status, body: await json(released) }).toEqual({ status: 200, body: { data: { state: 'closed' } } });
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  it('退租中、委託仍然有效：屋主不能取消（退租還能取消，照正常流程走到結算中再取消）', async () => {
+    const { caseId } = await seedManaged({ state: 'move_out' });
+    asParty(WANG);
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+    asPractice();
+    const res = await cancel(caseId);
+    expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'wrong_state' });
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+  });
+
+  it('生效中、退租取消過：之前記下的終止日不算數，「結束此案件」不擋', async () => {
+    const { caseId, mandate } = await seedManaged({ state: 'active' });
+    await inA((tx) => recordMoveOutCancelled(tx, caseId));
+    await endMandate(mandate.caseId);
+    asParty(WANG);
+    expect((await release(caseId)).status).toBe(200);
+  });
+
+  it('沒有提前終止（生效中）：「結束此案件」照常成立', async () => {
+    const { caseId, mandate } = await seedManaged({ state: 'active', terminate: false });
+    await endMandate(mandate.caseId);
+    asPractice('admin');
+    expect((await release(caseId)).status).toBe(200);
+  });
+});
+
+describe('包租案件：屋主「結束此案件」（PR #1735 盲審舉的例子：提前終止的包租案件留到原租期屆滿）', () => {
+  it.each(['move_out', 'settling'] as const)('%s：屋主結束被擋下；屋主取消後結束成立，帳是租金 3 萬、預收 6 萬', async (state) => {
+    const caseId = await seedMaster(state);
+    asOwnerOrg();
+    const blocked = await release(caseId);
+    expect(blocked.status).toBe(409);
+    const body = await json(blocked);
+    expect(body).toMatchObject({ ...PENDING, callerCanCancel: true });
+    expect(body.cancelBy).toContain('lessor');
+    expect(await stateOf(caseId)).toBe(state);
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+
+    expect((await cancel(caseId)).status).toBe(200);
+    expect((await release(caseId)).status).toBe(200);
+    expect(await stateOf(caseId)).toBe('closed');
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  it('結算中：業者也能取消，取消後業者結算成立', async () => {
+    const caseId = await seedMaster('settling');
+    asPractice();
+    expect(await json(await settle(caseId))).toMatchObject({ ...PENDING, callerCanCancel: true });
+    expect((await cancel(caseId)).status).toBe(200);
+    expect((await settle(caseId)).status).toBe(201);
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  it('租期還沒過：屋主沒有結束的出口，也不能取消', async () => {
+    const caseId = await seedMaster('move_out');
+    await setCase(caseId, { state: 'move_out', termEnd: taipeiDay(30) });
+    asOwnerOrg();
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+  });
+
+  it('屋主在退租中取消應收期別之後，業者不能再取消退租（取消不能復原）', async () => {
+    const caseId = await seedMaster('move_out');
+    asOwnerOrg();
+    expect((await cancel(caseId)).status).toBe(200);
+    asPractice();
+    const res = await postCancelMoveOut(jsonReq('POST'), ids(caseId));
+    expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'periods_cancelled' });
+    expect(await stateOf(caseId)).toBe('move_out');
+  });
+
+  it('沒有提前終止：屋主結束照常成立', async () => {
+    const caseId = await seedMaster('active', { terminate: false });
+    asOwnerOrg();
+    expect((await release(caseId)).status).toBe(200);
+  });
+});
