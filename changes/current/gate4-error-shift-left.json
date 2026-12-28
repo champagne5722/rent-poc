@@ -21,6 +21,46 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-093",
+      "trigger_condition": "資料庫的押金上限只在寫入帳確認的那一刻檢查：同一個交易先寫確認、後補押金明細就繞過；入帳日合法、分錄的銀行日填明天也照收；用舊快照的交易讀不到別人剛提交的押金（PR #1802 隔離盲審必改 1）",
+      "root_cause": "檢查掛在單一表的 BEFORE INSERT，等於假設寫入順序固定；測試的直接寫入也照正式流程的順序寫，所以全部通過。較高的隔離等級已經寫進未知清單，卻只註明依賴預設值，沒有讓資料庫拒絕",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-094",
+      "trigger_condition": "案件有簽約日、沒有租約開始日與期別時，早於簽約日的入帳被說成不符，補登也被說日期填錯；實際上可能是先起租、後簽約的舊約（PR #1802 隔離盲審必改 2）",
+      "root_cause": "SQL 的 least() 會略過 NULL，缺一項資料時直接拿另一項當答案。分不清的情況只想到「找不到簽約日」一種，沒有逐一列出每個來源缺漏時的結果",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-095",
+      "trigger_condition": "盤點既有資料時讀押金餘額的 view，合計超出 bigint 就讓 migration 失敗（PR #1802 隔離盲審必改 3）",
+      "root_cause": "「不因既有資料而失敗」只用不合規則的日期與金額驗，沒有用舊結構允許的極值驗；view 先加總、再轉型別，讀的時候才出錯",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-097",
+      "trigger_condition": "合約約定押金是 0 元時換用另一句話，沒有寫目前餘額與還能登錄多少，違反驗收條件（PR #1802 隔離盲審必改 4）",
+      "root_cause": "為特殊情況另寫文字時沒有回頭對驗收條件；測試照實作的文字寫，接受了缺金額的訊息，而且只測餘額 0 元",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-receipts-limits.route.test.ts"
     }
   ]
 }
