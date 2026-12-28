@@ -76,6 +76,43 @@ export function actAsError(error: Error): void {
   state.current = error;
 }
 
+/**
+ * 把一位當事人加成組織的成員：沒有帳號就建一個，再加成員資格。直接寫入，回帳號編號。能重複呼叫。
+ * 預設的對象是 actAs() 的固定帳號。reset() 只建當事人，不建帳號與成員資格，需要的測試自己呼叫：
+ * 靠在職身分才有的案件成員列（自管租賃與轉租的出租人、受託人、包租案件的承租人、簽章席位、沒有來源申請的包租案件的出租人），
+ * 當事人要還是那個組織的成員才算數（migration 0610）。要從別的身分用這種成員列讀案件的測試才需要。
+ */
+export async function joinOrg(kit: Pick<RouteDb, 'asOwner'>, orgId: string, partyId: string = TEST_PARTY_ID, role: 'admin' | 'staff' | 'viewer' = 'staff'): Promise<string> {
+  return kit.asOwner(async (db) => {
+    await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT (party_id) DO NOTHING`, [partyId === TEST_PARTY_ID ? TEST_USER_ID : newUlid(), partyId]);
+    const userId = (await db.query<{ id: string }>('SELECT id FROM control.users WHERE party_id = $1', [partyId])).rows[0].id;
+    await db.query(
+      `INSERT INTO control.org_memberships (id, org_id, user_id, role)
+       SELECT $1, $2, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM control.org_memberships WHERE org_id = $2 AND user_id = $3)`,
+      [newUlid(), orgId, userId, role],
+    );
+    return userId;
+  });
+}
+
+/**
+ * 把案件標成「來自已接受的申請」。包租案件的出租人只有在案件來自申請時才當成屋主本人（migration 0610）；
+ * 直接寫入包租案件、又要讓屋主以成員身分讀它的測試，在建好案件後呼叫。
+ * 規則只看案件有沒有來源申請，所以不另外建一整份申請。來源申請建立後不得修改（觸發器擋下所有角色），
+ * 這裡用超級使用者身分、暫時不執行觸發器。
+ */
+export async function markCaseSourced(kit: Pick<RouteDb, 'asOwner'>, caseId: string): Promise<void> {
+  await kit.asOwner(async (db) => {
+    await db.exec('SET ROLE postgres');
+    await db.exec('SET session_replication_role = replica');
+    try {
+      await db.query(`UPDATE org.cases SET source_request_id = '01HZZZZZZZZZZZZZZZZZZZZZZZ' WHERE id = $1`, [caseId]);
+    } finally {
+      await db.exec('SET session_replication_role = origin');
+    }
+  });
+}
+
 export interface RouteDb {
   testDb: TestDb;
   orgA: string;
