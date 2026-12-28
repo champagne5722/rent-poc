@@ -9,7 +9,7 @@ import { DATA_DIR } from '@/lib/db';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { newUlid } from '@/lib/pg/ulid';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { PUT as putContract } from '../contracts/[id]/route';
 import { POST as send } from '../contracts/[id]/send/route';
 import { POST as mockAdvance } from '../mock/advance/route';
@@ -229,7 +229,9 @@ describe('讀得到案件的人才讀得到', () => {
     actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: stranger, partyId: stranger, role: 'admin', requestId: 't' });
     expect((await loadCaseDetailNext(source.caseId, noon('2026-12-10'))).kind).toBe('not_found');
     expect((await loadCaseDetailNext(renewal.caseId, noon('2026-12-10'))).kind).toBe('not_found');
-    // 從別的組織讀的案件成員（同一位出租人）只看到成員的概況，沒有續約資料
+    // 從別的組織讀的案件成員（同一位出租人）只看到成員的概況，沒有續約資料。
+    // 自管租賃的出租人要仍是 A 組織的成員，成員列才算數（migration 0610）
+    await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
     actAs(kit.orgB);
     for (const caseId of [source.caseId, renewal.caseId]) {
       const loaded = await loadCaseDetailNext(caseId, noon('2026-12-10'));
