@@ -60,7 +60,7 @@
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "ce8be999c50b4d706a92ca7a744d74942bc9fa567e6634eea4cf14106a0cf4f3"
+    "GLOSSARY.md": "87ab58412e8ca0a8f673ae2ae9d1fe41fbf5000e49ea5da4a852cd323faf7f85"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "不是新模組，也不是新的使用者流程，因為這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。結案與押金移轉寫入後不能回復，這一點由使用者核准欄位把關，目前留空。"
