@@ -17,14 +17,15 @@ export type PublicCaseRecord = Omit<CaseRecord, 'defaultRentAccountId' | 'defaul
 
 /**
  * 案件事件的對外形狀（#1556）。結束的來源只給主辦組織：別的組織的成員讀到的事件內容拿掉 `endSource` 這個鍵，
- * 否則結案事件會把來源帶出去。發起退租事件既有的 `endReason` 維持原樣，那是這張票之前就有的行為。
+ * 否則結案事件會把來源帶出去。因續約結束的 `endedOn`（新約起租日，#1557）一起拿掉：它說得出有下一份契約。發起退租事件既有的 `endReason` 維持原樣，那是這張票之前就有的行為。
  */
 export function publicCaseEvents<T extends Pick<CaseEventRecord, 'payload'>>(events: readonly T[], viewer: { isHost: boolean }): T[] {
   if (viewer.isHost) return [...events];
   return events.map((e) => {
     if (!('endSource' in e.payload)) return e;
-    const { endSource: _omit, ...payload } = e.payload;
-    void _omit;
+    const { endSource: _source, endedOn: _endedOn, ...payload } = e.payload;
+    void _source;
+    void _endedOn;
     return { ...e, payload };
   });
 }

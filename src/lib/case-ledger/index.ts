@@ -2,7 +2,7 @@
 // 合約全員完成時的接線在 src/lib/case-store/contract-subscription.ts，直接匯入 ./open，避免循環匯入。
 export { cancelPeriodsAfterTermination, openCaseLedger, type OpenCaseLedgerResult } from './open';
 export { canCancelPeriods, getTerminationDate, hasCancelPeriodsAccess, leaseTermBounds, terminateCasePeriods, withinTerm, type TerminatePeriodsResult } from './terminate';
-export { getDepositBalance, getDepositLedger, listPeriods } from './reads';
+export { getDepositBalance, getDepositLedger, listDepositAccounts, listPeriods } from './reads';
 export { addRemitterId, listRemitterIds, removeRemitterId, type AddRemitterResult } from './remitters';
 export { parseRemitterInput, normalizeAccountLast5, normalizePayerName, MAX_PAYER_NAME_LENGTH, type RemitterInput } from './remitter-input';
 export { getDefaultAccounts, setDefaultAccounts, type DefaultAccountsInput, type SetDefaultAccountsResult } from './default-accounts';

@@ -87,6 +87,7 @@ export const CASE_INPUT_LABELS: Record<CaseInputType, string> = {
   release_master_lease: '屋主結束包租案件',
   close: '結案',
   terminate_mandate: '終止委託',
+  renewal_effective: '續約的新約起租',
   mandate_expired: '委託到期',
   handover_effective: '移交生效',
 };

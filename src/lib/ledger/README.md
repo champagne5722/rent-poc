@@ -26,6 +26,7 @@
 | 函式 | 用途 |
 |---|---|
 | `confirmReceipt(tx, candidate)` | 入帳確認的唯一入口。人工、對帳檔、推送都轉成 `ReceiptCandidate`，`source` 與 `externalId` 決定去重 |
+| `lockDepositLedger`、`recordDepositTransfer`、`settleDepositLedger` | 續約時的押金移轉（#1557）。一件案件寫一邊，兩邊用同一個編號連起來。只給 `case-store/renewal-settlement.ts` 呼叫 |
 | `findConfirmationByKey`、`listReceipts`、`listAllocations`、`listPeriodViews`、`getPrepaidBalance`、`getDepositCollected` | 讀取：入帳確認、配置、含入帳狀態與差額的期別、預收租金餘額、押金累計已收 |
 
 - `confirmReceipt` 同交易寫入：入帳確認、分錄、配置、持有人確認紀錄（押金規則為 warn 時）、通知、稽核事件。任一步失敗整筆回滾。
@@ -98,6 +99,13 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 | `deposit_returned` | `paymentAccountId`、`amount` | 押金 | 收款帳戶 |
 | `funds_handed_over` | `fromPaymentAccountId`、`toPaymentAccountId`、`amount` | 收受方帳戶 | 交付方帳戶 |
 | `reversal` | 不得直接寫入，由 `buildReversal` 產生 | 原分錄的貸方 | 原分錄的借方 |
+
+續約時另有兩個事件（#1557，ADR-0123），用 `extendLedgerRegistry` 登錄，不在 E1 的註冊表。錢沒有離開收款帳戶，兩件案件的帳戶與押金合計都不變：
+
+| 事件 | payload | 借方 | 貸方 |
+|---|---|---|---|
+| `deposit_transferred_out`（`deposit-transfer-events.ts`） | `accounts`：每個收款帳戶與金額 | `liability.deposit.{案件}` | 各收款帳戶 |
+| `deposit_transferred_in`（`deposit-transfer-events.ts`） | `accounts`：每個收款帳戶與金額 | 各收款帳戶 | `liability.deposit.{案件}` |
 
 一筆入帳含押金與租金時，只寫一筆 `receipt_confirmed` 分錄，同一案件。一筆匯款付兩個案件時，呼叫端拆成兩筆（ADR-0015 決議 4）。
 

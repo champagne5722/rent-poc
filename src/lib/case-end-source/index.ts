@@ -3,10 +3,10 @@ import type { OrgTx } from '../pg/with-tx';
 // 案件結束的來源（#1556，規格 #1553「結束的來源」）。
 // 租賃案件結案時記下它是到期、提前終止、續約而結束，還是起租前解除。
 //
-// 值只有四種，這一張只寫入前兩種：
+// 值只有四種：
 //   expiry                    到期（走退租結案，發起退租時選到期）
 //   early_termination         提前終止（走退租結案，發起退租時選提前終止）
-//   renewal                   續約。由續約結案的那一張票（#1557）寫入，這裡只定義
+//   renewal                   續約。新約起租日到了由系統寫入（#1557，src/lib/case-store/renewal-settlement.ts）
 //   before_start_cancellation 起租前解除。由 #1554 寫入，這裡只定義
 // 沒有來源是 null：走退租結案但發起退租時沒有填原因、舊案件沒有紀錄時，不猜。
 //
@@ -14,6 +14,7 @@ import type { OrgTx } from '../pg/with-tx';
 // 讀的規則集中在資料庫函式 org.case_end_source（migration 0481）：結案事件有來源就用它，沒有時取發起退租那一筆，兩邊都沒有是 null。
 // 已經結案的舊案件走同一個函式，所以回答與新案件一致。
 // 租賃單位的履歷（registry.rental_unit_history）用同一個來源，多「續約」這個值；別種案件既有的結束原因不變。
+// 履歷的對照寫在 registry.write_back_on_case_end（最新版在 migration 0560），是另外一份，不呼叫 org.case_end_source。來源的值或對照改動時，兩處必須一起改。
 //
 // 只有主辦組織讀得到。別的組織的成員、承租人與沒有關係的組織一律是 null。
 

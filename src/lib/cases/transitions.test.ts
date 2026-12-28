@@ -94,16 +94,17 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
   close: { type: 'close', unsettled: NO_UNSETTLED, unsettledReason: null },
   terminate_mandate: { type: 'terminate_mandate', reason: '雙方協議終止' },
   mandate_expired: { type: 'mandate_expired' },
+  renewal_effective: { type: 'renewal_effective', effectiveDate: '2026-11-08' },
   handover_effective: { type: 'handover_effective', handoverId: 'ho-1', effectiveDate: '2026-11-08' },
 };
 const INPUT_TYPES = Object.keys(INPUTS) as CaseInputType[];
 
-// 租賃案件七態乘十九種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
+// 租賃案件七態乘二十種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
 // 值是下一狀態，缺的欄位表示不接受。業務類型是 managed，所以 handover_effective 可用。
 const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, LeaseCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
   signing: { contract_completed: 'active', contract_declined: 'draft', contract_voided: 'draft' },
-  active: { start_move_out: 'move_out', handover_effective: 'closed' },
+  active: { start_move_out: 'move_out', handover_effective: 'closed', renewal_effective: 'closed' },
   move_out: {
     cancel_move_out: 'active',
     complete_move_out_inspection: 'settling',
@@ -116,7 +117,7 @@ const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, Lease
   aborted: {},
 };
 
-// 委託管理案件六態乘十九種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
+// 委託管理案件六態乘二十種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
 const MANAGEMENT_EXPECTED: Record<ManagementCaseState, Partial<Record<CaseInputType, ManagementCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
   signing: { contract_completed: 'active', contract_declined: 'draft', contract_voided: 'draft' },
@@ -144,7 +145,7 @@ describe('decideCaseTransition：租賃案件全矩陣', () => {
 
   it('矩陣涵蓋每個狀態與每種輸入', () => {
     expect(Object.keys(LEASE_EXPECTED).sort()).toEqual([...LEASE_CASE_STATES].sort());
-    expect(INPUT_TYPES).toHaveLength(19);
+    expect(INPUT_TYPES).toHaveLength(20);
   });
 });
 
@@ -257,6 +258,29 @@ describe('租賃案件：事件與 outbox', () => {
         for (const state of ['active', 'move_out', 'settling'] as const) {
           expect(decideCaseTransition(lease({ state, ...combination }), INPUTS.release_master_lease, NOW), `${combination.caseKind} ${state}`).toBeNull();
         }
+      }
+    });
+  });
+
+  // #1557：續約的新約起租日到了
+  describe('renewal_effective：生效中直接到已結案', () => {
+    it('結束來源是續約，結束日期是新約起租日，不是執行的那一天；沒有 outbox', () => {
+      expect(decideCaseTransition(lease({ state: 'active', ...LEASE_SELF }), { type: 'renewal_effective', effectiveDate: '2026-11-05' }, NOW)).toEqual({
+        state: 'closed',
+        event: { type: 'closed', occurredAt: NOW_ISO, payload: { endSource: 'renewal', endedOn: '2026-11-05' } },
+        outbox: [],
+      });
+    });
+
+    it('起租日前一天不接受，當天（台灣日期）接受', () => {
+      const input = { type: 'renewal_effective', effectiveDate: '2026-11-08' } as const;
+      expect(decideCaseTransition(lease({ state: 'active' }), input, new Date('2026-11-07T15:59:59Z'))).toBeNull();
+      expect(decideCaseTransition(lease({ state: 'active' }), input, new Date('2026-11-07T16:00:00Z'))?.state).toBe('closed');
+    });
+
+    it('其他狀態不接受', () => {
+      for (const state of LEASE_CASE_STATES.filter((s) => s !== 'active')) {
+        expect(decideCaseTransition(lease({ state }), INPUTS.renewal_effective, NOW), state).toBeNull();
       }
     });
   });

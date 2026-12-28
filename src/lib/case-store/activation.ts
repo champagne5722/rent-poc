@@ -5,6 +5,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { queueOwnerNoticeOnCompletion } from '../sublease-owner-notice/queue';
 import { isLeaseFamilyContract } from '../types';
+import { settleRenewalOnActivation } from './renewal-settlement';
 import { getCase, getCaseSourceRequestId } from './repository';
 import type { DispatchResult } from './types';
 
@@ -29,6 +30,8 @@ export async function onCaseActivated(tx: OrgTx, caseId: string, processedAt: Da
   // 轉租：附件二在送簽時已經交付，這裡只補還沒有有效交付的收件人（條例第 29 條第 2 項，#1053）。同樣不讓簽完事件回滾
   await deliverMissingConsents(tx, caseId, 'case_activated', processedAt);
   await openLedger(tx, caseId);
+  // 續約：簽完時起租日已過（含當天），當下就結束上一件案件並轉入押金（#1557）。押金台帳要先建好。起租日還沒到時由每日排程處理
+  await settleRenewalOnActivation(tx, caseId, processedAt);
 }
 
 /**
