@@ -4,6 +4,7 @@
 --   1. 本人就是當事人：承租人、共同承租人、委託人、代管租賃的出租人（屋主）、來自申請的包租案件的出租人（屋主）、轉租案件的屋主。
 --   2. 因為是組織的成員才被記上：建約的人被記成出租人（自管租賃、轉租）或受託人，包租案件的承租人（業者的簽署人），
 --      有席位的簽章人員（任職於執業主體），以及沒有來源申請的包租案件的出租人（分不出是屋主還是業者的人，一律照這一種）。
+--      轉租案件的屋主取自所連包租案件的出租人，所以所連的包租案件沒有來源申請時，屋主那一列也照這一種。
 -- 第 2 種列只在當事人仍是「記上這一列當時所靠的那個組織」的成員時算數。成員資格一刪除，同一個交易起就不算。
 --
 -- 靠哪個組織，看記上當時，不看現在：
@@ -106,6 +107,7 @@ DECLARE
   v_business    text;
   v_sourced     boolean;
   v_found       boolean;
+  v_unsourced_master boolean;
 BEGIN
   -- 簽章席位：記上當時執業主體所屬的組織。經紀人的執業主體是經紀業者，不是案件所在的組織。
   -- 沒有席位欄的簽章關係查不到是哪個執業主體，不算數
@@ -119,18 +121,27 @@ BEGIN
   IF p_relation = 'mandatary' THEN
     RETURN p_org_id;
   END IF;
-  IF p_relation IN ('co_lessee', 'mandator', 'owner') THEN
+  IF p_relation IN ('co_lessee', 'mandator') THEN
     RETURN NULL;
   END IF;
-  IF p_relation NOT IN ('lessor', 'lessee') THEN
+  IF p_relation NOT IN ('lessor', 'lessee', 'owner') THEN
     RETURN '';
   END IF;
   PERFORM set_config('app.org_id', p_org_id, true), set_config('app.in_member_lookup', '1', true);
   SELECT k.case_kind, k.business_type, k.source_request_id IS NOT NULL, true INTO v_kind, v_business, v_sourced, v_found
     FROM org.cases k WHERE k.org_id = p_org_id AND k.id = p_case_id;
+  -- 轉租案件的屋主：所連的包租案件有沒有來源申請。沒有連到包租案件時查不出來，照原本當成屋主本人
+  IF v_found AND p_relation = 'owner' AND v_kind = 'sublease' THEN
+    SELECT w.source_request_id IS NULL INTO v_unsourced_master
+      FROM org.case_links l JOIN org.cases w ON w.org_id = l.org_id AND w.id = l.prerequisite_case_id
+     WHERE l.org_id = p_org_id AND l.case_id = p_case_id AND l.kind = 'sublet_under';
+  END IF;
   PERFORM set_config('app.org_id', v_prev_org, true), set_config('app.in_member_lookup', v_prev_lookup, true);
   IF v_found IS NOT TRUE THEN
     RETURN '';
+  END IF;
+  IF p_relation = 'owner' THEN
+    RETURN CASE WHEN v_unsourced_master THEN p_org_id END;
   END IF;
   IF p_relation = 'lessor' THEN
     RETURN CASE
@@ -308,6 +319,7 @@ $$;
 
 -- 每一列是一筆成員列與原因。只放編號，不放姓名與 Email。
 --   unsourced_master_lease_lessor  沒有來源申請的包租案件的出租人。照員工關係處理：不是案件所在組織的成員就讀不到
+--   unsourced_master_lease_owner   轉租案件的屋主，所連的包租案件沒有來源申請。同上
 --   seat_without_basis             簽章席位查不到記上當時執業主體屬於哪個組織（沒有席位欄，或早於第一次改歸屬）。一律不算數
 --   managed_lessor_not_mandator    代管租賃的出租人不是所連委託案件的委託人。這個檔沒有改它的規則（仍當屋主本人），只列出來
 -- 誰能呼叫：只有定義者函式（下面的營運者入口與這個檔最後的盤點）。
@@ -332,6 +344,12 @@ BEGIN
     SELECT 'unsourced_master_lease_lessor'::text, m.org_id, m.case_id, m.id
       FROM org.case_members m JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
      WHERE m.org_id = v_org.id AND m.relation = 'lessor' AND k.case_kind = 'master_lease' AND k.source_request_id IS NULL
+    UNION ALL
+    SELECT 'unsourced_master_lease_owner'::text, m.org_id, m.case_id, m.id
+      FROM org.case_members m JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
+      JOIN org.case_links l ON l.org_id = k.org_id AND l.case_id = k.id AND l.kind = 'sublet_under'
+      JOIN org.cases w ON w.org_id = l.org_id AND w.id = l.prerequisite_case_id
+     WHERE m.org_id = v_org.id AND m.relation = 'owner' AND k.case_kind = 'sublease' AND w.source_request_id IS NULL
     UNION ALL
     SELECT 'seat_without_basis'::text, m.org_id, m.case_id, m.id
       FROM org.case_members m
@@ -376,11 +394,11 @@ DECLARE
   v_seat      integer;
   v_managed   integer;
 BEGIN
-  SELECT count(*) FILTER (WHERE r.reason = 'unsourced_master_lease_lessor'),
+  SELECT count(*) FILTER (WHERE r.reason IN ('unsourced_master_lease_lessor', 'unsourced_master_lease_owner')),
          count(*) FILTER (WHERE r.reason = 'seat_without_basis'),
          count(*) FILTER (WHERE r.reason = 'managed_lessor_not_mandator')
     INTO v_unsourced, v_seat, v_managed
     FROM registry.case_member_basis_rows() r;
-  RAISE NOTICE '待核對的案件成員列：沒有來源申請的包租案件出租人 % 筆，查不到依據的簽章席位 % 筆，不是委託人的代管租賃出租人 % 筆', v_unsourced, v_seat, v_managed;
+  RAISE NOTICE '待核對的案件成員列：沒有來源申請的包租案件的出租人與轉租屋主 % 筆，查不到依據的簽章席位 % 筆，不是委託人的代管租賃出租人 % 筆', v_unsourced, v_seat, v_managed;
 END
 $$;

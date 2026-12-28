@@ -3,6 +3,7 @@ import { useTxDriver as installTxDriver } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
+import { ownerTransactions } from './case-custodies-suite';
 import { describeRemovedStaff, MARK_CASE_SOURCED_SQL } from './removed-staff-suite';
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -23,6 +24,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         return { orgA, orgB };
       },
       owner: async <T,>(sql: string, params?: unknown[]) => (await dbh.owner.query(sql, params)).rows as T[],
+      ownerTx: ownerTransactions(async (sql, params) => ({ rows: (await dbh.owner.query(sql, params)).rows })),
       markSourced: async (caseId) => {
         const [off, mark, on] = MARK_CASE_SOURCED_SQL;
         await dbh.owner.query(off);

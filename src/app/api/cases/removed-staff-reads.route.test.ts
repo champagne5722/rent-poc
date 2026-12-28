@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { ownerTransactions } from '@/lib/case-store/case-custodies-suite';
 import { describeRemovedStaff } from '@/lib/case-store/removed-staff-suite';
 import { markCaseSourced, setupRouteDb } from '@/lib/pg/route-test-kit';
 
@@ -17,6 +18,7 @@ describeRemovedStaff('被移出組織的人（PGlite）', async () => {
     },
     owner: <T,>(sql: string, params?: unknown[]) => kit.asOwner(async (db) => (await db.query<T>(sql, params)).rows),
     markSourced: (caseId) => markCaseSourced(kit, caseId),
+    ownerTx: (fn) => kit.asOwner((db) => ownerTransactions((sql, params) => db.query(sql, params))(fn)),
     close: () => kit.close(),
   };
 });

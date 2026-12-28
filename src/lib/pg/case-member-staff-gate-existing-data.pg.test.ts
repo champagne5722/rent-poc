@@ -197,7 +197,7 @@ describe.skipIf(!adminUrl)('0610 套用在既有資料上', () => {
     // 代管租賃的出租人：cases.managed 的屋主沒有連到委託案件，所以列出 1 筆；三件席位用的代管租賃沒有出租人
     expect(Object.fromEntries(rows.map((r) => [r.reason, Number(r.n)]))).toEqual({ managed_lessor_not_mandator: 1, seat_without_basis: 1, unsourced_master_lease_lessor: 2 });
     const line = notices.find((m) => m.includes('待核對的案件成員列'));
-    expect(line).toBe('待核對的案件成員列：沒有來源申請的包租案件出租人 2 筆，查不到依據的簽章席位 1 筆，不是委託人的代管租賃出租人 1 筆');
+    expect(line).toBe('待核對的案件成員列：沒有來源申請的包租案件的出租人與轉租屋主 2 筆，查不到依據的簽章席位 1 筆，不是委託人的代管租賃出租人 1 筆');
     expect(notices.join('\n')).not.toMatch(/[0-9A-HJKMNP-TV-Z]{26}|@/);
   });
 

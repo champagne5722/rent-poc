@@ -11,6 +11,7 @@ import type { CaseMemberRelation } from '../cases';
 import { withTx } from '../pg/database';
 import { actAs, actAsContext, TEST_PARTY_ID, TEST_USER_ID } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
+import { handOver, type OwnerQuery } from './case-custodies-suite';
 import { insertCaseMember, listCurrentPartyRelations, withCaseMemberTx } from './index';
 
 // 組織成員被移出之後，靠在職身分才有的案件成員列不再讓他讀到案件（migration 0610）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
@@ -27,6 +28,8 @@ export interface RemovedStaffEnv {
   owner<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
   /** 把案件標成來自已接受的申請（見 MARK_CASE_SOURCED_SQL）。 */
   markSourced(caseId: string): Promise<void>;
+  /** 以 app_owner 的身分在一個交易內執行（經手紀錄的限制在提交時檢查）。只用來寫測試的換手。 */
+  ownerTx<T>(fn: (query: OwnerQuery) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -317,6 +320,22 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(await seenFromOrgB(owner)).toContain(cases.master_lease);
       });
 
+      it('轉租案件的屋主取自所連的包租案件：包租案件沒有來源申請時，屋主那一列也照員工關係；連到來自申請的照常', async () => {
+        const link = (caseId: string, masterLeaseId: string) =>
+          withTx({ kind: 'org', orgId: orgA }, (tx) => tx.query(`INSERT INTO org.case_links (org_id, case_id, kind, prerequisite_case_id) VALUES ($1, $2, 'sublet_under', $3)`, [orgA, caseId, masterLeaseId]));
+        const underLegacy = await insertCase(orgA, 'sublease', [{ partyId: owner.partyId, relation: 'owner' }]);
+        const underSourced = await insertCase(orgA, 'sublease', [{ partyId: owner.partyId, relation: 'owner' }]);
+        await link(underLegacy, legacyOwner);
+        await link(underSourced, cases.master_lease);
+        const seen = await seenFromOrgB(owner);
+        expect(seen).not.toContain(underLegacy);
+        expect(seen).toContain(underSourced);
+        // 沒有連到包租案件的轉租案件（原本的資料準備）照原本的規則
+        expect(seen).toContain(cases.sublease);
+        const rows = await env.owner<{ case_id: string }>(`SELECT case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_owner' AND org_id = $1`, [orgA]);
+        expect(rows.map((r) => r.case_id)).toEqual([underLegacy]);
+      });
+
       it('這兩筆出租人列進待核對，來自申請的那一件不列', async () => {
         const rows = await env.owner<{ reason: string; case_id: string }>(`SELECT reason, case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_lessor' AND org_id = $1`, [orgA]);
         expect(rows.map((r) => r.case_id).sort()).toEqual([legacyStaff, legacyOwner].sort());
@@ -441,6 +460,24 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(await seenFromOrgB(ghost)).toEqual([]);
         const rows = await env.owner<{ n: string }>(`SELECT count(*) AS n FROM registry.case_member_basis_rows() WHERE reason = 'seat_without_basis' AND case_id = $1`, [caseId]);
         expect(Number(rows[0].n)).toBe(2);
+      });
+    });
+
+    describe('案件交給別的組織經手之後（ADR-0122）', () => {
+      let handler: string;
+      beforeEach(async () => {
+        handler = await newOrg('接手的組織');
+        for (const kind of ['lease_self', 'lease_managed', 'master_lease'] as const) {
+          await env.ownerTx((query) => handOver(query, { orgId: orgA, caseId: cases[kind], to: handler }));
+        }
+      });
+
+      it('本人就是當事人的照常讀得到；靠原組織在職身分的，還在原組織時照常、離開之後讀不到', async () => {
+        expect(await seenFromOrgB(owner)).toEqual([cases.lease_managed, cases.sublease, cases.master_lease, cases.management].sort());
+        expect(await seenFromOrgB(staff)).toEqual(Object.values(cases).sort());
+        await removeFromOrgA(staff);
+        expect(await seenFromOrgB(staff)).toEqual([]);
+        expect(await seenFromOrgB(owner)).toEqual([cases.lease_managed, cases.sublease, cases.master_lease, cases.management].sort());
       });
     });
 
