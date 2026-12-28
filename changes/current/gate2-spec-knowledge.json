@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1811-ASSET-VALUE-DECISION",
-  "spec_summary": "只改文件：用詞表「估值」、對照表 S34 改寫並加 I44、功能清單 F04、設計圖冊 D-22 與更新紀錄。功能本身已定、還沒做，在 #1812。",
+  "spec_summary": "只改文件：用詞表「估值」、對照表 S34 改寫並加 I44、I45、功能清單 F04、設計圖冊 D-22 與更新紀錄。功能本身已定、還沒做，在 #1812。",
   "out_of_scope": [
     "不改程式行為",
     "不改歷史研究報告",
@@ -16,7 +16,7 @@
     {
       "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "S34 改寫並留 history，新增 I44。#1804、#1798、#1803 也改 S34；#1778 新增到 I43。"
+      "conflict_notes": "S34 改寫並留 history，新增 I44、I45。#1804、#1798、#1803 也改 S34；#1778 新增到 I43。"
     },
     {
       "module": "docs/design-atlas",
@@ -58,13 +58,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "9f5a95ab01c94a477f4a8a81f18a0becb63de3e94f360d0bb75b6ed4924f73dc"
+      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "9f5a95ab01c94a477f4a8a81f18a0becb63de3e94f360d0bb75b6ed4924f73dc"
+    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只改正一條決定的文件紀錄，沒有新模組或新流程。",
