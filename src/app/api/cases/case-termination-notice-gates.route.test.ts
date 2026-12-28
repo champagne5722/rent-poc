@@ -175,11 +175,12 @@ describe('必改 2：共同的入口重查等待條件', () => {
     expect(await stateOf(caseId)).toBe('active');
   });
 
-  it('雙方同意提前終止、還沒入住：同一個條件，先完成入住點交或聲明已入住', async () => {
+  it('雙方同意提前終止不看入住：和之前相同，沒有入住點交也能發起（等待入住是終止通知的條件）', async () => {
     const { caseId } = await seed({ term: RUNNING_TERM(), movedIn: false });
-    await refused(await moveOut(caseId, MUTUAL()), 409, 'not_moved_in');
-    expect((await moveOut(caseId, { ...MUTUAL(), movedInWithoutRecord: true })).status).toBe(200);
-    expect(await started(caseId)).toEqual([expect.objectContaining({ terminationKind: 'mutual_agreement', movedInDeclared: true })]);
+    expect((await moveOut(caseId, MUTUAL())).status).toBe(200);
+    const [event] = await started(caseId);
+    expect(event).toMatchObject({ terminationKind: 'mutual_agreement' });
+    expect(event).not.toHaveProperty('movedInDeclared');
   });
 });
 
@@ -369,7 +370,11 @@ describe('必改 8：屋主提前終止包租，五日的通知期限從知悉�
     const sub = await seed({ kind: 'sublease', term: RUNNING_TERM(), master: master.caseId });
     const data = await recorded(master.caseId, futureNotice());
     expect(data.case).toMatchObject({ state: null, hold: 'not_moved_in', subleaseNotice: { deadline: day(4), subleaseCaseIds: [sub.caseId], total: 1 } });
+    const [reminder] = await reminders();
     expect(await reminders()).toHaveLength(1);
+    for (const text of [day(4), '第 30 條第 1 項', '1 件轉租']) expect(reminder, text).toContain(text);
+    // 通知不放原因文字：原因可能含個資
+    expect(reminder).not.toContain('另有規劃');
     expect(await stateOf(sub.caseId)).toBe('active');
     // 之後才進退租中：期限沒有變，不再通知一次
     expect((await moveOut(master.caseId, { movedInWithoutRecord: true })).status).toBe(200);
@@ -409,6 +414,24 @@ describe('驗收第 5 項：租期先到期的過早提示也要完整', () => {
     const body = await refused(await record(caseId, { ...ANY_TIME, terminationDate: '2026-01-31' }), 422, 'term_ends_first');
     expect(body).toMatchObject({ earliestDate: '2026-02-28' });
     for (const text of ['2026-02-28', '2026-01-31', '不用另外賠償', '雙方同意', '補償最多一個月租金']) expect(body.error, text).toContain(text);
+  });
+});
+
+describe('契約「得不先期通知」的情形沒有涵蓋：登記時明說', () => {
+  it('選項帶這句說明並標出會碰到的依據；法定事由太早被擋下時，說明也寫出來', async () => {
+    const { caseId } = await seed({ term: RUNNING_TERM() });
+    const { options } = (await json(await getNotices(req('GET'), ids(caseId)))).data;
+    expect(options.notCovered).toContain('得不先期通知');
+    expect(Object.fromEntries(options.bases.map((b: Json) => [b.basis, b.noPriorNoticeExceptionNotCovered]))).toEqual({
+      agreed_any_time: false, lessor_statutory: true, lessor_rebuild: false, lessee_statutory: true, lessee_death: false,
+    });
+    // 危害公共安全想當天終止：系統照滿 30 日擋下，並說明這種情形還沒有涵蓋
+    const body = await refused(await record(caseId, { ...futureNotice(), cause: 'other', terminationDate: day(0) }), 422, 'before_earliest');
+    expect(body.error).toContain('得不先期通知');
+    expect(body.error).toContain('還沒有涵蓋');
+    // 約定得任意終止沒有這個但書，不帶這句
+    const anyTime = await refused(await record(caseId, { ...futureNotice(), basis: 'agreed_any_time', givenBy: 'lessee', cause: undefined, terminationDate: day(0) }), 422, 'before_earliest');
+    expect(anyTime.error).not.toContain('得不先期通知');
   });
 });
 

@@ -344,7 +344,8 @@ describe('轉租：業者送簽前就擋下', () => {
 });
 
 describe('期間的終點：租期迄日、終止日、退租點交完成日，取最早的一天', () => {
-  const earlyEnd = (terminationDate: string) => ({ endReason: 'early_termination', terminationDate, reason: '工作調動' });
+  /** 雙方同意提前終止（#1603：一方通知終止要登記終止通知，不從發起退租走）。 */
+  const earlyEnd = (terminationDate: string) => ({ endReason: 'mutual_termination', terminationDate, reason: '工作調動', agreedOn: day(0) });
   async function occupied(): Promise<{ propertyId: string; caseId: string; contractId: string; lessee: string }> {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     return { propertyId, ...(await activeLease(propertyId, term(-30, 300))) };
@@ -366,15 +367,18 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
   });
 
   it('到期退租、點交還沒完成：終點仍是租期迄日', async () => {
-    const o = await occupied();
+    // 到期前 30 天起才能以到期發起退租，所以用 30 天後到期的租約
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    const o = { propertyId, ...(await activeLease(propertyId, term(-300, 30))) };
     await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
-    await expectBlocked((await readyLease(o.propertyId, term(61, 400))).id, overlapMessage('整戶', '租約', day(61), day(300)), 'whole_unit');
+    await expectBlocked((await readyLease(o.propertyId, term(20, 400))).id, overlapMessage('整戶', '租約', day(20), day(30)), 'whole_unit');
   });
 
   it('點交完成日早於起租日：不佔期間，也沒有系統錯誤', async () => {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     const o = { propertyId, ...(await activeLease(propertyId, term(30, 300))) };
-    await ok(await startMoveOut(req('POST'), ctx(o.caseId)));
+    // 還沒起租就雙方同意結束：終止日是起租日那一天（起租前的解除另由 #1554 做）
+    await ok(await startMoveOut(req('POST', earlyEnd(day(30))), ctx(o.caseId)));
     await confirmMoveOut(o);
     expect(await caseStateOf(o.caseId)).toBe('settling');
     await sendOk((await readyLease(o.propertyId, term(30, 300))).id);
@@ -451,7 +455,7 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
 
   it('退租點交視為完成：以標記視為完成的那一天為準，隔天起能送簽', async () => {
     const o = await occupied();
-    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
     await deemMoveOut(o.caseId);
     await expectBlocked((await readyLease(o.propertyId, term(0, 400))).id, overlapMessage('整戶', '租約', day(0), day(0)), 'whole_unit');
     await sendOk((await readyLease(o.propertyId, term(1, 400))).id);
@@ -459,12 +463,13 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
 
   it('規則上線前就完成的退租點交：部署時補上完成日，隔天起能送簽', async () => {
     const o = await occupied();
-    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
     await kit.asOwner((db) => db.query('ALTER TABLE org.inspection_records DISABLE TRIGGER inspection_records_mirror_handed_back'));
     await confirmMoveOut(o);
     await kit.asOwner((db) => db.query('ALTER TABLE org.inspection_records ENABLE TRIGGER inspection_records_mirror_handed_back'));
     const next = await readyLease(o.propertyId, term(1, 400));
-    await expectBlocked(next.id, overlapMessage('整戶', '租約', day(1), day(300)), 'whole_unit');
+    // 完成日還沒補上：終點是雙方同意的終止日
+    await expectBlocked(next.id, overlapMessage('整戶', '租約', day(1), day(60)), 'whole_unit');
     await kit.asOwner((db) => db.exec(readFileSync(path.join(MIGRATIONS_DIR, '0515_case_term_overlap_backfill.sql'), 'utf8')));
     await sendOk(next.id);
   });
@@ -573,7 +578,7 @@ describe('已經佔著期間的案件只改狀態、資料庫擋下', () => {
     await kit.asOwner((db) => db.query('ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap'));
   }
 
-  it('既有的重疊：簽完、發起退租、取消到期退租、點交完成進結算都不擋', async () => {
+  it('既有的重疊：簽完、發起退租、取消退租、點交完成進結算都不擋', async () => {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     const sending = await readyLease(propertyId, term(10, 300));
     await sendOk(sending.id);
@@ -583,10 +588,12 @@ describe('已經佔著期間的案件只改狀態、資料庫擋下', () => {
     });
     await ok(await mockAdvance(req('POST', { contract_id: sending.id, event: 'completed' })));
     expect(await caseStateOf(sending.case_id)).toBe('active');
-    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(sending.case_id)));
+    const agreed = (terminationDate: string) => ({ endReason: 'mutual_termination', terminationDate, reason: '工作調動', agreedOn: day(0) });
+    // 終止日就是租期迄日：取消退租不會讓期間延後，只改狀態，所以不重新檢查
+    await ok(await startMoveOut(req('POST', agreed(day(300))), ctx(sending.case_id)));
     await ok(await cancelMoveOut(req('POST'), ctx(sending.case_id)));
     expect(await caseStateOf(sending.case_id)).toBe('active');
-    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(legacy.caseId)));
+    await ok(await startMoveOut(req('POST', agreed(day(60))), ctx(legacy.caseId)));
     await confirmMoveOut(legacy);
     expect(await caseStateOf(legacy.caseId)).toBe('settling');
   });

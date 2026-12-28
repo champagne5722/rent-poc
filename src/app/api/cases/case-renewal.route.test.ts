@@ -292,7 +292,9 @@ describe('接續不是前提', () => {
 });
 
 describe('退租：有進行中的續約時擋下（renewal_in_progress）', () => {
-  const moveOut = (caseId: string) => postMoveOut(new NextRequest('http://localhost/api/x', { method: 'POST', body: JSON.stringify({ endReason: 'expiry' }) }), ids(caseId));
+  // 租期是 2027-01-01 到 2029-12-31，離到期還很久，所以用雙方同意提前終止（#1603：到期前 30 天起才能以到期發起）
+  const AGREED = { endReason: 'mutual_termination', terminationDate: '2027-06-30', reason: '雙方談妥', agreedOn: '2026-12-01' };
+  const moveOut = (caseId: string) => postMoveOut(new NextRequest('http://localhost/api/x', { method: 'POST', body: JSON.stringify(AGREED) }), ids(caseId));
 
   it('續約案件是草稿或簽署中：發起退租回 409 renewal_in_progress，來源案件仍在生效中', async () => {
     for (const state of ['draft', 'signing']) {

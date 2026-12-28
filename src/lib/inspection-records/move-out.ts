@@ -47,7 +47,7 @@ export type MoveOutFailure =
   | 'agreed_on_in_future'
   /** 已經有終止通知，不能再改成雙方同意提前終止（#1603）。 */
   | 'termination_notice_exists'
-  /** 提前終止而終止日還沒過，卻沒有入住的紀錄：先完成入住點交，或由經手方聲明承租人已經入住（#1603）。 */
+  /** 有終止通知而終止日還沒過，卻沒有入住的紀錄：先完成入住點交，或由經手方聲明承租人已經入住（#1603）。 */
   | 'not_moved_in'
   /** 終止通知的終止日早於起租日：這份租約不會起租，不走退租（怎麼結束由 #1554 做）。 */
   | 'termination_before_term_start'
@@ -77,29 +77,14 @@ export type MoveOutResult =
   | { ok: true; state: 'active' }
   | ({ ok: false; reason: MoveOutFailure } & MoveOutFailureDetail);
 
-/**
- * 包租提前終止時給主辦組織的站內通知。不放原因文字與承租人資料：原因是使用者輸入，可能含個資。
- * by 是 lessor：屋主通知終止，條例第 30 條第 1 項的五日期限。
- * by 是 mutual：雙方同意提前終止。條例第 30 條第 1 項寫的是「出租人提前終止」，雙方同意時法律沒有明文；
- *   轉租的承租人一樣受影響，所以比照同一個期限提醒，文字寫明這是比照，不寫成法定期限。
- */
-export function subleaseNoticeDueText(deadline: string, total: number, by: 'lessor' | 'mutual' = 'lessor'): { title: string; body: string } {
-  const holiday = '期限的最後一天是休息日時，依民法第 122 條順延到下一個上班日。';
-  if (by === 'mutual') {
-    return {
-      title: '包租經雙方同意提前終止：請通知轉租的承租人',
-      body:
-        `包租經雙方同意提前終止，底下有 ${total} 件轉租案件還沒結束。轉租不會自動終止。` +
-        `租賃住宅市場發展及管理條例第 30 條第 1 項的五日期限寫的是出租人提前終止；雙方同意時法律沒有明文，建議比照在 ${deadline}（含）以前通知這些承租人終止轉租契約。` +
-        holiday,
-    };
-  }
+/** 屋主提前終止包租時給主辦組織的站內通知。不放原因文字與承租人資料：原因是使用者輸入，可能含個資。 */
+export function subleaseNoticeDueText(deadline: string, total: number): { title: string; body: string } {
   return {
     title: '屋主提前終止包租：請通知轉租的承租人',
     body:
       `屋主提前終止包租，底下有 ${total} 件轉租案件還沒結束。轉租不會自動終止。` +
       `依租賃住宅市場發展及管理條例第 30 條第 1 項，請在 ${deadline}（含）以前通知這些承租人終止轉租契約。` +
-      holiday,
+      '期限的最後一天是休息日時，依民法第 122 條順延到下一個上班日。',
   };
 }
 
@@ -140,13 +125,14 @@ export interface StartMoveOutInput {
  * - 雙方同意提前終止：填終止日、原因與雙方同意的日期。已經有終止通知時不能用。
  * 沒有通知又沒有說是哪一種，或送舊的「提前終止」，都擋下：沒有依據、送達日與證明的單方終止進不了退租中。
  *
- * 入住的事實（提前終止而終止日還沒過時才看）：進了退租中就不能再建入住點交，所以必須已經入住
- * （hasMovedIn：入住點交雙方確認，或續約案件的新租期已開始）；沒有紀錄時，租期已開始而且經手方聲明承租人已經入住才放行，事件記 movedInDeclared。
- * 終止日已過、或原因是到期時，租約已經或即將結束，不再要求入住點交。
- * 終止通知的終止日早於起租日時不走退租（#1554）。
+ * 入住的事實（有終止通知、終止日還沒過時才看，規格 #1585）：還沒入住的案件照常起租與入住點交，點交後才進退租中；
+ * 進了退租中就不能再建入住點交。所以必須已經入住（hasMovedIn：入住點交雙方確認，或續約案件的新租期已開始）；
+ * 沒有紀錄時，租期已開始而且經手方聲明承租人已經入住才放行，事件記 movedInDeclared。終止日已過時租約已經終止，不再要求入住點交。
+ * 終止通知的終止日早於起租日時不走退租（#1554）。到期與雙方同意沒有入住的條件，和 #1603 之前相同。
  *
  * 包租：屋主通知終止時，通知轉租承租人的期限在登記通知當下就已經通知業者（recordNotice），這裡只回期限與清單，不再通知一次。
- * 雙方同意提前終止時在這裡通知，文字寫明是比照。轉租案件不自動結束，狀態不變。
+ * 雙方同意提前終止沒有這個期限：條例第 30 條第 1 項寫的是出租人提前終止（docs/research/paper-signing-settlement-expiry-law.md），和 #1603 之前
+ * 「不是屋主提前終止就不提醒」的做法相同。轉租案件不自動結束，狀態不變。
  */
 export async function startMoveOut(tx: OrgTx, input: StartMoveOutInput): Promise<MoveOutResult> {
   // 先鎖案件：和登記終止通知依序進行，下面讀到的通知才不會漏掉剛寫入的那一筆（#1603）
@@ -183,15 +169,17 @@ export async function startMoveOut(tx: OrgTx, input: StartMoveOutInput): Promise
     endReason = given;
   }
 
+  // 一方通知終止的等待條件（規格 #1585：還沒入住的照常起租與入住點交，點交後才進退租中）。
+  // 到期與雙方同意沒有這個條件：到期時租約即將結束；雙方同意是兩邊談好的，和 #1603 之前相同
   let movedInDeclared = false;
-  if (endReason.kind !== 'expiry' && today <= endReason.terminationDate && !(await hasMovedIn(tx, input.caseId, bounds.termStart, today))) {
+  if (notice && today <= notice.terminationDate && !(await hasMovedIn(tx, input.caseId, bounds.termStart, today))) {
     const termStarted = bounds.termStart === null || bounds.termStart <= today;
     if (!(input.movedInWithoutRecord === true && termStarted)) return { ok: false, reason: 'not_moved_in' };
     movedInDeclared = true;
   }
 
-  // 包租提前終止：通知轉租承租人的期限。屋主通知終止從送達日算；雙方同意從同意的日期算（比照）
-  const knownOn = !isMasterLease ? null : endReason.kind === 'mutual_termination' ? endReason.agreedOn : endReason.kind === 'early_termination' ? endReason.knownOn : null;
+  // 屋主通知終止包租：通知轉租承租人的期限，從業者知悉的日期（送達日）算
+  const knownOn = endReason.kind === 'early_termination' ? endReason.knownOn : null;
   const noticeDeadline = knownOn === null ? null : subleaseNoticeDeadline(knownOn);
 
   const result = await dispatch(
@@ -210,18 +198,19 @@ export async function startMoveOut(tx: OrgTx, input: StartMoveOutInput): Promise
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
 
-  const subleaseNotice = knownOn === null ? null : await remindSubleaseNotice(tx, input.caseId, knownOn, endReason.kind === 'mutual_termination' ? 'mutual' : 'silent');
+  // 期限在登記通知當下已經通知過業者，這裡只算不通知
+  const subleaseNotice = knownOn === null ? null : await remindSubleaseNotice(tx, input.caseId, knownOn, 'silent');
   return { ok: true, state: 'move_out', subleaseNotice };
 }
 
 /**
- * 包租提前終止：算出通知轉租承租人的期限，列出還沒結束的轉租案件。
- * mode 是 lessor 或 mutual 時，底下有轉租就在主辦組織寫站內通知；silent 只算不通知（期限已經通知過）。
+ * 屋主提前終止包租：算出通知轉租承租人的期限，列出還沒結束的轉租案件。
+ * mode 是 notify 時，底下有轉租就在主辦組織寫站內通知；silent 只算不通知（期限已經通知過）。
  */
-export async function remindSubleaseNotice(tx: OrgTx, caseId: string, knownOn: string, mode: 'lessor' | 'mutual' | 'silent' = 'lessor'): Promise<SubleaseNoticeReminder> {
+export async function remindSubleaseNotice(tx: OrgTx, caseId: string, knownOn: string, mode: 'notify' | 'silent' = 'notify'): Promise<SubleaseNoticeReminder> {
   const deadline = subleaseNoticeDeadline(knownOn);
   const open = await openSubleasesOf(tx, caseId);
-  if (mode !== 'silent' && open.total > 0) await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(deadline, open.total, mode), linkPath: `/cases/${caseId}` });
+  if (mode === 'notify' && open.total > 0) await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(deadline, open.total), linkPath: `/cases/${caseId}` });
   return { deadline, subleaseCaseIds: open.ids, total: open.total };
 }
 

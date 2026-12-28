@@ -112,9 +112,10 @@ export function endReasonPayload(value: Exclude<MoveOutEndReason, { kind: 'unspe
       terminationDate: value.terminationDate,
       endReasonText: value.reason,
       agreedOn: value.agreedOn,
+      // 雙方同意不是屋主單方終止：沒有知悉日，也沒有通知轉租承租人的法定期限
       terminatedByLessor: null,
-      knownOn: noticeDeadline === null ? null : value.agreedOn,
-      subleaseNoticeDeadline: noticeDeadline,
+      knownOn: null,
+      subleaseNoticeDeadline: null,
     };
   }
   return {

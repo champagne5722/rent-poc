@@ -197,10 +197,11 @@ export interface ManagedSeed {
 
 /**
  * 代管租賃案件：orgA 是代管業者，屋主是王先生（orgB 的成員），委託範圍由 scopes 決定（'handover' 是點交）。
- * 委託走真的申請、接受與生效；租賃案件由業者從物件建立，再直接設成生效中、契約已簽完（租期 2025-07-01 到 2027-06-30，約定得任意終止）。
+ * 委託走真的申請、接受與生效；租賃案件由業者從物件建立，再直接設成生效中、契約已簽完（租期預設 2025-07-01 到 2027-06-30，約定得任意終止）。
  * 結束後身分是業者的管理員。
  */
-export async function seedManaged(scopes: string[]): Promise<ManagedSeed> {
+export async function seedManaged(scopes: string[], term: [string, string] = ['2025-07-01', '2027-06-30']): Promise<ManagedSeed> {
+  const [start, end] = term;
   await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生') ON CONFLICT DO NOTHING`, [WANG]));
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
@@ -209,9 +210,9 @@ export async function seedManaged(scopes: string[]): Promise<ManagedSeed> {
   const created = await createContract(req('POST', { case_kind: 'lease', property_id: granted.propertyId }));
   expect(created.status, await created.clone().text()).toBe(201);
   const { id: contractId, case_id: caseId } = (await json(created)).data;
-  await ownerSql(`UPDATE org.cases SET state = 'active', term_start = '2025-07-01', term_end = '2027-06-30' WHERE id = $1`, [caseId]);
+  await ownerSql(`UPDATE org.cases SET state = 'active', term_start = $2, term_end = $3 WHERE id = $1`, [caseId, start, end]);
   await ownerSql(`UPDATE org.contracts SET status = 'completed', fields = fields || $2::jsonb WHERE id = $1`, [
-    contractId, JSON.stringify({ templateVersion: 7, leaseTerms: { earlyTermination: 'allowed' }, equipmentAnnex: ANNEX, startDate: '2025-07-01', endDate: '2027-06-30' }),
+    contractId, JSON.stringify({ templateVersion: 7, leaseTerms: { earlyTermination: 'allowed' }, equipmentAnnex: ANNEX, startDate: start, endDate: end }),
   ]);
   const lessee = await inA(async (tx) => {
     const partyId = await findOrCreateParty(tx, 'lessee@example.com', '承租人');

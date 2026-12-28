@@ -81,7 +81,7 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
 
     const setState = (caseId: string, state: string) => app(`UPDATE org.cases SET state = $2, updated_at = now() WHERE id = $1`, [caseId, state]);
     const start = async (caseId: string) => {
-      const result = await env.as(env.practice, (tx) => startMoveOut(tx, { caseId, actorPartyId: env.practice.partyId }));
+      const result = await env.as(env.practice, (tx) => startMoveOut(tx, { caseId, actorPartyId: env.practice.partyId, endReason: { kind: 'expiry' } }));
       expect(result).toMatchObject({ ok: true, state: 'move_out' });
     };
     const cancel = async (caseId: string) => {

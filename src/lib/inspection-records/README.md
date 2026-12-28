@@ -19,7 +19,8 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 - 全部承租人確認後，紀錄才能標為已確認：觸發器檢查案件目前有效的承租人是否都有確認列。
 - 確認列記下方式（migration 0340）：`method` 是 `link`（承租人自己從點交確認連結確認）或 `on_site`（現場確認，出租方或主辦組織代為記錄，ADR-0100 決議 5）。`on_site` 必須有 `recorded_by_party_id`，`link` 不得有。確認的人仍必須是案件目前有效的承租人。稽核動作 `inspection.confirm_on_site`。視圖的 `confirmations[]` 多 `method` 與 `recordedByName`；承租人端的視圖不放這兩項。
 - 寫入者檢查（migration 0341）：`link` 的寫入者必須是承租人本人，`on_site` 的 `recorded_by_party_id` 必須是寫入者本人，兩者都要有行為者。這取代 0110 的舊說明「這張表只有 withCaseMemberTx 的固定 repository 方法寫入」與觸發器內「出租方不得代為確認」：出租方現在能記錄 `on_site`，但確認的人仍是承租人。
-- 已知限制：代管案件委託範圍不含點交時，屋主與代管業者都不能記錄現場確認，與既有點交寫入權限一致。
+- 代管案件的業者不能代辦點交時（委託無效、範圍不含點交、業別沒有驗證或沒有可簽章的管理人員），點交由屋主自己做（#1603，`lessor-path.ts`、`route-support.ts` 的 `inLessorSideTx`）：屋主能建立、改草稿、送出、記催告、標記視為完成與發起退租，走 `withCaseMemberTx`。業者能代辦時屋主被擋下（409 `handler_records`）。業者的委託範圍不因此改變。
+- 已知限制：照片、出租方的補充紀錄與現場確認仍只開給主辦組織。代管案件由屋主自己點交時，屋主不能上傳照片、不能補充，也不能記錄現場確認；承租人從點交確認連結確認。
 
 ## 動作
 
@@ -68,10 +69,10 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 
 ### 流程
 
-1. `POST /api/cases/[id]/move-out`：發起退租（`move_out.start`）。案件 `active` 進 `move_out`，走 `dispatch()` 的 `start_move_out`。`POST .../move-out/cancel` 取消（`move_out.cancel`）：退租點交是草稿時保留；待承租人確認時撤回（`state` 是 `withdrawn`，migration 0400，R10），之後讀不到、不能確認，重新發起退租能建新的；已確認或視為完成時不能取消。
+1. `POST /api/cases/[id]/move-out`：發起退租（`move_out.start`）。案件 `active` 進 `move_out`，走 `dispatch()` 的 `start_move_out`。這個入口只留兩種結束（#1603）：租期到期（`expiry`，到期前 30 天起）與雙方同意提前終止（`mutual_termination`，要填雙方同意的日期）；一方通知終止要登記終止通知（`src/lib/termination-notices/`），送達後案件自動進 `move_out`。進 `move_out` 的條件只寫在 `startMoveOut` 一處：有終止通知而終止日還沒過時必須已經入住（`occupancy.ts` 的 `hasMovedIn`），沒有入住點交紀錄時由經手方聲明（`movedInWithoutRecord`）；到期與雙方同意不看入住。`POST .../move-out/cancel` 取消（`move_out.cancel`）：退租點交是草稿時保留；待承租人確認時撤回（`state` 是 `withdrawn`，migration 0400，R10），之後讀不到、不能確認，重新發起退租能建新的；已確認或視為完成時不能取消。
 2. `POST /api/cases/[id]/inspections` 帶 `{ kind: 'move_out' }`：建立退租點交草稿。案件必須在 `move_out`，目前合約已完成。設備列從合約凍結的設備附件快照，與入住點交用動產編號對照。每列預填現在的那一件（`current`），找不到時標 `notInUnit`。草稿用 `rows[].currentMovableId` 改選，只收候選集合（`current-movables.ts`）。
 3. 改草稿、送出、承租人確認與補充，與入住點交相同。送出時通知承租人的信，標題與本文寫「退租點交」。
-4. 全部承租人確認（`confirmInspection`）：租賃自管案件的案件進 `settling`（`complete_move_out_inspection`）。租賃代管、包租與轉租案件要等點交證明完成（MIL-138，條例第 32 條第 1 項第 4 款），確認完成但案件仍在 `move_out`，回應的 `caseAdvanced` 是 `false`。
+4. 全部承租人確認（`confirmInspection`）：租賃自管案件的案件進 `settling`（`complete_move_out_inspection`）。租賃代管、包租與轉租案件要等點交證明完成（MIL-138，條例第 32 條第 1 項第 4 款），確認完成但案件仍在 `move_out`，回應的 `caseAdvanced` 是 `false`。例外（#1603）：租賃代管案件的退租點交由屋主自己送出時，沒有業者的點交證明，確認完成就進 `settling`。
 5. 承租人不配合：`POST .../inspections/[id]/demand-notices` 記催告（`inspection.demand_notice`）。記催告不推進案件，也不標為完成。
 6. 所定期限屆至（資料庫的台北日期晚於所定期限，期限當天不算）：`POST .../inspections/[id]/deem-complete` 標記視為完成（`inspection.deem_complete`）。紀錄的 `state` 是 `deemed_completed`，案件進 `settling`（`advance_after_notice`，催告路徑，任何案件種類都能走）。
 7. 承租人確認了點交卻拒簽點交證明，或一直不簽（MIL-254）：`POST .../inspections/[id]/external-completion` 記錄點交證明在系統外完成（`inspection_certificate.record_external`，主辦組織的 `admin`、`staff`）。條件是案件在 `move_out`、退租點交已確認、線上的證明沒有簽署中也沒有簽完（簽署中要先撤回）。記錄與案件進 `settling`（`complete_move_out_certificate_external`）在同一個交易，還沒送簽的證明同時作廢。記錄只增不改，之後這筆點交紀錄不能再產出或送簽證明。模組在 `src/lib/inspection-external-completion/`，表是 `org.inspection_external_completions`（migration 0110_inspections_and_repairs）。承租人與出租人在點交資料的 `certificateExternalCompletion` 看到完成日期與記錄時間，沒有備註與掃描檔。

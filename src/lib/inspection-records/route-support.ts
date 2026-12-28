@@ -68,7 +68,7 @@ export interface LessorSideActor {
 export const memberCanWrite = (rc: RequestContext): boolean => !(rc.kind === 'org' && rc.role === 'viewer');
 
 /**
- * 出租方路徑，含代管案件的屋主（#1603）：建立、填寫與送出點交、記催告、標記視為完成、發起退租用這個。
+ * 出租方路徑，含代管案件的屋主（#1603）：建立、填寫與送出點交、記催告、標記視為完成、發起與取消退租用這個。
  * - 主辦組織的成員：和 inHostOrgTx 相同，在自己的組織交易內寫入。
  * - 代管租賃案件的屋主，而且業者不能代辦點交（lessorConductsHandover）：走 withCaseMemberTx，寫入案件所在的組織。
  *   業者能代辦時回 409 handler_records，由業者做；業者的委託範圍不因此改變。
@@ -76,7 +76,7 @@ export const memberCanWrite = (rc: RequestContext): boolean => !(rc.kind === 'or
  * 照片、補充紀錄與現場確認仍只開給主辦組織（inHostOrgTx）：屋主送出點交不需要它們。
  */
 export async function inLessorSideTx(
-  action: Extract<ActionId, 'inspection.record' | 'inspection.demand_notice' | 'inspection.deem_complete' | 'move_out.start'>,
+  action: Extract<ActionId, 'inspection.record' | 'inspection.demand_notice' | 'inspection.deem_complete' | 'move_out.start' | 'move_out.cancel'>,
   caseId: string,
   handler: (tx: OrgTx, actor: LessorSideActor) => Promise<Response>,
 ): Promise<Response> {
@@ -242,7 +242,7 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
     case 'not_moved_in':
       return jsonError(
         409,
-        '這件案件還沒有入住點交的紀錄。請先完成入住點交，案件才能進退租中。承租人其實已經入住、只是沒有紀錄時，租期開始之後由經手方聲明承租人已經入住，再發起一次',
+        '終止通知已經送達，但這件案件還沒有入住點交的紀錄。請先完成入住點交，案件就會進退租中。承租人其實已經入住、只是沒有紀錄時，租期開始之後由經手方聲明承租人已經入住，再發起一次',
         'not_moved_in',
       );
     case 'termination_before_term_start':

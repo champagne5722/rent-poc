@@ -160,7 +160,7 @@ async function noticePayload(deadlineDays: number) {
 describe('POST /api/cases/[id]/move-out：發起退租', () => {
   it('200：案件進 move_out，寫案件事件與稽核', async () => {
     const { caseId } = await seedCase();
-    const res = await postStart(jsonReq('POST'), ids(caseId));
+    const res = await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     expect(res.status).toBe(200);
     expect((await json(res)).data).toEqual({ state: 'move_out', subleaseNotice: null });
     expect(await caseState(caseId)).toBe('move_out');
@@ -171,34 +171,34 @@ describe('POST /api/cases/[id]/move-out：發起退租', () => {
   it('只有 active 能發起退租：已經在退租中、生效前、結算中與結案後都被動作表擋下（404）', async () => {
     for (const state of ['move_out', 'draft', 'settling', 'closed']) {
       const other = await seedCase({ state });
-      expect(await snap(await postStart(jsonReq('POST'), ids(other.caseId)))).toEqual(NOT_FOUND);
+      expect(await snap(await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(other.caseId)))).toEqual(NOT_FOUND);
     }
   });
 
   it('承租人、唯讀角色、別的組織、委託管理案件都被擋下', async () => {
     const { caseId, lessees } = await seedCase();
     asTenant(lessees[0]);
-    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(403);
+    expect((await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId))).status).toBe(403);
     asOrg('viewer');
-    expect(await snap(await postStart(jsonReq('POST'), ids(caseId)))).toEqual(NOT_FOUND);
+    expect(await snap(await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId)))).toEqual(NOT_FOUND);
     actAs(kit.orgB);
-    expect(await snap(await postStart(jsonReq('POST'), ids(caseId)))).toEqual(NOT_FOUND);
+    expect(await snap(await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId)))).toEqual(NOT_FOUND);
     actAs(kit.orgA);
     const management = await seedCase({ variant: 'management' });
-    expect(await snap(await postStart(jsonReq('POST'), ids(management.caseId)))).toEqual(NOT_FOUND);
+    expect(await snap(await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(management.caseId)))).toEqual(NOT_FOUND);
     expect(await caseState(caseId)).toBe('active');
   });
 
   it('格式錯誤的案件 ID 與不存在的案件，回應與沒有權限相同', async () => {
-    expect(await snap(await postStart(jsonReq('POST'), ids('not-an-id')))).toEqual(NOT_FOUND);
-    expect(await snap(await postStart(jsonReq('POST'), ids(newUlid())))).toEqual(NOT_FOUND);
+    expect(await snap(await postStart(jsonReq('POST', { endReason: 'expiry' }), ids('not-an-id')))).toEqual(NOT_FOUND);
+    expect(await snap(await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(newUlid())))).toEqual(NOT_FOUND);
   });
 });
 
 describe('POST /api/cases/[id]/move-out/cancel：取消退租', () => {
   it('沒有送出的退租點交：回 active，草稿留著，重新發起後沿用', async () => {
     const { caseId } = await seedCase();
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const draft = await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId));
     expect(draft.status).toBe(201);
     const res = await postCancel(jsonReq('POST'), ids(caseId));
@@ -206,14 +206,14 @@ describe('POST /api/cases/[id]/move-out/cancel：取消退租', () => {
     expect((await json(res)).data).toEqual({ state: 'active' });
     expect(await caseState(caseId)).toBe('active');
     expect(await auditActions()).toContain('move_out.cancel');
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     expect((await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId))).status).toBe(409);
   });
 
   it('退租點交已送出、承租人還沒全部確認：可以取消（R10），紀錄撤回，承租人不能再確認，重新發起後能建新的退租點交', async () => {
     const { caseId, lessees } = await seedCase({ lessees: ['a@example.com', 'b@example.com'] });
     await submitted(caseId, 'move_in');
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const id = await submitted(caseId, 'move_out');
     // 一位承租人已確認，另一位還沒
     asTenant(lessees[0]);
@@ -235,7 +235,7 @@ describe('POST /api/cases/[id]/move-out/cancel：取消退租', () => {
     expect(((await json(await tenantList(jsonReq('GET'), ids(caseId)))).data as Array<{ record: { kind: string } }>).map((v) => v.record.kind)).toEqual(['move_in']);
 
     asOrg();
-    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    expect((await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId))).status).toBe(200);
     const again = await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId));
     expect(again.status).toBe(201);
     expect((await json(again)).data.record.id).not.toBe(id);
@@ -243,7 +243,7 @@ describe('POST /api/cases/[id]/move-out/cancel：取消退租', () => {
 
   it('退租點交已確認：409 inspection_submitted，案件留在 move_out', async () => {
     const { caseId, lessees } = await seedCase({ variant: 'sublease' });
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const id = await submitted(caseId, 'move_out');
     asTenant(lessees[0]);
     expect((await tenantConfirm(jsonReq('POST'), rec(caseId, id))).status).toBe(200);
@@ -273,7 +273,7 @@ describe('建立退租點交與逐列對照', () => {
     expect(early.status).toBe(409);
     expect((await json(early)).code).toBe('not_in_move_out');
 
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const res = await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId));
     expect(res.status).toBe(201);
     const view = (await json(res)).data;
@@ -293,7 +293,7 @@ describe('建立退租點交與逐列對照', () => {
     const annex = placed.map((m) => annexRowOf({ movableId: m.id, provider: 'host', kindName: m.kind_name, model: null, quantity: 1, nature: 'physical' }));
     const { caseId } = await seedCase({ annex, rentalUnitId: placed[0].rental_unit_id! });
     const moveInId = await submitted(caseId, 'move_in');
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const id = await submitted(caseId, 'move_out');
     asOrg();
     const list = await json(await (await import('./[id]/inspections/route')).GET(jsonReq('GET'), ids(caseId)));
@@ -312,7 +312,7 @@ describe('建立退租點交與逐列對照', () => {
   it('入住點交還是草稿時不當基準', async () => {
     const { caseId } = await seedCase();
     expect((await postCreate(jsonReq('POST', { kind: 'move_in' }), ids(caseId))).status).toBe(201);
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const view = (await json(await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId)))).data;
     expect(view.comparison.baseline).toBe('contract_annex');
   });
@@ -326,7 +326,7 @@ describe('建立退租點交與逐列對照', () => {
     const mailer = createMockMailer();
     setMailer(mailer);
     const { caseId } = await seedCase();
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     await submitted(caseId, 'move_out');
     const mail = mailer.sent[0];
     expect(mail.subject).toBe('有一筆退租點交待你確認');
@@ -337,7 +337,7 @@ describe('建立退租點交與逐列對照', () => {
 describe('承租人確認退租點交，案件進 settling', () => {
   it('租賃自管：全部承租人確認後案件進 settling', async () => {
     const { caseId, lessees } = await seedCase({ lessees: ['a@example.com', 'b@example.com'] });
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const id = await submitted(caseId, 'move_out');
 
     asTenant(lessees[0]);
@@ -355,7 +355,7 @@ describe('承租人確認退租點交，案件進 settling', () => {
 
   it('轉租案件：確認完成但要等點交證明，案件仍在 move_out', async () => {
     const { caseId, lessees } = await seedCase({ variant: 'sublease' });
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const id = await submitted(caseId, 'move_out');
     asTenant(lessees[0]);
     const res = await json(await tenantConfirm(jsonReq('POST'), rec(caseId, id)));
@@ -365,7 +365,7 @@ describe('承租人確認退租點交，案件進 settling', () => {
 
   it('包租案件：確認完成但要等點交證明，案件仍在 move_out（條例第 32 條第 1 項第 4 款）', async () => {
     const { caseId, lessees } = await seedCase({ variant: 'master_lease' });
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const id = await submitted(caseId, 'move_out');
     asTenant(lessees[0]);
     const res = await json(await tenantConfirm(jsonReq('POST'), rec(caseId, id)));
@@ -385,7 +385,7 @@ describe('承租人確認退租點交，案件進 settling', () => {
 describe('催告', () => {
   async function pendingMoveOut(variant: Variant = 'self', lessees?: string[]) {
     const seeded = await seedCase({ variant, lessees });
-    await postStart(jsonReq('POST'), ids(seeded.caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(seeded.caseId));
     const id = await submitted(seeded.caseId, 'move_out');
     return { ...seeded, id };
   }
@@ -439,7 +439,7 @@ describe('催告', () => {
   it('草稿、入住點交、已確認的點交不能記催告（409）', async () => {
     const { caseId, lessees } = await seedCase();
     const moveInId = await submitted(caseId, 'move_in');
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     expect((await json(await postNotice(jsonReq('POST', await noticePayload(5)), rec(caseId, moveInId)))).code).toBe('not_move_out');
     const draft = (await json(await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId)))).data.record.id as string;
     expect((await json(await postNotice(jsonReq('POST', await noticePayload(5)), rec(caseId, draft)))).code).toBe('invalid_transition');
@@ -472,7 +472,7 @@ describe('催告', () => {
 describe('標記視為完成', () => {
   async function withNotice(variant: Variant = 'self', lessees?: string[], deadlineDays = 5) {
     const seeded = await seedCase({ variant, lessees });
-    await postStart(jsonReq('POST'), ids(seeded.caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(seeded.caseId));
     const id = await submitted(seeded.caseId, 'move_out');
     const body = await noticePayload(deadlineDays);
     const res = await postNotice(jsonReq('POST', body), rec(seeded.caseId, id));
@@ -482,7 +482,7 @@ describe('標記視為完成', () => {
 
   it('沒有催告：409 no_demand_notice', async () => {
     const seeded = await seedCase();
-    await postStart(jsonReq('POST'), ids(seeded.caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(seeded.caseId));
     const id = await submitted(seeded.caseId, 'move_out');
     const res = await postDeem(jsonReq('POST'), rec(seeded.caseId, id));
     expect(res.status).toBe(409);
@@ -577,7 +577,7 @@ describe('標記視為完成', () => {
     const { caseId } = await seedCase();
     const id = await submitted(caseId, 'move_in');
     expect((await postDeem(jsonReq('POST'), rec(caseId, id))).status).toBe(404);
-    await postStart(jsonReq('POST'), ids(caseId));
+    await postStart(jsonReq('POST', { endReason: 'expiry' }), ids(caseId));
     const res = await postDeem(jsonReq('POST'), rec(caseId, id));
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe('not_move_out');
@@ -604,7 +604,8 @@ describe('結案時寫回資產（ADR-0094「結束：把結果寫回資產」�
     const annex = placed.map((m) => annexRowOf({ movableId: m.id, provider: 'host', kindName: m.kind_name, model: null, quantity: 1, nature: 'physical' }));
     const { caseId, lessees } = await seedCase({ annex, rentalUnitId: placed[0].rental_unit_id! });
     await inA((tx) => tx.query(`UPDATE org.cases SET term_start = '2026-01-01', term_end = '2027-12-31' WHERE id = $1`, [caseId]));
-    expect((await postStart(jsonReq('POST', { endReason: 'early_termination', terminationDate: '2027-03-31', reason: '承租人工作調動' }), ids(caseId))).status).toBe(200);
+    // 雙方同意提前終止（#1603：一方通知終止要登記終止通知，不從這個入口走）
+    expect((await postStart(jsonReq('POST', { endReason: 'mutual_termination', terminationDate: '2027-03-31', reason: '承租人工作調動', agreedOn: '2026-12-01' }), ids(caseId))).status).toBe(200);
     const id = await submitted(caseId, 'move_out');
     return { caseId, lessees, id, placed, propertyId };
   }

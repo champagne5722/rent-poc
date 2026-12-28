@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listUnitCaseHistory } from '../case-history';
 import { recordSettlement } from '../case-settlement';
+import { lockCase } from '../case-store/case-lock';
 import { termOverlapRefusalOf } from '../case-term-overlap';
 import { addDays } from '../contracts/renewal-draft';
 import { useSendKit, type Draft, type OverlappingSendDatabase } from '../contracts/overlapping-send-suite';
@@ -51,13 +52,26 @@ export function describeTerminationNotice(label: string, open: () => Promise<Ove
       await move(draft, 'contract_completed', 'signing', 'active');
       return { draft, unit: units.whole };
     }
-    /** 記通知並發起退租（這裡沒有入住點交，所以自己發起）。 */
+    /**
+     * 記通知並發起退租。這裡的案件沒有入住點交紀錄，終止日也還沒過：
+     * 直接發起會被擋下（not_moved_in），經手方聲明承租人已經入住才進退租中（租期 100 天前就開始了）。
+     */
     async function terminated(draft: Draft, offset: number) {
       const written = await as(draft.orgId, (tx) => recordNotice(tx, request(draft, offset)));
       if (!written.ok) throw new Error(written.failure.reason);
-      expect(await as(draft.orgId, (tx) => startMoveOut(tx, { caseId: draft.caseId, actorPartyId: partyId }))).toMatchObject({ ok: true });
+      expect(await as(draft.orgId, (tx) => startMoveOut(tx, { caseId: draft.caseId, actorPartyId: partyId }))).toEqual({ ok: false, reason: 'not_moved_in' });
+      expect(await as(draft.orgId, (tx) => startMoveOut(tx, { caseId: draft.caseId, actorPartyId: partyId, movedInWithoutRecord: true }))).toMatchObject({ ok: true });
       return written.notice;
     }
+    /** 這件案件的退租點交已經雙方確認。點交的流程由點交的測試涵蓋，這裡直接寫結果。 */
+    const confirmMoveOutInspection = (draft: Draft) =>
+      // 資料表的擁有者也受組織隔離，所以同一句先設定組織
+      s.db.owner(
+        `WITH ctx AS (SELECT set_config('app.org_id', $2, true) AS org_id)
+         INSERT INTO org.inspection_records (id, org_id, case_id, kind, state, submitted_at, submitted_by_party_id, confirmed_at, created_by_party_id, inspected_on)
+         SELECT $1, ctx.org_id, $3, 'move_out', 'confirmed', now(), $4, now(), $4, current_date FROM ctx`,
+        [newUlid(), draft.orgId, draft.caseId, partyId],
+      );
     const terminatedOn = async (draft: Draft) => (await s.db.owner<{ d: string | null }>(`SELECT to_char(terminated_on, 'YYYY-MM-DD') AS d FROM registry.case_terms WHERE case_id = $1`, [draft.caseId]))[0].d;
 
     it('最早的終止日：資料表的計算欄位和程式的規則，兩年內每一天都相同', async () => {
@@ -149,14 +163,55 @@ export function describeTerminationNotice(label: string, open: () => Promise<Ove
         await release.promise;
       });
       await recorded.promise;
-      const started = as(draft.orgId, (tx) => startMoveOut(tx, { caseId: draft.caseId, actorPartyId: partyId, endReason: { kind: 'expiry' } }));
+      const started = as(draft.orgId, (tx) => startMoveOut(tx, { caseId: draft.caseId, actorPartyId: partyId, endReason: { kind: 'expiry' }, movedInWithoutRecord: true }));
       // 登記還沒提交：發起退租在等這件案件的鎖
       expect(await Promise.race([started.then(() => 'done'), new Promise((resolve) => setTimeout(() => resolve('waiting'), 300))])).toBe('waiting');
       release.resolve();
       await recording;
       expect(await started).toMatchObject({ ok: true });
       const events = await as(draft.orgId, async (tx) => (await tx.query<{ payload: object }>(`SELECT payload FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started'`, [draft.caseId])).rows);
-      expect(events.map((e) => e.payload)).toEqual([expect.objectContaining({ endReason: 'early_termination', terminationDate: day(60) })]);
+      expect(events.map((e) => e.payload)).toEqual([expect.objectContaining({ endReason: 'early_termination', terminationKind: 'notice', terminationDate: day(60), movedInDeclared: true })]);
+    });
+
+    it('退租點交已經雙方確認：更正被擋下，程式與資料庫都擋', async () => {
+      const { draft } = await activeLease();
+      const first = await terminated(draft, 60);
+      await confirmMoveOutInspection(draft);
+      const correction = { noticeId: first.id, reason: '抄錯' };
+      expect(await as(draft.orgId, (tx) => recordNotice(tx, request(draft, 70, correction)))).toEqual({ ok: false, failure: { reason: 'move_out_inspection_confirmed' } });
+      // 繞過程式直接寫入
+      await expect(
+        as(draft.orgId, (tx) =>
+          tx.query(
+            `INSERT INTO org.termination_notices (id, org_id, case_id, corrects_notice_id, correction_reason, given_by, basis, cause, noticed_on, served_on, method, termination_date, reason, evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id)
+             SELECT $1, n.org_id, n.case_id, n.id, '繞過', n.given_by, n.basis, n.cause, n.noticed_on, n.served_on, n.method, n.termination_date + 1, n.reason, n.evidence_key, n.evidence_sha256, n.evidence_name, n.evidence_content_type, n.recorded_by_party_id
+               FROM org.termination_notices n WHERE n.id = $2`,
+            [newUlid(), first.id],
+          ),
+        ),
+      ).rejects.toThrow(/退租點交已經確認/);
+      expect((await as(draft.orgId, (tx) => effectiveNoticeOf(tx, draft.caseId)))?.id).toBe(first.id);
+    });
+
+    it.runIf(options.concurrentConnections)('更正和退租點交的確認同時送出：更正等確認結束；確認先提交，更正就被擋下', async () => {
+      const { draft } = await activeLease('sublease');
+      const first = await terminated(draft, 60);
+      const [locked, release] = [signal(), signal()];
+      // 確認的交易先鎖住案件（applyConfirmation 的第一步），提交前把點交標成已確認
+      const confirming = as(draft.orgId, async (tx) => {
+        await lockCase(tx, draft.caseId);
+        locked.resolve();
+        await release.promise;
+      });
+      await locked.promise;
+      const correcting = as(draft.orgId, (tx) => recordNotice(tx, request(draft, 70, { noticeId: first.id, reason: '抄錯' })));
+      // 確認還沒提交：更正在等這件案件的鎖
+      expect(await Promise.race([correcting.then(() => 'done'), new Promise((resolve) => setTimeout(() => resolve('waiting'), 300))])).toBe('waiting');
+      await confirmMoveOutInspection(draft);
+      release.resolve();
+      await confirming;
+      expect(await correcting).toEqual({ ok: false, failure: { reason: 'move_out_inspection_confirmed' } });
+      expect(await as(draft.orgId, (tx) => listNotices(tx, draft.caseId))).toHaveLength(1);
     });
 
     it.runIf(options.concurrentConnections)('兩個人同時更正同一筆：只有一筆成功，有效的通知仍然只有一筆', async () => {

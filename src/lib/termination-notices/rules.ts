@@ -23,6 +23,17 @@ export type NoticeMethod = (typeof NOTICE_METHODS)[number];
 
 export type NoticeCaseKind = 'lease' | 'master_lease' | 'sublease';
 
+/**
+ * 依據表沒有涵蓋的情形（#1603 的議題留言）：契約的法定事由裡，有幾款寫明「得不先期通知」
+ * （住宅租賃契約第十七條第五款、第十款與第十八條第三款前段情況危急；包租、轉租契約的對應條款）。
+ * 規格 #1585 的依據表沒有這一列，系統對法定事由一律照送達後滿 30 日計算。
+ * 登記的選項與太早被擋下的說明都帶這句話，登記的人才不會以為系統算的期間已經含這些情形。
+ */
+export const NO_PRIOR_NOTICE_NOT_COVERED = '契約寫明「得不先期通知」的情形（例如危害公共安全、情況危急），系統還沒有涵蓋，法定事由一律照送達後滿 30 日計算';
+
+/** 會碰到「得不先期通知」但書的依據：出租人與承租人的法定事由。 */
+export const hasNoPriorNoticeException = (basis: TerminationBasis): boolean => basis === 'lessor_statutory' || basis === 'lessee_statutory';
+
 /** 原因文字的字數上限（字元），和發起退租的原因相同。 */
 export const NOTICE_REASON_MAX = 200;
 

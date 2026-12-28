@@ -4,7 +4,7 @@ import { noticeHoldOf } from './advance';
 import { readRentArrears } from './arrears';
 import { effectiveNoticeOf, listNotices } from './read';
 import { handlerCanRecord, moveOutInspectionConfirmed, noticeFactsOf } from './record';
-import { availableBases, causesOf, earliestTerminationDate, giversOf } from './rules';
+import { availableBases, causesOf, earliestTerminationDate, giversOf, hasNoPriorNoticeException, NO_PRIOR_NOTICE_NOT_COVERED } from './rules';
 import { hostNotice, publicNotice, recorderNotice } from './views';
 
 // 讀終止通知的回應（#1603）。呼叫端先授權。
@@ -15,8 +15,12 @@ async function noticeOptions(tx: OrgTx, kase: CaseRecord, servedOn: string | nul
   return {
     emailAllowed: facts.emailAgreed,
     termEnd: facts.termEnd,
+    // 依據表沒有涵蓋的情形，登記的畫面必須顯示
+    notCovered: NO_PRIOR_NOTICE_NOT_COVERED,
     bases: availableBases(facts).map((basis) => ({
       basis,
+      // 這種依據會碰到「得不先期通知」的但書，系統仍照滿 30 日計算
+      noPriorNoticeExceptionNotCovered: hasNoPriorNoticeException(basis),
       causes: causesOf(basis, facts.caseKind),
       givers: giversOf(basis).map((givenBy) => ({ givenBy, earliestDate: servedOn ? earliestTerminationDate(basis, givenBy, servedOn) : null })),
     })),

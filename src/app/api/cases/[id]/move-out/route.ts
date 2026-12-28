@@ -17,12 +17,12 @@ import { inLessorSideTx, moveOutFailureResponse } from '@/lib/inspection-records
 //     agreedOn 是雙方同意的日期，不得晚於今天。事件記 `endReason: 'early_termination'` 加 `terminationKind: 'mutual_agreement'`。
 //   已經有終止通知的案件：結束原因一律照通知，本文的 endReason 不採用（送雙方同意會被擋下）。事件記 `terminationKind: 'notice'`、通知的編號與依據。
 //     用途是通知已送達、案件還留在生效中的時候，由人推進：終止日已過，或沒有入住點交紀錄而承租人其實已經入住。
-//   選填 `movedInWithoutRecord: true`：經手方聲明承租人已經入住，只是沒有入住點交紀錄。提前終止而終止日還沒過時，
-//     沒有入住的紀錄就要這個聲明，而且租期必須已經開始；事件記 `movedInDeclared: true`。
+//   選填 `movedInWithoutRecord: true`：經手方聲明承租人已經入住，只是沒有入住點交紀錄。有終止通知而終止日還沒過時，
+//     沒有入住的紀錄就要這個聲明，而且租期必須已經開始；事件記 `movedInDeclared: true`。到期與雙方同意不看入住。
 // 回應：200 { data: { state: 'move_out', subleaseNotice } }。
-//   subleaseNotice 只在包租提前終止時有值：`{ deadline, subleaseCaseIds, total }`。屋主通知終止時，deadline 是知悉（送達）的次日起五日內的最後一天
-//   （條例第 30 條第 1 項），站內通知在登記終止通知當下已經發給業者，這裡不重複發。雙方同意提前終止時比照同一個期限，在這裡通知。
-//   轉租案件不自動結束。其他情況是 null。
+//   subleaseNotice 只在屋主通知終止包租時有值：`{ deadline, subleaseCaseIds, total }`。deadline 是知悉（送達）的次日起五日內的最後一天
+//   （條例第 30 條第 1 項），站內通知在登記終止通知當下已經發給業者，這裡不重複發。轉租案件不自動結束。
+//   其他情況是 null，含雙方同意提前終止（條例第 30 條第 1 項寫的是出租人提前終止）。
 // 錯誤：400 結束原因格式有誤（invalid_end_reason）、400 end_reason_required（沒有通知也沒有說是哪一種）、400 out_of_term、400 agreed_on_in_future；
 //       422 termination_notice_required（送舊的 `early_termination`：回應寫明一方通知與雙方同意各自怎麼做）；
 //       409 term_not_ending（離租期迄日還超過 30 天，帶 termEnd）、409 termination_notice_exists（帶 terminationDate）、

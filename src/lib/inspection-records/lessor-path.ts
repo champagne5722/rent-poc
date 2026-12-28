@@ -24,14 +24,18 @@ export async function lessorConductsHandover(tx: OrgTx, caseId: string): Promise
 }
 
 /**
- * 這件代管案件的退租點交是不是屋主自己送出的。
- * 用紀錄上的送出人判斷，不看現在的委託：送出之後委託的狀態再變，這份點交是誰做的不會跟著變。
+ * 這件代管案件的退租點交是不是屋主自己送出的：紀錄上的送出人是案件的出租人，而且是連結的委託管理案件的委託人。
+ * 用紀錄上的送出人判斷，不看現在的委託：送出之後委託的狀態再變（例如委託終止），這份點交是誰做的不會跟著變，連結也還在。
+ * 只看出租人關係不夠：有些案件的出租人成員是業者自己的人員，那是業者做的點交，照舊等點交證明。
+ * 沒有連到委託管理案件的舊代管案件認不出屋主，回 false，照舊等點交證明。
  */
 export async function moveOutSubmittedByLessor(tx: OrgTx, caseId: string): Promise<boolean> {
   const { rows } = await tx.query(
     `SELECT 1 FROM org.inspection_records r
        JOIN org.cases k ON k.org_id = r.org_id AND k.id = r.case_id AND k.case_kind = 'lease' AND k.business_type = 'managed'
        JOIN org.case_members m ON m.org_id = r.org_id AND m.case_id = r.case_id AND m.party_id = r.submitted_by_party_id AND m.relation = 'lessor'
+       JOIN org.case_members o ON o.org_id = r.org_id AND o.case_id = org.case_prerequisite_id(r.org_id, r.case_id, 'managed_under')
+                              AND o.party_id = r.submitted_by_party_id AND o.relation = 'mandator'
       WHERE r.org_id = current_setting('app.org_id', true) AND r.case_id = $1 AND r.kind = 'move_out' AND r.state <> 'withdrawn'
       LIMIT 1`,
     [caseId],

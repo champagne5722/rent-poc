@@ -244,7 +244,7 @@ describe('業者代操作：發起退租（move_out.start，MIL-136）', () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     const { leaseCaseId } = await seedManaged(['handover']);
     asPractice();
-    const res = await postMoveOut(jsonReq('POST'), ids(leaseCaseId));
+    const res = await postMoveOut(jsonReq('POST', { endReason: 'expiry' }), ids(leaseCaseId));
     expect({ status: res.status, body: res.status === 200 ? null : await res.text() }).toEqual({ status: 200, body: null });
     expect((await rowsOf<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [leaseCaseId]))[0].state).toBe('move_out');
   });

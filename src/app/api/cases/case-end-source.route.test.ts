@@ -52,7 +52,7 @@ const ownerSql = (sql: string, params: unknown[] = []) =>
 
 type Kind = 'lease' | 'master_lease';
 
-/** orgA 的案件，出租人是 actAs 的帳號，掛在一個租賃單位上（履歷要用）。 */
+/** orgA 的案件，出租人是 actAs 的帳號，掛在一個租賃單位上（履歷要用）。租期 20 天後到期：到期前 30 天起才能以到期發起退租（#1603）。 */
 async function seedCase(opts: { kind?: Kind; state?: string } = {}): Promise<{ caseId: string; propertyId: string }> {
   const propertyId = await createVerifiedProperty(kit);
   const placed = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => placeMovable(tx, propertyId, '冷氣'));
@@ -61,7 +61,7 @@ async function seedCase(opts: { kind?: Kind; state?: string } = {}): Promise<{ c
   await inA(async (tx) => {
     await tx.query(
       `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end, rental_unit_id)
-       VALUES ($1, $2, $3, $4, $5, '某某路 3 樓', '2026-01-01', '2027-12-31', $6)`,
+       VALUES ($1, $2, $3, $4, $5, '某某路 3 樓', '2026-01-01', (now() AT TIME ZONE 'Asia/Taipei')::date + 20, $6)`,
       [caseId, kit.orgA, kind, opts.state ?? 'active', kind === 'lease' ? 'self_managed' : null, placed.rental_unit_id],
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
@@ -70,16 +70,28 @@ async function seedCase(opts: { kind?: Kind; state?: string } = {}): Promise<{ c
   return { caseId, propertyId };
 }
 
-/** 發起退租（帶或不帶結束原因）、進結算中、記錄結算結案。 */
+/**
+ * 發起退租、進結算中、記錄結算結案。
+ * 不帶結束原因時是 #1603 之前發起退租的舊案件：現在的 route 一定要有原因，所以直接寫成當時的事件（endReason 是 null）。
+ */
 async function closeViaMoveOut(caseId: string, startBody?: unknown): Promise<void> {
-  expect((await postStart(jsonReq('POST', startBody), ids(caseId))).status).toBe(200);
+  if (startBody === undefined) {
+    await ownerSql(
+      `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at) VALUES ($1, $2, $3, 'move_out_started', 'active', 'move_out', '{"endReason": null}'::jsonb, now())`,
+      [newUlid(), kit.orgA, caseId],
+    );
+  } else {
+    expect((await postStart(jsonReq('POST', startBody), ids(caseId))).status).toBe(200);
+  }
   await ownerSql(`UPDATE org.cases SET state = 'settling' WHERE id = $1`, [caseId]);
   const res = await postSettlement(jsonReq('POST', { settledOn: '2026-01-15', note: '已在系統外結清' }), ids(caseId));
   expect(res.status, await res.clone().text()).toBe(201);
 }
 
 const EXPIRY = { endReason: 'expiry' };
-const EARLY = { endReason: 'early_termination', terminationDate: '2027-03-31', reason: '承租人工作調動' };
+const taipeiDay = (offset: number) => new Date(Date.now() + 8 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+/** 雙方同意提前終止（#1603：一方通知終止要登記終止通知，那條路的來源與依據在 case-termination-notice 的測試）。 */
+const EARLY = { endReason: 'mutual_termination', terminationDate: taipeiDay(10), reason: '承租人工作調動', agreedOn: taipeiDay(0) };
 
 const detailSource = async (caseId: string) => {
   const loaded = await loadCaseDetailNext(caseId);
@@ -116,7 +128,7 @@ describe('結案時記下結束的來源', () => {
     expect(row.payload.endSource).toBe('early_termination');
   });
 
-  it('發起退租沒有填原因：來源是空值（不猜）', async () => {
+  it('#1603 之前發起退租、沒有填原因的案件：來源是空值（不猜）', async () => {
     const { caseId } = await seedCase();
     await closeViaMoveOut(caseId);
     expect(await detailSource(caseId)).toBeNull();
@@ -174,7 +186,7 @@ describe('租賃單位的履歷和案件的來源一致', () => {
     expect(await detailSource(caseId)).toBe(expected);
   });
 
-  it('沒有填原因：履歷維持 unspecified，案件的來源是空值', async () => {
+  it('#1603 之前沒有填原因的案件：履歷維持 unspecified，案件的來源是空值', async () => {
     const { caseId, propertyId } = await seedCase();
     await closeViaMoveOut(caseId);
     expect((await historyOf(propertyId)).map((h) => h.endReason)).toEqual(['unspecified']);

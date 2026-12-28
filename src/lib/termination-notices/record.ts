@@ -117,7 +117,7 @@ async function subleaseNoticeAfterRecord(tx: OrgTx, caseId: string, notice: Noti
     return null;
   }
   const unchanged = wasByLessor && previous.servedOn === notice.servedOn;
-  return remindSubleaseNotice(tx, caseId, notice.servedOn, unchanged ? 'silent' : 'lessor');
+  return remindSubleaseNotice(tx, caseId, notice.servedOn, unchanged ? 'silent' : 'notify');
 }
 
 export type RecordNoticeResult = { ok: true; notice: TerminationNotice; advance: NoticeAdvance; subleaseNotice: SubleaseNoticeReminder | null } | { ok: false; failure: NoticeFailure };

@@ -527,8 +527,8 @@ const assetRowOf = async (account: { orgId: string; partyId: string; userId: str
   return (load.kind === 'ok' ? load.rows : []).find((r) => r.id === propertyId) as PropertyAssetRow | undefined;
 };
 
-/** 提前終止、終止日今天的發起退租本文。包租要說明是不是屋主提前終止。 */
-const earlyTermination = (reason: string, masterLease: boolean, terminationDate = taipeiDate(0)) => ({ endReason: 'early_termination', terminationDate, reason, ...(masterLease ? { terminatedByLessor: false } : {}) });
+/** 雙方同意提前終止、終止日今天的發起退租本文（#1603：一方通知終止要登記終止通知，不從這個入口走）。 */
+const earlyTermination = (reason: string, terminationDate = taipeiDate(0)) => ({ endReason: 'mutual_termination', terminationDate, reason, agreedOn: taipeiDate(0) });
 
 describe('包租給業者：從屋主同意申請到轉租與包租結案（#1456）', () => {
   let w: World;
@@ -683,7 +683,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
 
   it('7. 轉租結束：提前終止發起退租、退租點交與次承租人確認、點交證明（系統外完成）、結算、結案', async () => {
     asPractice();
-    const started = await postMoveOut(req('POST', earlyTermination('次承租人提前退租', false)), ctx(sub.caseId));
+    const started = await postMoveOut(req('POST', earlyTermination('次承租人提前退租')), ctx(sub.caseId));
     expect(started.status, await started.clone().text()).toBe(200);
     expect(await stateOf(sub.caseId)).toBe('move_out');
     const id = await submittedInspection(sub.caseId, 'move_out', 200);
@@ -700,7 +700,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
   it('8. 包租結束：業者提前終止發起退租、退租點交、記錄承租人（業者）的現場確認、點交證明、結算、結案', async () => {
     asPractice();
     masterTerminationDate = taipeiDate(0);
-    const started = await postMoveOut(req('POST', earlyTermination('包租業者與屋主合意提前結束', true, masterTerminationDate)), ctx(w.masterCaseId));
+    const started = await postMoveOut(req('POST', earlyTermination('包租業者與屋主合意提前結束', masterTerminationDate)), ctx(w.masterCaseId));
     expect(started.status, await started.clone().text()).toBe(200);
     expect((await json(started)).data).toEqual({ state: 'move_out', subleaseNotice: null });
     // 退租中業者還讀得到房子：兩個入口都有第 7 步結束的轉租，含自己填的原因文字（#1576）
@@ -924,7 +924,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
         ['報修', await postRepair(req('POST', { description: '結案後報修' }), ctx(caseId))],
         ['加修繕照片', await postRepairPhoto(jpeg('photo'), repairCtx(caseId, repairId))],
         ['改修繕狀態', await transitionRepair(req('POST', { type: 'cancel' }), repairCtx(caseId, repairId))],
-        ['退租', await postMoveOut(req('POST', earlyTermination('再退一次', kind === 'master_lease')), ctx(caseId))],
+        ['退租', await postMoveOut(req('POST', earlyTermination('再退一次')), ctx(caseId))],
         ['取消退租', await cancelMoveOut(req('POST'), ctx(caseId))],
         ['結算', await postSettlement(req('POST', { settledOn: taipeiDate(0), note: '再結一次' }), ctx(caseId))],
       ];
@@ -978,7 +978,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
 
     it('後一家也結案後：兩家的履歷各自只有自己主辦的，屋主三筆都有', async () => {
       actAsAccount(next.practice, 'practice');
-      expect((await postMoveOut(req('POST', earlyTermination('後一家提前結束', true)), ctx(next.masterCaseId))).status).toBe(200);
+      expect((await postMoveOut(req('POST', earlyTermination('後一家提前結束')), ctx(next.masterCaseId))).status).toBe(200);
       const id = await submittedInspection(next.masterCaseId, 'move_out', 400);
       expect((await postOnSiteConfirm(req('POST', {}), inspectionCtx(next.masterCaseId, id))).status).toBe(200);
       await settleAndClose(next.masterCaseId, id);
@@ -1045,7 +1045,7 @@ describe('包租取消退租之後（#1455）', () => {
     w = await activeMasterLease(await acceptedMasterLeaseRequest('cancel'));
     listingId = await publishedListing(w);
     const early = await subleaseDraft(w);
-    expect((await postMoveOut(req('POST', { endReason: 'expiry' }), ctx(w.masterCaseId))).status).toBe(200);
+    expect((await postMoveOut(req('POST', earlyTermination('包租業者與屋主合意提前結束')), ctx(w.masterCaseId))).status).toBe(200);
     expect(await stateOf(w.masterCaseId)).toBe('move_out');
     expect(await listingStatus()).toBe('unlisted');
     expect(await subleaseConsentAuthority(w.practice.orgId, w.masterCaseId)).toEqual([{ status: 'lapsed', lapse_reason: 'case_ended' }]);
@@ -1098,20 +1098,20 @@ describe('包租生效後才分出的分租單位（#1576）', () => {
     await sendOk(room.contractId);
     await completeContract(room.contractId);
     expect(await stateOf(room.caseId)).toBe('active');
-    const endCase = async (caseId: string, reason: string, masterLease: boolean) => {
-      const started = await postMoveOut(req('POST', earlyTermination(reason, masterLease)), ctx(caseId));
+    const endCase = async (caseId: string, reason: string) => {
+      const started = await postMoveOut(req('POST', earlyTermination(reason)), ctx(caseId));
       expect(started.status, await started.clone().text()).toBe(200);
       const inspectionId = await submittedInspection(caseId, 'move_out', 100);
       const confirmed = await postOnSiteConfirm(req('POST', {}), inspectionCtx(caseId, inspectionId));
       expect(confirmed.status, await confirmed.clone().text()).toBe(200);
       await settleAndClose(caseId, inspectionId);
     };
-    await endCase(room.caseId, '301 房提前退租', false);
+    await endCase(room.caseId, '301 房提前退租');
     const roomEntry = expect.objectContaining({ caseId: room.caseId, own: true, caseKind: 'sublease', endReasonText: '301 房提前退租', rentalUnitId: roomUnitId });
     expect(await historyOfCase(room.caseId)).toEqual([roomEntry]);
     expect(await historyOfCase(w.masterCaseId), '分租單位不是包租案件的標的').toEqual([]);
 
-    await endCase(w.masterCaseId, '包租提前結束', true);
+    await endCase(w.masterCaseId, '包租提前結束');
     expect((await getPropertyRoute(req('GET'), ctx(roomPropertyId))).status, '包租結案後，業者讀不到分租單位').toBe(404);
     expect(await historyOfCase(room.caseId)).toEqual([roomEntry]);
     expect(await historyOfCase(w.masterCaseId)).toEqual([expect.objectContaining({ caseId: w.masterCaseId, caseKind: 'master_lease', rentalUnitId: wholeUnitId })]);

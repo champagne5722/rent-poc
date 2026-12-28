@@ -14,7 +14,7 @@ import type { SubleaseNoticeReminder } from '../inspection-records/move-out';
 import type { NoticeAdvance } from './advance';
 import type { EvidenceRef } from './read';
 import { checkNotice, recordNotice, type NoticeFailure, type NoticeRequest, type RecordNoticeResult } from './record';
-import type { NoticeGiver, TerminationBasis } from './rules';
+import { hasNoPriorNoticeException, NO_PRIOR_NOTICE_NOT_COVERED, type NoticeGiver, type TerminationBasis } from './rules';
 import { hostNotice } from './views';
 
 // 終止通知 route 共用的骨架（#1603）。登記與更正只差請求的檢查，其他相同：
@@ -41,9 +41,10 @@ const PERIOD_TEXT: Readonly<Record<TerminationBasis, (givenBy: NoticeGiver) => s
   lessee_death: () => '滿 30 日',
 };
 
-/** 終止日太早時的說明：寫出最早的一天，不另外賠償，要更早結束走雙方同意（應記載事項第 14 點的上限是一個月租金）。 */
+/** 終止日太早時的說明：寫出最早的一天，不另外賠償，要更早結束走雙方同意（應記載事項第 14 點的上限是一個月租金）。法定事由另外說明「得不先期通知」的情形沒有涵蓋。 */
 export function beforeEarliestText(basis: TerminationBasis, givenBy: NoticeGiver, earliestDate: string): string {
-  return `最早的終止日是 ${earliestDate}：這種依據要在送達後${PERIOD_TEXT[basis](givenBy)}，終止日不能更早。照這個期間終止，不用另外賠償。要更早結束時，請和對方談妥，走雙方同意終止，補償最多一個月租金`;
+  const text = `最早的終止日是 ${earliestDate}：這種依據要在送達後${PERIOD_TEXT[basis](givenBy)}，終止日不能更早。照這個期間終止，不用另外賠償。要更早結束時，請和對方談妥，走雙方同意終止，補償最多一個月租金`;
+  return hasNoPriorNoticeException(basis) ? `${text}。${NO_PRIOR_NOTICE_NOT_COVERED}` : text;
 }
 
 /**

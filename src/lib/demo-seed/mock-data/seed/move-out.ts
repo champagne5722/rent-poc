@@ -131,7 +131,10 @@ export async function runMoveOut(ctx: SeedCtx, rec: MoveOutRec, target: MoveOutT
         break;
       }
       if (now.state === 'active') {
-        const started = await asHost(ctx, rec, times.start, 'move_out.start', hostAuthorize('move_out.start', caseId), (tx) => startMoveOut(tx, { caseId, actorPartyId: actor, now: times.start }));
+        const started = await asHost(ctx, rec, times.start, 'move_out.start', hostAuthorize('move_out.start', caseId), (tx) =>
+          // 示範案件都是租期到期才退租（退租日就是租期迄日），在到期前 30 天發起，剛好是「到期」能發起的第一天
+          startMoveOut(tx, { caseId, actorPartyId: actor, endReason: { kind: 'expiry' }, now: times.start }),
+        );
         if (!started.ok) failed('發起退租', started.reason);
       } else if (now.state === 'move_out') {
         await stepInspection(ctx, rec, caseId, now, actor, times);

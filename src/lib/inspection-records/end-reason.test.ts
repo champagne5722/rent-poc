@@ -82,10 +82,11 @@ describe('endReasonPayload：寫進案件事件的內容', () => {
     });
   });
 
-  it('雙方同意提前終止：記 mutual_agreement 與同意的日期；包租有通知期限時，知悉日是同意的日期', () => {
+  it('雙方同意提前終止：記 mutual_agreement 與同意的日期；沒有知悉日與通知轉租承租人的期限', () => {
     const mutual = { kind: 'mutual_termination', terminationDate: '2027-03-31', reason: '雙方談妥', agreedOn: '2027-03-01' } as const;
-    const base = { endReason: 'early_termination', terminationKind: 'mutual_agreement', terminationDate: '2027-03-31', endReasonText: '雙方談妥', agreedOn: '2027-03-01', terminatedByLessor: null };
-    expect(endReasonPayload(mutual, null)).toEqual({ ...base, knownOn: null, subleaseNoticeDeadline: null });
-    expect(endReasonPayload(mutual, '2027-03-06')).toEqual({ ...base, knownOn: '2027-03-01', subleaseNoticeDeadline: '2027-03-06' });
+    expect(endReasonPayload(mutual, null)).toEqual({
+      endReason: 'early_termination', terminationKind: 'mutual_agreement', terminationDate: '2027-03-31', endReasonText: '雙方談妥', agreedOn: '2027-03-01',
+      terminatedByLessor: null, knownOn: null, subleaseNoticeDeadline: null,
+    });
   });
 });

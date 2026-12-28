@@ -107,10 +107,10 @@
 | `repair.read`、`repair.forward` | 讀修繕紀錄（主辦組織全部角色與出租人、承租人、共同承租人，轉租的所有權人否），與代管業者記「已轉知屋主」（MIL-133）。`repair.forward` 只開給代管案件的主辦組織寫入角色，不查委託範圍：委託範圍不含修繕時，業者不能處理修繕（`repair.manage` 被拒），但能記轉知 |
 | `inspection.confirm` | 確認點交 |
 | `inspection.supplement` | 承租人新增補充紀錄，含標示不同意（MIL-141）。只有承租人與共同承租人，主辦組織沒有。案件在 `active`、`move_out`、`settling`，結案後拒絕 |
-| `inspection.read`、`inspection.record` | 讀點交紀錄，與建立、改草稿、送出、出租方補充（MIL-135，事實檔 F1）。承租人沒有 `inspection.record`，只有確認與補充。`inspection.record` 是 `inspection` 範圍的代操作 |
-| `move_out.start` | 發起退租，ADR-0016 決議 7 與 ADR-0023 決議 7 |
+| `inspection.read`、`inspection.record` | 讀點交紀錄，與建立、改草稿、送出、出租方補充（MIL-135，事實檔 F1）。承租人沒有 `inspection.record`，只有確認與補充。`inspection.record` 是 `inspection` 範圍的代操作。代管租賃案件的屋主（`lessor`）在業者不能代辦點交時自己寫入（#1603）：條件不在 `decideAccess`，由 route 的 `inLessorSideTx` 在切到案件所在的組織之後判定（`lessorConductsHandover`），業者能代辦時回 409 `handler_records`。建立、改草稿、送出、`inspection.demand_notice`、`inspection.deem_complete` 與 `move_out.start` 走這條路；照片、補充與現場確認仍只開給主辦組織 |
+| `move_out.start` | 發起退租，ADR-0016 決議 7 與 ADR-0023 決議 7。只收租期到期與雙方同意提前終止，一方通知終止走 `termination_notice.record`（#1603） |
 | `move_out.cancel` | 取消退租（MIL-136）。案件在 `move_out`。與發起退租同一批人，承租人沒有。`inspection` 範圍的代操作 |
-| `termination_notice.record`、`termination_notice.read` | 登記與更正終止通知，與讀通知（#1603）。登記是 `inspection` 範圍的代操作，主辦組織的 `admin`、`staff`，案件在 `active` 或 `move_out`（第一次登記只在 `active`，由 `recordNotice` 檢查）。屋主（`lessor`）只有代管租賃案件，而且業者的委託範圍不含點交時才能登記：這個條件不在 `decideAccess`，由 `recordNotice` 在切到案件所在的組織之後判定，業者能登記時回 409 `handler_records`。承租人不能登記。讀取是主辦組織全部角色與契約的雙方，任何案件狀態。雙方只讀得到有效那一筆的種類、日期與原因；證明檔只給主辦組織與記下那一筆的人 |
+| `termination_notice.record`、`termination_notice.read` | 登記與更正終止通知，與讀通知（#1603）。登記是 `inspection` 範圍的代操作，主辦組織的 `admin`、`staff`，案件在 `active` 或 `move_out`（第一次登記只在 `active`；更正在 `active`，或 `move_out` 而且退租點交還沒有雙方確認，由 `recordNotice` 與資料庫檢查）。屋主（`lessor`）只有代管租賃案件，而且業者的委託範圍不含點交時才能登記：這個條件不在 `decideAccess`，由 `recordNotice` 在切到案件所在的組織之後判定，業者能登記時回 409 `handler_records`。承租人不能登記。讀取是主辦組織全部角色與契約的雙方，任何案件狀態。雙方只讀得到有效那一筆的種類、日期與原因；證明檔只給主辦組織與記下那一筆的人 |
 | `inspection.demand_notice`、`inspection.deem_complete` | 退租點交的記催告與標記視為完成（MIL-136，條例第 12 條第 1 項）。案件在 `move_out`。與 `inspection.record` 同一批人，承租人沒有。`inspection` 範圍的代操作。所定期限與催告由 repository 與觸發器檢查 |
 | `sublease_consent_delivery.read`、`sublease_consent_delivery.send` | 把附件二交給轉租案件的承租人與共同承租人的狀態、重寄與取得連結（#1053，條例第 29 條第 2 項）。只有轉租案件的主辦組織：讀取所有角色，重寄與取得連結 `admin`、`staff`，案件在送簽之後（含簽署中）、結案之前。次承租人經免登入連結下載，不經這兩個動作 |
 | `sublease_owner_notice.read`、`sublease_owner_notice.send`、`sublease_owner_notice.record` | 轉租簽約後通知屋主的狀態、補寄與記錄系統外的書面通知（MIL-211、MIL-259，條例第 29 條第 3 項）。只有轉租案件的主辦組織：讀取所有角色，補寄與記錄 `admin`、`staff`，案件在簽完之後、結案之前。屋主與承租人一律沒有，因為通知內文有次承租人的姓名與通訊地址。屋主只經案件詳情看到「業者已記錄書面通知」與通知日期，讀不到備註與憑證 |
