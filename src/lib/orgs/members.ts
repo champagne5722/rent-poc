@@ -3,7 +3,7 @@ import { appendAudit } from '../audit';
 import { normalizeEmail } from '../auth/email';
 import { isReservedEmail } from '../auth/reserved-email';
 import { newUlid } from '../pg/ulid';
-import type { OrgTx } from '../pg/with-tx';
+import { isManagingTx, type OrgTx } from '../pg/with-tx';
 import type { OrgRole } from '../request-context';
 
 // 組織成員管理（MIL-106，ADR-0022 決議 5）：列表、邀請、改角色、移除、撤銷邀請。
@@ -140,6 +140,10 @@ export type ChangeRoleResult =
   /** 組織至少要留一位 admin。 */
   | { status: 'last_admin' };
 
+function requireManagingTx(tx: OrgTx): void {
+  if (!isManagingTx(tx)) throw new Error('移除成員與改角色必須用 withTx 的 managing 方式開交易');
+}
+
 /**
  * 鎖住這個組織所有 admin 的列再數，兩個 admin 同時互相降級時，第二個會等第一個提交後看到只剩一位。
  * 改角色與移除成員的交易必須以 membership: 'managing' 開（withTx）：開始時就依同一個順序鎖住同一批列，並確認自己還在。
@@ -153,6 +157,7 @@ async function lockAdmins(tx: OrgTx, orgId: string): Promise<string[]> {
 }
 
 export async function changeRole(tx: OrgTx, actor: Actor, input: { userId: string; role: unknown }): Promise<ChangeRoleResult> {
+  requireManagingTx(tx);
   if (!mayManage(actor)) return { status: 'forbidden' };
   if (!isOrgRole(input.role)) return { status: 'invalid_role' };
 
@@ -187,6 +192,7 @@ export type RemoveMemberResult =
  * 對方正在進行的動作先結束，移除才成立（資料庫在刪除之前等，見 migration 0610 第 0 節）；移除成立之後，對方的動作一律被拒絕。
  */
 export async function removeMember(tx: OrgTx, actor: Actor, input: { userId: string }): Promise<RemoveMemberResult> {
+  requireManagingTx(tx);
   if (!mayManage(actor)) return { status: 'forbidden' };
 
   const admins = await lockAdmins(tx, actor.orgId);

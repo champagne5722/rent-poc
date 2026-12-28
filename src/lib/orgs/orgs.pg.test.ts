@@ -47,7 +47,7 @@ describe.skipIf(!adminUrl)('組織與成員：真實 PostgreSQL 的併發', () =
   }
 
   const inOrg = <T>(rc: Awaited<ReturnType<typeof adminOf>>, fn: Parameters<typeof withTx<{ kind: 'org'; orgId: string }, T>>[1]) =>
-    withTx({ kind: 'org', orgId: rc.orgId, partyId: rc.partyId }, fn);
+    withTx({ kind: 'org', orgId: rc.orgId, partyId: rc.partyId, membership: 'managing' }, fn);
 
   it('兩位 admin 同時互相降級：只有一個成功，組織仍有 admin', async () => {
     const firstToken = await login('pg-first@example.com');
@@ -73,11 +73,12 @@ describe.skipIf(!adminUrl)('組織與成員：真實 PostgreSQL 的併發', () =
     await inOrg(first, (tx) => inviteMember(tx, first, { email: 'pg-r2@example.com', role: 'admin', now: now() }));
     const second = await adminOf(await login('pg-r2@example.com'));
 
-    const results = await Promise.all([
+    // 第二位等到時自己已經被移除，所以連交易都開不成（議題 #1789），不是走到「最後一位管理員」
+    const results = await Promise.allSettled([
       inOrg(first, (tx) => removeMember(tx, first, { userId: second.userId })),
       inOrg(second, (tx) => removeMember(tx, second, { userId: first.userId })),
     ]);
-    expect(results.map((r) => r.status).sort()).toEqual(['last_admin', 'removed']);
+    expect(results.map((r) => (r.status === 'fulfilled' ? r.value.status : (r.reason as { reason?: string }).reason)).sort()).toEqual(['membership_lost', 'removed']);
     const { rows } = await db.owner.query('SELECT count(*)::int AS n FROM control.org_memberships WHERE org_id = $1', [first.orgId]);
     expect(rows[0].n).toBe(1);
   });

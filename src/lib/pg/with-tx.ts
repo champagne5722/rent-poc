@@ -55,8 +55,8 @@ export type OrgContext = {
   kind: 'org';
   orgId: string;
 } & (
+  | { partyId?: string; membership?: undefined; system?: undefined; record?: undefined }
   | { partyId: string; membership?: MembershipException; system?: undefined; record?: undefined }
-  | { partyId?: undefined; membership?: undefined; system?: undefined; record?: undefined }
   | { partyId?: undefined; membership?: undefined; system: true; record?: CaseRecordRef }
 );
 
@@ -260,6 +260,11 @@ export function createWithTx(driver: TxDriver, options: TxOptions = {}): WithTx 
   };
 }
 
+const managingTxs = new WeakSet<object>();
+
+/** 這個交易是不是以 membership: 'managing' 開的。移除成員與改角色必須用這種交易，否則兩位管理員同時互相移除會互等。 */
+export const isManagingTx = (tx: Tx): boolean => managingTxs.has(tx);
+
 async function runInTransaction<C extends DbContext, R>(
   conn: SqlExecutor,
   ctx: C,
@@ -277,6 +282,7 @@ async function runInTransaction<C extends DbContext, R>(
       return conn.query(sql, params);
     },
   };
+  if (ctx.kind === 'org' && ctx.membership === 'managing') managingTxs.add(tx);
   let result: R;
   try {
     result = await fn(tx);

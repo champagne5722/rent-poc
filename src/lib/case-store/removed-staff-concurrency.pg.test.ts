@@ -144,7 +144,7 @@ describe.skipIf(!adminUrl)('移除成員和案件的讀寫同時發生', () => {
     const reads: Array<Promise<{ startedAt: number; n: number }>> = [];
     const removal = (async () => {
       await new Promise((r) => setTimeout(r, 30));
-      await withTx({ kind: 'org', orgId: orgA, partyId: admin.partyId }, (tx) => removeMember(tx, { orgId: orgA, userId: admin.userId, role: 'admin' }, { userId: staff.userId }));
+      await withTx({ kind: 'org', orgId: orgA, partyId: admin.partyId, membership: 'managing' }, (tx) => removeMember(tx, { orgId: orgA, userId: admin.userId, role: 'admin' }, { userId: staff.userId }));
       removedAt = performance.now();
     })();
     for (let i = 0; i < 60; i += 1) {

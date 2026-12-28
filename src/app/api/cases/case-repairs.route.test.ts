@@ -966,6 +966,7 @@ describe('countOpenRepairsByUnit：未完成修繕數（給屋主總覽）', () 
     });
     // 自管租賃的出租人是主辦組織自己的人：要還是主辦組織的成員，成員列才算數（migration 0610）
     await joinOrg(kit, kit.orgA, ownerParty);
+    await joinOrg(kit, kit.orgB, ownerParty);
     expect(await withTx({ kind: 'org', orgId: kit.orgB }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
     expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: newUlid() }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
     expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: ownerParty }, (tx) => countOpenRepairsByUnit(tx))).toEqual({ [unitId!]: 1 });
