@@ -14,15 +14,48 @@
       "check_scope": "主要的檢查是上面那個檔（每一種被擋的人都走到取消後成立）。另外三個檔：src/lib/case-settlement/action-order.test.ts（120 種排列）、src/lib/case-ledger/terminate-order.property.test.ts（含依生效日的淨額）、src/app/api/cases/prepaid-termination-race.pg.test.ts（真實 PostgreSQL 的並行）。守得住：結算與結束此案件兩個入口、自管與代管與包租、取消與入帳與結算的先後。守不住：之後新增的結案入口（例如 #1715 的續約結束）不會自動被要求呼叫 periodsCloseBlocker；終止日的守門測試只掃兩種寫法。"
     },
     {
-      "id": "PE-RENT-087",
-      "trigger_condition": "同一個日期有兩個以上的讀法：讀取顯示最新一筆發起退租事件的終止日，取消比對另一個來源，取消退租之後舊的終止日仍然讀得到（PR #1735 隔離盲審必改 5；這次搬程式時發現取消退租這一種）。",
-      "root_cause": "終止日沒有單一的來源函式，各處直接讀事件或通知；退租取消是另一個事件，讀終止日的人沒有一起看。",
+      "id": "PE-RENT-17841",
+      "trigger_condition": "同一個日期有兩個以上的讀法：讀取顯示最新一筆發起退租事件的終止日，取消比對另一個來源，取消退租之後舊的終止日仍然讀得到（PR #1735 隔離盲審必改 5；這次搬程式時發現取消退租這一種）。第二次：終止日取事件編號最大的一筆，但編號由各個服務行程自己產生，時鐘不同時會和寫入的先後相反。",
+      "root_cause": "終止日沒有單一的來源函式，各處直接讀事件或通知；退租取消是另一個事件，讀終止日的人沒有一起看。把「編號比較大」當成「比較晚寫入」，沒有查編號是誰產生的。",
       "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-ledger/termination-date-source.guard.test.ts",
-      "check_scope": "掃原始碼：讀發起退租事件的 terminationDate 與呼叫 effectiveNoticeOf 只能出現在 terminate.ts。換一種寫法（例如先把 payload 解構成別的變數名）掃不到。編號 087 是這張票自己取的，另外兩張拆分票若取了同一個號碼，合併時要改。"
+      "new_check_or_test_ref": "src/lib/case-ledger/terminate-release.test.ts",
+      "check_scope": "編號與寫入順序相反的三種情況在上面那個檔。單一來源由 src/lib/case-ledger/termination-date-source.guard.test.ts 掃原始碼：讀發起退租事件的 terminationDate 與呼叫 effectiveNoticeOf 只能出現在 terminate.ts。換一種寫法掃不到，資料庫函式不在範圍內。"
+    },
+    {
+      "id": "PE-RENT-17842",
+      "trigger_condition": "規則把下一步交給一個不能登入的人：屋主使用代辦帳號時，訊息請屋主登入後取消，沒有人按得到。另一種樣子：訊息請人去按的區塊，在那個人看的頁面上不存在。",
+      "root_cause": "只列出「哪一種角色能做」，沒有問「這個角色有沒有人能登入、看得到入口」；測試資料的屋主都是能登入的帳號。",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts",
+      "check_scope": "從真的代辦申請建立案件，走結算與結束此案件兩個入口。業者案件頁有沒有「結束此案件」也在這個檔驗；取消入口的接線由 src/components/case-detail/CaseRelease.test.ts 守。之後新增「由屋主做」的規則時，不會自動要求測代辦帳號。"
+    },
+    {
+      "id": "PE-RENT-17843",
+      "trigger_condition": "授權在等鎖之前判斷，等到鎖之後直接寫入：等的期間委託終止，不能復原的動作仍然以終止前的授權成立。",
+      "root_cause": "鎖內只對屋主再判斷一次，漏了業者；授權依據（委託案件的狀態）不在被鎖住的列裡。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts",
+      "check_scope": "真實 PostgreSQL 的兩種先後，拿掉鎖時會失敗。只涵蓋取消應收期別；其他依委託授權的寫入仍是授權在前，沒有盤點。"
+    },
+    {
+      "id": "PE-RENT-17844",
+      "trigger_condition": "守門測試只認一種寫法：押金台帳的鎖只找 FOR UPDATE，改用 FOR NO KEY UPDATE 就不必登記。並行測試的最後一項斷言永遠成立，等鎖用固定等待時間推定。",
+      "root_cause": "守門與並行測試寫好之後，沒有故意改壞程式確認它會失敗。",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/ledger/lock-order.guard.test.ts",
+      "check_scope": "附會失敗的例子，涵蓋四種列鎖與會鎖列的寫入。動態組出來的表名掃不到。"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1784-PREPAID-TERMINATION",
-  "spec_summary": "取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金，分錄記在原本的入帳日。入帳確認與取消鎖同一列案件。終止日只有一個來源（readTermination）。系統外結算與結束此案件遇到終止日之後還沒取消的期別一律擋下，回應寫出哪幾期、收了多少、誰可以取消、去哪裡按。誰能取消寫成一份規則（cancel-authority.ts）：業者不能代收租金時由屋主取消，屋主有結束此案件的出口時在退租中就能取消。規格在議題 #1784 與 PR 內文，沒有另開規格檔。",
+  "spec_summary": "取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金，分錄記在原本的入帳日。入帳確認與取消鎖同一列案件；取消另外先鎖委託管理案件，鎖到之後再判斷一次誰能取消。終止日只有一個來源（readTermination），哪一筆事件最新看寫入順序（org.case_events.seq，0630）。系統外結算與結束此案件遇到終止日之後還沒取消的期別一律擋下，回應寫出哪幾期、收了多少或尚未收款、誰可以取消、去哪裡按。誰能取消寫成一份規則（cancel-authority.ts）：業者不能代收租金時由屋主取消；屋主使用代辦帳號、不能登入時由業者的管理員代為取消並留稽核。規格在議題 #1784 與 PR 內文，沒有另開規格檔。",
   "out_of_scope": [
     "不做入帳日的下限與押金上限（#1721 的另一張拆分票）",
     "不做已結案的案件新增分錄的檢查、資料庫約束與既有資料盤點（#1721 的另一張拆分票）",
@@ -14,7 +14,7 @@
     {
       "module": "src/lib/ledger（period-release.ts 新增、confirm-receipt.ts）",
       "status": "modify",
-      "conflict_notes": "新增分錄事件 rent_released_to_prepaid。入帳確認在鎖押金台帳之前多鎖一列案件。另一張拆分票（結案後入帳）會在同一行改成同時讀案件狀態；#1715 的 deposit-transfer.ts 併入時要在 lock-order.guard.test.ts 登記。"
+      "conflict_notes": "新增分錄事件 rent_released_to_prepaid。入帳確認在鎖押金台帳之前多鎖一列案件。守門改成讀語法樹（lock-order-test-kit.ts），登記表在 lock-order.guard.test.ts 的 REGISTRY；#1715、#1809 的 deposit-transfer.ts 與 #1814 的改動併入時要在這裡登記。"
     },
     {
       "module": "src/lib/case-ledger（terminate.ts、open.ts、cancel-authority.ts 新增、pending-cancellation.ts 新增）",
@@ -27,9 +27,9 @@
       "conflict_notes": "結算多一種失敗 periods_pending_cancellation 與 termination_date_unusable，兩條路徑都擋。#1718 改同一個 route 的屋主路徑。"
     },
     {
-      "module": "src/lib/case-store（case-release.ts、case-lock.ts 註解）",
+      "module": "src/lib/case-store（case-release.ts、case-lock.ts、write-paths.ts、member-tx.ts）",
       "status": "modify",
-      "conflict_notes": "結束此案件多一種失敗 periods_blocked。case-release.ts 匯入 case-ledger/pending-cancellation；terminate.ts 因此改成直接匯入 case-store/repository，避免循環匯入。"
+      "conflict_notes": "結束此案件多一種失敗 periods_blocked。新增 lockMandatesOf 與授權前先上鎖的 lockFirst。case-release.ts 匯入 case-ledger/pending-cancellation；terminate.ts 因此直接匯入 case-store/repository，避免循環匯入。"
     },
     {
       "module": "src/lib/inspection-records（move-out.ts、route-support.ts）",
@@ -37,9 +37,9 @@
       "conflict_notes": "取消退租多一種失敗 periods_cancelled，並先鎖案件。#1716 也改發起退租的流程。"
     },
     {
-      "module": "src/lib/access/actions/ledger.ts",
+      "module": "src/lib/access（actions/ledger.ts、mandate-freeze.ts）",
       "status": "modify",
-      "conflict_notes": "ledger.cancel_periods 的關係多了代管租賃與包租的 lessor。條件在資料函式判定，不在動作表。"
+      "conflict_notes": "ledger.cancel_periods 的關係多了代管租賃與包租的 lessor。新動作 ledger.cancel_periods_for_owner（代管租賃的管理員），加進委託凍結的例外清單。#1718 把例外清單改名並改規則，合併時要把新動作搬過去。"
     },
     {
       "module": "src/app/api/cases/[id]（ledger/cancel-periods、settlement、release、move-out/cancel）",
@@ -47,14 +47,14 @@
       "conflict_notes": "cancel-periods 多屋主路徑與 GET；settlement 的屋主路徑 canCancelPeriods 不再一律 false。回應新增欄位，沒有拿掉舊欄位；termination_date_mismatch 帶 terminationDate（和 #1716 相同）。"
     },
     {
-      "module": "src/components（CaseDetail.tsx、case-detail/settlement、mandate-end）與 src/lib/labels",
+      "module": "src/components（CaseDetail.tsx、case-detail、mandate-end）、src/lib/case-detail（release.ts 新增）與 src/lib/labels",
       "status": "modify",
-      "conflict_notes": "屋主的舊案件頁掛上既有的取消元件（只修錯，不改版型）；結束與結算失敗時顯示伺服器的說明。沒有新頁。"
+      "conflict_notes": "屋主的舊案件頁與業者新版案件頁的概況（退租中）掛上既有的取消元件；新版案件頁補上「結束此案件」（只在退租中、委託已失效，條件與舊頁共用）；確認視窗寫明取消後不能再取消退租；結束與結算失敗時顯示伺服器的說明。沒有新頁。"
     },
     {
-      "module": "db/",
-      "status": "unaffected",
-      "conflict_notes": "沒有 migration。資料庫約束在另一張拆分票：它的「期別有有效配置不得取消」「配置不得指向已取消的期別」兩條規則，這張票的寫入順序（先失效配置、再取消期別）已經符合。"
+      "module": "db/migrations/0630_period_cancellation_sources.sql",
+      "status": "modify",
+      "conflict_notes": "org.case_events 加 seq（可以是空值，既有事件不補）與序列；新函式 registry.case_lessors_cannot_sign_in。沒有動別張 PR 正在重建的函式（0560、0570）。那兩個函式讀結束事件的排序，合併時要改成看 seq。"
     },
     {
       "module": "GLOSSARY.md",
@@ -81,13 +81,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": true,
   "skip_reason": "",
@@ -133,7 +133,11 @@
         "退租取消過：之前的終止日不算數，結束此案件不擋",
         "終止日早於租期開始或沒有合法日期：擋下並說明（src/lib/case-settlement/settle-pending-periods.test.ts）",
         "入帳日早於、等於、晚於終止日，兩種順序依生效日的淨額相同（src/lib/case-ledger/terminate-release.test.ts）",
-        "取消、入帳、結算三個請求同時送出 20 回（src/app/api/cases/prepaid-termination-race.pg.test.ts）"
+        "取消、入帳、結算三個請求同時送出 20 回（src/app/api/cases/prepaid-termination-race.pg.test.ts）",
+        "屋主使用代辦帳號：從真的代辦申請建立案件，結算與結束此案件兩個入口（src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts）",
+        "業者資格失效、一元都沒收（src/app/api/cases/prepaid-termination-paths.route.test.ts）",
+        "委託終止與取消的兩種先後（src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts）",
+        "事件編號與寫入順序相反（src/lib/case-ledger/terminate-release.test.ts）"
       ]
     }
   }
