@@ -33,24 +33,29 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "",
+      "basis": "可核對：git diff origin/dev...HEAD 沒有 .ts、.tsx、.sql、.mjs 檔，src 底下只動 src/lib/tenant/README.md 的說明；沒有 migration、API 與設定檔。整張 PR 能直接還原。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "",
+      "basis": "可核對：畫面、信件與選單的程式沒有改。會變的是手冊讀者看到的說明：只加過渡提示，步驟與畫面引文不改（manual-accounts、manual-account-check 測試比對示範帳號）。圖冊動 D-22 與 D-26 兩張，三個檔一起改並目視。"
     },
     "new_flow_usability": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有新流程。四種免登入連結的規則寫在 #1588，這張只把它記回用詞表與決策紀錄，不實作。"
     },
     "business_value": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有新的商業決定。D-22 拿掉「估值」是同步使用者 2026-12-25 的「現值不會進來」（#1587，主控轉述）；D-26 改成 shadcn/ui 官方元件是同步使用者 2026-12-23、2026-12-25 的決定（ADR-0119、ADR-0121）。四種連結的期限與第四種用途是主控在 #1588 補充的，文件都標明不是使用者定的。"
     },
     "business_viability_irreversible": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。知識庫不重新發佈，發佈前仍要使用者同意。"
     }
   },
   "ceo_approvals": [
@@ -64,10 +69,10 @@
     "author_model": "claude-sonnet-5-6",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "仍有教承租人登入卻沒標過渡的入口（登入手冊、部署指引、屋主手冊、修繕頁、切換身分頁曾漏標），部署指引還同時寫「承租人沒有帳號」與教承租人登入。讀的人照過時指引操作或以為不能登入。處置：以「承租人登入、/tenant」掃全部現行文件，逐頁加過渡說明，寫清楚種子不建帳號與程式仍可登入是兩件事。",
+      "frontline_opponent": "讀的人照過時指引讓承租人登入，或反過來以為現在就不能登入。處置：掃 git 追蹤的 md、html、svg、json、yml、txt 共 718 檔（不含 changes/ 與 package-lock），找「承租人、租客、房客」和「登入、帳號、驗證碼、入口、端、頁」相鄰，以及 /tenant。逐類處理：(1) 手冊裡教承租人操作的頁都有過渡提示，這次再補通知、疑難排解、退租三頁；只連到這些頁、自己沒有教登入的頁不補，因為提示在連過去的那一頁。(2) 研究、交接與舊介面量測共 18 份在檔頭標「歷史資料」，內文不改。(3) src 底下的 README 與 .claude 的版型規則描述現在的程式，現在仍然成立，不補；退場時由 #1630 一起改。(4) 舊決策紀錄（0019、0028、0050、0051、0117 等）的承租人端由 ADR-0100 與 ADR-0022 的註記統一說明，不逐份加。限制：這是關鍵字掃描，換了說法的句子掃不到，所以不能說沒有遺漏；手冊的兩張模組圖仍寫「承租人端」，那是現在有的入口。",
       "extreme_edge_tester": "手冊裡的示範帳號與畫面引文有測試比對，改動不新增帳號、不改引號內的畫面文字。",
-      "system_reality_checker": "只看改了哪些檔案類型不夠：圖和詞彙可能說相反的話（D-22 曾畫估值在「現在做」，詞彙表寫不做）。處置：圖的 HTML、SVG、PNG 三檔一起改並目視，對照圖冊更新紀錄、GLOSSARY.md 與決定的來源。",
-      "business_guardrail_auditor": "repo 公開；改動不寫個資、金鑰、本機路徑與漏洞細節。沒有新增商業功能或不可逆決定，但文件寫錯仍會讓定過的事漏掉。D-22 是定案的圖，圖冊規則 1 要求改定案內容先經使用者確認，所以併入前要使用者確認。"
+      "system_reality_checker": "只看改了哪些檔案類型不夠，兩份正本會各說各話。已經發生過：連結失效畫面在用詞表被縮成只有邀請信，程式卻有四種連結在用；圖冊寫「四種連結的決定沒有改」，#1588 其實修訂了 ADR-0100；D-26 寫「沒有畫元件庫」，圖上卻寫 ReUI；PRODUCT.md 與用詞表寫主約「經法務審閱」，程式每一版都是未審閱。處置：以改到的每個詞、每個狀態為單位，對 GLOSSARY.md、ADR、規格、手冊、圖冊與程式做對照表，放在 PR 留言。",
+      "business_guardrail_auditor": "repo 公開；改動不寫個資、金鑰、本機路徑與漏洞細節。風險在歸因：把主控補充寫成使用者決定，之後的人就不會再確認。D-22、D-26 是把定案的圖同步到使用者已定的決定，依據寫在圖冊更新紀錄，不是新的商業決定。D-24 的報修期限和 #1588 不同，但 #1588 那一條是主控補充，所以依圖冊規則 1 不改圖，只寫明差異。"
     },
     "top_unknowns": [
       {
@@ -83,7 +88,12 @@
       {
         "concrete_case": "不同文件、圖與詞彙表互相矛盾，例如 D-22 的估值、PRODUCT.md 把平台營運者算成使用者、詞彙表漏「同意確認連結」。",
         "consequence_if_ignored": "讀不同檔案的人得到相反的規格。",
-        "options_ab_and_recommendation": "A（採用）：改一處時用詞掃全部現行文件與圖，以 GLOSSARY.md 為準；要使用者確認的列出來等回答。B：只改盤點點到的檔案，矛盾留著。"
+        "options_ab_and_recommendation": "A（採用）：改一處時用詞掃全部現行文件與圖，每個不同處寫明誰修訂誰、何時生效、是使用者決定還是主控補充。B：只改盤點點到的檔案，矛盾留著。"
+      },
+      {
+        "concrete_case": "用詞表本身和還沒加註修訂的決策紀錄衝突，例如用詞表照 #1588 寫點交確認後期限內仍能看，ADR-0100 決議 7 卻寫確認後失效。",
+        "consequence_if_ignored": "以用詞表為準就等於用沒有交代來源的文字蓋掉原決議；以決策紀錄為準又會照舊規則做。兩邊都找不到修訂的紀錄。",
+        "options_ab_and_recommendation": "A（採用）：先讀原決議，再查有沒有後來的規格修訂它，確認是誰定的、規則何時起算、程式做了沒；有修訂就在原決策紀錄檔頭加修訂註記，用詞表同時標明原定與補充；查不到修訂的，以原決議為準並改用詞表。B：一律以用詞表為準，錯的用詞表會蓋掉決議。"
       }
     ],
     "premortem_reviewed_by_other_model": false,

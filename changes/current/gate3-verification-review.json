@@ -6,17 +6,32 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "Node 26 的 npm run test:scripts：node 測試 1188 項通過、0 失敗、5 項略過；併入 dev 後重跑 scripts/ci 884 項通過；PR 1724 的 CI script-tests 通過"
+      "proof_ref": "Node 26.15.1 執行 scripts/hooks、scripts/ci、scripts/demo-reset 的測試：1193 項，1188 項通過、0 失敗、5 項略過；heavy.test.sh 與 scratch-data.test.sh 通過"
     },
     {
-      "item": "手冊示範帳號測試",
+      "item": "讀文件與用詞的程式測試、手冊示範帳號測試",
       "status": "verified",
-      "proof_ref": "npm test -- manual-accounts manual-account-check：9 項通過"
+      "proof_ref": "npm test 指定 16 個測試檔（Node 22.24.0）：977 項通過、0 失敗"
+    },
+    {
+      "item": "文件檢查",
+      "status": "verified",
+      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉；JSON 都能解析；兩張圖的 SVG 通過 xmllint；決策紀錄相對 dev 沒有刪掉任何一行；相對 dev 沒有改 .ts、.tsx、.sql、.mjs"
+    },
+    {
+      "item": "D-26 的 PNG",
+      "status": "verified",
+      "proof_ref": "從 SVG 重新匯出 1600x896 並目視：後台那一格是「後台用 shadcn/ui 的官方元件」，其餘文字與位置相同。沒有跑 diagram-design 的兩支檢查腳本，雲端沒有裝"
     },
     {
       "item": "pg-test.test.sh 的 kill -9 一項",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端容器失敗 1 項，本 PR 沒有改 scripts/；CI script-tests 通過"
+      "proof_ref": "雲端容器 79 項失敗 1 項，和前一輪同一項；本 PR 沒有改 scripts/"
+    },
+    {
+      "item": "承租人登入掃描沒有遺漏",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "關鍵字掃描 718 檔，換了說法的句子掃不到，不能證明沒有遺漏"
     }
   ],
   "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
@@ -30,7 +45,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "本 PR 校正文件；檢查在另一張 PR。",
+      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生的檢查在另一張 PR（#1734），還沒併入。",
       "status": "honestly_limited"
     }
   ],

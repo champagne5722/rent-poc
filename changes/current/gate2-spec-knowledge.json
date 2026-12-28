@@ -13,7 +13,7 @@
     {
       "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做。"
+      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復涵蓋所有免登入連結；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約與選用條款寫明還沒審閱。"
     },
     {
       "module": "docs/agents/ui.md",
@@ -23,22 +23,32 @@
     {
       "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。"
+      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
     },
     {
       "module": "docs/manual",
       "status": "modify",
-      "conflict_notes": "承租人章節加過渡提示，修帳號頁的矛盾。"
+      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
     },
     {
       "module": "docs/design-atlas",
       "status": "modify",
-      "conflict_notes": "D-22 改用詞並記更新紀錄；知識庫不重新發佈。"
+      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
+    },
+    {
+      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
+      "status": "modify",
+      "conflict_notes": "檔頭標明歷史資料，內文不改。"
+    },
+    {
+      "module": "docs/agents/feature-list.json",
+      "status": "modify",
+      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
     },
     {
       "module": "src、db、scripts",
       "status": "unaffected",
-      "conflict_notes": "不改。"
+      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
     },
     {
       "module": "DESIGN.md",
@@ -60,13 +70,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "31e5e4bb3986dce6f1d9444cedd65e0da60a765b88829b19485ff08d0976562b"
+      "recorded_sha256": "ccb724badf0cf3ac6e7ec89603edc95fbbcab40a1de089cbfeebeaaad95b117c"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "6312e83e0ce0eff3007d746ef1feabfb13d10f3253e469a3453139fe252201e7",
-    "GLOSSARY.md": "31e5e4bb3986dce6f1d9444cedd65e0da60a765b88829b19485ff08d0976562b"
+    "GLOSSARY.md": "ccb724badf0cf3ac6e7ec89603edc95fbbcab40a1de089cbfeebeaaad95b117c"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只校正文件，沒有新模組或新流程。",

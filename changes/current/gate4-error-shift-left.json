@@ -1,5 +1,16 @@
 {
   "change_id": "RENT-1723-DOC-CORRECTION",
-  "no_errors_confirmed": true,
-  "errors": []
+  "no_errors_confirmed": false,
+  "errors": [
+    {
+      "id": "PE-RENT-031",
+      "trigger_condition": "校正文件時寫「決定沒有改」「已取代」「沒有畫」，沒有打開被引用的決議、規格與圖核對（#1723 的 PR 連兩次隔離盲審退回）",
+      "root_cause": "只核對改了哪些檔，沒有以詞和狀態為單位比對 GLOSSARY.md、決策紀錄、規格與圖；規格 #1588 列出的修訂沒有回寫到決策紀錄，讀的人看不出原決議已經變了",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    }
+  ]
 }
