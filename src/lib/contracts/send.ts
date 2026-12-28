@@ -169,7 +169,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
         // 契約書已送出，不能因為附件二失敗就回報整個送簽失敗。說明照案件現在的情況：契約書已撤回或案件已放棄時，不叫人到案件頁重送（#1672）
         console.error(`[signing] 合約 ${contract.id} 已送簽，但附件二送簽失敗：${e instanceof Error ? e.message : String(e)}`);
         // 讀不到現在的情況時用一般的說明，不得讓整個送簽變成失敗
-        const refused = e instanceof ConsentSendRefused ? e : await inOrg((tx) => explainConsentFailure(tx, unsent)).catch(() => null);
+        const refused = e instanceof ConsentSendRefused ? e : await inOrg((tx) => explainConsentFailure(tx, unsent, e)).catch(() => null);
         consentFailure = refused?.code ?? 'consent_unsent';
       }
     }
