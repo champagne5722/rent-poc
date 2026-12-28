@@ -2,7 +2,8 @@ import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getDepositBalance } from '../case-ledger';
 import { pgliteDriver } from '../pg/drivers';
-import { databaseDay, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from '../pg/receipt-limits-test-kit';
+import { databaseDay, insertDepositTransferIn, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from '../pg/receipt-limits-test-kit';
+import { signCaseContract } from '../pg/signed-contract-test-kit';
 import { setSeedClock } from '../pg/seed-clock';
 import { asSeed, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
@@ -178,6 +179,39 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
     });
   });
 
+  describe('有簽約日、沒有租約開始日也沒有應收期別：分得清的照收，分不清的請人補（#1793 盲審必改 2）', () => {
+    // 缺付款日時期別不會建立，台帳照開（src/lib/case-ledger/open.ts）。簽約日是登記的 2026-11-10
+    const noTermStart = () => newCase({ terms: { payDay: null }, signing: { method: 'paper', signedOn: '2026-11-10', partyId: org.partyId } });
+
+    it('簽約日當天或之後：一定在界線內，可以登錄', async () => {
+      const caseId = await noTermStart();
+      expect((await on(caseId, '2026-11-10')).ok).toBe(true);
+    });
+
+    it('早於簽約日：可能是晚簽的舊約，不說日期填錯，回報缺租約開始日；不寫分錄', async () => {
+      const caseId = await noTermStart();
+      expect(await on(caseId, '2026-11-05')).toEqual({ ok: false, failure: { code: 'term_start_missing', signedOn: '2026-11-10' } });
+      expect(await journalCount(caseId)).toBe(0);
+    });
+
+    it('補上租約開始日之後，同一張表單能登錄；仍早於開始日的照舊擋下', async () => {
+      const caseId = await noTermStart();
+      const form = candidate(caseId, { purpose: 'rent', amount: 100, valueDate: '2026-11-05' });
+      expect((await inOrg((tx) => confirmReceipt(tx, form))).ok).toBe(false);
+      await inOrg((tx) => tx.query(`UPDATE org.cases SET term_start = '2026-11-01', term_end = '2027-10-31' WHERE id = $1`, [caseId]));
+      expect(await inOrg((tx) => confirmReceipt(tx, form))).toMatchObject({ ok: true, duplicate: false });
+      expect(await on(caseId, '2026-10-31')).toEqual(beforeLease('2026-11-01', 'term_start'));
+    });
+
+    it('缺的是簽約日：補上簽署紀錄之後，同一張表單能登錄', async () => {
+      const caseId = await newCase({ signing: null });
+      const form = candidate(caseId);
+      expect(await inOrg((tx) => confirmReceipt(tx, form))).toEqual({ ok: false, failure: { code: 'signing_date_missing' } });
+      await inOrg((tx) => signCaseContract(tx, caseId, { method: 'paper', signedOn: '2026-10-20', partyId: org.partyId }));
+      expect(await inOrg((tx) => confirmReceipt(tx, form))).toMatchObject({ ok: true, duplicate: false });
+    });
+  });
+
   describe('押金不得超過約定金額', () => {
     const over = (expectedAmount: number, current: number) => ({
       ok: false,
@@ -209,7 +243,7 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
 
     it('調高押金的續約：約定 8 萬，上一件轉入 6 萬後，補收 2 萬能登錄，2 萬零 1 元擋下', async () => {
       const caseId = await newCase({ terms: { deposit: 80000 } });
-      await inOrg((tx) => transferIn(tx, caseId, 60000));
+      await inOrg((tx) => insertDepositTransferIn(tx, { caseId, accountId: org.accountId, amount: 60000 }));
       expect(await confirm(caseId, { amount: 20001 })).toEqual(over(80000, 60000));
       expect((await confirm(caseId, { amount: 20000 })).ok).toBe(true);
       expect(await balance(caseId)).toBe(80000);
@@ -217,7 +251,7 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
 
     it('調低押金的續約：轉入 6 萬本身不受限制，之後不得再登錄押金', async () => {
       const caseId = await newCase({ terms: { deposit: 40000 } });
-      await inOrg((tx) => transferIn(tx, caseId, 60000));
+      await inOrg((tx) => insertDepositTransferIn(tx, { caseId, accountId: org.accountId, amount: 60000 }));
       expect(await balance(caseId)).toBe(60000);
       expect(await confirm(caseId, { amount: 1 })).toEqual(over(40000, 60000));
     });
@@ -248,20 +282,4 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
     { role: 'party_a' as const, signedAt: new Date(iso) },
     { role: 'party_b' as const, signedAt: new Date(iso) },
   ];
-
-  /** 上一件案件轉入的押金：借收款帳戶，貸這件案件的押金。只寫分錄，沒有入帳確認（續約結轉的形狀，#1557）。 */
-  async function transferIn(tx: OrgTx, caseId: string, amount: number): Promise<void> {
-    const journalId = newUlid();
-    await tx.query(
-      `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-       VALUES ($1, $2, $3, 'deposit_transferred_in', $3, '2026-11-01')`,
-      [journalId, org.orgId, caseId],
-    );
-    await tx.query(
-      `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
-         ($1, $2, $3, $4, 1, $5, $8, 0),
-         ($6, $2, $3, $4, 2, $7, 0, $8)`,
-      [newUlid(), org.orgId, caseId, journalId, `asset.bank.${org.accountId}`, newUlid(), `liability.deposit.${caseId}`, amount],
-    );
-  }
 });

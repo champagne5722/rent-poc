@@ -1,8 +1,12 @@
+import { openCaseLedger, type LeaseTerms } from '../case-ledger';
 import { newUlid } from './ulid';
 import type { OrgTx } from './with-tx';
 
 // 測試用：給案件一份雙方已簽完的合約，連同簽署任務與簽署人（#1721 的入帳日下限要看簽約日）。
 // 直接寫表，不走送簽流程；走正式入口的測試在 src/app/api/contracts/contracts.receipt-date.route.test.ts。
+//
+// 測試要替案件開帳並登錄入帳時，用 openSignedCaseLedger 取代 openCaseLedger。只開帳、沒有簽約紀錄的案件，
+// 正式流程不會有，登錄入帳會被 signing_date_missing 擋下，測不到原本要測的事。
 
 export interface SignedSeat {
   role: 'party_a' | 'party_b' | 'practitioner';
@@ -16,6 +20,12 @@ export type SignCaseOptions =
   | { method?: 'online'; seats?: SignedSeat[]; createdAt?: Date; kind?: 'lease' | 'master_lease' | 'sublease' }
   /** 紙本簽署。signedOn 是業者登記的簽署日，partyId 是上傳的人。 */
   | { method: 'paper'; signedOn: string; partyId: string; kind?: 'lease' | 'master_lease' | 'sublease' };
+
+/** 簽好合約再開帳（押金台帳與應收期別），和正式流程的結果相同。signing 不傳時雙方現在在線上簽完；null 是沒有合約，只開帳。 */
+export async function openSignedCaseLedger(tx: OrgTx, caseId: string, terms: LeaseTerms, signing?: SignCaseOptions | null): Promise<void> {
+  if (signing !== null) await signCaseContract(tx, caseId, signing);
+  await openCaseLedger(tx, caseId, terms);
+}
 
 /** 替案件建一份已簽完的合約，掛成案件目前的合約；案件已經有合約時，把那一份簽完。回傳合約編號。 */
 export async function signCaseContract(tx: OrgTx, caseId: string, options: SignCaseOptions = {}): Promise<string> {

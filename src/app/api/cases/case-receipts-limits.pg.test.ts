@@ -69,11 +69,35 @@ describe.skipIf(!adminUrl)('同時登錄押金：真實 PostgreSQL', () => {
     }
   });
 
-  it('不經應用程式的檢查，兩個交易同時寫入各 4 萬的押金入帳：資料庫只收一筆', async () => {
+  it('不經應用程式的檢查，兩個交易同時寫入各 4 萬的押金入帳：後到的等先到的提交，資料庫只收一筆', async () => {
     const caseId = await newCase();
-    const raw = () => inA((tx) => insertRawReceipt(tx, { caseId, accountId, valueDate: '2026-11-08', amount: 40000 })).then(() => 'written');
-    const results = await overlapping(db, pausable.pauseAfter(/INSERT INTO org\.receipt_confirmations/), raw, () => raw().catch((error: { constraint?: string }) => error.constraint));
+    const raw = (checkNow: boolean) =>
+      inA(async (tx) => {
+        await insertRawReceipt(tx, { caseId, accountId, valueDate: '2026-11-08', amount: 40000 });
+        // 檢查在提交時才做。先到的提前檢查，才能停在「已經鎖住押金台帳、還沒提交」的時候
+        if (checkNow) await tx.query('SET CONSTRAINTS ALL IMMEDIATE');
+        return 'written';
+      });
+    const results = await overlapping(db, pausable.pauseAfter(/SET CONSTRAINTS ALL IMMEDIATE/), () => raw(true), () => raw(false).catch((error: { constraint?: string }) => error.constraint));
     expect(results).toEqual(['written', 'receipt_confirmations_deposit_within_expected']);
+    expect(await balance(caseId)).toBe(40000);
+  });
+
+  it('交易的快照比別人提交的押金舊：直接拒絕，不照舊的餘額放行', async () => {
+    const caseId = await newCase();
+    await db.kit.asOwner(async (owner) => {
+      await owner.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+      try {
+        await owner.query('SET LOCAL ROLE app_rw');
+        await owner.query(`SELECT set_config('app.org_id', $1, true)`, [db.kit.orgA]);
+        await owner.query('SELECT 1 FROM org.cases LIMIT 1'); // 快照固定在這裡
+        expect((await deposit(caseId, 40000)).status).toBe(201);
+        await insertRawReceipt(owner as unknown as OrgTx, { caseId, accountId, valueDate: '2026-11-08', amount: 40000 });
+        await expect(owner.query('COMMIT')).rejects.toMatchObject({ constraint: 'receipt_confirmations_deposit_reads_latest' });
+      } finally {
+        await owner.query('ROLLBACK');
+      }
+    });
     expect(await balance(caseId)).toBe(40000);
   });
 });

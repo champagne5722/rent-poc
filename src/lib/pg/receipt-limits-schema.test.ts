@@ -5,9 +5,10 @@ import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
 import type { SqlExecutor } from './executor';
-import { databaseDay, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from './receipt-limits-test-kit';
+import { databaseDay, insertDepositTransferIn, insertRawEntries, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg, type RawReceipt } from './receipt-limits-test-kit';
 import { migrate } from './migrate';
 import { createTestDb, MIGRATIONS_DIR, type TestDb } from './test-harness';
+import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
 // #1721：入帳日期與押金上限的資料庫規則（migration 0622），用原始 SQL 寫入，不經 confirmReceipt。
@@ -22,8 +23,8 @@ const actions = (withTx: WithTx, org: LedgerTestOrg) => {
   return {
     inOrg,
     newCase: (options: LedgerCaseOptions = {}) => inOrg((tx) => seedLedgerCase(tx, org.orgId, options)),
-    raw: (caseId: string, valueDate: string, over: { amount?: number; purpose?: 'security_deposit' | 'rent' } = {}) =>
-      inOrg((tx) => insertRawReceipt(tx, { caseId, accountId: org.accountId, valueDate, ...over })),
+    raw: (caseId: string, valueDate: string, over: Partial<RawReceipt> = {}) => inOrg((tx) => insertRawReceipt(tx, { caseId, accountId: org.accountId, valueDate, ...over })),
+    transferIn: (tx: OrgTx, caseId: string, amount: number) => insertDepositTransferIn(tx, { caseId, accountId: org.accountId, amount }),
     day: (offset = 0) => inOrg((tx) => databaseDay(tx, offset)),
     violations: async () =>
       Object.fromEntries(
@@ -31,15 +32,22 @@ const actions = (withTx: WithTx, org: LedgerTestOrg) => {
       ),
   };
 };
-const counts = (future: number, early: number, over: number, unknown: number) => ({
-  value_date_after_recorded_day: ['mismatch', future],
-  value_date_before_lease: ['mismatch', early],
-  deposit_over_expected: ['mismatch', over],
-  signing_date_missing: ['unknown', unknown],
+/** 各類的筆數，沒寫的是 0。 */
+const counts = (n: { future?: number; early?: number; over?: number; journal?: number; noSigning?: number; noTermStart?: number } = {}) => ({
+  value_date_after_recorded_day: ['mismatch', n.future ?? 0],
+  value_date_before_lease: ['mismatch', n.early ?? 0],
+  deposit_over_expected: ['mismatch', n.over ?? 0],
+  journal_date_differs: ['mismatch', n.journal ?? 0],
+  signing_date_missing: ['unknown', n.noSigning ?? 0],
+  term_start_missing: ['unknown', n.noTermStart ?? 0],
 });
+/** 有簽約日（登記的 2026-11-10），缺付款日所以沒有應收期別，案件也沒有租期。 */
+const noTermStart = (org: LedgerTestOrg): LedgerCaseOptions => ({ terms: { payDay: null }, signing: { method: 'paper', signedOn: '2026-11-10', partyId: org.partyId } });
 
 describe('資料庫擋下填錯的入帳（#1721）', () => {
   let testDb: TestDb;
+  let db: PGliteInterface;
+  let org: LedgerTestOrg;
   let a: ReturnType<typeof actions>;
 
   beforeAll(async () => {
@@ -47,9 +55,10 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
   }, 120_000);
   afterAll(() => testDb.close());
   beforeEach(async () => {
-    const db: PGliteInterface = await testDb.fresh();
+    db = await testDb.fresh();
     const withTx = createWithTx(pgliteDriver(db));
-    a = actions(withTx, await seedLedgerOrg(db, withTx));
+    org = await seedLedgerOrg(db, withTx);
+    a = actions(withTx, org);
   });
   const refusedBy = (constraint: string) => ({ code: '23514', constraint });
 
@@ -59,7 +68,7 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
     await expect(a.raw(caseId, '2023-02-28')).rejects.toMatchObject(refusedBy('receipt_confirmations_value_date_not_before_lease'));
     await a.raw(caseId, await a.day());
     await a.raw(caseId, '2023-03-01', { purpose: 'rent' });
-    expect(await a.violations()).toEqual(counts(0, 0, 0, 0));
+    expect(await a.violations()).toEqual(counts());
   });
 
   it('沒有簽約日的紀錄：擋下', async () => {
@@ -72,7 +81,93 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
     await a.raw(caseId, '2026-11-08', { amount: 60000 });
     await expect(a.raw(caseId, '2026-11-08', { amount: 1 })).rejects.toMatchObject(refusedBy('receipt_confirmations_deposit_within_expected'));
     await a.raw(caseId, '2026-11-08', { amount: 999999, purpose: 'rent' });
-    expect(await a.violations()).toEqual(counts(0, 0, 0, 0));
+    expect(await a.violations()).toEqual(counts());
+  });
+
+  describe('提交時驗整筆，不看寫入順序（#1793 盲審必改 1）', () => {
+    const DEPOSIT = refusedBy('receipt_confirmations_deposit_within_expected');
+
+    it('先寫入帳確認、再補押金明細：多 1 元擋下，剛好可以', async () => {
+      const caseId = await a.newCase();
+      await expect(a.raw(caseId, '2026-11-08', { amount: 60001, confirmationFirst: true })).rejects.toMatchObject(DEPOSIT);
+      await a.raw(caseId, '2026-11-08', { amount: 60000, confirmationFirst: true });
+      expect(await a.violations()).toEqual(counts());
+    });
+
+    it('檢查過一次之後，同一個交易再補押金明細：擋下', async () => {
+      const caseId = await a.newCase();
+      await expect(
+        a.inOrg(async (tx) => {
+          const journalId = await insertRawReceipt(tx, { caseId, accountId: org.accountId, valueDate: '2026-11-08', amount: 100 });
+          await tx.query('SET CONSTRAINTS ALL IMMEDIATE');
+          await tx.query('SET CONSTRAINTS ALL DEFERRED');
+          await insertRawEntries(tx, { caseId, accountId: org.accountId, journalId, amount: 60000, credit: `liability.deposit.${caseId}`, firstLine: 3 });
+        }),
+      ).rejects.toMatchObject(DEPOSIT);
+    });
+
+    it('用途寫租金，分錄卻記進押金：一樣看押金餘額', async () => {
+      const caseId = await a.newCase();
+      await expect(a.raw(caseId, '2026-11-08', { amount: 60001, purpose: 'rent', creditTo: 'security_deposit' })).rejects.toMatchObject(DEPOSIT);
+    });
+
+    it('分錄的銀行日和入帳日不同：擋下，不論分錄填明天、租約之前，或界線內的另一天', async () => {
+      const caseId = await a.newCase(OLD_LEASE);
+      for (const journalDate of [await a.day(1), '1900-01-01', '2023-03-02'])
+        for (const confirmationFirst of [false, true])
+          await expect(a.raw(caseId, '2023-03-01', { journalDate, confirmationFirst, purpose: 'rent' }), journalDate).rejects.toMatchObject(refusedBy('receipt_confirmations_journal_same_date'));
+      expect(await a.violations()).toEqual(counts());
+    });
+
+    it('續約轉入、分次收款照常；同一個交易轉入又登錄時，先後不影響結果', async () => {
+      const separate = await a.newCase({ terms: { deposit: 80000 } });
+      await a.inOrg((tx) => a.transferIn(tx, separate, 60000));
+      await expect(a.raw(separate, '2026-11-08', { amount: 20001 })).rejects.toMatchObject(DEPOSIT);
+      await a.raw(separate, '2026-11-08', { amount: 15000 });
+      await a.raw(separate, '2026-11-08', { amount: 5000 });
+
+      for (const receiptFirst of [true, false]) {
+        const caseId = await a.newCase({ terms: { deposit: 80000 } });
+        const both = (amount: number) =>
+          a.inOrg(async (tx) => {
+            const receive = () => insertRawReceipt(tx, { caseId, accountId: org.accountId, valueDate: '2026-11-08', amount });
+            if (receiptFirst) await receive();
+            await a.transferIn(tx, caseId, 60000);
+            if (!receiptFirst) await receive();
+          });
+        await expect(both(20001)).rejects.toMatchObject(DEPOSIT);
+        await both(20000);
+      }
+      // 轉入本身不受限制：約定 4 萬，轉入 6 萬
+      const lowered = await a.newCase({ terms: { deposit: 40000 } });
+      await a.inOrg((tx) => a.transferIn(tx, lowered, 60000));
+    });
+
+    it('讀不到最新餘額的隔離等級：押金直接拒絕，租金照常', async () => {
+      const caseId = await a.newCase();
+      const at = async (level: string, purpose: 'security_deposit' | 'rent') => {
+        await db.exec(`BEGIN ISOLATION LEVEL ${level}`);
+        try {
+          await db.query(`SELECT set_config('app.org_id', $1, true)`, [org.orgId]);
+          await insertRawReceipt(db as unknown as OrgTx, { caseId, accountId: org.accountId, valueDate: '2026-11-08', purpose });
+          await db.exec('COMMIT');
+        } catch (error) {
+          await db.exec('ROLLBACK');
+          throw error;
+        }
+      };
+      for (const level of ['REPEATABLE READ', 'SERIALIZABLE']) {
+        await expect(at(level, 'security_deposit'), level).rejects.toMatchObject(refusedBy('receipt_confirmations_deposit_reads_latest'));
+        await at(level, 'rent');
+      }
+      await at('READ COMMITTED', 'security_deposit');
+    });
+  });
+
+  it('有簽約日、沒有租約開始日：簽約日起可以，早於簽約日擋下並說缺租約開始日（#1793 盲審必改 2）', async () => {
+    const caseId = await a.newCase(noTermStart(org));
+    await a.raw(caseId, '2026-11-10');
+    await expect(a.raw(caseId, '2026-11-09')).rejects.toMatchObject(refusedBy('receipt_confirmations_term_start_known'));
   });
 });
 
@@ -82,6 +177,7 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
   let before: string;
   let oldDir: string;
   let overpaid: string;
+  let huge: string;
   const notices: string[] = [];
   const executor: SqlExecutor = {
     query: ((sql: string, params?: unknown[]) => db.query(sql, params)) as SqlExecutor['query'],
@@ -107,8 +203,8 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     );
   const installed = () =>
     asPostgres(async () => ({
-      trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname = 'receipt_confirmation_limits'`)).rows.length,
-      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations')`)).rows.length,
+      trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('receipt_confirmations_limits', 'ledger_entries_receipt_limits')`)).rows.length,
+      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_date_problem', 'receipt_limit_violations')`)).rows.length,
       policy: (await db.query(`SELECT 1 FROM pg_policies WHERE policyname = 'inventory_read'`)).rows.length,
     }));
 
@@ -120,10 +216,11 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     await migrate(db, { dir: oldDir, runAs: 'app_owner' });
     await db.exec('SET ROLE app_rw');
     const withTx = createWithTx(pgliteDriver(db));
-    a = actions(withTx, await seedLedgerOrg(db, withTx));
+    const org = await seedLedgerOrg(db, withTx);
+    a = actions(withTx, org);
     const other = actions(withTx, await seedLedgerOrg(db, withTx));
 
-    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 2 筆、超收 1 件、分不清 2 筆，另有 2 筆正常的
+    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 3 筆、超收 2 件、分錄日期不同 1 筆、缺簽約日 2 筆、缺租約開始日 1 筆，其餘正常
     const normal = await a.newCase(OLD_LEASE);
     await a.raw(normal, '2023-03-01');
     await a.raw(normal, '2099-01-01', { purpose: 'rent' });
@@ -134,6 +231,18 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     await a.raw(unsigned, '2026-11-08');
     await a.raw(unsigned, '1900-01-01');
     await other.raw(await other.newCase(OLD_LEASE), '2023-02-28');
+    // 新租約：2026-10-20 簽、2026-11-01 起租。簽約前一天不符，簽約到起租之間正常
+    const newLease = await a.newCase({ signing: { method: 'paper', signedOn: '2026-10-20', partyId: org.partyId } });
+    await a.raw(newLease, '2026-10-19', { purpose: 'rent' });
+    await a.raw(newLease, '2026-10-25', { purpose: 'rent' });
+    // 2026-11-10 簽，不知道何時起租：簽約前的那一筆分不清，簽約當天的正常
+    const unknownStart = await a.newCase(noTermStart(org));
+    await a.raw(unknownStart, '2026-11-05', { purpose: 'rent' });
+    await a.raw(unknownStart, '2026-11-10', { purpose: 'rent' });
+    await a.raw(normal, '2023-03-05', { purpose: 'rent', journalDate: '2023-03-06' });
+    // 1,025 列各 2^53 - 1 元：每一列都在欄位上限內，合計超過 bigint
+    huge = await a.newCase();
+    await a.inOrg((tx) => insertHugeDeposit(tx, huge, org.accountId));
     before = await snapshot();
   }, 300_000);
   afterAll(async () => {
@@ -142,10 +251,10 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
   });
 
   it('中途失敗：整個檔回滾，沒有留下一半的規則', async () => {
-    await asPostgres(() => db.exec(`CREATE FUNCTION org.receipt_confirmation_limits() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`));
+    await asPostgres(() => db.exec(`CREATE FUNCTION org.receipt_check_limits() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`));
     await expect(install()).rejects.toThrow(/already exists/);
     expect(await installed()).toEqual({ trigger: 0, function: 0, policy: 0 });
-    await asPostgres(() => db.exec('DROP FUNCTION org.receipt_confirmation_limits()'));
+    await asPostgres(() => db.exec('DROP FUNCTION org.receipt_check_limits()'));
     notices.length = 0;
   });
 
@@ -153,16 +262,18 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     expect(await install()).toContain(LIMITS);
     expect(notices.filter((line) => line.startsWith('入帳既有資料盤點'))).toEqual([
       '入帳既有資料盤點（不符）：入帳日晚於登錄當天的入帳 1 筆（只列出，不改寫）',
-      '入帳既有資料盤點（不符）：入帳日早於簽約日與租約開始日的入帳 2 筆（只列出，不改寫）',
-      '入帳既有資料盤點（不符）：押金餘額超過約定金額的案件 1 筆（只列出，不改寫）',
+      '入帳既有資料盤點（不符）：入帳日早於簽約日與租約開始日的入帳 3 筆（只列出，不改寫）',
+      '入帳既有資料盤點（不符）：押金餘額超過約定金額的案件 2 筆（只列出，不改寫）',
+      '入帳既有資料盤點（不符）：分錄的銀行日和入帳日不同的入帳 1 筆（只列出，不改寫）',
       '入帳既有資料盤點（分不清）：案件沒有簽約日的紀錄，無法判斷入帳日的入帳 2 筆（只列出，不改寫）',
+      '入帳既有資料盤點（分不清）：入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳 1 筆（只列出，不改寫）',
     ]);
-    expect(await installed()).toEqual({ trigger: 1, function: 2, policy: 0 });
+    expect(await installed()).toEqual({ trigger: 2, function: 3, policy: 0 });
   });
 
   it('既有的帳一筆都沒有改寫；同一個算法隨時能再數一次，只數自己組織的', async () => {
     expect(await snapshot()).toBe(before);
-    expect(await a.violations()).toEqual(counts(1, 1, 1, 2));
+    expect(await a.violations()).toEqual(counts({ future: 1, early: 2, over: 2, journal: 1, noSigning: 2, noTermStart: 1 }));
   });
 
   it('既有的超收案件：不得再登錄押金，租金照常能登錄', async () => {
@@ -170,7 +281,29 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     await a.raw(overpaid, '2026-11-08', { purpose: 'rent' });
   });
 
+  it('押金合計超過 bigint 的案件：照規則擋下押金，不是算不出來的錯誤（#1793 盲審必改 3）', async () => {
+    await expect(a.raw(huge, '2026-11-08', { amount: 1 })).rejects.toMatchObject({ constraint: 'receipt_confirmations_deposit_within_expected' });
+  });
+
   it('再跑一次：沒有待執行的 migration', async () => {
     expect(await install()).toEqual([]);
   });
 });
+
+/** 一筆借貸平衡的押金分錄，借貸各 1,025 列，每列是欄位的上限 2^53 - 1。 */
+async function insertHugeDeposit(tx: OrgTx, caseId: string, accountId: string): Promise<void> {
+  const journalId = newUlid();
+  await tx.query(
+    `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
+     VALUES ($1, current_setting('app.org_id', true), $2, 'deposit_transferred_in', $2, '2026-11-01')`,
+    [journalId, caseId],
+  );
+  await tx.query(
+    `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit)
+     SELECT lpad(n::text, 26, '0'), current_setting('app.org_id', true), $1, $2, n,
+            CASE WHEN n <= 1025 THEN 'asset.bank.' || $3 ELSE 'liability.deposit.' || $1 END,
+            CASE WHEN n <= 1025 THEN 9007199254740991 ELSE 0 END, CASE WHEN n <= 1025 THEN 0 ELSE 9007199254740991 END
+       FROM generate_series(1, 2050) AS n`,
+    [caseId, journalId, accountId],
+  );
+}

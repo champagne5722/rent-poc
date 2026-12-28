@@ -37,15 +37,15 @@ async function inEveryOrg<T>(sql: string): Promise<T[]> {
 }
 
 describe('示範資料的入帳日期與押金金額（#1721）', () => {
-  it('四類都是 0 筆，含分不清的那一類；種子真的寫了入帳', async () => {
+  it('每一類都是 0 筆，含分不清的兩類；種子真的寫了入帳', async () => {
     const receipts = await inEveryOrg<{ n: number }>(`SELECT count(*)::int AS n FROM org.receipt_confirmations WHERE org_id = current_setting('app.org_id', true)`);
     expect(receipts.reduce((sum, r) => sum + r.n, 0)).toBeGreaterThan(20);
     const total: Record<string, number> = {};
     for (const row of await inEveryOrg<{ category: string; n: string }>('SELECT category, n::text AS n FROM org.receipt_limit_violations()')) total[row.category] = (total[row.category] ?? 0) + Number(row.n);
-    expect(total).toEqual({ value_date_after_recorded_day: 0, value_date_before_lease: 0, deposit_over_expected: 0, signing_date_missing: 0 });
+    expect(total).toEqual({ value_date_after_recorded_day: 0, value_date_before_lease: 0, deposit_over_expected: 0, journal_date_differs: 0, signing_date_missing: 0, term_start_missing: 0 });
   });
 
-  it('能登錄入帳的案件（有押金台帳）都查得到簽約日，不會因為缺來源被擋', async () => {
+  it('能登錄入帳的案件（有押金台帳）都查得到簽約日與租約開始日，不會因為缺來源被擋', async () => {
     const missing = await inEveryOrg<{ case_kind: string; state: string }>(
       `SELECT c.case_kind, c.state FROM org.deposit_ledgers d
          JOIN org.cases c ON c.org_id = d.org_id AND c.id = d.case_id
@@ -55,6 +55,6 @@ describe('示範資料的入帳日期與押金金額（#1721）', () => {
   });
 
   it('沒有入帳被新的檢查擋下', () => {
-    expect(steps.filter((s) => s.result === 'blocked' && /value_date|signing_date_missing|deposit_exceeds_expected/.test(s.reason ?? ''))).toEqual([]);
+    expect(steps.filter((s) => s.result === 'blocked' && /value_date|signing_date_missing|term_start_missing|deposit_exceeds_expected/.test(s.reason ?? ''))).toEqual([]);
   });
 });

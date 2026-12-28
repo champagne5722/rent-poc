@@ -1,7 +1,7 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
-import { openCaseLedger, type LeaseTerms } from '../case-ledger';
+import type { LeaseTerms } from '../case-ledger';
 import { registerPaymentAccount } from '../payment-accounts';
-import { signCaseContract, type SignCaseOptions } from './signed-contract-test-kit';
+import { openSignedCaseLedger, type SignCaseOptions } from './signed-contract-test-kit';
 import { asRole } from './test-harness';
 import { seedOrgMember } from './test-parties';
 import { newUlid } from './ulid';
@@ -50,8 +50,7 @@ export async function seedLedgerCase(tx: OrgTx, orgId: string, options: LedgerCa
      VALUES ($1, $2, 'lease', 'active', 'self_managed', '帳務測試案件', $3, $4)`,
     [caseId, orgId, options.term?.start ?? null, options.term?.end ?? null],
   );
-  if (options.signing !== null) await signCaseContract(tx, caseId, options.signing);
-  await openCaseLedger(tx, caseId, { ...LEDGER_TEST_TERMS, ...options.terms });
+  await openSignedCaseLedger(tx, caseId, { ...LEDGER_TEST_TERMS, ...options.terms }, options.signing);
   return caseId;
 }
 
@@ -66,26 +65,56 @@ export interface RawReceipt {
   valueDate: string;
   amount?: number;
   purpose?: 'security_deposit' | 'rent';
+  /** 分錄的銀行日。不傳時和入帳日相同。 */
+  journalDate?: string;
+  /** 分錄把錢記進哪裡。不傳時照用途。 */
+  creditTo?: 'security_deposit' | 'rent';
+  /** 先寫入帳確認，再補分錄的明細。正式流程是明細先寫。 */
+  confirmationFirst?: boolean;
 }
 
-/** 用原始 SQL 寫一筆入帳（分錄加入帳確認），不經 confirmReceipt 的檢查。測資料庫自己的防線與既有的不符資料用。 */
-export async function insertRawReceipt(tx: OrgTx, { caseId, accountId, valueDate, amount = 100, purpose = 'security_deposit' }: RawReceipt): Promise<string> {
+/** 只需要能執行 SQL：withTx 的交易，或自己開的交易（要指定隔離等級時）。 */
+type SqlRunner = Pick<OrgTx, 'query'>;
+
+/** 用原始 SQL 寫一筆入帳（分錄加入帳確認），不經 confirmReceipt 的檢查。測資料庫自己的防線與既有的不符資料用。回傳分錄編號。 */
+export async function insertRawReceipt(tx: SqlRunner, receipt: RawReceipt): Promise<string> {
+  const { caseId, accountId, valueDate, amount = 100, purpose = 'security_deposit' } = receipt;
   const [id, journalId] = [newUlid(), newUlid()];
   await tx.query(
     `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
      VALUES ($1, current_setting('app.org_id', true), $2, 'receipt_confirmed', $3, $4)`,
-    [journalId, caseId, id, valueDate],
+    [journalId, caseId, id, receipt.journalDate ?? valueDate],
   );
-  await tx.query(
-    `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
-       ($1, current_setting('app.org_id', true), $2, $3, 1, $4, $5, 0),
-       ($6, current_setting('app.org_id', true), $2, $3, 2, $7, 0, $5)`,
-    [newUlid(), caseId, journalId, `asset.bank.${accountId}`, amount, newUlid(), purpose === 'rent' ? `income.rent.${caseId}` : `liability.deposit.${caseId}`],
-  );
+  const credit = (receipt.creditTo ?? purpose) === 'rent' ? `income.rent.${caseId}` : `liability.deposit.${caseId}`;
+  const writeEntries = () => insertRawEntries(tx, { caseId, accountId, journalId, amount, credit });
+  if (!receipt.confirmationFirst) await writeEntries();
   await tx.query(
     `INSERT INTO org.receipt_confirmations (id, org_id, case_id, purpose, amount, value_date, payment_account_id, source, external_id, journal_id)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, 'manual', $1, $7)`,
     [id, caseId, purpose, amount, valueDate, accountId, journalId],
   );
-  return id;
+  if (receipt.confirmationFirst) await writeEntries();
+  return journalId;
+}
+
+/** 替一筆分錄寫兩列借貸相等的明細：借收款帳戶，貸 credit。firstLine 是第一列的列號，補寫時從 3 開始。 */
+export async function insertRawEntries(tx: SqlRunner, e: { caseId: string; accountId: string; journalId: string; amount: number; credit: string; firstLine?: number }): Promise<void> {
+  const line = e.firstLine ?? 1;
+  await tx.query(
+    `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
+       ($1, current_setting('app.org_id', true), $2, $3, $8, $4, $5, 0),
+       ($6, current_setting('app.org_id', true), $2, $3, $9, $7, 0, $5)`,
+    [newUlid(), e.caseId, e.journalId, `asset.bank.${e.accountId}`, e.amount, newUlid(), e.credit, line, line + 1],
+  );
+}
+
+/** 上一件案件轉入的押金：借收款帳戶，貸這件案件的押金。只有分錄，沒有入帳確認（續約結轉的形狀，#1557）。 */
+export async function insertDepositTransferIn(tx: SqlRunner, { caseId, accountId, amount }: { caseId: string; accountId: string; amount: number }): Promise<void> {
+  const journalId = newUlid();
+  await tx.query(
+    `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
+     VALUES ($1, current_setting('app.org_id', true), $2, 'deposit_transferred_in', $2, '2026-11-01')`,
+    [journalId, caseId],
+  );
+  await insertRawEntries(tx, { caseId, accountId, journalId, amount, credit: `liability.deposit.${caseId}` });
 }

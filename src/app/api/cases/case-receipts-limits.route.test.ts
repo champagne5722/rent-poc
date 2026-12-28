@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '@/lib/pg/database';
-import { databaseDay, seedLedgerCase, type LedgerCaseOptions } from '@/lib/pg/receipt-limits-test-kit';
+import { databaseDay, insertDepositTransferIn, seedLedgerCase, type LedgerCaseOptions } from '@/lib/pg/receipt-limits-test-kit';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
@@ -71,7 +71,21 @@ describe('POST /api/cases/[id]/receipts：日期或押金金額填錯時的回�
     const target = await setup({ signing: null });
     expect(await reply(await receive(target))).toEqual({
       status: 409,
-      body: { error: '這件案件沒有簽約日的紀錄，無法判斷入帳日對不對，還不能登錄入帳。請先補上簽約日：聯絡平台協助處理', code: 'signing_date_missing' },
+      body: { error: '這件案件沒有簽約日的紀錄，無法判斷入帳日對不對，還不能登錄入帳。請備妥雙方簽好的合約，聯絡平台補上簽約日，補好後再送一次', code: 'signing_date_missing' },
+    });
+    expect((await ledgerOf(target.caseId)).receipts).toEqual([]);
+  });
+
+  it('有簽約日、沒有租約開始日，入帳日早於簽約日：409，說明缺哪一項、請誰補，不說日期填錯', async () => {
+    const target = await setup({ terms: { payDay: null } });
+    const signedOn = await inA((tx) => databaseDay(tx));
+    expect(await reply(await receive(target, { valueDate: '2026-11-08' }))).toEqual({
+      status: 409,
+      body: {
+        error: `這件案件沒有租約開始日的紀錄，無法判斷早於簽約日 ${signedOn} 的款項是不是租期內收的，還不能登錄。請備妥雙方簽好的合約，聯絡平台補上租約開始日，補好後再送一次`,
+        code: 'term_start_missing',
+        signedOn,
+      },
     });
     expect((await ledgerOf(target.caseId)).receipts).toEqual([]);
   });
@@ -94,11 +108,21 @@ describe('POST /api/cases/[id]/receipts：日期或押金金額填錯時的回�
     expect([ledger.depositBalance, ledger.receipts.length]).toEqual([60000, 2]);
   });
 
-  it('合約沒有約定押金：422，說明合約上沒有押金', async () => {
+  it('合約約定押金是 0 元：422，一樣寫出約定、餘額與還能登錄多少', async () => {
     const target = await setup({ terms: { deposit: null } });
-    expect(await reply(await receive(target, { amount: 1 }))).toEqual({
+    const refused = (balance: number, shown: string) => ({
       status: 422,
-      body: { error: '合約沒有約定押金，不能登錄押金入帳。租金請把用途改成租金', code: 'deposit_exceeds_expected', expectedAmount: 0, balance: 0, acceptable: 0 },
+      body: {
+        error: `押金超過約定金額：約定 0 元，目前押金餘額 ${shown} 元，最多還能登錄 0 元。合約沒有約定押金；這筆如果是租金，請把用途改成租金`,
+        code: 'deposit_exceeds_expected',
+        expectedAmount: 0,
+        balance,
+        acceptable: 0,
+      },
     });
+    expect(await reply(await receive(target, { amount: 1 }))).toEqual(refused(0, '0'));
+    // 舊帳已有 5,000 元押金
+    await inA((tx) => insertDepositTransferIn(tx, { ...target, amount: 5000 }));
+    expect(await reply(await receive(target, { amount: 1 }))).toEqual(refused(5000, '5,000'));
   });
 });
