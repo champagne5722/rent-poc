@@ -11,13 +11,13 @@
   "system_impact_table": [
     {
       "module": "scripts/ci/decision-door*.mjs 與 fixtures/decision-door/",
-      "status": "new",
-      "conflict_notes": "比對、票的同步、量測與凍結的案例。"
+      "status": "modify",
+      "conflict_notes": "新增的檔。比對、票的同步、量測與凍結的案例。"
     },
     {
       "module": ".github/workflows/decision-door.yml",
-      "status": "new",
-      "conflict_notes": "票開立與編輯時跑，只取預設分支。"
+      "status": "modify",
+      "conflict_notes": "新增的檔。票開立與編輯時跑，只取預設分支。"
     },
     {
       "module": ".github/workflows/gates.yml",
