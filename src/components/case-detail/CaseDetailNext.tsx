@@ -12,7 +12,7 @@ import CaseDocumentActions from './CaseDocumentActions';
 import CaseLessorNotice from './CaseLessorNotice';
 import CaseMainActions, { hasPrimaryAction } from './CaseMainActions';
 import CaseMandateEnd from './CaseMandateEnd';
-import CaseRelease from './CaseRelease';
+import CaseRelease, { CaseOwnerActions } from './CaseRelease';
 import { PendingCancelPeriods } from './settlement/CaseCancelPeriods';
 import CaseMembers from './CaseMembers';
 import { CASE_DETAIL_TEXT, caseDetailBlocks, type CaseDetailLinks } from '@/lib/case-detail/detail-blocks';
@@ -103,6 +103,13 @@ function OverviewExtra({ detail, mainActions }: { detail: CaseDetailView; mainAc
         <>
           <PendingCancelPeriods caseId={detail.id} />
           <CaseRelease caseId={detail.id} view={detail.release} />
+        </>
+      )}
+      {/* 屋主的入口（#1784）：出租人在退租中與結算中。輪到屋主取消時這一頁就能取消（元件自己讀 API 判定），結束與結算到屋主的案件頁 */}
+      {!host && detail.ownerActions && (
+        <>
+          <PendingCancelPeriods caseId={detail.id} />
+          <CaseOwnerActions href={detail.ownerActions.href} />
         </>
       )}
       {host && detail.mandateEnd && <CaseMandateEnd caseId={detail.id} view={detail.mandateEnd} />}

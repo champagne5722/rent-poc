@@ -263,6 +263,11 @@ export interface CaseDetailView {
   mandateEnd?: CaseDetailMandateEnd;
   /** 「結束此案件」（#1784）。只有主辦組織、退租中的代管租賃案件、委託已失效時帶。 */
   release?: CaseDetailRelease;
+  /**
+   * 屋主的入口（#1784）。只有別的組織的出租人、租賃類案件、退租中或結算中才帶：這一頁顯示取消應收期別，
+   * 結束此案件與記錄結算在屋主的案件頁（`href`）。屋主從資產總覽、物件頁與案件列表點進來的是這一頁，沒有這個入口就走不到按鈕。
+   */
+  ownerActions?: { href: string };
   /** 轉租案件的「通知出租人」區（#1050）。沒有時不帶。 */
   lessorNotice?: CaseDetailLessorNotice;
   /** 轉租案件的「轉租同意確認書的交付」區（#1051）。沒有時不帶。 */

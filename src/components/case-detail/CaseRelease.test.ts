@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailRelease } from '@/lib/case-detail/release';
 import { CASE_RELEASE_TEXT } from '@/lib/labels/mandate-end-labels';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
-import CaseRelease, { releaseLines } from './CaseRelease';
+import CaseRelease, { CaseOwnerActions, releaseLines } from './CaseRelease';
 
 // 新版案件詳情的「結束此案件」（#1784）。什麼時候出現由 prepaid-termination-proxy-owner.route.test.ts 驗，這裡驗畫面。
 
@@ -40,5 +40,13 @@ describe('結束此案件', () => {
     expect(readRepoFile('src/components/case-detail/CaseRelease.tsx')).toMatch(/AlertDialogDescription>\{CASE_RELEASE_TEXT\.confirmBody/);
     const page = readRepoFile('src/components/case-detail/CaseDetailNext.tsx');
     expect(page).toMatch(/\{host && detail\.release && \(\s*<>\s*<PendingCancelPeriods caseId=\{detail\.id\} \/>\s*<CaseRelease /);
+  });
+
+  it('屋主在新版案件頁：有通往屋主案件頁的連結，寫明那裡能做什麼；概況裡取消的區塊排在它前面', () => {
+    const html = renderToStaticMarkup(createElement(CaseOwnerActions, { href: '/owner/cases/C1' }));
+    expect(html).toMatch(/<a[^>]*href="\/owner\/cases\/C1"[^>]*>前往屋主的案件頁<\/a>/);
+    expect(html).toContain(CASE_RELEASE_TEXT.ownerActionsLead);
+    const page = readRepoFile('src/components/case-detail/CaseDetailNext.tsx');
+    expect(page).toMatch(/\{!host && detail\.ownerActions && \(\s*<>\s*<PendingCancelPeriods caseId=\{detail\.id\} \/>\s*<CaseOwnerActions /);
   });
 });

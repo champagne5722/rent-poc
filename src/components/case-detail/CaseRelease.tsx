@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
@@ -18,6 +19,26 @@ export function releaseLines(view: CaseDetailRelease): string[] {
   const who = view.canRelease ? CASE_RELEASE_TEXT.hostAdmin : CASE_RELEASE_TEXT.hostStaff;
   if (view.ownerCannotSignIn) return [CASE_RELEASE_TEXT.hostLeadProxyOwner, ...(view.canRelease ? [] : [who]), CASE_RELEASE_TEXT.ownerOutside];
   return [CASE_RELEASE_TEXT.hostLead, who, CASE_RELEASE_TEXT.ownerOutside];
+}
+
+/**
+ * 屋主在新版案件頁的入口（#1784）：屋主從資產總覽、物件頁與案件列表點進來的是這一頁，結束此案件與記錄結算在屋主的案件頁。
+ * 取消應收期別直接放在這一頁（概況裡排在這一區的前面），擋下的訊息請屋主「開啟這個案件」去按，說的就是這裡。
+ */
+export function CaseOwnerActions({ href }: { href: string }) {
+  return (
+    <section aria-label={CASE_RELEASE_TEXT.ownerActionsTitle}>
+      <h2 className="flex min-h-9 items-center text-sm font-medium">{CASE_RELEASE_TEXT.ownerActionsTitle}</h2>
+      <div className="flex flex-col gap-3 border-t py-3 text-sm">
+        <p className="break-words text-muted-foreground">{CASE_RELEASE_TEXT.ownerActionsLead}</p>
+        <div>
+          <Button size="sm" variant="outline" asChild>
+            <Link href={href}>{CASE_RELEASE_TEXT.ownerActionsLink}</Link>
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function CaseRelease({ caseId, view }: { caseId: string; view: CaseDetailRelease }) {

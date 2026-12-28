@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate } from '@/lib/case-store/entry-test-kit';
 import { confirmReceipt } from '@/lib/ledger/receipts';
@@ -570,5 +571,33 @@ describe('同一個帳號既是業者的成員，又是這件案件的出租人'
     const posted = await cancel(caseId);
     expect({ role, canCancel, cancelled: posted.status === 200 }).toEqual({ role, canCancel, cancelled: canCancel });
     expect(await books(caseId)).toEqual(canCancel ? AFTER_CANCEL : BEFORE_CANCEL);
+  });
+});
+
+// 瀏覽器走查發現：屋主從資產總覽、物件頁、案件列表點進去的是新版案件頁（/cases/[id]），那一頁以前沒有取消與結束的入口，
+// 擋下的訊息卻請屋主「開啟這個案件」去按。「能登入」要連同「從正常入口走得到按鈕」一起成立。
+describe('屋主從正常入口點進的案件頁（新版），有屋主的入口', () => {
+  const ownerActions = async (caseId: string) => {
+    const loaded = await loadCaseDetailNext(caseId);
+    if (loaded.kind !== 'ok') throw new Error(`案件詳情讀不到：${loaded.kind}`);
+    return { scope: loaded.detail.scope, ownerActions: loaded.detail.ownerActions };
+  };
+
+  it.each(['move_out', 'settling'] as const)('代管租賃 %s：出租人看到取消的區塊與通往屋主案件頁的入口', async (state) => {
+    const { caseId, mandate } = await seedManaged({ state });
+    await endMandate(mandate.caseId);
+    asOwnerOrg();
+    expect(await ownerActions(caseId)).toEqual({ scope: 'member', ownerActions: { href: `/owner/cases/${caseId}` } });
+  });
+
+  it('包租案件的屋主也有；生效中的案件沒有（沒有要屋主按的事）；業者自己的頁面沒有', async () => {
+    const master = await seedMaster('move_out');
+    asOwnerOrg();
+    expect((await ownerActions(master)).ownerActions).toEqual({ href: `/owner/cases/${master}` });
+    const { caseId } = await seedManaged({ state: 'active', terminate: false });
+    asOwnerOrg();
+    expect((await ownerActions(caseId)).ownerActions).toBeUndefined();
+    asPractice();
+    expect(await ownerActions(master)).toEqual({ scope: 'host', ownerActions: undefined });
   });
 });

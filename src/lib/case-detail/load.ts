@@ -34,6 +34,7 @@ import { statusPresentation } from '../status-presentation';
 import { CO_OWNER_GAP_TEXT, coOwnerGapOf, ownerCaseConsentMode } from './co-owner-consent';
 import { caseNameOf, deriveDetailParts } from './derive';
 import { mandateEndFact, mandateEndView } from './mandate-end';
+import { ownerCaseHref } from '../owner-overview-messages';
 import { readRelease } from './release';
 import { caseDetailNextStep, memberNextStep } from './next-step';
 import { readCaseRenewal, renewalNextStep } from './renewal';
@@ -447,6 +448,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       [record.id],
     );
     const ownerConsent = await readOwnerMemberConsent(tx, record, mine.map((r) => r.relation));
+    // 屋主的入口（#1784）：退租中與結算中，出租人要取消應收期別、結束此案件或記錄結算
+    const ownerActions = record.kind === 'lease' && (record.state === 'move_out' || record.state === 'settling') && mine.some((r) => r.relation === 'lessor');
     return {
       id: record.id,
       title: record.title,
@@ -471,6 +474,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       canAddCoLessee: false,
       canCorrectMemberEmail: false,
       ...(ownerConsent ? { coOwnerConsent: ownerConsent } : {}),
+      ...(ownerActions ? { ownerActions: { href: ownerCaseHref(record.id) } } : {}),
     };
   }
 

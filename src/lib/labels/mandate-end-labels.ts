@@ -58,6 +58,10 @@ export const CASE_RELEASE_TEXT = {
   hostLead: `業者不能再處理這個案件。屋主按「${RELEASE_ACTION_LABEL}」後，案件結案。`,
   hostAdmin: '屋主不上線時，管理員也能結束。',
   hostStaff: '只有管理員能代屋主結束。',
+  /** 屋主在新版案件頁看到的入口（#1784）：結束此案件與記錄結算在屋主的案件頁。 */
+  ownerActionsTitle: '屋主的操作',
+  ownerActionsLead: '結束此案件與記錄結算，在屋主的案件頁。',
+  ownerActionsLink: '前往屋主的案件頁',
   /** 屋主使用代辦帳號、不能登入（#1784）：不能請屋主按。 */
   hostLeadProxyOwner: '委託已結束。屋主使用代辦帳號，不能登入，由業者的管理員結束這個案件。',
   busy: '結束中',
