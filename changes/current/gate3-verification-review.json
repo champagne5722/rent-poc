@@ -46,12 +46,12 @@
     {
       "item": "npm run verify（本機）",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "第一次只驗到型別檢查通過：測試階段（有關的 206 個檔）在排程的 1500 秒上限被結束，沒有測試結果。把上限調高後重跑，填寫這份檔案時還沒有結果，結果寫在 PR 內文的「驗證」一節"
+      "proof_ref": "整體結果是失敗（run=1），原因是環境。第一次：測試階段在排程的 1500 秒上限被結束，只驗到型別檢查。重跑（commit 0198d16，把上限調高，85 分 41 秒）：型別檢查通過；vitest 通過（由有關的 208 個檔帶出 719 個測試檔，621 個通過、98 個略過；13850 項通過、1754 項略過，這次本機沒有接資料庫，真實 PostgreSQL 的測試沒有跑）；改到的 82 個檔 lint 通過；node 測試階段沒有執行（結束碼 9）：scripts/verify.sh 把系統路徑排在前面，這個容器的系統 Node 是 22，不認得 --test-global-setup"
     },
     {
-      "item": "scripts/ci 的 node 測試",
+      "item": "整組 node 測試（scripts/hooks、scripts/ci、scripts/demo-reset）",
       "status": "verified",
-      "proof_ref": "vitest-workers.test.mjs 6 項、four-gates-hygiene.test.mjs 8 項，本機 Node 26 通過。ci-deploy 不跑這一類，只有本機的結果"
+      "proof_ref": "verify 裡沒有執行，改用 Node 26 以同一組旗標直接跑：1199 項，1194 項通過、0 項失敗、5 項略過。ci-deploy 不跑這一類，只有本機的結果"
     },
     {
       "item": "Cloud Run 實際帶的 X-Forwarded-For、真實跨連線並行登入、既有資料量下讀取政策多一次查詢的時間",
@@ -120,7 +120,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI 都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "完整 CI：執行 52252946929，commit 4486640，通過，並從 12 片的記錄確認新增的測試檔都有執行。npm run verify 第一次沒跑完（只驗到型別檢查），重跑的結果寫在 PR 內文",
+      "delivered_evidence": "完整 CI：執行 52252946929，commit 4486640，通過，並從 12 片的記錄確認新增的測試檔都有執行。npm run verify：型別檢查、vitest、lint 通過，node 測試階段因為容器的 Node 版本沒有執行，整體結果是失敗；node 測試另外用 Node 26 直接跑過",
       "status": "honestly_limited"
     },
     {
