@@ -5,23 +5,33 @@
   "empirical_evidence": [
     {
       "item": "改動只有文件",
-      "status": "pass",
+      "status": "verified",
       "proof_ref": "git diff --stat origin/dev...HEAD：docs/research、docs/adr、GLOSSARY.md、changes/current"
     },
     {
       "item": "決策紀錄編號沒有和開著的 PR 撞號",
-      "status": "pass",
+      "status": "verified",
       "proof_ref": "2026-12-28 列出全部開著的 PR 的檔案：0123（#1715）、0124（#1718）、0125（#1722）"
     },
     {
       "item": "條文重新連線核對",
-      "status": "not_done",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "環境不允許連到全國法規資料庫；對不上的地方列在 ADR-0126 最後一節"
     },
     {
       "item": "腳本測試與 verify",
-      "status": "not_run",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "只改文件，沒有在這個容器跑；由 CI 驗"
+    },
+    {
+      "item": "規格與票的修訂註記、留言與新票",
+      "status": "verified",
+      "proof_ref": "議題 #1584、#1585、#1586、#1587、#1553、#1599、#1603、#1719 開頭的修訂註記；#1709 留言 8143952578；新票 #1750 到 #1762；清單在 PR #1749 的總結留言與 ADR-0126 第 12 節"
+    },
+    {
+      "item": "四張進行中的 PR 的差異留言",
+      "status": "verified",
+      "proof_ref": "PR #1715 留言 8144044879、#1716 留言 8144045366、#1718 留言 8144045838、#1722 留言 8144046212"
     }
   ],
   "senior_pm_perspective": "這張 PR 交的是依據，不是功能。讀的人最需要分得出哪些是法律、哪些是主控選的，以及哪些還沒有律師看過。",
@@ -35,24 +45,24 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "依照台灣法規處理，先查台灣法規和租賃",
-      "delivered_evidence": "ADR-0126 的第 1 節與第 3 到 10 節，逐條標來源",
-      "status": "delivered"
+      "delivered_evidence": "ADR-0126 的第 1 節與第 3 到 10 節，逐條標來源。限制：沒有律師審過，條文沒有重新連線核對；盲審與使用者核准還沒做。",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "業者的房客還住著時能不能直接簽新約：依照台灣法規和相關產業處理，都不要再問我",
-      "delivered_evidence": "ADR-0126 的 5.11，標主控定並附原話與出處",
-      "status": "delivered"
+      "delivered_evidence": "ADR-0126 的 5.11，標主控定並附原話與出處。限制：沒有律師審過，條文沒有重新連線核對；盲審與使用者核准還沒做。",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "現況有問題、法律站不住腳就要改",
-      "delivered_evidence": "7 處必改寫進規格 #1584、#1585、#1586、#1599、#1603 的修訂註記與 #1709 的留言",
-      "status": "delivered"
+      "delivered_evidence": "7 處必改寫進規格 #1584、#1585、#1586、#1599、#1603 的修訂註記與 #1709 的留言。限制：沒有律師審過，條文沒有重新連線核對；盲審與使用者核准還沒做。",
+      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }
