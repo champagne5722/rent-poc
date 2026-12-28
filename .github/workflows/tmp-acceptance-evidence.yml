@@ -1,0 +1,37 @@
+# 暫時的取證 workflow（#1772）：取得「先失敗、後通過」的執行編號後自分支移除，不併入 dev。
+# 在執行機內用這個分支的程式起站（PGlite 與正式建置），跑租期驗收項目；不連示範站、不讀任何 Secret、不上傳成品。
+name: tmp-acceptance-evidence
+on:
+  push:
+    branches: [claude/acceptance-lifecycle-validation-ngv0sm]
+    paths: ['.tmp-acceptance/**', '.github/workflows/tmp-acceptance-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: 正式建置
+        run: npx next build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          E2E_DEMO_DATA: 1
+      - name: 起示範環境並走流程
+        run: |
+          export APP_DATA_DIR="$RUNNER_TEMP/data" PLATFORM_OPERATOR_EMAILS=admin@example.com
+          mkdir -p "$APP_DATA_DIR"
+          node --max-old-space-size=6144 --experimental-strip-types .tmp-acceptance/pg.mjs > "$RUNNER_TEMP/pg.log" 2>&1 &
+          PG=$!
+          until grep -qx ready "$RUNNER_TEMP/pg.log"; do kill -0 $PG || { tail -20 "$RUNNER_TEMP/pg.log" | node scripts/e2e/filter-server-log.mjs; exit 1; }; sleep 3; done
+          DATABASE_URL=postgres://app_rw:x@127.0.0.1:54999/postgres PG_POOL_MAX=1 MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1 E2E_DEMO_DATA=1 \
+            AUTH_SECRET="$(openssl rand -hex 32)" npx next start -p 3999 > "$RUNNER_TEMP/next.log" 2>&1 &
+          timeout 180 sh -c 'until grep -q "Ready in" "$RUNNER_TEMP/next.log"; do sleep 2; done'
+          node .tmp-acceptance/run.mjs "$(cat .tmp-acceptance/mode)"
