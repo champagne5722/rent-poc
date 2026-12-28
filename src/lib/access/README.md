@@ -50,10 +50,10 @@
 | 7 | 主辦組織路徑：組織角色在列內 | `role_not_allowed` |
 | 8 | 寫入動作且案件在終態（`closed`、`aborted`、`terminated`、`expired`） | `case_closed_read_only` |
 | 9 | 代管租賃案件的主辦組織路徑、寫入動作、不在例外清單：委託有效 | `no_mandate_link`、`mandate_not_active` |
-| 10 | 案件狀態在該列的允許狀態內 | `state_not_allowed` |
-| 11 | 代操作的四個條件 | 見下表 |
+| 10 | 代操作的四個條件 | 見下表 |
+| 11 | 案件狀態在該列的允許狀態內 | `state_not_allowed` |
 
-第 9 項必須排在第 10 項之前：`authorizeIgnoringState` 與回 409 的 route 把 `state_not_allowed` 當成「身分已通過」，先回它，委託結束後的寫入就會放行（#1676）。代操作的其他條件（委託範圍、業者資格）仍排在案件狀態之後。
+第 9 項與第 10 項必須排在第 11 項之前：`authorizeIgnoringState` 與回 409 的 route 把 `state_not_allowed` 當成「身分已通過」，先回它，委託結束後（#1676），或委託範圍不含這個動作、業者資格失效時（#1693），寫入就會放行。
 
 對外，所有拒絕與「資料不存在」是同一個回應（P0-02 AC1）。原因碼只給內部與稽核使用，response body 必須不含原因碼。
 

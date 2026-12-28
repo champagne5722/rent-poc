@@ -319,6 +319,27 @@ describe('租約與轉租的期間不得重疊（#1605）', () => {
       ]);
     });
   });
+
+  it('部署時印出還沒歸還的件數（migration 0550）：包租與租賃分開，只有筆數；涵蓋多個單位的包租算一件；重跑不改資料', async () => {
+    const past = { start: '2020-01-01', end: '2020-12-31' };
+    const other = newUlid();
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO registry.rental_units (id, anchor_id, suffix, unit_type) SELECT $1, anchor_id, '0001', 'sublet' FROM registry.rental_units WHERE id = $2`, [other, unitId]));
+    const master = await newCase(operator, 'master_lease', { ...past, state: 'draft' });
+    await inOrg(operator, (tx) => tx.query('INSERT INTO org.case_targets (id, org_id, case_id, asset_id, rental_unit_id) VALUES ($1, $2, $3, $4, $4)', [newUlid(), operator, master, other]));
+    await setState(operator, master, 'active');
+    await newCase(broker, 'master_lease', { start: '2019-01-01', end: '2019-12-31', state: 'closed' });
+    await newCase(owner, 'lease', { start: '2018-01-01', end: '2018-12-31' });
+    const all = () => asRole(db, 'app_owner', () => db.query('SELECT * FROM registry.case_terms ORDER BY case_id, rental_unit_id')).then((r) => r.rows);
+    const before = await all();
+    const notices: string[] = [];
+    const sql = readFileSync(path.join(MIGRATIONS_DIR, '0550_master_lease_holdover_overlap.sql'), 'utf8');
+    await asRole(db, 'app_owner', () => db.exec(sql, { onNotice: (n) => void notices.push(n.message ?? '') }));
+    expect(notices).toEqual([
+      '已到期或終止、還沒點交歸還的包租案件 1 件，歸還或結束之前，同一個單位不能租給別人，也不能包租給別家業者',
+      '已到期或終止、還沒點交歸還的租賃案件 1 件，歸還或結束之前，同一個單位不能包租給業者',
+    ]);
+    expect(await all()).toEqual(before);
+  });
 });
 
 describe('前提案件是否生效', () => {

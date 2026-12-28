@@ -1096,10 +1096,46 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
       }
     });
 
-    it.each(blockedRows)('%s：委託有效時仍回 state_not_allowed，範圍與業者資格不影響', (id) => {
-      const noScopes: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
+    it.each(blockedRows)('%s：委託有效、範圍與業者資格都符合時，仍回 state_not_allowed', (id) => {
+      for (const state of blockedStates(id)) expect(decideAccess(managedHostFacts(state, FULL_MANDATE), id), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
+    });
+
+    // 代操作的動作：委託有效，但單位、範圍或業者資格不符時，也先回那個原因（#1693）
+    const scopeOf = (id: ActionId) => {
+      const rule = ACTIONS[id];
+      return rule.scope === 'case' ? rule.onBehalfScope : null;
+    };
+    const onBehalfRows = blockedRows.filter(([id]) => scopeOf(id) !== null);
+    const otherRows = blockedRows.filter(([id]) => scopeOf(id) === null);
+    it('代操作與非代操作的清單都不是空的，代操作含點交證明', () => {
+      expect(onBehalfRows.map(([id]) => id)).toEqual(expect.arrayContaining(['inspection_certificate.issue', 'inspection.record', 'ledger.record_payment', 'repair.manage']));
+      expect(otherRows.map(([id]) => id)).toEqual(expect.arrayContaining(['contract.resend', 'contract.draft_send', 'inspection_certificate.record_external']));
+    });
+
+    it.each(onBehalfRows)('%s：委託有效，單位、範圍或業者資格不符時，回那個原因，不回 state_not_allowed', (id) => {
+      const others = FULL_MANDATE.mandateScopes.filter((s) => s !== scopeOf(id));
       for (const state of blockedStates(id)) {
-        for (const onBehalf of [FULL_MANDATE, noScopes]) expect(decideAccess(managedHostFacts(state, onBehalf), id), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
+        for (const [patch, reason] of [
+          [{ rentalUnitInMandate: false }, 'unit_not_in_mandate'],
+          [{ mandateScopes: others }, 'scope_not_covered'],
+          [{ practiceEntityVerified: false }, 'practice_not_verified'],
+          [{ hasSignableManager: false }, 'no_signable_manager'],
+        ] as const) {
+          expect(decideAccess(managedHostFacts(state, { ...FULL_MANDATE, ...patch }), id), `${state} ${reason}`).toEqual({ allowed: false, reason });
+        }
+      }
+    });
+
+    it.each(otherRows)('%s：不是代操作，範圍與業者資格不影響，仍回 state_not_allowed', (id) => {
+      const noScopes: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
+      for (const state of blockedStates(id)) expect(decideAccess(managedHostFacts(state, noScopes), id), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
+    });
+
+    it('例外清單的動作不是代操作：委託有效而範圍與業者資格不符時，在允許的狀態仍通過', () => {
+      const unqualified: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
+      for (const id of ['case.close', 'case.release', 'case.abandon', 'contract.void'] as const) {
+        expect(scopeOf(id), id).toBeNull();
+        expect(decideAccess(managedHostFacts(firstState(id), unqualified), id), id).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
       }
     });
 

@@ -52,10 +52,10 @@
     },
     {
       "id": "PE-RENT-006",
-      "trigger_condition": "#1605 的期間終點只看日期，租約到期而房子沒歸還時，同一個單位能再簽給別人（#1705）",
-      "root_cause": "#1605 的驗收條件只寫「終點之後能再送簽」，沒有把 #1585「承租人不搬」這個例外列成驗收條件與測試",
+      "trigger_condition": "期間終點只看日期，房子沒歸還時同一個單位能再簽出去。#1705 修了同一種租約，租賃與包租之間、包租與包租之間還有同一種漏洞（#1710）",
+      "root_cause": "#1605 的驗收條件只寫「終點之後能再送簽」，沒有把 #1585「承租人不搬」套用到每一種會佔用房子的案件；#1705 查明後依範圍另開票",
       "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
@@ -89,6 +89,46 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-010",
+      "trigger_condition": "兩個人同時重送附件二，前一位在後到的一位兩次查詢之間寫回結果時，後到的一位看到「送簽處理中」（#1686），PR 1684 的 CI 因此偶發失敗",
+      "root_cause": "#1673 的說明靠事後重查去猜被擋下的原因，兩次查詢之間狀態會變；並行測試只控制兩個交易重疊，沒有控制查原因的時間點",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-011",
+      "trigger_condition": "後到的一位剛撞到前一位的送簽，前一位這時被服務商拒絕，enqueueOutbox 讀不回那一列而回 502（盲審必改 1）",
+      "root_cause": "修正時只查了說明原因的兩次查詢，沒有往上查擋下的那一步也是先寫再讀；自己的測試停在那一刻，卻先放行才讓前一位寫回",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-012",
+      "trigger_condition": "雲端容器跑 npm run verify 時用 VITEST_MAX_WORKERS=3 加速，記憶體超過排程上限被收掉，整套沒有結果",
+      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-013",
+      "trigger_condition": "不看案件狀態的操作把「案件狀態不允許」當成通過，排在後面的權限條件沒有檢查。#1676 修了委託有沒有效，委託範圍與業者資格還有同一種漏洞（#1693）",
+      "root_cause": "#1676 的驗收條件要求委託有效時結果不變，所以範圍與資格另開票；當時的測試把漏洞固定成預期值",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/access/decide-access.test.ts"
     }
   ]
 }
