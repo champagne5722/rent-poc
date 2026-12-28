@@ -44,7 +44,7 @@ const consent = (decision: string) =>
   consentRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision, version: currentNoticeVersion('certificate_pii') }) }));
 
 async function registered(email = 'a@example.com'): Promise<Account> {
-  const account = await kit.practiceAccount(email);
+  const account = await kit.verifiedPracticeAccount(email);
   await actAsToken(account.token);
   expect((await consent('agree')).status).toBe(201);
   expect((await certificateRoute(certificateRequest())).status).toBe(201);
@@ -66,7 +66,7 @@ describe('本人端 route', () => {
   });
 
   it('告知、登錄、查詢：先看到告知，同意後登錄成功，查詢看到待驗證', async () => {
-    const a = await kit.practiceAccount('a@example.com');
+    const a = await kit.verifiedPracticeAccount('a@example.com');
     await actAsToken(a.token);
     const before = await json(await meRoute());
     expect(before.data).toMatchObject({ consent: null, notice: { version: currentNotice(NOTICE_CATALOG, 'certificate_pii').version, legalReview: 'pending' }, canWrite: true, certificates: [] });
@@ -84,7 +84,7 @@ describe('本人端 route', () => {
   });
 
   it('同意的請求不帶版本或不是現行版：409 notice_stale，不留下同意紀錄（MIL-262）', async () => {
-    const a = await kit.practiceAccount('a@example.com');
+    const a = await kit.verifiedPracticeAccount('a@example.com');
     await actAsToken(a.token);
     const current = currentNoticeVersion('certificate_pii');
     for (const version of [undefined, current - 1, current + 1, String(current)]) {
@@ -97,7 +97,7 @@ describe('本人端 route', () => {
   });
 
   it('欄位錯誤回 400 並指出欄位，不留下資料', async () => {
-    const a = await kit.practiceAccount('a@example.com');
+    const a = await kit.verifiedPracticeAccount('a@example.com');
     await actAsToken(a.token);
     await consent('agree');
     const res = await certificateRoute(certificateRequest({ certSerial: 'abc' }));
@@ -107,8 +107,8 @@ describe('本人端 route', () => {
   });
 
   it('唯讀成員不能登錄證書（動作表 practitioner.register）', async () => {
-    const a = await kit.practiceAccount('a@example.com');
-    const viewer = await kit.practiceAccount('v@example.com', { name: '丙公司', taxId: '33333333' });
+    const a = await kit.verifiedPracticeAccount('a@example.com');
+    const viewer = await kit.verifiedPracticeAccount('v@example.com', { name: '丙公司', taxId: '33333333' });
     // 讓 v 成為 a 組織的唯讀成員
     await kit.registry('INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, $4)', [newUlid(), a.orgId, viewer.userId, 'viewer']);
     actAsContext({ kind: 'org', orgId: a.orgId, hasPracticeEntity: true, userId: viewer.userId, partyId: viewer.partyId, role: 'viewer', requestId: 't' });
@@ -133,7 +133,7 @@ describe('本人端 route', () => {
     }
     expect(a.orgId).toBeTruthy();
 
-    const b = await kit.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const b = await kit.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await actAsToken(b.token);
     await consent('agree');
     const blocked = await certificateRoute(certificateRequest());

@@ -21,9 +21,9 @@ const certOf: Record<'rental_housing_manager' | 'real_estate_broker', { id: stri
 beforeAll(async () => {
   t = await setupPracticeKit();
   await t.reset();
-  claimant = await t.practiceAccount('claimant@example.com');
-  const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
-  const c = await t.practiceAccount('c@example.com', { name: '丙公司', taxId: '33333333' });
+  claimant = await t.verifiedPracticeAccount('claimant@example.com');
+  const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+  const c = await t.verifiedPracticeAccount('c@example.com', { name: '丙公司', taxId: '33333333' });
   for (const [name, account] of [['self', claimant], ['b', b], ['c', c]] as const) {
     entityOf[name] = (await t.registry<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [account.orgId]))[0].id;
   }

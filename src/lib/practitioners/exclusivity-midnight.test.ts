@@ -43,13 +43,13 @@ const openItem = async (type: string, subjectId: string) =>
 describe('專任規則：登入時鐘起點在台北 23:59', () => {
   it('流程時鐘與資料庫的今天同日，不受登入時鐘跨日影響', async () => {
     const dbToday = (await t.registry<{ d: string }>(`SELECT ((now() AT TIME ZONE 'Asia/Taipei')::date)::text AS d`))[0].d;
-    await t.practiceAccount('a@example.com');
+    await t.verifiedPracticeAccount('a@example.com');
     expect(taiwanDate(t.deps.now!())).toBe(dbToday);
   });
 
   it('甲方任職已核對後，同一個人在乙方建任職被專任規則擋下', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await recordConsentFlow(a, { decision: 'agree', version: currentNoticeVersion('certificate_pii') });
     expect(await registerCertificateFlow(a, certForm(), t.deps)).toMatchObject({ status: 'registered' });
 

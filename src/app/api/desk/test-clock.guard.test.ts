@@ -58,7 +58,7 @@ describe.each([
   });
 
   it('執業人員：登入、同意告知、登錄證書、查詢，session 都沒有過期', async () => {
-    const account = await kit.practiceAccount('b@example.com');
+    const account = await kit.verifiedPracticeAccount('b@example.com');
     await actAsToken(account.token);
     const consent = await consentRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree', version: currentNoticeVersion('certificate_pii') }) }));
     expect(consent.status).toBe(201);

@@ -28,6 +28,11 @@ export interface PracticeKit {
   operatorRun: OperatorRun;
   login(email: string): Promise<{ token: string }>;
   practiceAccount(email: string, form?: Record<string, unknown>): Promise<Account>;
+  /**
+   * 同 practiceAccount，另外把業別直接寫成已驗證（不走送件與核對）。
+   * 執業主體有業別通過驗證之後，才能登錄證書與任職（migration 0612）。要測業別送件與核對的測試用 practiceAccount。
+   */
+  verifiedPracticeAccount(email: string, form?: Record<string, unknown>): Promise<Account>;
   operatorAccount(email?: string): Promise<{ token: string; userId: string; run: OperatorRun }>;
   /** 營運者查 registry。asOwner 的簡寫。 */
   registry<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -116,6 +121,16 @@ export async function setupPracticeKit(options: PracticeKitOptions = {}): Promis
       const rc = await resolveRequestContext(token, loginNow(), 'test');
       if (rc.kind !== 'org') throw new Error('建完組織後應該是組織身分');
       return { token, orgId: rc.orgId, hasPracticeEntity: rc.hasPracticeEntity, role: rc.role, userId: rc.userId, partyId: rc.partyId };
+    },
+    async verifiedPracticeAccount(email, form = {}) {
+      const account = await self.practiceAccount(email, form);
+      const updated = await self.registry<{ id: string }>(
+        `UPDATE registry.practice_licenses SET state = 'verified', permit_no = coalesce(permit_no, '測試字第000001號'), submitted_at = coalesce(submitted_at, now())
+          WHERE entity_id = (SELECT id FROM registry.practice_entities WHERE org_id = $1) RETURNING id`,
+        [account.orgId],
+      );
+      if (updated.length === 0) throw new Error('這個組織沒有執業主體（統編已被登錄，走了認領），沒有業別可以驗證');
+      return account;
     },
     async operatorAccount(email = 'ops@example.com') {
       const { token } = await login(email);

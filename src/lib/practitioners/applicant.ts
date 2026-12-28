@@ -65,7 +65,10 @@ export interface MyEmployment {
 }
 
 export interface MyPractitioner {
-  /** 目前組織有執業主體登錄，才能建立任職。 */
+  /**
+   * 目前組織的執業主體有業別通過過驗證，才能登錄證書與建立任職（migration 0612）。
+   * 不看「有沒有執業主體列」：統編已被別的組織登錄時沒有這一列，看它會讓註冊的人推知統編的登錄狀態。
+   */
   entityRegistered: boolean;
   certificates: MyCertificate[];
   /** 只有目前組織的任職，不含其他組織（ADR-0012 決議 8）。 */

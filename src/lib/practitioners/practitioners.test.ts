@@ -91,7 +91,7 @@ async function verifyBoth(a: Account) {
 
 describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
   it('還沒同意個資告知時擋下，同意後才能登錄；同意紀錄存目前版本', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     expect(await registerCertificateFlow(a, certForm(), t.deps)).toEqual({ status: 'consent_required' });
     expect(t.storeFiles()).toEqual([]);
 
@@ -105,7 +105,7 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
   });
 
   it('反對告知時不能登錄', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await recordConsentFlow(a, { decision: 'object', version: currentNoticeVersion('certificate_pii') });
     expect(await registerCertificateFlow(a, certForm(), t.deps)).toEqual({ status: 'consent_required' });
   });
@@ -117,7 +117,7 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
     ['比現行版新的版本', currentNoticeVersion('certificate_pii') + 1],
     ['字串', String(currentNoticeVersion('certificate_pii'))],
   ])('%s：回 stale，不寫同意紀錄', async (_name, version) => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     expect(await recordConsentFlow(a, { decision: 'agree', version })).toEqual({ status: 'stale' });
     expect(await recordConsentFlow(a, { decision: 'object', version })).toEqual({ status: 'stale' });
     const records = await withTx({ kind: 'org', orgId: a.orgId }, async (tx) => (await tx.query('SELECT 1 FROM org.consent_records')).rows);
@@ -125,7 +125,7 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
   });
 
   it('同意與反對都記錄請求帶的版本', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     const version = currentNoticeVersion('certificate_pii');
     await recordConsentFlow(a, { decision: 'agree', version });
     await recordConsentFlow(a, { decision: 'object', version });
@@ -141,7 +141,7 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
 
 describe('登錄證書與待驗證任職', () => {
   it('證書與任職都是待驗證；影本放 vault；稽核事件不含證號', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     const result = await register(a);
     expect(result).toMatchObject({ status: 'registered', employment: { status: 'created', consentRequired: false, notice: null }, validUntilHint: null });
 
@@ -161,14 +161,14 @@ describe('登錄證書與待驗證任職', () => {
   });
 
   it('審核台佇列多出證書與任職兩個項目', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     const rows = await t.registry<{ type: string }>(`SELECT type FROM registry.review_items WHERE type IN ('certificate', 'employment') AND status = 'open' ORDER BY type`);
     expect(rows.map((r) => r.type)).toEqual(['certificate', 'employment']);
   });
 
   it('欄位缺漏時什麼都不寫：沒有證書、沒有任職、沒有影本', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await agree(a);
     expect(await registerCertificateFlow(a, certForm({ certSerial: '' }), t.deps)).toMatchObject({ status: 'invalid', field: 'certSerial' });
     expect(await registerCertificateFlow(a, certForm({ files: [] }), t.deps)).toMatchObject({ status: 'invalid', field: 'files' });
@@ -178,19 +178,19 @@ describe('登錄證書與待驗證任職', () => {
   });
 
   it('效期與發證日加 4 年不一致時提示，但不阻擋', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     const result = await register(a, { validUntil: '2027-03-01' });
     expect(result).toMatchObject({ status: 'registered', validUntilHint: expect.stringContaining('2028-03-01') });
   });
 
   it('屋主組織不能登錄證書', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     expect(await registerCertificateFlow({ ...a, hasPracticeEntity: false }, certForm(), t.deps)).toEqual({ status: 'forbidden' });
   });
 
   it('只能登錄自己的證書：別人的帳號在這個組織脈絡下被資料庫拒絕', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     // b 不是 a 組織的成員。即使程式傳入 a 的組織，資料庫也查成員資格
     await expect(
       withTx({ kind: 'org', orgId: a.orgId, partyId: b.partyId }, (tx) =>
@@ -204,7 +204,7 @@ describe('登錄證書與待驗證任職', () => {
 
 describe('審核台核對', () => {
   it('證書相符：效期以營運者登錄的為準，影本刪除（檔案與中繼資料），核對紀錄寫稽核事件', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a, { validUntil: '2027-03-01' });
     const op = await t.operatorAccount();
     const cert = await certOf(a);
@@ -226,7 +226,7 @@ describe('審核台核對', () => {
   });
 
   it('相符時必須登錄效期；不是相符時必須寫判定理由', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     const op = await t.operatorAccount();
     const itemId = await openItem('certificate', (await certOf(a)).id);
@@ -236,7 +236,7 @@ describe('審核台核對', () => {
   });
 
   it('查無該證號：維持待驗證，影本保留，執業人員看到補件原因並收到信（P0-04 AC2）', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     const op = await t.operatorAccount();
     const cert = await certOf(a);
@@ -258,7 +258,7 @@ describe('審核台核對', () => {
   });
 
   it('已經核對過的項目不能重複登錄', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     const op = await t.operatorAccount();
     const itemId = await openItem('certificate', (await certOf(a)).id);
@@ -267,7 +267,7 @@ describe('審核台核對', () => {
   });
 
   it('任職相符：任職轉已驗證；與證書層各自獨立，不受核對順序限制（ADR-0017 決議 6）', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     const op = await t.operatorAccount();
     const [emp] = await employmentsOf(a.orgId);
@@ -281,8 +281,8 @@ describe('審核台核對', () => {
 
 describe('專任規則（P0-05）', () => {
   it('AC1：管理人員在別家已有已驗證在職時阻擋，訊息固定，不顯示別家，什麼都不建', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     await verifyBoth(a);
 
@@ -296,8 +296,8 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('AC6：每次阻擋寫稽核事件，含證號、時間、原因，在宣稱方自己的鏈，不含別家資料', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     await verifyBoth(a);
     await register(b);
@@ -310,8 +310,8 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('AC6（換公司）：被擋時稽核事件也留在宣稱方的鏈，什麼都不建，每次被擋各一筆（MIL-186）', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     await verifyBoth(a);
     const bAsPerson = await joinOrg(a, b);
@@ -331,8 +331,8 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('別家只有待驗證時允許並存；營運者核對第一家相符後，第二家被擋，直到第一家離職', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     expect(await register(b)).toMatchObject({ status: 'registered', employment: { status: 'created' } });
     expect((await employmentsOf(b.orgId))[0].state).toBe('pending');
@@ -358,8 +358,8 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('補件把證號改成別家已驗證在職的證號：被擋，證書與任職都不變，阻擋寫在宣稱方的鏈（MIL-188）', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     await verifyBoth(a);
     expect(await register(b, { certSerial: '999999' })).toMatchObject({ status: 'registered', employment: { status: 'created' } });
@@ -375,15 +375,15 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('證號沒改的補件：行為不變，不重新判定', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     expect(await registerCertificateFlow(a, certForm({ validUntil: '2029-03-01' }), t.deps)).toMatchObject({ status: 'registered', employment: null, consentNotice: null });
     expect((await auditOf(a.orgId)).filter((e) => e.action.startsWith('rule.full_time'))).toHaveLength(0);
   });
 
   it('資料庫排除約束：同一證號不能有兩筆已驗證的管理人員任職，繞過應用程式也一樣', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     await register(b);
     const [empA] = await employmentsOf(a.orgId);
@@ -393,8 +393,8 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('AC2：舊任職離職後，同一個人在新公司建立待驗證任職；證書層沿用，不用再核', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     const { emp } = await verifyBoth(a);
     const bAsPerson = await joinOrg(a, b);
@@ -422,11 +422,11 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('只有管理員與任職本人能結束任職', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     const { emp } = await verifyBoth(a);
     // 另一位 staff 成員不能結束別人的任職
-    const other = await t.practiceAccount('c@example.com', { name: '丙公司', taxId: '33333333' });
+    const other = await t.verifiedPracticeAccount('c@example.com', { name: '丙公司', taxId: '33333333' });
     const staff = await joinOrg(other, a);
     expect(await endEmploymentFlow(staff, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'forbidden' });
     expect(await endEmploymentFlow(a, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'ended' });
@@ -435,8 +435,8 @@ describe('專任規則（P0-05）', () => {
   });
 
   it('證書層撞號：兩位使用者登錄同一證號都先待驗證，已驗證的證書只能有一位', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     await register(b);
     const op = await t.operatorAccount();
@@ -450,8 +450,8 @@ describe('專任規則（P0-05）', () => {
 
 describe('經紀人員掛第二家與同意書（P0-05 AC3、AC6）', () => {
   async function brokerAtTwoOrgs() {
-    const a = await t.practiceAccount('a@example.com', { name: '甲經紀', taxId: '11111111', kinds: ['brokerage'] });
-    const b = await t.practiceAccount('b@example.com', { name: '乙經紀', taxId: '22222222', kinds: ['brokerage'] });
+    const a = await t.verifiedPracticeAccount('a@example.com', { name: '甲經紀', taxId: '11111111', kinds: ['brokerage'] });
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙經紀', taxId: '22222222', kinds: ['brokerage'] });
     await register(a, { certificateKind: 'real_estate_broker', certWord: '北市經' });
     const first = await verifyBoth(a);
     const bAsPerson = await joinOrg(a, b);
@@ -471,8 +471,8 @@ describe('經紀人員掛第二家與同意書（P0-05 AC3、AC6）', () => {
   });
 
   it('第一次登錄（不是換公司）：別家已有已驗證在職時也提示並要求同意書，仍建待驗證任職（MIL-186）', async () => {
-    const a = await t.practiceAccount('a@example.com', { name: '甲經紀', taxId: '11111111', kinds: ['brokerage'] });
-    const b = await t.practiceAccount('b@example.com', { name: '乙經紀', taxId: '22222222', kinds: ['brokerage'] });
+    const a = await t.verifiedPracticeAccount('a@example.com', { name: '甲經紀', taxId: '11111111', kinds: ['brokerage'] });
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙經紀', taxId: '22222222', kinds: ['brokerage'] });
     const form = { certificateKind: 'real_estate_broker', certWord: '北市經' };
     await register(a, form);
     await verifyBoth(a);
@@ -487,8 +487,8 @@ describe('經紀人員掛第二家與同意書（P0-05 AC3、AC6）', () => {
   });
 
   it('補件把證號改成別家已驗證在職的證號（經紀人員）：提示並要求同意書，改回後解除（MIL-188）', async () => {
-    const a = await t.practiceAccount('a@example.com', { name: '甲經紀', taxId: '11111111', kinds: ['brokerage'] });
-    const b = await t.practiceAccount('b@example.com', { name: '乙經紀', taxId: '22222222', kinds: ['brokerage'] });
+    const a = await t.verifiedPracticeAccount('a@example.com', { name: '甲經紀', taxId: '11111111', kinds: ['brokerage'] });
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙經紀', taxId: '22222222', kinds: ['brokerage'] });
     const form = { certificateKind: 'real_estate_broker', certWord: '北市經' };
     await register(a, form);
     await verifyBoth(a);
@@ -553,7 +553,7 @@ describe('經紀人員掛第二家與同意書（P0-05 AC3、AC6）', () => {
   });
 
   it('不需要同意書的任職不能送同意書', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     const [emp] = await employmentsOf(a.orgId);
     expect(await submitConsentLetterFlow(a, emp.id, { files: [pdf()] }, t.deps)).toEqual({ status: 'not_required' });
@@ -565,8 +565,8 @@ const inOrg = <R>(a: Account, fn: (tx: OrgTx) => Promise<R>) => withTx({ kind: '
 
 describe('給其他線的查詢', () => {
   it('標章：證書層已驗證才有，文字固定為「證書資料已核對」加核對日，不含禁用字樣（P0-04 AC6）', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     const query = () => withTx({ kind: 'org', orgId: b.orgId, partyId: b.partyId }, (tx) => getCertificateBadges(tx, [a.partyId]));
     expect(await query()).toEqual([]);
@@ -577,8 +577,8 @@ describe('給其他線的查詢', () => {
   });
 
   it('可簽章判定事實：三層狀態、效期、任職期間、三層最新核對紀錄 ID、遮罩前證號；只給該執業主體自己的組織', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     const { cert, emp } = await verifyBoth(a);
     const [entity] = await t.registry<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [a.orgId]);
@@ -599,7 +599,8 @@ describe('給其他線的查詢', () => {
       employmentLastCheckId: checks.find((c) => c.subject_type === 'employment')!.id,
     });
     expect(asA.practitioners[0].employmentStartedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(asA.licenses).toMatchObject([{ kind: 'management', state: 'pending' }]);
+    // 測試工具把業別直接寫成已驗證：有業別通過驗證才能登錄證書（migration 0612）
+    expect(asA.licenses).toMatchObject([{ kind: 'management', state: 'verified' }]);
 
     // 別的組織拿不到，也無法與「不存在」區分
     const asB = await withTx({ kind: 'org', orgId: b.orgId, partyId: b.partyId }, (tx) => getSigningFacts(tx, entity.id, [a.partyId]));
@@ -612,8 +613,8 @@ describe('給其他線的查詢', () => {
   });
 
   it('任職清單只列自己組織的任職', async () => {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     await register(b, { certSerial: '777777' });
     const list = await inOrg(a, listOrgEmployments);
@@ -623,7 +624,7 @@ describe('給其他線的查詢', () => {
 
 describe('權限', () => {
   it('審核台函式只有平台營運者能呼叫：組織脈絡呼叫被資料庫拒絕', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await register(a);
     await expect(withTx({ kind: 'org', orgId: a.orgId, partyId: a.partyId }, (tx) => tx.query('SELECT * FROM registry.review_queue()'))).rejects.toMatchObject({ code: '42501' });
     await expect(
@@ -634,7 +635,7 @@ describe('權限', () => {
   });
 
   it('app_rw 不能直接讀寫新表', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     await expect(withTx({ kind: 'org', orgId: a.orgId, partyId: a.partyId }, (tx) => tx.query('SELECT * FROM registry.practitioners'))).rejects.toMatchObject({ code: '42501' });
     await expect(withTx({ kind: 'org', orgId: a.orgId, partyId: a.partyId }, (tx) => tx.query('SELECT * FROM registry.practitioner_employments'))).rejects.toMatchObject({ code: '42501' });
   });
@@ -644,8 +645,8 @@ describe('權限', () => {
 describe('換公司只建任職：證書必須已驗證（#1577）', () => {
   /** 甲公司登錄證書；本人也是乙公司的成員，已對乙公司表態同意。回傳證書與乙公司的身分。 */
   async function personAtTwoOrgs() {
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     const bAsPerson = await joinOrg(a, b);
     await agree(bAsPerson);
@@ -692,8 +693,8 @@ describe('換公司只建任職：證書必須已驗證（#1577）', () => {
 
   it('檢查順序：證書狀態先於同意告知；已有未失效的任職仍回 already_employed', async () => {
     // 沒對乙公司表態同意、證書待驗證：先回證書狀態
-    const a = await t.practiceAccount('a@example.com');
-    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    const a = await t.verifiedPracticeAccount('a@example.com');
+    const b = await t.verifiedPracticeAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     await register(a);
     const bAsPerson = await joinOrg(a, b);
     const cert = await certOf(a);
@@ -704,7 +705,7 @@ describe('換公司只建任職：證書必須已驗證（#1577）', () => {
   });
 
   it('登錄證書並同時建立任職（證書待驗證）不受影響', async () => {
-    const a = await t.practiceAccount('a@example.com');
+    const a = await t.verifiedPracticeAccount('a@example.com');
     expect(await register(a)).toMatchObject({ status: 'registered', employment: { status: 'created' } });
     expect((await certOf(a)).state).toBe('pending');
     expect(await employmentsOf(a.orgId)).toMatchObject([{ state: 'pending' }]);
