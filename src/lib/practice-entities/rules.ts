@@ -157,3 +157,17 @@ export function validateCheckForm(input: {
 
   return { ok: true, value: { channel, querySource, result, note, businessItemCodes, registrationStatus } };
 }
+
+// ---------------------------------------------------------------------------
+// 判定歸屬時寫給申請人的說明
+
+export const APPLICANT_NOTE_REVEALS = '寫給申請人的說明不得提到統編已有人登錄，或別的組織';
+// 「這個統編已經有人登錄」的各種說法。這是提醒，擋不住所有寫法；審核台的欄位旁也寫明規則
+const REVEALS_REGISTRANT = /原登錄|先登錄|認領|歸屬|統編.{0,6}(已|被|重複)|已(經)?(被|由|有).{0,12}登錄|重複登錄|(其他|別的|另一|另外)(家|個|間)?(的)?(公司|商號|組織|業者)|他人/;
+
+/** 寫給認領方的補件說明有什麼問題；沒有問題是 null。認領方不得看出統編已被別的組織登錄（ADR-0012 決議 8）。 */
+export function applicantNoteProblem(note: string): string | null {
+  if (note === '') return '請寫給申請人的補件說明';
+  if (note.length > 500) return '說明不得超過 500 字';
+  return REVEALS_REGISTRANT.test(note) ? APPLICANT_NOTE_REVEALS : null;
+}

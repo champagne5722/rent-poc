@@ -8,10 +8,11 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // 判定認領同一統編的歸屬（MIL-109，ADR-0017 決議 11）。只有平台營運者。
 // decision：keep_registrant 維持原登錄者，to_claimant 改歸認領方（執業主體沒有已驗證業別時才允許）。
+// note 是平台內部的判定理由。applicantNote 是寫給申請人的補件說明，維持原登錄者時必填。
 
 export async function POST(request: Request, { params }: Ctx): Promise<Response> {
   const { id } = await params;
-  const body = (await readJson(request)) as { decision?: unknown; note?: unknown } | undefined;
+  const body = (await readJson(request)) as { decision?: unknown; note?: unknown; applicantNote?: unknown } | undefined;
   if (!body || typeof body !== 'object') return jsonError(400, '請求本文必須是 JSON');
   if (!isUlid(id)) return jsonError(404, '審核項目不存在');
 

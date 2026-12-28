@@ -23,7 +23,7 @@ import {
 } from './evidence';
 import { adminRecipients, sendSupplementRequested } from './notify';
 import { deskTicket } from './ticket';
-import { validateCheckForm, validateSubmission, type CheckField, type SubmissionField } from './rules';
+import { APPLICANT_NOTE_REVEALS, applicantNoteProblem, validateCheckForm, validateSubmission, type CheckField, type SubmissionField } from './rules';
 
 // 把「資料庫交易」和「交易外的事」（寫檔、刪檔、寄信）接起來的流程（MIL-109）。
 // route 只負責認證與解析請求，規則和順序都在這裡，所以可以不經 HTTP 直接測。
@@ -120,28 +120,35 @@ export async function recordCheckFlow(run: OperatorRun, itemId: string, raw: Rec
   return outcome;
 }
 
-export type ClaimFlowResult = ClaimOutcome | { status: 'invalid'; field: 'decision' | 'note'; message: string } | { status: 'conflict' };
+export type ClaimFlowResult = Exclude<ClaimOutcome, { status: 'applicant_note_names_registrant' }> | { status: 'invalid'; field: 'decision' | 'note' | 'applicantNote'; message: string } | { status: 'conflict' };
 
-export async function resolveClaimFlow(run: OperatorRun, itemId: string, raw: { decision?: unknown; note?: unknown }, deps: FlowDeps): Promise<ClaimFlowResult> {
+export async function resolveClaimFlow(run: OperatorRun, itemId: string, raw: { decision?: unknown; note?: unknown; applicantNote?: unknown }, deps: FlowDeps): Promise<ClaimFlowResult> {
   if (raw.decision !== 'keep_registrant' && raw.decision !== 'to_claimant') return { status: 'invalid', field: 'decision', message: '請選擇判定結果' };
   const note = typeof raw.note === 'string' ? raw.note.trim() : '';
   if (note === '') return { status: 'invalid', field: 'note', message: '判定歸屬請寫理由' };
   if (note.length > 500) return { status: 'invalid', field: 'note', message: '理由不得超過 500 字' };
   const decision: ClaimDecision = raw.decision;
+  // 改歸屬給認領方時沒有要補件的事，說明不收
+  const applicantNote = decision === 'keep_registrant' && typeof raw.applicantNote === 'string' ? raw.applicantNote.trim() : null;
+  if (applicantNote !== null || decision === 'keep_registrant') {
+    const problem = applicantNoteProblem(applicantNote ?? '');
+    if (problem) return { status: 'invalid', field: 'applicantNote', message: problem };
+  }
 
   const ticket = deskTicket('item', itemId);
   let outcome: ClaimOutcome;
   try {
-    outcome = await run(ticket, (tx) => resolveEntityClaim(tx, itemId, decision, note));
+    outcome = await run(ticket, (tx) => resolveEntityClaim(tx, itemId, { decision, note, applicantNote }));
   } catch (error) {
     if (isStateConflict(error)) return { status: 'conflict' };
     throw error;
   }
+  if (outcome.status === 'applicant_note_names_registrant') return { status: 'invalid', field: 'applicantNote', message: APPLICANT_NOTE_REVEALS };
   if (outcome.status !== 'resolved') return outcome;
 
   await afterCommitRemoveFiles(run, deps, ticket, outcome.deletedEvidence);
-  // 維持原登錄者：認領方需要補件。改歸屬給認領方：認領方在頁面上看到自己的登錄，不寄信
-  if (decision === 'keep_registrant') await notifyOrg(outcome.claimantOrgId, note, deps);
+  // 維持原登錄者：有結論的業別各寄一封，和一般業別核對的通知相同；還沒送件就沒有信。改歸屬給認領方：頁面上看到自己的登錄，不寄信
+  for (let i = 0; i < outcome.supplementKinds.length; i += 1) await notifyOrg(outcome.claimantOrgId, applicantNote!, deps);
   return outcome;
 }
 

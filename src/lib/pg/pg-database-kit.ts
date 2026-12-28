@@ -70,7 +70,8 @@ export async function dropTestDatabase(adminUrl: string, dbName: string): Promis
   }
 }
 
-export async function createPgTestDatabase(adminUrl: string, poolMax: number): Promise<PgTestDatabase> {
+/** dir 只給驗證升級的測試用：先套舊的 migration、放既有資料，再自己呼叫 migrate 套完。 */
+export async function createPgTestDatabase(adminUrl: string, poolMax: number, dir: string = MIGRATIONS_DIR): Promise<PgTestDatabase> {
   const urlFor = (user: string, password: string, db: string) => {
     const u = new URL(adminUrl);
     u.username = user;
@@ -88,7 +89,7 @@ export async function createPgTestDatabase(adminUrl: string, poolMax: number): P
   const owner = new Client({ connectionString: urlFor(decodeURIComponent(username), decodeURIComponent(password), dbName) });
   await owner.connect();
   await withClusterLock(adminUrl, async () => {
-    await migrate(fromPgClient(owner), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
+    await migrate(fromPgClient(owner), { dir, runAs: 'app_owner' });
     await owner.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
   });
 

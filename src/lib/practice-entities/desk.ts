@@ -203,6 +203,10 @@ export interface DeskClaim {
   kinds: LicenseKind[];
   submissions: Partial<Record<LicenseKind, { permitNo: string; submittedAt: string }>>;
   resolutionNote: string | null;
+    /** 寫給認領方的補件說明。前一版程式結的案沒有。 */
+    applicantNote: string | null;
+    /** 維持原登錄者時，這次有結論的業別。 */
+    decidedKinds: LicenseKind[];
 }
 
 export interface ReviewDetail {
@@ -226,6 +230,7 @@ interface RawDetail {
   claim: null | {
     claimant_org_id: string; claimant_org_name: string | null; tax_id: string; name: string; entity_type: EntityType; kinds: LicenseKind[];
     submissions: Record<string, { permit_no: string; submitted_at: string }>; resolution_note: string | null;
+    applicant_note: string | null; decided_kinds: LicenseKind[];
   };
   checks: Array<{ id: string; subject_id: string; channel: string; query_source: string; observed: Record<string, unknown>; result: DeskCheck['result']; note: string; checked_by: string; checked_at: string }>;
 }
@@ -266,6 +271,8 @@ export async function getReviewDetail(tx: OrgTx, itemId: string): Promise<Review
         Object.entries(raw.claim.submissions).map(([k, v]) => [k, { permitNo: v.permit_no, submittedAt: iso(v.submitted_at) }]),
       ),
       resolutionNote: raw.claim.resolution_note,
+      applicantNote: raw.claim.applicant_note,
+      decidedKinds: raw.claim.decided_kinds,
     },
     checks: raw.checks.map((c) => ({
       id: c.id, licenseId: c.subject_id, channel: c.channel, querySource: c.query_source, observed: c.observed,
@@ -449,21 +456,35 @@ export type ClaimOutcome =
       decision: ClaimDecision;
       /** 認領方組織，通知補件或確認歸屬用。 */
       claimantOrgId: string;
-      note: string;
+      /** 維持原登錄者時，這次有結論、要通知補件的業別。每個業別一筆，和一般業別核對的通知相同。 */
+      supplementKinds: LicenseKind[];
       deletedEvidence: DeletedEvidence[];
     }
   | { status: 'not_found' }
   | { status: 'wrong_type' }
   | { status: 'already_resolved' }
   /** 執業主體還有已驗證的業別，要先以核對紀錄轉成失效。 */
-  | { status: 'has_verified_license' };
+  | { status: 'has_verified_license' }
+  /** 寫給申請人的說明含有原登錄者的名稱。 */
+  | { status: 'applicant_note_names_registrant' };
 
-export async function resolveEntityClaim(tx: OrgTx, itemId: string, decision: ClaimDecision, note: string): Promise<ClaimOutcome> {
+/**
+ * 判定歸屬。note 是平台內部的判定理由，只在審核台看得到。
+ * applicantNote 是寫給認領方的補件說明，維持原登錄者時必填；認領方不得從它看出統編已有人登錄（ADR-0012 決議 8）。
+ */
+export async function resolveEntityClaim(
+  tx: OrgTx,
+  itemId: string,
+  input: { decision: ClaimDecision; note: string; applicantNote: string | null },
+): Promise<ClaimOutcome> {
+  const { decision, note, applicantNote } = input;
   const detail = await getReviewDetail(tx, itemId);
   if (!detail) return { status: 'not_found' };
   if (detail.item.type !== 'entity_claim' || !detail.claim || !detail.entity) return { status: 'wrong_type' };
   if (detail.item.status !== 'open') return { status: 'already_resolved' };
   if (decision === 'to_claimant' && detail.entity.licenses.some((l) => l.state === 'verified')) return { status: 'has_verified_license' };
+  const registrantNames = [detail.entity.name, detail.entity.orgName].filter((n) => n && n !== detail.claim?.name && n !== detail.claim?.claimantOrgName);
+  if (applicantNote && registrantNames.some((n) => applicantNote.includes(n!))) return { status: 'applicant_note_names_registrant' };
 
   const ref = await appendAudit(tx, {
     action: 'practice_entity.claim_resolve',
@@ -472,7 +493,7 @@ export async function resolveEntityClaim(tx: OrgTx, itemId: string, decision: Cl
   });
   const kindCount = detail.claim.kinds.length + detail.entity.licenses.length;
   const { rows } = await tx.query<{ claimant_org_id: string; previous_org_id: string; entity_id: string; license_ids: Record<string, string> }>(
-    'SELECT * FROM registry.resolve_entity_claim($1, $2, $3, $4::text[], $5::text[], $6, $7)',
+    'SELECT * FROM registry.resolve_entity_claim($1, $2, $3, $4::text[], $5::text[], $6, $7, $8)',
     [
       itemId,
       decision,
@@ -481,11 +502,15 @@ export async function resolveEntityClaim(tx: OrgTx, itemId: string, decision: Cl
       Array.from({ length: kindCount }, () => newUlid()),
       ref.chainId,
       ref.seq,
+      applicantNote,
     ],
   );
 
   let deletedEvidence: DeletedEvidence[] = [];
+  let supplementKinds: LicenseKind[] = [];
   if (decision === 'keep_registrant') {
+    // 哪些業別這次有結論由資料庫決定（送件時間晚於上一次結案的），在同一個交易讀回來
+    supplementKinds = (await getReviewDetail(tx, itemId))?.claim?.decidedKinds ?? [];
     // 認領方送的證據檔不再需要
     deletedEvidence = await deleteEvidence(tx, detail.evidence.filter((e) => e.state === 'stored').map((e) => e.id), 'withdrawn');
   } else {
@@ -496,5 +521,5 @@ export async function resolveEntityClaim(tx: OrgTx, itemId: string, decision: Cl
     deletedEvidence = await deleteEvidence(tx, previous.map((e) => e.id), 'superseded');
     await transferClaimEvidence(tx, itemId, moved.license_ids);
   }
-  return { status: 'resolved', decision, claimantOrgId: detail.claim.claimantOrgId, note, deletedEvidence };
+  return { status: 'resolved', decision, claimantOrgId: detail.claim.claimantOrgId, supplementKinds, deletedEvidence };
 }

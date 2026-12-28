@@ -58,7 +58,7 @@ export async function POST(request: Request): Promise<Response> {
     case 'consent_required':
       return jsonError(409, '登錄前請先閱讀並同意證書資料個資告知', { extra: { code: 'consent_required' } });
     case 'entity_not_ready':
-      return jsonError(409, '這個組織的執業主體還在審核中，審核完成後才能登錄任職', { extra: { code: 'entity_not_ready' } });
+      return jsonError(409, '這個組織沒有執業主體登錄，不能登錄任職', { extra: { code: 'entity_not_ready' } });
     case 'already_verified':
       return jsonError(409, '這張證書已驗證，不需要再送件。若換公司，請直接建立任職', { extra: { code: 'already_verified' } });
     case 'forbidden':

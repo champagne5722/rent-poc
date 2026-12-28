@@ -55,6 +55,7 @@ interface CheckFormValues {
 interface ClaimFormValues {
   decision: 'keep_registrant' | 'to_claimant';
   note: string;
+  applicantNote?: string;
 }
 
 interface PostResult {
@@ -99,6 +100,7 @@ function Inner({ detail, nowIso }: { detail: ReviewDetail; nowIso: string }) {
   const [checkForm] = Form.useForm<CheckFormValues>();
   const [claimForm] = Form.useForm<ClaimFormValues>();
   const result = Form.useWatch('result', checkForm);
+  const claimDecision = Form.useWatch('decision', claimForm) ?? 'keep_registrant';
 
   const { item, entity, license, claim } = detail;
   const itemId = item.id;
@@ -214,6 +216,7 @@ function Inner({ detail, nowIso }: { detail: ReviewDetail; nowIso: string }) {
                   children: sub.permitNo,
                 })),
                 ...(claim.resolutionNote ? [{ key: 'note', label: '判定理由', children: claim.resolutionNote }] : []),
+                ...(claim.applicantNote ? [{ key: 'applicantNote', label: '給申請人的補件說明', children: claim.applicantNote }] : []),
               ]}
             />
             {entity && entity.licenses.length > 0 && (
@@ -345,7 +348,7 @@ function Inner({ detail, nowIso }: { detail: ReviewDetail; nowIso: string }) {
               void submit(
                 `/api/desk/items/${itemId}/claim`,
                 values,
-                (field, errorText) => claimForm.setFields([{ name: field as 'note', errors: [errorText] }]),
+                (field, errorText) => claimForm.setFields([{ name: field as keyof ClaimFormValues, errors: [errorText] }]),
                 '已判定歸屬。',
               )
             }
@@ -358,9 +361,19 @@ function Inner({ detail, nowIso }: { detail: ReviewDetail; nowIso: string }) {
                 ]}
               />
             </Form.Item>
-            <Form.Item label="判定理由" name="note" extra="認領方會看到這段文字。" rules={[{ required: true, whitespace: true, message: '請寫判定理由' }, { max: NOTE_MAX }]}>
+            <Form.Item label="判定理由" name="note" extra="只有平台看得到。" rules={[{ required: true, whitespace: true, message: '請寫判定理由' }, { max: NOTE_MAX }]}>
               <Input.TextArea rows={3} maxLength={NOTE_MAX} showCount />
             </Form.Item>
+            {claimDecision === 'keep_registrant' && (
+              <Form.Item
+                label="給申請人的補件說明"
+                name="applicantNote"
+                extra="申請人會在登錄頁與信件看到這段文字，只寫文件要補什麼，不得提到統編已有人登錄或別的組織。"
+                rules={[{ required: true, whitespace: true, message: '請寫給申請人的補件說明' }, { max: NOTE_MAX }]}
+              >
+                <Input.TextArea rows={3} maxLength={NOTE_MAX} showCount />
+              </Form.Item>
+            )}
             <Form.Item>
               <Popconfirm title="確定送出判定？" description="判定結果送出後不能更改。" okText="送出" cancelText="取消" onConfirm={() => claimForm.submit()}>
                 <Button type="primary" loading={busy}>

@@ -38,6 +38,8 @@ export interface CredentialEmployment {
   endedOn: string | null;
   certificateKey: string;
   entityName: string;
+  /** 任職所屬的執業主體還在判定歸屬。 */
+  claimPending: boolean;
   consentRequired: boolean;
   consentVerifiedAt: string | null;
   consentValidUntil: string | null;
@@ -86,7 +88,7 @@ interface RawReview {
     certificate_key: string; issued_on: string; valid_until: string; state: CredentialState; submitted_at: string;
   };
   employment: null | {
-    id: string; state: CredentialState; started_on: string; ended_on: string | null; certificate_key: string; entity_name: string;
+    id: string; state: CredentialState; started_on: string; ended_on: string | null; certificate_key: string; entity_name: string; claim_pending: boolean;
     consent_required: boolean; consent_verified_at: string | null; consent_valid_until: string | null; consent_ended_at: string | null;
   };
   competing_employments: Array<{
@@ -132,7 +134,7 @@ export async function getCredentialReview(tx: OrgTx, itemId: string): Promise<Cr
     },
     employment: raw.employment && {
       id: raw.employment.id, state: raw.employment.state, startedOn: raw.employment.started_on, endedOn: raw.employment.ended_on,
-      certificateKey: raw.employment.certificate_key, entityName: raw.employment.entity_name, consentRequired: raw.employment.consent_required,
+      certificateKey: raw.employment.certificate_key, entityName: raw.employment.entity_name, claimPending: raw.employment.claim_pending, consentRequired: raw.employment.consent_required,
       consentVerifiedAt: isoOrNull(raw.employment.consent_verified_at), consentValidUntil: raw.employment.consent_valid_until,
       consentEndedAt: isoOrNull(raw.employment.consent_ended_at),
     },
@@ -174,7 +176,9 @@ export type CredentialCheckOutcome =
   | { status: 'wrong_type' }
   | { status: 'already_resolved' }
   /** 專任排除：別家已有已驗證的任職。什麼都沒寫（只有稽核事件），營運者先判定哪一家相符。 */
-  | { status: 'exclusivity_blocked'; message: string };
+  | { status: 'exclusivity_blocked'; message: string }
+  /** 任職所屬的執業主體還在判定歸屬。先結案認領項目，才能核對成相符。 */
+  | { status: 'claim_pending' };
 
 async function ownerPartyOf(tx: OrgTx, practitionerId: string): Promise<string> {
   // 營運者要通知的對象。party ID 只在審核台與通知流程用，不進回應
@@ -246,6 +250,7 @@ export async function recordEmploymentCheck(tx: OrgTx, itemId: string, form: Lay
   if (review.item.status !== 'open') return { status: 'already_resolved' };
   const employment = review.employment;
   const cert = review.practitioner;
+  if (form.result === 'match' && employment.claimPending) return { status: 'claim_pending' };
 
   const warnings: Array<'consent_missing'> = [];
   if (form.result === 'match') {

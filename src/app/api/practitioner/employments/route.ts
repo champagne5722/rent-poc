@@ -36,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
     case 'no_certificate':
       return jsonError(404, '找不到這張證書');
     case 'entity_not_ready':
-      return jsonError(409, '這個組織的執業主體還在審核中，審核完成後才能登錄任職', { extra: { code: 'entity_not_ready' } });
+      return jsonError(409, '這個組織沒有執業主體登錄，不能登錄任職', { extra: { code: 'entity_not_ready' } });
     case 'already_employed':
       return jsonError(409, '你在這個執業主體已有任職');
     case 'certificate_not_verified':

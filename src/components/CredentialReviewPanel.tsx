@@ -156,7 +156,7 @@ function Inner({ review, nowIso }: { review: CredentialReview; nowIso: string })
                 size="small"
                 column={1}
                 items={[
-                  { key: 'entity', label: '任職的執業主體', children: employment.entityName },
+                  { key: 'entity', label: '任職的執業主體', children: employment.claimPending ? `${employment.entityName}（歸屬判定中）` : employment.entityName },
                   { key: 'started', label: '到職日', children: employment.startedOn },
                   { key: 'estate', label: '任職驗證狀態', children: stateLabel(employment.state) },
                   {
