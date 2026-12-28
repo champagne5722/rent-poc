@@ -14,10 +14,10 @@
     },
     {
       "id": "PE-RENT-015",
-      "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳，多繳的錢留在租金收入（#1721）",
-      "root_cause": "R14 的驗收條件只寫期別的狀態，測試都在「沒有入帳」的案件上取消，沒有一個測試把入帳與取消放在同一件案件；也沒有檢查「同一組事實不論先後結果相同」",
+      "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳，多繳的錢留在租金收入（#1721）。第一版修正漏了另一個順序：沒有先取消就記錄系統外結算，案件結案後不能再取消（隔離盲審必改 1）",
+      "root_cause": "R14 的驗收條件只寫期別的狀態，測試都在「沒有入帳」的案件上取消，沒有一個測試把入帳與取消放在同一件案件；也沒有檢查「同一組事實不論先後結果相同」。第一版修正只列舉了入帳與取消兩個動作的先後，沒有把同一個畫面上的結算也排進去",
       "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-ledger/terminate-order.property.test.ts"
@@ -31,6 +31,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/ledger/confirm-receipt-limits.pglite.test.ts"
+    },
+    {
+      "id": "PE-RENT-017",
+      "trigger_condition": "新的 migration 讓還在服務的舊版程式正常操作失敗：期別有有效配置不得取消的觸發器會擋下舊版的取消應收期別，分錄觸發器鎖案件列會和舊版的入帳互等（隔離盲審必改 2，#1721）",
+      "root_cause": "寫資料庫規則時只對新版程式測，沒有讀 docs/deployment.md「migration 先於流量切換，新 migration 必須讓舊版本能繼續運作」，也沒有用舊版的寫法對新的資料庫跑一次",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/ledger-guards-schema.test.ts"
     }
   ]
 }
