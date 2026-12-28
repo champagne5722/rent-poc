@@ -44,7 +44,7 @@ export function cancelStateAllowed(state: string, caller: CancelCaller): boolean
 }
 
 /** 這件案件現在的出租人是不是全部使用代辦帳號，沒有人能登入。 */
-async function lessorsCannotSignIn(tx: OrgTx, caseId: string): Promise<boolean> {
+export async function lessorsCannotSignIn(tx: OrgTx, caseId: string): Promise<boolean> {
   const { rows } = await tx.query<{ none: boolean }>('SELECT registry.case_lessors_cannot_sign_in($1) AS none', [caseId]);
   return rows[0].none;
 }

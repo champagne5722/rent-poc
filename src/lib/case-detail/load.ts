@@ -34,6 +34,7 @@ import { statusPresentation } from '../status-presentation';
 import { CO_OWNER_GAP_TEXT, coOwnerGapOf, ownerCaseConsentMode } from './co-owner-consent';
 import { caseNameOf, deriveDetailParts } from './derive';
 import { mandateEndFact, mandateEndView } from './mandate-end';
+import { readRelease } from './release';
 import { caseDetailNextStep, memberNextStep } from './next-step';
 import { readCaseRenewal, renewalNextStep } from './renewal';
 import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
@@ -370,6 +371,8 @@ export interface ReadCaseDetailInput {
     abandon?: boolean;
     /** 終止委託（`mandate.terminate`，#1044）：主辦組織的管理員，委託管理或委託租賃案件在生效中。不傳視為不能：不帶終止入口。 */
     terminate?: boolean;
+    /** 結束此案件（`case.release`，#1784）：主辦組織的管理員。不傳視為不能：看得到說明，沒有按鈕。 */
+    release?: boolean;
     /** 撤回簽署中的附件二與不動產說明書（`contract.void`，#1084）。和送簽權限分開：委託無效時仍能撤回，才放棄得了案件。不傳視為不能：不帶撤回。 */
     voidDocument?: boolean;
     /** 重寄轉租通知（`sublease_owner_notice.send`，#1050）與記錄書面通知（`sublease_owner_notice.record`）。不傳視為不能：看得到狀態，沒有按鈕。 */
@@ -472,6 +475,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   }
 
   const mandate = mandateEndView({ kind, state: record.state, canTerminate: can?.terminate === true });
+  const release = await readRelease(tx, record, can?.release === true);
   const endFact = mandate ? mandateEndFact({ state: record.state, termEnd: record.termEnd, today }) : null;
   // 前提是否生效與共有人同意有沒有完成：和案件列表同一個讀取（case-store/gate-facts，#484、#1052），步驟與下一步才會一致
   // 資料庫函式要求 today 是資料庫的今天，所以沒有連結的案件不呼叫它（沒有連結時它也回空）
@@ -581,6 +585,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     // 更正 Email 和加入共同承租人是同一個動作（case_member.manage）與同一個案件條件
     canCorrectMemberEmail: canAddCoLessee,
     ...(mandate ? { mandateEnd: mandate } : {}),
+    ...(release ? { release } : {}),
     ...(lessorNotice ? { lessorNotice } : {}),
     ...(consentDelivery ? { consentDelivery } : {}),
     ...(coOwnerConsent ? { coOwnerConsent } : {}),

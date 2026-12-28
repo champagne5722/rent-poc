@@ -12,6 +12,7 @@ import CaseDocumentActions from './CaseDocumentActions';
 import CaseLessorNotice from './CaseLessorNotice';
 import CaseMainActions, { hasPrimaryAction } from './CaseMainActions';
 import CaseMandateEnd from './CaseMandateEnd';
+import CaseRelease from './CaseRelease';
 import CaseMembers from './CaseMembers';
 import { CASE_DETAIL_TEXT, caseDetailBlocks, type CaseDetailLinks } from '@/lib/case-detail/detail-blocks';
 import type { CaseDetailItem, CaseDetailView } from '@/lib/case-detail/view';
@@ -100,6 +101,7 @@ function OverviewExtra({ detail, mainActions, cancelPeriods }: { detail: CaseDet
         />
       )}
       {host && cancelPeriods}
+      {host && detail.release && <CaseRelease caseId={detail.id} view={detail.release} />}
       {host && detail.mandateEnd && <CaseMandateEnd caseId={detail.id} view={detail.mandateEnd} />}
       {host && detail.abandon && <CaseAbandon caseId={detail.id} view={detail.abandon} />}
     </>

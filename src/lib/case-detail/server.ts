@@ -28,6 +28,8 @@ export async function loadCaseDetailNext(id: string, now: Date = new Date()): Pr
       const abandon = (await checkAccess(tx, 'case.abandon', { type: 'case', id })).allowed;
       // 終止委託：和 POST /api/cases/[id]/terminate 同一個動作（委託管理與委託租賃，生效中）
       const terminate = (await checkAccess(tx, 'mandate.terminate', { type: 'case', id })).allowed;
+      // 結束此案件：和 POST /api/cases/[id]/release 同一個動作（代管租賃案件的管理員）
+      const release = (await checkAccess(tx, 'case.release', { type: 'case', id })).allowed;
       // 撤回簽署中的附件二與不動產說明書：和 POST .../documents/[documentId]/void 同一個動作
       const voidDocument = (await checkAccess(tx, 'contract.void', { type: 'case', id })).allowed;
       // 重寄與記錄書面通知：和 POST .../sublease-owner-notice 與 .../record 同一個動作
@@ -37,7 +39,7 @@ export async function loadCaseDetailNext(id: string, now: Date = new Date()): Pr
       // 轉租同意確認書的交付（#1051）：和 GET 與兩個 POST 同一個動作（轉租案件的主辦組織，重寄與取得連結在送簽之後、結案之前）
       const readConsentDelivery = (await checkAccess(tx, 'sublease_consent_delivery.read', { type: 'case', id })).allowed;
       const sendConsentDelivery = (await checkAccess(tx, 'sublease_consent_delivery.send', { type: 'case', id })).allowed;
-      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, readConsentDelivery, sendConsentDelivery, brokering, abandon, terminate, voidDocument, readOwnerNotice, sendOwnerNotice, recordOwnerNotice, contractActions: readDocPermissions, coOwnerConsentRead: async (t, contractId) => (await checkAccess(t, 'co_owner_consent.read', { type: 'contract', id: contractId })).allowed } });
+      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, readConsentDelivery, sendConsentDelivery, brokering, abandon, terminate, release, voidDocument, readOwnerNotice, sendOwnerNotice, recordOwnerNotice, contractActions: readDocPermissions, coOwnerConsentRead: async (t, contractId) => (await checkAccess(t, 'co_owner_consent.read', { type: 'contract', id: contractId })).allowed } });
     });
     return detail ? { kind: 'ok', detail } : { kind: 'not_found' };
   } catch (error) {

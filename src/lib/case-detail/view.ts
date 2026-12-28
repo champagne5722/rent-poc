@@ -7,6 +7,7 @@ import type { DraftSendPlan } from '../contract-doc/send-plan';
 import type { AbandonView } from '../case-abandon-view';
 import type { CoOwnerGap } from './co-owner-consent';
 import type { CaseDetailMandateEnd } from './mandate-end';
+import type { CaseDetailRelease } from './release';
 import type { DocumentTone } from './words';
 
 // 新版案件詳情的資料形狀（#874，規格 docs/ui/daily-tasks.md 的 T7、docs/ui/linear-patterns.md 的 L9 到 L12）。
@@ -260,6 +261,8 @@ export interface CaseDetailView {
   abandon?: CaseDetailAbandon;
   /** 委託管理與委託租賃的到期與終止（#1044）。只有主辦組織的這兩種案件，在生效中、已到期、已終止時帶。 */
   mandateEnd?: CaseDetailMandateEnd;
+  /** 「結束此案件」（#1784）。只有主辦組織、退租中的代管租賃案件、委託已失效時帶。 */
+  release?: CaseDetailRelease;
   /** 轉租案件的「通知出租人」區（#1050）。沒有時不帶。 */
   lessorNotice?: CaseDetailLessorNotice;
   /** 轉租案件的「轉租同意確認書的交付」區（#1051）。沒有時不帶。 */

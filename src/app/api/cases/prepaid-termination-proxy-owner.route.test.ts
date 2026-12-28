@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { proxyAccountEmail } from '@/lib/auth/reserved-email';
+import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate } from '@/lib/case-store/entry-test-kit';
 import { confirmReceipt } from '@/lib/ledger/receipts';
@@ -130,6 +131,12 @@ const settle = (caseId: string) => postSettlement(jsonReq('POST', { settledOn: '
 const cancel = (caseId: string) => postCancelPeriods(jsonReq('POST', { terminationDate: TERMINATION }), ids(caseId));
 const release = (caseId: string) => postRelease(jsonReq('POST'), ids(caseId));
 const cancelStatus = async (caseId: string) => (await json(await getCancelPeriods(jsonReq('GET'), ids(caseId)))).data;
+/** 業者案件頁的「結束此案件」。沒有這一區時是 undefined。 */
+const releaseEntry = async (caseId: string) => {
+  const loaded = await loadCaseDetailNext(caseId);
+  if (loaded.kind !== 'ok') throw new Error(`案件詳情讀不到：${loaded.kind}`);
+  return loaded.detail.release;
+};
 
 describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () => {
   it('結算中、委託有效但範圍不含收租：業務人員與管理員結算都被擋下，訊息寫實際能按的人；管理員取消後結算成立，稽核寫明代屋主', async () => {
@@ -189,7 +196,11 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
   it('退租中、委託已終止：管理員「結束此案件」被擋下，取消後結束成立；業務人員不能取消', async () => {
     const { caseId, mandateCaseId } = await proxyManagedLease({ scopes: ALL_SCOPES, state: 'move_out' });
     await endMandate(mandateCaseId);
+    // 業者的案件頁有「結束此案件」：委託終止後業者不能再做點交，這是退租中唯一的出口
+    as('staff');
+    expect(await releaseEntry(caseId)).toEqual({ canRelease: false, ownerCannotSignIn: true });
     as('admin');
+    expect(await releaseEntry(caseId)).toEqual({ canRelease: true, ownerCannotSignIn: true });
     const blocked = await release(caseId);
     expect(blocked.status).toBe(409);
     expect(await json(blocked)).toEqual({
@@ -206,6 +217,7 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
     expect((await cancel(caseId)).status).toBe(200);
     expect((await release(caseId)).status).toBe(200);
     expect(await stateOf(caseId)).toBe('closed');
+    expect(await releaseEntry(caseId)).toBeUndefined();
     expect(await books(caseId)).toEqual(AFTER_CANCEL);
     expect(await audits(caseId)).toEqual([{ cancelled_count: 2, on_behalf_of: 'proxy_owner' }]);
   }, 60_000);
@@ -224,6 +236,7 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
     as('admin');
     expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
     expect(await cancelStatus(caseId)).toMatchObject({ canCancel: false, cancelBy: [] });
+    expect(await releaseEntry(caseId)).toBeUndefined();
     await setState(caseId, 'active');
     await endMandate(mandateCaseId);
     expect((await cancel(caseId)).status).not.toBe(200);
