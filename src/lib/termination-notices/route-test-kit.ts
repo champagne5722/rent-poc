@@ -21,16 +21,16 @@ import type { OrgRole } from '@/lib/request-context';
 
 // 終止通知的 route 測試共用的準備（#1603）。連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。
 // 用法：測試檔自己寫 vi.mock('@/lib/db') 與 vi.mock('@/lib/current-request-context')（vi.mock 要寫在測試檔才會被提到最前面），
-// 再在最外層呼叫一次 useNoticeRouteDb()。案件、契約與成員用 SQL 建，入住點交、登記通知與之後的每一步都走真的 route。
+// 再在最外層呼叫一次 setupNoticeRouteDb()。案件、契約與成員用 SQL 建，入住點交、登記通知與之後的每一步都走真的 route。
 
 export type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type Kind = 'lease' | 'master_lease' | 'sublease';
 
 let kit: RouteDb;
-/** 測試用的資料庫。只在 useNoticeRouteDb() 的 beforeAll 之後有值。 */
+/** 測試用的資料庫。只在 setupNoticeRouteDb() 的 beforeAll 之後有值。 */
 export const routeDb = (): RouteDb => kit;
 
-export function useNoticeRouteDb(): void {
+export function setupNoticeRouteDb(): void {
   beforeAll(async () => {
     kit = await setupRouteDb();
   });

@@ -5,7 +5,7 @@ import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry
 import { newUlid } from '@/lib/pg/ulid';
 import {
   ANY_TIME, NOT_FOUND, WANG, asOrg, asOwnerParty, asTenant, confirmAsTenant, day, futureNotice, ids, inA, json, moveIn, nid, noticeCount, ownerSql, rec, record, recorded, refused, req, routeDb,
-  rowsOf, RUNNING_TERM, seed, seedManaged, snap, started, stateOf, submitInspection, useNoticeRouteDb, type Json,
+  rowsOf, RUNNING_TERM, seed, seedManaged, snap, started, stateOf, submitInspection, setupNoticeRouteDb, type Json,
 } from '@/lib/termination-notices/route-test-kit';
 import { POST as createContract } from '../contracts/route';
 import { GET as getInspections, POST as postCreateInspection } from './[id]/inspections/route';
@@ -33,7 +33,7 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
-useNoticeRouteDb();
+setupNoticeRouteDb();
 
 const moveOut = (caseId: string, body?: Json) => postMoveOut(req('POST', body), ids(caseId));
 const MUTUAL = () => ({ endReason: 'mutual_termination', terminationDate: day(30), reason: '雙方談妥提早結束', agreedOn: day(-1) });

@@ -81,7 +81,10 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
 
     const setState = (caseId: string, state: string) => app(`UPDATE org.cases SET state = $2, updated_at = now() WHERE id = $1`, [caseId, state]);
     const start = async (caseId: string) => {
-      const result = await env.as(env.practice, (tx) => startMoveOut(tx, { caseId, actorPartyId: env.practice.partyId, endReason: { kind: 'expiry' } }));
+      // 租期是前後各一年，離到期還很久，所以用雙方同意提前終止（#1603：到期前 30 天起才能以到期發起退租）
+      const agreedToday = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+      const endReason = { kind: 'mutual_termination', terminationDate: agreedToday, reason: '雙方談妥', agreedOn: agreedToday } as const;
+      const result = await env.as(env.practice, (tx) => startMoveOut(tx, { caseId, actorPartyId: env.practice.partyId, endReason }));
       expect(result).toMatchObject({ ok: true, state: 'move_out' });
     };
     const cancel = async (caseId: string) => {

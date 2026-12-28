@@ -1,4 +1,3 @@
-import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 import { getTerminationDate } from '@/lib/case-ledger/terminate';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
@@ -12,7 +11,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import {
   ANY_TIME, ARREARS, LESSOR_STATUTORY, NOT_FOUND, PDF, SERVED, asOrg, asOwnerParty, asTenant, day, form, futureNotice, ids, inA, json, moveIn, nid, noticeCount, ownerSql, record, recorded,
-  refused, req, routeDb, rowsOf, seed, snap, started, stateOf, storedFiles, useNoticeRouteDb, type Json,
+  refused, req, routeDb, rowsOf, seed, snap, started, stateOf, storedFiles, setupNoticeRouteDb, type Json,
 } from '@/lib/termination-notices/route-test-kit';
 import { POST as createContract } from '../contracts/route';
 import { POST as postAbandon } from './[id]/abandon/route';
@@ -38,7 +37,7 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
-useNoticeRouteDb();
+setupNoticeRouteDb();
 /** 測試用的資料庫，beforeAll 之後才有值，所以每次用到時才取。 */
 const kit = new Proxy({} as ReturnType<typeof routeDb>, { get: (_t, key) => Reflect.get(routeDb(), key) });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   WANG, asOrg, asOwnerParty, confirmAsTenant, day, futureNotice, ids, json, rec, recorded, refused, req, rowsOf, seed, seedManaged, stateOf, submitInspection,
-  useNoticeRouteDb, type Json,
+  setupNoticeRouteDb, type Json,
 } from '@/lib/termination-notices/route-test-kit';
 import { POST as postExternalCompletion } from './[id]/inspections/[inspectionId]/external-completion/route';
 import { POST as postMoveOut } from './[id]/move-out/route';
@@ -31,7 +31,7 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
-useNoticeRouteDb();
+setupNoticeRouteDb();
 
 interface Mode {
   name: string;
