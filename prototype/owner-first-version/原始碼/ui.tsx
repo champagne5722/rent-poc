@@ -70,7 +70,7 @@ export function ActButton({ act, primary, wide }: { act: Act; primary?: boolean;
   const width = wide ? 'w-full' : undefined;
   if (act.off)
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span id={why} className="max-w-sm text-sm text-balance wrap-anywhere text-muted-foreground">
           {act.off}
         </span>

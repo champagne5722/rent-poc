@@ -8,6 +8,7 @@ import { TitlePart } from './title';
 import { COPY_MONTHS, R, oldCopy, mandateStep, book, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
 import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
 import { leaseNow } from './lease-acts';
+import { selling } from './title-acts';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-acts';
 
 const about = (s: State) => (s.units.length > 1 ? `${s.asset.address}。底下有 ${s.units.length} 個單位。` : `${s.asset.address}。`);
@@ -116,7 +117,7 @@ export function AssetPage() {
                 id: i.id,
                 cells: [
                   <Strong key="n">{i.name}</Strong>,
-                  cj([i.line + together, i.agent && i.kind !== 'empty' && `${i.agent.who}代管`, going && leaseNow(ui, going).headline].filter(Boolean).join('。')),
+                  cj([i.line + together, i.agent && i.kind !== 'empty' && `${i.agent.who}代管`, going && leaseNow(ui, going).headline, i.kind === 'empty' && !going && selling(s) && '等過戶，留給買方'].filter(Boolean).join('。')),
                   <div key="a" className="contents">
                     <More acts={more} name={i.name} />
                     {side && <ActButton act={side} />}

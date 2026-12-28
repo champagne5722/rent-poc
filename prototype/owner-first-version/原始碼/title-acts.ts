@@ -119,10 +119,15 @@ export function seizedNow({ s }: Ui, edit: Act | null, drop: Act): Now | null {
   if (!seizedWhy(s)) return null;
   return { headline: '房子有查封，現在不能簽', detail: seizedWhy(s), main: { label: '看登記', name: '看登記：查封', href: PATH.title }, second: edit ? [edit] : [], more: [drop] };
 }
-/** 出租、委託、賣掉的第一步就先說：查封、抵押、謄本太舊。 */
+/** 簽了買賣契約、還沒過戶。這時新簽或續約都會影響買方。 */
+export const selling = (s: State): boolean => !!saleOf(s) && !s.transfer;
+export const SELLING = '這間房子簽了買賣契約，等過戶。要新簽租約、續約或委託，先和買方說好。答應交空屋的，就不要再租出去。';
+export const sellingLines = (s: State): string[] => (selling(s) ? [SELLING] : []);
+/** 出租、委託、賣掉的第一步就先說：正在賣、查封、抵押、謄本太舊。 */
 export const warnLines = (s: State, kind: 'lease' | 'mandate' | 'sale'): string[] => {
   const cleared = s.mortgageCleared && s.mortgageCleared <= s.today;
   return [
+    ...(kind === 'sale' ? [] : sellingLines(s)),
     ...(kind === 'sale' ? (seizureOf(s) && !s.doneCopy ? ['這間房子有查封。查封塗銷前，地政機關不辦買賣過戶。先簽約、收訂金，可能交不出房子。'] : []) : seizedWhy(s) ? [seizedWhy(s)] : []),
     ...(kind === 'lease' ? [mortgageTell(s)] : kind === 'sale' && mortgageOf(s) && !cleared ? ['這間房子有抵押。過戶不會讓抵押消失，要和買方說好怎麼還清。'] : []),
     oldCopy(s),
@@ -169,8 +174,6 @@ export function shareSaleActs({ s, act }: Ui): { agree: Act; notice: Act } | nul
     },
   };
 }
-export const selling = (s: State) => !!saleOf(s);
-
 /* ---------- 共有人同意 ---------- */
 const KINDS = ['共有人同意書', '管理約定'];
 const consentAct = ({ s, act }: Ui, c: Case): Act => {

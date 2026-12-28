@@ -536,7 +536,7 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
     // 月中過戶：03-01 收了整月，03-10 起 22 天算買方。補簽續約的中間 19 天，買方 10 天。搬走的、還在等確認的另外算
     const cut = sold ? toBuyer(p) : 0;
     const split = jobs.filter((x) => x.title === `${p.where} 2027-03 的租金按天分給買方`);
-    same(`賣房頁${p.where}分租金`, split.map((x) => x.detail.match(/交給新屋主 ([\d,]+ 元)/)?.[1]), cut ? [yuan(cut)] : []);
+    same(`賣房頁${p.where}分租金`, split.map((x) => x.detail.match(/交給買方 ([\d,]+ 元)/)?.[1]), cut ? [yuan(cut)] : []);
     // 換出租人的通知：只列真的跟著房子走的；買方還沒決定、還在等承租人確認搬走的都不列
     if (p === plans[0]) {
       const moved = plans.filter((x) => !x.gone && !x.wait && !x.future && (x.to >= TODAY || x.started)).map((x) => x.who);

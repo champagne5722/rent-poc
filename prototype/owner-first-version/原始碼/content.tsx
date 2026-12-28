@@ -289,7 +289,7 @@ export function MoneyPage() {
       </Part>
       {l.sale && (
         <Part title="賣掉的獲利" note={l.sale.lack.length ? `還沒記${l.sale.lack.join('和')}，算不出來` : '和持有期間的收益分開算，不是稅額'}>
-          <Pairs items={[['賣價', l.sale.price ? yuan(l.sale.price) : '還沒記'], ['買進花的', l.sale.bought ? yuan(l.sale.bought) : '還沒記'], ['改良花的', yuan(l.sale.better)], ['賣出的費用', yuan(l.sale.fee)], ['土地增值稅', yuan(l.sale.tax)], ['賣掉的獲利', l.sale.lack.length ? '算不出來' : yuan(l.sale.profit)]]} />
+          <Pairs items={[['賣價', l.sale.price ? yuan(l.sale.price) : '還沒記'], ['買進花的', l.sale.bought ? yuan(l.sale.bought) : '還沒記'], ['改良花的', l.sale.better ? yuan(l.sale.better) : '沒有記'], ['賣出的費用', l.sale.fee ? yuan(l.sale.fee) : '沒有記'], ['土地增值稅', l.sale.tax ? yuan(l.sale.tax) : '沒有記'], ['賣掉的獲利', l.sale.lack.length ? '算不出來' : yuan(l.sale.profit)]]} />
           {l.sale.lack.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {l.sale.lack.map((x) => (

@@ -6,7 +6,7 @@ import { None, Part, Pairs } from './content';
 import { FormBody, type FieldDef } from './form';
 import { R, dueAll, mineDue, seizureOf, stepOf, another, cj, reviewSkips, FAIL, titleNo, run, type Case, type State, type Values } from './store';
 import { saleLeft } from './sale';
-import { gotOnHint } from './title-acts';
+import { gotOnHint, selling } from './title-acts';
 import { LEND_TERM, infos, lendTo, todosOf, whoLine } from './unit-acts';
 import { ActButton, FormPage, LIST, TODO_SIDEBAR, yuan, type Act, type Ui, Leave, PATH, Page, SIDEBAR, existingPath, useUi, type Status } from './ui';
 
@@ -82,6 +82,7 @@ export function ListPage() {
     if (seizureOf(s)) return { label: '有查封', tone: 'error' };
     const owed = owedIn(s);
     if (owed) return { label: `有人欠租 ${yuan(owed)}`, tone: 'error' };
+    if (selling(s)) return { label: '等過戶', tone: 'warning' };
     const vacant = infos(s).filter((i) => i.kind === 'empty').length;
     return vacant ? { label: `${vacant} 個單位沒有人用`, tone: 'warning' } : s.units.some((u: Case) => R.useOf(s, u.id).kind === 'none') ? { label: '還沒登記誰在用', tone: 'neutral' } : { label: '都有人用', tone: 'success' };
   };
@@ -102,7 +103,7 @@ export function ListPage() {
             { key: 'use', label: '誰在用', kind: 'text' },
             { key: 'todo', label: '要處理的事', kind: 'text' },
           ],
-          rows: all.map(({ s, href }) => ({ id: href, href, values: { title: s.asset.name, status: status(s), use: s.asset.stage === 'ready' ? (s.transfer ? '買方' : whoLine(s)) : '', todo: todoCount({ ...ui, s }) } })),
+          rows: all.map(({ s, href }) => ({ id: href, href, values: { title: s.asset.name, status: status(s), use: s.asset.stage === 'ready' ? (s.transfer ? '已經賣掉' : whoLine(s)) : '', todo: todoCount({ ...ui, s }) } })),
           facets: [],
           search: { label: '搜尋名稱', placeholder: '搜尋名稱', keys: ['title'] },
           emptyText: '還沒有不動產。登錄第一間，之後的租約、收支和文件都會跟著它。',
@@ -238,7 +239,7 @@ export function WhoPage() {
           const kind = (u: Case) => x[`${u.id}-kind`];
           const now = units.filter((u: Case) => ['self', 'lend', 'empty'].includes(kind(u)));
           const leased = units.filter((u: Case) => kind(u) === 'leased');
-          return act(now.map((u: Case) => ({ type: 'use', unit: u.id, kind: kind(u), who: kind(u) === 'lend' ? x[`${u.id}-who`] : '', to: kind(u) === 'lend' ? lendTo(x[`${u.id}-term`], x[`${u.id}-to`]) : null })), now.length ? cj(`記好了 ${now.length} 個單位。`) : '', leased[0] ? existingPath(leased[0].id) : PATH.house);
+          return act(now.map((u: Case) => ({ type: 'use', unit: u.id, kind: kind(u), who: kind(u) === 'lend' ? x[`${u.id}-who`] : '', to: kind(u) === 'lend' ? lendTo(x[`${u.id}-term`], x[`${u.id}-to`]) : null })), now.length ? cj(`記好了 ${now.length} 個單位。${leased.length ? `接著補${leased.map((u: Case) => u.name).join('、')}的租約。` : ''}`) : '', leased[0] ? existingPath(leased[0].id) : PATH.house);
         }}
       />
     </FormPage>

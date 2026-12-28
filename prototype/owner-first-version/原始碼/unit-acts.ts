@@ -1,6 +1,6 @@
 // 一個單位現在怎樣、能做什麼，還有整棟「要處理的事」的順序。排法 A、B、C 都能問這裡，差別只在擺哪裡。
 import type { FieldDef } from './form';
-import { warnLines } from './title-acts';
+import { selling, warnLines } from './title-acts';
 import { FAIL, staying, endText, mortgageOf, seizureOf, myTurn, waitOf, NO_END, R, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
 import { gaveAct, slipsLeft } from './confirm-acts';
 import { leaseNow, leaveUnit, lendOut, matterList } from './lease-acts';
@@ -59,7 +59,7 @@ const COUNT: [Info['kind'] | 'staying', string][] = [['self', '自己住'], ['le
 export function whoLine(s: State): string {
   const all = infos(s).map((i) => (i.staying ? 'staying' : i.kind));
   if (all.length === 1) return infos(s)[0].line;
-  return COUNT.map(([kind, text]) => [text, all.filter((k) => k === kind).length] as const).filter(([, n]) => n).map(([text, n]) => `${text} ${n}`).join('、');
+  return COUNT.map(([kind, text]) => [text, all.filter((k) => k === kind).length] as const).filter(([, n]) => n).map(([text, n]) => `${text}\u00a0${n}`).join('、');
 }
 
 export const LEND_TERM = [
@@ -173,6 +173,8 @@ export function unitDo(ui: Ui, i: Info): { main: Act | null; side?: Act; more: A
   const fix = a.fix ? [a.fix] : [];
   const see = (c: Case, text: string): Act => ({ label: text, name: `${text}：${caseName(ui.s, c)}`, href: casePath(c) });
   const agent = i.agent ? [see(i.agent, '看代管')] : [];
+  // 等過戶：不叫人把房子租出去。真的要租，收在「其他」，按下去會先提醒
+  const sale = selling(ui.s);
   const go = i.going && see(i.going, myTurn(ui.s, i.going) ? '繼續辦' : '看進度');
   switch (i.kind) {
     case 'leased':
@@ -181,12 +183,13 @@ export function unitDo(ui: Ui, i: Info): { main: Act | null; side?: Act; more: A
     case 'none':
       return { main: go ?? a.register, side: agent[0], more: go ? [a.register] : [a.rent] };
     case 'self':
-      return { main: go ?? a.rent, side: agent[0], more: [a.empty, a.lend, ...fix] };
+      return sale && !go ? { main: leaveUnit(ui, i.id, { label: '記下搬走', name: cj(`記下搬走：${i.name}`), title: cj(`${i.name}已經搬空了？`), text: cj(`從那天起，${i.name}會寫成沒有人用。`) }), side: agent[0], more: [a.rent, ...fix] } : { main: go ?? a.rent, side: agent[0], more: [a.empty, a.lend, ...fix] };
     case 'lend':
       return { main: go ?? { ...a.lendOut, label: '記下搬走', name: cj(`記下搬走：${i.name}`) }, side: agent[0], more: [...(go ? [a.lendOut] : [a.rent]), a.longer, a.self, ...fix] };
     case 'lendLate':
       return { main: a.lendOut, side: agent[0], more: [a.longer, ...(go ? [go] : [])] };
     default:
+      if (sale && !go) return { main: null, side: agent[0], more: [a.rent, ...fix] };
       return { main: go ?? a.rent, side: agent[0], more: [a.self, a.lend, ...fix] };
   }
 }
@@ -224,7 +227,8 @@ export function todosOf(ui: Ui): Todo[] {
         push(m.rank, daysTo(s, m.day), { ...base, key: `${c.id}-${m.kind}`, title, detail: m.kind === 'soon' ? cj(`${c.who}租到 ${c.to}，每月租金 ${R.money(c.rent)} 元`) : m.detail, main: here ? { ...m.main, name: cj(`${m.main.label}：${where}`) } : { ...see(c, '去處理'), name: `去處理：${title}` }, more: here ? [see(c)] : [] });
       }
       if (step !== 'living' && now.main && myTurn(s, c)) {
-        push(2, 0, { ...base, title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, '繼續辦'), more: [] });
+        // 等過戶時還在找承租人的，不排在過戶前面
+        push(selling(s) && ['finding', 'draft'].includes(step) ? 4 : 2, 0, { ...base, title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, '繼續辦'), more: [] });
       }
       if (slipsLeft(c).length) push(4, 0, { ...base, key: `${c.id}-slip`, title: cj(`${where}${c.renewOf ? '續約' : ''}：${slipsLeft(c).length} 份文件要印出來交給${c.who}`), detail: '沒有對方的 Email，寄不出去', main: gaveAct(ui, c), more: [see(c)] });
     } else if (c.type === 'mandate') {
@@ -238,7 +242,7 @@ export function todosOf(ui: Ui): Todo[] {
   if (saleOf(s)) push(2, 1, { key: 'sale', units: [], title: `${label(s, s.units.map((u: any) => u.id))}：簽了買賣契約，等過戶`, detail: '過戶之後，回來記下日期。', main: { label: '繼續辦', name: `繼續辦：${label(s, s.units.map((u: any) => u.id))}出售`, href: PATH.sale }, more: [] });
   for (const i of all) {
     if (i.kind === 'lendLate') push(0, daysTo(s, i.to!), { key: i.id, units: [i.id], title: cj(`${i.name}${i.who}過了期限還沒還`), detail: `借到 ${i.to}`, main: unitActs(ui, i).lendOut, more: [unitActs(ui, i).longer] });
-    if (i.kind === 'empty' && !i.going && !s.cases.some((c: Case) => c.type === 'lease' && c.units.includes(i.id) && stepOf(s, c) === 'settle')) push(3, daysTo(s, i.since!), { key: i.id, units: [i.id], title: cj(`${i.name}沒有人用`), detail: cj(i.line.replace('沒有人用，', '')), main: unitDo(ui, i).main!, side: unitDo(ui, i).side, more: unitDo(ui, i).more });
+    if (i.kind === 'empty' && !selling(s) && !i.going && !s.cases.some((c: Case) => c.type === 'lease' && c.units.includes(i.id) && stepOf(s, c) === 'settle')) push(3, daysTo(s, i.since!), { key: i.id, units: [i.id], title: cj(`${i.name}沒有人用`), detail: cj(i.line.replace('沒有人用，', '')), main: unitDo(ui, i).main!, side: unitDo(ui, i).side, more: unitDo(ui, i).more });
   }
   return list.sort((a, b) => a.rank - b.rank || a.day - b.day);
 }

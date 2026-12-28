@@ -134,7 +134,7 @@ function Choices({ f, value, error, onChange }: { f: FieldDef; value: string; er
         {f.label}
         {f.optional && <span className="font-normal text-muted-foreground">（選填）</span>}
       </p>
-      <ItemGroup id={f.id} tabIndex={-1} role={many ? 'group' : 'radiogroup'} aria-labelledby={`${f.id}-label`} className="-mx-1 max-h-80 overflow-y-auto p-1 outline-none">
+      <ItemGroup id={f.id} tabIndex={-1} role={many ? 'group' : 'radiogroup'} aria-labelledby={`${f.id}-label`} className="-mx-1 w-[calc(100%+0.5rem)] max-h-80 overflow-y-auto p-1 outline-none">
         {f.options!.map((o) => (
           <Item key={o.value} asChild size="sm" variant="outline" className={`shrink-0 ${o.off ? OFF : CARD}`}>
             <label>
@@ -246,7 +246,8 @@ export interface Ask {
   check?: Check;
   /** 改了一欄，跟著帶入別欄。 */
   fill?: (v: Values, changed: string) => Values;
-  ok: string;
+  /** 送出那顆寫什麼。選項不同、做的事也不同時，跟著選項換。 */
+  ok: string | ((v: Values) => string);
   cancel?: string;
   /** 只是看內容，沒有要做什麼。 */
   view?: boolean;
@@ -275,6 +276,7 @@ const Failure = ({ text }: { text: string }) =>
 export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   const fields = ask.fields ?? [];
   const [v, setV] = useState<Values>(ask.init ?? {});
+  const ok = typeof ask.ok === 'string' ? ask.ok : ask.ok(v);
   const { failure, submit, row } = useForm(fields, v, setV, ask.check, ask.fill);
   // 關掉時焦點回到開它的那顆按鈕；按鈕已經不在時交給瀏覽器
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -310,7 +312,7 @@ export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
                 {ask.cancel}
               </Button>
             )}
-            <Button onClick={onClose}>{ask.ok}</Button>
+            <Button onClick={onClose}>{ok}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -334,7 +336,7 @@ export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
                 send();
               }}
             >
-              {ask.ok}
+              {ok}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -365,7 +367,7 @@ export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
                 {ask.cancel ?? '取消'}
               </Button>
             </DialogClose>
-            <Button type="submit">{ask.ok}</Button>
+            <Button type="submit">{ok}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

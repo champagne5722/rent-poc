@@ -616,6 +616,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     s.seq = r.state.seq;
     const now = s.regs.find((x: any) => x.id === id);
     now.prev = prev;
+    if (a.kind === 'empty' && saleOf(s)) log(s, saleOf(s)!, `${onDay(s, from)}${label(s, [a.unit])}搬空`);
     if (a.file) doc(s, `${label(s, [a.unit])}借用契約`, 'reg', id, [`檔案：${a.file}`, `借給：${a.who}`, `期間：${s.today} ${a.to === FOREVER ? '起，沒有定日期' : `到 ${a.to}`}`]);
   },
   unuse(s, a) {
@@ -1038,12 +1039,12 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     const all = bundleOf(s, c);
     const done = payOut(s, c, all, a);
     if (a.comp) s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, c.units)}買方不接手，給${c.who}的補償`), in: 0, out: a.comp, cat: '持有的支出', what: 'comp', units: c.units.slice(), caseId: c.id, late: 'sold' });
-    Object.assign(c, { closedOn: s.today, endedBy: c.refusedOn ? '買方不接手，雙方說好結束' : c.leaveWhy ?? '租約到期不續', settledWith: all.filter((x) => x !== c).map((x) => x.id), ...(s.transfer ? { lateSettle: true } : {}) });
+    Object.assign(c, { closedOn: s.today, endedBy: c.refusedOn ? '買方不接手，雙方說好結束' : c.leaveWhy ?? '租約到期不續', settledWith: all.filter((x) => x !== c).map((x) => x.id), ...(a.comp ? { comp: a.comp } : {}), ...(s.transfer ? { lateSettle: true } : {}) });
     for (const x of all.filter((o) => o !== c)) {
       Object.assign(x, { closedOn: s.today, movedOut: addDays(startedNext(s, x)!.from, -1), endedBy: '續約' });
       log(s, x, '和續約那一份一起結清');
     }
-    log(s, c, `${done.total ? `押金 ${R.money(done.total)} 元，${splitText(done)}，` : ''}${done.over ? `退還多收的租金 ${R.money(done.over)} 元，` : ''}結清${done.total ? tell(s, c, `押金退還證明：${splitText(done)}`) : ''}`);
+    log(s, c, `${done.total ? `押金 ${R.money(done.total)} 元，${splitText(done)}，` : ''}${done.over ? `退還多收的租金 ${R.money(done.over)} 元，` : ''}${a.comp ? `另外補償 ${R.money(a.comp)} 元，` : ''}結清${done.total ? tell(s, c, `押金退還證明：${splitText(done)}`) : ''}`);
   },
   /** 結清的金額記錯：加更正紀錄，原本的帳留著；狀態仍是結清，不倒回去（#1585、#1587 只增不改）。 */
   fixSettle(s, a) {
@@ -1306,15 +1307,18 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (!list.length) stop(newLandlord(s).length ? '已經通知過了。' : '現在沒有換出租人的租約，不用通知。');
     s.notified = s.today;
     s.notifiedTo = [...(s.notifiedTo ?? []), ...list.map(tenantKey)];
+    log(s, saleOf(s)!, `書面通知${list.map((c) => c.who).join('、')}換出租人`);
     doc(s, NOTICE_DOC, 'case', saleOf(s)!.id, [`通知日期：${s.today}`, `通知：${list.map((c) => c.who).join('、')}`]);
   },
   unnotify(s) {
     s.notified = null;
     s.notifiedTo = [];
+    log(s, saleOf(s)!, '更正：取消通知承租人的紀錄');
     dropDocs(s, (d) => d.name === NOTICE_DOC);
   },
   unclear(s) {
     s.mortgageCleared = null;
+    if (saleOf(s)) log(s, saleOf(s)!, '更正：抵押還沒取消');
     if (s.atSale) s.atSale.mortgageCleared = null;
   },
   /** 過戶後才搬走的人：只記搬走，不改過戶那天的結果（AssetRules 沒有這條路，說明的缺口 9）。 */
@@ -1329,6 +1333,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (r.from > last) r.replaced = true;
     s.regs.push({ id: nid(s, 'r'), kind: 'empty', units: [a.unit], who: '', from: day, to: null, recordedOn: s.today });
     s.vacatedAfter = true;
+    log(s, saleOf(s)!, `${onDay(s, day)}${label(s, [a.unit])}搬空`);
   },
 
   /* 時間往前走：業者每月收租、續約起租那天接上、同意期限到了失效 */
@@ -1673,6 +1678,7 @@ export function act(state: State, a: any): { state: State; blocked: string } {
       if (dep.at === 'agent') s.entries.at(-1).item = cj(`${label(s, dep.units)}押金，${holderName(state, dep)}直接交給買方`);
       log(s, saleOf(s)!, `${label(s, dep.units)}押金 ${R.money(dep.amount)} 元交給買方${a.how ? `，${a.how}` : ''}`);
     }
+    if (a.type === 'clearMortgage' && saleOf(s)) log(s, saleOf(s)!, '房貸還清，抵押取消了');
     if (a.type === 'arrange') s.seq++; // 編號用掉了，下一件才不會拿到同一個
     const c = caseOf(s, a.id) ?? (a.type === 'arrange' ? s.cases.at(-1) : undefined);
     if (a.type === 'sendSign' && c.type === 'lease') c.byPaper = !!a.paper || !c.email;

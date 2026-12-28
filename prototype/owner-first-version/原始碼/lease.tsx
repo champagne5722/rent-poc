@@ -9,7 +9,7 @@ import { Basis } from './law';
 import { EARLY, NO_END, OWN_WORD, R, daysTo, longTerm, mortgageOf, openEnded, renewFrom, termText, titleNo, waitOf, dueAll, afterDue, pending, splitsOf, staying, lastDue, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositResult, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
 import { AskPart, SlipPart } from './tenant';
 import { ConsentPart, SignPart } from './title';
-import { markPairs } from './title-acts';
+import { markPairs, selling } from './title-acts';
 import { ActButton, FormPage, Leave, More, PATH, Page, existingPath, houseOf, rentPath, useUi, yuan, type Status } from './ui';
 import { toDate } from '../../asset-screens/原始碼/fields';
 
@@ -139,7 +139,7 @@ export function RentPage({ id }: { id: string }) {
       parent={houseOf(s)}
       lead={owed ? { headline: `過戶以前的租金還有 ${yuan(owed)}沒收`, detail: `房子賣掉了，過戶以前到期的由你收，收到之後在這裡記。${unpaidNote(s, c, dueAll(s, c))}。${share.length ? `已經收到的，還有 ${yuan(share.reduce((t, x) => t + x.left, 0))}要交給買方。` : ''}${c.owedWhy ? `結清時寫的原因：${c.owedWhy}` : ''}` } : share.length && !open ? { headline: `收到的租金，有 ${yuan(share.reduce((t, x) => t + x.left, 0))}要交給買方`, detail: `${shareText}。交了之後，到交接清單記下來。` } : after && !open ? { headline: '租期滿後的錢，還沒記', detail: `租約到 ${c.to} 就滿了，對方還住著。過戶以前你收到的，在這裡記。${unpaidNote(s, c, afterDue(s, c))}。` } : sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: c.stage === 'signed' ? '租約後來怎樣，在賣房那一頁看。' : '過戶時還沒簽完。要不要租，由買方和對方重新簽。' } : { headline: now.headline, detail: now.detail }}
       main={open ? now.main : owed ? leaseActs(ui, c).rent : share.length ? { label: '去交接清單', href: PATH.sale } : after ? leaseActs(ui, c).take : null}
-      second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : share.length && !owed ? [] : [{ label: share.length ? '去交接清單' : '看賣掉的經過', href: PATH.sale }]}
+      second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(selling(s) ? [{ label: '回賣房頁', href: PATH.sale }] : []), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : share.length && !owed ? [] : [{ label: share.length ? '去交接清單' : '看賣掉的經過', href: PATH.sale }]}
       more={!open ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])].filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i)}
       skips={open ? now.skips : []}
       facts={
@@ -151,6 +151,7 @@ export function RentPage({ id }: { id: string }) {
               ...(c.movedOut && c.endedBy !== '續約' ? [{ label: '搬走', value: c.movedOut }] : []),
               { label: '每月租金', value: yuan(c.rent) },
               { label: '押金', value: beforeSum ? `${yuan(beforeSum)}，${holderName(s, dep.before[0])}保管，還記在上一份租約` : !c.deposit && !depositResult(s, c) ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : (lived || c.rescindedOn) && (dep.list.length || depositResult(s, c)) ? depositText(s, c) : `${yuan(c.deposit)}，${old && !lived ? '開始時從上一份轉來' : '還沒收'}` },
+              ...(c.comp ? [{ label: '另外補償', value: yuan(c.comp) }] : []),
             ]
           : []
       }
