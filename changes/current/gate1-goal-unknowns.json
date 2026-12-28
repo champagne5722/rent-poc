@@ -51,9 +51,9 @@
       "basis": "沒有新流程。"
     },
     "business_value": {
-      "touched": null,
+      "touched": true,
       "owner": "ceo",
-      "basis": "留白待使用者核准。這張把商業設計寫成正本，內容照工作單與對照表，沒有新的決定；但它成為之後的依據，所以不自行標成沒有碰到。"
+      "basis": "這張把商業設計寫成唯一的文字正本，之後的規格與拆票都以它為依據，所以算碰到商業價值，要使用者核准。內容照工作單與對照表整理，沒有新的決定。核准欄留白待使用者。"
     },
     "business_viability_irreversible": {
       "touched": false,

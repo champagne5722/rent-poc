@@ -1,6 +1,17 @@
 {
   "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
   "no_errors_confirmed": false,
-  "errors": [],
-  "note": "交件時還沒有審查結果，所以不標沒有錯。審查退回或合併後發現的錯，再照範本記在 errors。"
+  "errors": [
+    {
+      "id": "PE-RENT-096",
+      "trigger_condition": "填四關交件檔時，照上一張的交件檔與範本猜欄位能填什麼，沒有先查檢查接受哪些值：系統影響表的 status 寫 add、對帳表的 status 寫 delivered_pending_review、第 4 關寫成「不確認沒有錯」又不列錯誤；議題頂樓的接力卡照 #1723 的前七個標題抄，漏了「現在等誰」。第一次四關檢查（2324f28）才發現",
+      "root_cause": "範本只有空欄位，沒有寫每一欄接受的值與接力卡的七個欄名；實作端沒有先找到規則就動手填。引擎在另一個 repo，這次的存取範圍讀不到",
+      "category": "reporting",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "",
+      "note": "編號取議題號末兩位，避免和其他開著的 PR 撞號；併入時由主控照 changes/error-history.json 的編號結轉"
+    }
+  ]
 }

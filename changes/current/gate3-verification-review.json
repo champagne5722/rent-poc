@@ -42,6 +42,11 @@
       "item": "退租取消的手冊改成和程式一致",
       "status": "verified",
       "proof_ref": "讀 src/lib/inspection-records/move-out.ts 的 cancelMoveOut、src/lib/inspection-records/route-support.ts 的 moveOutFailureResponse、src/lib/labels/inspection-labels.ts 與 src/components/case-detail/handover/CaseMoveOutCancel.tsx：退租點交是草稿或待承租人確認時能取消，已確認或視為完成時不能。是讀程式，沒有實際操作畫面"
+    },
+    {
+      "item": "第一次四關檢查",
+      "status": "verified",
+      "proof_ref": "2324f28 的四關檢查報告：113 項有 20 項沒過。其中實作端填錯的四項（接力卡少「現在等誰」、系統影響表的 status 寫了不接受的值、對帳表的 status 寫了不接受的值、第 4 關兩欄互相矛盾）已在下一個 commit 改掉並記進第 4 關。其餘是留白待主控與使用者的欄位：模型名稱、方向確認、事前驗屍的審查、盲審、使用者核准、CEO 決策回合數"
     }
   ],
   "senior_pm_perspective": "這張不讓任何功能變好或變壞。它讓「現在的設計是什麼」只有一個地方可以查，而且每一條看得出是誰定的、做到沒。",
@@ -55,8 +60,8 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "我要知道你的設計概念，這個設計不是 ui/ux，是商業設計（主控工作單轉述的使用者 2026-12-28 原話）",
-      "delivered_evidence": "PRODUCT.md 的「商業設計」一節：資料區塊（設計本身）加上出處與現況七段；四張草案圖在 docs/diagrams/drafts/1796/。",
-      "status": "delivered_pending_review"
+      "delivered_evidence": "PRODUCT.md 的「商業設計」一節：資料區塊（設計本身）加上出處與現況七段；四張草案圖在 docs/diagrams/drafts/1796/。限制：還沒有跨模型盲審與使用者確認；四張圖沒有跑 diagram-design 的兩支檢查；看板實際顯示沒有驗到。",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "矯正後又做錯，可能是拿錯資料，或是根本沒有記下來（同上）",
@@ -68,6 +73,7 @@
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "design_items_mapped_to_goal_ratio": 1.0,
+    "ratio_basis": "這張改的每一個檔都對得到工作單的三個目標之一或估值一節：PRODUCT.md 與 AGENTS.md 對目標 1；四張草案圖對目標 2；決策紀錄、名詞表、資料模型與手冊對目標 3；對照表 S34 與估值詞條對估值一節。工作單沒列而多改的只有 docs/manual/reference/troubleshooting.md 的一行，它引的是第 3 列改掉的同一句訊息。"
   }
 }

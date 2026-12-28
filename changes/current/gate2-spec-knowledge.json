@@ -48,8 +48,8 @@
     },
     {
       "module": "docs/diagrams/drafts/1796",
-      "status": "add",
-      "conflict_notes": "四張草案圖，各有 .html、.svg、.png。不進圖冊，不編 D 編號。"
+      "status": "modify",
+      "conflict_notes": "新增的資料夾：四張草案圖，各有 .html、.svg、.png。不進圖冊，不編 D 編號。"
     },
     {
       "module": "docs/design-atlas",
