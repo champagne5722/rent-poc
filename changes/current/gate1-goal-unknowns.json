@@ -33,13 +33,13 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：git diff origin/dev...HEAD 排除 changes/ 有五個檔：.claude/settings.json、scripts/hooks 的 no-human-prompt 入口、腳本與測試、docs/agents/implementing.md；沒有 src、db 與 migration。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：產品畫面沒有改。改變的是雲端工作階段裡代理遇到允許畫面時的行為。"
     },
     "new_flow_usability": {
@@ -67,7 +67,7 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。本機執行這支 hook 時會短暫顯示狀態文字，已改成不預告結果的說法。",
       "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（已改成只執行本專案的那一支，附反例測試）。",
@@ -101,7 +101,7 @@
         "options_ab_and_recommendation": "A（已採用）：測試比對整段設定，任何改動都失敗，改的人要一起更新並重做雲端實測。B：逐項列出會失效的改法；列不完。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型每輪都在盲審報告定稿之後才讀，共四輪、每輪換沒看過前一份的審查者：前三輪 FAIL，要求補上執行環境注入、拒絕訊息教人換寫法刪除、設定被改到失效而測試照過等情境；第四輪（82578f2）PASS，並提醒文字指示不能保證代理遵守、真實雲端逾時沒有實測。原文：https://github.com/champagne5722/rent-poc/pull/1817#issuecomment-8159160391"
   }
 }

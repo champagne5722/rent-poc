@@ -1,12 +1,12 @@
 {
   "change_id": "RENT-1816-CLOUD-NO-PROMPT",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
       "item": "雲端實測自動拒絕",
       "status": "verified",
-      "proof_ref": "2026-12-29、636c743：變數組路徑的 rm 與 get_environment 立刻收到拒絕理由，沒有跳出允許畫面；改完整路徑後刪除成功、工作繼續。由派工內容轉述。add_repo 沒有試。"
+      "proof_ref": "2026-12-29、636c743：變數組路徑的 rm 與 get_environment 立刻收到拒絕理由，沒有跳出允許畫面；改完整路徑後刪除成功、工作繼續。由派工內容轉述。add_repo 沒有試。這是第一版的訊息；現在被拒絕的刪除一律不准再送。"
     },
     {
       "item": "hook 在雲端拒絕修改設定檔",
@@ -52,15 +52,25 @@
       "item": "逾時與多 repo 的行為",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "只依官方文件（code.claude.com/docs/en/hooks、/settings），沒有實測。"
+    },
+    {
+      "item": "隔離環境後的入口在雲端實測",
+      "status": "verified",
+      "proof_ref": "2026-12-29、ce15b85：兩次變數組路徑的 rm 都立刻被拒絕，沒有停下等人；不是自己建立的檔，工作者跳過沒有刪，檔案還在。之後只改了訊息文字、狀態文字、測試與文件，沒有再做一次雲端實測。"
+    },
+    {
+      "item": "最後版本的測試與改壞反例",
+      "status": "verified",
+      "proof_ref": "82578f2：no-human-prompt 11 項通過；在設定加上篩選條件後測試失敗。審查者另外移除設定、把拒絕改成允許，測試也都失敗。"
     }
   ],
   "senior_pm_perspective": "使用者要的是不用一直回覆。這張讓要人按允許的呼叫立刻有結果；代價是使用者在場時也不能在雲端按允許。先前找到的缺口已修；修過的指令在雲端只實測過一種呼叫。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "commit 82578f2 的結論是 PASS，必改：無。原文：「未發現此 hook 自行放行的情況」「不能把此 hook 當作獨立安全邊界。沒有實測真實雲端逾時或所有可能的環境變數。」「測試是程序層模擬，並非 Claude Code 真實事件端到端驗證。」（https://github.com/champagne5722/rent-poc/pull/1817#issuecomment-8159160391）更早三輪是 FAIL，都已修。"
   },
   "reconciliation_table": [
     {
