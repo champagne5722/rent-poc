@@ -99,3 +99,10 @@ test('步驟摘要也寫屋主自租走查的摘要', async () => {
   assert.match(text, /walkthrough-out\/summary\.md/);
   assert.match(text, /walkthrough-out\/self-rental\/summary\.md/);
 });
+
+test('改壞模式（#1767）：只能手動勾選，經環境變數傳入；PR 觸發時是空值，照正常條件跑', async () => {
+  const text = code(await read('.github/workflows/walkthrough.yml'));
+  assert.match(text, /^\s{6}break:\n(?:\s{8}.*\n)*?\s{8}default: false\n\s{8}type: boolean$/m);
+  assert.match(text, /WALK_BREAK: \$\{\{ inputs\.break && '1' \|\| '' \}\}/);
+  assert.doesNotMatch(text.match(/run: (.*run-e2e\.sh walkthrough.*)/)[1], /break/i);
+});

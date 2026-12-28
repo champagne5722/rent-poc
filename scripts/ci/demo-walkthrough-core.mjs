@@ -197,6 +197,45 @@ export function sandboxQuotaExhausted(status, text) {
   return status === 502 && /over_task_usage|\b403032\b/.test(body);
 }
 
+// ---- 例子的證據（#1767）：先失敗、後通過，以及畫面還做不到的缺口 ----
+
+/**
+ * 改壞模式（環境變數 WALK_BREAK=1，只准本機與 CI）：每個新檢查先在「條件還沒具備」時跑一次，必須因為指定的原因失敗，再照正常條件跑。
+ * 這種執行一定是紅的，編號就是「先失敗」的證據。示範站不准用：改壞的步驟會多建資料，而且紅燈會被當成示範站壞了。
+ */
+export function breakMode(value, targetName) {
+  if (!value) return false;
+  if (value !== '1') throw new Error('WALK_BREAK 只能是 1 或不設定');
+  if (targetName === 'demo') throw new Error('改壞模式不得對示範站執行');
+  return true;
+}
+
+/** 屋主自租第二條走查（規則與紙本簽）的測試上限。self-rental.walk.ts 寫成字面值，workflow 的時間上限加總用。 */
+export const SELF_RENTAL_RULES_TIMEOUT_MS = 900_000;
+
+/** 改壞的那一次檢查的結果文字。caught：因為指定的原因失敗；wrong：失敗了但原因不對；missed：沒有失敗，檢查沒有作用。 */
+export const BROKEN_RESULT = { caught: '如預期失敗', wrong: '失敗了，但原因不是指定的那一個', missed: '沒有失敗：這個檢查抓不到錯' };
+
+/**
+ * 每個例子的結果：同一個例子有多個步驟時取最差的。改壞的那幾次不算。
+ * 順序：失敗、畫面還做不到（缺口）、這次沒有執行、通過。
+ */
+export function exampleResults(steps) {
+  const rank = { 失敗: 3, 缺口: 2, 沒有執行: 1, 通過: 0 };
+  const byId = new Map();
+  for (const s of steps) {
+    if (s.broken) continue;
+    const result = !s.ok ? '失敗' : s.knownGap ? '缺口' : s.skipped ? '沒有執行' : '通過';
+    for (const id of s.examples ?? []) {
+      const row = byId.get(id) ?? { id, result: '通過', steps: [] };
+      if (rank[result] > rank[row.result]) row.result = result;
+      row.steps.push(s);
+      byId.set(id, row);
+    }
+  }
+  return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 const REQUEST_METHODS = ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'];
 
 /**
@@ -280,8 +319,19 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
     // keepGoing：這一步失敗時記成失敗（業務停在第一個失敗的步驟），但不中斷，呼叫端得標明「用 API 接續」再往下走，看得到後面的畫面。
     // step 回傳這一步有沒有通過；沒有 keepGoing 的失敗照舊中斷這個業務。
     const b = {
-      async step(label, mode, run, { shot = false, shotId = null, gap = null, timeoutMs = stepTimeoutMs[mode] ?? stepTimeoutMs.api, keepGoing = false } = {}) {
+      // examples：這一步證明哪幾個例子（清單的編號）。
+      // broken：改壞模式的那一次，{ what: 哪裡改壞, because: 必須出現在失敗原因裡的樣式 }。永遠不中斷，結果永遠不算通過，也不當成「停在哪一步」。
+      // knownGap：畫面還做不到的例子，{ issue: 票號, what: 缺什麼, because: 必須出現在失敗原因裡的樣式 }。檢查照原本的例子跑；
+      //   因為指定的原因失敗就記成缺口（不算通過，也不讓整條走查變紅）；原因不對仍是失敗；檢查通過了也記失敗，提醒把缺口標記拿掉。
+      async step(label, mode, run, { shot = false, shotId = null, gap = null, timeoutMs = stepTimeoutMs[mode] ?? stepTimeoutMs.api, keepGoing = false, examples = [], broken = null, knownGap = null } = {}) {
         n += 1;
+        const tags = examples.length > 0 ? { examples } : {};
+        const fail = (step, stopped = true) => {
+          steps.push(step);
+          record.ok = false;
+          if (stopped) record.stoppedAt ??= step;
+          publish(false);
+        };
         const started = Date.now();
         let timer;
         let timedOut = false;
@@ -301,14 +351,23 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
         } catch (error) {
           clearTimeout(timer);
           const first = String(error instanceof Error ? error.message : error).split('\n')[0];
+          const expected = !timedOut && (broken ?? knownGap)?.because.test(first);
+          if (knownGap && expected) {
+            const file = await takeShot(key, n, `${label}-缺口`);
+            steps.push(await extras({ business: key, n, label, mode, ok: true, detail: clean(first), knownGap: clean(`${knownGap.what}（${knownGap.issue}）`), shot: file, shotExpected: true, shotId: null, gap, ms: Date.now() - started, ...tags }));
+            publish(false);
+            return true;
+          }
+          if (broken) {
+            fail(await extras({ business: key, n, label, mode, ok: false, detail: clean(first), broken: { what: clean(broken.what), result: expected ? 'caught' : 'wrong' }, shot: await takeShot(key, n, `${label}-改壞`), shotExpected: false, shotId: null, gap, ms: Date.now() - started, ...tags }), false);
+            if (timedOut) await Promise.resolve().then(() => onTimeout(key, steps.at(-1))).catch(() => {});
+            return false;
+          }
           const failShot = await takeShot(key, n, `${label}-失敗`);
-          const step = await extras({ business: key, n, label, mode, ok: false, detail: clean(first), shot: failShot, shotExpected: true, shotId: null, gap, ms: Date.now() - started });
+          const step = await extras({ business: key, n, label, mode, ok: false, detail: clean(first), shot: failShot, shotExpected: true, shotId: null, gap, ms: Date.now() - started, ...tags });
           // 不是產品的問題而沒有走完（例如點點簽沙盒額度用完）：錯誤帶 blocked 說明，摘要照它寫，不寫成產品失敗
           if (typeof error?.blocked === 'string') step.blocked = clean(error.blocked);
-          steps.push(step);
-          record.ok = false;
-          record.stoppedAt ??= step;
-          publish(false);
+          fail(step);
           if (timedOut) {
             try {
               await onTimeout(key, step);
@@ -319,15 +378,23 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
           if (keepGoing) return false;
           throw new Stop(step.detail);
         }
+        if (broken) {
+          fail(await extras({ business: key, n, label, mode, ok: false, detail: '改壞之後檢查仍然通過，抓不到錯', broken: { what: clean(broken.what), result: 'missed' }, shot: await takeShot(key, n, `${label}-改壞`), shotExpected: false, shotId: null, gap, ms: Date.now() - started, ...tags }), false);
+          return false;
+        }
+        if (knownGap) {
+          fail(await extras({ business: key, n, label, mode, ok: false, detail: `缺口已經補上（${knownGap.issue}）：請把這一步改成一般的檢查`, shot: await takeShot(key, n, label), shotExpected: true, shotId: null, gap, ms: Date.now() - started, ...tags }));
+          return false;
+        }
         const file = shot ? await takeShot(key, n, label) : null;
-        steps.push(await extras({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotExpected: shot, shotId, gap, ms: Date.now() - started }));
+        steps.push(await extras({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotExpected: shot, shotId, gap, ms: Date.now() - started, ...tags }));
         publish(false);
         return true;
       },
       /** 這次沒有執行的步驟：記下原因，不算失敗，不要求截圖。 */
-      skip(label, reason) {
+      skip(label, reason, { examples = [] } = {}) {
         n += 1;
-        steps.push({ business: key, n, label, mode: 'screen', ok: true, skipped: true, detail: clean(reason), shot: null, shotExpected: false, shotId: null, gap: null, ms: 0 });
+        steps.push({ business: key, n, label, mode: 'screen', ok: true, skipped: true, detail: clean(reason), shot: null, shotExpected: false, shotId: null, gap: null, ms: 0, ...(examples.length > 0 ? { examples } : {}) });
         publish(false);
       },
     };
@@ -403,9 +470,14 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
       const mine = recorder.steps().filter((x) => x.business === key);
       const api = mine.filter((x) => x.gap).length;
       const notRunCount = mine.filter((x) => x.skipped).length;
-      const reached = notRunCount > 0 ? `有執行的 ${mine.length - notRunCount} 步都通過；${notRunCount} 步這次沒有執行` : '走到合約生效';
+      const gapCount = mine.filter((x) => x.knownGap).length;
+      const ran = mine.length - notRunCount - gapCount;
+      const reached = notRunCount + gapCount > 0
+        ? [`有執行的 ${ran} 步都通過`, ...(gapCount > 0 ? [`${gapCount} 步是畫面還做不到的缺口`] : []), ...(notRunCount > 0 ? [`${notRunCount} 步這次沒有執行`] : [])].join('；')
+        : '走到合約生效';
       lines.push(`| ${label} | 通過 | ${reached}${api > 0 ? `（${api} 步用 API 代替）` : ''} |`);
     }
+    else if (!b.stoppedAt) lines.push(`| ${label} | 失敗（改壞模式） | 只有改壞的檢查失敗，其他步驟都通過，明細見「先失敗」 |`);
     else if (b.stoppedAt.blocked) lines.push(`| ${label} | 沒有走完 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」：${cell(b.stoppedAt.blocked)}（${cell(b.stoppedAt.detail)}） |`);
     else lines.push(`| ${label} | 失敗 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」（${b.stoppedAt.mode}）：${cell(b.stoppedAt.detail)} |`);
   }
@@ -424,7 +496,7 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
       version = ` ${cell(s.version ?? '')}${changed ? '（版本改變）' : ''} |`;
       if (known) previous = s.version;
     }
-    const result = s.skipped ? '這次沒有執行' : s.blocked ? `沒有走完：${cell(s.blocked.split('，')[0])}` : s.ok ? '通過' : '失敗';
+    const result = s.broken ? `改壞：${BROKEN_RESULT[s.broken.result]}` : s.knownGap ? '缺口' : s.skipped ? '這次沒有執行' : s.blocked ? `沒有走完：${cell(s.blocked.split('，')[0])}` : s.ok ? '通過' : '失敗';
     lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${result} | ${s.shot ?? ''} |${version}`);
   }
   if (versioned) {
@@ -437,6 +509,22 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
   if (notRun.length > 0) {
     lines.push('', '### 這次沒有執行的步驟', '');
     for (const s of notRun) lines.push(`- ${businesses.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.detail)}）`);
+  }
+  const brokenSteps = recorder.steps().filter((s) => s.broken);
+  if (brokenSteps.length > 0) {
+    const caught = brokenSteps.filter((s) => s.broken.result === 'caught').length;
+    lines.push('', '### 先失敗：改壞條件後，同一組檢查有沒有失敗', '', `共 ${brokenSteps.length} 項，${caught} 項如預期失敗。`, '', '| 例子 | 步驟 | 哪裡改壞 | 結果 | 失敗原因 |', '|---|---|---|---|---|');
+    for (const s of brokenSteps) lines.push(`| ${(s.examples ?? []).join('、')} | ${s.n} | ${cell(s.broken.what)} | ${BROKEN_RESULT[s.broken.result]} | ${cell(s.detail)} |`);
+  }
+  const known = recorder.steps().filter((s) => s.knownGap);
+  if (known.length > 0) {
+    lines.push('', '### 缺口：例子要求、畫面還做不到', '');
+    for (const s of known) lines.push(`- ${(s.examples ?? []).join('、')}：${cell(s.knownGap)}。檢查結果：${cell(s.detail)}`);
+  }
+  const examples = exampleResults(recorder.steps());
+  if (examples.length > 0) {
+    lines.push('', '### 例子對照', '', '| 例子 | 結果 | 步驟 |', '|---|---|---|');
+    for (const e of examples) lines.push(`| ${e.id} | ${e.result} | ${e.steps.map((s) => `${businesses.find((b) => b.key === s.business)?.label ?? s.business} ${s.n}. ${cell(s.label)}`).join('；')} |`);
   }
   const stuck = recorder.steps().filter((s) => !s.ok && s.screenText);
   if (stuck.length > 0) {

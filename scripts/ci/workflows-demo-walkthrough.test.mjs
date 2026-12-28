@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { DEMO_OPERATOR_EMAIL, SELF_RENTAL_BASE_TIMEOUT_MS, selfRentalTimeoutMs } from './demo-walkthrough-core.mjs';
+import { DEMO_OPERATOR_EMAIL, SELF_RENTAL_BASE_TIMEOUT_MS, SELF_RENTAL_RULES_TIMEOUT_MS, selfRentalTimeoutMs } from './demo-walkthrough-core.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
@@ -107,8 +107,8 @@ test('示範站走查：同一時間只跑一次，不取消進行中的那一�
 test('示範站走查：job 的時間上限容得下安裝、測試上限（含簽署）與彙整', async () => {
   const walk = job(code(await read(WORKFLOW)), 'walk');
   const minutes = Number(walk.match(/timeout-minutes:\s*(\d+)/)?.[1]);
-  // 安裝約 10 分鐘，彙整測試 60 秒，結束前的收拾 120 秒
-  const needed = 10 + (selfRentalTimeoutMs('demo') + 60_000 + 120_000) / 60_000;
+  // 安裝約 10 分鐘，彙整測試 60 秒，兩條走查結束前的收拾各 120 秒
+  const needed = 10 + (selfRentalTimeoutMs('demo') + SELF_RENTAL_RULES_TIMEOUT_MS + 60_000 + 2 * 120_000) / 60_000;
   assert.ok(minutes >= needed, `timeout-minutes ${minutes} 不夠，至少要 ${needed}`);
   assert.ok(minutes <= 90, `timeout-minutes ${minutes} 太長`);
 });
@@ -257,7 +257,7 @@ test('用 API 接續判定出租權源時，只判定這次自己建的屋主組
 test('收拾拋出例外時，紀錄寫刊登名稱並請人工確認', async () => {
   const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   // 第三輪起提醒放句首（見下方「收拾的紀錄」）
-  assert.match(walk, /line = `請人工到找租屋頁確認「\$\{LISTING_TITLE\}」已下架。下架時發生錯誤：/);
+  assert.match(walk, /line = `請人工到找租屋頁確認「\$\{created\.title\}」已下架。下架時發生錯誤：/);
 });
 
 // ---- PR 1442 第三輪 ----
@@ -281,8 +281,10 @@ test('第 7 步送簽：步驟有自己的上限，等送簽回應的時間比�
 
 test('收拾的紀錄：人工確認的提醒與刊登名稱在句首，截字只截錯誤訊息', async () => {
   const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
-  assert.match(walk, /line = `請人工到找租屋頁確認「\$\{LISTING_TITLE\}」已下架。下架時發生錯誤：\$\{[^`]*\.slice\(0, 200\)\}`/);
-  assert.doesNotMatch(walk, /writeFileSync\(CLEANUP, scrubWalkthroughText\(line\)\.slice\(/);
+  assert.match(walk, /line = `請人工到找租屋頁確認「\$\{created\.title\}」已下架。下架時發生錯誤：\$\{[^`]*\.slice\(0, 200\)\}`/);
+  assert.match(walk, /appendFileSync\(CLEANUP, /, '兩條走查各寫一段，後一條不得蓋掉前一條');
+  assert.doesNotMatch(walk, /writeFileSync\(CLEANUP,/);
+  assert.doesNotMatch(walk, /scrubWalkthroughText\(line\)\.slice\(/);
 });
 
 test('摘要說明：九步全走只寫這次選了九步全走，有沒有用到額度看第 7 步', async () => {
@@ -294,4 +296,34 @@ test('摘要說明：九步全走只寫這次選了九步全走，有沒有用�
 test('文件：額度用完時 workflow 顯示失敗，先看摘要上的原因', async () => {
   const deploy = await read('docs/deployment.md');
   assert.match(deploy, /額度用完時這支 workflow 會顯示失敗（九步沒有走完），先看步驟摘要上的原因/);
+});
+
+// ---- #1767：示範站照屋主的操作走完，每件事都有證據 ----
+
+test('第二條走查：示範站也會執行，測試上限寫成字面值，結束後照樣收拾刊登', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /const RULES_TEST = '屋主自租：/, '標題含「屋主自租」，示範站的 --grep 才選得到');
+  const body = walk.slice(walk.indexOf('test(RULES_TEST'));
+  assert.ok(body.includes(`test.setTimeout(${SELF_RENTAL_RULES_TIMEOUT_MS.toLocaleString('en').replaceAll(',', '_')})`));
+  assert.match(walk, /!\[MAIN_TEST, RULES_TEST\]\.includes\(test\.info\(\)\.title\)/);
+});
+
+test('第二條走查不送線上簽署：確認視窗要寫「紙本簽署」才按確認，不用點點簽的額度', async () => {
+  const rules = code(await read('e2e/walkthrough/self-rental-rules.ts'));
+  const confirms = [...rules.matchAll(/name: '確認送簽'/g)];
+  assert.equal(confirms.length, 1);
+  const before = rules.slice(0, confirms[0].index);
+  assert.ok(before.lastIndexOf("getByText('紙本簽署')") > before.lastIndexOf("name: '送簽', exact: true }).click()"));
+});
+
+test('第二條走查：用 API 備資料的只有登記設備那一步，而且標明缺口', async () => {
+  const rules = code(await read('e2e/walkthrough/self-rental-rules.ts'));
+  assert.equal([...rules.matchAll(/^.*b\.step\([^\n]*, 'api', /gm)].length, 1);
+  assert.equal([...rules.matchAll(/'(POST|PUT|PATCH|DELETE)'/g)].length, 1);
+  assert.match(rules, /gap: '登記動產還沒有畫面入口/);
+});
+
+test('改壞模式：示範站走查的 workflow 不得設 WALK_BREAK；走查本身也會拒絕', async () => {
+  assert.doesNotMatch(code(await read(WORKFLOW)), /WALK_BREAK/);
+  assert.match(code(await read('e2e/walkthrough/self-rental.walk.ts')), /breakMode\(process\.env\.WALK_BREAK, DEMO \? 'demo' : 'local'\)/);
 });

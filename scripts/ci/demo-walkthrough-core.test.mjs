@@ -571,3 +571,84 @@ test('沒有 skip 也沒有 blocked 時摘要照舊（九步全走與本機的�
   assert.match(md, /\| 租賃 \| 通過 \| 走到合約生效 \|/);
   assert.doesNotMatch(md, /沒有執行|沒有走完/);
 });
+
+// ---- #1767：先失敗、後通過，以及畫面還做不到的缺口 ----
+
+const SELF = [{ key: 'self_rental', label: '屋主自租' }];
+const run = async (body) => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, businesses: SELF });
+  await rec.business('self_rental', body);
+  return rec;
+};
+const summary = (rec) => renderWalkthroughSummary(rec, { target: 'local', commit: 'abc', businesses: SELF, requiredShots: [] });
+const boom = (message) => async () => { throw new Error(message); };
+
+test('改壞模式：只接受 1，示範站一律拒絕', async () => {
+  const { breakMode } = await import('./demo-walkthrough-core.mjs');
+  assert.equal(breakMode(undefined, 'demo'), false);
+  assert.equal(breakMode('', 'local'), false);
+  assert.equal(breakMode('1', 'local'), true);
+  assert.throws(() => breakMode('1', 'demo'), /不得對示範站執行/);
+  assert.throws(() => breakMode('yes', 'local'), /只能是 1/);
+});
+
+test('改壞的那一次：不管結果如何，整條都不算通過，但不中斷、不當成停在哪一步', async () => {
+  const broken = { what: '還沒送出就檢查', because: /清單有這間/ };
+  const rec = await run(async (b) => {
+    await b.step('如預期', 'screen', boom('清單有這間\n細節'), { broken, examples: ['F01-C01-E01'] });
+    await b.step('原因不對', 'screen', boom('找不到頁面'), { broken });
+    await b.step('抓不到錯', 'screen', async () => {}, { broken });
+    await b.step('正常條件', 'screen', async () => {}, { examples: ['F01-C01-E01'] });
+  });
+  assert.deepEqual(rec.steps().map((s) => [s.ok, s.broken?.result]), [[false, 'caught'], [false, 'wrong'], [false, 'missed'], [true, undefined]]);
+  const [business] = rec.businesses();
+  assert.equal(business.ok, false);
+  assert.equal(business.stoppedAt ?? null, null);
+  const text = summary(rec);
+  assert.match(text, /失敗（改壞模式）/);
+  assert.match(text, /共 3 項，1 項如預期失敗/);
+  assert.match(text, /\| F01-C01-E01 \| 通過 \|/, '改壞的那一次不算進例子的結果');
+});
+
+test('改壞模式逾時：不是指定的原因，不算如預期失敗', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, businesses: SELF });
+  await rec.business('self_rental', async (b) => {
+    await b.step('卡住', 'screen', () => new Promise(() => {}), { broken: { what: 'x', because: /./ }, timeoutMs: 20 });
+  });
+  assert.equal(rec.steps()[0].broken.result, 'wrong');
+});
+
+test('缺口：因為指定的原因失敗才算缺口，不讓整條變紅，也不寫成通過', async () => {
+  const knownGap = { issue: '#1771', what: '沒有樓層別', because: /沒有寫：樓層別/ };
+  const rec = await run(async (b) => {
+    await b.step('四項', 'screen', boom('租屋頁沒有寫：樓層別'), { knownGap, examples: ['F17-C01-E05'] });
+  });
+  assert.equal(rec.businesses()[0].ok, true);
+  const text = summary(rec);
+  assert.match(text, /1 步是畫面還做不到的缺口/);
+  assert.match(text, /F17-C01-E05：沒有樓層別（#1771）/);
+  assert.match(text, /\| F17-C01-E05 \| 缺口 \|/);
+  assert.doesNotMatch(text, /走到合約生效/);
+});
+
+test('缺口：原因不對，或檢查已經通過，都算失敗', async () => {
+  const knownGap = { issue: '#1771', what: '沒有樓層別', because: /沒有寫：樓層別/ };
+  const other = await run((b) => b.step('四項', 'screen', boom('網頁打不開'), { knownGap, keepGoing: true }));
+  assert.equal(other.businesses()[0].ok, false);
+  const fixed = await run((b) => b.step('四項', 'screen', async () => {}, { knownGap, keepGoing: true }));
+  assert.equal(fixed.businesses()[0].ok, false);
+  assert.match(fixed.steps()[0].detail, /缺口已經補上（#1771）/);
+});
+
+test('例子對照：同一個例子有多個步驟時取最差的結果', async () => {
+  const { exampleResults } = await import('./demo-walkthrough-core.mjs');
+  const step = (over) => ({ ok: true, examples: ['A'], ...over });
+  const result = (...steps) => exampleResults(steps)[0].result;
+  assert.equal(result(step(), step()), '通過');
+  assert.equal(result(step(), step({ skipped: true })), '沒有執行');
+  assert.equal(result(step({ skipped: true }), step({ knownGap: 'x' })), '缺口');
+  assert.equal(result(step({ knownGap: 'x' }), step({ ok: false }), step()), '失敗');
+  assert.deepEqual(exampleResults([step({ examples: undefined }), step({ ok: false, broken: {} })]), []);
+});

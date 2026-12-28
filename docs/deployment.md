@@ -589,20 +589,21 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
   - 分辨示範組織與使用者自己建立的刊登：示範種子的刊登說明都以「示範資料，不是真實租屋。」開頭，使用者自己建立的刊登沒有這句。使用者自己建立的刊登沒標位置時不判失敗，只在摘要寫出間數。程式的常數 `DEMO_DESCRIPTION` 與種子的原始檔由 `demo-acceptance-map.test.mjs` 對照，種子改字時測試先失敗。
 - 第二組不影響第一組：服務沒有設定環境變數 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
 
-示範站走查（#1278）：`demo-walkthrough.yml` 對示範站走一次屋主自租，從登錄物件到雙方簽完，每一步留截圖。它不是部署後驗收，部署不會啟動它。
+示範站走查（#1278）：`demo-walkthrough.yml` 對示範站走一次屋主自租，從登錄物件到雙方簽完；再走第二條「規則與紙本簽」：擋得住的輸入、加分租單位、紙本簽到承租人確認（#1767）。每一步留截圖。它不是部署後驗收，部署不會啟動它。
 
 - 啟動方式只有手動，而且只在 `demo` 分支：在 GitHub 的 Actions 頁籤執行 `demo-walkthrough`，分支選 `demo`，再選這次走到哪裡。不在本機下指令。在其他分支啟動，或 `demo` 分支缺 `GCP_PROJECT_ID` 時，workflow 明確失敗，不登入 GCP、不讀密碼。兩種走法：
 
   | 選項 | 做什麼 | 指令 |
   |---|---|---|
-  | 走到送簽前（第 1 到 6 步，不用點點簽額度）（預設） | 登錄物件到填完草稿，不送簽，不對點點簽發任何請求。第 7 到 9 步在摘要標成「這次沒有執行」 | `gh workflow run demo-walkthrough.yml --ref demo` |
+  | 走到送簽前（第 1 到 6 步，不用點點簽額度）（預設） | 登錄物件到填完草稿並下架刊登，不送簽；第二條走查照跑（紙本簽，不用額度）。不對點點簽發任何請求。第 7 到 9 步在摘要標成「這次沒有執行」 | `gh workflow run demo-walkthrough.yml --ref demo` |
   | 九步全走（用 1 份點點簽額度） | 送簽一次，在點點簽沙盒簽完，走到案件生效 | `gh workflow run demo-walkthrough.yml --ref demo -f "until=九步全走（用 1 份點點簽額度）"` |
 
 - 點點簽沙盒的上限是往回算 24 小時 20 份，部署後驗收也用同一份額度。示範站只在送簽時建立點點簽的任務。一次執行最多送簽一次，任何失敗都不重送；額度用完時（點點簽回 403 `over_task_usage`，網站轉成 502），摘要把第 7 步標成「點點簽沙盒額度用完，不是產品的問題」，後面的步驟標成「這次沒有執行」，請等額度恢復後再跑。額度用完時這支 workflow 會顯示失敗（九步沒有走完），先看步驟摘要上的原因，不要當成產品壞了。
 - 登入 GCP 與讀驗證用密碼的做法和 `acceptance` 相同（部署用 service account）；另用同一個身分讀 Cloud Run 服務的映像標籤，記下每一步當時的版本。沒有新增 secret 或權限。
-- 每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com。交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。簽署在點點簽沙盒用 Quick Sign；地圖用真的圖資。結束前（含中途失敗）把自己那筆刊登下架；收拾沒跑完時，步驟摘要提醒人工到找租屋頁確認。
-- 成品（截圖與摘要）由這支 workflow 自己上傳，保存 3 天；`demo-acceptance.yml` 照舊不上傳成品（#1020）。審核台與找租屋頁是共用清單，截圖只拍自己那一列或那張卡。程式在 `e2e/walkthrough/self-rental.walk.ts` 與 `e2e/walkthrough/target-demo.ts`，檢查在 `scripts/ci/workflows-demo-walkthrough.test.mjs`。
-- 走到送簽前約 15 分鐘；九步全走約 20 到 30 分鐘。上限 70 分鐘。
+- 每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com。交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。簽署在點點簽沙盒用 Quick Sign；地圖用真的圖資。結束前（含中途失敗）把這次建的刊登下架；收拾沒跑完時，步驟摘要提醒人工到找租屋頁確認。
+- 成品（截圖與摘要）由這支 workflow 自己上傳，保存 3 天；`demo-acceptance.yml` 照舊不上傳成品（#1020）。審核台與找租屋頁是共用清單，截圖只拍自己那一列或那張卡。程式在 `e2e/walkthrough/self-rental.walk.ts`、`self-rental-rules.ts` 與 `target-demo.ts`，檢查在 `scripts/ci/workflows-demo-walkthrough.test.mjs`。
+- 摘要的「例子對照」列出每個例子的結果。「缺口」是畫面還做不到的例子，附票號：不算通過，也不讓整條走查變紅；畫面補上之後那一步會失敗，提醒把缺口改成一般的檢查。
+- 上限 85 分鐘。
 
 輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：
 
