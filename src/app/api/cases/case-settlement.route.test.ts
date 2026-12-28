@@ -5,6 +5,7 @@ import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { sha256Hex } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { attachValidMandate } from '@/lib/case-store/entry-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
@@ -74,7 +75,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9
 
 type Variant = 'self' | 'managed' | 'master_lease' | 'sublease' | 'management';
 
-async function seedCase(opts: { state?: string; variant?: Variant; linkedMaster?: string; orgId?: string } = {}): Promise<string> {
+async function seedCase(opts: { state?: string; variant?: Variant; linkedMaster?: string; orgId?: string; withoutMandate?: boolean } = {}): Promise<string> {
   const caseId = newUlid();
   const orgId = opts.orgId ?? kit.orgA;
   const state = opts.state ?? 'settling';
@@ -100,6 +101,9 @@ async function seedCase(opts: { state?: string; variant?: Variant; linkedMaster?
         await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '自管案件')`, [caseId, orgId, state]);
     }
   });
+  // 代管案件要有一份有效的委託，業者才寫得進去（MIL-245）。#1594 之後，委託無效時業者連結算結案也不行：
+  // 能交給屋主的由屋主結，只有屋主使用代辦帳號時業者才有出口
+  if (opts.variant === 'managed' && !opts.withoutMandate) await attachValidMandate(kit, { practiceOrgId: orgId, leaseCaseId: caseId });
   return caseId;
 }
 
@@ -606,7 +610,7 @@ describe('GET /api/cases/[id]/settlement', () => {
     });
 
     it('代管案件沒有生效中的委託（範圍不含收租）：canCancelPeriods 是 false，POST 也拒絕', async () => {
-      const caseId = await seedCase({ variant: 'managed' });
+      const caseId = await seedCase({ variant: 'managed', withoutMandate: true });
       expect((await meta(caseId)).canCancelPeriods).toBe(false);
       expect(await snap(await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ids(caseId)))).toEqual(NOT_FOUND);
     });

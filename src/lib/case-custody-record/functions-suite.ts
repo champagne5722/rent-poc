@@ -345,7 +345,8 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
 
     it('案件結束時寫回點交內容：經手過、今天不再經手的組織的動產不變；沒有換手過與收回來的案件照舊寫', async () => {
       const notes = async (route: Actor[]) => {
-        const { leaseCase, movable, hostMovable } = await managedLeaseReadyToClose(env, { endMandateFirst: true });
+        // 委託還有效：這裡的換手是測試直接寫的經手紀錄。委託結束的話，交易開始時會照委託的事實把案件交給屋主（#1594），蓋掉這裡排的順序
+        const { leaseCase, movable, hostMovable } = await managedLeaseReadyToClose(env, { endMandateFirst: false });
         for (const to of route) await giveTo(to, leaseCase);
         const closer = route.at(-1) ?? env.practice;
         const settled = await env.as(closer, async (tx) => {

@@ -186,7 +186,16 @@ describe('租賃代管案件：案件已在結算中，點交證明還在簽署�
     expect(rows).toHaveLength(1);
     await setState(rows[0].id, state);
   }
-  const stateOf = async (id: string) => (await query<{ state: string }>('SELECT state FROM org.inspection_certificates WHERE id = $1', [id]))[0].state;
+  // 用資料表擁有者的身分讀：委託結束之後案件當下由屋主經手（#1594），業者自己的交易讀不到這一列
+  const stateOf = (id: string) =>
+    kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      try {
+        return (await db.query<{ state: string }>('SELECT state FROM org.inspection_certificates WHERE id = $1', [id])).rows[0].state;
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
 
   it('委託有效：讀得到簽署進度，能模擬簽署，能撤回', async () => {
     const { seed, id } = await signingInSettling();
@@ -287,6 +296,7 @@ describe('租賃代管案件：案件已在結算中，點交證明還在簽署�
     await endMandate(seed.caseId);
     asPractice();
     expect(await snap(await record())).toEqual(NOT_FOUND);
-    expect((await json(await getExternal(jsonReq('GET'), target()))).meta).toEqual({ canRecord: false, blocker: null });
+    // 委託終止之後案件當下由屋主經手（#1594）：業者已經不是經手方，讀取也和案件不存在相同
+    expect(await snap(await getExternal(jsonReq('GET'), target()))).toEqual(NOT_FOUND);
   });
 });

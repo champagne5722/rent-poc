@@ -284,9 +284,12 @@ export function describeMovableCrossOrg(label: string, open: () => Promise<Movab
         }
       });
 
-      it.each(BROKEN)('%s：零列，與沒有紀錄相同', async (_label, make) => {
-        const { m, movable, lessee } = await withRecords(make);
+      it.each(BROKEN)('%s：零列，與沒有紀錄相同', async (label, make) => {
+        // 委託終止之後，底下的租賃案件當下由屋主經手（#1594），業者寫不進去。所以這一種先由業者備好紀錄，再終止委託
+        const endsLater = label === '委託管理案件已終止';
+        const { m, movable, lessee } = await withRecords(endsLater ? activeMandate : make);
         await confirm(m, lessee);
+        if (endsLater) await env.kit.setCaseState(env.practice.orgId, m.mandateCase, 'terminated');
         expect(await recordsOf(env.owner, movable.id)).toEqual(NONE);
       });
 

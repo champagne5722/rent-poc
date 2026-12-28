@@ -6,7 +6,7 @@ import { listUnitCaseHistory } from './index';
 import { managedLeaseReadyToClose } from './write-back-kit';
 
 // 結案時寫回資產的跨組織部分（#1038，migration 0401）。安全相關：
-// - 代管租賃案件的退租點交，屋主提供的動產（provider owner）在屋主的組織，狀況要寫到那裡。結案時委託常常已經結束，寫回不靠委託有效。
+// - 代管租賃案件的退租點交，屋主提供的動產（provider owner）在屋主的組織，狀況要寫到那裡。結案時委託常常已經結束（那時由屋主經手、屋主結案），寫回不靠委託有效。
 // - 租賃單位的履歷：屋主看得到業務、期間與結束原因，看不到案件編號；無關的組織讀不到。
 
 let env: MovableEnv;
@@ -18,10 +18,14 @@ afterAll(() => env?.close());
 const ownerConditionNote = async (movableId: string) =>
   (await env.ownerQuery<{ condition_note: string | null }>('SELECT condition_note FROM org.movables WHERE id = $1', [movableId], env.owner.orgId))[0].condition_note;
 
-async function close(caseId: string) {
-  const result = await env.as(env.practice, (tx) =>
-    recordSettlement(tx, { caseId, method: 'external', settledOn: '2026-01-15', note: '已在系統外結清', evidence: null, actorPartyId: env.practice.partyId, path: 'host_org' }),
-  );
+/** 由今天的經手方結案：委託還有效時是業者；委託已經結束時案件當下由屋主經手（#1594），屋主切到資料所在的組織結案。 */
+async function close(caseId: string, by: 'practice' | 'owner' = 'practice') {
+  const actor = by === 'owner' ? env.owner : env.practice;
+  const result = await env.as(actor, async (tx) => {
+    // 屋主經手的案件資料放在業者的組織：切過去並鎖住經手紀錄，和正式的入口相同（withTx 的 record）
+    if (by === 'owner') await tx.query(`SELECT 1 FROM org.enter_handled_record($1, 'case', $2, true)`, [actor.orgId, caseId]);
+    return recordSettlement(tx, { caseId, method: 'external', settledOn: '2026-01-15', note: '已在系統外結清', evidence: null, actorPartyId: actor.partyId, path: 'host_org' });
+  });
   expect(result.ok).toBe(true);
 }
 
@@ -32,7 +36,7 @@ describe('結案時寫回屋主的動產狀況（provider owner）', () => {
   ])('%s：退租點交的狀況寫到屋主組織的那件動產', async (_label, endMandateFirst) => {
     const { leaseCase, movable } = await managedLeaseReadyToClose(env, { endMandateFirst });
     expect(await ownerConditionNote(movable.id)).toBeNull();
-    await close(leaseCase);
+    await close(leaseCase, endMandateFirst ? 'owner' : 'practice');
     expect(await ownerConditionNote(movable.id)).toBe('損壞：不冷');
   });
 
@@ -44,7 +48,8 @@ describe('結案時寫回屋主的動產狀況（provider owner）', () => {
 
 describe('租賃單位的履歷（registry.rental_unit_history_for）', () => {
   it('屋主看得到業務、期間與結束原因，沒有案件編號；業者看得到自己的案件；無關的組織讀不到', async () => {
-    const { unit, leaseCase } = await managedLeaseReadyToClose(env, { endMandateFirst: true });
+    // 委託還有效、由業者結案。委託結束之後由屋主經手再結案的履歷，屬於前一手讀紀錄的測試（case-custody-record）
+    const { unit, leaseCase } = await managedLeaseReadyToClose(env, { endMandateFirst: false });
     await close(leaseCase);
 
     const ownerView = await env.as(env.owner, (tx) => listUnitCaseHistory(tx, unit.unitId));

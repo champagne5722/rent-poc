@@ -193,7 +193,8 @@ describe('終止：受託業者的管理員', () => {
     const res = await terminate(mandate.caseId);
     expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'wrong_state' });
     expect(await stateOf(mandate.caseId)).toBe(state);
-    expect(await ownerNotices()).toEqual([]);
+    // 被拒絕的終止不寫任何通知。委託已到期時，底下的租約早就交給屋主了，那一則是到期的換手寫的，不是這次終止（#1594）
+    expect((await ownerNotices()).map((n) => n.kind)).toEqual(state === 'expired' ? ['mandate.handed_over'] : []);
   });
 
   it('不是委託管理案件：租賃案件回 404，與案件不存在逐位元相同', async () => {

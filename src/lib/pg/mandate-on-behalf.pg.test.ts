@@ -186,6 +186,8 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     const notify = (who: typeof asPractice, caseId: string) =>
       who<string>(async (tx) => ((await tx.query('SELECT outcome FROM registry.notify_mandate_ended($1, $2)', [caseId, newUlid()])) as { rows: Array<{ outcome: string }> }).rows[0].outcome);
     expect(await notify(asPractice, m.mandateCase)).toBe('not_ended');
+    // 底下的租賃案件先結案：還有進行中的租約時，委託一結束就換手，屋主收到的是 mandate.handed_over，這一則不再寫（#1594）
+    await asPractice((tx) => tx.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [m.leaseCase]));
     await asPractice((tx) => tx.query(`UPDATE org.cases SET state = 'terminated' WHERE id = $1`, [m.mandateCase]));
     expect(await notify(asRival, m.mandateCase)).toBe('not_found');
     expect(await notify(asOwner, m.mandateCase)).toBe('not_found');

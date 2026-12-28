@@ -140,10 +140,11 @@ describe('沒有有效的委託：一律 no_mandate_link', () => {
   it('委託管理案件不在生效中（簽署中、終止、到期、中止）', async () => {
     const { leaseCaseId, mandate } = await seed(['repair']);
     expect(await outcome('repair.manage', leaseCaseId)).toMatchObject({ ok: true });
-    for (const state of ['signing', 'terminated']) {
-      await setMandateState(mandate.caseId, state);
-      expect({ state, ...(await outcome('repair.manage', leaseCaseId)) }).toEqual({ state, ok: false, reason: 'no_mandate_link' });
-    }
+    await setMandateState(mandate.caseId, 'signing');
+    expect(await outcome('repair.manage', leaseCaseId)).toEqual({ ok: false, reason: 'no_mandate_link' });
+    // 委託終止：租賃案件當下由屋主經手（#1594），業者已經不是經手方，回應和案件不存在相同
+    await setMandateState(mandate.caseId, 'terminated');
+    expect(await outcome('repair.manage', leaseCaseId)).toEqual({ ok: false, reason: 'object_not_found' });
     // 結束的案件不能改回進行中。委託終止之後業者回不來
   });
 
