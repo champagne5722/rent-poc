@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
-  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 三個詞條；docs/data-model.md 一句；操作手冊七個檔；對照表 S34 的備註；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。",
+  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 三個詞條；docs/data-model.md 一句；對照表 S34 的備註；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。操作手冊不改，留給 PR 1778。",
   "out_of_scope": [
     "不改任何決定的內容",
     "不動程式，不動 project-gate.json 與 .github/",
@@ -8,7 +8,8 @@
     "不改票的本文與狀態（要貼的註記列在 PR 說明，由主控貼）",
     "使用者還沒回的三題不寫成已定：估值、原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）",
     "不把 PRODUCT.md 列進必讀清單（另一張工作單）",
-    "不重新發佈公開的知識庫"
+    "不重新發佈公開的知識庫",
+    "不改操作手冊：第 2、3 列的手冊部分留給開著的 PR 1778（主控 2026-12-28 在 PR 1804 的更正）"
   ],
   "system_impact_table": [
     {
@@ -38,8 +39,8 @@
     },
     {
       "module": "docs/manual",
-      "status": "modify",
-      "conflict_notes": "委託結束後重簽三處加過渡標示；退租取消四個檔改成和現在的程式一致並加過渡標示。"
+      "status": "unaffected",
+      "conflict_notes": "沒有改。委託結束後重簽與退租取消的手冊行由開著的 PR 1778 處理；這張先前改過的六個檔已還原成 dev 的內容。"
     },
     {
       "module": "docs/decisions/register.json",

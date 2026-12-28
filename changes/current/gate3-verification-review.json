@@ -6,7 +6,7 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "Node 26.15.1。node 測試（scripts/hooks、scripts/ci、scripts/demo-reset）在這個 commit 的內容上跑：1241 項，1236 項通過、0 失敗、5 項略過（含 doc-status-consistency 與 decision-register）。三支 shell 測試在 57e996bd 跑（之後只改 PRODUCT.md 與 changes/current）：heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
+      "proof_ref": "Node 26.15.1。node 測試（scripts/hooks、scripts/ci、scripts/demo-reset）在這個 commit 的內容上跑：1241 項，1236 項通過、0 失敗、5 項略過（含 doc-status-consistency 與 decision-register）。三支 shell 測試在 57e996bd 跑（之後只改文件、草案圖與 changes/current）：heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
     },
     {
       "item": "pg-test.test.sh 的 kill -9 一項",
@@ -31,7 +31,7 @@
     {
       "item": "四張草案圖的檢查",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有用 diagram-design skill，也沒有跑它的幾何檢查與自我檢查：雲端沒有裝這個外掛。替代做法：照基準圖的寫法產生 SVG，用 Chromium 量每一段文字（四張共 140 段），字不超出自己的框、字與字不重疊、不超出畫布、字級都在 15px 以上、svg 的固有尺寸等於 viewBox 且有 lang，四張都通過；SVG 通過 xmllint；PNG 逐張目視。PNG 用容器裡的中文字型匯出，字形和開發機不同"
+      "proof_ref": "沒有用 diagram-design skill，也沒有跑它的幾何檢查與自我檢查：雲端沒有裝這個外掛。替代做法：照基準圖的寫法產生 SVG，用 Chromium 量每一段文字（四張共 143 段），字不超出自己的框、字與字不重疊、不超出畫布、字級都在 15px 以上、svg 的固有尺寸等於 viewBox 且有 lang，四張都通過；SVG 通過 xmllint；PNG 逐張目視。PNG 用容器裡的中文字型匯出，字形和開發機不同"
     },
     {
       "item": "「現在」欄逐列對過",
@@ -39,14 +39,14 @@
       "proof_ref": "2026-12-28 用 gh api 查了事件表引用的每一張票的開關狀態與 PR 是不是 Draft，並對對照表 register.json 的 status 與 gaps。是讀票與對照表，沒有實際操作畫面"
     },
     {
-      "item": "退租取消的手冊改成和程式一致",
-      "status": "verified",
-      "proof_ref": "讀 src/lib/inspection-records/move-out.ts 的 cancelMoveOut、src/lib/inspection-records/route-support.ts 的 moveOutFailureResponse、src/lib/labels/inspection-labels.ts 與 src/components/case-detail/handover/CaseMoveOutCancel.tsx：退租點交是草稿或待承租人確認時能取消，已確認或視為完成時不能。是讀程式，沒有實際操作畫面"
-    },
-    {
       "item": "第一次四關檢查",
       "status": "verified",
       "proof_ref": "2324f28 的四關檢查報告：113 項有 20 項沒過。其中實作端填錯的四項（接力卡少「現在等誰」、系統影響表的 status 寫了不接受的值、對帳表的 status 寫了不接受的值、第 4 關兩欄互相矛盾）已在下一個 commit 改掉並記進第 4 關。其餘是留白待主控與使用者的欄位：模型名稱、方向確認、事前驗屍的審查、盲審、使用者核准、CEO 決策回合數"
+    },
+    {
+      "item": "照主控的工作單更正修改",
+      "status": "verified",
+      "proof_ref": "PR 1804 留言 8149840531。改了：來源改成七種並把第二層改成公告事項、範本不是其中一層；民法第 425 條的要件改寫成「已交付、承租人占有中」；事件表第 4、9、11 列的來源；不做清單拿掉手機應用程式、土地與其他資產類別改成只留位置；六個手冊檔還原留給 PR 1778；第一張與第四張草案圖重新匯出，替代檢查四張都通過（共 143 段文字）。查證過的出處：#1766 的本文、ADR-0005 存在、ADR-0092 決議 5、PR 1778 的 diff 已涵蓋那六個手冊檔的同一批行"
     }
   ],
   "senior_pm_perspective": "這張不讓任何功能變好或變壞。它讓「現在的設計是什麼」只有一個地方可以查，而且每一條看得出是誰定的、做到沒。",
@@ -59,13 +59,8 @@
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "我要知道你的設計概念，這個設計不是 ui/ux，是商業設計（主控工作單轉述的使用者 2026-12-28 原話）",
-      "delivered_evidence": "PRODUCT.md 的「商業設計」一節：資料區塊（設計本身）加上出處與現況七段；四張草案圖在 docs/diagrams/drafts/1796/。限制：還沒有跨模型盲審與使用者確認；四張圖沒有跑 diagram-design 的兩支檢查；看板實際顯示沒有驗到。",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "矯正後又做錯，可能是拿錯資料，或是根本沒有記下來（同上）",
-      "delivered_evidence": "十處打架裡 repo 內的四列已改（決策紀錄加註、名詞表、資料模型、手冊）；票的註記列在 PR 說明；AGENTS.md 加各份文件的分工。防止再發生的自動檢查這張沒有加。",
+      "ceo_requirement": "使用者 2026-12-28 要求把商業設計整理出來，並指出常常改對了之後又做錯（公開的轉述見 #1766 的本文）",
+      "delivered_evidence": "PRODUCT.md 的「商業設計」一節：資料區塊（設計本身）加上出處與現況七段；四張草案圖在 docs/diagrams/drafts/1796/；十處打架裡 repo 內的決策紀錄、名詞表與資料模型已改，手冊留給 PR 1778；AGENTS.md 加各份文件的分工。限制：還沒有跨模型盲審與使用者確認；四張圖沒有跑 diagram-design 的兩支檢查；看板實際顯示沒有驗到；防止再發生的自動檢查這張沒有加。",
       "status": "honestly_limited"
     }
   ],
@@ -74,6 +69,6 @@
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": null,
     "design_items_mapped_to_goal_ratio": 1.0,
-    "ratio_basis": "這張改的每一個檔都對得到工作單的三個目標之一或估值一節：PRODUCT.md 與 AGENTS.md 對目標 1；四張草案圖對目標 2；決策紀錄、名詞表、資料模型與手冊對目標 3；對照表 S34 與估值詞條對估值一節。工作單沒列而多改的只有 docs/manual/reference/troubleshooting.md 的一行，它引的是第 3 列改掉的同一句訊息。"
+    "ratio_basis": "這張改的每一個檔都對得到工作單的三個目標之一或估值一節：PRODUCT.md 與 AGENTS.md 對目標 1；四張草案圖對目標 2；決策紀錄、名詞表與資料模型對目標 3；對照表 S34 與估值詞條對估值一節。"
   }
 }
