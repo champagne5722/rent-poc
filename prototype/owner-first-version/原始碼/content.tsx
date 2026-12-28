@@ -9,7 +9,7 @@ import { leaseStatus } from './lease-acts';
 import { mandateStatus } from './mandate-acts';
 import { FormBody, type FieldDef } from './form';
 import { saleLeft } from './sale';
-import { NO_END, R, amount, byCase, caseName, caseOf, cj, holderName, label, mandateStep, stepOf, type Case, type Deposit, type Entry, type State } from './store';
+import { NO_END, R, agentHolds, amount, canFix, byCase, caseName, caseOf, cj, holderName, label, mandateStep, stepOf, type Case, type Deposit, type Entry, type State } from './store';
 import { FormPage, Leave, More, PATH, Page, VIEWS, casePath, houseOf, rentPath, useUi, viewPath, yuan, type Act, type Status, type Ui } from './ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -86,7 +86,7 @@ export const Pairs = ({ items }: { items: readonly (readonly [string, string])[]
 /* ---------- 正在辦的事 ---------- */
 export const caseStatus = (s: State, c: Case): Status => (c.type === 'lease' ? leaseStatus(s, c) : c.type === 'mandate' ? mandateStatus(s, c) : s.transfer ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' });
 /** 真的在辦的：還沒開始的，和還沒收尾的。住進去、管起來之後就不算「正在辦」。 */
-export const isDoing = (s: State, c: Case) => s.transfer ? c.type === 'lease' && ['settle', 'refund'].includes(stepOf(s, c)) : (c.type === 'lease' ? !['living', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
+export const isDoing = (s: State, c: Case) => s.transfer ? c.type === 'lease' && ['settle', 'refund'].includes(stepOf(s, c)) : (c.type === 'lease' ? !['living', 'owing', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
 const isOver = (s: State, c: Case) => s.transfer ? !isDoing(s, c) : (c.type === 'lease' ? stepOf(s, c) === 'closed' : c.type === 'mandate' ? mandateStep(s, c) === 'done' : !!s.transfer);
 
 export function MattersPage() {
@@ -111,7 +111,7 @@ export function MattersPage() {
           </RowLink>,
           <Tag key="t" status={left && c.type === 'sale' ? { label: `已過戶，還有 ${left} 件要交接`, tone: 'warning' } : caseStatus(s, c)} />,
           c.who || '還在找',
-          c.from ? `${c.from} 到 ${c.lastDay || (c.movedOut && c.movedOut < c.to ? c.movedOut : c.to)}` : '',
+          c.from ? `${c.from} 到 ${c.lastDay || (c.movedOut && c.endedBy !== '續約' ? c.movedOut : c.to)}` : '',
         ],
       }))}
     />
@@ -132,7 +132,7 @@ export function MattersPage() {
 
 /* ---------- 現金帳 ---------- */
 const FIRST = 12;
-const correctable = (s: State, e: Entry) => !s.transfer && !e.dep && !e.settle && e.fix !== 'reverse' && !R.voided(s, e);
+const correctable = (s: State, e: Entry) => canFix(s, e) && !e.dep && !e.settle && e.fix !== 'reverse' && !R.voided(s, e);
 /** 一筆帳能做的事。租金從租約改，業者記的由業者改。 */
 export function entryActs(ui: Ui, e: Entry): Act[] {
   const { s, act } = ui;
@@ -140,8 +140,6 @@ export function entryActs(ui: Ui, e: Entry): Act[] {
   const drop: Act = { label: '這筆不該記', ask: () => ({ title: '取消這一筆？', text: '原本那筆會留著，並多一筆把它抵掉，合計就不算它。', lines: [`${e.date}，${e.item}，${yuan(e.in || e.out)}`], ok: '取消這一筆', go: () => act([{ type: 'voidEntry', id: e.id }], `「${e.item}」取消了。`) }) };
   const file: Act = { label: '放收據', ask: () => ({ title: '放收據', text: e.item, fields: [{ id: 'file', label: '收據', kind: 'file' }], ok: '放好', go: (v) => act([{ type: 'attach', id: e.id, name: v.file }], `收據放好了，在「文件」找得到。`) }) };
   if (e.period) {
-    const c = caseOf(s, e.caseId);
-    if (c.closedOn) return [];
     return [
       {
         label: '更正金額或日期',
@@ -159,7 +157,7 @@ export function entryActs(ui: Ui, e: Entry): Act[] {
         }),
       },
       drop,
-      file,
+      ...(s.transfer ? [] : [file]),
     ];
   }
   if (e.cat === '補償') return [];
@@ -207,12 +205,15 @@ export function MoneyPage() {
   const rows = l.rows.map((e: Entry, i: number) => ({ e, i })).filter(({ e }: any) => e.cat !== '押金').sort((a: any, b: any) => (a.e.date === b.e.date ? b.i - a.i : a.e.date < b.e.date ? 1 : -1)).map((x: any) => x.e);
   const deposits = byCase(R.deposits(s).filter((d: Deposit) => d.held)).sort((a, b) => (a.units[0] < b.units[0] ? -1 : 1));
   const total = deposits.reduce((t: number, d: Deposit) => t + d.amount, 0);
+  /** 收支算進來了、業者還沒交給你的錢。 */
+  const away = s.cases.filter((c: Case) => c.type === 'mandate' && c.stage === 'signed').map((c: Case) => ({ who: c.who, net: agentHolds(s, c).net })).filter((x: { net: number }) => x.net > 0);
   return (
     <Page title={VIEWS.money} parent={houseOf(s)} main={s.transfer ? null : { label: '記一筆', href: PATH.entry }}>
       <Part title="收支">
         {rows.length ? (
           <>
             <Pairs items={[['收到', yuan(l.income)], ['付出', yuan(l.expense)], ['剩下', yuan(l.left)], ...(trade ? ([['買賣的錢，另外算', yuan(trade.in - trade.out)]] as const) : ([['記到哪天', rows[0].date]] as const))]} />
+            {away.length > 0 && <p>{cj(`剩下的 ${yuan(l.left)}裡，有 ${away.map((x: { who: string; net: number }) => `${yuan(x.net)}還在${x.who}手上`).join('、')}，還沒交給你。`)}</p>}
             <Grid
               head={['日期', '項目', '單位', '收到', '付出', '能做的事']}
               first={FIRST}
@@ -246,7 +247,7 @@ export function MoneyPage() {
               })}
             />
             {!s.transfer && rows.some((e: Entry) => e.by === 'agent') && <p className="text-muted-foreground">業者代收的，記錯了請業者更正。</p>}
-            {!s.transfer && rows.some((e: Entry) => !R.voided(s, e) && (e.settle || (e.period && caseOf(s, e.caseId).closedOn && caseOf(s, e.caseId).endedBy !== '續約'))) && <p className="text-muted-foreground">租約結清之後，要先到那份租約更正結清，才能改它的帳。</p>}
+            {!s.transfer && rows.some((e: Entry) => !R.voided(s, e) && (e.settle || (e.period && !e.late && caseOf(s, e.caseId).closedOn && caseOf(s, e.caseId).endedBy !== '續約'))) && <p className="text-muted-foreground">租約結清之後，要先到那份租約更正結清，才能改它的帳。</p>}
           </>
         ) : (
           <None>還沒有收支。</None>
@@ -288,7 +289,7 @@ export function EntryPage() {
       kind: 'radio',
       options: [
         { value: 'out', label: '付出', note: '修繕、稅、保險等' },
-        { value: 'in', label: '收到', note: '每月租金請到租約記，會自動出現在這裡' },
+        { value: 'in', label: '收到', note: '租金請到租約記，搬走後補收的也是，會自動出現在這裡' },
       ],
     },
   ];

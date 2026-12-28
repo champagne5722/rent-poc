@@ -5,7 +5,7 @@ import { FormBody } from './form';
 import { leaseStatus } from './lease-acts';
 import { CaseDocs, Log, Steps, fillYear, stepItem, yearHint } from './lease';
 import { backAct, mandateActs, mandateNow, mandateStatus } from './mandate-acts';
-import { R, agentEntries, agentHolds, deliveredEntries, handed, amount, backItems, caseName, caseOf, cj, label, mandateStep, type Case, type Entry, type Values } from './store';
+import { R, startedNext, depositState, agentEntries, agentHolds, deliveredEntries, handed, amount, backItems, caseName, caseOf, cj, holderName, label, mandateStep, type Case, type Entry, type Values } from './store';
 import { ActButton, FormPage, Leave, PATH, Page, houseOf, mandatePath, rentPath, useUi, yuan, type Act } from './ui';
 
 export function MandatePage({ id }: { id: string }) {
@@ -17,7 +17,7 @@ export function MandatePage({ id }: { id: string }) {
   const at = { finding: 0, draft: 1, signing: 1, waiting: 2, running: 3, returning: 3, done: 3 }[step];
   const active = at === 3;
   const holds = agentHolds(s, m);
-  const inside = s.cases.filter((c: Case) => c.type === 'lease' && c.movedIn && !c.closedOn && c.units.some((u: string) => m.units.includes(u)));
+  const inside = s.cases.filter((c: Case) => c.type === 'lease' && c.movedIn && !c.closedOn && !startedNext(s, c) && c.units.some((u: string) => m.units.includes(u)));
   const waiting: Entry[] = agentEntries(s, m).filter((e: Entry) => !e.settledOn);
   const items = step === 'returning' || step === 'done' ? backItems(s, m) : [];
   const sold = !!s.transfer;
@@ -77,7 +77,7 @@ export function MandatePage({ id }: { id: string }) {
             <Grid
               head={['單位', '房客', '狀況', '到哪天', '押金']}
               rows={inside.map((c: Case) => {
-                const d = R.deposits(s).filter((x: Case) => x.caseId === c.id && x.held);
+                const d = [...depositState(s, c).before, ...R.deposits(s).filter((x: Case) => x.caseId === c.id && x.held)];
                 return {
                   id: c.id,
                   link: true,
@@ -88,7 +88,7 @@ export function MandatePage({ id }: { id: string }) {
                     c.who,
                     <Tag key="t" status={leaseStatus(s, c)} />,
                     c.to,
-                    d.length ? `${yuan(d.reduce((t: number, x: Case) => t + x.amount, 0))}，${d[0].at === 'agent' ? `${m.who}保管` : '你保管'}` : '',
+                    d.length ? `${yuan(d.reduce((t: number, x: Case) => t + x.amount, 0))}，${`${holderName(s, d[0])}保管`}` : '',
                   ],
                 };
               })}

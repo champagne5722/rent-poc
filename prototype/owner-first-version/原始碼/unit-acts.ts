@@ -1,6 +1,6 @@
 // 一個單位現在怎樣、能做什麼，還有整棟「要處理的事」的順序。排法 A、B、C 都能問這裡，差別只在擺哪裡。
 import type { FieldDef } from './form';
-import { MY_TURN, NO_END, R, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
+import { MY_TURN, NO_END, R, renewalOf, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
 import { SOON, leaseNow, leaveUnit, lendOut, matterList } from './lease-acts';
 import { mandateNow as mandateGuide } from './mandate-acts';
 import { PATH, casePath, existingPath, mandatePath, rentPath, type Act, type Ui } from './ui';
@@ -38,6 +38,9 @@ export function infoOf(s: State, u: { id: string; name: string }): Info {
     overdue: `租給${x.who}，${x.to} 就到期了，還沒搬`,
   };
   const kind = x.kind as Info['kind'];
+  // 上一份到期、續約簽好還沒開始的那幾天：房客照樣住著
+  const next = lease && s.today > lease.to ? renewalOf(s, lease) : undefined;
+  if (kind === 'leased' && next) line.leased = `租給${x.who}，續約 ${next.from} 開始，到 ${next.to}`;
   return { ...u, kind, who: kind === 'self' ? '你' : (x.who ?? ''), line: cj(line[kind]), since: x.from, to: x.to, regId: x.regId, lease, going: goingOf(s, u.id), agent: agent && s.cases.find((c: Case) => c.id === agent) };
 }
 export const infos = (s: State): Info[] => s.units.map((u: any) => infoOf(s, u));
@@ -204,8 +207,7 @@ export function todosOf(ui: Ui): Todo[] {
         push(m.rank, daysTo(s, m.day), { ...base, key: `${c.id}-${m.kind}`, title, detail: m.kind === 'soon' ? cj(`${c.who}租到 ${c.to}，每月租金 ${R.money(c.rent)} 元`) : m.detail, main: here ? { ...m.main, name: cj(`${m.main.label}：${where}`) } : { ...see(c, '去處理'), name: `去處理：${title}` }, more: here ? [see(c)] : [] });
       }
       if (step !== 'living' && now.main && MY_TURN.includes(step)) {
-        // 續約卡在上一份欠租時，上一份那一列已經在講同一件事
-        if (step !== 'stuck') push(2, 0, { ...base, title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, '繼續辦'), more: [] });
+        push(2, 0, { ...base, title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, '繼續辦'), more: [] });
       }
     } else if (c.type === 'mandate') {
       const now = mandateGuide(ui, c);

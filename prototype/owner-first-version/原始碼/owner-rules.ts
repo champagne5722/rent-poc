@@ -74,7 +74,16 @@ export function periodsOf(s: State, c: Case): Period[] {
   if (c.gap) cut(c.gap.from, c.gap.to, 'gap-');
   return out;
 }
-export const dueOf = (s: State, c: Case) => (c.closedOn || !c.movedIn ? [] : periodsOf(s, c).filter((p) => p.due <= s.today && p.left > 0));
+export const dueOf = (s: State, c: Case) => (c.closedOn || !c.movedIn ? [] : dueAll(s, c));
+/** 已經到期、還沒收齊的，結清了也算得出來。過戶之後才到期的歸買方，不算在內。 */
+export const dueAll = (s: State, c: Case): Period[] => (c.movedIn ? periodsOf(s, c).filter((p) => p.due <= lastDue(s) && p.left > 0) : []);
+/** 屋主的應收算到哪一天為止。 */
+export const lastDue = (s: State): string => (s.transfer ? min(s.transfer.date, s.today) : s.today);
+/** 屋主自己要收的：業者只收委託開始之後到期的，之前欠的仍由屋主收（#1584「誰能做什麼」）。 */
+export const mineDue = (s: State, c: Case): Period[] => {
+  const m = agentOf(s, c);
+  return dueAll(s, c).filter((p) => !m || p.due < m.from);
+};
 export const nextDue = (s: State, c: Case) => periodsOf(s, c).find((p) => p.due > s.today && p.left > 0);
 
 /* ---------- 押金 ---------- */
@@ -96,14 +105,18 @@ export function depositState(s: State, c: Case) {
   const all = depositsOf(s, c);
   const held = all.filter((d) => d.held);
   const proper = held.filter((d) => !isExcess(s, d));
+  // 上一份還欠租時，押金先留在上一份（#1558），還沒轉過來，不是少收
+  const before = bundleOf(s, c).filter((x) => x !== c);
   return {
     held: sum(held),
+    /** 還留在上一份租約的押金。 */
+    before: before.flatMap((x) => depositsOf(s, x)).filter((d) => d.held),
     /** 還差多少沒收。 */
-    short: c.closedOn || c.movedOut || c.stage !== 'signed' ? 0 : Math.max(0, (c.deposit ?? 0) - sum(all.filter((d) => !isExcess(s, d)))),
+    short: c.closedOn || c.movedOut || c.stage !== 'signed' || (c.movedIn && before.length) ? 0 : Math.max(0, (c.deposit ?? 0) - sum(all.filter((d) => !isExcess(s, d)))),
     /** 續約後押金變少，要退的差額（#1553）。 */
     excess: sum(held.filter((d) => isExcess(s, d))),
     proper: sum(proper),
-    atAgent: held.filter((d) => d.at === 'agent'),
+    atAgent: [...before.flatMap((x) => depositsOf(s, x)).filter((d) => d.held), ...held].filter((d) => d.at === 'agent'),
     list: all,
   };
 }
@@ -117,10 +130,27 @@ export function byCase(list: Deposit[]): (Deposit & { ids: string[] })[] {
   }
   return out;
 }
-export const holderName = (s: State, d: Deposit) => (d.at === 'agent' ? (s.cases.filter((c: Case) => c.type === 'mandate' && c.stage === 'signed' && share(c.units, d.units)).at(-1)?.who ?? '代管業者') : d.at === 'seller' ? '你' : d.at === 'buyer' ? '買方' : d.at === 'renewal' ? '轉到續約' : '已退還房客');
+/** 押金在哪一家業者手上：收下它的那一家。後來換了業者，沒交還以前仍在原本那一家。 */
+export const keeperOf = (s: State, d: Deposit): Case | undefined => caseOf(s, s.entries.find((e: Entry) => e.dep === d.id && !e.move)?.heldBy);
+export const holderName = (s: State, d: Deposit) => (d.at === 'agent' ? (keeperOf(s, d)?.who ?? '代管業者') : d.at === 'seller' ? '你' : d.at === 'buyer' ? '買方' : d.at === 'renewal' ? '轉到續約' : '已退還房客');
 
 /* ---------- 一件出租走到哪一步 ---------- */
-export type Step = 'finding' | 'draft' | 'signing' | 'deposit' | 'waiting' | 'blocked' | 'stuck' | 'handover' | 'rescinding' | 'refund' | 'living' | 'settle' | 'closed';
+export type Step = 'finding' | 'draft' | 'signing' | 'deposit' | 'waiting' | 'blocked' | 'handover' | 'rescinding' | 'refund' | 'living' | 'owing' | 'settle' | 'closed';
+/** 這份租約的續約已經開始了：房客照續約住著，上一份只剩欠的租金還沒收。 */
+export const startedNext = (s: State, c: Case): Case | undefined => s.cases.find((x: Case) => x.renewOf === c.id && !x.rescindedOn && x.movedIn && x.movedIn <= s.today);
+/** 同一位房客現在照哪一份住：一路接到最後一份已經開始的續約。 */
+export const currentOf = (s: State, c: Case): Case => {
+  const n = startedNext(s, c);
+  return n ? currentOf(s, n) : c;
+};
+/** 還沒結束的上一份，連同這一份。押金和欠租都還在上一份時，搬走要一起結清。 */
+export function bundleOf(s: State, c: Case): Case[] {
+  if (c.closedOn) return [...(c.settledWith ?? []).map((id: string) => caseOf(s, id)), c];
+  const old = oldOf(s, c);
+  return c.movedIn && old && !old.closedOn ? [...bundleOf(s, old), c] : [c];
+}
+/** 房客還住著（或續約住著）、屋主還沒收到的租金。每一頁的待辦都問這裡。搬走之後併在結清那一件。 */
+export const rentTodo = (s: State, c: Case): Period[] => (c.type === 'lease' && ['living', 'owing'].includes(stepOf(s, c)) && !currentOf(s, c).movedOut ? mineDue(s, c) : []);
 export const renewalOf = (s: State, c: Case): Case | undefined => s.cases.find((x: Case) => x.renewOf === c.id && !x.rescindedOn);
 export const oldOf = (s: State, c: Case): Case | undefined => (c.renewOf ? caseOf(s, c.renewOf) : undefined);
 export function stepOf(s: State, c: Case): Step {
@@ -130,9 +160,9 @@ export function stepOf(s: State, c: Case): Step {
   if (c.stage === 'draft') return 'draft';
   if (c.stage === 'signing') return 'signing';
   if (c.movedOut) return 'settle';
-  if (c.movedIn) return 'living';
+  if (c.movedIn) return startedNext(s, c) ? 'owing' : 'living';
   if (c.rescind) return 'rescinding';
-  if (c.renewOf) return s.today < c.from ? 'waiting' : 'stuck';
+  if (c.renewOf) return 'waiting';
   if (depositState(s, c).short) return 'deposit';
   if (s.today < c.from) return 'waiting';
   return insideOf(s, c) ? 'blocked' : 'handover';
@@ -146,7 +176,7 @@ export function insideOf(s: State, c: Case): { who: string; caseId?: string; uni
   }
 }
 /** 輪到屋主做的步驟；其他是等對方或等日子。 */
-export const MY_TURN: readonly Step[] = ['finding', 'draft', 'deposit', 'handover', 'blocked', 'stuck', 'refund', 'settle'];
+export const MY_TURN: readonly Step[] = ['finding', 'draft', 'deposit', 'handover', 'blocked', 'refund', 'settle'];
 /** 這個單位正在辦、房客還沒入住的出租（續約另外算）。 */
 export const goingOf = (s: State, u: string): Case | undefined => s.cases.find((c: Case) => c.type === 'lease' && !c.renewOf && !c.movedIn && !c.closedOn && !c.rescindedOn && c.units.includes(u));
 
@@ -178,9 +208,9 @@ export type MandateStep = 'finding' | 'draft' | 'signing' | 'waiting' | 'running
 export const mandateEnd = (c: Case): string => R.mandateEnd(c);
 export function backItems(s: State, m: Case) {
   const back = m.back ?? {};
-  const deps: Deposit[] = R.deposits(s).filter((d: Deposit) => share(d.units, m.units) && d.at === 'agent');
+  const deps: Deposit[] = R.deposits(s).filter((d: Deposit) => d.at === 'agent' && keeperOf(s, d) === m);
   const { net, how } = agentHolds(s, m);
-  const living = s.cases.filter((c: Case) => c.type === 'lease' && c.movedIn && !c.movedOut && !c.closedOn && share(c.units, m.units));
+  const living = s.cases.filter((c: Case) => c.type === 'lease' && c.movedIn && !c.movedOut && !c.closedOn && !startedNext(s, c) && share(c.units, m.units));
   const ownTurn = addDays(mandateEnd(m), 4);
   return [
     { key: 'money', title: '代收的租金', done: net === 0, note: net ? `${how}，${net > 0 ? `要交給你 ${R.money(net)} 元` : `你要補給${m.who} ${R.money(-net)} 元`}` : '都交給你了' },
@@ -205,9 +235,10 @@ export function mandateStep(s: State, m: Case): MandateStep {
 /* ---------- 押金結清之後的去向 ---------- */
 /** 退了多少、抵了什麼。還沒退的回 null。續約退掉的差額不算在內。 */
 export function depositResult(s: State, c: Case): { total: number; back: number; rent: number; fix: number; comp: number } | null {
-  const gone = depositsOf(s, c).filter((d) => d.at === 'tenant' && !isExcess(s, d));
+  const all = bundleOf(s, c);
+  const gone = all.flatMap((x) => depositsOf(s, x)).filter((d) => d.at === 'tenant' && !isExcess(s, d));
   if (!gone.length) return null;
-  const mine = s.entries.filter((e: Entry) => e.caseId === c.id && live(s, e));
+  const mine = s.entries.filter((e: Entry) => all.some((x) => x.id === e.caseId) && live(s, e));
   const got = (test: (e: Entry) => boolean) => mine.filter(test).reduce((t: number, e: Entry) => t + e.in, 0);
   return {
     total: sum(gone),
@@ -257,6 +288,10 @@ export const badDay = {
     const r = s.regs.find((x: any) => x.id === R.useOf(s, unit).regId);
     if (r && d < r.from) return `${r.from} 才${r.kind === 'self' ? '開始自己住' : `借給${r.who}`}，搬走不能更早。`;
     return s.transfer && d < s.transfer.date ? `${s.transfer.date} 就過戶了，這裡只記過戶之後的搬走。` : '';
+  },
+  /** 退押金、結清：房客搬走以後才會發生。 */
+  settle(s: State, c: Case, d: string): string {
+    return notYet(s, d) || (d < c.movedOut ? `${c.who} ${c.movedOut} 才搬走，退押金和結清不能更早。` : '');
   },
   sell(s: State, d: string): string {
     return notYet(s, d) || (d < s.asset.submittedOn ? `這間房子 ${s.asset.submittedOn} 才登錄，這裡沒有更早的紀錄。` : '');
@@ -349,7 +384,7 @@ function reverse(s: State, e: Entry) {
   s.entries.splice(s.entries.indexOf(e) + 1, 0, { ...e, id: nid(s, 'e'), item: `取消記錯的：${e.item}`, in: e.out, out: e.in, dep: undefined, move: undefined, fix: 'reverse', fixes: e.id });
 }
 /** 房子過戶後，賣方還能做的事（AssetRules 的清單，加上 #1584：已還屋、錢還沒結清的仍由舊持有人結算）。 */
-const AFTER_SALE = ['goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'rescindRefund', 'vacated', 'untransfer', 'unBuyer', 'unnotify', 'unclear'];
+const AFTER_SALE = ['rent', 'fixRent', 'voidEntry', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'rescindRefund', 'vacated', 'untransfer', 'unBuyer', 'unnotify', 'unclear'];
 
 const MORE: Record<string, (s: State, a: any) => void> = {
   /* 登錄（#1586：不問型態與租金；核對後單位才成立） */
@@ -433,8 +468,10 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     past(s, a.date, '收到的日期');
     const p = periodsOf(s, c).find((x) => x.key === a.period) ?? stop('請選是哪一期。');
     if (p.due > s.today) stop(`這一期 ${p.due} 才要付。`);
+    if (p.due > lastDue(s)) stop(`房子 ${s.transfer.date} 過戶了，${p.due} 到期的租金歸買方。`);
     if (a.amount > p.left) stop(`這一期只剩 ${R.money(p.left)} 元沒收。`);
-    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, c.units)}租金，${p.from.slice(0, 7)}`), in: a.amount, out: 0, cat: '租金', units: c.units.slice(), caseId: c.id, period: p.key, rentOf: p.from.slice(0, 7) });
+    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, c.units)}租金，${p.from.slice(0, 7)}`), in: a.amount, out: 0, cat: '租金', units: c.units.slice(), caseId: c.id, period: p.key, rentOf: p.from.slice(0, 7), ...(s.transfer ? { late: 'sold' } : c.closedOn ? { late: 'closed' } : {}) });
+    if (c.closedOn || s.transfer) log(s, c, `${onDay(s, a.date)}收到${c.who}欠的租金 ${R.money(a.amount)} 元`);
     renewals(s);
   },
   /** 更正租金：從租約這裡改，不從現金帳改（#1587「要改回到來源更正」）。 */
@@ -442,7 +479,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     const e = s.entries.find((x: Entry) => x.id === a.id);
     const c = get(s, e.caseId);
     const p = periodsOf(s, c).find((x) => x.key === e.period);
-    if (c.closedOn) stop('這份租約已經結清，不能再改。');
+    if (!canFix(s, e)) stop(s.transfer ? '房子已經賣掉，過戶以前記的帳不能改。' : '這份租約已經結清，不能再改。');
     if (p && a.amount > p.left + e.in) stop(`這一期只要收 ${R.money(p.amount)} 元。`);
     amend(s, e, { ...e, in: a.amount, date: a.date ?? e.date });
   },
@@ -457,7 +494,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     const e = s.entries.find((x: Entry) => x.id === a.id);
     if (!e || !live(s, e) || e.dep) stop('這一筆不能取消。');
     if (e.by === 'agent') stop('這一筆是業者記的，要由業者更正。');
-    if (e.caseId && caseOf(s, e.caseId)?.closedOn && e.period) stop('這份租約已經結清，不能再改。');
+    if (!canFix(s, e)) stop(s.transfer ? '房子已經賣掉，過戶以前記的帳不能改。' : '這份租約已經結清，不能再改。');
     reverse(s, e);
   },
 
@@ -474,7 +511,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
   addDepositAtAgent(s, a) {
     const c = get(s, a.id);
     const m = agentOf(s, c) ?? stop('這裡沒有業者在管。');
-    s.entries.push({ id: nid(s, 'e'), date: s.today, item: cj(`${label(s, c.units)}押金，${m.who}保管`), in: c.deposit, out: 0, cat: '押金', units: c.units.slice(), caseId: c.id, dep: nid(s, 'p'), holder: 'agent' });
+    s.entries.push({ id: nid(s, 'e'), date: s.today, item: cj(`${label(s, c.units)}押金，${m.who}保管`), in: c.deposit, out: 0, cat: '押金', units: c.units.slice(), caseId: c.id, dep: nid(s, 'p'), holder: 'agent', heldBy: m.id });
     log(s, c, `押金 ${R.money(c.deposit)} 元由${m.who}收下`);
   },
   uncollect(s, a) {
@@ -588,7 +625,10 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     });
     const now = get(s, a.id);
     now.leaveWhy ??= day < now.to ? '雙方說好提早搬' : '租約到期不續';
-    log(s, now, `${onDay(s, day)}${now.who}搬走，鑰匙交回${a.by ? `，${a.by}辦的點交` : ''}`);
+    const paper = s.docs.filter((d: any) => d.onId === now.id && d.name.endsWith('還屋點交紀錄')).at(-1);
+    paper.info = [`房客：${now.who}`, `搬走日期：${day}`];
+    // 經過的日期寫實際搬走那天；晚補的另外註明
+    now.log.push({ on: day, text: cj(`${now.who}搬走，鑰匙交回${a.by ? `，${a.by}辦的點交` : ''}${day === s.today ? '' : `（${s.today} 補記）`}`) });
   },
   unmoveOut(s, a) {
     const c = get(s, a.id);
@@ -605,8 +645,10 @@ const MORE: Record<string, (s: State, a: any) => void> = {
   settle(s, a) {
     const c = get(s, a.id);
     if (!c.movedOut) stop('房客還沒搬走。');
-    past(s, a.date, '退押金的日期');
-    const deps = depositsOf(s, c).filter((d) => d.held);
+    allow(badDay.settle(s, c, a.date));
+    // 續約開始後上一份還欠租時，押金和欠租都在上一份：兩份一起結清
+    const all = bundleOf(s, c);
+    const deps = all.flatMap((x) => depositsOf(s, x)).filter((d) => d.held);
     if (deps.some((d) => d.at === 'agent')) stop('押金還在業者那裡，要先交回給你。');
     const total = sum(deps);
     const rentPart = a.rentPart ?? 0;
@@ -614,35 +656,45 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (rentPart + fixPart > total) stop(`押金只有 ${R.money(total)} 元，不能扣超過。`);
     const units = c.units.slice();
     let rest = rentPart;
-    for (const p of dueAll(s, c)) {
+    for (const { of, ...p } of all.flatMap((o) => dueAll(s, o).map((q) => ({ ...q, of: o })))) {
       const x = Math.min(rest, p.left);
       if (x <= 0) break;
-      s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}租金，${p.from.slice(0, 7)}，從押金抵`), in: x, out: 0, cat: '租金', units, caseId: c.id, period: p.key, rentOf: p.from.slice(0, 7), settle: true });
+      s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}租金，${p.from.slice(0, 7)}，從押金抵`), in: x, out: 0, cat: '租金', units, caseId: of.id, period: p.key, rentOf: p.from.slice(0, 7), settle: true });
       rest -= x;
     }
     if (fixPart) s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}押金扣下：${a.why}`), in: fixPart, out: 0, cat: '押金扣下', units, caseId: c.id, settle: true });
-    const owed = dueAll(s, c).reduce((t, p) => t + p.left, 0);
+    const owed = owedAtEnd(s, c);
     if (owed && !a.owedWhy) stop(`還有 ${R.money(owed)} 元租金沒收，要寫為什麼先結清。`);
     let back = total - rentPart - fixPart;
     for (const d of deps) {
       const out = Math.min(back, d.amount);
       back -= out;
-      s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}押金退還${c.who}`), in: 0, out, amount: d.amount, cat: '押金', units, caseId: c.id, dep: d.id, move: 'tenant' });
+      s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}押金退還${c.who}`), in: 0, out, amount: d.amount, cat: '押金', units, caseId: d.caseId, dep: d.id, move: 'tenant' });
     }
     if (total) doc(s, `${label(s, units)}押金退還證明`, 'case', c.id, [`房客：${c.who}`, `押金：${R.money(total)} 元`, `退還：${R.money(total - rentPart - fixPart)} 元`, ...(rentPart ? [`抵沒付的租金：${R.money(rentPart)} 元`] : []), ...(fixPart ? [`扣下：${R.money(fixPart)} 元，${a.why}`] : [])]);
-    Object.assign(c, { closedOn: s.today, endedBy: c.leaveWhy ?? '租約到期不續', owedWhy: owed ? a.owedWhy : undefined, owed: owed || undefined });
+    Object.assign(c, { closedOn: s.today, endedBy: c.leaveWhy ?? '租約到期不續', owedWhy: owed ? a.owedWhy : undefined, settledWith: all.filter((x) => x !== c).map((x) => x.id) });
+    for (const x of all.filter((o) => o !== c)) {
+      Object.assign(x, { closedOn: s.today, movedOut: addDays(startedNext(s, x)!.from, -1), endedBy: '續約' });
+      log(s, x, '和續約那一份一起結清');
+    }
     log(s, c, total ? `押金 ${R.money(total)} 元，退還 ${R.money(total - rentPart - fixPart)} 元${rentPart ? `，抵租金 ${R.money(rentPart)} 元` : ''}${fixPart ? `，扣修理費 ${R.money(fixPart)} 元` : ''}，結清` : '結清');
   },
   unsettle(s, a) {
     const c = get(s, a.id);
     if (!c.closedOn || c.endedBy === '續約') stop('這一件不能取消結清。');
-    s.entries.filter((e: Entry) => e.caseId === c.id && e.settle && live(s, e)).forEach((e: Entry) => reverse(s, e));
-    for (const d of depositsOf(s, c).filter((x) => x.at === 'tenant')) {
+    const all = bundleOf(s, c);
+    s.entries.filter((e: Entry) => all.some((x) => x.id === e.caseId) && e.settle && live(s, e)).forEach((e: Entry) => reverse(s, e));
+    for (const d of all.flatMap((x) => depositsOf(s, x)).filter((x) => x.at === 'tenant')) {
       const m = s.entries.filter((e: Entry) => e.dep === d.id && e.move === 'tenant').at(-1);
       s.entries.push({ ...m, id: nid(s, 'e'), date: s.today, item: `取消記錯的：${m.item}`, in: m.out, out: 0, move: 'seller' });
     }
     dropDocs(s, (d) => d.onId === c.id && d.name.endsWith('押金退還證明'));
-    Object.assign(c, { closedOn: null, endedBy: null, owed: undefined, owedWhy: undefined });
+    for (const x of all.filter((o) => o !== c)) {
+      Object.assign(x, { closedOn: null, endedBy: null, movedOut: null });
+      log(s, x, '更正：取消結清');
+    }
+    Object.assign(c, { closedOn: null, endedBy: null, owedWhy: undefined, settledWith: undefined });
+    renewals(s);
     log(s, c, '更正：取消結清，押金回到你手上');
   },
 
@@ -801,6 +853,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     s.atSale = null;
     dropDocs(s, (d) => d.name === '過戶後的權狀');
     agentRents(s, s.today);
+    renewals(s);
     log(s, saleOf(s)!, '更正：取消過戶紀錄');
   },
   unBuyer(s, a) {
@@ -885,8 +938,10 @@ function agentRents(s: State, day: string) {
     }
   }
 }
-const dueAll = (s: State, c: Case) => periodsOf(s, c).filter((p) => p.left > 0 && p.due <= s.today);
-export const owedAtEnd = (s: State, c: Case) => dueAll(s, c).reduce((t, p) => t + p.left, 0);
+/** 還沒收齊的租金合計，連同還沒結束的上一份。 */
+export const owedAtEnd = (s: State, c: Case) => bundleOf(s, c).flatMap((x) => dueAll(s, x)).reduce((t, p) => t + p.left, 0);
+/** 租金這一筆現在能不能改。過戶之後、結清之後才補記的，記錯了仍能改；之前記的不行。 */
+export const canFix = (s: State, e: Entry): boolean => (s.transfer ? e.late === 'sold' : !(e.period && caseOf(s, e.caseId)?.closedOn) || !!e.late);
 export const termLines = (c: Case) => [`房客：${c.who}`, `租期：${c.from} 到 ${c.to}`, `每月租金：${R.money(c.rent)} 元`, `押金：${c.deposit ? `${R.money(c.deposit)} 元` : '不收'}`];
 
 function checkRenewal(s: State, c: Case, old: Case, from: string, to: string) {
@@ -897,12 +952,18 @@ function checkRenewal(s: State, c: Case, old: Case, from: string, to: string) {
   const hit = s.cases.find((o: Case) => o !== c && o !== old && o.type === 'lease' && o.stage === 'signed' && !o.closedOn && share(o.units, c.units) && from <= o.to && o.from <= to);
   if (hit) stop(`和${hit.who}的租約重疊。`);
 }
-/** 新約起租那天，上一份自動結束、押金轉過去。上一份還有租金沒收時不結束（#1553）。 */
+/** 新約起租那天，房客就照新約住。上一份還有租金沒收時先不結束，押金也留在上一份；收齊了才結束、押金轉過去（#1557、#1558）。 */
 function renewals(s: State) {
   if (s.transfer) return;
-  for (const c of s.cases.filter((x: Case) => x.renewOf && x.stage === 'signed' && !x.movedIn && x.from <= s.today && !x.rescind)) {
+  // 一份接一份續約時，先處理最早的那一份（案件依建立的先後排）
+  for (const c of s.cases.filter((x: Case) => x.renewOf && x.stage === 'signed' && x.from <= s.today && !x.rescind && !x.rescindedOn && !x.closedOn && !oldOf(s, x)!.closedOn)) {
     const old = oldOf(s, c)!;
-    if (dueOf(s, old).length) continue;
+    if (!c.movedIn) {
+      c.movedIn = c.from;
+      log(s, c, '續約開始');
+      if (dueOf(s, old).length) log(s, old, '續約開始了。這一份還有租金沒收，先不結束，押金也留在這裡');
+    }
+    if (bundleOf(s, old).some((x) => dueOf(s, x).length)) continue;
     const deps = depositsOf(s, old).filter((d) => d.held);
     let want = c.deposit;
     for (const d of deps) {
@@ -910,12 +971,11 @@ function renewals(s: State) {
       s.entries.push({ ...base, id: nid(s, 'e'), item: cj(`${label(s, c.units)}押金轉到續約`), in: 0, out: d.amount, amount: d.amount, caseId: old.id, dep: d.id, move: 'renewal' });
       const keep = Math.min(want, d.amount);
       want -= keep;
-      for (const [amount, excess] of [[keep, false], [d.amount - keep, true]] as const) if (amount) s.entries.push({ ...base, id: nid(s, 'e'), item: cj(`${label(s, c.units)}押金，從上一份轉來${excess ? '，要退的差額' : ''}`), in: amount, out: 0, caseId: c.id, dep: nid(s, 'p'), holder: d.at, excess });
+      for (const [amount, excess] of [[keep, false], [d.amount - keep, true]] as const) if (amount) s.entries.push({ ...base, id: nid(s, 'e'), item: cj(`${label(s, c.units)}押金，從上一份轉來${excess ? '，要退的差額' : ''}`), in: amount, out: 0, caseId: c.id, dep: nid(s, 'p'), holder: d.at, heldBy: keeperOf(s, d)?.id, excess });
     }
     Object.assign(old, { closedOn: c.from, movedOut: addDays(c.from, -1), endedBy: '續約' });
-    c.movedIn = c.from;
-    log(s, old, '續約開始，這一份結束');
-    log(s, c, deps.length ? `續約開始，押金 ${R.money(sum(deps))} 元轉過來` : '續約開始');
+    log(s, old, '租金收齊，續約也開始了，這一份結束');
+    if (deps.length) log(s, c, `押金 ${R.money(sum(deps))} 元從上一份轉過來`);
   }
 }
 

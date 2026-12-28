@@ -4,8 +4,8 @@ import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon } from 'lucide-react';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/reui/official/ui/item';
 import { DocRows, Grid, None, Part, Tag, entryActs, putDoc } from './content';
 import { FormBody } from './form';
-import { leaseNow, leaseStatus } from './lease-acts';
-import { NO_END, R, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositResult, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
+import { leaseActs, leaseNow, leaseStatus } from './lease-acts';
+import { NO_END, R, dueAll, lastDue, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositResult, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
 import { ActButton, FormPage, Leave, More, PATH, Page, existingPath, houseOf, rentPath, useUi, yuan, type Status } from './ui';
 import { toDate } from '../../asset-screens/原始碼/fields';
 
@@ -36,7 +36,7 @@ export const Steps = ({ items }: { items: readonly DetailItem[] }) => (
 );
 export const stepItem = (at: number, i: number, title: string, note: string): DetailItem => ({ id: title, title, note: at > i ? note : null, meta: at > i ? '完成' : at === i ? '現在' : '還沒', tone: at > i ? 'done' : at === i ? 'current' : 'todo' });
 
-const ORDER: Record<Step, number> = { finding: 0, draft: 1, signing: 1, deposit: 2, waiting: 3, blocked: 3, handover: 3, stuck: 3, rescinding: 3, refund: 3, living: 4, settle: 5, closed: 6 };
+const ORDER: Record<Step, number> = { finding: 0, draft: 1, signing: 1, deposit: 2, waiting: 3, blocked: 3, handover: 3, rescinding: 3, refund: 3, living: 4, owing: 4, settle: 5, closed: 6 };
 function progress(s: State, c: Case): DetailItem[] {
   const at = ORDER[stepOf(s, c)];
   const dep = depositState(s, c);
@@ -49,7 +49,7 @@ function Rents({ c }: { c: Case }) {
   const ui = useUi();
   const { s } = ui;
   const agent = agentOf(s, c);
-  const list = periodsOf(s, c);
+  const list = periodsOf(s, c).filter((p) => !s.transfer || p.due <= lastDue(s) || p.paid);
   const next = c.closedOn || c.movedOut ? undefined : list.find((p) => p.due > s.today);
   const rows = [...list.filter((p) => p.due <= s.today || p.paid), ...(next && !next.paid ? [next] : [])].reverse();
   if (!rows.length) return <None>還沒有要收的租金。</None>;
@@ -62,10 +62,10 @@ function Rents({ c }: { c: Case }) {
         unit="期"
         rows={rows.map((p) => {
           const got: Entry[] = s.entries.filter((e: Entry) => e.caseId === c.id && e.period === p.key && !R.voided(s, e));
-          return { id: p.key, keep: !c.closedOn && p.due <= s.today && p.left > 0, cells: [`${p.from} 到 ${p.to}`, p.due, <Tag key="t" status={tag(p)} />, yuan(p.amount), p.paid ? yuan(p.paid) : '', got.length === 1 ? <More key="a" acts={entryActs(ui, got[0])} name={`${p.from.slice(0, 7)} 租金`} /> : null] };
+          return { id: p.key, keep: p.due <= s.today && p.left > 0, cells: [`${p.from} 到 ${p.to}`, p.due, <Tag key="t" status={tag(p)} />, yuan(p.amount), p.paid ? yuan(p.paid) : '', got.length === 1 ? <More key="a" acts={entryActs(ui, got[0])} name={`${p.from.slice(0, 7)} 租金`} /> : null] };
         })}
       />
-      {agent && <p className="text-muted-foreground">{agent.who}代收的，由業者記，每月扣掉代管費後交給你。</p>}
+      {agent && <p className="text-muted-foreground">{cj(`${agent.from} 委託開始後到期的租金，由${agent.who}代收、代記，每月扣掉代管費後交給你。`)}{dueAll(s, c).some((p) => p.due < agent.from) && '更早欠的由你自己收、自己記。'}</p>}
     </>
   );
 }
@@ -113,20 +113,23 @@ export function RentPage({ id }: { id: string }) {
   const step = stepOf(s, c);
   const now = leaseNow(ui, c);
   const dep = depositState(s, c);
-  const lived = ['living', 'settle', 'closed'].includes(step);
+  const lived = ['living', 'owing', 'settle', 'closed'].includes(step);
   const sold = !!s.transfer;
   const old = oldOf(s, c);
   const next = renewalOf(s, c);
   const pair = old ? { label: '看上一份租約', href: rentPath(old.id) } : null;
   // 賣掉之後只能看；已經搬走、錢還沒退的，仍由你結清
   const open = !sold || ['settle', 'refund'].includes(step);
+  // 過戶以前欠的租金仍是你的，賣掉之後也能記收到
+  const owed = sold && !open ? dueAll(s, c).reduce((t, p) => t + p.left, 0) : 0;
+  const beforeSum = dep.before.reduce((t, d) => t + d.amount, 0);
   return (
     <Page
       title={caseName(s, c)}
       status={leaseStatus(s, c)}
       parent={houseOf(s)}
-      lead={sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: '租約後來怎樣，在賣房那一頁看。' } : { headline: now.headline, detail: now.detail }}
-      main={open ? now.main : null}
+      lead={owed ? { headline: `過戶以前的租金還有 ${yuan(owed)}沒收`, detail: `房子賣掉了，這筆仍是你的。收到之後在這裡記。${c.owedWhy ? `結清時寫的原因：${c.owedWhy}` : ''}` } : sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: '租約後來怎樣，在賣房那一頁看。' } : { headline: now.headline, detail: now.detail }}
+      main={open ? now.main : owed ? leaseActs(ui, c).rent : null}
       second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : [{ label: '看賣掉的經過', href: PATH.sale }]}
       more={sold ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])].filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i)}
       skip={sold ? null : now.skip}
@@ -135,8 +138,9 @@ export function RentPage({ id }: { id: string }) {
           ? [
               { label: '房客', value: c.who },
               { label: '租期', value: `${c.from} 到 ${c.to}` },
+              ...(c.movedOut && c.endedBy !== '續約' ? [{ label: '搬走', value: c.movedOut }] : []),
               { label: '每月租金', value: yuan(c.rent) },
-              { label: '押金', value: !c.deposit ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : (lived || c.rescindedOn) && dep.list.length ? depositText(s, c) : `${yuan(c.deposit)}，${old && !lived ? '開始時從上一份轉來' : '還沒收'}` },
+              { label: '押金', value: beforeSum ? `${yuan(beforeSum)}，${holderName(s, dep.before[0])}保管，還記在上一份租約` : !c.deposit && !depositResult(s, c) ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : (lived || c.rescindedOn) && (dep.list.length || depositResult(s, c)) ? depositText(s, c) : `${yuan(c.deposit)}，${old && !lived ? '開始時從上一份轉來' : '還沒收'}` },
             ]
           : []
       }

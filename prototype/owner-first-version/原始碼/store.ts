@@ -83,7 +83,6 @@ export function mandateSkip(s: State, m: Case): Skip | null {
   return null;
 }
 export const noticeSkip = (m: Case): Skip => jump(`快轉到${m.who}通知好了`, [{ type: 'back', id: m.id, key: 'notice', by: m.who }]);
-export const buyerSkip = (s: State, c: Case): Skip => jump(`快轉到買方同意接手${label(s, c.units)}`, [{ type: 'accept', id: c.id }]);
 
 /** 最下面橫條的快轉清單：接下來會發生事情的日子。 */
 export function dateSkips(s: State): Skip[] {
