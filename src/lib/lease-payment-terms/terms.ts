@@ -196,7 +196,8 @@ export function normalizeAccountNumber(value: string): string | null {
 
 /**
  * 遮罩：數字 8 碼以上只留末四個數字，其他數字換成「*」；少於 8 碼時全部換成「*」（4 碼的帳號留末四碼等於明文）。
- * 「-」與長度不變（PDF 的換行和完整帳號相同）。
+ * 「-」與字數不變，但字寬不同，PDF 的換行與頁碼可能和完整帳號不同：
+ * 要算頁碼時用完整帳號（withPayeeAccount）。頁碼不同的實例在 contracts.assignment-pages.route.test.ts（#1567）。
  */
 export function maskAccountNumber(account: string): string {
   let keep = account.replace(/\D/g, '').length >= 8 ? 4 : 0;
