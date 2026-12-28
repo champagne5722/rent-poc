@@ -67,8 +67,15 @@ export interface RawReceipt {
   purpose?: 'security_deposit' | 'rent';
   /** 分錄的銀行日。不傳時和入帳日相同。 */
   journalDate?: string;
-  /** 分錄把錢記進哪裡。不傳時照用途。 */
-  creditTo?: 'security_deposit' | 'rent';
+  /** 分錄的貸方科目。不傳時照用途。 */
+  credit?: string;
+  /** 分錄的金額與收款帳戶。不傳時和入帳確認相同。 */
+  journalAmount?: number;
+  journalAccountId?: string;
+  /** 分錄的事件類型。不傳時是 receipt_confirmed。 */
+  eventType?: string;
+  /** 只寫分錄，漏了入帳確認。 */
+  journalOnly?: boolean;
   /** 先寫入帳確認，再補分錄的明細。正式流程是明細先寫。 */
   confirmationFirst?: boolean;
 }
@@ -76,35 +83,34 @@ export interface RawReceipt {
 /** 只需要能執行 SQL：withTx 的交易，或自己開的交易（要指定隔離等級時）。 */
 type SqlRunner = Pick<OrgTx, 'query'>;
 
-/** 用原始 SQL 寫一筆入帳（分錄加入帳確認），不經 confirmReceipt 的檢查。測資料庫自己的防線與既有的不符資料用。回傳分錄編號。 */
-export async function insertRawReceipt(tx: SqlRunner, receipt: RawReceipt): Promise<string> {
+/** 用原始 SQL 寫一筆入帳（分錄加入帳確認），不經 confirmReceipt 的檢查。測資料庫自己的防線與既有的不符資料用。 */
+export async function insertRawReceipt(tx: SqlRunner, receipt: RawReceipt): Promise<void> {
   const { caseId, accountId, valueDate, amount = 100, purpose = 'security_deposit' } = receipt;
   const [id, journalId] = [newUlid(), newUlid()];
   await tx.query(
     `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-     VALUES ($1, current_setting('app.org_id', true), $2, 'receipt_confirmed', $3, $4)`,
-    [journalId, caseId, id, receipt.journalDate ?? valueDate],
+     VALUES ($1, current_setting('app.org_id', true), $2, $5, $3, $4)`,
+    [journalId, caseId, id, receipt.journalDate ?? valueDate, receipt.eventType ?? 'receipt_confirmed'],
   );
-  const credit = (receipt.creditTo ?? purpose) === 'rent' ? `income.rent.${caseId}` : `liability.deposit.${caseId}`;
-  const writeEntries = () => insertRawEntries(tx, { caseId, accountId, journalId, amount, credit });
+  const credit = receipt.credit ?? (purpose === 'rent' ? `income.rent.${caseId}` : `liability.deposit.${caseId}`);
+  const writeEntries = () => insertRawEntries(tx, { caseId, accountId: receipt.journalAccountId ?? accountId, journalId, amount: receipt.journalAmount ?? amount, credit });
   if (!receipt.confirmationFirst) await writeEntries();
+  if (receipt.journalOnly) return;
   await tx.query(
     `INSERT INTO org.receipt_confirmations (id, org_id, case_id, purpose, amount, value_date, payment_account_id, source, external_id, journal_id)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, 'manual', $1, $7)`,
     [id, caseId, purpose, amount, valueDate, accountId, journalId],
   );
   if (receipt.confirmationFirst) await writeEntries();
-  return journalId;
 }
 
-/** 替一筆分錄寫兩列借貸相等的明細：借收款帳戶，貸 credit。firstLine 是第一列的列號，補寫時從 3 開始。 */
-export async function insertRawEntries(tx: SqlRunner, e: { caseId: string; accountId: string; journalId: string; amount: number; credit: string; firstLine?: number }): Promise<void> {
-  const line = e.firstLine ?? 1;
+/** 替一筆分錄寫兩列借貸相等的明細：借收款帳戶，貸 credit。 */
+async function insertRawEntries(tx: SqlRunner, e: { caseId: string; accountId: string; journalId: string; amount: number; credit: string }): Promise<void> {
   await tx.query(
     `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
-       ($1, current_setting('app.org_id', true), $2, $3, $8, $4, $5, 0),
-       ($6, current_setting('app.org_id', true), $2, $3, $9, $7, 0, $5)`,
-    [newUlid(), e.caseId, e.journalId, `asset.bank.${e.accountId}`, e.amount, newUlid(), e.credit, line, line + 1],
+       ($1, current_setting('app.org_id', true), $2, $3, 1, $4, $5, 0),
+       ($6, current_setting('app.org_id', true), $2, $3, 2, $7, 0, $5)`,
+    [newUlid(), e.caseId, e.journalId, `asset.bank.${e.accountId}`, e.amount, newUlid(), e.credit],
   );
 }
 

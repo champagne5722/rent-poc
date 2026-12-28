@@ -4,9 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DATA_DIR } from '@/lib/db';
 import { verifyProperty } from '@/lib/ownership/test-kit';
 import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
+import { withTx } from '@/lib/pg/database';
 import { actAs, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { taipeiDateOf } from '@/lib/review-period';
+import { contractSubject, signing } from '@/lib/signing-module';
 import { GET as getLedger } from '../cases/[id]/ledger/route';
 import { POST as postReceipt } from '../cases/[id]/receipts/route';
 import { POST as advanceContract } from '../mock/advance/route';
@@ -88,11 +90,11 @@ async function leaseOf({ id, caseId }: { id: string; caseId: string }): Promise<
   return { caseId, accountId: await newAccount() };
 }
 
-/** 電子簽署：線上送簽，雙方現在簽完。 */
+/** 電子簽署：線上送簽，雙方現在依序簽完。 */
 async function signedOnline(startDate: string, endDate: string): Promise<Lease> {
   const contract = await draft(startDate, endDate);
   await ok(await send(req('POST', { method: 'online' }), ctx(contract.id)));
-  await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'completed' })));
+  for (const event of ['signed', 'signed', 'completed']) await ok(await advanceContract(req('POST', { contract_id: contract.id, event })));
   return leaseOf(contract);
 }
 
@@ -139,6 +141,22 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       expect(await receiptsOf(lease)).toEqual([]);
       await ok(await receive(lease, day(), { amount: 40000 }), 201);
       expect(await receiptsOf(lease)).toHaveLength(1);
+    });
+
+    it('電子簽署：全部完成的事件先到，先擋下請人補簽約日；當事人自己的簽署事件晚到後，同一天的押金可記（#1793）', async () => {
+      const contract = await draft(day(10), day(374));
+      await ok(await send(req('POST', { method: 'online' }), ctx(contract.id)));
+      await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'signed' })));
+      await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'completed' })));
+      const lease = await leaseOf(contract);
+      const early = await receive(lease, day());
+      expect([early.status, (await json(early)).code]).toEqual([409, 'signing_date_missing']);
+
+      const pending = (await signing.getProgress(contractSubject(contract.id)))!.signers.find((s) => s.signedAt === null)!;
+      const taskRef = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ ref: string }>('SELECT provider_task_ref AS ref FROM org.sign_tasks WHERE subject_id = $1', [contract.id])).rows[0].ref);
+      const event = { resource_id: taskRef, resource_type: 'task', action_name: 'signed', event_email: pending.email, event_datetime: Math.ceil(Date.now() / 1000) };
+      expect((await signing.ingestWebhook(JSON.stringify(event), new Headers())).status).toBe(200);
+      await ok(await receive(lease, day(), { amount: 40000 }), 201);
     });
 
     it('紙本簽署：簽約日是登記的簽署日。當天、簽約到起租之間的押金可記，早一天擋下', async () => {

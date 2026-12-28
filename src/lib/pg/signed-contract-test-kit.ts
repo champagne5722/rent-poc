@@ -12,12 +12,14 @@ export interface SignedSeat {
   role: 'party_a' | 'party_b' | 'practitioner';
   /** 簽完的時間。沒有給時是現在；網站的身分只能寫簽署任務建立之後的時間，過去的時間要用種子的身分。null 是還沒簽。 */
   signedAt?: Date | null;
+  /** 點點簽才有：這位簽署人自己的「已簽」事件時間，寫進簽署事件的紀錄。不給就是沒收到這個事件。 */
+  ownEventAt?: Date;
   concurrentRoles?: string[];
 }
 
 export type SignCaseOptions =
   /** 線上簽署。沒有給席位時是出租人與承租人各一位，現在簽完。 */
-  | { method?: 'online'; seats?: SignedSeat[]; createdAt?: Date; kind?: 'lease' | 'master_lease' | 'sublease' }
+  | { method?: 'online'; provider?: 'mock' | 'dottedsign'; seats?: SignedSeat[]; createdAt?: Date; kind?: 'lease' | 'master_lease' | 'sublease' }
   /** 紙本簽署。signedOn 是業者登記的簽署日，partyId 是上傳的人。 */
   | { method: 'paper'; signedOn: string; partyId: string; kind?: 'lease' | 'master_lease' | 'sublease' };
 
@@ -35,6 +37,7 @@ export async function signCaseContract(tx: OrgTx, caseId: string, options: SignC
   const contractId = existing ?? newUlid();
   const kind = options.kind ?? 'lease';
   const paper = options.method === 'paper' ? options : null;
+  const provider = options.method === 'paper' ? 'paper' : (options.provider ?? 'mock');
   const at = options.method === 'paper' ? null : (options.createdAt ?? null);
   const seats: SignedSeat[] = options.method === 'paper' ? [{ role: 'party_a' }, { role: 'party_b' }] : (options.seats ?? [{ role: 'party_a' }, { role: 'party_b' }]);
 
@@ -53,9 +56,12 @@ export async function signCaseContract(tx: OrgTx, caseId: string, options: SignC
   await tx.query(
     `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, status, created_at)
      VALUES ($1, current_setting('app.org_id', true), $2, $1, 'contract', $3, 'in_progress', coalesce($4::timestamptz, now()))`,
-    [taskId, paper ? 'paper' : 'mock', contractId, at],
+    [taskId, provider, contractId, at],
   );
   for (const [position, seat] of seats.entries()) {
+    if (seat.ownEventAt) {
+      await tx.query(`SELECT control.inbox_insert($1, $2, encode(sha256(convert_to($1, 'UTF8')), 'hex'), $3, 'signed', $4, NULL, $5)`, [newUlid(), provider, taskId, `Signer${position}@example.com`, seat.ownEventAt]);
+    }
     await tx.query(
       `INSERT INTO org.signers (id, org_id, sign_task_id, position, role, name, email, status, signed_at, concurrent_roles)
        VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, '簽署人', $5, $6, CASE WHEN $6 = 'signed' THEN coalesce($7::timestamptz, now()) END, $8::jsonb)`,

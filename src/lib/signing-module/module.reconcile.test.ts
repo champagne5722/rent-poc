@@ -115,6 +115,15 @@ describe('reconcileStalled', () => {
     expect(await inboxCount()).toBe(before + 1);
   });
 
+  it('已簽的事件沒有帶時間：沒有簽署時間，仍然會去查服務商（#1793）', async () => {
+    const subject = await sentTask('t-no-time', 0, 30);
+    for (const s of signers) await signing.ingestWebhook(JSON.stringify({ taskRef: 't-no-time', type: 'signed', email: s.email }), new Headers());
+    expect((await signing.getProgress(subject))!.signers.map((s) => [s.status, s.signedAt])).toEqual([['signed', null], ['signed', null]]);
+    remote.set('t-no-time', { type: 'completed', occurredAt: minutesAgo(25) });
+    expect(await signing.reconcileStalled(kit.orgA, 20)).toHaveLength(1);
+    expect(await statusOf(subject.id)).toBe('completed');
+  });
+
   it('webhook 後到：任務已完成，不重複套用，也不再查服務商', async () => {
     const subject = await sentTask('t-late', 2, 30);
     remote.set('t-late', { type: 'completed' });

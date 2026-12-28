@@ -5,7 +5,7 @@ import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
 import type { SqlExecutor } from './executor';
-import { databaseDay, insertDepositTransferIn, insertRawEntries, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg, type RawReceipt } from './receipt-limits-test-kit';
+import { databaseDay, insertDepositTransferIn, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg, type RawReceipt } from './receipt-limits-test-kit';
 import { migrate } from './migrate';
 import { createTestDb, MIGRATIONS_DIR, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
@@ -37,7 +37,7 @@ const counts = (n: { future?: number; early?: number; over?: number; journal?: n
   value_date_after_recorded_day: ['mismatch', n.future ?? 0],
   value_date_before_lease: ['mismatch', n.early ?? 0],
   deposit_over_expected: ['mismatch', n.over ?? 0],
-  journal_date_differs: ['mismatch', n.journal ?? 0],
+  journal_mismatch: ['mismatch', n.journal ?? 0],
   signing_date_missing: ['unknown', n.noSigning ?? 0],
   term_start_missing: ['unknown', n.noTermStart ?? 0],
 });
@@ -86,6 +86,7 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
 
   describe('提交時驗整筆，不看寫入順序（#1793 盲審必改 1）', () => {
     const DEPOSIT = refusedBy('receipt_confirmations_deposit_within_expected');
+    const MISMATCH = refusedBy('receipt_confirmations_journal_matches');
 
     it('先寫入帳確認、再補押金明細：多 1 元擋下，剛好可以', async () => {
       const caseId = await a.newCase();
@@ -94,28 +95,37 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
       expect(await a.violations()).toEqual(counts());
     });
 
-    it('檢查過一次之後，同一個交易再補押金明細：擋下', async () => {
-      const caseId = await a.newCase();
-      await expect(
-        a.inOrg(async (tx) => {
-          const journalId = await insertRawReceipt(tx, { caseId, accountId: org.accountId, valueDate: '2026-11-08', amount: 100 });
-          await tx.query('SET CONSTRAINTS ALL IMMEDIATE');
-          await tx.query('SET CONSTRAINTS ALL DEFERRED');
-          await insertRawEntries(tx, { caseId, accountId: org.accountId, journalId, amount: 60000, credit: `liability.deposit.${caseId}`, firstLine: 3 });
-        }),
-      ).rejects.toMatchObject(DEPOSIT);
-    });
-
-    it('用途寫租金，分錄卻記進押金：一樣看押金餘額', async () => {
-      const caseId = await a.newCase();
-      await expect(a.raw(caseId, '2026-11-08', { amount: 60001, purpose: 'rent', creditTo: 'security_deposit' })).rejects.toMatchObject(DEPOSIT);
-    });
-
-    it('分錄的銀行日和入帳日不同：擋下，不論分錄填明天、租約之前，或界線內的另一天', async () => {
+    it('入帳確認和分錄對不起來：擋下，不論差在用途、金額、收款帳戶、科目或日期，也不看寫入順序（#1793 第二次盲審必改 1）', async () => {
       const caseId = await a.newCase(OLD_LEASE);
-      for (const journalDate of [await a.day(1), '1900-01-01', '2023-03-02'])
+      const deposit = `liability.deposit.${caseId}`;
+      const cases: Record<string, Partial<RawReceipt>> = {
+        '用途押金，分錄記租金': { amount: 60001, credit: `income.rent.${caseId}` },
+        '用途租金，分錄記押金': { amount: 100, purpose: 'rent', credit: deposit },
+        '分錄多 1 元': { amount: 100, journalAmount: 101 },
+        '分錄少 1 元': { amount: 100, journalAmount: 99 },
+        '分錄進了別的收款帳戶': { journalAccountId: newUlid() },
+        '分錄貸記扣抵收入': { purpose: 'rent', credit: `income.deduction.${caseId}` },
+        '分錄貸記別件案件的租金': { purpose: 'rent', credit: `income.rent.${newUlid()}` },
+        '分錄不是入帳': { eventType: 'deposit_transferred_in' },
+        '分錄的銀行日是明天': { journalDate: await a.day(1) },
+        '分錄的銀行日在租約之前': { journalDate: '1900-01-01' },
+        '分錄的銀行日是界線內的另一天': { journalDate: '2023-03-02' },
+      };
+      for (const [label, over] of Object.entries(cases))
         for (const confirmationFirst of [false, true])
-          await expect(a.raw(caseId, '2023-03-01', { journalDate, confirmationFirst, purpose: 'rent' }), journalDate).rejects.toMatchObject(refusedBy('receipt_confirmations_journal_same_date'));
+          await expect(a.raw(caseId, '2023-03-01', { ...over, confirmationFirst }), label).rejects.toMatchObject(MISMATCH);
+      expect(await a.violations()).toEqual(counts());
+    });
+
+    it('只有入帳的分錄、沒有入帳確認：擋下，押金與租金都一樣', async () => {
+      const caseId = await a.newCase();
+      await expect(a.raw(caseId, await a.day(1), { amount: 60001, journalOnly: true })).rejects.toMatchObject(MISMATCH);
+      await expect(a.raw(caseId, '2026-11-08', { purpose: 'rent', journalOnly: true })).rejects.toMatchObject(MISMATCH);
+    });
+
+    it('租金的一部分記預收：一樣算對得起來', async () => {
+      const caseId = await a.newCase();
+      await a.raw(caseId, '2026-11-08', { purpose: 'rent', credit: `liability.prepaid_rent.${caseId}` });
       expect(await a.violations()).toEqual(counts());
     });
 
@@ -203,8 +213,8 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     );
   const installed = () =>
     asPostgres(async () => ({
-      trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('receipt_confirmations_limits', 'ledger_entries_receipt_limits')`)).rows.length,
-      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations')`)).rows.length,
+      trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('receipt_confirmations_limits', 'ledger_journals_receipt_matches')`)).rows.length,
+      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations', 'receipt_journal_matches')`)).rows.length,
       policy: (await db.query(`SELECT 1 FROM pg_policies WHERE policyname = 'inventory_read'`)).rows.length,
     }));
 
@@ -220,7 +230,7 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     a = actions(withTx, org);
     const other = actions(withTx, await seedLedgerOrg(db, withTx));
 
-    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 3 筆、超收 2 件、分錄日期不同 1 筆、缺簽約日 2 筆、缺租約開始日 1 筆，其餘正常
+    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 3 筆、超收 2 件、分錄對不起來 3 筆、缺簽約日 3 筆、缺租約開始日 1 筆，其餘正常
     const normal = await a.newCase(OLD_LEASE);
     await a.raw(normal, '2023-03-01');
     await a.raw(normal, '2099-01-01', { purpose: 'rent' });
@@ -240,6 +250,12 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     await a.raw(unknownStart, '2026-11-05', { purpose: 'rent' });
     await a.raw(unknownStart, '2026-11-10', { purpose: 'rent' });
     await a.raw(normal, '2023-03-05', { purpose: 'rent', journalDate: '2023-03-06' });
+    // 金額不同，以及只有分錄、沒有入帳確認
+    await a.raw(normal, '2023-03-05', { purpose: 'rent', journalAmount: 101 });
+    await a.raw(normal, '2023-03-05', { purpose: 'rent', journalOnly: true });
+    // 修正前的線上簽署：全部完成的事件先到，簽署時間填的是完成時間，沒有當事人自己的事件。不算簽約日
+    const completedFirst = await a.newCase({ signing: { provider: 'dottedsign', seats: [{ role: 'party_a', ownEventAt: new Date() }, { role: 'party_b' }] } });
+    await a.raw(completedFirst, '2026-11-08');
     // 1,025 列各 2^53 - 1 元：每一列都在欄位上限內，合計超過 bigint
     huge = await a.newCase();
     await a.inOrg((tx) => insertHugeDeposit(tx, huge, org.accountId));
@@ -264,16 +280,16 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
       '入帳既有資料盤點（不符）：入帳日晚於登錄當天的入帳 1 筆（只列出，不改寫）',
       '入帳既有資料盤點（不符）：入帳日早於簽約日與租約開始日的入帳 3 筆（只列出，不改寫）',
       '入帳既有資料盤點（不符）：押金餘額超過約定金額的案件 2 筆（只列出，不改寫）',
-      '入帳既有資料盤點（不符）：分錄的銀行日和入帳日不同的入帳 1 筆（只列出，不改寫）',
-      '入帳既有資料盤點（分不清）：案件沒有簽約日的紀錄，無法判斷入帳日的入帳 2 筆（只列出，不改寫）',
+      '入帳既有資料盤點（不符）：入帳確認和分錄對不起來的入帳 3 筆（只列出，不改寫）',
+      '入帳既有資料盤點（分不清）：案件沒有簽約日的紀錄，無法判斷入帳日的入帳 3 筆（只列出，不改寫）',
       '入帳既有資料盤點（分不清）：入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳 1 筆（只列出，不改寫）',
     ]);
-    expect(await installed()).toEqual({ trigger: 2, function: 2, policy: 0 });
+    expect(await installed()).toEqual({ trigger: 2, function: 3, policy: 0 });
   });
 
   it('既有的帳一筆都沒有改寫；同一個算法隨時能再數一次，只數自己組織的', async () => {
     expect(await snapshot()).toBe(before);
-    expect(await a.violations()).toEqual(counts({ future: 1, early: 2, over: 2, journal: 1, noSigning: 2, noTermStart: 1 }));
+    expect(await a.violations()).toEqual(counts({ future: 1, early: 2, over: 2, journal: 3, noSigning: 3, noTermStart: 1 }));
   });
 
   it('既有的超收案件：不得再登錄押金，租金照常能登錄', async () => {

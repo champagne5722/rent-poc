@@ -106,15 +106,12 @@ describe('advanceProgress：全員完成', () => {
     expect(result).toMatchObject({ accepted: true, status: 'completed', outcome: { type: 'completed' } });
   });
 
-  it('已簽者的簽署時間不變', () => {
+  it('已簽者的簽署時間不變；未簽者標為已簽但沒有簽署時間，不拿完成時間頂替（#1793）', () => {
     const result = advanceProgress(snapshot(['signed', 'pending']), {
       type: 'completed',
       occurredAt: '2026-11-08T02:00:00.000Z',
     });
-    expect(result.accepted && result.signers.map((s) => s.signedAt)).toEqual([
-      '2026-11-08 10:00:00',
-      '2026-11-08T02:00:00.000Z',
-    ]);
+    expect(result.accepted && result.signers.map((s) => s.signedAt)).toEqual(['2026-11-08 10:00:00', null]);
   });
 });
 

@@ -131,6 +131,24 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
       expect((await on(concurrent, '2026-10-28')).ok).toBe(true);
     });
 
+    it('點點簽：看當事人自己的簽署事件，不看完成事件頂替的時間；換日看台北時間（#1793 第二次盲審必改 3）', async () => {
+      // 雙方在台北 2026-10-20 簽完。第二方的事件晚到，修正前的程式在 10-21 收到全部完成時，把完成時間填成他的簽署時間
+      const signing = (second: { ownEventAt?: Date }) => ({
+        provider: 'dottedsign' as const,
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+        seats: [
+          { role: 'party_a' as const, signedAt: new Date('2026-10-20T02:00:00Z'), ownEventAt: new Date('2026-10-20T02:00:00Z') },
+          { role: 'party_b' as const, signedAt: new Date('2026-10-21T02:00:00Z'), ...second },
+        ],
+      });
+      const late = await pastCase({ signing: signing({ ownEventAt: new Date('2026-10-20T15:59:00Z') }) });
+      expect(await on(late, '2026-10-19')).toEqual(beforeLease('2026-10-20', 'signed_on'));
+      expect((await on(late, '2026-10-20')).ok).toBe(true);
+      // 一直沒收到他自己的事件：不拿完成時間當簽約日，請人補
+      const never = await pastCase({ signing: signing({}) });
+      expect(await on(never, '2026-11-08')).toEqual({ ok: false, failure: { code: 'signing_date_missing' } });
+    });
+
     it('紙本簽：以登記的簽署日為準，不是上傳或對方確認的那一天', async () => {
       const caseId = await newCase({ signing: { method: 'paper', signedOn: '2026-10-20', partyId: org.partyId } });
       expect(await on(caseId, '2026-10-19')).toEqual(beforeLease('2026-10-20', 'signed_on'));
