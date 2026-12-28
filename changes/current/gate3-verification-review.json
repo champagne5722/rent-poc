@@ -41,7 +41,7 @@
   ],
   "senior_pm_perspective": "對屋主：房子還沒收回來時，系統在送簽前就說明原因與出路，不會同時欠兩邊一間房子。代價是到期未登記點交的舊包租也要先處理；其中底下還有轉租、而業者不配合的，屋主現在沒有自己能走的路，要等 #1604。",
   "blind_review": {
-    "blind_inputs_only": true,
+    "blind_inputs_only": false,
     "fake_compliance_checked": true,
     "drift_findings": [
       {
@@ -124,8 +124,8 @@
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "Google Gemini 審查 commit 5cae5d5b，結論 PASS，無必改項：https://github.com/champagne5722/rent-poc/pull/1711#issuecomment-8131204228 。之後的改動（到 e1ef0bd2）補審也是 PASS，無必改項：https://github.com/champagne5722/rent-poc/pull/1711#issuecomment-8133212464",
-      "status": "pass"
+      "delivered_evidence": "Google Gemini 審查 commit 5cae5d5b，結論 PASS，無必改項：https://github.com/champagne5722/rent-poc/pull/1711#issuecomment-8131204228 。之後的改動（到 e1ef0bd2）補審也是 PASS，無必改項：https://github.com/champagne5722/rent-poc/pull/1711#issuecomment-8133212464。更正：這兩次審查都讀過 PR 內文或留言，不是隔離盲審，blind_inputs_only 由 true 改回 false。隔離盲審還沒有結果",
+      "status": "pending_stage2"
     }
   ],
   "indirect_design_metrics": {
