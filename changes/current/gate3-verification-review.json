@@ -53,6 +53,6 @@
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }

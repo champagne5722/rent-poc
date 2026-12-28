@@ -2,7 +2,7 @@
   "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
   "business_problem": "排程腳本要排隊時會直接中斷，兩位工人都遇到。原因是訊息裡的變數後面直接接全形標點，bash 把標點的第一個位元組當成變數名的一部分。",
   "p1_success": {
-    "primary_metric": "scripts/ 底下 shell 檔的同類寫法由 54 處變 0 處；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
+    "primary_metric": "scripts/ 底下 shell 檔的同類寫法從 54 處降到 0 處；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
     "counter_metrics": [
       "一般寫法被檢查誤擋 0 次",
       "排程的成本、排隊與收掉邏輯改動 0 行"
