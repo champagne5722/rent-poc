@@ -2,6 +2,7 @@ import { Client, type Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getDepositBalance, terminateCasePeriods } from '../case-ledger';
 import { recordSettlement } from '../case-settlement/record';
+import { lockCase } from '../case-store/case-lock';
 import { pgDriver } from '../pg/drivers';
 import { fromPgClient } from '../pg/executor';
 import { ledgerFacts, moveToSettling, seedLedgerCase, seedLedgerMember, setCaseState } from '../pg/ledger-test-kit';
@@ -134,6 +135,25 @@ describe.skipIf(!adminUrl)('入帳與系統外結算同時送出：真實 Postgr
     expect(await settlement).toEqual({ ok: false, failure: { reason: 'unsettled_reason_required' } });
     expect(await stateOf(caseId)).toBe('settling');
     expect(await inOrg((tx) => getDepositBalance(tx, caseId))).toBe(60000);
+  });
+
+  it('上鎖順序：案件被別的交易鎖住時，入帳確認在案件這一關等，還沒有鎖押金台帳', async () => {
+    const caseId = await settlingCase();
+    const caseLocked = gate();
+    const release = gate();
+    const holder = inOrg(async (tx) => {
+      await lockCase(tx, caseId);
+      caseLocked.open();
+      await release.closed;
+    });
+    await caseLocked.closed;
+    const receipt = inOrg((tx) => confirmReceipt(tx, candidate(caseId, { purpose: 'rent', amount: 100 })));
+    expect(await Promise.race([receipt.then(() => 'done'), pause(500)])).toBe('waiting');
+    // 第三個交易鎖得到押金台帳：入帳確認還沒碰它。順序反過來（先鎖押金台帳、再等案件）的話，這裡會拿不到鎖
+    await expect(inOrg((tx) => tx.query(`SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE NOWAIT`, [caseId]))).resolves.toBeTruthy();
+    release.open();
+    await holder;
+    expect((await receipt).ok).toBe(true);
   });
 
   it('預繳後提前終止，取消應收期別與結算同時送出 20 回：取消一定成立，帳都是租金 3 萬、預收 6 萬；結算不是在取消之後成立，就是被擋下', async () => {

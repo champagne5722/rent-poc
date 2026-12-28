@@ -19,6 +19,25 @@
 - 新增事件類型：寫事件定義，用 `extendLedgerRegistry` 擴充登錄表，當 `postJournal` 的第三個參數傳入。不改 `post.ts`，也不改 migration（資料庫的事件類型欄位是開放字串）。
 - 業務函式（`confirmReceipt()` 等）放在本目錄，組好 payload 再呼叫 `postJournal()`。F 線的 `recordHandoverRelease`、`recordHandoverReceipt` 也放這裡（ADR-0024）。
 
+## 鎖的順序（#1721）
+
+寫案件的帳，上鎖順序固定：**經手紀錄（授權時）、合約、案件、押金台帳、收款帳戶、稽核鏈**。前三項是 `lockCase`（`src/lib/case-store/case-lock.ts`）與 `authorize()` 原本的順序，這裡規定押金台帳排在案件之後。
+
+- 會寫分錄，或會改變「這件案件還能不能寫帳」的流程，必須先 `lockCase(tx, caseId)`，再讀案件狀態，再做其他事。現在有：入帳確認、取消應收期別、系統外結算。
+- 要鎖押金台帳列（`SELECT … FROM org.deposit_ledgers … FOR UPDATE`）時，必須已經鎖住案件。
+- 案件狀態必須在鎖住案件之後讀。在鎖之前讀到的狀態（例如 route 的權限檢查）不能拿來決定要不要寫帳。
+- 一個交易鎖兩件案件時（續約結束），順序由那個流程自己固定，並寫在流程的檔頭。
+
+理由：
+
+1. 結案、取消應收期別都先鎖案件列。寫分錄的流程不鎖案件時，案件狀態在鎖外讀，同時送出的結案先成立，款項就寫進已結案的案件。
+2. 第二階段的分錄觸發器會鎖案件列（`db/staged/ledger_guards_phase2.sql`）。先鎖押金台帳、之後才等案件的交易，會和照順序的交易互等，資料庫中止其中一個。
+
+怎麼守：
+
+- `lock-order.guard.test.ts` 掃原始碼。新的寫分錄入口（呼叫 `postJournal`、`reverseJournal` 的檔）與新的押金台帳鎖必須在它的登記表登記「案件由誰鎖」，沒登記就失敗；登記成自己鎖的檔，鎖案件的呼叫必須出現在鎖押金台帳之前。
+- `receipt-settlement-race.pg.test.ts`「上鎖順序：案件被別的交易鎖住時…」在真實 PostgreSQL 驗證入帳確認的執行順序。新的入口照這個寫法加一項。
+
 ## 業務函式：入帳確認（MIL-125）
 
 入口是 `src/lib/ledger/receipts.ts`，不從 `index.ts` 匯出，因為 `index.ts` 只放不碰資料庫的純函式。
@@ -143,7 +162,7 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 - 同一個交易把這些配置標成失效，之後這筆錢和入帳時超額的預收沒有差別，預收租金餘額就是多收的金額。
 - 為什麼需要：入帳時租金配到期別、貸記租金收入；期別後來因提前終止而取消，那筆錢不再是租金。不轉回去，「先入帳再取消」與「先取消再入帳」會得到兩種帳，該退的金額也看不到。`terminate-order.property.test.ts` 用隨機的金額與終止日驗證兩種順序的帳相同。
 - 只處理這次取消的期別。修正前就已取消、上面還留著有效配置的期別不動，筆數由 `org.ledger_guard_violations()` 的 `allocation_on_cancelled_period` 列出，要不要補正由使用者決定。
-- 系統外結算（`src/lib/case-settlement/record.ts`）在結案的同一把鎖內做同一件事：案件記下了終止日、而使用者還沒按取消應收期別時，結案前先取消之後的期別並轉回預收。結案後不能再取消，不在那裡處理的話多繳的租金會留在租金收入。
+- 系統外結算（`src/lib/case-settlement/record.ts`）不代為取消：終止日之後還有已經配了租金、還沒取消的期別時（`case-ledger` 的 `pendingCancellation`），它回 `periods_pending_cancellation`，請使用者先取消應收期別。結案後不能再取消，放行的話多繳的租金會留在租金收入。只擋自己能取消的人：屋主路徑與委託範圍不含收租的業者不擋，否則案件結不了。
 
 ## 新增事件（給 F 線等其他線）
 
