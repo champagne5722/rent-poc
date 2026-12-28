@@ -1,17 +1,17 @@
 {
   "change_id": "RENT-1723-DECISION-REGISTER",
-  "author_model": "claude-sonnet-5-6",
+  "author_model": "Anthropic Claude",
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "測試先失敗再通過",
+      "item": "對照表的單元測試",
       "status": "verified",
-      "proof_ref": "第一次退回後 32 項有 27 項失敗；第二次退回後 40 項有 9 項失敗；改完 39 通過、0 失敗、1 略過（dev 上還沒有對照表可比）"
+      "proof_ref": "node --test scripts/ci/decision-register.test.mjs（Node 26.15.1）：41 項，40 通過、0 失敗、1 略過（dev 上還沒有對照表可比）。前兩次退回時先失敗再通過的紀錄見前一位的留言；這一次新增 1 項，檢查 S13、S18、S22 與缺口不得指到規格"
     },
     {
-      "item": "故意改錯現役的表",
+      "item": "其他腳本測試",
       "status": "verified",
-      "proof_ref": "首次匯入刪條、刪舊補新、逐字改空白或標點、出處指到 PR 留言、拿掉去驗的票、缺口綁已關的票都擋下；亂寫 reach 加不相干證據、首次匯入整條改寫兩種放行，README 列為靠人核對"
+      "proof_ref": "hooks 247 通過；ci 930 項，924 通過、0 失敗、6 略過；demo-reset 57 通過；heavy.test.sh、scratch-data.test.sh 通過；兩個改到的 .mjs 通過 eslint。pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），在 origin/dev 23d8eda 上也是 78 通過、1 失敗"
     },
     {
       "item": "對 GitHub 查票與原話",
@@ -19,9 +19,24 @@
       "proof_ref": "--tickets 結束碼 0"
     },
     {
-      "item": "沒驗到條目的資料庫測試",
+      "item": "每個缺口對到票的驗收句子",
       "status": "verified",
-      "proof_ref": "holdover-lease.pg 與 member-load.pg 在 PostgreSQL 18 上 93 項通過；沒有從畫面走過，所以 S22、S51 標沒驗到"
+      "proof_ref": "155 個缺口、83 張票，腳本比對每一句都在票的本文、票都開著；句子是不是真的蓋住缺口是人判斷的，還沒有別人複核"
+    },
+    {
+      "item": "票的加註沒有改到原文",
+      "status": "verified",
+      "proof_ref": "28 張票加註前後比對，文字相同；差別只有平台把全形空白換成半形、頁尾簽名移到最下面，以及 #1745 原本壞掉的連結多了兩個反引號"
+    },
+    {
+      "item": "從畫面走過",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "這次沒有操作任何畫面；沒走過的條目標沒驗到，綁 #1746 或 #1278"
+    },
+    {
+      "item": "條文",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "租賃條例第 12 條依 PR 1749 的查證全文與 repo 內的範本文字；全國法規資料庫在這個環境連不到，沒有重新核對"
     },
     {
       "item": "排程在 GitHub Actions 上執行與留言",
@@ -40,7 +55,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "對照表、離線檢查、每日查票；文件校正在另一張 PR。",
+      "delivered_evidence": "對照表 70 條、離線檢查、每日查票；155 個缺口都對到票的驗收句子。文件校正在另一張 PR。",
       "status": "honestly_limited"
     }
   ],
