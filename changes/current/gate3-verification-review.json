@@ -6,7 +6,7 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "在 1a83cd5 跑 npm run test:scripts，Node 24.24.0，scripts/hooks、scripts/ci、scripts/demo-reset 共 48 個測試檔：1200 項，1195 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
+      "proof_ref": "在 1a83cd5 跑 npm run test:scripts，Node 24.24.0，scripts/hooks、scripts/ci、scripts/demo-reset 共 48 個測試檔：1200 項，1195 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項。併入 dev（含 #1734）之後重跑，Node 26.15.1，49 個測試檔：1241 項，1235 項通過、0 失敗、6 項略過；heavy 68 項、scratch-data 10 項通過，pg-test 失敗同一項"
     },
     {
       "item": "讀文件與用詞的程式測試、手冊示範帳號測試",
@@ -103,7 +103,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生加了一支小檢查（scripts/ci/doc-status-consistency.test.mjs），只管兩種出過的錯，範圍寫在檔頭；已定事項對照表與檢查在另一張 PR（#1734），還沒併入。",
+      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生加了一支小檢查（scripts/ci/doc-status-consistency.test.mjs），只管兩種出過的錯，範圍寫在檔頭；已定事項對照表與檢查由 #1734 做，已併入 dev；本 PR 沒有改它的檔案。",
       "status": "honestly_limited"
     }
   ],
