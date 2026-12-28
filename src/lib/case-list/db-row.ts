@@ -1,5 +1,6 @@
 import { BUSINESS_DEFINITIONS, caseModel, deriveSigningProgress, type CaseFacts, type CaseKind, type CaseState, type DocumentFacts, type DocumentSubjectFacts } from '../case-model';
 import type { BusinessType, CaseMemberRelation } from '../cases';
+import { MEMBER_NAME_HIDDEN, MEMBER_NAME_MISSING } from '../member-name-text';
 import { CASE_STATUS_CLASS, type CaseListFact, type CaseListRow, type DocumentSignState } from './row';
 
 // 新版案件列表的一列，由資料庫的案件組成（#911）。純函式：資料庫讀出的事實進去，列出來。
@@ -8,7 +9,7 @@ import { CASE_STATUS_CLASS, type CaseListFact, type CaseListRow, type DocumentSi
 
 export interface DbCaseMember {
   relation: CaseMemberRelation;
-  /** 讀不到姓名時是 null。 */
+  /** 沒有權限看姓名時是 null，還沒填時是空字串。 */
   name: string | null;
 }
 
@@ -121,9 +122,11 @@ export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {
   const blockers = caseModel.deriveBlockers(facts);
   const ended = blockers.filter((b) => b.ended).map((b) => caseNameOf(b.caseKind));
   const counterpartRelation = COUNTERPART_RELATION[input.caseKind] ?? 'mandator';
-  const counterparts: CaseListFact[] = input.members
-    .filter((m) => m.relation === counterpartRelation && m.name)
-    .map((m) => ({ label: def.seats.find((s) => s.relation === m.relation)?.title ?? '當事人', value: m.name! }));
+  const counterpartMembers = input.members.filter((m) => m.relation === counterpartRelation);
+  const counterparts: CaseListFact[] = counterpartMembers.map((m) => ({
+    label: def.seats.find((s) => s.relation === m.relation)?.title ?? '當事人',
+    value: m.name === null ? MEMBER_NAME_HIDDEN : m.name || MEMBER_NAME_MISSING,
+  }));
   const factList: CaseListFact[] = [{ label: '主辦', value: input.hostName }, ...counterparts];
   if (input.termStart && input.termEnd) factList.push({ label: '期間', value: `${input.termStart} 至 ${input.termEnd}` });
   factList.push({ label: '建立日期', value: input.createdOn });
@@ -142,7 +145,8 @@ export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {
     termStart: input.termStart,
     termEnd: input.termEnd,
     documentStates: documentStatesOf(input, facts),
-    keywords: [def.caseName, ...counterparts.map((f) => f.value)].join(' '),
+    // 搜尋只比對看得到的姓名：看不到的與還沒填的不放進關鍵字
+    keywords: [def.caseName, ...counterpartMembers.flatMap((m) => (m.name ? [m.name] : []))].join(' '),
     facts: factList,
     documents: items.filter((i) => i.status !== 'not_applicable' && i.step !== 'ongoing').map((i) => ({ title: i.title, status: i.status, required: i.required })),
   };

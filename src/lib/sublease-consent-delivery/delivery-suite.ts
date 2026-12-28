@@ -212,6 +212,14 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       expect((await lessee(s.caseId)).firstDownloadedAt).not.toBeNull();
     });
 
+    it('上線前更正過 Email、成員列沒有姓名的承租人：收件人的姓名是合約上的乙方姓名（#1783）', async () => {
+      const s = await seed();
+      const partyId = await correctEmail(s.caseId, s.partyId, freshEmail());
+      await correctEmail(s.caseId, partyId, freshEmail());
+      await inHost('UPDATE org.case_members SET display_name = NULL WHERE case_id = $1', [s.caseId]);
+      expect(await lessee(s.caseId)).toMatchObject({ relation: 'lessee', name: '李小姐' });
+    });
+
     it('業者先取得連結：還沒寄出的信不再寄，剛轉交的連結維持有效', async () => {
       const s = await seed();
       await activate(s.caseId);

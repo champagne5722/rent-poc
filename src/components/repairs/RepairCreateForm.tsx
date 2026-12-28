@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { App as AntApp, Alert, Button, Flex, Typography } from 'antd';
 import { isTenantRelation } from '@/lib/cases';
 import type { CaseMemberRecord } from '@/lib/case-store/types';
+import { MEMBER_NAME_MISSING } from '@/lib/member-name-text';
 import { MAX_PHOTOS_PER_REPAIR } from '@/lib/repairs/content';
 import { REPAIR_CHANNEL_LABELS, REPAIR_RESPONSIBILITY_TEXT, REPAIR_TEXT, REPORTER_RELATION_LABELS } from '@/lib/labels/repair-labels';
 import type { RepairAnnexRow, RepairView } from '@/lib/repairs/types';
@@ -36,7 +37,7 @@ export function reporterOptions(members: readonly ReporterMember[]): { value: st
   for (const m of members) {
     if (m.validUntil !== null || !isTenantRelation(m.relation) || seen.has(m.partyId)) continue;
     seen.add(m.partyId);
-    options.push({ value: m.partyId, label: `${m.displayName}（${REPORTER_RELATION_LABELS[m.relation]}）` });
+    options.push({ value: m.partyId, label: `${m.displayName || MEMBER_NAME_MISSING}（${REPORTER_RELATION_LABELS[m.relation]}）` });
   }
   return options;
 }

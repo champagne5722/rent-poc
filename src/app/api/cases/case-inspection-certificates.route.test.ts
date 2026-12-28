@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCaseListRows } from '@/lib/case-list/db-rows';
+import { replaceTenantMemberEmail } from '@/lib/case-store';
 import { DATA_DIR } from '@/lib/db';
 import { seedCertificateCase, type CertificateCaseSeed, type CertificateSeedOptions } from '@/lib/inspection-certificates/test-kit';
 import { certificateSubject, signing } from '@/lib/signing-module';
@@ -9,6 +11,10 @@ import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type Ro
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
+import { GET as getHolderOptions } from '../payment-accounts/holder-options/route';
+import { GET as getAccounts, POST as postAccount } from '../payment-accounts/route';
+import { GET as getCases } from './route';
+import { GET as getCase } from './[id]/route';
 import { GET as getList, POST as postGenerate } from './[id]/inspections/[inspectionId]/certificates/route';
 import { GET as getOne } from './[id]/inspections/[inspectionId]/certificates/[certId]/route';
 import { GET as getOptions } from './[id]/inspections/[inspectionId]/certificates/[certId]/practitioner-options/route';
@@ -274,6 +280,70 @@ describe('POST .../certificates/[certId]/check：送簽前檢查', () => {
     const res = await send(seed, id, { practitioner: { entityId: 'org-pe-beichen', practitionerId: 'pr-nobody' } });
     expect(res.status).toBe(400);
     expect((await json(res)).reasons.map((r: { code: string }) => r.code)).toContain('practitioner_not_found');
+  });
+});
+
+describe('上線前就有的資料：日常流程照常走得完（#1783）', () => {
+  /**
+   * 上線前的樣子：承租人的 Email 更正過，每一列成員都沒有姓名，合約留著原本的 Email 與姓名。
+   * 更正照正式的寫入做（事件、舊列與新列都和當時相同），再把成員列的姓名清掉。
+   */
+  async function seedLegacy(corrections: readonly string[], lessees?: CertificateSeedOptions['lessees']) {
+    const seed = await seedCase({ lessees });
+    await inA(async (tx) => {
+      for (const email of corrections) {
+        const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' AND upper_inf(valid_period)`, [seed.caseId]);
+        expect(await replaceTenantMemberEmail(tx, seed.caseId, rows[0].id, { email })).toMatchObject({ ok: true });
+      }
+      await tx.query('UPDATE org.case_members SET display_name = NULL WHERE case_id = $1', [seed.caseId]);
+    });
+    const tenant = await inA(async (tx) => (await tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' AND upper_inf(valid_period)`, [seed.caseId])).rows[0].party_id);
+    return { seed, tenant };
+  }
+
+  for (const [label, corrections] of [
+    ['沒有更正過', []],
+    ['更正過一次', ['tenant-2@example.com']],
+    ['更正過兩次', ['tenant-2@example.com', 'tenant-3@example.com']],
+    ['更正之後又改回原本的', ['tenant-2@example.com', 'lessee1@example.com']],
+  ] as const) {
+    it(`承租人的 Email ${label}：找承租人、選收款帳戶持有人、點交送簽，看到的都是主辦組織在合約填的姓名`, async () => {
+      const { seed, tenant } = await seedLegacy(corrections);
+
+      // 找承租人：案件清單、案件列表的搜尋、案件詳情
+      expect((await json(await getCases(jsonReq('GET')))).data[0].lesseeNames).toBe('王大同');
+      const [row] = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => loadCaseListRows(tx, new Date()));
+      expect(row.keywords).toContain('王大同');
+      const members = (await json(await getCase(jsonReq('GET'), tenantCtx(seed.caseId)))).data.members as { relation: string; displayName: string }[];
+      expect(members.filter((m) => m.relation === 'lessee').map((m) => m.displayName)).toEqual([...corrections, ''].map(() => '王大同'));
+
+      // 選收款帳戶持有人：選單列得出這個人，送出後帳戶記的是他
+      const options = (await json(await getHolderOptions())).data as { partyId: string; displayName: string }[];
+      expect(options.filter((o) => o.partyId === tenant)).toEqual([{ partyId: tenant, displayName: '王大同' }]);
+      const created = await postAccount(jsonReq('POST', { name: '承租人的帳戶', holderKind: 'lessor', holderPartyId: tenant, holderName: '王大同', method: 'bank', bankCode: '812', accountLast4: '0123' }));
+      expect(created.status).toBe(201);
+      const accountId = (await json(created)).data.id as string;
+      expect(((await json(await getAccounts())).data as { id: string; holderPartyId: string }[]).find((a) => a.id === accountId)!.holderPartyId).toBe(tenant);
+
+      // 點交送簽：檢查通過，簽署人是同一個姓名
+      const certId = await generate(seed);
+      const checked = (await json(await check(seed, certId, { practitioner: CHEN }))).data;
+      expect(checked).toMatchObject({ ok: true, reasons: [] });
+      expect(checked.signers[0]).toEqual({ role: 'party_b', title: '承租人', name: '王大同' });
+      expect((await send(seed, certId, { practitioner: CHEN })).status).toBe(200);
+      expect((await progress(certId)).signers[0]).toMatchObject({ name: '王大同' });
+    });
+  }
+
+  it('同一個人是承租人也是共同承租人、兩段填了不同的姓名：送簽用承租人那一段的，持有人選單也是', async () => {
+    const seed = await seedCase({ lessees: [{ email: 'both@example.com', name: '承租人的姓名' }] });
+    const partyId = seed.lessees['both@example.com'];
+    await inA((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, 'co_lessee', '共同承租人的姓名')`, [newUlid(), kit.orgA, seed.caseId, partyId]));
+    const certId = await generate(seed);
+    const checked = (await json(await check(seed, certId, { practitioner: CHEN }))).data;
+    expect(checked.signers.filter((s: { role: string }) => s.role === 'party_b')).toEqual([{ role: 'party_b', title: '承租人', name: '承租人的姓名' }]);
+    const options = (await json(await getHolderOptions())).data as { partyId: string; displayName: string }[];
+    expect(options.find((o) => o.partyId === partyId)!.displayName).toBe('承租人的姓名');
   });
 });
 

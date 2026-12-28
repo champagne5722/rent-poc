@@ -1,5 +1,6 @@
 'use client';
 
+import { MEMBER_NAME_MISSING } from '@/lib/member-name-text';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { App as AntApp, Alert, Button, Card, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
@@ -204,7 +205,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
               scroll: { x: 'max-content' },
               columns: [
                 { title: '關係', width: 110, render: (_, m) => CASE_MEMBER_RELATION_LABELS[m.relation] },
-                { title: '姓名', dataIndex: 'displayName' },
+                { title: '姓名', render: (_, m) => m.displayName || MEMBER_NAME_MISSING },
                 // email 只給主辦組織與成員自己（#1377）：一個值都沒有時不顯示這一欄
                 ...(detail.members.some((m) => m.email) ? [{ title: 'Email', dataIndex: 'email' as const }] : []),
                 { title: '加入時間', width: 150, render: (_, m) => formatTaipei(m.validFrom) },
@@ -264,7 +265,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
           >
             <Flex vertical gap="small">
               <Typography.Text>
-                更新後，{replacing?.displayName}目前的 email 立即失去這個案件的存取權，新的 email 取得相同的關係。合約內記載的 email 不會改變。
+                更新後，{replacing?.displayName || '這位承租人'}目前的 email 立即失去這個案件的存取權，新的 email 取得相同的關係。合約內記載的 email 不會改變。
               </Typography.Text>
               <Form form={replaceForm} layout="vertical" onFinish={(values) => void replaceEmail(values)}>
                 <Form.Item name="email" label="新的 email" rules={[{ required: true, type: 'email', message: '請填寫有效的 email' }]}>

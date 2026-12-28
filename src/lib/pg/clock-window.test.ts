@@ -165,6 +165,7 @@ describe('系統目錄檢查：每個 app_rw 能執行而且收時間或日期�
     'control.require_provider_time': '服務商事件時間的檢查本身',
     'control.note_demo_write': '稽核本身',
     'control.inbox_insert': 'p_occurred_at 是簽署服務商的事件時間原值（重送時可能很早），在這裡不限制；事件進合約歷程與簽署人時，由 org.contract_events 等的觸發器套用服務商事件的界線',
+    'org.case_party_name': 'p_at 是一筆既有紀錄自己的時間（例如點交確認的時間），不是系統時間；函式只讀，用它挑出當時有效的是哪一列成員（#1783）',
     'registry.case_term_available': '兩個日期是合約期間（使用者填的租期），不是系統的時間點；函式只讀，回傳期間有沒有重疊',
     'registry.case_term_conflict': '兩個日期是合約期間（使用者填的租期），不是系統的時間點；函式只讀，回傳期間和哪一種案件衝突（#1260）',
     'registry.case_term_overlap': '兩個日期是合約期間（使用者填的租期），不是系統的時間點；函式只讀，回傳重疊的那一段期間（#1605）',

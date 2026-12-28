@@ -59,7 +59,10 @@ async function seedCase(options: SeedOptions = {}): Promise<{ caseId: string; co
       [caseId, orgId, options.state ?? 'active', options.title ?? '測試案件'],
     );
     if (contractId) {
-      await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status) VALUES ($1, $2, $3, $4)`, [contractId, orgId, caseId, contractStatus]);
+      // 合約上寫著甲乙雙方：承租人端看到的出租人姓名取自自己簽完的合約（#1783）
+      const [lessor, lessee] = ['lessor', 'lessee'].map((relation) => options.members?.find((m) => m.relation === relation));
+      const fields = { landlordName: lessor?.name, landlordEmail: lessor?.email, tenantName: lessee?.name, tenantEmail: lessee?.email };
+      await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status, fields) VALUES ($1, $2, $3, $4, $5)`, [contractId, orgId, caseId, contractStatus, JSON.stringify(fields)]);
       await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     }
     for (const m of options.members ?? []) {

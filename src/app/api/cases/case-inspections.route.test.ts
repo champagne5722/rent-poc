@@ -475,7 +475,7 @@ describe('承租人確認', () => {
     const body = (await json(res)).data;
     expect(body).toMatchObject({ alreadyConfirmed: false, completed: true });
     expect(body.view.record).toMatchObject({ state: 'confirmed', confirmedAt: expect.any(String) });
-    expect(body.view.confirmations).toEqual([{ partyName: '承租人1', relation: 'lessee', confirmedAt: expect.any(String), isMe: true }]);
+    expect(body.view.confirmations).toEqual([{ partyName: 'lessee1', relation: 'lessee', confirmedAt: expect.any(String), isMe: true }]);
     expect(await auditActions()).toEqual(expect.arrayContaining(['inspection.confirm', 'inspection.complete']));
 
     // 出租方改內容：route 先擋（409）。資料庫的觸發器也擋，直接寫 SQL 也過不去
@@ -603,7 +603,7 @@ describe('補充紀錄', () => {
     asTenant(lessees['lessee1@example.com']);
     const res = await tenantSupplement(jsonReq('POST', { body: '冷氣其實是壞的', stance: 'disagree' }), rec(caseId, id));
     expect(res.status).toBe(201);
-    expect((await json(res)).data.supplement).toMatchObject({ authorSide: 'lessee_side', stance: 'disagree', authorName: '承租人1', body: '冷氣其實是壞的' });
+    expect((await json(res)).data.supplement).toMatchObject({ authorSide: 'lessee_side', stance: 'disagree', authorName: 'lessee1', body: '冷氣其實是壞的' });
     const list = (await json(await tenantList(getReq(), ids(caseId)))).data;
     expect(list[0].record.state).toBe('pending_lessee_confirmation');
     expect(list[0].supplements).toHaveLength(1);

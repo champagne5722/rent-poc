@@ -117,7 +117,8 @@ describe('reportRepairByLessee：承租人報修', () => {
       kind: 'repair',
       state: 'reported',
       reporterPartyId: me,
-      reporterName: '承租人1',
+      // 承租人端看到的自己是帳號名稱，不是主辦組織填的姓名（#1783）
+      reporterName: 'lessee1',
       reporterRelation: 'lessee',
       reportChannel: 'platform',
       description: '冷氣不冷',

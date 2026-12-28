@@ -5,7 +5,7 @@ import type { ContractStatus } from '../types';
 import type { CaseDocumentType } from '../case-documents/repository';
 import { enclosedCopySources, type EnclosedCopySource } from './enclosed-copies';
 import type { TenantCaseDetail, TenantCaseSummary } from './types';
-import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
+import { VISIBLE_MEMBER_NAME_SQL } from '../case-store/party-name-sql';
 
 // 承租人端的 SQL（MIL-121）。兩種交易：
 // - 清單：party 脈絡（PartyTx），靠成員讀取政策（member_read、self_read）篩選，不需要組織。
@@ -169,8 +169,9 @@ export async function readTenantCaseDetail(tx: CaseMemberTx): Promise<TenantCase
   const row = rows[0];
   if (!row) throw new Error(`案件 ${tx.caseId} 在讀取詳情時消失了`);
 
-  const lessors = await tx.query<{ display_name: string }>(
-    `SELECT ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name FROM org.case_members m
+  // 看不到姓名的出租人不列：畫面沒有出租人姓名時顯示主辦組織的名稱
+  const lessors = await tx.query<{ display_name: string | null }>(
+    `SELECT ${VISIBLE_MEMBER_NAME_SQL('m.id')} AS display_name FROM org.case_members m
       WHERE m.case_id = $1 AND m.relation = 'lessor' AND m.valid_period @> now() ORDER BY m.id`,
     [tx.caseId],
   );
@@ -190,7 +191,7 @@ export async function readTenantCaseDetail(tx: CaseMemberTx): Promise<TenantCase
     leaseEnd: row.lease_end,
     monthlyRent: row.monthly_rent,
     relation,
-    lessorNames: lessors.rows.map((r) => r.display_name),
+    lessorNames: lessors.rows.flatMap((r) => (r.display_name ? [r.display_name] : [])),
     contract: contract ? { status: contract.status, hasSignedPdf: signed !== null } : null,
     enclosedCopies: enclosed.map((copy) => ({ id: copy.id, documentType: copy.documentType, downloadable: copy.file !== null })),
     createdAt: row.created_at.toISOString(),

@@ -7,6 +7,7 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { errorProps } from '@/components/field-error';
 import type { CaseDetailMember } from '@/lib/case-detail/view';
+import { MEMBER_NAME_MISSING } from '@/lib/member-name-text';
 import { setMemberName } from './members-api';
 
 // 案件成員區的「填寫姓名」「修改姓名」對話框（migration 0611）。承租人與共同承租人的姓名是主辦組織自己填的，只存在這件案件。
@@ -16,7 +17,7 @@ import { setMemberName } from './members-api';
 const ERROR_ID = 'member-name-error';
 
 export const MEMBER_NAME_TEXT = {
-  missing: '未填姓名',
+  missing: MEMBER_NAME_MISSING,
   fill: '填寫姓名',
   edit: '修改姓名',
   description: '這個姓名只顯示在這件案件。合約上記載的姓名不會改變。',

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from '../pg/test-harness';
 
 // 守門：當事人的名稱（control.parties.display_name）是帳號名稱，一律由 email 推導，那張表不分組織（migration 0611）。
-// 組織替案件成員填的姓名在成員列，讀案件裡某個人的姓名一律經 org.case_party_name（party-name-sql.ts）。
+// 組織替案件成員填的姓名在成員列，只給主辦組織；讀案件裡某個人的姓名一律經 org.case_member_name（party-name-sql.ts）。
 // 直接取當事人名稱的程式與資料庫函式必須登記在這裡，寫明顯示的是誰的帳號名稱。沒有登記的新讀取會讓這個測試失敗。
 
 const SRC = join(__dirname, '..', '..'); // src/
@@ -41,8 +41,9 @@ const ALLOWED_FILES: Record<string, string> = {
 
 /** 直接讀帳號名稱的資料庫函式。 */
 const ALLOWED_FUNCTIONS: Record<string, string> = {
-  'org.case_party_name': '規則本身：成員列上填的姓名優先；承租人與共同承租人不回帳號名稱',
-  'org.org_party_name': '規則本身（不指定案件的版本）',
+  'org.case_member_name': '規則本身：主辦組織填的姓名只給主辦組織；承租人與共同承租人不回帳號名稱',
+  'org.case_party_name': '不是案件成員的人（主辦組織的承辦人員、記錄的人）；成員交給 org.case_member_name',
+  'org.org_party_name': '自己組織的成員（有帳號）；案件成員交給 org.case_member_name',
   'org.brokering_tasks': '被指派的經紀人（執業人員，有帳號）',
   'registry.org_employments': '自己組織的執業人員（有帳號）',
   'registry.party_signer_candidates': '執業主體的當事人簽署人，取自組織成員（有帳號）',
@@ -63,7 +64,7 @@ describe('程式：直接讀當事人名稱的檔案', () => {
 
   it('只有登記過的檔案直接讀 control.parties.display_name', () => {
     const offenders = files.filter((f) => readsPartyName(readFileSync(f, 'utf8'))).map(rel).sort();
-    // 修法：案件裡的人改用 CASE_PARTY_NAME_SQL（src/lib/case-store/party-name-sql.ts）；確定顯示的是有帳號的人自己的名稱時才登記
+    // 修法：案件裡的人改用 CASE_MEMBER_NAME_SQL 或 CASE_PARTY_NAME_SQL（src/lib/case-store/party-name-sql.ts）；確定顯示的是有帳號的人自己的名稱時才登記
     expect(offenders.filter((f) => !Object.hasOwn(ALLOWED_FILES, f))).toEqual([]);
     expect(Object.keys(ALLOWED_FILES).filter((f) => !offenders.includes(f)).sort()).toEqual([]);
   });
@@ -72,8 +73,35 @@ describe('程式：直接讀當事人名稱的檔案', () => {
     expect(readsPartyName('SELECT p.display_name FROM org.x m JOIN control.parties p ON p.id = m.party_id')).toBe(true);
     expect(readsPartyName('LEFT JOIN control.parties AS rp ON true ... rp.display_name')).toBe(true);
     expect(readsPartyName('SELECT display_name, email FROM control.parties WHERE id = $1')).toBe(true);
-    expect(readsPartyName('SELECT org.case_party_name(m.case_id, p.id) AS display_name, p.email FROM control.parties p')).toBe(false);
+    expect(readsPartyName('SELECT org.case_member_name(m.id) AS display_name, p.email FROM control.parties p')).toBe(false);
     expect(readsPartyName('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)')).toBe(false);
+  });
+});
+
+// 主辦組織填的姓名（org.case_members.display_name）不得繞過 org.case_member_name 直接讀：讀的人可能是別的組織或承租人。
+/** 這個檔有沒有從成員列讀 display_name。寫入（INSERT 的欄位清單、UPDATE ... SET）不算。 */
+function readsTypedName(source: string): boolean {
+  return [...source.matchAll(/`[^`]*\borg\.case_members\b[^`]*`/g)].some(([sql]) => {
+    const reads = sql.replace(/INSERT INTO org\.case_members\s*\([^)]*\)/gi, '').replace(/SET display_name = \S+/gi, '').replace(/\)?\s*AS display_name\b/gi, '');
+    return /\bdisplay_name\b/i.test(reads);
+  });
+}
+const ALLOWED_TYPED_NAME_FILES: Record<string, string> = {
+  'lib/case-store/repository.ts': '改姓名時比對舊值（主辦組織自己的交易）',
+  'lib/case-store/renewal.ts': '續約案件帶入共同承租人時抄姓名（主辦組織自己的交易）',
+};
+
+describe('程式：直接讀主辦組織填的姓名的檔案', () => {
+  it('只有登記過的檔案直接讀 org.case_members.display_name', () => {
+    const offenders = sourceFiles(SRC).filter((f) => !isTestSupport(rel(f)) && readsTypedName(readFileSync(f, 'utf8'))).map(rel).sort();
+    expect(offenders).toEqual(Object.keys(ALLOWED_TYPED_NAME_FILES).sort());
+  });
+
+  it('偵測得到讀取，不把寫入算進來', () => {
+    expect(readsTypedName('`SELECT m.display_name FROM org.case_members m`')).toBe(true);
+    expect(readsTypedName('`SELECT id FROM org.case_members WHERE display_name IS NOT NULL`')).toBe(true);
+    expect(readsTypedName('`SELECT org.case_member_name(m.id) AS display_name FROM org.case_members m`')).toBe(false);
+    expect(readsTypedName('`INSERT INTO org.case_members (id, display_name) VALUES ($1, $2)`')).toBe(false);
   });
 });
 

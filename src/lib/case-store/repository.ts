@@ -7,7 +7,7 @@ import { newOpaqueId, newUlid } from '../pg/ulid';
 import { normalizePartyEmail } from '../party-email';
 import type { OrgTx } from '../pg/with-tx';
 import { ATTACH_CONTRACT_SQL } from './link-sql';
-import { CASE_PARTY_NAME_SQL } from './party-name-sql';
+import { CASE_MEMBER_NAME_SQL, MEMBER_NAMES_SQL } from './party-name-sql';
 import type { CaseEventRecord, CaseMemberRecord, CaseRecord } from './types';
 
 // 案件、案件成員、案件事件的 repository（MIL-115）。寫法照 src/lib/contracts/repository.ts：
@@ -378,7 +378,7 @@ interface MemberRow {
  */
 export async function listCaseMembers(tx: OrgTx, caseId: string): Promise<CaseMemberRecord[]> {
   const { rows } = await tx.query<MemberRow>(
-    `SELECT m.id, m.case_id, m.party_id, m.relation, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email,
+    `SELECT m.id, m.case_id, m.party_id, m.relation, ${CASE_MEMBER_NAME_SQL('m.id')} AS display_name, p.email,
             lower(m.valid_period) AS valid_from, upper(m.valid_period) AS valid_until
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1
@@ -405,7 +405,7 @@ export type NewCaseMemberRow = NewCaseMember & { displayName?: string | null };
  * 回傳 true 才表示新增了一列，呼叫端據此決定要不要寫 `member_added` 事件。
  *
  * 姓名（`org.case_members.display_name`）：有帶 `displayName` 就用它。沒帶時，同一個交易稍早用 `findOrCreateParty` 替這位當事人
- * 填過姓名的，用那個姓名。都沒有就是空值：承租人與共同承租人顯示空白（承租人另取合約欄位），其他人顯示帳號名稱（`org.case_party_name`）。
+ * 填過姓名的，用那個姓名。都沒有就是空值：承租人與共同承租人顯示空白（承租人另取合約欄位），其他人顯示帳號名稱（`org.case_member_name`）。
  */
 export async function insertCaseMember(
   tx: OrgTx,
@@ -457,7 +457,7 @@ export async function lockMemberForReplacement(
   memberId: string,
 ): Promise<{ partyId: string; relation: CaseMemberRelation; active: boolean; displayName: string; email: string } | null> {
   const { rows } = await tx.query<{ party_id: string; relation: CaseMemberRelation; active: boolean; display_name: string; email: string }>(
-    `SELECT m.party_id, m.relation, upper_inf(m.valid_period) AS active, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email
+    `SELECT m.party_id, m.relation, upper_inf(m.valid_period) AS active, ${CASE_MEMBER_NAME_SQL('m.id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.id = $1 AND m.case_id = $2
         FOR UPDATE OF m`,
@@ -565,7 +565,7 @@ export interface CaseSummary {
   contractStatus: string | null;
   /** 結案後結束的來源（#1556）：到期、提前終止、續約、起租前解除。只有主辦組織讀得到；還沒結案、沒有紀錄或別的組織主辦時是 null。 */
   endSource: CaseEndSource | null;
-  /** 承租人與共同承租人的名稱，用「、」串起。目前身分讀不到成員時是 null。 */
+  /** 承租人與共同承租人的姓名，用「、」串起。看得到成員、但沒有權限看姓名的，最後加一次「沒有權限看姓名」。目前身分讀不到成員時是 null。 */
   lesseeNames: string | null;
   createdAt: string;
   updatedAt: string | null;
@@ -598,9 +598,7 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
                  THEN k.monthly_rent END AS monthly_rent,
             k.created_at, k.updated_at, c.status AS contract_status,
             CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source,
-            (SELECT string_agg(nullif(${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')}, ''), '、' ORDER BY m.id)
-               FROM org.case_members m
-              WHERE m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)) AS lessee_names
+            ${MEMBER_NAMES_SQL("m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)")} AS lessee_names
        FROM org.cases k
        JOIN control.orgs o ON o.id = k.org_id
        LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
@@ -651,7 +649,7 @@ export async function findActiveMemberIdentity(
   relation: CaseMemberRelation,
 ): Promise<{ partyId: string; displayName: string; email: string } | null> {
   const { rows } = await tx.query<{ party_id: string; display_name: string; email: string }>(
-    `SELECT m.party_id, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email
+    `SELECT m.party_id, ${CASE_MEMBER_NAME_SQL('m.id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.relation = $2 AND upper_inf(m.valid_period)
       ORDER BY m.id LIMIT 1`,

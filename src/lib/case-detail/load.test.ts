@@ -379,7 +379,7 @@ describe('案件成員（#966）', () => {
       ]),
     );
     const member = (await inB((tx) => readCaseDetail(tx, { caseId, now: NOW }), partyId))!;
-    expect(member.members).toEqual([expect.objectContaining({ name: '李承租', partyId: null, tenant: true })]);
+    expect(member.members).toEqual([expect.objectContaining({ name: 'lessee2', partyId: null, tenant: true })]);
     expect(host.businessType).toBeDefined();
   });
 
@@ -413,7 +413,7 @@ describe('案件成員（#966）', () => {
     expect(view.members).toEqual([expect.objectContaining({ relationLabel: '共同承租人', name: '張共同', active: false })]);
   });
 
-  it('別的組織的成員只看到關係與姓名，不給 email', async () => {
+  it('別的組織的成員只看到關係與自己看得到的姓名，不給 email', async () => {
     const partyId = newUlid();
     const caseId = await inA(async (tx) => {
       const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
@@ -423,7 +423,9 @@ describe('案件成員（#966）', () => {
       return caseId;
     });
     const view = (await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { addCoLessee: true } }), partyId))!;
-    expect(view.members).toEqual([expect.objectContaining({ relationLabel: '承租人', name: '王承租', email: null })]);
+    // 自己那一列：沒有完成的合約時是自己的帳號名稱，不是主辦組織替他填的姓名（#1783）
+    expect(view.members).toEqual([expect.objectContaining({ relationLabel: '承租人', name: 'lessee', email: null })]);
+    expect(JSON.stringify(view)).not.toContain('王承租');
     expect(JSON.stringify(view)).not.toContain('lessee@example.com');
     expect(view.canAddCoLessee).toBe(false);
   });

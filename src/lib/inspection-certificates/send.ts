@@ -26,7 +26,7 @@ import type { Contract, ContractFields, SignatureField } from '../types';
 import { blank } from '../contract-clauses';
 import { certificateSignatureFields, MAX_SIGNATURE_SEATS, type CertificatePdfSeat } from './pdf';
 import type { InspectionCertificate } from './types';
-import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
+import { CASE_MEMBER_NAME_SQL } from '../case-store/party-name-sql';
 
 // 點交證明送簽前的準備（MIL-138 段二決定 4、5）。
 //
@@ -108,7 +108,7 @@ export async function loadCaseFacts(tx: OrgTx, caseId: string): Promise<(Certifi
 /** 案件目前有效的承租人與共同承租人。承租人在前，共同承租人依加入順序。 */
 export async function loadLessees(tx: OrgTx, caseId: string): Promise<Lessee[]> {
   const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
-    `SELECT m.party_id, m.relation, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email
+    `SELECT m.party_id, m.relation, ${CASE_MEMBER_NAME_SQL('m.id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true)
         AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()

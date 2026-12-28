@@ -1,12 +1,32 @@
-// 在一件案件裡，某位當事人顯示成什麼姓名（migration 0611 的 org.case_party_name）。
-//
-// 順序：這件案件的成員列上填的姓名（最近的一列）。沒有時：
-// - 承租人與共同承租人：同一件案件合約欄位裡乙方 email 相同的那一份乙方姓名，再沒有就是空字串。不回帳號名稱：
-//   被組織用 email 加進來的人有沒有帳號，不得從姓名看出來。畫面把空字串顯示成「未填姓名」，由主辦組織重新填。
-// - 其他人（建約的人、屋主、受託人、執業人員、記錄的人）：帳號名稱。
-// 成員列上的姓名是主辦組織替這個人填的，只有讀得到那一列的人讀得到（主辦組織、本人、出租人、委託人、受託人）。
-// 讀案件裡任何人的姓名都經過這裡，不得直接取 control.parties.display_name：那一欄是帳號名稱（一律由 email 推導）。
-// `src/lib/case-store/party-name.guard.test.ts` 擋下新增的直接讀取。
+import { MEMBER_NAME_HIDDEN, MEMBER_NAME_MISSING } from '../member-name-text';
 
-/** 產生 SQL 片段。參數是 SQL 運算式（欄位名），不是值，不得放使用者輸入。 */
-export const CASE_PARTY_NAME_SQL = (caseIdExpr: string, partyIdExpr: string): string => `org.case_party_name(${caseIdExpr}, ${partyIdExpr})`;
+// 案件裡的人顯示成什麼姓名。規則只寫在資料庫的 org.case_member_name（migration 0611），這裡只產生呼叫它的 SQL。
+//
+// - 主辦組織：成員列上自己填的姓名；承租人沒有填的，取同一件案件合約上的乙方姓名（更正過 email 的沿更正紀錄找回去）；
+//   承租人與共同承租人都沒有時是空字串，畫面顯示「未填姓名」。其他關係沒有填的，是帳號名稱。
+// - 別的組織與承租人端（withCaseMemberTx）：只有自己是當事人、已經完成的合約上寫的姓名，其他情況資料庫回空值，
+//   這裡換成「沒有權限看姓名」。主辦組織填的姓名在任何情況都不給。
+// - 每一列成員各自回答，所以同一個人有兩種關係時不互相蓋過。手上有成員列時用 CASE_MEMBER_NAME_SQL；
+//   只有當事人編號（點交確認、報修、記錄的人）時用 CASE_PARTY_NAME_SQL，有當時的關係與時間就一起給。
+//
+// 讀案件裡任何人的姓名都經過這裡，不得直接取 control.parties.display_name（帳號名稱）或 org.case_members.display_name（主辦組織填的姓名）。
+// `src/lib/case-store/party-name.guard.test.ts` 擋下新增的直接讀取。
+// 下面的參數都是 SQL 運算式（欄位名），不是值，不得放使用者輸入。
+
+/** 看得到的姓名，看不到時是空值。只給需要分辨「看不到」的地方用（列表的搜尋與彙總）。 */
+export const VISIBLE_MEMBER_NAME_SQL = (memberIdExpr: string): string => `org.case_member_name(${memberIdExpr})`;
+
+/** 一列成員的姓名，看不到時是「沒有權限看姓名」。 */
+export const CASE_MEMBER_NAME_SQL = (memberIdExpr: string): string => `coalesce(${VISIBLE_MEMBER_NAME_SQL(memberIdExpr)}, '${MEMBER_NAME_HIDDEN}')`;
+
+/** 一筆紀錄上的當事人（確認、報修、記錄的人）的姓名，只給顯示用：看不到時是「沒有權限看姓名」，還沒填時是「未填姓名」。relation 與 at 是這筆紀錄當時的關係與時間。 */
+export const CASE_PARTY_NAME_SQL = (caseIdExpr: string, partyIdExpr: string, when: { relation?: string; at?: string } = {}): string =>
+  `coalesce(nullif(coalesce(org.case_party_name(${caseIdExpr}, ${partyIdExpr}, ${when.relation ?? 'NULL'}, ${when.at ?? 'NULL'}), '${MEMBER_NAME_HIDDEN}'), ''), '${MEMBER_NAME_MISSING}')`;
+
+/**
+ * 幾列成員的姓名用「、」串起，依加入順序。沒有填姓名的不列；有看不到的，最後加一次「沒有權限看姓名」。沒有任何可列的是空值。
+ * where 是選哪幾列成員的條件，成員列的別名是 m。
+ */
+export const MEMBER_NAMES_SQL = (where: string): string =>
+  `(SELECT nullif(concat_ws('、', string_agg(nullif(x.name, ''), '、' ORDER BY x.id), CASE WHEN bool_or(x.name IS NULL) THEN '${MEMBER_NAME_HIDDEN}' END), '')
+      FROM (SELECT m.id, ${VISIBLE_MEMBER_NAME_SQL('m.id')} AS name FROM org.case_members m WHERE ${where}) x)`;

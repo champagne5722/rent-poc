@@ -1,7 +1,7 @@
 import type { TenantRelation } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
 import { normalizePartyEmail } from './repository';
-import { CASE_PARTY_NAME_SQL } from './party-name-sql';
+import { CASE_MEMBER_NAME_SQL } from './party-name-sql';
 
 // 合約上的乙方 email，對到案件現在的哪一位承租人（#1053、#1268）。只讀。
 // 送簽時換不換人、複製新草稿帶誰的 email、送簽前檢查、附件二的收件人都用這一份，答案才會相同。
@@ -20,7 +20,7 @@ export type ActiveTenant = Omit<CurrentLessee, 'corrected'>;
 /** 案件現在有效的承租人或共同承租人，依加入順序。要這兩種人的名單時都用這一份，不另寫有效的條件。 */
 export async function listActiveTenants(tx: OrgTx, caseId: string, relation: TenantRelation): Promise<ActiveTenant[]> {
   const { rows } = await tx.query<{ id: string; party_id: string; name: string; email: string }>(
-    `SELECT m.id, m.party_id, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS name, p.email
+    `SELECT m.id, m.party_id, ${CASE_MEMBER_NAME_SQL('m.id')} AS name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND m.relation = $2 AND upper_inf(m.valid_period) ORDER BY m.id`,
     [caseId, relation],

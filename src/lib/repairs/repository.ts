@@ -35,7 +35,7 @@ import type {
   SettlementMethod,
   LiabilityBasis,
 } from './types';
-import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
+import { CASE_MEMBER_NAME_SQL, CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 
 // 修繕紀錄的 repository（MIL-133，ADR-0051 決議 10，migration 0110_inspections_and_repairs）。
 //
@@ -77,7 +77,7 @@ const DATE_COLUMNS = [
 const dateSelect = DATE_COLUMNS.map((c) => `to_char(r.${c}, 'YYYY-MM-DD') AS ${c}`).join(', ');
 
 const RECORD_SELECT = `SELECT r.id, r.case_id, r.record_kind, r.related_record_id, r.rental_unit_id, r.state,
-    r.reporter_party_id, ${CASE_PARTY_NAME_SQL('r.case_id', 'rp.id')} AS reporter_name, r.reporter_relation, r.report_channel,
+    r.reporter_party_id, ${CASE_PARTY_NAME_SQL('r.case_id', 'rp.id', { relation: 'r.reporter_relation', at: 'r.created_at' })} AS reporter_name, r.reporter_relation, r.report_channel,
     r.location, r.description, r.annex_row,
     r.liability_basis, r.lessor_notified_via, r.demand_via, r.lessor_response, r.impact_scope,
     r.handler_party_id, CASE WHEN hp.id IS NOT NULL THEN ${CASE_PARTY_NAME_SQL('r.case_id', 'hp.id')} END AS handler_name, r.started_at,
@@ -237,7 +237,7 @@ export interface LesseeContact extends RequiredLessee {
  */
 export async function activeLesseeContacts(tx: OrgTx, caseId: string): Promise<LesseeContact[]> {
   const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
-    `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email
+    `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation, ${CASE_MEMBER_NAME_SQL('m.id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.org_id = ${ORG} AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()
       ORDER BY m.party_id, m.relation`,
@@ -317,7 +317,7 @@ async function buildView(tx: OrgTx, source: RepairRecord, audience: RepairAudien
   let internalNotes: RepairInternalNote[] | null = null;
   if (audience === 'lessor') {
     const { rows } = await tx.query<{ id: string; record_id: string; display_name: string; body: string; created_at: Date }>(
-      `SELECT n.id, n.record_id, ${CASE_PARTY_NAME_SQL('n.case_id', 'p.id')} AS display_name, n.body, n.created_at
+      `SELECT n.id, n.record_id, ${CASE_PARTY_NAME_SQL('n.case_id', 'p.id', { at: 'n.created_at' })} AS display_name, n.body, n.created_at
          FROM org.repair_internal_notes n JOIN control.parties p ON p.id = n.author_party_id
         WHERE n.record_id = $1 AND n.case_id = $2 AND n.org_id = ${ORG} ORDER BY n.id`,
       [record.id, record.caseId],

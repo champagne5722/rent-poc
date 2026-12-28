@@ -67,7 +67,7 @@ const partyRow = (email: string) =>
   kit.asOwner(async (db) => (await db.query<{ id: string; display_name: string }>('SELECT id, display_name FROM control.parties WHERE email = $1', [email])).rows[0]);
 
 /** 上線前就有的成員列：沒有填的姓名。 */
-async function insertLegacyMember(orgId: string, caseId: string, email: string, relation: 'lessee' | 'co_lessee'): Promise<string> {
+async function insertLegacyMember(orgId: string, caseId: string, email: string, relation: 'lessee' | 'co_lessee' | 'lessor'): Promise<string> {
   const id = newUlid();
   await withTx({ kind: 'org', orgId }, async (tx) => {
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x') ON CONFLICT (email) DO NOTHING`, [newUlid(), email]);
@@ -155,6 +155,12 @@ describe('主辦組織自己重新填姓名', () => {
     actAs(kit.orgB);
     expect((await patchMember(patch({ name: '乙想改甲的' }), memberCtx(caseB, memberA.id))).status).toBe(404);
     expect(await namesOf(kit.orgA, caseA)).toEqual(['王小明']);
+    // 出租人不是承租人或共同承租人：不能改，姓名原樣
+    const lessorId = await insertLegacyMember(kit.orgA, caseA, 'lessor@example.com', 'lessor');
+    actAs(kit.orgA);
+    const refused = await patchMember(patch({ name: '改出租人的姓名' }), memberCtx(caseA, lessorId));
+    expect(refused.status).toBe(409);
+    expect((await membersOf(kit.orgA, caseA)).find((m) => m.id === lessorId)!.displayName).toBe('lessor');
   });
 });
 
