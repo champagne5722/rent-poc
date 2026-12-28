@@ -1,42 +1,65 @@
 {
-  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
-  "spec_summary": "同一個簽署標的已有送簽在處理中而擋下時，簽署模組丟 SendInProgressRefusal，狀態碼與訊息不變。explainConsentFailure 多收這次的錯誤：先看案件已放棄、契約書已換掉或附件二已離開草稿，都不是而錯誤是 SendInProgressRefusal 時，說明附件二已經有人送出。單獨重送與和契約書一起送簽兩個入口都用它。建立簽署任務改用 enqueueSignTaskCreation，撞到進行中的那一列時只回 null，不再讀回它。",
+  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
+  "spec_summary": "包租案件也算還沒歸還：仍是生效中或退租中、沒有退租點交完成日、終點早於今天（台北）時，從終點隔天起一直佔著（registry.holdover_range）。租賃與包租之間、包租與包租之間用同一份 registry.find_overlapping_terms，送簽前檢查、暫時佔用與守衛共用。還沒歸還時整戶與分租單位互相擋，分租單位彼此不擋，包租涵蓋多個單位時逐一判斷。同一個主辦組織的兩件包租是同一家業者，不擋自己（registry.same_tenant）；租賃與包租之間沒有例外。出路是完成退租點交、登錄催告後推進到結算中，或期滿的包租由屋主結束此案件。包租與轉租不比對。",
   "out_of_scope": [
-    "說明文字",
-    "送簽的鎖與資料庫",
-    "畫面",
-    "DESIGN.md、docs/agents/ui.md、GLOSSARY.md 只引用"
+    "不做畫面",
+    "不改既有資料",
+    "不改委託管理與委託租賃的規則",
+    "不改期間真的重疊時的比對（租賃與包租仍只比對同一個單位）",
+    "不處理包租已結束、底下轉租的承租人還住著時能不能再簽（查明結果寫在議題留言，等使用者決定）",
+    "不做屋主自己記包租退租或催告（#1604）",
+    "不修改 DESIGN.md、docs/agents/ui.md、GLOSSARY.md"
   ],
   "system_impact_table": [
     {
-      "module": "src/lib/signing-module/subscriber.ts、module.ts",
+      "module": "db/migrations/0550_master_lease_holdover_overlap.sql",
       "status": "modify",
-      "conflict_notes": "新增錯誤的類別並在原處丟出。它是 SigningRefusal 的子類別，狀態碼與訊息不變，其他呼叫端不受影響。"
+      "conflict_notes": "新增的檔案。用 CREATE OR REPLACE 取代 0542 的 holdover_range、same_tenant、find_overlapping_terms、term_overlap_detail、refuse_term_overlap，簽章不變。部署時印出包租與租賃還沒歸還的件數。沒有新表、新欄位、新觸發器，不改資料。"
     },
     {
-      "module": "src/lib/signing-module/outbox.ts",
+      "module": "src/lib/case-term-overlap.ts",
       "status": "modify",
-      "conflict_notes": "新增 enqueueSignTaskCreation，只給建立簽署任務用。enqueueOutbox 不再收 create_sign_task；撤回、重寄、保存檔案與通知信 4 個呼叫端的 SQL 與行為不變。"
+      "conflict_notes": "多一種說明：租賃與包租之間、包租與包租之間還沒歸還。code 不變，這種情況多帶 blocked_by。"
     },
     {
-      "module": "src/lib/case-documents/sublease-consent.ts",
+      "module": "src/lib/contracts/send-check.ts",
       "status": "modify",
-      "conflict_notes": "explainConsentFailure 多一個參數。"
+      "conflict_notes": "續約的承租人對不上時，只隱藏租約對租約的還沒歸還，包租的照樣列出。"
     },
     {
-      "module": "src/lib/contracts/send.ts、src/app/api/cases/[id]/documents/sublease-consent/send/route.ts",
+      "module": "src/lib/pg/rls-cases/case-documents.ts",
       "status": "modify",
-      "conflict_notes": "把錯誤傳進去。回應的格式不變。"
+      "conflict_notes": "更新 registry.case_term_overlap 的揭露說明。權限不變。"
     },
     {
-      "module": "src/lib/case-documents/consent-sending.pg.test.ts",
+      "module": "src/lib/contracts/holdover-lease-suite.ts",
       "status": "modify",
-      "conflict_notes": "新增 16 項並行測試。"
+      "conflict_notes": "沿用 #1706 的測試套件，PGlite 與真實 PostgreSQL 各跑一次。原本「租賃與包租的規則不變」那一項由新的測試取代。"
     },
     {
-      "module": "db/、畫面",
+      "module": "src/app/api/cases/master-lease-practice-flow.route.test.ts、case-term-overlap.route.test.ts、src/lib/pg/case-terms.test.ts",
+      "status": "modify",
+      "conflict_notes": "正式路由兩個方向與屋主結束此案件、續約的兩個原因、部署紀錄的件數。"
+    },
+    {
+      "module": "docs/data-model.md、docs/adr/0013",
+      "status": "modify",
+      "conflict_notes": "寫明新的規則與理由。"
+    },
+    {
+      "module": "registry.guard_case_term_overlap、registry.hold_case_term、registry.case_term_overlap",
       "status": "unaffected",
-      "conflict_notes": "沒有改。"
+      "conflict_notes": "函式不改，經同一份規則得到新的答案。"
+    },
+    {
+      "module": "轉租、委託管理、委託租賃",
+      "status": "unaffected",
+      "conflict_notes": "規則不變，有測試。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md（租賃單位、包租案件、結束此案件）。"
     }
   ],
   "knowledge_citations": [
@@ -62,6 +85,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程：修正既有說明的判斷，依據是已定案的 #1673。",
+  "skip_reason": "沒有新增新模組或新流程：把 #1706 已有的規則套用到漏掉的案件種類，依據是已定案的 #1585「承租人不搬」。",
   "external_benchmark": null
 }

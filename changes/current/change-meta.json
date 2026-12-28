@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
-  "title": "兩個人同時重送附件二，後到的一位一律看到附件二已經有人送出（#1686）",
+  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
+  "title": "後端：租約或包租到期、房子還沒歸還時，同一個單位不能再包租或租給別人（#1710）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1686"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1710"
 }

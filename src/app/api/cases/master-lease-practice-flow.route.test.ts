@@ -19,6 +19,7 @@ import { row, roster } from '@/lib/ownership/outcome-cases';
 import { advanceOwnership, verifyProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { defaultStatusAnnex } from '@/lib/status-annex';
+import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { statusAnnexPageMap } from '@/lib/status-annex/server';
 import { getContract } from '@/lib/contracts';
 import { actAsContext, actAsError, nextAnchorKey } from '@/lib/pg/route-test-kit';
@@ -73,6 +74,7 @@ import { GET as getLedger } from './[id]/ledger/route';
 import { POST as postMoveOut } from './[id]/move-out/route';
 import { POST as cancelMoveOut } from './[id]/move-out/cancel/route';
 import { POST as postReceipt } from './[id]/receipts/route';
+import { POST as postRelease } from './[id]/release/route';
 import { GET as listRepairs, POST as postRepair } from './[id]/repairs/route';
 import { GET as getRepair } from './[id]/repairs/[repairId]/route';
 import { POST as postRepairPhoto } from './[id]/repairs/[repairId]/photos/route';
@@ -440,8 +442,8 @@ async function acceptedMasterLeaseRequest(tag: string, owned?: OwnedProperty): P
   return { practice, owner, ownerPropertyId, anchorKey, requestId, practicePropertyId };
 }
 
-/** 第 2 步：從申請建立包租案件、填契約書與附件、指派、送簽，契約書與附件二模擬簽署完成。回傳生效中的包租案件。 */
-async function activeMasterLease(base: Omit<World, 'masterCaseId' | 'masterStartDate'>): Promise<World> {
+/** 從申請建立包租案件、填契約書與附件、指派。回傳可以送簽的草稿。 */
+async function readyMasterLease(base: Omit<World, 'masterCaseId' | 'masterStartDate'>): Promise<{ masterContractId: string; masterCaseId: string; masterStartDate: string }> {
   actAsAccount(base.practice, 'practice');
   const created = await postContract(req('POST', { property_id: base.practicePropertyId, case_kind: 'master_lease', request_id: base.requestId }));
   expect(created.status, await created.clone().text()).toBe(201);
@@ -458,6 +460,12 @@ async function activeMasterLease(base: Omit<World, 'masterCaseId' | 'masterStart
   );
   expect(put.status, await put.clone().text()).toBe(200);
   await fillRepresentative(masterContractId, 'partyB');
+  return { masterContractId, masterCaseId, masterStartDate };
+}
+
+/** 第 2 步：建立並填好包租案件、送簽，契約書與附件二模擬簽署完成。回傳生效中的包租案件。 */
+async function activeMasterLease(base: Omit<World, 'masterCaseId' | 'masterStartDate'>): Promise<World> {
+  const { masterContractId, masterCaseId, masterStartDate } = await readyMasterLease(base);
   await sendOk(masterContractId);
   expect(await stateOf(masterCaseId)).toBe('signing');
   await completeContract(masterContractId);
@@ -1155,4 +1163,59 @@ describe('整戶與分租單位的轉租期間重疊，送簽前擋下（#1260�
     expect(blockedWhileSending).toBe(true);
     await expectOverlap(w, lateDraft, wholeTaken, 'whole_unit');
   }, 180_000);
+});
+
+describe('租賃與包租之間，房子還沒點交歸還（#1710）', () => {
+  /** 屋主自己出租的草稿，可以送簽。 */
+  async function ownerLeaseDraft(owned: OwnedProperty): Promise<{ id: string; caseId: string }> {
+    actAsAccount(owned.owner, 'owner');
+    const created = await postContract(req('POST', { property_id: owned.ownerPropertyId, case_kind: 'lease' }));
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { id, case_id: caseId } = (await json(created)).data as { id: string; case_id: string };
+    const put = await putContract(
+      req('PUT', {
+        fields: { landlordName: '王大明', landlordEmail: owned.owner.email, tenantName: TENANT.name, tenantEmail: TENANT.email, startDate: taipeiDate(10), endDate: taipeiDate(375), rent: 21000 },
+        signing_method: 'online',
+        signature_fields: [{ id: 'a', signer: 'party_a', ...box }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }],
+      }),
+      ctx(id),
+    );
+    expect(put.status, await put.clone().text()).toBe(200);
+    const review = await postReviewDelivery(req('POST', { delivered_on: taipeiDate(-4) }), ctx(id));
+    expect(review.status, await review.clone().text()).toBe(200);
+    return { id, caseId };
+  }
+  /** 案件生效中，租期昨天屆滿。 */
+  async function expire(orgId: string, caseId: string): Promise<void> {
+    await activateCase(pk.kit, orgId, caseId);
+    await pk.kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
+      await db.query('UPDATE org.cases SET term_start = $2, term_end = $3 WHERE id = $1', [caseId, taipeiDate(-366), taipeiDate(-1)]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+  }
+  async function expectBlocked(contractId: string, message: string): Promise<void> {
+    const { res, check } = await checkThenSend(contractId, 'online');
+    expect(check.reasons).toContainEqual({ code: 'term_overlap', message });
+    expect(res.status).toBe(409);
+    if (check.reasons.length === 1) expect(await json(res)).toMatchObject({ error: message, code: 'term_overlap', blocked_by: 'whole_unit' });
+  }
+
+  it('包租期滿、業者還沒歸還：屋主的新租約擋下；屋主結束此案件之後能送簽', async () => {
+    const w = await activeMasterLease(await acceptedMasterLeaseRequest('master-holdover'));
+    await expire(w.practice.orgId, w.masterCaseId);
+    const lease = await ownerLeaseDraft(w);
+    await expectBlocked(lease.id, '這個物件的整戶，原包租已到期或終止，房子還沒點交歸還，不能再租給別人。原包租由業者完成退租點交，或登錄催告後推進到結算中，或期滿且沒有進行中的轉租時由屋主結束此案件，才能送簽');
+    const released = await postRelease(req('POST'), ctx(w.masterCaseId));
+    expect(released.status, await released.clone().text()).toBe(200);
+    await sendOk(lease.id);
+  }, 120_000);
+
+  it('屋主的租約到期、承租人還沒搬走：業者的包租擋下', async () => {
+    const base = await acceptedMasterLeaseRequest('lease-holdover');
+    const old = await ownerLeaseDraft(base);
+    await expire(base.owner.orgId, old.caseId);
+    const { masterContractId } = await readyMasterLease(base);
+    await expectBlocked(masterContractId, '這個物件的整戶，原租約已到期或終止，房子還沒點交歸還，不能包租給業者。原租約完成退租點交，或登錄催告後推進到結算中，才能送簽');
+  }, 120_000);
 });
