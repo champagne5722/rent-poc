@@ -71,6 +71,9 @@ afterAll(() => kit.close());
 let mailer: MockMailer;
 beforeEach(async () => {
   await kit.reset();
+  // actAs 的固定帳號真的是 A 組織的成員：他被記成自管租賃與轉租的出租人，要是組織成員才算數（migration 0610）；
+  // 經手人的姓名也要有帳號才顯示（migration 0611）
+  await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
   actAs(kit.orgA);
   stored.clear();
   mailer = createMockMailer();

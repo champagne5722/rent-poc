@@ -30,6 +30,9 @@ export async function seedOrgMember(
   return partyId;
 }
 
+// 成員的姓名存在成員列（migration 0611）。seedParty 給的名稱當成這個組織替他填的姓名，一起寫進成員列
+const TYPED_NAME = `(SELECT nullif(btrim(p.display_name), '') FROM control.parties p WHERE p.id = $4)`;
+
 /** 把已存在的 party 加為案件成員。案件要先存在（seedCases）。回傳 party ID。 */
 export async function seedCaseMember(
   withTx: WithTx,
@@ -41,9 +44,9 @@ export async function seedCaseMember(
   await withTx({ kind: 'org', orgId }, (tx) =>
     tx.query(
       options.ended
-        ? `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
-           VALUES ($1, $2, $3, $4, $5, tstzrange(now() - interval '2 days', now() - interval '1 day', '[)'))`
-        : `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`,
+        ? `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period, display_name)
+           VALUES ($1, $2, $3, $4, $5, tstzrange(now() - interval '2 days', now() - interval '1 day', '[)'), ${TYPED_NAME})`
+        : `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, $5, ${TYPED_NAME})`,
       [newUlid(), orgId, caseId, partyId, options.relation ?? 'lessee'],
     ),
   );
