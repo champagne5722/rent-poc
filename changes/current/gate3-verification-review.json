@@ -4,72 +4,62 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "每一條規則先有會失敗的測試",
+      "item": "這一輪每一項先有會失敗的測試",
       "status": "verified",
-      "proof_ref": "只有測試的 commit 95de81f 在沒有修正的程式上跑（PGlite 加本機真實 PostgreSQL 16）：removed-staff PGlite 版 27 項裡 16 項失敗、真實 PostgreSQL 版 28 項裡 16 項失敗、並行 6 項全部失敗、資料庫守門 9 項裡 6 項失敗、應用程式守門 3 項裡 1 項失敗。修正在 5bdbe35 之後"
+      "proof_ref": "只有測試的 commit 9be6ef7 在第一版的程式上跑：組織身分的寫入與移除同時發生 9 項裡 7 項失敗、指派與改歸屬同時發生 10 項裡 2 項失敗、轉租屋主與更正聯絡方式與席位依據 3 項失敗、既有資料 4 項失敗。修正在 1a3c36f 與 c419e24"
     },
     {
-      "item": "被移出組織的人讀不到原組織的案件；本人就是當事人的照常；組織裡其他人照常",
+      "item": "組織身分的寫入和移除成員分得出先後，用正式的 route 與寫入動作（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/removed-staff-suite.ts：PGlite 29 項、真實 PostgreSQL 30 項通過。完整 CI https://github.com/champagne5722/rent-poc/actions/runs/52295904680 第 3 片"
+      "proof_ref": "src/lib/case-store/org-membership-race.pg.test.ts 9 項：移除先開始、移除先開始但取消、寫入先開始、經手入口、成員入口、兩位管理員互相移除、多次寫入對一次移除"
     },
     {
-      "item": "沒有來源申請的包租案件照員工關係處理並列進待核對；轉租案件的屋主比照",
+      "item": "新的入口沒有走共用的確認就失敗",
       "status": "verified",
-      "proof_ref": "同檔「沒有來源申請的包租案件」四項；src/lib/pg/case-member-staff-gate.guard.test.ts「包租案件的出租人」"
+      "proof_ref": "src/lib/pg/org-membership.guard.test.ts（掃原始碼，含自我檢查）；src/lib/case-store/stale-membership.route.test.ts 逐一呼叫每個 API route，已經不是成員的人不得成功，也不得是伺服器錯誤"
     },
     {
-      "item": "同一個人兩種關係：資料庫函式、直接讀成員表、成員寫入的入口三邊相同",
+      "item": "席位在寫入當下記住是哪個組織派的",
       "status": "verified",
-      "proof_ref": "同檔「同一個人在同一件案件有兩種關係」四項"
+      "proof_ref": "src/lib/practitioner-assignment/seat-claim-race.pg.test.ts 10 項；src/lib/pg/case-member-staff-gate.guard.test.ts「有席位的列」「每一個席位都有紀錄」。原本不穩定的那一項已改成直接核對記住的組織，不比時間"
     },
     {
-      "item": "簽章席位看記上當時執業主體屬於哪個組織",
+      "item": "轉租屋主照常讀得到；只有就是舊包租出租人那一位時照在職關係",
       "status": "verified",
-      "proof_ref": "同檔「簽章席位」七項；守門測試「有席位的列」「執業主體歸屬的歷程」"
+      "proof_ref": "src/lib/case-store/removed-staff-suite.ts「沒有來源申請的包租案件」五項，PGlite 與真實 PostgreSQL 各一次"
     },
     {
-      "item": "移除成員與讀寫同時發生時的先後（真實 PostgreSQL）",
+      "item": "更正承租人聯絡方式只看有效的關係",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/removed-staff-concurrency.pg.test.ts 6 項通過。完整 CI 第 9 片（PostgreSQL 18）"
+      "proof_ref": "同檔「更正承租人的聯絡方式」兩項"
+    },
+    {
+      "item": "被移出組織的人讀不到原組織的案件；本人就是當事人的照常；組織裡其他人照常；案件換手之後不變",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/removed-staff-suite.ts（PGlite 與真實 PostgreSQL）；removed-staff-concurrency.pg.test.ts"
     },
     {
       "item": "既有資料上套用 migration，成員列沒有被改寫（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "src/lib/pg/case-member-staff-gate-existing-data.pg.test.ts 8 項通過。完整 CI 第 4 片。示範站的資料庫連不到，沒有在上面跑"
+      "proof_ref": "src/lib/pg/case-member-staff-gate-existing-data.pg.test.ts。示範站的資料庫連不到，沒有在上面跑"
     },
     {
-      "item": "舊版程式配新資料庫實跑",
+      "item": "延遲，組織脈絡與成員脈絡分開量",
       "status": "verified",
-      "proof_ref": "本機：舊版程式 dev 9b7c26d 加 0610，全部測試 28,271 項裡 28,104 通過、158 失敗、9 略過；失敗分類與換成調整過資料準備後的重跑結果（38 個檔 1,311 通過、1 失敗）寫在第 1 關的 top_unknowns 與 PR"
-    },
-    {
-      "item": "案件換手之後規則不變",
-      "status": "verified",
-      "proof_ref": "removed-staff-suite.ts「案件交給別的組織經手之後（ADR-0122）」"
-    },
-    {
-      "item": "讀取成本",
-      "status": "verified",
-      "proof_ref": "本機 PostgreSQL 16，同一個人是 1000 件案件的成員：讀案件表 13 到 16 毫秒變成 80 到 95 毫秒，讀成員表 13 毫秒變成 111 到 140 毫秒，大約每一列多 0.08 毫秒。量測時機器另有測試在跑，只量了這一種形狀，沒有做最佳化"
+      "proof_ref": "本機 PostgreSQL 16，套用 0610 前後各兩輪，中位數。組織脈絡：空交易 0.09 變 0.13 毫秒、讀一件 0.31 變 0.36、列 1000 件 0.63 變 0.69。成員脈絡：讀一件 0.25 變 0.40、列自己的 1000 件 13 變 91。同一個人 10 條連線並行 3 秒：每秒 6,336 與 7,584 個交易，沒有因為鎖變慢。只量了這幾種形狀"
     },
     {
       "item": "手動的完整 CI（不部署）",
       "status": "verified",
-      "proof_ref": "合併 dev 之後：https://github.com/champagne5722/rent-poc/actions/runs/52316597881，commit 8c99084，結論通過。合併之前：https://github.com/champagne5722/rent-poc/actions/runs/52295904680，commit 8366384，結論通過。兩次的數字相同：static、image、slop、usability 通過；測試 12 片：1,245 個測試檔通過、1 個略過，28,357 項通過、0 失敗、9 項略過；check 的真實 PostgreSQL 18 檢查：104 個檔 2,029 項通過，沒有跳過。deploy、acceptance、refill 略過（分支不是 demo）。8c99084 之後只有 changes/ 的四關檔與錯誤歷史"
-    },
-    {
-      "item": "node 測試與 shell 測試",
-      "status": "verified",
-      "proof_ref": "CI 的 script-tests 在 8366384、8c99084、bc38ffb 都通過。本機 Node 26.15.1 跑 npm run test:scripts：node 測試 1,234 項，1,229 通過、0 失敗、5 略過；shell 測試 heavy 68、scratch-data 10 全過，pg-test 78 過 1 失敗（kill -9 那一項，沒有改動的 dev 在這個容器同樣失敗，CI 通過）"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52369762398，commit 784dda5。結論通過。static、image、slop、usability、check 通過；1,249 個測試檔通過、1 個略過，28,653 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 106 個檔 2,055 項，沒有跳過。deploy、refill、acceptance 略過（分支不是 demo）。之後只改 changes/"
     },
     {
       "item": "npm run verify",
       "status": "verified",
-      "proof_ref": "本機 Node 26.15.1，commit 6db1a05，結果行 RESULT run=0（typecheck=0 vitest=0 node-test=0 lint=0 ran=yes）。型別檢查通過；有關的 vitest 547 個測試檔通過，12,911 項通過、7 項略過（接了本機真實 PostgreSQL 16）；node 測試整組 1,234 項，1,229 通過、0 失敗、5 略過；lint 改到的 51 個檔通過。範圍判斷印出「範圍無法判斷，完整測試交給合併前檢查」（改到資料庫結構與測試環境），完整測試以 CI 為準。這個 commit 之後合併了 dev（文件與一支腳本測試）並改了四關檔，沒有重跑 verify"
+      "proof_ref": "通過（RESULT run=0，commit 784dda5，本機 Node 26、真實 PostgreSQL 16）。型別檢查與 lint 通過；有關的 659 個測試檔 15,153 項通過、7 項略過；node 測試 1,252 項，1,247 通過、0 失敗、5 略過。有關的測試檔太多，把 HEAVY_TIMEOUT 從預設 1500 秒調長才跑得完"
     }
   ],
-  "senior_pm_perspective": "使用者看得到的結果只有一句：人一離開公司，立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常。這一句現在由測試守住。要讓使用者知道的代價有一個：沒有來源申請的舊包租案件，真的屋主在有人核對之前也讀不到，而核對的畫面還沒有做；示範站有幾件要等部署紀錄。",
+  "senior_pm_perspective": "使用者看得到的結果只有一句：人一離開公司，立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常。寫入和移除同時發生時也分得出先後。要讓使用者知道的代價有兩個：沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；通知的收件人在 #1819。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -80,37 +70,47 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "人一離開公司，立刻看不到、也動不了公司的案件",
-      "delivered_evidence": "removed-staff-suite.ts 與 removed-staff-concurrency.pg.test.ts；移除成立之後成員身分的讀寫都被拒絕。組織身分下已經在執行中的那一個請求不在這次的鎖裡",
+      "delivered_evidence": "讀取與寫入都做到，組織身分下進行中的請求也分得出先後（org-membership-race.pg.test.ts）。通知的收件人在 #1819",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "他自己是屋主或承租人的案件照常",
-      "delivered_evidence": "同檔「屋主本人是當事人…照常讀得到」「承租人照常讀得到自己的案件」",
+      "delivered_evidence": "removed-staff-suite.ts「屋主本人是當事人…照常讀得到」「轉租案件的屋主是本人」「承租人照常讀得到自己的案件」",
       "status": "pass"
     },
     {
-      "ceo_requirement": "在職與否看案件成立時那個組織，不看執業主體現在屬於誰（主控定）",
-      "delivered_evidence": "席位用那一列建立時執業主體的歸屬；其餘用案件所在的組織。既有的執業主體如果改過歸屬，第一次改歸屬之前的席位一律不算數",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "資料庫和程式用同一個判斷來源（主控定）",
-      "delivered_evidence": "讀取政策與應用程式都問 org.case_member_live；兩個守門測試擋下繞過的寫法",
+      "ceo_requirement": "資格在動資料的交易裡確認，共用入口一處並加守門（主控定）",
+      "delivered_evidence": "withTx 的開頭一處；兩個守門測試",
       "status": "pass"
     },
     {
-      "ceo_requirement": "來源不明的舊包租案件一律當成員工關係處理，離開就讀不到，並列進待核對（主控定）",
-      "delivered_evidence": "規則已生效；待核對只做到資料庫函式與部署紀錄的筆數，審核台的畫面與裁決沒有做",
+      "ceo_requirement": "席位在寫入當下記住派的組織，舊資料分不清的列待核對（主控定）",
+      "delivered_evidence": "registry.case_seat_basis；執業主體改過歸屬的舊席位不算數並列出",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "轉租屋主照常，分不清的列待核對但不擋（主控定）",
+      "delivered_evidence": "規則與待核對兩類都有測試；審核台的畫面沒有做",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "既有資料與舊版程式配新資料庫要實際跑過",
-      "delivered_evidence": "都實跑了（本機 PostgreSQL 16）；示範站的資料庫連不到",
+      "ceo_requirement": "重複判斷只看有效的關係（主控定）",
+      "delivered_evidence": "removed-staff-suite.ts「更正承租人的聯絡方式」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "帳務旗標不是必要的就移出（主控定）",
+      "delivered_evidence": "已還原成和 dev 相同",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "migration 不得因既有資料失敗，不改寫既有成員列（主控定）",
+      "delivered_evidence": "本機真實 PostgreSQL 模擬通過；示範站的資料庫連不到",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "完整 CI（手動、不部署）",
-      "delivered_evidence": "合併 dev 前後各一次：52295904680（8366384）與 52316597881（8c99084），都通過",
+      "delivered_evidence": "52369762398（784dda5）",
       "status": "pass"
     },
     {

@@ -1,38 +1,60 @@
 {
   "change_id": "RENT-1789-LEAVE-ORG-CASE-ACCESS",
-  "spec_summary": "案件成員列分兩種：本人就是當事人，以及因為在職才被記上。後一種只在當事人仍是記上當時所靠的那個組織的成員時算數。規則寫在資料庫的 org.case_member_staff_org（migration 0610），讀取政策、資料庫函式與應用程式都經 org.case_member_live 問它。簽章席位用新表 registry.practice_entity_org_periods 對出記上當時執業主體屬於哪個組織。沒有來源申請的包租案件，出租人照員工關係處理。查不到依據的成員列由 registry.case_member_basis_review() 列給平台營運者。案件成員寫入別的組織資料的入口先鎖住靠到的組織成員資格。規格是議題 #1789；依據 ADR-0012（組織隔離）、ADR-0016 決議 15、16（案件成員）、ADR-0122（經手紀錄）、P0-02 AC6（移除成員立即失效）。",
+  "spec_summary": "兩個判斷各一處。（一）動資料的人還是不是組織成員：withTx 的開頭呼叫 control.hold_org_membership，在同一個交易確認並握住；刪除成員資格的觸發器等握住的人結束。移除先成立，動作被拒絕並回 401；動作先成立就算數。（二）案件成員列算不算數：規則在 org.case_member_staff_org，讀取政策、資料庫函式與應用程式都經 org.case_member_live 問它。簽章席位在寫入的同一個交易由觸發器記進 registry.case_seat_basis（哪個組織派的）；指派前先鎖住執業主體並確認仍屬於自己的組織。轉租屋主是本人，只有就是舊包租案件記的那一位出租人時照在職關係。查不到依據的列由 registry.case_member_basis_review() 列給平台營運者，共五類，附現在讀不讀得到。更正承租人聯絡方式時只看算數的關係。規格是議題 #1789；依據 ADR-0012（組織隔離）、ADR-0016 決議 15、16（案件成員）、ADR-0122（經手紀錄）、P0-02 AC6（移除成員立即失效）。",
   "out_of_scope": [
     "PR #1747 的另外兩件",
+    "通知與簽署重寄的收件人（#1819）",
     "審核台的畫面與裁決動作",
     "代管租賃出租人的規則",
-    "寄送與不用登入的連結",
+    "不用登入的連結",
+    "角色變更",
     "移除成員時改派承辦人與席位"
   ],
   "system_impact_table": [
     {
       "module": "db/migrations/0610_case_member_staff_gate.sql",
       "status": "modify",
-      "conflict_notes": "新增。新表一張、函式七個、觸發器兩個；改 org.case_members 的 self_read 與 peer_read 兩條政策；取代 org.case_relations_of_current_party 與 registry.listing_viewer_is_owner（簽章不變）。沒有對 org.case_members 的寫入，沒有新增或修改既有欄位。"
+      "conflict_notes": "新增。新表一張（registry.case_seat_basis）；觸發器在 control.org_memberships 一個、org.case_members 兩個；改 org.case_members 的 self_read 與 peer_read 兩條政策；取代 org.case_relations_of_current_party 與 registry.listing_viewer_is_owner（簽章不變）。沒有對 org.case_members 的寫入，沒有新增或修改既有欄位。"
     },
     {
-      "module": "src/lib/authorize/load-facts.ts、src/lib/case-store/member-tx.ts、src/lib/case-detail/load.ts、src/lib/tenant/queries.ts、src/lib/cases/member-live-sql.ts",
+      "module": "src/lib/pg/with-tx.ts、src/lib/request-context.ts、src/lib/org-route.ts、src/lib/authorize/response.ts",
       "status": "modify",
-      "conflict_notes": "查關係的地方改問資料庫的同一個判斷。withCaseMemberTx 的第一步改成會鎖住成員資格的函式。"
+      "conflict_notes": "組織身分的交易一律在開頭確認成員資格。不照一般方式的四種（管理成員、加入組織、換發登入、寄送結果寫回）要明寫，守門逐檔登記次數與理由。失去資格時統一回 401。"
+    },
+    {
+      "module": "src/lib/orgs/members.ts",
+      "status": "modify",
+      "conflict_notes": "移除成員與改角色只接受先鎖住全部管理員的交易。#1788 也在談管理員，但只有決定紀錄與原型，沒有改這個檔。"
+    },
+    {
+      "module": "src/lib/practitioner-assignment/repository.ts、src/app/api/contracts/[id]/practitioners/route.ts",
+      "status": "modify",
+      "conflict_notes": "寫入席位之前鎖住執業主體並確認仍屬於自己的組織；不符時和原本「不是自己的指派」同一個回應。"
+    },
+    {
+      "module": "src/lib/authorize/load-facts.ts、src/lib/case-store/member-tx.ts、src/lib/case-store/repository.ts、src/lib/case-detail/load.ts、src/lib/tenant/queries.ts、src/lib/cases/member-live-sql.ts",
+      "status": "modify",
+      "conflict_notes": "查關係的地方改問資料庫的同一個判斷，包含更正聯絡方式時「已經是成員」的判斷。"
+    },
+    {
+      "module": "src/lib/signing-module/module.ts",
+      "status": "modify",
+      "conflict_notes": "寄送結果寫回不再確認成員資格。收件人的規則沒有改，在 #1819。"
     },
     {
       "module": "src/app/api/cases/[id]/ledger/route.ts",
-      "status": "modify",
-      "conflict_notes": "三個寫入旗標只在經手的組織這條路徑是 true（寫入的 route 本來就只收這條路徑）。#1735 也改帳務，但不是這個檔的這一段。"
+      "status": "unaffected",
+      "conflict_notes": "第一版改過的三個旗標已還原，和 dev 相同。"
     },
     {
       "module": "src/lib/pg/rls-cases/cases.ts",
       "status": "modify",
-      "conflict_notes": "登記新表與營運者函式。"
+      "conflict_notes": "登記新表與函式。"
     },
     {
       "module": "既有測試的資料準備",
       "status": "modify",
-      "conflict_notes": "34 個既有的測試與測試輔助檔、3 個共用的測試工具檔。只改資料準備，不改被測的程式：靠在職身分的成員列補上所靠組織的成員資格（joinOrg）；要讓屋主以成員身分讀的包租案件補上來源申請（markCaseSourced，有申請測試工具的用真的申請）；簽章席位補上席位欄與執業主體（seedSeat）。照新規則改寫斷言的有三處：沒有申請的包租案件，出租人不算刊登的屋主（hosted-read-suite 兩項改用委託租賃的委託人，另加一項包租的反例）；成員資格過期時成員寫入的入口在第一步就拒絕（member-tx.test.ts）。"
+      "conflict_notes": "只改資料準備，不改被測的程式。測試直接寫一個沒有帳號的當事人編號時，共用工具替他補帳號與成員資格；測試自己建過帳號的照測試寫的，不補。靠在職身分的成員列補上所靠組織的成員資格（joinOrg）；包租案件補來源申請（markCaseSourced）；簽章席位補席位欄與執業主體（seedSeat）。並行測試用 asCallerOf，每個並行的呼叫各有自己的身分。"
     },
     {
       "module": "#1747 的另外兩件（0611 到 0613）",
@@ -64,13 +86,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "不是新模組、新流程或重大的產品決策，因為這次只收緊既有的存取規則：沒有新的畫面、新的操作步驟或新的資料欄位，使用者照原本的方式操作。會讓既有使用者感覺到的只有一種情況（沒有來源申請的舊包租案件，出租人不是業者的成員時讀不到），這個取捨是主控定的，列在第 1 關等使用者核准；同類產品怎麼做對這個判斷沒有幫助，所以不做外部標竿。",

@@ -24,13 +24,13 @@
     },
     {
       "id": "PE-RENT-019",
-      "trigger_condition": "判斷「過去記上的關係」時讀的是會變動的現況（執業主體現在屬於哪個組織），現況一改，舊紀錄的判斷跟著變（PR #1747 第一項被盲審退回）",
-      "root_cause": "沒有先問這個欄位之後會不會被改、誰會改",
+      "trigger_condition": "判斷「過去記上的關係」時讀會變動的現況（執業主體現在屬於哪個組織），或事後用時間去推當時的狀態，現況一改或兩件事同時發生就判錯（PR #1747 第一項與這張 PR 的第一版被盲審退回）",
+      "root_cause": "寫入當下就知道的事沒有記下來，留到讀取時才推",
       "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/removed-staff-suite.ts"
+      "new_check_or_test_ref": "src/lib/practitioner-assignment/seat-claim-race.pg.test.ts"
     },
     {
       "id": "PE-RENT-020",
@@ -46,6 +46,46 @@
       "id": "PE-RENT-021",
       "trigger_condition": "本機同時跑兩個完整測試，又在其中一輪進行中修改了它會讀的 migration，那一輪的結果作廢重跑，多花一個多小時",
       "root_cause": "長時間的驗證開始之後還在改它的輸入；沒有先把要驗的版本固定在另一個工作目錄",
+      "category": "reporting",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-17891",
+      "trigger_condition": "動資料的交易沒有自己確認組織成員資格（這張 PR 的第一版被盲審退回）",
+      "root_cause": "只處理了案件成員身分的入口，沒有列出組織身分的入口；路由測試用替身供應身分，沒有測到這條規則",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/org-membership.guard.test.ts"
+    },
+    {
+      "id": "PE-RENT-17892",
+      "trigger_condition": "並行測試的名稱寫「正式寫入」，實際呼叫的是唯讀動作，所以沒有證明寫入分得出先後（這張 PR 的第一版被盲審退回）",
+      "root_cause": "寫完測試沒有核對被呼叫的動作真的會改資料",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/org-membership-race.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-17893",
+      "trigger_condition": "為了擋可疑的舊資料，把相關但身分明確的人（轉租案件的屋主）一起擋下（這張 PR 的第一版被盲審退回）",
+      "root_cause": "用「所連的案件缺來源」代替「這個人是不是那位可疑的人」",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/removed-staff-suite.ts"
+    },
+    {
+      "id": "PE-RENT-17894",
+      "trigger_condition": "把提交、推送和測試串在同一個指令，沒看結果就推了有 18 項測試失敗的 commit，完整 CI 要重跑",
+      "root_cause": "推送沒有以測試通過為條件",
       "category": "reporting",
       "occurrence_count": 1,
       "high_loss": false,
