@@ -256,10 +256,11 @@ describe('GET /api/payment-accounts/holder-options', () => {
         `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '測試案件')`,
         [caseId, kit.orgA],
       );
-      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), kit.orgA, caseId, tenant]);
+      // 姓名是本組織在成員列填的（migration 0611）；沒有姓名的承租人不列入選單
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, 'lessee', '林承租')`, [newUlid(), kit.orgA, caseId, tenant]);
     });
     const body = await json(await getHolderOptions());
-    expect(body.data.map((o: { partyId: string }) => o.partyId)).toContain(tenant);
+    expect(body.data.filter((o: { partyId: string }) => o.partyId === tenant)).toEqual([{ partyId: tenant, displayName: '林承租' }]);
   });
 
   it('viewer 不能管理收款帳戶，所以拿不到選單，回 403', async () => {
