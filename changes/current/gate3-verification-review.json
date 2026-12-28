@@ -65,8 +65,8 @@
     },
     {
       "item": "完整 CI",
-      "status": "honestly_limited",
-      "proof_ref": "推送後手動執行，執行編號寫在 PR #1718 的留言"
+      "status": "verified",
+      "proof_ref": "commit 2596f9f 全部通過，28383 項通過、0 失敗、9 項略過；真實 PostgreSQL 的測試 104 個檔 2010 項通過、沒有跳過；沒有部署：https://github.com/champagne5722/rent-poc/actions/runs/52265339720 。前一個 commit 767a7bd 也全部通過（28382 項）：https://github.com/champagne5722/rent-poc/actions/runs/52264763017"
     }
   ],
   "senior_pm_perspective": "委託結束後屋主不必做任何動作就能接著處理租約，承租人不必重簽。畫面還沒有操作入口，所以這一張併入後，屋主實際上還按不到，要等畫面的票。",
@@ -130,8 +130,8 @@
     },
     {
       "ceo_requirement": "`npm run verify` 通過，CI 全部通過",
-      "delivered_evidence": "這一輪的結果寫在 PR #1718 的留言（npm run verify 與手動的完整 CI）",
-      "status": "honestly_limited"
+      "delivered_evidence": "npm run verify（Node 26.15，2596f9f）通過：型別檢查、有關的測試 16340 項通過（另有 1742 項是真實 PostgreSQL 的測試，本機沒有設定資料庫而略過，由 CI 執行）、node 測試 1181 項、改到的 149 個檔 lint，0 失敗。完整 CI（2596f9f）28383 項通過、0 失敗：https://github.com/champagne5722/rent-poc/actions/runs/52265339720",
+      "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
