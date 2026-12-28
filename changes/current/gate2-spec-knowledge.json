@@ -72,6 +72,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "修正既有的登入與註冊規則，沒有新模組。",
+  "skip_reason": "不是新模組、新流程或重大決策，因為步驟與入口都不變，只修正既有登入與註冊的規則；看得見的改變是驗證碼有時是 8 碼，以及營運者判定歸屬時多一個必填欄位，兩者都列為等使用者核准。",
   "external_benchmark": null
 }
