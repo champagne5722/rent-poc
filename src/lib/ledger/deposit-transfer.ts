@@ -1,7 +1,9 @@
 // 押金移轉的一邊（#1557）。結束上一件案件與鎖的順序在 case-store/renewal-settlement.ts，這裡只寫帳。
 //
 // - tx 的組織脈絡必須是這件案件所在的組織。兩件案件在不同組織時，呼叫端換組織各呼叫一次（ADR-0015 決議 9）。
-// - 呼叫端必須先鎖住兩件案件與它們的押金台帳（lockDepositLedger）。
+// - 呼叫端必須先鎖住兩件案件與它們的押金台帳（lockDepositLedger）。每一件都是先 lockCase、再鎖押金台帳。
+//   這個檔自己不鎖案件：上鎖順序的守門測試（#1781、#1784 的 lock-order.guard.test.ts）併入後，登記成「由呼叫端鎖」，
+//   呼叫端是 case-store/renewal-settlement.ts。要改哪裡寫在 README 的「續約的押金移轉：鎖與寫入的順序」。
 // - 分錄與 org.deposit_transfers 同一個交易。寫過的一邊再寫時丟錯，整個交易回滾：重複執行在呼叫端就會因為狀態不符而停下，
 //   走到這裡代表程式有誤，不得當成成功。
 

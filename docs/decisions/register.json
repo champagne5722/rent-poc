@@ -971,12 +971,8 @@
     "#1557",
     "#1723 comment 8142306287"
    ],
-   "status": "已定還沒做",
+   "status": "做了一部分",
    "gaps": [
-    {
-     "ticket": 1557,
-     "what": "起租日自動結束舊約與轉押金還沒併入 dev（PR 1715 是 Draft）"
-    },
     {
      "ticket": 1559,
      "what": "押金多退少補還不能記"
@@ -994,14 +990,27 @@
      "what": "畫面沒有續約按鈕與續約草稿"
     }
    ],
-   "note": "「在新約起租日」出自他同意的第二次建議（#1471 留言 8040354206，見 S50）。整理：租金沒收齊就先不結束、押金先不轉，是主控定的（#1471 留言 8048215447 的「定了什麼」、#1557），公開紀錄沒有使用者講到這一點；PR 1715 的轉貼原文不當出處。",
+   "note": "「在新約起租日」出自他同意的第二次建議（#1471 留言 8040354206，見 S50）。整理：租金沒收齊就先不結束、押金先不轉，是主控定的（#1471 留言 8048215447 的「定了什麼」、#1557），公開紀錄沒有使用者講到這一點；PR 1715 的轉貼原文不當出處。 2026-12-28 補：上一件有欠款、有預收租金，或續約案件自己走不下去時，先不結束、押金不動並通知屋主，也是主控定的保守做法（ADR-0123 決議 4 標「待確認」）；出路在 #1731。",
    "history": [
     {
      "date": "2026-12-28",
      "field": "content",
      "reason": "「租金沒收齊就先不動」在公開紀錄的提問與原話裡都找不到，移到備註",
      "evidence": "#1723 comment 8142306287"
+    },
+    {
+     "date": "2026-12-28",
+     "field": "gaps",
+     "reason": "起租日自動結束舊約與轉押金由 #1557 的這一張 PR 併入 dev，缺口拿掉；多退少補、欠款與預收租金的出路仍是缺口",
+     "evidence": "src/lib/case-store/renewal-settlement.ts、src/app/api/cases/case-renewal-settlement.pg.test.ts、#1557"
     }
+   ],
+   "evidence": [
+    "src/lib/case-store/renewal-settlement.ts",
+    "src/lib/case-store/renewal-settlement-suite.ts",
+    "src/app/api/cases/case-renewal-settlement.route.test.ts",
+    "src/app/api/cases/case-renewal-settlement.pg.test.ts",
+    "docs/adr/0123-renewal-is-succession-prior-case-closes-from-active-and-deposit-moves-on-the-new-start-date.md"
    ]
   },
   {
@@ -1567,10 +1576,6 @@
      "what": "出售沒有紀錄，實作票還沒拆"
     },
     {
-     "ticket": 1557,
-     "what": "續約結束舊約還沒併入 dev"
-    },
-    {
      "ticket": 1727,
      "what": "續約沒有畫面"
     },
@@ -1588,6 +1593,12 @@
      "field": "gaps",
      "reason": "#1584、#1553、#1554 是規格、沒有驗收條件，改指到各自的實作票",
      "evidence": "#1557、#1561、#1594、#1596、#1599、#1727、#1728"
+    },
+    {
+     "date": "2026-12-28",
+     "field": "gaps",
+     "reason": "續約結束舊約由 #1557 的這一張 PR 併入 dev，缺口拿掉",
+     "evidence": "src/lib/case-store/renewal-settlement.ts、src/app/api/cases/case-renewal-settlement.pg.test.ts、#1557"
     }
    ]
   },
@@ -2063,18 +2074,22 @@
     "#1553",
     "#1557"
    ],
-   "status": "已定還沒做",
+   "status": "做了一部分",
    "gaps": [
-    {
-     "ticket": 1557,
-     "what": "PR 1715 是 Draft，還沒併入 dev"
-    },
     {
      "ticket": 1762,
      "what": "續約書沒有寫「不另點交」"
     }
    ],
-   "note": "「舊約自動結束」使用者核准過，見 S27；不做退租點交是主控照續約時房子沒有返還整理的。"
+   "note": "「舊約自動結束」使用者核准過，見 S27；不做退租點交是主控照續約時房子沒有返還整理的。",
+   "history": [
+    {
+     "date": "2026-12-28",
+     "field": "gaps",
+     "reason": "續約而結束的上一件不要求也不產生退租點交紀錄，由 #1557 的這一張 PR 併入 dev，缺口拿掉",
+     "evidence": "src/lib/case-store/renewal-settlement-suite.ts、#1557"
+    }
+   ]
   },
   {
    "id": "I04",

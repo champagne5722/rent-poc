@@ -19,6 +19,26 @@
 - 新增事件類型：寫事件定義，用 `extendLedgerRegistry` 擴充登錄表，當 `postJournal` 的第三個參數傳入。不改 `post.ts`，也不改 migration（資料庫的事件類型欄位是開放字串）。
 - 業務函式（`confirmReceipt()` 等）放在本目錄，組好 payload 再呼叫 `postJournal()`。F 線的 `recordHandoverRelease`、`recordHandoverReceipt` 也放這裡（ADR-0024）。
 
+## 續約的押金移轉：鎖與寫入的順序（#1557）
+
+`deposit-transfer.ts` 只寫帳，不自己鎖案件。唯一的呼叫端是 `src/lib/case-store/renewal-settlement.ts`，鎖與寫入的順序由它固定：
+
+1. 鎖：上一件案件（`lockCase`）、上一件的押金台帳（`lockDepositLedger`）、續約案件、續約案件的押金台帳、收款帳戶、稽核鏈。每一件都是先案件、再押金台帳；兩件之間固定先上一件。
+2. 讀：全部條件在鎖住之後才讀。
+3. 寫：上一件的轉出分錄、上一件的押金台帳結清、上一件結案、續約案件的轉入分錄、通知、稽核。全部在同一個交易。
+
+轉出的分錄寫在上一件結案**之前**，轉入寫在還在生效中的續約案件，所以沒有任何一筆分錄寫進已經結束的案件。續約簽完的當下，`lockSourceBeforeActivation` 在案件生效（會寫稽核）之前先鎖上一件與它的台帳。
+
+同時在做的三張帳務修正都還沒併入 `dev`。下表是讀它們的分支之後確認的，「先併入的是它」與「先併入的是 #1557」兩種順序都試併過：
+
+| 票（分支） | 它的規則 | 這裡為什麼成立 | 後併入的那一張要改什麼 |
+|---|---|---|---|
+| #1781（`claude/split-closed-case-ledger`） | 已結束的案件不得新增分錄（migration `0625` 的觸發器，寫分錄前鎖案件列再看狀態；同一個交易內結案並寫分錄不擋） | 兩筆分錄寫入時案件都還在生效中，而且案件列已經被這個交易鎖住，觸發器不會多等 | `lock-order.guard.test.ts` 的 `JOURNAL_WRITERS` 與 `DEPOSIT_LEDGER_LOCKERS` 各加一列 `'lib/ledger/deposit-transfer.ts': { by: 'caller', callers: ['lib/case-store/renewal-settlement.ts'] }`；照它的規定在 `case-closed-ledger.pg.test.ts` 加一項並行測試，或指到 `src/app/api/cases/case-renewal-settlement.pg.test.ts` |
+| #1784（`claude/split-prepaid-termination-lh8uzh`） | 寫案件的帳一律先 `lockCase` 再鎖押金台帳；入帳確認也先鎖案件 | 順序相同。入帳確認改成先鎖案件之後，和這裡在案件列就排隊，不會一個拿著台帳等案件 | 同一份 `lock-order.guard.test.ts` 的同兩列登記（#1781 與 #1784 各有一份這個檔，它們之間要先合成一份） |
+| #1721（`claude/split-receipt-limits`） | 入帳日與押金上限只管入帳確認；續約轉入的押金只有分錄，不受上限限制 | 轉入不是入帳確認，不經過它的觸發器。轉入後餘額已達約定金額時，不得再登錄押金，和它的說明一致 | 只有測試資料：登錄入帳的案件要先有簽完的合約。`renewal-settlement-suite.ts` 的 `pair()` 與 `renewAgain()`、`case-renewal-settlement-test-kit.ts` 的 `seed()`，在開帳務之前各呼叫一次 `signCaseContract()` |
+
+雙方同意提前終止（#1786，`claude/mutual-early-termination-gkqz4w`）在發起退租時登記，案件當下進退租中；這裡看到上一件不是生效中就不處理，兩邊都不用改。
+
 ## 業務函式：入帳確認（MIL-125）
 
 入口是 `src/lib/ledger/receipts.ts`，不從 `index.ts` 匯出，因為 `index.ts` 只放不碰資料庫的純函式。
