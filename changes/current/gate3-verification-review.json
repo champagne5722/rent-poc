@@ -1,61 +1,109 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "author_model": "Anthropic Claude",
+  "change_id": "RENT-1723-DOC-CORRECTION",
+  "author_model": "claude-sonnet-5-6",
   "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
-      "item": "對照表的單元測試",
+      "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "node --test scripts/ci/decision-register.test.mjs（Node 26.15.1）：41 項，40 通過、0 失敗、1 略過（dev 上還沒有對照表可比）。前兩次退回時先失敗再通過的紀錄見前一位的留言；這一次新增 1 項，檢查 S13、S18、S22 與缺口不得指到規格"
+      "proof_ref": "在 1a83cd5 跑 npm run test:scripts，Node 24.24.0，scripts/hooks、scripts/ci、scripts/demo-reset 共 48 個測試檔：1200 項，1195 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項。併入 dev（含 #1734）之後重跑，Node 26.15.1，49 個測試檔：1241 項，1235 項通過、0 失敗、6 項略過；heavy 68 項、scratch-data 10 項通過，pg-test 失敗同一項"
     },
     {
-      "item": "其他腳本測試",
+      "item": "讀文件與用詞的程式測試、手冊示範帳號測試",
       "status": "verified",
-      "proof_ref": "hooks 247 通過；ci 930 項，924 通過、0 失敗、6 略過；demo-reset 57 通過；heavy.test.sh、scratch-data.test.sh 通過；兩個改到的 .mjs 通過 eslint。pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），在 origin/dev 23d8eda 上也是 78 通過、1 失敗"
+      "proof_ref": "npm test 指定 16 個測試檔（Node 22.24.0）：977 項通過、0 失敗。1a83cd5 上 npm run verify 另跑有關的 130 個檔（Node 24 環境）：3113 項通過，型別檢查與改到檔案的 lint 通過；verify 的 node 測試那一段在本機啟動不了（旗標不認得），改由上一項的 test:scripts 補跑"
     },
     {
-      "item": "對 GitHub 查票與原話",
+      "item": "文件檢查",
       "status": "verified",
-      "proof_ref": "--tickets 結束碼 0"
+      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉（不含錨點與外部連結）；改到的 JSON 能解析；D-22 與 D-26 的 SVG 通過 xmllint；決策紀錄相對 dev 刪除 0 行；相對 dev 沒有改 .ts、.tsx、.sql，.mjs 只新增 scripts/ci/doc-status-consistency.test.mjs"
     },
     {
-      "item": "每個缺口對到票的驗收句子",
+      "item": "D-26 的 PNG",
       "status": "verified",
-      "proof_ref": "155 個缺口、83 張票，腳本比對每一句都在票的本文、票都開著；句子是不是真的蓋住缺口是人判斷的，還沒有別人複核"
+      "proof_ref": "從 SVG 重新匯出 1600x896 並目視：後台那一格是「後台用 shadcn/ui 的官方元件」，其餘文字與位置相同。沒有跑 diagram-design 的兩支檢查腳本，雲端沒有裝"
     },
     {
-      "item": "票的加註沒有改到原文",
-      "status": "verified",
-      "proof_ref": "28 張票加註前後比對，文字相同；差別只有平台把全形空白換成半形、頁尾簽名移到最下面，以及 #1745 原本壞掉的連結多了兩個反引號"
-    },
-    {
-      "item": "從畫面走過",
+      "item": "pg-test.test.sh 的 kill -9 一項",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "這次沒有操作任何畫面；沒走過的條目標沒驗到，綁 #1746 或 #1278"
+      "proof_ref": "雲端容器 79 項失敗 1 項，和前一輪同一項；本 PR 在 scripts/ 只新增一支 scripts/ci 的測試檔，沒有改 pg-test 相關檔案"
     },
     {
-      "item": "條文",
+      "item": "承租人登入掃描沒有遺漏",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "租賃條例第 12 條依 PR 1749 的查證全文與 repo 內的範本文字；全國法規資料庫在這個環境連不到，沒有重新核對"
+      "proof_ref": "關鍵字掃描 735 檔，換了說法的句子掃不到，不能證明沒有遺漏。第一次掃描漏了 17 份中文檔名的檔案，已補掃"
     },
     {
-      "item": "排程在 GitHub Actions 上執行與留言",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "workflow 併入 dev 之後才能手動或排程執行；留言用假的 GitHub 測過，補報腳本用假的 gh 測過"
+      "item": "「現在是這樣」的說法對到程式位置",
+      "status": "verified",
+      "proof_ref": "相同的說法併成 31 項，每項的程式位置由腳本找出行號，找不到的 0 項；清單在 PR 留言。是人工逐行讀新增內容列出來的，不能證明沒有漏列；是讀程式碼，沒有實際操作畫面"
+    },
+    {
+      "item": "文件現況說法的檢查在舊內容上會紅、現在是綠的",
+      "status": "verified",
+      "proof_ref": "scripts/ci/doc-status-consistency.test.mjs：目前分支 7 項通過。origin/dev 的舊內容上，教承租人登入卻沒標示的檢查擋下 12 個位置；舊文件配目前的用詞表，寫成現況的檢查擋下 4 處。dev 自己的用詞表沒有「還沒做」標示，第二項在那一版不會紅"
+    },
+    {
+      "item": "新增的檢查經另一家模型查核",
+      "status": "verified",
+      "proof_ref": "檢查是最後一次盲審 PASS（cda0c592）之後才加的，沒有經過整份盲審。2026-12-28 由 OpenAI gpt-6.1-terra（high）對 a152e127 做指定複查：PASS，測試七項全過，兩個自造反例分別觸發失敗；沒有重審其他文件，也沒有跑完整 CI"
     }
   ],
-  "senior_pm_perspective": "表的價值在每次開票前真的去對。檢查只保證每一條有狀態、有票、票還開著，不保證排得上時間。",
+  "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
-    "drift_findings": [],
+    "drift_findings": [
+      {
+        "type": "mismatch",
+        "description": "第三次盲審必改：ADR-0014 的加註把沒有接進頁面的押金台帳寫成承租人目前讀得到",
+        "resolution_status": "resolved",
+        "resolution_note": "已修改（df55e7a、fbd4778）。延續複查寫「押金必改已修正」"
+      },
+      {
+        "type": "mismatch",
+        "description": "延續複查（df55e7a0）必改：「承租人現在在平台上看不到押金」範圍過大，下載的合約裡有押金條款",
+        "resolution_status": "resolved",
+        "resolution_note": "已修改（fbd4778）。延續複查寫「押金必改已修正」"
+      },
+      {
+        "type": "mismatch",
+        "description": "延續複查（fbd47789）必改：已知簡化清單寫其他畫面「沒有自動更新」，範圍過廣，操作後會重新讀取",
+        "resolution_status": "resolved",
+        "resolution_note": "已修改（cda0c59）。同一位審查者最後確認寫「符合上次要求」"
+      },
+      {
+        "type": "missing",
+        "description": "第三次盲審建議：phase1-flow-inventory-845.md 加現況註記",
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。檔頭已寫明是 2026-12-20 的快照，現況以 dev 為準"
+      },
+      {
+        "type": "mismatch",
+        "description": "假裝合規抽查（8da54aa 之前的交件檔）必改：第 2 關寫選用條款「還沒審閱」，和用詞表不同",
+        "resolution_status": "resolved",
+        "resolution_note": "已改成和用詞表相同的範圍。指定複查（a152e127）PASS"
+      },
+      {
+        "type": "mismatch",
+        "description": "假裝合規抽查必改：第 2 關的 spec_summary 寫一張圖，實際是 D-22、D-26 兩張",
+        "resolution_status": "resolved",
+        "resolution_note": "已改成兩張。指定複查（a152e127）PASS"
+      },
+      {
+        "type": "mismatch",
+        "description": "建置者重算時自己找到：掃描檔數漏了 17 份中文檔名的檔案；手冊寫成只加提示；事前驗屍的審查次數少算兩次",
+        "resolution_status": "resolved",
+        "resolution_note": "已改正"
+      }
+    ],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "整份隔離盲審是第三次（commit 069351ee，FAIL 6 項），審查者聲明沒有讀 PR 1734、1724 的本文與留言、changes 資料夾、commit 說明與其他審查報告。修正後由同一位審查者延續複查 b253a5f3，只剩 #1746 的 S13 一句，改寫後確認 PASS。假合規的檢查寫在延續複查：查到 #1728 的出售實作票還沒拆，表上已照實寫。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280\n\nPASS\n同一位審查者延續複查：#1746 的 S13 驗收已改為以分租單位為來源時，新單位與其同層，不要求拒絕。\n這與 `registry.create_sublet_unit` 使用來源錨點建立同層單位，以及「單位底下不再分單位」的決定一致。\n這是靜態核對；未實際操作畫面或執行 API。審查登記與分類正本不在本次確認範圍。\n實際使用模型：gpt-6.1-terra，effort=high。\n"
+    "raw_report_excerpt": "最後確認（cda0c592）的結論是 PASS，原文：「本次只查指定範圍。docs/known-simplifications.md:25 已區分背景持續更新與操作觸發重新讀取，符合上次要求」「未專門檢查『只填欄位、實際沒有做到』的假合規，無法對此給出整體結論。」（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8144249431）。這個 PASS 來自同一位審查者的延續複查，整份審查那一次的結論是 FAIL，必改項之後逐次改完並複查。整份審查是第三次隔離盲審（7f2d2ac0），原文：「差異清單共 70 檔，均為 Markdown、文件 JSON 與圖冊 HTML、SVG、PNG；沒有程式、測試或產品畫面文案檔。」「也未讀任何被禁止的 PR 內文與留言。」延續複查（fbd47789）原文：「本次只查指定範圍，未看 PR 內文、留言及 commit 說明。」「新增必改：docs/known-simplifications.md:25 說『其他畫面沒有自動更新，別人做的變更要重新整理才看得到』，範圍過廣。」「連結失效畫面各種用途未逐一執行，選用詞語及程式外狀態未全面重審。」全文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114。更早兩次隔離盲審（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141299310、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141690055）都是 FAIL，必改項已改。假合規另查過兩次，都不是整份重審：先抽查 changes/current/，FAIL，2 處敘述不符（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8144267958）；改完後 2026-12-28 由同一家模型 OpenAI gpt-6.1-terra（high）對 a152e127 做指定複查，PASS，原文由主控派工轉述：「兩處敘述已符合術語表及兩張圖的差異，測試七項全過，兩個自造反例分別觸發登入未標示與現況矛盾失敗，限制在檔頭及交件檔有揭露。未重審其他文件或執行完整 CI」。之後併入 dev 與填這幾欄的 commit 沒有再審。"
   },
   "reconciliation_table": [
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "對照表 70 條、離線檢查、每日查票；155 個缺口都對到票的驗收句子。文件校正在另一張 PR。",
+      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生加了一支小檢查（scripts/ci/doc-status-consistency.test.mjs），只管兩種出過的錯，範圍寫在檔頭；已定事項對照表與檢查由 #1734 做，已併入 dev；本 PR 沒有改它的檔案。",
       "status": "honestly_limited"
     }
   ],

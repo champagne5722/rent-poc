@@ -13,7 +13,7 @@
 - 登入方法見[進入 demo 與登入](login.md)。示範站的登入頁也會列出同一份帳號。
 - 下表的 email 與身分直接取自示範資料的帳號定義（`src/lib/demo-seed/mock-data/organizations.ts`），手冊其他頁用到的 email 都在這張表內。
 - 用保留網域 `example.com`，收不到真實的信。驗證碼從 `/demo/otp` 取得。
-- 承租人沒有帳號，不登入平台，用簽署連結處理合約。手冊裡需要填承租人 email 的地方，用示範資料的承租人，例如 `t.zhou@example.com`。
+- 簽合約時，承租人用簽署連結，不用登入。看案件、確認點交與報修目前仍要用合約上的 email 登入，這是過渡做法，見[我是承租人](../tenant/README.md)。手冊裡需要填承租人 email 的地方，用示範資料的承租人，例如 `t.zhou@example.com`。
 
 ## 示範帳號
 

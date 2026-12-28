@@ -1,41 +1,62 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1723-DOC-CORRECTION",
+  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "不改程式行為",
+    "不改畫面文字、信件、選單與產品名稱（之後做）",
+    "不改使用者原話",
+    "不改寫決策紀錄的舊內容，只加註",
+    "不重新發佈公開的知識庫",
+    "不做已定事項對照表與檢查（#1734，已併入 dev）"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
+      "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "新增。"
+      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
     },
     {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "docs/agents/ui.md",
       "status": "modify",
-      "conflict_notes": "新增，只用 Node 內建模組。"
+      "conflict_notes": "承租人頁不做簡單版。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
+      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
+      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
     },
     {
-      "module": "AGENTS.md",
+      "module": "docs/manual",
       "status": "modify",
-      "conflict_notes": "加一小節。"
+      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
     },
     {
-      "module": "gates.yml、ci-deploy.yml、src、db",
+      "module": "docs/design-atlas",
+      "status": "modify",
+      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
+    },
+    {
+      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
+      "status": "modify",
+      "conflict_notes": "檔頭標明歷史資料，內文不改。"
+    },
+    {
+      "module": "docs/agents/feature-list.json",
+      "status": "modify",
+      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
+    },
+    {
+      "module": "src、db",
       "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
+      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "module": "scripts/ci",
+      "status": "modify",
+      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
+    },
+    {
+      "module": "DESIGN.md",
       "status": "unaffected",
       "conflict_notes": "只引用。"
     }
@@ -49,20 +70,20 @@
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
+      "recorded_sha256": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4"
     },
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
+    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
+  "skip_reason": "只校正文件，沒有新模組或新流程。",
   "external_benchmark": null
 }
