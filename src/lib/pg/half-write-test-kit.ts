@@ -1,0 +1,157 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { SqlExecutor, TxDriver } from './executor';
+import { keptReason } from './tx-refusal';
+import { BODY_SAVEPOINT } from './with-tx';
+
+// 自動檢查：被拒絕的請求不得留下寫入（#1720）。只給測試用，正式程式不 import。
+//
+// withTx 的骨架已經讓「callback 回傳 400 以上的回應」回滾。它管不到兩種情況：
+//   - callback 回傳的不是 Response（{ ok: false } 這類結果），呼叫端在交易外才轉成 4xx；
+//   - 一個請求開好幾個交易：前面的交易已經提交，後面的步驟才失敗。
+// 這兩種只能在「整個請求」的層次看：route 最後回了 400 以上，過程中卻有交易提交了寫入。
+//
+// 做法：
+//   1. vitest 載入 src/app/api/**/route.ts 時，把匯出的 GET、POST… 包一層 auditedRoute（scripts/ci/route-audit-plugin.mjs）。
+//      所以每一個呼叫 route 的測試都自動受檢，不必改測試。
+//   2. 測試的資料庫驅動包一層 observedDriver（route-test-kit.ts 的 setupRouteDb）：每個交易提交前，
+//      讀 pg_stat_xact_all_tables 算出這個交易寫了哪些表、幾列。
+//   3. route 回 400 以上、沒有 keepWrites 標記，而且這個請求裡有交易提交了寫入：丟錯，測試失敗，訊息列出寫了哪些表。
+//
+// 看不到的：沒有經過 setupRouteDb 的測試（各自建驅動的 *.pg.test.ts 等）、檔案與外部服務的寫入、
+// route 丟例外（不是回應）的情況。
+
+/** 一個交易提交時留下的寫入：表名對列數。 */
+export type TableWrites = Record<string, number>;
+
+interface RequestScope {
+  label: string;
+  commits: TableWrites[];
+}
+
+const requestScope = new AsyncLocalStorage<RequestScope>();
+
+export class HalfWriteError extends Error {
+  override readonly name = 'HalfWriteError';
+}
+
+type RouteHandler<A extends unknown[]> = (...args: A) => Promise<Response> | Response;
+
+/** 包住一個 route handler：回應 400 以上卻有交易提交了寫入時丟 HalfWriteError。 */
+export function auditedRoute<A extends unknown[]>(handler: RouteHandler<A>, label: string): (...args: A) => Promise<Response> {
+  const audited = async (...args: A) => {
+    // 測試在一個 route 裡再呼叫另一個 route 時，各算各的
+    const scope: RequestScope = { label, commits: [] };
+    const response = await requestScope.run(scope, async () => handler(...args));
+    assertNoHalfWrite(response, scope);
+    return response;
+  };
+  return Object.assign(audited, { [AUDITED]: label });
+}
+
+const AUDITED = Symbol.for('rent-poc.half-write-audited');
+
+/** 這個 handler 有沒有被 auditedRoute 包過。回標籤，沒包過回 null。守門測試用它確認外掛真的生效。 */
+export function auditedLabelOf(handler: unknown): string | null {
+  const label = typeof handler === 'function' ? (handler as unknown as Record<symbol, unknown>)[AUDITED] : undefined;
+  return typeof label === 'string' ? label : null;
+}
+
+function assertNoHalfWrite(response: unknown, scope: RequestScope): void {
+  if (!(response instanceof Response) || response.status < 400 || keptReason(response) !== undefined) return;
+  const written = scope.commits.filter((tables) => Object.keys(tables).length > 0);
+  if (written.length === 0) return;
+  const detail = written
+    .map((tables, i) => `  交易 ${i + 1}：${Object.entries(tables).map(([table, rows]) => `${table} ${rows} 列`).join('、')}`)
+    .join('\n');
+  throw new HalfWriteError(
+    `${scope.label} 回應 ${response.status}，但這個請求有 ${written.length} 個交易提交了寫入（#1720：被拒絕的請求不得留下寫入）：\n${detail}\n` +
+      '修法：讓拒絕發生在寫入之前；結果不是 Response 的交易改用 withTxCommitIf；跨交易的流程把寫入移到會失敗的步驟之後。\n' +
+      '確實必須留下時，用 keepWrites(response, 理由) 標記，並在 kept-writes.guard.test.ts 登記。',
+  );
+}
+
+const STATS_SQL = `SELECT schemaname || '.' || relname AS t, (n_tup_ins + n_tup_upd + n_tup_del)::int AS n
+                     FROM pg_stat_xact_all_tables
+                    WHERE n_tup_ins + n_tup_upd + n_tup_del > 0 AND schemaname NOT IN ('pg_catalog', 'pg_toast', 'information_schema')`;
+
+async function readStats(conn: SqlExecutor): Promise<TableWrites> {
+  const { rows } = await conn.query<{ t: string; n: number }>(STATS_SQL);
+  return Object.fromEntries(rows.map((r) => [r.t, Number(r.n)]));
+}
+
+/** a 減 b，只留大於 0 的表。 */
+function minus(a: TableWrites, b: TableWrites): TableWrites {
+  const out: TableWrites = {};
+  for (const [table, rows] of Object.entries(a)) {
+    const left = rows - (b[table] ?? 0);
+    if (left > 0) out[table] = left;
+  }
+  return out;
+}
+
+function plus(a: TableWrites, b: TableWrites): TableWrites {
+  const out: TableWrites = { ...a };
+  for (const [table, rows] of Object.entries(b)) out[table] = (out[table] ?? 0) + rows;
+  return out;
+}
+
+const SAVEPOINT = /^\s*SAVEPOINT\s+("?)([A-Za-z_][A-Za-z0-9_]*)\1\s*;?\s*$/i;
+const ROLLBACK_TO = /^\s*ROLLBACK\s+TO\s+(?:SAVEPOINT\s+)?("?)([A-Za-z_][A-Za-z0-9_]*)\1/i;
+const ENDS_WITH_COMMIT = /(?:^|;)\s*COMMIT\s*;?\s*$/i;
+
+/**
+ * 包住測試的資料庫驅動。在受檢的請求裡（auditedRoute），每個交易提交前算出它寫了哪些表。
+ * pg_stat_xact_all_tables 的數字含同一條連線先前還沒結算的交易，也含收回到 savepoint 的寫入，
+ * 所以在 BEGIN 之後取基準，收回到 savepoint 時把那一段扣掉。不在受檢的請求裡時完全不多查。
+ */
+export function observedDriver(driver: TxDriver): TxDriver {
+  return {
+    close: () => driver.close(),
+    async acquire() {
+      const lease = await driver.acquire();
+      const inner = lease.conn;
+      let baseline: TableWrites | null = null;
+      let undone: TableWrites = {};
+      const marks = new Map<string, TableWrites>();
+
+      const beforeRollbackTo = async (name: string): Promise<void> => {
+        const mark = marks.get(name);
+        if (mark) undone = plus(undone, minus(await readStats(inner), mark));
+      };
+      const track = async (sql: string, run: () => Promise<unknown>): Promise<unknown> => {
+        const scope = requestScope.getStore();
+        if (!scope) return run();
+        if (/^\s*BEGIN\b/i.test(sql)) {
+          const result = await run();
+          baseline = await readStats(inner);
+          undone = {};
+          marks.clear();
+          return result;
+        }
+        if (baseline === null) return run();
+        const savepoint = SAVEPOINT.exec(sql);
+        if (savepoint) {
+          const result = await run();
+          const now = await readStats(inner);
+          marks.set(savepoint[2].toLowerCase(), now);
+          // operator 脈絡的存取紀錄寫在這個 savepoint 之前，不算 callback 的寫入
+          if (savepoint[2] === BODY_SAVEPOINT) baseline = now;
+          return result;
+        }
+        const rollbackTo = ROLLBACK_TO.exec(sql);
+        if (rollbackTo) await beforeRollbackTo(rollbackTo[2].toLowerCase());
+        if (ENDS_WITH_COMMIT.test(sql)) {
+          scope.commits.push(minus(minus(await readStats(inner), baseline), undone));
+          baseline = null;
+        }
+        return run();
+      };
+
+      const conn: SqlExecutor = {
+        exec: (sql) => track(sql, () => inner.exec(sql)),
+        query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => track(sql, () => inner.query<T>(sql, params)) as Promise<{ rows: T[] }>,
+      };
+      return { conn, release: (broken) => lease.release(broken) };
+    },
+  };
+}

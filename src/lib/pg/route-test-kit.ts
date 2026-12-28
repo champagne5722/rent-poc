@@ -1,6 +1,7 @@
 // 別名：useXxx 的名字會被 react-hooks/rules-of-hooks 當成 Hook
 import { useTxDriver as installTxDriver } from './database';
 import { pgliteDriver } from './drivers';
+import { observedDriver } from './half-write-test-kit';
 import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import type { RequestContext } from '../request-context';
@@ -101,7 +102,8 @@ export async function setupRouteDb(): Promise<RouteDb> {
     async reset() {
       await db?.close();
       db = await testDb.fresh();
-      installTxDriver(pgliteDriver(db));
+      // 被拒絕的請求不得留下寫入（#1720）：route 回 400 以上卻有交易提交了寫入時，測試失敗。見 half-write-test-kit.ts
+      installTxDriver(observedDriver(pgliteDriver(db)));
       await asRole(db, 'app_owner', () =>
         db!.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A 組織'), ($2, 'B 組織')`, [
           kit.orgA,

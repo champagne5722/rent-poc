@@ -212,7 +212,7 @@ export function rollbackOnReturn(): void {
 }
 
 /** operator 脈絡在存取紀錄之後、callback 之前設的 savepoint。被拒絕時只收回 callback 寫的。 */
-const BODY_SAVEPOINT = 'with_tx_body';
+export const BODY_SAVEPOINT = 'with_tx_body';
 
 type AfterBegin = (ctx: DbContext, conn: SqlExecutor) => Promise<void>;
 
