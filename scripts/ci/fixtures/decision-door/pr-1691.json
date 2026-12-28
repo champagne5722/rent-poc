@@ -1,0 +1,124 @@
+{
+ "kind": "pr",
+ "number": 1691,
+ "group": "tune",
+ "merged_at": "2026-12-26T11:33:28Z",
+ "range": {
+  "base": "291acb257e7ac5c9b36d90b0fc5d5f927bd02026",
+  "head": "c8f7d63ffa6b371937e7967f793496ba23fd1cf0"
+ },
+ "title": "#1676 委託結束後，不論案件在什麼狀態，業者都不能再重寄簽署通知與做其他寫入",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6GRdQLFFCJAU5PEM9QDk3DgA)_\n\n## Summary\n\n代管業者的委託結束之後，案件的狀態和合約對不上時（例如案件停在草稿、合約在簽署中），業者仍能重寄簽署通知、取得簽署連結，也看得到簽署人的 Email（#1676）。這個 PR 讓委託結束後的寫入操作不論案件在什麼狀態都被拒絕。\n\n根源在權限判斷的順序，只改一處（`src/lib/access/decide-access.ts`）：\n\n```diff\n 主辦組織對代管租賃案件的寫入動作\n   角色不符          → 拒絕\n   案件已結束        → 拒絕，唯讀\n+  委託無效          → 拒絕（結案、結束案件、放棄案件、撤回送簽除外）\n   案件狀態不允許    → state_not_allowed，不看案件狀態的操作把它當成通過\n-  委託無效          → 拒絕\n   委託範圍、業者資格 → 拒絕\n```\n\n### 把「案件狀態不允許」當成通過的地方\n\n「擋下」是和案件或合約不存在相同的 404。\n\n| 地方 | 委託無效時，修正前 | 修正後 |\n| -- | -- | -- |\n| 合約頁的按鈕與簽署人資料（`contract-doc/permissions.ts`，案件詳情共用） | 有編輯、重寄、簽署連結、補抓，也下發簽署人 Email | 只剩撤回與讀取 |\n| 合約的重寄、簽署連結、模擬簽署 | 放行 | 擋下 |\n| 草稿的儲存、刪除、送簽、記錄交付日、重新帶入登記標示、範本升版、位置格局示意圖 | 案件生效中而留著一份草稿時，權限放行 | 擋下 |\n| 送簽前檢查、設備清單（讀取，用的是送簽的權限） | 放行 | 擋下，和案件在草稿時相同 |\n| 已簽完等不是草稿的合約：儲存、刪除、重寄（案件在生效中、退租中或結算中） | 不寫入，回合約自己的 409 說明 | 擋下，改回 404 |\n| 補抓簽署文件 | 草稿、退租中與結算中放行，生效中擋下 | 都擋下 |\n| 不動產說明書與附件二的重寄、簽署連結 | 說明書放行。附件二只在包租案件，沒有委託 | 說明書擋下，附件二不變 |\n| 點交證明的撤回與作廢、簽署進度、簽署連結、模擬簽署 | 結算中放行，生效中與退租中擋下 | 都擋下 |\n| 紙本的上傳掃描檔、重發與作廢確認連結 | 不放行，回 409 | 擋下，改回 404 |\n| 記錄點交證明在系統外完成 | 不放行，回 409 說明案件狀態 | 擋下，改回 404。讀取時的 `meta.blocker` 由 `wrong_state` 變成 `null`。已結束的案件仍是 409 |\n| 撤回合約（例外清單） | 放行 | 不變 |\n| 撤回說明書與附件二 | 用例外清單的動作，沒有略過案件狀態 | 不變 |\n| 結案、結束案件、放棄案件（例外清單，`case-store/write-paths.ts`、`case-settlement/route-support.ts`、`abandon/route.ts`） | 狀態不符時回 409 說明 | 不變 |\n\n## Evidence\n\n- **Before：** 只有測試、還沒修正時（提交 `#1676 先寫會失敗的測試…`），本機跑三個測試檔，有 31 題失敗：權限判斷 22 題、合約頁與 API 7 題、點交證明 2 題。例如委託終止後重寄，預期 404，實際 200，回應含寄送對象。委託有效的對照題在修正前就通過。\n  **After：** 同樣三個檔 2,784 題全部通過。\n- 本機相關測試（權限、案件、點交、合約頁）：139 個檔、5,263 題通過；13 個檔、214 題略過，含需要真實 PostgreSQL 的測試。完整測試看這個 PR 的 CI。\n\n## Merge Danger\n\n**Door:** two-way\n\n沒有資料庫變更，還原程式就回到原狀。\n\n**Blast Radius:** 委託已結束的代管租賃案件\n\n- 委託有效的案件、自管、包租、轉租與委託管理案件的判斷結果不變。\n- 委託結束後，案件在結算中而點交證明還在簽署中時，業者不能再撤回那份證明。生效中與退租中原本就不能。結案不檢查證明，所以案件不會卡住。\n\n## 驗收條件對照\n\n| 驗收條件 | 做到了沒有 | 測試 |\n| -- | -- | -- |\n| 1. 委託無效時，不看案件狀態的寫入操作也被拒絕，例外清單維持放行 | 是 | `decide-access.test.ts`「案件狀態不允許時，也先看委託（#1676）」逐一檢查每個寫入動作；`void-after-mandate-ended.test.ts`「案件狀態和文件對不上時」，終止與到期各跑一次，含撤回後能放棄案件 |\n| 2. 查明所有當成通過的地方，逐一確認 | 是 | 上面的表。點交證明與系統外完成在 `case-inspection-certificates-managed.route.test.ts` |\n| 3. 委託有效時，各操作的結果與回應不變 | 是 | 「委託有效時，和以前相同」、「委託有效：讀得到簽署進度…」、「委託有效時仍回 state_not_allowed…」，修正前後都通過。沒有改任何既有測試的預期值 |\n| 4. 先有失敗的測試，再修 | 是 | Evidence 的 Before，測試與修正是分開的提交 |\n\n## 範圍外的發現\n\n這個 PR 沒有改下面兩項：\n\n- 委託結束後，原業者直接呼叫合約的讀取 API（`GET /api/contracts/[id]`），仍讀得到簽署人的 Email。畫面已經不顯示。`src/lib/access/README.md` 寫明讀取不受委託影響，#1594 換手之後，前一手只讀得到拿掉聯絡資料的紀錄。\n- 已開 #1693：案件狀態不允許時，委託範圍與業者資格也還沒有檢查：委託有效、範圍不含點交的業者，案件在結算中時仍能撤回簽署中的點交證明，生效中與退租中則不能。這是讀程式的推論，沒有重現。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1676,
+ "added": [
+  {
+   "file": "src/app/api/cases/[id]/abandon/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [47, "/** 只因案件狀態被拒絕的原因碼：身分與角色都通過（檢查順序見 src/lib/access/README.md）。 */"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/inspections/[inspectionId]/certificates/[certId]/void/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [15, "// 案件狀態不擋：案件已經進入下一個狀態時，簽署中的證明仍要能撤回。代管案件的委託必須有效（#1676）。"]
+   ]
+  },
+  {
+   "file": "src/lib/access/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [52, "| 9 | 代管租賃案件的主辦組織路徑、寫入動作、不在例外清單：委託有效 | `no_mandate_link`、`mandate_not_active` |"],
+    [53, "| 10 | 案件狀態在該列的允許狀態內 | `state_not_allowed` |"],
+    [54, "| 11 | 代操作的四個條件 | 見下表 |"],
+    [56, "第 9 項必須排在第 10 項之前：`authorizeIgnoringState` 與回 409 的 route 把 `state_not_allowed` 當成「身分已通過」，先回它，委託結束後的寫入就會放行（#1676）。代操作的其他條件（委託範圍、業者資格）仍排在案件狀態之後。"],
+    [77, "- **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246），以及 `case.abandon` 與 `contract.void`（MIL-253，草稿與簽署中的案件才有出口：有合約在簽署中時先撤回送簽，再放棄）。只有這四個，送簽、複製為新草稿、重寄與簽署連結在委託無效時仍然被拒，案件在什麼狀態都一樣（#1676）。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。"]
+   ]
+  },
+  {
+   "file": "src/lib/access/decide-access.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [31, " * 檢查順序：動作存在 → 是成員 → 動作授予這個成員 → viewer 寫入 → 組織角色 → 終態唯讀 → 委託有效 → 案件狀態 → 代操作條件。"],
+    [88, "  // 凍結（MIL-245）：委託無效時，主辦組織對代管租賃案件的寫入動作全部拒絕，例外見 mandate-freeze.ts。"],
+    [89, "  // 必須排在案件狀態之前：不看案件狀態的操作（authorizeIgnoringState）把 state_not_allowed 當成通過，先回它就漏掉委託（#1676）"],
+    [90, "  const managed = via === 'host_org' && variant === 'lease_managed' && c.kind === 'lease' ? c : null;"],
+    [91, "  if (managed && requiresValidMandate(action, rule)) {"],
+    [92, "    const failure = checkMandateValid(managed.onBehalf);"],
+    [93, "    if (failure !== null) return deny(failure);"],
+    [94, "  }"],
+    [97, "  if (managed && rule.onBehalfScope !== null) {"],
+    [98, "    const failure = checkOnBehalf(managed.onBehalf, rule.onBehalfScope);"],
+    [99, "    return failure === null ? { allowed: true, via, onBehalf: true } : deny(failure);"],
+    [101, "  return { allowed: true, via, onBehalf: false };"]
+   ]
+  },
+  {
+   "file": "src/lib/authorize/authorize.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [45, " * 狀態不符時，身分、角色與委託有沒有效都已經通過（decideAccess 的檢查順序，#1676），呼叫端是合法成員，看到狀態訊息不洩漏任何東西。"],
+    [46, " * 代操作的其他條件（委託範圍、業者資格）排在案件狀態之後，回 `null` 時還沒有檢查。"],
+    [49, " * 其他拒絕原因（角色、關係、`viewer` 寫入、終態唯讀、委託無效、物件不存在）照舊丟 Forbidden。"]
+   ]
+  },
+  {
+   "file": "src/lib/case-settlement/route-support.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [57, " * （成員、動作授予、viewer 寫入、組織角色都排在案件狀態之前，access/README.md）保證他有寫入權限，所以呼叫端先確認過主辦組織時，回 409 不洩漏任何東西。"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/write-paths.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, "// 成員、動作授予、viewer 寫入、組織角色，之後才是委託有沒有效與案件狀態（access/README.md），所以狀態拒絕一定是動作表放行的主辦組織角色，或動作表放行的案件關係。"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/permissions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "  /** 能不能寫這份合約（身分、關係與委託通過，不看案件狀態）。viewer 與沒有寫入關係的案件成員是 false。 */"],
+    [23, "  // 寫入權限看身分、關係與委託有沒有效，不看案件狀態（狀態由操作區依合約狀態對照）。委託排在案件狀態之前檢查，所以委託結束之後不會是 state_not_allowed（#1676）"]
+   ]
+  },
+  {
+   "file": "src/lib/inspection-certificates/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [64, "- `inspection_certificate.issue`：產出、送簽、作廢、撤回。主辦組織的寫入角色與 `lessor` 關係，案件在 `active` 或 `move_out`。代管案件是代操作，範圍 `inspection`。撤回與作廢不看案件狀態，但委託必須有效：代管案件的委託結束之後，案件在什麼狀態都不能撤回（#1676）。"]
+   ]
+  },
+  {
+   "file": "src/lib/inspection-certificates/route-support.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [44, " * 其他拒絕原因（角色、關係、viewer 寫入、委託無效）照舊拒絕。狀態不符時沒有 grant，改用「案件在自己的組織內」確認是主辦組織。"],
+    [63, " * 權限與送簽、撤回同一個動作 inspection_certificate.issue，案件狀態不擋（案件進入結算中之後，簽署中的證明仍要能簽），但代管案件的委託必須有效（#1676）。"]
+   ]
+  },
+  {
+   "file": "src/lib/inspection-external-completion/route-support.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [54, "/** 只因案件狀態被拒絕的原因碼：身分與角色都通過（檢查順序見 access/README.md）。 */"],
+    [60, " * decideAccess 的檢查順序（成員、動作授予、viewer 寫入、組織角色都排在案件狀態之前）保證不洩漏任何東西。"],
+    [61, " * 委託無效也排在案件狀態之前，所以委託結束之後，案件不在退租中也回 denied，不是 409（#1676）。終態的案件仍是 409。"]
+   ]
+  }
+ ]
+}

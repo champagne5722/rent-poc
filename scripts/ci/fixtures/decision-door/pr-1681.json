@@ -1,0 +1,303 @@
+{
+ "kind": "pr",
+ "number": 1681,
+ "group": "tune",
+ "merged_at": "2026-12-26T06:58:21Z",
+ "range": {
+  "base": "7f1459fda9934d5d200a315a56c0647be6e01a28",
+  "head": "4b6d4ed23af2405381c075f85aec2dd319ee0fb7"
+ },
+ "title": "#1672 #1673 附件二和契約書一致，而且同時只成立一份",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G192QcfbMMB6GpLefzo59nN)_\n\n## Summary\n\n包租的附件二（轉租同意確認書）送簽時，確認它仍和案件目前的契約書一致，而且同一件案件只成立一份。Closes #1672、Closes #1673。\n\n```diff\n 附件二送簽（建立任務之前、寫回結果之前各一次）\n   鎖住案件\n   案件已放棄 → 不成立，case_abandoned\n+  來源的契約書已撤回、被拒簽、換成新的一份，或內容不同 → 不成立，consent_source_changed\n+  這一份已不是草稿，或另一份附件二在簽署中 → 不成立，consent_already_sent\n   任務已建立 → 向服務商撤回\n\n 單獨重送\n+  一開始就鎖住案件，後到的人沿用同一份草稿，不另建一份\n\n 契約書和附件二一起送簽，契約書成立、附件二不成立\n-  畫面只說「已送簽」\n+  文件頁寫出附件二沒有送出的原因與下一步\n```\n\n舊資料可能已有兩份附件二在簽署中：案件詳情的同一列先給「撤回較早的附件二」，版面不變。\n\n## Evidence\n\n- **Before:** `consent-sending.test.ts` 12 個案例失敗。契約書在附件二送簽途中撤回並改租期，舊附件二照樣成立；兩個人同時重送，出租人收到兩份邀請。\n- **After:** 本機受影響的目錄 3,257 個通過，typecheck 與 lint 通過。真實 PostgreSQL 的並行測試（`consent-sending.pg.test.ts`）本機略過，以這個 PR 的 CI 為準。\n\n## 驗收條件對照\n\n| 驗收條件 | 結果 | 位置 |\n| -- | -- | -- |\n| #1672 契約書被撤回或換掉時，舊附件二不成立，任務撤回 | 做到 | `sublease-consent.ts` 的 `verifyConsentForSigning` |\n| #1672 PDF 印的租期和來源契約書、系統存的相同 | 做到 | 同上，比對存的內容 |\n| #1672 沒有同時操作時行為不變 | 做到 | 除了兩個案例，原有測試沒有改。「同事撤回契約書再放棄」改成附件二不成立；「兩個人同時重送留下兩份」不再發生，改成擺出舊資料來測 |\n| #1672 契約書撤回並放棄時，說明符合實際 | 做到 | `explainConsentFailure` |\n| #1672 附件二沒有送出時，畫面看得到原因與下一步 | 做到 | `SendActions.tsx`、合約頁的 `NOTICES` |\n| #1672、#1673 先有失敗的測試，並有兩條連線的真實 PostgreSQL 測試 | 做到 | `ccf6eed50`、`consent-sending.pg.test.ts` |\n| #1673 同時重送只成立一份，另一位看到已經有人送出 | 做到 | `consent-sending-suite.ts` |\n| #1673 前一份拒簽、撤回或逾時後仍能重送 | 做到 | `consent-sending-suite.ts` |\n| #1673 已有兩份在簽署中時，看得到並能撤回較早的那一份 | 做到 | `document-actions.ts` 的 `older` |\n\n## Merge Danger\n\n**Door:** 雙向。沒有資料庫變更，還原程式就回到原本的行為。\n\n**Blast Radius:** 包租\n\n只影響包租案件的附件二送簽、重送與撤回。新增一個限制：附件二正在送簽時，契約書要等它有結果才能送簽。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1672,
+ "added": [
+  {
+   "file": "src/app/api/cases/[id]/documents/sublease-consent/send/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { ConsentSendRefused, explainConsentFailure, prepareConsentOfCase, sendSubleaseConsent, type ReadyConsent } from '@/lib/case-documents/sublease-consent';"],
+    [15, " * 409 `consent_not_sendable`：契約書還沒送簽、附件二已完成，或較早的一份還在簽署中。"],
+    [16, " * 409 `consent_already_sent`：附件二已經有人送出（#1673）。"],
+    [17, " * 409 `consent_source_changed`：重送的途中契約書被撤回或換成新的一份，附件二沒有送出（#1672）。"],
+    [30, "    return prepared.ok ? jsonOk({ data: { id: prepared.documentId } }) : jsonError(409, prepared.message, prepared.code ?? 'consent_not_sendable');"],
+    [39, "    return (await refusalOf(e, ready)) ?? signingErrorResponse(e, '附件二送簽失敗');"],
+    [43, "/** 案件的情況已經改變時的 409，說明現在的情況。沒有改變時是 null。 */"],
+    [44, "async function refusalOf(error: unknown, prepared: ReadyConsent): Promise<Response | null> {"],
+    [45, "  if (error instanceof ConsentSendRefused) return jsonError(error.status, error.message, error.code);"],
+    [46, "  // 讀不到現在的情況時回 null，由呼叫端說明原本的錯誤"],
+    [47, "  const response = await inOrgTxAs(async (tx) => {"],
+    [48, "    const refused = await explainConsentFailure(tx, prepared);"],
+    [49, "    return refused ? jsonError(refused.status, refused.message, refused.code) : jsonOk({ data: null });"],
+    [50, "  }).catch(() => null);"],
+    [51, "  return response?.status === 409 ? response : null;"],
+    [52, "}"]
+   ]
+  },
+  {
+   "file": "src/app/contracts/[id]/(detail)/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "import { CONSENT_FAILURE_TEXT } from '@/lib/labels/sublease-consent-send-labels';"],
+    [14, "const NOTICES: Record<string, string> = { ...CONSENT_FAILURE_TEXT, copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: SIGNING_METHOD_TEXT.paperSent };"],
+    [47, "  // notice 只認 NOTICES 的代碼，其他值忽略，不把網址上的文字直接顯示出來"],
+    [48, "  return <ContractDocNext doc={doc.doc} notice={typeof notice === 'string' && Object.hasOwn(NOTICES, notice) ? NOTICES[notice] : undefined} />;"]
+   ]
+  },
+  {
+   "file": "src/components/case-detail/CaseDocumentActions.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [67, "    // 被擋下代表頁面上的狀態可能已經過期（例如已經有人送出），重讀之後按鈕才會跟著更新"],
+    [68, "    if (error) router.refresh();"],
+    [187, "    // 被擋下代表頁面上的狀態可能已經過期（例如已經有人送出），重讀之後按鈕才會跟著更新"],
+    [188, "    if (error) router.refresh();"]
+   ]
+  },
+  {
+   "file": "src/components/contract-doc/SendActions.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [100, "    // 附件二沒有送出時，回饋寫原因與下一步（#1672）"],
+    [103, "    router.replace(`/contracts/${encodeURIComponent(id)}?notice=${result.consentFailure ?? (method === 'paper' ? 'sent_paper' : 'sent')}`);"]
+   ]
+  },
+  {
+   "file": "src/components/contract-doc/doc-actions-api.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { isConsentFailureCode, type ConsentFailureCode } from '@/lib/labels/sublease-consent-send-labels';"],
+    [38, "export type SendResult = { ok: true; message: string; /** 契約書已送出，附件二沒有送出的原因（#1672）。 */ consentFailure?: ConsentFailureCode } | { ok: false; message: string };"],
+    [52, "    const body = (await response.json().catch(() => ({}))) as { error?: string; reasons?: { message?: string }[]; data?: { consent_failure_code?: string } };"],
+    [58, "    const failure = body.data?.consent_failure_code;"],
+    [59, "    return { ok: true, message: method === 'paper' ? SIGNING_METHOD_TEXT.paperSent : '已送簽，合約進入簽署流程，內容不能再修改', ...(isConsentFailureCode(failure) ? { consentFailure: failure } : {}) };"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/document-actions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [28, "  /** 案件在簽署中。目前的那一份附件二或不動產說明書在簽時，案件一定在簽署中；較早的一份（older）不影響案件狀態，不看這個值。 */"],
+    [32, "  /** 不是目前的那一份、卻還在簽署中的較早一份（#1673 之前的舊資料）。這一列先給它的撤回，撤回後才輪到目前的那一份。 */"],
+    [33, "  older?: Pick<DocumentActionInput, 'signers'> & { documentId: string };"],
+    [65, "  const withdrawable = input.older ?? (input.status === 'signing' && input.documentId !== null ? { documentId: input.documentId, signers: input.signers } : null);"],
+    [67, "    input.canVoid && (input.caseSigning || input.older) && withdrawable"],
+    [68, "      ? {"],
+    [69, "          label: input.older ? '撤回較早的附件二' : '撤回',"],
+    [70, "          documentId: withdrawable.documentId,"],
+    [71, "          documentName: `${DOC_ACTION_NAMES[type]}${input.older ? '（較早送出的那一份）' : ''}`,"],
+    [72, "          notified: notifiedOf(withdrawable.signers),"],
+    [73, "        }"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [14, "import { CONSENT_IN_SIGNING_MESSAGE, subleaseConsentBlockReason } from '../case-documents/sublease-consent';"],
+    [295, "      const older = view.olderInSigning ? { documentId: view.olderInSigning, signers: (await findSignTask(tx, { type: view.type, id: view.olderInSigning }))?.signers ?? [] } : undefined;"],
+    [296, "      const blocked = view.canSend && contract?.contract_type === 'master_lease' ? (older ? CONSENT_IN_SIGNING_MESSAGE : subleaseConsentBlockReason(contract)) : null;"],
+    [298, "      out[key] = documentActionOf({ ...base, shown: view.canSend, blockedReason: blocked, recipients, older });"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [122, "  withdraw: { label: string; documentId: string; documentName: string; notified: { role: string; name: string; signed: boolean }[] } | null;"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/repository.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [95, "/** 案件在簽署中的每一份附件二，較早的在前。正常只有一份；#1673 之前兩個人同時重送，會留下兩份。 */"],
+    [96, "export async function consentsInSigning(tx: OrgTx, caseId: string): Promise<string[]> {"],
+    [97, "  const { rows } = await tx.query<{ id: string }>("],
+    [98, "    `SELECT id FROM org.documents WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND document_type = 'sublease_consent' AND status = 'signing' ORDER BY created_at, id`,"],
+    [99, "    [caseId],"],
+    [100, "  );"],
+    [101, "  return rows.map((r) => r.id);"],
+    [102, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/sublease-consent.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [20, "import { CONSENT_ALREADY_SENT_MESSAGE, type ConsentFailureCode } from '../labels/sublease-consent-send-labels';"],
+    [21, "import { isSigningStatus, type MasterLeaseContract } from '../types';"],
+    [22, "import { consentsInSigning, currentDocument, getDocument, isDocumentSending, saveDocumentDraft } from './repository';"],
+    [28, "  | { ok: true; /** 出租人已簽過內容相同的一份，不必重簽。 */ done: boolean; caseId: string; documentId: string; /** 內容由哪一份包租契約書帶出。 */ sourceContractId: string; consent: SubleaseConsent; /** 要附的位置格局示意圖的資料列（layoutDiagramToPrint）；不附時是 undefined。 */ diagram: LayoutDiagramFile | null | undefined; signer: Pick<Signer, 'name' | 'email'> }"],
+    [29, "  | { ok: false; message: string; /** 沒有時是一般的不能送（consent_not_sendable）。 */ code?: ConsentFailureCode };"],
+    [31, "export type ReadyConsent = Extract<PreparedConsent, { ok: true }>;"],
+    [51, "export const CONSENT_SENDING_NOW_MESSAGE = '附件二正在送簽，請稍後重新整理再試';"],
+    [53, "/** 案件的附件二現在有沒有在簽或正在送。inSigning 不只看案件目前的那一份。 */"],
+    [54, "export interface ConsentProgress {"],
+    [55, "  inSigning: boolean;"],
+    [56, "  sending: boolean;"],
+    [57, "}"],
+    [59, "export async function readConsentProgress(tx: OrgTx, caseId: string): Promise<ConsentProgress> {"],
+    [60, "  const current = await currentDocument(tx, caseId, 'sublease_consent');"],
+    [61, "  return { inSigning: (await consentsInSigning(tx, caseId)).length > 0, sending: current?.status === 'draft' && (await isDocumentSending(tx, current)) };"],
+    [62, "}"],
+    [66, " * 送簽前檢查（lib/contracts/send-check.ts，#1116）與 prepareSubleaseConsent 用同一份：內容的缺漏，加上另一份還在簽署中或正在送簽。"],
+    [70, "  progress: ConsentProgress,"],
+    [76, "  if (progress.inSigning) return CONSENT_IN_SIGNING_MESSAGE;"],
+    [77, "  // 正在送的那一份印的是現在的草稿，這時不得改寫草稿的內容（#1672）"],
+    [78, "  return progress.sending ? CONSENT_SENDING_NOW_MESSAGE : null;"],
+    [81, "/**"],
+    [82, " * 由包租契約書產生附件二的草稿（還沒送簽的改內容，已結束的另建一份）。"],
+    [83, " * 上一份已完成而內容沒有變時沿用（`done`）：契約書被拒簽後重送，出租人不必重簽。內容變了就另建一份，要重簽。"],
+    [84, " */"],
+    [89, "  const blocked = subleaseConsentSendBlock(contract, await readConsentProgress(tx, caseId), method, options.env ?? process.env);"],
+    [95, "  const prepared = { caseId, sourceContractId: contract.id, consent, diagram, signer };"],
+    [96, "  if (current?.status === 'completed' && sameContent(current.fieldValues, consent)) return { ok: true, done: true, documentId: current.id, ...prepared };"],
+    [100, "  return { ok: true, done: false, documentId: saved.id, ...prepared };"],
+    [103, "/** 資料庫存的內容（jsonb）和要印的內容相同。 */"],
+    [104, "const sameContent = (stored: Record<string, unknown>, consent: SubleaseConsent): boolean => isDeepStrictEqual(stored, JSON.parse(JSON.stringify(consent)));"],
+    [106, "const REFUSED_MESSAGE: Readonly<Record<Exclude<ConsentFailureCode, 'consent_unsent'>, string>> = {"],
+    [107, "  case_abandoned: '案件剛被放棄，附件二沒有送出',"],
+    [108, "  consent_source_changed: '包租契約書已撤回、被拒簽或換成新的一份，附件二沒有送出。附件二會和新的契約書一起送出',"],
+    [109, "  consent_already_sent: CONSENT_ALREADY_SENT_MESSAGE,"],
+    [110, "};"],
+    [112, "/** 附件二的這次送簽不成立，和原因代碼。 */"],
+    [113, "export class ConsentSendRefused extends SigningRefusal {"],
+    [114, "  constructor(readonly code: keyof typeof REFUSED_MESSAGE) {"],
+    [115, "    super(409, REFUSED_MESSAGE[code]);"],
+    [116, "  }"],
+    [117, "}"],
+    [119, "/** 備好的附件二現在還能不能成立；能是 null。只看已提交的資料，要保證不變時由呼叫端先鎖案件。 */"],
+    [120, "async function consentRefusal(tx: OrgTx, prepared: ReadyConsent): Promise<keyof typeof REFUSED_MESSAGE | null> {"],
+    [121, "  const record = await getCase(tx, prepared.caseId);"],
+    [122, "  if (record?.state === 'aborted') return 'case_abandoned';"],
+    [123, "  // 來源的契約書必須還是案件目前的那一份，而且在簽或已簽完：附件二印的是它的租期（#1672）"],
+    [124, "  const source = record?.currentContractId === prepared.sourceContractId ? await getContract(tx, prepared.sourceContractId) : null;"],
+    [125, "  if (!source || !(isSigningStatus(source.status) || source.status === 'completed')) return 'consent_source_changed';"],
+    [126, "  // 同一件案件至多一份附件二在簽（#1673）"],
+    [127, "  const document = await getDocument(tx, prepared.documentId);"],
+    [128, "  if (document?.status !== 'draft' || (await consentsInSigning(tx, prepared.caseId)).length > 0) return 'consent_already_sent';"],
+    [129, "  // 來源沒有變時內容不會變。這是最後防線：系統存的內容必須和 PDF 印的相同"],
+    [130, "  return document.sourceContractId === prepared.sourceContractId && sameContent(document.fieldValues, prepared.consent) ? null : 'consent_source_changed';"],
+    [131, "}"],
+    [134, " * 簽署模組的 verifyInTx：案件沒有被放棄（#1667），來源的契約書沒有被撤回或換掉（#1672），而且沒有別人先送出（#1673）。不成立時丟 ConsentSendRefused，這次送簽不成立。"],
+    [135, " * 先鎖案件，再看狀態，不看等鎖之前的狀態。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件或換掉契約書；提交之後由資料庫擋下放棄（migration 0528）。"],
+    [140, "async function verifyConsentForSigning(tx: OrgTx, prepared: ReadyConsent): Promise<void> {"],
+    [141, "  await lockCase(tx, prepared.caseId);"],
+    [142, "  const refused = await consentRefusal(tx, prepared);"],
+    [143, "  if (refused) throw new ConsentSendRefused(refused);"],
+    [147, " * 附件二送簽失敗之後，對照案件現在的情況找出原因。找不出來（例如簽署服務商拒絕）是 null，能照原本的方式重送。"],
+    [148, " * 兩個人同時送出時，後到的一位常在簽署模組就被擋下，那裡只知道有另一個送簽，所以在這裡重讀。"],
+    [149, " */"],
+    [150, "export async function explainConsentFailure(tx: OrgTx, prepared: ReadyConsent): Promise<ConsentSendRefused | null> {"],
+    [151, "  const refused = (await consentRefusal(tx, prepared)) ?? ((await readConsentProgress(tx, prepared.caseId)).sending ? 'consent_already_sent' : null);"],
+    [152, "  return refused && new ConsentSendRefused(refused);"],
+    [153, "}"],
+    [155, "/**"],
+    [156, " * 產生 PDF 並線上送簽。建立簽署任務之前與寫回結果之前，各確認一次這份附件二還能成立（verifyConsentForSigning）。讀圖與外部呼叫，不得在交易內。圖讀不到或內容不符時丟 LayoutDiagramUnreadableError，不送出沒有圖的一頁。紙本的附件二隨契約書走（paper.ts）。"],
+    [159, "export async function sendSubleaseConsent(prepared: ReadyConsent, deps: { signing?: Pick<SigningModule, 'send'>; at?: Date } = {}): Promise<void> {"],
+    [167, "    verifyInTx: (tx) => verifyConsentForSigning(tx, prepared),"],
+    [172, "/**"],
+    [173, " * 單獨重送附件二：契約書已送簽或已完成，上一份附件二被拒簽、撤回或沒送出去時用。"],
+    [174, " * 先鎖案件：兩個人同時重送時，後到的一位看得到前一位備好的草稿，不會另建一份（#1673）。在寫任何東西之前就鎖，順序見 lockCase。"],
+    [175, " */"],
+    [177, "  await lockCase(tx, caseId);"],
+    [179, "  if (record?.state === 'aborted') return { ok: false, message: REFUSED_MESSAGE.case_abandoned, code: 'case_abandoned' };"],
+    [185, "  // 目前的那一份在簽或正在送時，畫面不給重送：按得到代表頁面過期"],
+    [186, "  if (current?.status === 'signing' || (await readConsentProgress(tx, caseId)).sending) return { ok: false, message: CONSENT_ALREADY_SENT_MESSAGE, code: 'consent_already_sent' };"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { consentsInSigning, currentDocument, type CaseDocument, type CaseDocumentType } from './repository';"],
+    [22, "  /** 附件二：不是目前的那一份，卻還在簽署中的較早一份。只有 #1673 之前的舊資料會有，要先撤回它。 */"],
+    [23, "  olderInSigning?: string | null;"],
+    [42, "        olderInSigning: (await consentsInSigning(tx, record.id)).find((id) => id !== document?.id) ?? null,"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/case-lock.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, " * 鎖住案件列。同一件案件的送簽、複製合約、刪除草稿、附件二的送簽、交付、派送、重寄與取得連結依序進行。"],
+    [8, " * - 會產生交付的寫入（加入共同承租人、更正 email）、複製合約、刪除草稿與單獨重送附件二，必須在寫任何東西之前就呼叫。"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send-check.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { readConsentProgress, subleaseConsentSendBlock, type ConsentProgress } from '../case-documents/sublease-consent';"],
+    [122, "  /** 案件的附件二有沒有在簽或正在送（包租用）。不是包租或沒有案件時是 null。 */"],
+    [123, "  consentProgress: ConsentProgress | null;"],
+    [196, "  const consentProgress = contract.contract_type === 'master_lease' && caseId !== null ? await readConsentProgress(tx, caseId) : null;"],
+    [200, "  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, disclosurePending, termOverlap, consentProgress, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };"],
+    [456, "  if (contract.contract_type === 'master_lease' && facts.consentProgress !== null && usesConditionAnnex(contract.fields)) {"],
+    [457, "    const blocked = subleaseConsentSendBlock(contract, facts.consentProgress, method);"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send-content.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [35, "/** 送簽的途中案件被放棄（#1664）。這次送簽不成立。附件二的說明在 case-documents/sublease-consent.ts，代碼相同。 */"],
+    [38, "  constructor() {"],
+    [39, "    super(409, CASE_ABANDONED_MESSAGE);"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { ConsentSendRefused, explainConsentFailure, prepareSubleaseConsent, sendSubleaseConsent, type PreparedConsent, type ReadyConsent } from '../case-documents/sublease-consent';"],
+    [7, "import { CONSENT_FAILURE_TEXT, type ConsentFailureCode } from '../labels/sublease-consent-send-labels';"],
+    [53, "      data: { id: string; mock: boolean; method?: 'paper'; notices: unknown; consent_failure?: string; consent_failure_code?: ConsentFailureCode };"],
+    [119, "  let consent: ReadyConsent | null = null;"],
+    [163, "    let consentFailure: ConsentFailureCode | null = null;"],
+    [165, "      const unsent = consent;"],
+    [167, "        await sendSubleaseConsent(unsent, { signing: deps.signing, ...(deps.now ? { at: deps.now } : {}) });"],
+    [169, "        // 契約書已送出，不能因為附件二失敗就回報整個送簽失敗。說明照案件現在的情況：契約書已撤回或案件已放棄時，不叫人到案件頁重送（#1672）"],
+    [171, "        // 讀不到現在的情況時用一般的說明，不得讓整個送簽變成失敗"],
+    [172, "        const refused = e instanceof ConsentSendRefused ? e : await inOrg((tx) => explainConsentFailure(tx, unsent)).catch(() => null);"],
+    [173, "        consentFailure = refused?.code ?? 'consent_unsent';"],
+    [177, "    return { kind: 'sent', data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices, ...(consentFailure ? { consent_failure: CONSENT_FAILURE_TEXT[consentFailure], consent_failure_code: consentFailure } : {}) } };"]
+   ]
+  },
+  {
+   "file": "src/lib/labels/sublease-consent-send-labels.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "// 附件二沒有送出的原因與說明（#1672、#1673）。重送附件二的 API、契約書送簽的 API 與文件頁的回饋用同一份。"],
+    [3, "/** 附件二沒有送出的原因。`consent_unsent` 是其他原因，例如簽署服務商拒絕，能在案件頁重送。 */"],
+    [4, "export type ConsentFailureCode = 'case_abandoned' | 'consent_source_changed' | 'consent_already_sent' | 'consent_unsent';"],
+    [6, "/** 在案件頁單獨重送時，已經有人送出。 */"],
+    [7, "export const CONSENT_ALREADY_SENT_MESSAGE = '附件二已經有人送出，請重新整理頁面';"],
+    [9, "/** 和契約書一起送簽：契約書已送出，附件二沒有送出。 */"],
+    [10, "export const CONSENT_FAILURE_TEXT: Readonly<Record<ConsentFailureCode, string>> = {"],
+    [11, "  case_abandoned: '包租契約書送出之後，案件被放棄了，附件二（轉租同意確認書）沒有送出',"],
+    [12, "  consent_source_changed: '包租契約書送出之後已撤回、被拒簽或換成新的一份，附件二（轉租同意確認書）沒有送出。附件二會和新的契約書一起送出',"],
+    [13, "  consent_already_sent: '包租契約書已送出。附件二（轉租同意確認書）已經由其他人送出，不必再送',"],
+    [14, "  consent_unsent: '包租契約書已送出，附件二（轉租同意確認書）沒有送出。請到案件頁重送附件二',"],
+    [15, "};"],
+    [17, "export const isConsentFailureCode = (value: unknown): value is ConsentFailureCode => typeof value === 'string' && Object.hasOwn(CONSENT_FAILURE_TEXT, value);"]
+   ]
+  }
+ ]
+}

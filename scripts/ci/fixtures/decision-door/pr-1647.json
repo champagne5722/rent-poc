@@ -1,0 +1,35 @@
+{
+ "kind": "pr",
+ "number": 1647,
+ "group": "tune",
+ "merged_at": "2026-12-25T12:19:56Z",
+ "range": {
+  "base": "2c4937941f9fbd75fe2c658833cf48878d30c613",
+  "head": "2a3ddba9ee7e27d63e0a7c8b165a5b19a23a6212"
+ },
+ "title": "#1591 收尾：查行程的說明不再印出金鑰，入帳明細補測試與註解",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G6DcnmzrWT76TomYjwAxrnq)_\n\n## Summary\n\n#1591 的收尾，不改讀取的行為。\n\n```diff\n docs/agents/environment.md\n-  pgrep -fl verify.sh                         連環境變數一起印出，含金鑰\n+  pgrep -f 取編號，再用 ps -o pid,etime,comm   只印編號、時間、名稱\n docs/agents/error-log.md\n+  兩筆出錯紀錄（回顧在 #1591 留言 8064760788，檢查開在 #1646）\n src/lib/ledger/\n+  註解和行為一致、例外訊息加案件編號、補「同一位屋主有兩件案件」的測試\n```\n\n## Evidence\n\n- **Before:** 在開發機上只數次數、不印內容：`ps -axo pid,command` 的輸出有 3 行含金鑰的變數名稱；實作時 `pgrep -fl` 的輸出有一個行程帶 75 個環境變數。\n  **After:** `ps -axo pid,etime,comm` 查全部行程，次數是 0。\n- **Before:** 例外訊息的測試在改程式前 1 項失敗。新測試固定現有行為，暫時改壞查詢時會失敗。\n  **After:** 兩項都通過；`npm run verify` 結束碼 0（vitest 3,227 項、node 測試 3,636 項通過）。真實 PostgreSQL 的測試由 CI 執行。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 文件\n\n正式程式只有一則例外訊息的文字改變。\n\n## 驗收條件對照（#1591 的「收尾條件」留言）\n\n- [x] 三處註解和行為一致\n- [x] 同一位屋主有兩件案件的測試\n- [x] 例外訊息加案件編號\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n",
+ "handoff_issue": 1591,
+ "added": [
+  {
+   "file": "src/lib/ledger/receipt-reads.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [124, " * 案件的入帳確認，新的在前。主辦組織與案件的出租人讀到相同的每一筆，出租人只差兩處：收款帳戶名稱是 null，以及與讀不到的證明檔重複使用（evidenceReuseOf）依讀的人調整（#1591）。"],
+    [153, "    if (row.is_cash === null) throw new Error(`入帳對不到是不是現金收取（案件 ${caseId}）`);"]
+   ]
+  },
+  {
+   "file": "src/lib/ledger/receipt-types.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [95, "  /**"],
+    [96, "   * 同一份證明檔再用時，最早用它的入帳確認。`listReceipts` 會依讀的人調整：讀的人讀不到那一筆（別件案件）時，"],
+    [97, "   * 改回同一件案件裡更早的那一筆，沒有就是 null；主辦組織讀得到每一筆，不調整。"],
+    [98, "   */"]
+   ]
+  }
+ ]
+}

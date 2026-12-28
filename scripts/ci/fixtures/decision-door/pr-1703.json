@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1703,
+ "group": "tune",
+ "merged_at": "2026-12-27T14:42:17Z",
+ "range": {
+  "base": "7dad8102fa43cb42014fd7628886281923f07220",
+  "head": "520c3118e02dec6dd549bb99ad4d51a4e3f3abdd"
+ },
+ "title": "#1701 切換租屋專案至新版共用四關引擎（5b9c136f）並拆除舊本機防呆鎖",
+ "body": "關聯交接議題：#1701\n\n## 做了什麼\n- 接入新版共用四關引擎（`champagne5722/four-gates-engine` @ `5b9c136f24847f678c7b869939410471dc7a5d0a`），新增 `project-gate.json`（原地直綁 `DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md`，`major_only_paths` 含 `src/`、`db/` 等）、`.github/workflows/gates.yml`（對象 `dev`）與 `changes/` 骨架。\n- 退役阻擋個人 Claude 雲端寫檔的舊本機防呆鎖（`skill-flow`）與舊流程（`pm-gate.yml`、`pm-handoff-gate.yml`、`skill-flow-check.yml`、`project.yaml`），抽出共用的 `scripts/hooks/shell-text.mjs`，更新 `package.json`、`scripts/ci/plan.mjs`、`scripts/ci/verify-scope.test.mjs`、`scripts/pg-test.test.sh` 與 `AGENTS.md`。\n- 不修改任何 `src/`、`db/` 產品程式碼與設計系統原文；既有 `ci-deploy`（`check` 與 `image`）完整保留。",
+ "handoff_issue": 1701,
+ "added": []
+}

@@ -1,0 +1,90 @@
+{
+ "kind": "pr",
+ "number": 1678,
+ "group": "tune",
+ "merged_at": "2026-12-26T04:05:07Z",
+ "range": {
+  "base": "48206ade708431391f1564aad1b2bcb1d890f681",
+  "head": "3ac8c4c9c781ac1e9008135d5f79c508f78b035f"
+ },
+ "title": "#1670 包租與轉租改派管理人員後，草稿的讀取與預覽印席位上的人",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G192QcfbMMB6GpLefzo59nN)_\n\n## Summary\n\n包租與轉租契約改派租賃住宅管理人員後，草稿的讀取與預覽印席位上的人，前一位的聯絡資料不顯示（#1670）。另含 #1668 審查留下的三處更正。\n\n```diff\n 包租 v6、轉租 v5：改派之後，同案件的另一份草稿與從舊合約複製的草稿\n-讀取與預覽：前一位的姓名、證書字號、通訊地址、電話與信箱\n+讀取與預覽：席位上的人；前一位的聯絡資料不顯示，送簽前檢查列為缺漏\n\n 包租 v5 以下、轉租 v4 以下（新草稿現在綁的版本）\n-讀取與預覽：前一位的姓名與證書字號\n+讀取與預覽：席位上的人的姓名與證書字號\n```\n\n- 換人的內容和送簽前帶入的用同一個函式，所以預覽印的管理人員等於會送出的那一位。規則和 #1665 用同一份（`practitioner-contact.ts`）。\n- 只在記憶體換，不寫資料庫。下一次存檔或送簽才寫入。\n- 存檔也拿換過的內容當底稿。照畫面填的新聯絡資料存得進去；改派前就開著的分頁再存檔，前一位的聯絡資料不採用，回應帶 `manager_contact_ignored`。\n- #1668：更正註解、變數名稱與測試名稱，行為不變。\n\n## Evidence\n\n- **Before：** 只有測試的 `61bafd5b8`，[執行 51890342450](https://github.com/champagne5722/rent-poc/actions/runs/51890342450) 失敗 8 題，都是新測試。\n- **After：** `3ac8c4c9c`，[執行 51892248960](https://github.com/champagne5722/rent-poc/actions/runs/51892248960) 通過。\n- 測試從 API 走完建立、指派、存檔、送簽（模擬）、撤回、複製、改派，再讀回預覽 PDF 的文字。\n- 「已送簽的契約內容不變」的測試：暫時拿掉「只換草稿」的判斷時失敗，還原後通過。\n- 本機：相關目錄的測試 138 個檔、2312 題通過（8 個檔略過）。之後改了一個函式名稱，再跑其中 33 個檔、402 題，通過。型別檢查與改到的檔的 lint 通過。\n- 本機沒有跑整套測試、整個專案的 lint 與真實 PostgreSQL 測試，看 CI。沒有送出真的簽署。\n\n## 驗收條件對照\n\n### #1670\n\n測試都在 `src/app/api/contracts/contracts.lease-family-reassigned.route.test.ts`，每一題對包租與轉租各跑一次。\n\n| 驗收條件 | 結果 | 位置 |\n| -- | -- | -- |\n| 草稿的讀取與預覽印席位上的人 | 做到 | `src/lib/practice-platform-fields.ts` 第 137 行。測試：第 173、189、213 行 |\n| 還沒指派時和現在相同 | 做到 | `src/lib/practice-platform-fields.ts` 第 139 行。測試：第 223 行 |\n| 前一位的通訊地址與電話不顯示，規則和 #1665 用同一份 | 包租 v6、轉租 v5 起做到；舊版本照 #1317 保留，見 Merge Danger | `src/lib/practice-platform-fields.ts` 第 65 行。測試：第 173、189、204 行 |\n| 已送簽或簽完的契約，內容不變 | 做到；簽署欄見 Merge Danger | `src/lib/practice-platform-fields.ts` 第 126 行。測試：第 235 行 |\n| 先有失敗的測試 | 做到 | `61bafd5b8`，見 Evidence |\n\n### #1668 的更正\n\n| 更正項目 | 結果 | 位置 |\n| -- | -- | -- |\n| 主要動作的註解：只有撤回權限的人也會帶 | 做到 | `src/lib/case-detail/view.ts` 第 75 行 |\n| 測試名稱「說明書」改成「不動產說明書」 | 做到 | `src/lib/contract-doc/void-after-mandate-ended.test.ts` 第 253 行 |\n| 變數 `closed` 包含生效中的案件，改名為 `signingOver` | 做到 | `src/lib/case-detail/load.ts` 第 541 行 |\n\n## Merge Danger\n\n**Door:** two-way\n\n沒有資料庫變更，還原 commit 就能退回。還原之前存檔或送簽時已清掉的前一位聯絡資料不會回來。\n\n**Blast Radius:** 包租與轉租的草稿\n\n- **包租 v5 以下、轉租 v4 以下只換姓名與證書字號，存著的地址與電話會留下。** 這是 #1317 定的舊版行為，送簽時也相同。後台沒有填這些欄位的地方，只有直接呼叫 API 才會有值。測試：`contracts.lease-family-parties.route.test.ts` 第 332 行起。\n- 已送簽契約即時產出的 PDF，簽署欄印案件目前席位上的人；條文仍是送簽時的人。這是既有行為，這次沒有改。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n",
+ "handoff_issue": 1670,
+ "added": [
+  {
+   "file": "src/app/api/contracts/[id]/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [266, "      // 底稿的管理人員和讀到的相同（#1670）：存著前一位時，照畫面填的資料才不會被當成改派前的舊內容"],
+    [267, "      const base = (await withAssignedPractitioner(tx, contract)).fields as SubleaseContractFields;"],
+    [268, "      const kept = keepManagerIdentity(base.terms, normalizeLeaseFamilyContacts(sent.terms as LeaseFamilyTerms | null));"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [540, "  // 已放棄、生效中與已結束的案件沒有簽約的動作"],
+    [541, "  const signingOver = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';"],
+    [542, "  const mainAction = signingOver ? undefined : await readMainAction(tx, mainItem, waiting, now, can?.contractActions);"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [75, " * 主辦組織裡有寫入權限或撤回權限的人才帶，只有撤回權限時只放撤回（#1668）；案件成員、viewer 與示範資料不帶，畫面不顯示任何動作。"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/platform-parties.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, " * - 委託管理、包租與轉租的管理人員，與委託租賃的經紀人，換成席位上指派的人（#1665、#1670，withAssignedPractitioner）。"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [113, "席位屬於案件，改派只重新帶入當下那一份草稿。同案件的另一份草稿、從舊合約複製的草稿，與 #1665 之前改派的委託管理草稿，存著的仍是前一位：讀草稿、預覽 PDF 與存檔時在記憶體換成席位上的人（`practice-platform-fields.ts` 的 `withAssignedPractitioner`），下一次存檔、記錄交付日或送簽才寫進資料庫。包租與轉租也一樣（#1670）：包租 v6、轉租 v5 起照上面「包租與轉租」的規則清掉前一位的聯絡資料並帶入；包租 v5 以下、轉租 v4 以下只換姓名與證書字號，和送簽前帶入的相同。"]
+   ]
+  },
+  {
+   "file": "src/lib/practice-platform-fields.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [23, "import type { AssignedPractitioner } from './lease-party-contact/practitioner-contact';"],
+    [61, "/**"],
+    [62, " * 席位上的管理人員在 `terms.manager` 的內容。聯絡資料（#1317）：換了人或第一次指派時才帶入，同一位時使用者改過的留著。"],
+    [63, " * 包租 v5 以下、轉租 v4 以下照舊只換姓名與證書字號。"],
+    [64, " */"],
+    [65, "async function seatManagerContact("],
+    [66, "  tx: OrgTx,"],
+    [67, "  contractId: string,"],
+    [68, "  type: 'master_lease' | 'sublease',"],
+    [69, "  fields: MasterLeaseContractFields | SubleaseContractFields,"],
+    [70, "  manager: AssignedPractitioner,"],
+    [71, "): Promise<LeaseManagerContact> {"],
+    [72, "  const stored = fields.terms?.manager;"],
+    [73, "  return partyContactProfileOf(type, fields) && stored?.certificateNo !== manager.certificateNo"],
+    [74, "    ? assignedManagerContact(stored, manager, await managerContactSource(tx, contractId, type, manager.certificateNo))"],
+    [75, "    : { ...stored, name: manager.name, certificateNo: manager.certificateNo };"],
+    [76, "}"],
+    [89, "  if (manager) terms.manager = await seatManagerContact(tx, contractId, side === 'partyA' ? 'sublease' : 'master_lease', fields, manager);"],
+    [119, " * 委託管理、委託租賃、包租與轉租的草稿，存著的執業人員和席位上的不是同一位時，換成席位上的人（#1665、#1670），只在記憶體換。其餘原樣回傳傳入的那一份。"],
+    [137, "  if (contract.contract_type === 'master_lease' || contract.contract_type === 'sublease') {"],
+    [138, "    const manager = await readSeatPerson(tx, contract.id, 'rental_housing_manager');"],
+    [139, "    if (!manager || manager.certificateNo === contract.fields.terms?.manager?.certificateNo) return contract;"],
+    [140, "    return { ...contract, fields: { ...contract.fields, terms: { ...contract.fields.terms, manager: await seatManagerContact(tx, contract.id, contract.contract_type, contract.fields, manager) } } };"],
+    [141, "  }"]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1660,
+ "group": "tune",
+ "merged_at": "2026-12-25T17:38:57Z",
+ "range": {
+  "base": "69405311f2dcc3504ee92a158ac79a4a95d1192f",
+  "head": "68a88b560eb68280867c78fc460e44216ae2605c"
+ },
+ "title": "#1646 查行程的命令會印出金鑰時，執行前擋下",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G9kRj4iMvHXXkedxMRszA1J)_\n\n## Summary\n\n屬於 #1646。查行程的命令會把環境變數印進對話紀錄時，執行前擋下。\n\n```diff\n Bash 命令送出前（scripts/hooks/guard-heavy.sh，既有的入口）\n   重命令沒有經過記憶體排程 → 擋下\n+  pgrep 同時用 -f 與 -l → 擋下\n+  ps 印出啟動參數（沒有指定欄位、欄位含 command 或 args、-O）→ 擋下\n+  訊息寫出改用的命令：pgrep -f <字串>，再 ps -o pid,etime,comm -p <編號>\n```\n\n- 判斷在新檔 `scripts/hooks/guard-process-list.mjs`。引號內的 `$( )`、管線、`xargs`、`bash -c`、`sudo` 後面的命令也查。\n- `scripts/heavy-orphans.sh` 不再讀啟動參數。原本的「命令」欄改成「比對到」「工作目錄」「程式」三欄，工作目錄用來判斷是哪個工作樹啟動的。\n\n## Evidence\n\n- **Before:** 在開發機只數次數、不印內容。`ps aux`、`ps -ef`、`ps -A`、`ps -axo pid,command` 各有 10 行帶環境變數，`ps -axE` 有 115 行，`pgrep -fl npm` 有 1 行。\n  **After:** 這些寫法執行前擋下，結束碼 2。`ps -o pid,etime,comm` 與 `pgrep -f` 是 0 行，照常放行。\n- **Before:** 新的 shell 測試「查行程的清單不印出啟動參數與環境變數」失敗。\n  **After:** `scripts/heavy.test.sh` 通過 72，失敗 0。\n- `npm run verify`：型別檢查、整組 node 測試 3759 項、shell 測試與 lint 全部通過（68a88b560）。\n\n| 驗收條件 | 在哪裡 |\n| -- | -- |\n| 會印出的每一種寫法都擋下；`ps aux` 與 `ps -ef` 先查證 | `process-list-1646.test.mjs` 的 `BLOCKED`；兩種都會印出，一起擋 |\n| 訊息寫出改用的命令 | 同一個測試，每一例都查訊息 |\n| 不會印出的寫法、引號內的搜尋字與 heredoc 放行 | `ALLOWED` |\n| 主對話與子代理都會被擋 | 「掛鉤的入口」與「專案設定」兩個測試 |\n| repo 的腳本照常執行 | `ALLOWED` 的 `scripts/heavy.sh`、`heavy:orphans` |\n| `heavy-orphans.sh` 不帶出環境變數 | `scripts/heavy.test.sh` |\n| 出錯紀錄的案例名稱 | `docs/agents/error-log.md` |\n\n## 驗收條件對照\n\n見上表。CI 全部通過後補結果。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 只有開發工具\n\n- 和票的表不同的一點：`ps -E` 或 `ps eww` 加上不含啟動參數的欄位（例如 `ps -axE -o pid,comm`）查證是 0 行，所以放行。\n- 不分析變數展開出來的命令、腳本檔與 `find -exec`，寫在檔頭。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1646,
+ "added": []
+}

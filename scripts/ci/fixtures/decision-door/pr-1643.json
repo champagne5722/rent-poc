@@ -1,0 +1,235 @@
+{
+ "kind": "pr",
+ "number": 1643,
+ "group": "tune",
+ "merged_at": "2026-12-25T13:00:43Z",
+ "range": {
+  "base": "c3ada3a9bc43177d5b1df47a23bed9950c30f732",
+  "head": "21ea1f5d3f09a656a4a6f0d49cb79e7adcfdfe5e"
+ },
+ "title": "#1566 簽名框編輯器：讀取失敗顯示中文說明與重新讀取，刪除後焦點有去處",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6GPLWU1VbLNAxjKwozk27jNs)_\n\nCloses #1566\n\n## Summary\n\n```text\nSignatureEditor\n  usePdfPages            + reload()、reloading（只重讀 PDF，元件不重新掛載）\n  讀取失敗               中文說明 + 「重新讀取」（沒有網址與英文原文）\n  ResultNotice.tsx       新：useRemovalNotice + 結果欄（刪除後移焦點、讀出結果）\n    StaleFields          改用它（行為不變）\n    EditorPages          合約頁上的刪除改用它，結果欄放在被刪的框那一頁\n```\n\n## Evidence\n\n- **Before:** 讀取失敗顯示 `合約預覽讀不到：<PDF 套件的英文原文與內部網址>`，沒有下一步；鍵盤刪除簽名框後焦點掉回頁首。\n  **After:** 只有中文說明與「重新讀取」；刪除後焦點在同一頁的「已刪除出租人簽名框」。\n- 單元測試（21ea1f5d3）：`npm test -- src/components/signature-editor src/lib/design-system src/lib/ui-copy src/lib/ui-structure`，46 個檔案、849 個測試全過。\n- 本機 `design-system-prototypes.e2e.ts -g 簽名框編輯器`（21ea1f5d3）：全部通過（執行器回報 23 個）。新增的涵蓋：重新讀取後與換來源後的焦點、新增簽名框後清掉結果文字、列間分隔線、讀取失敗後重新讀取（仍失敗維持說明、讀得到顯示合約、簽署人清單數量不變）、鍵盤刪除後焦點。\n- `npm run typecheck`、`npm run lint`：通過。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 簽名框編輯器（合約編輯頁與展示站）\n\n不改合約頁、送簽、存檔與放置規則。為了行為改變而改的既有測試：單元測試「讀取 PDF」兩條與 e2e 的讀取失敗斷言，原本比對 `合約預覽讀不到：<原文>` 與 `預覽沒有更新：<原文>`，依票改成只比對中文說明（預期不再顯示原文）。\n\n## 主控與審查追加的項目（第二、三個 commit）\n\n1. 重新讀取後的焦點：在「重新讀取」上按下時記住來源；讀完的當下，焦點沒人要（沒有焦點或落回頁面）才移到「合約已重新讀取」，焦點在別處就不搶（和刪除後共用 `ResultNotice`）。來源換掉結果文字就消失，之後讀完不會再動焦點（合約頁存檔後換網址不會搶輸入中的欄位）。展示站新增「預覽沒有更新」狀況（有「換一份合約」），e2e 驗：留著舊預覽、重新讀取成功後焦點到結果文字、再換來源讀完焦點不動且結果文字清掉；「重讀中焦點移走」與「沒有預覽」也各有 e2e。純函式 `reloadResultShown`、`focusIsFree` 另有單元測試。\n2. 唯讀、紙本、只看預覽的說明不寫「簽名框都還在」，只有可編輯時才寫（單元測試）。\n3. 讀取中由「這個來源的這次重讀有沒有結果」推出（`pdf-reload.ts` 的 `isReloading`），來源換掉或變成 null 就不是讀取中（單元測試）。\n4. `SeatSummary` 列間分隔線：原因是 `reui.css` 的邊框重設（權重 0、未分層）蓋掉 `divide-y`，列的邊框量到 0px；改成每一列自己的 `border-t`（第一列除外）。量到列間 1px、顏色和上下緣相同（e2e 新增斷言）。基準截圖：`e2e/screenshots/design-system-*.png` 被 `.gitignore` 排除，沒有版控的基準檔需要更新；出現差異的只有簽署人清單兩列之間多一條線（normal、empty、long、overlap、stale、readonly 有清單的狀況）。`StaleFields` 與編輯器其他地方沒有同樣寫法。\n\n5. 「已刪除…」在新增簽名框之後清空；改成紙本、唯讀或還沒選簽署方式後不顯示（單元測試與 e2e）。\n6. `ResultNotice.tsx`、`SignatureEditorDemo.tsx` 已登記在 `SHOWCASE_DATA`，禁用詞檢查掃得到。\n\n## 驗收條件對照\n\n- [x] 讀取失敗只有中文說明與「重新讀取」，沒有網址與英文原文；展示站「讀取失敗」看得到。測試：單元「讀不到時只有中文說明與重新讀取…」；e2e「載入中與讀取失敗各有說明」。\n- [x] 重新讀取：仍失敗維持說明、讀得到就顯示合約、還沒存的簽名框都在。測試：單元「按重新讀取只重讀合約…」「重新讀取中…」；e2e「讀取失敗後按重新讀取…」。\n- [x] 鍵盤刪除簽名框後焦點在同一頁並讀出結果。測試：e2e「用鍵盤刪除合約頁面上的簽名框…」；單元只驗刪除本身，焦點需真瀏覽器。\n- [x] 線上檢查全部通過：21ea1f5d3，26 項通過、0 項失敗。\n\nGenerated with [Claude Code](https://claude.com/claude-code)\n\n",
+ "handoff_issue": 1566,
+ "added": [
+  {
+   "file": "src/components/signature-editor/EditorPages.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [27, "import { ResultNotice, useRemovalNotice } from './ResultNotice';"],
+    [68, "  // 刪除之後的結果欄放在被刪的框那一頁，焦點留在同一頁"],
+    [69, "  const [noticePage, setNoticePage] = useState(0);"],
+    [70, "  const { noticeRef, notice, removeWithNotice, clearNotice } = useRemovalNotice();"],
+    [80, "    clearNotice();"],
+    [146, "            {editable && notice && page.index === noticePage && <ResultNotice noticeRef={noticeRef} notice={notice} />}"],
+    [199, "                                removeWithNotice(name, () => {"],
+    [200, "                                  setNoticePage(page.index);"],
+    [201, "                                  removeField(f.id);"],
+    [202, "                                });"]
+   ]
+  },
+  {
+   "file": "src/components/signature-editor/ResultNotice.tsx",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "'use client';"],
+    [3, "import { useRef, useState, type RefObject } from 'react';"],
+    [4, "import { flushSync } from 'react-dom';"],
+    [6, "// 操作結果與焦點（#1566）：被刪的那一列或那個框、按過的重新讀取按鈕不見了，焦點移到結果文字，輔助科技讀出焦點所在的文字。"],
+    [7, "// 「要刪除才能送簽」的清單、合約頁面上的簽名框與重新讀取共用這一份，不各寫一份。"],
+    [8, "// 不是 live region：每頁只留一個，由使用的頁面決定（frontend-guidance 的 A8）。"],
+    [10, "export function useRemovalNotice() {"],
+    [11, "  const noticeRef = useRef<HTMLParagraphElement>(null);"],
+    [12, "  const [notice, setNotice] = useState('');"],
+    [13, "  /** 先把新的文字畫出來再移焦點，否則焦點落在空的或上一次的文字上。remove 裡可以一併設定結果欄放在哪裡。 */"],
+    [14, "  const removeWithNotice = (name: string, remove: () => void) => {"],
+    [15, "    flushSync(() => {"],
+    [16, "      remove();"],
+    [17, "      setNotice(`已刪除${name}`);"],
+    [18, "    });"],
+    [19, "    noticeRef.current?.focus();"],
+    [20, "  };"],
+    [21, "  /** 結果文字不再適用時清掉，例如接著新增了簽名框。 */"],
+    [22, "  const clearNotice = () => setNotice('');"],
+    [23, "  return { noticeRef, notice, removeWithNotice, clearNotice };"],
+    [24, "}"],
+    [26, "export function ResultNotice({ noticeRef, notice }: { noticeRef: RefObject<HTMLParagraphElement | null>; notice: string }) {"],
+    [27, "  return ("],
+    [28, "    <p ref={noticeRef} tabIndex={-1} className=\"text-sm text-muted-foreground empty:sr-only\">"],
+    [29, "      {notice}"],
+    [30, "    </p>"],
+    [31, "  );"],
+    [32, "}"]
+   ]
+  },
+  {
+   "file": "src/components/signature-editor/SeatSummary.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "    <ul className=\"border-y text-sm\" aria-label=\"每位簽署人的簽名框\">"],
+    [12, "      {/* 列間的線用每一列自己的上邊框：divide-y 的選擇器權重是 0，被 reui.css 的邊框重設蓋掉，畫不出來 */}"],
+    [14, "        <li key={seat.ruleId} className=\"flex min-h-11 flex-wrap items-center gap-x-3 gap-y-0.5 border-t px-1 py-2 first:border-t-0\">"]
+   ]
+  },
+  {
+   "file": "src/components/signature-editor/SignatureEditor.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { useEffect, useRef, useState } from 'react';"],
+    [4, "import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';"],
+    [5, "import { Button } from '@/components/reui/official/ui/button';"],
+    [13, "import { focusIsFree, reloadResultShown } from './pdf-reload';"],
+    [14, "import { ResultNotice } from './ResultNotice';"],
+    [44, "// 讀取中仍留在畫面上（只改文字、不重複觸發），按鈕才不會在按下的瞬間消失而丟掉鍵盤焦點。"],
+    [45, "function ReloadButton({ reloading, onReload }: { reloading: boolean; onReload: (focusWasHere: boolean) => void }) {"],
+    [46, "  return ("],
+    [47, "    <Button type=\"button\" size=\"sm\" variant=\"outline\" aria-disabled={reloading} onClick={(e) => !reloading && onReload(typeof document !== 'undefined' && document.activeElement === e.currentTarget)}>"],
+    [48, "      {reloading ? '重新讀取中…' : '重新讀取'}"],
+    [49, "    </Button>"],
+    [50, "  );"],
+    [51, "}"],
+    [54, "  const { pages, pageMap, current, error, reload, reloading } = usePdfPages(source, onPageMap);"],
+    [55, "  // 在「重新讀取」上按下時記住是哪個來源；讀完的當下焦點沒人要才移到結果文字，別處有焦點就不搶（#1566）"],
+    [56, "  const [pending, setPending] = useState<string | null>(null);"],
+    [57, "  const reloadNoticeRef = useRef<HTMLParagraphElement>(null);"],
+    [58, "  const reloaded = reloadResultShown({ pending, source, error, reloading, current });"],
+    [59, "  useEffect(() => {"],
+    [60, "    if (reloaded && focusIsFree(document.activeElement)) reloadNoticeRef.current?.focus();"],
+    [61, "  }, [reloaded]);"],
+    [62, "  const reloadFrom = (focusWasHere: boolean) => {"],
+    [63, "    setPending(focusWasHere ? source : null);"],
+    [64, "    reload();"],
+    [65, "  };"],
+    [81, "      <ResultNotice noticeRef={reloadNoticeRef} notice={reloaded ? '合約已重新讀取' : ''} />"],
+    [85, "          <div className=\"flex min-h-6 flex-wrap items-center gap-2 text-xs text-muted-foreground\" aria-busy={!current && (!error || reloading)}>"],
+    [86, "            <p>{error && !reloading ? '預覽沒有更新，畫面上是上一次讀到的合約。' : current ? ' ' : '預覽更新中…'}</p>"],
+    [87, "            {error && <ReloadButton reloading={reloading} onReload={reloadFrom} />}"],
+    [88, "          </div>"],
+    [93, "          <AlertTitle>合約預覽讀不到</AlertTitle>"],
+    [94, "          <AlertDescription>"],
+    [95, "            <p>網路可能暫時不通，或合約還沒準備好。{editable && '你放好的簽名框都還在。'}按「重新讀取」再試一次。</p>"],
+    [96, "            <ReloadButton reloading={reloading} onReload={reloadFrom} />"],
+    [97, "          </AlertDescription>"]
+   ]
+  },
+  {
+   "file": "src/components/signature-editor/SignatureEditorDemo.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { Button } from '@/components/reui/official/ui/button';"],
+    [10, "export type SignatureEditorDemoProps = Omit<SignatureEditorProps, 'onChange' | 'onPageMap'> & {"],
+    [11, "  title: string;"],
+    [12, "  /** 有值時多一顆「換一份合約」：按了就換成這個網址（每次加版本參數），用來看換來源之後的預覽。 */"],
+    [13, "  otherSource?: string;"],
+    [14, "};"],
+    [17, "export default function SignatureEditorDemo({ title, fields: initial, otherSource, source: first, ...props }: SignatureEditorDemoProps) {"],
+    [20, "  const [version, setVersion] = useState(0);"],
+    [21, "  const source = otherSource && version > 0 ? `${otherSource}?v=${version}` : first;"],
+    [29, "        {otherSource && ("],
+    [30, "          <div>"],
+    [31, "            <Button type=\"button\" size=\"sm\" variant=\"outline\" onClick={() => setVersion((v) => v + 1)}>"],
+    [32, "              換一份合約"],
+    [33, "            </Button>"],
+    [34, "          </div>"],
+    [35, "        )}"],
+    [36, "        <SignatureEditor {...props} source={source} fields={fields} onChange={setFields} onPageMap={setPageMap} />"]
+   ]
+  },
+  {
+   "file": "src/components/signature-editor/StaleFields.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { useId } from 'react';"],
+    [8, "import { ResultNotice, useRemovalNotice } from './ResultNotice';"],
+    [14, "  const { noticeRef, notice, removeWithNotice } = useRemovalNotice();"],
+    [23, "      <ResultNotice noticeRef={noticeRef} notice={notice} />"],
+    [39, "                      onClick={() => removeWithNotice(name, () => onRemove(field.id))}"]
+   ]
+  },
+  {
+   "file": "src/components/signature-editor/pdf-reload.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "// 重新讀取合約的狀態推導（#1566）。不另外記「讀取中」的旗標：旗標會在來源換掉時過期。"],
+    [3, "/** 使用者按重新讀取的那一次：哪個來源、第幾次。 */"],
+    [4, "export interface ReloadRequest {"],
+    [5, "  source: string;"],
+    [6, "  n: number;"],
+    [7, "}"],
+    [8, "/** 一次讀取的結果（成功或失敗）：哪個來源、是第幾次要求觸發的。 */"],
+    [9, "export interface ReadResult {"],
+    [10, "  source: string;"],
+    [11, "  n: number;"],
+    [12, "}"],
+    [14, "/** 這個來源的這次重讀還沒有結果。來源換掉、變成 null、沒按過，都不是讀取中。 */"],
+    [15, "export function isReloading(request: ReloadRequest | null, source: string | null, results: readonly ReadResult[]): boolean {"],
+    [16, "  if (request === null || source === null || request.source !== source) return false;"],
+    [17, "  return !results.some((result) => result.source === source && result.n >= request.n);"],
+    [18, "}"],
+    [20, "/**"],
+    [21, " * 該寫「合約已重新讀取」：這次要求是在 pending 這個來源上按的（按的當下焦點在重新讀取上），而且現在的來源還是它、讀成功了。"],
+    [22, " * 來源換掉就不成立，所以結果文字會跟著消失，之後讀完不會再動焦點；按下一次重新讀取會重新判斷。"],
+    [23, " */"],
+    [24, "export function reloadResultShown({ pending, source, error, reloading, current }: { pending: string | null; source: string | null; error: string | null; reloading: boolean; current: boolean }): boolean {"],
+    [25, "  return pending !== null && pending === source && error === null && !reloading && current;"],
+    [26, "}"],
+    [28, "/** 讀完的當下，焦點是不是沒人要：沒有焦點，或按鈕消失後落回頁面本身。在別的元件上就不搶。 */"],
+    [29, "export function focusIsFree(active: { tagName: string } | null): boolean {"],
+    [30, "  return active === null || active.tagName === 'BODY';"],
+    [31, "}"]
+   ]
+  },
+  {
+   "file": "src/components/signature-editor/use-pdf-pages.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { useCallback, useEffect, useState } from 'react';"],
+    [5, "import { isReloading, type ReloadRequest } from './pdf-reload';"],
+    [26, "  /** 重新讀取同一份合約。只重讀 PDF：呼叫端的簽名框與其他狀態不動，元件不重新掛載。 */"],
+    [27, "  reload: () => void;"],
+    [28, "  /** 這個來源的這次重新讀取還沒有結果（由結果推出來，來源換掉就不是了）。 */"],
+    [29, "  reloading: boolean;"],
+    [35, "  // n 是觸發這次讀取的要求編號，reloading 靠它判斷這次重讀有沒有結果"],
+    [36, "  const [loaded, setLoaded] = useState<{ source: string; n: number; pages: RenderedPage[]; pageMap: PdfPageMap } | null>(null);"],
+    [37, "  const [failed, setFailed] = useState<{ source: string; n: number; message: string } | null>(null);"],
+    [38, "  // 按重新讀取就加一，重跑下面的讀取"],
+    [39, "  const [request, setRequest] = useState<ReloadRequest | null>(null);"],
+    [40, "  const n = request?.n ?? 0;"],
+    [41, "  const reload = useCallback(() => {"],
+    [42, "    if (source !== null) setRequest((last) => ({ source, n: (last?.n ?? 0) + 1 }));"],
+    [43, "  }, [source]);"],
+    [71, "        setLoaded({ source, n, pages: rendered, pageMap: map });"],
+    [74, "        if (!cancelled) setFailed({ source, n, message: e instanceof Error ? e.message : 'PDF 載入失敗' });"],
+    [80, "  }, [source, onPageMap, n]);"],
+    [82, "  return { pages: loaded?.pages ?? null, pageMap: loaded?.pageMap ?? null, current: loaded !== null && loaded.source === source, error: failed !== null && failed.source === source ? failed.message : null, reload, reloading: isReloading(request, source, [loaded, failed].filter((r) => r !== null)) };"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/prototype-signature-editor.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [26, "  { id: 'refresh', label: '預覽沒有更新' },"],
+    [54, "  refresh: [LESSOR],"],
+    [90, "    // 預覽沒有更新：先讀得到，按「換一份合約」之後換成讀不到的網址（每次加版本參數，和合約頁存檔後換網址一樣）"],
+    [91, "    ...(current === 'refresh' ? { otherSource: `${SAMPLE_CONTRACT_HREF}/missing` } : {}),"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/pages.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [559, "  'src/components/signature-editor/ResultNotice.tsx',"],
+    [560, "  'src/components/signature-editor/SignatureEditorDemo.tsx',"]
+   ]
+  }
+ ]
+}

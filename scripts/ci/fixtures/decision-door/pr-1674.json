@@ -1,0 +1,96 @@
+{
+ "kind": "pr",
+ "number": 1674,
+ "group": "tune",
+ "merged_at": "2026-12-26T03:21:58Z",
+ "range": {
+  "base": "115eb07b1d0fca3c6d05a699142316da3638b7f6",
+  "head": "88847f4e6fe30d497c6f4c4cad698283fde3102c"
+ },
+ "title": "#1668 委託結束後，簽署中的代管租賃合約能撤回，案件能放棄",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G192QcfbMMB6GpLefzo59nN)_\n\n## Summary\n\n委託結束（終止或到期）之後，簽署中的代管租賃合約看不到撤回，但放棄案件要求先撤回送簽，案件因此放棄不了（#1668）。撤回與放棄的 API 原本就放行，缺的是畫面的按鈕。這個 PR 讓既有的撤回按鈕在這個狀態也出現，版面與動線不變。\n\n```diff\n 委託結束、合約簽署中\n   合約頁\n-    預覽 PDF\n+    預覽 PDF、撤回\n   案件詳情的契約書那一列\n-    沒有操作\n+    撤回\n   送簽、複製為新草稿、繼續編輯、重寄簽署通知、取得簽署連結\n     仍然沒有\n```\n\n原因有三個，後兩個只在案件詳情：\n\n- 撤回的按鈕跟著送簽的權限（`contract.draft_send`）一起消失。改看它自己的動作 `contract.void`，和撤回的 API 相同。\n- 前提案件沒有生效時，案件詳情不放任何主要動作。改成只留簽署中合約的撤回。\n- 共有的物件在委託結束後讀不到共有人同意，那一項變成被擋住，而且排在契約書前面，畫面因此挑不到契約書。前提沒有生效時，改挑簽署中的契約書。\n\n另含 #1667 的文件更正（獨立提交）：`docs/data-model.md` 的附件二段落移到「包租案件」，寫明附件二和不動產說明書的鎖順序不同；`src/lib/cases/README.md` 補上附件二。\n\n## Evidence\n\n- **Before（a12cd54fd，只有測試）：** [CI](https://github.com/champagne5722/rent-poc/actions/runs/51885634495) 失敗。[test (12/12)](https://github.com/champagne5722/rent-poc/actions/runs/51885634495/job/160415217926) 有 7 題失敗，都是新測試：合約頁只有預覽 PDF，案件詳情沒有主要動作。同一次的 `static` 也失敗，原因是新測試檔的 lint 錯誤（輔助函式的名稱像 React Hook），和這個問題無關，由 88847f4e6 修正。\n  **After（88847f4e6）：** [CI](https://github.com/champagne5722/rent-poc/actions/runs/51887404276) 全部通過，27,152 題通過、9 題略過。\n- 用正式建置加模擬簽署走過畫面：委託終止後，從合約頁按撤回並填原因，回到案件詳情看到放棄案件的按鈕。截圖沒有放進這個公開的 repo。\n\n| 本機檢查 | 結果 |\n| -- | -- |\n| 相關測試（合約頁、案件詳情、案件 route、權限、續編頁、附件頁、放棄案件） | 152 個檔：151 個通過、1 個略過；5278 題通過、3 題略過 |\n| 改測試的別名後，重跑合約頁、案件詳情與放棄案件 | 78 個檔：77 個通過、1 個略過；988 題通過、3 題略過 |\n| 改到的 12 個檔的 lint、型別檢查 | 通過 |\n| 完整測試、真實 PostgreSQL | 本機沒有跑，看 CI |\n\n## Merge Danger\n\n**Door:** two-way\n\n沒有資料庫變更，還原程式就回到原狀。\n\n**Blast Radius:** 合約頁與案件詳情的撤回按鈕\n\n- 案件詳情的規則看「前提沒有生效」，所以不只代管租賃。轉租案件的包租前提失效時，簽署中的合約在案件詳情也會出現撤回；合約頁原本就有。\n- 按鈕只看權限與合約狀態。API 的檢查沒有改。\n\n## 驗收條件對照\n\n測試都在 `src/lib/contract-doc/void-after-mandate-ended.test.ts`，委託終止與到期各跑一次。\n\n| 驗收條件 | 測試 |\n| -- | -- |\n| 1. 委託無效、合約簽署中時看得到撤回，撤回之後能放棄案件 | 「簽署中：合約頁有撤回…」「簽署中：案件詳情要求先撤回送簽，同一頁就有撤回」「從畫面給的撤回走到放棄案件…」（送簽、終止委託、撤回、放棄都走 route）。共有的物件另有一題 |\n| 2. 送簽、複製、編輯仍然不顯示 | 「草稿：沒有繼續編輯與送簽…」「從畫面給的撤回走到放棄案件：撤回之後兩個畫面都不給複製為新草稿…」 |\n| 3. 重寄與簽署連結維持各自的權限判斷 | 「簽署中：合約頁有撤回，沒有重寄與簽署連結，也不下發簽署人的 Email」；`actions.test.ts`「撤回看自己的權限，不跟著寫入權限」 |\n| 4. 先有失敗的測試，再修 | 見 Evidence 的 Before |\n| 委託有效時各操作不變 | 「委託有效時，各操作不變」兩題，修正前後都通過 |\n\n**另外兩種文件的撤回**\n\n- 不動產說明書：原本就看得到。代管又由仲介成交的案件，委託結束後說明書那一列有撤回，撤回之後能放棄。補了一題測試，修正前就通過。\n- 附件二：委託無效影響不到。附件二只在包租案件（`src/lib/case-documents/view.ts`），委託無效的凍結只管代管租賃（`src/lib/access/decide-access.ts` 的 `isManagedHost`）。\n\n## 範圍外的發現\n\n這個 PR 都沒有改。\n\n1. **委託已終止，案件詳情仍寫「等委託管理案件生效」「尚未生效」。** 使用者會以為等下去就好，其實該撤回並放棄。\n2. **撤回的確認視窗寫「要修改內容，請複製成新草稿」。** 委託結束後沒有複製可用，這句話做不到。\n3. **合約歷程寫出簽署人的 Email。** 委託結束後，重寄用的簽署人 Email 不下發，但歷程的「寄送給承租人…」仍有。\n4. **委託有效、簽署中的共有物件，共有人撤回同意時，案件詳情可能挑到同意那一項，看不到合約的撤回。** 這是讀程式的推論，沒有重現；合約頁不受影響。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1668,
+ "added": [
+  {
+   "file": "src/lib/case-detail/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [247, " * 前提沒有生效時（waiting），不放送簽、複製與缺項，只留簽署中合約的撤回：放棄案件要求先撤回送簽（#1668）。"],
+    [248, " * 沒有權限、項目不是合約、或沒有動作也沒有缺項可列時回 undefined。"],
+    [251, "  if (!item?.documentId || !read) return undefined;"],
+    [255, "  const canWrite = permissions.canWrite && !waiting;"],
+    [256, "  if (!canWrite && !permissions.canVoid) return undefined;"],
+    [260, "  const check = canWrite && contract.status === 'draft' ? await checkContractSendForView(await loadSendFacts(tx, await contractAsSent(tx, contract)), null, now) : null;"],
+    [263, "    canWrite,"],
+    [264, "    canVoid: permissions.canVoid,"],
+    [536, "  // 主要動作的項目：下一步那一項，和 nextStepOf 同一個挑法。前提沒有生效時是簽署中的合約："],
+    [537, "  // 委託結束之後讀不到共有人同意，那一項變成還沒完成，而且排在合約前面"],
+    [538, "  const waiting = parts.waiting.length > 0;"],
+    [539, "  const mainItem = signingItems.find((i) => (waiting ? i.documentId && i.status === 'signing' : i.status !== 'done' && i.next));"],
+    [540, "  const closed = record.state === 'aborted' || record.state === 'active' || parts.step === 'ended';"],
+    [541, "  const mainAction = closed ? undefined : await readMainAction(tx, mainItem, waiting, now, can?.contractActions);"],
+    [583, "    ...(mainAction ? { mainAction } : {}),"]
+   ]
+  },
+  {
+   "file": "src/lib/cases/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [66, "| `draft` | `contract_sent` → `signing`；`abandon` → `aborted`，案件有合約或附件二在簽署中時不接受（見 `abandonBlocker`） |"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/actions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [44, "  /** 登入者能不能撤回（contract.void）。沒給時看 canWrite。 */"],
+    [45, "  canVoid?: boolean;"],
+    [68, "  const canVoid = ctx.canVoid ?? ctx.canWrite;"],
+    [71, "    if (key === 'void') return canVoid;"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/derive.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [74, "  /** 登入者能不能撤回（contract.void）。委託結束之後不能寫，但仍然能撤回（#1668）。 */"],
+    [75, "  canVoid: boolean;"],
+    [245, "    canVoid: input.canVoid,"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [76, "      const { canWrite, canVoid, canSign, canRefetch } = await readDocPermissions(tx, id);"],
+    [84, "        canVoid,"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/member-load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [56, "        canVoid: false,"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/permissions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "  /** 能不能撤回（contract.void）。委託結束之後不能寫，但仍然能撤回：放棄案件要求先撤回送簽（#1668）。 */"],
+    [11, "  canVoid: boolean;"],
+    [23, "  // 撤回用它自己的動作（和撤回 API 檢查的相同），不借用 contract.draft_send：委託結束之後只凍結送簽，不凍結撤回（mandate-freeze.ts）"],
+    [24, "  const voiding = await checkAccess(tx, 'contract.void', object);"],
+    [25, "  const canVoid = voiding.allowed || voiding.forbidden.reason === 'state_not_allowed';"],
+    [36, "  return { canWrite, canVoid, canSign, canRefetch };"]
+   ]
+  }
+ ]
+}

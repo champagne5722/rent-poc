@@ -1,0 +1,24 @@
+{
+ "kind": "pr",
+ "number": 1692,
+ "group": "tune",
+ "merged_at": "2026-12-26T11:36:05Z",
+ "range": {
+  "base": "753c1c0d6e7941b64ce3aa16a5deaf800d9778d5",
+  "head": "c690853cf688cd1d027c07b2384c4d90557cfc32"
+ },
+ "title": "#1687 補填連結免登入：登入閘門放行 contact 並加守門測試",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6GPLWU1VbLNAxjKwozk27jNs)_\n\n## Summary\n\n```diff\n src/lib/auth/session-gate.ts\n-  (confirm|decline)\n+  (confirm|decline|contact)\n src/lib/auth/session-gate.test.ts                         # 放行、格式不合的碼、/contact/x 不放行\n+src/lib/auth/session-gate-public-api.guard.test.ts        # 公開連結 API 清單守門\n src/lib/proxy-requests/proxy-mandator-contact.test.ts     # 沒有登入資料時讀取與送出\n e2e/flows/usability.e2e.ts                                # 代辦連結失效頁只接受「連結無法使用」\n```\n\n屋主沒登入時，補填連結的讀取與送出不再被登入閘門擋成 401，畫面能顯示告知與三個欄位；無效連結顯示「連結無法使用」。不改 API 行為、告知文字、畫面、業者產生連結的流程。\n\n## Evidence\n\n- **Before:** 守門測試在還沒改 `session-gate.ts` 時失敗：`× proxy-confirm/[code]/contact 沒有登入也放行`（`expected false to be true`），13 項中 1 項失敗。\n  **After:** 全部通過。\n- 守門測試從 `src/app/api` 找出所有網址帶碼（`[code]`）的 12 支 `route.ts`，逐一換成實際網址確認免登入；唯一例外 `mandate-requests/link/[code]/claim`（綁定要登入）明列並確認仍被擋（401）。新增 API 或新增一種公開連結漏列時會失敗。\n- 沒有登入資料時（`requestContext()` 一律丟 Unauthenticated）：補填的讀取回 200、送出回 200 `{ data: { outcome: 'filled' } }`，不發 cookie，回應鍵集合固定，標頭與確認連結相同；送出後連結失效，無效與已用過的碼回與確認連結逐位元相同的 404。沒有發現免登入多洩漏資料。\n- 本機（提交 1f2c9e53e）：`npm run verify` 型別檢查、vitest 133 個檔 3077 項、node 測試 3746 項、lint 全部通過；`npm run e2e -- e2e/flows/usability.e2e.ts` 2 項通過（含代辦連結失效頁顯示「連結無法使用」）。提交 c690853cf 只併入 dev 並放寬守門測試的掃描範圍：`src/lib/auth` 324 項與 lint 通過，其餘以線上檢查為準。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 登入閘門多放行一個路徑：`/api/proxy-confirm/<碼>/contact`。這支 API 本來就設計成不需要登入（MIL-265），回應與確認連結一致；`/contact` 再往下的路徑與其他路徑仍被擋。\n\n## 驗收條件對照\n\n- [x] 沒有登入時補填的讀取與送出不被擋；碼格式不合也放行：`session-gate.test.ts`\n- [x] `/contact` 再往下的路徑與其他需登入的路徑仍被擋：`session-gate.test.ts`、守門測試的 `claim`\n- [x] 公開連結 API 檔案清單逐一確認免登入，漏列會失敗：`session-gate-public-api.guard.test.ts`\n- [x] 瀏覽器測試：沒登入打開無效的代辦連結顯示「連結無法使用」：`usability.e2e.ts`\n- [ ] 線上檢查全部通過：等 CI\n\nCloses #1687\n\nGenerated with [Claude Code](https://claude.com/claude-code)\n\n",
+ "handoff_issue": 1687,
+ "added": [
+  {
+   "file": "src/lib/auth/session-gate.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [23, "// 代辦申請的確認連結（MIL-258）：屋主沒有帳號。頁面資料、確認、否認與補填（contact，MIL-265，讀取與送出）四個 API 登入前就要能開。"],
+    [26, "const PROXY_CONFIRM_API = new RegExp(`^/api/proxy-confirm/${LINK_CODE_SEGMENT}(/(confirm|decline|contact))?$`);"]
+   ]
+  }
+ ]
+}

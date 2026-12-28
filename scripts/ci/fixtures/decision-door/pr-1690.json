@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1690,
+ "group": "tune",
+ "merged_at": "2026-12-26T11:04:49Z",
+ "range": {
+  "base": "7ab4ed9acdeb0245e6e72d9e0dd71d3e57ae9249",
+  "head": "29eac71a53f736619d745190dc867f0bdc9e67aa"
+ },
+ "title": "#1688 設計圖冊只在知識庫看，發佈檢查跟著改",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G9trAJUkHePdVGm1YJhE5Ca)_\n\n票：#1688（登記表那一列，使用者 2026-12-26 已在專案討論串核准）\n\n## Summary\n\n設計圖冊只在知識庫看。發佈檢查跟著改，沒有改圖冊的對話不再被擋。\n\n```diff\n 結束回合\n-  圖冊資料夾在對話開始後有任何提交，而且這個對話沒發佈獨立圖冊頁 → 擋下\n+  這個對話自己提交的圖冊改動已併入 dev，而且不在它發佈過的知識庫裡 → 擋下\n\n 發佈頁面\n-  獨立圖冊頁：查目錄的答案、圖有沒有比依據舊\n+  獨立圖冊頁：一律擋下，訊息指到知識庫\n+  知識庫：查目錄的答案、圖有沒有比依據舊、成品是不是用目前的圖冊建的、圖冊和 dev 是否一致\n```\n\n```diff\n 知識庫\n   總覽\n+  設計圖冊      # 全貌圖、依編號排的目錄、圖和你的想法不同時、全部的更新紀錄\n   各篇設計\n-    正本連結（連到獨立圖冊頁）\n+    看原尺寸\n```\n\n- 內容都在建置時從 `docs/design-atlas/` 讀取，不另存副本。分類說明、全貌圖（每張圖都要在）、「下一步」或任何一筆更新紀錄讀不到時，建置失敗。\n- 登記表「高層設計圖」的成品改成知識庫。使用者的核准記在登記表的「生效狀態」。\n- 沒有發佈知識庫，也沒有改或刪現有的獨立圖冊頁。\n\n## Evidence\n\n- **Before:** 知識庫沒有依編號排的目錄、全貌圖、全部的更新紀錄，以及「圖和你的想法不同時」。沒有改圖冊的對話，結束回合時被要求發佈獨立圖冊頁。\n  **After:** 本機建置後用瀏覽器看，寬 1440 與 390 都沒有橫向捲動與載入錯誤；目錄 22 列，22 個連結都到得了那張圖；更新紀錄 67 筆。\n- `npm run test:scripts` 3762 項全部通過。之後只改了測試與說明，檢查程式的測試再跑 2701 項，全部通過，包含下列新情況：\n\n```text\n別的對話提交圖冊                       → 放行\n自己提交，還沒併入 dev                 → 放行\n自己提交，下過自動合併，還沒併入       → 放行\n自己提交，已併入 dev，沒發佈知識庫     → 擋下\n發佈過，但那一版不含這個提交           → 擋下\n發佈含這個提交的知識庫                 → 放行\n發佈獨立圖冊頁或它的複本               → 擋下\n知識庫成品不是用目前的圖冊建的         → 擋下\n圖冊有還沒併入 dev 的改動就發佈知識庫  → 擋下\n圖冊頁面少了一樣內容（5 種）           → 知識庫建置失敗\n```\n\n## Merge Danger\n\n**Door:** two-way\n\n還原這個 PR 就回到原本的檢查與頁面。\n\n**Blast Radius:** 發佈檢查\n\n- `git merge`、`cherry-pick`、`revert` 產生的圖冊改動不會記成這個對話的提交，結束回合查不到。\n- 本機的 `origin/dev` 沒更新時，合併的改動會晚一點才被查到。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1688,
+ "added": []
+}

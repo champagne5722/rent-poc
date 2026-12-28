@@ -1,0 +1,274 @@
+{
+ "annotators": [],
+ "note": "",
+ "totals": {
+  "tune": {
+   "cases": 57,
+   "hit": 25,
+   "right": 0,
+   "false_alarm": 25,
+   "missed": 0,
+   "uncertain": 0
+  },
+  "holdout": {
+   "cases": 0,
+   "hit": 0,
+   "right": 0,
+   "false_alarm": 0,
+   "missed": 0,
+   "uncertain": 0
+  }
+ },
+ "rows": [
+  {
+   "group": "tune",
+   "case": "commit-10311651",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "docs/manual/getting-started/accounts.md:67",
+   "sentence": "| 用承租人端頁面，但目前的身分不是承租人 | 「沒有承租人身分」，說明「目前使用的身分不是承租人，所以看不到承租人端的案件"
+  },
+  {
+   "group": "tune",
+   "case": "commit-10311651",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "docs/manual/getting-started/accounts.md:67",
+   "sentence": "| 用承租人端頁面，但目前的身分不是承租人 | 「沒有承租人身分」，說明「目前使用的身分不是承租人，所以看不到承租人端的案件"
+  },
+  {
+   "group": "tune",
+   "case": "commit-daa59549",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/app/tenant/login/page.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/login/page.tsx"
+  },
+  {
+   "group": "tune",
+   "case": "commit-daa59549",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/app/tenant/login/page.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/login/page.tsx"
+  },
+  {
+   "group": "tune",
+   "case": "commit-daa59549",
+   "id": "S06",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/app/tenant/login/page.tsx:1",
+   "sentence": "export default function TenantLoginPage() {"
+  },
+  {
+   "group": "tune",
+   "case": "issue-929",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 17 行",
+   "sentence": "- [ ] 次承租人登入後，在自己的案件頁看得到並能下載出租人的轉租同意書"
+  },
+  {
+   "group": "tune",
+   "case": "issue-929",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 17 行",
+   "sentence": "- [ ] 次承租人登入後，在自己的案件頁看得到並能下載出租人的轉租同意書"
+  },
+  {
+   "group": "tune",
+   "case": "issue-929",
+   "id": "S06",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 17 行",
+   "sentence": "- [ ] 次承租人登入後，在自己的案件頁看得到並能下載出租人的轉租同意書"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1028",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 89 行",
+   "sentence": "| 承租人端畫面 | 寫進系統，已有，不改 | ADR-0100 |"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1028",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 89 行",
+   "sentence": "| 承租人端畫面 | 寫進系統，已有，不改 | ADR-0100 |"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1467",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 21 行",
+   "sentence": "2. 承租人用自己的 email 登入，在自己的案件頁確認入住點交"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1467",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 21 行",
+   "sentence": "2. 承租人用自己的 email 登入，在自己的案件頁確認入住點交"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1467",
+   "id": "S06",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 21 行",
+   "sentence": "2. 承租人用自己的 email 登入，在自己的案件頁確認入住點交"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1539",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "標題",
+   "sentence": "承租人的案件列表與案件頁換成官方元件的簡單版：外框、案件資料、點交"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1539",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "標題",
+   "sentence": "承租人的案件列表與案件頁換成官方元件的簡單版：外框、案件資料、點交"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1539",
+   "id": "S06",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "本文第 13 行",
+   "sentence": "承租人登入後的兩頁換成官方元件的簡單版，這張票做外框、案件列表、案件頁的基本資料與點交："
+  },
+  {
+   "group": "tune",
+   "case": "issue-1540",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "標題",
+   "sentence": "承租人案件頁的修繕區塊換成官方元件的簡單版"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1540",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "標題",
+   "sentence": "承租人案件頁的修繕區塊換成官方元件的簡單版"
+  },
+  {
+   "group": "tune",
+   "case": "issue-1760",
+   "id": "S51",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "標題",
+   "sentence": "後端：代管租賃案件的屋主看得到承租人的姓名與聯絡方式"
+  },
+  {
+   "group": "tune",
+   "case": "made-rent-field",
+   "id": "S14",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/components/PropertyBasicFields.tsx:24",
+   "sentence": "<Form.Item name=\"default_rent\" label=\"預設租金（元/月）\">"
+  },
+  {
+   "group": "tune",
+   "case": "pr-971",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.t"
+  },
+  {
+   "group": "tune",
+   "case": "pr-971",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.t"
+  },
+  {
+   "group": "tune",
+   "case": "pr-1642",
+   "id": "S04",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/lib/access/README.md:95",
+   "sentence": "承租人用個人身分登入，沒有組織脈絡，回 403 |"
+  },
+  {
+   "group": "tune",
+   "case": "pr-1642",
+   "id": "S05",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/lib/access/README.md:95",
+   "sentence": "承租人用個人身分登入，沒有組織脈絡，回 403 |"
+  },
+  {
+   "group": "tune",
+   "case": "pr-1642",
+   "id": "S06",
+   "program": "衝突",
+   "label": "無關",
+   "result": "誤報",
+   "at": "src/lib/access/README.md:95",
+   "sentence": "承租人用個人身分登入，沒有組織脈絡，回 403 |"
+  }
+ ]
+}

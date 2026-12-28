@@ -1,0 +1,1139 @@
+{
+ "kind": "pr",
+ "number": 1636,
+ "group": "tune",
+ "merged_at": "2026-12-25T11:16:54Z",
+ "range": {
+  "base": "2a103190c79ae1b9aca4191e5846f6ead3bc6633",
+  "head": "58a29bda4a2cd272e5f48095cebed4c324d4ec19"
+ },
+ "title": "#1633 DESIGN.md 改寫成現行的官方外觀，展示站打開就是新版",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G9trAJUkHePdVGm1YJhE5Ca)_\n\n票：#1633\n\n## Summary\n\n照 `DESIGN.md` 做畫面，做出來會是舊版：文件寫的是舊的 antd 與 Linear 外觀，現行的是官方 shadcn/ui 設定 `b27GcrRo`（ADR-0119）。這個 PR 把文件從頭改寫成現行外觀，並改掉其他會帶回舊版的地方。\n\n```diff\n-DESIGN.md                          # 舊外觀的說明，也是舊頁執行時讀的主題檔\n+DESIGN.md                          # 只寫現行外觀，值和 theme-official.css 由測試比對\n+src/lib/legacy-antd-theme.yaml     # 舊頁讀的主題值，原樣搬來，和舊頁一起刪\n components.json                    # 安裝官方元件時，裝進現行的目錄\n theme-official.css                 # 「進行中」標籤：靛藍改成官方的白底、黑字、灰邊\n /settings/design-system\n-  總覽：49 張舊元件卡片、三種舊版型\n+  總覽：官方外觀的列表，只列現行的應用組合與原型\n-  應用組合：打開是 Linear 版\n+  應用組合：打開就是官方外觀（網址明寫 theme=linear 才是舊版）\n```\n\n舊版的展示頁不刪檔，只拿掉入口。lint 訊息、`backoffice-ui` skill、`docs/agents/ui.md` 等文件一起改成指向現行外觀。\n\n## Evidence\n\n- **舊頁的主題值沒變**：舊的 `DESIGN.md` front matter 與 `legacy-antd-theme.yaml` 逐行比對，除了名稱與說明三行，其餘相同\n- **文件不會再和程式分開**：`design-doc.guard.test.ts` 比對顏色、字級、圓角與尺寸，文件出現舊外觀的字眼或指到不存在的檔案時失敗，含故意寫錯的自我檢查\n- 舊頁改前與改後的截圖比對、照文件做一頁的截圖：補在留言\n\n## Merge Danger\n\n**Door:** two-way\n\n沒有資料庫改動，還原這個 PR 就回到原狀。\n\n**Blast Radius:** 後台外觀\n\n- 舊的後台頁改讀新的主題檔。檔案讀不到時，那些頁會退回元件庫的預設外觀\n- 用官方外觀的頁，「進行中」標籤的顏色改變\n- 展示站的截圖基準要更新：總覽換了畫面，`linear-overview` 不再使用（檔案留著）\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1633,
+ "added": [
+  {
+   "file": "DESIGN.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "name: 不動產資產管理平台 後台"],
+    [3, "description: 官方 shadcn/ui 設定 b27GcrRo（Rhea 樣式、中性灰階、主色黑）的後台介面，亮色、桌機。"],
+    [5, "  background: \"oklch(1 0 0)\""],
+    [6, "  foreground: \"oklch(0.145 0 0)\""],
+    [7, "  card: \"oklch(1 0 0)\""],
+    [8, "  card-foreground: \"oklch(0.145 0 0)\""],
+    [9, "  popover: \"oklch(1 0 0)\""],
+    [10, "  popover-foreground: \"oklch(0.145 0 0)\""],
+    [11, "  primary: \"oklch(0.205 0 0)\""],
+    [12, "  primary-foreground: \"oklch(0.985 0 0)\""],
+    [13, "  secondary: \"oklch(0.97 0 0)\""],
+    [14, "  secondary-foreground: \"oklch(0.205 0 0)\""],
+    [15, "  muted: \"oklch(0.97 0 0)\""],
+    [16, "  muted-foreground: \"oklch(0.53 0 0)\""],
+    [17, "  accent: \"oklch(0.97 0 0)\""],
+    [18, "  accent-foreground: \"oklch(0.205 0 0)\""],
+    [19, "  destructive: \"oklch(0.52 0.22 27.325)\""],
+    [20, "  border: \"oklch(0.922 0 0)\""],
+    [21, "  input: \"oklch(0.922 0 0)\""],
+    [22, "  ring: \"oklch(0.708 0 0)\""],
+    [23, "  sidebar: \"oklch(0.985 0 0)\""],
+    [24, "  sidebar-foreground: \"oklch(0.145 0 0)\""],
+    [25, "  sidebar-primary: \"oklch(0.205 0 0)\""],
+    [26, "  sidebar-primary-foreground: \"oklch(0.985 0 0)\""],
+    [27, "  sidebar-accent: \"oklch(0.97 0 0)\""],
+    [28, "  sidebar-accent-foreground: \"oklch(0.205 0 0)\""],
+    [29, "  sidebar-border: \"oklch(0.922 0 0)\""],
+    [30, "  sidebar-ring: \"oklch(0.708 0 0)\""],
+    [33, "    fontFamily: \"'Inter Variable', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif\""],
+    [34, "    fontSize: 1.5rem"],
+    [36, "    lineHeight: 2rem"],
+    [38, "    fontSize: 1rem"],
+    [39, "    fontWeight: 500"],
+    [40, "    lineHeight: 1.5rem"],
+    [42, "    fontSize: 0.875rem"],
+    [44, "    lineHeight: 1.25rem"],
+    [45, "  label:"],
+    [46, "    fontSize: 0.75rem"],
+    [47, "    fontWeight: 500"],
+    [48, "    lineHeight: 1rem"],
+    [50, "  base: 0.625rem"],
+    [51, "  xl: 0.875rem"],
+    [52, "  2xl: 1.125rem"],
+    [53, "  3xl: 1.375rem"],
+    [54, "  4xl: 1.625rem"],
+    [56, "  unit: 0.25rem"],
+    [57, "  control-height: 2rem"],
+    [58, "  header-height: 4rem"],
+    [60, "  button-default:"],
+    [61, "    backgroundColor: \"{colors.primary}\""],
+    [62, "    textColor: \"{colors.primary-foreground}\""],
+    [63, "    typography: \"{typography.body}\""],
+    [64, "    rounded: \"{rounded.2xl}\""],
+    [65, "    height: \"{spacing.control-height}\""],
+    [66, "    padding: 0 0.75rem"],
+    [67, "  button-outline:"],
+    [68, "    backgroundColor: \"{colors.background}\""],
+    [69, "    textColor: \"{colors.foreground}\""],
+    [70, "    rounded: \"{rounded.2xl}\""],
+    [71, "    height: \"{spacing.control-height}\""],
+    [72, "  badge-secondary:"],
+    [73, "    backgroundColor: \"{colors.secondary}\""],
+    [74, "    textColor: \"{colors.secondary-foreground}\""],
+    [75, "    typography: \"{typography.label}\""],
+    [76, "    rounded: \"{rounded.2xl}\""],
+    [77, "    height: 1.25rem"],
+    [80, "# 後台設計系統"],
+    [82, "這份文件寫後台新畫面的外觀，讀完就能做出一頁。前台（`/rent`）不適用，照 `front-site-ui` skill。"],
+    [84, "值的正本是程式：`src/components/reui/theme-official.css`。上面的 front matter 由測試 `src/lib/ui-structure/design-doc.guard.test.ts` 比對，兩邊不同時測試失敗，以程式為準改這份。"],
+    [86, "| 要知道的事 | 正本 |"],
+    [87, "| -- | -- |"],
+    [88, "| 哪些頁與元件是現行的，還沒刪的舊頁怎麼處理 | `docs/agents/ui.md` 的「現行與舊的」 |"],
+    [89, "| 找、安裝與升級官方元件 | `docs/agents/ui.md` 的「使用官方元件」 |"],
+    [90, "| 每種頁面由上而下放什麼、動作放哪 | `backoffice-ui` skill 的 `references/page-types.md`「官方外觀的版型」 |"],
+    [91, "| 對比、點擊目標、鍵盤、回饋 | `usability-baseline` skill |"],
+    [92, "| 為什麼是這套外觀 | `docs/adr/0119-*.md` |"],
+    [94, "## Overview"],
+    [96, "外觀就是官方 shadcn/ui 的 `b27GcrRo` 設定，不另外設計。使用者整天用它處理案件與物件，所以畫面安靜：白底、黑字、灰階，只有狀態與不能復原的動作有顏色。看起來像官方的 [Tasks 範例](https://ui.shadcn.com/examples/tasks) 加 [sidebar-07](https://ui.shadcn.com/blocks/sidebar)，就是對的。官方原樣的截圖在 `e2e/references/shadcn-b27GcrRo/`。"],
+    [98, "每一頁都符合下列事項："],
+    [100, "- **固定骨架**：外框、頁首列、標題的位置每頁相同，由版型提供。"],
+    [101, "- **一頁一個主角**：至多一顆黑色主要按鈕，最大的字只有頁面標題。"],
+    [102, "- **同類的東西長得一樣**：同一種狀態、欄位、動作，在每一頁用同一個元件。"],
+    [103, "- **由粗到細**：先標題與一行說明，再下一步或工具列，最後才是細節。"],
+    [107, "用語意類別，例如 `bg-background`、`text-muted-foreground`、`border-border`。"],
+    [109, "| 代號 | 用在哪裡 |"],
+    [110, "| -- | -- |"],
+    [111, "| `background`、`foreground` | 頁面底色與主要文字。列表、詳情、表單的內容直接放在上面 |"],
+    [112, "| `primary` | 主要按鈕的底色，黑色。每個畫面至多一處 |"],
+    [113, "| `secondary` | 中性標籤的底色 |"],
+    [114, "| `muted`、`muted-foreground` | 淡灰底；說明、欄位名稱等次要文字 |"],
+    [115, "| `accent` | 選單項目滑過與聚焦的底色 |"],
+    [116, "| `destructive` | 不能復原的動作與錯誤文字 |"],
+    [117, "| `border`、`input`、`ring` | 分隔線、輸入框、焦點框 |"],
+    [118, "| `card`、`popover` | Card 與浮層的底色 |"],
+    [119, "| `sidebar-*` | 側欄，由外框使用，頁面不直接用 |"],
+    [121, "`muted-foreground` 與 `destructive` 比官方值深一點，讓文字對比達到 4.5:1。"],
+    [123, "業務狀態的顏色只由 `StatusTag`（`src/components/reui/blocks/tasks/status-tag.tsx`）畫，頁面只給名稱與色調。名稱與色調取自 `src/lib/status-presentation.ts`。那裡還沒有的狀態，原型先在自己的資料檔照下表選色調，接真實資料時再加進去。"],
+    [125, "| 色調 | 意思 | 樣子 |"],
+    [126, "| -- | -- | -- |"],
+    [127, "| `neutral` | 草稿、已結束 | 淡灰底 |"],
+    [128, "| `progress` | 進行中 | 白底、黑字、灰邊 |"],
+    [129, "| `success` | 生效、已完成 | 淡綠底、深綠字 |"],
+    [130, "| `warning` | 待處理、快到期、待補件 | 淡橙底、深橙字 |"],
+    [131, "| `error` | 逾期、不符 | 淡紅底、紅字 |"],
+    [133, "## Typography"],
+    [135, "英文與數字是 Inter，中文是系統字型（蘋方、思源黑體、微軟正黑體）。"],
+    [137, "| 用途 | 類別 |"],
+    [138, "| -- | -- |"],
+    [139, "| 頁面標題（`h1`，每頁一個） | `text-2xl font-semibold tracking-tight` |"],
+    [140, "| 分區標題（`h2`）、「下一步」的標題 | `text-base font-medium` |"],
+    [141, "| 內文、表格、表單、按鈕 | `text-sm` |"],
+    [142, "| 狀態標籤、選單分組標題 | `text-xs` |"],
+    [144, "標題下的一行說明用 `text-muted-foreground`，字級不寫，是預設的 `1rem`。次要的字靠顏色變淡，不靠縮小。金額與數量加 `tabular-nums`，表格裡靠右對齊，日期寫 YYYY-MM-DD。詳情的值是空的寫「—」，表格的空值留白。"],
+    [148, "每一頁都在同一個外框 `PageShell`（`src/components/reui/blocks/sidebar-07/page-shell.tsx`）裡：左邊側欄，右邊由上而下是頁首列（側欄開關與麵包屑）與內容區。只有內容區捲動。外框的樣子看展示站的「外框」，那一頁內容區的卡片與右欄不照抄，內容照下表的版型排。版型已經包好外框，所以做頁時選版型並傳資料，不自己排外框。"],
+    [150, "| 頁面的主任務 | 版型（`src/components/reui/templates/`） | 內容寬度 |"],
+    [151, "| -- | -- | -- |"],
+    [152, "| 找、篩、比較一群東西 | `DashboardListTemplate` | 滿版 |"],
+    [153, "| 看一件東西並做下一步 | `DashboardDetailTemplate` | `max-w-5xl` |"],
+    [154, "| 填很多欄位並送出 | `DashboardFormTemplate` | `max-w-3xl` |"],
+    [155, "| 在列表直接建立，只有幾欄 | `FormDialogTemplate` | 對話框預設 |"],
+    [156, "| 還沒接資料的原型（任何一種） | `PrototypeTemplate`，傳 `list`、`detail`、`form` 或 `content`；簽署人看的、沒有側欄的頁傳 `standalone` | 照上面各列 |"],
+    [158, "登入等沒有側欄的頁用 `src/components/auth/AuthPanel.tsx`。"],
+    [160, "- 一頁一欄，沒有右欄。內容靠標題與間距分組。"],
+    [161, "- 間距是 `0.25rem` 的倍數：按鈕之間 `gap-2`，表單的欄位之間、詳情與表單的區塊之間 `gap-6`，列表的區塊之間、詳情的分區之間 `gap-8`。版型已經排好。"],
+    [162, "- 1280 與 1440 寬都沒有橫向捲動。表格只截短 `title` 欄，滑過或聚焦時看得到全文；其他欄照文字的長度撐開，所以長度不固定的內容（使用者寫的問題描述、備註）放在詳情，不做成表格的欄，否則狀態欄會被擠出畫面。連同標題共 6 欄、其他欄都是短內容時，1280 寬放得下。"],
+    [164, "官方外觀靠外框根節點的 `data-official` 生效，版型與 `AuthPanel` 已經加上。畫面出現別的字型或彩色按鈕時，先查這一頁的外層有沒有它。"],
+    [166, "## Elevation & Depth"],
+    [168, "頁面是平的，內容直接放在白底上。陰影由官方元件自帶，頁面不另外加：Card 是 `shadow-sm`，選單與 Popover 是 `shadow-lg`，Dialog 與 Sheet 是 `shadow-xl`。區塊之間要分開時，用間距，其次用 `Separator`。"],
+    [170, "## Shapes"],
+    [172, "圓角偏大，全部由 `--radius` 換算，元件已經寫好：選單項目 `xl`，按鈕、輸入框、標籤、Alert `2xl`，Popover `3xl`，Card 與 Dialog `4xl`（上限 24px）。"],
+    [174, "圖示用 `lucide-react`，大小由元件決定，跟在文字前面。只有圖示的按鈕必須有 `aria-label`。"],
+    [176, "## Components"],
+    [178, "元件只從下列位置匯入："],
+    [180, "| 要什麼 | 從哪裡 |"],
+    [181, "| -- | -- |"],
+    [182, "| 按鈕、輸入框、對話框等基礎元件 | `@/components/reui/official/ui/*` |"],
+    [183, "| 外框、資料表、狀態標籤 | `@/components/reui/blocks/*` |"],
+    [184, "| 版型 | `@/components/reui/templates/` 裡「Layout」列出的版型 |"],
+    [186, "清單裡沒有的基礎元件用 `npx --no-install shadcn add <名稱>` 安裝，步驟照 `docs/agents/ui.md`。官方元件檔原樣使用，尺寸與外觀用它的 `variant` 與 `size`。"],
+    [188, "- **按鈕**：主要動作 `default`，次要 `outline`，表格列上的動作 `ghost`，不能復原 `destructive`。都用預設大小。按鈕寫動作的名稱，例如「送出申請」。"],
+    [189, "- **確認**：不能復原的動作先開 `AlertDialog`，確認鍵寫動作的名稱。"],
+    [190, "- **表格**：欄位用 `ListTableData` 定義（`templates/list-table.ts`），寫名稱與種類，對齊與格式由資料表決定。整列連到詳情，所以列表和詳情一起做。建立動作在工具列右端，由版型排好。"],
+    [191, "- **表單**：欄位用 `FormGroupDef` 定義（`templates/form-fields.ts`）。標籤在上方，錯誤寫在欄位下方。欄位有文字、數字、多行文字、下拉四種。在列表直接建立時，原型用 `PrototypeTemplate` 的 `listDialog`（正式頁用 `DashboardListTemplate` 的 `actionNode`）接上對話框，送出後前往新資料的詳情。"],
+    [192, "- **提示**：影響整頁的限制或錯誤用一個 `Alert`。"],
+    [193, "- **沒有資料**：用 `Empty`，寫原因與接下來做什麼。"],
+    [194, "- **載入中**：用 `Skeleton`，形狀和載入後相同；送出中的按鈕放 `Spinner` 並停用。"],
+    [196, "每一頁都做完這些狀況：正常、沒有資料、資料很長、載入中、載入失敗、沒有權限。表單與對話框另外做：欄位錯誤、送出中、送出失敗。"],
+    [198, "### 做一頁原型"],
+    [200, "照認可的案件列表抄結構，換掉資料："],
+    [202, "1. 資料：`src/lib/design-system/prototype-cases.ts`。假資料用正式資料的型別；正式資料還沒有的，型別寫在原型的資料檔。同一個檔提供 `PROTOTYPE_MARK`（原型標示）、`prototypeShell`（側欄，參數是目前所在的選單項；還沒有選單項的新頁傳空字串）、`prototypeHref`（連到別的原型頁）。"],
+    [203, "2. 主元件：`src/components/design-system-settings/CasesPrototype.tsx`，只選版型並傳資料。沒有權限時傳 `notice`，文字用 `FORBIDDEN_NOTICE`。"],
+    [204, "3. 頁面：`src/app/settings/design-system/prototypes/cases/page.tsx`，用 `openDesignSystem` 檢查身分，並把網址的 `state` 傳給主元件。"],
+    [205, "4. 狀況：網址用 `state=empty`、`long`、`loading`、`error` 切換，頁面上方放切換鈕（`situations`）。載入中與載入失敗傳 `list.status`，沒有資料寫在 `emptyText`。平常的假資料就放一筆很長的文字；`long` 放很多筆（案件列表是 200 筆）。"],
+    [206, "5. 登記：路由寫進 `src/lib/ui-structure/route-registry.mjs`，這一頁的主角寫進 `src/lib/ui-structure/page-subjects.mjs`，並加進 `src/lib/design-system/catalog.ts` 的 `PROTOTYPES`，展示站的總覽才看得到。畫面文字的檢查在 `src/lib/ui-copy/pages.ts` 的 `RENDERERS` 加一筆，假資料檔加進同一個檔的 `SHOWCASE_DATA`。"],
+    [208, "詳情與表單的範本是 `prototype-case-detail.ts`、`prototype-property-new.ts`、`prototype-case-create.ts`。"],
+    [212, "- Do：先選版型，再傳資料。版型做不到時，用官方元件組成另一個元件檔，放進 `PrototypeTemplate` 的 `content`，並在 `eslint.config.mjs` 放行主元件匯入這個檔（照 `SignatureEditorPrototype` 的寫法）。"],
+    [213, "- Do：做完和 `e2e/references/shadcn-b27GcrRo/` 並排看，再看 1280 與 1440 寬。"],
+    [214, "- Do：需要的顏色或尺寸不在這份文件時，回到官方元件的 `variant`、`size` 找。"],
+    [215, "- Don't：不寫色碼、任意值（例如 `text-[13px]`）與 inline style。"],
+    [216, "- Don't：不用顏色、漸層、圖示或插圖做裝飾。"],
+    [217, "- Don't：不用卡片包住整頁內容，卡片不放在卡片裡。"]
+   ]
+  },
+  {
+   "file": "PRODUCT.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [81, "- 後台的新畫面一律用官方元件（shadcn/ui，官方設定 `b27GcrRo`），外觀寫在 `DESIGN.md`（ADR-0119 決議 1、5、10）。舊的怎麼處理寫在 `docs/agents/ui.md` 的「現行與舊的」。"],
+    [82, "- 還沒刪的舊後台頁仍用 antd 與舊主題的值（`src/lib/legacy-antd-theme.yaml`）。這些頁整套刪除，前端照新的設計系統重做（ADR-0121）；刪除之前只修錯，不得用舊框架做新畫面。"]
+   ]
+  },
+  {
+   "file": "docs/adr/0009-design-md-single-source-driving-antd-theme.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "> 2026-12-25 修訂（[ADR-0119](0119-composition-pages-use-official-shadcn-preset-and-blocks-installed-by-cli-in-their-own-directory.md) 決議 11）：`DESIGN.md` 改寫成新版後台的外觀，不再驅動 antd 主題。舊頁的主題值在 `src/lib/legacy-antd-theme.yaml`。"]
+   ]
+  },
+  {
+   "file": "docs/adr/0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, "3. **共存期間，兩套用同一組色、圓角與間距的值。** antd 頁面的值來自 `src/lib/legacy-antd-theme.yaml`（2026-12-25 由 `DESIGN.md` 搬出，ADR-0119 決議 11），新頁面的值來自 `src/components/reui/reui.css`。改一邊時必須改另一邊。antd 移除時，兩份合成一份。"],
+    [32, "| [ADR-0009](0009-design-md-single-source-driving-antd-theme.md) | antd 元件優先；`DESIGN.md` 是後台外觀的唯一來源 | 驅動 antd 主題的檔（原為 `DESIGN.md`，2026-12-25 起是 `src/lib/legacy-antd-theme.yaml`，ADR-0119 決議 11）用到 antd 移除為止 |"]
+   ]
+  },
+  {
+   "file": "docs/adr/0118-backoffice-design-system-has-four-layers-and-three-templates-each-layer-is-guarded-by-checks.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [27, "   - G13：`DESIGN.md` 與主題檔的值不同時測試失敗（2026-12-25 起比對 `theme-official.css`；舊主題比對 `src/lib/legacy-antd-theme.yaml`，ADR-0119 決議 11）。其餘檢查（G3 到 G12、G14 到 G18）由後續票加入，編號與規則見 #1128。"],
+    [31, "   - 修訂 [ADR-0009](0009-design-md-single-source-driving-antd-theme.md)：「`DESIGN.md` 是後台外觀的唯一來源」改成「`DESIGN.md` 與主題檔由測試綁成一個事實」。`DESIGN.md` 仍在執行時驅動 antd 主題（2026-12-25 起改由 `src/lib/legacy-antd-theme.yaml`，ADR-0119 決議 11）。"]
+   ]
+  },
+  {
+   "file": "docs/adr/0119-composition-pages-use-official-shadcn-preset-and-blocks-installed-by-cli-in-their-own-directory.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, "6. **新頁先做原型，使用者確認後才串接。** 使用者 2026-12-23：「你要做畫面先做 prototype 給我，我看好沒問題你再串接」。原型放在展示站的 `/settings/design-system/prototypes/`，固定標示「原型，假資料」，用同一組官方元件。ADR-0118 的強調色（靛藍）、`DESIGN.md` 與現有的後台頁面在串接之前不變。（`DESIGN.md` 的部分已由決議 11 取代。）"],
+    [34, "10. **現有頁改用官方外觀時的值。** 色、字、圓角、間距一律取官方設定 `b27GcrRo` 的值（`theme-official.css`），不保留 ADR-0118 決議 4 的強調色（靛藍）。`theme-linear.css` 只供還沒換的頁使用，最後一批換完時移除。`DESIGN.md` 由測試和 `theme-linear.css` 綁成一個事實（ADR-0118 決議 4），所以同樣只描述還沒換的頁；最後一批換完時，由那一批的票一起處理 `DESIGN.md`。（這一句關於 `DESIGN.md` 的部分已由決議 11 取代。）依據：使用者已定外觀是官方設定 `b27GcrRo` 與 `sidebar-07`（決議 1、5），主控依決議 8 的認可記錄這個決定（#1128 留言 8024045878）。"],
+    [35, "11. **`DESIGN.md` 提前改寫成現行外觀**（2026-12-25 修訂，取代決議 10 與決議 6 裡 `DESIGN.md` 只描述舊頁的部分）。使用者 2026-12-25：「依照現在的設計系統，完全重構 design.md」「我發現照著跑會看到舊的」。"],
+    [36, "   - `DESIGN.md` 只寫官方設定 `b27GcrRo` 的外觀，值由測試和 `theme-official.css` 比對。"],
+    [37, "   - 還沒刪的舊頁執行時仍要讀舊主題的值，所以值原封不動搬到 `src/lib/legacy-antd-theme.yaml`，由測試和 `theme-linear.css` 比對，隨最後一批舊頁一起刪除。"],
+    [38, "   - 根目錄的 `components.json` 指到現行的元件目錄，官方工具不必加參數就裝到對的地方。"],
+    [39, "   - 「進行中」的狀態標籤改用官方外框標籤的樣子（黑字、白底、灰邊），不再沿用靛藍。"],
+    [46, "| ADR-0118 決議 4 | 帶 `data-official` 的頁，主色是官方設定的黑色，不用靛藍；換成官方外觀的頁同樣不用靛藍（決議 10）。#877 修訂的「右欄只放唯讀與導覽資訊」不適用官方外觀的頁：詳情頁沒有右欄，屬性在頁籤外（決議 9） | 還沒換的後台頁與 antd 頁，強調色仍是靛藍（值在 `src/lib/legacy-antd-theme.yaml`，決議 11）。詳情的主要動作在頁首右端。列表的建立動作照決議 9 在工具列右端，建立頁的送出在表單或對話框底部 |"]
+   ]
+  },
+  {
+   "file": "docs/adr/0121-legacy-backoffice-pages-are-deleted-not-migrated-rules-apis-login-and-the-signature-field-editor-stay.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [41, "| [ADR-0119](0119-composition-pages-use-official-shadcn-preset-and-blocks-installed-by-cli-in-their-own-directory.md) 決議 10 | 「現有頁改用官方外觀」「最後一批換完時移除 `theme-linear.css`、處理 `DESIGN.md`」改成：舊頁刪除，`theme-linear.css`、`theme-reui.css` 與舊主題的值（`src/lib/legacy-antd-theme.yaml`，原本在 `DESIGN.md`，2026-12-25 依 ADR-0119 決議 11 搬出）在最後一批刪除時一起刪 | 官方設定 `b27GcrRo` 的值是現行外觀的唯一來源；官方元件由官方工具安裝、不手改（決議 1 到 4） |"]
+   ]
+  },
+  {
+   "file": "src/app/design-system.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, " * 數值全部引用 :root 的 CSS 變數。變數由 src/lib/design-theme.ts 從 legacy-antd-theme.yaml 產生，"],
+    [5, " * legacy-antd-theme.yaml 解析失敗時沒有變數，這些宣告無效，畫面退回瀏覽器與 antd 預設。"]
+   ]
+  },
+  {
+   "file": "src/app/globals.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "/* 背景色取 legacy-antd-theme.yaml 的畫布色。變數由 layout.tsx 注入，其餘外觀在 design-system.css。 */"]
+   ]
+  },
+  {
+   "file": "src/app/layout.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { headers } from 'next/headers';"],
+    [52, "        {/* legacy-antd-theme.yaml 的 CSS 變數（--color-*、--type-* 等），給 globals.css 與 design-system.css 引用 */}"],
+    [60, "            <AppShell>{children}</AppShell>"]
+   ]
+  },
+  {
+   "file": "src/app/owner/not-found.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 找不到頁面的空狀態：上下留白引用 legacy-antd-theme.yaml 的間距 token。 */"]
+   ]
+  },
+  {
+   "file": "src/app/rent/rent.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, " * 根 layout 把 legacy-antd-theme.yaml 的 --color-*、--radius-* 放在 :root（後台用）。名稱和 Tailwind 的 theme 變數相同，"]
+   ]
+  },
+  {
+   "file": "src/app/settings/design-system/compositions/list/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { DS_THEME_PARAM, compositionTheme } from '@/lib/design-system/ds-theme';"],
+    [14, "  return <ListComposition forbidden={access === 'forbidden'} params={params} theme={compositionTheme(params[DS_THEME_PARAM])} />;"]
+   ]
+  },
+  {
+   "file": "src/app/settings/design-system/compositions/shell/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { DS_THEME_PARAM, compositionTheme } from '@/lib/design-system/ds-theme';"],
+    [13, "  const { state, [DS_THEME_PARAM]: theme } = await searchParams;"],
+    [15, "  return <ShellComposition forbidden={access === 'forbidden'} state={demoStateOf(state)} theme={compositionTheme(theme)} />;"]
+   ]
+  },
+  {
+   "file": "src/app/settings/design-system/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "export default async function DesignSystemOverviewPage() {"],
+    [12, "  return <DesignSystemOverview forbidden={access === 'forbidden'} />;"]
+   ]
+  },
+  {
+   "file": "src/components/AppShell.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [27, "export default function AppShell({ children }: { children: React.ReactNode }) {"],
+    [34, "  // 設計系統的總覽、應用組合與原型自己就是整頁的官方外框（shadcn/ui 的 sidebar-07，#1222），後台外框讓出位置。其他頁面不受影響"],
+    [36, "  if (usesOfficialShell(pathname, themeParam(searchParams))) return <MessageHost>{children}</MessageHost>;"],
+    [52, "/** 網址的主題參數：沒有是 undefined，重複時是陣列。 */"],
+    [60, "// 還沒改版的 antd 頁面照常放在工作區裡，外觀由同一組主題變數帶入（reui.css 與 legacy-antd-theme.yaml）。"]
+   ]
+  },
+  {
+   "file": "src/components/CaseDetail.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 案件詳情頁的版型補充（MIL-263 段二）。顏色與間距引用 legacy-antd-theme.yaml 的 token。 */"]
+   ]
+  },
+  {
+   "file": "src/components/MembersPanel.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 成員管理的欄寬（MIL-181）。antd 沒有欄寬 token，這裡取 legacy-antd-theme.yaml 的 spacing 倍數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/OwnerShell.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "   數值引用 legacy-antd-theme.yaml 的 CSS 變數。選擇器帶元素名稱是為了壓過 antd 的元件樣式（特異性 0,1,0），不選取 antd 的內部 class。 */"]
+   ]
+  },
+  {
+   "file": "src/components/OwnershipReviewPanel.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 審核台的出租權源核對面板（MIL-201）。只放 antd 的 Flex 與 gap 排不出來的版面，尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。"]
+   ]
+  },
+  {
+   "file": "src/components/PracticePanel.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 執業主體送件表單的欄寬（MIL-181）。antd 沒有欄寬 token，這裡取 legacy-antd-theme.yaml 的 spacing 倍數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/PractitionerPanel.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 我的證書的欄寬（MIL-181）。antd 沒有欄寬 token，這裡取 legacy-antd-theme.yaml 的 spacing 倍數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/PropertyBasicFields.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 物件基本資料欄位的寬度（#273，從 PropertyEditorModal.module.css 搬來）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值。 */"]
+   ]
+  },
+  {
+   "file": "src/components/RegistrationList.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 登錄申請列表（MIL-221）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值。 */"]
+   ]
+  },
+  {
+   "file": "src/components/RegistrationsPage.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 登錄申請頁（#832）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ShellHeader.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 共用頂部列的版面（MIL-173）。只放結構與間距，數值引用 legacy-antd-theme.yaml 的 CSS 變數，顏色與高度由 antd 的 Layout、Menu token 帶入。"]
+   ]
+  },
+  {
+   "file": "src/components/ShellHeader.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "// 後台與屋主端共用的頂部列（MIL-173）。只組合 antd 的 Layout.Header，外觀來自 legacy-antd-theme.yaml 的 Layout 與 Menu token。"]
+   ]
+  },
+  {
+   "file": "src/components/StatusTag.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "// 只組合 antd 的 Tag，不覆寫外觀。顏色是 antd 的語意色，來源是 legacy-antd-theme.yaml 的 semantic-* 與 primary。"]
+   ]
+  },
+  {
+   "file": "src/components/TenantCaseList.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [14, "// 可互動列表用 Table。手機寬度放不下多欄，所以只有一欄：欄內堆疊標題、組織、狀態與租期，"]
+   ]
+  },
+  {
+   "file": "src/components/TenantCaseView.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, "// 承租人端的案件詳情（MIL-121，P0-21）。分頁呈現：第一頁「概況」有合約與案件資訊。"]
+   ]
+  },
+  {
+   "file": "src/components/TenantShell.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 承租人端殼層的版面。只放結構與間距（legacy-antd-theme.yaml spacing），顏色由 antd token 在元件內帶入。"]
+   ]
+  },
+  {
+   "file": "src/components/contract-wizard/steps.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 建約精靈各步驟畫面共用的小樣式（MIL-176）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。"]
+   ]
+  },
+  {
+   "file": "src/components/design-system-settings/DesignSystemOverview.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';"],
+    [4, "import { useOfficialSidebar } from '@/components/shell/use-official-sidebar';"],
+    [5, "import { OVERVIEW_HEADING, overviewTables } from '@/lib/design-system/showcase-view';"],
+    [9, "// 設計系統展示站的總覽（設定 › 設計系統，#1132、#1633）：現行官方外觀的示範與原型，一列一頁。"],
+    [10, "// 這個檔只選版型並傳資料（G5）：內容在 lib/design-system/showcase-view.ts 與 catalog.ts。側欄是真實的選單與登入身分。"],
+    [11, "export default function DesignSystemOverview({ forbidden = false }: { forbidden?: boolean }) {"],
+    [12, "  const { sidebar, home } = useOfficialSidebar();"],
+    [13, "  return ("],
+    [14, "    <DashboardListTemplate"],
+    [15, "      title={NAV_LABEL.designSystem}"],
+    [16, "      heading={OVERVIEW_HEADING}"],
+    [17, "      sidebar={sidebar}"],
+    [18, "      parent={home}"],
+    [19, "      views={[]}"],
+    [20, "      tables={overviewTables()}"],
+    [21, "      notice={forbidden ? FORBIDDEN_NOTICE : undefined}"],
+    [22, "    />"],
+    [23, "  );"]
+   ]
+  },
+  {
+   "file": "src/components/desk/desk.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 審核台核對表單的版面（MIL-180）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/inspection/inspection.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 入住點交畫面的版型（MIL-135 畫面段）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/components/mandate-end/mandate-end.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 終止委託與結束此案件區段的版型（MIL-245、MIL-246 畫面段）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/components/mandate-requests/RequestLinkPage.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 申請連結頁（MIL-206 畫面段）。登入前的獨立頁面，不套後台殼層。顏色與間距引用 legacy-antd-theme.yaml 的 CSS 變數。"]
+   ]
+  },
+  {
+   "file": "src/components/mandate-requests/mandate-requests.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 申請畫面（MIL-206 畫面段）共用的版面。尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值與色碼。 */"],
+    [22, "/* 租賃單位的選項：整列都能按，手機上拇指好按。被選取的列用 primary-subtle（legacy-antd-theme.yaml 的選取底色）。 */"],
+    [75, "/* 屋主端的主要按鈕與可按的目標：手機上至少 44 px 高（legacy-antd-theme.yaml 的 xl 加 sm） */"]
+   ]
+  },
+  {
+   "file": "src/components/mandator-contact/mandator-contact.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 委託人資料卡的版型（MIL-212 畫面段乙）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/CoOwnerConsentPanel.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 屋主端共有人同意書面板（MIL-227 畫面段乙）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/OutcomeConfirm.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 審核台判定前的確認步驟（MIL-225 畫面段 U1）。只放 antd 排不出來的版面，尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/RegistrationFacts.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 所有權部一列的登記日期、原因發生日期、登記原因（MIL-237 畫面段）。尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/RekeyReview.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 審核台的修正建號項目（MIL-219 畫面段）。只放 antd 排不出來的版面，尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/RosterEditor.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 審核台的所有權部表單（MIL-223 畫面段）。只放 antd 排不出來的版面，尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/RosterTable.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 所有權部的唯讀表格（MIL-223 畫面段）。審核台與物件頁共用。尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/conflict/Conflict.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 審核台的個案畫面（MIL-225 畫面段二）。只放 antd 的 Flex 與 gap 排不出來的版面，尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/ownership/shared.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 出租權源畫面（物件頁與審核台）共用的版面（MIL-180）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/page/FormPageFields.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 表單頁的共用版面（#273、#274）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值。 */"]
+   ]
+  },
+  {
+   "file": "src/components/page/ListPage.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "// 只組合 antd 的 Card、Table 與 Flex，不覆寫外觀。表格密度、列高與標頭顏色來自 legacy-antd-theme.yaml 的 Table token。"]
+   ]
+  },
+  {
+   "file": "src/components/page/PageHeader.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 頁首的返回連結（MIL-174）。顏色引用 legacy-antd-theme.yaml 的 CSS 變數：平時是次要文字，hover 才轉主文色。 */"]
+   ]
+  },
+  {
+   "file": "src/components/page/PageHeader.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "// 只組合 antd 的 Flex，字階用 legacy-antd-theme.yaml 的 type-page-title class。"]
+   ]
+  },
+  {
+   "file": "src/components/paper-confirm/ConfirmScreen.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "   顏色與間距引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/property/AnchorRekeyStatus.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 物件頁建號區塊的修正建號狀態（MIL-219 畫面段）。只放 antd 排不出來的版面，尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。 */"]
+   ]
+  },
+  {
+   "file": "src/components/proxy-confirm/ProxyConfirmScreen.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "   顏色與間距引用 legacy-antd-theme.yaml 的 CSS 變數。對方用手機打開，年長的屋主也會用："]
+   ]
+  },
+  {
+   "file": "src/components/proxy-requests/proxy-requests.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 代辦申請業者端畫面（MIL-258 畫面段甲）。尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值與色碼。 */"]
+   ]
+  },
+  {
+   "file": "src/components/public-confirm/PublicScreens.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 公開確認頁共用的外殼（紙本簽署 MIL-250、代辦申請 MIL-258）。登入前的獨立頁面，不套後台殼層。顏色與間距引用 legacy-antd-theme.yaml 的 CSS 變數。"]
+   ]
+  },
+  {
+   "file": "src/components/registration/registration.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 登錄申請詳情（MIL-221）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值。 */"]
+   ]
+  },
+  {
+   "file": "src/components/repairs/repairs.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 修繕紀錄畫面的版型（MIL-133 畫面段）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/components/reui/blocks/sidebar-07/app-sidebar.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [17, "import { BellIcon, BriefcaseBusinessIcon, ClipboardCheckIcon, GalleryVerticalEndIcon, HouseIcon, InboxIcon, ListTodoIcon, MessagesSquareIcon, Settings2Icon } from \"lucide-react\""],
+    [31, "  ClipboardCheck: <ClipboardCheckIcon />,"],
+    [87, "            // 選單先畫共用項目，讀到登入身分後才有目前這一頁：換 key 重畫，設定才會展開"],
+    [88, "            key={data.menu.settings.find((item) => item.key === data.selected)?.key ?? \"none\"}"]
+   ]
+  },
+  {
+   "file": "src/components/reui/reui.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [41, " * 顏色先清空 Tailwind 的預設色票，避免和 legacy-antd-theme.yaml 放在 :root 的 --color-* 重名，只留下語意色。"],
+    [76, "  /* 成功色沿用 legacy-antd-theme.yaml 的 semantic-success（:root 的 --color-semantic-success），shadcn 沒有這個語意色 */"],
+    [78, "  /* ReUI 的 Badge 用到的語意色（warning、*-foreground）。v2 主題給值；舊主題沿用 legacy-antd-theme.yaml 的語意色 */"]
+   ]
+  },
+  {
+   "file": "src/components/reui/showcase/ShellPreview.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { BriefcaseBusiness, ChevronDown, ChevronRight, CircleAlert, ClipboardCheck, House, Inbox, Bell, ListTodo, MessagesSquare, PanelLeft, Settings } from 'lucide-react';"],
+    [34, "const ICONS = { ListTodo, House, MessagesSquare, BriefcaseBusiness, Inbox, Bell, ClipboardCheck };"],
+    [44, "  desk: 'ClipboardCheck',"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/list-table.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "// 列表版型的資料表（#1222）：資料的形狀，與搜尋、篩選、排序、分頁、選取的規則。都是純函式。現行的畫面在 blocks/tasks/data-table.tsx。"],
+    [4, "// 搜尋、兩個值的先後、第二順序（matchesSearch、compareValues、secondSort）也給舊展示頁的 ListTable.tsx 用，規則只有這一份。"]
+   ]
+  },
+  {
+   "file": "src/components/reui/theme-linear.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, " * legacy-antd-theme.yaml 的色票與這裡的值由測試綁成一個事實（G13，src/lib/ui-structure/theme-sync.guard.test.ts）：改一邊，另一邊同步改。"]
+   ]
+  },
+  {
+   "file": "src/components/reui/theme-official.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, " * 成功、警示、錯誤的狀態色沿用 theme-reui.css：官方設定沒有前兩種顏色。進行中用官方外框標籤的樣子，見下面的 --state-info-*。"],
+    [51, "  /* 進行中：官方設定沒有資訊色，所以用官方外框標籤（Badge 的 outline）的樣子，不沿用舊主題的靛藍（ADR-0119 決議 10） */"],
+    [52, "  --state-info-fg: var(--foreground);"],
+    [53, "  --state-info-bg: var(--background);"],
+    [54, "  --state-info-border: var(--border);"]
+   ]
+  },
+  {
+   "file": "src/components/settlement/settlement.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 系統外結算區段的版型（MIL-243 畫面段）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/components/shell/AdminSidebar.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "// 頂端是一行組織名稱，點開切換身分與登出；底部沒有另一個帳號區。項目高 28px（docs/ui/linear-parity.md 的量測值），字級是 legacy-antd-theme.yaml 的 body。"]
+   ]
+  },
+  {
+   "file": "src/components/sublease-notice/sublease-notice.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 通知屋主區塊的版型（MIL-211 畫面段甲）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/components/tenant/tenant-inspection.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 承租人「點交」分頁的版型（MIL-141 畫面段 B）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/components/tenant/tenant-repairs.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "/* 承租人端修繕分頁的版型（MIL-141）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/catalog.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "// 守住每一筆的檢查用規格 #1128 第四節的 G 編號，不顯示在畫面上。"],
+    [393, "  /** 這一頁示範哪一種畫面，總覽的篩選用。 */"],
+    [394, "  kind: '外框' | '列表' | '詳情' | '表單' | '編輯器' | '簽署人的頁';"],
+    [398, "  { id: 'shell', label: '外框', kind: '外框', summary: '看側欄與頁首，側欄能展開與收合。內容怎麼排看「案件詳情」。', href: '/settings/design-system/compositions/shell' },"],
+    [399, "  { id: 'list', label: '資料列表', kind: '列表', summary: '合約與應收款項的表格，有搜尋、篩選、排序與分頁，也能勾選多筆。', href: '/settings/design-system/compositions/list' },"],
+    [404, "  { id: 'cases', label: '案件列表', kind: '列表', summary: '可以搜尋、篩選、排序與換頁的案件列表。內容是假資料。', href: '/settings/design-system/prototypes/cases' },"],
+    [405, "  { id: 'case-detail', label: '案件詳情', kind: '詳情', summary: '一件案件的狀態、下一步與到簽約還缺的文件。內容是假資料。', href: '/settings/design-system/prototypes/cases/case-1' },"],
+    [406, "  { id: 'case-owner-view', label: '屋主看包租案件', kind: '詳情', summary: '業者主辦的包租案件，屋主在送簽前後看到什麼，兩種做法並排。內容是假資料。', href: '/settings/design-system/prototypes/case-owner-view' },"],
+    [407, "  { id: 'property-new', label: '登錄物件', kind: '表單', summary: '依序填物件的基本資料與建號，沒填完不能送出。內容是假資料。', href: '/settings/design-system/prototypes/properties/new' },"],
+    [408, "  { id: 'case-new', label: '新增案件', kind: '表單', summary: '案件列表的「新增案件」對話框：選資產與業務，被擋下時寫出原因。內容是假資料。', href: '/settings/design-system/prototypes/cases/new' },"],
+    [409, "  { id: 'signature-editor', label: '簽名框編輯器', kind: '編輯器', summary: '在合約預覽上新增、拖曳、縮放與刪除簽名框。內容是假資料。', href: '/settings/design-system/prototypes/signature-editor' },"],
+    [410, "  { id: 'paper-confirm', label: '紙本簽署確認頁', kind: '簽署人的頁', summary: '簽署人用手機確認紙本合約是不是自己簽的，不用登入。內容是假資料。', href: '/settings/design-system/prototypes/paper-confirm' },"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/ds-theme.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "// 只影響展示站的舊版頁（代號、元件頁、三種版型示範）：頁面讀網址參數 theme，沒有時讀 cookie，再沒有是 linear。"],
+    [11, "/** 應用組合的兩頁：打開就是現行的官方外觀，網址明寫 theme=linear 時才是舊版。不看 cookie，以前切過舊版的瀏覽器也看到現行的。 */"],
+    [12, "export const compositionTheme = (param: string | string[] | undefined): DsTheme => (param === 'linear' ? 'linear' : 'reui');"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/official-shell.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { compositionTheme } from './ds-theme';"],
+    [5, "// 依據：使用者 2026-12-22「既然找了框架就直接用」。應用組合的這兩頁打開就是官方外框；網址明寫 theme=linear 的舊版、展示站的舊版頁與還沒換的後台頁面照舊用後台外框。"],
+    [16, "  // 設計系統展示站的總覽（ADR-0119 決議 11）：列出現行的示範與原型"],
+    [17, "  DESIGN_SYSTEM_HREF,"],
+    [35, "/** 這一頁是否用官方外框。主題的判斷和頁面相同（compositionTheme）。 */"],
+    [36, "export function usesOfficialShell(pathname: string, themeParam?: string | string[]): boolean {"],
+    [38, "  return OFFICIAL_SHELL_PATHS.has(pathname) && compositionTheme(themeParam) === 'reui';"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/showcase-view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import type { SingleRow, SingleSection, SingleTemplateProps } from '@/components/reui/templates/SingleTemplate';"],
+    [2, "import type { ListTableData } from '@/components/reui/templates/list-table';"],
+    [5, "import { COMPOSITIONS, PROTOTYPES, catalogEntry, type CatalogEntry } from './catalog';"],
+    [7, "// 設計系統展示站（#1132）的總覽與元件頁的資料，清單在 catalog.ts。總覽是官方外觀的列表；元件頁是舊版的展示頁，用單欄版型。畫面上的字都在這個檔與 catalog.ts。"],
+    [19, "/** 總覽的標題與一行說明。 */"],
+    [20, "export const OVERVIEW_HEADING = { title: NAV_LABEL.designSystem, description: '新畫面照這裡的示範與原型做。點一列打開那一頁。' } as const;"],
+    [22, "const SHOWN = [...COMPOSITIONS, ...PROTOTYPES];"],
+    [24, "/**"],
+    [25, " * 總覽的表格（#1633）：只列現行官方外觀的示範與原型。"],
+    [26, " * 舊版的展示頁（代號、元件頁、三種版型）不列，網址與檔案保留到舊後台頁刪完（ADR-0121）。"],
+    [27, " */"],
+    [28, "export function overviewTables(): ListTableData[] {"],
+    [29, "  return ["],
+    [31, "      id: 'pages',"],
+    [32, "      label: '全部',"],
+    [33, "      columns: ["],
+    [34, "        { key: 'title', label: '名稱', kind: 'title' },"],
+    [35, "        { key: 'kind', label: '種類', kind: 'text' },"],
+    [36, "        { key: 'summary', label: '看得到什麼', kind: 'text' },"],
+    [38, "      rows: SHOWN.map((page) => ({ id: page.id, href: page.href, values: { title: page.label, kind: page.kind, summary: page.summary } })),"],
+    [39, "      facets: [{ key: 'kind', label: '種類', options: [...new Set(SHOWN.map((page) => page.kind))] }],"],
+    [40, "      search: { label: '搜尋示範與原型', placeholder: '搜尋名稱或說明', keys: ['title', 'kind', 'summary'] },"],
+    [41, "      emptyText: '還沒有示範頁。',"],
+    [42, "      noMatchText: '沒有符合條件的示範頁。',"]
+   ]
+  },
+  {
+   "file": "src/lib/design-theme-loader.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "const DEFAULT_PATH = () => join(process.cwd(), 'src/lib/legacy-antd-theme.yaml');"],
+    [13, "      console.error(`legacy-antd-theme.yaml 缺少 front matter，改用 antd 預設 theme：${filePath}`);"],
+    [16, "    for (const warning of design.warnings) console.error(`legacy-antd-theme.yaml：${warning}`);"],
+    [19, "    console.error(`legacy-antd-theme.yaml 解析失敗，改用 antd 預設 theme：${filePath}`, error);"]
+   ]
+  },
+  {
+   "file": "src/lib/design-theme.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [159, " * 含 `;{}<>` 的值會被略過，避免 legacy-antd-theme.yaml 的值跳出宣告，插入其他規則或標籤。"]
+   ]
+  },
+  {
+   "file": "src/lib/labels/inspection-labels.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [17, "/** 標籤色：沿用 antd Tag 的語意色，來源是 legacy-antd-theme.yaml 的 semantic-* 與 primary。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/labels/repair-labels.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [18, "/** 標籤色：沿用 antd Tag 的語意色，來源是 legacy-antd-theme.yaml 的 semantic-* 與 primary。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/legacy-antd-theme.yaml",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "---"],
+    [2, "# 只給還沒刪的舊後台頁（antd）用的執行時主題，由 src/lib/design-theme-loader.ts 讀取。"],
+    [3, "# 新畫面不讀這個檔：後台的設計文件是根目錄的 DESIGN.md。"],
+    [4, "# 舊頁全部刪完時，這個檔和讀它的程式一起刪（ADR-0121、#1142）。"],
+    [6, "# design-sync:begin colors（由 npm run design:sync 從主題檔產生，不手改）"],
+    [7, "colors:"],
+    [8, "  primary: \"#5e6ad2\""],
+    [9, "  on-primary: \"#ffffff\""],
+    [10, "  primary-hover: \"#4f5ac4\""],
+    [11, "  primary-subtle: \"#eceefb\""],
+    [12, "  primary-border: \"#7f89dc\""],
+    [13, "  ink: \"#1b1b1b\""],
+    [14, "  ink-muted: \"#59595b\""],
+    [15, "  ink-subtle: \"#69696c\""],
+    [16, "  canvas: \"#f9f9fa\""],
+    [17, "  surface-1: \"#ffffff\""],
+    [18, "  surface-2: \"#ffffff\""],
+    [19, "  hairline: \"#e2e2e2\""],
+    [20, "  hairline-strong: \"#d4d4d6\""],
+    [21, "  semantic-success: \"#187a31\""],
+    [22, "  semantic-success-subtle: \"#eef6f0\""],
+    [23, "  semantic-success-border: \"#c5e0cc\""],
+    [24, "  semantic-error: \"#c02631\""],
+    [25, "  semantic-warning: \"#a3560b\""],
+    [26, "  semantic-warning-subtle: \"#fdf5ea\""],
+    [27, "  semantic-warning-border: \"#efd9bb\""],
+    [28, "  semantic-info: \"#4f5ac4\""],
+    [29, "  semantic-info-subtle: \"#eceefb\""],
+    [30, "  semantic-info-border: \"#7f89dc\""],
+    [31, "# design-sync:end colors"],
+    [33, "typography:"],
+    [34, "  record-title:"],
+    [35, "    fontSize: 24px"],
+    [36, "    fontWeight: 600"],
+    [37, "    lineHeight: 1.35"],
+    [38, "  page-title:"],
+    [39, "    fontSize: 20px"],
+    [40, "    fontWeight: 600"],
+    [41, "    lineHeight: 1.4"],
+    [42, "  section-title:"],
+    [43, "    fontSize: 16px"],
+    [44, "    fontWeight: 600"],
+    [45, "    lineHeight: 1.5"],
+    [46, "  body:"],
+    [47, "    fontFamily: \"-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'\""],
+    [48, "    fontSize: 14px"],
+    [49, "    fontWeight: 400"],
+    [50, "    lineHeight: 1.5"],
+    [51, "  caption:"],
+    [52, "    fontSize: 12px"],
+    [53, "    fontWeight: 400"],
+    [54, "    lineHeight: 1.5"],
+    [56, "rounded:"],
+    [57, "  sm: 4px"],
+    [58, "  md: 6px"],
+    [59, "  # design-sync:begin rounded.lg（由 npm run design:sync 從主題檔產生，不手改）"],
+    [60, "  lg: 8px"],
+    [61, "  # design-sync:end rounded.lg"],
+    [63, "motion:"],
+    [64, "  ease-out: \"cubic-bezier(0.22, 1, 0.36, 1)\""],
+    [65, "  ease-in: \"cubic-bezier(0.64, 0, 0.78, 0)\""],
+    [67, "spacing:"],
+    [68, "  xxs: 4px"],
+    [69, "  xs: 8px"],
+    [70, "  sm: 12px"],
+    [71, "  md: 16px"],
+    [72, "  lg: 24px"],
+    [73, "  xl: 32px"],
+    [74, "  xxl: 48px"],
+    [76, "components:"],
+    [77, "  Layout:"],
+    [78, "    bodyBg: \"{colors.canvas}\""],
+    [79, "    headerBg: \"{colors.surface-1}\""],
+    [80, "    headerColor: \"{colors.ink}\""],
+    [81, "    headerHeight: 48px"],
+    [82, "    headerPadding: 0 32px"],
+    [83, "    lightSiderBg: \"{colors.surface-1}\""],
+    [84, "    lightTriggerBg: \"{colors.surface-1}\""],
+    [85, "    lightTriggerColor: \"{colors.ink-muted}\""],
+    [86, "  Menu:"],
+    [87, "    itemHeight: 32px"],
+    [88, "    itemBorderRadius: \"{rounded.md}\""],
+    [89, "    itemMarginInline: \"{spacing.xs}\""],
+    [90, "    itemMarginBlock: \"{spacing.xxs}\""],
+    [91, "    itemPaddingInline: \"{spacing.xs}\""],
+    [92, "    iconSize: 16px"],
+    [93, "    groupTitleFontSize: 12px"],
+    [94, "    groupTitleColor: \"{colors.ink-subtle}\""],
+    [95, "    itemColor: \"{colors.ink-muted}\""],
+    [96, "    itemHoverColor: \"{colors.ink}\""],
+    [97, "    itemHoverBg: \"{colors.canvas}\""],
+    [98, "    itemSelectedColor: \"{colors.ink}\""],
+    [99, "    itemSelectedBg: \"{colors.hairline}\""],
+    [100, "    activeBarBorderWidth: 0"],
+    [101, "    activeBarHeight: 0"],
+    [102, "    horizontalItemBorderRadius: \"{rounded.md}\""],
+    [103, "    horizontalItemHoverColor: \"{colors.ink}\""],
+    [104, "    horizontalItemHoverBg: \"{colors.canvas}\""],
+    [105, "    horizontalItemSelectedColor: \"{colors.ink}\""],
+    [106, "    horizontalItemSelectedBg: \"{colors.hairline}\""],
+    [107, "  Table:"],
+    [108, "    headerBg: \"{colors.canvas}\""],
+    [109, "    headerColor: \"{colors.ink-muted}\""],
+    [110, "    headerSplitColor: \"{colors.canvas}\""],
+    [111, "    borderColor: \"{colors.hairline}\""],
+    [112, "    cellPaddingBlock: 12px"],
+    [113, "    cellPaddingInline: \"{spacing.md}\""],
+    [114, "    cellPaddingBlockMD: \"{spacing.xs}\""],
+    [115, "    cellPaddingInlineMD: \"{spacing.sm}\""],
+    [116, "    cellPaddingBlockSM: 6px"],
+    [117, "    cellPaddingInlineSM: \"{spacing.sm}\""],
+    [118, "    rowHoverBg: \"{colors.canvas}\""],
+    [119, "    rowSelectedBg: \"{colors.primary-subtle}\""],
+    [120, "    rowSelectedHoverBg: \"{colors.primary-subtle}\""],
+    [121, "    headerBorderRadius: \"{rounded.md}\""],
+    [122, "  Card:"],
+    [123, "    headerBg: \"{colors.surface-1}\""],
+    [124, "    headerFontSize: 16px"],
+    [125, "    headerHeight: 48px"],
+    [126, "    headerPadding: \"{spacing.md}\""],
+    [127, "    headerHeightSM: 40px"],
+    [128, "    headerPaddingSM: \"{spacing.sm}\""],
+    [129, "    bodyPadding: \"{spacing.md}\""],
+    [130, "    bodyPaddingSM: \"{spacing.sm}\""],
+    [131, "  Button:"],
+    [132, "    fontWeight: 500"],
+    [133, "    paddingInline: \"{spacing.sm}\""],
+    [134, "    paddingInlineSM: \"{spacing.xs}\""],
+    [135, "    defaultShadow: none"],
+    [136, "    primaryShadow: none"],
+    [137, "    dangerShadow: none"],
+    [138, "    defaultBorderColor: \"{colors.hairline-strong}\""],
+    [139, "    defaultHoverBg: \"{colors.canvas}\""],
+    [140, "    defaultHoverColor: \"{colors.ink}\""],
+    [141, "    defaultHoverBorderColor: \"{colors.hairline-strong}\""],
+    [142, "    defaultActiveBg: \"{colors.hairline}\""],
+    [143, "    defaultActiveColor: \"{colors.ink}\""],
+    [144, "    defaultActiveBorderColor: \"{colors.hairline-strong}\""],
+    [145, "    textHoverBg: \"{colors.canvas}\""],
+    [146, "  Tag:"],
+    [147, "    defaultBg: \"{colors.canvas}\""],
+    [148, "    defaultColor: \"{colors.ink-muted}\""],
+    [149, "  Descriptions:"],
+    [150, "    labelColor: \"{colors.ink-muted}\""],
+    [151, "    contentColor: \"{colors.ink}\""],
+    [152, "    titleColor: \"{colors.ink}\""],
+    [153, "    labelBg: \"{colors.canvas}\""],
+    [154, "    titleMarginBottom: \"{spacing.sm}\""],
+    [155, "    itemPaddingBottom: \"{spacing.xs}\""],
+    [156, "  Form:"],
+    [157, "    labelColor: \"{colors.ink}\""],
+    [158, "    labelFontSize: 14px"],
+    [159, "    labelHeight: 32px"],
+    [160, "    labelRequiredMarkColor: \"{colors.semantic-error}\""],
+    [161, "    itemMarginBottom: 20px"],
+    [162, "    verticalLabelPadding: 0 0 6px"],
+    [163, "  Alert:"],
+    [164, "    defaultPadding: 8px 12px"],
+    [165, "    withDescriptionPadding: 12px 16px"],
+    [166, "    withDescriptionIconSize: 20px"],
+    [167, "  Steps:"],
+    [168, "    iconSize: 24px"],
+    [169, "    iconSizeSM: 20px"],
+    [170, "    iconFontSize: 12px"],
+    [171, "    dotSize: 6px"],
+    [172, "    dotCurrentSize: 8px"],
+    [173, "---"]
+   ]
+  },
+  {
+   "file": "src/lib/status-presentation.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [31, "/** 色調只有 5 種：中性、進行中、成功、警告、錯誤。新畫面的樣子見 DESIGN.md 的「Colors」。 */"],
+    [277, "/** 色調對應 antd Tag 的語意色（antd 依 legacy-antd-theme.yaml 的 semantic-* 與 primary 派生）。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/pages.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  },
+  {
+   "file": "src/lib/ui-structure/design-sync.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "// legacy-antd-theme.yaml 的數值由主題檔產生（#1132，ADR-0009）。數值唯一正本是主題檔，legacy-antd-theme.yaml 的 colors 與 rounded.lg 兩個區塊用"],
+    [2, "// 標記圈起來，由 scripts/docs/sync-design-md.mjs（npm run design:sync）重新產生。G13 的測試確認 legacy-antd-theme.yaml 與產生結果沒有差異。"],
+    [9, " * 現行主題：legacy-antd-theme.yaml 的數值取自這一份清單的檔案，後面的檔案疊在前面的檔案之上。"],
+    [10, " * 只有 linear 一份，不再切換：新畫面用官方外觀，這份只供還沒刪的舊頁，隨舊頁一起刪除（ADR-0121）。"],
+    [13, "// ReUI 尺寸的清單，只有 design-typography.guard.test.ts 用，隨舊展示頁一起刪除。"],
+    [49, "/** 把 legacy-antd-theme.yaml 的標記區塊換成由主題檔產生的內容。標記不存在時拋出例外。 */"],
+    [55, "    if (!re.test(out)) throw new Error(`legacy-antd-theme.yaml 缺少 ${name} 的產生標記（# design-sync:begin ${name} 與 # design-sync:end ${name}）`);"],
+    [61, "/** 回傳 legacy-antd-theme.yaml 與產生結果的每一處不同，全部相同時回傳空陣列。 */"],
+    [75, "    for (const line of actual) if (!wantSet.has(line) && isGeneratedLine(content, line)) problems.push(`legacy-antd-theme.yaml 多出或不同的一行：${line.trim()}`);"],
+    [76, "    for (const line of want) if (!actualSet.has(line)) problems.push(`主題檔產生的這一行 legacy-antd-theme.yaml 沒有：${line.trim()}`);"],
+    [77, "    problems.push(`legacy-antd-theme.yaml 與主題檔不一致。執行 ${DESIGN_SYNC_COMMAND} 重新產生，再提交 legacy-antd-theme.yaml；不要手改標記之間的值，值的正本是主題檔`);"],
+    [81, "  for (const h of hex) if (!PROSE_HEX_ALLOWED.includes(h)) problems.push(`legacy-antd-theme.yaml 的文字說明寫了色碼 ${h}：改寫成色票名稱（例如 primary），色碼只放在產生區塊`);"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-structure/design-typography.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "// legacy-antd-theme.yaml 手寫的字級、行高與頁首高對照主題檔（#1132）。只給測試用，不被頁面匯入。"],
+    [2, "// colors 與 rounded.lg 由 design-sync.ts 產生；typography 與 Layout.headerHeight 仍是手寫，因為 legacy-antd-theme.yaml 的字級"],
+    [3, "// 是 antd 頁面的值，舊頁刪除之前不得改。所以這裡不產生，只做「綁住」："],
+    [4, "// - 對照表：legacy-antd-theme.yaml 的欄位對主題檔的代號。"],
+    [6, "// - 用 ReUI 尺寸的清單比對時（activeKnownDiffs 回傳空陣列）不接受任何差異，問題訊息列出每一個不同的欄位與值。"],
+    [30, " * 現行主題（theme-linear.css）下 legacy-antd-theme.yaml 與主題檔不同的欄位。legacy-antd-theme.yaml 驅動 antd 頁面，值維持現狀；"],
+    [31, " * 行高比的比較用「行高 px 除以字級 px」四捨五入到小數兩位。這張表隨舊頁一起刪除（ADR-0121），不再清空。"],
+    [34, "  { field: 'typography.record-title.lineHeight', design: '1.35', theme: '1.33', reason: 'legacy-antd-theme.yaml 手寫 1.35；主題檔 24px 字級配 32px 行高，比值 1.33' },"],
+    [43, "/** 現行主題清單有 ReUI 主題檔時不接受任何已知差異：切換時每一個差異都要改 legacy-antd-theme.yaml。 */"],
+    [54, "  if (!m) throw new Error('legacy-antd-theme.yaml 沒有 front matter');"],
+    [63, "    if (!m) throw new Error(`legacy-antd-theme.yaml 找不到 ${path.join('.')}（缺 ${key}）`);"],
+    [68, "  if (!m) throw new Error(`legacy-antd-theme.yaml 找不到 ${path.join('.')}`);"],
+    [77, "/** 對照表每個欄位的 legacy-antd-theme.yaml 值與主題檔值。includeSame 為真時，值相同的也列出。 */"],
+    [95, " * - 登記了，但值（legacy-antd-theme.yaml 或主題檔）與現在不同：登記的值過期。"],
+    [97, " * known 是空陣列（換成 ReUI 版）時，每個差異都寫成「要改」的指示：把 legacy-antd-theme.yaml 的欄位改成主題檔的值。"],
+    [103, "    for (const d of diffs) out.push(`${d.field}：legacy-antd-theme.yaml 是 ${d.design}，主題檔是 ${d.theme}。把 legacy-antd-theme.yaml 的 ${d.field} 改成 ${d.theme}`);"],
+    [109, "    if (!k) out.push(`${d.field}：未登記的差異（legacy-antd-theme.yaml 是 ${d.design}，主題檔是 ${d.theme}）。改成一致，或在 KNOWN_DESIGN_DIFFS 登記並寫理由`);"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-structure/route-registry.mjs",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [67, "  { route: '/settings/design-system', page: 'src/app/settings/design-system/page.tsx', mains: ['src/components/design-system-settings/DesignSystemOverview.tsx'], template: 'official-list', status: 'migrated', kind: '列表' },"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-structure/theme-file.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "// G1 的 CSS 部分、G2（代號白名單）、G13（legacy-antd-theme.yaml 與主題檔一致，見 design-sync.ts）都從這裡讀主題檔。"],
+    [5, "export const LEGACY_THEME_DATA_FILE = 'src/lib/legacy-antd-theme.yaml';"],
+    [40, " * legacy-antd-theme.yaml 的 colors 對主題檔的代號。legacy-antd-theme.yaml 驅動 antd，主題檔驅動新版頁面，legacy-antd-theme.yaml 的值由主題檔依這張表產生（design-sync.ts，G13）。"],
+    [69, "/** legacy-antd-theme.yaml 的 rounded 對主題檔的代號。 */"]
+   ]
+  }
+ ]
+}

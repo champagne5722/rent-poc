@@ -1,0 +1,20 @@
+{
+ "kind": "made",
+ "number": null,
+ "group": "tune",
+ "title": "登錄表單新增「預設租金」欄位",
+ "body": "合成的例子，照 #1572 使用者指出的那個畫面寫：登錄房子時就問租金。",
+ "handoff_issue": null,
+ "added": [
+  {
+   "file": "src/components/PropertyBasicFields.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [24, "      <Form.Item name=\"default_rent\" label=\"預設租金（元/月）\">"],
+    [25, "        <InputNumber min={0} precision={0} style={{ width: '100%' }} />"],
+    [26, "      </Form.Item>"]
+   ]
+  }
+ ]
+}

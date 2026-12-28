@@ -1,0 +1,180 @@
+{
+ "kind": "pr",
+ "number": 1671,
+ "group": "tune",
+ "merged_at": "2026-12-26T02:34:52Z",
+ "range": {
+  "base": "0f66c0d4317f64d54a3f7db585872bf1cc83b9fa",
+  "head": "b3a86e77ad7b2fc9afcbf9de42ca4576d6252009"
+ },
+ "title": "#1667 附件二送簽處理中，不得放棄案件",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G192QcfbMMB6GpLefzo59nN)_\n\n## Summary\n\n包租契約書已簽完、附件二被拒簽或撤回時，業者單獨重送附件二。送簽處理中，案件仍能放棄，屋主會收到已放棄案件的簽署邀請（#1667）。這個 PR 讓附件二正在送簽或在簽署中時，案件不能放棄；撤回之後能放棄。只做後端。\n\n```diff\n 附件二送簽處理中（10 分鐘內）\n-  放棄案件：200，附件二照常送出\n+  放棄案件：409 sublease_consent_sending「附件二正在送簽，暫時不能放棄案件，請稍後重新整理再試」\n\n 案件有任何一份附件二在簽署中（不只看案件目前的那一份）\n-  簽署中的不是目前的那一份時，放棄案件：200\n+  放棄案件：409 document_in_signing「還有文件在簽署中，請先撤回送簽，再放棄案件」\n\n 附件二開始建立任務之前、寫回結果之前（各檢查一次）\n-  不看案件\n+  案件已放棄：409 case_abandoned「案件剛被放棄，附件二沒有送出」，已建立的任務撤回\n```\n\n```mermaid\nsequenceDiagram\n  participant S as 重送附件二\n  participant DB as 資料庫\n  participant P as 簽署服務商\n  participant U as 放棄案件的人\n  S->>DB: 交易一：鎖案件，確認沒有放棄，寫入「送簽處理中」\n  U->>DB: 放棄案件\n  DB-->>U: 409 sublease_consent_sending\n  S->>P: 建立簽署任務\n  S->>DB: 交易二：鎖案件，再確認一次，寫回結果\n  Note over S,P: 案件已放棄時，交易二回滾，撤回任務\n```\n\n- migration 0528 只新增一個函式與一個觸發器，不重新定義既有函式。錯誤代碼是新的 `CS003`。\n- 觸發器只讀附件二，不鎖它。簽署結果與撤回先鎖附件二再寫案件，順序相反，再等附件二就會互等。\n- 另含 #1665 的兩筆出錯紀錄（`docs/agents/error-log.md`）。\n\n## Evidence\n\n- **Before（49e89c662，只有測試）：** [CI](https://github.com/champagne5722/rent-poc/actions/runs/51878773205) 失敗，都是新測試：[真實 PostgreSQL](https://github.com/champagne5722/rent-poc/actions/runs/51878773205/job/160393020032) 19 題、[PGlite](https://github.com/champagne5722/rent-poc/actions/runs/51878773205/job/160393020054) 8 題。送簽處理中放棄回 200；產生 PDF 之後放棄，送簽仍回 200；兩個人同時重送後，另一份附件二還在簽署中也能放棄。\n  **After（b3a86e77a）：** [CI](https://github.com/champagne5722/rent-poc/actions/runs/51882208856) 全部通過，27,135 題通過、9 題略過。`consent-abandon.pg.test.ts` 26 題、`consent-abandon.test.ts` 13 題通過。\n- 中間的 690b41b19：[CI](https://github.com/champagne5722/rent-poc/actions/runs/51880183591) 新測試全部通過，1 題既有測試在兩種資料庫都失敗。`leasing-authorities-suite.ts` 用 SQL 擺出「案件已放棄、附件二在簽署中」，資料庫現在不接受。改成先確認資料庫擋下，再停用觸發器擺出舊資料；原有的斷言不變。\n\n| 本機檢查 | 結果 |\n| -- | -- |\n| 相關測試（案件、案件文件、簽署模組、種子資料與相關 route） | 121 個檔、2489 題通過；15 個檔、275 題略過 |\n| 之後把判斷縮回只看合約與附件二，重跑受影響的測試 | 8 個檔、514 題通過 |\n| `leasing-authorities.test.ts` 改正後 | 33 題通過 |\n| 改到的檔的 lint、型別檢查 | 通過 |\n| 完整測試、真實 PostgreSQL | 本機沒有跑，看 CI |\n\n## Merge Danger\n\n**Door:** two-way\n\n不改資料。要退回時，另寫 migration 刪掉函式與觸發器。\n\n**Blast Radius:** 包租案件的附件二送簽，與放棄案件\n\n- 已知缺口：兩個人同時重送而留下兩份附件二在簽時，案件頁只顯示目前的那一份，舊的那份沒有撤回按鈕。由 #1673 處理。\n\n- 附件二送簽的第一個交易現在也鎖案件，順序是合約、案件、附件二。\n- 案件的每次狀態轉移，應用程式多查一次附件二有沒有在簽署中；只有放棄案件用這個結果。\n- 附件二已不是草稿時，重送的說明改成「附件二已經送簽，這次沒有再送出。請重新整理頁面」。狀態碼仍是 409。\n- migration 先於程式上線的那段時間，舊版程式被擋下時回系統錯誤，案件不變。同一瞬間的送簽與放棄仍可能都成立，這是原有的問題。\n- 逾時放棄之後，晚回來的送簽要向服務商撤回任務。撤回失敗時照 #1589 的做法留給人工處理，那時邀請仍然有效。\n- 0528 之前已經放棄、附件二還在簽署中的舊資料，這個 PR 不處理。\n\n## 驗收條件對照\n\n| 驗收條件 | 測試 |\n| -- | -- |\n| 1. 送簽處理中，放棄不成立並說明 | `consent-abandon-suite.ts`「服務商建立任務的期間放棄…」，附件二被拒簽與已撤回各一次；「和契約書一起送出的附件二正在送簽…」 |\n| 2. 同時發生時只有一個成立，不留下已寄出的邀請 | `consent-abandon.pg.test.ts`：放棄先開始的兩個時點、送簽先開始的兩個時點、中斷的送簽晚回來、兩個人同時重送。逾時後撤回失敗的情況見 Merge Danger |\n| 3. 超過時限之後仍能放棄 | 「送簽中斷超過 10 分鐘後能放棄…」：9 分鐘擋下，11 分鐘放行，晚回來的不成立並撤回任務 |\n| 4. 沒有送簽時不變 | 「沒有送簽：放棄與重送的回應不變」「服務商拒絕建立任務之後：能放棄」「別的案件的附件二正在送簽…」；`case-abandon.route.test.ts` 通過 |\n| 5. 先有失敗的測試，有真實 PostgreSQL 的並行測試 | 見 Evidence 的 Before |\n\n## 範圍外的發現\n\n這個 PR 都沒有改。\n\n1. **附件二送簽處理中，撤回契約書、改租期再送，附件二的紀錄和屋主簽的不同。** 用拋棄式測試（PGlite，走 route）確認：契約書和附件二一起送出，附件二處理中，同事撤回契約書，複製新草稿改租期再送。附件二進入簽署中，系統存的租期是新的，來源合約也是新的。屋主收到的 PDF 在撤回之前就產生，所以是舊租期；這一句是讀碼推論，沒有打開 PDF 核對。\n2. **兩個人同時重送會留下兩份附件二，屋主收到兩份邀請。** 真實 PostgreSQL 的測試確認過。這個 PR 只讓放棄看得到兩份，不防止重複建立。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n",
+ "handoff_issue": 1667,
+ "added": [
+  {
+   "file": "db/migrations/0528_case_abandon_sublease_consent_sending_guard.sql",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "-- #1667：附件二送簽處理中或簽署中，不得放棄案件（ADR-0012 決議 10，做法同 #1654、#1664）。"],
+    [2, "--"],
+    [3, "-- 為什麼：包租契約書已簽完、附件二被拒簽或撤回時，業者單獨重送附件二。送簽分兩個交易，中間呼叫簽署服務商。"],
+    [4, "--   這段期間附件二還是草稿，案件照樣能放棄：案件已放棄，屋主卻收到附件二的簽署邀請。"],
+    [5, "-- 做法：案件轉成已放棄（aborted）時，案件的任何一份附件二正在送簽處理中，或在簽署中，就擋下。"],
+    [6, "--   不只看案件目前的那一份：兩個人同時重送會留下兩份，在簽署中的可能不是目前的那一份。"],
+    [7, "--   送簽處理中用 org.subject_sending（0523）判斷，超過 org.sending_time_limit()（10 分鐘）沒有結果時不再擋。簽署中沒有時限，要先撤回附件二。"],
+    [8, "--   錯誤代碼是 CS003，應用程式轉成 409 與說明（src/lib/contract-sending.ts）。"],
+    [9, "--   準備附件二之後、寫入「送簽處理中」之前就放棄的，與中斷的那次晚回來的，由送簽的兩個交易各檢查一次（src/lib/case-documents/sublease-consent.ts）。"],
+    [10, "--"],
+    [11, "-- 兩邊在案件列排隊。送簽的兩個交易都先鎖案件，再鎖附件二；放棄案件一開始就鎖案件（FOR UPDATE）："],
+    [12, "--   - 放棄先：送簽等它提交，檢查時看得到案件已放棄，不建立任務，或撤回已建立的任務。"],
+    [13, "--   - 送簽先：放棄等到送簽的交易提交，在這裡看到送簽處理中，或由應用程式看到簽署中（409 document_in_signing）。"],
+    [14, "-- 這裡只讀附件二，不鎖它：簽署結果與撤回先鎖附件二，再寫案件，順序相反，這裡再等附件二就會互等。"],
+    [15, "--"],
+    [16, "-- 只新增函式與觸發器，不改資料，不重新定義既有的函式。"],
+    [17, "-- 部署時 migration 先於程式上線。新程式上線之前，舊版程式："],
+    [18, "--   - 放棄案件被這裡擋下時回系統錯誤，案件不變。"],
+    [19, "--   - 送簽時不鎖案件，所以同一瞬間的放棄仍可能成立。這是原有的問題，這個 migration 沒有讓它變嚴重。"],
+    [21, "-- 觸發時案件列已經鎖住。VOLATILE（預設）：每次呼叫取新的快照，等到案件的列鎖之後，才看得到剛提交的 outbox 列。不得改成 STABLE。"],
+    [22, "CREATE FUNCTION org.cases_sublease_consent_sending_guard() RETURNS trigger"],
+    [23, "LANGUAGE plpgsql"],
+    [24, "SET search_path = pg_catalog, pg_temp"],
+    [25, "AS $$"],
+    [26, "BEGIN"],
+    [27, "  IF EXISTS (SELECT 1 FROM org.documents d"],
+    [28, "              WHERE d.org_id = OLD.org_id AND d.case_id = OLD.id AND d.document_type = 'sublease_consent'"],
+    [29, "                AND (d.status = 'signing' OR org.subject_sending(d.org_id, 'sublease_consent', d.id))) THEN"],
+    [30, "    RAISE EXCEPTION '附件二送簽處理中或簽署中，不得放棄案件' USING ERRCODE = 'CS003';"],
+    [31, "  END IF;"],
+    [32, "  RETURN NEW;"],
+    [33, "END"],
+    [34, "$$;"],
+    [35, "REVOKE ALL ON FUNCTION org.cases_sublease_consent_sending_guard() FROM PUBLIC;"],
+    [37, "CREATE TRIGGER cases_sublease_consent_sending_guard BEFORE UPDATE OF state ON org.cases"],
+    [38, "  FOR EACH ROW WHEN (NEW.state = 'aborted' AND OLD.state <> 'aborted') EXECUTE FUNCTION org.cases_sublease_consent_sending_guard();"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/abandon/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [22, "//   409 `document_in_signing`：還有文件在簽署中，包括不是案件目前那一份的合約（#1664）與附件二（#1667）。"],
+    [25, "//   409 `sublease_consent_sending`：附件二正在送簽，資料庫擋下（migration 0528，#1667）。超過 10 分鐘沒有結果時不再擋。"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/documents/sublease-consent/send/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { SendingCaseAbandoned } from '@/lib/contracts/send-content';"],
+    [18, " * 409 `case_abandoned`：重送的途中案件被放棄，附件二沒有送出（#1667）。"],
+    [38, "    if (e instanceof SendingCaseAbandoned) return jsonError(e.status, e.message, e.code);"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/sublease-consent.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "import { SendingCaseAbandoned } from '../contracts/send-content';"],
+    [13, "import { SigningRefusal } from '../signing-module/subscriber';"],
+    [14, "import { lockCase } from '../sublease-consent-delivery/store';"],
+    [22, "import { currentDocument, getDocument, saveDocumentDraft } from './repository';"],
+    [86, "export const CONSENT_CASE_ABANDONED_MESSAGE = '案件剛被放棄，附件二沒有送出';"],
+    [88, "/**"],
+    [89, " * 簽署模組的 verifyInTx：案件沒有被放棄，附件二還是草稿（#1667）。不成立時丟例外，這次送簽不成立。"],
+    [90, " * 先鎖案件，再看狀態，不看等鎖之前的狀態。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件；提交之後由資料庫擋下放棄（migration 0528）。"],
+    [91, " * 鎖的順序是合約、案件、附件二，簽署結果與撤回相反（先鎖附件二，再寫案件）。它們只碰已經離開草稿的附件二，"],
+    [92, " * 所以這裡讀附件二時不鎖它，已離開草稿就立刻結束，不握著案件等附件二，兩邊才不會互等。"],
+    [93, " * 看到草稿之後，別的送簽要等案件的鎖，它就一直是草稿。"],
+    [94, " */"],
+    [95, "async function verifyConsentForSigning(tx: OrgTx, documentId: string): Promise<void> {"],
+    [96, "  const caseId = (await getDocument(tx, documentId))?.caseId;"],
+    [97, "  // 不存在時由簽署訂閱者擋下並說明原因"],
+    [98, "  if (!caseId) return;"],
+    [99, "  await lockCase(tx, caseId);"],
+    [100, "  if ((await getCase(tx, caseId))?.state === 'aborted') throw new SendingCaseAbandoned(CONSENT_CASE_ABANDONED_MESSAGE);"],
+    [101, "  if ((await getDocument(tx, documentId))?.status !== 'draft') throw new SigningRefusal(409, '附件二已經送簽，這次沒有再送出。請重新整理頁面');"],
+    [102, "}"],
+    [105, " * 產生 PDF 並線上送簽。建立簽署任務之前與寫回結果之前，各確認一次案件沒有被放棄（verifyConsentForSigning）。讀圖與外部呼叫，不得在交易內。圖讀不到或內容不符時丟 LayoutDiagramUnreadableError，不送出沒有圖的一頁。紙本的附件二隨契約書走（paper.ts）。"],
+    [115, "  await (deps.signing ?? signing).send(documentSubject('sublease_consent', prepared.documentId), { fileName: SUBLEASE_CONSENT_TEMPLATE.name, pdf, pageSize: PDF_PAGE_SIZE }, [signer], {"],
+    [116, "    verifyInTx: (tx) => verifyConsentForSigning(tx, prepared.documentId),"],
+    [117, "    ...(deps.at ? { at: deps.at } : {}),"],
+    [118, "  });"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/case-abandon.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "// - 轉移重用既有的 `abandon`。案件的任何一份合約或附件二在簽署中時不能放棄，要先撤回；不只看案件目前的那一份（#1664、#1667）。"],
+    [11, "//   沒有合約或附件二在簽署中時，草稿一律能放棄。簽署中的案件，沒有文件在簽而且必要項目沒有全部完成時也能放棄（#855）："]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/dispatch.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "import { hasSubjectInSigning, isBrokeredCase, listCaseDocuments } from './documents';"],
+    [51, "    subjectInSigning: await hasSubjectInSigning(tx, record.id),"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/documents.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [63, "/** 案件有沒有任何一份合約（#1664）或附件二（#1667）在簽署中，不只看文件項目目前指向的那一份。 */"],
+    [64, "export async function hasSubjectInSigning(tx: OrgTx, caseId: string): Promise<boolean> {"],
+    [65, "  const { rows } = await tx.query("],
+    [66, "    `SELECT 1 FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND status = ANY($2::text[])"],
+    [67, "     UNION ALL"],
+    [68, "     SELECT 1 FROM org.documents WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND document_type = 'sublease_consent' AND status = 'signing'"],
+    [69, "     LIMIT 1`,"],
+    [70, "    [caseId, [...SIGNING_STATUSES]],"],
+    [71, "  );"]
+   ]
+  },
+  {
+   "file": "src/lib/cases/transitions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [62, "  /** 案件有任何一份合約或附件二在簽署中，包括文件項目目前沒有指向的那一份。只有放棄案件看它（#1664、#1667）。 */"],
+    [63, "  subjectInSigning: boolean;"],
+    [293, " * 現在能不能放棄案件。案件的任何一份合約或附件二在簽署中時都不能，草稿的案件也一樣（#1664、#1667）："],
+    [294, " * 同一件案件能有兩份合約或兩份附件二，在簽署中的可能不是文件項目目前指向的那一份。"],
+    [295, " * 沒有合約或附件二在簽署中時，草稿一律能。"],
+    [300, "export function abandonBlocker(snapshot: Pick<CaseSnapshot, 'state' | 'documents' | 'subjectInSigning'>, input: { reason?: string | null; contractEndedByAgreement?: boolean }): AbandonBlocker | null {"],
+    [302, "  if (snapshot.subjectInSigning) return 'document_in_signing';"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-sending.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "// 送簽處理中不得改草稿（#1589），也不得放棄案件（#1664）。不動產說明書送簽處理中，也不得換檔案（#1641）、換簽署人、放棄案件或刪除租約草稿（#1654）；簽署中也不得改派經紀人。附件二送簽處理中，也不得放棄案件（#1667）。"],
+    [4, "// 擋下的是資料庫（migration 0521、0523、0526、0527、0528），契約的錯誤代碼固定是 CS001，不動產說明書是 CS002，附件二是 CS003。"],
+    [18, "export const CONSENT_SENDING_SQLSTATE = 'CS003';"],
+    [19, "export const CONSENT_SENDING_CODE = 'sublease_consent_sending';"],
+    [20, "export const CONSENT_SENDING_MESSAGE = '附件二正在送簽，暫時不能放棄案件，請稍後重新整理再試';"],
+    [30, "  if (sqlstateOf(error) === CONSENT_SENDING_SQLSTATE) return jsonError(409, CONSENT_SENDING_MESSAGE, CONSENT_SENDING_CODE);"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send-content.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [34, "/** 送簽的途中案件被放棄（#1664）。這次送簽不成立。附件二（#1667）用自己的說明，代碼相同。 */"],
+    [37, "  constructor(message: string = CASE_ABANDONED_MESSAGE) {"],
+    [38, "    super(409, message);"]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1698,
+ "group": "tune",
+ "merged_at": "2026-12-26T16:01:26Z",
+ "range": {
+  "base": "91194cc1e81a187e2eb306c85dc55457dd85fee0",
+  "head": "459ddcd94b1ad90057ce454ef5d6440d493b22e4"
+ },
+ "title": "#1697 升級 pm-core v4 精簡版並清理失效與過期文件連結",
+ "body": "## Summary\n\n```diff\n .github/workflows/pm-gate.yml\n-  pm-core 384dd8a（舊版 v4）\n+  pm-core 20c8594（精簡版 v4，28 項檢查）\n+  權限只有讀取；同一個 PR 只留最新一次執行；上限 3 分鐘\n docs/agents/diagram-design/rent-cloud-admin.md\n-  6 個失效連結（onboarding 三處、primitive-terminal、primitive-annotation、profiles）\n+  純文字引用，並註明檔案在 diagram-design skill 目錄的 references/\n AGENTS.md\n-  指向已刪除的 docs/adapters.md 與 docs/request-flow.md\n+  指向個人工作手冊現行的 AGENTS.md\n+  「雲端對話」寫明跨專案把關在 GitHub Actions 執行，受保護檔案仍在 Mac 上修改\n```\n\n色彩、字型與樣式規則沒有改動。「所有工作一律在 Mac 上跑」（使用者 2026-12-23）保留，只更正原因的說明。`project.yaml` 沒有改動，也沒有新增例外。\n\n## Evidence\n\n- **Before:** 用 pm-core 20c8594 的檢查程式在本機執行 `pm_gate.py --gate all`：`ok: false`，6 個失效連結，全部在 `rent-cloud-admin.md`。\n  **After:** 結束碼 0，`ok: true`；失效連結 0、本機路徑 0、草稿檔 0；`AGENTS.md` 139 行，上限 150 行。\n- `npm run test:scripts`：node 測試 3763 項，通過 3757、失敗 0、略過 6；shell 測試通過。本機需要設定 `LC_ALL=C`。\n- 本機沒有設定 `LC_ALL=C` 時，`ci-flow-check-1110.test.mjs` 有 2 項失敗：macOS 的 bash 3.2 把變數名稱後面的全形標點讀成變數名稱的一部分。改動前的 `dev` 版本有同樣的失敗，這個 PR 沒有處理。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 只影響 PR 的自動把關與給代理讀的文件，不影響租屋系統的功能與資料。\n\n相關票：#1697\n\nGenerated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1697,
+ "added": []
+}

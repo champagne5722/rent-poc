@@ -1,0 +1,675 @@
+{
+ "kind": "pr",
+ "number": 1684,
+ "group": "tune",
+ "merged_at": "2026-12-26T09:39:48Z",
+ "range": {
+  "base": "f9c848f0f2929d29088f0cd5e6e8bd653f5658f9",
+  "head": "3c2b4e9c9aa8687830657ac98f9414c00301e656"
+ },
+ "title": "#1516 設計系統展示站只留官方外觀與已認可的原型",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G9trAJUkHePdVGm1YJhE5Ca)_\n\nCloses #1516\n\n## Summary\n\n設計系統展示站只留官方外觀的示範與使用者認可的原型。舊外觀的展示頁與尺寸切換刪除，做新畫面的人與工具不會再照抄舊的。\n\n```diff\n /settings/design-system\n   （總覽）                 官方外觀，沒有改\n   /compositions/shell      官方外觀，沒有改；網址加 theme=linear 不再切到舊外觀\n   /compositions/list       畫面沒有改；「建立合約」的連結改指到原型頁\n   /prototypes/*            沒有改（含紙本簽署確認頁）\n-  /components/[id]         舊的元件頁\n-  /templates/*             舊的三種版型示範\n-  「Linear 尺寸／ReUI 預設」切換\n   /tokens\n-    顏色、字級、間距、圓角的舊代號表\n     品牌色設定（留著：還影響沒刪的舊後台頁，ADR-0121）\n```\n\n一起刪除：只有這些頁在用的 15 個基礎元件（`src/components/reui/ui/`）、示範資料、測試、16 張截圖基準。\n一起更新：部署後驗收、頁面登記表、文字登記、lint 設定、`docs/agents/ui.md`、`docs/deployment.md`、ADR-0119 與 ADR-0121。\n\n沒有動：`theme-linear.css` 與還沒換的正式頁在用的舊版型、其餘基礎元件，照 ADR-0121 跟最後一批舊頁一起刪（#1142）。`theme-reui.css` 只拿掉兩條沒有人用的規則：官方外觀的頁仍從它取狀態色與代號的值，其餘只給舊外觀用的規則留給 #1142 整檔處理。\n\n因此不再需要的票：\n\n| 票 | 處理 |\n| -- | -- |\n| #1412 頁面載入完成前切換尺寸 | 切換已經沒有，合併後以「不做」關閉 |\n| #1241 危險樣式的對比 | 票照做，只拿掉「展示站的按鈕、提示框、對話框元件頁截圖基準更新」這一項：那幾頁已刪 |\n| 其他提到展示站的開著的票（#1569、#1468、#1461、#1446、#1423、#1393、#1136、#1128、#1583） | 只用到原型與官方外觀的頁，不受影響 |\n\n## Evidence\n\n- **Before：** 展示站的舊元件頁與舊版型頁打得開。\n  **After：** 同樣的網址回 404。\n- **Before / After 逐點比對**（同一台機器、2880×1800、改動前後各拍一次）：保留的 22 頁完全相同，包含外框、資料列表與它的載入中、錯誤、沒資料，8 頁原型，以及 8 頁舊的正式頁。舊正式頁的 93 個樣式變數也相同。唯一不同的保留頁是品牌色設定，因為舊代號表拿掉了。\n- `npm run lint`：0 個警告。\n- `npm test`（元件、頁面結構、文字、設計系統、導覽、lint 規則）：3,910 通過，0 失敗。審查修正後重跑受影響的部分：843 通過，0 失敗。\n- `npm run test:scripts`：3,746 通過，0 失敗。\n- **本機沒有跑：** 型別檢查超過開發機的記憶體上限，由 CI 驗。E2E 依規定只在 CI 跑。\n\n## Merge Danger\n\n**Door:** two-way\n\n只刪檔與改檔，沒有資料庫變更。還原這個 PR 就回到原樣。\n\n**Blast Radius:** 設計系統展示站\n\n只有平台營運者看得到。PR 1479 與 1406 也改部署後驗收的檔案，後合併的那一邊要解衝突。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1516,
+ "added": [
+  {
+   "file": "docs/adr/0119-composition-pages-use-official-shadcn-preset-and-blocks-installed-by-cli-in-their-own-directory.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [60, "| 展示站沒有舊外觀的頁：每一頁都登記，展示站的頁只有總覽、品牌色設定、應用組合與原型（#1516） | `src/lib/ui-structure/route-registry.guard.test.ts`、`e2e/flows/design-system-showcase.e2e.ts` |"]
+   ]
+  },
+  {
+   "file": "docs/adr/0121-legacy-backoffice-pages-are-deleted-not-migrated-rules-apis-login-and-the-signature-field-editor-stay.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [34, "   - 2026-12-26（#1516）：設計系統展示站的舊版展示頁（代號、元件、三種版型的示範）與「Linear 尺寸／ReUI 預設」的切換先刪除，連同只有它們在用的基礎元件、示範資料、測試與截圖基準。平台營運者的品牌色設定留著，因為它還影響沒刪的舊頁，和最後一批一起刪。"]
+   ]
+  },
+  {
+   "file": "src/app/settings/design-system/compositions/list/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "// 應用組合「資料列表」的示範頁（#1222）。?state=loading、error、empty 切換狀態。"],
+    [13, "  return <ListComposition forbidden={access === 'forbidden'} params={params} />;"]
+   ]
+  },
+  {
+   "file": "src/app/settings/design-system/compositions/shell/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "  const { state } = await searchParams;"],
+    [14, "  return <ShellComposition forbidden={access === 'forbidden'} state={demoStateOf(state)} />;"]
+   ]
+  },
+  {
+   "file": "src/app/settings/design-system/tokens/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "// 品牌色的設定頁（#1132）。設計系統的總覽不列它：品牌色只影響還沒換成官方外觀的後台頁。只有平台營運者身分能開啟；權限在伺服器端判斷（loadDesignSystem 與 /api/settings/design-system）。"],
+    [11, "// 資料在 server component 載入：主題檔的預設值與已存的品牌色。DesignSystemSettings 只選版型、管存檔。"],
+    [12, "export default async function BrandColorPage() {"],
+    [15, "    result = await loadDesignSystem();"],
+    [21, "  if (result.kind === 'forbidden') return <DesignSystemSettings kind=\"forbidden\" />;"],
+    [22, "  return <DesignSystemSettings vars={result.vars} defaultBrand={result.defaultBrand} saved={result.override} surfaces={result.surfaces} />;"]
+   ]
+  },
+  {
+   "file": "src/components/AppShell.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "import { usePathname } from 'next/navigation';"],
+    [34, "  if (usesOfficialShell(pathname)) return <MessageHost>{children}</MessageHost>;"]
+   ]
+  },
+  {
+   "file": "src/components/case-list/CaseListPage.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  },
+  {
+   "file": "src/components/design-system-settings/DesignSystemOverview.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  },
+  {
+   "file": "src/components/design-system-settings/DesignSystemSettings.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "// 品牌色的設定（/settings/design-system/tokens，#1132）：平台營運者調整還沒換成官方外觀的後台頁的品牌色。版型是單欄的設定變體。"],
+    [13, "// 存檔成功後重新整理路由：根版型重新讀覆寫值，用品牌色的後台頁換成新的顏色。"],
+    [17, "export type DesignSystemSettingsProps = DesignSystemViewInput | { kind: 'forbidden' };"],
+    [19, "function BrandEditor(initial: DesignSystemViewInput) {"],
+    [53, "  return <SingleTemplate {...designSystemView(props, state, { onInput, onSave, onReset })} />;"],
+    [57, "  if ('kind' in props) return <SingleTemplate title={NAV_LABEL.designSystem} variant=\"settings\" sections={[]} notice={FORBIDDEN_NOTICE} />;"]
+   ]
+  },
+  {
+   "file": "src/components/design-system-settings/ListComposition.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "// 照 shadcn/ui 官方的 Dashboard 與 Tasks 範例（DashboardListTemplate），每一列都能勾選。"],
+    [11, "export default function ListComposition({ forbidden = false, params = {} }: { forbidden?: boolean; params?: DemoListParams }) {"],
+    [13, "  // 側欄用外框示範的同一份資料。頁首寫選中的那一項選單，表格上方才是這一頁的標題"],
+    [14, "  const shell = demoShellView().data;"],
+    [15, "  return forbidden ? <DashboardListTemplate title={view.title} notice={FORBIDDEN_NOTICE} shell={shell} account={ACCOUNT} /> : <DashboardListTemplate {...view} title={shell.list} heading={LIST_HEADING} shell={shell} account={ACCOUNT} />;"]
+   ]
+  },
+  {
+   "file": "src/components/design-system-settings/ShellComposition.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [9, "// 應用組合「外框」的示範頁（#1132、#1222）：固定的示範資料，從設計系統總覽連過來。整頁就是官方外框。只選版型並傳資料（G5）。"],
+    [10, "export default function ShellComposition({ forbidden = false, state }: { forbidden?: boolean; state?: DemoState }) {"],
+    [11, "  const { title, data } = demoShellView(state);"],
+    [12, "  return forbidden ? <DashboardShellTemplate title={title} notice={FORBIDDEN_NOTICE} account={ACCOUNT} /> : <DashboardShellTemplate title={title} data={data} account={ACCOUNT} />;"]
+   ]
+  },
+  {
+   "file": "src/components/reui/blocks/sidebar-07/app-sidebar.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "//   圖示和後台側欄同一組（shell-data.ts 的 MENU_ICON_NAMES）。"],
+    [21, "import { MENU_ICON_NAMES } from \"./shell-data\""]
+   ]
+  },
+  {
+   "file": "src/components/reui/blocks/sidebar-07/page-shell.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "// 用這個外框的頁（#1222）不在後台外框裡，自己就是整頁的外框（AppShell 讓出位置，src/lib/design-system/official-shell.ts）。"],
+    [29, "import type { ShellPreviewData } from \"./shell-data\""]
+   ]
+  },
+  {
+   "file": "src/components/reui/blocks/sidebar-07/record-content.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [23, "import type { ShellPreviewData } from \"./shell-data\""]
+   ]
+  },
+  {
+   "file": "src/components/reui/blocks/sidebar-07/shell-data.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "import type { ListRowData } from '@/components/reui/patterns/ListRow';"],
+    [3, "// 官方外框示範的資料形狀，與選單項目的圖示名稱。展示站的應用組合與原型傳這一份，page-shell.tsx 的 sidebarFromPreview 換成側欄要的形狀。"],
+    [5, "/** 選單項目的圖示。和後台側欄（AdminSidebar 的 MENU_ICONS）同一組，兩邊是否一致由 shell-data.test.ts 檢查。 */"],
+    [6, "export const MENU_ICON_NAMES: Record<string, 'ListTodo' | 'House' | 'MessagesSquare' | 'BriefcaseBusiness' | 'Inbox' | 'Bell' | 'ClipboardCheck'> = {"],
+    [7, "  workbench: 'ListTodo',"],
+    [8, "  properties: 'House',"],
+    [9, "  inquiries: 'MessagesSquare',"],
+    [10, "  cases: 'BriefcaseBusiness',"],
+    [11, "  requests: 'Inbox',"],
+    [12, "  notifications: 'Bell',"],
+    [13, "  desk: 'ClipboardCheck',"],
+    [14, "};"],
+    [16, "interface MenuEntry {"],
+    [17, "  key: string;"],
+    [18, "  label: string;"],
+    [19, "  /** 選單項目連到哪裡。沒有時連回首頁。 */"],
+    [20, "  href?: string;"],
+    [21, "}"],
+    [23, "interface Fact {"],
+    [24, "  label: string;"],
+    [25, "  value: string;"],
+    [26, "}"],
+    [28, "export interface ShellPreviewData {"],
+    [29, "  /** 給報讀器的說明。 */"],
+    [30, "  description: string;"],
+    [31, "  org: string;"],
+    [32, "  menu: { top: readonly MenuEntry[]; groups: readonly { title: string; items: readonly MenuEntry[] }[]; bottom: readonly MenuEntry[] };"],
+    [33, "  settingsLabel: string;"],
+    [34, "  /** 選中的選單項目。 */"],
+    [35, "  selected: string;"],
+    [36, "  /** 麵包屑：列表名稱與這一筆。 */"],
+    [37, "  list: string;"],
+    [38, "  record: string;"],
+    [39, "  action: { label: string; disabled: boolean };"],
+    [40, "  owner: string;"],
+    [41, "  status: NonNullable<ListRowData['status']>;"],
+    [42, "  section: { title: string; facts: readonly Fact[] };"],
+    [43, "  aside: { title: string; facts: readonly Fact[] };"],
+    [44, "  state?: 'loading' | 'error' | 'empty';"],
+    [45, "  stateText?: string;"],
+    [46, "  /** 側欄左下角的使用者。 */"],
+    [47, "  user?: { name: string; org: string };"],
+    [48, "}"]
+   ]
+  },
+  {
+   "file": "src/components/reui/patterns/FilterBar.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "export default function FilterBar({ label, children }: { label: string; children: ReactNode }) {"],
+    [8, "    <div data-slot=\"filter-bar\" role=\"group\" aria-label={label} className=\"flex min-h-(--control-height) shrink-0 flex-wrap items-center gap-2 border-b px-(--content-padding-x) py-2\">"]
+   ]
+  },
+  {
+   "file": "src/components/reui/patterns/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [18, "| `FilterBar` | 列表的篩選列，列表裡唯一允許可填元素的區域 | `ListTemplate`、`ListSkeleton` |"],
+    [20, "| `ListRow` | 列表的一列，整列連到詳情；`loading` 時是骨架。另匯出狀態標籤 `StatusBadge`（五種語意色調） | `ListTemplate`、`ListSkeleton`；`StatusBadge` 另用在 `InfoTemplate` 的標題列 |"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/DashboardDetailTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/DashboardFormTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/DashboardListTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';"],
+    [9, "import { DataTable, type DataTableProps } from '@/components/reui/blocks/tasks/data-table';"],
+    [14, "// 官方外觀的列表頁（#1222、ADR-0119），展示站的應用組合「資料列表」、原型與換成官方外觀的正式頁都用它：外框是官方的 sidebar-07（blocks/sidebar-07/page-shell.tsx），"],
+    [17, "// 回設計系統的路不放在這一頁：使用者 2026-12-23 要它和官方範例一樣。"],
+    [18, "// 展示站的應用組合與原型用 shell（示範內容）；"],
+    [21, "export interface DashboardListTemplateProps {"],
+    [22, "  /** 頁面名稱：麵包屑的最後一段。 */"],
+    [23, "  title: string;"],
+    [24, "  /** 主要動作，只在這一頁能建立東西時才傳。 */"],
+    [25, "  action?: { label: string; href: string };"],
+    [26, "  /** 資料表。有兩張以上時每張是一個分頁。 */"],
+    [27, "  tables?: DataTableProps['tables'];"],
+    [28, "  /** 勾選多筆與批次動作。沒有傳就沒有勾選欄；產品的列表要不要開由使用者決定（docs/ui/list-spec.md）。 */"],
+    [29, "  selection?: DataTableProps['selection'];"],
+    [30, "  /** 資料表載入中或讀取失敗。 */"],
+    [31, "  status?: DataTableProps['status'];"],
+    [32, "  /** 工具列給報讀器的名稱。 */"],
+    [33, "  filterLabel?: string;"],
+    [34, "  /** 目前身分看不到這一頁：只顯示原因。 */"],
+    [35, "  notice?: string;"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/DashboardShellTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';"],
+    [7, "// 應用組合「外框」（#1222、ADR-0119）：整頁就是官方的 sidebar-07（blocks/sidebar-07/page-shell.tsx）。"],
+    [8, "// 後台外框在這一頁讓出位置（src/lib/design-system/official-shell.ts）。"],
+    [10, "// 回設計系統的路不放在這一頁：使用者 2026-12-23 要它和官方範例一樣。"],
+    [12, "export interface DashboardShellTemplateProps {"],
+    [13, "  title: string;"],
+    [14, "  /** 示範的內容。沒有權限時不傳。 */"],
+    [15, "  data?: ShellPreviewData;"],
+    [16, "  /** 目前身分看不到這一頁：只顯示原因。 */"],
+    [17, "  notice?: string;"],
+    [18, "  account?: AccountActions;"],
+    [19, "}"],
+    [21, "export default function DashboardShellTemplate({ title, data, notice, account }: DashboardShellTemplateProps) {"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/InfoTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "import { ChevronDown, ChevronUp, CircleAlert, PanelRight } from 'lucide-react';"],
+    [21, "import PageFrame from './PageFrame';"],
+    [23, "// 版型：資訊頁（#1131、#1128 第三節）。用在詳情。"],
+    [26, "//   內容欄：置中，最寬 --guided-content-max-width。由上而下固定是標題、屬於誰、一行狀態文字、內容（G17）。"],
+    [27, "//           標題、屬於誰是版型的參數，不是內容的一部分。提示只寫成一行狀態文字，沒有帶底色的提示框。可填欄位只在內容欄（G8）。"],
+    [28, "//   右欄：屬性與摘要（唯讀）。型別只收文字，不收畫面內容與欄位（G7），所以右欄放不進按鈕與可填元素。視窗窄於 lg 時收起，由頁首的按鈕打開。"],
+    [39, "/** 右欄（G7）：只有屬性與摘要兩種唯讀資料。 */"],
+    [190, "function AsideBlock({ title, children }: { title: string; children: ReactNode }) {"],
+    [192, "    <section aria-label={title} className=\"flex flex-col gap-1 border-b p-4 last:border-b-0\">"],
+    [193, "      <h2 className=\"text-xs font-medium text-muted-foreground\">{title}</h2>"],
+    [199, "function AsideBody({ aside }: { aside: InfoAside }) {"],
+    [203, "        <AsideBlock title=\"屬性\">"],
+    [208, "        <AsideBlock title=\"摘要\">"],
+    [303, "function SectionBody({ section, onSubmitted }: { section: InfoSection; onSubmitted: () => void }) {"],
+    [309, "          {section.note && <p className=\"text-xs text-muted-foreground\">{section.note}</p>}"],
+    [314, "          <TableCaption className=\"mt-0 mb-2 caption-top text-left\">{section.caption}</TableCaption>"],
+    [318, "                <TableHead key={column} scope=\"col\">"],
+    [330, "                    <TableHead key={index} scope=\"row\" className=\"font-normal\">"],
+    [334, "                    <TableCell key={index}>"],
+    [355, "            {section.description && <p className=\"text-sm text-muted-foreground\">{section.description}</p>}"],
+    [372, "function Section({ section, onSubmitted }: { section: InfoSection; onSubmitted: () => void }) {"],
+    [380, "      <SectionBody section={section} onSubmitted={onSubmitted} />"],
+    [403, "export default function InfoTemplate({ list, crumb, title, owner, status, statusLine, sections, aside, action, confirm, notice }: InfoTemplateProps) {"],
+    [407, "  const hasAside = !notice && Boolean(aside.facts?.length || aside.summary?.length);"],
+    [411, "    <Button asChild={Boolean(action.href)} type={action.href ? undefined : action.form ? 'submit' : 'button'} form={action.href ? undefined : action.form} onClick={action.onClick} disabled={action.disabled}>"],
+    [418, "      <Pager listHref={list.href} />"],
+    [432, "              <AsideBody aside={aside} />"],
+    [441, "    <PageFrame template=\"info\" title={title} breadcrumb={{ ...list, current: crumb }} tools={tools} action={actionNode} aside={hasAside ? <AsideBody aside={aside} /> : undefined}>"],
+    [450, "        <div data-slot=\"page-content\" className={INFO_CONTENT_COLUMN}>"],
+    [452, "            <h1 className=\"text-xl font-medium\">{title}</h1>"],
+    [453, "            {(owner || status) && ("],
+    [469, "            <Section key={section.id} section={section} onSubmitted={() => setSubmits((n) => n + 1)} />"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/ListTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "import PageFrame from './PageFrame';"],
+    [19, "// 只有還沒換成官方外觀的審核台用它。新的列表用 DashboardListTemplate。"],
+    [23, "export type { ListRowData };"],
+    [89, "export default function ListTemplate({ title, action, views, filterLabel = '檢視', notice }: ListTemplateProps) {"],
+    [93, "  useListOrder(order);"],
+    [95, "    <Button asChild>"],
+    [101, "    <PageFrame template=\"list\" title={title} action={actionNode}>"],
+    [102, "      {notice || !view ? ("],
+    [109, "        <ViewTabs views={views} view={view} label={filterLabel} onChange={setViewId} />"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/PageFrame.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import type { ReactNode } from 'react';"],
+    [12, "// 頁首右端到卡片右緣的距離讀代號 --header-edge-x（theme-linear.css）。"],
+    [14, "export type TemplateKind = 'list' | 'info' | 'single';"],
+    [16, "/** 麵包屑：第一層與這一頁（current）。 */"],
+    [28, "  /** 有值時頁首左邊是麵包屑「列表名稱 › 這一筆」（current，沒傳時用 title），不寫 h1（資訊頁的 h1 在內容欄）。 */"],
+    [41, "export default function PageFrame({ template, variant, title, breadcrumb, tools, action, aside, asideBusy, children }: PageFrameProps) {"],
+    [56, "    <ReuiRoot data-ds=\"linear\" data-template={template} data-variant={variant} className=\"frame-fill flex min-h-0 flex-1 flex-col bg-background\">"],
+    [75, "          <h1 data-slot=\"page-name\" className=\"truncate text-sm font-medium\">"],
+    [79, "        {(tools || action) && ("],
+    [95, "            className=\"hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block\""]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/PrototypeTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';"],
+    [15, "import DashboardListTemplate, { type DashboardListTemplateProps } from './DashboardListTemplate';"],
+    [44, "  list?: Pick<DashboardListTemplateProps, 'tables' | 'action' | 'status'>;"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/SingleTemplate.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { Field, FieldContent, FieldTitle } from '@/components/reui/ui/field';"],
+    [10, "// 版型：單欄（#1132、#1128 第三節）。用在總覽與設定；目前只有設定變體（data-variant=\"settings\"），總覽變體由重做資產總覽的票加。"],
+    [37, "  | { kind: 'check'; pass: boolean; status: string; text: string };"],
+    [42, "  value: SingleValue;"],
+    [67, "  /** 上一層。有它時頁首是麵包屑「上一層 › 頁面名稱」。 */"],
+    [69, "  /** settings：設定頁，內容欄可以有可填欄位（G8）。 */"],
+    [70, "  variant: 'settings';"],
+    [136, "/** 區段的內容：一列一項設定，加上存不了的原因。 */"],
+    [137, "function SectionBody({ section, errorId }: { section: SingleSection; errorId?: string }) {"],
+    [140, "      {section.rows.map((row) => ("],
+    [141, "        <Field key={row.id} orientation=\"horizontal\" data-slot=\"setting-row\" className=\"min-h-12 items-center gap-6 px-4 py-2 not-first:border-t\">"],
+    [142, "          <FieldContent>"],
+    [143, "            <FieldTitle>{row.label}</FieldTitle>"],
+    [144, "          </FieldContent>"],
+    [145, "          <Value value={row.value} errorId={errorId} />"],
+    [146, "        </Field>"],
+    [147, "      ))}"],
+    [167, "function Section({ section }: { section: SingleSection }) {"],
+    [173, "        <h2 id={headingId} className=\"text-base font-semibold\">"],
+    [176, "        {section.action && ("],
+    [177, "          <Button type=\"button\" variant=\"outline\" className=\"ml-auto\" disabled={section.action.disabled} onClick={section.action.onClick}>"],
+    [178, "            {section.action.label}"],
+    [179, "          </Button>"],
+    [180, "        )}"],
+    [182, "      <div className=\"overflow-hidden rounded-(--radius-surface) border bg-card\">"],
+    [183, "        <SectionBody section={section} errorId={errorId} />"],
+    [184, "      </div>"],
+    [185, "      {section.notice !== undefined && ("],
+    [186, "        <p role=\"status\" className=\"mt-2 min-h-5 text-muted-foreground\">"],
+    [187, "          {section.notice}"],
+    [188, "        </p>"],
+    [194, "export default function SingleTemplate({ title, crumb, variant, action, sections, notice }: SingleTemplateProps) {"],
+    [197, "      <Button type=\"button\" disabled={action.disabled} onClick={action.onClick}>"],
+    [202, "    <PageFrame template=\"single\" variant={variant} title={title} breadcrumb={crumb} action={actionNode}>"],
+    [215, "            <Section key={section.id} section={section} />"]
+   ]
+  },
+  {
+   "file": "src/components/reui/templates/list-table.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "// 列表的資料表（#1222）：資料的形狀，與搜尋、排序的規則。都是純函式。畫面、篩選、分頁與勾選在 blocks/tasks/data-table.tsx。"],
+    [4, "// 頁面只傳資料：欄位寫名稱與種類（kind），對齊、寬度與格式由資料表依種類決定，不收節點與樣式。"],
+    [22, "  /** 預設不顯示，使用者從「顯示欄位」選單打開。 */"],
+    [57, "  /** 搜尋或篩選沒有結果時，多寫一句「有 N（單位）被隱藏」。沒有寫就不顯示。 */"]
+   ]
+  },
+  {
+   "file": "src/components/reui/theme-linear.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [89, "  /* Tailwind 的 font-medium 的字重（與 Tailwind 預設相同）。reui 主題改成一般字重，見 theme-reui.css */"]
+   ]
+  },
+  {
+   "file": "src/components/reui/theme-reui.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  },
+  {
+   "file": "src/lib/design-system/catalog.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "// 設計系統展示站的清單（#1132）：應用組合與原型各一筆，總覽從這裡產生（showcase-view.ts）。"],
+    [4, " * 應用組合（#1132）：用官方外觀的元件與版型組成的完整示範頁。"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/demo-account.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "/** 應用組合左下角使用者選單的動作：通知頁與後台既有的登出，和後台側欄同一個函式（#1222）。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/demo-list.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import type { DashboardListTemplateProps } from '@/components/reui/templates/DashboardListTemplate';"],
+    [5, "import type { ContractStatus } from '@/lib/types';"],
+    [9, "// 狀態的名稱與顏色取自狀態呈現表，不另寫。"],
+    [12, "/** 每一列打開案件詳情的原型，「建立合約」打開新增案件的原型。 */"],
+    [13, "const DETAIL_HREF = `${DESIGN_SYSTEM_HREF}/prototypes/cases/case-1`;"],
+    [14, "const CREATE_HREF = `${DESIGN_SYSTEM_HREF}/prototypes/cases/new`;"],
+    [156, "/** 表格上方的標題與一行說明（照官方 Tasks 範例）。 */"],
+    [159, "/** 應用組合「資料列表」：合約與應收款項兩張表，每一列都有勾選框（照官方範例）。 */"],
+    [160, "export function demoListComposition({ params }: { params: DemoListParams }): Pick<DashboardListTemplateProps, 'title' | 'action' | 'filterLabel' | 'tables' | 'selection' | 'status'> {"],
+    [164, "  // 照官方 Tasks 範例的資料表，預設只顯示放得下的欄位，其他從「顯示欄位」打開（#1222）。"],
+    [174, "    action: { label: '建立合約', href: CREATE_HREF },"],
+    [177, "    selection: { actions: [{ id: 'download', label: '下載', doneText: '這是示範，沒有真的下載。' }, { id: 'assign', label: '指派執業人員', doneText: '這是示範，沒有真的指派。' }] },"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/demo-shell.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import type { ShellPreviewData } from '@/components/reui/blocks/sidebar-07/shell-data';"],
+    [8, "// 固定的示範內容，不讀資料庫。外觀在 DashboardShellTemplate。"],
+    [16, "/** 示範的標題與外框內容。 */"],
+    [17, "export function demoShellView(state?: DemoState): { title: string; data: ShellPreviewData } {"],
+    [18, "  const data: ShellPreviewData = {"],
+    [19, "    description: state ? `外框的示範：側欄、頁首、內容區與右欄。${STATE_TEXT[state]}` : '外框的示範：側欄、頁首、內容區與右欄。',"],
+    [50, "  };"],
+    [51, "  return { title: '外框', data };"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [36, " * 設計系統展示站（總覽、應用組合與原型）能不能開：只有平台營運者身分。"],
+    [45, "export async function loadDesignSystem(): Promise<DesignSystemLoad> {"],
+    [48, "  const vars = loadThemeVars();"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/official-shell.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "// 應用組合（#1222）用 shadcn/ui 官方的 sidebar-07 當整頁的外框：後台外框（AppShell）讓出位置，不再把官方外框縮小放在裡面。"],
+    [4, "// 依據：使用者 2026-12-22「既然找了框架就直接用」。還沒換的後台頁面照舊用後台外框。"],
+    [8, " * 換成官方外觀的正式頁（#1392、#1394）：只認完全相同的網址，底下的頁不跟著換。"],
+    [31, "/** 原型一律用官方外框。 */"],
+    [34, "/** 這一頁是否用官方外框。 */"],
+    [35, "export function usesOfficialShell(pathname: string): boolean {"],
+    [36, "  return pathname.startsWith(PROTOTYPE_PREFIX) || OFFICIAL_SHELL_PATHS.has(pathname) || OFFICIAL_SHELL_PAGES.some((page) => matchesPage(pathname, page));"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/prototype-cases.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [114, "  const preview = { ...demoShellView().data, selected };"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/showcase-view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { COMPOSITIONS, PROTOTYPES } from './catalog';"],
+    [5, "// 設計系統展示站（#1132）的總覽的資料，清單在 catalog.ts。總覽是官方外觀的列表。畫面上的字都在這個檔與 catalog.ts。"],
+    [12, "/** 總覽的表格（#1633）：列出現行官方外觀的示範與原型。品牌色的設定頁不列：它只影響還沒換成官方外觀的後台頁（ADR-0121）。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/theme-source.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "// 品牌色的預設值、對比檢查用的底色都從這裡來，不另抄一份。"],
+    [16, "export function parseThemeVars(css: string): ThemeVars {"],
+    [33, "let cache: ThemeVars | undefined;"],
+    [35, "/** 主題變數。正式環境讀一次就留著；開發時每次重讀，改主題檔不必重啟。 */"],
+    [36, "export function loadThemeVars(): ThemeVars {"],
+    [37, "  if (cache && process.env.NODE_ENV === 'production') return cache;"],
+    [38, "  cache = parseThemeVars(readFileSync(THEME_PATH(), 'utf8'));"],
+    [39, "  return cache;"]
+   ]
+  },
+  {
+   "file": "src/lib/design-system/view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import type { SingleAction, SingleRow, SingleTemplateProps } from '@/components/reui/templates/SingleTemplate';"],
+    [4, "import { BRAND_MESSAGE, CHECK_NAME, brandPasses, checkBrand, checkText, deriveBrand, failureLines, parseHex, type BrandSurfaces, type Hex } from './brand';"],
+    [6, "// 品牌色的設定頁（#1132，/settings/design-system/tokens）：把主題檔的值與品牌色的狀態換成單欄版型（設定變體）的資料。畫面上的字都在這個檔與 brand.ts。"],
+    [7, "// 品牌色只影響還沒換成官方外觀的後台頁。舊後台頁全部換完時，這一頁和品牌色的設定一起刪（ADR-0121）。"],
+    [41, "/** 這一頁的標題。 */"],
+    [42, "export const TOKENS_TITLE = '品牌色';"],
+    [92, "    sections: [{ id: 'brand', title: '品牌色', action: reset, rows: brandRows, error, notice: state.notice ? NOTICE_TEXT[state.notice] : '' }],"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/check.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { readdirSync } from 'node:fs';"],
+    [7, "import { join } from 'node:path';"],
+    [151, "/** 元件的程式名（單一英文字的，例如 Button、Card；ListRow 這類由 code-name 擋）。畫面上寫中文名稱，程式名是程式用語。名稱取自兩組 shadcn/ui 元件的檔名。 */"],
+    [152, "const COMPONENT_NAMES = ["],
+    [153, "  ...new Set("],
+    [154, "    ['src/components/reui/ui', 'src/components/reui/official/ui'].flatMap((dir) => readdirSync(join(process.cwd(), dir))).flatMap((file) => /^([a-z]+)\\.tsx$/.exec(file)?.[1] ?? []),"],
+    [155, "  ),"],
+    [156, "].map((name) => name[0].toUpperCase() + name.slice(1));"],
+    [160, "  rewrite: '改寫元件的中文名稱，例如 Button 寫「按鈕」。',"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/pages.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [19, "import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';"],
+    [25, "import { demoShellView } from '@/lib/design-system/demo-shell';"],
+    [270, "  const vars = loadThemeVars();"],
+    [271, "  const base: DesignSystemViewInput = { vars, defaultBrand: defaultBrandOf(vars), saved: null, surfaces: brandSurfacesOf(vars) };"],
+    [272, "  const view = (name: string, input: DesignSystemViewInput = base, over: Partial<DesignSystemViewState> = {}): CopyRender => {"],
+    [273, "    const effective = input.saved ?? input.defaultBrand;"],
+    [274, "    const v = designSystemView(input, { input: effective, lastValid: effective, busy: false, ...over }, { onInput: noop, onSave: noop, onReset: noop });"],
+    [275, "    return { name: `品牌色（${name}）`, html: html(createElement(SingleTemplate, v)), userData: [] };"],
+    [276, "  };"],
+    [277, "  return ["],
+    [278, "    view('預設'),"],
+    [279, "    view('已存的品牌色', { ...base, saved: '#7a1f1f' }),"],
+    [280, "    view('色碼格式不對', base, { input: 'xyz' }),"],
+    [281, "    view('對比不足', base, { input: '#ffffcc', lastValid: '#ffffcc' }),"],
+    [282, "    view('存檔被拒', base, { serverError: '沒有存成功，請再試一次' }),"],
+    [283, "    view('已儲存', base, { notice: 'saved' }),"],
+    [284, "    view('已還原', base, { notice: 'reset' }),"],
+    [285, "    view('處理中', base, { busy: true }),"],
+    [286, "    { name: '品牌色 完整頁面', html: html(createElement(DesignSystemSettings, base)), userData: [] },"],
+    [287, "    { name: '品牌色 不是平台營運者', html: html(createElement(DesignSystemSettings, { kind: 'forbidden' })), userData: [] },"],
+    [288, "  ];"],
+    [301, "    { name: '外框', html: html(createElement(ShellComposition, {})), userData: [] },"],
+    [302, "    ...DEMO_STATES.map((state) => ({ name: `外框（${state}）`, html: html(createElement(ShellComposition, { state })), userData: [] as string[] })),"],
+    [303, "    { name: '外框 不是平台營運者', html: html(createElement(ShellComposition, { forbidden: true })), userData: [] },"],
+    [309, "      ...tables.map((t) => ({ name: `資料列表（${t.label}）`, html: html(createElement(DashboardListTemplate, { ...rest, tables: [t, ...tables.filter((o) => o !== t)], shell: demoShellView().data })), userData: [] as string[] })),"],
+    [310, "      ...[{}, ...DEMO_STATES.map((state) => ({ state }))].map((params) => ({ name: `資料列表 ${JSON.stringify(params)}`, html: html(createElement(ListComposition, { params })), userData: [] as string[] })),"],
+    [471, "  // 應用組合用 shadcn/ui 官方範例的原始碼（#1222）：選單裡的字要打開才看得到，掃原始碼"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/terms.json",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1654, "      \"text\": \"收合或展開側欄\","],
+    [1658, "        \"file\": \"src/components/shell/SidebarToggle.tsx\","],
+    [1659, "        \"symbol\": \"SIDEBAR_TOGGLE_LABEL\""],
+    [1676, "        \"symbol\": \"kind: 'color'\""],
+    [1861, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：搜尋與篩選有條件時出現，全部清掉。\""],
+    [1869, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：篩選按鈕上寫選了幾個選項，超過兩個時用。\""],
+    [1877, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：等待天數。\""],
+    [1885, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：金額。千分位的數字加單位。\""],
+    [1893, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：整頁勾選框的報讀名稱。\""],
+    [1901, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：一列的勾選框的報讀名稱，後面是物件名稱。\""],
+    [1909, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：每頁筆數選單的報讀名稱。\""],
+    [1917, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：目前在第幾頁。\""],
+    [1925, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：換頁按鈕。\""],
+    [1933, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：換頁按鈕。\""],
+    [1941, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：符合條件的筆數與這一頁的範圍。\""],
+    [1949, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：沒有符合條件的列時的筆數。\""],
+    [1957, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：勾選後出現的一組動作的報讀名稱。只有開啟勾選多筆時才有。\""],
+    [1965, "        \"reason\": \"資料表（blocks/tasks/data-table.tsx）：把勾選的列全部放開。只有開啟勾選多筆時才有。\""],
+    [2120, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：目前在第幾頁、共幾頁（官方的「Page 1 of 7」）。\""],
+    [2128, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：換到第一頁的按鈕的報讀名稱。\""],
+    [2136, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：換到最後一頁的按鈕的報讀名稱。\""],
+    [2144, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：勾選了幾筆、符合條件的共幾筆（官方的「0 of 68 row(s) selected.」）。只有開啟勾選多筆時才有。\""],
+    [2152, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。\""],
+    [2160, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。\""],
+    [2168, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：視窗窄時，分頁籤換成下拉選單，沒有選的時候的提示。\""],
+    [2176, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：工具列（Tasks 的 data-table-toolbar）的報讀名稱。\""],
+    [2184, "        \"reason\": \"應用組合「外框」與「資料列表」（blocks/sidebar-07 的 page-shell，#1222）：側欄第一組選單的標題（官方範例的「Home」）。\""],
+    [2192, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：列尾「⋯」那一欄的報讀名稱。\""],
+    [2200, "        \"reason\": \"應用組合「資料列表」（blocks/tasks 的 data-table，#1222）：列尾「⋯」按鈕的報讀名稱，前面是物件名稱。\""],
+    [2208, "        \"reason\": \"應用組合「外框」（blocks/sidebar-07 的 nav-user，#1222）：使用者選單的項目，和後台側欄的登出同一個動作。\""],
+    [2216, "        \"reason\": \"應用組合「資料列表」（Tasks 的 data-table-view-options，#1222）：打開欄位顯示選單的按鈕（官方的「View」）。\""],
+    [2224, "        \"reason\": \"應用組合「資料列表」（Tasks 的 data-table-view-options，#1222）：欄位顯示選單的標題（官方的「Toggle columns」）。\""]
+   ]
+  },
+  {
+   "file": "src/lib/ui-structure/base-components.hashes.json",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  },
+  {
+   "file": "src/lib/ui-structure/design-sync.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  },
+  {
+   "file": "src/lib/ui-structure/design-typography.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  },
+  {
+   "file": "src/lib/ui-structure/page-subjects.mjs",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [37, "  品牌色: '還沒換成官方外觀的後台頁的品牌色設定',"],
+    [38, "  元件示範: '展示站的元件原型',"],
+    [72, "  '/settings/design-system/tokens': '品牌色',"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-structure/route-registry.mjs",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, "export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', single: 'SingleTemplate', shell: 'DashboardShellTemplate', prototype: 'PrototypeTemplate', 'official-list': 'DashboardListTemplate', 'official-detail': 'DashboardDetailTemplate' };"],
+    [66, "  // 設計系統展示站（#1132）：只開給平台營運者。tokens 是品牌色的設定頁，舊後台頁刪完時一起刪（ADR-0121）"],
+    [76, "  // 應用組合：用官方外觀的元件與版型組成的完整示範頁，固定的示範資料"],
+    [78, "  { route: '/settings/design-system/compositions/list', page: 'src/app/settings/design-system/compositions/list/page.tsx', mains: ['src/components/design-system-settings/ListComposition.tsx'], template: 'official-list', status: 'migrated', kind: '列表' },"]
+   ]
+  }
+ ]
+}

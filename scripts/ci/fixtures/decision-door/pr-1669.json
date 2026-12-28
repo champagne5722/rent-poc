@@ -1,0 +1,384 @@
+{
+ "kind": "pr",
+ "number": 1669,
+ "group": "tune",
+ "merged_at": "2026-12-26T01:31:48Z",
+ "range": {
+  "base": "dd77517929fe51b7dbb7388debe8454ed2b92bf8",
+  "head": "79827fb70addf3728f34f280996fd69b21b1353c"
+ },
+ "title": "#1665 代管與委託租賃契約改派後，契約印席位上的人，前一位的聯絡資料清掉（含 #1664 的更正）",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G192QcfbMMB6GpLefzo59nN)_\n\n## Summary\n\n代管與委託租賃契約改派執業人員後，契約印的人改成席位上的簽章人，前一位的聯絡資料不留給新的人（#1665）。另含 #1664 審查留下的文字更正。\n\n```diff\n 委託管理：改派成另一位管理人員之後，草稿、預覽與送簽\n-姓名、證書字號、Email：接受申請時指派的人\n-通訊地址、電話：前一位的\n+姓名、證書字號、Email：席位上指派的人\n+通訊地址、電話：清空，送簽前檢查列為缺漏\n\n 委託租賃：改派成另一位經紀人之後\n 姓名、證書字號：席位上指派的人\n-電話、通訊住址、地址：前一位的\n+電話、通訊住址、地址：清空\n```\n\n- 規則只有一份：`src/lib/lease-party-contact/practitioner-contact.ts`。包租、轉租、委託管理、委託租賃與草稿頁讀回都用它，用證書字號判斷是不是同一位。\n- 改派前就開著的分頁再存檔時，前一位的聯絡資料不採用，回應帶 `manager_contact_ignored`。經紀人的 `code` 是 `broker_reassigned`。\n- 席位屬於案件，改派只更新當下那一份草稿。同案件的另一份草稿、從舊合約複製的草稿、這次修正之前改派的委託管理草稿，讀取與預覽時在記憶體換成席位上的人，不寫資料庫。\n- 這次修正之前改派過經紀人的委託租賃草稿不會換，見 Merge Danger。包租與轉租的讀取與預覽還沒有這一步（#1670）。\n- #1664：資料模型、權限說明與註解的文字更正；案件快照的 `contractInSigning` 改成必填；「放棄草稿案件」「已中止」的註解與說明照術語表改。\n\n### 改掉的既有測試\n\n`assignment-readback.test.ts` 原本要求換了人仍保留畫面上的管理人員與經紀人聯絡資料。來源是 `272a2cf4e`（#1282 複查修正，PR 1297），理由是「使用者可填的欄位一律保留畫面上的值」。#1282 的票、留言與 PR 1297 都沒有「改派後保留前一位聯絡資料」的決定，#1317 的規則也比它晚，所以當作當時的行為，跟著改。\n\n另外兩題也跟著 #1665 的規則改：\n\n- `management-notice-fields.test.ts` 第 177 行：原本要求平台帶入另一位管理人員時，保留前一位的電話與 Email（`348f9b601`，MIL-238）。改成換人時不留；同一位時照樣保留，另加一題。\n- `management-draft.test.ts` 第 39 行：請求原本帶假的證書字號，仍要求收下電話。新規則把不同的證書字號當成改派前的舊內容，電話不收，所以拿掉請求裡的證書字號。帶不同證書字號的情況另加一題。\n\n## Evidence\n\n- **Before：** 只有測試的 `e7f0044a2`，[執行 51867825386](https://github.com/champagne5722/rent-poc/actions/runs/51867825386) 失敗 12 題，都是新測試。\n- **After：** `79827fb70`，[執行 51876124136](https://github.com/champagne5722/rent-poc/actions/runs/51876124136) 全部通過。\n- 改派後的契約：測試產出預覽 PDF，讀回文字，確認姓名和席位上的簽章人相同，證書字號與條文整行也比對。\n- 委託租賃送簽後席位變動的測試：暫時拿掉「只換草稿」的判斷時失敗，還原後通過。\n- 本機：這個 head 的相關測試 153 個檔、5838 題通過（11 個檔略過，含真實 PostgreSQL 測試），型別檢查與改到的檔的 lint 通過。\n- 本機沒有跑整套測試、整個專案的 lint 與真實 PostgreSQL 測試，看 CI。沒有送出真的簽署。\n\n## 驗收條件對照\n\n### #1665\n\n| 驗收條件 | 結果 | 位置 |\n| -- | -- | -- |\n| 改派後草稿、預覽與送簽都用席位上的人；還沒指派時用接受申請時的人 | 做到 | `src/lib/practitioner-assignment/seat-person.ts` 第 52 行、`src/lib/contracts/platform-parties.ts` 第 16 行。測試：`contracts.reassigned-practitioner.route.test.ts` 第 127、136、186、200、249 行，`contracts.management-flow.route.test.ts` 第 317 行 |\n| 不留前一位的通訊地址與電話，送簽前列為缺漏 | 做到 | `src/lib/management-notice-fields.ts` 第 235 行（清掉）、第 138 行（缺漏）。測試：第 136、236 行 |\n| 改派前就開著的分頁不寫回前一位的資料 | 做到 | `src/lib/management-draft.ts` 第 45 行、`src/app/api/contracts/[id]/route.ts` 第 230 行起。測試：第 157、173 行 |\n| 重新指派同一位時保留 | 做到 | `src/lib/lease-party-contact/practitioner-contact.ts` 第 50 行。測試：第 147 行 |\n| 委託租賃的經紀人照同一套規則 | 做到 | `src/lib/letting-mandate/draft.ts` 第 29、92 行。測試：第 124 行起的共用情境對兩種契約各跑一次 |\n| 和包租、轉租用同一套規則 | 做到 | `src/lib/lease-party-contact/practitioner-contact.ts`；讀回 `src/lib/contract-draft/assignment-readback.ts` 第 43 行起 |\n| 已送簽或簽完的契約不變 | 做到 | 改派只收草稿：`src/app/api/contracts/[id]/practitioners/route.ts` 第 107、122 行。測試：`contracts.management-flow.route.test.ts` 第 317 行（委託管理）、`brokered-lease.route.test.ts` 第 161 行（委託租賃，席位真的換了人），都含送簽後與簽完後 |\n| 先有失敗的測試 | 做到 | `e7f0044a2`，見 Evidence |\n\n### #1664 的更正\n\n| 更正項目 | 結果 | 位置 |\n| -- | -- | -- |\n| 資料模型：草稿能撤回合約的因果，附件二與說明書的撤回也跟著放寬 | 做到 | `docs/data-model.md` 第 124 行 |\n| 註解：兩份合約時狀態不同步的例外 | 做到 | `src/lib/authorize/authorize.ts` 第 42 行起 |\n| 動作表說明：放棄案件的狀態範圍 | 做到 | `src/lib/access/README.md` 第 116 行 |\n| `contractInSigning` 改成必填 | 做到 | `src/lib/cases/transitions.ts` 第 63 行 |\n| 「放棄草稿案件」「已中止」的註解與說明 | 做到 | `src/lib/access/mandate-freeze.ts` 第 19 行、`src/lib/case-store/case-abandon.ts` 第 7 行、`src/lib/access/README.md` 第 132 行、`src/lib/audit/actions.ts` 第 226 行 |\n\n## Merge Danger\n\n**Door:** two-way\n\n沒有資料庫變更，還原 commit 就能退回。還原之前已清掉的前一位聯絡資料不會回來，要重新填。\n\n**Blast Radius:** 委託管理與委託租賃的草稿\n\n- **這次修正之前改派過經紀人的委託租賃草稿，電話與地址要人工核對。** 那時改派已經換了姓名與證書字號，只留下前一位的電話與地址。證書字號和席位上的人相同，程式分不出電話是誰填的，所以保留：交付日不清空，送簽前檢查也不列。從這種契約複製的草稿也一樣。測試：`contracts.reassigned-practitioner.route.test.ts` 第 262 行。\n- 這次修正之前改派過的委託管理草稿，下一次存檔、記錄交付日或送簽時會換成席位上的人。內容因此改變，已記的交付日會照既有規則清空，要重新交付。\n- 已送簽或簽完的契約不變。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1665,
+ "added": [
+  {
+   "file": "src/app/api/contracts/[id]/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [27, "import { LETTING_CONTACT_ITEMS, mergeLettingDraft } from '@/lib/letting-mandate/draft';"],
+    [34, "import { keepManagerIdentity, leaseFamilyContactInputError, normalizeLeaseFamilyContacts, settleSublesseeContact } from '@/lib/lease-party-contact/lease-family';"],
+    [35, "import { BROKER_CONTACT_IGNORED, contactIgnored, MANAGEMENT_MANAGER_CONTACT_IGNORED, type ManagerContactIgnored } from '@/lib/lease-party-contact/practitioner-contact';"],
+    [36, "import { MANAGEMENT_MANAGER_CONTACT_ITEMS } from '@/lib/management-notice-fields';"],
+    [41, "import { refreshPracticeFields, withAssignedPractitioner } from '@/lib/practice-platform-fields';"],
+    [110, "// 管理人員或經紀人已經改派、請求帶前一位的聯絡資料時不採用，data 多 manager_contact_ignored（lease-party-contact/practitioner-contact.ts），其他欄位照常存（#1492、#1665）。"],
+    [226, "  // 管理人員或經紀人已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492、#1665）。前端同樣必須重讀草稿"],
+    [230, "    const base = (await withAssignedPractitioner(tx, contract)).fields;"],
+    [231, "    const merged = mergeManagementDraft(base, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));"],
+    [233, "    if (contactIgnored(base.manager, sent.manager, MANAGEMENT_MANAGER_CONTACT_ITEMS)) managerContactIgnored = MANAGEMENT_MANAGER_CONTACT_IGNORED;"],
+    [235, "    const base = (await withAssignedPractitioner(tx, contract)).fields;"],
+    [236, "    fields = mergeLettingDraft(base, isRecord(body.fields) ? body.fields : {});"],
+    [237, "    if (contactIgnored(base.broker, sent.broker, LETTING_CONTACT_ITEMS)) managerContactIgnored = BROKER_CONTACT_IGNORED;"]
+   ]
+  },
+  {
+   "file": "src/lib/access/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [116, "| `case.abandon` | 放棄草稿與簽署中的案件（MIL-253、#855）。五種案件變體的主辦組織 `admin`、`staff`，案件在 `draft` 或 `signing`，轉已放棄（`aborted`）。沒有案件關係：屋主、承租人與別的組織都不能。不是代操作，在凍結的例外清單。有合約在簽署中時不能放棄，要先撤回送簽（`contract.void`），案件是草稿時也一樣（#1664）。route 是 `POST /api/cases/[id]/abandon`，沒有權限的人一律回案件不存在。放棄不刪合約，案件進終態後合約唯讀 |"],
+    [132, "這次不做的動作：案件放棄、結案等生命週期動作，由用到它們的票自己加列（結案是 MIL-243，結束此案件是 MIL-246，放棄案件是 MIL-253）。撤回合約、複製為新草稿等合約動作已在 MIL-108 剩餘範圍補上。"]
+   ]
+  },
+  {
+   "file": "src/lib/access/mandate-freeze.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [19, " * - `case.abandon`：放棄草稿或簽署中的案件（MIL-253）。委託無效後，草稿的代管租賃案件要有出口。"]
+   ]
+  },
+  {
+   "file": "src/lib/audit/actions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [226, "  // 放棄案件（MIL-253、#855）：payload 不放使用者輸入，原因只記在案件事件"],
+    [227, "  'case.abandon', // 主辦組織的 admin 或 staff 放棄草稿或簽署中的案件，案件轉已放棄。payload 放放棄前的案件狀態，與有沒有確認雙方已同意終止契約"]
+   ]
+  },
+  {
+   "file": "src/lib/authorize/authorize.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [42, " * 既有行為與測試依賴它。案件狀態與合約狀態通常同步，兩者擋同一件事。不同步的例子："],
+    [43, " * - 同一件案件有兩份合約（#1664）：送出的不是案件目前的那一份時，合約在簽署中，案件停在草稿。"],
+    [44, " * - 另一份必要文件已完成，合約被拒簽或撤回：案件留在簽署中（ADR-0112 決議 4）。"],
+    [47, " * 回 `null` 時呼叫端必須繼續檢查合約自己的狀態，狀態不符就拒絕。沒有通過那個檢查，不得寫入。"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/case-abandon.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "// 放棄草稿或簽署中案件的資料函式（MIL-253，事實檔 2.2、G3）。案件轉成已放棄（`aborted`）。"],
+    [19, "// - 鎖住案件列：同一個案件的兩個併發請求依序進來，第二個讀到已放棄，回 `wrong_state`。"],
+    [23, "  /** 案件不在草稿或簽署中，例如同時有人先放棄了。`state` 是目前的狀態，讓呼叫端選說明文字。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/cases/transitions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [63, "  contractInSigning: boolean;"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-draft/assignment-readback.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { MANAGER_CONTACT_ITEMS } from '../lease-party-contact/lease-family';"],
+    [3, "import { contactAfterAssignment, type AssignedPractitioner } from '../lease-party-contact/practitioner-contact';"],
+    [5, "import { withPlatformBroker } from '../letting-mandate/draft';"],
+    [6, "import { withPlatformManager } from '../management-notice-fields';"],
+    [7, "import type { ContractPartyRole, LettingMandateContractFields, TemplateBinding } from '../types';"],
+    [12, "// 使用者可填的欄位（承租人、當事人的地址與電話、受託人代表人、租金等）一律保留畫面上的值，就算它們和平台帶入的鍵在同一個物件裡。"],
+    [13, "// 例外：管理人員與經紀人的聯絡資料跟著人走，和伺服器用同一套規則（lease-party-contact/practitioner-contact.ts）。同一位時保留畫面上的值；"],
+    [14, "// 換了人而畫面留著前一位的，下一次存檔就會寫回去。包租契約書 v6、轉租契約書 v5 起（#1317），委託管理與委託租賃全部版本（#1665）。"],
+    [22, "/** 讀回的執業人員。還沒指派（沒有姓名或證書字號）時回 null。 */"],
+    [23, "function assignedOf(remote: Obj): AssignedPractitioner | null {"],
+    [25, "  return typeof name === 'string' && typeof certificateNo === 'string' && certificateNo !== '' ? { name, certificateNo } : null;"],
+    [37, "  /** 執業人員那一組：還沒指派時只換讀回有的姓名與證書字號，已指派時照 followed 的規則。 */"],
+    [38, "  const person = (screen: unknown, from: unknown, followed: (assigned: AssignedPractitioner) => object): object => {"],
+    [39, "    const assigned = assignedOf(obj(from));"],
+    [40, "    return assigned ? followed(assigned) : merge(screen, from, ['name', 'certificateNo']);"],
+    [41, "  };"],
+    [43, "    case 'management': {"],
+    [44, "      const from = obj(remote.manager);"],
+    [47, "        manager: person(next.manager, from, (assigned) => withPlatformManager(obj(next.manager), { ...assigned, ...pick(from, ['email']) }, from)),"],
+    [50, "    }"],
+    [52, "      return { ...next, broker: person(next.broker, remote.broker, (assigned) => withPlatformBroker(obj(next.broker) as unknown as LettingMandateContractFields['broker'], assigned, obj(remote.broker))), mandatary: merge(next.mandatary, remote.mandatary, ['taxId', 'signatoryName']) };"],
+    [57, "      const manager = partyContactProfileOf(type, remote as TemplateBinding)"],
+    [58, "        ? person(terms.manager, from.manager, (assigned) => contactAfterAssignment(obj(terms.manager), assigned, from.manager, MANAGER_CONTACT_ITEMS))"],
+    [59, "        : merge(terms.manager, from.manager, ['name', 'certificateNo']);"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/create-draft.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [312, "    await loadManagementPlatformData(tx, input.requestId, items, null),"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/platform-parties.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { withAssignedPractitioner } from '../practice-platform-fields';"],
+    [11, " * - 委託管理的管理人員與委託租賃的經紀人，換成席位上指派的人（#1665，withAssignedPractitioner）。"],
+    [16, "  const corrected = await withAssignedPractitioner(tx, await withCorrectedTenantEmail(tx, contract));"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "票是 #1337（住宅租賃契約 v7，公告第二十三點當事人及其基本資料）與 #1317（包租契約書 v6、轉租契約書 v5）。`partyContactProfileOf` 依合約類型與範本版本決定收不收、資料放哪裡。共用的規則在 `terms.ts`，包租與轉租多的部分在 `lease-family.ts`，執業人員的聯絡資料在 `practitioner-contact.ts`，各有一節。"],
+    [96, "草稿頁指派後讀回畫面（`src/lib/contract-draft/assignment-readback.ts`）用同一套規則：畫面留著前一位的資料時，下一次存檔會寫回去。"],
+    [102, "## 委託管理與委託租賃的執業人員（#1665，`practitioner-contact.ts`）"],
+    [104, "「第一次指派、改派另一位、同一位、改派前打開的分頁」四種情形的規則和上面的管理人員相同，寫在 `practitioner-contact.ts`，四種契約共用。每種契約只決定有哪幾項："],
+    [106, "| 契約 | 鍵 | 跟著人走的項目 | 和包租、轉租不同的地方 |"],
+    [107, "|---|---|---|---|"],
+    [108, "| 委託管理 | `fields.manager` | 通訊地址、電話 | Email 使用者改不了，一律用平台的（`withPlatformManager`） |"],
+    [109, "| 委託租賃 | `fields.broker` | 電話、通訊住址、地址 | 沒有填的項目是空字串；送簽前不檢查這三項（`withPlatformBroker`） |"],
+    [111, "兩種契約都先用席位上指派的人，還沒指派時才用接受申請時指派的人（`practitioner-assignment/seat-person.ts` 的 `loadPlatformPractitioner`）。建立草稿時已經帶入接受申請時指派的人，所以席位第一次指派另一位時，也算換人。"],
+    [113, "席位屬於案件，改派只重新帶入當下那一份草稿。同案件的另一份草稿、從舊合約複製的草稿，與 #1665 之前改派的委託管理草稿，存著的仍是前一位：讀草稿、預覽 PDF 與存檔時在記憶體換成席位上的人（`practice-platform-fields.ts` 的 `withAssignedPractitioner`），下一次存檔、記錄交付日或送簽才寫進資料庫。包租與轉租還沒有這一步（#1670）。"],
+    [115, "#1665 之前改派過經紀人的委託租賃草稿，與從這種契約複製的草稿，都不會換，電話與地址要人工核對。那時改派會換姓名與證書字號，留下前一位的電話與地址。存著的證書字號和席位上的人相同，程式分不出電話是誰填的，所以保留：交付日不清空，送簽前檢查也不列。"],
+    [124, "| `manager_contact_ignored: { code, message }` | 顯示 `message`，重讀草稿，再讓使用者改現在這位執業人員的資料。`code` 是 `manager_reassigned`（管理人員）或 `broker_reassigned`（委託租賃的經紀人，#1665） |"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/lease-family.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [17, "import { contactIgnored, MANAGER_CONTACT_IGNORED, newlyAssignedContact, sentBeforeReassignment, type AssignedPractitioner, type ManagerContactIgnored } from './practitioner-contact';"],
+    [101, "export const MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone', 'email'] as const;"],
+    [112, "  const stale = sentBeforeReassignment(stored?.manager, next?.manager);"],
+    [121, "  const ignored = contactIgnored(stored?.manager, next?.manager, MANAGER_CONTACT_ITEMS);"],
+    [140, "/** 指派了和草稿記的不同的管理人員（或第一次指派）之後，`terms.manager` 的內容（#1317）。規則見 newlyAssignedContact。同一位時不用這個函式，使用者改過或清掉的值不再帶入。 */"],
+    [141, "export function assignedManagerContact(stored: LeaseManagerContact | undefined, assigned: AssignedPractitioner, from: Pick<LeaseManagerContact, 'mailingAddress' | 'phone' | 'email'>): LeaseManagerContact {"],
+    [142, "  return newlyAssignedContact(stored, assigned, from, MANAGER_CONTACT_ITEMS);"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/practitioner-contact.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "// 契約上執業人員的聯絡資料跟著人走（#1317、#1492、#1665）。四種契約共用這一份規則，差別只在聯絡資料有哪幾項："],
+    [2, "//   包租 v6、轉租 v5 起    `terms.manager`  通訊地址、電話、電子郵件信箱（lease-family.ts）"],
+    [3, "//   委託管理               `manager`        通訊地址、電話。Email 由平台帶入（management-notice-fields.ts）"],
+    [4, "//   委託租賃               `broker`         電話、通訊住址、地址（letting-mandate/draft.ts）"],
+    [5, "//"],
+    [6, "// 平台用證書字號判斷是不是同一位。姓名與證書字號只由平台依指派寫，請求改不動。"],
+    [7, "// 伺服器存檔、改派與草稿頁讀回（contract-draft/assignment-readback.ts）的規則都在這裡：兩邊規則不同時，畫面留著的舊值會在下一次存檔寫回去。"],
+    [8, "// 只有純函式與常數，client 端也能引用。"],
+    [10, "const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';"],
+    [11, "const valueOf = (group: unknown, key: string): unknown => (typeof group === 'object' && group !== null ? (group as Record<string, unknown>)[key] : undefined);"],
+    [13, "export interface AssignedPractitioner {"],
+    [14, "  name: string;"],
+    [15, "  certificateNo: string;"],
+    [16, "}"],
+    [18, "/** 平台查到的執業人員，另帶帳號 Email（practitioner-assignment/seat-person.ts）。 */"],
+    [19, "export interface PlatformPractitioner extends AssignedPractitioner {"],
+    [20, "  email?: string;"],
+    [21, "}"],
+    [23, "/** 請求是改派之前的舊內容（例如另一個分頁）：帶的證書字號和存著的不同。請求沒有帶、或還沒指派（存著的是空的）時不算。 */"],
+    [24, "export function sentBeforeReassignment(stored: unknown, sent: unknown): boolean {"],
+    [25, "  const [now, then] = [valueOf(stored, 'certificateNo'), valueOf(sent, 'certificateNo')];"],
+    [26, "  return filled(now) && filled(then) && now !== then;"],
+    [27, "}"],
+    [29, "/** 請求帶的是前一位的聯絡資料，因此有東西沒採用。和存著的完全相同時沒有東西沒採用，回 false。 */"],
+    [30, "export function contactIgnored(stored: unknown, sent: unknown, items: readonly string[]): boolean {"],
+    [31, "  return sentBeforeReassignment(stored, sent) && items.some((key) => (valueOf(sent, key) ?? '') !== (valueOf(stored, key) ?? ''));"],
+    [32, "}"],
+    [34, "/**"],
+    [35, " * 指派了和草稿記的不同的人（或第一次指派）之後的內容。只放有值的項目。"],
+    [36, " * - 換成另一位（草稿已有別人的證書字號）：前一位的聯絡資料清掉，改用帶入的值。"],
+    [37, " * - 第一次指派（草稿還沒有證書字號）：已經填的保留，空的帶入。"],
+    [38, " */"],
+    [39, "export function newlyAssignedContact<K extends string>(stored: unknown, assigned: AssignedPractitioner, from: unknown, items: readonly K[]): AssignedPractitioner & Partial<Record<K, string>> {"],
+    [40, "  const kept = filled(valueOf(stored, 'certificateNo')) ? undefined : stored;"],
+    [41, "  const contact: Partial<Record<K, string>> = {};"],
+    [42, "  for (const key of items) {"],
+    [43, "    const value = [valueOf(kept, key), valueOf(from, key)].find(filled);"],
+    [44, "    if (value !== undefined) contact[key] = value;"],
+    [45, "  }"],
+    [46, "  return { name: assigned.name, certificateNo: assigned.certificateNo, ...contact };"],
+    [47, "}"],
+    [49, "/** 帶入指派的人：同一位時聯絡資料不動（使用者改過或清掉的值不再帶入），換了人或第一次指派時照 newlyAssignedContact。 */"],
+    [50, "export function contactAfterAssignment<T extends object, K extends string>(stored: T | undefined, assigned: AssignedPractitioner, from: unknown, items: readonly K[]): (T & AssignedPractitioner) | (AssignedPractitioner & Partial<Record<K, string>>) {"],
+    [51, "  if (stored && valueOf(stored, 'certificateNo') === assigned.certificateNo) return { ...stored, name: assigned.name, certificateNo: assigned.certificateNo };"],
+    [52, "  return newlyAssignedContact(stored, assigned, from, items);"],
+    [53, "}"],
+    [55, "/** 存草稿回應的 `manager_contact_ignored`：執業人員已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492）。經紀人也用這個鍵，用 `code` 分辨（#1665）。 */"],
+    [56, "export interface ManagerContactIgnored {"],
+    [57, "  code: 'manager_reassigned' | 'broker_reassigned';"],
+    [58, "  message: string;"],
+    [59, "}"],
+    [60, "const ignoredNotice = (code: ManagerContactIgnored['code'], person: string, items: string): ManagerContactIgnored => ({"],
+    [61, "  code,"],
+    [62, "  message: `${person}已經改派，這次帶的${person}${items}沒有採用。其他欄位已儲存`,"],
+    [63, "});"],
+    [64, "export const MANAGER_CONTACT_IGNORED = ignoredNotice('manager_reassigned', '管理人員', '通訊地址、電話與電子郵件信箱');"],
+    [65, "export const MANAGEMENT_MANAGER_CONTACT_IGNORED = ignoredNotice('manager_reassigned', '管理人員', '通訊地址與電話');"],
+    [66, "export const BROKER_CONTACT_IGNORED = ignoredNotice('broker_reassigned', '經紀人', '電話、通訊住址與地址');"]
+   ]
+  },
+  {
+   "file": "src/lib/letting-mandate/draft.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { contactAfterAssignment, sentBeforeReassignment, type AssignedPractitioner } from '../lease-party-contact/practitioner-contact';"],
+    [5, "import type { LettingParking, LettingPartyContact, LettingPeriod } from './types';"],
+    [21, "export const LETTING_CONTACT_ITEMS = ['phone', 'mailingAddress', 'registeredAddress'] as const;"],
+    [23, "type Broker = LettingMandateContractFields['broker'];"],
+    [25, "/**"],
+    [26, " * 帶入經紀人（#1665）：電話與地址跟著人走，規則和包租、轉租共用（contactAfterAssignment）。沒有填的項目是空字串，和空白的草稿相同。"],
+    [27, " * 同一位時鍵的順序不變：送簽前檢查用 JSON 字串比對內容有沒有改（contracts/send-check.ts 的 contractAsSent），順序變了會被當成改動而清空交付日。"],
+    [28, " */"],
+    [29, "export function withPlatformBroker(stored: Broker | undefined, broker: AssignedPractitioner, from: Partial<LettingPartyContact> = {}): Broker {"],
+    [30, "  const next: AssignedPractitioner & Partial<LettingPartyContact> = { ...contactAfterAssignment(stored, broker, from, LETTING_CONTACT_ITEMS) };"],
+    [31, "  for (const key of LETTING_CONTACT_ITEMS) next[key] ??= '';"],
+    [32, "  return next as Broker;"],
+    [33, "}"],
+    [89, "  next.mandatorContact = texts(base.mandatorContact, input.mandatorContact, LETTING_CONTACT_ITEMS);"],
+    [90, "  next.mandatary = texts(base.mandatary, input.mandatary, [...LETTING_CONTACT_ITEMS, 'representative']);"],
+    [91, "  // 請求是改派之前的舊內容時，電話與地址是前一位的，不收（#1665）"],
+    [92, "  next.broker = sentBeforeReassignment(base.broker, input.broker) ? base.broker : texts(base.broker, input.broker, LETTING_CONTACT_ITEMS);"]
+   ]
+  },
+  {
+   "file": "src/lib/letting-mandate/platform.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "import { loadPlatformPractitioner } from '../practitioner-assignment/seat-person';"],
+    [14, "import { withPlatformBroker } from './draft';"],
+    [22, "/** 平台資料覆蓋草稿的同名欄位。平台沒有的項目不動。例外是經紀人換成另一位時，前一位的電話與地址清掉（withPlatformBroker）。 */"],
+    [27, "    ...(data.broker ? { broker: withPlatformBroker(f.broker, data.broker) } : {}),"],
+    [41, "  const broker = await loadPlatformPractitioner(tx, requestId, contractId, 'real_estate_broker');"]
+   ]
+  },
+  {
+   "file": "src/lib/management-draft.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import { sentBeforeReassignment } from './lease-party-contact/practitioner-contact';"],
+    [17, "// - 請求帶的管理人員證書字號和存著的不同時，請求是改派之前的舊內容：通訊地址與電話是前一位的，也丟掉（#1665）。"],
+    [45, "    ...(isRecord(input.manager) && !sentBeforeReassignment(base.manager, input.manager) ? { manager: input.manager } : {}),"]
+   ]
+  },
+  {
+   "file": "src/lib/management-notice-fields.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, "import { contactAfterAssignment, type PlatformPractitioner } from './lease-party-contact/practitioner-contact';"],
+    [228, "/** 管理人員由使用者填的聯絡資料。 */"],
+    [229, "export const MANAGEMENT_MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone'] as const;"],
+    [231, "/**"],
+    [232, " * 帶入管理人員（#1665）：通訊地址與電話跟著人走，規則和包租、轉租共用（contactAfterAssignment）。"],
+    [233, " * Email 使用者改不了，一律用平台的。換了人而平台沒有新的人的 Email 時是空的，不留前一位的。"],
+    [234, " */"],
+    [235, "export function withPlatformManager(stored: LeaseManagerContact | undefined, manager: PlatformPractitioner, from: Pick<LeaseManagerContact, 'mailingAddress' | 'phone'> = {}): LeaseManagerContact {"],
+    [236, "  return { ...contactAfterAssignment(stored, manager, from, MANAGEMENT_MANAGER_CONTACT_ITEMS), ...(manager.email !== undefined ? { email: manager.email } : {}) };"],
+    [237, "}"],
+    [242, "  manager?: PlatformPractitioner;"],
+    [254, " * 平台沒有給的值不覆蓋，也不清空既有的值。例外是管理人員換成另一位時，前一位的聯絡資料清掉（withPlatformManager）。"],
+    [268, "  if (data.manager) next.manager = withPlatformManager(f.manager, data.manager);"],
+    [342, "    next.manager = { ...f.manager, ...pick(input.manager, MANAGEMENT_MANAGER_CONTACT_ITEMS) };"]
+   ]
+  },
+  {
+   "file": "src/lib/management-platform.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { loadPlatformPractitioner } from './practitioner-assignment/seat-person';"],
+    [16, "// - 管理人員：席位已指派時用指派的人（#1665），還沒指派時用申請接受時指派的人員（registry.request_manager）。姓名、證書字號與 email 取自登錄與帳號。"],
+    [17, "//   改派只換席位，不動申請。契約印的人必須和簽章的人相同，所以席位優先。委託租賃的經紀人也是這個順序（letting-mandate/platform.ts）。"],
+    [69, "  contractId: string | null,"],
+    [77, "  const manager = await loadPlatformPractitioner(tx, requestId, contractId, 'rental_housing_manager');"],
+    [78, "  if (manager) data.manager = manager;"],
+    [122, "  return applyPlatformManagementData(fields, await loadManagementPlatformData(tx, requestId, items ?? (await getMandateItems(tx, contractId)), contractId));"]
+   ]
+  },
+  {
+   "file": "src/lib/practice-platform-fields.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, "// 換成另一位時，前一位的聯絡資料清掉：包租 v6、轉租 v5 起，委託管理與委託租賃全部版本（#1665）。規則在 lease-party-contact/practitioner-contact.ts。"],
+    [24, "import { withPlatformBroker } from './letting-mandate/draft';"],
+    [26, "import { withPlatformManager } from './management-notice-fields';"],
+    [30, "import { readAssignedPractitioner, readSeatPerson, readSeatPersonEmail } from './practitioner-assignment/seat-person';"],
+    [107, "/**"],
+    [108, " * 委託管理與委託租賃的草稿，存著的執業人員和席位上的不是同一位時，換成席位上的人（#1665），只在記憶體換。其餘原樣回傳傳入的那一份。"],
+    [109, " * 席位屬於案件，改派只重新帶入當下那一份草稿：同案件的另一份草稿、從舊合約複製的草稿，存著的仍是前一位。#1665 之前改派的委託管理草稿也是。"],
+    [110, " * #1665 之前改派的委託租賃草稿不換：那時改派已經換了姓名與證書字號，只留下前一位的電話與地址。證書字號相同，分不出電話是誰填的，要人工核對。"],
+    [111, " * - 讀草稿與預覽 PDF（contracts/platform-parties.ts）：畫面與預覽印的人和簽署欄的人相同。"],
+    [112, " * - 存檔（PUT /api/contracts/[id]）：拿它當底稿，請求帶的證書字號才會和畫面看到的那一位比。"],
+    [113, " */"],
+    [114, "export async function withAssignedPractitioner<C extends Contract>(tx: OrgTx, contract: C): Promise<C> {"],
+    [115, "  if (contract.status !== 'draft') return contract;"],
+    [116, "  if (contract.contract_type === 'management') {"],
+    [117, "    const manager = await readAssignedPractitioner(tx, contract.id, 'rental_housing_manager');"],
+    [118, "    if (!manager || manager.certificateNo === contract.fields.manager?.certificateNo) return contract;"],
+    [119, "    return { ...contract, fields: { ...contract.fields, manager: withPlatformManager(contract.fields.manager, manager) } };"],
+    [120, "  }"],
+    [121, "  if (contract.contract_type === 'letting_mandate') {"],
+    [122, "    const broker = await readAssignedPractitioner(tx, contract.id, 'real_estate_broker');"],
+    [123, "    if (!broker || broker.certificateNo === contract.fields.broker.certificateNo) return contract;"],
+    [124, "    return { ...contract, fields: { ...contract.fields, broker: withPlatformBroker(contract.fields.broker, broker) } };"],
+    [125, "  }"],
+    [126, "  return contract;"],
+    [127, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/practitioner-assignment/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [26, "| `seat-person.ts` | 席位上那一位的登錄資料：`readSeatPerson`（姓名與證書字號）、`readSeatPersonEmail`（帳號 Email）、`readAssignedPractitioner`（兩者合一）、`loadPlatformPractitioner`（還沒指派時用接受申請時指派的人，#1665） |"]
+   ]
+  },
+  {
+   "file": "src/lib/practitioner-assignment/seat-person.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import type { PlatformPractitioner } from '../lease-party-contact/practitioner-contact';"],
+    [39, "/** 合約上已指派的那一位：姓名、證書字號與帳號 Email。還沒指派回 null。 */"],
+    [40, "export async function readAssignedPractitioner(tx: OrgTx, contractId: string, certificateKind: CertificateKind): Promise<PlatformPractitioner | null> {"],
+    [41, "  const person = await readSeatPerson(tx, contractId, certificateKind);"],
+    [42, "  if (!person) return null;"],
+    [43, "  const email = await readSeatPersonEmail(tx, contractId, certificateKind);"],
+    [44, "  return { ...person, ...(email !== undefined ? { email } : {}) };"],
+    [45, "}"],
+    [47, "/**"],
+    [48, " * 委託管理的管理人員與委託租賃的經紀人（#1665）：先用席位上指派的人；還沒有合約（contractId 是 null，建立草稿時）或還沒指派時，"],
+    [49, " * 用接受申請時指派的人（registry.request_manager）。改派只換席位，不動申請；契約印的人必須和簽章的人相同，所以席位優先。"],
+    [50, " * 兩者都沒有時回 undefined。"],
+    [51, " */"],
+    [52, "export async function loadPlatformPractitioner(tx: OrgTx, requestId: string, contractId: string | null, certificateKind: CertificateKind): Promise<PlatformPractitioner | undefined> {"],
+    [53, "  const seat = contractId === null ? null : await readAssignedPractitioner(tx, contractId, certificateKind);"],
+    [54, "  if (seat) return seat;"],
+    [55, "  const accepted = (await tx.query<{ name: string; certificate_no: string; email: string }>('SELECT name, certificate_no, email FROM registry.request_manager($1)', [requestId])).rows[0];"],
+    [56, "  return accepted ? { name: accepted.name, certificateNo: accepted.certificate_no, email: accepted.email } : undefined;"],
+    [57, "}"]
+   ]
+  }
+ ]
+}

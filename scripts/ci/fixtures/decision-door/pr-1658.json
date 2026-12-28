@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1658,
+ "group": "tune",
+ "merged_at": "2026-12-25T17:08:16Z",
+ "range": {
+  "base": "69405311f2dcc3504ee92a158ac79a4a95d1192f",
+  "head": "f0cd1bf53db2feff2767a55ad587478f83c6344d"
+ },
+ "title": "#583 設計圖冊：D-26 依據的 ADR-0110 有修訂，寫出這次不需要換的理由",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6GPLWU1VbLNAxjKwozk27jNs)_\n\n## Summary\n\n```diff\n docs/design-atlas/\n ├── README.md    # 更新紀錄\n+│   └── D-26 依據 ADR-0110，這次不需要換：理由\n └── index.html   # 頁面的更新紀錄，同一句理由\n+    └── D-26 依據 ADR-0110，這次不需要換：理由\n```\n\n屬於 #583。圖、狀態與確認日沒有改。\n\n## Evidence\n\n- **Before:** 圖冊檢查（S2-02）指出 D-26 比 ADR-0110 舊。\n  **After:** 更新紀錄有「這次不需要換」與理由。\n- ADR-0110 在 #1633 的修訂只把 antd 主題值的檔案由 `DESIGN.md` 改成 `src/lib/legacy-antd-theme.yaml`。D-26 寫「後台用 ReUI 與 shadcn/ui」，沒有寫外觀的值放在哪裡，和修訂後的決定一致。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 只有文件\n\n圖冊的頁面是公開的，重新發佈要使用者同意，這個 PR 不做。\n\nGenerated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 583,
+ "added": []
+}

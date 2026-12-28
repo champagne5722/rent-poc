@@ -1,0 +1,395 @@
+{
+ "kind": "pr",
+ "number": 1657,
+ "group": "tune",
+ "merged_at": "2026-12-25T16:54:15Z",
+ "range": {
+  "base": "217741dc5e515683a1c94ad71c1356c80a6d27f7",
+  "head": "9bcc4323bd6f290ae85ba72a40061ffee338eac8"
+ },
+ "title": "#1644 系統名稱改成「不動產資產管理平台」，名稱只寫在一處",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6GPLWU1VbLNAxjKwozk27jNs)_\n\nCloses #1644\n\n## Summary\n\n```text\nsrc/lib/brand-name.ts     BRAND_NAME = '不動產資產管理平台'   <- 唯一寫字面值的地方\n  ├─ nav/labels.ts        documentTitle(頁名) = 頁名｜BRAND_NAME   <- 全部分頁標題\n  │    └─ tenant/case-page-title.ts、各 app/**/page.tsx metadata\n  ├─ OwnerShell、TenantShell、app/layout.tsx          頂部列與預設標題\n  ├─ orgs 邀請信、兩封補件信                             信件內文\n  └─ ESTABLISHED_MAIL_FROM、inquiries MAIL_FROM、點交紀錄寄件人  寄件人名稱\n例外：consent/notice-constants.ts 的 PLATFORM_OPERATOR_NAME（綁版本與雜湊，#1645）\n```\n\n- 守門測試併進 `src/lib/brand-name.test.ts`：掃 `src/`，非測試檔、非登記例外再寫死新名稱或舊名稱就失敗，訊息寫出該引用哪裡。\n- 共有人同意書核對頁的半形 `|` 改成和其他頁一致的 `｜`。\n- 文案登記（`terms.json`）：拿掉分頁標題的舊名稱例外與品牌字的 `keepsAvoided`。\n- 操作手冊三個頁面的文字、兩張圖（`service-overview`、`system-overview`，標籤底色由 112 放寬到 136）、品牌設定檔名稱改成新名稱。\n\n## Evidence\n\n- **Before:** `BRAND_NAME` 是舊名稱，`git grep -l 租房雲端管理平台 origin/dev -- src` 有 40 個檔，其中 32 個是非測試、非文案登記、非 `notice-constants.ts` 的程式檔。\n  **After:** 同一指令在 `src/` 剩 5 個檔：`notice-constants.ts`（登記例外）、文案登記 `terms.json`、3 個測試檔；守門測試通過。\n- 基準截圖：CI 執行 51806542807 的候選圖與舊基準逐張比對，8 張展示站圖（`reui-overview`、`reui-composition-shell`、`reui-composition-list`、`-list-select`、`-list-empty`、`-list-loading`、`-list-error`、`reui-composition-receivables`）差異範圍都是 x 60-166、y 34-47（側欄組織名稱下一行），其餘像素相同；已更新。\n- 最後一個提交：CI 全部通過（含 `usability`、`check`）。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 畫面文字、信件寄件人名稱\n\n- 名稱由 8 個字變 9 個字（多一個字，品牌字多 14px）。屋主端與承租人端 375 寬頂部列、登入頁、`/confirm` 公開連結頁、側欄的實測值見「驗收條件對照」第 3 點；CI 的 `usability` 沒有量這些頁的 375 寬。\n- 不改的：資料庫變更檔、已寄出的信件與同意紀錄、`docs/research/`、`docs/ui/`、代號「Rent」。\n\n## 驗收條件對照\n\n- [x] 畫面、分頁標題、信件內文與寄件人名稱都是新名稱：`brand-name.test.ts`、`AppShell.test.ts`、`OwnerShell.test.ts`、`auth.render.test.ts`、`case-page-title.test.ts`\n- [x] 名稱只寫在一處，有自動檢查，告知與同意書範本列為有原因的例外：`brand-name.test.ts`\n- [x] 側欄收合、窄畫面與長組織名稱不被切掉或換行撐高：用暫時的 Playwright 腳本（不進提交）在 dev server 的真實頁面量，改名前的值是把頁面上的品牌文字換回舊名稱後再量（版面只看字串，等同把 `BRAND_NAME` 換回去）。截圖在 `.scratch/y79aqy/shots-1644/`（`*-before.png`、`*-after.png`）。\n\n  | 頁面 | 頂部列高度 前→後 | 品牌文字行數 前→後 | 品牌文字右緣 前→後 | 水平捲動 |\n  |---|---|---|---|---|\n  | 屋主端 375，一般帳號 | 86→86 | 1→1 | 128→142 | 無 |\n  | 屋主端 375，很長帳號名稱 | 86→86 | 1→1 | 128→142 | 無 |\n  | 承租人端 375，一般帳號 | 57→57 | 1→1 | 128→142 | 無 |\n  | 承租人端 375，很長帳號名稱 | 140→140 | 1→1 | 128→142 | 無 |\n  | 登入頁 375 | 品牌行高 20→20 | 1→1 | 136→150 | 無 |\n  | `/confirm` 公開連結頁 375 | 品牌行高 21→21 | 1→1 | 128→142 | 無 |\n  | 側欄展開 1440，一般與很長組織名稱 | 產品名稱行高 16→16 | 1→1 | 156→168（容器寬 153，文字寬 108→120） | 無 |\n  | 側欄收合 1440 | 品牌文字不顯示（側欄寬 48，不變） | - | - | 無 |\n\n  品牌文字的 `scrollWidth` 都等於 `clientWidth`，沒有被截。承租人端很長帳號名稱時頂部列本來就是 140 高（帳號區換到第二、三行），改名前後相同，不是這次造成的。沒有改程式。\n- [x] 操作手冊的文字與兩張圖改成新名稱：圖經 `self_check.py`、`verify_geometry.py`、`export_svg.py` 檢查，預覽圖已看過\n- [x] 基準截圖只有名稱不同：8 張逐張比對，差異範圍只在名稱的位置\n\nGenerated with [Claude Code](https://claude.ai/code)\n",
+ "handoff_issue": 1644,
+ "added": [
+  {
+   "file": "docs/manual/assets/diagrams/service-overview.html",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [77, "        <rect x=\"316\" y=\"136\" width=\"136\" height=\"16\" rx=\"2\" fill=\"#f3f4f4\"/>"],
+    [78, "        <text x=\"384\" y=\"148\" fill=\"#6b6f7a\" font-size=\"12\" font-weight=\"500\" font-family=\"-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif\" text-anchor=\"middle\">不動產資產管理平台</text>"]
+   ]
+  },
+  {
+   "file": "docs/manual/assets/diagrams/service-overview.svg",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [26, "        <rect x=\"316\" y=\"136\" width=\"136\" height=\"16\" rx=\"2\" fill=\"#f3f4f4\"/>"],
+    [27, "        <text x=\"384\" y=\"148\" fill=\"#6b6f7a\" font-size=\"12\" font-weight=\"500\" font-family=\"-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif\" text-anchor=\"middle\">不動產資產管理平台</text>"]
+   ]
+  },
+  {
+   "file": "docs/manual/assets/diagrams/system-overview.html",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [65, "        <title id=\"system-overview-title\">不動產資產管理平台系統總覽</title>"],
+    [77, "        <rect x=\"316\" y=\"68\" width=\"136\" height=\"16\" rx=\"2\" fill=\"#f3f4f4\"/>"],
+    [78, "        <text x=\"384\" y=\"80\" fill=\"#6b6f7a\" font-size=\"12\" font-weight=\"500\" font-family=\"-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif\" text-anchor=\"middle\">不動產資產管理平台</text>"]
+   ]
+  },
+  {
+   "file": "docs/manual/assets/diagrams/system-overview.svg",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "        <title id=\"system-overview-title\">不動產資產管理平台系統總覽</title>"],
+    [26, "        <rect x=\"316\" y=\"68\" width=\"136\" height=\"16\" rx=\"2\" fill=\"#f3f4f4\"/>"],
+    [27, "        <text x=\"384\" y=\"80\" fill=\"#6b6f7a\" font-size=\"12\" font-weight=\"500\" font-family=\"-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif\" text-anchor=\"middle\">不動產資產管理平台</text>"]
+   ]
+  },
+  {
+   "file": "docs/manual/getting-started/navigation.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [85, "屋主端沒有左側選單，也沒有「建立合約」按鈕。上方列左邊是「不動產資產管理平台」，中間是選單，右邊是名稱、身分切換按鈕、「成員」與「登出」。"],
+    [98, "承租人端上方列左邊是「不動產資產管理平台」，右邊是名稱、身分切換按鈕與「登出」。沒有選單。"]
+   ]
+  },
+  {
+   "file": "docs/manual/nodes/notifications.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [86, "「物件已成立」的 email 由「不動產資產管理平台」寄出，收件人是上傳謄本的成員。找不到上傳者時，寄給組織的每位管理員。屋主有一份還沒送出、連結仍有效的申請時，通知與 email 多一句提示。提示寫明回到申請頁的期限。"]
+   ]
+  },
+  {
+   "file": "docs/manual/roles/owner.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [36, "   畫面顯示：頂部列有「不動產資產管理平台」、選單「資產總覽」「物件」「案件」「申請」「通知」、帳號名稱、身分切換器、「成員」與登出。頁面標題「資產總覽」。"]
+   ]
+  },
+  {
+   "file": "src/app/api/org/members/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "import { BRAND_NAME } from '@/lib/brand-name';"],
+    [54, "          text: `你被邀請加入「${result.orgName}」。請用這個 email 登入${BRAND_NAME}，登入後會自動加入。`,"]
+   ]
+  },
+  {
+   "file": "src/app/cases/[id]/(detail)/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "import { documentTitle } from '@/lib/nav/labels';"],
+    [12, "export const metadata: Metadata = { title: documentTitle('案件詳情') };"]
+   ]
+  },
+  {
+   "file": "src/app/confirm/[code]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { documentTitle } from '@/lib/nav/labels';"],
+    [10, "  title: documentTitle('確認契約'),"]
+   ]
+  },
+  {
+   "file": "src/app/contracts/[id]/(detail)/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "import { documentTitle } from '@/lib/nav/labels';"],
+    [15, "export const metadata: Metadata = { title: documentTitle('合約詳情') };"]
+   ]
+  },
+  {
+   "file": "src/app/contracts/[id]/attachments/[annex]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "import { documentTitle } from '@/lib/nav/labels';"],
+    [12, "export const metadata: Metadata = { title: documentTitle('合約附件') };"]
+   ]
+  },
+  {
+   "file": "src/app/contracts/[id]/edit/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { documentTitle } from '@/lib/nav/labels';"],
+    [10, "export const metadata: Metadata = { title: documentTitle('繼續編輯草稿') };"]
+   ]
+  },
+  {
+   "file": "src/app/demo/mail/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { documentTitle } from '@/lib/nav/labels';"],
+    [8, "export const metadata: Metadata = { title: documentTitle('demo 寄件紀錄') };"]
+   ]
+  },
+  {
+   "file": "src/app/demo/otp/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "import { documentTitle } from '@/lib/nav/labels';"],
+    [9, "export const metadata: Metadata = { title: documentTitle('demo 驗證碼') };"]
+   ]
+  },
+  {
+   "file": "src/app/demo/sms/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { documentTitle } from '@/lib/nav/labels';"],
+    [8, "export const metadata: Metadata = { title: documentTitle('demo 簡訊紀錄') };"]
+   ]
+  },
+  {
+   "file": "src/app/desk/co-owner-consents/[id]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { documentTitle } from '@/lib/nav/labels';"],
+    [8, "export const metadata: Metadata = { title: documentTitle('共有人同意書核對') };"]
+   ]
+  },
+  {
+   "file": "src/app/desk/items/[id]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { documentTitle } from '@/lib/nav/labels';"],
+    [10, "export const metadata: Metadata = { title: documentTitle('核對') };"]
+   ]
+  },
+  {
+   "file": "src/app/desk/ownership/[id]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import { documentTitle, NAV_LABEL, backTo } from '@/lib/nav/labels';"],
+    [11, "export const metadata: Metadata = { title: documentTitle('出租權源核對') };"]
+   ]
+  },
+  {
+   "file": "src/app/home/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "import { documentTitle } from '@/lib/nav/labels';"],
+    [12, "export const metadata: Metadata = { title: documentTitle('首頁') };"]
+   ]
+  },
+  {
+   "file": "src/app/layout.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, "import { BRAND_NAME } from '@/lib/brand-name';"],
+    [19, "  title: BRAND_NAME,"]
+   ]
+  },
+  {
+   "file": "src/app/login/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "import { documentTitle } from '@/lib/nav/labels';"],
+    [14, "export const metadata: Metadata = { title: documentTitle('登入') };"]
+   ]
+  },
+  {
+   "file": "src/app/properties/[id]/(detail)/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [13, "import { documentTitle } from '@/lib/nav/labels';"],
+    [15, "export const metadata: Metadata = { title: documentTitle('物件詳情') };"]
+   ]
+  },
+  {
+   "file": "src/app/proxy-confirm/[code]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { documentTitle } from '@/lib/nav/labels';"],
+    [10, "  title: documentTitle('確認代辦申請'),"]
+   ]
+  },
+  {
+   "file": "src/app/registrations/[id]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { documentTitle } from '@/lib/nav/labels';"],
+    [10, "export const metadata: Metadata = { title: documentTitle('登錄申請') };"]
+   ]
+  },
+  {
+   "file": "src/app/request/[code]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { documentTitle } from '@/lib/nav/labels';"],
+    [9, "export const metadata: Metadata = { title: documentTitle('申請連結'), robots: { index: false, follow: false } };"]
+   ]
+  },
+  {
+   "file": "src/app/requests/[id]/(detail)/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [9, "import { documentTitle } from '@/lib/nav/labels';"],
+    [11, "export const metadata: Metadata = { title: documentTitle('申請詳情') };"]
+   ]
+  },
+  {
+   "file": "src/app/requests/new/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "import { documentTitle } from '@/lib/nav/labels';"],
+    [9, "export const metadata: Metadata = { title: documentTitle('產生申請連結') };"]
+   ]
+  },
+  {
+   "file": "src/app/requests/proxy/[id]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { documentTitle } from '@/lib/nav/labels';"],
+    [10, "export const metadata: Metadata = { title: documentTitle('代辦申請') };"]
+   ]
+  },
+  {
+   "file": "src/app/requests/proxy/new/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "import { documentTitle } from '@/lib/nav/labels';"],
+    [9, "export const metadata: Metadata = { title: documentTitle('建立代辦申請') };"]
+   ]
+  },
+  {
+   "file": "src/app/sublease-consent/[code]/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { documentTitle } from '@/lib/nav/labels';"],
+    [8, "  title: documentTitle('轉租同意確認書'),"]
+   ]
+  },
+  {
+   "file": "src/components/OwnerShell.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [10, "import { BRAND_NAME } from '@/lib/brand-name';"],
+    [29, "            <Typography.Text strong>{BRAND_NAME}</Typography.Text>"]
+   ]
+  },
+  {
+   "file": "src/components/TenantShell.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "import { BRAND_NAME } from '@/lib/brand-name';"],
+    [31, "          <Typography.Text strong>{BRAND_NAME}</Typography.Text>"]
+   ]
+  },
+  {
+   "file": "src/lib/brand-name.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "export const BRAND_NAME = '不動產資產管理平台';"]
+   ]
+  },
+  {
+   "file": "src/lib/inquiries/notice.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { BRAND_NAME } from '../brand-name';"],
+    [31, "export const MAIL_FROM = BRAND_NAME;"]
+   ]
+  },
+  {
+   "file": "src/lib/inspection-records/repository.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { BRAND_NAME } from '../brand-name';"],
+    [530, "  const from = (orgName ?? BRAND_NAME).slice(0, 100);"]
+   ]
+  },
+  {
+   "file": "src/lib/mandate-requests/establish-notice.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { BRAND_NAME } from '../brand-name';"],
+    [22, "export const ESTABLISHED_MAIL_FROM = BRAND_NAME;"]
+   ]
+  },
+  {
+   "file": "src/lib/nav/labels.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { BRAND_NAME } from '../brand-name';"],
+    [35, "  return `${pageName}｜${BRAND_NAME}`;"]
+   ]
+  },
+  {
+   "file": "src/lib/practice-entities/notify.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import { BRAND_NAME } from '../brand-name';"],
+    [45, "        text: `平台營運者核對後，需要你補件。\\n\\n判定理由：${note}\\n\\n請登入${BRAND_NAME}，到「執業主體」頁面（${PRACTICE_PAGE_PATH}）補件。`,"]
+   ]
+  },
+  {
+   "file": "src/lib/practitioners/notify.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import { BRAND_NAME } from '../brand-name';"],
+    [37, "      text: `平台營運者核對後，需要你補件。\\n\\n項目：${LAYER_LABEL[request.layer]}\\n判定理由：${request.note}\\n\\n請登入${BRAND_NAME}，到「我的證書」頁面（${PRACTITIONER_PAGE_PATH}）補件。`,"]
+   ]
+  },
+  {
+   "file": "src/lib/tenant/case-page-title.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { documentTitle } from '../nav/labels';"],
+    [7, "export const TENANT_CASE_FALLBACK_TITLE = documentTitle('案件詳情');"],
+    [15, "  return documentTitle(name);"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/terms.json",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2087, "      \"text\": \"轉租同意確認書\","],
+    [2091, "        \"term\": \"合約交付連結\","],
+    [2092, "        \"quote\": \"轉租同意確認書\""],
+    [2096, "      \"text\": \"不動產資產管理平台\","]
+   ]
+  }
+ ]
+}

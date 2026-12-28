@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1689,
+ "group": "tune",
+ "merged_at": "2026-12-26T10:34:39Z",
+ "range": {
+  "base": "8bda64e02ada55550d8479dc40c52727db904030",
+  "head": "d142ce92df9512153ce06d8bbb4c01dd6c2852ed"
+ },
+ "title": "#1593 設計圖冊：D-22 對 ADR-0014、D-24 對 ADR-0016 這次不需要換",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6GRdQLFFCJAU5PEM9QDk3DgA)_\n\n## Summary\n\n#1593 已併入 dev，關票檢查擋下 D-22、D-24 比依據舊。兩張圖都不需要換，只補「這次不需要換」的紀錄，圖沒有改。\n\n```diff\n docs/design-atlas/\n ├── README.md      # 更新紀錄 +2 筆（2026-12-26）\n └── index.html     # 同一句理由 +2 筆\n```\n\n- D-22 對 ADR-0014：修訂只在入帳確認的去重鍵加一欄登錄的組織。圖上沒有畫去重鍵，哪些現在做也沒有改。\n- D-24 對 ADR-0016：修訂只寫換過手的案件，稽核與站內通知寫在經手方的組織。圖上沒有畫寫在哪個組織，步驟與誰做沒有改。\n\n## Evidence\n\n- **Before:** 關票檢查 S2-02 擋下 D-22、D-24。\n  **After:** `node scripts/hooks/skill-flow/trial-run.mjs --check scripts/hooks/skill-flow/atlas-fresh-check-s2-02.mjs`：會被擋下的筆數 0。\n- 圖冊相關單元測試：本機 `scripts/heavy.sh` 等記憶體 480 秒沒有預算（回傳 75），未跑，交給 CI。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 文件\n\n只改文字紀錄。發佈到 Artifact 的圖冊頁面這次沒有重新發佈。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1593,
+ "added": []
+}

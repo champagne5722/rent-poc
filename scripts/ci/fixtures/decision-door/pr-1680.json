@@ -1,0 +1,484 @@
+{
+ "kind": "pr",
+ "number": 1680,
+ "group": "tune",
+ "merged_at": "2026-12-26T06:16:09Z",
+ "range": {
+  "base": "a5b22f99051404eb25a256d10f0cdcbf7bda3f22",
+  "head": "eefd1e0226ca46451267fbb4426fd019f999ddb7"
+ },
+ "title": "#1276 同一件案件只能送簽目前的那一份合約",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G192QcfbMMB6GpLefzo59nN)_\n\n## Summary\n\n同一件案件只能送簽目前的那一份合約（#1276）。以前較早的草稿也送得出去：簽署人收到邀請並簽完，案件卻停在草稿或簽署中。\n\n```diff\n 送簽（五種合約，線上與紙本）\n   第一個交易：寫「送簽處理中」之前、第二個交易：寫回結果之前\n     鎖草稿 → 鎖案件 → 案件沒有被放棄\n+    → 是案件目前的那一份，而且沒有另一份在簽署中或已簽完；不是就回 409，附要去看的那一份\n\n 從已撤回或已拒簽的合約複製新草稿\n+  鎖案件 → 案件有合約正在送簽、簽署中或已簽完時回 409\n\n 刪除草稿\n+  鎖案件 → 刪掉的是目前的那一份時，剩下最新的草稿接替\n\n 放棄案件\n+  案件停在草稿，但有一份合約已簽完：要確認雙方已同意終止並寫原因\n```\n\n- 判斷只寫在 `src/lib/case-store/current-contract.ts`。送簽、送簽前檢查、文件頁與案件詳情用同一份。\n- 畫面：較早的草稿列出原因，並有「前往那一份合約」的連結，沒有送簽按鈕。不能複製時沒有複製按鈕，標題寫另一份合約在哪一步。送簽被擋下後關閉視窗，頁面會重讀並列出連結。版面不變。\n- 案件的鎖從附件二交付模組移到 `src/lib/case-store/case-lock.ts`，行為不變（單獨一個提交 `989791070`）。\n- 獨立的更正（PR 1678 的審查留下的）：`lease-party-contact` 的說明，提交 `1709a4b16`，只改文字與註解。\n\n## Evidence\n\n- **Before：** 只有測試的 `849f1a96a`，在本機執行：8 種送簽（五種合約的線上與紙本組合），較早的草稿都回 200 並送出。\n- **After：** 看這個 PR 的 CI。\n- 測試從使用者的入口（route 與文件頁）走，PGlite 與真實 PostgreSQL 共用一份：`current-contract-sending-suite.ts`。\n- 真實 PostgreSQL 另有兩個交易真的重疊的案例（`current-contract-sending.pg.test.ts`）：複製和送簽、刪除和放棄、簽署結果和送簽，各測先後兩種順序；刪除和送簽只測刪除先開始。\n- 本機：型別檢查、整個專案的 lint 通過；相關目錄 63 個檔的測試通過。本機沒有跑完整套測試（超過時限），也沒有跑真實 PostgreSQL 測試，看 CI。沒有送出真的簽署。\n\n## 驗收條件對照\n\n| 驗收條件 | 結果 | 位置 |\n| -- | -- | -- |\n| 先有失敗的測試 | 做到 | `849f1a96a` |\n| 建立任務之前擋下，不寄邀請，合約留在草稿；線上與紙本相同 | 做到 | `send-content.ts` 的 `verifyDraftForSigning`；`current-contract-sending-suite.ts` |\n| 訊息寫原因，能前往目前的那一份 | 做到 | `send-check.ts`、`send-plan.ts` |\n| 送簽前檢查用同一個判斷 | 做到 | `send-check.ts` 的 `contractConflictBlock` |\n| 目前那份被拒簽或撤回時，複製的最新草稿能送簽 | 做到 | `current-contract-sending-suite.ts` |\n| 送簽進行中另一份變成目前的，也擋得住（兩條連線） | 做到 | `current-contract-sending.pg.test.ts` |\n| 案件的鎖移到案件模組，行為不變 | 做到 | `989791070` |\n| 簽署結果和另一份送簽同時發生，不互等 | 做到，兩種先後各測完成與拒簽 | `current-contract-sending.pg.test.ts` |\n| 簽完但案件停在草稿時的放棄 | 做到 | `transitions.ts` 的 `abandonBlocker`；`abandon-sending-suite.ts` |\n| 有合約送簽中、簽署中或已簽完時不能複製，也沒有會失敗的按鈕 | 做到 | `copy/route.ts`、`contract-doc/load.ts`、`case-detail/load.ts` |\n| 刪除目前的草稿後，剩下最新的草稿接替 | 做到 | `contracts/[id]/route.ts` 的 `DELETE` |\n| 既有資料：另一份在簽署中或已簽完時，目前的那一份也不能送 | 做到 | `current-contract.ts` 的 `sendContractConflict` |\n\n## Merge Danger\n\n**Door:** two-way\n\n沒有資料庫變更，還原 commit 就能退回。\n\n**Blast Radius:** 每一次送簽、複製與刪除草稿\n\n- **簽署中不能再複製舊合約。** 以前可以。兩個既有測試靠這個做出「席位在簽署中換人」，改成送簽前就有較早的草稿。\n- **既有資料不改寫。** 已經卡住的案件，照畫面撤回另一份，或確認雙方同意終止後放棄。示範站有幾件還沒查。\n- 示範資料補件只取案件目前的草稿，別的草稿本來就送不出去。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1276,
+ "added": [
+  {
+   "file": "GLOSSARY.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [729, "主辦組織的管理員或業務人員把草稿或簽署中的案件轉成已放棄。還有文件在簽時要先撤回。契約已由雙方簽完，而案件還沒有生效時（例如另一份必要文件沒有完成），要先確認雙方已同意終止契約。放棄不刪除案件下的合約，也不終止已成立的契約，案件變成唯讀。"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/members/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { lockCase } from '@/lib/case-store/case-lock';"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/copy/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { attachContract, getCase } from '@/lib/case-store';"],
+    [4, "import { lockCase } from '@/lib/case-store/case-lock';"],
+    [5, "import { copyContractConflict, isCopySource } from '@/lib/case-store/current-contract';"],
+    [27, "    if (source && !isCopySource(source.status)) {"],
+    [30, "    const caseId = source ? await getContractCaseId(tx, id) : null;"],
+    [31, "    // 新草稿會變成案件目前的那一份。同一件案件有合約正在送簽、簽署中或已簽完時不能換掉它，否則那一份簽完後案件不會前進（#1276）。"],
+    [32, "    // 先鎖住案件再判斷，和送簽的兩個交易依序進行（send-content.ts 的 verifyDraftForSigning）"],
+    [33, "    if (caseId) {"],
+    [34, "      await lockCase(tx, caseId);"],
+    [35, "      // 等鎖的期間案件被放棄：回應和一開始就沒有權限相同"],
+    [36, "      if ((await getCase(tx, caseId))?.state === 'aborted') return contractNotFound();"],
+    [37, "      const conflict = await copyContractConflict(tx, caseId);"],
+    [38, "      if (conflict) return jsonError(409, conflict.message, conflict.code);"],
+    [39, "    }"],
+    [49, "    if (newId && caseId) {"],
+    [50, "      const derivedFrom = (await getContract(tx, newId))?.derived_from ?? null;"],
+    [51, "      await attachContract(tx, caseId, newId, { actor: { partyId: rc.partyId }, derivedFrom });"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { attachContract, caseHasContracts, dispatch, getCase, getCaseSourceRequestId } from '@/lib/case-store';"],
+    [5, "import { lockCase } from '@/lib/case-store/case-lock';"],
+    [6, "import { draftToPromote } from '@/lib/case-store/current-contract';"],
+    [11, "  lockCaseDrafts,"],
+    [464, "    // 同一件案件的草稿一起鎖：刪掉目前的那一份之後要改指向另一份草稿，那一份不能同時被刪掉或送簽（#1276）"],
+    [465, "    await lockCaseDrafts(tx, id);"],
+    [466, "    // 在寫任何東西之前鎖住案件（合約、案件、稽核鏈的順序）：放棄案件同時進行時依序執行，不互等。等到鎖時案件已放棄，回應和沒有權限相同"],
+    [467, "    if (caseId) {"],
+    [468, "      await lockCase(tx, caseId);"],
+    [469, "      if ((await getCase(tx, caseId))?.state === 'aborted') return contractNotFound();"],
+    [470, "    }"],
+    [483, "    } else if (caseId) {"],
+    [484, "      const next = await draftToPromote(tx, caseId);"],
+    [485, "      if (next) await attachContract(tx, caseId, next, { actor: { partyId: rc.partyId }, derivedFrom: (await getContract(tx, next))?.derived_from ?? null });"]
+   ]
+  },
+  {
+   "file": "src/components/contract-doc/SendActions.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [85, "    // 被擋下代表頁面上的內容已經過期：重讀之後，頁面列出原因與前往處理的連結"],
+    [86, "    if (error) router.refresh();"]
+   ]
+  },
+  {
+   "file": "src/lib/case-abandon-view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, " * - `abandon_completed`：契約已由雙方簽完，另一份必要文件沒有完成，或案件停在草稿（#1276 之前送出的不是目前的那一份）。要確認雙方已同意終止契約並寫原因（#855）。"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { copyContractConflict, isCopySource } from '../case-store/current-contract';"],
+    [251, "async function readMainAction(tx: OrgTx, caseId: string, item: CaseDetailItem | undefined, waiting: boolean, now: Date, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<CaseMainAction | undefined> {"],
+    [272, "    copyable: !isCopySource(contract.status) || (await copyContractConflict(tx, caseId)) === null,"],
+    [544, "  const mainAction = signingOver ? undefined : await readMainAction(tx, record.id, mainItem, waiting, now, can?.contractActions);"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/property-disclosure.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [22, "import { lockCase } from '../case-store/case-lock';"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/sublease-consent.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [14, "import { lockCase } from '../case-store/case-lock';"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/case-abandon.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "//   沒有合約或附件二在簽署中時，草稿能放棄。簽署中的案件，沒有文件在簽而且必要項目沒有全部完成時也能放棄（#855）："],
+    [13, "// - 案件有任何一份契約已由雙方簽完時（草稿的案件也一樣，#1276），放棄前業者必須確認雙方已同意終止這份契約，並寫原因。平台只記錄，不判斷法律效果："]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/case-lock.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "import type { OrgTx } from '../pg/with-tx';"],
+    [3, "/**"],
+    [4, " * 鎖住案件列。同一件案件的送簽、複製合約、刪除草稿、附件二的交付、派送、重寄與取得連結依序進行。"],
+    [5, " * 用 FOR NO KEY UPDATE：它和自己互斥，所以上述的呼叫仍然依序；但不和外鍵檢查的 FOR KEY SHARE 衝突，"],
+    [6, " * 其他表寫入指向案件的外鍵（案件事件、成員、稽核關聯）時不必等這把鎖，也就不會和持鎖的交易互等。"],
+    [7, " * 上鎖順序固定是合約、案件、稽核鏈，和簽署結果進來時相同，否則兩個交易會互等："],
+    [8, " * - 會產生交付的寫入（加入共同承租人、更正 email）、複製合約與刪除草稿，必須在寫任何東西之前就呼叫。"],
+    [9, " * - 送簽（onContractSentForCase）先寫自己的合約，再呼叫，之後才寫案件。"],
+    [10, " * - 合約先鎖，因為寫入交付時外鍵會鎖合約列。"],
+    [11, " */"],
+    [12, "export async function lockCase(tx: OrgTx, caseId: string): Promise<void> {"],
+    [13, "  await tx.query("],
+    [14, "    `SELECT 1 FROM org.contracts WHERE org_id = current_setting('app.org_id', true) AND id = org.case_contract_id(current_setting('app.org_id', true), $1) FOR KEY SHARE`,"],
+    [15, "    [caseId],"],
+    [16, "  );"],
+    [17, "  await tx.query(`SELECT 1 FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true) FOR NO KEY UPDATE`, [caseId]);"],
+    [18, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/commands.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [30, "import { endRecipientDeliveries } from '../sublease-consent-delivery/store';"],
+    [31, "import { lockCase } from './case-lock';"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/contract-subscription.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "import { lockCase } from './case-lock';"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/current-contract.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "import type { OrgTx } from '../pg/with-tx';"],
+    [2, "import { isSigningStatus, type ContractStatus } from '../types';"],
+    [4, "// 同一件案件同時只有一份進行中的合約（ADR-0006、#1276）。這裡回答下列事項："],
+    [5, "// 1. 這份草稿能不能送簽（sendContractConflict）：必須是案件目前的那一份，而且同一件案件沒有另一份在簽署中或已簽完。"],
+    [6, "// 2. 能不能從舊合約複製新草稿（copyContractConflict）：複製會把目前的那一份換掉，所以有合約正在送簽、簽署中或已簽完時不能複製。"],
+    [7, "// 3. 目前的草稿刪掉之後，由哪一份接替（draftToPromote）。"],
+    [8, "// 4. 案件有沒有任何一份合約已簽完（hasCompletedContract），放棄案件要看。"],
+    [9, "//"],
+    [10, "// 案件只認得目前的那一份。送出別的合約時，案件拒絕這個事件，合約卻照樣進入簽署中，簽完後案件也不會前進。"],
+    [11, "// 送簽 API、送簽前檢查與文件頁用同一份判斷。寫入前要先鎖住案件（lockCase），判斷才不會在提交前過期。"],
+    [13, "export type SendContractConflictCode = 'not_current_contract' | 'other_contract_open';"],
+    [14, "export type CopyContractConflictCode = 'contract_sending' | 'contract_in_signing' | 'contract_completed';"],
+    [16, "export interface SendContractConflict {"],
+    [17, "  code: SendContractConflictCode;"],
+    [18, "  message: string;"],
+    [19, "  /** 使用者要去看的那一份合約。案件沒有目前的合約時是 null。 */"],
+    [20, "  contractId: string | null;"],
+    [21, "}"],
+    [23, "export interface CopyContractConflict {"],
+    [24, "  code: CopyContractConflictCode;"],
+    [25, "  message: string;"],
+    [26, "}"],
+    [28, "interface CaseContract {"],
+    [29, "  id: string;"],
+    [30, "  status: ContractStatus;"],
+    [31, "  current: boolean;"],
+    [32, "  /** 送簽處理中：已開始建立簽署任務，結果還沒寫回，而且沒有超過時限（migration 0521、0523）。 */"],
+    [33, "  sending: boolean;"],
+    [34, "}"],
+    [36, "/** 能複製為新草稿的狀態：只有已撤回與已拒簽（ADR-0006）。 */"],
+    [37, "export const isCopySource = (status: ContractStatus): boolean => status === 'voided' || status === 'declined';"],
+    [39, "async function contractsOf(tx: OrgTx, caseId: string): Promise<CaseContract[]> {"],
+    [40, "  const { rows } = await tx.query<CaseContract>("],
+    [41, "    `SELECT id, status, coalesce(id = org.case_contract_id(org_id, case_id), false) AS current, org.contract_sending(org_id, id) AS sending"],
+    [42, "       FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) ORDER BY created_at DESC, id DESC`,"],
+    [43, "    [caseId],"],
+    [44, "  );"],
+    [45, "  return rows;"],
+    [46, "}"],
+    [48, "function notCurrentMessage(current: CaseContract | undefined): string {"],
+    [49, "  if (!current) return '這件案件沒有目前的合約，請從已撤回或已拒簽的合約複製新草稿';"],
+    [50, "  if (current.status === 'draft') return '這一份不是案件目前的合約，請改送目前的那一份';"],
+    [51, "  if (current.status === 'completed') return '這一份不是案件目前的合約，目前的那一份已簽署完成';"],
+    [52, "  if (isSigningStatus(current.status)) return '這一份不是案件目前的合約，目前的那一份正在簽署中';"],
+    [53, "  return '這一份不是案件目前的合約，請從目前的那一份複製新草稿';"],
+    [54, "}"],
+    [56, "/** 這份草稿不能送簽的原因。能送時是 null。 */"],
+    [57, "export async function sendContractConflict(tx: OrgTx, caseId: string, contractId: string): Promise<SendContractConflict | null> {"],
+    [58, "  const contracts = await contractsOf(tx, caseId);"],
+    [59, "  const current = contracts.find((c) => c.current);"],
+    [60, "  // #1276 之前的舊資料：不是目前的那一份已經送出或簽完"],
+    [61, "  const others = contracts.filter((c) => c.id !== contractId && !c.current);"],
+    [62, "  const signing = others.find((c) => isSigningStatus(c.status));"],
+    [63, "  const completed = others.find((c) => c.status === 'completed');"],
+    [64, "  // 目前的那一份已撤回、已拒簽或不存在時，原本要請使用者複製新草稿。另一份在簽署中或已簽完時複製也會被擋，所以先說另一份"],
+    [65, "  const mustCopy = !current || isCopySource(current.status);"],
+    [66, "  if (current?.id !== contractId && !(mustCopy && (signing || completed))) return { code: 'not_current_contract', message: notCurrentMessage(current), contractId: current?.id ?? null };"],
+    [67, "  if (signing) return { code: 'other_contract_open', message: `案件的另一份合約正在簽署中，請先撤回那一份，再${current?.id === contractId ? '送簽' : '複製新草稿'}`, contractId: signing.id };"],
+    [68, "  if (completed) return { code: 'other_contract_open', message: '案件的另一份合約已由雙方簽完，不能再送簽這一份', contractId: completed.id };"],
+    [69, "  return null;"],
+    [70, "}"],
+    [72, "/** 不能從舊合約複製新草稿的原因。能複製時是 null。 */"],
+    [73, "export async function copyContractConflict(tx: OrgTx, caseId: string): Promise<CopyContractConflict | null> {"],
+    [74, "  const contracts = await contractsOf(tx, caseId);"],
+    [75, "  if (contracts.some((c) => c.status === 'completed')) return { code: 'contract_completed', message: '案件的合約已由雙方簽完，不能再複製新草稿' };"],
+    [76, "  if (contracts.some((c) => isSigningStatus(c.status))) return { code: 'contract_in_signing', message: '案件有合約正在簽署中，請先撤回那一份，再複製新草稿' };"],
+    [77, "  if (contracts.some((c) => c.sending)) return { code: 'contract_sending', message: '案件的合約正在送簽，暫時不能複製新草稿，請稍後重新整理再試' };"],
+    [78, "  return null;"],
+    [79, "}"],
+    [81, "/**"],
+    [82, " * 目前的草稿刪掉之後，要接替它的那一份：剩下的草稿中最新的。案件還有目前的合約、或沒有草稿時是 null。"],
+    [83, " * 不接替的話，剩下的草稿永遠送不出去。"],
+    [84, " */"],
+    [85, "export async function draftToPromote(tx: OrgTx, caseId: string): Promise<string | null> {"],
+    [86, "  const contracts = await contractsOf(tx, caseId);"],
+    [87, "  if (contracts.some((c) => c.current)) return null;"],
+    [88, "  return contracts.find((c) => c.status === 'draft')?.id ?? null;"],
+    [89, "}"],
+    [91, "/** 案件有沒有任何一份合約已由雙方簽完，不只看目前的那一份。 */"],
+    [92, "export async function hasCompletedContract(tx: OrgTx, caseId: string): Promise<boolean> {"],
+    [93, "  return (await contractsOf(tx, caseId)).some((c) => c.status === 'completed');"],
+    [94, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/dispatch.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "import { hasCompletedContract } from './current-contract';"],
+    [53, "    contractCompleted: await hasCompletedContract(tx, record.id),"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/renewal.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [33, " * 鎖用 FOR NO KEY UPDATE，與 lockCase（case-lock.ts）同一個強度：不擋別的交易對這一列的外鍵檢查。"]
+   ]
+  },
+  {
+   "file": "src/lib/cases/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [134, "| `case-lock.ts` | `lockCase`：鎖住案件列，上鎖順序固定是合約、案件、稽核鏈 |"],
+    [135, "| `current-contract.ts` | 同一件案件同時只有一份進行中的合約（#1276）：這份草稿能不能送簽、能不能從舊合約複製、刪掉目前的草稿後由哪一份接替。只讀 |"]
+   ]
+  },
+  {
+   "file": "src/lib/cases/transitions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [64, "  /** 案件有任何一份合約已由雙方簽完，包括文件項目目前沒有指向的那一份。只有放棄案件看它（#1276）。 */"],
+    [65, "  contractCompleted: boolean;"],
+    [299, " * 草稿的案件也一樣：#1276 之前，送出的能不是目前的那一份，簽完後案件仍停在草稿。"],
+    [302, "export function abandonBlocker(snapshot: Pick<CaseSnapshot, 'state' | 'documents' | 'subjectInSigning' | 'contractCompleted'>, input: { reason?: string | null; contractEndedByAgreement?: boolean }): AbandonBlocker | null {"],
+    [305, "  if (snapshot.state === 'signing' && snapshot.documents.some((d) => d.state === 'signing')) return 'document_in_signing';"],
+    [306, "  if (snapshot.contractCompleted && (input.contractEndedByAgreement !== true || !input.reason?.trim())) return 'completed_contract_needs_agreement';"],
+    [312, "  if (snapshot.state === 'draft' && !snapshot.contractCompleted) return decision('aborted', 'aborted', now);"],
+    [313, "  // 簽完的契約不一定是目前的那一份（#1276 之前的資料），所以契約看 contractCompleted"],
+    [314, "  const completed = snapshot.documents.filter((d) => d.state === 'completed' || (snapshot.contractCompleted && d.requirementKey.endsWith('.contract'))).map((d) => d.requirementKey);"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/actions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [58, "  /** 能從這份合約複製新草稿：同一件案件沒有合約正在送簽、簽署中或已簽完（#1276，case-store/current-contract）。沒給時視為能。 */"],
+    [59, "  copyable?: boolean;"],
+    [76, "    if (key === 'copy' && ctx.copyable === false) return false;"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/derive.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import type { CopyContractConflictCode } from '../case-store/current-contract';"],
+    [88, "  /** 不能從這份合約複製新草稿的原因（#1276）。只有已撤回與已拒簽的合約才查；能複製時是 null。 */"],
+    [89, "  copyConflict?: CopyContractConflictCode | null;"],
+    [162, "/** 已撤回或已拒簽的舊合約不能複製時，說明案件的另一份合約在哪一步（#1276）。 */"],
+    [163, "const OTHER_CONTRACT: Record<CopyContractConflictCode, string> = {"],
+    [164, "  contract_sending: '案件的另一份合約正在送簽',"],
+    [165, "  contract_in_signing: '案件的另一份合約正在簽署中',"],
+    [166, "  contract_completed: '案件的另一份合約已簽署完成',"],
+    [167, "};"],
+    [177, "      if (input.copyConflict) return { headline: `已撤回，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };"],
+    [182, "      if (input.copyConflict) return { headline: `${who}已拒簽，${OTHER_CONTRACT[input.copyConflict]}`, owner: null, tone: 'neutral' };"],
+    [264, "    copyable: !input.copyConflict,"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { copyContractConflict, isCopySource } from '../case-store/current-contract';"],
+    [81, "      // 複製為新草稿（#1276）：和複製 API 同一份判斷，不給按了會失敗的按鈕"],
+    [82, "      const copyConflict = isCopySource(contract.status) ? ((await copyContractConflict(tx, caseRecord.id))?.code ?? null) : null;"],
+    [86, "        copyConflict,"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/send-plan.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [25, "  /** 每個缺項的連結（#949、#1116），和 blockers 一一對應：欄位、簽署區域與審閱期連到草稿續編頁的錨點，包租附件的缺項連到附件頁，出租權源連到物件頁，不動產說明書與附件二連到案件頁，要改送或先撤回的另一份合約連到那一份；沒有去處是 null。 */"],
+    [46, "export const BLOCKER_LINK_LABELS = { edit: '繼續編輯', property: '查看物件', case: '前往案件', contract: '前往那一份合約' } as const;"],
+    [78, "  // 案件沒有目前的合約（#1276）：說明已寫明要從哪裡複製新草稿"],
+    [79, "  not_current_contract: null,"],
+    [131, "    // 同一件案件的另一份合約（#1276）：要改送的、先撤回的，或已簽完的那一份"],
+    [132, "    case 'not_current_contract':"],
+    [133, "    case 'other_contract_open':"],
+    [134, "      return reason.contractId ? { href: `/contracts/${encodeURIComponent(reason.contractId)}`, label: BLOCKER_LINK_LABELS.contract } : null;"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send-check.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { sendContractConflict, type SendContractConflict, type SendContractConflictCode } from '../case-store/current-contract';"],
+    [67, "  // 不是案件目前的那一份，或同一件案件另有合約在簽署中或已簽完（#1276）"],
+    [68, "  | SendContractConflictCode"],
+    [95, "  /** 要去看的另一份合約，只在 `not_current_contract` 與 `other_contract_open` 出現（#1276）。 */"],
+    [96, "  contractId?: string;"],
+    [116, "  /** 不能送簽這一份、要看同一件案件另一份合約的原因（#1276）。沒有案件或能送時是 null。 */"],
+    [117, "  contractConflict: SendContractConflict | null;"],
+    [197, "  const contractConflict = caseId === null ? null : await sendContractConflict(tx, caseId, contract.id);"],
+    [200, "  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, disclosurePending, termOverlap, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };"],
+    [221, "/** 不是案件目前的那一份，或另有合約在簽署中或已簽完（#1276）。送簽的最後防線（send-content.ts）用同一份判斷。 */"],
+    [222, "function contractConflictBlock({ code, message, contractId }: SendContractConflict): SendBlock {"],
+    [223, "  return {"],
+    [224, "    response: { kind: 'refused', status: 409, message, extra: { code, ...(contractId ? { contract_id: contractId } : {}) } },"],
+    [225, "    reasons: [{ code, message, ...(contractId ? { contractId } : {}) }],"],
+    [226, "  };"],
+    [227, "}"],
+    [404, "  // 要改送別份時，這一份的其他缺項不必先補，所以放在最前面"],
+    [405, "  if (facts.contractConflict) blocks.push(contractConflictBlock(facts.contractConflict));"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send-content.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import { sendContractConflict, type SendContractConflict } from '../case-store/current-contract';"],
+    [8, "import { lockCase } from '../case-store/case-lock';"],
+    [43, "/** 送簽的途中案件改用另一份合約（#1276）。這次送簽不成立，說明和送簽前檢查相同。 */"],
+    [44, "export class SendingContractConflict extends SigningRefusal {"],
+    [45, "  readonly code: SendContractConflict['code'];"],
+    [46, "  readonly contractId: string | null;"],
+    [47, "  constructor({ code, message, contractId }: SendContractConflict) {"],
+    [48, "    super(409, message);"],
+    [49, "    this.code = code;"],
+    [50, "    this.contractId = contractId;"],
+    [51, "  }"],
+    [52, "}"],
+    [93, " * 簽署模組的 verifyInTx：草稿的內容和 `printed` 相同、案件沒有被放棄（#1664），而且仍是案件目前的那一份（#1276）。"],
+    [94, " * 不成立時丟 ContractContentChanged、SendingCaseAbandoned 或 SendingContractConflict。"],
+    [95, " * 鎖的順序是合約、案件（compareDraftContent、lockCase）。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件或複製出另一份；"],
+    [106, "  const conflict = await sendContractConflict(tx, caseId, contractId);"],
+    [107, "  if (conflict) throw new SendingContractConflict(conflict);"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, "import { compareDraftContent, ContractContentChanged, readContentKey, SendingCaseAbandoned, SendingContractConflict, verifyDraftForSigning } from './send-content';"],
+    [175, "    // 產生 PDF 之後內容有改動（#1589）、案件被放棄（#1664），或案件改用另一份合約（#1276）：這次送簽不成立，合約還是草稿"],
+    [176, "    if (e instanceof ContractContentChanged || e instanceof SendingCaseAbandoned || e instanceof SendingContractConflict) return changedDuringSendResult(e);"],
+    [187, "const changedDuringSendResult = (e: ContractContentChanged | SendingCaseAbandoned | SendingContractConflict): ContractSendResult => ({"],
+    [188, "  kind: 'refused',"],
+    [189, "  status: e.status,"],
+    [190, "  message: e.message,"],
+    [191, "  extra: { code: e.code, ...(e instanceof SendingContractConflict && e.contractId ? { contract_id: e.contractId } : {}) },"],
+    [192, "});"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/tenant-email.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "import { lockCase } from '../case-store/case-lock';"]
+   ]
+  },
+  {
+   "file": "src/lib/demo-seed/backfill/run.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [80, "/** 撤回之後還沒重新送簽的草稿：上一次執行撤回了，複製或送簽失敗而停住的。只取案件目前的那一份，別的送不出去（#1276）。 */"],
+    [87, "            AND (c.case_id IS NULL OR c.id = org.case_contract_id(c.org_id, c.case_id))"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [87, "管理人員的聯絡資料（`assignedManagerContact`），平台用證書字號判斷是不是同一位。草稿存著的和席位上指派的不是同一位時，先換成席位上的人再比，規則見下面「席位屬於案件」那一段："],
+    [94, "| 存檔請求帶的證書字號和席位上的人不同（改派前打開的另一個分頁） | 地址、電話與信箱用換成席位上的人之後的草稿，不採用請求的（`keepManagerIdentity`）。請求帶的這三項和草稿的不同時，回應的 `data` 帶 `manager_contact_ignored`（`code` 與 `message`），寫明沒有採用（#1492）。請求沒有帶證書字號時照請求的 |"],
+    [115, "包租 v6、轉租 v5 起的草稿頁在指派之前就打開，指派之後才在那一頁存檔時，請求沒有證書字號，信箱是空的，會照請求存成空的。之後是同一位，不再帶入帳號信箱，送簽前檢查會把信箱列為缺漏，要自己填（讀程式的推論，沒有測試）。"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/lease-family.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [104, " * 管理人員的姓名與證書字號只由平台依指派寫（practice-platform-fields.ts）：請求帶的值丟掉，保留 `stored` 的。"],
+    [105, " * 平台拿草稿的證書字號判斷有沒有換人，請求改得動的話，亂填一個值就會被當成換人而清掉聯絡資料。"],
+    [106, " * 存檔傳進來的 `stored` 已經換成席位上指派的人（withAssignedPractitioner，#1670），不一定是資料庫存著的那一位。"],
+    [108, " * 請求帶的證書字號和 `stored` 的不同時，請求是改派之前的舊內容（例如另一個分頁）：地址、電話與信箱是前一位的，也丟掉，保留 `stored` 的。"],
+    [109, " * 請求沒有帶證書字號、或還沒指派（`stored` 的是空的）時，聯絡資料照請求的。"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-consent-delivery/deliver.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { lockCase } from '../case-store/case-lock';"],
+    [11, "import { IN_ORG, newLinkCode, recordDeliveryEvent, revokeLinks } from './store';"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-consent-delivery/mail.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { lockCase } from '../case-store/case-lock';"],
+    [7, "import { IN_ORG, newLinkCode, recordDeliveryEvent, revokeLinks } from './store';"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-consent-delivery/store.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": []
+  }
+ ]
+}

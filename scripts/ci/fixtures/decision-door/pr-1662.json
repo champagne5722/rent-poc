@@ -1,0 +1,1050 @@
+{
+ "kind": "pr",
+ "number": 1662,
+ "group": "tune",
+ "merged_at": "2026-12-25T20:30:13Z",
+ "range": {
+  "base": "08c6a1752eb694f2a9c981a3e4ec6cd1db8ec251",
+  "head": "254f0614e1c5d6f611767cc0eb695f9c49396f3c"
+ },
+ "title": "#1492 新版契約範本開放前收尾：草稿升版、送簽前檢查、寵物條款與附件",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G2GJPdm6b8xFyLx1Km2FMsu)_\n\n## Summary\n\n新版契約範本（住宅租賃 v7、包租 v6、轉租 v5）開放給新草稿之前的收尾，票是 #1492。只做後端，不打開 `NEW_DRAFT_VERSION_CAP`。做法與法條依據在 https://github.com/champagne5722/rent-poc/issues/1492#issuecomment-8073250825 ，另外四項來自 https://github.com/champagne5722/rent-poc/issues/1492#issuecomment-8073583147 。\n\n```diff\n POST /api/contracts/{id}/template-upgrade（只有住宅租賃契約的草稿）\n+  綁上新草稿現在會綁的版本\n+  拿掉已停用的選用條款，回傳 removed_clauses\n+  登記標示換成物件現在的那一份\n+  舊版預填的每月 5 日清空，由業者重選，回傳 pay_day_cleared\n\n 送簽前檢查（只有新範本）\n+  押金空白、租金空白或不是正數：列為缺漏\n+  有車位而沒填月租金：列為缺漏\n+  簽名頁上少了某個席位的簽名框：擋下（線上簽署）\n+  「其他約定事項」有文字：提醒公告不得記載的項目，不擋（住宅租賃與轉租各十項，包租七項）\n+  面積超過兩位小數：列為缺漏\n\n 存草稿\n+  面積最多兩位小數，租金與押金必須是 0 以上的整數，否則 400（只有新範本）\n+  Email 空白或打到一半時不清承租人的聯絡資料；換成另一位才清前一位的\n+  管理人員改派後沒有採用的聯絡資料：回傳 manager_contact_ignored\n\n 續約\n+  附件一與附件三帶上一份的內容，填表日期留空\n\n 沒有門牌的物件\n-  附件二、轉租通知信、屋主讀到的通知印地址欄\n+  三處都印房屋稅籍編號，和契約本文相同\n 附件二\n+  出租一部分時附上位置格局示意圖\n```\n\n- 選用條款「寵物飼養」加版本 3，責任照公告第十二點。已勾選的草稿保留原本的快照。\n- 升版的操作紀錄只寫條款代號，不寫標題：標題存在草稿裡，使用者能改，不得進刪不掉的紀錄（ADR-0019 決議 5）。這一點取代做法留言第 1 項的「代號與標題」。\n- migration 0525 只替換屋主讀轉租通知的函式，簽名與回傳欄位不變。\n- 建立轉租草稿時，涵蓋的包租契約只查一次。因此附件三的內容只從已簽完的包租契約帶入。\n\n## Evidence\n\n- **Before:** 草稿沒有升版的路；續約草稿的附件一與附件三連舊的填表日期一起帶過來；沒有門牌的物件在附件二與通知印地址欄；簽名框留在舊頁碼時照樣送簽。\n  **After:** `contracts.template-upgrade.route.test.ts`、`renewal-draft.test.ts`、`owner-read-suite.ts`、`contracts.signature-page.route.test.ts` 確認上面每一種情形。\n\n| 本機檢查 | 結果 |\n| -- | -- |\n| 相關測試（併入 dev 與修正之後） | 210 個檔、3,845 題通過，150 題略過，0 失敗 |\n| 較大範圍（含全部案件 route，在併入 dev 之前跑） | 203 個檔、5,728 題通過，899 題略過 |\n| 最後一次小修後的相關測試 | 27 個檔、587 題通過，28 題略過 |\n| 審查修正後的相關測試 | 127 個檔、2,749 題通過，87 題略過，0 失敗 |\n| lint | 通過 |\n| 型別檢查 | 前兩段在本機通過。之後超過本機記憶體上限，改看 CI 的 static |\n| `npm run verify`、真實 PostgreSQL | 沒有在本機跑，看 CI |\n\n## Merge Danger\n\n**Door:** two-way\n\n新範本沒有開放給新草稿，舊範本的條文與版面不變。打開上限之後就不能退回，見下方「打開上限的步驟」。\n\n**Blast Radius:** 住宅租賃、包租與轉租契約的存檔和送簽前檢查\n\n- 住宅租賃契約的換承租人規則不分範本版本，所以現在的草稿也生效（轉租 v4 以下照舊）：Email 打到一半時，資料會保留，不再被清掉。\n- 物件的登記標示存檔也限兩位小數。已存三位小數的物件，下次存檔時要先改面積。\n- 升版會用物件現在的登記標示，取代草稿上改過的內容。使用者自己選每月 5 日的草稿也會被清空，因為分不出是不是預設值。兩件事都寫進新簽約頁的待辦。\n\n## 打開上限的步驟\n\n這個 PR 不打開上限。新簽約頁做完「打開的條件」之後，另開 PR 照下面做。\n\n### 打開的條件\n\n條件的正本是 `src/lib/template-registry.ts` 裡 `NEW_DRAFT_VERSION_CAP` 的註解。新簽約頁必須能填或顯示下列內容：\n\n- 住宅租賃 v7：雙方約定事項（#1335）、租金支付與費用負擔（#1336）、租賃標的與當事人的地址電話（#1337）、附件一與附件三（#1338）。\n- 包租 v6：租金支付、費用負擔與雙方約定事項（#1316）、租賃標的、當事人與管理人員的聯絡資料（#1317）。\n- 轉租 v5：和包租 v6 相同的欄位，加上附件一（#1318）與附件三（#1319）。\n- 三種合約：「送簽前還差」連到欄位、顯示 `notices`、升版的按鈕與拿掉的條款（只有住宅租賃）、收到 `lessee_contact_cleared` 或 `manager_contact_ignored` 後重讀草稿。\n- 舊草稿頁的「租賃範圍」區塊依範本版本隱藏（`src/lib/contract-types/README.md` 的待辦）。\n- 資料庫已套用 0525。\n\n### 要一起改的地方\n\n1. `src/lib/template-registry.ts`：刪掉 `NEW_DRAFT_VERSION_CAP` 裡要打開的那一列。包租與轉租只要這一處，住宅租賃還要做第 2 步。\n2. `src/lib/clause-library.ts`：`DEFAULT_TEMPLATE` 換成 v7。現在的 v6 改名成 `DEFAULT_TEMPLATE_V6` 並留在登錄表；v2 到 v5 與 `LEASE_TEMPLATE_V7` 都從 `DEFAULT_TEMPLATE` 展開，必須改成從 v6 展開，否則舊版的名稱與說明會變，v7 會引用到自己。\n3. `src/lib/template-registry.test.ts`：更新「新草稿綁的版本上限」那一組的預期值（上限表、`DEFAULT_TEMPLATE` 的版本、`currentTemplate('lease', TEMPLATES, {})` 不等於 `DEFAULT_TEMPLATE` 那一行），以及登錄表的預期。另有兩處寫死版本是 6：`src/lib/clause-library.test.ts` 的「目前是 v6」與 `src/lib/contract-clauses.review.test.ts` 的「目前的範本是 v6」。用 `DEFAULT_TEMPLATE` 代表 v6 的測試（例如 `src/lib/contract-types/lease-notice-send.test.ts` 的「v6 的草稿照舊」）改用 `DEFAULT_TEMPLATE_V6`。\n4. 用 `vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', …)` 指定該類型的測試：拿掉該類型。環境變數只收還沒開放的版本，打開之後仍指定會拋出例外。開發者的 `.env.local` 也要拿掉。\n5. 文件：`src/lib/contract-types/README.md` 的合約類型表（新草稿綁哪一版）與 `docs/agents/environment.md` 的「試還沒開放的範本版本」。\n6. 種子資料與走查改用新版本。\n\n### 擋住漏改的測試\n\n`src/lib/template-registry.test.ts` 的「DEFAULT_TEMPLATE 必須等於住宅租賃的新草稿範本」：只刪上限、沒有改 `DEFAULT_TEMPLATE` 時失敗。只有住宅租賃有這個檢查，包租與轉租沒有第二處要改。\n\n### 打開之後不得退回舊版\n\n不得把上限加回來，也不得把 `DEFAULT_TEMPLATE` 換回 v6。退回之後，續約草稿會綁 v6：上一份 v7 契約的費用負擔、租金支付與雙方約定事項帶得進欄位，v6 的條文卻不印，雙方已約定的內容就從契約漏掉，送簽前檢查也不會列出來。新版本有問題時，登錄更新的版本往前修。\n\n已驗證（2026-12-26，本機）：只刪掉 `lease: 6` 那一列時，`template-registry.test.ts` 有 3 題失敗，包含上面那一題；還原後全部通過。\n\n## 擴散清單\n\n改到的決策紀錄：ADR-0005 補一段例外（押金上限（條例第 7 條第 1 項）與租期下限（三份公告的規定）不分範本版本都檢查），ADR-0098 補一點（契約上的聯絡電話不是簽署驗證用的手機）。兩處都是寫明現況，沒有改變原本的決定。\n\n- #1314：不受影響：引用的是「已建立的合約內容和版面不變」，例外只擋送簽，不改條文與版面\n- #1316：不受影響：引用的是「已建立的合約內容和版面不變」，例外只擋送簽，不改條文與版面\n- #1317：不受影響：引用的是「已建立的合約內容和版面不變」，例外只擋送簽，不改條文與版面\n- #1322：不受影響：引用的是「已送簽與已完成的契約不變」，例外只對還沒送簽的草稿；委託管理契約也沒有押金與租期這兩項限制\n- #1478：不受影響：引用的是「改版不回頭改既有的草稿」，例外不寫入草稿\n- #1492：已改（這個 PR）\n- #1549：不受影響：引用的是草稿升版由平台重建與舊合約不變，兩項都沒有改\n\n## 驗收條件對照\n\n| 驗收條件 | 測試或狀態 |\n| -- | -- |\n| 存草稿不得換範本代號與版本 | 已在 dev（`src/lib/contracts/template-lock.ts`），這個 PR 只改註解 |\n| 草稿升版只走平台的升版動作，看得到拿掉哪幾條 | 後端完成：`contracts.template-upgrade.route.test.ts`。按鈕與清單的畫面未做，等新簽約頁 |\n| 未開放版本在開發與測試環境的指定方式 | 已在 dev（`NEW_DRAFT_TEMPLATE_VERSIONS`、`unopened-template.ts`） |\n| 「寵物飼養」照公告第十二點重寫並登記差異 | `lease-notice/optional-clauses.test.ts`、`lease-notice/deviations.ts` |\n| 「其他約定事項」的做法與法條依據 | 送簽前提醒：`lease-notice/prohibited-points.test.ts`；依據在 #1492 的做法留言 |\n| 現況確認附件頁碼照簽署方式計算 | `contracts/send-check.test.ts`，v7 線上與紙本各一題 |\n| ADR-0005 補例外 | 已補，另補 ADR-0098 一句，擴散清單見上 |\n| 打開上限的步驟 | 見上方，這個 PR 不打開 |\n| 四項審查留下的工作 | `lease-party-contact/lease-family.test.ts`、`owner-read-suite.ts`、`sublease-consent.test.ts`、`covering-master-lease.ts` |\n| CI 全部通過 | 看這個 PR 的檢查 |\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1492,
+ "added": [
+  {
+   "file": "GLOSSARY.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [255, "住宅租賃契約、包租契約（契約書 v6 起）或轉租契約（契約書 v5 起）出租一部分時，用來標註租賃範圍的圖，一份契約一張，由業者或出租人上傳。轉租契約的圖自己上傳，不從包租契約帶。契約只留重新編碼過的版本，上傳的原檔不留。選「部分」時印在契約書最後一頁，包租契約的附件二（同意轉租範圍確認書）最後一頁也附同一張；選「全部」時不印，圖仍留著。複製為新草稿與續約沿用同一張圖。"],
+    [429, "包租合約、轉租合約與租賃合約（住宅租賃契約書 v7 起）的附件，記載租賃標的交付時的現況，與合約同一份文件送簽。三份公告的標題都是「租賃標的現況確認書」（附件一）。"],
+    [445, "租賃合約的附件，由系統產出，每列為項目＋數量＋修繕責任＋備註。建立合約時由租賃單位的設備清單（放在該租賃單位裡的動產）帶入，逐約調整後隨合約凍結為快照；主約條文以「詳如附件」引用之。住宅租賃契約書 v7 起不另印這一份：設備列在現況確認附件的附屬設備一項，由承租人修繕的設備另列在附件三（承租人負責修繕項目及範圍確認書）。"]
+   ]
+  },
+  {
+   "file": "db/migrations/0525_owner_sublease_notice_no_doorplate.sql",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "-- #1492：屋主讀轉租通知時，沒有門牌的物件寫房屋稅籍編號（ADR-0112 決議 8、ADR-0005）。安全相關：跨組織讀取。"],
+    [2, "--"],
+    [3, "-- 為什麼：轉租契約書 v5 起，沒有門牌的物件在契約本文印房屋稅籍編號，不印地址欄。"],
+    [4, "--   不改這個函式的話，屋主在平台上讀到的標的會和契約、通知信不同。"],
+    [5, "-- 改了什麼：只有 property_address 的取值。誰能呼叫、列回不回、其他欄位都和 0524 相同，說明見 0327 與 0524 的檔頭。"],
+    [6, "--   - templateVersion 5 以上，而且 premises.noDoorplate 是 true：「房屋稅籍編號：」加編號。沒填編號時印底線，和契約本文相同。"],
+    [7, "--   - 其他情形照舊是契約欄位的 propertyAddress。"],
+    [8, "-- 取值規則有兩份，必須一起改："],
+    [9, "--   這個函式，與 src/lib/lease-premises/scope.ts 的 premisesPlaceOf（標的）、leaseScopeOf（範圍）。通知信與附件二用它們。"],
+    [10, "--   src/lib/sublease-owner-notice/owner-read-suite.ts 逐字比對兩份的結果。"],
+    [11, "-- 房屋稅籍編號取代的是同一項「轉租標的」，沒有多給屋主新的一項；premises 的其他鍵不回傳。"],
+    [12, "-- 回傳的欄位與簽名不變，新版程式上線之前舊版程式照常讀。"],
+    [14, "CREATE OR REPLACE FUNCTION org.owner_sublease_notice(p_case_id text)"],
+    [15, "RETURNS TABLE (property_address text, scope text, scope_note text, start_date text, end_date text, subtenant_name text, subtenant_address text)"],
+    [16, "LANGUAGE plpgsql"],
+    [17, "SECURITY DEFINER"],
+    [18, "SET search_path = org, pg_temp"],
+    [19, "AS $$"],
+    [20, "#variable_conflict use_column"],
+    [21, "DECLARE"],
+    [22, "  v_org   text := current_setting('app.org_id', true);"],
+    [23, "  v_party text := nullif(current_setting('app.party_id', true), '');"],
+    [24, "  v_host  text;"],
+    [25, "  -- JavaScript 的 trim() 去掉的 25 個字元，逐一寫出來。PostgreSQL 的 \\s 看語系，全形空白（U+3000）不一定算"],
+    [26, "  v_space constant text := E'\\u0009\\u000A\\u000B\\u000C\\u000D\\u0020\\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF';"],
+    [27, "BEGIN"],
+    [28, "  IF v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN"],
+    [29, "    RETURN;"],
+    [30, "  END IF;"],
+    [31, "  SELECT m.org_id INTO v_host"],
+    [32, "    FROM org.case_members m"],
+    [33, "   WHERE m.case_id = p_case_id AND m.party_id = v_party AND m.relation = 'owner' AND m.valid_period @> now()"],
+    [34, "   ORDER BY m.id LIMIT 1;"],
+    [35, "  IF v_host IS NULL THEN"],
+    [36, "    RETURN;"],
+    [37, "  END IF;"],
+    [38, "  PERFORM set_config('app.org_id', v_host, true);"],
+    [39, "  RETURN QUERY"],
+    [40, "  SELECT CASE WHEN v.agreed AND c.fields -> 'premises' -> 'noDoorplate' = 'true'::jsonb"],
+    [41, "              THEN '房屋稅籍編號：' || coalesce(nullif(v.house_tax_no, ''), '＿＿＿')"],
+    [42, "              ELSE c.fields ->> 'propertyAddress' END,"],
+    [43, "         CASE WHEN r.is_part THEN 'part' ELSE 'whole' END,"],
+    [44, "         CASE WHEN r.is_part THEN r.note END,"],
+    [45, "         c.fields ->> 'startDate',"],
+    [46, "         c.fields ->> 'endDate',"],
+    [47, "         c.fields ->> 'tenantName',"],
+    [48, "         coalesce(nullif(c.fields #>> '{terms,partyB,mailingAddress}', ''), nullif(c.fields #>> '{terms,partyB,registeredAddress}', ''), '')"],
+    [49, "    FROM org.cases k"],
+    [50, "    -- 取這個案件最後一筆「已記錄」的通知，再以它的合約編號找合約（理由見 0327）"],
+    [51, "    JOIN LATERAL ("],
+    [52, "      SELECT n.contract_id"],
+    [53, "        FROM org.sublease_owner_notices n"],
+    [54, "        LEFT JOIN org.notification_emails e ON e.org_id = n.org_id AND e.id = n.notification_email_id"],
+    [55, "       WHERE n.org_id = k.org_id AND n.case_id = k.id AND (n.origin = 'external_record' OR e.sent_at IS NOT NULL)"],
+    [56, "       ORDER BY n.id DESC LIMIT 1"],
+    [57, "    ) rec ON true"],
+    [58, "    JOIN org.contracts c ON c.org_id = k.org_id AND c.id = rec.contract_id AND c.contract_type = 'sublease' AND c.status = 'completed'"],
+    [59, "    -- 範本版本與租賃標的的項目。文字只收字串、數字只收數字，其他形狀是 NULL"],
+    [60, "    CROSS JOIN LATERAL ("],
+    [61, "      SELECT c.fields -> 'templateVersion' AS version, c.fields -> 'premisesTerms' AS p"],
+    [62, "    ) f"],
+    [63, "    CROSS JOIN LATERAL ("],
+    [64, "      SELECT coalesce(CASE WHEN jsonb_typeof(f.version) = 'number' THEN (f.version #>> '{}')::numeric"],
+    [65, "                           WHEN jsonb_typeof(f.version) = 'string'"],
+    [66, "                             AND btrim(f.version #>> '{}', v_space) ~ '^[+-]?([0-9]{1,200}[.]?[0-9]{0,200}|[.][0-9]{1,200})([eE][+-]?[0-9]{1,3})?$' THEN btrim(f.version #>> '{}', v_space)::numeric"],
+    [67, "                      END, 1) >= 5 AS agreed,"],
+    [68, "             f.p,"],
+    [69, "             CASE WHEN jsonb_typeof(f.p -> 'partFloor') = 'string' THEN btrim(f.p ->> 'partFloor', v_space) END AS floor_raw,"],
+    [70, "             CASE WHEN jsonb_typeof(f.p -> 'partUnitNo') = 'string' THEN btrim(f.p ->> 'partUnitNo', v_space) END AS unit_raw,"],
+    [71, "             CASE WHEN jsonb_typeof(c.fields -> 'premises' -> 'houseTaxNo') = 'string' THEN btrim(c.fields #>> '{premises,houseTaxNo}', v_space) END AS house_tax_no"],
+    [72, "    ) v"],
+    [73, "    CROSS JOIN LATERAL ("],
+    [74, "      SELECT nullif(CASE WHEN right(v.floor_raw, 1) = '層' THEN btrim(left(v.floor_raw, -1), v_space) ELSE v.floor_raw END, '') AS floor_no,"],
+    [75, "             nullif(CASE WHEN right(v.unit_raw, 1) = '室' THEN btrim(left(v.unit_raw, -1), v_space) ELSE v.unit_raw END, '') AS unit_no"],
+    [76, "    ) t"],
+    [77, "    -- 房間數與面積：照 TypeScript 的 Math.round(n * 100) / 100 用浮點數算，再照 JavaScript 的寫法印（1e21 以上才用指數）。"],
+    [78, "    -- 先取到小數 30 位，太小的數字才不會轉型失敗。1e300 以上當成沒填，乘 100 才不會超出浮點數。"],
+    [79, "    -- 乘 100 之後到 2 的 52 次方就沒有小數，不再加 0.5"],
+    [80, "    CROSS JOIN LATERAL ("],
+    [81, "      SELECT max(z.txt) FILTER (WHERE z.key = 'partRooms') AS rooms, max(z.txt) FILTER (WHERE z.key = 'partArea') AS area"],
+    [82, "        FROM ("],
+    [83, "          SELECT y.key, CASE WHEN abs(y.val) < 1e21 THEN y.val::text::numeric::text ELSE y.val::text END AS txt"],
+    [84, "            FROM ("],
+    [85, "              SELECT x.key, CASE WHEN abs(x.cents) < 4503599627370496 THEN floor(x.cents + 0.5) ELSE x.cents END / 100 AS val"],
+    [86, "                FROM ("],
+    [87, "                  SELECT k.key, CASE WHEN jsonb_typeof(f.p -> k.key) = 'number' AND abs((f.p ->> k.key)::numeric) < 1e300"],
+    [88, "                                     THEN round((f.p ->> k.key)::numeric, 30)::float8 * 100 END AS cents"],
+    [89, "                    FROM (VALUES ('partRooms'), ('partArea')) AS k(key)"],
+    [90, "                ) x"],
+    [91, "            ) y"],
+    [92, "        ) z"],
+    [93, "    ) n"],
+    [94, "    CROSS JOIN LATERAL ("],
+    [95, "      SELECT CASE WHEN v.agreed THEN v.p ->> 'scope' ELSE c.fields #>> '{terms,scope}' END IS NOT DISTINCT FROM 'part' AS is_part,"],
+    [96, "             CASE WHEN v.agreed THEN"],
+    [97, "               '第' || coalesce(t.floor_no, '＿＿＿') || '層'"],
+    [98, "               || CASE v.p ->> 'partRoomKind'"],
+    [99, "                    WHEN 'rooms' THEN '房間' || coalesce(n.rooms, '＿＿＿') || '間'"],
+    [100, "                    WHEN 'unit' THEN '第' || coalesce(t.unit_no, '＿＿＿') || '室'"],
+    [101, "                    ELSE ''"],
+    [102, "                  END"],
+    [103, "               || '，面積' || coalesce(n.area, '＿＿＿') || '平方公尺'"],
+    [104, "             ELSE c.fields #>> '{terms,scopeNote}' END AS note"],
+    [105, "    ) r"],
+    [106, "   WHERE k.org_id = v_host AND k.id = p_case_id AND k.case_kind = 'sublease';"],
+    [107, "  PERFORM set_config('app.org_id', coalesce(v_org, ''), true);"],
+    [108, "END"],
+    [109, "$$;"],
+    [110, "REVOKE ALL ON FUNCTION org.owner_sublease_notice(text) FROM PUBLIC;"],
+    [111, "GRANT EXECUTE ON FUNCTION org.owner_sublease_notice(text) TO app_rw;"]
+   ]
+  },
+  {
+   "file": "docs/adr/0005-platform-managed-templates-with-optional-clauses.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "例外（#1335、#1492）：下面兩項不分範本版本都檢查，綁舊版範本的草稿送簽前也照樣擋下。"],
+    [9, "- 押金不得超過二個月租金：這是法律的明文規定（租賃住宅市場發展及管理條例第 7 條第 1 項）。超過的約定不論綁哪一版都不合法。"],
+    [10, "- 租期不得少於三十日：這是公告的規定，三份公告都寫明（住宅租賃第三點、住宅包租第二點、住宅轉租第三點）。同條例第 4 條另把租期未達三十日的租賃住宅排除在該條例之外。"],
+    [12, "平台決定的是「不分範本版本都檢查」。這兩項檢查只擋送簽，不改已綁定的條文、版面與欄位；已送簽與已完成的合約不受影響。依公告逐項選擇的內容，只在印得出那些條文的範本版本檢查。"]
+   ]
+  },
+  {
+   "file": "docs/adr/0098-signer-verification-is-a-signing-module-deployment-setting-default-sms-phone-in-memory.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [35, "   - 契約上的聯絡電話和簽署驗證用的手機是兩件事（#1492）。聯絡電話是公告的應記載事項，存在合約欄位並印在契約上。本決議的「不寫進合約欄位」只指驗證用的手機，它照舊在送簽時輸入，不存。"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/documents/sublease-consent/send/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "import { LayoutDiagramUnreadableError } from '@/lib/lease-premises/layout-diagram';"],
+    [16, " * 409 `layout_diagram_unreadable`：要附的位置格局示意圖讀不到或內容不符，附件二沒有送出（#1492）。"],
+    [35, "    if (e instanceof LayoutDiagramUnreadableError) return jsonError(409, e.message, 'layout_diagram_unreadable');"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [34, "import { keepManagerIdentity, leaseFamilyContactInputError, normalizeLeaseFamilyContacts, settleSublesseeContact, type ManagerContactIgnored } from '@/lib/lease-party-contact/lease-family';"],
+    [35, "import { LESSEE_EMAIL_BLANK_KEYS, normalizePartyContact, partyContactInputError, partyContactProfileOf, settleLesseeContact } from '@/lib/lease-party-contact/terms';"],
+    [53, "import { rentDepositInputError } from '@/lib/lease-payment-terms/rent-deposit';"],
+    [108, "// 管理人員已經改派、請求帶前一位的地址、電話或信箱時不採用，data 多 manager_contact_ignored（lease-party-contact/lease-family.ts），其他欄位照常存（#1492）。"],
+    [201, "  // 租金與押金（#1492）：由雙方約定的版本才檢查，更早的版本照舊存"],
+    [202, "  const agreed = usesAgreedTerms(contract.contract_type, contract.fields);"],
+    [203, "  const rentDepositError = agreed ? rentDepositInputError(sent) : null;"],
+    [204, "  if (rentDepositError) return jsonError(400, rentDepositError);"],
+    [205, "  // 面積最多兩位小數（#1492）：住宅租賃 v6 以下的存檔照舊，不限"],
+    [206, "  const areaRule = { anyDecimals: !agreed };"],
+    [207, "  const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms, areaRule) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;"],
+    [224, "  // 管理人員已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492）。前端同樣必須重讀草稿"],
+    [225, "  let managerContactIgnored: ManagerContactIgnored | null = null;"],
+    [238, "    // 承租人 Email 空白期間的記錄（原本的 Email、新填了哪幾項）只由伺服器寫：請求帶的值一律丟掉，保留存著的（#1337、#1492）"],
+    [239, "    for (const key of LESSEE_EMAIL_BLANK_KEYS) {"],
+    [240, "      const kept = (contract.fields as unknown as Record<string, unknown>)[key];"],
+    [241, "      if (kept === undefined) delete (fields as unknown as Record<string, unknown>)[key];"],
+    [242, "      else (fields as unknown as Record<string, unknown>)[key] = kept;"],
+    [243, "    }"],
+    [260, "      const kept = keepManagerIdentity((contract.fields as SubleaseContractFields).terms, normalizeLeaseFamilyContacts(sent.terms as LeaseFamilyTerms | null));"],
+    [261, "      putGroup(fields as unknown as Record<string, unknown>, 'terms', kept.terms ?? null);"],
+    [262, "      managerContactIgnored = kept.ignored;"],
+    [292, "        const parsed = parsePremisesMark(body.fields.premises, areaRule);"],
+    [395, "  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}), ...(managerContactIgnored ? { manager_contact_ignored: managerContactIgnored } : {}), ...(bound.ignored ? { template_binding_ignored: bound.ignored } : {}) } });"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/template-upgrade/route.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "import { NextRequest } from 'next/server';"],
+    [2, "import { appendAudit } from '@/lib/audit';"],
+    [3, "import { authorizeIgnoringState } from '@/lib/authorize';"],
+    [4, "import { findClause, selectedClauseIds } from '@/lib/clause-library';"],
+    [5, "import { upgradeDraftFields } from '@/lib/contract-types/lease';"],
+    [6, "import { getContract, saveDraft } from '@/lib/contracts';"],
+    [7, "import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';"],
+    [8, "import { unopenedTemplateFor } from '@/lib/contracts/unopened-template';"],
+    [9, "import { jsonError, jsonOk } from '@/lib/http';"],
+    [10, "import { inOrgTxAs } from '@/lib/org-route';"],
+    [11, "import { settlePremisesKey, withPremisesMark } from '@/lib/premises-mark/contract-draft';"],
+    [12, "import { getProperty } from '@/lib/properties';"],
+    [13, "import { currentTemplate } from '@/lib/template-registry';"],
+    [15, "// 住宅租賃契約的草稿升到新草稿現在會綁的範本版本（#1492，ADR-0005）。存草稿換不掉範本（template-lock.ts），升版只有這一條路。"],
+    [16, "// 請求沒有內容：要升到哪一版由伺服器決定，和建立草稿同一個來源（currentTemplate；開發與測試環境得用 unopenedTemplateFor 指定）。"],
+    [17, "// 做的事："],
+    [18, "// - 綁上新的版本，勾選的選用條款換成平台最新條文；升到 v7 時拿掉已停用的（clause-library.ts 的 RETIRED_FROM_V7）。"],
+    [19, "// - 登記標示照建立草稿的規則，換成物件現在的那一份（withPremisesMark）：草稿上改過的登記標示會被取代。"],
+    [20, "// - 每月繳款日還是舊版的預填值時清空，由雙方重新約定（upgradeDraftFields）；使用者改過的保留。"],
+    [21, "// - 其他欄位與簽名框不動。內容有改動，審閱期的交付日由資料庫清空，要重新交付。"],
+    [22, "// 授權和編輯草稿（PUT /api/contracts/[id]）相同：contract.draft_send。別的組織的、不存在的、格式錯誤的 ID 回 contractNotFound()。"],
+    [23, "// 拒絕（409，合約不變）："],
+    [24, "// - template_upgrade_unsupported：不是住宅租賃契約。"],
+    [25, "// - template_upgrade_not_draft：合約已送簽、已生效、已撤回或已拒簽。"],
+    [26, "// - template_already_latest：草稿綁的版本不比新草稿會綁的舊。"],
+    [27, "// - premises_source_unavailable：呼叫者讀不到物件的登記標示。"],
+    [28, "// - contract_sending：送簽處理中，由資料庫擋下（contract-sending.ts）。"],
+    [29, "// 回應：200 { data: { id, template_id, template_version, previous_template_version, removed_clauses: { id, title }[], pay_day_cleared } }。"],
+    [30, "// pay_day_cleared：這次有沒有清空每月繳款日，畫面用它說明要重選。"],
+    [31, "// previous_template_version 在早期沒綁範本的草稿是 null。"],
+    [33, "const refuse = (message: string, code: string) => jsonError(409, message, code);"],
+    [35, "export async function POST(_request: NextRequest, { params }: ContractRouteCtx) {"],
+    [36, "  const id = await contractIdOf(params);"],
+    [37, "  if (!id) return contractNotFound();"],
+    [38, "  return inOrgTxAs(async (tx) => {"],
+    [39, "    await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });"],
+    [40, "    // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來"],
+    [41, "    const contract = await getContract(tx, id, 'update');"],
+    [42, "    if (!contract) return contractNotFound();"],
+    [43, "    if (contract.contract_type !== 'lease') return refuse('只有住宅租賃契約的草稿提供範本升版。這種合約要用新版範本時，請重新建立草稿', 'template_upgrade_unsupported');"],
+    [44, "    if (contract.status !== 'draft') return refuse('僅草稿可升版；已送簽的合約請先撤回', 'template_upgrade_not_draft');"],
+    [45, "    const template = unopenedTemplateFor('lease') ?? currentTemplate('lease');"],
+    [46, "    const from = contract.fields.templateVersion ?? null;"],
+    [47, "    if (!template || (from ?? 0) >= template.version) return refuse('這份草稿的範本已是最新版本', 'template_already_latest');"],
+    [49, "    const upgraded = upgradeDraftFields(contract.fields, { template });"],
+    [50, "    const property = contract.property_id ? await getProperty(tx, contract.property_id) : null;"],
+    [51, "    const loaded = property ? await withPremisesMark(tx, 'lease', property.rental_unit_id, upgraded) : null;"],
+    [52, "    if (!loaded) return refuse('讀不到物件的登記標示，不能升版', 'premises_source_unavailable');"],
+    [53, "    const fields = settlePremisesKey(loaded, contract.fields);"],
+    [55, "    const kept = selectedClauseIds(fields);"],
+    [56, "    // 標題取平台條款庫的，不取草稿快照的：存草稿不檢查快照的標題，裡面可能是使用者輸入的文字"],
+    [57, "    const removed = selectedClauseIds(contract.fields)"],
+    [58, "      .filter((clauseId) => !kept.includes(clauseId))"],
+    [59, "      .flatMap((clauseId) => findClause(clauseId) ?? [])"],
+    [60, "      .map(({ id: clauseId, title }) => ({ id: clauseId, title }));"],
+    [61, "    const payDayCleared = contract.fields.payDay !== null && fields.payDay === null;"],
+    [62, "    if (!(await saveDraft(tx, id, { fields, signature_fields: contract.signature_fields }))) return contractNotFound();"],
+    [63, "    // 操作紀錄刪不掉（ADR-0019 決議 5）：只放版本、條款代號與有沒有清空，不放任何使用者能改的文字"],
+    [64, "    const payload = { from, to: template.version, removedClauses: removed.map((clause) => clause.id), payDayCleared };"],
+    [65, "    await appendAudit(tx, { action: 'contract.template_upgrade', object: { type: 'contract', id }, payload });"],
+    [66, "    return jsonOk({ data: { id, template_id: template.id, template_version: template.version, previous_template_version: from, removed_clauses: removed, pay_day_cleared: payDayCleared } });"],
+    [67, "  });"],
+    [68, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/audit/actions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [223, "  // 草稿升到新的範本版本（#1492）：payload 只放版本、拿掉的選用條款的代號、有沒有清空每月繳款日，不放標題、條文與其他欄位"],
+    [224, "  'contract.template_upgrade', // 編輯草稿的人把住宅租賃契約的草稿升版。payload 放 from、to、removedClauses 與 payDayCleared"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/sublease-consent.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "import { getFileStore } from '../file-store';"],
+    [6, "import { layoutDiagramToPrint, loadLayoutDiagramPrint, type LayoutDiagramFile } from '../lease-premises/layout-diagram';"],
+    [25, "  | { ok: true; /** 出租人已簽過內容相同的一份，不必重簽。 */ done: boolean; documentId: string; consent: SubleaseConsent; /** 要附的位置格局示意圖的資料列（layoutDiagramToPrint）；不附時是 undefined。 */ diagram: LayoutDiagramFile | null | undefined; signer: Pick<Signer, 'name' | 'email'> }"],
+    [75, "  const diagram = await layoutDiagramToPrint(tx, 'master_lease', contract.fields);"],
+    [76, "  if (current?.status === 'completed' && isDeepStrictEqual(current.fieldValues, JSON.parse(JSON.stringify(consent)))) return { ok: true, done: true, documentId: current.id, consent, diagram, signer };"],
+    [80, "  return { ok: true, done: false, documentId: saved.id, consent, diagram, signer };"],
+    [84, " * 產生 PDF 並線上送簽。讀圖與外部呼叫，不得在交易內。圖讀不到或內容不符時丟 LayoutDiagramUnreadableError，不送出沒有圖的一頁。紙本的附件二隨契約書走（paper.ts）。"],
+    [88, "  const { pdf, pages } = await generateSubleaseConsentPdf(prepared.consent, 'online', await loadLayoutDiagramPrint(getFileStore('general'), prepared.diagram));"]
+   ]
+  },
+  {
+   "file": "src/lib/clause-library.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [188, "const PET_CLAUSE_BODY ="],
+    [189, "  '承租人經出租人書面同意後，得於租賃住宅內飼養寵物，並應自行負責清潔與防疫。承租人飼養寵物，應以善良管理人之注意，保管、使用租賃住宅。違反此項義務，致租賃住宅毀損或滅失者，應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用、收益，致有變更或毀損者，不在此限。';"],
+    [197, "    // v3（#1492）：責任照住宅租賃公告第十二點第二、三項，拿掉公告以外的責任（鄰居受擾、產生異味、回復原狀），用詞改「租賃住宅」。"],
+    [198, "    //   和公告的差異登記在 lease-notice/deviations.ts 的 LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS。v2 以下的快照不變；之後新勾選或升版的草稿用這一版。"],
+    [199, "    body: PET_CLAUSE_BODY,"],
+    [200, "    version: 3,"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/send-plan.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [119, "    case 'signature_page_field_missing':"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-draft/send-blockers.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [52, "  // 簽名頁上沒有這個席位的簽名框（#1492）"],
+    [53, "  'signature_page_field_missing',"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-types/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [48, "| `src/app/api/contracts/[id]/template-upgrade/route.ts` | `POST`。住宅租賃契約的草稿升到新草稿現在會綁的範本版本，回應與操作紀錄列出拿掉的選用條款；其他合約類型回 409 並寫明不提供（#1492） |"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-types/lease-family.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [14, "import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';"],
+    [15, "import { paymentTermIssues, paymentTermsProfileOf, PREFILLED_PAY_DAY } from '../lease-payment-terms/terms';"],
+    [27, "/** 租期的公告限制：不得少於三十日（住宅租賃第三點、住宅包租第二點、住宅轉租第三點）。起迄沒填完或順序顛倒由其他檢核處理，這裡回 false。 */"],
+    [47, " * 由雙方約定的版本另檢查租金是正數、押金有填（#1492）。"],
+    [50, "  type: LeaseFamilyNewType,"],
+    [63, "  missing.push(...rentDepositIssues(type, f), ...noticeLimitIssues(f));"],
+    [105, "    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises), notarized: f.leaseTerms?.notarization === 'agreed', hasParking: f.premises?.hasParking }, payment),"],
+    [157, "    payDay: usesAgreedTerms(type, binding) ? null : PREFILLED_PAY_DAY,"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-types/lease.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';"],
+    [13, "import { LEASE_PAYMENT_PROFILE, paymentTermIssues, PREFILLED_PAY_DAY } from '../lease-payment-terms/terms';"],
+    [58, " *   租期不得少於三十日，是公告的規定（住宅租賃第三點、住宅包租第二點、住宅轉租第三點）。同條例第 4 條另把租期未達三十日的租賃住宅排除在該條例之外。"],
+    [59, " *   平台決定的是不分範本版本都檢查（ADR-0005 的例外）。"],
+    [60, " * - 租金必須是正數、押金必須填（沒有押金時填 0）而且不得為負，兩者都必須是整數，只有範本 v7 起才檢查（#1492）。"],
+    [69, "    {"],
+    [70, "      payDay: fields.payDay,"],
+    [71, "      paymentTerms: paymentTermsWithAnnexFees(fields.paymentTerms, fields.conditionAnnex, fields.premises),"],
+    [72, "      notarized: fields.leaseTerms?.notarization === 'agreed',"],
+    [73, "      hasParking: fields.premises?.hasParking,"],
+    [74, "    },"],
+    [78, "    ...rentDepositIssues('lease', fields),"],
+    [172, "    payDay: usesLeaseNotice(binding) ? null : PREFILLED_PAY_DAY,"],
+    [218, " * 由 v6 以下升到 v7 以上時，每月繳款日還是預填值的清空，由雙方重新約定（#1492）：v7 會把它印成約定，而沒選過的不印成約定。其他日期是使用者改過的，保留。"],
+    [225, "  const upgraded = { ...fields, ...upgradedTemplateBinding(fields, { template: currentTemplate('lease') ?? undefined, ...options }) };"],
+    [226, "  const prefilled = !usesLeaseNotice(fields) && usesLeaseNotice(upgraded) && fields.payDay === PREFILLED_PAY_DAY;"],
+    [227, "  return prefilled ? { ...upgraded, payDay: null } : upgraded;"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-types/master-lease.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [35, "  return leaseFamilyMissingFields('master_lease', f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-types/sublease.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [53, "  const missing = leaseFamilyMissingFields('sublease', f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/covering-master-lease.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import { findCoveringMasterLeaseCase } from '../case-store';"],
+    [14, "/** 涵蓋這個租賃單位的包租案件：租期，與它已簽完的包租契約。 */"],
+    [15, "export interface CoveringMasterLease {"],
+    [16, "  /** 案件的租期起迄（YYYY-MM-DD）。還沒送簽時是 null。 */"],
+    [17, "  leaseStart: string | null;"],
+    [18, "  leaseEnd: string | null;"],
+    [19, "  /** 已簽完的包租契約的欄位。案件不是生效中，或契約還沒簽完時沒有。 */"],
+    [20, "  fields: MasterLeaseContractFields | undefined;"],
+    [21, "}"],
+    [23, "/**"],
+    [24, " * 涵蓋這個租賃單位的包租案件。沒有時回 null。"],
+    [25, " * 建立轉租草稿時租期、權利範圍、包租業的資料與附件三都從這一次的結果取（#1492），不各自再查，條件才不會不一樣。"],
+    [26, " */"],
+    [27, "export async function coveringMasterLeaseCaseOf(tx: OrgTx, rentalUnitId: string): Promise<CoveringMasterLease | null> {"],
+    [29, "  if (!covering) return null;"],
+    [30, "  const { leaseStart, leaseEnd } = covering;"],
+    [31, "  if (covering.state !== 'active') return { leaseStart, leaseEnd, fields: undefined };"],
+    [34, "      WHERE org_id = current_setting('app.org_id', true) AND id = org.case_contract_id(org_id, $1) AND contract_type = 'master_lease' AND status = 'completed'`,"],
+    [35, "    [covering.id],"],
+    [37, "  return { leaseStart, leaseEnd, fields: rows[0]?.fields };"],
+    [38, "}"],
+    [40, "/** 涵蓋這個租賃單位、已簽完的包租契約的欄位。沒有時回 undefined。 */"],
+    [41, "export async function coveringMasterLeaseOf(tx: OrgTx, rentalUnitId: string): Promise<MasterLeaseContractFields | undefined> {"],
+    [42, "  return (await coveringMasterLeaseCaseOf(tx, rentalUnitId))?.fields;"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/create-draft.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [37, "import { carriedContact, LEASE_FAMILY_SIDES } from '../lease-party-contact/lease-family';"],
+    [45, "import { coveringMasterLeaseCaseOf } from './covering-master-lease';"],
+    [173, "      if (contact) fields = { ...(fields as MasterLeaseContractFields), terms: { ...(fields as MasterLeaseContractFields).terms, [LEASE_FAMILY_SIDES.master_lease.person]: contact } };"],
+    [177, "    // 包租案件只查這一次，下面的權利範圍、包租業的資料與附件三都取自同一個結果（#1492）"],
+    [178, "    const masterLease = await coveringMasterLeaseCaseOf(tx, property.rental_unit_id);"],
+    [179, "    const signed = masterLease?.fields;"],
+    [188, "      // 包租業的代表人、營業地址與電話：同一家業者在包租契約簽過的，草稿上得修改。管理人員的資料要等指派之後才帶（practice-platform-fields.ts）"],
+    [189, "      const operator = carriedContact(signed?.terms?.[LEASE_FAMILY_SIDES.master_lease.operator], ['representative', 'registeredAddress', 'phone']);"],
+    [190, "      if (operator) fields = { ...(fields as SubleaseContractFields), terms: { ...(fields as SubleaseContractFields).terms, [LEASE_FAMILY_SIDES.sublease.operator]: operator } };"],
+    [195, "      const filled = signed && usesConditionAnnex(signed) ? signed.repairAnnex : undefined;"],
+    [240, "      const { person } = LEASE_FAMILY_SIDES.sublease;"],
+    [241, "      fields = { ...sublease, terms: { ...sublease.terms, [person]: { ...sublease.terms?.[person], phone: inquiry.phone } } };"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/preview-pdf.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [68, "  return paperConsent ? appendPdf(preview.pdf, (await generateSubleaseConsentPdf(paperConsent, 'paper', layoutDiagram)).pdf) : preview.pdf;"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/renewal-draft.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [36, " * partyBEmail 與 partyBNewItems 是承租人 Email 空白期間草稿存檔的暫存記錄，不帶入（取新草稿的，新草稿沒有這個鍵）。"],
+    [39, " * 附件一「租賃標的現況確認書」（conditionAnnex）與附件三「承租人負責修繕項目及範圍確認書」（tenantRepairAnnex）取上一份的內容，業者能改；"],
+    [40, " * 填表日期（filledOn）不帶入，留空白由送簽前檢查列出：那是上一次填表的日子，帶過來會讓舊的屋況看起來是這次確認的（#1492，RENEWAL_BLANK_DATE_ANNEX_KEYS）。"],
+    [65, "  partyBNewItems: 'new_draft',"],
+    [75, "  conditionAnnex: 'previous',"],
+    [76, "  tenantRepairAnnex: 'previous',"],
+    [82, "/** 內容取上一份、填表日期不帶入的附件（#1492）。 */"],
+    [83, "export const RENEWAL_BLANK_DATE_ANNEX_KEYS = ['conditionAnnex', 'tenantRepairAnnex'] as const;"],
+    [234, "  for (const key of RENEWAL_BLANK_DATE_ANNEX_KEYS) if (previous[key]) next[key] = { ...previous[key], filledOn: '' };"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send-check.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { extraTermsNotice, type ExtraTermsNotice } from '../lease-notice/prohibited-points';"],
+    [37, "import { evaluateRouting, routeSignatures } from '../signature-routing';"],
+    [38, "import { seatsOffSignaturePage } from '../signing';"],
+    [83, "  // 席位有簽名框，但簽名頁上沒有（#1492）。只有由雙方約定的範本版本、線上簽署才擋"],
+    [84, "  | 'signature_page_field_missing'"],
+    [332, "  /** 線上簽署的 PDF 的簽名頁在哪一頁，從 0 起（#1492）。和 fieldPages 同時有值。 */"],
+    [333, "  signaturePage: number | null;"],
+    [345, "  const unknown: PdfPages = { annex: undefined, fieldPages: null, signaturePage: null };"],
+    [350, "    return { annex: checksAnnex ? pages : undefined, fieldPages: checksFields ? pages.pageCount : null, signaturePage: checksFields ? pages.signaturePage : null };"],
+    [372, "/**"],
+    [373, " * 每個席位在簽名頁至少要有一個簽名框（#1492）。放好框之後改內容，簽名頁會往前或往後移，框留在原來的頁碼。"],
+    [374, " * 只對由雙方約定的範本版本檢查，更早的版本照舊。平台不搬框：放在哪裡由使用者決定。"],
+    [375, " */"],
+    [376, "function signaturePageBlock({ contract, inputs }: SendFacts, signaturePage: number | null): SendBlock | null {"],
+    [377, "  if (signaturePage === null || !inputs.routing.ok || !usesAgreedTerms(contract.contract_type, contract.fields)) return null;"],
+    [378, "  const route = routeSignatures(inputs.routing.facts);"],
+    [379, "  if (route.kind !== 'sequence') return null;"],
+    [380, "  const reasons: SendCheckReason[] = seatsOffSignaturePage(contract, route.plan, signaturePage).map((r) => ({ code: 'signature_page_field_missing', ...r }));"],
+    [381, "  return reasons.length > 0 ? refusedBlock(400, reasons.map((r) => r.message).join('。'), 'signature_page_field_missing', reasons) : null;"],
+    [382, "}"],
+    [385, "async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], { annex, fieldPages, signaturePage }: PdfPages): Promise<SendEvaluation> {"],
+    [426, "    const offPage = signaturePageBlock(facts, signaturePage);"],
+    [427, "    if (offPage) blocks.push(offPage);"],
+    [463, "  /** 提醒：換證窗口內、專有部分權利範圍是空的、其他約定事項有填文字。仍得送簽。 */"],
+    [476, "export type ContractSendNotice = SendNotice | RightsScopeEmptyNotice | ExtraTermsNotice;"],
+    [487, "/** 其他約定事項有填文字的提醒（#1492）。和送簽擋不擋無關，所以送不出去時也照樣提醒。 */"],
+    [488, "function extraNotices(contract: Contract): ExtraTermsNotice[] {"],
+    [489, "  const notice = extraTermsNotice(contract.contract_type, contract.fields);"],
+    [490, "  return notice ? [notice] : [];"],
+    [491, "}"],
+    [500, "    notices: [...(evaluation.ok ? evaluation.prepared.notices : []), ...premisesNotices(facts.contract), ...extraNotices(facts.contract)],"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [140, "  const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper', layoutDiagram)).pdf) : contractPdf;"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/template-lock.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "// 草稿升到新版範本走 POST /api/contracts/[id]/template-upgrade（只有住宅租賃契約），不得把升版的結果當成存草稿送進來："]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/tenant-email.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "import { withoutLesseeBlankRecord } from '../lease-party-contact/terms';"],
+    [71, "  // 承租人 Email 空白期間的記錄（partyBEmail、partyBNewItems，#1337、#1492）是草稿存檔的暫存記錄，複製出來的新草稿不帶"],
+    [72, "  if (caseId === null || !isLeaseFamilyContract(source)) return withoutLesseeBlankRecord(source.fields);"],
+    [73, "  const sourceFields = withoutLesseeBlankRecord(source.fields);"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-family-agreed-clauses.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [43, "  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises) ?? {};"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-notice/clauses.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "// 第四、六、七點的租金支付、費用與稅費在 payment-clauses.ts（#1336）。第二點與第二十三點在 premises-clause.ts（#1337）。"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-notice/deviations.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [9, "// 6. LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS：v7 保留的選用條款和公告不同的地方，勾選才印。"],
+    [299, "/** 公告要求、但由其他票處理的點。目前沒有：最後一點（第六點的停車位每月金額）由 #1492 補上。條文照公告印空白的勾選框與填寫處。 */"],
+    [300, "export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [];"],
+    [363, "/**"],
+    [364, " * v7 保留的選用條款和公告的差異（#1492）。勾選才印在第二十一條的「其他約定事項」，所以不在 LEASE_NOTICE_DEVIATIONS 的逐字比對裡。"],
+    [365, " * 測試（optional-clauses.test.ts）確認 `official` 真的在公告第十二點裡、`ours` 就是條款庫現在的條文、保留的每一條都有登記。"],
+    [366, " */"],
+    [367, "export const LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS: readonly (OfficialDeviation & { clauseId: string })[] = ["],
+    [368, "  {"],
+    [369, "    clauseId: 'pet',"],
+    [370, "    where: '第十二點',"],
+    [371, "    official:"],
+    [372, "      '承租人應以善良管理人之注意，保管、使用租賃住宅。承租人違反前項義務，致租賃住宅毀損或滅失者，應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用、收益，致有變更或毀損者，不在此限。',"],
+    [373, "    ours: '承租人經出租人書面同意後，得於租賃住宅內飼養寵物，並應自行負責清潔與防疫。承租人飼養寵物，應以善良管理人之注意，保管、使用租賃住宅。違反此項義務，致租賃住宅毀損或滅失者，應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用、收益，致有變更或毀損者，不在此限。',"],
+    [374, "    reason:"],
+    [375, "      '公告沒有飼養寵物的規定。條款多了出租人書面同意、清潔與防疫；賠償責任照第十二點第二、三項，不加重；選用條款印成一段，「前項義務」改寫成「此項義務」，才不會指到別的約定。條款版本 2 的「鄰居受擾或產生異味」與「回復原狀」是公告以外的責任，已拿掉（#1492）。',"],
+    [376, "  },"],
+    [377, "];"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-notice/payment-clauses.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [62, "  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises) ?? {};"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-notice/prohibited-points.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "// 其他約定事項的提醒（#1492）：業者在「其他約定事項」寫了文字時，送簽前檢查列出公告不得記載（包租是不得約定）的項目。"],
+    [2, "//"],
+    [3, "// 只提醒，不擋下，也不用關鍵字判斷寫了什麼：寫了不得記載的內容，後果是那一條無效（消費者保護法第 17 條第 4 項、租賃住宅市場發展及管理條例第 5 條第 5 項）；"],
+    [4, "// 關鍵字判斷會擋錯，也會讓業者以為沒被擋就是合法。"],
+    [5, "// 三份公告的項目不同，各用自己的清單：住宅租賃與轉租各十項，包租七項。清單和條文放在一起，由條文的反向測試守住。"],
+    [6, "// 只對由雙方約定的範本版本生效（usesAgreedTerms），更早的版本沒有這則提醒。只有純函式。"],
+    [8, "import type { ContractType } from '../labels';"],
+    [9, "import type { NoticePoint } from '../lease-family-clauses';"],
+    [10, "import { MASTER_LEASE_PROHIBITED_POINTS } from '../master-lease-clauses';"],
+    [11, "import { SUBLEASE_PROHIBITED_POINTS } from '../sublease-clauses';"],
+    [12, "import type { ContractFields } from '../types';"],
+    [13, "import { usesAgreedTerms } from './agreed-terms';"],
+    [14, "import { LEASE_PROHIBITED_POINTS } from './clauses';"],
+    [16, "const POINTS: Readonly<Partial<Record<ContractType, readonly NoticePoint[]>>> = {"],
+    [17, "  lease: LEASE_PROHIBITED_POINTS,"],
+    [18, "  master_lease: MASTER_LEASE_PROHIBITED_POINTS,"],
+    [19, "  sublease: SUBLEASE_PROHIBITED_POINTS,"],
+    [20, "};"],
+    [22, "/** 送簽前檢查的提醒：公告不得記載的項目。`items` 照公告的點次，畫面逐項列出。 */"],
+    [23, "export interface ExtraTermsNotice {"],
+    [24, "  code: 'extra_terms_prohibited_points';"],
+    [25, "  message: string;"],
+    [26, "  items: string[];"],
+    [27, "}"],
+    [29, "export function extraTermsNotice(type: ContractType, fields: ContractFields): ExtraTermsNotice | null {"],
+    [30, "  const points = POINTS[type];"],
+    [31, "  if (!points || !usesAgreedTerms(type, fields) || !(fields as { extra?: string }).extra?.trim()) return null;"],
+    [32, "  return {"],
+    [33, "    code: 'extra_terms_prohibited_points',"],
+    [34, "    message: '「其他約定事項」有填寫內容。內政部公告規定下列各項不得寫進契約，寫了那一項約定無效，送簽前請逐項確認。',"],
+    [35, "    items: points.map((p) => p.title),"],
+    [36, "  };"],
+    [37, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [37, "| 草稿存檔時 Email 換成另一個（`settleLesseeContact`） | 逐項和存著的比對，見下 |"],
+    [40, "草稿存檔時 Email 換成另一個的比對規則（`settleLesseeContact`）："],
+    [43, "- 戶籍或營業登記地址、通訊地址、電話三項各自比：和存著的相同的清掉，新填的留下；Email 空白期間新填的也算新填的，見下（只改電話時，前一位的地址不會印進新承租人的契約）。"],
+    [45, "- 只有個人或公司的選擇、換人時清掉的也是這個選擇，回應一樣帶 `lessee_contact_cleared`（#1492）。"],
+    [52, "空白期間新填的地址與電話屬於新的人（#1492）：業者常先改地址電話、後改 Email，中間存過檔。`partyBNewItems` 記下空白期間新填了哪幾項，只存項目名稱，不多存一份個資；空白期間又清空的那一項不再算。它和 `partyBEmail` 同時存在、同時拿掉，寫入、更正、複製與續約的規則也相同（`LESSEE_EMAIL_BLANK_KEYS`），不印在契約上。這個鍵加入之前就空白的舊草稿沒有記錄，資料全部視為前一位的。"],
+    [54, "格式不對的 Email（例如打到一半存檔的 `abc@`）和空白同樣處理（#1492）。"],
+    [58, "| A 存成空白或格式不對的 Email | 資料留著，記下 A |"],
+    [59, "| 空白期間再存 | 記著的 Email 不變，新填的項目加進 `partyBNewItems` |"],
+    [60, "| 空白之後填回 A（大小寫、前後空白不同也算） | 資料全部保留（含空白期間新填的），拿掉記錄 |"],
+    [61, "| 空白之後填另一位 C，或 A 直接改 C | 換人，照上面逐項比對清掉，空白期間新填的留下，拿掉記錄 |"],
+    [94, "| 存檔請求帶的證書字號和存著的不同（改派前打開的另一個分頁） | 地址、電話與信箱保留存著的，不採用請求的（`keepManagerIdentity`）。請求帶的這三項和存著的不同時，回應的 `data` 帶 `manager_contact_ignored`（`code` 與 `message`），寫明沒有採用（#1492）。請求沒有帶證書字號時照請求的 |"],
+    [102, "## 還沒做（新簽約頁）"],
+    [104, "後端已經回傳、畫面還沒處理的兩個標記。兩個都在 `PUT /api/contracts/{id}` 的 `data`："],
+    [106, "| 標記 | 畫面必須做的事 |"],
+    [107, "|---|---|"],
+    [108, "| `lessee_contact_cleared: true` | 重讀草稿，不得用舊內容再存 |"],
+    [109, "| `manager_contact_ignored: { code, message }` | 顯示 `message`，重讀草稿，再讓使用者改現在這位管理人員的資料 |"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/lease-family.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, "import type { LeaseFamilyTerms, LeaseManagerContact, SubleaseContractFields } from '../types';"],
+    [17, "import { normalizePartyContact, onePartyContactIssues, partyContactInputError, partyContactLabelsOf, settleLesseeContact, withoutLesseeBlankRecord, type LesseeContactFields } from './terms';"],
+    [100, "const MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone', 'email'] as const;"],
+    [102, "/** 存草稿回應的 `manager_contact_ignored`：管理人員已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492）。 */"],
+    [103, "export interface ManagerContactIgnored {"],
+    [104, "  code: 'manager_reassigned';"],
+    [105, "  message: string;"],
+    [106, "}"],
+    [107, "export const MANAGER_CONTACT_IGNORED: ManagerContactIgnored = {"],
+    [108, "  code: 'manager_reassigned',"],
+    [109, "  message: `管理人員已經改派，這次帶的管理人員通訊地址、電話與電子郵件信箱沒有採用。其他欄位已儲存`,"],
+    [110, "};"],
+    [118, " * `ignored` 只在請求的地址、電話或信箱因此沒有採用時才有，由存檔的回應帶給前端，前端收到後重讀草稿（#1492）。"],
+    [120, "export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: LeaseFamilyTerms | undefined): { terms: LeaseFamilyTerms | undefined; ignored: ManagerContactIgnored | null } {"],
+    [131, "  // 請求帶的和存著的相同時沒有東西沒採用，不回報"],
+    [132, "  const ignored = stale && MANAGER_CONTACT_ITEMS.some((key) => (next?.manager?.[key] ?? '') !== (stored?.manager?.[key] ?? ''));"],
+    [133, "  return { terms: next || Object.keys(terms).length > 0 ? terms : undefined, ignored: ignored ? MANAGER_CONTACT_IGNORED : null };"],
+    [171, "  const person = LEASE_FAMILY_SIDES.sublease.person;"],
+    [172, "  const lifted = ({ tenantEmail, terms, partyBEmail, partyBNewItems }: SubleaseContractFields): LesseeContactFields => ({ tenantEmail, ...(terms?.[person] ? { partyB: terms[person] } : {}), partyBEmail, partyBNewItems });"],
+    [173, "  const settled = settleLesseeContact(lifted(stored), lifted(next));"],
+    [174, "  const { partyB, partyBEmail, partyBNewItems } = settled.fields;"],
+    [175, "  const { [person]: _contact, ...terms } = next.terms ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars"],
+    [176, "  const merged: LeaseFamilyTerms = { ...terms, ...(partyB ? { [person]: partyB } : {}) };"],
+    [178, "    fields: {"],
+    [179, "      ...withoutLesseeBlankRecord(next),"],
+    [180, "      ...(next.terms || partyB ? { terms: merged } : {}),"],
+    [181, "      ...(partyBEmail === undefined ? {} : { partyBEmail }),"],
+    [182, "      ...(partyBNewItems === undefined ? {} : { partyBNewItems }),"],
+    [183, "    },"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-party-contact/terms.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [14, "import { normalizePartyEmail } from '../party-email';"],
+    [15, "import type { ContractPartyRole, LeasePartyContact, LesseeContactItem, TemplateBinding } from '../types';"],
+    [116, "/** 比對用的 Email：去掉前後空白、不分大小寫。空白與格式不對的（例如打到一半的 `abc@`）都是空字串，當成還沒填（#1492）。 */"],
+    [117, "const emailKey = (email: string | undefined): string => normalizePartyEmail(email ?? '') ?? '';"],
+    [119, "const CONTACT_ITEMS: readonly LesseeContactItem[] = ['registeredAddress', 'mailingAddress', 'phone'];"],
+    [122, "/** 換人判斷用到的欄位。`partyBEmail` 與 `partyBNewItems` 只在 Email 空白的期間存在，由伺服器寫（見 settleLesseeContact）。 */"],
+    [127, "  partyBNewItems?: readonly LesseeContactItem[];"],
+    [130, "/** 只有伺服器能寫的兩個鍵。存檔請求帶的值丟掉，複製與續約不帶。 */"],
+    [131, "export const LESSEE_EMAIL_BLANK_KEYS = ['partyBEmail', 'partyBNewItems'] as const;"],
+    [133, "/** 拿掉 Email 空白期間的記錄。沒有記錄時回傳同一個物件。 */"],
+    [134, "export function withoutLesseeBlankRecord<F extends object>(fields: F): F {"],
+    [135, "  if (!LESSEE_EMAIL_BLANK_KEYS.some((key) => key in fields)) return fields;"],
+    [136, "  const { partyBEmail: _email, partyBNewItems: _items, ...rest } = fields as F & Partial<LesseeContactFields>; // eslint-disable-line @typescript-eslint/no-unused-vars"],
+    [137, "  return rest as F;"],
+    [143, " * 草稿存檔時，承租人聯絡資料跟著「是不是同一位承租人」處理（#1337）。回新的欄位，與這次有沒有因為換人清掉聯絡資料（給前端重讀草稿用）。"],
+    [144, " * `stored` 必須是已帶入案件更正後 Email 的那一份（更正 Email 不算換人，聯絡資料保留，見 tenant-email.ts）。`next` 帶的記錄一律丟掉，只認 `stored` 的。"],
+    [145, " * 格式不對的 Email 和空白同樣處理（#1492）。"],
+    [146, " * - Email 變空白不算換人：資料留著，同時在 `partyBEmail` 記下原本的 Email。空白期間每次存檔都保留這個記錄，"],
+    [147, " *   並在 `partyBNewItems` 記下空白期間新填了地址與電話的哪幾項（只記項目名稱，不多存一份前一位的資料）。"],
+    [148, " * - 空白之後填回同一個 Email（大小寫與前後空白不同也一樣）：資料全部保留，拿掉記錄。"],
+    [149, " * - 空白之後填另一個，或 Email 直接換成另一個：換人。戶籍或營業登記地址、通訊地址、電話三項各自判斷：這次新填的（和存著的不同）"],
+    [150, " *   與空白期間新填的屬於新的人，留下；其餘是前一位的，清掉。個人或公司的選擇：三項裡有任一項留下，用請求的值，否則一起清掉。"],
+    [151, " *   整理後沒有任何內容時拿掉 `partyB`。拿掉記錄。"],
+    [153, " * 沒有聯絡資料要護的時候（`next.partyB` 沒有內容）不記，記著的也一併拿掉。"],
+    [158, "  const base = withoutLesseeBlankRecord(next);"],
+    [159, "  const previous = stored.partyB ?? {};"],
+    [160, "  const newItems = CONTACT_ITEMS.filter((item) => {"],
+    [161, "    const value = trimmed(base.partyB?.[item]);"],
+    [162, "    return value !== '' && (value !== trimmed(previous[item]) || stored.partyBNewItems?.includes(item) === true);"],
+    [163, "  });"],
+    [164, "  const rememberedEmail = storedKey !== '' ? stored.tenantEmail.trim() : stored.partyBEmail;"],
+    [166, "    if (!hasContact(base.partyB) || rememberedEmail === undefined) return { fields: base, cleared: false };"],
+    [167, "    return { fields: { ...base, partyBEmail: rememberedEmail, ...(newItems.length > 0 ? { partyBNewItems: newItems } : {}) }, cleared: false };"],
+    [169, "  const rememberedKey = emailKey(rememberedEmail);"],
+    [171, "  // 只有「個人或公司」時，清掉的是那個選擇，也要回報（#1492）"],
+    [172, "  if (newItems.length === 0) return { fields: withoutLesseeContact(base), cleared: hasContact(base.partyB) || CONTACT_ITEMS.some((item) => trimmed(previous[item]) !== '') };"],
+    [173, "  const cleared = CONTACT_ITEMS.some((item) => trimmed(previous[item]) !== '' && !newItems.includes(item));"],
+    [174, "  // 三項裡沒有前一位的：全部是新填的，原樣"],
+    [175, "  if (CONTACT_ITEMS.every((item) => newItems.includes(item) || trimmed(base.partyB?.[item]) === '')) return { fields: base, cleared };"],
+    [176, "  const kept: Record<string, unknown> = Object.fromEntries(newItems.map((item) => [item, base.partyB?.[item]]));"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-payment-terms/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [13, "| `rent-deposit.ts` | 月租金與押金（#1492）：送簽前，租金必須是正數、押金必須填（沒有押金時填 0）而且不得為負，兩者都必須是整數；存草稿時兩者必須是空值或 0 以上的整數，其他回 400。只對下面「哪些範本版本用這一層」的版本生效 |"],
+    [40, "- 附件一第 11 項的月繳金額帶到費用條文、沒有車位時不印停車位金額，三種合約都用 `paymentTermsWithAnnexFees`。有沒有車位只看登記標示的 `hasParking`（包租與轉租 #1317，住宅租賃 #1492），不看附件一第 3 項，沒選有無車位時照印。"],
+    [41, "- 附件一第 3 項選「無停車位」時，附件一第 11 項的停車位金額三種合約都不帶到費用條文（`annexFeeAmounts`）。管理費由承租的一方負擔、登記標示有車位時，停車位金額必須自己填，沒填時列為缺漏，填 0 算有填。"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-payment-terms/annex-fees.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [43, " * 有沒有車位只看登記標示的 `hasParking`，和租賃標的那一條相同，不看附件一第 3 項（包租與轉租 #1317，住宅租賃 #1492）。"],
+    [45, "export function paymentTermsWithAnnexFees(terms: LeasePaymentTerms | undefined, annex: ConditionAnnex | undefined, premises: Pick<PremisesMark, 'hasParking'> | undefined): LeasePaymentTerms | undefined {"],
+    [47, "  // 沒有車位時，不印停車位管理費：這一條自己存的金額也不用。還沒選有無車位時照印"],
+    [48, "  const noParking = premises?.hasParking === false;"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-payment-terms/rent-deposit.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "// 月租金與押金的檢查（#1492）：由雙方約定的範本版本才用（usesAgreedTerms：住宅租賃 v7、包租 v6、轉租 v5 起）。更早的版本照舊，不經過這裡。"],
+    [2, "//"],
+    [3, "// 三份公告都要記載租金與押金的金額。押金空白時條文印空格，看起來像還沒約定，所以列為缺漏；沒有押金時填 0。"],
+    [4, "// 押金上限（二個月租金）與租期下限不分版本，在 contract-types/lease-family.ts 的 noticeLimitIssues。"],
+    [5, "// 只有純函式，client 端也能引用。"],
+    [7, "import type { ContractType } from '../labels';"],
+    [8, "import { usesAgreedTerms } from '../lease-notice/agreed-terms';"],
+    [9, "import type { LeaseTermsFields, TemplateBinding } from '../types';"],
+    [11, "const RENT = '月租金';"],
+    [12, "const DEPOSIT = '押金';"],
+    [14, "/**"],
+    [15, " * 送簽前的缺漏：租金不是大於 0 的整數、押金空白或不是 0 以上的整數。租金空白由各合約既有的必填檢查列，這裡不重複。"],
+    [16, " * 存檔的檢查（rentDepositInputError）只擋新存的值：草稿升版會留下舊版範本存的小數、負數與空字串，由這裡擋下。"],
+    [17, " */"],
+    [18, "export function rentDepositIssues(type: ContractType, f: Pick<LeaseTermsFields, 'rent' | 'deposit'> & TemplateBinding): string[] {"],
+    [19, "  if (!usesAgreedTerms(type, f)) return [];"],
+    [20, "  const rent: unknown = f.rent;"],
+    [21, "  const deposit: unknown = f.deposit;"],
+    [22, "  const issues: string[] = [];"],
+    [23, "  if (rent != null && !(Number(rent) > 0)) issues.push(`${RENT}（必須大於 0）`);"],
+    [24, "  else if (rent != null && !Number.isInteger(rent)) issues.push(`${RENT}（必須是整數）`);"],
+    [25, "  if (deposit == null || deposit === '') issues.push(DEPOSIT);"],
+    [26, "  else if (!(Number.isInteger(deposit) && (deposit as number) >= 0)) issues.push(`${DEPOSIT}（必須是 0 以上的整數）`);"],
+    [27, "  return issues;"],
+    [28, "}"],
+    [30, "/** 存草稿（PUT /api/contracts/[id]）時的檢查：請求帶的租金與押金必須是空值或 0 以上的整數。回 null 是沒問題。 */"],
+    [31, "export function rentDepositInputError(sent: Record<string, unknown>): string | null {"],
+    [32, "  const wrong = (v: unknown) => v !== null && v !== undefined && !(typeof v === 'number' && Number.isInteger(v) && v >= 0);"],
+    [33, "  if (wrong(sent.rent)) return `${RENT}必須是 0 以上的整數`;"],
+    [34, "  if (wrong(sent.deposit)) return `${DEPOSIT}必須是 0 以上的整數`;"],
+    [35, "  return null;"],
+    [36, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-payment-terms/terms.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [133, "/** 由雙方約定之前的範本版本（住宅租賃 v6、包租 v5、轉租 v4 以下），建立草稿時預填的每月繳款日。升版時用它判斷使用者有沒有改過（#1492）。 */"],
+    [134, "export const PREFILLED_PAY_DAY = 5;"],
+    [144, "  /** 租賃標的有車位（登記標示的 `hasParking`）。三種合約都帶（#1317、#1492）。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-premises/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [24, "| 轉租 v5 | 涵蓋這個租賃單位、已簽完、案件生效中的包租契約。包租契約是 v5 以下時沒有這個值 | `coveringMasterLeaseCaseOf`（`src/lib/contracts/covering-master-lease.ts`） |"],
+    [33, "| `scope.ts` | 給契約本文以外的地方讀（附件二、轉租後通知出租人的信）。`leaseScopeOf`：這份契約的租賃範圍，新版本讀 `premisesTerms`，舊版本讀 `terms.scope`。`premisesPlaceOf`：租賃標的寫哪一間，新版本而且沒有門牌時是房屋稅籍編號，其餘是地址（#1492）。資料庫的 `org.owner_sublease_notice`（migration 0525）是同一個規則，兩邊要一起改 |"],
+    [41, "`premisesIssues` 把登記標示的缺漏（`missingPremisesItems`，必填集合只寫在 `premises-mark/missing.ts`）和契約自己的項目合成一份，順序照公告第二點：門牌（無門牌時是房屋稅籍編號）、基地坐落、建號、專有部分面積、主建物、附屬建物、共有部分、車位的有無與個數、他項權利、查封、租賃範圍、汽車與機車停車位的位置、車位使用時間。`PREMISES_ISSUE_ORDER` 是順序表，`premises-mark` 新增項目時必須在這裡排位置（`terms.test.ts` 會失敗）。面積超過兩位小數時也列入，附屬建物與共有部分只有這種情形才列（這兩項得不填）。"],
+    [57, "其他約定事項（`extra`，#1492）：有填文字時，送簽前檢查回一則提醒（`notices`，`code` 是 `extra_terms_prohibited_points`，`items` 逐項列出這一份公告不得記載或不得約定的事項），不擋送簽，也不用關鍵字判斷內容。住宅租賃 v7 用租賃公告的十項、包租 v6 用包租公告的七項、轉租 v5 用轉租公告的十項，更早的版本沒有（`lease-notice/prohibited-points.ts`）。"],
+    [59, "簽名框（#1492）：這三個版本線上簽署時，每個簽署席位在簽名頁至少要有一個簽名框。放好框之後改內容，簽名頁可能往前或往後移，框留在原來的頁碼。沒有時送簽前擋下（`signature_page_field_missing`），訊息寫明是誰、簽名頁是第幾頁。平台不自動搬框；簽名頁以外多放的框照舊允許；紙本不檢查（`send-check.ts` 的 `signaturePageBlock`）。"],
+    [76, "| 附件二也附同一張圖（#1492） | 包租 v6 起，附件二（同意轉租範圍確認書）的最後一頁也是這一頁，線上與紙本都附：官方備註「同意轉租範圍如為一部者，應檢附該部分位置示意圖」，而且附件二單獨交給次承租人。附件二的內容記下圖的編號，換了圖就是內容變了，出租人要重簽。單獨重送附件二時圖讀不到，回 409 `layout_diagram_unreadable`，不送出 | `src/lib/sublease-consent/`、`src/lib/case-documents/sublease-consent.ts` |"],
+    [90, "面積（登記面積與租賃範圍的面積）最多兩位小數，超過回 400 並寫明是哪一項，不四捨五入（#1492）：條文印到小數第二位，存三位會印出和登記不同的數字。物件的登記標示寫入介面用同一個規則。住宅租賃 v6 以下的草稿存檔照舊，不限小數位（`anyDecimals`）。存檔擋不到的值有三種來源：v6 草稿升版、物件的舊登記標示、續約帶入上一份。新範本送簽前由 `premisesIssues` 逐項列出，寫明是哪一項、第幾列、怎麼改。"],
+    [105, "## 還沒做（新簽約頁）"],
+    [107, "- 送簽前檢查的 `notices` 必須顯示：`rights_scope_empty` 顯示 `message`；`extra_terms_prohibited_points` 顯示 `message`，並逐項列出 `items`。目前草稿頁與文件頁都沒有顯示 `notices`。"],
+    [108, "- `signature_page_field_missing` 已經列在「送簽前還差」，連結帶到簽署區域編輯器。編輯器必須讓使用者看得出哪一頁是簽名頁。"],
+    [109, "- 存檔回 400 的面積、月租金與押金，畫面必須把說明顯示在那一格旁邊。"],
+    [110, "- 租賃範圍改選「全部」時，畫面必須清掉部分範圍的面積（`premisesTerms.partArea` 傳 null）。送簽前檢查不看這個舊值，但是存檔不分範圍都檢查格式：留著三位小數的舊面積再送出，存檔會回 400，而這一格已經不在畫面上。"],
+    [111, "- 送簽前檢查的說明一律在項目後面接「還沒填」。面積、月租金與押金的格式錯誤（例如「專有部分面積共計（最多兩位小數，請改成兩位以內）還沒填」）其實已經填了，句尾必須改成符合實情的寫法，例如「需要修改」。"],
+    [112, "- 範本升版 `POST /api/contracts/{id}/template-upgrade`（只有住宅租賃契約的草稿）：畫面必須放按鈕，按之前寫明兩件事：草稿上改過的登記標示會換成物件現在的那一份，內容改動後要重新交付契約全文。成功後逐條顯示 `removed_clauses` 的標題；`pay_day_cleared` 是 `true` 時，畫面必須說明每月繳款日已清空、必須重選。原因寫「原本的 5 日和系統預填值相同，無法確認是不是雙方約定的」，不寫「你沒有選過」：使用者自己選 5 日的草稿也會清空。再重讀草稿。回 409 時顯示 `error`。"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-premises/layout-diagram-page.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "// 契約書最後一頁的位置格局示意圖（#1337，公告第二點（二）1），包租附件二的最後一頁也用同一頁（#1492）：有沒有這一頁由契約欄位決定，不用讀圖。"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-premises/scope.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "// 這份契約的租賃標的（哪一間，#1492）與租賃範圍（全部或一部，#1317），給契約本文以外的地方讀：附件二，與轉租後通知出租人的信。"],
+    [5, "// 屋主讀轉租通知的資料庫函式有同一份取值規則：db/migrations/0525_owner_sublease_notice_no_doorplate.sql。兩處必須一起改，"],
+    [9, "import { doorplateOf, partRangeText } from '../lease-notice/premises-clause';"],
+    [10, "import { BLANK } from '../official-forms';"],
+    [26, "/**"],
+    [27, " * 租賃標的寫哪一間：有門牌是物件的地址；沒有門牌時是房屋稅籍編號，和契約本文、位置格局示意圖頁同一個判斷（doorplateOf，#1492）。"],
+    [28, " * 更早的版本沒有「無門牌」可選，一律是地址欄，取值不變。"],
+    [29, " */"],
+    [30, "export function premisesPlaceOf(type: 'master_lease' | 'sublease', fields: MasterLeaseContractFields | SubleaseContractFields): string {"],
+    [31, "  const door = usesAgreedTerms(type, fields) ? doorplateOf(fields) : undefined;"],
+    [32, "  return door?.noDoorplate ? `房屋稅籍編號：${door.houseTaxNo || BLANK}` : fields.propertyAddress;"],
+    [33, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-premises/terms.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "import { hasAtMostTwoDecimals, missingPremisesItems, overPreciseAreas, type PremisesMark } from '../premises-mark';"],
+    [139, "  'accessoryBuildings',"],
+    [140, "  'commonParts',"],
+    [158, "/** 面積超過兩位小數時接在項目名稱後面，寫明怎麼改（#1492）。不替使用者四捨五入。 */"],
+    [159, "const AREA_DECIMALS_HINT = '（最多兩位小數，請改成兩位以內）';"],
+    [162, " * 送簽前的缺漏：租賃標的還沒填的項目，順序照公告第二點（門牌、基地坐落、建號、專有部分面積、主建物、附屬建物、共有部分、車位、他項權利、查封，再租賃範圍、車位的位置與使用時間）。"],
+    [163, " * 面積超過兩位小數的也列（#1492），附屬建物與共有部分只有這種情形才列：存檔只擋新存的值，舊版草稿升版、物件的舊登記標示與續約帶入的值由這裡擋下。只有印租賃標的的範本版本呼叫這個函式。"],
+    [176, "  for (const item of overPreciseAreas(mark ?? {})) add(item.key, `${item.label}${AREA_DECIMALS_HINT}`);"],
+    [189, "    else if (!hasAtMostTwoDecimals(terms.partArea)) add('partArea', `${L.partArea}${AREA_DECIMALS_HINT}`);"],
+    [224, " * `anyDecimals`：不限面積的小數位，只給住宅租賃 v6 以下的草稿存檔用（#1492，和 parsePremisesMark 相同）。"],
+    [226, "export function premisesTermsInputError(value: unknown, { anyDecimals = false }: { anyDecimals?: boolean } = {}): string | null {"],
+    [244, "      if (!anyDecimals && !hasAtMostTwoDecimals(v)) return `${L.partArea}最多兩位小數`;"]
+   ]
+  },
+  {
+   "file": "src/lib/pdf-layout-diagram.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { LAYOUT_DIAGRAM_PAGE_TITLE, LayoutDiagramMissingError, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';"],
+    [11, "/** `caption` 是標題下一行（layoutDiagramCaption）。契約書與附件二（#1492）共用。 */"],
+    [12, "export async function drawLayoutDiagramPage(w: Writer, caption: string, diagram: LayoutDiagramPrint | undefined): Promise<void> {"],
+    [17, "  w.text(caption, BODY_SIZE, { gapAfter: IMAGE_GAP });"]
+   ]
+  },
+  {
+   "file": "src/lib/pdf-lease-family.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [21, "import { layoutDiagramCaption, layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';"],
+    [141, "  if (layoutDiagramPageRequired(type, fields)) await drawLayoutDiagramPage(w, layoutDiagramCaption(fields), attachments.layoutDiagram);"]
+   ]
+  },
+  {
+   "file": "src/lib/pdf.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [18, "import { layoutDiagramCaption, layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';"],
+    [448, "  if (layoutDiagramPageRequired('lease', fields)) await drawLayoutDiagramPage(w, layoutDiagramCaption(fields), attachments.layoutDiagram);"]
+   ]
+  },
+  {
+   "file": "src/lib/premises-mark/index.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "export { hasAtMostTwoDecimals, overPreciseAreas, parsePremisesMark, PREMISES_MARK_LIMITS, type ParsePremisesMarkResult } from './parse';"]
+   ]
+  },
+  {
+   "file": "src/lib/premises-mark/parse.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [14, "// 只檢查形狀與範圍：文字長度上限、面積大於 0 而且最多兩位小數（登記面積記到小數兩位，#1492）、個數是 0 以上的整數、清單的列數上限、選項的值。"],
+    [52, "    /** 面積超過兩位小數：清單換成列的訊息時，要寫明是這個原因。 */"],
+    [53, "    readonly decimals = false,"],
+    [71, "/** 最多兩位小數。面積不替使用者四捨五入，超過時擋下（#1492）。 */"],
+    [72, "export const hasAtMostTwoDecimals = (value: number): boolean => Math.round(value * 100) / 100 === value;"],
+    [74, "/** 登記標示裡記面積的項目。 */"],
+    [75, "export type PremisesAreaItem = 'exclusiveArea' | 'mainFloors' | 'accessoryBuildings' | 'commonParts';"],
+    [77, "/**"],
+    [78, " * 登記標示裡超過兩位小數的面積，清單寫明是第幾列（從 1 起）。給契約送簽前的檢查用（#1492）："],
+    [79, " * 寫入介面擋得到新存的值，擋不到規則加上之前就存著、之後帶進契約的值。"],
+    [80, " */"],
+    [81, "export function overPreciseAreas(mark: PremisesMark): { key: PremisesAreaItem; label: string }[] {"],
+    [82, "  const found: { key: PremisesAreaItem; label: string }[] = [];"],
+    [83, "  if (mark.exclusiveArea !== undefined && !hasAtMostTwoDecimals(mark.exclusiveArea)) found.push({ key: 'exclusiveArea', label: LABELS.exclusiveArea });"],
+    [84, "  for (const key of ['mainFloors', 'accessoryBuildings', 'commonParts'] as const) {"],
+    [85, "    const rows = (mark[key] ?? []).flatMap((row, i) => (hasAtMostTwoDecimals(row.area) ? [] : [i + 1]));"],
+    [86, "    if (rows.length > 0) found.push({ key, label: `${LABELS[key]}第 ${rows.join('、')} 列` });"],
+    [87, "  }"],
+    [88, "  return found;"],
+    [89, "}"],
+    [91, "type ReadArea = (field: string, value: unknown) => number | undefined;"],
+    [101, "function areaWithTwoDecimals(field: string, value: unknown): number | undefined {"],
+    [102, "  const v = area(field, value);"],
+    [103, "  if (v !== undefined && !hasAtMostTwoDecimals(v)) throw new Invalid(field, `${LABELS[field]}最多兩位小數`, undefined, true);"],
+    [104, "  return v;"],
+    [105, "}"],
+    [139, "      const row = `${LABELS[field]}第 ${i + 1} 列的`;"],
+    [140, "      throw new Invalid(field, error.decimals ? `${row}面積最多兩位小數` : `${row}每個欄位都要填，面積必須大於 0`, i);"],
+    [163, "/**"],
+    [164, " * 檢查一份登記標示的形狀與範圍。回傳去掉不認得的鍵與空值之後的內容。"],
+    [165, " * `anyDecimals`：不限面積的小數位。只給更早範本版本（住宅租賃 v6 以下）的草稿存檔用，那些版本的存檔行為不變（#1492）。"],
+    [166, " */"],
+    [167, "export function parsePremisesMark(input: unknown, { anyDecimals = false }: { anyDecimals?: boolean } = {}): ParsePremisesMarkResult {"],
+    [168, "  const readArea: ReadArea = anyDecimals ? area : areaWithTwoDecimals;"],
+    [177, "      exclusiveArea: readArea('exclusiveArea', input.exclusiveArea),"],
+    [179, "        complete({ floor: text('mainFloors', r.floor), area: readArea('mainFloors', r.area) }),"],
+    [183, "        complete({ use: text('accessoryBuildings', r.use), area: readArea('accessoryBuildings', r.area) }),"],
+    [189, "          area: readArea('commonParts', r.area),"]
+   ]
+  },
+  {
+   "file": "src/lib/signing.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [77, "/**"],
+    [78, " * 有簽名框、但簽名頁上一個都沒有的席位，依簽署順序列出（#1492）。放好框之後本文變長或變短，框的頁碼仍有效，卻已經不在簽名頁。"],
+    [79, " * 完全沒有框的席位由 missingSignatureFields 列，這裡不重複。簽名頁以外多放的框不影響。"],
+    [80, " * @param signaturePage 簽名頁，從 0 起。"],
+    [81, " */"],
+    [82, "export function seatsOffSignaturePage(contract: Pick<Contract, 'contract_type' | 'signature_fields'>, plan: SignaturePlan, signaturePage: number): { seatRuleId: string; message: string }[] {"],
+    [83, "  return plan.seats"],
+    [84, "    .filter((seat) => {"],
+    [85, "      const fields = fieldsOfSeat(plan, seat.ruleId, contract.signature_fields);"],
+    [86, "      return fields.length > 0 && !fields.some((f) => f.page === signaturePage);"],
+    [87, "    })"],
+    [88, "    .map((seat) => ({ seatRuleId: seat.ruleId, message: `${seatLabel(plan.seats, seat, contract.contract_type)}在簽名頁（第 ${signaturePage + 1} 頁）沒有簽名框，請在簽名頁放一個` }));"],
+    [89, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-consent/index.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "import { layoutDiagramCaption, layoutDiagramPageRequired } from '../lease-premises/layout-diagram-page';"],
+    [13, "import { leaseScopeOf, premisesPlaceOf } from '../lease-premises/scope';"],
+    [103, "function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'lessorName' | 'operatorName' | 'units' | 'layoutDiagram' | 'terminationReasons'> {"],
+    [113, "        address: premisesPlaceOf('master_lease', fields),"],
+    [122, "    // 官方備註：同意轉租範圍如為一部者，應檢附該部分位置示意圖。有沒有這一頁和契約書同一個判斷"],
+    [123, "    ...(layoutDiagramPageRequired('master_lease', fields) ? { layoutDiagram: { id: fields.layoutDiagramId!, caption: layoutDiagramCaption(fields) } } : {}),"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-consent/pdf.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "// 包租契約出租一部分時，最後一頁是位置格局示意圖，和契約書的那一頁相同（#1492）。"],
+    [7, "import type { LayoutDiagramPrint } from '../lease-premises/layout-diagram-page';"],
+    [9, "import { drawLayoutDiagramPage } from '../pdf-layout-diagram';"],
+    [27, "/** `layoutDiagram`：`consent.layoutDiagram` 有值時必須帶圖的內容，沒帶時丟 LayoutDiagramMissingError。沒有值時帶了也不印。 */"],
+    [28, "export async function generateSubleaseConsentPdf(consent: SubleaseConsent, signingMethod: SigningMethod = 'online', layoutDiagram?: LayoutDiagramPrint): Promise<{ pdf: Uint8Array; pages: SubleaseConsentPages }> {"],
+    [43, "  if (consent.layoutDiagram) await drawLayoutDiagramPage(w, consent.layoutDiagram.caption, layoutDiagram);"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-consent/types.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "  /** 租賃住宅標的：完整地址，沒有門牌時是房屋稅籍編號（premisesPlaceOf）。 */"],
+    [38, "  /**"],
+    [39, "   * 包租契約出租一部分而且有圖時（包租契約書 v6 起），附在最後一頁的位置格局示意圖（#1492）。沒有這一頁時沒有這個鍵。"],
+    [40, "   * `id` 是圖的編號：換了圖就是內容變了，出租人要重簽。`caption` 是標題下一行。圖的內容不存在這裡，產出 PDF 時才讀。"],
+    [41, "   */"],
+    [42, "  layoutDiagram?: { id: string; caption: string };"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-owner-notice/owner-read.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "// 屋主讀轉租通知的四項（#1025，ADR-0112 決議 8）。入口與條件在資料庫（migration 0327，租賃範圍與沒有門牌的物件的取值在 0525）。"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-owner-notice/queue.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [8, "import { leaseScopeOf, premisesPlaceOf } from '../lease-premises/scope';"],
+    [73, "  // 標的、範圍與通訊地址的取值規則，屋主讀四項的定義者函式有同一份：db/migrations/0525_owner_sublease_notice_no_doorplate.sql。兩處必須一起改"],
+    [76, "    propertyAddress: str(premisesPlaceOf('sublease', fields)),"]
+   ]
+  },
+  {
+   "file": "src/lib/template-registry.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [57, " * 打開的條件：新的簽約頁串接完成，能填下列每一項；而且畫面能顯示送簽前檢查的缺漏與提醒。只填得了一部分時不得打開，草稿會永遠卡在送簽前還差。"],
+    [58, " * - lease：上限 6。v7 要能填：雙方約定事項 `leaseTerms`（#1335）；租金支付、費用與稅費 `paymentTerms`（#1336）；租賃標的 `premises` 與 `premisesTerms`、出租一部分時的位置格局示意圖、"],
+    [59, " *   當事人的地址與電話 `partyA` 與 `partyB`（#1337）；附件一「租賃標的現況確認書」`conditionAnnex` 與附件三「承租人負責修繕項目及範圍確認書」`tenantRepairAnnex`（#1338）。打開時刪掉這一列，並把 `DEFAULT_TEMPLATE` 換成 v7。"],
+    [60, " * - master_lease：上限 5。v6 要能填：`paymentTerms` 與 `leaseTerms`，由雙方選，沒有系統預設值（#1316）；`premises`、`premisesTerms`、示意圖，"],
+    [61, " *   當事人與管理人員的聯絡資料 `terms.partyA`、`terms.partyB`、`terms.manager`（#1317）。打開時刪掉這一列。"],
+    [62, " * - sublease：上限 3。v5 要能填：和包租 v6 相同的各項（#1316、#1317），加上附件一的 12 項（#1318）與附件三的修繕項目（#1319）。打開時刪掉這一列，新草稿綁 v5。"],
+    [63, " * 打開之後不得退回舊版：續約會把已約定的費用負擔帶進欄位，舊版的條文卻不印，雙方約定的內容就從契約漏掉（#1492）。"]
+   ]
+  },
+  {
+   "file": "src/lib/types.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [728, "  /**"],
+    [729, "   * 承租人 Email 空白的期間，`partyB` 的地址與電話裡新填了哪幾項（#1492）：這幾項屬於新的人，之後填另一個 Email 時留下。只記項目名稱，不印在契約上。"],
+    [730, "   * 和 `partyBEmail` 同時存在、同時拿掉，由伺服器寫，請求帶的值丟掉；複製與續約不帶。沒有這個鍵代表空白期間沒有新填的。"],
+    [731, "   */"],
+    [732, "  partyBNewItems?: readonly LesseeContactItem[];"],
+    [965, "/** 當事人聯絡資料裡的地址與電話三項（#1492）。換承租人時逐項判斷是前一位的還是新填的，見 lease-party-contact/terms.ts。 */"],
+    [966, "export type LesseeContactItem = 'registeredAddress' | 'mailingAddress' | 'phone';"],
+    [1056, "  /** 承租人 Email 空白期間新填了哪幾項（#1492）。規則同 `LeaseContractFields.partyBNewItems`。只有伺服器寫。 */"],
+    [1057, "  partyBNewItems?: readonly LesseeContactItem[];"]
+   ]
+  }
+ ]
+}

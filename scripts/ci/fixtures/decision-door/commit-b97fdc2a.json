@@ -1,0 +1,89 @@
+{
+ "kind": "commit",
+ "number": null,
+ "group": "tune",
+ "range": {
+  "base": "3a60fce7f644f0453a5e80d705a07d93a8ba8f98",
+  "head": "b97fdc2a2eb7aba2b2efd825c58aa117be44af3b"
+ },
+ "title": "#1268 審查修正：既有案件留更正後的承租人、送簽期間才更正的最後防線、只在目前合約進行中時不換人",
+ "body": "",
+ "handoff_issue": 1268,
+ "added": [
+  {
+   "file": "docs/adr/0023-cases-born-from-contract-wizard-on-behalf-by-mandate-scope.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "> 2026-12-22 修訂（#1268）：決議 5 補上換人的規則。合約被拒簽或撤回後，乙方換了人再送簽，系統在送簽的同一個交易關閉前一位 `lessee` 的 `valid_period`，不刪列，並加入新的承租人。案件事件是 `member_ended` 與 `member_added`，稽核是 `case_member.end` 與 `case_member.add`。乙方的 email 格式不符、對不到人時，也關閉前一位。更正過 email 的同一位承租人不是換人，成員不變。`co_lessee` 不受影響。案件目前的合約是另一份，而且在簽署中或已完成時，成員不變。草稿的乙方跟著案件現在的承租人：複製新草稿時帶入他的 email；草稿存的是更正前的 email 時，存檔、記錄交付日與送簽前換成更正後的。已送簽的合約內容不改（ADR-0006）。原文保留。"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/commands.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [25, "import { getContract } from '../contracts/repository';"],
+    [28, "import { isSigningStatus } from '../types';"],
+    [382, " * 送簽時，讓案件的承租人和這份合約的乙方一致（#1268，ADR-0023 決議 5）。呼叫端已把合約改成送簽。"],
+    [387, " * 共同承租人不動。案件目前的合約是另一份，而且在簽署中或已完成時，什麼都不改：承租人端讀的是目前的合約，換人會讓這份合約的承租人讀到別人的。"],
+    [397, "  const currentId = (await getCase(tx, caseId))?.currentContractId ?? null;"],
+    [398, "  if (currentId !== null && currentId !== contract.id) {"],
+    [399, "    const other = await getContract(tx, currentId);"],
+    [400, "    if (other && (isSigningStatus(other.status) || other.status === 'completed')) return;"],
+    [401, "  }"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/current-lessee.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "// 合約上的乙方 email，對到案件現在的哪一位承租人（#1053、#1268）。只讀。"],
+    [12, "  /** 合約上的 email 是更正之前的，這個人現在用別的 email。 */"],
+    [28, " * 從合約的乙方 email 出發，沿著更正 email 的紀錄（member_replaced 事件）找到現在的人。"],
+    [45, "  let lessee: Omit<CurrentLessee, 'corrected'> | null = null;"],
+    [46, "  // 走到底，取最後一位有效的：#1268 之前更正前與更正後的人可能都有效，這時留更正後的"],
+    [47, "  for (let id = start; id !== undefined && !seen.has(id); id = next.get(id)) {"],
+    [48, "    seen.add(id);"],
+    [49, "    lessee = active.get(id) ?? lessee;"],
+    [51, "  return lessee ? { ...lessee, corrected: lessee.partyId !== start } : null;"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-signing.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { appendContractEvent, getContract, getContractCaseId } from './contracts';"],
+    [3, "import { withCorrectedTenantEmail } from './contracts/tenant-email';"],
+    [87, "      // 乙方的 email 在產出 PDF 的期間被更正（#1268）：送簽一開始帶入過一次，這裡是最後防線，不把邀請寄到失效的地址。重新送簽會帶入更正後的"],
+    [88, "      if ((await withCorrectedTenantEmail(tx, await getContractCaseId(tx, subject.id), contract)) !== contract.fields) {"],
+    [89, "        throw new SigningRefusal(409, '乙方的 Email 剛更正，請重新送簽');"],
+    [90, "      }"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/tenant-email.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "// 照原樣送簽，簽署邀請會寄到已經失效的地址。已送簽的合約不得改寫（ADR-0006），這裡只算草稿的欄位。"],
+    [23, " * - 來源是前一位承租人的合約（換人之後複製更早的一份）：姓名與 email 換成現在的承租人，前一位的聯絡資料不帶，新的承租人才不會看到。"],
+    [24, " * - 案件現在沒有承租人，或不是租賃類的合約：原樣沿用。"],
+    [32, "  const lessee = (await listActiveLessees(tx, caseId)).at(-1);"],
+    [33, "  if (!lessee) return source.fields;"],
+    [34, "  const party = { tenantName: lessee.name, tenantEmail: lessee.email };"],
+    [40, "    // 包租合約的乙方是業者自己，聯絡資料是公司的，照樣沿用"]
+   ]
+  },
+  {
+   "file": "src/lib/tenant/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [38, "合約被拒簽或撤回後換了乙方再送簽，`settleContractLessee`（`src/lib/case-store/commands.ts`）在送簽的交易內關閉前一位的成員列、加入新的承租人，寫案件事件 `member_ended` 與稽核 `case_member.end`。「合約上的乙方是現在的哪一位承租人」只有 `findCurrentLessee`（`src/lib/case-store/current-lessee.ts`）一份判斷：沿著 `member_replaced` 找更正後的人，所以更正 email 不會被當成換人。"]
+   ]
+  }
+ ]
+}

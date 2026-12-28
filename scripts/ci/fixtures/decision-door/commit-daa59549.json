@@ -1,0 +1,24 @@
+{
+ "kind": "commit",
+ "number": null,
+ "group": "tune",
+ "range": {
+  "base": "933d72aef93754e489681ae640c5572f7d852d74",
+  "head": "daa59549dc72405070d1612baa7d35261b0e4ba4"
+ },
+ "title": "test(#1766): 反例，新增承租人登入頁卻宣稱六個分類都沒碰到（下一個提交還原）",
+ "body": "",
+ "handoff_issue": 1766,
+ "added": [
+  {
+   "file": "src/app/tenant/login/page.tsx",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "export default function TenantLoginPage() {"],
+    [2, "  return <h1>承租人登入</h1>;"],
+    [3, "}"]
+   ]
+  }
+ ]
+}

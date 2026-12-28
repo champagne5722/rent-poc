@@ -1,0 +1,247 @@
+{
+ "kind": "pr",
+ "number": 1652,
+ "group": "tune",
+ "merged_at": "2026-12-25T13:53:14Z",
+ "range": {
+  "base": "ca754de03c33c0883070f52c1ede85d122942942",
+  "head": "98519f0d713f199da930722a5e576d0e6b82f44d"
+ },
+ "title": "#1641 不動產說明書送簽處理中不得換檔案，檔案對不上時送簽不成立",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G2nW4np7U51Tuw9oBYHJcmr)_\n\n## Summary\n\n處理 #1641：不動產說明書送簽處理中，經紀業者換檔案時，簽署人簽的是舊檔，系統留存的卻是新檔。原因是送簽分兩個交易，中間呼叫簽署服務商，這段期間說明書還是草稿，能換檔案。\n\n```diff\n 送簽說明書\n   讀檔、加簽署頁\n   交易一\n+    鎖住說明書，比對檔案（SHA-256）\n+      不同 -> 409 disclosure_changed，不呼叫服務商\n     寫 outbox（sending）\n   服務商建立任務\n   交易二\n+    鎖住說明書，再比對一次\n+      不同 -> 409 disclosure_changed，撤回剛建立的任務（#1589 的撤回）\n     說明書改成簽署中\n\n 上傳說明書\n   鎖住說明書\n+  送簽處理中 -> CS002 -> 409 disclosure_sending，刪掉剛寫入的檔案\n   登記新檔案\n+  中斷超過 10 分鐘 -> 能再上傳\n```\n\n使用者看到的說明：\n\n- 上傳被擋下：「這份不動產說明書正在送簽，暫時不能更換檔案，請稍後重新整理再試」\n- 送簽不成立：「不動產說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽」\n\n### 需要知道的決定\n\n- **沿用 #1589 的做法，沒有另做一套。** 「送簽處理中」收成一個函式 `org.subject_sending`，契約與說明書共用，時限仍是 `org.sending_time_limit()`。比對用簽署模組既有的 `verifyInTx`，撤回用既有的 `reclaimUnrecordedTask`。\n- **擋在 `org.documents` 的守門，只擋說明書換檔案。** 附件二不受影響。\n- **比的是檔案內容。** 讀檔之後重新上傳同一份檔案，送簽照常成立。\n\n### 一起做的收尾（#1639）\n\n- 種子改席位先鎖案件的全部草稿，和改席位的 route、送簽同一個順序。\n- 拿掉「仍是送簽處理中而時間改變」時改寫暫時佔用的那一段。正式程式沒有這種更新。\n- ADR-0020 補充 2 寫明：撤回編號永久保留；撤回失敗的任務之後送來撤回事件會略過，人工處理靠 outbox 的失敗列。\n- 其餘三項是補測試，見下面的對照。\n\n## Evidence\n\n重現測試（`disclosure-sending.test.ts`，PGlite，從上傳與送簽的 route 走）：服務商建立任務的期間上傳另一份檔案，用頁寬分辨是哪一份（舊檔 500、新檔 600）。\n\n- **Before:** 送簽回 200，服務商收到舊檔，系統留存新檔\n  ```\n  -   \"keptFile\": 500,\n  +   \"keptFile\": 600,\n      \"status\": \"signing\",\n  Tests  1 failed (1)\n  ```\n  **After:** 上傳回 409，兩邊都是舊檔\n  ```\n  Tests  6 passed (6)\n  ```\n\n暫時改壞再還原，每一項都看過測試失敗（PGlite）：\n\n| 改壞的地方 | 失敗的測試 |\n| -- | -- |\n| 拿掉資料庫擋下換檔案 | 2 個 |\n| 拿掉送簽的檔案比對 | 2 個 |\n| 期間欄位只改資料庫（委託租賃、包租各一次） | 2 個、4 個 |\n| 期間欄位只改案件 | 3 個 |\n| 拿掉送簽這一邊的鎖（`compareDraftContent` 的 `lockCaseDrafts`） | 新增的那一題 |\n| 比對期間時不看暫時佔用 | 3 個，含新增的取消退租 |\n| 還原 0522 改寫暫時佔用時間的那一段 | 新增的那一題 |\n| 種子沒有先鎖全部草稿（修正前的程式） | 新增的那一題 |\n\n本機（併入 dev 之後）：\n\n- 契約、案件文件、簽署、案件與契約的 route、用詞檢查、CI 腳本、仲介成交的種子：2,591 個通過、100 個略過（略過的要真實 PostgreSQL），commit `cf7601f75`。\n- 型別檢查與 lint 通過，commit `afe73e880`。\n- `npm run verify` 沒有跑完：型別檢查通過，測試跑滿 25 分鐘被排程強制結束（代碼 124）。只跑過這一次，完整測試以 CI 為準。\n\n第一輪 CI（commit `cf7601f75`）在真實 PostgreSQL 的結果：\n\n- `seat-lock.pg.test.ts` 4 個、`sending-guard.pg.test.ts` 33 個通過。\n- `disclosure-sending.pg.test.ts` 11 個裡有 1 個失敗。失敗的是檔案計數：模擬的簽署服務商也把 PDF 存在同一個暫存位置，測試把它算成上傳留下的檔案。`afe73e880` 改成只數上傳的說明書，正式程式沒有改。改過的計數抓得到真的孤兒檔：拿掉 route 的刪檔時測試失敗。\n\n第二輪 CI（commit `afe73e880`）在真實 PostgreSQL 通過：`disclosure-sending.pg.test.ts` 11 個、`overlapping-send.pg.test.ts` 53 個、`seat-lock.pg.test.ts` 4 個、`sending-guard.pg.test.ts` 33 個。\n\n獨立審查之後的修正（說明的用詞、0523 的註解、測試共用的查詢外殼、委託人的 route 改用 `sendingResponseOf`）：本機改到的測試與用詞檢查 612 個通過、50 個略過（略過的要真實 PostgreSQL），型別檢查與 lint 通過。收成一份之後，再拿掉一次送簽與種子的鎖，對應的測試仍會失敗。真實 PostgreSQL 的結果以這個 commit 的 CI 為準。\n\n**本機沒有看過的：** Docker 沒有啟動，所以真實 PostgreSQL 的測試本機都沒有跑，只在 CI 執行。席位鎖序三題的「互等」（40P01）只有真實 PostgreSQL 測得到，沒有在拿掉修正的程式上看過。本機看過失敗的只有新增那一題的鎖序斷言：第一個鎖要鎖住兩份草稿。\n\n## Merge Danger\n\n**Door:** two-way\n\nmigration `0523` 新增一個函式，重建 `org.contract_sending`、`org.documents_guard`、`registry.follow_case_term_hold`，沒有改資料表與既有資料。退回時用新的 migration 換回舊的函式。\n\n**Blast Radius:** 說明書送簽\n\n- migration 先於程式上線。新程式上線之前，舊版程式把擋下的上傳回成系統錯誤，而且不比對檔案：讀檔之後、寫入「送簽處理中」之前換檔案，或中斷超過 10 分鐘之後換檔案，仍然會簽舊檔、存新檔。這是原有的問題，這個 migration 沒有讓它變嚴重。\n- 這個檔的編號比 dev 上的 `0530`、`0531` 小。執行器會補跑沒有執行過的檔，而且沒有改到同一個函式。\n\n## 驗收條件對照\n\n`disclosure-sending-suite.ts` 在 PGlite 與真實 PostgreSQL 各跑一次。\n\n| 票上的條件 | 結果與測試 |\n| -- | -- |\n| 先有一個失敗的測試 | 做到。見 Evidence |\n| 讀檔之後檔案換過，送簽不成立，看到說明，已建立的任務撤回 | 做到。`disclosure-sending-suite.ts`「讀檔之後、開始建立任務之前換檔案」「送簽中斷超過 10 分鐘後能再上傳；那一次晚回來時不成立」 |\n| 送簽處理中上傳被擋下，看到一句說明；中斷超過 10 分鐘後能再上傳 | 做到。同一個檔「服務商建立任務的期間換檔案」「送簽中斷超過 10 分鐘」（第 9 分鐘擋下，第 11 分鐘放行） |\n| 送簽失敗之後能換檔案、能再送一次 | 做到。同一個檔「服務商拒絕建立任務之後」 |\n| 沒有人換檔案時，行為與回應不變 | 做到。同一個檔「沒有人換檔案」；既有的 `brokered-lease.route.test.ts`、`property-disclosure-signing-actions.route.test.ts` |\n| 真實 PostgreSQL 的並行測試，兩種先後 | 做到，CI 通過。`disclosure-sending.pg.test.ts`「換檔案先開始」「送簽先開始，正在寫入『送簽處理中』」「送簽先開始，正在寫回結果」「中斷的送簽晚回來時正在換檔案」 |\n| CI 全部通過 | 以這張 PR 的檢查結果為準 |\n| 收尾 1：期間欄位的對照，與四種暫時佔用 | 做到。`overlapping-send-suite.ts`「暫時佔用的期間，和送簽寫回案件的期間」（五種契約）、「正在送簽處理中，後到：擋下」（包租、委託租賃、租約對包租、包租對租約）、「契約的迄日早於起日」 |\n| 收尾 2：席位鎖序補一題 | 做到。`seat-lock-suite.ts`「目前的合約是舊草稿、送簽新草稿」。真實 PostgreSQL 的失敗沒有看過 |\n| 收尾 3：取消退租被別人的暫時佔用擋下 | 做到。`case-term-overlap.route.test.ts`「延後的那一段正由別的契約送簽處理中時擋下」 |\n| 收尾 4：種子的鎖序 | 做到。`seed.brokered-lease.test.ts`「種子改席位」 |\n| 收尾 5：0522 用不到的那一段 | 拿掉。`overlapping-send-suite.ts`「仍是送簽處理中，只有時間被改」 |\n| 收尾 6：ADR-0020 補充 2 | 已改。`docs/deployment.md` 與 `docs/data-model.md` 同步 |\n\n## 擴散清單\n\n這次在 ADR-0020 補充 2 加了兩條說明，沒有改決議。\n\n- #199 E 線 spec：E1 帳務（鏡像帳、入帳確認、押金台帳、逾期提醒、屋主月報表）（開著）：不受影響：只引用排程掃描，沒有用到撤回編號\n- #201 Spec：登入與組織、三種身分、經理人驗證、案件（C 線）（開著）：不受影響：只把 ADR-0020 列為沿用的依據，沒有寫撤回事件的處理\n- #202 Spec：屋主資產總覽 v1 與移交包（F 線）（開著）：不受影響：只引用排程掃描\n- #221 規劃文件對齊 GLOSSARY：架構、PRD、BRD、domain-model 的用詞更新（開著）：不受影響：只引用背景 worker 的部署方式\n- #222 計時器、站內通知與證據檔刪除（開著）：不受影響：只引用計時器的排程\n- #223 E1-11 逾期判定、逾期通知與繳租提醒按鈕（開著）：不受影響：只引用計時器的排程\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1641,
+ "added": [
+  {
+   "file": "db/migrations/0523_disclosure_sending_guard.sql",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "-- #1641：不動產說明書送簽處理中不得換檔案（ADR-0006、ADR-0012 決議 10、ADR-0112 決議 6），與 #1639 的收尾。"],
+    [2, "--"],
+    [3, "-- 為什麼：送簽分兩個交易，中間呼叫簽署服務商。這段期間說明書還是草稿，經紀業者照樣能上傳新檔案："],
+    [4, "--   簽署人簽的是舊檔，系統留存的卻是新檔。"],
+    [5, "-- 做法和契約相同（0521、0522）：用 org.outbox 那一列判斷「送簽處理中」，超過 org.sending_time_limit()（10 分鐘）不再擋。"],
+    [6, "--   中斷的那次送簽之後才回來時，由簽署模組的第二個交易再比對一次檔案，不同就不成立，並撤回服務商的任務。"],
+    [7, "--"],
+    [8, "-- 部署時 migration 先於程式上線。新程式上線之前："],
+    [9, "--   - 舊版程式把擋下的那一次上傳回成系統錯誤。"],
+    [10, "--   - 舊版程式送簽時不比對檔案。讀檔之後、寫入「送簽處理中」之前換檔案，或中斷超過 10 分鐘之後換檔案，仍然會簽舊檔、存新檔。"],
+    [11, "--     這是原有的問題，這個 migration 沒有讓它變嚴重。"],
+    [13, "-- ============================================================================"],
+    [14, "-- 1. 送簽處理中：契約與不動產說明書共用同一個判斷"],
+    [15, "--"],
+    [16, "-- 規則與 0522 的 org.contract_sending 相同，多一個簽署標的種類的參數。"],
+    [17, "-- 誰能呼叫：app_rw，只讀自己組織的列（RLS）。經紀業者上傳時，org.submit_property_disclosure 先把 app.org_id 切成租約的組織，看得到那個組織的 outbox。"],
+    [18, "-- VOLATILE（預設）：每次呼叫取新的快照。等到文件的列鎖之後，才看得到剛提交的 outbox 列。不得改成 STABLE。"],
+    [19, "CREATE FUNCTION org.subject_sending(p_org_id text, p_subject_type text, p_subject_id text) RETURNS boolean"],
+    [20, "LANGUAGE plpgsql"],
+    [21, "SET search_path = pg_catalog, pg_temp"],
+    [22, "AS $$"],
+    [23, "BEGIN"],
+    [24, "  RETURN EXISTS ("],
+    [25, "    SELECT 1 FROM org.outbox o"],
+    [26, "     WHERE o.org_id = p_org_id AND o.subject_type = p_subject_type AND o.subject_id = p_subject_id"],
+    [27, "       AND o.action = 'create_sign_task' AND o.status = 'sending'"],
+    [28, "       AND o.updated_at > clock_timestamp() - org.sending_time_limit());"],
+    [29, "END"],
+    [30, "$$;"],
+    [31, "REVOKE ALL ON FUNCTION org.subject_sending(text, text, text) FROM PUBLIC;"],
+    [32, "GRANT EXECUTE ON FUNCTION org.subject_sending(text, text, text) TO app_rw;"],
+    [34, "CREATE OR REPLACE FUNCTION org.contract_sending(p_org_id text, p_contract_id text) RETURNS boolean"],
+    [35, "LANGUAGE plpgsql"],
+    [36, "SET search_path = pg_catalog, pg_temp"],
+    [37, "AS $$"],
+    [38, "BEGIN"],
+    [39, "  RETURN org.subject_sending(p_org_id, 'contract', p_contract_id);"],
+    [40, "END"],
+    [41, "$$;"],
+    [43, "-- ============================================================================"],
+    [44, "-- 2. 文件的守門（取代 0310 的版本）：加上「說明書送簽處理中不得換檔案」。其他規則與 0310 相同。"],
+    [45, "--"],
+    [46, "-- 只看不動產說明書：附件二的內容來自包租契約書，契約書送簽處理中已經不得改（0521）。"],
+    [47, "-- 換檔案的一方（org.submit_property_disclosure）先鎖住文件列再寫，送簽的兩個交易也都鎖住同一列，兩邊因此排隊："],
+    [48, "-- - 換檔案先寫：送簽等它提交，比對時看得到新檔案。"],
+    [49, "-- - 送簽先鎖：換檔案的一方等到送簽的交易提交，看到送簽處理中（這裡擋下），或文件已經離開草稿（函式回 false）。"],
+    [50, "-- 錯誤代碼固定是 CS002，應用程式把它轉成 409 與說明（src/lib/contract-sending.ts）。"],
+    [51, "CREATE OR REPLACE FUNCTION org.documents_guard() RETURNS trigger"],
+    [52, "LANGUAGE plpgsql"],
+    [53, "SET search_path = pg_catalog, pg_temp"],
+    [54, "AS $$"],
+    [55, "DECLARE"],
+    [56, "  v_file_changed boolean;"],
+    [57, "BEGIN"],
+    [58, "  IF TG_OP = 'DELETE' THEN"],
+    [59, "    IF OLD.status <> 'draft' THEN"],
+    [60, "      RAISE EXCEPTION '已送簽的文件不得刪除' USING ERRCODE = '42501';"],
+    [61, "    END IF;"],
+    [62, "    RETURN OLD;"],
+    [63, "  END IF;"],
+    [64, "  v_file_changed := NEW.file_key IS DISTINCT FROM OLD.file_key OR NEW.file_sha256 IS DISTINCT FROM OLD.file_sha256"],
+    [65, "       OR NEW.file_name IS DISTINCT FROM OLD.file_name OR NEW.file_byte_size IS DISTINCT FROM OLD.file_byte_size;"],
+    [66, "  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.case_id IS DISTINCT FROM OLD.case_id"],
+    [67, "     OR NEW.document_type IS DISTINCT FROM OLD.document_type OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN"],
+    [68, "    RAISE EXCEPTION '文件的編號、案件與種類建立後不得修改' USING ERRCODE = '42501';"],
+    [69, "  END IF;"],
+    [70, "  IF OLD.status <> 'draft' AND ("],
+    [71, "       v_file_changed"],
+    [72, "       OR NEW.field_values IS DISTINCT FROM OLD.field_values OR NEW.source_contract_id IS DISTINCT FROM OLD.source_contract_id"],
+    [73, "       OR NEW.derived_from IS DISTINCT FROM OLD.derived_from) THEN"],
+    [74, "    RAISE EXCEPTION '已送簽的文件內容不得改寫' USING ERRCODE = '42501';"],
+    [75, "  END IF;"],
+    [76, "  IF OLD.document_type = 'property_disclosure' AND v_file_changed AND org.subject_sending(OLD.org_id, 'property_disclosure', OLD.id) THEN"],
+    [77, "    RAISE EXCEPTION '送簽處理中的不動產說明書不得換檔案' USING ERRCODE = 'CS002';"],
+    [78, "  END IF;"],
+    [79, "  IF NEW.status IS DISTINCT FROM OLD.status AND NOT ("],
+    [80, "       (OLD.status = 'draft' AND NEW.status = 'signing')"],
+    [81, "       OR (OLD.status = 'signing' AND NEW.status IN ('completed', 'declined', 'voided'))) THEN"],
+    [82, "    RAISE EXCEPTION '文件的狀態不能從 % 改成 %', OLD.status, NEW.status USING ERRCODE = '42501';"],
+    [83, "  END IF;"],
+    [84, "  RETURN NEW;"],
+    [85, "END"],
+    [86, "$$;"],
+    [88, "-- ============================================================================"],
+    [89, "-- 3. 暫時佔用的放開（取代 0522 的版本）"],
+    [90, "--"],
+    [91, "-- 拿掉「仍是送簽處理中而時間改變，held_at 跟著改」：正式程式沒有這種更新，一列進入 sending 之後，下一次更新一定離開 sending。"],
+    [92, "-- 所以 held_at 就是送簽處理中開始的時間，和 org.outbox 那一列的 updated_at 相同。"],
+    [93, "CREATE OR REPLACE FUNCTION registry.follow_case_term_hold() RETURNS trigger"],
+    [94, "LANGUAGE plpgsql"],
+    [95, "SECURITY DEFINER"],
+    [96, "SET search_path = pg_catalog, registry, pg_temp"],
+    [97, "AS $$"],
+    [98, "BEGIN"],
+    [99, "  IF TG_OP = 'DELETE' OR NEW.status <> 'sending' THEN"],
+    [100, "    DELETE FROM registry.case_term_holds WHERE outbox_id = OLD.id;"],
+    [101, "  END IF;"],
+    [102, "  RETURN NULL;"],
+    [103, "END"],
+    [104, "$$;"]
+   ]
+  },
+  {
+   "file": "docs/adr/0020-worker-internal-routes-cloud-scheduler.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [64, "- 編號的紀錄永久保留，沒有清除的排程（#1641）。服務商多久之後還會重送事件沒有查證，刪掉之後才到的撤回事件會回到人工處理清單。一次撤回只有一列，沒有個資。"],
+    [65, "- 編號在撤回之前寫下，所以撤回失敗的任務也在表裡（#1641）。這個任務之後送來的撤回事件同樣略過，不會提醒人。提醒靠 `org.outbox` 的失敗列：狀態是 `dead`，有任務編號與原因，由人工到服務商的後台確認。步驟在 `docs/deployment.md` 的「人工處理清單」。"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/brokering/[leaseCaseId]/disclosure/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [15, "/** 經紀業者上傳不動產說明書（multipart，欄位名 file）。還沒送簽時能換檔，送簽處理中回 409 `disclosure_sending`（#1641）。檔案放在租約的組織底下，ID 不回給畫面。 */"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/documents/property-disclosure/send/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { DisclosureFileChanged, prepareDisclosure, sendDisclosure } from '@/lib/case-documents/property-disclosure';"],
+    [14, " * 409 `disclosure_changed`：讀檔之後經紀業者換了檔案，這次沒有送出（#1641）。"],
+    [33, "    if (e instanceof DisclosureFileChanged) return jsonError(e.status, e.message, e.code);"]
+   ]
+  },
+  {
+   "file": "src/app/api/cases/[id]/mandator-contact/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { sendingResponseOf } from '@/lib/contract-sending';"],
+    [35, "    const sending = sendingResponseOf(error);"],
+    [36, "    if (sending) return sending;"]
+   ]
+  },
+  {
+   "file": "src/lib/brokering/index.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [58, "/** 登記上傳的說明書。簽署中或已完成時回 false。送簽處理中由資料庫丟出 CS002，inOrgTx 轉成 409（contract-sending.ts，#1641）。 */"]
+   ]
+  },
+  {
+   "file": "src/lib/case-documents/property-disclosure.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [20, "import { SigningRefusal } from '../signing-module/subscriber';"],
+    [23, "import { currentDocument, getDocument, type CaseDocument } from './repository';"],
+    [92, "export const DISCLOSURE_CHANGED_MESSAGE = '不動產說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽';"],
+    [93, "export const DISCLOSURE_CHANGED_CODE = 'disclosure_changed';"],
+    [95, "/** 讀檔之後檔案換過。這次送簽不成立（#1641）。 */"],
+    [96, "export class DisclosureFileChanged extends SigningRefusal {"],
+    [97, "  readonly code = DISCLOSURE_CHANGED_CODE;"],
+    [98, "  constructor() {"],
+    [99, "    super(409, DISCLOSURE_CHANGED_MESSAGE);"],
+    [100, "  }"],
+    [101, "}"],
+    [103, "/**"],
+    [104, " * 鎖住說明書，草稿的檔案和 `sha256` 不同時丟 DisclosureFileChanged，呼叫端的交易回滾。和契約的 compareDraftContent 同一個做法（#1589）。"],
+    [105, " * 鎖在交易結束才放開，所以比對之後、提交之前沒有人能換檔案。比的是檔案內容：重新上傳同一份檔案不算換過。"],
+    [106, " * 說明書不存在或已經離開草稿時不比對，由簽署訂閱者擋下並說明原因。"],
+    [107, " */"],
+    [108, "async function compareDisclosureFile(tx: OrgTx, documentId: string, sha256: string): Promise<void> {"],
+    [109, "  const locked = await getDocument(tx, documentId, { lock: true });"],
+    [110, "  if (locked?.status === 'draft' && locked.file?.sha256 !== sha256) throw new DisclosureFileChanged();"],
+    [111, "}"],
+    [114, " * 讀檔、接上簽署頁並送簽。建立簽署任務之前與寫回結果之前，各和登記的檔案比對一次。外部呼叫，不得在交易內。"],
+    [127, "    {"],
+    [128, "      context: { kind: 'document_send', records: [record] } satisfies DocumentSendContext,"],
+    [129, "      verifyInTx: (tx) => compareDisclosureFile(tx, document.id, file.sha256),"],
+    [130, "      ...(deps.at ? { at: deps.at } : {}),"],
+    [131, "    },"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/contract-subscription.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [37, "  // 期間取自哪兩個欄位，和暫時佔用（migration 0522 的 registry.hold_case_term）相同，改一邊必須改另一邊（#1639）。只改一邊時 overlapping-send-suite.ts 的測試會失敗。"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-sending.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "// 送簽處理中不得改草稿（#1589），也不得換不動產說明書的檔案（#1641）。"],
+    [4, "// 擋下的是資料庫（migration 0521、0523），契約的錯誤代碼固定是 CS001，說明書是 CS002。"],
+    [5, "// 這裡把它轉成使用者看得懂的 409。寫草稿與上傳說明書的 route 都經過 inOrgTxAs（org-route.ts），委託人的 route 自己接。"],
+    [11, "export const DISCLOSURE_SENDING_SQLSTATE = 'CS002';"],
+    [12, "export const DISCLOSURE_SENDING_CODE = 'disclosure_sending';"],
+    [13, "export const DISCLOSURE_SENDING_MESSAGE = '這份不動產說明書正在送簽，暫時不能更換檔案，請稍後重新整理再試';"],
+    [15, "const sqlstateOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;"],
+    [19, "/** 資料庫因為送簽處理中而擋下時，回給使用者的 409。其他錯誤回 null。 */"],
+    [20, "export function sendingResponseOf(error: unknown): Response | null {"],
+    [21, "  if (sqlstateOf(error) === CONTRACT_SENDING_SQLSTATE) return contractSendingResponse();"],
+    [22, "  if (sqlstateOf(error) === DISCLOSURE_SENDING_SQLSTATE) return jsonError(409, DISCLOSURE_SENDING_MESSAGE, DISCLOSURE_SENDING_CODE);"],
+    [23, "  return null;"],
+    [24, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/org-route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { sendingResponseOf } from './contract-sending';"],
+    [51, "    // 送簽處理中改草稿（#1589）或換說明書的檔案（#1641），資料庫擋下。這些 route 都經過這裡"],
+    [52, "    const sending = sendingResponseOf(error);"],
+    [53, "    if (sending) return sending;"]
+   ]
+  },
+  {
+   "file": "src/lib/signing-module/outbox.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [35, " * 資料庫的 org.sending_time_limit()（migration 0522）是同一個數字：送簽處理中不得改草稿、不得換說明書的檔案、暫時佔用期間都用它。改一邊必須改另一邊，測試會比對。"]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,322 @@
+{
+ "kind": "commit",
+ "number": null,
+ "group": "tune",
+ "range": {
+  "base": "e4a4947567306e2767b03aec2669661bba65bb71",
+  "head": "3a60fce7f644f0453a5e80d705a07d93a8ba8f98"
+ },
+ "title": "#1268 換承租人重新送簽後，前一位承租人不再讀得到案件與契約",
+ "body": "",
+ "handoff_issue": 1268,
+ "added": [
+  {
+   "file": "db/migrations/0421_case_member_ended_event.sql",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "-- 換承租人之後重新送簽，前一位承租人的成員資格結束（#1268，ADR-0023 決議 5 的 2026-12-22 修訂）"],
+    [2, "--"],
+    [3, "-- org.case_events 的 type 多一種 member_ended：送簽時關閉前一位承租人的成員列，不刪列。payload 只放關係與 party 編號。"],
+    [4, "-- 不用 member_replaced：它代表同一個人更正 email，附件二的收件人與送簽會沿著它找現在的人，換人不得混在一起。"],
+    [5, "-- 只放寬檢查條件，不改既有的列。"],
+    [6, "ALTER TABLE org.case_events DROP CONSTRAINT case_events_type_check;"],
+    [7, "ALTER TABLE org.case_events ADD CONSTRAINT case_events_type_check CHECK (type IN ("],
+    [8, "    'created', 'succeeded', 'migrated', 'input_rejected',"],
+    [9, "    'contract_sent', 'contract_completed', 'contract_declined', 'contract_voided',"],
+    [10, "    'aborted', 'move_out_started', 'move_out_cancelled', 'move_out_inspection_completed',"],
+    [11, "    'advanced_after_notice', 'closed', 'paper_contract_registered', 'terminated', 'expired',"],
+    [12, "    'handed_over', 'member_added', 'contract_attached', 'member_replaced', 'member_ended',"],
+    [13, "    'document_sent', 'document_completed', 'document_declined', 'document_voided', 'document_attached',"],
+    [14, "    'lessor_notified', 'assignee_changed', 'sublease_consent_delivery'));"]
+   ]
+  },
+  {
+   "file": "docs/adr/0023-cases-born-from-contract-wizard-on-behalf-by-mandate-scope.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "> 2026-12-22 修訂（#1268）：決議 5 補上換人的規則。契約被拒簽或撤回後，乙方換了人再送簽，系統在送簽的同一個交易關閉前一位 `lessee` 的 `valid_period`，不刪列，並加入新的承租人。案件事件是 `member_ended` 與 `member_added`，稽核是 `case_member.end` 與 `case_member.add`。乙方的 email 格式不符、對不到人時，也關閉前一位。更正過 email 的同一位承租人不是換人，成員不變。`co_lessee` 不受影響。送簽的不是案件目前的契約時，成員不變。草稿的乙方跟著案件現在的承租人：複製新草稿時帶入他的 email；草稿存的是更正前的 email 時，存檔、記錄交付日與送簽前換成更正後的。已送簽的契約內容不改（ADR-0006）。原文保留。"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/pdf/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3, "import { getContract, getContractCaseId } from '@/lib/contracts';"],
+    [5, "import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';"],
+    [6, "import type { Contract } from '@/lib/types';"],
+    [32, "      // 草稿的乙方在案件更正過 email 時，印更正後的（#1268）：業者照這份 PDF 交付，要和送簽的相同"],
+    [33, "      contract: { ...found, fields: await withCorrectedTenantEmail(tx, await getContractCaseId(tx, id), found) } as Contract,"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/review-delivery/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [4, "import { getContract, getContractCaseId, saveDraft, setReviewDelivery } from '@/lib/contracts';"],
+    [6, "import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';"],
+    [36, "    // 乙方在案件更正過 email 時先帶入（#1268）：預覽的 PDF 已是更正後的。送簽時才帶入會清空交付日，業者要再交付一次"],
+    [37, "    const fields = await withCorrectedTenantEmail(tx, await getContractCaseId(tx, id), locked);"],
+    [38, "    const emailChanged = fields !== locked.fields;"],
+    [39, "    if (emailChanged) await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields });"],
+    [42, "    if (emailChanged || locked.review_delivered_on !== deliveredOn) {"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, "import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';"],
+    [32, "import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';"],
+    [165, "    // 乙方在案件更正過 email 時帶入更正後的（#1268）。同一個人，所以放在換人的檢查之後"],
+    [166, "    fields = await withCorrectedTenantEmail(tx, caseId, { ...contract, fields } as Contract);"]
+   ]
+  },
+  {
+   "file": "src/lib/audit/actions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [105, "  'case_member.end', // 換承租人之後重新送簽，前一位承租人的成員資格結束（#1268），payload 放關係與 party ID，不放 email"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/commands.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [29, "import { findCurrentLessee, listActiveLessees } from './current-lessee';"],
+    [34, "  getCase,"],
+    [379, "/**"],
+    [380, " * 送簽時，讓案件的承租人和這份契約的乙方一致（#1268，ADR-0023 決議 5）。呼叫端已把契約改成送簽。"],
+    [381, " *"],
+    [382, " * - 乙方是現在的承租人（含更正過 email 的同一個人）：成員不變，不寫事件。"],
+    [383, " * - 乙方換人：關閉前一位的成員列（不刪列），加入新的承租人，各寫一筆案件事件與稽核。前一位的下一個請求就讀不到案件。"],
+    [384, " * - 乙方的 email 格式不符，對不到人：只關閉前一位。簽署以服務商寄的連結為準。"],
+    [385, " * 共同承租人不動。這份契約不是案件目前的契約時什麼都不改：承租人端讀的是目前的契約，換人會讓另一份契約的承租人讀到它。"],
+    [386, " */"],
+    [387, "export async function settleContractLessee("],
+    [388, "  tx: OrgTx,"],
+    [389, "  caseId: string,"],
+    [390, "  contract: { id: string; fields: { tenantName: string; tenantEmail: string } },"],
+    [391, "  options: { now: Date },"],
+    [392, "): Promise<void> {"],
+    [393, "  const { tenantName, tenantEmail } = contract.fields;"],
+    [394, "  await lockCase(tx, caseId); // 和更正 email 依序進行，理由同 addCaseMember"],
+    [395, "  if ((await getCase(tx, caseId))?.currentContractId !== contract.id) return;"],
+    [396, "  const current = await findCurrentLessee(tx, caseId, tenantEmail);"],
+    [397, "  const email = normalizePartyEmail(tenantEmail ?? '');"],
+    [398, "  const partyId = current?.partyId ?? (email === null ? null : await findOrCreateParty(tx, email, tenantName));"],
+    [399, "  for (const former of await listActiveLessees(tx, caseId)) {"],
+    [400, "    if (former.partyId === partyId) continue;"],
+    [401, "    await closeMemberPeriod(tx, former.memberId);"],
+    [402, "    await insertCaseEvent(tx, caseId, {"],
+    [403, "      event: buildCaseEvent('member_ended', options.now, { relation: 'lessee', partyId: former.partyId }),"],
+    [404, "      actorPartyId: null,"],
+    [405, "    });"],
+    [406, "    await appendAudit(tx, {"],
+    [407, "      action: 'case_member.end',"],
+    [408, "      object: { type: 'case', id: caseId },"],
+    [409, "      payload: { relation: 'lessee', party_id: former.partyId },"],
+    [410, "    });"],
+    [411, "  }"],
+    [412, "  if (partyId !== null) await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now: options.now });"],
+    [413, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/contract-subscription.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "import { settleContractLessee } from './commands';"],
+    [14, "import { getCaseSourceRequestId, setMandateTerm, updateLeaseTerms } from './repository';"],
+    [25, "/** 合約送簽成功：案件 draft → signing，同步租期，承租人依乙方 email 找或建 party 並加為 lessee，換人時關閉前一位。 */"],
+    [58, "  // 換了承租人時，前一位在同一個交易失去成員資格（#1268）"],
+    [59, "  await settleContractLessee(tx, caseId, contract, { now });"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/current-lessee.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "import type { OrgTx } from '../pg/with-tx';"],
+    [2, "import { normalizePartyEmail } from './repository';"],
+    [4, "// 契約上的乙方 email，對到案件現在的哪一位承租人（#1053、#1268）。只讀。"],
+    [5, "// 送簽時換不換人、複製新草稿帶誰的 email、送簽前檢查、附件二的收件人都用這一份，答案才會相同。"],
+    [7, "export interface CurrentLessee {"],
+    [8, "  memberId: string;"],
+    [9, "  partyId: string;"],
+    [10, "  name: string;"],
+    [11, "  email: string;"],
+    [12, "  /** 契約上的 email 是更正之前的，這個人現在用別的 email。 */"],
+    [13, "  corrected: boolean;"],
+    [14, "}"],
+    [16, "/** 案件現在有效的承租人，依加入順序。正常只有一位；#1268 之前換過人的案件可能有兩位。 */"],
+    [17, "export async function listActiveLessees(tx: OrgTx, caseId: string): Promise<Omit<CurrentLessee, 'corrected'>[]> {"],
+    [18, "  const { rows } = await tx.query<{ id: string; party_id: string; name: string; email: string }>("],
+    [19, "    `SELECT m.id, m.party_id, p.display_name AS name, p.email"],
+    [20, "       FROM org.case_members m JOIN control.parties p ON p.id = m.party_id"],
+    [21, "      WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND m.relation = 'lessee' AND upper_inf(m.valid_period) ORDER BY m.id`,"],
+    [22, "    [caseId],"],
+    [23, "  );"],
+    [24, "  return rows.map((r) => ({ memberId: r.id, partyId: r.party_id, name: r.name, email: r.email }));"],
+    [25, "}"],
+    [27, "/**"],
+    [28, " * 從契約的乙方 email 出發。這個人已經不是有效的承租人時，沿著更正 email 的紀錄（member_replaced 事件）找到現在的人。"],
+    [29, " * email 格式不符、沒有這位當事人，或他（含更正後的他）不是有效的承租人時回 null。"],
+    [30, " */"],
+    [31, "export async function findCurrentLessee(tx: OrgTx, caseId: string, tenantEmail: string | undefined): Promise<CurrentLessee | null> {"],
+    [32, "  const email = normalizePartyEmail(tenantEmail ?? '');"],
+    [33, "  if (email === null) return null;"],
+    [34, "  const active = new Map((await listActiveLessees(tx, caseId)).map((m) => [m.partyId, m]));"],
+    [35, "  const { rows } = await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email]);"],
+    [36, "  const { rows: replaced } = await tx.query<{ from: string; to: string }>("],
+    [37, "    `SELECT payload ->> 'fromPartyId' AS \"from\", payload ->> 'toPartyId' AS \"to\" FROM org.case_events"],
+    [38, "      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND type = 'member_replaced' AND payload ->> 'relation' = 'lessee' ORDER BY id`,"],
+    [39, "    [caseId],"],
+    [40, "  );"],
+    [41, "  // 同一個人被更正過兩次時取最後一次，所以後面的蓋掉前面的"],
+    [42, "  const next = new Map(replaced.map((r) => [r.from, r.to]));"],
+    [43, "  const seen = new Set<string>();"],
+    [44, "  const start = rows.at(0)?.id;"],
+    [45, "  let current: string | undefined = start;"],
+    [46, "  while (current !== undefined && !active.has(current) && !seen.has(current)) {"],
+    [47, "    seen.add(current);"],
+    [48, "    current = next.get(current);"],
+    [49, "  }"],
+    [50, "  const lessee = current === undefined ? undefined : active.get(current);"],
+    [51, "  return lessee ? { ...lessee, corrected: current !== start } : null;"],
+    [52, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/cases/transitions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [148, "  /** 換承租人之後重新送簽，前一位承租人的成員列關閉（#1268）。payload 只放 ID。 */"],
+    [149, "  'member_ended',"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/repository.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, "import { fieldsForCopy } from './tenant-email';"],
+    [237, " * 欄位沿用來源；乙方是案件現在的承租人（#1268，fieldsForCopy）。來源契約不改。"],
+    [251, "  const fields = await fieldsForCopy(tx, caseId, source);"],
+    [255, "    [id, source.property_id, source.contract_type, JSON.stringify(fields), JSON.stringify(source.signature_fields), derivedFrom, caseId, now.toISOString()],"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send-check.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [20, "import type { Contract, ContractFields } from '../types';"],
+    [22, "import { withCorrectedTenantEmail } from './tenant-email';"],
+    [126, "/** 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料），與乙方在案件更正過的 email（#1268）。送簽 API 與唯讀的檢查共用。 */"],
+    [127, "export async function refreshFieldsForSend(tx: OrgTx, contract: Contract): Promise<ContractFields> {"],
+    [128, "  return refreshPracticeFields(tx, contract, await withCorrectedTenantEmail(tx, await getContractCaseId(tx, contract.id), contract));"],
+    [129, "}"],
+    [132, " * 唯讀的檢查要看「送簽當下」的合約：送簽前會重新帶入欄位（refreshFieldsForSend），內容有變時資料庫清空審閱期的交付日（MIL-242）。"],
+    [137, "  const fields = await refreshFieldsForSend(tx, contract);"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/send.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [18, "import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, type SendEvaluation } from './send-check';"],
+    [72, "  // 乙方在案件更正過 email 時也在這裡帶入，簽署邀請才不會寄到失效的地址（#1268）。"],
+    [79, "    const fields = await refreshFieldsForSend(tx, locked);"]
+   ]
+  },
+  {
+   "file": "src/lib/contracts/tenant-email.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "import { findCurrentLessee, listActiveLessees } from '../case-store/current-lessee';"],
+    [2, "import type { OrgTx } from '../pg/with-tx';"],
+    [3, "import { lockCase } from '../sublease-consent-delivery/store';"],
+    [4, "import { isLeaseFamilyContract, type Contract, type ContractFields } from '../types';"],
+    [6, "// 草稿的乙方跟著案件現在的承租人（#1268）。更正 email 改的是案件成員，草稿存的仍是更正前的 email；"],
+    [7, "// 照原樣送簽，簽署邀請會寄到已經失效的地址。已送簽的契約不得改寫（ADR-0006），這裡只算草稿的欄位。"],
+    [9, "/**"],
+    [10, " * 乙方在案件更正過 email 時，換成更正後的 email，其餘原樣。"],
+    [11, " * 和平台帶入的欄位（refreshPracticeFields）同一個時機：存檔、記錄交付日、預覽 PDF、送簽前檢查與送簽。"],
+    [12, " * 要改回更正前的 email 時，在案件的成員更正回去。"],
+    [13, " */"],
+    [14, "export async function withCorrectedTenantEmail(tx: OrgTx, caseId: string | null, contract: Contract): Promise<ContractFields> {"],
+    [15, "  if (caseId === null || contract.status !== 'draft' || !isLeaseFamilyContract(contract)) return contract.fields;"],
+    [16, "  const lessee = await findCurrentLessee(tx, caseId, contract.fields.tenantEmail);"],
+    [17, "  return lessee?.corrected ? { ...contract.fields, tenantEmail: lessee.email } : contract.fields;"],
+    [18, "}"],
+    [20, "/**"],
+    [21, " * 複製出來的新草稿的欄位：乙方是案件現在的承租人。"],
+    [22, " * - 來源的乙方就是現在的承租人：原樣沿用；更正過 email 時，只換成更正後的 email。"],
+    [23, " * - 來源是前一位承租人的契約（換人之後複製更早的一份）：姓名與 email 換成現在的承租人，前一位的聯絡資料不帶，新的承租人才不會看到。"],
+    [24, " * - 案件現在沒有承租人，或不是租賃類的契約：原樣沿用。"],
+    [25, " */"],
+    [26, "export async function fieldsForCopy(tx: OrgTx, caseId: string | null, source: Contract): Promise<ContractFields> {"],
+    [27, "  if (caseId === null || !isLeaseFamilyContract(source)) return source.fields;"],
+    [28, "  // 和更正 email 依序進行，才不會帶到更正前的 email。上鎖順序是合約、案件，在寫任何東西之前"],
+    [29, "  await lockCase(tx, caseId);"],
+    [30, "  const same = await findCurrentLessee(tx, caseId, source.fields.tenantEmail);"],
+    [31, "  if (same) return same.corrected ? { ...source.fields, tenantEmail: same.email } : source.fields;"],
+    [32, "  const now = (await listActiveLessees(tx, caseId)).at(-1);"],
+    [33, "  if (!now) return source.fields;"],
+    [34, "  const party = { tenantName: now.name, tenantEmail: now.email };"],
+    [35, "  switch (source.contract_type) {"],
+    [36, "    case 'lease':"],
+    [37, "      return { ...source.fields, ...party, partyB: undefined };"],
+    [38, "    case 'sublease':"],
+    [39, "      return { ...source.fields, ...party, terms: { ...source.fields.terms, partyB: undefined } };"],
+    [40, "    // 包租契約的乙方是業者自己，聯絡資料是公司的，照樣沿用"],
+    [41, "    case 'master_lease':"],
+    [42, "      return { ...source.fields, ...party };"],
+    [43, "  }"],
+    [44, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/labels/case-labels.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [47, "  member_ended: '結束案件成員',"]
+   ]
+  },
+  {
+   "file": "src/lib/sublease-consent-delivery/target.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "import { findCurrentLessee } from '../case-store/current-lessee';"],
+    [2, "import { getCase } from '../case-store/repository';"],
+    [69, " * 承租人不能只看有效的 `lessee` 成員：#1268 之前換過承租人的案件，上一位的成員列沒有關閉，案件會有兩位。"],
+    [70, " * 所以從合約的乙方 email 出發找現在的人（findCurrentLessee）。"],
+    [79, "  const lesseeId = (await findCurrentLessee(tx, caseId, fields.tenantEmail))?.partyId ?? null;"]
+   ]
+  },
+  {
+   "file": "src/lib/tenant/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [34, "出租人或受託人所屬組織在後台案件詳情的成員分頁按「更新 email」，呼叫 `PATCH /api/cases/[id]/members/[memberId]`，經 `authorize(case_member.manage)`。`replaceTenantMemberEmail`（`src/lib/case-store/commands.ts`）在同一個交易內：關閉舊成員列的 `valid_period`（不刪列）、以新 email 找或建 party、加一列同關係的新成員、寫案件事件 `member_replaced` 與稽核 `case_member.replace_email`（payload 只放 ID）。不改 `control.parties.email`，不改合約內的乙方 email。舊 email 的 party 下一個請求就失去成員資格，沒有其他承租人案件時 session 失效。更正之後，草稿的乙方 email 由 `src/lib/contracts/tenant-email.ts` 帶入更正後的（#1268）。"],
+    [36, "## 換承租人（#1268）"],
+    [38, "契約被拒簽或撤回後換了乙方再送簽，`settleContractLessee`（`src/lib/case-store/commands.ts`）在送簽的交易內關閉前一位的成員列、加入新的承租人，寫案件事件 `member_ended` 與稽核 `case_member.end`。「契約上的乙方是現在的哪一位承租人」只有 `findCurrentLessee`（`src/lib/case-store/current-lessee.ts`）一份判斷：沿著 `member_replaced` 找更正後的人，所以更正 email 不會被當成換人。"]
+   ]
+  }
+ ]
+}

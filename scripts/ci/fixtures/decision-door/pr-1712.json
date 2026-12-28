@@ -1,0 +1,90 @@
+{
+ "kind": "pr",
+ "number": 1712,
+ "group": "tune",
+ "merged_at": "2026-12-28T06:15:49Z",
+ "range": {
+  "base": "ca49838d4fddbde11d8afc010cc4e9cf224e8f9b",
+  "head": "8376714fa24b7a12561b3b45ef4dcfbb578d2c94"
+ },
+ "title": "#1567：指派執業人員時的附件頁碼和送簽一致，收款帳號與合約一起成功或一起還原",
+ "body": "修正 #1567：指派執業人員時算的附件頁碼和送簽一致；收款帳號與合約欄位一起成功或一起還原；更正遮罩換行的註解。\n\n**狀態：使用者 2026-12-28 核准合併（[原文](https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139065103)）。隔離盲審與事前驗屍審查 PASS，四關檢查通過。#1711、#1713 合併後已併入 `dev` 定稿（commit 8376714f，程式和受審的 ab6c9399 完全相同），定稿的[完整 CI](https://github.com/champagne5722/rent-poc/actions/runs/52233375536)全部通過。已由主控合併。**\n\n## 對應規格\n\n- 規格：#1567（依據 #1336、#1536 的決定）。沒有新增或修改 `docs/specs/`。\n\n## 併版\n\n- 合併順序：#1711 → #1713 → #1712。前兩張已合併，這個 PR 的差異只剩這張自己的檔案。\n- 併版的衝突只在 `changes/`。沒有為併版調整任何程式。\n- 前兩張、#1686 和這張沒有改到同一個程式檔。合起來跑 6 個有關的測試檔，2886 項全部通過。\n- 出錯編號：這張原本的 PE-RENT-010、011 改為 014、015，另補記 016；#1713 的 010 結轉為 013。\n\n**這張的改動只有下列檔案：**\n\n- `src/app/api/contracts/[id]/practitioners/route.ts`\n- `src/app/api/contracts/[id]/route.ts`\n- `src/app/api/contracts/contracts.assignment-pages.route.test.ts`\n- `src/app/api/contracts/contracts.lease-payment.route.test.ts`\n- `src/lib/contract-wizard-load.ts`\n- `src/lib/lease-payment-terms/terms.ts`\n- `src/lib/practitioner-assignment/payload.ts`\n- `changes/current/` 5 個檔與 `changes/error-history.json`\n\n## 建置與審查\n\n- 建置者：Claude Code\n- 獨立盲審者：Google Gemini（High 推理模式），隔離盲審 commit ab6c9399，結論 PASS、無必改項，[報告原文](https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139498005)；事前驗屍與風險分類審查 PASS，[原文](https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139498461)\n- 先前的盲審（讀過 PR 內文或留言，不算隔離）：Google Gemini（Antigravity 高推理模式），審查 commit 543f7b2，結論 PASS，[報告原文](https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8132368754)；之後的改動補審 PASS（到 56d281d），[補審原文](https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8133212038)\n\n## 改了什麼\n\n- 指派執業人員的 GET 改用送簽前重新帶入的合約內容與完整收款帳號算附件頁碼。這份內容只在記憶體，不進回應、不寫回資料庫。\n- 指派的 GET 帶 `?only=printed`（目前沒有正式頁面呼叫）時，不讀完整帳號、不重新帶入內容（盲審建議 1）。\n- 存草稿時，收款帳號寫入之後合約欄位或簽署方式沒寫到，改為丟出例外讓整筆還原；對外仍回 404。\n- `maskAccountNumber` 的註解改為「字數不變但字寬不同，換行與頁碼可能不同」，並指向守住這件事的測試。\n\n## 驗收條件對照\n\n| 驗收條件 | 證據 | 結果 |\n| --- | --- | --- |\n| 指派算出的附件頁碼和送簽相同，用換行不同的帳號測 | `contracts.assignment-pages.route.test.ts` 第 1、2 項。測試帳號讓附件落在不同頁：完整帳號第 14 頁、遮罩第 13 頁（從 0 起算） | 修正前失敗，修正後通過 |\n| 指派的回應與合約欄位都沒有完整帳號 | 同檔第 3 項 | 通過；修正前也通過，見缺口 |\n| 合約欄位寫入失敗時帳號也還原 | `contracts.lease-payment.route.test.ts`「帳號寫入之後，合約寫不進去」3 項 | 修正前失敗，修正後通過 |\n| 線上檢查全部通過 | [完整 CI](https://github.com/champagne5722/rent-poc/actions/runs/52183804437)（併版前，commit 56d281d）；[併版後](https://github.com/champagne5722/rent-poc/actions/runs/52224654587)（ab6c939） | 通過 |\n\n## 修正前後的測試輸出\n\n修正前（49ebf14，只有測試；只跑這兩檔的新增項目）：\n\n```text\n× 和同一份合約送簽時相同\n  AssertionError: expected [] to deeply equal [ 'status_annex_signature_missing' ]\n× 算頁碼用的內容和送簽前檢查相同\n× 合約欄位沒寫到，改帳號：回 404，帳號與合約都和存檔前相同\n× 合約欄位沒寫到，刪帳號：回 404，帳號與合約都和存檔前相同\n× 簽署方式沒寫到，改帳號：回 404，帳號與合約都和存檔前相同\n\nTest Files  2 failed (2)\n     Tests  5 failed | 1 passed | 32 skipped (38)\n```\n\n（`×` 五行是節錄並縮短的測試名稱；結尾兩行是原輸出。）\n\n修正後（上面兩檔加 `practitioners/route.test.ts`，整檔跑）：\n\n```text\nTest Files  3 passed (3)\n     Tests  54 passed (54)\n```\n\n這次執行之後，`assignment-pages` 又加了 1 項測試並改了註解，該檔單獨重跑 3 項全過。\n\n盲審建議 1（d673920 只有測試，397338c 修正）：\n\n```text\n修正前\n× 只要簽署欄印的人（?only=printed）時不讀完整帳號，也不算頁碼；印的人和完整回應相同\n  AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times\n     Tests  1 failed | 3 passed (4)\n\n修正後（該檔加 4 個有關的測試檔）\nTest Files  5 passed (5)\n     Tests  60 passed (60)\n```\n\n## 證據對照\n\n| 完成聲明 | 證據 |\n| --- | --- |\n| 問題先重現才修 | 49ebf14 只有測試，349c3c4 才是修正 |\n| 防止帳號外流的測試有效 | 暫時把完整帳號寫進合約欄位，測試失敗；已改回，沒有提交 |\n| `npm run verify`（Node 26，併版前） | 通過（commit 2a1a0f8，程式與 56d281d 相同）：`RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0`。有關的 vitest 10877 通過、714 略過；整組 node 測試 1188 通過、0 失敗、5 略過。**更正：先前三次實際用的是 Node 22**（`verify.sh` 會優先用容器內建的 Node），都不算通過；這次在容器裡另外設定讓它用到 Node 26.15.1，沒有改 repo |\n| 完整 CI | 併版前手動執行的結論是 success；併版後第 1 次有 1 項和這張無關的測試失敗（隨機值剛好接近，[說明](https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139704046)），對同一個 commit 重跑失敗的工作後全部通過，連結見上表 |\n\n## 影響\n\n- 使用者畫面沒有變化：目前沒有畫面顯示指派時的附件頁結果。\n- 只影響舊的轉租租賃合約。送簽的檢查沒有改。\n- 沒有改資料庫結構。指派的 GET 多了資料庫查詢，沒有量測速度。\n\n## 缺口聲明\n\n- 缺口：\n  - 使用者的核准由主控轉述，只涵蓋說明寫過的內容：存草稿失敗時，收款帳號整筆還原。\n  - 隔離盲審的兩項觀察與事前驗屍的補強建議，由主控決定不在這張做：不需要附件頁碼或已送簽的合約，指派的 GET 仍會載入完整帳號（沒有外洩路徑）；存草稿寫入階段不得回傳錯誤，目前只靠註解提醒。\n  - 併版後沒有重跑 `npm run verify`，由完整 CI 檢查。\n  - 補審建議 1、3 沒有修改，都不擋合併：`?only=printed` 的測試可再多檢查回應本文沒有完整帳號（現有測試已比對回應內容）；`?only=printed` 仍讀取用不到的權源等資料（既有寫法）。\n  - 盲審建議 2、3 由主控決定不做：`contract-wizard-load.ts` 目前沒有正式頁面使用；指派的 PUT 沒檢查 `saveDraft` 回傳 false 是既有寫法，不涉收款帳號。\n  - 「同一份內容」解讀為包含送簽前重新帶入的欄位（例如案件更正後的 Email）；簽署方式沒寫到時也一起還原。這兩點是主控暫定，沒有問過使用者。\n  - 防止帳號外流的測試在修正前就通過，它守的是「不要因這次修正而外流」。\n  - 寫入失敗是用替身模擬，正常操作走不到。\n  - 讀不到完整帳號的身分，指派時仍用遮罩計算。\n  - 指定的 `diagnosing-bugs` 與 `tdd` skill 在執行環境裡找不到，改照「先有失敗測試才修」的原則做。\n  - 事前驗屍是實作後由建置者填寫，再由盲審者一併審查，不是開工前做的。\n  - 單獨執行型別檢查時超過記憶體上限被中止，沒有結果；以 `npm run verify` 與 CI 的型別檢查為準。\n\nhttps://claude.ai/code/session_01N2EvWXA2rA8ugKCfJTft3B\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+ "handoff_issue": 1567,
+ "added": [
+  {
+   "file": "src/app/api/contracts/[id]/practitioners/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [6, "import { withPayeeAccount } from '@/lib/contracts/payee-account';"],
+    [7, "import { contractAsSent } from '@/lib/contracts/send-check';"],
+    [59, "  // 詳情頁只要簽署欄印的人，不必算選項與檢查，也不讀完整的收款帳號"],
+    [60, "  const printedOnly = request.nextUrl.searchParams.get('only') === 'printed';"],
+    [63, "    if (!loaded) return null;"],
+    [64, "    return {"],
+    [65, "      ...loaded,"],
+    [66, "      printedSource: await readPrintedSource(tx, loaded.contract),"],
+    [67, "      // 算附件頁碼用送簽時會印的那一份（和送簽前檢查相同），含完整的收款帳號：只留在記憶體，不進回應，也不寫回合約（#1567）"],
+    [68, "      previewContract: printedOnly ? null : await withPayeeAccount(tx, await contractAsSent(tx, loaded.contract)),"],
+    [69, "    };"],
+    [73, "  const { contract, previewContract, routing, stored, printedSource, leasingAuthority, coOwnerConsent, masterLease, mandateItems } = read.value;"],
+    [82, "  // 已送簽的合約是送簽當時的人（#1679）"],
+    [83, "  if (!previewContract) {"],
+    [87, "  return jsonOk({ data: await buildPractitionerPayload({ contract, previewContract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, ...(mandateItems ? { mandateItems } : {}) }) });"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [135, "      // 交易已回滾，帳號表也還原"],
+    [136, "      if (error instanceof DraftNotWritten) return contractNotFound();"],
+    [153, "/**"],
+    [154, " * 收款帳號寫入之後，合約沒有寫到。丟出來讓整個交易回滾，由 PUT 回 404："],
+    [155, " * 只回傳 404 時交易照樣提交，會留下只改了帳號的資料（#1567）。合約已鎖住而且是草稿，正常不會發生。"],
+    [156, " */"],
+    [157, "class DraftNotWritten extends Error {"],
+    [158, "  constructor() {"],
+    [159, "    super('草稿沒有寫入');"],
+    [160, "  }"],
+    [161, "}"],
+    [413, "  // 從這裡開始寫入：之後的失敗一律丟例外，不得回傳錯誤的回應，交易才會回滾"],
+    [417, "  if (!(await saveDraft(tx, id, { fields: payee?.stored ?? fields, signature_fields: signatureFields }))) throw new DraftNotWritten();"],
+    [419, "    if (!(await setDraftSigningMethod(tx, id, body.signing_method))) throw new DraftNotWritten();"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-wizard-load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [91, "        // 已帶入完整帳號，和預覽 PDF 印的相同"],
+    [92, "        previewContract: read.contract,"]
+   ]
+  },
+  {
+   "file": "src/lib/lease-payment-terms/terms.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [199, " * 「-」與字數不變，但字寬不同，PDF 的換行與頁碼可能和完整帳號不同："],
+    [200, " * 要算頁碼時用完整帳號（withPayeeAccount）。頁碼不同的實例在 contracts.assignment-pages.route.test.ts（#1567）。"]
+   ]
+  },
+  {
+   "file": "src/lib/practitioner-assignment/payload.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [30, "  /**"],
+    [31, "   * 送簽時會印的那一份：平台帶入的欄位已更新，讀得到完整收款帳號的身分帶完整帳號（#1336、#1567）。"],
+    [32, "   * 只用來算現況確認附件頁的頁碼：遮罩和完整帳號的字寬不同，換行與頁碼可能不同。內容不得放進回傳值。"],
+    [33, "   */"],
+    [34, "  previewContract: Contract;"],
+    [47, "export async function buildPractitionerPayload({ contract, previewContract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, mandateItems }: PractitionerPayloadInput): Promise<PractitionerPayload> {"],
+    [56, "    statusAnnexSendReasons(previewContract, mandateItems),"]
+   ]
+  }
+ ]
+}

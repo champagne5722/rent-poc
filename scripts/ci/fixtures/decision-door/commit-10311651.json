@@ -1,0 +1,274 @@
+{
+ "kind": "commit",
+ "number": null,
+ "group": "tune",
+ "range": {
+  "base": "ef66f0eae20690cfaa17b9d4858afab1023896b0",
+  "head": "10311651826b888bec9235255b5050886ed4f10d"
+ },
+ "title": "#877 對齊左緣與底色、操作手冊改成新選單，附改前改後截圖",
+ "body": "",
+ "handoff_issue": 877,
+ "added": [
+  {
+   "file": "docs/manual/SUMMARY.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [72, "* [我的待辦](modules/workbench.md)"],
+    [104, "* [各角色的首頁與選單](getting-started/navigation.md)"]
+   ]
+  },
+  {
+   "file": "docs/manual/business/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "* [我的待辦](../modules/workbench.md)：看你現在要處理的事。"]
+   ]
+  },
+  {
+   "file": "docs/manual/business/tenancy.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [87, "* [我的待辦](../modules/workbench.md)"]
+   ]
+  },
+  {
+   "file": "docs/manual/getting-started/accounts.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [67, "| 用承租人端頁面，但目前的身分不是承租人 | 「沒有承租人身分」，說明「目前使用的身分不是承租人，所以看不到承租人端的案件。」 | 按下「回到我的待辦」按鈕，或切換身分 |"],
+    [68, "| 平台營運者開「我的待辦」 | 「目前的身分沒有查看合約的權限。請從左上角切換身分。」 | 平台營運者從左側選單的「審核台」開始，見[平台人員的工作](../roles/desk.md) |"],
+    [72, "確認八個角色各用哪個 email 後，讀[各角色的首頁與選單](navigation.md)。"]
+   ]
+  },
+  {
+   "file": "docs/manual/getting-started/login.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [37, "| 其他，包含業者、平台營運者、多種身分 | `/`，「我的待辦」 |"],
+    [60, "   畫面顯示：「已送出登錄」，說明「平台營運者核對業別後才會開通。核對結果會顯示在我的待辦。」"],
+    [94, "登入後的下一步是[示範帳號與角色](accounts.md)與[各角色的首頁與選單](navigation.md)。"]
+   ]
+  },
+  {
+   "file": "docs/manual/getting-started/navigation.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [1, "# 各角色的首頁與選單"],
+    [25, "屋主身分開啟 `/properties`、`/cases` 這些路徑時，看到的仍是後台畫面，有左側選單。屋主端上方列的「不動產」「案件」「申請」「通知」會進入這些後台頁面。後台左側選單的「資產總覽」連回 `/owner`。"],
+    [29, "左側選單的頂端是一行目前的組織名稱。按一下，就能切換身分或登出。選單依序是每天先看的項目、「資產」、「業務」，最下方是「設定」。按「設定」就會展開裡面的項目。"],
+    [31, "每個選單項目的頁面標題與選單名稱相同。例如按下「合約」，頁面標題就是「合約」。"],
+    [37, "| 我的待辦 | `/` | 最上方 | 輪到你處理的合約與概況 |"],
+    [38, "| 申請 | `/requests` | 最上方 | 委託管理申請與代辦申請 |"],
+    [39, "| 通知 | `/notifications` | 最上方 | 站內通知，有未讀時顯示未讀數 |"],
+    [40, "| 審核台 | `/desk` | 最上方 | 待核對項目 |"],
+    [41, "| 資產總覽 | `/owner` | 「資產」 | 回到屋主端的資產總覽 |"],
+    [42, "| 不動產 | `/properties` | 「資產」 | 物件與登錄申請，也是登錄物件與建立案件的入口 |"],
+    [43, "| 案件 | `/cases` | 「業務」 | 全部案件 |"],
+    [44, "| 合約 | `/contracts` | 「業務」 | 全部合約 |"],
+    [45, "| 詢問 | `/inquiries` | 「業務」 | 租屋前台送來的詢問 |"],
+    [46, "| 執業主體 | `/practice` | 「設定」 | 業別登錄與送件 |"],
+    [47, "| 我的證書 | `/practitioner` | 「設定」 | 登錄自己的證書與任職 |"],
+    [48, "| 成員 | `/settings/members` | 「設定」 | 邀請成員，管理成員角色。見[成員](../roles/members.md) |"],
+    [49, "| 收款帳戶 | `/payment-accounts` | 「設定」 | 收款帳戶 |"],
+    [53, "| 身分 | 最上方 | 「資產」 | 「業務」 | 「設定」 |"],
+    [54, "|---|---|---|---|---|"],
+    [55, "| 業者組織 | 我的待辦、申請、通知 | 不動產 | 案件、合約、詢問 | 執業主體、我的證書、成員、收款帳戶 |"],
+    [56, "| 屋主 | 我的待辦、申請、通知 | 資產總覽、不動產 | 案件、合約、詢問 | 成員、收款帳戶 |"],
+    [57, "| 平台營運者 | 審核台 | 沒有 | 沒有 | 沒有 |"],
+    [65, "後台頂部列的左側，選單項目本身的頁面是空白，再往下一層的頁面顯示上層的選單名稱。"],
+    [67, "合約、案件與建立合約的頁面，頂端只有一列：左邊寫「合約 › 這一份的名稱」，按「合約」就回到列表。從列表打開時，右邊顯示第幾筆，並有「上一筆」與「下一筆」。"],
+    [71, "其他詳情頁的返回連結寫成「返回」加選單名稱，例如「返回申請」「返回不動產」「返回審核台」。登錄申請的詳情頁也是「返回不動產」。"],
+    [73, "### 我的待辦：`/`"],
+    [75, "頁面標題是「我的待辦」，右上有「建立合約」按鈕。按下後進入 `/properties`，因為案件必須從物件往下建立。"],
+    [86, "屋主端的選單依序是「資產總覽」「不動產」「案件」「申請」「通知」。"],
+    [103, "平台營運者登入後先到 `/`，畫面顯示標題「我的待辦」與「目前的身分沒有查看合約的權限。請從左上角切換身分。」這是正常的。"],
+    [113, "| 登錄物件 | 屋主 | `/properties`，按「登錄物件」。屋主端上方列「不動產」或資產總覽的「登錄物件」也會進入 |"],
+    [117, "| 邀請成員 | 屋主與業者的管理員 | 屋主：上方列「成員」。業者：左側選單「設定」裡的「成員」 |"],
+    [119, "| 簽署 | 各方 | 我的待辦的「去簽署」，或合約頁 |"],
+    [129, "- 平台營運者登入後的預設頁是空的「我的待辦」，必須自己點「審核台」。"]
+   ]
+  },
+  {
+   "file": "docs/manual/modules/asset-overview.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [67, "* 要看輪到你處理的合約，進入[我的待辦](workbench.md)。"]
+   ]
+  },
+  {
+   "file": "docs/manual/modules/notifications.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [53, "| 目前的身分沒有站內通知 | 「目前的身分沒有站內通知。請從左上角切換到組織身分。」 | 見[切換身分](switch-identity.md) |"]
+   ]
+  },
+  {
+   "file": "docs/manual/modules/switch-identity.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [27, "   畫面顯示：新身分的第一頁。屋主組織是[資產總覽](asset-overview.md)，業者組織是[我的待辦](workbench.md)，承租人是[承租人端：我的案件](../roles/tenant.md)。畫面與資料都依新身分重新載入。"],
+    [39, "| 目前的身分沒有查看合約或案件的權限 | 「目前的身分沒有查看合約的權限。請從左上角切換身分。」或「目前的身分沒有查看案件的權限。請從左上角切換身分。」 | 切到屋主或業者的組織身分 |"],
+    [43, "| 目前的身分不是承租人，卻開承租人端的頁面 | 「沒有承租人身分」，說明「目前使用的身分不是承租人，所以看不到承租人端的案件。」 | 按「回到我的待辦」，或切到承租人身分 |"]
+   ]
+  },
+  {
+   "file": "docs/manual/modules/workbench.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [5, "# 我的待辦"],
+    [17, "1. 進入「我的待辦」。"],
+    [19, "   畫面顯示：標題「我的待辦」。頁首右側有按鈕「建立合約」。"],
+    [50, "| 目前的身分不能查看合約 | 「目前的身分沒有查看合約的權限。請從左上角切換身分。」 | 見[切換身分](switch-identity.md) |"]
+   ]
+  },
+  {
+   "file": "docs/manual/nodes/drafting.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [23, "- 後台頁面的選單與首頁見[各角色的首頁與選單](../getting-started/navigation.md)。"],
+    [90, "| 組織不能建這種案件 | 「這個組織不得建立這種案件。委託管理案件、包租案件與轉租案件只得由執業主體組織建立。」 | 改用正確的組織身分，見[各角色的首頁與選單](../getting-started/navigation.md) |"]
+   ]
+  },
+  {
+   "file": "docs/manual/nodes/notifications.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [146, "| 平台營運者或承租人開通知頁 | 「目前的身分沒有站內通知。請從左上角切換到組織身分。」 | 切換到組織身分 |"]
+   ]
+  },
+  {
+   "file": "docs/manual/owner/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [11, "* [我的待辦](../modules/workbench.md)：看你現在要處理的事。"]
+   ]
+  },
+  {
+   "file": "docs/manual/platform/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [40, "* **[我的待辦](../modules/workbench.md)**：你在這裡看到輪到你處理的合約與整體概況。"]
+   ]
+  },
+  {
+   "file": "docs/manual/property/verification.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [15, "- 登入後先到 `/`，畫面會顯示「目前的身分沒有查看合約的權限。請從左上角切換身分。」這是正常的。從左側選單進入「審核台」。"],
+    [93, "| 非營運者身分送出 | 「只有平台營運者身分能判定。請從左上角切換身分後再試。」 | 切換到「平台營運者」身分 |"],
+    [112, "- 平台營運者登入後的預設頁是空的「我的待辦」，必須自己進入審核台。"]
+   ]
+  },
+  {
+   "file": "docs/manual/reference/troubleshooting.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [208, "| 「目前的身分沒有查看合約的權限。請從左上角切換身分。」「目前的身分沒有查看案件的權限。請從左上角切換身分。」 | [切換身分](../modules/switch-identity.md) |"]
+   ]
+  },
+  {
+   "file": "docs/manual/roles/desk.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [15, "- 審核台只有平台營運者身分能開。其他身分開啟 `/desk`，看到「只有平台營運者身分能開啟審核台。請從左上角切換身分。」"],
+    [89, "| 非平台營運者身分 | 「只有平台營運者身分能開啟審核台。請從左上角切換身分。」 | 切換身分 |"]
+   ]
+  },
+  {
+   "file": "docs/manual/roles/members.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [82, "| 目前的身分不是組織成員 | 「目前的身分不是組織成員，沒有成員清單。請從左上角切換到組織身分。」 | 改選你的組織，見[切換身分](../modules/switch-identity.md) |"]
+   ]
+  },
+  {
+   "file": "docs/manual/roles/owner.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [24, "- 帳號的所有身分都是屋主組織時，登入後才會落在 `/owner`。帳號另有業者或承租人身分時，登入後落在「我的待辦」，用右上角的身分切換器切到屋主身分。"],
+    [159, "| 目前身分不是業者或屋主的組織就開 `/requests` | 「目前的身分不是業者或屋主的組織。請從左上角切換身分。」 | 切換身分 |"],
+    [172, "- 物件、案件、申請與通知四頁在後台殼層顯示。屋主按頂部列的入口後，看到後台的左側選單。選單頂部有「資產總覽」「我的待辦」「通知」，底部有「成員」「收款帳戶」。這四頁沒有屋主端的專用版本。"]
+   ]
+  },
+  {
+   "file": "docs/manual/roles/tenant.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [62, "| 使用的身分不是承租人 | 「沒有承租人身分」，說明是「目前使用的身分不是承租人，所以看不到承租人端的案件。」，旁有「回到我的待辦」按鈕 | 改選承租人身分，見[切換身分](../modules/switch-identity.md) |"]
+   ]
+  },
+  {
+   "file": "docs/manual/steps/getting-started.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [15, "3. 讀[各角色的首頁與選單](../getting-started/navigation.md)，知道每個角色登入後看到什麼。"]
+   ]
+  },
+  {
+   "file": "src/components/AppShell.module.css",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [34, "  /* 自己不捲動，不替捲軸留位置；否則頁首的底線到不了卡片右緣 */"],
+    [35, "  scrollbar-gutter: auto;"]
+   ]
+  },
+  {
+   "file": "src/components/shell/AdminSidebar.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [88, "            <SidebarMenuButton disabled={switching} className=\"data-[state=open]:bg-sidebar-accent\">"],
+    [93, "              <span className=\"sr-only\">，切換身分與登出</span>"]
+   ]
+  },
+  {
+   "file": "src/components/workspace/FlatSections.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [30, "/** 內容和區段標題對齊同一條左緣。 */"],
+    [31, "const FLAT_CARD = { variant: 'borderless', styles: { body: { paddingInline: 0 } } } as const;"],
+    [35, "    <ConfigProvider theme={FLAT_THEME} card={FLAT_CARD}>"]
+   ]
+  },
+  {
+   "file": "src/components/workspace/WorkspaceFrame.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [183, "    <ReuiRoot className=\"workspace-frame flex min-h-0 flex-1 flex-col bg-background\">"]
+   ]
+  },
+  {
+   "file": "src/components/workspace/WorkspaceSkeleton.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [12, "    <ReuiRoot className=\"workspace-frame flex min-h-0 flex-1 flex-col bg-background\">"]
+   ]
+  }
+ ]
+}

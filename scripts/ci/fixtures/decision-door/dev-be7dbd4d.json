@@ -1,0 +1,356 @@
+{
+ "commit": "be7dbd4d82487f8ff20939f5f84eb714f7377d97",
+ "reviewed_by": "Anthropic Claude（實作者，不是獨立審查）",
+ "hits": [
+  {
+   "at": "src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/inspection-certificates/[certId]/signed-pdf/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspection-certificates/[certId]/signed-pdf/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/inspection-certificates/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspection-certificates/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/inspections/[inspectionId]/confirm/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/[inspectionId]/confirm/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/inspections/[inspectionId]/photos/[photoId]/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/[inspectionId]/photos/[photoId]/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/inspections/[inspectionId]/supplements/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/[inspectionId]/supplements/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/inspections/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/repairs/[repairId]/photos/[photoId]/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/repairs/[repairId]/photos/[photoId]/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/repairs/[repairId]/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/repairs/[repairId]/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/repairs/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/repairs/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/[id]/signed-pdf/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/signed-pdf/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/api/tenant/cases/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/route.ts",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/tenant/[...rest]/page.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/[...rest]/page.tsx",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/tenant/cases/[id]/page.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/cases/[id]/page.tsx",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/tenant/layout.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/layout.tsx",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/tenant/not-found.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/not-found.tsx",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/app/tenant/page.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/page.tsx",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "docs/adr/0019-audit-log-org-chain-stored-bytes-daily-anchor.md:26",
+   "sentence": "| 平台營運者的 `registry` 核對、承租人登入 | 平台組織 |",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
+  },
+  {
+   "at": "docs/adr/0022-email-otp-server-session-identity-as-context.md:40",
+   "sentence": "- 承租人以 OTP 登入是否足夠，待法務確認（MIL-51，列在 MIL-62）",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
+  },
+  {
+   "at": "docs/adr/0022-email-otp-server-session-identity-as-context.md:132",
+   "sentence": "- 承租人第一次登入時，若 email 還不屬於任何案件，系統只顯示「沒有案件」，不建組織",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
+  },
+  {
+   "at": "docs/adr/0050-ledger-before-cases-remitter-matching-report-snapshot.md:125",
+   "sentence": "- **拆成「帳務與文件」加「承租人端」：** 承租人端畫面集中，但點交與修繕的承租人動作會跨兩張 spec",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
+  },
+  {
+   "at": "docs/adr/0051-handover-settlement-refund-as-signing-subjects.md:90",
+   "sentence": "- E2 的承租人頁面要等 C 線的登入與殼層",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
+  },
+  {
+   "at": "docs/adr/0121-legacy-backoffice-pages-are-deleted-not-migrated-rules-apis-login-and-the-signature-field-editor-stay.md:29",
+   "sentence": "- 承租人與簽署人的頁（從信件連結進來的確認頁、承租人的案件頁）",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
+  },
+  {
+   "at": "docs/manual/SUMMARY.md:83",
+   "sentence": "* [承租人端：我的案件](roles/tenant.md)",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "手冊目錄仍列承租人端一章，由 #1630 移除"
+  },
+  {
+   "at": "src/components/TenantShell.module.css:2",
+   "sentence": "結構與 OwnerShell 對稱，但沒有選單：承租人端的一級頁面只有「我的案件」",
+   "ids": [
+    "S04",
+    "S05"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/components/auth/OnboardingForm.tsx:126",
+   "sentence": "承租人請確認使用簽約時填寫的 email 登入",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/lib/access/README.md:98",
+   "sentence": "承租人用個人身分登入，沒有組織脈絡，回 403 |",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/lib/audit/actions.ts:24",
+   "sentence": "'tenant.login',",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/lib/auth/session-service.ts:64",
+   "sentence": "const action: AuditAction = identity?.kind === 'party' ? 'tenant.login' : 'auth.login';",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/lib/cases/README.md:205",
+   "sentence": "承租人登入、我的案件、已簽 PDF 下載與承租人換 email，見 `src/lib/tenant/README.md`",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/lib/labels/inspection-labels.ts:53",
+   "sentence": "waitingDetail: '承租人用自己的 email 登入後確認",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/lib/tenant/README.md:7",
+   "sentence": "承租人登入後看自己在所有組織的案件，案件詳情顯示合約狀態並能下載已簽 PDF",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
+  },
+  {
+   "at": "src/components/PropertyBasicFields.tsx:24",
+   "sentence": "<Form.Item name=\"default_rent\" label=\"預設租金（元/月）\">",
+   "ids": [
+    "S14"
+   ],
+   "verdict": "相反",
+   "why": "登錄表單現在還問租金，由 #1618 拿掉"
+  }
+ ]
+}

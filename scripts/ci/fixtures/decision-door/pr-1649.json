@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1649,
+ "group": "tune",
+ "merged_at": "2026-12-25T11:44:52Z",
+ "range": {
+  "base": "2c4937941f9fbd75fe2c658833cf48878d30c613",
+  "head": "cee2bdb6137b2b84c9c3c1c5dd57569dfae03498"
+ },
+ "title": "#1583 進度表看得到資產管理改版的七份規格",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6GTSmpp2YCaMuumwmbRUoZwX)_\n\n票：#1583（總表「還沒做」那一項）\n\n## Summary\n\n進度表看不到資產管理改版的七份規格，因為功能清單沒有它們。這個 PR 加進去，狀態與子票數字照舊由程式從票算出。\n\n```diff\n F04 屋主看自己的資產總覽\n+  #1586 四項現況\n+  #1587 收支帳\n F05 完成四種租賃簽約\n+  #1554 起租前解除\n F06 租期中的修繕與點交\n+  #1585 退租與終止的更正\n+  #1588 承租人的免登入連結\n-F08 換經理人時結束舊案件，續約時重新連結\n+F08 委託先結束、換業者、換屋主或續約時，租約照舊接著處理\n   屋主結束案件，續約時重新簽約（標「由案件接手取代」）\n+  #1584 案件接手\n+  #1553 續約第二段\n```\n\nF08 改名，因為原名和 2026-12-25 的決定相反。\n\n## 驗收條件對照\n\n- [x] 七份規格都在功能清單：`docs/agents/feature-list.json`\n- [x] 格式正確、列數相符：`progress-677.test.mjs`\n\n## Evidence\n\n- **Before:** `progress-sheet.mjs --rows` 列出 26 份規格，沒有這七份\n  **After:** 列出 33 份，七份都有連結\n- `node --test scripts/hooks/skill-flow/progress-*.test.mjs`：65 個通過，0 個失敗\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 進度表\n\n只改進度表的來源資料與它的測試，沒有改產品程式。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1583,
+ "added": []
+}

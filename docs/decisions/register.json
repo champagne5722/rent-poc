@@ -199,7 +199,46 @@
      "what": "承租人仍能登入，src/app/tenant/ 的頁面與功能都在"
     }
    ],
-   "note": "2026-12-09 在 #618 再確認（ADR-0100 確認註記）。"
+   "note": "2026-12-09 在 #618 再確認（ADR-0100 確認註記）。",
+   "triggers": {
+    "retired": [
+     "src/app/tenant/",
+     "src/app/api/tenant/"
+    ],
+    "words": [
+     [
+      "承租人…登入"
+     ],
+     [
+      "租客…登入"
+     ],
+     [
+      "房客…登入"
+     ],
+     [
+      "tenant…login"
+     ],
+     [
+      "承租人端…畫面"
+     ],
+     [
+      "承租人端…頁面"
+     ],
+     [
+      "承租人端",
+      "我的案件"
+     ],
+     [
+      "承租人案件頁"
+     ],
+     [
+      "承租人的案件頁"
+     ],
+     [
+      "承租人的案件列表"
+     ]
+    ]
+   }
   },
   {
    "id": "S05",
@@ -224,7 +263,46 @@
      "ticket": 1630,
      "what": "src/app/tenant/ 的承租人功能還在後台"
     }
-   ]
+   ],
+   "triggers": {
+    "retired": [
+     "src/app/tenant/",
+     "src/app/api/tenant/"
+    ],
+    "words": [
+     [
+      "承租人…登入"
+     ],
+     [
+      "租客…登入"
+     ],
+     [
+      "房客…登入"
+     ],
+     [
+      "tenant…login"
+     ],
+     [
+      "承租人端…畫面"
+     ],
+     [
+      "承租人端…頁面"
+     ],
+     [
+      "承租人端",
+      "我的案件"
+     ],
+     [
+      "承租人案件頁"
+     ],
+     [
+      "承租人的案件頁"
+     ],
+     [
+      "承租人的案件列表"
+     ]
+    ]
+   }
   },
   {
    "id": "S06",
@@ -264,7 +342,23 @@
      "what": "承租人登入頁還沒拆（連結做好後才拆）"
     }
    ],
-   "note": "使用者的原話是承租人不進後台（S04）；做成四種連結與先後順序是整理，第四種是主控加的（I01）。"
+   "note": "使用者的原話是承租人不進後台（S04）；做成四種連結與先後順序是整理，第四種是主控加的（I01）。",
+   "triggers": {
+    "words": [
+     [
+      "承租人…登入"
+     ],
+     [
+      "租客…登入"
+     ],
+     [
+      "房客…登入"
+     ],
+     [
+      "tenant…login"
+     ]
+    ]
+   }
   },
   {
    "id": "S07",
@@ -518,7 +612,30 @@
      "ticket": 1618,
      "what": "登錄表單仍問型態與預設租金（src/components/PropertyBasicFields.tsx）"
     }
-   ]
+   ],
+   "triggers": {
+    "paths": [
+     "src/components/PropertyBasicFields.tsx"
+    ],
+    "words": [
+     {
+      "all": [
+       "租金"
+      ],
+      "in": [
+       "src/components/PropertyBasicFields.tsx"
+      ]
+     },
+     [
+      "登錄",
+      "新增…租金"
+     ],
+     [
+      "登錄",
+      "加上…租金"
+     ]
+    ]
+   }
   },
   {
    "id": "S15",
@@ -547,7 +664,12 @@
    "related": [
     "I11"
    ],
-   "note": "原話後半「從合約直接帶進去」的方向還沒確認，見 I11。 原話只說「那些資料」；是哪幾項，以 #1337 同一則留言的表與 #1478 的欄位清單為準。"
+   "note": "原話後半「從合約直接帶進去」的方向還沒確認，見 I11。 原話只說「那些資料」；是哪幾項，以 #1337 同一則留言的表與 #1478 的欄位清單為準。",
+   "triggers": {
+    "paths": [
+     "src/lib/premises-mark/"
+    ]
+   }
   },
   {
    "id": "S16",
@@ -682,7 +804,14 @@
      "what": "法定名稱有定義與測試，沒有逐一查所有畫面與文件"
     }
    ],
-   "unverified": "法定名稱有定義與測試，沒有逐一查所有畫面與文件"
+   "unverified": "法定名稱有定義與測試，沒有逐一查所有畫面與文件",
+   "triggers": {
+    "words": [
+     [
+      "代租合約"
+     ]
+    ]
+   }
   },
   {
    "id": "S20",
@@ -721,7 +850,16 @@
      "ticket": 1731,
      "what": "續約後承租人欠租或有預收租金時，舊案件結束不了"
     }
-   ]
+   ],
+   "triggers": {
+    "paths": [
+     "src/lib/contracts/send-content.ts",
+     "src/lib/contracts/send-check.ts",
+     "src/lib/cases/transitions.ts",
+     "src/lib/case-detail/next-step.ts",
+     "src/lib/case-abandon-view.ts"
+    ]
+   }
   },
   {
    "id": "S21",
@@ -816,7 +954,12 @@
      "reason": "催告期限過後標記視為完成就能再簽，沒有問屋裡還有沒有人，和「一律擋下」不一致，改做了一部分",
      "evidence": "src/lib/inspection-records/move-out.ts"
     }
-   ]
+   ],
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   }
   },
   {
    "id": "S23",
@@ -841,7 +984,13 @@
      "what": "案件頁仍有另一套步驟名稱，改好的版本等使用者認可"
     }
    ],
-   "note": "原話照抄（含「和的」）。「案件頁只留狀態」是主控解讀；原本的五步要不要留，還沒有答案。"
+   "note": "原話照抄（含「和的」）。「案件頁只留狀態」是主控解讀；原本的五步要不要留，還沒有答案。",
+   "triggers": {
+    "paths": [
+     "src/lib/case-model/progress.ts",
+     "src/lib/case-list/tables.ts"
+    ]
+   }
   },
   {
    "id": "S24",
@@ -873,7 +1022,12 @@
    ],
    "related": [
     "S22"
-   ]
+   ],
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   }
   },
   {
    "id": "S25",
@@ -898,7 +1052,12 @@
      "ticket": 1719,
      "what": "整棟已包租時，屋主仍能出租其中單間"
     }
-   ]
+   ],
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   }
   },
   {
    "id": "S26",
@@ -1002,7 +1161,12 @@
      "reason": "「租金沒收齊就先不動」在公開紀錄的提問與原話裡都找不到，移到備註",
      "evidence": "#1723 comment 8142306287"
     }
-   ]
+   ],
+   "triggers": {
+    "paths": [
+     "src/lib/case-store/renewal.ts"
+    ]
+   }
   },
   {
    "id": "S28",
@@ -1149,7 +1313,29 @@
    "evidence": [
     "docs/adr/0014-no-custody-receipt-confirmation-adapter.md"
    ],
-   "note": "第二句是使用者的更正。"
+   "note": "第二句是使用者的更正。",
+   "triggers": {
+    "words": [
+     [
+      "第三方金流"
+     ],
+     [
+      "代收轉付"
+     ],
+     [
+      "串接",
+      "金流"
+     ],
+     [
+      "串接",
+      "銀行"
+     ],
+     [
+      "平台",
+      "代收"
+     ]
+    ]
+   }
   },
   {
    "id": "S32",
@@ -1223,7 +1409,14 @@
    "evidence": [
     "GLOSSARY.md"
    ],
-   "note": "只有主控轉述（#1587）。"
+   "note": "只有主控轉述（#1587）。",
+   "triggers": {
+    "words": [
+     [
+      "現值"
+     ]
+    ]
+   }
   },
   {
    "id": "S35",
@@ -1279,7 +1472,12 @@
      "what": "後台仍有頁面經元件載入 antd 或舊元件"
     }
    ],
-   "note": "「前端重做」的原話補在第二句。登入頁、簽名框與 API 留著（同一份決策紀錄的原話）；等新設計系統再重做的時機是主控整理。"
+   "note": "「前端重做」的原話補在第二句。登入頁、簽名框與 API 留著（同一份決策紀錄的原話）；等新設計系統再重做的時機是主控整理。",
+   "triggers": {
+    "paths": [
+     "src/lib/ui-structure/route-registry.mjs"
+    ]
+   }
   },
   {
    "id": "S37",
@@ -1301,7 +1499,21 @@
      "what": "後台仍有舊元件庫的頁面，不是照自己的設計系統"
     }
    ],
-   "note": "PRODUCT.md 寫明是整理後的文字，不是原話。"
+   "note": "PRODUCT.md 寫明是整理後的文字，不是原話。",
+   "triggers": {
+    "paths": [
+     "DESIGN.md",
+     "src/app/settings/design-system/"
+    ],
+    "words": [
+     [
+      "像 linear"
+     ],
+     [
+      "照 linear"
+     ]
+    ]
+   }
   },
   {
    "id": "S38",
@@ -1804,7 +2016,12 @@
      "what": "沒有續約入口，到期後的起租日欄位也沒有畫面"
     }
    ],
-   "note": "選的是主控的第二次建議，內容在出處留言。"
+   "note": "選的是主控的第二次建議，內容在出處留言。",
+   "triggers": {
+    "paths": [
+     "src/lib/case-store/renewal.ts"
+    ]
+   }
   },
   {
    "id": "S51",
@@ -1837,7 +2054,23 @@
      "reason": "使用者在決策卡選的是「看稱謂與簽署進度」；「只」看這些、看不到電話與 email 是主控的定案表，移到備註",
      "evidence": "#952 comment 7855857517"
     }
-   ]
+   ],
+   "triggers": {
+    "words": [
+     [
+      "代管",
+      "屋主",
+      "承租人",
+      "姓名"
+     ],
+     [
+      "代管",
+      "屋主",
+      "承租人",
+      "聯絡方式"
+     ]
+    ]
+   }
   },
   {
    "id": "S52",
@@ -1905,7 +2138,12 @@
     "src/lib/access/repair-handler.test.ts",
     "src/app/api/cases/case-owner-repairs.route.test.ts"
    ],
-   "note": "歸屬判斷在 src/lib/access/repair-handler.ts。目前只在委託失效、業者不符代操作條件時走到屋主；測試直接建資料。"
+   "note": "歸屬判斷在 src/lib/access/repair-handler.ts。目前只在委託失效、業者不符代操作條件時走到屋主；測試直接建資料。",
+   "triggers": {
+    "paths": [
+     "src/lib/access/repair-handler.ts"
+    ]
+   }
   },
   {
    "id": "S54",
@@ -1928,7 +2166,23 @@
    "evidence": [
     "#583 comment 7436135578"
    ],
-   "note": "程式裡有社宅代管旗標（ADR-0050 決議 10），要不要拿掉沒有人定過。"
+   "note": "程式裡有社宅代管旗標（ADR-0050 決議 10），要不要拿掉沒有人定過。",
+   "triggers": {
+    "words": [
+     [
+      "新增…社會住宅"
+     ],
+     [
+      "新增…社宅"
+     ],
+     [
+      "支援…社會住宅"
+     ],
+     [
+      "支援…社宅"
+     ]
+    ]
+   }
   },
   {
    "id": "S55",
@@ -2051,7 +2305,12 @@
      "what": "換手後押金還在業者、要告知承租人，還沒有持續提醒"
     }
    ],
-   "note": "使用者沒有逐題回答。"
+   "note": "使用者沒有逐題回答。",
+   "triggers": {
+    "paths": [
+     "src/lib/case-custody-record/"
+    ]
+   }
   },
   {
    "id": "I03",
@@ -2074,7 +2333,13 @@
      "what": "續約書沒有寫「不另點交」"
     }
    ],
-   "note": "「舊約自動結束」使用者核准過，見 S27；不做退租點交是主控照續約時房子沒有返還整理的。"
+   "note": "「舊約自動結束」使用者核准過，見 S27；不做退租點交是主控照續約時房子沒有返還整理的。",
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts",
+     "src/lib/case-store/renewal.ts"
+    ]
+   }
   },
   {
    "id": "I04",
@@ -2259,7 +2524,12 @@
      "reason": "#1478 是規格、沒有驗收條件，也沒有寫什麼時候問；改指到使用者要看原型的 #1725",
      "evidence": "#1725"
     }
-   ]
+   ],
+   "triggers": {
+    "paths": [
+     "src/lib/premises-mark/"
+    ]
+   }
   },
   {
    "id": "I12",
@@ -2322,7 +2592,12 @@
    "related": [
     "S22"
    ],
-   "note": "三個來源分開看。法條：條例第 12 條第 1 項，催告期限過後視為完成點交。判決：最高法院 111 年度台上字第 2180 號，返還要看占有有沒有交回出租人。主控定：所以點交和「房子已實際交還」分開記，還有人住就不解除（ADR-0126 的 5.3，PR 1749，還沒併入 dev）。條文依 PR 1749 的查證全文與 repo 內的範本文字，沒有重新連到全國法規資料庫核對，也沒有律師審過。"
+   "note": "三個來源分開看。法條：條例第 12 條第 1 項，催告期限過後視為完成點交。判決：最高法院 111 年度台上字第 2180 號，返還要看占有有沒有交回出租人。主控定：所以點交和「房子已實際交還」分開記，還有人住就不解除（ADR-0126 的 5.3，PR 1749，還沒併入 dev）。條文依 PR 1749 的查證全文與 repo 內的範本文字，沒有重新連到全國法規資料庫核對，也沒有律師審過。",
+   "triggers": {
+    "paths": [
+     "src/lib/case-term-overlap.ts"
+    ]
+   }
   }
  ]
 }

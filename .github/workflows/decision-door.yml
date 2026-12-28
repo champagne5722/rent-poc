@@ -1,0 +1,34 @@
+name: 開工前對表：票
+
+# 票開立或編輯時，比對標題與本文有沒有和已定事項對照表相反的句子。
+# 有的話貼標籤 conflicts-decisions 並維持一則留言；改掉之後拿掉標籤。
+# 票的內容是外部輸入：這裡只跑預設分支上的程式，內容只由程式當資料讀，不得寫進 run 或 env。
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write # 只用來貼標籤與維護自己的那一則留言
+
+concurrency:
+  group: decision-door-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    name: decision-door
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: 比對並更新標籤與留言
+        run: node scripts/ci/decision-door-issue.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

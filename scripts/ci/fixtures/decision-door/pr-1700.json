@@ -1,0 +1,24 @@
+{
+ "kind": "pr",
+ "number": 1700,
+ "group": "tune",
+ "merged_at": "2026-12-26T18:33:17Z",
+ "range": {
+  "base": "1d465bc522e2db62cc9f67a61368ab85b5a90e9b",
+  "head": "0f5dae22e55917fbaa886d8a6071f20f14d40eb6"
+ },
+ "title": "#1364 退役重複檢查並啟用 pm-core v4.1 四道自動把關",
+ "body": "## Summary\n\n關聯 #1364\n\n```diff\n 重複的流程紀錄檢查\n-  .github/workflows/commit-record.yml、commit_record_check.py、playbook-adapter.json\n   skill-flow-commit-records 保留，檢查同一件事\n pm-core v4.1（0ab6159）\n+  pm-gate.yml            # 三個 P 規格、檔案衛生與設定、交付物與獨立盲審\n+  pm-handoff-gate.yml    # 票的四行進度白板\n+  project.yaml           # require_pr_spec、require_pr_review 打開\n+  docs/specs/、docs/deliveries/、票與 PR 的範本\n 過期內容\n   .claude/settings.json      # 雲端對話不再下載 pm-agent-playbook，改為提醒在 Mac 工作\n   PRODUCT.md                 # 目標 3 以設計系統為準，不再要求逼近 Linear（使用者 2026-12-27）\n   project-instructions.md    # 移除已刪除的腳本與文件指引\n+  docs/research/phase1-flow-inventory-845.md  # 2026-12-20 狀態快照\n```\n\n## 對應規格\n\n- 規格：docs/specs/pm-core-v41-enforcement.md\n\n## 建置與審查\n\n- 建置者：Claude Opus 5.6\n- 獨立盲審者：\n\n## Evidence\n\n- **Before:** `pm-gate` 只檢查檔案，不要求 PR 有規格或獨立審查；`commit-record` 與 `skill-flow-commit-records` 檢查同一件事。\n  **After:** PR 沒有規格或獨立盲審時，`pm-gate` 失敗並在 PR 留言寫出原因；重複的檢查只留一個。\n\n## 證據對照\n\n| 完成聲明 | 證據 |\n| --- | --- |\n| 作用中的檢查沒有壞 | `LC_ALL=C CI=true npm run test:scripts` 結束碼 0：node 測試 3763 項，通過 3757、失敗 0、略過 6；shell 測試失敗 0 |\n| 專案設定與規格合格 | `pm_gate.py --repo . --gate all` 結束碼 0，`ok: true`，規格檔 0 項問題 |\n| 兩個工作流程鎖定同一個版本 | 兩個檔案的 `ref` 都是 `0ab6159fbb5de763689bbcb28d30a22d8af2e17d` |\n| 雲端提醒只在雲端出現 | 設定 `CLAUDE_CODE_REMOTE=true` 時輸出合法的 JSON 提醒；沒有設定時沒有輸出 |\n\n## 缺口聲明\n\n- 缺口：這個 PR 還沒有建置者以外的模型審過，`pm-gate` 第一次執行預期失敗，原因是 `GATE-C-NO-BLIND-REVIEW`。\n- 缺口：交接白板的檢查要併入 `dev` 之後才會對票執行，這個 PR 驗不到。\n- 缺口：建置者只自己看過差異，沒有另派子代理做兩面審查。\n\n## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** 開發流程\n\n- 合併後，其他開啟中的 PR 併入最新的 `dev` 之後，說明缺少規格、建置者或獨立盲審者時，`pm-gate` 會失敗。`pm-gate` 不是 `dev` 的必要檢查，不會擋住合併。\n- 合併後，沒有四行白板的既有票，在有人編輯或留言時會收到一則檢查結果留言，每張票只有一則。\n- 不影響租屋系統的功能與資料。\n\nGenerated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1364,
+ "added": [
+  {
+   "file": "PRODUCT.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [36, "| 3 | 後台整體 UI/UX 以設計系統為準，第一次用就知道怎麼操作（使用者 2026-12-27 的決定，這裡是整理後的文字，不是原話） | 設計系統指 `DESIGN.md` 與官方元件（shadcn/ui）。不再要求逼近 Linear，取代 2026-12-17 的「往 Linear 靠齊，要逼近 100%」。保留 2026-12-17 的兩項要求：符合我們商模的使用者操作、禁止過度設計。指標由 Claude 設計 | #778、#845 的 C 線 |"],
+    [41, "2026-12-17 的四個目標共同的判斷標準（使用者原話）：「做出直覺的系統，讓相關人員很自然地就可以知道要怎麼使用，如同專案管理人員第一次用 Linear 大致上就可以理解要怎麼操作」。2026-12-27 起，這句話只用來說明「第一次用就知道怎麼操作」，不代表畫面要像 Linear。"]
+   ]
+  }
+ ]
+}

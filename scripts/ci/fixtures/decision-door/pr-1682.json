@@ -1,0 +1,424 @@
+{
+ "kind": "pr",
+ "number": 1682,
+ "group": "tune",
+ "merged_at": "2026-12-26T07:42:04Z",
+ "range": {
+  "base": "65f586593120057cadb56bbe9a64e18bdb103ee5",
+  "head": "2f91983ef4640108d840e311f14291364d02e295"
+ },
+ "title": "送簽之後的畫面與 PDF 和實際一致：印送簽當時的人、委託結束的說明、撤回入口（#1679 #1675 #1677 #642）",
+ "body": "<!-- claude-projects-attribution: {\"github_login\":\"champagne5722\"} -->\n_Requested by **Miles** · [project thread](https://claude.ai/code/project/chan_01YCdW54JUR6fQoDxqEB1A6G?thread=cmsg_01YCdW54JUR6fQoDxqEB1A6G192QcfbMMB6GpLefzo59nN)_\n\n## Summary\n\n送簽之後畫面與 PDF 和實際情況一致：簽署欄印送簽當時的人、委託結束後不叫人等或複製、簽署中的契約書看得到撤回，手冊跟著更新。Closes #1679、Closes #1675、Closes #1677。手冊的部分屬於 #642（票留著，還有別的項目）。\n\n```diff\n 合約 PDF 的簽署欄（#1679）\n-  一律印案件席位上現在的人\n+  草稿印席位上的人；離開草稿後印簽章紀錄裡送簽當時的人\n\n 前提案件沒有生效（#1675）\n-  等委託管理案件生效\n+  從來沒生效過 → 等委託管理案件生效（不變）\n+  已終止、到期、結案，或期間已過 → 委託管理案件已結束，加上接下來能做什麼\n 撤回的確認視窗、回饋與撤回後的標題\n+  委託已結束 → 不提複製為新草稿\n\n 案件詳情的主要動作（#1677）\n-  下一步那一項\n+  先挑簽署中的合約，再挑下一步那一項\n```\n\n退租中的包租案件能取消退租再生效，所以轉租案件的文字不變，不寫已結束。\n\n## Evidence\n\n- **Before:** `printed-practitioner.test.ts` 8 個案例失敗（簽署欄印新的人）；把「已結束」的判斷拿掉，委託終止後的標題是「等委託管理案件生效」；共有人撤回同意後，`mainAction` 是 `undefined`。\n- **After:** 上述測試通過，typecheck 與 lint 通過。整套以這個 PR 的 CI 為準。\n\n## 驗收條件對照\n\n| 驗收條件 | 結果 | 位置 |\n| -- | -- | -- |\n| #1679 簽署中與簽完的契約印送簽當時的人，四種契約、線上與紙本 | 做到 | `practitioner-assignment/printed.ts`、`printed-practitioner.test.ts` |\n| #1679 草稿仍印席位上的人；已寄出的任務仍由送簽當時的人簽 | 做到 | 同一份測試 |\n| #1675 前提已結束時寫出已結束與能做什麼；沒生效過的文字相同 | 做到 | `labels/prerequisite-labels.ts`、`gate-facts.ts` 的 `loadPrerequisites` |\n| #1675 委託結束後撤回不提複製；能複製時文字相同 | 做到 | `DocActionButtons.tsx`、`contract-doc/derive.ts` |\n| #1675 案件列表與待辦的同一句一起改 | 做到 | 列表用同一份文字。我的待辦沒有這一句 |\n| #1677 共有人撤回同意後，看得到契約書的撤回 | 做到 | `case-detail/load.ts`、`co-owner-consent.load.test.ts` |\n| #1677 送出的不是案件目前的那一份 | 移出範圍 | #1276 之後不會再發生，只剩舊資料。只影響舊資料。目前那一份是草稿而且委託有效時，合約頁會說明另一份在簽署中並給連結；其他情況要從案件的合約歷程找。這時下一步會先請使用者撤回 |\n| 版面不變 | 做到 | 只改文字與挑哪一份合約 |\n| #642 手冊：不能放棄案件的例外、新的訊息、委託結束後仍能撤回 | 做到 | `docs/manual/nodes/signing-online.md`、`reference/status.md`、`reference/troubleshooting.md` |\n\n## Merge Danger\n\n**Door:** two-way\n\n沒有資料庫變更，沒有改寫既有資料。\n\n**Blast Radius:** 文字與 PDF\n\n合約 PDF 的下載與預覽、案件列表、案件詳情、合約頁的撤回。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": 1679,
+ "added": [
+  {
+   "file": "docs/manual/nodes/signing-online.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [67, "   畫面顯示：確認視窗寫「撤回後合約進入已撤回，無法恢復；要修改內容，請複製成新草稿」。"],
+    [68, "2. 在確認視窗填寫原因，確認撤回。"],
+    [69, "   畫面顯示：訊息「合約已撤回。要修改內容，請複製為新草稿」，合約狀態是「已撤回」。案件回到「草稿」。"],
+    [72, "代管租賃案件的委託已終止或到期時，仍能撤回簽署中的合約，但不能再複製為新草稿。案件頁寫「委託管理案件已結束」。不再進行時，撤回之後放棄案件。"],
+    [76, "草稿的[案件](../reference/terms.md)不想繼續時，能放棄案件。下列情況不能放棄："],
+    [78, "- 有文件在簽署中。先撤回，就能放棄。"],
+    [79, "- 有文件正在送簽。等一下，重新整理頁面，再照文件的狀態處理。"],
+    [81, "要看的文件有："],
+    [83, "- 案件底下的每一份合約，包含不是目前的那一份。"],
+    [84, "- 包租案件的附件二（轉租同意確認書）。契約書已簽完、只剩附件二在簽時，撤回附件二。"],
+    [85, "- 仲介成交的租賃案件的不動產說明書。"],
+    [88, "   畫面顯示：草稿案件有「放棄案件」卡片。說明在上，紅色框線按鈕在說明之後。說明是「這個案件還在草稿。放棄後，案件不再進行。」與「放棄案件不終止合約，也不刪除案件底下的合約。」"],
+    [89, "2. 按「放棄案件」按鈕，在確認視窗按「確認放棄」。契約已由雙方簽完時，先和對方談妥終止契約，在視窗勾選「雙方已同意終止這份契約」並填寫原因。"],
+    [93, "還有文件在簽署中時，「放棄案件」卡片的按鈕不能按。說明是「還有文件在簽署中，不能放棄案件。」與「請先撤回送簽，撤回後才能放棄案件。」"],
+    [171, "| 送簽的這一份不是案件目前的合約 | 「這一份不是案件目前的合約，…」加目前那一份的狀態 | 到案件頁開啟目前的那一份，照訊息處理 |"],
+    [172, "| 同一個案件的另一份合約在簽署中 | 「案件的另一份合約正在簽署中，請先撤回那一份，再送簽」 | 先撤回另一份 |"],
+    [173, "| 複製時，案件有合約在簽署中 | 「案件有合約正在簽署中，請先撤回那一份，再複製新草稿」 | 先撤回簽署中的那一份 |"],
+    [174, "| 複製時，案件的合約正在送簽 | 「案件的合約正在送簽，暫時不能複製新草稿，請稍後重新整理再試」 | 等一下，重新整理頁面 |"],
+    [175, "| 案件的合約已簽完 | 「案件的合約已由雙方簽完，不能再複製新草稿」 | 合約已成立，見[要自己處理的事](#要自己處理的事) |"],
+    [176, "| 送簽途中，契約書被撤回、拒簽或換掉 | 「包租契約書已撤回、被拒簽或換成新的一份，附件二沒有送出。附件二會和新的契約書一起送出」 | 送簽新的契約書 |"],
+    [177, "| 附件二已經由其他人送出 | 「附件二已經有人送出，請重新整理頁面」 | 重新整理頁面，確認附件二的狀態 |"],
+    [178, "| 較早的附件二還在簽署中 | 「上一份附件二還在簽署中，請先撤回」 | 在案件頁附件二那一列撤回 |"],
+    [179, "| 放棄時，還有文件在簽署中 | 「還有文件在簽署中，請先撤回送簽，再放棄案件。」 | 先撤回，再放棄 |"],
+    [180, "| 放棄時，合約正在送簽 | 「合約正在送簽，暫時不能放棄案件，請稍後重新整理再試。」 | 等一下，重新整理頁面 |"],
+    [181, "| 放棄時，附件二正在送簽 | 「附件二正在送簽，暫時不能放棄案件，請稍後重新整理再試。」 | 等一下，重新整理頁面 |"],
+    [182, "| 放棄時，不動產說明書正在送簽 | 「不動產說明書正在送簽，暫時不能做這項變更，請稍後重新整理再試。」 | 等一下，重新整理頁面 |"],
+    [183, "| 送簽途中，案件被放棄 | 「案件剛被放棄，合約沒有送出」。附件二與不動產說明書也有同樣的訊息 | 要重新開始，從物件建立新的案件 |"],
+    [184, "| 放棄時案件已生效或已結束 | 「只有草稿或簽署中的案件能放棄。請重新整理頁面確認案件狀態。」 | 重新整理頁面 |"]
+   ]
+  },
+  {
+   "file": "docs/manual/reference/status.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [22, "| 草稿 | 案件剛建立，合約還在編輯，沒送簽 | 主辦組織的管理員或業務人員送簽，進入「簽署中」。草稿能由管理員或業務人員按「放棄案件」，進入「已放棄」。有文件在簽署中時，先撤回，就能放棄 | 完成擬約並送簽，見[建立合約與審閱期](../contracts/drafting.md)。要放棄，見[線上簽署](../nodes/signing-online.md)的「放棄案件」 |"],
+    [23, "| 簽署中 | 合約已送簽，等簽署人簽完 | 全員簽完後，系統自動進入「生效中」。有人拒簽，或主辦組織撤回送簽，案件回到「草稿」。簽署中的案件，先撤回簽署中的文件（包含附件二），就能放棄 | 追蹤簽署，見[線上簽署](../nodes/signing-online.md)或[紙本簽署](../nodes/signing-paper.md) |"]
+   ]
+  },
+  {
+   "file": "docs/manual/reference/troubleshooting.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [64, "| 「這一份不是案件目前的合約，…」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [65, "| 「案件的另一份合約正在簽署中，請先撤回那一份，再送簽」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [66, "| 「附件二已經有人送出，請重新整理頁面」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [67, "| 「上一份附件二還在簽署中，請先撤回」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [68, "| 「案件有合約正在簽署中，請先撤回那一份，再複製新草稿」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [69, "| 「案件的合約正在送簽，暫時不能複製新草稿，請稍後重新整理再試」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [70, "| 「案件的合約已由雙方簽完，不能再複製新草稿」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [71, "| 「包租契約書已撤回、被拒簽或換成新的一份，附件二沒有送出。附件二會和新的契約書一起送出」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [208, "| 「還有文件在簽署中，請先撤回送簽，再放棄案件。」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [209, "| 「合約正在送簽，暫時不能放棄案件，請稍後重新整理再試。」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [210, "| 「附件二正在送簽，暫時不能放棄案件，請稍後重新整理再試。」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [211, "| 「不動產說明書正在送簽，暫時不能做這項變更，請稍後重新整理再試。」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [212, "| 「案件剛被放棄，合約沒有送出」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"],
+    [213, "| 「只有草稿或簽署中的案件能放棄。請重新整理頁面確認案件狀態。」 | [線上簽署](../nodes/signing-online.md)的「系統會擋下的情況」 |"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/pdf/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [15, "import { loadPrintedOf, readPrintedSource } from '@/lib/practitioner-assignment/printed';"],
+    [33, "      printedSource: await readPrintedSource(tx, found),"],
+    [39, "  const { contract, diagram, printedSource, mandateItems } = read.value;"],
+    [41, "  // 簽署欄印執業人員（姓名、法定稱謂、執業主體）：草稿是席位上的人，已送簽的是送簽當時的人（#1679）"],
+    [42, "  const printed = await loadPrintedOf(printedSource, getPracticeRegistry());"]
+   ]
+  },
+  {
+   "file": "src/app/api/contracts/[id]/practitioners/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [16, "import { loadPrintedOf, readPrintedSource } from '@/lib/practitioner-assignment/printed';"],
+    [19, "import { resolveAssignmentFacts, validateAssignments } from '@/lib/practitioner-assignment/service';"],
+    [57, "  const read = await readInOrgTx(async (tx) => {"],
+    [58, "    const loaded = await loadForAssignment(tx, id, 'contract.read');"],
+    [59, "    return loaded && { ...loaded, printedSource: await readPrintedSource(tx, loaded.contract) };"],
+    [60, "  });"],
+    [63, "  const { contract, routing, stored, printedSource, leasingAuthority, coOwnerConsent, masterLease, mandateItems } = read.value;"],
+    [72, "  // 詳情頁只要簽署欄印的人，不必算選項與檢查。已送簽的合約是送簽當時的人（#1679）"],
+    [74, "    return jsonOk({ data: { printed: await loadPrintedOf(printedSource, getPracticeRegistry()) } });"]
+   ]
+  },
+  {
+   "file": "src/app/contracts/[id]/(detail)/page.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [14, "const NOTICES: Record<string, string> = { ...CONSENT_FAILURE_TEXT, copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', voided_copy_closed: '合約已撤回', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: SIGNING_METHOD_TEXT.paperSent };"]
+   ]
+  },
+  {
+   "file": "src/components/case-detail/CaseMainActions.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [24, "  const { contractId, documentName, keys, sendPlan, copyClosed } = action;"],
+    [32, "      {secondary && keys.includes('void') && <VoidButton id={contractId} documentName={documentName} copyClosed={copyClosed} />}"]
+   ]
+  },
+  {
+   "file": "src/components/contract-doc/ContractDocNext.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [75, "function DocActions({ id, documentName, keys, sendPlan, paper, copyClosed }: { id: string; documentName: string; keys: readonly DocActionKey[]; sendPlan: ContractDocView['sendPlan']; paper?: boolean; copyClosed?: boolean }) {"],
+    [102, "      {keys.includes('void') && <VoidButton id={id} documentName={documentName} copyClosed={copyClosed} />}"],
+    [146, "          <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} sendPlan={doc.sendPlan} paper={doc.paper} copyClosed={doc.copyClosed} />"]
+   ]
+  },
+  {
+   "file": "src/components/contract-doc/DocActionButtons.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [28, "/** 委託已經結束，撤回之後不能複製為新草稿（#1675）。 */"],
+    [29, "export const VOID_DIALOG_WARNING_COPY_CLOSED = '撤回後合約進入已撤回，無法恢復';"],
+    [66, "/** copyClosed：委託已經結束，撤回之後不能複製為新草稿，確認視窗與回饋都不提複製。 */"],
+    [67, "export function VoidButton({ id, documentName, copyClosed = false }: { id: string; documentName: string; copyClosed?: boolean }) {"],
+    [104, "    router.replace(`/contracts/${encodeURIComponent(id)}?notice=${copyClosed ? 'voided_copy_closed' : 'voided'}`);"],
+    [126, "              <DialogDescription>{copyClosed ? VOID_DIALOG_WARNING_COPY_CLOSED : VOID_DIALOG_WARNING}</DialogDescription>"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/derive.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import type { EndedPrerequisites } from './next-step';"],
+    [22, "  /** waiting 之中已經結束的前提，與這件案件還有沒有文件在簽署中。沒有已結束的前提時是 null。 */"],
+    [23, "  ended: EndedPrerequisites | null;"],
+    [43, "  const endedBlockers = blockers.filter((b) => b.ended);"],
+    [44, "  const words: WordsContext = { titleOf: (key) => titles.get(key), waitingOn, endedLinks: new Set(endedBlockers.map((b) => b.link)), day };"],
+    [59, "  const nameOf = (b: (typeof blockers)[number]) => waitingOn[b.link] || caseNameOf(b.caseKind);"],
+    [66, "    waiting: blockers.map(nameOf),"],
+    [67, "    ended: endedBlockers.length > 0 ? { names: endedBlockers.map(nameOf), inSigning: facts.documents.some((d) => d.subject?.state === 'signing') } : null,"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/detail-blocks.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [76, "    meta: p.effective ? '已生效' : p.own && p.ended ? '已結束' : '尚未生效',"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/load.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [45, "import { isCopyClosed, type DocPermissions } from '../contract-doc/permissions';"],
+    [277, "  return { contractId: contract.id, documentName: documentNameOfBound(contract.contract_type, contract.fields), keys, primary: primaryDocAction(shown), copyClosed: isCopyClosed(permissions), sendPlan };"],
+    [481, "  const links = linked.map((r) => ({ ...r, effective: prerequisiteFacts.find((p) => p.link === r.kind)?.effective ?? null, ended: prerequisiteFacts.some((p) => p.link === r.kind && p.ended) }));"],
+    [519, "    // 期間已過、排程還沒轉狀態時，不寫「生效中」又寫「已結束」"],
+    [520, "    const stateLabel = l.ended && l.own_state === 'active' ? '期間已過' : statusPresentation('case', l.own_state as CaseRecord['state']).label;"],
+    [521, "    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, ...(l.ended ? { ended: true } : {}), stateLabel, caseId: l.prerequisite_case_id };"],
+    [541, "  // 主要動作的項目：先挑簽署中的合約，它要能撤回。共有人撤回同意（#1677）或委託結束之後（#1668），共有人同意那一項變成還沒完成，"],
+    [542, "  // 而且排在合約前面，所以不能只看下一步那一項。沒有合約在簽署中時是下一步那一項，和 nextStepOf 同一個挑法；前提沒有生效時沒有"],
+    [544, "  const mainItem = signingItems.find((i) => i.documentId && i.status === 'signing') ?? (waiting ? undefined : signingItems.find((i) => i.status !== 'done' && i.next));"],
+    [548, "  // 簽署中的文件可能不是案件目前的那一份（#1276 之前的舊資料），所以也看放棄案件的判斷，兩處的說明才一致"],
+    [549, "  const abandon = await readAbandon(tx, record, can?.abandon === true);"],
+    [550, "  const ended = parts.ended && { ...parts.ended, inSigning: parts.ended.inSigning || abandon.abandon?.mode === 'withdraw_first' };"],
+    [563, "    nextStep: renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems, ended }),"],
+    [590, "    ...abandon,"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/next-step.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { endedPrerequisiteNextStep, prerequisiteText } from '../labels/prerequisite-labels';"],
+    [12, "/** 已經結束的前提案件（#1675）。inSigning 是這件案件還有文件在簽署中，要先撤回才能放棄。 */"],
+    [13, "export interface EndedPrerequisites {"],
+    [14, "  names: readonly string[];"],
+    [15, "  inSigning: boolean;"],
+    [16, "}"],
+    [19, "export function nextStepOf(state: CaseState, step: SpineStep, waiting: readonly string[], items: readonly CaseDetailItem[], ended: EndedPrerequisites | null = null): NextStep {"],
+    [21, "  if (ended) return { headline: endedPrerequisiteNextStep(ended.names, ended.inSigning), owner: null, tone: 'warning' };"],
+    [22, "  if (waiting.length > 0) return { headline: prerequisiteText(waiting), owner: null, tone: 'warning' };"],
+    [38, "export function caseDetailNextStep({ kind, state, step, waiting, items, ended }: { kind: CaseKind; state: CaseState; step: SpineStep; waiting: readonly string[]; items: readonly CaseDetailItem[]; ended?: EndedPrerequisites | null }): NextStep {"],
+    [40, "  return mandate && mandate.phase !== 'active' ? mandateNextStep(mandate.phase) : nextStepOf(state, step, waiting, items, ended);"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [35, "  /** ended：前提案件曾經生效，現在已經結束（#1675）。其他情況不帶。 */"],
+    [36, "  | { own: true; caseName: string; effective: boolean; ended?: boolean; stateLabel: string; caseId: string | null };"],
+    [86, "  /** 委託已經結束，撤回之後不能複製為新草稿（#1675）。撤回的確認視窗與回饋不提複製。 */"],
+    [87, "  copyClosed?: boolean;"]
+   ]
+  },
+  {
+   "file": "src/lib/case-detail/words.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [2, "import { prerequisiteText } from '../labels/prerequisite-labels';"],
+    [12, "  /** 已經結束的前提關係。沒給時視為沒有。 */"],
+    [13, "  endedLinks?: ReadonlySet<CaseLinkKind>;"],
+    [38, "          return prerequisiteText("],
+    [39, "            reason.links.map((link) => ctx.waitingOn[link]),"],
+    [40, "            reason.links.filter((link) => ctx.endedLinks?.has(link)).map((link) => ctx.waitingOn[link]),"],
+    [41, "          );"]
+   ]
+  },
+  {
+   "file": "src/lib/case-list/db-row.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [121, "  const blockers = caseModel.deriveBlockers(facts);"],
+    [122, "  const ended = blockers.filter((b) => b.ended).map((b) => caseNameOf(b.caseKind));"],
+    [138, "    blockedBy: blockers.map((b) => caseNameOf(b.caseKind)),"],
+    [139, "    ...(ended.length > 0 ? { endedPrerequisites: ended } : {}),"]
+   ]
+  },
+  {
+   "file": "src/lib/case-list/row.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [67, "  /** blockedBy 之中已經結束的前提（#1675）。沒有時不帶。 */"],
+    [68, "  endedPrerequisites?: string[];"]
+   ]
+  },
+  {
+   "file": "src/lib/case-list/tables.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [7, "import { prerequisiteText } from '../labels/prerequisite-labels';"],
+    [33, "const stepText = (row: CaseListRow) => (row.blockedBy.length > 0 ? prerequisiteText(row.blockedBy, row.endedPrerequisites) : SPINE_STEP_LABELS[row.step]);"]
+   ]
+  },
+  {
+   "file": "src/lib/case-model/progress.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [34, "  prerequisites: readonly {"],
+    [35, "    link: CaseLinkKind;"],
+    [36, "    effective: boolean;"],
+    [37, "    /** 前提案件曾經生效，現在已經結束（#1675）。別家業者的前提不帶。 */"],
+    [38, "    ended?: boolean;"],
+    [39, "  }[];"],
+    [75, "  /** 已連結的前提都已經結束，不會自己生效。其他情況不帶。 */"],
+    [76, "  ended?: true;"],
+    [108, "    return linked.some((p) => p.effective) ? [] : [{ link, caseKind, linked: linked.length > 0, ...(linked.length > 0 && linked.every((p) => p.ended) ? { ended: true as const } : {}) }];"]
+   ]
+  },
+  {
+   "file": "src/lib/case-store/gate-facts.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [23, " * `ended` 是前提案件曾經生效、現在已經結束，或仍是生效中但期間已過（#1675）；退租中不算，取消退租之後會再生效。看得到前提案件的人才讀得到，別家業者的前提不帶。"],
+    [27, "  const { rows } = await tx.query<{ case_id: string; kind: CaseFacts['prerequisites'][number]['link']; effective: boolean; ended: boolean }>("],
+    [28, "    `SELECT c.id AS case_id, p.kind, p.effective,"],
+    [29, "            NOT p.effective AND EXISTS ("],
+    [30, "              SELECT 1 FROM org.case_links l JOIN org.cases k ON k.org_id = l.org_id AND k.id = l.prerequisite_case_id"],
+    [31, "               WHERE l.case_id = c.id AND l.kind = p.kind"],
+    [32, "                 AND (k.state IN ('settling', 'closed', 'terminated', 'expired') OR (k.state = 'active' AND k.term_end < $2::date))"],
+    [33, "            ) AS ended"],
+    [38, "  for (const r of rows) out.set(r.case_id, [...(out.get(r.case_id) ?? []), { link: r.kind, effective: r.effective, ...(r.ended ? { ended: true } : {}) }]);"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/derive.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [24, "import { TERMINAL_CASE_STATES } from '../access/actions/rules';"],
+    [25, "import { isCopyClosed } from './permissions';"],
+    [180, "      // 委託已經結束，或案件已放棄、已結束：不能複製，不叫人複製（#1675）"],
+    [181, "      if (isCopyClosed(input) || TERMINAL_CASE_STATES.includes(input.caseRecord.state)) return { headline: '已撤回', owner: null, tone: 'neutral' };"],
+    [322, "    copyClosed: isCopyClosed(input),"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/permissions.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [18, "/** 委託已經結束：能撤回，但不能寫，撤回之後不能複製為新草稿（#1675）。唯讀的人兩者都沒有，不算。 */"],
+    [19, "export const isCopyClosed = ({ canWrite, canVoid }: Pick<DocPermissions, 'canWrite' | 'canVoid'>): boolean => canVoid && !canWrite;"]
+   ]
+  },
+  {
+   "file": "src/lib/contract-doc/view.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [88, "  /** 委託已經結束，撤回之後不能複製為新草稿（#1675）。沒給時視為能複製。 */"],
+    [89, "  copyClosed?: boolean;"]
+   ]
+  },
+  {
+   "file": "src/lib/labels/prerequisite-labels.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "// 前提案件擋住這件案件時的說明（#1675）。案件列表與案件詳情用同一份，不各寫一次。"],
+    [3, "/** blockers 是擋住這件案件的全部前提，ended 是其中已經結束的。已結束的前提不會自己生效，所以不寫「等它生效」。 */"],
+    [4, "export function prerequisiteText(blockers: readonly string[], ended: readonly string[] = []): string {"],
+    [5, "  const waiting = blockers.filter((name) => !ended.includes(name));"],
+    [6, "  return [...(ended.length > 0 ? [`${ended.join('、')}已結束`] : []), ...(waiting.length > 0 ? [`等${waiting.join('、')}生效`] : [])].join('，');"],
+    [7, "}"],
+    [9, "/** 案件詳情的下一步：前提已經結束時，說明接下來能做什麼。inSigning 是這件案件還有文件在簽署中。 */"],
+    [10, "export function endedPrerequisiteNextStep(ended: readonly string[], inSigning: boolean): string {"],
+    [11, "  return `${ended.join('、')}已結束。不再進行時，${inSigning ? '先撤回簽署中的文件，再放棄案件' : '可以放棄案件'}`;"],
+    [12, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/labels/sublease-consent-send-labels.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [13, "  consent_already_sent: '包租契約書已送出。附件二（轉租同意確認書）已經由其他人送出，請到案件頁確認',"]
+   ]
+  },
+  {
+   "file": "src/lib/practitioner-assignment/README.md",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [26, "| `printed.ts` | 合約 PDF 要印哪一位執業人員（#1679）：`readPrintedSource`（交易內讀）、`loadPrintedOf`（交易外查執業主體名稱）。草稿照席位；送簽之後照簽章紀錄，條文與簽署欄是同一個人 |"]
+   ]
+  },
+  {
+   "file": "src/lib/practitioner-assignment/printed.ts",
+   "isNew": true,
+   "transitional": false,
+   "lines": [
+    [1, "// 合約 PDF 的簽署欄印哪些執業人員（#1679）。席位屬於案件，送簽後可能換人；已送簽的合約不得改寫（ADR-0006），所以印送簽當時的人。"],
+    [3, "import { practitionerTitle } from '../labels';"],
+    [4, "import type { OrgTx } from '../pg/with-tx';"],
+    [5, "import type { PracticeRegistryResolution } from '../practice-registry';"],
+    [6, "import { listSignatureRecords, listSignatureRecordSigners } from '../signature-records/repository';"],
+    [7, "import { loadContractRoutingFacts } from '../signature-routing/repository';"],
+    [8, "import type { Contract } from '../types';"],
+    [9, "import { getAssignments } from './repository';"],
+    [10, "import type { PractitionerAssignmentInput, PrintedPractitioner } from './seats';"],
+    [11, "import { loadPrintedPractitioners } from './service';"],
+    [13, "/** 送簽當時的執業人員，取自簽章紀錄與它參照的簽署人列。兩者寫入後不改。 */"],
+    [14, "interface SentPractitioner {"],
+    [15, "  slot: string;"],
+    [16, "  name: string;"],
+    [17, "  title?: string;"],
+    [18, "  entityId: string;"],
+    [19, "}"],
+    [21, "export type PrintedSource ="],
+    [22, "  | { kind: 'sent'; practitioners: SentPractitioner[] }"],
+    [23, "  | { kind: 'seats'; routing: Awaited<ReturnType<typeof loadContractRoutingFacts>>; assignments: readonly PractitionerAssignmentInput[] };"],
+    [25, "/** 交易內讀：草稿是案件席位上的人，離開草稿後是送簽當時的人。沒有簽章紀錄的合約（例如兩方合約）照席位。 */"],
+    [26, "export async function readPrintedSource(tx: OrgTx, contract: Pick<Contract, 'id' | 'status'>): Promise<PrintedSource> {"],
+    [27, "  const records = contract.status === 'draft' ? [] : await listSignatureRecords(tx, contract.id);"],
+    [28, "  if (records.length === 0) {"],
+    [29, "    return { kind: 'seats', routing: await loadContractRoutingFacts(tx, contract.id), assignments: await getAssignments(tx, contract.id) };"],
+    [30, "  }"],
+    [31, "  const signers = await listSignatureRecordSigners(tx, contract.id);"],
+    [32, "  return {"],
+    [33, "    kind: 'sent',"],
+    [34, "    practitioners: records.map((r) => ({"],
+    [35, "      slot: r.ruleId,"],
+    [36, "      name: signers.get(r.signerId)!.name,"],
+    [37, "      ...(r.snapshotAtSend.certificateKind ? { title: practitionerTitle(r.snapshotAtSend.certificateKind) } : {}),"],
+    [38, "      entityId: r.entityId,"],
+    [39, "    })),"],
+    [40, "  };"],
+    [41, "}"],
+    [43, "/** 交易外查登錄，回傳以席位 rule_id 為鍵的執業人員。查不到執業主體的席位留底線。 */"],
+    [44, "export async function loadPrintedOf(source: PrintedSource, resolution: PracticeRegistryResolution): Promise<Record<string, PrintedPractitioner>> {"],
+    [45, "  // 分流條件有問題或尚未指派時留底線"],
+    [46, "  if (source.kind === 'seats') return source.routing.ok ? loadPrintedPractitioners(source.routing.facts, source.assignments, resolution) : {};"],
+    [47, "  if (!resolution.available) return {};"],
+    [48, "  const { registry } = resolution;"],
+    [49, "  const printed: Record<string, PrintedPractitioner> = {};"],
+    [50, "  for (const { slot, entityId, ...person } of source.practitioners) {"],
+    [51, "    const entity = await registry.getEntity(entityId);"],
+    [52, "    if (entity) printed[slot] = { ...person, entityName: entity.name };"],
+    [53, "  }"],
+    [54, "  return printed;"],
+    [55, "}"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/pages.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [586, "  'src/lib/labels/prerequisite-labels.ts',"]
+   ]
+  }
+ ]
+}
