@@ -1,17 +1,17 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
+  "change_id": "RENT-1797-DECISION-DOOR",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-031",
-      "trigger_condition": "校正文件時寫「決定沒有改」「已取代」「沒有畫」或「目前是這樣」，沒有打開被引用的決議、規格、圖與程式核對（#1723 的 PR 連五次審查退回：三次隔離盲審、兩次延續複查）",
-      "root_cause": "只核對改了哪些檔，沒有以詞和狀態為單位比對 GLOSSARY.md、決策紀錄、規格與圖；規格 #1588 列出的修訂沒有回寫到決策紀錄，讀的人看不出原決議已經變了；第三次是用決議推定現況，沒有打開承租人的頁面確認功能做了沒；第四次是把查過的一頁寫成整個平台都沒有；第五次是只查了有沒有定時輪詢，就寫成畫面沒有自動更新",
+      "id": "PE-RENT-1797",
+      "trigger_condition": "使用者已經改對的事，後來的票、規格或程式又照舊說法寫（例如承租人登入、登錄問租金、屋主看得到承租人聯絡方式）",
+      "root_cause": "已定事項有表，但沒有一道檢查拿新寫的內容去對；前一版（PR 1773）要人自己宣告碰到哪幾條，漏看的人一樣會漏填",
       "category": "P3",
-      "occurrence_count": 5,
+      "occurrence_count": 9,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
-      "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+      "new_check_or_test_ref": "scripts/ci/decision-door.test.mjs",
+      "check_scope": "只擋 9 條有線索的已定事項，而且只認固定的字。換說法、沒有線索的條目、原型與報告都抓不到，清單在 docs/decisions/README.md「擋不住的」。"
     }
   ]
 }

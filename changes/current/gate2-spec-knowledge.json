@@ -1,64 +1,53 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1797-DECISION-DOOR",
+  "spec_summary": "拿對照表的線索比對 PR 新增的產品內容與票的標題本文；相反時 PR 的 script-tests 失敗、票貼標籤 conflicts-decisions 並留言。量測用凍結的真案例，CI 每次重跑。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "不要任何人填宣告，不設「這次例外」",
+    "不掃 repo 現有的舊內容（工作單 B）",
+    "不檢查原型與報告",
+    "不用模型判斷語意",
+    "不改 project-gate.json 與共用四關引擎"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
-      "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "module": "scripts/ci/decision-door*.mjs 與 fixtures/decision-door/",
+      "status": "new",
+      "conflict_notes": "比對、票的同步、量測與凍結的案例。"
     },
     {
-      "module": "docs/agents/ui.md",
-      "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "module": ".github/workflows/decision-door.yml",
+      "status": "new",
+      "conflict_notes": "票開立與編輯時跑，只取預設分支。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": ".github/workflows/gates.yml",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
+      "conflict_notes": "script-tests 加 issues: read 與查標籤用的 token。沒有動共用引擎的版本。"
     },
     {
-      "module": "docs/manual",
+      "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
+      "conflict_notes": "25 條加 triggers，決定的內容、狀態與缺口沒有改。"
     },
     {
-      "module": "docs/design-atlas",
+      "module": "scripts/ci/decision-register.mjs",
       "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
+      "conflict_notes": "多檢查 triggers 的格式，匯出讀 GitHub 的函式。"
     },
     {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
+      "module": "AGENTS.md、docs/decisions/README.md、docs/agents/triage-labels.md、package.json",
       "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
+      "conflict_notes": "說明、新標籤與 decisions:bench 指令。"
     },
     {
       "module": "src、db",
       "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "產品程式不改。"
     },
     {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
-    },
-    {
-      "module": "DESIGN.md",
+      "module": "project-gate.json 與共用四關引擎",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "不改。"
     }
   ],
   "knowledge_citations": [
@@ -84,6 +73,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "內部的檢查程式，沒有新的產品模組或流程。",
   "external_benchmark": null
 }

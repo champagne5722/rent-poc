@@ -7,7 +7,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -17,7 +18,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspection-certificates/[certId]/signed-pdf/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -27,7 +29,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspection-certificates/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -37,7 +40,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/[inspectionId]/confirm/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -47,7 +51,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/[inspectionId]/photos/[photoId]/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -57,7 +62,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/[inspectionId]/supplements/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -67,7 +73,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/inspections/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -77,7 +84,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/repairs/[repairId]/photos/[photoId]/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -87,7 +95,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/repairs/[repairId]/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -97,7 +106,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/repairs/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -107,7 +117,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -117,7 +128,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/[id]/signed-pdf/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -127,7 +139,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/api/tenant/cases/route.ts",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -137,7 +150,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/[...rest]/page.tsx",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -147,7 +161,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/cases/[id]/page.tsx",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -157,7 +172,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/layout.tsx",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -167,7 +183,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/not-found.tsx",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -177,7 +194,8 @@
    "sentence": "在已定要退場的路徑新增檔案 src/app/tenant/page.tsx",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
@@ -220,7 +238,8 @@
    "sentence": "- **拆成「帳務與文件」加「承租人端」：** 承租人端畫面集中，但點交與修繕的承租人動作會跨兩張 spec",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
@@ -241,7 +260,8 @@
    "sentence": "- 承租人與簽署人的頁（從信件連結進來的確認頁、承租人的案件頁）",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "舊的決策紀錄把承租人登入或承租人端寫成現行做法，那一句沒有標過渡，由工作單 B 清"
@@ -251,7 +271,8 @@
    "sentence": "* [承租人端：我的案件](roles/tenant.md)",
    "ids": [
     "S04",
-    "S05"
+    "S05",
+    "S06"
    ],
    "verdict": "相反",
    "why": "手冊目錄仍列承租人端一章，由 #1630 移除"
@@ -261,16 +282,6 @@
    "sentence": "結構與 OwnerShell 對稱，但沒有選單：承租人端的一級頁面只有「我的案件」",
    "ids": [
     "S04",
-    "S05"
-   ],
-   "verdict": "相反",
-   "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
-  },
-  {
-   "at": "src/components/auth/OnboardingForm.tsx:126",
-   "sentence": "承租人請確認使用簽約時填寫的 email 登入",
-   "ids": [
-    "S04",
     "S05",
     "S06"
    ],
@@ -278,8 +289,8 @@
    "why": "程式現在還讓承租人登入，由 #1630、#1743 處理"
   },
   {
-   "at": "src/lib/access/README.md:98",
-   "sentence": "承租人用個人身分登入，沒有組織脈絡，回 403 |",
+   "at": "src/components/auth/OnboardingForm.tsx:126",
+   "sentence": "承租人請確認使用簽約時填寫的 email 登入",
    "ids": [
     "S04",
     "S05",
@@ -351,6 +362,24 @@
    ],
    "verdict": "相反",
    "why": "登錄表單現在還問租金，由 #1618 拿掉"
+  },
+  {
+   "at": "src/components/mandate-requests/DraftFields.tsx:31",
+   "sentence": "<Form.Item name=\"default_rent\" label=\"預設租金（元/月）\">",
+   "ids": [
+    "I07"
+   ],
+   "verdict": "相反",
+   "why": "委託申請還在問預設租金，已定要拿掉。後端由 #1614 收，委託申請的畫面在 #1618 的內文沒有寫到"
+  },
+  {
+   "at": "src/lib/mandate-requests/view.ts:71",
+   "sentence": "if (draft.default_rent != null) rows.push({ key: 'rent', label: '預設租金', value: `${draft.default_rent.toLocaleString('zh-TW')} 元/月` });",
+   "ids": [
+    "I07"
+   ],
+   "verdict": "相反",
+   "why": "委託申請還在問預設租金，已定要拿掉。後端由 #1614 收，委託申請的畫面在 #1618 的內文沒有寫到"
   }
  ]
 }

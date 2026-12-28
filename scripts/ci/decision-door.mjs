@@ -51,8 +51,8 @@ const REMOVE = `(?<!${NOT}[^${CLAUSE}]{0,3})(?:${DROP}|不做|不提供|不支�
 const NOT_BEFORE = new RegExp(`${NOT}(?:(?!${DROP})[^${CLAUSE}、（(「」]){0,6}$`);
 const REMOVE_BEFORE = new RegExp(`(?:${REMOVE}|不採用|不再)：?(?:(?!之前|以前|前先|之後|以後|後(?!的)|時(?!間))[^${CLAUSE}]){0,60}$`);
 const REMOVE_AFTER = new RegExp(`^[^${CLAUSE}]{0,40}?${REMOVE}(?=$|[，,、（(；：:|\\s」]|了|後|時|前|的|之|並)`);
-/** 整句是在標明過渡、還沒做，或在引用不該用的說法。 */
-const MARKED = /過渡|退場|已定.{0,30}還沒做|(?:目前|現在).{0,15}仍|次數(?:是|為)? ?0|」，?改[成為]|反例|舊的?說法|^\s*_avoid_|^\s*adr-\d{4} 決議 \d+ 讓/;
+/** 整句是在標明過渡、還沒做、被伺服器拒絕（回 403），或在引用不該用的說法。 */
+const MARKED = /過渡|退場|已定.{0,30}還沒做|(?:目前|現在).{0,15}仍|次數(?:是|為)? ?0|」，?改[成為]|回 40[134]|反例|舊的?說法|^\s*_avoid_|^\s*adr-\d{4} 決議 \d+ 讓/;
 
 const compiled = new Map();
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -52,7 +52,7 @@ test('必抓：指得出是哪一句', () => {
 test('必不抓：修改承租人端既有檔案的安全修補（#1268）', () => {
   for (const id of ['commit-3a60fce7', 'commit-b97fdc2a']) assert.deepEqual(judge(cases.get(id), register), [], id);
   const fix = compareAdded({ register, added: [{ file: 'src/app/tenant/page.tsx', isNew: false, lines: [{ no: 3, text: '<p>承租人登入</p>' }] }] });
-  assert.deepEqual([idsOf(fix), [...fix.touched.keys()]], [[], ['S04', 'S05']], '既有的檔只提醒');
+  assert.deepEqual([idsOf(fix), [...fix.touched.keys()]], [[], ['S04', 'S05', 'S06']], '既有的檔只提醒');
 });
 
 test('必不抓：寫明不登入、還沒拆、已定要移除，或整份標了過渡做法', () => {
@@ -74,6 +74,7 @@ test('必不抓：寫明不登入、還沒拆、已定要移除，或整份標�
 test('必不抓：對照表、測試資料與註解；決策紀錄引用舊說法', () => {
   for (const file of ['docs/decisions/register.json', 'scripts/ci/fixtures/decision-door/issue-929.json', 'src/a.test.ts', 'e2e/a.e2e.ts', 'docs/research/a.md']) assert.deepEqual(sentence('承租人登入', file), [], file);
   assert.deepEqual(sentence('// 承租人登入', 'src/a.ts'), []);
+  assert.deepEqual(sentence('承租人用個人身分登入，沒有組織脈絡，回 403', 'src/lib/access/README.md'), [], '伺服器拒絕，不是開放');
   for (const text of ['反例：承租人登入後看合約', '舊說法是承租人登入後看合約', '> 「承租人第一次登入只顯示沒有案件」，改成通用回應']) assert.deepEqual(sentence(text, 'docs/adr/0001-x.md'), [], text);
 });
 
@@ -319,6 +320,7 @@ test('量測：結果檔是最新的，而且沒有比 dev 上的退步', (t) =>
   const now = measure();
   const saved = JSON.parse(read(RESULT));
   assert.deepEqual({ totals: saved.totals, rows: saved.rows }, JSON.parse(JSON.stringify(now)), '線索或比對改了，執行 npm run decisions:bench -- --write 並一起交');
+  assert.deepEqual(now.rows.filter((row) => row.group === 'tune' && row.handling === ''), [], '調整組的每一筆誤報與漏報都要在 labels.json 的 handling 寫怎麼處理');
   const { commit, error } = readBase();
   if (error) return t.skip(error);
   const show = (rel) => execFileSync('git', ['show', `${commit}:${rel}`], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });

@@ -57,17 +57,18 @@ export function scanTree(commit, register = frozenRegister()) {
 }
 
 export function measure(cases = loadCases(), register = frozenRegister()) {
+  const { handling = {} } = readJson(new URL('labels.json', CASES));
   const rows = [];
   for (const entry of cases) {
     const conflicts = judge(entry, register);
     const hits = new Set(conflicts.map(({ item }) => item.id));
     const should = new Set(entry.labels.filter(({ verdict }) => verdict === '衝突').map(({ id }) => id));
     const unsure = new Set(entry.uncertain.map(({ id }) => id));
-    for (const id of [...new Set([...hits, ...should])].sort()) {
+    for (const id of [...new Set([...hits, ...should, ...unsure])].sort()) {
       const result = unsure.has(id) ? '不確定' : hits.has(id) && should.has(id) ? '對' : hits.has(id) ? '誤報' : '漏報';
       const label = unsure.has(id) ? '不一致' : (entry.labels.find((one) => one.id === id)?.verdict ?? '無關');
       const first = conflicts.find(({ item }) => item.id === id);
-      rows.push({ group: entry.group, case: entry.id, id, program: hits.has(id) ? '衝突' : '沒中', label, result, ...(first ? { at: first.at, sentence: first.sentence.slice(0, 80) } : {}) });
+      rows.push({ group: entry.group, case: entry.id, id, program: hits.has(id) ? '衝突' : '沒中', label, result, ...(first ? { at: first.at, sentence: first.sentence.slice(0, 80) } : {}), ...(['誤報', '漏報'].includes(result) ? { handling: handling[`${entry.id} ${id}`] ?? '' } : {}) });
     }
   }
   const totals = {};
@@ -123,7 +124,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (mode === '--freeze') freeze(...rest);
   else {
     const result = measure();
-    for (const row of result.rows) console.log([row.group, row.case, row.id, `程式：${row.program}`, `標註：${row.label}`, row.result, row.at ?? '', row.sentence ?? ''].join('｜'));
+    for (const row of result.rows) console.log([row.group, row.case, row.id, `程式：${row.program}`, `標註：${row.label}`, row.result, row.at ?? '', row.sentence ?? '', row.handling ?? ''].join('｜'));
     for (const [group, total] of Object.entries(result.totals)) {
       console.log(`${group === 'tune' ? '調整組' : '保留組'}：${total.cases} 件，命中 ${total.hit}、對 ${total.right}、誤報 ${total.false_alarm}、漏報 ${total.missed}、不確定 ${total.uncertain}`);
     }

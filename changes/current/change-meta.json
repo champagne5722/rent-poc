@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "title": "文件校正：改成現況或標明已定還沒做、歷史文件、已被取代（#1723）",
+  "change_id": "RENT-1797-DECISION-DOOR",
+  "title": "開工前對表：新寫的內容和已定事項相反時，程式指出哪一句違反哪一條（#1797）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1723"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1797"
 }
