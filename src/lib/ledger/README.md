@@ -36,6 +36,11 @@
 - 通知的 email 在交易提交後，用 `result.notices` 呼叫 `dispatchNotificationEmail`。
 - 表在 `0060_ledger.sql`：`receipt_confirmations`（只增不改）、`receipt_allocations`（只有 `active` 能由 true 改 false）、`deposit_holder_acknowledgments`（只增不改）。
 - 沖銷（MIL-126）、預收抵充與改配置（MIL-127）、押金扣抵與返還（MIL-128）放在本目錄，從 `receipts.ts` 匯出。對帳檔匯入（MIL-129）組好 `ReceiptCandidate` 呼叫 `confirmReceipt`，不另寫分錄。
+- 鎖的順序（#1721）：先鎖案件列（`lockCase`，和結案、取消應收期別、續約結束同一把鎖），再鎖押金台帳列。案件狀態在鎖內重讀，所以入帳與結案同時送出時只會有一個先成立，另一個照最新的狀態判斷。
+- 鎖內的三項檢查在 `receipt-guards.ts`（#1721），重送已成功的入帳不受影響（先回原本那筆）：
+  - 案件必須在動作表允許入帳的狀態，否則回 `wrong_state`。
+  - 入帳日必須在範圍內，否則回 `value_date_out_of_range`（帶 `earliest`、`latest`）。最後一天是今天（台北，`control.clock_now()`）；第一天是租期開始日往前 366 天，案件沒有租期也沒有應收期別時是今天往前 10 年。兩個數字是 `receipt-guards.ts` 的常數，規格沒有寫，待使用者決定。
+  - 押金餘額加上這一筆不得超過約定金額，否則回 `deposit_exceeds_expected`（帶 `expectedAmount`、`balance`、`acceptable`），不提供確認後放行。用押金餘額（`liability.deposit.{case}`）而不是累計已收：扣抵或返還之後補收差額仍能登錄；續約時從上一件轉入的押金也算在餘額裡，調高押金的續約只能再收差額。這一項只在這裡檢查，資料庫沒有對應的規則（續約轉入的押金得大於新約的約定金額）。
 
 ## 資料庫的防線
 
@@ -51,6 +56,16 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 - `case_id` 有到 `cases` 的複合外鍵 `(org_id, case_id)`（MIL-123）：案件必須存在且屬於同一個組織。寫分錄的測試必須先建案件，用 `src/lib/pg/test-cases.ts` 的 `seedCases()`。
 - 案件成員的讀取政策：出租人（代管案件是屋主）、承租人、共同承租人，與動作表的 `ledger.read` 一致。view `org.deposit_balances` 設了 `security_invoker`。
 - 收款帳戶是否屬於本組織由 MIL-118 處理，科目編碼目前只檢查格式。
+
+migration `0620_ledger_guards.sql`（#1721）再加四條，都是 BEFORE 觸發器，只擋之後的寫入：
+
+- 已結束的案件不得新增分錄。終態是 `closed`、`aborted`、`terminated`、`expired`，和動作表的 `TERMINAL_CASE_STATES` 相同（`ledger-guards-schema.test.ts` 逐一比對）。觸發器先用 `FOR NO KEY UPDATE` 鎖住案件列，所以應用程式忘了鎖案件時，結案與分錄仍然依序。
+- 同一個交易內結束案件並寫分錄不擋，先後都可以（續約結束在結案的同一個交易轉出押金）。案件進入終態時，觸發器在交易內的設定 `app.ledger_ending` 記下「交易編號:案件編號」，分錄的觸發器比對它。設定隨交易結束或 `ROLLBACK TO SAVEPOINT` 消失。
+- 有效的配置不得指向已取消的期別：配置寫入時期別必須生效；期別還有有效配置時不得取消。所以取消期別之前必須先讓配置失效（見下面「已取消期別的租金轉回預收」）。
+- 每一期的有效配置合計不得超過應收金額。觸發器先鎖住期別列，同一期的配置依序寫入。
+- 入帳確認的入帳日不得晚於今天（台北）。下限要看案件的租期，由 `confirmReceipt` 檢查。
+- 這些檢查以 READ COMMITTED 為前提（`withTx` 的預設）。交易改用 REPEATABLE READ 以上時，並行的檢查不成立。
+- 既有資料不符的筆數由 `org.ledger_guard_violations()` 數（migration `0621`），部署時印出，不改寫任何資料。示範種子跑完必須五類都是 0（`seed.ledger-guards.test.ts`）。
 
 ## 規則
 
@@ -108,6 +123,15 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 - 輸入型別是 `OriginalJournal`。`ReversalJournal` 傳進去編譯不過。繞過型別時，執行時以 `reversesJournalId !== null` 拒絕。
 - 沖銷分錄的 `reason` 是新欄位。MIL-117 的 `ledger_journals` 必須有對應欄位。
 
+## 已取消期別的租金轉回預收（#1721）
+
+`period-release.ts` 的 `releasePeriodAllocations(tx, caseId, periodIds, effectiveDate)`，不從 `receipts.ts` 匯出，唯一的呼叫端是 `case-ledger` 的取消應收期別。
+
+- 事件 `rent_released_to_prepaid`（用 `extendLedgerRegistry` 登錄，不在 E1 的登錄表）：借 `income.rent.{案件}`，貸 `liability.prepaid_rent.{案件}`，金額是被取消期別上有效配置的合計。
+- 同一個交易把這些配置標成失效，之後這筆錢和入帳時超額的預收沒有差別，預收租金餘額就是多收的金額。
+- 為什麼需要：入帳時租金配到期別、貸記租金收入；期別後來因提前終止而取消，那筆錢不再是租金。不轉回去，「先入帳再取消」與「先取消再入帳」會得到兩種帳，該退的金額也看不到。`terminate-order.property.test.ts` 用隨機的金額與終止日驗證兩種順序的帳相同。
+- 只處理這次取消的期別。修正前就已取消、上面還留著有效配置的期別不動，筆數由 `org.ledger_guard_violations()` 的 `allocation_on_cancelled_period` 列出，要不要補正由使用者決定。
+
 ## 新增事件（給 F 線等其他線）
 
 只加事件定義，不改本模組。
@@ -138,4 +162,6 @@ const registry = extendLedgerRegistry(defaultLedgerRegistry, [handoverReleased, 
 - `post.property.test.ts`：隨機事件序列寫進資料庫，每筆平衡，餘額等於手算。
 - `post.guard.test.ts`：寫入入口只有本目錄能用。
 - `ledger.pg.test.ts`：真實 PostgreSQL（需 `TEST_DATABASE_URL`），含併發。
+- `confirm-receipt-limits.pglite.test.ts`、`receipt-settlement-race.pg.test.ts`（#1721）：入帳確認的案件狀態、入帳日範圍、押金上限；入帳與系統外結算同時送出（真實 PostgreSQL）。
+- `src/lib/pg/ledger-guards-schema.test.ts`、`src/lib/pg/ledger-guards.pg.test.ts`（#1721）：migration 0620、0621 的規則，後者是並行。
 - `src/lib/pg/ledger-schema.test.ts`：ADR-0015 實測結果的 15 個情境加欄位約束。
