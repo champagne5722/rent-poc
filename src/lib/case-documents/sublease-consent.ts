@@ -9,7 +9,7 @@ import { stampFieldRect } from '../signature-layout';
 import { signing, documentSubject } from '../signing-module';
 import type { SigningModule } from '../signing-module/module';
 import type { Signer, SigningMethod } from '../signing-module/provider';
-import { SigningRefusal } from '../signing-module/subscriber';
+import { SendInProgressRefusal, SigningRefusal } from '../signing-module/subscriber';
 import { lockCase } from '../case-store/case-lock';
 import { subleaseConsentIssues, subleaseConsentOfMasterLease, type SubleaseConsent } from '../sublease-consent';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
@@ -145,11 +145,14 @@ async function verifyConsentForSigning(tx: OrgTx, prepared: ReadyConsent): Promi
 
 /**
  * 附件二送簽失敗之後，對照案件現在的情況找出原因。找不出來（例如簽署服務商拒絕）是 null，能照原本的方式重送。
- * 兩個人同時送出時，後到的一位常在簽署模組就被擋下，那裡只知道有另一個送簽，所以在這裡重讀。
+ * 兩個人同時送出時，後到的一位常在簽署模組就被擋下（SendInProgressRefusal）。這個錯誤本身就代表有人先送出，不能只靠重讀：
+ * 前一位在兩次查詢之間寫回結果時，兩次都查不到（#1686）。案件已放棄或契約書已換掉時，仍先說明那個原因。
  */
-export async function explainConsentFailure(tx: OrgTx, prepared: ReadyConsent): Promise<ConsentSendRefused | null> {
-  const refused = (await consentRefusal(tx, prepared)) ?? ((await readConsentProgress(tx, prepared.caseId)).sending ? 'consent_already_sent' : null);
-  return refused && new ConsentSendRefused(refused);
+export async function explainConsentFailure(tx: OrgTx, prepared: ReadyConsent, error: unknown): Promise<ConsentSendRefused | null> {
+  const refused = await consentRefusal(tx, prepared);
+  if (refused) return new ConsentSendRefused(refused);
+  const othersSent = error instanceof SendInProgressRefusal || (await readConsentProgress(tx, prepared.caseId)).sending;
+  return othersSent ? new ConsentSendRefused('consent_already_sent') : null;
 }
 
 /**
