@@ -93,7 +93,7 @@ describe('runMockSeed：契約上屋主的姓名（#1286）', () => {
 });
 
 describe('runMockSeed：帳號、組織與核對', () => {
-  it('31 個可登入帳號加 1 個代辦帳號、16 個組織（含代辦帳號的 1 個、部署後驗收專用的 3 個、續約示範的 1 個）、7 個業別、9 位執業人員任職核對通過加 1 位待核對', async () => {
+  it('36 個可登入帳號加 1 個代辦帳號、21 個組織（含代辦帳號的 1 個、部署後驗收專用的 8 個、續約示範的 1 個）、8 個業別、10 位執業人員任職核對通過加 1 位待核對', async () => {
     const n = await kit.asOwner(async (db) => {
       const q = async (sql: string) => (await db.query<{ n: number }>(sql)).rows[0].n;
       return {
@@ -106,10 +106,10 @@ describe('runMockSeed：帳號、組織與核對', () => {
         liveHoldings: await q('SELECT count(*)::int AS n FROM registry.live_holdings'),
       };
     });
-    // 組織多 2 個是測試環境本來就有的 A、B 組織；規格的 28 個帳號（代辦帳號由代辦申請建立，#1207），再加部署後驗收專用組織的 1 個帳號與 1 個組織（#1059），以及委託案件用的代管業者與屋主各 1 個帳號與 1 個組織，業者多 1 個代管業別與 1 位執業人員（#1188），續約示範的屋主 1 個帳號與 1 個組織（#1475）
-    expect(n).toMatchObject({ users: 32, orgs: 18, licenses: 7, employments: 9, pendingEmployments: 1 });
-    // 規格有 18 個已成立的物件（RE-14 屬代辦帳號，由代辦申請建立，#1207）；再加部署後驗收專用組織的 1 棟（#1059）、委託案件屋主的 1 棟（#1188）與續約示範的 1 棟（#1475）
-    expect(n.establishedAnchors).toBe(21);
+    // 組織多 2 個是測試環境本來就有的 A、B 組織；規格的 28 個帳號（代辦帳號由代辦申請建立，#1207），再加部署後驗收專用組織的 1 個帳號與 1 個組織（#1059），以及委託案件用的代管業者與屋主各 1 個帳號與 1 個組織，業者多 1 個代管業別與 1 位執業人員（#1188），續約示範的屋主 1 個帳號與 1 個組織（#1475），要先備起點的驗收 5 個帳號與 5 個組織（胡、康、石、姚四位屋主與一家包租業者，業者多 1 個包租業別與 1 位執業人員，#1774）
+    expect(n).toMatchObject({ users: 37, orgs: 23, licenses: 8, employments: 10, pendingEmployments: 1 });
+    // 規格有 18 個已成立的物件（RE-14 屬代辦帳號，由代辦申請建立，#1207）；再加部署後驗收專用組織的 1 棟（#1059）、委託案件屋主的 1 棟（#1188）與續約示範的 1 棟（#1475）、要先備起點的驗收 7 棟（共有 4 棟、到期沒點交與紙本 3 棟，#1774）
+    expect(n.establishedAnchors).toBe(28);
     expect(n.liveHoldings).toBeGreaterThanOrEqual(17);
   });
 
