@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Forbidden } from '../authorize';
 import type { CaseMemberRelation, CaseState } from '../cases';
 import { withTx } from '../pg/database';
-import { setupRouteDb, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
+import { joinOrg, setupRouteDb, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgRole, RequestContext } from '../request-context';
 import { findOrCreateParty, getCase, insertCase, insertCaseEvent, insertCaseMember, listCaseEvents, withCaseMemberTx, type CaseMemberTx } from './index';
@@ -31,7 +31,14 @@ interface World {
 }
 
 async function seedWorld(state: CaseState = 'active'): Promise<World> {
-  // 案件在 orgA（主辦組織）。成員是別人：承租人沒有組織，出租人屬於 orgB
+  // 案件在 orgA（主辦組織）。承租人沒有組織。出租人同時屬於 orgB，測試讓他用 orgB 的身分操作；
+  // 自管租賃的出租人是主辦組織自己的人，所以他也是 orgA 的成員，成員列才算數（migration 0610）
+  const world = await seedWorldRows(state);
+  await joinOrg(kit, kit.orgA, world.lessor);
+  return world;
+}
+
+async function seedWorldRows(state: CaseState): Promise<World> {
   return withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
     const [lessee, lessor, outsider, expired] = await Promise.all(
       ['lessee', 'lessor', 'outsider', 'expired'].map((n) => findOrCreateParty(tx, `${n}@example.com`, n)),
@@ -214,6 +221,8 @@ describe('成員關係與動作：全部關係都走同一個入口', () => {
       await insertCaseMember(tx, w.caseId, { partyId: id, relation }, NOW);
       return id;
     });
+    // 自管租賃的出租人是主辦組織自己的人，要是組織成員才算數（migration 0610）。其他關係本人就是當事人
+    if (relation === 'lessor') await joinOrg(kit, kit.orgA, party);
     const state = await withCaseMemberTx(partyRc(party), { caseId: w.caseId, action: 'case.read_summary' }, async (tx) => (await getCase(tx, tx.caseId))?.state);
     expect(state).toBe('active');
   });

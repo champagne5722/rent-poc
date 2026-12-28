@@ -60,6 +60,8 @@ const rowsOf = <T>(orgId: string, sql: string, params: unknown[] = [], partyId =
 async function seedParties() {
   await kit.asOwner(async (db) => {
     await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生'), ($2, 'lin@example.com', '林小姐')`, [WANG, LIN]);
+    // 屋主是有帳號的人：帳號名稱只在當事人有帳號時才顯示（migration 0611）
+    await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2), ($3, $4)`, [newUlid(), WANG, newUlid(), LIN]);
   });
 }
 

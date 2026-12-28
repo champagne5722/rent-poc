@@ -4,7 +4,7 @@ import { seedCertificateCase, type CertificateCaseVariant } from '@/lib/inspecti
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { withTx } from '@/lib/pg/database';
-import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb, joinOrg } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
@@ -28,6 +28,9 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 beforeEach(async () => {
   await kit.reset();
+  // actAs 的固定帳號真的是 A 組織的成員：他被記成自管租賃與轉租的出租人，要是組織成員才算數（migration 0610）；
+  // 經手人的姓名也要有帳號才顯示（migration 0611）
+  await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
   setMailer(createMockMailer());
   asOrg();
 });
