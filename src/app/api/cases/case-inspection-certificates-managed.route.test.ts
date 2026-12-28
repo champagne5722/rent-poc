@@ -229,6 +229,53 @@ describe('租賃代管案件：案件已在結算中，點交證明還在簽署�
     expect(await stateOf(id)).toBe(after);
   });
 
+  // 委託仍然有效，但這家業者已經不能代做點交（#1693）
+  const UNQUALIFIED = [
+    ['委託範圍不含點交', `UPDATE registry.request_mandate_scopes SET scopes = '["repair","rent_collection"]'::jsonb WHERE org_id = $1`],
+    ['代管業別失效', `UPDATE registry.practice_licenses SET state = 'lapsed' WHERE kind = 'management' AND entity_id IN (SELECT id FROM registry.practice_entities WHERE org_id = $1)`],
+    [
+      '沒有可簽章的專任管理人員',
+      `UPDATE registry.practitioner_employments SET state = 'lapsed', ended_on = '2026-02-01' WHERE entity_id IN (SELECT id FROM registry.practice_entities WHERE org_id = $1)`,
+    ],
+  ] as const;
+  // 直接改登錄資料，模擬證明送簽之後才發生的變化
+  async function disqualify(sql: string): Promise<void> {
+    const changed = await kit.asOwner(async (db) => (await db.query(`${sql} RETURNING 1`, [kit.orgA])).rows.length);
+    expect(changed).toBeGreaterThan(0);
+    asPractice();
+  }
+  const UNQUALIFIED_BY_STATE = UNQUALIFIED.flatMap(([name, sql]) => (['active', 'move_out', 'settling'] as const).map((state) => [name, state, sql] as const));
+
+  it.each(UNQUALIFIED_BY_STATE)('委託有效但%s，案件是 %s：簽署進度、簽署連結、模擬簽署與撤回都和案件不存在逐位元相同，證明不變', async (_name, state, sql) => {
+    const { seed, id } = await signingInSettling();
+    await setState(seed.caseId, state);
+    await disqualify(sql);
+    const target = () => certCtx(seed.caseId, seed.recordId, id);
+    expect({
+      signing: await snap(await getSigning(jsonReq('GET'), target())),
+      signLink: await snap(await getSignLink(jsonReq('GET'), target())),
+      simulate: await snap(await postSimulate(jsonReq('POST', { event: 'signed' }), target())),
+      void: await snap(await postVoid(jsonReq('POST'), target())),
+      state: await stateOf(id),
+    }).toEqual({ signing: NOT_FOUND, signLink: NOT_FOUND, simulate: NOT_FOUND, void: NOT_FOUND, state: 'signing' });
+  });
+
+  it.each(UNQUALIFIED_BY_STATE)('委託有效但%s，案件是 %s：已產出、還沒送簽的證明不能作廢', async (_name, state, sql) => {
+    const seed = await seedManaged(['handover']);
+    const id = await generate(seed);
+    await setState(seed.caseId, state);
+    await disqualify(sql);
+    const res = await snap(await postVoid(jsonReq('POST'), certCtx(seed.caseId, seed.recordId, id)));
+    expect({ res, state: await stateOf(id) }).toEqual({ res: NOT_FOUND, state: 'generated' });
+  });
+
+  it.each(UNQUALIFIED)('委託有效但%s：記錄系統外完成不是代操作，仍說明案件不在退租中', async (_name, sql) => {
+    const { seed } = await signingInSettling();
+    await disqualify(sql);
+    const refused = await postExternal(jsonReq('POST', { completedOn: '2026-12-01', note: '雙方在現場簽了紙本' }), listCtx(seed.caseId, seed.recordId));
+    expect({ status: refused.status, code: (await json(refused)).code }).toEqual({ status: 409, code: 'wrong_state' });
+  });
+
   it('記錄系統外完成：委託有效時說明案件不在退租中，委託終止後和案件不存在相同', async () => {
     const { seed } = await signingInSettling();
     const target = () => listCtx(seed.caseId, seed.recordId);

@@ -27,6 +27,11 @@ export interface PractitionerPayload {
 
 export interface PractitionerPayloadInput {
   contract: Contract;
+  /**
+   * 送簽時會印的那一份：平台帶入的欄位已更新，讀得到完整收款帳號的身分帶完整帳號（#1336、#1567）。
+   * 只用來算現況確認附件頁的頁碼：遮罩和完整帳號的字寬不同，換行與頁碼可能不同。內容不得放進回傳值。
+   */
+  previewContract: Contract;
   /** 已驗證通過的分流條件事實。 */
   routing: ContractRoutingLoad;
   assignments: PractitionerAssignmentInput[];
@@ -39,7 +44,7 @@ export interface PractitionerPayloadInput {
   mandateItems?: readonly MandateItem[];
 }
 
-export async function buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, mandateItems }: PractitionerPayloadInput): Promise<PractitionerPayload> {
+export async function buildPractitionerPayload({ contract, previewContract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, mandateItems }: PractitionerPayloadInput): Promise<PractitionerPayload> {
   if (!routing.ok) throw new Error('分流條件無效時沒有指派資料');
   const resolution = getPracticeRegistry();
   const at = new Date().toISOString();
@@ -48,7 +53,7 @@ export async function buildPractitionerPayload({ contract, routing, assignments,
     loadPrintedPractitioners(routing.facts, assignments, resolution),
     evaluateSend({ routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority, coOwnerConsent, masterLease }, resolution),
     // 現況確認附件頁缺少執業人員的簽署區域（MIL-71）。確認頁併入原因清單，與送簽時的檢查一致
-    statusAnnexSendReasons(contract, mandateItems),
+    statusAnnexSendReasons(previewContract, mandateItems),
   ]);
   // 審閱期閘門（MIL-242）。確認頁併入原因清單，與送簽時的檢查一致
   const reviewReasons = reviewPeriodSendReasons(contract, new Date(at));
