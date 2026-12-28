@@ -42,7 +42,7 @@
 | `findConfirmationByKey`、`listReceipts`、`listAllocations`、`listPeriodViews`、`getPrepaidBalance`、`getDepositCollected` | 讀取：入帳確認、配置、含入帳狀態與差額的期別、預收租金餘額、押金累計已收 |
 
 - `confirmReceipt` 同交易寫入：入帳確認、分錄、配置、持有人確認紀錄（押金規則為 warn 時）、通知、稽核事件。任一步失敗整筆回滾。
-- 先鎖案件列（和結案同一把鎖），再鎖押金台帳列，同一案件的入帳一次一筆。鎖到之後案件已結束時回 `case_ended`，什麼都不寫（#1781）；重送已經記進去的那一筆仍回原本那筆。`endedCaseNotice()` 給出這筆錢要記到哪裡的說明。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
+- 先鎖案件列（和結案同一把鎖），再鎖押金台帳列，同一案件的入帳一次一筆。鎖到之後案件已結束時回 `case_ended`，什麼都不寫（#1781）；重送已經記進去的那一筆仍回原本那筆。`endedCaseNotice()` 給出這筆錢要記到哪裡的說明，只給本來就能登錄的人；代管案件的收租委託在它裡面檢查，因為權限規則先看案件狀態、後看委託。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
 - 租金：`allocateReceipt()` 預設配給最舊的未足額期別，超額寫 `liability.prepaid_rent.{case}`。押金不進應收期別。
 - 押金：`evaluateHolderRule()` 判定。`block` 回 `holder_blocked`，`warn` 與 `warn_fix_mandate` 沒有 `acknowledgeHolderWarning` 時回 `holder_ack_required`，兩者都帶 `notice`。委託範圍是否含押金案件上還沒有資料，先當 false。
 - 業務失敗回傳 `{ ok: false, failure }`，什麼都不寫。權限由呼叫端先 `authorize()`（動作 `ledger.record_payment`）。
