@@ -51,7 +51,7 @@
     {
       "item": "守門測試真的會擋下死路",
       "status": "verified",
-      "proof_ref": "case-exits.guard.route.test.ts 12 項通過。暫時拿掉「重新檢查」這個出口再跑，測試失敗並列出卡住的組合與每個操作被擋的原因，還原後通過"
+      "proof_ref": "case-exits.guard.route.test.ts「走法有牙：拿掉出口就報死路」：稽核找到的四種卡住的格子第一步都是重新檢查，拿掉它之後走不到已結案；另外兩支守門各有同樣的測試。走法本身的測試在 exit-walk-test-kit.test.ts"
     },
     {
       "item": "整類的其他位置",
@@ -72,9 +72,39 @@
       "item": "真實的兩條連線並行、沒有被任何測試走到的 4xx 路徑、route 丟例外之後留下的寫入、檔案與外部服務的寫入",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "沒有驗。自動檢查看不到這幾種，寫在 PR 的缺口聲明"
+    },
+    {
+      "item": "出口守門改成走到終態才算，格子擴到 1,153 格",
+      "status": "verified",
+      "proof_ref": "case-exits.guard.route.test.ts（399 格）、case-exits-signing.guard.route.test.ts（632 格）、case-exits-entrustment.guard.route.test.ts（122 格）；走法 src/lib/cases/exit-walk-test-kit.ts 與它的測試（兩格互跳報死路、成功但狀態沒變不算、最後手段排最後）。第一次跑出的死路：生效後 86 格（78 格是租賃代管資格失效，一般的流程走不動，補上「終止委託」這個最後手段後走得到已結案，結論另外標明；8 格是佈置造成，草稿選的設備不在單位，照錯誤訊息重新選之後走得通）、簽署前 16 格（落單的紙本附件二，已修）"
+    },
+    {
+      "item": "落單的紙本附件二（契約書不在簽署中）能單獨撤回",
+      "status": "verified",
+      "proof_ref": "case-document-signing-actions.route.test.ts「契約書已經不在簽署中…能單獨撤回，不再卡住」，修正前 3 項失敗（expected 409 to be 200），修正後整個檔 26 項通過"
+    },
+    {
+      "item": "已經卡住的案件在點交頁有按得到的出口",
+      "status": "verified",
+      "proof_ref": "CaseMoveOutReevaluate.tsx 與 CaseMoveOutReevaluate.test.ts、CaseHandover.test.ts；截圖 docs/ui/1720（元件層：真實元件與樣式，API 用固定回應，不是整個系統）"
+    },
+    {
+      "item": "半套寫入檢查抓得到丟例外與回應之後才提交的寫入",
+      "status": "verified",
+      "proof_ref": "half-write-test-kit.test.ts「想騙過檢查的寫法：都要被抓到」7 項；換回修正前的檢查時其中 3 項失敗（丟例外、背景寫入、kit.reset）"
+    },
+    {
+      "item": "兩個請求同時替同一個工作階段建組織",
+      "status": "verified",
+      "proof_ref": "claim-concurrent.route.test.ts 2 項；拿掉重試時第 1 項失敗。PGlite 單一連線，用插入已提交的建組織模擬，不是真的兩條連線"
+    },
+    {
+      "item": "點交頁按鈕在整個系統跑起來時的樣子、真實的兩條連線並行、守門測試檔頭列的沒有涵蓋的維度",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有驗。寫在 PR 的缺口聲明"
     }
   ],
-  "senior_pm_perspective": "對業者與屋主：案件不會再卡在退租中或簽署中；看到「失敗」時，資料真的沒有變。還沒做到的：已經卡住的舊案件只有 API 出口，畫面上沒有按鈕；申請在簽署中被結束之後合約照樣生效，這一項只查明、沒有改，要等三個題目的決定。",
+  "senior_pm_perspective": "對業者與屋主：案件不會再卡在退租中或簽署中，1,153 個狀態組合都走得到結束；已經卡住的舊案件在點交頁有「重新檢查」可按，缺什麼會寫出來；看到「失敗」時，資料真的沒有變。還沒做到的：委託還有效但業者不能代做點交的代管案件，只能終止委託後結束案件；申請在簽署中被結束之後合約照樣生效，這一項只查明、給了依據與建議，沒有改行為。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -95,7 +125,7 @@
     },
     {
       "ceo_requirement": "走進死路 1：既有卡住的案件也要有出口",
-      "delivered_evidence": "POST /api/cases/[id]/move-out/reevaluate。只有 API，沒有畫面按鈕，列在待決定的題目",
+      "delivered_evidence": "點交頁的「重新檢查」按鈕與 POST /api/cases/[id]/move-out/reevaluate；前提不足時寫明還缺什麼。截圖 docs/ui/1720 是元件層的畫面，整個系統跑起來的樣子沒有驗",
       "status": "honestly_limited"
     },
     {
@@ -120,7 +150,7 @@
     },
     {
       "ceo_requirement": "守門測試：列舉案件狀態與子流程還沒結束的狀態，每一格至少有一個走得通的出口",
-      "delivered_evidence": "case-exits.guard.route.test.ts，51 格。範圍是啟用之後的租賃類案件乘退租點交；簽署階段與租賃代管沒有放進格子，另有測試，寫在缺口聲明",
+      "delivered_evidence": "三支守門測試共 1,153 格，走到終態才算，沒有登記以外的死路。沒有涵蓋的維度列在各檔檔頭（仲介成交與不動產說明書、同一案件兩份合約、送簽處理中、轉租依據的包租已結束等）",
       "status": "honestly_limited"
     },
     {

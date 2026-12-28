@@ -41,6 +41,26 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/pg/half-write-test-kit.test.ts"
+    },
+    {
+      "id": "PE-RENT-024",
+      "trigger_condition": "出口守門只檢查「至少一個操作成功而且狀態改變」，兩格互跳也算過；格子只有 51 格，沒有簽署中、租賃代管、點交證明的各個狀態。盲審指出",
+      "root_cause": "把「有出口」寫成「狀態會變」，沒有從「走得到結束」這個事實往回推；範圍照稽核點名的幾處取，沒有照列舉相乘",
+      "category": "P2",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/cases/exit-walk-test-kit.test.ts"
+    },
+    {
+      "id": "PE-RENT-025",
+      "trigger_condition": "半套寫入檢查對巢狀與重複的 savepoint 收回重複扣寫入，漏報；共用寫入骨架把回應包在物件裡，交易照樣提交。盲審指出",
+      "root_cause": "自己的測試只寫了預期的用法，沒有先列出能騙過檢查的寫法再逐一試",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/half-write-test-kit.test.ts"
     }
   ]
 }
