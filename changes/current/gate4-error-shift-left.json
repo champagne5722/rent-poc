@@ -10,7 +10,7 @@
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "db/migrations/0620_ledger_guards.sql；src/lib/pg/ledger-guards-schema.test.ts；src/lib/pg/ledger-guards.pg.test.ts；src/lib/ledger/receipt-settlement-race.pg.test.ts"
+      "new_check_or_test_ref": "src/lib/pg/ledger-guards-schema.test.ts"
     },
     {
       "id": "PE-RENT-015",
@@ -20,7 +20,7 @@
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-ledger/terminate-order.property.test.ts；src/lib/case-ledger/terminate-release.test.ts"
+      "new_check_or_test_ref": "src/lib/case-ledger/terminate-order.property.test.ts"
     },
     {
       "id": "PE-RENT-016",
@@ -30,7 +30,7 @@
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/ledger/confirm-receipt-limits.pglite.test.ts；src/app/api/cases/case-receipts-guards.route.test.ts；src/lib/demo-seed/mock-data/seed.ledger-guards.test.ts"
+      "new_check_or_test_ref": "src/lib/ledger/confirm-receipt-limits.pglite.test.ts"
     }
   ]
 }

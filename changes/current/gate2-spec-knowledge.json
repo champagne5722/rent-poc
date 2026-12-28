@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1721-LEDGER-GUARDS",
-  "spec_summary": "（1）取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金：配置標成失效，寫一筆 rent_released_to_prepaid 分錄（借租金收入，貸預收租金）。（2）入帳確認先鎖案件列，和結案、取消應收期別同一把鎖，在鎖內重讀案件狀態。（3）押金餘額加上這一筆不得超過約定金額。（4）入帳日不得晚於今天（台北），不得早於租期開始日前 366 天。（5）取消應收期別的終止日必須和案件記下的終止日相同。（6）資料庫的觸發器：已結束的案件不得新增分錄（同一個交易內結束並寫分錄不擋）、有效的配置不得指向已取消的期別、每一期的有效配置合計不得超過應收金額、入帳日不得晚於今天。（7）一個只讀的函式數出既有資料不符的筆數，部署時印出。",
+  "spec_summary": "（1）取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金：配置標成失效，寫一筆 rent_released_to_prepaid 分錄（借租金收入，貸預收租金）。（2）入帳確認先鎖案件列，和結案、取消應收期別同一把鎖，在鎖內重讀案件狀態。（3）押金餘額加上這一筆不得超過約定金額。（4）入帳日不得晚於今天（台北），不得早於租期開始日前 366 天。（5）取消應收期別的終止日必須和案件記下的終止日相同。（6）資料庫的觸發器：已結束的案件不得新增分錄（同一個交易內結束並寫分錄不擋）、有效的配置不得指向已取消的期別、每一期的有效配置合計不得超過應收金額、入帳日不得晚於今天。（7）系統外結算的結算日不得早於租期開始日（和入帳日同一類）。（8）一個只讀的函式數出既有資料不符的筆數，部署時印出。",
   "out_of_scope": [
     "畫面",
     "既有資料的補正",
@@ -12,13 +12,13 @@
   "system_impact_table": [
     {
       "module": "db/migrations/0620_ledger_guards.sql、0621_ledger_guard_violations.sql",
-      "status": "new",
-      "conflict_notes": "只加觸發器與一個只讀函式，不改表的結構與既有的列。org.cases 多一個 AFTER 觸發器，只在狀態進入終態時設交易內的設定。"
+      "status": "modify",
+      "conflict_notes": "新增的檔。只加觸發器與一個只讀函式，不改表的結構與既有的列。org.cases 多一個 AFTER 觸發器，只在狀態進入終態時設交易內的設定。"
     },
     {
       "module": "src/lib/ledger/period-release.ts、receipt-guards.ts",
-      "status": "new",
-      "conflict_notes": "新的分錄事件用 extendLedgerRegistry 登錄，不改核心函式。"
+      "status": "modify",
+      "conflict_notes": "新增的檔。新的分錄事件用 extendLedgerRegistry 登錄，不改核心函式。"
     },
     {
       "module": "src/lib/ledger/confirm-receipt.ts",
@@ -36,9 +36,9 @@
       "conflict_notes": "新增拒絕的回應：wrong_state、value_date_out_of_range、deposit_exceeds_expected、no_termination_date、termination_date_mismatch。成功的回應多一個 releasedToPrepaid。"
     },
     {
-      "module": "src/lib/case-settlement/record.ts",
-      "status": "unaffected",
-      "conflict_notes": "結算原本就鎖案件列，沒有改。"
+      "module": "src/lib/case-settlement/record.ts、route-support.ts、types.ts",
+      "status": "modify",
+      "conflict_notes": "同類一併修：結算日不得早於租期開始日，新增拒絕 settled_on_before_term。結算原本就鎖案件列，鎖沒有改。排隊中的分支沒有動這三個檔。"
     },
     {
       "module": "PR #1715 的續約結束與押金移轉",
