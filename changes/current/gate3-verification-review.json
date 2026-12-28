@@ -40,8 +40,8 @@
     },
     {
       "item": "併版後：手動執行的完整 CI，不部署",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "推送後手動執行，還沒有結果"
+      "status": "verified",
+      "proof_ref": "commit 7b3258c（已併入最新 dev、#1711、#1713、#1712）：全部通過，28472 項通過、0 失敗、12 項略過；真實 PostgreSQL 102 個檔、1998 項通過、沒有略過；沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52229369687 。之後只改 changes/"
     }
   ],
   "senior_pm_perspective": "單方終止第一次有依據、送達日與證明，太早的終止日在程式與資料庫都過不了。既有的「發起退租，原因選提前終止」還留著，所以「沒有依據的單方終止是 0 件」只對走終止通知的案件成立，要使用者決定何時拿掉舊路徑。",
@@ -193,8 +193,8 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "併版前：npm run verify（Node 26.15.1，495b9da）通過：型別檢查、相關測試 14323 項通過 1413 項略過（需要真實 PostgreSQL，由完整 CI 執行）、node 測試 1188 項通過、lint；完整 CI（495b9da）全部通過，28311 項通過、12 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52185585766。併版後的完整 CI 還沒有結果",
-      "status": "pending_stage2"
+      "delivered_evidence": "併版前：npm run verify（Node 26.15.1，495b9da）通過：型別檢查、相關測試 14323 項通過 1413 項略過（需要真實 PostgreSQL，由完整 CI 執行）、node 測試 1188 項通過、lint；完整 CI（495b9da）全部通過，28311 項通過、12 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52185585766。併版後沒有重跑 verify；完整 CI（7b3258c）全部通過，28472 項通過、0 失敗、12 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52229369687",
+      "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
