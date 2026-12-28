@@ -928,9 +928,10 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
         ['取消退租', await cancelMoveOut(req('POST'), ctx(caseId))],
         ['結算', await postSettlement(req('POST', { settledOn: taipeiDate(0), note: '再結一次' }), ctx(caseId))],
       ];
-      // 沒有寫入權限時，回應和資料不存在相同。只有退租中或結算中才能做的兩項，主辦組織看得到原因
-      const stateBlocked = ['記錄系統外完成', '結算'];
+      // 沒有寫入權限時，回應和資料不存在相同。只有退租中或結算中才能做的兩項，以及登錄收款（#1781），主辦組織看得到原因
+      const stateBlocked = ['記錄系統外完成', '結算', '收款'];
       for (const [name, res] of writes) expect(res.status, `${label}：${name} ${await res.clone().text()}`).toBe(stateBlocked.includes(name) ? 409 : 404);
+      expect(await json(writes.find(([name]) => name === '收款')![1]), `${label}：收款說明這筆錢沒有記進去`).toMatchObject({ code: 'case_ended', renewalCaseId: null });
       expect(await snapshot(), `${label}案件的內容不變`).toBe(before);
     }
     // 用這間房子建立案件、契約或刊登，都和物件不存在相同；舊的刊登也不能重新發布

@@ -6,6 +6,7 @@ import { dispatch, findOrCreateParty, insertCaseMember, listCaseMembers } from '
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { withTx } from '@/lib/pg/database';
+import { setCaseState } from '@/lib/pg/ledger-test-kit';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { loadTenantCaseDetail } from '@/lib/tenant';
@@ -309,6 +310,37 @@ describe('R7（ADR-0014 決議 2）：登記入帳限出租人，以及委託範
       dispatch(tx, mandate.caseId, { type: 'terminate_mandate', reason: '終止' }, { actor: { partyId: TEST_PARTY_ID } }),
     );
     expect(await snap(await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+  });
+
+  // 權限規則先看案件狀態、後看委託，所以案件結束後，沒有收租委託的人也只會被說「案件已結束」。說明與續約案件不得給他（#1781）
+  it('案件已結束：範圍含收租的業者看得到這筆錢要記到哪裡', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['rent_collection']);
+    const account = await openLedgerWithAccount(leaseCaseId);
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => setCaseState(tx, leaseCaseId, 'closed'));
+    asPractice();
+    const res = await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId));
+    expect({ status: res.status, body: await json(res) }).toMatchObject({ status: 409, body: { code: 'case_ended' } });
+    expect((await json(await getLedger(getReq(), ids(leaseCaseId)))).data).toMatchObject({ canRecordPayment: false, caseEnded: { renewalCaseId: null } });
+  });
+
+  it.each([
+    ['範圍不含收租', ['repair', 'handover', 'deposit_management'], false],
+    ['委託已終止', ['rent_collection'], true],
+  ])('案件已結束，%s：登錄入帳的回應與案件不存在逐位元相同，帳務頁也不給說明', async (_label, scopes, terminated) => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId, mandate } = await seedManaged(scopes);
+    const account = await openLedgerWithAccount(leaseCaseId);
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      if (terminated) await dispatch(tx, mandate.caseId, { type: 'terminate_mandate', reason: '終止' }, { actor: { partyId: TEST_PARTY_ID } });
+      await setCaseState(tx, leaseCaseId, 'closed');
+    });
+    asPractice();
+    expect(await snap(await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+    expect((await json(await getLedger(getReq(), ids(leaseCaseId)))).data).toMatchObject({ canRecordPayment: false, caseEnded: null });
+    expect(await rowsOf(kit.orgA, 'SELECT 1 FROM org.receipt_confirmations WHERE case_id = $1', [leaseCaseId])).toEqual([]);
   });
 
   it('代管案件的屋主（出租人，別的組織）不能在業者的案件登錄入帳：回應與案件不存在相同', async () => {
