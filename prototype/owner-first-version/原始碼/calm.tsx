@@ -416,10 +416,11 @@ export function CalmPage({ title, tags = [], context, more = [], second = [], pa
         </div>
         {top}
         <Tabs value={now} onValueChange={setTab} className="gap-4">
+          {/* 沒選到的頁籤：官方是主文字色的六成透明，在兩套配色上只有 4.49:1，改用次要文字的顏色 */}
           <div className="border-b pb-1">
             <TabsList variant="line" aria-label="其他資料" className="max-w-full flex-wrap justify-start gap-x-4">
               {tabs.map((t) => (
-                <TabsTrigger key={t.key} value={t.key} className="flex-none px-0">
+                <TabsTrigger key={t.key} value={t.key} className="flex-none px-0 text-muted-foreground">
                   {t.label}
                   {t.count !== undefined && <span className="text-muted-foreground tabular-nums">{t.count}</span>}
                 </TabsTrigger>

@@ -25,6 +25,8 @@ const FIRST: StartKey = (window as any).__START__ ?? (document.getElementById('r
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const asked = ((window as any).__SCHEME__ ?? document.getElementById('root')!.dataset.scheme) as Scheme | undefined;
 const FIRST_SCHEME: Scheme = asked && asked in SCHEMES ? asked : 'bw';
+// 畫第一個畫面以前就寫好，不會先閃一下黑白
+document.documentElement.dataset.scheme = FIRST_SCHEME;
 const read = () => window.location.hash.slice(1) || (FIRST === 'begin' ? PATH.list : PATH.house);
 
 /** 網址指到現在開不了的畫面時（例如按瀏覽器的上一頁），改開走得到的那一頁。 */
