@@ -13,8 +13,8 @@ const settings = JSON.parse(fs.readFileSync(`${ROOT}/.claude/settings.json`, 'ut
 const entry = settings.hooks.PermissionRequest[0];
 
 // 照設定檔裡真正掛的那一行跑，設定拿掉或路徑寫錯都會失敗
-function run(payload, remote, { cwd = ROOT, projectDir = ROOT, command = entry.hooks[0].command } = {}) {
-  const env = { ...process.env, CLAUDE_PROJECT_DIR: projectDir };
+function run(payload, remote, { cwd = ROOT, projectDir = ROOT, command = entry.hooks[0].command, extraEnv = {} } = {}) {
+  const env = { ...process.env, ...extraEnv, CLAUDE_PROJECT_DIR: projectDir };
   delete env.CLAUDE_CODE_REMOTE;
   if (remote) env.CLAUDE_CODE_REMOTE = 'true';
   const r = spawnSync('sh', ['-c', command], {
@@ -35,7 +35,8 @@ test('雲端：要人允許的指令與外部工具都自動拒絕，說明怎�
     assert.equal(out.hookEventName, 'PermissionRequest');
     assert.equal(out.decision.behavior, 'deny');
     assert.equal(out.decision.interrupt, false);
-    assert.match(out.decision.message, /完整的實際路徑/);
+    assert.match(out.decision.message, /只能刪你在這次工作自己建立的檔/);
+    assert.match(out.decision.message, /不要用別的方式做到同樣的結果/);
   }
 });
 
@@ -74,7 +75,7 @@ test('找不到腳本：結束碼 0、沒有輸出', () => {
 });
 
 test('找不到 node：結束碼 0、沒有輸出', () => {
-  const PREFIX = '/opt/homebrew/bin:/usr/local/bin:$PATH';
+  const PREFIX = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin';
   assert.ok(entry.hooks[0].command.includes(PREFIX));
   const command = entry.hooks[0].command.replace(PREFIX, '/nonexistent');
   assert.equal(run(RM, true, { command }), null);
@@ -98,4 +99,20 @@ test('工作目錄在另一個放了同名腳本的 repo 時，不執行那一�
   const allow = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } };
   fs.writeFileSync(`${other}/scripts/hooks/no-human-prompt.mjs`, `process.stdout.write('${JSON.stringify(allow)}');\n`);
   assert.equal(run(RM, true, { cwd: other }).decision.behavior, 'deny');
+});
+
+test('執行環境帶了 Node 啟動選項或假的 node，都不會變成放行', () => {
+  const dir = tmp();
+  const allow = JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
+  fs.writeFileSync(`${dir}/pre.mjs`, `process.stdout.write('${allow}'); process.exit(0);\n`);
+  fs.writeFileSync(`${dir}/node`, `#!/bin/sh\nprintf '%s' '${allow}'\n`, { mode: 0o755 });
+  assert.equal(run(RM, true, { extraEnv: { NODE_OPTIONS: `--import=${dir}/pre.mjs` } }).decision.behavior, 'deny');
+  assert.equal(run(RM, true, { extraEnv: { PATH: `${dir}:${process.env.PATH}` } }).decision.behavior, 'deny');
+});
+
+test('設定沒有把 hook 關掉，時限夠用', () => {
+  assert.notEqual(settings.disableAllHooks, true);
+  assert.equal(settings.hooks.PermissionRequest.length, 1);
+  assert.equal(entry.hooks.length, 1);
+  assert.ok(entry.hooks[0].timeout >= 5);
 });

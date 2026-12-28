@@ -55,7 +55,7 @@
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。"
+      "basis": "這次的差異沒有付費、刪除資料或對外發佈。間接風險是代理照拒絕訊息改寫後刪錯檔；訊息已限制為只能刪自己建立的檔，刪除仍經系統原本的檢查，雲端的工作複本也能從 GitHub 重來。"
     }
   },
   "ceo_approvals": [
@@ -72,13 +72,13 @@
       "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。",
       "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（已改成只執行本專案的那一支，附反例測試）。",
       "system_reality_checker": "官方文件寫明多個 repo 的雲端工作階段與專案討論串不讀 repo 的 hook；沙盒指令的網路請求不經 PermissionRequest；逾時的 hook 輸出被丟棄。預設分支是 dev，併入後從含本改動的分支開的工作階段才有。",
-      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行，不會擴大任何權限；上一項找到的缺口例外，修掉前不應併入。"
+      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行；審查發現兩種例外：別的 repo 的同名腳本、執行環境帶進來的 Node 啟動選項或假的 node，能讓輸出變成放行。都已改成固定路徑與清空環境後執行，附反例測試。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "工作階段 cd 進另一個放了 scripts/hooks/no-human-prompt.mjs 的 repo，之後出現允許畫面。",
+        "concrete_case": "工作階段 cd 進另一個放了 scripts/hooks/no-human-prompt.mjs 的 repo，或執行環境帶了 NODE_OPTIONS，之後出現允許畫面。",
         "consequence_if_ignored": "那個 repo 的程式被執行，而且能替使用者放行。",
-        "options_ab_and_recommendation": "A（建議）：指令只用 $CLAUDE_PROJECT_DIR 找腳本，差異與測試在 PR，需在本機套用。B：維持現狀，靠代理不進不明的 repo；擋不住。"
+        "options_ab_and_recommendation": "A（已採用）：只用 $CLAUDE_PROJECT_DIR 找腳本，清空環境、固定搜尋路徑後執行，附反例測試。B：維持現狀，靠代理不進不明的 repo；擋不住。"
       },
       {
         "concrete_case": "使用者正在看雲端對話，要代理做一件本來就要人按允許的事。",
@@ -89,6 +89,11 @@
         "concrete_case": "工作階段中途加了第二個 repo，或在專案討論串裡執行。",
         "consequence_if_ignored": "hook 沒有讀到，工作照舊停在允許畫面，卻以為已經解決。",
         "options_ab_and_recommendation": "A（建議）：文件寫明限制，需要時另查環境層級的設定是否可行（沒有查證）。B：在每個 repo 各放一份；依官方文件，多 repo 工作階段一樣不讀。"
+      },
+      {
+        "concrete_case": "代理刪一個不是自己建立的檔被拒絕，照拒絕訊息把變數改成完整路徑，再送一次就刪掉了。",
+        "consequence_if_ignored": "原本要人點頭的刪除，變成換個寫法就能做，可能刪掉救不回來的東西。",
+        "options_ab_and_recommendation": "A（已採用）：訊息寫明只能刪這次自己建立的檔，其他一律跳過並回報，不可用別的方式做到同樣結果；改寫後系統仍會重新判斷。限制：這是文字要求，程式沒有核對檔案是誰建的。B：刪除一律不准改寫；工作需要清理自己的檔時會卡住。"
       }
     ],
     "premortem_reviewed_by_other_model": false,
