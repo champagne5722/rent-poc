@@ -13,7 +13,7 @@
     {
       "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復涵蓋所有免登入連結；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約與選用條款寫明還沒審閱。"
+      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約與選用條款寫明還沒審閱。"
     },
     {
       "module": "docs/agents/ui.md",
@@ -70,13 +70,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "9a531f9730d2f66651f60d5ee4dcfee160f43c15e8c618080780db5f4c995a59"
+      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "9a531f9730d2f66651f60d5ee4dcfee160f43c15e8c618080780db5f4c995a59"
+    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只校正文件，沒有新模組或新流程。",
