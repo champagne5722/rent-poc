@@ -18,7 +18,7 @@ writeFileSync(PROBE, `
 import base from ${JSON.stringify(path.join(ROOT, 'vitest.config.ts'))};
 const forced = process.env.PROBE_CONFIG_WORKERS;
 const probe = { name: 'probe', configureVitest: ({ project }) => console.log('生效的數量=' + project.config.maxWorkers + '; watch=' + project.vitest.config.watch) };
-export default { ...base, plugins: [probe, ...base.plugins], test: { ...base.test, ...(forced ? { maxWorkers: Number(forced) } : {}) } };
+export default { ...base, plugins: [probe, ...(base.plugins ?? [])], test: { ...base.test, ...(forced ? { maxWorkers: Number(forced) } : {}) } };
 `);
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
 
