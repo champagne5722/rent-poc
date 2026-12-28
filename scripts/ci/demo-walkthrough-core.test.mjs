@@ -574,7 +574,6 @@ test('沒有 skip 也沒有 blocked 時摘要照舊（九步全走與本機的�
 
 // ---- #1767：先失敗、後通過，以及畫面還做不到的缺口 ----
 
-const SELF = [{ key: 'self_rental', label: '屋主自租' }];
 const run = async (body) => {
   const { shoot } = shooter();
   const rec = createRecorder({ shoot, businesses: SELF });
@@ -651,4 +650,9 @@ test('例子對照：同一個例子有多個步驟時取最差的結果', async
   assert.equal(result(step({ skipped: true }), step({ knownGap: 'x' })), '缺口');
   assert.equal(result(step({ knownGap: 'x' }), step({ ok: false }), step()), '失敗');
   assert.deepEqual(exampleResults([step({ examples: undefined }), step({ ok: false, broken: {} })]), []);
+});
+
+test('遮蔽：網址裡編碼過的 email 也要遮掉', async () => {
+  const { scrubWalkthroughText } = await import('./demo-walkthrough-core.mjs');
+  assert.equal(scrubWalkthroughText('連結帶 signer=walk.tenant%40example.com 與 a@example.com'), '連結帶 signer=*** 與 ***');
 });

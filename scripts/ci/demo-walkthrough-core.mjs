@@ -12,7 +12,8 @@ import { redact, scrubLinks } from './demo-acceptance-core.mjs';
  */
 export function scrubWalkthroughText(text) {
   return scrubLinks(text)
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '***')
+    // 網址裡的 email 會把 @ 編碼成 %40，也要遮（#1767）
+    .replace(/[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi, '***')
     .replace(/(驗證碼|otp|passcode|code)(\s*[:：=是為]?\s*["'「]?)\d{6}(?!\d)/gi, '$1$2***')
     .replace(/(?<=>)\d{6}(?=<)/g, '***');
 }
