@@ -98,7 +98,44 @@
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
-  "triggers_external_benchmark": false,
-  "skip_reason": "沒有新的產品流程：修的是既有流程的錯。交易「被拒絕就回滾」與 savepoint 是資料庫的既有機制，#1718 的 undoUnlessOk 已經用同一種做法處理單一位置。",
-  "external_benchmark": null
+  "triggers_external_benchmark": true,
+  "skip_reason": "",
+  "external_benchmark": {
+    "benchmarks": [
+      {
+        "name": "pyramid_tm 的 default_commit_veto（Pyramid 的交易管理套件）",
+        "source_ref": "https://github.com/Pylons/pyramid_tm 的 src/pyramid_tm/__init__.py 與 docs/index.rst（2026-12-28 讀原始碼核對）",
+        "similarities": "回應的狀態碼是 4 或 5 開頭時，交易中止不提交。要留下寫入時用明確的標記：它用回應標頭 X-Tm: commit，這裡用 keepWrites、keepTxWrites。",
+        "differences": "它是整個請求一個交易，由設定開啟，預設不啟用。這裡是每次 withTx 一個交易，一個請求可以開好幾個，規則一律生效，沒有開關；所以另外需要整個請求層次的檢查，看前面已提交的交易。這裡的 keepTxWrites 必須列出表名，它的標頭是整筆放行。",
+        "why_they_do_it": "文件寫的理由相同：應用程式回錯誤回應卻沒有丟例外時，交易仍會提交，之前的寫入會留下。"
+      },
+      {
+        "name": "Django 的 ATOMIC_REQUESTS",
+        "source_ref": "https://github.com/django/django 的 docs/topics/db/transactions.txt「Tying transactions to HTTP requests」（2026-12-28 讀原文核對）",
+        "similarities": "把交易綁在請求的處理函式上，view 結束時全部提交或全部不提交，局部收回用 savepoint。",
+        "differences": "它只在 view 丟例外時回滾；正常回傳 4xx 的回應照樣提交。這正是這次稽核找到的那一類錯在這個專案的成因，所以沒有採用它的規則。",
+        "why_they_do_it": "規則簡單，不必解讀回應；代價是 view 必須用丟例外表示失敗。這個專案的 route 慣用回傳錯誤回應，310 支都是，改成全部丟例外的改動面大，而且之後容易再犯。"
+      }
+    ],
+    "track_switch_alternative": "另一條路是不動骨架，逐支 route 改成丟例外，或像 #1718 那樣在單一位置用 savepoint 收回。沒有採用：那是修點名的幾處，同類的錯下次不會被擋；兩者也不衝突，savepoint 的做法照常可用。",
+    "prototype_stress_test": {
+      "prototype_path": "src/lib/pg/half-write-test-kit.ts",
+      "normal_cases": [
+        "交易內回傳 2xx、3xx：照常提交",
+        "交易內回傳 4xx、5xx：回滾，回應原樣回傳",
+        "只讀的交易之後回 404：檢查通過",
+        "keepWrites、keepTxWrites 標記的寫入：留下，檢查通過"
+      ],
+      "tricky_edge_cases": [
+        "operator 脈絡回 4xx：存取紀錄留下，只收回 callback 寫的",
+        "結果不是回應的交易照樣提交，交易外才轉成 409：檢查擋下",
+        "前一個交易已經提交，後面的步驟才失敗：檢查擋下",
+        "收回到 savepoint 的寫入不算留下；savepoint 之前寫的仍然算",
+        "savepoint 裡的語句出錯、交易在失敗狀態時收回：檢查不多查任何東西",
+        "keepTxWrites 只放行列出的表，同一個交易裡沒列到的表照樣算",
+        "測試在請求進行中模擬另一個人的寫入：不算在那個請求頭上",
+        "第一輪完整 CI 當成壓力測試：全部 route 測試跑一遍，找出 14 類位置，逐一處理"
+      ]
+    }
+  }
 }

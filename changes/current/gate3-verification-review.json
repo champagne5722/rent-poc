@@ -56,7 +56,7 @@
     {
       "item": "整類的其他位置",
       "status": "verified",
-      "proof_ref": "第一輪完整 CI（8ba9289，https://github.com/champagne5722/rent-poc/actions/runs/52233745200）當成普查：自動檢查列出回應 400 以上卻留下寫入的全部位置，逐一判斷後修正或標記。清單在 PR 內文"
+      "proof_ref": "第一輪完整 CI（8ba9289，https://github.com/champagne5722/rent-poc/actions/runs/52233745200）當成普查：自動檢查列出回應 400 以上卻留下寫入的全部位置，逐一判斷後修正或標記。第三輪（454af76，https://github.com/champagne5722/rent-poc/actions/runs/52239312108）只剩 1 項失敗：保留寫入的說明文字用了「乙方」，被畫面用詞的守門測試擋下，已改。清單在 PR 內文"
     },
     {
       "item": "npm run verify",
@@ -65,8 +65,8 @@
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "還在執行，結果補在 PR 內文"
+      "status": "verified",
+      "proof_ref": "e641338（已併入含 #1713、#1712 的 dev）全部通過：12 片測試 28365 項通過、0 失敗、9 項略過；真實 PostgreSQL 的測試 12 份報告、101 個檔、2016 項通過、沒有跳過；static、usability、image 通過；deploy 略過，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52242610598。之後只改 changes/current/"
     },
     {
       "item": "真實的兩條連線並行、沒有被任何測試走到的 4xx 路徑、route 丟例外之後留下的寫入、檔案與外部服務的寫入",
@@ -135,7 +135,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI（不部署）都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "還在執行，結果補在 PR 內文",
+      "delivered_evidence": "完整 CI：e641338（已併入含 #1713、#1712 的 dev）全部通過：12 片測試 28365 項通過、0 失敗、9 項略過；真實 PostgreSQL 的測試 12 份報告、101 個檔、2016 項通過、沒有跳過；static、usability、image 通過；deploy 略過，沒有部署。https://github.com/champagne5722/rent-poc/actions/runs/52242610598。之後只改 changes/current/。npm run verify：見 PR 內文",
       "status": "honestly_limited"
     },
     {
