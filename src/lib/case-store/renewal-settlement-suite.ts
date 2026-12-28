@@ -1,18 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getDepositBalance, listDepositAccounts, openCaseLedger } from '../case-ledger';
+import { getDepositBalance, listDepositAccounts, listPeriods, openCaseLedger } from '../case-ledger';
 import { addDays } from '../contracts/renewal-draft';
 import { taiwanDate } from '../cases';
 import { postDepositHistoryForTest } from '../ledger/test-kit';
 import { renewalSettlementTimer } from '../jobs/timers/renewal-settlement';
-import { confirmReceipt, getDepositCollected } from '../ledger/receipts';
+import { confirmReceipt, getDepositCollected, listAllocations } from '../ledger/receipts';
 import { registerPaymentAccount } from '../payment-accounts';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { outstandingAmount } from '../receivables';
 import { actForCurrentHandler } from './acting-handler';
 import { handOver, type CaseCustodiesEnv } from './case-custodies-suite';
 import { onContractOutcomeForCase } from './contract-subscription';
 import { attachContract, createContractForTest } from './renewal-settlement-test-kit';
-import { listStartedRenewals, settleRenewal, settleRenewalPair, type RenewalPair } from './renewal-settlement';
+import { listStartedRenewals, noticeRenewalHold, settleRenewal, settleRenewalPair, type RenewalHold, type RenewalPair } from './renewal-settlement';
 
 // 新約起租日到了，自動結束上一件案件並轉入押金（#1557）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
 // 接縫是 settleRenewal 與 listStartedRenewals，看的是案件狀態、分錄、押金移轉、通知與稽核的筆數。連線是 app_rw，RLS、觸發器與延後檢查的限制都生效。
@@ -118,6 +119,50 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
     const handFunds = (caseId: string, from: string, to: string, amount: number) =>
       inOrg(env.orgA, (tx) => postDepositHistoryForTest(tx, 'funds_handed_over', caseId, today(), { fromPaymentAccountId: from, toPaymentAccountId: to, amount }));
 
+    /** 登記一筆已送達的終止通知（#1603），終止日是 10 天前。 */
+    const terminate = (caseId: string) =>
+      env.withTx({ kind: 'org', orgId: env.orgA, partyId }, (tx) =>
+        tx.query(
+          `INSERT INTO org.termination_notices (id, org_id, case_id, given_by, basis, cause, noticed_on, served_on, method, termination_date, reason, evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id)
+           VALUES ($1, $2, $3, 'lessee', 'lessee_statutory', 'other', $4, $4, 'mail', $5, '測試', 'org/' || $2 || '/termination-notice/' || $1, repeat('a', 64), '通知.pdf', 'application/pdf', $6)`,
+          [newUlid(), env.orgA, caseId, addDays(today(), -60), addDays(today(), -10), partyId],
+        ),
+      );
+
+    /** 續約案件今天再續約一次，回第三件的編號。 */
+    async function renewAgain(first: RenewalPair): Promise<string> {
+      const third = newUlid();
+      const [{ unit }] = await read<{ unit: string }>(env.orgA, first.renewalCaseId, 'SELECT rental_unit_id AS unit FROM org.cases WHERE org_id = $1 AND id = $2');
+      // 直接寫成生效中：簽署的把關與租期重疊的檢查不是這裡要測的
+      await env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        await query('ALTER TABLE org.cases DISABLE TRIGGER USER');
+        await query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end, rental_unit_id) VALUES ($1, $2, 'lease', 'active', 'self_managed', '某某路 3 樓', $3, $4, $5)`, [third, env.orgA, today(), addDays(today(), 364), unit]);
+        await query('ALTER TABLE org.cases ENABLE TRIGGER USER');
+      });
+      await inOrg(env.orgA, async (tx) => {
+        await openCaseLedger(tx, third, { deposit: DEPOSIT, startDate: today(), endDate: addDays(today(), 364), payDay: 5, rent: RENT });
+        await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, third, first.renewalCaseId]);
+      });
+      return third;
+    }
+
+    /** 還沒收足的租金。before 有值時只算這一天之前開始的期別。 */
+    const owedOf = (caseId: string, before = '9999-12-31') =>
+      inOrg(env.orgA, async (tx) => {
+        const allocations = await listAllocations(tx, caseId);
+        return (await listPeriods(tx, caseId)).filter((x) => x.periodStart < before).reduce((sum, x) => sum + outstandingAmount(x, allocations), 0);
+      });
+    /** 把還沒收足的租金剛好收足，不留預收。 */
+    const payAll = async (caseId: string, before?: string) => receive(caseId, 'rent', await owedOf(caseId, before));
+
+    /** 不能結束時通知的內文。 */
+    const holdNoticeOf = async (caseId: string, hold: RenewalHold) => {
+      await inOrg(env.orgA, (tx) => noticeRenewalHold(tx, caseId, hold));
+      const rows = await read<{ body: string }>(env.orgA, caseId, `SELECT body FROM org.notifications WHERE org_id = $1 AND kind = 'case.renewal_on_hold' AND link_path = '/cases/' || $2`);
+      return rows.map((n) => n.body).join('\n');
+    };
+
     /** 上一件與續約案件，都在生效中、都已開帳務。 */
     async function pair(o: PairOptions = {}): Promise<RenewalPair & { start: string }> {
       const [sourceCaseId, renewalCaseId] = [newUlid(), newUlid()];
@@ -153,7 +198,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
           return (await query<{ others: string }>(`SELECT sum(amount)::text AS others FROM org.receivable_periods WHERE case_id = $1 AND period_end <> $2`, [sourceCaseId, sourceEnd])).rows;
         });
         await receive(sourceCaseId, 'rent', Number(others));
-      } else if (o.rentPaid !== false && periods > 0) await receive(sourceCaseId, 'rent', periods * RENT);
+      } else if (o.rentPaid !== false && periods > 0) await payAll(sourceCaseId);
       return { renewalOrgId, renewalCaseId, sourceOrgId: env.orgA, sourceCaseId, start };
     }
 
@@ -210,7 +255,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('active');
         expect(await counts(p)).toEqual(NOTHING);
         expect(await balanceOf(env.orgA, p.sourceCaseId)).toBe(DEPOSIT);
-        await receive(p.sourceCaseId, 'rent', RENT * 12);
+        await payAll(p.sourceCaseId);
         expect(await settle(p)).toMatchObject({ settled: true });
       });
 
@@ -237,7 +282,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         const p = await pair({ lastDueIn: 5 });
         expect(await settle(p)).toEqual({ settled: false, hold: 'rent_outstanding' });
         expect(await counts(p)).toEqual(NOTHING);
-        await receive(p.sourceCaseId, 'rent', RENT * 2);
+        await payAll(p.sourceCaseId);
         expect(await settle(p)).toMatchObject({ settled: true });
       });
 
@@ -266,17 +311,54 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
 
       it('上一件已登記終止通知（#1603）：不當成續約結束，押金不轉，照終止通知走退租', async () => {
         const p = await pair();
-        await env.withTx({ kind: 'org', orgId: env.orgA, partyId }, (tx) =>
-          tx.query(
-            `INSERT INTO org.termination_notices (id, org_id, case_id, given_by, basis, cause, noticed_on, served_on, method, termination_date, reason, evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id)
-             VALUES ($1, $2, $3, 'lessee', 'lessee_statutory', 'other', $4, $4, 'mail', $5, '測試', 'org/' || $2 || '/termination-notice/' || $1, repeat('a', 64), '通知.pdf', 'application/pdf', $6)`,
-            [newUlid(), env.orgA, p.sourceCaseId, addDays(today(), -60), addDays(today(), -10), partyId],
-          ),
-        );
+        await terminate(p.sourceCaseId);
         expect(await settle(p)).toEqual({ settled: false, hold: 'termination_notice_served' });
         expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('active');
         expect(await counts(p)).toEqual(NOTHING);
         expect(await balanceOf(env.orgA, p.sourceCaseId)).toBe(DEPOSIT);
+      });
+
+      it('續約案件自己先被終止，終止日早於新約起租日：不結束上一件，押金不轉進走不下去的續約', async () => {
+        const p = await pair();
+        await terminate(p.renewalCaseId);
+        expect(await settle(p)).toEqual({ settled: false, hold: 'renewal_terminated' });
+        expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('active');
+        expect(await counts(p)).toEqual(NOTHING);
+        expect(await balanceOf(env.orgA, p.sourceCaseId)).toBe(DEPOSIT);
+        expect(await holdNoticeOf(p.renewalCaseId, 'renewal_terminated')).toContain('續約案件已登記終止通知');
+      });
+
+      it('上一件還有預收租金：不結束也不轉押金，通知寫出金額與為什麼先不動', async () => {
+        const p = await pair();
+        await receive(p.sourceCaseId, 'rent', 5_000);
+        expect(await settle(p)).toEqual({ settled: false, hold: 'prepaid_rent_remaining' });
+        expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('active');
+        expect(await counts(p)).toEqual(NOTHING);
+        const body = await holdNoticeOf(p.renewalCaseId, 'prepaid_rent_remaining');
+        expect(body).toContain('預收租金 5,000 元');
+        expect(body).toContain('押金');
+      });
+
+      it('A→B→C，A 還沒結束：B 也先不結束，A 結束之後 B 才結束，押金一路轉到 C', async () => {
+        const first = await pair({ startIn: -40, rentPaid: false });
+        const third = await renewAgain(first);
+        const settleThird = () => inOrg(env.orgA, (tx) => settleRenewal(tx, third, new Date()));
+        expect(await settle(first)).toEqual({ settled: false, hold: 'rent_outstanding' });
+        expect(await settleThird()).toEqual({ settled: false, hold: 'earlier_case_open' });
+        expect(await stateOf(env.orgA, first.renewalCaseId)).toBe('active');
+        await payAll(first.sourceCaseId);
+        expect(await settle(first)).toMatchObject({ settled: true, transferred: DEPOSIT });
+        await payAll(first.renewalCaseId, today());
+        expect(await settleThird()).toMatchObject({ settled: true, transferred: DEPOSIT });
+        expect(await balanceOf(env.orgA, third)).toBe(DEPOSIT);
+      });
+
+      it.each(['unit_mismatch', 'receivables_missing', 'renewal_deposit_exists'] as const)('%s 不會自己恢復：通知寫明要在上一件發起退租，不寫成等一下就好', async (hold) => {
+        const p = await pair();
+        const body = await holdNoticeOf(p.renewalCaseId, hold);
+        expect(body).toContain('系統不會自己恢復');
+        expect(body).toContain('發起退租');
+        expect(body).not.toContain('不想等');
       });
 
       it('不是續約的案件：不處理', async () => {
@@ -431,20 +513,8 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         const first = await pair({ startIn: -40 });
         expect(await settle(first)).toMatchObject({ settled: true });
         // B 提前續約成 C，C 今天起租
-        const third = newUlid();
-        const [{ unit }] = await read<{ unit: string }>(env.orgA, first.renewalCaseId, 'SELECT rental_unit_id AS unit FROM org.cases WHERE org_id = $1 AND id = $2');
-        // 直接寫成生效中：簽署的把關與租期重疊的檢查不是這裡要測的
-        await env.asOwner(async (query) => {
-          await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
-          await query('ALTER TABLE org.cases DISABLE TRIGGER USER');
-          await query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end, rental_unit_id) VALUES ($1, $2, 'lease', 'active', 'self_managed', '某某路 3 樓', $3, $4, $5)`, [third, env.orgA, today(), addDays(today(), 364), unit]);
-          await query('ALTER TABLE org.cases ENABLE TRIGGER USER');
-        });
-        await inOrg(env.orgA, async (tx) => {
-          await openCaseLedger(tx, third, { deposit: DEPOSIT, startDate: today(), endDate: addDays(today(), 364), payDay: 5, rent: RENT });
-          await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, third, first.renewalCaseId]);
-        });
-        await receive(first.renewalCaseId, 'rent', RENT * 3);
+        const third = await renewAgain(first);
+        await payAll(first.renewalCaseId, today());
         expect(await inOrg(env.orgA, (tx) => settleRenewal(tx, third, new Date()))).toMatchObject({ settled: true, transferred: DEPOSIT });
         expect([await balanceOf(env.orgA, first.sourceCaseId), await balanceOf(env.orgA, first.renewalCaseId), await balanceOf(env.orgA, third)]).toEqual([0, 0, DEPOSIT]);
       });
@@ -551,7 +621,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         const p = await pair({ rentPaid: false });
         const fire = (await daily()).find((f) => f.subjectId === p.renewalCaseId)!;
         expect(fire.event).toBe('renewal_hold_rent_outstanding');
-        await receive(p.sourceCaseId, 'rent', RENT * 12);
+        await payAll(p.sourceCaseId);
         await inOrg(env.orgA, async (tx) => void (await renewalSettlementTimer.fire(tx, fire)));
         expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('closed');
         expect(await holdNotices(p)).toBe(0);
@@ -577,6 +647,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         return id;
       });
       let locked!: () => void;
+      const owed = await owedOf(p.sourceCaseId);
       const holding = new Promise<void>((resolve) => (locked = resolve));
       let proceed!: () => void;
       const gate = new Promise<void>((resolve) => (proceed = resolve));
@@ -585,7 +656,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         await tx.query('SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE', [p.sourceCaseId]);
         locked();
         await gate;
-        await receiveIn(tx, p.sourceCaseId, 'rent', RENT * 12);
+        await receiveIn(tx, p.sourceCaseId, 'rent', owed);
       });
       await holding;
       const signing = inOrg(env.orgA, (tx) => onContractOutcomeForCase(tx, contractId, { type: 'completed' }));

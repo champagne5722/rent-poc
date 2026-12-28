@@ -71,6 +71,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
+    },
+    {
+      "id": "PE-RENT-025",
+      "trigger_condition": "續約案件自己已被通知終止，或上一件還有預收租金時，仍會結案並轉走押金",
+      "root_cause": "只檢查上一件案件的狀態，沒有檢查押金要轉去的那一件走不走得下去，也沒有檢查結案後還有沒有錢留著",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
     }
   ]
 }

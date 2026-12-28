@@ -22,6 +22,7 @@ import { dispatch } from './dispatch';
 // 規則：
 // - 結束的條件：續約案件生效中、今天不早於新約起租日、上一件案件生效中、兩件是同一個租賃單位、
 //   上一件到新約起租日前一天的每一天都有應收期別而且都收足。上一件在退租中、或已登記終止通知就不處理，照退租流程走。
+//   上一件還有預收租金、更早的一件還沒結案、或續約案件自己走不下去時，也不結束。
 // - 押金在誰的帳戶必須算得出來，而且不在業者的帳戶；續約案件已經登錄過押金時不再轉一次。
 //   條件不確定時一律不結束、不轉，由每日排程通知屋主要核對什麼（noticeRenewalHold）。結案與轉押金都不能回復。
 // - 全部寫入在同一個交易：押金轉出、上一件結案、台帳結清、押金轉入、通知、稽核。任何一步失敗就全部回滾，帳不會只動一半。
@@ -62,6 +63,12 @@ export type RenewalHold =
   | 'source_not_active'
   /** 上一件有有效的終止通知（#1603）：照終止通知進退租中，不當成續約結束。 */
   | 'termination_notice_served'
+  /** 續約案件自己有有效的終止通知，而且終止日早於新約起租日：這份續約走不下去，押金不得轉進去。 */
+  | 'renewal_terminated'
+  /** 上一件自己也是續約案件，而它的上一件還沒結案。一件一件依序結束，押金才會一路轉過來。 */
+  | 'earlier_case_open'
+  /** 上一件還有沒抵充的預收租金。結案之後沒有入口能處理。 */
+  | 'prepaid_rent_remaining'
   /** 兩件不是同一個租賃單位的租賃案件，或有一件沒有租賃單位。 */
   | 'unit_mismatch'
   /** 上一件有未收足的租金：已到期的，或新約起租日之前的期別（付款日還沒到也算）。 */
@@ -184,8 +191,6 @@ interface SourceFacts {
   accounts: DepositAccount[];
   /** 上一件曾經收過押金（餘額是 0 時，用來分辨「沒登錄過」與「已經退完」）。 */
   everCollected: boolean;
-  /** 上一件還沒抵充的預收租金。 */
-  prepaid: number;
 }
 
 interface Ready {
@@ -211,7 +216,8 @@ async function assess(tx: OrgTx, pair: RenewalPair, today: string, { lock, depos
   if (lock) await lockSource(tx, pair);
   const renewal = await inRenewal(async () => {
     if (lock) await lockCase(tx, pair.renewalCaseId);
-    return readCase(tx, pair.renewalCaseId);
+    const row = await readCase(tx, pair.renewalCaseId);
+    return row && { ...row, terminatedOn: (await effectiveNoticeOf(tx, pair.renewalCaseId))?.terminationDate ?? null };
   });
   if (renewal?.state !== 'active') return { hold: 'renewal_not_active' };
   const termStart = renewal.term_start;
@@ -221,9 +227,12 @@ async function assess(tx: OrgTx, pair: RenewalPair, today: string, { lock, depos
     const row = await readCase(tx, pair.sourceCaseId);
     if (row?.state !== 'active') return { hold: 'source_not_active' };
     if (await effectiveNoticeOf(tx, pair.sourceCaseId)) return { hold: 'termination_notice_served' };
+    if (renewal.terminatedOn !== null && renewal.terminatedOn < termStart) return { hold: 'renewal_terminated' };
+    if (await earlierCaseOpen(tx, pair.sourceCaseId)) return { hold: 'earlier_case_open' };
     if (row.case_kind !== 'lease' || renewal.case_kind !== 'lease' || row.rental_unit_id === null || row.rental_unit_id !== renewal.rental_unit_id) return { hold: 'unit_mismatch' };
     const rent = await rentHold(tx, pair.sourceCaseId, row, termStart, today);
     if (rent) return { hold: rent };
+    if ((await getPrepaidBalance(tx, pair.sourceCaseId)) !== 0) return { hold: 'prepaid_rent_remaining' };
 
     const balance = await getDepositBalance(tx, pair.sourceCaseId);
     if (depositMode === 'return_and_recollect' && balance !== 0) return { hold: 'deposit_not_returned' };
@@ -233,7 +242,6 @@ async function assess(tx: OrgTx, pair: RenewalPair, today: string, { lock, depos
       title: row.title,
       accounts,
       everCollected: (await getDepositCollected(tx, pair.sourceCaseId)) > 0,
-      prepaid: await getPrepaidBalance(tx, pair.sourceCaseId),
     };
   });
   if (isHeld(source)) return source;
@@ -262,6 +270,13 @@ async function assess(tx: OrgTx, pair: RenewalPair, today: string, { lock, depos
     if (!own) return { hold: 'renewal_account_unavailable' };
     return { ...ready, renewalAccounts: [{ paymentAccountId: own.id, amount: totalOf(source.accounts) }], movedToAccount: own.name };
   });
+}
+
+/** 這件案件自己也是續約案件，而它的上一件還沒結案。 */
+async function earlierCaseOpen(tx: OrgTx, caseId: string): Promise<boolean> {
+  const earlier = await renewalPairOf(tx, caseId);
+  if (!earlier) return false;
+  return inCaseOrg(tx, earlier.sourceOrgId, earlier.sourceCaseId, async () => (await readCase(tx, earlier.sourceCaseId))?.state !== 'closed', { act: false });
 }
 
 /** 鎖住上一件案件與它的押金台帳。 */
@@ -364,8 +379,7 @@ const yuan = (n: number) => `${n.toLocaleString('zh-TW')} 元`;
 
 function settledNotice(ready: Ready, transferred: number): { title: string; body: string } {
   const { source } = ready;
-  const prepaid = source.prepaid > 0 ? `上一件案件還有預收租金 ${yuan(source.prepaid)}，沒有轉入，仍記在上一件案件。` : '';
-  return { title: '上一件案件已因續約結束', body: `上一件案件「${source.title}」在 ${ready.termStart} 因續約結束。${depositNote(ready, transferred)}${prepaid}` };
+  return { title: '上一件案件已因續約結束', body: `上一件案件「${source.title}」在 ${ready.termStart} 因續約結束。${depositNote(ready, transferred)}` };
 }
 
 function depositNote(ready: Ready, transferred: number): string {
@@ -379,19 +393,25 @@ function depositNote(ready: Ready, transferred: number): string {
   return '上一件案件沒有登錄過押金，沒有押金轉入。已經收過的押金，必須在續約案件登錄。';
 }
 
-/** 不能結束時請屋主核對什麼。沒有列的原因是正常的等待或已經處理完，不通知。 */
-const HOLD_NOTICES: Partial<Record<RenewalHold, string>> = {
-  termination_notice_served: '上一件案件已登記終止通知，不會當成續約結束。請照退租流程處理，並核對這份續約還要不要。',
-  unit_mismatch: '兩件案件的租賃單位不同，或有一件沒有租賃單位。請核對續約案件是不是同一間房子。',
-  rent_outstanding: '上一件案件還有沒收足的租金。請核對並登錄收到的租金，收足之後系統會自動結束上一件案件。',
-  receivables_missing: '上一件案件的租期內有應收期別沒有建立，系統不知道租金收足了沒有。請核對上一件案件的租金。',
-  gap_without_receivables: '上一件案件到期之後、新約起租之前有空檔，這段期間沒有應收期別。請核對這段期間的租金收了沒有。',
-  renewal_deposit_exists: '上一件案件還有押金，續約案件也已經登錄過押金。請核對是不是同一筆押金登錄了兩次。',
-  deposit_held_by_manager: '上一件案件的押金有一部分還在業者的收款帳戶。請核對業者是否已經把押金交付給出租人。',
-  deposit_location_unclear: '從上一件案件的紀錄看不出押金現在在哪個收款帳戶。請核對押金的收取、交付、退還與扣抵。',
-  renewal_account_unavailable: '續約案件沒有能記押金的收款帳戶，或有好幾個而沒有設定預設的押金帳戶。請登錄收款帳戶並設為續約案件預設的押金帳戶。',
-  renewal_ledger_unavailable: '續約案件的押金已經結清，不能再轉入。請核對續約案件的押金。',
-  deposit_not_returned: '上一件案件的押金還沒退完。退完之後系統會自動結束上一件案件。',
+/**
+ * 不能結束時請屋主核對什麼。沒有列的原因是正常的等待或已經處理完，不通知
+ * （earlier_case_open 也不通知：擋住的是更早的那一件，那一件有自己的通知）。
+ * stuck：系統裡沒有能排除的入口，等下去不會好，屋主必須動手。
+ */
+const HOLD_NOTICES: Partial<Record<RenewalHold, { check: string; stuck?: true }>> = {
+  termination_notice_served: { check: '上一件案件已登記終止通知，不會當成續約結束。請照退租流程處理，並核對這份續約還要不要。', stuck: true },
+  renewal_terminated: { check: '續約案件已登記終止通知，終止日早於新約起租日，這份續約不會起租，所以押金留在上一件案件。請核對承租人是不是要搬走。', stuck: true },
+  unit_mismatch: { check: '兩件案件的租賃單位不同，或有一件沒有租賃單位。請核對續約案件是不是同一間房子。', stuck: true },
+  rent_outstanding: { check: '上一件案件還有沒收足的租金。請核對並登錄收到的租金，收足之後系統會自動結束上一件案件。' },
+  prepaid_rent_remaining: { check: '結案之後這筆錢沒有地方能處理，所以先不結束，押金也先不轉。請和承租人核對這筆錢要退還還是抵租金。', stuck: true },
+  receivables_missing: { check: '上一件案件的租期內有應收期別沒有建立，系統不知道租金收足了沒有。請自己核對上一件案件的租金收足了沒有。', stuck: true },
+  gap_without_receivables: { check: '上一件案件到期之後、新約起租之前有空檔，這段期間沒有應收期別。請自己核對這段期間的租金收了沒有。', stuck: true },
+  renewal_deposit_exists: { check: '上一件案件還有押金，續約案件也已經登錄過押金。請核對是不是同一筆押金登錄了兩次，押金不要再登錄一次。', stuck: true },
+  deposit_held_by_manager: { check: '上一件案件的押金有一部分還在業者的收款帳戶。請核對業者是否已經把押金交付給出租人。' },
+  deposit_location_unclear: { check: '從上一件案件的紀錄看不出押金現在在哪個收款帳戶。請核對押金的收取、交付、退還與扣抵。', stuck: true },
+  renewal_account_unavailable: { check: '續約案件沒有能記押金的收款帳戶，或有好幾個而沒有設定預設的押金帳戶。請登錄收款帳戶並設為續約案件預設的押金帳戶。' },
+  renewal_ledger_unavailable: { check: '續約案件的押金已經結清，不能再轉入。請核對續約案件的押金。', stuck: true },
+  deposit_not_returned: { check: '上一件案件的押金還沒退完。退完之後系統會自動結束上一件案件。' },
 };
 
 /** 這個原因要不要通知屋主核對。 */
@@ -399,13 +419,16 @@ export const needsOwnerCheck = (hold: RenewalHold): boolean => HOLD_NOTICES[hold
 
 /** 通知屋主：上一件案件沒有自動結束，要核對什麼。只寫通知，不改案件與帳。同一個原因只通知一次由計時器的冪等鍵負責。 */
 export async function noticeRenewalHold(tx: OrgTx, renewalCaseId: string, hold: RenewalHold): Promise<void> {
-  const check = HOLD_NOTICES[hold];
-  if (!check) return;
+  const notice = HOLD_NOTICES[hold];
+  if (!notice) return;
   await actForCurrentHandler(tx, { kind: 'case', id: renewalCaseId });
+  const pair = hold === 'prepaid_rent_remaining' ? await renewalPairOf(tx, renewalCaseId) : null;
+  const amount = pair ? `上一件案件還有預收租金 ${yuan(await inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, () => getPrepaidBalance(tx, pair.sourceCaseId)))}。` : '';
+  const next = notice.stuck ? '這種情況系統不會自己恢復。核對之後，請在上一件案件發起退租，走完結案。' : '不想等系統處理時，得在上一件案件發起退租。';
   await notify(tx, {
     kind: RENEWAL_HOLD_NOTICE_KIND,
     title: '續約已起租，上一件案件還沒結束',
-    body: `系統沒有結束上一件案件，也沒有轉入押金。${check}不想等系統處理時，得在上一件案件發起退租。`,
+    body: `系統沒有結束上一件案件，也沒有轉入押金。${amount}${notice.check}${next}`,
     linkPath: `/cases/${renewalCaseId}`,
   });
 }
