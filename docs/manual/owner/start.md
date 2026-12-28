@@ -45,7 +45,7 @@ description: "物件通過平台核對後，你就能選擇出租方式。"
 收到核對未通過的通知時，依通知修正，並重新送出謄本。
 
 * 核對發現[建號](../reference/terms.md)與謄本不符。你修正建號，見[維護、封存與修正建號](../property/maintain.md)。
-* [登記名義人](../reference/terms.md)與你主張的所有權人不符。你換一份登記名義人相符的謄本，也能補上說明兩者關係的文件。
+* [登記名義人](../reference/terms.md)與你主張的所有權人不符。你換一份登記名義人相符的謄本，或改正你主張的姓名。訊息提到的「說明兩者關係的文件」，畫面現在沒有上傳的位置。之後會開放補交，還沒上線。
 * 物件已成立後，發現資料有誤。你編輯或[封存](../reference/terms.md)物件，見[維護、封存與修正建號](../property/maintain.md)。
 
 各種被擋下的情況，見[登錄物件](../property/register.md)與[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
