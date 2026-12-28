@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1811-ASSET-VALUE-DECISION",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
       "item": "文件與登記簿測試",
@@ -36,11 +36,11 @@
   ],
   "senior_pm_perspective": "先把決定記對，實作票才不會被當成不做。這張不讓任何功能變好或變壞。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "commit d9c8b7f 的結論是 PASS，必改：無。原文：「房子『可以填，不強迫』一致；選填、不擋事是整理，其他資產、提醒與附加規則均有標明主控推導或主控定，沒有冒充使用者逐條決定。功能清單標示尚未完成」「未跑會讀取其他 issue 留言的線上全表查核，也未宣稱完整 CI 通過。」（https://github.com/champagne5722/rent-poc/pull/1813#issuecomment-8159021207）更早一輪（df6d9e8）是 FAIL，已修。"
   },
   "reconciliation_table": [
     {

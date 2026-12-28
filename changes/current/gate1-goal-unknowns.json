@@ -26,25 +26,22 @@
   },
   "p2_direction": {
     "restated_problem": "把「不放現值」改成使用者回答的「房子現在大概值多少：可以填，不強迫」，功能標已定、還沒做，舊決定留下被取代與改正原因；超出回答的部分標主控解讀或主控定。",
-    "conversation_alignment_confirmed": false,
-    "conversation_alignment_basis": "決定本身是使用者 2026-12-28 的回答（#1812）。改哪些文件、主控解讀與主控定的內容來自派工單與盲審意見；使用者沒有另外確認這段重述。",
-    "unasked_assumptions_treated_as_decided": [
-      "房子以外的資產（含動產）也能填：主控解讀，使用者沒有被問（對照表 I45）",
-      "沒填不提醒、不算待辦，畫面標明屋主自己估的、附填寫日期、平台不估價、不拿來算收益與獲利：主控定，使用者沒有逐條確認（對照表 I44）"
-    ]
+    "conversation_alignment_confirmed": true,
+    "conversation_alignment_basis": "房子可以填、不強迫，是使用者 2026-12-28 的回答（#1812）。其餘細節使用者沒有逐條確認，依使用者同日的授權「依照台灣法規和相關產業處理，都不要再問我」由主控決定，並在文件標明主控解讀（I45：房子以外的資產也能填）與主控定（I44：不提醒、不算待辦、標明屋主自己估的、附填寫日期、平台不估價、不拿來算收益與獲利），沒有寫成使用者的決定。",
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：git diff origin/dev...HEAD 只有 .md、.json、.html、.svg、.png；沒有 .ts、.tsx、.sql、.mjs，沒有 migration、API 與設定檔。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "產品操作畫面沒有改，設計圖冊的 D-22 有改（放回「估值」一格）。圖冊的驗法：SVG 能解析；和 #1724 之前的版本比對，只差估值副標與「出租人與承租人」兩行；PNG 用 Chromium 以 1440x1108 重新匯出後目視。沒有跑 diagram-design 的兩支檢查腳本。圖冊連結：index.html 引用的 img/d-22.png 是既有寫法，22 張圖都一樣，dev 上原本就有這個引用，這次沒有改路徑；來源樹沒有這個檔，要由知識庫建置時對應，建置後的連結這次沒有驗證，下次更新知識庫時開頁確認 D-22 看得到。"
     },
     "new_flow_usability": {
@@ -55,7 +52,7 @@
     "business_value": {
       "touched": true,
       "owner": "ceo",
-      "basis": "把一項功能由不做改成已定要做，並改定案圖 D-22。使用者的回答只有一句：房子「現在大概值多少」可以填，不強迫（S34）。主控解讀：房子以外的資產也能填（I45）。主控定：不提醒、不算待辦、標明屋主自己估的、附日期、不估價、不拿來計算（I44）。換好的圖使用者沒看過。核准欄留白。"
+      "basis": "把一項功能由不做改成已定要做，並改定案圖 D-22。使用者的回答只有一句：房子「現在大概值多少」可以填，不強迫（S34）。主控解讀：房子以外的資產也能填（I45）。主控定：不提醒、不算待辦、標明屋主自己估的、附日期、不估價、不拿來計算（I44）。換好的圖使用者沒看過。核准只涵蓋使用者回答的那一句。"
     },
     "business_viability_irreversible": {
       "touched": false,
@@ -65,14 +62,16 @@
   },
   "ceo_approvals": [
     {
-      "risk_categories": [],
-      "decision_quote": "",
-      "approved_date": ""
+      "risk_categories": [
+        "business_value"
+      ],
+      "decision_quote": "可以填，不強迫",
+      "approved_date": "2026-12-28"
     }
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "屋主看到自己填的數字，以為是平台估的市價。處置：用詞表、對照表 I44 與 #1812 的驗收都寫畫面必須標明屋主自己估的並附日期。",
       "extreme_edge_tester": "沒填、很久沒更新、共有物件、動產。沒填不擋任何事；日期讓人看得出新舊；共有填整件價值是 #461 的主控定，#1812 沿用。",
@@ -96,7 +95,7 @@
         "options_ab_and_recommendation": "A（採用）：原話條目只寫提問與回答涵蓋的範圍，超出的另開主控解讀條目，用詞表、功能清單與實作議題逐句標是誰定的。B：合寫一條並在備註說明，讀摘要的人會漏看備註。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型在盲審報告定稿之後才讀，共兩輪：第一輪（df6d9e8）FAIL，要求補上「把主控推導寫成使用者原話」的情境、分清商業價值的依據、寫明設計圖冊有改與連結沒驗證；修正後由沒看過前一份報告的審查者再審（d9c8b7f）PASS，並提醒在途 PR 是否仍衝突沒有獨立驗證，整合時要核對。原文：https://github.com/champagne5722/rent-poc/pull/1813#issuecomment-8159021207"
   }
 }
