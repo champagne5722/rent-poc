@@ -61,12 +61,12 @@
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有整套通過，照實寫（f23d181，雲端容器，Node 22.24）：typecheck=0；有關的 vitest 587 個檔通過、92 個檔略過（沒有 TEST_DATABASE_URL 的真實 PostgreSQL 測試），13,409 項通過、0 失敗、1,756 項略過；改到的 74 個檔 lint=0；node-test=9：這個容器的 Node 不認得 --test-global-setup，那一段起不來，整個指令結束碼 1。不帶旗標補跑：1,197 項裡 1,184 通過、5 略過、8 失敗，8 項全在測那個旗標本身的 scripts/ci/test-tmp-root.test.mjs。那一段由 CI 的 script-tests 驗，已通過"
+      "proof_ref": "沒有整套通過，照實寫（f23d181；之後併入 dev be7dbd4 並把發起退租的路由檔還原成 dev 的樣子，這兩步之後沒有重跑，由完整 CI 驗。雲端容器，Node 22.24）：typecheck=0；有關的 vitest 587 個檔通過、92 個檔略過（沒有 TEST_DATABASE_URL 的真實 PostgreSQL 測試），13,409 項通過、0 失敗、1,756 項略過；改到的 74 個檔 lint=0；node-test=9：這個容器的 Node 不認得 --test-global-setup，那一段起不來，整個指令結束碼 1。不帶旗標補跑：1,197 項裡 1,184 通過、5 略過、8 失敗，8 項全在測那個旗標本身的 scripts/ci/test-tmp-root.test.mjs。那一段由 CI 的 script-tests 驗，已通過"
     },
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "手動執行（workflow_dispatch），執行編號 52270142473，commit f23d181：12 片測試 28,503 項通過、0 失敗、9 項略過；真實 PostgreSQL 12 份報告、101 個檔、2,022 項通過、沒有跳過；static、usability、image、slop、check 通過；deploy、acceptance 略過。紀錄裡確認新測試有跑：三支出口守門 34、43、17 項，exit-walk-test-kit 10 項，half-write-test-kit 26 項，claim-concurrent 2 項。上一輪 52247274736（cd3d09c）全部通過"
+      "proof_ref": "手動執行（workflow_dispatch）三輪。（1）52270142473，f23d181：全部通過。（2）52286712448，85a85a7（併入 dev be7dbd4、路由檔還原之後）：12 片測試 28,503 項通過、0 失敗，usability 有 1 支端到端測試失敗（design-system-owner-request.e2e.ts「綁定失敗」，在登入輔助步驟逾時 150 秒，還沒走到領取的程式），check 因此失敗。同一個 commit 由 PR 事件觸發的那一輪 52286720446 全部通過，判斷是偶發。（3）52290615232，85a85a7：全部通過。12 片測試 28,503 項通過、0 失敗、9 項略過；真實 PostgreSQL 12 份報告、101 個檔、2,022 項通過、沒有跳過；static、usability、image、slop、check 通過；deploy、acceptance、refill 略過。紀錄裡確認新測試有跑：三支出口守門 34、43、17 項，exit-walk-test-kit 10 項，half-write-test-kit 26 項，claim-concurrent 2 項"
     },
     {
       "item": "真實的兩條連線並行、沒有被任何測試走到的 4xx 路徑、route 丟例外之後留下的寫入、檔案與外部服務的寫入",
@@ -165,7 +165,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI（不部署）都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "完整 CI：f23d181（已併入含 #1713、#1712 的 dev），執行編號 52270142473，全部通過：28,503 項通過、0 失敗；真實 PostgreSQL 2,022 項、沒有跳過。npm run verify：typecheck、vitest、lint 通過，node 測試那一段在這個容器起不來（Node 版本），整個指令結束碼 1，照實標記",
+      "delivered_evidence": "完整 CI：85a85a7（已併入 dev be7dbd4），執行編號 52290615232，全部通過：28,503 項通過、0 失敗；真實 PostgreSQL 2,022 項、沒有跳過。前一輪 52286712448 有 1 支端到端測試偶發逾時，照實列出。npm run verify 在 f23d181 跑：typecheck、vitest、lint 通過，node 測試那一段在這個容器起不來（Node 版本），整個指令結束碼 1；併入 dev 之後沒有重跑",
       "status": "honestly_limited"
     },
     {
