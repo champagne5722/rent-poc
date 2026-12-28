@@ -216,6 +216,12 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
     states: { lease: OPERATING, management: [] },
   },
+  // 代使用代辦帳號、不能登入的屋主取消應收期別（#1784）：只有代管租賃的管理員。
+  // 「現在輪到屋主取消、而出租人全部不能登入」在案件的組織內判定（case-ledger/cancel-authority.ts），不在這張表
+  'ledger.cancel_periods_for_owner': {
+    personas: ['managed.host_admin'],
+    states: { lease: ['move_out', 'settling'], management: [] },
+  },
   // 案件的帳務設定（MIL-123）：匯款識別與預設收款帳戶。不是代操作，所以代管案件不查委託範圍
   'ledger.configure_case': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'sublease.lessor'],
@@ -988,14 +994,16 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
     return rule.states.find((s) => !['closed', 'aborted', 'terminated', 'expired'].includes(s)) ?? rule.states[0];
   };
 
-  it('例外清單是 case.close、case.release、case.abandon 與 contract.void，凍結只管寫入', () => {
-    expect([...MANDATE_FREEZE_EXEMPT_ACTIONS].sort()).toEqual(['case.abandon', 'case.close', 'case.release', 'contract.void']);
+  it('例外清單是 case.close、case.release、case.abandon、contract.void 與 ledger.cancel_periods_for_owner，凍結只管寫入', () => {
+    expect([...MANDATE_FREEZE_EXEMPT_ACTIONS].sort()).toEqual(['case.abandon', 'case.close', 'case.release', 'contract.void', 'ledger.cancel_periods_for_owner']);
     const sample = ACTIONS['case_member.manage'];
     expect(requiresValidMandate('case_member.manage', sample)).toBe(true);
     expect(requiresValidMandate('case.close', sample)).toBe(false);
     expect(requiresValidMandate('case.release', sample)).toBe(false);
     expect(requiresValidMandate('case.abandon', sample)).toBe(false);
     expect(requiresValidMandate('contract.void', sample)).toBe(false);
+    expect(requiresValidMandate('ledger.cancel_periods_for_owner', sample)).toBe(false);
+    expect(requiresValidMandate('ledger.cancel_periods', sample)).toBe(true);
     expect(requiresValidMandate('case.read_summary', ACTIONS['case.read_summary'])).toBe(false);
   });
 
@@ -1125,7 +1133,7 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
 
     it('例外清單的動作不是代操作：委託有效而範圍與業者資格不符時，在允許的狀態仍通過', () => {
       const unqualified: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
-      for (const id of ['case.close', 'case.release', 'case.abandon', 'contract.void'] as const) {
+      for (const id of ['case.close', 'case.release', 'case.abandon', 'contract.void', 'ledger.cancel_periods_for_owner'] as const) {
         expect(scopeOf(id), id).toBeNull();
         expect(decideAccess(managedHostFacts(firstState(id), unqualified), id), id).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
       }

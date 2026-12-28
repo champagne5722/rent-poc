@@ -53,6 +53,19 @@ export const ledgerActions = {
     relations: { lease_self_managed: ['lessor'], sublease: ['lessor'], lease_managed: ['lessor'], master_lease: ['lessor'] },
     onBehalfScope: 'rent_collection',
   },
+  // 代使用代辦帳號的屋主取消應收期別（#1784）：依規則輪到屋主取消，而屋主沒有人能登入時，由業者的管理員代為取消，否則案件結不了。
+  // 只有代管租賃的管理員，和「結束此案件」的主辦組織角色相同。不是 ADR-0023 決議 7 的代操作：不靠委託範圍，所以 onBehalfScope 是 null；
+  // 委託失效之後也要能做，所以在 MANDATE_FREEZE_EXEMPT_ACTIONS。
+  // 條件（現在輪到屋主取消、出租人全部使用代辦帳號）在案件的組織內判定，寫在 src/lib/case-ledger/cancel-authority.ts。
+  // 通過這個動作不等於能取消：呼叫端必須再問 periodCancellers，屋主能登入時一律不放行。
+  'ledger.cancel_periods_for_owner': {
+    scope: 'case',
+    effect: 'write',
+    states: ['move_out', 'settling'],
+    hostRoles: { lease_managed: ['admin'] },
+    relations: {},
+    onBehalfScope: null,
+  },
   // 逾期提醒（MIL-42 手動按鈕）：ADR-0023 決議 7 列為收租範圍的代操作，P0-09 表沒有這一列。
   'ledger.send_overdue_reminder': {
     scope: 'case',

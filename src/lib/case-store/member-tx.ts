@@ -37,6 +37,8 @@ export type CaseMemberTx = OrgTx & CaseMemberAccess;
 export interface CaseMemberTarget {
   caseId: string;
   action: ActionId;
+  /** 通過授權、切到案件所在的組織之後，在鎖住經手紀錄之前先上的鎖（#1784，lockMandatesOf）。只能上鎖，不得寫入。 */
+  lockFirst?: (tx: OrgTx, caseId: string) => Promise<void>;
 }
 
 export async function withCaseMemberTx<R>(
@@ -64,6 +66,7 @@ export async function withCaseMemberTx<R>(
 
     // 3. 切到案件所在的組織
     await partyTx.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+    await target.lockFirst?.({ kind: 'org', query: (sql, params) => partyTx.query(sql, params) }, target.caseId);
     // 案件換過手時，稽核與通知記在現在的經手方，不記在資料所在的組織（ADR-0122 決議 6，#1593）
     await partyTx.query("SELECT org.act_for_current_handler('case', $1)", [target.caseId]);
 

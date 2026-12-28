@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import { bindAccessContext, checkAccess, Forbidden } from '@/lib/authorize';
-import { getTerminationDate, hasCancelPeriodsAccess, pendingCancellation, periodCancellers, terminateCasePeriods, type CancelCaller, type TerminatePeriodsResult } from '@/lib/case-ledger';
+import { getTerminationDate, hasCancelPeriodsAccess, hostCancelCaller, hostCancelStatus, pendingCancellation, periodCancellers, terminateCasePeriods, type CancelCaller, type TerminatePeriodsResult } from '@/lib/case-ledger';
 import { withCaseMemberTx, writeAsHostOrMember } from '@/lib/case-store';
+import { lockMandatesOf } from '@/lib/case-store/case-lock';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
@@ -18,7 +19,12 @@ import { toDbContext, Unauthenticated, type RequestContext } from '@/lib/request
 // - 屋主（代管租賃與包租案件的 lessor，走 withCaseMemberTx）：
 //   代管租賃在業者不能取消時（委託範圍不含收租，或委託已失效而屋主還沒接手）；包租在屋主有「結束此案件」的出口時。
 //   案件在結算中，或在退租中而屋主有「結束此案件」的出口（那條出口直接從退租中結案）。
+// - 業者的管理員代屋主（ledger.cancel_periods_for_owner）：代管租賃輪到屋主取消，而出租人全部使用代辦帳號、沒有人能登入時。
+//   條件和屋主自己取消時相同，稽核 payload 寫 `on_behalf_of: 'proxy_owner'`。屋主能登入時業者照舊不能取消。
 // - 其他人（承租人、租賃自管與轉租案件裡別的組織的出租人、不是成員）：回應與案件不存在相同。
+//
+// 委託是否有效決定誰能取消，而取消不能復原。所以在授權之前先鎖住委託管理案件（lockMandatesOf），鎖到之後才判斷與寫入：
+// 委託先終止就拒絕，取消先成立就算數，沒有「判斷時有效、寫入時已終止」的空隙。
 //
 // 請求：POST，本文 `{ terminationDate: 'YYYY-MM-DD' }`。終止日必須等於案件的終止日（GET settlement 的 meta.terminationDate，或下面 GET 的 terminationDate）。
 // 回應：
@@ -78,6 +84,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   const outcome = await writeAsHostOrMember<Response>(who.rc, {
     action: 'ledger.cancel_periods',
     caseId,
+    lockFirst: lockMandatesOf,
     // 與 GET settlement 的 canCancelPeriods 用同一份授權判斷（hasCancelPeriodsAccess）：代管業者的委託範圍在這裡再確認一次
     host: async (tx) => ((await hasCancelPeriodsAccess(tx, caseId, { forWrite: true })) ? cancelAs(tx, caseId, 'host_org') : caseNotFound()),
     // 屋主：現在輪到屋主取消才放行（cancel-authority.ts）。租賃自管與轉租的出租人、現在該由業者取消的屋主，回應與沒有權限相同
@@ -85,14 +92,24 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     // 動作表在進行中的三個狀態都放行，只剩終態（已結案、已放棄）會走到這裡：回應與案件不存在相同，和以前一樣
     stateBlocked: async () => caseNotFound(),
   });
-  return outcome.kind === 'done' ? outcome.value : caseNotFound();
+  if (outcome.kind === 'done') return outcome.value;
+  if (who.rc.kind !== 'org') return caseNotFound();
+  // 業者自己沒有授權：現在輪到使用代辦帳號、不能登入的屋主時，由管理員代為取消。另開一個交易，前一個只讀，沒有寫入
+  const rc = who.rc;
+  return withTx(toDbContext(rc), async (tx) => {
+    bindAccessContext(tx, rc);
+    await lockMandatesOf(tx, caseId);
+    const caller = await hostCancelCaller(tx, caseId, { forWrite: true });
+    return caller === 'host_admin_for_owner' ? cancelAs(tx, caseId, caller) : caseNotFound();
+  });
 }
 
 // 讀這件案件的應收期別現在能不能取消、由誰取消（#1784）。給沒有結算頁籤可看的畫面用（屋主頁在退租中沒有結算區）。
 // 權限：ledger.cancel_periods 動作表上的人（主辦組織的 admin、staff；代管租賃與包租案件的屋主）。其他人的回應與案件不存在相同。
-// 回應：200 { data: { canCancel, cancelBy, terminationDate, pending } }。
+// 回應：200 { data: { canCancel, forOwner, cancelBy, terminationDate, pending } }。
 //   canCancel（boolean）：呼叫者現在能不能取消，和 POST 用同一份判斷。
-//   cancelBy（'host_org' | 'lessor' 的陣列）：現在誰能取消。空陣列是沒有人（案件不在能取消的狀態）。
+//   forOwner（boolean）：這次是業者的管理員代使用代辦帳號的屋主取消。畫面據此在確認視窗寫明。
+//   cancelBy（'host_org' | 'lessor' | 'host_admin_for_owner' 的陣列）：現在誰能取消。空陣列是沒有人（案件不在能取消的狀態）。
 //   terminationDate（string | null）：案件的終止日，沒有時是 null。
 //   pending（{ periodKeys, allocated } | null）：終止日之後還沒取消的期別與上面已收的租金。沒有時是 null。
 export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
@@ -102,12 +119,13 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
   if (who.kind === 'response') return who.response;
   const rc = who.rc;
 
-  const status = async (tx: OrgTx, id: string, caller: CancelCaller, authorized: boolean): Promise<Response> => {
+  const status = async (tx: OrgTx, id: string, caller: CancelCaller, host?: { canCancel: boolean; forOwner: boolean }): Promise<Response> => {
     const cancelBy = await periodCancellers(tx, id, caller);
     const pending = await pendingCancellation(tx, id);
     return jsonOk({
       data: {
-        canCancel: authorized && cancelBy.includes(caller),
+        canCancel: host ? host.canCancel : cancelBy.includes(caller),
+        forOwner: host?.forOwner ?? false,
         cancelBy,
         terminationDate: await getTerminationDate(tx, id),
         pending: pending.kind === 'pending' ? { periodKeys: pending.periodKeys, allocated: pending.allocated } : null,
@@ -118,15 +136,15 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
   if (rc.kind === 'org') {
     const host = await withTx(toDbContext(rc), async (tx): Promise<Response | null> => {
       bindAccessContext(tx, rc);
-      // 主辦組織的人員：讀得到案件帳務設定的人才看得到。能不能取消另看 hasCancelPeriodsAccess（委託範圍、角色）
+      // 主辦組織的人員：讀得到案件帳務設定的人才看得到。能不能取消另看 hostCancelStatus（委託範圍、角色、屋主能不能登入）
       const read = await checkAccess(tx, 'ledger.read_case_setup', { type: 'case', id: caseId });
       if (!read.allowed || read.grant.via !== 'host_org') return null;
-      return status(tx, caseId, 'host_org', await hasCancelPeriodsAccess(tx, caseId));
+      return status(tx, caseId, 'host_org', await hostCancelStatus(tx, caseId));
     });
     if (host) return host;
   }
   try {
-    return await withCaseMemberTx(rc, { caseId, action: 'ledger.cancel_periods' }, async (tx) => (tx.relations.includes('lessor') ? status(tx, tx.caseId, 'lessor', true) : caseNotFound()));
+    return await withCaseMemberTx(rc, { caseId, action: 'ledger.cancel_periods' }, async (tx) => (tx.relations.includes('lessor') ? status(tx, tx.caseId, 'lessor') : caseNotFound()));
   } catch (error) {
     if (!(error instanceof Forbidden)) throw error;
     return caseNotFound();

@@ -113,6 +113,14 @@ describe('畫面', () => {
     expect(CANCEL_PERIODS_TEXT.confirmBody('2026-12-10')).toContain('2026-12-10');
     expect(CANCEL_PERIODS_TEXT.confirmOk).toBe('確認取消');
   });
+  it('確認視窗寫明取消期別之後不能再取消退租；代屋主取消時另外寫明', () => {
+    expect(CANCEL_PERIODS_TEXT.confirmBody('2026-12-10')).toBe('終止日 2026-12-10 之後才開始的應收期別會取消。取消後不能復原，這個案件也不能再取消退租。');
+    expect(CANCEL_PERIODS_TEXT.confirmBody('2026-12-10', true)).toBe(
+      '終止日 2026-12-10 之後才開始的應收期別會取消。取消後不能復原，這個案件也不能再取消退租。屋主使用代辦帳號，不能登入，這次由你代屋主取消，系統會留下紀錄。',
+    );
+    expect(view({ forOwner: true })).toContain('屋主使用代辦帳號，不能登入，由業者的管理員代屋主取消。');
+    expect(view()).not.toContain('代辦帳號');
+  });
   it('失敗與成功的文字', () => {
     expect(view({ failure: '終止日不在租期內。租期是 2026-11-01 至 2027-01-31。' })).toContain('租期是 2026-11-01 至 2027-01-31');
     expect(view({ notice: CANCEL_PERIODS_TEXT.done(['2027-01']) })).toContain('已取消 1 期應收期別：2027-01');

@@ -62,21 +62,21 @@ export async function setCaseState(tx: OrgTx, caseId: string, state: string): Pr
   await tx.query(`UPDATE org.cases SET state = $2 WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId, state]);
 }
 
-/** 寫一筆發起退租事件，記下結束原因與終止日。資料庫只收前後 5 分鐘內的時間，所以用現在。 */
-export async function recordMoveOutStarted(tx: OrgTx, caseId: string, payload: Record<string, unknown>): Promise<void> {
+/** 寫一筆發起退租事件，記下結束原因與終止日。資料庫只收前後 5 分鐘內的時間，所以用現在。id 不給時是新的 ULID。 */
+export async function recordMoveOutStarted(tx: OrgTx, caseId: string, payload: Record<string, unknown>, id: string = newUlid()): Promise<void> {
   await tx.query(
     `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
      VALUES ($1, current_setting('app.org_id', true), $2, 'move_out_started', 'active', 'move_out', $3::jsonb, now())`,
-    [newUlid(), caseId, JSON.stringify(payload)],
+    [id, caseId, JSON.stringify(payload)],
   );
 }
 
 /** 寫一筆取消退租事件：案件回到生效中，之前記下的終止日不再有效。 */
-export async function recordMoveOutCancelled(tx: OrgTx, caseId: string): Promise<void> {
+export async function recordMoveOutCancelled(tx: OrgTx, caseId: string, id: string = newUlid()): Promise<void> {
   await tx.query(
     `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
      VALUES ($1, current_setting('app.org_id', true), $2, 'move_out_cancelled', 'move_out', 'active', '{}'::jsonb, now())`,
-    [newUlid(), caseId],
+    [id, caseId],
   );
 }
 

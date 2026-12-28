@@ -105,23 +105,25 @@ const setCase = (caseId: string, patch: { state: string; termEnd?: string }) =>
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
 
-/** 開帳、預繳三期 9 萬，記下提前終止（終止日在第一期內）。案件的狀態由呼叫端另外設。 */
-async function prepayAndTerminate(caseId: string, options: { terminate?: boolean } = {}): Promise<void> {
+/** 開帳、預繳三期 9 萬（prepaid 是 false 時一元都沒收），記下提前終止（終止日在第一期內）。案件的狀態由呼叫端另外設。 */
+async function prepayAndTerminate(caseId: string, options: { terminate?: boolean; prepaid?: boolean } = {}): Promise<void> {
   await inA(async (tx) => {
     await openCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
     const account = await registerPaymentAccount(tx, { name: '收款帳戶', holderKind: 'lessor', holderName: '某人', method: 'bank', bankCode: '812', accountLast4: '0123' }, TEST_PARTY_ID);
     if (!account.ok) throw new Error('登錄收款帳戶失敗');
-    const received = await confirmReceipt(tx, {
-      source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount: 90000, valueDate: '2026-11-08',
-      paymentAccountId: account.id, recordedByPartyId: TEST_PARTY_ID, onBehalf: false,
-    });
-    if (!received.ok) throw new Error(`入帳失敗：${received.failure.code}`);
+    if (options.prepaid !== false) {
+      const received = await confirmReceipt(tx, {
+        source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount: 90000, valueDate: '2026-11-08',
+        paymentAccountId: account.id, recordedByPartyId: TEST_PARTY_ID, onBehalf: false,
+      });
+      if (!received.ok) throw new Error(`入帳失敗：${received.failure.code}`);
+    }
     if (options.terminate !== false) await recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate: TERMINATION });
   });
 }
 
 /** 委託生效（屋主是王先生），業者在受託的單位上建代管的租賃案件，預繳三期後提前終止，停在指定的狀態。 */
-async function seedManaged(options: { scopes?: Scope[]; state: 'move_out' | 'settling' | 'active'; terminate?: boolean }): Promise<{ caseId: string; mandate: ActiveMandate }> {
+async function seedManaged(options: { scopes?: Scope[]; state: 'move_out' | 'settling' | 'active'; terminate?: boolean; prepaid?: boolean }): Promise<{ caseId: string; mandate: ActiveMandate }> {
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
   const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: options.scopes ?? ALL_SCOPES });
   asPractice();
@@ -129,7 +131,7 @@ async function seedManaged(options: { scopes?: Scope[]; state: 'move_out' | 'set
   expect(res.status).toBe(201);
   const caseId = ((await json(res)).data as { case_id: string }).case_id;
   await setCase(caseId, { state: 'active' });
-  await prepayAndTerminate(caseId, { terminate: options.terminate });
+  await prepayAndTerminate(caseId, { terminate: options.terminate, prepaid: options.prepaid });
   await setCase(caseId, { state: options.state });
   return { caseId, mandate };
 }
@@ -231,6 +233,59 @@ describe('代管租賃，委託有效、範圍含收租：由業者取消，屋�
     const blocked = await json(await settle(caseId));
     expect(blocked).toMatchObject({ ...PENDING, cancelBy: ['host_org'], callerCanCancel: true });
     expect((await cancel(caseId)).status).toBe(200);
+    expect((await settle(caseId)).status).toBe(201);
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+});
+
+describe('代管租賃，一元都沒收（#1784）', () => {
+  const HEAD = '終止日（2026-11-20）之後還有 2 期應收期別沒有取消（2026-12、2027-01），這幾期尚未收款。';
+  const UNPAID = { ...PENDING, allocated: 0 };
+  const PERIODS_CANCELLED = { balances: {}, activeAllocations: [], periods: AFTER_CANCEL.periods };
+
+  it('結算：照樣擋下，訊息寫明尚未收款；取消後不寫分錄，結算成立', async () => {
+    const { caseId } = await seedManaged({ state: 'settling', prepaid: false });
+    asPractice('staff');
+    expect(await json(await settle(caseId))).toEqual({
+      ...UNPAID,
+      error: `${HEAD}你可以取消：請先在這個案件的「取消終止日之後的應收期別」按「取消應收期別」，再記錄結算`,
+      cancelBy: ['host_org'],
+      callerCanCancel: true,
+    });
+    expect((await json(await cancel(caseId))).data).toEqual({ cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 0 });
+    expect(await books(caseId)).toEqual(PERIODS_CANCELLED);
+    expect((await settle(caseId)).status).toBe(201);
+  });
+
+  it('「結束此案件」：照樣擋下，訊息寫明尚未收款；屋主取消後結束成立', async () => {
+    const { caseId, mandate } = await seedManaged({ state: 'move_out', prepaid: false });
+    await endMandate(mandate.caseId);
+    asPractice('admin');
+    expect(await json(await release(caseId))).toMatchObject({ ...UNPAID, error: expect.stringContaining(`${HEAD}這些期別由屋主取消`), cancelBy: ['lessor'], callerCanCancel: false });
+    asParty(WANG);
+    expect((await cancel(caseId)).status).toBe(200);
+    expect(await books(caseId)).toEqual(PERIODS_CANCELLED);
+    expect((await release(caseId)).status).toBe(200);
+  });
+});
+
+describe('代管租賃，委託有效但業者資格失效：業者不能代收租金，由屋主取消', () => {
+  const IN_PRACTICE = `entity_id = (SELECT id FROM registry.practice_entities WHERE org_id = $1)`;
+  it.each([
+    ['代管業別失效', `UPDATE registry.practice_licenses SET state = 'lapsed' WHERE kind = 'management' AND ${IN_PRACTICE}`],
+    ['沒有可簽章的專任管理人員', `UPDATE registry.practitioner_employments SET state = 'lapsed', ended_on = '2026-02-01' WHERE certificate_kind = 'rental_housing_manager' AND ${IN_PRACTICE}`],
+  ])('%s：業者結算被擋下、不能取消；屋主取消後，業者結算成立', async (_name, lapse) => {
+    const { caseId } = await seedManaged({ state: 'settling' });
+    await kit.asOwner((db) => db.query(lapse, [kit.orgA]));
+    asPractice();
+    expect(await json(await settle(caseId))).toMatchObject({ ...PENDING, cancelBy: ['lessor'], callerCanCancel: false });
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+    expect((await cancelStatus(caseId)).data).toMatchObject({ canCancel: false, forOwner: false, cancelBy: ['lessor'] });
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+    asParty(WANG);
+    expect((await cancelStatus(caseId)).data).toMatchObject({ canCancel: true, forOwner: false });
+    expect((await cancel(caseId)).status).toBe(200);
+    asPractice();
     expect((await settle(caseId)).status).toBe(201);
     expect(await books(caseId)).toEqual(AFTER_CANCEL);
   });

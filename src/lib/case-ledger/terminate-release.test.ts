@@ -8,6 +8,7 @@ import { ledgerFacts, moveToSettling, recordMoveOutCancelled, recordMoveOutStart
 import { createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
+import { pendingCancellation } from './pending-cancellation';
 import { getTerminationDate, terminateCasePeriods } from './terminate';
 
 // #1784（#1721 第 1 項與第 5 項）：預繳後提前終止，以及取消應收期別的終止日。
@@ -219,6 +220,51 @@ describe('預繳後提前終止（#1721）', () => {
       expect(await inOrg((tx) => getTerminationDate(tx, caseId))).toBe('2026-12-10');
       expect(await cancel(caseId, TERMINATION)).toEqual({ ok: false, reason: 'termination_date_mismatch', terminationDate: '2026-12-10' });
       expect(await cancel(caseId, '2026-12-10')).toMatchObject({ ok: true, cancelledPeriods: ['2027-01'] });
+    });
+
+    // 事件編號（ULID）由各個服務行程自己產生。兩個行程的時鐘不同時，後寫的編號可能比較小，所以不能用編號決定哪一筆最新
+    describe('事件編號的大小和轉移的先後相反', () => {
+      /** 由大到小的三個編號：先寫的比較大。 */
+      const descending = () => [newUlid(), newUlid(), newUlid()].sort().reverse();
+
+      it('發起之後取消退租：終止日不再有效', async () => {
+        const [first, second] = descending();
+        const caseId = await inOrg((tx) => seedLedgerCase(tx, org.orgId));
+        await inOrg((tx) => recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate: TERMINATION }, first));
+        await inOrg((tx) => recordMoveOutCancelled(tx, caseId, second));
+        expect(await inOrg((tx) => getTerminationDate(tx, caseId))).toBeNull();
+        // 退租已取消的案件到期結算：沒有終止日，不會要人去取消期別
+        await inOrg((tx) => setCaseState(tx, caseId, 'settling'));
+        expect(await cancel(caseId)).toEqual({ ok: false, reason: 'no_termination_date' });
+        expect(await inOrg((tx) => pendingCancellation(tx, caseId))).toEqual({ kind: 'none' });
+      });
+
+      it('取消退租之後再發起：用再次發起時記下的終止日，取消的是那個終止日之後的期別', async () => {
+        const [first, second, third] = descending();
+        const caseId = await inOrg((tx) => seedLedgerCase(tx, org.orgId));
+        await inOrg((tx) => recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate: TERMINATION }, first));
+        await inOrg((tx) => recordMoveOutCancelled(tx, caseId, second));
+        await inOrg((tx) => recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate: '2026-12-10' }, third));
+        await inOrg((tx) => setCaseState(tx, caseId, 'settling'));
+        expect(await inOrg((tx) => getTerminationDate(tx, caseId))).toBe('2026-12-10');
+        expect(await cancel(caseId, TERMINATION)).toEqual({ ok: false, reason: 'termination_date_mismatch', terminationDate: '2026-12-10' });
+        expect(await cancel(caseId, '2026-12-10')).toMatchObject({ ok: true, cancelledPeriods: ['2027-01'] });
+      });
+
+      it('加上寫入順序之前的事件沒有序號：之後寫的取消退租仍然比它新', async () => {
+        const [first, second] = descending();
+        const caseId = await inOrg((tx) => seedLedgerCase(tx, org.orgId));
+        await inOrg((tx) =>
+          tx.query(
+            `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at, seq)
+             VALUES ($1, current_setting('app.org_id', true), $2, 'move_out_started', 'active', 'move_out', $3::jsonb, now(), NULL)`,
+            [first, caseId, JSON.stringify({ endReason: 'early_termination', terminationDate: TERMINATION })],
+          ),
+        );
+        expect(await inOrg((tx) => getTerminationDate(tx, caseId))).toBe(TERMINATION);
+        await inOrg((tx) => recordMoveOutCancelled(tx, caseId, second));
+        expect(await inOrg((tx) => getTerminationDate(tx, caseId))).toBeNull();
+      });
     });
 
     it('和記下的終止日相同：照常取消', async () => {

@@ -17,13 +17,15 @@ export function cancelPeriodsTerminationDate(meta: CancelPeriodsMeta): string | 
 /** GET /api/cases/[id]/ledger/cancel-periods 的讀取結果（#1784）：現在能不能取消、案件的終止日、還沒取消的期別。 */
 export interface CancelPeriodsStatus {
   canCancel?: boolean;
+  /** 業者的管理員代使用代辦帳號、不能登入的屋主取消。 */
+  forOwner?: boolean;
   terminationDate?: string | null;
   pending?: { periodKeys: string[]; allocated: number } | null;
 }
 
 /**
- * 屋主頁要不要顯示取消應收期別（#1784）：呼叫者現在能取消、案件有終止日，而且還有沒取消的期別時回終止日，否則回 null。
- * 屋主頁沒有結算頁籤可看（退租中更沒有結算區），所以用這個讀取結果，不用結算的 meta。
+ * 案件頁沒有結算頁籤時，要不要顯示取消應收期別（#1784）：呼叫者現在能取消、案件有終止日，而且還有沒取消的期別時回終止日，否則回 null。
+ * 用在屋主頁，以及主辦組織在退租中的案件頁（代不能登入的屋主取消）。這兩個畫面沒有結算頁籤可看，所以用這個讀取結果，不用結算的 meta。
  */
 export function ownerCancelPeriodsDate(status: CancelPeriodsStatus | null): string | null {
   if (!status || status.canCancel !== true || !status.pending || status.pending.periodKeys.length === 0) return null;
@@ -33,9 +35,13 @@ export function ownerCancelPeriodsDate(status: CancelPeriodsStatus | null): stri
 export const CANCEL_PERIODS_TEXT = {
   title: '取消終止日之後的應收期別',
   detail: (terminationDate: string) => `這個案件提前終止，終止日是 ${terminationDate}。終止日之後才開始的應收期別可以取消，終止日所在的期別不調整金額。`,
+  /** 屋主使用代辦帳號，由業者的管理員代為取消時，加在說明的後面。 */
+  forOwner: '屋主使用代辦帳號，不能登入，由業者的管理員代屋主取消。',
   button: '取消應收期別',
   confirmTitle: '取消終止日之後的應收期別',
-  confirmBody: (terminationDate: string) => `終止日 ${terminationDate} 之後才開始的應收期別會取消。取消後不能復原。`,
+  /** 取消期別之後，取消退租會被擋下（cancelMoveOut），所以一併寫明。forOwner 是代不能登入的屋主取消。 */
+  confirmBody: (terminationDate: string, forOwner = false) =>
+    `終止日 ${terminationDate} 之後才開始的應收期別會取消。取消後不能復原，這個案件也不能再取消退租。${forOwner ? '屋主使用代辦帳號，不能登入，這次由你代屋主取消，系統會留下紀錄。' : ''}`,
   confirmOk: '確認取消',
   confirmBack: '先不要',
   busy: '取消中…',

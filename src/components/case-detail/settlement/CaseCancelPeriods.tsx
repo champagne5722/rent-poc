@@ -13,6 +13,8 @@ import { CANCEL_PERIODS_TEXT, ownerCancelPeriodsDate, type CancelPeriodsStatus }
 
 export interface CancelPeriodsViewProps {
   terminationDate: string;
+  /** 業者的管理員代使用代辦帳號、不能登入的屋主取消（#1784）。 */
+  forOwner?: boolean;
   busy: boolean;
   notice: string | null;
   failure: string | null;
@@ -23,12 +25,12 @@ export interface CancelPeriodsViewProps {
 }
 
 /** 畫面。不碰網路，方便測試。 */
-export function CancelPeriodsView({ terminationDate, busy, notice, failure, confirmOpen, onAsk, onClose, onConfirm }: CancelPeriodsViewProps) {
+export function CancelPeriodsView({ terminationDate, forOwner = false, busy, notice, failure, confirmOpen, onAsk, onClose, onConfirm }: CancelPeriodsViewProps) {
   return (
     <section aria-label={CANCEL_PERIODS_TEXT.title}>
       <h2 className="flex min-h-9 items-center text-sm font-medium">{CANCEL_PERIODS_TEXT.title}</h2>
       <div className="flex flex-col gap-3 border-t py-3 text-sm">
-        <p className="break-words text-muted-foreground">{CANCEL_PERIODS_TEXT.detail(terminationDate)}</p>
+        <p className="break-words text-muted-foreground">{CANCEL_PERIODS_TEXT.detail(terminationDate) + (forOwner ? CANCEL_PERIODS_TEXT.forOwner : '')}</p>
         {notice && (
           <p role="status" className="break-words">
             {notice}
@@ -49,7 +51,7 @@ export function CancelPeriodsView({ terminationDate, busy, notice, failure, conf
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>{CANCEL_PERIODS_TEXT.confirmTitle}</AlertDialogTitle>
-            <AlertDialogDescription className="break-words">{CANCEL_PERIODS_TEXT.confirmBody(terminationDate)}</AlertDialogDescription>
+            <AlertDialogDescription className="break-words">{CANCEL_PERIODS_TEXT.confirmBody(terminationDate, forOwner)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>{CANCEL_PERIODS_TEXT.confirmBack}</AlertDialogCancel>
@@ -71,7 +73,7 @@ export function CancelPeriodsView({ terminationDate, busy, notice, failure, conf
   );
 }
 
-export default function CaseCancelPeriods({ caseId, terminationDate }: { caseId: string; terminationDate: string }) {
+export default function CaseCancelPeriods({ caseId, terminationDate, forOwner = false }: { caseId: string; terminationDate: string; forOwner?: boolean }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -100,6 +102,7 @@ export default function CaseCancelPeriods({ caseId, terminationDate }: { caseId:
   return (
     <CancelPeriodsView
       terminationDate={terminationDate}
+      forOwner={forOwner}
       busy={busy || cancelled}
       notice={notice}
       failure={failure}
@@ -112,11 +115,13 @@ export default function CaseCancelPeriods({ caseId, terminationDate }: { caseId:
 }
 
 /**
- * 屋主頁的取消應收期別（#1784）。屋主頁沒有結算頁籤，所以自己讀 GET /api/cases/[id]/ledger/cancel-periods：
- * 現在輪到屋主取消（業者的委託範圍不含收租、委託已失效，或包租案件屋主能結束）而且還有沒取消的期別時才顯示，其餘什麼都不顯示。
- * 結算與「結束此案件」被擋下時，訊息請屋主到這一區取消。取消的畫面與確認沿用上面的元件。
+ * 沒有結算頁籤的案件頁用的取消應收期別（#1784），自己讀 GET /api/cases/[id]/ledger/cancel-periods：
+ * 現在輪到呼叫者取消，而且還有沒取消的期別時才顯示，其餘什麼都不顯示。用在兩個地方：
+ * - 屋主頁：業者的委託範圍不含收租、委託已失效，或包租案件屋主能結束。
+ * - 主辦組織在退租中的代管租賃案件頁：委託已失效，而屋主使用代辦帳號、不能登入，由業者的管理員代為取消。
+ * 結算與「結束此案件」被擋下時，訊息請能取消的人到這一區取消。取消的畫面與確認沿用上面的元件。
  */
-export function OwnerCancelPeriods({ caseId }: { caseId: string }) {
+export function PendingCancelPeriods({ caseId }: { caseId: string }) {
   const [status, setStatus] = useState<CancelPeriodsStatus | null>(null);
   useEffect(() => {
     let alive = true;
@@ -128,5 +133,5 @@ export function OwnerCancelPeriods({ caseId }: { caseId: string }) {
     };
   }, [caseId]);
   const terminationDate = ownerCancelPeriodsDate(status);
-  return terminationDate ? <CaseCancelPeriods key={terminationDate} caseId={caseId} terminationDate={terminationDate} /> : null;
+  return terminationDate ? <CaseCancelPeriods key={terminationDate} caseId={caseId} terminationDate={terminationDate} forOwner={status?.forOwner === true} /> : null;
 }

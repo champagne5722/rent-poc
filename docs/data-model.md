@@ -144,7 +144,7 @@
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
 | 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
-| 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
+| 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload`、`seq`（寫入順序，0630。之前的事件是空的，排在有序號的前面） | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
 `org.cases` 的欄位：
 

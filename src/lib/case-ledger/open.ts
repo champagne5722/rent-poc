@@ -87,9 +87,10 @@ export interface CancelledPeriods {
  * 終止日所在的期別不調整金額，也不取消（ADR-0050 決議 5）。已取消的期別不重複取消。
  * 先轉回預收、再取消期別：有效的配置不會有一刻指向已取消的期別。
  * 只處理這次取消的期別。之前就已取消、上面還留著有效配置的期別（修正前留下的）不動：既有資料要不要補正由使用者決定（#1721）。
+ * forProxyOwner：業者的管理員代使用代辦帳號的屋主取消，稽核寫明 `on_behalf_of: 'proxy_owner'`。做的人由稽核的執行者欄位記。
  * 終止日格式不對時丟 RangeError。權限、鎖住案件（lockCase）與終止的業務判斷由呼叫端負責。
  */
-export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, terminationDate: string): Promise<CancelledPeriods> {
+export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, terminationDate: string, options: { forProxyOwner?: boolean } = {}): Promise<CancelledPeriods> {
   const periods = await listPeriods(tx, caseId);
   const after = cancelPeriodsAfter(periods, terminationDate);
   const toCancel = after.filter((p, i) => p.state === 'cancelled' && periods[i].state === 'active');
@@ -101,7 +102,7 @@ export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, t
     await appendAudit(tx, {
       action: 'case_ledger.cancel_periods',
       object: { type: 'case', id: caseId },
-      payload: { cancelled_count: toCancel.length },
+      payload: { cancelled_count: toCancel.length, ...(options.forProxyOwner ? { on_behalf_of: 'proxy_owner' } : {}) },
     });
   }
   return { cancelledPeriods: toCancel.map((p) => p.periodKey), releasedToPrepaid: released.released };

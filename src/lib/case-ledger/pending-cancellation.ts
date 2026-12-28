@@ -3,7 +3,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { allocatedAmount, cancelPeriodsAfter } from '../receivables';
 import { periodCancellers, type CancelCaller, type PeriodCanceller } from './cancel-authority';
 import { listPeriods } from './reads';
-import { leaseTermBounds, readTermination, withinTerm } from './terminate';
+import { hasCancelForOwnerAccess, leaseTermBounds, readTermination, withinTerm } from './terminate';
 
 // 提前終止之後、該取消而還沒取消的應收期別（#1784，#1721 拆出）。
 //
@@ -84,13 +84,15 @@ export async function periodsCloseBlocker(tx: OrgTx, caseId: string, caller: Can
     return { reason: 'termination_date_unusable', problem: pending.problem, terminationDate: pending.terminationDate, termStart: pending.termStart, termEnd: pending.termEnd };
   }
   const cancelBy = await periodCancellers(tx, caseId, caller, now);
+  // 代屋主取消只限管理員，按的人是業務人員時照實說他不能取消
+  const forOwner = caller === 'host_org' && cancelBy.includes('host_admin_for_owner') && (await hasCancelForOwnerAccess(tx, caseId));
   return {
     reason: 'periods_pending_cancellation',
     terminationDate: pending.terminationDate,
     periodKeys: pending.periodKeys,
     allocated: pending.allocated,
     cancelBy,
-    callerCanCancel: cancelBy.includes(caller),
+    callerCanCancel: cancelBy.includes(caller) || forOwner,
   };
 }
 
@@ -110,8 +112,15 @@ export function periodsCloseBlockerText(blocker: PeriodsCloseBlocker, then: '記
         : `案件記下的終止日（${blocker.terminationDate}）不在租期內（${blocker.termStart ?? '未填'} 至 ${blocker.termEnd ?? '未填'}）`;
     return `${what}，系統無法判斷哪些應收期別要取消，所以不能${then}。目前沒有更正終止日的入口，請洽平台處理`;
   }
-  const received = blocker.allocated > 0 ? `，上面已經收了 ${blocker.allocated.toLocaleString('zh-TW')} 元租金` : '';
+  // 沒有收錢也要寫：不寫的話，看的人分不出是沒有收款，還是系統漏列
+  const received = blocker.allocated > 0 ? `，上面已經收了 ${blocker.allocated.toLocaleString('zh-TW')} 元租金` : '，這幾期尚未收款';
   const what = `終止日（${blocker.terminationDate}）之後還有 ${blocker.periodKeys.length} 期應收期別沒有取消（${blocker.periodKeys.join('、')}）${received}。`;
+  if (blocker.cancelBy.includes('host_admin_for_owner')) {
+    const who = `${what}屋主使用代辦帳號，不能登入，由業者的管理員代屋主取消`;
+    return blocker.callerCanCancel
+      ? `${who}。你可以取消：請先在這個案件的${CANCEL_SECTION}按${CANCEL_BUTTON}，再${then}`
+      : `${who}：請管理員在這個案件的${CANCEL_SECTION}按${CANCEL_BUTTON}。取消之後，再${then}`;
+  }
   if (blocker.callerCanCancel) return `${what}你可以取消：請先在這個案件的${CANCEL_SECTION}按${CANCEL_BUTTON}，再${then}`;
   if (blocker.cancelBy.includes('lessor')) {
     return `${what}這些期別由屋主取消：請屋主登入後開啟這個案件，在${CANCEL_SECTION}按${CANCEL_BUTTON}。屋主取消之後，再${then}`;

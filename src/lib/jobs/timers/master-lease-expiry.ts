@@ -44,7 +44,7 @@ async function scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
     `SELECT k.id,
             to_char(coalesce(
               (SELECT (e.occurred_at AT TIME ZONE 'Asia/Taipei')::date FROM org.case_events e
-                WHERE e.org_id = k.org_id AND e.case_id = k.id AND e.type = 'move_out_started' ORDER BY e.id DESC LIMIT 1),
+                WHERE e.org_id = k.org_id AND e.case_id = k.id AND e.type = 'move_out_started' ORDER BY e.seq DESC NULLS LAST, e.id DESC LIMIT 1),
               (k.updated_at AT TIME ZONE 'Asia/Taipei')::date,
               $1::date), 'YYYY-MM-DD') AS due
        FROM org.cases k WHERE k.org_id = ${IN_ORG} AND k.case_kind = 'master_lease' AND k.state = 'move_out' ORDER BY k.id`,

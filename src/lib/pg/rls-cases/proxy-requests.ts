@@ -16,7 +16,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.proxy_owners': {
     reason:
       '代辦帳號的對照（MIL-258）。只由 registry.proxy_confirm_begin 寫入，app_rw 沒有任何權限。列的內容只有編號，沒有個資。' +
-      '業者端的函式不回傳其中任何一欄，所以業者分不出屋主的組織與帳號編號',
+      '業者端的函式不回傳其中任何一欄，所以業者分不出屋主的組織與帳號編號。registry.case_lessors_cannot_sign_in 只回是或否（#1784）',
   },
 };
 
@@ -24,6 +24,16 @@ const NO_OBJECT_ID =
   '參數是申請 ID 或碼的雜湊，不是物件或租賃單位的 ID，沒有「A 組織的物件」可探測。跨組織與無效碼的逐位元比對在 proxy-requests 的測試（MIL-258）';
 
 const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.case_lessors_cannot_sign_in': {
+    probe: null,
+    reason:
+      '在案件所在組織的交易裡判斷應收期別由誰取消時呼叫（#1784，migration 0630）。參數是案件編號，不是物件或租賃單位的編號，沒有「A 組織的物件」可探測。別的組織的案件、不存在的案件、已交出去的案件與營運者脈絡都回 false，和「有人能登入」相同',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回一個是或否：自己組織的這件案件，現在的出租人是不是全部使用代辦帳號。代辦申請是業者自己建立的，業者本來就知道這位屋主沒有自己的帳號。不回是哪一位、帳號編號與屋主的組織',
+    },
+  },
   'registry.create_proxy_request': {
     probe: null,
     reason: `業者組織的 admin 或 staff 專用，呼叫者組織必須有通過驗證的對應業別，否則回零列。viewer 與營運者脈絡 42501。${NO_OBJECT_ID}`,

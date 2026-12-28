@@ -764,7 +764,7 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     await endMandate(mandate.caseId);
     for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
       as();
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: true, terminationDate: null } } });
+      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: true, cancelForOwner: false, terminationDate: null } } });
     }
   });
 
@@ -773,7 +773,7 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     await setState(leaseCaseId, 'settling');
     for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
       as();
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });
+      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, cancelForOwner: false, terminationDate: null } } });
     }
   });
 
@@ -783,7 +783,7 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     await endMandate(mandate.caseId);
     for (const [role, canClose] of [['admin', true], ['staff', true], ['viewer', false]] as const) {
       asPractice(role);
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });
+      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose, unsettledReasonRequired: false, canCancelPeriods: false, cancelForOwner: false, terminationDate: null } } });
     }
   });
 

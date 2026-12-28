@@ -551,16 +551,16 @@ describe('GET /api/cases/[id]/settlement', () => {
   it('結案前 data 是 null，canClose 看角色；結案後回紀錄，canClose 是 false', async () => {
     const caseId = await seedCase();
     let body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body).toEqual({ data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: true, terminationDate: null } });
+    expect(body).toEqual({ data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: true, cancelForOwner: false, terminationDate: null } });
 
     asOrg('viewer');
     body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body).toEqual({ data: null, meta: { canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } });
+    expect(body).toEqual({ data: null, meta: { canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, cancelForOwner: false, terminationDate: null } });
 
     asOrg('admin');
     await postSettlement(formReq(OK_BODY, { name: 'a.pdf', bytes: PDF }), ids(caseId));
     body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body.meta).toEqual({ canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null });
+    expect(body.meta).toEqual({ canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, cancelForOwner: false, terminationDate: null });
     expect(body.data).toMatchObject({ caseId, settledOn: '2026-01-15', note: OK_BODY.note, method: 'external', hasEvidence: true, evidenceName: 'a.pdf' });
   });
 

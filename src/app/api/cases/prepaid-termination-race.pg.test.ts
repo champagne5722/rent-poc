@@ -8,6 +8,8 @@ import type { ReceiptCandidate } from '@/lib/ledger/receipt-types';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
 import { pgDriver } from '@/lib/pg/drivers';
 import { fromPgClient } from '@/lib/pg/executor';
+import { overlapping, pausableDriver, type PausableDriver } from '@/lib/pg/concurrent-route-test-kit';
+import { lockWaiters } from '@/lib/pg/driver-test-kit';
 import { ledgerFacts, moveToSettling, seedLedgerCase, seedLedgerMember } from '@/lib/pg/ledger-test-kit';
 import { migrate } from '@/lib/pg/migrate';
 import { closeTestPool, createTestPool, dropTestDatabase } from '@/lib/pg/pg-database-kit';
@@ -23,7 +25,8 @@ import { POST as postSettlement } from './[id]/settlement/route';
 // #1784（#1721 拆出）在真實 PostgreSQL 的驗證：取消應收期別、入帳、系統外結算同時送出時，帳只有一種結果。
 // PGlite 只有單一連線，測不到。只在有 TEST_DATABASE_URL 時執行，說明見 src/lib/pg/pg-integration.test.ts。
 // 不控制先後的測試走 route（正式入口：授權、交易、回應都是正式的那一份），同一個身分同時送出多個請求。
-// 固定先後的測試要在交易中間停住，route 做不到，所以直接呼叫 route 用的同一個資料函式，用閘門控制兩個交易的順序。
+// 固定先後的測試把先到的一方停在交易中間，確認後到的一方真的在等資料庫的鎖（pg_stat_activity），才放行。
+// 不用「等 500 毫秒還沒回來」推定在等鎖：那也可能只是還沒送到資料庫。
 // 期別：2026-11、2026-12、2027-01 各 30000。終止日 2026-11-20 在第一期內，後兩期該取消。
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -47,6 +50,7 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
   let pool: Pool;
   let withTx: WithTx;
   const orgA = newUlid();
+  let pausable: PausableDriver;
   let accountId = '';
   let partyId = '';
 
@@ -64,7 +68,8 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     });
     await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgA]);
     pool = createTestPool({ connectionString: urlFor('app_rw', 'rw-test', dbName), max: 10 });
-    installTxDriver(pgDriver(pool));
+    pausable = pausableDriver(pgDriver(pool));
+    installTxDriver(pausable.driver);
     withTx = createWithTx(pgDriver(pool));
     ({ partyId, accountId } = await seedLedgerMember(withTx, orgA));
     // route 看到的請求脈絡：甲組織的管理員。三個請求同一個身分，所以同時送出時脈絡不會互相蓋掉
@@ -122,7 +127,14 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     });
     return { open, closed };
   };
-  const pause = (ms: number) => new Promise<'waiting'>((resolve) => setTimeout(() => resolve('waiting'), ms));
+  const waiters = () => lockWaiters(async (sql) => (await admin.query(sql)).rows);
+  /** 等到有連線卡在資料庫的鎖上，而且這個請求還沒有結果。 */
+  const expectWaitingForLock = async (pending: Promise<unknown>) => {
+    let settled = false;
+    void pending.then(() => (settled = true), () => (settled = true));
+    await vi.waitFor(async () => expect(await waiters()).toBeGreaterThan(0), { timeout: 5000 });
+    expect(settled).toBe(false);
+  };
 
   it('上鎖順序：案件被別的交易鎖住時，入帳的 route 在案件這一關等，還沒有鎖押金台帳', async () => {
     const caseId = await settlingCase();
@@ -135,7 +147,7 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     });
     await caseLocked.closed;
     const receipt = receiptRoute(caseId, 100);
-    expect(await Promise.race([receipt.then(() => 'done'), pause(500)])).toBe('waiting');
+    await expectWaitingForLock(receipt);
     // 第三個交易鎖得到押金台帳：入帳還沒碰它。順序反過來（先鎖押金台帳、再等案件）的話，這裡會拿不到鎖
     await expect(inOrg((tx) => tx.query(`SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE NOWAIT`, [caseId]))).resolves.toBeTruthy();
     release.open();
@@ -156,7 +168,7 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     await written.closed;
     const cancel = inOrg((tx) => terminateCasePeriods(tx, caseId, TERMINATION));
     // 入帳還沒提交，取消不得先成立：先成立的話，它看不到那筆配置，租金會留在已取消的期別上
-    expect(await Promise.race([cancel.then(() => 'done'), pause(500)])).toBe('waiting');
+    await expectWaitingForLock(cancel);
     mayCommit.open();
     expect((await receipt).ok).toBe(true);
     expect(await cancel).toMatchObject({ ok: true, cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 });
@@ -175,7 +187,7 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     });
     await written.closed;
     const receipt = inOrg((tx) => confirmReceipt(tx, candidate(caseId)));
-    expect(await Promise.race([receipt.then(() => 'done'), pause(500)])).toBe('waiting');
+    await expectWaitingForLock(receipt);
     mayCommit.open();
     expect(await cancel).toMatchObject({ ok: true, cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 0 });
     expect(await receipt).toMatchObject({ ok: true, prepaid: 60000 });
@@ -191,14 +203,35 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     }
   });
 
-  it(`預繳後，取消與結算的 route 同時送出 ${ROUNDS} 回：取消一定成立；結算不是在取消之後成立，就是被擋下，再送一次就成立`, async () => {
-    const seen = new Set<number>();
+  it('結算先鎖到案件、看到還沒取消的期別：取消等它結束，結算被擋下，取消成立，再送一次結算就成立', async () => {
+    const caseId = await settlingCase(90000);
+    // 結算已鎖住案件、讀完還沒取消的期別，還沒回應
+    const [settlement, cancel] = await overlapping({ lockWaiters: waiters }, pausable.pauseAfter(/FROM org\.receivable_periods/), () => settleRoute(caseId), () => cancelRoute(caseId));
+    expect(settlement.status).toBe(409);
+    expect((await settlement.json()).code).toBe('periods_pending_cancellation');
+    expect(cancel.status).toBe(200);
+    expect(await stateOf(caseId)).toBe('settling');
+    expect(await books(caseId)).toEqual(AFTER);
+    expect((await settleRoute(caseId)).status).toBe(201);
+    expect(await stateOf(caseId)).toBe('closed');
+    expect(await books(caseId)).toEqual(AFTER);
+  });
+
+  it('取消已改好期別、還沒提交：結算等它提交，直接成立', async () => {
+    const caseId = await settlingCase(90000);
+    const [cancel, settlement] = await overlapping({ lockWaiters: waiters }, pausable.pauseAfter(/UPDATE org\.receivable_periods/), () => cancelRoute(caseId), () => settleRoute(caseId));
+    expect(cancel.status).toBe(200);
+    expect(settlement.status).toBe(201);
+    expect(await stateOf(caseId)).toBe('closed');
+    expect(await books(caseId)).toEqual(AFTER);
+  });
+
+  it(`預繳後，取消與結算的 route 同時送出 ${ROUNDS} 回：取消一定成立；結算不是在取消之後成立，就是被擋下，再送一次就成立（兩種先後各自的結果由上面兩項固定）`, async () => {
     for (let round = 0; round < ROUNDS; round += 1) {
       const caseId = await settlingCase(90000);
       const [cancel, settlement] = await Promise.all([cancelRoute(caseId), settleRoute(caseId)]);
       expect(cancel.status, `第 ${round + 1} 回`).toBe(200);
       expect([201, 409], `第 ${round + 1} 回`).toContain(settlement.status);
-      seen.add(settlement.status);
       if (settlement.status === 409) {
         expect((await settlement.json()).code).toBe('periods_pending_cancellation');
         expect(await stateOf(caseId)).toBe('settling');
@@ -208,7 +241,6 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
       // 不論哪一種，帳相同：沒有租金留在已取消的期別上
       expect(await books(caseId), `第 ${round + 1} 回`).toEqual(AFTER);
     }
-    expect([...seen].every((status) => status === 201 || status === 409)).toBe(true);
   });
 
   it(`入帳、取消、結算三個 route 同時送出 ${ROUNDS} 回：案件不會帶著沒取消的期別結案，成立的入帳都照取消後的期別記帳`, async () => {

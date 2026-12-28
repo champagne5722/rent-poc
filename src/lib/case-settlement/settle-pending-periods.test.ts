@@ -214,9 +214,9 @@ describe('系統外結算遇到還沒取消的應收期別（#1784）', () => {
       cancelBy: ['host_org'],
       callerCanCancel: true,
     });
-    // 沒有收錢時不寫金額
+    // 沒有收錢時也寫明：不寫的話，看的人分不出是沒收還是系統漏列
     const none = await settlementFailureResponse({ ...pending, periodKeys: ['2027-01'], allocated: 0, cancelBy: ['host_org'], callerCanCancel: true }).json();
-    expect(none.error).toBe('終止日（2026-11-20）之後還有 1 期應收期別沒有取消（2027-01）。你可以取消：請先在這個案件的「取消終止日之後的應收期別」按「取消應收期別」，再記錄結算');
+    expect(none.error).toBe('終止日（2026-11-20）之後還有 1 期應收期別沒有取消（2027-01），這幾期尚未收款。你可以取消：請先在這個案件的「取消終止日之後的應收期別」按「取消應收期別」，再記錄結算');
     // 業者自己不能取消（委託範圍不含收租，或委託已失效）：寫明由屋主取消、去哪裡按
     const byOwner = await settlementFailureResponse({ ...pending, cancelBy: ['lessor'], callerCanCancel: false }).json();
     expect(byOwner.error).toBe(
