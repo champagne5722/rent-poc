@@ -1,7 +1,9 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openCaseLedger } from '@/lib/case-ledger';
+import { confirmReceipt } from '@/lib/ledger/receipts';
 import { withTx } from '@/lib/pg/database';
+import { recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
@@ -35,7 +37,10 @@ const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在'
 // 三期：2026-11、2026-12、2027-01
 const TERMS = { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 };
 
-async function insertCase(orgId: string, over: { state?: string; businessType?: string; caseKind?: string } = {}): Promise<string> {
+/** 案件記下的終止日（發起退租時填的）。取消應收期別必須用同一天（#1721）。傳 null 是沒有記下終止日。 */
+const RECORDED = '2026-12-10';
+
+async function insertCase(orgId: string, over: { state?: string; businessType?: string; caseKind?: string; terminationDate?: string | null } = {}): Promise<string> {
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId }, async (tx) => {
     await tx.query(
@@ -44,6 +49,8 @@ async function insertCase(orgId: string, over: { state?: string; businessType?: 
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
     await openCaseLedger(tx, caseId, TERMS);
+    const terminationDate = over.terminationDate === undefined ? RECORDED : over.terminationDate;
+    if (terminationDate !== null) await recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate });
   });
   return caseId;
 }
@@ -59,7 +66,7 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
     const caseId = await insertCase(kit.orgA);
     const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ data: { cancelledPeriods: ['2027-01'] } });
+    expect(await json(res)).toEqual({ data: { cancelledPeriods: ['2027-01'], releasedToPrepaid: 0 } });
     expect(await periodStates(caseId)).toEqual([
       ['2026-11', 'active'],
       ['2026-12', 'active'],
@@ -121,7 +128,7 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
     });
 
     it.each(['2026-11-01', '2027-01-31'])('租期的第一天與最後一天都可以（%s）', async (terminationDate) => {
-      const caseId = await insertCase(kit.orgA);
+      const caseId = await insertCase(kit.orgA, { terminationDate });
       expect((await postCancelPeriods(jsonReq({ terminationDate }), ctx(caseId))).status).toBe(200);
     });
 
@@ -134,6 +141,59 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
       expect((await postCancelPeriods(jsonReq({ terminationDate: '2027-01-20' }), ctx(caseId))).status).toBe(400);
       expect((await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId))).status).toBe(200);
     });
+  });
+
+  describe('終止日必須和案件記下的終止日相同（#1721）', () => {
+    it('不同：409 termination_date_mismatch，帶記下的終止日，期別不動', async () => {
+      const caseId = await insertCase(kit.orgA);
+      const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-11-20' }), ctx(caseId));
+      expect(res.status).toBe(409);
+      expect(await json(res)).toEqual({ error: '終止日必須和案件記下的終止日相同（2026-12-10）', code: 'termination_date_mismatch', recordedDate: RECORDED });
+      expect((await periodStates(caseId)).every(([, s]: string[]) => s === 'active')).toBe(true);
+    });
+
+    it('案件沒有記下終止日：409 no_termination_date，期別不動', async () => {
+      const caseId = await insertCase(kit.orgA, { terminationDate: null });
+      const res = await postCancelPeriods(jsonReq({ terminationDate: RECORDED }), ctx(caseId));
+      expect(res.status).toBe(409);
+      expect((await json(res)).code).toBe('no_termination_date');
+      expect((await periodStates(caseId)).every(([, s]: string[]) => s === 'active')).toBe(true);
+    });
+
+    it('結束原因是到期：409 no_termination_date', async () => {
+      const caseId = await insertCase(kit.orgA, { terminationDate: null });
+      await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => recordMoveOutStarted(tx, caseId, { endReason: 'expiry' }));
+      expect((await json(await postCancelPeriods(jsonReq({ terminationDate: RECORDED }), ctx(caseId)))).code).toBe('no_termination_date');
+    });
+  });
+
+  it('預繳三期後取消（#1721）：被取消期別上的租金轉成預收租金，回應與帳務頁都看得到金額', async () => {
+    const caseId = await insertCase(kit.orgA, { state: 'active', terminationDate: '2026-11-20' });
+    await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+      const account = { id: newUlid() };
+      await tx.query(
+        `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_name, account_kind, bank_code, account_last4)
+         VALUES ($1, $2, '王先生的帳戶', 'other', '持有人', 'general', '812', '0123')`,
+        [account.id, kit.orgA],
+      );
+      const received = await confirmReceipt(tx, {
+        source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount: 90000, valueDate: '2026-11-08',
+        paymentAccountId: account.id, recordedByPartyId: TEST_PARTY_ID, onBehalf: false,
+      });
+      expect(received.ok).toBe(true);
+      await tx.query(`UPDATE org.cases SET state = 'settling' WHERE id = $1`, [caseId]);
+    });
+    expect((await json(await getLedger(getReq(), ctx(caseId)))).data.prepaidBalance).toBe(0);
+
+    const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-11-20' }), ctx(caseId));
+    expect(await json(res)).toEqual({ data: { cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 } });
+    const ledger = (await json(await getLedger(getReq(), ctx(caseId)))).data;
+    expect(ledger.prepaidBalance).toBe(60000);
+    expect(ledger.periods.map((p: { periodKey: string; status: string; allocated: number }) => [p.periodKey, p.status, p.allocated])).toEqual([
+      ['2026-11', 'paid', 30000],
+      ['2026-12', 'cancelled', 0],
+      ['2027-01', 'cancelled', 0],
+    ]);
   });
 
   it.each(['active', 'move_out', 'closed'])('案件在 %s：409 wrong_state，期別不動（取消不能復原，只在結算中做）', async (state) => {
