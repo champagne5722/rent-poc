@@ -94,4 +94,17 @@ function waiting() {
   return p.do('depositBack', { dep: dep.id }).do('back', { id: 'M3', key: 'deposit' }).do('deliver', { id: 'M3', date: '2027-01-10' }).do('endMandate', { id: 'M3', lastDay: '2027-01-31' }).do('notify');
 }
 
-export const seed = (key: StartKey) => SEEDS[key]();
+/**
+ * 只給截圖與畫面檢查用的幾個極端狀況，不放在最下面那一條。用 window.__START__ 打開。
+ * many：10 個單位全部空著（10 件待辦），名字 36 個字、地址 34 個字。none：代管中，把業者交來的錢記好之後，沒有待辦。
+ * 一樣是用畫面上同一套動作走出來的。
+ */
+const EXTRA: Record<string, () => State> = {
+  many: () => {
+    const p = play('2026-01-05').do('submit', { ...HOUSE, name: '大安區和平東路二段一百號整棟透天連同後棟增建與頂樓加蓋的那一間', address: '台北市大安區和平東路二段 100 號（含後棟增建、地下室與頂樓加蓋）', count: 10, gotOn: '2026-01-04' }).to('2026-01-08').do('approve', { result: 'mortgage' }).do('mark', { mark: MARK });
+    for (let i = 1; i <= 10; i++) p.do('use', { unit: `u${i}`, kind: 'empty' });
+    return p.to('2027-01-10').s;
+  },
+  none: () => managed().do('deliver', { id: 'M3', date: '2027-01-10' }).s,
+};
+export const seed = (key: StartKey) => (SEEDS[key] ?? EXTRA[key])();

@@ -1,7 +1,7 @@
 // 兩頁樣本的畫面檢查：能用程式量的原則，一分鐘內跑完。
 // 用法（在專案根目錄，先打包）：
 //   node prototype/owner-first-version/原始碼/check.mjs            四套配色、四個畫面、兩種視窗，全部量一遍
-//   node prototype/owner-first-version/原始碼/check.mjs --breaks   故意做壞 12 種，每一種都要被對應的那一項擋下
+//   node prototype/owner-first-version/原始碼/check.mjs --breaks   故意做壞 15 種，每一種都要被對應的那一項擋下
 //   node prototype/owner-first-version/原始碼/check.mjs --table    另外印出每套配色的對比數字（Markdown）
 // 環境變數：CHROMIUM=瀏覽器執行檔；HTML=要量的網頁檔；SCHEMES=bw,indigo 只量這幾套。
 // 有任何一項不過，結束碼是 1。黑白（現行主題）有兩項已知不過，只列出、不擋，原因寫在 KNOWN。
@@ -32,6 +32,9 @@ const PAGES = [
   { name: '主頁（等過戶）', start: 'waiting', hash: '/properties/house', body: '單位' },
   { name: '賣掉這棟（還沒簽約）', start: 'sale', hash: '/properties/house/sale', body: '走到哪一步' },
   { name: '賣掉這棟（等過戶）', start: 'waiting', hash: '/properties/house/sale', body: '走到哪一步' },
+  // 極端的兩種：沒有待辦；10 件待辦加上 36 個字的名字（待辦不收起來，所以這時單位表在第一屏以下，不量它）
+  { name: '主頁（沒有待辦）', start: 'none', hash: '/properties/house', body: '單位' },
+  { name: '主頁（10 件待辦、名字很長）', start: 'many', hash: '/properties/house', body: null },
 ];
 const SIZES = [
   [1440, 900],
@@ -175,9 +178,9 @@ function measure({ body, fold }) {
       const next = primaries[0];
       if (next && !inView(next)) add('第一屏', `下一步的按鈕「${t(next)}」不在第一屏`);
       if (!next && !/沒有待辦|都辦完了|沒有要處理的事|沒有要辦的事/.test(t(root))) add('第一屏', '沒有主要按鈕，也沒有寫沒有待辦');
-      const main = root.querySelector(`[data-part="${body}"]`);
-      if (!main) add('第一屏', `找不到「${body}」那一塊`);
-      else if (main.getBoundingClientRect().top > bottom - 40) add('第一屏', `「${body}」不在第一屏`);
+      const main = body && root.querySelector(`[data-part="${body}"]`);
+      if (body && !main) add('第一屏', `找不到「${body}」那一塊`);
+      else if (main && main.getBoundingClientRect().top > bottom - 40) add('第一屏', `「${body}」不在第一屏`);
     }
 
     /* 7 每一列：最常用的一個動作露出來，至多露出兩個；有「⋯」的列不能只有「⋯」；有框或有底色的按鈕只准在放大的那一塊 */
@@ -189,7 +192,8 @@ function measure({ body, fold }) {
       const framed = acts.filter((b) => ['default', 'outline', 'secondary', 'destructive'].includes(b.dataset.variant));
       const name = t(r).slice(0, 16);
       if (acts.length > 2 && !r.hasAttribute('data-hero')) add('每列的按鈕', `「${name}」露出 ${acts.length} 個動作，至多 2 個，其餘收進「⋯」`);
-      if (menu && !acts.length) add('每列的按鈕', `「${name}」只有「⋯」，最常用的那一個沒有露出來`);
+      // 規則要求收起來的（例：等過戶時的「出租」）整列可以只有選單，但選單要寫出「其他」兩個字
+      if (menu && !acts.length && !t(menu)) add('每列的按鈕', `「${name}」只有「⋯」，最常用的那一個沒有露出來`);
       if (framed.length && !r.hasAttribute('data-hero')) boxed += framed.length;
     }
     if (boxed) add('每列的按鈕', `有 ${boxed} 顆有框或有底色的按鈕掛在一般的列上，只有放大的那一塊可以有`);
@@ -308,6 +312,27 @@ async function checkPage(scheme, p, mutate) {
   merge(m, '');
   const far = await loudest(page, m);
   if (far) (found['第一眼'] ??= []).push(far);
+  // 主要按鈕滑鼠停在上面時，字和底色也要 4.5:1（同 e2e/flows/design-system-reui.e2e.ts 的 hoverContrastProblems；axe 只量沒有停留的樣子）
+  const main = page.locator('[data-calm] :is(a, button)[data-slot="button"][data-variant="default"]:visible').first();
+  if (await main.count()) {
+    await main.hover();
+    await page.waitForTimeout(250);
+    const r = await main.evaluate((el) => {
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const seen = (...layers) => {
+        for (const x of ['#fff', ...layers]) { c.fillStyle = x; c.fillRect(0, 0, 1, 1); }
+        const [r, g, b] = Array.from(c.getImageData(0, 0, 1, 1).data).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const st = getComputedStyle(el);
+      const [a, b] = [seen(st.backgroundColor), seen(st.backgroundColor, st.color)].sort((x, y) => y - x);
+      return (a + 0.05) / (b + 0.05);
+    });
+    if (r < 4.5) (found['對比'] ??= []).push(`主要按鈕滑鼠停在上面時 ${r.toFixed(2)}:1，至少 4.5`);
+    m.hover = Math.round(r * 100) / 100;
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(250);
+  }
   const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
   for (const v of violations) for (const n of v.nodes) (found['對比'] ??= []).push(`axe：${n.target} ${n.any?.[0]?.message ?? ''}`.slice(0, 160));
   await page.setViewportSize({ width: SIZES[1][0], height: SIZES[1][1] });
@@ -336,6 +361,7 @@ if (ARGS.includes('--breaks')) {
     ['頁籤變成 6 個', '頁籤', () => { const tab = document.querySelector('[role="tab"]'); tab.parentElement.append(tab.cloneNode(true)); }],
     ['按鈕的框調淡', '邊界', () => document.documentElement.style.setProperty('--control-border', '#e3e3e8')],
     ['區塊的間距不在三級裡', '間距', () => (document.querySelector('[data-part="要知道"]').style.marginTop = '13px')],
+    ['主要按鈕滑過時變淺', '對比', () => { const st = document.createElement('style'); st.textContent = '[data-slot="button"][data-variant="default"]:hover{background-color:color-mix(in srgb,var(--primary),#fff 35%)!important}'; document.head.append(st); }],
     ['把最黑的一塊放到頁面最下面', '第一眼', () => { const d = document.createElement('div'); d.style.cssText = 'height:80px;background:#111;margin-top:24px'; document.querySelector('[data-part="單位"]').after(d); }],
   ];
   const base = await checkPage('indigo', PAGES[0]);
@@ -356,6 +382,7 @@ if (ARGS.includes('--breaks')) {
     for (const p of PAGES) {
       const { found, m } = await checkPage(scheme, p);
       table[scheme] ??= { tokens: m.tokens, pairs: [], edges: [], sizes: m.sizes };
+      if (m.hover) table[scheme].hover = Math.min(table[scheme].hover ?? 99, m.hover);
       table[scheme].pairs.push(...m.pairs);
       table[scheme].edges.push(...m.edges);
       for (const [key, list] of Object.entries(found)) {
@@ -383,6 +410,7 @@ if (ARGS.includes('--breaks')) {
       const low = new Map();
       for (const e of x.edges) if (!low.has(e.kind) || e.ratio < low.get(e.kind)) low.set(e.kind, e.ratio);
       for (const [k, v] of low) console.log(`| ${k} | ${v.toFixed(2)}:1 | 3 |`);
+      if (x.hover) console.log(`\n主要按鈕滑鼠停在上面時，字對底色最低 ${x.hover.toFixed(2)}:1（門檻 4.5）。`);
     }
   }
   console.log(`\n${failed ? `有 ${failed} 項不過` : '沒有不過的項目'}。${((Date.now() - started) / 1000).toFixed(1)} 秒`);

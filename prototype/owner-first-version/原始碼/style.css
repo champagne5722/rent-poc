@@ -145,7 +145,8 @@
   /* 側欄左上的小方塊是裝飾，不用主色 */
   --sidebar-primary: var(--foreground);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: color-mix(in oklch, var(--muted), var(--foreground) 4%);
+  /* 用 srgb 混：兩個近乎沒有顏色的值在 oklch 裡混，色相會亂跑，混出偏暖的灰 */
+  --sidebar-accent: color-mix(in srgb, var(--muted), var(--foreground) 5%);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--primary);
@@ -155,6 +156,10 @@
 /* 操作元件的邊界：白底有框的按鈕、輸入框、下拉選單 */
 :root:is([data-scheme='indigo'], [data-scheme='teal'], [data-scheme='plum']) :is([data-slot='button'][data-variant='outline'], [data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):not([aria-invalid='true']) {
   border-color: var(--control-border);
+}
+/* 主要按鈕滑過時：官方是主色的八成透明，在白底上會變淺，白字只剩 3.9:1 左右。三套改成加深 */
+:root:is([data-scheme='indigo'], [data-scheme='teal'], [data-scheme='plum']) [data-slot='button'][data-variant='default']:hover {
+  background-color: color-mix(in srgb, var(--primary), #000 14%);
 }
 /* 目前位置：選到的頁籤底線、側欄選到的那一項，用主色。黑白時就是黑色 */
 :root[data-scheme] [data-official] [data-slot='tabs-trigger']::after {

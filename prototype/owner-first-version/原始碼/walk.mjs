@@ -38,7 +38,7 @@ async function open(width, prefix) {
   await page.goto(FILE);
   let n = 0;
   const box = () => page.getByRole('dialog').or(page.getByRole('alertdialog'));
-  /* ---- 兩頁樣本的排法：內容收進分頁、列上的動作收進「⋯」。找不到時，一個一個分頁、一個一個選單打開來找 ---- */
+  /* ---- 兩頁樣本的排法：一欄，待辦、要知道在頁籤上面，其餘收進頁籤；一列只有一兩個動作就露出來，三個以上其餘收進「⋯」。找不到時，一個一個頁籤、一個一個選單打開來找 ---- */
   const tabList = () => page.getByRole('tab');
   const nowTab = () => page.evaluate(() => [...document.querySelectorAll('[role=tab]')].findIndex((x) => x.getAttribute('aria-selected') === 'true'));
   /** 現在的分頁沒有，就換分頁找。找到就停在那個分頁；都沒有就回到原本那個。 */
@@ -217,7 +217,7 @@ async function open(width, prefix) {
     facts: async () => {
       const at = await page.evaluate(() => location.hash);
       await w.home();
-      if (!(await w.tab('登記'))) await w.tab('賣掉以前的樣子');
+      if (!(await w.tab('登記'))) await w.tab('賣掉以前');
       const use = (await page.locator('dt', { hasText: /^誰在用$/ }).locator('+ dd').innerText()).replace(/\u00a0/g, ' ').trim();
       await w.tab('現金帳');
       const door = await page.locator('[data-slot="tabs-content"][data-state="active"]').innerText();
@@ -256,6 +256,8 @@ async function open(width, prefix) {
   return w;
 }
 
+/** 主頁「待辦」那一區。單位表的動作露出來之後，同名的連結「單位」那一區可能也有；要按待辦的就從這裡找。 */
+const todoPart = (w) => w.page.locator('section[data-part="待辦"]');
 /** 租期滿了，屋主決定請他搬走。 */
 async function askOut(w) {
   await w.press('決定要不要續租');
@@ -443,7 +445,8 @@ async function whole(width) {
   await w.shot('代管中的租約', true);
   await w.home();
   await w.shot('資產頁-代管中', true);
-  await w.page.getByRole('link', { name: '去處理：4 樓委託代管' }).click();
+  // 這一件待辦的按鈕改成直接記「記下收到 20,000 元」；要到委託頁，改按單位表 4 樓那一列的「看代管」
+  await w.page.getByRole('link', { name: '看代管：4 樓委託代管' }).click();
   await w.shot('委託代管中', true);
   await w.see('2027-02 的代管費安心代管還沒記');
   await w.press('快轉到安心代管記下 2027-02 代管費');
@@ -508,7 +511,8 @@ async function whole(width) {
   await w.day(/4 樓租期滿了，王先生還住著/);
   await w.home();
   await w.shot('資產頁-期滿還住著', true);
-  await w.page.getByRole('link', { name: '去處理：4 樓租期滿了，王先生還住著' }).click();
+  // 按鈕原本寫「去處理」，現在寫出那一頁等著按的動作
+  await w.page.getByRole('link', { name: '去辦：決定要不要續租：4 樓租期滿了，王先生還住著' }).click();
   await w.see('你還沒說要不要續租');
   await w.shot('期滿還住著', true);
   await askOut(w);
@@ -657,7 +661,7 @@ const STARTS = {
     await w.press('記下退還並結清');
     await w.home();
     await w.shot('資產頁-可以交屋', true);
-    await w.page.getByRole('link', { name: '繼續辦：4 樓出租' }).click();
+    await todoPart(w).getByRole('link', { name: '繼續辦：4 樓出租' }).click();
     await comeIn(w);
     const f = await w.facts();
     w.expect('換好承租人', [f.use, f.deps], ['自己住 1、借人 1、出租 2', [['3 樓', '你', 44000], ['4 樓', '你', 42000]]]);
@@ -1172,10 +1176,16 @@ const rows = async (w, tab, name) => {
   return w.page.evaluate((k) => [...document.querySelectorAll(`[data-slot="sheet"][data-name="${k}"] tbody tr`)].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim())), name);
 };
 const left = (text) => Number(text.match(/還有 (\d+) 件要交接/)?.[1] ?? 0);
-/** 「要處理的事」「要辦的事」超過幾件會先收起來：全部列出來再數。 */
+/** 待辦一律全部列出；賣掉這棟辦好的超過 8 列時收成「看辦好的 N 件」：展開再數。 */
 const allLines = async (w) => { const b = w.page.getByRole('button', { name: /^看(全部|辦好的) \d+ 件$/ }); if (await b.count()) await b.first().click(); };
-/** 賣房頁首的數字：過戶之後還要交接幾件。 */
-const leftIs = async (w, count) => w.expect('頁首：還要交接幾件', await figure(w).then((x) => x.slice(0, 2)), ['還要交接', `${count} 件`]);
+/** 待辦標題旁寫的那一句。主頁「N 件」；賣掉這棟「還有 N 件，辦好 M 件」「都辦好了」「都辦完了」。沒寫就是空字串。 */
+const todoSaid = (w) => w.page.evaluate(() => (document.querySelector('section[data-part="待辦"] h2 + span')?.innerText ?? '').replace(/\s+/g, ' ').trim());
+/** 那一句說還有幾件沒辦。讀不懂的寫法回傳 -1，和任何列數都對不上。 */
+const saidLeft = (said) => (/^還有 \d+ 件(，辦好 \d+ 件)?$/.test(said) ? Number(said.match(/^還有 (\d+) 件/)[1]) : ['都辦好了', '都辦完了'].includes(said) ? 0 : -1);
+/** 賣掉這棟「走到哪一步」那一行，現在在哪一步（等過戶、交接給買方）。都走完了就是空字串。 */
+const stepNow = (w) => w.page.evaluate(() => (document.querySelector('[data-part="走到哪一步"] [aria-current="step"]')?.innerText ?? '').replace(/\s+/g, ' ').replace(/^現在：/, '').trim());
+/** 賣掉這棟待辦標題旁的件數：過戶之後還要交接幾件。 */
+const leftIs = async (w, count) => w.expect('待辦標題旁：還要交接幾件', [await stepNow(w), saidLeft(await todoSaid(w))], ['交接給買方', count]);
 /** 「更正：還沒過戶」收在過戶登記分頁的「⋯」裡：那一項不能按。原因直接寫在分頁上，另外用 see 看。 */
 const cantUndo = async (w) => {
   await w.tab('過戶登記');
@@ -1185,7 +1195,7 @@ const cantUndo = async (w) => {
   await w.page.getByRole('menu').waitFor({ state: 'detached' });
   return off === 'true';
 };
-/** 頁首的關鍵數字：標籤和值。 */
+/** 主頁「現金帳」頁籤的關鍵數字：名稱（收入扣掉支出）和值。要先開那個頁籤才畫得出來。 */
 const figure = (w) => w.page.evaluate(() => (document.querySelector('[data-slot="key-figure"]')?.innerText ?? '').split('\n').map((x) => x.trim()).filter(Boolean));
 /** 現金帳合計、押金在誰手上、每層誰在用、待辦件數：每一頁說的都要一樣。回傳這一步的四項。 */
 async function agree(w, what) {
@@ -1195,16 +1205,22 @@ async function agree(w, what) {
   const body = async (h) => { await at(w, h); await allLines(w); return (await w.page.locator('[data-scroll-region]').innerText()).replace(/\u00a0/g, ' '); };
   const total = f.deps.reduce((a, d) => a + d[2], 0);
   w.expect(`${what}：資產頁的押金＝現金帳的押金`, n(f.door.replace(/\u00a0/g, ' ').match(/押金 ([\d,]+)/)?.[1] ?? 0), total);
-  // 頁首的「剩多少」＝現金帳那一頁的合計
+  // 主頁「現金帳」頁籤的「收入扣掉支出」＝現金帳那一頁的合計（原本是頁首的「剩多少」）
   await at(w, '');
+  await w.tab('現金帳');
   const top = await figure(w);
-  w.expect(`${what}：頁首的關鍵數字是剩多少`, top[0], '剩多少');
-  if (top[1] !== '還沒有收支') w.expect(`${what}：頁首的剩多少＝現金帳的合計`, (/^\s*[-−]/.test(top[1]) ? -1 : 1) * n(top[1]), f.left);
+  w.expect(`${what}：主頁現金帳頁籤的關鍵數字是收入扣掉支出`, top[0], '收入扣掉支出');
+  if (top[1] !== '還沒有收支') w.expect(`${what}：主頁的收入扣掉支出＝現金帳的合計`, (/^\s*[-−]/.test(top[1]) ? -1 : 1) * n(top[1]), f.left);
+  // 頁首那一行最後也寫同一個數字（沒有收支時不寫）：一樣要等於現金帳的合計
+  const head = (await w.page.locator('[data-slot="page-heading"] p').first().innerText()).replace(/\u00a0/g, ' ').match(/。收入扣掉支出 ([-−]?[\d,]+) 元$/)?.[1];
+  w.expect(`${what}：頁首那一行有沒有寫收入扣掉支出`, head !== undefined, top[1] !== '還沒有收支');
+  if (head !== undefined) w.expect(`${what}：頁首那一行的收入扣掉支出＝現金帳的合計`, (/^[-−]/.test(head) ? -1 : 1) * n(head), f.left);
   const house = await body('');
   const sold = house.includes('以前持有的');
-  if (!sold) w.expect(`${what}：要處理的事，件數＝列數`, n(house.match(/要處理的事\n(\d+) 件/)?.[1] ?? 0), await w.page.evaluate(() => document.querySelector('section[data-part="要處理的事"]').querySelectorAll('[role=listitem]').length));
-  const sale = await body('/sale');
-  const fig = await figure(w);
+  if (!sold) w.expect(`${what}：主頁的待辦，件數＝列數`, n((await todoSaid(w)).match(/^(\d+) 件$/)?.[1] ?? 0), await w.page.evaluate(() => document.querySelector('section[data-part="待辦"]').querySelectorAll('[role=listitem]').length));
+  await body('/sale');
+  const said = await todoSaid(w);
+  const step = await stepNow(w);
   const open = await w.page.evaluate(() => document.querySelectorAll('[role=listitem][data-done=false]').length);
   const units = await rows(w, '單位', 'units');
   const all = await rows(w, '押金', 'deposits');
@@ -1213,34 +1229,42 @@ async function agree(w, what) {
   const count = (k) => n(f.use.match(new RegExp(`(?:^|、)${k} (\\d+)`))?.[1] ?? 0);
   if (!sold) {
     w.expect(`${what}：賣房頁的每一層＝誰在用`, [units.filter((x) => x[1] === '交屋前要搬空').length, units.filter((x) => ['租約跟著房子', '買方可以不接', '還要確認', '等承租人確認搬走'].includes(x[1])).length], [count('自己住') + count('借人') + count('借人過期還沒還'), count('出租') + count('租期過了還沒搬') + count('租期滿了還住著')]);
-    // 等過戶：頁首的數字就是還沒辦的列數
-    if (sale.includes('等過戶')) w.expect(`${what}：賣房頁還沒辦的件數＝列數`, fig[0] === '還沒辦' ? n(fig[1]) : 0, open);
+    // 等過戶（走到哪一步停在「等過戶」）：待辦標題旁寫的還有幾件＝還沒辦的列數
+    if (step === '等過戶') w.expect(`${what}：賣房頁還沒辦的件數＝列數`, saidLeft(said), open);
+    // 多核對：主頁「簽了買賣契約，等過戶」那一件待辦寫的「還有 N 件沒辦」，也是同一個數字
+    if (step === '等過戶') w.expect(`${what}：主頁寫的賣掉還有幾件沒辦＝賣房頁還沒辦的列數`, Number(house.match(/還有 (\d+) 件沒辦。過戶之後，回來記下日期。/)?.[1] ?? -1), open);
   } else {
     const homeLeft = left(house);
-    const saleLeft = fig[0] === '還要交接' ? n(fig[1]) : 0;
+    const saleLeft = saidLeft(said);
     const matters = await body('/matters');
     w.expect(`${what}：三個地方的待交接件數`, [homeLeft, left(matters)], [saleLeft, saleLeft]);
-    // 每一件沒辦的，按鈕都在它自己那一列；買方接不接手兩個答案在一起，頁首不替他選；不會又說還有又說沒有
+    // 每一件沒辦的，按鈕都在它自己那一列；買方接不接手兩個答案在一起，黑色按鈕不替他選；不會又說還有又說沒有
     await at(w, '/sale');
     await allLines(w);
     w.bads(what, await w.page.evaluate(() => {
       const t = (el) => el.innerText.replace(/\s+/g, ' ').trim();
       const acts = (el) => [...el.querySelectorAll('button:not([data-row-menu]), a')].filter((b) => !b.disabled).map(t);
       const bad = [];
-      for (const r of document.querySelectorAll('section[data-part="要辦的事"] [role=listitem][data-done=false]')) {
+      for (const r of document.querySelectorAll('section[data-part="待辦"] [role=listitem][data-done=false]')) {
         // 還在等業者或承租人的押金，沒有屋主現在能按的，不算漏
         if (!acts(r).length && !/等買方決定|等承租人確認/.test(t(r))) bad.push(`「${t(r)}」那一列沒有按鈕`);
         if (/接不接手/.test(t(r)) && acts(r).filter((x) => /接手$/.test(x)).length !== 2) bad.push(`「${t(r)}」沒有兩個答案`);
       }
-      // 黑色按鈕不管在頁首還是清單上，都不得是接手或不接手
+      // 黑色按鈕不管在哪裡，都不得是接手或不接手
       const main = document.querySelector('[data-scroll-region] [data-slot=button][data-variant=default]');
       if (main && /接手/.test(t(main))) bad.push('黑色按鈕替買方選了接手');
-      const text = t(document.querySelector('[data-scroll-region]'));
-      if (/還要交接 \d+ 件/.test(text) && text.includes('沒有要辦的事。')) bad.push('說還有要交接的，又說沒有要辦的事');
+      const part = document.querySelector('section[data-part="待辦"]');
+      if (part && /還有 \d+ 件/.test(t(part.querySelector('h2 + span') ?? part.querySelector('h2'))) && t(part).includes('沒有待辦。')) bad.push('說還有要交接的，又說沒有待辦');
       return bad;
     }));
-    // 過戶之後，要辦的事、押金、等買方決定的都列在同一張清單：頁首的數字＝還沒辦的列數
+    // 過戶之後，待辦、押金、等買方決定的都列在同一張清單：標題旁的件數＝還沒辦的列數
     w.expect(`${what}：待交接件數＝還沒辦的列數`, saleLeft, open);
+  }
+  // 多核對：標題旁寫的「辦好 M 件」＝清單上辦好的列數（收起來的先展開）
+  if (/^還有/.test(said)) {
+    await at(w, '/sale');
+    await allLines(w);
+    w.expect(`${what}：賣房頁辦好的件數＝列數`, n(said.match(/辦好 (\d+) 件$/)?.[1] ?? 0), await w.page.evaluate(() => document.querySelectorAll('section[data-part="待辦"] [role=listitem][data-done=true]').length));
   }
   await w.page.evaluate((h) => (location.hash = h), path);
   await w.page.waitForTimeout(100);
@@ -1413,18 +1437,18 @@ const ORDER = {
     await w.press('記下辦好了');
     await w.press('記下來');
     const f = await agree(w, '塗銷');
-    // 四項現況在主頁的「登記」分頁；賣掉之後在「賣掉以前的樣子」分頁。找「誰的」開頭的那一組
+    // 四項現況在主頁的「登記」分頁；賣掉之後在「賣掉以前」分頁。找「誰的」開頭的那一組
     const look = async (title) => { await w.home(); await w.tab(title); return w.page.evaluate(() => [...[...document.querySelectorAll('[data-slot="tabs-content"][data-state="active"] dl')].find((x) => x.querySelector('dt')?.innerText === '誰的').querySelectorAll('dd')].map((x) => x.innerText.replace(/\u00a0/g, ' ').replace(/。謄本超過 .*$/, ''))); }; // 舊謄本的提醒只在還持有時寫
     const was = await look('登記');
     await over(w);
     const g = await agree(w, '過戶');
-    w.expect('停在過戶前一刻', [await look('賣掉以前的樣子'), g.use], [was, f.use]);
+    w.expect('停在過戶前一刻', [await look('賣掉以前'), g.use], [was, f.use]);
     await w.shot('賣掉以前的樣子', true);
     // 過戶之後才辦的，不會回頭改
     await at(w, '/sale');
     await w.page.getByRole('button', { name: /^記下.*搬走/ }).first().click();
     await w.press('記下搬走');
-    w.expect('過戶後有人搬走，以前的樣子不變', await look('賣掉以前的樣子'), was);
+    w.expect('過戶後有人搬走，以前的樣子不變', await look('賣掉以前'), was);
     await agree(w, '過戶後 2 樓搬走');
   },
   '樣子-過戶後才塗銷再取消重來': async (w) => {
@@ -1486,6 +1510,41 @@ const ORDER = {
     await w.shot('交來的明細-看明細');
     await w.press('看完了');
   },
+  // 多的一組：主頁待辦第一件現在能直接記業者交來的錢（原本只能到委託頁記）。和到委託頁記的結果要一樣，記錯了能就地改回來
+  '代管費-在主頁直接記，記錯改回來': async (w) => {
+    await w.start('代管中');
+    await w.home();
+    const four = (f) => [f.left, f.deps, f.use, f.docs];
+    const a = await agree(w, '起點');
+    const name = '記下收到 20,000 元：3 樓委託代管';
+    await w.see('代收 3 樓 2027-01 的租金 22,000 元，已經減掉代管費 2,000 元。收到之後再記。');
+    await w.press(name);
+    // 對話框就是委託頁那一個：金額怎麼來的，寫得一樣
+    await w.see('代收 1 期租金 22,000 元，業者記了代管費 2,000 元，要交給你 20,000 元');
+    await w.press('記下來');
+    await w.see('記下安心代管交來 20,000 元。');
+    await w.see('現在沒有待辦。');
+    await w.shot('主頁-記下業者交來的錢', true);
+    await w.press('記錯了，改回來：3 樓委託代管');
+    await w.see('取消最近一次收到租金的紀錄？');
+    await w.press('取消紀錄');
+    w.expect('改回來之後和記之前一樣', four(await agree(w, '改回來')), four(a));
+    await w.home();
+    w.expect('改回來之後，那一件待辦回來了', await w.page.getByRole('button', { name, exact: true }).count(), 1);
+    await w.press(name);
+    await w.press('記下來');
+    const b = await agree(w, '主頁記下交來');
+    await at(w, '/mandate/M3');
+    await w.see('還沒交 0 元');
+    // 同一筆改到委託頁記：四項都一樣
+    await w.more('更正：還沒收到租金');
+    await w.press('取消紀錄');
+    await w.press('記下業者交來租金');
+    await w.see('代收 1 期租金 22,000 元，業者記了代管費 2,000 元，要交給你 20,000 元');
+    await w.press('記下來');
+    await w.see('還沒交 0 元');
+    w.expect('在主頁記和到委託頁記，結果一樣', four(await agree(w, '委託頁記下交來')), four(b));
+  },
   '代管費-業者沒記就不減，記錯由業者更正': async (w) => {
     await w.start('剛登錄');
     await at(w, '');
@@ -1504,7 +1563,8 @@ const ORDER = {
     await w.press('快轉到安心代管辦好入住');
     await agree(w, '業者辦好入住');
     await w.home();
-    await w.page.getByRole('link', { name: '去處理：4 樓委託代管' }).click();
+    // 這一件待辦的按鈕改成直接記「記下收到 20,000 元」；要到委託頁，改按單位表 4 樓那一列的「看代管」
+    await w.page.getByRole('link', { name: '看代管：4 樓委託代管' }).click();
     w.expect('沒有自動扣代管費', (await agree(w, '業者還沒記')).left, 20000);
     await w.press('記下業者交來租金');
     await w.see('代收 1 期租金 20,000 元，業者還沒記代管費，要交給你 20,000 元');
@@ -1778,7 +1838,8 @@ const ORDER = {
     await w.page.evaluate(() => (location.hash = '/properties'));
     await w.page.waitForTimeout(100);
     await w.press('河邊公寓');
-    await w.see('要處理的事');
+    // 主頁那一區原本叫「要處理的事」，現在叫「待辦」。只看字會撞到側欄的「我的待辦」，改看那一區的標題
+    await todoPart(w).getByRole('heading', { name: '待辦', exact: true }).waitFor().catch(() => w.bad('看不到「待辦」那一區'));
   },
   '押金抵扣-三種去向': async (w) => {
     await w.start('剛登錄');
@@ -2145,6 +2206,8 @@ const ORDER = {
     await w.press('快轉到核對完成');
     await w.press('之後再說');
     await w.see('超過 3 個月');
+    // 頁首原本有「謄本超過 3 個月」的標籤；現在同一件事寫在「要知道」，多久以前申請的寫成人話
+    w.expect('舊謄本的提醒寫在「要知道」', /謄本舊了\s*謄本是 \d+ (天|個月)前申請的（2026-06-01），超過 3 個月，內容可能已經不同。/.test(await w.page.locator('section[data-part="要知道"]').innerText()));
     await w.tab('登記');
     w.expect('舊謄本的提醒就在限制旁邊', /沒有查封。謄本超過 3 個月，可能已經不同/.test(await w.page.locator('dt', { hasText: /^有什麼限制$/ }).locator('+ dd').innerText()));
     await w.shot('舊謄本-提醒在限制旁邊', true);
@@ -2209,7 +2272,7 @@ const ORDER = {
     await leftIs(w, 1);
     await w.see('買方接不接手');
     w.expect('清單上只剩等買方決定的那一列', await w.page.locator('[role=listitem][data-done=false]').allInnerTexts().then((x) => x.map((t) => /買方接不接手/.test(t))), [true]);
-    w.expect('兩個答案都是白色按鈕，頁首沒有黑色按鈕', await w.page.locator('[data-scroll-region] [data-slot=button][data-variant=default]').count(), 0);
+    w.expect('兩個答案都是白色按鈕，整頁沒有黑色按鈕', await w.page.locator('[data-scroll-region] [data-slot=button][data-variant=default]').count(), 0);
     await w.shot('只剩等買方決定', true);
     await agree(w, '只剩等買方決定');
   },
@@ -2487,7 +2550,7 @@ const TITLES = {
     await w.fill({ '專有部分面積（平方公尺）（選填）': '62.15', '主要用途（選填）': '住家用', '坐落地號（選填）': '56' });
     await w.press('存好');
     await w.home();
-    await w.page.getByRole('link', { name: '繼續辦：整間出租' }).click();
+    await todoPart(w).getByRole('link', { name: '繼續辦：整間出租' }).click();
     await has(w, '還缺：各層面積、有沒有車位');
     await w.press('補齊房屋資料');
     w.expect('只問還缺的', await w.page.getByLabel('主要用途', { exact: true }).count(), 0);
@@ -2601,7 +2664,9 @@ const TITLES = {
     await w.press('記下簽了買賣契約');
     await w.press('記下來');
     w.expect('有查封不能過戶', await w.page.getByRole('button', { name: '記下過戶', exact: true }).isDisabled());
-    await has(w, '要辦的事都辦好了', false);
+    // 原本看「要辦的事都辦好了」；現在說「可以記過戶了」的是待辦上面那一塊的「過戶以前的事都辦好了」，被查封擋住時不得出現
+    await has(w, '過戶以前的事都辦好了', false);
+    await has(w, '現在不能記過戶');
     await w.shot('有查封-不能過戶', true);
     await w.press('看登記');
     // 法院准許的文件：核對過就能簽租約，過戶仍然不行

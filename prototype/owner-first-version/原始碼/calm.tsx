@@ -1,9 +1,10 @@
 // 兩頁樣本的共用版面（第二棒，排法甲）：一欄。頁首一列 → 待辦（第一件用全頁最大的字）→ 要知道 → 這一頁的主體 → 頁籤。
 // 元件全部是官方的（official/ui），這裡只排版。和 DESIGN.md 不同的地方列在「兩頁樣本-層次與配色-說明.md」。
+// 分區的小標與粗體短語用 600，不用 500：微軟正黑體只有細、一般、粗三種，500 會畫成一般，等於沒有加粗。
 // 層次的規則：字級只有四種（20 待辦第一件、16 頁面標題、14 內文、12 欄名與日期）；主色只給主要按鈕與目前位置；
 // 列上的動作是有底線的文字連結，最常用的一個露出，三個以上其餘才收進「⋯」。
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowRightIcon, CheckIcon, EllipsisIcon } from 'lucide-react';
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, EllipsisIcon } from 'lucide-react';
 import Link from 'next/link';
 import { PageShell } from '@/components/reui/blocks/sidebar-07/page-shell';
 import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
@@ -11,11 +12,11 @@ import { Button } from '@/components/reui/official/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/reui/official/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
 import { Grid } from './content';
-import { ActButton, LIST, Notice, SIDEBAR, startAct, useUi, type Act, type Status } from './ui';
+import { ActButton, LIST, SIDEBAR, startAct, useUi, type Act, type Status } from './ui';
 
 /* ---------- 一列的動作 ---------- */
 /** 一列收起來的動作。acts 用完整的名稱（給報讀器），more 只寫動作。 */
-export function RowMenu({ name, acts = [], more = [] }: { name: string; acts?: readonly (Act | null | undefined | false)[]; more?: readonly Act[] }) {
+export function RowMenu({ name, acts = [], more = [], text }: { name: string; acts?: readonly (Act | null | undefined | false)[]; more?: readonly Act[]; text?: boolean }) {
   const ui = useUi();
   const trigger = useRef<HTMLButtonElement>(null);
   const picked = useRef<Act | null>(null);
@@ -32,9 +33,17 @@ export function RowMenu({ name, acts = [], more = [] }: { name: string; acts?: r
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={trigger} variant="ghost" size="icon-sm" aria-label={`其他：${name}`} data-row-menu="">
-          <EllipsisIcon />
-        </Button>
+        {text ? (
+          // 這一列沒有露出來的動作時，選單寫出「其他」兩個字，不只放一個沒有字的圖示
+          <Button ref={trigger} variant="ghost" size="sm" aria-label={`其他：${name}`} data-row-menu="">
+            其他
+            <ChevronDownIcon data-icon="inline-end" aria-hidden />
+          </Button>
+        ) : (
+          <Button ref={trigger} variant="ghost" size="icon-sm" aria-label={`其他：${name}`} data-row-menu="">
+            <EllipsisIcon />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
@@ -55,8 +64,11 @@ export function RowMenu({ name, acts = [], more = [] }: { name: string; acts?: r
   );
 }
 
-/** 有底線的文字連結：列上的動作都用它。字色和內文相同，靠底線認得出能按，不用主色。高 24px。 */
-const LINK = 'h-6 rounded-sm px-0 font-normal text-foreground underline decoration-aux underline-offset-4 hover:decoration-foreground';
+/**
+ * 有底線的文字連結：列上的動作都用它。字色和內文相同，靠底線認得出能按，不用主色。高 24px。
+ * 兩種分得出來：只是去另一頁看的，後面帶箭頭；按了會記下東西的（先開對話框確認），字重一級、沒有箭頭。
+ */
+const LINK = 'h-6 rounded-sm px-0 text-foreground underline decoration-aux underline-offset-4 hover:decoration-foreground has-data-[icon=inline-end]:pr-0';
 export function LinkAct({ act }: { act: Act }) {
   const ui = useUi();
   const why = useId();
@@ -66,21 +78,22 @@ export function LinkAct({ act }: { act: Act }) {
         <span id={why} className="max-w-xs text-right text-balance wrap-anywhere text-muted-foreground">
           {act.off}
         </span>
-        <Button variant="link" size="sm" className={LINK} disabled aria-label={act.name} aria-describedby={why} data-row-act="">
+        <Button variant="link" size="sm" className={`${LINK} font-normal`} disabled aria-label={act.name} aria-describedby={why} data-row-act="">
           {act.label}
         </Button>
       </>
     );
   if (act.href)
     return (
-      <Button asChild variant="link" size="sm" className={LINK} data-row-act="">
+      <Button asChild variant="link" size="sm" className={`${LINK} font-normal`} data-row-act="">
         <Link href={act.href} aria-label={act.name}>
           {act.label}
+          <ArrowRightIcon data-icon="inline-end" aria-hidden />
         </Link>
       </Button>
     );
   return (
-    <Button variant="link" size="sm" className={LINK} aria-label={act.name} data-row-act="" onClick={() => startAct(ui, act)}>
+    <Button variant="link" size="sm" className={`${LINK} font-medium`} aria-label={act.name} data-row-act="" onClick={() => startAct(ui, act)}>
       {act.label}
     </Button>
   );
@@ -88,16 +101,25 @@ export function LinkAct({ act }: { act: Act }) {
 /**
  * 一列能做的事（原則 8）：最常用的一個露出來；一共只有一兩個就都露出來；三個以上，其餘收進「⋯」。
  * 「⋯」那一格一律留著寬度，沒有選單的列，連結也和其他列對齊。
+ * tuck：規則說要收起來的（more）一律留在選單裡，不因為動作少就露出來。例：等過戶時不叫人把房子租出去，「出租 1 樓」收在「其他」。
  */
-export function RowActs({ name, main, rest = [], more = [], slot = true }: { name: string; main?: Act | null; rest?: readonly (Act | null | undefined | false)[]; more?: readonly Act[]; slot?: boolean }) {
+export function RowActs({ name, main, rest = [], more = [], slot = true, tuck }: { name: string; main?: Act | null; rest?: readonly (Act | null | undefined | false)[]; more?: readonly Act[]; slot?: boolean; tuck?: boolean }) {
   const named = rest.filter((a): a is Act => !!a);
-  const all = [...(main ? [main] : []), ...named, ...more];
-  if (!all.length) return null;
+  const front = [...(main ? [main] : []), ...named];
+  const all = tuck ? front : [...front, ...more];
+  const hidden = tuck ? more : [];
+  if (!all.length && !hidden.length) return null;
   const open = all.length <= 2;
+  const shown = open ? all : all.slice(0, 1);
+  // 沒露出來的：先是有完整名稱的，再是只寫動作的
+  const menuNamed = front.filter((a) => !shown.includes(a));
+  const menuMore = more.filter((a) => !shown.includes(a));
   return (
     <div className="flex items-center justify-end gap-3">
-      {open ? all.map((a) => <LinkAct key={a.name ?? a.label} act={a} />) : <LinkAct act={all[0]} />}
-      {open ? slot && <span aria-hidden className="w-7 max-md:hidden" /> : <RowMenu name={name} acts={main ? named : named.slice(1)} more={main || named.length ? more : more.slice(1)} />}
+      {shown.map((a) => (
+        <LinkAct key={a.name ?? a.label} act={a} />
+      ))}
+      {menuNamed.length || menuMore.length ? <RowMenu name={name} acts={menuNamed} more={menuMore} text={!shown.length} /> : slot && <span aria-hidden className="w-7 max-md:hidden" />}
     </div>
   );
 }
@@ -155,9 +177,9 @@ export function LeadBlock({ lead }: { lead: Lead }) {
 /**
  * 待辦：一件一列，永遠在頁籤上面，還沒辦的一律全部列出，不收起來。
  * 還沒辦的第一件用全頁最大的字與唯一的主要按鈕（primary）；其餘是細列，動作是文字連結。
- * label：第一件上面的小字（賣掉這棟寫「下一件」）。fold：整張清單超過這麼多列時，辦好的先收成一行（只收一層）。
+ * label：第一件上面的小字（賣掉這棟寫「下一件」）。plain：沒有待辦的那一句用一般大小。fold：整張清單超過這麼多列時，辦好的先收成一行（只收一層）。
  */
-export function Lines({ title, count, lines, empty, fold = 99, primary, label }: { title: string; count?: string; lines: readonly Line[]; empty?: string; fold?: number; primary?: boolean; label?: string }) {
+export function Lines({ title, count, lines, empty, fold = 99, primary, label, plain }: { title: string; count?: string; lines: readonly Line[]; empty?: string; fold?: number; primary?: boolean; label?: string; plain?: boolean }) {
   const [all, setAll] = useState(false);
   const done = lines.filter((x) => x.done).length;
   const folded = lines.length > fold && done > 0 && !all;
@@ -169,7 +191,7 @@ export function Lines({ title, count, lines, empty, fold = 99, primary, label }:
   return (
     <section aria-labelledby={id} data-part={title} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 id={id} className="font-medium">
+        <h2 id={id} className="font-semibold">
           {title}
         </h2>
         {count && <span className="tabular-nums">{count}</span>}
@@ -215,10 +237,18 @@ export function Lines({ title, count, lines, empty, fold = 99, primary, label }:
           ))}
         </div>
       ) : (
-        empty && <p>{empty}</p>
+        // 沒有待辦也是這一頁第一個要回答的事：同樣用最大的字，不加底色。plain：上面已經有一塊大字時，這一句用一般大小
+        empty &&
+        (plain ? (
+          <p>{empty}</p>
+        ) : (
+          <p data-hero="" className="text-xl font-semibold">
+            {empty}
+          </p>
+        ))
       )}
       {folded && (
-        <Button variant="link" size="sm" className={`${LINK} self-start`} onClick={() => setAll(true)}>
+        <Button variant="link" size="sm" className={`${LINK} self-start font-normal`} onClick={() => setAll(true)}>
           看辦好的 {done} 件
         </Button>
       )}
@@ -229,27 +259,35 @@ export function Lines({ title, count, lines, empty, fold = 99, primary, label }:
 /* ---------- 要知道 ---------- */
 export interface Heed {
   id: string;
+  /** 這一行在講什麼，粗體，掃過去就認得出來（有房貸抵押、保管押金多少、哪一天什麼到期）。 */
+  lead?: string;
   text: string;
   act?: Act;
 }
-/** 長期的事實（抵押、押金、謄本多久以前申請的）：一般文字，一件一行，不用顏色。現在擋住你的事不放這裡，放待辦。 */
+/**
+ * 長期的事實（抵押、押金、謄本多久以前申請的、哪一天什麼到期）：一般文字，一件一行，不用顏色。現在擋住你的事不放這裡，放待辦。
+ * 每一行左邊一個粗體的短語，右邊才是句子：不用逐句讀，也看得出有哪幾件。
+ */
 export function Knows({ items }: { items: readonly Heed[] }) {
   const id = useId();
   if (!items.length) return null;
   return (
     <section aria-labelledby={id} data-part="要知道" className="flex flex-col gap-2">
-      <h2 id={id} className="font-medium">
+      <h2 id={id} className="font-semibold">
         要知道
       </h2>
       <ul className="flex flex-col gap-2">
         {items.map((x) => (
-          <li key={x.id} className="wrap-anywhere tabular-nums">
-            {x.text}
-            {x.act && (
-              <span className="ml-2 inline-flex align-baseline">
-                <LinkAct act={x.act} />
-              </span>
-            )}
+          <li key={x.id} className="grid gap-x-4 md:grid-cols-[11rem_1fr]">
+            <span className="font-semibold wrap-anywhere tabular-nums">{x.lead}</span>
+            <span className="wrap-anywhere tabular-nums">
+              {x.text}
+              {x.act && (
+                <span className="ml-2 inline-flex align-baseline">
+                  <LinkAct act={x.act} />
+                </span>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -263,16 +301,17 @@ export interface Stage {
   note?: string;
   state: 'done' | 'now' | 'next';
 }
-/** 一行字：辦過的打勾，現在這一步加粗並用主色（目前位置），還沒到的用輔助色。不能按。 */
+/** 一行字：辦過的打勾，現在這一步寫「現在：」、加粗並用主色（目前位置），還沒到的用輔助色。不能按。 */
 export function Stages({ items }: { items: readonly Stage[] }) {
   return (
     <ol aria-label="走到哪一步" data-part="走到哪一步" className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {items.map((x, i) => (
         <li key={x.label} aria-current={x.state === 'now' ? 'step' : undefined} data-state={x.state} className="flex items-center gap-2">
           {i > 0 && <ArrowRightIcon aria-hidden className="size-3 text-aux" />}
-          <span className={x.state === 'now' ? 'font-medium text-primary-text tabular-nums' : x.state === 'done' ? 'flex items-center gap-1 text-muted-foreground tabular-nums' : 'text-aux tabular-nums'}>
+          <span className={x.state === 'now' ? 'font-semibold text-primary-text tabular-nums' : x.state === 'done' ? 'flex items-center gap-1 text-muted-foreground tabular-nums' : 'text-aux tabular-nums'}>
             {x.state === 'done' && <CheckIcon aria-hidden className="size-3.5" />}
-            <span className="sr-only">{x.state === 'done' ? '辦過了：' : x.state === 'now' ? '現在：' : '還沒到：'}</span>
+            {/* 現在那一步寫出「現在」：轉成灰階、或分不出顏色的人，也認得出是哪一步 */}
+            {x.state === 'now' ? '現在：' : <span className="sr-only">{x.state === 'done' ? '辦過了：' : '還沒到：'}</span>}
             {x.label}
             {x.note && <span className="font-normal"> {x.note}</span>}
           </span>
@@ -289,7 +328,7 @@ export function TabHead({ title, note, children }: { title?: string; note?: stri
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-col">
-        {title && <h2 className="font-medium">{title}</h2>}
+        {title && <h2 className="font-semibold">{title}</h2>}
         {note && <p className="wrap-anywhere text-muted-foreground tabular-nums">{note}</p>}
       </div>
       {children && <div className="flex shrink-0 flex-wrap items-center gap-3">{children}</div>}
@@ -298,10 +337,10 @@ export function TabHead({ title, note, children }: { title?: string; note?: stri
 }
 /** 頁籤右上的動作：文字連結。 */
 export const SmallAct = ({ act }: { act: Act }) => <LinkAct act={act} />;
-/** 表格：沒有外框，欄名用輔助色的小字，一列一條底線。欄位的對齊與手機的排法沿用原本的 Grid。 */
-export function Sheet({ name, ...props }: React.ComponentProps<typeof Grid> & { name?: string }) {
+/** 表格：沒有外框，欄名用輔助色的小字，一列一條底線。欄位的對齊與手機的排法沿用原本的 Grid。narrow：第一欄是「1 樓」這種短字，固定寬度；放動作的最後一欄剛好夠寬。 */
+export function Sheet({ name, narrow, ...props }: React.ComponentProps<typeof Grid> & { name?: string; narrow?: boolean }) {
   return (
-    <div data-slot="sheet" data-name={name} className="flex flex-col gap-2 [&_th]:h-8 [&_th]:text-xs [&_th]:font-normal [&_th]:text-aux [&_th:first-child]:pl-0 [&_td]:md:h-10 [&_td:first-child]:md:pl-0 [&_td:last-child]:md:pr-0 [&_th:last-child]:pr-0">
+    <div data-slot="sheet" data-name={name} data-narrow={narrow || undefined} className="md:data-narrow:[&_th:first-child]:w-20 md:[&_th:last-child:has(.sr-only)]:w-px flex flex-col gap-2 [&_th]:h-8 [&_th]:text-xs [&_th]:font-normal [&_th]:text-aux [&_th:first-child]:pl-0 [&_td]:md:h-10 [&_td:first-child]:md:pl-0 [&_td:last-child]:md:pr-0 [&_th:last-child]:pr-0">
       <Grid {...props} />
     </div>
   );
@@ -333,15 +372,18 @@ export function Timeline({ past, empty, first = 8 }: { past: readonly Moment[]; 
       <ol className="flex flex-col">
         {(cut ? past.slice(0, first) : past).map((x) => (
           <li key={x.id} className="flex min-h-10 flex-wrap items-baseline gap-x-4 border-b py-2 last:border-b-0">
-            <time className="w-24 shrink-0 text-xs text-aux tabular-nums">{x.date}</time>
+            <time className="w-36 shrink-0 text-xs whitespace-nowrap text-aux tabular-nums">{x.date}</time>
             <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-baseline gap-x-3">
               <span className="wrap-anywhere tabular-nums">{x.title}</span>
               {x.note && <span className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</span>}
             </div>
             {x.tag &&
               (x.href ? (
-                <Button asChild variant="link" size="sm" className={LINK}>
-                  <Link href={x.href}>{x.tag}</Link>
+                <Button asChild variant="link" size="sm" className={`${LINK} font-normal`}>
+                  <Link href={x.href}>
+                    {x.tag}
+                    <ArrowRightIcon data-icon="inline-end" aria-hidden />
+                  </Link>
                 </Button>
               ) : (
                 <span className="text-muted-foreground">{x.tag}</span>
@@ -350,7 +392,7 @@ export function Timeline({ past, empty, first = 8 }: { past: readonly Moment[]; 
         ))}
       </ol>
       {cut && (
-        <Button variant="link" size="sm" className={`${LINK} self-start`} onClick={() => setAll(true)}>
+        <Button variant="link" size="sm" className={`${LINK} self-start font-normal`} onClick={() => setAll(true)}>
           看全部 {past.length} 筆
         </Button>
       )}
@@ -367,6 +409,8 @@ export interface CalmTab {
 }
 interface CalmProps {
   title: string;
+  /** 剛記完的那一筆記錯了，怎麼改回來。有才畫，接在結果那一行後面。 */
+  undo?: Act | null;
   /** 只放現在的狀況（等過戶、有查封、以前持有的）。長期的事實寫在「要知道」。 */
   tags?: readonly Status[];
   context?: string;
@@ -377,9 +421,16 @@ interface CalmProps {
   top?: ReactNode;
   tabs: readonly CalmTab[];
 }
-export function CalmPage({ title, tags = [], context, more = [], second = [], parent = LIST, top, tabs }: CalmProps) {
+export function CalmPage({ title, undo, tags = [], context, more = [], second = [], parent = LIST, top, tabs }: CalmProps) {
+  const { store } = useUi();
   const [tab, setTab] = useState(tabs[0]?.key);
   const now = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key;
+  const box = useRef<HTMLDivElement>(null);
+  /** 頁籤在頁面最下面：換頁籤時捲到看得到內容，不會像沒有反應。 */
+  const pick = (key: string) => {
+    setTab(key);
+    requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest' }));
+  };
   return (
     <PageShell sidebar={SIDEBAR} parent={parent} title={title} template="detail">
       <div data-calm="" className="@container/main flex w-full max-w-4xl flex-1 flex-col gap-6 text-sm">
@@ -410,12 +461,22 @@ export function CalmPage({ title, tags = [], context, more = [], second = [], pa
             </div>
           )}
         </div>
-        {/* 剛做完的那一行結果。沒有的時候這一格不佔間距 */}
-        <div className="*:last:mb-0 has-[>[role=status]:empty]:-mb-6">
-          <Notice />
+        {/* 剛做完的那一行結果：打勾加主要內容的顏色，沒有框（有框的灰字像還沒填的輸入框）。記錯了能就地改回來。沒有的時候這一格不佔間距 */}
+        <div className="has-[>[role=status]:empty]:-mb-6">
+          <div role="status" data-part="剛做完" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {store.notice && (
+              <>
+                <span className="flex items-baseline gap-2 font-medium wrap-anywhere tabular-nums">
+                  <CheckIcon aria-hidden className="size-4 shrink-0 self-center" />
+                  {store.notice}
+                </span>
+                {undo && <LinkAct act={undo} />}
+              </>
+            )}
+          </div>
         </div>
         {top}
-        <Tabs value={now} onValueChange={setTab} className="gap-4">
+        <Tabs ref={box} value={now} onValueChange={pick} className="scroll-mb-4 gap-4">
           {/* 沒選到的頁籤：官方是主文字色的六成透明，在兩套配色上只有 4.49:1，改用次要文字的顏色 */}
           <div className="border-b pb-1">
             <TabsList variant="line" aria-label="其他資料" className="max-w-full flex-wrap justify-start gap-x-4">
