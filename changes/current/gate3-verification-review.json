@@ -25,8 +25,8 @@
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "併版前的 commit a533243a 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52188012631）。併版後的重跑中"
+      "status": "verified",
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52224538412（併版後的 commit cea3d35f，全部通過；12 組共 28603 項測試通過，含真實 PostgreSQL 的續約測試 45 項、0 項略過）"
     },
     {
       "item": "和 #1603 合起來才會出錯：上一件已登記終止通知時仍被當成續約結束，押金被轉走",
@@ -136,7 +136,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52188012631）。npm run verify 在本機逾時兩次，沒有跑完，由 CI 驗",
+      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52224538412）。npm run verify 在本機逾時兩次，沒有跑完，由 CI 驗",
       "status": "honestly_limited"
     },
     {
