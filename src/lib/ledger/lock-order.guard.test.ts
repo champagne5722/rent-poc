@@ -31,7 +31,8 @@ const DEPOSIT_LEDGER_LOCKERS: Record<string, CaseLock> = {
 };
 
 const CASE_LOCK = /\b(lockCase|lockReceiptCase)\(/;
-const DEPOSIT_LEDGER_LOCK = /org\.deposit_ledgers\b[^`'"]*\bFOR UPDATE\b/;
+// 同一段 SQL 字串內（到反引號為止）出現 FOR UPDATE。字串裡可以有單引號（例如 current_setting('app.org_id', true)）
+const DEPOSIT_LEDGER_LOCK = /org\.deposit_ledgers\b[^`]*?\bFOR UPDATE\b/;
 const JOURNAL_WRITE = /\b(postJournal|reverseJournal)\(/;
 
 function sourceFiles(dir: string): string[] {
@@ -83,6 +84,7 @@ describe('寫案件的帳：先鎖案件，再鎖押金台帳', () => {
   it('偵測規則本身有效', () => {
     expect(DEPOSIT_LEDGER_LOCK.test('SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE')).toBe(true);
     expect(DEPOSIT_LEDGER_LOCK.test('SELECT status FROM org.deposit_ledgers WHERE case_id = $1')).toBe(false);
+    expect(DEPOSIT_LEDGER_LOCK.test("SELECT status FROM org.deposit_ledgers WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) FOR UPDATE")).toBe(true);
     expect(CASE_LOCK.test('await lockCase(tx, caseId)')).toBe(true);
     expect(JOURNAL_WRITE.test('await postJournal(tx, input)')).toBe(true);
     // 順序反過來會被抓到
