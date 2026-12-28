@@ -116,8 +116,9 @@ test('只比對有效的條目：作廢與待確認的不比對', () => {
   assert.equal(builtinIsActive({ ...item, sources: ['#952 comment 7855857517'] }), true);
   assert.equal(builtinIsActive({ ...item, kind: '原話' }), true);
   assert.equal(builtinIsActive({ ...item, kind: '原話', status: '作廢' }), false);
-  assert.ok(register.items.find(({ id }) => id === 'S34').triggers, 'S34 有線索，只是還沒確認');
-  assert.deepEqual(sentence('資產頁顯示現值'), []);
+  assert.ok(register.items.find(({ id }) => id === 'S37').triggers, 'S37 有線索，只是還沒確認');
+  assert.deepEqual(sentence('欄位照 Linear 的做法'), []);
+  assert.deepEqual(sentence('資產頁可以填現值'), [], 'S34 改成可以填之後不得再擋');
 });
 
 test('訊息寫出位置、那一句、編號與內容、原話與日期、三條出路', () => {
