@@ -1232,8 +1232,9 @@ async function agree(w, what) {
         if (!acts(r).length && !/等買方決定|等承租人確認/.test(t(r))) bad.push(`「${t(r)}」那一列沒有按鈕`);
         if (/接不接手/.test(t(r)) && acts(r).filter((x) => /接手$/.test(x)).length !== 2) bad.push(`「${t(r)}」沒有兩個答案`);
       }
-      const main = document.querySelector('[data-slot="page-actions"] [data-slot=button][data-variant=default]');
-      if (main && /接手/.test(t(main))) bad.push('頁首替買方選了接手');
+      // 黑色按鈕不管在頁首還是清單上，都不得是接手或不接手
+      const main = document.querySelector('[data-scroll-region] [data-slot=button][data-variant=default]');
+      if (main && /接手/.test(t(main))) bad.push('黑色按鈕替買方選了接手');
       const text = t(document.querySelector('[data-scroll-region]'));
       if (/還要交接 \d+ 件/.test(text) && text.includes('沒有要辦的事。')) bad.push('說還有要交接的，又說沒有要辦的事');
       return bad;

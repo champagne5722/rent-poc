@@ -32,7 +32,7 @@ const BREAKS = [
   ['租約上的出租人寫「你」', 'lease.tsx', "items={[['出租人', s.asset.claim],", "items={[['出租人', '你'],", '先後', '紙本印得出來', '出租人寫姓名'],
   ['租約沒有簽名欄', 'lease.tsx', '{`${role}簽名`}', '{`${role}姓名`}', '先後', '紙本印得出來', '出租人簽名'],
   ['付給業者寫成負數', 'mandate.tsx', '${given < 0 ? `你已經補給${m.who} ${yuan(-given)}` : `已經交給你 ${yuan(given)}`}', '已經交給你 ${yuan(given)}', '先後', '你付給業者', '-1,500'],
-  ['說明的詞和標籤不同', 'sale.tsx', "ask.map((x) => `「${x}」`).join('、')", "'「買方可以不接」'", '先後', '沒押金的新租約', '下面標「等買方同意」'],
+  ['說明的詞和標籤不同', 'sale.tsx', "ask.map((x) => `「${x}」`).join('、')", "'「買方可以不接」'", '先後', '沒押金的新租約', '標「等買方同意」'],
   ['沒入住也問修理費', 'lease-acts.ts', '...(all && c.movedIn\n', '...(all\n', '先後', '還沒入住就賣', '不問修理費'],
   ['查封中還說由買方重新簽', 'sale.tsx', "note: seizedWhy(s) ?", "note: !s.today ?", '登記', '有查封-不能過戶', '這一份現在不能簽'],
   ['今天才到期也算欠', 'owner-rules.ts', 'list.filter((p) => p.due < s.today);', 'list.filter((p) => p.due <= s.today);', '先後', '催租有紀錄', '今天要收'],
@@ -43,13 +43,15 @@ const BREAKS = [
   ['所有權人是空的', 'register.tsx', 'draft && Object.keys(draft).length ? draft', 'draft ? draft', '先後', '登錄第三間', '所有權人帶入'],
   ['等過戶還叫人把空房租出去', 'unit-acts.ts', "i.kind === 'empty' && !selling(s) && !i.going", "i.kind === 'empty' && !i.going", '先後', '等過戶時不叫人', '空房不列成待辦|賣-等過戶時不叫人'],
   ['等過戶時出租、續約前沒提醒', 'title-acts.ts', '(selling(s) ? [SELLING] : [])', '(!s.today ? [SELLING] : [])', '先後', '等過戶時不叫人', '簽了買賣契約，等過戶'],
-  ['押金的按鈕搬到頁首，那一列就沒有', 'sale.tsx', ': depAct(d) ?', ': d !== first && depAct(d) ?', '先後', '沒押金的新租約', '那一列沒有按鈕'],
-  ['要辦的事搬到頁首，那一列就沒有', 'sale.tsx', '{sale && r.main && <ActButton', '{sale && r.main && r !== next && <ActButton', '先後', '還沒入住就賣', '那一列沒有按鈕'],
-  ['頁首替買方選了接手', 'sale.tsx', 'next.main!.label } : null;', 'next.main!.label } : wait.length ? accept(ui, wait[0]) : null;', '先後', '只剩等買方決定', '頁首替買方選|頁首沒有黑色'],
-  ['說還有一件，又說沒有要辦的事', 'sale.tsx', 'sold && saleLeft(ui).all ?', 'sold && !s.today ?', '先後', '只剩等買方決定', '又說沒有要辦的事|剩下的在上面'],
+  // 下面四條是兩頁樣本換排法之後改寫的：頁首不再放捷徑，押金與等買方決定的都列在同一張清單，所以改成弄壞清單
+  ['押金那一列沒有按鈕', 'sale.tsx', 'main: depAct(d), menu: [direct(d)] })));', 'main: null, menu: [] })));', '先後', '沒押金的新租約', '那一列沒有按鈕|走不下去'],
+  ['要辦的事那一列沒有按鈕', 'sale.tsx', 'main: sale ? r.main : null, menu: [sale && r.undo] }));', 'main: null, menu: [sale && r.undo] }));', '先後', '還沒入住就賣', '那一列沒有按鈕|走不下去'],
+  ['黑色按鈕替買方選了接手', 'calm.tsx', 'primary={primary && i === 0 && !x.done && !x.other}', 'primary={primary && i === 0 && !x.done}', '先後', '只剩等買方決定', '替買方選|頁首沒有黑色'],
+  ['頁首的件數和清單對不起來', 'sale.tsx', "all ? { label: '還要交接', value: `${all} 件` }", "all ? { label: '還要交接', value: `${all + 1} 件` }", '先後', '只剩等買方決定', '還要交接幾件|待交接件數'],
   ['沒入住的寫成搬走', 'lease-acts.ts', "c.movedIn ? `${who}搬走了，押金也處理好了` : `${who}沒有入住，租約結清了`", '`${who}搬走了，押金也處理好了`', '先後', '還沒入住就賣', '沒有入住|搬走了'],
   ['補償沒有寫進租約頁', 'owner-rules.ts', '...(a.comp ? { comp: a.comp } : {}),', '', '先後', '還沒入住就賣', '另外補償'],
-  ['手機的按鈕把頁面撐開', 'ui.tsx', 'flex min-w-0 flex-wrap items-center gap-2', 'flex w-[600px] items-center gap-2', '手機', '', '左右超出'],
+  // 兩頁樣本不能按的按鈕不再用 ui.tsx 那個寫法，改成弄壞清單每一列放按鈕的那一格
+  ['手機的按鈕把頁面撐開', 'calm.tsx', '<ItemActions className="shrink-0 gap-1">', '<ItemActions className="w-[600px] shrink-0 gap-1">', '手機', '', '左右超出|畫面外|橫向捲軸'],
   ['過戶後不能更正結清的金額', 'owner-rules.ts', "'settle', 'fixSettle',", "'settle',", '先後', '沒結清', '更正|走不下去'],
 ];
 const run = async ([name, file, from, to, only, group, want]) => {
@@ -71,7 +73,8 @@ const run = async ([name, file, from, to, only, group, want]) => {
 };
 // 拆開同時跑：PART=1/3 到 PART=3/3
 const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);
-const queue = BREAKS.filter((_, i) => i % parts === part - 1);
+// 只跑名字裡有這幾個字的：PICK=清單
+const queue = BREAKS.filter((_, i) => i % parts === part - 1).filter(([name]) => !process.env.PICK || process.env.PICK.split('|').some((x) => name.includes(x)));
 let missed = 0;
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let b; (b = queue.shift()); ) {
