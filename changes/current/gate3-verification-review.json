@@ -50,14 +50,14 @@
     },
     {
       "ceo_requirement": "不改產品程式；發現產品錯就開票",
-      "delivered_evidence": "src 與 db 沒有改動；開了 #1777",
-      "status": "fulfilled"
+      "delivered_evidence": "git diff origin/dev...HEAD 在 src/ 與 db/ 底下是 0 個檔；產品錯開了 #1777",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 0,
+    "ceo_decision_rounds": 1,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }

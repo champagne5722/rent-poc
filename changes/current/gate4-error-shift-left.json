@@ -10,7 +10,7 @@
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/demo-acceptance-lifecycle.mjs 的 tenantFeedbackFlow（驗收項目「案件生命週期：承租人送出報修後看到已送出」）"
+      "new_check_or_test_ref": "scripts/ci/demo-acceptance-lifecycle.mjs"
     }
   ]
 }
