@@ -8,9 +8,9 @@ import { GET as getPaperStatus, POST as postUpload } from '@/app/api/contracts/[
 import { useAbandonKit as setupDraftKit, type Draft } from '@/lib/contracts/abandon-sending-suite';
 import { DATA_DIR } from '@/lib/db';
 import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
+import { expectSwitchedCallsReviewed, installSwitchedCallRecorder, type SwitchedRegistryCalls } from '@/lib/case-custody-record/switched-registry-calls-test-kit';
 import { callAs } from '@/lib/pg/concurrent-route-test-kit';
 import { withTx } from '@/lib/pg/database';
-import { pgliteDriver } from '@/lib/pg/drivers';
 import { setupRouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { RequestContext } from '@/lib/request-context';
@@ -37,10 +37,12 @@ vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) =>
 );
 afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
+let switchedCalls!: SwitchedRegistryCalls;
 const t = setupDraftKit(async () => {
   const kit = await setupRouteDb();
   await kit.reset();
-  return { kit, driver: await kit.asOwner(async (db) => pgliteDriver(db)), close: () => kit.close() };
+  switchedCalls = await installSwitchedCallRecorder(kit);
+  return { kit, driver: switchedCalls.driver, close: () => kit.close() };
 });
 
 const ids = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -145,4 +147,8 @@ describe('業者經手時不變', () => {
     const view = await getPublicView(publicReq('GET'), { params: Promise.resolve({ code: links[0].code }) });
     expect((((await view.json()) as Reply['body']).data).practice_name).toBe(names.practice);
   });
+});
+
+describe('屋主切過去的交易', () => {
+  it('紙本簽署的流程裡呼叫的 registry 函式都審過', () => expectSwitchedCallsReviewed(switchedCalls.seen));
 });

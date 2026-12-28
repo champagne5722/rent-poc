@@ -22,6 +22,7 @@ export const DEPOSIT_HOLDER_MESSAGE_TEXT: Record<string, string> = {
   'deposit_holder.warn.manager_holds_deposit': '代管業者持有押金時，有公告義務。',
   'deposit_holder.warn.fix_mandate': '委託管理合約的委託範圍沒有押金管理，請先修改委託管理合約。',
   'deposit_holder.warn.rule_unmatched': '押金帳戶規則沒有命中，請確認押金持有人。',
+  'deposit_holder.warn.held_by_previous_handler': '這筆押金收在前一手業者的收款帳戶，還沒有交回。請和業者確認交還。',
 };
 
 export const SOCIAL_HOUSING_LABELS = {

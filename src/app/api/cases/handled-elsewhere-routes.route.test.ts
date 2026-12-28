@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useAbandonKit as setupDraftKit, type Draft } from '@/lib/contracts/abandon-sending-suite';
 import { DATA_DIR } from '@/lib/db';
 import { callAs } from '@/lib/pg/concurrent-route-test-kit';
-import { pgliteDriver } from '@/lib/pg/drivers';
+import { expectSwitchedCallsReviewed, installSwitchedCallRecorder, type SwitchedRegistryCalls } from '@/lib/case-custody-record/switched-registry-calls-test-kit';
 import { taipeiDateOf } from '@/lib/review-period';
 import { setupRouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -30,10 +30,12 @@ vi.mock('@/lib/current-request-context', async () => ({
 }));
 afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
+let switchedCalls!: SwitchedRegistryCalls;
 const t = setupDraftKit(async () => {
   const kit = await setupRouteDb();
   await kit.reset();
-  return { kit, driver: await kit.asOwner(async (db) => pgliteDriver(db)), close: () => kit.close() };
+  switchedCalls = await installSwitchedCallRecorder(kit);
+  return { kit, driver: switchedCalls.driver, close: () => kit.close() };
 });
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
@@ -196,5 +198,12 @@ describe('屋主接手的案件，每一支 API 都認得', () => {
 
   it('除了寫明原因的，每一支都認得屋主接手的案件', () => {
     expect([...known].filter(([, seen]) => !seen).map(([key]) => key).sort()).toEqual(Object.keys(NOT_FOR_OWNER).sort());
+  });
+
+  // 上面每一支 API 都用屋主的身分打過。屋主的交易切到業者的組織之後直接呼叫的 registry 函式，必須都審過：
+  // 這些函式多數只看 app.org_id，會把屋主當成業者回答（switched-registry-calls-test-kit.ts）
+  it('屋主切過去的交易裡呼叫的 registry 函式都審過', () => {
+    expect(switchedCalls.seen.size).toBeGreaterThan(0);
+    expectSwitchedCallsReviewed(switchedCalls.seen);
   });
 });

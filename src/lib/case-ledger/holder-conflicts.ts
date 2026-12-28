@@ -1,4 +1,4 @@
-import { evaluateHolderRule, type HolderKind, type HolderRuleAction } from '../deposit-rules';
+import { DEPOSIT_HOLDER_MESSAGE_KEYS, evaluateHolderRule, type HolderKind, type HolderRuleAction } from '../deposit-rules';
 import { loadHolderRules } from '../payment-accounts';
 import type { BusinessType, StatutoryCaseKind } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
@@ -12,6 +12,13 @@ import { getDepositBalance, toMoney } from './reads';
 // 押金負債的增減就記在那個帳戶上。收款記正，返還與沖銷記負。扣抵不經收款帳戶，不計入。
 // 所以「收取金額」是 收取 − 返還 − 沖銷，是押金曾經進入該帳戶的淨額，不是押金的現餘額。
 // 案件的押金現餘額為 0 時，押金已不在任何人手上，不列衝突。
+//
+// 換手之後（#1594，ADR-0124）：押金收在哪個帳戶是收款當時的事實，不因為換了經手方而改變。
+// - 今天的經手方自己登錄的帳戶：照今天的經手規則（coalesce(handled_as, business_type)）。
+// - 前一手登錄的帳戶：照簽約當時的業務類型（business_type）。代管業者持有的押金原本會警告或阻擋，
+//   案件交給屋主之後照自管規則重算會落到放行，屋主就看不出押金還在業者手上。這種列一律是 warn，
+//   訊息鍵是 warnHeldByPreviousHandler，規則編號留原本命中的那一列。
+// 押金移轉的分錄與交還清單不在這裡（#1557、#1595、#1761）。
 
 export interface HolderConflict {
   paymentAccountId: string;
@@ -28,7 +35,10 @@ export interface HolderConflict {
 
 interface CaseFacts {
   case_kind: StatutoryCaseKind;
+  /** 今天照哪一種規則經手。 */
   business_type: BusinessType | null;
+  /** 簽約當時的業務類型。 */
+  signed_business_type: BusinessType | null;
   social_housing: boolean;
 }
 
@@ -37,6 +47,8 @@ interface AccountRow {
   name: string;
   holder_kind: HolderKind;
   collected: string;
+  /** 這個帳戶是不是今天的經手方登錄的（org.account_of_case_handler，0570）。沒有換過手的案件一律是 true。 */
+  of_handler: boolean;
 }
 
 /**
@@ -45,14 +57,16 @@ interface AccountRow {
  * 一般代管案件由代管業者持有時得 warn_fix_mandate，社宅代管案件不受影響（block 與此條件無關）。
  */
 export async function listHolderConflicts(tx: OrgTx, caseId: string): Promise<HolderConflict[]> {
-  const facts = await tx.query<CaseFacts>(`SELECT case_kind, coalesce(handled_as, business_type) AS business_type, social_housing FROM org.cases WHERE id = $1 AND case_kind <> 'management'`, [caseId]);
+  const facts = await tx.query<CaseFacts>(`SELECT case_kind, coalesce(handled_as, business_type) AS business_type, business_type AS signed_business_type, social_housing
+       FROM org.cases WHERE id = $1 AND case_kind <> 'management'`, [caseId]);
   const caseFacts = facts.rows[0];
   // 業務類型 NULL 的包租案件與轉租案件照案件種類評估，不略過（MIL-203）。資料不一致時規則引擎回 warn，不放行
   if (!caseFacts) return [];
   if ((await getDepositBalance(tx, caseId)) <= 0) return [];
 
   const { rows } = await tx.query<AccountRow>(
-    `SELECT a.id AS payment_account_id, a.name, a.holder_kind, per_account.collected::text AS collected
+    `SELECT a.id AS payment_account_id, a.name, a.holder_kind, per_account.collected::text AS collected,
+            org.account_of_case_handler(a.id, $1) AS of_handler
        FROM (
          SELECT substr(bank.account, length('asset.bank.') + 1) AS payment_account_id,
                 sum(dep.credit - dep.debit) AS collected
@@ -73,7 +87,7 @@ export async function listHolderConflicts(tx: OrgTx, caseId: string): Promise<Ho
   for (const row of rows) {
     const evaluation = evaluateHolderRule(rules, {
       caseKind: caseFacts.case_kind,
-      businessType: caseFacts.business_type,
+      businessType: row.of_handler ? caseFacts.business_type : caseFacts.signed_business_type,
       socialHousing: caseFacts.social_housing,
       holderKind: row.holder_kind,
       mandateIncludesDeposit: false,
@@ -84,10 +98,11 @@ export async function listHolderConflicts(tx: OrgTx, caseId: string): Promise<Ho
       accountName: row.name,
       holderKind: row.holder_kind,
       collectedAmount: toMoney(row.collected),
-      action: evaluation.action,
+      // 前一手的帳戶：事實是「還沒交回」，不是要今天的經手方修委託或停止收款
+      action: row.of_handler ? evaluation.action : 'warn',
       ruleId: evaluation.ruleId,
       ruleVersion: evaluation.ruleVersion,
-      messageKey: evaluation.messageKey,
+      messageKey: row.of_handler ? evaluation.messageKey : DEPOSIT_HOLDER_MESSAGE_KEYS.warnHeldByPreviousHandler,
     });
   }
   return conflicts;

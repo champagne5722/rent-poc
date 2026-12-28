@@ -1,5 +1,6 @@
 import type { ContractType } from '@/lib/labels';
 import { premisesProfileOf } from '@/lib/lease-premises/terms';
+import { inOwnOrg } from '@/lib/pg/acting-org';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { TemplateBinding } from '@/lib/types';
 import { readPremisesMark } from './repository';
@@ -20,11 +21,13 @@ export const carriesPremises = (contractType: ContractType, binding: TemplateBin
 
 /**
  * 把租賃單位所屬物件當時的登記標示帶進草稿欄位，回傳新的欄位（不改傳入的物件）。
- * 契約類型不帶登記標示時原樣回傳。呼叫者組織讀不到這個物件的登記標示時回 null，由呼叫端決定怎麼回應。
+ * 契約類型不帶登記標示時原樣回傳。呼叫者組織（經手方切過來時是經手方自己的組織）讀不到這個物件的登記標示時回 null，由呼叫端決定怎麼回應。
  */
 export async function withPremisesMark<F extends TemplateBinding>(tx: OrgTx, contractType: ContractType, rentalUnitId: string, fields: F): Promise<F | null> {
   if (!carriesPremises(contractType, fields)) return fields;
-  const view = await readPremisesMark(tx, rentalUnitId);
+  // 登記標示是物件的事實，照「呼叫者的組織持有這個單位」讀。屋主處理接手的案件時交易切在前一手業者的組織，
+  // 業者因為申請而讀得到的那一份在委託結束後讀不到，所以回屋主自己的組織讀（#1594）。交易沒有切換時 inOwnOrg 直接執行
+  const view = await inOwnOrg(tx, () => readPremisesMark(tx, rentalUnitId));
   if (!view) return null;
   const { premises: _previous, ...rest } = fields as F & { premises?: PremisesMark }; // eslint-disable-line @typescript-eslint/no-unused-vars
   return (isEmptyPremises(view.mark) ? rest : { ...rest, premises: view.mark }) as F;

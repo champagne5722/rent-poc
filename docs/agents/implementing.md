@@ -362,6 +362,8 @@ docker stop rentpoc-pg-verify
 - 新的後台頁面：在 `src/lib/ui-structure/route-registry.mjs` 登記版型，並在 `src/lib/ui-structure/page-subjects.mjs` 登記主角（這一頁在看或在處理的東西）。同一個主角已有同一種頁面（列表、詳情、建立）時沿用，不得新增。例外的規則見 `page-subjects.mjs` 的註解。缺登記或有第二頁時 `page-subjects.guard.test.ts`（G7）失敗。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
 - 案件範圍的寫入：案件成員用 `withCaseMemberTx`，接手的組織用 `withCaseHandlerTx`（ADR-0122）。見 `src/lib/cases/README.md`。
+- 案件或合約的 API 裡直接呼叫 `registry` 的函式：經手方處理接手的案件時，交易切在資料所在的組織（ADR-0124），多數 `registry` 函式只看 `app.org_id`，會把經手方當成那個組織回答。先確認函式認得切過來的交易，或參數全部由這件案件推得、沒有任何一個來自請求，再登記在 `src/lib/case-custody-record/switched-registry-calls-test-kit.ts`。沒有登記時 `handled-elsewhere-routes.route.test.ts` 失敗。
+- 新的 `org` 表：migration 必須自己加限制性政策 `handled_only`（寫法照 0573），否則 `src/lib/case-custody-record/boundary-suite.ts` 的逐表測試失敗。
 - 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
 - migration 的編號規則（ADR-0111 之後）：
   - `0001` 到 `0199` 只給基準檔（目前用到 `0130`）。新檔不得用這一段。

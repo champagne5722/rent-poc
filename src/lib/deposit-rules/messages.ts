@@ -10,6 +10,8 @@ export const DEPOSIT_HOLDER_MESSAGE_KEYS = {
   warnFixMandate: 'deposit_holder.warn.fix_mandate',
   /** 規則表缺列或沒有命中。 */
   warnRuleUnmatched: 'deposit_holder.warn.rule_unmatched',
+  /** 押金收在前一手的帳戶，案件已經交給別的組織經手，還沒交回來（#1594）。不由規則表產生，由 listHolderConflicts 判斷。 */
+  warnHeldByPreviousHandler: 'deposit_holder.warn.held_by_previous_handler',
 } as const;
 
 export type DepositHolderMessageKey =

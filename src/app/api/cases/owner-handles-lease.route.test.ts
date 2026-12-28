@@ -15,7 +15,7 @@ import { useAbandonKit as setupDraftKit, type Draft } from '@/lib/contracts/aban
 import { DATA_DIR } from '@/lib/db';
 import { callAs } from '@/lib/pg/concurrent-route-test-kit';
 import { withTx } from '@/lib/pg/database';
-import { pgliteDriver } from '@/lib/pg/drivers';
+import { expectSwitchedCallsReviewed, installSwitchedCallRecorder, type SwitchedRegistryCalls } from '@/lib/case-custody-record/switched-registry-calls-test-kit';
 import { setupRouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { RequestContext } from '@/lib/request-context';
@@ -52,10 +52,12 @@ vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) =>
 );
 afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
+let switchedCalls!: SwitchedRegistryCalls;
 const t = setupDraftKit(async () => {
   const kit = await setupRouteDb();
   await kit.reset();
-  return { kit, driver: await kit.asOwner(async (db) => pgliteDriver(db)), close: () => kit.close() };
+  switchedCalls = await installSwitchedCallRecorder(kit);
+  return { kit, driver: switchedCalls.driver, close: () => kit.close() };
 });
 
 const ids = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) });
@@ -291,5 +293,13 @@ describe('委託結束當天有送簽中的文件', () => {
     expect(await inOrg(owner.orgId, 'SELECT status FROM org.contracts WHERE id = $1', [d.contractId], d.caseId)).toEqual([{ status: 'draft' }]);
     const again = await t.d.send({ ...d, host: owner });
     expect(again, JSON.stringify(again.body)).toMatchObject({ status: 200 });
+  });
+});
+
+// 這個檔的流程都走完之後：屋主的交易切到業者的組織之後直接呼叫的 registry 函式，必須都審過（switched-registry-calls-test-kit.ts）
+describe('屋主切過去的交易', () => {
+  it('呼叫的 registry 函式都審過', () => {
+    expect(switchedCalls.seen.size).toBeGreaterThan(0);
+    expectSwitchedCallsReviewed(switchedCalls.seen);
   });
 });

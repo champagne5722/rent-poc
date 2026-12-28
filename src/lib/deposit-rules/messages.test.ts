@@ -3,12 +3,13 @@ import { DEPOSIT_HOLDER_RULES, evaluateHolderRule } from './holder-rules';
 import { DEPOSIT_HOLDER_MESSAGE_KEYS } from './messages';
 
 describe('押金帳戶規則的訊息鍵', () => {
-  it('四個鍵的值固定（介面層的字串表以這些鍵查文字）', () => {
+  it('五個鍵的值固定（介面層的字串表以這些鍵查文字）', () => {
     expect(DEPOSIT_HOLDER_MESSAGE_KEYS).toEqual({
       blockSocialHousingManager: 'deposit_holder.block.social_housing_manager',
       warnManagerHoldsDeposit: 'deposit_holder.warn.manager_holds_deposit',
       warnFixMandate: 'deposit_holder.warn.fix_mandate',
       warnRuleUnmatched: 'deposit_holder.warn.rule_unmatched',
+      warnHeldByPreviousHandler: 'deposit_holder.warn.held_by_previous_handler',
     });
   });
 
