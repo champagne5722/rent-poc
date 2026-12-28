@@ -81,13 +81,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "ceb2f67f3d5a2a50a854080af225084d789a24be5127203b178bd45404893066"
+      "recorded_sha256": "87868014d60722295b14f973a5457450f2491995b0dbd8c3d07e889a2811392f"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "ceb2f67f3d5a2a50a854080af225084d789a24be5127203b178bd45404893066"
+    "GLOSSARY.md": "87868014d60722295b14f973a5457450f2491995b0dbd8c3d07e889a2811392f"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。",
