@@ -11,7 +11,7 @@
     {
       "item": "新檢查先失敗",
       "status": "verified",
-      "proof_ref": "本機改壞模式：36 項都因為指定的原因失敗，其他步驟都通過。GitHub Actions 的執行編號寫在 PR 1779 的本文"
+      "proof_ref": "本機改壞模式：35 項都因為指定的原因失敗，其他步驟都通過。GitHub Actions 的執行編號寫在 PR 1779 的本文"
     },
     {
       "item": "新檢查後通過",
