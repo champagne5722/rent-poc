@@ -493,7 +493,7 @@ const STARTS = {
     await w.see('補上現在的租約');
     await w.press('存好');
     await w.fill({ 承租人姓名: '周小姐', 開始日: '2026-06-01', 結束日: '2027-05-31', '每月租金（元）': '22000', '押金（元）': '44000' });
-    await w.file('租約', '手寫租約.jpg');
+    await w.file('租約的檔案', '手寫租約.jpg');
     await w.shot('補租約', true);
     await w.press('存好');
     await w.shot('資產頁', true);
@@ -614,12 +614,13 @@ const STARTS = {
       if (await day.count()) await day.fill('2027-01-31');
       await w.press(ok);
     }
+    const shared = await splitAll(w); // 收過、跨過過戶那天的租金，照天數分給買方
     await w.shot('剩下的', true);
     await w.see('交接都辦完了。');
     await w.home();
     await w.shot('以前持有的', true);
     const g = await w.facts();
-    w.expect('賣掉前後', [g.use, g.left, g.deps], [f.use, f.left, []]);
+    w.expect('賣掉前後', [g.use, g.left, g.deps], [f.use, f.left - shared, []]);
   },
 };
 const starts = (width) => picked(STARTS).map(([name, go]) => async () => {
@@ -842,7 +843,7 @@ const BACK = {
     await w.press('退押金並結清');
     await w.fill({ '扣修理費（元）': '3000', 修理什麼: '換鎖' });
     await w.press('記下退還並結清');
-    w.expect('扣下的算收入', (await w.facts()).left, g.left + 3000);
+    w.expect('扣下的算收入', (await w.facts()).left, g.left + 3000 - 7806); // 收了 1 月整月 22,000，住 20／31 天，退 7,806
     await w.press('更正結清的金額');
     await w.press('更正');
     await w.see('和原本的金額一樣');
@@ -851,7 +852,7 @@ const BACK = {
     await w.see('押金也處理好了');
     await w.shot('更正結清的金額', true);
     const h = await w.facts();
-    w.expect('更正金額後，仍是結清', [h.left, h.deps, h.use], [g.left + 1000, g.deps.filter((d) => d[0] !== '3 樓'), g.use]);
+    w.expect('更正金額後，仍是結清', [h.left, h.deps, h.use], [g.left + 1000 - 7806, g.deps.filter((d) => d[0] !== '3 樓'), g.use]);
   },
   續約: async (w) => {
     await w.start('租約快到期');
@@ -909,7 +910,7 @@ const BACK = {
     await giveBack(w);
     await fixBack(w, { '扣修理費（元）': '1000', 修理什麼: '換燈' });
     const h = await w.facts();
-    w.expect('退過差額又更正結清', [h.left - g.left, h.deps.filter((d) => d[0] === '4 樓')], [1000, []]);
+    w.expect('退過差額又更正結清', [h.left - g.left, h.deps.filter((d) => d[0] === '4 樓')], [1000 - 19355, []]); // 03-01 只住一天：20,000 收了整月，退 19,355
   },
   補上的租約: async (w) => {
     await w.start('剛登錄');
@@ -919,8 +920,8 @@ const BACK = {
     await at(w, '/existing/u3');
     await w.fill({ ...old, 開始日: '2027-06-01' });
     await w.press('存好');
-    await w.see('還沒放');
-    await w.file('租約', '手寫租約.jpg');
+    await w.see('還沒開始的，請回去按「出租」'); // 檔案選填，沒有書面也能補登
+    await w.file('租約的檔案', '手寫租約.jpg');
     await w.fill({ 開始日: '2026-06-01', 結束日: '2027-05-31', '押金（元）': '4000' });
     await w.press('存好');
     await w.page.getByRole('link', { name: '看租約：3 樓出租' }).click();
@@ -930,7 +931,7 @@ const BACK = {
     await same(w, '補租約', f);
     await at(w, '/existing/u3');
     await w.fill({ ...old, 開始日: '2026-06-01' });
-    await w.file('租約', '手寫租約.jpg');
+    await w.file('租約的檔案', '手寫租約.jpg');
     await w.press('存好');
     w.expect('重填後的押金', (await w.facts()).deps, [['3 樓', '你', 44000]]);
   },
@@ -1056,7 +1057,7 @@ const BACK = {
     for (const h of ['/money', '/docs', '/rent/Lu3', '/mandate/M3', '/matters']) {
       await at(w, h);
       await w.check(`賣掉後 ${h}`);
-      for (const b of ['記一筆', '放一份文件', '記下收到租金']) if (await w.page.getByRole('button', { name: b, exact: true }).or(w.page.getByRole('link', { name: b, exact: true })).count()) w.bad(`賣掉後 ${h} 還有「${b}」`);
+      for (const b of [...(h === '/money' ? [] : ['記一筆']), '放一份文件', '記下收到租金']) if (await w.page.getByRole('button', { name: b, exact: true }).or(w.page.getByRole('link', { name: b, exact: true })).count()) w.bad(`賣掉後 ${h} 還有「${b}」`);
     }
   },
 };

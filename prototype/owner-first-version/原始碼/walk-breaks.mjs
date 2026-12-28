@@ -17,6 +17,10 @@ const BREAKS = [
   ['更正結清的金額，差了也不記', 'owner-rules.ts', '  fixSettle(s, a) {', '  fixSettle(s, a) {\n    if (a.id) return;', '確認', '結清後更正', '更正用另外的紀錄'],
   ['沒有 Email 還叫人寄出', 'lease-acts.ts', 'main: c.email ? a.send : a.paper', 'main: a.send', '確認', '起租前解除用紙本', '印出來簽'],
   ['付出的錢能選收入的類別', 'content.tsx', "  return c && c.dir !== 'both' && c.dir !== v.dir ?", "  return c && c.dir === 'never' ?", '先後', '現金帳', '是付出的錢'],
+  ['通知終止了還能直接續約', 'lease-acts.ts', 'if (old?.leaveDate && s.today <= R.tenancyEnd(s, old)) return now(', 'if (old?.leaveDate === null && s.today) return now(', '先後', '變成沒有期限', '取消終止|走不下去'],
+  ['謄本過舊也不提醒', 'title-rules.ts', 's.title && !s.transfer && oldDate(', 's.title && s.transfer && oldDate(', '先後', '登錄第二間', '超過 3 個月'],
+  ['續約欠租，不收了卻算成收到', 'owner-rules.ts', 'const waived = c.waived?.[key] ?? 0;', 'const waived = 0;', '先後', '不收了', '不收了|走不下去|已經續約'],
+  ['有查封，出租第一步不說', 'title-rules.ts', "export const seizedWhy = (s: State): string => (seizureOf(s) &&", "export const seizedWhy = (s: State): string => (seizureOf(s) && s.transfer &&", '登記', '有查封-不能過戶', '現在不能簽|走不下去'],
   ['過戶後不能更正結清的金額', 'owner-rules.ts', "'settle', 'fixSettle',", "'settle',", '先後', '沒結清', '更正|走不下去'],
 ];
 const run = async ([name, file, from, to, only, group, want]) => {

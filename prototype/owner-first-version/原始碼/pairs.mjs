@@ -221,7 +221,7 @@ const BREAKS = [
   ['一委託，以前欠的就不見', 'owner-rules.ts', 'filter((p) => !m || p.due < m.from)', 'filter(() => !m)', ['欠租×代管中']],
   ['換業者後押金寫成新的那一家', 'owner-rules.ts', '(keeperOf(s, d)?.who', "(s.cases.filter((c: Case) => c.type === 'mandate' && c.stage === 'signed' && share(c.units, d.units)).at(-1)?.who", ['代管中×代管剛結束']],
   ['剛好一半也算同意夠了', 'title-rules.ts', 'people * 2 > all && share.num * 2 > share.den', 'people * 2 >= all && share.num * 2 >= share.den', ['欠租×共有']],
-  ['有查封也能過戶', 'owner-rules.ts', 'return seizureOf(s) ? ', 'return (false as boolean) ? ', ['已過戶×查封']],
+  ['有查封也能過戶', 'owner-rules.ts', 'return seizureOf(s) && !s.doneCopy ? ', 'return (false as boolean) ? ', ['已過戶×查封']],
   ['沒有抵押也要辦塗銷', '\0rules', "if (limitOf(s, 'mortgage')) add(", 'add(', ['賣房進行中×抵押塗銷了']],
   ['補件沒有列進要處理的事', 'unit-acts.ts', "s.recheck?.stage === 'failed'", "s.recheck?.stage === 'nope'", ['快到期×新謄本補件']],
   ['新謄本還沒核對就換上去', 'owner-rules.ts', "submittedOn: s.today, stage: 'review' };\n  },\n  dropCopy", "submittedOn: s.today, stage: 'review' };\n    s.title.printedOn = a.gotOn;\n  },\n  dropCopy", ['代管中×新謄本核對中']],
@@ -230,12 +230,21 @@ const BREAKS = [
   ['不同意之後沒有地方處理', 'confirm-acts.ts', "{ main: handAct(ui, c, x.kind as 'in' | 'out', x), second: [other]", '{ second: [other]', ['快到期×承租人不同意']],
   ['等確認時不能改用紙本', 'confirm-acts.ts', "{ second: [a.resend, other], more: [...(hand", '{ second: [a.resend], more: [...(hand', ['續約已簽×等承租人確認']],
   ['屋主能代業者確認', 'confirm-acts.ts', '  if (x.by) return out(', '  if (x.by && !x.sent) return out(', ['代管中×等承租人確認']],
-  ['搬走確認後還能取消', 'lease-acts.ts', '{ main: a.settle, second: [', '{ main: a.settle, second: [{ ...a.settle, label: \'更正：還沒搬走\' }, ', ['快到期×已搬走沒結清']],
-  ['沒結清就擋過戶', 'owner-rules.ts', "再來。' : ''", "再來。' : s.cases.some((c: Case) => c.movedOut && !c.closedOn) ? '還沒結清' : ''", ['已搬走沒結清×已過戶']],
+  ['搬走確認後還能取消', 'lease-acts.ts', "'租金都收齊了，按「結清」就辦完了。'].filter(Boolean).join(''), { main: a.settle, second: [", "''].filter(Boolean).join(''), { main: a.settle, second: [{ ...a.settle, label: '更正：還沒搬走' }, ", ['快到期×已搬走沒結清']],
+  ['沒結清就擋過戶', 'owner-rules.ts', "完成登記的，請上傳新謄本。' : ''", "完成登記的，請上傳新謄本。' : s.cases.some((c: Case) => c.movedOut && !c.closedOn) ? '還沒結清' : ''", ['已搬走沒結清×已過戶']],
   ['還沒確認，押金就能交給買方', 'sale.tsx', 'const busy = (s: State, d: Deposit) => !!s.transfer && ', 'const busy = (s: State, d: Deposit) => !s.transfer && ', ['等承租人確認×已過戶']],
   ['沒有 Email 也寫寄了信', 'owner-rules.ts', '  if (c.email) return `，寄信告訴', '  if (c.email || c.who) return `，寄信告訴', ['欠租×沒有 Email']],
   ['系統自動扣代管費', 'owner-rules.ts', '    net: rent - fee,', '    net: rent - fee - rents.length * 2000,', ['欠租×代管中']],
   ['期限清單只看 50 天', 'unit-acts.ts', 'x.days <= 90', 'x.days <= 50', ['欠租×快到期']],
+  ['有查封還能送簽', 'owner-rules.ts', 'if (seized) return { state, blocked: seized };', '', ['欠租×查封']],
+  ['有抵押，租約頁沒有說', 'lease.tsx', "(lived || c.stage === 'signed') && !c.closedOn", "c.stage === 'nope' && !c.closedOn", ['快到期×還沒入住', '欠租×快到期']],
+  ['沒有反對也寫成逾期', '\0rules', 'const against = (c) => !!c.asked ||', 'const against = (c) => !!c ||', ['欠租×沒有期限']],
+  ['還沒入住也寫成跟著房子走', '\0rules', "return { key: 'await', label: '等買方同意'", "return { key: 'follow', label: '租約跟著房子'", ['還沒入住×已過戶']],
+  ['月中過戶不分租金', 'money-rules.ts', 'const theirs = p.from >= at ? total : days(at, p.to);', 'const theirs = 0;', ['補登×已過戶']],
+  ['月中過戶少分交屋那一天', 'money-rules.ts', 'const theirs = p.from >= at ? total : days(at, p.to);', 'const theirs = p.from >= at ? total : days(at, p.to) - 1;', ['補登×已過戶']],
+  ['補登寫成雙方都簽好', 'owner-rules.ts', '`補上登錄之前就有的租約。${OWN_WORD}`', "'雙方都簽好了'", ['欠租×補登']],
+  ['業者代收就當作屋主同意續住', 'owner-rules.ts', "e.in > 0 && e.by !== 'agent' && live(s, e)", 'e.in > 0 && live(s, e)', ['代管中×沒有期限']],
+  ['搬走不退多收的租金', 'money-rules.ts', 'overLeft: over - swap', 'overLeft: 0', ['快到期×已搬走沒結清']],
   ['代管費算成持有的支出', 'owner-rules.ts', "out: n, cat: '付給業者'", "out: n, cat: '持有的支出'", ['代管中×快到期']],
 ];
 const open = async (browser, broken) => {
@@ -432,6 +441,21 @@ async function check(page, name, units, sale, sold, stopOn, reg = []) {
     if (mortgage && !sold && !p.gone && !(p.started ? R : L).text.includes('可能被法院解除')) say(`${p.where}有抵押，租約頁沒有說`);
     if (p.renew && /還沒搬/.test(L.text + R.text)) say(`${p.where}續約簽好了，租約頁還寫沒搬`);
     if (p.on.over && !p.renew && p.live && !p.wait && !sold && !L.text.includes('租期過了還沒搬')) say(`${p.where}過期沒搬，租約頁沒有寫`);
+  }
+
+  /* ---------- 有查封就不能再簽：拿現在這一份辦續約、送簽，看擋不擋 ---------- */
+  if (!sold && !reg.includes('共有')) for (const p of plans.filter((x) => x.live && !x.future && !x.renew && !x.wait && !x.asked)) {
+    const why = await page.evaluate(([unit, email]) => {
+      let s = window.__store.state;
+      for (const a of [{ type: 'renew', id: `L${unit}`, newId: 'TRY' }, { type: 'terms', id: 'TRY', from: '', to: '2029-12-31', rent: 20000, deposit: 0, email, early: 'no' }, { type: 'sendSign', id: 'TRY' }]) {
+        if (a.type === 'terms') a.from = window.__rules.renewFrom(s, s.cases.find((c) => c.id === `L${unit}`));
+        const r = window.__act(s, a);
+        if (r.blocked) return `${a.type}：${r.blocked}`;
+        s = r.state;
+      }
+      return '';
+    }, [p.unit, p.noMail ? '' : 'tenant@example.com']);
+    if (seized ? !/sendSign：.*查封/.test(why) : /查封/.test(why) || why) say(`${p.where}${seized ? '有查封，續約送簽要擋下' : '沒有查封，續約要能送簽'}，結果是「${why}」`);
   }
 
   /* ---------- 承租人確認：寄了沒、寫了什麼、能不能取消 ---------- */
