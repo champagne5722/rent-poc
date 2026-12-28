@@ -70,6 +70,12 @@ export type ConfirmReceiptFailure =
   | { code: 'holder_ack_required'; notice: HolderRuleNotice }
   /** 同一個去重鍵已用在內容不同的入帳確認。 */
   | { code: 'idempotency_conflict' }
+  /** 案件不在能入帳的狀態（#1721）。在鎖內判斷：同時送出的結案先成立時，入帳照結案後的狀態被擋下。 */
+  | { code: 'wrong_state' }
+  /** 入帳日不在合理範圍內（#1721）。earliest、latest 是能接受的第一天與最後一天（都含）。 */
+  | { code: 'value_date_out_of_range'; earliest: string; latest: string }
+  /** 押金餘額加上這一筆會超過約定金額（#1721）。acceptable 是還能登錄的金額。 */
+  | { code: 'deposit_exceeds_expected'; expectedAmount: number; balance: number; acceptable: number }
   /** 鏡像帳的檢查沒通過（純函式層）。通常代表程式有誤，錯誤清單原樣帶出。 */
   | { code: 'ledger_rejected'; errors: LedgerError[] };
 

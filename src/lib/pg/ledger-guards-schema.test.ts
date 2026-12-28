@@ -31,7 +31,7 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
   const newCase = (state = 'active') => inOrg((tx) => seedLedgerCase(tx, org.orgId, { state }));
 
   /** 寫一筆借貸相等的分錄。 */
-  async function postJournal(tx: OrgTx, caseId: string, amount = 100): Promise<string> {
+  async function writeJournal(tx: OrgTx, caseId: string, amount = 100): Promise<string> {
     const journalId = newUlid();
     await tx.query(
       `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
@@ -66,19 +66,19 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
     it('別的交易結束案件之後：分錄被擋下', async () => {
       const caseId = await newCase('settling');
       await inOrg((tx) => setCaseState(tx, caseId, 'closed'));
-      await expect(inOrg((tx) => postJournal(tx, caseId))).rejects.toThrow(/案件已結束，不得新增分錄/);
+      await expect(inOrg((tx) => writeJournal(tx, caseId))).rejects.toThrow(/案件已結束，不得新增分錄/);
       expect(await journalCount(caseId)).toBe(0);
     });
 
     it('建立時就是已結束的案件：之後的交易寫分錄被擋下', async () => {
       const caseId = await newCase('closed');
-      await expect(inOrg((tx) => postJournal(tx, caseId))).rejects.toThrow(/案件已結束，不得新增分錄/);
+      await expect(inOrg((tx) => writeJournal(tx, caseId))).rejects.toThrow(/案件已結束，不得新增分錄/);
     });
 
     it('終態的清單和動作表的 TERMINAL_CASE_STATES 相同：每一種租賃案件狀態，終態擋下，其餘放行', async () => {
       for (const state of LEASE_CASE_STATES) {
         const caseId = await newCase(state);
-        const attempt = inOrg((tx) => postJournal(tx, caseId));
+        const attempt = inOrg((tx) => writeJournal(tx, caseId));
         if (TERMINAL_CASE_STATES.includes(state)) await expect(attempt, state).rejects.toThrow(/案件已結束/);
         else await expect(attempt, state).resolves.toBeTruthy();
       }
@@ -89,14 +89,14 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
         const caseId = newUlid();
         await inOrg((tx) => tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`, [caseId, org.orgId, state]));
         expect(TERMINAL_CASE_STATES, state).toContain(state);
-        await expect(inOrg((tx) => postJournal(tx, caseId)), state).rejects.toThrow(/案件已結束/);
+        await expect(inOrg((tx) => writeJournal(tx, caseId)), state).rejects.toThrow(/案件已結束/);
       }
     });
 
     it('同一個交易先寫分錄再結束案件：不擋（PR #1715 續約結束的順序）', async () => {
       const caseId = await newCase('active');
       await inOrg(async (tx) => {
-        await postJournal(tx, caseId);
+        await writeJournal(tx, caseId);
         await setCaseState(tx, caseId, 'closed');
       });
       expect(await journalCount(caseId)).toBe(1);
@@ -106,11 +106,11 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
       const caseId = await newCase('active');
       await inOrg(async (tx) => {
         await setCaseState(tx, caseId, 'closed');
-        await postJournal(tx, caseId);
-        await postJournal(tx, caseId);
+        await writeJournal(tx, caseId);
+        await writeJournal(tx, caseId);
       });
       expect(await journalCount(caseId)).toBe(2);
-      await expect(inOrg((tx) => postJournal(tx, caseId))).rejects.toThrow(/案件已結束/);
+      await expect(inOrg((tx) => writeJournal(tx, caseId))).rejects.toThrow(/案件已結束/);
     });
 
     it('同一個交易結束兩件案件：兩件都能寫分錄', async () => {
@@ -118,8 +118,8 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
       await inOrg(async (tx) => {
         await setCaseState(tx, first, 'closed');
         await setCaseState(tx, second, 'closed');
-        await postJournal(tx, first);
-        await postJournal(tx, second);
+        await writeJournal(tx, first);
+        await writeJournal(tx, second);
       });
       expect([await journalCount(first), await journalCount(second)]).toEqual([1, 1]);
     });
@@ -130,7 +130,7 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
         await tx.query('SAVEPOINT s');
         await setCaseState(tx, caseId, 'closed');
         await tx.query('RELEASE SAVEPOINT s');
-        await postJournal(tx, caseId);
+        await writeJournal(tx, caseId);
       });
       expect(await journalCount(caseId)).toBe(1);
     });
@@ -143,10 +143,10 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
         await tx.query('ROLLBACK TO SAVEPOINT s');
         const { rows } = await tx.query<{ v: string }>(`SELECT coalesce(current_setting('app.ledger_ending', true), '') AS v`);
         expect(rows[0].v).toBe('');
-        await postJournal(tx, rolledBack);
+        await writeJournal(tx, rolledBack);
       });
       expect(await journalCount(rolledBack)).toBe(1);
-      await expect(inOrg((tx) => postJournal(tx, closedBefore))).rejects.toThrow(/案件已結束/);
+      await expect(inOrg((tx) => writeJournal(tx, closedBefore))).rejects.toThrow(/案件已結束/);
     });
 
     it('自己設定記號沒有用：記號帶交易編號，對不上就擋下', async () => {
@@ -154,7 +154,7 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
       await expect(
         inOrg(async (tx) => {
           await tx.query(`SELECT set_config('app.ledger_ending', '1:' || $1, true)`, [caseId]);
-          await postJournal(tx, caseId);
+          await writeJournal(tx, caseId);
         }),
       ).rejects.toThrow(/案件已結束/);
     });
@@ -164,13 +164,13 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
       await expect(
         inOrg(async (tx) => {
           await tx.query(`UPDATE org.cases SET state = 'closed', title = '改標題' WHERE id = $1`, [caseId]);
-          await postJournal(tx, caseId);
+          await writeJournal(tx, caseId);
         }),
       ).rejects.toThrow(/案件已結束/);
     });
 
     it('案件不存在時仍由外鍵擋下', async () => {
-      await expect(inOrg((tx) => postJournal(tx, newUlid()))).rejects.toThrow(/foreign key/i);
+      await expect(inOrg((tx) => writeJournal(tx, newUlid()))).rejects.toThrow(/foreign key/i);
     });
   });
 
@@ -214,7 +214,8 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
 
     it('一筆就超過應收：擋下', async () => {
       const caseId = await newCase();
-      await expect(inOrg(async (tx) => allocate(tx, caseId, await periodId(caseId, '2026-11'), 30001))).rejects.toThrow(/配置合計超過應收金額/);
+      const period = await periodId(caseId, '2026-11');
+      await expect(inOrg((tx) => allocate(tx, caseId, period, 30001))).rejects.toThrow(/配置合計超過應收金額/);
     });
 
     it('失效的配置不計入', async () => {
@@ -247,13 +248,13 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
 
     it('今天可以，明天擋下', async () => {
       const caseId = await newCase();
-      await expect(inOrg(async (tx) => insertReceipt(tx, caseId, await postJournal(tx, caseId), 0))).resolves.toBeTruthy();
-      await expect(inOrg(async (tx) => insertReceipt(tx, caseId, await postJournal(tx, caseId), 1))).rejects.toThrow(/入帳日不得晚於今天/);
+      await expect(inOrg(async (tx) => insertReceipt(tx, caseId, await writeJournal(tx, caseId), 0))).resolves.toBeTruthy();
+      await expect(inOrg(async (tx) => insertReceipt(tx, caseId, await writeJournal(tx, caseId), 1))).rejects.toThrow(/入帳日不得晚於今天/);
     });
 
     it('以前的日期可以（補登）', async () => {
       const caseId = await newCase();
-      await expect(inOrg(async (tx) => insertReceipt(tx, caseId, await postJournal(tx, caseId), -3650))).resolves.toBeTruthy();
+      await expect(inOrg(async (tx) => insertReceipt(tx, caseId, await writeJournal(tx, caseId), -3650))).resolves.toBeTruthy();
     });
   });
 
@@ -274,14 +275,15 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
 
     it('乾淨的資料：五類都是 0', async () => {
       const caseId = await newCase();
-      await inOrg(async (tx) => allocate(tx, caseId, await periodId(caseId, '2026-11'), 30000));
+      const period = await periodId(caseId, '2026-11');
+      await inOrg((tx) => allocate(tx, caseId, period, 30000));
       expect(await violations()).toEqual(CLEAN);
     });
 
     it('數得出規則上線前留下的不符資料，而且只數自己組織的', async () => {
       const caseId = await newCase();
       const [nov, dec] = [await periodId(caseId, '2026-11'), await periodId(caseId, '2026-12')];
-      const journalId = await inOrg((tx) => postJournal(tx, caseId));
+      const journalId = await inOrg((tx) => writeJournal(tx, caseId));
       await inOrg((tx) => allocate(tx, caseId, dec, 30000));
       await asLegacy(async () => {
         // 已取消的期別上還有有效配置（#1721 第 1 項留下的樣子）
@@ -304,7 +306,7 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
 
     it('案件結束之後才登錄的入帳確認數得出來', async () => {
       const caseId = await newCase('settling');
-      const journalId = await inOrg((tx) => postJournal(tx, caseId));
+      const journalId = await inOrg((tx) => writeJournal(tx, caseId));
       await asLegacy(async () => {
         await db.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [caseId]);
         await db.query(

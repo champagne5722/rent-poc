@@ -127,7 +127,7 @@ describe('openCaseLedger 與 cancelPeriodsAfterTermination', () => {
     it('終止日之後才開始的期別改 cancelled，終止日所在的期別不調整', async () => {
       await inA((tx) => openCaseLedger(tx, CASE, terms()));
       const cancelled = await inA((tx) => cancelPeriodsAfterTermination(tx, CASE, '2026-12-10'));
-      expect(cancelled).toEqual(['2027-01']);
+      expect(cancelled).toEqual({ cancelledPeriods: ['2027-01'], releasedToPrepaid: 0 });
       const periods = await inA((tx) => listPeriods(tx, CASE));
       expect(periods.map((p) => [p.periodKey, p.state, p.amount])).toEqual([
         ['2026-11', 'active', 30000],
@@ -138,13 +138,13 @@ describe('openCaseLedger 與 cancelPeriodsAfterTermination', () => {
 
     it('終止日恰好是期別起日時，該期不取消；重複呼叫不再取消任何期別', async () => {
       await inA((tx) => openCaseLedger(tx, CASE, terms()));
-      expect(await inA((tx) => cancelPeriodsAfterTermination(tx, CASE, '2026-12-01'))).toEqual(['2027-01']);
-      expect(await inA((tx) => cancelPeriodsAfterTermination(tx, CASE, '2026-12-01'))).toEqual([]);
+      expect((await inA((tx) => cancelPeriodsAfterTermination(tx, CASE, '2026-12-01'))).cancelledPeriods).toEqual(['2027-01']);
+      expect((await inA((tx) => cancelPeriodsAfterTermination(tx, CASE, '2026-12-01'))).cancelledPeriods).toEqual([]);
     });
 
     it('終止日早於整份租期時，全部期別取消', async () => {
       await inA((tx) => openCaseLedger(tx, CASE, terms()));
-      expect(await inA((tx) => cancelPeriodsAfterTermination(tx, CASE, '2026-10-31'))).toEqual(['2026-11', '2026-12', '2027-01']);
+      expect((await inA((tx) => cancelPeriodsAfterTermination(tx, CASE, '2026-10-31'))).cancelledPeriods).toEqual(['2026-11', '2026-12', '2027-01']);
     });
 
     it('終止日格式不對時丟 RangeError', async () => {

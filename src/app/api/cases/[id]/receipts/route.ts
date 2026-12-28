@@ -28,11 +28,17 @@ import { newUlid } from '@/lib/pg/ulid';
 //
 // 回應：成功 201（重送同一個冪等鍵回 200 與原本那筆）。
 // 押金帳戶規則 block 回 422，warn 尚未確認回 409，兩者都帶 notice 給畫面顯示警告與範本依據。
+// #1721 加三種拒絕，都在 confirmReceipt 的鎖內判斷：
+//   409 `wrong_state`：通過權限檢查之後案件被結案（同時送出的結算先成立）。
+//   400 `value_date_out_of_range`：入帳日晚於今天，或早於租期開始日前 366 天。帶 earliest、latest。
+//   422 `deposit_exceeds_expected`：押金餘額加上這一筆超過約定金額。帶 expectedAmount、balance、acceptable。
 
 const noticeBody = (failure: Extract<ConfirmReceiptFailure, { notice: HolderRuleNotice }>) => ({
   ...failure.notice,
   text: failure.notice.messageKey ? (DEPOSIT_HOLDER_MESSAGE_TEXT[failure.notice.messageKey] ?? '') : '',
 });
+
+const yuan = (amount: number) => `${amount.toLocaleString('zh-TW')} 元`;
 
 function failureResponse(failure: ConfirmReceiptFailure): Response {
   switch (failure.code) {
@@ -52,6 +58,25 @@ function failureResponse(failure: ConfirmReceiptFailure): Response {
       return jsonOk({ error: '押金的收款帳戶持有人需要先確認', code: 'holder_ack_required', notice: noticeBody(failure) }, { status: 409 });
     case 'idempotency_conflict':
       return jsonError(409, '這張表單已經送出過內容不同的入帳，請重新整理頁面再登錄', 'idempotency_conflict');
+    case 'wrong_state':
+      // 通過權限檢查之後，案件被同時送出的結案推進了（#1721）。能走到這裡的人都通過了授權
+      return jsonError(409, '案件已經結案或不在能登錄入帳的狀態，請重新整理頁面', 'wrong_state');
+    case 'value_date_out_of_range':
+      return jsonOk(
+        { error: `入帳日必須在 ${failure.earliest} 到 ${failure.latest} 之間`, code: 'value_date_out_of_range', earliest: failure.earliest, latest: failure.latest },
+        { status: 400 },
+      );
+    case 'deposit_exceeds_expected':
+      return jsonOk(
+        {
+          error: `押金超過約定金額：約定 ${yuan(failure.expectedAmount)}，目前押金餘額 ${yuan(failure.balance)}，最多還能登錄 ${yuan(failure.acceptable)}`,
+          code: 'deposit_exceeds_expected',
+          expectedAmount: failure.expectedAmount,
+          balance: failure.balance,
+          acceptable: failure.acceptable,
+        },
+        { status: 422 },
+      );
     case 'ledger_rejected':
       // 純函式層的檢查沒過代表程式有誤，不是使用者能處理的錯誤
       throw new Error(`鏡像帳拒絕入帳：${failure.errors.map((e) => e.code).join(',')}`);

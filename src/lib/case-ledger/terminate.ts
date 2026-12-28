@@ -1,13 +1,19 @@
 import { checkAccess } from '../authorize';
 import { getCase } from '../case-store';
+import { lockCase } from '../case-store/case-lock';
 import type { OrgTx } from '../pg/with-tx';
 import { parseDate } from '../receivables/dates';
 import { cancelPeriodsAfterTermination } from './open';
 
 export type TerminatePeriodsResult =
-  | { ok: true; cancelledPeriods: string[] }
+  /** releasedToPrepaid：這次取消的期別上原本配的租金，轉成預收租金的金額（#1721）。沒有時是 0。 */
+  | { ok: true; cancelledPeriods: string[]; releasedToPrepaid: number }
   | { ok: false; reason: 'not_found' | 'wrong_state' | 'invalid_date' }
-  | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null };
+  | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null }
+  /** 案件沒有記下終止日：結束原因不是提前終止，或沒有發起退租的紀錄（#1721）。 */
+  | { ok: false; reason: 'no_termination_date' }
+  /** 終止日和案件記下的終止日不同（#1721）。recordedDate 是案件記下的那一天。 */
+  | { ok: false; reason: 'termination_date_mismatch'; recordedDate: string };
 
 /** 租期的第一天與最後一天（含）。案件沒有租期時，以應收期別最早的起日與最晚的迄日補上。都沒有時是 null，不檢查那一端。 */
 export async function leaseTermBounds(tx: OrgTx, caseId: string): Promise<{ termStart: string | null; termEnd: string | null }> {
@@ -32,6 +38,10 @@ export function withinTerm(date: string, bounds: { termStart: string | null; ter
  * 提前終止後取消應收期別（R14，ADR-0050 決議 5）。案件必須在結算中：取消不能復原（資料庫觸發器擋 cancelled 回 active），
  * 而取消退租只在退租中，所以結算中之後才不會有「取消退租卻回不去」的情況。終止日格式或日期不合法回 invalid_date，什麼都不改。
  * 終止日不得早於租期開始，也不得晚於租期結束（#1038），超出時回 out_of_term，什麼都不改。
+ * 終止日必須和案件記下的終止日（getTerminationDate）相同（#1721）：取消不能復原，不得用另一個日期取消。
+ * 案件沒有記下終止日時回 no_termination_date，不同時回 termination_date_mismatch，都什麼都不改。
+ * 先鎖住案件再讀狀態（#1721）：和入帳確認、結案同一把鎖，取消期別與入帳依序進行，配置不會落在正要取消的期別上。
+ * 配在被取消期別上的租金同一個交易轉回預收租金（cancelPeriodsAfterTermination）。
  * 權限由呼叫端先用 hasCancelPeriodsAccess() 確認（只放行主辦組織的路徑，不能用 authorize() 取代）。
  */
 export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminationDate: string): Promise<TerminatePeriodsResult> {
@@ -41,12 +51,16 @@ export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminatio
     if (error instanceof RangeError) return { ok: false, reason: 'invalid_date' };
     throw error;
   }
+  await lockCase(tx, caseId);
   const kase = await getCase(tx, caseId);
   if (!kase || kase.kind !== 'lease') return { ok: false, reason: 'not_found' };
   if (kase.state !== 'settling') return { ok: false, reason: 'wrong_state' };
   const bounds = await leaseTermBounds(tx, caseId);
   if (!withinTerm(terminationDate, bounds)) return { ok: false, reason: 'out_of_term', ...bounds };
-  return { ok: true, cancelledPeriods: await cancelPeriodsAfterTermination(tx, caseId, terminationDate) };
+  const recordedDate = await getTerminationDate(tx, caseId);
+  if (recordedDate === null) return { ok: false, reason: 'no_termination_date' };
+  if (recordedDate !== terminationDate) return { ok: false, reason: 'termination_date_mismatch', recordedDate };
+  return { ok: true, ...(await cancelPeriodsAfterTermination(tx, caseId, terminationDate)) };
 }
 
 /**
