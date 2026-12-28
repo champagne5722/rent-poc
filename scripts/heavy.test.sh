@@ -333,7 +333,7 @@ for sh_bin in "${shells[@]}"; do
   PUNCT_DIR=$d punct_case "排隊逾時 75" 75 wait HEAVY_BUDGET=4 HEAVY_COST=4 HEAVY_QUEUE_TIMEOUT=2 -- true
   punct_case "放行前記憶體不足 76" 76 mem PATH="$TMP/fakebin:$PATH" HEAVY_FREE_MIN=25 -- true
   punct_case "磁碟不足 77" 77 disk HEAVY_DISK_MIN_GB=10 HEAVY_DISK_FREE_GB=3 HEAVY_DISK_WAIT_SEC=0 -- true
-  punct_case "群組超量 78" 78 hog HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_COST=1 HEAVY_MARGIN_MB=-1024 -- sleep 30
+  punct_case "群組超量 78" 78 hog HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_COST=1 HEAVY_MARGIN_MB=-2048 -- sleep 30
   echo 5 > "$TMP/pct.txt"
   punct_case "執行中記憶體不足 79" 79 low HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_FREE_PCT_FILE="$TMP/pct.txt" -- sleep 30
   d=$(new_dir)
