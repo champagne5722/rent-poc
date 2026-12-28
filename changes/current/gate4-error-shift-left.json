@@ -20,7 +20,7 @@
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs「例子：每個改壞的檢查都有正常條件的那一次」"
+      "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs"
     }
   ]
 }

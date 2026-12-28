@@ -26,10 +26,7 @@
   "p2_direction": {
     "restated_problem": "加長既有的屋主自租走查，另加一條不用簽署額度的「規則與紙本簽」。依據使用者 2026-12-28 原話：每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」（#1767）。",
     "conversation_alignment_confirmed": false,
-    "unasked_assumptions_treated_as_decided": [
-      "例子說詢問的狀態是「新詢問」，畫面寫「待聯絡」：先記成缺口，沒有替使用者決定用哪個詞",
-      "例子沒說缺口要不要讓走查變紅：先做成不變紅、但不算通過，並在摘要單獨列出"
-    ]
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
