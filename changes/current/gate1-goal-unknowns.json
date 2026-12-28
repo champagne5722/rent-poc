@@ -22,8 +22,8 @@
     "stakeholder_win_win": "業者之後在畫面看到這個結果時不會和送簽矛盾；收款帳號與合約不會不一致。"
   },
   "p2_direction": {
-    "restated_problem": "讓指派資料的附件頁檢查改用送簽會印的那一份內容，完整帳號不外流；存草稿時帳號與合約同時成功或同時還原；更正沒有依據的註解。議題沒寫到的兩項實作做法由主控決定（PR #1712 留言，不是使用者核准）：（1）同一份內容包含送簽前會重新帶入的欄位，例如案件更正過的承租人 Email；（2）簽署方式沒寫到時，收款帳號也一起還原。",
-    "conversation_alignment_confirmed": false,
+    "restated_problem": "讓指派資料的附件頁檢查改用送簽會印的那一份內容，完整帳號不外流；存草稿時帳號與合約同時成功或同時還原；更正沒有依據的註解。使用者 2026-12-28 核准合併，核准只涵蓋主控說明寫過的內容（存草稿失敗時，收款帳號整筆還原）。議題沒寫到的兩項實作做法是主控暫定，沒有問過使用者：（1）同一份內容包含送簽前會重新帶入的欄位，例如案件更正過的承租人 Email；（2）簽署方式沒寫到時，收款帳號也一起還原。",
+    "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -51,7 +51,13 @@
       "owner": "ceo"
     }
   },
-  "ceo_approvals": [],
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "問：「兩個小修，檢查全過就合併，要嗎？」答：「Yes，兩個都合」（由主控轉述，兩個指 #1712 與 #1713；出處：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139065103）",
+      "approved_date": "2026-12-28"
+    }
+  ],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
     "reviewer_model": "Google Gemini（Antigravity 高推理模式）",

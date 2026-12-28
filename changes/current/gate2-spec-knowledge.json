@@ -36,7 +36,7 @@
     {
       "module": "changes/",
       "status": "modify",
-      "conflict_notes": "和其他進行中的 PR 會衝突，等主控通知再併。前案 PE-RENT-009 結轉到 error-history.json。"
+      "conflict_notes": "已併入 dev（含 #1686）與排在前面的 #1711、#1713。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留，結轉 PE-RENT-006（第 2 次）、012、013。#1711、#1713、#1686 的程式和這張沒有改到同一個檔。"
     }
   ],
   "knowledge_citations": [
