@@ -8,10 +8,11 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// #1721：migration 0620、0621 的資料庫防線。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的規則，不經應用程式的檢查。
-// 並行的行為（鎖）在 ledger-guards.pg.test.ts，PGlite 只有單一連線測不到。
+// #1721：migration 0620（盤點）與 0621（第一階段的防線）。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的規則，不經應用程式的檢查。
+// 第一階段必須和 #1721 之前的程式並存（migration 在流量切換之前執行），「舊版程式的寫法仍然能用」也在這裡驗。
+// 第二階段（db/staged/ledger_guards_phase2.sql）在 ledger-guards-phase2.test.ts，並行的行為在 ledger-guards.pg.test.ts。
 
-describe('帳務的資料庫防線（migration 0620、0621）', () => {
+describe('帳務的資料庫防線，第一階段（migration 0620、0621）', () => {
   let testDb: TestDb;
   let db: PGliteInterface;
   let withTx: WithTx;
@@ -174,25 +175,12 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
     });
   });
 
-  describe('有效的配置不得指向已取消的期別', () => {
+  describe('配置寫入時期別必須生效', () => {
     it('期別已取消：配置被擋下', async () => {
       const caseId = await newCase();
       const period = await periodId(caseId, '2026-12');
       await inOrg((tx) => cancelPeriod(tx, period));
       await expect(inOrg((tx) => allocate(tx, caseId, period, 100))).rejects.toThrow(/應收期別已取消，不得再配置/);
-    });
-
-    it('期別還有有效配置：取消被擋下；配置失效後才能取消', async () => {
-      const caseId = await newCase();
-      const period = await periodId(caseId, '2026-12');
-      const allocation = await inOrg((tx) => allocate(tx, caseId, period, 100));
-      await expect(inOrg((tx) => cancelPeriod(tx, period))).rejects.toThrow(/還有有效的配置，不得取消/);
-      await inOrg(async (tx) => {
-        await invalidate(tx, allocation);
-        await cancelPeriod(tx, period);
-      });
-      const { rows } = await inOrg((tx) => tx.query<{ state: string }>(`SELECT state FROM org.receivable_periods WHERE id = $1`, [period]));
-      expect(rows[0].state).toBe('cancelled');
     });
 
     it('已取消的期別改 overdue_at 之類的欄位不受影響', async () => {
@@ -258,10 +246,46 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
     });
   });
 
-  describe('org.ledger_guard_violations()：既有資料不符的筆數', () => {
+  describe('舊版程式（#1721 之前）的寫法在第一階段仍然能用', () => {
+    it('舊版的取消應收期別：期別上還有有效配置，直接改狀態，不被擋下', async () => {
+      const caseId = await newCase();
+      const period = await periodId(caseId, '2026-12');
+      await inOrg((tx) => allocate(tx, caseId, period, 30000));
+      // 舊版 src/lib/case-ledger/open.ts 的語句原樣
+      await inOrg((tx) => tx.query(`UPDATE org.receivable_periods SET state = 'cancelled' WHERE id = $1 AND state = 'active'`, [period]));
+      const { rows } = await inOrg((tx) => tx.query<{ state: string }>(`SELECT state FROM org.receivable_periods WHERE id = $1`, [period]));
+      expect(rows[0].state).toBe('cancelled');
+    });
+
+    it('舊版的入帳確認：只鎖押金台帳、不鎖案件，照舊版的順序寫分錄、入帳確認與配置', async () => {
+      const caseId = await newCase();
+      const period = await periodId(caseId, '2026-11');
+      await inOrg(async (tx) => {
+        await tx.query(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [caseId]);
+        const journalId = await writeJournal(tx, caseId, 30000);
+        await tx.query(
+          `INSERT INTO org.receipt_confirmations (id, org_id, case_id, purpose, amount, value_date, payment_account_id, source, external_id, journal_id)
+           VALUES ($1, $2, $3, 'rent', 30000, '2026-11-08', $4, 'manual', $1, $5)`,
+          [newUlid(), org.orgId, caseId, org.accountId, journalId],
+        );
+        await allocate(tx, caseId, period, 30000);
+      });
+      expect(await journalCount(caseId)).toBe(1);
+    });
+  });
+
+  describe('org.ledger_guard_violations()：既有資料的盤點', () => {
     const violations = async () =>
       Object.fromEntries((await inOrg((tx) => tx.query<{ category: string; n: string }>(`SELECT category, n::text AS n FROM org.ledger_guard_violations()`))).rows.map((r) => [r.category, Number(r.n)]));
-    const CLEAN = { allocation_on_cancelled_period: 0, period_over_allocated: 0, receipt_after_case_ended: 0, receipt_dated_in_future: 0, deposit_over_expected: 0 };
+    const CLEAN = {
+      allocation_on_cancelled_period: 0,
+      period_over_allocated: 0,
+      receipt_dated_in_future: 0,
+      deposit_balance_over_expected: 0,
+      journal_after_case_ended: 0,
+      journal_near_case_end: 0,
+      journal_in_ended_case_without_end_event: 0,
+    };
     /** 規則上線前留下的資料：關掉觸發器寫入。只有超級使用者做得到。 */
     const asLegacy = (fn: () => Promise<void>) =>
       asRole(db, 'postgres', async () => {
@@ -272,11 +296,55 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
           await db.exec(`SET session_replication_role = origin`);
         }
       });
+    /** 押金的分錄：正數是收（貸押金），負數是退（借押金）。 */
+    const depositJournal = async (caseId: string, amount: number) => {
+      const journalId = newUlid();
+      const [debit, credit] = amount > 0 ? [`asset.bank.${org.accountId}`, `liability.deposit.${caseId}`] : [`liability.deposit.${caseId}`, `asset.bank.${org.accountId}`];
+      await inOrg(async (tx) => {
+        await tx.query(
+          `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, $4, $1, '2026-11-08')`,
+          [journalId, org.orgId, caseId, amount > 0 ? 'receipt_confirmed' : 'deposit_returned'],
+        );
+        await tx.query(
+          `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES ($1, $2, $3, $4, 1, $5, $7, 0), ($6, $2, $3, $4, 2, $8, 0, $7)`,
+          [newUlid(), org.orgId, caseId, journalId, debit, newUlid(), Math.abs(amount), credit],
+        );
+      });
+    };
+    /** 案件結束的事件，時間是幾秒前。 */
+    const endCase = (caseId: string, secondsAgo: number) =>
+      asLegacy(async () => {
+        await db.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [caseId]);
+        await db.query(
+          `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, occurred_at, created_at)
+           VALUES ($1, $2, $3, 'closed', 'settling', 'closed', now() - $4 * interval '1 second', now() - $4 * interval '1 second')`,
+          [newUlid(), org.orgId, caseId, secondsAgo],
+        );
+      });
+    /** 把分錄的登錄時間改成幾秒前（觸發器擋下一般的修改，只有盤點的測試需要）。 */
+    const backdateJournals = (caseId: string, secondsAgo: number) =>
+      asLegacy(async () => {
+        await db.query(`UPDATE org.ledger_journals SET posted_at = now() - $2 * interval '1 second' WHERE case_id = $1`, [caseId, secondsAgo]);
+      });
 
-    it('乾淨的資料：五類都是 0', async () => {
+    it('每一類標明數得準或只能估計', async () => {
+      const { rows } = await inOrg((tx) => tx.query<{ category: string; certainty: string }>(`SELECT category, certainty FROM org.ledger_guard_violations() ORDER BY category`));
+      expect(Object.fromEntries(rows.map((r) => [r.category, r.certainty]))).toEqual({
+        allocation_on_cancelled_period: 'exact',
+        period_over_allocated: 'exact',
+        receipt_dated_in_future: 'exact',
+        deposit_balance_over_expected: 'exact',
+        journal_after_case_ended: 'exact',
+        journal_near_case_end: 'estimate',
+        journal_in_ended_case_without_end_event: 'estimate',
+      });
+    });
+
+    it('乾淨的資料：每一類都是 0', async () => {
       const caseId = await newCase();
       const period = await periodId(caseId, '2026-11');
       await inOrg((tx) => allocate(tx, caseId, period, 30000));
+      await depositJournal(caseId, 60000);
       expect(await violations()).toEqual(CLEAN);
     });
 
@@ -290,36 +358,62 @@ describe('帳務的資料庫防線（migration 0620、0621）', () => {
         await db.query(`UPDATE org.receivable_periods SET state = 'cancelled' WHERE id = $1`, [dec]);
         // 配置合計超過應收
         await db.query(`INSERT INTO org.receipt_allocations (id, org_id, case_id, period_id, source, source_id, amount) VALUES ($1, $2, $3, $4, 'receipt', 'X', 30001)`, [newUlid(), org.orgId, caseId, nov]);
-        // 入帳日在登錄日之後；押金合計超過約定的 6 萬
+        // 入帳日在登錄日之後
         await db.query(
           `INSERT INTO org.receipt_confirmations (id, org_id, case_id, purpose, amount, value_date, payment_account_id, source, external_id, journal_id)
-           VALUES ($1, $2, $3, 'security_deposit', 60001, '2099-01-01', $4, 'manual', 'legacy', $5)`,
+           VALUES ($1, $2, $3, 'rent', 100, '2099-01-01', $4, 'manual', 'legacy', $5)`,
           [newUlid(), org.orgId, caseId, org.accountId, journalId],
         );
       });
-      expect(await violations()).toEqual({ ...CLEAN, allocation_on_cancelled_period: 1, period_over_allocated: 1, receipt_dated_in_future: 1, deposit_over_expected: 1 });
+      expect(await violations()).toEqual({ ...CLEAN, allocation_on_cancelled_period: 1, period_over_allocated: 1, receipt_dated_in_future: 1 });
 
       const other = await seedLedgerOrg(db, withTx);
       const seenByOther = await withTx({ kind: 'org', orgId: other.orgId }, (tx) => tx.query<{ n: string }>(`SELECT sum(n)::text AS n FROM org.ledger_guard_violations()`));
       expect(Number(seenByOther.rows[0].n)).toBe(0);
     });
 
-    it('案件結束之後才登錄的入帳確認數得出來', async () => {
+    it('押金看餘額，不看累計已收：收 6 萬、退 1 萬、再補收 1 萬不算超收；餘額 6 萬 1 才算', async () => {
+      const caseId = await newCase();
+      await depositJournal(caseId, 60000);
+      await depositJournal(caseId, -10000);
+      await depositJournal(caseId, 10000);
+      expect(await violations()).toEqual(CLEAN);
+      await depositJournal(caseId, 1);
+      expect(await violations()).toEqual({ ...CLEAN, deposit_balance_over_expected: 1 });
+    });
+
+    it('分錄與案件結束的先後：晚超過 60 秒數得準；前後 60 秒內只能估計；同一個時間（同一個交易）與早超過 60 秒不算', async () => {
+      const cases = { after: await newCase('settling'), justAfter: await newCase('settling'), justBefore: await newCase('settling'), longBefore: await newCase('settling') };
+      for (const caseId of Object.values(cases)) await inOrg((tx) => writeJournal(tx, caseId));
+      // 案件都在 1 小時前結束；分錄的登錄時間各自不同
+      for (const caseId of Object.values(cases)) await endCase(caseId, 3600);
+      await backdateJournals(cases.after, 3600 - 61);
+      await backdateJournals(cases.justAfter, 3600 - 30);
+      await backdateJournals(cases.justBefore, 3600 + 30);
+      await backdateJournals(cases.longBefore, 3600 + 61);
+      expect(await violations()).toEqual({ ...CLEAN, journal_after_case_ended: 1, journal_near_case_end: 2 });
+    });
+
+    it('同一個交易內結束案件並寫分錄（登錄時間和結束事件相同）：不算', async () => {
       const caseId = await newCase('settling');
-      const journalId = await inOrg((tx) => writeJournal(tx, caseId));
-      await asLegacy(async () => {
-        await db.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [caseId]);
-        await db.query(
-          `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, occurred_at, created_at) VALUES ($1, $2, $3, 'closed', 'settling', 'closed', now() - interval '2 days', now() - interval '2 days')`,
+      await inOrg(async (tx) => {
+        await setCaseState(tx, caseId, 'closed');
+        await tx.query(
+          `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, occurred_at) VALUES ($1, $2, $3, 'closed', 'settling', 'closed', now())`,
           [newUlid(), org.orgId, caseId],
         );
-        await db.query(
-          `INSERT INTO org.receipt_confirmations (id, org_id, case_id, purpose, amount, value_date, payment_account_id, source, external_id, journal_id, recorded_at)
-           VALUES ($1, $2, $3, 'rent', 100, '2026-11-08', $4, 'manual', 'late', $5, now() - interval '1 day')`,
-          [newUlid(), org.orgId, caseId, org.accountId, journalId],
-        );
+        await writeJournal(tx, caseId);
       });
-      expect(await violations()).toEqual({ ...CLEAN, receipt_after_case_ended: 1 });
+      expect(await violations()).toEqual(CLEAN);
+    });
+
+    it('已結束、找不到結束事件的案件裡的分錄：列在只能估計', async () => {
+      const caseId = await newCase('settling');
+      await inOrg((tx) => writeJournal(tx, caseId));
+      await asLegacy(async () => {
+        await db.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [caseId]);
+      });
+      expect(await violations()).toEqual({ ...CLEAN, journal_in_ended_case_without_end_event: 1 });
     });
   });
 });

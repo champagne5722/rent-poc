@@ -13,7 +13,7 @@ import { terminateCasePeriods } from './terminate';
 // （第一筆入帳之前、任兩筆之間、最後一筆之後），每個位置各在一件新案件上做一遍，結果必須全部相同。
 // 另外核對兩件和順序無關的事：
 // 1. 手算模型：租金收入等於生效期別的應收金額與入帳合計較小者，其餘是預收。模型不看配置，也不看分錄的借貸。
-// 2. org.ledger_guard_violations() 五類都是 0（已取消的期別上沒有有效配置、沒有超配）。
+// 2. org.ledger_guard_violations() 每一類都是 0（已取消的期別上沒有有效配置、沒有超配）。
 // 種子亂數（mulberry32）：同一個種子永遠產生同一個序列，失敗時能重現。
 // 期別：2026-11、2026-12、2027-01 各 30000。
 
@@ -118,9 +118,11 @@ describe('取消應收期別與入帳的先後不影響帳（#1721）', () => {
     expect(Object.fromEntries(rows.map((r) => [r.category, Number(r.n)]))).toEqual({
       allocation_on_cancelled_period: 0,
       period_over_allocated: 0,
-      receipt_after_case_ended: 0,
       receipt_dated_in_future: 0,
-      deposit_over_expected: 0,
+      deposit_balance_over_expected: 0,
+      journal_after_case_ended: 0,
+      journal_near_case_end: 0,
+      journal_in_ended_case_without_end_event: 0,
     });
   });
 });
