@@ -47,7 +47,11 @@ export function asCallerOf<T>(rc: RequestContext, run: () => Promise<T>): Promis
 export async function ensureMember(rc: { orgId: string; userId?: string; partyId: string; role?: 'admin' | 'staff' | 'viewer' }): Promise<void> {
   await withTx({ kind: 'control' }, async (tx) => {
     await tx.query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [rc.partyId, `${rc.partyId.toLowerCase()}@example.com`, '測試成員']);
-    await tx.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [rc.userId ?? newUlid(), rc.partyId]);
+    // 測試常用同一個 TEST_USER_ID 扮演不同的當事人：編號已經是別人的時，替這位另給一個
+    await tx.query(
+      `INSERT INTO control.users (id, party_id) SELECT CASE WHEN EXISTS (SELECT 1 FROM control.users WHERE id = $1) THEN $3 ELSE $1 END, $2 ON CONFLICT DO NOTHING`,
+      [rc.userId ?? newUlid(), rc.partyId, newUlid()],
+    );
     await tx.query(
       `INSERT INTO control.org_memberships (id, org_id, user_id, role)
        SELECT $1, o.id, u.id, $4 FROM control.orgs o, control.users u WHERE o.id = $2 AND u.party_id = $3

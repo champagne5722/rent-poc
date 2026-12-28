@@ -329,7 +329,10 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
     describe('更正承租人的聯絡方式：已經是成員的判斷只看有效的關係', () => {
       async function replaceTenantWith(caseId: string, who: Person): Promise<{ status: number; body: string }> {
         actAs(orgA);
-        const [{ id: memberId }] = await env.owner<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' AND upper_inf(valid_period)`, [caseId]);
+        const { rows } = await withTx({ kind: 'org', orgId: orgA }, (tx) =>
+          tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' AND upper_inf(valid_period)`, [caseId]),
+        );
+        const memberId = rows[0].id;
         const res = await replaceEmailRoute(new NextRequest('http://localhost/api/x', { method: 'PATCH', body: JSON.stringify({ email: `${who.partyId.toLowerCase()}@example.com` }) }), {
           params: Promise.resolve({ id: caseId, memberId }),
         });

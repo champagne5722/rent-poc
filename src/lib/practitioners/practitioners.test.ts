@@ -20,6 +20,7 @@ import {
   registerCertificateFlow,
   submitConsentLetterFlow,
 } from './index';
+import { PAST_MEMBERSHIP_CHECK } from '../pg/test-harness';
 
 // MIL-111：證書登錄、任職、專任規則、審核台核對、查詢。真實 migration、app_rw 連線、本機 FileStore、mock 寄信。
 
@@ -193,7 +194,7 @@ describe('登錄證書與待驗證任職', () => {
     const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
     // b 不是 a 組織的成員。即使程式傳入 a 的組織，資料庫也查成員資格
     await expect(
-      withTx({ kind: 'org', orgId: a.orgId, partyId: b.partyId }, (tx) =>
+      withTx({ kind: 'org', orgId: a.orgId, partyId: b.partyId, ...PAST_MEMBERSHIP_CHECK }, (tx) =>
         tx.query('SELECT * FROM registry.submit_practitioner($1, $2, $3, $4, $5, $6::date, $7::date, NULL, $8, $9)', [
           newUlid(), 'rental_housing_manager', '112', '內授營', '999999', '2024-03-01', '2028-03-01', 'pending', newUlid(),
         ]),

@@ -41,6 +41,13 @@ export interface TestDb {
 export const TEST_USER_ID = '00000000000000000000000003';
 export const TEST_PARTY_ID = '00000000000000000000000004';
 
+/**
+ * 展開進組織脈絡，讓 withTx 不在開頭確認成員資格。只給兩種測試用：
+ *   - 資料庫函式與政策自己也要擋不是成員的人：不跳過的話，人在走到那一層之前就被 withTx 拒絕，那一層就測不到。
+ *   - 模擬 withCaseMemberTx 授權之後的脈絡（資料所在的組織加上案件成員本人），或只看稽核記的是誰。
+ */
+export const PAST_MEMBERSHIP_CHECK = { membership: 'settling' } as const;
+
 /** 由下面的 provisionTestMember 建帳號的當事人：測試只把他當成「某個組織的成員」用，沒有自己安排帳號。 */
 const shorthandMembers = new Set<string>([TEST_PARTY_ID]);
 

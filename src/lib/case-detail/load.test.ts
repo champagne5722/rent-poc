@@ -466,6 +466,8 @@ describe('案件成員的合約文件區（#952）', () => {
       await markCaseSourcedOn(db, caseId);
       if (relation === 'lessee') await joinOrg({ asOwner: (fn) => asRole(db, 'app_owner', () => fn(db)) }, orgA, partyId);
     }
+    // 這位成員登入的是自己的組織
+    await joinOrg({ asOwner: (fn) => asRole(db, 'app_owner', () => fn(db)) }, orgB, partyId);
     return { caseId, partyId };
   }
 

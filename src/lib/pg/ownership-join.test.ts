@@ -58,6 +58,10 @@ beforeEach(async () => {
       await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [userId, partyId]);
     }
     await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), PLATFORM_ORG_ID, operatorId]);
+    // 各方的成員在自己的組織裡：動資料的交易會確認（議題 #1789）
+    for (const [orgId, partyId] of [[orgA, partyA], [orgB, partyB], [orgC, partyC]]) {
+      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) SELECT $1, $2, u.id, 'staff' FROM control.users u WHERE u.party_id = $3`, [newUlid(), orgId, partyId]);
+    }
   });
 });
 

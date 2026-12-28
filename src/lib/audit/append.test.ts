@@ -14,6 +14,7 @@ import {
   orgCtx,
   type AuditFixture,
 } from './audit-test-kit';
+import { PAST_MEMBERSHIP_CHECK } from '../pg/test-harness';
 
 // MIL-82：audit.append() 與事件表。seam 有兩個：appendAudit（TypeScript 入口）與 app_rw 對 audit schema 的直接存取。
 // 每個測試的連線身分都是 app_rw（harness 的 fresh()），所以 RLS 與權限的結果是真的。
@@ -149,7 +150,7 @@ describe('audit.append()', () => {
     });
 
     it('canonical 是文字，內含 v、鏈、序號、時間、行為者、動作、物件與 payload', async () => {
-      await f.withTx({ kind: 'org', orgId: ORG_A, partyId: PARTY_P }, (tx) =>
+      await f.withTx({ kind: 'org', orgId: ORG_A, partyId: PARTY_P, ...PAST_MEMBERSHIP_CHECK }, (tx) =>
         appendAudit(tx, { action: 'deposit.confirm', object: { type: 'ledger', id: 'L-1' }, payload: { amount: 5000 } }),
       );
       const [row] = await readEvents(orgCtx(ORG_A));
@@ -203,7 +204,7 @@ describe('audit.append()', () => {
   describe('行為者從脈絡取', () => {
     it.each([
       ['org 脈絡沒有 partyId', { kind: 'org', orgId: ORG_A }, 'system', null],
-      ['org 脈絡帶 partyId', { kind: 'org', orgId: ORG_A, partyId: PARTY_P }, 'party', PARTY_P],
+      ['org 脈絡帶 partyId', { kind: 'org', orgId: ORG_A, partyId: PARTY_P, ...PAST_MEMBERSHIP_CHECK }, 'party', PARTY_P],
     ] as const)('%s', async (_name, ctx, type, id) => {
       await f.withTx(ctx, (tx) => appendAudit(tx, { action: 'member.grant' }));
       const [row] = await readEvents(orgCtx(ORG_A));

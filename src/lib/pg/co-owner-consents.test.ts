@@ -8,7 +8,7 @@ import { LAPSED_NOTIFICATION } from '../ownership/messages';
 import { HALF, row, roster as makeRoster, threeThirds, twoHalves } from '../ownership/outcome-cases';
 import type { RosterInput } from '../ownership/roster';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { asRole, createTestDb, PAST_MEMBERSHIP_CHECK, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
@@ -574,7 +574,8 @@ describe('讀原檔', () => {
     const { contractId } = await wangReady();
     const r = await upload(orgA, contractId);
     await expect(asMember(orgA, (tx) => tx.query('SELECT * FROM org.read_co_owner_consent_file($1)', [r.id]), partyAViewer)).rejects.toThrow(/必須由組織的管理員、業務人員或平台營運者呼叫/);
-    await expect(asMember(orgA, (tx) => tx.query('SELECT * FROM org.read_co_owner_consent_file($1)', [r.id]), partyB)).rejects.toThrow(/必須由組織的管理員、業務人員或平台營運者呼叫/);
+    // 不是成員的人：走過 withTx 的確認，測資料庫函式自己也會擋
+    await expect(withTx({ kind: 'org', orgId: orgA, partyId: partyB, ...PAST_MEMBERSHIP_CHECK }, (tx) => tx.query('SELECT * FROM org.read_co_owner_consent_file($1)', [r.id]))).rejects.toThrow(/必須由組織的管理員、業務人員或平台營運者呼叫/);
     await expect(asOperatorIn(orgA, 'desk:f', (tx) => tx.query('SELECT * FROM org.read_co_owner_consent_file($1)', [r.id]), outsiderId)).rejects.toThrow(/只有平台營運者/);
     await expect(withTx({ kind: 'control' }, (tx) => tx.query('SELECT * FROM org.read_co_owner_consent_file($1)', [r.id]))).rejects.toThrow(/必須在組織脈絡內呼叫/);
   });

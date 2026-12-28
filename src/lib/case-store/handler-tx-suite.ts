@@ -173,7 +173,7 @@ export function describeCaseHandler(label: string, open: () => Promise<CaseCusto
       await env.withTx({ kind: 'org', orgId: env.orgA }, (tx) => insertCaseMember(tx, caseId, { partyId: party, relation: 'lessor' }, new Date()));
       await env.asOwner(async (query) => {
         await query(`INSERT INTO control.users (id, party_id) VALUES ($1, $1) ON CONFLICT DO NOTHING`, [party]);
-        await query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin') ON CONFLICT DO NOTHING`, [newUlid(), env.orgA, party]);
+        await query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) SELECT $1, $2, u.id, 'admin' FROM control.users u WHERE u.party_id = $3 ON CONFLICT DO NOTHING`, [newUlid(), env.orgA, party]);
       });
       // case_member.manage 沒有案件成員路徑：通過就代表走的是經手的組織
       const manage = () => outcome(withCaseMemberTx(rcOf(env.orgA), { caseId, action: 'case_member.manage' }, async () => undefined));

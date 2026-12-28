@@ -217,6 +217,8 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
         const userId = newUlid();
         await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [userId, partyOf[relation]]);
         await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'staff')`, [newUlid(), host, userId]);
+        // 屋主另外有自己的組織
+        if (relation === 'lessor') await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), other, userId]);
       }
     });
     await withTx({ kind: 'org', orgId: host }, async (tx) => {

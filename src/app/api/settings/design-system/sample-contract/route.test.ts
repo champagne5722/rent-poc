@@ -1,7 +1,7 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageMapFromTexts } from '@/lib/pdf-layout';
-import { actAs, actAsContext, actAsError } from '@/lib/pg/route-test-kit';
+import { actAsContext, actAsError } from '@/lib/pg/route-test-kit';
 import { Unauthenticated } from '@/lib/request-context';
 import { GET } from './route';
 
@@ -28,7 +28,8 @@ describe('權限：只有平台營運者', () => {
   });
 
   it('組織的成員是 403', async () => {
-    actAs(ID);
+    // 這個 route 不讀資料庫，不必準備成員資格
+    actAsContext({ kind: 'org', orgId: ID, hasPracticeEntity: false, userId: ID, partyId: ID, role: 'admin', requestId: 'test' }, { member: false });
     const res = await get();
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: '只有平台營運者能開啟示範合約' });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx, WithTx } from '../pg/with-tx';
+import { PAST_MEMBERSHIP_CHECK } from '../pg/test-harness';
 
 // 同意簽署要求與聯絡表（#537，migration 0105_consent_sign_requests）的行為測試本體。
 // PGlite 版是 consent-sign-requests.test.ts，真實 PostgreSQL 版是 consent-sign-requests.pg.test.ts，兩邊共用這一份。
@@ -552,7 +553,12 @@ export function defineConsentSignRequestSuite(env: ConsentSignRequestEnv): void 
     it('非成員與營運者脈絡被拒', async () => {
       await beforeEachTest();
       const { contractId } = await seedRequest();
-      await expect(list(orgA(), people.outsider.party, contractId)).rejects.toThrow(/只有組織成員/);
+      // 走過 withTx 的確認，測資料庫函式自己也會擋
+      await expect(
+        env.withTx({ kind: 'org', orgId: orgA(), partyId: people.outsider.party, ...PAST_MEMBERSHIP_CHECK }, (tx) =>
+          tx.query(`SELECT * FROM org.list_consent_sign_requests($1, NULL, NULL)`, [contractId]),
+        ),
+      ).rejects.toThrow(/只有組織成員/);
       await expect(
         env.withTx({ kind: 'operator', operatorId: people.operator.user, orgId: orgA(), ticketId: 'desk:test' }, (tx) =>
           (tx as OrgTx).query(`SELECT * FROM org.list_consent_sign_requests($1, NULL, NULL)`, [contractId]),
