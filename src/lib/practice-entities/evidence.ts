@@ -4,7 +4,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import type { CertificateKind, LicenseKind } from '../registry-rules';
 import { EVIDENCE_EXTENSIONS, type CheckedEvidenceUpload } from './rules';
-import { keepVaultReadAudit } from '../audit/vault-read';
+import { keepFileReadAudit } from '../audit/file-read';
 
 // 證據檔（MIL-109，ADR-0017 決議 10 與補充）。檔案本體在 FileStore，中繼資料在 vault。
 //
@@ -159,7 +159,7 @@ export async function openEvidence(tx: OrgTx, evidenceId: string): Promise<Opene
     object: { type: 'evidence', id: row.id },
     payload: { subject_type: row.subject_type, subject_id: row.subject_id },
   });
-  keepVaultReadAudit();
+  keepFileReadAudit();
   return { id: row.id, key: parseObjectKey(row.object_key), sha256: row.sha256, contentType: row.content_type, fileName: row.file_name };
 }
 

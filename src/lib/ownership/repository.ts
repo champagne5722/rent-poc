@@ -9,7 +9,7 @@ import type { OwnershipGate, RequestGrant } from './gate';
 import { AWAITING_REVIEW_MESSAGE, NOT_SUBMITTED_MESSAGE, VERIFIED_NOTE, mismatchMessages } from './messages';
 import type { TranscriptForm } from './forms';
 import { toPropertyVerificationStatus, type OwnershipStatus } from './status';
-import { keepVaultReadAudit } from '../audit/vault-read';
+import { keepFileReadAudit } from '../audit/file-read';
 
 // 所有權節點與謄本送件的資料層（MIL-201，ADR-0026、ADR-0028 決議 3）。組織脈絡內呼叫（org 或 operator 進入的組織）。
 // 規則：
@@ -453,7 +453,7 @@ export async function openTranscript(tx: OrgTx, submissionId: string): Promise<O
     [submissionId],
   );
   if (!rows[0]) return null;
-  keepVaultReadAudit();
+  keepFileReadAudit();
   return { key: rows[0].object_key, sha256: rows[0].sha256, contentType: rows[0].content_type, fileName: rows[0].file_name };
 }
 

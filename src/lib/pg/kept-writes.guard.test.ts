@@ -36,9 +36,17 @@ const KEPT: Record<string, { count: number; why: string }> = {
     count: 1,
     why: '單獨重送附件二的草稿：簽署標的就是這份文件，必須先存在；送簽沒有成立時留著沿用，不動已簽完的文件',
   },
-  'src/lib/audit/vault-read.ts': {
+  'src/lib/audit/file-read.ts': {
     count: 1,
-    why: '開啟原檔的稽核事件（vault.read）：在讀檔之前寫入，檔案遺失或內容不符而回 404、409 時仍然留下。一個函式，由五個開啟原檔的函式呼叫，只放行稽核事件的表',
+    why: '開啟原檔的稽核事件：在讀檔之前寫入，檔案遺失或內容不符而回 404、409 時仍然留下。一個函式，由每個「先寫讀檔稽核、再回檔案位置」的地方呼叫，只放行稽核事件的表',
+  },
+  'src/lib/paper-signing/public.ts': {
+    count: 2,
+    why: '紙本簽署的對方：確認或否認是已經發生的事實，送事件失敗回 500 時留下（再按一次補送）；讀掃描檔時記下讀過，和讀檔的稽核事件一起留下',
+  },
+  'src/lib/repairs/export.ts': {
+    count: 1,
+    why: '修繕紀錄匯出的準備與結果稽核：寄信全部失敗回 502 時留下，防重複靠它判斷能不能重試。一個函式，兩處呼叫，只放行稽核事件的表',
   },
   'src/lib/signing-module/outbox.ts': {
     count: 1,

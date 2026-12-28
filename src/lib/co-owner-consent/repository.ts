@@ -4,7 +4,7 @@ import type { OrgTx } from '../pg/with-tx';
 import type { CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView, RequestCoOwnerConsentList } from '../types';
 import { getOwnerRequest } from '../mandate-requests/owner-repository';
 import { CONSENT_FILE_MAX_BYTES, CONSENT_NOTICE, FORM_REQUIREMENTS_NOTE, type ConsentKind, type CoveredSelection } from './rules';
-import { keepVaultReadAudit } from '../audit/vault-read';
+import { keepFileReadAudit } from '../audit/file-read';
 
 // 共有人同意書的資料層（MIL-227 資料段一，migration 0100_co_owner_consents）。組織脈絡內呼叫。
 // 目標有兩種（MIL-227 資料段二丙，migration 0100_co_owner_consents）：合約（屋主自己的租賃合約），或申請加租賃單位（業者主辦的合約，屋主補同意書）。
@@ -295,7 +295,7 @@ export async function openConsentFile(tx: OrgTx, consentId: string): Promise<Ope
     [consentId],
   );
   if (!rows[0]) return null;
-  keepVaultReadAudit();
+  keepFileReadAudit();
   return { key: rows[0].object_key, sha256: rows[0].sha256, contentType: rows[0].content_type, fileName: rows[0].file_name };
 }
 

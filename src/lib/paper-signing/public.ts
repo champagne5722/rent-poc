@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { ControlTx } from '../pg/with-tx';
 import { hashConfirmationCode } from './code';
-import { keepVaultReadAudit } from '../audit/vault-read';
+import { keepFileReadAudit } from '../audit/file-read';
+import { AUDIT_EVENT_TABLES, keepTxWrites, type ControlTx } from '../pg/with-tx';
 
 // 公開的確認入口的資料層（MIL-248，migration 0050_signing）。沒有登入、沒有組織脈絡，只用 control 交易。
 // 全部經 org schema 的定義者函式，函式依碼的雜湊找出組織，無效的原因一律回零列（這裡回 null）。
@@ -110,6 +110,8 @@ export async function answerConfirmation(tx: ControlTx, code: string, input: Ans
   );
   const r = rows[0];
   if (!r) return null;
+  // 保留寫入（#1720）：答案先記下來，交易提交後才送事件給簽署模組。送事件失敗時請求回 500
+  keepTxWrites('對方的確認或否認是已經發生的事實。送事件給簽署模組失敗而回 500 時答案必須留下，對方再按一次會補送同一個事件（冪等）', ['org.paper_confirmations', ...AUDIT_EVENT_TABLES]);
   return {
     confirmationId: r.confirmation_id,
     outcome: r.outcome,
@@ -136,6 +138,10 @@ export async function readScanLocation(tx: ControlTx, code: string): Promise<Sca
     [hashConfirmationCode(code)],
   );
   const r = rows[0];
-  if (r) keepVaultReadAudit();
+  if (r) {
+    keepFileReadAudit();
+    // 同一個函式也在確認列記下對方讀過掃描檔。之後檔案遺失或內容不符而回 404 時，這個紀錄和稽核事件一樣要留下
+    keepTxWrites('對方讀過掃描檔的紀錄和讀檔的稽核事件同時寫入，檔案遺失或內容不符而回 404 時一樣留下', ['org.paper_confirmations']);
+  }
   return r ? { objectKey: r.object_key, sha256: r.sha256, byteSize: Number(r.byte_size) } : null;
 }
