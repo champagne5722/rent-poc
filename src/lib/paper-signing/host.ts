@@ -62,7 +62,7 @@ export async function withHostRefusals(fn: () => Promise<Response>): Promise<Res
 export interface PaperContext {
   contract: Contract;
   task: SignTaskRecord;
-  /** 主辦組織的名稱，確認頁顯示的「業者」。 */
+  /** 主辦方（今天的經手方）的組織名稱，確認頁顯示的「業者」，也是個資告知裡的蒐集者。 */
   practiceName: string;
   /** 掃描檔還沒上傳時是 null。 */
   signing: PaperSigningRow | null;
@@ -78,7 +78,8 @@ export async function loadPaperContext(tx: OrgTx, contractId: string, options: {
   if (!contract) return null;
   const task = await findSignTask(tx, { type: 'contract', id: contractId }, { lock: options.lock });
   if (!task || task.provider !== 'paper') throw new PaperHostRefusal('not_paper_task');
-  const { rows } = await tx.query<{ name: string }>(`SELECT name FROM control.orgs WHERE id = current_setting('app.org_id', true)`);
+  // 主辦方是今天的經手方，不是資料所在的組織：屋主接手的案件，資料留在前一手業者的組織，確認頁與個資告知要寫屋主（#1594）
+  const { rows } = await tx.query<{ name: string }>('SELECT name FROM control.orgs WHERE id = org.acting_org()');
   return { contract, task, practiceName: rows[0]?.name ?? '', signing: await getPaperSigningByTask(tx, task.id) };
 }
 
@@ -86,7 +87,7 @@ export function requireInProgress(context: Pick<PaperContext, 'task'>): void {
   if (context.task.status !== 'in_progress') throw new PaperHostRefusal('task_not_in_progress');
 }
 
-/** 確認頁的資料快照。取自合約與主辦組織，不取自請求本文。 */
+/** 確認頁的資料快照。取自合約與主辦方的組織，不取自請求本文。 */
 export function snapshotFor(context: Pick<PaperContext, 'contract' | 'practiceName'>, seatRole: 'party_a' | 'party_b'): ConfirmationSnapshot {
   return buildConfirmationSnapshot({
     contractType: context.contract.contract_type,

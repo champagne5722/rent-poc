@@ -14,7 +14,7 @@ import type { MandateItem } from '../mandate-schedule';
 import { getMandateItems } from '../mandate-schedule/repository';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { HOST_REFUSALS } from '../paper-signing/host';
-import { paperHostRoleOf } from '../paper-signing/host-role';
+import { paperHostRoleOf, paperHostRoleOfFacts } from '../paper-signing/host-role';
 import type { PdfPageMap } from '../pdf-layout';
 import type { OrgTx } from '../pg/with-tx';
 import { refreshPracticeFields } from '../practice-platform-fields';
@@ -450,7 +450,8 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
 
   // 紙本：規則表必須有這個合約的主辦席位，簽署人中至少有一位對方，否則上傳之後沒有人能確認，任務會停在簽署中
   if (method === 'paper') {
-    const host = paperHostRoleOf(contract.contract_type, contract.fields);
+    // 主辦席位照案件今天的經手規則算（inputs.routing），不看合約的欄位快照：屋主接手的代管租賃案件，屋主是出租人（#1594）
+    const host = inputs.routing.ok ? paperHostRoleOfFacts(inputs.routing.facts) : paperHostRoleOf(contract.contract_type, contract.fields);
     if (!host.ok) blocks.push(hostBlock('paper_not_supported'));
     else if (prepared?.ok && !prepared.signers.some((s) => (s.role === 'party_a' || s.role === 'party_b') && s.role !== host.hostRole)) blocks.push(hostBlock('paper_no_counterparty'));
   }

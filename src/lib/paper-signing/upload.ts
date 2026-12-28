@@ -4,7 +4,7 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { isCalendarDate, reviewGateApplies, reviewSignableOn, taipeiDateOf } from '../review-period';
 import { signerRoleTitle } from '../labels';
-import { paperHostRoleOf } from './host-role';
+import { paperHostRoleOfFacts, type PaperHostRoleResult } from './host-role';
 import {
   loadPaperContext,
   PaperHostRefusal,
@@ -17,6 +17,7 @@ import { issueConfirmationLink, listCounterpartSeats, recordPaperSigning, type C
 import { paperScanKey, PAPER_SCAN_MAX_BYTES } from './scan-key';
 import { PAPER_DECLARATION_TEXTS, PAPER_DECLARATION_VERSION } from './texts';
 import type { PaperHostRole } from '../signature-routing';
+import { loadContractRoutingFacts } from '../signature-routing/repository';
 
 // 業者上傳紙本契約的掃描檔（MIL-249，spec MIL-207）。
 // 順序固定：驗證請求 → 檢查合約與任務 → 寫檔案（signed-document 的 FileStore）→ 同一個組織交易內寫紙本簽署登記、
@@ -125,6 +126,16 @@ export interface PreparedUpload {
 }
 
 /**
+ * 這份合約的主辦方席位，照案件今天的經手規則算（`loadContractRoutingFacts`）。屋主接手的代管租賃案件，屋主是出租人（#1594）。
+ * 已經上傳過掃描檔的任務不重算：席位存在紙本簽署登記的 `host_role`。
+ */
+async function paperHostRoleOfContract(tx: OrgTx, contractId: string): Promise<PaperHostRoleResult> {
+  const loaded = await loadContractRoutingFacts(tx, contractId);
+  if (!loaded.ok) return { ok: false, reason: loaded.reason };
+  return paperHostRoleOfFacts(loaded.facts);
+}
+
+/**
  * 寫檔案之前的檢查，在組織交易內。通過回準備好的資料，不通過丟 PaperHostRefusal。合約不存在回 null。
  * 任務必須是紙本、進行中、還沒有紙本簽署登記。分流規則表必須有這個合約的主辦席位，而且至少有一位對方。
  */
@@ -133,7 +144,7 @@ export async function prepareUpload(tx: OrgTx, contractId: string): Promise<Prep
   if (!context) return null;
   requireInProgress(context);
   if (context.signing) throw new PaperHostRefusal('scan_already_uploaded');
-  const resolved = paperHostRoleOf(context.contract.contract_type, context.contract.fields);
+  const resolved = await paperHostRoleOfContract(tx, context.contract.id);
   if (!resolved.ok) throw new PaperHostRefusal('paper_not_supported');
   const seats = await counterpartSeatsOfTask(tx, context.task.id, resolved.hostRole);
   if (seats.length === 0) throw new PaperHostRefusal('paper_no_counterparty');
@@ -196,7 +207,7 @@ export async function commitUpload(
   if (!context) return null;
   requireInProgress(context);
   if (context.signing) throw new PaperHostRefusal('scan_already_uploaded');
-  const resolved = paperHostRoleOf(context.contract.contract_type, context.contract.fields);
+  const resolved = await paperHostRoleOfContract(tx, context.contract.id);
   if (!resolved.ok) throw new PaperHostRefusal('paper_not_supported');
   if ((await counterpartSeatsOfTask(tx, context.task.id, resolved.hostRole)).length === 0) {
     throw new PaperHostRefusal('paper_no_counterparty');
