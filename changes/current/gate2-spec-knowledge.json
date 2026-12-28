@@ -1,64 +1,51 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1788-SECOND-ADMIN",
+  "spec_summary": "決策紀錄 ADR-0128、對照表 I38、展示站原型頁 /settings/design-system/prototypes/second-admin（假資料），實作票 #1787。不串接正式畫面。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "繼承人或家屬的接管申請",
+    "憑除戶謄本接管",
+    "屋主事先指定接手的人",
+    "法定代理關係",
+    "通知信與站內通知",
+    "「不再提醒」的開關",
+    "正式頁面的串接（#1787）",
+    "承租人那一邊"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
-      "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "module": "src 的原型頁、資料與元件",
+      "status": "add",
+      "conflict_notes": "只在展示站，平台營運者才能開。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "src 的原型清單、路由登記表、用詞檢查設定",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "conflict_notes": "登記新原型；用詞檢查加一條例外「組織角色」（詞彙表詞條本名被「角色」子字串誤擋）。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": "eslint.config.mjs",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
-    },
-    {
-      "module": "docs/manual",
-      "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
-    },
-    {
-      "module": "docs/design-atlas",
-      "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
-    },
-    {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
-    },
-    {
-      "module": "src、db",
-      "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "原型包裝元件得匯入它的內容元件，和簽名框編輯器同一種例外。"
     },
     {
       "module": "scripts/ci",
       "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
+      "conflict_notes": "部署後驗收的展示站頁面清單加一頁（11 變 12）。"
     },
     {
-      "module": "DESIGN.md",
+      "module": "e2e",
+      "status": "modify",
+      "conflict_notes": "原型的瀏覽器測試。"
+    },
+    {
+      "module": "docs/adr、docs/decisions",
+      "status": "add",
+      "conflict_notes": "ADR-0128 與 I38。"
+    },
+    {
+      "module": "db、API、正式頁面",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "不改。"
     }
   ],
   "knowledge_citations": [
@@ -84,6 +71,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "一則提醒的原型，用現有元件與現有的邀請流程，沒有新模組。",
   "external_benchmark": null
 }

@@ -1428,6 +1428,8 @@ for (const state of ['one', 'two', 'no-asset', 'invited'] as const) {
         await expect(reminderBlock().getByRole('link')).toHaveCount(0);
         await expect(reminderBlock().getByRole('button')).toHaveCount(0);
       }
+      // 測試標記不得蓋掉元件自己的 data-slot，蓋掉後主題樣式套不上（PE-RENT-1788）
+      if (shown) await expect(reminderBlock()).toHaveAttribute('data-slot', screen === 'members' ? 'alert' : 'item');
       await pageShot(page, { path: `e2e/screenshots/design-system-prototype-second-admin-${screen}-${state}.png` });
       expect(await axeViolations(page)).toEqual([]);
     }

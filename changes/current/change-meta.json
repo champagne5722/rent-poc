@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "title": "文件校正：改成現況或標明已定還沒做、歷史文件、已被取代（#1723）",
+  "change_id": "RENT-1788-SECOND-ADMIN",
+  "title": "只有一位管理員的組織，提醒加第二位：決定與原型（#1788）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1723"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1788"
 }
