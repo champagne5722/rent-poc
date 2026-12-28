@@ -33,13 +33,13 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：git diff origin/dev...HEAD 沒有 .ts、.tsx、.sql、.mjs 檔，src 底下只動 src/lib/tenant/README.md 的說明；沒有 migration、API 與設定檔。整張 PR 能直接還原。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：畫面、信件與選單的程式沒有改。會變的是手冊讀者看到的說明：只加過渡提示，步驟與畫面引文不改（manual-accounts、manual-account-check 測試比對示範帳號）。圖冊動 D-22 與 D-26 兩張，三個檔一起改並目視。"
     },
     "new_flow_usability": {
@@ -67,7 +67,7 @@
   ],
   "premortem_unknowns": {
     "author_model": "claude-sonnet-5-6",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "讀的人照過時指引讓承租人登入，或反過來以為現在就不能登入。處置：掃 git 追蹤的 md、html、svg、json、yml、txt 共 718 檔（不含 changes/ 與 package-lock），找「承租人、租客、房客」和「登入、帳號、驗證碼、入口、端、頁」相鄰，以及 /tenant。逐類處理：(1) 手冊裡掃到的、教承租人登入的頁有過渡提示，這次再補通知、疑難排解、退租三頁；只連到這些頁、自己沒有教登入的頁不補，因為提示在連過去的那一頁。(2) 研究、交接與舊介面量測共 18 份在檔頭標「歷史資料」，內文不改。(3) src 底下的 README 與 .claude 的版型規則描述現在的程式，現在仍然成立，不補；退場時由 #1630 一起改。(4) 舊決策紀錄（0019、0028、0050、0051、0117 等）的承租人端由 ADR-0100 與 ADR-0022 的註記統一說明，不逐份加。限制：這是關鍵字掃描，換了說法的句子掃不到，所以不能說沒有遺漏；手冊的兩張模組圖仍寫「承租人端」，那是現在有的入口。",
       "extreme_edge_tester": "手冊裡的示範帳號與畫面引文有測試比對，改動不新增帳號、不改引號內的畫面文字。",
@@ -91,7 +91,7 @@
         "options_ab_and_recommendation": "A（採用）：先讀原決議，再查有沒有後來的規格修訂它，確認是誰定的、規則何時起算、程式做了沒；有修訂就在原決策紀錄檔頭加修訂註記，用詞表同時標明原定與補充；查不到修訂的，以原決議為準並改用詞表。改一處時用詞掃全部現行文件與圖。B：一律以用詞表為準，錯的用詞表會蓋掉決議。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "事前驗屍是實作後才補的，不是開工前做的。另一家模型在盲審報告定稿之後才讀這一份，共三次，後兩次是同一位審查者的延續複查：第三次盲審（commit 7f2d2ac0）FAIL，要求不能用原決議推定現況，並把「文件都標明不是使用者定的」縮到查過的範圍；延續複查（df55e7a0）FAIL，指出「在平台上看不到押金」範圍過大；延續複查（fbd47789）PASS，審查者寫明「此結論只針對該修正，不代表整張文件複查通過」。第三次的報告認為四個角色與三項未知涵蓋了查出的錯，技術可行性與沒有新流程的分類有依據；沒有驗證圖的目視結果、實際營運影響與對照表。原文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114"
   }
 }

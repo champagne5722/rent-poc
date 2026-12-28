@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1723-DOC-CORRECTION",
   "author_model": "claude-sonnet-5-6",
-  "reviewer_model": "",
+  "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
       "item": "腳本測試",
@@ -41,11 +41,36 @@
   ],
   "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
   "blind_review": {
-    "blind_inputs_only": false,
+    "blind_inputs_only": true,
     "fake_compliance_checked": false,
-    "drift_findings": [],
+    "drift_findings": [
+      {
+        "type": "mismatch",
+        "description": "第三次盲審必改：ADR-0014 的加註把沒有接進頁面的押金台帳寫成承租人目前讀得到",
+        "resolution_status": "resolved",
+        "resolution_note": "已修改（df55e7a、fbd4778）。延續複查寫「押金必改已修正」"
+      },
+      {
+        "type": "mismatch",
+        "description": "延續複查（df55e7a0）必改：「承租人現在在平台上看不到押金」範圍過大，下載的合約裡有押金條款",
+        "resolution_status": "resolved",
+        "resolution_note": "已修改（fbd4778）。延續複查寫「押金必改已修正」"
+      },
+      {
+        "type": "mismatch",
+        "description": "延續複查（fbd47789）必改：已知簡化清單寫其他畫面「沒有自動更新」，範圍過廣，操作後會重新讀取",
+        "resolution_status": "resolved",
+        "resolution_note": "已照審查者的意思改成不會背景持續更新。這一句還沒有經審查者或主控確認"
+      },
+      {
+        "type": "missing",
+        "description": "第三次盲審建議：phase1-flow-inventory-845.md 加現況註記",
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。檔頭已寫明是 2026-12-20 的快照，現況以 dev 為準"
+      }
+    ],
     "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_report_excerpt": "主報告的結論還沒有 PASS，最後一次是 FAIL，等最後一句確認。整份審查是第三次隔離盲審（7f2d2ac0），原文：「差異清單共 70 檔，均為 Markdown、文件 JSON 與圖冊 HTML、SVG、PNG；沒有程式、測試或產品畫面文案檔。」「也未讀任何被禁止的 PR 內文與留言。」延續複查（fbd47789）原文：「本次只查指定範圍，未看 PR 內文、留言及 commit 說明。」「新增必改：docs/known-simplifications.md:25 說『其他畫面沒有自動更新，別人做的變更要重新整理才看得到』，範圍過廣。」「連結失效畫面各種用途未逐一執行，選用詞語及程式外狀態未全面重審。」全文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114。更早兩次隔離盲審（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141299310、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141690055）都是 FAIL，必改項已改。"
   },
   "reconciliation_table": [
     {
