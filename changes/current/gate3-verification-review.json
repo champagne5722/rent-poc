@@ -1,108 +1,73 @@
 {
-  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
+  "change_id": "RENT-1822-TEST-WORKER-LIMIT",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "雲端實測自動拒絕",
+      "item": "沒有檢查時測試會失敗",
       "status": "verified",
-      "proof_ref": "2026-12-29、636c743：變數組路徑的 rm 與 get_environment 立刻收到拒絕理由，沒有跳出允許畫面；改完整路徑後刪除成功、工作繼續。由派工內容轉述。add_repo 沒有試。這是第一版的訊息；現在被拒絕的刪除一律不准再送。"
+      "proof_ref": "vitest.config.ts 還沒改時跑 src/lib/vitest-workers.test.ts：7 項中 4 項失敗（超限的四種寫法都以碼 0 照跑），3 項放行情境通過。"
     },
     {
-      "item": "hook 在雲端拒絕修改設定檔",
+      "item": "加上檢查後超限的寫法都擋下",
       "status": "verified",
-      "proof_ref": "補交件時以編輯工具改 .claude/settings.json，收到這個 hook 的拒絕訊息，檔案沒有變；沒有改用別的方式寫入。"
-    },
-    {
-      "item": "腳本測試",
-      "status": "verified",
-      "proof_ref": "在交件檔提交前的工作目錄跑 npm run test:scripts，Node 24.24.0：node 測試 1250 項，1245 通過、0 失敗、5 略過；heavy.test.sh 68 項、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項。"
-    },
-    {
-      "item": "pg-test.test.sh 的 kill -9 一項",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "79 項失敗 1 項。scripts/pg-test.sh、pg-test.test.sh 與 scripts/lib 相對 dev 沒有差異；#1723 的交件檔記過雲端容器同一項失敗。"
+      "proof_ref": "同一個測試檔 7 項全過。另以 npm test 實跑 VITEST_MAX_WORKERS=4 與 --maxWorkers=4：都是 Startup Error、碼 1，訊息寫明本機只能 1 到 2 與兩種改法。"
     },
     {
       "item": "npm run verify",
+      "status": "verified",
+      "proof_ref": "雲端容器、Node 24.24.0：typecheck=0 vitest=0 node-test=0 lint=0；vitest 131 檔 3120 項全過；node 測試 1252 項、1247 通過、0 失敗；9 分 40 秒。容器預設的 Node 22 不認得 --test-global-setup，所以在容器的 PATH 放 Node 24，倉庫沒有為此改動。"
+    },
+    {
+      "item": "CI 現行設定照跑",
+      "status": "verified",
+      "proof_ref": "b17938e 手動觸發 ci-deploy，結論 success：static、test 12 片、usability、slop、image、check 全過；分片帶 VITEST_MAX_WORKERS: 4。之後的提交只改 changes/。https://github.com/champagne5722/rent-poc/actions/runs/52385764701"
+    },
+    {
+      "item": "CI 時間不變慢",
+      "status": "verified",
+      "proof_ref": "本次 12 片合計 6887 秒、最長 866 秒。同日最近 5 次完整 CI（執行 52377953706、52375679668、52369762398、52363676229、52361977565）合計 6585 到 7573 秒、最長 795 到 1102 秒。新測試檔在 CI 用 4.5 秒。單次比較，不是統計檢定。"
+    },
+    {
+      "item": "開 3 個的記憶體用量",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "npm run verify 本身失敗（node-test=9）：scripts/verify.sh 把 /usr/local/bin 排在 PATH 最前面，本容器那裡是 Node 22，不認得 --test-global-setup。型別檢查與 lint 為 0。沒有改腳本。"
-    },
-    {
-      "item": "verify 的內部程式改用 Node 24",
-      "status": "verified",
-      "proof_ref": "scripts/heavy.sh verify node scripts/ci/verify-local.mjs：typecheck=0 node-test=0 lint=0；node 測試 1250 項、0 失敗。沒有改到 src，沒有相關的 vitest。"
-    },
-    {
-      "item": "工作目錄在別的 repo 時的缺口",
-      "status": "verified",
-      "proof_ref": "別的 git repo 放同路徑、回傳 allow 的腳本，從那裡執行設定檔的指令，得到 allow。改用 $CLAUDE_PROJECT_DIR 的指令在暫存複本 10 項全過，舊指令 9 過 1 失敗。已套用，本機 10 項全過。"
-    },
-    {
-      "item": "修正後的指令在雲端實測",
-      "status": "verified",
-      "proof_ref": "2026-12-29，工作區在 4899be7：呼叫 get_environment 立刻收到這個 hook 的拒絕訊息，沒有停下等人。只測了這一種呼叫。"
-    },
-    {
-      "item": "原本自動執行的動作不受影響",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "依官方 hooks 文件，PermissionRequest 在工具呼叫需要允許決定時觸發；本次工作階段裡讀檔、指令、子代理與 MCP 查詢照常執行。沒有逐一工具實測，也沒有在 auto 模式實測。"
-    },
-    {
-      "item": "逾時與多 repo 的行為",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "只依官方文件（code.claude.com/docs/en/hooks、/settings），沒有實測。"
-    },
-    {
-      "item": "隔離環境後的入口在雲端實測",
-      "status": "verified",
-      "proof_ref": "2026-12-29、ce15b85：兩次變數組路徑的 rm 都立刻被拒絕，沒有停下等人；不是自己建立的檔，工作者跳過沒有刪，檔案還在。之後只改了訊息文字、狀態文字、測試與文件，沒有再做一次雲端實測。"
-    },
-    {
-      "item": "最後版本的測試與改壞反例",
-      "status": "verified",
-      "proof_ref": "82578f2：no-human-prompt 11 項通過；在設定加上篩選條件後測試失敗。審查者另外移除設定、把拒絕改成允許，測試也都失敗。"
+      "proof_ref": "這次沒有重量測。依據是 PE-RENT-012 的紀錄（開 3 跑 verify 被收掉；開 4 用到 5340 MB，上限 5120 MB）與 scripts/heavy.sh 檔頭記的 2 個實測尖峰 3.0 GB。"
     }
   ],
-  "senior_pm_perspective": "使用者要的是不用一直回覆。這張讓要人按允許的呼叫立刻有結果；代價是使用者在場時也不能在雲端按允許。先前找到的缺口已修；修過的指令在雲端只實測過一種呼叫。",
+  "senior_pm_perspective": "這個錯的代價是等很久卻沒有任何結果；現在幾秒內就失敗並寫明改法。代價是記憶體較大的開發機也不能在本機開超過 2 個。自己設 CI=true 仍可繞過，這是防失手，不是防蓄意。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "commit 82578f2 的結論是 PASS，必改：無。原文：「未發現此 hook 自行放行的情況」「不能把此 hook 當作獨立安全邊界。沒有實測真實雲端逾時或所有可能的環境變數。」「測試是程序層模擬，並非 Claude Code 真實事件端到端驗證。」（https://github.com/champagne5722/rent-poc/pull/1817#issuecomment-8159160391）更早三輪是 FAIL，都已修。"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "但頻率很高 怎麼可能我一直問你 想辦法解決",
-      "delivered_evidence": "雲端要人按允許的動作自動拒絕並說明改法。多 repo 工作階段與專案討論串讀不到 hook，那裡沒有解決。",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "只拒絕、從不放行",
-      "delivered_evidence": "本專案的腳本只回傳拒絕或不輸出；工作目錄在放了同名腳本的 repo 時也只執行本專案的那一支，有反例測試。",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "本機不受影響；AskUserQuestion 與 ExitPlanMode 不攔",
-      "delivered_evidence": "no-human-prompt.test.mjs 有對應的測試。",
+      "ceo_requirement": "非 CI 環境把 vitest 同時跑的數量設到超過安全值時，還沒開始跑就失敗，訊息寫明上限與改法（環境變數與命令列兩種寫法都擋）",
+      "delivered_evidence": "vitest.config.ts 的 local-worker-limit；測試涵蓋環境變數、--maxWorkers、--max-workers 與 --maxWorkers=0。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "implementing.md 加一兩句",
-      "delivered_evidence": "重命令一節加一段，含多 repo 的限制。",
+      "ceo_requirement": "CI 現行設定照跑，時間不變慢",
+      "delivered_evidence": "執行 52385764701 全過，分片時間落在最近 5 次的範圍內。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "檢查漏洞，有問題就修並補測試",
-      "delivered_evidence": "補了 5 項失敗情況測試。找到一個缺口，修法與反例測試已套用（8ac9045，雲端改不了設定檔，由本機提交）。",
-      "status": "honestly_limited"
+      "ceo_requirement": "有會失敗的測試證明擋得住",
+      "delivered_evidence": "src/lib/vitest-workers.test.ts：改設定前 4 項失敗，改後全過。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "changes/error-history.json 的 PE-RENT-012 記上這個檢查",
+      "delivered_evidence": "次數改 2，upgraded_to_check 為 true，指到測試檔。",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
+    "ceo_decision_rounds": 0,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
