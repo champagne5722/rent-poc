@@ -66,12 +66,12 @@
     {
       "item": "npm run verify（Node 26）",
       "status": "verified",
-      "proof_ref": "commit aa1e08b，Node 26.15.1（紀錄第一行印出實際的版本），結束碼 0：型別檢查通過；和改動有關的 vitest 503 個檔 10523 項通過、0 項失敗、7 項略過（含本機真實 PostgreSQL 16）；整組 node 測試 1242 項，1237 通過、0 失敗、5 略過；lint（改到的 37 個檔）通過。結果行 RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes：動到資料庫結構，範圍算不出來，完整測試由完整 CI 負責。在這之前 9771d01 跑過一輪，結束碼 1，實際用的是 Node 22，node 測試沒有啟動，不算數（PE-RENT-086）。"
+      "proof_ref": "commit aa1e08b，Node 26.15.1（紀錄第一行印出實際的版本），結束碼 0：型別檢查通過；和改動有關的 vitest 503 個檔 10523 項通過、0 項失敗、7 項略過（含本機真實 PostgreSQL 16）；整組 node 測試 1242 項，1237 通過、0 失敗、5 略過；lint（改到的 37 個檔）通過。結果行 RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes：動到資料庫結構，範圍算不出來，完整測試由完整 CI 負責。在這之前 9771d01 跑過一輪，結束碼 1，實際用的是 Node 22，node 測試沒有啟動，不算數（PE-RENT-086）。 之後的 e84e0f8 併入 dev 的文件校正（沒有程式），verify 沒有重跑；整組 node 測試在 e84e0f8 另跑：1249 項，1244 通過、0 失敗、5 略過。"
     },
     {
       "item": "完整 ci-deploy，手動執行，不部署",
       "status": "verified",
-      "proof_ref": "commit aa1e08b，執行編號 52279805092：全部通過。28396 項通過、0 項失敗、9 項略過；真實 PostgreSQL 18 是 103 個檔 1997 項，沒有跳過；靜態檢查、映像、usability、slop 通過，部署略過。新增與改到的 15 個帳務測試檔逐一在紀錄裡確認有跑。較早的 9771d01（52261233360）與 a0c3030（52277826608）也全部通過。"
+      "proof_ref": "目前的 commit e84e0f8（已併入 dev 到 be7dbd4），執行編號 52296353723：全部通過。28396 項通過、0 項失敗、9 項略過；真實 PostgreSQL 18 是 103 個檔 1997 項，沒有跳過；靜態檢查、映像、usability、slop 通過，部署略過。slop 第一次在 checkout 步驟卡住、超過 10 分鐘被取消，只重跑那一個工作後通過（第 2 次嘗試）。程式的最後一個 commit aa1e08b（52279805092）、較早的 9771d01（52261233360）與 a0c3030（52277826608）也全部通過。新增與改到的 15 個帳務測試檔逐一在紀錄裡確認有跑。"
     },
     {
       "item": "屋主路徑與委託範圍不含收租的業者：預繳後提前終止、直接結算",
@@ -140,7 +140,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI 都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "完整 CI：aa1e08b，52279805092，全部通過。verify：aa1e08b，Node 26.15.1，結束碼 0（vitest 503 個檔 10523 項通過、node 測試 1237 項通過、0 失敗）。第一輪（9771d01）實際用了 Node 22、node 測試沒跑，不算數，已照實寫在 PR",
+      "delivered_evidence": "完整 CI：e84e0f8，52296353723，全部通過（程式的最後一個 commit aa1e08b 是 52279805092）。verify：aa1e08b，Node 26.15.1，結束碼 0（vitest 503 個檔 10523 項通過、node 測試 1237 項通過、0 失敗）；之後只併入文件，沒有重跑。第一輪（9771d01）實際用了 Node 22、node 測試沒跑，不算數，已照實寫在 PR",
       "status": "pass"
     },
     {
