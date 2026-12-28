@@ -26,9 +26,9 @@ export async function onCaseActivated(tx: OrgTx, caseId: string, processedAt: Da
   if (requestId !== null) {
     await completeRequestForCase(tx, requestId, caseId, processedAt);
     // 委託管理簽完而且期間已經開始：空檔由屋主經手的租賃案件換回同一家業者（#1594）。期間還沒開始的由每日對帳處理。
-    // 只在生效的是委託管理案件時做：代管租賃案件也有來源申請，它生效時交易可能是屋主切過來的（接手的草稿簽完），
-    // 那時不得替整家業者對帳，換回別的案件會寫到這個交易沒有鎖的案件上
-    if ((await getCase(tx, caseId))?.caseKind === 'management') await takeBackHandledLeases(tx, processedAt);
+    // 只在生效的是委託管理案件時做：代管租賃案件也有來源申請，它生效時交易可能是屋主切過來的（接手的草稿簽完）。
+    // 只換回這一件委託的標的單位上的案件：它們的經手紀錄在 dispatch() 寫任何東西之前已經鎖住，不會寫到這個交易沒有鎖的案件上
+    if ((await getCase(tx, caseId))?.caseKind === 'management') await takeBackHandledLeases(tx, caseId, processedAt);
   }
   // 轉租：排入「通知屋主」的 email（條例第 29 條第 3 項，30 日內）。通知失敗不讓簽完事件回滾（內有 SAVEPOINT）。
   // 包租到期與否不影響完成：送簽之後、簽完之前包租到期，照常完成（法律事實優先）

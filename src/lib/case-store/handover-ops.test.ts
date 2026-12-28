@@ -6,7 +6,7 @@ import { timerRegistry } from '../jobs/timers';
 import { withTx } from '../pg/database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { markProxyOwner } from './entry-test-kit';
-import { custodies, day, inOrg, ownerSql, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from './handover-test-kit';
+import { custodies, day, inOrg, ownerSql, rawRows, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from './handover-test-kit';
 
 // 出事時停得下來、退得回去（#1594 預審必改 2，ADR-0124「部署、停下與退回」）。
 // 這裡測的是 scripts/handover/ 的三段 SQL 與兩個開關，也就是 npm run db:handover 執行的同一份內容：
@@ -54,7 +54,10 @@ const handledAs = async (caseId: string) =>
     await db.query(`SELECT set_config('app.org_id', '', false)`);
     return rows[0];
   });
-const noticesOf = (orgId: string, kind: string) => inOrg<{ title: string; body: string }>(orgId, `SELECT title, body FROM org.notifications WHERE kind = $1 ORDER BY id`, [kind]);
+// 不經過 withTx 讀：withTx 的每個交易開始時會補完到期的換手，這裡要看的常常是「還沒有新版程式的交易碰過」的狀態
+const noticesOf = (orgId: string, kind: string) => rawRows<{ title: string; body: string }>(kit, orgId, `SELECT title, body FROM org.notifications WHERE kind = $1 ORDER BY id`, [kind]);
+/** 業者的管理員有沒有結束案件的出口。新版程式的交易。 */
+const exitOpen = async (caseId: string) => (await inOrg<{ open: boolean }>(kit.orgA, 'SELECT registry.case_without_successor($1) AS open', [caseId], TEST_PARTY_ID))[0].open;
 const endMandate = (caseId: string, state: 'terminated' | 'expired' = 'terminated') => setState(caseId, state);
 
 describe('migration 不換手', () => {
@@ -67,11 +70,15 @@ describe('migration 不換手', () => {
     }
   });
 
-  it('只跑完 migration：委託已經無效的既有案件仍由業者經手，沒有通知', async () => {
+  it('只跑完 migration、還沒有新版程式的交易：委託已經無效的既有案件仍由業者經手，沒有通知。新版程式的第一個交易才補上', async () => {
     const { mandate, leaseCaseId } = await seedManagedLease(kit);
     await endMandate(mandate.caseId);
     expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
     expect(await noticesOf(kit.orgB, 'mandate.handed_over')).toEqual([]);
+    // 流量切換之後：新版程式在這家業者開的第一個交易，不論做什麼
+    await inOrg(kit.orgA, 'SELECT 1');
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+    expect(await noticesOf(kit.orgB, 'mandate.handed_over')).toHaveLength(1);
   });
 });
 
@@ -86,19 +93,17 @@ describe('部署前印出會換幾件（count.sql）', () => {
 
   it('件數和實際執行換手的結果相同；不換手的各算在自己的原因', async () => {
     const granted = await seedPeople(kit);
-    // 會換：已終止一件、已到期一件、期間已過還沒標成到期一件
-    const terminated = await seedManagedLease(kit, { granted });
-    await endMandate(terminated.mandate.caseId);
-    const more = async (options: Parameters<typeof seedManagedLease>[1] = {}) => {
+    const more = async () => {
       const next = await (await import('./entry-test-kit')).grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: (await import('./handover-test-kit')).OWNER });
-      return seedManagedLease(kit, { ...options, granted: next });
+      return seedManagedLease(kit, { granted: next });
     };
-    const expired = await more();
+    const [terminated, expired, overdue, valid, closed] = [await seedManagedLease(kit, { granted }), await more(), await more(), await more(), await more()];
+    // 資料備好之後才讓委託結束，之後到執行腳本之前沒有新版程式的交易：等於舊版程式還在服務的期間（部署前）
+    // 會換：已終止一件、已到期一件、期間已過還沒標成到期一件
+    await endMandate(terminated.mandate.caseId);
     await endMandate(expired.mandate.caseId, 'expired');
-    const overdue = await more({ validUntil: day(-2) });
-    // 不換：委託仍有效、案件已結案
-    const valid = await more();
-    const closed = await more();
+    await setMandateTerm(kit, overdue.mandate.caseId, { start: day(-300), end: day(-2) });
+    // 不換：委託仍有效（valid）、案件已結案
     await endMandate(closed.mandate.caseId);
     await setState(closed.leaseCaseId, 'closed');
 
@@ -118,8 +123,8 @@ describe('部署前印出會換幾件（count.sql）', () => {
 
   it('屋主使用代辦帳號：算在代辦帳號，不算換手', async () => {
     const { mandate, leaseCaseId, granted } = await seedManagedLease(kit);
-    await endMandate(mandate.caseId);
     await markProxyOwner(kit, granted.requestId);
+    await endMandate(mandate.caseId);
     expect(await script('count.sql')).toMatchObject({ hand_over: 0, proxy_owner: 1 });
     expect(await script('run.sql')).toEqual({ handed_over: 0 });
     expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
@@ -137,29 +142,42 @@ describe('部署前印出會換幾件（count.sql）', () => {
 });
 
 describe('開關：換手（handover:mandate_ended）', () => {
-  it('關掉之後：腳本、委託結束的收尾與每日對帳都不換手；打開之後由每日對帳補上', async () => {
+  it('關掉之後：腳本、委託結束的收尾、每日對帳與交易開始時的補換手都不換手；打開之後第一個交易就補上，起日是打開的時間', async () => {
     const { mandate, leaseCaseId } = await seedManagedLease(kit);
     await setSwitch('handover:mandate_ended', false);
     await endMandate(mandate.caseId);
     expect(await script('run.sql')).toEqual({ handed_over: 0 });
     await runDailyTimers();
+    await inOrg(kit.orgB, 'SELECT 1');
     expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
     expect(await noticesOf(kit.orgB, 'mandate.handed_over')).toEqual([]);
 
+    const reopened = Date.now();
     await setSwitch('handover:mandate_ended', true);
-    await runDailyTimers(day(1));
-    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+    await inOrg(kit.orgB, 'SELECT 1');
+    const rows = await custodies(kit, leaseCaseId);
+    expect(rows.map((c) => c.basis)).toEqual(['case_created', 'mandate_ended']);
+    expect(rows[1].started_at.getTime()).toBeGreaterThanOrEqual(reopened - 1000);
   });
 
-  it('關掉的期間沒有人會接手：業者的管理員有結束案件的出口（和沒有屋主能接手時相同），打開之後出口消失', async () => {
+  it('關掉的期間：業者的管理員沒有結束案件的出口。案件列為待處理，業者與屋主各收到一則通知，不重複；打開之後交給屋主', async () => {
     const { mandate, leaseCaseId } = await seedManagedLease(kit);
-    await endMandate(mandate.caseId);
-    const exit = () => inOrg<{ open: boolean }>(kit.orgA, 'SELECT registry.case_without_successor($1) AS open', [leaseCaseId], TEST_PARTY_ID);
-    expect(await exit()).toEqual([{ open: false }]);
     await setSwitch('handover:mandate_ended', false);
-    expect(await exit()).toEqual([{ open: true }]);
+    await endMandate(mandate.caseId);
+    expect(await exitOpen(leaseCaseId)).toBe(false);
+    await runDailyTimers();
+    expect(await exitOpen(leaseCaseId)).toBe(false);
+    const [toPractice, toOwner] = [await noticesOf(kit.orgA, 'mandate.pending_handover_disabled'), await noticesOf(kit.orgB, 'mandate.pending_handover_disabled')];
+    expect([toPractice.length, toOwner.length]).toEqual([1, 1]);
+    expect(toPractice[0].body).toContain('1 件');
+    expect(toPractice[0].body).toContain('不能由你結束');
+    expect(toOwner[0].body).toContain('恢復之後會自動交給你');
+    expect(JSON.stringify([toPractice, toOwner])).not.toMatch(/@|承租人乙|地址/);
+
     await setSwitch('handover:mandate_ended', true);
-    expect(await exit()).toEqual([{ open: false }]);
+    expect(await exitOpen(leaseCaseId)).toBe(false);
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+    expect(await noticesOf(kit.orgB, 'mandate.handed_over')).toHaveLength(1);
   });
 
   it('關掉換手不影響換回：同一家業者的新委託開始時，屋主經手的案件照常換回業者', async () => {
@@ -176,18 +194,18 @@ describe('開關：換手（handover:mandate_ended）', () => {
 });
 
 describe('開關：每日對帳的計時器（timer:mandate_handover）', () => {
-  it('關掉之後這個計時器不執行，其他計時器照常；換手本身不受影響；打開之後同一天補跑', async () => {
+  it('關掉之後這個計時器不執行，其他計時器照常；換手不靠它，照樣發生；打開之後同一天補跑', async () => {
     const { mandate, leaseCaseId } = await seedManagedLease(kit);
     await endMandate(mandate.caseId);
     await setSwitch('timer:mandate_handover', false);
     const stopped = await runScanTimers(timerRegistry, { today: day(0), limit: 500 });
     expect(stopped.failures).toEqual([]);
     expect(stopped.disabled).toEqual(['mandate_handover']);
-    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
     expect(await inOrg(kit.orgA, `SELECT 1 AS n FROM control.timer_fires WHERE timer = 'mandate_handover'`)).toEqual([]);
 
-    // 換手的開關是另一個：腳本照常換手
-    expect(await script('run.sql')).toEqual({ handed_over: 1 });
+    // 換手的開關是另一個，也不靠這個計時器：其他計時器在這家業者開的交易已經把換手補上
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+    expect(await script('run.sql')).toEqual({ handed_over: 0 });
 
     await setSwitch('timer:mandate_handover', true);
     const resumed = await runScanTimers(timerRegistry, { today: day(0), limit: 500 });
@@ -241,7 +259,7 @@ describe('換回業者（revert.sql）', () => {
     expect(await noticesOf(kit.orgB, 'mandate.handover_reverted')).toHaveLength(1);
   });
 
-  it('已經結案的不動；換回之後業者的管理員有結束案件的出口；重新打開換手，由每日對帳再交給屋主', async () => {
+  it('已經結案的不動；換回之後業者的管理員仍然沒有結束案件的出口；重新打開換手，再交給屋主', async () => {
     const granted = await seedPeople(kit);
     const open = await seedManagedLease(kit, { granted });
     await endMandate(open.mandate.caseId);
@@ -256,7 +274,9 @@ describe('換回業者（revert.sql）', () => {
     await setSwitch('handover:mandate_ended', false);
     expect(await script('revert.sql')).toEqual({ reverted: 1 });
     expect((await handlers(closed.leaseCaseId)).at(-1)).toEqual(['屋主', 'mandate_ended']);
-    expect(await inOrg(kit.orgA, 'SELECT registry.case_without_successor($1) AS open', [open.leaseCaseId], TEST_PARTY_ID)).toEqual([{ open: true }]);
+    expect(await exitOpen(open.leaseCaseId)).toBe(false);
+    // 換回時已經各通知過一則，不再另寫待處理的通知
+    expect(await noticesOf(kit.orgA, 'mandate.pending_handover_disabled')).toEqual([]);
 
     await setSwitch('handover:mandate_ended', true);
     await runDailyTimers();

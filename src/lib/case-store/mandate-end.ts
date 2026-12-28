@@ -30,9 +30,12 @@ export async function lockLeasesUnderMandate(tx: OrgTx, mandateCaseId: string): 
   await tx.query('SELECT org.lock_mandate_leases($1)', [mandateCaseId]);
 }
 
-/** 底下還沒結束的代管租賃案件交給屋主。委託管理案件必須已是 terminated 或 expired。回換手的件數。 */
+/**
+ * 底下還沒結束的代管租賃案件交給屋主。委託管理案件必須已是 terminated 或 expired。回換手的件數。
+ * 第三個參數是「這個交易自己把委託結束」：提前終止的起日用當下，因為這個交易等過進行中的寫入，當下才晚於那些寫入。
+ */
 async function handOverLeases(tx: OrgTx, mandateCaseId: string, now: Date): Promise<number> {
-  const { rows } = await tx.query<{ n: number }>('SELECT registry.hand_over_ended_mandate($1, $2, false) AS n', [mandateCaseId, now.toISOString()]);
+  const { rows } = await tx.query<{ n: number }>('SELECT registry.hand_over_ended_mandate($1, $2, true) AS n', [mandateCaseId, now.toISOString()]);
   return rows[0].n;
 }
 

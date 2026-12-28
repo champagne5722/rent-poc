@@ -33,6 +33,28 @@ export interface ManagedLease {
 export const inOrg = <T>(orgId: string, sql: string, params: unknown[] = [], partyId?: string) =>
   withTx({ kind: 'org', orgId, partyId }, async (tx) => (await tx.query<T>(sql, params)).rows);
 
+/**
+ * 用資料表擁有者的身分讀一個組織的資料，不經過 withTx。
+ * withTx 的每個交易開始時會補完到期的換手（#1594），所以要觀察「還沒有任何新版程式的交易碰過」的狀態時，只能這樣讀。
+ */
+export const rawRows = <T>(kit: RouteDb, orgId: string, sql: string, params: unknown[] = []): Promise<T[]> =>
+  kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
+    try {
+      return (await db.query<T>(sql, params)).rows;
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+
+/** 換手上線的那一刻：migration 0575 記下這時已經無效的委託（registry.handover_baseline）。測試用同一段 SQL。 */
+export async function goLive(kit: RouteDb): Promise<void> {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const sql = fs.readFileSync(path.join(process.cwd(), 'db/migrations/0575_one_line_for_handover.sql'), 'utf8');
+  await kit.asOwner((db) => db.exec(sql.split('-- baseline:start')[1].split('-- baseline:end')[0]));
+}
+
 /** 屋主、承租人、業者與物件。每個測試一次。 */
 export async function seedPeople(kit: RouteDb): Promise<GrantedProperty> {
   await kit.asOwner(async (db) => {

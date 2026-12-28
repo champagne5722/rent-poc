@@ -5,11 +5,13 @@ import { withTx } from '../pg/database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { markProxyOwner } from './entry-test-kit';
-import { confirmMoveOut, custodies, day, inOrg, ownerSql, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from './handover-test-kit';
+import { confirmMoveOut, custodies, day, goLive, inOrg, ownerSql, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from './handover-test-kit';
 
 // 上線後的補換手（scripts/handover/run.sql，npm run db:handover -- run，#1594）：委託已經無效的既有案件由屋主接手。
 // 既有案件是換手上線之前留下的：委託管理案件直接標成已終止或已到期，沒有經過會換手的正式入口。
 // 這一段不在 migration 裡（預審必改 2）：migration 在流量切換之前執行，舊版程式處理不了已經換手的案件。
+// 腳本不是屋主能處理的前提（盲審必改 10）：沒有執行時，新版程式的第一個交易就會補上，測試在
+// src/app/api/cases/handover-without-timer.route.test.ts。這裡測腳本這條整批的路，結果必須和那一條相同。
 
 const read = (name: string) => fs.readFileSync(path.join(process.cwd(), 'db/migrations', name), 'utf8');
 const section = (sql: string, name: string) => sql.split(`-- ${name}:start`)[1].split(`-- ${name}:end`)[0];
@@ -23,7 +25,11 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 beforeEach(() => kit.reset());
 
-const run = () => kit.asOwner((db) => db.exec(`BEGIN; ${handover}; COMMIT;`));
+/** 上線：migration 0575 記下這時已經無效的委託，部署的最後一步執行補換手的腳本。 */
+const run = async () => {
+  await goLive(kit);
+  await kit.asOwner((db) => db.exec(`BEGIN; ${handover}; COMMIT;`));
+};
 const setState = (caseId: string, state: string) =>
   kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);

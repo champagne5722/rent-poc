@@ -57,9 +57,23 @@ describe('往返次數', () => {
     expect(calls[2]).toBe('COMMIT');
   });
 
-  it('control 脈絡沒有 set_config，但仍設逾時', () => {
+  it('補完到期的換手和 BEGIN 同一次往返，排在組織脈絡的設定之後（#1594：權限與換手是同一條線，不靠排程）', () => {
+    for (const ctx of [
+      { kind: 'org', orgId: ORG },
+      { kind: 'org', orgId: ORG, system: true },
+      { kind: 'party', partyId: PARTY },
+      { kind: 'operator', operatorId: OPERATOR, orgId: ORG, ticketId: 'T-1' },
+    ] satisfies DbContext[]) {
+      const statements = buildBeginSql(ctx).split(';\n');
+      expect(statements.at(-1)).toBe('SELECT registry.settle_handovers()');
+      expect(statements.at(-2)).toContain(`set_config('app.handover_line', '1', true)`);
+    }
+  });
+
+  it('control 脈絡不設定組織與身分，也不補換手，但仍設逾時與新版程式的記號', () => {
     const sql = buildBeginSql({ kind: 'control' });
-    expect(sql).not.toContain('set_config');
+    expect(sql.match(/set_config\([^)]*\)/g)).toEqual([`set_config('app.handover_line', '1', true)`]);
+    expect(sql).not.toContain('settle_handovers');
     expect(sql).toContain('statement_timeout');
   });
 

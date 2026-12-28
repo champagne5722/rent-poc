@@ -28,6 +28,11 @@ import { findCoveringMandateCase, findCoveringMasterLeaseCase } from './reposito
 // 呼叫端已在 `inOrgTx` 內並已 authorize()。這裡所有查詢都只看目前組織自己的資料，
 // 所以別的組織的物件與案件不會進到判斷裡，呼叫端也無法傳入上層案件的 ID。
 
+/** 鎖住這個租賃單位上今天生效中的委託管理案件，到交易結束。沒有時什麼都不鎖，由之後的檢查擋下建立。 */
+async function lockValidMandate(tx: OrgTx, rentalUnitId: string): Promise<void> {
+  await tx.query('SELECT org.lock_valid_mandate_for_unit($1)', [rentalUnitId]);
+}
+
 /** 物件的案件參數，與 `createLeaseCase` 的 `property` 相同。 */
 export interface EntryProperty {
   id: string;
@@ -225,6 +230,10 @@ export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPro
   // 組織種類不能建這種案件時，decideCaseCreation 回 host_org_not_allowed
   const businessType = businessTypeForNewCase(input.hostRole, input.caseKind);
   const practice = input.hostRole === 'practice' ? practiceFactsFor(input.caseKind, await loadPracticeEligibility(tx, now)) : null;
+  // 代管的租賃案件：先鎖住它所依據的委託管理案件，和終止、到期排隊（#1594，0575）。這時還沒有寫任何東西。
+  // 終止先提交時，等到鎖之後下面重新查，委託已經不在生效中，由既有的檢查擋下；建立先提交時，終止會看到這一件並在同一個交易交給屋主。
+  // 不論誰先誰後，都不會留下一件委託已經結束、卻還在業者手上的新案件
+  if (input.caseKind === 'lease' && input.hostRole === 'practice') await lockValidMandate(tx, input.property.rental_unit_id);
   const mandateCase =
     input.caseKind === 'lease' && input.hostRole === 'practice' ? await findCoveringMandateCase(tx, input.property.rental_unit_id) : null;
   return createLeaseCase(

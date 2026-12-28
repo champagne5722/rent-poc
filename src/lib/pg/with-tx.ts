@@ -110,6 +110,9 @@ export interface TxOptions {
   afterBegin?: (ctx: DbContext, conn: SqlExecutor) => Promise<void>;
 }
 
+/** 交易設定的名稱：這個交易的程式會在開始時補完到期的換手。只由 buildBeginSql 設定。 */
+export const HANDOVER_LINE = 'app.handover_line';
+
 export const DEFAULT_STATEMENT_TIMEOUT_MS = 15_000;
 export const DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_MS = 10_000;
 
@@ -161,7 +164,7 @@ function timeoutMs(value: number | undefined, fallback: number): number {
 }
 
 /**
- * BEGIN、逾時設定與 set_config 併成一段，由 exec 一次送出，只有一次往返。
+ * BEGIN、逾時設定、set_config 與補完到期的換手併成一段，由 exec 一次送出，只有一次往返。
  * 值已通過格式檢查（ULID 或工單號），不含引號與反斜線，所以可以直接當字面值組進語句。
  * 組語句的位置只有這裡。
  */
@@ -172,9 +175,15 @@ export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
     `SET LOCAL statement_timeout = ${timeoutMs(options.statementTimeoutMs, DEFAULT_STATEMENT_TIMEOUT_MS)}`,
     `SET LOCAL idle_in_transaction_session_timeout = ${timeoutMs(options.idleInTransactionTimeoutMs, DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_MS)}`,
   ];
-  if (settings.length > 0) {
-    statements.push(`SELECT ${settings.map(([name, value]) => `set_config('${name}', '${value}', true)`).join(', ')}`);
-  }
+  // 每一個交易都帶 app.handover_line：這個交易的程式認得「權限與換手是同一條線」，資料庫才會在它問經手方之前補完到期的換手（#1594，0575）。
+  // 舊版程式的交易沒有這個設定，所以 migration 跑完到流量切換之間、以及退版之後，不會有案件在舊版程式下換手
+  settings.push([HANDOVER_LINE, '1']);
+  statements.push(`SELECT ${settings.map(([name, value]) => `set_config('${name}', '${value}', true)`).join(', ')}`);
+  // 權限的那條線和換手的那條線是同一條（ADR-0124 決議 4）：這個交易讀寫任何案件之前，先把已經到期、還沒寫下來的換手與換回補完。
+  // 委託結束的那一刻起屋主就能處理、業者就不能再動，不看排程有沒有跑。平常沒有要補的，只多一句查詢，而且和 BEGIN 同一次往返。
+  // 排在平台營運者的存取紀錄之前：補換手要先鎖經手紀錄，存取紀錄會鎖稽核鏈，順序不能反過來（0535）。
+  // 沒有組織也沒有身分的交易（control）不知道要看哪些案件，不補；它之後經定義者函式問經手方時，由 org.lock_current_handler 補。
+  if (ctx.kind !== 'control') statements.push('SELECT registry.settle_handovers()');
   return statements.join(';\n');
 }
 
@@ -184,6 +193,7 @@ export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
 /**
  * 平台營運者存取組織資料時，同交易留下紀錄（P0-23 AC5）。系統工作寫明處理哪一筆案件資料時，設定現在的經手方（#1593）；
  * 使用者的交易寫明時，切到資料所在的組織並鎖住經手紀錄（#1594）。三者不可關閉，之後才執行呼叫端的 afterBegin。
+ * 到期的換手在這之前已經補完：它和 BEGIN 一起送出（buildBeginSql）。
  */
 async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['afterBegin']): Promise<void> {
   if (ctx.kind === 'operator') await recordOperatorAccess(conn, ctx.record);
