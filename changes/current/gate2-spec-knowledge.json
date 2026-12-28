@@ -1,43 +1,68 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1783-CASE-MEMBER-NAMES",
+  "spec_summary": "（1）org.case_members 加 display_name：主辦組織替這位成員填的姓名。成員新增、送簽同步承租人、更正 email、續約帶入都寫這一欄。（2）control.parties.display_name 只當帳號名稱：應用程式的連線新增時由觸發器定成 email 的 @ 前段；既有名稱不是 email 的 @ 前段、也不是代辦帳號的，移到 control.party_unverified_names（網站的連線沒有權限）。（3）讀姓名經 org.case_party_name：成員列上的姓名；承租人與共同承租人沒有時取本案合約的乙方姓名，再沒有是空字串；其他人是帳號名稱。不分案件的地方用 org.org_party_name。（4）PATCH 成員只送 name 時只改姓名。（5）成員新增與更正的回應只給成員列的編號。（6）點交證明送簽前檢查多一個原因：承租人沒有姓名。（7）案件成員區顯示「未填姓名」並提供填寫與修改。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "離開組織的人讀不到案件",
+    "註冊與登入、驗證碼上限",
+    "本人設定帳號名稱",
+    "其餘回應裡的當事人編號",
+    "刪除留著的原名"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
+      "module": "db/migrations/0611_case_member_names.sql",
       "status": "modify",
-      "conflict_notes": "新增。"
+      "conflict_notes": "新增的檔案。成員列加一欄、新增一張表、一個觸發器、兩個讀取函式，並處理既有的當事人名稱。不改任何既有函式與政策。編號沿用 #1747 的區段，另外兩張拆出的 PR 用 0610、0612、0613。"
     },
     {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "src/lib/case-store/repository.ts、commands.ts、renewal.ts、party-name-sql.ts",
       "status": "modify",
-      "conflict_notes": "新增，只用 Node 內建模組。"
+      "conflict_notes": "成員寫入帶姓名、讀取改經函式、依 email 找或建當事人不再寫入填的姓名。#1747 的另外兩張不碰這些檔。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
+      "module": "src/app/api/cases/[id]/members 的兩支 route",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
+      "conflict_notes": "回應的形狀改了：partyId 換成 memberId。畫面沒有用到舊欄位。"
     },
     {
-      "module": "AGENTS.md",
+      "module": "讀姓名的查詢：case-list、my-todo、tenant、repairs、inspection-records、inspection-certificates、ledger/receipt-reads、payment-accounts",
       "status": "modify",
-      "conflict_notes": "加一小節。"
+      "conflict_notes": "只換姓名的來源，回傳形狀不變。帳務的 PR（#1735、#1781）改的是同目錄的其他函式，合併時可能要解衝突。"
     },
     {
-      "module": "gates.yml、ci-deploy.yml、src、db",
-      "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
+      "module": "src/lib/inspection-certificates/send.ts",
+      "status": "modify",
+      "conflict_notes": "送簽前檢查多一個原因碼 lessee_name_missing。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "module": "src/components/case-detail/CaseMembers.tsx、MemberNameDialog.tsx、members-api.ts",
+      "status": "modify",
+      "conflict_notes": "既有的案件成員區多一個入口與一個對話框，沿用同一區既有的元件，沒有新頁。"
+    },
+    {
+      "module": "src/lib/auth/account-service.ts、src/lib/pg/ulid.ts",
+      "status": "modify",
+      "conflict_notes": "新建的當事人編號不帶建立時間。ulid.ts 是共用檔，只新增一個函式；#1780 也可能改 account-service.ts 附近。"
+    },
+    {
+      "module": "src/lib/audit/actions.ts",
+      "status": "modify",
+      "conflict_notes": "共用的登記檔，新增一個動作 case_member.set_name。"
+    },
+    {
+      "module": "src/lib/pg/rls-cases/control-core.ts",
+      "status": "modify",
+      "conflict_notes": "共用的登記檔，新增一張 control 表的登記。#1780 也會在這個檔加一列，合併時兩列都留。"
+    },
+    {
+      "module": "src/lib/pg/pg-database-kit.ts、test-parties.ts",
+      "status": "modify",
+      "conflict_notes": "共用的測試工具：真實 PostgreSQL 的測試庫能先停在某個 migration 之前；測試用的當事人把姓名寫進成員列。既有的 66 個呼叫端不用改。"
+    },
+    {
+      "module": "docs/data-model.md、docs/deployment.md",
+      "status": "modify",
+      "conflict_notes": "各加一段。#1747 的另外兩張也會在這兩個檔加段落。"
     }
   ],
   "knowledge_citations": [
@@ -63,6 +88,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
+  "skip_reason": "沒有新模組或新流程：在既有的案件成員與帳號規則上補存放位置與讀取條件，依據是 ADR-0012（組織隔離）與 ADR-0023 決議 5（案件成員）。畫面只在既有的案件成員區加一個入口，沿用同一區既有的對話框寫法。",
   "external_benchmark": null
 }
