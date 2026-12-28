@@ -36,7 +36,8 @@ describe.skipIf(!adminUrl)('退租點交的催告與視為完成（真實 Postgr
   async function pendingWithNotice(): Promise<{ caseId: string; id: string; noticeId: string }> {
     await advanceToday(0);
     const caseId = newUlid();
-    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'move_out', 'self_managed')`, [caseId, orgA]);
+    // 代管的租賃案件：出租人是屋主本人。自管租賃的出租人是主辦組織自己的人，不是組織成員時成員列不算數（migration 0610）
+    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'move_out', 'managed')`, [caseId, orgA]);
     for (const [party, relation] of [
       [lessor, 'lessor'],
       [lessee, 'lessee'],

@@ -2,7 +2,8 @@ import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '../case-store/link-sql';
 import { pgliteDriver } from '../pg/drivers';
-import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
+import { joinOrg } from '../pg/route-test-kit';
+import { asRole, createTestDb, markCaseSourcedOn, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
@@ -460,6 +461,11 @@ describe('案件成員的合約文件區（#952）', () => {
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4)`, [newUlid(), caseId, partyId, relation]);
       return caseId;
     });
+    if (caseKind === 'master_lease') {
+      // 包租案件來自已接受的申請：出租人才是屋主本人。承租人那一列記的是業者的簽署人，要是主辦組織的成員才算數（migration 0610）
+      await markCaseSourcedOn(db, caseId);
+      if (relation === 'lessee') await joinOrg({ asOwner: (fn) => asRole(db, 'app_owner', () => fn(db)) }, orgA, partyId);
+    }
     return { caseId, partyId };
   }
 

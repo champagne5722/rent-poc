@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Forbidden } from '../authorize';
 import type { CaseMemberRelation, CaseState } from '../cases';
 import { withTx } from '../pg/database';
-import { setupRouteDb, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
+import { joinOrg, seedSeat, setupRouteDb, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgRole, RequestContext } from '../request-context';
 import { findOrCreateParty, getCase, insertCase, insertCaseEvent, insertCaseMember, listCaseEvents, withCaseMemberTx, type CaseMemberTx } from './index';
@@ -31,7 +31,14 @@ interface World {
 }
 
 async function seedWorld(state: CaseState = 'active'): Promise<World> {
-  // 案件在 orgA（主辦組織）。成員是別人：承租人沒有組織，出租人屬於 orgB
+  // 案件在 orgA（主辦組織）。承租人沒有組織。出租人同時屬於 orgB，測試讓他用 orgB 的身分操作；
+  // 自管租賃的出租人是主辦組織自己的人，所以他也是 orgA 的成員，成員列才算數（migration 0610）
+  const world = await seedWorldRows(state);
+  await joinOrg(kit, kit.orgA, world.lessor);
+  return world;
+}
+
+async function seedWorldRows(state: CaseState): Promise<World> {
   return withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
     const [lessee, lessor, outsider, expired] = await Promise.all(
       ['lessee', 'lessor', 'outsider', 'expired'].map((n) => findOrCreateParty(tx, `${n}@example.com`, n)),
@@ -119,8 +126,8 @@ describe('withCaseMemberTx：成員寫入別的組織的資料', () => {
     const reason = await forbiddenReason(
       withCaseMemberTx(partyRc(w.expired), { caseId: w.caseId, action: 'repair.report' }, (tx) => reportRepair(tx)),
     );
-    // self_read 看得到過期的列，所以步驟 1 通過；案件本身已經讀不到（member_read 只放行有效關係）。對外是同一個拒絕
-    expect(reason).toBe('object_not_found');
+    // 步驟 1 只認現在有效、而且算數的關係（migration 0610），過期的列在這一步就被拒絕。對外是同一個拒絕
+    expect(reason).toBe('not_a_member');
     expect(await eventsOf(w.caseId)).toHaveLength(0);
   });
 
@@ -209,11 +216,17 @@ describe('成員關係與動作：全部關係都走同一個入口', () => {
   const RELATIONS_THAT_READ: CaseMemberRelation[] = ['lessor', 'lessee', 'co_lessee', 'practitioner', 'broker'];
   it.each(RELATIONS_THAT_READ)('%s 能讀 self_managed 案件的租期與狀態', async (relation) => {
     const w = await seedWorld();
-    const party = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-      const id = await findOrCreateParty(tx, `${relation}@relation.example.com`, relation);
-      await insertCaseMember(tx, w.caseId, { partyId: id, relation }, NOW);
-      return id;
-    });
+    // 簽章席位要帶席位欄，當事人要是執業主體所屬組織的成員（migration 0610）
+    const party =
+      relation === 'practitioner' || relation === 'broker'
+        ? await seedSeat(kit, { orgId: kit.orgA, caseId: w.caseId, relation })
+        : await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+            const id = await findOrCreateParty(tx, `${relation}@relation.example.com`, relation);
+            await insertCaseMember(tx, w.caseId, { partyId: id, relation }, NOW);
+            return id;
+          });
+    // 自管租賃的出租人是主辦組織自己的人，要是組織成員才算數。承租人與共同承租人本人就是當事人
+    if (relation === 'lessor') await joinOrg(kit, kit.orgA, party);
     const state = await withCaseMemberTx(partyRc(party), { caseId: w.caseId, action: 'case.read_summary' }, async (tx) => (await getCase(tx, tx.caseId))?.state);
     expect(state).toBe('active');
   });

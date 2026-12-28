@@ -7,8 +7,7 @@
 // src/lib/case-store/member-relations.guard.test.ts 會擋下沒有帶條件的查詢。
 
 /** 這一列成員資格現在算不算數。`alias` 是 org.case_members 在查詢裡的別名。 */
-export const memberLiveSql = (alias: string): string =>
-  `org.case_member_live(${alias}.org_id, ${alias}.case_id, ${alias}.party_id, ${alias}.relation, ${alias}.entity_id, ${alias}.created_at)`;
+export const memberLiveSql = (alias: string): string => `org.case_member_live(${alias}.org_id, ${alias}.id)`;
 
 /**
  * 一個當事人在一件案件現在有效、而且算數的關係。參數：$1 案件、$2 當事人。

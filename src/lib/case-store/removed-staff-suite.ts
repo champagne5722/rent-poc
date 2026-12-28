@@ -26,22 +26,12 @@ export interface RemovedStaffEnv {
   freshOrgs(): Promise<{ orgA: string; orgB: string }>;
   /** 以 app_owner 身分執行，只用來準備帳號、成員資格與登錄資料，以及讀 app_rw 讀不到的表。 */
   owner<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
-  /** 把案件標成來自已接受的申請（見 MARK_CASE_SOURCED_SQL）。 */
+  /** 把案件標成來自已接受的申請（見 test-harness 的 markCaseSourcedOn）。 */
   markSourced(caseId: string): Promise<void>;
   /** 以 app_owner 的身分在一個交易內執行（經手紀錄的限制在提交時檢查）。只用來寫測試的換手。 */
   ownerTx<T>(fn: (query: OwnerQuery) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
-
-/**
- * 測試的資料準備：把案件標成「來自已接受的申請」。規則只看案件有沒有來源申請，所以不另外建一整份申請。
- * 來源申請建立後不得修改（觸發器擋下所有角色），所以要用超級使用者身分、暫時不執行觸發器。依序執行這三句。
- */
-export const MARK_CASE_SOURCED_SQL = [
-  `SET session_replication_role = replica`,
-  `UPDATE org.cases SET source_request_id = '01HZZZZZZZZZZZZZZZZZZZZZZZ' WHERE id = $1`,
-  `SET session_replication_role = origin`,
-] as const;
 
 export function describeRemovedStaff(label: string, open: () => Promise<RemovedStaffEnv>): void {
   describe(label, () => {

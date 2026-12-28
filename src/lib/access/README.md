@@ -83,7 +83,7 @@
 
 `decideAccess` 沒有時間參數。依時間而定的事實由載入者以 `now` 算好再放進 facts：
 
-- `relations` 只放查詢時點 `valid_period` 有效的列。
+- `relations` 只放查詢時點 `valid_period` 有效的列。靠在職身分才有的列（自管租賃與轉租的出租人、受託人、包租案件的承租人、簽章席位、沒有來源申請的包租案件的出租人），當事人離開所靠的組織之後不放（migration 0610，`org.case_member_live`，和資料庫的讀取政策同一個判斷）。
 - `mandateCaseActive` 已含委託是否到期。
 - `practiceEntityVerified`、`hasSignableManager` 用查詢時點的可簽章判定（`credentialStatusAt()`）。
 
@@ -164,7 +164,7 @@ async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<v
 | `orgRole` | `ctx.kind === 'org'` 時取 `ctx.role`，其他脈絡是 `null` |
 | `caseFacts.kind`、`state`、`businessType` | `cases` |
 | `isHandlerOrgMember` | `org.handled_case_org(ctx.orgId, 案件)` 有值：組織是案件今天的經手方，也就是還沒有迄日的那一筆（ADR-0122）。不看 `cases.org_id`。接下來要寫入時改用 `org.lock_handled_case`，同時鎖住那一筆 |
-| `relations` | `case_members` 以 `ctx.partyId` 經 `self_read` 查，只取 `valid_period` 含 `now` 的列 |
+| `relations` | `case_members` 以 `ctx.partyId` 查，只取 `valid_period` 含 `now`、而且現在算數的列（`src/lib/cases/member-live-sql.ts` 的 `LIVE_RELATIONS_OF_PARTY_SQL`） |
 | `onBehalf` | 只在代管租賃案件、主辦組織成員、動作標了 `onBehalfScope` 時載入（MIL-212 資料段二，`src/lib/authorize/on-behalf-facts.ts`）。委託事實來自資料庫函式 `registry.on_behalf_mandate`（申請已完成且仍有效、委託管理案件生效中、合約已完成、單位在清單上），業者資格來自 `registry.my_registration()` 與任職。沒有有效的委託是 `null`。清單存的範圍字串 `handover` 對應動作表的 `inspection` |
 
 物件不存在時，`authorize()` 直接丟 `Forbidden`，不呼叫 `decideAccess`。物件層級的過濾（例如 `report.read_owner` 只回自己的報表、承租人限自己的案件）由載入事實與查詢條件負責，`decideAccess` 只回答「這個身分能不能對這個案件做這個動作」。

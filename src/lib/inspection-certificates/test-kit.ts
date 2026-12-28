@@ -80,6 +80,18 @@ export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOpt
       await insertCaseMember(tx, caseId, { partyId, relation: i === 0 ? 'lessee' : 'co_lessee' }, PAST);
       lessees[lessee.email] = partyId;
     }
+    // 包租案件的承租人是業者（主辦組織）的簽署人：要是主辦組織的成員，成員列才算數（migration 0610）
+    if (variant === 'master_lease') {
+      for (const partyId of Object.values(lessees)) {
+        await tx.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT (party_id) DO NOTHING`, [newUlid(), partyId]);
+        await tx.query(
+          `INSERT INTO control.org_memberships (id, org_id, user_id, role)
+           SELECT $1, $2, u.id, 'staff' FROM control.users u
+            WHERE u.party_id = $3 AND NOT EXISTS (SELECT 1 FROM control.org_memberships m WHERE m.org_id = $2 AND m.user_id = u.id)`,
+          [newUlid(), kit.orgA, partyId],
+        );
+      }
+    }
     // 點交紀錄：直接寫入並依序走到指定狀態（觸發器照常生效）
     await tx.query(
       `INSERT INTO org.inspection_records (id, org_id, case_id, kind, inspected_on, electricity_reading, gas_reading, equipment_rows, note, created_by_party_id)

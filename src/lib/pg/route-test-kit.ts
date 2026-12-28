@@ -1,7 +1,7 @@
 // 別名：useXxx 的名字會被 react-hooks/rules-of-hooks 當成 Hook
 import { useTxDriver as installTxDriver } from './database';
 import { pgliteDriver } from './drivers';
-import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
+import { asRole, asSeed, createTestDb, markCaseSourcedOn, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import type { RequestContext } from '../request-context';
 
@@ -96,21 +96,41 @@ export async function joinOrg(kit: Pick<RouteDb, 'asOwner'>, orgId: string, part
 }
 
 /**
- * 把案件標成「來自已接受的申請」。包租案件的出租人只有在案件來自申請時才當成屋主本人（migration 0610）；
- * 直接寫入包租案件、又要讓屋主以成員身分讀它的測試，在建好案件後呼叫。
- * 規則只看案件有沒有來源申請，所以不另外建一整份申請。來源申請建立後不得修改（觸發器擋下所有角色），
- * 這裡用超級使用者身分、暫時不執行觸發器。
+ * 把一位當事人記成案件的簽章席位（執業人員或經紀人），直接寫入：當事人不存在就建一個，回當事人編號。
+ * 簽章席位要帶席位欄，而且當事人要是執業主體所屬組織的成員才算數（migration 0610）；只寫關係、不帶席位欄的列查不到依據，一律不算數。
+ * `entityOrgId` 是執業主體所屬的組織（經紀人是經紀業者），預設就是案件所在的組織；那個組織還沒有執業主體時建一個。
  */
-export async function markCaseSourced(kit: Pick<RouteDb, 'asOwner'>, caseId: string): Promise<void> {
+export async function seedSeat(
+  kit: Pick<RouteDb, 'asOwner'>,
+  input: { orgId: string; caseId: string; relation: 'practitioner' | 'broker'; partyId?: string; entityOrgId?: string },
+): Promise<string> {
+  const partyId = input.partyId ?? newUlid();
+  const entityOrgId = input.entityOrgId ?? input.orgId;
   await kit.asOwner(async (db) => {
-    await db.exec('SET ROLE postgres');
-    await db.exec('SET session_replication_role = replica');
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`, [partyId, `${input.relation}-${partyId.toLowerCase()}@example.com`, input.relation]);
+    const found = await db.query<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [entityOrgId]);
+    const entityId = found.rows[0]?.id ?? newUlid();
+    if (found.rows.length === 0) {
+      await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, $2, '測試執業主體', 'company', $3)`, [entityId, String(Math.floor(10000000 + Math.random() * 89999999)), entityOrgId]);
+    }
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.orgId]);
     try {
-      await db.query(`UPDATE org.cases SET source_request_id = '01HZZZZZZZZZZZZZZZZZZZZZZZ' WHERE id = $1`, [caseId]);
+      await db.query(
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [newUlid(), input.orgId, input.caseId, partyId, input.relation, `test.${input.relation}.${newUlid().slice(-6)}`, entityId, newUlid()],
+      );
     } finally {
-      await db.exec('SET session_replication_role = origin');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
     }
   });
+  await joinOrg(kit, entityOrgId, partyId);
+  return partyId;
+}
+
+/** 把案件標成「來自已接受的申請」（說明見 test-harness 的 markCaseSourcedOn）。 */
+export async function markCaseSourced(kit: Pick<RouteDb, 'asOwner'>, caseId: string): Promise<void> {
+  // asOwner 結束時會把角色換回 app_rw
+  await kit.asOwner((db) => markCaseSourcedOn(db, caseId));
 }
 
 export interface RouteDb {

@@ -27,6 +27,7 @@ afterAll(async () => {
 
 /** 讀過、確認不需要另外加條件的函式與政策。鍵是「schema.名稱」或「政策名稱 ON 表」。 */
 const REVIEWED: Record<string, string> = {
+  'org.case_member_live': '規則本身：只收成員列的編號，自己讀要判斷的那一列',
   // 起點：自己呼叫 org.case_member_live
   'self_read ON org.case_members': '起點：呼叫 org.case_member_live',
   'peer_read ON org.case_members': '起點：經 org.case_relations_of_current_party，自己的列另外呼叫 org.case_member_live',

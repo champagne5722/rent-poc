@@ -23,7 +23,10 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
 
     /** 業者主辦、已開帳務的案件。成員的關係由呼叫端給。 */
     async function openedCase(caseKind: 'master_lease' | 'lease' | 'sublease', members: Array<[Actor, string]>): Promise<string> {
-      const caseId = await env.kit.seedCase(null, (await env.ownerUnit()).unitId, { caseKind, state: 'active' });
+      const { unitId } = await env.ownerUnit();
+      // 包租案件來自已接受的申請：出租人才是屋主本人（migration 0610）。沒有來源申請的包租案件，出租人照員工關係處理
+      const requestId = caseKind === 'master_lease' ? await env.kit.seedRequest('accepted', [unitId], { kind: 'master_lease' }) : null;
+      const caseId = await env.kit.seedCase(requestId, unitId, { caseKind, state: 'active' });
       for (const [actor, relation] of members) {
         await env.ownerQuery('INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)', [newUlid(), env.practice.orgId, caseId, actor.partyId, relation], env.practice.orgId);
       }

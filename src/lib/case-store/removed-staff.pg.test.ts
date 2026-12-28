@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useTxDriver as installTxDriver } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
-import { createPgTestDatabase } from '../pg/pg-database-kit';
+import { createPgTestDatabase, markCaseSourcedPg } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
 import { ownerTransactions } from './case-custodies-suite';
-import { describeRemovedStaff, MARK_CASE_SOURCED_SQL } from './removed-staff-suite';
+import { describeRemovedStaff } from './removed-staff-suite';
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -25,15 +25,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       },
       owner: async <T,>(sql: string, params?: unknown[]) => (await dbh.owner.query(sql, params)).rows as T[],
       ownerTx: ownerTransactions(async (sql, params) => ({ rows: (await dbh.owner.query(sql, params)).rows })),
-      markSourced: async (caseId) => {
-        const [off, mark, on] = MARK_CASE_SOURCED_SQL;
-        await dbh.owner.query(off);
-        try {
-          await dbh.owner.query(mark, [caseId]);
-        } finally {
-          await dbh.owner.query(on);
-        }
-      },
+      markSourced: (caseId) => markCaseSourcedPg(dbh.owner, caseId),
       close: async () => {
         installTxDriver(undefined);
         await dbh.close();

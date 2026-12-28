@@ -57,6 +57,10 @@ describe('修繕紀錄的表、觸發器與讀取政策', () => {
       const member = (caseId: string, partyId: string, relation: string) =>
         tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [newUlid(), orgA, caseId, partyId, relation]);
       await member(CASE_A, lessor, 'lessor');
+      // 自管租賃的出租人是主辦組織自己的人：要是組織的成員，成員列才算數（migration 0610）
+      const lessorUser = newUlid();
+      await tx.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [lessorUser, lessor]);
+      await tx.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), orgA, lessorUser]);
       await member(CASE_A, lessee1, 'lessee');
       await member(CASE_A, lessee2, 'co_lessee');
       await member(CASE_A, owner, 'owner');

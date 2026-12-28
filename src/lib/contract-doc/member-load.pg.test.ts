@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { useTxDriver } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
-import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
+import { createPgTestDatabase, markCaseSourcedPg, type PgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
 import type { RequestContext } from '../request-context';
 import { loadContractDocForMember } from './member-load';
@@ -55,6 +55,8 @@ describe.skipIf(!adminUrl)('案件成員的文件頁縮減檢視（真實 Postgr
     await kase(caseSibling, host, 'master_lease', '同業者的別件案件');
     await kase(caseOther, otherHost, 'master_lease', '別家的案件');
     await kase(caseSublease, host, 'sublease', '轉租案件');
+    // 包租案件來自已接受的申請：出租人才是屋主本人（migration 0610）
+    for (const id of [caseMine, caseSibling, caseOther]) await markCaseSourcedPg(o, id);
     const member = (caseId: string, org: string, party: string, relation: string, ended = false) =>
       o.query(
         `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation${ended ? ', valid_period' : ''}) VALUES ($1, $2, $3, $4, $5${ended ? ", tstzrange(now() - interval '2 days', now() - interval '1 day', '[)')" : ''})`,

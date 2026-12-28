@@ -2,7 +2,7 @@ import { Client, Pool, type PoolClient, type PoolConfig } from 'pg';
 import { fromPgClient } from './executor';
 import { migrate } from './migrate';
 import { withClusterLock } from './pg-test-support';
-import { MIGRATIONS_DIR } from './test-harness';
+import { MIGRATIONS_DIR, TEST_SOURCE_REQUEST_ID } from './test-harness';
 
 // 真實 PostgreSQL 測試用：建一個獨立資料庫，跑完全部 migration，回傳 app_rw 的連線池。
 // 只給 *.pg.test.ts 使用，且只在有 TEST_DATABASE_URL 時才能呼叫。多個測試檔並行時，
@@ -102,4 +102,17 @@ export async function createPgTestDatabase(adminUrl: string, poolMax: number): P
       await dropTestDatabase(adminUrl, dbName);
     },
   };
+}
+
+/**
+ * 測試的資料準備：把案件標成「來自已接受的申請」（說明見 test-harness 的 markCaseSourcedOn）。
+ * `owner` 必須是超級使用者的連線（createPgTestDatabase 回的 owner 就是）。
+ */
+export async function markCaseSourcedPg(owner: Pick<Client, 'query'>, caseId: string): Promise<void> {
+  await owner.query('SET session_replication_role = replica');
+  try {
+    await owner.query(`UPDATE org.cases SET source_request_id = $2 WHERE id = $1`, [caseId, TEST_SOURCE_REQUEST_ID]);
+  } finally {
+    await owner.query('SET session_replication_role = origin');
+  }
 }

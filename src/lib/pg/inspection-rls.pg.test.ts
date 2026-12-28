@@ -33,7 +33,8 @@ describe.skipIf(!adminUrl)('入住點交的政策與觸發器（真實 PostgreSQ
 
   const makeCase = async (): Promise<string> => {
     const id = newUlid();
-    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [id, orgA]);
+    // 代管的租賃案件：出租人是屋主本人。自管租賃的出租人是主辦組織自己的人，不是組織成員時成員列不算數（migration 0610）
+    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'managed')`, [id, orgA]);
     for (const [party, relation] of [
       [lessor, 'lessor'],
       [lessee1, 'lessee'],
@@ -68,7 +69,7 @@ describe.skipIf(!adminUrl)('入住點交的政策與觸發器（真實 PostgreSQ
     ]) {
       await o.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x')`, [id, email]);
     }
-    await o.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseA, orgA]);
+    await o.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'managed')`, [caseA, orgA]);
     for (const [party, relation] of [
       [lessor, 'lessor'],
       [lessee1, 'lessee'],

@@ -33,7 +33,7 @@ import {
 } from '@/lib/owner-overview-pg-source';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { casePropertyOf, createPropertyAt, lapseOwnership } from '@/lib/ownership/test-kit';
-import { nextAnchorKey } from '@/lib/pg/route-test-kit';
+import { joinOrg, markCaseSourced, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { withTx } from '@/lib/pg/database';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { newUlid } from '@/lib/pg/ulid';
@@ -182,6 +182,8 @@ async function foreignCase(hostOrgId: string, unitId: string, o: ForeignCase = {
     }
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
+  // 包租案件來自已接受的申請：出租人才是屋主本人（migration 0610）
+  if (caseKind === 'master_lease') await markCaseSourced(pk.kit, id);
   return id;
 }
 
@@ -344,9 +346,17 @@ describe('屋主是別的組織主辦的案件的成員', () => {
     expect(row.href).toBe(`/owner/cases/${caseId}`);
   });
 
-  it.each(['lessor', 'mandator', 'mandatary'])('%s 關係讀得到', async (relation) => {
+  it.each(['lessor', 'mandator'])('%s 關係讀得到', async (relation) => {
     const b = await register(wang, '文化路');
     const caseId = await foreignCase(practiceA.orgId, b.unitId, { members: [{ partyId: wang.partyId, relation }] });
+    expect((await readFacts(wang)).leaseCases.map((c) => c.caseId)).toEqual([caseId]);
+  });
+
+  it('mandatary 關係：受託人是主辦組織自己的人，還是那個組織的成員才讀得到（migration 0610）', async () => {
+    const b = await register(wang, '文化路');
+    const caseId = await foreignCase(practiceA.orgId, b.unitId, { members: [{ partyId: wang.partyId, relation: 'mandatary' }] });
+    expect((await readFacts(wang)).leaseCases).toEqual([]);
+    await joinOrg(pk.kit, practiceA.orgId, wang.partyId);
     expect((await readFacts(wang)).leaseCases.map((c) => c.caseId)).toEqual([caseId]);
   });
 

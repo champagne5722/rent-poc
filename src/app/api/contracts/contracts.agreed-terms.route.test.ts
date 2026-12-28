@@ -14,7 +14,7 @@ import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
 import { FILLED_MASTER_ANNEXES, FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '@/lib/master-lease-annex/filled.fixture';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAsContext, seedSeat, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { signing } from '@/lib/signing-module';
 import type { Contract } from '@/lib/types';
@@ -359,8 +359,10 @@ describe('收款帳號：誰讀得到', () => {
   /** 在這份合約的案件加一位成員，回傳他的 party。 */
   async function addMember(contractId: string, relation: 'lessee' | 'broker' | 'practitioner'): Promise<string> {
     const party = newUlid();
+    const caseId = await asHost(async (tx) => (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [contractId])).rows[0].case_id);
+    // 簽章席位要帶席位欄，當事人要是執業主體所屬組織的成員才算數（migration 0610）
+    if (relation !== 'lessee') return seedSeat(kit, { orgId: kit.orgA, caseId, relation, partyId: party });
     await asHost(async (tx) => {
-      const caseId = (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [contractId])).rows[0].case_id;
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, `${relation}-${party.toLowerCase()}@example.com`, relation]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [newUlid(), kit.orgA, caseId, party, relation]);
     });

@@ -12,7 +12,7 @@ import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
 import { signing } from '@/lib/signing-module';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, seedSeat, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import type { Contract, SignatureField } from '@/lib/types';
@@ -238,13 +238,14 @@ describe('收款帳號的保護', () => {
     await put(id, { ...READY, paymentTerms: TRANSFER });
     const broker = newUlid();
     const lessee = newUlid();
-    await asHost(async (tx) => {
+    const caseId = await asHost(async (tx) => {
       const caseId = (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [id])).rows[0].case_id;
-      for (const [party, relation] of [[broker, 'broker'], [lessee, 'lessee']] as const) {
-        await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, `${relation}-1336@example.com`, relation]);
-        await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [newUlid(), kit.orgA, caseId, party, relation]);
-      }
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [lessee, `lessee-1336@example.com`, 'lessee']);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), kit.orgA, caseId, lessee]);
+      return caseId;
     });
+    // 經紀人是簽章席位：要帶席位欄，當事人要是執業主體所屬組織的成員才算數（migration 0610）
+    await seedSeat(kit, { orgId: kit.orgA, caseId, relation: 'broker', partyId: broker });
     const asParty = (partyId: string) =>
       withTx({ kind: 'party', partyId }, async (tx) => {
         const visible = (await tx.query<Contract>('SELECT id, contract_type, fields FROM org.contracts WHERE id = $1', [id])).rows[0];
@@ -498,13 +499,14 @@ describe('預覽 PDF 的帳號（GET /api/contracts/{id}/pdf）', () => {
     // 案件成員沒有走這條路由，但預覽的做法相同：withPayeeAccount 依資料庫的讀取政策放回帳號，再由 renderContractPreviewPdf 產出
     const broker = newUlid();
     const lessee = newUlid();
-    await asHost(async (tx) => {
+    const caseId = await asHost(async (tx) => {
       const caseId = (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [id])).rows[0].case_id;
-      for (const [party, relation] of [[broker, 'broker'], [lessee, 'lessee']] as const) {
-        await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, `${relation}-pdf-1336@example.com`, relation]);
-        await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [newUlid(), kit.orgA, caseId, party, relation]);
-      }
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [lessee, `lessee-pdf-1336@example.com`, 'lessee']);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), kit.orgA, caseId, lessee]);
+      return caseId;
     });
+    // 經紀人是簽章席位：要帶席位欄，當事人要是執業主體所屬組織的成員才算數（migration 0610）
+    await seedSeat(kit, { orgId: kit.orgA, caseId, relation: 'broker', partyId: broker });
     const previewAs = (partyId: string) =>
       withTx({ kind: 'party', partyId }, async (tx) => {
         const visible = (await tx.query<Contract>('SELECT * FROM org.contracts WHERE id = $1', [id])).rows[0];

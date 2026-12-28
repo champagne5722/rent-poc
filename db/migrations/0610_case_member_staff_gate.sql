@@ -164,11 +164,13 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.case_member_staff_org(text, text, text, text, timestamptz) FROM PUBLIC;
 
--- 這一列成員資格現在算不算數。參數是成員列的欄位，讀取政策逐列呼叫。
+-- 這一列成員資格現在算不算數。參數是成員列所在的組織與成員列的編號，讀取政策逐列呼叫。
+-- 只收編號、自己讀那一列：呼叫的人不能拿任意的當事人、組織或時間來問。列不存在時不算數。
 -- p_hold：算數而且靠組織的成員資格時，把那一筆成員資格鎖到交易結束（FOR SHARE）。寫入的入口用：移除成員要等這個交易結束，
 -- 所以移除成立之後不會再有靠這筆資格的寫入；移除先開始時，這裡等它提交後才回答。
 -- 誰能呼叫：app_rw（讀取政策以查詢者的身分執行）。只回布林。
-CREATE FUNCTION org.case_member_live(p_org_id text, p_case_id text, p_party_id text, p_relation text, p_entity_id text, p_since timestamptz, p_hold boolean DEFAULT false)
+-- 為什麼是定義者：同 org.case_member_staff_org。讀成員列時同樣暫時換到那個組織、設 app.in_member_lookup，讀完立刻還原。
+CREATE FUNCTION org.case_member_live(p_org_id text, p_member_id text, p_hold boolean DEFAULT false)
 RETURNS boolean
 LANGUAGE plpgsql
 VOLATILE
@@ -176,8 +178,22 @@ SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  v_staff_org text := org.case_member_staff_org(p_org_id, p_case_id, p_relation, p_entity_id, p_since);
+  v_prev_org    text := coalesce(current_setting('app.org_id', true), '');
+  v_prev_lookup text := coalesce(current_setting('app.in_member_lookup', true), '');
+  v_row         org.case_members;
+  v_staff_org   text;
 BEGIN
+  -- 這裡讀成員列時走 org_isolation。萬一成員自己的讀取政策在這一層又被評估，回 false 就好，不再往下問
+  IF current_setting('app.in_member_live', true) = '1' THEN
+    RETURN false;
+  END IF;
+  PERFORM set_config('app.org_id', p_org_id, true), set_config('app.in_member_lookup', '1', true), set_config('app.in_member_live', '1', true);
+  SELECT m.* INTO v_row FROM org.case_members m WHERE m.org_id = p_org_id AND m.id = p_member_id;
+  PERFORM set_config('app.org_id', v_prev_org, true), set_config('app.in_member_lookup', v_prev_lookup, true), set_config('app.in_member_live', '', true);
+  IF v_row.id IS NULL THEN
+    RETURN false;
+  END IF;
+  v_staff_org := org.case_member_staff_org(v_row.org_id, v_row.case_id, v_row.relation, v_row.entity_id, v_row.created_at);
   IF v_staff_org IS NULL THEN
     RETURN true;
   END IF;
@@ -186,18 +202,18 @@ BEGIN
   END IF;
   IF p_hold THEN
     PERFORM 1 FROM control.org_memberships om
-      WHERE om.org_id = v_staff_org AND om.user_id IN (SELECT u.id FROM control.users u WHERE u.party_id = p_party_id)
+      WHERE om.org_id = v_staff_org AND om.user_id IN (SELECT u.id FROM control.users u WHERE u.party_id = v_row.party_id)
       ORDER BY om.id
       FOR SHARE OF om;
     RETURN FOUND;
   END IF;
   RETURN EXISTS (
     SELECT 1 FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
-     WHERE u.party_id = p_party_id AND om.org_id = v_staff_org);
+     WHERE u.party_id = v_row.party_id AND om.org_id = v_staff_org);
 END
 $$;
-REVOKE ALL ON FUNCTION org.case_member_live(text, text, text, text, text, timestamptz, boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION org.case_member_live(text, text, text, text, text, timestamptz, boolean) TO app_rw;
+REVOKE ALL ON FUNCTION org.case_member_live(text, text, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.case_member_live(text, text, boolean) TO app_rw;
 
 -- ============================================================================
 -- 3. 讀取政策與「目前身分在這件案件的關係」
@@ -209,7 +225,7 @@ GRANT EXECUTE ON FUNCTION org.case_member_live(text, text, text, text, text, tim
 ALTER POLICY self_read ON org.case_members
   USING (party_id = current_setting('app.party_id', true)
          AND CASE WHEN party_id = current_setting('app.party_id', true)
-                  THEN org.case_member_live(org_id, case_id, party_id, relation, entity_id, created_at)
+                  THEN org.case_member_live(org_id, id)
                   ELSE false END);
 
 -- 出租人、委託人、受託人讀整個案件的成員：自己那幾列不算數的不放行。
@@ -218,7 +234,7 @@ ALTER POLICY self_read ON org.case_members
 ALTER POLICY peer_read ON org.case_members
   USING (org.case_relations_of_current_party(case_id) && ARRAY['lessor', 'mandator', 'mandatary']
          AND CASE WHEN party_id = current_setting('app.party_id', true)
-                  THEN org.case_member_live(org_id, case_id, party_id, relation, entity_id, created_at)
+                  THEN org.case_member_live(org_id, id)
                   ELSE true END);
 
 -- 目前身分在這個案件有效的關係：和 0040 相同，只多「這一列現在算數」。
@@ -241,7 +257,7 @@ BEGIN
    WHERE m.case_id = p_case_id
      AND m.party_id = current_setting('app.party_id', true)
      AND m.valid_period @> now()
-     AND org.case_member_live(m.org_id, m.case_id, m.party_id, m.relation, m.entity_id, m.created_at);
+     AND org.case_member_live(m.org_id, m.id);
   PERFORM set_config('app.in_member_lookup', previous, true);
   RETURN result;
 END;
@@ -269,7 +285,7 @@ BEGIN
    WHERE m.case_id = p_case_id
      AND m.party_id = current_setting('app.party_id', true)
      AND m.valid_period @> now()
-     AND org.case_member_live(m.org_id, m.case_id, m.party_id, m.relation, m.entity_id, m.created_at, true)
+     AND org.case_member_live(m.org_id, m.id, true)
    GROUP BY m.org_id;
   PERFORM set_config('app.in_member_lookup', previous, true);
 END;
@@ -307,7 +323,7 @@ BEGIN
   SELECT EXISTS (SELECT 1 FROM org.case_members m
                   WHERE m.org_id = p_listing_org AND m.case_id = p_source_case_id AND m.party_id = p_viewer_party
                     AND m.relation IN ('lessor', 'mandator', 'owner')
-                    AND org.case_member_live(m.org_id, m.case_id, m.party_id, m.relation, m.entity_id, m.created_at))
+                    AND org.case_member_live(m.org_id, m.id))
     INTO v_member;
   PERFORM set_config('app.org_id', coalesce(v_prev, ''), true);
   RETURN v_member;

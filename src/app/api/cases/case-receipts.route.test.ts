@@ -4,7 +4,7 @@ import { openCaseLedger } from '@/lib/case-ledger';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { setMailer } from '@/lib/mailer';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, joinOrg, markCaseSourced, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as getLedger } from './[id]/ledger/route';
@@ -41,6 +41,8 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 beforeEach(async () => {
   await kit.reset();
+  // actAs 的固定帳號真的是 A 組織的成員：他被記成自管租賃與轉租的出租人，要是組織成員才算數（migration 0610）
+  await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
   actAs(kit.orgA);
   stored.clear();
 });
@@ -66,6 +68,8 @@ async function insertCase(orgId: string, over: { businessType?: string | null; c
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
     if (over.open !== false) await openCaseLedger(tx, caseId, TERMS);
   });
+  // 包租案件來自已接受的申請：出租人才是屋主本人（migration 0610）
+  if (over.caseKind === 'master_lease') await markCaseSourced(kit, caseId);
   return caseId;
 }
 

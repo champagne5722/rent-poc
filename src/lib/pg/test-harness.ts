@@ -121,3 +121,24 @@ export async function asRole<T>(db: PGliteInterface, role: string, fn: () => Pro
     await db.exec(`SET ROLE ${quoteIdent(APP_ROLE)}`);
   }
 }
+
+/** 測試用的來源申請編號：只用來讓案件「有來源申請」，不對應任何一份申請。 */
+export const TEST_SOURCE_REQUEST_ID = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+
+/**
+ * 測試的資料準備：把案件標成「來自已接受的申請」。
+ * 包租案件的出租人只有在案件來自申請時才當成屋主本人；沒有來源申請時分不出是屋主還是業者的人，照員工關係處理（migration 0610）。
+ * 直接寫入包租案件、又要讓屋主以成員身分讀它的測試，在建好案件後呼叫。規則只看案件有沒有來源申請，所以不另外建一整份申請；
+ * 要測申請本身的請用 request-test-kit 的 seedRequest。
+ * 來源申請建立後不得修改（觸發器擋下所有角色），這裡用超級使用者身分、暫時不執行觸發器。做完回到 app_rw。
+ */
+export async function markCaseSourcedOn(db: PGliteInterface, caseId: string): Promise<void> {
+  await db.exec('SET ROLE postgres');
+  try {
+    await db.exec('SET session_replication_role = replica');
+    await db.query('UPDATE org.cases SET source_request_id = $2 WHERE id = $1', [caseId, TEST_SOURCE_REQUEST_ID]);
+  } finally {
+    await db.exec('SET session_replication_role = origin');
+    await db.exec(`SET ROLE ${quoteIdent(APP_ROLE)}`);
+  }
+}
