@@ -63,7 +63,7 @@ export function MandatePage({ id }: { id: string }) {
                 <Item key={x.key} role="listitem" size="sm" variant="outline">
                   <ItemContent className="min-w-0">
                     <ItemTitle>{x.title}</ItemTitle>
-                    {x.note && <ItemDescription className="tabular-nums">{x.note}</ItemDescription>}
+                    {x.note && <ItemDescription className="line-clamp-none tabular-nums">{x.note}</ItemDescription>}
                   </ItemContent>
                   <ItemActions>
                     <span className="w-16 text-muted-foreground">{x.done ? '好了' : x.waiting ? '等業者' : '還沒'}</span>

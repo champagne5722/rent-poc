@@ -25,9 +25,23 @@ export const catsFor = (dir: string) => BOOK_CATS.filter((c) => c.dir === 'both'
 /** 押金在規則裡自成一類，畫面上照 #1587 叫「要還或代收的錢」。 */
 export const catOf = (e: Entry): string => (e.cat === '押金' ? '要還或代收的錢' : e.cat);
 
+/** 業者記了代管費，但代收的租金不夠扣、你也還沒付：錢還沒出去，不算進收支。 */
+export function unpaidFees(s: State): Set<string> {
+  const out = new Set<string>();
+  const open: Entry[] = s.entries.filter((e: Entry) => e.mandateId && !e.settledOn && !R.voided(s, e));
+  for (const id of new Set(open.map((e) => e.mandateId))) {
+    let rent = open.filter((e) => e.mandateId === id && e.in).reduce((t, e) => t + e.in, 0);
+    for (const e of open.filter((x) => x.mandateId === id && x.feeOf)) {
+      if (e.out > rent) out.add(e.id);
+      else rent -= e.out;
+    }
+  }
+  return out;
+}
 export function book(s: State) {
   const rows: Entry[] = s.entries.filter((e: Entry) => e.in || e.out);
-  const real = rows.filter((e) => !R.voided(s, e) && e.cat !== '押金');
+  const unpaid = unpaidFees(s);
+  const real = rows.filter((e) => !R.voided(s, e) && e.cat !== '押金' && !unpaid.has(e.id));
   const net = (cat: string) => real.filter((e) => e.cat === cat).reduce((t, e) => t + e.in - e.out, 0);
   const income = net('持有的收入');
   const out = (cat: string) => 0 - net(cat);
@@ -37,6 +51,8 @@ export function book(s: State) {
   const bought = out('買進');
   return {
     rows,
+    /** 還沒付給業者的代管費。不扣收益。 */
+    unpaid: rows.filter((e) => unpaid.has(e.id)).reduce((t, e) => t + e.out, 0),
     income,
     expense,
     agent,

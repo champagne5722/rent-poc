@@ -5,7 +5,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { Grid, None, Pairs, Part, RowLink, Strong, isDoing } from './content';
 import { Moved, saleLeft, saleLeftText } from './sale';
 import { TitlePart } from './title';
-import { R, book, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
+import { R, mandateStep, book, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
 import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
 import { leaseNow } from './lease-acts';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-acts';
@@ -16,7 +16,7 @@ const facts = (s: State) =>
     ['誰的', holderText(s)],
     ['誰在用', whoLine(s)],
     ['誰在管', R.manageSummary(s).replace(/自己管/g, '你自己管')],
-    ['有什麼限制（系統還沒做）', R.limits(s)],
+    ['有什麼限制', R.limits(s)],
   ] as const;
 
 function Doors() {
@@ -26,20 +26,22 @@ function Doors() {
   const l = book(s);
   const held = R.depositTotals(s).held;
   const doing = s.cases.filter((c: Case) => isDoing(s, c)).length;
+  const live = (type: string) => s.cases.filter((c: Case) => c.type === type && c.stage === 'signed' && !isDoing(s, c) && !c.closedOn && !(type === 'mandate' && mandateStep(s, c) === 'done')).length;
+  const held_ = [live('lease') && `${live('lease')} 份租約`, live('mandate') && `${live('mandate')} 份委託`].filter(Boolean).join('、');
   const doors: [View, string][] = [
-    ['matters', `${left ? `交接還有 ${left} 件` : doing ? `${doing} 件` : '現在沒有'}，也看得到現在與以前的租約`],
+    ['matters', s.transfer ? `${left ? `交接還有 ${left} 件` : '交接都辦完了'}，也看得到以前的租約` : cj([doing ? `${doing} 件正在辦` : '沒有正在辦的', held_ && `另外有 ${held_}`].filter(Boolean).join('，'))],
     ['money', `${l.none ? '還沒有收支' : `持有期間的收益 ${yuan(l.left)}`}${held ? `，另外保管押金 ${yuan(held)}` : ''}`],
     ['docs', `${s.docs.length} 份`],
   ];
   return (
     <Part title="其他資料">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid gap-2 sm:grid-cols-3">
         {doors.map(([key, text]) => (
           <Item key={key} asChild size="sm" variant="outline">
             <Link href={viewPath(key)}>
               <ItemContent className="min-w-0">
                 <ItemTitle>{VIEWS[key]}</ItemTitle>
-                <ItemDescription className="tabular-nums">{text}</ItemDescription>
+                <ItemDescription className="line-clamp-none tabular-nums">{text}</ItemDescription>
               </ItemContent>
               <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
             </Link>
@@ -61,7 +63,7 @@ function Sold() {
       <Part title="賣掉以前的樣子">
         <Pairs items={facts(beforeSale(s))} />
       </Part>
-      <Moved s={s} />
+      <Moved ui={ui} />
       <Doors />
     </Page>
   );
@@ -87,7 +89,7 @@ export function AssetPage() {
               <Item key={t.key} role="listitem" size="sm" variant="outline">
                 <ItemContent className="min-w-0">
                   <ItemTitle>{t.title}</ItemTitle>
-                  <ItemDescription className="tabular-nums">{t.detail}</ItemDescription>
+                  <ItemDescription className="line-clamp-none tabular-nums">{t.detail}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <More acts={t.more} name={t.title} />
@@ -112,7 +114,7 @@ export function AssetPage() {
                 id: i.id,
                 cells: [
                   <Strong key="n">{i.name}</Strong>,
-                  cj([i.line + together, i.agent && `${i.agent.who}代管`, going && leaseNow(ui, going).headline].filter(Boolean).join('。')),
+                  cj([i.line + together, i.agent && i.kind !== 'empty' && `${i.agent.who}代管`, going && leaseNow(ui, going).headline].filter(Boolean).join('。')),
                   <div key="a" className="contents">
                     <More acts={more} name={i.name} />
                     {main && <ActButton act={{ ...main, name: main.name ?? `${main.label}` }} />}

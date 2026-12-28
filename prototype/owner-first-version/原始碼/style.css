@@ -1,3 +1,40 @@
 /* 樣式沿用前一份原型，這裡只讓 Tailwind 多掃這個資料夾 */
 @import '../../asset-screens/原始碼/style.css';
 @source './';
+
+/* 手機：原型列放得下兩三排，不把右半邊切掉 */
+@media (width < 48rem) {
+  :root {
+    --prototype-bar: 7rem;
+  }
+  /* 手機也看得到上一層，能按回去；更上層仍收起來 */
+  :not([data-template='list']) [data-slot='breadcrumb-list'] > .hidden:nth-last-child(-n + 3) {
+    display: inline-flex;
+  }
+  [data-slot='breadcrumb-list'] {
+    flex-wrap: nowrap;
+  }
+  [data-slot='breadcrumb-link'],
+  [data-slot='breadcrumb-page'] {
+    display: block;
+    max-width: 9rem;
+    overflow: hidden;
+    line-height: 1.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* 列印租約全文：只印內容 */
+@media print {
+  [data-slot='sidebar'],
+  aside,
+  header,
+  button {
+    display: none !important;
+  }
+  #root [data-slot='sidebar-wrapper'],
+  [data-scroll-region] {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

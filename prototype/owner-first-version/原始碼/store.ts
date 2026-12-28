@@ -76,6 +76,7 @@ export function copySkips(s: State): Skip[] {
     ...keys(FAIL).map((k) => jump(`沒通過：${FAIL[k].short}`, [day, { type: 'copyFail', why: k }])),
   ];
 }
+export const courtSkips = (s: State): Skip[] => (s.court?.stage === 'review' ? [jump('快轉到法院文件核對通過', [{ type: 'courtOk' }], () => '法院文件核對過了，可以繼續簽約。')] : []);
 export const consentSkips = (c: Case): Skip[] => [jump('快轉到同意書核對通過', [{ type: 'consentOk', id: c.id }]), jump('同意書被退回', [{ type: 'consentBack', id: c.id }])];
 /** 沒有真的承租人：等確認的時候，用快轉看每一種回覆。 */
 const SAID: Record<AskKind, string> = { in: '浴室的水龍頭本來就會漏水，紀錄上沒有寫', out: '牆上的洞入住前就有，不是我弄的', rescind: '已經退掉原本的住處，沒有別的地方住', stay: '已經租好別的地方了', sign: '這不是我的簽名' };
@@ -143,11 +144,11 @@ export function dateSkips(s: State): Skip[] {
     if (step === 'waiting') add(c.from, `${where}${c.renewOf ? '續約' : '新租約'}開始`);
     if (step !== 'living') continue;
     if (c.leaveDate) add(c.leaveDate, `${where}${c.who}要搬走`);
-    else if (!renewalOf(s, c)) {
+    else if (!renewalOf(s, c) && c.to !== NO_END) {
       if (!goingOf(s, c.units[0])) add(addDays(c.to, -90), `${where}租約剩 90 天`);
       if (!goingOf(s, c.units[0])) add(addDays(c.to, -60), `${where}租約剩 60 天`);
       add(c.to, `${where}租約最後一天`);
-      add(addDays(c.to, 1), `${where}租期過了，${c.who}還沒搬`);
+      add(addDays(c.to, 1), `${where}租期過了，${c.who}還住著`);
     }
   }
   for (const m of s.cases.filter((x: Case) => x.type === 'mandate' && x.stage === 'signed')) {

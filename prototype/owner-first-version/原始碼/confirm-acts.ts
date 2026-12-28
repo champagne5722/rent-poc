@@ -1,7 +1,7 @@
 // 等承租人確認的那一段：屋主看得到寄了沒、打開了沒、確認了沒，能重寄、改用當面或紙本、收回更正。
 import type { FieldDef } from './form';
 import type { Now } from './lease-acts';
-import { askSkips, askTurn, badDay, cj, isHand, label, objected, slipsOf, waitOf, type Case, type Confirm, type State } from './store';
+import { NO_END, askSkips, askTurn, badDay, cj, isHand, label, objected, slipsOf, waitOf, type Case, type Confirm, type State } from './store';
 import type { Act, Status, Ui } from './ui';
 
 export const RIGHTS = '雙方同意的解除，不影響任何一方依契約或法律能主張的權利。';
@@ -24,11 +24,12 @@ const HOW = (c: Case): FieldDef[] => [
     kind: 'radio',
     options: [
       { value: 'link', label: '寄連結給對方確認', note: c.email ? `寄到 ${c.email}，30 天內都能按` : undefined, off: c.email ? undefined : '還沒有對方的 Email' },
-      { value: 'onsite', label: '對方在現場，當面確認了', note: '由你代為記錄，馬上算數' },
+      { value: 'onsite', label: '對方在現場，當面確認了', note: '由你自己記下來，馬上算數。沒有對方的簽名，之後有爭議時比較難證明' },
       { value: 'paper', label: '對方在紙本上簽名了', note: '放上簽好的那一張，馬上算數' },
     ],
   },
   { id: 'file', label: '簽好名的點交紀錄', kind: 'file', show: (v) => v.how === 'paper' },
+  { id: 'proof', label: '佐證', kind: 'file', optional: true, hint: '例如現場合照、對方傳來的訊息。沒放也能記，紀錄會寫「沒有附佐證」。', show: (v) => v.how === 'onsite' },
 ];
 /** 送出點交。again 是對方確認以前更正：舊的那一份作廢，重新寄。 */
 export function handAct(ui: Ui, c: Case, kind: 'in' | 'out', again?: Confirm): Act {
@@ -47,18 +48,20 @@ export function handAct(ui: Ui, c: Case, kind: 'in' | 'out', again?: Confirm): A
         { id: 'photo', label: '屋況照片', kind: 'file', optional: true },
         ...HOW(c),
       ],
-      init: { date: again?.day ?? s.today, how: c.email ? 'link' : 'onsite' },
+      init: { date: again?.day ?? s.today, meter: again?.meter ?? '', photo: again?.photo ?? '', how: c.email ? 'link' : 'onsite' },
       check: (v) => ({ date: kind === 'in' ? badDay.moveIn(s, c, v.date) : badDay.moveOut(s, c, v.date) }),
       ok: '送出',
       go: (v) =>
         act(
-          [{ type: 'handSend', id, kind, date: v.date, meter: v.meter, photo: v.photo, again: !!again, direct: v.how !== 'link' }, ...(v.how === 'link' ? [] : [{ type: 'confirm', id, how: v.how, file: v.file }])],
+          [{ type: 'handSend', id, kind, date: v.date, meter: v.meter, photo: v.photo, again: !!again, direct: v.how !== 'link' }, ...(v.how === 'link' ? [] : [{ type: 'confirm', id, how: v.how, file: v.how === 'paper' ? v.file : v.proof }])],
           v.how === 'link' ? `${word}點交寄給${who}了，等對方確認。` : cj(kind === 'in' ? `${who} ${v.date} 住進${where}。` : `${who} ${v.date} 搬走，接著退押金。`),
         ),
     }),
   };
 }
 
+/** 示意的網址：這份原型不連網，真的連結由平台產生。 */
+const linkOf = (x: Confirm) => `https://rent.example/confirm/${x.id}-${x.times}`;
 export function askActs(ui: Ui, c: Case, x: Confirm) {
   const { s, act } = ui;
   const { id, who } = c;
@@ -87,11 +90,24 @@ export function askActs(ui: Ui, c: Case, x: Confirm) {
       label: x.sent ? '改用當面或紙本確認' : '記下當面或紙本確認',
       ask: () => ({
         title: `${who}當面確認${word}了？`,
-        text: '對方要看過點交的內容，也同意。紀錄會寫明是現場確認、由你代為記錄。確認之後不能改，也不能取消。',
-        fields: [{ ...HOW(c)[0], options: HOW(c)[0].options!.slice(1) }, HOW(c)[1]],
+        text: '對方要看過點交的內容，也同意。紀錄會寫明是你自己記的、有沒有附佐證。確認之後不能改，也不能取消。',
+        fields: [{ ...HOW(c)[0], options: HOW(c)[0].options!.slice(1) }, ...HOW(c).slice(1)],
         init: { how: 'onsite' },
         ok: '記下確認',
-        go: (v) => act([{ type: 'confirm', id, how: v.how, file: v.file }], cj(x.kind === 'in' ? `${who} ${x.day} 住進${label(s, c.units)}。` : `${who} ${x.day} 搬走，接著退押金。`)),
+        go: (v) => act([{ type: 'confirm', id, how: v.how, file: v.how === 'paper' ? v.file : v.proof }], cj(x.kind === 'in' ? `${who} ${x.day} 住進${label(s, c.units)}。` : `${who} ${x.day} 搬走，接著退押金。`)),
+      }),
+    } as Act,
+    link: {
+      label: '複製確認連結',
+      ask: () => ({
+        title: `把確認連結交給${who}`,
+        text: `用 LINE 或簡訊傳給對方，或當面給他看。${x.until} 以前有效，${who}確認是自己簽的，租約才生效。`,
+        lines: [linkOf(x)],
+        ok: '複製連結',
+        go: () => {
+          void navigator.clipboard?.writeText(linkOf(x)).catch(() => undefined);
+          return act([], `連結複製好了，請交給${who}。`);
+        },
       }),
     } as Act,
     paper: {
@@ -102,7 +118,7 @@ export function askActs(ui: Ui, c: Case, x: Confirm) {
         lines: x.lines,
         fields: [{ id: 'file', label: '雙方簽好的紙本', kind: 'file' }],
         ok: '上傳，記下同意',
-        go: (v) => act([{ type: 'confirm', id, how: 'paper', file: v.file }], x.kind === 'rescind' ? '雙方簽好了，租約解除。' : `雙方簽好了，${who}照原本的租約住到 ${c.to}。`),
+        go: (v) => act([{ type: 'confirm', id, how: 'paper', file: v.file }], x.kind === 'rescind' ? '雙方簽好了，租約解除。' : `雙方簽好了，${who}照原本的租約${c.to === NO_END ? '繼續住' : `住到 ${c.to}`}。`),
       }),
     } as Act,
     urge: {
@@ -141,7 +157,7 @@ export function askNow(ui: Ui, c: Case, x: Confirm): Now {
   const other = hand ? a.onsite : a.paper;
   const urge = x.kind === 'out' ? [a.urge] : [];
   if (bad) return out(`${who}不同意${word}`, `對方寫：「${said(x)}」。和對方談好，再更正重寄；雙方當面看過，也可以直接記下。`, { main: handAct(ui, c, x.kind as 'in' | 'out', x), second: [other], more: [a.back, ...urge] });
-  if (x.kind === 'sign') return out(late ? '確認連結過期了' : `等${who}確認這是自己簽的`, late ? `${x.until} 以前沒有確認。重新產生一個，再交給${who}。` : `${sentText(x)}${after}。`, late ? { main: a.resend, more: [a.back] } : { second: [a.resend], more: [a.back] });
+  if (x.kind === 'sign') return out(late ? '確認連結過期了' : `等${who}確認這是自己簽的`, late ? `${x.until} 以前沒有確認。重新產生一個，再交給${who}。` : `${sentText(x)}${after}。`, late ? { main: a.resend, more: [a.back] } : { main: a.link, second: [a.resend], more: [a.back] });
   if (!x.sent) return out(hand ? `請${who}當面確認${word}` : `請${who}在紙本上簽名`, hand ? `還沒有對方的 Email。${after}。` : `沒有對方的 Email，要雙方在同一張紙上簽名。${after}。`, { main: other, second: [a.resend], more: [a.back, ...urge] });
   if (late) return out(`${who}沒有在期限內確認${word}`, `連結 ${x.until} 過期了。重寄一次，或當面確認。`, { main: a.resend, second: [other], more: [handAct(ui, c, x.kind as 'in' | 'out', x), a.back, ...urge] });
   return out(`等${who}${verbOf(x)}${word}`, `${sentText(x)}${after}。`, { second: [a.resend, other], more: [...(hand ? [handAct(ui, c, x.kind as 'in' | 'out', x)] : []), a.back, ...urge] });

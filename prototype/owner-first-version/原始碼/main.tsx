@@ -7,9 +7,9 @@ import { go } from '../../asset-screens/原始碼/next-shim';
 import { AssetPage } from './asset';
 import { DocsPage, EntryPage, MattersPage, MoneyPage } from './content';
 import { AskDialog, type Ask } from './form';
-import { ExistingPage, RentPage, TermsPage } from './lease';
+import { ExistingPage, LeaseTextPage, RentPage, TermsPage } from './lease';
 import { MandatePage, MandateTermsPage } from './mandate';
-import { AddPage, ListPage, ReviewPage, WhoPage } from './register';
+import { AddPage, ListPage, ReviewPage, TodoPage, WhoPage } from './register';
 import { SalePage } from './sale';
 import { TenantPage } from './tenant';
 import { TitlePage } from './title';
@@ -21,9 +21,11 @@ import { LIST, PATH, PrototypeBar, UiContext, casePath, mandatePath, termsPath, 
 const read = () => window.location.hash.slice(1) || PATH.list;
 
 /** 網址指到現在開不了的畫面時（例如按瀏覽器的上一頁），改開走得到的那一頁。 */
-function open(hash: string, { state: s, forms, others }: Store): { path: string; page: React.ReactNode; top?: boolean } {
+function open(hash: string, { state: s, forms }: Store): { path: string; page: React.ReactNode; top?: boolean } {
   const stage = s.asset?.stage;
-  if (hash === PATH.add && (!stage || ['form', 'failed'].includes(stage) || (s.transfer && others.every((o) => o.state.transfer)))) return { path: hash, page: <AddPage />, top: true };
+  if (hash === PATH.todo) return { path: hash, page: <TodoPage />, top: true };
+  if (hash === PATH.add && (!stage || ['form', 'failed'].includes(stage))) return { path: hash, page: <AddPage />, top: true };
+  if (hash === PATH.next && stage && stage !== 'form') return { path: hash, page: <AddPage key="next" next />, top: true };
   if (hash === PATH.list || !stage || stage === 'form') return { path: PATH.list, page: <ListPage />, top: true };
   if (['review', 'failed'].includes(stage)) return { path: PATH.house, page: <ReviewPage />, top: true };
   const unset = (u: string) => !s.transfer && R.useOf(s, u).kind === 'none';
@@ -35,16 +37,17 @@ function open(hash: string, { state: s, forms, others }: Store): { path: string;
   if (hash === viewPath('docs')) return { path: hash, page: <DocsPage /> };
   if (hash === PATH.title) return { path: hash, page: <TitlePage /> };
   if (hash === PATH.sale) return { path: hash, page: <SalePage /> };
-  if (hash === PATH.entry && !s.transfer) return { path: hash, page: <EntryPage /> };
+  if (hash === PATH.entry) return { path: hash, page: <EntryPage /> };
   if (hash === PATH.who && s.units.some((u: Case) => unset(u.id))) return { path: hash, page: <WhoPage /> };
   const unit = hash.match(/\/existing\/(\w+)$/)?.[1];
   if (unit && s.units.some((u: Case) => u.id === unit) && unset(unit)) return { path: hash, page: <ExistingPage key={unit} unit={unit} /> };
   const link = caseOf(s, hash.match(/\/rent\/([^/]+)\/tenant$/)?.[1] ?? '');
   const x = link && (waitOf(link) ?? asksOf(link).filter((y) => y.sent).at(-1));
   if (x?.sent) return { path: hash, page: <TenantPage key={x.id} c={link} x={x} /> };
-  const [, id, form] = hash.match(/\/(?:rent|mandate)\/([^/]+)(\/terms|\/tenant)?$/) ?? [];
+  const [, id, form] = hash.match(/\/(?:rent|mandate)\/([^/]+)(\/terms|\/tenant|\/text)?$/) ?? [];
   const c = id && caseOf(s, id);
   if (!c || c.type === 'sale') return house;
+  if (form === '/text' && c.type === 'lease' && c.from) return { path: hash, page: <LeaseTextPage key={id} id={id} /> };
   if (form === '/terms' && !s.transfer && ['recruit', 'draft'].includes(c.stage)) return { path: termsPath(c), page: c.type === 'lease' ? <TermsPage key={id} id={id} /> : <MandateTermsPage key={id} id={id} /> };
   return { path: casePath(c), page: c.type === 'lease' ? <RentPage key={id} id={id} /> : <MandatePage key={id} id={id} /> };
 }

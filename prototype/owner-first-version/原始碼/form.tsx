@@ -10,6 +10,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/reui/official/ui/item';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/official/ui/select';
 import { BAD_DATE, DateField, OneField, toDate } from '../../asset-screens/原始碼/fields';
+import { Basis } from './law';
+import type { LawKey } from './laws';
 import { amount, type Values } from './store';
 
 export interface Option {
@@ -232,6 +234,8 @@ export interface Ask {
   title: string;
   text: string;
   lines?: readonly string[];
+  /** 依據哪些法律，收起來放在最下面。 */
+  law?: readonly LawKey[];
   fields?: readonly FieldDef[];
   init?: Values;
   check?: Check;
@@ -288,6 +292,7 @@ export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
             <DialogDescription className="wrap-anywhere">{ask.text}</DialogDescription>
           </DialogHeader>
           <Lines lines={ask.lines} />
+          <Basis of={ask.law} />
           <DialogFooter>
             {ask.onCancel && (
               <Button
@@ -314,6 +319,7 @@ export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
             <AlertDialogDescription className="wrap-anywhere">{ask.text}</AlertDialogDescription>
           </AlertDialogHeader>
           <Lines lines={ask.lines} />
+          <Basis of={ask.law} />
           <Failure text={failure} />
           <AlertDialogFooter>
             <AlertDialogCancel>{ask.cancel ?? '先不要'}</AlertDialogCancel>
@@ -346,6 +352,7 @@ export function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
         >
           <Lines lines={ask.lines} />
           <Rows fields={fields} v={v} row={row} />
+          <Basis of={ask.law} />
           <Failure text={failure} />
           <DialogFooter>
             <DialogClose asChild>

@@ -27,6 +27,9 @@ export interface Confirm {
   lines: string[];
   /** 點交的日子。 */
   day?: string;
+  /** 點交時填的電表度數與照片，更正重寄時帶回來。 */
+  meter?: string;
+  photo?: string;
   notes: Note[];
   /** 等確認、確認了、不同意而結束、收回或過期。點交沒有「不同意而結束」。 */
   state: 'wait' | 'ok' | 'no' | 'off';

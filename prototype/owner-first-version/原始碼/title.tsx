@@ -1,11 +1,10 @@
 // 登記內容：資產頁的一段、完整的一頁，和簽約時的共有人同意。
 import { Grid, None, Pairs, Part, Strong } from './content';
-import { HOLD, LIMIT, R, agreedOf, cj, consentCount, consentsOf, copySkips, mineOf, rowKey, shareText, shared, titleNo, daysTo, type Case, type Limit, type Owner, type State, type Title } from './store';
-import { copyAct, dropCopy, markAct, markPairs } from './title-acts';
-import { ActButton, PATH, Page, houseOf, useUi, type Act, type Status } from './ui';
+import { Basis } from './law';
+import { HOLD, LIMIT, R, SEIZED_KEEP, addDays, agreedOf, cj, consentCount, consentsOf, copySkips, mineOf, mortgageTell, oldCopy, rowKey, saleShareOf, seizedWhy, seizureOf, shareText, shared, titleNo, daysTo, type Case, type Limit, type Owner, type State, type Title } from './store';
+import { copyAct, courtAct, courtSkips, dropCopy, markAct, markPairs, shareSaleActs } from './title-acts';
+import { ActButton, PATH, Page, houseOf, useUi, type Act } from './ui';
 
-/** 正式系統還沒有的，一律貼這個標籤。 */
-export const NOT_BUILT: Status = { label: '系統還沒做', tone: 'neutral' };
 const age = (s: State) => {
   const n = -daysTo(s, s.title.printedOn);
   return n ? `${n} 天前` : '今天';
@@ -27,6 +26,7 @@ export function TitlePart() {
           ['建號（房子的編號）', titleNo(s.asset)],
         ]}
       />
+      {oldCopy(s) && <p>{oldCopy(s)}</p>}
       <div>
         <ActButton act={{ label: '看全部登記', href: PATH.title }} />
       </div>
@@ -65,7 +65,7 @@ export function TitlePage() {
       }
       main={failed ? copyAct(ui, true) : null}
       second={second}
-      skips={re && !failed ? copySkips(s) : []}
+      skips={re && !failed ? copySkips(s) : sold ? [] : courtSkips(s)}
     >
       <Part title="誰持有" note={shared(s) ? (t.hold === 'joint' ? '公同共有是大家一起擁有整間，不分誰佔多少' : '應有部分就是常說的持分，每個人佔幾分之幾') : undefined}>
         {shared(s) ? (
@@ -83,11 +83,25 @@ export function TitlePage() {
           </div>
         )}
       </Part>
-      <Part title="抵押與查封" tag={NOT_BUILT} note="抵押是拿房子向銀行借錢；查封是法院限制房子不能賣">
+      <Part title="抵押與查封" note="抵押是拿房子向銀行借錢；查封是法院限制房子不能處分">
         {t.limits.length ? <Grid head={['種類', '誰登記的', '登記日期', '狀況']} rows={t.limits.map((x) => limitRow(s, x))} /> : <None>這份謄本上沒有抵押，也沒有查封。</None>}
+        {!sold && seizureOf(s) && (
+          <>
+            {s.doneCopy ? <p>{`${s.doneCopy.on} 的新謄本上，所有權人已經是買方。到賣房那一頁記下過戶。`}</p> : seizedWhy(s) ? <p>{seizedWhy(s)}</p> : <p>法院准許的文件核對過了，可以照法院准許的內容簽約。</p>}
+            <p>{SEIZED_KEEP}</p>
+            {s.court?.stage === 'review' && <p>{`法院文件 ${s.court.on} 送出，平台核對中。`}</p>}
+            {courtAct(ui) && (
+              <div>
+                <ActButton act={courtAct(ui)!} />
+              </div>
+            )}
+          </>
+        )}
+        {!sold && mortgageTell(s) && <p>{mortgageTell(s)}</p>}
+        <Basis of={[...(seizureOf(s) ? (['seized', 'seizedMove'] as const) : []), ...(t.limits.some((x) => x.kind === 'mortgage') ? (['mortgage'] as const) : [])]} />
       </Part>
-      <Part title="土地" tag={NOT_BUILT}>
-        <None>現在只記得到房子坐落在哪個地號。土地是誰的、有沒有抵押，看不到。</None>
+      <Part title="土地">
+        <None>這裡只記得到房子坐落在哪個地號。土地是誰的、有沒有抵押，看不到。</None>
       </Part>
       {s.titles?.length > 0 && (
         <Part title="以前的謄本">
@@ -113,7 +127,7 @@ export function ConsentPart({ c }: { c: Case }) {
   };
   const { met } = agreedOf(s, c);
   return (
-    <Part title="共有人同意" note={cj(`${met ? '夠了，' : ''}${consentCount(s, c)}`)}>
+    <Part title="共有人同意" note={cj(`${met ? '夠了，' : ''}${consentCount(s, c)}`)} foot={<Basis of={['shareRent']} />}>
       <Grid head={['所有權人', '應有部分', '同意了嗎']} rows={s.title.owners.map((o: Owner) => ({ id: o.order, cells: [<Strong key="n">{o.me ? `${o.name}（你）` : o.name}</Strong>, s.title.hold === 'joint' ? '公同共有' : shareText(o), state(o)] }))} />
     </Part>
   );
@@ -129,13 +143,22 @@ export function SignPart({ c }: { c: Case }) {
     </Part>
   );
 }
-/** 共有的房子要賣掉。沒有產品規則，只先說明，不擋。 */
+/** 共有的房子要賣掉整間：誰同意、有沒有書面通知、優先購買。只提醒，不擋記過戶。 */
 export function SharedSale() {
-  const { s } = useUi();
-  if (!shared(s) || s.transfer) return null;
+  const ui = useUi();
+  const { s } = ui;
+  const a = shareSaleActs(ui);
+  if (!a || s.transfer) return null;
+  const x = saleShareOf(s);
+  const late = x.notice ? addDays(x.notice, 15) : '';
   return (
-    <Part title="其他共有人要同意" tag={NOT_BUILT}>
-      <p>{s.title.hold === 'joint' ? '這間房子是公同共有。賣掉整間要誰同意，規則還沒定，簽約前先問地政士。' : cj('賣掉整間，土地法第 34 條之 1 要人數和應有部分都過半，或應有部分超過 3 分之 2，並先用書面通知其他共有人。這裡還不能記誰同意了，簽約前先和他們談好。')}</p>
+    <Part title="其他共有人要同意" note={cj(x.text)} foot={<Basis of={['shareSale']} />}>
+      <p>{s.title.hold === 'joint' ? '這間房子是公同共有。照法律算同意的比例之前，先問地政士。' : cj(x.met ? '同意的比例夠了。' : '賣掉整間，要人數和應有部分都過半，或應有部分超過 3 分之 2。現在還不夠。')}</p>
+      <p>{x.notice ? `${x.notice} 書面通知了其他共有人。${s.today <= late ? `${late} 以前，他們能用同樣的條件優先買。` : `15 天過了，沒有回覆的當作不買。`}` : '還沒記書面通知。沒同意的共有人要事先書面通知，他們能用同樣的條件優先買，賣得的錢也要照應有部分給他們。'}</p>
+      <div className="flex flex-wrap gap-2">
+        <ActButton act={a.agree} />
+        <ActButton act={a.notice} />
+      </div>
     </Part>
   );
 }

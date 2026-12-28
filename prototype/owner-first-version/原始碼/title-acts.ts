@@ -1,8 +1,9 @@
 // 登記資料能做的事：換新謄本、補房屋標示、放共有人同意書。出租、代管、賣房、資產頁都問這裡。
 import type { FieldDef } from './form';
 import type { Now } from './lease-acts';
-import { R, badDay, cj, markGap, consentCount, consentGap, consentRule, consentSkips, consentsOf, others, pendingConsent, rowKey, seizureOf, shareText, titleNo, type Case, type State, type Values } from './store';
-import type { Act, Ui } from './ui';
+import { toDate } from '../../asset-screens/原始碼/fields';
+import { R, badDay, cj, courtSkips, oldDate, markGap, mortgageOf, mortgageTell, oldCopy, saleOf, saleShareOf, seizedWhy, shared, consentCount, consentGap, consentRule, consentSkips, consentsOf, others, pendingConsent, rowKey, seizureOf, shareText, titleNo, type Case, type State, type Values } from './store';
+import { PATH, type Act, type Ui } from './ui';
 
 /** 補房屋標示的欄位。名稱照正式系統的登記標示。附屬建物與共有部分不一定有，其他幾項簽租約以前要填。 */
 const has = (v: Values) => v.parking === '有';
@@ -87,14 +88,16 @@ export const markNow = (ui: Ui, edit: Act, drop: Act): Now => ({
   second: [edit],
   more: [drop],
 });
+/** 謄本太舊只提醒，照樣能送。三個月是平台自己定的，法律沒有規定期限。 */
+export const gotOnHint = (s: State) => (v: Values) => (toDate(v.gotOn ?? '') && oldDate(toDate(v.gotOn)!, s.today) ? '這份謄本超過 3 個月了。之後可能多了抵押、查封或換了人，建議重新申請一份。仍然可以送出。' : undefined);
 export const copyAct = ({ s, act }: Ui, again = false): Act => ({
   label: again ? '換一份再送' : '換新謄本',
   ask: () => ({
     title: '換一份新的謄本',
-    text: `現在這一份是 ${s.title.printedOn} 的。買賣、還清貸款之後，登記會變，要申請新的謄本才看得到。核對好以前，畫面仍是現在這一份。（系統還沒做換謄本，這裡先畫出來。）`,
+    text: `現在這一份是 ${s.title.printedOn} 的。買賣、還清貸款之後，登記會變，要申請新的謄本才看得到。核對好以前，畫面仍是現在這一份。`,
     fields: [
       { id: 'file', label: '第二類謄本', kind: 'file', hint: 'PDF 或照片都可以。' },
-      { id: 'gotOn', label: '謄本是哪一天申請的', kind: 'date' },
+      { id: 'gotOn', label: '謄本是哪一天申請的', kind: 'date', hint: gotOnHint(s) },
     ],
     check: (v) => ({ gotOn: badDay.newCopy(s, v.gotOn) }),
     ok: '送出新謄本',
@@ -102,6 +105,71 @@ export const copyAct = ({ s, act }: Ui, again = false): Act => ({
   }),
 });
 export const dropCopy = ({ s, act }: Ui): Act => ({ label: '收回新謄本', ask: () => ({ title: '收回新謄本？', text: `會照舊用 ${s.title.printedOn} 的那一份。`, ok: '收回新謄本', go: () => act([{ type: 'dropCopy' }], '新謄本收回了，照舊用原本那一份。') }) });
+
+/* ---------- 查封 ---------- */
+/** 法院准許的文件。查封中只有這一條路能繼續簽。 */
+export const courtAct = ({ s, act }: Ui): Act | null =>
+  !seizureOf(s) || s.court?.stage === 'ok'
+    ? null
+    : s.court
+      ? { label: '收回法院文件', ask: () => ({ title: '收回法院文件？', text: '收回之後可以換一份再送。', ok: '收回', go: () => act([{ type: 'uncourt' }], '法院文件收回了。') }) }
+      : { label: '上傳法院准許的文件', ask: () => ({ title: '上傳法院准許的文件', text: '法院書面准許出租時才能用。平台核對過，才能繼續簽約。', fields: [{ id: 'file', label: '法院的文件', kind: 'file' }], law: ['seized'], ok: '送出核對', go: (v) => act([{ type: 'court', file: v.file }], '法院文件送出了，等平台核對。') }) };
+/** 寫好了，但房子有查封：先停在這裡，說清楚能怎麼辦。 */
+export function seizedNow({ s }: Ui, edit: Act | null, drop: Act): Now | null {
+  if (!seizedWhy(s)) return null;
+  return { headline: '房子有查封，現在不能簽', detail: seizedWhy(s), main: { label: '看登記', name: '看登記：查封', href: PATH.title }, second: edit ? [edit] : [], more: [drop] };
+}
+/** 出租、委託、賣掉的第一步就先說：查封、抵押、謄本太舊。 */
+export const warnLines = (s: State, kind: 'lease' | 'mandate' | 'sale'): string[] => {
+  const cleared = s.mortgageCleared && s.mortgageCleared <= s.today;
+  return [
+    ...(kind === 'sale' ? (seizureOf(s) && !s.doneCopy ? ['這間房子有查封。查封塗銷前，地政機關不辦買賣過戶。先簽約、收訂金，可能交不出房子。'] : []) : seizedWhy(s) ? [seizedWhy(s)] : []),
+    ...(kind === 'lease' ? [mortgageTell(s)] : kind === 'sale' && mortgageOf(s) && !cleared ? ['這間房子有抵押。過戶不會讓抵押消失，要和買方說好怎麼還清。'] : []),
+    oldCopy(s),
+  ].filter(Boolean);
+};
+export { courtSkips };
+
+/* ---------- 共有的房子賣掉整間 ---------- */
+/** 只記錄與提醒，不擋記過戶（土地法第 34 條之 1）。 */
+export function shareSaleActs({ s, act }: Ui): { agree: Act; notice: Act } | null {
+  if (!shared(s)) return null;
+  const x = saleShareOf(s);
+  return {
+    agree: {
+      label: x.file || x.yes.length > 1 ? '修改誰同意' : '記下誰同意賣',
+      ask: () => ({
+        title: '哪幾位共有人同意賣掉整間？',
+        text: '你自己算同意，不用另外選。這是你自己記的，平台沒有核對。',
+        fields: [
+          { id: 'rows', label: '同意的共有人', kind: 'checks', missing: '還沒選有誰同意。', options: others(s).map((o) => ({ value: rowKey(o), label: o.name, note: s.title.hold === 'joint' ? `登記次序 ${o.order}` : `登記次序 ${o.order}，應有部分 ${shareText(o)}` })) },
+          { id: 'file', label: '同意出售的文件', kind: 'file', optional: true },
+        ],
+        init: { rows: (s.saleShare?.rows ?? []).join(',') },
+        law: ['shareSale'],
+        ok: '記下來',
+        go: (v) => act([{ type: 'saleShare', rows: v.rows.split(','), file: v.file }], '同意賣掉的共有人記好了。'),
+      }),
+    },
+    notice: {
+      label: x.notice ? '修改通知日期' : '記下書面通知',
+      ask: () => ({
+        title: '哪一天書面通知其他共有人？',
+        text: '通知要寫賣多少錢、怎麼付，並請對方在 15 天內說要不要用同樣的條件買。15 天沒有回覆，就當作不買。',
+        fields: [
+          { id: 'date', label: '通知的日期', kind: 'date' },
+          { id: 'file', label: '通知的檔案', kind: 'file', optional: true },
+        ],
+        init: { date: x.notice ?? s.today },
+        check: (v): Record<string, string> => ({ date: v.date > s.today ? `今天是 ${s.today}，還沒到這一天。` : '' }),
+        law: ['shareSale'],
+        ok: '記下來',
+        go: (v) => act([{ type: 'saleShare', notice: v.date, noticeFile: v.file }], `記下 ${v.date} 書面通知其他共有人。`),
+      }),
+    },
+  };
+}
+export const selling = (s: State) => !!saleOf(s);
 
 /* ---------- 共有人同意 ---------- */
 const KINDS = ['共有人同意書', '管理約定'];
@@ -140,4 +208,4 @@ export function consentNow(ui: Ui, c: Case, edit: Act, drop: Act): Now | null {
 }
 
 /** 簽名寄出以前要看到的登記資料。 */
-export const signLines = (s: State): string[] => (s.title ? [cj(`登記：${titleNo(s.asset)}`), ...(s.mark?.use ? [cj(`房屋：${s.mark.floors}，專有部分 ${s.mark.area} 平方公尺，${s.mark.use}，${s.mark.parking === '有' ? parkText(s.mark) : '沒有車位'}`)] : []), `抵押與查封：${R.limits(s)}（${s.title.printedOn} 的謄本）`, ...(seizureOf(s) ? ['有查封時，房子可能被拍賣。先讓對方知道，再決定要不要簽。'] : [])] : []);
+export const signLines = (s: State, kind: 'lease' | 'mandate' = 'lease'): string[] => (s.title ? [cj(`登記：${titleNo(s.asset)}`), ...(s.mark?.use ? [cj(`房屋：${s.mark.floors}，專有部分 ${s.mark.area} 平方公尺，${s.mark.use}，${s.mark.parking === '有' ? parkText(s.mark) : '沒有車位'}`)] : []), `抵押與查封：${R.limits(s)}（${s.title.printedOn} 的謄本）`, ...warnLines(s, kind)] : []);

@@ -16,13 +16,15 @@ import { R, START_LABEL, dateSkips, type Skip, type StartKey, type State, type S
 
 export type Status = React.ComponentProps<typeof StatusTag>['status'];
 const HOUSE = '/properties/house';
-export const PATH = { list: '/properties', add: '/properties/new', past: '/properties/past', house: HOUSE, who: `${HOUSE}/who`, entry: `${HOUSE}/money/new`, sale: `${HOUSE}/sale`, title: `${HOUSE}/title` };
+export const PATH = { list: '/properties', add: '/properties/new', next: '/properties/next', todo: '/properties/todo', past: '/properties/past', house: HOUSE, who: `${HOUSE}/who`, entry: `${HOUSE}/money/new`, sale: `${HOUSE}/sale`, title: `${HOUSE}/title` };
 export const rentPath = (id: string) => `${HOUSE}/rent/${id}`;
 export const mandatePath = (id: string) => `${HOUSE}/mandate/${id}`;
 export const casePath = (c: { type: string; id: string }) => (c.type === 'lease' ? rentPath(c.id) : c.type === 'mandate' ? mandatePath(c.id) : PATH.sale);
 export const termsPath = (c: { type: string; id: string }) => `${casePath(c)}/terms`;
 /** 承租人從連結打開的那一頁（示意）。 */
 export const tenantPath = (id: string) => `${HOUSE}/rent/${id}/tenant`;
+/** 租約全文，得列印。 */
+export const leaseTextPath = (id: string) => `${HOUSE}/rent/${id}/text`;
 export const existingPath = (unit: string) => `${HOUSE}/existing/${unit}`;
 /** 資產頁的四塊內容，各有自己的網址。換排法時網址不變。 */
 export const VIEWS = { units: '單位', matters: '正在辦的事', money: '現金帳', docs: '文件' } as const;
@@ -30,6 +32,8 @@ export type View = keyof typeof VIEWS;
 export const viewPath = (view: View) => (view === 'units' ? HOUSE : `${HOUSE}/${view}`);
 export const LIST = { label: NAV_LABEL.properties, href: PATH.list };
 export const SIDEBAR = officialSidebar({ pathname: PATH.list, identity: { kind: 'owner', label: '陳先生' }, account: { displayName: '陳先生', orgName: '屋主' } }).sidebar;
+/** 「我的待辦」那一頁，側欄選到的是另一項。 */
+export const TODO_SIDEBAR = { ...SIDEBAR, selected: 'workbench' };
 export const yuan = (n: number) => `${R.money(n)}\u00a0元`;
 export const houseOf = (s: State) => ({ label: s.asset?.name ?? '', href: PATH.house });
 
@@ -191,16 +195,17 @@ interface PageProps {
   skips?: readonly Skip[];
   main?: Act | null;
   parent?: { label: string; href: string };
+  sidebar?: typeof SIDEBAR;
   children?: ReactNode;
 }
-export function Page({ title, status, context, lead, facts, more = [], second = [], skips = [], skip = skips[0], main, parent = LIST, children }: PageProps) {
+export function Page({ title, status, context, lead, facts, more = [], second = [], skips = [], skip = skips[0], main, parent = LIST, sidebar = SIDEBAR, children }: PageProps) {
   const any = more.length || second.length || skip || main;
   return (
     <DashboardDetailTemplate
       title={title}
       status={status}
       context={context}
-      sidebar={SIDEBAR}
+      sidebar={sidebar}
       parent={parent}
       actionNode={
         any ? (
@@ -266,10 +271,10 @@ export function PrototypeBar({ at, onStart }: { at: StartKey; onStart: (key: Sta
   const { store, s, set, move } = useUi();
   const skips = s.asset?.stage === 'ready' ? dateSkips(s) : [];
   return (
-    <aside aria-label="原型" className="fixed inset-x-0 bottom-0 z-20 flex h-10 items-center gap-3 border-0 border-t border-dashed bg-muted px-4 text-xs whitespace-nowrap text-muted-foreground">
+    <aside aria-label="原型" className="fixed inset-x-0 bottom-0 z-20 flex h-(--prototype-bar) items-center gap-3 border-0 max-md:flex-wrap max-md:content-center max-md:gap-x-2 max-md:gap-y-1 max-md:px-2 border-t border-dashed bg-muted px-4 text-xs whitespace-nowrap text-muted-foreground">
       <span>原型，假資料</span>
       <span className="tabular-nums">今天是 {s.today}</span>
-      <div role="group" aria-label="從這裡開始" className="flex items-center gap-1">
+      <div role="group" aria-label="從這裡開始" className="flex flex-wrap items-center gap-1">
         <span aria-hidden>從這裡開始</span>
         {(Object.keys(START_LABEL) as StartKey[]).map((key) => (
           <Button key={key} size="xs" variant={key === at ? 'outline' : 'ghost'} aria-pressed={key === at} onClick={() => onStart(key)}>

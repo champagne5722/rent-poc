@@ -9,8 +9,8 @@ import { leaseStatus } from './lease-acts';
 import { mandateStatus } from './mandate-acts';
 import { FormBody, type FieldDef } from './form';
 import { saleLeft } from './sale';
-import { BOOK_CATS, NO_END, R, agentHolds, book, catOf, waitOf, amount, canFix, byCase, caseName, caseOf, cj, holderName, label, mandateStep, stepOf, type Case, type Deposit, type Entry, type State } from './store';
-import { FormPage, Leave, More, PATH, Page, VIEWS, casePath, houseOf, rentPath, useUi, viewPath, yuan, type Act, type Status, type Ui } from './ui';
+import { BOOK_CATS, NO_END, R, agentHolds, book, catOf, catsFor, termText, unpaidFees, waitOf, amount, canFix, byCase, caseName, caseOf, cj, holderName, label, mandateStep, stepOf, type Case, type Deposit, type Entry, type State } from './store';
+import { ActButton, FormPage, Leave, More, PATH, Page, VIEWS, casePath, houseOf, rentPath, useUi, viewPath, yuan, type Act, type Status, type Ui } from './ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '要付的日子', '應收', '還有幾天', '代收租金', '代管費', '交給你', '類別', '能做的事'];
@@ -19,6 +19,8 @@ const RIGHT = ['代收租金', '代管費', '交給你', '押金', '金額', '�
 export const Tag = ({ status }: { status: Status }) => <StatusTag status={status} />;
 /** 金額靠右。能按的列（link）滑過才變色。first：先列前幾筆，其他按了才看；keep 的一定看得到。 */
 const LINK = 'inline-flex min-h-6 items-center underline underline-offset-4';
+/** 手機寬度放不下整張表：一列變一張卡，每格前面寫欄位名稱，金額不會跑到畫面外。 */
+const CARD_CELL = 'max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:p-0 max-md:px-2 max-md:whitespace-normal max-md:empty:hidden max-md:has-[>div:empty]:hidden max-md:before:shrink-0 max-md:before:text-muted-foreground max-md:data-label:before:content-[attr(data-label)]';
 export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonly string[]; first?: number; unit?: string; rows: readonly { id: string; link?: boolean; muted?: boolean; keep?: boolean; cells: readonly React.ReactNode[] }[] }) {
   const [all, setAll] = useState(false);
   const cut = !!first && every.some((r, i) => i >= first && !r.keep) && !all;
@@ -26,7 +28,7 @@ export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonl
   return (
     <>
     <Table>
-      <TableHeader>
+      <TableHeader className="max-md:sr-only">
         <TableRow className="hover:bg-transparent">
           {head.map((h) => (
             <TableHead key={h} className={cn(RIGHT.includes(h) && 'text-right')}>
@@ -37,10 +39,10 @@ export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonl
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={r.id} className={cn(r.link ? 'relative' : 'hover:bg-transparent', r.muted && 'text-muted-foreground')}>
+          <TableRow key={r.id} className={cn('max-md:flex max-md:flex-col max-md:gap-1 max-md:py-3', r.link ? 'relative' : 'hover:bg-transparent', r.muted && 'text-muted-foreground')}>
             {r.cells.map((c, i) => (
-              <TableCell key={head[i]} className={cn('tabular-nums', !ONE_LINE.includes(head[i]) && 'wrap-anywhere whitespace-normal', RIGHT.includes(head[i]) && 'text-right')}>
-                {head[i] === '能做的事' ? <div className="flex justify-end gap-2">{c}</div> : c}
+              <TableCell key={head[i]} data-label={i && head[i] !== '能做的事' ? head[i] : undefined} className={cn(CARD_CELL, 'tabular-nums', !ONE_LINE.includes(head[i]) && 'wrap-anywhere whitespace-normal', RIGHT.includes(head[i]) && 'text-right')}>
+                {head[i] === '能做的事' ? c && <div className="flex flex-wrap justify-end gap-2">{c}</div> : c}
               </TableCell>
             ))}
           </TableRow>
@@ -63,7 +65,7 @@ export const RowLink = ({ href, children }: { href: string; children: React.Reac
   </Link>
 );
 export const None = ({ children }: { children: string }) => <p className="text-muted-foreground">{children}</p>;
-export const Part = ({ title, note, tag, children }: { title: string; note?: string; tag?: Status; children: React.ReactNode }) => (
+export const Part = ({ title, note, tag, foot, children }: { title: string; note?: string; tag?: Status; foot?: React.ReactNode; children: React.ReactNode }) => (
   <section className="flex flex-col gap-3">
     <div className="flex flex-wrap items-baseline gap-x-2">
       <h2 className="text-base font-medium">{title}</h2>
@@ -71,6 +73,7 @@ export const Part = ({ title, note, tag, children }: { title: string; note?: str
       {note && <span className="text-muted-foreground tabular-nums">{note}</span>}
     </div>
     {children}
+    {foot}
   </section>
 );
 export const Pairs = ({ items }: { items: readonly (readonly [string, string])[] }) => (
@@ -112,7 +115,7 @@ export function MattersPage() {
           </RowLink>,
           <Tag key="t" status={left && c.type === 'sale' ? { label: `已過戶，還有 ${left} 件要交接`, tone: 'warning' } : caseStatus(s, c)} />,
           c.who || '還在找',
-          c.from ? `${c.from} 到 ${c.lastDay || (c.movedOut && c.endedBy !== '續約' ? c.movedOut : c.to)}` : '',
+          !c.from ? '' : c.movedOut || c.to !== NO_END ? `${c.from} 到 ${c.lastDay || (c.movedOut && c.endedBy !== '續約' ? c.movedOut : c.to)}` : termText(c),
         ],
       }))}
     />
@@ -140,6 +143,9 @@ export function entryActs(ui: Ui, e: Entry): Act[] {
   if (e.by === 'agent' || !correctable(s, e)) return [];
   const drop: Act = { label: '這筆不該記', ask: () => ({ title: '取消這一筆？', text: '原本那筆會留著，並多一筆把它抵掉，合計就不算它。', lines: [`${e.date}，${e.item}，${yuan(e.in || e.out)}`], ok: '取消這一筆', go: () => act([{ type: 'voidEntry', id: e.id }], `「${e.item}」取消了。`) }) };
   const file: Act = { label: '放收據', ask: () => ({ title: '放收據', text: e.item, fields: [{ id: 'file', label: '收據', kind: 'file' }], ok: '放好', go: (v) => act([{ type: 'attach', id: e.id, name: v.file }], `收據放好了，在「文件」找得到。`) }) };
+  // 分給買方的錢只能整筆取消；抵來抵去的由那一步自己更正
+  if (e.what === 'split' || e.toBuyer) return [drop];
+  if (e.what && !['price', 'comp'].includes(e.what)) return [];
   if (e.period) {
     return [
       {
@@ -214,14 +220,32 @@ export function MoneyPage() {
   const total = deposits.reduce((t: number, d: Deposit) => t + d.amount, 0);
   /** 收支算進來了、業者還沒交給你的錢。 */
   const away = s.cases.filter((c: Case) => c.type === 'mandate' && c.stage === 'signed').map((c: Case) => ({ who: c.who, net: agentHolds(s, c).net })).filter((x: { net: number }) => x.net > 0);
+  const unpaid = unpaidFees(s);
+  /** 賣價、買價沒記，獲利就算不出來。什麼時候都能補。 */
+  const price = (what: '賣價' | '買價'): Act => ({
+    label: `補記${what}`,
+    ask: () => ({
+      title: `補記${what}`,
+      text: what === '賣價' ? '買賣契約上寫的總價。' : '當初買這間房子的總價。契稅、代書費另外記一筆。',
+      fields: [
+        { id: 'amount', label: `${what}（元）`, kind: 'money', half: true, placeholder: '例如：12000000' },
+        { id: 'date', label: '哪一天', kind: 'date', half: true },
+      ],
+      init: { date: what === '賣價' ? (s.transfer?.date ?? s.today) : '' },
+      check: (v) => ({ date: notYet(s, v.date) }),
+      ok: '記下來',
+      go: (v) => ui.act([{ type: 'addEntry', date: v.date, item: what, amount: amount(v.amount), cat: what === '賣價' ? '賣出' : '買進', dir: what === '賣價' ? 'in' : 'out', units: s.units.map((u: any) => u.id) }], `${what} ${yuan(amount(v.amount))}記好了。`),
+    }),
+  });
   return (
-    <Page title={VIEWS.money} parent={houseOf(s)} main={s.transfer ? null : { label: '記一筆', href: PATH.entry }}>
+    <Page title={VIEWS.money} parent={houseOf(s)} main={{ label: '記一筆', href: PATH.entry }}>
       <Part title="收支">
         {rows.length ? (
           <>
             <Pairs items={[['持有的收入', yuan(l.income)], ['持有的支出', yuan(l.expense)], ['付給業者', yuan(l.agent)], ['持有期間的收益', yuan(l.left)]]} />
             <p className="text-muted-foreground tabular-nums">持有期間的收益是收入減掉支出和付給業者的錢，不是稅額。帳記到 {rows[0].date}。</p>
             {away.length > 0 && <p>{cj(`業者代收的租金裡，還有 ${away.map((x: { who: string; net: number }) => `${yuan(x.net)}在${x.who}那裡`).join('、')}，沒交給你。`)}</p>}
+            {l.unpaid > 0 && <p>{cj(`業者記了代管費，還有 ${yuan(l.unpaid)}沒付。付了才算進「付給業者」，現在先不扣。`)}</p>}
             <Grid
               head={['日期', '項目', '類別', '單位', '收到', '付出', '能做的事']}
               first={FIRST}
@@ -230,14 +254,14 @@ export function MoneyPage() {
                 const c = e.caseId && caseOf(s, e.caseId);
                 return {
                   id: e.id,
-                  muted: off,
+                  muted: off || unpaid.has(e.id),
                   cells: [
                     e.date,
                     <div key="n" className="flex flex-col gap-1">
                       <Strong>{e.item}</Strong>
                       {(c || off || e.by === 'agent') && (
                         <span className="text-muted-foreground">
-                          {!off && e.by === 'agent' && (e.in ? (e.settledOn ? '業者代收，交給你了。' : '業者代收，還在業者那裡。') : '業者記的。')}
+                          {!off && e.by === 'agent' && (e.in ? (e.settledOn ? '業者代收，交給你了。' : '業者代收，還在業者那裡。') : unpaid.has(e.id) ? '業者記的，你還沒付，先不算。' : '業者記的。')}
                           {off && e.fix !== 'reverse' ? '記錯的，不算在合計。' : off ? '和記錯的那筆抵掉。' : ''}
                           {c && (
                             <Link href={casePath(c)} className={LINK}>
@@ -266,6 +290,13 @@ export function MoneyPage() {
       {l.sale && (
         <Part title="賣掉的獲利" note={l.sale.lack.length ? `還沒記${l.sale.lack.join('和')}，算不出來` : '和持有期間的收益分開算，不是稅額'}>
           <Pairs items={[['賣價', l.sale.price ? yuan(l.sale.price) : '還沒記'], ['買進花的', l.sale.bought ? yuan(l.sale.bought) : '還沒記'], ['改良花的', yuan(l.sale.better)], ['賣出的費用', yuan(l.sale.fee)], ['土地增值稅', yuan(l.sale.tax)], ['賣掉的獲利', l.sale.lack.length ? '算不出來' : yuan(l.sale.profit)]]} />
+          {l.sale.lack.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {l.sale.lack.map((x) => (
+                <ActButton key={x} act={price(x as '賣價' | '買價')} />
+              ))}
+            </div>
+          )}
         </Part>
       )}
       <Part title="押金" note={deposits.length ? `共 ${yuan(total)}，以後要還給承租人，不算在收支裡` : undefined}>
@@ -313,13 +344,15 @@ export function EntryPage() {
       <FormBody
         name="記一筆"
         value={v}
+        // 收到和付出能選的類別不同：換了方向，選過的不合就清掉
+        fill={(next, changed) => (changed === 'dir' && !catsFor(next.dir).some((c) => c.name === next.cat) ? { ...next, cat: '' } : next)}
         onValue={(next) => set({ ...store, forms: { ...store.forms, entry: next } })}
         groups={[
           { fields },
           {
             fields: [
               { id: 'item', label: '項目', kind: 'text', placeholder: '例如：修水塔' },
-              { id: 'cat', label: '類別', kind: 'select', half: true, options: CATS.map((c) => ({ value: c, label: c })), hint: catHint },
+              { id: 'cat', label: '類別', kind: 'select', half: true, options: catsFor(v.dir).map((c) => ({ value: c.name, label: c.name })), hint: (x) => catHint(x) ?? (x.dir === 'in' ? '收到的保險理賠、違約金，選「持有的收入」。' : '修理、稅費、保險，選「持有的支出」。') },
               { id: 'units', label: '記在哪裡', kind: 'select', half: true, options: places(s) },
               { id: 'amount', label: '金額（元）', kind: 'money', half: true, placeholder: '例如：3000' },
               { id: 'date', label: '哪一天', kind: 'date', half: true },

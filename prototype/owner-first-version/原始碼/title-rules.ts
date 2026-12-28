@@ -1,6 +1,6 @@
 // 不動產登記：謄本上寫了什麼，和它怎麼影響出租、代管、過戶。純函式，不碰畫面、不讀時鐘。
 // 用詞與規則照 GLOSSARY（所有權部、登記標示、應有部分）與 ADR-0028、0031、0120。
-// 抵押與查封是 #1586 的規格，系統還沒做。
+// 抵押與查封是 #1586 的規格。條號集中在 laws.ts。
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type State = any;
@@ -62,6 +62,22 @@ export function holderText(s: State): string {
 }
 export const seizureOf = (s: State): Limit | undefined => s.title?.limits.find((x: Limit) => x.kind === 'seizure');
 export const mortgageOf = (s: State): Limit | undefined => s.title?.limits.find((x: Limit) => x.kind === 'mortgage');
+/** 謄本印出來超過幾個月就提醒重新申請。法律沒有寫期限，這是設定值。 */
+export const COPY_MONTHS = 3;
+const later = (d: string, months: number) => {
+  const [y, m, day] = d.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(day, last))).toISOString().slice(0, 10);
+};
+export const oldDate = (printed: string, today: string) => later(printed, COPY_MONTHS) < today;
+/** 現在這一份謄本太舊時的一句話。空字串是還不舊。只提醒，不擋。 */
+export const oldCopy = (s: State): string => (s.title && !s.transfer && oldDate(s.title.printedOn, s.today) ? `這份謄本是 ${s.title.printedOn} 印的，超過 ${COPY_MONTHS} 個月。房子有沒有抵押、查封或換人，可能已經不同。建議重新申請一份上傳。仍可繼續。` : '');
+/** 有查封時不能簽新的約（租約、續約、委託）。法院准許的文件核對過才例外。 */
+export const seizedWhy = (s: State): string => (seizureOf(s) && s.court?.stage !== 'ok' ? '這間房子被法院查封。現在不能簽新的租約、續約或委託：這樣做對債權人無效，還可能觸犯刑法。法院有准許的話，請上傳法院的文件；查封塗銷了，請上傳新謄本。' : '');
+/** 原本的約怎麼辦，一句話。 */
+export const SEIZED_KEEP = '原本的租約可以照常履行。如果收到法院扣押租金的命令，請照命令辦。';
+/** 有抵押時，簽租約以前要告訴承租人的事。 */
+export const mortgageTell = (s: State): string => (mortgageOf(s) && !(s.mortgageCleared && s.mortgageCleared <= s.today) ? '這間房子有抵押。可以出租，但如果之後被拍賣，抵押以後簽的租約（含續約）可能被法院解除。租約的「他項權利」會寫「有」，請讓承租人知道。' : '');
 export const titleNo = (a: any) => `${a.town}${a.section} ${a.buildNo}${a.branchNo ? `-${a.branchNo}` : ''} 建號`;
 
 /* ---------- 核對的結果。產品由平台營運者照謄本記，原型用快轉挑一種 ---------- */
@@ -92,11 +108,11 @@ export function titleOf(result: Result, copy: { file: string; gotOn: string }, t
   return { file: copy.file, printedOn: copy.gotOn, checkedOn: today, hold: result === 'joint' ? 'joint' : ['half', 'most', 'third'].includes(result) ? 'common' : 'sole', owners: owners[result], limits };
 }
 /** 換新謄本時，新的這一份寫了什麼。 */
-export type Change = 'same' | 'clear' | 'seized' | 'shared' | 'sole';
-export const CHANGE: Record<Change, string> = { same: '內容沒有變', clear: '抵押和查封都塗銷了', seized: '多了查封', shared: '你把一半給了別人，變成兩人共有', sole: '其他人的都給了你，變成單獨所有' };
+export type Change = 'same' | 'clear' | 'seized' | 'shared' | 'sole' | 'sold';
+export const CHANGE: Record<Change, string> = { same: '內容沒有變', clear: '抵押和查封都塗銷了', seized: '多了查封', shared: '你把一半給了別人，變成兩人共有', sole: '其他人的都給了你，變成單獨所有', sold: '已經登記給買方了' };
 export const changesFor = (s: State): Change[] => {
   const t: Title = s.title;
-  return ['same', ...(t.limits.length ? ['clear'] : []), ...(seizureOf(s) ? [] : ['seized']), shared(s) ? 'sole' : 'shared'] as Change[];
+  return ['same', ...(t.limits.length ? ['clear'] : []), ...(seizureOf(s) ? [] : ['seized']), shared(s) ? 'sole' : 'shared', ...(seizureOf(s) && s.cases.some((c: Case) => c.type === 'sale') ? ['sold'] : [])] as Change[];
 };
 export function nextTitle(s: State, change: Change): Title {
   const old: Title = s.title;
@@ -148,6 +164,22 @@ export const consentCount = (s: State, c: Case) => {
   const { people, all, share } = agreedOf(s, c);
   return `${all} 人裡有 ${people} 人同意${s.title.hold === 'joint' ? '' : `，應有部分合計 ${shareText(share)}`}`;
 };
+/* ---------- 共有的房子賣掉整間（土地法第 34 條之 1）：只記錄與提醒，不擋記過戶 ---------- */
+export interface SaleShare {
+  rows: string[];
+  file?: string;
+  /** 哪一天書面通知其他共有人。 */
+  notice?: string;
+}
+export function saleShareOf(s: State) {
+  const x: SaleShare = s.saleShare ?? { rows: [] };
+  const all: Owner[] = s.title.owners;
+  const yes = all.filter((o) => o.me || x.rows.includes(rowKey(o)));
+  const share = sumShare(yes);
+  // 人數和應有部分都要過半；應有部分超過 3 分之 2 就不看人數。公同共有也照這個比例，但先問地政士
+  const met = (yes.length * 2 > all.length && share.num * 2 > share.den) || share.num * 3 > share.den * 2 || yes.length === all.length;
+  return { yes, met, notice: x.notice, file: x.file, text: `${all.length} 人裡有 ${yes.length} 人同意賣${s.title.hold === 'joint' ? '' : `，應有部分合計 ${shareText(share)}`}` };
+}
 /* ---------- 房屋標示：簽租約以前要補齊哪幾項（src/lib/premises-mark/missing.ts、ADR-0120） ---------- */
 /** 段在登錄時就填了；有門牌，所以不用房屋稅籍編號。附屬建物與共有部分得不填。 */
 export function markGap(s: State): string[] {
