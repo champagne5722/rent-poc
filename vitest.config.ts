@@ -6,13 +6,16 @@ import { defineConfig } from 'vitest/config';
 // 覆寫方式：環境變數 VITEST_MAX_WORKERS（Vitest 4 內建支援，優先於這裡的值），或 CLI 的 --maxWorkers。
 // 不在 CI 時只能覆寫成 1 到下面的上限（PE-RENT-012）；CI 的每一片有自己的機器，不限制。
 // Vitest issue #11844：無效的值會讓測試一個都不跑卻以碼 0 結束，所以這裡先檢查環境變數。
+// 上限 2 的依據（排程量到的行程群組用量）：開 3 跑 verify 用 6202 MB、超過 6144 MB（#1710 的第 3 關檔，提交 e1ef0bd）；
+// 開 4 跑指定路徑用 5340 MB、超過 5120 MB（changes/error-history.json 的 PE-RENT-012）；2 個的實測尖峰 3.0 GB（scripts/heavy.sh 檔頭）。
+// 排程的記憶體上限改變、Vitest 升大版或測試檔明顯變大時，重量後再改這個數字。
+const LOCAL_MAX_WORKERS = 2;
+const REMEDY = `本機只能 1 到 ${LOCAL_MAX_WORKERS}。改法：拿掉環境變數 VITEST_MAX_WORKERS 或命令列的 --maxWorkers，或把值設成 1 到 ${LOCAL_MAX_WORKERS}；完整測試交給 CI。`;
+
 const override = process.env.VITEST_MAX_WORKERS;
 if (override && !/^[1-9]\d*$/.test(override)) {
-  throw new Error(`VITEST_MAX_WORKERS 必須是正整數，收到 "${override}"`);
+  throw new Error(`VITEST_MAX_WORKERS 必須是正整數（不接受百分比），收到 "${override}"。${REMEDY}`);
 }
-
-// 上限 2：排程給指定路徑測試的記憶體上限是 5120 MB，開 4 實測用到 5340 MB、開 3 跑 verify 也超過上限被收掉；2 個的實測尖峰 3.0 GB。
-const LOCAL_MAX_WORKERS = 2;
 
 export default defineConfig({
   plugins: [{
@@ -23,8 +26,7 @@ export default defineConfig({
       const workers = project.config.maxWorkers;
       if (process.env.CI === 'true' || (Number.isInteger(workers) && workers >= 1 && workers <= LOCAL_MAX_WORKERS)) return;
       throw new Error(
-        `vitest 同時執行數（worker）是 ${workers}，本機只能 1 到 ${LOCAL_MAX_WORKERS}：超過會用完記憶體上限，整組測試被收掉而沒有結果（PE-RENT-012）。` +
-          `改法：拿掉環境變數 VITEST_MAX_WORKERS 或命令列的 --maxWorkers，或把值設成 1 到 ${LOCAL_MAX_WORKERS}；完整測試交給 CI。`,
+        `vitest 同時執行數（worker）是 ${workers}，不在允許範圍：開太多會用完記憶體上限，整組測試被收掉而沒有結果（PE-RENT-012）。${REMEDY}`,
       );
     },
   }],
