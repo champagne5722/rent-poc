@@ -45,7 +45,7 @@ interface PairOptions {
 }
 
 export interface RenewalSettlementEnv extends CaseCustodiesEnv {
-  /** 再執行一次 migration 0560 印件數的那一段，回兩個件數。只有真實 PostgreSQL 給。 */
+  /** 再執行一次 migration 0560 印件數的那一段，回四個件數。只有真實 PostgreSQL 給。 */
   launchCounts?(): Promise<number[]>;
 }
 
@@ -683,13 +683,18 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         expect(await holdNotices(p)).toBe(0);
       });
 
-      it.runIf(options.concurrentConnections)('migration 印出件數：起租日已到的，與兩件都有押金的', async () => {
-        const [due, twice] = await env.launchCounts!();
+      it.runIf(options.concurrentConnections)('migration 在已經有續約資料的資料庫再執行不會失敗，並印出四個件數', async () => {
+        const [due, twice, prepaid, ending] = await env.launchCounts!();
         await pair({ startIn: -10 });
         await pair({ startIn: 3 });
         const both = await pair({ startIn: -10 });
         await receive(both.renewalCaseId, 'security_deposit', DEPOSIT);
-        expect(await env.launchCounts!()).toEqual([due + 2, twice + 1]);
+        const overpaid = await pair({ startIn: -10 });
+        await receive(overpaid.sourceCaseId, 'rent', 5_000);
+        await pair({ startIn: -10, renewalState: 'move_out' });
+        await pair({ startIn: -10, renewalState: 'aborted' });
+        await pair({ startIn: -10, sourceState: 'move_out' });
+        expect(await env.launchCounts!()).toEqual([due + 3, twice + 1, prepaid + 1, ending + 1]);
       });
     });
 
