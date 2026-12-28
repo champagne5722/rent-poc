@@ -6,7 +6,7 @@
     {
       "item": "第 1 項：重現的測試在修正前失敗、修正後通過",
       "status": "verified",
-      "proof_ref": "removed-staff-suite.ts。PGlite：修正前 4 項失敗，修正後 12 項通過。真實 PostgreSQL 16（本機，暫時拿掉 migration 0610）：3 項失敗、9 項通過；放回後 12 項通過"
+      "proof_ref": "removed-staff-suite.ts（11 項）。PGlite：修正前 4 項失敗，修正後 11 項通過。真實 PostgreSQL 16（本機，暫時拿掉 migration 0610）：3 項失敗、9 項通過；放回後 12 項通過（多 1 項連線檢查）"
     },
     {
       "item": "第 2 項：重現的測試在修正前失敗、修正後通過",
@@ -31,7 +31,7 @@
     {
       "item": "真實 PostgreSQL 的全部測試（本機，PostgreSQL 16）",
       "status": "verified",
-      "proof_ref": "commit 496f8c7：102 個檔，1994 項通過、2 項失敗。失敗的 2 項在 demo-backfill-gate.pg.test.ts，同一個本機資料庫上用沒有修改的 dev 跑也同樣失敗（本機資料庫不驗密碼），和這次的修改無關。CI 用 PostgreSQL 18 再跑一次"
+      "proof_ref": "commit 496f8c7：102 個檔，1994 項通過、2 項失敗。失敗的 2 項在 demo-backfill-gate.pg.test.ts，同一個本機資料庫上用沒有修改的 dev 跑也同樣失敗（本機資料庫不驗密碼），和這次的修改無關。CI 的 PostgreSQL 18 上全部通過（執行 52252946929）"
     },
     {
       "item": "本機完整 vitest",
@@ -39,9 +39,19 @@
       "proof_ref": "沒有跑完。第一次用 4 個 worker，記憶體超過排程上限被收掉（22 分鐘）；第二次用預設的 2 個 worker，超過排程的 1500 秒上限被結束。兩次跑到的部分找出 9 個要調整資料準備的測試檔，都已修正並單獨重跑通過。完整結果以 CI 為準"
     },
     {
-      "item": "npm run verify 與完整 ci-deploy（不部署）",
+      "item": "完整 ci-deploy（手動啟動，不部署）",
+      "status": "verified",
+      "proof_ref": "執行 52252946929，commit 4486640，結論通過。12 片測試共 1248 個測試檔通過、1 個略過，28331 項通過、9 項略過（這次沒有新增或修改略過條件）；static、image、slop、usability 通過；check 的「確認真實 PostgreSQL 的測試有執行」通過。先前三次：52246656823（ec5ab38）失敗 23 個測試檔、52250933229（ba6d34d）失敗 2 項，都已修正；52252568189（adb9f32）由建置者取消"
+    },
+    {
+      "item": "npm run verify（本機）",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "填寫這份檔案時還沒有結果，結果寫在 PR 內文的「驗證」一節"
+      "proof_ref": "第一次只驗到型別檢查通過：測試階段（有關的 206 個檔）在排程的 1500 秒上限被結束，沒有測試結果。把上限調高後重跑，填寫這份檔案時還沒有結果，結果寫在 PR 內文的「驗證」一節"
+    },
+    {
+      "item": "scripts/ci 的 node 測試",
+      "status": "verified",
+      "proof_ref": "vitest-workers.test.mjs 6 項、four-gates-hygiene.test.mjs 8 項，本機 Node 26 通過。ci-deploy 不跑這一類，只有本機的結果"
     },
     {
       "item": "Cloud Run 實際帶的 X-Forwarded-For、真實跨連線並行登入、既有資料量下讀取政策多一次查詢的時間",
@@ -65,7 +75,7 @@
     },
     {
       "ceo_requirement": "第 1 項：移除當下就讀不到，其他人照常處理，契約上印的人不變，既有已被移除的人一併處理",
-      "delivered_evidence": "removed-staff-suite.ts 12 項；規則在讀取當下判斷，migration 0610 沒有改任何一列",
+      "delivered_evidence": "removed-staff-suite.ts 11 項（真實 PostgreSQL 多 1 項連線檢查）；規則在讀取當下判斷，migration 0610 沒有改任何一列",
       "status": "pass"
     },
     {
@@ -95,7 +105,7 @@
     },
     {
       "ceo_requirement": "migration 編號從 0610 起；從最新 dev 開分支；不合併排隊中的 PR，列出合併後要一起檢查的地方",
-      "delivered_evidence": "0610 到 0613；分支起點 4060211；PR 內文「和排隊中的 PR 的關係」",
+      "delivered_evidence": "0610 到 0613；分支起點 4060211，之後合併過一次 dev（ca6f559，含已併入 dev 的 #1712、#1713）；PR 內文「和排隊中的 PR 的關係」",
       "status": "pass"
     },
     {
@@ -110,7 +120,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI 都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "結果寫在 PR 內文的「驗證」一節",
+      "delivered_evidence": "完整 CI：執行 52252946929，commit 4486640，通過，並從 12 片的記錄確認新增的測試檔都有執行。npm run verify 第一次沒跑完（只驗到型別檢查），重跑的結果寫在 PR 內文",
       "status": "honestly_limited"
     },
     {
