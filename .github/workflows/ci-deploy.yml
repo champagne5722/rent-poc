@@ -499,6 +499,12 @@ jobs:
           cat proxy.log
           echo "::error::Cloud SQL Auth Proxy 在 30 秒內沒有就緒"
           exit 1
+      # 委託結束的換手（#1594）：migration 之前先印出這次上線後會把幾件案件交給屋主。只讀，還沒跑新 migration 的資料庫也能執行。
+      # 只印件數（部署紀錄是公開的）。換手本身在流量切換之後，見最後一步與 docs/deployment.md「委託結束的換手」。
+      - name: 部署前印出委託結束後會交給屋主的件數
+        run: npm run db:handover -- count
+        env:
+          DATABASE_URL: ${{ steps.migrate-secret.outputs.url }}
       - name: 執行 migration
         run: npm run db:migrate
         env:
@@ -562,6 +568,12 @@ jobs:
           secrets_update_strategy: overwrite
       - name: 確認新版本能回應
         run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "$APP_ORIGIN/api/health"
+      # 新版已經在服務之後，才把委託已經無效的既有案件交給屋主：舊版程式處理不了已經換手的案件，所以不能放在 migration 裡。
+      # 能重跑；換手被關掉（npm run db:handover -- disable handover）時一件都不換。這一步失敗時不必回滾：每日對帳會在 00:10 補上。
+      - name: 把委託已經無效的既有案件交給屋主
+        run: npm run db:handover -- run
+        env:
+          DATABASE_URL: ${{ steps.migrate-secret.outputs.url }}
 
   # 部署後驗收（#1009）：用驗證用的第二組 Basic Auth 帳密，以三個示範帳號登入並檢查主要畫面。
   # 只在 deploy 成功時執行。失敗時 workflow 失敗，摘要列出失敗項目，不回滾部署（回滾由人決定，見 docs/deployment.md）。

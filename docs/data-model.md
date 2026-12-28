@@ -142,7 +142,7 @@
 | 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 已實作 |
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
-| 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。會寫入的有 `case_created`、`mandate_ended`、`mandate_started`（0570，ADR-0124） |
+| 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`、`handover_reverted`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。會寫入的有 `case_created`、`mandate_ended`、`mandate_started`（0570，ADR-0124） |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
@@ -169,7 +169,9 @@
 
 接手的組織切到資料所在的組織之後（`org.enter_handled_record`），只看得到自己經手的案件（0573）。`org` 的每張表與 `audit.events` 都有限制性政策 `handled_only`：交易是切過來的（`org.handling_elsewhere()`）時預設零列，只開放 `org.handled_scope(種類)` 列出的案件、合約、簽署標的、帳戶與租賃單位。擁有者身分的函式不受政策限制，它們問的 `org.is_handed_over` 在這種交易裡把「自己沒有經手的」也算在內。新增一張 `org` 表時，migration 必須自己加這條政策；`src/lib/case-custody-record/boundary-suite.ts` 逐表檢查。
 
-委託結束的換手（0570，ADR-0124）：`registry.hand_over_ended_mandate` 把一件已結束的委託底下的代管租賃案件交給屋主，條件與起日由資料庫判斷；`registry.reconcile_case_handlers` 每日對帳，補交漏掉的，並在同一家業者的新委託開始後換回。接手的組織經 `org.enter_handled_record` 切到案件的資料所在的組織，交易設定 `app.actor_org_id` 記動作的人所屬的組織（`org.acting_org()`）。自己經手、資料放在別的組織的案件，另有 `handler_read` 讀取政策，給清單與總覽用。沒有屋主能接手的案件由 `registry.case_without_successor` 回答。上線時已經無效的委託由 0572 換手一次。
+委託結束的換手（0570，ADR-0124）：`registry.hand_over_ended_mandate` 把一件已結束的委託底下的代管租賃案件交給屋主，條件與起日由資料庫判斷；`registry.reconcile_case_handlers` 每日對帳，補交漏掉的，並在同一家業者的新委託開始後換回。接手的組織經 `org.enter_handled_record` 切到案件的資料所在的組織，交易設定 `app.actor_org_id` 記動作的人所屬的組織（`org.acting_org()`）。自己經手、資料放在別的組織的案件，另有 `handler_read` 讀取政策，給清單與總覽用。沒有屋主能接手的案件由 `registry.case_without_successor` 回答。migration 不換手：0572 只在第一筆換手之前補信與派送列的案件編號。上線時委託已經無效的既有案件，在新版程式上線之後由 `npm run db:handover -- run` 換手一次（`scripts/handover/run.sql`），沒有執行時由每日對帳補上。
+
+停下與退回（0570、0574，ADR-0124 決議 15）：`control.switches` 是開關表，欄位是 `name`、`enabled`、`updated_at`，沒有列就是開著，網站的連線只能讀。`handover:mandate_ended` 關掉之後，`registry.hand_over_ended_mandate` 一律回 0 件，`registry.case_without_successor` 回 true（關掉的期間由業者的管理員結束案件）；`timer:<計時器名稱>` 關掉 `scan-timers` 的那一個計時器。`registry.revert_mandate_handover` 把因為委託結束而交給屋主、還沒結束的案件換回業者：經手紀錄多一筆，`basis` 是 `handover_reverted`，`basis_id` 是當初結束的那一件委託管理案件；換手開著時拒絕執行，只有資料表擁有者能呼叫（`npm run db:handover -- revert --confirm`）。步驟見 `docs/deployment.md`「委託結束的換手：部署、停下與退回」。
 
 接手的組織用自己的收款帳戶時（0570），`org.bring_handler_account` 把那個帳戶以同一個編號帶一份到案件的資料所在的組織，`registered_by_org_id` 記接手的組織，所以 `org.payment_accounts` 的主鍵是 `(org_id, id)`。名稱與停用狀態每次選用時更新。`org.account_of_case_handler` 判斷帳戶是不是今天的經手方登錄的，入帳與設定預設帳戶都用它。
 

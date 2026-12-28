@@ -9,8 +9,8 @@
       "沒有屋主能接手的案件（代辦帳號）被換手的件數是 0"
     ],
     "stop_loss_line": "真實 PostgreSQL 測試證明前一手讀得到換手之後的資料，或換手與寫入分不出先後時，不合併。",
-    "exception_escape_hatch": "換手紀錄只增不改，所以退版不能只還原程式。要停止換手時，停用計時器 mandate_handover 並還原程式；已經換手的案件由同一個換手函式再換回業者，前一筆紀錄會留著。",
-    "error_and_edge_handling": "排程漏跑時起日不變；重複執行不多寫；送簽中照樣換手；同一家業者接續時不換手；代辦帳號不換手，業者的管理員仍能結束案件；上線前已無效的委託由 migration 0572 換手一次。",
+    "exception_escape_hatch": "換手紀錄只增不改，所以退版不能只還原程式。停下：npm run db:handover -- disable handover 關掉換手（終止當下、到期、每日對帳與腳本都不再換），disable timer 關掉每日對帳的計時器，兩個開關各自獨立，立刻生效，不必還原程式。退回：npm run db:handover -- revert --confirm 先關掉換手，再把還沒結束的案件換回業者（registry.revert_mandate_handover，經手紀錄多一筆 handover_reverted，前面的紀錄留著），之後才把流量切回舊版。migration 不換手，所以 migration 跑完到流量切換之間，舊版程式的行為和部署前相同。步驟在 docs/deployment.md「委託結束的換手：部署、停下與退回」。",
+    "error_and_edge_handling": "排程漏跑時起日不變；重複執行不多寫；送簽中照樣換手；同一家業者接續時不換手；代辦帳號不換手，業者的管理員仍能結束案件；上線前已無效的委託在新版上線之後由 npm run db:handover -- run 換手一次，部署前用 count 印出件數。",
     "verification_timing": "開 Draft PR 前跑有關的測試（含真實 PostgreSQL 的並行測試），開 PR 後手動跑一次完整 CI，再由另一家模型盲審。",
     "if_p_then_q": "如果誰能處理案件只看經手紀錄，委託結束時換一筆紀錄就夠，契約、帳與案件編號都不必動，承租人也不必重簽。",
     "out_of_scope": [
