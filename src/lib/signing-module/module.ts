@@ -274,7 +274,8 @@ export function createSigningModule({
    * 動作已經成立（發起的交易確認過成員資格並提交）、服務商也可能已經呼叫：後面的交易只是把結果記回來、補償或收尾。
    * 這時發起的人被移出組織也要記完，否則平台與服務商對不起來，所以不再確認（withTx 的 settling，議題 #1789）。系統工作原樣回傳。
    */
-  const settling = (ctx: OrgContext): OrgContext => (ctx.partyId === undefined ? ctx : { ...ctx, membership: 'settling' });
+  const settling = (ctx: OrgContext): OrgContext =>
+    ctx.partyId === undefined ? ctx : { kind: 'org', orgId: ctx.orgId, partyId: ctx.partyId, membership: 'settling' };
 
   /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
   const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
