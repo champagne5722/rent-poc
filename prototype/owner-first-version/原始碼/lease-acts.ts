@@ -1,6 +1,6 @@
 // 一件出租現在怎樣、能做什麼。流程頁和資產頁都問這裡，同一件事只有一種寫法。
 import type { FieldDef } from './form';
-import { NO_END, REASONS, STILL_ENDING, creditOf, earliestEnd, endless, openEnded, planOf, rolledOver, settledOver, tooLate, compCap, termLines, depositResult, markGap, myTurn, told, waitOf, R, bundleOf, currentOf, mineDue, rentTodo, startedNext, addDays, badDay, whyNot, agentOf, cj, daysTo, depositState, goingOf, holderName, insideOf, keeperOf, label, leaseSkips, newId, oldOf, owedAtEnd, renewalOf, stepOf, amount, type Case, type Deposit, type Entry, type Skip, type State } from './store';
+import { NO_END, REASONS, STILL_ENDING, creditOf, earliestEnd, endless, openEnded, planOf, settledOver, tooLate, afterDue, lateOf, shareOf, splitDay, splitsOf, staying, compCap, termLines, depositResult, markGap, myTurn, told, waitOf, R, bundleOf, currentOf, mineDue, rentTodo, startedNext, addDays, badDay, agentOf, cj, daysTo, depositState, goingOf, holderName, insideOf, keeperOf, label, leaseSkips, newId, oldOf, owedAtEnd, renewalOf, stepOf, amount, type Case, type Deposit, type Entry, type Period, type Skip, type State } from './store';
 import { RIGHTS, askNow, askStatus, askTurn, handAct } from './confirm-acts';
 import { consentNow, markNow, seizedNow, signLines } from './title-acts';
 import { casePath, existingPath, leaseTextPath, rentPath, termsPath, yuan, PATH, type Act, type Status, type Ui } from './ui';
@@ -39,13 +39,30 @@ export function leaseStatus(s: State, c: Case): Status {
     case 'owing':
       return { label: rentTodo(s, c).length ? '已續約，還有租金沒收' : '已續約，還沒結束', tone: 'warning' };
     case 'living':
-      return s.today > c.to && signedNext(s, c) ? { label: `續約 ${signedNext(s, c)!.from} 開始`, tone: 'success' } : s.today > R.tenancyEnd(s, c) ? { label: '租期過了還沒搬', tone: 'error' } : c.leaveDate ? { label: `住到 ${c.leaveDate}`, tone: 'warning' } : endless(s, c) ? { label: '出租中，沒有期限', tone: 'success' } : { label: '出租中', tone: 'success' };
+      return s.today > c.to && signedNext(s, c) ? { label: `續約 ${signedNext(s, c)!.from} 開始`, tone: 'success' } : staying(s, c) ? { label: '租期滿了，對方還住著', tone: 'warning' } : s.today > R.tenancyEnd(s, c) ? { label: '租期過了還沒搬', tone: 'error' } : c.leaveDate ? { label: `住到 ${c.leaveDate}`, tone: 'warning' } : endless(s, c) ? { label: '出租中，沒有期限', tone: 'success' } : { label: '出租中', tone: 'success' };
     default:
       return again ? { label: '續約簽好了，還沒開始', tone: 'warning' } : { label: '已簽約，還沒入住', tone: 'warning' };
   }
 }
 
 const dateField = (id: string, name: string): FieldDef => ({ id, label: name, kind: 'date' });
+/** 過戶那一期的租金怎麼和買方分：已經收到的。 */
+export const splitNote = (s: State, x: ReturnType<typeof splitsOf>[number]) => `這一期房租 ${yuan(x.paid)}已經收了。依${s.transfer.handover ? '交屋日' : '過戶那天'} ${splitDay(s)} 按天分：你留 ${yuan(x.paid - x.given - x.left)}，交給新屋主 ${yuan(x.left)}（${x.theirs} 天／${x.total} 天）。買賣契約另有約定時，請改成約定的金額`;
+/** 還沒收到的這幾期，收到之後哪些是你的。跨過交屋日的那一期照天數算，不寫成全額是你的。 */
+export function unpaidNote(s: State, c: Case, list: Period[]): string {
+  const cut = list.map((p) => ({ p, x: shareOf(s, c, p) })).filter((o) => o.x);
+  const which = (p: Period) => (list.length > 1 ? `${p.from.slice(0, 7)} 這一期，` : '');
+  const each = cut.map(({ p, x }) => (x!.mine ? `${which(p)}收齊後你留 ${yuan(x!.mine)}，交給新屋主 ${yuan(x!.buyer)}（${x!.theirs} 天／${x!.total} 天）` : `${p.from.slice(0, 7)} 這一期全部算新屋主的，收齊後要把 ${yuan(x!.buyer)}交給新屋主`));
+  const day = cut.length ? [`${s.transfer.handover ? '交屋日' : '過戶那天'} ${splitDay(s)} 起的租金算新屋主的`] : [];
+  return [...(cut.length < list.length ? [cut.length ? '更早的幾期是你的' : '這筆是你的'] : []), ...each, ...day].join('。');
+}
+/** 收下這一筆之後，要多交給買方多少。 */
+const forBuyer = (s: State, c: Case, p: Period, got: number): number => {
+  const x = shareOf(s, c, p);
+  if (!x) return 0;
+  const part = (paid: number) => Math.round((Math.min(paid, p.amount) * x.theirs) / x.total);
+  return part(p.paid + got) - part(p.paid);
+};
 const notFuture = (s: State, v: string) => (v > s.today ? `今天是 ${s.today}，還沒到這一天。請填真的發生的日期。` : '');
 export const dayCheck = (s: State) => (v: Record<string, string>) => ({ date: notFuture(s, v.date) });
 
@@ -59,6 +76,10 @@ export function leaseActs(ui: Ui, c: Case) {
   const terms = [...(c.from ? termLines(c) : []), ...(c.email ? [`寄到：${c.email}`] : [])];
   // 搬走之後，沒結束的上一份也在這裡一起記
   const due = (c.movedOut ? bundleOf(s, c) : [c]).flatMap((x) => mineDue(s, x).map((p) => ({ ...p, id: x.id as string, value: `${x.id}|${p.key}` })));
+  /** 真的欠的：過了要付的日子還沒付。 */
+  const late = lateOf(s, due);
+  /** 期滿之後、還沒決定要不要續租時，對方付來的錢。 */
+  const after = afterDue(s, c);
   /** 押金在這一份或還沒結束的上一份，結清時一起退。 */
   const held = dep.held + dep.before.reduce((t, d) => t + d.amount, 0);
   const find = (): Act => ({
@@ -75,14 +96,16 @@ export function leaseActs(ui: Ui, c: Case) {
       const plan = planOf(s, c);
       const over = plan.overLeft + (old ? settledOver(s, c) : 0);
       const owed = (old ? owedAtEnd(s, c) : plan.owedLeft) + (old?.rent ?? 0);
+      const overstay = old || R.agreed(s, c) ? 0 : due.filter((p) => p.after).reduce((t, p) => t + p.left, 0);
       const how = plan.list.map((x) => (x.credit ? `多付先存著的 ${yuan(x.amount)}` : `${x.label} 多收 ${yuan(x.amount)}（${x.how}）`)).join('、');
       const left = (v: Record<string, string>) => all - (amount(v.rentPart) || 0) - (amount(v.fixPart) || 0) + (over ? amount(v.overBack) || 0 : 0);
       return {
         title: fix ? '更正結清的金額' : held ? '退押金並結清' : '結清這份租約',
-        text: old ? `押金 ${yuan(all)}，原本記的是退還 ${yuan(old.back)}。原本的紀錄會留著，再加上正確的。這份租約仍是結清。` : [c.refusedOn && `買方不接手，所以由你和${who}說好怎麼結束，把錢退清。`, held && `押金 ${yuan(held)}。`, how && `租金收過頭了，要退：${how}。${plan.swap ? `先抵沒付的租金 ${yuan(plan.swap)}。` : ''}`, owed && `還有 ${yuan(owed)}租金沒收。`, !held && !owed && !how && '租金都收齊了，沒有押金要退。'].filter(Boolean).join(''),
+        text: old ? `押金 ${yuan(all)}，原本記的是退還 ${yuan(old.back)}。原本的紀錄會留著，再加上正確的。這份租約仍是結清。` : [c.refusedOn && `買方不接手，所以由你和${who}說好怎麼結束，把錢退清。`, held && `押金 ${yuan(held)}。`, how && `租金收過頭了，要退：${how}。${plan.swap ? `先抵沒付的租金 ${yuan(plan.swap)}。` : ''}`, owed && `還有 ${yuan(owed)}租金沒收。`, overstay && `其中 ${yuan(overstay)}是租期滿之後住的，可能算租金，也可能算沒搬走的賠償。`, !held && !owed && !how && '租金都收齊了，沒有押金要退。'].filter(Boolean).join(''),
         fields: [
           ...(owed && all ? [{ id: 'rentPart', label: '從押金抵租金（元）', kind: 'money', zero: true, half: true } as FieldDef] : []),
-          ...(all
+          // 從來沒有住進去的，沒有東西要修
+          ...(all && c.movedIn
             ? [
                 { id: 'fixPart', label: '扣修理費（元）', kind: 'money', zero: true, half: true } as FieldDef,
                 { id: 'why', label: '修理什麼', kind: 'text', placeholder: '例如：補牆壁的洞', show: (v) => amount(v.fixPart) > 0 } as FieldDef,
@@ -102,7 +125,7 @@ export function leaseActs(ui: Ui, c: Case) {
         check: (v) => ({ date: badDay.settle(s, c, v.date), overBack: over && amount(v.overBack) > over ? `多收的只有 ${yuan(over)}。` : '', fixPart: (amount(v.rentPart) || 0) + (amount(v.fixPart) || 0) > all ? `押金只有 ${yuan(all)}，不能扣超過。` : '', rentPart: (amount(v.rentPart) || 0) > owed ? `只有 ${yuan(owed)}租金沒收。` : '' }),
         law: [...(over ? (['early'] as const) : []), ...(all ? (['deposit'] as const) : [])],
         ok: fix ? '更正' : held ? '記下退還並結清' : '結清',
-        go: (v) => act([{ type: fix ? 'fixSettle' : 'settle', id, date: v.date, rentPart: all && owed ? amount(v.rentPart) : 0, fixPart: all ? amount(v.fixPart) : 0, why: v.why, owedWhy: v.owedWhy, ...(over ? { overBack: amount(v.overBack), overWhy: v.overWhy } : {}), ...(c.refusedOn ? { comp: amount(v.comp) || 0 } : {}) }], fix ? `更正好了，還給${who}的是 ${yuan(left(v))}。` : held || over ? `還給${who} ${yuan(left(v))}，這份租約結清了。` : '這份租約結清了。'),
+        go: (v) => act([{ type: fix ? 'fixSettle' : 'settle', id, date: v.date, rentPart: all && owed ? amount(v.rentPart) : 0, fixPart: all && c.movedIn ? amount(v.fixPart) : 0, why: v.why, owedWhy: v.owedWhy, ...(over ? { overBack: amount(v.overBack), overWhy: v.overWhy } : {}), ...(c.refusedOn ? { comp: amount(v.comp) || 0 } : {}) }], fix ? `更正好了，還給${who}的是 ${yuan(left(v))}。` : held || over ? `還給${who} ${yuan(left(v))}，這份租約結清了。` : '這份租約結清了。'),
       };
     },
   });
@@ -167,7 +190,7 @@ export function leaseActs(ui: Ui, c: Case) {
       name: cj(`記下收到租金：${where}`),
       ask: () => ({
         title: '記下收到租金',
-        text: cj(`${where}，${who}。${due.length > 1 ? '' : `這一期是 ${due[0].from} 到 ${due[0].to}。`}記下後會自動出現在現金帳。`),
+        text: cj(`${where}，${who}。${due.length > 1 ? '' : `這一期是 ${due[0].from} 到 ${due[0].to}。`}記下後會自動出現在現金帳。${due.some((p) => p.after) && c.movedOut && !R.agreed(s, c) ? '租期滿之後住的那幾天，可能算租金，也可能算沒搬走的賠償。' : ''}${s.transfer && due.length === 1 && shareOf(s, c, due[0]) ? `${unpaidNote(s, c, due)}。` : ''}`),
         fields: [
           ...(due.length > 1 ? [{ id: 'period', label: '哪一期', kind: 'select', options: due.map((p) => ({ value: p.value, label: `${p.from} 到 ${p.to}，還沒收 ${yuan(p.left)}` })) } as FieldDef] : []),
           { id: 'amount', label: '收到多少（元）', kind: 'money', half: true, hint: '只收到一部分，就填收到的金額。' },
@@ -181,7 +204,37 @@ export function leaseActs(ui: Ui, c: Case) {
           return { date: notFuture(s, v.date), amount: amount(v.amount) > p.left && !v.keep ? `這一期只剩 ${yuan(p.left)}沒收。真的多收了，請勾下面的「多的先存著」。` : '' };
         },
         ok: '記下來',
-        go: (v) => act([{ type: 'rent', id: v.period.split('|')[0], period: v.period.split('|')[1], date: v.date, amount: amount(v.amount), keep: !!v.keep }], `記下收到${who}的租金 ${yuan(amount(v.amount))}。`),
+        go: (v) => act([{ type: 'rent', id: v.period.split('|')[0], period: v.period.split('|')[1], date: v.date, amount: amount(v.amount), keep: !!v.keep }], `記下收到${who}的租金 ${yuan(amount(v.amount))}。${forBuyer(s, c, due.find((p) => p.value === v.period)!, amount(v.amount)) ? `其中 ${yuan(forBuyer(s, c, due.find((p) => p.value === v.period)!, amount(v.amount)))}要交給買方，列在交接清單。` : ''}`),
+      }),
+    } as Act,
+    /* 租期滿了還沒決定，對方付了錢：先說後果，選了是哪一種才記（民法第 451 條） */
+    take: {
+      label: '記下收到期滿後的錢',
+      name: cj(`記下收到期滿後的錢：${where}`),
+      ask: () => ({
+        title: '收下期滿後的錢，先想清楚',
+        text: `租約到 ${c.to} 就滿了，你還沒說要不要續租。照收租金，可能變成沒有期限的租約，之後要收回房子，就要有法律列的理由。`,
+        fields: [
+          {
+            id: 'as',
+            label: '這筆錢是什麼',
+            kind: 'radio',
+            missing: '還沒選這筆錢是什麼。',
+            options: [
+              { value: 'rent', label: `租金，讓${who}繼續租`, note: '我知道可能變成沒有期限的租約' },
+              { value: 'stay', label: '沒搬走的賠償，不是續租', note: `只記這筆錢。不想續租，還是要馬上告訴${who}` },
+            ],
+          },
+          ...(after.length > 1 ? [{ id: 'period', label: '哪一期', kind: 'select', options: after.map((p) => ({ value: p.key, label: `${p.from} 到 ${p.to}，還沒收 ${yuan(p.left)}` })) } as FieldDef] : []),
+          { id: 'amount', label: '收到多少（元）', kind: 'money', half: true },
+          { ...dateField('date', '哪一天收到'), half: true },
+        ],
+        init: { period: after[0].key, amount: String(after[0].left), date: s.today },
+        fill: (v, k) => (k === 'period' ? { ...v, amount: String(after.find((p) => p.key === v.period)!.left) } : v),
+        check: (v): Record<string, string> => ({ date: notFuture(s, v.date), amount: amount(v.amount) > after.find((p) => p.key === v.period)!.left ? `這一期只剩 ${yuan(after.find((p) => p.key === v.period)!.left)}沒收。` : '' }),
+        law: ['roll'],
+        ok: '記下來',
+        go: (v) => act([{ type: 'rent', id, period: v.period, date: v.date, amount: amount(v.amount), as: v.as }], v.as === 'rent' ? `記下收到${who}的租金 ${yuan(amount(v.amount))}。這份租約可能變成沒有期限的了。` : `記下收到 ${yuan(amount(v.amount))}，當作沒搬走的賠償。要不要續租，還是要決定。`),
       }),
     } as Act,
     useCredit: {
@@ -194,7 +247,7 @@ export function leaseActs(ui: Ui, c: Case) {
       name: cj(`記下催過了：${where}`),
       ask: () => ({
         title: `記下催過${who}付租金`,
-        text: `還欠 ${yuan(due.reduce((t, p) => t + p.left, 0))}。催的時候寫清楚欠多少、哪天以前要付，並留下看得到日期的紀錄。`,
+        text: `還欠 ${yuan(late.reduce((t, p) => t + p.left, 0))}。催的時候寫清楚欠多少、哪天以前要付，並留下看得到日期的紀錄。`,
         fields: [
           { id: 'how', label: '怎麼催的', kind: 'select', half: true, options: ['傳訊息', '打電話', '當面說', '存證信函'].map((x) => ({ value: x, label: x })) },
           { ...dateField('date', '哪一天催的'), half: true },
@@ -204,7 +257,7 @@ export function leaseActs(ui: Ui, c: Case) {
         check: (v) => ({ date: notFuture(s, v.date), by: v.by && v.by < v.date ? '不能比催的那天早。' : '' }),
         law: ['end'],
         ok: '記下來',
-        go: (v) => act([{ type: 'remind', id: c.movedOut ? id : due[0].id, how: v.how, date: v.date, by: v.by }], `記下 ${v.date} 催過${who}了。`),
+        go: (v) => act([{ type: 'remind', id: c.movedOut ? id : late[0].id, how: v.how, date: v.date, by: v.by }], `記下 ${v.date} 催過${who}了。`),
       }),
     } as Act,
     /* 續約了、上一份還有欠租：除了收到，還有三條路 */
@@ -345,11 +398,40 @@ export function leaseActs(ui: Ui, c: Case) {
         go: (v) => act([{ type: 'unleave', id, ...(v.how === 'told' ? { told: true } : v.how === 'paper' ? { file: v.file } : { why: v.why }) }], v.how === 'told' ? `已經請${who}同意。同意以前，仍照原本的日子搬。` : `取消了，${who}照原本的租約${c.to === NO_END || c.to < s.today ? '繼續住' : `住到 ${c.to}`}。`),
       }),
     } as Act,
+    /* 租期滿了，對方還住著：先由你決定，不替你下結論 */
+    decide: {
+      label: '決定要不要續租',
+      name: cj(`決定要不要續租：${where}`),
+      ask: () => ({
+        title: cj(`${where}租期滿了，${who}還住著。要續租嗎？`),
+        text: '不想續租，要馬上明白告訴對方。太晚說，或照收租金，可能變成沒有期限的租約，之後要收回房子，就要有法律列的理由。',
+        fields: [
+          {
+            id: 'next',
+            label: '你的決定',
+            kind: 'radio',
+            missing: '還沒選要怎麼做。',
+            options: [
+              { value: 'renew', label: `和${who}續租`, note: '填新的租期和租金，請對方簽', off: goingOf(s, c.units[0]) ? '已經在找下一位承租人' : undefined },
+              { value: 'ask', label: `已經請${who}搬走`, note: '通知要真的送到對方手上，並留下看得到日期的紀錄' },
+              { value: 'later', label: '先不決定', note: '這件事會一直列在要處理的事。拖得越久，越可能變成沒有期限的租約' },
+            ],
+          },
+          { ...dateField('date', '哪一天通知'), show: (v) => v.next === 'ask' },
+          { id: 'file', label: '通知的照片或檔案', kind: 'file', optional: true, show: (v) => v.next === 'ask' },
+        ],
+        init: { date: s.today },
+        check: (v): Record<string, string> => (v.next === 'ask' ? { date: notFuture(s, v.date) || tooLate(s, c, v.date) } : {}),
+        law: ['roll'],
+        ok: '下一步',
+        go: (v) => (v.next === 'renew' ? act([{ type: 'renew', id, newId: newId(s) }], '', termsPath({ type: 'lease', id: newId(s) })) : v.next === 'ask' ? act([{ type: 'ask', id, date: v.date, file: v.file }], `記下 ${v.date} 請${who}搬走。`) : act([{ type: 'later', id }], `先不決定。${who}還住著，別忘了回來選。`)),
+      }),
+    } as Act,
     asked: {
       label: '記下已請承租人搬走',
       ask: () => ({
         title: `記下已請${who}搬走`,
-        text: '租期滿了不想續租，要馬上明白告訴對方，通知也要真的送到。太晚說，或之後還照收租金，就會變成沒有期限的租約。',
+        text: '租期滿了不想續租，要馬上明白告訴對方，通知也要真的送到。太晚說，或之後還照收租金，可能變成沒有期限的租約。',
         fields: [dateField('date', '哪一天通知'), { id: 'file', label: '通知的照片或檔案', kind: 'file', optional: true }],
         init: { date: s.today },
         check: (v) => ({ date: notFuture(s, v.date) || tooLate(s, c, v.date) }),
@@ -409,11 +491,14 @@ export const depositBack = (ui: Ui, d: Deposit, m?: Case): Act => {
 const sumOf = (list: { amount: number }[]) => list.reduce((t, d) => t + d.amount, 0);
 /** 簽租約那一刻要提醒的，依據哪幾條。 */
 const signLaw = (s: State) => [...(s.title?.limits.some((x: { kind: string }) => x.kind === 'mortgage') ? (['mortgage'] as const) : []), 'deposit' as const];
-/** 欠多少、晚了幾天。收了一部分也一樣算欠。 */
+/** 欠多少、晚了幾天。收了一部分也一樣算欠；今天才到期的不算欠，另外寫。 */
 const rentHead = (s: State, due: { due: string; left: number }[]) => {
-  const late = -daysTo(s, due[0].due);
-  const all = yuan(due.reduce((t, p) => t + p.left, 0));
-  return due.length > 1 ? `欠 ${due.length} 期租金，共 ${all}，最早的晚了 ${late} 天` : late > 0 ? `欠 ${due[0].due.slice(0, 7)} 的租金 ${all}，晚了 ${late} 天` : `今天要收 ${due[0].due.slice(0, 7)} 的租金 ${all}`;
+  const late = lateOf(s, due);
+  const now = due.filter((p) => !late.includes(p));
+  const all = (list: { left: number }[]) => yuan(list.reduce((t, p) => t + p.left, 0));
+  const days = late.length ? -daysTo(s, late[0].due) : 0;
+  const today = now.length ? `今天要收 ${now[0].due.slice(0, 7)} 的租金 ${all(now)}` : '';
+  return [late.length > 1 ? `欠 ${late.length} 期租金，共 ${all(late)}，最早的晚了 ${days} 天` : late.length ? `欠 ${late[0].due.slice(0, 7)} 的租金 ${all(late)}，晚了 ${days} 天` : '', today].filter(Boolean).join('；');
 };
 /** 催過幾次；欠到能依法結束租約時，說一聲。 */
 function lateText(s: State, c: Case, owed: number, held: number): string {
@@ -496,7 +581,7 @@ export function leaseNow(ui: Ui, c: Case): Now {
       const list = rentTodo(s, c);
       const rest = `${who}照續約住著，從 ${next.from} 開始。`;
       if (!list.length) return now('續約開始了，這一份還沒結束', `${rest}更早那一份的租金收齊之後，會一起結束。`, { second: [see] });
-      return { kind: 'rent', rank: 1, day: list[0].due, ...now(rentHead(s, list), `上一份租約已經到期，還有 ${yuan(owedAtEnd(s, c))}租金沒收到。欠款不會因為續約消失。你可以${dep.held ? '用押金抵（建議）、' : ''}記下收到、不向對方收了（按了不能反悔），或先結束上一份、之後再追。`, { main: a.rent, second: [...(dep.held && !dep.atAgent.length ? [a.offset] : []), a.waive, a.pursue, see], more: [a.remind] }) } as Matter;
+      return { kind: 'rent', rank: 1, day: list[0].due, ...now(rentHead(s, list), `上一份租約已經到期，還有 ${yuan(owedAtEnd(s, c))}租金沒收到。欠款不會因為續約消失。你可以${dep.held ? '用押金抵（建議）、' : ''}記下收到、不向對方收了（按了不能反悔），或先結束上一份、之後再追。`, { main: a.rent, second: [...(dep.held && !dep.atAgent.length ? [a.offset] : []), a.waive, a.pursue, see], more: lateOf(s, list).length ? [a.remind] : [] }) } as Matter;
     }
     case 'settle': {
       const taken = goingOf(s, c.units[0]) || !canFind(s, c);
@@ -523,19 +608,19 @@ export function leaseNow(ui: Ui, c: Case): Now {
   const over = s.today > c.to;
   /** 沒有期限的租約，或說好、通知了哪天結束的。 */
   const open = endless(s, c);
-  /** 現在說不續租還算馬上：到期不久，也還沒收之後的租金。 */
-  const early = rolledOver(s, c) && !tooLate(s, c, s.today);
+  /** 租期滿了，屋主還沒決定。 */
+  const undecided = staying(s, c);
   const left = daysTo(s, c.to);
   const credit = creditOf(s, c);
   const links: Act[] = [...(next ? [{ label: '看續約', href: casePath(next) }] : []), ...(going ? [{ label: '看下一位承租人', href: casePath(going) }] : [])];
-  const rest = { second: links, more: wait ? [] : [...(!next && !going ? [a.renew] : []), ...(!next && !c.leaveDate && !over && !open ? [a.leave] : []), ...(!next && !c.leaveDate && open && !early ? [a.end, ...(agent ? [] : [a.moveOut])] : []), ...(c.leaveDate && !c.leaveAsk && s.today <= R.tenancyEnd(s, c) ? [a.unleave] : []), ...(!going && !next && (c.leaveDate || over) ? [a.find] : []), ...(c.paper && !next && !agent && !s.entries.some((e: Entry) => e.caseId === c.id && e.cat !== '押金' && !R.voided(s, e)) ? [a.unexisting] : [])] };
+  const rest = { second: links, more: wait ? [] : [...(!next && !going ? [a.renew] : []), ...(!next && !c.leaveDate && !over && !open ? [a.leave] : []), ...(!next && !c.leaveDate && open ? [a.end, ...(agent ? [] : [a.moveOut])] : []), ...(c.leaveDate && !c.leaveAsk && s.today <= R.tenancyEnd(s, c) ? [a.unleave] : []), ...(!going && !next && (c.leaveDate || over) ? [a.find] : []), ...(c.paper && !next && !agent && !s.entries.some((e: Entry) => e.caseId === c.id && e.cat !== '押金' && !R.voided(s, e)) ? [a.unexisting] : [])] };
   // 錢的事和住的事各算各的，一件不會蓋掉另一件
   const matters: Matter[] = [];
   const add = (kind: Matter['kind'], rank: number, day: string, headline: string, detail: string, more: Partial<Now> = {}) => matters.push({ kind, rank, day, ...now(headline, detail, more) });
   if (wait) matters.push({ kind: 'check', rank: askTurn(s, wait) ? 2 : 5, day: wait.day ?? wait.on, ...askNow(ui, c, wait) });
   else if (over && signed) void 0; // 續約簽好了，只是還沒到開始那天
   else if (over && next) add('over', 0, c.to, `${who}的續約還在辦`, `租約到 ${c.to} 就滿了。續約簽好，租期才接得上。`, myTurn(s, next) ? { main: { label: '繼續辦續約', href: casePath(next) } } : {});
-  else if (open && early) add('over', 0, c.to, `租期過了，${who}還住著`, `租約到 ${c.to} 就滿了。你沒有馬上反對，所以照法律是沒有期限的租約，租金照舊。不想續租，現在就請對方搬；想續租，辦續約。`, agent ? { main: a.asked, skips } : { main: a.asked, more: [a.moveOut] });
+  else if (undecided) add('over', 0, c.to, `租期滿了，${who}還住著`, `租約到 ${c.to} 就滿了，你還沒說要不要續租。${c.laterOn ? `${c.laterOn} 選了先不決定。` : ''}太晚說不續租，或照收租金，可能變成沒有期限的租約。${agent ? `${agent.who}還在代收，更要早點決定。` : ''}`, { main: a.decide, second: going ? [] : [a.renew], more: [...(afterDue(s, c).length ? [a.take] : []), ...(agent ? [] : [a.moveOut])], ...(agent ? { skips } : {}) });
   else if (open) void 0; // 沒有期限的租約，照常住著
   else if (over && !openEnded(s, c)) {
     const said = `租約到 ${c.to} 就滿了。${c.asked ? `${c.asked} 已經請${who}搬走。` : `說好住到 ${c.leaveDate}。`}`;
@@ -547,7 +632,7 @@ export function leaseNow(ui: Ui, c: Case): Now {
     else add('leave', late ? 0 : 2, c.leaveDate, late ? `${who}說好住到 ${c.leaveDate}，還沒記搬走` : `${who}今天搬走`, `一起看過屋況、收回鑰匙之後，按「記下搬走」，再請${who}確認。`, { main: a.moveOut });
   } else if (c.leaveDate) add('leave', 5, c.leaveDate, `${who}住到 ${c.leaveDate}`, `${c.leaveWhy}。${c.leaveBy === 'owner' ? '通知要真的送到對方手上才算。' : c.leaveWhy === '租約到期不續' ? '' : c.leaveFile ? `你自己記的，附了 ${c.leaveFile}。` : '你自己記的，對方還沒確認。'}當天再回來記下搬走。提早搬走的話，也可以先記。`, { more: agent ? [] : [a.moveOut], skips });
   else if (left <= SOON && !next && !going) add('soon', 4, c.to, `租約剩 ${left} 天`, `${who}租到 ${c.to}。先問要不要續租，才來得及找下一位。`, { main: a.expiring });
-  const owedNow = due.reduce((t, p) => t + p.left, 0);
+  const owedNow = lateOf(s, due).reduce((t, p) => t + p.left, 0);
   if (due.length) add('rent', due[0].due < s.today ? 1 : 2, due[0].due, rentHead(s, due), `${who}，${due[0].due} 要付 ${yuan(due[0].left)}。${lateText(s, c, owedNow, dep.held)}${agent ? `這是委託${agent.who}以前的，由你自己收。` : ''}收到之後記下來。`, { main: a.rent, second: [...(credit ? [a.useCredit] : []), ...(due[0].due < s.today ? [a.remind] : [])] });
   if (dep.excess) add('excess', 2, s.today, `要退還${who}押金差額 ${yuan(dep.excess)}`, '續約後押金變少，多出來的要還給承租人。', { main: dep.atAgent.length ? depositBack(ui, dep.atAgent[0]) : a.refundExcess });
   if (dep.short) add('short', 2, s.today, `向${who}補收押金 ${yuan(dep.short)}`, `約定的押金是 ${yuan(c.deposit)}，現在有 ${yuan(dep.proper)}。`, { main: a.collect });
@@ -557,7 +642,7 @@ export function leaseNow(ui: Ui, c: Case): Now {
   if (!first && open) return now(`${who}住在${where}，沒有期限`, `這份租約沒有到期日。你要收回房子，需要法律列的理由，例如自己要住、重建、欠租兩個月以上，而且要提前通知。${agent ? `${agent.who}收租、修繕和點交。` : ''}`, rest);
   if (!first) return now(`${who}住在${where}`, `租到 ${c.to}，還有 ${left} 天。${agent ? `${agent.who}收租、修繕和點交，你不用做什麼。` : ''}`, rest);
   const asked = first.main?.label === '繼續辦續約';
-  const more = [...rest.more.filter((x) => x !== a.renew || first.kind !== 'soon' && !others.some((o) => o.kind === 'soon')), ...matters.flatMap((m) => m.more ?? [])];
+  const more = [...rest.more.filter((x) => x !== a.renew || !undecided && first.kind !== 'soon' && !others.some((o) => o.kind === 'soon')), ...matters.flatMap((m) => m.more ?? [])];
   return { ...first, second: [...(first.second ?? []), ...(asked ? links.slice(1) : links)], more, skips: matters.find((m) => m.skips?.length)?.skips, others };
 }
 /** 住著的時候，每件要處理的事各一件；其他步驟只有一件。 */

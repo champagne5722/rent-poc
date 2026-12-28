@@ -5,18 +5,19 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { Grid, None, Pairs, Part, RowLink, Strong, isDoing } from './content';
 import { Moved, saleLeft, saleLeftText } from './sale';
 import { TitlePart } from './title';
-import { R, mandateStep, book, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
+import { COPY_MONTHS, R, oldCopy, mandateStep, book, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
 import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
 import { leaseNow } from './lease-acts';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-acts';
 
 const about = (s: State) => (s.units.length > 1 ? `${s.asset.address}。底下有 ${s.units.length} 個單位。` : `${s.asset.address}。`);
-const facts = (s: State) =>
+const facts = (s: State, old = false) =>
   [
     ['誰的', holderText(s)],
     ['誰在用', whoLine(s)],
     ['誰在管', R.manageSummary(s).replace(/自己管/g, '你自己管')],
-    ['有什麼限制', R.limits(s)],
+    // 謄本舊了，這一格寫的可能已經不是現在的樣子
+    ['有什麼限制', R.limits(s) + (old && oldCopy(s) ? `。謄本超過 ${COPY_MONTHS} 個月，可能已經不同` : '')],
   ] as const;
 
 function Doors() {
@@ -134,7 +135,7 @@ export function AssetPage() {
       )}
       <Doors />
       <Part title="房子資料">
-        <Pairs items={facts(s)} />
+        <Pairs items={facts(s, true)} />
       </Part>
       <TitlePart />
     </Page>

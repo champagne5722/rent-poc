@@ -125,7 +125,8 @@ export function AddPage({ next = false }: { next?: boolean }) {
   const key = next ? 'next' : 'add';
   const a = next ? null : s.asset;
   // 所有權人先帶入自己的名字，不同再改
-  const v: Values = store.forms[key] ?? (a ? { ...Object.fromEntries(KEEP.map((k) => [k, String(a[k] ?? '')])), agree: 'yes' } : { claim: '陳先生' });
+  const draft = store.forms[key];
+  const v: Values = draft && Object.keys(draft).length ? draft : (a ? { ...Object.fromEntries(KEEP.map((k) => [k, String(a[k] ?? '')])), agree: 'yes' } : { claim: '陳先生' });
   const fail = a?.stage === 'failed' ? FAIL[a.fail as keyof typeof FAIL] : null;
   const title = fail ? '修正後重新送出' : '登錄不動產';
   return (

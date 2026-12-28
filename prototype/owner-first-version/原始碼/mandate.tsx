@@ -104,7 +104,7 @@ export function MandatePage({ id }: { id: string }) {
         </Part>
       )}
       {active && (
-        <Part title={`${m.who}代收的錢`} note={cj(`代收 ${yuan(sum('in'))}，${m.who}記的代管費 ${yuan(sum('out'))}，已經交給你 ${yuan(given)}，還沒交 ${yuan(Math.max(0, holds.net))}`)}>
+        <Part title={`${m.who}代收的錢`} note={cj(`代收 ${yuan(sum('in'))}，${m.who}記的代管費 ${yuan(sum('out'))}，${given < 0 ? `你已經補給${m.who} ${yuan(-given)}` : `已經交給你 ${yuan(given)}`}，還沒交 ${yuan(Math.max(0, holds.net))}`)}>
           {waiting.length > 0 && <Grid first={6} head={['日期', '項目', '收到', '付出']} rows={[...waiting].reverse().map((e: Entry) => ({ id: e.id, cells: [e.date, e.item, e.in ? yuan(e.in) : '', e.out ? yuan(e.out) : ''] }))} />}
           {waiting.length > 0 && holds.net < 0 && <p>代收的租金不夠扣代管費，還要付{m.who} {yuan(-holds.net)}。付了才算進你的支出。</p>}
           <p className="text-muted-foreground">租金和代管費都由{m.who}自己記，系統不會自動扣。覺得不對，請{m.who}更正。</p>
@@ -113,8 +113,8 @@ export function MandatePage({ id }: { id: string }) {
               head={['日期', '包含哪幾期', '代收租金', '代管費', '交給你', '能做的事']}
               rows={[...m.delivered].reverse().map((x: { on: string; amount: number; ids: string[] }, i: number) => {
                 const { rent, fee, periods, how, lines } = handed(s, deliveredEntries(s, x));
-                const see: Act = { label: '看明細', name: cj(`看明細：${x.on}，${periods}`), ask: () => ({ title: `${x.on} 交來 ${yuan(x.amount)}`, text: cj(`${how}。`), lines, ok: '看完了', view: true, go: () => '' }) };
-                return { id: `${x.on}-${i}`, cells: [x.on, periods, yuan(rent), fee ? yuan(fee) : '', yuan(x.amount), <ActButton key="a" act={see} />] };
+                const see: Act = { label: '看明細', name: cj(`看明細：${x.on}，${periods}`), ask: () => ({ title: x.amount < 0 ? `${x.on} 你付給${m.who} ${yuan(-x.amount)}` : `${x.on} 交來 ${yuan(x.amount)}`, text: cj(`${how}。`), lines, ok: '看完了', view: true, go: () => '' }) };
+                return { id: `${x.on}-${i}`, cells: [x.on, periods, yuan(rent), fee ? yuan(fee) : '', x.amount < 0 ? `你付了 ${yuan(-x.amount)}` : yuan(x.amount), <ActButton key="a" act={see} />] };
               })}
             />
           ) : (

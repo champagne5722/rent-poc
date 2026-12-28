@@ -129,7 +129,12 @@ function Choices({ f, value, error, onChange }: { f: FieldDef; value: string; er
   const on = many ? value.split(',').filter(Boolean) : [value];
   return (
     <div className="flex flex-col gap-2">
-      <ItemGroup id={f.id} tabIndex={-1} role={many ? 'group' : 'radiogroup'} aria-label={f.label} className="-mx-1 max-h-80 overflow-y-auto p-1 outline-none">
+      {/* 問題一定看得到，不能只給報讀軟體聽 */}
+      <p id={`${f.id}-label`} className="text-sm font-medium">
+        {f.label}
+        {f.optional && <span className="font-normal text-muted-foreground">（選填）</span>}
+      </p>
+      <ItemGroup id={f.id} tabIndex={-1} role={many ? 'group' : 'radiogroup'} aria-labelledby={`${f.id}-label`} className="-mx-1 max-h-80 overflow-y-auto p-1 outline-none">
         {f.options!.map((o) => (
           <Item key={o.value} asChild size="sm" variant="outline" className={`shrink-0 ${o.off ? OFF : CARD}`}>
             <label>

@@ -1,7 +1,6 @@
 // 錢怎麼照天數分、多收的怎麼退。純函式。條號見 laws.ts。
-import { R, addDays, bundleOf, caseOf, daysBetween, dueAll, periodsOf, waitOf, type Case, type Entry, type State } from './owner-rules';
+import { R, addDays, bundleOf, caseOf, daysBetween, dueAll, periodsOf, waitOf, type Case, type Entry, type Period, type State } from './owner-rules';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 const live = (s: State, e: Entry) => !R.voided(s, e);
 const days = (a: string, b: string) => daysBetween(a, b) + 1;
 
@@ -78,14 +77,30 @@ export interface Split {
 export const splitDay = (s: State): string => s.transfer.handover || s.transfer.date;
 /** 月中過戶：賣方已經收的租金，跨過交屋日的那幾期。 */
 // 搬走點交寄出去、還在等確認的先不列：確認了就由你和承租人照天數退，不必分給買方
+/** 這一份租約的租金要不要和買方分。 */
+const crosses = (s: State, x: Case, at: string): boolean => x.type === 'lease' && x.stage === 'signed' && !!x.movedIn && !(x.movedOut && x.movedOut < at) && !x.refusedOn && !((waitOf(x, 'out')?.day ?? at) < at);
+/** 這一期共幾天、買方幾天。還沒收和已經收的用同一個算法。 */
+function cutAt(p: Period, at: string) {
+  const total = days(p.from, p.to);
+  const theirs = p.from >= at ? total : days(at, p.to);
+  return { total, theirs };
+}
+/** 還沒收到的這一期，收齊之後照天數怎麼分。不用分的回 null。 */
+export function shareOf(s: State, c: Case, p: Period): { theirs: number; total: number; buyer: number; mine: number } | null {
+  if (!s.transfer) return null;
+  const at = splitDay(s);
+  if (!crosses(s, c, at) || p.to < at) return null;
+  const { total, theirs } = cutAt(p, at);
+  const buyer = Math.round(((p.amount - p.waived) * theirs) / total);
+  return { theirs, total, buyer, mine: p.amount - p.waived - buyer };
+}
 export function splitsOf(s: State): Split[] {
   if (!s.transfer) return [];
   const at = splitDay(s);
   const out: Split[] = [];
-  for (const c of s.cases.filter((x: Case) => x.type === 'lease' && x.stage === 'signed' && x.movedIn && !(x.movedOut && x.movedOut < at) && !x.refusedOn && !((waitOf(x, 'out')?.day ?? at) < at))) {
+  for (const c of s.cases.filter((x: Case) => crosses(s, x, at))) {
     for (const p of periodsOf(s, c).filter((q) => q.paid > 0 && q.to >= at)) {
-      const total = days(p.from, p.to);
-      const theirs = p.from >= at ? total : days(at, p.to);
+      const { total, theirs } = cutAt(p, at);
       const id = `${c.id}/${p.key}`;
       const done = s.entries.filter((e: Entry) => e.what === 'split' && e.splitOf === id && live(s, e));
       const buyer = Math.round((Math.min(p.paid, p.amount) * theirs) / total);

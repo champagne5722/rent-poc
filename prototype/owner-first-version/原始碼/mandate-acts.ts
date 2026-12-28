@@ -34,7 +34,7 @@ export function mandateActs(ui: Ui, m: Case) {
       label: '記下業者交來租金',
       ask: () => ({ title: `記下${who}交來租金`, text: cj(`${how}，${net < 0 ? `你要補給${who} ${yuan(-net)}` : `要交給你 ${yuan(net)}`}。`), fields: [{ id: 'date', label: '哪一天收到', kind: 'date' }], init: { date: s.today }, check: dayCheck(s), ok: '記下來', go: (v) => act([{ type: 'deliver', id, date: v.date }], `記下${who}交來 ${yuan(net)}。`) }),
     } as Act,
-    undeliver: { label: '更正：還沒收到租金', ask: () => ({ title: '取消最近一次收到租金的紀錄？', text: `${m.delivered?.at(-1)?.on} 記的 ${yuan(m.delivered?.at(-1)?.amount ?? 0)}，會變回還在${who}那裡。`, ok: '取消紀錄', go: () => act([{ type: 'undeliver', id }], '最近一次的紀錄取消了。') }) } as Act,
+    undeliver: { label: (m.delivered?.at(-1)?.amount ?? 0) < 0 ? '更正：還沒付代管費' : '更正：還沒收到租金', ask: () => ({ title: (m.delivered?.at(-1)?.amount ?? 0) < 0 ? '取消最近一次付代管費的紀錄？' : '取消最近一次收到租金的紀錄？', text: (m.delivered?.at(-1)?.amount ?? 0) < 0 ? `${m.delivered.at(-1).on} 記的付給${who} ${yuan(-m.delivered.at(-1).amount)}，會變回還沒付。` : `${m.delivered?.at(-1)?.on} 記的 ${yuan(m.delivered?.at(-1)?.amount ?? 0)}，會變回還在${who}那裡。`, ok: '取消紀錄', go: () => act([{ type: 'undeliver', id }], '最近一次的紀錄取消了。') }) } as Act,
     end: {
       label: '提早結束委託',
       ask: () => ({

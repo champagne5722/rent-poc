@@ -4,9 +4,9 @@ import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon } from 'lucide-react';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/reui/official/ui/item';
 import { DocRows, Grid, None, Pairs, Part, Tag, entryActs, putDoc } from './content';
 import { FormBody, type FieldDef } from './form';
-import { leaseActs, leaseNow, leaseStatus } from './lease-acts';
+import { leaseActs, leaseNow, leaseStatus, splitNote, unpaidNote } from './lease-acts';
 import { Basis } from './law';
-import { EARLY, NO_END, OWN_WORD, R, daysTo, longTerm, mortgageOf, openEnded, renewFrom, termText, titleNo, waitOf, dueAll, lastDue, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositResult, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
+import { EARLY, NO_END, OWN_WORD, R, daysTo, longTerm, mortgageOf, openEnded, renewFrom, termText, titleNo, waitOf, dueAll, afterDue, pending, splitsOf, staying, lastDue, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositResult, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
 import { AskPart, SlipPart } from './tenant';
 import { ConsentPart, SignPart } from './title';
 import { markPairs } from './title-acts';
@@ -54,10 +54,11 @@ function Rents({ c }: { c: Case }) {
   const { s } = ui;
   const agent = agentOf(s, c);
   const list = periodsOf(s, c).filter((p) => !s.transfer || p.due <= lastDue(s) || p.paid);
-  const next = c.closedOn || c.movedOut ? undefined : list.find((p) => p.due > s.today);
+  // 期滿還沒決定續租：下一期還說不定，先不列
+  const next = c.closedOn || c.movedOut || staying(s, c) ? undefined : list.find((p) => p.due > s.today);
   const rows = [...list.filter((p) => p.due <= s.today || p.paid), ...(next && !next.paid ? [next] : [])].reverse();
   if (!rows.length) return <None>還沒有要收的租金。</None>;
-  const tag = (p: (typeof list)[number]): Status => (p.left < 0 ? { label: `多收了 ${yuan(-p.left)}`, tone: 'warning' } : p.left === 0 ? (p.waived ? { label: '不收了', tone: 'neutral' } : { label: '收到了', tone: 'success' }) : p.due > s.today ? { label: '還沒到', tone: 'neutral' } : c.closedOn ? { label: '沒收齊', tone: 'neutral' } : p.due < s.today ? { label: p.paid ? `還欠 ${yuan(p.left)}，晚了 ${-daysTo(s, p.due)} 天` : `晚了 ${-daysTo(s, p.due)} 天`, tone: 'error' } : { label: p.paid ? '只收到一部分' : '今天要收', tone: 'warning' });
+  const tag = (p: (typeof list)[number]): Status => (p.left < 0 ? { label: `多收了 ${yuan(-p.left)}`, tone: 'warning' } : p.left === 0 ? (p.waived ? { label: '不收了', tone: 'neutral' } : { label: '收到了', tone: 'success' }) : p.due > s.today ? { label: '還沒到', tone: 'neutral' } : pending(s, c, p) ? { label: p.paid ? '收了一部分，還沒決定續租' : '租期滿後的，還沒決定續租', tone: 'neutral' } : c.closedOn ? { label: '沒收齊', tone: 'neutral' } : p.due < s.today ? { label: p.paid ? `還欠 ${yuan(p.left)}，晚了 ${-daysTo(s, p.due)} 天` : `晚了 ${-daysTo(s, p.due)} 天`, tone: 'error' } : { label: p.paid ? '只收到一部分' : '今天要收', tone: 'warning' });
   return (
     <>
       <Grid
@@ -126,15 +127,19 @@ export function RentPage({ id }: { id: string }) {
   const open = !sold || !!c.refusedOn || ['settle', 'refund'].includes(step) || !!waitOf(c) || (step === 'closed' && !!c.lateSettle);
   // 過戶以前欠的租金仍是你的，賣掉之後也能記收到
   const owed = sold && !open ? dueAll(s, c).reduce((t, p) => t + p.left, 0) : 0;
+  // 收到了、還沒分給買方的
+  const share = sold ? splitsOf(s).filter((x) => x.caseId === c.id && x.left > 0) : [];
+  const shareText = share.map((x) => splitNote(s, x)).join('。');
+  const after = sold && afterDue(s, c).length > 0;
   const beforeSum = dep.before.reduce((t, d) => t + d.amount, 0);
   return (
     <Page
       title={caseName(s, c)}
       status={leaseStatus(s, c)}
       parent={houseOf(s)}
-      lead={owed ? { headline: `過戶以前的租金還有 ${yuan(owed)}沒收`, detail: `房子賣掉了，這筆仍是你的。收到之後在這裡記。${c.owedWhy ? `結清時寫的原因：${c.owedWhy}` : ''}` } : sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: c.stage === 'signed' ? '租約後來怎樣，在賣房那一頁看。' : '過戶時還沒簽完。要不要租，由買方和對方重新簽。' } : { headline: now.headline, detail: now.detail }}
-      main={open ? now.main : owed ? leaseActs(ui, c).rent : null}
-      second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : [{ label: '看賣掉的經過', href: PATH.sale }]}
+      lead={owed ? { headline: `過戶以前的租金還有 ${yuan(owed)}沒收`, detail: `房子賣掉了，過戶以前到期的由你收，收到之後在這裡記。${unpaidNote(s, c, dueAll(s, c))}。${share.length ? `已經收到的，還有 ${yuan(share.reduce((t, x) => t + x.left, 0))}要交給買方。` : ''}${c.owedWhy ? `結清時寫的原因：${c.owedWhy}` : ''}` } : share.length && !open ? { headline: `收到的租金，有 ${yuan(share.reduce((t, x) => t + x.left, 0))}要交給買方`, detail: `${shareText}。交了之後，到交接清單記下來。` } : after && !open ? { headline: '租期滿後的錢，還沒記', detail: `租約到 ${c.to} 就滿了，對方還住著。過戶以前你收到的，在這裡記。${unpaidNote(s, c, afterDue(s, c))}。` } : sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: c.stage === 'signed' ? '租約後來怎樣，在賣房那一頁看。' : '過戶時還沒簽完。要不要租，由買方和對方重新簽。' } : { headline: now.headline, detail: now.detail }}
+      main={open ? now.main : owed ? leaseActs(ui, c).rent : share.length ? { label: '去交接清單', href: PATH.sale } : after ? leaseActs(ui, c).take : null}
+      second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : share.length && !owed ? [] : [{ label: share.length ? '去交接清單' : '看賣掉的經過', href: PATH.sale }]}
       more={!open ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])].filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i)}
       skips={open ? now.skips : []}
       facts={
@@ -212,7 +217,7 @@ export function LeaseTextPage({ id }: { id: string }) {
   return (
     <Page title="租約全文" parent={{ label: caseName(s, c), href: rentPath(id) }} lead={{ headline: cj(`${label(s, c.units)}，${c.who}`), detail: '印出來，或選「另存為 PDF」下載。原型只列出你填的內容；正式系統會帶入政府公告的契約書全文。' }} main={{ label: '列印／下載', run: () => window.print() }}>
       <Part title="雙方">
-        <Pairs items={[['出租人', '你'], ['承租人', c.who], ['承租人 Email', c.email || '沒有，用紙本']]} />
+        <Pairs items={[['出租人', s.asset.claim], ['承租人', c.who], ['承租人 Email', c.email || '沒有，用紙本']]} />
       </Part>
       <Part title="房屋">
         <Pairs items={[['地址', s.asset.address], ['租哪裡', label(s, c.units)], ['建號', titleNo(s.asset)], ...markPairs(s).filter(([k]) => !['附屬建物', '共有部分'].includes(k))]} />
@@ -228,6 +233,23 @@ export function LeaseTextPage({ id }: { id: string }) {
       </Part>
       <Part title="審閱期">
         <p>承租人至少有 3 天可以帶回去看，再決定簽不簽。</p>
+      </Part>
+      <Part title="簽名">
+        <div className="grid gap-8 sm:grid-cols-2">
+          {[['出租人', s.asset.claim], ['承租人', c.who]].map(([role, name]) => (
+            <dl key={role} className="flex break-inside-avoid flex-col gap-4">
+              {/* 名字寫在左邊，線上留白給人簽 */}
+              <div className="flex h-16 items-end border-b border-foreground pb-1">
+                <dt>{`${role}簽名`}</dt>
+                <dd className="text-muted-foreground">{`（${name}）`}</dd>
+              </div>
+              <div className="flex h-10 items-end justify-between border-b border-foreground pb-1">
+                <dt>簽約日期</dt>
+                <dd className="text-muted-foreground">年　　　月　　　日</dd>
+              </div>
+            </dl>
+          ))}
+        </div>
       </Part>
     </Page>
   );
@@ -245,7 +267,7 @@ export const yearHint = (v: Values) => (v.to && v.to === v.autoTo ? '先幫你�
 /** 這幾個單位最早哪天能開始租，和卡在哪一個。 */
 function earliest(s: State, c: Case): { day: string; why: string; stuck?: string } {
   const old = oldOf(s, c);
-  if (old && openEnded(s, old)) return { day: renewFrom(s, old), why: `原本的租金算到 ${addDays(renewFrom(s, old), -1)}` };
+  if (old && (openEnded(s, old) || staying(s, old))) return { day: renewFrom(s, old), why: `原本的租金算到 ${addDays(renewFrom(s, old), -1)}` };
   if (old) return { day: addDays(old.to, 1), why: `上一份租到 ${old.to}` };
   return c.units
     .map((u: string) => {
@@ -285,7 +307,7 @@ export function TermsPage({ id }: { id: string }) {
   const { s, store, set, act } = useUi();
   const c = caseOf(s, id)!;
   const old = oldOf(s, c);
-  const saved: Values = c.from ? { who: c.who, email: c.email ?? '', from: c.from, to: c.to, rent: String(c.rent), deposit: String(c.deposit), early: c.early ?? '', notarized: c.notarized ? 'yes' : 'no' } : old ? fillYear({ email: old.email ?? '', from: openEnded(s, old) ? (renewFrom(s, old) > s.today ? renewFrom(s, old) : s.today) : s.today > old.to ? s.today : addDays(old.to, 1), rent: String(old.rent), deposit: String(old.deposit), early: old.early ?? '' }, 'from') : {};
+  const saved: Values = c.from ? { who: c.who, email: c.email ?? '', from: c.from, to: c.to, rent: String(c.rent), deposit: String(c.deposit), early: c.early ?? '', notarized: c.notarized ? 'yes' : 'no' } : old ? fillYear({ email: old.email ?? '', from: openEnded(s, old) || staying(s, old) ? (renewFrom(s, old) > s.today ? renewFrom(s, old) : s.today) : s.today > old.to ? s.today : addDays(old.to, 1), rent: String(old.rent), deposit: String(old.deposit), early: old.early ?? '' }, 'from') : {};
   const v = store.forms[id] ?? saved;
   const free = earliest(s, c);
   const where = label(s, c.units);
@@ -338,7 +360,7 @@ export function TermsPage({ id }: { id: string }) {
 
 const ended = (s: State, v: Values) => !!toDate(v.to ?? '') && toDate(v.to)! < s.today && !(v.written === 'no' && overYear(v));
 const overYear = (v: Values) => !!toDate(v.from ?? '') && !!toDate(v.to ?? '') && addMonths(toDate(v.from)!, 12) <= toDate(v.to)!;
-const endHint = (s: State) => (v: Values) => (v.written === 'no' && overYear(v) ? '超過一年又沒有寫下來，法律上當作沒有期限的租約。' : ended(s, v) ? '已經到期了，對方還住著的話，請回答下面這題。' : '沒有說好到哪天，就空著，會記成沒有期限的租約。');
+const endHint = (s: State) => (v: Values) => (v.written === 'no' && overYear(v) ? '超過一年又沒有寫下來，法律上當作沒有期限的租約。' : ended(s, v) ? '這一天已經過了。對方還住著的話，請回答下面這一題。' : '沒有說好到哪天，就空著，會記成沒有期限的租約。');
 /** 登錄以前就有承租人：把現在的租約補進來。 */
 export function ExistingPage({ unit }: { unit: string }) {
   const { s, store, set, act } = useUi();
@@ -375,16 +397,16 @@ export function ExistingPage({ unit }: { unit: string }) {
               { id: 'to', label: '結束日', kind: 'date', half: true, optional: true, hint: endHint(s) },
               {
                 id: 'against',
-                label: '到期之後，你有沒有馬上請對方搬走',
+                label: '租期滿了，對方還住著。你有沒有馬上告訴對方不續租？',
                 kind: 'radio',
-                missing: '還沒選有沒有請對方搬走。',
+                missing: '還沒選有沒有告訴對方不續租。',
                 options: [
-                  { value: 'no', label: '沒有，或不確定', note: '對方繼續住，就變成沒有期限的租約' },
-                  { value: 'yes', label: '有，也留了紀錄', note: '到期後 30 天內說的，這裡才算馬上' },
+                  { value: 'no', label: '沒有，或不確定', note: '可能已經變成沒有期限的租約。存好之後，再決定要不要續租' },
+                  { value: 'yes', label: '有，也留了紀錄', note: '例如訊息、信件或存證信函，看得到日期' },
                 ],
                 show: (x) => ended(s, x),
               },
-              { id: 'askedOn', label: '哪一天請對方搬走', kind: 'date', show: (x) => ended(s, x) && x.against === 'yes' },
+              { id: 'askedOn', label: '哪一天告訴對方的', kind: 'date', hint: '法律沒有寫幾天內才算馬上。離到期越久，越可能不算。', show: (x) => ended(s, x) && x.against === 'yes' },
               { ...NOTARY, show: (x) => x.written !== 'no' && !!toDate(x.from ?? '') && (!(x.to ?? '').trim() || !!toDate(x.to)) && longTerm(toDate(x.from) || '', toDate(x.to ?? '') || '') },
             ],
           },

@@ -49,18 +49,16 @@ export const agentOf = (s: State, c: Case): Case | undefined => mandateNow(s, c.
 
 /* ---------- 每月租金：到期未收才列「要收」，不進合計（#1587） ---------- */
 /* ---------- 沒有期限的租約（民法第 422 條、第 451 條） ---------- */
-/** 現在是沒有期限的租約：本來就沒寫到哪天，或到期後繼續住、出租人沒有馬上反對。 */
+/** 現在是沒有期限的租約：本來就沒寫到哪天，或到期後繼續住、屋主自己又收了之後的租金。 */
 export const endless = (s: State, c: Case): boolean => c.type === 'lease' && c.stage === 'signed' && !c.movedOut && !c.closedOn && !R.nextOf(s, c) && R.tenancyEnd(s, c) === FOREVER;
 /** 沒有期限的租約，不管有沒有已經說好哪天結束。收回要有理由，看這裡。 */
 export const openEnded = (s: State, c: Case): boolean => endless(s, c) || (!!c.leaveDate && (c.to === FOREVER || c.leaveDate > c.to));
-/** 到期後續住才變成沒有期限的。 */
-export const rolledOver = (s: State, c: Case): boolean => endless(s, c) && c.to !== FOREVER;
+/** 租期滿了、對方還住著，屋主還沒表態，也沒收過期滿後的租金。民法第 451 條只寫「不即表示反對」，沒有寫幾天，所以不替屋主下結論。 */
+export const staying = (s: State, c: Case): boolean => c.type === 'lease' && c.stage === 'signed' && !!c.movedIn && !c.movedOut && !c.closedOn && !c.leaveDate && s.today > c.to && !R.nextOf(s, c) && !R.against(c) && !R.agreed(s, c);
 /** 租期，一句話。沒有期限的不寫日子。 */
 export const termText = (c: Case): string => (c.to === FOREVER ? `${c.from} 起，沒有期限` : `${c.from} 到 ${c.to}`);
 /** 到哪天為止，接在「租給誰，」後面。 */
 export const endText = (to: string): string => (to === FOREVER ? '沒有期限' : `到 ${to}`);
-/** 要馬上反對才算數。法律沒有寫幾天，這裡先用 30 天（設定值）。 */
-export const OBJECT_DAYS = 30;
 /** 沒有期限的租約，屋主要收回得有的理由（土地法第 100 條，和租賃住宅條例第 10 條取嚴的）。 */
 export const REASONS = [
   { value: 'self', label: '自己要住', note: '要真的有需要，也要拿得出證明' },
@@ -87,12 +85,14 @@ export interface Period {
   /** 屋主說好不收的。 */
   waived: number;
   left: number;
+  /** 原本的租期滿了之後的。屋主還沒決定以前，不當作欠租。 */
+  after: boolean;
 }
 const live = (s: State, e: Entry) => !R.voided(s, e);
 export function periodsOf(s: State, c: Case): Period[] {
   const out: Period[] = [];
   if (!c.from || c.stage !== 'signed') return out;
-  const cut = (from: string, end: string, tag: string, paidOnly = false) => {
+  const cut = (from: string, end: string, tag: string, after = false, paidOnly = false) => {
     for (let i = 0; ; i++) {
       const a = addMonths(from, i);
       // 沒有期限的，只列到今天之後的下一期
@@ -107,7 +107,7 @@ export function periodsOf(s: State, c: Case): Period[] {
       const paid = s.entries.filter((e: Entry) => e.caseId === c.id && e.period === key && live(s, e)).reduce((t: number, e: Entry) => t + e.in - e.out, 0);
       if (paidOnly && paid <= 0) continue;
       const waived = c.waived?.[key] ?? 0;
-      out.push({ key, from: a, to, due: a, amount, paid, waived, left: amount - waived - paid });
+      out.push({ key, from: a, to, due: a, amount, paid, waived, left: amount - waived - paid, after });
     }
   };
   cut(c.from, c.movedOut ? min(c.movedOut, c.to) : c.to, '');
@@ -115,14 +115,23 @@ export function periodsOf(s: State, c: Case): Period[] {
   if (R.nextOf(s, c)) {
     if (c.gap) cut(c.gap.from, c.gap.to, 'gap-');
   }
-  // 到期後續住、屋主沒有馬上反對：照原本的租金繼續（民法第 451 條）
+  // 到期後續住：金額先照原本的租金算（民法第 451 條）。算租金還是沒搬走的賠償，看屋主怎麼收
   // 有反對的不再列應收；業者已經代收的那幾期照樣列著，搬走時才能照天數退
-  else if (c.to !== FOREVER && c.movedIn && (c.movedOut ? c.movedOut > c.to : s.today > c.to)) cut(addDays(c.to, 1), c.movedOut ?? FOREVER, 'gap-', R.against(c));
+  else if (c.to !== FOREVER && c.movedIn && (c.movedOut ? c.movedOut > c.to : s.today > c.to)) cut(addDays(c.to, 1), c.movedOut ?? FOREVER, 'gap-', true, R.against(c));
   return out;
 }
 export const dueOf = (s: State, c: Case) => (c.closedOn || !c.movedIn ? [] : dueAll(s, c));
 /** 已經到期、還沒收齊的，結清了也算得出來。過戶之後才到期的歸買方，不算在內。 */
-export const dueAll = (s: State, c: Case): Period[] => (c.movedIn ? periodsOf(s, c).filter((p) => p.due <= lastDue(s) && p.left > 0 && !gone(c, p.due)) : []);
+export const dueAll = (s: State, c: Case): Period[] => (c.movedIn ? periodsOf(s, c).filter((p) => p.due <= lastDue(s) && p.left > 0 && !gone(c, p.due) && !pending(s, c, p)) : []);
+/** 期滿之後的這一期，屋主還沒決定要不要續租：不算欠租，也不能順手記成收租。 */
+export const pending = (s: State, c: Case, p: Period): boolean => p.after && !c.refusedOn && staying(s, c);
+/** 屋主自己能收的、期滿之後的那幾期。收以前要先選是租金還是賠償。 */
+export const afterDue = (s: State, c: Case): Period[] => {
+  const m = agentOf(s, c);
+  return staying(s, c) ? periodsOf(s, c).filter((p) => p.after && p.due <= lastDue(s) && p.left > 0 && (!m || p.due < m.from)) : [];
+};
+/** 期滿之後的錢，屋主沒有同意續租以前，不寫成租金。 */
+export const payWord = (s: State, c: Case, p: { key: string }): string => (p.key.startsWith('gap-') && !R.nextOf(s, c) && !R.agreed(s, c) ? '租期滿後的錢' : '租金');
 /** 搬走點交已經送出、等承租人確認：那天之後才到期的，先不催、業者也不代收。 */
 const gone = (c: Case, due: string) => (waitOf(c, 'out')?.day ?? FOREVER) <= due;
 /** 屋主的應收算到哪一天為止。 */
@@ -132,6 +141,8 @@ export const mineDue = (s: State, c: Case): Period[] => {
   const m = agentOf(s, c);
   return dueAll(s, c).filter((p) => !m || p.due < m.from);
 };
+/** 過了要付的日子還沒付的，才叫欠。今天才到期的不算。 */
+export const lateOf = <T extends { due: string }>(s: State, list: T[]): T[] => list.filter((p) => p.due < s.today);
 export const nextDue = (s: State, c: Case) => periodsOf(s, c).find((p) => p.due > s.today && p.left > 0);
 
 /* ---------- 押金 ---------- */
@@ -402,6 +413,12 @@ export const unsigned = (s: State): Case[] => s.cases.filter((c: Case) => c.type
 export const beforeSale = (s: State): State => (s.transfer ? { ...s, ...s.atSale, transfer: null, atSale: null } : s);
 
 /* ---------- 賣掉 ---------- */
+const NOTICE_DOC = '通知承租人換出租人';
+const tenantKey = (c: Case) => `${c.units.join()} ${c.who}`;
+/** 賣掉之後由買方當出租人的租約：已經住著、跟著房子走的，和買方同意接手的。買方還沒決定、不接手的，和還在等承租人確認搬走的都不算。 */
+export const newLandlord = (s: State): Case[] => s.cases.filter((c: Case) => c.type === 'lease' && !c.refusedOn && !waitOf(c, 'in', 'out', 'rescind') && (R.leaseOutcome(s, c).key === 'follow' || (c.takenOver && R.leaseOutcome(s, c).key !== 'over')));
+/** 其中還沒通知的。 */
+export const toNotify = (s: State): Case[] => newLandlord(s).filter((c, i, all) => !(s.notifiedTo ?? []).includes(tenantKey(c)) && all.findIndex((x) => tenantKey(x) === tenantKey(c)) === i);
 export function saleTodos(s: State): { id: string; text: string; note: string; done: boolean }[] {
   const sale = saleOf(s);
   // 還沒簽買賣契約時先看一遍：規則相同，只是假設今天就賣
@@ -456,7 +473,7 @@ function reverse(s: State, e: Entry) {
   s.entries.splice(s.entries.indexOf(e) + 1, 0, { ...e, id: nid(s, 'e'), item: `取消記錯的：${e.item}`, in: e.out, out: e.in, dep: undefined, move: undefined, fix: 'reverse', fixes: e.id });
 }
 /** 房子過戶後，賣方還能做的事（AssetRules 的清單，加上 #1584：已還屋、錢還沒結清的仍由舊持有人結算）。 */
-const AFTER_SALE = ['rent', 'fixRent', 'voidEntry', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'fixSettle', 'rescindRefund', 'resend', 'opened', 'confirm', 'object', 'note', 'withdraw', 'gave', 'vacated', 'untransfer', 'unBuyer', 'unnotify', 'unclear', 'fixEntry', 'handover', 'proof', 'split', 'creditToBuyer', 'refuse', 'unrefuse', 'saleShare', 'waive', 'offset', 'pursue', 'remind'];
+const AFTER_SALE = ['rent', 'fixRent', 'voidEntry', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'fixSettle', 'rescindRefund', 'resend', 'opened', 'confirm', 'object', 'note', 'withdraw', 'gave', 'vacated', 'untransfer', 'unBuyer', 'notify', 'unnotify', 'unclear', 'fixEntry', 'handover', 'proof', 'split', 'creditToBuyer', 'refuse', 'unrefuse', 'saleShare', 'waive', 'offset', 'pursue', 'remind'];
 /** 過戶以前就送出的點交，對方不同意時仍能更正重寄。過戶以後不能送新的。 */
 const sentBefore = (s: State, a: any) => a.type === 'handSend' && a.again && !!waitOf(caseOf(s, a.id) ?? {}, a.kind);
 
@@ -667,18 +684,23 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     const p = periodsOf(s, c).find((x) => x.key === a.period) ?? stop('請選是哪一期。');
     if (p.due > s.today) stop(`這一期 ${p.due} 才要付。`);
     if (p.due > lastDue(s)) stop(`房子 ${s.transfer.date} 過戶了，${p.due} 到期的租金歸買方。`);
+    const hold = pending(s, c, p);
+    if (hold && !a.as) stop('租期滿了，你還沒決定要不要續租。照收租金，可能變成沒有期限的租約。請先選這筆是租金，還是沒搬走的賠償。');
+    /** 不當作同意續租的：選了賠償，或人已經搬走、當初沒有說好續租的。 */
+    const stay = hold ? a.as === 'stay' : payWord(s, c, p) !== '租金';
     const extra = Math.max(0, a.amount - p.left);
     if (extra && !a.keep) stop(`這一期只剩 ${R.money(p.left)} 元沒收。多收了 ${R.money(extra)} 元的話，請勾下面的「多的先存著」。`);
     if (extra) s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, c.units)}多付的租金，先存著`), in: extra, out: 0, cat: '要還或代收的錢', what: 'credit', units: c.units.slice(), caseId: c.id, ...(s.transfer ? { late: 'sold' } : {}) });
     a = { ...a, amount: a.amount - extra };
-    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, c.units)}租金，${p.from.slice(0, 7)}`), in: a.amount, out: 0, cat: '持有的收入', units: c.units.slice(), caseId: c.id, period: p.key, rentOf: p.from.slice(0, 7), ...(s.transfer ? { late: 'sold' } : c.closedOn ? { late: 'closed' } : {}) });
+    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, c.units)}${stay ? (hold ? '沒搬走的賠償' : '租期滿後的錢') : '租金'}，${p.from.slice(0, 7)}`), in: a.amount, out: 0, cat: '持有的收入', units: c.units.slice(), caseId: c.id, period: p.key, rentOf: p.from.slice(0, 7), ...(stay ? { stay: true } : {}), ...(s.transfer ? { late: 'sold' } : c.closedOn ? { late: 'closed' } : {}) });
+    if (hold) log(s, c, a.as === 'stay' ? `${onDay(s, a.date)}收到租期滿後的 ${R.money(a.amount)} 元，你記成沒搬走的賠償，不是續租` : `${onDay(s, a.date)}收下租期滿後的租金 ${R.money(a.amount)} 元。你知道這樣可能變成沒有期限的租約`);
     if (c.closedOn || s.transfer) log(s, c, `${onDay(s, a.date)}收到${c.who}欠的租金 ${R.money(a.amount)} 元`);
     renewals(s);
   },
   /** 用之前多付的抵這一期。系統不自動抵，要有人按。 */
   useCredit(s, a) {
     const c = get(s, a.id);
-    const p = periodsOf(s, c).find((x) => x.key === a.period && x.due <= lastDue(s) && x.left > 0) ?? stop('這一期不用再收了。');
+    const p = periodsOf(s, c).find((x) => x.key === a.period && x.due <= lastDue(s) && x.left > 0 && !pending(s, c, x)) ?? stop('這一期不用再收了。');
     const n = Math.min(p.left, creditOf(s, c));
     if (!n) stop('沒有多付的租金可以抵。');
     const base = { date: s.today, units: c.units.slice(), caseId: c.id };
@@ -691,9 +713,9 @@ const MORE: Record<string, (s: State, a: any) => void> = {
   remind(s, a) {
     const c = get(s, a.id);
     past(s, a.date, '催的日期');
-    if (!dueAll(s, c).length) stop('現在沒有欠租。');
+    if (!lateOf(s, bundleOf(s, c).flatMap((x) => dueAll(s, x))).length) stop('現在沒有欠租。');
     (c.reminds ??= []).push({ on: a.date, how: a.how, by: a.by });
-    log(s, c, `${onDay(s, a.date)}用${a.how}催${c.who}付租金 ${R.money(owedAtEnd(s, c))} 元${a.by ? `，請對方 ${a.by} 以前付` : ''}`);
+    log(s, c, `${onDay(s, a.date)}用${a.how}催${c.who}付租金 ${R.money(bundleOf(s, c).flatMap((x) => lateOf(s, dueAll(s, x))).reduce((t, p) => t + p.left, 0))} 元${a.by ? `，請對方 ${a.by} 以前付` : ''}`);
   },
   /** 不收了：免除那幾期。說了就不能反悔（民法第 343 條）。 */
   waive(s, a) {
@@ -914,8 +936,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (!a.to || (a.written === 'no' && addMonths(a.from, 12) <= a.to)) a = { ...a, to: FOREVER };
     const against = a.to !== FOREVER && a.to < s.today && a.against === 'yes';
     if (against) {
-      past(s, a.askedOn, '表示不續租的日期');
-      if (a.askedOn > addDays(a.to, OBJECT_DAYS)) stop(`${a.askedOn} 離到期 ${a.to} 已經超過 ${OBJECT_DAYS} 天，不算馬上。請改選「沒有，或不確定」。`);
+      past(s, a.askedOn, '告訴對方不續租的日期');
     }
     if (a.recordFrom && a.recordFrom < a.from) stop('不能早於租約開始那天。');
     if (a.from > s.today) stop('這裡只補已經開始的租約。還沒開始的，請用「出租」。');
@@ -990,7 +1011,14 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     Object.assign(c, { leavingOn: null, leaveDate: null, leaveWhy: null, leaveAsk: null, leaveBy: null });
     log(s, c, `更正：取消搬走的紀錄。${a.why}`);
   },
-  /** 到期沒搬：記下你請他搬走。要馬上說才算反對；太晚或已經收了之後的租金，就是沒有期限的租約（民法第 451 條）。 */
+  /** 租期滿了，先不決定。只留紀錄，待辦還在。 */
+  later(s, a) {
+    const c = get(s, a.id);
+    if (!staying(s, c)) stop('現在不用決定要不要續租。');
+    c.laterOn = s.today;
+    log(s, c, '租期滿了，你選了先不決定');
+  },
+  /** 到期沒搬：記下你請他搬走。要馬上說才算反對；已經收了之後的租金，就是沒有期限的租約（民法第 451 條）。 */
   ask(s, a) {
     const c = get(s, a.id);
     past(s, a.date, '通知的日期');
@@ -1271,9 +1299,19 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (d?.at !== 'buyer') stop('這筆押金沒有交給買方。');
     s.entries.push({ id: nid(s, 'e'), date: s.today, item: cj(`取消記錯的：${label(s, d.units)}押金交給買方`), in: d.amount, out: 0, amount: d.amount, cat: '押金', units: d.units, caseId: d.caseId, dep: d.id, move: 'seller' });
   },
+  /** 書面通知換出租人：只通知真的換了的那幾位（民法第 425 條）。買方後來才同意接手的，再通知一次。 */
+  notify(s) {
+    if (!saleOf(s)) stop('還沒有要賣，不用通知承租人換出租人。');
+    const list = toNotify(s);
+    if (!list.length) stop(newLandlord(s).length ? '已經通知過了。' : '現在沒有換出租人的租約，不用通知。');
+    s.notified = s.today;
+    s.notifiedTo = [...(s.notifiedTo ?? []), ...list.map(tenantKey)];
+    doc(s, NOTICE_DOC, 'case', saleOf(s)!.id, [`通知日期：${s.today}`, `通知：${list.map((c) => c.who).join('、')}`]);
+  },
   unnotify(s) {
     s.notified = null;
-    dropDocs(s, (d) => d.name === '通知承租人換出租人');
+    s.notifiedTo = [];
+    dropDocs(s, (d) => d.name === NOTICE_DOC);
   },
   unclear(s) {
     s.mortgageCleared = null;
@@ -1311,7 +1349,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
       agentRents(s, day);
       if (a.auto && day < a.to)
         for (const c of s.cases.filter((x: Case) => x.type === 'lease' && x.movedIn && !x.movedOut && !x.closedOn && !agentOf(s, x)))
-          for (const p of periodsOf(s, c).filter((q) => q.due === day && q.left && !gone(c, q.due))) MORE.rent(s, { id: c.id, period: p.key, date: day, amount: p.left });
+          for (const p of periodsOf(s, c).filter((q) => q.due === day && q.left && !gone(c, q.due) && !pending(s, c, q))) MORE.rent(s, { id: c.id, period: p.key, date: day, amount: p.left });
       renewals(s);
     }
   },
@@ -1344,7 +1382,7 @@ function agentRents(s: State, day: string) {
     const m = agentOf(s, c);
     if (!m) continue;
     for (const p of periodsOf(s, c).filter((q) => q.due >= m.from && q.due <= day && q.left > 0 && !gone(c, q.due))) {
-      s.entries.push({ id: nid(s, 'e'), date: day, item: cj(`${label(s, c.units)}租金，${p.from.slice(0, 7)}，${m.who}代收`), in: p.left, out: 0, cat: '持有的收入', units: c.units.slice(), caseId: c.id, period: p.key, rentOf: p.from.slice(0, 7), by: 'agent', mandateId: m.id });
+      s.entries.push({ id: nid(s, 'e'), date: day, item: cj(`${label(s, c.units)}${payWord(s, c, p)}，${p.from.slice(0, 7)}，${m.who}代收`), in: p.left, out: 0, cat: '持有的收入', units: c.units.slice(), caseId: c.id, period: p.key, rentOf: p.from.slice(0, 7), by: 'agent', mandateId: m.id });
     }
   }
 }
@@ -1464,7 +1502,7 @@ function payOut(s: State, c: Case, all: Case[], a: any, fix = false) {
   for (const { of, ...p } of all.flatMap((o) => dueAll(s, o).map((q) => ({ ...q, of: o })))) {
     const x = Math.min(rest, p.left);
     if (x <= 0) break;
-    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}租金，${p.from.slice(0, 7)}，從押金抵${tail}`), in: x, out: 0, cat: '持有的收入', units, caseId: of.id, period: p.key, rentOf: p.from.slice(0, 7), ...extra });
+    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}${payWord(s, of, p)}，${p.from.slice(0, 7)}，從押金抵${tail}`), in: x, out: 0, cat: '持有的收入', units, caseId: of.id, period: p.key, rentOf: p.from.slice(0, 7), ...extra });
     rest -= x;
   }
   if (rest) stop(`只有 ${R.money(rent - rest)} 元租金沒收，不能抵更多。`);
@@ -1507,18 +1545,17 @@ function giveOver(s: State, c: Case, all: Case[], a: any, fix: boolean): number 
   for (const { of, p } of all.flatMap((o) => dueAll(s, o).map((q) => ({ p: q, of: o })))) {
     const x = Math.min(rest, p.left);
     if (x <= 0) break;
-    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}租金，${p.from.slice(0, 7)}，用多收的抵${tail}`), in: x, out: 0, cat: '持有的收入', units, caseId: of.id, period: p.key, rentOf: p.from.slice(0, 7), what: 'swap', ...extra });
+    s.entries.push({ id: nid(s, 'e'), date: a.date, item: cj(`${label(s, units)}${payWord(s, of, p)}，${p.from.slice(0, 7)}，用多收的抵${tail}`), in: x, out: 0, cat: '持有的收入', units, caseId: of.id, period: p.key, rentOf: p.from.slice(0, 7), what: 'swap', ...extra });
     rest -= x;
   }
   return back;
 }
-/** 現在才請他搬走，還算不算馬上反對。空字串是算。 */
+/** 現在還能不能記請他搬走。空字串是可以。法條沒有寫幾天算馬上，所以不用天數擋，只在畫面上提醒越晚越不利。 */
 export function tooLate(s: State, c: Case, day: string): string {
   if (!isDate(day)) return '';
   if (day <= c.to) return `租期到 ${c.to}，這裡記到期之後請他搬走。`;
   // 只看你自己收的：業者每個月自動代收，不代表你同意他繼續住
-  if (s.entries.some((e: Entry) => e.caseId === c.id && e.period?.startsWith('gap-') && e.in > 0 && e.by !== 'agent' && live(s, e))) return '你已經收了到期之後的租金，比較像同意他繼續住。這份租約算沒有期限，要收回請用「結束租約」。';
-  return day > addDays(c.to, OBJECT_DAYS) ? `${c.to} 就到期了，超過 ${OBJECT_DAYS} 天才說，不算馬上反對。這份租約算沒有期限，要收回請用「結束租約」。` : '';
+  return R.agreed(s, c) ? '你已經收了到期之後的租金，比較像同意他繼續住。這份租約算沒有期限，要收回請用「結束租約」。' : '';
 }
 /** 補登的租約旁邊一定要寫的一句。 */
 export const OWN_WORD = '屋主自己填的，承租人沒確認';
@@ -1533,13 +1570,13 @@ export const termLines = (c: Case) => [`承租人：${c.who}`, `租期：${termT
 
 /** 續約最早從哪天開始。沒有期限的租約，接在已經收過租金的那一期後面。 */
 export function renewFrom(s: State, old: Case): string {
-  if (!openEnded(s, old)) return addDays(old.to, 1);
+  if (!openEnded(s, old) && !staying(s, old)) return addDays(old.to, 1);
   const last = periodsOf(s, old).filter((p) => p.paid > 0 && (old.to === FOREVER || p.from > old.to)).at(-1);
   return last ? addDays(last.to, 1) : old.to === FOREVER ? (old.from < s.today ? s.today : addDays(old.from, 1)) : addDays(old.to, 1);
 }
 function checkRenewal(s: State, c: Case, old: Case, from: string, to: string) {
-  if (openEnded(s, old)) {
-    // 沒有期限的租約改簽有期限的：從還沒收過租金的那一期開始
+  if (openEnded(s, old) || staying(s, old)) {
+    // 沒有期限的、期滿還住著的，改簽有期限的：從還沒收過租金的那一期開始
     const first = renewFrom(s, old);
     if (from < first) stop(`原本的租約租金算到 ${addDays(first, -1)}，新的最早從 ${first} 開始。`);
     if (old.to === FOREVER) {
@@ -1642,7 +1679,6 @@ export function act(state: State, a: any): { state: State; blocked: string } {
     if (c && LOG[a.type]) log(s, c, LOG[a.type](s, c, a));
     if (a.type === 'signed' && c.type === 'lease') signedLease(s, c);
     else if (a.type === 'signed') s.docs.at(-1).info = [`業者：${c.who}`, `期間：${c.from} 到 ${c.to}`, `每月代管費：${R.money(c.fee)} 元`, `做什麼：${c.duties}`];
-    if (a.type === 'notify') doc(s, '通知承租人換出租人', 'case', saleOf(s)!.id, [`通知日期：${s.today}`]);
     return { state: s, blocked: '' };
   }
   if (state.transfer && !AFTER_SALE.includes(a.type) && !sentBefore(state, a)) return { state, blocked: '房子已經賣掉，這裡只能看。' };

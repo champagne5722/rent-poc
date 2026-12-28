@@ -1,5 +1,5 @@
 // 狀態與快轉。規則一律問 owner-rules 與 AssetRules，這裡只決定按鈕對到哪些動作。
-import { CHANGE, FAIL, R, RESULT, agentEntries, changesFor, feeIn, isHand, objected, waitOf, NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, periodsOf, renewalOf, stepOf, type AskKind, type Case, type Confirm, type Entry, type State } from './owner-rules';
+import { CHANGE, FAIL, R, RESULT, agentEntries, changesFor, feeIn, isHand, objected, waitOf, NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, pending, periodsOf, renewalOf, stepOf, type AskKind, type Case, type Confirm, type Entry, type State } from './owner-rules';
 import { START_LABEL, empty, seed, type StartKey } from './seeds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -46,6 +46,8 @@ export const newId = (s: State) => `c${s.seq + 1}`;
 export interface Skip {
   label: string;
   go: (store: Store) => Store;
+  /** 中間有自己收的收租日時才有：跳過去，但不代記收租。 */
+  bare?: (store: Store) => Store;
 }
 const jump = (text: string, actions: object[], notice?: (s: State) => string): Skip => ({
   label: cj(text),
@@ -57,7 +59,7 @@ const jump = (text: string, actions: object[], notice?: (s: State) => string): S
 });
 const to = (day: string) => ({ type: 'goto', to: day, auto: true });
 /** 中間經過自己收的收租日時，在按鈕上寫明原型怎麼處理。 */
-const passes = (s: State, day: string) => s.cases.some((c: Case) => c.type === 'lease' && c.movedIn && !c.movedOut && !c.closedOn && !agentOf(s, c) && periodsOf(s, c).some((p) => p.due > s.today && p.due < day && p.left)) ? '（中間的租金當作都收到）' : '';
+const passes = (s: State, day: string) => s.cases.some((c: Case) => c.type === 'lease' && c.movedIn && !c.movedOut && !c.closedOn && !agentOf(s, c) && periodsOf(s, c).some((p) => p.due > s.today && p.due < day && p.left && !pending(s, c, p))) ? '（中間的租金當作都收到）' : '';
 
 type KeyOf<T> = Extract<keyof T, string>;
 const keys = <T extends object>(x: T) => Object.keys(x) as KeyOf<T>[];
@@ -148,7 +150,7 @@ export function dateSkips(s: State): Skip[] {
       if (!goingOf(s, c.units[0])) add(addDays(c.to, -90), `${where}租約剩 90 天`);
       if (!goingOf(s, c.units[0])) add(addDays(c.to, -60), `${where}租約剩 60 天`);
       add(c.to, `${where}租約最後一天`);
-      add(addDays(c.to, 1), `${where}租期過了，${c.who}還住著`);
+      add(addDays(c.to, 1), `${where}租期滿了，${c.who}還住著`);
     }
   }
   for (const m of s.cases.filter((x: Case) => x.type === 'mandate' && x.stage === 'signed')) {
@@ -159,7 +161,7 @@ export function dateSkips(s: State): Skip[] {
   add(addMonths(s.today, 1), '過一個月');
   const days = new Map<string, string[]>();
   for (const [day, text] of list.sort((a, b) => (a[0] < b[0] ? -1 : 1))) days.set(day, [...(days.get(day) ?? []), text]);
-  return [...days].slice(0, 9).map(([day, texts]) => ({ ...jump(day, [to(day)]), label: `${day}　${texts.join('、')}` }));
+  return [...days].slice(0, 9).map(([day, texts]) => ({ ...jump(day, [to(day)]), ...(passes(s, day) ? { bare: jump(day, [{ type: 'goto', to: day, auto: false }]).go } : {}), label: `${day}　${texts.join('、')}` }));
 }
 export const daysTo = (s: State, day: string) => daysBetween(s.today, day);
 export const amount = (text: string) => Number((text ?? '').replace(/[,，\s元]/g, '') || NaN);

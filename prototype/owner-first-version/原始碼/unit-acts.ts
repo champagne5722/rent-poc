@@ -1,7 +1,7 @@
 // 一個單位現在怎樣、能做什麼，還有整棟「要處理的事」的順序。排法 A、B、C 都能問這裡，差別只在擺哪裡。
 import type { FieldDef } from './form';
 import { warnLines } from './title-acts';
-import { FAIL, endText, mortgageOf, seizureOf, myTurn, waitOf, NO_END, R, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
+import { FAIL, staying, endText, mortgageOf, seizureOf, myTurn, waitOf, NO_END, R, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
 import { gaveAct, slipsLeft } from './confirm-acts';
 import { leaseNow, leaveUnit, lendOut, matterList } from './lease-acts';
 import { mandateNow as mandateGuide } from './mandate-acts';
@@ -19,6 +19,8 @@ export interface Info {
   since?: string;
   to?: string;
   regId?: string;
+  /** 租期滿了還住著，屋主還沒決定要不要續租。 */
+  staying?: boolean;
   /** 住在裡面的那份租約。 */
   lease?: Case;
   /** 正在辦、還沒入住的出租。 */
@@ -37,7 +39,7 @@ export function infoOf(s: State, u: { id: string; name: string }): Info {
     lendLate: `借給${x.who}，${x.to} 就到期了，還沒還`,
     empty: days ? `沒有人用，空了 ${days} 天` : '沒有人用，今天起空著',
     leased: `租給${x.who}，${endText(x.to ?? '')}`,
-    overdue: `租給${x.who}，${x.to} 就到期了，還沒搬`,
+    overdue: `租給${x.who}，${x.to} 就到期了，${lease && staying(s, lease) ? '還住著' : '還沒搬'}`,
   };
   const kind = x.kind as Info['kind'];
   // 上一份到期、續約簽好還沒開始的那幾天：承租人照樣住著
@@ -48,14 +50,14 @@ export function infoOf(s: State, u: { id: string; name: string }): Info {
   // 搬走點交寄出了、承租人還沒確認：仍算住著
   const out = s.cases.find((c: Case) => c.type === 'lease' && c.units.includes(u.id) && !!waitOf(c, 'out'));
   if (out) line.leased = line.overdue = `租給${x.who}，等對方確認搬走點交`;
-  return { ...u, kind, who: kind === 'self' ? '你' : (x.who ?? ''), line: cj(line[kind]), since: x.from, to: x.to, regId: x.regId, lease, going: goingOf(s, u.id), agent: m };
+  return { ...u, kind, who: kind === 'self' ? '你' : (x.who ?? ''), line: cj(line[kind]), since: x.from, to: x.to, regId: x.regId, lease, staying: !!lease && staying(s, lease), going: goingOf(s, u.id), agent: m };
 }
 export const infos = (s: State): Info[] => s.units.map((u: any) => infoOf(s, u));
 
-const COUNT: [Info['kind'], string][] = [['self', '自己住'], ['lend', '借人'], ['lendLate', '借人過期還沒還'], ['leased', '出租'], ['overdue', '租期過了還沒搬'], ['empty', '沒有人用'], ['none', '還沒登記']];
+const COUNT: [Info['kind'] | 'staying', string][] = [['self', '自己住'], ['lend', '借人'], ['lendLate', '借人過期還沒還'], ['leased', '出租'], ['staying', '租期滿了還住著'], ['overdue', '租期過了還沒搬'], ['empty', '沒有人用'], ['none', '還沒登記']];
 /** 整棟誰在用，一句話。 */
 export function whoLine(s: State): string {
-  const all = infos(s).map((i) => i.kind);
+  const all = infos(s).map((i) => (i.staying ? 'staying' : i.kind));
   if (all.length === 1) return infos(s)[0].line;
   return COUNT.map(([kind, text]) => [text, all.filter((k) => k === kind).length] as const).filter(([, n]) => n).map(([text, n]) => `${text} ${n}`).join('、');
 }

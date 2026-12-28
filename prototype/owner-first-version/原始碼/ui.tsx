@@ -268,7 +268,27 @@ export const Leave = ({ href, label = '先離開' }: { href: string; label?: str
 /* ---------- 最下面的橫條 ---------- */
 /** 產品畫面以外的一條：假資料標示、今天是哪天、跳到起點、快轉、倒回、重來。 */
 export function PrototypeBar({ at, onStart }: { at: StartKey; onStart: (key: StartKey) => void }) {
-  const { store, s, set, move } = useUi();
+  const { store, s, set, move, open } = useUi();
+  const picked = useRef<Skip | null>(null);
+  /** 中間有收租日：先說清楚這是示範，再問要不要代記。 */
+  const jumpAsk = (k: Skip): Ask => ({
+    title: `快轉到 ${k.label.slice(0, 10)}`,
+    text: '這是示範用的工具，不是產品功能。正式系統不會自己記收款，收到錢要由你記。',
+    fields: [
+      {
+        id: 'rents',
+        label: '中間到期的租金怎麼辦',
+        kind: 'radio',
+        options: [
+          { value: 'paid', label: '當作都收到了，幫我記好', note: '只有示範才會這樣' },
+          { value: 'none', label: '不要記，留給我自己記', note: '還沒記的會列成欠租' },
+        ],
+      },
+    ],
+    init: { rents: 'paid' },
+    ok: '快轉',
+    go: (v) => set((v.rents === 'none' ? k.bare! : k.go)(store)),
+  });
   const skips = s.asset?.stage === 'ready' ? dateSkips(s) : [];
   return (
     <aside aria-label="原型" className="fixed inset-x-0 bottom-0 z-20 flex h-(--prototype-bar) items-center gap-3 border-0 max-md:flex-wrap max-md:content-center max-md:gap-x-2 max-md:gap-y-1 max-md:px-2 border-t border-dashed bg-muted px-4 text-xs whitespace-nowrap text-muted-foreground">
@@ -305,9 +325,19 @@ export function PrototypeBar({ at, onStart }: { at: StartKey; onStart: (key: Sta
                 快轉日期
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="w-auto">
+            <DropdownMenuContent
+              align="end"
+              side="top"
+              className="w-auto"
+              // 選單收完才開對話框，和「其他」選單相同
+              onCloseAutoFocus={() => {
+                const k = picked.current;
+                picked.current = null;
+                if (k) open(jumpAsk(k));
+              }}
+            >
               {skips.map((k) => (
-                <DropdownMenuItem key={k.label} className="tabular-nums" onSelect={() => set(k.go(store))}>
+                <DropdownMenuItem key={k.label} className="tabular-nums" onSelect={() => (k.bare ? (picked.current = k) : set(k.go(store)))}>
                   {k.label}
                 </DropdownMenuItem>
               ))}
