@@ -1,16 +1,16 @@
 {
-  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-1816",
-      "trigger_condition": "PermissionRequest hook 用 git rev-parse --show-toplevel 依工作目錄找腳本；工作目錄在另一個放了同路徑腳本的 repo 時執行那一支，它能回傳放行",
-      "root_cause": "沿用同一設定檔其他 hook 的找腳本寫法，沒有考慮這個事件的輸出能放行；原測試只在 repo 根目錄執行",
+      "id": "PE-RENT-1820",
+      "trigger_condition": "更新程式從捷徑路徑執行時，判斷「是不是直接執行」的比對不成立，什麼都沒做就以 0 結束，外層把 0 當成更新成功",
+      "root_cause": "比對路徑時沒有先解開捷徑；而且用 0 當成功的代碼，分不出「做完了」和「什麼都沒做」",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
+      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
     }
   ]
 }

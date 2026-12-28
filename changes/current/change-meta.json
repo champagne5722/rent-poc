@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
-  "title": "雲端工作停在「要人按允許」的畫面：改成自動拒絕並說明改法（#1816）",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "title": "看板自己更新：檢查過才換上去，失敗時留著舊的並叫人來看（#1820）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1816"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1820"
 }

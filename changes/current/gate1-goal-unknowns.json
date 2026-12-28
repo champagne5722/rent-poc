@@ -1,31 +1,31 @@
 {
-  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
-  "business_problem": "雲端工作階段沒有人在旁邊時，遇到要人按允許的動作會停著等。先前雲端工人多次停在允許畫面，有的停了一小時以上沒有人知道，使用者得一直被問。",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "business_problem": "產品進度看板做好了，但要人手動產生；資料與歷史放在會被清掉的暫存資料夾。更新失敗時沒有人知道，使用者會把舊的狀況當成現在的。",
   "p1_success": {
-    "primary_metric": "要人按允許的呼叫讓雲端工作停著等人的時間，從有的超過 60 分鐘降到 0 分鐘（範圍：本專案單一 repo、讀得到這個 hook 的雲端工作階段）。目前只實測過三種呼叫（變數組路徑的 rm、get_environment、修改 .claude/settings.json），沒有長期統計。",
+    "primary_metric": "更新一次從手動變成一個指令，120 秒內做完（本機實測 12 到 15 秒）；五種故意弄壞之後，舊看板還在而且打得開的是 5／5。",
     "counter_metrics": [
-      "本機行為改變 0 處",
-      "hook 回傳放行 0 次",
-      "原本自動執行的呼叫被拒絕 0 次"
+      "更新失敗卻沒有人知道 0 次",
+      "看板出現電子郵件、金鑰、本機路徑 0 處",
+      "產品程式改動 0 個檔"
     ],
-    "stop_loss_line": "原本自動執行的呼叫被拒絕，或任何情況下 hook 回傳放行時，移除設定檔裡的 PermissionRequest 段落。",
-    "exception_escape_hatch": "本機不受影響；要人決定的事改在本機或設定頁做。整個改動能直接還原。",
-    "error_and_edge_handling": "hook 找不到腳本或 node 時結束碼 0、沒有輸出；逾時或出錯時輸出被丟棄。這些情況照原本方式詢問（工作會停下來），不會放行。",
-    "verification_timing": "開 PR 前跑腳本測試與 npm run verify；合併前另一家模型盲審。",
-    "if_p_then_q": "如果要人按允許的呼叫立刻得到拒絕與改法，雲端工作就能換寫法繼續做完，使用者不必一直回覆。",
+    "stop_loss_line": "看板換上去之後打不開，或件數明顯不對，就停掉排程，放回上一份。",
+    "exception_escape_hatch": "清單真的刪減很多時，用 --accept-smaller 放行一次件數檢查；整個改動能直接還原，看板仍可手動產生。",
+    "error_and_edge_handling": "產在旁邊、檢查過才換；任何一步失敗舊的不動，原因寫進 last-error.txt。同時跑兩次只有一個做事。歷史檔壞了接上一份，兩份都壞就停下來。更新程式自己當掉或不見了，由外層的 update.sh 認出來。",
+    "verification_timing": "開 PR 前在本機故意弄壞五種各試一次；合併前由另一家模型盲審。",
+    "if_p_then_q": "如果每次更新都先檢查再換，而且失敗會叫人，使用者打開看板就能當成現況看，不用再問做到哪。",
     "out_of_scope": [
-      "不改本機對話的行為",
-      "不自動放行任何動作",
-      "不攔 AskUserQuestion 與 ExitPlanMode",
-      "不改產品程式、資料庫與畫面",
-      "不改其他既有 hook"
+      "不改看板的畫面",
+      "不改產品程式（src、db）",
+      "不建排程，排程由主控建",
+      "不對外發佈看板",
+      "不改既有的檢查與部署流程"
     ],
-    "stakeholder_win_win": "使用者不必守著允許畫面；工作者拿到明確的改法，不空等。"
+    "stakeholder_win_win": "使用者看到的是現況；主控只在壞掉時才被叫，不用守著。"
   },
   "p2_direction": {
-    "restated_problem": "雲端工作停下來等人按允許的次數太多，使用者沒辦法一直回覆；要讓工作不必等人。",
+    "restated_problem": "看板要自己保持最新，壞了不能沒有人知道，也不能把好的那份弄丟。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "使用者 2026-12-29 原話「但頻率很高 怎麼可能我一直問你 想辦法解決」（由派工內容轉述）。這句確認的是目標；自動拒絕這個做法是工作者選的，使用者沒有個別確認。",
+    "conversation_alignment_basis": "使用者 2026-12-29 說「確定東西不會壞就先上吧」（由派工內容轉述）。這句確認的是先上線、不能壞；3 小時的門檻、結束碼與五種弄壞的情況由派工內容指定，做法是工作者選的，使用者沒有個別確認。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -33,14 +33,14 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff origin/dev...HEAD 排除 changes/ 有五個檔：.claude/settings.json、scripts/hooks 的 no-human-prompt 入口、腳本與測試、docs/agents/implementing.md；沒有 src、db 與 migration。"
+      "reviewer_model": "",
+      "basis": "可核對：git diff origin/dev...HEAD 沒有 src、db 與 migration；改的是 scripts/workbench、功能清單、package.json 的測試清單與它的測試。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：產品畫面沒有改。改變的是雲端工作階段裡代理遇到允許畫面時的行為。"
+      "reviewer_model": "",
+      "basis": "可核對：產品畫面沒有改。看板的版面沒有改，只把「太久沒更新」的提醒從 24 小時改成 3 小時，並在提醒之前自己重新讀一次檔案。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -50,12 +50,12 @@
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "開發工具的行為，沒有商業決定。"
+      "basis": "內部工具，沒有商業決定。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "這次的差異沒有付費、刪除資料或對外發佈。間接風險是代理被拒絕後換寫法刪掉救不回來的檔；訊息已改成一律不刪、留著回報。限制：這是文字要求，代理不照做時，由系統原本的允許流程把關，這支 hook 不會讓它更容易通過。"
+      "basis": "沒有付費、刪除資料或對外發佈；看板是本機檔案。"
     }
   },
   "ceo_approvals": [
@@ -67,31 +67,31 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "OpenAI gpt-6.1-terra",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。本機執行這支 hook 時會短暫顯示狀態文字，已改成不預告結果的說法。",
-      "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（已改成只執行本專案的那一支，附反例測試）。",
-      "system_reality_checker": "官方文件寫明多個 repo 的雲端工作階段與專案討論串不讀 repo 的 hook；沙盒指令的網路請求不經 PermissionRequest；逾時的 hook 輸出被丟棄。預設分支是 dev，併入後從含本改動的分支開的工作階段才有。有其他程式代替使用者回答允許時（例如 Agent SDK 的宿主），官方文件寫誰先回答就算誰的；沒有宿主的非互動執行可能直接拒絕。這張不保證所有宿主都一樣。",
-      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行；審查發現兩種例外：別的 repo 的同名腳本、執行環境帶進來的 Node 啟動選項或假的 node，能讓輸出變成放行。都已改成固定路徑與清空環境後執行，附反例測試。"
+      "frontline_opponent": "使用者開著看板的分頁不關，檔案更新了頁面還是舊的，三小時後標「沒有更新」，其實有更新。處置：標出來之前先重新讀一次檔案，讀完還是舊的才標。",
+      "extreme_edge_tester": "更新到一半電腦睡著、被強制關掉、磁碟滿了、兩個同時跑、歷史檔只剩一半。處置：都有測試或實際演練；睡著再醒來超過時間的那份不換上去。",
+      "system_reality_checker": "排程把「非 0」一律當成沒事，所以更新程式當掉、找不到 node、資料夾被移走都會安靜地沒人知道。處置：外層 update.sh 只認一個專用的成功代碼，其他一律叫人。排程自己沒有跑、或 update.sh 整個不見時，只能靠頁面 3 小時後的提醒。",
+      "business_guardrail_auditor": "repo 公開；PR 的差異掃過沒有電子郵件、金鑰、本機路徑，功能清單裡和權限修正有關的說明改成中性寫法。看板換上去之前掃全文。只用 champagne5722 的登入，金鑰只在記憶體。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "工作階段 cd 進另一個放了 scripts/hooks/no-human-prompt.mjs 的 repo，或執行環境帶了 NODE_OPTIONS，之後出現允許畫面。",
-        "consequence_if_ignored": "那個 repo 的程式被執行，而且能替使用者放行。",
-        "options_ab_and_recommendation": "A（已採用）：只用 $CLAUDE_PROJECT_DIR 找腳本，清空環境、固定搜尋路徑後執行，附反例測試。B：維持現狀，靠代理不進不明的 repo；擋不住。"
+        "concrete_case": "需求清單整理時合併了很多件，總數少於上次的七成。",
+        "consequence_if_ignored": "每小時都叫人，看板停在舊的那份。",
+        "options_ab_and_recommendation": "A（已採用）：不過就不換，人看過後用 --accept-smaller 放行一次。B：自動接受；清單被清空也會換上去，不建議。"
       },
       {
-        "concrete_case": "代理刪一個不是自己建立的檔被拒絕，照拒絕訊息把變數改成完整路徑，再送一次就刪掉了。",
-        "consequence_if_ignored": "原本要人點頭的刪除，變成換個寫法就能做，可能刪掉救不回來的東西。",
-        "options_ab_and_recommendation": "A（已採用）：被拒絕的刪除一律不准再送，留在原處並回報；測試擋住訊息再出現改寫的教法。B：准許改寫後只刪自己建立的檔；程式無法核對是誰建的，審查不接受。"
+        "concrete_case": "示範站走查紀錄的格式換了，程式讀不到任何一項。",
+        "consequence_if_ignored": "做得到的事全部變成還沒驗，看起來像整批退回。",
+        "options_ab_and_recommendation": "A（已採用）：走查項目數少於上次七成就不換並叫人。B：照樣換上去並標「沒讀到」；使用者會看到不完整的狀況，不建議。"
       },
       {
-        "concrete_case": "工作階段中途加了第二個 repo，或在專案討論串裡執行；或有人在設定加了篩選條件、改了型別、關掉 hook，測試照樣全過。",
-        "consequence_if_ignored": "hook 沒有讀到，工作照舊停在允許畫面，卻以為已經解決。",
-        "options_ab_and_recommendation": "A（建議）：文件寫明限制，需要時另查環境層級的設定是否可行（沒有查證）。B：在每個 repo 各放一份；依官方文件，多 repo 工作階段一樣不讀。 設定被改壞的部分已採用整段比對的測試，任何改動都失敗。"
+        "concrete_case": "看板讀的是這個分支工作資料夾裡的程式，有人清掉那個資料夾。",
+        "consequence_if_ignored": "更新停掉。",
+        "options_ab_and_recommendation": "A（建議）：合併後把設定指到固定的主資料夾。B：維持現狀；資料夾不見時會叫人，看板留著舊的。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型每輪都在盲審報告定稿之後才讀，共四輪、每輪換沒看過前一份的審查者：前三輪 FAIL，要求補上執行環境注入、拒絕訊息教人換寫法刪除、設定被改到失效而測試照過等情境；第四輪（82578f2）PASS，並提醒文字指示不能保證代理遵守、真實雲端逾時沒有實測。原文：https://github.com/champagne5722/rent-poc/pull/1817#issuecomment-8159160391"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }

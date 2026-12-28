@@ -1,33 +1,33 @@
 {
-  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
-  "spec_summary": "新增 PermissionRequest hook：雲端工作階段裡要人按允許的動作自動拒絕並說明改法，只拒絕不放行；本機不受影響；AskUserQuestion 與 ExitPlanMode 不攔。implementing.md 寫明 hook 與限制。",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "spec_summary": "新增 scripts/workbench：從 GitHub、程式庫與追蹤卡讀資料，產生產品進度看板、證明頁與漏接清單；update.sh 產在旁邊、檢查過才一次換上去，失敗留著舊的並寫原因，--for-schedule 給排程用。功能清單改成「使用者做得到的一件事」的格式。",
   "out_of_scope": [
-    "不改本機對話的行為",
-    "不自動放行任何動作",
-    "不攔 AskUserQuestion 與 ExitPlanMode",
-    "不改產品程式、資料庫與畫面",
-    "不改其他既有 hook"
+    "不改看板的畫面",
+    "不改產品程式（src、db）",
+    "不建排程，排程由主控建",
+    "不對外發佈看板",
+    "不改既有的檢查與部署流程"
   ],
   "system_impact_table": [
     {
-      "module": ".claude/settings.json",
-      "status": "modify",
-      "conflict_notes": "新增 PermissionRequest 段落。matcher 是所有工具；只在 Claude Code 需要允許決定時執行。既有的 SessionStart 與 PreToolUse 不改。"
+      "module": "scripts/workbench",
+      "status": "new",
+      "conflict_notes": "看板的產生、檢查、更新與測試。只讀 GitHub，不寫。畫面沿用後台的官方元件與主題顏色，不改它們。"
     },
     {
-      "module": "scripts/hooks",
+      "module": "docs/agents/feature-list.json",
       "status": "modify",
-      "conflict_notes": "新增 no-human-prompt.mjs 與測試檔；由現有的 script-tests 執行。"
+      "conflict_notes": "格式從階段與備註改成每件事、例子與憑據；讀它的只剩 scripts/workbench 與兩支文字檢查，兩支都通過。開著的 PR 有改到同一個檔的（#1778）後併的要解衝突。"
     },
     {
-      "module": "docs/agents/implementing.md",
+      "module": "package.json、scripts/ci/verify-scope.test.mjs",
       "status": "modify",
-      "conflict_notes": "重命令一節加一段說明。"
+      "conflict_notes": "test:scripts 加上 scripts/workbench 的測試，清單的比對測試跟著改。"
     },
     {
       "module": "changes",
       "status": "modify",
-      "conflict_notes": "本案交件檔；PE-RENT-031 結轉到 error-history.json。"
+      "conflict_notes": "本案交件檔；PE-RENT-1816 結轉到 error-history.json。"
     },
     {
       "module": "src、db",
@@ -63,6 +63,6 @@
     "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "開發工具的單一 hook，沒有新模組或產品流程。",
+  "skip_reason": "內部工具，沒有新的產品模組或流程。",
   "external_benchmark": null
 }
