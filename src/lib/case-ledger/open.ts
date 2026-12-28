@@ -85,9 +85,9 @@ export interface CancelledPeriods {
 /**
  * 合約提前終止：終止日之後才開始的期別改 cancelled，並把配在這些期別上的租金轉回預收租金（#1721）。
  * 終止日所在的期別不調整金額，也不取消（ADR-0050 決議 5）。已取消的期別不重複取消。
- * 先轉回預收、再取消期別：資料庫不讓還有有效配置的期別取消（migration 0620）。
+ * 先轉回預收、再取消期別：第二階段的資料庫規則不讓還有有效配置的期別取消（db/staged/ledger_guards_phase2.sql）。
  * 只處理這次取消的期別。之前就已取消、上面還留著有效配置的期別（#1721 修正前留下的）不動：既有資料要不要補正由使用者決定，
- * 筆數由 org.ledger_guard_violations() 列出（migration 0621）。
+ * 筆數由 org.ledger_guard_violations() 列出（migration 0620）。
  * 終止日格式不對時丟 RangeError。權限、鎖住案件（lockCase）與終止的業務判斷由呼叫端負責。
  */
 export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, terminationDate: string): Promise<CancelledPeriods> {

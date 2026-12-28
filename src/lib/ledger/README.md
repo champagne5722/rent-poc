@@ -57,15 +57,27 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 - 案件成員的讀取政策：出租人（代管案件是屋主）、承租人、共同承租人，與動作表的 `ledger.read` 一致。view `org.deposit_balances` 設了 `security_invoker`。
 - 收款帳戶是否屬於本組織由 MIL-118 處理，科目編碼目前只檢查格式。
 
-migration `0620_ledger_guards.sql`（#1721）再加四條，都是 BEFORE 觸發器，只擋之後的寫入：
+#1721 的資料庫防線分兩階段，都是 BEFORE 觸發器，只擋之後的寫入，不改既有的列。分階段的原因：migration 在流量切換之前執行，舊版程式還在服務（`docs/deployment.md`），會讓舊版正常操作失敗或互等的規則必須等新版全面上線後的下一次部署。
 
-- 已結束的案件不得新增分錄。終態是 `closed`、`aborted`、`terminated`、`expired`，和動作表的 `TERMINAL_CASE_STATES` 相同（`ledger-guards-schema.test.ts` 逐一比對）。觸發器先用 `FOR NO KEY UPDATE` 鎖住案件列，所以應用程式忘了鎖案件時，結案與分錄仍然依序。
+第一階段，migration `0621_ledger_guards.sql`（舊版程式仍能運作）：
+
+- 已結束的案件不得新增分錄。終態是 `closed`、`aborted`、`terminated`、`expired`，和動作表的 `TERMINAL_CASE_STATES` 相同（`ledger-guards-schema.test.ts` 逐一比對）。這一階段只讀案件的狀態、不鎖案件列，所以擋的是結案提交之後才開始的寫入；「分錄與結案同時送出」靠應用程式的案件鎖。
 - 同一個交易內結束案件並寫分錄不擋，先後都可以（續約結束在結案的同一個交易轉出押金）。案件進入終態時，觸發器在交易內的設定 `app.ledger_ending` 記下「交易編號:案件編號」，分錄的觸發器比對它。設定隨交易結束或 `ROLLBACK TO SAVEPOINT` 消失。這個記號擋的是程式的錯：它帶交易編號，別的交易留下或誤設的值對不上；應用程式刻意照格式寫出自己的交易編號就能繞過，所以它不是對惡意寫入的防線（`app.org_id` 等設定也是同樣的性質）。
-- 有效的配置不得指向已取消的期別：配置寫入時期別必須生效；期別還有有效配置時不得取消。所以取消期別之前必須先讓配置失效（見下面「已取消期別的租金轉回預收」）。
-- 每一期的有效配置合計不得超過應收金額。觸發器先鎖住期別列，同一期的配置依序寫入。
+- 配置寫入時期別必須生效，而且每一期的有效配置合計不得超過應收金額。觸發器先鎖住期別列，同一期的配置依序寫入。
 - 入帳確認的入帳日不得晚於今天（台北）。下限要看案件的租期，由 `confirmReceipt` 檢查。
+
+第二階段，`db/staged/ledger_guards_phase2.sql`（還不是 migration，搬的步驟在 `db/staged/README.md`）：
+
+- 分錄寫入前用 `FOR NO KEY UPDATE` 鎖住案件列。有了它，應用程式忘了鎖案件時，結案與分錄仍然依序。舊版的入帳確認先鎖押金台帳、到這裡才鎖案件，和先鎖案件的交易會互等，所以不能和舊版並存。
+- 期別還有有效配置時不得取消。加上第一階段的「配置寫入時期別必須生效」，合起來就是有效的配置不會指向已取消的期別。舊版的取消應收期別不會先讓配置失效，會被擋下，所以不能和舊版並存。
+- 測試現在就跑：`ledger-guards-phase2.test.ts` 與 `ledger-guards.pg.test.ts` 先跑完 `db/migrations/`，再套暫存檔。
+
+共同的前提與盤點：
+
+- 寫分錄的流程必須先鎖案件、再鎖押金台帳。
 - 這些檢查以 READ COMMITTED 為前提（`withTx` 的預設）。交易改用 REPEATABLE READ 以上時，並行的檢查不成立。
-- 既有資料不符的筆數由 `org.ledger_guard_violations()` 數（migration `0621`），部署時印出，不改寫任何資料。示範種子跑完必須五類都是 0（`seed.ledger-guards.test.ts`）。
+- 既有資料的盤點是 `org.ledger_guard_violations()`（migration `0620_ledger_guard_inventory.sql`，先於規則執行），部署時印出筆數，不改寫任何資料。每一類標明數得準（`exact`）或只能估計（`estimate`）：分錄的登錄時間是交易開始的時間，和結案的交易重疊時分不出誰先提交，所以「案件結束前後 60 秒內登錄的分錄」只能當上限。押金看餘額，和入帳確認的檢查同一個算法。示範種子跑完，數得準的五類必須都是 0（`seed.ledger-guards.test.ts`）。
+- `ledger-guards-migrate.test.ts` 演練第二個 migration 失敗後的狀態與重跑。
 
 ## 規則
 
@@ -131,6 +143,7 @@ migration `0620_ledger_guards.sql`（#1721）再加四條，都是 BEFORE 觸發
 - 同一個交易把這些配置標成失效，之後這筆錢和入帳時超額的預收沒有差別，預收租金餘額就是多收的金額。
 - 為什麼需要：入帳時租金配到期別、貸記租金收入；期別後來因提前終止而取消，那筆錢不再是租金。不轉回去，「先入帳再取消」與「先取消再入帳」會得到兩種帳，該退的金額也看不到。`terminate-order.property.test.ts` 用隨機的金額與終止日驗證兩種順序的帳相同。
 - 只處理這次取消的期別。修正前就已取消、上面還留著有效配置的期別不動，筆數由 `org.ledger_guard_violations()` 的 `allocation_on_cancelled_period` 列出，要不要補正由使用者決定。
+- 系統外結算（`src/lib/case-settlement/record.ts`）在結案的同一把鎖內做同一件事：案件記下了終止日、而使用者還沒按取消應收期別時，結案前先取消之後的期別並轉回預收。結案後不能再取消，不在那裡處理的話多繳的租金會留在租金收入。
 
 ## 新增事件（給 F 線等其他線）
 
@@ -163,5 +176,5 @@ const registry = extendLedgerRegistry(defaultLedgerRegistry, [handoverReleased, 
 - `post.guard.test.ts`：寫入入口只有本目錄能用。
 - `ledger.pg.test.ts`：真實 PostgreSQL（需 `TEST_DATABASE_URL`），含併發。
 - `confirm-receipt-limits.pglite.test.ts`、`receipt-settlement-race.pg.test.ts`（#1721）：入帳確認的案件狀態、入帳日範圍、押金上限；入帳與系統外結算同時送出（真實 PostgreSQL）。
-- `src/lib/pg/ledger-guards-schema.test.ts`、`src/lib/pg/ledger-guards.pg.test.ts`（#1721）：migration 0620、0621 的規則，後者是並行。
+- `src/lib/pg/ledger-guards-schema.test.ts`、`ledger-guards-phase2.test.ts`、`ledger-guards.pg.test.ts`、`ledger-guards-migrate.test.ts`（#1721）：盤點、兩個階段的規則、並行、migration 的失敗與重跑。
 - `src/lib/pg/ledger-schema.test.ts`：ADR-0015 實測結果的 15 個情境加欄位約束。

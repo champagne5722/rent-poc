@@ -12,7 +12,7 @@
 |---|---|---|
 | `open.ts` | `openCaseLedger(tx, caseId, terms)` | 合約全員完成時建立押金台帳與全部應收期別。已存在回 `already_open`。欄位不足以切期別時台帳照建、期別跳過並回報原因，不丟錯 |
 | `open.ts` | `cancelPeriodsAfterTermination(tx, caseId, terminationDate)` | 提前終止：終止日之後才開始的期別改 `cancelled`，回傳期別鍵與轉成預收租金的金額。配在被取消期別上的租金先轉回預收租金（`ledger/period-release.ts`，#1721），再取消期別。呼叫端是 `terminateCasePeriods` |
-| `terminate.ts` | `terminateCasePeriods(tx, caseId, terminationDate)` | R14（#1037）：先鎖住案件（和入帳確認、結案同一把鎖，#1721），案件在結算中才做（取消不能復原）。終止日必須在租期內，而且和案件記下的終止日（`getTerminationDate`）相同；沒有記下終止日時不能取消（#1721）。通過後呼叫 `cancelPeriodsAfterTermination`。route 是 `POST /api/cases/[id]/ledger/cancel-periods`，動作 `ledger.cancel_periods` |
+| `terminate.ts` | `terminateCasePeriods(tx, caseId, terminationDate)` | R14（#1037）：先鎖住案件（和入帳確認、結案同一把鎖，#1721），案件在結算中才做（取消不能復原）。終止日必須在租期內，而且和案件記下的終止日（`getTerminationDate`）相同；沒有記下終止日時不能取消（#1721）。通過後呼叫 `cancelPeriodsAfterTermination`。系統外結算在結案前也會呼叫它（使用者沒有先按取消時）。route 是 `POST /api/cases/[id]/ledger/cancel-periods`，動作 `ledger.cancel_periods` |
 | `reads.ts` | `getDepositLedger`、`getDepositBalance`、`listPeriods` | 讀取。餘額由 view `org.deposit_balances` 加總 |
 | `remitters.ts` | `addRemitterId`、`listRemitterIds`、`removeRemitterId` | 匯款識別。戶名與末五碼先正規化再存（`remitter-input.ts`） |
 | `default-accounts.ts` | `getDefaultAccounts`、`setDefaultAccounts` | 租金與押金的預設收款帳戶。帳戶必須屬於本組織且啟用中 |

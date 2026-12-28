@@ -3,7 +3,7 @@
 //
 // 為什麼在鎖內：route 的權限檢查（動作表的案件狀態）在鎖之前，同時送出的結案可能在檢查與寫入之間提交。
 // 這裡先鎖住案件列（和結案、取消應收期別同一把鎖），再讀狀態，所以入帳與結案只會有一個先成立，另一個照最新的狀態判斷。
-// 資料庫另有觸發器擋下已結束的案件新增分錄（migration 0620），這裡是讓使用者看得懂的那一層。
+// 資料庫另有觸發器擋下已結束的案件新增分錄（migration 0621），這裡是讓使用者看得懂的那一層。
 
 import { ledgerActions } from '../access/actions/ledger';
 import { getDepositBalance, getDepositLedger } from '../case-ledger/reads';
