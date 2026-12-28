@@ -2,7 +2,7 @@
 import { act, addDays, dueOf, type State } from './owner-rules';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const empty = (today: string): State => ({ asset: null, units: [], today, wording: 'unregistered', regs: [], cases: [], entries: [], docs: [], transfer: null, mortgageCleared: null, notified: null, seq: 100 });
+export const empty = (today: string): State => ({ asset: null, units: [], today, wording: 'unregistered', regs: [], cases: [], entries: [], docs: [], transfer: null, mortgageCleared: null, notified: null, seq: 100 });
 
 function play(today: string) {
   let s = empty(today);

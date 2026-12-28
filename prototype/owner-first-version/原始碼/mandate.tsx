@@ -5,8 +5,8 @@ import { FormBody } from './form';
 import { leaseStatus } from './lease-acts';
 import { CaseDocs, Log, Steps, fillYear, stepItem, yearHint } from './lease';
 import { backAct, mandateActs, mandateNow, mandateStatus } from './mandate-acts';
-import { R, agentEntries, agentHolds, amount, backItems, caseName, caseOf, cj, label, mandateStep, type Case, type Entry, type Values } from './store';
-import { ActButton, FormPage, Leave, More, PATH, Page, houseOf, mandatePath, rentPath, useUi, yuan } from './ui';
+import { R, agentEntries, agentHolds, deliveredEntries, handed, amount, backItems, caseName, caseOf, cj, label, mandateStep, type Case, type Entry, type Values } from './store';
+import { ActButton, FormPage, Leave, PATH, Page, houseOf, mandatePath, rentPath, useUi, yuan, type Act } from './ui';
 
 export function MandatePage({ id }: { id: string }) {
   const ui = useUi();
@@ -51,9 +51,8 @@ export function MandatePage({ id }: { id: string }) {
       {(step === 'returning' || step === 'done') && (
         <Part title="交還了哪些">
           <ItemGroup>
-            {items.map((x, i) => {
+            {items.map((x) => {
               const act = backAct(ui, m, x);
-              const first = items.findIndex((y) => backAct(ui, m, y)) === i;
               const undo = x.done && !sold && (x.key !== 'money' || m.delivered?.length) ? [mandateActs(ui, m).unback(x.key, x.title)] : [];
               return (
                 <Item key={x.key} role="listitem" size="sm" variant="outline">
@@ -62,10 +61,9 @@ export function MandatePage({ id }: { id: string }) {
                     {x.note && <ItemDescription className="tabular-nums">{x.note}</ItemDescription>}
                   </ItemContent>
                   <ItemActions>
-                    <span className="text-muted-foreground">{x.done ? '好了' : x.waiting ? '等業者' : '還沒'}</span>
-                    {/* 第一件的按鈕已經在右上角 */}
-                    {act && !first && <ActButton act={act} />}
-                    <More acts={undo} />
+                    <span className="w-16 text-muted-foreground">{x.done ? '好了' : x.waiting ? '等業者' : '還沒'}</span>
+                    {/* 每一列的按鈕同一個位置、同樣寬，沒有要按的也留著位置 */}
+                    <div className="w-56">{(act ?? undo[0]) && <ActButton act={act ?? undo[0]} wide />}</div>
                   </ItemActions>
                 </Item>
               );
@@ -105,7 +103,14 @@ export function MandatePage({ id }: { id: string }) {
           {waiting.length > 0 && <Grid first={6} head={['日期', '項目', '收到', '付出']} rows={[...waiting].reverse().map((e: Entry) => ({ id: e.id, cells: [e.date, e.item, e.in ? yuan(e.in) : '', e.out ? yuan(e.out) : ''] }))} />}
           {waiting.length > 0 && holds.net < 0 && <p className="text-muted-foreground">代管費比租金多 {yuan(-holds.net)}，會從下一次的租金扣。</p>}
           {m.delivered?.length ? (
-            <Grid head={['日期', '交給你', '金額']} rows={[...m.delivered].reverse().map((x: { on: string; amount: number }, i: number) => ({ id: `${x.on}-${i}`, cells: [x.on, '租金扣掉代管費', yuan(x.amount)] }))} />
+            <Grid
+              head={['日期', '包含哪幾期', '代收租金', '代管費', '交給你', '能做的事']}
+              rows={[...m.delivered].reverse().map((x: { on: string; amount: number; ids: string[] }, i: number) => {
+                const { rent, fee, periods, how, lines } = handed(s, deliveredEntries(s, x));
+                const see: Act = { label: '看明細', name: cj(`看明細：${x.on}，${periods}`), ask: () => ({ title: `${x.on} 交來 ${yuan(x.amount)}`, text: cj(`${how}。`), lines, ok: '看完了', view: true, go: () => '' }) };
+                return { id: `${x.on}-${i}`, cells: [x.on, periods, yuan(rent), fee ? yuan(fee) : '', yuan(x.amount), <ActButton key="a" act={see} />] };
+              })}
+            />
           ) : (
             waiting.length === 0 && <None>還沒有代收的錢。</None>
           )}
@@ -141,7 +146,7 @@ export function MandateTermsPage({ id }: { id: string }) {
             fields: [
               { id: 'from', label: '開始日', kind: 'date', half: true },
               { id: 'to', label: '結束日', kind: 'date', half: true, hint: yearHint },
-              { id: 'fee', label: '每月代管費（元）', kind: 'money', placeholder: '例如：2000', hint: '從代收的租金扣。' },
+              { id: 'fee', label: '每月代管費（元）', kind: 'money', placeholder: '例如：2000', hint: '從代收的租金扣。有收到租金的月份才扣，每個月扣一次。' },
             ],
           },
         ]}

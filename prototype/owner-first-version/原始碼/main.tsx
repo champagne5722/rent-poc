@@ -11,7 +11,7 @@ import { ExistingPage, RentPage, TermsPage } from './lease';
 import { MandatePage, MandateTermsPage } from './mandate';
 import { AddPage, ListPage, ReviewPage, WhoPage } from './register';
 import { SalePage } from './sale';
-import { R, caseOf, initial, run, type Case, type StartKey, type Store } from './store';
+import { R, caseOf, initial, run, switchTo, type Case, type StartKey, type Store } from './store';
 import { LIST, PATH, PrototypeBar, UiContext, casePath, mandatePath, termsPath, viewPath, type Ui } from './ui';
 
 /* R.useOf 是規則函式，不是 React Hook */
@@ -19,9 +19,9 @@ import { LIST, PATH, PrototypeBar, UiContext, casePath, mandatePath, termsPath, 
 const read = () => window.location.hash.slice(1) || PATH.list;
 
 /** 網址指到現在開不了的畫面時（例如按瀏覽器的上一頁），改開走得到的那一頁。 */
-function open(hash: string, { state: s, forms }: Store): { path: string; page: React.ReactNode; top?: boolean } {
+function open(hash: string, { state: s, forms, others }: Store): { path: string; page: React.ReactNode; top?: boolean } {
   const stage = s.asset?.stage;
-  if (hash === PATH.add && (!stage || stage === 'form')) return { path: hash, page: <AddPage />, top: true };
+  if (hash === PATH.add && (!stage || stage === 'form' || (s.transfer && others.every((o) => o.state.transfer)))) return { path: hash, page: <AddPage />, top: true };
   if (hash === PATH.list || !stage || stage === 'form') return { path: PATH.list, page: <ListPage />, top: true };
   if (stage === 'review') return { path: PATH.house, page: <ReviewPage />, top: true };
   const unset = (u: string) => !s.transfer && R.useOf(s, u).kind === 'none';
@@ -54,6 +54,12 @@ function App() {
   const fresh = useRef(false);
   useEffect(() => {
     const onHash = () => {
+      // 列表上點了另一棟：換成那一棟，再打開它的頁面
+      const past = read().match(/^\/properties\/past\/(\d+)$/)?.[1];
+      if (past) {
+        set((now) => switchTo(now, Number(past)));
+        window.history.replaceState(null, '', `#${PATH.house}`);
+      }
       setHash(read());
       if (!fresh.current) set((now) => (now.notice ? { ...now, notice: '' } : now));
       fresh.current = false;

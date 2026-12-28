@@ -1,6 +1,6 @@
 // 狀態與快轉。規則一律問 owner-rules 與 AssetRules，這裡只決定按鈕對到哪些動作。
-import { act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, periodsOf, renewalOf, stepOf, type Case, type State } from './owner-rules';
-import { START_LABEL, seed, type StartKey } from './seeds';
+import { NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, periodsOf, renewalOf, stepOf, type Case, type State } from './owner-rules';
+import { START_LABEL, empty, seed, type StartKey } from './seeds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export * from './owner-rules';
@@ -11,12 +11,23 @@ export interface Store {
   state: State;
   /** 填到一半的表單：離開再回來、退回修改時不用重填。 */
   forms: Record<string, Values>;
+  /** 其他不動產：賣掉之後再登錄下一棟時，原本那一棟放在這裡。 */
+  others: { state: State; forms: Record<string, Values> }[];
   /** 剛做完的事，在頁面上方寫一行。 */
   notice: string;
   /** 原型的「倒回」：快轉或跳起點之前的樣子。做了別的事就沒有了。 */
   rewind: { label: string; store: Store; path: string } | null;
 }
-export const initial = (key: StartKey = 'begin'): Store => ({ state: seed(key), forms: {}, notice: '', rewind: null });
+export const initial = (key: StartKey = 'begin'): Store => ({ state: seed(key), forms: {}, others: [], notice: '', rewind: null });
+/** 登錄下一棟：現在這一棟收到旁邊，從空白開始，今天是同一天。 */
+export const another = (now: Store): Store => ({ state: empty(now.state.today), forms: {}, others: [...now.others, { state: now.state, forms: now.forms }], notice: '', rewind: null });
+/** 換看另一棟。兩棟的今天是同一天。 */
+export function switchTo(now: Store, i: number): Store {
+  const next = now.others[i];
+  if (!next) return now;
+  const state = next.state.today < now.state.today ? act(next.state, { type: 'goto', to: now.state.today }).state : next.state;
+  return { ...now, state, forms: next.forms, others: now.others.map((o, k) => (k === i ? { state: now.state, forms: now.forms } : o)), notice: '', rewind: null };
+}
 
 export type Result = { store: Store; blocked: string };
 /** 依序做幾個動作，任何一個被擋下就全部不算。 */
@@ -97,7 +108,7 @@ export function dateSkips(s: State): Skip[] {
     add(m.from, `${label(s, m.units)}委託開始`);
     add(addDays(mandateEnd(m), 1), `${label(s, m.units)}委託結束的隔天`);
   }
-  for (const r of s.regs.filter((x: any) => x.kind === 'lend' && !x.replaced && !x.leftOn)) add(addDays(r.to, 1), `${label(s, r.units)}${r.who}過了期限還沒還`);
+  for (const r of s.regs.filter((x: any) => x.kind === 'lend' && !x.replaced && !x.leftOn && x.to !== NO_END)) add(addDays(r.to, 1), `${label(s, r.units)}${r.who}過了期限還沒還`);
   add(addMonths(s.today, 1), '過一個月');
   const days = new Map<string, string[]>();
   for (const [day, text] of list.sort((a, b) => (a[0] < b[0] ? -1 : 1))) days.set(day, [...(days.get(day) ?? []), text]);

@@ -5,8 +5,8 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { DocRows, Grid, None, Part, Tag, entryActs, putDoc } from './content';
 import { FormBody } from './form';
 import { leaseNow, leaseStatus } from './lease-acts';
-import { R, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
-import { FormPage, Leave, More, PATH, Page, existingPath, houseOf, rentPath, useUi, yuan, type Status } from './ui';
+import { NO_END, R, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositResult, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
+import { ActButton, FormPage, Leave, More, PATH, Page, existingPath, houseOf, rentPath, useUi, yuan, type Status } from './ui';
 import { toDate } from '../../asset-screens/原始碼/fields';
 
 /* R.useOf 是規則函式，不是 React Hook */
@@ -53,7 +53,7 @@ function Rents({ c }: { c: Case }) {
   const next = c.closedOn || c.movedOut ? undefined : list.find((p) => p.due > s.today);
   const rows = [...list.filter((p) => p.due <= s.today || p.paid), ...(next && !next.paid ? [next] : [])].reverse();
   if (!rows.length) return <None>還沒有要收的租金。</None>;
-  const tag = (p: (typeof list)[number]): Status => (!p.left ? { label: '收到了', tone: 'success' } : p.due > s.today ? { label: '還沒到', tone: 'neutral' } : c.closedOn ? { label: '沒收齊', tone: 'neutral' } : p.paid ? { label: '只收到一部分', tone: 'warning' } : { label: p.due < s.today ? '過了還沒收' : '今天要收', tone: p.due < s.today ? 'error' : 'warning' });
+  const tag = (p: (typeof list)[number]): Status => (p.left <= 0 ? { label: '收到了', tone: 'success' } : p.due > s.today ? { label: '還沒到', tone: 'neutral' } : c.closedOn ? { label: '沒收齊', tone: 'neutral' } : p.paid ? { label: '只收到一部分', tone: 'warning' } : { label: p.due < s.today ? '過了還沒收' : '今天要收', tone: p.due < s.today ? 'error' : 'warning' });
   return (
     <>
       <Grid
@@ -62,12 +62,20 @@ function Rents({ c }: { c: Case }) {
         unit="期"
         rows={rows.map((p) => {
           const got: Entry[] = s.entries.filter((e: Entry) => e.caseId === c.id && e.period === p.key && !R.voided(s, e));
-          return { id: p.key, cells: [`${p.from} 到 ${p.to}`, p.due, <Tag key="t" status={tag(p)} />, yuan(p.amount), p.paid ? yuan(p.paid) : '', got.length === 1 ? <More key="a" acts={entryActs(ui, got[0])} name={`${p.from.slice(0, 7)} 租金`} /> : null] };
+          return { id: p.key, keep: !c.closedOn && p.due <= s.today && p.left > 0, cells: [`${p.from} 到 ${p.to}`, p.due, <Tag key="t" status={tag(p)} />, yuan(p.amount), p.paid ? yuan(p.paid) : '', got.length === 1 ? <More key="a" acts={entryActs(ui, got[0])} name={`${p.from.slice(0, 7)} 租金`} /> : null] };
         })}
       />
       {agent && <p className="text-muted-foreground">{agent.who}代收的，由業者記，每月扣掉代管費後交給你。</p>}
     </>
   );
+}
+/** 押金結清之後去了哪裡，由帳算出來。 */
+function depositText(s: State, c: Case): string {
+  const r = depositResult(s, c);
+  if (!r) return `${yuan(c.deposit)}，${HOW[depositState(s, c).list.at(-1)!.at]}`;
+  if (r.back === r.total) return `${yuan(r.total)}，全部退還`;
+  const parts = ([['退還', r.back], ['抵租金', r.rent], ['扣修理費', r.fix], ['當補償', r.comp]] as const).filter(([, n]) => n);
+  return `${yuan(r.total)}：${parts.map(([text, n]) => `${text} ${yuan(n)}`).join('、')}`;
 }
 const HOW: Record<string, string> = { agent: '', seller: '你保管', buyer: '已經交給買方', tenant: '已經退還', renewal: '轉到續約' };
 export const Log = ({ c }: { c: Case }) => (
@@ -120,7 +128,7 @@ export function RentPage({ id }: { id: string }) {
       lead={sold && !open ? { headline: '房子賣掉了，這裡只能看', detail: '租約後來怎樣，在賣房那一頁看。' } : { headline: now.headline, detail: now.detail }}
       main={open ? now.main : null}
       second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : [{ label: '看賣掉的經過', href: PATH.sale }]}
-      more={sold ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])]}
+      more={sold ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])].filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i)}
       skip={sold ? null : now.skip}
       facts={
         c.from
@@ -128,11 +136,31 @@ export function RentPage({ id }: { id: string }) {
               { label: '房客', value: c.who },
               { label: '租期', value: `${c.from} 到 ${c.to}` },
               { label: '每月租金', value: yuan(c.rent) },
-              { label: '押金', value: !c.deposit ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : lived && dep.list.length ? `${yuan(c.deposit)}，${HOW[dep.list.at(-1)!.at]}` : `${yuan(c.deposit)}，${old && !lived ? '開始時從上一份轉來' : '還沒收'}` },
+              { label: '押金', value: !c.deposit ? '不收' : dep.held ? `${yuan(dep.held)}，${holderName(s, dep.list.find((d) => d.held)!)}保管` : (lived || c.rescindedOn) && dep.list.length ? depositText(s, c) : `${yuan(c.deposit)}，${old && !lived ? '開始時從上一份轉來' : '還沒收'}` },
             ]
           : []
       }
     >
+      {open && !!now.others?.length && (
+        <Part title="還有這些事">
+          <ItemGroup>
+            {now.others.map((m) => (
+              <Item key={m.kind} role="listitem" size="sm" variant="outline">
+                <ItemContent className="min-w-0">
+                  <ItemTitle>{m.headline}</ItemTitle>
+                  <ItemDescription className="tabular-nums">{m.detail}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {(m.second ?? []).map((a) => (
+                    <ActButton key={a.label} act={a} />
+                  ))}
+                  {m.main && <ActButton act={m.main} />}
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
+        </Part>
+      )}
       {!lived && step !== 'refund' && (
         <Part title="進度">
           <Steps items={progress(s, c)} />
@@ -159,7 +187,7 @@ export const fillYear = (v: Values, changed: string): Values => {
 export const yearHint = (v: Values) => (v.to && v.to === v.autoTo ? '先幫你填滿一年，可以改。' : undefined);
 
 /** 這幾個單位最早哪天能開始租，和卡在哪一個。 */
-function earliest(s: State, c: Case): { day: string; why: string } {
+function earliest(s: State, c: Case): { day: string; why: string; stuck?: string } {
   const old = oldOf(s, c);
   if (old) return { day: addDays(old.to, 1), why: `上一份租到 ${old.to}` };
   return c.units
@@ -167,6 +195,9 @@ function earliest(s: State, c: Case): { day: string; why: string } {
       const x = R.useOf(s, u);
       const where = label(s, [u]);
       if (x.kind === 'leased') return { day: addDays(x.to, 1), why: cj(`${where}租給${x.who}到 ${x.to}`) };
+      const out = s.cases.find((o: Case) => o.type === 'lease' && o.units.includes(u) && o.movedOut >= s.today);
+      if (out) return { day: addDays(out.movedOut, 1), why: cj(`${where}${out.who} ${out.movedOut} 才搬走`) };
+      if (x.kind === 'lend' && x.to === NO_END) return { day: NO_END, why: '', stuck: cj(`${where}借給${x.who}，沒有定到哪天。要先記下${x.who}搬走。`) };
       if (x.kind === 'lend') return { day: addDays(x.to, 1), why: cj(`${where}借給${x.who}到 ${x.to}`) };
       return { day: s.today, why: '已經過去的日子不能選' };
     })
@@ -210,7 +241,7 @@ export function TermsPage({ id }: { id: string }) {
           },
           RENT_FIELDS(old ? '變多會請你補收，變少會請你退還差額。最多兩個月租金。' : undefined),
         ]}
-        check={(x) => ({ from: x.from < free.day ? `${free.why}。請選 ${free.day} 或之後的日期。` : '', to: x.to < x.from ? `結束日比開始日早。請選 ${x.from} 之後的日期。` : '', deposit: tooMuch(x) })}
+        check={(x) => ({ from: free.stuck ? free.stuck : x.from < free.day ? `${free.why}。請選 ${free.day} 或之後的日期。` : '', to: x.to < x.from ? `結束日比開始日早。請選 ${x.from} 之後的日期。` : '', deposit: tooMuch(x) })}
         ok="存好，下一步"
         cancel={<Leave href={rentPath(id)} />}
         go={(x) => act([{ type: 'terms', id, who: x.who ?? c.who, email: x.email, from: x.from, to: x.to, rent: amount(x.rent), deposit: amount(x.deposit) }], '', rentPath(id))}

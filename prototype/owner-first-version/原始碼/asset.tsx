@@ -3,8 +3,8 @@ import { ChevronRightIcon } from 'lucide-react';
 import Link from 'next/link';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/reui/official/ui/item';
 import { Grid, None, Pairs, Part, RowLink, Strong, isDoing } from './content';
-import { saleLeft } from './sale';
-import { R, cj, goingOf, label, saleOf, type Case, type State } from './store';
+import { saleLeft, saleLeftText } from './sale';
+import { R, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
 import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
 import { leaseNow } from './lease-acts';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-acts';
@@ -18,12 +18,15 @@ const facts = (s: State) =>
     ['有什麼限制', R.limits(s)],
   ] as const;
 
-function Doors({ s }: { s: State }) {
+function Doors() {
+  const ui = useUi();
+  const { s } = ui;
+  const left = s.transfer ? saleLeft(ui).all : 0;
   const l = R.ledger(s);
   const held = R.depositTotals(s).held;
   const doing = s.cases.filter((c: Case) => isDoing(s, c)).length;
   const doors: [View, string][] = [
-    ['matters', `${doing ? `${doing} 件` : '現在沒有'}，也看得到現在與以前的租約`],
+    ['matters', `${left ? `交接還有 ${left} 件` : doing ? `${doing} 件` : '現在沒有'}，也看得到現在與以前的租約`],
     ['money', `${l.none ? '還沒有收支' : `收支剩 ${yuan(l.left)}`}${held ? `，另外保管押金 ${yuan(held)}` : ''}`],
     ['docs', `${s.docs.length} 份`],
   ];
@@ -46,18 +49,18 @@ function Doors({ s }: { s: State }) {
   );
 }
 
-/** 賣掉之後：變成以前持有的，只能看。四項現況停在過戶前一天。 */
+/** 賣掉之後：變成以前持有的，只能看。四項現況停在過戶前一刻。 */
 function Sold() {
   const ui = useUi();
   const { s } = ui;
-  const left = saleLeft(ui);
+  const left = saleLeft(ui).all;
   const go: Act = { label: left ? '繼續辦交接' : '看賣掉的經過', href: PATH.sale };
   return (
-    <Page title={s.asset.name} status={{ label: '以前持有的', tone: 'neutral' }} context={about(s)} lead={{ headline: `${s.transfer.date} 過戶給買方了`, detail: left ? `還有 ${left} 件要交接。` : '交接都辦完了。這裡留著以前的紀錄。' }} main={left ? go : null} second={left ? [] : [go]}>
+    <Page title={s.asset.name} status={{ label: '以前持有的', tone: 'neutral' }} context={about(s)} lead={{ headline: `${s.transfer.date} 過戶給買方了`, detail: left ? saleLeftText(ui) : '交接都辦完了。這裡留著以前的紀錄。' }} main={left ? go : null} second={left ? [] : [go]}>
       <Part title="賣掉以前的樣子">
-        <Pairs items={facts(R.frozenForSeller(s))} />
+        <Pairs items={facts(beforeSale(s))} />
       </Part>
-      <Doors s={s} />
+      <Doors />
     </Page>
   );
 }
@@ -123,7 +126,7 @@ export function AssetPage() {
           <Grid head={['日期', '什麼事', '還有幾天']} rows={soon.map((x) => ({ id: x.date + x.text, link: !!x.href, cells: [x.date, x.href ? <RowLink key="t" href={x.href}>{x.text}</RowLink> : x.text, `${x.days} 天`] }))} />
         </Part>
       )}
-      <Doors s={s} />
+      <Doors />
       <Part title="房子資料">
         <Pairs items={facts(s)} />
       </Part>

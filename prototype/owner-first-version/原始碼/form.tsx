@@ -251,7 +251,7 @@ const Lines = ({ lines }: { lines?: readonly string[] }) =>
     <ul className="flex flex-col gap-1 text-sm">
       {lines.map((line) => (
         <li key={line} className="wrap-anywhere">
-          {line}
+          {line.replace(/(\d) 元/g, '$1\u00a0元')}
         </li>
       ))}
     </ul>

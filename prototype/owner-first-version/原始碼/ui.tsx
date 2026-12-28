@@ -1,5 +1,5 @@
 // 各畫面共用的小件：網址、外框、能做的一件事（按鈕與「其他」選單）、原型的快轉與最下面的橫條。
-import { createContext, use, useRef, type ReactNode } from 'react';
+import { createContext, use, useId, useRef, type ReactNode } from 'react';
 import { ArrowRightIcon, ChevronDownIcon, FastForwardIcon, RotateCcwIcon, Undo2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { PageShell } from '@/components/reui/blocks/sidebar-07/page-shell';
@@ -16,7 +16,7 @@ import { R, START_LABEL, dateSkips, type Skip, type StartKey, type State, type S
 
 export type Status = React.ComponentProps<typeof StatusTag>['status'];
 const HOUSE = '/properties/house';
-export const PATH = { list: '/properties', add: '/properties/new', house: HOUSE, who: `${HOUSE}/who`, entry: `${HOUSE}/money/new`, sale: `${HOUSE}/sale` };
+export const PATH = { list: '/properties', add: '/properties/new', past: '/properties/past', house: HOUSE, who: `${HOUSE}/who`, entry: `${HOUSE}/money/new`, sale: `${HOUSE}/sale` };
 export const rentPath = (id: string) => `${HOUSE}/rent/${id}`;
 export const mandatePath = (id: string) => `${HOUSE}/mandate/${id}`;
 export const casePath = (c: { type: string; id: string }) => (c.type === 'lease' ? rentPath(c.id) : c.type === 'mandate' ? mandatePath(c.id) : PATH.sale);
@@ -28,7 +28,7 @@ export type View = keyof typeof VIEWS;
 export const viewPath = (view: View) => (view === 'units' ? HOUSE : `${HOUSE}/${view}`);
 export const LIST = { label: NAV_LABEL.properties, href: PATH.list };
 export const SIDEBAR = officialSidebar({ pathname: PATH.list, identity: { kind: 'owner', label: '陳先生' }, account: { displayName: '陳先生', orgName: '屋主' } }).sidebar;
-export const yuan = (n: number) => `${R.money(n)} 元`;
+export const yuan = (n: number) => `${R.money(n)}\u00a0元`;
 export const houseOf = (s: State) => ({ label: s.asset?.name ?? '', href: PATH.house });
 
 /* ---------- 能做的一件事 ---------- */
@@ -40,6 +40,8 @@ export interface Act {
   ask?: () => Ask;
   href?: string;
   run?: () => void;
+  /** 現在做不到的原因。有寫就不能按，原因寫在旁邊。 */
+  off?: string;
 }
 export interface Ui {
   store: Store;
@@ -55,12 +57,25 @@ export const useUi = () => use(UiContext);
 
 const start = (ui: Ui, act: Act) => (act.ask ? ui.open(act.ask()) : act.href ? go(act.href) : act.run?.());
 
-export function ActButton({ act, primary }: { act: Act; primary?: boolean }) {
+export function ActButton({ act, primary, wide }: { act: Act; primary?: boolean; wide?: boolean }) {
   const ui = useUi();
+  const why = useId();
   const variant = primary ? 'default' : 'outline';
+  const width = wide ? 'w-full' : undefined;
+  if (act.off)
+    return (
+      <div className="flex items-center gap-2">
+        <span id={why} className="max-w-sm text-sm text-balance wrap-anywhere text-muted-foreground">
+          {act.off}
+        </span>
+        <Button variant="outline" disabled aria-label={act.name} aria-describedby={why}>
+          {act.label}
+        </Button>
+      </div>
+    );
   if (act.href)
     return (
-      <Button asChild variant={variant}>
+      <Button asChild variant={variant} className={width}>
         <Link href={act.href} aria-label={act.name}>
           {act.label}
           <ArrowRightIcon data-icon="inline-end" />
@@ -68,7 +83,7 @@ export function ActButton({ act, primary }: { act: Act; primary?: boolean }) {
       </Button>
     );
   return (
-    <Button variant={variant} aria-label={act.name} onClick={() => start(ui, act)}>
+    <Button variant={variant} className={width} aria-label={act.name} onClick={() => start(ui, act)}>
       {act.label}
     </Button>
   );
@@ -102,8 +117,11 @@ export function More({ acts, name }: { acts: readonly Act[]; name?: string }) {
         }}
       >
         {acts.map((a) => (
-          <DropdownMenuItem key={a.label} onSelect={() => (picked.current = a)}>
-            {a.label}
+          <DropdownMenuItem key={a.label} disabled={!!a.off} onSelect={() => (picked.current = a)}>
+            <div className="flex max-w-xs flex-col">
+              {a.label}
+              {a.off && <span className="wrap-anywhere whitespace-normal">{a.off}</span>}
+            </div>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

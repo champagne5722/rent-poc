@@ -1,7 +1,7 @@
 // 一個單位現在怎樣、能做什麼，還有整棟「要處理的事」的順序。排法 A、B、C 都能問這裡，差別只在擺哪裡。
 import type { FieldDef } from './form';
-import { MY_TURN, R, agentOf, caseName, cj, daysTo, dueOf, goingOf, label, mandateStep, newId, saleOf, stepOf, type Case, type State } from './store';
-import { SOON, leaseActs, leaseNow, lendOut } from './lease-acts';
+import { MY_TURN, NO_END, R, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
+import { SOON, leaseNow, leaveUnit, lendOut, matterList } from './lease-acts';
 import { mandateNow as mandateGuide } from './mandate-acts';
 import { PATH, casePath, existingPath, mandatePath, rentPath, type Act, type Ui } from './ui';
 
@@ -31,32 +31,37 @@ export function infoOf(s: State, u: { id: string; name: string }): Info {
   const line: Record<Info['kind'], string> = {
     none: '還沒登記誰在用',
     self: `你自己住，${x.from} 起`,
-    lend: `借給${x.who}，到 ${x.to}`,
+    lend: `借給${x.who}，${untilText(x.to ?? '')}`,
     lendLate: `借給${x.who}，${x.to} 就到期了，還沒還`,
     empty: days ? `沒有人用，空了 ${days} 天` : '沒有人用，今天起空著',
     leased: `租給${x.who}，到 ${x.to}`,
     overdue: `租給${x.who}，${x.to} 就到期了，還沒搬`,
   };
   const kind = x.kind as Info['kind'];
-  const gone = lease?.movedOut ? `${lease.who}今天搬走了` : '';
-  return { ...u, kind, who: kind === 'self' ? '你' : (x.who ?? ''), line: cj(gone || line[kind]), since: x.from, to: x.to, regId: x.regId, lease, going: goingOf(s, u.id), agent: agent && s.cases.find((c: Case) => c.id === agent) };
+  return { ...u, kind, who: kind === 'self' ? '你' : (x.who ?? ''), line: cj(line[kind]), since: x.from, to: x.to, regId: x.regId, lease, going: goingOf(s, u.id), agent: agent && s.cases.find((c: Case) => c.id === agent) };
 }
 export const infos = (s: State): Info[] => s.units.map((u: any) => infoOf(s, u));
 
 const COUNT: [Info['kind'], string][] = [['self', '自己住'], ['lend', '借人'], ['lendLate', '借人過期還沒還'], ['leased', '出租'], ['overdue', '租期過了還沒搬'], ['empty', '沒有人用'], ['none', '還沒登記']];
-/** 整棟誰在用，一句話。今天搬走的就算空出來了。 */
+/** 整棟誰在用，一句話。 */
 export function whoLine(s: State): string {
-  const all = infos(s).map((i) => (i.lease?.movedOut ? 'empty' : i.kind));
+  const all = infos(s).map((i) => i.kind);
   if (all.length === 1) return infos(s)[0].line;
   return COUNT.map(([kind, text]) => [text, all.filter((k) => k === kind).length] as const).filter(([, n]) => n).map(([text, n]) => `${text} ${n}`).join('、');
 }
 
+export const LEND_TERM = [
+  { value: 'date', label: '說好借到哪一天' },
+  { value: 'open', label: '沒有定日期' },
+];
+export const lendTo = (term: string, to: string) => (term === 'open' ? NO_END : to);
 const lendFields = (s: State, who?: string): FieldDef[] => [
   ...(who ? [] : [{ id: 'who', label: '借給誰', kind: 'text', placeholder: '例如：弟弟' } as FieldDef]),
-  { id: 'to', label: '借到哪一天', kind: 'date', hint: '到期前會列在資產頁提醒你。' },
+  { id: 'term', label: '借多久', kind: 'select', options: LEND_TERM },
+  { id: 'to', label: '借到哪一天', kind: 'date', hint: '到期前會列在資產頁提醒你。', show: (v) => v.term !== 'open' },
   { id: 'file', label: '借用契約', kind: 'file', optional: true },
 ];
-const lendCheck = (s: State) => (v: Record<string, string>): Record<string, string> => ({ to: v.to < s.today ? `要在今天 ${s.today} 之後。` : '' });
+const lendCheck = (s: State) => (v: Record<string, string>): Record<string, string> => ({ to: v.term !== 'open' && v.to < s.today ? `要在今天 ${s.today} 之後。` : '' });
 
 /** 換人用、開始出租、委託：對一個單位能做的所有事。 */
 export function unitActs(ui: Ui, i: Info) {
@@ -82,20 +87,21 @@ export function unitActs(ui: Ui, i: Info) {
               { value: 'empty', label: '沒有人用' },
             ],
           },
-          ...lendFields(s).map((f) => ({ ...f, show: (v: Record<string, string>) => v.kind === 'lend' })),
+          ...lendFields(s).map((f) => ({ ...f, show: (v: Record<string, string>) => v.kind === 'lend' && (!f.show || f.show(v)) })),
         ],
+        init: { term: 'date' },
         check: (v) => (v.kind === 'lend' ? lendCheck(s)(v) : {}),
         ok: '存好',
-        go: (v) => (v.kind === 'leased' ? void (window.location.hash = existingPath(i.id)) : act([use(v.kind, v.kind === 'lend' ? { who: v.who, to: v.to, file: v.file } : {})], cj(`${i.name}記好了。`))),
+        go: (v) => (v.kind === 'leased' ? void (window.location.hash = existingPath(i.id)) : act([use(v.kind, v.kind === 'lend' ? { who: v.who, to: lendTo(v.term, v.to), file: v.file } : {})], cj(`${i.name}記好了。`))),
       }),
     } as Act,
     existing: { label: '補上現在的租約', href: existingPath(i.id) } as Act,
     self: { label: '改成自己住', ask: () => ({ title: cj(`${i.name}改成你自己住？`), text: `從今天 ${s.today} 起算。之後想出租，隨時可以再改。`, ok: '改成自己住', go: () => act([use('self')], cj(`${i.name}從今天起你自己住。`)) }) } as Act,
-    lend: { label: '借給別人', ask: () => ({ title: cj(`把${i.name}借給別人`), text: `從今天 ${s.today} 起算，沒有收租金。`, fields: lendFields(s), check: lendCheck(s), ok: '存好', go: (v) => act([use('lend', { who: v.who, to: v.to, file: v.file })], cj(`${i.name}從今天起借給${v.who}。`)) }) } as Act,
-    longer: { label: '延長借用', ask: () => ({ title: `讓${i.who}繼續借`, text: `原本借到 ${i.to}。`, fields: lendFields(s, i.who), check: lendCheck(s), ok: '存好', go: (v) => act([use('lend', { who: i.who, to: v.to, file: v.file })], cj(`${i.name}借給${i.who}到 ${v.to}。`)) }) } as Act,
-    empty: { label: '不再自己住', ask: () => ({ title: cj(`${i.name}不再自己住了？`), text: cj(`從今天 ${s.today} 起，${i.name}會寫成沒有人用。自己住的紀錄會留著。`), ok: '不再自己住', go: () => act([use('empty')], cj(`${i.name}從今天起沒有人用。`)) }) } as Act,
+    lend: { label: '借給別人', ask: () => ({ title: cj(`把${i.name}借給別人`), text: `從今天 ${s.today} 起算，沒有收租金。`, fields: lendFields(s), init: { term: 'date' }, check: lendCheck(s), ok: '存好', go: (v) => act([use('lend', { who: v.who, to: lendTo(v.term, v.to), file: v.file })], cj(`${i.name}從今天起借給${v.who}。`)) }) } as Act,
+    longer: { label: i.to === NO_END ? '改借到哪一天' : '延長借用', ask: () => ({ title: `讓${i.who}繼續借`, text: i.to === NO_END ? '原本沒有定到哪天。' : `原本借到 ${i.to}。`, fields: lendFields(s, i.who), init: { term: 'date' }, check: lendCheck(s), ok: '存好', go: (v) => act([use('lend', { who: i.who, to: lendTo(v.term, v.to), file: v.file })], cj(`${i.name}借給${i.who}，${untilText(lendTo(v.term, v.to))}。`)) }) } as Act,
+    empty: leaveUnit(ui, i.id, { label: '不再自己住', title: cj(`${i.name}不再自己住了？`), text: cj(`從那天起，${i.name}會寫成沒有人用。自己住的紀錄會留著。`) }),
     lendOut: lendOut(ui, i.id, i.who),
-    fix: reg?.prev ? ({ label: '更正：這筆記錯了', ask: () => ({ title: cj(`拿掉${i.name}這筆登記？`), text: cj(`現在記的是「${i.line}」。拿掉後，會回到登記之前的樣子。`), ok: '拿掉', go: () => act([{ type: 'unuse', id: i.regId }], cj(`${i.name}剛才那筆登記拿掉了。`)) }) } as Act) : null,
+    fix: reg?.prev ? ({ label: '更正：這筆記錯了', off: whyNot(s, { type: 'unuse', id: i.regId }), ask: () => ({ title: cj(`拿掉${i.name}這筆登記？`), text: cj(`現在記的是「${i.line}」。拿掉後，會回到登記之前的樣子。`), ok: '拿掉', go: () => act([{ type: 'unuse', id: i.regId }], cj(`${i.name}剛才那筆登記拿掉了。`)) }) } as Act) : null,
     rent: rentOut(ui, i.id),
   };
 }
@@ -188,29 +194,28 @@ export function todosOf(ui: Ui): Todo[] {
     if (c.type === 'lease') {
       const step = stepOf(s, c);
       const now = leaseNow(ui, c);
-      if (!now.main) continue;
       const base = { key: c.id, units: c.units };
-      if (step === 'living') {
-        const over = s.today > c.to;
-        const due = dueOf(s, c);
-        const soon = now.main.label === '續約或換房客';
+      // 同一份租約有好幾件事時，一件一列，不會只剩最前面那件
+      for (const m of matterList(now)) {
+        if (!m.main) continue;
         // 收租、續約或換房客，在這裡就能做；其他的進去那一頁做
-        const here = [leaseActs(ui, c).rent.label, '續約或換房客'].includes(now.main.label);
-        const title = due.length && !agentOf(s, c) ? `${where}${now.headline}` : over || soon ? `${where}${now.headline}` : now.headline;
-        push(over || (due.length && due[0].due < s.today) ? 0 : soon ? 3 : 1, daysTo(s, soon || over ? c.to : (due[0]?.due ?? s.today)), { ...base, title: cj(title), detail: soon ? cj(`${c.who}租到 ${c.to}，每月租金 ${R.money(c.rent)} 元`) : now.detail, main: here ? { ...now.main, name: cj(`${now.main.label}：${where}`) } : see(c, '去處理'), more: here ? [see(c)] : [] });
-      } else if (MY_TURN.includes(step)) {
+        const here = ['rent', 'soon'].includes(m.kind);
+        const title = cj(['rent', 'soon', 'over'].includes(m.kind) ? `${where}${m.headline}` : m.headline);
+        push(m.rank, daysTo(s, m.day), { ...base, key: `${c.id}-${m.kind}`, title, detail: m.kind === 'soon' ? cj(`${c.who}租到 ${c.to}，每月租金 ${R.money(c.rent)} 元`) : m.detail, main: here ? { ...m.main, name: cj(`${m.main.label}：${where}`) } : { ...see(c, '去處理'), name: `去處理：${title}` }, more: here ? [see(c)] : [] });
+      }
+      if (step !== 'living' && now.main && MY_TURN.includes(step)) {
         // 續約卡在上一份欠租時，上一份那一列已經在講同一件事
-        if (step !== 'stuck') push(1, 0, { ...base, title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, '繼續辦'), more: [] });
+        if (step !== 'stuck') push(2, 0, { ...base, title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, '繼續辦'), more: [] });
       }
     } else if (c.type === 'mandate') {
       const now = mandateGuide(ui, c);
-      if (now.main && now.turn) push(now.late ? 0 : 1, 0, { key: c.id, units: [], title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, mandateStep(s, c) === 'running' ? '去處理' : '繼續辦'), more: [] });
+      if (now.main && now.turn) push(now.late ? 0 : 2, 0, { key: c.id, units: [], title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, mandateStep(s, c) === 'running' ? '去處理' : '繼續辦'), more: [] });
     }
   }
-  if (saleOf(s)) push(1, 1, { key: 'sale', units: [], title: '整棟：簽了買賣契約，等過戶', detail: '過戶之後，回來記下日期。', main: { label: '繼續辦', name: '繼續辦：整棟出售', href: PATH.sale }, more: [] });
+  if (saleOf(s)) push(2, 1, { key: 'sale', units: [], title: '整棟：簽了買賣契約，等過戶', detail: '過戶之後，回來記下日期。', main: { label: '繼續辦', name: '繼續辦：整棟出售', href: PATH.sale }, more: [] });
   for (const i of all) {
     if (i.kind === 'lendLate') push(0, daysTo(s, i.to!), { key: i.id, units: [i.id], title: cj(`${i.name}${i.who}過了期限還沒還`), detail: `借到 ${i.to}`, main: unitActs(ui, i).lendOut, more: [unitActs(ui, i).longer] });
-    if (i.kind === 'empty' && !i.going && !s.cases.some((c: Case) => c.type === 'lease' && c.units.includes(i.id) && stepOf(s, c) === 'settle')) push(2, daysTo(s, i.since!), { key: i.id, units: [i.id], title: cj(`${i.name}沒有人用`), detail: cj(i.line.replace('沒有人用，', '')), main: unitDo(ui, i).main!, more: unitDo(ui, i).more });
+    if (i.kind === 'empty' && !i.going && !s.cases.some((c: Case) => c.type === 'lease' && c.units.includes(i.id) && stepOf(s, c) === 'settle')) push(3, daysTo(s, i.since!), { key: i.id, units: [i.id], title: cj(`${i.name}沒有人用`), detail: cj(i.line.replace('沒有人用，', '')), main: unitDo(ui, i).main!, more: unitDo(ui, i).more });
   }
   return list.sort((a, b) => a.rank - b.rank || a.day - b.day);
 }

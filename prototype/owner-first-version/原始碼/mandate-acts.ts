@@ -21,7 +21,7 @@ export function mandateActs(ui: Ui, m: Case) {
   const { s, act } = ui;
   const { id, who } = m;
   const where = label(s, m.units);
-  const { net, rent, fee } = agentHolds(s, m);
+  const { net, how } = agentHolds(s, m);
   const got = (key: string, title: string, notice: string): Act => ({ label: `記下收到${title}`, ask: () => ({ title: `${who}把${title}交給你了？`, text: `日期會記成今天，${s.today}。`, ok: '記下來', go: () => act([{ type: 'back', id, key }], notice) }) });
   return {
     fill: { label: '填寫委託契約', href: termsPath(m) } as Act,
@@ -31,7 +31,7 @@ export function mandateActs(ui: Ui, m: Case) {
     pull: { label: '收回委託契約', ask: () => ({ title: `把寄給${who}的委託契約收回來？`, text: `收回後${who}就不能簽這一份。你可以改內容，再寄一次。`, ok: '收回委託契約', go: () => act([{ type: 'pullBack', id }], '委託契約收回來了，可以修改。') }) } as Act,
     deliver: {
       label: '記下業者交來租金',
-      ask: () => ({ title: `記下${who}交來租金`, text: `租金 ${yuan(rent)}，扣掉代管費 ${yuan(fee)}，要交給你 ${yuan(net)}。`, fields: [{ id: 'date', label: '哪一天收到', kind: 'date' }], init: { date: s.today }, check: dayCheck(s), ok: '記下來', go: (v) => act([{ type: 'deliver', id, date: v.date }], `記下${who}交來 ${yuan(net)}。`) }),
+      ask: () => ({ title: `記下${who}交來租金`, text: cj(`${how}，${net < 0 ? `你要補給${who} ${yuan(-net)}` : `要交給你 ${yuan(net)}`}。`), fields: [{ id: 'date', label: '哪一天收到', kind: 'date' }], init: { date: s.today }, check: dayCheck(s), ok: '記下來', go: (v) => act([{ type: 'deliver', id, date: v.date }], `記下${who}交來 ${yuan(net)}。`) }),
     } as Act,
     undeliver: { label: '更正：還沒收到租金', ask: () => ({ title: '取消最近一次收到租金的紀錄？', text: `${m.delivered?.at(-1)?.on} 記的 ${yuan(m.delivered?.at(-1)?.amount ?? 0)}，會變回還在${who}那裡。`, ok: '取消紀錄', go: () => act([{ type: 'undeliver', id }], '最近一次的紀錄取消了。') }) } as Act,
     end: {
