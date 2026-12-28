@@ -2,14 +2,16 @@ import type { ActionId } from '../access';
 import { authorize, bindAccessContext, Forbidden, type AccessGrant } from '../authorize';
 import type { CaseMemberRelation } from '../cases';
 import { withTx } from '../pg/database';
-import type { OrgTx, Tx } from '../pg/with-tx';
+import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
 
 // withCaseMemberTx：案件成員寫入別的組織資料的唯一入口（ADR-0016 決議 16，MIL-115）。接手的組織走 withCaseHandlerTx（ADR-0122）。
 // 承租人確認點交、標示異議、報修，以及屋主確認點交，都要寫入別的組織的資料表。
 //
 // 依序執行四步，同一個交易：
-// 1. 以 app.party_id 經 self_read 查成員資格。查不到丟 Forbidden（not_a_member）。
+// 1. 以 app.party_id 查現在有效、而且算數的成員關係（org.lock_case_relations_of_current_party，migration 0610）。一種都沒有就丟 Forbidden（not_a_member）。
+//    靠在職身分才有的關係，同時把那一筆組織成員資格鎖到交易結束：移除成員要等這個交易結束，所以移除成立之後不會再有靠這筆資格的寫入。
+//    這個鎖排在經手紀錄之前（其餘的固定順序見 ADR-0122）；移除成員的交易不鎖任何案件資料，所以不會互等。
 // 2. 由 authorize(tx, action, { type: 'case', id }) 檢查關係、動作與案件狀態。拒絕丟 Forbidden。
 // 3. 以案件的 org_id 執行 set_config('app.org_id', ..., true)。案件換過手時，稽核與通知記在現在的經手方。
 // 4. 呼叫 fn。fn 只呼叫固定的 repository 方法，並同交易寫稽核紀錄。
@@ -49,18 +51,17 @@ export async function withCaseMemberTx<R>(
   // 步驟 1 到 3 的脈絡是 party：只設定 app.party_id，組織表一律看不到，除了 self_read 與 member_read 放行的列。
   // 呼叫者是屋主組織的成員時也用 party 脈絡，避免自己的組織脈絡混進來。
   return withTx({ kind: 'party', partyId: rc.partyId }, async (partyTx) => {
-    // 1. 成員資格（self_read）
-    const membership = await partyTx.query<{ org_id: string }>(
-      'SELECT org_id FROM org.case_members WHERE case_id = $1 AND party_id = $2 LIMIT 1',
-      [target.caseId, rc.partyId],
+    // 1. 成員資格：現在有效而且算數的關係，並鎖住靠到的組織成員資格
+    const membership = await partyTx.query<{ org_id: string; relations: CaseMemberRelation[] }>(
+      'SELECT org_id, relations FROM org.lock_case_relations_of_current_party($1)',
+      [target.caseId],
     );
     if (membership.rows.length === 0) throw new Forbidden('not_a_member', target.action, object);
-    const orgId = membership.rows[0].org_id;
+    const { org_id: orgId, relations } = membership.rows[0];
 
-    // 2. authorize()：關係、動作、案件狀態
+    // 2. authorize()：關係、動作、案件狀態。它載入的關係和第 1 步是同一個判斷
     bindAccessContext(partyTx, rc);
     const grant = await authorize(partyTx, target.action, object);
-    const relations = await relationsOf(partyTx, target.caseId, rc.partyId);
 
     // 3. 切到案件所在的組織
     await partyTx.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
@@ -78,12 +79,4 @@ export async function withCaseMemberTx<R>(
     };
     return fn(tx);
   });
-}
-
-async function relationsOf(tx: Tx, caseId: string, partyId: string): Promise<CaseMemberRelation[]> {
-  const { rows } = await tx.query<{ relation: CaseMemberRelation }>(
-    'SELECT DISTINCT relation FROM org.case_members WHERE case_id = $1 AND party_id = $2 AND valid_period @> now()',
-    [caseId, partyId],
-  );
-  return rows.map((r) => r.relation);
 }

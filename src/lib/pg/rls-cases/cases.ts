@@ -1,7 +1,7 @@
 // 案件（org.cases、case_members、case_events）。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
-import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
+import type { CaseScopedRead, DefinerOnlyTable, OrgTableCase, RegistryFunctionCase, RegistryTableCase, RlsRegistration } from './types';
 
 async function seedCase(tx: OrgTx, orgId: string): Promise<string> {
   const id = newUlid();
@@ -64,4 +64,32 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
   'org.case_events': { readableBy: ['lessor', 'mandator', 'mandatary'], note: '' },
 };
 
-export const casesRls: RlsRegistration = { orgTables, caseScopedReads };
+// 靠在職身分才有的案件成員列（migration 0610）
+const ENTITY_ORG_PURPOSE = '每個執業主體在哪一段時間屬於哪個組織，含所有組織。只有執業主體表的觸發器與 0610 的補資料寫入';
+const registryTables: Record<string, RegistryTableCase> = {
+  'registry.practice_entity_org_periods': { purpose: ENTITY_ORG_PURPOSE },
+};
+const definerOnlyTables: Record<string, DefinerOnlyTable> = {
+  'registry.practice_entity_org_periods': {
+    reason: `${ENTITY_ORG_PURPOSE}。app_rw 沒有任何權限，只由 org.case_member_staff_org（不開放給 app_rw）讀：簽章席位算不算數，看記上當時執業主體屬於哪個組織；對外只經 org.case_member_live 回是或否`,
+  },
+};
+const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.case_member_basis_review': {
+    probe: null,
+    reason: '沒有參數。營運者專用，先呼叫 assert_operator()，組織脈絡呼叫會被拒',
+    disclosure: {
+      kind: 'matrix',
+      reason: '營運者專用。只回原因代碼與組織、案件、成員列的編號，不回姓名、Email、統編與證號。其他關係一律被拒',
+      variants: [
+        {
+          label: '列出查不到依據的案件成員列',
+          call: (tx) => tx.query('SELECT * FROM registry.case_member_basis_review()').then((r) => r.rows),
+          expected: { default: 'denied', by: { operator: [] } },
+        },
+      ],
+    },
+  },
+};
+
+export const casesRls: RlsRegistration = { orgTables, caseScopedReads, registryTables, definerOnlyTables, registryFunctions };

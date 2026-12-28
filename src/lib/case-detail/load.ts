@@ -25,6 +25,7 @@ import { getConsentDeliveryStatus } from '../sublease-consent-delivery/reads';
 import { consentDeliveryView } from './consent-delivery';
 import { missingFieldsForSendOf } from '../contract-types';
 import type { CaseMemberRelation } from '../cases';
+import { LIVE_RELATIONS_OF_CURRENT_PARTY_SQL } from '../cases/member-live-sql';
 import type { Contract, ContractStatus } from '../types';
 import { getMandateItems } from '../mandate-schedule/repository';
 import type { OrgTx } from '../pg/with-tx';
@@ -231,10 +232,7 @@ async function readDeadlines(tx: OrgTx, record: CaseRecord, today: string): Prom
  * 規則與文件頁的成員路徑同一個函式（memberReadsContractDoc）；這裡只決定要不要給連結，文件頁自己再檢查一次。
  */
 async function readMemberDocuments(tx: OrgTx, record: CaseRecord): Promise<CaseDetailMemberDocument[]> {
-  const { rows: mine } = await tx.query<{ relation: CaseMemberRelation }>(
-    `SELECT DISTINCT relation FROM org.case_members WHERE case_id = $1 AND party_id = current_setting('app.party_id', true) AND valid_period @> now()`,
-    [record.id],
-  );
+  const { rows: mine } = await tx.query<{ relation: CaseMemberRelation }>(LIVE_RELATIONS_OF_CURRENT_PARTY_SQL, [record.id]);
   if (!memberReadsContractDoc({ caseKind: record.caseKind, businessType: record.businessType }, mine.map((r) => r.relation))) return [];
   const { rows } = await tx.query<{ id: string; contract_type: ContractType; status: ContractStatus; fields: Contract['fields'] }>(
     `SELECT id, contract_type, status, fields FROM org.contracts WHERE case_id = $1 AND status <> 'draft' ORDER BY created_at, id`,
@@ -439,10 +437,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   // 不是主辦組織：讀不到前提與別的組織的文件，推導不出文件項目，只給概況
   if (!isHost) {
     const step = MEMBER_STEP[record.state];
-    const { rows: mine } = await tx.query<{ relation: CaseMemberRelation }>(
-      `SELECT DISTINCT relation FROM org.case_members WHERE case_id = $1 AND party_id = current_setting('app.party_id', true) AND valid_period @> now()`,
-      [record.id],
-    );
+    const { rows: mine } = await tx.query<{ relation: CaseMemberRelation }>(LIVE_RELATIONS_OF_CURRENT_PARTY_SQL, [record.id]);
     const ownerConsent = await readOwnerMemberConsent(tx, record, mine.map((r) => r.relation));
     return {
       id: record.id,

@@ -1,5 +1,6 @@
 import { ACTIONS, actionForUncasedObject, requiresValidMandate, type AccessFacts, type ActionId, type CaseAccessFacts } from '../access';
 import type { BusinessType, CaseMemberRelation, LeaseCaseState, ManagementCaseState, StatutoryCaseKind } from '../cases';
+import { LIVE_RELATIONS_OF_PARTY_SQL } from '../cases/member-live-sql';
 import type { OrgTx, Tx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
 import { loadOnBehalfFacts } from './on-behalf-facts';
@@ -56,8 +57,8 @@ async function isHandlerOrg(t: Tx, orgId: string, caseId: string, lock: boolean)
 /**
  * 載入案件事實：案件種類與狀態、是不是經手方的成員、目前身分的成員關係。
  *
- * - 成員關係只取查詢時點 `valid_period` 有效的列（資料庫的 `now()`，與讀取政策同一個時鐘）。
- *   委託終止後受託人的列已關閉，結案不關閉（ADR-0016 決議 15）。
+ * - 成員關係只取查詢時點 `valid_period` 有效、而且現在算數的列（資料庫的 `now()` 與 `org.case_member_live`，與讀取政策同一個時鐘、同一個判斷）。
+ *   委託終止後受託人的列已關閉，結案不關閉（ADR-0016 決議 15）。靠在職身分才有的列，當事人離開組織後不算數（migration 0610）。
  * - 經手方的成員：目前脈絡是組織脈絡，且組織是這件案件今天的經手方（ADR-0122）。不看案件的 `org_id`：那是資料放在哪裡，換手之後不變。
  * - 代管案件的 `onBehalf`：目前身分是經手方的成員，而且交易是組織脈絡時，由 `loadOnBehalfFacts` 載入（MIL-212 資料段二）。
  *   沒有有效的委託、不是經手方的成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
@@ -75,10 +76,7 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandle
   );
   const row = rows[0];
   if (!row) throw new Error(`案件 ${caseId} 在載入事實時消失了`);
-  const { rows: memberRows } = await t.query<{ relation: CaseMemberRelation }>(
-    'SELECT DISTINCT relation FROM org.case_members WHERE case_id = $1 AND party_id = $2 AND valid_period @> now()',
-    [caseId, rc.partyId],
-  );
+  const { rows: memberRows } = await t.query<{ relation: CaseMemberRelation }>(LIVE_RELATIONS_OF_PARTY_SQL, [caseId, rc.partyId]);
   const base = {
     isHandlerOrgMember,
     relations: memberRows.map((r) => r.relation),

@@ -174,17 +174,21 @@ describe('org.case_member_staff_org：每一種案件與關係都有定論', () 
   it('包租案件的出租人：案件來自申請時是本人，沒有來源申請時照員工關係（靠案件所在的組織）', async () => {
     const org = newUlid();
     const [sourced, unsourced] = [newUlid(), newUlid()];
-    await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '包租')`, [org]);
-    await db.query(`SELECT set_config('app.org_id', $1, false)`, [org]);
-    for (const id of [sourced, unsourced]) await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state) VALUES ($1, $2, 'master_lease', 'draft')`, [id, org]);
     // 來源申請建立後不得修改，測試用超級使用者身分、暫時不執行觸發器寫入
-    await db.exec('SET session_replication_role = replica');
-    await db.query(`UPDATE org.cases SET source_request_id = '01HZZZZZZZZZZZZZZZZZZZZZZZ' WHERE id = $1`, [sourced]);
-    await db.exec('SET session_replication_role = origin');
-    const ask = async (caseId: string) => (await db.query<{ o: string | null }>(STAFF_ORG, [org, caseId, 'lessor', null, null])).rows[0].o;
-    expect(await ask(sourced)).toBeNull();
-    expect(await ask(unsourced)).toBe(org);
-    await db.query(`SELECT set_config('app.org_id', '', false)`);
+    await asRole(db, 'postgres', async () => {
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '包租')`, [org]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [org]);
+      for (const id of [sourced, unsourced]) await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state) VALUES ($1, $2, 'master_lease', 'draft')`, [id, org]);
+      await db.exec('SET session_replication_role = replica');
+      await db.query(`UPDATE org.cases SET source_request_id = '01HZZZZZZZZZZZZZZZZZZZZZZZ' WHERE id = $1`, [sourced]);
+      await db.exec('SET session_replication_role = origin');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    await asRole(db, 'app_owner', async () => {
+      const ask = async (caseId: string) => (await db.query<{ o: string | null }>(STAFF_ORG, [org, caseId, 'lessor', null, null])).rows[0].o;
+      expect(await ask(sourced)).toBeNull();
+      expect(await ask(unsourced)).toBe(org);
+    });
   });
 
   it('有席位的列：看那一列建立時執業主體屬於哪個組織；查不到依據時一律不算數', async () => {
@@ -210,10 +214,15 @@ describe('org.case_member_staff_org：每一種案件與關係都有定論', () 
   });
 
   it('執業主體歸屬的歷程：每個執業主體同時只有一段沒有迄日，而且和執業主體表現在的組織一致', async () => {
-    const { rows } = await db.query<{ n: string }>(
-      `SELECT count(*) AS n FROM registry.practice_entities e
-        WHERE NOT EXISTS (SELECT 1 FROM registry.practice_entity_org_periods h WHERE h.entity_id = e.id AND h.until IS NULL AND h.org_id = e.org_id)`,
+    const rows = await asRole(db, 'app_owner', async () =>
+      (await db.query<{ n: string; total: string }>(
+        `SELECT count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM registry.practice_entity_org_periods h WHERE h.entity_id = e.id AND h.until IS NULL AND h.org_id = e.org_id)) AS n,
+                count(*) AS total
+           FROM registry.practice_entities e`,
+      )).rows,
     );
+    // 前一個測試登錄並改過歸屬的那一個也在內
+    expect(Number(rows[0].total)).toBeGreaterThan(0);
     expect(Number(rows[0].n)).toBe(0);
   });
 });

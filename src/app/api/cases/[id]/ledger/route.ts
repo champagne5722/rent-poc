@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize, checkAccess } from '@/lib/authorize';
+import { authorize, checkAccess, type AccessCheck } from '@/lib/authorize';
 import {
   getDefaultAccounts,
   getDepositBalance,
@@ -13,6 +13,9 @@ import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/rout
 import { jsonOk } from '@/lib/http';
 import { getDepositCollected, getPrepaidBalance, listPeriodViews, listReceipts } from '@/lib/ledger/receipts';
 import { inOrgTx } from '@/lib/org-route';
+
+/** 權限通過，而且是經手的組織這條路徑。成員身分的路徑寫不進案件所在的組織。 */
+const writableByHost = (check: AccessCheck): boolean => check.allowed && check.grant.via === 'host_org';
 
 // 案件的帳務設定（MIL-123）：押金台帳與餘額、應收期別、匯款識別、預設收款帳戶、社宅旗標的修改紀錄、持有人衝突。
 // MIL-125 加：期別的入帳狀態與差額、押金累計已收、預收租金餘額、每筆入帳確認，與能不能登錄入帳。
@@ -57,10 +60,11 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
     return jsonOk({
       data: {
         socialHousing: record.socialHousing,
-        // 畫面用它決定要不要顯示編輯控制項。真正的檢查在各個寫入的 route
-        canConfigure: configure.allowed,
-        canSetSocialHousing: setSocialHousing.allowed,
-        canRecordPayment: recordPayment.allowed,
+        // 畫面用它決定要不要顯示編輯控制項。真正的檢查在各個寫入的 route。
+        // 這三種寫入只能從經手的組織做：以案件成員身分（別的組織）通過權限的人，寫入的 route 一律回案件不存在，所以這裡也是 false
+        canConfigure: writableByHost(configure),
+        canSetSocialHousing: writableByHost(setSocialHousing),
+        canRecordPayment: writableByHost(recordPayment),
         depositLedger,
         depositBalance,
         // 押金累計已收（不含扣抵與返還）。約定金額減它就是差額

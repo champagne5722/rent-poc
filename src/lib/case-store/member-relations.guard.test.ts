@@ -7,9 +7,10 @@ import { describe, expect, it } from 'vitest';
 // 直接查 org.case_members、用當事人編號當條件，只看得到「有沒有這一列、期間有沒有效」，
 // 看不到「這一列現在算不算數」（靠在職身分才有的列，當事人離開組織後不算數）。
 // 所以這類查詢必須改用資料庫函式：
-//   - 讀：org.case_relations_of_current_party（src/lib/cases/current-relations.ts 的 CURRENT_PARTY_RELATIONS_SQL）
+//   - 讀目前身分的關係：org.case_relations_of_current_party（src/lib/cases/member-live-sql.ts 的 LIVE_RELATIONS_OF_CURRENT_PARTY_SQL）
+//   - 讀指定當事人的關係：同檔的 LIVE_RELATIONS_OF_PARTY_SQL
 //   - 成員寫入的入口：org.lock_case_relations_of_current_party
-//   - 清單類的查詢：在條件裡加 org.case_member_live（同檔的 MEMBER_LIVE_SQL）
+//   - 清單類的查詢：在條件裡加 org.case_member_live（同檔的 memberLiveSql）
 // 確定不需要時，在 REVIEWED 登記並寫理由。不需要資料庫。
 
 const SRC = join(__dirname, '..', '..'); // src/
@@ -29,11 +30,14 @@ const isTestCode = (path: string) => /\.test\.tsx?$|-suite\.ts$|-kit\.ts$|test-(
 /** 一句 SQL 裡，查成員表而且拿當事人編號（參數或目前身分）當條件。 */
 const READS_MEMBERS = /\borg\.case_members\b/;
 const BY_PARTY = /\bparty_id\s*=\s*(\$\d+|current_setting\('app\.party_id', true\))/;
-const USES_RULE = /case_member_live|case_relations_of_current_party/;
+const USES_RULE = /case_member_live|memberLiveSql|case_relations_of_current_party/;
 
 /** 讀過、確認不需要的查詢。鍵是「檔案路徑」，值是理由。同一個檔有新的查詢時仍會被下面的數量檢查擋下。 */
 const REVIEWED: Record<string, { count: number; reason: string }> = {
   'lib/contracts/send-check.ts': { count: 1, reason: '查的是「選通知方式的人是不是目前的委託人」。委託人本人就是當事人，不靠任何組織的成員資格' },
+  'lib/case-store/commands.ts': { count: 1, reason: '更正承租人 Email 時，找續約案件裡同一位承租人的成員列一起更正。對象是被更正的人，不是在問呼叫者的關係；在經手的組織內執行' },
+  'lib/case-store/mandate-link.ts': { count: 1, reason: '新的委託連到既有的代管租賃時，比對出租人是不是這位委託人。代管租賃的出租人本人就是當事人；在經手的組織內執行' },
+  'lib/my-todo/load.ts': { count: 1, reason: '當事人編號是拿去查承辦人的組織成員編號（control.org_memberships）。同一句裡讀成員表只為了顯示對方當事人的姓名' },
 };
 
 interface Hit {
@@ -60,6 +64,7 @@ describe('應用程式查自己的案件成員關係', () => {
     expect(unruledStatements("x(`SELECT relation FROM org.case_members WHERE case_id = $1 AND party_id = $2`)")).toBe(1);
     expect(unruledStatements("x(`SELECT 1 FROM org.case_members m WHERE m.party_id = current_setting('app.party_id', true)`)")).toBe(1);
     expect(unruledStatements("x(`SELECT 1 FROM org.case_members m WHERE m.party_id = $1 AND org.case_member_live(m.org_id)`)")).toBe(0);
+    expect(unruledStatements("x(`SELECT 1 FROM org.case_members m WHERE m.party_id = $1 AND ${memberLiveSql('m')}`)")).toBe(0);
     expect(unruledStatements("x(`SELECT m.id FROM org.case_members m WHERE m.case_id = $1`)")).toBe(0);
   });
 
