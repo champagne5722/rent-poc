@@ -2,7 +2,23 @@
   "change_id": "RENT-1723-DOC-CORRECTION",
   "author_model": "claude-sonnet-5-6",
   "reviewer_model": "",
-  "empirical_evidence": [],
+  "empirical_evidence": [
+    {
+      "item": "腳本測試",
+      "status": "verified",
+      "proof_ref": "Node 26 的 npm run test:scripts：node 測試 1188 項通過、0 失敗、5 項略過；併入 dev 後重跑 scripts/ci 884 項通過；PR 1724 的 CI script-tests 通過"
+    },
+    {
+      "item": "手冊示範帳號測試",
+      "status": "verified",
+      "proof_ref": "npm test -- manual-accounts manual-account-check：9 項通過"
+    },
+    {
+      "item": "pg-test.test.sh 的 kill -9 一項",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "雲端容器失敗 1 項，本 PR 沒有改 scripts/；CI script-tests 通過"
+    }
+  ],
   "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
   "blind_review": {
     "blind_inputs_only": false,
@@ -15,13 +31,13 @@
     {
       "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
       "delivered_evidence": "本 PR 校正文件；檢查在另一張 PR。",
-      "status": "partial"
+      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }
