@@ -532,6 +532,25 @@ describe('原租約已到期、房子還沒點交歸還（#1705）', () => {
     expect(res.status).toBe(409);
   });
 
+  it('續約換了 Email，同時有別家業者的包租還沒歸還（#1710）：兩個原因都列出，不把包租藏起來', async () => {
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    const [{ rental_unit_id: unitId }] = await ownerSql('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
+    await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, (tx) =>
+      tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id, term_start, term_end) VALUES ($1, $2, 'master_lease', 'active', '包租', $3, $4, $5)`, [newUlid(), kit.orgB, unitId, day(-800), day(-400)]),
+    );
+    // 規則上線前就簽好的租約：關掉守衛寫入
+    await kit.asOwner((db) => db.query('ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_no_overlap'));
+    const o = await activeLease(propertyId, term(-300, 20));
+    await kit.asOwner((db) => db.query('ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap'));
+    const renewal = await ok(await postRenewal(req('POST'), ctx(o.caseId)), 201);
+    const fields = (await ownerSql('SELECT fields FROM org.contracts WHERE id = $1', [renewal.contract_id]))[0]!.fields;
+    await ok(await putContract(req('PUT', { fields: { ...(fields as object), ...term(21, 385), tenantEmail: 'changed@example.com' }, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(renewal.contract_id)));
+    await deliverDraft(renewal.contract_id);
+    const { check } = await checkThenSend(renewal.contract_id);
+    expect(check.reasons.map((r) => r.code).sort()).toEqual(['renewal_lessee_changed', 'term_overlap']);
+    expect(check.reasons.find((r) => r.code === 'term_overlap')!.message).toMatch(/^這個物件的整戶，原包租已到期或終止/);
+  });
+
   it('規則上線前的承租人：補資料之後認得出同一位；補資料能重跑，不改案件', async () => {
     const o = await expired();
     const same = await readyLease(o.propertyId, term(10, 375));

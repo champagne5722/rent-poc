@@ -19,13 +19,13 @@
       "例外清單（結案、結束案件、放棄案件、撤回送簽）",
       "不是代操作的動作（合約、紙本簽署、記錄系統外完成）",
       "畫面、資料庫、ADR 與操作手冊",
-      "業者失去範圍或資格之後，簽署中的點交證明由誰處理（維持現狀，主控決定）"
+      "業者失去範圍或資格之後，簽署中的點交證明由誰處理（維持現狀，主控暫定，沒有問過使用者）"
     ],
     "stakeholder_win_win": "屋主沒有委託點交時，業者不能動點交證明；範圍與資格都符合的業者照常操作。"
   },
   "p2_direction": {
     "restated_problem": "decideAccess 先回「案件狀態不允許」，不看案件狀態的操作把它當成通過，後面的委託範圍與業者資格沒有檢查。把代操作的條件移到案件狀態之前。「業者資格」照 ADR-0023 決議 7 條件 4：代管業別已驗證，而且至少有一位可簽章的專任管理人員。",
-    "conversation_alignment_confirmed": false,
+    "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -53,7 +53,13 @@
       "owner": "ceo"
     }
   },
-  "ceo_approvals": [],
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "問：「兩個小修，檢查全過就合併，要嗎？」答：「Yes，兩個都合」（主控轉述的原話，出處：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8139064496。核准只涵蓋問題說明寫過的內容：業者資格失效就不能撤回點交證明）",
+      "approved_date": "2026-12-28"
+    }
+  ],
   "premortem_unknowns": {
     "author_model": "claude-opus-5-6",
     "reviewer_model": "Google Gemini (High)",
@@ -67,7 +73,7 @@
       {
         "concrete_case": "案件在結算中，點交證明還在簽署中，業者失去點交範圍或資格。",
         "consequence_if_ignored": "業者不能撤回，屋主也沒有撤回的入口，證明停在簽署中，直到簽完或有人拒簽。",
-        "options_ab_and_recommendation": "A（採用）：維持現狀。B：讓屋主能撤回。C：業者仍能撤回，和這張票的規則相反。主控在 PR #1713 的留言決定照 A（不是使用者決定）：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8131662066"
+        "options_ab_and_recommendation": "A（採用）：維持現狀。B：讓屋主能撤回。C：業者仍能撤回，和這張票的規則相反。主控暫定照 A，沒有問過使用者：https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8131662066"
       },
       {
         "concrete_case": "線上已有業者靠這個漏洞在結算中撤回證明。",

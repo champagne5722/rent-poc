@@ -34,9 +34,9 @@
       "proof_ref": "沒有實測。測試用模擬的簽署服務商；雲端環境連不到示範站資料庫"
     }
   ],
-  "senior_pm_perspective": "對屋主：沒有委託點交、或業者資格失效時，業者在案件的每個階段都動不了點交證明。代價是業者失去資格之後，結算中而簽署中的證明沒有人能撤回；主控決定先維持現狀。",
+  "senior_pm_perspective": "對屋主：沒有委託點交、或業者資格失效時，業者在案件的每個階段都動不了點交證明。代價是業者失去資格之後，結算中而簽署中的證明沒有人能撤回；主控暫定先維持現狀，沒有問過使用者。",
   "blind_review": {
-    "blind_inputs_only": true,
+    "blind_inputs_only": false,
     "fake_compliance_checked": true,
     "drift_findings": [
       {
@@ -61,7 +61,7 @@
         "type": "mismatch",
         "description": "四關檔案仍寫「等使用者決定」，主控已決定照 A",
         "resolution_status": "resolved",
-        "resolution_note": "已更新，並寫明是主控決定，不是使用者決定"
+        "resolution_note": "已更新，並寫明是主控暫定，沒有問過使用者"
       }
     ],
     "raw_verdict": "PASS",
@@ -100,14 +100,14 @@
     },
     {
       "ceo_requirement": "獨立盲審",
-      "delivered_evidence": "Gemini 盲審 commit f651623c：PASS，沒有必改項。https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8132368666",
-      "status": "pass"
+      "delivered_evidence": "前一次盲審 f651623c：PASS，沒有必改項，但審查時讀過 PR 內文，不算隔離盲審（https://github.com/champagne5722/rent-poc/pull/1713#issuecomment-8132368666）。併版後的提交由主控重做隔離盲審，等結果",
+      "status": "pending_stage2"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
+    "ceo_decision_rounds": 1,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
