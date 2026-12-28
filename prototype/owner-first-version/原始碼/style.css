@@ -168,3 +168,107 @@
 :root:is([data-scheme='indigo'], [data-scheme='teal'], [data-scheme='plum']) [data-slot='sidebar-menu-button'][data-active='true'] {
   color: var(--primary-text);
 }
+
+/* ---------- 第三棒：字級、寬度、手感（#1709）----------
+   字級只改這幾個代號，官方元件照自己的類別讀，不用一個一個改：
+   次要 14（原本 12）、內文 16（原本 14）、分區與頁面標題 20（原本 16）、待辦第一件 24（原本 20）。
+   只在這兩頁：兩頁的內容、側欄、頁首列，和從這兩頁打開的對話框與選單。最下面那一條原型列不跟著變。 */
+:root:has([data-calm]) :is([data-calm], [data-slot='sidebar'], [data-slot='shell-header'], [data-slot='dialog-content'], [data-slot='alert-dialog-content'], [data-slot='dropdown-menu-content'], [data-slot='select-content']) {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.25rem;
+  --text-base--line-height: 1.4;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.35;
+  /* 500 在微軟正黑體畫成一般、數字卻變粗，一句話裡兩種粗細。要粗用 600，不粗就 400 */
+  --font-weight-medium: 400;
+}
+/* 字變大，按鈕跟著高：一般 40、列上 32。頁籤的高度也跟著 */
+[data-calm] [data-size='default'],
+:root:has([data-calm]) :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) [data-size='default'] {
+  height: 2.5rem;
+  padding-inline: 1rem;
+}
+[data-calm] :is([data-size='sm'], [data-size='icon-sm']) {
+  height: 2rem;
+}
+[data-calm] [data-size='icon-sm'] {
+  width: 2rem;
+}
+[data-calm] [data-slot='tabs-list'] {
+  height: auto;
+}
+[data-calm] [data-slot='tabs-trigger'] {
+  height: 2.25rem;
+}
+[data-calm] [data-slot='badge'] {
+  height: 1.625rem;
+}
+:root:has([data-calm]) [data-slot='sidebar-menu-button']:not([data-size='lg']) {
+  height: 2.25rem;
+}
+/* 寬螢幕：內容置中，頁首列的麵包屑跟內容左邊對齊，不會一個在最左、一個在中間 */
+@media (width >= 48rem) {
+  :root:has([data-calm]) [data-slot='shell-header'] > div {
+    width: 100%;
+    max-width: 66rem;
+    margin-inline: auto;
+  }
+}
+/* 列上的動作：靜止時就有一層很淡的底，不用滑過去才知道能按。同一欄一樣寬，左右都對齊 */
+[data-calm] :is([data-row-acts], [data-more]) :is([data-row-act], [data-row-menu]),
+[data-calm] :is([data-row-act], [data-more]) {
+  background-color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+/* 手感：停在一列時，那一列淡淡亮起、它的動作浮出底色，看得出按得到、也看得出是哪一列；按下去再深一階。0.12 秒，不等人 */
+[data-calm] :is([data-row], [data-slot='sheet'] tbody tr) {
+  transition: background-color 0.12s ease-out;
+}
+[data-calm] [data-variant][data-size] {
+  transition-duration: 0.12s;
+}
+@media (hover: hover) {
+  [data-calm] :is([data-row], [data-slot='sheet'] tbody tr):hover {
+    background-color: color-mix(in srgb, var(--muted) 60%, transparent);
+  }
+  [data-calm] :is([data-row], [data-slot='sheet'] tbody tr):hover [data-variant='ghost'] {
+    background-color: color-mix(in srgb, var(--muted), var(--foreground) 5%);
+  }
+  [data-calm] [data-variant='ghost']:hover:hover,
+  [data-calm] [data-row]:hover [data-more]:hover {
+    background-color: color-mix(in srgb, var(--muted), var(--foreground) 12%);
+  }
+}
+[data-calm] :is([data-variant='ghost'], [data-variant='outline']):active:active {
+  background-color: color-mix(in srgb, var(--muted), var(--foreground) 18%);
+}
+[data-calm] [data-variant='default']:active {
+  background-color: color-mix(in srgb, var(--primary), #000 26%);
+}
+/* 鍵盤走到哪裡：主色的實線框，離元件 2px，每一種能按的都一樣 */
+:root:has([data-calm]) :is([data-calm], [data-slot='sidebar'], [data-slot='shell-header'], [data-slot='dialog-content'], [data-slot='alert-dialog-content']) :is(a, button, [role='tab']):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+/* 剛變的地方亮一下再退掉。變了什麼另外用字寫在最上面那一行，不靠這個 */
+@keyframes changed-a {
+  from {
+    background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+}
+@keyframes changed-b {
+  from {
+    background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-calm] [data-flash='a'] {
+    animation: changed-a 1.8s ease-out;
+  }
+  [data-calm] [data-flash='b'] {
+    animation: changed-b 1.8s ease-out;
+  }
+}

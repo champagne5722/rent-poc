@@ -84,7 +84,7 @@ function App() {
         window.history.replaceState(null, '', `#${PATH.house}`);
       }
       setHash(read());
-      if (!fresh.current) set((now) => (now.notice ? { ...now, notice: '' } : now));
+      if (!fresh.current) set((now) => (now.notice || now.last ? { ...now, notice: '', last: null } : now));
       fresh.current = false;
       document.querySelector('[data-scroll-region]')?.scrollTo(0, 0);
     };
@@ -107,6 +107,8 @@ function App() {
     go(to);
     setHash(to);
   };
+  /** 第幾次記東西：同一列連續變兩次時，兩次都要看得到它變了。 */
+  const count = useRef(0);
   const ui: Ui = {
     store,
     s,
@@ -114,7 +116,7 @@ function App() {
     act: (actions, notice, to) => {
       const r = run(store, actions, notice);
       if (r.blocked) return r.blocked;
-      set(r.store);
+      set({ ...r.store, last: { before: store.state, actions, n: ++count.current } });
       if (to) move(to);
       return '';
     },

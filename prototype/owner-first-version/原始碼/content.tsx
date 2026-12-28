@@ -13,15 +13,15 @@ import { BOOK_CATS, NO_END, R, agentHolds, book, catOf, catsFor, termText, unpai
 import { ActButton, FormPage, Leave, More, PATH, Page, VIEWS, casePath, houseOf, rentPath, useUi, viewPath, yuan, type Act, type Status, type Ui } from './ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '要付的日子', '應收', '還有幾天', '代收租金', '代管費', '交給你', '類別', '能做的事'];
-const RIGHT = ['代收租金', '代管費', '交給你', '押金', '金額', '收到', '付出', '應收', '還有幾天', '能做的事'];
+const ONE_LINE = ['單位', '日期', '到哪天', '收到日期', '押金', '金額', '收到', '付出', '期間', '要付的日子', '應收', '還有幾天', '代收租金', '代管費', '交給你', '類別', '每月租金', '能做的事'];
+const RIGHT = ['每月租金', '代收租金', '代管費', '交給你', '押金', '金額', '收到', '付出', '應收', '還有幾天', '能做的事'];
 
 export const Tag = ({ status }: { status: Status }) => <StatusTag status={status} />;
 /** 金額靠右。能按的列（link）滑過才變色。first：先列前幾筆，其他按了才看；keep 的一定看得到。 */
 const LINK = 'inline-flex min-h-6 items-center underline underline-offset-4';
 /** 手機寬度放不下整張表：一列變一張卡，每格前面寫欄位名稱，金額不會跑到畫面外。 */
 const CARD_CELL = 'max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:p-0 max-md:px-2 max-md:whitespace-normal max-md:empty:hidden max-md:has-[>div:empty]:hidden max-md:before:shrink-0 max-md:before:text-muted-foreground max-md:data-label:before:content-[attr(data-label)]';
-export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonly string[]; first?: number; unit?: string; rows: readonly { id: string; link?: boolean; muted?: boolean; keep?: boolean; cells: readonly React.ReactNode[] }[] }) {
+export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonly string[]; first?: number; unit?: string; rows: readonly { id: string; link?: boolean; muted?: boolean; keep?: boolean; flash?: string; cells: readonly React.ReactNode[] }[] }) {
   const [all, setAll] = useState(false);
   const cut = !!first && every.some((r, i) => i >= first && !r.keep) && !all;
   const rows = cut ? every.filter((r, i) => i < first || r.keep) : every;
@@ -39,7 +39,7 @@ export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonl
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={r.id} className={cn('max-md:flex max-md:flex-col max-md:gap-1 max-md:py-3', r.link ? 'relative' : 'hover:bg-transparent', r.muted && 'text-muted-foreground')}>
+          <TableRow key={r.id} data-flash={r.flash} className={cn('max-md:flex max-md:flex-col max-md:gap-1 max-md:py-3', r.link ? 'relative' : 'hover:bg-transparent', r.muted && 'text-muted-foreground')}>
             {r.cells.map((c, i) => (
               <TableCell key={head[i]} data-label={i && head[i] !== '能做的事' ? head[i] : undefined} className={cn(CARD_CELL, !i && 'max-md:justify-start max-md:before:hidden', 'tabular-nums', !ONE_LINE.includes(head[i]) && 'wrap-anywhere whitespace-normal', RIGHT.includes(head[i]) && 'text-right')}>
                 {head[i] === '能做的事' ? c && <div className="flex flex-wrap justify-end gap-2">{c}</div> : c}
@@ -57,7 +57,7 @@ export function Grid({ head, rows: every, first, unit = '筆' }: { head: readonl
     </>
   );
 }
-export const Strong = ({ children }: { children: React.ReactNode }) => <span className="font-medium">{children}</span>;
+export const Strong = ({ children }: { children: React.ReactNode }) => <span className="font-semibold">{children}</span>;
 /** 整列都能按的連結。 */
 export const RowLink = ({ href, children }: { href: string; children: React.ReactNode }) => (
   <Link href={href} className={cn(LINK, 'font-medium after:absolute after:inset-0')}>

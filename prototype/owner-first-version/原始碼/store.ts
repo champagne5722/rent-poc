@@ -15,6 +15,8 @@ export interface Store {
   others: { state: State; forms: Record<string, Values> }[];
   /** 剛做完的事，在頁面上方寫一行。 */
   notice: string;
+  /** 剛才記了什麼：記之前的樣子與做了哪幾個動作。用來寫「哪裡變了」和「改回來」。換頁、快轉之後就沒有。 */
+  last?: { before: State; actions: readonly object[]; n: number } | null;
   /** 原型的「倒回」：快轉或跳起點之前的樣子。做了別的事就沒有了。 */
   rewind: { label: string; store: Store; path: string } | null;
 }
@@ -26,7 +28,7 @@ export function switchTo(now: Store, i: number): Store {
   const next = now.others[i];
   if (!next) return now;
   const state = next.state.today < now.state.today ? act(next.state, { type: 'goto', to: now.state.today }).state : next.state;
-  return { ...now, state, forms: next.forms, others: now.others.map((o, k) => (k === i ? { state: now.state, forms: now.forms } : o)), notice: '', rewind: null };
+  return { ...now, state, forms: next.forms, others: now.others.map((o, k) => (k === i ? { state: now.state, forms: now.forms } : o)), notice: '', rewind: null, last: null };
 }
 
 export type Result = { store: Store; blocked: string };
@@ -38,7 +40,7 @@ export function run(store: Store, actions: object[], notice = ''): Result {
     if (r.blocked) return { store, blocked: r.blocked };
     state = r.state;
   }
-  return { store: { ...store, state, notice: cj(notice), rewind: null }, blocked: '' };
+  return { store: { ...store, state, notice: cj(notice), rewind: null, last: null }, blocked: '' };
 }
 export const newId = (s: State) => `c${s.seq + 1}`;
 
