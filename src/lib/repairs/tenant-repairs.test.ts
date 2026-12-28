@@ -4,7 +4,7 @@ import { Forbidden } from '@/lib/authorize';
 import { findOrCreateParty, insertCaseMember, withCaseMemberTx, type CaseMemberTx } from '@/lib/case-store';
 import type { StoredPhoto } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
-import { setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { setSeedClock } from '@/lib/pg/seed-clock';
 import { newUlid } from '@/lib/pg/ulid';
 import type { RepairInput } from '@/lib/tenancy-records';
@@ -31,6 +31,8 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 beforeEach(async () => {
   await kit.reset();
+  // 固定帳號被記成自管租賃的出租人：要是 A 組織的成員，成員列才算數（migration 0610）
+  await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
 });
 
 const PAST = new Date('2026-01-01T00:00:00.000Z');
