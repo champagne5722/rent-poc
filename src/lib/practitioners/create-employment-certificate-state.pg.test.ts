@@ -40,6 +40,8 @@ describe.skipIf(!adminUrl)('換公司只建任職：證書狀態（真實 Postgr
     useTxDriver(pgDriver(dbh.pool));
     await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '乙')`, [org]);
     await dbh.owner.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '22222222', '乙', 'company', $2)`, [entity, org]);
+    // 執業主體有業別通過驗證之後，才能登錄證書與任職（migration 0612）
+    await dbh.owner.query(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state, permit_no) VALUES ($1, $2, 'management', 'verified', '測試字第000001號')`, [newUlid(), entity]);
     await person('pending', '100001');
     await person('verified', '100002');
     await person('lapsed', '100003');

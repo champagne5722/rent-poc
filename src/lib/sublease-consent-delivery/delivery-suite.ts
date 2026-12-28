@@ -78,7 +78,8 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       ]);
       await inHost(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       await inHost(LINK_CASE_SQL, [caseId, 'sublet_under', masterId]);
-      if (options.member !== false) await inHost(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), orgId(), caseId, partyId]);
+      // 姓名存在成員列（migration 0611）：組織替成員填的姓名不寫進當事人
+      if (options.member !== false) await inHost(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, 'lessee', '李小姐')`, [newUlid(), orgId(), caseId, partyId]);
       await inHost(`INSERT INTO org.documents (id, org_id, case_id, document_type, field_values) VALUES ($1, $2, $3, 'sublease_consent', $4::jsonb)`, [documentId, orgId(), masterId, JSON.stringify({ units: [{ address: ADDRESS }] })]);
       await inHost(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [documentId]);
       if (options.file !== false) {
@@ -135,7 +136,7 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       await inHost(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '陳先生')`, [partyId, email]);
       return { partyId, email };
     };
-    const joinCase = (caseId: string, partyId: string) => env.as(env.practice, async (tx) => addCaseMember(tx, caseId, { partyId, relation: 'co_lessee' }, { now: await dbNow(tx) }));
+    const joinCase = (caseId: string, partyId: string) => env.as(env.practice, async (tx) => addCaseMember(tx, caseId, { partyId, relation: 'co_lessee', displayName: '陳先生' }, { now: await dbNow(tx) }));
     const addCoLessee = async (caseId: string) => {
       const party = await newParty();
       await joinCase(caseId, party.partyId);

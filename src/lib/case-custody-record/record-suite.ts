@@ -96,10 +96,11 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       await env.asOwner((query) => query(`INSERT INTO control.orgs (id, name) VALUES ($1, '丙')`, [id]));
       return id;
     }
-    async function newCase(): Promise<string> {
+    /** `businessType` 傳 managed：出租人是屋主本人的代管租賃。預設的自管租賃，出租人是主辦組織自己的人（migration 0610）。 */
+    async function newCase(businessType: 'self_managed' | 'managed' = 'self_managed'): Promise<string> {
       const id = newUlid();
       await inOrg(env.orgA, (tx) =>
-        tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '換手前的標題')`, [id, env.orgA]),
+        tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', $3, '換手前的標題')`, [id, env.orgA, businessType]),
       );
       return id;
     }
@@ -903,7 +904,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     });
 
     it('修繕的內部備註：接手的屋主同時是案件的出租人，用自己的成員身分也讀不到前一手寫的（#1594）', async () => {
-      const caseId = await newCase();
+      const caseId = await newCase('managed');
       await inOrg(env.orgA, async (tx) => {
         await work(tx, caseId, '換手前', 1000);
         await insertCaseMember(tx, caseId, { partyId: party, relation: 'lessor' }, new Date());
@@ -1061,7 +1062,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     });
 
     it('案件成員與平台營運者：換手之後照舊讀得到現在的資料', async () => {
-      const caseId = await newCase();
+      const caseId = await newCase('managed');
       await inOrg(env.orgA, (tx) => insertCaseMember(tx, caseId, { partyId: party, relation: 'lessor' }, new Date()));
       await giveTo(env.orgB, caseId);
       await asHandler(env.orgB, caseId, (tx) => addEvent(tx, caseId, '換手後'));
