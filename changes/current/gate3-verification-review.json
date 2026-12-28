@@ -6,7 +6,7 @@
     {
       "item": "對照表離線檢查與它的測試",
       "status": "verified",
-      "proof_ref": "node scripts/ci/decision-register.mjs 通過，98 條；decision-register.test.mjs 41 項全過"
+      "proof_ref": "node scripts/ci/decision-register.mjs 通過，100 條；decision-register.test.mjs 41 項全過"
     },
     {
       "item": "對照表連 GitHub 查票與出處",
@@ -70,7 +70,7 @@
     },
     {
       "ceo_requirement": "主控在 PR 上補的兩件：併入最新 dev；照 PR 1749 改 I29、I31 並掃一次條目與手冊，另加五條主控解讀",
-      "delivered_evidence": "已併入 be7dbd4d；I15、I17、I18、I19、I21、I22、I23、I29、I31、I32 改寫，I39 到 I43 新增，手冊 4 處改成提前終止當下接手",
+      "delivered_evidence": "已併入 be7dbd4d，之後再併入 3ac92c21（含 #1811）；I15、I17、I18、I19、I21、I22、I23、I29、I31、I32 改寫，I39 到 I43 新增，手冊 4 處改成提前終止當下接手",
       "status": "pass"
     }
   ],
