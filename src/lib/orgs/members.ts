@@ -140,7 +140,10 @@ export type ChangeRoleResult =
   /** 組織至少要留一位 admin。 */
   | { status: 'last_admin' };
 
-/** 鎖住這個組織所有 admin 的列再數，兩個 admin 同時互相降級時，第二個會等第一個提交後看到只剩一位。 */
+/**
+ * 鎖住這個組織所有 admin 的列再數，兩個 admin 同時互相降級時，第二個會等第一個提交後看到只剩一位。
+ * 改角色與移除成員的交易必須以 membership: 'managing' 開（withTx）：開始時就依同一個順序鎖住同一批列，並確認自己還在。
+ */
 async function lockAdmins(tx: OrgTx, orgId: string): Promise<string[]> {
   const { rows } = await tx.query<{ user_id: string }>(
     `SELECT user_id FROM control.org_memberships WHERE org_id = $1 AND role = 'admin' ORDER BY id FOR UPDATE`,
@@ -181,6 +184,7 @@ export type RemoveMemberResult =
 /**
  * 移除成員。同一個交易刪除該帳號以這個組織為身分的 session（P0-02 AC6），所以對方的下一個請求拿不到 session，被拒絕。
  * 該帳號其他身分的 session 不動。稽核事件是 member.revoke，在這個組織的鏈。
+ * 對方正在進行的動作先結束，移除才成立（資料庫在刪除之前等，見 migration 0610 第 0 節）；移除成立之後，對方的動作一律被拒絕。
  */
 export async function removeMember(tx: OrgTx, actor: Actor, input: { userId: string }): Promise<RemoveMemberResult> {
   if (!mayManage(actor)) return { status: 'forbidden' };

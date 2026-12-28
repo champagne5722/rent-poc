@@ -1,4 +1,4 @@
-import type { DbContext, OperatorContext, OrgContext, PartyContext } from './pg/with-tx';
+import type { DbContext, MemberContext, OperatorContext, PartyContext } from './pg/with-tx';
 
 // 請求脈絡（ADR-0022 決議 7，MIL-80、MIL-103）。
 // 型別與 toDbContext 在這裡，讀 session 的實作在 current-request-context.ts 與 auth/。
@@ -22,7 +22,7 @@ export type UnauthenticatedReason =
   | 'no_session' // 沒有 cookie，或 cookie 查不到 session
   | 'expired' // session 已到期
   | 'no_identity' // 登入了，但帳號還沒有任何可用身分（MIL-106 的建組織流程接手）
-  | 'membership_lost'; // 目前身分的成員資格已失效，session 已刪除並寫稽核
+  | 'membership_lost'; // 目前身分的成員資格已失效。查身分時發現的，session 已刪除並寫稽核；動資料的交易發現的（withTx），交易已回滾
 
 /** 沒有登入，或成員資格失效。頁面導向登入，route 回 401。 */
 export class Unauthenticated extends Error {
@@ -49,7 +49,7 @@ export interface OperatorTarget {
 }
 
 /** 把請求脈絡轉成 withTx 的脈絡。operator 必須另外帶目標組織與工單號，空工單號由 withTx 拒絕。 */
-export function toDbContext(rc: Extract<RequestContext, { kind: 'org' }>): OrgContext;
+export function toDbContext(rc: Extract<RequestContext, { kind: 'org' }>): MemberContext;
 export function toDbContext(rc: Extract<RequestContext, { kind: 'party' }>): PartyContext;
 export function toDbContext(rc: Extract<RequestContext, { kind: 'operator' }>, target: OperatorTarget): OperatorContext;
 export function toDbContext(rc: RequestContext, target?: OperatorTarget): DbContext;

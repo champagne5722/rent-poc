@@ -2,7 +2,8 @@ import { caseNotFound } from '../case-store/route';
 import { contractNotFound } from '../contracts/route';
 import { jsonError } from '../http';
 import { propertyNotFound } from '../properties/not-found';
-import type { Forbidden } from './forbidden';
+import { Unauthenticated } from '../request-context';
+import { Forbidden } from './forbidden';
 
 // Forbidden 對外的 response（ADR-0023 決議 6，P0-02 AC1）。
 //
@@ -24,4 +25,21 @@ export function forbiddenResponse(forbidden: Forbidden): Response {
     case 'org':
       return jsonError(403, forbidden.message);
   }
+}
+
+/**
+ * 交易丟出的拒絕轉成回應；不是拒絕時回 null，由呼叫端原樣丟出。route 骨架的 catch 都用這個。
+ * - Forbidden：見 forbiddenResponse。
+ * - Unauthenticated：請求身分查過之後、開交易之前被移出組織（withTx 在動資料的交易裡再確認一次，議題 #1789）。和沒有登入相同，回 401。
+ */
+export function rejectionResponse(error: unknown): Response | null {
+  if (error instanceof Forbidden) return forbiddenResponse(error);
+  if (error instanceof Unauthenticated) return jsonError(401, error.message);
+  return null;
+}
+
+/** 自己處理 Forbidden 的 route 用：只把「查過身分之後被移出組織」轉成 401，其他錯誤原樣丟出。 */
+export function membershipLostResponse(error: unknown): Response {
+  if (error instanceof Unauthenticated) return jsonError(401, error.message);
+  throw error;
 }

@@ -1,100 +1,209 @@
--- 靠在職身分才有的案件成員列，當事人離開組織之後不再算數
+-- 靠在職身分才有的案件成員列，當事人離開組織之後不再算數；組織成員的動作和移除成員分得出先後
 --
 -- 案件成員列有兩種來源：
 --   1. 本人就是當事人：承租人、共同承租人、委託人、代管租賃的出租人（屋主）、來自申請的包租案件的出租人（屋主）、轉租案件的屋主。
 --   2. 因為是組織的成員才被記上：建約的人被記成出租人（自管租賃、轉租）或受託人，包租案件的承租人（業者的簽署人），
 --      有席位的簽章人員（任職於執業主體），以及沒有來源申請的包租案件的出租人（分不出是屋主還是業者的人，一律照這一種）。
---      轉租案件的屋主取自所連包租案件的出租人，所以所連的包租案件沒有來源申請時，屋主那一列也照這一種。
+--      轉租案件的屋主只有一種例外：所連的包租案件沒有來源申請，而且他就是那件包租案件記的出租人時，跟著那一列照這一種。
+--      只知道「所連的包租案件沒有來源申請」、不是同一個人時，仍是屋主本人，列進待核對但不擋。
 -- 第 2 種列只在當事人仍是「記上這一列當時所靠的那個組織」的成員時算數。成員資格一刪除，同一個交易起就不算。
 --
 -- 靠哪個組織，看記上當時，不看現在：
 --   - 出租人、受託人、包租案件的承租人：案件所在的組織（案件的 org_id 建立後不變）。
---   - 有席位的簽章人員：這一列建立的那一刻，執業主體屬於哪個組織。執業主體之後改歸屬（統編認領）不影響已經記上的席位。
---     歸屬的歷程記在 registry.practice_entity_org_periods，由執業主體表的觸發器寫入。
+--   - 有席位的簽章人員：派這個席位的組織。寫入成員列的同一個交易就記進 registry.case_seat_basis，不事後拿時間去推。
+--     執業主體之後改歸屬（統編認領）不影響已經記上的席位。
 --
 -- 判斷在讀取當下，不改任何一列：成員列、期間與契約上印的人都不變，這個檔沒有對 org.case_members 的任何寫入。
 -- 組織的其他成員照常經 org_isolation 處理案件。已經被移出組織的人不需要另外補資料，下一次讀取就套用同一條規則。
 --
 -- 規則只在 org.case_member_staff_org 一處。資料庫的讀取政策與應用程式問「我在這件案件是什麼關係」，都經
--- org.case_relations_of_current_party（寫入的入口用會鎖住成員資格的 org.lock_case_relations_of_current_party），
+-- org.case_relations_of_current_party（寫入的入口用會握住成員資格的 org.lock_case_relations_of_current_party），
 -- 兩邊是同一個判斷。新增一種「因在職而成為成員」的關係時改 org.case_member_staff_org，
 -- 並在 src/lib/pg/case-member-staff-gate.guard.test.ts 的對照表補一列。
 --
--- 和舊版程式並存：這個檔只新增函式與一張 registry 的表、收緊讀取政策，不改任何既有欄位。舊版程式寫入成員列的方式不變；
--- 舊版程式讀取時受同一組政策限制。
+-- 組織成員的每一個動作（withTx 帶組織與當事人的交易）一開始就確認成員資格，並握住到交易結束，見第 0 節。
+-- 這個檔只新增函式、觸發器與一張 registry 的表、收緊讀取政策，不改任何既有欄位。
 --
 -- 查不到依據、要人核對的列，由 registry.case_member_basis_review() 列給平台營運者。最下面印出各類的筆數（只有數字）。
 
 -- ============================================================================
--- 1. 執業主體歸屬的歷程
+-- 0. 組織成員資格：動作和移除成員分出先後
 
--- 每個執業主體在哪一段時間屬於哪個組織。只有下面的觸發器與這個檔的補資料寫入。app_rw 沒有任何權限。
--- since 是 '-infinity' 的一列：從登錄起就屬於這個組織。
-CREATE TABLE registry.practice_entity_org_periods (
-  entity_id text NOT NULL REFERENCES registry.practice_entities (id) ON DELETE CASCADE,
-  org_id    text NOT NULL REFERENCES control.orgs (id),
-  since     timestamptz NOT NULL,
-  until     timestamptz,
-  PRIMARY KEY (entity_id, since),
-  CHECK (until IS NULL OR until > since)
-);
-CREATE UNIQUE INDEX practice_entity_org_periods_open ON registry.practice_entity_org_periods (entity_id) WHERE until IS NULL;
-REVOKE ALL ON registry.practice_entity_org_periods FROM PUBLIC, app_rw;
+-- 請求的身分（session 與成員資格）在另一個交易先查過。查過之後、真正動資料的交易開始之前，這個人可能已經被移除。
+-- 所以動資料的交易自己再確認一次，並握住「這個人在這個組織」的鎖到交易結束：
+--   - 移除先成立：動作的交易查不到成員資格，被拒絕。
+--   - 動作先開始：移除等它結束才成立，動作算數。
+--   - 移除已經開始、還沒提交：動作等它有結果。
+-- 用交易層級的 advisory lock，不鎖成員資格那一列：鎖列會讓只讀取的交易也要寫交易紀錄，而且同一個人的許多請求會互相改同一列。
+-- 動作拿共用的鎖，彼此不等；移除拿獨占的鎖，由下面的觸發器拿，所以不論從哪裡刪除都一樣。
+-- 鎖的順序：成員資格排在最前面，之後才是經手紀錄、合約、案件等（ADR-0122）。移除成員的交易不鎖案件資料，稽核鏈在刪除之後才鎖，所以不會互等。
+CREATE FUNCTION control.org_membership_lock_key(p_org_id text, p_user_id text) RETURNS bigint
+LANGUAGE sql
+IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT hashtextextended('control.org_membership:' || p_org_id || ':' || p_user_id, 0)
+$$;
+REVOKE ALL ON FUNCTION control.org_membership_lock_key(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION control.org_membership_lock_key(text, text) TO app_rw;
 
-CREATE FUNCTION registry.track_practice_entity_org() RETURNS trigger
+-- 刪除成員資格（或改成別人、別的組織的）之前，等握著這筆資格的交易都結束。
+CREATE FUNCTION control.org_membership_ends() RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, registry, pg_temp
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(control.org_membership_lock_key(OLD.org_id, OLD.user_id));
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END
+$$;
+REVOKE ALL ON FUNCTION control.org_membership_ends() FROM PUBLIC;
+CREATE TRIGGER org_memberships_end_waits BEFORE DELETE OR UPDATE OF org_id, user_id ON control.org_memberships
+  FOR EACH ROW EXECUTE FUNCTION control.org_membership_ends();
+
+-- 確認這個當事人現在是這個組織的成員，並握住到交易結束。不是就丟 OM001，交易不得繼續。
+-- 誰能呼叫：app_rw。唯一的呼叫者是 withTx 的開頭（src/lib/pg/with-tx.ts）。只回有或沒有，成員資格本來就對 app_rw 開放讀取。
+-- p_managing：這個交易要移除成員或改角色。改成先依編號鎖住這個組織所有管理員的列，再確認自己還在。
+--   兩位管理員同時互相移除時，後到的在這裡等，等到之後發現自己已經被移除而被拒絕；
+--   如果和其他動作一樣先握住自己的資格，兩邊各握一個、等對方放開，就會互等。
+CREATE FUNCTION control.hold_org_membership(p_org_id text, p_party_id text, p_managing boolean) RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  v_at timestamptz := clock_timestamp();
+  v_user text;
 BEGIN
-  IF TG_OP = 'INSERT' THEN
-    INSERT INTO registry.practice_entity_org_periods (entity_id, org_id, since) VALUES (NEW.id, NEW.org_id, '-infinity');
+  SELECT u.id INTO v_user FROM control.users u WHERE u.party_id = p_party_id;
+  IF v_user IS NOT NULL THEN
+    IF p_managing THEN
+      PERFORM 1 FROM control.org_memberships m WHERE m.org_id = p_org_id AND m.role = 'admin' ORDER BY m.id FOR UPDATE;
+    ELSE
+      PERFORM pg_advisory_xact_lock_shared(control.org_membership_lock_key(p_org_id, v_user));
+    END IF;
+    -- 等到鎖之後才查：另一個敘述用新的快照，看得到剛提交的移除
+    IF EXISTS (SELECT 1 FROM control.org_memberships m WHERE m.org_id = p_org_id AND m.user_id = v_user) THEN
+      RETURN;
+    END IF;
+  END IF;
+  RAISE EXCEPTION '不是這個組織的成員' USING ERRCODE = 'OM001';
+END
+$$;
+REVOKE ALL ON FUNCTION control.hold_org_membership(text, text, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION control.hold_org_membership(text, text, boolean) TO app_rw;
+
+-- ============================================================================
+-- 1. 簽章席位是哪個組織派的
+
+-- 每個簽章席位一列（org_id 是成員列所在的組織），寫入成員列的同一個交易由觸發器寫入。app_rw 沒有任何權限。
+-- assigned_by_org_id 是空的，或根本沒有這一列：分不出是哪個組織派的。一律不算數，列進待核對；草稿的合約重新指派一次就會有依據。
+CREATE TABLE registry.case_seat_basis (
+  org_id             text NOT NULL,
+  member_id          text NOT NULL,
+  assigned_by_org_id text REFERENCES control.orgs (id),
+  PRIMARY KEY (org_id, member_id),
+  FOREIGN KEY (org_id, member_id) REFERENCES org.case_members (org_id, id) ON DELETE CASCADE
+);
+REVOKE ALL ON registry.case_seat_basis FROM PUBLIC, app_rw;
+
+-- 派的組織：動作的組織（經手的組織切到別的組織處理案件時是 app.actor_org_id）。執業主體當下也要屬於它，否則記成分不出來。
+-- 經紀人的席位由經紀業者指派（org.assign_broker），寫入時已切到案件所在的組織，所以看執業主體所屬的組織，
+-- 並和指派紀錄（registry.brokering_assignments）的經紀業者核對。
+-- 讀執業主體時鎖住那一列（FOR SHARE），和改歸屬（registry.resolve_entity_claim 的 FOR UPDATE）分出先後：
+-- 改歸屬還沒提交就等它；這裡先鎖到時，改歸屬等這個交易結束。改歸屬的交易不鎖案件資料，不會互等。
+CREATE FUNCTION registry.record_case_seat_basis() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_entity_org text;
+  v_assigner   text;
+BEGIN
+  IF NEW.relation NOT IN ('practitioner', 'broker') OR NEW.entity_id IS NULL THEN
+    DELETE FROM registry.case_seat_basis b WHERE b.org_id = NEW.org_id AND b.member_id = NEW.id;
     RETURN NULL;
   END IF;
-  UPDATE registry.practice_entity_org_periods h SET until = v_at WHERE h.entity_id = NEW.id AND h.until IS NULL;
-  INSERT INTO registry.practice_entity_org_periods (entity_id, org_id, since) VALUES (NEW.id, NEW.org_id, v_at);
+  SELECT e.org_id INTO v_entity_org FROM registry.practice_entities e WHERE e.id = NEW.entity_id FOR SHARE;
+  IF NEW.relation = 'broker' THEN
+    SELECT a.broker_org_id INTO v_assigner FROM registry.brokering_assignments a WHERE a.case_id = NEW.case_id AND a.entity_id = NEW.entity_id;
+    v_assigner := coalesce(v_assigner, v_entity_org);
+  ELSE
+    v_assigner := coalesce(nullif(current_setting('app.actor_org_id', true), ''), nullif(current_setting('app.org_id', true), ''), NEW.org_id);
+  END IF;
+  INSERT INTO registry.case_seat_basis (org_id, member_id, assigned_by_org_id)
+  VALUES (NEW.org_id, NEW.id, CASE WHEN v_entity_org = v_assigner THEN v_assigner END)
+  ON CONFLICT (org_id, member_id) DO UPDATE SET assigned_by_org_id = excluded.assigned_by_org_id;
   RETURN NULL;
 END
 $$;
-REVOKE ALL ON FUNCTION registry.track_practice_entity_org() FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.record_case_seat_basis() FROM PUBLIC;
+CREATE TRIGGER case_members_seat_basis_added AFTER INSERT ON org.case_members
+  FOR EACH ROW WHEN (NEW.relation IN ('practitioner', 'broker')) EXECUTE FUNCTION registry.record_case_seat_basis();
+CREATE TRIGGER case_members_seat_basis_changed AFTER UPDATE OF party_id, relation, slot, entity_id, employment_id ON org.case_members
+  FOR EACH ROW WHEN (NEW.relation IN ('practitioner', 'broker') OR OLD.relation IN ('practitioner', 'broker')) EXECUTE FUNCTION registry.record_case_seat_basis();
 
-CREATE TRIGGER practice_entities_track_org_added AFTER INSERT ON registry.practice_entities
-  FOR EACH ROW EXECUTE FUNCTION registry.track_practice_entity_org();
-CREATE TRIGGER practice_entities_track_org_changed AFTER UPDATE OF org_id ON registry.practice_entities
-  FOR EACH ROW WHEN (OLD.org_id IS DISTINCT FROM NEW.org_id) EXECUTE FUNCTION registry.track_practice_entity_org();
+-- 指派之前確認這些執業主體現在都屬於目前的組織，並鎖到交易結束。指派的 route 在開寫入交易之前已經查過一次，
+-- 這裡擋下「查過之後才改歸屬」。不屬於自己的和不存在的都是 false，分不出來。
+-- 誰能呼叫：app_rw。只回布林，只問得到自己組織的。
+CREATE FUNCTION registry.hold_own_practice_entities(p_entity_ids text[]) RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org   text := coalesce(nullif(current_setting('app.actor_org_id', true), ''), nullif(current_setting('app.org_id', true), ''));
+  v_id    text;
+  v_owner text;
+BEGIN
+  FOR v_id IN SELECT DISTINCT i FROM unnest(p_entity_ids) AS i ORDER BY i LOOP
+    SELECT e.org_id INTO v_owner FROM registry.practice_entities e WHERE e.id = v_id FOR SHARE;
+    IF v_owner IS DISTINCT FROM v_org OR v_org IS NULL THEN
+      RETURN false;
+    END IF;
+    v_owner := NULL;
+  END LOOP;
+  RETURN true;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.hold_own_practice_entities(text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.hold_own_practice_entities(text[]) TO app_rw;
 
--- 既有的執業主體。沒有改過歸屬的：從登錄起就屬於現在的組織。
--- 改過歸屬的（審核台判給認領方）：每一次改歸屬之後屬於當次的認領方；第一次改歸屬之前屬於誰，登錄資料沒有留下，不補。
--- 那一段時間記上的席位查不到依據，一律不算數，並列進待核對。
-INSERT INTO registry.practice_entity_org_periods (entity_id, org_id, since, until)
-SELECT e.id, e.org_id, '-infinity', NULL
-  FROM registry.practice_entities e
- WHERE NOT EXISTS (SELECT 1 FROM registry.review_items r
-                    WHERE r.type = 'entity_claim' AND r.subject_id = e.id AND r.resolution = 'claim_to_claimant');
-INSERT INTO registry.practice_entity_org_periods (entity_id, org_id, since, until)
-SELECT t.entity_id,
-       -- 最後一段用執業主體現在的組織，和執業主體表一致
-       CASE WHEN t.next_at IS NULL THEN t.current_org ELSE t.claimant END,
-       t.at, t.next_at
-  FROM (SELECT e.id AS entity_id, e.org_id AS current_org, r.payload ->> 'claimant_org_id' AS claimant, r.resolved_at AS at,
-               lead(r.resolved_at) OVER (PARTITION BY e.id ORDER BY r.resolved_at, r.id) AS next_at
-          FROM registry.practice_entities e
-          JOIN registry.review_items r ON r.type = 'entity_claim' AND r.subject_id = e.id AND r.resolution = 'claim_to_claimant') t
- WHERE (t.next_at IS NULL OR t.next_at > t.at)
-   AND EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = CASE WHEN t.next_at IS NULL THEN t.current_org ELSE t.claimant END);
+-- 既有的席位。執業主體從來沒有改過歸屬的：派的組織就是現在的組織。
+-- 改過歸屬的（審核台判給認領方）：登錄資料沒有記原本屬於誰，記下的時間又是各自交易開始的時間，分不出席位是改歸屬之前還是之後派的。不補，一律列進待核對。
+-- 只新增這張表的列，不改寫任何成員列。org.case_members 是 FORCE RLS，所以逐一換組織脈絡讀。
+DO $$
+DECLARE
+  v_prev        text := coalesce(current_setting('app.org_id', true), '');
+  v_prev_lookup text := coalesce(current_setting('app.in_member_lookup', true), '');
+  v_org         record;
+BEGIN
+  PERFORM set_config('app.in_member_lookup', '1', true);
+  FOR v_org IN SELECT o.id FROM control.orgs o ORDER BY o.id LOOP
+    PERFORM set_config('app.org_id', v_org.id, true);
+    INSERT INTO registry.case_seat_basis (org_id, member_id, assigned_by_org_id)
+    SELECT m.org_id, m.id, e.org_id
+      FROM org.case_members m JOIN registry.practice_entities e ON e.id = m.entity_id
+     WHERE m.org_id = v_org.id AND m.relation IN ('practitioner', 'broker')
+       AND NOT EXISTS (SELECT 1 FROM registry.review_items r
+                        WHERE r.type = 'entity_claim' AND r.subject_id = e.id AND r.resolution = 'claim_to_claimant');
+  END LOOP;
+  PERFORM set_config('app.org_id', v_prev, true), set_config('app.in_member_lookup', v_prev_lookup, true);
+END
+$$;
 
 -- ============================================================================
 -- 2. 這一列靠哪個組織的成員資格
 
 -- 回傳值：NULL 是本人就是當事人，不靠任何組織。空字串是查不到依據，一律不算數。其餘是組織編號。
--- p_since 是這一列建立的時間（org.case_members.created_at），只有席位用得到。
+-- p_member_id 是成員列的編號，只有席位用得到（查 registry.case_seat_basis）。p_party_id 是那一列的當事人，只有轉租案件的屋主用得到。
 -- 誰能呼叫：只有定義者函式。
 -- 為什麼是定義者：要讀別的組織的案件種類與來源申請。org.cases 是 FORCE RLS，函式在交易內暫時把 app.org_id 設成那個組織，讀完立刻還原
 -- （同 org.case_relations_of_sign_task）。同時設 app.in_member_lookup，org.cases 的 member_read 不會再繞回成員表。
 -- 案件交給別的組織經手之後（ADR-0122）照樣讀得到：換手的界線只限制網站的連線，不限制函式擁有者。
-CREATE FUNCTION org.case_member_staff_org(p_org_id text, p_case_id text, p_relation text, p_entity_id text, p_since timestamptz) RETURNS text
+CREATE FUNCTION org.case_member_staff_org(p_org_id text, p_case_id text, p_relation text, p_member_id text, p_party_id text) RETURNS text
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
@@ -107,16 +216,12 @@ DECLARE
   v_business    text;
   v_sourced     boolean;
   v_found       boolean;
-  v_unsourced_master boolean;
+  v_prev_live   text := coalesce(current_setting('app.in_member_live', true), '');
+  v_is_legacy_lessor boolean := false;
 BEGIN
-  -- 簽章席位：記上當時執業主體所屬的組織。經紀人的執業主體是經紀業者，不是案件所在的組織。
-  -- 沒有席位欄的簽章關係查不到是哪個執業主體，不算數
+  -- 簽章席位：派的組織。經紀人的是經紀業者，不是案件所在的組織。沒有記到的（含沒有席位欄的簽章關係）不算數
   IF p_relation IN ('practitioner', 'broker') THEN
-    IF p_entity_id IS NULL OR p_since IS NULL THEN
-      RETURN '';
-    END IF;
-    RETURN coalesce((SELECT h.org_id FROM registry.practice_entity_org_periods h
-                      WHERE h.entity_id = p_entity_id AND h.since <= p_since AND (h.until IS NULL OR p_since < h.until)), '');
+    RETURN coalesce((SELECT b.assigned_by_org_id FROM registry.case_seat_basis b WHERE b.org_id = p_org_id AND b.member_id = p_member_id), '');
   END IF;
   IF p_relation = 'mandatary' THEN
     RETURN p_org_id;
@@ -130,18 +235,23 @@ BEGIN
   PERFORM set_config('app.org_id', p_org_id, true), set_config('app.in_member_lookup', '1', true);
   SELECT k.case_kind, k.business_type, k.source_request_id IS NOT NULL, true INTO v_kind, v_business, v_sourced, v_found
     FROM org.cases k WHERE k.org_id = p_org_id AND k.id = p_case_id;
-  -- 轉租案件的屋主：所連的包租案件有沒有來源申請。沒有連到包租案件時查不出來，照原本當成屋主本人
+  -- 轉租案件的屋主：是不是「所連的、沒有來源申請的包租案件」記的那一位出租人（不論那一列還有沒有效）。是同一個人才跟著那一列的規則。
+  -- 讀成員列時走 org_isolation；app.in_member_live 讓成員自己的讀取政策在這一層不再往下問
   IF v_found AND p_relation = 'owner' AND v_kind = 'sublease' THEN
-    SELECT w.source_request_id IS NULL INTO v_unsourced_master
-      FROM org.case_links l JOIN org.cases w ON w.org_id = l.org_id AND w.id = l.prerequisite_case_id
-     WHERE l.org_id = p_org_id AND l.case_id = p_case_id AND l.kind = 'sublet_under';
+    PERFORM set_config('app.in_member_live', '1', true);
+    v_is_legacy_lessor := EXISTS (
+      SELECT 1 FROM org.case_links l
+        JOIN org.cases w ON w.org_id = l.org_id AND w.id = l.prerequisite_case_id AND w.source_request_id IS NULL
+        JOIN org.case_members b ON b.org_id = w.org_id AND b.case_id = w.id AND b.relation = 'lessor' AND b.party_id = p_party_id
+       WHERE l.org_id = p_org_id AND l.case_id = p_case_id AND l.kind = 'sublet_under');
+    PERFORM set_config('app.in_member_live', v_prev_live, true);
   END IF;
   PERFORM set_config('app.org_id', v_prev_org, true), set_config('app.in_member_lookup', v_prev_lookup, true);
   IF v_found IS NOT TRUE THEN
     RETURN '';
   END IF;
   IF p_relation = 'owner' THEN
-    RETURN CASE WHEN v_unsourced_master THEN p_org_id END;
+    RETURN CASE WHEN v_is_legacy_lessor THEN p_org_id END;
   END IF;
   IF p_relation = 'lessor' THEN
     RETURN CASE
@@ -162,11 +272,11 @@ BEGIN
   END;
 END
 $$;
-REVOKE ALL ON FUNCTION org.case_member_staff_org(text, text, text, text, timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION org.case_member_staff_org(text, text, text, text, text) FROM PUBLIC;
 
 -- 這一列成員資格現在算不算數。參數是成員列所在的組織與成員列的編號，讀取政策逐列呼叫。
 -- 只收編號、自己讀那一列：呼叫的人不能拿任意的當事人、組織或時間來問。列不存在時不算數。
--- p_hold：算數而且靠組織的成員資格時，把那一筆成員資格鎖到交易結束（FOR SHARE）。寫入的入口用：移除成員要等這個交易結束，
+-- p_hold：算數而且靠組織的成員資格時，握住那一筆成員資格到交易結束（第 0 節的同一把鎖）。寫入的入口用：移除成員要等這個交易結束，
 -- 所以移除成立之後不會再有靠這筆資格的寫入；移除先開始時，這裡等它提交後才回答。
 -- 誰能呼叫：app_rw（讀取政策以查詢者的身分執行）。只回布林。
 -- 為什麼是定義者：同 org.case_member_staff_org。讀成員列時同樣暫時換到那個組織、設 app.in_member_lookup，讀完立刻還原。
@@ -193,7 +303,7 @@ BEGIN
   IF v_row.id IS NULL THEN
     RETURN false;
   END IF;
-  v_staff_org := org.case_member_staff_org(v_row.org_id, v_row.case_id, v_row.relation, v_row.entity_id, v_row.created_at);
+  v_staff_org := org.case_member_staff_org(v_row.org_id, v_row.case_id, v_row.relation, v_row.id, v_row.party_id);
   IF v_staff_org IS NULL THEN
     RETURN true;
   END IF;
@@ -201,12 +311,9 @@ BEGIN
     RETURN false;
   END IF;
   IF p_hold THEN
-    PERFORM 1 FROM control.org_memberships om
-      WHERE om.org_id = v_staff_org AND om.user_id IN (SELECT u.id FROM control.users u WHERE u.party_id = v_row.party_id)
-      ORDER BY om.id
-      FOR SHARE OF om;
-    RETURN FOUND;
+    PERFORM pg_advisory_xact_lock_shared(control.org_membership_lock_key(v_staff_org, u.id)) FROM control.users u WHERE u.party_id = v_row.party_id;
   END IF;
+  -- 握住之後才查：新的敘述看得到剛提交的移除
   RETURN EXISTS (
     SELECT 1 FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
      WHERE u.party_id = v_row.party_id AND om.org_id = v_staff_org);
@@ -263,7 +370,7 @@ BEGIN
 END;
 $$;
 
--- 同一個判斷，另外把靠到的成員資格鎖到交易結束。回案件所在的組織與有效的關係；不是成員時零列。
+-- 同一個判斷，另外握住靠到的成員資格到交易結束（第 0 節的同一把鎖）。回案件所在的組織與有效的關係；不是成員時零列。
 -- 誰能呼叫：app_rw。只給案件成員寫入別的組織資料的入口（withCaseMemberTx）用，鎖的順序排在經手紀錄之前。
 CREATE FUNCTION org.lock_case_relations_of_current_party(p_case_id text)
 RETURNS TABLE (org_id text, relations text[])
@@ -335,13 +442,15 @@ $$;
 
 -- 每一列是一筆成員列與原因。只放編號，不放姓名與 Email。
 --   unsourced_master_lease_lessor  沒有來源申請的包租案件的出租人。照員工關係處理：不是案件所在組織的成員就讀不到
---   unsourced_master_lease_owner   轉租案件的屋主，所連的包租案件沒有來源申請。同上
---   seat_without_basis             簽章席位查不到記上當時執業主體屬於哪個組織（沒有席位欄，或早於第一次改歸屬）。一律不算數
+--   unsourced_master_lease_owner   轉租案件的屋主，所連的包租案件沒有來源申請，而且不是那件包租案件記的出租人。仍當屋主本人，不擋，只列出來
+--   legacy_lessor_as_owner         轉租案件的屋主，就是那件沒有來源申請的包租案件記的出租人。跟著那一列照員工關係處理
+--   seat_without_basis             簽章席位分不出是哪個組織派的（沒有席位欄、執業主體改過歸屬的舊席位、派的組織和執業主體對不起來）。一律不算數
 --   managed_lessor_not_mandator    代管租賃的出租人不是所連委託案件的委託人。這個檔沒有改它的規則（仍當屋主本人），只列出來
+-- readable：照現在的規則與成員資格，這一列算不算數。核對的人據此知道這位當事人現在讀不讀得到那件案件。
 -- 誰能呼叫：只有定義者函式（下面的營運者入口與這個檔最後的盤點）。
 -- org 的表是 FORCE RLS，所以逐一換組織脈絡，做完換回原本的（同 0541）。
 CREATE FUNCTION registry.case_member_basis_rows()
-RETURNS TABLE (reason text, org_id text, case_id text, member_id text)
+RETURNS TABLE (reason text, org_id text, case_id text, member_id text, readable boolean)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
@@ -357,11 +466,13 @@ BEGIN
   FOR v_org IN SELECT o.id FROM control.orgs o ORDER BY o.id LOOP
     PERFORM set_config('app.org_id', v_org.id, true);
     RETURN QUERY
-    SELECT 'unsourced_master_lease_lessor'::text, m.org_id, m.case_id, m.id
+    SELECT x.reason, x.org_id, x.case_id, x.member_id, org.case_member_live(x.org_id, x.member_id) FROM (
+    SELECT 'unsourced_master_lease_lessor'::text AS reason, m.org_id, m.case_id, m.id AS member_id
       FROM org.case_members m JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
      WHERE m.org_id = v_org.id AND m.relation = 'lessor' AND k.case_kind = 'master_lease' AND k.source_request_id IS NULL
     UNION ALL
-    SELECT 'unsourced_master_lease_owner'::text, m.org_id, m.case_id, m.id
+    SELECT DISTINCT CASE WHEN EXISTS (SELECT 1 FROM org.case_members b WHERE b.org_id = w.org_id AND b.case_id = w.id AND b.relation = 'lessor' AND b.party_id = m.party_id)
+                         THEN 'legacy_lessor_as_owner' ELSE 'unsourced_master_lease_owner' END, m.org_id, m.case_id, m.id
       FROM org.case_members m JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
       JOIN org.case_links l ON l.org_id = k.org_id AND l.case_id = k.id AND l.kind = 'sublet_under'
       JOIN org.cases w ON w.org_id = l.org_id AND w.id = l.prerequisite_case_id
@@ -370,9 +481,7 @@ BEGIN
     SELECT 'seat_without_basis'::text, m.org_id, m.case_id, m.id
       FROM org.case_members m
      WHERE m.org_id = v_org.id AND m.relation IN ('practitioner', 'broker')
-       AND (m.entity_id IS NULL
-            OR NOT EXISTS (SELECT 1 FROM registry.practice_entity_org_periods h
-                            WHERE h.entity_id = m.entity_id AND h.since <= m.created_at AND (h.until IS NULL OR m.created_at < h.until)))
+       AND NOT EXISTS (SELECT 1 FROM registry.case_seat_basis b WHERE b.org_id = m.org_id AND b.member_id = m.id AND b.assigned_by_org_id IS NOT NULL)
     UNION ALL
     SELECT 'managed_lessor_not_mandator'::text, m.org_id, m.case_id, m.id
       FROM org.case_members m JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
@@ -380,7 +489,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM org.case_links l
                          JOIN org.case_members w ON w.org_id = l.org_id AND w.case_id = l.prerequisite_case_id
                         WHERE l.org_id = k.org_id AND l.case_id = k.id AND l.kind = 'managed_under'
-                          AND w.relation = 'mandator' AND w.party_id = m.party_id);
+                          AND w.relation = 'mandator' AND w.party_id = m.party_id)) x;
   END LOOP;
   PERFORM set_config('app.org_id', v_prev, true), set_config('app.in_member_lookup', v_prev_lookup, true);
 END
@@ -389,7 +498,7 @@ REVOKE ALL ON FUNCTION registry.case_member_basis_rows() FROM PUBLIC;
 
 -- 平台營運者的入口。先呼叫 assert_operator()。
 CREATE FUNCTION registry.case_member_basis_review()
-RETURNS TABLE (reason text, org_id text, case_id text, member_id text)
+RETURNS TABLE (reason text, org_id text, case_id text, member_id text, readable boolean)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
@@ -397,7 +506,7 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   PERFORM registry.assert_operator();
-  RETURN QUERY SELECT r.reason, r.org_id, r.case_id, r.member_id FROM registry.case_member_basis_rows() r;
+  RETURN QUERY SELECT r.reason, r.org_id, r.case_id, r.member_id, r.readable FROM registry.case_member_basis_rows() r;
 END
 $$;
 REVOKE ALL ON FUNCTION registry.case_member_basis_review() FROM PUBLIC;
@@ -406,15 +515,19 @@ GRANT EXECUTE ON FUNCTION registry.case_member_basis_review() TO app_rw;
 -- 盤點既有資料：各類有幾筆（只印數字）。
 DO $$
 DECLARE
-  v_unsourced integer;
-  v_seat      integer;
-  v_managed   integer;
+  v_lessor  integer;
+  v_owner   integer;
+  v_legacy  integer;
+  v_seat    integer;
+  v_managed integer;
 BEGIN
-  SELECT count(*) FILTER (WHERE r.reason IN ('unsourced_master_lease_lessor', 'unsourced_master_lease_owner')),
+  SELECT count(*) FILTER (WHERE r.reason = 'unsourced_master_lease_lessor'),
+         count(*) FILTER (WHERE r.reason = 'unsourced_master_lease_owner'),
+         count(*) FILTER (WHERE r.reason = 'legacy_lessor_as_owner'),
          count(*) FILTER (WHERE r.reason = 'seat_without_basis'),
          count(*) FILTER (WHERE r.reason = 'managed_lessor_not_mandator')
-    INTO v_unsourced, v_seat, v_managed
+    INTO v_lessor, v_owner, v_legacy, v_seat, v_managed
     FROM registry.case_member_basis_rows() r;
-  RAISE NOTICE '待核對的案件成員列：沒有來源申請的包租案件的出租人與轉租屋主 % 筆，查不到依據的簽章席位 % 筆，不是委託人的代管租賃出租人 % 筆', v_unsourced, v_seat, v_managed;
+  RAISE NOTICE '待核對的案件成員列：沒有來源申請的包租案件的出租人 % 筆，轉租屋主（不擋）% 筆，轉租屋主就是那位出租人 % 筆，分不出誰派的簽章席位 % 筆，不是委託人的代管租賃出租人 % 筆', v_lessor, v_owner, v_legacy, v_seat, v_managed;
 END
 $$;

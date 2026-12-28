@@ -270,6 +270,12 @@ export function createSigningModule({
   const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext =>
     ctx.system ? { kind: 'org', orgId: ctx.orgId, system: true, record: { kind: 'subject', id: subject.id } } : ctx;
 
+  /**
+   * 動作已經成立（發起的交易確認過成員資格並提交）、服務商也可能已經呼叫：後面的交易只是把結果記回來、補償或收尾。
+   * 這時發起的人被移出組織也要記完，否則平台與服務商對不起來，所以不再確認（withTx 的 settling，議題 #1789）。系統工作原樣回傳。
+   */
+  const settling = (ctx: OrgContext): OrgContext => (ctx.partyId === undefined ? ctx : { ...ctx, membership: 'settling' });
+
   /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
   const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
 
@@ -480,7 +486,8 @@ export function createSigningModule({
     });
     if (!claimed) return { kind: 'not_claimed' };
     const { row, task } = claimed;
-    const ctx = forSubject(orgCtx, row.subject);
+    // 認領的交易已經確認過成員資格，之後都是呼叫服務商與把結果記回來
+    const ctx = settling(forSubject(orgCtx, row.subject));
     const subscriber = subscribers[row.subject.type];
 
     if (row.action === 'save_sign_task_files') return dispatchSaveFiles(ctx, row, subscriber, task !== null);
@@ -660,7 +667,7 @@ export function createSigningModule({
           ...(options.taskOptions ? { options: options.taskOptions } : {}),
         }));
       } catch (e) {
-        await markCreateFailed(ctx, outbox, errorMessage(e));
+        await markCreateFailed(settling(ctx), outbox, errorMessage(e));
         // 驗證額度用完：送簽失敗之外，通知平台營運者
         if (e instanceof SignerVerificationError && e.code === '403068') {
           await Promise.resolve(onVerifyQuotaExhausted?.()).catch((notifyError: unknown) =>
@@ -693,7 +700,7 @@ export function createSigningModule({
       } catch (e) {
         console.error(`[signing] ${describeSubject(subject, subscriber)}送簽：服務商任務已建立（${taskRef}），但寫入平台失敗：${errorMessage(e)}`);
         // 提交的回應沒收到、其實已經提交：這次送簽成立，不得撤回
-        if (await reclaimUnrecordedTask(ctx, outbox.id, chosen, taskRef, errorMessage(e))) return { subject, mode: chosen.mode };
+        if (await reclaimUnrecordedTask(settling(ctx), outbox.id, chosen, taskRef, errorMessage(e))) return { subject, mode: chosen.mode };
         throw e;
       }
       return { subject, mode: chosen.mode };
@@ -745,7 +752,8 @@ export function createSigningModule({
       if (result.kind === 'not_claimed') throw new SigningRefusal(409, '重寄處理中，請稍後再試');
       if (result.kind === 'failed') throw dispatchFailure(subscriber, '重寄', result);
       if (result.kind === 'skipped') throw new SigningRefusal(409, result.reason === RESEND_SIGNER_CHANGED ? `${RESEND_SIGNER_CHANGED}，請重新整理頁面` : `${subscriber.label}不在簽署中，沒有待簽方`);
-      await auditSigning(ctx, 'signing.resend', subject, signer.role);
+      // 信已經寄出：紀錄一定要留下，這時被移出組織也一樣
+      await auditSigning(settling(ctx), 'signing.resend', subject, signer.role);
       return { signer };
     },
 
@@ -920,7 +928,7 @@ export function createSigningModule({
         if (!outcome) throw new SigningRefusal(409, `目前狀態（${status}）不接受此事件`);
         return { subscriber: simulated.subscriber, outcome, status };
       });
-      await finishAfterCommit(ctx, subject, applied.subscriber, applied.outcome);
+      await finishAfterCommit(settling(ctx), subject, applied.subscriber, applied.outcome);
       return { status: applied.status };
     },
 

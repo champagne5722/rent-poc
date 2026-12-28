@@ -1,4 +1,4 @@
-import { bindAccessContext, Forbidden, forbiddenResponse } from '../authorize';
+import { bindAccessContext, rejectionResponse } from '../authorize';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
 import { toDbContext, type RequestContext } from '../request-context';
@@ -17,7 +17,8 @@ export async function inOrgTxFor(
       return handler(tx);
     });
   } catch (error) {
-    if (error instanceof Forbidden) return forbiddenResponse(error);
+    const rejected = rejectionResponse(error);
+    if (rejected) return rejected;
     throw error;
   }
 }

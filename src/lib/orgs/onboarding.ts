@@ -62,7 +62,7 @@ export async function createOwnerOrg(token: string | undefined, rawForm: { name?
 
   const orgId = newUlid();
   try {
-    await withTx({ kind: 'org', orgId, partyId: gate.partyId }, (tx) =>
+    await withTx({ kind: 'org', orgId, partyId: gate.partyId, membership: 'joining' }, (tx) =>
       createOrgAndAdmin(tx, gate, { orgId, name: form.value.name, kind: 'owner', now: deps.now }),
     );
   } catch (error) {
@@ -85,7 +85,7 @@ export async function createPracticeOrg(token: string | undefined, rawForm: Reco
 
   const orgId = newUlid();
   try {
-    await withTx({ kind: 'org', orgId, partyId: gate.partyId }, async (tx) => {
+    await withTx({ kind: 'org', orgId, partyId: gate.partyId, membership: 'joining' }, async (tx) => {
       await createOrgAndAdmin(tx, gate, { orgId, name, kind: 'practice', now: deps.now });
       await tx.query(
         'SELECT registry.claim_practice_entity($1, $2, $3, $4, $5, $6, $7, $8)',

@@ -1,5 +1,6 @@
 import type { CaseEvent, CaseMemberRelation, CaseState, MandateCaseFacts, MasterLeaseCaseFacts, NewCase, NewCaseMember } from '../cases';
 import { taiwanDate } from '../cases';
+import { memberLiveSql } from '../cases/member-live-sql';
 import type { CaseEndSource } from '../case-end-source';
 import type { CaseTermOverlap } from '../case-term-overlap';
 import { newUlid } from '../pg/ulid';
@@ -432,11 +433,14 @@ export async function lockMemberForReplacement(
   return r ? { partyId: r.party_id, relation: r.relation, active: r.active, displayName: r.display_name, email: r.email } : null;
 }
 
-/** 這個 email 是不是案件的有效成員（任何關係）。 */
+/**
+ * 這個 email 是不是案件的有效成員（任何關係）。離開組織的人留下的、已經不算數的列不算（migration 0610）：
+ * 成員列與期間原樣留著，只看期間會把他當成還在。
+ */
 export async function isEmailActiveMember(tx: OrgTx, caseId: string, email: string): Promise<boolean> {
   const { rows } = await tx.query(
     `SELECT 1 FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-      WHERE m.case_id = $1 AND p.email = $2 AND upper_inf(m.valid_period) LIMIT 1`,
+      WHERE m.case_id = $1 AND p.email = $2 AND upper_inf(m.valid_period) AND ${memberLiveSql('m')} LIMIT 1`,
     [caseId, email],
   );
   return rows.length > 0;

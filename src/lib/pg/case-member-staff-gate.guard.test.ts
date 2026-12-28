@@ -28,11 +28,12 @@ afterAll(async () => {
 /** 讀過、確認不需要另外加條件的函式與政策。鍵是「schema.名稱」或「政策名稱 ON 表」。 */
 const REVIEWED: Record<string, string> = {
   'org.case_member_live': '規則本身：只收成員列的編號，自己讀要判斷的那一列',
+  'org.case_member_staff_org': '規則本身：只查「轉租案件的屋主是不是舊包租案件記的出租人」，只給 org.case_member_live 用，app_rw 不能呼叫',
   // 起點：自己呼叫 org.case_member_live
   'self_read ON org.case_members': '起點：呼叫 org.case_member_live',
   'peer_read ON org.case_members': '起點：經 org.case_relations_of_current_party，自己的列另外呼叫 org.case_member_live',
   'org.case_relations_of_current_party': '起點：呼叫 org.case_member_live',
-  'org.lock_case_relations_of_current_party': '起點：呼叫 org.case_member_live，並鎖住靠到的成員資格',
+  'org.lock_case_relations_of_current_party': '起點：呼叫 org.case_member_live，並握住靠到的成員資格',
   'registry.listing_viewer_is_owner': '換成刊登者的組織脈絡才查成員，自己呼叫 org.case_member_live',
   // 以目前身分（app.party_id）查成員列，走 self_read，已經套用規則
   'org.party_has_tenant_membership': '暫時設 app.party_id 後查成員列，走 self_read',
@@ -138,7 +139,7 @@ const EXPECTED: Record<Variant, Record<CaseMemberRelation, Basis>> = {
   management: { lessor: 'self', lessee: 'self', co_lessee: 'self', mandator: 'self', mandatary: 'staff', owner: 'self', ...SEATS },
   letting_mandate: { lessor: 'self', lessee: 'self', co_lessee: 'self', mandator: 'self', mandatary: 'staff', owner: 'self', ...SEATS },
 };
-const STAFF_ORG = 'SELECT org.case_member_staff_org($1, $2, $3, $4, $5::timestamptz) AS o';
+const STAFF_ORG = 'SELECT org.case_member_staff_org($1, $2, $3, $4, $5) AS o';
 
 describe('org.case_member_staff_org：每一種案件與關係都有定論', () => {
   it('對照表涵蓋資料庫允許的每一種案件種類與每一種關係', async () => {
@@ -164,7 +165,7 @@ describe('org.case_member_staff_org：每一種案件與關係都有定論', () 
         const { caseKind, businessType } = VARIANTS[variant];
         await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, $3, 'draft', $4)`, [caseId, org, caseKind, businessType]);
         for (const relation of CASE_MEMBER_RELATIONS) {
-          const { rows } = await db.query<{ o: string | null }>(STAFF_ORG, [org, caseId, relation, null, new Date().toISOString()]);
+          const { rows } = await db.query<{ o: string | null }>(STAFF_ORG, [org, caseId, relation, null, newUlid()]);
           expect(rows[0].o, `${variant} ${relation}`).toBe({ staff: org, self: null, none: '' }[EXPECTED[variant][relation]]);
         }
       }
@@ -192,38 +193,62 @@ describe('org.case_member_staff_org：每一種案件與關係都有定論', () 
     });
   });
 
-  it('有席位的列：看那一列建立時執業主體屬於哪個組織；查不到依據時一律不算數', async () => {
-    const [caseOrg, brokerOrg, claimant, entity] = [newUlid(), newUlid(), newUlid(), newUlid()];
+  it('有席位的列：看寫入當下記住的、派這個席位的組織；分不出來時一律不算數。改歸屬與時間都不影響', async () => {
+    const [caseOrg, brokerOrg, claimant, own, outside] = [newUlid(), newUlid(), newUlid(), newUlid(), newUlid()];
+    const caseId = newUlid();
     await asRole(db, 'app_owner', async () => {
       await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '案件所在'), ($2, '經紀業者'), ($3, '認領方')`, [caseOrg, brokerOrg, claimant]);
-      await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '87654321', '經紀公司', 'company', $2)`, [entity, brokerOrg]);
-      const ask = async (relation: string, entityId: string | null, since: string | null) =>
-        (await db.query<{ o: string | null }>(STAFF_ORG, [caseOrg, newUlid(), relation, entityId, since])).rows[0].o;
-      const beforeMove = new Date().toISOString();
-      expect(await ask('broker', entity, beforeMove)).toBe(brokerOrg);
-      await db.query('UPDATE registry.practice_entities SET org_id = $2 WHERE id = $1', [entity, claimant]);
-      // 改歸屬之前記上的席位仍看原本的組織；之後記上的看新的組織
-      expect(await ask('broker', entity, beforeMove)).toBe(brokerOrg);
-      expect(await ask('practitioner', entity, new Date(Date.now() + 60_000).toISOString())).toBe(claimant);
-      // 查不到依據：不存在的執業主體、沒有席位欄的簽章關係、沒有建立時間
-      expect(await ask('practitioner', newUlid(), beforeMove)).toBe('');
-      expect(await ask('practitioner', null, beforeMove)).toBe('');
-      expect(await ask('broker', entity, null)).toBe('');
-      // 案件不存在
-      expect(await ask('lessor', null, beforeMove)).toBe('');
+      await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '12345678', '代管公司', 'company', $2), ($3, '87654321', '經紀公司', 'company', $4)`, [own, caseOrg, outside, brokerOrg]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [caseOrg]);
+      await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'managed')`, [caseId, caseOrg]);
+      const seat = async (relation: string, entityId: string): Promise<string> => {
+        const [id, party] = [newUlid(), newUlid()];
+        await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '簽章人員')`, [party, `${party.toLowerCase()}@example.com`]);
+        await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [id, caseOrg, caseId, party, relation, `seat.${id}`, entityId, newUlid()]);
+        return id;
+      };
+      const ask = async (relation: string, memberId: string | null) => (await db.query<{ o: string | null }>(STAFF_ORG, [caseOrg, caseId, relation, memberId, newUlid()])).rows[0].o;
+      const ownSeat = await seat('practitioner', own);
+      const brokerSeat = await seat('broker', outside);
+      // 派的組織（案件所在的組織）和執業主體所屬的組織不同：分不出依據
+      const mismatched = await seat('practitioner', outside);
+      const check = async () => {
+        expect(await ask('practitioner', ownSeat)).toBe(caseOrg);
+        expect(await ask('broker', brokerSeat)).toBe(brokerOrg);
+        expect(await ask('practitioner', mismatched)).toBe('');
+      };
+      await check();
+      await db.query('UPDATE registry.practice_entities SET org_id = $2 WHERE id = $1', [outside, claimant]);
+      await check();
+      // 查不到這個席位、沒有席位欄的簽章關係、案件不存在
+      expect(await ask('practitioner', newUlid())).toBe('');
+      expect(await ask('broker', null)).toBe('');
+      expect((await db.query<{ o: string }>(STAFF_ORG, [caseOrg, newUlid(), 'lessor', null, null])).rows[0].o).toBe('');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
   });
 
-  it('執業主體歸屬的歷程：每個執業主體同時只有一段沒有迄日，而且和執業主體表現在的組織一致', async () => {
-    const rows = await asRole(db, 'app_owner', async () =>
-      (await db.query<{ n: string; total: string }>(
-        `SELECT count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM registry.practice_entity_org_periods h WHERE h.entity_id = e.id AND h.until IS NULL AND h.org_id = e.org_id)) AS n,
-                count(*) AS total
-           FROM registry.practice_entities e`,
-      )).rows,
-    );
-    // 前一個測試登錄並改過歸屬的那一個也在內
-    expect(Number(rows[0].total)).toBeGreaterThan(0);
-    expect(Number(rows[0].n)).toBe(0);
+  it('指派前的確認只認自己組織的執業主體：別人的、不存在的、混在一起的都是否，沒有組織脈絡時也是否', async () => {
+    const [mine, other, own, theirs] = [newUlid(), newUlid(), newUlid(), newUlid()];
+    await asRole(db, 'app_owner', async () => {
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '自己'), ($2, '別人')`, [mine, other]);
+      await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '22223333', '自己的', 'company', $2), ($3, '44445555', '別人的', 'company', $4)`, [own, mine, theirs, other]);
+    });
+    await asRole(db, 'app_rw', async () => {
+      const ask = async (ids: string[]) => (await db.query<{ own: boolean }>('SELECT registry.hold_own_practice_entities($1::text[]) AS own', [ids])).rows[0].own;
+      expect(await ask([own])).toBe(false);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [mine]);
+      expect([await ask([own]), await ask([own, own]), await ask([theirs]), await ask([newUlid()]), await ask([own, theirs])]).toEqual([true, true, false, false, false]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+  });
+
+  it('每一個席位都有紀錄，而且網站的連線讀不到也改不了', async () => {
+    const { rows } = await asRole(db, 'app_owner', () => db.query<{ n: string }>(`SELECT count(*) AS n FROM registry.case_seat_basis`));
+    // 前一個測試的三個席位都寫進來了（含分不出依據的那一個）
+    expect(Number(rows[0].n)).toBe(3);
+    for (const sql of ['SELECT 1 FROM registry.case_seat_basis', 'DELETE FROM registry.case_seat_basis', `UPDATE registry.case_seat_basis SET assigned_by_org_id = NULL`]) {
+      await expect(asRole(db, 'app_rw', () => db.query(sql)), sql).rejects.toThrow(/permission denied/);
+    }
   });
 });

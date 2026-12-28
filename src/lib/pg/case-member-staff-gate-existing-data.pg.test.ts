@@ -192,27 +192,27 @@ describe.skipIf(!adminUrl)('0610 套用在既有資料上', () => {
   it('待核對清單與部署紀錄印出的筆數一致，紀錄裡只有數字', async () => {
     const { rows } = await owner.query<{ reason: string; n: string }>(`SELECT reason, count(*) AS n FROM registry.case_member_basis_rows() WHERE org_id = $1 GROUP BY reason ORDER BY reason`, [orgA]);
     // 代管租賃的出租人：cases.managed 的屋主沒有連到委託案件，所以列出 1 筆；三件席位用的代管租賃沒有出租人
-    expect(Object.fromEntries(rows.map((r) => [r.reason, Number(r.n)]))).toEqual({ managed_lessor_not_mandator: 1, seat_without_basis: 3, unsourced_master_lease_lessor: 2, unsourced_master_lease_owner: 2 });
+    expect(Object.fromEntries(rows.map((r) => [r.reason, Number(r.n)]))).toEqual({ legacy_lessor_as_owner: 1, managed_lessor_not_mandator: 1, seat_without_basis: 3, unsourced_master_lease_lessor: 2, unsourced_master_lease_owner: 1 });
     const line = notices.find((m) => m.includes('待核對的案件成員列'));
-    expect(line).toBe('待核對的案件成員列：沒有來源申請的包租案件的出租人 2 筆，所連包租案件沒有來源申請的轉租屋主 2 筆（其中 1 筆就是那位出租人），查不到依據的簽章席位 3 筆，不是委託人的代管租賃出租人 1 筆');
+    expect(line).toBe('待核對的案件成員列：沒有來源申請的包租案件的出租人 2 筆，轉租屋主（不擋）1 筆，轉租屋主就是那位出租人 1 筆，分不出誰派的簽章席位 3 筆，不是委託人的代管租賃出租人 1 筆');
     expect(notices.join('\n')).not.toMatch(/[0-9A-HJKMNP-TV-Z]{26}|@/);
   });
 
   it('套用之後記上的一般成員列與席位照常寫得進去，席位記住派的組織；執業主體之後改歸屬不影響', async () => {
-    const [late, entity] = [newUlid(), newUlid()];
-    await owner.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '55556666', '之後才登錄', 'company', $2)`, [entity, orgA]);
+    const [late, orgD] = [newUlid(), newUlid()];
     const c = await pool.connect();
     try {
       await c.query('BEGIN');
       await c.query(`SELECT set_config('app.org_id', $1, true)`, [orgA]);
       await c.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'co_lessee', tstzrange(now(), NULL, '[)'))`, [newUlid(), cases.self, people.landlord.partyId]);
-      await c.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'late.seat', $5, $6)`, [late, orgA, cases.self, people.signerOwn.partyId, entity, newUlid()]);
+      await c.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'late.seat', $5, $6)`, [late, orgA, cases.self, people.signerOwn.partyId, entityKept, newUlid()]);
       await c.query('COMMIT');
     } finally {
       c.release();
     }
     expect(await visibleCases(people.landlord.partyId)).toEqual([cases.managed, cases.self, cases.subletOwner].sort());
-    await owner.query('UPDATE registry.practice_entities SET org_id = $2 WHERE id = $1', [entity, orgB]);
+    await owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '另一個組織')`, [orgD]);
+    await owner.query('UPDATE registry.practice_entities SET org_id = $2 WHERE id = $1', [entityKept, orgD]);
     expect(await visibleCases(people.signerOwn.partyId)).toEqual([cases.self, cases.seatOwn].sort());
   });
 });

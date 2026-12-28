@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { bindAccessContext, checkAccess } from '@/lib/authorize';
+import { bindAccessContext, checkAccess, membershipLostResponse } from '@/lib/authorize';
 import { getCase } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { createRenewalCaseDraft } from '@/lib/contracts/create-draft';
@@ -21,7 +21,11 @@ import { Unauthenticated, toDbContext } from '@/lib/request-context';
 //   409 `property_not_verified` 與物件已封存：沿用建立案件既有的擋下與原因碼。
 // 被擋下時沒有任何寫入。同一件來源案件的兩個請求同時到達時，寫入前先鎖住來源案件，只有一個成功。
 // 來源案件與來源契約不改寫。草稿以新草稿為底，再帶入上一份合約的值（#1474，renewal-draft.ts）；起日在存檔當天不晚於來源案件迄日時由伺服端鎖定。
-export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
+export async function POST(request: NextRequest, ctx: CaseRouteCtx): Promise<Response> {
+  return post(request, ctx).catch(membershipLostResponse);
+}
+
+async function post(_request: NextRequest, { params }: CaseRouteCtx): Promise<Response> {
   const sourceCaseId = await caseIdOf(params);
   if (!sourceCaseId) return caseNotFound();
   let rc;

@@ -65,16 +65,21 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
 };
 
 // 靠在職身分才有的案件成員列（migration 0610）
-const ENTITY_ORG_PURPOSE = '每個執業主體在哪一段時間屬於哪個組織，含所有組織。只有執業主體表的觸發器與 0610 的補資料寫入';
+const SEAT_BASIS_PURPOSE = '每個簽章席位是哪個組織派的，含所有組織。只有案件成員表的觸發器與 0610 的補資料寫入';
 const registryTables: Record<string, RegistryTableCase> = {
-  'registry.practice_entity_org_periods': { purpose: ENTITY_ORG_PURPOSE },
+  'registry.case_seat_basis': { purpose: SEAT_BASIS_PURPOSE },
 };
 const definerOnlyTables: Record<string, DefinerOnlyTable> = {
-  'registry.practice_entity_org_periods': {
-    reason: `${ENTITY_ORG_PURPOSE}。app_rw 沒有任何權限，只由 org.case_member_staff_org（不開放給 app_rw）讀：簽章席位算不算數，看記上當時執業主體屬於哪個組織；對外只經 org.case_member_live 回是或否`,
+  'registry.case_seat_basis': {
+    reason: `${SEAT_BASIS_PURPOSE}。app_rw 沒有任何權限，只由 org.case_member_staff_org（不開放給 app_rw）讀：簽章席位算不算數，看派這個席位的組織；對外只經 org.case_member_live 回是或否`,
   },
 };
 const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.hold_own_practice_entities': {
+    probe: (tx) => tx.query('SELECT registry.hold_own_practice_entities(ARRAY[$1]) AS own', [newUlid()]).then((r) => r.rows),
+    reason: '參數是執業主體的編號，不是物件或租賃單位的編號。別的組織的與不存在的回答相同，在 case-member-staff-gate.guard.test.ts 比對',
+    disclosure: { kind: 'none', reason: '只回布林：傳入的執業主體是不是全部屬於目前的組織。別的組織的和不存在的都是 false，分不出來。不回名稱、統編與所屬組織' },
+  },
   'registry.case_member_basis_review': {
     probe: null,
     reason: '沒有參數。營運者專用，先呼叫 assert_operator()，組織脈絡呼叫會被拒',

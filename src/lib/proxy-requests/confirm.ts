@@ -85,7 +85,7 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
   let registered: RegisteredDraft;
   let requestId: string;
   try {
-    const done = await withTx({ kind: 'org', orgId, partyId }, async (tx) => {
+    const done = await withTx({ kind: 'org', orgId, partyId, membership: 'joining' }, async (tx) => {
       const begun = await tx.query<{ request_id: string }>(
         'SELECT * FROM registry.proxy_confirm_begin($1, $2, $3, $4, $5, $6, $7, $8, $9)',
         [hashProxyCode(code), orgId, partyId, userId, membershipId, input.noticeVersion, input.statementVersion, userAgentSha256(input.userAgent), deps.now],

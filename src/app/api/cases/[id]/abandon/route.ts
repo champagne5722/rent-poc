@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { bindAccessContext, checkAccess } from '@/lib/authorize';
+import { bindAccessContext, checkAccess, membershipLostResponse } from '@/lib/authorize';
 import { abandonCase, getCase, type AbandonCaseResult } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { ABANDON_WHILE_SENDING_MESSAGE, sendingResponseOf } from '@/lib/contract-sending';
@@ -47,7 +47,11 @@ function abandonResponse(result: AbandonCaseResult): Response {
 /** 只因案件狀態被拒絕的原因碼：身分與角色都通過（檢查順序見 src/lib/access/README.md）。 */
 const STATE_DENIALS: readonly string[] = ['state_not_allowed', 'case_closed_read_only'];
 
-export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
+export async function POST(request: NextRequest, ctx: CaseRouteCtx): Promise<Response> {
+  return post(request, ctx).catch(membershipLostResponse);
+}
+
+async function post(request: NextRequest, { params }: CaseRouteCtx): Promise<Response> {
   const caseId = await caseIdOf(params);
   if (!caseId) return caseNotFound();
   const body = ((await readJson(request)) ?? {}) as { reason?: unknown; contract_ended_by_agreement?: unknown };

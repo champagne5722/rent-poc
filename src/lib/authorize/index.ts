@@ -2,5 +2,5 @@ export { authorize, authorizeIgnoringState, checkAccess, type AccessCheck } from
 export { authorizeAuditExport } from './guards';
 export { bindAccessContext } from './context';
 export { Forbidden } from './forbidden';
-export { forbiddenResponse } from './response';
+export { forbiddenResponse, membershipLostResponse, rejectionResponse } from './response';
 export type { AccessGrant, AuthObject, ForbiddenReason } from './types';

@@ -168,7 +168,7 @@ export async function seedMemberships(ctx: SeedCtx): Promise<void> {
         if (invited.status !== 'invited' && invited.status !== 'already_invited') throw new Error(`邀請 ${rec.email} 加入 ${m.org} 失敗：${invited.status}`);
         const pending = (await withTx({ kind: 'control' }, (tx) => pendingInvitationsFor(tx, rec.email))).filter((i) => i.orgId === org.orgId);
         for (const invitation of pending) {
-          await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
+          await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId, membership: 'joining' }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
         }
       }
       record(ctx, `成員：${rec.email} 在 ${m.org}`, !isMember);
@@ -201,7 +201,7 @@ export async function seedDemoLogins(ctx: SeedCtx): Promise<void> {
       if (invited.status !== 'invited' && invited.status !== 'already_invited') throw new Error(`邀請登入帳號加入 ${code} 失敗：${invited.status}`);
       const pending = (await withTx({ kind: 'control' }, (tx) => pendingInvitationsFor(tx, email))).filter((i) => i.orgId === org.orgId);
       for (const invitation of pending) {
-        await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
+        await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId, membership: 'joining' }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
       }
     }
     // 不把 email 寫進輸出：步驟名稱只放角色

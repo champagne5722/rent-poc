@@ -33,7 +33,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx): Promise<Resp
       case 'last_admin':
         return lastAdmin();
     }
-  });
+  }, { managesMembers: true });
 }
 
 export async function DELETE(_request: NextRequest, { params }: Ctx): Promise<Response> {
@@ -52,5 +52,5 @@ export async function DELETE(_request: NextRequest, { params }: Ctx): Promise<Re
       case 'last_admin':
         return lastAdmin();
     }
-  });
+  }, { managesMembers: true });
 }

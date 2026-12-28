@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import { onTestFinished } from 'vitest';
 import { migrate, quoteIdent } from './migrate';
+import { newUlid } from './ulid';
 
 /**
  * vitest 用的 PGlite harness（ADR-0012 決議 13、Action Item 5）。
@@ -34,6 +35,31 @@ export interface TestDb {
   raw(): Promise<PGliteInterface>;
   /** 關閉母體與所有還開著的副本。 */
   close(): Promise<void>;
+}
+
+// 測試的固定使用者與 party（時間部分全 0，不會和真實 ULID 撞號）。route-test-kit 的 actAs 用它們。
+export const TEST_USER_ID = '00000000000000000000000003';
+export const TEST_PARTY_ID = '00000000000000000000000004';
+
+/**
+ * 測試的資料準備：用一個「從來沒有帳號的當事人」開組織交易，等於說「這個組織的隨便一位成員」，這裡先替他建帳號與成員資格。
+ *
+ * 為什麼在這裡：withTx 在動資料的交易裡確認成員資格（議題 #1789），而既有的測試大多直接寫一個當事人編號，沒有建帳號。
+ * 只補「沒有帳號」的人。測試自己建過帳號的，資格就照測試寫的：沒有成員資格、或成員資格被移除的人，照樣被拒絕，不會被補回來。
+ * 要測「不是成員」時，先替那個人建帳號。組織不存在時不補。
+ */
+export async function provisionTestMember(query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }>, beginSql: string): Promise<void> {
+  const asked = /control\.hold_org_membership\('([0-9A-Z]{26})', '([0-9A-Z]{26})'/.exec(beginSql);
+  if (!asked) return;
+  const [, orgId, partyId] = asked;
+  const { rows } = await query('SELECT 1 FROM control.orgs o WHERE o.id = $1 AND NOT EXISTS (SELECT 1 FROM control.users u WHERE u.party_id = $2)', [orgId, partyId]);
+  if (rows.length === 0) return;
+  await query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [partyId, `${partyId.toLowerCase()}@example.com`, '測試成員']);
+  await query('INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [partyId === TEST_PARTY_ID ? TEST_USER_ID : newUlid(), partyId]);
+  await query(
+    `INSERT INTO control.org_memberships (id, org_id, user_id, role) SELECT $1, $2, u.id, 'staff' FROM control.users u WHERE u.party_id = $3 ON CONFLICT DO NOTHING`,
+    [newUlid(), orgId, partyId],
+  );
 }
 
 /** 先等該實例已排隊的查詢跑完再關閉（PGlite issue #1128：關閉時有進行中的語句會讓 CPU 跑滿）。已關閉就略過。 */
@@ -84,6 +110,11 @@ export async function createTestDb(): Promise<TestDb> {
       // 不信任約定，當場確認：current_user 不是 app_rw 就不把連線交出去
       const { rows } = await db.query<{ u: string }>('SELECT current_user AS u');
       if (rows[0].u !== APP_ROLE) throw new Error(`測試連線的 current_user 是 ${rows[0].u}，不是 ${APP_ROLE}`);
+      const exec = db.exec.bind(db);
+      db.exec = async (sql, options) => {
+        await provisionTestMember((text, params) => db.query(text, params), sql);
+        return exec(sql, options);
+      };
       return db;
     },
     close: async () => {

@@ -16,9 +16,9 @@ import { getPracticeRegistry } from '@/lib/practice-registry';
 import { BROKER_SLOT } from '@/lib/practitioner-assignment/broker-slot';
 import { buildPractitionerPayload } from '@/lib/practitioner-assignment/payload';
 import { loadPrintedOf, readPrintedSource } from '@/lib/practitioner-assignment/printed';
-import { getAssignments, replaceAssignments } from '@/lib/practitioner-assignment/repository';
+import { getAssignments, holdOwnEntities, replaceAssignments } from '@/lib/practitioner-assignment/repository';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
-import { resolveAssignmentFacts, validateAssignments } from '@/lib/practitioner-assignment/service';
+import { NOT_OWN_ASSIGNMENT, resolveAssignmentFacts, validateAssignments } from '@/lib/practitioner-assignment/service';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 
@@ -134,6 +134,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const locked = await getContract(tx, id, 'update');
     if (!locked) return contractNotFound();
     if (locked.status !== 'draft') return jsonError(409, NOT_DRAFT);
+    // 查登錄之後執業主體可能被改判給別的組織：鎖住再確認一次（議題 #1789）
+    if (!(await holdOwnEntities(tx, assignments))) return jsonError(400, NOT_OWN_ASSIGNMENT);
     await replaceAssignments(tx, id, assignments, resolved.value.seats);
     // 執業主體是甲方或乙方時，那一方的簽署人姓名與 email 由所選的當事人簽署人帶入（ADR-0018 決議 2）。email 在這裡補，不經過瀏覽器。
     // 當事人名稱是公司的登記名稱，由下面的 refreshPracticeFields 帶入；簽署人姓名是所選簽署人帳號的顯示名稱，平台沒有核對過（#1287）

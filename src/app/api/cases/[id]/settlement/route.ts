@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { bindAccessContext, checkAccess, Forbidden } from '@/lib/authorize';
+import { bindAccessContext, checkAccess, Forbidden, membershipLostResponse } from '@/lib/authorize';
 import { hasValidMandate, withCaseMemberTx, writeAsHostOrMember } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import {
@@ -41,7 +41,11 @@ import { toDbContext, Unauthenticated } from '@/lib/request-context';
 
 type Precheck = { kind: 'ok'; orgId: string } | { kind: 'failure'; failure: SettlementFailure };
 
-export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
+export async function POST(request: NextRequest, ctx: CaseRouteCtx): Promise<Response> {
+  return post(request, ctx).catch(membershipLostResponse);
+}
+
+async function post(request: NextRequest, { params }: CaseRouteCtx): Promise<Response> {
   const id = await caseIdOf(params);
   if (!id) return caseNotFound();
 
@@ -152,7 +156,11 @@ function created(result: Extract<RecordSettlementResult, { ok: true }>): Respons
 // 屋主（代管租賃案件的 lessor，MIL-246 畫面段）走第二條路徑，只在案件結算中時讀得到：data 一律是 null，不給結算紀錄與證明檔，
 // canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。canCancelPeriods 是 false，terminationDate 照案件的記錄回（屋主讀得到案件事件）。委託是否有效在案件所在的組織內判定。
 // 其他人與其他狀態（承租人、別的屋主、別的案件變體的 lessor、不是成員、案件不在結算中）回 404，與案件不存在逐位元相同。
-export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
+export async function GET(request: NextRequest, ctx: CaseRouteCtx): Promise<Response> {
+  return get(request, ctx).catch(membershipLostResponse);
+}
+
+async function get(_request: NextRequest, { params }: CaseRouteCtx): Promise<Response> {
   const id = await caseIdOf(params);
   if (!id) return caseNotFound();
 

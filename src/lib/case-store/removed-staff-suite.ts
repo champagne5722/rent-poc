@@ -117,7 +117,7 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
     const leave = (orgId: string, who: Person) => env.owner('DELETE FROM control.org_memberships WHERE org_id = $1 AND user_id = $2', [orgId, who.userId]);
 
     const asOrg = (orgId: string, who: Person) =>
-      actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: who.userId, partyId: who.partyId, role: 'admin', requestId: 't' });
+      actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: who.userId, partyId: who.partyId, role: 'admin', requestId: 't' }, { member: false });
     const asParty = (who: Person) => actAsContext({ kind: 'party', userId: who.userId, partyId: who.partyId, requestId: 't' });
 
     async function listedIds(): Promise<string[]> {
@@ -305,7 +305,7 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(seen).toEqual(expect.arrayContaining([underLegacy, underSourced, cases.sublease]));
         asOrg(orgB, owner);
         expect((await getOne(get(), ctx(underLegacy))).status).toBe(200);
-        const rows = await env.owner<{ case_id: string }>(`SELECT case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_owner' AND org_id = $1`, [orgA]);
+        const rows = await env.owner<{ case_id: string }>(`SELECT case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_owner' AND org_id = $1 AND readable`, [orgA]);
         expect(rows.map((r) => r.case_id)).toEqual([underLegacy]);
       });
 
@@ -316,7 +316,7 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(await seenFromOrgB(staff)).not.toContain(same);
         asOrg(orgB, staff);
         expect(await snap(await getOne(get(), ctx(same)))).toEqual(NOT_FOUND);
-        const rows = await env.owner<{ case_id: string }>(`SELECT case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_owner' AND org_id = $1`, [orgA]);
+        const rows = await env.owner<{ case_id: string }>(`SELECT case_id FROM registry.case_member_basis_rows() WHERE reason = 'legacy_lessor_as_owner' AND org_id = $1 AND NOT readable`, [orgA]);
         expect(rows.map((r) => r.case_id)).toEqual([same]);
       });
 

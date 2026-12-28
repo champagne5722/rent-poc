@@ -7,7 +7,7 @@ import { buildCaseEvent } from '../cases';
 import { useTxDriver as installTxDriver, withTx } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
-import { actAsContext } from '../pg/route-test-kit';
+import { asCallerOf } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { RequestContext } from '../request-context';
 import { insertCaseEvent, insertCaseMember, withCaseHandlerTx, withCaseMemberTx } from './index';
@@ -66,15 +66,13 @@ describe.skipIf(!adminUrl)('組織成員的寫入和移除成員同時發生', (
   });
 
   const jsonRequest = (method: string, body?: unknown) => new NextRequest('http://localhost/api/x', { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  /** 正式的寫入：改社宅代管旗標。route 在第一個 await 之前就讀走目前的身分，所以可以同時發好幾個。 */
+  /** 正式的寫入：改社宅代管旗標。每個呼叫帶自己的身分，所以可以同時發好幾個。 */
   async function setFlag(as: OrgRc, value: boolean): Promise<number> {
-    actAsContext(as);
-    return (await putSocialHousing(jsonRequest('PUT', { value, reason: '並行測試' }), { params: Promise.resolve({ id: caseId }) })).status;
+    return asCallerOf(as, async () => (await putSocialHousing(jsonRequest('PUT', { value, reason: '並行測試' }), { params: Promise.resolve({ id: caseId }) })).status);
   }
   /** 正式的移除成員。 */
   async function remove(as: OrgRc, target: OrgRc): Promise<number> {
-    actAsContext(as);
-    return (await removeMemberRoute(jsonRequest('DELETE'), { params: Promise.resolve({ userId: target.userId }) })).status;
+    return asCallerOf(as, async () => (await removeMemberRoute(jsonRequest('DELETE'), { params: Promise.resolve({ userId: target.userId }) })).status);
   }
   const flag = async () => (await dbh.owner.query<{ v: boolean }>('SELECT social_housing AS v FROM org.cases WHERE id = $1', [caseId])).rows[0].v;
   const changes = async () => Number((await dbh.owner.query<{ n: string }>('SELECT count(*) AS n FROM org.case_social_housing_changes WHERE case_id = $1', [caseId])).rows[0].n);

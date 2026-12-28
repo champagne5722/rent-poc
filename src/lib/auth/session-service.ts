@@ -17,7 +17,7 @@ import { memberPracticeOrgs, type IdentityFacts, type SessionIdentity } from './
 
 /** 事件要寫進哪條鏈，就開哪種脈絡。 */
 export function auditContextFor(identity: SessionIdentity, partyId: string): DbContext {
-  return identity?.kind === 'org' ? { kind: 'org', orgId: identity.orgId, partyId } : { kind: 'control' };
+  return identity?.kind === 'org' ? { kind: 'org', orgId: identity.orgId, partyId, membership: 'session' } : { kind: 'control' };
 }
 
 function identityLabel(identity: SessionIdentity): string {

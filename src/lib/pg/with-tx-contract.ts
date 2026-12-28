@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TxDriver } from './executor';
-import { createWithTx, type DbContext } from './with-tx';
+import { Unauthenticated } from '../request-context';
+import { createWithTx, type DbContext, type MembershipException } from './with-tx';
 
 // withTx 的契約測試：pg 與 PGlite 兩個驅動 adapter 跑同一組（MIL-80）。
 // 測試檔提供 harness，這裡只經 withTx 的介面操作與觀察，不看內部表。
@@ -17,6 +18,16 @@ export const ORG_A = '01JBKQ0000000000000000000A';
 export const ORG_B = '01JBKQ0000000000000000000B';
 export const PARTY_P = '01JBKQ0000000000000000000P';
 export const OPERATOR_X = '01JBKQ0000000000000000000X';
+/** 有帳號、不是任何組織的成員。 */
+export const PARTY_OUTSIDE = '01JBKQ0000000000000000000Q';
+
+// PARTY_P 是 ORG_A 的管理員，不是 ORG_B 的成員
+const PEOPLE = `
+  INSERT INTO control.orgs (id, name) VALUES ('${ORG_A}', 'A'), ('${ORG_B}', 'B') ON CONFLICT DO NOTHING;
+  INSERT INTO control.parties (id, email, display_name) VALUES ('${PARTY_P}', 'p@example.com', '成員'), ('${PARTY_OUTSIDE}', 'q@example.com', '外人') ON CONFLICT DO NOTHING;
+  INSERT INTO control.users (id, party_id) VALUES ('01JBKQ0000000000000000001P', '${PARTY_P}'), ('01JBKQ0000000000000000001Q', '${PARTY_OUTSIDE}') ON CONFLICT DO NOTHING;
+  INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ('01JBKQ0000000000000000002P', '${ORG_A}', '01JBKQ0000000000000000001P', 'admin') ON CONFLICT DO NOTHING;
+`;
 
 // 一張掛 RLS 的組織表，政策照 ADR-0012 決議 1：current_setting 的缺省值要回傳 0 筆
 const PROBE_DDL = `
@@ -37,6 +48,7 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
     beforeAll(async () => {
       h = await setup();
       await h.asOwner(PROBE_DDL);
+      await h.asOwner(PEOPLE);
       withTx = createWithTx(h.driver);
     });
     afterAll(() => h.close());
@@ -95,6 +107,39 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
         const user = { kind: 'org', orgId: ORG_A, partyId: PARTY_P };
         await expect(withTx({ ...user, system: true } as unknown as DbContext, async () => 1)).rejects.toThrow(/system/);
         await expect(withTx({ ...user, record: { kind: 'case', id: ORG_A } } as unknown as DbContext, async () => 1)).rejects.toThrow(/record/);
+      });
+    });
+
+    describe('組織成員的動作在同一個交易確認成員資格（議題 #1789）', () => {
+      const act = (orgId: string, partyId: string, membership?: MembershipException) => {
+        let ran = false;
+        const done = withTx({ kind: 'org', orgId, partyId, membership }, async () => {
+          ran = true;
+        });
+        return done.then(() => 'ok' as const, (error: unknown) => ({ error, ran }));
+      };
+
+      it('是成員：照常執行', async () => {
+        expect(await act(ORG_A, PARTY_P)).toBe('ok');
+        expect(await act(ORG_A, PARTY_P, 'managing')).toBe('ok');
+      });
+
+      it('不是成員、不存在的當事人、別的組織的成員：丟 Unauthenticated（membership_lost），callback 沒有執行', async () => {
+        for (const [orgId, partyId] of [[ORG_A, PARTY_OUTSIDE], [ORG_B, PARTY_P], [ORG_B, PARTY_OUTSIDE]]) {
+          for (const membership of [undefined, 'managing'] as const) {
+            const result = await act(orgId, partyId, membership);
+            expect(result).toMatchObject({ ran: false, error: { reason: 'membership_lost' } });
+            expect((result as { error: unknown }).error).toBeInstanceOf(Unauthenticated);
+          }
+        }
+        // 被拒絕之後連線照常可用
+        expect(await notes(orgCtx(ORG_A))).toEqual([]);
+      });
+
+      it('登記的例外才不確認；沒登記的寫法與沒有當事人的例外直接丟錯', async () => {
+        for (const membership of ['joining', 'session', 'settling'] as const) expect(await act(ORG_B, PARTY_OUTSIDE, membership)).toBe('ok');
+        await expect(withTx({ kind: 'org', orgId: ORG_A, partyId: PARTY_P, membership: 'other' } as unknown as DbContext, async () => 1)).rejects.toThrow(/membership/);
+        await expect(withTx({ kind: 'org', orgId: ORG_A, membership: 'settling' } as unknown as DbContext, async () => 1)).rejects.toThrow(/membership/);
       });
     });
 

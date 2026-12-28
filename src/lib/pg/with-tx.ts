@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SqlExecutor, TxDriver } from './executor';
 import { isUlid } from './ulid';
 import { recordOperatorAccess } from '../audit/operator-access';
+import { Unauthenticated } from '../request-context';
 
 // withTx：取得資料庫的唯一入口（ADR-0012 決議 10，MIL-80）。
 //
@@ -15,6 +16,10 @@ import { recordOperatorAccess } from '../audit/operator-access';
 // 3. callback 拋出任何例外，整個交易回滾，原本的例外原樣丟出。
 // 4. 不得巢狀呼叫。巢狀會再借一條連線（PGlite 則直接死結），而且兩個交易的脈絡互相看不見。
 // 5. tx 只在 callback 執行期間有效，callback 結束後再用會丟錯。
+// 6. 組織成員的動作（org 脈絡帶 partyId）一開始就在同一個交易確認「這個人現在是這個組織的成員」，並握住到交易結束。
+//    不是就丟 Unauthenticated（membership_lost），callback 不會執行。請求身分是在另一個交易查的，查過之後可能已經被移除，
+//    所以不能靠它。移除成員要等握著資格的交易結束：移除先成立就拒絕，動作先開始就算數（control.hold_org_membership，migration 0610）。
+//    這裡是唯一的入口，route 與流程不必也不得自己補。不確認的例外要寫 membership，並在 org-membership.guard.test.ts 登記理由。
 
 // ---------------------------------------------------------------------------
 // 脈絡
@@ -26,6 +31,15 @@ export interface CaseRecordRef {
   kind: 'case' | 'contract' | 'subject' | 'sign_task' | 'co_owner_consent';
   id: string;
 }
+
+/**
+ * 這個交易為什麼不照一般的方式確認成員資格。只有下面幾種，每個用到的檔案都要在 org-membership.guard.test.ts 登記。
+ * - managing：移除成員或改角色。仍然確認，只是改成先鎖住全部管理員再確認自己還在，兩位管理員同時互相移除才不會互等。
+ * - joining：成員資格就在這個交易裡建立（建組織、接受邀請、代辦確認），開始時還不是成員。
+ * - session：登入、登出、拒絕失效身分的紀錄。寫的是這個帳號自己的 session 與稽核，不讀寫組織的資料。
+ * - settling：動作已經成立、外部服務也已經呼叫，這裡只是把結果記回來或收尾（簽署的派送與撤回）。這時拒絕會留下對不起來的紀錄。
+ */
+export type MembershipException = 'managing' | 'joining' | 'session' | 'settling';
 
 /**
  * 一般請求、逐組織的 job。設定 app.org_id，有 partyId 時再設 app.party_id。
@@ -40,7 +54,14 @@ export interface CaseRecordRef {
 export type OrgContext = {
   kind: 'org';
   orgId: string;
-} & ({ partyId?: string; system?: undefined; record?: undefined } | { partyId?: undefined; system: true; record?: CaseRecordRef });
+} & (
+  | { partyId: string; membership?: MembershipException; system?: undefined; record?: undefined }
+  | { partyId?: undefined; membership?: undefined; system?: undefined; record?: undefined }
+  | { partyId?: undefined; membership?: undefined; system: true; record?: CaseRecordRef }
+);
+
+/** 組織成員在操作的脈絡。 */
+export type MemberContext = Extract<OrgContext, { partyId: string }>;
 
 /** 沒有組織的案件成員讀取（承租人）。只設定 app.party_id。 */
 export interface PartyContext {
@@ -152,6 +173,22 @@ function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
   }
 }
 
+const MEMBERSHIP_EXCEPTIONS: readonly MembershipException[] = ['managing', 'joining', 'session', 'settling'];
+
+/** 組織成員的動作：確認成員資格並握住的語句。沒有人在操作的交易與登記的例外回 null。值已通過 settingsOf 的格式檢查。 */
+function holdMembershipSql(ctx: DbContext): string | null {
+  if (ctx.kind !== 'org') return null;
+  if (ctx.membership !== undefined && (ctx.partyId === undefined || !MEMBERSHIP_EXCEPTIONS.includes(ctx.membership))) {
+    throw new Error('withTx 的 membership 只給有當事人的組織交易，而且只有登記的幾種');
+  }
+  if (ctx.partyId === undefined || (ctx.membership !== undefined && ctx.membership !== 'managing')) return null;
+  return `SELECT control.hold_org_membership('${ctx.orgId}', '${ctx.partyId}', ${ctx.membership === 'managing'})`;
+}
+
+/** control.hold_org_membership 查不到成員資格時的 SQLSTATE（migration 0610）。 */
+const NOT_A_MEMBER = 'OM001';
+const isNotAMember = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === NOT_A_MEMBER;
+
 function timeoutMs(value: number | undefined, fallback: number): number {
   const ms = value ?? fallback;
   if (!Number.isInteger(ms) || ms < 0) throw new Error('逾時設定必須是非負整數毫秒');
@@ -159,7 +196,7 @@ function timeoutMs(value: number | undefined, fallback: number): number {
 }
 
 /**
- * BEGIN、逾時設定與 set_config 併成一段，由 exec 一次送出，只有一次往返。
+ * BEGIN、逾時設定、set_config 與成員資格的確認併成一段，由 exec 一次送出，只有一次往返。
  * 值已通過格式檢查（ULID 或工單號），不含引號與反斜線，所以可以直接當字面值組進語句。
  * 組語句的位置只有這裡。
  */
@@ -173,6 +210,8 @@ export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
   if (settings.length > 0) {
     statements.push(`SELECT ${settings.map(([name, value]) => `set_config('${name}', '${value}', true)`).join(', ')}`);
   }
+  const hold = holdMembershipSql(ctx);
+  if (hold !== null) statements.push(hold);
   return statements.join(';\n');
 }
 
@@ -213,6 +252,7 @@ export function createWithTx(driver: TxDriver, options: TxOptions = {}): WithTx 
       } catch {
         broken = true; // 連線狀態不明，不得放回連線池
       }
+      if (isNotAMember(error)) throw new Unauthenticated(undefined, 'membership_lost');
       throw error;
     } finally {
       lease.release(broken);

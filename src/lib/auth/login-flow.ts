@@ -106,7 +106,7 @@ export async function completeLogin(rawEmail: unknown, rawCode: unknown, deps: L
 
   // 待處理的邀請：每一筆開該組織的 org 脈絡接受，成員資格與 member.grant 事件才進同一個組織的稽核鏈（MIL-106）
   for (const invitation of prepared.invitations) {
-    await withTx({ kind: 'org', orgId: invitation.orgId, partyId: account.partyId }, (tx) =>
+    await withTx({ kind: 'org', orgId: invitation.orgId, partyId: account.partyId, membership: 'joining' }, (tx) =>
       acceptInvitation(tx, { invitation, userId: account.userId, now: deps.now }),
     );
   }

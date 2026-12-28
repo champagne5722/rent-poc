@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { membershipLostResponse } from '@/lib/authorize';
 import { releaseCase, writeAsHostOrMember, type ReleaseCaseResult } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { requestContext } from '@/lib/current-request-context';
@@ -55,7 +56,11 @@ function releaseResponse(result: ReleaseCaseResult): Response {
   }
 }
 
-export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
+export async function POST(request: NextRequest, ctx: CaseRouteCtx): Promise<Response> {
+  return post(request, ctx).catch(membershipLostResponse);
+}
+
+async function post(_request: NextRequest, { params }: CaseRouteCtx): Promise<Response> {
   const caseId = await caseIdOf(params);
   if (!caseId) return caseNotFound();
 
