@@ -26,12 +26,12 @@
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "commit a99ce50d：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082"
+      "proof_ref": "commit a99ce50d 與 5e547e7b 各跑一次，結果相同：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082 、https://github.com/champagne5722/rent-poc/actions/runs/52190840324"
     }
   ],
   "senior_pm_perspective": "後到的同事不論早一點或晚一點被擋下，看到的都是同一句說明。前一位最後沒有送成時也是這一句，重新整理後能重送；這是主控決定的做法。",
   "blind_review": {
-    "blind_inputs_only": false,
+    "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [
       {
@@ -63,10 +63,22 @@
         "description": "複審建議 3（備忘）：送簽卡住超過 10 分鐘的極端情況，與測試掛鉤的清理",
         "resolution_status": "resolved",
         "resolution_note": "未修改。複審列為非必改的備忘，不影響驗收條件與測試結果"
+      },
+      {
+        "type": "missing",
+        "description": "隔離盲審建議 1（非阻斷）：consent-sending.pg.test.ts 的 beforeNextTx 沒有用 afterEach 清掉，測試提早中止時可能留到下一項",
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。非必改，主控決定不在這張做"
+      },
+      {
+        "type": "missing",
+        "description": "隔離盲審建議 2（非阻斷）：簽署模組自己的測試沒有直接斷言 SendInProgressRefusal，目前由 consent-sending.pg.test.ts 間接守住",
+        "resolution_status": "resolved",
+        "resolution_note": "未修改。非必改，主控決定不在這張做"
       }
     ],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "複審 commit a99ce50d 的原文節錄（一、總結與二、必改），全文在 https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295 。第一次審 2b0df319 是 FAIL：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8132400868\n\n## 一、總結\n\n`a99ce50d` 的程式碼與測試已完整解決前次盲審（commit `2b0df319`）指出的必改項 1 與建議 1，且完整 CI Run `52183996082` 全數通過，程式碼層面無必改項目，判為 **PASS**。\n\n- **必改 1 已修好**：`create_sign_task` 改走單句 SQL 的 `enqueueSignTaskCreation`（`INSERT ... ON CONFLICT DO NOTHING RETURNING id`），不再做第二次 `SELECT`，徹底消除 `INSERT` 與 `SELECT` 之間因前一位寫回結果造成 `toRow(undefined)` 崩潰回 502 的時間差。\n- **共用 `enqueueOutbox` 零回歸**：全 repo 盤點其餘 4 處呼叫端（`save_sign_task_files`、`void_sign_task`、`resend_sign_task`、`send_email`），行為與修改前完全一致，無重複送或漏送。\n- **建議 1 測試有效守住順序**：`a99ce50d` 透過 `beforeNextTx` 在 `SendInProgressRefusal` 丟出且交易 1 回滾後、進入 `explainConsentFailure` 交易前插入案件放棄與契約書撤回，若將 `error instanceof SendInProgressRefusal` 誤移到 `consentRefusal` 之前，兩項測試皆會失敗。\n- **合併前待同步項目（非程式碼必改）**：`changes/current/` 四關交件檔自 `2b0df319` 後尚未更新，尚未反映 `2e479386` 修改的 `src/lib/signing-module/outbox.ts`、新增至 16 項（全檔 35 項）的測試、主控對選項 A 的定案以及最新 CI Run `52183996082`；於後續回填本複審結論與 `npm run verify` 結果時應一併補齊（詳見下方「五、交件檔核對」與「三、建議」）。\n\n---\n\n## 二、必改（Blocker）\n\n無。"
+    "raw_report_excerpt": "隔離盲審 commit 5e547e7b 的原文節錄（結論、必改、建議、盲審邊界），全文在 https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8138186830 。前兩次審查（2b0df319 是 FAIL：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8132400868；a99ce50d 是 PASS：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295）都看過 PR 內文或留言，不算隔離盲審。建置者補充：審查者讀過的議題 #1686 本文含接力卡，卡上寫了前兩次審查的結論與修正摘要，不只是連結。審查者聲明沒有開啟連結，結論由程式碼與測試獨立推導。\n\nPASS\n\n審查標的：`champagne5722/rent-poc` 議題 #1686，commit `5e547e7b`，比對基準 `origin/dev`。\n\n---\n\n## 一、必改項\n\n無。\n\n---\n\n## 二、建議項（非阻斷）\n\n1. **`src/lib/case-documents/consent-sending.pg.test.ts`（第 41、119 行）**：`beforeNextTx` 只有在下一次 `acquire()` 被呼叫時才會清為 `null`。若測試在設定 `beforeNextTx` 後異常提早中止而 `late` 未再進入下一個交易，該 hook 可能殘留至同一 `describe` 內的下一個案例。建議加上 `afterEach(() => { beforeNextTx = null; })` 確保測試間狀態完全歸零。\n2. **`src/lib/signing-module/outbox.ts`（第 123–132 行）與 `src/lib/signing-module/module.ts`（第 648–649 行）**：目前 `SendInProgressRefusal` 型別與 `enqueueSignTaskCreation` 在衝突當下前一位轉 `failed` 不崩潰的保護，是由 `src/lib/case-documents/consent-sending.pg.test.ts` 端到端間接守住；建議後續可視需要在 `src/lib/signing-module/module.outbox.test.ts` 或 `module.pg.test.ts` 補一筆直接針對 `SendInProgressRefusal` 的斷言。\n\n## 五、盲審邊界與透明度聲明\n\n### 實際讀過的東西\n- 議題 #1686 本文（`gh issue view 1686 --json number,title,body,labels,state`，未讀留言）。**透明註記**：議題 #1686 本文內含 7 欄接力卡，文字中提及 PR 編號、先前提交雜湊與先前審查連結；審查過程中未開啟任何該等連結，亦未讀取任何 PR 或審查內容，所有技術結論均由程式碼與測試獨立推導。\n- 議題 #1673 本文（`gh issue view 1673 --json number,title,body,labels,state`）。\n- Diff：`git diff origin/dev...HEAD -- . ':!changes'`。\n- 規則與 ADR：`AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/practices.md`、`docs/adr/0012-postgresql-rls-organization-isolation.md`、`docs/adr/0020-worker-internal-routes-cloud-scheduler.md`。\n- 程式碼、migration 與測試：`src/app/api/cases/[id]/documents/sublease-consent/send/route.ts`、`src/lib/case-documents/sublease-consent.ts`、`src/lib/case-documents/repository.ts`、`src/lib/case-documents/subscriber.ts`、`src/lib/case-documents/property-disclosure.ts`、`src/lib/case-documents/consent-sending.pg.test.ts`、`src/lib/case-documents/consent-sending.test.ts`、`src/lib/case-documents/consent-sending-suite.ts`、`src/lib/case-documents/consent-abandon-suite.ts`、`src/lib/contracts/send.ts`、`src/lib/labels/sublease-consent-send-labels.ts`、`src/lib/notifications/notify.ts`、`src/lib/signing-module/index.ts`、`src/lib/signing-module/module.ts`、`src/lib/signing-module/outbox.ts`、`src/lib/signing-module/subscriber.ts`、`src/lib/signing-module/module.outbox.test.ts`、`src/lib/signing-module/module.pg.test.ts`、`src/lib/pg/concurrent-route-test-kit.ts`、`src/lib/sublease-consent/after-render-hook-test-kit.ts`、`src/app/api/contracts/create-task-hook-test-kit.ts`、`db/migrations/0050_signing.sql`、`db/migrations/0330_outbox_resend_target.sql`、`db/migrations/0523_disclosure_sending_guard.sql`、`db/migrations/0528_case_abandon_sublease_consent_sending_guard.sql`、`package.json`。\n- CI 執行紀錄：`gh run list` 與 `gh run view`（`ci-deploy` run `52190840324` 之 job 狀態與 `static`、`test (3/12)`、`check` 日誌）。\n\n### 沒讀的東西\n- PR 內文與任何 PR 留言。\n- 議題 #1686 的留言（及議題 #1673 的留言）。\n- `changes/` 整個資料夾。\n- 任何 commit 說明（未執行 `git log` / `git show` 提交訊息）。\n- 其他人的審查報告。\n\n### 沒驗到的事\n- **本機真實 PostgreSQL 測試未親自重跑**：本機未啟動 Docker 且依 `docs/agents/implementing.md` 規則不自行開啟 Docker，故 `consent-sending.pg.test.ts`（35 項）與 `module.pg.test.ts` 的真實 PostgreSQL 執行結果係依 CI run `52190840324` 實跑紀錄查核，未在本機重跑。\n- **未在本機切換回 `origin/dev` 實跑新增測試**：依唯讀原則未改動工作區，舊程式必敗係依 diff 逐行推演。\n- **未驗證「先有失敗測試、再修」之 commit 時間序**：因禁止讀取 commit 歷史與 PR 內文而未核對。\n- **未在本機執行 `npm run typecheck` 或完整 `npm run verify`**：型別檢查與全量測試以 CI run `52190840324`（`static` 與 12 片測試）結果為準。\n- **未檢查 `changes/` 與四關檢查失敗原因**（屬盲審禁止讀取範圍）。"
   },
   "reconciliation_table": [
     {
@@ -81,12 +93,12 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，完整 CI 通過",
-      "delivered_evidence": "verify：commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit a99ce50d：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082",
+      "delivered_evidence": "verify：commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit a99ce50d：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082 、https://github.com/champagne5722/rent-poc/actions/runs/52190840324",
       "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "Gemini 複審 commit a99ce50d：PASS。https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295 。第一次審 2b0df319 是 FAIL，必改項已修正",
+      "delivered_evidence": "Gemini 隔離盲審 commit 5e547e7b：PASS，無必改項。https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8138186830 。前兩次審查：2b0df319 是 FAIL，必改項已修正；a99ce50d 是 PASS。審查者沒驗到：先有失敗測試再修的 commit 順序、在本機重跑真實 PostgreSQL 測試、在 dev 實跑新測試（舊程式會失敗是逐行推演）",
       "status": "pass"
     }
   ],
