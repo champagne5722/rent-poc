@@ -6,7 +6,7 @@ import type { OrgTx } from '../pg/with-tx';
 // 業者因為申請而看得到這個單位時，也只看自己主辦的（#1576，ADR-0106 決議 3）。案件結束、申請失效之後照舊看得到自己的。
 // 別的組織填的結束原因文字，只給屋主是當事人的四種案件；轉租與日後新增的種類是空值（#1470，ADR-0112 決議 8）。
 
-export type CaseEndReason = 'expiry' | 'early_termination' | 'owner_release' | 'handover' | 'unspecified' | 'renewal';
+export type CaseEndReason = 'expiry' | 'early_termination' | 'owner_release' | 'handover' | 'unspecified' | 'renewal' | 'before_start_cancellation';
 
 export interface CaseHistoryEntry {
   /** 自己組織的案件才有，別的組織的案件是 null。 */
@@ -19,6 +19,8 @@ export interface CaseHistoryEntry {
   /** 案件結束的台北日期。 */
   endedOn: string;
   endReason: CaseEndReason;
+  /** 沒有起租：雙方在起租日之前解除（#1561）。這時期間是原本約定的那一段，沒有人住過。 */
+  neverStarted: boolean;
   /** 提前終止時業者填的原因。別的組織主辦的轉租案件一律是 null。 */
   endReasonText: string | null;
 }
@@ -45,6 +47,7 @@ const toEntry = (r: Row): CaseHistoryEntry => ({
   periodEnd: r.period_end,
   endedOn: r.ended_on,
   endReason: r.end_reason,
+  neverStarted: r.end_reason === 'before_start_cancellation',
   endReasonText: r.end_reason_text,
 });
 

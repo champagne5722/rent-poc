@@ -94,3 +94,13 @@ export async function cancelPeriodsAfterTermination(tx: OrgTx, caseId: string, t
   }
   return toCancel.map((p) => p.periodKey);
 }
+
+/** 起租前解除：這件案件的應收期別全部改成 cancelled，回傳取消了幾期（#1561，ADR-0125）。租約沒有開始，所以每一期都不必付。權限與能不能解除由呼叫端負責。 */
+export async function cancelAllPeriods(tx: OrgTx, caseId: string): Promise<number> {
+  const { rows } = await tx.query(
+    `UPDATE org.receivable_periods SET state = 'cancelled' WHERE org_id = current_setting('app.org_id', true) AND case_id = $1 AND state = 'active' RETURNING id`,
+    [caseId],
+  );
+  if (rows.length > 0) await appendAudit(tx, { action: 'case_ledger.cancel_periods', object: { type: 'case', id: caseId }, payload: { cancelled_count: rows.length } });
+  return rows.length;
+}

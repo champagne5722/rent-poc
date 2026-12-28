@@ -60,6 +60,8 @@ export type ConfirmReceiptFailure =
   | { code: 'case_not_found' }
   /** 合約還沒全員完成，沒有押金台帳與應收期別（ADR-0050 決議 4）。 */
   | { code: 'ledger_not_open' }
+  /** 案件已在起租前解除（#1561），不得再登錄入帳。 */
+  | { code: 'case_cancelled' }
   /** 押金台帳已結清，不得再收押金。 */
   | { code: 'deposit_settled' }
   /** 收款帳戶不存在、不屬於本組織，或已停用。三種回應相同。 */

@@ -4,6 +4,8 @@ import { BRAND_NAME } from '../brand-name';
 import { Forbidden } from '../authorize';
 import { isTenantRelation } from '../cases';
 import type { CaseMemberTx } from '../case-store';
+import { isCancelledBeforeStart, reportInterruptedCancellation } from '../before-start-cancellation/interrupt';
+import { lockCase } from '../case-store/case-lock';
 import { getOrgName } from '../case-store/repository';
 import type { StoredPhoto } from '../file-store';
 import { notify, NotifyInputError, type NotifyReceipt } from '../notifications';
@@ -468,8 +470,11 @@ export async function updateDraft(tx: OrgTx, input: { caseId: string; recordId: 
   return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))! };
 }
 
-/** current_unavailable：草稿選的現在的動產，送出時已汰換、搬走或不再使用，必須重選。 */
-export type SubmitFailure = 'not_found' | 'invalid_transition' | 'incomplete' | 'no_lessee' | 'current_unavailable';
+/**
+ * case_cancelled：案件已在起租前解除（#1561）。
+ * current_unavailable：草稿選的現在的動產，送出時已汰換、搬走或不再使用，必須重選。
+ */
+export type SubmitFailure = 'not_found' | 'case_cancelled' | 'invalid_transition' | 'incomplete' | 'no_lessee' | 'current_unavailable';
 
 export type SubmitResult =
   | { ok: true; view: InspectionView; notices: NotifyReceipt[] }
@@ -503,6 +508,11 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
   if (!record) return { ok: false, reason: 'not_found' };
   const decision = decideHandoverRecordTransition(record.state, { type: 'submit' });
   if (!decision.ok) return { ok: false, reason: 'invalid_transition' };
+  if (record.kind === 'move_in') {
+    // 和承租人同意起租前解除同時發生時，兩邊都鎖案件，後到的讀到先到的結果（#1561）
+    await lockCase(tx, input.caseId);
+    if (await isCancelledBeforeStart(tx, input.caseId)) return { ok: false, reason: 'case_cancelled' };
+  }
   const missing = missingForSubmit(record);
   if (missing.length > 0) return { ok: false, reason: 'incomplete', missing };
   const lessees = await requiredLessees(tx, input.caseId);
@@ -544,6 +554,7 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
       if (!(error instanceof NotifyInputError)) throw error;
     }
   }
+  if (record.kind === 'move_in') await reportInterruptedCancellation(tx, input.caseId);
   await appendAudit(tx, {
     action: 'inspection.submit',
     object: { type: 'inspection', id: record.id },

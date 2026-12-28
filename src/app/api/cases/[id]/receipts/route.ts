@@ -42,6 +42,8 @@ function failureResponse(failure: ConfirmReceiptFailure): Response {
       return caseNotFound();
     case 'ledger_not_open':
       return jsonError(409, '合約尚未全員簽署完成，還不能登錄入帳', 'ledger_not_open');
+    case 'case_cancelled':
+      return jsonError(409, '這件案件已在起租前解除，不能再登錄入帳', 'case_cancelled');
     case 'deposit_settled':
       return jsonError(409, '押金台帳已結清，不能再登錄押金', 'deposit_settled');
     case 'account_not_usable':

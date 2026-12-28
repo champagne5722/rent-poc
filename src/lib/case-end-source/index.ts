@@ -3,11 +3,11 @@ import type { OrgTx } from '../pg/with-tx';
 // 案件結束的來源（#1556，規格 #1553「結束的來源」）。
 // 租賃案件結案時記下它是到期、提前終止、續約而結束，還是起租前解除。
 //
-// 值只有四種，這一張只寫入前兩種：
+// 值只有四種，「續約」還沒有寫入的程式：
 //   expiry                    到期（走退租結案，發起退租時選到期）
 //   early_termination         提前終止（走退租結案，發起退租時選提前終止）
 //   renewal                   續約。由續約結案的那一張票（#1557）寫入，這裡只定義
-//   before_start_cancellation 起租前解除。由 #1554 寫入，這裡只定義
+//   before_start_cancellation 起租前解除。由 src/lib/before-start-cancellation 寫入（#1561），不經退租
 // 沒有來源是 null：走退租結案但發起退租時沒有填原因、舊案件沒有紀錄時，不猜。
 //
 // 來源記在結案事件的內容（payload.endSource）。走退租結案時，值取自發起退租那一筆（move_out_started 事件的 endReason）。

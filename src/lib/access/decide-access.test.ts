@@ -351,6 +351,16 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
     states: { lease: ['active'], management: [] },
   },
+  // 送出、上傳紙本同意、登記不同意與收回起租前解除（#1561）：只有自管租賃的主辦組織。承租人不能自己同意
+  'before_start_cancellation.manage': {
+    personas: hostWriters('self'),
+    states: { lease: ['active'], management: [] },
+  },
+  // 讀起租前解除與雙方簽名的掃描檔（#1561）
+  'before_start_cancellation.read': {
+    personas: hostReaders('self'),
+    states: { lease: ALL_LEASE_STATES, management: [] },
+  },
   // 對押金扣抵標示異議：只有承租人
   'deposit.dispute': {
     personas: ['self.lessee', 'self.co_lessee', 'managed.lessee', 'sublease.lessee'],
@@ -1349,6 +1359,8 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'inspection.deem_complete',
       'move_out.start',
       'move_out.cancel',
+      'before_start_cancellation.manage',
+      'before_start_cancellation.read',
       'deposit.dispute',
       'case.release',
       'case.close',

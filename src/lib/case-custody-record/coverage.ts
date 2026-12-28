@@ -35,6 +35,8 @@ export const NOT_RECORDED: Record<string, string> = {
   case_remitter_ids: '匯款帳號末碼，迄日起不給前一手',
   case_renewals: '續約與來源案件的連結，不是經手期間做的事',
   co_owner_consents: '含其他共有人的姓名與簽名，迄日起不給前一手',
+  before_start_cancellations: '只有屋主自管的租賃案件有。含屋主填的原因；解除的結果在案件事件',
+  before_start_cancellation_consents: '起租前解除的同意，含雙方簽名的掃描檔；解除的結果在案件事件',
   contract_layout_diagrams: '圖建立後不得修改，前一手的紀錄引用著就刪不掉，所以不留版本，紀錄直接讀現在的列',
   leasing_authorities: '出租權源，由系統算出',
   listing_inquiries:

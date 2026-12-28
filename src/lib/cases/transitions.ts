@@ -118,6 +118,8 @@ export type CaseInput =
   | { type: 'release_master_lease' }
   /** `endSource` 是結束的來源（#1556，src/lib/case-end-source）。記進結案事件；沒有時（發起退租沒填原因）不寫這個欄位。 */
   | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null; endSource?: CaseEndSource | null }
+  /** 起租前解除（#1561，ADR-0125）：每一位承租人都已同意，不經退租、點交與結算。起租日、點交與入帳的條件由資料函式與資料庫檢查。 */
+  | { type: 'cancel_before_start' }
   | { type: 'terminate_mandate'; reason: string }
   // 系統轉移
   | { type: 'mandate_expired' }
@@ -374,6 +376,10 @@ function decideLease(
       if (state !== 'active' && state !== 'move_out' && state !== 'settling') return null;
       return decision('closed', 'closed', now, { via: 'owner_release' });
     }
+    case 'cancel_before_start':
+      // 目前只適用屋主自管的租賃案件，其他三種由 #1564 加。沒有 outbox：應收由資料函式在同一個交易全部取消，沒有未結事項
+      if (state !== 'active' || variantOf(snapshot) !== 'lease_self_managed') return null;
+      return decision('closed', 'closed', now, { endSource: 'before_start_cancellation' });
     case 'terminate_mandate':
     case 'mandate_expired':
       return null;
@@ -465,6 +471,7 @@ function decideManagement(
     case 'complete_move_out_certificate_external':
     case 'advance_after_notice':
     case 'release_master_lease':
+    case 'cancel_before_start':
     case 'close':
       return null;
   }

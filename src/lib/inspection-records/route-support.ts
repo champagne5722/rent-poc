@@ -203,6 +203,8 @@ export function submitFailureResponse(failure: { reason: SubmitFailure; missing?
       return recordNotFound();
     case 'invalid_transition':
       return jsonError(409, '這份點交紀錄已經送出了', 'invalid_transition');
+    case 'case_cancelled':
+      return jsonError(409, '這件案件已在起租前解除，不能再送出入住點交', 'case_cancelled');
     case 'incomplete':
       return jsonError(422, `還不能送出：${(failure.missing ?? []).map((m) => MISSING_MESSAGES[m]).join('、')}`, 'incomplete');
     case 'no_lessee':

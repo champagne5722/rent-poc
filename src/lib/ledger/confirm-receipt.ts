@@ -14,6 +14,7 @@
 // 配置在鎖內計算，所以不會有兩筆入帳同時配給同一個期別而超配。
 
 import { appendAudit } from '../audit';
+import { isCancelledBeforeStart, reportInterruptedCancellation } from '../before-start-cancellation/interrupt';
 import { linkedMandateCaseId, notifyMandators } from '../case-ledger/mandator';
 import { listPeriods } from '../case-ledger/reads';
 import type { StatutoryCaseKind } from '../cases';
@@ -117,6 +118,9 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   if (existing) return sameContent(existing, candidate) ? replayDuplicate(tx, existing) : fail({ code: 'idempotency_conflict' });
   // 自己以前用在別件案件、那件案件已經交出去：看不到那一筆，仍算用過
   if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
+
+  // 授權之後、拿到台帳的鎖之前，承租人可能剛好全部同意解除。拿到鎖才讀得到（#1561）
+  if (await isCancelledBeforeStart(tx, candidate.caseId)) return fail({ code: 'case_cancelled' });
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
 
@@ -281,6 +285,9 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
       ).receipts;
     }
   }
+
+  // 帳上有錢了：等承租人同意的起租前解除已由資料庫自動結束，這裡通知主辦組織（#1561）
+  await reportInterruptedCancellation(tx, candidate.caseId);
 
   // payload 只放 ID 與旗標，不放金額與檔名：canonical 寫入後刪不掉（ADR-0019 決議 5）。金額在分錄裡
   await appendAudit(tx, {
