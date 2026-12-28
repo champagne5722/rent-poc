@@ -5,7 +5,7 @@
     "primary_metric": "不在 CI 時因 vitest 同時執行數開太大而整組被收掉、沒有結果的次數，從已發生 2 次降到 0 次：超過 2（環境變數或命令列）時，開始跑的測試檔是 0 個。",
     "counter_metrics": [
       "CI 現行設定（CI=true、4 個）被擋下的次數為 0",
-      "CI 測試分片的時間沒有明顯變長",
+      "CI 12 片測試總工時超出近期完整成功執行範圍的次數為 0",
       "沒有覆寫、或覆寫成 1 到 2 時被擋下的次數為 0"
     ],
     "stop_loss_line": "CI 或沒有覆寫的本機測試被這個檢查擋下時，移除 vitest.config.ts 的 plugins 段落。",
@@ -34,13 +34,13 @@
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
       "reviewer_model": "",
-      "basis": "可核對：git diff origin/dev...HEAD 排除 changes/ 只有 vitest.config.ts 與 src/lib/vitest-workers.test.ts；沒有產品程式、db 與 migration。"
+      "basis": "可核對：git diff 84b10b7...HEAD（84b10b7 是本票開工時的 dev）排除 changes/ 只有 vitest.config.ts 與 src/lib/vitest-workers.test.ts；沒有產品程式、db 與 migration。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
       "reviewer_model": "",
-      "basis": "可核對：產品畫面沒有改。改變的是本機跑測試時超限的行為。"
+      "basis": "本機跑測試的人：命令列帶了超過 2 的 --maxWorkers，或終端機留著 VITEST_MAX_WORKERS，npm test 與 npm run verify 會在開始前以 Startup Error 停下，不跑任何測試。解法：拿掉 --maxWorkers 或 unset VITEST_MAX_WORKERS，或設成 1 或 2；想更快就開 PR 交給 CI。沒有覆寫的人行為不變。要量 3 個以上記憶體用量的人也會被擋。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -71,7 +71,7 @@
     "four_roles": {
       "frontline_opponent": "開發機記憶體比較大的人想開更多，現在本機一律被擋。處置：訊息寫明改交 CI；要量更多同時執行數時得在指令前明確設 CI=true，列為限制。",
       "extreme_edge_tester": "--maxWorkers=0、非數字、百分比、--max-workers 拼法、環境變數與命令列同時給。處置：檢查 Vitest 解析後的值，不比對字串；0 與拼法變形有測試。百分比換算後的值照同一條件判斷。",
-      "system_reality_checker": "Vitest 升版可能改掉 configureVitest 掛鉤或 maxWorkers 的解析。處置：測試用真的設定檔啟動 vitest，掛鉤失效時測試會失敗。",
+      "system_reality_checker": "Vitest 升版可能改掉 configureVitest 掛鉤或 maxWorkers 的解析；排程上限或測試檔大小改變後，2 可能不再合適。處置：測試用真的設定檔啟動 vitest，掛鉤失效時測試會失敗；重量的時機寫在常數旁。",
       "business_guardrail_auditor": "repo 公開；改動不含個資、金鑰與本機路徑。CI=true 是放行條件，任何人都能自己設，這個檢查防的是失手，不是防蓄意。"
     },
     "top_unknowns": [
@@ -86,9 +86,9 @@
         "options_ab_and_recommendation": "A（已採用）：CI=true 時不限制，和記憶體排程同一個判斷，有放行測試。B：改 workflow 另設旗標；多一個要維護的地方。"
       },
       {
-        "concrete_case": "記憶體排程的上限或測試的記憶體用量之後改變，2 不再是合適的值。",
-        "consequence_if_ignored": "上限太高時照樣被收掉；太低時本機變慢。",
-        "options_ab_and_recommendation": "A（已採用）：依據寫在常數旁，改值只改一處。B：依機器記憶體動態計算；沒有實測資料支持。"
+        "concrete_case": "排程的記憶體上限改變、Vitest 升大版，或測試檔明顯變大，2 不再是合適的值。",
+        "consequence_if_ignored": "上限太高時照樣整組被收掉；太低時本機白白變慢。",
+        "options_ab_and_recommendation": "A（已採用）：依據與出處寫在常數旁，並寫明這三種情況要重量後再改。B：依機器記憶體動態計算；沒有實測資料支持。"
       }
     ],
     "premortem_reviewed_by_other_model": false,
