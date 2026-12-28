@@ -61,12 +61,12 @@
     {
       "item": "完整 CI，手動執行，不部署",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "進行中：執行編號 52351466290（commit b0e2f63）"
+      "proof_ref": "進行中：執行編號 52359829886（commit 82912e3）。前一次 52351466290（b0e2f63）第 8 片失敗，原因已修"
     },
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "進行中（commit b0e2f63）"
+      "proof_ref": "進行中（commit 82912e3）"
     },
     {
       "item": "補登租約的正式入口",

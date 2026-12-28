@@ -61,6 +61,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/case-receipts-limits.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-098",
+      "trigger_condition": "新增的資料庫函式收了入帳日當參數，違反「app_rw 能執行的函式收日期就要檢查是不是今天」的規則（#856），本機沒有發現，由手動的完整 CI 擋下（執行編號 52351466290）",
+      "root_cause": "改 migration 之後，本機只跑和入帳有關的測試，沒有跑掃系統目錄的守門測試；npm run verify 會跑到，但那次還沒有結果就先推送",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/clock-window.test.ts"
     }
   ]
 }

@@ -10,7 +10,7 @@
       "沒有簽約日時系統自己猜一個日期放行 0 次；分不清的案件被說成日期填錯 0 次"
     ],
     "stop_loss_line": "必須改寫既有的帳、必須做另外兩件（預繳後提早搬走、結案後不再入帳）、或必須把排隊中的 PR 併進來才能完成時，停下來在議題留言問主控。",
-    "exception_escape_hatch": "資料庫只加三個只讀函式、一個檢查函式與兩個延遲到提交時才檢查的約束觸發器，不改表的結構與既有的列。要停用時另加一個 migration，拿掉 org.receipt_confirmations 的 receipt_confirmations_limits 與 org.ledger_entries 的 ledger_entries_receipt_limits。應用程式的檢查集中在 src/lib/ledger/receipt-guards.ts 的 refuseReceipt，confirm-receipt.ts 只有一處呼叫。",
+    "exception_escape_hatch": "資料庫只加兩個只讀函式、一個檢查函式與兩個延遲到提交時才檢查的約束觸發器，不改表的結構與既有的列。要停用時另加一個 migration，拿掉 org.receipt_confirmations 的 receipt_confirmations_limits 與 org.ledger_entries 的 ledger_entries_receipt_limits。應用程式的檢查集中在 src/lib/ledger/receipt-guards.ts 的 refuseReceipt，confirm-receipt.ts 只有一處呼叫。",
     "error_and_edge_handling": "（1）只早一日也擋：簽約日前一天擋、簽約日當天可以。（2）今天以台北日期算，午夜前後有測試。（3）線上簽署取出租人與承租人都簽完的那一天，執業人員較晚簽不影響；紙本取業者登記的簽署日，不是上傳日。（4）租約先開始、之後才簽的，下限是租約開始日。（5）沒有簽約日的紀錄時擋下並請人補，不猜日期。（6）有簽約日、沒有租約開始日與期別時：簽約日當天或之後一定在界線內，照收；早於簽約日的分不清，擋下並請人補租約開始日，不說日期填錯。（7）押金看目前餘額，不看累計已收。（8）合約沒有約定押金時約定是 0，押金一律擋下，一樣寫出約定、餘額與還能登錄多少。（9）擋下時什麼都不寫，同一張表單改好可以再送。（10）同時送出多筆押金時依序判斷，合計不會超過約定。（11）資料庫在交易提交時驗整筆：餘額、分錄的銀行日與入帳日一致、日期在界線內，不看寫入順序。（12）登錄押金的交易隔離等級高於 READ COMMITTED 時讀不到最新餘額，直接拒絕。",
     "verification_timing": "開 PR 前：PGlite 與本機真實 PostgreSQL 16。開 PR 後：npm run verify 與手動的完整 CI（不部署，真實 PostgreSQL 18）。合併前：另一家模型盲審。部署時：migration 印出示範站既有資料不符與分不清的筆數。",
     "if_p_then_q": "如果入帳日的下限來自這件案件自己的簽約日或原租約開始日，押金在同一把鎖內和約定金額比對，資料庫在提交時對整筆入帳再驗同一組規則，填錯的日期與金額就在登錄當下被擋下，換寫入順序也繞不過，正常的補登、分次收與補差額不受影響。",
