@@ -15,6 +15,7 @@ import { inOrgTxAs } from '@/lib/org-route';
 //   400 終止日缺少或不是合法的 YYYY-MM-DD。只有通過授權的人看得到。
 //   400 `out_of_term`：終止日早於租期開始或晚於租期結束（#1038），帶 termStart、termEnd。租期取案件的租期，案件沒有時取應收期別的起訖。
 //   409 `wrong_state`：案件不在結算中。只有通過授權的人看得到。
+//   409 `termination_date_mismatch`：案件有終止通知，送來的終止日和有效那一筆不同（#1603），帶 terminationDate（通知的終止日）。
 //   404：案件不存在、沒有權限、不是租賃案件，回應逐位元相同。
 
 export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
@@ -38,6 +39,8 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
         return jsonOk({ error: '終止日不得早於租期開始，也不得晚於租期結束', code: 'out_of_term', termStart: result.termStart, termEnd: result.termEnd }, { status: 400 });
       case 'wrong_state':
         return jsonError(409, '案件不在結算中，不能取消應收期別', 'wrong_state');
+      case 'termination_date_mismatch':
+        return jsonError(409, `這件案件有終止通知，終止日是 ${result.terminationDate}。請用這一天取消應收期別`, { extra: { code: 'termination_date_mismatch', terminationDate: result.terminationDate } });
       case 'not_found':
         return caseNotFound();
     }

@@ -1,38 +1,32 @@
-import fs from 'node:fs';
 import { NextRequest } from 'next/server';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getTerminationDate } from '@/lib/case-ledger/terminate';
-import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '@/lib/case-store/link-sql';
-import { DATA_DIR } from '@/lib/db';
 import { runScanTimers } from '@/lib/jobs/scan-timers';
 import { createTimerRegistry, type TimerFire } from '@/lib/jobs/timers/registry';
 import { terminationNoticeAdvanceTimer } from '@/lib/jobs/timers/termination-notice-advance';
-import { setMailer } from '@/lib/mailer';
-import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { TEST_PARTY_ID } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
-import type { OrgRole } from '@/lib/request-context';
-import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import {
+  ANY_TIME, ARREARS, LESSOR_STATUTORY, NOT_FOUND, PDF, SERVED, asOrg, asOwnerParty, asTenant, day, form, futureNotice, ids, inA, json, moveIn, nid, noticeCount, ownerSql, record, recorded,
+  refused, req, routeDb, rowsOf, seed, snap, started, stateOf, storedFiles, useNoticeRouteDb, type Json,
+} from '@/lib/termination-notices/route-test-kit';
 import { POST as createContract } from '../contracts/route';
 import { POST as postAbandon } from './[id]/abandon/route';
-import { POST as postCreateInspection } from './[id]/inspections/route';
-import { PATCH as patchInspection } from './[id]/inspections/[inspectionId]/route';
-import { POST as postSubmitInspection } from './[id]/inspections/[inspectionId]/submit/route';
 import { POST as postMoveOut } from './[id]/move-out/route';
 import { POST as postCancelMoveOut } from './[id]/move-out/cancel/route';
 import { GET as getCase } from './[id]/route';
 import { POST as postSettlement } from './[id]/settlement/route';
-import { GET as getNotices, POST as postNotice } from './[id]/termination-notices/route';
+import { GET as getNotices } from './[id]/termination-notices/route';
 import { POST as postCorrection } from './[id]/termination-notices/[noticeId]/corrections/route';
 import { GET as getEvidence } from './[id]/termination-notices/[noticeId]/evidence/route';
 
 // 依約或依法單方終止（#1603，規格 #1585「終止通知」）。接縫是 route 的回應、案件狀態、案件事件與租賃單位履歷。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。日期的純函式在 src/lib/termination-notices/rules.test.ts。
+// 共用的準備在 src/lib/termination-notices/route-test-kit.ts。
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -44,129 +38,9 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
-let kit: RouteDb;
-beforeAll(async () => {
-  kit = await setupRouteDb();
-});
-afterAll(async () => {
-  await kit.close();
-  fs.rmSync(DATA_DIR, { recursive: true, force: true });
-});
-beforeEach(async () => {
-  await kit.reset();
-  actAs(kit.orgA);
-  setMailer(createMockMailer());
-});
-afterEach(() => setMailer(undefined));
-
-type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const json = (res: Response) => res.json() as Promise<Json>;
-const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
-const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在' }) };
-const PAST = new Date('2025-01-01T00:00:00.000Z');
-const PDF = new TextEncoder().encode('%PDF-1.4\n%%EOF');
-const ids = (id: string) => ({ params: Promise.resolve({ id }) });
-const nid = (id: string, noticeId: string) => ({ params: Promise.resolve({ id, noticeId }) });
-const rec = (id: string, inspectionId: string) => ({ params: Promise.resolve({ id, inspectionId }) });
-const req = (method: string, payload?: unknown, query = '') =>
-  new NextRequest(`http://localhost/api/x${query}`, { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
-const form = (fields: Json, file: Uint8Array | null = PDF) => {
-  const body = new FormData();
-  for (const [k, v] of Object.entries(fields)) if (v !== undefined) body.set(k, String(v));
-  if (file) body.set('evidence', new File([file as BlobPart], '回執.pdf', { type: 'application/pdf' }));
-  return new NextRequest('http://localhost/api/x', { method: 'POST', body });
-};
-const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
-const rowsOf = <T,>(sql: string, params: unknown[] = []) => inA(async (tx) => (await tx.query<T & Json>(sql, params)).rows);
-const ownerSql = (sql: string, params: unknown[] = []) =>
-  kit.asOwner(async (db) => {
-    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-    try {
-      return (await db.query(sql, params)).rows as Json[];
-    } finally {
-      await db.query(`SELECT set_config('app.org_id', '', false)`);
-    }
-  });
-const asOrg = (role: OrgRole = 'admin') => actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
-const asTenant = (partyId: string) => actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId, requestId: 't' });
-const asOwnerParty = (partyId: string) => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId, role: 'admin', requestId: 't' });
-
-const ANNEX = [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }];
-type Kind = 'lease' | 'master_lease' | 'sublease';
-const VERSION: Record<Kind, number> = { lease: 7, master_lease: 6, sublease: 5 };
-interface Seed {
-  kind?: Kind;
-  state?: string;
-  term?: [string, string];
-  anyTime?: 'allowed' | 'not_allowed';
-  email?: boolean;
-  /** 入住點交已雙方確認。 */
-  movedIn?: boolean;
-  master?: string;
-}
-
-/** 在 orgA 建一件案件與已簽完的契約，出租人是目前的帳號。租期預設 2025-07-01 到 2027-06-30，已完成入住點交。 */
-async function seed(opts: Seed = {}): Promise<{ caseId: string; lessee: string }> {
-  const kind = opts.kind ?? 'lease';
-  const [start, end] = opts.term ?? ['2025-07-01', '2027-06-30'];
-  const caseId = newUlid();
-  const contractId = newUlid();
-  let lessee = '';
-  await inA(async (tx) => {
-    await tx.query(
-      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end) VALUES ($1, $2, $3, $4, $5, '某某路 3 樓', $6, $7)`,
-      [caseId, kit.orgA, kind, opts.state ?? 'active', kind === 'lease' ? 'self_managed' : null, start, end],
-    );
-    const leaseTerms = { earlyTermination: opts.anyTime ?? 'allowed', electronicNotice: opts.email ? 'agreed' : 'not_agreed', ...(opts.email ? { electronicNoticeWays: ['email'] } : {}) };
-    await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, contract_type, status, fields) VALUES ($1, $2, $3, $4, 'completed', $5::jsonb)`, [
-      contractId, kit.orgA, caseId, kind, JSON.stringify({ templateVersion: VERSION[kind], leaseTerms, equipmentAnnex: ANNEX, startDate: start, endDate: end }),
-    ]);
-    await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
-    if (opts.master) await tx.query(LINK_CASE_SQL, [caseId, 'sublet_under', opts.master]);
-    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
-    await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
-    lessee = await findOrCreateParty(tx, 'lessee@example.com', '承租人');
-    await insertCaseMember(tx, caseId, { partyId: lessee, relation: 'lessee' }, PAST);
-  });
-  if (opts.movedIn !== false && (opts.state ?? 'active') === 'active') await moveIn(caseId, lessee);
-  return { caseId, lessee };
-}
-
-async function moveIn(caseId: string, lessee: string) {
-  const created = await postCreateInspection(req('POST', { kind: 'move_in' }), ids(caseId));
-  expect(created.status, await created.clone().text()).toBe(201);
-  const id = (await json(created)).data.record.id as string;
-  expect((await patchInspection(req('PATCH', { inspectedOn: '2025-07-01', meters: { electricity: 1, gas: 1, water: null }, rows: [{ rowNo: 0, condition: '正常' }] }), rec(caseId, id))).status).toBe(200);
-  expect((await postSubmitInspection(req('POST'), rec(caseId, id))).status).toBe(200);
-  asTenant(lessee);
-  const confirmed = await tenantConfirm(req('POST'), rec(caseId, id));
-  expect(confirmed.status, await confirmed.clone().text()).toBe(200);
-  asOrg();
-}
-
-/** 2026-01-10 送達。每種依據的填法。 */
-const SERVED = { noticedOn: '2026-01-08', servedOn: '2026-01-10', method: 'mail', reason: '另有規劃' };
-const ANY_TIME = { ...SERVED, basis: 'agreed_any_time', givenBy: 'lessor', terminationDate: '2026-02-28' };
-const LESSOR_STATUTORY = { ...SERVED, basis: 'lessor_statutory', cause: 'unauthorized_sublet', terminationDate: '2026-02-09' };
-const ARREARS = { ...LESSOR_STATUTORY, cause: 'rent_arrears', demandNoticedOn: '2025-12-20', demandDeadlineOn: '2026-01-05' };
-const record = (caseId: string, fields: Json, file: Uint8Array | null = PDF) => postNotice(form(fields, file), ids(caseId));
-async function recorded(caseId: string, fields: Json): Promise<Json> {
-  const res = await record(caseId, fields);
-  expect(res.status, await res.clone().text()).toBe(201);
-  return (await json(res)).data;
-}
-const refused = async (res: Response, status: number, code: string) => {
-  const body = await json(res);
-  expect({ status: res.status, code: body.code }, JSON.stringify(body)).toEqual({ status, code });
-  return body;
-};
-const stateOf = async (caseId: string) => (await rowsOf<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [caseId]))[0].state;
-const started = async (caseId: string) => (await rowsOf<{ payload: Json }>(`SELECT payload FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started'`, [caseId])).map((r) => r.payload);
-const noticeCount = async (caseId: string) => (await rowsOf('SELECT id FROM org.termination_notices WHERE case_id = $1', [caseId])).length;
-const storedFiles = () => {
-  const root = DATA_DIR;
-  return fs.existsSync(root) ? (fs.readdirSync(root, { recursive: true }) as string[]).filter((f) => f.includes('termination-notice') && f.endsWith('.pdf')) : [];
-};
+useNoticeRouteDb();
+/** 測試用的資料庫，beforeAll 之後才有值，所以每次用到時才取。 */
+const kit = new Proxy({} as ReturnType<typeof routeDb>, { get: (_t, key) => Reflect.get(routeDb(), key) });
 
 describe('依據表：每一種依據的最早終止日（2026-01-10 送達）', () => {
   // 早一天擋下並寫出最早的一天，當天可以
@@ -231,8 +105,8 @@ describe('擋下的說明', () => {
     expect((await recorded(caseId, ARREARS)).notice).toMatchObject({ cause: 'rent_arrears', demandNoticedOn: '2025-12-20', demandDeadlineOn: '2026-01-05' });
   });
 
-  it('欠租月數只算給人看：沒有欠租也能登記，欠租月數扣掉押金前後都回', async () => {
-    const { caseId } = await seed();
+  it('欠租月數只算給人看：沒有欠租也能登記，欠租月數扣掉押金前後都回；月租用案件記的契約月租', async () => {
+    const { caseId } = await seed({ monthlyRent: 20000 });
     await inA(async (tx) => {
       for (const month of ['10', '11', '12']) {
         await tx.query(`INSERT INTO org.receivable_periods (id, org_id, case_id, period_key, period_start, period_end, due_date, amount) VALUES ($1, $2, $3, $4, $5, $6, $5, 20000)`, [
@@ -242,8 +116,9 @@ describe('擋下的說明', () => {
     });
     const { data } = await json(await getNotices(req('GET'), ids(caseId)));
     expect(data.options.arrears).toMatchObject({ overdueAmount: 60000, monthlyRent: 20000, depositBalance: 0, months: 3, monthsAfterDeposit: 3, reachesTwoMonthsAfterDeposit: true });
+    // 案件沒有記月租：算不出月數，明說算不出來，照樣能登記
     const other = await seed();
-    expect((await json(await getNotices(req('GET'), ids(other.caseId)))).data.options.arrears).toMatchObject({ overdueAmount: 0, months: null, reachesTwoMonthsAfterDeposit: false });
+    expect((await json(await getNotices(req('GET'), ids(other.caseId)))).data.options.arrears).toMatchObject({ overdueAmount: 0, monthlyRent: null, months: null, reachesTwoMonthsAfterDeposit: null });
     await recorded(other.caseId, ARREARS);
   });
 
@@ -307,11 +182,11 @@ describe('送達之後的案件', () => {
     expect(await stateOf(caseId)).toBe('active');
   });
 
-  it('發起退租時有通知：結束原因用通知的，不用傳入的到期', async () => {
+  it('發起退租時有通知：結束原因用通知的，不用傳入的到期。終止日（2026-02-28）已過，所以沒有入住點交也能發起；還沒過的情況在 case-termination-notice-gates.route.test.ts', async () => {
     const { caseId } = await seed({ movedIn: false });
     await recorded(caseId, ANY_TIME);
     expect((await postMoveOut(req('POST', { endReason: 'expiry' }), ids(caseId))).status).toBe(200);
-    expect(await started(caseId)).toEqual([expect.objectContaining({ endReason: 'early_termination', terminationDate: '2026-02-28' })]);
+    expect(await started(caseId)).toEqual([expect.objectContaining({ endReason: 'early_termination', terminationKind: 'notice', terminationDate: '2026-02-28' })]);
   });
 
   it.each(['draft', 'signing'])('有%s的續約：通知記得進去，案件不進退租中，下一步要求先處理續約；放棄後才進', async (renewalState) => {
@@ -330,18 +205,20 @@ describe('送達之後的案件', () => {
   });
 
   it('續約案件還沒起租：起租日到了由每天的計時器進退租中，沒到不動', async () => {
+    // 日期用相對今天的寫法：起租日是 60 天後，測試不會在某一天之後改變結果
+    const [start, end] = [day(60), day(790)];
     const source = await seed({ state: 'closed' });
-    const { caseId } = await seed({ movedIn: false, term: ['2025-07-01', '2027-06-30'] });
+    const { caseId } = await seed({ movedIn: false, term: [day(-200), day(400)] });
     await inA((tx) => tx.query(`INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, caseId, source.caseId]));
-    await ownerSql(`UPDATE org.cases SET term_start = '2027-03-01', term_end = '2029-02-28' WHERE id = $1`, [caseId]);
-    expect((await recorded(caseId, { ...ANY_TIME, terminationDate: '2027-04-30' })).case).toMatchObject({ hold: 'not_moved_in' });
+    await ownerSql(`UPDATE org.cases SET term_start = $2, term_end = $3 WHERE id = $1`, [caseId, start, end]);
+    expect((await recorded(caseId, futureNotice(120))).case).toMatchObject({ hold: 'not_moved_in' });
     const scan = (today: string) => withTx({ kind: 'org', orgId: kit.orgA, system: true }, (tx) => terminationNoticeAdvanceTimer.scan(tx, today));
-    expect(await scan('2027-02-28')).toEqual([]);
-    const fires = await scan('2027-03-01');
-    expect(fires).toEqual([{ subjectId: caseId, event: 'move_out_due', date: '2027-03-01' }]);
+    expect(await scan(day(59))).toEqual([]);
+    const fires = await scan(start);
+    expect(fires).toEqual([{ subjectId: caseId, event: 'move_out_due', date: start }]);
     await withTx({ kind: 'org', orgId: kit.orgA, system: true }, (tx) => terminationNoticeAdvanceTimer.fire(tx, fires[0]));
     expect(await stateOf(caseId)).toBe('move_out');
-    expect(await scan('2027-03-02')).toEqual([]);
+    expect(await scan(day(61))).toEqual([]);
   });
 
   it('排程掃描之後才被續約擋住：那次不進退租中，續約結束後下一次排程補推進，不會永久卡住', async () => {
@@ -417,8 +294,8 @@ describe('送達之後的案件', () => {
     expect(second.case.subleaseNotice).toMatchObject({ deadline: '2026-01-15', total: 1 });
     const third = await correct(second.notice.id, { servedOn: '2026-01-12' });
     expect(third.case.subleaseNotice).toMatchObject({ deadline: '2026-01-17' });
-    // 期限沒有變時不重複通知
-    expect((await correct(third.notice.id, { servedOn: '2026-01-12', reason: '改寫原因' })).case.subleaseNotice).toBeNull();
+    // 期限沒有變時只回期限，不重複通知
+    expect((await correct(third.notice.id, { servedOn: '2026-01-12', reason: '改寫原因' })).case.subleaseNotice).toMatchObject({ deadline: '2026-01-17' });
     expect(await reminders()).toHaveLength(2);
   });
 

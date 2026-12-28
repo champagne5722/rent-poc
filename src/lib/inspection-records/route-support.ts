@@ -1,21 +1,25 @@
 import type { NextRequest } from 'next/server';
 import type { ActionId } from '../access';
-import { authorize, checkAccess, Forbidden, forbiddenResponse, type AccessGrant } from '../authorize';
-import { withCaseMemberTx, type CaseMemberTx } from '../case-store';
+import { authorize, bindAccessContext, checkAccess, Forbidden, forbiddenResponse, type AccessGrant } from '../authorize';
+import { getCase, withCaseMemberTx, type CaseMemberTx } from '../case-store';
 import { caseNotFound } from '../case-store/route';
 import { requestContext } from '../current-request-context';
 import { jsonError, jsonOk, readJson } from '../http';
 import { PHOTO_ERROR_MESSAGES, readPhotoUpload, type PhotoUpload } from '../file-store';
 import { dispatchNotificationEmail, type NotifyReceipt } from '../notifications';
 import { inOrgTxAs } from '../org-route';
+import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import type { RequestContext } from '../request-context';
+import { OrgContextRequired, toDbContext, Unauthenticated, type RequestContext } from '../request-context';
+import { sendingResponseOf } from '../contract-sending';
+import { lessorConductsHandover } from './lessor-path';
 import { MAX_PHOTOS_PER_SUPPLEMENT, MISSING_MESSAGES } from './content';
 import type { InspectionAudience, InspectionView } from './types';
 import type { CreateFailure, DraftFailure, PhotoFailure, PhotoFile, SubmitFailure, SupplementFailure } from './repository';
 import { RENEWAL_IN_PROGRESS_CODE, RENEWAL_IN_PROGRESS_MESSAGE } from '../case-store/renewal';
-import type { DeemFailure, DemandNoticeFailure, MoveOutFailure } from './move-out';
+import { EXPIRY_MOVE_OUT_LEAD_DAYS } from './end-reason';
+import type { DeemFailure, DemandNoticeFailure, MoveOutFailure, MoveOutFailureDetail } from './move-out';
 
 // 點交 route 共用的小工具（MIL-135）。出租方的 route 在主辦組織的脈絡內寫入，承租人的 route 在 /api/tenant 底下走 withCaseMemberTx。
 
@@ -53,12 +57,78 @@ export async function inHostOrgTx(
   });
 }
 
+/** 出租方寫入的人：主辦組織的成員，或代管案件自己做點交的屋主。orgId 是案件所在的組織。 */
+export interface LessorSideActor {
+  partyId: string;
+  orgId: string;
+  via: 'host_org' | 'lessor';
+}
+
+/** 屋主現在是組織的唯讀角色時，動作表不讓他寫入（decideAccess 的 viewer_read_only），讀取端用同一個判斷。 */
+export const memberCanWrite = (rc: RequestContext): boolean => !(rc.kind === 'org' && rc.role === 'viewer');
+
+/**
+ * 出租方路徑，含代管案件的屋主（#1603）：建立、填寫與送出點交、記催告、標記視為完成、發起退租用這個。
+ * - 主辦組織的成員：和 inHostOrgTx 相同，在自己的組織交易內寫入。
+ * - 代管租賃案件的屋主，而且業者不能代辦點交（lessorConductsHandover）：走 withCaseMemberTx，寫入案件所在的組織。
+ *   業者能代辦時回 409 handler_records，由業者做；業者的委託範圍不因此改變。
+ * - 其他人（別種案件的案件成員、承租人、別的組織）：和以前相同，回應與案件不存在相同；沒有組織脈絡的回 403。
+ * 照片、補充紀錄與現場確認仍只開給主辦組織（inHostOrgTx）：屋主送出點交不需要它們。
+ */
+export async function inLessorSideTx(
+  action: Extract<ActionId, 'inspection.record' | 'inspection.demand_notice' | 'inspection.deem_complete' | 'move_out.start'>,
+  caseId: string,
+  handler: (tx: OrgTx, actor: LessorSideActor) => Promise<Response>,
+): Promise<Response> {
+  let rc: RequestContext;
+  try {
+    rc = await requestContext();
+  } catch (error) {
+    if (error instanceof Unauthenticated) return jsonError(401, error.message);
+    throw error;
+  }
+  const noOrgContext = () => jsonError(403, new OrgContextRequired().message);
+  if (rc.kind === 'operator') return noOrgContext();
+  const member = rc;
+
+  if (member.kind === 'org') {
+    const org = member;
+    try {
+      const first = await withTx(toDbContext(org), async (tx) => {
+        bindAccessContext(tx, org);
+        const grant = await authorize(tx, action, { type: 'case', id: caseId });
+        return grant.via === 'host_org' ? handler(tx, { partyId: org.partyId, orgId: org.orgId, via: 'host_org' }) : null;
+      });
+      if (first) return first;
+    } catch (error) {
+      if (error instanceof Forbidden) return forbiddenResponse(error);
+      const sending = sendingResponseOf(error);
+      if (sending) return sending;
+      throw error;
+    }
+  }
+
+  try {
+    return await withCaseMemberTx(member, { caseId, action }, async (tx: CaseMemberTx) => {
+      const kase = await getCase(tx, tx.caseId);
+      // 只有代管租賃案件的屋主有這條路。別種案件的出租人是主辦組織自己的人，不從這裡寫
+      if (!tx.relations.includes('lessor') || kase?.caseKind !== 'lease' || kase.businessType !== 'managed') return member.kind === 'org' ? caseNotFound() : noOrgContext();
+      if (!(await lessorConductsHandover(tx, tx.caseId))) return jsonError(409, '業者的委託範圍含點交，點交與退租由業者處理', 'handler_records');
+      return handler(tx, { partyId: member.partyId, orgId: tx.orgId, via: 'lessor' });
+    });
+  } catch (error) {
+    // 不是成員、被動作表拒絕與案件不存在是同一個回應；沒有組織脈絡的人和以前一樣是 403
+    if (error instanceof Forbidden) return member.kind === 'org' ? forbiddenResponse(error) : noOrgContext();
+    throw error;
+  }
+}
+
 /**
  * 讀取的 route 骨架。主辦組織的成員讀自己組織的資料（含草稿）。
  * 其他案件成員（別的組織的屋主）走 withCaseMemberTx：出租人關係看全部，承租人關係看不到草稿。
  * read 回 null 代表找不到，回 404。授權與讀取在不同的交易，不得巢狀。
  * withMeta 為 true 時，回應多 meta.canWrite：呼叫者現在能不能寫入點交（inspection.record，含案件狀態）。
- * 畫面靠它決定要不要顯示寫入的控制項。只有主辦組織的成員可能是 true，案件成員一律是 false。
+ * 畫面靠它決定要不要顯示寫入的控制項。主辦組織的成員照動作表；案件成員只有代管案件自己做點交的屋主是 true（#1603，和 inLessorSideTx 同一個判斷）。
  */
 export async function readInspectionResponse(
   caseId: string,
@@ -85,14 +155,22 @@ export async function readInspectionResponse(
   const rc = await requestContext();
   if (rc.kind === 'operator') return caseNotFound();
   try {
-    return await withCaseMemberTx(rc, { caseId, action: 'inspection.read' }, async (tx: CaseMemberTx) =>
-      respond(await read(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor' : 'lessee'), false),
-    );
+    return await withCaseMemberTx(rc, { caseId, action: 'inspection.read' }, async (tx: CaseMemberTx) => {
+      const lessor = tx.relations.includes('lessor');
+      const canWrite = options.withMeta === true && lessor && memberCanWrite(rc) && (await lessorCanWriteNow(tx));
+      return respond(await read(tx, tx.caseId, lessor ? 'lessor' : 'lessee'), canWrite);
+    });
   } catch (error) {
     // 不是成員、被動作表拒絕與案件不存在是同一個回應
     if (error instanceof Forbidden) return forbiddenResponse(error);
     throw error;
   }
+}
+
+/** 屋主現在能不能寫入點交：案件在生效中或退租中（inspection.record 的狀態），而且點交由屋主自己做。 */
+async function lessorCanWriteNow(tx: CaseMemberTx): Promise<boolean> {
+  const kase = await getCase(tx, tx.caseId);
+  return (kase?.state === 'active' || kase?.state === 'move_out') && (await lessorConductsHandover(tx, tx.caseId));
 }
 
 /** 提交之後派送 email。失敗的列留在 outbox，由排程重試，不影響已提交的業務資料。 */
@@ -125,7 +203,13 @@ export function createFailureResponse(reason: CreateFailure, kind: 'move_in' | '
   }
 }
 
-export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' | 'cancel'): Response {
+/** 一方通知終止與雙方同意各自該怎麼做。現有畫面送舊的「提前終止」時回這一段，使用者照著做就能繼續。 */
+export const EARLY_TERMINATION_GUIDE =
+  '提前終止分兩種，請改用對應的做法。' +
+  '一方通知終止（依契約或依法）：請登記終止通知，要有依據、送達日與送達的證明，系統會算出最早的終止日；送達後案件自動進退租中。' +
+  '雙方同意提前終止：結束原因請選「雙方同意提前終止」，並填雙方同意的日期';
+
+export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' | 'cancel', detail: MoveOutFailureDetail = {}): Response {
   switch (reason) {
     case 'not_found':
       return caseNotFound();
@@ -137,12 +221,32 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
       return jsonError(409, '退租點交已經確認完成，不能取消退租', 'inspection_submitted');
     case 'out_of_term':
       return jsonError(400, '終止日不得早於租期開始，也不得晚於租期結束', 'out_of_term');
-    case 'terminated_by_required':
-      return jsonError(400, '包租案件提前終止時，請說明是不是屋主提前終止', 'terminated_by_required');
-    case 'known_on_required':
-      return jsonError(400, '屋主提前終止包租時，請填知悉的日期', 'known_on_required');
-    case 'known_on_in_future':
-      return jsonError(400, '知悉的日期不得晚於今天', 'known_on_in_future');
+    case 'end_reason_required':
+      return jsonError(400, '請選結束原因：租期到期，或雙方同意提前終止。一方通知終止時，請改登記終止通知（要有依據、送達日與送達的證明）', 'end_reason_required');
+    case 'termination_notice_required':
+      return jsonError(422, EARLY_TERMINATION_GUIDE, 'termination_notice_required');
+    case 'term_not_ending':
+      return jsonError(
+        409,
+        `租期迄日是 ${detail.termEnd ?? ''}，到期前 ${EXPIRY_MOVE_OUT_LEAD_DAYS} 天起才能以租期到期發起退租。要在到期前結束時：一方通知終止請登記終止通知，雙方同意請選「雙方同意提前終止」`,
+        { extra: { code: 'term_not_ending', ...(detail.termEnd ? { termEnd: detail.termEnd } : {}) } },
+      );
+    case 'agreed_on_in_future':
+      return jsonError(400, '雙方同意的日期不得晚於今天', 'agreed_on_in_future');
+    case 'termination_notice_exists':
+      return jsonError(
+        409,
+        `這件案件已經有終止通知，終止日是 ${detail.terminationDate ?? ''}，退租照通知進行，不能再改成雙方同意提前終止。通知記錯時請更正那一筆通知`,
+        { extra: { code: 'termination_notice_exists', ...(detail.terminationDate ? { terminationDate: detail.terminationDate } : {}) } },
+      );
+    case 'not_moved_in':
+      return jsonError(
+        409,
+        '這件案件還沒有入住點交的紀錄。請先完成入住點交，案件才能進退租中。承租人其實已經入住、只是沒有紀錄時，租期開始之後由經手方聲明承租人已經入住，再發起一次',
+        'not_moved_in',
+      );
+    case 'termination_before_term_start':
+      return jsonError(409, '終止通知的終止日早於起租日，這份租約不會起租，不走退租。起租前的結束另有流程，還沒有開放', 'termination_before_term_start');
     case 'renewal_in_progress':
       return jsonError(409, RENEWAL_IN_PROGRESS_MESSAGE, RENEWAL_IN_PROGRESS_CODE);
     case 'termination_notice_served':

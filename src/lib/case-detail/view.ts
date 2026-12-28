@@ -290,6 +290,8 @@ export interface CaseDetailTerminationNotice {
   terminationDate: string;
   /** 還留在生效中的原因。已進退租中之後是 null。 */
   hold: NoticeHold | null;
+  /** 續約案件還沒起租：等的是新租期開始，不是入住點交（hold 仍是 not_moved_in）。 */
+  awaitsTermStart: boolean;
 }
 
 /**

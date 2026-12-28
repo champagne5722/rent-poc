@@ -1,6 +1,7 @@
 import { dispatch, getCase } from '../case-store';
 import type { CaseInput } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
+import { moveOutSubmittedByLessor } from './lessor-path';
 import { canAdvanceToSettling, DEEMED_COMPLETED_STATE, type HandoverRecordState, type SettlingPrerequisite, type SettlingResult } from '../tenancy-records';
 
 type SettlingResultVia = Extract<SettlingResult, { ok: true }>['via'];
@@ -13,6 +14,7 @@ type SettlingResultVia = Extract<SettlingResult, { ok: true }>['via'];
 // 兩個呼叫端：
 // - 承租人全部確認退租點交（confirmInspection）：租賃自管案件，這時就推進。
 //   租賃代管、包租與轉租案件要等點交證明完成（MIL-138），所以這時不推進，result 是 prerequisites_missing。
+//   例外：租賃代管案件的退租點交由屋主自己送出時（業者不能代辦點交，#1603），沒有業者的點交證明，這時就推進。
 // - 出租方標記視為完成（markDeemedCompleted）：催告路徑，任何案件種類都能推進。
 // - MIL-138 段二：點交證明全員完成之後，呼叫 advanceCaseAfterMoveOutInspection(tx, { caseId, certificateCompleted: true })。
 //
@@ -68,6 +70,8 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
     certificateExternallyCompleted: input.certificateExternallyCompleted === true,
     // 已標記視為完成。只登錄催告不算：所定期限必須已屆至，而且出租方標記了
     demandNoticeRecorded: moveOutRecordState === DEEMED_COMPLETED_STATE,
+    // 代管案件的業者不能代辦點交、由屋主自己送出的退租點交：不等點交證明（#1603）
+    lessorConductedHandover: await moveOutSubmittedByLessor(tx, input.caseId),
   };
   // 案件種類或租賃案件的業務類型不合法時，canAdvanceToSettling 丟 RangeError：資料不一致時不猜，也不放行
   const decision = canAdvanceToSettling(facts);

@@ -46,6 +46,14 @@ export function beforeEarliestText(basis: TerminationBasis, givenBy: NoticeGiver
   return `最早的終止日是 ${earliestDate}：這種依據要在送達後${PERIOD_TEXT[basis](givenBy)}，終止日不能更早。照這個期間終止，不用另外賠償。要更早結束時，請和對方談妥，走雙方同意終止，補償最多一個月租金`;
 }
 
+/**
+ * 最早的終止日已經晚於租期迄日：通知期滿之前租約就到期了。和終止日太早是同一類情形，說明要一樣完整：
+ * 最早的一天、不另外賠償、要更早結束走雙方同意（補償最多一個月租金）。
+ */
+export function termEndsFirstText(earliestDate: string, termEnd: string | null): string {
+  return `最早的終止日是 ${earliestDate}，已經晚於租期迄日${termEnd ? ` ${termEnd}` : ''}。租約到期就結束，不用登記終止通知，也不用另外賠償。要比租期迄日更早結束時，請和對方談妥，走雙方同意終止，補償最多一個月租金`;
+}
+
 /** 這三種原因一定有最早的一天，回應多帶日期給畫面用。 */
 const withEarliest = (code: string, earliestDate: string | null) => ({ extra: { code, ...(earliestDate ? { earliestDate } : {}) } });
 
@@ -58,6 +66,8 @@ function failureResponse(failure: NoticeFailure, request: NoticeRequest): Respon
       return refuse(409, '只有租賃、包租與轉租案件能登記終止通知');
     case 'wrong_state':
       return refuse(409, request.correction ? '案件必須在生效中或退租中，才能更正終止通知' : '案件必須在生效中，才能登記終止通知');
+    case 'move_out_inspection_confirmed':
+      return refuse(409, '退租點交已經確認，終止通知不能再更正');
     case 'handler_records':
       return refuse(409, '業者的委託範圍含點交，終止通知由業者登記');
     case 'notice_exists':
@@ -91,7 +101,7 @@ function failureResponse(failure: NoticeFailure, request: NoticeRequest): Respon
     case 'served_before_noticed':
       return refuse(422, '送達日不得早於通知日');
     case 'term_ends_first':
-      return jsonError(422, `最早的終止日是 ${failure.earliestDate}，已經晚於租期迄日。租約到期就結束，不用登記終止通知`, withEarliest(failure.reason, failure.earliestDate));
+      return jsonError(422, termEndsFirstText(failure.earliestDate!, failure.termEnd), withEarliest(failure.reason, failure.earliestDate));
     case 'after_term_end':
       return refuse(422, '終止日不得晚於租期迄日');
     case 'not_month_end':

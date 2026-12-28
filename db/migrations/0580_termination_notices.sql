@@ -11,6 +11,7 @@
 -- 終止日有三處讀取，更正之後都要跟著變：
 --   registry.case_terms.terminated_on（期間重疊，0514）：退租中更正時由下面的觸發器更新，延後時由守衛檢查重疊。
 --   registry.rental_unit_history（租賃單位履歷）：結案寫入時由下面的觸發器改用有效的通知。不改 registry.write_back_on_case_end。
+--     走「結束此案件」結案（移交生效、屋主記錄包租結束）的也照通知寫，結束的來源由 org.case_end_source 照結案事件回。
 --   getTerminationDate（取消應收期別）：應用程式讀有效的通知。
 
 CREATE TABLE org.termination_notices (
@@ -113,6 +114,13 @@ BEGIN
   IF NOT (v_case.state = 'active' OR (v_case.state = 'move_out' AND NEW.corrects_notice_id IS NOT NULL)) THEN
     RAISE EXCEPTION '案件必須在生效中，才能記終止通知；退租中只能更正';
   END IF;
+  -- 退租點交雙方確認（或視為完成）之後不得再更正（規格 #1585「退租的更正與取消」，ADR-0016 決議 7：雙方確認或進結算中，任一先到為界）。
+  -- 代管、包租與轉租在確認之後還要等點交證明，案件仍在退租中，所以不能只看案件狀態
+  IF NEW.corrects_notice_id IS NOT NULL AND EXISTS (
+       SELECT 1 FROM org.inspection_records r
+        WHERE r.org_id = NEW.org_id AND r.case_id = NEW.case_id AND r.kind = 'move_out' AND r.state IN ('confirmed', 'deemed_completed')) THEN
+    RAISE EXCEPTION '退租點交已經確認，終止通知不能再更正';
+  END IF;
   IF v_case.case_kind = 'master_lease' AND (NEW.basis = 'lessee_death' OR NEW.cause = 'long_term_care') THEN
     RAISE EXCEPTION '包租案件的承租人是業者，沒有這種依據';
   END IF;
@@ -177,7 +185,9 @@ CREATE TRIGGER termination_notices_mirror_correction AFTER INSERT ON org.termina
   FOR EACH ROW WHEN (NEW.corrects_notice_id IS NOT NULL)
   EXECUTE FUNCTION registry.mirror_corrected_termination();
 
--- 租賃單位履歷：提前終止而且有終止通知時，用有效那一筆的終止日與原因。發起退租的事件寫入後不能改，更正只在通知這裡。
+-- 租賃單位履歷：案件有終止通知時，用有效那一筆的終止日與原因。發起退租的事件寫入後不能改，更正只在通知這裡。
+-- 走「結束此案件」結案的也一樣（代管的移交生效記 handover，屋主記錄包租結束記 owner_release）：終止通知送達就生效，
+-- 履歷不能因為走別的結案入口，就把已經登記的提前終止寫成一般的移交或屋主結束。
 -- 只由 registry.write_back_on_case_end 觸發，它已把 app.org_id 設成案件所在的組織。
 CREATE FUNCTION registry.history_from_termination_notice() RETURNS trigger
 LANGUAGE plpgsql
@@ -192,6 +202,7 @@ BEGIN
    WHERE n.org_id = NEW.case_org_id AND n.case_id = NEW.case_id
      AND NOT EXISTS (SELECT 1 FROM org.termination_notices c WHERE c.org_id = n.org_id AND c.corrects_notice_id = n.id);
   IF FOUND THEN
+    NEW.end_reason := 'early_termination';
     NEW.period_end := v_notice.termination_date;
     NEW.end_reason_text := v_notice.reason;
   END IF;
@@ -201,5 +212,26 @@ $$;
 REVOKE ALL ON FUNCTION registry.history_from_termination_notice() FROM PUBLIC;
 
 CREATE TRIGGER rental_unit_history_from_notice BEFORE INSERT ON registry.rental_unit_history
-  FOR EACH ROW WHEN (NEW.end_reason = 'early_termination' AND NEW.case_kind IN ('lease', 'master_lease', 'sublease'))
+  FOR EACH ROW WHEN (NEW.end_reason IN ('early_termination', 'handover', 'owner_release') AND NEW.case_kind IN ('lease', 'master_lease', 'sublease'))
   EXECUTE FUNCTION registry.history_from_termination_notice();
+
+-- 結束的來源（0481）：走「結束此案件」結案的案件原本沒有來源。案件有終止通知時，結案事件記 endSource = early_termination
+-- （src/lib/case-store/case-release.ts），這裡照它回；沒有記的維持空值，和以前一樣。其他分支不變。
+CREATE OR REPLACE FUNCTION org.case_end_source(p_org_id text, p_case_id text) RETURNS text
+LANGUAGE sql STABLE
+AS $$
+  SELECT CASE
+           WHEN k.state <> 'closed' OR k.case_kind NOT IN ('lease', 'master_lease', 'sublease') OR e.id IS NULL THEN NULL
+           WHEN e.type <> 'closed' OR e.payload ->> 'via' = 'owner_release' THEN
+             CASE WHEN e.payload ->> 'endSource' = 'early_termination' THEN 'early_termination' END
+           WHEN e.payload ->> 'endSource' IN ('expiry', 'early_termination', 'renewal', 'before_start_cancellation') THEN e.payload ->> 'endSource'
+           ELSE org.case_move_out_end_source(k.id)
+         END
+    FROM org.cases k
+    LEFT JOIN LATERAL (
+      SELECT ev.id, ev.type, ev.payload FROM org.case_events ev
+       WHERE ev.org_id = k.org_id AND ev.case_id = k.id AND ev.to_state = 'closed' AND ev.from_state IS DISTINCT FROM ev.to_state
+       ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1
+    ) e ON true
+   WHERE k.org_id = p_org_id AND k.id = p_case_id
+$$;

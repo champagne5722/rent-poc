@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
+import { memberCanWrite } from '@/lib/inspection-records/route-support';
 import { isValidEffectiveDate } from '@/lib/ledger/header';
 import { readInOrgTx } from '@/lib/org-route';
 import { checkAccess } from '@/lib/authorize';
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest, { params }: CaseRouteCtx) {
     if (!found.ok) return found.response;
     if (found.value) return jsonOk({ data: found.value });
   }
-  return readAsMember(rc, caseId, async (tx) => jsonOk({ data: await memberNoticesView(tx, caseId, rc.partyId, servedOn) }));
+  return readAsMember(rc, caseId, async (tx) => jsonOk({ data: await memberNoticesView(tx, caseId, { partyId: rc.partyId, canWrite: memberCanWrite(rc), servedOn }) }));
 }
 
 export async function POST(request: NextRequest, { params }: CaseRouteCtx) {

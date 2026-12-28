@@ -2,6 +2,7 @@ import { appendAudit } from '../audit';
 import { taiwanDate } from '../cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { effectiveNoticeOf } from '../termination-notices/read';
 import { dispatch } from './dispatch';
 import { masterLeaseReleasable } from './master-lease-release';
 
@@ -24,6 +25,8 @@ import { masterLeaseReleasable } from './master-lease-release';
 // - 轉移是 `release_master_lease`：事件 `closed` 加 `via=owner_release`，沒有 `audit_unsettled_close`。
 // - 允許的狀態多一個結算中（包租案件進結算後屋主也要有出口）。代管租賃在結算中另有屋主的結算路徑，這裡仍回 `wrong_state`。
 // - 稽核沿用 `case.release`，payload 只有 `{ by }`。
+//
+// 有終止通知的案件（#1603）：兩個分支都把 `endSource: 'early_termination'` 記進結案事件，結束的來源與依據不會因為走這個入口而不見。
 
 /** 誰結束的：主辦組織的管理員（`host_org`）或屋主（`lessor`）。只進稽核事件。 */
 export type ReleasedBy = 'host_org' | 'lessor';
@@ -49,6 +52,15 @@ export type ReleaseCaseResult =
 export async function hasValidMandate(tx: OrgTx, caseId: string): Promise<boolean> {
   const { rows } = await tx.query('SELECT 1 FROM registry.on_behalf_mandate($1)', [caseId]);
   return rows.length > 0;
+}
+
+/**
+ * 案件有終止通知時，結束的來源是提前終止（#1603）。終止通知送達就生效，案件走「結束此案件」結案時，
+ * 這件事不會因此消失：記進結案事件，案件詳情讀得到來源與依據（org.case_end_source），履歷也照通知寫（migration 0580）。
+ * 沒有通知時是 null，和以前一樣沒有來源。
+ */
+async function endSourceOfNotice(tx: OrgTx, caseId: string): Promise<'early_termination' | null> {
+  return (await effectiveNoticeOf(tx, caseId)) ? 'early_termination' : null;
 }
 
 export async function releaseCase(
@@ -87,7 +99,7 @@ export async function releaseCase(
       case 'no_source_request':
         return { ok: false, reason: 'not_found' };
     }
-    const released = await dispatch(tx, caseId, { type: 'release_master_lease' }, { now, actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion });
+    const released = await dispatch(tx, caseId, { type: 'release_master_lease', endSource: await endSourceOfNotice(tx, caseId) }, { now, actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion });
     // 狀態與案件種類都已檢查，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
     if (!released.ok) throw new Error(`案件 ${caseId} 在 ${state} 卻不接受屋主結束包租`);
     await appendAudit(tx, { action: 'case.release', object: { type: 'case', id: caseId }, payload: { by: input.by } });
@@ -101,7 +113,7 @@ export async function releaseCase(
   const result = await dispatch(
     tx,
     caseId,
-    { type: 'handover_effective', handoverId: newUlid(), effectiveDate: taiwanDate(now) },
+    { type: 'handover_effective', handoverId: newUlid(), effectiveDate: taiwanDate(now), endSource: await endSourceOfNotice(tx, caseId) },
     { now, actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion },
   );
   // 案件在生效中或退租中，生效日是今天，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾

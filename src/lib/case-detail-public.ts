@@ -15,8 +15,11 @@ export type PublicCaseRecord = Omit<CaseRecord, 'defaultRentAccountId' | 'defaul
   linkedMasterLeaseCaseId?: string | null;
   /** 結案後結束的來源（#1556）。只給主辦組織；別的組織的成員、還沒結案或沒有紀錄時是 null。 */
   endSource: CaseEndSource | null;
-  /** 提前終止的依據（#1603）：有效的終止通知記的那一種。只給主辦組織；沒有終止通知時是 null。 */
-  endBasis: TerminationBasis | null;
+  /**
+   * 提前終止是哪一種（#1603）。一方通知終止：有效的終止通知記的依據。雙方同意提前終止：`mutual_agreement`。
+   * 只給主辦組織。#1603 之前結束的提前終止分不出來，是 null。
+   */
+  endBasis: TerminationBasis | 'mutual_agreement' | null;
 };
 
 /**
@@ -37,6 +40,17 @@ export function publicCaseEvents<T extends Pick<CaseEventRecord, 'payload'>>(eve
 async function isOwnerOnly(tx: OrgTx, caseId: string): Promise<boolean> {
   const relations = await listCurrentPartyRelations(tx, caseId);
   return relations.length > 0 && relations.every((r) => r === 'owner');
+}
+
+/** 沒有終止通知的提前終止：最近一筆發起退租的事件記的是雙方同意時回 mutual_agreement，其他（#1603 之前的事件）回 null。 */
+async function mutualAgreementOf(tx: OrgTx, caseId: string): Promise<'mutual_agreement' | null> {
+  const { rows } = await tx.query<{ kind: string | null }>(
+    `SELECT e.payload ->> 'terminationKind' AS kind FROM org.case_events e
+      WHERE e.org_id = current_setting('app.org_id', true) AND e.case_id = $1 AND e.type = 'move_out_started' AND e.from_state IS DISTINCT FROM e.to_state
+      ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1`,
+    [caseId],
+  );
+  return rows[0]?.kind === 'mutual_agreement' ? 'mutual_agreement' : null;
 }
 
 /**
@@ -65,7 +79,7 @@ export async function publicCaseDetail(
   void _deposit;
   const endSource = isHost ? await readCaseEndSource(tx, record.id) : null;
   // 依據只在案件以提前終止結束時才有意義，其他情況不查
-  const endBasis = endSource === 'early_termination' ? ((await effectiveNoticeOf(tx, record.id))?.basis ?? null) : null;
+  const endBasis = endSource === 'early_termination' ? ((await effectiveNoticeOf(tx, record.id))?.basis ?? (await mutualAgreementOf(tx, record.id))) : null;
   const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId, endSource, endBasis } : { ...rest, endSource, endBasis };
   if (!isHost && (await isOwnerOnly(tx, record.id))) {
     publicRecord.monthlyRent = null;

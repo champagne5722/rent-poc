@@ -8,7 +8,9 @@ import { cancelPeriodsAfterTermination } from './open';
 export type TerminatePeriodsResult =
   | { ok: true; cancelledPeriods: string[] }
   | { ok: false; reason: 'not_found' | 'wrong_state' | 'invalid_date' }
-  | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null };
+  | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null }
+  /** 送來的終止日和有效的終止通知不同（#1603）。terminationDate 是通知的終止日。 */
+  | { ok: false; reason: 'termination_date_mismatch'; terminationDate: string };
 
 /** 租期的第一天與最後一天（含）。案件沒有租期時，以應收期別最早的起日與最晚的迄日補上。都沒有時是 null，不檢查那一端。 */
 export async function leaseTermBounds(tx: OrgTx, caseId: string): Promise<{ termStart: string | null; termEnd: string | null }> {
@@ -33,6 +35,8 @@ export function withinTerm(date: string, bounds: { termStart: string | null; ter
  * 提前終止後取消應收期別（R14，ADR-0050 決議 5）。案件必須在結算中：取消不能復原（資料庫觸發器擋 cancelled 回 active），
  * 而取消退租只在退租中，所以結算中之後才不會有「取消退租卻回不去」的情況。終止日格式或日期不合法回 invalid_date，什麼都不改。
  * 終止日不得早於租期開始，也不得晚於租期結束（#1038），超出時回 out_of_term，什麼都不改。
+ * 案件有終止通知時（#1603），終止日必須等於有效那一筆通知的終止日，不同時回 termination_date_mismatch，什麼都不改：
+ * 讀取（getTerminationDate）用有效的通知，寫入也用同一個來源。案件已在結算中，通知不能再更正，所以檢查之後不會再變。
  * 權限由呼叫端先用 hasCancelPeriodsAccess() 確認（只放行主辦組織的路徑，不能用 authorize() 取代）。
  */
 export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminationDate: string): Promise<TerminatePeriodsResult> {
@@ -47,6 +51,9 @@ export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminatio
   if (kase.state !== 'settling') return { ok: false, reason: 'wrong_state' };
   const bounds = await leaseTermBounds(tx, caseId);
   if (!withinTerm(terminationDate, bounds)) return { ok: false, reason: 'out_of_term', ...bounds };
+  // 有終止通知時，終止日只有一個：有效的那一筆。通知更正過之後，畫面或舊請求帶來的舊日期不得用來取消期別（取消不能復原）
+  const notice = await effectiveNoticeOf(tx, caseId);
+  if (notice && notice.terminationDate !== terminationDate) return { ok: false, reason: 'termination_date_mismatch', terminationDate: notice.terminationDate };
   return { ok: true, cancelledPeriods: await cancelPeriodsAfterTermination(tx, caseId, terminationDate) };
 }
 

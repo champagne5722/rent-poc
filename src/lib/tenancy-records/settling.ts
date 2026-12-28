@@ -20,6 +20,11 @@ export interface SettlingFacts extends CaseRuleFacts {
    * 並由出租方標記。系統只記錄，不判定期限是否相當，也不判定法律效果。
    */
   demandNoticeRecorded: boolean;
+  /**
+   * 租賃代管案件的退租點交是屋主自己送出的（#1603）：業者不能代辦點交時，點交由屋主做。
+   * 這時不等點交證明，和租賃自管相同，雙方確認就推進。可省略，省略視為業者做的點交。
+   */
+  lessorConductedHandover?: boolean;
 }
 
 export type SettlingPrerequisite =
@@ -47,10 +52,14 @@ export function moveOutAwaitsCertificate(variant: CaseRuleVariant): boolean {
  * （demand_notice 路徑對應 `demandNoticeRecorded`：已標記視為完成，不是單純登錄催告。）
  * 租賃自管案件：雙方已確認。
  * 租賃代管、包租與轉租案件：點交證明已完成（線上簽完），或業者記錄在系統外完成。兩者擇一，下游相同。任一種都能改走已標記視為完成。
+ * 例外：租賃代管案件的退租點交由屋主自己送出時（lessorConductedHandover），比照租賃自管，雙方已確認就推進。
  * 主要路徑與催告同時成立時，回報主要路徑。案件種類或業務類型不合法時丟 RangeError。
  */
 export function canAdvanceToSettling(facts: SettlingFacts): SettlingResult {
-  const awaitsCertificate = moveOutAwaitsCertificate(caseRuleVariantOf(facts));
+  const variant = caseRuleVariantOf(facts);
+  // 點交證明是業者執行點交業務的文件，由業者的專任管理人員簽章（條例第 32 條第 1 項第 4 款）。
+  // 代管業者沒有代辦點交、由屋主自己點交時，沒有業者的文件可以簽，所以不等它
+  const awaitsCertificate = moveOutAwaitsCertificate(variant) && !(variant === 'lease_managed' && facts.lessorConductedHandover === true);
   const missing: SettlingPrerequisite[] = [];
 
   if (!awaitsCertificate) {

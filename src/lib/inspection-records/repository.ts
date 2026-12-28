@@ -795,8 +795,9 @@ async function applyConfirmation(
   });
   if (!decision.ok) return { ok: false, reason: decision.reason };
 
-  // 入住點交完成後可能要讓案件進退租中（#1603）。先鎖案件再寫稽核，順序和登記終止通知相同，兩個交易才不會互等
-  if (record.kind === 'move_in') await lockCase(tx, caseId);
+  // 先鎖案件再寫稽核，順序和登記、更正終止通知相同，兩個交易才不會互等（#1603）。
+  // 入住點交完成後可能要讓案件進退租中；退租點交確認之後終止通知就不能再更正，確認與更正同時送出時依序進行
+  await lockCase(tx, caseId);
   const onSite = input.recordedByPartyId !== null;
   if (!decision.alreadyConfirmed) {
     const relation = required.find((l) => l.partyId === input.lesseePartyId)!.relation;

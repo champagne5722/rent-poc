@@ -1,11 +1,10 @@
-import { checkOnBehalf } from '../access/decide-access';
 import { appendAudit } from '../audit';
-import { loadOnBehalfFacts } from '../authorize/on-behalf-facts';
 import { leaseTermBounds } from '../case-ledger/terminate';
 import { getCase, type CaseRecord } from '../case-store';
 import { lockCase } from '../case-store/case-lock';
 import { getContract } from '../contracts/repository';
-import { remindSubleaseNotice, type SubleaseNoticeReminder } from '../inspection-records/move-out';
+import { handlerCanInspect } from '../inspection-records/lessor-path';
+import { remindSubleaseNotice, withdrawSubleaseNotice, type SubleaseNoticeReminder } from '../inspection-records/move-out';
 import { dbToday } from '../inspection-records/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -24,6 +23,8 @@ export type NoticeFailure =
   | { reason: 'not_applicable' }
   /** 登記：案件不在生效中。更正：不在生效中或退租中。 */
   | { reason: 'wrong_state' }
+  /** 更正：退租點交已經雙方確認（或視為完成）。之後不得更正，也不得取消（規格 #1585「退租的更正與取消」，ADR-0016 決議 7）。 */
+  | { reason: 'move_out_inspection_confirmed' }
   /** 屋主登記時，業者的委託範圍含點交，由業者登記。 */
   | { reason: 'handler_records' }
   /** 已經有一筆通知，記錯時走更正。 */
@@ -34,7 +35,7 @@ export type NoticeFailure =
   | { reason: 'evidence_required' }
   /** 退租中的案件，終止日更正成早於租期起日。 */
   | { reason: 'before_term_start' }
-  | { reason: NoticeRefusal; earliestDate: string | null };
+  | { reason: NoticeRefusal; earliestDate: string | null; /** 租期迄日，給 term_ends_first 的說明用。 */ termEnd: string | null };
 
 export interface NoticeRequest {
   caseId: string;
@@ -59,9 +60,20 @@ export async function noticeFactsOf(tx: OrgTx, kase: CaseRecord): Promise<Notice
   };
 }
 
-/** 代管案件的業者現在能不能登記：和業者自己登記時的四個條件相同（委託有效、範圍含點交、業別已驗證、有可簽章的管理人員）。 */
-export async function handlerCanRecord(tx: OrgTx, caseId: string): Promise<boolean> {
-  return checkOnBehalf(await loadOnBehalfFacts(tx, caseId, new Date(), 'case_member'), 'inspection') === null;
+/** 代管案件的業者現在能不能登記：和業者代辦點交同一組條件（委託有效、範圍含點交、業別已驗證、有可簽章的管理人員）。 */
+export const handlerCanRecord = handlerCanInspect;
+
+/**
+ * 退租點交已經雙方確認，或已標記視為完成。之後終止通知不得更正（規格 #1585：雙方確認或進結算中，任一先到為界）。
+ * 代管、包租與轉租在確認之後還要等點交證明，案件仍在退租中，所以不能只看案件狀態。資料庫的觸發器守同一條（migration 0580）。
+ */
+export async function moveOutInspectionConfirmed(tx: OrgTx, caseId: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM org.inspection_records r
+      WHERE r.org_id = current_setting('app.org_id', true) AND r.case_id = $1 AND r.kind = 'move_out' AND r.state IN ('confirmed', 'deemed_completed') LIMIT 1`,
+    [caseId],
+  );
+  return rows.length > 0;
 }
 
 /** 能不能寫入。只讀不寫，route 在寫證明檔之前先呼叫一次，交易內再呼叫一次。 */
@@ -70,6 +82,7 @@ export async function checkNotice(tx: OrgTx, input: NoticeRequest & { hasEvidenc
   if (!kase) return { reason: 'not_found' };
   if (!CASE_KINDS.includes(kase.caseKind)) return { reason: 'not_applicable' };
   if (kase.state !== 'active' && !(kase.state === 'move_out' && input.correction)) return { reason: 'wrong_state' };
+  if (kase.state === 'move_out' && (await moveOutInspectionConfirmed(tx, input.caseId))) return { reason: 'move_out_inspection_confirmed' };
   if (input.path === 'case_member' && (await handlerCanRecord(tx, input.caseId))) return { reason: 'handler_records' };
 
   const effective = await effectiveNoticeOf(tx, input.caseId);
@@ -78,12 +91,33 @@ export async function checkNotice(tx: OrgTx, input: NoticeRequest & { hasEvidenc
 
   if (input.path === 'case_member' && !input.hasEvidence && effective?.recordedByPartyId !== input.actorPartyId) return { reason: 'evidence_required' };
 
-  const decision = decideNotice(input.notice, await noticeFactsOf(tx, kase));
-  if (!decision.ok) return { reason: decision.reason, earliestDate: decision.earliestDate ?? null };
+  const facts = await noticeFactsOf(tx, kase);
+  const decision = decideNotice(input.notice, facts);
+  if (!decision.ok) return { reason: decision.reason, earliestDate: decision.earliestDate ?? null, termEnd: facts.termEnd };
   // 起日和發起退租用同一個來源，舊案件沒有租期時用應收期別補
   const { termStart } = await leaseTermBounds(tx, input.caseId);
   if (kase.state === 'move_out' && termStart !== null && input.notice.terminationDate < termStart) return { reason: 'before_term_start' };
   return null;
+}
+
+/**
+ * 包租由屋主通知終止時，業者通知轉租承租人的期限（條例第 30 條第 1 項：知悉的次日起五日內）。
+ * 期限從知悉日算，也就是通知的送達日，和案件進不進退租中無關：包租還沒有入住點交紀錄、案件還留在生效中時，期限照樣開始。
+ * 所以在登記當下就算出期限並通知業者；之後案件進退租中（startMoveOut）不再通知一次。
+ * 更正時：改成屋主終止，或屋主終止而知悉日變了（改早或改晚）→ 用新的期限再通知；
+ *         原本是屋主終止、改成不是 → 通知先前的期限不再適用；期限沒變 → 只回期限，不重複通知。
+ * 期限只給業者：站內通知寫在主辦組織（包租的主辦組織就是業者），回應只回給登記的人（包租只有業者能登記）。
+ */
+async function subleaseNoticeAfterRecord(tx: OrgTx, caseId: string, notice: NoticeInput, previous: TerminationNotice | null): Promise<SubleaseNoticeReminder | null> {
+  if ((await getCase(tx, caseId))?.caseKind !== 'master_lease') return null;
+  const byLessor = notice.givenBy === 'lessor';
+  const wasByLessor = previous?.givenBy === 'lessor';
+  if (!byLessor) {
+    if (wasByLessor) await withdrawSubleaseNotice(tx, caseId);
+    return null;
+  }
+  const unchanged = wasByLessor && previous.servedOn === notice.servedOn;
+  return remindSubleaseNotice(tx, caseId, notice.servedOn, unchanged ? 'silent' : 'lessor');
 }
 
 export type RecordNoticeResult = { ok: true; notice: TerminationNotice; advance: NoticeAdvance; subleaseNotice: SubleaseNoticeReminder | null } | { ok: false; failure: NoticeFailure };
@@ -100,7 +134,7 @@ export async function recordNotice(tx: OrgTx, input: NoticeRequest & { evidence:
   const failure = await checkNotice(tx, { ...input, hasEvidence: input.evidence !== null });
   if (failure) return { ok: false, failure };
 
-  const previous = input.correction && (await effectiveNoticeOf(tx, input.caseId));
+  const previous = input.correction ? await effectiveNoticeOf(tx, input.caseId) : null;
   const id = newUlid();
   const { notice, correction, evidence } = input;
   await tx.query(
@@ -123,10 +157,6 @@ export async function recordNotice(tx: OrgTx, input: NoticeRequest & { evidence:
     payload: { caseId: input.caseId, noticeId: id, ...(correction ? { correctsNoticeId: correction.noticeId } : {}), basis: notice.basis, givenBy: notice.givenBy, method: notice.method },
   });
   const advance = await advanceAfterTerminationNotice(tx, { caseId: input.caseId, actorPartyId: input.actorPartyId });
-  // 包租已在退租中時，更正成屋主終止或更正送達日，會改變通知轉租承租人的期限：重新算，並再通知一次
-  const deadlineChanged = previous !== null && notice.givenBy === 'lessor' && (previous.givenBy !== 'lessor' || previous.servedOn !== notice.servedOn);
-  const kase = (await getCase(tx, input.caseId))!;
-  const corrected = !advance.advanced && deadlineChanged && kase.state === 'move_out' && kase.caseKind === 'master_lease';
-  const subleaseNotice = advance.advanced ? advance.subleaseNotice : corrected ? await remindSubleaseNotice(tx, input.caseId, notice.servedOn) : null;
+  const subleaseNotice = await subleaseNoticeAfterRecord(tx, input.caseId, notice, previous);
   return { ok: true, notice: (await listNotices(tx, input.caseId)).find((n) => n.id === id)!, advance, subleaseNotice };
 }

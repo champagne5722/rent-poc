@@ -114,14 +114,18 @@ export type CaseInput =
   /** 業者記錄點交證明在系統外完成（MIL-254）。與 complete_move_out_inspection 同一個轉移，事件多一個固定的 via，說明走哪一條路。 */
   | { type: 'complete_move_out_certificate_external' }
   | { type: 'advance_after_notice'; noticeNote: string }
-  /** 屋主記錄包租案件已結束（MIL-257）。租期已過、沒有進行中的轉租等條件由資料函式判定，純函式只管狀態與案件種類。 */
-  | { type: 'release_master_lease' }
+  /**
+   * 屋主記錄包租案件已結束（MIL-257）。租期已過、沒有進行中的轉租等條件由資料函式判定，純函式只管狀態與案件種類。
+   * `endSource`：案件有終止通知時是 early_termination（#1603），記進結案事件，結束的來源才不會因為走這個入口而不見。
+   */
+  | { type: 'release_master_lease'; endSource?: 'early_termination' | null }
   /** `endSource` 是結束的來源（#1556，src/lib/case-end-source）。記進結案事件；沒有時（發起退租沒填原因）不寫這個欄位。 */
   | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null; endSource?: CaseEndSource | null }
   | { type: 'terminate_mandate'; reason: string }
   // 系統轉移
   | { type: 'mandate_expired' }
-  | { type: 'handover_effective'; handoverId: string; effectiveDate: string };
+  /** `endSource`：租賃案件有終止通知時是 early_termination（#1603），記進移交生效的事件。委託管理案件不用。 */
+  | { type: 'handover_effective'; handoverId: string; effectiveDate: string; endSource?: 'early_termination' | null };
 
 export type CaseInputType = CaseInput['type'];
 
@@ -360,7 +364,7 @@ function decideLease(
       if (variantOf(snapshot) !== 'lease_managed') return null;
       if (state !== 'active' && state !== 'move_out' && state !== 'settling') return null;
       if (!isOnOrAfter(now, input.effectiveDate)) return null;
-      const payload = { handoverId: input.handoverId, effectiveDate: input.effectiveDate };
+      const payload = { handoverId: input.handoverId, effectiveDate: input.effectiveDate, ...(input.endSource ? { endSource: input.endSource } : {}) };
       return {
         state: 'closed',
         event: buildCaseEvent('handed_over', now, { ...payload, unsettledReason: input.handoverId }),
@@ -372,7 +376,7 @@ function decideLease(
       // payload 固定，不放使用者輸入。沒有 outbox：包租案件的押金與結算不在平台內，無法判定有沒有未結事項
       if (snapshot.caseKind !== 'master_lease') return null;
       if (state !== 'active' && state !== 'move_out' && state !== 'settling') return null;
-      return decision('closed', 'closed', now, { via: 'owner_release' });
+      return decision('closed', 'closed', now, { via: 'owner_release', ...(input.endSource ? { endSource: input.endSource } : {}) });
     }
     case 'terminate_mandate':
     case 'mandate_expired':

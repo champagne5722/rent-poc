@@ -1,3 +1,4 @@
+import { taiwanDate } from '../cases';
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { dispatch, getCase, openSubleasesOf } from '../case-store';
@@ -10,7 +11,8 @@ import { leaseTermBounds, withinTerm } from '../case-ledger/terminate';
 import { notify } from '../notifications';
 import { effectiveNoticeOf, type TerminationNotice } from '../termination-notices/read';
 import { advanceCaseAfterMoveOutInspection, type AdvanceOutcome } from './case-advance';
-import { endReasonPayload, subleaseNoticeDeadline, type MoveOutEndReason } from './end-reason';
+import { endReasonPayload, EXPIRY_MOVE_OUT_LEAD_DAYS, subleaseNoticeDeadline, type MoveOutEndReason } from './end-reason';
+import { hasMovedIn } from './occupancy';
 import type { DemandNoticeInput } from './content';
 import { confirmedPartyIds, dbToday, findRecord, getInspection, latestDeadlineNotice, listDemandNotices, requiredLessees } from './repository';
 import type { InspectionView } from './types';
@@ -33,14 +35,22 @@ export type MoveOutFailure =
   | 'not_applicable'
   | 'wrong_state'
   | 'inspection_submitted'
-  /** 提前終止的終止日早於租期開始或晚於租期結束（#1038）。 */
+  /** 雙方同意的終止日早於租期開始或晚於租期結束（#1038）。 */
   | 'out_of_term'
-  /** 包租案件提前終止，沒有說是不是屋主提前終止（R12 要靠它判斷）。 */
-  | 'terminated_by_required'
-  /** 屋主提前終止包租，沒有填包租業者知悉的日期。 */
-  | 'known_on_required'
-  /** 知悉日晚於今天。 */
-  | 'known_on_in_future'
+  /** 沒有終止通知，也沒有說結束原因是哪一種（#1603）。 */
+  | 'end_reason_required'
+  /** 送的是舊的「提前終止」：一方通知終止必須登記終止通知，雙方同意要明說（#1603）。 */
+  | 'termination_notice_required'
+  /** 原因選到期，但離租期迄日還超過 30 天（#1603）。 */
+  | 'term_not_ending'
+  /** 雙方同意的日期晚於今天。 */
+  | 'agreed_on_in_future'
+  /** 已經有終止通知，不能再改成雙方同意提前終止（#1603）。 */
+  | 'termination_notice_exists'
+  /** 提前終止而終止日還沒過，卻沒有入住的紀錄：先完成入住點交，或由經手方聲明承租人已經入住（#1603）。 */
+  | 'not_moved_in'
+  /** 終止通知的終止日早於起租日：這份租約不會起租，不走退租（怎麼結束由 #1554 做）。 */
+  | 'termination_before_term_start'
   /** 屋主自租的案件有草稿或簽署中的續約案件（#1475）：先放棄續約才能退租。 */
   | 'renewal_in_progress'
   /** 終止通知已經送達（#1603）：不得單方取消退租。 */
@@ -56,37 +66,89 @@ export interface SubleaseNoticeReminder {
   total: number;
 }
 
+/** 擋下時給說明用的日期：`term_not_ending` 帶租期迄日，`termination_notice_exists` 帶通知的終止日。 */
+export interface MoveOutFailureDetail {
+  termEnd?: string | null;
+  terminationDate?: string;
+}
+
 export type MoveOutResult =
   | { ok: true; state: 'move_out'; subleaseNotice: SubleaseNoticeReminder | null }
   | { ok: true; state: 'active' }
-  | { ok: false; reason: MoveOutFailure };
+  | ({ ok: false; reason: MoveOutFailure } & MoveOutFailureDetail);
 
-/** 包租提前終止時給主辦組織的站內通知。不放原因文字與承租人資料：原因是使用者輸入，可能含個資。 */
-export function subleaseNoticeDueText(deadline: string, total: number): { title: string; body: string } {
+/**
+ * 包租提前終止時給主辦組織的站內通知。不放原因文字與承租人資料：原因是使用者輸入，可能含個資。
+ * by 是 lessor：屋主通知終止，條例第 30 條第 1 項的五日期限。
+ * by 是 mutual：雙方同意提前終止。條例第 30 條第 1 項寫的是「出租人提前終止」，雙方同意時法律沒有明文；
+ *   轉租的承租人一樣受影響，所以比照同一個期限提醒，文字寫明這是比照，不寫成法定期限。
+ */
+export function subleaseNoticeDueText(deadline: string, total: number, by: 'lessor' | 'mutual' = 'lessor'): { title: string; body: string } {
+  const holiday = '期限的最後一天是休息日時，依民法第 122 條順延到下一個上班日。';
+  if (by === 'mutual') {
+    return {
+      title: '包租經雙方同意提前終止：請通知轉租的承租人',
+      body:
+        `包租經雙方同意提前終止，底下有 ${total} 件轉租案件還沒結束。轉租不會自動終止。` +
+        `租賃住宅市場發展及管理條例第 30 條第 1 項的五日期限寫的是出租人提前終止；雙方同意時法律沒有明文，建議比照在 ${deadline}（含）以前通知這些承租人終止轉租契約。` +
+        holiday,
+    };
+  }
   return {
     title: '屋主提前終止包租：請通知轉租的承租人',
     body:
       `屋主提前終止包租，底下有 ${total} 件轉租案件還沒結束。轉租不會自動終止。` +
       `依租賃住宅市場發展及管理條例第 30 條第 1 項，請在 ${deadline}（含）以前通知這些承租人終止轉租契約。` +
-      '期限的最後一天是休息日時，依民法第 122 條順延到下一個上班日。',
+      holiday,
   };
+}
+
+/** 終止通知更正成不是屋主終止之後，先前發過的期限提醒不再適用。 */
+export function subleaseNoticeWithdrawnText(): { title: string; body: string } {
+  return {
+    title: '屋主提前終止包租的通知已更正：先前的期限不再適用',
+    body: '終止通知已經更正，不再是屋主通知終止。先前請你通知轉租承租人的期限不再適用；轉租案件的狀態沒有改變，請到案件確認更正後的終止通知。',
+  };
+}
+
+const addDays = (date: string, days: number): string => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+export interface StartMoveOutInput {
+  caseId: string;
+  actorPartyId: string | null;
+  /** 結束原因。有終止通知時一律照通知，這裡傳的不採用（雙方同意會被擋下，避免談妥的日期被悄悄丟掉）。 */
+  endReason?: MoveOutEndReason | null;
+  /** 經手方聲明：承租人已經入住，只是系統裡沒有入住點交紀錄。只有人按的入口會傳，自動推進不傳。 */
+  movedInWithoutRecord?: boolean;
+  /** 事件發生的時間，預設是現在。示範資料用它帶規格的日期（ADR-0115）。 */
+  now?: Date;
+  /** 今天（台灣日期）。預設由 now 算，沒有 now 時是資料庫的今天；排程傳它自己的日期。 */
+  today?: string;
 }
 
 /**
  * 發起退租：案件從 active 進 move_out（dispatch 的 start_move_out）。委託管理案件沒有退租。
- * 承租人沒有這個權限（ADR-0016 決議 7），權限由 route 的 authorize('move_out.start') 把關。
+ * 承租人沒有這個權限（ADR-0016 決議 7），權限由 route 把關。
+ * 這是進退租中唯一的入口（#1603）：人按的「發起退租」與終止通知的自動推進都走這裡，條件只寫在這裡一份。
  *
- * 結束原因（#1038）寫進 move_out_started 事件。提前終止時終止日必須在租期內。
- * 包租案件提前終止時必須說明是不是屋主提前終止；是的話必須填知悉日，系統算出通知轉租承租人的期限，
- * 列出底下還沒結束的轉租案件，並在主辦組織寫站內通知（R12）。轉租案件不自動結束，狀態不變。
- * `endReason` 是 null 時照舊發起（結束原因由畫面補上之前的相容），事件的 endReason 是 null。
- * 有終止通知時（#1603），結束原因一律用有效的那一筆通知，不用傳入的：通知送達就生效，事件另記通知的編號與依據。
- * `now` 是事件發生的時間，預設是現在。示範資料用它帶規格的日期（ADR-0115），網站的身分傳與資料庫時間差超過 5 分鐘的值會被資料庫擋下。
+ * 結束只有三種，寫進 move_out_started 事件：
+ * - 一方通知終止：必須有有效的終止通知（依據、送達日與證明）。結束原因、終止日與依據一律照通知，事件另記通知的編號。
+ * - 租期到期：到期前 30 天起（EXPIRY_MOVE_OUT_LEAD_DAYS）。更早就不是到期，要走通知或雙方同意。
+ * - 雙方同意提前終止：填終止日、原因與雙方同意的日期。已經有終止通知時不能用。
+ * 沒有通知又沒有說是哪一種，或送舊的「提前終止」，都擋下：沒有依據、送達日與證明的單方終止進不了退租中。
+ *
+ * 入住的事實（提前終止而終止日還沒過時才看）：進了退租中就不能再建入住點交，所以必須已經入住
+ * （hasMovedIn：入住點交雙方確認，或續約案件的新租期已開始）；沒有紀錄時，租期已開始而且經手方聲明承租人已經入住才放行，事件記 movedInDeclared。
+ * 終止日已過、或原因是到期時，租約已經或即將結束，不再要求入住點交。
+ * 終止通知的終止日早於起租日時不走退租（#1554）。
+ *
+ * 包租：屋主通知終止時，通知轉租承租人的期限在登記通知當下就已經通知業者（recordNotice），這裡只回期限與清單，不再通知一次。
+ * 雙方同意提前終止時在這裡通知，文字寫明是比照。轉租案件不自動結束，狀態不變。
  */
-export async function startMoveOut(
-  tx: OrgTx,
-  input: { caseId: string; actorPartyId: string | null; endReason?: MoveOutEndReason | null; now?: Date },
-): Promise<MoveOutResult> {
+export async function startMoveOut(tx: OrgTx, input: StartMoveOutInput): Promise<MoveOutResult> {
   // 先鎖案件：和登記終止通知依序進行，下面讀到的通知才不會漏掉剛寫入的那一筆（#1603）
   await lockCase(tx, input.caseId);
   const kase = await getCase(tx, input.caseId);
@@ -99,44 +161,77 @@ export async function startMoveOut(
     return { ok: false, reason: 'renewal_in_progress' };
   }
 
+  const today = input.today ?? (input.now ? taiwanDate(input.now) : await dbToday(tx));
+  const bounds = await leaseTermBounds(tx, input.caseId);
+  const isMasterLease = kase.caseKind === 'master_lease';
   const notice = await effectiveNoticeOf(tx, input.caseId);
-  const endReason = notice ? endReasonOfNotice(notice, kase.caseKind === 'master_lease') : (input.endReason ?? null);
-  let noticeDeadline: string | null = null;
-  if (endReason?.kind === 'early_termination') {
-    if (!withinTerm(endReason.terminationDate, await leaseTermBounds(tx, input.caseId))) return { ok: false, reason: 'out_of_term' };
-    if (kase.caseKind === 'master_lease') {
-      if (endReason.terminatedByLessor === null) return { ok: false, reason: 'terminated_by_required' };
-      if (endReason.terminatedByLessor) {
-        if (endReason.knownOn === null) return { ok: false, reason: 'known_on_required' };
-        if (endReason.knownOn > (await dbToday(tx))) return { ok: false, reason: 'known_on_in_future' };
-        noticeDeadline = subleaseNoticeDeadline(endReason.knownOn);
-      }
+  const given = input.endReason ?? null;
+  let endReason: Exclude<MoveOutEndReason, { kind: 'unspecified_early_termination' }>;
+  if (notice) {
+    if (given?.kind === 'mutual_termination') return { ok: false, reason: 'termination_notice_exists', terminationDate: notice.terminationDate };
+    if (bounds.termStart !== null && notice.terminationDate < bounds.termStart) return { ok: false, reason: 'termination_before_term_start' };
+    endReason = endReasonOfNotice(notice, isMasterLease);
+  } else {
+    if (given === null) return { ok: false, reason: 'end_reason_required' };
+    if (given.kind === 'unspecified_early_termination' || given.kind === 'early_termination') return { ok: false, reason: 'termination_notice_required' };
+    if (given.kind === 'expiry') {
+      if (bounds.termEnd !== null && today < addDays(bounds.termEnd, -EXPIRY_MOVE_OUT_LEAD_DAYS)) return { ok: false, reason: 'term_not_ending', termEnd: bounds.termEnd };
+    } else {
+      if (!withinTerm(given.terminationDate, bounds)) return { ok: false, reason: 'out_of_term' };
+      if (given.agreedOn > today) return { ok: false, reason: 'agreed_on_in_future' };
     }
+    endReason = given;
   }
+
+  let movedInDeclared = false;
+  if (endReason.kind !== 'expiry' && today <= endReason.terminationDate && !(await hasMovedIn(tx, input.caseId, bounds.termStart, today))) {
+    const termStarted = bounds.termStart === null || bounds.termStart <= today;
+    if (!(input.movedInWithoutRecord === true && termStarted)) return { ok: false, reason: 'not_moved_in' };
+    movedInDeclared = true;
+  }
+
+  // 包租提前終止：通知轉租承租人的期限。屋主通知終止從送達日算；雙方同意從同意的日期算（比照）
+  const knownOn = !isMasterLease ? null : endReason.kind === 'mutual_termination' ? endReason.agreedOn : endReason.kind === 'early_termination' ? endReason.knownOn : null;
+  const noticeDeadline = knownOn === null ? null : subleaseNoticeDeadline(knownOn);
 
   const result = await dispatch(
     tx,
     input.caseId,
-    { type: 'start_move_out', endPayload: { ...endReasonPayload(endReason, noticeDeadline), ...(notice ? { terminationNoticeId: notice.id, terminationBasis: notice.basis } : {}) } },
+    {
+      type: 'start_move_out',
+      endPayload: {
+        ...endReasonPayload(endReason, noticeDeadline),
+        ...(notice ? { terminationNoticeId: notice.id, terminationBasis: notice.basis } : {}),
+        ...(movedInDeclared ? { movedInDeclared: true } : {}),
+      },
+    },
     { ...(input.actorPartyId ? { actor: { partyId: input.actorPartyId } } : {}), ...(input.now ? { now: input.now } : {}) },
   );
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
 
-  const subleaseNotice = endReason?.kind === 'early_termination' && noticeDeadline !== null ? await remindSubleaseNotice(tx, input.caseId, endReason.knownOn!) : null;
+  const subleaseNotice = knownOn === null ? null : await remindSubleaseNotice(tx, input.caseId, knownOn, endReason.kind === 'mutual_termination' ? 'mutual' : 'silent');
   return { ok: true, state: 'move_out', subleaseNotice };
 }
 
-/** 屋主提前終止包租：算出通知轉租承租人的期限，列出還沒結束的轉租案件，有的話在主辦組織寫站內通知。 */
-export async function remindSubleaseNotice(tx: OrgTx, caseId: string, knownOn: string): Promise<SubleaseNoticeReminder> {
+/**
+ * 包租提前終止：算出通知轉租承租人的期限，列出還沒結束的轉租案件。
+ * mode 是 lessor 或 mutual 時，底下有轉租就在主辦組織寫站內通知；silent 只算不通知（期限已經通知過）。
+ */
+export async function remindSubleaseNotice(tx: OrgTx, caseId: string, knownOn: string, mode: 'lessor' | 'mutual' | 'silent' = 'lessor'): Promise<SubleaseNoticeReminder> {
   const deadline = subleaseNoticeDeadline(knownOn);
   const open = await openSubleasesOf(tx, caseId);
-  if (open.total > 0) await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(deadline, open.total), linkPath: `/cases/${caseId}` });
+  if (mode !== 'silent' && open.total > 0) await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(deadline, open.total, mode), linkPath: `/cases/${caseId}` });
   return { deadline, subleaseCaseIds: open.ids, total: open.total };
 }
 
+/** 屋主終止包租的通知更正成不是屋主終止：底下有轉租時，通知業者先前的期限不再適用。 */
+export async function withdrawSubleaseNotice(tx: OrgTx, caseId: string): Promise<void> {
+  if ((await openSubleasesOf(tx, caseId)).total > 0) await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeWithdrawnText(), linkPath: `/cases/${caseId}` });
+}
+
 /** 終止通知換成發起退租的結束原因。包租要說明是不是屋主終止，屋主終止時業者知悉的日期是送達日。 */
-function endReasonOfNotice(notice: TerminationNotice, isMasterLease: boolean): MoveOutEndReason {
+function endReasonOfNotice(notice: TerminationNotice, isMasterLease: boolean): Extract<MoveOutEndReason, { kind: 'early_termination' }> {
   const byLessor = notice.givenBy === 'lessor';
   return {
     kind: 'early_termination',
