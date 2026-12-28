@@ -1,43 +1,38 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1723-COORDINATOR-DECISIONS",
+  "spec_summary": "對照表加 I14 到 I36 共 23 條主控解讀；S02、S18、S44 的出售缺口改指 #1768。功能清單新增 F20，F06、F07、F16 補說明。PRODUCT.md 路線第二點補一句。操作手冊 18 個檔改成現在的畫面，已定還沒做的標「還沒上線」。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "不改產品程式、畫面、資料庫與測試",
+    "不改 PR 1749、1716、1735、1724 的檔案",
+    "不改 GLOSSARY.md、DESIGN.md、docs/agents/ui.md",
+    "不補手冊缺的頁（刊登與下架、詢問與看屋、登錄收租）",
+    "不替主控決定繼承人怎麼記"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
+      "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "新增。"
+      "conflict_notes": "只新增條目、related 與三條缺口的改指（有 history）。PR 1724 併入後會改 S37，不同條。"
     },
     {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "docs/agents/feature-list.json",
       "status": "modify",
-      "conflict_notes": "新增，只用 Node 內建模組。"
+      "conflict_notes": "PR 1724 改 F06 的 note，這裡只在 F06 的 specs 加一列；看板的分支也會改這份檔，後併入的要重看。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
+      "module": "PRODUCT.md",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
+      "conflict_notes": "只改三階段路線第 2 點，PR 1724 沒有改這一行。"
     },
     {
-      "module": "AGENTS.md",
+      "module": "docs/manual/",
       "status": "modify",
-      "conflict_notes": "加一小節。"
+      "conflict_notes": "和 PR 1724 有幾個相同的檔，改的段落不同。"
     },
     {
-      "module": "gates.yml、ci-deploy.yml、src、db",
+      "module": "src、db、scripts、.github",
       "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
-    },
-    {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "不改。src/lib/case-settlement/types.ts 開頭的舊說明留給 #1769。"
     }
   ],
   "knowledge_citations": [
@@ -63,6 +58,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
+  "skip_reason": "只改文件，沒有產品的新模組或新流程。",
   "external_benchmark": null
 }

@@ -1,16 +1,16 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
+  "change_id": "RENT-1723-COORDINATOR-DECISIONS",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-080",
-      "trigger_condition": "對照表的缺口綁了開著的票，但票的本文沒有驗收條件蓋住它：只寫在留言、票是沒有驗收的規格，或表上的說法超出原話與證據（#1723 的對照表第三次盲審退回）",
-      "root_cause": "只檢查票開著、引文存在，沒有逐一打開票問「這一句做完，缺口就補上了嗎」；把範圍補在留言就當成票已涵蓋",
+      "id": "PE-RENT-090",
+      "trigger_condition": "主控定了新規則，只寫在 repo 之外；票的驗收條件、對照表與手冊還是舊說法",
+      "root_cause": "定案之後沒有規定當天寫回票與對照表，也沒有找出其他寫著相反說法的票",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": false,
-      "new_check_or_test_ref": "只加了一部分：scripts/ci/decision-register.test.mjs 擋下缺口指到那 9 份規格。驗收句子蓋不蓋得住仍靠人，規則寫在 docs/decisions/README.md"
+      "new_check_or_test_ref": "沒有新檢查。規則寫進對照表後，每日排程會查票還開著；兩份文件說法相反，程式擋不到"
     }
   ]
 }

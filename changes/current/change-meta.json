@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "title": "已定事項對照表與檢查（#1723）",
+  "change_id": "RENT-1723-COORDINATOR-DECISIONS",
+  "title": "把 2026-12-28 主控定的事寫進正本（只改文件，#1723）",
   "mode": "major",
   "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1723"
 }
