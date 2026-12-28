@@ -328,6 +328,21 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         expect(body).toContain('這份續約走不下去');
         expect(body).toContain('押金留在上一件案件');
         expect(body).toContain('請在上一件案件發起退租');
+        expect(body).toContain('取消它的退租');
+      });
+
+      it('續約案件的退租取消了（回到生效中）：下一次執行照一般的條件結束上一件，押金轉入', async () => {
+        const p = await pair({ renewalState: 'move_out' });
+        expect(await settle(p)).toEqual({ settled: false, hold: 'renewal_not_continuing' });
+        // 直接改回生效中：取消退租的入口與它的把關不是這裡要測的
+        await env.asOwner(async (query) => {
+          await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+          await query('ALTER TABLE org.cases DISABLE TRIGGER USER');
+          await query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [p.renewalCaseId]);
+          await query('ALTER TABLE org.cases ENABLE TRIGGER USER');
+        });
+        expect(await settle(p)).toMatchObject({ settled: true, transferred: DEPOSIT });
+        expect([await balanceOf(env.orgA, p.sourceCaseId), await balanceOf(env.orgA, p.renewalCaseId)]).toEqual([0, DEPOSIT]);
       });
 
       it('續約案件在退租中，但新約起租日還沒到：先不通知，到了那一天才列出來', async () => {

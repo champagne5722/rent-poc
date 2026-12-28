@@ -414,11 +414,15 @@ function depositNote(ready: Ready, transferred: number): string {
 /**
  * 不能結束時請屋主核對什麼。沒有列的原因是正常的等待或已經處理完，不通知
  * （earlier_case_open 也不通知：擋住的是更早的那一件，那一件有自己的通知）。
- * stuck：系統裡沒有能排除的入口，等下去不會好，屋主必須動手。
+ * stuck：系統裡沒有能排除的入口，等下去不會好，屋主必須動手。next：這個原因自己的下一步，沒有時用共用的那一句。
  */
-const HOLD_NOTICES: Partial<Record<RenewalHold, { check: string; stuck?: true }>> = {
+const HOLD_NOTICES: Partial<Record<RenewalHold, { check: string; stuck?: true; next?: string }>> = {
   source_termination_pending: { check: '上一件案件已登記終止，不會當成續約結束。請照退租流程處理，並核對這份續約還要不要。', stuck: true },
-  renewal_not_continuing: { check: '續約案件已在退租中或已結束，或在新約起租日之前就確定終止，這份續約走不下去，所以押金留在上一件案件。請核對承租人是不是要搬走。', stuck: true },
+  renewal_not_continuing: {
+    check: '續約案件已在退租中或已結束，或在新約起租日之前就確定終止，這份續約走不下去，所以押金留在上一件案件。請核對承租人是不是要搬走。',
+    stuck: true,
+    next: '這種情況系統不會自己恢復。承租人要搬走時，請在上一件案件發起退租，走完結案；續約案件還在退租中而且要繼續時，取消它的退租之後，系統會照一般的條件處理。',
+  },
   unit_mismatch: { check: '兩件案件的租賃單位不同，或有一件沒有租賃單位。請核對續約案件是不是同一間房子。', stuck: true },
   rent_outstanding: { check: '上一件案件還有沒收足的租金。請核對並登錄收到的租金，收足之後系統會自動結束上一件案件。' },
   prepaid_rent_remaining: { check: '結案之後這筆錢沒有地方能處理，所以先不結束，押金也先不轉。請和承租人核對這筆錢要退還還是抵租金。', stuck: true },
@@ -442,7 +446,7 @@ export async function noticeRenewalHold(tx: OrgTx, renewalCaseId: string, hold: 
   await actForCurrentHandler(tx, { kind: 'case', id: renewalCaseId });
   const pair = hold === 'prepaid_rent_remaining' ? await renewalPairOf(tx, renewalCaseId) : null;
   const amount = pair ? `上一件案件還有預收租金 ${yuan(await inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, () => getPrepaidBalance(tx, pair.sourceCaseId)))}。` : '';
-  const next = notice.stuck ? '這種情況系統不會自己恢復。核對之後，請在上一件案件發起退租，走完結案。' : '不想等系統處理時，得在上一件案件發起退租。';
+  const next = notice.next ?? (notice.stuck ? '這種情況系統不會自己恢復。核對之後，請在上一件案件發起退租，走完結案。' : '不想等系統處理時，得在上一件案件發起退租。');
   await notify(tx, {
     kind: RENEWAL_HOLD_NOTICE_KIND,
     title: '續約已起租，上一件案件還沒結束',
