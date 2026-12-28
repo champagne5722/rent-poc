@@ -65,18 +65,18 @@
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "6312e83e0ce0eff3007d746ef1feabfb13d10f3253e469a3453139fe252201e7"
+      "recorded_sha256": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4"
     },
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "ccb724badf0cf3ac6e7ec89603edc95fbbcab40a1de089cbfeebeaaad95b117c"
+      "recorded_sha256": "9a531f9730d2f66651f60d5ee4dcfee160f43c15e8c618080780db5f4c995a59"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "6312e83e0ce0eff3007d746ef1feabfb13d10f3253e469a3453139fe252201e7",
-    "GLOSSARY.md": "ccb724badf0cf3ac6e7ec89603edc95fbbcab40a1de089cbfeebeaaad95b117c"
+    "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
+    "GLOSSARY.md": "9a531f9730d2f66651f60d5ee4dcfee160f43c15e8c618080780db5f4c995a59"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只校正文件，沒有新模組或新流程。",
