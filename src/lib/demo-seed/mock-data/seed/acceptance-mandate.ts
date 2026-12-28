@@ -91,8 +91,9 @@ async function ensureHostOrg(ctx: SeedCtx): Promise<OrgHandle> {
   return handle;
 }
 
-/** 業者管理員本人登錄代管人員證書並通過核對：代管租賃的簽署要有可簽章的專任管理人員。做法同 seedPractitioners。 */
-async function ensureManagerPractitioner(ctx: SeedCtx, host: OrgHandle): Promise<boolean> {
+/** 業者管理員本人登錄代管人員證書並通過核對：代管租賃的簽署要有可簽章的專任管理人員。做法同 seedPractitioners。
+ *  certSerial：證書字號不能重複，第二家驗收業者（#1774 的包租業）要給自己的。 */
+export async function ensureManagerPractitioner(ctx: SeedCtx, host: OrgHandle, certSerial = '999901'): Promise<boolean> {
   const operator = ctx.operator!;
   const flowDeps = flowDepsOf({ now: ctx.now, store: ctx.deps.store ?? getFileStore('general'), mailer: ctx.deps.mailer });
   const orgCtx = { kind: 'org', orgId: host.orgId, partyId: host.admin.partyId } as const;
@@ -116,7 +117,7 @@ async function ensureManagerPractitioner(ctx: SeedCtx, host: OrgHandle): Promise
         certificateKind: 'rental_housing_manager',
         certYear: '999',
         certWord: '示範',
-        certSerial: '999901',
+        certSerial,
         issuedOn,
         validUntil,
         startedOn: issuedOn,
@@ -156,12 +157,12 @@ async function mandateCaseOfUnit(host: OrgHandle, unitId: string): Promise<{ id:
 }
 
 /** 業者、屋主、業者接受：同一個租賃單位一份申請。上一次停在「已接受、還沒有案件」的申請沿用，不另開（單位已被它佔用）。 */
-async function ensureAcceptedRequest(ctx: SeedCtx, host: OrgHandle, owner: OrgHandle, unit: { unitId: string }, on: SpecDate): Promise<string> {
+export async function ensureAcceptedRequest(ctx: SeedCtx, host: OrgHandle, owner: OrgHandle, unit: { unitId: string }, on: SpecDate, kind: 'management' | 'master_lease' = 'management'): Promise<string> {
   const hostCtx = hostCtxOf(host);
   const ownerCtx = hostCtxOf(owner);
   const dangling = await withTx(hostCtx, async (tx) => {
     const list = await listPracticeRequests(tx, ctx.now);
-    for (const r of list.filter((x) => x.kind === 'management' && x.status === 'accepted')) {
+    for (const r of list.filter((x) => x.kind === kind && x.status === 'accepted')) {
       const { rows } = await tx.query('SELECT 1 FROM org.cases WHERE org_id = current_setting(\'app.org_id\', true) AND source_request_id = $1', [r.id]);
       if (rows.length === 0) return r.id;
     }
@@ -175,7 +176,7 @@ async function ensureAcceptedRequest(ctx: SeedCtx, host: OrgHandle, owner: OrgHa
   const decidedAt = new Date(day.getTime() + 20 * 60_000);
   const created = await withTx(hostCtx, async (tx) => {
     await setSeedClock(tx, createdAt);
-    return createMandateRequest(tx, { kind: 'management', draft: null, now: createdAt });
+    return createMandateRequest(tx, { kind, draft: null, now: createdAt });
   });
   if (!created) throw new Error('驗收專用的申請連結建立失敗：業別未通過核對');
   const code = created.link_path.split('/').pop()!;
@@ -191,7 +192,7 @@ async function ensureAcceptedRequest(ctx: SeedCtx, host: OrgHandle, owner: OrgHa
   if (submitted.outcome !== 'submitted') throw new Error(`驗收專用的申請送出失敗：${submitted.outcome}`);
   await withTx(hostCtx, async (tx) => {
     await setSeedClock(tx, decidedAt);
-    const candidates = await listManagerCandidates(tx, decidedAt, 'management');
+    const candidates = await listManagerCandidates(tx, decidedAt, kind);
     const candidate = candidates[0];
     if (!candidate) throw new Error('驗收專用的申請沒有能接受的管理人員');
     const outcome = await acceptMandateRequest(tx, created.id, candidate.employment_id, decidedAt);

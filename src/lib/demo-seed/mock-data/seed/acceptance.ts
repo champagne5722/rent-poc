@@ -7,6 +7,7 @@ import { getFileStore } from '../../../file-store';
 import { createOwnerOrg } from '../../../orgs/onboarding';
 import { decideOwnershipFlow } from '../../../ownership/desk';
 import { submitTranscriptFlow } from '../../../ownership/flows';
+import type { RosterInput } from '../../../ownership/roster';
 import { getOwnershipGate, recordTranscriptConsent } from '../../../ownership/repository';
 import { withTx } from '../../../pg/database';
 import { listQueue } from '../../../practice-entities/desk';
@@ -45,6 +46,8 @@ export interface OwnerSpec {
   /** 送件時主張的完整假姓名，契約上印這個（#1286）。 */
   ownerName: string;
   address: { city: string; district: string; line: string; buildingNo: string };
+  /** 謄本所有權部。不給時是單獨所有；共有的房子（驗收的共有人同意，#1774）在這裡給每一列的持分，申請人那一列的遮罩姓名要是 holder。 */
+  roster?: Pick<RosterInput, 'ownership_type' | 'rows'>;
 }
 
 const CHOU: OwnerSpec = { email: ACCEPTANCE_EMAIL, orgName: ACCEPTANCE_ORG_NAME, holder: '周○生', ownerName: '周文生', address: { city: '臺北市', district: '大安區', line: '和平東路三段 66 號', buildingNo: '98001' } };
@@ -121,7 +124,7 @@ export async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle, spec:
       holderMatch: true,
       holderMasked: spec.holder,
       reason: '種子判定通過',
-      roster: { printed_on: taipeiDate(new Date(ctx.now.getTime() - 3 * DAY)), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: spec.holder, share_num: null, share_den: null, is_applicant: true }] },
+      roster: { printed_on: taipeiDate(new Date(ctx.now.getTime() - 3 * DAY)), ...(spec.roster ?? { ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: spec.holder, share_num: null, share_den: null, is_applicant: true }] }) },
     });
     if (decided.status !== 'recorded' || decided.outcome !== 'verified') throw new Error(`驗收組織的物件核對失敗：${decided.status}`);
   }

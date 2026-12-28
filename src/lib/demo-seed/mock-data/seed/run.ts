@@ -3,6 +3,7 @@ import { offsetForRunDate, type SpecDate } from '../dates';
 import { resolveBuildOrder } from '../build-order';
 import { seedAcceptance } from './acceptance';
 import { seedAcceptanceMandates } from './acceptance-mandate';
+import { seedAcceptancePrepared } from './acceptance-prepared';
 import { seedAccounts, seedDemoLogins, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
 import { recordBlockedLayer } from './blocked';
 import { buildOps, runOps } from './chronicle';
@@ -50,6 +51,8 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
       await seedAcceptanceMandates(ctx);
       // 續約的示範（#1475）：一件快到期的租賃自管案件與它的續約草稿。和驗收組織一樣不在規格的組織表內。不用點點簽沙盒的份數
       await seedRenewalDemo(ctx);
+      // 要先備好起點的驗收（#1774）：共有的房子、到期沒點交的租約、紙本草稿、換屋主的兩位屋主
+      await seedAcceptancePrepared(ctx);
     }
     for (const key of ['organizations', 'contracts', 'case_consents', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
