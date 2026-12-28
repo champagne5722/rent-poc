@@ -1,3 +1,5 @@
+import { evidenceAttachment, evidenceOfMail, isCancellationMail } from '../before-start-cancellation/mail';
+import { reportFailedMail } from '../before-start-cancellation/notices';
 import { CONSENT_DELIVERY_KIND } from '../sublease-consent-delivery/content';
 import { composeConsentMail, recordConsentMailSent } from '../sublease-consent-delivery/mail';
 import { SUBLEASE_OWNER_NOTICE_KIND } from '../sublease-owner-notice/content';
@@ -83,26 +85,41 @@ export async function dispatchNotificationEmail(
         await completeOutbox(tx, row.id, { status: 'skipped', note: '已有新的交付、收件人或合約已更換，或平台不寄信，這封信不再寄' });
         return null;
       }
-      return { row, email: { ...email, body_text: text } };
+      return { row, email: { ...email, body_text: text }, evidence: null };
     }
-    return { row, email };
+    // 起租前解除的完成信附簽名的掃描檔。這裡只讀位置，檔案在交易外讀（#1561）
+    const evidence = await evidenceOfMail(tx, email);
+    if (evidence === 'missing') {
+      await failOutbox(tx, row, '找不到要附上的簽名文件');
+      return null;
+    }
+    return { row, email, evidence };
   });
   if (!claimed) return { kind: 'skipped' };
-  const { row, email } = claimed;
+  const { row, email, evidence } = claimed;
 
   let mailId: string;
   try {
     const mailer = (deps.mailer ?? getMailer)();
+    const attachments = evidence ? [await evidenceAttachment(evidence)] : undefined;
     ({ id: mailId } = await mailer.send({
       to: email.to_email,
       from: email.from_name,
       subject: email.subject,
       text: email.body_text,
       kind: email.kind,
+      ...(attachments ? { attachments } : {}),
     }));
   } catch (e) {
     const error = failureNote(e);
-    const status = await withTx(ctx, (tx) => failOutbox(tx, row, error));
+    const status = await withTx(ctx, async (tx) => {
+      const caseId = isCancellationMail(email.kind) ? email.case_id : null;
+      if (caseId) await actForCurrentHandler(tx, { kind: 'case', id: caseId }); // 理由同寄出之後
+      const next = await failOutbox(tx, row, error);
+      // 起租前解除：不再重試時，站內通知主辦組織是哪一位承租人沒收到，不得靜默略過（#1561）
+      if (caseId && next === 'dead') await reportFailedMail(tx, caseId, email.id);
+      return next;
+    });
     return { kind: 'failed', error, status };
   }
 

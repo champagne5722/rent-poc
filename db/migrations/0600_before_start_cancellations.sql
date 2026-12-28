@@ -4,6 +4,7 @@
 --
 -- org.before_start_cancellations          一份解除：屋主送出的內容、期限與結果。同一件案件只能有一份等同意的。
 -- org.before_start_cancellation_consents  每一位承租人與共同承租人的同意，一人一列。只增不改。
+-- org.before_start_cancellation_notices   送出與完成時通知每一位承租人的紀錄，沒辦法寄的也留一列。只增不改。
 --
 -- 必須守住的規則寫在這裡，程式（src/lib/before-start-cancellation）先檢查一次是為了回明確的原因：
 --   1. 少一位承租人的同意，不得轉成已同意。
@@ -96,7 +97,42 @@ CREATE POLICY org_isolation ON org.before_start_cancellation_consents
          AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(case_id, '') NOT IN (SELECT org.handed_over('case'))));
 
 -- ============================================================================
--- 3. 守門。以呼叫者的身分執行，讀到的列受呼叫者組織的 RLS 限制，查不到就拒絕。訊息不放 ID、原因與檔名
+-- 3. 通知每一位承租人的紀錄（主控定的保守做法，ADR-0125 決議 11）
+
+-- 紙本由屋主上傳，所以送出與完成時都要讓每一位承租人知道。沒辦法寄的也留一列並寫原因，不得靜默略過。
+-- 寄出了沒有看那一封信（org.notification_emails 與 org.outbox），這裡不重複記。
+CREATE TABLE org.before_start_cancellation_notices (
+  id                    text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
+  org_id                text NOT NULL REFERENCES control.orgs (id),
+  case_id               text NOT NULL,
+  cancellation_id       text NOT NULL,
+  party_id              text NOT NULL REFERENCES control.parties (id),
+  --   proposed 屋主送出；agreed 完成，租約已結束
+  event                 text NOT NULL CHECK (event IN ('proposed', 'agreed')),
+  notification_email_id text,
+  -- 沒有排信的原因：no_email 沒有能用的 Email；mail_off 平台現在沒有寄信功能
+  not_queued_reason     text CHECK (not_queued_reason IN ('no_email', 'mail_off')),
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (org_id, id),
+  UNIQUE (org_id, cancellation_id, party_id, event),
+  FOREIGN KEY (org_id, case_id) REFERENCES org.cases (org_id, id),
+  FOREIGN KEY (org_id, case_id, cancellation_id) REFERENCES org.before_start_cancellations (org_id, case_id, id),
+  FOREIGN KEY (org_id, notification_email_id) REFERENCES org.notification_emails (org_id, id),
+  CHECK ((notification_email_id IS NULL) = (not_queued_reason IS NOT NULL))
+);
+ALTER TABLE org.before_start_cancellation_notices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org.before_start_cancellation_notices FORCE ROW LEVEL SECURITY;
+CREATE INDEX before_start_cancellation_notices_by_case ON org.before_start_cancellation_notices (org_id, case_id);
+CREATE INDEX before_start_cancellation_notices_by_email ON org.before_start_cancellation_notices (org_id, notification_email_id);
+
+CREATE POLICY org_isolation ON org.before_start_cancellation_notices
+  USING (org_id = current_setting('app.org_id', true)
+         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(case_id, '') NOT IN (SELECT org.handed_over('case'))))
+  WITH CHECK (org_id = current_setting('app.org_id', true)
+         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(case_id, '') NOT IN (SELECT org.handed_over('case'))));
+
+-- ============================================================================
+-- 4. 守門。以呼叫者的身分執行，讀到的列受呼叫者組織的 RLS 限制，查不到就拒絕。訊息不放 ID、原因與檔名
 
 -- 現在能不能走起租前解除。能是空值，不能是原因。送出與同意都用它，程式也讀它，所以條件只寫在這裡。
 CREATE FUNCTION org.before_start_cancellation_blocker(p_case_id text) RETURNS text
@@ -261,7 +297,7 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  RAISE EXCEPTION '%：起租前解除的紀錄寫入後不得刪除，同意只增不改', TG_TABLE_NAME;
+  RAISE EXCEPTION '%：起租前解除的紀錄寫入後不得刪除，同意與通知只增不改', TG_TABLE_NAME;
 END
 $$;
 REVOKE ALL ON FUNCTION org.before_start_cancellations_forbid_change() FROM PUBLIC;
@@ -273,16 +309,20 @@ CREATE TRIGGER before_start_cancellation_consents_immutable BEFORE UPDATE OR DEL
   FOR EACH ROW EXECUTE FUNCTION org.before_start_cancellations_forbid_change();
 CREATE TRIGGER before_start_cancellation_consents_no_truncate BEFORE TRUNCATE ON org.before_start_cancellation_consents
   FOR EACH STATEMENT EXECUTE FUNCTION org.before_start_cancellations_forbid_change();
+CREATE TRIGGER before_start_cancellation_notices_immutable BEFORE UPDATE OR DELETE ON org.before_start_cancellation_notices
+  FOR EACH ROW EXECUTE FUNCTION org.before_start_cancellations_forbid_change();
+CREATE TRIGGER before_start_cancellation_notices_no_truncate BEFORE TRUNCATE ON org.before_start_cancellation_notices
+  FOR EACH STATEMENT EXECUTE FUNCTION org.before_start_cancellations_forbid_change();
 
-REVOKE ALL ON org.before_start_cancellations, org.before_start_cancellation_consents FROM PUBLIC;
+REVOKE ALL ON org.before_start_cancellations, org.before_start_cancellation_consents, org.before_start_cancellation_notices FROM PUBLIC;
 -- 預設權限可能已給 app_rw 全部權限，所以先收回再授予
-REVOKE ALL ON org.before_start_cancellations, org.before_start_cancellation_consents FROM app_rw;
+REVOKE ALL ON org.before_start_cancellations, org.before_start_cancellation_consents, org.before_start_cancellation_notices FROM app_rw;
 -- 刪除由觸發器擋下
 GRANT SELECT, INSERT, UPDATE, DELETE ON org.before_start_cancellations TO app_rw;
-GRANT SELECT, INSERT ON org.before_start_cancellation_consents TO app_rw;
+GRANT SELECT, INSERT ON org.before_start_cancellation_consents, org.before_start_cancellation_notices TO app_rw;
 
 -- ============================================================================
--- 4. 等同意期間發生別的事：這一份自動結束。已經解除：擋下
+-- 5. 等同意期間發生別的事：這一份自動結束。已經解除：擋下
 
 -- 參數：原因。用定義者的身分執行，寫入者不必有這張表的權限；只動觸發的那一列所在的組織與案件。
 -- UPDATE 會等正在同意的交易。它先提交時，這裡更新不到等同意的列，接著讀到已同意，於是擋下。
@@ -320,7 +360,7 @@ CREATE TRIGGER cases_interrupt_cancellation AFTER UPDATE OF state ON org.cases
   EXECUTE FUNCTION org.interrupt_before_start_cancellation('id', 'case_left_active');
 
 -- ============================================================================
--- 5. 結案事件
+-- 6. 結案事件
 
 -- 沒有全部同意，不得寫入來源是起租前解除的結案事件
 CREATE FUNCTION org.case_events_require_cancellation_consent() RETURNS trigger
@@ -359,7 +399,7 @@ CREATE TRIGGER case_events_mirror_cancellation AFTER INSERT ON org.case_events
   EXECUTE FUNCTION registry.mirror_before_start_cancellation();
 
 -- ============================================================================
--- 6. 租賃單位的履歷
+-- 7. 租賃單位的履歷
 
 ALTER TABLE registry.rental_unit_history DROP CONSTRAINT rental_unit_history_end_reason_check;
 ALTER TABLE registry.rental_unit_history ADD CONSTRAINT rental_unit_history_end_reason_check

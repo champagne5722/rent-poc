@@ -2,12 +2,11 @@ import { appendAudit } from '../audit';
 import { cancelAllPeriods } from '../case-ledger/open';
 import { lockCase } from '../case-store/case-lock';
 import { dispatch } from '../case-store/dispatch';
-import { getOrgName } from '../case-store/repository';
-import { BRAND_NAME } from '../brand-name';
 import { dbToday } from '../inspection-records/repository';
-import { notify, NotifyInputError, type NotifyReceipt } from '../notifications';
+import { notify, type NotifyReceipt } from '../notifications';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { notifyTenants } from './notices';
 import { cancellationBlocker, cancellationTenants, listCancellations, type BeforeStartCancellation, type CancellationBlocker, type EvidenceRef } from './read';
 
 // 起租前解除的寫入（#1561，規格 #1554，ADR-0125）。只有屋主自管的租賃案件、紙本同意、帳上沒有錢的情況。
@@ -60,7 +59,7 @@ export async function expireCancellation(tx: OrgTx, caseId: string, today: strin
 export async function proposeCancellation(
   tx: OrgTx,
   input: { caseId: string; reason: string; actorPartyId: string },
-): Promise<{ ok: true; cancellation: BeforeStartCancellation } | Failed> {
+): Promise<{ ok: true; cancellation: BeforeStartCancellation; notices: NotifyReceipt[] } | Failed> {
   await lockForCancellation(tx, input.caseId);
   const blocker = await proposeBlocker(tx, input.caseId);
   if (blocker) return fail({ reason: blocker });
@@ -73,9 +72,16 @@ export async function proposeCancellation(
      SELECT $1, k.org_id, k.id, $3, $4::date, k.term_start, $5 FROM org.cases k WHERE k.${IN_ORG} AND k.id = $2`,
     [id, input.caseId, input.reason, today, input.actorPartyId],
   );
-  // 稽核只放編號，不放原因與日期
-  await appendAudit(tx, { action: 'before_start_cancellation.propose', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId, cancellationId: id } });
-  return { ok: true, cancellation: await viewOf(tx, input.caseId, id) };
+  const cancellation = await viewOf(tx, input.caseId, id);
+  const tenants = await cancellationTenants(tx, input.caseId);
+  const notices = await notifyTenants(tx, { caseId: input.caseId, cancellationId: id, event: 'proposed', termStart: cancellation.termStart, expiresOn: cancellation.expiresOn, tenants });
+  // 稽核只放編號與人數，不放原因、日期與姓名
+  await appendAudit(tx, {
+    action: 'before_start_cancellation.propose',
+    object: { type: 'case', id: input.caseId },
+    payload: { caseId: input.caseId, cancellationId: id, tenants: tenants.length, notified: notices.length },
+  });
+  return { ok: true, cancellation, notices };
 }
 
 /** 這一份是不是還在等同意。是的話回 null。 */
@@ -113,8 +119,6 @@ export type PaperConsentResult =
   | { ok: true; cancellation: BeforeStartCancellation; cancelledPeriods: number; notices: NotifyReceipt[]; tenantCount: number }
   | Failed;
 
-const AGREED_TITLE = '租約已在起租前解除';
-
 /** 寫每一位承租人的同意，案件在同一個交易結案，應收全部取消，並通知雙方。不能復原。 */
 export async function recordPaperConsent(tx: OrgTx, input: PaperConsent & { evidence: EvidenceRef; actorPartyId: string; now?: Date }): Promise<PaperConsentResult> {
   const { caseId, cancellationId, evidence, actorPartyId } = input;
@@ -137,41 +141,21 @@ export async function recordPaperConsent(tx: OrgTx, input: PaperConsent & { evid
   // 種類與狀態都已在鎖內檢查。拒絕代表程式有誤：丟錯讓整個交易回滾，不留下「已同意但沒結案」
   if (!closed.ok) throw new Error(`案件 ${caseId} 在 ${closed.state} 卻不接受起租前解除`);
   const cancelledPeriods = await cancelAllPeriods(tx, caseId);
-  const notices = await notifyAgreed(tx, caseId, tenants.map((t) => t.email));
+  // 主辦組織收站內通知，每一位承租人收信。內容不放姓名、地址與原因
+  await notify(tx, {
+    kind: 'before_start_cancellation.agreed',
+    title: '租約已在起租前解除',
+    body: '承租人已全部同意，案件已結案，應收租金已全部取消。房子可以重新刊登。',
+    linkPath: `/cases/${caseId}`,
+  });
+  const cancellation = await viewOf(tx, caseId, cancellationId);
+  const notices = await notifyTenants(tx, { caseId, cancellationId, event: 'agreed', termStart: cancellation.termStart, expiresOn: cancellation.expiresOn, tenants });
   await appendAudit(tx, {
     action: 'before_start_cancellation.agree',
     object: { type: 'case', id: caseId },
     payload: { caseId, cancellationId, method: 'paper', consents: tenants.length, notified: notices.length },
   });
-  return { ok: true, cancellation: await viewOf(tx, caseId, cancellationId), cancelledPeriods, notices, tenantCount: tenants.length };
-}
-
-/** 主辦組織收站內通知，每一位承租人收 Email。內容不放姓名、地址與原因。回傳寫進寄件匣的信。 */
-async function notifyAgreed(tx: OrgTx, caseId: string, tenantEmails: readonly string[]): Promise<NotifyReceipt[]> {
-  await notify(tx, {
-    kind: 'before_start_cancellation.agreed',
-    title: AGREED_TITLE,
-    body: '承租人已全部同意，案件已結案，應收租金已全部取消。房子可以重新刊登。',
-    linkPath: `/cases/${caseId}`,
-  });
-  const { rows } = await tx.query<{ org_id: string }>(`SELECT current_setting('app.org_id', true) AS org_id`);
-  const from = ((await getOrgName(tx, rows[0].org_id)) ?? BRAND_NAME).slice(0, 100);
-  const text = [
-    '你簽名同意的起租前解除已經完成，這份租約在起租日之前結束。',
-    '這份租約的應收租金已經全部取消。',
-    '這封信只說明租約已經結束，不影響任一方依契約或法律得主張的權利。',
-    '需要雙方簽名的那一份文件時，請向出租人索取。',
-  ].join('\n');
-  const sent: NotifyReceipt[] = [];
-  for (const to of tenantEmails) {
-    try {
-      sent.push(await notify(tx, { kind: 'before_start_cancellation.agreed', title: AGREED_TITLE, body: text, inApp: false, email: { to, from, caseId } }));
-    } catch (error) {
-      // 一位承租人的 Email 不合格，不讓解除回滾：每一位都已簽名。回應寫出通知了幾位
-      if (!(error instanceof NotifyInputError)) throw error;
-    }
-  }
-  return sent;
+  return { ok: true, cancellation, cancelledPeriods, notices, tenantCount: tenants.length };
 }
 
 /** 承租人不同意（由屋主登記），或屋主收回。契約不變。 */

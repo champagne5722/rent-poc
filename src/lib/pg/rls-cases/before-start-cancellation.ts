@@ -37,15 +37,27 @@ async function seedConsent(tx: OrgTx, orgId: string): Promise<string> {
   return id;
 }
 
+async function seedNotice(tx: OrgTx, orgId: string): Promise<string> {
+  const { id: cancellationId, caseId } = await seedCancellation(tx, orgId);
+  const id = newUlid();
+  await tx.query(
+    `INSERT INTO org.before_start_cancellation_notices (id, org_id, case_id, cancellation_id, party_id, event, not_queued_reason) VALUES ($1, $2, $3, $4, $5, 'proposed', 'no_email')`,
+    [id, orgId, caseId, cancellationId, PENETRATION_PARTY],
+  );
+  return id;
+}
+
 const orgTables: Record<string, OrgTableCase> = {
   'org.before_start_cancellations': { blockedUpdateMessage: /內容送出後不得修改/, seed: (tx, orgId) => seedCancellation(tx, orgId).then((seeded) => seeded.id) },
   // 只增不改：觸發器擋 UPDATE、DELETE 與 TRUNCATE，app_rw 沒有這三種權限
   'org.before_start_cancellation_consents': { appendOnly: true, seed: seedConsent },
+  'org.before_start_cancellation_notices': { appendOnly: true, seed: seedNotice },
 };
 
 const caseScopedReads: Record<string, CaseScopedRead> = {
   'org.before_start_cancellations': { readableBy: [], note: '起租前解除（#1561）。含屋主填的原因，承租人不登入，所以不開 member_read。只有主辦組織讀得到' },
   'org.before_start_cancellation_consents': { readableBy: [], note: '起租前解除的同意（#1561）。含雙方簽名掃描檔的位置，不開 member_read。只有主辦組織讀得到' },
+  'org.before_start_cancellation_notices': { readableBy: [], note: '起租前解除通知承租人的紀錄（#1561）。含其他承租人有沒有收到信，不開 member_read。只有主辦組織讀得到' },
 };
 
 export const beforeStartCancellationRls: RlsRegistration = { orgTables, caseScopedReads };

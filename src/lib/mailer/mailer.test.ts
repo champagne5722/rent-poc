@@ -55,6 +55,8 @@ function contract(name: string, make: () => Mailer) {
       const pdf = { filename: '修繕紀錄-20261220.pdf', contentType: 'application/pdf', content: new Uint8Array([0x25, 0x50, 0x44, 0x46]) };
       await mailer.send({ ...message, kind: 'repair.export', attachments: [pdf] });
       expect((await mailer.listSent())[0].attachments).toEqual([{ filename: pdf.filename, contentType: pdf.contentType, byteSize: 4 }]);
+      // 雙方簽名的掃描檔可能是圖片（#1561）
+      for (const contentType of ['image/jpeg', 'image/png']) await expect(createMockMailer().send({ ...message, attachments: [{ ...pdf, contentType }] })).resolves.toMatchObject({ id: expect.any(String) });
       const bad: Array<[string, MailMessage['attachments']]> = [
         ['空檔', [{ ...pdf, content: new Uint8Array() }]],
         ['檔名含路徑', [{ ...pdf, filename: '../a.pdf' }]],

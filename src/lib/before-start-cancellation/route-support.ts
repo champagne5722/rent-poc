@@ -2,10 +2,12 @@ import type { ActionId } from '../access';
 import { writeAsHostOrMember } from '../case-store';
 import { caseIdOf, caseNotFound } from '../case-store/route';
 import { requestContext } from '../current-request-context';
+import { withTx } from '../pg/database';
 import { jsonError, jsonOk } from '../http';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { Unauthenticated, type RequestContext } from '../request-context';
+import { undeliveredTenants, type UndeliveredTenant } from './notices';
 import type { CancellationFailure } from './record';
 
 // 起租前解除 route 共用的骨架（#1561）。只有主辦組織能讀與寫：動作表沒有給任何案件關係，
@@ -28,7 +30,7 @@ const MESSAGES: Readonly<Record<Exclude<CancellationFailure['reason'], 'not_foun
   no_term_start: [409, '這件案件沒有租期起日，不能用起租前解除。請改走退租'],
   term_started: [409, '已經到了起租日，不能用起租前解除。請改走退租'],
   move_in_submitted: [409, '入住點交已經送出，不能用起租前解除。請改走退租'],
-  has_receipts: [409, '這件案件已經有入帳，目前還不能用起租前解除'],
+  has_receipts: [409, '這件案件已經有入帳，目前還不能用起租前解除。仍要結束租約時，請改走退租'],
   already_pending: [409, '已經有一份在等承租人同意。要改內容時，請先收回再重新送出'],
   cancellation_not_found: [404, '這一份起租前解除不存在'],
   not_pending: [409, '這一份起租前解除已經結束。請重新整理後再操作'],
@@ -73,4 +75,17 @@ export async function manageAsHost<R extends object>(rc: OrgContext, caseId: str
     stateBlocked: async () => ({ ok: false, failure: { reason: 'wrong_state' } }),
   });
   return outcome.kind === 'denied' ? caseNotFound() : outcome.value;
+}
+
+/**
+ * 派送之後，哪幾位承租人沒有收到。寫入已經提交，所以讀取失敗時不回錯誤，只記 log 並回 null（不知道）：
+ * 回錯誤會讓屋主以為沒有做成。之後從 GET 與我的待辦看得到。
+ */
+export async function undeliveredAfterSend(rc: OrgContext, cancellation: { id: string; status: string }, caseId: string): Promise<UndeliveredTenant[] | null> {
+  try {
+    return await withTx({ kind: 'org', orgId: rc.orgId, partyId: rc.partyId }, (tx) => undeliveredTenants(tx, { id: cancellation.id, caseId, status: cancellation.status }));
+  } catch (error) {
+    console.error('[before-start-cancellation] 讀取通知結果失敗', error);
+    return null;
+  }
 }

@@ -1,3 +1,4 @@
+import { undeliveredCases } from '../before-start-cancellation/notices';
 import { bindAccessContext, checkAccess } from '../authorize';
 import type { CaseKind } from '../case-model';
 import { requestContext } from '../current-request-context';
@@ -20,6 +21,7 @@ import { buildRealTodoRows, type RealTodoFact } from './real-todo';
 //   · 申請：業者那一方看收到的申請與代辦中等屋主確認的申請；屋主那一方看自己送出的與等自己確認的
 //   · 詢問：自己組織刊登收到、還沒處理的詢問
 //   · 轉租通知出租人：自己組織主辦、承辦人是自己或還沒有承辦人的轉租案件，通知還沒完成（寄送失敗、期限前 7 日、已過期限）
+//   · 起租前解除的通知沒有到承租人：自己組織主辦、承辦人是自己或還沒有承辦人的案件（#1561）
 // 唯讀成員（viewer）沒有待辦。這個檔案沒有任何寫入。
 // 其他送簽後、進行中與已結案的待辦還沒接：示範資料第二批沒有寫進資料庫（見 real-todo.ts 檔頭）。轉租通知出租人是例外，已接上。
 
@@ -118,6 +120,16 @@ export async function subleaseNoticeFacts(tx: OrgTx, partyId: string, now: Date)
   return facts;
 }
 
+/** 起租前解除的通知沒有到承租人的案件（#1561）。沒有權限的略過。 */
+async function cancellationNoticeFacts(tx: OrgTx, partyId: string): Promise<RealTodoFact[]> {
+  const facts: RealTodoFact[] = [];
+  for (const { caseId, place, event, expiresOn, people } of await undeliveredCases(tx, partyId)) {
+    if (!(await checkAccess(tx, 'before_start_cancellation.read', { type: 'case', id: caseId })).allowed) continue;
+    facts.push({ type: 'cancellation_notice', id: caseId, event, place, expiresOn, people: people.map((p) => ({ name: p.name, reasonText: p.reasonText })) });
+  }
+  return facts;
+}
+
 const unitsText = (count: number | null) => (count === null || count === 0 ? '物件尚未登錄' : `${count} 個租賃單位`);
 const dayOf = (iso: string) => taipeiDateOf(new Date(iso));
 
@@ -163,7 +175,8 @@ export async function loadMyTodoFacts(tx: OrgTx, rc: OrgRc, now: Date): Promise<
   const canListCases = (await checkAccess(tx, 'case.list', { type: 'org' })).allowed;
   const cases = canListCases ? await draftCaseFacts(tx, rc.partyId) : [];
   const notices = canListCases ? await subleaseNoticeFacts(tx, rc.partyId, now) : [];
-  return [...cases, ...notices, ...(await requestFacts(tx, rc, now)), ...(await inquiryFacts(tx))];
+  const cancellations = canListCases ? await cancellationNoticeFacts(tx, rc.partyId) : [];
+  return [...cases, ...notices, ...cancellations, ...(await requestFacts(tx, rc, now)), ...(await inquiryFacts(tx))];
 }
 
 /**

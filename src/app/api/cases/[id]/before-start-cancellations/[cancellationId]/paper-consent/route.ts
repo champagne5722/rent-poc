@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { checkPaperConsent, recordPaperConsent, type CancellationFailure } from '@/lib/before-start-cancellation/record';
 import { parsePaperForm } from '@/lib/before-start-cancellation/request';
-import { cancellationFailureResponse, cancellationIdsOf, manageAsHost, orgContext, type CancellationCtx } from '@/lib/before-start-cancellation/route-support';
+import { cancellationFailureResponse, cancellationIdsOf, manageAsHost, orgContext, undeliveredAfterSend, type CancellationCtx } from '@/lib/before-start-cancellation/route-support';
 import { caseNotFound } from '@/lib/case-store/route';
 import { buildObjectKey, EVIDENCE_TYPES, getFileStore, sha256Hex } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -15,7 +15,7 @@ import { newUlid } from '@/lib/pg/ulid';
 //   confirmed       必須是 true。同意之後案件立刻結案、應收全部取消，不能復原
 //
 // 授權與檢查 → 交易外寫掃描檔 → 開交易上鎖後再檢查一次並寫入 → 沒寫進去時刪掉剛寫的檔。
-// 回應的 tenantNotices 是 Email 寄出幾位、總共幾位。
+// 完成時寄信給每一位承租人，附上掃描檔。回應的 tenantNotices 是總共幾位，與沒有收到的是誰、為什麼（讀不到結果時是 null）。
 
 export async function POST(request: NextRequest, { params }: CancellationCtx) {
   const ids = await cancellationIdsOf(params);
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest, { params }: CancellationCtx) {
       data: {
         cancellation: result.cancellation,
         case: { state: 'closed', endSource: 'before_start_cancellation', cancelledPeriods: result.cancelledPeriods },
-        tenantNotices: { sent: result.notices.length, total: result.tenantCount },
+        tenantNotices: { total: result.tenantCount, undelivered: await undeliveredAfterSend(rc, result.cancellation, ids.caseId) },
       },
     });
   } finally {
