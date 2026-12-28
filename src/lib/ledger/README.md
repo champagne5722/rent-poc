@@ -21,10 +21,11 @@
 
 ## 鎖的順序（#1784）
 
-寫案件的帳，上鎖順序固定：**經手紀錄（授權時）、合約、案件、押金台帳、收款帳戶、稽核鏈**。前三項是 `lockCase`（`src/lib/case-store/case-lock.ts`）與 `authorize()` 原本的順序，這裡規定押金台帳排在案件之後。
+寫案件的帳，上鎖順序固定：**（委託管理案件）、經手紀錄（授權時）、合約、案件、押金台帳、收款帳戶、稽核鏈**。經手紀錄、合約、案件是 `lockCase`（`src/lib/case-store/case-lock.ts`）與 `authorize()` 原本的順序，這裡規定押金台帳排在案件之後。
 
 - 會寫分錄，或會改變「這件案件的期別還能不能配置」的流程，必須先 `lockCase(tx, caseId)`，再讀案件與期別，再做其他事。現在有：入帳確認、取消應收期別、系統外結算、結束此案件（它用 `FOR UPDATE` 鎖同一列）、取消退租。
-- 要鎖押金台帳列（`SELECT … FROM org.deposit_ledgers … FOR UPDATE`）時，必須已經鎖住案件。
+- 要鎖押金台帳列時，必須已經鎖住案件。不論用哪一種寫法：`SELECT … FOR UPDATE`、`FOR NO KEY UPDATE`、`FOR SHARE`、`FOR KEY SHARE`、`UPDATE`、`DELETE`、`MERGE`、`LOCK TABLE`。
+- 委託有沒有效會決定能不能寫、而且寫入不能復原的流程（現在只有取消應收期別），在授權之前先 `lockMandatesOf(tx, caseId)`。委託生效、終止、到期都是先持有委託管理案件、再動底下的租賃案件，所以委託必須排在最前面，順序反過來會互等。其他流程不必鎖。
 - 期別與配置必須在鎖住案件之後讀。在鎖之前讀到的內容（例如 route 的權限檢查）不能拿來決定怎麼配置。
 - 一個交易鎖兩件案件時（續約結束），順序由那個流程自己固定，並寫在流程的檔頭。
 
@@ -32,8 +33,9 @@
 
 怎麼守：
 
-- `lock-order.guard.test.ts` 掃原始碼。新的寫分錄入口（`src/lib/ledger/` 裡呼叫 `postJournal`、`reverseJournal` 的檔）與新的押金台帳鎖必須在它的登記表登記「案件由誰鎖」，沒登記就失敗；登記成自己鎖的檔，鎖案件的呼叫必須出現在鎖押金台帳之前。
+- `lock-order.guard.test.ts` 掃原始碼（規則在 `lock-order-test-kit.ts`，讀 TypeScript 語法樹）。新的寫分錄入口（`src/lib/ledger/` 裡呼叫 `postJournal`、`reverseJournal` 的檔）與任何鎖押金台帳的檔，必須在它的登記表登記「案件由誰鎖」，沒登記就失敗。登記成自己鎖的檔，每個鎖押金台帳的函式都必須先鎖案件；登記成由呼叫端鎖的，每個呼叫端也要登記，一直到自己鎖的那一層。SQL 寫在函式外面、掃描判斷不了先後時也失敗。
 - `src/app/api/cases/prepaid-termination-race.pg.test.ts`「上鎖順序：…」在真實 PostgreSQL 驗證入帳確認的執行順序。新的入口照這個寫法加一項。
+- `src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts` 在真實 PostgreSQL 驗證委託終止與取消應收期別的兩種先後，以及沒有互等。
 
 ## 取消應收期別時轉回預收（#1784）
 
