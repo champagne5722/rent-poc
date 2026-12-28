@@ -82,7 +82,7 @@
         "options_ab_and_recommendation": "A（建議）：回報時列出實際執行的工作與略過的工作；PostgreSQL 測試寫明略過。B：只看彙總結果。"
       },
       {
-        "concrete_case": "真的不能加大括號的行。",
+        "concrete_case": "工人遇到內容本身必須保留原寫法的一行，檢查一直擋著，於是改壞內容或拼接字串繞過。",
         "consequence_if_ignored": "為了過檢查而改壞內容，或用拼接字串繞過。",
         "options_ab_and_recommendation": "A（採用）：同一行寫例外與理由，目前只有重現問題的探針一行。B：在檢查裡列檔名清單，整個檔放行。"
       }
