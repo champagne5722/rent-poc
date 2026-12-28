@@ -204,7 +204,7 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
   const installed = () =>
     asPostgres(async () => ({
       trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('receipt_confirmations_limits', 'ledger_entries_receipt_limits')`)).rows.length,
-      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_date_problem', 'receipt_limit_violations')`)).rows.length,
+      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations')`)).rows.length,
       policy: (await db.query(`SELECT 1 FROM pg_policies WHERE policyname = 'inventory_read'`)).rows.length,
     }));
 
@@ -268,7 +268,7 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
       '入帳既有資料盤點（分不清）：案件沒有簽約日的紀錄，無法判斷入帳日的入帳 2 筆（只列出，不改寫）',
       '入帳既有資料盤點（分不清）：入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳 1 筆（只列出，不改寫）',
     ]);
-    expect(await installed()).toEqual({ trigger: 2, function: 3, policy: 0 });
+    expect(await installed()).toEqual({ trigger: 2, function: 2, policy: 0 });
   });
 
   it('既有的帳一筆都沒有改寫；同一個算法隨時能再數一次，只數自己組織的', async () => {

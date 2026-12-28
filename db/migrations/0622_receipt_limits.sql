@@ -13,7 +13,15 @@
 --               （和包租契約書印的簽約日同一個規則，#1315）。紙本是業者在紙本簽署登記填的簽署日，不是對方按確認的那一天。
 --               只看案件目前的合約，而且合約與簽署任務都已完成。找不到時是 NULL。
 --   term_start  租約開始日。取案件的租期，沒有時取最早的應收期別起日（和取消應收期別的 leaseTermBounds 同一個來源）。
---   earliest    入帳日的下限（含）。簽約日與租約開始日兩者較早的那一天；兩個日期缺一個時是 NULL，代表下限不知道是哪一天。
+--   earliest    從哪一天起照收（含）。簽約日與租約開始日兩者較早的那一天。缺租約開始日時是簽約日：簽約日當天或之後的，
+--               不論租約何時開始都在界線內。缺簽約日時是 NULL，沒有一天能照收。
+--   before_problem  不是從 earliest 起的入帳日是什麼問題：
+--     signing_date_missing     沒有簽約日的紀錄，無法判斷
+--     term_start_missing       早於簽約日，而租約開始日不知道是哪一天：可能是先起租、後簽約的舊約，分不清
+--     value_date_before_lease  確定早於簽約日與租約開始日
+--
+-- 應用程式、盤點與資料庫的規則都這樣用：入帳日 >= earliest 沒有問題，否則就是 before_problem。讀不到案件（零列）時當成缺簽約日，不放行。
+-- 入帳日是銀行上的日期，不是系統的時間，所以不當參數傳進來：app_rw 能執行的函式收日期時一律要檢查是不是今天（#856）。
 --
 -- 為什麼取較早的：
 --   新租約先簽約、後起租，較早的是簽約日，所以簽約到起租之間收的押金記得進去。
@@ -21,13 +29,15 @@
 --   不用寬鬆的天數，兩個日期都來自這件案件自己的紀錄。
 --
 -- 以呼叫者的身分執行，讀到的列受 RLS 限制。
-CREATE FUNCTION org.case_receipt_floor(p_case_id text) RETURNS TABLE (signed_on date, term_start date, earliest date)
+CREATE FUNCTION org.case_receipt_floor(p_case_id text) RETURNS TABLE (signed_on date, term_start date, earliest date, before_problem text)
 LANGUAGE sql
 STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
-  -- least() 會略過 NULL，所以兩個都有才算
-  SELECT f.signed_on, f.term_start, CASE WHEN f.signed_on IS NOT NULL AND f.term_start IS NOT NULL THEN least(f.signed_on, f.term_start) END
+  -- least() 會略過 NULL：只缺租約開始日時得到簽約日，是要的結果；缺簽約日時另外擋掉
+  SELECT f.signed_on, f.term_start,
+         CASE WHEN f.signed_on IS NOT NULL THEN least(f.signed_on, f.term_start) END,
+         CASE WHEN f.signed_on IS NULL THEN 'signing_date_missing' WHEN f.term_start IS NULL THEN 'term_start_missing' ELSE 'value_date_before_lease' END
     FROM (
       SELECT (SELECT CASE t.provider
                        WHEN 'paper' THEN (SELECT ps.signed_on FROM org.paper_signings ps WHERE ps.org_id = t.org_id AND ps.sign_task_id = t.id)
@@ -51,25 +61,6 @@ $$;
 REVOKE ALL ON FUNCTION org.case_receipt_floor(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_receipt_floor(text) TO app_rw;
 
--- 這個入帳日對這件案件有沒有問題。沒有問題回 NULL。應用程式、盤點與資料庫的規則都用這一個判斷。
---   signing_date_missing     沒有簽約日的紀錄，無法判斷（讀不到案件時也是這一個，不放行）
---   term_start_missing       早於簽約日，而租約開始日不知道是哪一天：可能是先起租、後簽約的舊約，分不清
---   value_date_before_lease  確定早於簽約日與租約開始日
--- 簽約日當天或之後的，不論租約何時開始都在界線內，所以缺租約開始日也照收。
-CREATE FUNCTION org.receipt_date_problem(p_case_id text, p_value_date date) RETURNS text
-LANGUAGE sql
-STABLE
-SET search_path = pg_catalog, pg_temp
-AS $$
-  SELECT CASE WHEN f.signed_on IS NULL THEN 'signing_date_missing'
-              WHEN p_value_date >= f.signed_on THEN NULL
-              WHEN f.term_start IS NULL THEN 'term_start_missing'
-              WHEN p_value_date < f.term_start THEN 'value_date_before_lease' END
-    FROM (VALUES (1)) AS one LEFT JOIN org.case_receipt_floor(p_case_id) f ON true
-$$;
-REVOKE ALL ON FUNCTION org.receipt_date_problem(text, date) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION org.receipt_date_problem(text, date) TO app_rw;
-
 -- ============================================================================
 -- 2. 既有資料的盤點：只讀，不改寫
 
@@ -83,9 +74,11 @@ STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
   WITH receipts AS (
-    SELECT r.value_date, (r.recorded_at AT TIME ZONE 'Asia/Taipei')::date AS recorded_on, j.effective_date, org.receipt_date_problem(r.case_id, r.value_date) AS problem
+    SELECT r.value_date, (r.recorded_at AT TIME ZONE 'Asia/Taipei')::date AS recorded_on, j.effective_date,
+           CASE WHEN r.value_date >= f.earliest THEN NULL ELSE coalesce(f.before_problem, 'signing_date_missing') END AS problem
       FROM org.receipt_confirmations r
       JOIN org.ledger_journals j ON j.org_id = r.org_id AND j.id = r.journal_id
+      LEFT JOIN LATERAL org.case_receipt_floor(r.case_id) f ON true
      WHERE r.org_id = current_setting('app.org_id', true)
   )
   SELECT 'value_date_after_recorded_day'::text, 'mismatch'::text, count(*) FROM receipts WHERE value_date > recorded_on
@@ -154,7 +147,7 @@ DROP POLICY inventory_read ON org.ledger_entries;
 --
 -- 規則：
 --   分錄的銀行日（effective_date）必須等於入帳日（value_date），所以日期的界線對兩邊都成立。
---   入帳日不得晚於今天，也不得有 org.receipt_date_problem 的問題。「今天」用 control.clock_now() 的台北日期：
+--   入帳日不得晚於今天，而且必須在 org.case_receipt_floor 的 earliest 當天或之後。「今天」用 control.clock_now() 的台北日期：
 --     網站的身分永遠是資料庫時間，只有示範資料的種子能撥時鐘（0001）。
 --   押金餘額不得超過約定金額。用途是押金，或分錄有記進押金的，都要驗。
 --     先鎖押金台帳再讀餘額，同一件案件的兩筆押金依序判斷；confirmReceipt 已經持有同一把鎖，不會多等。
@@ -168,6 +161,7 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   v_receipt  org.receipt_confirmations%ROWTYPE;
+  v_floor    record;
   v_problem  text;
   v_expected bigint;
   v_balance  numeric;
@@ -191,7 +185,8 @@ BEGIN
   IF v_receipt.value_date > (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date THEN
     RAISE EXCEPTION '入帳日不得晚於今天' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_value_date_not_future';
   END IF;
-  v_problem := org.receipt_date_problem(v_receipt.case_id, v_receipt.value_date);
+  SELECT f.earliest, f.before_problem INTO v_floor FROM org.case_receipt_floor(v_receipt.case_id) f;
+  v_problem := CASE WHEN v_receipt.value_date >= v_floor.earliest THEN NULL ELSE coalesce(v_floor.before_problem, 'signing_date_missing') END;
   IF v_problem = 'signing_date_missing' THEN
     RAISE EXCEPTION '案件沒有簽約日的紀錄，不得登錄入帳' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_signing_date_known';
   ELSIF v_problem = 'term_start_missing' THEN

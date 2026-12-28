@@ -45,7 +45,7 @@
 | 界線 | 失敗代碼 | 依據 |
 |---|---|---|
 | 入帳日不得晚於今天 | `value_date_in_future` | 入帳確認記的是已經收到的款項。今天是台北日期，取 `control.clock_now()` |
-| 入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日 | `value_date_before_lease` | `org.case_receipt_floor(案件)` 的 `earliest`：簽約日與租約開始日較早的那一天。判斷用 `org.receipt_date_problem(案件, 入帳日)`，應用程式、資料庫的規則與盤點都呼叫它 |
+| 入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日 | `value_date_before_lease` | `org.case_receipt_floor(案件)` 的 `earliest`：簽約日與租約開始日較早的那一天。早於它的是什麼問題看同一列的 `before_problem`，應用程式、資料庫的規則與盤點都讀這兩欄 |
 | 案件要有簽約日的紀錄 | `signing_date_missing` | 沒有時不猜日期，請人補簽約日 |
 | 入帳日早於簽約日時，案件要有租約開始日的紀錄 | `term_start_missing` | 可能是先起租、後簽約的舊約，分不清是不是填錯，所以不說日期填錯，請人補租約開始日。簽約日當天或之後的入帳一定在界線內，照收 |
 | 押金餘額加上這一筆不得超過約定金額 | `deposit_exceeds_expected` | 看 `org.deposit_balances` 的餘額，不看累計已收：扣抵、返還之後能補收差額，續約轉入的押金也算在內 |

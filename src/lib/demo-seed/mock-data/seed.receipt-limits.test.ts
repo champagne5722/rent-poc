@@ -49,7 +49,7 @@ describe('示範資料的入帳日期與押金金額（#1721）', () => {
     const missing = await inEveryOrg<{ case_kind: string; state: string }>(
       `SELECT c.case_kind, c.state FROM org.deposit_ledgers d
          JOIN org.cases c ON c.org_id = d.org_id AND c.id = d.case_id
-        WHERE d.org_id = current_setting('app.org_id', true) AND (SELECT f.earliest FROM org.case_receipt_floor(d.case_id) f) IS NULL`,
+        WHERE d.org_id = current_setting('app.org_id', true) AND (SELECT f.before_problem FROM org.case_receipt_floor(d.case_id) f) IS DISTINCT FROM 'value_date_before_lease'`,
     );
     expect(missing).toEqual([]);
   });

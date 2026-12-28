@@ -1,14 +1,14 @@
 // 入帳日期與押金金額填錯時擋下（#1721）。只給 confirmReceipt 用。
 //
 // 呼叫前必須已經鎖住押金台帳（FOR UPDATE）：同一件案件的兩筆押金依序判斷，後到的讀得到先到的餘額。
-// 資料庫在交易提交時用同一組規則驗整筆入帳（migration 0622），日期的判斷兩邊用同一個函式 org.receipt_date_problem。
+// 資料庫在交易提交時用同一組規則驗整筆入帳（migration 0622），日期的下限兩邊用同一個函式 org.case_receipt_floor。
 // 這裡是讓使用者看得懂的那一層，資料庫擋的是沒有經過這裡的寫入。
 
 import { getDepositBalance, getDepositLedger } from '../case-ledger/reads';
 import type { OrgTx } from '../pg/with-tx';
 import type { ConfirmReceiptFailure, ReceiptCandidate } from './receipt-types';
 
-/** org.receipt_date_problem 的值。各自缺什麼、差在哪裡見 migration 0622。 */
+/** org.case_receipt_floor 的 before_problem。各自缺什麼、差在哪裡見 migration 0622。 */
 type ReceiptDateProblem = 'signing_date_missing' | 'term_start_missing' | 'value_date_before_lease';
 
 /**
@@ -23,7 +23,7 @@ export async function refuseReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pro
     `SELECT to_char((control.clock_now() AT TIME ZONE 'Asia/Taipei')::date, 'YYYY-MM-DD') AS latest,
             to_char(f.signed_on, 'YYYY-MM-DD') AS signed_on,
             to_char(f.earliest, 'YYYY-MM-DD') AS earliest,
-            org.receipt_date_problem($1, $2::date) AS problem
+            CASE WHEN $2::date >= f.earliest THEN NULL ELSE f.before_problem END AS problem
        FROM org.case_receipt_floor($1) f`,
     [candidate.caseId, candidate.valueDate],
   );
