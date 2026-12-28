@@ -1,35 +1,22 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listPeriods, openCaseLedger } from '@/lib/case-ledger';
+import { openCaseLedger } from '@/lib/case-ledger';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
-import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
-import { activateCase } from '@/lib/case-store/entry-test-kit';
-import { taiwanDate } from '@/lib/cases';
 import { addDays } from '@/lib/contracts/renewal-draft';
 import { DATA_DIR } from '@/lib/db';
-import { runScanTimers } from '@/lib/jobs/scan-timers';
-import { timerRegistry } from '@/lib/jobs/timers';
 import { confirmReceipt } from '@/lib/ledger/receipts';
-import { createPropertyAt } from '@/lib/ownership/test-kit';
-import { registerPaymentAccount } from '@/lib/payment-accounts';
-import { withTx } from '@/lib/pg/database';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
-import type { OrgTx } from '@/lib/pg/with-tx';
-import { deliverDraft } from '../contracts/review-delivery-test-kit';
-import { PUT as putContract } from '../contracts/[id]/route';
-import { POST as send } from '../contracts/[id]/send/route';
-import { POST as postContract } from '../contracts/route';
-import { POST as mockAdvance } from '../mock/advance/route';
 import { GET as getCaseHistory } from '../properties/[id]/case-history/route';
 import { GET as getLedger } from './[id]/ledger/route';
-import { POST as postRenewal } from './[id]/renewal/route';
+import { DEPOSIT, ids, json, renewalRouteKit, RENT, req, today } from './case-renewal-settlement-test-kit';
 import { GET as getCases } from './route';
 
 // 新約起租日到了，上一件案件自動結束並轉入押金（#1557，規格 #1553）。
 // 接縫是真正的入口：每日排程（runScanTimers 配正式的註冊處）與簽完的回報；看的是案件詳情、案件列表、帳務 API 與租賃單位履歷的回應。
-// 規則的細節與真實 PostgreSQL 的並行在 src/lib/case-store/renewal-settlement-suite.ts。
+// 規則的細節在 src/lib/case-store/renewal-settlement-suite.ts；走這些入口的並行在 case-renewal-settlement.pg.test.ts（真實 PostgreSQL）。
+// 資料準備在 case-renewal-settlement-test-kit.ts，兩個檔共用。
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -58,83 +45,10 @@ beforeEach(async () => {
   actAs(kit.orgA);
 });
 
-const ids = (id: string) => ({ params: Promise.resolve({ id }) });
-const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const req = (method = 'GET', body?: unknown) => new NextRequest('http://localhost/api/x', { method, body: body === undefined ? undefined : JSON.stringify(body) });
-const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
-const ownerSql = (sql: string, params: unknown[] = []) =>
-  kit.asOwner(async (db) => {
-    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-    try {
-      return (await db.query(sql, params)).rows;
-    } finally {
-      await db.query(`SELECT set_config('app.org_id', '', false)`);
-    }
-  });
-const today = () => taiwanDate(new Date());
-const TENANT = { tenantName: '王租客', tenantEmail: 'tenant@example.com' };
-const DEPOSIT = 40_000;
-const RENT = 20_000;
+const { inA, seed: seedPair, sign, shiftEarlier, daily } = renewalRouteKit(() => kit);
+/** 上一件案件（生效中、租金收足），與它的續約草稿。 */
+const seed = (startIn: number, deposit = DEPOSIT) => seedPair(startIn, { deposit });
 
-interface Seeded {
-  sourceId: string;
-  renewalId: string;
-  renewalContractId: string;
-  propertyId: string;
-  start: string;
-}
-
-/** 上一件案件（生效中、租金收足），與它的續約草稿。續約的起租日是上一件迄日的隔天。 */
-async function seed(startIn: number, deposit = DEPOSIT): Promise<Seeded> {
-  const start = addDays(today(), startIn);
-  const term = { startDate: addDays(start, -90), endDate: addDays(start, -1) };
-  const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
-  const created = await postContract(req('POST', { property_id: propertyId, case_kind: 'lease' }));
-  expect(created.status).toBe(201);
-  const { id: contractId, case_id: sourceId } = (await json(created)).data as { id: string; case_id: string };
-  await ownerSql(`UPDATE org.contracts SET fields = fields || $2::jsonb WHERE id = $1`, [contractId, JSON.stringify({ ...TENANT, rent: RENT, deposit: DEPOSIT, ...term })]);
-  await inA(async (tx) => {
-    await insertCaseMember(tx, sourceId, { partyId: await findOrCreateParty(tx, TENANT.tenantEmail, TENANT.tenantName), relation: 'lessee' }, new Date());
-  });
-  await activateCase(kit, kit.orgA, sourceId, term);
-  const opened = await inA((tx) => openCaseLedger(tx, sourceId, { deposit: DEPOSIT, ...term, payDay: 5, rent: RENT }));
-  if (!opened.opened) throw new Error('開帳務失敗');
-  const account = await inA((tx) => registerPaymentAccount(tx, { name: '收租帳戶', holderKind: 'other', holderName: '測試屋主', method: 'bank', bankCode: '812', accountLast4: '0123' }, null));
-  if (!account.ok) throw new Error('登錄收款帳戶失敗');
-  const receive = async (purpose: 'rent' | 'security_deposit', amount: number) => {
-    const result = await inA((tx) =>
-      confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId: sourceId, purpose, amount, valueDate: today(), paymentAccountId: account.id, recordedByPartyId: TEST_PARTY_ID, onBehalf: false }),
-    );
-    if (!result.ok) throw new Error(JSON.stringify(result.failure));
-  };
-  // 剛好收足，最後不滿一個月的那一期照比例；多收會變成預收租金，系統就不會自動結束
-  await receive('rent', await inA(async (tx) => (await listPeriods(tx, sourceId)).reduce((sum, p) => sum + p.amount, 0)));
-  if (deposit > 0) await receive('security_deposit', deposit);
-
-  const renewed = await postRenewal(req('POST'), ids(sourceId));
-  expect(renewed.status, await renewed.clone().text()).toBe(201);
-  const { case_id: renewalId, contract_id: renewalContractId } = (await json(renewed)).data as { case_id: string; contract_id: string };
-  return { sourceId, renewalId, renewalContractId, propertyId, start };
-}
-
-const SIGNATURE_FIELDS = [
-  { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
-  { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
-];
-
-/** 續約契約送簽並由雙方簽完，走真正的簽署回報。 */
-async function sign(s: Seeded): Promise<void> {
-  const [{ fields }] = (await ownerSql('SELECT fields FROM org.contracts WHERE id = $1', [s.renewalContractId])) as { fields: Record<string, unknown> }[];
-  expect((await putContract(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ids(s.renewalContractId))).status).toBe(200);
-  await deliverDraft(s.renewalContractId);
-  const sent = await send(req('POST', { method: 'online' }), ids(s.renewalContractId));
-  expect(sent.status, await sent.clone().text()).toBe(200);
-  for (const event of ['signed', 'completed']) {
-    expect((await mockAdvance(req('POST', { contract_id: s.renewalContractId, event }))).status).toBe(200);
-  }
-}
-
-const daily = (day = today()) => runScanTimers(timerRegistry, { today: day, limit: 100 });
 async function detail(caseId: string) {
   const loaded = await loadCaseDetailNext(caseId, new Date());
   if (loaded.kind !== 'ok') throw new Error(`案件詳情讀不到：${loaded.kind}`);
@@ -175,12 +89,7 @@ describe('簽完時起租日還沒到，由每日排程處理', () => {
     await daily();
     expect((await detail(s.sourceId)).state).toBe('active');
     // 起租日到了的樣子：把兩件的租期往前移，等於過了 5 天
-    // 先移上一件，再移續約案件：同一個租賃單位的租期不得重疊
-    for (const id of [s.sourceId, s.renewalId]) await ownerSql(`UPDATE org.cases SET term_start = term_start - 5, term_end = term_end - 5 WHERE id = $1`, [id]);
-    // 上一件的應收期別一起往前移，期別才蓋得滿移動後的租期
-    await ownerSql('ALTER TABLE org.receivable_periods DISABLE TRIGGER USER');
-    await ownerSql(`UPDATE org.receivable_periods SET period_start = period_start - 5, period_end = period_end - 5, due_date = due_date - 5 WHERE case_id = $1`, [s.sourceId]);
-    await ownerSql('ALTER TABLE org.receivable_periods ENABLE TRIGGER USER');
+    await shiftEarlier(s, 5);
     const result = await daily();
     expect(result.failures).toEqual([]);
     expect(await detail(s.sourceId)).toMatchObject({ state: 'closed', endSource: 'renewal' });
