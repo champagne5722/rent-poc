@@ -1,0 +1,39 @@
+# 部署後驗收裡「要先備起點」的幾項（#1774），在執行機內的伺服器上跑一次：PGlite 只灌起點資料、正式建置的伺服器，
+# 步驟和示範站的驗收是同一支（scripts/ci/demo-acceptance-prepared.mjs）。不需要任何密碼或 GCP 登入，不呼叫點點簽。
+# 合併前示範站跑不到這幾項（示範站只部署 demo 分支），這裡是合併前的紀錄。不是必要檢查。
+name: acceptance-prepared
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/ci/demo-acceptance-prepared*'
+      - 'src/lib/demo-seed/mock-data/seed/acceptance-prepared.ts'
+      - '.github/workflows/acceptance-prepared.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-prepared-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance-prepared:
+    runs-on: ubuntu-latest
+    # 安裝與建置約 15 分鐘，起點資料與 12 項檢查幾分鐘
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+      - name: 要先備起點的驗收
+        run: scripts/e2e/run-e2e.sh acceptance
+        env:
+          # 「先失敗」的紀錄：下一個 commit 拿掉這行
+          PREPARED_BROKEN: '1'

@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export async function seedDemoInProcess(db, root) {
+/** only='prepared'（#1774）：只建平台營運者與部署後驗收的起點資料，不灌整份示範資料。 */
+export async function seedDemoInProcess(db, root, only = null) {
   const at = (rel) => pathToFileURL(path.join(root, rel)).href;
   const { registerTsHooks } = await import(at('scripts/ts-hooks.mjs'));
   registerTsHooks();
@@ -16,7 +17,7 @@ export async function seedDemoInProcess(db, root) {
   // 別名：eslint 的 react-hooks/rules-of-hooks 會把 use 開頭的名字當成 Hook（route-test-kit.ts 同一做法）
   const { useTxDriver: installTxDriver } = await import(at('src/lib/pg/database.ts'));
   const { pgliteDriver } = await import(at('src/lib/pg/drivers.ts'));
-  const { runMockSeed } = await import(at('src/lib/demo-seed/mock-data/seed/run.ts'));
+  const { createSeedCtx, runMockSeed, runMockSeedWith } = await import(at('src/lib/demo-seed/mock-data/seed/run.ts'));
 
   // 示範站的種子也不呼叫點點簽：這裡清掉金鑰，簽署一律走模擬
   const env = { ...process.env };
@@ -27,7 +28,13 @@ export async function seedDemoInProcess(db, root) {
   installTxDriver(pgliteDriver(db));
   await db.exec('SET SESSION AUTHORIZATION demo_seeder');
   try {
-    const steps = await runMockSeed({ now: new Date(), env }, { skipAcceptance: true });
+    let steps;
+    if (only === 'prepared') {
+      const ctx = createSeedCtx({ now: new Date(), env });
+      await runMockSeedWith(ctx, { upTo: 'platform_operators', skipAcceptance: true });
+      const { seedAcceptancePrepared } = await import(at('src/lib/demo-seed/mock-data/seed/acceptance-prepared.ts'));
+      steps = await seedAcceptancePrepared(ctx);
+    } else steps = await runMockSeed({ now: new Date(), env }, { skipAcceptance: true });
     console.log(`示範種子完成：${steps.length} 步，${Math.round((Date.now() - started) / 1000)} 秒`);
   } finally {
     // PGlite 的 RESET SESSION AUTHORIZATION 不會回到原本的身分，所以明確指定登入時的 postgres

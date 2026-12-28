@@ -515,11 +515,13 @@ test('signableContracts：只算草稿而且已記交付日的合約（與送簽
   assert.deepEqual(signableContracts(null), []);
 });
 
-test('目標與下限：合約目標 20 份、下限 10 份，與種子的 ACCEPTANCE_CONTRACT_COUNT 相同；委託終止與修繕各 30 件、下限 10', () => {
-  assert.deepEqual(REFILL_FLOOR, { contracts: 10, terminations: 10, repairs: 10 });
+test('目標與下限：合約目標 20 份、下限 10 份，與種子的 ACCEPTANCE_CONTRACT_COUNT 相同；委託終止與修繕各 30 件、下限 10；先備起點的 10 件、下限 5', () => {
+  assert.deepEqual(REFILL_FLOOR, { contracts: 10, terminations: 10, repairs: 10, prepared: 5 });
   const seed = readFileSync(new URL('../../src/lib/demo-seed/mock-data/seed/acceptance.ts', import.meta.url), 'utf8');
   const mandate = readFileSync(new URL('../../src/lib/demo-seed/mock-data/seed/acceptance-mandate.ts', import.meta.url), 'utf8');
-  assert.deepEqual(REFILL_TARGET, { contracts: 20, terminations: 30, repairs: 30 });
+  assert.deepEqual(REFILL_TARGET, { contracts: 20, terminations: 30, repairs: 30, prepared: 10 });
+  const prepared = readFileSync(new URL('../../src/lib/demo-seed/mock-data/seed/acceptance-prepared.ts', import.meta.url), 'utf8');
+  assert.ok(prepared.includes(`PREPARED_COUNT = ${REFILL_TARGET.prepared};`));
   assert.ok(seed.includes(`ACCEPTANCE_CONTRACT_COUNT = ${REFILL_TARGET.contracts};`));
   assert.ok(mandate.includes(`ACCEPTANCE_TERMINATION_COUNT = ${REFILL_TARGET.terminations};`));
   assert.ok(mandate.includes(`ACCEPTANCE_REPAIR_COUNT = ${REFILL_TARGET.repairs};`));

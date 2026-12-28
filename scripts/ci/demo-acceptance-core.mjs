@@ -354,9 +354,9 @@ const failureOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.
 
 // 驗收用的消耗品：每次部署後驗收各用掉一份。目標數是種子備的份數（與種子的常數相同，測試會核對）；
 // 下限 10：剩下不到 10 份時，驗收結束後自動啟動一次補示範資料。依據見 docs/deployment.md「驗收資料不會用完」。
-export const REFILL_TARGET = { contracts: 20, terminations: 30, repairs: 30 };
-export const REFILL_FLOOR = { contracts: 10, terminations: 10, repairs: 10 };
-const KIND_LABEL = { contracts: '待送簽的合約', terminations: '委託終止用的委託管理案件', repairs: '屋主推進修繕用的報修' };
+export const REFILL_TARGET = { contracts: 20, terminations: 30, repairs: 30, prepared: 10 };
+export const REFILL_FLOOR = { contracts: 10, terminations: 10, repairs: 10, prepared: 5 };
+const KIND_LABEL = { contracts: '待送簽的合約', terminations: '委託終止用的委託管理案件', repairs: '屋主推進修繕用的報修', prepared: '要先備起點的驗收資料（取最少的一類）' };
 
 /** 可送簽的合約：草稿，而且已記錄交付日（種子備的合約審閱期已滿）。 */
 export const signableContracts = (contracts) => (Array.isArray(contracts) ? contracts : []).filter((c) => c?.status === 'draft' && c?.review_delivered_on);

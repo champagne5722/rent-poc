@@ -3,7 +3,7 @@
 # 整段包成一個腳本，dev server 與瀏覽器都不會留在背景。寫法參考 scripts/smoke/run-smoke.sh。
 #
 # 用法（在 worktree 根目錄，必須經排程；日常請用 npm run e2e 與 npm run e2e:visual）：
-#   scripts/heavy.sh e2e scripts/e2e/run-e2e.sh <flows|visual|baseline|walkthrough|map-shots> [Playwright 參數...]
+#   scripts/heavy.sh e2e scripts/e2e/run-e2e.sh <flows|visual|baseline|walkthrough|map-shots|acceptance> [Playwright 參數...]
 #
 # 環境變數：
 #   E2E_PORT      dev server port，預設 3410。
@@ -34,9 +34,9 @@
 # port 由 BASELINE_CDP_PORT 指定（預設 9333），瀏覽器由測試自己啟動，結束時跟著測試關閉。
 set -u
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
-if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline|walkthrough|map-shots> [Playwright 參數...]" >&2; exit 64; fi
+if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline|walkthrough|map-shots|acceptance> [Playwright 參數...]" >&2; exit 64; fi
 PROJECT=$1; shift
-case "$PROJECT" in flows|visual|baseline|walkthrough|map-shots) ;; *) echo "第一個參數必須是 flows、visual、baseline、walkthrough 或 map-shots，收到「$PROJECT」" >&2; exit 64 ;; esac
+case "$PROJECT" in flows|visual|baseline|walkthrough|map-shots|acceptance) ;; *) echo "第一個參數必須是 flows、visual、baseline、walkthrough、map-shots 或 acceptance，收到「$PROJECT」" >&2; exit 64 ;; esac
 SERVER=${E2E_SERVER:-start}
 case "$SERVER" in start|dev) ;; *) echo "E2E_SERVER 必須是 start 或 dev，收到「$SERVER」" >&2; exit 64 ;; esac
 
@@ -99,13 +99,15 @@ fi
 # 最壞情況才會先由這裡逾時報錯，不是整個工作被中斷（scripts/ci/workflows-map-shots.test.mjs 檢查）。
 PG_SEED=""; PG_WAIT=120
 [ "$PROJECT" = map-shots ] && { PG_SEED="E2E_SEED_DEMO=1"; PG_WAIT=1200; }
+# acceptance（#1774）：部署後驗收裡「要先備起點」的幾項，在本機伺服器上跑。只灌起點資料，平台營運者同示範站的 admin@example.com。
+[ "$PROJECT" = acceptance ] && { PG_SEED="E2E_SEED_DEMO=prepared PLATFORM_OPERATOR_EMAILS=admin@example.com"; PG_WAIT=600; BASELINE_OPERATOR_EMAIL=admin@example.com; }
 env $PG_SEED PG_PORT=$PG_PORT node --max-old-space-size=6144 --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke/pg-socket-server.mjs > "$PG_LOG" 2>&1 &
 PG_PID=$!
 # 只認整行 ready（pg-socket-server.mjs 啟動完成才印）：灌種子的輸出若含 already 之類的字，不會提早放行
 wait_for "$PG_LOG" ready "$PG_WAIT" "$PG_PID" -x || exit 1
 
 OPERATOR_ENV=""
-[ "$PROJECT" = baseline ] || [ "$PROJECT" = flows ] || [ "$PROJECT" = visual ] || [ "$PROJECT" = walkthrough ] && OPERATOR_ENV="PLATFORM_OPERATOR_EMAILS=${BASELINE_OPERATOR_EMAIL:-e2e-operator@example.com}"
+[ "$PROJECT" = baseline ] || [ "$PROJECT" = flows ] || [ "$PROJECT" = visual ] || [ "$PROJECT" = walkthrough ] || [ "$PROJECT" = acceptance ] && OPERATOR_ENV="PLATFORM_OPERATOR_EMAILS=${BASELINE_OPERATOR_EMAIL:-e2e-operator@example.com}"
 
 # CI 提高 next dev 的堆積上限（#834）。next dev 的預設上限是實體記憶體的一半（next/dist/cli/next-dev.js），
 # 已用堆積超過上限的 80% 就自行重啟（next/dist/server/lib/start-server.js），重啟中的請求會失敗。
@@ -138,7 +140,11 @@ wait_for "$NEXT_LOG" "Ready in" 180 || exit 1
 
 # 用 localhost：Next 預設只放行 localhost 的 dev 資源，127.0.0.1 會被擋
 [ "$PROJECT" = walkthrough ] && export WALK_REAL_TIME=1
-BASE_URL="http://localhost:$PORT" E2E_SERVER=$SERVER npx playwright test --project="$PROJECT" "$@"
+if [ "$PROJECT" = acceptance ]; then
+  BASE_URL="http://localhost:$PORT" node scripts/ci/demo-acceptance-prepared-local.mjs
+else
+  BASE_URL="http://localhost:$PORT" E2E_SERVER=$SERVER npx playwright test --project="$PROJECT" "$@"
+fi
 STATUS=$?
 # 通過時也印：下次要不要再調上限，看這個數字
 [ "$SERVER" = dev ] && echo "next dev 因記憶體重啟 $(grep -c 'used memory threshold, restarting' "$NEXT_LOG") 次"

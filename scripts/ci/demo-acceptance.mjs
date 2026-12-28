@@ -13,6 +13,7 @@ import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
+import { PREPARED_ACCOUNTS, preparedAcceptance } from './demo-acceptance-prepared.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadOfficialExpected, visitPage } from './demo-acceptance-design-system.mjs';
 import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
 import { homeContentFlow, landingCheckName, landingOutcome, loadLandingPaths, settledPath } from './demo-acceptance-landing.mjs';
@@ -443,6 +444,10 @@ await check('前台租屋頁：示範照片都載得到', async () => {
     await context.close();
   }
 }, [FIRST_LAYER]);
+
+// #1774：要先備好起點的幾件事（共有人同意、到期沒點交、換屋主、紙本簽署）。起點由種子備好，檢查寫在自己的模組
+Object.assign(ACCOUNTS, PREPARED_ACCOUNTS);
+await preparedAcceptance({ check, login, sessions, get: async (page, path) => asJson(await apiGet(page, path)), newContext, origin: ORIGIN, remaining, requires: [FIRST_LAYER] });
 
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();
