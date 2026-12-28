@@ -27,6 +27,7 @@
 | `evidence` | 證明現況的程式、測試或紀錄。`已做到` 至少要有一個 repo 內的檔案 |
 | `reach` | `已做到` 必填：使用者從哪個畫面、做什麼走到這個結果 |
 | `unverified` | `沒驗到` 必填：哪一部分沒有查到證據 |
+| `triggers` | 選填。程式用來認出「這張 PR 碰到這一條」的線索：`paths` 是路徑開頭，`words` 的每一組是新增的同一行要同時出現的字。只放很少誤中的 |
 | `related` | 互相衝突或要一起看的條目，兩邊都要寫 |
 | `history` | 見「改舊條目」 |
 | `note` | 其他要知道的事 |
@@ -65,6 +66,7 @@
 | 何時 | 指令 | 擋下什麼 |
 | -- | -- | -- |
 | 每張 PR（`script-tests`，不連 GitHub） | `npm run test:scripts` | 欄位與狀態不一致；缺狀態、缺口、票號、證據、日期、出處；少了盤點清單裡的條目；出處指到 PR 留言；主控解讀標成原話；重複條目與重複的鍵；和 `dev` 比對發現刪條或沒寫理由的修改 |
+| 每張 PR（`script-tests`，不連 GitHub） | `node scripts/ci/decision-citation.mjs`（也包在 `npm run test:scripts`） | 沒寫碰到哪幾條，或引用的不對；見「每張 PR 的引用」 |
 | 每天排程（`decision-register.yml`，可手動執行） | `node scripts/ci/decision-register.mjs --tickets` | 任何一個缺口的票已關、不存在、是 PR 或地圖；出處的留言不屬於寫的那張票；引文或提問在那一則出處裡找不到；逐字引文的空白或標點和出處不同；出處寫明轉寫卻標逐字 |
 
 ## 排程失敗時誰處理
@@ -87,6 +89,58 @@
 - 執行機整台掛掉：可能停在 `檢查中`，也可能連 `檢查中` 都沒寫到。
 
 排程只在預設分支 `dev` 上跑，併入之前不會執行。
+
+## 每張 PR 的引用
+
+每張 PR 必須在 `changes/current/` 寫 `decision_check`：大改動寫在 `gate2-spec-knowledge.json`，小改動寫在 `short-card.json`。檢查在 `script-tests`（`scripts/ci/decision-citation.mjs`）。
+
+```json
+"decision_check": {
+  "touched": [
+    { "id": "S04", "content": "承租人不進後台", "version": "由 --draft 帶入", "how": "這張 PR 怎麼守住這一條" }
+  ],
+  "not_touched": [
+    { "group": "錢與文件", "why": "查過這個分類之後，為什麼沒碰到" }
+  ]
+}
+```
+
+1. 讀表：`node scripts/ci/decision-citation.mjs --read 角色 流動`（分類或編號都可以）。
+2. 印出要填的樣子：`node scripts/ci/decision-citation.mjs --draft S20 S44`。程式看得出來的條目會自動帶入，其他碰到的由你加。
+3. 填 `how` 與 `why`。沒有碰到任何一條時，`touched` 留空，六個分類都要寫 `why`。
+4. 檢查：`node scripts/ci/decision-citation.mjs`。
+
+`version` 是決定本身的指紋，由 `content`、`kind`、`quotes`、`date`、`status`、`note`、`related` 算出。這些改了，舊的引用就失效，要重讀。`gaps`、`evidence`、`sources` 這些進度欄位改了不影響，免得別的 PR 更新進度就讓你的 PR 變紅。
+
+### 擋得住的
+
+- 沒有寫、還是上一張 PR 的交件檔、有分類沒交代。
+- 編號不存在、已作廢、重複；內容或版本和表上現在的不同。
+- `how`、`why` 空白、少於 8 個字、照抄條目、兩處一字不差。
+- 程式看得出碰到、卻沒有引用的條目：
+  - 交接議題是那一條缺口的票。
+  - 改到那一條 `triggers` 的路徑。
+  - 新增的同一行，或交件檔的標題與說明，出現 `triggers` 的字（不看 `changes/` 與 `docs/decisions/`）。
+  - 這張 PR 改了表上的那一條。
+
+### 擋不住的
+
+程式不懂語意。下列情況會通過，要靠盲審與看 PR 的人：
+
+- 換說法、放別的路徑，又宣稱沒碰到。例如把承租人登入寫成「住戶專區輸入密碼」。
+- 引用了，但 `how` 寫的和做的相反。
+- 沒有 `triggers` 的條目，只有交接議題或改表認得出來。現在有 `triggers` 的只有 S04、S05、S06、S14、S19、S31、S34、S54。
+- 真的讀過沒有。指紋由程式帶入，不代表讀過。
+- 使用者說過、但沒有記進表的事。
+- 寫在議題上的規格與票。它們不是 PR，寫的當下沒有檢查，到開 PR 才會碰到這一關。
+- 通過之後表又改了。`dev` 沒有要求併入前更新分支，要重新執行檢查才會發現。
+- 同一張 PR 改掉這支檢查程式。
+
+有一條已定事項被漏看而做錯時，把當時的路徑或用字加進那一條的 `triggers`。
+
+### 關卡之前就開著的 PR
+
+編號小於 `FIRST_PR`（寫在檢查程式裡）、分支上還沒有這支程式的 PR 只提醒、不擋。分支併入新的 `dev` 之後就照常檢查，這時補 `decision_check`。
 
 ## 只能靠人核對
 

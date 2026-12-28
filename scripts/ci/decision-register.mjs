@@ -142,6 +142,15 @@ function checkGaps(item, umbrella, report) {
   }
 }
 
+/** 線索：改到這些路徑，或新增的同一行同時有這些字，PR 就必須引用這一條（decision-citation.mjs）。 */
+function checkTriggers({ triggers }, report) {
+  if (triggers === undefined) return;
+  const { paths = [], words = [], ...rest } = isObject(triggers) ? triggers : { bad: true };
+  const texts = (value) => Array.isArray(value) && value.every((entry) => !blank(entry));
+  const valid = Object.keys(rest).length === 0 && texts(paths) && Array.isArray(words) && words.every((group) => texts(group) && group.length > 0);
+  if (!valid || paths.length + words.length === 0) report('triggers 只能有 paths（路徑開頭的清單）與 words（每一組是同一行要同時出現的字），不得是空的');
+}
+
 export function checkRegister(data) {
   if (!Array.isArray(data?.items) || data.items.length === 0) return ['對照表沒有任何條目'];
   const problems = [];
@@ -182,6 +191,7 @@ export function checkRegister(data) {
     checkQuotes(item, report);
     checkGaps(item, umbrella, report);
     checkEvidence(item, report);
+    checkTriggers(item, report);
     if (item.status === '作廢' && blank(item.note)) report('作廢的條目必須在 note 寫為什麼');
     for (const entry of list(item.history)) {
       if (!isObject(entry) || !validDate(entry.date) || !HISTORY_FIELDS.includes(entry.field) || blank(entry.reason) || blank(entry.evidence)) {
@@ -388,8 +398,8 @@ export function readBase(ref = process.env.DECISION_BASE || 'origin/dev') {
   } catch {
     return { error: `沒有和 ${ref} 比對：找不到共同祖先（先 git fetch origin dev）` };
   }
-  if (git('ls-tree', '--name-only', commit, REGISTER).trim() === '') return { raw: null };
-  return { raw: git('show', `${commit}:${REGISTER}`) };
+  if (git('ls-tree', '--name-only', commit, REGISTER).trim() === '') return { commit, raw: null };
+  return { commit, raw: git('show', `${commit}:${REGISTER}`) };
 }
 
 function readRepoFile(source) {

@@ -3,5 +3,21 @@
   "change_summary": "",
   "author_model": "",
   "touches_ceo_risks": null,
-  "verification_evidence": []
+  "verification_evidence": [],
+  "decision_check": {
+    "touched": [
+      {
+        "id": "",
+        "content": "",
+        "version": "",
+        "how": ""
+      }
+    ],
+    "not_touched": [
+      {
+        "group": "",
+        "why": ""
+      }
+    ]
+  }
 }

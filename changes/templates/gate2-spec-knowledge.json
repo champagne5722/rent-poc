@@ -17,6 +17,22 @@
     }
   ],
   "p1_p2_knowledge_baseline": {},
+  "decision_check": {
+    "touched": [
+      {
+        "id": "",
+        "content": "",
+        "version": "",
+        "how": ""
+      }
+    ],
+    "not_touched": [
+      {
+        "group": "",
+        "why": ""
+      }
+    ]
+  },
   "triggers_external_benchmark": null,
   "skip_reason": "",
   "external_benchmark": {
