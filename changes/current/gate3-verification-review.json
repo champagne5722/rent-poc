@@ -95,8 +95,8 @@
     },
     {
       "ceo_requirement": "`npm run verify` 通過，CI 全部通過",
-      "delivered_evidence": "型別檢查通過；測試階段超過 1500 秒的上限而被排程結束，所以本機沒有整套跑完。完整 CI 的結果與連結寫在 PR 內文",
-      "status": "honestly_limited"
+      "delivered_evidence": "npm run verify（Node 26）通過：型別檢查、有關的測試 17742 項、node 測試 1181 項、lint，0 失敗。完整 CI（7f6c87e）28161 項通過、0 失敗：https://github.com/champagne5722/rent-poc/actions/runs/52190963571",
+      "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
