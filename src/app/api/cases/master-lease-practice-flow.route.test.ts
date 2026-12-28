@@ -83,6 +83,7 @@ import { GET as getRepairPhoto } from './[id]/repairs/[repairId]/photos/[photoId
 import { POST as transitionRepair } from './[id]/repairs/[repairId]/transition/route';
 import { GET as getCase } from './[id]/route';
 import { GET as getSettlement, POST as postSettlement } from './[id]/settlement/route';
+import { POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
 import { GET as getSettlementEvidence } from './[id]/settlement/evidence/route';
 import { GET as consentDelivery } from './[id]/sublease-consent-delivery/route';
 import { POST as issueConsentLink } from './[id]/sublease-consent-delivery/link/route';
@@ -314,6 +315,7 @@ async function ownerReads(w: World, sub: { contractId: string; caseId: string },
  * - 兩件案件詳情的 state、stateVersion、updatedAt：狀態每轉換一次就改寫。stateVersion 必須比生效時大。
  * - 包租詳情的 events：每次狀態轉換多一筆。原有的事件必須原樣在前，多出來的只能是 added 列的狀態，而且沒有 endSource（結束的來源只給主辦組織，#1556）。
  * - 包租點交：退租點交確認之後，出租人多看到那一筆（moveOutInspection）。生效時還沒有點交，是空的。
+ * - 包租帳務（#1721）：包租結案後，終止日之後才開始的應收期別已取消，配在上面的租金轉成預收租金。
  */
 function expectOwnerReadsUnchanged(now: OwnerReads, baseline: OwnerReads, progress: { master: string; sublease: string; added: string[]; moveOutInspection: boolean }): void {
   const expected = structuredClone(baseline);
@@ -322,6 +324,16 @@ function expectOwnerReadsUnchanged(now: OwnerReads, baseline: OwnerReads, progre
   Object.assign(expected.轉租詳情.body.data.case, advanced(progress.sublease));
   expected.包租詳情.body.data.events.push(...progress.added.map((toState) => expect.objectContaining({ toState })));
   if (progress.moveOutInspection) expected.包租點交.body.data.push(expect.objectContaining({ record: expect.objectContaining({ kind: 'move_out', state: 'confirmed' }) }));
+  if (progress.master === 'closed') {
+    // #1721：包租提前終止，結算前先取消終止日（當天）之後才開始的應收期別。配在上面的租金轉成預收租金，合計不變
+    const today = taipeiDate(0);
+    const ledger = expected.包租帳務.body.data as { prepaidBalance: number; periods: Array<{ periodStart: string; state: string; status: string; allocated: number; outstanding: number }> };
+    for (const period of ledger.periods.filter((p) => p.periodStart > today)) {
+      ledger.prepaidBalance += period.allocated;
+      Object.assign(period, { state: 'cancelled', status: 'cancelled', allocated: 0, outstanding: 0 });
+    }
+    expect(ledger.periods.some((p) => p.state === 'cancelled'), '包租有被取消的期別').toBe(true);
+  }
   expect(now).toEqual(expected);
   for (const name of ['包租詳情', '轉租詳情']) expect(now[name].body.data.case.stateVersion, `${name}的 stateVersion`).toBeGreaterThan(baseline[name].body.data.case.stateVersion);
   const addedEvents = now.包租詳情.body.data.events.slice(baseline.包租詳情.body.data.events.length) as Array<{ toState: string; payload: Record<string, unknown> }>;
@@ -341,6 +353,15 @@ async function settleAndClose(caseId: string, inspectionId: string): Promise<str
   );
   expect(external.status, await external.clone().text()).toBe(201);
   expect(await stateOf(caseId)).toBe('settling');
+  // #1721：提前終止的案件必須先取消終止日之後的應收期別，才能記錄結算。照畫面的做法：結算的讀取結果有終止日、而且能取消時才取消
+  const { meta } = await json(await getSettlement(new NextRequest('http://localhost/api/x', { method: 'GET' }), ctx(caseId)));
+  if (meta.canCancelPeriods && meta.terminationDate) {
+    const cancelled = await postCancelPeriods(
+      new NextRequest('http://localhost/api/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ terminationDate: meta.terminationDate }) }),
+      ctx(caseId),
+    );
+    expect(cancelled.status, await cancelled.clone().text()).toBe(200);
+  }
   const settled = await postSettlement(
     formReq({ settledOn: taipeiDate(0), note: '系統外結算，押金已結清' }, { field: 'evidence', name: '結算證明.png', type: 'image/png', bytes: PNG }),
     ctx(caseId),
