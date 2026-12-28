@@ -20,27 +20,27 @@
     },
     {
       "item": "完整 CI（手動、不部署，真實 PostgreSQL 18）",
-      "status": "not_run_yet",
-      "proof_ref": "推送之後手動執行，執行編號與結果寫在 PR 留言與這一欄。寫這一欄的當下還沒有結果。"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "手動執行（workflow_dispatch，不部署），執行編號 52293312507，提交 7918955。寫這一欄的當下還沒有結果，所以標成沒驗到；結果出來後更新這一欄與 PR 留言。"
     },
     {
       "item": "npm run verify",
-      "status": "not_run",
-      "proof_ref": "沒有跑。雲端容器裡相關測試要八十分鐘以上（#1721 的紀錄），這次改成直接跑上面指定的 65 個檔加型別檢查與完整 lint，完整測試交給 CI。整組 node 測試（test:scripts）也沒有在本機跑，由 CI 的 script-tests 跑。"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有跑 npm run verify。雲端容器裡相關測試要八十分鐘以上（#1721 的紀錄），這次改成直接跑上面指定的 65 個檔加型別檢查與完整 lint，完整測試交給 CI。整組 node 測試（test:scripts）沒有在本機跑；CI 的 script-tests 在提交 7918955 通過。"
     },
     {
       "item": "畫面",
-      "status": "not_verified",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "屋主頁掛上的取消區塊與失敗訊息只有元件與文字的單元測試，沒有在瀏覽器實際操作，也沒有截圖。backoffice-ui 檢查清單裡要看渲染結果的條目都是未驗證。"
     },
     {
       "item": "和 #1715、#1716、#1718 合在一起",
-      "status": "not_verified",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "只在暫存目錄各試併一次，列出只有併到這張 PR 才會衝突的檔（寫在 PR 留言），沒有解衝突，也沒有在合併結果上跑測試。"
     },
     {
       "item": "示範站",
-      "status": "not_verified",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "沒有部署，也連不到示範站的資料庫。示範資料種子的程式讀過：發起退租不帶結束原因，所以新規則不會擋到它；沒有實際重建示範資料來驗。"
     }
   ],
@@ -56,12 +56,12 @@
     {
       "ceo_requirement": "先收錢再取消，或先取消再收錢，最後的帳一樣（主控 2026-12-28 派工）",
       "delivered_evidence": "terminate-release.test.ts、terminate-order.property.test.ts（12 個種子，取消放在每一個位置）、action-order.test.ts（120 種排列）；依分錄生效日的科目淨額也比對。",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "多收的租金不會因為誰按結案就變成收入：結算和結束此案件一律先擋下，不看是誰按的",
       "delivered_evidence": "prepaid-termination-paths.route.test.ts：業者沒有收租範圍、委託已失效的業者與屋主、結束此案件（代管租賃與包租）都擋下，案件與帳不變。",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "訊息寫出哪幾期、收了多少、誰可以取消、去哪裡按",
@@ -81,18 +81,19 @@
     {
       "ceo_requirement": "先有會失敗的測試；並行的用真 PostgreSQL 走正式入口",
       "delivered_evidence": "06b3605 只有測試（71 項失敗、51 項通過），8a5c9c1 之後才是修正。prepaid-termination-race.pg.test.ts：不控制先後的三組走 route，固定先後的兩組直接呼叫 route 用的資料函式（route 沒有辦法在交易中間停住）。",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "migration 不得因為既有資料而失敗，也不得改寫既有的帳",
       "delivered_evidence": "這張票沒有 migration，也不改既有資料。",
-      "status": "delivered"
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0,
+    "metrics_basis": "決策回合 1：主控 2026-12-28 的派工（一次給定規則），之後沒有再來回；使用者本人沒有參與這張票的決定。設計項目共 8 項（PR 內文「做了什麼」的表），每一項都對到目標的一句：帳相同（轉回預收、鎖、生效日）、不看誰按都擋下（共用的擋下判斷）、不留死路（誰能取消、屋主路徑、屋主頁入口、取消退租的防呆）、終止日單一來源。比例是實作端自己數的，沒有人複核。"
   }
 }

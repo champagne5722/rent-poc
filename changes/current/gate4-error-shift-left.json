@@ -10,8 +10,8 @@
       "occurrence_count": 4,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-paths.route.test.ts（每一種被擋的人都走到取消後成立）、src/lib/case-settlement/action-order.test.ts（120 種排列）、src/lib/case-ledger/terminate-order.property.test.ts（含依生效日的淨額）、src/app/api/cases/prepaid-termination-race.pg.test.ts",
-      "check_scope": "守得住：結算與結束此案件兩個入口、自管與代管與包租、取消與入帳與結算的先後。守不住：之後新增的結案入口（例如 #1715 的續約結束）不會自動被要求呼叫 periodsCloseBlocker；終止日的守門測試只掃兩種寫法。"
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-paths.route.test.ts",
+      "check_scope": "主要的檢查是上面那個檔（每一種被擋的人都走到取消後成立）。另外三個檔：src/lib/case-settlement/action-order.test.ts（120 種排列）、src/lib/case-ledger/terminate-order.property.test.ts（含依生效日的淨額）、src/app/api/cases/prepaid-termination-race.pg.test.ts（真實 PostgreSQL 的並行）。守得住：結算與結束此案件兩個入口、自管與代管與包租、取消與入帳與結算的先後。守不住：之後新增的結案入口（例如 #1715 的續約結束）不會自動被要求呼叫 periodsCloseBlocker；終止日的守門測試只掃兩種寫法。"
     },
     {
       "id": "PE-RENT-087",

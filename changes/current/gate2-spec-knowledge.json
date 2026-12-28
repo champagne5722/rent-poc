@@ -89,7 +89,52 @@
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
-  "triggers_external_benchmark": false,
-  "skip_reason": "修正既有帳務行為的錯誤，沒有新模組；記帳方式沿用 ADR-0015 決議 11（多收的租金記預收租金）與 ADR-0050 決議 5。",
-  "external_benchmark": null
+  "triggers_external_benchmark": true,
+  "skip_reason": "",
+  "external_benchmark": {
+    "benchmarks": [
+      {
+        "name": "Storeganise（倉儲出租管理軟體）說明文件：搬出時的錯誤處理",
+        "source_ref": "https://help.storeganise.com/article/438-how-to-handle-issues-at-move-out（2026-12-28 只讀到搜尋結果的摘要；雲端環境連不到這個網站，沒有開啟頁面）",
+        "similarities": "摘要寫：退還未使用的租金或預付款大於對應的餘額時，搬出會出錯；做法是搬出之前先核對收入與預付的餘額。和這張票相同的是「結束之前先把預付與收入對清楚，對不上就先停下」。",
+        "differences": "它擋的是退款金額和餘額對不上；這張票擋的是終止日之後的期別還沒取消。它有退款的寫入流程，這張票沒有。誰能處理、頁面怎麼引導，摘要沒有寫，不知道。",
+        "why_they_do_it": "摘要只說能避免搬出時的錯誤。推測是預付款一旦隨搬出結清就不好回頭改；這是推測，不是它寫的。"
+      },
+      {
+        "name": "Buildium（租賃管理軟體）教學：出租單位的遷入與遷出",
+        "source_ref": "https://www.buildium.com/support/academy/move-ins-and-move-outs-for-rentals/（同上，只讀到搜尋結果的摘要）",
+        "similarities": "摘要寫：遷出時處理預付租金與押金的收受、扣留與退還，也可以把預付租金抵充費用。和這張票相同的是「預付租金在遷出時是一筆要另外處理的餘額，不直接當成收入」。",
+        "differences": "它在遷出流程裡直接退還或抵充；這張票只把金額轉回預收租金，退還仍在系統外。會不會在預付餘額還沒處理時阻擋遷出，摘要沒有寫。",
+        "why_they_do_it": "摘要沒有寫。"
+      },
+      {
+        "name": "Roomchoice 說明文件：建議的遷出與押金帳務流程",
+        "source_ref": "https://roomchoice.helpscoutdocs.com/article/30-suggested-move-out-and-deposit-accounting-procedure（同上，只讀到搜尋結果的摘要）",
+        "similarities": "摘要寫：預付租金和押金分開處理，押金從押金專戶退，預付租金從營運帳戶另外退一筆。和這張票相同的是預付租金與押金是兩個科目，各自結清。",
+        "differences": "它是人工的作業程序加兩筆退款；這張票是系統在取消期別時自動把配置轉成預收，沒有退款。",
+        "why_they_do_it": "摘要沒有寫。"
+      }
+    ],
+    "benchmark_limits": "三個來源都只讀到搜尋引擎回傳的摘要，沒有開啟原頁核對，內容可能不準。搜尋沒有找到「業者不能處理時改由屋主處理」這種分工的前例；誰能取消的規則是照主控的定案與平台自己的權限模型推導的，沒有外部依據。",
+    "track_switch_alternative": "另一條路是結案時自動取消終止日之後的期別並轉回預收，不擋人。沒有採用：取消不能復原，主控定的是擋下並由人取消（#1721 的退回指示、#1784）。再另一條是把取消併進「結束此案件」的同一個請求、由按的人確認；沒有採用，因為主控定了由屋主取消，而管理員也能按結束。",
+    "prototype_stress_test": {
+      "prototype_path": "src/app/api/cases/prepaid-termination-paths.route.test.ts",
+      "normal_cases": [
+        "自管案件：預繳三期、提前終止、取消後結算（src/app/api/cases/case-cancel-periods.route.test.ts）",
+        "代管租賃、委託範圍含收租：業者取消後結算",
+        "包租、結算中：業者取消後結算"
+      ],
+      "tricky_edge_cases": [
+        "代管租賃、委託範圍不含收租：業者被擋下，屋主取消後業者結算成立",
+        "委託已失效、結算中：業者與屋主都被擋下，屋主取消後屋主結算成立",
+        "委託已失效、退租中：管理員與屋主按結束此案件都被擋下，屋主在退租中取消後結束成立",
+        "包租、退租中、租期屆滿：屋主取消後結束成立；之後業者不能再取消退租",
+        "包租、租期還沒過：屋主不能取消",
+        "退租取消過：之前的終止日不算數，結束此案件不擋",
+        "終止日早於租期開始或沒有合法日期：擋下並說明（src/lib/case-settlement/settle-pending-periods.test.ts）",
+        "入帳日早於、等於、晚於終止日，兩種順序依生效日的淨額相同（src/lib/case-ledger/terminate-release.test.ts）",
+        "取消、入帳、結算三個請求同時送出 20 回（src/app/api/cases/prepaid-termination-race.pg.test.ts）"
+      ]
+    }
+  }
 }
