@@ -9,22 +9,12 @@ import CaseHandover from './handover/CaseHandover';
 import CaseLedger from './ledger/CaseLedger';
 import CaseRepairs from './repairs/CaseRepairs';
 import CaseSettlement from './settlement/CaseSettlement';
-import { PendingCancelPeriods } from './settlement/CaseCancelPeriods';
 
 // 新版案件詳情的頁籤內容（#1046 的 panes）：每個頁籤有內容才傳，沒有傳的頁籤不顯示也不掛載。
 // 這裡集中決定「哪個頁籤有內容」，頁面只呼叫一次。結算（#1043）已加入；事件做好之後加進來（#1044、#966）。
 // 只有主辦組織（host）有：別的組織的成員讀不到點交。示範資料不呼叫 API，所以只在真實案件的頁面用。
 
 export type CasePanes = Partial<Record<Exclude<CaseTabKey, 'overview'>, ReactNode>>;
-
-/**
- * 概況的「取消終止日之後的應收期別」（#1784）：退租中的代管租賃案件。結算中在結算頁籤取消；退租中沒有結算頁籤，所以放概況。
- * 委託已失效、屋主使用代辦帳號不能登入時，由業者的管理員代為取消。現在輪不輪到這個人由元件讀 API 判定，輪不到時什麼都不顯示。
- */
-export function caseCancelPeriods(detail: CaseDetailView): ReactNode {
-  if ((detail.scope ?? 'host') !== 'host' || detail.kind !== 'lease' || detail.businessType !== 'managed' || detail.state !== 'move_out') return undefined;
-  return <PendingCancelPeriods caseId={detail.id} />;
-}
 
 export function casePanes(detail: CaseDetailView): CasePanes {
   if ((detail.scope ?? 'host') !== 'host') return {};

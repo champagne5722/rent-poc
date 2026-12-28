@@ -39,7 +39,6 @@ describe('結束此案件', () => {
   it('確認視窗寫明後果；概況裡排在取消應收期別的後面', () => {
     expect(readRepoFile('src/components/case-detail/CaseRelease.tsx')).toMatch(/AlertDialogDescription>\{CASE_RELEASE_TEXT\.confirmBody/);
     const page = readRepoFile('src/components/case-detail/CaseDetailNext.tsx');
-    expect(page.indexOf('{host && cancelPeriods}')).toBeGreaterThan(0);
-    expect(page.indexOf('<CaseRelease')).toBeGreaterThan(page.indexOf('{host && cancelPeriods}'));
+    expect(page).toMatch(/\{host && detail\.release && \(\s*<>\s*<PendingCancelPeriods caseId=\{detail\.id\} \/>\s*<CaseRelease /);
   });
 });

@@ -13,6 +13,7 @@ import CaseLessorNotice from './CaseLessorNotice';
 import CaseMainActions, { hasPrimaryAction } from './CaseMainActions';
 import CaseMandateEnd from './CaseMandateEnd';
 import CaseRelease from './CaseRelease';
+import { PendingCancelPeriods } from './settlement/CaseCancelPeriods';
 import CaseMembers from './CaseMembers';
 import { CASE_DETAIL_TEXT, caseDetailBlocks, type CaseDetailLinks } from '@/lib/case-detail/detail-blocks';
 import type { CaseDetailItem, CaseDetailView } from '@/lib/case-detail/view';
@@ -52,14 +53,11 @@ export type CaseDetailNextProps =
        * 沒有傳內容的頁籤不顯示，也不掛載。只有概況時不畫頁籤列。
        */
       panes?: CaseDetailPanes;
-      /** 概況的「取消終止日之後的應收期別」（#1784，case-panes.tsx 的 caseCancelPeriods）。沒有傳時不顯示。 */
-      cancelPeriods?: ReactNode;
       status?: undefined;
     }
   | {
       detail?: undefined;
       panes?: undefined;
-      cancelPeriods?: undefined;
       /** 載入中（loading.tsx）、載入失敗、找不到案件、沒有權限。 */
       status: 'loading' | 'error' | 'not_found' | 'forbidden';
       /** 載入失敗時「重新載入」回到的案件。 */
@@ -80,7 +78,7 @@ function stateOf(status: 'loading' | 'error' | 'not_found' | 'forbidden', caseId
 }
 
 /** 概況最後的區塊，順序和原本的正式頁相同。 */
-function OverviewExtra({ detail, mainActions, cancelPeriods }: { detail: CaseDetailView; mainActions?: ReactNode; cancelPeriods?: ReactNode }) {
+function OverviewExtra({ detail, mainActions }: { detail: CaseDetailView; mainActions?: ReactNode }) {
   const host = (detail.scope ?? 'host') === 'host';
   return (
     <>
@@ -100,8 +98,13 @@ function OverviewExtra({ detail, mainActions, cancelPeriods }: { detail: CaseDet
           consent={detail.consentDelivery?.applicable === true ? detail.consentDelivery : null}
         />
       )}
-      {host && cancelPeriods}
-      {host && detail.release && <CaseRelease caseId={detail.id} view={detail.release} />}
+      {/* 結束此案件（#1784）：退租中、委託已失效。還有沒取消的應收期別而且輪到管理員代屋主取消時，上面多一區取消（元件自己讀 API 判定） */}
+      {host && detail.release && (
+        <>
+          <PendingCancelPeriods caseId={detail.id} />
+          <CaseRelease caseId={detail.id} view={detail.release} />
+        </>
+      )}
       {host && detail.mandateEnd && <CaseMandateEnd caseId={detail.id} view={detail.mandateEnd} />}
       {host && detail.abandon && <CaseAbandon caseId={detail.id} view={detail.abandon} />}
     </>
@@ -115,7 +118,7 @@ export default function CaseDetailNext(props: CaseDetailNextProps) {
     const { title, state } = stateOf(props.status, props.caseId);
     return <DashboardDetailTemplate title={title} state={state} sidebar={sidebar} parent={CASES} />;
   }
-  const { detail, panes = {}, cancelPeriods } = props;
+  const { detail, panes = {} } = props;
   const host = (detail.scope ?? 'host') === 'host';
   const main = host ? detail.mainAction : undefined;
   // 文件項目列上的操作只給主辦組織（#1047）；下一步那一項合約的撤回與還差的項目放在它自己的列底下
@@ -135,7 +138,7 @@ export default function CaseDetailNext(props: CaseDetailNextProps) {
   const blocks = caseDetailBlocks(detail, searchParams?.get(CASE_TAB_PARAM) ?? undefined, LINKS, {
     mainAction: main && hasPrimaryAction(main) ? <CaseMainActions action={main} part="primary" /> : undefined,
     itemExtra,
-    overviewExtra: <OverviewExtra detail={detail} mainActions={main && !ownRow ? <CaseMainActions action={main} part="secondary" /> : undefined} cancelPeriods={cancelPeriods} />,
+    overviewExtra: <OverviewExtra detail={detail} mainActions={main && !ownRow ? <CaseMainActions action={main} part="secondary" /> : undefined} />,
     panes: host ? panes : {},
   });
   return <DashboardDetailTemplate title={detail.title} sidebar={sidebar} parent={CASES} {...blocks} />;
