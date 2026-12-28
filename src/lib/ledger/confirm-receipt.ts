@@ -5,7 +5,7 @@
 // 介面的規則：
 // - tx 是呼叫端的組織交易。入帳確認、分錄、配置、持有人確認紀錄、通知、稽核事件同一個交易提交或回滾，函式不開交易。
 // - 權限由呼叫端先 authorize()（動作 ledger.record_payment）。函式不判斷誰能登錄，只做資料檢查。
-// - 業務失敗回傳 { ok: false, failure }，什麼都不寫。資料庫的約束或觸發器擋下時仍會丟錯，那代表程式有誤。
+// - 業務失敗回傳 { ok: false, failure }，什麼都不寫（帳戶檢查帶過去的帳戶與鎖定也收回，#1594）。資料庫的約束或觸發器擋下時仍會丟錯，那代表程式有誤。
 // - 冪等：同一個 (source, externalId) 只入帳一次。重送時內容相同回傳原本那筆（duplicate: true），內容不同回 idempotency_conflict。
 // - 通知的 email 要等交易提交後，才用 result.notices 呼叫 dispatchNotificationEmail。
 //
@@ -20,6 +20,7 @@ import type { StatutoryCaseKind } from '../cases';
 import { evaluateHolderRule, type BusinessType, type HolderKind } from '../deposit-rules';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '../labels/case-ledger-labels';
 import { assertPaymentAccountsInOrg, getPaymentAccount, loadHolderRules, HOLDER_KIND_LABELS } from '../payment-accounts';
+import { undoUnlessOk } from '../pg/savepoint';
 import { isUlid, newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { NotifyReceipt } from '../notifications';
@@ -98,7 +99,9 @@ async function replayDuplicate(tx: OrgTx, existing: ReceiptConfirmation): Promis
   };
 }
 
-export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<ConfirmReceiptResult> {
+export const confirmReceipt = (tx: OrgTx, candidate: ReceiptCandidate): Promise<ConfirmReceiptResult> => undoUnlessOk(tx, () => writeReceipt(tx, candidate));
+
+async function writeReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<ConfirmReceiptResult> {
   const problem = validateCandidate(candidate);
   if (problem) return invalid(problem);
 

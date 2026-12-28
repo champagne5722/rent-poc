@@ -213,7 +213,9 @@ REVOKE ALL ON FUNCTION registry.mandate_on_day(text, text, text, date) FROM PUBL
 
 -- 代操作的委託。和 0534 相同，差別有兩件：
 --   - 由屋主經手的案件沒有代操作。
---   - 看日期：期滿日早於今天的不算（每日排程執行之前也不算）；起日還沒到的，只有案件已經連到它、或還沒連到任何委託時才算。
+--   - 看日期：先看今天在期間內的委託，剛好一件就是它。下一期委託可以預先簽好，不得和今天有效的那一件一起算。
+--     今天一件都沒有時，才看還沒開始的委託（案件比委託先備好），而且案件必須連到它、或還沒連到任何委託。
+--     案件在一件已經結束的委託期間內就存在時不看：那是兩期委託之間的空檔，業者不得寫入。
 CREATE OR REPLACE FUNCTION registry.on_behalf_request(p_case_id text)
  RETURNS TABLE(request_id text, owner_org_id text, rental_unit_id text, scopes jsonb)
  LANGUAGE plpgsql
@@ -226,13 +228,14 @@ DECLARE
   v_today  date := (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date;
   v_unit   text;
   v_linked text;
+  v_since  date;
   v_found  jsonb;
 BEGIN
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL OR p_case_id IS NULL THEN
     RETURN;
   END IF;
 
-  SELECT k.rental_unit_id, org.case_prerequisite_id(k.org_id, k.id, 'managed_under') INTO v_unit, v_linked
+  SELECT k.rental_unit_id, org.case_prerequisite_id(k.org_id, k.id, 'managed_under'), (k.created_at AT TIME ZONE 'Asia/Taipei')::date INTO v_unit, v_linked, v_since
     FROM org.cases k
    WHERE k.id = p_case_id AND k.org_id = v_org AND k.case_kind = 'lease' AND k.business_type = 'managed' AND k.handled_as IS NULL
      AND NOT org.is_handed_over('case', k.id);
@@ -242,8 +245,15 @@ BEGIN
 
   SELECT coalesce(jsonb_agg(jsonb_build_object('request_id', m.request_id, 'owner_org_id', m.owner_org_id, 'scopes', m.scopes)), '[]'::jsonb) INTO v_found
     FROM registry.signed_mandates(v_org, v_unit) m
-   WHERE coalesce(m.term_end >= v_today, true)
-     AND (coalesce(m.term_start <= v_today, true) OR v_linked IS NULL OR v_linked = m.case_id);
+   WHERE coalesce(m.term_end >= v_today, true) AND coalesce(m.term_start <= v_today, true);
+  IF jsonb_array_length(v_found) = 0 AND NOT EXISTS (
+       SELECT 1 FROM org.cases p JOIN org.case_targets t ON t.org_id = p.org_id AND t.case_id = p.id AND t.rental_unit_id = v_unit
+        WHERE p.org_id = v_org AND p.case_kind = 'management' AND p.term_end >= v_since
+          AND (p.state IN ('terminated', 'expired') OR (p.state = 'active' AND p.term_end < v_today))) THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('request_id', m.request_id, 'owner_org_id', m.owner_org_id, 'scopes', m.scopes)), '[]'::jsonb) INTO v_found
+      FROM registry.signed_mandates(v_org, v_unit) m
+     WHERE m.term_start > v_today AND (v_linked IS NULL OR v_linked = m.case_id);
+  END IF;
   IF jsonb_array_length(v_found) <> 1 THEN
     RETURN;
   END IF;
@@ -361,6 +371,31 @@ REVOKE ALL ON FUNCTION org.receipt_confirmations_account_guard() FROM PUBLIC;
 CREATE TRIGGER receipt_confirmations_account_guard BEFORE INSERT ON org.receipt_confirmations
   FOR EACH ROW EXECUTE FUNCTION org.receipt_confirmations_account_guard();
 
+-- 剛交給屋主的案件停在退租中、退租點交已經全部確認：屋主照自管，不需要點交證明，當下進入結算。
+-- 不做的話，屋主結不了案，也沒有能做的下一步。點交證明正在簽的不動，等它走完（每日對帳會再看一次）。
+-- 寫的內容和 dispatch() 收到 complete_move_out_inspection 相同（src/lib/cases/transitions.ts）。
+CREATE FUNCTION org.settle_confirmed_move_out(p_case_id text) RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org text := current_setting('app.org_id', true);
+  v_now timestamptz := clock_timestamp();
+BEGIN
+  UPDATE org.cases k SET state = 'settling', state_version = k.state_version + 1, updated_at = v_now
+   WHERE k.org_id = v_org AND k.id = p_case_id AND k.case_kind = 'lease' AND k.state = 'move_out'
+     AND EXISTS (SELECT 1 FROM org.inspection_records r WHERE r.org_id = k.org_id AND r.case_id = k.id AND r.kind = 'move_out' AND r.state = 'confirmed')
+     AND NOT EXISTS (SELECT 1 FROM org.inspection_certificates c WHERE c.org_id = k.org_id AND c.case_id = k.id AND c.kind = 'move_out' AND c.state = 'signing');
+  IF FOUND THEN
+    INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, actor_party_id, occurred_at)
+    VALUES (registry.new_ulid(), v_org, p_case_id, 'move_out_inspection_completed', 'move_out', 'settling', '{}'::jsonb, NULL, v_now);
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION org.settle_confirmed_move_out(text) FROM PUBLIC;
+
 -- 把一件案件交給另一個組織經手。只給下面的函式呼叫。呼叫前 app.org_id 必須是資料所在的組織，經手紀錄必須已經鎖住。
 -- p_at 早於目前那一筆的起日時取較晚的（案件在委託期滿之後才建立）。
 CREATE FUNCTION org.transfer_case(p_case_id text, p_to_org_id text, p_basis text, p_basis_id text, p_at timestamptz, p_now timestamptz) RETURNS void
@@ -391,13 +426,19 @@ BEGIN
      SET valid_period = tstzrange(lower(m.valid_period), greatest(now(), lower(m.valid_period) + interval '1 microsecond'), '[)')
    WHERE m.org_id = v_org AND m.case_id = p_case_id AND upper_inf(m.valid_period) AND m.relation IN ('mandatary', 'practitioner') AND v_from = v_org;
 
-  -- 換回資料所在的組織：交出去那一刻關上的席位重新開始。管理人員已經離職的不恢復，由業者自己指派
+  -- 換回資料所在的組織：席位重新開始。受託人取每個位置最後關閉的那一個：上線前就結束的委託，早在換手之前就關了受託人。
+  -- 管理人員只取換手當下關上的：之前就換掉的人不恢復。已經離職的也不恢復，由業者自己指派
   IF p_to_org_id = v_org THEN
     INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id, party_signer_id, valid_period)
     SELECT registry.new_ulid(), m.org_id, m.case_id, m.party_id, m.relation, m.slot, m.entity_id, m.employment_id, m.party_signer_id, tstzrange(now(), NULL, '[)')
-      FROM org.case_members m
-     WHERE m.org_id = v_org AND m.case_id = p_case_id AND m.relation IN ('mandatary', 'practitioner')
-       AND upper(m.valid_period) = (SELECT max(u.created_at) FROM org.case_custodies u WHERE u.org_id = v_org AND u.case_id = p_case_id AND u.basis = 'mandate_ended')
+      FROM (
+        SELECT DISTINCT ON (c.relation, c.slot) c.* FROM org.case_members c
+         WHERE c.org_id = v_org AND c.case_id = p_case_id AND c.relation IN ('mandatary', 'practitioner') AND NOT upper_inf(c.valid_period)
+         ORDER BY c.relation, c.slot, upper(c.valid_period) DESC, c.id DESC
+      ) m
+     WHERE NOT EXISTS (SELECT 1 FROM org.case_members o WHERE o.org_id = v_org AND o.case_id = p_case_id AND o.relation = m.relation AND o.slot IS NOT DISTINCT FROM m.slot AND upper_inf(o.valid_period))
+       AND (m.relation = 'mandatary'
+            OR upper(m.valid_period) >= (SELECT max(u.created_at) FROM org.case_custodies u WHERE u.org_id = v_org AND u.case_id = p_case_id AND u.basis = 'mandate_ended'))
        AND (m.employment_id IS NULL OR EXISTS (SELECT 1 FROM registry.practitioner_employments e WHERE e.id = m.employment_id AND e.state = 'verified' AND e.ended_on IS NULL));
   END IF;
 
@@ -406,6 +447,9 @@ BEGIN
    WHERE k.org_id = v_org AND k.id = p_case_id
      AND (k.default_rent_account_id IS NOT NULL OR k.default_deposit_account_id IS NOT NULL OR k.assignee_member_id IS NOT NULL);
 
+  IF p_to_org_id <> v_org THEN
+    PERFORM org.settle_confirmed_move_out(p_case_id);
+  END IF;
   PERFORM org.unlist_by_source_case(p_case_id, 'case_handed_over', p_now);
   -- 寫在接手方的鏈
   PERFORM org.append_case_audit('case', p_case_id, 'case.handover', 'case', p_case_id, jsonb_build_object('basis', p_basis, 'basisId', p_basis_id));
@@ -494,8 +538,10 @@ REVOKE ALL ON FUNCTION registry.notify_case_transfer(text, text, text, text, tex
 -- 委託管理案件已終止或到期：底下還沒結束的代管租賃案件改由屋主經手。回換了幾件。
 -- 條件全部由這裡判斷，不成立就不換，不丟錯：
 --   - 案件是目前組織的委託管理案件，已終止或到期，而且來自屋主的申請（找得到屋主的組織）。
+--     p_from_now 為真時，期間已過、還沒標成到期的也算（上線時不等下一次排程）。
 --   - 屋主不是代辦帳號：他不能登入，業者仍是經手方，由業者的管理員結束案件。
 --   - 起日那一天沒有同一家業者、同一個委託人的有效委託。有的話不換手，只改連到那一件。
+--     提前終止看終止的當天：下一期委託明天才開始，今天仍然沒有有效的委託，由屋主經手，開始之後由對帳換回。
 --   - 租賃案件的出租人就是委託人（屋主換了人時不交給舊屋主）。
 -- 起日：到期是期滿日的隔天 00:00（台北時間），不是排程執行的時間，所以漏跑幾天結果相同。提前終止是當下。
 -- p_from_now 為真時一律從當下起算（上線時的補寫與每日對帳，不回填過去）。示範資料的種子也是當下：它寫入的版本紀錄都是真實時間。
@@ -523,7 +569,9 @@ BEGIN
          (SELECT max(t.term_end) FROM registry.case_terms t WHERE t.case_id = c.case_id) AS term_end
     INTO v_mandate
     FROM registry.request_cases c JOIN registry.mandate_requests r ON r.id = c.request_id AND r.practice_org_id = v_org
-   WHERE c.case_id = p_mandate_case_id AND c.org_id = v_org AND c.case_kind = 'management' AND c.state IN ('terminated', 'expired');
+   WHERE c.case_id = p_mandate_case_id AND c.org_id = v_org AND c.case_kind = 'management'
+     AND (c.state IN ('terminated', 'expired') OR (p_from_now AND c.state = 'active'
+          AND (SELECT max(t.term_end) FROM registry.case_terms t WHERE t.case_id = c.case_id) < (p_now AT TIME ZONE 'Asia/Taipei')::date));
   IF NOT FOUND OR v_mandate.owner_org_id IS NULL OR EXISTS (SELECT 1 FROM registry.proxy_owners p WHERE p.org_id = v_mandate.owner_org_id) THEN
     RETURN 0;
   END IF;
@@ -532,7 +580,7 @@ BEGIN
   v_day := coalesce(v_mandate.term_end + 1, (p_now AT TIME ZONE 'Asia/Taipei')::date);
   v_at := CASE WHEN v_mandate.state = 'expired' AND NOT p_from_now AND session_user <> 'demo_seeder' THEN v_day::timestamp AT TIME ZONE 'Asia/Taipei'
                ELSE clock_timestamp() END;
-  IF p_from_now THEN
+  IF p_from_now OR v_mandate.state = 'terminated' THEN
     v_day := (p_now AT TIME ZONE 'Asia/Taipei')::date;
   END IF;
 
@@ -826,7 +874,8 @@ BEGIN
 
   v_link := '/owner/cases/' || p_case_id;
   PERFORM set_config('app.org_id', v_owner, true);
-  IF EXISTS (SELECT 1 FROM org.notifications n WHERE n.org_id = v_owner AND n.kind = 'mandate.ended' AND n.link_path = v_link) THEN
+  -- 上線時先換了手、之後排程才標成到期：屋主已經收過換手的那一則，不再說「沒有需要接手的租約」
+  IF EXISTS (SELECT 1 FROM org.notifications n WHERE n.org_id = v_owner AND n.kind IN ('mandate.ended', 'mandate.handed_over') AND n.link_path = v_link) THEN
     PERFORM set_config('app.org_id', v_org, true);
     RETURN QUERY SELECT 'already_notified'::text;
     RETURN;

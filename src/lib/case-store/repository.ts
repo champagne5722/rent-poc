@@ -550,7 +550,10 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
        CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
        JOIN control.orgs o ON o.id = h.org_id
        LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
-      WHERE ($1::text IS NULL OR k.property_id = $1)
+      WHERE ($1::text IS NULL OR k.property_id = $1
+             -- 接手的案件放在業者的組織，記的是業者那一列物件（#1594）：用自己物件的租賃單位對
+             OR (k.org_id <> current_setting('app.org_id', true) AND h.org_id = current_setting('app.org_id', true)
+                 AND k.rental_unit_id = (SELECT p.rental_unit_id FROM org.properties p WHERE p.id = $1 AND p.org_id = current_setting('app.org_id', true))))
         AND ($2::text IS NULL OR (k.source_request_id = $2 AND k.org_id = current_setting('app.org_id', true)))
       ORDER BY k.id DESC`,
     [filter.propertyId ?? null, filter.sourceRequestId ?? null],

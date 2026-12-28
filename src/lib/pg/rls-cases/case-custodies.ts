@@ -21,7 +21,7 @@ const NO_OBJECT_ID = '參數不是物件或租賃單位的 ID，沒有「A 組�
 const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.hand_over_ended_mandate': {
     probe: null,
-    reason: `參數是委託管理案件 ID。必須在業者組織的脈絡內呼叫，只處理呼叫者組織自己的、已終止或已到期的委託。別的組織的案件與不存在的案件都回 0，什麼都不寫。交給誰由函式從申請判斷，呼叫端不能指定。${NO_OBJECT_ID}`,
+    reason: `參數是委託管理案件 ID。必須在業者組織的脈絡內呼叫，只處理呼叫者組織自己的、已終止、已到期或期間已過的委託。別的組織的案件與不存在的案件都回 0，什麼都不寫。交給誰由函式從申請判斷，呼叫端不能指定。${NO_OBJECT_ID}`,
     disclosure: {
       kind: 'none',
       reason: '寫入函式。只回換手的件數。對屋主與業者的組織各寫一則站內通知，內容只有起日與件數，不含承租人與地址',

@@ -1,15 +1,17 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markProxyOwner } from '@/lib/case-store/entry-test-kit';
-import { custodies, day, inOrg, midnight, OWNER, OWNER_USER, runDailyTimers, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from '@/lib/case-store/handover-test-kit';
+import { confirmMoveOut, custodies, day, inOrg, midnight, OWNER, OWNER_USER, ownerSql, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from '@/lib/case-store/handover-test-kit';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
+import { GET as listCases } from './route';
 import { GET as getCase } from './[id]/route';
 import { POST as postRepair } from './[id]/repairs/route';
 import { POST as postRelease } from './[id]/release/route';
+import { POST as postSettlement } from './[id]/settlement/route';
 import { POST as postTerminate } from './[id]/terminate/route';
 
 // 委託管理結束的隔天，由屋主接著處理原本的租約（#1594，ADR-0122）。接縫是 route handler 的回應與正式的每日排程。
@@ -95,6 +97,59 @@ describe('提前終止', () => {
     asOwner();
     expect(await statusOf(repair(leaseCaseId))).toBe(201);
   });
+
+  it('同一家業者的新委託隔天才開始：當天沒有有效的委託，照樣換手，業者當天不能寫；新委託開始後換回', async () => {
+    const granted = await seedPeople(kit);
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(30), granted });
+    const next = await seedNextMandate(kit, granted, { start: day(1), end: day(300) });
+    asPractice();
+    expect(await statusOf(postTerminate(jsonReq({ reason: '雙方合意終止' }), ids(mandate.caseId)))).toBe(200);
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+    asOwner();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+
+    await setMandateTerm(kit, next.caseId, { start: day(0), end: day(300) });
+    await runDailyTimers(day(1));
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended'], ['業者', 'mandate_started']]);
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+  });
+
+  it('已經確認退租點交、點交證明還沒送簽：屋主當下就在結算中，結得了案', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(300) });
+    await confirmMoveOut(kit, leaseCaseId);
+    asPractice();
+    expect(await statusOf(postTerminate(jsonReq({ reason: '雙方合意終止' }), ids(mandate.caseId)))).toBe(200);
+    asOwner();
+    const settled = await postSettlement(jsonReq({ settledOn: day(0), note: '結清', unsettledReason: '押金另行返還' }), ids(leaseCaseId));
+    expect({ status: settled.status, body: await settled.json() }).toMatchObject({ status: 201, body: { data: { state: 'closed' } } });
+  });
+});
+
+describe('新舊委託同時存在：看今天有效的那一件', () => {
+  const link = (caseId: string, mandateCaseId: string | null) =>
+    mandateCaseId === null
+      ? ownerSql(kit, `DELETE FROM org.case_links WHERE case_id = $1 AND kind = 'managed_under'`, [caseId])
+      : ownerSql(kit, `UPDATE org.case_links SET prerequisite_case_id = $2 WHERE case_id = $1 AND kind = 'managed_under'`, [caseId, mandateCaseId]);
+
+  it.each(['沒有連到任何委託', '已經連到還沒開始的委託'])('舊委託還有效、下一期已經簽好，租約%s：業者照常處理', async (which) => {
+    const granted = await seedPeople(kit);
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(10), granted });
+    const next = await seedNextMandate(kit, granted, { start: day(11), end: day(300) });
+    await link(leaseCaseId, which === '沒有連到任何委託' ? null : next.caseId);
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+  });
+
+  it.each(['沒有連到任何委託', '已經連到還沒開始的委託'])('舊委託昨天到期、下一期明天才開始、排程還沒跑，租約%s：業者不能寫', async (which) => {
+    const granted = await seedPeople(kit);
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-1), granted });
+    const next = await seedNextMandate(kit, granted, { start: day(1), end: day(300) });
+    await link(leaseCaseId, which === '沒有連到任何委託' ? null : next.caseId);
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+  });
 });
 
 describe('同一家業者再委託', () => {
@@ -173,6 +228,21 @@ describe('通知與看得到的範圍', () => {
     expect({ s: mine.status, b: await mine.text() }).toEqual({ s: missing.status, b: await missing.text() });
     asOwner();
     expect(await statusOf(getCase(jsonReq({}), ids(leaseCaseId)))).toBe(200);
+  });
+
+  it('案件清單用物件篩選：屋主用自己的物件編號找得到接手的案件；業者用自己的找不到', async () => {
+    const { granted, mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(300) });
+    const listed = async (propertyId: string) => {
+      const res = await listCases(new NextRequest(`http://localhost/api/cases?property_id=${propertyId}`));
+      // 委託結束後，業者因申請而有的物件列也看不到：回應是物件不存在，沒有 data
+      return (((await res.json()).data ?? []) as { id: string }[]).map((c) => c.id);
+    };
+    asPractice();
+    expect(await listed(granted.propertyId)).toContain(leaseCaseId);
+    expect(await statusOf(postTerminate(jsonReq({ reason: '雙方合意終止' }), ids(mandate.caseId)))).toBe(200);
+    expect(await listed(granted.propertyId)).not.toContain(leaseCaseId);
+    asOwner();
+    expect(await listed(granted.ownerPropertyId)).toEqual([leaseCaseId]);
   });
 
   it('不能用續約的來源案件試探別的組織的案件：沒經手的和不存在的，錯誤完全相同', async () => {

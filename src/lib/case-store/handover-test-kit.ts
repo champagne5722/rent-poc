@@ -29,7 +29,8 @@ export interface ManagedLease {
   contractId: string;
 }
 
-export const inOrg = <T>(orgId: string, sql: string, params: unknown[] = [], partyId = TEST_PARTY_ID) =>
+/** 預設不帶是誰：帶受託人本人的話，換手之後還讀得到自己那一列席位，看不出業者讀不讀得到案件（#1594 盲審）。 */
+export const inOrg = <T>(orgId: string, sql: string, params: unknown[] = [], partyId?: string) =>
   withTx({ kind: 'org', orgId, partyId }, async (tx) => (await tx.query<T>(sql, params)).rows);
 
 /** 屋主、承租人、業者與物件。每個測試一次。 */
@@ -64,6 +65,7 @@ export async function seedManagedLease(kit: RouteDb, options: { validUntil?: str
         {
           orgId: kit.orgA,
           hostRole: 'practice',
+          // 代管租賃案件裡，這個欄位是建約的業者員工，寫成受託人；出租人由函式從委託管理案件的委託人（OWNER）帶入
           lessorPartyId: TEST_PARTY_ID,
           property: { id: granted.propertyId, name: '地址', address: '地址', rental_unit_id: granted.unitId },
           caseKind: 'lease',
@@ -119,6 +121,40 @@ export async function setMandateTerm(kit: RouteDb, caseId: string, term: { start
     }
   });
 }
+
+/** 用資料表擁有者的身分在業者組織寫一句。模擬換手上線之前就存在的資料，或還沒有入口能造出來的狀態。 */
+export async function ownerSql(kit: RouteDb, sql: string, params: unknown[]): Promise<void> {
+  await kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+    try {
+      await db.query(sql, params);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+}
+
+/** 案件在退租中，承租人已經確認退租點交，業者還沒送簽點交證明。回點交紀錄的編號。 */
+export async function confirmMoveOut(kit: RouteDb, caseId: string): Promise<string> {
+  const id = newUlid();
+  await ownerSql(kit, `UPDATE org.cases SET state = 'move_out' WHERE id = $1`, [caseId]);
+  await ownerSql(
+    kit,
+    `INSERT INTO org.inspection_records (id, org_id, case_id, kind, state, equipment_rows, created_by_party_id, submitted_at, submitted_by_party_id, confirmed_at)
+     VALUES ($1, $2, $3, 'move_out', 'confirmed', '[]'::jsonb, $4, now(), $4, now())`,
+    [id, kit.orgA, caseId, TEST_PARTY_ID],
+  );
+  return id;
+}
+
+export const seatsOf = (kit: RouteDb, caseId: string): Promise<{ party_id: string; relation: string }[]> =>
+  kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+    const { rows } = await db.query<{ party_id: string; relation: string }>(
+      `SELECT party_id, relation FROM org.case_members WHERE case_id = $1 AND upper_inf(valid_period) AND relation IN ('mandatary', 'practitioner') ORDER BY relation`, [caseId]);
+    await db.query(`SELECT set_config('app.org_id', '', false)`);
+    return rows;
+  });
 
 /** 正式的每日排程跑一次。 */
 export async function runDailyTimers(today = day(0)): Promise<ScanTimersResult> {

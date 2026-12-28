@@ -60,11 +60,16 @@ export async function asRowOwner<T>(query: OwnerQuery, orgId: string, table: str
 
 /** 換手之後，現在的經手方也讀不到前一手寫的那一列的表：內部備註只給寫的組織看（#1594）。只准這一筆例外。 */
 const WRITER_ONLY: readonly string[] = ['repair_internal_notes'];
+/** 只有包租案件在自己手上：通知屬於業者的轉租案件，不屬於包租案件，經手方讀不到（#1594 盲審必改 1）。 */
+const OF_ANOTHER_CASE: readonly string[] = ['sublease_owner_notices.master_case_id'];
 /** 換手之後，現在的經手方讀得到幾列（每張表都由前一手建一列）。 */
-const seenByHandler = (table: string): number => (WRITER_ONLY.includes(table) ? 0 : 1);
+const seenByHandler = (table: string, column = ''): number => (WRITER_ONLY.includes(table) || OF_ANOTHER_CASE.includes(`${table}.${column}`) ? 0 : 1);
 
 /** 經手方在自己組織的交易裡（還沒切過去）就讀得到的表：清單、待辦與總覽用（0570 的 handler_read，#1594）。新增一張要在這裡登記。 */
 const READ_WITHOUT_ENTERING: readonly string[] = ['cases', 'case_targets', 'case_members', 'contracts', 'repair_records', 'case_documents', 'case_links', 'case_events'];
+
+/** 網站的身分沒有讀取權限的表，只經資料庫函式讀。 */
+const NO_APP_READ: readonly string[] = ['case_custodies', 'case_record_versions', 'consent_sign_requests', 'consent_sign_request_contacts'];
 
 const TIME_COLUMNS = ['created_at', 'changed_at', 'recorded_at', 'posted_at', 'acknowledged_at', 'confirmed_at', 'saved_at'];
 
@@ -168,7 +173,7 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
       expect(Object.entries({ ...NOT_CLOSED, ...NOT_RECORDED }).filter(([, reason]) => reason.trim() === ''), '沒有寫原因').toEqual([]);
     });
 
-    it('每張和案件有關的表：換手之後前一手直接查是零列，經手方與系統工作照舊讀得到', async () => {
+    it('每張和案件有關的表：換手之後前一手直接查是零列，現在的經手方與系統工作讀得到；換手前只有原本的經手方讀得到', async () => {
       // 收款帳戶不屬於案件，依登錄的組織關上，不隨換手改變：record-suite.ts「帳戶記下由哪個組織登錄」另外測
       const closed = (await env.asOwner(closedTables)).filter((t) => t.kind !== 'payment_account');
       expect(closed.length).toBeGreaterThan(40);
@@ -185,11 +190,59 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
           ownOrg: await inOrg(env.orgB, (tx) => count(tx, t.table, id)),
           stranger: await inOrg(outsider, (tx) => count(tx, t.table, id)),
         });
-        expect(await seen(), `${name} 換手前`).toEqual({ host: 1, handler: 1, system: 1, ownOrg: 0, stranger: 0 });
+        expect(await seen(), `${name} 換手前`).toEqual({ host: 1, handler: 0, system: 1, ownOrg: 0, stranger: 0 });
         await toB(caseId, host);
-        expect(await seen(), `${name} 換手後`).toEqual({ host: 0, handler: seenByHandler(t.table), system: 1, ownOrg: READ_WITHOUT_ENTERING.includes(t.table) ? 1 : 0, stranger: 0 });
+        expect(await seen(), `${name} 換手後`).toEqual({ host: 0, handler: seenByHandler(t.table, t.column), system: 1, ownOrg: READ_WITHOUT_ENTERING.includes(t.table) ? 1 : 0, stranger: 0 });
       }
     }, 300_000);
+
+    it('經手方切過來處理一件案件時：每一張表都讀不到、改不到業者的其他資料；業者自己照舊（#1594 盲審必改 1）', async () => {
+      // 同一家業者有兩件案件：handled 交給 B，另一件沒有交出去。每張表兩種列都試：登記用的原樣（多半不屬於案件），和掛在沒有交出去的那一件上的
+      const linked = new Map((await env.asOwner(closedTables)).filter((t) => t.kind !== 'payment_account').map((t) => [t.table, t]));
+      const names = Object.keys(ORG_TABLE_CASES).map((name) => name.replace('org.', '')).filter((name) => !NO_APP_READ.includes(name));
+      expect(names.length).toBeGreaterThan(55);
+      const open: Record<string, unknown> = {};
+      for (const name of names) {
+        const viaCase = linked.get(name);
+        const seeds: Record<string, (host: string) => Promise<string>> = {
+          原樣: (host) => inOrg(host, (tx) => ORG_TABLE_CASES[`org.${name}`].seed(tx, host)),
+          ...(viaCase ? { 另一件案件: async (host: string) => (await seedRow(host, viaCase)).id } : {}),
+        };
+        for (const [variant, seed] of Object.entries(seeds)) {
+          const host = await newOrg();
+          const handled = newUlid();
+          await inOrg(host, (tx) => tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '交出去的案件')`, [handled, host]));
+          const id = await seed(host);
+          await toB(handled, host);
+          const mine = await inOrg(host, (tx) => count(tx, name, id));
+          const theirs = await asHandler(env.orgB, host, handled, (tx) => count(tx, name, id));
+          const touched: unknown[] = [];
+          for (const sql of [`UPDATE org.${name} SET org_id = org_id WHERE id = $1 RETURNING id`, `DELETE FROM org.${name} WHERE id = $1 RETURNING id`]) {
+            touched.push(
+              await asHandler(env.orgB, host, handled, (tx) => tx.query(sql, [id])).then(
+                (r) => r.rows.length,
+                (error: Error) => (error.message.startsWith('permission denied') ? 0 : error.message),
+              ),
+            );
+          }
+          if (mine !== 1 || theirs !== 0 || touched.some((n) => n !== 0)) open[`${name}（${variant}）`] = { mine, theirs, touched };
+        }
+      }
+      expect(open).toEqual({});
+    }, 300_000);
+
+    it('稽核事件：經手方切過來時讀自己的鏈，讀不到業者的鏈；業者照舊讀自己的', async () => {
+      const [caseId, host] = [newUlid(), await newOrg()];
+      const write = (tx: OrgTx) => tx.query(`SELECT audit.append('case.create', 'case', $1, '{}'::jsonb)`, [caseId]);
+      const chains = async (tx: OrgTx) => (await tx.query<{ chain_id: string }>(`SELECT chain_id FROM audit.events WHERE object_id = $1 ORDER BY seq`, [caseId])).rows.map((r) => r.chain_id);
+      await inOrg(host, async (tx) => {
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '案件')`, [caseId, host]);
+        await write(tx);
+      });
+      await toB(caseId, host);
+      expect(await asHandler(env.orgB, host, caseId, async (tx) => (await write(tx), chains(tx)))).toEqual([env.orgB]);
+      expect(await inOrg(host, chains)).toEqual([host]);
+    });
 
     it('共有人同意書的簽署任務：標的是同意要求，不是合約，換手之後前一手一樣讀不到', async () => {
       const [caseId, contractId, requestId, taskId, party] = [newUlid(), newUlid(), newUlid(), newUlid(), newUlid()];

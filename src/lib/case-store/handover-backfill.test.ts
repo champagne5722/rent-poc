@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
+import { withTx } from '../pg/database';
+import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
+import { newUlid } from '../pg/ulid';
 import { markProxyOwner } from './entry-test-kit';
-import { custodies, inOrg, runDailyTimers, seedManagedLease } from './handover-test-kit';
+import { confirmMoveOut, custodies, day, inOrg, ownerSql, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from './handover-test-kit';
 
 // 上線時的補寫（migration 0572，#1594）：委託已經無效的既有案件由屋主接手。
 // 既有案件是換手上線之前留下的：委託管理案件直接標成已終止或已到期，沒有經過會換手的正式入口。
@@ -28,6 +30,9 @@ const setState = (caseId: string, state: string) =>
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
 const handlers = async (caseId: string) => (await custodies(kit, caseId)).map((c) => (c.handler_org_id === kit.orgB ? '屋主' : '業者'));
+/** 屋主切到接手的案件上讀。 */
+const inOrgAsHandler = <T>(caseId: string, sql: string) =>
+  withTx({ kind: 'org', orgId: kit.orgB, record: { kind: 'case', id: caseId } }, async (tx) => (await tx.query<T>(sql, [caseId])).rows);
 const notices = async () => [...(await inOrg(kit.orgA, `SELECT id FROM org.notifications WHERE kind = 'mandate.handed_over' ORDER BY id`)), ...(await inOrg(kit.orgB, `SELECT id FROM org.notifications WHERE kind = 'mandate.handed_over' ORDER BY id`))];
 
 it('換手之前先補信與派送列的案件：內容和 0535 逐字相同，而且排在換手前面', () => {
@@ -70,5 +75,65 @@ describe('委託已經無效的既有案件', () => {
     await run();
     expect(await handlers(leaseCaseId)).toEqual(['業者']);
     expect(await notices()).toEqual([]);
+  });
+
+  it('退租點交已經確認、點交證明正在簽：留在退租中，等它簽完', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit);
+    const inspection = await confirmMoveOut(kit, leaseCaseId);
+    const certificate = newUlid();
+    await ownerSql(
+      kit,
+      `INSERT INTO org.inspection_certificates (id, org_id, case_id, inspection_id, kind, content, content_sha256, generated_by_party_id)
+       VALUES ($1, $2, $3, $4, 'move_out', '{}'::jsonb, repeat('a', 64), $5)`,
+      [certificate, kit.orgA, leaseCaseId, inspection, TEST_PARTY_ID],
+    );
+    await ownerSql(kit, `UPDATE org.inspection_certificates SET state = 'signing', sent_at = now(), rule_id = 'test', rule_version = 1 WHERE id = $1`, [certificate]);
+    await setState(mandate.caseId, 'terminated');
+    await run();
+    expect(await handlers(leaseCaseId)).toEqual(['業者', '屋主']);
+    expect(await inOrgAsHandler(leaseCaseId, 'SELECT state FROM org.cases WHERE id = $1')).toEqual([{ state: 'move_out' }]);
+  });
+
+  it('退租點交已經確認、點交證明還沒送簽：補完當下就在結算中', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit);
+    await confirmMoveOut(kit, leaseCaseId);
+    await setState(mandate.caseId, 'terminated');
+    await run();
+    const [kase] = await inOrgAsHandler<{ state: string; version: number }>(leaseCaseId, 'SELECT state, state_version AS version FROM org.cases WHERE id = $1');
+    expect(kase.state).toBe('settling');
+    const events = await inOrgAsHandler(leaseCaseId, `SELECT type, from_state, to_state, actor_party_id FROM org.case_events WHERE case_id = $1 AND to_state = 'settling'`);
+    expect(events).toEqual([{ type: 'move_out_inspection_completed', from_state: 'move_out', to_state: 'settling', actor_party_id: null }]);
+    await run();
+    await runDailyTimers();
+    expect(await inOrgAsHandler(leaseCaseId, 'SELECT state, state_version AS version FROM org.cases WHERE id = $1')).toEqual([kase]);
+  });
+
+  it('期間已過、排程還沒標成到期的委託：當下交給屋主。之後排程標成到期，屋主不會再收到第二則通知', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-2) });
+    const before = Date.now();
+    await run();
+    const once = await custodies(kit, leaseCaseId);
+    expect(once.map((c) => c.handler_org_id === kit.orgB)).toEqual([false, true]);
+    expect(once[1].started_at.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    await runDailyTimers();
+    expect(await inOrg(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [mandate.caseId])).toEqual([{ state: 'expired' }]);
+    expect(await custodies(kit, leaseCaseId)).toEqual(once);
+    expect(await inOrg(kit.orgB, `SELECT kind FROM org.notifications WHERE kind LIKE 'mandate.%'`)).toEqual([{ kind: 'mandate.handed_over' }]);
+  });
+
+  it('受託人的席位在上線前就關了：之後同一家業者的新委託開始，換回時席位恢復，而且只有一個', async () => {
+    const granted = await seedPeople(kit);
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { granted });
+    // 換手上線之前的收尾：委託結束時只關閉受託人
+    await setState(mandate.caseId, 'terminated');
+    await ownerSql(kit, `UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), now() - interval '10 days', '[)') WHERE case_id = $1 AND relation = 'mandatary'`, [leaseCaseId]);
+    await run();
+    expect(await seatsOf(kit, leaseCaseId)).toEqual([]);
+
+    const next = await seedNextMandate(kit, granted, { start: day(1), end: day(300) });
+    await setMandateTerm(kit, next.caseId, { start: day(0), end: day(300) });
+    await runDailyTimers();
+    expect(await handlers(leaseCaseId)).toEqual(['業者', '屋主', '業者']);
+    expect(await seatsOf(kit, leaseCaseId)).toEqual([{ party_id: TEST_PARTY_ID, relation: 'mandatary' }]);
   });
 });

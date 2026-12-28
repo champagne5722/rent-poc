@@ -322,7 +322,7 @@ async function buildView(tx: OrgTx, record: InspectionRecord, audience: Inspecti
       ? { completedOn: external.rows[0].completed_on, recordedAt: external.rows[0].created_at.toISOString() }
       : null,
     ...(audience === 'lessor' && record.kind === 'move_out' && record.state === 'draft' && record.rows.length > 0
-      ? { currentOptions: currentOptionsOf(await loadCurrentCandidates(tx, record.caseId)) }
+      ? { currentOptions: currentOptionsOf(await loadCurrentCandidates(tx, record.caseId, record.rows)) }
       : {}),
   };
 }
@@ -396,7 +396,7 @@ export async function createInspection(tx: OrgTx, input: { caseId: string; kind:
   if (!contract || contract.status !== 'completed') return { ok: false, reason: 'no_completed_contract' };
   const annex = snapshotEquipmentRows(contract.fields);
   if (annex === null) return { ok: false, reason: 'equipment_too_large' };
-  const candidates = input.kind === 'move_out' && annex.length > 0 ? await loadCurrentCandidates(tx, input.caseId) : [];
+  const candidates = input.kind === 'move_out' && annex.length > 0 ? await loadCurrentCandidates(tx, input.caseId, annex) : [];
   const equipment = input.kind === 'move_out' ? annex.map((row) => withCurrent(row, candidates)) : annex;
 
   const id = newUlid();
@@ -431,7 +431,7 @@ export async function updateDraft(tx: OrgTx, input: { caseId: string; recordId: 
   const choices = (input.patch.rows ?? []).filter((r) => r.currentMovableId !== undefined);
   if (choices.length > 0) {
     if (record.kind !== 'move_out') return { ok: false, reason: 'current_not_allowed' };
-    const candidates = await loadCurrentCandidates(tx, input.caseId);
+    const candidates = await loadCurrentCandidates(tx, input.caseId, record.rows);
     for (const choice of choices) {
       const index = next.rows.findIndex((r) => r.rowNo === choice.rowNo);
       const before = next.rows[index];
@@ -510,7 +510,7 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
 
   // 送出後不得改，所以凍結前以當下的動產更新一次（#520）
   if (record.kind === 'move_out' && record.rows.some((r) => r.current)) {
-    const candidates = await loadCurrentCandidates(tx, input.caseId);
+    const candidates = await loadCurrentCandidates(tx, input.caseId, record.rows);
     const rows: InspectionRow[] = [];
     for (const row of record.rows) {
       const fresh = refreshCurrent(row, candidates);

@@ -44,6 +44,7 @@ export interface OnBehalfMovable extends AnnexMovable {
 /**
  * 產權擁有方放在委託租賃單位的使用中動產（#515）。只給代管租賃案件的主辦組織。
  * 判定在資料庫：不是代管案件、不是自己的案件、委託已結束，都是空陣列，與屋主沒有動產相同。
+ * 屋主處理接手的案件時，回屋主自己放在這個租賃單位裡的動產（#1594）；提供者照樣是產權擁有方。
  */
 export async function ownerMovablesForCase(tx: OrgTx, caseId: string): Promise<OnBehalfMovable[]> {
   const { rows } = await tx.query<{ movable_id: string; kind_name: string; category_nature: MovableCategoryNature; name: string | null; quantity: number; replaced_ids: string[] }>(

@@ -5,6 +5,7 @@ import type { CurrentMovable, CurrentMovableOption, InspectionRow } from './type
 // 退租清點的「現在的那一件」（#520，規格 #461「點交與修繕」）。
 // 候選集合：提供者是主辦組織的列，是主辦組織自己放在案件租賃單位裡的使用中動產。
 // 提供者是產權擁有方的列，是受託管理方入口回傳的動產。候選以外的一律不收。
+// 屋主接手的案件（#1594）：讀不到業者的動產，所以業者提供的列只能是合約附件上的那一件，或標成不在這個租賃單位。
 
 interface Candidate extends CurrentMovableOption {
   /** 這件動產取代過的所有舊編號。 */
@@ -13,8 +14,8 @@ interface Candidate extends CurrentMovableOption {
 
 export type CandidateSet = Candidate[];
 
-/** 讀案件租賃單位裡現在的動產。案件沒有租賃單位時是空的。 */
-export async function loadCurrentCandidates(tx: OrgTx, caseId: string): Promise<CandidateSet> {
+/** 讀案件租賃單位裡現在的動產。案件沒有租賃單位時是空的。listed 是這份點交紀錄的設備列。 */
+export async function loadCurrentCandidates(tx: OrgTx, caseId: string, listed: readonly InspectionRow[]): Promise<CandidateSet> {
   const { rows } = await tx.query<{ id: string; kind_name: string; name: string | null; quantity: number; replaced_ids: string[] }>(
     `SELECT m.id, v.name AS kind_name, m.name, m.quantity, org.movable_ancestors(m.id) AS replaced_ids
        FROM org.cases k
@@ -24,12 +25,22 @@ export async function loadCurrentCandidates(tx: OrgTx, caseId: string): Promise<
       ORDER BY m.id`,
     [caseId],
   );
-  const own = rows.map((r): Candidate => ({ provider: 'host', movableId: r.id, name: r.kind_name, model: r.name, quantity: r.quantity, replacedIds: r.replaced_ids }));
+  const elsewhere = (await tx.query<{ yes: boolean }>('SELECT org.handling_elsewhere() AS yes')).rows[0].yes;
+  const own = elsewhere ? listedByHost(listed) : rows.map((r): Candidate => ({ provider: 'host', movableId: r.id, name: r.kind_name, model: r.name, quantity: r.quantity, replacedIds: r.replaced_ids }));
   const owners = (await ownerMovablesForCase(tx, caseId)).map(
     (m): Candidate => ({ provider: 'owner', movableId: m.movableId, name: m.kindName, model: m.model, quantity: m.quantity, replacedIds: m.replacedIds }),
   );
   return [...own, ...owners];
 }
+
+/** 點交紀錄上業者提供的那幾件：附件原本的，以及業者換手前選過的現在的那一件。 */
+const listedByHost = (listed: readonly InspectionRow[]): CandidateSet =>
+  listed
+    .filter((r) => r.provider === 'host')
+    .flatMap((r) => [
+      { provider: 'host' as const, movableId: r.movableId, name: r.name, model: null, quantity: r.quantity, replacedIds: [] },
+      ...(r.current && r.current.movableId !== r.movableId ? [{ provider: 'host' as const, ...r.current, replacedIds: [] }] : []),
+    ]);
 
 const toCurrent = ({ movableId, name, model, quantity }: Candidate): CurrentMovable => ({ movableId, name, model, quantity });
 

@@ -167,6 +167,8 @@
 
 不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`，以及 0535 加的 `org.consent_records.recorded_by_org_id` 與 `org.repair_internal_notes.author_org_id`。別的組織上傳的圖對前一手關上。收款帳戶兩邊都只讀得到自己登錄的，以及自己今天經手的案件用過或設為預設的（`org.handed_over('payment_account')`，0535）。告知同意與修繕的內部備註，兩邊各自只讀得到自己寫的，寫的組織由觸發器核對，不能填別人。入帳與預設帳戶只能用今天的經手方登錄的帳戶（`org.account_of_case_handler`，0570）；更正換手之前的入帳，仍在原本的帳戶記反向分錄（`org.account_usable_for_case`）。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
 
+接手的組織切到資料所在的組織之後（`org.enter_handled_record`），只看得到自己經手的案件（0573）。`org` 的每張表與 `audit.events` 都有限制性政策 `handled_only`：交易是切過來的（`org.handling_elsewhere()`）時預設零列，只開放 `org.handled_scope(種類)` 列出的案件、合約、簽署標的、帳戶與租賃單位。擁有者身分的函式不受政策限制，它們問的 `org.is_handed_over` 在這種交易裡把「自己沒有經手的」也算在內。新增一張 `org` 表時，migration 必須自己加這條政策；`src/lib/case-custody-record/boundary-suite.ts` 逐表檢查。
+
 委託結束的換手（0570，ADR-0123）：`registry.hand_over_ended_mandate` 把一件已結束的委託底下的代管租賃案件交給屋主，條件與起日由資料庫判斷；`registry.reconcile_case_handlers` 每日對帳，補交漏掉的，並在同一家業者的新委託開始後換回。接手的組織經 `org.enter_handled_record` 切到案件的資料所在的組織，交易設定 `app.actor_org_id` 記動作的人所屬的組織（`org.acting_org()`）。自己經手、資料放在別的組織的案件，另有 `handler_read` 讀取政策，給清單與總覽用。沒有屋主能接手的案件由 `registry.case_without_successor` 回答。上線時已經無效的委託由 0572 換手一次。
 
 接手的組織用自己的收款帳戶時（0570），`org.bring_handler_account` 把那個帳戶以同一個編號帶一份到案件的資料所在的組織，`registered_by_org_id` 記接手的組織，所以 `org.payment_accounts` 的主鍵是 `(org_id, id)`。名稱與停用狀態每次選用時更新。`org.account_of_case_handler` 判斷帳戶是不是今天的經手方登錄的，入帳與設定預設帳戶都用它。

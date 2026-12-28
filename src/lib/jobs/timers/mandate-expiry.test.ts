@@ -22,17 +22,19 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 
 const WANG = newUlid();
+const COLLEAGUE = newUlid();
 const TODAY = '2026-12-31';
 
 beforeEach(async () => {
   await kit.reset();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await kit.asOwner(async (db) => {
-    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang-timer@example.com', '王先生')`, [WANG]);
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang-timer@example.com', '王先生'), ($2, 'colleague@example.com', '業者同事')`, [WANG, COLLEAGUE]);
   });
 });
 
-const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+/** 業者的另一位同事，不是案件成員。用受託人本人的話，換手之後還讀得到自己那一列席位，看不出業者讀不讀得到案件（#1594 盲審）。 */
+const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: COLLEAGUE }, fn);
 
 /** 接手的屋主組織，切到那件租賃案件（#1594）。 */
 const asHandler = <T,>(caseId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG, record: { kind: 'case', id: caseId } }, fn);
@@ -42,7 +44,7 @@ async function seed(validUntil: string | null): Promise<{ granted: GrantedProper
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
   const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: ['repair'], validUntil });
   // 租約建立在過去的日期：只有種子的身分能寫資料庫時間 5 分鐘以外的時間（#909，ADR-0115）
-  const leaseCaseId = await kit.asSeed(() => inPractice((tx) =>
+  const leaseCaseId = await kit.asSeed(() => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) =>
     createCaseFromProperty(tx, {
       orgId: kit.orgA,
       hostRole: 'practice',
@@ -113,7 +115,7 @@ describe('到期的轉移：案件轉 expired，同一個交易收尾', () => {
     const { mandate, leaseCaseId } = await seed(null);
     const result = await inPractice((tx) => dispatch(tx, mandate.caseId, { type: 'handover_effective', handoverId: newUlid(), effectiveDate: '2020-01-01' }, { now: new Date() }));
     expect(result).toMatchObject({ ok: true, state: 'terminated' });
-    const members = await inPractice((tx) => listCaseMembers(tx, leaseCaseId));
+    const members = await asHandler(leaseCaseId, (tx) => listCaseMembers(tx, leaseCaseId));
     expect(members.filter((m) => m.relation === 'mandatary').map((m) => m.validUntil !== null)).toEqual([true]);
     expect(await ownerNotices()).toEqual([{ kind: 'mandate.handed_over' }]);
   });
@@ -132,7 +134,8 @@ describe('scan-timers 端到端', () => {
     const second = await runScanTimers(registry, { today: TODAY, limit: 100 });
     expect({ fired: second.fired, failed: second.failed }).toEqual({ fired: 0, failed: 0 });
     expect(await ownerNotices()).toHaveLength(1);
-    expect((await inPractice((tx) => listCaseMembers(tx, leaseCaseId))).filter((m) => m.relation === 'mandatary')).toHaveLength(1);
+    expect((await asHandler(leaseCaseId, (tx) => listCaseMembers(tx, leaseCaseId))).filter((m) => m.relation === 'mandatary')).toHaveLength(1);
+    expect(await inPractice((tx) => listCaseMembers(tx, leaseCaseId))).toEqual([]);
   });
 
   it('到期的結束原因寫進租賃單位的履歷（#1039）：到期，期間的最後一天是委託期間的最後一天', async () => {

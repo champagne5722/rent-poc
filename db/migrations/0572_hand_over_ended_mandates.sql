@@ -3,10 +3,11 @@
 -- 先後不能對調：
 --   1. 0535 的補案件再跑一次。0535 上線到這個檔上線之間寫入的信與派送列，也要在第一筆換手之前補上案件，
 --      否則換手之後前一手會讀到不該讀的信。內容和 0535 的那一段逐字相同（handover-backfill.test.ts 檢查）。
---   2. 委託管理已終止或已到期、底下還有進行中的代管租賃案件時，交給屋主。經手的起日是上線當下，不回溯：
+--   2. 委託管理已終止、已到期，或期間已過而排程還沒標成到期，底下還有進行中的代管租賃案件時，交給屋主。經手的起日是上線當下，不回溯：
 --      在這之前的紀錄是業者寫的。寫站內通知，不寄信。
 -- 沒有屋主能接手的（代辦帳號、找不到屋主的組織）不換，業者的管理員仍能結束案件。
--- 期間已過、還沒標成到期的委託不在這裡處理：每日排程照正式的到期走，起日是委託結束的隔天。
+-- 停在退租中、退租點交已確認的案件，換手的同時進入結算，屋主當下就能結案。
+-- 期間已過、還沒標成到期的委託：案件在這裡就交給屋主，委託本身的狀態由下一次每日排程標成到期。
 -- 能重跑：已經換過手的不再換。只印筆數。
 
 -- backfill:start
@@ -58,7 +59,7 @@ BEGIN
   -- 依委託案件的編號由新到舊：同一個單位有好幾份結束的委託時，由最近的那一份交給它的屋主
   FOR v_row IN
     SELECT c.org_id, c.case_id FROM registry.request_cases c
-     WHERE c.case_kind = 'management' AND c.state IN ('terminated', 'expired')
+     WHERE c.case_kind = 'management' AND c.state IN ('terminated', 'expired', 'active')
      ORDER BY c.org_id, c.case_id DESC
   LOOP
     PERFORM set_config('app.org_id', v_row.org_id, true);
