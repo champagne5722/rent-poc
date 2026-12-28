@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import type { ActionId } from '../access';
 import { authorize, checkAccess, Forbidden, forbiddenResponse, type AccessGrant } from '../authorize';
-import { withCaseMemberTx, type CaseMemberTx } from '../case-store';
+import { withCaseHandlerTx, withCaseMemberTx, type CaseMemberTx } from '../case-store';
 import { caseNotFound } from '../case-store/route';
 import { requestContext } from '../current-request-context';
 import { jsonError, jsonOk, readJson } from '../http';
@@ -51,6 +51,43 @@ export async function inHostOrgTx(
     if (grant.via !== 'host_org') return caseNotFound();
     return handler(tx, rc, grant);
   });
+}
+
+/**
+ * 發起與取消退租用的出租方路徑（#1786，ADR-0122 決議 5）：同 inHostOrgTx，另外接上換手之後的經手方。
+ * 換手之後，案件的資料留在原來的組織，今天經手的是別的組織。經手方在自己的交易裡通過授權（授權看經手紀錄），
+ * 但寫不進別的組織的案件。所以授權通過後先看案件放在哪個組織：是自己的就照 inHostOrgTx；
+ * 不是就什麼都不寫，改走 withCaseHandlerTx：它確認這個組織今天是經手方、切到案件所在的組織、再授權一次。
+ * handler 拿到的交易已經在案件所在的組織，稽核由資料庫記在經手方的鏈（決議 6）。
+ * 前一手、沒有經手過的組織與不存在的案件，在第一個交易的授權就被拒絕，回應和 inHostOrgTx 相同。
+ * 只給不寫檔案、不另外用呼叫者組織編號的動作用：handler 的 rc 是呼叫者的組織，不是案件所在的組織。
+ */
+export async function inHandlingOrgTx(
+  action: Extract<ActionId, 'move_out.start' | 'move_out.cancel'>,
+  caseId: string,
+  handler: (tx: OrgTx, rc: Extract<RequestContext, { kind: 'org' }>, grant: AccessGrant) => Promise<Response>,
+): Promise<Response> {
+  const seen: { rc: Extract<RequestContext, { kind: 'org' }> | null; elsewhere: boolean } = { rc: null, elsewhere: false };
+  const own = await inOrgTxAs(async (tx, rc) => {
+    const grant = await authorize(tx, action, { type: 'case', id: caseId });
+    if (grant.via !== 'host_org') return caseNotFound();
+    const { rows } = await tx.query<{ org_id: string }>('SELECT org_id FROM org.cases WHERE id = $1', [caseId]);
+    if (rows[0] && rows[0].org_id !== rc.orgId) {
+      seen.rc = rc;
+      seen.elsewhere = true;
+      return caseNotFound();
+    }
+    return handler(tx, rc, grant);
+  });
+  const rc = seen.rc;
+  if (!seen.elsewhere || rc === null) return own;
+  try {
+    return await withCaseHandlerTx(rc, { caseId, action }, (tx) => (tx.grant.via === 'host_org' ? handler(tx, rc, tx.grant) : Promise.resolve(caseNotFound())));
+  } catch (error) {
+    // 兩個交易之間又換手了：和案件不存在相同
+    if (error instanceof Forbidden) return forbiddenResponse(error);
+    throw error;
+  }
 }
 
 /**

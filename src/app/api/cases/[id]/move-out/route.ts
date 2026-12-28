@@ -3,7 +3,7 @@ import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/rout
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { startMoveOut } from '@/lib/inspection-records';
 import { parseMoveOutEndReason } from '@/lib/inspection-records/end-reason';
-import { inHostOrgTx, moveOutFailureResponse } from '@/lib/inspection-records/route-support';
+import { inHandlingOrgTx, moveOutFailureResponse } from '@/lib/inspection-records/route-support';
 
 // 發起退租（MIL-136，事實檔 F3）。案件從 active 進 move_out，走 dispatch() 的 start_move_out。
 // 權限是 move_out.start：出租方與主辦組織的寫入角色。承租人沒有這個權限（ADR-0016 決議 7）。
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);
   if (!caseId) return caseNotFound();
   const parsed = parseMoveOutEndReason(await readJson(request));
-  return inHostOrgTx('move_out.start', caseId, async (tx, rc) => {
+  return inHandlingOrgTx('move_out.start', caseId, async (tx, rc) => {
     if (!parsed.ok) return jsonError(400, parsed.message, 'invalid_end_reason');
     const result = await startMoveOut(tx, { caseId, actorPartyId: rc.partyId, endReason: parsed.value });
     if (!result.ok) return moveOutFailureResponse(result.reason, 'start');
