@@ -60,7 +60,7 @@
         "type": "mismatch",
         "description": "延續複查（fbd47789）必改：已知簡化清單寫其他畫面「沒有自動更新」，範圍過廣，操作後會重新讀取",
         "resolution_status": "resolved",
-        "resolution_note": "已照審查者的意思改成不會背景持續更新。這一句還沒有經審查者或主控確認"
+        "resolution_note": "已修改（cda0c59）。同一位審查者最後確認寫「符合上次要求」"
       },
       {
         "type": "missing",
@@ -69,8 +69,8 @@
         "resolution_note": "未修改。檔頭已寫明是 2026-12-20 的快照，現況以 dev 為準"
       }
     ],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": "主報告的結論還沒有 PASS，最後一次是 FAIL，等最後一句確認。整份審查是第三次隔離盲審（7f2d2ac0），原文：「差異清單共 70 檔，均為 Markdown、文件 JSON 與圖冊 HTML、SVG、PNG；沒有程式、測試或產品畫面文案檔。」「也未讀任何被禁止的 PR 內文與留言。」延續複查（fbd47789）原文：「本次只查指定範圍，未看 PR 內文、留言及 commit 說明。」「新增必改：docs/known-simplifications.md:25 說『其他畫面沒有自動更新，別人做的變更要重新整理才看得到』，範圍過廣。」「連結失效畫面各種用途未逐一執行，選用詞語及程式外狀態未全面重審。」全文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114。更早兩次隔離盲審（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141299310、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141690055）都是 FAIL，必改項已改。"
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "最後確認（cda0c592）的結論是 PASS，原文：「本次只查指定範圍。docs/known-simplifications.md:25 已區分背景持續更新與操作觸發重新讀取，符合上次要求」「未專門檢查『只填欄位、實際沒有做到』的假合規，無法對此給出整體結論。」（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8144249431）。這個 PASS 來自同一位審查者的延續複查，整份審查那一次的結論是 FAIL，必改項之後逐次改完並複查。整份審查是第三次隔離盲審（7f2d2ac0），原文：「差異清單共 70 檔，均為 Markdown、文件 JSON 與圖冊 HTML、SVG、PNG；沒有程式、測試或產品畫面文案檔。」「也未讀任何被禁止的 PR 內文與留言。」延續複查（fbd47789）原文：「本次只查指定範圍，未看 PR 內文、留言及 commit 說明。」「新增必改：docs/known-simplifications.md:25 說『其他畫面沒有自動更新，別人做的變更要重新整理才看得到』，範圍過廣。」「連結失效畫面各種用途未逐一執行，選用詞語及程式外狀態未全面重審。」全文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114。更早兩次隔離盲審（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141299310、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141690055）都是 FAIL，必改項已改。"
   },
   "reconciliation_table": [
     {
