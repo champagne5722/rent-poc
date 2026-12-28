@@ -1,3 +1,4 @@
+import { SET_MEMBER_NAME_SQL } from '../pg/test-parties';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '../case-store/link-sql';
@@ -338,8 +339,10 @@ describe('案件成員（#966）', () => {
   async function addMember(tx: OrgTx, caseId: string, relation: string, name: string, email: string): Promise<void> {
     const partyId = newUlid();
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [partyId, email, name]);
-    // 姓名存在成員列：組織替成員填的姓名不寫進當事人（migration 0611）
-    await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5)`, [newUlid(), caseId, partyId, relation, name]);
+    // 姓名存在主辦組織自己的表：組織替成員填的姓名不寫進當事人，也不在成員列（migration 0611）
+    const id = newUlid();
+    await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4)`, [id, caseId, partyId, relation]);
+    await tx.query(SET_MEMBER_NAME_SQL, [id, name]);
   }
 
   it('主辦組織看得到成員的關係、姓名、email 與加入日；呼叫端說能加入時帶出旗標', async () => {
@@ -368,7 +371,9 @@ describe('案件成員（#966）', () => {
       await contract(tx, caseId, 'lease');
       await addMember(tx, caseId, 'lessor', '王出租', 'lessor2@example.com');
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessee2@example.com', 'lessee2')`, [partyId]);
-      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee', '李承租')`, [newUlid(), caseId, partyId]);
+      const memberId = newUlid();
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee')`, [memberId, caseId, partyId]);
+      await tx.query(SET_MEMBER_NAME_SQL, [memberId, '李承租']);
       return caseId;
     });
     const host = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;

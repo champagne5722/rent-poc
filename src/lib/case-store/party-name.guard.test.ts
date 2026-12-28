@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from '../pg/test-harness';
 
 // 守門：當事人的名稱（control.parties.display_name）是帳號名稱，一律由 email 推導，那張表不分組織（migration 0611）。
-// 組織替案件成員填的姓名在成員列，只給主辦組織；讀案件裡某個人的姓名一律經 org.case_member_name（party-name-sql.ts）。
+// 組織替案件成員填的姓名在主辦組織自己的表，只有它自己的交易讀得到；讀案件裡某個人的姓名一律經 org.case_member_name（party-name-sql.ts）。
 // 直接取當事人名稱的程式與資料庫函式必須登記在這裡，寫明顯示的是誰的帳號名稱。沒有登記的新讀取會讓這個測試失敗。
 
 const SRC = join(__dirname, '..', '..'); // src/
@@ -37,12 +37,12 @@ const ALLOWED_FILES: Record<string, string> = {
   'lib/auth/whoami.ts': '本人的帳號',
   'lib/orgs/members.ts': '自己組織的成員（都是有帳號的人）',
   'lib/contracts/create-draft.ts': '建約的人自己（受託人姓名）',
-  'lib/case-store/party-name-sql.ts': '入帳的登錄者（有帳號，#1591 定出租人看得到），給別的組織時只給帳號名稱',
+  'lib/case-store/party-name-sql.ts': '入帳的登錄者（有帳號，#1591 定出租人看得到），主辦組織與出租人讀到的都是帳號名稱',
 };
 
 /** 直接讀帳號名稱的資料庫函式。 */
 const ALLOWED_FUNCTIONS: Record<string, string> = {
-  'org.case_member_name': '規則本身：主辦組織填的姓名只給主辦組織；承租人與共同承租人不回帳號名稱',
+  'org.case_member_name': '規則本身：自己那一列與自己組織的人是帳號名稱；主辦組織看承租人與共同承租人不回帳號名稱',
   'org.case_party_name': '不是案件成員的人（主辦組織的承辦人員、記錄的人）；成員交給 org.case_member_name',
   'org.org_party_name': '自己組織的成員（有帳號）；案件成員交給 org.case_member_name',
   'org.brokering_tasks': '被指派的經紀人（執業人員，有帳號）',
@@ -79,30 +79,17 @@ describe('程式：直接讀當事人名稱的檔案', () => {
   });
 });
 
-// 主辦組織填的姓名（org.case_members.display_name）不得繞過 org.case_member_name 直接讀：讀的人可能是別的組織或承租人。
-/** 這個檔有沒有從成員列讀 display_name。寫入（INSERT 的欄位清單、UPDATE ... SET）不算。 */
-function readsTypedName(source: string): boolean {
-  return [...source.matchAll(/`[^`]*\borg\.case_members\b[^`]*`/g)].some(([sql]) => {
-    const reads = sql.replace(/INSERT INTO org\.case_members\s*\([^)]*\)/gi, '').replace(/SET display_name = \S+/gi, '').replace(/\)?\s*AS display_name\b/gi, '');
-    return /\bdisplay_name\b/i.test(reads);
-  });
-}
-const ALLOWED_TYPED_NAME_FILES: Record<string, string> = {
-  'lib/case-store/repository.ts': '改姓名時比對舊值（主辦組織自己的交易）',
-  'lib/case-store/renewal.ts': '續約案件帶入共同承租人時抄姓名（主辦組織自己的交易）',
+// 主辦組織填的姓名在它自己的表（org.case_member_names），別的組織與案件成員的交易讀不到：這一層由資料庫擋，不靠程式遮。
+// 這裡只守「顯示姓名的規則不分岔」：碰這張表的程式集中在一個檔，其他地方一律經 party-name-sql.ts。
+const touchesOwnNames = (source: string): boolean => /\borg\.case_member_names\b/.test(source);
+const ALLOWED_OWN_NAME_FILES: Record<string, string> = {
+  'lib/case-store/repository.ts': '寫入與改姓名；更正 Email、續約帶入共同承租人時，把自己填的姓名帶到新的一列',
 };
 
-describe('程式：直接讀主辦組織填的姓名的檔案', () => {
-  it('只有登記過的檔案直接讀 org.case_members.display_name', () => {
-    const offenders = sourceFiles(SRC).filter((f) => !isTestSupport(rel(f)) && readsTypedName(readFileSync(f, 'utf8'))).map(rel).sort();
-    expect(offenders).toEqual(Object.keys(ALLOWED_TYPED_NAME_FILES).sort());
-  });
-
-  it('偵測得到讀取，不把寫入算進來', () => {
-    expect(readsTypedName('`SELECT m.display_name FROM org.case_members m`')).toBe(true);
-    expect(readsTypedName('`SELECT id FROM org.case_members WHERE display_name IS NOT NULL`')).toBe(true);
-    expect(readsTypedName('`SELECT org.case_member_name(m.id) AS display_name FROM org.case_members m`')).toBe(false);
-    expect(readsTypedName('`INSERT INTO org.case_members (id, display_name) VALUES ($1, $2)`')).toBe(false);
+describe('程式：直接碰主辦組織填的姓名的檔案', () => {
+  it('只有登記過的檔案讀寫 org.case_member_names', () => {
+    const offenders = sourceFiles(SRC).filter((f) => !isTestSupport(rel(f)) && touchesOwnNames(readFileSync(f, 'utf8'))).map(rel).sort();
+    expect(offenders).toEqual(Object.keys(ALLOWED_OWN_NAME_FILES).sort());
   });
 });
 

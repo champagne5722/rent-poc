@@ -9,7 +9,11 @@ import type { SeatOptions } from '@/lib/practitioner-assignment/service';
 import type { SendBlockReason, SendNotice } from '@/lib/send-preconditions';
 
 /** 送簽前檢查的原因。與伺服器的 SendBlockReason 同形，coOwnerConsent 只出現在合約，這裡不用。 */
-export type CertificateBlockReason = Pick<SendBlockReason, 'message' | 'seatRuleId'> & { code: string };
+export type CertificateBlockReason = Pick<SendBlockReason, 'message' | 'seatRuleId'> & {
+  code: string;
+  /** 這個原因在哪裡處理（例如到案件成員填寫姓名）。有的時候畫面顯示成連結。 */
+  action?: { label: string; href: string };
+};
 
 export interface CertificateSigner {
   role: 'party_a' | 'party_b' | 'practitioner';

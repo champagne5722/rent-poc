@@ -1,27 +1,67 @@
--- 組織替案件成員填的姓名只存在自己的成員列；當事人的名稱不由別人決定
+-- 組織替案件成員填的姓名放在主辦組織自己的表，由組織隔離擋住；當事人的名稱不由別人決定
 --
 -- 之前：用 email 加成員時，填的姓名寫進 control.parties.display_name。那張表不分組織，而且先寫的留著：
 -- 別的組織用同一個 email 加成員時讀到前一個組織填的姓名；還沒註冊的人之後自己註冊，帳號名稱是別人先填的那一個。
 --
 -- 現在：
---   1. org.case_members.display_name：案件所在的組織（主辦組織）替這位成員填的姓名，只給主辦組織看。
+--   1. org.case_member_names：主辦組織替一列成員填的姓名。只有主辦組織自己開的交易讀得到、寫得進（下面的 org_isolation）。
+--      不放在 org.case_members：那一列同案的出租人、委託人、受託人與本人都讀得到（peer_read、self_read）。
 --   2. control.parties.display_name 只當帳號名稱。應用程式的連線寫入時一律是 email 的 @ 前段（下面的觸發器），
 --      別的組織填什麼都不會進來。代辦帳號的名稱由定義者函式寫入（registry 的代辦確認），不受影響。
 --   3. 既有的名稱查不出是誰填的：不是 email 的 @ 前段、也不是代辦帳號的，一律搬到 control.party_unverified_names
---      （網站的連線讀不到），當事人的名稱改回 email 的 @ 前段。不猜是哪個組織填的，也不補進任何成員列。
+--      （網站的連線讀不到），當事人的名稱改回 email 的 @ 前段。不猜是哪個組織填的，也不補進任何一張表。
 --   4. 讀案件裡某個人的姓名，來源只有一處：org.case_member_name（一列成員）。
 --      org.case_party_name（案件加當事人）與 org.org_party_name（收款帳戶持有人的選單）只負責挑是哪一列，姓名都由它回答。
+--      印在點交證明上的姓名另有規則（簽的人都看得到）：org.case_member_document_name。
+--   5. 點交證明送簽處理中，承租人與共同承租人的成員列和姓名不得改（第 4 段）。
 --
--- 既有成員列一列都不改（不觸發成員列的版本紀錄與鏡像）。既有承租人的姓名在讀取時取自同一件案件的合約欄位
--- （主辦組織自己填的乙方姓名），更正過 email 的沿同一件案件的更正紀錄找回去；既有共同承租人沒有主辦組織自己留下的姓名，
--- 顯示空白，由主辦組織重新填寫。已簽的契約不受影響：契約上的姓名在送簽時已經寫進合約欄位與簽署人列，不讀這裡。
--- 上線前送簽的點交證明不改檔，這裡只印出可能受影響的筆數（第 4 段）。處理方式與還原步驟見 docs/deployment.md 的「案件成員的姓名」。
+-- 既有成員列一列都不改（不觸發成員列的版本紀錄與鏡像）。既有成員的姓名在讀取時取自同一件案件的合約欄位
+-- （主辦組織自己填的甲方、乙方姓名），更正過 email 的沿同一件案件的更正紀錄找回去；既有共同承租人沒有主辦組織自己留下的姓名，
+-- 顯示「未填姓名」，由主辦組織重新填寫。已簽的契約不受影響：契約上的姓名在送簽時已經寫進合約欄位與簽署人列，不讀這裡。
+-- 上線前送簽的點交證明不改檔，這裡只印出可能受影響的筆數（第 5 段）。處理方式與還原步驟見 docs/deployment.md 的「案件成員的姓名」。
 
 -- ============================================================================
--- 1. 成員列上的姓名
+-- 1. 主辦組織替成員填的姓名
 
-ALTER TABLE org.case_members ADD COLUMN display_name text
-  CONSTRAINT case_members_display_name_not_blank CHECK (display_name IS NULL OR btrim(display_name) <> '');
+-- 誰能讀寫：只有主辦組織自己開的交易。條件有兩個，都要成立：
+--   app.org_id      這個交易現在的組織（每張 org 表都看它）。
+--   app.home_org_id 這個交易是哪個組織自己開的。只有 withTx 的 org 與 operator 脈絡在開交易時設定（src/lib/pg/with-tx.ts）。
+-- 中途把 app.org_id 換成案件所在組織的交易（案件成員的寫入 withCaseMemberTx、接手的組織 withCaseHandlerTx、定義者函式）
+-- 不會跟著換 app.home_org_id，所以讀不到也寫不進。新增這一類交易時不必記得另外設旗標：沒有設就是讀不到。
+-- 案件換手之後，前一手讀不到（和其他案件資料相同，0532）；接手的組織本來就讀不到前一手填的。
+-- 沒有 self_read、peer_read：案件成員與別的組織一律讀不到這張表，不論查哪一欄、經哪個函式。
+CREATE TABLE org.case_member_names (
+  -- 成員列的編號（org.case_members.id）：一列成員最多一個姓名
+  id           text PRIMARY KEY,
+  org_id       text NOT NULL REFERENCES control.orgs (id),
+  case_id      text NOT NULL,
+  display_name text NOT NULL CONSTRAINT case_member_names_not_blank CHECK (btrim(display_name) <> ''),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (org_id, id) REFERENCES org.case_members (org_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (org_id, case_id) REFERENCES org.cases (org_id, id)
+);
+ALTER TABLE org.case_member_names ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org.case_member_names FORCE ROW LEVEL SECURITY;
+CREATE INDEX case_member_names_by_case ON org.case_member_names (org_id, case_id);
+
+CREATE POLICY org_isolation ON org.case_member_names
+  USING (org_id = current_setting('app.org_id', true)
+         AND org_id = current_setting('app.home_org_id', true)
+         AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(case_id, '') NOT IN (SELECT org.handed_over('case'))))
+  WITH CHECK (org_id = current_setting('app.org_id', true)
+              AND org_id = current_setting('app.home_org_id', true)
+              AND (current_user <> ALL (ARRAY['app_rw', 'demo_seeder']) OR coalesce(case_id, '') NOT IN (SELECT org.handed_over('case'))));
+
+-- 這個交易是不是這個組織自己開的（和上面的政策同一個條件）。讀姓名的函式用它決定走主辦組織的規則還是別人的規則。
+CREATE FUNCTION org.is_own_org(p_org_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT coalesce(p_org_id = current_setting('app.org_id', true) AND p_org_id = current_setting('app.home_org_id', true), false)
+$$;
+REVOKE ALL ON FUNCTION org.is_own_org(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.is_own_org(text) TO app_rw;
 
 -- ============================================================================
 -- 2. 當事人的名稱只由 email 推導
@@ -79,14 +119,37 @@ $$;
 -- 3. 讀姓名
 --
 -- 誰看得到什麼（規則只寫在 org.case_member_name）：
---   主辦組織：成員列上填的姓名。承租人沒有填的，取同一件案件合約上的乙方姓名。承租人與共同承租人都沒有時是空字串，
---     不回帳號名稱：被組織用 email 加進來的人，有沒有帳號、帳號叫什麼，不得從這裡看出來。其他關係沒有填的，是帳號名稱。
---   別的組織與承租人端：只有自己是當事人、已經完成的合約上寫的姓名。自己那一列沒有合約時是自己的帳號名稱。
---     其他情況是空值（NULL），代表沒有權限看；程式把它顯示成「沒有權限看姓名」（src/lib/case-store/party-name-sql.ts）。
---     成員列上填的姓名在任何情況都不回。
--- 這個交易是不是以主辦組織的身分讀：app.org_id 是案件所在的組織，而且 app.member_view 沒有設定。
---   案件成員的交易（withCaseMemberTx）也把 app.org_id 換成案件所在的組織，所以另外設 app.member_view = '1'（只在交易內有效）。
--- 這裡的函式都以呼叫者的身分執行（不是定義者）：成員列、合約與事件照呼叫者的讀取政策篩選。
+--   主辦組織自己的交易：自己替這一列填的姓名（org.case_member_names）。沒有填的，取同一件案件自己的合約上那一方的姓名
+--     （出租人看甲方、承租人看乙方、委託人看委託人；業者那一方是公司名稱，不取）。都沒有時：承租人與共同承租人是空字串，
+--     不回帳號名稱（被組織用 email 加進來的人，有沒有帳號、帳號叫什麼，不得從這裡看出來）；自己組織的人與其他關係是帳號名稱。
+--   別的組織、承租人端與中途切到主辦組織的交易：
+--     看自己那一列是自己的帳號名稱。看別人，只有「自己簽過、已經完成的合約」上寫的姓名；其他情況是空值（NULL），
+--     程式把它顯示成「沒有權限看姓名」（src/lib/case-store/party-name-sql.ts）。主辦組織填的姓名不在他們讀得到的任何一張表。
+--   「自己簽過的合約」依契約類型實際的兩方判斷（org.contract_party_sides）：租賃、包租、轉租是甲方與乙方，委託管理與委託租賃是委託人與受託人。
+--     業者那一方的 Email 欄位是代表公司簽署的人。合約上留著的其他欄位不算。
+-- 這裡的函式都以呼叫者的身分執行（不是定義者）：成員列、姓名、合約與事件照呼叫者的讀取政策篩選，函式拿不到呼叫者本來讀不到的列。
+-- 函式不收「讀的人是誰」這類參數：讀的人一律取自交易的設定。
+
+-- 契約類型的兩方：案件成員的哪一種關係對到合約的哪一組欄位（<side>Name、<side>Email），以及那一方是不是業者（執業主體）。
+-- 和 src/lib/contract-types 的定義相同（party、practiceRoleOf）；src/lib/case-store/contract-party-sides.test.ts 逐類型比對。
+CREATE FUNCTION org.contract_party_sides(p_contract_type text)
+RETURNS TABLE (relation text, side text, is_practice boolean)
+LANGUAGE sql
+IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT x.relation, x.side, x.is_practice
+    FROM (VALUES
+      ('lease', 'lessor', 'landlord', false), ('lease', 'lessee', 'tenant', false),
+      ('master_lease', 'lessor', 'landlord', false), ('master_lease', 'lessee', 'tenant', true),
+      ('sublease', 'lessor', 'landlord', true), ('sublease', 'lessee', 'tenant', false),
+      ('management', 'mandator', 'mandator', false), ('management', 'mandatary', 'mandatary', true),
+      ('letting_mandate', 'mandator', 'mandator', false), ('letting_mandate', 'mandatary', 'mandatary', true)
+    ) AS x (contract_type, relation, side, is_practice)
+   WHERE x.contract_type = p_contract_type
+$$;
+REVOKE ALL ON FUNCTION org.contract_party_sides(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.contract_party_sides(text) TO app_rw;
 
 -- 一列成員沿同一件案件的更正紀錄（member_replaced）往回走到最早的那一列，含自己。沒有更正過就只有自己。
 -- 更正 email 會關掉舊的一列、用新的當事人開一列，事件的發生時間就是新列的起點，所以落在這一列有效期間裡的「更正成這個人」就是它的來源。
@@ -127,30 +190,43 @@ $$;
 REVOKE ALL ON FUNCTION org.case_member_trail(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_member_trail(text) TO app_rw;
 
--- 一列成員在同一件案件的合約上寫的姓名：出租人看甲方，承租人看乙方（email 含更正之前的），委託人與受託人看委託合約的兩方。
--- 其他關係（共同承租人、所有權人、執業人員）不在合約的當事人欄位，回空值。
--- p_reader 是空值：主辦組織自己讀，不限合約狀態。有值：只看這個人是當事人、已經完成的合約。
+-- 一列成員在同一件案件的合約上寫的姓名：照 org.contract_party_sides 找這個關係對到的那一方，Email 相同的才算（含更正之前的）。
+-- 共同承租人、所有權人、執業人員不在合約的當事人欄位，回空值。
+-- 主辦組織自己的交易：自己的合約，不限狀態；p_completed_only 為真時只看已完成的。業者那一方（公司名稱）不取。
+-- 其他交易：只看已經完成、而且讀的人（app.party_id）是那份合約實際兩方之一的合約。讀的人是承租人時，合約上可能是他更正之前的 Email。
+-- p_completed_only 只會讓結果更少，不能放寬。
 -- 同一個人結束過一段又回來：先取這一段期間建立的合約，再取已完成的，再取較新的。
-CREATE FUNCTION org.case_member_contract_name(p_member_id text, p_reader text) RETURNS text
+CREATE FUNCTION org.case_member_contract_name(p_member_id text, p_completed_only boolean DEFAULT false) RETURNS text
 LANGUAGE plpgsql
 STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   v_row     record;
-  v_side    text;
+  v_own     boolean;
+  v_reader  text := nullif(current_setting('app.party_id', true), '');
   v_rows    text[];
   v_parties text[];
   v_emails  text[];
   v_root    timestamptz;
   v_after   timestamptz;
-  v_reader  text;
-  v_tenant  text[];
+  v_mine    text[];
   v_name    text;
 BEGIN
   SELECT m.org_id, m.case_id, m.relation, upper(m.valid_period) AS until INTO v_row FROM org.case_members m WHERE m.id = p_member_id;
-  v_side := CASE v_row.relation WHEN 'lessor' THEN 'landlord' WHEN 'lessee' THEN 'tenant' WHEN 'mandator' THEN 'mandator' WHEN 'mandatary' THEN 'mandatary' END;
-  IF v_side IS NULL THEN RETURN NULL; END IF;
+  IF NOT FOUND OR v_row.relation NOT IN ('lessor', 'lessee', 'mandator', 'mandatary') THEN RETURN NULL; END IF;
+  v_own := org.is_own_org(v_row.org_id);
+
+  IF NOT v_own THEN
+    IF v_reader IS NULL THEN RETURN NULL; END IF;
+    -- 讀的人的 Email：帳號的，加上他在這件案件當承租人時更正之前的
+    SELECT array_agg(DISTINCT x.email) INTO v_mine
+      FROM (SELECT lower(a.email) AS email FROM control.parties a WHERE a.id = v_reader
+            UNION ALL
+            SELECT lower(a.email) FROM org.case_members m CROSS JOIN LATERAL org.case_member_trail(m.id) t JOIN control.parties a ON a.id = t.trail_party_id
+             WHERE m.case_id = v_row.case_id AND m.party_id = v_reader AND m.relation = 'lessee') x;
+    IF v_mine IS NULL THEN RETURN NULL; END IF;
+  END IF;
 
   SELECT array_agg(t.trail_member_id), array_agg(t.trail_party_id), array_agg(lower(a.email)), min(t.trail_from)
     INTO v_rows, v_parties, v_emails, v_root
@@ -160,31 +236,24 @@ BEGIN
    WHERE o.case_id = v_row.case_id AND o.relation = v_row.relation AND o.party_id = ANY (v_parties)
      AND NOT o.id = ANY (v_rows) AND upper(o.valid_period) <= v_root;
 
-  IF p_reader IS NOT NULL THEN
-    SELECT lower(a.email) INTO v_reader FROM control.parties a WHERE a.id = p_reader;
-    IF v_reader IS NULL THEN RETURN NULL; END IF;
-    -- 讀的人是承租人時，合約上可能是他更正之前的 email
-    SELECT array_agg(lower(a.email)) INTO v_tenant
-      FROM org.case_members m CROSS JOIN LATERAL org.case_member_trail(m.id) t JOIN control.parties a ON a.id = t.trail_party_id
-     WHERE m.case_id = v_row.case_id AND m.party_id = p_reader AND m.relation = 'lessee';
-  END IF;
-
-  SELECT btrim(c.fields ->> (v_side || 'Name')) INTO v_name FROM org.contracts c
+  SELECT btrim(c.fields ->> (s.side || 'Name')) INTO v_name
+    FROM org.contracts c JOIN LATERAL org.contract_party_sides(c.contract_type) s ON s.relation = v_row.relation
    WHERE c.org_id = v_row.org_id AND c.case_id = v_row.case_id
-     AND lower(btrim(c.fields ->> (v_side || 'Email'))) = ANY (v_emails)
-     AND btrim(coalesce(c.fields ->> (v_side || 'Name'), '')) <> ''
-     AND (p_reader IS NULL
-          OR (c.status = 'completed'
-              AND (v_reader IN (lower(btrim(c.fields ->> 'landlordEmail')), lower(btrim(c.fields ->> 'mandatorEmail')), lower(btrim(c.fields ->> 'mandataryEmail')))
-                   OR lower(btrim(c.fields ->> 'tenantEmail')) = ANY (coalesce(v_tenant, '{}') || v_reader))))
+     AND lower(btrim(c.fields ->> (s.side || 'Email'))) = ANY (v_emails)
+     AND btrim(coalesce(c.fields ->> (s.side || 'Name'), '')) <> ''
+     AND (NOT coalesce(p_completed_only, false) OR c.status = 'completed')
+     AND CASE WHEN v_own THEN NOT s.is_practice
+              ELSE c.status = 'completed'
+                   AND EXISTS (SELECT 1 FROM org.contract_party_sides(c.contract_type) r
+                                WHERE lower(btrim(c.fields ->> (r.side || 'Email'))) = ANY (v_mine)) END
    ORDER BY (c.created_at >= coalesce(v_after, '-infinity') AND c.created_at < coalesce(v_row.until, 'infinity')) DESC,
             (c.status = 'completed') DESC, c.created_at DESC, c.id DESC
    LIMIT 1;
   RETURN v_name;
 END
 $$;
-REVOKE ALL ON FUNCTION org.case_member_contract_name(text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION org.case_member_contract_name(text, text) TO app_rw;
+REVOKE ALL ON FUNCTION org.case_member_contract_name(text, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.case_member_contract_name(text, boolean) TO app_rw;
 
 -- 姓名的唯一來源：一列成員顯示成什麼姓名（規則見上面「誰看得到什麼」）。
 -- 每一列各自回答：同一個人在同一件案件有兩種關係，或結束過一段又回來，各用那一列自己的姓名，不互相蓋過。
@@ -198,26 +267,54 @@ DECLARE
   v_reader text := nullif(current_setting('app.party_id', true), '');
   v_name   text;
 BEGIN
-  SELECT m.org_id, m.party_id, m.relation, m.display_name INTO v_row FROM org.case_members m WHERE m.id = p_member_id;
+  SELECT m.org_id, m.party_id, m.relation INTO v_row FROM org.case_members m WHERE m.id = p_member_id;
   IF NOT FOUND THEN RETURN NULL; END IF;
 
-  IF v_row.org_id = current_setting('app.org_id', true) AND coalesce(current_setting('app.member_view', true), '') = '' THEN
-    IF v_row.display_name IS NOT NULL THEN RETURN v_row.display_name; END IF;
-    IF v_row.relation = 'lessee' THEN RETURN coalesce(org.case_member_contract_name(p_member_id, NULL), ''); END IF;
-    IF v_row.relation = 'co_lessee' THEN RETURN ''; END IF;
+  IF org.is_own_org(v_row.org_id) THEN
+    SELECT n.display_name INTO v_name FROM org.case_member_names n WHERE n.org_id = v_row.org_id AND n.id = p_member_id;
+    IF v_name IS NOT NULL THEN RETURN v_name; END IF;
+    v_name := org.case_member_contract_name(p_member_id);
+    IF v_name IS NOT NULL THEN RETURN v_name; END IF;
+    -- 承租人與共同承租人不回帳號名稱；例外是自己組織的人（包租案件的業者自己是承租人）
+    IF v_row.relation IN ('lessee', 'co_lessee')
+       AND NOT EXISTS (SELECT 1 FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
+                        WHERE om.org_id = v_row.org_id AND u.party_id = v_row.party_id) THEN
+      RETURN '';
+    END IF;
     RETURN (SELECT a.display_name FROM control.parties a WHERE a.id = v_row.party_id);
   END IF;
 
   IF v_reader IS NULL THEN RETURN NULL; END IF;
-  v_name := org.case_member_contract_name(p_member_id, v_reader);
-  IF v_name IS NULL AND v_row.party_id = v_reader THEN
+  IF v_row.party_id = v_reader THEN
     RETURN (SELECT a.display_name FROM control.parties a WHERE a.id = v_reader);
   END IF;
-  RETURN v_name;
+  RETURN org.case_member_contract_name(p_member_id);
 END
 $$;
 REVOKE ALL ON FUNCTION org.case_member_name(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_member_name(text) TO app_rw;
+
+-- 印在點交證明上的姓名（簽署文件是簽的人共同的文件，上面的姓名簽的人都看得到）。只有主辦組織自己的交易問得到，其他交易回空值。
+-- 有已經完成的合約，用合約上的姓名（簽的人本來就看過）。沒有的（例如共同承租人），用主辦組織填的；
+-- 填的畫面寫明「會印在點交證明上，簽的人都看得到」。都沒有時是空字串，送簽前檢查會擋下並指到補填的地方。
+CREATE FUNCTION org.case_member_document_name(p_member_id text) RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org  text;
+  v_name text;
+BEGIN
+  SELECT m.org_id INTO v_org FROM org.case_members m WHERE m.id = p_member_id;
+  IF NOT FOUND OR NOT org.is_own_org(v_org) THEN RETURN NULL; END IF;
+  v_name := org.case_member_contract_name(p_member_id, true);
+  IF v_name IS NOT NULL THEN RETURN v_name; END IF;
+  RETURN coalesce((SELECT n.display_name FROM org.case_member_names n WHERE n.org_id = v_org AND n.id = p_member_id), '');
+END
+$$;
+REVOKE ALL ON FUNCTION org.case_member_document_name(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.case_member_document_name(text) TO app_rw;
 
 -- 在一件案件裡，某位當事人顯示成什麼姓名。只負責挑是哪一列成員，姓名由 org.case_member_name 回答。
 -- p_relation、p_at：這筆紀錄是以什麼關係、什麼時候做的（例如點交的確認）。有給就先挑關係相同、當時有效的那一列。
@@ -277,11 +374,96 @@ REVOKE ALL ON FUNCTION org.org_party_name(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.org_party_name(text) TO app_rw;
 
 -- ============================================================================
--- 4. 上線前送簽的點交證明：不改檔，只印筆數
+-- 4. 點交證明送簽處理中，承租人、共同承租人與他們的姓名不得改
+--
+-- 簽署人的姓名印在證明上、交給簽署服務，送出後改不了。送簽分兩個交易，中間呼叫簽署服務（和合約相同，0521）：
+-- 第一個交易寫入一列 org.outbox（create_sign_task、sending），這裡用那一列判斷「送簽處理中」。
+-- 送簽的兩個交易都先鎖案件，再核對簽署人和讀取當時相同（src/lib/inspection-certificates/send-flow.ts 的 verifyCertificateSend）。
+-- 改的一方（改姓名、更正 Email、加入共同承租人）也先鎖案件，兩邊因此排隊：
+--   改的一方先提交：送簽核對時看得到改動，不送，請人重新確認。
+--   送簽的第一個交易先提交：改的一方等到鎖之後，在這裡看到送簽處理中，擋下（CS004）。
+-- 這裡另外對案件列取 FOR SHARE：沒有先鎖案件就寫入的程式，也會等送簽的交易提交後才判斷。
+-- 超過 10 分鐘沒有結果的列算中斷，不再擋（同 0521）；中斷的那次送簽之後才回來時，第二個交易再核對一次，不同就不成立。
+-- 讀 org.outbox 與點交證明用呼叫者的身分與 RLS：改得到這些列的交易，app.org_id 必然是案件的組織。
+-- 錯誤代碼固定是 CS004，應用程式把它轉成 409 與說明（src/lib/contract-sending.ts）。
+
+-- 誰能呼叫：app_rw，只讀自己組織的列。VOLATILE（預設）：每次呼叫取新的快照，等到鎖之後才看得到剛提交的 outbox 列。不得改成 STABLE。
+CREATE FUNCTION org.certificate_sending(p_org_id text, p_case_id text) RETURNS boolean
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  RETURN EXISTS (
+    SELECT 1 FROM org.outbox o JOIN org.inspection_certificates ic ON ic.org_id = o.org_id AND ic.id = o.subject_id
+     WHERE o.org_id = p_org_id AND o.subject_type = 'handover_certificate' AND ic.case_id = p_case_id
+       AND o.action = 'create_sign_task' AND o.status = 'sending'
+       AND o.updated_at > clock_timestamp() - interval '10 minutes');
+END
+$$;
+REVOKE ALL ON FUNCTION org.certificate_sending(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.certificate_sending(text, text) TO app_rw;
+
+CREATE FUNCTION org.refuse_while_certificate_sending(p_org_id text, p_case_id text) RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM 1 FROM org.cases c WHERE c.org_id = p_org_id AND c.id = p_case_id FOR SHARE;
+  IF org.certificate_sending(p_org_id, p_case_id) THEN
+    RAISE EXCEPTION '點交證明送簽處理中，承租人與共同承租人不得改' USING ERRCODE = 'CS004';
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION org.refuse_while_certificate_sending(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.refuse_while_certificate_sending(text, text) TO app_rw;
+
+-- 成員列只看承租人與共同承租人：出租人與簽章人員在證明上的姓名取自合約與登錄，不取這裡。
+CREATE FUNCTION org.case_tenants_certificate_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' AND OLD.relation IN ('lessee', 'co_lessee') THEN
+    PERFORM org.refuse_while_certificate_sending(OLD.org_id, OLD.case_id);
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW.relation IN ('lessee', 'co_lessee') THEN
+    PERFORM org.refuse_while_certificate_sending(NEW.org_id, NEW.case_id);
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END
+$$;
+REVOKE ALL ON FUNCTION org.case_tenants_certificate_guard() FROM PUBLIC;
+CREATE TRIGGER case_members_block_certificate_sending BEFORE INSERT OR UPDATE OR DELETE ON org.case_members
+  FOR EACH ROW EXECUTE FUNCTION org.case_tenants_certificate_guard();
+
+CREATE FUNCTION org.case_member_names_certificate_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    PERFORM org.refuse_while_certificate_sending(OLD.org_id, OLD.case_id);
+  END IF;
+  IF TG_OP <> 'DELETE' THEN
+    PERFORM org.refuse_while_certificate_sending(NEW.org_id, NEW.case_id);
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END
+$$;
+REVOKE ALL ON FUNCTION org.case_member_names_certificate_guard() FROM PUBLIC;
+CREATE TRIGGER case_member_names_block_certificate_sending BEFORE INSERT OR UPDATE OR DELETE ON org.case_member_names
+  FOR EACH ROW EXECUTE FUNCTION org.case_member_names_certificate_guard();
+
+-- ============================================================================
+-- 5. 上線前送簽的點交證明：不改檔，只印筆數
 --
 -- 點交證明送簽時，承租人與共同承租人的簽署人姓名取自當時的當事人名稱，那個名稱可能是別的組織先填的，已經印在 PDF 上。
 -- 可能受影響：已送簽（簽署中或已完成）的證明，有任何一位乙方簽署人，其姓名不是同一件案件的合約上同一個 email 的乙方姓名。
 -- 包租案件的乙方是業者，簽署人姓名取自登錄資料，不算。
+-- 這個數字只用來找出要人工核對的範圍，不能證明每一份都正確：
+--   不計入：送簽後已失效（撤回、作廢、逾期）的證明，簽署人當時也收到過檔案。
+--   可能少算：別的組織先填的姓名剛好和合約上的相同。可能多算：主辦組織在簽約後合法更正過姓名。
+-- 0 筆不代表所有歷史檔案都沒有問題。
 -- 部署紀錄是公開的，只印筆數。執行身分是 app_owner，org 的表是 FORCE RLS，所以逐一換組織脈絡，做完換回空的（做法同 0531）。
 -- certificate-notice:start
 DO $$

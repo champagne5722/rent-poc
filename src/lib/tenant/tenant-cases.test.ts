@@ -1,3 +1,4 @@
+import { SET_MEMBER_NAME_SQL } from '../pg/test-parties';
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import fs from 'fs';
 import os from 'os';
@@ -67,21 +68,22 @@ async function seedCase(options: SeedOptions = {}): Promise<{ caseId: string; co
     }
     for (const m of options.members ?? []) {
       const partyId = await findOrCreateParty(tx, m.email, m.name);
+      const memberId = newUlid();
       await tx.query(
-        // 姓名存在成員列（migration 0611）
-        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name, valid_period) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, $5, $6)`,
         [
-          newUlid(),
+          memberId,
           orgId,
           caseId,
           partyId,
           m.relation,
-          m.name,
           m.closed
             ? `[${PAST.toISOString()},2026-02-01T00:00:00Z)`
             : `[${PAST.toISOString()},)`,
         ],
       );
+      // 主辦組織替他填的姓名另存（migration 0611）：承租人端不論如何都讀不到這一個
+      await tx.query(SET_MEMBER_NAME_SQL, [memberId, m.name]);
     }
     if (contractId && options.file) {
       const taskId = newUlid();

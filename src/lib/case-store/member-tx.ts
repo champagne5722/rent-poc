@@ -11,7 +11,8 @@ import type { RequestContext } from '../request-context';
 // 依序執行四步，同一個交易：
 // 1. 以 app.party_id 經 self_read 查成員資格。查不到丟 Forbidden（not_a_member）。
 // 2. 由 authorize(tx, action, { type: 'case', id }) 檢查關係、動作與案件狀態。拒絕丟 Forbidden。
-// 3. 以案件的 org_id 執行 set_config('app.org_id', ..., true)，並設 app.member_view（這個交易看不到主辦組織替成員填的姓名）。案件換過手時，稽核與通知記在現在的經手方。
+// 3. 以案件的 org_id 執行 set_config('app.org_id', ..., true)。案件換過手時，稽核與通知記在現在的經手方。
+//    這個交易不是主辦組織自己開的（沒有 app.home_org_id）：主辦組織只給自己看的資料讀不到，例如替成員填的姓名（migration 0611）。
 // 4. 呼叫 fn。fn 只呼叫固定的 repository 方法，並同交易寫稽核紀錄。
 //
 // 第 3 步之後，這個交易看得到整個組織的資料。所以：
@@ -62,9 +63,8 @@ export async function withCaseMemberTx<R>(
     const grant = await authorize(partyTx, target.action, object);
     const relations = await relationsOf(partyTx, target.caseId, rc.partyId);
 
-    // 3. 切到案件所在的組織。app.member_view 標明讀寫的人是案件成員，不是主辦組織：
-    //    主辦組織替成員填的姓名只給主辦組織，資料庫的 org.case_member_name 靠它分辨（migration 0611）
-    await partyTx.query("SELECT set_config('app.org_id', $1, true), set_config('app.member_view', '1', true)", [orgId]);
+    // 3. 切到案件所在的組織
+    await partyTx.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
     // 案件換過手時，稽核與通知記在現在的經手方，不記在資料所在的組織（ADR-0122 決議 6，#1593）
     await partyTx.query("SELECT org.act_for_current_handler('case', $1)", [target.caseId]);
 

@@ -1,3 +1,4 @@
+import { SET_MEMBER_NAME_SQL } from '../pg/test-parties';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openCaseLedger } from '@/lib/case-ledger';
@@ -94,12 +95,13 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
         }
       });
 
-      it('登錄者也是案件成員、主辦組織替他填了姓名：屋主讀到的是他的帳號名稱，不是填的姓名（#1783）', async () => {
+      it('登錄者也是案件成員、主辦組織替他填了姓名：主辦組織與屋主讀到的登錄者相同，都是他的帳號名稱（#1783）', async () => {
         const caseId = await openedCase(caseKind, [[env.owner, 'lessor'], [env.practice, 'mandatary']]);
-        await env.ownerQuery(`UPDATE org.case_members SET display_name = '主辦填的姓名' WHERE case_id = $1 AND relation = 'mandatary'`, [caseId], env.practice.orgId);
+        const [{ id: memberId }] = await env.ownerQuery<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'mandatary'`, [caseId], env.practice.orgId);
+        await env.ownerQuery(SET_MEMBER_NAME_SQL, [memberId, '主辦填的姓名'], env.practice.orgId);
         await record(caseId, 30000);
         const [{ display_name: accountName }] = await env.ownerQuery<{ display_name: string }>('SELECT display_name FROM control.parties WHERE id = $1', [env.practice.partyId]);
-        expect((await read(env.practice, caseId))[0].recordedByName).toBe('主辦填的姓名');
+        expect((await read(env.practice, caseId))[0].recordedByName).toBe(accountName);
         expect((await read(env.owner, caseId))[0].recordedByName).toBe(accountName);
       });
 

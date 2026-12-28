@@ -74,7 +74,16 @@ function CheckView({ check, onRecheck }: Pick<CertificateSendPanelProps, 'check'
           description={
             <ul className={styles.reasonList}>
               {check.reasons.map((reason, i) => (
-                <li key={`${reason.code}-${reason.seatRuleId ?? ''}-${i}`}>{reason.message}</li>
+                <li key={`${reason.code}-${reason.seatRuleId ?? ''}-${i}`}>
+                  {reason.message}
+                  {/* 這個原因在別的地方處理時，直接給連結（#1783：缺姓名要能走到補填） */}
+                  {reason.action && (
+                    <>
+                      {' '}
+                      <Typography.Link href={reason.action.href}>{reason.action.label}</Typography.Link>
+                    </>
+                  )}
+                </li>
               ))}
             </ul>
           }

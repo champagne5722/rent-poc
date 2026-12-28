@@ -1,4 +1,4 @@
-// 案件（org.cases、case_members、case_events）。
+// 案件（org.cases、case_members、case_member_names、case_events）。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
@@ -34,6 +34,25 @@ const orgTables: Record<string, OrgTableCase> = {
          VALUES ($1, $2, $3, '0000000000000000000000PEN1', 'lessor')`,
         [id, orgId, caseId],
       );
+      return id;
+    },
+  },
+  'org.case_member_names': {
+    // 主辦組織替一列成員填的姓名（migration 0611）。主鍵就是成員列的編號
+    async seed(tx, orgId) {
+      const caseId = await seedCase(tx, orgId);
+      await tx.query(
+        `INSERT INTO control.parties (id, email, display_name)
+         VALUES ('0000000000000000000000PEN1', 'penetration-member@example.com', '滲透測試成員')
+         ON CONFLICT DO NOTHING`,
+      );
+      const id = newUlid();
+      await tx.query(
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation)
+         VALUES ($1, $2, $3, '0000000000000000000000PEN1', 'co_lessee')`,
+        [id, orgId, caseId],
+      );
+      await tx.query(`INSERT INTO org.case_member_names (id, org_id, case_id, display_name) VALUES ($1, $2, $3, '滲透測試姓名')`, [id, orgId, caseId]);
       return id;
     },
   },

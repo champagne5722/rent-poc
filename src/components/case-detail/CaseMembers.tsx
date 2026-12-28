@@ -69,7 +69,8 @@ export default function CaseMembers({
   };
 
   return (
-    <section aria-label="案件成員">
+    // id 是送簽被擋與收款帳戶持有人選單「到案件成員填寫姓名」連結的錨點（caseMembersHref）；捲動時不被固定的頁首蓋住
+    <section id="case-members" aria-label="案件成員" className="scroll-mt-20">
       <div className="flex min-h-9 items-center gap-2 text-sm">
         <h2 className="font-medium">案件成員</h2>
         <span className="text-muted-foreground tabular-nums">{active}</span>

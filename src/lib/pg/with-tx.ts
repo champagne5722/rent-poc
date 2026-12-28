@@ -28,7 +28,7 @@ export interface CaseRecordRef {
 }
 
 /**
- * 一般請求、逐組織的 job。設定 app.org_id，有 partyId 時再設 app.party_id。
+ * 一般請求、逐組織的 job。設定 app.org_id 與 app.home_org_id（這個交易是哪個組織自己開的），有 partyId 時再設 app.party_id。
  *
  * `system`：排程、派送與簽署回報這類沒有人在操作的工作才寫 `system: true`。
  * 案件換手之後，資料仍放在原來的組織，原來的組織讀寫不到（ADR-0122 決議 4，#1593），但到期提醒與簽署結果仍要處理。
@@ -128,7 +128,11 @@ function requireTicket(value: unknown): string {
 function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
   switch (ctx.kind) {
     case 'org': {
-      const s: Array<[string, string]> = [['app.org_id', requireUlid(ctx.orgId, 'orgId')]];
+      const orgId = requireUlid(ctx.orgId, 'orgId');
+      // app.home_org_id：這個交易是哪個組織自己開的。只在這裡設定；中途把 app.org_id 切到別的組織的交易
+      //（withCaseMemberTx、withCaseHandlerTx、資料庫的定義者函式）不會跟著換，所以讀不到那個組織只給自己看的資料
+      //（主辦組織替案件成員填的姓名，migration 0611）
+      const s: Array<[string, string]> = [['app.org_id', orgId], ['app.home_org_id', orgId]];
       if (ctx.partyId !== undefined) s.push(['app.party_id', requireUlid(ctx.partyId, 'partyId')]);
       if (ctx.system !== undefined) {
         if (ctx.system !== true || ctx.partyId !== undefined) throw new Error('withTx 的 system 只給沒有使用者的系統工作');
@@ -144,6 +148,8 @@ function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
     case 'operator':
       return [
         ['app.org_id', requireUlid(ctx.orgId, 'orgId')],
+        // 平台營運者帶工單進入組織時，讀得到的範圍和那個組織自己相同（見上面 org 脈絡的說明）
+        ['app.home_org_id', requireUlid(ctx.orgId, 'orgId')],
         ['app.operator_id', requireUlid(ctx.operatorId, 'operatorId')],
         ['app.ticket_id', requireTicket(ctx.ticketId)],
       ];

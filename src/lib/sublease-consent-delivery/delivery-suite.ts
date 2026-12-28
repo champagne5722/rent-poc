@@ -1,3 +1,4 @@
+import { CLEAR_CASE_MEMBER_NAMES_SQL } from '../pg/test-parties';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addCaseMember, replaceTenantMemberEmail } from '@/lib/case-store';
 import { lockCase } from '@/lib/case-store/case-lock';
@@ -78,8 +79,8 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       ]);
       await inHost(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       await inHost(LINK_CASE_SQL, [caseId, 'sublet_under', masterId]);
-      // 姓名存在成員列（migration 0611）：組織替成員填的姓名不寫進當事人
-      if (options.member !== false) await inHost(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, 'lessee', '李小姐')`, [newUlid(), orgId(), caseId, partyId]);
+      // 承租人的姓名不另外存：主辦組織讀到的是合約上的乙方姓名（migration 0611）
+      if (options.member !== false) await inHost(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), orgId(), caseId, partyId]);
       await inHost(`INSERT INTO org.documents (id, org_id, case_id, document_type, field_values) VALUES ($1, $2, $3, 'sublease_consent', $4::jsonb)`, [documentId, orgId(), masterId, JSON.stringify({ units: [{ address: ADDRESS }] })]);
       await inHost(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [documentId]);
       if (options.file !== false) {
@@ -216,7 +217,7 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       const s = await seed();
       const partyId = await correctEmail(s.caseId, s.partyId, freshEmail());
       await correctEmail(s.caseId, partyId, freshEmail());
-      await inHost('UPDATE org.case_members SET display_name = NULL WHERE case_id = $1', [s.caseId]);
+      await inHost(CLEAR_CASE_MEMBER_NAMES_SQL, [s.caseId]);
       expect(await lessee(s.caseId)).toMatchObject({ relation: 'lessee', name: '李小姐' });
     });
 

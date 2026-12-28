@@ -84,11 +84,12 @@ async function buildEnv(db: PGliteInterface, withTx: WithTx, close: () => Promis
     kindId,
     ownerQuery: (sql, params = [], orgId) =>
       kit.owner(async () => {
-        await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId ?? '']);
+        // 兩個都設：這個查詢當成那個組織自己開的，才寫得進只給組織自己的表（org.case_member_names）
+        await db.query(`SELECT set_config('app.org_id', $1, false), set_config('app.home_org_id', $1, false)`, [orgId ?? '']);
         try {
           return (await db.query(sql, params)).rows as never;
         } finally {
-          await db.query(`SELECT set_config('app.org_id', '', false)`);
+          await db.query(`SELECT set_config('app.org_id', '', false), set_config('app.home_org_id', '', false)`);
         }
       }),
     async register(actor, kindName, extra = {}, clock = {}) {

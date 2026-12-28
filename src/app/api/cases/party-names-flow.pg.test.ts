@@ -174,7 +174,8 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL：上線前的資料走完日常�
   });
 
   it('屋主（別的組織）與承租人端：讀不到主辦組織之後補填的姓名；自己那一列是自己的帳號名稱', async () => {
-    expect((await rename(managed.caseId, 'co_lessee', '主辦補填的共同承租人')).status).toBe(200);
+    // 代管租賃的成員 route 要有委託的連結才放行，這份舊資料沒有建委託案件：補填直接走同一個寫入函式
+    expect(await inA(async (tx) => setTenantMemberName(tx, managed.caseId, await memberIdOfTx(tx, managed.caseId, 'co_lessee'), '主辦補填的共同承租人'))).toMatchObject({ ok: true, changed: true });
     actAsContext({ kind: 'org', orgId: orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: managed.owner, role: 'admin', requestId: 't' });
     // 完成的租約是屋主自己簽的：看得到合約上的承租人；共同承租人不在合約上
     expect(await membersOf(managed.caseId)).toEqual([`co_lessee [${HIDDEN}]`, 'lessee [代管合約上的承租人]', 'lessor [house-owner]']);

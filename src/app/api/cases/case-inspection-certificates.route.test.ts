@@ -264,7 +264,11 @@ describe('POST .../certificates/[certId]/check：送簽前檢查', () => {
     const seed = await seedCase({ lessees: [{ email: 'tenant@example.com', name: '王大同' }, { email: 'co@example.com', name: '李共同' }] });
     const id = await generate(seed);
     const setName = (name: string | null) =>
-      withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.case_members SET display_name = $2 WHERE case_id = $1 AND relation = 'co_lessee'`, [seed.caseId, name]));
+      withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+        const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'co_lessee'`, [seed.caseId]);
+        if (name === null) await tx.query(`DELETE FROM org.case_member_names WHERE id = $1`, [rows[0].id]);
+        else await setMemberDisplayName(tx, seed.caseId, rows[0].id, name);
+      });
     await setName(null);
     const blocked = (await json(await check(seed, id, { practitioner: CHEN }))).data;
     expect(blocked.ok).toBe(false);
@@ -870,7 +874,7 @@ describe('點交證明上的姓名與送簽當下的資料（#1783）', () => {
       expect(res.status).toBe(409);
       expect(await json(res)).toMatchObject({ code: 'certificate_sending' });
     }
-    await kit.asOwner((db) => db.query(`UPDATE org.outbox SET status = 'failed' WHERE id = $1`, [outboxId]));
+    await inA((tx) => tx.query(`UPDATE org.outbox SET status = 'failed' WHERE id = $1`, [outboxId]));
     expect((await attempts()).map((r) => r.status)).toEqual([200, 200, 201]);
   });
 });

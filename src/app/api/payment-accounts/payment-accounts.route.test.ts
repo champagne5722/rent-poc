@@ -1,3 +1,4 @@
+import { SET_MEMBER_NAME_SQL } from '@/lib/pg/test-parties';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '@/lib/pg/database';
@@ -256,8 +257,10 @@ describe('GET /api/payment-accounts/holder-options', () => {
         `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '測試案件')`,
         [caseId, kit.orgA],
       );
-      // 姓名是本組織在成員列填的（migration 0611）；沒有姓名的承租人不列入選單
-      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, 'lessee', '林承租')`, [newUlid(), kit.orgA, caseId, tenant]);
+      // 姓名是本組織替這位成員填的（migration 0611）；沒有姓名的承租人不列入選單
+      const memberId = newUlid();
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [memberId, kit.orgA, caseId, tenant]);
+      await tx.query(SET_MEMBER_NAME_SQL, [memberId, '林承租']);
     });
     const body = await json(await getHolderOptions());
     expect(body.data.filter((o: { partyId: string }) => o.partyId === tenant)).toEqual([{ partyId: tenant, displayName: '林承租' }]);

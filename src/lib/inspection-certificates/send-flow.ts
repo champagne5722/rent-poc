@@ -3,8 +3,12 @@ import { caseNotFound } from '../case-store/route';
 import { jsonError, jsonOk } from '../http';
 import { readInOrgTx } from '../org-route';
 import { getPracticeRegistry } from '../practice-registry';
-import { findCertificate } from './repository';
+import { lockCase } from '../case-store/case-lock';
+import type { OrgTx } from '../pg/with-tx';
+import { SigningRefusal } from '../signing-module/subscriber';
+import { findCertificate, findCertificateById } from './repository';
 import {
+  certificateSendKey,
   evaluateCertificateSend,
   loadCertificateSendFacts,
   type CertificatePractitionerInput,
@@ -96,4 +100,26 @@ function loadFailureResponse(reason: 'not_found' | 'wrong_state' | 'not_applicab
 /** 送簽前檢查不通過時的回應：與合約的送簽相同，400 加原因清單。 */
 export function sendBlockedResponse(evaluation: Extract<CertificateSendEvaluation, { ok: false }>): Response {
   return jsonOk({ error: `無法送簽：${evaluation.reasons.map((r) => r.message).join('。')}`, reasons: evaluation.reasons }, { status: 400 });
+}
+
+/** 讀完送簽資料之後，簽署人的資料被改過（改姓名、更正 Email、加入或拿掉承租人）。不送，請使用者重新確認。 */
+export class CertificateMembersChanged extends SigningRefusal {
+  readonly code = 'members_changed';
+  constructor() {
+    super(409, '承租人或共同承租人的資料在送簽前有變動，沒有送出。請重新整理，確認簽署人之後再送簽');
+  }
+}
+
+/**
+ * 簽署模組的 verifyInTx（#1783）：送出的簽署人和文件內容必須和讀取當時相同。建立簽署任務之前、寫回結果之前各核對一次。
+ * 先鎖案件：改姓名、更正 Email、加入共同承租人也先鎖案件，兩邊排隊，核對之後、提交之前沒有人能改。
+ * 提交之後到簽署服務回來之前，由資料庫擋下這些改動（migration 0611 第 4 段）。
+ * `key` 是讀取當時的 certificateSendKey。
+ */
+export async function verifyCertificateSend(tx: OrgTx, certificateId: string, key: string): Promise<void> {
+  const certificate = await findCertificateById(tx, certificateId);
+  if (!certificate) throw new CertificateMembersChanged();
+  await lockCase(tx, certificate.caseId);
+  const loaded = await loadCertificateSendFacts(tx, certificate);
+  if (!loaded.ok || certificateSendKey(loaded.facts) !== key) throw new CertificateMembersChanged();
 }

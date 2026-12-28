@@ -37,8 +37,14 @@ export async function seedOrgMember(
   return partyId;
 }
 
-// 成員的姓名存在成員列。當事人的名稱當成這個組織替他填的姓名，一起寫進成員列
-const TYPED_NAME = `(SELECT nullif(btrim(p.display_name), '') FROM control.parties p WHERE p.id = $4)`;
+/** 測試備資料用：寫入或改掉主辦組織替一列成員（$1）填的姓名（$2）。必須在主辦組織自己的交易執行（migration 0611）。 */
+export const SET_MEMBER_NAME_SQL = `
+  INSERT INTO org.case_member_names (id, org_id, case_id, display_name)
+  SELECT m.id, m.org_id, m.case_id, $2 FROM org.case_members m WHERE m.id = $1
+  ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name`;
+
+/** 測試備資料用：清掉主辦組織替一件案件（$1）的成員填的姓名，變成上線前就有的成員的樣子。 */
+export const CLEAR_CASE_MEMBER_NAMES_SQL = `DELETE FROM org.case_member_names WHERE case_id = $1`;
 
 /** 把已存在的 party 加為案件成員。案件要先存在（seedCases）。回傳 party ID。 */
 export async function seedCaseMember(
@@ -48,14 +54,21 @@ export async function seedCaseMember(
   partyId: string,
   options: { relation?: string; ended?: boolean } = {},
 ): Promise<string> {
-  await withTx({ kind: 'org', orgId }, (tx) =>
-    tx.query(
+  const id = newUlid();
+  await withTx({ kind: 'org', orgId }, async (tx) => {
+    await tx.query(
       options.ended
-        ? `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period, display_name)
-           VALUES ($1, $2, $3, $4, $5, tstzrange(now() - interval '2 days', now() - interval '1 day', '[)'), ${TYPED_NAME})`
-        : `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, $5, ${TYPED_NAME})`,
-      [newUlid(), orgId, caseId, partyId, options.relation ?? 'lessee'],
-    ),
-  );
+        ? `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
+           VALUES ($1, $2, $3, $4, $5, tstzrange(now() - interval '2 days', now() - interval '1 day', '[)'))`
+        : `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`,
+      [id, orgId, caseId, partyId, options.relation ?? 'lessee'],
+    );
+    // 當事人的名稱當成這個組織替他填的姓名，寫進主辦組織自己的表
+    await tx.query(
+      `INSERT INTO org.case_member_names (id, org_id, case_id, display_name)
+       SELECT $1, $2, $3, btrim(p.display_name) FROM control.parties p WHERE p.id = $4 AND btrim(p.display_name) <> ''`,
+      [id, orgId, caseId, partyId],
+    );
+  });
   return partyId;
 }

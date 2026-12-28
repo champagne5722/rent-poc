@@ -395,7 +395,7 @@ export async function settleContractLessee(
   contract: { id: string; fields: { tenantName: string; tenantEmail: string } },
   options: { now: Date },
 ): Promise<void> {
-  const { tenantName, tenantEmail } = contract.fields;
+  const { tenantEmail } = contract.fields;
   const currentId = (await getCase(tx, caseId))?.currentContractId ?? null;
   if (currentId !== null && currentId !== contract.id) {
     const other = await getContract(tx, currentId);
@@ -403,7 +403,7 @@ export async function settleContractLessee(
   }
   const current = await findCurrentLessee(tx, caseId, tenantEmail);
   const email = normalizePartyEmail(tenantEmail ?? '');
-  const partyId = current?.partyId ?? (email === null ? null : await findOrCreateParty(tx, email, tenantName));
+  const partyId = current?.partyId ?? (email === null ? null : await findOrCreateParty(tx, email));
   for (const former of await listActiveLessees(tx, caseId)) {
     if (former.partyId === partyId) continue;
     await closeMemberPeriod(tx, former.memberId);
@@ -417,11 +417,8 @@ export async function settleContractLessee(
       payload: { relation: 'lessee', party_id: former.partyId },
     });
   }
-  if (partyId === null) return;
-  // 姓名用合約上填的乙方姓名，存在成員列（各組織只看得到自己填的姓名，migration 0611）。
-  // 乙方已經是承租人時，成員列上的姓名跟著這份合約更新：舊版留下沒有姓名的列也在這裡補上
-  const added = await addCaseMember(tx, caseId, { partyId, relation: 'lessee', displayName: tenantName }, { now: options.now });
-  if (!added && current) await setMemberDisplayName(tx, caseId, current.memberId, tenantName);
+  // 承租人的姓名不另外抄一份：主辦組織讀到的就是這件案件合約上的乙方姓名（org.case_member_name，migration 0611）
+  if (partyId !== null) await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now: options.now });
 }
 
 export type ReplaceMemberEmailResult =
@@ -458,8 +455,8 @@ export async function replaceTenantMemberEmail(
   if (email === old.email) return { ok: false, reason: 'same_email' };
   if (await isEmailActiveMember(tx, caseId, email)) return { ok: false, reason: 'already_member' };
 
-  // 姓名：這次另外填了就用它，沒有就沿用這件案件裡原本替他填的（old.displayName 取自成員列與本案合約，不取別的組織填的，也不取帳號名稱）
-  const displayName = input.displayName?.trim() || old.displayName || null;
+  // 姓名：這次另外填了就用它，沒有就沿用主辦組織原本替這一列填的。合約上的姓名不抄：讀取時沿更正紀錄找回
+  const displayName = input.displayName?.trim() || old.ownName || null;
   const newPartyId = await findOrCreateParty(tx, email);
   // 先加新列再關舊列：加入被唯一索引擋下（並行的請求搶先加了同一個人）時，回 already_member，舊列原封不動。
   // 成員列在上面已 FOR UPDATE 鎖住，同一列的並行更新會排隊，後到的看到 not_active

@@ -60,7 +60,34 @@ interface HolderOption {
   displayName: string;
 }
 
-type HolderOptionsState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; options: HolderOption[]; selfPartyId: string | null };
+/** 有承租人或共同承租人還沒有姓名的案件：他們不在選單內，要先到案件成員補填（#1783）。 */
+interface MissingNameCase {
+  caseId: string;
+  title: string | null;
+  count: number;
+  href: string;
+}
+
+type HolderOptionsState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; options: HolderOption[]; selfPartyId: string | null; missingNames: MissingNameCase[] };
+
+/** 選單下方的說明：有人因為沒有姓名而不在選單時，列出要去補填的案件。 */
+export function HolderMissingNames({ cases }: { cases: readonly MissingNameCase[] }) {
+  if (cases.length === 0) return null;
+  return (
+    <span>
+      還沒填姓名的承租人與共同承租人不在選單內。填好之後就能選：
+      {cases.map((c, i) => (
+        <span key={c.caseId}>
+          {i > 0 && '、'}
+          <Typography.Link href={c.href}>{`${c.title ?? '案件'}（${c.count} 位）`}</Typography.Link>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 interface EditorProps {
   target: EditorTarget | null;
@@ -95,9 +122,9 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
           setHolders({ status: 'error' });
           return;
         }
-        const body = (await res.json()) as { data: HolderOption[]; selfPartyId: string | null };
+        const body = (await res.json()) as { data: HolderOption[]; selfPartyId: string | null; missingNames?: MissingNameCase[] };
         if (cancelled) return;
-        setHolders({ status: 'ready', options: body.data, selfPartyId: body.selfPartyId });
+        setHolders({ status: 'ready', options: body.data, selfPartyId: body.selfPartyId, missingNames: body.missingNames ?? [] });
         const current = form.getFieldsValue(['holderKind', 'holderPartyId']) as Pick<FormValues, 'holderKind' | 'holderPartyId'>;
         const self = body.data.find((o) => o.partyId === body.selfPartyId);
         if (isNew && self && current.holderKind !== 'other' && !current.holderPartyId) {
@@ -209,9 +236,17 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
                 validateStatus={holders.status === 'error' ? 'error' : undefined}
                 help={holders.status === 'error' ? '無法載入成員清單，請關閉後重新開啟' : undefined}
                 extra={
-                  holders.status === 'ready' && holderOptions.length === 0
-                    ? '目前沒有可選的成員。'
-                    : '只能選本組織的成員與案件成員。系統會替每位持有人保留一個現金收取帳戶。'
+                  <>
+                    {holders.status === 'ready' && holderOptions.length === 0
+                      ? '目前沒有可選的成員。'
+                      : '只能選本組織的成員與案件成員。系統會替每位持有人保留一個現金收取帳戶。'}
+                    {holders.status === 'ready' && holders.missingNames.length > 0 && (
+                      <>
+                        <br />
+                        <HolderMissingNames cases={holders.missingNames} />
+                      </>
+                    )}
+                  </>
                 }
               >
                 <Select

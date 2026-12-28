@@ -45,6 +45,7 @@ export interface TenantCaseDetail {
   monthlyRent: number | null;
   relation: TenantRelation;
   /** 出租人的名稱（案件的 lessor 成員）。轉租案件是包租業者。 */
+  /** 出租人的姓名。沒有權限看的合成一個「沒有權限看姓名」放在最後；案件沒有出租人成員時是空清單。 */
   lessorNames: string[];
   /** 沒有合約（後繼案件）是 null。 */
   contract: TenantContractView | null;

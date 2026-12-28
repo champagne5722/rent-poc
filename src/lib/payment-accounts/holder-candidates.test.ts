@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from '../pg/drivers';
 import { seedCases, testCaseId } from '../pg/test-cases';
 import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
-import { seedCaseMember, seedOrgMember, seedParty } from '../pg/test-parties';
+import { seedCaseMember, seedOrgMember, seedParty, SET_MEMBER_NAME_SQL } from '../pg/test-parties';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { isHolderCandidate, listHolderCandidates } from './holder-candidates';
@@ -60,7 +60,10 @@ describe('收款帳戶持有人的候選清單', () => {
     await inA((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), orgA, CASE_A, tenant]));
     expect(await inA((tx) => listHolderCandidates(tx))).toEqual([]);
     expect(await inA((tx) => isHolderCandidate(tx, tenant))).toBe(true);
-    await inA((tx) => tx.query(`UPDATE org.case_members SET display_name = '甲填的姓名' WHERE org_id = $1 AND party_id = $2`, [orgA, tenant]));
+    await inA(async (tx) => {
+      const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE org_id = $1 AND party_id = $2`, [orgA, tenant]);
+      await tx.query(SET_MEMBER_NAME_SQL, [rows[0].id, '甲填的姓名']);
+    });
     expect(await inA((tx) => listHolderCandidates(tx))).toEqual([{ partyId: tenant, displayName: '甲填的姓名' }]);
     expect(await withTx({ kind: 'org', orgId: orgB }, (tx) => listHolderCandidates(tx))).toEqual([{ partyId: tenant, displayName: '乙填的姓名' }]);
   });

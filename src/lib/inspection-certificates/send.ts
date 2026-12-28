@@ -26,7 +26,7 @@ import type { Contract, ContractFields, SignatureField } from '../types';
 import { blank } from '../contract-clauses';
 import { certificateSignatureFields, MAX_SIGNATURE_SEATS, type CertificatePdfSeat } from './pdf';
 import type { InspectionCertificate } from './types';
-import { CASE_MEMBER_NAME_SQL } from '../case-store/party-name-sql';
+import { DOCUMENT_MEMBER_NAME_SQL } from '../case-store/party-name-sql';
 
 // 點交證明送簽前的準備（MIL-138 段二決定 4、5）。
 //
@@ -47,8 +47,11 @@ export interface CertificateCaseFacts {
 }
 
 export interface Lessee {
+  /** 成員列的編號。 */
+  memberId: string;
   partyId: string;
   relation: 'lessee' | 'co_lessee';
+  /** 印在證明上的姓名：有已經完成的合約用合約上的，沒有的用主辦組織填的，都沒有是空字串（org.case_member_document_name）。 */
   name: string;
   email: string;
 }
@@ -105,10 +108,13 @@ export async function loadCaseFacts(tx: OrgTx, caseId: string): Promise<(Certifi
   return { caseKind: r.case_kind, businessType: r.business_type, title: r.title, state: r.state, currentContractId: r.current_contract_id };
 }
 
-/** 案件目前有效的承租人與共同承租人。承租人在前，共同承租人依加入順序。 */
+/**
+ * 案件目前有效的承租人與共同承租人。承租人在前，共同承租人依加入順序。
+ * 姓名是印在證明上的那一個（簽的人都看得到），不是案件頁顯示的：主辦組織另外替承租人填的姓名不印，有完成的合約就用合約上的。
+ */
 export async function loadLessees(tx: OrgTx, caseId: string): Promise<Lessee[]> {
-  const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
-    `SELECT m.party_id, m.relation, ${CASE_MEMBER_NAME_SQL('m.id')} AS display_name, p.email
+  const { rows } = await tx.query<{ id: string; party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
+    `SELECT m.id, m.party_id, m.relation, ${DOCUMENT_MEMBER_NAME_SQL('m.id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true)
         AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()
@@ -120,7 +126,7 @@ export async function loadLessees(tx: OrgTx, caseId: string): Promise<Lessee[]> 
   for (const r of rows) {
     if (seen.has(r.party_id)) continue;
     seen.add(r.party_id);
-    lessees.push({ partyId: r.party_id, relation: r.relation, name: r.display_name, email: r.email });
+    lessees.push({ memberId: r.id, partyId: r.party_id, relation: r.relation, name: r.display_name, email: r.email });
   }
   return lessees;
 }
@@ -172,14 +178,38 @@ export type CertificateSendEvaluation =
     }
   | { ok: false; reasons: CertificateBlockReason[] };
 
-/** 送簽前檢查的原因。除了 checkSendPreconditions 的原因，另有承租人人數超過一頁簽署欄放得下的上限。 */
-export type CertificateBlockReason = Omit<SendBlockReason, 'code'> & { code: SendBlockReason['code'] | 'too_many_lessees' | 'lessee_name_missing' };
+/**
+ * 送簽前檢查的原因。除了 checkSendPreconditions 的原因，另有承租人人數超過一頁簽署欄放得下的上限，與承租人或共同承租人沒有姓名。
+ * `action`：這個原因在哪裡處理。畫面把它顯示成連結，使用者不必自己找。
+ */
+export type CertificateBlockReason = Omit<SendBlockReason, 'code'> & {
+  code: SendBlockReason['code'] | 'too_many_lessees' | 'lessee_name_missing';
+  action?: { label: string; href: string };
+};
 
 const blockReason = (code: CertificateBlockReason['code'], message: string, seatRuleId?: string): CertificateBlockReason => ({
   code,
   message,
   ...(seatRuleId ? { seatRuleId } : {}),
 });
+
+/** 案件詳情的「案件成員」區：缺姓名時補填的地方。錨點在 src/components/case-detail/CaseMembers.tsx。 */
+export const caseMembersHref = (caseId: string): string => `/cases/${encodeURIComponent(caseId)}#case-members`;
+export const FILL_MEMBER_NAME_LABEL = '到案件成員填寫姓名';
+
+/**
+ * 送簽當下要和讀取時一致的資料（#1783）：簽署人是誰、姓名與 Email，以及取當事人的那一份合約。
+ * 讀完之後有人改了姓名、更正了 Email 或加了共同承租人，這個值就不同，送簽不成立。
+ */
+export function certificateSendKey(facts: Pick<CertificateSendFacts, 'contract' | 'lessees'>): string {
+  const { contract, lessees } = facts;
+  return JSON.stringify([
+    contract.id,
+    contract.status,
+    (['party_a', 'party_b'] as const).map((role) => signerOf(contract, role)),
+    lessees.map((l) => [l.memberId, l.partyId, l.relation, l.name, l.email]),
+  ]);
+}
 
 /** 規則表的席位裡，執業主體是甲方或乙方的當事人角色。轉租是甲方，包租是乙方，租賃代管沒有。 */
 function entityPartyRoleOf(plan: SignaturePlan): 'party_a' | 'party_b' | null {
@@ -263,10 +293,18 @@ export async function evaluateCertificateSend(
     return { ok: false, reasons: [blockReason('too_many_lessees', `承租人最多 ${MAX_SIGNATURE_SEATS - plan.seats.length + 1} 位，目前有 ${lessees.length} 位`)] };
   }
 
-  // 簽署人的姓名會印在證明上、交給簽署服務。承租人與共同承租人的姓名是主辦組織自己填的（migration 0611），
-  // 上線前就有的成員可能還沒填：不送出姓名空白的簽署人，先請主辦組織在案件成員填寫
+  // 簽署人的姓名會印在證明上、交給簽署服務，簽的人都看得到。來源是完成的合約，沒有的用主辦組織填的（migration 0611）。
+  // 上線前就有的共同承租人可能還沒填：不送出姓名空白的簽署人，並指到案件成員補填的地方
   if (lessees.some((l) => l.name.trim() === '')) {
-    return { ok: false, reasons: [blockReason('lessee_name_missing', '有承租人或共同承租人還沒有填姓名，請先在案件成員填寫')] };
+    return {
+      ok: false,
+      reasons: [
+        {
+          ...blockReason('lessee_name_missing', '有承租人或共同承租人還沒有填姓名。姓名會印在點交證明上，請先在案件成員填寫'),
+          action: { label: FILL_MEMBER_NAME_LABEL, href: caseMembersHref(facts.certificate.caseId) },
+        },
+      ],
+    };
   }
 
   const { contract } = facts;
