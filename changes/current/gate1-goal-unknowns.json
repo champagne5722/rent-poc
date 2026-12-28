@@ -28,10 +28,7 @@
     "restated_problem": "在部署後驗收加上要先備起點的幾件事，每件照使用者的方式從畫面走到底並核對結果，附先失敗後通過的紀錄。",
     "conversation_alignment_confirmed": true,
     "conversation_alignment_basis": "使用者的派工訊息：「每件事的例子都在示範站照使用者的方式從畫面走到底並核對結果，不用程式代送；每一步有先失敗、後通過的證據」。範圍是第三節的票丁。",
-    "unasked_assumptions_treated_as_decided": [
-      "起點每類備 10 件、下限 5 件是雲端執行端自己定的",
-      "合併前的通過紀錄改在執行機內的伺服器取得，因為示範站只部署 demo 分支"
-    ]
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {

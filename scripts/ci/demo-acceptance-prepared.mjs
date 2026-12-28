@@ -437,7 +437,9 @@ export async function preparedAcceptance({ check, login, sessions, get, newConte
     await claimed.fill(ownerName);
     const acquired = page.getByLabel(UI.register.acquiredAt);
     await acquired.fill(acquiredOn);
-    await acquired.press('Enter');
+    // 用 Tab 收起日期欄：按 Enter 會連整張表單一起送出，之後就按不到按鈕
+    await acquired.press('Tab');
+    must((await acquired.inputValue()) === acquiredOn, `「${UI.register.acquiredAt}」沒有留住填的日期`);
     await page.getByRole('button', { name: UI.register.send }).click();
     await page.getByRole('button', { name: UI.register.send }).waitFor({ state: 'detached', timeout: 30_000 });
     return id;

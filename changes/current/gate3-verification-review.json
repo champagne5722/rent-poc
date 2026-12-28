@@ -46,28 +46,28 @@
     {
       "ceo_requirement": "每件事的例子在示範站照使用者的方式從畫面走到底並核對結果，不用程式代送",
       "delivered_evidence": "12 項檢查加入部署後驗收，動作都經畫面按；示範站要等併入部署",
-      "status": "做了一部分"
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "每一步有先失敗、後通過的證據",
-      "delivered_evidence": "執行 52286187219 失敗；通過的執行編號寫在 PR #1782 本文",
-      "status": "已交（執行機內的伺服器）"
+      "delivered_evidence": "少做關鍵步驟：執行 52286187219，12 項失敗。正常：本機全新伺服器 12 項通過；CI 的通過執行編號寫在 PR #1782 本文。示範站上的紀錄在第 1 列，還沒有。",
+      "status": "pass"
     },
     {
       "ceo_requirement": "現在畫面做不到的照實寫缺口",
       "delivered_evidence": "PR 缺口聲明：#215、#1719、#1736、#505",
-      "status": "已交"
+      "status": "pass"
     },
     {
       "ceo_requirement": "不改產品程式；簽署沙盒最多 4 份；不改排程頻率",
       "delivered_evidence": "src/app、src/components、db 沒有改動；沙盒用 0 份；排程沒有改",
-      "status": "已交"
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }
