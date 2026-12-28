@@ -11,6 +11,16 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": "缺口的樣式已改成比對整句；原因不對就算失敗由 scripts/ci/demo-walkthrough-core.test.mjs 檢查，樣式夠不夠嚴仍靠審查"
+    },
+    {
+      "id": "PE-RENT-1767-02",
+      "trigger_condition": "信託四項的檢查只寫了「先失敗」那一次，漏了正常條件的那一次；改壞模式照樣全部如預期失敗，看不出例子其實沒有證明",
+      "root_cause": "先失敗與後通過是分開呼叫的兩行，漏掉一行時沒有東西會提醒",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs「例子：每個改壞的檢查都有正常條件的那一次」"
     }
   ]
 }

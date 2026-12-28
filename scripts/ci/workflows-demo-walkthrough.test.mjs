@@ -327,3 +327,18 @@ test('改壞模式：示範站走查的 workflow 不得設 WALK_BREAK；走查�
   assert.doesNotMatch(code(await read(WORKFLOW)), /WALK_BREAK/);
   assert.match(code(await read('e2e/walkthrough/self-rental.walk.ts')), /breakMode\(process\.env\.WALK_BREAK, DEMO \? 'demo' : 'local'\)/);
 });
+
+test('例子：每個改壞的檢查都有正常條件的那一次；9 件事的 33 個例子都有對應的步驟或寫明沒有執行', async () => {
+  const main = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  const rules = code(await read('e2e/walkthrough/self-rental-rules.ts'));
+  for (const text of [main, rules]) {
+    const failed = [...text.matchAll(/failFirst\(b, \w+, (?:\{ \.\.\.)?(\w+)/g)].map((m) => m[1]);
+    assert.ok(failed.length > 0);
+    for (const name of new Set(failed)) assert.ok(text.includes(`verify(b, ${name})`), `${name} 只有先失敗，沒有後通過`);
+  }
+  const wanted = { 'F01-C01': 4, 'F01-C02': 3, 'F01-C03': 3, 'F01-C04': 3, 'F05-C01': 3, 'F05-C02': 4, 'F05-C03': 4, 'F17-C01': 5, 'F17-C02': 4 };
+  const ids = Object.entries(wanted).flatMap(([item, count]) => Array.from({ length: count }, (_, i) => `${item}-E0${i + 1}`));
+  assert.equal(ids.length, 33);
+  const found = new Set((main + rules).match(/F\d{2}-C\d{2}-E\d{2}/g));
+  assert.deepEqual(ids.filter((id) => !found.has(id)), []);
+});

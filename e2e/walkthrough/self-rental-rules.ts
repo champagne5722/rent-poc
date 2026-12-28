@@ -212,6 +212,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
       await decideOnDesk(ctx.desk(), true);
     });
   }
+  await verify(b, trust);
 
   const inReview: Example = {
     examples: ['F01-C02-E01'],
@@ -672,10 +673,25 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   };
   await failFirst(b, broken, changedContent, cleared(false));
   await verify(b, changedContent);
+  const deliverySaved: Example = {
+    examples: ['F05-C02-E04'],
+    label: '回到文件頁後，寫明照新的交付日算出的最早可簽日',
+    broken: '還沒重新記交付日就檢查',
+    because: /文件頁寫明最早可簽日/,
+    check: async () => {
+      await visit(on(A()), `/contracts/${contractId}`);
+      await expect(A().getByText(`最早可簽日是 ${taipeiDate(4)}`).first(), '文件頁寫明最早可簽日是交付日加 4 天').toBeVisible({ timeout: 10_000 });
+    },
+  };
+  await failFirst(b, broken, deliverySaved);
   await b.step('重新交付：交付日記今天，按「儲存並回到文件頁」', 'screen', async () => {
+    await visit(on(A()), `/contracts/${contractId}`);
+    await openEditor(A(), contractId);
     await recordReviewDate(on(A()), taipeiDate(0));
     await finishDraft(A(), contractId);
   }, { shot: true, examples: ['F05-C02-E04'] });
+
+  await verify(b, deliverySaved);
 
   // ---- 紙本簽（F05-C03-E02、E04） ----
   await b.step('草稿改選紙本簽署，回文件頁按「送簽」並確認：寫明已用紙本方式送出', 'screen', async () => {

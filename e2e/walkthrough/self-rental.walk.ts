@@ -19,6 +19,7 @@ import {
   SEND_STEP_TIMEOUT_MS,
   scrubWalkthroughText,
   selfRentalTimeoutMs,
+  SELF_RENTAL_RULES_TIMEOUT_MS,
   sharedListPage,
   walkScope,
 } from '../../scripts/ci/demo-walkthrough-core.mjs';
@@ -921,6 +922,8 @@ test(MAIN_TEST, async ({ browser }) => {
 // 900 秒：擋得住的規則、加單位與紙本簽（self-rental-rules.ts）。不送線上簽署，不用點點簽沙盒的額度
 test(RULES_TEST, async ({ browser }) => {
   test.setTimeout(900_000);
+  // 改壞模式的每一項都要等到檢查放棄才算失敗，CI 上約多 10 分鐘。只有手動執行時才有，正常執行的上限不變
+  if (BREAK) test.setTimeout(2 * SELF_RENTAL_RULES_TIMEOUT_MS);
   created.propertyId = '';
   created.others = [];
   created.title = RULES_LISTING_TITLE;
