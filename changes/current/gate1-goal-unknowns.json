@@ -2,7 +2,7 @@
   "change_id": "RENT-1822-TEST-WORKER-LIMIT",
   "business_problem": "本機或雲端容器跑測試時把同時跑的數量開太大，超過記憶體上限，整組被收掉，沒有任何結果，時間白花。同一種錯（PE-RENT-012）已發生兩次，靠文字提醒擋不住。",
   "p1_success": {
-    "primary_metric": "不在 CI 時，把 vitest 同時執行數設到超過 2（環境變數或命令列）後仍開始跑測試的次數為 0。",
+    "primary_metric": "不在 CI 時因 vitest 同時執行數開太大而整組被收掉、沒有結果的次數，從已發生 2 次降到 0 次：超過 2（環境變數或命令列）時，開始跑的測試檔是 0 個。",
     "counter_metrics": [
       "CI 現行設定（CI=true、4 個）被擋下的次數為 0",
       "CI 測試分片的時間沒有明顯變長",
