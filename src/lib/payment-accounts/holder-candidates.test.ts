@@ -53,6 +53,18 @@ describe('收款帳戶持有人的候選清單', () => {
     );
   });
 
+  it('承租人的姓名只看本組織自己填的：別的組織替同一個人填的不會出現；本組織沒填姓名的不列入選單', async () => {
+    const tenant = await seedParty(withTx, orgB, '乙填的姓名');
+    await seedCaseMember(withTx, orgB, CASE_B, tenant);
+    // 甲組織把同一個人加成承租人，成員列沒有姓名（上線前就有的成員）
+    await inA((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), orgA, CASE_A, tenant]));
+    expect(await inA((tx) => listHolderCandidates(tx))).toEqual([]);
+    expect(await inA((tx) => isHolderCandidate(tx, tenant))).toBe(true);
+    await inA((tx) => tx.query(`UPDATE org.case_members SET display_name = '甲填的姓名' WHERE org_id = $1 AND party_id = $2`, [orgA, tenant]));
+    expect(await inA((tx) => listHolderCandidates(tx))).toEqual([{ partyId: tenant, displayName: '甲填的姓名' }]);
+    expect(await withTx({ kind: 'org', orgId: orgB }, (tx) => listHolderCandidates(tx))).toEqual([{ partyId: tenant, displayName: '乙填的姓名' }]);
+  });
+
   it('不列出別的組織的人員：別的組織的成員與別的組織案件的成員都不在清單內', async () => {
     const mine = await seedOrgMember(withTx, orgA, '甲組織成員');
     const theirStaff = await seedOrgMember(withTx, orgB, '乙組織成員');

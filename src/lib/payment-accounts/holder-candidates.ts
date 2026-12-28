@@ -31,12 +31,16 @@ const CANDIDATES_SQL = `
         AND cm.valid_period @> now()
    )`;
 
-/** 依顯示名稱排序，名稱相同時依 party ID，讓清單的順序固定。 */
+/**
+ * 依顯示名稱排序，名稱相同時依 party ID，讓清單的順序固定。
+ * 沒有姓名的人不列入選單（承租人或共同承租人，主辦組織還沒填姓名）：選單只有名稱可以認人，空白的選項選不出是誰。
+ * 在案件成員填了姓名之後就會出現。能不能當持有人（isHolderCandidate）不看姓名。
+ */
 export async function listHolderCandidates(tx: OrgTx): Promise<HolderCandidate[]> {
   const { rows } = await tx.query<{ party_id: string; display_name: string }>(
     `${CANDIDATES_SQL} ORDER BY 2, p.id`,
   );
-  return rows.map((r) => ({ partyId: r.party_id, displayName: r.display_name }));
+  return rows.filter((r) => r.display_name !== '').map((r) => ({ partyId: r.party_id, displayName: r.display_name }));
 }
 
 /** 這個 party 能不能當持有人。格式錯誤的 ID 不查資料庫，直接回 false。 */
