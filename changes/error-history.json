@@ -79,6 +79,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
+    },
+    {
+      "id": "PE-RENT-009",
+      "trigger_condition": "雲端容器預設 Node 22 直接跑 npm run test:scripts，因不認得 --test-global-setup 而沒有跑到任何測試",
+      "root_cause": "跑測試前沒有先確認容器的 Node 版本和指令需要的版本",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }

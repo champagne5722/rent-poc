@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "title": "清掉沒人用的舊腳本測試，雲端執行只留一種例外（#1707）",
+  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
+  "title": "兩個人同時重送附件二，後到的一位一律看到附件二已經有人送出（#1686）",
   "mode": "major",
-  "handoff_issue": 1707
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1686"
 }

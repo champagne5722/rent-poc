@@ -93,19 +93,18 @@ const toRow = (r: Row): OutboxRow => ({
 /**
  * 排一列。同一個簽署標的、同一種動作同時只有一列在進行（pending 或 sending）：
  * 已有的話不新增，回傳那一列，created 為 false。
- * 建立簽署任務直接以 sending 排入（呼叫端馬上派送，第一次派送算一次）；其餘動作以 pending 排入，之後再認領。
+ * 以 pending 排入，之後再認領。建立簽署任務用 enqueueSignTaskCreation。
  */
 export async function enqueueOutbox(
   tx: OrgTx,
-  input: { action: OutboxAction; subject: OutboxSubject; sending?: boolean; targetEmail?: string },
+  input: { action: Exclude<OutboxAction, 'create_sign_task'>; subject: OutboxSubject; targetEmail?: string },
 ): Promise<{ row: OutboxRow; created: boolean }> {
-  const sending = input.sending === true;
   const { rows } = await tx.query<Row>(
     `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, target_email, updated_at)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, now())
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, 'pending', 0, $5, now())
      ON CONFLICT DO NOTHING
      RETURNING ${COLUMNS}`,
-    [newUlid(), input.action, input.subject.type, input.subject.id, sending ? 'sending' : 'pending', sending ? 1 : 0, input.targetEmail ?? null],
+    [newUlid(), input.action, input.subject.type, input.subject.id, input.targetEmail ?? null],
   );
   if (rows[0]) return { row: toRow(rows[0]), created: true };
 
@@ -115,6 +114,21 @@ export async function enqueueOutbox(
     [input.subject.type, input.subject.id, input.action],
   );
   return { row: toRow(open.rows[0]), created: false };
+}
+
+/**
+ * 排一列建立簽署任務，直接是 sending：呼叫端馬上派送，第一次派送算一次。回傳新的一列的 ID。
+ * 同一個簽署標的已有一列在進行時回 null。不讀回那一列：它可能剛好在這時寫回失敗，就讀不到了（#1686）。
+ */
+export async function enqueueSignTaskCreation(tx: OrgTx, subject: OutboxSubject): Promise<string | null> {
+  const { rows } = await tx.query<{ id: string }>(
+    `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, updated_at)
+     VALUES ($1, current_setting('app.org_id', true), 'create_sign_task', $2, $3, 'sending', 1, now())
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
+    [newUlid(), subject.type, subject.id],
+  );
+  return rows[0]?.id ?? null;
 }
 
 /** 進行中的重寄改對準新的收件人（已有一列在重試、當前簽署人已換人時）。 */

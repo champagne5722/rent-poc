@@ -1,113 +1,111 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "author_model": "claude-sonnet-5-6",
-  "reviewer_model": "gemini-4-carbon",
+  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
+  "author_model": "claude-opus-5-6",
+  "reviewer_model": "Google Gemini",
   "empirical_evidence": [
     {
-      "item": "node 腳本測試 47 檔全部通過",
+      "item": "修正前穩定失敗",
       "status": "verified",
-      "proof_ref": "雲端容器 Node 24.24.0 執行 npm run test:scripts：1193 項，1188 通過、0 失敗、5 略過"
+      "proof_ref": "真實 PostgreSQL 18，commit 538b833：consent-sending.pg.test.ts 8 項失敗、23 項通過（共 31 項）。另外只跑 #1686 的 12 項兩次，都是同樣的 8 項失敗。收到「送簽處理中，請稍後再試」，沒有代碼，和議題記的相同"
     },
     {
-      "item": "shell 測試：heavy 68 項、scratch-data 10 項通過；pg-test 79 項中 78 通過、1 失敗",
+      "item": "盲審必改項修正前失敗",
       "status": "verified",
-      "proof_ref": "同一次執行。失敗項「kill -9：死掉的使用者不擋住最後一個的刪除」在改動前就失敗；本容器的 1 號行程不回收殭屍行程，kill -0 仍回報存活。本次沒有改 pg-test 相關檔"
+      "proof_ref": "真實 PostgreSQL 18，commit 7927855a 的兩項新測試：單獨重送回 502「Cannot read properties of undefined (reading 'id')」，和契約書一起送簽回 consent_unsent"
     },
     {
-      "item": "guard-heavy 在雲端仍會擋下命令",
+      "item": "修正後通過",
       "status": "verified",
-      "proof_ref": "對 scripts/hooks/guard-heavy.sh 餵入 npx tsc 與 ps eww，兩者都以結束碼 2 擋下"
+      "proof_ref": "真實 PostgreSQL 18，commit a99ce50d：同一個檔 35 項全部通過。把判斷順序故意對調時，案件放棄與契約書撤回兩項會失敗。cdb443f 時 consent-sending（PGlite）、consent-abandon（PGlite 與真實 PostgreSQL）、module.outbox 共 4 個檔 95 項全部通過"
     },
     {
-      "item": "3 份必讀知識檔沒有變動",
+      "item": "npm run verify（Node 26）",
       "status": "verified",
-      "proof_ref": "gate2 的指紋由本次實檔計算"
+      "proof_ref": "commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes"
     },
     {
-      "item": "CI 的 script-tests 全部通過",
+      "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "commit a5682cf6 的 script-tests（job 161214055776）：node 1193 項，1188 通過、0 失敗、5 略過；shell 68、10、79 項全部通過"
-    },
-    {
-      "item": "專案指示「環境」一節沒有和雲端實作相反的條目",
-      "status": "verified",
-      "proof_ref": "以 git grep 搜尋「不在雲端、Mac 上跑、Mac 離線、轉到 Mac、Mac 補跑、環境切換」（排除 changes/），0 筆；git diff 只動到「環境」一節"
+      "proof_ref": "commit a99ce50d 與 5e547e7b 各跑一次，結果相同：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082 、https://github.com/champagne5722/rent-poc/actions/runs/52190840324"
     }
   ],
-  "senior_pm_perspective": "9 支保護的東西都還有接線，這次沒有可安全刪除的項目；實際改變只有雲端實作的例外收成一種。",
+  "senior_pm_perspective": "後到的同事不論早一點或晚一點被擋下，看到的都是同一句說明。前一位最後沒有送成時也是這一句，重新整理後能重送；這是主控決定的做法。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [
       {
+        "type": "mismatch",
+        "description": "第一次盲審必改 1：前一位在 enqueueOutbox 的 INSERT 與 SELECT 之間被服務商拒絕時，後到的一位回 502",
+        "resolution_status": "resolved",
+        "resolution_note": "commit 2e479386：建立簽署任務改用 enqueueSignTaskCreation，沒有第二次查詢。測試 7927855a。複審確認已修好"
+      },
+      {
         "type": "missing",
-        "description": "漏列候選（不擋合併）：test-tmp-root.test.mjs、scratch-data.test.sh、pg-test.test.sh 沒有列進 9 支名單",
+        "description": "第一次盲審建議 1：沒有測案件已放棄、契約書已換掉的優先順序",
         "resolution_status": "resolved",
-        "resolution_note": "未修改。盲審列為不擋合併；使用者指示本 PR 不改程式或其他文件，只在 PR 內文註明（已註明）。盲審查證 3 支都在使用、必須保留，刪 0 支的結論不變；只在 PR 內文註明"
+        "resolution_note": "commit a99ce50d 補兩項真實 PostgreSQL 測試。複審確認守得住"
+      },
+      {
+        "type": "missing",
+        "description": "複審建議 1：交件檔、PR 內文與接力卡停在 2b0df319",
+        "resolution_status": "resolved",
+        "resolution_note": "這次更新到 a99ce50d"
+      },
+      {
+        "type": "extra",
+        "description": "複審建議 2：撤回與重寄有同類的時間差，原本就在，不在議題範圍",
+        "resolution_status": "resolved",
+        "resolution_note": "本 PR 不改，另開 #1717"
       },
       {
         "type": "mismatch",
-        "description": "PR 內文「實際測試輸出」的 CI 提交編號仍寫 90ae49b（不擋合併）",
+        "description": "複審建議 3（備忘）：送簽卡住超過 10 分鐘的極端情況，與測試掛鉤的清理",
         "resolution_status": "resolved",
-        "resolution_note": "PR 內文已更新"
+        "resolution_note": "未修改。複審列為非必改的備忘，不影響驗收條件與測試結果"
       },
       {
-        "type": "mismatch",
-        "description": "分支名稱和議題原訂的 chore/retire-unused-script-tests 不同（不擋合併）",
+        "type": "missing",
+        "description": "隔離盲審建議 1（非阻斷）：consent-sending.pg.test.ts 的 beforeNextTx 沒有用 afterEach 清掉，測試提早中止時可能留到下一項",
         "resolution_status": "resolved",
-        "resolution_note": "未修改。盲審列為不擋合併；使用者指示本 PR 不改程式或其他文件，只在 PR 內文註明（已註明）。沿用雲端對話指定的分支，議題與 PR 內文已揭露"
+        "resolution_note": "未修改。非必改，主控決定不在這張做"
       },
       {
-        "type": "mismatch",
-        "description": "docs/agents/project-instructions.md 第 5 行仍寫舊手冊庫 pm-agent-playbook 網址（不擋合併，範圍外）",
+        "type": "missing",
+        "description": "隔離盲審建議 2（非阻斷）：簽署模組自己的測試沒有直接斷言 SendInProgressRefusal，目前由 consent-sending.pg.test.ts 間接守住",
         "resolution_status": "resolved",
-        "resolution_note": "未修改。盲審列為不擋合併；使用者指示本 PR 不改程式或其他文件，只在 PR 內文註明（已註明）。本票不改「環境」一節以外的內容；只在 PR 內文註明"
+        "resolution_note": "未修改。非必改，主控決定不在這張做"
       }
     ],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "審查 commit a5682cf6aa89b4b7b46826362a75e888e9147874，實際模型 Gemini Carbon (High)（model=gemini-4-carbon, effort=high）。公開連結：https://github.com/champagne5722/rent-poc/pull/1708#issuecomment-8129806220。以下是報告全文：\n\n【PR #1708（議題 #1707）跨模型獨立盲審報告】\n\n一、審查身分、範圍與盲審隔離聲明\n- 實際執行模型：Gemini Carbon (High)（Orca 設定 model=gemini-4-carbon, effort=high），與建置作者 claude-sonnet-5-6 為不同家模型。\n- 審查對象：champagne5722/rent-poc 的 PR #1708（對應議題 #1707），審查最新 commit a5682cf6aa89b4b7b46826362a75e888e9147874（同時涵蓋初始提交 90ae49b5ae3cb7f49559be5bf78743551285112d 與中間提交 79778725006c436f98f15bfad32ea89dfdf7d7ac，相對基底 dev 之 commit 1b91f6db3eda6ee09cca256951f40c8c84068599 共修改 8 個檔案）。\n- 已讀取內容：\n  1. 議題 #1707 頂樓（含初始兩題決定與 2026-12-28 追加專案指示「環境」一節決定）。\n  2. dev 分支上 scripts 目錄全部 50 支測試檔（47 支 node 測試與 3 支 shell 測試）與其保護的腳本、package.json、.claude/settings.json、.github/workflows/pr-review.yml、gates.yml、ci-deploy.yml、project-gate.json、AGENTS.md、CLAUDE.md，以及全庫 165 份營運、流程、設定與工作流程文件（含 docs/agents 全部文件與 docs/deployment.md）。\n  3. 先獨立完成 dev 上所有腳本測試的用途與接線清查並鎖定結論後，才讀取 PR #1708 內文結論表，以及 commit a5682cf6 除 gate3 以外 7 個變更檔的完整 diff 與全文（AGENTS.md、docs/agents/project-instructions.md、changes/current/change-meta.json、gate1-goal-unknowns.json、gate2-spec-knowledge.json、gate4-error-shift-left.json、changes/error-history.json），並獨立重算 DESIGN.md、docs/agents/ui.md、GLOSSARY.md 三份必讀知識檔於 a5682cf6 的 SHA-256。\n  4. GitHub Actions 實際執行紀錄（commit a5682cf6 之四關檢查 run 52136136311 含 gates / four-gates job 161214056022 與 script-tests job 161214055776 完整紀錄、ci-deploy run 52136135934、pr-review run 52136135967 與最近 100 次歷史紀錄、PR #1694 與 #1695 機器人留言、dev 分支保護必要檢查設定、在途 PR #1706 狀態）。\n- 未讀取內容（嚴守盲審隔離）：\n  1. 未讀 changes/current/gate3-verification-review.json（無論基底版、PR diff 或最新提交全文皆完全跳過）。\n  2. 未讀作者的雲端對話紀錄、session 連結內容與提示詞，亦未讀議題或 PR 留言區對話。\n  3. 未在自己得出 9 支測試結論前先看 PR 內文結論表。\n\n二、問題 1：9 支舊腳本測試逐支查證、是否該刪卻留下、是否有漏列名單\n「9 支舊腳本測試全部保留、刪 0 支」完全站得住。逐支獨立查證結果如下：\n1. scripts/ci/pr-review.test.mjs（66 項）：保護 scripts/ci/pr-review.mjs、scripts/ci/pr-review-core.mjs、.github/pr-review-prompt.md 與 GLOSSARY.md 避開詞抽取（選用 AI 輔助審查邏輯、花費上限與 HTTP 400/429 錯誤分類、金鑰遮罩、留言更新）。現仍接線執行：.github/workflows/pr-review.yml:117,148 啟用中，對 dev 的 PR 事件持續觸發（如 run 52136135967），最近 100 次執行中 2026-12-26 有 2 次貼 ready-to-merge 標籤實際執行（run 51971671974、51971667165，於 PR #1694、#1695 貼出達自設花費上限預計 2027-01-01 恢復之留言）；docs/agents/pr-review.md:5,85,101 與 docs/agents/practices.md:59 明列為現役選用輔助審查；測試本身由 package.json:19 test:scripts 與 .github/workflows/gates.yml:31 script-tests 必要檢查執行。結論：該留。\n2. scripts/ci/pr-review-workflow.test.mjs（7 項）：保護 .github/workflows/pr-review.yml 觸發與安全設定（僅在 ready-to-merge 標籤或手動重跑時呼叫 API、禁用 pull_request_target、排除 fork PR、最小權限、未審時 ai-review 略過不變紅、concurrency 分組）。現仍接線執行：保護現役 .github/workflows/pr-review.yml:17-160，測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n3. scripts/hooks/auto-memory-634.test.mjs（3 項）：保護 .claude/settings.json 為合法 JSON、最上層 autoMemoryEnabled 為 false（關閉內建自動記憶），且 hooks.SessionStart 與 hooks.PreToolUse 掛鉤陣列仍在（實為現役專案設定防呆，並非廢棄掛鉤程式）。現仍接線執行：.claude/settings.json:2,4,23 現役生效，測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n4. scripts/hooks/guard-heavy.test.mjs（69 項）：保護 scripts/hooks/guard-heavy.sh 與 scripts/hooks/guard-heavy.mjs（攔截未經排程直接執行 vitest、eslint、tsc、next dev、next build，且於 guard-heavy.mjs:19,296 匯入並呼叫 guard-process-list.mjs 作為行程金鑰外洩攔截入口）。現仍接線執行：.claude/settings.json:29 PreToolUse（Bash）現役掛載，且 scripts/ci/four-gates-hygiene.test.mjs:104-114 鎖定整條鏈路；測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n5. scripts/hooks/process-list-1646.test.mjs（123 項）：保護 scripts/hooks/guard-process-list.mjs（攔截會印出啟動參數與環境變數金鑰的 ps 與 pgrep 寫法）。現仍接線執行：由 scripts/hooks/guard-heavy.mjs:19,296 呼叫、docs/agents/environment.md:78 規範、four-gates-hygiene.test.mjs:112-113 鎖定，且屬議題 #1707「不得改變」明列保護的行程金鑰測試；測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n6. scripts/hooks/worktree-sweep.test.mjs（48 項）：保護 scripts/hooks/worktree-sweep.mjs、scripts/hooks/worktree-summary-hook.mjs 與 worktree-keep.json（已併入 dev 工作區的安全清理與開對話一行摘要）。現仍接線執行：.claude/settings.json:10 SessionStart 掛載 worktree-summary-hook.mjs、package.json:29-30 提供 worktree:list 與 worktree:clean、docs/agents/implementing.md:16,106 與 docs/agents/practices.md:26-27 明文引用（本機專屬工具例外執行時仍需使用，且雲端看不到使用者電腦清理紀錄，依停損線亦須保留）；測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n7. scripts/hooks/test-tmp-sweep-hook.test.mjs（4 項）：保護 scripts/hooks/test-tmp-sweep-hook.mjs 與 .claude/settings.json SessionStart 接線（開對話非阻塞背景啟動測試暫存清理、出錯回 0 不擋開對話、CI=true 不啟動）。現仍接線執行：.claude/settings.json:16 SessionStart 現役掛載；測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n8. scripts/ci/test-tmp-sweep.test.mjs（36 項）：保護 scripts/ci/test-tmp-sweep.mjs（推導專案測試暫存命名樣式，自動清理超過 1 小時且無行程占用的殘留測試暫存目錄，並拒絕掃描系統共用暫存根目錄以免誤刪）。現仍接線執行：package.json:28 test-tmp:sweep、scripts/ci/test-tmp-root.mjs:155-156 測完自動啟動、scripts/hooks/test-tmp-sweep-hook.mjs:7 開對話啟動、docs/agents/implementing.md:30-42 規範；測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n9. scripts/heavy.test.sh（68 項）：保護 scripts/heavy.sh（記憶體與磁碟空間排程、超量收掉、E2E 連敗停損、CI=true 直接放行）與 scripts/heavy-orphans.sh（唯讀列出殘留行程且不印啟動參數金鑰）。現仍接線執行：package.json:10,12,13,14,23,24,27,31（build:local、lint、typecheck、test、e2e、e2e:visual、heavy:orphans、db:catalog）、scripts/verify.sh:12、worktree-sweep.mjs:133，以及線上 CI ci-deploy.yml:137,178 的 npm run lint 與 npm test 皆經過 heavy.sh；測試由 package.json:19 與 gates.yml:31 執行。結論：該留。\n\n- 有沒有其實沒人用、該刪卻被留下的？\n  沒有（0 支）。我們進一步清查了 scripts 目錄下全部 50 支測試檔，每一支保護的腳本、設定或 workflow 皆仍在役，無任何死碼測試被誤留。\n- 有沒有該列入名單卻漏掉的？\n  有推定名單差異，但不影響「刪 0 支、全數保留」結論（不擋合併）：議題 #1707 頂樓未附 9 支原始檔名（作者已在 PR 內文誠實聲明原盤點未留檔名，名單為依分類推定）。作者第 5 列放入了議題「不得改變」已明文排除的行程金鑰測試 process-list-1646.test.mjs；若嚴格按「本機防當機排程與暫存清理 6 支」歸類，未列入作者表格的同類清理／防滿碟當機測試尚有：\n  (a) scripts/ci/test-tmp-root.test.mjs（保護 scripts/ci/test-tmp-root.mjs 與 node-test-globs.mjs，由 package.json:19 全域設定旗標、verify-local.mjs 與線上 gates.yml:31 script-tests 每次必跑，負責整組 node 測試暫存根目錄回收與 CI 嚴格殘留檢查）；\n  (b) scripts/scratch-data.test.sh（10 項，保護 scripts/lib/scratch-data.sh，由 scripts/e2e/run-e2e.sh:53-54,69,86 與 scripts/smoke/run-smoke.sh:23-24,36 現役呼叫，連線上 ci-deploy.yml 的 usability 渲染檢查也依賴它）；\n  (c) scripts/pg-test.test.sh（79 項，保護 scripts/pg-test.sh、scripts/lib/pg-test-container.sh、兩支 rehearse-local.sh，以及線上必要檢查 image 執行的 deploy/smoke-test.sh 容器與匿名儲存區清理）。\n  經獨立查證，這 3 支漏列候選同樣全部現役接線中、必須保留，因此無論採哪一組名單，結論皆為刪 0 支。\n\n三、問題 2（含新提交 a5682cf6 加查）：AGENTS.md 與 project-instructions.md 例外規則及全專案一致性\n1. AGENTS.md:129 新文字：由原本 3 種例外（本機專屬工具需求、阻擋雲端之環境切換例外、CEO 明確同意）改為「常設例外只有一種：非用本機專屬工具不可時，得於本機執行；使用者當次明確指定執行位置時照指定，不算常設例外」。精準拿掉「環境切換」例外並釐清當次指定不算常設例外，沒有多給或少給例外。\n2. docs/agents/project-instructions.md:40-44「環境」一節（commit a5682cf6 修改）：\n   - 與 AGENTS.md 是否完全一致：一致。已將原本 4 條「一律在 Mac 上跑、不在雲端跑、不在 Mac 先轉回 Mac、雲端產出須回 Mac 補跑、Mac 離線不改雲端」全部改為「所有工作一律上雲端（含查資料、讀倉庫、對齊需求、整理草稿、實作、設計圖、示範頁與議題留言）」，常設例外同樣只留「非用本機專屬工具不可」，當次明確指定執行位置時照指定且不算常設例外，並保留例外在電腦上執行時的倉庫位置說明。\n   - 有沒有動到同檔其他規則：沒有。diff 僅改動第 41 至 44 行（環境小節內新增 3 行、刪除 4 行），同檔其餘段落隻字未改。\n3. 全專案還有沒有其他文件說法相反：我們掃描了 commit a5682cf6 全庫 165 份營運、流程、設定與 workflow 文件（排除歷史研究報告與使用者手冊），確認全專案已無任何與「一律上雲端、常設例外僅本機專屬工具」相反或矛盾的條文（docs/agents/implementing.md 與 environment.md 內的「本機與 CI 分工」係規範執行環境內重命令排程與交由 GitHub Actions 跑完整測試，並未要求改回個人電腦開發或開放環境切換例外）。\n   - 附記一項不擋合併的範圍外舊連結：docs/agents/project-instructions.md:5（貼上區段外的檔頭說明）仍寫舊手冊庫 pm-agent-playbook 網址（AGENTS.md:22,72 已用 ceo-workflow-playbook）；因本票明定不改環境一節以外的規則，作者未動該行屬嚴守邊界。\n\n四、問題 3：gate1、gate2、gate4 與 error-history 是否屬實、有無假裝合規\n全部屬實，沒有任何假裝合規：\n1. gate1-goal-unknowns.json：primary_metric 前後數字（9 支結論由 0 升至 9、AGENTS.md 常設例外由 3 降至 1、project-instructions.md 相反條目由 4 降至 0）與實物完全吻合；ceo_approvals 兩筆原話與日期（2026-12-28）與議題 #1707 頂樓一致；technical_feasibility.assessed、routine_usability.assessed、premortem_reviewed_by_other_model 均誠實填 false，reviewer_model 留空字串，premortem_review_summary 明寫「未完成：還沒有另一家模型審過」，絕無自行代填。\n2. gate2-spec-knowledge.json：線上 gates / four-gates 第 2 關已通過；獨立重算 DESIGN.md（74601eeb...5b6d）、docs/agents/ui.md（fa1648ad...501d）、GLOSSARY.md（d710544b...be2f）於 a5682cf6 的真實 SHA-256，與檔案內 64 碼指紋完全一致；system_impact_table 如實反映變更範圍。\n3. gate4-error-shift-left.json 與 changes/error-history.json：線上 gates / four-gates 第 4 關已通過；error-history.json 新增的 PE-RENT-004、PE-RENT-005 與基底 dev 上前案（RENT-1699-SUBMIT-REASON）的 gate4 逐字一致，屬正常跨案結轉；本案 gate4 登記 PE-RENT-007（雲端容器預設 Node 22 不認得 Node 24 新增的 --test-global-setup 旗標而未跑到測試，改用容器內建 Node 24 解決；編號跳過 006 係避開在途 PR #1706），技術事實正確，且誠實填寫 upgraded_to_check 為 false、new_check_or_test_ref 為空字串，無假裝已自動化。\n\n五、問題 4：逐條對照議題驗收條件與「不得改變」（標明缺少、多出、不符與是否擋合併）\n【驗收條件對照】\n1. docs/agents/project-instructions.md「環境」一節和 AGENTS.md「雲端實作」一致：符合［不擋合併］。\n2. 9 支的結論表寫在 PR 內文，每列附檔案位置或執行紀錄：符合（第 5 列推定為行程金鑰測試而未列 test-tmp-root.test.mjs 等同類清理測試，但補查後結論同為全留，屬推定名單差異）［不擋合併］。\n3. 留下的腳本測試全部通過，並列出刪除前後的檔案數與測試數：符合（PR 內文已列前後皆為 50 檔、node 1193 項、shell 157 項；線上 CI script-tests 全數通過）［不擋合併］。\n4. 全專案搜尋不到指向已刪檔案的引用：符合（刪 0 檔，無斷鏈引用）［不擋合併］。\n5. CI 全部通過：目前缺少／未完成［擋合併］——(a) gates / four-gates 因待回填跨模型審查欄位目前為 failure；(b) dev 分支保護要求 check、image、gates / four-gates、script-tests 四項必要檢查，目前 PR 為草稿（draft: true）且僅改工作習慣環境與文件，image 工作被 plan 設為 skipped（PR mergeable_state 目前為 blocked，轉正式 PR 後須確認分支保護對 image 的放行狀態）。\n6. 另一家模型盲審通過：本次 Gemini 獨立盲審結論為 PASS；惟合併前仍須將第 1 段與第 3 關跨模型審查結論回填至 gate1 與 gate3（注意回填新 commit 後若有更新須確保四關檢查轉綠）［回填過關前擋合併］。\n7. 使用者同意後才合併：等待中［擋合併］（此外在途 PR #1706 仍為 open，若先合併須併入最新 dev 解 changes 目錄衝突；本 PR 合併後亦須請使用者重貼 Claude 專案指示）。\n\n【不得改變對照】\n1. 示範站、部署、安全、行程金鑰與流程衛生的測試不動：符合（0 支測試被改或被刪）。\n2. 仍在執行的防護不得因為這張票失去測試，也不得為了能刪測試而停用它：符合。\n3. 線上必要檢查的數量與名稱不變：符合（workflow 未動，dev 分支保護仍為 check、image、gates / four-gates、script-tests 四項）。\n4. 不改 src/ 與 db/：符合（8 個修改檔皆不在 src/ 與 db/）。\n\n【其他差異盤點】\n- 分支名稱：議題原訂 chore/retire-unused-script-tests，實作使用雲端對話指定分支 claude/cleanup-old-scripts-agents-bqx6fc，已在議題頂樓與 PR 缺口聲明如實揭露［不擋合併］。\n- PR 內文微小文字落差：「實際測試輸出」一段仍寫「CI 的 script-tests（commit 90ae49b）全部通過」，未同步改寫為最新 commit a5682cf（最新 commit 的 script-tests 實際也已全部通過）［不擋合併］。\n- 無多出範圍外的程式碼或規則變更。\n\n六、問題 5：CI 實際結果，以及失敗是否如作者所說\ncommit a5682cf6aa89b4b7b46826362a75e888e9147874 之 GitHub Actions 實測結果：\n1. 四關檢查（run 52136136311）：整體 failure。\n   - script-tests（job 161214055776）：success。node 測試 1193 項（1188 通過、0 失敗、5 略過）；shell 測試 heavy.test.sh 通過 68 失敗 0、scratch-data.test.sh 通過 10 失敗 0、pg-test.test.sh 通過 79 失敗 0（共 157 項 0 失敗）。\n   - gates / four-gates（job 161214056022）：failure。112 項中 99 項通過（改動分級、第 2 關、第 4 關均通過），13 項未通過：第 1 關 6 項（G1-RISK-technical_feasibility、G1-RISK-routine_usability、G1-23 兩項、G1-14、G1-19）與第 3 關 7 項（G3-01、G3-04、G3-05、G3-08、G3-09，以及 G3-11 對帳表第 5 列「CI 全部通過」與第 6 列「另一家模型盲審通過」）。\n2. ci-deploy（run 52136135934）：整體 success。plan（job 161214055546）與 check（job 161214136753）均為 success；static、test、test-related、usability、slop、reuse、image、deploy、acceptance、refill 因草稿 PR 且僅改工作習慣環境與文件而依設計為 skipped。\n3. pr-review（run 52136135967）：整體 skipped（未貼 ready-to-merge 標籤，ai-review-run 與 ai-review 依設計略過）。\n- 失敗是否如作者所說：完全如作者所說。線上唯一紅燈 gates / four-gates 的 13 項未過項目，百分之百都是等待另一家模型完成事前驗屍與最終盲審後回填的欄位；另作者揭露雲端容器內跑 pg-test.test.sh 時「kill -9：死掉的使用者不擋住最後一個的刪除」1 項失敗，確係容器 1 號行程不回收殭屍子行程（Z 狀態下 kill -0 仍回報存活）所致，於標準 GitHub Actions Ubuntu 環境（script-tests）中 79 項全數通過，解釋與實測完全吻合。\n\n結論：PASS"
+    "raw_report_excerpt": "隔離盲審 commit 5e547e7b 的原文節錄（結論、必改、建議、盲審邊界），全文在 https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8138186830 。前兩次審查（2b0df319 是 FAIL：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8132400868；a99ce50d 是 PASS：https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8133306295）都看過 PR 內文或留言，不算隔離盲審。建置者補充：審查者讀過的議題 #1686 本文含接力卡，卡上寫了前兩次審查的結論與修正摘要，不只是連結。審查者聲明沒有開啟連結，結論由程式碼與測試獨立推導。\n\nPASS\n\n審查標的：`champagne5722/rent-poc` 議題 #1686，commit `5e547e7b`，比對基準 `origin/dev`。\n\n---\n\n## 一、必改項\n\n無。\n\n---\n\n## 二、建議項（非阻斷）\n\n1. **`src/lib/case-documents/consent-sending.pg.test.ts`（第 41、119 行）**：`beforeNextTx` 只有在下一次 `acquire()` 被呼叫時才會清為 `null`。若測試在設定 `beforeNextTx` 後異常提早中止而 `late` 未再進入下一個交易，該 hook 可能殘留至同一 `describe` 內的下一個案例。建議加上 `afterEach(() => { beforeNextTx = null; })` 確保測試間狀態完全歸零。\n2. **`src/lib/signing-module/outbox.ts`（第 123–132 行）與 `src/lib/signing-module/module.ts`（第 648–649 行）**：目前 `SendInProgressRefusal` 型別與 `enqueueSignTaskCreation` 在衝突當下前一位轉 `failed` 不崩潰的保護，是由 `src/lib/case-documents/consent-sending.pg.test.ts` 端到端間接守住；建議後續可視需要在 `src/lib/signing-module/module.outbox.test.ts` 或 `module.pg.test.ts` 補一筆直接針對 `SendInProgressRefusal` 的斷言。\n\n## 五、盲審邊界與透明度聲明\n\n### 實際讀過的東西\n- 議題 #1686 本文（`gh issue view 1686 --json number,title,body,labels,state`，未讀留言）。**透明註記**：議題 #1686 本文內含 7 欄接力卡，文字中提及 PR 編號、先前提交雜湊與先前審查連結；審查過程中未開啟任何該等連結，亦未讀取任何 PR 或審查內容，所有技術結論均由程式碼與測試獨立推導。\n- 議題 #1673 本文（`gh issue view 1673 --json number,title,body,labels,state`）。\n- Diff：`git diff origin/dev...HEAD -- . ':!changes'`。\n- 規則與 ADR：`AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/practices.md`、`docs/adr/0012-postgresql-rls-organization-isolation.md`、`docs/adr/0020-worker-internal-routes-cloud-scheduler.md`。\n- 程式碼、migration 與測試：`src/app/api/cases/[id]/documents/sublease-consent/send/route.ts`、`src/lib/case-documents/sublease-consent.ts`、`src/lib/case-documents/repository.ts`、`src/lib/case-documents/subscriber.ts`、`src/lib/case-documents/property-disclosure.ts`、`src/lib/case-documents/consent-sending.pg.test.ts`、`src/lib/case-documents/consent-sending.test.ts`、`src/lib/case-documents/consent-sending-suite.ts`、`src/lib/case-documents/consent-abandon-suite.ts`、`src/lib/contracts/send.ts`、`src/lib/labels/sublease-consent-send-labels.ts`、`src/lib/notifications/notify.ts`、`src/lib/signing-module/index.ts`、`src/lib/signing-module/module.ts`、`src/lib/signing-module/outbox.ts`、`src/lib/signing-module/subscriber.ts`、`src/lib/signing-module/module.outbox.test.ts`、`src/lib/signing-module/module.pg.test.ts`、`src/lib/pg/concurrent-route-test-kit.ts`、`src/lib/sublease-consent/after-render-hook-test-kit.ts`、`src/app/api/contracts/create-task-hook-test-kit.ts`、`db/migrations/0050_signing.sql`、`db/migrations/0330_outbox_resend_target.sql`、`db/migrations/0523_disclosure_sending_guard.sql`、`db/migrations/0528_case_abandon_sublease_consent_sending_guard.sql`、`package.json`。\n- CI 執行紀錄：`gh run list` 與 `gh run view`（`ci-deploy` run `52190840324` 之 job 狀態與 `static`、`test (3/12)`、`check` 日誌）。\n\n### 沒讀的東西\n- PR 內文與任何 PR 留言。\n- 議題 #1686 的留言（及議題 #1673 的留言）。\n- `changes/` 整個資料夾。\n- 任何 commit 說明（未執行 `git log` / `git show` 提交訊息）。\n- 其他人的審查報告。\n\n### 沒驗到的事\n- **本機真實 PostgreSQL 測試未親自重跑**：本機未啟動 Docker 且依 `docs/agents/implementing.md` 規則不自行開啟 Docker，故 `consent-sending.pg.test.ts`（35 項）與 `module.pg.test.ts` 的真實 PostgreSQL 執行結果係依 CI run `52190840324` 實跑紀錄查核，未在本機重跑。\n- **未在本機切換回 `origin/dev` 實跑新增測試**：依唯讀原則未改動工作區，舊程式必敗係依 diff 逐行推演。\n- **未驗證「先有失敗測試、再修」之 commit 時間序**：因禁止讀取 commit 歷史與 PR 內文而未核對。\n- **未在本機執行 `npm run typecheck` 或完整 `npm run verify`**：型別檢查與全量測試以 CI run `52190840324`（`static` 與 12 片測試）結果為準。\n- **未檢查 `changes/` 與四關檢查失敗原因**（屬盲審禁止讀取範圍）。"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "9 支的結論表寫在 PR 內文，每列附檔案位置或執行紀錄",
-      "delivered_evidence": "PR 內文的結論表",
+      "ceo_requirement": "先有穩定重現的失敗測試（讓前一位停在兩次查詢之間寫回結果），再修",
+      "delivered_evidence": "commit 538b833 只有測試，連跑三次都是同樣的 8 項失敗；修正在 cdb443f。盲審必改項的測試在 7927855a，修正在 2e479386",
       "status": "pass"
     },
     {
-      "ceo_requirement": "留下的腳本測試全部通過，並列出刪除前後的檔案數與測試數",
-      "delivered_evidence": "commit a5682cf6 的 CI script-tests（job 161214055776）全部通過；刪除前後都是 50 個測試檔、node 1193 項、shell 157 項",
+      "ceo_requirement": "不論前一位何時寫回結果，後到的一位看到的都是「附件二已經有人送出，請重新整理頁面」",
+      "delivered_evidence": "consent-sending.pg.test.ts「後到的一方正在查原因，前一位寫回結果（#1686）」16 項通過，其中 14 項看說明是否正確，2 項看判斷的順序。和契約書一起送簽的入口沿用 #1673 的同義說明（代碼 consent_already_sent）",
       "status": "pass"
     },
     {
-      "ceo_requirement": "全專案搜尋不到指向已刪檔案的引用",
-      "delivered_evidence": "本次沒有刪檔",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "專案指示「環境」一節和 AGENTS.md「雲端實作」說同一件事",
-      "delivered_evidence": "docs/agents/project-instructions.md 的「環境」一節",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "CI 全部通過",
-      "delivered_evidence": "commit cd4583e：check 通過（https://github.com/champagne5722/rent-poc/actions/runs/52169075728/job/161321346132 ）、script-tests 通過（https://github.com/champagne5722/rent-poc/actions/runs/52169076164/job/161319641440 ）、image 依設計略過（只改文件）。gates / four-gates 在 cd4583e 為 116 項中 1 項沒過，沒過的就是本列當時標未完成（https://github.com/champagne5722/rent-poc/actions/runs/52169076164/job/161319641807 ）。本列寫入後的 commit 只改這個交件檔，各項檢查會重新執行，結果以 PR 的檢查欄為準",
+      "ceo_requirement": "npm run verify 通過，完整 CI 通過",
+      "delivered_evidence": "verify：commit a99ce50d、Node 26，結束碼 0：型別檢查與 lint 通過；vitest 9730 項通過、892 項略過（沒有連真實 PostgreSQL，由 CI 涵蓋）；node 測試 1193 項，1188 項通過、0 失敗。RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0 ran=yes。CI：commit a99ce50d：測試 28118 項通過、0 失敗、9 項略過；真實 PostgreSQL 101 個檔、1940 項通過，沒有跳過；靜態檢查、映像、usability、slop 都通過，部署略過。https://github.com/champagne5722/rent-poc/actions/runs/52183996082 、https://github.com/champagne5722/rent-poc/actions/runs/52190840324",
       "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "Gemini 盲審 commit a5682cf6：PASS（不含第 1 段事前驗屍）。https://github.com/champagne5722/rent-poc/pull/1708#issuecomment-8129806220",
+      "delivered_evidence": "Gemini 隔離盲審 commit 5e547e7b：PASS，無必改項。https://github.com/champagne5722/rent-poc/pull/1714#issuecomment-8138186830 。前兩次審查：2b0df319 是 FAIL，必改項已修正；a99ce50d 是 PASS。審查者沒驗到：先有失敗測試再修的 commit 順序、在本機重跑真實 PostgreSQL 測試、在 dev 實跑新測試（舊程式會失敗是逐行推演）",
       "status": "pass"
-    },
-    {
-      "ceo_requirement": "使用者同意後才合併",
-      "delivered_evidence": "合併前才會發生的條件，目前無法交付：PR 已轉為可審查、尚未合併，等使用者合併",
-      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 2,
+    "ceo_decision_rounds": 1,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }

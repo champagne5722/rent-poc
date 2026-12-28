@@ -1,16 +1,26 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
+  "change_id": "RENT-1686-CONSENT-RESEND-RACE",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-009",
-      "trigger_condition": "雲端容器預設 Node 22 直接跑 npm run test:scripts，因不認得 --test-global-setup 而沒有跑到任何測試",
-      "root_cause": "跑測試前沒有先確認容器的 Node 版本和指令需要的版本",
+      "id": "PE-RENT-010",
+      "trigger_condition": "兩個人同時重送附件二，前一位在後到的一位兩次查詢之間寫回結果時，後到的一位看到「送簽處理中」（#1686），PR 1684 的 CI 因此偶發失敗",
+      "root_cause": "#1673 的說明靠事後重查去猜被擋下的原因，兩次查詢之間狀態會變；並行測試只控制兩個交易重疊，沒有控制查原因的時間點",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-011",
+      "trigger_condition": "後到的一位剛撞到前一位的送簽，前一位這時被服務商拒絕，enqueueOutbox 讀不回那一列而回 502（盲審必改 1）",
+      "root_cause": "修正時只查了說明原因的兩次查詢，沒有往上查擋下的那一步也是先寫再讀；自己的測試停在那一刻，卻先放行才讓前一位寫回",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
     }
   ]
 }
