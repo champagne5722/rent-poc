@@ -6,7 +6,7 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "Node 26.15.1 執行 scripts/hooks、scripts/ci、scripts/demo-reset 的測試：1193 項，1188 項通過、0 失敗、5 項略過；heavy.test.sh 與 scratch-data.test.sh 通過"
+      "proof_ref": "在 8da54aa 重跑，Node 26.15.1，scripts/hooks、scripts/ci、scripts/demo-reset 共 47 個測試檔：1193 項，1188 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 通過"
     },
     {
       "item": "讀文件與用詞的程式測試、手冊示範帳號測試",
@@ -16,7 +16,7 @@
     {
       "item": "文件檢查",
       "status": "verified",
-      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉；JSON 都能解析；兩張圖的 SVG 通過 xmllint；決策紀錄相對 dev 沒有刪掉任何一行；相對 dev 沒有改 .ts、.tsx、.sql、.mjs"
+      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉（不含錨點與外部連結）；改到的 JSON 能解析；D-22 與 D-26 的 SVG 通過 xmllint；決策紀錄相對 dev 刪除 0 行；相對 dev 沒有改 .ts、.tsx、.sql、.mjs"
     },
     {
       "item": "D-26 的 PNG",
@@ -31,12 +31,12 @@
     {
       "item": "承租人登入掃描沒有遺漏",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "關鍵字掃描 718 檔，換了說法的句子掃不到，不能證明沒有遺漏"
+      "proof_ref": "關鍵字掃描 735 檔，換了說法的句子掃不到，不能證明沒有遺漏。第一次掃描漏了 17 份中文檔名的檔案，已補掃"
     },
     {
-      "item": "「現在是這樣」的句子逐句對到程式",
+      "item": "「現在是這樣」的說法對到程式位置",
       "status": "verified",
-      "proof_ref": "31 句，每句的程式位置由腳本找出行號，找不到的 0 句；清單在 PR 留言。是讀程式碼，沒有實際操作畫面"
+      "proof_ref": "相同的說法併成 31 項，每項的程式位置由腳本找出行號，找不到的 0 項；清單在 PR 留言。是人工逐行讀新增內容列出來的，不能證明沒有漏列；是讀程式碼，沒有實際操作畫面"
     }
   ],
   "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
@@ -67,6 +67,24 @@
         "description": "第三次盲審建議：phase1-flow-inventory-845.md 加現況註記",
         "resolution_status": "resolved",
         "resolution_note": "未修改。檔頭已寫明是 2026-12-20 的快照，現況以 dev 為準"
+      },
+      {
+        "type": "mismatch",
+        "description": "假裝合規抽查（8da54aa 之前的交件檔）必改：第 2 關寫選用條款「還沒審閱」，和用詞表不同",
+        "resolution_status": "resolved",
+        "resolution_note": "已改成和用詞表相同的範圍，等同一位審查者確認"
+      },
+      {
+        "type": "mismatch",
+        "description": "假裝合規抽查必改：第 2 關的 spec_summary 寫一張圖，實際是 D-22、D-26 兩張",
+        "resolution_status": "resolved",
+        "resolution_note": "已改成兩張，等同一位審查者確認"
+      },
+      {
+        "type": "mismatch",
+        "description": "建置者重算時自己找到：掃描檔數漏了 17 份中文檔名的檔案；手冊寫成只加提示；事前驗屍的審查次數少算兩次",
+        "resolution_status": "resolved",
+        "resolution_note": "已改正"
       }
     ],
     "raw_verdict": "PASS",
