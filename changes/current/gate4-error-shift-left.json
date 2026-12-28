@@ -151,6 +151,76 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/owner-deposit-warning.route.test.ts、owner-draft-premises.route.test.ts、src/lib/case-store/handover-ops.test.ts"
+    },
+    {
+      "id": "PE-RENT-081",
+      "trigger_condition": "委託結束之後到排程執行之前，業者已經不能寫，屋主也還不能寫；上線後補換手的腳本失敗時也一樣（第二次盲審必改 1、10）",
+      "root_cause": "業者能不能寫看委託的日期，屋主能不能寫看排程寫下的經手紀錄，是兩條線。測試都先跑完排程才驗屋主的寫入，空窗沒有被測到",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/handover-without-timer.route.test.ts（整個檔不執行排程）"
+    },
+    {
+      "id": "PE-RENT-082",
+      "trigger_condition": "終止委託和建立租賃案件並行時，終止看不到還沒提交的新案件，新案件留在業者手上（必改 2）",
+      "root_cause": "終止只鎖看得到的經手紀錄，建立案件沒有和終止鎖同一列。原本的測試把「下一次對帳才換手」寫成預期，而且用直接改狀態代替完整的終止入口",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/handover-return.pg.test.ts「終止委託和建立租賃案件同時」"
+    },
+    {
+      "id": "PE-RENT-083",
+      "trigger_condition": "空檔後換回業者時，屋主的迄日回填到新委託的起日或簽完的時間，早於屋主剛寫下的紀錄（必改 3）",
+      "root_cause": "把「起日照規則算」套到換回這個方向，沒有想到換回之前屋主仍是合法的經手方。測試只驗經手紀錄的順序，沒有驗時間與那一段寫入還在不在",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "handover-without-timer.route.test.ts「空檔由屋主經手，之後換回業者…」"
+    },
+    {
+      "id": "PE-RENT-084",
+      "trigger_condition": "續約的來源案件換回業者之後，屋主組織裡不是來源案件成員的人存檔與送簽續約草稿，起日與承租人的檢查都沒有執行（必改 4）",
+      "root_cause": "讀來源案件用內連接，把「讀不到」和「不是續約案件」當成同一種。測試用出租人本人操作，他另有成員身分讀得到來源，所以測不出來",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/owner-handles-lease.route.test.ts「續約草稿建好之後，上一件案件不再由屋主經手」；資料庫的 contracts_renewal_source_guard"
+    },
+    {
+      "id": "PE-RENT-085",
+      "trigger_condition": "換手被停用、查不到屋主的組織時，業者的管理員能把本來該交給屋主的案件結束（必改 5）",
+      "root_cause": "把「沒有人會接手時至少留一個出口」當成安全的預設，沒有對回票的驗收條件「其他情況沒有這個動作」，也沒有想到結束租約不能復原",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/mandate-ended-handover.route.test.ts「結束此案件的出口只留給代辦帳號…」"
+    },
+    {
+      "id": "PE-RENT-086",
+      "trigger_condition": "交易開始時補換手的查詢，第一版每個交易都掃過業者全部進行中的案件，200 件時每個交易多 150 毫秒以上；第二版用一列記號，握著那一列沒提交的交易讓別的交易的 BEGIN 卡住",
+      "root_cause": "先寫了正確的做法才量成本；記號第一版用更新同一列的寫法，沒有想到每個交易都會碰到它",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/handover-lock-order.pg.test.ts「補換手每個交易的成本」與「委託生效和屋主在另一個單位的寫入同時：互不相等」"
+    },
+    {
+      "id": "PE-RENT-087",
+      "trigger_condition": "交易開始時補換手，讓示範資料的種子在回溯寫入的途中把案件交給屋主，L-06a 等五個步驟做不到；既有測試裡「還沒有人碰過」的觀察也經過會補換手的交易",
+      "root_cause": "種子照規格的時間回溯寫入，交易開始時的「今天」不是它正在寫的那一天；測試的觀察工具都走 withTx",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/demo-seed/mock-data/seed.test.ts；src/lib/case-store/handover-test-kit.ts 的 rawRows"
     }
   ]
 }

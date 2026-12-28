@@ -357,7 +357,8 @@ $$;
 -- 記號只是「不必再查」的捷徑，不是事實的來源：沒有記號只會多查一次，不會少換。網站的連線沒有任何權限。
 CREATE TABLE registry.handover_marks (
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  org_id        text NOT NULL REFERENCES control.orgs (id),
+  -- 不加外鍵：每個交易開始時都會寫到這裡，組織不存在的交易（只讀得到零列）不該因為記號而失敗
+  org_id        text NOT NULL,
   settled_on    date NOT NULL,
   snapshot_xmin xid8 NOT NULL
 );
@@ -367,7 +368,7 @@ REVOKE ALL ON registry.handover_marks FROM PUBLIC, app_rw;
 -- org_id 是空的代表每一家業者都要重查（開關動過）。
 CREATE TABLE registry.handover_changes (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  org_id     text REFERENCES control.orgs (id),
+  org_id     text,
   changed_by xid8 NOT NULL DEFAULT pg_current_xact_id(),
   changed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );

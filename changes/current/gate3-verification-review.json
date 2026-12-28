@@ -41,7 +41,7 @@
     {
       "item": "舊版程式配新資料庫實跑",
       "status": "verified",
-      "proof_ref": "node scripts/handover/rehearse-old-code.mjs origin/dev（23d8eda）6 項全過：migration 之後舊版照常運作、結束此案件的出口還在；沒有先換回就退版時屋主與業者都是 404；關掉換手並換回之後出口回來"
+      "proof_ref": "node scripts/handover/rehearse-old-code.mjs origin/dev（9b7c26d）9 項全過，含 0575：migration 之後舊版照常運作、結束此案件的出口還在；舊版程式的交易（業者、屋主、承租人、每日排程）不會觸發換手；沒有先換回就退版時屋主與業者都是 404；關掉換手並換回之後出口回來；退版期間承租人寫的報修在重新換手之後留在業者經手的期間裡；屋主在換手期間建的續約草稿退版後不能送簽。手動執行 ci-deploy 時由 handover-rehearsal 工作再跑一次"
     },
     {
       "item": "點交證明簽署中換手，之後撤回或拒簽，屋主當下有下一步",
@@ -64,12 +64,47 @@
       "proof_ref": "switched-registry-calls-test-kit.ts 接在 handled-elsewhere-routes 等五個測試檔（修正前抓到 registry.reconcile_case_handlers）；owner-deposit-warning、owner-draft-premises 兩個測試檔；handover-ops.test.ts「第二批補交」"
     },
     {
-      "item": "完整 CI",
+      "item": "完整 CI（第一輪，commit 2596f9f）",
       "status": "verified",
       "proof_ref": "commit 2596f9f 全部通過，28383 項通過、0 失敗、9 項略過；真實 PostgreSQL 的測試 104 個檔 2010 項通過、沒有跳過；沒有部署：https://github.com/champagne5722/rent-poc/actions/runs/52265339720 。前一個 commit 767a7bd 也全部通過（28382 項）：https://github.com/champagne5722/rent-poc/actions/runs/52264763017"
+    },
+    {
+      "item": "第二次隔離盲審必改 1、10：權限與換手是同一條線，不靠排程",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/handover-without-timer.route.test.ts 14 項。修正前 12 項失敗（屋主寫入 expected 404 to be 201、業者讀取 expected { status: 200 } to deeply equal { status: 404 }、承租人報修後經手紀錄仍只有業者、上線後未補換手 expected 404 to be 201），修正後全過。做法：db/migrations/0575_one_line_for_handover.sql 的 registry.settle_handovers，由 src/lib/pg/with-tx.ts 和 BEGIN 一起送出"
+    },
+    {
+      "item": "必改 2：終止與建立案件並行，兩種先後都不留下沒交出去的案件",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/handover-return.pg.test.ts「終止委託和建立租賃案件同時」兩項，用 POST /api/cases/[id]/terminate，真實 PostgreSQL 兩條連線。修正前失敗：建立先開始時留下 1 件（expected [ Array(1) ] to deeply equal []），終止先開始時案件仍被建立（expected '01MAY…' to be null）。做法：org.lock_valid_mandate_for_unit"
+    },
+    {
+      "item": "必改 3：換回以真正換手的時間為準",
+      "status": "verified",
+      "proof_ref": "handover-without-timer.route.test.ts「空檔由屋主經手，之後換回業者…」：屋主在空檔登錄的報修，換回之後用 GET /api/cases/[id]/handed-over 讀得到。修正前失敗：迄日被回填到屋主寫入之前（expected 1798128000000 to be greater than or equal to 1798457545662）。handover-return.pg.test.ts 另測續約還沒提交時新委託簽完，換回等它提交、時間晚於屋主寫的每一筆"
+    },
+    {
+      "item": "必改 4：續約草稿跟著來源案件的守門走",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/owner-handles-lease.route.test.ts「續約草稿建好之後，上一件案件不再由屋主經手」兩項，由不是來源案件成員的屋主同仁操作。修正前失敗：存檔回 200、起日的鎖沒有執行（start_date_reverted_to 是 null），被當成一般新約。修正後存檔與送簽回 409 renewal_source_unavailable，資料庫另擋一層（contracts_renewal_source_guard），仍能放棄草稿"
+    },
+    {
+      "item": "必改 5：結束案件的出口只留給代辦帳號，其他列為待處理並通知",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/mandate-ended-handover.route.test.ts「結束此案件的出口只留給代辦帳號…」三項，與 handover-ops.test.ts 的開關與換回各項。修正前 2 項失敗：換手停用、查不到屋主的組織時業者按結束此案件回 200（expected { s: 200 } to deeply equal { s: 404 }）。ADR-0124 決議 11、15 已改"
+    },
+    {
+      "item": "上鎖順序與多單位並行的實跑證據",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/handover-lock-order.pg.test.ts 6 項，真實 PostgreSQL：記下委託生效的交易實際送出的語句，先鎖標的單位的經手紀錄、之後才第一次寫稽核鏈；換回只動已經鎖住的那幾筆；委託生效與屋主的寫入在同一個單位兩種先後、在不同單位，兩個單位同時終止，屋主與業者同時補同一批，都不互等、各換一次。本機是 PostgreSQL 16，CI 是 18"
+    },
+    {
+      "item": "補換手每個交易的成本",
+      "status": "verified",
+      "proof_ref": "handover-lock-order.pg.test.ts「補換手每個交易的成本」：一家業者 201 件進行中的代管租賃案件、沒有要補的，100 個交易平均每個約 0.3 毫秒（含 BEGIN、查詢、一句 SELECT、COMMIT，本機 PostgreSQL 16）。沒有每日記號時同一個量測超過 150 毫秒，所以改成每家業者每天查一次（registry.handover_marks、registry.handover_changes，只新增）"
     }
   ],
-  "senior_pm_perspective": "委託結束後屋主不必做任何動作就能接著處理租約，承租人不必重簽。畫面還沒有操作入口，所以這一張併入後，屋主實際上還按不到，要等畫面的票。",
+  "senior_pm_perspective": "委託結束的那一刻起，屋主不必做任何動作、也不必等排程，就能接著處理租約，承租人不必重簽；業者同一刻起不能再動。屋主在空檔做的事，換回業者之後仍在自己的紀錄裡。畫面還沒有操作入口，所以這一張併入後屋主實際上還按不到，要等畫面的票。停用換手與查不到屋主的案件在處理之前沒有人能寫，這是刻意的：不讓業者把本來該交給屋主的租約結束掉。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -80,22 +115,22 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "到期前一天業者能寫、屋主不能；隔天相反",
-      "delivered_evidence": "src/app/api/cases/mandate-ended-handover.route.test.ts「委託期間的最後一天…」",
+      "delivered_evidence": "src/app/api/cases/mandate-ended-handover.route.test.ts「委託期間的最後一天…」；排程沒跑時也成立：handover-without-timer.route.test.ts「屋主第一個動作就成立；同一刻起業者不能寫…」",
       "status": "pass"
     },
     {
       "ceo_requirement": "排程漏跑三天後執行一次，起日仍是委託結束的隔天。重複執行不多寫",
-      "delivered_evidence": "src/app/api/cases/mandate-ended-handover.route.test.ts「排程漏跑三天後執行一次…」",
+      "delivered_evidence": "mandate-ended-handover.route.test.ts「排程漏跑三天後執行一次…」；排程一次都沒跑：handover-without-timer.route.test.ts「排程晚三天，一次都沒跑」",
       "status": "pass"
     },
     {
       "ceo_requirement": "提前終止當下生效時，同一個交易就換手",
-      "delivered_evidence": "src/app/api/cases/mandate-ended-handover.route.test.ts「當下生效，同一個交易就換手…」",
+      "delivered_evidence": "mandate-ended-handover.route.test.ts「當下生效，同一個交易就換手…」；和建立案件並行：handover-return.pg.test.ts「終止委託和建立租賃案件同時」兩項",
       "status": "pass"
     },
     {
       "ceo_requirement": "隔天接續不換手；隔 5 天接續時中間由屋主經手",
-      "delivered_evidence": "src/app/api/cases/mandate-ended-handover.route.test.ts「同一家業者再委託」兩項",
+      "delivered_evidence": "mandate-ended-handover.route.test.ts「同一家業者再委託」兩項；空檔結束時的讀寫與換回的時間：handover-without-timer.route.test.ts「兩期委託之間的空檔結束…」「空檔由屋主經手，之後換回業者…」",
       "status": "pass"
     },
     {
@@ -105,7 +140,7 @@
     },
     {
       "ceo_requirement": "屋主走得完記帳、點交、退租、結案、續約，不需要業者簽章",
-      "delivered_evidence": "src/app/api/cases/owner-handles-lease.route.test.ts入帳、入住點交、續約、退租到結案各一項",
+      "delivered_evidence": "owner-handles-lease.route.test.ts 入帳、入住點交、續約、退租到結案各一項；續約在來源換回之後：同檔「續約草稿建好之後，上一件案件不再由屋主經手」",
       "status": "pass"
     },
     {
@@ -115,7 +150,7 @@
     },
     {
       "ceo_requirement": "代辦帳號的屋主：業者的管理員仍能結束案件。其他情況沒有這個動作",
-      "delivered_evidence": "src/app/api/cases/mandate-ended-handover.route.test.ts「一般屋主：沒有這個動作…」與「代辦帳號的屋主…」",
+      "delivered_evidence": "mandate-ended-handover.route.test.ts「一般屋主：沒有這個動作…」「代辦帳號的屋主…」，與「結束此案件的出口只留給代辦帳號…」三項（換手停用、查不到屋主的組織、出租人不是委託人）",
       "status": "pass"
     },
     {
@@ -125,7 +160,7 @@
     },
     {
       "ceo_requirement": "上線時委託已無效的既有案件，屋主當下能處理",
-      "delivered_evidence": "src/lib/case-store/handover-backfill.test.ts（改跑 scripts/handover/run.sql）。換手不在 migration 裡：部署流程在新版能回應之後執行 npm run db:handover -- run，沒有執行時由每日對帳在隔天 00:10 補上",
+      "delivered_evidence": "handover-without-timer.route.test.ts「上線時委託已經無效的既有案件，補換手的腳本還沒執行（或執行失敗）」兩項；腳本這條整批的路：src/lib/case-store/handover-backfill.test.ts",
       "status": "pass"
     },
     {
