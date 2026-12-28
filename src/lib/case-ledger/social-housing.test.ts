@@ -138,7 +138,7 @@ describe('社宅旗標', () => {
       await inA(async (tx) => {
         const journalId = newUlid();
         await tx.query(
-          `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', 'E1', '2026-11-08')`,
+          `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'test_posting', 'E1', '2026-11-08')`,
           [journalId, orgA, CASE],
         );
         await tx.query(

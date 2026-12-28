@@ -758,7 +758,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
           await direct((tx) => tx.query('UPDATE org.cases SET default_deposit_account_id = $2 WHERE id = $1', [caseId, id]));
           await direct(async (tx) => {
             const journal = newUlid();
-            await tx.query(`INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', $1, '2026-11-08')`, [journal, env.orgA, caseId]);
+            await tx.query(`INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'test_posting', $1, '2026-11-08')`, [journal, env.orgA, caseId]);
             await tx.query(`INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES ($1, $2, $3, $4, 1, $5, 1, 0)`, [newUlid(), env.orgA, caseId, journal, `asset.bank.${id}`]);
           });
         }

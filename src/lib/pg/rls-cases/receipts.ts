@@ -19,11 +19,11 @@ async function seedAccount(tx: OrgTx, orgId: string): Promise<string> {
 
 /** 建一筆入帳確認。去重鍵固定：兩個組織各寫一列都要成功（陷阱 6）。案件、帳戶與分錄各自新建。 */
 async function seedConfirmation(tx: OrgTx, orgId: string): Promise<{ id: string; caseId: string; accountId: string }> {
-  const { journalId, caseId } = await seedLedgerJournal(tx, orgId);
+  const accountId = await seedAccount(tx, orgId);
+  const { journalId, caseId } = await seedLedgerJournal(tx, orgId, accountId);
   // 押金入帳要有簽約日與約定金額（#1721）
   await signCaseContract(tx, caseId);
   await openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });
-  const accountId = await seedAccount(tx, orgId);
   const id = newUlid();
   await tx.query(
     `INSERT INTO org.receipt_confirmations

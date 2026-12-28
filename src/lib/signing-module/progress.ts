@@ -39,7 +39,8 @@ export function advanceProgress(progress: ProgressSnapshot, event: SigningEvent)
         accepted: true,
         status: 'completed',
         signers: progress.signers.map((s) =>
-          s.status === 'signed' ? s : { ...s, status: 'signed', signedAt: s.signedAt ?? occurredAt }
+          // 沒收到他自己的「已簽」事件：標為已簽，但不拿完成時間當簽署時間（#1793）。之後收到時由 recordSignedAt 補上
+          s.status === 'signed' ? s : { ...s, status: 'signed' }
         ),
         outcome: { type: 'completed' },
       };

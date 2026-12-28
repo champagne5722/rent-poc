@@ -9,7 +9,8 @@ import { seedCases, testCaseId } from '../pg/test-cases';
 import { MIGRATIONS_DIR } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
-import { postJournal, reverseJournal } from './post';
+import { postTestJournal as postJournal, TEST_POSTING } from './journal-test-kit';
+import { reverseJournal } from './post';
 
 // MIL-117 在真實 PostgreSQL 的驗證：pg 驅動（bigint 回傳字串）、真正的角色與登入、
 // 併發寫入、觸發器對超級使用者與擁有者生效（ADR-0015 決議 13、Action Item 1）。
@@ -36,7 +37,7 @@ describe.skipIf(!adminUrl)('鏡像帳：真實 PostgreSQL', () => {
   const CASE_B = testCaseId('CASEB1');
 
   const receipt = (over: Record<string, unknown> = {}) => ({
-    eventType: 'receipt_confirmed',
+    eventType: TEST_POSTING,
     eventId: newUlid(),
     caseId: CASE_A,
     effectiveDate: '2026-11-08',
@@ -99,7 +100,7 @@ describe.skipIf(!adminUrl)('鏡像帳：真實 PostgreSQL', () => {
   it('不平衡分錄在提交時被擋下；提交前切換組織脈絡也被擋下', async () => {
     const insertSql = (orgId: string, journalId: string, credit: number) => [
       `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-       VALUES ($1, $2, $4, 'receipt_confirmed', $3, '2026-11-08')`,
+       VALUES ($1, $2, $4, 'test_posting', $3, '2026-11-08')`,
       [journalId, orgId, newUlid(), CASE_A],
       `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
          ($1, $2, $5, $3, 1, 'asset.bank.PA1', 100, 0), ($4, $2, $5, $3, 2, $6, 0, ${credit})`,

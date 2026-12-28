@@ -68,6 +68,7 @@ import {
   insertSignTaskReclaim,
   signTaskReclaimExists,
   listStalledTasks,
+  recordSignedAt,
   findSignTasks,
   insertSignTask,
   saveProgress,
@@ -310,7 +311,11 @@ export function createSigningModule({
     if (!task) return logIgnored(subject, typeOfEvent(event), 'no_task');
     const resolved = typeof event === 'function' ? event(task) : event;
     const advance = advanceProgress(task, resolved);
-    if (!advance.accepted) return logIgnored(subject, resolved.type, advance.reason);
+    if (!advance.accepted) {
+      const open = task.status === 'in_progress' || task.status === 'completed';
+      if (open && resolved.type === 'signed' && resolved.email && resolved.occurredAt) await recordSignedAt(tx, task, resolved.email, resolved.occurredAt);
+      return logIgnored(subject, resolved.type, advance.reason);
+    }
     // 事件時間：服務商提供的優先，沒有時用現在時間。訂閱者的判定用它，不用系統收到事件的時間（MIL-70）。
     // prep 是交易前 prepareEvent 的結果，沒有時 eventAt 取現在，prepared 為空。
     const outcomeContext: OutcomeContext = {

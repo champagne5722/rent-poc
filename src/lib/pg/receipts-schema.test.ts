@@ -62,7 +62,7 @@ describe('入帳確認、配置與持有人確認紀錄的表與約束', () => {
     return id;
   }
 
-  async function newJournal(tx: OrgTx, orgId: string, caseId: string, eventId: string): Promise<string> {
+  async function newJournal(tx: OrgTx, orgId: string, caseId: string, eventId: string, accountId = 'PA1'): Promise<string> {
     const journalId = newUlid();
     await tx.query(
       `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
@@ -71,8 +71,8 @@ describe('入帳確認、配置與持有人確認紀錄的表與約束', () => {
     );
     await tx.query(
       `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
-         ($1, $2, $3, $4, 1, 'asset.bank.PA1', 100, 0), ($5, $2, $3, $4, 2, $6, 0, 100)`,
-      [newUlid(), orgId, caseId, journalId, newUlid(), `liability.deposit.${caseId}`],
+         ($1, $2, $3, $4, 1, $7, 100, 0), ($5, $2, $3, $4, 2, $6, 0, 100)`,
+      [newUlid(), orgId, caseId, journalId, newUlid(), `liability.deposit.${caseId}`, `asset.bank.${accountId}`],
     );
     return journalId;
   }
@@ -88,7 +88,7 @@ describe('入帳確認、配置與持有人確認紀錄的表與約束', () => {
   async function newConfirmation(tx: OrgTx, orgId: string, over: ConfirmationOver = {}): Promise<{ id: string; accountId: string }> {
     const caseId = over.caseId ?? CASE_A;
     const accountId = await newAccount(tx, orgId);
-    const journalId = await newJournal(tx, orgId, caseId, newUlid());
+    const journalId = await newJournal(tx, orgId, caseId, newUlid(), accountId);
     const id = newUlid();
     const ev = over.evidence ?? { key: null, sha: null, name: null, type: null };
     await tx.query(

@@ -14,21 +14,21 @@ export async function seedLedgerCase(tx: OrgTx, orgId: string): Promise<string> 
   return caseId;
 }
 
-/** 寫一筆平衡的分錄（兩列明細）。分錄的檢查在提交時執行，所以兩個 INSERT 要在同一個交易內。 */
-export async function seedLedgerJournal(tx: OrgTx, orgId: string): Promise<{ journalId: string; entryId: string; caseId: string }> {
+/** 寫一筆平衡的分錄（兩列明細）。分錄的檢查在提交時執行，所以兩個 INSERT 要在同一個交易內。給了收款帳戶就是入帳的分錄，呼叫端必須在同一個交易寫入帳確認（0622）。 */
+export async function seedLedgerJournal(tx: OrgTx, orgId: string, receiptAccountId?: string): Promise<{ journalId: string; entryId: string; caseId: string }> {
   const caseId = await seedLedgerCase(tx, orgId);
   const journalId = newUlid();
   const entryId = newUlid();
   await tx.query(
     `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-     VALUES ($1, $2, $3, 'receipt_confirmed', 'PENETRATION-1', '2026-11-08')`,
-    [journalId, orgId, caseId],
+     VALUES ($1, $2, $3, $4, 'PENETRATION-1', '2026-11-08')`,
+    [journalId, orgId, caseId, receiptAccountId ? 'receipt_confirmed' : 'test_posting'],
   );
   await tx.query(
     `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
-       ($1, $2, $3, $4, 1, 'asset.bank.PENETRATION', 100, 0),
+       ($1, $2, $3, $4, 1, $7, 100, 0),
        ($5, $2, $3, $4, 2, $6, 0, 100)`,
-    [newUlid(), orgId, caseId, journalId, entryId, `liability.deposit.${caseId}`],
+    [newUlid(), orgId, caseId, journalId, entryId, `liability.deposit.${caseId}`, `asset.bank.${receiptAccountId ?? 'PENETRATION'}`],
   );
   return { journalId, entryId, caseId };
 }

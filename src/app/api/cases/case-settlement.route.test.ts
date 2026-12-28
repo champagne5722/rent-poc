@@ -117,7 +117,7 @@ async function seedDepositBalance(caseId: string): Promise<void> {
     const journalId = newUlid();
     await tx.query(
       `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-       VALUES ($1, $2, $3, 'receipt_confirmed', 'SETTLEMENT-TEST', '2026-01-02')`,
+       VALUES ($1, $2, $3, 'test_posting', 'SETTLEMENT-TEST', '2026-01-02')`,
       [journalId, kit.orgA, caseId],
     );
     await tx.query(

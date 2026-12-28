@@ -12,6 +12,9 @@
 --   signed_on   簽約日。線上簽署是出租人與承租人兩方都簽完的那一天（台北日期），執業人員不算，兼任當事人的執業人員算那一方
 --               （和包租契約書印的簽約日同一個規則，#1315）。紙本是業者在紙本簽署登記填的簽署日，不是對方按確認的那一天。
 --               只看案件目前的合約，而且合約與簽署任務都已完成。找不到時是 NULL。
+--               線上只採當事人自己的簽署時間，不拿「全部完成」的時間頂替，任一方拿不到就是 NULL。
+--               點點簽讀服務商送來的「已簽」事件（control.inbox_messages 只增不刪，同一個任務的 email 不重複），不讀 org.signers.signed_at：
+--               #1793 之前的程式在完成事件先到時會填完成時間，從那一欄看不出來。模擬簽署不經過這張表，讀 org.signers.signed_at。
 --   term_start  租約開始日。取案件的租期，沒有時取最早的應收期別起日（和取消應收期別的 leaseTermBounds 同一個來源）。
 --   earliest    從哪一天起照收（含）。簽約日與租約開始日兩者較早的那一天。缺租約開始日時是簽約日：簽約日當天或之後的，
 --               不論租約何時開始都在界線內。缺簽約日時是 NULL，沒有一天能照收。
@@ -29,6 +32,8 @@
 --   不用寬鬆的天數，兩個日期都來自這件案件自己的紀錄。
 --
 -- 以呼叫者的身分執行，讀到的列受 RLS 限制。
+CREATE INDEX inbox_messages_signed ON control.inbox_messages (provider, provider_task_ref) WHERE event_type = 'signed';
+
 CREATE FUNCTION org.case_receipt_floor(p_case_id text) RETURNS TABLE (signed_on date, term_start date, earliest date, before_problem text)
 LANGUAGE sql
 STABLE
@@ -42,9 +47,14 @@ AS $$
       SELECT (SELECT CASE t.provider
                        WHEN 'paper' THEN (SELECT ps.signed_on FROM org.paper_signings ps WHERE ps.org_id = t.org_id AND ps.sign_task_id = t.id)
                        ELSE (
-                         SELECT CASE WHEN bool_or(s.a) AND bool_or(s.b) AND bool_and(s.signed_at IS NOT NULL)
-                                     THEN (max(s.signed_at) AT TIME ZONE 'Asia/Taipei')::date END
-                           FROM (SELECT g.signed_at,
+                         SELECT CASE WHEN bool_or(s.a) AND bool_or(s.b) AND bool_and(s.own_signed_at IS NOT NULL)
+                                     THEN (max(s.own_signed_at) AT TIME ZONE 'Asia/Taipei')::date END
+                           FROM (SELECT CASE t.provider
+                                          WHEN 'dottedsign' THEN (SELECT min(i.occurred_at) FROM control.inbox_messages i
+                                                                   WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
+                                                                     AND i.event_type = 'signed' AND lower(btrim(i.event_email)) = lower(btrim(g.email)))
+                                          ELSE g.signed_at
+                                        END AS own_signed_at,
                                         g.role = 'party_a' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_a' AS a,
                                         g.role = 'party_b' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_b' AS b
                                    FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id) s
@@ -62,7 +72,35 @@ REVOKE ALL ON FUNCTION org.case_receipt_floor(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_receipt_floor(text) TO app_rw;
 
 -- ============================================================================
--- 2. 既有資料的盤點：只讀，不改寫
+-- 2. 入帳確認和分錄是不是同一筆
+
+-- 一筆入帳寫兩個地方：入帳確認（org.receipt_confirmations）與 receipt_confirmed 分錄。這個函式回答兩邊對不對得起來：
+-- 分錄是入帳的分錄、有它的入帳確認、銀行日（effective_date）等於入帳日（value_date）、借方全部是那個收款帳戶而且合計等於金額、
+-- 貸方只有用途對應的科目（押金記押金；租金記租金收入，超額的部分記預收租金）。貸方合計由借貸平衡的規則保證（0060）。
+-- 少了哪一邊都是 false。提交時的規則與盤點用同一個函式。
+CREATE FUNCTION org.receipt_journal_matches(p_journal_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM org.receipt_confirmations r
+      JOIN org.ledger_journals j ON j.org_id = r.org_id AND j.id = r.journal_id
+     WHERE r.org_id = current_setting('app.org_id', true) AND r.journal_id = p_journal_id
+       AND j.business_event_type = 'receipt_confirmed' AND j.effective_date = r.value_date
+       AND (SELECT sum(e.debit) = r.amount
+                   AND bool_and(e.account = ANY (CASE WHEN e.debit > 0 THEN ARRAY['asset.bank.' || r.payment_account_id]
+                                                      WHEN r.purpose = 'security_deposit' THEN ARRAY['liability.deposit.' || r.case_id]
+                                                      ELSE ARRAY['income.rent.' || r.case_id, 'liability.prepaid_rent.' || r.case_id] END))
+              FROM org.ledger_entries e WHERE e.org_id = r.org_id AND e.journal_id = r.journal_id)
+  )
+$$;
+REVOKE ALL ON FUNCTION org.receipt_journal_matches(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.receipt_journal_matches(text) TO app_rw;
+
+-- ============================================================================
+-- 3. 既有資料的盤點：只讀，不改寫
 
 -- 只數呼叫者讀得到的列（目前組織）。verdict 標明這個數字是什麼：
 --   mismatch  確定不符規則
@@ -74,10 +112,9 @@ STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
   WITH receipts AS (
-    SELECT r.value_date, (r.recorded_at AT TIME ZONE 'Asia/Taipei')::date AS recorded_on, j.effective_date,
+    SELECT r.value_date, (r.recorded_at AT TIME ZONE 'Asia/Taipei')::date AS recorded_on,
            CASE WHEN r.value_date >= f.earliest THEN NULL ELSE coalesce(f.before_problem, 'signing_date_missing') END AS problem
       FROM org.receipt_confirmations r
-      JOIN org.ledger_journals j ON j.org_id = r.org_id AND j.id = r.journal_id
       LEFT JOIN LATERAL org.case_receipt_floor(r.case_id) f ON true
      WHERE r.org_id = current_setting('app.org_id', true)
   )
@@ -85,7 +122,11 @@ AS $$
   UNION ALL
   SELECT 'value_date_before_lease', 'mismatch', count(*) FROM receipts WHERE problem = 'value_date_before_lease'
   UNION ALL
-  SELECT 'journal_date_differs', 'mismatch', count(*) FROM receipts WHERE effective_date <> value_date
+  SELECT 'journal_mismatch', 'mismatch', count(*)
+    FROM org.ledger_journals j
+   WHERE j.org_id = current_setting('app.org_id', true)
+     AND (j.business_event_type = 'receipt_confirmed' OR EXISTS (SELECT 1 FROM org.receipt_confirmations r WHERE r.org_id = j.org_id AND r.journal_id = j.id))
+     AND NOT org.receipt_journal_matches(j.id)
   UNION ALL
   SELECT 'signing_date_missing', 'unknown', count(*) FROM receipts WHERE problem = 'signing_date_missing'
   UNION ALL
@@ -125,7 +166,7 @@ BEGIN
         (1, '不符', 'value_date_after_recorded_day', '入帳日晚於登錄當天的入帳'),
         (2, '不符', 'value_date_before_lease', '入帳日早於簽約日與租約開始日的入帳'),
         (3, '不符', 'deposit_over_expected', '押金餘額超過約定金額的案件'),
-        (4, '不符', 'journal_date_differs', '分錄的銀行日和入帳日不同的入帳'),
+        (4, '不符', 'journal_mismatch', '入帳確認和分錄對不起來的入帳'),
         (5, '分不清', 'signing_date_missing', '案件沒有簽約日的紀錄，無法判斷入帳日的入帳'),
         (6, '分不清', 'term_start_missing', '入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳')
       ) AS k (ord, verdict, category, label)
@@ -140,73 +181,70 @@ DROP POLICY inventory_read ON org.ledger_journals;
 DROP POLICY inventory_read ON org.ledger_entries;
 
 -- ============================================================================
--- 3. 提交時驗整筆入帳
+-- 4. 提交時驗整筆入帳
 
 -- 入帳確認、分錄與明細分三次寫進資料庫，先後由寫入的程式決定。所以規則在交易提交時才驗（延遲的約束觸發器，做法同分錄的借貸平衡），
--- 看到的是整筆寫完的樣子。新增入帳確認時驗一次；入帳的分錄每多一列押金明細也驗，擋下檢查過之後再補的明細。
+-- 看到的是整筆寫完的樣子。正式程式不得改約束的檢查時機（src/lib/pg/set-constraints.guard.test.ts 把關）。
 --
 -- 規則：
---   分錄的銀行日（effective_date）必須等於入帳日（value_date），所以日期的界線對兩邊都成立。
+--   入帳確認和入帳的分錄（receipt_confirmed）必須是同一筆（org.receipt_journal_matches），缺一邊就拒絕，所以兩張表都掛。
+--     不是入帳的分錄不驗：續約轉入、扣抵、返還、沖銷。
 --   入帳日不得晚於今天，而且必須在 org.case_receipt_floor 的 earliest 當天或之後。「今天」用 control.clock_now() 的台北日期：
 --     網站的身分永遠是資料庫時間，只有示範資料的種子能撥時鐘（0001）。
---   押金餘額不得超過約定金額。用途是押金，或分錄有記進押金的，都要驗。
+--   登錄押金後，押金餘額不得超過約定金額。續約轉入本身不受限制，但算進餘額。
 --     先鎖押金台帳再讀餘額，同一件案件的兩筆押金依序判斷；confirmReceipt 已經持有同一把鎖，不會多等。
 --     等到鎖之後要讀得到前一筆，交易必須是 READ COMMITTED（withTx 的預設；READ UNCOMMITTED 在 PostgreSQL 是同一回事）。
 --     更高的隔離等級整個交易只看一份快照，讀不到前一筆，所以直接拒絕。
---   只管入帳確認。續約轉入的押金只有分錄，不受約定金額限制；但它算進餘額，餘額已達約定金額時不得再登錄押金。
 -- 函式以呼叫者的身分執行（不是 SECURITY DEFINER）。讀表受 RLS 限制，所以先比對組織脈絡（理由同 org.ledger_check_journal）。
 CREATE FUNCTION org.receipt_check_limits() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  v_receipt  org.receipt_confirmations%ROWTYPE;
-  v_floor    record;
-  v_problem  text;
-  v_expected bigint;
-  v_balance  numeric;
+  v_journal_id text;
+  v_problem    text;
+  v_expected   bigint;
+  v_balance    numeric;
 BEGIN
   IF nullif(current_setting('app.org_id', true), '') IS DISTINCT FROM NEW.org_id THEN
     RAISE EXCEPTION '入帳提交時組織脈絡已改變，不得在提交前切換組織脈絡';
   END IF;
-  IF TG_TABLE_NAME = 'receipt_confirmations' THEN
-    v_receipt := NEW;
+  IF TG_TABLE_NAME = 'ledger_journals' THEN
+    v_journal_id := NEW.id;
   ELSE
-    SELECT * INTO v_receipt FROM org.receipt_confirmations r WHERE r.org_id = NEW.org_id AND r.journal_id = NEW.journal_id;
-    -- 不是入帳的分錄：續約轉入、扣抵、返還、沖銷
-    IF NOT FOUND THEN
-      RETURN NULL;
-    END IF;
+    v_journal_id := NEW.journal_id;
+  END IF;
+  IF NOT org.receipt_journal_matches(v_journal_id) THEN
+    RAISE EXCEPTION '入帳確認和分錄必須是同一筆：用途、金額、收款帳戶、科目與日期一致，缺一邊就不得登錄'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_journal_matches';
+  END IF;
+  -- 其餘的規則由入帳確認那一列驗一次
+  IF TG_TABLE_NAME = 'ledger_journals' THEN
+    RETURN NULL;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM org.ledger_journals j WHERE j.org_id = v_receipt.org_id AND j.id = v_receipt.journal_id AND j.effective_date = v_receipt.value_date) THEN
-    RAISE EXCEPTION '分錄的銀行日必須和入帳日相同' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_journal_same_date';
-  END IF;
-  IF v_receipt.value_date > (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date THEN
+  IF NEW.value_date > (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date THEN
     RAISE EXCEPTION '入帳日不得晚於今天' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_value_date_not_future';
   END IF;
-  SELECT f.earliest, f.before_problem INTO v_floor FROM org.case_receipt_floor(v_receipt.case_id) f;
-  v_problem := CASE WHEN v_receipt.value_date >= v_floor.earliest THEN NULL ELSE coalesce(v_floor.before_problem, 'signing_date_missing') END;
+  SELECT CASE WHEN NEW.value_date >= f.earliest THEN 'none' ELSE f.before_problem END INTO v_problem FROM org.case_receipt_floor(NEW.case_id) f;
+  v_problem := coalesce(v_problem, 'signing_date_missing');
   IF v_problem = 'signing_date_missing' THEN
     RAISE EXCEPTION '案件沒有簽約日的紀錄，不得登錄入帳' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_signing_date_known';
   ELSIF v_problem = 'term_start_missing' THEN
     RAISE EXCEPTION '入帳日早於簽約日，案件又沒有租約開始日的紀錄，不得登錄入帳' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_term_start_known';
-  ELSIF v_problem IS NOT NULL THEN
+  ELSIF v_problem = 'value_date_before_lease' THEN
     RAISE EXCEPTION '入帳日不得早於簽約日或原租約開始日' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_value_date_not_before_lease';
   END IF;
 
-  IF v_receipt.purpose = 'security_deposit'
-     OR EXISTS (SELECT 1 FROM org.ledger_entries e
-                 WHERE e.org_id = v_receipt.org_id AND e.journal_id = v_receipt.journal_id AND e.account = 'liability.deposit.' || v_receipt.case_id AND e.credit > 0) THEN
+  IF NEW.purpose = 'security_deposit' THEN
     IF current_setting('transaction_isolation') NOT IN ('read committed', 'read uncommitted') THEN
       RAISE EXCEPTION '登錄押金的交易必須是 READ COMMITTED，目前是 %，讀不到最新的押金餘額', current_setting('transaction_isolation')
         USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_deposit_reads_latest';
     END IF;
-    SELECT d.expected_amount INTO v_expected FROM org.deposit_ledgers d
-     WHERE d.org_id = v_receipt.org_id AND d.case_id = v_receipt.case_id FOR NO KEY UPDATE;
+    SELECT d.expected_amount INTO v_expected FROM org.deposit_ledgers d WHERE d.org_id = NEW.org_id AND d.case_id = NEW.case_id FOR NO KEY UPDATE;
     -- numeric：合計可能超過 bigint，理由同盤點
     SELECT coalesce(sum(e.credit - e.debit), 0) INTO v_balance FROM org.ledger_entries e
-     WHERE e.org_id = v_receipt.org_id AND e.case_id = v_receipt.case_id AND e.account = 'liability.deposit.' || v_receipt.case_id;
+     WHERE e.org_id = NEW.org_id AND e.case_id = NEW.case_id AND e.account = 'liability.deposit.' || NEW.case_id;
     IF v_balance > coalesce(v_expected, 0) THEN
       RAISE EXCEPTION '押金不得超過約定金額' USING ERRCODE = 'check_violation', CONSTRAINT = 'receipt_confirmations_deposit_within_expected';
     END IF;
@@ -219,6 +257,6 @@ REVOKE ALL ON FUNCTION org.receipt_check_limits() FROM PUBLIC;
 CREATE CONSTRAINT TRIGGER receipt_confirmations_limits AFTER INSERT ON org.receipt_confirmations
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION org.receipt_check_limits();
 
-CREATE CONSTRAINT TRIGGER ledger_entries_receipt_limits AFTER INSERT ON org.ledger_entries
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (starts_with(NEW.account, 'liability.deposit.'))
+CREATE CONSTRAINT TRIGGER ledger_journals_receipt_matches AFTER INSERT ON org.ledger_journals
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.business_event_type = 'receipt_confirmed')
   EXECUTE FUNCTION org.receipt_check_limits();

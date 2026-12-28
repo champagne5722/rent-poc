@@ -272,6 +272,7 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       );
       // 接上案件的表（MIL-123）：只種 caseId，otherCaseId 沒有列，驗證成員讀不到別的案件
       const journalId = newUlid();
+      const accountId = newUlid();
       await tx.query(
         `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
          VALUES ($1, $2, $3, 'receipt_confirmed', 'RLS-MATRIX-1', '2026-11-08')`,
@@ -279,8 +280,8 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       );
       await tx.query(
         `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
-           ($1, $2, $3, $4, 1, 'asset.bank.RLSMATRIX', 100, 0), ($5, $2, $3, $4, 2, $6, 0, 100)`,
-        [newUlid(), host, caseId, journalId, newUlid(), `liability.deposit.${caseId}`],
+           ($1, $2, $3, $4, 1, $7, 100, 0), ($5, $2, $3, $4, 2, $6, 0, 100)`,
+        [newUlid(), host, caseId, journalId, newUlid(), `liability.deposit.${caseId}`, `asset.bank.${accountId}`],
       );
       await tx.query(`INSERT INTO org.deposit_ledgers (id, org_id, case_id, expected_amount) VALUES ($1, $2, $3, 60000)`, [newUlid(), host, caseId]);
       const periodId = newUlid();
@@ -294,7 +295,6 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       await tx.query(`UPDATE org.sign_tasks SET status = 'completed' WHERE id = $1`, [taskId]);
       await tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]);
       // 入帳確認、配置與持有人確認紀錄（MIL-125）：同樣只種 caseId
-      const accountId = newUlid();
       await tx.query(
         `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_name, account_kind, bank_code, account_last4)
          VALUES ($1, $2, '矩陣帳戶', 'other', '某人', 'general', '812', '0123')`,

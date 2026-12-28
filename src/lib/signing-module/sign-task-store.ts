@@ -273,21 +273,35 @@ export async function insertSignTask(tx: OrgTx, task: NewSignTask): Promise<bool
 
 /**
  * 寫入推進後的簽署進度。next 的簽署人順序與 task 相同，陣列索引就是 position。
- * 簽署時間優先用事件時間，服務商沒有提供時用 `at`（事件被處理的時間）。
+ * 簽署時間只記當事人自己的「已簽」事件時間，沒有就留空，不拿完成或處理的時間頂替（#1793：入帳日的下限看這個時間）。`at` 是任務狀態的更新時間。
  */
 export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: ProgressSnapshot, at: string = new Date().toISOString()): Promise<void> {
   for (const [position, signer] of next.signers.entries()) {
     if (signer.status === task.signers[position].status) continue;
     await tx.query(
       `UPDATE org.signers
-          SET status = $1, signed_at = CASE WHEN $1 = 'signed' THEN COALESCE($2::timestamptz, $5::timestamptz) ELSE NULL END
+          SET status = $1, signed_at = $2::timestamptz
         WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $3 AND position = $4`,
-      [signer.status, signer.signedAt, task.id, position, at],
+      [signer.status, signer.signedAt, task.id, position],
     );
   }
   if (next.status !== task.status) {
     await tx.query(`UPDATE org.sign_tasks SET status = $1, updated_at = $3 WHERE org_id = current_setting('app.org_id', true) AND id = $2`, [next.status, task.id, at]);
   }
+}
+
+/**
+ * 沒有推進進度的「已簽」事件（比前一位先到，或任務完成後才到）：那位簽署人還沒有簽署時間時補上，其餘不動（#1793）。
+ * 回傳有沒有補。
+ */
+export async function recordSignedAt(tx: OrgTx, task: SignTaskRecord, email: string, occurredAt: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `UPDATE org.signers SET signed_at = $3::timestamptz
+      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND lower(btrim(email)) = lower(btrim($2)) AND signed_at IS NULL
+      RETURNING id`,
+    [task.id, email, occurredAt],
+  );
+  return rows.length > 0;
 }
 
 export interface StalledTask {
@@ -300,7 +314,7 @@ export interface StalledTask {
 /**
  * 網站上所有簽署人都已簽、最後一位簽完超過 minAgeMs 還沒完成的簽署任務（#1126）。
  * 最久沒動靜的先。超過 maxAgeMs 的不再查，避免永遠卡住的任務每次都占名額。
- * 時間用資料庫的現在時間比較。
+ * 時間用資料庫的現在時間比較。服務商沒給簽署時間時，從任務建立的時間算。
  */
 export async function listStalledTasks(
   tx: OrgTx,
@@ -310,9 +324,8 @@ export async function listStalledTasks(
   const { rows } = await tx.query<TaskRow & { last_signed: Date }>(
     `SELECT ${TASK_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}, s.last_signed
        FROM org.sign_tasks t
-       JOIN (SELECT sign_task_id, max(signed_at) AS last_signed, bool_and(status = 'signed') AS all_signed
-               FROM org.signers WHERE org_id = current_setting('app.org_id', true) GROUP BY sign_task_id) s
-         ON s.sign_task_id = t.id
+       JOIN LATERAL (SELECT coalesce(max(g.signed_at), t.created_at) AS last_signed, bool_and(g.status = 'signed') AS all_signed
+                       FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id) s ON true
       WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'in_progress'
         AND t.provider = ANY($1::text[]) AND s.all_signed
         AND s.last_signed < now() - ($2::bigint * interval '1 millisecond')

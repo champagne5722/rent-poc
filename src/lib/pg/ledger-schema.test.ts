@@ -83,7 +83,7 @@ describe('鏡像帳的表與觸發器', () => {
         id,
         spec.orgId,
         spec.caseId ?? defaultCase(spec.orgId),
-        spec.eventType ?? (spec.reverses ? 'reversal' : 'receipt_confirmed'),
+        spec.eventType ?? (spec.reverses ? 'reversal' : 'test_posting'),
         spec.eventId ?? newUlid(),
         spec.reverses ?? null,
         spec.reason ?? null,
@@ -218,7 +218,7 @@ describe('鏡像帳的表與觸發器', () => {
         const journalId = newUlid();
         await tx.query(
           `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date, posted_txid)
-           VALUES ($1, $2, $4, 'receipt_confirmed', $3, '2026-11-08', 1)`,
+           VALUES ($1, $2, $4, 'test_posting', $3, '2026-11-08', 1)`,
           [journalId, orgA, newUlid(), CASE1],
         );
         await insertEntries(tx, orgA, CASE1, journalId, balanced());

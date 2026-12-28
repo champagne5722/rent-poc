@@ -292,7 +292,8 @@ describe('查簽署進度', () => {
     const progress = await signing.getProgress(subject);
     expect(progress?.status).toBe('completed');
     expect(progress?.signers.map((s) => s.status)).toEqual(['signed', 'signed']);
-    expect(progress?.signers.every((s) => s.signedAt)).toBe(true);
+    // 沒有收到當事人自己的簽署事件：不拿完成時間頂替（#1793）
+    expect(progress?.signers.map((s) => s.signedAt)).toEqual([null, null]);
     expect(progress?.currentSigner).toBeNull();
   });
 
