@@ -1,23 +1,24 @@
 {
   "change_id": "RENT-1783-CASE-MEMBER-NAMES",
-  "spec_summary": "（1）org.case_members 加 display_name：主辦組織替這位成員填的姓名。成員新增、送簽同步承租人、更正 email、續約帶入都寫這一欄。（2）control.parties.display_name 只當帳號名稱：應用程式的連線新增時由觸發器定成 email 的 @ 前段；既有名稱不是 email 的 @ 前段、也不是代辦帳號的，移到一張網站的連線沒有權限的表（0611 新增，只留著備查與還原）。（3）讀姓名經 org.case_party_name：成員列上的姓名；承租人與共同承租人沒有時取本案合約的乙方姓名，再沒有是空字串；其他人是帳號名稱。不分案件的地方用 org.org_party_name。（4）PATCH 成員只送 name 時只改姓名。（5）成員新增與更正的回應只給成員列的編號。（6）點交證明送簽前檢查多一個原因：承租人沒有姓名。（7）案件成員區顯示「未填姓名」並提供填寫與修改。",
+  "spec_summary": "（1）org.case_members 加 display_name：主辦組織替這位成員填的姓名。成員新增、送簽同步承租人、更正 email、續約帶入都寫這一欄。（2）control.parties.display_name 只當帳號名稱：應用程式的連線新增時由觸發器定成 email 的 @ 前段；既有名稱不是 email 的 @ 前段、也不是代辦帳號的，移到一張網站的連線沒有權限的表（0611 新增，只留著備查與還原）。（3）一列成員顯示什麼姓名只由 org.case_member_name 決定：主辦組織看成員列上的姓名，承租人沒有時沿更正紀錄取本案合約的乙方姓名；別的組織與承租人端只看自己是當事人、已經完成的合約上寫的姓名，其他顯示「沒有權限看姓名」。案件頁、案件列表與搜尋、收款帳戶持有人的選單、點交送簽、附件二交付、修繕、待辦與收款都用它。（4）同一人在同案有兩種關係或兩段期間時，各用自己那一段。（5）PATCH 成員只送 name 時只改姓名。（6）成員新增與更正的回應只給成員列的編號。（7）點交證明送簽前檢查多一個原因：承租人沒有姓名。（8）部署時印出已送簽的點交證明筆數，不改檔。",
   "out_of_scope": [
     "離開組織的人讀不到案件",
     "註冊與登入、驗證碼上限",
     "本人設定帳號名稱",
-    "其餘回應裡的當事人編號",
+    "其餘回應裡的當事人編號（https://github.com/champagne5722/rent-poc/issues/1818）",
+    "#1760 要定的事",
     "刪除留著的原名"
   ],
   "system_impact_table": [
     {
       "module": "db/migrations/0611_case_member_names.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔案。成員列加一欄、新增一張表、一個觸發器、兩個讀取函式，並處理既有的當事人名稱。不改任何既有函式與政策。編號沿用 #1747 的區段，另外兩張拆出的 PR 用 0610、0612、0613。"
+      "conflict_notes": "新增的檔案。成員列加一欄、新增一張表、一個觸發器、讀姓名的函式，處理既有的當事人名稱，並印出已送簽的點交證明筆數。不改任何既有函式與政策，不改任何成員列與證明。編號沿用 #1747 的區段，另外兩張拆出的 PR 用 0610、0612、0613。"
     },
     {
-      "module": "src/lib/case-store/repository.ts、commands.ts、renewal.ts、party-name-sql.ts",
+      "module": "src/lib/case-store/repository.ts、commands.ts、renewal.ts、current-lessee.ts、member-tx.ts、party-name-sql.ts，src/lib/member-name-text.ts",
       "status": "modify",
-      "conflict_notes": "成員寫入帶姓名、讀取改經函式、依 email 找或建當事人不再寫入填的姓名。#1747 的另外兩張不碰這些檔。"
+      "conflict_notes": "成員寫入帶姓名、讀取改經同一個函式、依 email 找或建當事人不再寫入填的姓名；承租人端的交易標明看的人是案件成員。#1747 的另外兩張不碰這些檔。"
     },
     {
       "module": "src/app/api/cases/[id]/members 的兩支 route",
@@ -25,7 +26,7 @@
       "conflict_notes": "回應的形狀改了：partyId 換成 memberId。畫面沒有用到舊欄位。"
     },
     {
-      "module": "讀姓名的查詢：case-list、my-todo、tenant、repairs、inspection-records、inspection-certificates、ledger/receipt-reads、payment-accounts",
+      "module": "讀姓名的查詢：case-list、case-detail、my-todo、tenant、repairs、inspection-records、inspection-certificates、ledger/receipt-reads、payment-accounts",
       "status": "modify",
       "conflict_notes": "只換姓名的來源，回傳形狀不變。帳務的 PR（#1735、#1781）改的是同目錄的其他函式，合併時可能要解衝突。"
     },
@@ -35,9 +36,9 @@
       "conflict_notes": "送簽前檢查多一個原因碼 lessee_name_missing。"
     },
     {
-      "module": "src/components/case-detail/CaseMembers.tsx、MemberNameDialog.tsx、members-api.ts",
+      "module": "src/components：CaseDetail.tsx、case-detail/CaseMembers.tsx、MemberNameDialog.tsx、members-api.ts、inspection/confirmation-status.ts、repairs/RepairCreateForm.tsx",
       "status": "modify",
-      "conflict_notes": "既有的案件成員區多一個入口與一個對話框，沿用同一區既有的元件，沒有新頁。"
+      "conflict_notes": "既有的案件成員區多一個入口與一個對話框，沿用同一區既有的元件，沒有新頁；其餘只把空姓名改成「未填姓名」。"
     },
     {
       "module": "src/lib/auth/account-service.ts、src/lib/pg/ulid.ts",
@@ -63,11 +64,6 @@
       "module": "docs/data-model.md、docs/deployment.md",
       "status": "modify",
       "conflict_notes": "各加一段。#1747 的另外兩張也會在這兩個檔加段落。"
-    },
-    {
-      "module": "scripts/ci/vitest-workers.mjs、vitest-workers.test.mjs、vitest.config.ts",
-      "status": "modify",
-      "conflict_notes": "共用的測試設定。不在 CI 時把 vitest 的 worker 開到超過本機上限就直接報錯（PE-RENT-012 升級成自動檢查，第 4 關要求）。和功能無關；內容取自 #1747 的同名檔，其他拆出的 PR 沒有帶這幾個檔。"
     }
   ],
   "knowledge_citations": [
@@ -84,15 +80,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "不是新模組：沒有新的資料夾、服務或頁面，改的是既有的案件成員與帳號。不是新流程：加成員、更正 email、送簽與續約的步驟都不變，只在既有的案件成員區多一個改姓名的入口，沿用同一區既有的對話框寫法。不是新的重大決策：四條規則是主控 2026-12-28 定的（#1783 本文），這張只照做，依據 ADR-0012（組織隔離）與 ADR-0023 決議 5（案件成員）。",
+  "skip_reason": "不是新模組：沒有新的資料夾、服務或頁面，改的是既有的案件成員與帳號。不是新流程：加成員、更正 email、送簽與續約的步驟都不變，只在既有的案件成員區多一個改姓名的入口，沿用同一區既有的對話框寫法。不是新的重大決策：規則是主控 2026-12-28 與 2026-12-29 定的（#1783 本文），這張只照做，依據 ADR-0012（組織隔離）與 ADR-0023 決議 5（案件成員）。",
   "external_benchmark": null
 }
