@@ -81,24 +81,14 @@
         "options_ab_and_recommendation": "A（已採用）：只用 $CLAUDE_PROJECT_DIR 找腳本，清空環境、固定搜尋路徑後執行，附反例測試。B：維持現狀，靠代理不進不明的 repo；擋不住。"
       },
       {
-        "concrete_case": "使用者正在看雲端對話，要代理做一件本來就要人按允許的事。",
-        "consequence_if_ignored": "該動作在雲端做不成，使用者得改到本機或設定頁。",
-        "options_ab_and_recommendation": "A（建議）：維持全部拒絕，符合不要一直問的要求，限制寫在文件。B：列出少數工具不攔；工作者在沒人看時又會停住。"
-      },
-      {
-        "concrete_case": "工作階段中途加了第二個 repo，或在專案討論串裡執行。",
-        "consequence_if_ignored": "hook 沒有讀到，工作照舊停在允許畫面，卻以為已經解決。",
-        "options_ab_and_recommendation": "A（建議）：文件寫明限制，需要時另查環境層級的設定是否可行（沒有查證）。B：在每個 repo 各放一份；依官方文件，多 repo 工作階段一樣不讀。"
-      },
-      {
         "concrete_case": "代理刪一個不是自己建立的檔被拒絕，照拒絕訊息把變數改成完整路徑，再送一次就刪掉了。",
         "consequence_if_ignored": "原本要人點頭的刪除，變成換個寫法就能做，可能刪掉救不回來的東西。",
         "options_ab_and_recommendation": "A（已採用）：被拒絕的刪除一律不准再送，留在原處並回報；測試擋住訊息再出現改寫的教法。B：准許改寫後只刪自己建立的檔；程式無法核對是誰建的，審查不接受。"
       },
       {
-        "concrete_case": "有人在設定加了篩選條件、改了型別或關掉 hook，測試照樣全過。",
-        "consequence_if_ignored": "雲端又停在允許畫面，沒人知道保護已經失效。",
-        "options_ab_and_recommendation": "A（已採用）：測試比對整段設定，任何改動都失敗，改的人要一起更新並重做雲端實測。B：逐項列出會失效的改法；列不完。"
+        "concrete_case": "工作階段中途加了第二個 repo，或在專案討論串裡執行；或有人在設定加了篩選條件、改了型別、關掉 hook，測試照樣全過。",
+        "consequence_if_ignored": "hook 沒有讀到，工作照舊停在允許畫面，卻以為已經解決。",
+        "options_ab_and_recommendation": "A（建議）：文件寫明限制，需要時另查環境層級的設定是否可行（沒有查證）。B：在每個 repo 各放一份；依官方文件，多 repo 工作階段一樣不讀。 設定被改壞的部分已採用整段比對的測試，任何改動都失敗。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
