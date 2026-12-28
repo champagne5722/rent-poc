@@ -650,7 +650,7 @@ describe('代辦帳號不能登入，也收不到信', () => {
     const proxyRes = await requestLoginCode(side.email, deps);
     const unknownRes = await requestLoginCode('nobody-here@example.com', deps);
     expect(proxyRes).toEqual(unknownRes);
-    expect(proxyRes).toEqual({ status: 'sent' });
+    expect(proxyRes).toEqual({ status: 'sent', codeLength: 6 });
     // 沒有帳號的 email 照常發一封，保留網域一封都沒有
     expect(pk.mailer.sent).toHaveLength(sentBefore + 1);
     expect(pk.mailer.sent.at(-1)!.to).toBe('nobody-here@example.com');

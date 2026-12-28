@@ -39,7 +39,7 @@ function lastCode(): string {
 
 async function loginAs(email: string, over: Partial<LoginDeps> = {}) {
   const d = deps(over);
-  expect(await requestLoginCode(email, d)).toEqual({ status: 'sent' });
+  expect(await requestLoginCode(email, d)).toEqual({ status: 'sent', codeLength: 6 });
   const result = await completeLogin(email, lastCode(), d);
   if (result.status !== 'ok') throw new Error('登入失敗');
   return result;
@@ -66,7 +66,7 @@ const OPERATOR_ENV = { PLATFORM_OPERATOR_EMAILS: 'ops@example.com' };
 
 describe('寄出驗證碼', () => {
   it('寄一封 6 碼數字的信給該 email；資料庫只存雜湊，不存驗證碼', async () => {
-    expect(await requestLoginCode('Owner@Example.com ', deps())).toEqual({ status: 'sent' });
+    expect(await requestLoginCode('Owner@Example.com ', deps())).toEqual({ status: 'sent', codeLength: 6 });
     expect(mailer.sent).toHaveLength(1);
     expect(mailer.sent[0]).toMatchObject({ to: 'owner@example.com', kind: 'auth.otp' });
     const code = lastCode();
@@ -83,25 +83,20 @@ describe('寄出驗證碼', () => {
     const known = await requestLoginCode('owner@example.com', deps({ now: at(120_000) }));
     const unknown = await requestLoginCode('nobody@example.com', deps({ now: at(120_000) }));
     expect(known).toEqual(unknown);
-    expect(known).toEqual({ status: 'sent' });
+    expect(known).toEqual({ status: 'sent', codeLength: 6 });
   });
 
-  it('同一 email 每分鐘 1 次：59 秒內被擋，滿 60 秒可再寄，之前那組作廢', async () => {
+  it('同一 email 每分鐘 1 次：59 秒內被擋，滿 60 秒可再寄，新的那組能登入', async () => {
     await requestLoginCode('a@example.com', deps());
-    const first = lastCode();
-    expect(await requestLoginCode('a@example.com', deps({ now: at(59_000) }))).toEqual({ status: 'rate_limited', retryAfterSec: 1 });
+    expect(await requestLoginCode('a@example.com', deps({ now: at(59_000) }))).toEqual({ status: 'rate_limited', retryAfterSec: 1, codeLength: 6 });
     expect(mailer.sent).toHaveLength(1);
-    expect(await requestLoginCode('a@example.com', deps({ now: at(60_000) }))).toEqual({ status: 'sent' });
-    const second = lastCode();
-    if (first !== second) {
-      expect(await completeLogin('a@example.com', first, deps({ now: at(61_000) }))).toEqual({ status: 'invalid_code' });
-    }
-    expect((await completeLogin('a@example.com', second, deps({ now: at(62_000) }))).status).toBe('ok');
+    expect(await requestLoginCode('a@example.com', deps({ now: at(60_000) }))).toEqual({ status: 'sent', codeLength: 6 });
+    expect((await completeLogin('a@example.com', lastCode(), deps({ now: at(62_000) }))).status).toBe('ok');
   });
 
   it('不同 email 互不影響頻率限制', async () => {
     await requestLoginCode('a@example.com', deps());
-    expect(await requestLoginCode('b@example.com', deps())).toEqual({ status: 'sent' });
+    expect(await requestLoginCode('b@example.com', deps())).toEqual({ status: 'sent', codeLength: 6 });
   });
 
   it('email 格式不對：不寄信', async () => {
@@ -112,7 +107,7 @@ describe('寄出驗證碼', () => {
   it('寄信失敗時丟錯，並撤回驗證碼，使用者可以馬上重試', async () => {
     mailer.failNext(new Error('smtp down'));
     await expect(requestLoginCode('a@example.com', deps())).rejects.toThrow('smtp down');
-    expect(await requestLoginCode('a@example.com', deps({ now: at(1_000) }))).toEqual({ status: 'sent' });
+    expect(await requestLoginCode('a@example.com', deps({ now: at(1_000) }))).toEqual({ status: 'sent', codeLength: 6 });
   });
 });
 

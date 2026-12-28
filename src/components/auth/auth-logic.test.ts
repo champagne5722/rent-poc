@@ -19,18 +19,24 @@ describe('codeError', () => {
     expect(codeError('', 6)).toBe('請輸入 6 碼驗證碼');
     expect(codeError('123456', 6)).toBeNull();
   });
+  it('最近寄出的是 8 碼時，先前寄出的 6 碼也能送出，其他位數不行', () => {
+    expect(codeError('12345678', 8)).toBeNull();
+    expect(codeError('123456', 8)).toBeNull();
+    expect(codeError('1234567', 8)).toBe('請輸入 8 碼驗證碼');
+  });
 });
 
 describe('sendCodeOutcome', () => {
   it('成功：進入輸入驗證碼的步驟', () => {
-    expect(sendCodeOutcome({ ok: true, status: 200, body: {} })).toEqual({ kind: 'sent' });
+    expect(sendCodeOutcome({ ok: true, status: 200, body: {} })).toEqual({ kind: 'sent', codeLength: 6 });
+    expect(sendCodeOutcome({ ok: true, status: 200, body: { data: { codeLength: 8 } } })).toEqual({ kind: 'sent', codeLength: 8 });
   });
   it('失敗：用伺服器回的訊息；沒有訊息用預設句', () => {
     expect(sendCodeOutcome({ ok: false, status: 400, body: { error: '格式錯誤' } })).toEqual({ kind: 'error', message: '格式錯誤' });
     expect(sendCodeOutcome({ ok: false, status: 500, body: {} })).toEqual({ kind: 'error', message: '驗證碼寄送失敗，請稍後再試' });
   });
-  it('寄送太頻繁（429）：依伺服器回的秒數倒數', () => {
-    expect(sendCodeOutcome({ ok: false, status: 429, body: { error: '太頻繁', retryAfterSec: 42 } })).toEqual({ kind: 'error', message: '太頻繁', retryAfterSec: 42 });
+  it('寄送太頻繁（429）：依伺服器回的秒數倒數，並帶位數讓畫面能直接輸入已寄出的那一組', () => {
+    expect(sendCodeOutcome({ ok: false, status: 429, body: { error: '太頻繁', retryAfterSec: 42, codeLength: 8 } })).toEqual({ kind: 'error', message: '太頻繁', retryAfterSec: 42, codeLength: 8 });
     expect(sendCodeOutcome({ ok: false, status: 400, body: { error: 'x', retryAfterSec: 42 } })).toEqual({ kind: 'error', message: 'x' });
   });
 });

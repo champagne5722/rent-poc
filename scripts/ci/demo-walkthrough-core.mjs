@@ -7,14 +7,14 @@ import { redact, scrubLinks } from './demo-acceptance-core.mjs';
 // - 失敗原因與摘要不得含密碼、驗證碼、token 與簽署連結的完整網址。
 
 /**
- * 簽署連結之外，再遮 email 與六位數驗證碼。驗證碼只遮「有標示」的：驗證碼、OTP、code 後面的六位數字，或夾在標籤之間的六位數字（>123456<，/demo/otp 頁的樣子）。
+ * 簽署連結之外，再遮 email 與六到八位數的驗證碼。驗證碼只遮「有標示」的：驗證碼、OTP、code 後面的六到八位數字，或夾在標籤之間的六到八位數字（>123456<，/demo/otp 頁的樣子）。
  * 不遮沒有標示的六位數字：金額（600000）、日期與地址裡的數字不能被誤遮。
  */
 export function scrubWalkthroughText(text) {
   return scrubLinks(text)
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '***')
-    .replace(/(驗證碼|otp|passcode|code)(\s*[:：=是為]?\s*["'「]?)\d{6}(?!\d)/gi, '$1$2***')
-    .replace(/(?<=>)\d{6}(?=<)/g, '***');
+    .replace(/(驗證碼|otp|passcode|code)(\s*[:：=是為]?\s*["'「]?)\d{6,8}(?!\d)/gi, '$1$2***')
+    .replace(/(?<=>)\d{6,8}(?=<)/g, '***');
 }
 
 export const BUSINESSES = [

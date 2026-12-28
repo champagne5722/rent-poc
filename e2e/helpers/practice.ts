@@ -6,7 +6,8 @@ import { createPracticeOrg, newUserContext, signIn } from '../baseline/session';
 // 前置條件走既有的 API：業者登錄執業主體、送出代管業別，平台營運者在審核台核對相符。被測的行為一律走畫面。
 
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
-const OTP_LENGTH = 6;
+// 平常 6 碼；同一個 email 累計猜錯多次之後是 8 碼（src/lib/auth/config.ts）
+const OTP_DIGITS = '6,8';
 
 /** 每個瀏覽器只登入營運者一次。 */
 const operatorPages = new WeakMap<Browser, Promise<Page>>();
@@ -66,7 +67,7 @@ async function readOtpFor(page: Page, email: string): Promise<string> {
     const html = await (await page.request.get('/demo/otp')).text();
     const rows = html.match(/<tr[\s\S]*?<\/tr>/g) ?? [];
     const row = rows.find((r) => r.includes(email));
-    code = row?.match(new RegExp(`>(\\d{${OTP_LENGTH}})<`))?.[1];
+    code = row?.match(new RegExp(`>(\\d{${OTP_DIGITS}})<`))?.[1];
     expect(code).toBeDefined();
   }).toPass({ timeout: 20_000 });
   return code as string;

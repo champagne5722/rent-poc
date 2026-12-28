@@ -38,10 +38,10 @@ const lastCode = () => mailer.sent.at(-1)!.text.match(/\d{6}/)![0];
 const wrongCode = (code: string) => (code === '000000' ? '111111' : '000000');
 
 describe('POST /api/auth/otp', () => {
-  it('寄出驗證碼，回應只有 sent', async () => {
+  it('寄出驗證碼，回應只有 sent 與要輸入的位數', async () => {
     const res = await otp('owner@example.com');
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ data: { sent: true } });
+    expect(await json(res)).toEqual({ data: { sent: true, codeLength: 6 } });
     expect(mailer.sent).toHaveLength(1);
   });
 

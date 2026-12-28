@@ -15,6 +15,7 @@ import {
 import { AUTH_CONFIG, type AuthConfig } from './config';
 import { normalizeEmail } from './email';
 import { isReservedEmail } from './reserved-email';
+import { isOtpLength } from './otp-rules';
 import { checkOtp, discardOtp, issueOtp } from './otp-service';
 import {
   auditContextFor,
@@ -42,16 +43,17 @@ export interface LoginDeps {
 
 export type RequestCodeResult =
   | { status: 'invalid_email' }
-  | { status: 'rate_limited'; retryAfterSec: number }
-  /** 不論 email 有沒有帳號，成功都是這個結果（P0-21 AC6 的同一原則）。 */
-  | { status: 'sent' };
+  /** codeLength 是一分鐘內已寄出那一組的位數。 */
+  | { status: 'rate_limited'; retryAfterSec: number; codeLength: number }
+  /** 不論 email 有沒有帳號，成功都是這個結果（P0-21 AC6 的同一原則）。codeLength 是這次要輸入幾碼。 */
+  | { status: 'sent'; codeLength: number };
 
 export async function requestLoginCode(rawEmail: unknown, deps: LoginDeps): Promise<RequestCodeResult> {
   const email = normalizeEmail(rawEmail);
   if (!email) return { status: 'invalid_email' };
-  // 保留網域（代辦帳號，MIL-258）沒有信箱：不發驗證碼、不寄信，回應與一般 email 相同
-  if (isReservedEmail(email)) return { status: 'sent' };
   const config = deps.config ?? AUTH_CONFIG;
+  // 保留網域（代辦帳號，MIL-258）沒有信箱：不發驗證碼、不寄信，回應與一般 email 相同
+  if (isReservedEmail(email)) return { status: 'sent', codeLength: config.otpLength };
 
   const issued = await withTx({ kind: 'control' }, (tx) => issueOtp(tx, { email, now: deps.now, secret: deps.secret }, config));
   if (issued.status === 'rate_limited') return issued;
@@ -65,10 +67,10 @@ export async function requestLoginCode(rawEmail: unknown, deps: LoginDeps): Prom
     });
   } catch (error) {
     // 沒寄出去的驗證碼不該佔著頻率限制
-    await withTx({ kind: 'control' }, (tx) => discardOtp(tx, issued.otpId)).catch(() => undefined);
+    await withTx({ kind: 'control' }, (tx) => discardOtp(tx, issued.otpId, deps.now)).catch(() => undefined);
     throw error;
   }
-  return { status: 'sent' };
+  return { status: 'sent', codeLength: issued.code.length };
 }
 
 export type CompleteLoginResult =
@@ -89,7 +91,7 @@ export async function completeLogin(rawEmail: unknown, rawCode: unknown, deps: L
   const config = deps.config ?? AUTH_CONFIG;
   // 格式不對的輸入不算一次嘗試，也不查資料庫；回應與驗證碼錯誤相同
   // 保留網域（代辦帳號，MIL-258）不能登入：不查驗證碼，回應與驗證碼錯誤相同
-  if (!email || isReservedEmail(email) || typeof rawCode !== 'string' || rawCode.length !== config.otpLength || !CODE_PATTERN.test(rawCode)) {
+  if (!email || isReservedEmail(email) || typeof rawCode !== 'string' || !isOtpLength(rawCode.length, config) || !CODE_PATTERN.test(rawCode)) {
     return { status: 'invalid_code' };
   }
   const code = rawCode;

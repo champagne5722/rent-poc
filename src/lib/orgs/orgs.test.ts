@@ -36,7 +36,7 @@ function deps(over: Partial<LoginDeps> = {}): LoginDeps {
 async function login(email: string) {
   const d = deps();
   await createTestAccount(email, d);
-  expect(await requestLoginCode(email, d)).toEqual({ status: 'sent' });
+  expect(await requestLoginCode(email, d)).toEqual({ status: 'sent', codeLength: 6 });
   const code = mailer.sent.at(-1)!.text.match(/\d{6}/)![0];
   const result = await completeLogin(email, code, d);
   if (result.status !== 'ok') throw new Error('登入失敗');

@@ -208,11 +208,11 @@ test('失敗原因遮掉 email 與帶標示的六位數驗證碼，不遮日期�
   const rec = createRecorder({ shoot: async () => {} });
   await rec.business('lease', async (b) => {
     await b.step('登入', 'api', async () => {
-      throw new Error('寄給 lin.zhiming@example.com 的驗證碼 123456，租金 600000，日期 2026-12-22，台北市大安區和平東路二段 106 號 3 樓，<td>654321</td>，OTP: 111222');
+      throw new Error('寄給 lin.zhiming@example.com 的驗證碼 123456，租金 600000，日期 2026-12-22，台北市大安區和平東路二段 106 號 3 樓，<td>654321</td>，OTP: 111222，驗證碼 87654321');
     });
   });
   const detail = rec.steps()[0].detail;
-  assert.doesNotMatch(detail, /lin\.zhiming|example\.com|123456|654321|111222/);
+  assert.doesNotMatch(detail, /lin\.zhiming|example\.com|123456|654321|111222|87654321/);
   for (const keep of ['600000', '2026-12-22', '二段 106 號 3 樓']) assert.ok(detail.includes(keep), keep);
 });
 

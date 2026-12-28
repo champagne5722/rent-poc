@@ -3,7 +3,8 @@ import { expect, type Page } from '@playwright/test';
 // 登入走系統的 email 驗證碼流程（ADR-0022）：到登入頁輸入 email，再從 demo 驗證碼頁（/demo/otp）取碼。
 // 不碰應用程式碼，也不直接寫 session。
 
-const OTP_LENGTH = 6;
+// 平常 6 碼；同一個 email 累計猜錯多次之後是 8 碼（src/lib/auth/config.ts）
+const OTP_DIGITS = '6,8';
 
 /**
  * 讀 demo 驗證碼頁（/demo/otp），取出寄給這個 email 的最新驗證碼。
@@ -16,7 +17,7 @@ async function readOtpFor(page: Page, email: string): Promise<string> {
     // 每列依序是時間、收件人、種類、驗證碼，新的在前
     const rows = html.match(/<tr[\s\S]*?<\/tr>/g) ?? [];
     const row = rows.find((r) => r.includes(email));
-    code = row?.match(new RegExp(`>(\\d{${OTP_LENGTH}})<`))?.[1];
+    code = row?.match(new RegExp(`>(\\d{${OTP_DIGITS}})<`))?.[1];
     expect(code).toBeDefined();
   }).toPass({ timeout: 20_000 });
   return code as string;
