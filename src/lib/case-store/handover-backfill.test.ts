@@ -7,13 +7,14 @@ import { newUlid } from '../pg/ulid';
 import { markProxyOwner } from './entry-test-kit';
 import { confirmMoveOut, custodies, day, inOrg, ownerSql, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from './handover-test-kit';
 
-// 上線時的補寫（migration 0572，#1594）：委託已經無效的既有案件由屋主接手。
+// 上線後的補換手（scripts/handover/run.sql，npm run db:handover -- run，#1594）：委託已經無效的既有案件由屋主接手。
 // 既有案件是換手上線之前留下的：委託管理案件直接標成已終止或已到期，沒有經過會換手的正式入口。
+// 這一段不在 migration 裡（預審必改 2）：migration 在流量切換之前執行，舊版程式處理不了已經換手的案件。
 
 const read = (name: string) => fs.readFileSync(path.join(process.cwd(), 'db/migrations', name), 'utf8');
 const section = (sql: string, name: string) => sql.split(`-- ${name}:start`)[1].split(`-- ${name}:end`)[0];
-const migration = read('0572_hand_over_ended_mandates.sql');
-const handover = section(migration, 'handover');
+const migration = read('0572_mail_cases_before_handover.sql');
+const handover = fs.readFileSync(path.join(process.cwd(), 'scripts/handover/run.sql'), 'utf8');
 
 let kit: RouteDb;
 beforeAll(async () => {
@@ -35,9 +36,9 @@ const inOrgAsHandler = <T>(caseId: string, sql: string) =>
   withTx({ kind: 'org', orgId: kit.orgB, record: { kind: 'case', id: caseId } }, async (tx) => (await tx.query<T>(sql, [caseId])).rows);
 const notices = async () => [...(await inOrg(kit.orgA, `SELECT id FROM org.notifications WHERE kind = 'mandate.handed_over' ORDER BY id`)), ...(await inOrg(kit.orgB, `SELECT id FROM org.notifications WHERE kind = 'mandate.handed_over' ORDER BY id`))];
 
-it('換手之前先補信與派送列的案件：內容和 0535 逐字相同，而且排在換手前面', () => {
+it('第一筆換手之前先補信與派送列的案件：內容和 0535 逐字相同，而且在 migration 裡（換手在 migration 之後才執行）', () => {
   expect(section(migration, 'backfill')).toBe(section(read('0535_case_custody_hardening.sql'), 'backfill'));
-  expect(migration.indexOf('-- backfill:end')).toBeLessThan(migration.indexOf('-- handover:start'));
+  expect(migration).not.toContain('hand_over_ended_mandate(');
 });
 
 describe('委託已經無效的既有案件', () => {

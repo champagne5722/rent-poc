@@ -2,7 +2,7 @@
 // 表掛組織 RLS（org_isolation、handler_read），但 app_rw 沒有任何直接權限：第一筆由 org.cases 的觸發器寫，
 // 讀只經 org.handled_case_org（這個組織今天是不是經手方）與同時鎖住那一筆的 org.lock_handled_case（0535）。所以登記 orgDefinerOnlyTables，不登記 orgTables。
 // 列的隔離、期間連續與只增不改由 src/lib/case-store/case-custodies-suite.ts 驗證，版本紀錄由 src/lib/case-custody-record/boundary-suite.ts 驗證。
-import type { OrgDefinerOnlyTable, RegistryFunctionCase, RlsRegistration } from './types';
+import type { ControlTableException, OrgDefinerOnlyTable, RegistryFunctionCase, RlsRegistration } from './types';
 
 const orgDefinerOnlyTables: Record<string, OrgDefinerOnlyTable> = {
   'org.case_custodies': {
@@ -44,4 +44,14 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
 };
 
-export const caseCustodiesRls: RlsRegistration = { orgDefinerOnlyTables, registryFunctions };
+const controlTables: Record<string, ControlTableException> = {
+  'control.switches': {
+    reason:
+      '出事時不必還原程式就能停下的開關（#1594，migration 0570）：handover:mandate_ended 關掉委託結束的換手，timer:<名稱> 關掉一個計時器。' +
+      '沒有列就是開著。只有名稱、開關與時間，沒有組織與個人資料。app_rw 只能讀（control.switch_on 與 scan-timers），' +
+      '只有資料表擁有者能改（npm run db:handover）',
+    appRw: ['SELECT'],
+  },
+};
+
+export const caseCustodiesRls: RlsRegistration = { orgDefinerOnlyTables, registryFunctions, controlTables };

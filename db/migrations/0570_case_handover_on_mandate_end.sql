@@ -8,7 +8,36 @@
 --   5. 送簽處理中的席位守門，放行「收掉已經離開的經手方的席位」。
 --   6. 其他看業務類型或寫「結束此案件」的地方。
 --   7. 會問「呼叫者是不是組織成員」的函式，改看動作的人所屬的組織。
+--   0. 開關：出事時不必還原程式，就能把換手與每日對帳的計時器各自停下。
 -- 換手的條件由資料庫自己判斷，不信呼叫端。上鎖的順序：經手紀錄、合約、案件、押金台帳、收款帳戶、稽核鏈（0535）。
+-- 這個檔與後面的 0571 到 0574 都不換手：migration 在流量切換之前執行，那時服務的還是舊版程式，它處理不了已經換手的案件。
+-- 既有案件的換手在新版上線之後由 npm run db:handover -- run 執行，或等每日對帳（docs/deployment.md「委託結束的換手」）。
+
+-- ============================================================================
+-- 0. 開關
+
+-- 沒有列就是開著。只有資料表擁有者（部署用的連線，npm run db:handover）能改，網站的連線只能讀。
+--   handover:mandate_ended   委託結束時把案件交給屋主（終止當下、到期、每日對帳的補交、上線後的補換手）。
+--                            關掉之後這些入口都不換手，回 0 件；已經換手的不動。新委託開始時換回業者不受影響。
+--   timer:<計時器名稱>        scan-timers 的一個計時器。關掉之後不掃描、不執行、不寫冪等紀錄，打開之後照常補跑。
+CREATE TABLE control.switches (
+  name       text PRIMARY KEY CHECK (name ~ '^(handover|timer):[a-z_]+$'),
+  enabled    boolean NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON control.switches FROM PUBLIC;
+REVOKE ALL ON control.switches FROM app_rw;
+GRANT SELECT ON control.switches TO app_rw;
+
+CREATE FUNCTION control.switch_on(p_name text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT coalesce((SELECT s.enabled FROM control.switches s WHERE s.name = p_name), true)
+$$;
+REVOKE ALL ON FUNCTION control.switch_on(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION control.switch_on(text) TO app_rw;
 
 -- ============================================================================
 -- 1. 今天照哪一種規則經手
@@ -513,8 +542,9 @@ $$;
 REVOKE ALL ON FUNCTION org.lock_mandate_leases(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.lock_mandate_leases(text) TO app_rw;
 
--- 兩邊各一則站內通知，每件委託各一則，不是每件案件一則。本文只寫日期與件數，不寫姓名、地址，也不寫對方接手之後的事。
--- 只給下面的函式呼叫。同一種通知已經有了就不再寫。
+-- 兩邊各一則站內通知，每一批各一則，不是每件案件一則。本文只寫日期與件數，不寫姓名、地址，也不寫對方接手之後的事。
+-- 只給下面的函式呼叫，而且只在這一批真的有案件換手時才呼叫，所以重複執行不多寫。
+-- 不用「同一件委託已經通知過」去重：同一件委託之後補交的第二批（當時被略過的案件、換回之後再換手）也要通知。
 CREATE FUNCTION registry.notify_case_transfer(p_org_id text, p_party_id text, p_kind text, p_link text, p_title text, p_body text) RETURNS void
 LANGUAGE plpgsql
 VOLATILE
@@ -526,10 +556,8 @@ DECLARE
   prev_actor text := coalesce(current_setting('app.actor_org_id', true), '');
 BEGIN
   PERFORM set_config('app.org_id', p_org_id, true), set_config('app.actor_org_id', '', true);
-  IF NOT EXISTS (SELECT 1 FROM org.notifications n WHERE n.org_id = p_org_id AND n.kind = p_kind AND n.link_path = p_link) THEN
-    INSERT INTO org.notifications (id, org_id, recipient_party_id, kind, title, body, link_path)
-    VALUES (registry.new_ulid(), p_org_id, p_party_id, p_kind, p_title, p_body, p_link);
-  END IF;
+  INSERT INTO org.notifications (id, org_id, recipient_party_id, kind, title, body, link_path)
+  VALUES (registry.new_ulid(), p_org_id, p_party_id, p_kind, p_title, p_body, p_link);
   PERFORM set_config('app.org_id', previous, true), set_config('app.actor_org_id', prev_actor, true);
 END
 $$;
@@ -546,6 +574,7 @@ REVOKE ALL ON FUNCTION registry.notify_case_transfer(text, text, text, text, tex
 -- 起日：到期是期滿日的隔天 00:00（台北時間），不是排程執行的時間，所以漏跑幾天結果相同。提前終止是當下。
 -- p_from_now 為真時一律從當下起算（上線時的補寫與每日對帳，不回填過去）。示範資料的種子也是當下：它寫入的版本紀錄都是真實時間。
 -- 送簽中的文件不擋換手。重複呼叫不多寫：換過的案件今天的經手方已經不是業者。
+-- 開關 handover:mandate_ended 關掉時回 0，不換手也不改連。
 CREATE FUNCTION registry.hand_over_ended_mandate(p_mandate_case_id text, p_now timestamptz, p_from_now boolean) RETURNS integer
 LANGUAGE plpgsql
 VOLATILE
@@ -565,6 +594,10 @@ BEGIN
     RAISE EXCEPTION 'registry.hand_over_ended_mandate 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   PERFORM control.require_clock_w(p_now, 'registry.hand_over_ended_mandate');
+  -- 換手被關掉（control.switches）：什麼都不做。打開之後由每日對帳補上，起日是那時的當下
+  IF NOT control.switch_on('handover:mandate_ended') THEN
+    RETURN 0;
+  END IF;
   SELECT c.state, r.owner_org_id, r.submitted_by_party_id,
          (SELECT max(t.term_end) FROM registry.case_terms t WHERE t.case_id = c.case_id) AS term_end
     INTO v_mandate
@@ -688,7 +721,8 @@ REVOKE ALL ON FUNCTION registry.reconcile_case_handlers(timestamptz, boolean) FR
 GRANT EXECUTE ON FUNCTION registry.reconcile_case_handlers(timestamptz, boolean) TO app_rw;
 
 -- 委託已經無效、而且沒有屋主能接手的代管租賃案件：業者仍是經手方，由業者的管理員把案件結束。其他情況沒有這個例外。
--- 沒有屋主能接手有兩種：屋主使用代辦帳號（不能登入），或找不到屋主的組織（沒有來源申請的舊委託）。
+-- 沒有屋主能接手有三種：屋主使用代辦帳號（不能登入）、找不到屋主的組織（沒有來源申請的舊委託），
+-- 或換手被關掉（control.switches 的 handover:mandate_ended）：關掉的期間沒有人會接手，至少要留一個出口。
 -- 只回答「有沒有人能接手」，委託還有沒有效由 registry.on_behalf_mandate 回答。
 -- 誰能呼叫：app_rw，在案件所在組織的交易裡。案件不是目前組織的、已交出去的，都回 false。
 CREATE FUNCTION registry.case_without_successor(p_case_id text) RETURNS boolean
@@ -699,6 +733,7 @@ SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT coalesce((
     SELECT o.owner_org_id IS NULL OR EXISTS (SELECT 1 FROM registry.proxy_owners p WHERE p.org_id = o.owner_org_id)
+           OR NOT control.switch_on('handover:mandate_ended')
       FROM org.cases k
       CROSS JOIN LATERAL (
         SELECT coalesce(
@@ -739,7 +774,8 @@ GRANT EXECUTE ON FUNCTION registry.lock_brokered_case(text) TO app_rw;
 -- ============================================================================
 -- 5. 送簽處理中的席位守門
 
--- 和 0521 相同，只放行換手的函式（定義者）做的兩件事：資料所在的組織已經不是經手方時收掉有效期間，與換回的同一個交易重新開始席位。
+-- 和 0521 相同，只放行換手的函式（定義者）做的兩件事：資料所在的組織已經不是經手方時收掉有效期間，與換回的同一個交易重新開始席位
+-- （新委託開始的換回，與 0574 把換手退回的換回）。
 -- 送簽處理中不得擋下換手。其他修改照舊拒絕，網站的連線走不到這個例外。
 CREATE OR REPLACE FUNCTION org.case_seats_sending_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -757,7 +793,7 @@ BEGIN
   -- 分成兩層：網站的連線沒有權限讀經手紀錄，寫在同一個條件裡會直接被拒
   IF TG_OP = 'INSERT' AND current_user NOT IN ('app_rw', 'demo_seeder') THEN
     IF EXISTS (SELECT 1 FROM org.case_custodies u
-                WHERE u.org_id = NEW.org_id AND u.case_id = NEW.case_id AND u.ended_at IS NULL AND u.basis = 'mandate_started' AND u.created_at = now()) THEN
+                WHERE u.org_id = NEW.org_id AND u.case_id = NEW.case_id AND u.ended_at IS NULL AND u.basis IN ('mandate_started', 'handover_reverted') AND u.created_at = now()) THEN
       RETURN NEW;
     END IF;
   END IF;
@@ -832,7 +868,9 @@ BEGIN
 END
 $$;
 
--- 和 0534 相同，只改委託管理的本文。底下有案件換手時不用這一則，用 mandate.handed_over
+-- 和 0534 相同，只改委託管理的本文。底下有案件換手時不用這一則，用 mandate.handed_over。
+-- 底下還有案件留在業者手上時（換手被關掉、屋主不是出租人，或舊版程式在流量切換之前呼叫），只寫業者不能再代操作，
+-- 不寫「沒有需要由你接手的租約」：那句話在這時不是事實。
 CREATE OR REPLACE FUNCTION registry.notify_mandate_ended(p_case_id text, p_notification_id text)
  RETURNS TABLE(outcome text)
  LANGUAGE plpgsql
@@ -846,6 +884,7 @@ DECLARE
   v_owner   text;
   v_party   text;
   v_link    text;
+  v_left    boolean;
 BEGIN
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.notify_mandate_ended 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
@@ -873,6 +912,7 @@ BEGIN
   END IF;
 
   v_link := '/owner/cases/' || p_case_id;
+  v_left := v_case.case_kind = 'management' AND EXISTS (SELECT 1 FROM org.leases_under_mandate(p_case_id));
   PERFORM set_config('app.org_id', v_owner, true);
   -- 上線時先換了手、之後排程才標成到期：屋主已經收過換手的那一則，不再說「沒有需要接手的租約」
   IF EXISTS (SELECT 1 FROM org.notifications n WHERE n.org_id = v_owner AND n.kind IN ('mandate.ended', 'mandate.handed_over') AND n.link_path = v_link) THEN
@@ -884,7 +924,7 @@ BEGIN
   VALUES (p_notification_id, v_owner, v_party, 'mandate.ended',
           CASE v_case.case_kind WHEN 'management' THEN '委託管理已結束' ELSE '委託租賃已結束' END,
           CASE v_case.case_kind
-            WHEN 'management' THEN '受託的業者不能再代你操作。底下沒有需要由你接手的租約。'
+            WHEN 'management' THEN CASE WHEN v_left THEN '受託的業者不能再代你操作。' ELSE '受託的業者不能再代你操作。底下沒有需要由你接手的租約。' END
             ELSE '經紀業者不能再刊登這個租賃單位，刊登已自動下架。' END,
           v_link);
   PERFORM set_config('app.org_id', v_org, true);

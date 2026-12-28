@@ -32,7 +32,8 @@
     "usage:weekly": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/front-usage.mjs",
     "db:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed.mjs",
     "db:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demo-backfill.mjs",
-    "db:seed-owner": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-owner.mjs"
+    "db:seed-owner": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-owner.mjs",
+    "db:handover": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/handover.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.2",

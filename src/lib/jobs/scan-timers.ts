@@ -10,6 +10,9 @@ import { invalidFireReason, timerIdempotencyKey, type AfterCommit, type TimerDef
 //   2. 呼叫計時器的 fire。丟例外時整個交易回滾，包含第 1 步，所以下一次掃描會再試。
 // 效果與冪等紀錄同進同出，所以重跑、補跑、兩個排程同時跑，效果都只發生一次。
 //
+// 單一計時器能關掉（control.switches 的 timer:<名稱>，#1594）：關掉的不掃描、不執行、不寫冪等紀錄，其他計時器照常。
+// 打開之後照常補跑。只有資料表擁有者能改開關（npm run db:handover -- disable timer），不必還原程式或重新部署。
+//
 // 一次執行的量有上限（limit）。超過的項目留給下一次執行，result.truncated 為 true。
 // 當日觸發的提醒若一天內沒執行完就會漏掉，所以 limit 要訂得比一天的量大，truncated 出現時要補跑。
 
@@ -39,6 +42,17 @@ export interface ScanTimersResult {
   failures: TimerFailure[];
   /** 還有項目因為上限沒有處理。 */
   truncated: boolean;
+  /** 被關掉、這次沒有執行的計時器名稱。 */
+  disabled: string[];
+}
+
+/** 計時器在 control.switches 的名稱。 */
+export const timerSwitchName = (timer: string): string => `timer:${timer}`;
+
+/** 被關掉的計時器。沒有列就是開著。 */
+async function disabledTimers(tx: Tx, names: string[]): Promise<Set<string>> {
+  const { rows } = await tx.query<{ name: string }>('SELECT name FROM control.switches WHERE NOT enabled AND name = ANY($1::text[])', [names.map(timerSwitchName)]);
+  return new Set(rows.map((r) => r.name));
 }
 
 const MAX_FAILURES_LISTED = 20;
@@ -55,6 +69,7 @@ export async function runScanTimers(registry: TimerRegistry, options: ScanTimers
     failed: 0,
     failures: [],
     truncated: false,
+    disabled: [],
   };
   let budget = options.limit;
 
@@ -114,8 +129,13 @@ export async function runScanTimers(registry: TimerRegistry, options: ScanTimers
     }
   }
 
+  const off = await withTx({ kind: 'control' }, (tx) => disabledTimers(tx, timers.map((t) => t.name)));
   const orgIds = timers.some((t) => t.scope === 'org') ? await withTx({ kind: 'control' }, listWorkOrgIds) : [];
   for (const timer of timers) {
+    if (off.has(timerSwitchName(timer.name))) {
+      result.disabled.push(timer.name);
+      continue;
+    }
     if (timer.scope === 'global') await run(timer, null);
     else for (const orgId of orgIds) await run(timer, orgId);
   }
