@@ -133,7 +133,7 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
 
     it('點點簽：看當事人自己的簽署事件，不看完成事件頂替的時間；換日看台北時間（#1793 第二次盲審必改 3）', async () => {
       // 雙方在台北 2026-10-20 簽完。第二方的事件晚到，修正前的程式在 10-21 收到全部完成時，把完成時間填成他的簽署時間
-      const signing = (second: { ownEventAt?: Date }) => ({
+      const signing = (second: { ownEventAt?: Date; eventRefused?: boolean }) => ({
         provider: 'dottedsign' as const,
         createdAt: new Date('2026-10-01T00:00:00Z'),
         seats: [
@@ -147,6 +147,9 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
       // 一直沒收到他自己的事件：不拿完成時間當簽約日，請人補
       const never = await pastCase({ signing: signing({}) });
       expect(await on(never, '2026-11-08')).toEqual({ ok: false, failure: { code: 'signing_date_missing' } });
+      // 收到了但系統沒有接受（時間不合理）：一樣當作沒有
+      const refused = await pastCase({ signing: signing({ ownEventAt: new Date('2026-09-01T00:00:00Z'), eventRefused: true }) });
+      expect(await on(refused, '2026-11-08')).toEqual({ ok: false, failure: { code: 'signing_date_missing' } });
     });
 
     it('紙本簽：以登記的簽署日為準，不是上傳或對方確認的那一天', async () => {

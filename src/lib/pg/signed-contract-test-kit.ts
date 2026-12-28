@@ -14,6 +14,8 @@ export interface SignedSeat {
   signedAt?: Date | null;
   /** 點點簽才有：這位簽署人自己的「已簽」事件時間，寫進簽署事件的紀錄。不給就是沒收到這個事件。 */
   ownEventAt?: Date;
+  /** 這個事件處理失敗，例如時間早於簽署任務建立。 */
+  eventRefused?: boolean;
   concurrentRoles?: string[];
 }
 
@@ -60,7 +62,9 @@ export async function signCaseContract(tx: OrgTx, caseId: string, options: SignC
   );
   for (const [position, seat] of seats.entries()) {
     if (seat.ownEventAt) {
-      await tx.query(`SELECT control.inbox_insert($1, $2, encode(sha256(convert_to($1, 'UTF8')), 'hex'), $3, 'signed', $4, NULL, $5)`, [newUlid(), provider, taskId, `Signer${position}@example.com`, seat.ownEventAt]);
+      const eventId = newUlid();
+      await tx.query(`SELECT control.inbox_insert($1, $2, encode(sha256(convert_to($1, 'UTF8')), 'hex'), $3, 'signed', $4, NULL, $5)`, [eventId, provider, taskId, `Signer${position}@example.com`, seat.ownEventAt]);
+      for (const status of ['processing', seat.eventRefused ? 'failed' : 'done']) await tx.query('SELECT control.inbox_transition($1, $2)', [eventId, status]);
     }
     await tx.query(
       `INSERT INTO org.signers (id, org_id, sign_task_id, position, role, name, email, status, signed_at, concurrent_roles)
