@@ -103,8 +103,6 @@ export interface SecondAdminView {
   invite: boolean;
   /** 「邀請管理員」連到的地方（成員頁的邀請表單）。 */
   inviteHref: string;
-  /** 送出管理員邀請之後的狀況。 */
-  invitedHref: string;
   retryHref: string;
 }
 
@@ -149,7 +147,6 @@ export function secondAdminView(p: SecondAdminParams): SecondAdminView {
     todos: todosOf(p),
     invite: p.invite,
     inviteHref: secondAdminHref({ ...p, screen: 'members', invite: true }),
-    invitedHref: secondAdminHref({ ...p, state: 'invited', invite: false }),
     retryHref: secondAdminHref({ ...p, data: 'normal' }),
   };
 }

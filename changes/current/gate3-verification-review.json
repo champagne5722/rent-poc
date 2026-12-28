@@ -16,7 +16,7 @@
     {
       "item": "守門測試",
       "status": "verified",
-      "proof_ref": "vitest run src/lib/design-system src/lib/ui-structure src/lib/ui-copy eslint-rules：57 檔 1084 項通過"
+      "proof_ref": "vitest run src/lib/design-system src/lib/ui-structure src/lib/ui-copy eslint-rules：58 檔 1091 項通過"
     },
     {
       "item": "型別與 lint",
@@ -31,7 +31,12 @@
     {
       "item": "原型四種狀態",
       "status": "verified",
-      "proof_ref": "e2e/flows/design-system-prototypes.e2e.ts 的 7 項通過：兩個畫面、1280 與 1440 寬不橫向捲動、axe、邀請流程、零寫入請求；截圖 8 張"
+      "proof_ref": "e2e/flows/design-system-prototypes.e2e.ts 的 8 項通過：兩個畫面、1280 與 1440 寬不橫向捲動、axe、邀請流程、重複與格式錯誤、390 寬、零寫入請求；截圖 9 張"
+    },
+    {
+      "item": "沒參與製作的審查者操作原型（三秒看得懂、按哪裡、用詞）",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "同一家模型的獨立代理在 417506e 操作：看得懂與按哪裡通過；用詞不通過（組織、組織角色、唯讀是詞彙表用詞，沒改）；與實際相符不通過（兩句工作單指定的字，沒改）；操作問題 8 項已改，改完沒有請審查者再看。不是真人房東，也沒有計時"
     }
   ],
   "senior_pm_perspective": "提醒只降低走到缺口的機會，沒有補上缺口；文字在有業務人員的組織不準，串接前要定好。",

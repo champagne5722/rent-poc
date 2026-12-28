@@ -1447,7 +1447,9 @@ test('只有一位管理員的提醒：從我的待辦按「邀請管理員」�
   await email.fill('family@example.com');
   await page.getByRole('button', { name: '送出邀請' }).click();
   await expect(reminderBlock()).toContainText('已送出邀請，等對方接受');
-  await expect(page.getByRole('heading', { name: '待處理的邀請' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '已送出邀請給 family@example.com。' })).toBeInViewport();
+  await expect(email).toHaveValue('');
+  await expect(page.getByRole('row').filter({ hasText: 'family@example.com' })).toHaveCount(1);
   // 我的待辦的這一項移到「等別人」
   await open(`${SECOND_ADMIN}?screen=todo&state=invited`);
   await expect(page.getByRole('region', { name: '等別人' }).locator('[data-second-admin-reminder]')).toHaveCount(1);
@@ -1470,5 +1472,32 @@ test('只有一位管理員的提醒：成員頁的「邀請管理員」把游�
       expect(await axeViolations(page)).toEqual([]);
     }
   }
+  expectNoWrites();
+});
+
+test('只有一位管理員的提醒：送出後清單寫使用者填的 email，組織的狀況不跳掉，重複邀請與格式錯誤有訊息', async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const email = page.getByRole('textbox', { name: 'email' });
+  const send = page.getByRole('button', { name: '送出邀請' });
+  for (const [state, admins, shown] of [['two', 2, 0], ['no-asset', 1, 0], ['invited', 1, 1]] as const) {
+    await open(`${SECOND_ADMIN}?state=${state}`);
+    await email.fill('abc');
+    await send.click();
+    await expect(email).toHaveAccessibleDescription('請輸入正確的 email');
+    await email.fill('friend@example.com');
+    await expect(page.getByText('請輸入正確的 email')).toHaveCount(0);
+    await send.click();
+    await expect(page.getByRole('status').filter({ hasText: '已送出邀請給 friend@example.com。' })).toBeInViewport();
+    await expect(page.getByRole('row').filter({ hasText: 'friend@example.com' })).toHaveCount(1);
+    await expect(page.getByRole('row').filter({ hasText: '管理員' }).filter({ hasText: '2026-12-20' })).toHaveCount(admins - 1);
+    await expect(reminderBlock()).toHaveCount(shown);
+    await email.fill('friend@example.com');
+    await send.click();
+    await expect(page.getByText('這個 email 已經邀請過，或已經是成員。')).toBeVisible();
+  }
+  await open(`${SECOND_ADMIN}?screen=todo&state=invited`);
+  const text = await reminderBlock().locator('[data-slot="item-description"]').boundingBox();
+  expect(text!.width, '說明不得被右邊的字擠成一長條').toBeGreaterThan(240);
+  await pageShot(page, { path: 'e2e/screenshots/design-system-prototype-second-admin-todo-invited-phone.png' });
   expectNoWrites();
 });

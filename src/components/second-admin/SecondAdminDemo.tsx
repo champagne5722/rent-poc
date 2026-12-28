@@ -20,10 +20,12 @@ import { REMINDER, type SecondAdminView } from '@/lib/design-system/prototype-se
 
 const ROLES = ['管理員', '業務人員', '唯讀'];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** 示範的「今天」，和假資料的邀請日相同。 */
+const INVITED_ON = '2026-12-28';
 
 /** 提醒的動作：還沒邀請是按鈕或連結，已送出邀請是一行字。 */
-function ReminderAction({ view, onInvite }: { view: SecondAdminView; onInvite?: () => void }) {
-  if (view.reminder === 'invited') return <p className="text-sm font-medium">{REMINDER.invited}</p>;
+function ReminderAction({ reminder, inviteHref, onInvite }: { reminder: SecondAdminView['reminder']; inviteHref: string; onInvite?: () => void }) {
+  if (reminder === 'invited') return <p className="text-sm font-medium">{REMINDER.invited}</p>;
   if (onInvite) {
     return (
       <Button type="button" variant="outline" onClick={onInvite}>
@@ -33,15 +35,16 @@ function ReminderAction({ view, onInvite }: { view: SecondAdminView; onInvite?: 
   }
   return (
     <Button asChild variant="outline">
-      <Link href={view.inviteHref}>{REMINDER.action}</Link>
+      <Link href={inviteHref}>{REMINDER.action}</Link>
     </Button>
   );
 }
 
 function Members({ view }: { view: SecondAdminView }) {
-  const router = useRouter();
   const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
+  // 送出的邀請只留在這一頁的記憶體：清單與提醒照使用者填的內容更新，不寫入資料
+  const [invitations, setInvitations] = useState(view.invitations);
   const [role, setRole] = useState(view.invite ? '管理員' : '業務人員');
   const [error, setError] = useState('');
   const [sent, setSent] = useState('');
@@ -55,27 +58,32 @@ function Members({ view }: { view: SecondAdminView }) {
     emailRef.current?.focus();
   };
 
+  const reminder = view.reminder === 'invite' && invitations.some((i) => i.role === '管理員') ? 'invited' : view.reminder;
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!EMAIL.test(email.trim())) {
-      setError('請輸入正確的 email');
+    const address = email.trim();
+    const known = [...view.members, ...invitations].some((one) => one.email.toLowerCase() === address.toLowerCase());
+    const problem = !EMAIL.test(address) ? '請輸入正確的 email' : known ? '這個 email 已經邀請過，或已經是成員。' : '';
+    setError(problem);
+    setSent('');
+    if (problem) {
       emailRef.current?.focus();
       return;
     }
-    setError('');
-    // 只有管理員邀請讓提醒換成「等對方接受」；邀請其他角色，提醒照舊
-    if (role === '管理員') router.push(view.invitedHref, { scroll: false });
-    else setSent('已送出邀請。對方用這個 email 登入後就會加入。');
+    setInvitations([...invitations, { email: address, role, invitedOn: INVITED_ON }]);
+    setEmail('');
+    setSent(`已送出邀請給 ${address}。`);
   };
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-8">
-      {view.reminder && (
+      {reminder && (
         <Alert role="note" data-second-admin-reminder>
           <AlertTitle>{REMINDER.title}</AlertTitle>
           <AlertDescription>{REMINDER.text}</AlertDescription>
           <div className="pt-2">
-            <ReminderAction view={view} onInvite={inviteAdmin} />
+            <ReminderAction reminder={reminder} inviteHref={view.inviteHref} onInvite={inviteAdmin} />
           </div>
         </Alert>
       )}
@@ -88,8 +96,21 @@ function Members({ view }: { view: SecondAdminView }) {
           <FieldGroup>
             <Field data-invalid={error ? true : undefined}>
               <FieldLabel htmlFor="invite-email">email</FieldLabel>
-              <Input ref={emailRef} id="invite-email" type="email" autoComplete="off" value={email} aria-invalid={error ? true : undefined} onChange={(e) => setEmail(e.target.value)} />
-              {error && <FieldError>{error}</FieldError>}
+              <Input
+                ref={emailRef}
+                id="invite-email"
+                type="email"
+                autoComplete="off"
+                value={email}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'invite-email-error' : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setError('');
+                  setSent('');
+                }}
+              />
+              {error && <FieldError id="invite-email-error">{error}</FieldError>}
             </Field>
             <Field>
               <FieldLabel htmlFor="invite-role">組織角色</FieldLabel>
@@ -107,12 +128,13 @@ function Members({ view }: { view: SecondAdminView }) {
               </Select>
             </Field>
           </FieldGroup>
+          {/* 結果寫在按鈕上面：窄螢幕與矮視窗按完就看得到 */}
+          <p role="status" className="text-sm break-all">
+            {sent}
+          </p>
           <div>
             <Button type="submit">送出邀請</Button>
           </div>
-          <p role="status" className="text-sm text-muted-foreground empty:hidden">
-            {sent}
-          </p>
         </form>
       </section>
 
@@ -145,7 +167,7 @@ function Members({ view }: { view: SecondAdminView }) {
         </Table>
       </section>
 
-      {view.invitations.length > 0 && (
+      {invitations.length > 0 && (
         <section aria-labelledby="pending-heading" className="flex flex-col gap-4">
           <h2 id="pending-heading" className="text-base font-medium">
             待處理的邀請
@@ -159,7 +181,7 @@ function Members({ view }: { view: SecondAdminView }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {view.invitations.map((invitation) => (
+              {invitations.map((invitation) => (
                 <TableRow key={invitation.email}>
                   <TableCell className="break-all whitespace-normal">{invitation.email}</TableCell>
                   <TableCell>
@@ -215,10 +237,14 @@ function Todo({ view }: { view: SecondAdminView }) {
                   <ItemTitle>{REMINDER.title}</ItemTitle>
                   {/* 提醒要整句看得到，不照官方的兩行截短 */}
                   <ItemDescription className="line-clamp-none">{REMINDER.text}</ItemDescription>
+                  {/* 一行字放在說明下面：放右邊在窄螢幕會把說明擠成一長條 */}
+                  {view.reminder === 'invited' && <ReminderAction reminder="invited" inviteHref={view.inviteHref} />}
                 </ItemContent>
-                <ItemActions>
-                  <ReminderAction view={view} />
-                </ItemActions>
+                {view.reminder === 'invite' && (
+                  <ItemActions>
+                    <ReminderAction reminder="invite" inviteHref={view.inviteHref} />
+                  </ItemActions>
+                )}
               </Item>
             )}
           </ItemGroup>

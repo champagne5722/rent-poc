@@ -11,6 +11,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "e2e/flows/design-system-prototypes.e2e.ts"
+    },
+    {
+      "id": "PE-RENT-1788-2",
+      "trigger_condition": "原型送出邀請後跳到寫死的示範狀況：清單顯示的不是使用者填的 email，兩位管理員或還沒有資產的狀況送出後反而跳出提醒；測試只走了一條順路，沒有抓到，由沒參與製作的審查者操作發現",
+      "root_cause": "用切換示範狀況代替反映使用者的輸入，測試只在「一位管理員」的狀況送出",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "e2e/flows/design-system-prototypes.e2e.ts"
     }
   ]
 }
