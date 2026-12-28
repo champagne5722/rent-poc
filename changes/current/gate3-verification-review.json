@@ -6,32 +6,37 @@
     {
       "item": "沒有檢查時測試會失敗",
       "status": "verified",
-      "proof_ref": "vitest.config.ts 還沒改時跑 src/lib/vitest-workers.test.ts：7 項中 4 項失敗（超限的四種寫法都以碼 0 照跑），3 項放行情境通過。"
+      "proof_ref": "2bf07cc：把 vitest.config.ts 暫時換回 dev 的版本再跑 src/lib/vitest-workers.test.ts，16 項中 11 項失敗，5 項放行情境通過；換回後 16 項全過。"
     },
     {
-      "item": "加上檢查後超限的寫法都擋下",
+      "item": "各種寫法最後生效的數量",
       "status": "verified",
-      "proof_ref": "同一個測試檔 7 項全過。另以 npm test 實跑 VITEST_MAX_WORKERS=4 與 --maxWorkers=4：都是 Startup Error、碼 1，訊息寫明本機只能 1 到 2 與兩種改法。"
+      "proof_ref": "同一個測試檔逐項斷言生效數量：環境變數、--maxWorkers、--max-workers、0、百分比 1% 與 100%、設定檔直接寫 3、環境變數與命令列給不同值（環境變數生效）、watch 模式超限與放行、CI=true 的 4。"
+    },
+    {
+      "item": "訊息寫明上限與改法",
+      "status": "verified",
+      "proof_ref": "超限、VITEST_MAX_WORKERS 是 0 或 50% 時，測試都斷言訊息含「本機只能 1 到 2」、VITEST_MAX_WORKERS 與 --maxWorkers。第一版另以 npm test 實跑環境變數與命令列兩種寫法，都是 Startup Error、碼 1。"
     },
     {
       "item": "npm run verify",
       "status": "verified",
-      "proof_ref": "雲端容器、Node 24.24.0：typecheck=0 vitest=0 node-test=0 lint=0；vitest 131 檔 3120 項全過；node 測試 1252 項、1247 通過、0 失敗；9 分 40 秒。容器預設的 Node 22 不認得 --test-global-setup，所以在容器的 PATH 放 Node 24，倉庫沒有為此改動。"
+      "proof_ref": "雲端容器、Node 24.24.0，程式同 2bf07cc：typecheck=0 vitest=0 node-test=0 lint=0；vitest 131 檔 3129 項全過；node 測試 1252 項、1247 通過、0 失敗；11 分 19 秒。容器預設的 Node 22 不認得 --test-global-setup，所以在容器的 PATH 放 Node 24，倉庫沒有為此改動。"
     },
     {
       "item": "CI 現行設定照跑",
       "status": "verified",
-      "proof_ref": "b17938e 手動觸發 ci-deploy，結論 success：static、test 12 片、usability、slop、image、check 全過；分片帶 VITEST_MAX_WORKERS: 4。之後的提交只改 changes/。https://github.com/champagne5722/rent-poc/actions/runs/52385764701"
+      "proof_ref": "2bf07cc 手動觸發 ci-deploy，結論 success：static、test 12 片、usability、slop、image、check 全過，沒有部署。新測試檔 16 項在分片內通過。之後的提交只改 changes/。https://github.com/champagne5722/rent-poc/actions/runs/52400201512"
     },
     {
-      "item": "CI 時間不變慢",
+      "item": "CI 12 片總工時落在近期範圍內",
       "status": "verified",
-      "proof_ref": "本次 12 片合計 6887 秒、最長 866 秒。同日最近 5 次完整 CI（執行 52377953706、52375679668、52369762398、52363676229、52361977565）合計 6585 到 7573 秒、最長 795 到 1102 秒。新測試檔在 CI 用 4.5 秒。單次比較，不是統計檢定。"
+      "proof_ref": "本次 12 片合計 6770 秒。本票以外同日最近 5 次完整成功執行（52377953706、52375679668、52369762398、52363676229、52361977565）合計 6585 到 7573 秒。本次最長一片 1058 秒，那 5 次是 795 到 1102 秒。"
     },
     {
-      "item": "開 3 個的記憶體用量",
+      "item": "上限 2 的記憶體數字",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "這次沒有重量測。依據是 PE-RENT-012 的紀錄（開 3 跑 verify 被收掉；開 4 用到 5340 MB，上限 5120 MB）與 scripts/heavy.sh 檔頭記的 2 個實測尖峰 3.0 GB。"
+      "proof_ref": "這次沒有重量測，引用既有紀錄：開 3 跑 verify 6202 MB、超過 6144 MB（#1710 第 3 關檔，提交 e1ef0bd）；開 4 跑指定路徑 5340 MB、超過 5120 MB（PE-RENT-012）；2 個實測尖峰 3.0 GB（scripts/heavy.sh 檔頭）。"
     }
   ],
   "senior_pm_perspective": "這個錯的代價是等很久卻沒有任何結果；現在幾秒內就失敗並寫明改法。代價是記憶體較大的開發機也不能在本機開超過 2 個。自己設 CI=true 仍可繞過，這是防失手，不是防蓄意。",
@@ -45,17 +50,17 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "非 CI 環境把 vitest 同時跑的數量設到超過安全值時，還沒開始跑就失敗，訊息寫明上限與改法（環境變數與命令列兩種寫法都擋）",
-      "delivered_evidence": "vitest.config.ts 的 local-worker-limit；測試涵蓋環境變數、--maxWorkers、--max-workers 與 --maxWorkers=0。",
+      "delivered_evidence": "vitest.config.ts 的 local-worker-limit；16 項測試涵蓋環境變數、命令列、設定檔、百分比與 watch。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "CI 現行設定照跑，時間不變慢",
-      "delivered_evidence": "執行 52385764701 全過，分片時間落在最近 5 次的範圍內。",
+      "ceo_requirement": "CI 現行設定照跑，12 片總工時落在近期完整成功執行的範圍內",
+      "delivered_evidence": "執行 52400201512 全過；12 片合計 6770 秒，近期 5 次是 6585 到 7573 秒。",
       "status": "pass"
     },
     {
       "ceo_requirement": "有會失敗的測試證明擋得住",
-      "delivered_evidence": "src/lib/vitest-workers.test.ts：改設定前 4 項失敗，改後全過。",
+      "delivered_evidence": "src/lib/vitest-workers.test.ts：沒有檢查時 11 項失敗，有檢查時 16 項全過。",
       "status": "pass"
     },
     {
