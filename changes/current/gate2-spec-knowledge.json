@@ -1,22 +1,24 @@
 {
   "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "spec_summary": "（1）入帳日不得晚於今天（台北）。（2）入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日。簽約日：線上取出租人與承租人都簽完的那一天，紙本取登記的簽署日。（3）沒有簽約日的紀錄時擋下並請人補；有簽約日、沒有租約開始日與期別時，早於簽約日的分不清，擋下並請人補租約開始日，其餘照收。（4）押金餘額加上這一筆不得超過約定金額；約定 0 元也寫出約定、餘額與還能登錄多少。（5）資料庫在交易提交時對整筆入帳驗同一組規則：餘額、分錄的銀行日等於入帳日、日期在界線內，不看寫入順序；登錄押金的隔離等級高於 READ COMMITTED 時拒絕。（6）部署時先數既有資料，四類不符、兩類分不清，只印筆數，不改寫。（7）定金沒有單獨用途，手冊與說明檔把實際收款日與抵作的日期分開寫。",
+  "spec_summary": "（1）入帳日不得晚於今天（台北）。（2）入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日。簽約日：線上取出租人與承租人都簽完的那一天，只採當事人自己的簽署時間，不拿全部完成的時間頂替，紙本取登記的簽署日。（3）沒有簽約日的紀錄時擋下並請人補；有簽約日、沒有租約開始日與期別時，早於簽約日的分不清，擋下並請人補租約開始日，其餘照收。（4）押金餘額加上這一筆不得超過約定金額；約定 0 元也寫出約定、餘額與還能登錄多少。（5）資料庫在交易提交時對整筆入帳驗同一組規則：入帳確認和入帳的分錄必須是同一筆（用途、金額、收款帳戶、科目、日期），缺一邊就拒絕；餘額與日期在界線內，不看寫入順序；登錄押金的隔離等級高於 READ COMMITTED 時拒絕。（6）部署時先數既有資料，四類不符、兩類分不清，只印筆數，不改寫。（7）付定金時不登入帳，簽約當天抵作押金或租金時才登，入帳日填抵作日並寫下實際收款日；這是入帳日等於銀行日的唯一例外，寫進 ADR-0015。",
   "out_of_scope": [
     "預繳後提早搬走與結算（盲審必改 2，另一張 PR），只列會碰到的地方",
     "結案後不再入帳、資料庫的案件狀態與配置約束（盲審必改 3，另一張 PR），只列會碰到的地方",
-    "定金的單獨用途：只寫明現在怎麼記",
+    "獨立的定金紀錄（主控定：另外開票）",
     "補登租約的入口（#1752）與補簽約日的畫面",
     "押金的更正入口、約定金額的更正入口",
     "改寫既有的帳",
     "登錄入帳的畫面（錯誤文字由既有的位置顯示）",
     "先在新案件補押金差額、之後才轉入上一件的押金（#1559 處理）",
-    "舊版程式配新資料庫的過渡期（主控定：只有示範站，部署當下短暫拒絕可以接受，規則一次上到位）"
+    "舊版程式配新資料庫的過渡期（主控定：只有示範站，部署當下短暫拒絕可以接受，規則一次上到位）",
+    "同一個交易裡刻意提前觸發延遲檢查：只加守門",
+    "押金合計超過約九千兆元時的顯示"
   ],
   "system_impact_table": [
     {
       "module": "db/migrations/0622_receipt_limits.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔，還沒部署過，所以直接改這個檔：兩個只讀函式、一段盤點、一個檢查函式與兩個延遲到提交時才檢查的約束觸發器（掛在 org.receipt_confirmations 與 org.ledger_entries）。不改表與既有的列。編號避開 #1735 用過的 0620、0621；#1781 用 0625、0626，#1784 沒有 migration，不衝突。"
+      "conflict_notes": "新增的檔，還沒部署過，所以直接改這個檔：三個只讀函式、一段盤點、一個檢查函式、兩個延遲到提交時才檢查的約束觸發器（掛在 org.receipt_confirmations 與 org.ledger_journals）與 control.inbox_messages 的一個部分索引。不改表與既有的列。編號避開 #1735 用過的 0620、0621；#1781 用 0625、0626，#1784 沒有 migration，不衝突。"
     },
     {
       "module": "src/lib/ledger/receipt-guards.ts、confirm-receipt.ts、receipt-types.ts",
@@ -27,6 +29,11 @@
       "module": "src/app/api/cases/[id]/receipts/route.ts",
       "status": "modify",
       "conflict_notes": "新增五種拒絕的回應：value_date_in_future、value_date_before_lease（400）、signing_date_missing、term_start_missing（409）、deposit_exceeds_expected（422）。成功的回應不變。和 #1781 合併時有文字衝突，兩邊的分支都要留，解法寫在 PR 內文。"
+    },
+    {
+      "module": "src/lib/signing-module/progress.ts、sign-task-store.ts、module.ts",
+      "status": "modify",
+      "conflict_notes": "全部完成的事件不再填未簽者的簽署時間；沒有推進進度的「已簽」事件補上那一位的時間。狀態怎麼推進、通知誰都沒有改。契約頁與簽署紀錄在拿不到時間時只顯示已簽署，不顯示日期。停滯任務的檢查在沒有簽署時間時從任務建立時間算。紙本不變。"
     },
     {
       "module": "登錄入帳的對話框",
@@ -41,7 +48,7 @@
     {
       "module": "測試夾具",
       "status": "modify",
-      "conflict_notes": "原本的夾具在沒有合約的案件登錄入帳，正式流程不會有這種案件。改成先簽完合約再開帳。共用輔助是 src/lib/pg/signed-contract-test-kit.ts 的 openSignedCaseLedger 與 signCaseContract，#1781、#1784、#1557 合併時用它；清單寫在 PR 內文。斷言的意思沒有放寬。"
+      "conflict_notes": "原本的夾具在沒有合約的案件登錄入帳，正式流程不會有這種案件。改成先簽完合約再開帳。共用輔助是 src/lib/pg/signed-contract-test-kit.ts 的 openSignedCaseLedger 與 signCaseContract，#1781、#1784、#1557 合併時用它；清單寫在 PR 內文。斷言的意思沒有放寬。直接寫 receipt_confirmed 分錄而沒有入帳確認的測試，改用不是入帳的事件類型（journal-test-kit.ts）；只送「全部完成」就登錄入帳的測試，改成逐位簽名。"
     },
     {
       "module": "示範種子",
@@ -49,9 +56,14 @@
       "conflict_notes": "種子的程式沒有改；跑完六類都是 0 筆。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "module": "DESIGN.md、docs/agents/ui.md",
       "status": "unaffected",
-      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md：入帳確認、押金台帳、應收期別。"
+      "conflict_notes": "只引用，不修改。"
+    },
+    {
+      "module": "GLOSSARY.md、docs/adr/0015、docs/manual/cases/progress.md、src/lib/ledger/README.md",
+      "status": "modify",
+      "conflict_notes": "術語表加入帳日、定金、抵作日；ADR-0015 加補充，原文保留；手冊與說明檔改成同一套說法，刪掉手冊兩列過時的錯誤訊息。"
     }
   ],
   "knowledge_citations": [
@@ -68,13 +80,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+      "recorded_sha256": "f7c560db2fa5a7a669aa5fd8ea1046e006e7222ff79d39f5499ffc33f66ce044"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+    "GLOSSARY.md": "f7c560db2fa5a7a669aa5fd8ea1046e006e7222ff79d39f5499ffc33f66ce044"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "沒有新增模組或流程：既有的登錄入帳補上缺少的檢查，做法沿用鏡像帳既有的失敗代碼與觸發器寫法。"

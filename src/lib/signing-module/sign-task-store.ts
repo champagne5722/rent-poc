@@ -274,6 +274,7 @@ export async function insertSignTask(tx: OrgTx, task: NewSignTask): Promise<bool
 /**
  * 寫入推進後的簽署進度。next 的簽署人順序與 task 相同，陣列索引就是 position。
  * 簽署時間只記當事人自己的「已簽」事件時間，沒有就留空，不拿完成或處理的時間頂替（#1793：入帳日的下限看這個時間）。`at` 是任務狀態的更新時間。
+ * 紙本沒有個別的簽署事件，記的是對方按確認的時間 `at`，只供顯示：紙本的簽約日看業者登記的 org.paper_signings.signed_on。
  */
 export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: ProgressSnapshot, at: string = new Date().toISOString()): Promise<void> {
   for (const [position, signer] of next.signers.entries()) {
@@ -282,7 +283,7 @@ export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: Progre
       `UPDATE org.signers
           SET status = $1, signed_at = $2::timestamptz
         WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $3 AND position = $4`,
-      [signer.status, signer.signedAt, task.id, position],
+      [signer.status, signer.signedAt ?? (task.provider === 'paper' && signer.status === 'signed' ? at : null), task.id, position],
     );
   }
   if (next.status !== task.status) {
@@ -292,16 +293,13 @@ export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: Progre
 
 /**
  * 沒有推進進度的「已簽」事件（比前一位先到，或任務完成後才到）：那位簽署人還沒有簽署時間時補上，其餘不動（#1793）。
- * 回傳有沒有補。
  */
-export async function recordSignedAt(tx: OrgTx, task: SignTaskRecord, email: string, occurredAt: string): Promise<boolean> {
-  const { rows } = await tx.query(
+export async function recordSignedAt(tx: OrgTx, task: SignTaskRecord, email: string, occurredAt: string): Promise<void> {
+  await tx.query(
     `UPDATE org.signers SET signed_at = $3::timestamptz
-      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND lower(btrim(email)) = lower(btrim($2)) AND signed_at IS NULL
-      RETURNING id`,
+      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND lower(btrim(email)) = lower(btrim($2)) AND signed_at IS NULL`,
     [task.id, email, occurredAt],
   );
-  return rows.length > 0;
 }
 
 export interface StalledTask {

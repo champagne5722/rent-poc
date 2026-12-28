@@ -203,7 +203,10 @@ const caseOf = async (caseId: string) => (await json(await getCase(req('GET'), c
 const stateOf = async (caseId: string) => (await caseOf(caseId)).case.state as string;
 /** 合約由簽署人全部簽完（模擬簽署）。 */
 async function completeContract(contractId: string): Promise<void> {
-  const res = await advanceContract(req('POST', { contract_id: contractId, event: 'completed' }));
+  const advance = (event: string) => advanceContract(req('POST', { contract_id: contractId, event }));
+  // 每一位各自簽名，沒有人要簽時回 409。只送「全部完成」的話沒有當事人的簽署時間，之後不能登錄入帳（#1793）
+  while ((await advance('signed')).status === 200);
+  const res = await advance('completed');
   expect(res.status, await res.clone().text()).toBe(200);
 }
 

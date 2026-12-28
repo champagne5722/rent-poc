@@ -71,6 +71,36 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/pg/clock-window.test.ts"
+    },
+    {
+      "id": "PE-RENT-099",
+      "trigger_condition": "一筆入帳寫兩個地方（入帳確認與分錄），資料庫只比日期與記進押金的餘額：確認寫收 1 萬、分錄記 1 元，或只有分錄沒有入帳確認，都能提交（PR #1802 第二次隔離盲審必改 1）",
+      "root_cause": "前一次修正只補盲審舉出的欄位，把「金額不一致沒有另外驗」寫成缺口聲明就交件，沒有回到「兩邊必須是同一筆」這個條件一次驗完；觸發器只掛在會被舉例的那幾張表，只寫分錄時不會啟動",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-100",
+      "trigger_condition": "服務商的「全部完成」事件先到時，程式把完成時間填成未簽者的簽署時間，簽約日變晚，正確的入帳被擋下，盤點也把對的帳說成不符（PR #1802 第二次隔離盲審必改 3）",
+      "root_cause": "把簽署時間當成一定正確的事實來用，沒有往上查它是怎麼寫進去的；代填的寫法原本只供顯示，拿來當入帳的界線時沒有重新檢查。測試都直接送「全部完成」，剛好讓代填看起來正常",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/signing-module/module.test.ts"
+    },
+    {
+      "id": "PE-RENT-101",
+      "trigger_condition": "同一條規則寫在 ADR、說明檔、手冊與術語表，只改了其中幾處：定金的入帳日和 ADR-0015 的銀行日衝突、手冊留著兩列過時的錯誤訊息（PR #1802 第二次隔離盲審必改 5）",
+      "root_cause": "新規則改變了已定案文件的定義，只改了離程式最近的說明檔與手冊，沒有回頭找最上層的決策紀錄；手冊加新列時沒有刪舊列。文件之間的一致現在只有指紋檢查，內容要靠人比對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }
