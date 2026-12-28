@@ -41,6 +41,7 @@ import type {
   MoveOutComparison,
   SupplementSide,
 } from './types';
+import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 
 // 點交紀錄的 repository（MIL-135，ADR-0051 決議 3）。
 //
@@ -128,7 +129,7 @@ export interface RequiredLessee {
 /** 案件目前有效的承租人與共同承租人。必須全部確認，點交紀錄才算確認完成。 */
 export async function requiredLessees(tx: OrgTx, caseId: string): Promise<RequiredLessee[]> {
   const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
-    `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation, p.display_name, p.email
+    `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.org_id = ${ORG} AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()
       ORDER BY m.party_id, m.relation`,
@@ -203,7 +204,7 @@ const toNotice = (n: NoticeRow): InspectionDemandNotice => ({
 export async function listDemandNotices(tx: OrgTx, caseId: string, recordId: string): Promise<InspectionDemandNotice[]> {
   const { rows } = await tx.query<NoticeRow>(
     `SELECT n.id, n.record_id, to_char(n.noticed_on, 'YYYY-MM-DD') AS noticed_on, to_char(n.deadline_on, 'YYYY-MM-DD') AS deadline_on,
-            n.method, n.content, p.display_name, n.created_at
+            n.method, n.content, ${CASE_PARTY_NAME_SQL('n.case_id', 'p.id')} AS display_name, n.created_at
        FROM org.inspection_demand_notices n JOIN control.parties p ON p.id = n.recorded_by_party_id
       WHERE n.record_id = $1 AND n.case_id = $2 AND n.org_id = ${ORG} ORDER BY n.created_at, n.id`,
     [recordId, caseId],
@@ -261,7 +262,7 @@ async function buildView(tx: OrgTx, record: InspectionRecord, audience: Inspecti
     body: string;
     created_at: Date;
   }>(
-    `SELECT s.id, s.record_id, s.author_side, p.display_name, s.stance, s.body, s.created_at
+    `SELECT s.id, s.record_id, s.author_side, ${CASE_PARTY_NAME_SQL('s.case_id', 'p.id')} AS display_name, s.stance, s.body, s.created_at
        FROM org.inspection_supplements s JOIN control.parties p ON p.id = s.author_party_id
       WHERE s.record_id = $1 AND s.case_id = $2 AND s.org_id = ${ORG} ORDER BY s.id`,
     [record.id, record.caseId],
@@ -274,7 +275,8 @@ async function buildView(tx: OrgTx, record: InspectionRecord, audience: Inspecti
     method: ConfirmationMethod;
     recorded_by_name: string | null;
   }>(
-    `SELECT c.party_id, p.display_name, c.relation, c.confirmed_at, c.method, rp.display_name AS recorded_by_name
+    `SELECT c.party_id, ${CASE_PARTY_NAME_SQL('c.case_id', 'p.id')} AS display_name, c.relation, c.confirmed_at, c.method,
+            CASE WHEN rp.id IS NOT NULL THEN ${CASE_PARTY_NAME_SQL('c.case_id', 'rp.id')} END AS recorded_by_name
        FROM org.inspection_confirmations c JOIN control.parties p ON p.id = c.party_id
        LEFT JOIN control.parties rp ON rp.id = c.recorded_by_party_id
       WHERE c.record_id = $1 AND c.case_id = $2 AND c.org_id = ${ORG} ORDER BY c.id`,
@@ -655,8 +657,8 @@ async function insertSupplement(
   const { rows } = await tx.query<{ created_at: Date; display_name: string }>(
     `WITH ins AS (
        INSERT INTO org.inspection_supplements (id, org_id, case_id, record_id, author_party_id, author_side, stance, body)
-       VALUES ($1, ${ORG}, $2, $3, $4, $5, $6, $7) RETURNING created_at, author_party_id)
-     SELECT ins.created_at, p.display_name FROM ins JOIN control.parties p ON p.id = ins.author_party_id`,
+       VALUES ($1, ${ORG}, $2, $3, $4, $5, $6, $7) RETURNING created_at, author_party_id, case_id)
+     SELECT ins.created_at, ${CASE_PARTY_NAME_SQL('ins.case_id', 'p.id')} AS display_name FROM ins JOIN control.parties p ON p.id = ins.author_party_id`,
     [id, record.caseId, record.id, input.actorPartyId, input.side, input.supplement.stance, input.supplement.body],
   );
   const photos: InspectionPhoto[] = [];

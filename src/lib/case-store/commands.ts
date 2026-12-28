@@ -32,6 +32,7 @@ import { lockCase } from './case-lock';
 import { findCurrentLessee, listActiveLessees } from './current-lessee';
 import {
   closeMemberPeriod,
+  findActiveMemberId,
   findCoveringMasterLeaseCase,
   findOrCreateParty,
   getCase,
@@ -43,6 +44,7 @@ import {
   lockMemberForReplacement,
   normalizePartyEmail,
   setCurrentContract,
+  setMemberDisplayName,
 } from './repository';
 import type { CaseActor } from './types';
 
@@ -357,7 +359,7 @@ export async function attachContract(
 export async function addCaseMember(
   tx: OrgTx,
   caseId: string,
-  member: { partyId: string; relation: CaseMemberRelation },
+  member: { partyId: string; relation: CaseMemberRelation; displayName?: string | null },
   options: { now?: Date; actor?: CaseActor } = {},
 ): Promise<boolean> {
   const now = options.now ?? new Date();
@@ -415,11 +417,15 @@ export async function settleContractLessee(
       payload: { relation: 'lessee', party_id: former.partyId },
     });
   }
-  if (partyId !== null) await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now: options.now });
+  if (partyId === null) return;
+  // 姓名用合約上填的乙方姓名，存在成員列（各組織只看得到自己填的姓名，migration 0611）。
+  // 乙方已經是承租人時，成員列上的姓名跟著這份合約更新：舊版留下沒有姓名的列也在這裡補上
+  const added = await addCaseMember(tx, caseId, { partyId, relation: 'lessee', displayName: tenantName }, { now: options.now });
+  if (!added && current) await setMemberDisplayName(tx, caseId, current.memberId, tenantName);
 }
 
 export type ReplaceMemberEmailResult =
-  | { ok: true; newPartyId: string; relation: CaseMemberRelation }
+  | { ok: true; newPartyId: string; newMemberId: string; relation: CaseMemberRelation }
   /** member_not_found：案件下沒有這個成員。not_active：這一列已結束。not_tenant：不是承租人或共同承租人。
    *  same_email：新 email 與目前相同。already_member：新 email 已是同案件的有效成員。 */
   | { ok: false; reason: 'member_not_found' | 'not_active' | 'not_tenant' | 'same_email' | 'already_member' };
@@ -452,11 +458,14 @@ export async function replaceTenantMemberEmail(
   if (email === old.email) return { ok: false, reason: 'same_email' };
   if (await isEmailActiveMember(tx, caseId, email)) return { ok: false, reason: 'already_member' };
 
-  const newPartyId = await findOrCreateParty(tx, email, input.displayName?.trim() || old.displayName);
+  // 姓名：這次另外填了就用它，沒有就沿用這件案件裡原本替他填的（old.displayName 取自成員列與本案合約，不取別的組織填的，也不取帳號名稱）
+  const displayName = input.displayName?.trim() || old.displayName || null;
+  const newPartyId = await findOrCreateParty(tx, email);
   // 先加新列再關舊列：加入被唯一索引擋下（並行的請求搶先加了同一個人）時，回 already_member，舊列原封不動。
   // 成員列在上面已 FOR UPDATE 鎖住，同一列的並行更新會排隊，後到的看到 not_active
-  const added = await insertCaseMember(tx, caseId, { partyId: newPartyId, relation: old.relation }, now);
+  const added = await insertCaseMember(tx, caseId, { partyId: newPartyId, relation: old.relation, displayName }, now);
   if (!added) return { ok: false, reason: 'already_member' };
+  const newMemberId = (await findActiveMemberId(tx, caseId, newPartyId, old.relation))!;
   await closeMemberPeriod(tx, memberId);
   // 轉租的附件二（#1053）：舊收件人的連結與排隊中的信同一個交易作廢，作廢失敗時更正也不成立。
   // 必須在寫稽核之前：下載也是先鎖交付、再寫稽核，順序相反會互等
@@ -478,7 +487,40 @@ export async function replaceTenantMemberEmail(
   for (const target of await openRenewalMembersOf(tx, caseId, old.partyId, old.relation)) {
     await replaceTenantMemberEmail(tx, target.caseId, target.memberId, input, options);
   }
-  return { ok: true, newPartyId, relation: old.relation };
+  return { ok: true, newPartyId, newMemberId, relation: old.relation };
+}
+
+export type SetMemberNameResult =
+  | { ok: true; changed: boolean }
+  /** member_not_found：案件下沒有這個成員。not_active：這一列已結束。not_tenant：不是承租人或共同承租人。 */
+  | { ok: false; reason: 'member_not_found' | 'not_active' | 'not_tenant' };
+
+/**
+ * 改主辦組織替承租人或共同承租人填的姓名（migration 0611）。呼叫端先 authorize(case_member.manage)。
+ * 只改這一列成員上的姓名：當事人的帳號名稱、別的組織替同一個人填的姓名、合約欄位都不動。
+ * 上線前就有的成員，姓名查不出是誰填的，顯示空白，由主辦組織在這裡重新填。
+ * 事件與稽核的 payload 只放成員列的編號與關係，不放姓名（canonical 寫入後刪不掉，ADR-0019 決議 5）。
+ */
+export async function setTenantMemberName(
+  tx: OrgTx,
+  caseId: string,
+  memberId: string,
+  displayName: string,
+): Promise<SetMemberNameResult> {
+  await lockCase(tx, caseId); // 和更正 email 依序進行
+  const member = await lockMemberForReplacement(tx, caseId, memberId);
+  if (!member) return { ok: false, reason: 'member_not_found' };
+  if (!isTenantRelation(member.relation)) return { ok: false, reason: 'not_tenant' };
+  if (!member.active) return { ok: false, reason: 'not_active' };
+  const changed = await setMemberDisplayName(tx, caseId, memberId, displayName);
+  if (changed) {
+    await appendAudit(tx, {
+      action: 'case_member.set_name',
+      object: { type: 'case', id: caseId },
+      payload: { relation: member.relation, member_id: memberId },
+    });
+  }
+  return { ok: true, changed };
 }
 
 /** 來源案件還沒結束（不是已放棄、已結案）的續約案件裡，這位當事人這個關係的有效成員列。 */

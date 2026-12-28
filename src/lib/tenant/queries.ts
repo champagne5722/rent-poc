@@ -5,6 +5,7 @@ import type { ContractStatus } from '../types';
 import type { CaseDocumentType } from '../case-documents/repository';
 import { enclosedCopySources, type EnclosedCopySource } from './enclosed-copies';
 import type { TenantCaseDetail, TenantCaseSummary } from './types';
+import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 
 // 承租人端的 SQL（MIL-121）。兩種交易：
 // - 清單：party 脈絡（PartyTx），靠成員讀取政策（member_read、self_read）篩選，不需要組織。
@@ -169,7 +170,7 @@ export async function readTenantCaseDetail(tx: CaseMemberTx): Promise<TenantCase
   if (!row) throw new Error(`案件 ${tx.caseId} 在讀取詳情時消失了`);
 
   const lessors = await tx.query<{ display_name: string }>(
-    `SELECT p.display_name FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+    `SELECT ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name FROM org.case_members m
       WHERE m.case_id = $1 AND m.relation = 'lessor' AND m.valid_period @> now() ORDER BY m.id`,
     [tx.caseId],
   );

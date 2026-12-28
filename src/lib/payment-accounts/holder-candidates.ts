@@ -5,6 +5,8 @@ import type { OrgTx } from '../pg/with-tx';
 // 持有人是 party，選項來自兩處：本組織的成員，與本組織案件上目前有效的成員。
 // - 範圍只到呼叫者自己的組織。org_id 條件寫在查詢裡，不只靠 case_members 的 RLS。
 // - 只回顯示名稱與 party ID。email、證號與其他個資不回傳。
+// - 顯示名稱是本組織在案件成員列上替這個人填的姓名，沒有填過時是他的帳號名稱（org.org_party_name，migration 0611）。
+//   不直接取 control.parties.display_name：別的組織替同一個人填的姓名不得出現在這裡。
 // - 別的組織的 party、不存在的 party 與格式錯誤的 ID，對呼叫端沒有差別：都不在清單內。
 // 這份清單只決定「選單列誰」與「寫入時哪些 party 可以當持有人」。已存在的帳戶沿用原持有人，不重新檢查（見 repository）。
 
@@ -15,7 +17,7 @@ export interface HolderCandidate {
 
 // 兩個來源合併後去重。UNION 會去掉完全相同的列，同一個 party 不論有幾個關係都只出現一次
 const CANDIDATES_SQL = `
-  SELECT p.id AS party_id, p.display_name
+  SELECT p.id AS party_id, org.org_party_name(p.id) AS display_name
     FROM control.parties p
    WHERE p.id IN (
      SELECT u.party_id
@@ -32,7 +34,7 @@ const CANDIDATES_SQL = `
 /** 依顯示名稱排序，名稱相同時依 party ID，讓清單的順序固定。 */
 export async function listHolderCandidates(tx: OrgTx): Promise<HolderCandidate[]> {
   const { rows } = await tx.query<{ party_id: string; display_name: string }>(
-    `${CANDIDATES_SQL} ORDER BY p.display_name, p.id`,
+    `${CANDIDATES_SQL} ORDER BY 2, p.id`,
   );
   return rows.map((r) => ({ partyId: r.party_id, displayName: r.display_name }));
 }

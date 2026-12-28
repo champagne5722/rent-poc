@@ -1,13 +1,15 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import { getCase, normalizePartyEmail, replaceTenantMemberEmail } from '@/lib/case-store';
+import { getCase, normalizePartyEmail, replaceTenantMemberEmail, setTenantMemberName } from '@/lib/case-store';
 import { caseIdOf, caseNotFound } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { dispatchConsentMails } from '@/lib/sublease-consent-delivery/dispatch';
 import { isUlid } from '@/lib/pg/ulid';
 
-// 更新承租人或共同承租人的 email（MIL-121，ADR-0023 決議 5，P0-21 AC5）。
+// 更新承租人或共同承租人的 email（MIL-121，ADR-0023 決議 5，P0-21 AC5），或只改主辦組織替他填的姓名（migration 0611）。
+// 請求本文 { email, name }：有 email 就是更正 email（name 選填）；只有 name 就是只改姓名，成員列與 email 都不換。
+// 回應只給這件案件裡的成員編號，不給跨組織共用的當事人編號。
 // 權限是 case_member.manage：主辦組織的 admin、staff（出租人或受託人所屬組織），案件在結案前。
 // 舊成員列關閉，舊 email 立即失效。新 email 找或建 party，加一列同關係的新成員。同一個交易，寫案件事件與稽核事件。
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string; memberId: string }> }) {
@@ -23,14 +25,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!record || record.kind !== 'lease') return caseNotFound();
     if (!isUlid(memberId)) return jsonError(404, '成員不存在');
 
+    const displayName = typeof input.name === 'string' ? input.name : undefined;
+    if (input.email === undefined) {
+      if (!displayName?.trim()) return jsonError(400, '請填寫姓名');
+      const renamed = await setTenantMemberName(tx, id, memberId, displayName);
+      if (renamed.ok) return jsonOk({ data: { memberId } });
+      return renamed.reason === 'member_not_found' ? jsonError(404, '成員不存在') : jsonError(409, '只有有效的承租人或共同承租人能修改姓名');
+    }
     const email = typeof input.email === 'string' ? normalizePartyEmail(input.email) : null;
     if (!email) return jsonError(400, '請填寫有效的 email');
-    const displayName = typeof input.name === 'string' ? input.name : undefined;
 
     const result = await replaceTenantMemberEmail(tx, id, memberId, { email, displayName }, { actor: { partyId: rc.partyId } });
     if (result.ok) {
       orgId = rc.orgId;
-      return jsonOk({ data: { partyId: result.newPartyId } });
+      return jsonOk({ data: { memberId: result.newMemberId } });
     }
     switch (result.reason) {
       case 'member_not_found':

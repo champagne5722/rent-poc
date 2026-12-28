@@ -2,10 +2,12 @@ import type { CaseEvent, CaseMemberRelation, CaseState, MandateCaseFacts, Master
 import { taiwanDate } from '../cases';
 import type { CaseEndSource } from '../case-end-source';
 import type { CaseTermOverlap } from '../case-term-overlap';
-import { newUlid } from '../pg/ulid';
+import { displayNameFromEmail } from '../auth/email';
+import { newOpaqueId, newUlid } from '../pg/ulid';
 import { normalizePartyEmail } from '../party-email';
 import type { OrgTx } from '../pg/with-tx';
 import { ATTACH_CONTRACT_SQL } from './link-sql';
+import { CASE_PARTY_NAME_SQL } from './party-name-sql';
 import type { CaseEventRecord, CaseMemberRecord, CaseRecord } from './types';
 
 // 案件、案件成員、案件事件的 repository（MIL-115）。寫法照 src/lib/contracts/repository.ts：
@@ -376,7 +378,7 @@ interface MemberRow {
  */
 export async function listCaseMembers(tx: OrgTx, caseId: string): Promise<CaseMemberRecord[]> {
   const { rows } = await tx.query<MemberRow>(
-    `SELECT m.id, m.case_id, m.party_id, m.relation, p.display_name, p.email,
+    `SELECT m.id, m.case_id, m.party_id, m.relation, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email,
             lower(m.valid_period) AS valid_from, upper(m.valid_period) AS valid_until
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1
@@ -395,34 +397,67 @@ export async function listCaseMembers(tx: OrgTx, caseId: string): Promise<CaseMe
   }));
 }
 
+/** 加入的成員。`displayName` 是這個組織替這位成員填的姓名，只存在這一列成員上（migration 0611）。 */
+export type NewCaseMemberRow = NewCaseMember & { displayName?: string | null };
+
 /**
  * 加入成員。同一人同一關係已經有效時不重複加，回傳 false。
  * 回傳 true 才表示新增了一列，呼叫端據此決定要不要寫 `member_added` 事件。
+ *
+ * 姓名（`org.case_members.display_name`）：有帶 `displayName` 就用它。沒帶時，同一個交易稍早用 `findOrCreateParty` 替這位當事人
+ * 填過姓名的，用那個姓名。都沒有就是空值：承租人與共同承租人顯示空白（承租人另取合約欄位），其他人顯示帳號名稱（`org.case_party_name`）。
  */
 export async function insertCaseMember(
   tx: OrgTx,
   caseId: string,
-  member: NewCaseMember,
+  member: NewCaseMemberRow,
   now: Date,
 ): Promise<boolean> {
-  const { rows } = await tx.query(
-    `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, tstzrange($5::timestamptz, NULL, '[)'))
+  const typed = member.displayName === undefined ? typedNames.get(tx)?.get(member.partyId) : member.displayName;
+  const { rows } = await tx.query<{ id: string }>(
+    `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period, display_name)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, tstzrange($5::timestamptz, NULL, '[)'), $6)
      ON CONFLICT (org_id, case_id, party_id, relation) WHERE upper_inf(valid_period) DO NOTHING
      RETURNING id`,
-    [newUlid(), caseId, member.partyId, member.relation, now.toISOString()],
+    [newUlid(), caseId, member.partyId, member.relation, now.toISOString(), typed?.trim() || null],
   );
   return rows.length > 0;
 }
 
-/** 更新 email 前讀成員列並鎖住（FOR UPDATE），同一列的並行更新會排隊。含舊 party 的 email 與顯示名稱。 */
+/**
+ * 這個人在這件案件裡、這個關係目前有效的那一列成員的編號。沒有回 null。
+ * 這個編號只在這件案件裡有意義：對外的回應用它，不用跨組織共用的當事人編號。
+ */
+export async function findActiveMemberId(tx: OrgTx, caseId: string, partyId: string, relation: CaseMemberRelation): Promise<string | null> {
+  const { rows } = await tx.query<{ id: string }>(
+    `SELECT id FROM org.case_members
+      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND party_id = $2 AND relation = $3 AND upper_inf(valid_period)`,
+    [caseId, partyId, relation],
+  );
+  return rows[0]?.id ?? null;
+}
+
+/** 改這一列成員上填的姓名。空白的姓名不寫入。回傳有沒有改到（列不存在、不在這件案件，或姓名沒變時是 false）。 */
+export async function setMemberDisplayName(tx: OrgTx, caseId: string, memberId: string, displayName: string): Promise<boolean> {
+  const name = displayName.trim();
+  if (!name) return false;
+  const { rows } = await tx.query(
+    `UPDATE org.case_members SET display_name = $3
+      WHERE id = $1 AND case_id = $2 AND org_id = current_setting('app.org_id', true) AND display_name IS DISTINCT FROM $3
+      RETURNING id`,
+    [memberId, caseId, name],
+  );
+  return rows.length > 0;
+}
+
+/** 更新 email 前讀成員列並鎖住（FOR UPDATE），同一列的並行更新會排隊。含舊 party 的 email，與這件案件裡替他填的姓名。 */
 export async function lockMemberForReplacement(
   tx: OrgTx,
   caseId: string,
   memberId: string,
 ): Promise<{ partyId: string; relation: CaseMemberRelation; active: boolean; displayName: string; email: string } | null> {
   const { rows } = await tx.query<{ party_id: string; relation: CaseMemberRelation; active: boolean; display_name: string; email: string }>(
-    `SELECT m.party_id, m.relation, upper_inf(m.valid_period) AS active, p.display_name, p.email
+    `SELECT m.party_id, m.relation, upper_inf(m.valid_period) AS active, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.id = $1 AND m.case_id = $2
         FOR UPDATE OF m`,
@@ -460,21 +495,43 @@ export async function closeMemberPeriod(tx: OrgTx, memberId: string): Promise<vo
 // 格式規則搬到 lib/party-email（瀏覽器的草稿畫面也要用，這個檔會帶進資料庫程式）。既有的匯入照舊從這裡取。
 export { normalizePartyEmail };
 
+// 同一個交易裡，這個組織替哪位當事人填了什麼姓名。findOrCreateParty 記下，insertCaseMember 取用。
+// 姓名不寫進 control.parties：那一列是跨組織共用的，寫進去別的組織就讀得到。
+const typedNames = new WeakMap<object, Map<string, string>>();
+
+function rememberTypedName(tx: OrgTx, partyId: string, displayName: string | undefined): void {
+  const name = displayName?.trim();
+  if (!name) return;
+  const names = typedNames.get(tx) ?? new Map<string, string>();
+  names.set(partyId, name);
+  typedNames.set(tx, names);
+}
+
 /**
- * 依 email 找當事人，找不到就建。承租人在登入前就可以是案件成員，所以 party 不等於帳號。
+ * 依 email 找當事人，找不到就建，回傳當事人編號。承租人在登入前就可以是案件成員，所以 party 不等於帳號。
  * 同時兩個交易建同一個 email 時，後到的 INSERT 不寫入，再查一次取回先到的那一列。
- * 已存在的當事人保留原本的顯示名稱，不用新名稱覆蓋。
+ *
+ * `displayName` 是這個組織替這個人填的姓名。它不寫進當事人：
+ * - 當事人的名稱（`control.parties.display_name`）是帳號名稱，一律由 email 推導（和本人自己註冊時相同），不由別人決定；
+ *   資料庫的觸發器也擋下別的寫法（migration 0611）。
+ * - 填的姓名記在這個交易，之後用 `insertCaseMember` 加成員時存在成員列（`org.case_members.display_name`），讀得到那一列的人才讀得到。
+ * 當事人編號是跨組織共用的，不得放進對外的回應；新建的編號不帶建立時間（`newOpaqueId`）。
  */
-export async function findOrCreateParty(tx: OrgTx, email: string, displayName: string): Promise<string> {
+export async function findOrCreateParty(tx: OrgTx, email: string, displayName?: string): Promise<string> {
   const normalized = normalizePartyEmail(email);
   if (!normalized) throw new Error('email 格式不正確');
+  const partyId = await findOrCreatePartyId(tx, normalized);
+  rememberTypedName(tx, partyId, displayName);
+  return partyId;
+}
+
+async function findOrCreatePartyId(tx: OrgTx, normalized: string): Promise<string> {
   const existing = await tx.query<{ id: string }>(`SELECT id FROM control.parties WHERE email = $1`, [normalized]);
   if (existing.rows[0]) return existing.rows[0].id;
-  const name = displayName.trim() || normalized;
   const created = await tx.query<{ id: string }>(
     `INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)
      ON CONFLICT (email) DO NOTHING RETURNING id`,
-    [newUlid(), normalized, name],
+    [newOpaqueId(), normalized, displayNameFromEmail(normalized)],
   );
   if (created.rows[0]) return created.rows[0].id;
   const raced = await tx.query<{ id: string }>(`SELECT id FROM control.parties WHERE email = $1`, [normalized]);
@@ -541,8 +598,8 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
                  THEN k.monthly_rent END AS monthly_rent,
             k.created_at, k.updated_at, c.status AS contract_status,
             CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source,
-            (SELECT string_agg(p.display_name, '、' ORDER BY m.id)
-               FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+            (SELECT string_agg(nullif(${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')}, ''), '、' ORDER BY m.id)
+               FROM org.case_members m
               WHERE m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)) AS lessee_names
        FROM org.cases k
        JOIN control.orgs o ON o.id = k.org_id
@@ -594,7 +651,7 @@ export async function findActiveMemberIdentity(
   relation: CaseMemberRelation,
 ): Promise<{ partyId: string; displayName: string; email: string } | null> {
   const { rows } = await tx.query<{ party_id: string; display_name: string; email: string }>(
-    `SELECT m.party_id, p.display_name, p.email
+    `SELECT m.party_id, ${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.relation = $2 AND upper_inf(m.valid_period)
       ORDER BY m.id LIMIT 1`,

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import { addCaseMember, findOrCreateParty, getCase, normalizePartyEmail } from '@/lib/case-store';
+import { addCaseMember, findActiveMemberId, findOrCreateParty, getCase, normalizePartyEmail } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
@@ -27,11 +27,13 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
 
     // 寫入會交付附件二（#1053）：先鎖案件，再建當事人。同時加入的請求依序進行，不會各自先建了當事人才互等
     await lockCase(tx, id);
-    const partyId = await findOrCreateParty(tx, email, name);
-    const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee' }, { actor: { partyId: rc.partyId } });
+    // 姓名存在成員列，不寫進當事人：各組織只看得到自己填的姓名（migration 0611）
+    const partyId = await findOrCreateParty(tx, email);
+    const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee', displayName: name }, { actor: { partyId: rc.partyId } });
     if (!added) return jsonError(409, '這位共同承租人已經在案件中');
     orgId = rc.orgId;
-    return jsonOk({ data: { partyId } }, { status: 201 });
+    // 回應只給這件案件裡的成員編號。當事人編號是跨組織共用的，給了就能看出這個 email 原本在不在平台
+    return jsonOk({ data: { memberId: await findActiveMemberId(tx, id, partyId, 'co_lessee') } }, { status: 201 });
   });
   // 轉租：加入時排入的附件二交付信馬上派送（#1053）
   if (orgId !== null) await dispatchConsentMails(orgId, id);

@@ -15,12 +15,14 @@ export {
   type ManagementCaseUnit,
   type NewEntrustmentCaseInput,
   replaceTenantMemberEmail,
+  setTenantMemberName,
   type NewLeaseCaseInput,
   type ReplaceMemberEmailResult,
 } from './commands';
 export {
   caseHasContracts,
   findCoveringMandateCase,
+  findActiveMemberId,
   findActiveMemberIdentity,
   findCoveringMasterLeaseCase,
   findOrCreateParty,
