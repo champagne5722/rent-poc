@@ -16,7 +16,7 @@
     {
       "item": "腳本測試（Node 26.15.1）",
       "status": "verified",
-      "proof_ref": "ci 930 項：925 通過、0 失敗、5 略過；hooks 247 通過；demo-reset 57 通過；heavy 與 scratch-data 通過；讀手冊帳號的 vitest 2 個檔 9 項通過"
+      "proof_ref": "併入 dev（含 #1724）後重跑，ci 937 項：932 通過、0 失敗、5 略過；hooks 247 通過；demo-reset 57 通過；heavy 與 scratch-data 通過；讀手冊帳號的 vitest 2 個檔 9 項通過"
     },
     {
       "item": "pg-test.test.sh",
@@ -26,7 +26,7 @@
     {
       "item": "操作手冊內部連結與錨點",
       "status": "verified",
-      "proof_ref": "72 個檔，缺檔與缺錨點 0 個（在手冊那個 commit 上跑）"
+      "proof_ref": "72 個檔，缺檔與缺錨點 0 個（併入 dev 後重跑）"
     },
     {
       "item": "手冊寫的現況",

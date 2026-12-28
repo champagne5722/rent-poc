@@ -3,7 +3,7 @@
   "spec_summary": "對照表加 I14 到 I36 共 23 條主控解讀；S02、S18、S44 的出售缺口改指 #1768。功能清單新增 F20，F06、F07、F16 補說明。PRODUCT.md 路線第二點補一句。操作手冊 18 個檔改成現在的畫面，已定還沒做的標「還沒上線」。",
   "out_of_scope": [
     "不改產品程式、畫面、資料庫與測試",
-    "不改 PR 1749、1716、1735、1724 的檔案",
+    "不改 PR 1749、1716、1735 的檔案",
     "不改 GLOSSARY.md、DESIGN.md、docs/agents/ui.md",
     "不補手冊缺的頁（刊登與下架、詢問與看屋、登錄收租）",
     "不替主控決定繼承人怎麼記"
@@ -12,22 +12,22 @@
     {
       "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "只新增條目、related 與三條缺口的改指（有 history）。PR 1724 併入後會改 S37，不同條。"
+      "conflict_notes": "只新增條目、related 與三條缺口的改指（有 history）。PR 1724 已併入 dev，沒有改這份檔。"
     },
     {
       "module": "docs/agents/feature-list.json",
       "status": "modify",
-      "conflict_notes": "PR 1724 改 F06 的 note，這裡只在 F06 的 specs 加一列；看板的分支也會改這份檔，後併入的要重看。"
+      "conflict_notes": "PR 1724 已併入，改的是 F06 的 note；這裡在 F06 的 specs 加一列，兩邊都留。看板的分支也會改這份檔，後併入的要重看。"
     },
     {
       "module": "PRODUCT.md",
       "status": "modify",
-      "conflict_notes": "只改三階段路線第 2 點，PR 1724 沒有改這一行。"
+      "conflict_notes": "只改三階段路線第 2 點；PR 1724 已併入，沒有改這一行。"
     },
     {
       "module": "docs/manual/",
       "status": "modify",
-      "conflict_notes": "和 PR 1724 有幾個相同的檔，改的段落不同。"
+      "conflict_notes": "PR 1724 已併入，有幾個相同的檔，改的段落不同，自動合併沒有衝突。"
     },
     {
       "module": "src、db、scripts、.github",
@@ -44,18 +44,18 @@
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
+      "recorded_sha256": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4"
     },
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
+    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只改文件，沒有產品的新模組或新流程。",

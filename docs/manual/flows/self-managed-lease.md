@@ -1,5 +1,9 @@
 # 租賃（自管）：屋主自己出租
 
+{% hint style="info" %}
+承租人用 email 登入是過渡做法，之後改用信裡的連結，還沒上線。見[我是承租人](../tenant/README.md)。
+{% endhint %}
+
 {% hint style="warning" %}
 **demo 註記**
 
