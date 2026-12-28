@@ -1,62 +1,68 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
+  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 三個詞條；docs/data-model.md 一句；操作手冊七個檔；對照表 S34 的備註；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "不改任何決定的內容",
+    "不動程式，不動 project-gate.json 與 .github/",
+    "不改定案的圖（D-17、D-22 的換圖提案只寫在 PR 說明）",
+    "不改票的本文與狀態（要貼的註記列在 PR 說明，由主控貼）",
+    "使用者還沒回的三題不寫成已定：估值、原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）",
+    "不把 PRODUCT.md 列進必讀清單（另一張工作單）",
+    "不重新發佈公開的知識庫"
   ],
   "system_impact_table": [
     {
+      "module": "PRODUCT.md",
+      "status": "modify",
+      "conflict_notes": "新增一個二級標題「商業設計」，既有二級標題與順序不變。impeccable 的 product-schema 允許：.claude/skills/impeccable/reference/init.md 寫「Preserve useful legacy headings」，既有的 Product Goals 也不在範本裡，而且沒有程式照二級標題解析這個檔。"
+    },
+    {
       "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "conflict_notes": "必讀知識檔。後繼案件、結束此案件各加一句（委託結束後租賃合約照舊，已定、還沒上線）；估值改成等使用者確認。沒有新增或改名詞條。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "AGENTS.md",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "conflict_notes": "「規則來源的分工」加商業設計文件的分工表。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": "docs/adr",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
+      "conflict_notes": "ADR-0024、ADR-0016 只加註，舊內容不改。ADR-0013 2026-12-28 修訂的一句照工作單改成已定、還沒做，並在同一句寫明原本的寫法。"
+    },
+    {
+      "module": "docs/data-model.md",
+      "status": "modify",
+      "conflict_notes": "公同共有全體同意改寫成主控定、比法律嚴。程式與畫面文字仍寫民法第 828 條第 3 項，沒有改，列在 PR 說明。"
     },
     {
       "module": "docs/manual",
       "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
+      "conflict_notes": "委託結束後重簽三處加過渡標示；退租取消四個檔改成和現在的程式一致並加過渡標示。"
+    },
+    {
+      "module": "docs/decisions/register.json",
+      "status": "modify",
+      "conflict_notes": "只在 S34 的 note 補一句，不改 status 與 content。"
+    },
+    {
+      "module": "docs/diagrams/drafts/1796",
+      "status": "add",
+      "conflict_notes": "四張草案圖，各有 .html、.svg、.png。不進圖冊，不編 D 編號。"
     },
     {
       "module": "docs/design-atlas",
-      "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
-    },
-    {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
-    },
-    {
-      "module": "src、db",
       "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "定案的圖不改。D-17、D-22 的換圖提案寫在 PR 說明。"
     },
     {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
+      "module": "src、db、scripts、.github、project-gate.json",
+      "status": "unaffected",
+      "conflict_notes": "沒有改。"
     },
     {
-      "module": "DESIGN.md",
+      "module": "DESIGN.md、docs/agents/ui.md",
       "status": "unaffected",
       "conflict_notes": "只引用。"
     }
@@ -75,15 +81,16 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+      "recorded_sha256": "d360b7819c827fa1747310c9f07953a71abbce5879535d174446a1bcd6eeb72a"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+    "GLOSSARY.md": "d360b7819c827fa1747310c9f07953a71abbce5879535d174446a1bcd6eeb72a"
   },
+  "knowledge_baseline_note": "GLOSSARY.md 在這張 PR 改過：dev（be7dbd4d）上的指紋是 d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f，改後是上面記的值。知識檔改過，目標與方向要重新確認，gate1 的方向確認欄留白待主控填。",
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "只整理已定的內容，沒有新模組或新流程。",
   "external_benchmark": null
 }
