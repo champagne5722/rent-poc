@@ -190,7 +190,8 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
       for (let round = 1; round <= ROUNDS; round += 1) {
         const caseId = await settlingCase();
         const [receipt, settlement] = await Promise.all([sendReceipt(caseId), sendSettlement(caseId)]);
-        expect(['201/422', '409/201'], `第 ${round} 回`).toContain(`${receipt.status}/${settlement.status}`);
+        // 看代碼，不只看 409：入帳還有別的 409（例如持有人確認），那不是被結案擋下
+        expect(['201/unsettled_reason_required', 'case_ended/201'], `第 ${round} 回`).toContain(`${receipt.code ?? receipt.status}/${settlement.code ?? settlement.status}`);
         expect([await stateOf(caseId), await journalCount(caseId)], `第 ${round} 回`).toEqual(settlement.status === 201 ? ['closed', 0] : ['settling', 1]);
       }
     });
@@ -227,7 +228,7 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
         const caseId = await endedMasterLease();
         const [receipt, ending] = await Promise.all([sendReceipt(caseId, 'rent'), sendRelease(caseId)]);
         expect(ending.status, `第 ${round} 回`).toBe(200);
-        expect([201, 409], `第 ${round} 回`).toContain(receipt.status);
+        expect(['201', 'case_ended'], `第 ${round} 回`).toContain(receipt.code ?? String(receipt.status));
         expect([await journalCount(caseId), await journalsAfterClose(caseId)], `第 ${round} 回`).toEqual([receipt.status === 201 ? 1 : 0, 0]);
       }
     });
