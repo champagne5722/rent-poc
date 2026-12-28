@@ -56,12 +56,12 @@
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒有結果"
+      "proof_ref": "本機沒有跑完（Node 22.24.0）。型別檢查每次都通過；有關的 167 個測試檔那一段，前三次各跑了 20 到 34 分鐘還沒結束，因為要改程式而由實作端停掉。逾時超過兩次，依 docs/agents/implementing.md 由 CI 驗。改到的檔另外單獨跑過 lint（npm run lint 指定檔案，沒有警告）"
     },
     {
       "item": "完整 ci-deploy（手動執行，不部署）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒有執行"
+      "status": "verified",
+      "proof_ref": "47f902a4 全部通過：plan、static、test 十二組、usability、slop、image、check 都成功；check 回報真實 PostgreSQL 的測試 12 份報告、103 個檔案、2063 個測試通過、沒有跳過（https://github.com/champagne5722/rent-poc/actions/runs/52312565907）。這是第三次手動執行：第一次（d4d4e38f）與第二次（d0fa5f4b）各有一項失敗，見踩雷紀錄 PE-RENT-120、PE-RENT-121，都已修正。47f902a4 之後只改 changes/"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定時先不動，並告訴屋主原因與下一步。這一版不等單方終止，能自己先上；單方終止併入時只要接一個函式。",
@@ -165,8 +165,8 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "還沒有結果",
-      "status": "pending_stage2"
+      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52312565907，commit 47f902a4）。npm run verify 在本機沒有跑完，由 CI 驗",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
