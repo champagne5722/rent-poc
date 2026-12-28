@@ -571,7 +571,7 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
                  THEN k.monthly_rent END AS monthly_rent,
             k.created_at, k.updated_at, c.status AS contract_status,
             CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source,
-            (SELECT string_agg(${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')}, '、' ORDER BY m.id)
+            (SELECT string_agg(nullif(${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')}, ''), '、' ORDER BY m.id)
                FROM org.case_members m
               WHERE m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)) AS lessee_names
        FROM org.cases k

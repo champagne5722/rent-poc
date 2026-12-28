@@ -51,7 +51,7 @@ async function draftCaseFacts(tx: OrgTx, partyId: string): Promise<RealTodoFact[
             to_char(k.created_at AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS created_on,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             to_char(c.review_delivered_on, 'YYYY-MM-DD') AS delivered_on,
-            (SELECT string_agg(${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')}, '、' ORDER BY m.id)
+            (SELECT string_agg(nullif(${CASE_PARTY_NAME_SQL('m.case_id', 'm.party_id')}, ''), '、' ORDER BY m.id)
                FROM org.case_members m
               WHERE m.case_id = k.id AND upper_inf(m.valid_period)
                 AND m.relation = ANY (CASE k.case_kind

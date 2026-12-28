@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
-  "title": "後端：租約或包租到期、房子還沒歸還時，同一個單位不能再包租或租給別人（#1710）",
+  "change_id": "RENT-ACCESS-PRIVACY-HARDENING",
+  "title": "權限與個資：離開組織的人讀不到案件、各組織只看自己填的姓名、註冊回應不透露統編、驗證碼有累計上限",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1710"
+  "handoff_issue": ""
 }
