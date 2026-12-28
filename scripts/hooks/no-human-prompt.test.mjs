@@ -35,7 +35,8 @@ test('雲端：要人允許的指令與外部工具都自動拒絕，說明怎�
     assert.equal(out.hookEventName, 'PermissionRequest');
     assert.equal(out.decision.behavior, 'deny');
     assert.equal(out.decision.interrupt, false);
-    assert.match(out.decision.message, /只能刪你在這次工作自己建立的檔/);
+    assert.match(out.decision.message, /不要刪了，也不要改寫後再送/);
+    assert.doesNotMatch(out.decision.message, /完整路徑|改寫成|逐一寫/);
     assert.match(out.decision.message, /不要用別的方式做到同樣的結果/);
   }
 });
@@ -114,9 +115,33 @@ test('執行環境帶了 Node 啟動選項或假的 node，都不會變成放行
   assert.equal(run(RM, true, { extraEnv: { PATH: `${dir}:${process.env.PATH}` } }).decision.behavior, 'deny');
 });
 
-test('設定沒有把 hook 關掉，時限夠用', () => {
-  assert.notEqual(settings.disableAllHooks, true);
-  assert.equal(settings.hooks.PermissionRequest.length, 1);
-  assert.equal(entry.hooks.length, 1);
-  assert.ok(entry.hooks[0].timeout >= 5);
+// 設定有沒有真的掛著。上面的測試直接跑指令，看不出型別寫錯或整個被關掉
+function settingsProblems(s) {
+  const groups = s.hooks?.PermissionRequest ?? [];
+  const hook = groups[0]?.hooks?.[0] ?? {};
+  return [
+    s.disableAllHooks === true && 'hook 全部被關掉',
+    (groups.length !== 1 || groups[0].hooks.length !== 1) && '不是剛好一個 hook',
+    groups[0]?.matcher !== '*' && '沒有涵蓋所有工具',
+    hook.type !== 'command' && '型別不是 command',
+    hook.async === true && '不等結果',
+    !(hook.timeout >= 5) && '時限太短',
+  ].filter(Boolean);
+}
+
+test('設定真的掛著；型別、範圍、時限改壞或被關掉都會被抓到', () => {
+  assert.deepEqual(settingsProblems(settings), []);
+  const broken = [
+    (s) => (s.disableAllHooks = true),
+    (s) => (s.hooks.PermissionRequest[0].hooks[0].type = 'prompt'),
+    (s) => (s.hooks.PermissionRequest[0].hooks[0].async = true),
+    (s) => (s.hooks.PermissionRequest[0].hooks[0].timeout = 1),
+    (s) => (s.hooks.PermissionRequest[0].matcher = 'Bash'),
+    (s) => delete s.hooks.PermissionRequest,
+  ];
+  for (const change of broken) {
+    const s = structuredClone(settings);
+    change(s);
+    assert.ok(settingsProblems(s).length > 0, String(change));
+  }
 });
