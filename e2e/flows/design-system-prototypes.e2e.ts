@@ -1405,3 +1405,68 @@ test('紙本簽署確認頁：走完之後再按一次目前的狀況就回到�
   await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toHaveCount(0);
   expectNoWrites();
 });
+
+// ---- 只有一位管理員的提醒（#1788、ADR-0128）：成員頁與我的待辦 ----
+
+const SECOND_ADMIN = '/settings/design-system/prototypes/second-admin';
+const reminderBlock = () => page.locator('[data-second-admin-reminder]');
+const contentOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+for (const state of ['one', 'two', 'no-asset', 'invited'] as const) {
+  test(`只有一位管理員的提醒（${state}）：兩個畫面的出現與否一致，1280 與 1440 寬不破版、無障礙檢查通過`, async () => {
+    const shown = state === 'one' || state === 'invited';
+    for (const screen of ['members', 'todo'] as const) {
+      for (const width of [1440, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await open(`${SECOND_ADMIN}?screen=${screen}&state=${state}`);
+        await expect(reminderBlock()).toHaveCount(shown ? 1 : 0);
+        expect.soft(await contentOverflow(), `${screen} 在 ${width} 寬出現橫向捲動`).toBeLessThanOrEqual(0);
+      }
+      if (state === 'one') await expect(reminderBlock()).toContainText('邀請管理員');
+      if (state === 'invited') {
+        await expect(reminderBlock()).toContainText('已送出邀請，等對方接受');
+        await expect(reminderBlock().getByRole('link')).toHaveCount(0);
+        await expect(reminderBlock().getByRole('button')).toHaveCount(0);
+      }
+      await pageShot(page, { path: `e2e/screenshots/design-system-prototype-second-admin-${screen}-${state}.png` });
+      expect(await axeViolations(page)).toEqual([]);
+    }
+    expectNoWrites();
+  });
+}
+
+test('只有一位管理員的提醒：從我的待辦按「邀請管理員」，角色已選管理員，送出後提醒換成等對方接受', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(`${SECOND_ADMIN}?screen=todo`);
+  const email = page.getByRole('textbox', { name: 'email' });
+  await clickUntil(reminderBlock().getByRole('link', { name: '邀請管理員' }), email);
+  await expect(email).toBeFocused();
+  await expect(page.getByRole('combobox', { name: '組織角色' })).toHaveText('管理員');
+  await email.fill('family@example.com');
+  await page.getByRole('button', { name: '送出邀請' }).click();
+  await expect(reminderBlock()).toContainText('已送出邀請，等對方接受');
+  await expect(page.getByRole('heading', { name: '待處理的邀請' })).toBeVisible();
+  // 我的待辦的這一項移到「等別人」
+  await open(`${SECOND_ADMIN}?screen=todo&state=invited`);
+  await expect(page.getByRole('region', { name: '等別人' }).locator('[data-second-admin-reminder]')).toHaveCount(1);
+  expectNoWrites();
+});
+
+test('只有一位管理員的提醒：成員頁的「邀請管理員」把游標帶到邀請表單；載入中與載入失敗不出現提醒', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(SECOND_ADMIN);
+  const email = page.getByRole('textbox', { name: 'email' });
+  await expect(page.getByRole('combobox', { name: '組織角色' })).toHaveText('業務人員');
+  await clickUntil(reminderBlock().getByRole('button', { name: '邀請管理員' }), page.locator('input#invite-email:focus'));
+  await expect(email).toBeFocused();
+  await expect(page.getByRole('combobox', { name: '組織角色' })).toHaveText('管理員');
+  for (const data of ['loading', 'error', 'long'] as const) {
+    for (const screen of ['members', 'todo'] as const) {
+      await open(`${SECOND_ADMIN}?screen=${screen}&data=${data}`);
+      await expect(reminderBlock()).toHaveCount(data === 'long' ? 1 : 0);
+      expect.soft(await contentOverflow(), `${screen} ${data} 出現橫向捲動`).toBeLessThanOrEqual(0);
+      expect(await axeViolations(page)).toEqual([]);
+    }
+  }
+  expectNoWrites();
+});

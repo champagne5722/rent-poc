@@ -71,7 +71,7 @@ function Members({ view }: { view: SecondAdminView }) {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-8">
       {view.reminder && (
-        <Alert role="note" data-slot="second-admin-reminder">
+        <Alert role="note" data-second-admin-reminder>
           <AlertTitle>{REMINDER.title}</AlertTitle>
           <AlertDescription>{REMINDER.text}</AlertDescription>
           <div className="pt-2">
@@ -210,7 +210,7 @@ function Todo({ view }: { view: SecondAdminView }) {
               </Item>
             ))}
             {group.reminder && (
-              <Item variant="outline" role="listitem" data-slot="second-admin-reminder">
+              <Item variant="outline" role="listitem" data-second-admin-reminder>
                 <ItemContent>
                   <ItemTitle>{REMINDER.title}</ItemTitle>
                   {/* 提醒要整句看得到，不照官方的兩行截短 */}
