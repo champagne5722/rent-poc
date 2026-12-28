@@ -18,8 +18,11 @@ import { BODY_SAVEPOINT, txKeptTables } from './with-tx';
 //   3. route 回 400 以上、沒有 keepWrites 標記，而且這個請求裡有交易提交了寫入：丟錯，測試失敗，訊息列出寫了哪些表。
 //      交易內用 keepTxWrites（with-tx.ts）聲明過的表不算，沒聲明的表照算。
 //
+//   4. route 丟例外（正式環境是 500）而且先前有交易提交了寫入：同樣丟錯。
+//   5. route 已經回了 400 以上，之後才有交易提交寫入（沒有等完成的背景寫入）：記下來，測試換資料庫或收尾時丟錯。
+//
 // 看不到的：沒有經過 setupRouteDb 的測試（各自建驅動的 *.pg.test.ts 等）、檔案與外部服務的寫入、
-// route 丟例外（不是回應）的情況。
+// 不經過 withTx 的連線、TRUNCATE 與序號（pg_stat_xact_all_tables 不計）、用 2xx 表達的拒絕。
 
 /** 一個交易提交時留下的寫入：表名對列數。 */
 export type TableWrites = Record<string, number>;
@@ -27,6 +30,18 @@ export type TableWrites = Record<string, number>;
 interface RequestScope {
   label: string;
   commits: TableWrites[];
+  /** route 已經回應（或丟例外）。之後才提交的交易另外記。refused：那個回應算被拒絕。 */
+  closed?: { refused: boolean; status: string };
+}
+
+/** 回應之後才提交的寫入。由 takeLateHalfWrites 取走並清空。 */
+let lateHalfWrites: string[] = [];
+
+/** 取走「回應 400 以上之後才提交的寫入」的紀錄。route-test-kit 在換資料庫與收尾時呼叫，有內容就讓測試失敗。 */
+export function takeLateHalfWrites(): string[] {
+  const taken = lateHalfWrites;
+  lateHalfWrites = [];
+  return taken;
 }
 
 const requestScope = new AsyncLocalStorage<RequestScope>();
@@ -42,7 +57,20 @@ export function auditedRoute<A extends unknown[]>(handler: RouteHandler<A>, labe
   const audited = async (...args: A) => {
     // 測試在一個 route 裡再呼叫另一個 route 時，各算各的
     const scope: RequestScope = { label, commits: [] };
-    const response = await requestScope.run(scope, async () => handler(...args));
+    let response: Response;
+    try {
+      response = await requestScope.run(scope, async () => handler(...args));
+    } catch (error) {
+      scope.closed = { refused: true, status: '丟出例外' };
+      // 丟例外在正式環境是 500：先前提交的寫入一樣是留下一半
+      const written = writtenOf(scope);
+      if (written.length === 0) throw error;
+      throw new HalfWriteError(`${label} 丟出例外（正式環境回 500），但這個請求有 ${written.length} 個交易提交了寫入（#1720）：\n${detailOf(written)}\n原本的例外：${error instanceof Error ? error.message : String(error)}`, {
+        cause: error,
+      });
+    }
+    const refused = response instanceof Response && response.status >= 400 && keptReason(response) === undefined;
+    scope.closed = { refused, status: `回應 ${response instanceof Response ? response.status : '不是 Response'}` };
     assertNoHalfWrite(response, scope);
     return response;
   };
@@ -66,13 +94,15 @@ export function asAnotherRequest<T>(fn: () => Promise<T>): Promise<T> {
   return requestScope.exit(fn);
 }
 
+const writtenOf = (scope: RequestScope): TableWrites[] => scope.commits.filter((tables) => Object.keys(tables).length > 0);
+const tablesText = (tables: TableWrites): string => Object.entries(tables).map(([table, rows]) => `${table} ${rows} 列`).join('、');
+const detailOf = (written: TableWrites[]): string => written.map((tables, i) => `  交易 ${i + 1}：${tablesText(tables)}`).join('\n');
+
 function assertNoHalfWrite(response: unknown, scope: RequestScope): void {
   if (!(response instanceof Response) || response.status < 400 || keptReason(response) !== undefined) return;
-  const written = scope.commits.filter((tables) => Object.keys(tables).length > 0);
+  const written = writtenOf(scope);
   if (written.length === 0) return;
-  const detail = written
-    .map((tables, i) => `  交易 ${i + 1}：${Object.entries(tables).map(([table, rows]) => `${table} ${rows} 列`).join('、')}`)
-    .join('\n');
+  const detail = detailOf(written);
   throw new HalfWriteError(
     `${scope.label} 回應 ${response.status}，但這個請求有 ${written.length} 個交易提交了寫入（#1720：被拒絕的請求不得留下寫入）：\n${detail}\n` +
       '修法：讓拒絕發生在寫入之前；結果不是 Response 的交易改用 withTxCommitIf；跨交易的流程把寫入移到會失敗的步驟之後。\n' +
@@ -189,6 +219,8 @@ export function observedDriver(driver: TxDriver): TxDriver {
           const written = minus(minus(await readStats(inner), baseline), undone);
           for (const table of txKeptTables()) delete written[table];
           scope.commits.push(written);
+          // route 已經回了 400 以上（或丟了例外），這個交易才提交：當時的檢查看不到，另外記下來
+          if (scope.closed?.refused && Object.keys(written).length > 0) lateHalfWrites.push(`${scope.label} ${scope.closed.status}之後，才有交易提交了寫入：${tablesText(written)}`);
           baseline = null;
         }
         return run();

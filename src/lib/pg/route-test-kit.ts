@@ -1,7 +1,7 @@
 // 別名：useXxx 的名字會被 react-hooks/rules-of-hooks 當成 Hook
 import { useTxDriver as installTxDriver } from './database';
 import { pgliteDriver } from './drivers';
-import { observedDriver } from './half-write-test-kit';
+import { HalfWriteError, observedDriver, takeLateHalfWrites } from './half-write-test-kit';
 import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import type { RequestContext } from '../request-context';
@@ -95,11 +95,17 @@ export interface RouteDb {
 export async function setupRouteDb(): Promise<RouteDb> {
   const testDb = await createTestDb();
   let db: import('@electric-sql/pglite').PGliteInterface | undefined;
+  // route 已經回了 400 以上之後才提交的寫入（沒有等完成的背景寫入）：當下的檢查看不到，換資料庫與收尾時才報（#1720）
+  const assertNoLateHalfWrites = (): void => {
+    const late = takeLateHalfWrites();
+    if (late.length > 0) throw new HalfWriteError(`被拒絕的請求在回應之後才留下寫入（#1720）：\n  ${late.join('\n  ')}`);
+  };
   const kit: RouteDb = {
     testDb,
     orgA: newUlid(),
     orgB: newUlid(),
     async reset() {
+      assertNoLateHalfWrites();
       await db?.close();
       db = await testDb.fresh();
       // 被拒絕的請求不得留下寫入（#1720）：route 回 400 以上卻有交易提交了寫入時，測試失敗。見 half-write-test-kit.ts
@@ -123,6 +129,7 @@ export async function setupRouteDb(): Promise<RouteDb> {
     asSeed: (fn) => asSeed(db!, fn),
     asAudit: (fn) => asRole(db!, 'audit_owner', () => fn(db!)),
     async close() {
+      assertNoLateHalfWrites();
       installTxDriver(undefined);
       await db?.close();
       await testDb.close();

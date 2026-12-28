@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GET as health } from '@/app/api/health/route';
 import { jsonError, jsonOk } from '../http';
 import { withTx, withTxCommitIf } from './database';
-import { auditedLabelOf, auditedRoute, HalfWriteError } from './half-write-test-kit';
+import { auditedLabelOf, auditedRoute, HalfWriteError, takeLateHalfWrites } from './half-write-test-kit';
 import { setupRouteDb, type RouteDb } from './route-test-kit';
 import { keepWrites } from './tx-refusal';
 import { newUlid } from './ulid';
@@ -258,6 +258,88 @@ describe('auditedRoute：回應 400 以上卻有交易提交了寫入', () => {
   it('不在受檢的請求裡的交易不受影響（測試自己準備資料）', async () => {
     await withTx(orgCtx(), (tx) => note(tx, 'setup'));
     expect(await titles()).toEqual(['setup']);
+  });
+});
+
+// 盲審必改 3（PR #1740）要求再想騙得過的寫法。每一種都真的寫出來，看檢查抓不抓得到。
+describe('想騙過檢查的寫法：都要被抓到', () => {
+  it('把拒絕的回應包兩層：骨架看不到、交易照樣提交，但 route 最後回 409，請求層次的檢查抓到', async () => {
+    const route = auditedRoute(async () => {
+      const result = await withTx(orgCtx(), async (tx) => {
+        await note(tx, 'half');
+        return { outcome: { response: jsonError(409, '被拒絕') } };
+      });
+      return result.outcome.response;
+    }, 'POST /api/x');
+    await expect(route()).rejects.toThrow(/回應 409.*\n.*org\.notifications 1 列/);
+  });
+
+  it('交易內回 200、交易外換成另一個 409 回應：抓到', async () => {
+    const route = auditedRoute(async () => {
+      const inner = await withTx(orgCtx(), async (tx) => {
+        await note(tx, 'half');
+        return jsonOk({ data: null });
+      });
+      return inner.ok ? jsonError(409, '事後才發現不行') : inner;
+    }, 'POST /api/x');
+    await expect(route()).rejects.toThrow(HalfWriteError);
+  });
+
+  it('前一個交易已經提交，後面丟例外而不是回應（正式環境是 500）：抓到，訊息留著原本的例外', async () => {
+    const route = auditedRoute(async () => {
+      await withTx(orgCtx(), (tx) => note(tx, 'first'));
+      throw new Error('外部服務連不上');
+    }, 'POST /api/x');
+    await expect(route()).rejects.toThrow(/POST \/api\/x 丟出例外.*\n.*org\.notifications 1 列\n原本的例外：外部服務連不上/);
+  });
+
+  it('丟例外但沒有留下寫入：原本的例外原樣丟出，不換成 HalfWriteError', async () => {
+    const route = auditedRoute(async () => {
+      await withTx(orgCtx(), async (tx) => {
+        await note(tx, 'rolled back');
+        throw new Error('交易內丟的例外');
+      }).catch(() => undefined);
+      throw new TypeError('沒有寫入的例外');
+    }, 'POST /api/x');
+    await expect(route()).rejects.toThrow(TypeError);
+    expect(await titles()).toEqual([]);
+  });
+
+  it('先回 409，寫入丟在背景、回應之後才提交：當下看不到，換資料庫或收尾時報出來', async () => {
+    let background: Promise<unknown> = Promise.resolve();
+    const route = auditedRoute(async () => {
+      background = new Promise((resolve) => setTimeout(resolve, 0)).then(() => withTx(orgCtx(), (tx) => note(tx, 'late')));
+      return jsonError(409, '被拒絕');
+    }, 'POST /api/x');
+    expect((await route()).status).toBe(409);
+    await background;
+    expect(takeLateHalfWrites()).toEqual(['POST /api/x 回應 409之後，才有交易提交了寫入：org.notifications 1 列']);
+    // 取走之後清空：不影響下一個測試
+    expect(takeLateHalfWrites()).toEqual([]);
+  });
+
+  it('成功的回應之後才提交的背景寫入不算', async () => {
+    let background: Promise<unknown> = Promise.resolve();
+    const route = auditedRoute(async () => {
+      background = new Promise((resolve) => setTimeout(resolve, 0)).then(() => withTx(orgCtx(), (tx) => note(tx, 'late ok')));
+      return jsonOk({ data: null });
+    }, 'POST /api/x');
+    expect((await route()).status).toBe(200);
+    await background;
+    expect(takeLateHalfWrites()).toEqual([]);
+  });
+
+  it('沒清掉的背景寫入：kit.reset() 讓測試失敗', async () => {
+    let background: Promise<unknown> = Promise.resolve();
+    const route = auditedRoute(async () => {
+      background = new Promise((resolve) => setTimeout(resolve, 0)).then(() => withTx(orgCtx(), (tx) => note(tx, 'late')));
+      return jsonError(409, '被拒絕');
+    }, 'POST /api/x');
+    await route();
+    await background;
+    await expect(kit.reset()).rejects.toThrow(/被拒絕的請求在回應之後才留下寫入.*\n.*POST \/api\/x 回應 409之後/);
+    // 第二次 reset 正常：紀錄已經取走
+    await kit.reset();
   });
 });
 
