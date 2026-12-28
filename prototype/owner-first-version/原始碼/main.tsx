@@ -18,7 +18,10 @@ import { LIST, PATH, PrototypeBar, UiContext, casePath, mandatePath, termsPath, 
 
 /* R.useOf 是規則函式，不是 React Hook */
 /* eslint-disable react-hooks/rules-of-hooks */
-const read = () => window.location.hash.slice(1) || PATH.list;
+/** 一打開從哪個起點開始。樣本檔寫在 #root 的 data-start；走查腳本用 window.__START__ 改回從頭。 */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const FIRST: StartKey = (window as any).__START__ ?? (document.getElementById('root')!.dataset.start as StartKey | undefined) ?? 'begin';
+const read = () => window.location.hash.slice(1) || (FIRST === 'begin' ? PATH.list : PATH.house);
 
 /** 網址指到現在開不了的畫面時（例如按瀏覽器的上一頁），改開走得到的那一頁。 */
 function open(hash: string, { state: s, forms }: Store): { path: string; page: React.ReactNode; top?: boolean } {
@@ -52,12 +55,12 @@ function open(hash: string, { state: s, forms }: Store): { path: string; page: R
   return { path: casePath(c), page: c.type === 'lease' ? <RentPage key={id} id={id} /> : <MandatePage key={id} id={id} /> };
 }
 /** 跳到起點時停在哪一頁。 */
-const LANDING: Record<StartKey, string> = { begin: PATH.list, fresh: PATH.who, renting: PATH.house, soon: PATH.house, managed: mandatePath('M3'), sale: PATH.sale };
+const LANDING: Record<StartKey, string> = { begin: PATH.list, fresh: PATH.who, renting: PATH.house, soon: PATH.house, managed: mandatePath('M3'), sale: PATH.sale, waiting: PATH.sale };
 
 function App() {
-  const [store, set] = useState(() => initial());
+  const [store, set] = useState(() => initial(FIRST));
   const [hash, setHash] = useState(read);
-  const [at, setAt] = useState<StartKey>('begin');
+  const [at, setAt] = useState<StartKey>(FIRST);
   const [ask, setAsk] = useState<Ask | null>(null);
   // 換頁時，上一頁的結果只留到剛到的那一頁
   const fresh = useRef(false);

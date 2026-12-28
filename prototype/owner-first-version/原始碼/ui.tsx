@@ -62,6 +62,8 @@ export const UiContext = createContext<Ui>(null!);
 export const useUi = () => use(UiContext);
 
 const start = (ui: Ui, act: Act) => (act.ask ? ui.open(act.ask()) : act.href ? go(act.href) : act.run?.());
+/** 給另一種排法的按鈕與選單用。 */
+export const startAct = start;
 
 export function ActButton({ act, primary, wide }: { act: Act; primary?: boolean; wide?: boolean }) {
   const ui = useUi();
@@ -169,7 +171,7 @@ export function SkipBox({ skip, others = [] }: { skip: Skip | null; others?: rea
 
 /* ---------- 外框 ---------- */
 /** 剛做完的事寫在標題下面，標題和右上角的按鈕不會被往下推。 */
-const Notice = () => {
+export const Notice = () => {
   const { store } = useUi();
   return (
     <div role="status" className="not-empty:mb-6">

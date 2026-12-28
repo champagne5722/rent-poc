@@ -61,3 +61,12 @@
     overflow: visible !important;
   }
 }
+
+/* 兩頁樣本（主頁、賣掉這棟）：圓角改小，選單、對話框與側欄在這兩頁上也跟著小，離開就回到原本的值。
+   只改 --radius 這一個來源，元件照官方的倍數自己算；值本身沒有進 DESIGN.md，使用者點頭後才改那裡 */
+:root:has([data-official] [data-calm]) {
+  --radius: 0.25rem;
+  --radius-control: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}

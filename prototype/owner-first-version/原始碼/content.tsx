@@ -91,7 +91,7 @@ export const Pairs = ({ items }: { items: readonly (readonly [string, string])[]
 export const caseStatus = (s: State, c: Case): Status => (c.type === 'lease' ? leaseStatus(s, c) : c.type === 'mandate' ? mandateStatus(s, c) : s.transfer ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' });
 /** 真的在辦的：還沒開始的，和還沒收尾的。住進去、管起來之後就不算「正在辦」。 */
 export const isDoing = (s: State, c: Case) => s.transfer ? c.type === 'lease' && (['settle', 'refund'].includes(stepOf(s, c)) || !!waitOf(c)) : (c.type === 'lease' ? !['living', 'owing', 'closed'].includes(stepOf(s, c)) : c.type === 'mandate' ? !['running', 'done'].includes(mandateStep(s, c)) : !s.transfer);
-const isOver = (s: State, c: Case) => s.transfer ? !isDoing(s, c) : (c.type === 'lease' ? stepOf(s, c) === 'closed' : c.type === 'mandate' ? mandateStep(s, c) === 'done' : !!s.transfer);
+export const isOver = (s: State, c: Case) => s.transfer ? !isDoing(s, c) : (c.type === 'lease' ? stepOf(s, c) === 'closed' : c.type === 'mandate' ? mandateStep(s, c) === 'done' : !!s.transfer);
 
 export function MattersPage() {
   const ui = useUi();
@@ -374,7 +374,7 @@ export function EntryPage() {
 }
 
 /* ---------- 文件 ---------- */
-const about = (s: State, d: any): { text: string; href?: string } => {
+export const docAbout = (s: State, d: any): { text: string; href?: string } => {
   const c = d.on === 'case' ? caseOf(s, d.onId) : d.on === 'entry' ? null : undefined;
   if (c) return { text: caseName(s, c) + (c.who && c.type !== 'sale' ? `，${c.who}` : ''), href: casePath(c) };
   if (d.on === 'entry') return { text: s.entries.find((e: Entry) => e.id === d.onId)?.item ?? '', href: viewPath('money') };
@@ -385,7 +385,7 @@ const about = (s: State, d: any): { text: string; href?: string } => {
 export const docAct = (ui: Ui, d: any): Act => ({
   label: '看內容',
   name: `看內容：${d.name}`,
-  ask: () => ({ title: d.name, text: `${d.date}，${about(ui.s, d).text}`, lines: d.info?.length ? d.info : [`檔案：${d.name}`], ok: '看完了', cancel: d.own ? '拿掉這份' : undefined, view: true, onCancel: d.own ? () => void ui.act([{ type: 'dropDoc', id: d.id }], `「${d.name}」拿掉了。`) : undefined, go: () => '' }),
+  ask: () => ({ title: d.name, text: `${d.date}，${docAbout(ui.s, d).text}`, lines: d.info?.length ? d.info : [`檔案：${d.name}`], ok: '看完了', cancel: d.own ? '拿掉這份' : undefined, view: true, onCancel: d.own ? () => void ui.act([{ type: 'dropDoc', id: d.id }], `「${d.name}」拿掉了。`) : undefined, go: () => '' }),
 });
 export const putDoc = (ui: Ui, on: 'asset' | 'case', onId?: string): Act => ({
   label: '放一份文件',
@@ -407,7 +407,7 @@ export function DocRows({ docs, where = true }: { docs: any[]; where?: boolean }
     <Grid
       head={['文件', ...(where ? ['和什麼有關'] : []), '日期', '能做的事']}
       rows={docs.map((d: any) => {
-        const a = about(s, d);
+        const a = docAbout(s, d);
         return {
           id: d.id,
           cells: [

@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const sharp = require('sharp');
 const { AxeBuilder } = require('@axe-core/playwright');
 const here = dirname(fileURLToPath(import.meta.url));
-const FILE = pathToFileURL(process.env.HTML ?? resolve(here, '../第一版屋主流程.html')).href;
+const FILE = pathToFileURL(process.env.HTML ?? resolve(here, '../兩頁樣本.html')).href;
 /** NAME=搬走：只走名字裡有這幾個字的那幾組。 */
 const picked = (of) => Object.entries(of).filter(([name]) => !process.env.NAME || name.includes(process.env.NAME));
 const ONLY = process.env.ONLY;
@@ -33,9 +33,43 @@ async function open(width, prefix) {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && bad(`主控台 ${m.text()}`));
   page.on('pageerror', (e) => bad(`錯誤 ${e.message}`));
   page.on('request', (r) => !/^(file|data|blob):/.test(r.url()) && bad(`連網 ${r.url()}`));
+  // 樣本檔一打開是代管中那一棟的主頁；走查照舊從還沒有不動產開始
+  await page.addInitScript(() => { window.__START__ = 'begin'; });
   await page.goto(FILE);
   let n = 0;
   const box = () => page.getByRole('dialog').or(page.getByRole('alertdialog'));
+  /* ---- 兩頁樣本的排法：內容收進分頁、列上的動作收進「⋯」。找不到時，一個一個分頁、一個一個選單打開來找 ---- */
+  const tabList = () => page.getByRole('tab');
+  const nowTab = () => page.evaluate(() => [...document.querySelectorAll('[role=tab]')].findIndex((x) => x.getAttribute('aria-selected') === 'true'));
+  /** 現在的分頁沒有，就換分頁找。找到就停在那個分頁；都沒有就回到原本那個。 */
+  const inTabs = async (found) => {
+    if (await found()) return true;
+    const count = await tabList().count();
+    if (!count || (await box().count())) return false;
+    const was = await nowTab();
+    for (let i = 0; i < count; i++) {
+      if (i === was) continue;
+      await tabList().nth(i).click();
+      if (await found()) return true;
+    }
+    if (was >= 0) await tabList().nth(was).click();
+    return false;
+  };
+  /** 這個分頁每一列的「⋯」選單裡有沒有這一項；有就按下去。 */
+  const inMenus = async (name) => {
+    const triggers = page.locator('[data-row-menu]');
+    for (let i = 0; i < (await triggers.count()); i++) {
+      await triggers.nth(i).click();
+      const item = page.getByRole('menuitem', { name, exact: true });
+      if (await item.count()) {
+        await item.first().click();
+        return true;
+      }
+      await page.keyboard.press('Escape');
+      await page.getByRole('menu').waitFor({ state: 'detached' }).catch(() => {});
+    }
+    return false;
+  };
   const check = async (name) => {
     await page.waitForTimeout(120);
     // 快轉的選單收完才看，否則無障礙檢查會掃到收到一半的樣子
@@ -77,13 +111,23 @@ async function open(width, prefix) {
     /** 按頁面上的一顆按鈕或連結；對話框開著時只看對話框裡面。 */
     press: async (name) => {
       const scope = (await box().count()) ? box().last() : page.locator('body');
-      await scope.getByRole('button', { name, exact: true }).or(scope.getByRole('link', { name, exact: true })).first().click();
+      const hit = () => scope.getByRole('button', { name, exact: true }).or(scope.getByRole('link', { name, exact: true }));
+      // 看得到的按鈕先按；沒有才到別的分頁找，再沒有才到每一列的「⋯」找
+      if (!(await hit().count()) && !(await box().count())) {
+        await page.waitForTimeout(150);
+        if (!(await inTabs(async () => (await hit().count()) > 0)) && (await inTabs(() => inMenus(name)))) {
+          await box().waitFor({ timeout: 600 }).catch(() => {});
+          return check(name);
+        }
+      }
+      await hit().first().click();
       await check(name);
     },
     /** 打開「其他」選單再選一項。 */
     more: async (item, menu = '其他') => {
       // 只有一件時，直接是一顆按鈕
       const open = page.getByRole('button', { name: menu, exact: true });
+      await inTabs(async () => (await open.or(page.getByRole('button', { name: item, exact: true })).count()) > 0);
       await open.or(page.getByRole('button', { name: item, exact: true })).first().waitFor({ state: 'visible' });
       if (!(await open.count())) return w.press(item);
       await page.getByRole('button', { name: menu, exact: true }).click();
@@ -111,8 +155,32 @@ async function open(width, prefix) {
     },
     choose: (name) => page.getByLabel(name, { exact: true }).first().check(),
     file: (label, name) => page.locator(`input[type=file][aria-label="${label}"]`).setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from('x') }),
-    see: (text) => page.getByText(text).first().waitFor({ state: 'visible', timeout: 2500 }).catch(() => bad(`看不到「${text}」`)),
-    unseen: async (text) => (await page.getByText(text).count()) && bad(`不該看到「${text}」`),
+    see: async (text) => {
+      const seen = () => page.getByText(text).first().isVisible().catch(() => false);
+      if (await seen()) return;
+      await page.waitForTimeout(200);
+      if (await inTabs(seen)) return;
+      await page.getByText(text).first().waitFor({ state: 'visible', timeout: 2500 }).catch(() => bad(`看不到「${text}」`));
+    },
+    /** 每個分頁都不該有。看完回到原本的分頁。 */
+    unseen: async (text) => {
+      const was = await nowTab();
+      if (await inTabs(async () => (await page.getByText(text).count()) > 0)) bad(`不該看到「${text}」`);
+      if (was >= 0 && (await nowTab()) !== was) await tabList().nth(was).click();
+    },
+    /** 打開某個分頁（兩頁樣本才有）。沒有這個分頁就不動。 */
+    tab: async (name) => {
+      const t = page.getByRole('tab', { name: new RegExp(`^${name}`) });
+      if (await t.count()) await t.first().click();
+      return (await t.count()) > 0;
+    },
+    inTabs,
+    /** 從主頁走到現金帳、文件、正在辦的事那一頁：先開那個分頁，再按分頁右上的連結。 */
+    door: async (view) => {
+      await w.tab({ money: '現金帳', docs: '文件', matters: '正在辦的事' }[view]);
+      await page.locator(`[data-slot="tabs-content"][data-state="active"] a[href$="/${view}"]`).click();
+      await page.waitForTimeout(80);
+    },
     crumb: async (name) => {
       await page.getByRole('navigation', { name: '目前位置' }).getByRole('link', { name }).click();
       await page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
@@ -141,9 +209,11 @@ async function open(width, prefix) {
     facts: async () => {
       const at = await page.evaluate(() => location.hash);
       await w.home();
+      if (!(await w.tab('登記'))) await w.tab('賣掉以前的樣子');
       const use = (await page.locator('dt', { hasText: /^誰在用$/ }).locator('+ dd').innerText()).replace(/\u00a0/g, ' ').trim();
-      const door = await page.locator('a[href$="/money"]').innerText();
-      const docs = money(await page.locator('a[href$="/docs"] [data-slot="item-description"]').innerText());
+      await w.tab('現金帳');
+      const door = await page.locator('[data-slot="tabs-content"][data-state="active"]').innerText();
+      const docs = money(await page.getByRole('tab', { name: /^文件/ }).innerText());
       const list = {};
       await page.evaluate(() => (location.hash = '/properties/house/money'));
       await page.waitForTimeout(80);
@@ -327,7 +397,7 @@ async function whole(width) {
 
   // 修繕記到現金帳，記錯再更正
   await w.crumb('四層透天');
-  await w.page.locator('a[href$="/money"]').click();
+  await w.door('money');
   await w.press('記一筆');
   await w.press('記下來');
   await w.see('還沒填項目。');
@@ -489,7 +559,7 @@ async function whole(width) {
   await w.press('記下來');
   await w.press('記下 4 樓押金交給買方');
   await w.press('記下來');
-  await w.see('交接都辦完了。');
+  await w.see('交接都辦完了');
   await w.shot('交接辦完', true);
   await w.home();
   await w.shot('以前持有的', true);
@@ -521,7 +591,7 @@ const STARTS = {
     w.expect('補好之後', [f.use, f.deps, f.docs], ['自己住 1、出租 1、還沒登記 2', [['3 樓', '你', 44000]], 3]);
     await w.press('登記誰在用');
     await w.press('之後再說');
-    await w.page.getByRole('link', { name: '看租約：3 樓出租' }).click();
+    await w.press('看租約：3 樓出租');
     await w.shot('補好的租約', true);
   },
   出租中: async (w) => {
@@ -534,13 +604,13 @@ const STARTS = {
     await w.day(/3 樓租約剩 60 天/);
     await w.home();
     await w.shot('三樓快到期', true);
-    await w.page.locator('a[href$="/docs"]').click();
+    await w.door('docs');
     await w.shot('文件', true);
     await w.press('看內容：3 樓租約');
     await w.shot('文件內容');
     await w.press('看完了');
     await w.home();
-    await w.page.locator('a[href$="/matters"]').click();
+    await w.door('matters');
     await w.shot('正在辦的事', true);
   },
   租約快到期: async (w) => {
@@ -636,7 +706,7 @@ const STARTS = {
     }
     const shared = await splitAll(w); // 收過、跨過過戶那天的租金，照天數分給買方
     await w.shot('剩下的', true);
-    await w.see('交接都辦完了。');
+    await w.see('交接都辦完了');
     await w.home();
     await w.shot('以前持有的', true);
     const g = await w.facts();
@@ -944,7 +1014,7 @@ const BACK = {
     await w.file('租約的檔案', '手寫租約.jpg');
     await w.fill({ 開始日: '2026-06-01', 結束日: '2027-05-31', '押金（元）': '4000' });
     await w.press('存好');
-    await w.page.getByRole('link', { name: '看租約：3 樓出租' }).click();
+    await w.press('看租約：3 樓出租');
     await w.more('更正：這份租約填錯了');
     await w.press('拿掉重填');
     await w.see('請重新填');
@@ -1088,51 +1158,69 @@ const back = picked(BACK).map(([name, go]) => async () => {
 });
 
 /* ---------- 同一件事換不同的先後順序，每一步各頁都要對得起來 ---------- */
-const rows = (w, title) => w.page.evaluate((t) => [...document.querySelectorAll('section')].filter((x) => x.querySelector('h2')?.innerText === t).flatMap((x) => [...x.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim()))), title);
+/** 賣房頁某個分頁裡的一張表，每一列的文字。 */
+const rows = async (w, tab, name) => {
+  await w.tab(tab);
+  return w.page.evaluate((k) => [...document.querySelectorAll(`[data-slot="sheet"][data-name="${k}"] tbody tr`)].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim())), name);
+};
 const left = (text) => Number(text.match(/還有 (\d+) 件要交接/)?.[1] ?? 0);
+/** 「要處理的事」「要辦的事」超過幾件會先收起來：全部列出來再數。 */
+const allLines = async (w) => { const b = w.page.getByRole('button', { name: /^看全部 \d+ 件$/ }); if (await b.count()) await b.first().click(); };
+/** 頁首的關鍵數字：標籤和值。 */
+const figure = (w) => w.page.evaluate(() => (document.querySelector('[data-slot="key-figure"]')?.innerText ?? '').split('\n').map((x) => x.trim()).filter(Boolean));
 /** 現金帳合計、押金在誰手上、每層誰在用、待辦件數：每一頁說的都要一樣。回傳這一步的四項。 */
 async function agree(w, what) {
   const path = await w.page.evaluate(() => location.hash);
   const f = await w.facts(); // 現金帳每列加起來等於合計、文件份數對得上，在這裡面核對
   const n = (x) => Number(String(x).replace(/[^\d]/g, '') || 0);
-  const body = async (h) => { await at(w, h); return (await w.page.locator('[data-scroll-region]').innerText()).replace(/\u00a0/g, ' '); };
+  const body = async (h) => { await at(w, h); await allLines(w); return (await w.page.locator('[data-scroll-region]').innerText()).replace(/\u00a0/g, ' '); };
   const total = f.deps.reduce((a, d) => a + d[2], 0);
   w.expect(`${what}：資產頁的押金＝現金帳的押金`, n(f.door.replace(/\u00a0/g, ' ').match(/押金 ([\d,]+)/)?.[1] ?? 0), total);
+  // 頁首的「剩多少」＝現金帳那一頁的合計
+  await at(w, '');
+  const top = await figure(w);
+  w.expect(`${what}：頁首的關鍵數字是剩多少`, top[0], '剩多少');
+  if (top[1] !== '還沒有收支') w.expect(`${what}：頁首的剩多少＝現金帳的合計`, n(top[1]), f.left);
   const house = await body('');
   const sold = house.includes('以前持有的');
-  if (!sold) w.expect(`${what}：要處理的事，件數＝列數`, n(house.match(/要處理的事\n(\d+) 件/)?.[1] ?? 0), await w.page.evaluate(() => [...document.querySelectorAll('section')].find((x) => x.querySelector('h2').innerText === '要處理的事').querySelectorAll('[role=listitem]').length));
+  if (!sold) w.expect(`${what}：要處理的事，件數＝列數`, n(house.match(/要處理的事\n(\d+) 件/)?.[1] ?? 0), await w.page.evaluate(() => document.querySelector('section[data-part="要處理的事"]').querySelectorAll('[role=listitem]').length));
   const sale = await body('/sale');
-  const units = await rows(w, sold ? '每個單位後來怎樣' : '賣掉之後，每個單位會怎樣');
-  const deps = [...(await rows(w, '押金')), ...(await rows(w, '押金怎麼交'))].filter((x) => x[2] !== '交給買方了').map((x) => [x[0], x[2].split('保管')[0], n(x[3])]);
-  // 要退給承租人的、等承租人確認的，不是交給買方的件數
-  const mine = [...(await rows(w, '押金')), ...(await rows(w, '押金怎麼交'))].filter((x) => /要退給|等承租人確認/.test(x[2])).length;
+  const fig = await figure(w);
+  const open = await w.page.evaluate(() => document.querySelectorAll('[role=listitem][data-done=false]').length);
+  const units = await rows(w, '單位', 'units');
+  const all = await rows(w, '押金', 'deposits');
+  const deps = all.filter((x) => x[2] !== '交給買方了').map((x) => [x[0], x[2].split('保管')[0], n(x[3])]);
   w.expect(`${what}：賣房頁的押金＝現金帳的押金`, deps, f.deps.map((d) => [d[0].replace(/\s+/g, ' '), d[1], d[2]]));
   const count = (k) => n(f.use.match(new RegExp(`(?:^|、)${k} (\\d+)`))?.[1] ?? 0);
   if (!sold) {
     w.expect(`${what}：賣房頁的每一層＝誰在用`, [units.filter((x) => x[1] === '交屋前要搬空').length, units.filter((x) => ['租約跟著房子', '買方可以不接', '還要確認', '等承租人確認搬走'].includes(x[1])).length], [count('自己住') + count('借人') + count('借人過期還沒還'), count('出租') + count('租期過了還沒搬') + count('租期滿了還住著')]);
-    w.expect(`${what}：賣房頁還沒辦的件數＝列數`, n(sale.match(/下面還有 (\d+) 件沒辦/)?.[1] ?? 0), sale.includes('等過戶') ? await w.page.evaluate(() => [...document.querySelectorAll('[role=listitem]')].filter((x) => x.innerText.includes('還沒')).length) : 0);
+    // 等過戶：頁首的數字就是還沒辦的列數
+    if (sale.includes('等過戶')) w.expect(`${what}：賣房頁還沒辦的件數＝列數`, fig[0] === '還沒辦' ? n(fig[1]) : 0, open);
   } else {
-    const all = await w.page.evaluate(() => [...document.querySelectorAll('[role=listitem]')].filter((x) => /(^|\n)還沒(\n|$)/.test(x.innerText)).length);
-    const wait = units.filter((x) => ['等買方同意', '續約等買方同意', '買方可以不接', '還要確認'].includes(x[1])).length;
+    const homeLeft = n(house.match(/交接還有 (\d+) 件/)?.[1] ?? 0);
+    const saleLeft = fig[0] === '還要交接' ? n(fig[1]) : 0;
     const matters = await body('/matters');
-    w.expect(`${what}：四個地方的待交接件數`, [left(house), n(house.match(/交接還有 (\d+) 件/)?.[1] ?? 0), left(matters)], [left(sale), left(sale), left(sale)]);
+    w.expect(`${what}：三個地方的待交接件數`, [homeLeft, left(matters)], [saleLeft, saleLeft]);
     // 每一件沒辦的，按鈕都在它自己那一列；買方接不接手兩個答案在一起，頁首不替他選；不會又說還有又說沒有
     await at(w, '/sale');
+    await allLines(w);
     w.bads(what, await w.page.evaluate(() => {
       const t = (el) => el.innerText.replace(/\s+/g, ' ').trim();
-      const part = (name) => [...document.querySelectorAll('section')].find((x) => x.querySelector('h2')?.innerText === name);
-      const acts = (el) => [...el.querySelectorAll('button, a')].filter((b) => !b.disabled).map(t);
+      const acts = (el) => [...el.querySelectorAll('button:not([data-row-menu]), a')].filter((b) => !b.disabled).map(t);
       const bad = [];
-      for (const r of part('要辦的事').querySelectorAll('[role=listitem]')) if (/(^| )還沒( |$)/.test(t(r)) && !acts(r).length) bad.push(`「${t(r)}」那一列沒有按鈕`);
-      for (const r of part('押金').querySelectorAll('tbody tr')) if (/保管$/.test(r.cells[2].innerText.trim()) && !acts(r).some((x) => /^記下|^業者直接/.test(x))) bad.push(`押金「${t(r)}」那一列沒有按鈕`);
-      for (const r of part('每個單位後來怎樣').querySelectorAll('tbody tr')) { const a = acts(r).filter((x) => /接手$/.test(x)); if (a.length % 2) bad.push(`「${t(r)}」只有一個答案`); }
-      const main = document.querySelector('[data-scroll-region] [data-slot=button][data-variant=default]');
+      for (const r of document.querySelectorAll('section[data-part="要辦的事"] [role=listitem][data-done=false]')) {
+        // 還在等業者或承租人的押金，沒有屋主現在能按的，不算漏
+        if (!acts(r).length && !/等買方決定|等承租人確認/.test(t(r))) bad.push(`「${t(r)}」那一列沒有按鈕`);
+        if (/接不接手/.test(t(r)) && acts(r).filter((x) => /接手$/.test(x)).length !== 2) bad.push(`「${t(r)}」沒有兩個答案`);
+      }
+      const main = document.querySelector('[data-slot="page-actions"] [data-slot=button][data-variant=default]');
       if (main && /接手/.test(t(main))) bad.push('頁首替買方選了接手');
       const text = t(document.querySelector('[data-scroll-region]'));
-      if (/還有 \d+ 件要交接/.test(text) && text.includes('沒有要辦的事。')) bad.push('說還有要交接的，又說沒有要辦的事');
+      if (/還要交接 \d+ 件/.test(text) && text.includes('沒有要辦的事。')) bad.push('說還有要交接的，又說沒有要辦的事');
       return bad;
     }));
-    if (!wait) w.expect(`${what}：待交接件數＝沒辦的列數加押金筆數`, left(sale), all + deps.length - mine);
+    // 過戶之後，要辦的事、押金、等買方決定的都列在同一張清單：頁首的數字＝還沒辦的列數
+    w.expect(`${what}：待交接件數＝還沒辦的列數`, saleLeft, open);
   }
   await w.page.evaluate((h) => (location.hash = h), path);
   await w.page.waitForTimeout(100);
@@ -1645,7 +1733,7 @@ const ORDER = {
     await w.press('記下來');
     await agree(w, '再通知一位');
     await at(w, '/sale');
-    await w.see('交接都辦完了。');
+    await w.see('交接都辦完了');
     w.expect('買方接手後，不能取消過戶', await w.page.getByRole('button', { name: '更正：還沒過戶', exact: true }).isDisabled());
     await w.see('買方已經接手 4 樓的租約');
     await w.shot('先說明-買方接手後不能取消過戶', true);
@@ -1663,7 +1751,7 @@ const ORDER = {
     await w.page.waitForTimeout(100);
     await w.shot('兩棟的列表', true);
     await w.press('四層透天');
-    await w.see('交接都辦完了。');
+    await w.see('交接都辦完了');
     await agree(w, '回頭看賣掉的那棟');
     await w.page.evaluate(() => (location.hash = '/properties'));
     await w.page.waitForTimeout(100);
@@ -2984,6 +3072,7 @@ const phones = ['剛登錄', '出租中', '租約快到期', '代管中', '準�
     await sign2(w);
     await over(w);
   }
+  await w.tab('正在辦的事');
   const ids = await w.page.evaluate(() => [...document.querySelectorAll('a[href*="/rent/"], a[href*="/mandate/"]')].map((a) => a.getAttribute('href').split('house')[1]));
   const out = () => w.page.evaluate(() => [...document.querySelectorAll('[data-scroll-region] *, nav *, [data-prototype-bar] *, header *')].filter((el) => {
     if (!el.childElementCount && !el.textContent.trim() && el.tagName !== 'INPUT') return false;

@@ -1,5 +1,5 @@
 // 起點的假資料：每一個起點都是從「從頭」一步一步走出來的，用的是畫面上同一套動作，所以帳、押金、文件一定對得起來。
-import { act, addDays, dueOf, waitOf, type State } from './owner-rules';
+import { R, act, addDays, dueOf, waitOf, type State } from './owner-rules';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const empty = (today: string): State => ({ asset: null, units: [], today, wording: 'unregistered', regs: [], cases: [], entries: [], docs: [], transfer: null, title: null, titles: [], recheck: null, mark: null, mortgageCleared: null, notified: null, seq: 100 });
@@ -47,7 +47,7 @@ const MARK = { lotNos: '56', area: '248.6', floors: '一層到四層，每層 62
 const registered = (day: string) => play(day).do('submit', { ...HOUSE, gotOn: addDays(day, -1) }).to(addDays(day, 3)).do('approve', { result: 'mortgage' });
 const settled = (p: Play) => p.do('mark', { mark: MARK }).do('use', { unit: 'u1', kind: 'self' }).do('use', { unit: 'u2', kind: 'lend', who: '弟弟', to: '2027-12-31', file: '借用契約.pdf' });
 
-export const START_LABEL = { begin: '從頭', fresh: '剛登錄', renting: '出租中', soon: '租約快到期', managed: '代管中', sale: '準備賣' } as const;
+export const START_LABEL = { begin: '從頭', fresh: '剛登錄', renting: '出租中', soon: '租約快到期', managed: '代管中', sale: '準備賣', waiting: '等過戶' } as const;
 export type StartKey = keyof typeof START_LABEL;
 
 const SEEDS: Record<StartKey, () => State> = {
@@ -72,6 +72,7 @@ const SEEDS: Record<StartKey, () => State> = {
       .to('2027-02-01').s,
   managed: () => managed().s,
   sale: () => managed().s,
+  waiting: () => waiting().s,
 };
 /** 3 樓交給安心代管，押金在業者手上；4 樓自己管。 */
 function managed() {
@@ -83,6 +84,15 @@ function managed() {
   p.to('2026-07-05').do('agentFee', { id });
   for (const d of ['2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05', '2026-12-05']) p.to(d).do('agentFee', { id }).do('deliver', { id, date: d });
   return p.to('2027-01-05').do('agentFee', { id }).to('2027-01-10');
+}
+
+/** 兩頁樣本用：代管中那一棟簽了買賣契約，辦掉四件（押金拿回來、代收的租金收回、決定代管到哪天、通知承租人），還剩三件。 */
+function waiting() {
+  const p = managed().do('sell', { id: 'S1', date: '2027-01-10', price: 46800000 });
+  const dep = R.deposits(p.s).find((d: any) => d.caseId === 'Lu3');
+  p.do('depositBack', { dep: dep.id }).do('back', { id: 'M3', key: 'deposit' }).do('deliver', { id: 'M3', date: '2027-01-10' });
+  p.to('2027-01-12').do('endMandate', { id: 'M3', lastDay: '2027-01-31' });
+  return p.to('2027-01-14').do('notify');
 }
 
 export const seed = (key: StartKey) => SEEDS[key]();
