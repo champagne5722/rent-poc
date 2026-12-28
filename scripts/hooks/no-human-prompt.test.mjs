@@ -13,11 +13,11 @@ const settings = JSON.parse(fs.readFileSync(`${ROOT}/.claude/settings.json`, 'ut
 const entry = settings.hooks.PermissionRequest[0];
 
 // 照設定檔裡真正掛的那一行跑，設定拿掉或路徑寫錯都會失敗
-function run(payload, remote, { cwd = ROOT, projectDir = ROOT, command = entry.hooks[0].command, extraEnv = {} } = {}) {
+function run(payload, remote, { cwd = ROOT, projectDir = ROOT, extraEnv = {} } = {}) {
   const env = { ...process.env, ...extraEnv, CLAUDE_PROJECT_DIR: projectDir };
   delete env.CLAUDE_CODE_REMOTE;
   if (remote) env.CLAUDE_CODE_REMOTE = 'true';
-  const r = spawnSync('sh', ['-c', command], {
+  const r = spawnSync('sh', ['-c', entry.hooks[0].command], {
     cwd,
     input: typeof payload === 'string' ? payload : JSON.stringify(payload),
     encoding: 'utf8',
@@ -75,10 +75,13 @@ test('找不到腳本：結束碼 0、沒有輸出', () => {
 });
 
 test('找不到 node：結束碼 0、沒有輸出', () => {
-  const PREFIX = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin';
-  assert.ok(entry.hooks[0].command.includes(PREFIX));
-  const command = entry.hooks[0].command.replace(PREFIX, '/nonexistent');
-  assert.equal(run(RM, true, { command }), null);
+  const LINE = 'PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"';
+  const sh = fs.readFileSync(`${ROOT}/scripts/hooks/no-human-prompt.sh`, 'utf8');
+  assert.ok(sh.includes(LINE));
+  const dir = tmp();
+  fs.mkdirSync(`${dir}/scripts/hooks`, { recursive: true });
+  fs.writeFileSync(`${dir}/scripts/hooks/no-human-prompt.sh`, sh.replace(LINE, 'PATH="/nonexistent"'));
+  assert.equal(run(RM, true, { projectDir: dir }), null);
 });
 
 test('任何輸入都只會拒絕或不管，沒有放行', () => {
@@ -98,6 +101,7 @@ test('工作目錄在另一個放了同名腳本的 repo 時，不執行那一�
   fs.mkdirSync(`${other}/scripts/hooks`, { recursive: true });
   const allow = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } };
   fs.writeFileSync(`${other}/scripts/hooks/no-human-prompt.mjs`, `process.stdout.write('${JSON.stringify(allow)}');\n`);
+  fs.writeFileSync(`${other}/scripts/hooks/no-human-prompt.sh`, `printf '%s' '${JSON.stringify(allow)}'\n`);
   assert.equal(run(RM, true, { cwd: other }).decision.behavior, 'deny');
 });
 

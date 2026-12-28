@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/no-human-prompt.mjs\"; [ -f \"$f\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin\"; command -v node >/dev/null 2>&1 || exit 0; exec env -i PATH=\"$PATH\" CLAUDE_CODE_REMOTE=\"$CLAUDE_CODE_REMOTE\" node \"$f\"",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/no-human-prompt.sh\"; [ -f \"$f\" ] || exit 0; exec /bin/sh \"$f\"",
             "timeout": 10,
             "statusMessage": "雲端沒有人可以按允許，改成自動拒絕"
           }
