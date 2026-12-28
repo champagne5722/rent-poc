@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1723-DECISION-REGISTER",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
       "item": "對照表的單元測試",
@@ -46,11 +46,11 @@
   ],
   "senior_pm_perspective": "表的價值在每次開票前真的去對。檢查只保證每一條有狀態、有票、票還開著，不保證排得上時間。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "整份隔離盲審是第三次（commit 069351ee，FAIL 6 項），審查者聲明沒有讀 PR 1734、1724 的本文與留言、changes 資料夾、commit 說明與其他審查報告。修正後由同一位審查者延續複查 b253a5f3，只剩 #1746 的 S13 一句，改寫後確認 PASS。假合規的檢查寫在延續複查：查到 #1728 的出售實作票還沒拆，表上已照實寫。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280\n\nPASS\n同一位審查者延續複查：#1746 的 S13 驗收已改為以分租單位為來源時，新單位與其同層，不要求拒絕。\n這與 `registry.create_sublet_unit` 使用來源錨點建立同層單位，以及「單位底下不再分單位」的決定一致。\n這是靜態核對；未實際操作畫面或執行 API。審查登記與分類正本不在本次確認範圍。\n實際使用模型：gpt-6.1-terra，effort=high。\n"
   },
   "reconciliation_table": [
     {

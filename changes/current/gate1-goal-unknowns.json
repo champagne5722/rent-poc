@@ -24,8 +24,8 @@
     "stakeholder_win_win": "使用者看一張表就知道哪些定了還沒做；主控開票前對表，不必重問。"
   },
   "p2_direction": {
-    "restated_problem": "放一份機器讀得懂的已定事項對照表，加離線檢查進現有 CI、查票放每日排程。",
-    "conversation_alignment_confirmed": false,
+    "restated_problem": "放一份機器讀得懂的已定事項對照表，加離線檢查進現有 CI、查票放每日排程。依據使用者 2026-12-28 原話「然後確保後續不要再漏，把錯誤的地方都校正」（#1723 留言 8142203647）。",
+    "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -33,29 +33,29 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
-      "basis": "可核對：git diff origin/dev...HEAD 只有 docs/decisions、scripts/ci/decision-register.*、.github/workflows/decision-register.yml、AGENTS.md 與 changes/。沒有 src、db、migration 與 API，整張 PR 能直接還原。沒有對過四關引擎正本（在另一個 repo，讀不到），依範本的欄位名稱與 AGENTS.md 的分工判斷，由主控核對。"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "可核對：git diff origin/dev...HEAD 只有 docs/decisions、scripts/ci/decision-register.*、.github/workflows/decision-register.yml、AGENTS.md 與 changes/。沒有 src、db、migration 與 API，整張 PR 能直接還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
-      "basis": "沒有改產品畫面、信件與選單。會變的是主控與開票的人：開票前要先對表，改狀態要留理由。沒有對過四關引擎正本（在另一個 repo，讀不到），依範本的欄位名稱與 AGENTS.md 的分工判斷，由主控核對。"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "沒有改產品畫面、信件與選單。會變的是主控與開票的人：開票前要先對表，改狀態要留理由。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的產品流程，屋主、業者與承租人看到的都不變。但新增了一個內部流程：每天排程查表，主控 Potato 每天早上看執行紀錄，有問題當天告訴使用者。AGENTS.md 把工程的事交給主控決定，所以先標沒有碰到；內部流程算不算這一類，repo 內的文件沒有寫。沒有對過四關引擎正本（在另一個 repo，讀不到），依範本的欄位名稱與 AGENTS.md 的分工判斷，由主控核對。"
+      "basis": "沒有新的產品流程，屋主、業者與承租人看到的都不變。但新增了一個內部流程：每天排程查表，主控 Potato 每天早上看執行紀錄，有問題當天告訴使用者。AGENTS.md 把工程的事交給主控決定，所以先標沒有碰到；內部流程算不算這一類，repo 內的文件沒有寫。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的商業決定，只記下已經定過的事，並把主控的整理和使用者的原話分開。S22 的法定例外與「屋裡還有人住就不解除」不是這張 PR 定的，出自法規查證 ADR-0126（PR 1749，還沒併入），標主控定。沒有對過四關引擎正本（在另一個 repo，讀不到），依範本的欄位名稱與 AGENTS.md 的分工判斷，由主控核對。"
+      "basis": "沒有新的商業決定，只記下已經定過的事，並把主控的整理和使用者的原話分開。S22 的法定例外與「屋裡還有人住就不解除」不是這張 PR 定的，出自法規查證 ADR-0126（PR 1749，還沒併入），標主控定。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。在 28 張票的本文最下面加註驗收條件，舊內容沒有刪改，能還原。沒有對過四關引擎正本（在另一個 repo，讀不到），依範本的欄位名稱與 AGENTS.md 的分工判斷，由主控核對。"
+      "basis": "沒有付費、刪除資料或對外發佈。在 28 張票的本文最下面加註驗收條件，舊內容沒有刪改，能還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     }
   },
   "ceo_approvals": [
@@ -67,7 +67,7 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "表沒人更新就會過時；缺口的票一關，每日排程當天就失敗，要有人接。票的本文被別的工作階段整份改寫時，加註的驗收會消失，程式看不出來。處置：主控 Potato 每天早上直接看執行紀錄與 #1723 的那一則，當天告訴使用者；關缺口的票之前，回頭對那張票的驗收句子。",
       "extreme_edge_tester": "首次匯入時 dev 上沒有表，基準比對擋不到少一條，所以把 70 個編號固定在檢查程式（SEED_IDS），刪 S04、刪舊補新都擋。併入後另有基準比對。擋不住：首次匯入併入前某一條被整條改寫、附一筆敷衍的 history、亂寫 reach 並拿不相干的測試當證據、引文存在但意思不是那樣。",
@@ -91,7 +91,7 @@
         "options_ab_and_recommendation": "A（採用）：開始查之前先把留言改成檢查中；中斷、超時、送不出去由補報步驟改成未解決；主控 Potato 每天早上直接看 Actions 執行紀錄，不只看留言。保證不了：排程沒被觸發、連不上 GitHub、執行機掛掉，這三種只能靠看執行紀錄。B：只靠留言。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "由另一家模型審過（實作之後才審，不是開工前）。第三次隔離盲審時 FAIL 4 項，修正後同一位審查者延續複查，最後卡住的一處（#1746 的 S13 驗收）確認 PASS。排程還沒有在 Actions 上實際跑過，人工接手也還沒驗證，都照實留著。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280"
   }
 }
