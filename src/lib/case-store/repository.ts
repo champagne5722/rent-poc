@@ -16,6 +16,7 @@ import type { CaseEventRecord, CaseMemberRecord, CaseRecord } from './types';
 interface CaseRow {
   id: string;
   org_id: string;
+  handler_org_id: string;
   case_kind: CaseRecord['caseKind'];
   state: CaseState;
   state_version: number;
@@ -40,7 +41,7 @@ interface CaseRow {
   updated_at: Date | null;
 }
 
-const CASE_COLUMNS = `id, org_id, case_kind, state, state_version, business_type, title, rental_unit_id, property_id,
+const CASE_COLUMNS = `id, org_id, org.case_handler(org_id, id) AS handler_org_id, case_kind, state, state_version, coalesce(handled_as, business_type) AS business_type, title, rental_unit_id, property_id,
   org.case_contract_id(org_id, id) AS current_contract_id,
   org.case_prerequisite_id(org_id, id, 'managed_under') AS linked_mandate_case_id,
   org.case_prerequisite_id(org_id, id, 'sublet_under') AS linked_master_lease_case_id, predecessor_case_id, handover_id,
@@ -55,6 +56,7 @@ function toCase(row: CaseRow): CaseRecord {
   return {
     id: row.id,
     orgId: row.org_id,
+    handlerOrgId: row.handler_org_id,
     kind: kindOf(row.case_kind),
     caseKind: row.case_kind,
     state: row.state,
@@ -531,21 +533,22 @@ interface SummaryRow extends CaseRow {
  */
 export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string; sourceRequestId?: string } = {}): Promise<CaseSummary[]> {
   const { rows } = await tx.query<SummaryRow>(
-    `SELECT k.id, k.org_id, o.name AS org_name, k.case_kind, k.state, k.business_type, k.title,
+    `SELECT k.id, h.org_id, o.name AS org_name, k.case_kind, k.state, coalesce(k.handled_as, k.business_type) AS business_type, k.title,
             k.property_id, org.case_prerequisite_id(k.org_id, k.id, 'managed_under') AS linked_mandate_case_id,
-            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_prerequisite_id(k.org_id, k.id, 'sublet_under') END AS linked_master_lease_case_id,
+            CASE WHEN h.org_id = current_setting('app.org_id', true) THEN org.case_prerequisite_id(k.org_id, k.id, 'sublet_under') END AS linked_master_lease_case_id,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
-            CASE WHEN k.org_id = current_setting('app.org_id', true)
+            CASE WHEN h.org_id = current_setting('app.org_id', true)
                    OR org.case_relations_of_current_party(k.id)
                       && ARRAY['lessor', 'lessee', 'co_lessee', 'mandator', 'mandatary', 'practitioner', 'broker']
                  THEN k.monthly_rent END AS monthly_rent,
             k.created_at, k.updated_at, c.status AS contract_status,
-            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source,
+            CASE WHEN h.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source,
             (SELECT string_agg(p.display_name, '、' ORDER BY m.id)
                FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
               WHERE m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)) AS lessee_names
        FROM org.cases k
-       JOIN control.orgs o ON o.id = k.org_id
+       CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
+       JOIN control.orgs o ON o.id = h.org_id
        LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
       WHERE ($1::text IS NULL OR k.property_id = $1)
         AND ($2::text IS NULL OR (k.source_request_id = $2 AND k.org_id = current_setting('app.org_id', true)))

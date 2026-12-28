@@ -74,6 +74,7 @@ import {
   toSigningProgress,
   type SignTaskRecord,
   type SigningProgress,
+  signingSubjectKey,
 } from './sign-task-store';
 import {
   SigningRefusal,
@@ -262,11 +263,20 @@ export function createSigningModule({
   }
 
   /**
-   * 系統工作（派送、簽署回報）查到標的之後，後面的交易都帶著它：案件換過手時，稽核與通知記在現在的經手方（#1593）。
-   * 使用者的請求原樣回傳。
+   * 知道簽署標的之後，後面的每個交易都帶著它。
+   * - 系統工作（派送、簽署回報）：案件換過手時，稽核與通知記在現在的經手方（#1593）。
+   * - 使用者的請求：每個交易都鎖住經手紀錄，資料放在別的組織時切過去（#1594）。兩個交易之間換手時，前一手後面的交易讀不到這個標的。
    */
-  const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext =>
-    ctx.system ? { kind: 'org', orgId: ctx.orgId, system: true, record: { kind: 'subject', id: subject.id } } : ctx;
+  const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext => ({ ...ctx, record: { kind: 'subject', id: subject.id } }) as OrgContext;
+
+  /** 交易現在讀寫哪個組織的資料。檔案的鍵與系統身分的補寫用它，不是使用者所屬的組織。 */
+  const dataOrgOf = async (tx: OrgTx): Promise<string> => (await tx.query<{ id: string }>(`SELECT current_setting('app.org_id') AS id`)).rows[0].id;
+
+  /**
+   * 外部呼叫之後，平台自己的收尾（記錄失敗、收回沒記下來的任務）用系統身分做：
+   * 使用者的組織可能在外部呼叫期間已經不是經手方，用他的身分就寫不回去，那一列會停在處理中（#1594）。
+   */
+  const systemFor = (orgId: string, subject: SigningSubject): OrgContext => ({ kind: 'org', orgId, system: true, record: { kind: 'subject', id: subject.id } });
 
   /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
   const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
@@ -394,7 +404,7 @@ export function createSigningModule({
     subscriber: SigningSubscriber,
     options: SaveFilesOptions
   ): Promise<SaveFileResult[]> {
-    const task = await db.inOrg(ctx, (tx) => findSignTask(tx, subject));
+    const { task, dataOrg } = await db.inOrg(ctx, async (tx) => ({ task: await findSignTask(tx, subject), dataOrg: await dataOrgOf(tx) }));
     // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 簽署紀錄檔
     const unsupported = capabilityOf(task).unsupported.files;
     const kinds = (options.kinds ?? CONTRACT_FILE_KINDS).filter((kind) => !unsupported?.[kind]);
@@ -411,7 +421,7 @@ export function createSigningModule({
       const fileName = fileNameOf(subject, kind);
       try {
         const bytes = await providerOfTask(task).downloadFile(task.taskRef, kind);
-        const key = buildObjectKey(ctx.orgId, FILES_AREA, task.id, fileName);
+        const key = buildObjectKey(dataOrg, FILES_AREA, task.id, fileName);
         const written = await files.write(key, bytes, { contentType: PDF });
         await db.inOrg(ctx, (tx) =>
           upsertSignTaskFile(tx, task.id, {
@@ -474,11 +484,12 @@ export function createSigningModule({
         else await failOutbox(tx, row, '建立簽署任務不重試');
         return null;
       }
-      return { row, task: await findSignTask(tx, row.subject) };
+      return { row, task: await findSignTask(tx, row.subject), dataOrg: await dataOrgOf(tx) };
     });
     if (!claimed) return { kind: 'not_claimed' };
-    const { row, task } = claimed;
+    const { row, task, dataOrg } = claimed;
     const ctx = forSubject(orgCtx, row.subject);
+    const systemCtx = systemFor(dataOrg, row.subject);
     const subscriber = subscribers[row.subject.type];
 
     if (row.action === 'save_sign_task_files') return dispatchSaveFiles(ctx, row, subscriber, task !== null);
@@ -511,7 +522,7 @@ export function createSigningModule({
       // 服務商限制寄信頻率，或回報寄信失敗（mail_failed）時不自動重試：重試只會再撞限制或再失敗，
       // 還會在使用者不知情時多寄一封。使用者看到說明後自己決定再按重寄（#1104）
       const retry = !(row.action === 'resend_sign_task' && (isRateLimited(error) || isMailFailed(error)));
-      const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error, retry));
+      const status = await db.inOrg(systemCtx, (tx) => failOutbox(tx, row, error, retry));
       return { kind: 'failed', error, status };
     }
 
@@ -526,8 +537,11 @@ export function createSigningModule({
           const outcome = await applyEventTx(tx, row.subject, subscriber, voidedEvent, prep);
           voided.outcome = outcome;
           if (!outcome) {
+            const latest = await findSignTask(tx, row.subject);
+            // 呼叫服務商期間案件換手：這個組織讀不到任務了。服務商已經撤回，丟出去讓這一列回到等待重試，由排程寫回
+            if (!latest) throw new SigningRefusal(409, '呼叫服務商期間案件已改由別人處理');
             // 服務商的 voided webhook 比這裡先到：進度已是撤回，目的達成
-            if ((await findSignTask(tx, row.subject))?.status === 'voided') {
+            if (latest.status === 'voided') {
               await completeOutbox(tx, row.id, { status: 'done', note: '撤回事件已先到' });
               return { kind: 'done' };
             }
@@ -544,7 +558,7 @@ export function createSigningModule({
       // 服務商已回應成功，平台沒記下來。列轉回等待重試，不留在 sending 卡住同一個簽署標的
       const error = errorMessage(e);
       console.error(`[signing] ${describeSubject(row.subject, subscriber)}的${row.action}已送出，但寫回平台失敗：${error}`);
-      await db.inOrg(ctx, (tx) => failOutbox(tx, row, error)).catch(() => undefined);
+      await db.inOrg(systemCtx, (tx) => failOutbox(tx, row, error)).catch(() => undefined);
       throw e;
     }
     // 撤回事件提交後的處理（例如結清失效紀錄）。例外只記 log，不影響撤回的結果
@@ -622,14 +636,14 @@ export function createSigningModule({
       signers: Signer[],
       options: SendOptions = {}
     ): Promise<SignTask> {
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       // 方式可能來自請求內容，先檢查再取服務商。沒給時是線上
       const method = options.method ?? 'online';
       if (!SIGNING_METHODS.includes(method)) throw new SigningRefusal(400, '不支援的簽署方式');
       const chosen = providerForMethod(method);
       // 簽署人驗證設定合進每位簽署人（席位覆寫優先）。手機號碼只在記憶體，建立任務之後就丟掉
       const verifying = signers.map((signer) => ({ ...signer, verifyMethods: effectiveVerifyMethods(signer, signerVerification) }));
-      const { outboxId, subscriber } = await db.inOrg(ctx, async (tx) => {
+      const { outboxId, subscriber, systemCtx } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
         refuseInvalidSequence(signers);
         // 失敗封閉（ADR-0098 決議 6）：會送驗證的服務商，驗證方式含 sms 而缺手機號碼時，送簽失敗。
@@ -645,7 +659,7 @@ export function createSigningModule({
         await recoverStaleOutbox(tx, subject);
         const { row, created } = await enqueueOutbox(tx, { action: 'create_sign_task', subject, sending: true });
         if (!created) throw new SigningRefusal(409, '送簽處理中，請稍後再試');
-        return { outboxId: row.id, subscriber };
+        return { outboxId: row.id, subscriber, systemCtx: systemFor(await dataOrgOf(tx), subject) };
       });
       const outbox = { id: outboxId, action: 'create_sign_task', attempts: 1 } as const;
 
@@ -658,7 +672,7 @@ export function createSigningModule({
           ...(options.taskOptions ? { options: options.taskOptions } : {}),
         }));
       } catch (e) {
-        await markCreateFailed(ctx, outbox, errorMessage(e));
+        await markCreateFailed(systemCtx, outbox, errorMessage(e));
         // 驗證額度用完：送簽失敗之外，通知平台營運者
         if (e instanceof SignerVerificationError && e.code === '403068') {
           await Promise.resolve(onVerifyQuotaExhausted?.()).catch((notifyError: unknown) =>
@@ -691,14 +705,14 @@ export function createSigningModule({
       } catch (e) {
         console.error(`[signing] ${describeSubject(subject, subscriber)}送簽：服務商任務已建立（${taskRef}），但寫入平台失敗：${errorMessage(e)}`);
         // 提交的回應沒收到、其實已經提交：這次送簽成立，不得撤回
-        if (await reclaimUnrecordedTask(ctx, outbox.id, chosen, taskRef, errorMessage(e))) return { subject, mode: chosen.mode };
+        if (await reclaimUnrecordedTask(systemCtx, outbox.id, chosen, taskRef, errorMessage(e))) return { subject, mode: chosen.mode };
         throw e;
       }
       return { subject, mode: chosen.mode };
     },
 
     async getProgress(subject: SigningSubject): Promise<SigningProgress | null> {
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       const task = await db.inOrg(ctx, (tx) => findSignTask(tx, subject));
       return task ? toSigningProgress(task) : null;
     },
@@ -706,12 +720,27 @@ export function createSigningModule({
     // 批次取簽署進度，清單用（MIL-72）。回傳以 signingSubjectKey 為鍵的 Map，沒有簽署任務的簽署標的不在裡面。
     async getProgressBatch(subjects: readonly SigningSubject[]): Promise<Map<string, SigningProgress>> {
       const ctx = await db.requestOrg();
-      const tasks = await db.inOrg(ctx, (tx) => findSignTasks(tx, subjects));
+      const { tasks, elsewhere } = await db.inOrg(ctx, async (tx) => {
+        const tasks = await findSignTasks(tx, subjects);
+        // 資料放在別的組織、由這個組織經手的合約（#1594）：清單讀得到合約，簽署任務要切過去才讀得到
+        const missing = subjects.filter((s) => s.type === 'contract' && !tasks.has(signingSubjectKey(s)));
+        if (missing.length === 0) return { tasks, elsewhere: [] };
+        const { rows } = await tx.query<{ id: string }>(
+          `SELECT id FROM org.contracts WHERE id = ANY($1::text[]) AND status <> 'draft' AND case_id IN (SELECT org.cases_handled_elsewhere())`,
+          [missing.map((s) => s.id)],
+        );
+        const ids = new Set(rows.map((row) => row.id));
+        return { tasks, elsewhere: missing.filter((s) => ids.has(s.id)) };
+      });
+      for (const subject of elsewhere) {
+        const task = await db.inOrg(forSubject(ctx, subject), (tx) => findSignTask(tx, subject));
+        if (task) tasks.set(signingSubjectKey(subject), task);
+      }
       return new Map([...tasks].map(([key, task]) => [key, toSigningProgress(task)]));
     },
 
     async getSignLink(subject: SigningSubject, redirectUrl?: string): Promise<{ signer: CurrentSigner; url: string }> {
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       const { signer, task } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
         // 依任務的服務商判斷。紙本沒有簽署連結，回固定的訊息
@@ -725,7 +754,7 @@ export function createSigningModule({
     },
 
     async resend(subject: SigningSubject): Promise<{ signer: CurrentSigner }> {
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       const { signer, subscriber, entry } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
         refuseIfUnsupported(capabilityOf(await findSignTask(tx, subject)).unsupported.resend, 409);
@@ -747,7 +776,7 @@ export function createSigningModule({
       return { signer };
     },
 
-    voidTask: async (subject: SigningSubject, options?: VoidOptions) => voidTaskIn(await db.requestOrg(), subject, options),
+    voidTask: async (subject: SigningSubject, options?: VoidOptions) => voidTaskIn(forSubject(await db.requestOrg(), subject), subject, options),
 
     // 排程（MIL-86 的 drain-outbox）與測試用：派送一列，或處理一個組織到期的列。
     // 這個模組不知道有哪些組織，組織清單由呼叫端從 control 取得（ADR-0020 決議 7）。
@@ -889,7 +918,7 @@ export function createSigningModule({
     // 模擬的簽署人已簽一律是當前簽署人。模擬事件沒有服務商，事件時間取 options.at，沒給時取現在。
     async simulateEvent(subject: SigningSubject, event: unknown, reason?: unknown, options: SimulateOptions = {}): Promise<{ status: string }> {
       refuseIfUnsupported(provider.unsupported.simulate, 403);
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       // 交易一：檢查並定出模擬事件。事件的 email 是當前簽署人
       const simulated = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
@@ -924,7 +953,7 @@ export function createSigningModule({
 
     // 補抓文件。完成當下保存失敗（服務商暫時性錯誤、連結過期等）時的補救手段。
     async saveFiles(subject: SigningSubject, options: SaveFilesOptions = {}): Promise<SaveFileResult[]> {
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       const subscriber = await db.inOrg(ctx, async (tx) => {
         const found = await requireSubscriber(tx, subject);
         if (!(await found.isCompleted(tx, subject))) {
@@ -937,7 +966,7 @@ export function createSigningModule({
 
     // 文件紀錄，含保存失敗的原因
     async listFiles(subject: SigningSubject): Promise<SignTaskFile[]> {
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       return db.inOrg(ctx, async (tx) => {
         const task = await findSignTask(tx, subject);
         return task ? listSignTaskFiles(tx, task.id) : [];
@@ -946,7 +975,7 @@ export function createSigningModule({
 
     // 兩份文件都只在完成後存在。沒保存到就當場補抓一次再回檔案。
     async downloadFile(subject: SigningSubject, kind: ContractFileKind): Promise<DownloadedFile> {
-      const ctx = await db.requestOrg();
+      const ctx = forSubject(await db.requestOrg(), subject);
       const label = CONTRACT_FILE_LABELS[kind];
       const { subscriber, task, file } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);

@@ -52,6 +52,8 @@ export interface LeaseCaseAccessFacts extends CaseAccessFactsBase {
    * 租賃代管案件沒有連結的委託管理案件時是 `null`。其他案件種類忽略這個欄位。
    */
   onBehalf: OnBehalfFacts | null;
+  /** 委託已無效，而且沒有屋主能接手（屋主使用代辦帳號，或找不到屋主的組織）。業者才得把案件結束。沒有查時是假。 */
+  withoutSuccessor?: boolean;
 }
 
 export interface ManagementCaseAccessFacts extends CaseAccessFactsBase {

@@ -24,7 +24,7 @@ export async function getDefaultAccounts(tx: OrgTx, caseId: string): Promise<Def
 }
 
 /**
- * 設定或清除預設帳戶。帳戶必須屬於本組織且啟用中（停用的帳戶不得再收款），案件換過手時另外必須是接手的組織登錄的，或這件案件用過的（#1594）。
+ * 設定或清除預設帳戶。帳戶必須屬於本組織且啟用中（停用的帳戶不得再收款），案件換過手時另外必須是接手的組織登錄的（#1594）。
  * 帳戶檢查用 assertPaymentAccountsInOrg，對帳戶列加共享鎖，所以停用中的交易會等這筆寫入。
  */
 export async function setDefaultAccounts(tx: OrgTx, caseId: string, input: DefaultAccountsInput): Promise<SetDefaultAccountsResult> {

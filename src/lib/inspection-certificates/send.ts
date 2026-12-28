@@ -95,7 +95,7 @@ export function routingFactsForCase(kase: Pick<CertificateCaseFacts, 'caseKind' 
 
 export async function loadCaseFacts(tx: OrgTx, caseId: string): Promise<(CertificateCaseFacts & { currentContractId: string | null }) | null> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT case_kind, business_type, title, state, org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases
+    `SELECT case_kind, coalesce(handled_as, business_type) AS business_type, title, state, org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases
       WHERE id = $1 AND org_id = current_setting('app.org_id', true)`,
     [caseId],
   );

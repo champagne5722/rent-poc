@@ -95,7 +95,7 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
       if (!record) return { kind: 'not_found' };
       // 同一個交易只有一條連線，一次只能執行一個查詢：依序等待，不用 Promise.all。
       // 同時發出多個查詢時，pg 顯示棄用警告（Next 開發工具的「1 Issue」），pg@9 起會直接失敗（#832）
-      const orgName = await getOrgName(tx, record.orgId);
+      const orgName = await getOrgName(tx, record.handlerOrgId);
       const members = await listCaseMembers(tx, id);
       const contracts = await listContractsOfCase(tx, id);
       const events = await listCaseEvents(tx, id);

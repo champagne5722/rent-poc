@@ -52,14 +52,15 @@ type LoadedCase = LiveCase & { hostOrgId: string };
 async function casesOnUnits(tx: OrgTx, unitIds: readonly string[]): Promise<LoadedCase[]> {
   if (unitIds.length === 0) return [];
   const { rows } = await tx.query<CaseRow>(
-    `SELECT k.id, k.org_id AS host_org_id, k.case_kind, k.state, k.business_type, o.name AS host_org_name,
+    `SELECT k.id, h.org_id AS host_org_id, k.case_kind, k.state, coalesce(k.handled_as, k.business_type) AS business_type, o.name AS host_org_name,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             array_agg(DISTINCT t.rental_unit_id ORDER BY t.rental_unit_id) AS unit_ids
        FROM org.cases k
-       JOIN control.orgs o ON o.id = k.org_id
+       CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
+       JOIN control.orgs o ON o.id = h.org_id
        JOIN org.case_targets t ON t.org_id = k.org_id AND t.case_id = k.id AND t.asset_type = 'property'
       WHERE t.rental_unit_id = ANY($1::text[])
-      GROUP BY k.id, k.org_id, k.case_kind, k.state, k.business_type, o.name, k.term_start, k.term_end
+      GROUP BY k.id, h.org_id, k.case_kind, k.state, k.handled_as, k.business_type, o.name, k.term_start, k.term_end
       ORDER BY k.id`,
     [[...unitIds]],
   );

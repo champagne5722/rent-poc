@@ -13,7 +13,7 @@ import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { createDottedSignProvider, type DottedSignRequest } from '../../signing-module/dottedsign-adapter';
 import { createSigningModule } from '../../signing-module/module';
-import { ACCEPTANCE_HOST_ORG_NAME, ACCEPTANCE_REPAIR_COUNT, ACCEPTANCE_TERMINATION_COUNT } from '../mock-data/seed/acceptance-mandate';
+import { ACCEPTANCE_HOST_ORG_NAME, ACCEPTANCE_OWNER_ORG_NAME, ACCEPTANCE_REPAIR_COUNT, ACCEPTANCE_TERMINATION_COUNT } from '../mock-data/seed/acceptance-mandate';
 import { createOrgFor } from '../mock-data/seed/support';
 import { runMockSeed } from '../mock-data/seed/run';
 import { renderBackfillReport, runDemoBackfill, type BackfillReport } from './run';
@@ -207,13 +207,20 @@ describe('補示範資料：補齊新版種子有、示範站沒有的資料', (
     expect(first.seeded['組織']).toBeGreaterThan(0);
   });
 
-  it('驗收專用的委託案件補上（#1188）：代管業者有生效中的委託管理案件與一件有報修的代管租賃案件', async () => {
+  it('驗收專用的委託案件補上（#1188）：代管業者有生效中的委託管理案件，屋主有一件接手的租賃案件與報修', async () => {
     const host = (await orgList()).find((o) => o.name === ACCEPTANCE_HOST_ORG_NAME);
     expect(host).toBeDefined();
     const count = (sql: string) => withTx({ kind: 'org', orgId: host!.id }, async (tx) => Number((await tx.query<{ n: string }>(sql)).rows[0].n));
+    // 租賃案件的委託已終止，由屋主接手（#1594）：業者讀不到，從屋主的組織讀
+    const owner = (await orgList()).find((o) => o.name === ACCEPTANCE_OWNER_ORG_NAME)!;
+    const leases = await withTx({ kind: 'org', orgId: owner.id }, async (tx) =>
+      (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE case_kind = 'lease' AND state = 'active' AND org_id <> current_setting('app.org_id', true)`)).rows);
     expect(await count(`SELECT count(*) AS n FROM org.cases WHERE case_kind = 'management' AND state = 'active' AND org_id = current_setting('app.org_id', true)`)).toBe(ACCEPTANCE_TERMINATION_COUNT);
-    expect(await count(`SELECT count(*) AS n FROM org.cases WHERE case_kind = 'lease' AND state = 'active' AND org_id = current_setting('app.org_id', true)`)).toBe(1);
-    expect(await count(`SELECT count(*) AS n FROM org.repair_records WHERE state = 'reported' AND org_id = current_setting('app.org_id', true)`)).toBe(ACCEPTANCE_REPAIR_COUNT);
+    expect(await count(`SELECT count(*) AS n FROM org.cases WHERE case_kind = 'lease' AND org_id = current_setting('app.org_id', true)`)).toBe(0);
+    expect(leases).toHaveLength(1);
+    const repairs = await withTx({ kind: 'org', orgId: owner.id, record: { kind: 'case', id: leases[0].id } }, async (tx) =>
+      (await tx.query(`SELECT 1 FROM org.repair_records WHERE state = 'reported' AND org_id = current_setting('app.org_id', true)`)).rows);
+    expect(repairs).toHaveLength(ACCEPTANCE_REPAIR_COUNT);
   });
 
   it('使用者自己建的帳號與組織完全不變', async () => {

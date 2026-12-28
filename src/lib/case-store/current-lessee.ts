@@ -16,12 +16,12 @@ export interface CurrentLessee {
 
 export type ActiveTenant = Omit<CurrentLessee, 'corrected'>;
 
-/** 案件現在有效的承租人或共同承租人，依加入順序。要這兩種人的名單時都用這一份，不另寫有效的條件。 */
+/** 案件現在有效的承租人或共同承租人，依加入順序。要這兩種人的名單時都用這一份，不另寫有效的條件。讀不讀得到由讀取政策決定，不比對組織（#1594）。 */
 export async function listActiveTenants(tx: OrgTx, caseId: string, relation: TenantRelation): Promise<ActiveTenant[]> {
   const { rows } = await tx.query<{ id: string; party_id: string; name: string; email: string }>(
     `SELECT m.id, m.party_id, p.display_name AS name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-      WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND m.relation = $2 AND upper_inf(m.valid_period) ORDER BY m.id`,
+      WHERE m.case_id = $1 AND m.relation = $2 AND upper_inf(m.valid_period) ORDER BY m.id`,
     [caseId, relation],
   );
   return rows.map((r) => ({ memberId: r.id, partyId: r.party_id, name: r.name, email: r.email }));
@@ -41,7 +41,7 @@ export async function findCurrentLessee(tx: OrgTx, caseId: string, tenantEmail: 
   const { rows } = await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email]);
   const { rows: replaced } = await tx.query<{ from: string; to: string }>(
     `SELECT payload ->> 'fromPartyId' AS "from", payload ->> 'toPartyId' AS "to" FROM org.case_events
-      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND type = 'member_replaced' AND payload ->> 'relation' = 'lessee' ORDER BY id`,
+      WHERE case_id = $1 AND type = 'member_replaced' AND payload ->> 'relation' = 'lessee' ORDER BY id`,
     [caseId],
   );
   // 同一個人被更正過兩次時取最後一次，所以後面的蓋掉前面的

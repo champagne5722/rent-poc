@@ -12,7 +12,7 @@ import {
   viewViolations,
   type CatalogQuery,
 } from './rls-catalog-kit';
-import { CROSS_ORG_UNIQUE_KEY_EXCEPTIONS } from './rls-cases';
+import { CROSS_ORG_FOREIGN_KEY_EXCEPTIONS, CROSS_ORG_UNIQUE_KEY_EXCEPTIONS } from './rls-cases';
 
 // 系統目錄檢查的測試本體（MIL-89）。rls-catalog.test.ts（PGlite）與 rls-catalog.pg.test.ts（真實 PostgreSQL）共用。
 
@@ -232,6 +232,10 @@ export function describeRlsCatalog(label: string, setup: () => Promise<CatalogTa
         for (const [name, exception] of Object.entries(CROSS_ORG_UNIQUE_KEY_EXCEPTIONS)) {
           expect(exception.reason.length, `${name} 沒有理由`).toBeGreaterThan(10);
         }
+      });
+
+      it('外鍵例外清單只有續約的來源案件（#1594）', () => {
+        expect(Object.keys(CROSS_ORG_FOREIGN_KEY_EXCEPTIONS)).toEqual(['org.case_renewals.case_renewals_source_fkey']);
       });
 
       it('檢查涵蓋的角色清單沒有被悄悄縮短', () => {

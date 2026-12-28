@@ -1,6 +1,7 @@
 import { inquiryContactPurgeTimer } from './inquiry-contact-purge';
 import { inspectionRemindersTimer } from './inspection-reminders';
 import { mandateExpiryTimer } from './mandate-expiry';
+import { mandateHandoverTimer } from './mandate-handover';
 import { masterLeaseExpiryTimer } from './master-lease-expiry';
 import { proxyResubmitTimer } from './proxy-resubmit';
 import { createTimerRegistry } from './registry';
@@ -23,6 +24,9 @@ timerRegistry.register(inspectionRemindersTimer);
 
 // C 線 MIL-212 資料段二：委託到期。
 timerRegistry.register(mandateExpiryTimer);
+
+// #1594：每日對帳，案件的經手方和今天的委託是否一致。
+timerRegistry.register(mandateHandoverTimer);
 
 // MIL-211 資料段二甲：包租到期與退租通知主辦組織，轉租簽完後 20 日與 30 日還沒成功通知屋主就提醒主辦組織。
 timerRegistry.register(masterLeaseExpiryTimer);

@@ -103,7 +103,7 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   if (problem) return invalid(problem);
 
   const found = await tx.query<CaseFacts>(
-    `SELECT case_kind, business_type, social_housing, title FROM org.cases WHERE id = $1 AND case_kind <> 'management'`,
+    `SELECT case_kind, coalesce(handled_as, business_type) AS business_type, social_housing, title FROM org.cases WHERE id = $1 AND case_kind <> 'management'`,
     [candidate.caseId],
   );
   const facts = found.rows[0];
@@ -120,7 +120,7 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
 
-  // 收款帳戶：屬於本組織、啟用中，而且這件案件能用（換過手時是接手的組織登錄的，或這件案件用過的）。同時對帳戶列加共享鎖，持有人鎖定不會被競態繞過
+  // 收款帳戶：屬於本組織、啟用中，而且這件案件能用（換過手時必須是接手的組織登錄的）。同時對帳戶列加共享鎖，持有人鎖定不會被競態繞過
   const usable = await assertPaymentAccountsInOrg(tx, [candidate.paymentAccountId], { caseId: candidate.caseId });
   if (!usable.ok) return fail({ code: 'account_not_usable' });
   const account = await getPaymentAccount(tx, candidate.paymentAccountId);

@@ -42,10 +42,14 @@ interface CustodyRow {
 /** PGlite 的時鐘只到毫秒：連續兩次換手要隔開，期間才不會是零。 */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-/** 測試用的換手：現在這一筆填迄日，同一刻起由另一個組織經手。`gap` 是空檔（負的是重疊）。 */
+/** 換手：和正式的換手同一個函式（org.transfer_case，#1594）。給 `gap` 時直接寫經手紀錄，測試資料庫擋不擋空檔與重疊（負的是重疊）。 */
 export async function handOver(query: OwnerQuery, input: { orgId: string; caseId: string; to: string; gap?: string }): Promise<void> {
   await tick();
   await query(`SELECT set_config('app.org_id', $1, true)`, [input.orgId]);
+  if (input.gap === undefined) {
+    await query(`SELECT org.transfer_case($1, $2, 'mandate_ended', $3, clock_timestamp(), clock_timestamp())`, [input.caseId, input.to, newUlid()]);
+    return;
+  }
   const { rows } = await query<{ at: Date }>(
     `UPDATE org.case_custodies SET ended_at = clock_timestamp() WHERE org_id = $1 AND case_id = $2 AND ended_at IS NULL RETURNING ended_at AS at`,
     [input.orgId, input.caseId],
@@ -54,7 +58,7 @@ export async function handOver(query: OwnerQuery, input: { orgId: string; caseId
     `INSERT INTO org.case_custodies (org_id, case_id, handler_org_id, basis, basis_id, started_at)
      SELECT org_id, case_id, $3, 'mandate_ended', $4, ended_at + $5::interval FROM org.case_custodies
       WHERE org_id = $1 AND case_id = $2 AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1`,
-    [input.orgId, input.caseId, input.to, newUlid(), input.gap ?? '0'],
+    [input.orgId, input.caseId, input.to, newUlid(), input.gap],
   );
   if (rows.length !== 1) throw new Error('測試的換手找不到還沒結束的經手紀錄');
 }

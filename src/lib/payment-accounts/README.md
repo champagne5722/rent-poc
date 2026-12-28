@@ -20,6 +20,7 @@
 - 帳戶有分錄引用（`org.ledger_entries.account = 'asset.bank.{id}'`）後，持有人與遮罩識別不得修改。repository 回 `locked`，觸發器是最後一道防線。介面提示「停用並新增」。
 - 案件換手時，離開的經手方登錄、這件案件用過或設為預設的帳戶記成 `locked_at_handover`，之後看不到分錄仍是鎖定（#1593，ADR-0122 決議 4）。
 - 帳戶記下由哪個組織登錄（`registered_by_org_id`，空值是資料所在的組織）。清單、修改與停用只看呼叫的組織自己登錄的；`getPaymentAccount` 與 `assertPaymentAccountsInOrg` 另外看得到自己正在經手的案件用過的。
+- 屋主接手的案件資料在業者的組織（#1594）。屋主用自己的帳戶入帳或設為預設時，`org.bring_handler_account` 把那一列帶到業者的組織，編號相同，記成屋主登錄；屋主自己的那一列同時鎖定。之後改名稱與停用以屋主的那一列為準，下一次使用時更新。
 - 帳戶只能停用，不能刪除，也不能重新啟用，觸發器擋下。
 - 規則表缺列時 `DHR-05` 不在，`evaluateHolderRule` 會回 `warn`。`holder-rules-store.test.ts` 檢查 5 列都在，並逐欄比對 `DEPOSIT_HOLDER_RULES`。
 
@@ -31,7 +32,7 @@
 | `updatePaymentAccount(tx, id, input, fallbackPartyId?)` | 修改。有分錄引用後只能改名稱。持有人的 party 取 `input.holderPartyId`，沒有時沿用原值，只有原本沒有 party 時才用 `fallbackPartyId`。寫 `payment_account.update` |
 | `deactivatePaymentAccount(tx, id)` | 停用。寫 `payment_account.deactivate` |
 | `listPaymentAccounts(tx)`、`getPaymentAccount(tx, id)` | 讀取。含 `locked`、`isCash`、`active` |
-| `assertPaymentAccountsInOrg(tx, ids, { allowInactive, caseId })` | 檢查 `asset.bank.{id}` 的帳戶屬於本組織且啟用，並依編號對帳戶列加共享鎖。傳 `caseId` 時另外檢查案件今天的經手方能不能用它：自己登錄的，或這件案件用過的（#1594）。不能用的當成不存在。資料庫的觸發器是第二道。MIL-125 的業務函式必須在寫分錄的同一個交易內呼叫，持有人鎖定才不會被競態繞過 |
+| `assertPaymentAccountsInOrg(tx, ids, { allowInactive, caseId })` | 檢查 `asset.bank.{id}` 的帳戶屬於本組織且啟用，並依編號對帳戶列加共享鎖。傳 `caseId` 時另外檢查案件今天的經手方能不能用它：必須是自己登錄的，前一手的帳戶就算這件案件用過也不能沿用（#1594）。不能用的當成不存在。資料庫的觸發器是第二道。MIL-125 的業務函式必須在寫分錄的同一個交易內呼叫，持有人鎖定才不會被競態繞過 |
 | `listHolderCandidates(tx)`、`isHolderCandidate(tx, partyId)` | 持有人選單與寫入檢查。`GET /api/payment-accounts/holder-options` 回 `{ data: [{ partyId, displayName }], selfPartyId }`，權限同 `payment_account.manage` |
 | `loadHolderRules(tx)`、`getHolderRule(tx, ruleId, version)` | 讀規則表，同一個 `rule_id` 取最新版本。傳給 `evaluateHolderRule` |
 | `listAffectedCases(tx, ruleId, version)` | 列出受影響案件，回傳 `{ caseId }`。MIL-123 起依案件列出：有押金台帳的租賃資料列，案件種類、業務類型與社宅旗標符合，押金曾進入該持有人種類的帳戶（收取淨額大於 0）。委託範圍條件案件上沒有資料，先忽略。MIL-125 有持有人確認紀錄後改成依確認紀錄列出。規則版本目前只用來取規則列，不另做版本區分 |

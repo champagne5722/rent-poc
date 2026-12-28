@@ -6,8 +6,8 @@ import { dispatch } from './dispatch';
 import { masterLeaseReleasable } from './master-lease-release';
 
 // 結束此案件的資料函式（MIL-246，事實檔 2.4，ADR-0024 修訂）。委託已無效的代管租賃案件，在生效中或退租中轉成已結案。
-// 主辦組織的管理員與屋主共用同一個函式：管理員走 `inOrgTxAs`，屋主走 `withCaseMemberTx`（屋主是別的組織的成員，
-// 寫的是業者組織的案件）。差別只在 `by`，只進稽核事件。
+// 代管租賃案件只有沒有屋主能接手時（代辦帳號）由業者的管理員結束（#1594，ADR-0123）：一般屋主在委託結束後自己經手，走退租、結算與結案。
+// 包租案件由屋主結束，走 `withCaseMemberTx`（屋主是別的組織的成員，寫的是業者組織的案件）。`by` 只進稽核事件。
 //
 // 規則：
 // - 轉移重用 `handover_effective`（生效中、退租中轉已結案，事件 `handed_over`，`dispatch` 寫未結的稽核）。
@@ -51,6 +51,12 @@ export async function hasValidMandate(tx: OrgTx, caseId: string): Promise<boolea
   return rows.length > 0;
 }
 
+/** 沒有屋主能接手這件代管租賃案件：屋主使用代辦帳號，或找不到屋主的組織。必須在案件所在組織的交易內呼叫。 */
+export async function hasNoSuccessor(tx: OrgTx, caseId: string): Promise<boolean> {
+  const { rows } = await tx.query<{ ok: boolean }>('SELECT registry.case_without_successor($1) AS ok', [caseId]);
+  return rows[0].ok;
+}
+
 export async function releaseCase(
   tx: OrgTx,
   caseId: string,
@@ -62,7 +68,7 @@ export async function releaseCase(
   const { rows } = await tx.query<{ state: string; state_version: number; case_kind: string }>(
     `SELECT state, state_version, case_kind FROM org.cases
       WHERE id = $1 AND org_id = current_setting('app.org_id', true)
-        AND ((case_kind = 'lease' AND business_type = 'managed') OR case_kind = 'master_lease')
+        AND ((case_kind = 'lease' AND business_type = 'managed' AND handled_as IS NULL) OR case_kind = 'master_lease')
       FOR UPDATE`,
     [caseId],
   );
@@ -94,9 +100,12 @@ export async function releaseCase(
     return { ok: true, state: 'closed', stateVersion: released.stateVersion };
   }
 
+  // 動作表沒有給代管租賃案件的屋主這個動作，防禦用
+  if (input.by !== 'host_org') return { ok: false, reason: 'not_found' };
   if (state !== 'active' && state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   // 委託仍然有效：什麼都不寫
   if (await hasValidMandate(tx, caseId)) return { ok: false, reason: 'mandate_still_valid' };
+  if (!(await hasNoSuccessor(tx, caseId))) return { ok: false, reason: 'not_found' };
 
   const result = await dispatch(
     tx,

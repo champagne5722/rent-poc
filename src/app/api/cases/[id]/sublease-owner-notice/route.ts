@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
+import { authorize, dataOrgId } from '@/lib/authorize';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { dispatchNotificationEmail } from '@/lib/notifications';
@@ -44,7 +44,7 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     }
     await notifyHostOfOwnerNotice(tx, id, result, await dbNow(tx));
     queued.outboxId = result.outboxId;
-    queued.orgId = rc.orgId;
+    queued.orgId = dataOrgId(tx);
     return jsonOk({ data: { id: result.noticeId } }, { status: 201 });
   });
   if (queued.outboxId !== null) {

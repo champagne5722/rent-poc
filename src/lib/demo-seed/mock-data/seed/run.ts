@@ -80,6 +80,7 @@ export function createSeedCtx(deps: MockSeedDeps, offsetDays: number = offsetFor
     movables: new Map(),
     requests: new Map(),
     cases: new Map(),
+    handedOver: new Set(),
     listings: new Map(),
     inquiries: new Map(),
   };

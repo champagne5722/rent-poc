@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
-import { authorize, authorizeIgnoringState } from '@/lib/authorize';
+import { authorize, authorizeIgnoringState, continueOnRecord, dataOrgId } from '@/lib/authorize';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
-import { requestContext } from '@/lib/current-request-context';
 import { getFileStore } from '@/lib/file-store';
 import { jsonOk } from '@/lib/http';
 import { inOrgTx, readInOrgTx } from '@/lib/org-route';
@@ -44,6 +43,7 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
         resend = 'sent';
         // 事件處理完，任務的狀態已經變了。重讀，回應才是補送之後的狀態
         const after = await readInOrgTx(async (tx) => {
+          await continueOnRecord(tx, { kind: 'contract', id });
           const context = await loadPaperContext(tx, id);
           return context ? readPaperStatus(tx, context) : null;
         });
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
       if ((await authorizeIgnoringState(tx, 'contract.paper_upload', { type: 'contract', id })) === null) {
         throw new PaperHostRefusal('task_not_in_progress');
       }
-      return prepareUpload(tx, id);
+      return (await prepareUpload(tx, id)) ? { dataOrg: dataOrgId(tx) } : null;
     });
     if (!checked.ok) return checked.response;
     if (!checked.value) return contractNotFound();
@@ -113,18 +113,17 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     );
     if (!validated.ok) return hostRefusalResponse(validated.code);
 
-    // 組織脈絡在上面已通過 readInOrgTx，這裡一定是組織身分
-    const rc = await requestContext();
-    if (rc.kind !== 'org') return contractNotFound();
+    // 掃描檔放在資料所在的組織，和紙本簽署登記同一個地方
+    const { dataOrg } = checked.value;
     const paperSigningId = newPaperSigningId();
-    await getFileStore('signed-document').write(paperScanKey(rc.orgId, paperSigningId), validated.bytes, {
+    await getFileStore('signed-document').write(paperScanKey(dataOrg, paperSigningId), validated.bytes, {
       contentType: PAPER_SCAN_CONTENT_TYPE,
     });
 
     return inOrgTx(async (tx) => {
       await authorize(tx, 'contract.paper_upload', { type: 'contract', id });
       const committed = await commitUpload(tx, {
-        orgId: rc.orgId,
+        orgId: dataOrg,
         contractId: id,
         paperSigningId,
         signedOn: validated.signedOn,

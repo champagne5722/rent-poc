@@ -526,7 +526,7 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
     [record.id, record.caseId, decision.state, input.actorPartyId, input.now ?? null],
   );
 
-  const orgName = await getOrgName(tx, (await tx.query<{ org_id: string }>(`SELECT ${ORG} AS org_id`)).rows[0].org_id);
+  const orgName = await getOrgName(tx, (await tx.query<{ org_id: string }>('SELECT org.acting_org() AS org_id')).rows[0].org_id);
   const from = (orgName ?? BRAND_NAME).slice(0, 100);
   const notices: NotifyReceipt[] = [];
   for (const lessee of lessees) {

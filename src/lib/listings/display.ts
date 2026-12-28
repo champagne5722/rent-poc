@@ -50,6 +50,7 @@ export const UNLIST_REASON_LABEL: Record<UnlistReason, string> = {
   case_ended: '包租或委託租賃結束，自動下架',
   whole_unit_sublet: '整戶的轉租送簽，分租單位的刊登自動下架',
   sublet_unit_sublet: '分租單位的轉租送簽，整戶的刊登自動下架',
+  case_handed_over: '委託管理結束，租約由屋主經手，自動下架',
 };
 
 /** 刊登的下架原因文字。沒有原因（草稿、刊登中）時回 null。 */

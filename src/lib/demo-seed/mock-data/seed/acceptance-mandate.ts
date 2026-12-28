@@ -28,7 +28,7 @@ import { createOrgFor, flowDepsOf } from './support';
 // 部署後驗收專用的委託案件（#1188）。#1045 的驗收要經畫面走完兩件事，示範站沒有可以拿來用的資料：
 // 1. 委託終止：業者（受託人）在案件頁按「終止委託」。終止不能復原，每次驗收用掉一件生效中的委託管理案件。
 // 2. 業者不能代為處理修繕時，屋主推進同一筆修繕（#1083）：底下有一件生效中代管租賃案件的委託管理案件已終止（委託已經無效，業者不能代為處理），
-//    租賃案件有報修。每次驗收用掉一筆報修（屋主按「開始處理」，狀態從已報修變成處理中）。
+//    租賃案件由屋主接手（#1594），有報修。每次驗收用掉一筆報修（屋主按「開始處理」，狀態從已報修變成處理中）。
 //    為什麼不用「委託範圍不含修繕」：修繕是委託管理合約的固定項目，送簽前檢核要求委託標的清單的範圍含修繕（management-notice-fields），
 //    完成後範圍又凍結成快照，所以正式路徑做不出這種案件。委託已經無效是「不能代為處理」的另一種正式情形，同樣由屋主處理。
 //
@@ -249,8 +249,21 @@ async function ensureMandateCase(ctx: SeedCtx, host: OrgHandle, owner: OrgHandle
   return { caseId: existing.id, created };
 }
 
-/** 委託管理之下的代管租賃案件（生效中）。回傳案件編號。 */
-async function ensureManagedLease(ctx: SeedCtx, host: OrgHandle, unit: UnitHandle): Promise<{ caseId: string; created: boolean }> {
+/**
+ * 委託已經終止、由屋主接手的租賃案件：業者讀不到，從屋主的組織找。
+ * 沒有換過手（第一次執行）時是 null。
+ */
+async function handedOverLeaseOf(owner: OrgHandle, unitId: string): Promise<{ id: string; state: string } | null> {
+  return withTx(hostCtxOf(owner), async (tx) => {
+    const { rows } = await tx.query<{ id: string; state: string }>(`SELECT id, state FROM org.cases WHERE org_id <> current_setting('app.org_id', true) AND case_kind = 'lease' AND rental_unit_id = $1 ORDER BY created_at LIMIT 1`, [unitId]);
+    return rows[0] ?? null;
+  });
+}
+
+/** 委託管理之下的代管租賃案件（生效中）。回傳案件編號，與它現在由哪個組織經手。 */
+async function ensureManagedLease(ctx: SeedCtx, host: OrgHandle, owner: OrgHandle, unit: UnitHandle): Promise<{ caseId: string; created: boolean; handler: OrgHandle }> {
+  const handedOver = await handedOverLeaseOf(owner, unit.unitId);
+  if (handedOver) return { caseId: handedOver.id, created: false, handler: owner };
   const hostCtx = hostCtxOf(host);
   const today = taipeiDate(ctx.now);
   const createdOn = addDays(today, -18) as SpecDate;
@@ -295,15 +308,15 @@ async function ensureManagedLease(ctx: SeedCtx, host: OrgHandle, unit: UnitHandl
       ctx.now,
     );
   }
-  return { caseId: existing.id, created };
+  return { caseId: existing.id, created, handler: host };
 }
 
 /**
- * 代管租賃案件的報修：業者用電話登錄（正式的寫入函式，與 POST /api/cases/[id]/repairs 同一個）。
+ * 代管租賃案件的報修：現在的經手方用電話登錄（正式的寫入函式，與 POST /api/cases/[id]/repairs 同一個）。
  * 補到「還是已報修的有 count 筆」為止；已推進的不改，新的編號接在全部（含已推進）之後，不重複。
  */
-async function ensureRepairs(ctx: SeedCtx, host: OrgHandle, caseId: string, count: number): Promise<boolean> {
-  const hostCtx = hostCtxOf(host);
+async function ensureRepairs(ctx: SeedCtx, handler: OrgHandle, caseId: string, count: number): Promise<boolean> {
+  const hostCtx = { ...hostCtxOf(handler), record: { kind: 'case' as const, id: caseId } };
   const { total, open } = await withTx(hostCtx, async (tx) => {
     const row = (await tx.query<{ total: string; open: string }>(`SELECT count(*) AS total, count(*) FILTER (WHERE state = 'reported') AS open FROM org.repair_records WHERE case_id = $1 AND record_kind = 'repair' AND description LIKE $2`, [caseId, `${ACCEPTANCE_REPAIR_PREFIX}%`])).rows[0];
     return { total: Number(row.total), open: Number(row.open) };
@@ -315,7 +328,7 @@ async function ensureRepairs(ctx: SeedCtx, host: OrgHandle, caseId: string, coun
     await withTx(hostCtx, async (tx) => {
       const result = await createRepair(tx, {
         caseId,
-        actorPartyId: host.admin.partyId,
+        actorPartyId: handler.admin.partyId,
         report: { description: `${ACCEPTANCE_REPAIR_PREFIX}${String(i + 1).padStart(2, '0')}：水龍頭滴水`, location: '', annexRowNo: null, channel: 'phone', reportedOn, reporterPartyId: null },
       });
       if (!result.ok) throw new Error(`驗收專用的報修登錄被擋下：${result.reason}`);
@@ -358,8 +371,8 @@ export async function seedAcceptanceMandates(ctx: SeedCtx, counts: AcceptanceMan
   const units = await ensureUnits(ctx, owner, propertyId, Math.max(existing.length, 1) + Math.max(0, counts.terminations - openTerminations));
   const repairUnit = units[0];
   const mandate = await ensureMandateCase(ctx, host, owner, repairUnit, '驗收專用的委託管理（修繕用）');
-  const lease = await ensureManagedLease(ctx, host, repairUnit);
-  const repaired = await ensureRepairs(ctx, host, lease.caseId, counts.repairs);
+  const lease = await ensureManagedLease(ctx, host, owner, repairUnit);
+  const repaired = await ensureRepairs(ctx, lease.handler, lease.caseId, counts.repairs);
   const ended = await ensureMandateEnded(ctx, host, mandate.caseId);
   record(ctx, '代管租賃案件與報修：（代管業者）', mandate.created || lease.created || repaired || ended);
   let made = 0;

@@ -242,6 +242,9 @@ async function backfillRentCase(ctx: SeedCtx, tally: Tally, rec: MoveOutRec, cas
   return { unfinished: todo.lease };
 }
 
+/** 委託結束後由屋主接手的案件，業者的組織讀不到（#1594），和不存在分不出來。 */
+const NOT_FOUND = '示範站上找不到，或已由屋主接手';
+
 export async function backfillHistory(runCtx: SeedCtx): Promise<HistoryResult> {
   const tally = new Tally(runCtx.steps);
   const unfinishedCaseIds = new Set<string>();
@@ -258,14 +261,16 @@ export async function backfillHistory(runCtx: SeedCtx): Promise<HistoryResult> {
 
   for (const rec of startedRentRecs(allCases(ctx))) {
     const caseId = ctx.cases.get(rec.code);
-    if (!caseId) tally.skip('示範案件', '示範站上找不到');
+    // 示範資料裡本來就由屋主接手的案件（L-06c），接手之後的步驟是屋主做的，沒有要替業者補的
+    if (!caseId && rec.kind === 'lease' && rec.handledBy) continue;
+    if (!caseId) tally.skip('示範案件', NOT_FOUND);
     else if ((await backfillRentCase(ctx, tally, rec, caseId)).unfinished) unfinishedCaseIds.add(caseId);
   }
 
   for (const rec of pendingPaperConsentRecs(ctx)) {
     const caseId = ctx.cases.get(rec.code);
     if (!caseId) {
-      tally.skip('示範案件', '示範站上找不到');
+      tally.skip('示範案件', NOT_FOUND);
       continue;
     }
     const have = await withTx(orgContextOf(ctx, rec.host), async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.co_owner_consents x JOIN org.contracts k ON k.org_id = x.org_id AND k.id = x.contract_id WHERE k.case_id = $1`, [caseId])).rows[0].n);

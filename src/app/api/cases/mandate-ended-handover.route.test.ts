@@ -1,0 +1,189 @@
+import { NextRequest } from 'next/server';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { markProxyOwner } from '@/lib/case-store/entry-test-kit';
+import { custodies, day, inOrg, midnight, OWNER, OWNER_USER, runDailyTimers, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from '@/lib/case-store/handover-test-kit';
+import { setMailer } from '@/lib/mailer';
+import { createMockMailer } from '@/lib/mailer/mock-mailer';
+import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import type { OrgRole } from '@/lib/request-context';
+import { GET as getCase } from './[id]/route';
+import { POST as postRepair } from './[id]/repairs/route';
+import { POST as postRelease } from './[id]/release/route';
+import { POST as postTerminate } from './[id]/terminate/route';
+
+// 委託管理結束的隔天，由屋主接著處理原本的租約（#1594，ADR-0122）。接縫是 route handler 的回應與正式的每日排程。
+// 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(() => kit.close());
+beforeEach(async () => {
+  await kit.reset();
+  setMailer(createMockMailer());
+});
+afterEach(() => setMailer(undefined));
+
+const asPractice = (role: OrgRole = 'admin') =>
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+const asOwner = (role: OrgRole = 'admin') => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: OWNER_USER, partyId: OWNER, role, requestId: 't' });
+const ids = (id: string) => ({ params: Promise.resolve({ id }) });
+const jsonReq = (payload: unknown) =>
+  new NextRequest('http://localhost/api/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+const NOT_FOUND = JSON.stringify({ error: '案件不存在' });
+const repair = (caseId: string) => postRepair(jsonReq({ description: '冷氣不冷' }), ids(caseId));
+const statusOf = async (res: Promise<Response>) => (await res).status;
+const handlers = async (caseId: string) => (await custodies(kit, caseId)).map((c) => [c.handler_org_id === kit.orgB ? '屋主' : '業者', c.basis]);
+const noticesOf = (orgId: string) => inOrg<{ kind: string; body: string }>(orgId, `SELECT kind, body FROM org.notifications WHERE kind LIKE 'mandate.%' ORDER BY id`);
+
+describe('委託到期', () => {
+  it('委託期間的最後一天：業者能寫、屋主不能；隔天排程跑完：業者不能寫、屋主能', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(0) });
+    await runDailyTimers();
+    asOwner();
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+
+    await setMandateTerm(kit, mandate.caseId, { start: day(-300), end: day(-1) });
+    await runDailyTimers();
+    asPractice();
+    const refused = await repair(leaseCaseId);
+    expect({ status: refused.status, body: await refused.text() }).toEqual({ status: 404, body: NOT_FOUND });
+    asOwner();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+  });
+
+  it('隔天排程還沒跑：業者已經不能寫（看期滿日，不看排程）', async () => {
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-1) });
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+  });
+
+  it('排程漏跑三天後執行一次：經手的起日仍是委託結束的隔天 00:00。重複執行不多寫', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-3) });
+    await runDailyTimers();
+    const once = await custodies(kit, leaseCaseId);
+    expect(once).toHaveLength(2);
+    expect(once[1]).toMatchObject({ handler_org_id: kit.orgB, basis: 'mandate_ended', basis_id: mandate.caseId, started_at: midnight(day(-2)), ended_at: null });
+    expect(once[0].ended_at).toEqual(midnight(day(-2)));
+    await runDailyTimers();
+    await runDailyTimers(day(1));
+    expect(await custodies(kit, leaseCaseId)).toEqual(once);
+    expect(await noticesOf(kit.orgB)).toHaveLength(1);
+    expect(await noticesOf(kit.orgA)).toHaveLength(1);
+  });
+});
+
+describe('提前終止', () => {
+  it('當下生效，同一個交易就換手：不必等排程，屋主當下能寫、業者不能', async () => {
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(300) });
+    asPractice();
+    const before = Date.now();
+    expect(await statusOf(postTerminate(jsonReq({ reason: '雙方合意終止' }), ids(mandate.caseId)))).toBe(200);
+    const [, now] = await custodies(kit, leaseCaseId);
+    expect(now).toMatchObject({ handler_org_id: kit.orgB, basis: 'mandate_ended', basis_id: mandate.caseId });
+    expect(now.started_at.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+    asOwner();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+  });
+});
+
+describe('同一家業者再委託', () => {
+  it('隔天接續：不換手，業者繼續處理，案件改連新的委託', async () => {
+    const granted = await seedPeople(kit);
+    const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(0), granted });
+    const next = await seedNextMandate(kit, granted, { start: day(0), end: day(300) });
+    await setMandateTerm(kit, mandate.caseId, { start: day(-300), end: day(-1) });
+    await runDailyTimers();
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+    expect(await inOrg(kit.orgA, `SELECT org.case_prerequisite_id(org_id, id, 'managed_under') AS m FROM org.cases WHERE id = $1`, [leaseCaseId])).toEqual([{ m: next.caseId }]);
+  });
+
+  it('隔 5 天才接續：中間由屋主經手，新的委託開始後換回業者', async () => {
+    const granted = await seedPeople(kit);
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-2), granted });
+    const next = await seedNextMandate(kit, granted, { start: day(4), end: day(300) });
+    await runDailyTimers();
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended']]);
+    asOwner();
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+
+    await setMandateTerm(kit, next.caseId, { start: day(0), end: day(300) });
+    await runDailyTimers(day(1));
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created'], ['屋主', 'mandate_ended'], ['業者', 'mandate_started']]);
+    expect(await statusOf(repair(leaseCaseId))).toBe(201);
+    asOwner();
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+  });
+});
+
+describe('結束此案件', () => {
+  it('一般屋主：沒有這個動作，屋主與業者都是 404', async () => {
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-1) });
+    await runDailyTimers();
+    asPractice();
+    expect(await statusOf(postRelease(jsonReq({}), ids(leaseCaseId)))).toBe(404);
+    asOwner();
+    expect(await statusOf(postRelease(jsonReq({}), ids(leaseCaseId)))).toBe(404);
+  });
+
+  it('代辦帳號的屋主：不換手，業者的管理員能結束案件，經理人不能', async () => {
+    const { leaseCaseId, granted } = await seedManagedLease(kit, { validUntil: day(-1) });
+    await markProxyOwner(kit, granted.requestId);
+    await runDailyTimers();
+    expect(await handlers(leaseCaseId)).toEqual([['業者', 'case_created']]);
+    asPractice('staff');
+    expect(await statusOf(postRelease(jsonReq({}), ids(leaseCaseId)))).toBe(404);
+    asPractice();
+    expect(await statusOf(repair(leaseCaseId))).toBe(404);
+    expect(await statusOf(postRelease(jsonReq({}), ids(leaseCaseId)))).toBe(200);
+  });
+});
+
+describe('通知與看得到的範圍', () => {
+  it('屋主與業者各收到一則：寫日期與件數，不寫承租人', async () => {
+    await seedManagedLease(kit, { validUntil: day(-1) });
+    await runDailyTimers();
+    const [owner, practice] = [await noticesOf(kit.orgB), await noticesOf(kit.orgA)];
+    expect([owner.length, practice.length]).toEqual([1, 1]);
+    expect(owner[0].body).toContain(day(0));
+    expect(owner[0].body).toContain('1 件');
+    expect(practice[0].body).toContain(day(-1));
+    expect(JSON.stringify([owner, practice])).not.toContain('承租人乙');
+  });
+
+  it('換手後業者讀這件案件，和案件不存在相同；屋主讀得到', async () => {
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(-1) });
+    await runDailyTimers();
+    asPractice();
+    const [mine, missing] = [await getCase(jsonReq({}), ids(leaseCaseId)), await getCase(jsonReq({}), ids(newUlid()))];
+    expect({ s: mine.status, b: await mine.text() }).toEqual({ s: missing.status, b: await missing.text() });
+    asOwner();
+    expect(await statusOf(getCase(jsonReq({}), ids(leaseCaseId)))).toBe(200);
+  });
+
+  it('不能用續約的來源案件試探別的組織的案件：沒經手的和不存在的，錯誤完全相同', async () => {
+    const { leaseCaseId } = await seedManagedLease(kit, { validUntil: day(30) });
+    const probe = (source: string) =>
+      inOrg(kit.orgB, `INSERT INTO org.case_renewals (org_id, case_id, source_case_id, source_org_id) VALUES ($1, $2, $3, $4)`, [kit.orgB, newUlid(), source, kit.orgA]).then(
+        () => 'ok',
+        (e: { code?: string; message: string }) => `${e.code} ${e.message}`,
+      );
+    const denied = await probe(leaseCaseId);
+    expect(denied).toContain('42501');
+    expect(await probe(newUlid())).toBe(denied);
+  });
+});

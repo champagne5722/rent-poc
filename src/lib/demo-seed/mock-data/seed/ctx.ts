@@ -63,6 +63,8 @@ export interface SeedCtx {
   movables: Map<MovableCode, string>;
   requests: Map<RequestCode, string>;
   cases: Map<CaseCode, string>;
+  /** 已經由屋主接手的案件（#1594）。重跑時，接手之前的步驟不再做。 */
+  handedOver: Set<CaseCode>;
   listings: Map<ListingCode, string>;
   inquiries: Map<InquiryCode, string>;
   /** 設定時，寫入的交易把資料庫的「現在」撥到這個時間（管理方的動產在案件進行時登記）。 */

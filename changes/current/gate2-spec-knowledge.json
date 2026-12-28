@@ -1,32 +1,47 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "spec_summary": "AGENTS.md「雲端實作」一條的本機例外改成只剩「非用本機專屬工具不可」；使用者當次指定照指定，不算常設例外。9 支舊測試逐支查證後全部保留，沒有刪任何檔案。docs/agents/project-instructions.md 的「環境」一節改成一律上雲端，常設例外與 AGENTS.md 相同。",
+  "change_id": "RENT-1594-OWNER-TAKES-OVER",
+  "spec_summary": "委託管理到期的隔天，或提前終止的當下，底下還沒結束的代管租賃案件由屋主經手。條件與起日由資料庫判斷，每日對帳補交漏掉的，同一家業者接續時不換手。屋主照自管記帳、點交、退租、結案與續約，續約的新案件建在屋主自己的組織。代辦帳號的屋主不換手。決定寫在 ADR-0123。",
   "out_of_scope": [
-    "src/",
-    "db/",
-    "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-    "docs/agents/project-instructions.md「環境」一節以外的規則"
+    "畫面",
+    "換業者、換持有人",
+    "交還清單、通知承租人（#1595）",
+    "押金移轉分錄（#1557）"
   ],
   "system_impact_table": [
     {
-      "module": "AGENTS.md",
+      "module": "db/migrations/0570～0572",
       "status": "modify",
-      "conflict_notes": "只改「雲端實作」一條的例外說法。"
+      "conflict_notes": "0570 重新定義 org.case_seats_sending_guard；0571 改到期間重疊的函式，和 PR #1711 的 0550 改同一組函式，後併的一方要重新對照。"
     },
     {
-      "module": "scripts/、.claude/settings.json、.github/workflows/",
+      "module": "src/lib/authorize、src/lib/access、src/lib/pg/with-tx.ts",
+      "status": "modify",
+      "conflict_notes": "授權時切到案件的資料所在的組織。"
+    },
+    {
+      "module": "src/lib/case-store、src/lib/jobs/timers",
+      "status": "modify",
+      "conflict_notes": "renewal.ts、create-draft.ts 和 #1557 可能重疊。"
+    },
+    {
+      "module": "src/lib/signing-module/module.ts",
+      "status": "modify",
+      "conflict_notes": "另開交易時重新切組織並鎖經手紀錄。"
+    },
+    {
+      "module": "src/lib/demo-seed、scripts/ci/demo-acceptance*",
+      "status": "modify",
+      "conflict_notes": "多一件由屋主接手的案件。"
+    },
+    {
+      "module": "畫面",
       "status": "unaffected",
-      "conflict_notes": "沒有刪檔、沒有改接線。"
+      "conflict_notes": "不改畫面。DESIGN.md 與 docs/agents/ui.md 沒有變動。"
     },
     {
-      "module": "docs/agents/project-instructions.md",
+      "module": "GLOSSARY.md、docs/adr、docs/data-model.md",
       "status": "modify",
-      "conflict_notes": "只改「環境」一節，和 AGENTS.md 的雲端實作對齊；合併後要重貼專案指示。"
-    },
-    {
-      "module": "changes/",
-      "status": "modify",
-      "conflict_notes": "四關交件；前案 PE-RENT-004～008 結轉到 error-history.json。已併入含 PR #1706 的 dev，衝突已解。"
+      "conflict_notes": "新增 ADR-0123，修訂 ADR-0016、0019、0023、0024、0029、0051、0117、0122。"
     }
   ],
   "knowledge_citations": [
@@ -43,14 +58,14 @@
     {
       "rule_id": "GLOSSARY-SSOT-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "b199e70d2c683b68f4d09dc69b83724b675d47667c5bc0e8914a7e371adaae63"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "GLOSSARY.md": "b199e70d2c683b68f4d09dc69b83724b675d47667c5bc0e8914a7e371adaae63"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程。"
+  "skip_reason": "不是新模組，也不是這次才做的重大決策，因為換手的規則與不可逆的部分已由規格 #1584 定案，這次只照規格實作後端。"
 }

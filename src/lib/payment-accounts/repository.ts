@@ -283,7 +283,7 @@ export type AssertAccountsResult = { ok: true } | { ok: false; notFound: string[
  * 已停用的帳戶預設不通過：停用後不得再收款。沖銷舊分錄時帳戶可能已停用，傳 allowInactive。
  * 帳戶列加共享鎖（FOR SHARE）直到交易結束：同時要改持有人或停用的交易（FOR UPDATE）會等這筆分錄提交，
  * 等到時觸發器才看得到新的分錄，持有人鎖定不會因為競態失效。所以呼叫端必須在寫分錄的同一個交易內呼叫。
- * 傳 `caseId` 時另外檢查這件案件能不能用：由今天的經手方登錄，或這件案件用過（org.account_usable_for_case）。不能用的當成不存在，不說原因（#1594）。
+ * 傳 `caseId` 時另外檢查這件案件能不能用：必須由今天的經手方登錄，前一手的帳戶就算這件案件用過也不能沿用（org.account_of_case_handler）。不能用的當成不存在，不說原因（#1594）。
  */
 export async function assertPaymentAccountsInOrg(
   tx: OrgTx,
@@ -295,9 +295,11 @@ export async function assertPaymentAccountsInOrg(
   const valid = unique.filter(isUlid);
   const found = new Map<string, boolean>();
   if (valid.length > 0) {
+    // 屋主接手的案件資料在業者的組織，先把屋主登錄的帳戶帶過去。依編號，和下面取鎖的順序相同
+    if (options.caseId) for (const id of [...valid].sort()) await tx.query('SELECT org.bring_handler_account($1, $2)', [id, options.caseId]);
     // 依編號取鎖：兩個交易用到同樣的幾個帳戶時才不會互等（#1594）
     const { rows } = await tx.query<{ id: string; deactivated_at: Date | null; usable: boolean }>(
-      `SELECT id, deactivated_at, $2::text IS NULL OR org.account_usable_for_case(id, $2) AS usable
+      `SELECT id, deactivated_at, $2::text IS NULL OR org.account_of_case_handler(id, $2) AS usable
          FROM org.payment_accounts WHERE id = ANY($1::text[]) ORDER BY id FOR SHARE`,
       [valid, options.caseId ?? null],
     );

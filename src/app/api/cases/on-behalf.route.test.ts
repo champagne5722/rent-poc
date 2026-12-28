@@ -381,7 +381,7 @@ describe('業者代操作：入帳（ledger.record_payment，只驗授權的規�
 });
 
 describe('委託管理終止：受託人在連結案件的權限結束，屋主收到通知', () => {
-  it('terminate_mandate：受託人成員關閉、代操作被拒、屋主收到站內通知（只一則）、稽核事件寫進業者的鏈', async () => {
+  it('terminate_mandate：租賃案件由屋主接手、受託人成員關閉、代操作被拒、屋主收到站內通知（只一則）、稽核事件寫進業者的鏈', async () => {
     await seedParties();
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     const { leaseCaseId, mandate } = await seedManaged(['handover']);
@@ -394,7 +394,7 @@ describe('委託管理終止：受託人在連結案件的權限結束，屋主�
     expect(result).toMatchObject({ ok: true, state: 'terminated' });
 
     // 受託人成員的有效期結束；屋主（lessor）不受影響
-    const members = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => listCaseMembers(tx, leaseCaseId));
+    const members = await withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG, record: { kind: 'case', id: leaseCaseId } }, (tx) => listCaseMembers(tx, leaseCaseId));
     const byRelation = (relation: string) => members.filter((m) => m.relation === relation).map((m) => m.validUntil !== null);
     expect(byRelation('mandatary')).toEqual([true]);
     expect(byRelation('lessor')).toEqual([false]);
@@ -405,15 +405,15 @@ describe('委託管理終止：受託人在連結案件的權限結束，屋主�
     // 屋主組織收到一則通知，收件人是送出申請的人
     const notices = await rowsOf<{ kind: string; recipient_party_id: string | null; link_path: string }>(
       kit.orgB,
-      `SELECT kind, recipient_party_id, link_path FROM org.notifications WHERE kind = 'mandate.ended'`,
+      `SELECT kind, recipient_party_id, link_path FROM org.notifications WHERE kind LIKE 'mandate.%'`,
       [],
       WANG,
     );
-    expect(notices).toEqual([{ kind: 'mandate.ended', recipient_party_id: WANG, link_path: `/owner/cases/${mandate.caseId}` }]);
+    expect(notices).toEqual([{ kind: 'mandate.handed_over', recipient_party_id: WANG, link_path: `/owner/cases/${mandate.caseId}` }]);
 
     // 稽核事件在業者的鏈，payload 只放案件 ID、數量與結果
     const audit = await rowsOf<{ payload: Record<string, unknown> }>(kit.orgA, `SELECT payload FROM audit.events WHERE action = 'case.mandate_end'`);
-    expect(audit.map((a) => a.payload)).toEqual([{ closedMembers: 1, notified: 'notified' }]);
+    expect(audit.map((a) => a.payload)).toEqual([{ handedOver: 1, closedMembers: 0, notified: 'skipped' }]);
   });
 
   it('屋主仍讀得到終止後的案件，並且仍是出租人：唯讀由案件狀態判斷，不結束屋主的成員資格', async () => {

@@ -27,7 +27,7 @@ import type { AssetListRow } from './row';
 //   不動產   listPropertyGroups：自己登錄的物件，與因為有效的委託申請而看得到的受託物件
 //   持有人   org.asset_inventory：只含自己持有的物件與動產；受託的物件讀不到，列上寫明
 //   動產     listMovableRows（src/lib/movables）：自己組織的動產
-//   案件     org.cases 加 org.case_targets：自己主辦的，加上自己是出租人、委託人、受託人或屋主的案件
+//   案件     org.cases 加 org.case_targets：自己經手的，加上自己是出租人、委託人、受託人或屋主的案件
 //   刊登     org.listings：自己組織公開中的刊登（別的組織的刊登不在可讀範圍）
 //   別人的狀況 registry.unit_outside_flow：只有狀態碼（出租中、招租中），不帶案件、組織與期間（#1114）
 //   修繕     org.repair_records：未完成的修繕紀錄的報修日（#937）
@@ -60,14 +60,15 @@ interface CaseRow {
 /** 讀得到的案件，一次查詢。已放棄的案件不讀。標的是租賃單位的案件才讀。 */
 async function readCases(tx: OrgTx): Promise<LiveCase[]> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT k.id, k.org_id, o.name AS org_name, k.case_kind, k.state, k.business_type,
+    `SELECT k.id, h.org_id, o.name AS org_name, k.case_kind, k.state, coalesce(k.handled_as, k.business_type) AS business_type,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             array_agg(t.rental_unit_id ORDER BY t.rental_unit_id) AS unit_ids
        FROM org.cases k
-       JOIN control.orgs o ON o.id = k.org_id
+       CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
+       JOIN control.orgs o ON o.id = h.org_id
        JOIN org.case_targets t ON t.org_id = k.org_id AND t.case_id = k.id AND t.asset_type = 'property'
       WHERE k.state <> 'aborted'
-      GROUP BY k.id, k.org_id, o.name, k.case_kind, k.state, k.business_type, k.term_start, k.term_end
+      GROUP BY k.id, h.org_id, o.name, k.case_kind, k.state, k.handled_as, k.business_type, k.term_start, k.term_end
       ORDER BY k.id`,
   );
   return rows.map((r) => ({

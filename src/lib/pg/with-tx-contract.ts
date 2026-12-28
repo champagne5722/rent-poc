@@ -91,10 +91,15 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
         expect(await setting(orgCtx(ORG_A), 'app.system_task')).toBeFalsy();
       });
 
-      it('使用者操作的交易不得是系統工作，也不得指定處理的案件資料', async () => {
+      it('使用者操作的交易不得是系統工作', async () => {
         const user = { kind: 'org', orgId: ORG_A, partyId: PARTY_P };
         await expect(withTx({ ...user, system: true } as unknown as DbContext, async () => 1)).rejects.toThrow(/system/);
-        await expect(withTx({ ...user, record: { kind: 'case', id: ORG_A } } as unknown as DbContext, async () => 1)).rejects.toThrow(/record/);
+      });
+
+      it('使用者操作的交易指定的案件不是自己經手的：留在自己的組織，不切換（#1594）', async () => {
+        const ctx: DbContext = { kind: 'org', orgId: ORG_A, partyId: PARTY_P, record: { kind: 'case', id: ORG_B } };
+        expect(await setting(ctx, 'app.org_id')).toBe(ORG_A);
+        expect(await setting(ctx, 'app.actor_org_id')).toBeFalsy();
       });
     });
 

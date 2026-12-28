@@ -31,7 +31,7 @@ import { loadCaseDetailNext } from '../case-detail/server';
 import type { CaseDetailView } from '../case-detail/view';
 import { loadCaseListRows } from '../case-list/db-rows';
 import { caseTables } from '../case-list/tables';
-import { activateCase, activateMandate, grantPropertyToPractice } from '../case-store/entry-test-kit';
+import { activateCase, activateMandate, grantPropertyToPractice, markProxyOwner } from '../case-store/entry-test-kit';
 import { useAbandonKit as setupAbandonKit, type Draft } from '../contracts/abandon-sending-suite';
 import { loadDraftEdit } from '../contract-draft/load';
 import { DATA_DIR } from '../db';
@@ -133,13 +133,24 @@ async function mandateCaseOf(d: Draft): Promise<string> {
   );
   return rows[0].id;
 }
+/**
+ * 這個檔案的屋主都是代辦帳號：委託結束後沒有屋主能接手，案件仍由業者經手，撤回與放棄是業者唯一的出口。
+ * 屋主能接手的案件，委託結束後業者讀不到（#1594），由 mandate-ended-handover.route.test.ts 驗證。
+ */
+async function withoutSuccessor(mandateCaseId: string): Promise<void> {
+  const kit = t.db.kit as RouteDb;
+  const [row] = await kit.asOwner(async (db) => (await db.query<{ request_id: string }>('SELECT request_id FROM registry.request_cases WHERE case_id = $1', [mandateCaseId])).rows);
+  await markProxyOwner(kit, row.request_id);
+}
 async function terminateMandate(d: Draft): Promise<void> {
   const id = await mandateCaseOf(d);
+  await withoutSuccessor(id);
   expect((await callAs(d.host, () => postTerminate(req('POST', { reason: '雙方合意終止' }), params({ id })))).status).toBe(200);
 }
 /** 到期由排程轉狀態，這裡直接擺出到期之後的狀態。 */
 async function expireMandate(d: Draft): Promise<void> {
   const id = await mandateCaseOf(d);
+  await withoutSuccessor(id);
   await t.db.kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [d.host.orgId]);
     await db.query(`UPDATE org.cases SET state = 'expired' WHERE id = $1`, [id]);
@@ -150,6 +161,7 @@ async function expireMandate(d: Draft): Promise<void> {
 /** 期間已過，但排程還沒把狀態轉成已到期。生效之後不能改迄日，所以擺資料時略過觸發器。只擺案件的期間，不擺委託的權源。 */
 async function passMandateTerm(d: Draft): Promise<void> {
   const id = await mandateCaseOf(d);
+  await withoutSuccessor(id);
   await t.db.kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [d.host.orgId]);
     for (const table of ['org.cases', 'registry.case_terms']) await db.exec(`ALTER TABLE ${table} DISABLE TRIGGER USER`);

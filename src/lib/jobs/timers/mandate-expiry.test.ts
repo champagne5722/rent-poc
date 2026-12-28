@@ -34,6 +34,9 @@ beforeEach(async () => {
 
 const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
 
+/** 接手的屋主組織，切到那件租賃案件（#1594）。 */
+const asHandler = <T,>(caseId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG, record: { kind: 'case', id: caseId } }, fn);
+
 async function seed(validUntil: string | null): Promise<{ granted: GrantedProperty; mandate: ActiveMandate; leaseCaseId: string }> {
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
@@ -54,7 +57,7 @@ async function seed(validUntil: string | null): Promise<{ granted: GrantedProper
 
 const stateOf = (caseId: string) => inPractice(async (tx) => (await tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [caseId])).rows[0].state);
 const ownerNotices = () =>
-  withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, async (tx) => (await tx.query<{ kind: string }>(`SELECT kind FROM org.notifications WHERE kind = 'mandate.ended'`)).rows);
+  withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, async (tx) => (await tx.query<{ kind: string }>(`SELECT kind FROM org.notifications WHERE kind IN ('mandate.ended', 'mandate.handed_over')`)).rows);
 
 describe('mandate_expiry 計時器：scan', () => {
   it('已註冊在正式的註冊處（名稱全系統唯一）', () => {
@@ -82,15 +85,15 @@ describe('mandate_expiry 計時器：scan', () => {
 });
 
 describe('到期的轉移：案件轉 expired，同一個交易收尾', () => {
-  it('expireMandateCase：案件轉 expired、受託人成員關閉、屋主收到通知、代操作被拒', async () => {
+  it('expireMandateCase：案件轉 expired、租賃案件由屋主接手、受託人成員關閉、屋主收到一則通知、代操作被拒', async () => {
     const { mandate, leaseCaseId } = await seed('2026-10-01');
     const result = await inPractice((tx) => expireMandateCase(tx, mandate.caseId, { now: new Date() }));
     expect(result).toMatchObject({ ok: true, state: 'expired' });
     expect(await stateOf(mandate.caseId)).toBe('expired');
-    const members = await inPractice((tx) => listCaseMembers(tx, leaseCaseId));
+    const members = await asHandler(leaseCaseId, (tx) => listCaseMembers(tx, leaseCaseId));
     expect(members.filter((m) => m.relation === 'mandatary').map((m) => m.validUntil !== null)).toEqual([true]);
     expect(members.filter((m) => m.relation === 'lessor').map((m) => m.validUntil !== null)).toEqual([false]);
-    expect(await ownerNotices()).toEqual([{ kind: 'mandate.ended' }]);
+    expect(await ownerNotices()).toEqual([{ kind: 'mandate.handed_over' }]);
     // 委託已結束：代操作的事實載入器回沒有委託
     const scopes = await inPractice(async (tx) => (await tx.query('SELECT scopes FROM registry.on_behalf_mandate($1)', [leaseCaseId])).rows);
     expect(scopes).toEqual([]);
@@ -106,13 +109,13 @@ describe('到期的轉移：案件轉 expired，同一個交易收尾', () => {
     expect(await ownerNotices()).toEqual([]);
   });
 
-  it('移交生效（handover_effective）：受託人成員關閉，不通知屋主（屋主已在移交中）', async () => {
+  it('移交生效（handover_effective）：租賃案件由屋主接手，受託人成員關閉，屋主只收到換手的那一則通知', async () => {
     const { mandate, leaseCaseId } = await seed(null);
     const result = await inPractice((tx) => dispatch(tx, mandate.caseId, { type: 'handover_effective', handoverId: newUlid(), effectiveDate: '2020-01-01' }, { now: new Date() }));
     expect(result).toMatchObject({ ok: true, state: 'terminated' });
     const members = await inPractice((tx) => listCaseMembers(tx, leaseCaseId));
     expect(members.filter((m) => m.relation === 'mandatary').map((m) => m.validUntil !== null)).toEqual([true]);
-    expect(await ownerNotices()).toEqual([]);
+    expect(await ownerNotices()).toEqual([{ kind: 'mandate.handed_over' }]);
   });
 });
 

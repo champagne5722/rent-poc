@@ -28,7 +28,7 @@ export async function loadContractAnnex(id: string, kind: AnnexKind): Promise<Co
       const caseId = await getContractCaseId(tx, id);
       const caseRecord = caseId ? await getCase(tx, caseId) : null;
       if (!caseRecord) return null;
-      const hostName = (await getOrgName(tx, caseRecord.orgId)) ?? '';
+      const hostName = (await getOrgName(tx, caseRecord.handlerOrgId)) ?? '';
       // 能不能編輯和儲存 API（PUT /api/contracts/[id]）用同一份規則：contract.draft_send，不看案件狀態
       const { canWrite } = await readDocPermissions(tx, id);
       return annexViewOfContract(contract, { id: caseRecord.id, title: caseRecord.title }, hostName, kind, { canWrite });

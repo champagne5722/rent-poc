@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { bindAccessContext, checkAccess, Forbidden } from '@/lib/authorize';
+import { bindAccessContext, checkAccess, dataOrgId, Forbidden } from '@/lib/authorize';
 import { hasValidMandate, withCaseMemberTx, writeAsHostOrMember } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import {
@@ -22,7 +22,8 @@ import { toDbContext, Unauthenticated } from '@/lib/request-context';
 
 // 記錄系統外結算並結案（MIL-243）。業者在系統外結算與返還押金，回系統記一筆紀錄，案件從結算中進已結案。
 // 權限是 case.close：自管、代管、包租與轉租案件的主辦組織 admin、staff。viewer、承租人與別的組織的回應都與案件不存在相同。
-// 代管租賃案件另加一條路徑（MIL-246）：委託已無效之後，屋主（lessor 關係）也能結案，給業者不再處理的案件用。
+// 委託結束後案件由屋主經手（#1594，ADR-0123），屋主走的就是主辦組織那一條，GET 也讀得到紀錄與能不能結案。
+// 代管租賃案件另加一條路徑（MIL-246），給還沒換手的案件用：委託已無效之後，屋主（lessor 關係）也能結案。
 // 兩條路徑共用同一個資料函式 recordSettlement：主辦組織走自己的組織交易，屋主走 withCaseMemberTx（寫的是案件所在組織的表）。
 // 委託仍然有效時屋主回 409 mandate_still_valid，什麼都不寫。別的案件變體的屋主（包租、轉租的出租人）與別人的案件回 404。
 // 委託管理案件沒有結算，回 409 not_applicable。
@@ -70,14 +71,13 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   }
   // 營運者脈絡不是案件成員
   if (rc.kind === 'operator') return caseNotFound();
-  const hostOrgId = rc.kind === 'org' ? rc.orgId : null;
 
   // 寫檔在交易外，所以先過一次權限。沒有權限，或案件不能記錄時就不寫檔。
-  // 證明檔的 key 用案件所在的組織：主辦組織是自己的組織，屋主是 withCaseMemberTx 切過去的組織（資料庫的 CHECK 要求一致）
+  // 證明檔的 key 用案件所在的組織：經手方是資料所在的組織，屋主是 withCaseMemberTx 切過去的組織（資料庫的 CHECK 要求一致）
   const pre = await writeAsHostOrMember<Precheck>(rc, {
     action: 'case.close',
     caseId: id,
-    host: async () => ({ kind: 'ok', orgId: hostOrgId as string }),
+    host: async (tx) => ({ kind: 'ok', orgId: dataOrgId(tx) }),
     member: async (tx) =>
       (await hasValidMandate(tx, tx.caseId)) ? { kind: 'failure', failure: { reason: 'mandate_still_valid' } } : { kind: 'ok', orgId: tx.orgId },
     stateBlocked: async (tx) => ({ kind: 'failure', failure: (tx ? await settlementBlocker(tx, id) : null) ?? { reason: 'wrong_state' } }),
@@ -149,7 +149,7 @@ function created(result: Extract<RecordSettlementResult, { ok: true }>): Respons
 // 只有主辦組織有寫入權限的人才是 true；代管業者要委託範圍含收租；屋主路徑一律 false。
 // terminationDate（string | null，YYYY-MM-DD，#1182）是最新一筆發起退租記下的終止日。提前終止才有值；到期、沒有記錄結束原因或沒有發起退租時是 null。
 // unsettledReasonRequired 是押金餘額不是 0：畫面必須顯示未結原因欄並要求填寫（R2，#1038）。
-// 屋主（代管租賃案件的 lessor，MIL-246 畫面段）走第二條路徑，只在案件結算中時讀得到：data 一律是 null，不給結算紀錄與證明檔，
+// 還沒換手的案件，屋主（代管租賃案件的 lessor，MIL-246 畫面段）走第二條路徑，只在案件結算中時讀得到：data 一律是 null，不給結算紀錄與證明檔，
 // canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。canCancelPeriods 是 false，terminationDate 照案件的記錄回（屋主讀得到案件事件）。委託是否有效在案件所在的組織內判定。
 // 其他人與其他狀態（承租人、別的屋主、別的案件變體的 lessor、不是成員、案件不在結算中）回 404，與案件不存在逐位元相同。
 export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {

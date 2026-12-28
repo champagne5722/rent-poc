@@ -29,9 +29,10 @@ vi.mock('./authorize', () => ({
   checkAccess: () => query({ allowed: true }),
 }));
 vi.mock('./case-store', () => ({
-  getCase: () => query({ id: '01HZ0000000000000000000001', orgId: '01HZ00000000000000000000OR', caseKind: 'lease', state: 'active', businessType: 'self_managed' }),
+  getCase: () => query({ id: '01HZ0000000000000000000001', orgId: '01HZ00000000000000000000OR', handlerOrgId: '01HZ00000000000000000000OR', caseKind: 'lease', state: 'active', businessType: 'self_managed' }),
   getOrgName: () => query('業者'),
   listCaseMembers: () => query([]),
+  listCurrentPartyRelations: () => query([]),
   listContractsOfCase: () => query([]),
   listCaseEvents: () => query([]),
   loadCaseSnapshot: () => query({ state: 'active', documents: [] }),

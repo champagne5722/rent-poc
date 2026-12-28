@@ -489,10 +489,10 @@ describe('notify_mandate_ended：只通知屋主一次', () => {
     expect(notices).toEqual([
       { kind: 'mandate.ended', recipient_party_id: ownerParty, link_path: `/owner/cases/${m.mandateCase}`, title: '委託管理已結束' },
     ]);
-    // 標題與本文都不提移交，本文指向「結束此案件」（#252）
+    // 標題與本文都不提移交。沒有進行中的租約要接手，所以不叫屋主做任何事；有租約時換手另外通知（#1594，mandate.handed_over）
     const texts = await asOwnerOrg(async (tx) => (await tx.query<{ title: string; body: string }>(`SELECT title, body FROM org.notifications WHERE kind = 'mandate.ended'`)).rows);
     expect(texts.map((t) => t.title + t.body).join('')).not.toContain('移交');
-    expect(texts[0].body).toContain('結束此案件');
+    expect(texts[0].body).not.toContain('結束此案件');
     // 同一個案件只通知一次
     expect(await notify(asPractice, m.mandateCase)).toBe('already_notified');
     expect(await ownerNotices()).toHaveLength(1);

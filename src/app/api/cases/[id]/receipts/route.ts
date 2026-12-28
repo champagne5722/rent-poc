@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
+import { authorize, dataOrgId } from '@/lib/authorize';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
-import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '@/lib/labels/case-ledger-labels';
@@ -14,7 +13,7 @@ import {
 } from '@/lib/ledger/receipts';
 import { parseReceiptRequest } from '@/lib/ledger/receipt-request';
 import { dispatchNotificationEmail } from '@/lib/notifications';
-import { authorizeOnly, inOrgTxAs } from '@/lib/org-route';
+import { inOrgTxAs, readInOrgTx } from '@/lib/org-route';
 import { newUlid } from '@/lib/pg/ulid';
 
 // 手動登錄入帳確認（MIL-125，ADR-0014 決議 2、4、7、13、15）。權限是 ledger.record_payment：
@@ -111,15 +110,16 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   }
 
   // 寫檔在交易外，所以先過一次權限。沒有權限就不寫檔
-  const denied = await authorizeOnly('ledger.record_payment', { type: 'case', id });
-  if (denied) return denied;
+  const checked = await readInOrgTx(async (tx) => {
+    await authorize(tx, 'ledger.record_payment', { type: 'case', id });
+    return dataOrgId(tx);
+  });
+  if (!checked.ok) return checked.response;
 
   let evidence: ReceiptEvidence | null = null;
   let storedKey: ReturnType<typeof buildObjectKey> | null = null;
   if (bytes && contentType && body.file) {
-    const rc = await requestContext();
-    if (rc.kind !== 'org') return jsonError(403, '請以組織身分操作');
-    storedKey = buildObjectKey(rc.orgId, 'ledger', 'receipt-evidence', `${newUlid()}.${EVIDENCE_TYPES[contentType]}`);
+    storedKey = buildObjectKey(checked.value, 'ledger', 'receipt-evidence', `${newUlid()}.${EVIDENCE_TYPES[contentType]}`);
     await getFileStore('general').write(storedKey, bytes, { contentType });
     evidence = {
       objectKey: storedKey,
@@ -139,7 +139,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
       // 入帳寫進案件所在的組織。以案件成員身分（別的組織）通過權限的人，這個交易的組織脈絡不是案件的組織，
       // 寫不進去，所以在這裡擋下，回應與沒有權限相同。成員身分的寫入入口是 withCaseMemberTx，等有需求再接
       if (grant.via !== 'host_org') return caseNotFound();
-      orgId = rc.orgId;
+      orgId = dataOrgId(tx);
       const result = await confirmReceipt(tx, {
         source: 'manual',
         externalId: parsed.value.idempotencyKey,

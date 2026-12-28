@@ -8,8 +8,8 @@ import type { OrgTx } from './pg/with-tx';
 /** 送到瀏覽器的案件成員：email 只給主辦組織與成員自己，其他是 null。 */
 export type PublicCaseMember = Omit<CaseMemberRecord, 'email'> & { email: string | null };
 
-/** 送到瀏覽器的案件：預設收款帳戶一律移除，連到的包租案件只給主辦組織，月租金與目前合約依關係清空。 */
-export type PublicCaseRecord = Omit<CaseRecord, 'defaultRentAccountId' | 'defaultDepositAccountId' | 'linkedMasterLeaseCaseId'> & {
+/** 送到瀏覽器的案件：`orgId` 是今天的經手方（換手之後不是資料所在的組織，#1594）。預設收款帳戶一律移除，連到的包租案件只給主辦組織，月租金與目前合約依關係清空。 */
+export type PublicCaseRecord = Omit<CaseRecord, 'handlerOrgId' | 'defaultRentAccountId' | 'defaultDepositAccountId' | 'linkedMasterLeaseCaseId'> & {
   linkedMasterLeaseCaseId?: string | null;
   /** 結案後結束的來源（#1556）。只給主辦組織；別的組織的成員、還沒結案或沒有紀錄時是 null。 */
   endSource: CaseEndSource | null;
@@ -55,8 +55,9 @@ export async function publicCaseDetail(
   record: CaseRecord,
   members: readonly CaseMemberRecord[],
 ): Promise<{ case: PublicCaseRecord; members: PublicCaseMember[]; isHost: boolean }> {
-  const isHost = record.orgId === viewer.orgId;
-  const { defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, linkedMasterLeaseCaseId, ...rest } = record;
+  const isHost = record.handlerOrgId === viewer.orgId;
+  const { handlerOrgId, defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, linkedMasterLeaseCaseId, ...stored } = record;
+  const rest = { ...stored, orgId: handlerOrgId };
   void _rent;
   void _deposit;
   const endSource = isHost ? await readCaseEndSource(tx, record.id) : null;

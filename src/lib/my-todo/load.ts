@@ -40,7 +40,7 @@ interface DraftRow {
 }
 
 /**
- * 自己組織主辦、承辦人是自己、還在草稿的案件。
+ * 自己組織主辦、承辦人是自己、還在草稿的案件。委託結束後由自己的組織接手的草稿沒有承辦人（換手時清空），組織的人都看得到。
  * 承辦人欄存的是成員編號（org_memberships.id），所以用 party 換成員編號比對，寫法與 insertCase 相同。
  * 對方當事人依案件種類取一個席位：租賃與轉租的承租人、包租的出租人、委託管理與委託租賃的委託人。
  */
@@ -57,12 +57,14 @@ async function draftCaseFacts(tx: OrgTx, partyId: string): Promise<RealTodoFact[
                       WHEN 'lease' THEN ARRAY['lessee', 'co_lessee'] WHEN 'sublease' THEN ARRAY['lessee', 'co_lessee']
                       WHEN 'master_lease' THEN ARRAY['lessor'] ELSE ARRAY['mandator'] END)) AS counterparty
        FROM org.cases k
-       JOIN control.orgs o ON o.id = k.org_id
+       CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
+       JOIN control.orgs o ON o.id = h.org_id
        LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
-      WHERE k.org_id = current_setting('app.org_id', true)
-        AND k.state = 'draft'
-        AND k.assignee_member_id = (SELECT om.id FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
-                                     WHERE om.org_id = k.org_id AND u.party_id = $1 LIMIT 1)
+      WHERE k.state = 'draft'
+        AND ((k.org_id = current_setting('app.org_id', true)
+              AND k.assignee_member_id = (SELECT om.id FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
+                                           WHERE om.org_id = k.org_id AND u.party_id = $1 LIMIT 1))
+             OR k.id IN (SELECT org.cases_handled_elsewhere()))
       ORDER BY k.id`,
     [partyId],
   );

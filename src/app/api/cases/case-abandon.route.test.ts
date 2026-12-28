@@ -5,7 +5,7 @@ import { loadCaseDetail } from '@/lib/case-detail-load';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import type { CaseDetailView } from '@/lib/case-detail/view';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
-import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
+import { activateCase, activateMandate, grantPropertyToPractice, markProxyOwner, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { roster, row } from '@/lib/ownership/outcome-cases';
 import { verifyProperty } from '@/lib/ownership/test-kit';
@@ -195,10 +195,11 @@ interface Managed extends Draft {
 }
 
 /** 代管租賃：委託生效（屋主是 WANG），業者在受託的單位上建代管租賃案件的草稿，有一位承租人。 */
-async function managedDraft(): Promise<Managed> {
+async function managedDraft(options: { proxyOwner?: boolean } = {}): Promise<Managed> {
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
   const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: ['repair', 'handover', 'rent_collection', 'deposit_management'] });
+  if (options.proxyOwner) await markProxyOwner(kit, granted.requestId);
   asPractice();
   const res = await postContract(createBody({ case_kind: 'lease', property_id: granted.propertyId }));
   expect(res.status).toBe(201);
@@ -361,9 +362,10 @@ describe('契約已簽完，另一份必要文件沒有完成（#855）', () => 
   });
 });
 
-describe('委託無效後的代管租賃案件（凍結的兩個例外）', () => {
+// 屋主能接手的案件，委託結束後由屋主經手（#1594，mandate-ended-handover.route.test.ts）
+describe('委託無效而且沒有屋主能接手（代辦帳號）的代管租賃案件：業者仍能撤回與放棄', () => {
   it('草稿：委託終止後，主辦組織的其餘寫入被拒（回案件不存在），放棄仍然通過', async () => {
-    const { caseId, contractId, mandate } = await managedDraft();
+    const { caseId, contractId, mandate } = await managedDraft({ proxyOwner: true });
     await endMandate(mandate.caseId);
     asPractice('admin');
 
@@ -379,7 +381,7 @@ describe('委託無效後的代管租賃案件（凍結的兩個例外）', () =
   });
 
   it('簽署中：委託終止後，撤回送簽通過，複製為新草稿與重寄仍被拒，案件回草稿後可放棄', async () => {
-    const { caseId, contractId, mandate } = await managedDraft();
+    const { caseId, contractId, mandate } = await managedDraft({ proxyOwner: true });
     await setState(caseId, 'signing');
     await setContractStatus(contractId, 'awaiting_tenant');
     await endMandate(mandate.caseId);
@@ -406,7 +408,7 @@ describe('委託無效後的代管租賃案件（凍結的兩個例外）', () =
   });
 
   it('委託到期（expired）與終止相同：草稿能放棄', async () => {
-    const { caseId, mandate } = await managedDraft();
+    const { caseId, mandate } = await managedDraft({ proxyOwner: true });
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
       await db.query(`UPDATE org.cases SET state = 'expired' WHERE id = $1`, [mandate.caseId]);
@@ -417,7 +419,7 @@ describe('委託無效後的代管租賃案件（凍結的兩個例外）', () =
   });
 
   it('委託無效時，viewer 仍然放棄不了，回應與案件不存在相同', async () => {
-    const { caseId, mandate } = await managedDraft();
+    const { caseId, mandate } = await managedDraft({ proxyOwner: true });
     await endMandate(mandate.caseId);
     asPractice('viewer');
     expect(await snap(await abandon(caseId))).toEqual(NOT_FOUND);

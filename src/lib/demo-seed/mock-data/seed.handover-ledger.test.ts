@@ -70,9 +70,10 @@ async function seedWriteKinds(): Promise<Record<string, number>> {
 
 /** 案件所在組織的交易。 */
 async function inCaseOrg<T>(rec: CaseRec, fn: (tx: Parameters<Parameters<typeof withTx>[1]>[0], caseId: string) => Promise<T>): Promise<T> {
-  const org = ctx.orgs.get(rec.host)!;
+  // 委託結束後由屋主接手的案件，業者讀不到（#1594）
+  const org = ctx.orgs.get((rec.kind === 'lease' && rec.handledBy) || rec.host)!;
   const caseId = ctx.cases.get(rec.code as CaseCode)!;
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, (tx) => fn(tx, caseId));
+  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId, record: { kind: 'case', id: caseId } }, (tx) => fn(tx, caseId));
 }
 
 const taipeiDay = (at: Date) => new Date(at.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);

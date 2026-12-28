@@ -170,6 +170,8 @@ async function readRequests(tx: OrgTx, now: Date): Promise<{ requests: RequestFa
 interface CaseRow {
   id: string;
   org_id: string;
+  /** 今天的經手方。委託結束後由屋主接手的案件，資料仍放在業者的組織（ADR-0122）。 */
+  handler_org_id: string;
   rental_unit_id: string;
   case_kind: OverviewCaseKind;
   business_type: BusinessType | null;
@@ -184,7 +186,7 @@ interface CaseRow {
 
 /**
  * 屋主看得到的租賃案件與包租案件，一次查詢。
- * - 屋主組織主辦的案件：org_isolation。
+ * - 屋主組織主辦的案件：org_isolation。委託結束後由屋主接手的案件：handler_read。
  * - 別的組織主辦的案件：member_read 讓成員讀到，這裡再要求屋主是 lessor、mandator 或 mandatary（屋主在案件上的關係）。
  *   承租人、共同承租人與經紀人等其他關係不算，所以屋主自己當別人的承租人時，那個案件不進屋主總覽。
  * - 不讀轉租案件（屋主是 owner 關係）與委託管理案件。已結案與已放棄的案件不讀。
@@ -195,18 +197,19 @@ interface CaseRow {
  */
 async function readCases(tx: OrgTx): Promise<CaseRow[]> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT k.id, k.org_id, k.rental_unit_id, k.case_kind, k.business_type, k.state,
+    `SELECT k.id, k.org_id, h.org_id AS handler_org_id, k.rental_unit_id, k.case_kind, coalesce(k.handled_as, k.business_type) AS business_type, k.state,
             to_char(k.term_end, 'YYYY-MM-DD') AS lease_end, org.case_contract_id(k.org_id, k.id) AS current_contract_id, k.source_request_id,
-            CASE WHEN k.org_id = current_setting('app.org_id', true)
+            CASE WHEN h.org_id = current_setting('app.org_id', true)
                       OR org.case_relations_of_current_party(k.id) && ARRAY['lessor']
                  THEN (SELECT count(*)::int FROM org.repair_records r
                         WHERE r.case_id = k.id AND r.record_kind = 'repair' AND r.state IN ('reported', 'in_progress'))
             END AS open_repairs
        FROM org.cases k
+       CROSS JOIN LATERAL (SELECT org.case_handler(k.org_id, k.id) AS org_id OFFSET 0) h
       WHERE k.case_kind IN ('lease', 'master_lease')
         AND k.rental_unit_id IS NOT NULL
         AND k.state NOT IN ('closed', 'aborted')
-        AND (k.org_id = current_setting('app.org_id', true)
+        AND (h.org_id = current_setting('app.org_id', true)
              OR org.case_relations_of_current_party(k.id) && ARRAY['lessor', 'mandator', 'mandatary'])
       ORDER BY k.id`,
   );
@@ -345,7 +348,7 @@ function openRepairsByUnit(cases: readonly CaseRow[], resolve: (id: string) => s
  * 退回舊規則：同一個單位上進行中或已成立的申請，種類要對得上，取最新的。找不到是 null。
  */
 function managerOf(row: CaseRow, ownerOrgId: string, requests: readonly RequestFact[], resolve: (id: string) => string): string | null {
-  if (row.org_id === ownerOrgId) return null;
+  if (row.handler_org_id === ownerOrgId) return null;
   if (row.source_request_id !== null) {
     const source = requests.find((r) => r.requestId === row.source_request_id);
     if (source) return source.practiceId;

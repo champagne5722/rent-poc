@@ -1,44 +1,42 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "business_problem": "專案裡有一批早期流程留下的腳本測試，不確定保護的東西是否還有人用，沒人用的會拖慢檢查並誤導之後的工作者。另外「雲端實作」規則有多種本機例外，工作者可以自行解讀成在本機做。",
+  "change_id": "RENT-1594-OWNER-TAKES-OVER",
+  "business_problem": "委託管理到期或終止之後，租約還在，但系統裡沒有人能處理那件案件：業者被擋下，屋主只能讀。現在的出口是結束案件、請承租人重簽。",
   "p1_success": {
-    "primary_metric": "#1707 列的 9 支舊測試中，附證據的刪留結論由 0 支提升至 9 支；AGENTS.md「雲端實作」的常設本機例外由 3 種降至 1 種。docs/agents/project-instructions.md「環境」一節和雲端實作相反的條目由 4 條降至 0 條。",
+    "primary_metric": "委託結束後屋主能處理原案件之前要做的動作：由「結束案件、重新建約、承租人重簽」降至 0 個；承租人重簽 0 次。",
     "counter_metrics": [
-      "仍在執行的防護失去測試的數量是 0",
-      "線上必要檢查的數量與名稱不變（4 項）",
-      "src/ 與 db/ 變動 0 檔"
+      "前一手讀到換手之後資料的次數是 0",
+      "同一次委託結束重複換手的次數是 0",
+      "沒有屋主能接手的案件（代辦帳號）被換手的件數是 0"
     ],
-    "stop_loss_line": "無法證明保護對象沒人用時，不刪，列出缺的證據。",
-    "exception_escape_hatch": "改動只有規則文字與四關交件，有問題時 git revert 該次合併；專案指示已重貼的話，再重貼舊版。",
-    "error_and_edge_handling": "雲端看不到使用者電腦上的執行情形；只靠本機才看得出用途的項目一律保留。",
-    "verification_timing": "實作後在雲端容器跑 npm run test:scripts，開草稿 PR 後由 CI 驗證，再由另一家模型盲審。盲審已做（commit a5682cf6，PASS）。",
-    "if_p_then_q": "如果每支測試的刪留都有接線或執行紀錄佐證，就不會再像 PR #1703 那樣差點刪掉仍有用的安全測試。",
+    "stop_loss_line": "真實 PostgreSQL 測試證明前一手讀得到換手之後的資料，或換手與寫入分不出先後時，不合併。",
+    "exception_escape_hatch": "換手紀錄只增不改，所以退版不能只還原程式。要停止換手時，停用計時器 mandate_handover 並還原程式；已經換手的案件由同一個換手函式再換回業者，前一筆紀錄會留著。",
+    "error_and_edge_handling": "排程漏跑時起日不變；重複執行不多寫；送簽中照樣換手；同一家業者接續時不換手；代辦帳號不換手，業者的管理員仍能結束案件；上線前已無效的委託由 migration 0572 換手一次。",
+    "verification_timing": "開 Draft PR 前跑有關的測試（含真實 PostgreSQL 的並行測試），開 PR 後手動跑一次完整 CI，再由另一家模型盲審。",
+    "if_p_then_q": "如果誰能處理案件只看經手紀錄，委託結束時換一筆紀錄就夠，契約、帳與案件編號都不必動，承租人也不必重簽。",
     "out_of_scope": [
-      "不改 src/ 與 db/",
-      "不動示範站、部署、安全、行程金鑰與流程衛生的測試",
-      "不停用任何仍在執行的防護",
-      "不決定 pr-review 自動審查是否退役",
-      "不處理本機清理工具是否退役",
-      "不改 docs/agents/project-instructions.md「環境」一節以外的規則"
+      "畫面（屋主案件頁的操作入口、通知頁）",
+      "換業者、換持有人（規格 #1584 的其他票）",
+      "交還清單與通知承租人（#1595）",
+      "押金從業者移轉到屋主的分錄（#1557）"
     ],
-    "stakeholder_win_win": "使用者看得到每支舊測試留下的理由；之後的工作者只有一種常設例外可循。"
+    "stakeholder_win_win": "屋主不必先做任何動作就能接著收租、點交、退租；承租人不必重簽；業者仍讀得到自己經手期間的紀錄。"
   },
   "p2_direction": {
-    "restated_problem": "逐支查 9 支舊測試保護的東西是否仍有接線或執行紀錄，只刪確定沒人用的；把 AGENTS.md 的本機例外收成本機專屬工具一種。把專案指示正本的「環境」一節改成同一條規定。",
-    "conversation_alignment_confirmed": true,
+    "restated_problem": "委託管理結束時，底下還沒結束的代管租賃案件自動改由屋主經手，照自管的規則走完；前一手只讀得到自己經手的期間。",
+    "conversation_alignment_confirmed": false,
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
-      "assessed": true,
-      "hurts_core_or_irreversible_schema": false,
-      "owner": "bot",
-      "reviewer_model": "gemini-4-carbon"
+      "assessed": false,
+      "hurts_core_or_irreversible_schema": true,
+      "owner": "ceo",
+      "reviewer_model": ""
     },
     "routine_usability": {
-      "assessed": true,
+      "assessed": false,
       "owner": "bot",
-      "reviewer_model": "gemini-4-carbon"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
       "touched": false,
@@ -49,53 +47,38 @@
       "owner": "ceo"
     },
     "business_viability_irreversible": {
-      "touched": false,
+      "touched": true,
       "owner": "ceo"
     }
   },
-  "ceo_approvals": [
-    {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "使用者對 #1707 兩題的回覆：「兩題都 Yes，舊測試逐支確認後再刪」",
-      "approved_date": "2026-12-28"
-    },
-    {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "提問：「把那段『一律在 Mac 上跑』改成『一律上雲端』嗎？改好後要請你重貼一次專案指示。」回答：「Yes」",
-      "approved_date": "2026-12-28"
-    }
-  ],
+  "ceo_approvals": [],
   "premortem_unknowns": {
-    "author_model": "claude-sonnet-5-6",
-    "reviewer_model": "gemini-4-carbon",
+    "author_model": "Claude Code",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "9 支全留等於沒清。回應：使用者已定「逐支確認沒人用再刪」，不湊數字。",
-      "extreme_edge_tester": "雲端容器裡暫存清理永遠不刪檔（暫存就是 /tmp），容易誤判成沒用；它在本機的用途雲端觀察不到。",
-      "system_reality_checker": "9 份保護對象逐一查 package.json、.claude/settings.json、workflow 與執行紀錄，結果寫在 PR 內文。",
-      "business_guardrail_auditor": "guard-heavy 是行程金鑰防護的入口，刪它會讓安全防護失效。"
+      "frontline_opponent": "屋主沒有同意就被指派處理租約。回應：租約的出租人本來就是屋主，換手不新增義務，只給處理的權限，並寫站內通知。",
+      "extreme_edge_tester": "換手和入帳、簽署回報、退租、結案、停用帳戶同時發生，以及兩個排程同時跑，都用兩條連線的真實 PostgreSQL 測試。",
+      "system_reality_checker": "資料放在業者的組織、由屋主操作，任何一支 API 在授權前用自己的組織查資料，屋主就會看到不存在。守門測試逐支比對。",
+      "business_guardrail_auditor": "前一手讀得到換手之後的個資，是最大的風險。界線由資料庫的讀取政策守，既有的界線測試改用正式的換手函式重跑。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "pr-review 自 2026-12-21 後因花費上限沒有審到內容，但流程仍啟用且仍被標籤觸發。",
-        "consequence_if_ignored": "當成沒人用而刪掉，會替使用者決定退役自動審查。",
-        "options_ab_and_recommendation": "A（建議）：本票保留，退役與否交使用者在 #1364 決定。B：本票一併退役。"
+        "concrete_case": "業者今天已經不經手租約，但仍是轉租案件的經手方，系統看不出原包租是否還有效。",
+        "consequence_if_ignored": "屋主接手後，業者的轉租仍照舊進行。",
+        "options_ab_and_recommendation": "A（目前做法，最保守）：維持現狀，不改轉租。B：換手時一併檢查轉租。需要使用者決定，寫在 #1594 的留言。"
       },
       {
-        "concrete_case": "實作改上雲端後，worktree 清理與測試暫存清理只在本機有作用，使用者電腦上是否還在跑看不到。",
-        "consequence_if_ignored": "刪掉後本機例外的工作沒有清理工具。",
-        "options_ab_and_recommendation": "A（建議）：保留。B：使用者確認本機不再開發後另開票退役。"
+        "concrete_case": "業者刊登的詢問擬成了交出去的合約。",
+        "consequence_if_ignored": "前一手可能從詢問推得出換手之後的事。",
+        "options_ab_and_recommendation": "A（目前做法）：那一筆詢問對前一手關上，其他照舊。B：全部保留給前一手。需要使用者決定，寫在 #1594 的留言。"
       },
       {
-        "concrete_case": "專案指示的正本改好並合併了，但 Claude 專案設定裡貼的仍是舊版「一律在 Mac 上跑」。",
-        "consequence_if_ignored": "依專案指示開工的對話照舊把工作放在 Mac，和 AGENTS.md 相反。",
-        "options_ab_and_recommendation": "A（建議）：PR 內文附貼上區段的位置連結，合併後請使用者重貼。B：只改正本，不提醒重貼。"
+        "concrete_case": "委託申請沒有記屋主的組織，找不到能接手的人。",
+        "consequence_if_ignored": "案件沒有人能處理。",
+        "options_ab_and_recommendation": "A（目前做法）：比照代辦帳號，由業者的管理員結束案件。B：由平台人工指定屋主組織。需要使用者決定，寫在 #1594 的留言。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "本次事前驗屍與兩項風險評估是在實作完成、最終交付盲審通過之後才補做，不是開工前做的。實際模型 Gemini Carbon (High)（model=gemini-4-carbon, effort=high），審查 commit b4a802bd，結論 PASS，無必改項。審查者推演最可能出事的原因：專案指示合併後沒有重貼、雲端看不到本機清理紀錄而誤刪清理工具、pr-review 額度恢復後的認知落差、本機專屬工具例外被曲解；四個角色與三個未知沒有遺漏足以影響交付安全或需退回修改的重大未知。原文：https://github.com/champagne5722/rent-poc/pull/1708#issuecomment-8130078357"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }

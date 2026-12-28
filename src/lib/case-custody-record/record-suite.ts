@@ -709,10 +709,10 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
           env.withTx({ kind: 'org', orgId: env.orgA, system: true }, async (tx) => (await tx.query('SELECT 1 FROM org.ledger_entries WHERE account = $1', [`asset.bank.${accountId}`])).rows.length);
         expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, later))).toEqual({ ok: false, failure: { code: 'account_not_usable' } });
         expect(await entries(later)).toBe(0);
-        // 乙收進這件案件換手前已用過的帳戶，再把案件交給丙：甲看到的都不變
+        // 乙也不能沿用甲在這件案件用過的帳戶。再把案件交給丙：甲看到的都不變
         const seen = await own(listPaymentAccounts);
-        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, used))).toMatchObject({ ok: true });
-        expect(await entries(used)).toBe(2);
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, used))).toEqual({ ok: false, failure: { code: 'account_not_usable' } });
+        expect(await entries(used)).toBe(1);
         expect(await locked([used, rentDefault, depositDefault, later]), '乙入帳之後').toEqual([true, true, true, false]);
         expect(await own(listPaymentAccounts)).toEqual(seen);
         await giveTo(await newOrg(), caseId);
@@ -720,7 +720,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         expect(await own(listPaymentAccounts)).toEqual(seen);
       });
 
-      it('接手方入帳與設定預設帳戶：自己登錄的、這件案件用過的可以；前一手其他案件用過的、沒用過的不行，錯誤不含帳戶的內容（#1594）', async () => {
+      it('接手方入帳與設定預設帳戶：只有自己登錄的可以；前一手的帳戶都不行，這件案件用過的也一樣，錯誤不含帳戶的內容（#1594）', async () => {
         const [caseId, other] = [await leaseCase(), await leaseCase()];
         const [usedHere, usedElsewhere, unused] = await own(async (tx) => {
           const ids = [await register(tx, '甲的祕密戶名一'), await register(tx, '甲的祕密戶名二'), await register(tx, '甲的祕密戶名三')];
@@ -733,11 +733,9 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         await giveTo(env.orgB, caseId);
         const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
         const theirs = await byB((tx) => register(tx, '乙的戶名'));
-        for (const id of [theirs, usedHere]) {
-          expect(await byB((tx) => receive(tx, caseId, id))).toMatchObject({ ok: true });
-          expect(await byB((tx) => setDefaultAccounts(tx, caseId, { rentAccountId: id, depositAccountId: id }))).toEqual({ ok: true });
-        }
-        for (const id of [usedElsewhere, unused, newUlid()]) {
+        expect(await byB((tx) => receive(tx, caseId, theirs))).toMatchObject({ ok: true });
+        expect(await byB((tx) => setDefaultAccounts(tx, caseId, { rentAccountId: theirs, depositAccountId: theirs }))).toEqual({ ok: true });
+        for (const id of [usedHere, usedElsewhere, unused, newUlid()]) {
           expect(await byB((tx) => receive(tx, caseId, id))).toEqual({ ok: false, failure: { code: 'account_not_usable' } });
           expect(await byB((tx) => setDefaultAccounts(tx, caseId, { rentAccountId: id }))).toEqual({ ok: false, error: 'account_not_usable' });
           expect(await byB((tx) => setDefaultAccounts(tx, caseId, { depositAccountId: id }))).toEqual({ ok: false, error: 'account_not_usable' });
@@ -785,7 +783,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         expect(await own((tx) => deactivatePaymentAccount(tx, theirs))).toEqual({ ok: false, error: 'not_found' });
       });
 
-      it('接手方直接查帳戶：只有自己登錄的、這件案件用過的與設為預設的；前一手其他案件用過的與沒用過的查不到；前一手照舊全部查得到（#1594）', async () => {
+      it('接手方直接查帳戶：只有自己登錄的與這件案件用過的；前一手設過的預設在換手時清空，和其他案件用過的、沒用過的一樣查不到；前一手照舊全部查得到（#1594）', async () => {
         const [caseId, other] = [await leaseCase(), await leaseCase()];
         const [usedHere, rentDefault, usedElsewhere, defaultElsewhere, unused] = await own(async (tx) => {
           const ids: string[] = [];
@@ -805,7 +803,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         const theirs = await byB((tx) => registerPaymentAccount(tx, input('查六', 'cash'), null));
         if (!theirs.ok) throw new Error(theirs.error);
         // 乙另外接手過的案件也算，所以只比對這一題的帳戶
-        expect((await byB(seen)).filter((id) => [...mine, theirs.id].includes(id))).toEqual([usedHere, rentDefault, theirs.id].sort());
+        expect((await byB(seen)).filter((id) => [...mine, theirs.id].includes(id))).toEqual([usedHere, theirs.id].sort());
         expect(await own(seen)).toEqual(before);
       });
 
@@ -815,16 +813,17 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         const key = (name: string) => `${name}-${caseId}`;
         expect(await own((tx) => receive(tx, caseId, account, key('甲用過')))).toMatchObject({ ok: true });
         await giveTo(env.orgB, caseId);
+        const theirs = await asHandler(env.orgB, caseId, (tx) => register(tx, '去重測試乙'));
         const conflict = { ok: false, failure: { code: 'idempotency_conflict' } };
-        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, account, key('乙用過')))).toMatchObject({ ok: true, duplicate: false });
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, theirs, key('乙用過')))).toMatchObject({ ok: true, duplicate: false });
         expect(await own((tx) => receive(tx, mine, account, key('乙用過')))).toMatchObject({ ok: true, duplicate: false });
         expect(await own((tx) => receive(tx, mine, account, key('甲用過')))).toEqual(conflict);
         // 反過來也一樣：乙看不出甲在自己的案件用過哪些鍵
         expect(await own((tx) => receive(tx, mine, account, key('甲在自己的案件用過')))).toMatchObject({ ok: true });
-        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, account, key('甲在自己的案件用過')))).toMatchObject({ ok: true, duplicate: false });
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, theirs, key('甲在自己的案件用過')))).toMatchObject({ ok: true, duplicate: false });
 
         await giveTo(env.orgA, caseId);
-        expect(await own((tx) => receive(tx, caseId, account, key('乙用過')))).toMatchObject({ ok: true, duplicate: true, confirmation: { caseId } });
+        expect(await own((tx) => receive(tx, caseId, theirs, key('乙用過')))).toMatchObject({ ok: true, duplicate: true, confirmation: { caseId } });
       });
     });
 

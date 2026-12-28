@@ -10,7 +10,7 @@ import {
   type CaseVariant,
   type OrgActionRule,
 } from './actions';
-import { requiresValidMandate } from './mandate-freeze';
+import { ENDING_ACTIONS_WITHOUT_SUCCESSOR, requiresValidMandate } from './mandate-freeze';
 import type {
   AccessDecision,
   AccessDenyReason,
@@ -85,12 +85,13 @@ function checkPath(
   }
 
   if (rule.effect === 'write' && TERMINAL_CASE_STATES.includes(c.state)) return deny('case_closed_read_only');
-  // 凍結（MIL-245）：委託無效時，主辦組織對代管租賃案件的寫入動作全部拒絕，例外見 mandate-freeze.ts。
+  // 凍結（MIL-245）：委託無效時，經手方對代管租賃案件的寫入動作全部拒絕，沒有屋主能接手時的例外見 mandate-freeze.ts。
   // 必須排在案件狀態之前：不看案件狀態的操作（authorizeIgnoringState）把 state_not_allowed 當成通過，先回它就漏掉委託（#1676）
   const managed = via === 'host_org' && variant === 'lease_managed' && c.kind === 'lease' ? c : null;
-  if (managed && requiresValidMandate(action, rule)) {
+  if (managed && requiresValidMandate(rule)) {
     const failure = checkMandateValid(managed.onBehalf);
-    if (failure !== null) return deny(failure);
+    const endsWithoutSuccessor = managed.withoutSuccessor === true && ENDING_ACTIONS_WITHOUT_SUCCESSOR.has(action);
+    if (failure !== null && !endsWithoutSuccessor) return deny(failure);
   }
   if (!rule.states.includes(c.state)) return deny('state_not_allowed');
 

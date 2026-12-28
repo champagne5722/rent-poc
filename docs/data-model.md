@@ -142,7 +142,7 @@
 | 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 已實作 |
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
-| 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
+| 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。會寫入的有 `case_created`、`mandate_ended`、`mandate_started`（0570，ADR-0123） |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
@@ -153,6 +153,7 @@
 | `org_id` | 主辦組織：資料放在哪個組織。誰能處理案件看 `org.case_custodies` | 相同 |
 | `case_kind` | 案件種類，五個值 | 相同，加 `letting_mandate` |
 | `business_type` | 經營方式：`self_managed` 自管、`managed` 代管。只有租賃案件有。識別字不改名（ADR-0111 決議 5） | 相同 |
+| `handled_as` | 今天照哪一種規則經手：代管租賃案件由屋主經手時是 `self_managed`，其他情況是空值，照 `business_type`。由經手紀錄推出，只有換手能改（0570，ADR-0123） | 沒有 |
 | `state`、`state_version` | 案件狀態、樂觀鎖 | 相同 |
 | `term_start`、`term_end`、`original_term_end` | 租期或委託期間；提前終止前原訂的迄日 | `lease_start`、`lease_end`、`valid_until` |
 | `assignee_member_id` | 承辦人。建立案件的人是主辦組織的成員時記下。改派的畫面是第二步 | 沒有 |
@@ -164,7 +165,15 @@
 
 換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：案件資料的表的 `org_isolation` 都排除 `org.handed_over(種類)`。`org` 的每張表不是關上，就是在 `src/lib/case-custody-record/coverage.ts` 寫明不關的原因。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。沒有留版本的表，原因也在 `coverage.ts`。兩個讀取函式另外回 `contacts`：這件案件已知的 Email 與電話（`org.case_record_contacts`，0532），只給伺服器比對並拿掉文字裡的聯絡資料，不回給瀏覽器。案件成員為此也留版本（觸發器 `zz_capture_case_contacts`），不放進紀錄。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`：信由呼叫端寫明，派送列由觸發器從信或簽署標的找（0535），換手之前排好、之後才寄出的也關上。刊登的詢問擬成交出去的合約時，那一筆關上，其他詢問照舊。前一手的物件上有交出去的案件時，`org.property_has_cases` 與 `org.property_occupied_after_handover`（0535）只回真或假：物件不能刪除，封存與新增分租單位時提醒「這個單位有人占用」。占用從簽署到結算都算，不看合約完成或屆滿了沒有。
 
-不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`，以及 0535 加的 `org.consent_records.recorded_by_org_id` 與 `org.repair_internal_notes.author_org_id`。別的組織上傳的圖對前一手關上。收款帳戶兩邊都只讀得到自己登錄的，以及自己今天經手的案件用過或設為預設的（`org.handed_over('payment_account')`，0535）。告知同意與修繕的內部備註，兩邊各自只讀得到自己寫的，寫的組織由觸發器核對，不能填別人。入帳與預設帳戶只能用今天的經手方登錄的帳戶，或這件案件用過的帳戶（`org.account_usable_for_case`）。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
+不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`，以及 0535 加的 `org.consent_records.recorded_by_org_id` 與 `org.repair_internal_notes.author_org_id`。別的組織上傳的圖對前一手關上。收款帳戶兩邊都只讀得到自己登錄的，以及自己今天經手的案件用過或設為預設的（`org.handed_over('payment_account')`，0535）。告知同意與修繕的內部備註，兩邊各自只讀得到自己寫的，寫的組織由觸發器核對，不能填別人。入帳與預設帳戶只能用今天的經手方登錄的帳戶（`org.account_of_case_handler`，0570）；更正換手之前的入帳，仍在原本的帳戶記反向分錄（`org.account_usable_for_case`）。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
+
+委託結束的換手（0570，ADR-0123）：`registry.hand_over_ended_mandate` 把一件已結束的委託底下的代管租賃案件交給屋主，條件與起日由資料庫判斷；`registry.reconcile_case_handlers` 每日對帳，補交漏掉的，並在同一家業者的新委託開始後換回。接手的組織經 `org.enter_handled_record` 切到案件的資料所在的組織，交易設定 `app.actor_org_id` 記動作的人所屬的組織（`org.acting_org()`）。自己經手、資料放在別的組織的案件，另有 `handler_read` 讀取政策，給清單與總覽用。沒有屋主能接手的案件由 `registry.case_without_successor` 回答。上線時已經無效的委託由 0572 換手一次。
+
+接手的組織用自己的收款帳戶時（0570），`org.bring_handler_account` 把那個帳戶以同一個編號帶一份到案件的資料所在的組織，`registered_by_org_id` 記接手的組織，所以 `org.payment_accounts` 的主鍵是 `(org_id, id)`。名稱與停用狀態每次選用時更新。`org.account_of_case_handler` 判斷帳戶是不是今天的經手方登錄的，入帳與設定預設帳戶都用它。
+
+物件列 `org.properties` 多一條讀取政策 `properties_case_handler_read`（0570）：交易切到接手的案件時，讀得到那一件案件的租賃單位的物件列。業者因為申請而有的物件列在委託結束後照舊看不到。
+
+續約關係 `org.case_renewals` 多一欄 `source_org_id`（0571）：來源案件放在哪個組織。屋主接手後的續約，新案件建在屋主自己的組織，來源案件留在前一手的組織。
 
 經手過、今天不再經手的組織仍持有這個租賃單位時，`registry.unit_case_facts` 只回「有人占用」（狀態固定、迄日空值）。`registry.write_back_on_case_end` 不寫回它的動產（0534）。
 

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { FIXTURE_HINT, NO_REPAIR_CASE, PAGER, NO_REPAIR_RECORD, NO_TERMINABLE_CASE, ownerRepairFlow, pickManagedLease, pickReportedRepair, pickTerminableCase, REPAIR_PREFIX, terminateFlow, UI, viewButtonName } from './demo-acceptance-mandate.mjs';
+import { FIXTURE_HINT, NO_REPAIR_CASE, NO_REPAIR_RECORD, NO_TERMINABLE_CASE, ownerRepairFlow, pickHandedOverLease, pickReportedRepair, pickTerminableCase, REPAIR_PREFIX, terminateFlow, UI } from './demo-acceptance-mandate.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const FAST = { timeoutMs: 20, intervalMs: 1, sleep: async () => {}, now: ((t) => () => (t += 10))(0) };
@@ -37,15 +37,10 @@ test('pickTerminableCase：只取業者主辦、生效中的委託管理案件',
   assert.equal(pickTerminableCase(null), null);
 });
 
-test('pickManagedLease 與 pickReportedRepair：只取生效中的租賃案件與驗收專用、已報修的修繕', () => {
-  assert.equal(pickManagedLease([mandate(), lease({ state: 'closed' }), lease()]).id, 'L1');
+test('pickHandedOverLease 與 pickReportedRepair：只取生效中的租賃案件與驗收專用、已報修的修繕', () => {
+  assert.equal(pickHandedOverLease([mandate(), lease({ state: 'closed' }), lease()]).id, 'L1');
   assert.equal(pickReportedRepair([view({ state: 'in_progress' }), view({ id: 'R2', description: '別人建的報修' }), view({ id: 'R3' })]).id, 'R3');
   assert.equal(pickReportedRepair([view({ state: 'completed' })]), null);
-});
-
-test('viewButtonName：與列表的「查看」按鈕名稱相同，超過 20 字時截斷加刪節號', () => {
-  assert.equal(viewButtonName('水龍頭滴水'), '查看修繕紀錄：水龍頭滴水');
-  assert.equal(viewButtonName('一'.repeat(25)), `查看修繕紀錄：${'一'.repeat(20)}…`);
 });
 
 test('terminateFlow：沒有生效中的委託管理案件時判失敗（不略過），訊息寫出補資料的做法', async () => {
@@ -63,31 +58,34 @@ test('terminateFlow：開案件頁，在「終止委託」區按鈕、填原因�
   assert.match((await terminateFlow({ page, api: { ...api, caseDetail: async () => res({ data: { case: { state: 'terminated' } } }) }, poll: FAST })).detail, /terminated/);
 });
 
-test('ownerRepairFlow：沒有代管租賃案件、沒有已報修的修繕時各自判失敗', async () => {
+const HOST_GONE = async () => res({ error: '找不到案件' }, 404);
+
+test('ownerRepairFlow：沒有屋主接手的租賃案件、沒有已報修的修繕時各自判失敗', async () => {
   const { page: ownerPage } = fakePage();
   await assert.rejects(ownerRepairFlow({ ownerPage, api: { cases: async () => res({ data: [mandate()] }) }, poll: FAST }), (e) => e.message === NO_REPAIR_CASE);
-  const api = { cases: async () => res({ data: [lease()] }), hostRepairs: async () => res({ data: [view({ state: 'in_progress' })] }) };
+  const api = { cases: async () => res({ data: [lease()] }), ownerRepairs: async () => res({ data: [view({ state: 'in_progress' })] }) };
   await assert.rejects(ownerRepairFlow({ ownerPage, api, poll: FAST }), (e) => e.message === NO_REPAIR_RECORD);
 });
 
-test('ownerRepairFlow：屋主端沒有標示由屋主處理時失敗', async () => {
+test('ownerRepairFlow：沒有標示屋主能處理時失敗；業者仍讀得到時失敗', async () => {
   const { page: ownerPage } = fakePage();
-  const api = { cases: async () => res({ data: [lease()] }), hostRepairs: async () => res({ data: [view()] }), ownerRepairs: async () => res({ data: [view()], meta: { canOwnerHandle: false } }) };
-  await assert.rejects(ownerRepairFlow({ ownerPage, api, poll: FAST }), /canOwnerHandle/);
+  const cases = async () => res({ data: [lease()] });
+  const repairs = (canManage) => async () => res({ data: [view()], meta: { canManage } });
+  await assert.rejects(ownerRepairFlow({ ownerPage, api: { cases, hostRepairs: HOST_GONE, ownerRepairs: repairs(false) }, poll: FAST }), /canManage/);
+  await assert.rejects(ownerRepairFlow({ ownerPage, api: { cases, hostRepairs: async () => res({ data: [view()] }), ownerRepairs: repairs(true) }, poll: FAST }), /不是 404/);
 });
 
-test('ownerRepairFlow：屋主端與業者端有一邊不是處理中就失敗；兩邊都是處理中才通過', async () => {
+test('ownerRepairFlow：開屋主的案件頁，在那一筆修繕按開始處理並確認；讀回不是處理中時失敗', async () => {
   const { page: ownerPage, log } = fakePage();
-  const base = { cases: async () => res({ data: [lease()] }) };
-  const list = (state) => async () => res({ data: [view({ state })], meta: { canOwnerHandle: true } });
-  const api = { ...base, hostRepairs: async () => res({ data: [view({ state: 'reported' })] }), ownerRepairs: list('in_progress') };
-  await assert.rejects(ownerRepairFlow({ ownerPage, api, poll: FAST }), /不是處理中/);
+  const base = { cases: async () => res({ data: [lease()] }), hostRepairs: HOST_GONE };
+  const list = (state) => res({ data: [view({ state })], meta: { canManage: true } });
+  await assert.rejects(ownerRepairFlow({ ownerPage, api: { ...base, ownerRepairs: async () => list('reported') }, poll: FAST }), /不是處理中/);
   let n = 0;
-  const hostAfter = async () => res({ data: [view({ state: n++ === 0 ? 'reported' : 'in_progress' })] });
-  const done = await ownerRepairFlow({ ownerPage, api: { ...base, hostRepairs: hostAfter, ownerRepairs: list('in_progress') }, poll: { ...FAST, timeoutMs: 1000 } });
-  assert.match(done.detail, /業者端讀到同一個狀態/);
+  const done = await ownerRepairFlow({ ownerPage, api: { ...base, ownerRepairs: async () => list(n++ === 0 ? 'reported' : 'in_progress') }, poll: { ...FAST, timeoutMs: 1000 } });
+  assert.match(done.detail, /處理中/);
   const at = (needle) => log.findIndex((l) => l.includes(needle));
-  assert.ok(log[0].includes('/owner/cases/L1'));
+  assert.ok(log[0].includes('/cases/L1') && !log[0].includes('/owner/'));
+  assert.ok(log.some((l) => l.includes('listitem') && l.includes(`${REPAIR_PREFIX}01：水龍頭滴水`)));
   assert.ok(at(UI.ownerRepair.tab) < at(UI.ownerRepair.start) && at(UI.ownerRepair.start) < at(UI.ownerRepair.startConfirm));
 });
 
@@ -109,103 +107,13 @@ test('ownerRepairFlow：先回報剩幾筆驗收專用、已報修的修繕；�
   const seen = [];
   const { page: ownerPage } = fakePage();
   const cases = async () => res({ data: [lease()] });
-  const exhausted = { cases, hostRepairs: async () => res({ data: [view({ state: 'in_progress' }), view({ id: 'R9', description: '別人建的報修' })] }) };
+  const exhausted = { cases, ownerRepairs: async () => res({ data: [view({ state: 'in_progress' }), view({ id: 'R9', description: '別人建的報修' })] }) };
   await assert.rejects(ownerRepairFlow({ ownerPage, api: exhausted, poll: FAST, onRemaining: (n) => seen.push(n) }), (e) => e.message === NO_REPAIR_RECORD);
   assert.deepEqual(seen, [0]);
   const some = [];
-  const api = { cases, hostRepairs: async () => res({ data: [view(), view({ id: 'R2', description: `${REPAIR_PREFIX}02：水龍頭滴水` }), view({ id: 'R3', state: 'in_progress' })] }), ownerRepairs: async () => res({ data: [view()], meta: { canOwnerHandle: false } }) };
-  await assert.rejects(ownerRepairFlow({ ownerPage, api, poll: FAST, onRemaining: (n) => some.push(n) }), /canOwnerHandle/);
+  const api = { cases, ownerRepairs: async () => res({ data: [view(), view({ id: 'R2', description: `${REPAIR_PREFIX}02：水龍頭滴水` }), view({ id: 'R3', state: 'in_progress' })], meta: { canManage: false } }) };
+  await assert.rejects(ownerRepairFlow({ ownerPage, api, poll: FAST, onRemaining: (n) => some.push(n) }), /canManage/);
   assert.deepEqual(some, [2]);
-});
-
-// ---- #1419：目標不在修繕清單第一頁時，翻頁找到它 ----
-// 會翻頁的假畫面：pages 是每一頁上有的「查看」按鈕名稱。只模擬這一支流程用到的元件：
-// 查看按鈕（getByRole button）、分頁的「下一頁」（getByTitle）、其餘的點擊只記錄。
-function paginatedPage(pages) {
-  const log = [];
-  let current = 0;
-  const onPage = (name) => pages[current].includes(name);
-  const button = (name) => {
-    const target = { first: () => target };
-    return Object.assign(target, {
-      count: async () => (name instanceof RegExp ? pages[current].filter((n) => name.test(n)).length : onPage(name) ? 1 : 0),
-      waitFor: async () => {
-        if (!(name instanceof RegExp ? pages[current].some((n) => name.test(n)) : onPage(name))) throw new Error(`locator.waitFor: Timeout exceeded. waiting for getByRole('button', { name: ${String(name)} })`);
-      },
-      click: async () => {
-        log.push(`click:${String(name)}@${current + 1}`);
-        if (!onPage(name)) throw new Error(`locator.click: Timeout 15000ms exceeded. waiting for getByRole('button', { name: '${String(name)}' }).first()`);
-      },
-    });
-  };
-  const next = {
-    count: async () => 1,
-    getAttribute: async () => (current >= pages.length - 1 ? 'true' : 'false'),
-    click: async () => {
-      log.push('click:下一頁');
-      if (current < pages.length - 1) current += 1;
-    },
-  };
-  const noop = () => ({ click: async () => log.push('click'), waitFor: async () => {}, getByRole: () => ({ click: async () => log.push('click') }) });
-  const page = {
-    goto: async (path) => log.push(`goto:${path}`),
-    locator: () => ({ first: () => ({ waitFor: async () => {} }) }),
-    getByRole: (role, opts) => (role === 'button' && opts?.name !== UI.ownerRepair.start ? button(opts.name) : noop()),
-    getByTitle: (text) => (text === PAGER.next ? next : { count: async () => 0 }),
-  };
-  return { page, log, at: () => current + 1 };
-}
-const repairApi = (target) => ({
-  cases: async () => res({ data: [lease()] }),
-  hostRepairs: async () => res({ data: [view({ id: 'R19', description: target })] }),
-  ownerRepairs: async () => res({ data: [view({ id: 'R19', description: target })], meta: { canOwnerHandle: true } }),
-});
-
-test('ownerRepairFlow：目標在第 2 頁時，翻到第 2 頁才按「查看」（#1419）', async () => {
-  const target = `${REPAIR_PREFIX}19：水龍頭滴水`;
-  const first = Array.from({ length: 20 }, (_, i) => viewButtonName(`${REPAIR_PREFIX}${String(41 - i)}：水龍頭滴水`));
-  const { page, log, at } = paginatedPage([first, [viewButtonName(target)]]);
-  await ownerRepairFlow({ ownerPage: page, api: repairApi(target), poll: FAST }).catch((e) => {
-    if (!/不是處理中/.test(e.message)) throw e;
-  });
-  assert.equal(at(), 2);
-  assert.ok(log.indexOf('click:下一頁') >= 0, '沒有翻頁');
-  assert.ok(log.indexOf('click:下一頁') < log.findIndex((l) => l.startsWith(`click:${viewButtonName(target)}`)));
-});
-
-test('ownerRepairFlow：目標在第 1 頁時不翻頁，照舊（#1419）', async () => {
-  const target = `${REPAIR_PREFIX}30：水龍頭滴水`;
-  const { page, log } = paginatedPage([[viewButtonName(target)], [viewButtonName('別頁')]]);
-  await ownerRepairFlow({ ownerPage: page, api: repairApi(target), poll: FAST }).catch((e) => {
-    if (!/不是處理中/.test(e.message)) throw e;
-  });
-  assert.ok(!log.includes('click:下一頁'));
-  assert.ok(log.some((l) => l.startsWith(`click:${viewButtonName(target)}@1`)));
-});
-
-test('ownerRepairFlow：每一頁都找不到目標時，翻到最後一頁就停，失敗訊息仍寫出等的是哪個元件（#1355 不變）', async () => {
-  const target = `${REPAIR_PREFIX}19：水龍頭滴水`;
-  const { page, log } = paginatedPage([[viewButtonName('甲')], [viewButtonName('乙')], [viewButtonName('丙')]]);
-  await assert.rejects(ownerRepairFlow({ ownerPage: page, api: repairApi(target), poll: FAST }), (e) => /waiting for getByRole\('button'/.test(e.message) && e.message.includes(target));
-  assert.equal(log.filter((l) => l === 'click:下一頁').length, 2);
-});
-
-// 這組測試在 CI 不安裝套件時執行，所以不 require antd；對照的是原始檔寫的事實：
-// 畫面用 antd 繁中語系，修繕清單用的表格不覆寫分頁器的文字、每頁 LIST_PAGE_SIZE 筆。
-test('畫面的分頁器用 antd 繁中語系且不覆寫文字；修繕清單用 ListTable，每頁 20 筆、只有一頁時隱藏分頁器', () => {
-  const read = (path) => readFileSync(join(ROOT, path), 'utf8');
-  const provider = read('src/components/AppConfigProvider.tsx');
-  assert.match(provider, /import zhTW from 'antd\/locale\/zh_TW'/);
-  assert.match(provider, /<ConfigProvider locale=\{zhTW\}/);
-  const listTable = read('src/components/page/ListTable.tsx');
-  const pagination = listTable.slice(listTable.indexOf('pagination={{'), listTable.indexOf('}}', listTable.indexOf('pagination={{')));
-  assert.ok(pagination.includes('pageSize: LIST_PAGE_SIZE'));
-  assert.ok(pagination.includes('hideOnSinglePage: true'));
-  assert.ok(!/\blocale\b/.test(pagination), '分頁器的文字不得在 ListTable 覆寫，否則「下一頁」不再是語系的值');
-  assert.match(listTable, /export const LIST_PAGE_SIZE = 20;/);
-  const repairList = read('src/components/repairs/RepairList.tsx');
-  assert.match(repairList, /import ListTable from '@\/components\/page\/ListTable'/);
-  assert.match(repairList, /<ListTable<RepairView>/);
 });
 
 test('FIXTURE_HINT 寫出補資料的 workflow 與目標數的常數', () => {

@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1707-RETIRE-OLD-TESTS",
-  "title": "清掉沒人用的舊腳本測試，雲端執行只留一種例外（#1707）",
+  "change_id": "RENT-1594-OWNER-TAKES-OVER",
+  "title": "委託管理結束後，原本的租約由屋主接著處理（#1594，後端）",
   "mode": "major",
-  "handoff_issue": 1707
+  "handoff_issue": 1594
 }

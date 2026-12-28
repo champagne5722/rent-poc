@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { dataOrgId } from '@/lib/authorize';
 import { caseNotFound } from '@/lib/case-store/route';
 import { discardPhoto, getFileStore, PHOTO_ERROR_MESSAGES, readPhotoUpload, storePhoto, type StoredPhoto } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -28,12 +29,12 @@ export async function POST(request: NextRequest, { params }: RepairRouteCtx) {
   const caption = parseCaption(form.get('caption') ?? undefined);
   if (!caption.ok) return jsonError(400, caption.error);
 
-  // 第一個交易：權限與狀態檢查，取得組織 ID。沒通過就不寫檔
+  // 第一個交易：權限與狀態檢查，取得資料所在的組織（檔案跟著案件放）。沒通過就不寫檔
   const pre: { orgId: string } = { orgId: '' };
-  const denied = await inHostOrgTx('repair.manage', ids.caseId, async (tx, rc) => {
+  const denied = await inHostOrgTx('repair.manage', ids.caseId, async (tx) => {
     const checked = await checkCanAddRepairPhoto(tx, ids.caseId, ids.repairId);
     if (!checked.ok) return photoFailureResponse(checked.reason);
-    pre.orgId = rc.orgId;
+    pre.orgId = dataOrgId(tx);
     return jsonOk({ ok: true });
   });
   if (denied.status !== 200) return denied;

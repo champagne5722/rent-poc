@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { appendAudit, verifyChain } from '../../audit';
 import { assignBroker, brokerCandidates } from '../../brokering';
 import { addRemitterId, cancelPeriodsAfterTermination, changeSocialHousing, setDefaultAccounts } from '../../case-ledger';
-import { abandonCase, replaceTenantMemberEmail } from '../../case-store';
+import { abandonCase, replaceTenantMemberEmail, withCaseHandlerTx } from '../../case-store';
 import { dispatch } from '../../case-store/dispatch';
 import { getContract, saveDraft, setReviewDelivery } from '../../contracts';
 import { parseObjectKey, type FileStore } from '../../file-store';
@@ -218,9 +218,10 @@ describe('示範案件：建置日之後的另一天補資料', () => {
     expect(first.failed).toBe(0);
     expect(first.skipped).toEqual({
       '仲介成交的租約（委託租賃已結束，經紀業者不能再補說明書）': 1,
-      '入住點交（案件已過生效中）': 6,
+      // L-06c 的委託已終止，由屋主接手（#1594），不列
+      '入住點交（案件已過生效中）': 5,
       '入住點交（租約還沒生效）': 1,
-      '入帳確認（案件已結案）': 4,
+      '入帳確認（案件已結案）': 3,
       '入帳確認（租約還沒生效）': 1,
       '修繕紀錄（租約還沒生效）': 1,
     });
@@ -564,19 +565,23 @@ describe('停在說明書與租約送簽之間，委託管理被終止；暫存�
     });
   }, 600_000);
 
-  it('委託管理已終止：租約沒有送簽，有回報原因，沒有改送沙盒', async () => {
-    expect(resent).toEqual(['draft']);
-    expect(await stateOf(old, 'L-05c')).toBe('signing');
+  it('委託管理已終止：案件由屋主接手，補資料不碰它，業者讀不到，也沒有改送沙盒', async () => {
+    expect(resent).toEqual([]);
     for (const r of [report, second]) {
-      expect(r.skipped['仲介成交的租約（失敗：委託管理已結束，代管業者不能再送簽）']).toBe(1);
+      expect(r.skipped['示範案件（示範站上找不到，或已由屋主接手）']).toBe(1);
       expect(r.rerouted.contract).toBe(0);
     }
   });
 
-  it('已送簽的說明書簽完，網站因此放棄得了這件案件', async () => {
-    expect(await all(old, 'L-05c', 'SELECT status FROM org.documents WHERE case_id = $1')).toEqual([{ status: 'completed' }]);
+  it('屋主接手後看到的是停下來那一刻的內容：租約還是草稿，說明書還在簽', async () => {
+    const owner = old.orgs.get('OW-CHEN')!;
+    const caseId = old.cases.get('L-05c')!;
+    const seen = await withCaseHandlerTx({ kind: 'org', orgId: owner.orgId, hasPracticeEntity: false, userId: owner.admin.userId, partyId: owner.admin.partyId, role: 'admin', requestId: 't' }, { caseId, action: 'case.read_summary' }, async (tx) => ({
+      contracts: (await tx.query('SELECT status FROM org.contracts WHERE case_id = $1', [caseId])).rows,
+      documents: (await tx.query('SELECT status FROM org.documents WHERE case_id = $1', [caseId])).rows,
+    }));
+    expect(seen).toEqual({ contracts: [{ status: 'draft' }], documents: [{ status: 'signing' }] });
     expect(await unsavedSigned(old)).toEqual([]);
-    await inHost(old, 'L-05c', async (tx, caseId) => expect((await abandonCase(tx, caseId, { actorPartyId: old.orgs.get('A')!.admin.partyId, reason: '委託管理已終止' })).ok).toBe(true));
   });
 
   it('重跑清掉走到生效的租約留下的暫存', async () => {

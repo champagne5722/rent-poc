@@ -1,6 +1,7 @@
 import {
   AUDIT_TABLES,
   CONTROL_TABLE_EXCEPTIONS,
+  CROSS_ORG_FOREIGN_KEY_EXCEPTIONS,
   CROSS_ORG_UNIQUE_KEY_EXCEPTIONS,
   DEFINER_ONLY_TABLES,
   ORG_DEFINER_ONLY_TABLES,
@@ -183,7 +184,7 @@ export async function viewViolations(q: CatalogQuery): Promise<string[]> {
 
 /**
  * 外鍵穿透（陷阱 5）：凡是參照 org 表的外鍵，被參照欄位與參照欄位都必須含 org_id，而且位置相同。
- * 單欄外鍵會讓別的組織用 ID 探測某一列是否存在（RLS 不約束外鍵檢查）。
+ * 單欄外鍵會讓別的組織用 ID 探測某一列是否存在（RLS 不約束外鍵檢查）。例外登記在 CROSS_ORG_FOREIGN_KEY_EXCEPTIONS。
  */
 export async function foreignKeyViolations(q: CatalogQuery): Promise<string[]> {
   const rows = await q<{ child: string; name: string; child_cols: string[]; parent: string; parent_cols: string[] }>(
@@ -197,7 +198,10 @@ export async function foreignKeyViolations(q: CatalogQuery): Promise<string[]> {
       WHERE con.contype = 'f' AND pn.nspname = 'org' ORDER BY 1, 2`,
   );
   const violations: string[] = [];
+  const names = new Set(rows.map((r) => `${r.child}.${r.name}`));
+  for (const name of Object.keys(CROSS_ORG_FOREIGN_KEY_EXCEPTIONS)) if (!names.has(name)) violations.push(`例外清單的外鍵 ${name} 不存在`);
   for (const r of rows) {
+    if (CROSS_ORG_FOREIGN_KEY_EXCEPTIONS[`${r.child}.${r.name}`]) continue;
     const at = r.parent_cols.indexOf('org_id');
     if (at === -1 || r.child_cols[at] !== 'org_id') {
       violations.push(`${r.child} 的外鍵 ${r.name}（${r.child_cols.join(', ')}）→ ${r.parent}（${r.parent_cols.join(', ')}）沒有成對的 org_id`);

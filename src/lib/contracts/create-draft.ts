@@ -10,10 +10,12 @@ import {
   leaseOutCaseKindOn,
   linkBrokeringCase,
   linkRenewal,
+  inSourceOrg,
   lockRenewalSource,
   loadPracticeEligibility,
   notifyMandatorToFillContact,
   renewalBlock,
+  renewalPropertyOf,
   routingForNewCase,
   SOURCE_REQUEST_INVALID_CODE,
   SOURCE_REQUEST_INVALID_MESSAGE,
@@ -40,7 +42,7 @@ import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
 import { withPremisesMark } from '../premises-mark/contract-draft';
-import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, MasterLeaseContractFields, SubleaseContractFields } from '../types';
+import type { Contract, LeaseContractFields, LettingMandateContractFields, ManagementContractFields, MasterLeaseContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
 import { coveringMasterLeaseCaseOf } from './covering-master-lease';
 import { managedLessorContactOf } from './managed-lessor-contact';
@@ -99,7 +101,7 @@ export interface PropertyDraftInput {
    * 續約（#1473）：新案件續約自這一件來源案件，出租人成員與來源案件相同。只由 createRenewalCaseDraft 設定，
    * route 不讀請求內容。來源案件必須已由 createRenewalCaseDraft 鎖住並檢查過。
    */
-  renewal?: { sourceCaseId: string; lessorPartyId: string };
+  renewal?: { sourceCaseId: string; sourceOrgId: string; sourceContract: Contract; lessorPartyId: string };
 }
 
 /** 從物件與案件種類建立（MIL-209，ADR-0030）。 */
@@ -213,10 +215,15 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   if (input.renewal) {
     // 續約（#1474）：以上面的新草稿為底，蓋上來源案件目前的租賃契約。出租人、房子的標示、登記標示（premises，物件現在沒有時不帶上一份的舊值）、權利範圍、設備附件留新草稿的值。
     // 每個鍵取哪一份由 renewal-draft.ts 的 RENEWAL_KEY_SOURCE 決定
-    const source = await getCase(tx, input.renewal.sourceCaseId);
-    const sourceContract = source?.currentContractId ? await getContract(tx, source.currentContractId, 'share') : null;
-    if (!source || !sourceContract) throw new Error(`續約的來源案件 ${input.renewal.sourceCaseId} 找不到目前的契約`);
-    fields = await renewalFieldsFrom(tx, { caseId: source.id, contract: sourceContract }, fields as LeaseContractFields);
+    const { sourceCaseId, sourceOrgId, sourceContract } = input.renewal;
+    fields = await renewalFieldsFrom(tx, { caseId: sourceCaseId, contract: sourceContract }, fields as LeaseContractFields);
+    if (sourceOrgId !== actor.orgId) {
+      // 接手自前一手（#1594）：示意圖的檔案與資料列在前一手的組織，不引用，由屋主重新上傳。
+      // 收款帳號是前一手登錄的，下面在自己的組織讀不到，所以遮罩與版本號會一起拿掉
+      const { layoutDiagramId: _diagram, ...rest } = fields as LeaseContractFields & { layoutDiagramId?: string };
+      void _diagram;
+      fields = rest as LeaseContractFields;
+    }
     // 收款帳號（#1336）：完整帳號不在合約欄位，欄位只帶了遮罩與版本號。帳號在建立草稿之後複製（帳號表要草稿列先存在）。
     // 讀不到帳號（帳號表沒有那一列，或目前的身分讀不到）時，草稿不留遮罩與版本號，免得有遮罩卻沒有帳號
     renewalPayee = await preparePayeeCopy(tx, sourceContract.id, fields as LeaseContractFields);
@@ -245,7 +252,7 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   await renewalPayee?.commit(contractId);
   await attachContract(tx, caseId, contractId, { actor: { partyId: actor.partyId }, now });
   if (inquiry) await markInquiryDrafted(tx, input.inquiryId as string, contractId);
-  if (input.renewal) await linkRenewal(tx, { caseId, sourceCaseId: input.renewal.sourceCaseId, actorPartyId: actor.partyId, now });
+  if (input.renewal) await linkRenewal(tx, { caseId, sourceCaseId: input.renewal.sourceCaseId, sourceOrgId: input.renewal.sourceOrgId, actorPartyId: actor.partyId, now });
   return { kind: 'created', contractId, caseId, caseKind };
 }
 
@@ -259,19 +266,30 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
  */
 export async function createRenewalCaseDraft(tx: OrgTx, actor: DraftActor, input: { sourceCaseId: string }, at?: Date): Promise<DraftCreateResult> {
   const now = at ?? (await dbNow(tx));
-  const source = await lockRenewalSource(tx, actor.orgId, input.sourceCaseId);
+  // 來源案件的鎖與檢查在它的資料所在的組織做，新案件建在自己的組織
+  const checked = await inSourceOrg(tx, actor.orgId, input.sourceCaseId, async (sourceOrgId) => {
+    const source = await lockRenewalSource(tx, sourceOrgId, input.sourceCaseId);
+    if (!source) return null;
+    const block = await renewalBlock(tx, source);
+    if (block) return { source, block };
+    // 出租人成員與來源案件相同。來源案件沒有現任出租人是資料不一致，不悄悄改用呼叫者
+    const lessor = await findActiveMemberIdentity(tx, source.id, 'lessor');
+    if (!lessor) throw new Error(`續約的來源案件 ${source.id} 找不到出租人成員`);
+    const contractId = (await getCase(tx, source.id))?.currentContractId;
+    const contract = contractId ? await getContract(tx, contractId, 'share') : null;
+    if (!contract) throw new Error(`續約的來源案件 ${source.id} 找不到目前的契約`);
+    return { source, block: null, lessor, contract };
+  });
+  const source = checked?.source;
+  const propertyId = source ? await renewalPropertyOf(tx, actor.orgId, source) : null;
   // 這個物件現在不是屋主自己出租（靠申請持有，是業者的角色）時，新案件不會是租賃自管，與「不是租賃自管的案件」同一個回應
-  if (!source || !source.propertyId || !source.rentalUnitId || (await hostRoleOn(tx, source.rentalUnitId)) !== 'owner') return { kind: 'property_not_found' };
-  const block = await renewalBlock(tx, source);
-  if (block) return { kind: 'refused', status: 409, message: block.message, code: block.code };
-  // 出租人成員與來源案件相同。來源案件沒有現任出租人是資料不一致，不悄悄改用呼叫者
-  const lessor = await findActiveMemberIdentity(tx, source.id, 'lessor');
-  if (!lessor) throw new Error(`續約的來源案件 ${source.id} 找不到出租人成員`);
+  if (!source || !propertyId || !source.rentalUnitId || (await hostRoleOn(tx, source.rentalUnitId)) !== 'owner') return { kind: 'property_not_found' };
+  if (checked.block) return { kind: 'refused', status: 409, message: checked.block.message, code: checked.block.code };
   // 共同承租人不在這裡加：送簽時才帶入續約案件（carryRenewalCoLessees，#1475），和承租人本人同一條規則
   return createCaseDraftFromProperty(
     tx,
     actor,
-    { propertyId: source.propertyId, caseKind: 'lease', renewal: { sourceCaseId: source.id, lessorPartyId: lessor.partyId } },
+    { propertyId, caseKind: 'lease', renewal: { sourceCaseId: source.id, sourceOrgId: source.orgId, sourceContract: checked.contract, lessorPartyId: checked.lessor.partyId } },
     now,
   );
 }

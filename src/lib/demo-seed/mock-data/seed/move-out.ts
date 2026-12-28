@@ -18,8 +18,9 @@ import { asOrg, hostAuthorize, StepBlocked, type HostRc } from './support';
 //
 // 兩條路：
 // - 退租點交：發起退租、建立並填寫退租點交、送出、承租人確認、業者記錄點交證明在系統外完成（租賃代管與轉租要等證明）、
-//   案件進結算中；已結案的再記一筆系統外結算。租賃：L-06a、L-06d；轉租：S-06a、S-06b。
-// - 結束此案件：委託管理終止或到期之後，屋主按「結束此案件」（L-06c）。包租案件也由屋主按（P-06），沒有退租點交。
+//   案件進結算中；已結案的再記一筆系統外結算。租賃：L-06a、L-06c、L-06d；轉租：S-06a、S-06b。
+//   委託管理終止之後由屋主接手的租賃（L-06c，#1594）走同一條路，每一步改由屋主的組織做，和自管一樣不用點交證明。
+// - 結束此案件：包租案件由屋主按（P-06），沒有退租點交。
 //
 // 權限：業者端的每一步先過與 route 相同的權限檢查（authorize，外部完成用 checkRecordAccess），時鐘撥到那一步的時間，
 // 所以委託已經到期、業者被凍結之後的寫入會被擋下，記成 blocked，不會靜默寫入。
@@ -42,7 +43,6 @@ export type MoveOutTarget = 'settling' | 'closed';
 /** 這件案件要走退租點交的路到哪一步。不走這條路的回 null。 */
 export function moveOutTargetOf(rec: CaseRec): MoveOutTarget | null {
   if (rec.kind !== 'lease' && rec.kind !== 'sublease') return null;
-  if (rec.kind === 'lease' && rec.endedBy === 'owner_ended') return null;
   return rec.state === 'settling' || rec.state === 'closed' ? rec.state : null;
 }
 
@@ -69,9 +69,19 @@ export function moveOutAt(rec: MoveOutRec): Date {
   return at(moveOutDateOf(rec), 20);
 }
 
+/** 退租與結案由誰做：委託結束後由屋主接手的案件是屋主的組織，其他是主辦組織。 */
+function handlerOf(rec: MoveOutRec) {
+  return (rec.kind === 'lease' && rec.handledBy) || rec.host;
+}
+
 /** 案件的主辦組織做一步（asOrg）。 */
 export async function asHost<T, C = unknown>(ctx: SeedCtx, rec: MoveOutRec, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<C>, fn: (tx: OrgTx, checked: C) => Promise<T>): Promise<T> {
   return asOrg(ctx, rec.host, when, kind, check, fn);
+}
+
+/** 退租與結案的一步，由經手方做。權限檢查會把交易切到案件資料所在的組織。 */
+async function asHandler<T, C = unknown>(ctx: SeedCtx, rec: MoveOutRec, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<C>, fn: (tx: OrgTx, checked: C) => Promise<T>): Promise<T> {
+  return asOrg(ctx, handlerOf(rec), when, kind, check, fn);
 }
 
 export function failed(what: string, reason: string): never {
@@ -86,8 +96,8 @@ interface MoveOutState {
 }
 
 async function readState(ctx: SeedCtx, rec: MoveOutRec, caseId: string): Promise<MoveOutState> {
-  const org = orgOf(ctx, rec.host);
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+  const org = orgOf(ctx, handlerOf(rec));
+  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId, record: { kind: 'case', id: caseId } }, async (tx) => {
     const { rows } = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId]);
     const { rows: inspections } = await tx.query<{ id: string; state: string }>(
       `SELECT id, state FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out' AND state <> 'withdrawn' AND org_id = current_setting('app.org_id', true)`,
@@ -117,8 +127,7 @@ export async function runMoveOut(ctx: SeedCtx, rec: MoveOutRec, target: MoveOutT
   const caseId = ctx.cases.get(rec.code as CaseCode);
   if (!caseId) return;
   const label = `退租與結案：${rec.code}（${target}）`;
-  const org = orgOf(ctx, rec.host);
-  const actor = org.admin.partyId;
+  const actor = orgOf(ctx, handlerOf(rec)).admin.partyId;
   const times = moveOutTimes(rec);
   let changed = false;
   try {
@@ -131,12 +140,12 @@ export async function runMoveOut(ctx: SeedCtx, rec: MoveOutRec, target: MoveOutT
         break;
       }
       if (now.state === 'active') {
-        const started = await asHost(ctx, rec, times.start, 'move_out.start', hostAuthorize('move_out.start', caseId), (tx) => startMoveOut(tx, { caseId, actorPartyId: actor, now: times.start }));
+        const started = await asHandler(ctx, rec, times.start, 'move_out.start', hostAuthorize('move_out.start', caseId), (tx) => startMoveOut(tx, { caseId, actorPartyId: actor, now: times.start }));
         if (!started.ok) failed('發起退租', started.reason);
       } else if (now.state === 'move_out') {
         await stepInspection(ctx, rec, caseId, now, actor, times);
       } else if (now.state === 'settling') {
-        const settled = await asHost(ctx, rec, times.settle, 'move_out.settle', hostAuthorize('case.close', caseId), (tx) =>
+        const settled = await asHandler(ctx, rec, times.settle, 'move_out.settle', hostAuthorize('case.close', caseId), (tx) =>
           recordSettlement(tx, { caseId, method: 'external', settledOn: moveOutDateOf(rec), note: '押金已在系統外結算並返還', unsettledReason: '押金已在系統外結算並返還，平台的押金台帳沒有沖帳', evidence: null, actorPartyId: actor, path: 'host_org', now: times.settle }),
         );
         if (!settled.ok) failed('系統外結算', settled.failure.reason);
@@ -160,14 +169,14 @@ export async function runMoveOut(ctx: SeedCtx, rec: MoveOutRec, target: MoveOutT
 async function stepInspection(ctx: SeedCtx, rec: MoveOutRec, caseId: string, now: MoveOutState, actor: string, times: ReturnType<typeof moveOutTimes>): Promise<void> {
   const authorizeRecord = hostAuthorize('inspection.record', caseId);
   if (!now.inspection) {
-    const created = await asHost(ctx, rec, times.create, 'move_out.create', authorizeRecord, (tx) => createInspection(tx, { caseId, kind: 'move_out', actorPartyId: actor, now: times.create }));
+    const created = await asHandler(ctx, rec, times.create, 'move_out.create', authorizeRecord, (tx) => createInspection(tx, { caseId, kind: 'move_out', actorPartyId: actor, now: times.create }));
     if (!created.ok) failed('建立退租點交', created.reason);
     return;
   }
   const recordId = now.inspection.id;
   if (now.inspection.state === 'draft') {
     // 先填內容：點交日、電與瓦斯度數、每一列設備的狀態。再送出
-    await asHost(ctx, rec, times.create, 'move_out.update', authorizeRecord, async (tx) => {
+    await asHandler(ctx, rec, times.create, 'move_out.update', authorizeRecord, async (tx) => {
       const current = await tx.query<{ equipment_rows: { rowNo: number; movableId: string }[] }>(`SELECT equipment_rows FROM org.inspection_records WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [recordId]);
       const equipment = current.rows[0]?.equipment_rows ?? [];
       const faults = new Map((rec.moveOut?.faults ?? []).map((f) => [ctx.movables.get(f.movable), f]));
@@ -176,7 +185,7 @@ async function stepInspection(ctx: SeedCtx, rec: MoveOutRec, caseId: string, now
       const updated = await updateDraft(tx, { caseId, recordId, patch: { inspectedOn: moveOutDateOf(rec), meters: meterOn(ctx, moveOutDateOf(rec)), rows, note: rec.moveOut?.note ?? '' } });
       if (!updated.ok) failed('填寫退租點交', updated.reason);
     });
-    const submitted = await asHost(ctx, rec, times.submit, 'move_out.submit', authorizeRecord, (tx) => submitInspection(tx, { caseId, recordId, actorPartyId: actor, now: times.submit }));
+    const submitted = await asHandler(ctx, rec, times.submit, 'move_out.submit', authorizeRecord, (tx) => submitInspection(tx, { caseId, recordId, actorPartyId: actor, now: times.submit }));
     if (!submitted.ok) failed('送出退租點交', submitted.reason);
     return;
   }
@@ -194,7 +203,7 @@ async function stepInspection(ctx: SeedCtx, rec: MoveOutRec, caseId: string, now
   }
   if (now.inspection.state === 'confirmed') {
     // 轉租與租賃代管要等點交證明。證明走簽署，種子的簽署服務商沒有承租人端能簽，所以走業者記錄證明在系統外完成（與 route 同一個權限與事實檢查）
-    const done = await asHost(
+    const done = await asHandler(
       ctx,
       rec,
       times.external,
@@ -213,7 +222,7 @@ async function stepInspection(ctx: SeedCtx, rec: MoveOutRec, caseId: string, now
 }
 
 /** 結束此案件的屋主：案件第一個租賃單位所在物件的持有組織。 */
-function ownerOrgOf(ctx: SeedCtx, rec: LeaseCase | MasterLeaseCase) {
+function ownerOrgOf(ctx: SeedCtx, rec: MasterLeaseCase) {
   const unit = rec.units[0];
   const propertyCode = unit.split('/')[0];
   const property = ctx.data.properties.find((p) => p.code === propertyCode);
@@ -223,10 +232,9 @@ function ownerOrgOf(ctx: SeedCtx, rec: LeaseCase | MasterLeaseCase) {
 
 /**
  * 屋主按「結束此案件」，走 route 同一個入口（案件成員的交易，動作 case.release）。
- * 租賃（L-06c）：委託管理終止或到期之後，底下的代管租賃案件轉成已結案。
  * 包租（P-06）：租期已過，而且底下的轉租案件都結束了才放行，條件由資料函式判定。
  */
-export async function runReleaseAsOwner(ctx: SeedCtx, rec: LeaseCase | MasterLeaseCase, when: Date): Promise<void> {
+export async function runReleaseAsOwner(ctx: SeedCtx, rec: MasterLeaseCase, when: Date): Promise<void> {
   const caseId = ctx.cases.get(rec.code as CaseCode);
   if (!caseId) return;
   const label = `結束此案件：${rec.code}`;
