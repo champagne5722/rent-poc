@@ -19,12 +19,12 @@
       "proof_ref": "src/lib/termination-notices/termination-notice.pg.test.ts，7 項通過"
     },
     {
-      "item": "npm run verify（Node 26.15.1）",
+      "item": "併版前：npm run verify（Node 26.15.1）",
       "status": "verified",
-      "proof_ref": "npm run verify（Node 26.15.1，495b9da）通過：型別檢查、相關測試 14323 項通過 1413 項略過（需要真實 PostgreSQL，由完整 CI 執行）、node 測試 1188 項通過、lint"
+      "proof_ref": "npm run verify（Node 26.15.1，495b9da）通過：型別檢查、相關測試 14323 項通過 1413 項略過（需要真實 PostgreSQL，由完整 CI 執行）、node 測試 1188 項通過、lint。併版後沒有重跑，由完整 CI 檢查"
     },
     {
-      "item": "手動執行的完整 CI",
+      "item": "併版前：手動執行的完整 CI",
       "status": "verified",
       "proof_ref": "完整 CI（495b9da）全部通過，28311 項通過、12 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52185585766"
     },
@@ -32,6 +32,16 @@
       "item": "3 份必讀知識檔的指紋",
       "status": "verified",
       "proof_ref": "gate2 的指紋由本次實檔計算；GLOSSARY.md 新增「終止通知」，用改後的內容"
+    },
+    {
+      "item": "併入 dev、#1711、#1713、#1712 之後，有關的測試通過",
+      "status": "verified",
+      "proof_ref": "PGlite、Node 26.15.1：終止通知、權限判斷、點交證明代操作、期間重疊、包租實務流程、換手邊界、時鐘檢查與 #1712 的測試，共 16 個檔，3359 項通過、0 失敗、3 項略過（要多條連線）；另有 2 個真實 PostgreSQL 的測試檔本機沒有跑，由完整 CI 執行。這張的程式檔和併版前逐字相同，沒有為併版調整程式"
+    },
+    {
+      "item": "併版後：手動執行的完整 CI，不部署",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "推送後手動執行，還沒有結果"
     }
   ],
   "senior_pm_perspective": "單方終止第一次有依據、送達日與證明，太早的終止日在程式與資料庫都過不了。既有的「發起退租，原因選提前終止」還留著，所以「沒有依據的單方終止是 0 件」只對走終止通知的案件成立，要使用者決定何時拿掉舊路徑。",
@@ -104,6 +114,12 @@
         "description": "複審建議 4：第 2 關 skip_reason 的語氣比規格強",
         "resolution_status": "resolved",
         "resolution_note": "採用：已改寫成待使用者確認"
+      },
+      {
+        "type": "mismatch",
+        "description": "先前的盲審與複審讀過 PR 內文或議題留言，而且審的是併版前的 commit",
+        "resolution_status": "open",
+        "resolution_note": "blind_inputs_only 維持 false。主控會對併版後的 commit 重做隔離盲審，結果出來再照原文更新"
       }
     ],
     "raw_verdict": "PASS",
@@ -177,19 +193,19 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "npm run verify（Node 26.15.1，495b9da）通過：型別檢查、相關測試 14323 項通過 1413 項略過（需要真實 PostgreSQL，由完整 CI 執行）、node 測試 1188 項通過、lint；完整 CI（495b9da）全部通過，28311 項通過、12 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52185585766",
-      "status": "pass"
+      "delivered_evidence": "併版前：npm run verify（Node 26.15.1，495b9da）通過：型別檢查、相關測試 14323 項通過 1413 項略過（需要真實 PostgreSQL，由完整 CI 執行）、node 測試 1188 項通過、lint；完整 CI（495b9da）全部通過，28311 項通過、12 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52185585766。併版後的完整 CI 還沒有結果",
+      "status": "pending_stage2"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "第 1 次 FAIL，三項必改修正後複審 PASS，審查 commit 495b9da6，報告在 PR #1716 留言",
-      "status": "pass"
+      "delivered_evidence": "併版後的隔離盲審還沒做。先前（不是隔離盲審）：第 1 次 FAIL，三項必改修正後複審 PASS，審查 commit 495b9da6，報告在 PR #1716 留言",
+      "status": "pending_stage2"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
+    "ceo_decision_rounds": 1,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }

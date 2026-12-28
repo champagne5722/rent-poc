@@ -40,17 +40,17 @@
     {
       "module": "src/lib/access/、src/lib/audit/actions.ts、src/lib/pg/rls-cases.ts、src/lib/case-custody-record/coverage.ts、src/lib/jobs/timers/index.ts",
       "status": "modify",
-      "conflict_notes": "各加一筆登記。#1594 可能改 coverage.ts。"
+      "conflict_notes": "各加一筆登記。#1594 可能改 coverage.ts。併入 #1713 後，登記終止通知也照新的檢查順序：委託範圍或業者資格不符時一律回案件不存在。"
     },
     {
       "module": "GLOSSARY.md、docs/data-model.md、docs/adr/0016、src/lib/access/README.md",
       "status": "modify",
-      "conflict_notes": "新增終止通知。PR #1711 也改 data-model.md。"
+      "conflict_notes": "新增終止通知。#1711 也改 data-model.md、#1713 也改 access/README.md，已併入，兩邊的內容都在。"
     },
     {
       "module": "changes/",
       "status": "modify",
-      "conflict_notes": "四關交件；前案 PE-RENT-009 結轉到 error-history.json。"
+      "conflict_notes": "已併入最新 dev（含 #1686）與排在前面的 #1711、#1713、#1712。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留，並結轉 #1712 的 PE-RENT-014 到 016。這張原本的 PE-RENT-012 到 017 和前面幾張撞號，改為 025 到 030（018 到 024 已由 #1715 使用）。複審報告原文寫的是舊編號，不改字。"
     }
   ],
   "knowledge_citations": [
