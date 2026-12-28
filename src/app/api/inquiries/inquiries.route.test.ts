@@ -218,7 +218,7 @@ describe('刊登者處理詢問', () => {
     expect(await statusOf(id)).toBe('closed');
   });
 
-  it('讀到詢問之後、寫入之前剛好有人把它結束：回 409 inquiry_status_changed，狀態維持別人改的', async () => {
+  it('讀到詢問之後、寫入之前剛好有人把它結束：回 409 inquiry_status_changed，不會被改成已聯絡', async () => {
     const id = await freshInquiry();
     const actual = await vi.importActual<typeof import('@/lib/inquiries')>('@/lib/inquiries');
     vi.mocked(getInquiry).mockImplementationOnce(async (tx, inquiryId) => {
@@ -229,7 +229,9 @@ describe('刊登者處理詢問', () => {
     });
     const res = await patch(id, 'contacted');
     expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'inquiry_status_changed' });
-    expect(await statusOf(id)).toBe('closed');
+    // 「別人把它結束」是在這個請求自己的交易裡模擬的（PGlite 只有一條連線）。請求回 409，交易整個回滾（#1720），
+    // 模擬的那一筆跟著收回，所以這裡只確認這個請求沒有把它改成已聯絡。真的並行時，別人的結束在自己的交易提交，不受影響
+    expect(await statusOf(id)).toBe('new');
   });
 
   it('聯絡資料已刪除的詢問不能改狀態', async () => {

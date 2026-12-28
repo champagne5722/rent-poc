@@ -14,6 +14,7 @@ import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
 import { afterConsentRenderHook } from '../sublease-consent/after-render-hook-test-kit';
 import { REQUIREMENT_OF } from './repository';
+import { asAnotherRequest } from '../pg/half-write-test-kit';
 
 // 附件二送簽處理中放棄案件（#1667）的測試本體。PGlite 版是 consent-abandon.test.ts，真實 PostgreSQL 版是 consent-abandon.pg.test.ts（另有兩個交易真的重疊的案例）。
 // 送簽、拒簽、撤回、重送與放棄都從使用者的入口（route）走，建案件用合約那一組的工具（abandon-sending-suite.ts）。
@@ -82,7 +83,9 @@ export function createConsentKit(kit: () => AbandonKit) {
 
   /** 把附件二送簽處理中的那一列當成 `minutes` 分鐘前開始的。 */
   async function startedAgo(d: Draft, minutes: number): Promise<void> {
-    const rows = await inHost(d, `UPDATE org.outbox SET updated_at = clock_timestamp() - ($2::int * interval '1 minute') WHERE subject_id = $1 AND status = 'sending' RETURNING id`, [await currentConsent(d), minutes]);
+    const consentId = await currentConsent(d);
+    // 模擬時間經過是測試自己動的手，不算在進行中的送簽請求頭上（#1720 的自動檢查）
+    const rows = await asAnotherRequest(() => inHost(d, `UPDATE org.outbox SET updated_at = clock_timestamp() - ($2::int * interval '1 minute') WHERE subject_id = $1 AND status = 'sending' RETURNING id`, [consentId, minutes]));
     expect(rows).toHaveLength(1);
   }
 

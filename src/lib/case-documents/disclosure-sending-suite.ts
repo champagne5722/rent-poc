@@ -25,6 +25,7 @@ import { taiwanDate } from '../practitioners/dates';
 import type { RequestContext } from '../request-context';
 import { OUTBOX_STALE_MS } from '../signing-module/outbox';
 import { afterReadHook } from './after-read-hook-test-kit';
+import { asAnotherRequest } from '../pg/half-write-test-kit';
 
 // 不動產說明書送簽處理中換檔案（#1641）的測試本體。PGlite 版是 disclosure-sending.test.ts，真實 PostgreSQL 版是 disclosure-sending.pg.test.ts。
 // 送簽的工具（useDisclosureKit）和換簽署人、放棄案件的測試共用（disclosure-signers-suite.ts，#1654）。
@@ -151,10 +152,13 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
 
   /** 把送簽處理中的那一列當成 `minutes` 分鐘前開始的。 */
   async function startedAgo(lease: Lease, minutes: number): Promise<void> {
-    const rows = await inHost(
-      `UPDATE org.outbox o SET updated_at = clock_timestamp() - ($2::int * interval '1 minute') FROM org.documents d
-        WHERE d.case_id = $1 AND o.subject_type = 'property_disclosure' AND o.subject_id = d.id AND o.status = 'sending' RETURNING o.id`,
-      [lease.caseId, minutes],
+    // 模擬時間經過是測試自己動的手，不算在進行中的送簽請求頭上（#1720 的自動檢查）
+    const rows = await asAnotherRequest(() =>
+      inHost(
+        `UPDATE org.outbox o SET updated_at = clock_timestamp() - ($2::int * interval '1 minute') FROM org.documents d
+          WHERE d.case_id = $1 AND o.subject_type = 'property_disclosure' AND o.subject_id = d.id AND o.status = 'sending' RETURNING o.id`,
+        [lease.caseId, minutes],
+      ),
     );
     expect(rows).toHaveLength(1);
   }

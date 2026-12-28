@@ -361,6 +361,13 @@ docker stop rentpoc-pg-verify
 - 新的選單項目：新增 `src/lib/nav/<模組>.ts`，在彙總檔 `src/lib/nav.ts` 登記。新的 key 要在 `src/components/AppShell.tsx` 的 `NAV_ICONS` 補 icon。
 - 新的後台頁面：在 `src/lib/ui-structure/route-registry.mjs` 登記版型，並在 `src/lib/ui-structure/page-subjects.mjs` 登記主角（這一頁在看或在處理的東西）。同一個主角已有同一種頁面（列表、詳情、建立）時沿用，不得新增。例外的規則見 `page-subjects.mjs` 的註解。缺登記或有第二頁時 `page-subjects.guard.test.ts`（G7）失敗。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
+- 被拒絕的請求不得留下寫入（#1720）。規則的正本在 `src/lib/pg/with-tx.ts` 與 `src/lib/pg/tx-refusal.ts` 的檔頭：
+  - 交易的 callback 回傳狀態碼 400 以上的回應時，交易自動回滾。不必為了回滾改成丟例外。
+  - callback 回傳的不是回應（`{ ok: false }` 這類結果，由呼叫端在交易外轉成 4xx）時，用 `withTxCommitIf` 說明哪些結果才提交。
+  - 一個請求開好幾個交易時，不能復原的寫入必須放在會失敗的步驟（外部呼叫、後面的檢查）成功之後，最好和它的結果在同一個交易。
+  - 確實必須留下的寫入（例如驗證碼的錯誤次數、被擋下的稽核事件）用 `keepWrites` 或 `keepTxWrites` 標記並寫明理由，再到 `src/lib/pg/kept-writes.guard.test.ts` 登記。沒登記時那個測試失敗。
+  - 自動檢查：route 測試裡，回應 400 以上卻有交易提交了寫入時，測試失敗並列出寫了哪些表（`src/lib/pg/half-write-test-kit.ts`）。route 的處理函式必須照 `export async function POST(` 的寫法匯出，檢查才包得到；別的寫法會讓 `scripts/ci/route-audit-plugin.test.mjs` 失敗。
+- 新的案件狀態或退租點交狀態：`src/app/api/cases/case-exits.guard.route.test.ts` 會自動多出格子，每一格至少要有一個走得通的出口（#1720）。
 - 案件範圍的寫入：案件成員用 `withCaseMemberTx`，接手的組織用 `withCaseHandlerTx`（ADR-0122）。見 `src/lib/cases/README.md`。
 - 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
 - migration 的編號規則（ADR-0111 之後）：

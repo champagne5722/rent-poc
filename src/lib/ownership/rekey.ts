@@ -19,6 +19,7 @@ import {
   rekeyRejectedBody,
 } from './messages';
 import { lookupAnchor, TRANSCRIPT_NOTICE, type OpenedTranscript } from './repository';
+import { keepVaultReadAudit } from '../audit/vault-read';
 
 // 已成立物件的修正建號：申請人補傳新謄本與讀結果，營運者核准或駁回（MIL-219，ADR-0031）。
 // 資料庫函式在 migration 0030_properties。這裡只接線：route 負責認證與授權，這裡負責檔案、交易與通知。
@@ -190,6 +191,7 @@ export async function openRekeyTranscript(tx: OrgTx, itemId: string): Promise<Op
     [itemId],
   );
   if (!rows[0]) return null;
+  keepVaultReadAudit();
   return { key: rows[0].object_key, sha256: rows[0].sha256, contentType: rows[0].content_type, fileName: rows[0].file_name };
 }
 

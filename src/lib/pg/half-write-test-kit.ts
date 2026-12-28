@@ -57,6 +57,15 @@ export function auditedLabelOf(handler: unknown): string | null {
   return typeof label === 'string' ? label : null;
 }
 
+/**
+ * 測試在一個請求進行到一半時，模擬「另一個人」做的事（例如在 mock 的掛鉤裡直接改資料庫）時用它包起來：
+ * 裡面的交易不算在外面那個請求頭上。PGlite 只有一條連線，真的並行排不出來，測試只能這樣插進去。
+ * 只給測試用。正式程式沒有這種需要：另一個人的請求本來就是另一個請求。
+ */
+export function asAnotherRequest<T>(fn: () => Promise<T>): Promise<T> {
+  return requestScope.exit(fn);
+}
+
 function assertNoHalfWrite(response: unknown, scope: RequestScope): void {
   if (!(response instanceof Response) || response.status < 400 || keptReason(response) !== undefined) return;
   const written = scope.commits.filter((tables) => Object.keys(tables).length > 0);

@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1710-MASTER-LEASE-HOLDOVER",
-  "title": "後端：租約或包租到期、房子還沒歸還時，同一個單位不能再包租或租給別人（#1710）",
+  "change_id": "RENT-1720-DEAD-ENDS-HALF-WRITES",
+  "title": "後端：案件走進去出不來，以及操作失敗卻留下一半的寫入（#1720）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1710"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1720"
 }

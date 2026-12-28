@@ -14,6 +14,7 @@ import { DELETE as removeContract, GET as getOne, PUT } from './[id]/route';
 import { POST as send } from './[id]/send/route';
 import { deliverDraft } from './review-delivery-test-kit';
 import { POST as createRoute } from './route';
+import { asAnotherRequest } from '@/lib/pg/half-write-test-kit';
 
 // #1589：簽下的內容和系統留存的契約一定相同。
 // 走真正的送簽路徑（route → sendContractForSigning → 簽署模組），服務商用替身，在它建立任務的期間改草稿。
@@ -125,10 +126,13 @@ const outboxRows = () =>
 const signTaskCount = () => withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.sign_tasks')).rows[0].n);
 /** 送簽處理中的列當成中斷：過了 10 分鐘，資料庫不再擋草稿。 */
 const interruptSending = () =>
-  withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-    const { rows } = await tx.query(`UPDATE org.outbox SET updated_at = now() - interval '11 minutes' WHERE status = 'sending' RETURNING id`);
-    expect(rows).toHaveLength(1);
-  });
+  // 模擬時間經過是測試自己動的手，不算在進行中的送簽請求頭上（#1720 的自動檢查）
+  asAnotherRequest(() =>
+    withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+      const { rows } = await tx.query(`UPDATE org.outbox SET updated_at = now() - interval '11 minutes' WHERE status = 'sending' RETURNING id`);
+      expect(rows).toHaveLength(1);
+    }),
+  );
 /**
  * 使用者改過內容之後再送一次。契約欄位改過時交付日已清空，而且不能填改動之前的日期（審閱期），
  * 當天只有紙本能送，所以先改成紙本。只改簽名框時交付日還在，照原本的方式送。

@@ -243,7 +243,7 @@ async function firstWorkingExit(b: Built): Promise<{ exit: string | null; tried:
   for (const { name, run } of EXITS) {
     const res = await run(b);
     if (res === null) continue;
-    const body = res.status >= 400 ? await json(res).catch(() => ({})) : {};
+    const body: { code?: string } = res.status >= 400 ? await json(res).catch(() => ({})) : {};
     tried.push(`${name}：${res.status}${body.code ? ` ${body.code}` : ''}`);
     if (res.status >= 400) continue;
     const after = await snapshot(b);

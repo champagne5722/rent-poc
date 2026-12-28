@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ControlTx } from '../pg/with-tx';
 import { hashConfirmationCode } from './code';
+import { keepVaultReadAudit } from '../audit/vault-read';
 
 // 公開的確認入口的資料層（MIL-248，migration 0050_signing）。沒有登入、沒有組織脈絡，只用 control 交易。
 // 全部經 org schema 的定義者函式，函式依碼的雜湊找出組織，無效的原因一律回零列（這裡回 null）。
@@ -135,5 +136,6 @@ export async function readScanLocation(tx: ControlTx, code: string): Promise<Sca
     [hashConfirmationCode(code)],
   );
   const r = rows[0];
+  if (r) keepVaultReadAudit();
   return r ? { objectKey: r.object_key, sha256: r.sha256, byteSize: Number(r.byte_size) } : null;
 }

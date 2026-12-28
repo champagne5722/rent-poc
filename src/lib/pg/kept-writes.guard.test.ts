@@ -36,6 +36,10 @@ const KEPT: Record<string, { count: number; why: string }> = {
     count: 1,
     why: '單獨重送附件二的草稿：簽署標的就是這份文件，必須先存在；送簽沒有成立時留著沿用，不動已簽完的文件',
   },
+  'src/lib/audit/vault-read.ts': {
+    count: 1,
+    why: '開啟原檔的稽核事件（vault.read）：在讀檔之前寫入，檔案遺失或內容不符而回 404、409 時仍然留下。一個函式，由五個開啟原檔的函式呼叫，只放行稽核事件的表',
+  },
   'src/lib/signing-module/outbox.ts': {
     count: 1,
     why: '簽署模組的 outbox：對外呼叫的嘗試紀錄（失敗原因、次數、暫時佔用的放開）。一個函式，由每個寫 outbox 的函式呼叫',
