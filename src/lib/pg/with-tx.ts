@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SqlExecutor, TxDriver } from './executor';
 import { isUlid } from './ulid';
 import { recordOperatorAccess } from '../audit/operator-access';
-import { isRefusedResponse } from './tx-refusal';
+import { isRefusedResult } from './tx-refusal';
 
 // withTx：取得資料庫的唯一入口（ADR-0012 決議 10，MIL-80）。
 //
@@ -14,7 +14,7 @@ import { isRefusedResponse } from './tx-refusal';
 //    外部呼叫改寫 outbox，提交後再派送（ADR-0020）。ESLint 只擋直接寫在 callback 裡的 fetch、fs、計時器
 //    （eslint.config.mjs）。經由別的函式間接呼叫抓不到，靠 review。
 // 3. callback 拋出任何例外，整個交易回滾，原本的例外原樣丟出。
-//    callback 回傳狀態碼 400 以上的 Response，或呼叫了 rollbackOnReturn()，也整個回滾，回傳值原樣回傳（#1720）。
+//    callback 回傳狀態碼 400 以上的 Response（直接回傳，或包在物件、陣列裡一層），或呼叫了 rollbackOnReturn()，也整個回滾，回傳值原樣回傳（#1720）。
 //    被拒絕的請求不得留下寫入。必須留下的少數地方用 tx-refusal.ts 的 keepWrites 標記並說明理由。
 //    例外：operator 脈絡的存取紀錄在回傳 4xx 時仍然留下（呼叫端拿到了回應，算存取過），只收回 callback 寫的。
 // 4. 不得巢狀呼叫。巢狀會再借一條連線（PGlite 則直接死結），而且兩個交易的脈絡互相看不見。
@@ -297,7 +297,7 @@ async function runInTransaction<C extends DbContext, R>(
     open = false;
   }
   // 被拒絕的結果不留下寫入（#1720）。operator 脈絡留下存取紀錄，只收回 callback 寫的
-  if (state.rollback || isRefusedResponse(result)) {
+  if (state.rollback || isRefusedResult(result)) {
     await conn.exec(keepsAccessRecord ? `ROLLBACK TO SAVEPOINT ${BODY_SAVEPOINT};\nCOMMIT` : 'ROLLBACK');
     return result;
   }

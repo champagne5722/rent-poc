@@ -190,6 +190,25 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
         expect(await notes(orgCtx(ORG_A))).toEqual([`ok-${status}`]);
       });
 
+      // 盲審必改 4（PR #1740）：共用的寫入骨架把回應包進 { kind: 'done', value } 才回傳，原本看不到裡面的 409
+      it('拒絕的回應包在物件或陣列裡一層：一樣回滾', async () => {
+        const refused = new Response(null, { status: 409 });
+        expect(await writeThenReturn('half', () => ({ kind: 'done' as const, value: refused }))).toEqual({ kind: 'done', value: refused });
+        expect(await writeThenReturn('half', () => [refused])).toEqual([refused]);
+        expect(await notes(orgCtx(ORG_A))).toEqual([]);
+      });
+
+      it('包在物件裡的 2xx 回應、keepWrites 標記過的回應：照常提交', async () => {
+        await writeThenReturn('ok', () => ({ kind: 'done' as const, value: new Response(null, { status: 200 }) }));
+        await writeThenReturn('kept', () => ({ kind: 'done' as const, value: keepWrites(new Response(null, { status: 409 }), '測試：包在物件裡也認得標記') }));
+        expect(await notes(orgCtx(ORG_A))).toEqual(['kept', 'ok']);
+      });
+
+      it('包兩層以上不找：這種寫法必須自己用 withTxCommitIf 或 rollbackOnReturn 說明', async () => {
+        await writeThenReturn('deep', () => ({ outer: { inner: new Response(null, { status: 409 }) } }));
+        expect(await notes(orgCtx(ORG_A))).toEqual(['deep']);
+      });
+
       it('不是 Response 的回傳值不受影響：{ ok: false } 照常提交，由呼叫端用 withTxCommitIf 決定', async () => {
         expect(await writeThenReturn('kept', () => ({ ok: false as const }))).toEqual({ ok: false });
         expect(await notes(orgCtx(ORG_A))).toEqual(['kept']);

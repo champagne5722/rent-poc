@@ -107,7 +107,15 @@ function plus(a: TableWrites, b: TableWrites): TableWrites {
 
 const SAVEPOINT = /^\s*SAVEPOINT\s+("?)([A-Za-z_][A-Za-z0-9_]*)\1\s*;?\s*$/i;
 const ROLLBACK_TO = /^\s*ROLLBACK\s+TO\s+(?:SAVEPOINT\s+)?("?)([A-Za-z_][A-Za-z0-9_]*)\1/i;
+const RELEASE = /^\s*RELEASE\s+(?:SAVEPOINT\s+)?("?)([A-Za-z_][A-Za-z0-9_]*)\1/i;
 const ENDS_WITH_COMMIT = /(?:^|;)\s*COMMIT\s*;?\s*$/i;
+
+/** 建立 savepoint 那一刻的統計，與那一刻已經算作「收回」的量。兩者相減就是當時留下的淨寫入。 */
+interface SavepointMark {
+  name: string;
+  stats: TableWrites;
+  undone: TableWrites;
+}
 
 /**
  * 包住測試的資料庫驅動。在受檢的請求裡（auditedRoute），每個交易提交前算出它寫了哪些表。
@@ -122,13 +130,20 @@ export function observedDriver(driver: TxDriver): TxDriver {
       const inner = lease.conn;
       let baseline: TableWrites | null = null;
       let undone: TableWrites = {};
-      const marks = new Map<string, TableWrites>();
+      // savepoint 是堆疊：收回或釋放一個，比它晚建的都跟著消失；同一個名稱可以重複建，認最後建的那一個
+      let marks: SavepointMark[] = [];
+      const lastIndexOf = (name: string): number => marks.map((m) => m.name).lastIndexOf(name);
 
       // 收回到 savepoint 之後才讀：收回之前交易可能在失敗的狀態（savepoint 裡的語句出錯），那時任何查詢都會被拒絕。
-      // 收回不會讓統計的數字變小，所以之後讀到的和之前相同
+      // 收回不會讓統計的數字變小，所以之後讀到的和之前相同。
+      // 收回之後，留下的淨寫入回到建立那一刻的量：「收回」的量 = 之後多出來的統計，加上建立當時已經收回的。
+      // 這樣算，巢狀收回與同一個 savepoint 重複收回都不會把同一段寫入扣兩次（盲審必改 3，PR #1740）
       const afterRollbackTo = async (name: string): Promise<void> => {
-        const mark = marks.get(name);
-        if (mark) undone = plus(undone, minus(await readStats(inner), mark));
+        const index = lastIndexOf(name);
+        if (index < 0) return;
+        const mark = marks[index];
+        undone = plus(minus(await readStats(inner), mark.stats), mark.undone);
+        marks = marks.slice(0, index + 1);
       };
       const track = async (sql: string, run: () => Promise<unknown>): Promise<unknown> => {
         const scope = requestScope.getStore();
@@ -137,7 +152,7 @@ export function observedDriver(driver: TxDriver): TxDriver {
           const result = await run();
           baseline = await readStats(inner);
           undone = {};
-          marks.clear();
+          marks = [];
           return result;
         }
         if (baseline === null) return run();
@@ -145,7 +160,7 @@ export function observedDriver(driver: TxDriver): TxDriver {
         if (savepoint) {
           const result = await run();
           const now = await readStats(inner);
-          marks.set(savepoint[2].toLowerCase(), now);
+          marks.push({ name: savepoint[2].toLowerCase(), stats: now, undone });
           // operator 脈絡的存取紀錄寫在這個 savepoint 之前，不算 callback 的寫入
           if (savepoint[2] === BODY_SAVEPOINT) baseline = now;
           return result;
@@ -155,6 +170,13 @@ export function observedDriver(driver: TxDriver): TxDriver {
           const result = await run();
           await afterRollbackTo(rollbackTo[2].toLowerCase());
           return result;
+        }
+        const release = RELEASE.exec(sql);
+        if (release) {
+          // 釋放：它和比它晚建的都併進外層，寫入照算，只是不能再收回到它們
+          const index = lastIndexOf(release[2].toLowerCase());
+          if (index >= 0) marks = marks.slice(0, index);
+          return run();
         }
         if (ENDS_WITH_COMMIT.test(sql)) {
           // operator 脈絡被拒絕時「收回到 callback 之前再提交」：基準就取在那個 savepoint，所以 callback 寫的全部不算

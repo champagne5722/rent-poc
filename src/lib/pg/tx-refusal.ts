@@ -4,6 +4,7 @@
 // 在拒絕之前寫的東西就留了下來（稽核 dev 05cd30b：失敗卻留下一半）。現在的規則：
 //
 // 1. callback 回傳狀態碼 400 以上的 Response：整個交易回滾，回應原樣回傳。
+//    回應包在物件或陣列裡一層（例如 { kind: 'done', value: response }）也算，見 isRefusedResult。
 // 2. callback 回傳的不是 Response（{ ok: false }、{ status: 'blocked' } 這類結果，由呼叫端在交易外轉成回應）：
 //    骨架看不出它是不是拒絕。呼叫端用 database.ts 的 withTxCommitIf 說明哪些結果才提交。
 // 3. 被拒絕仍然必須留下寫入的少數地方，用 keepWrites(response, 理由) 明確標記。標記的位置由
@@ -32,3 +33,17 @@ export function keptReason(value: unknown): string | undefined {
 export function isRefusedResponse(value: unknown): value is Response {
   return value instanceof Response && value.status >= 400 && !KEPT.has(value);
 }
+
+/**
+ * 交易的結果是不是被拒絕：本身是被拒絕的回應，或是把被拒絕的回應包在物件、陣列裡一層。
+ * 共用的寫入骨架會把 handler 的回應包成 { kind: 'done', value } 才回傳（case-store/write-paths.ts），
+ * 只看最外層的話，裡面的 409 照樣提交（盲審必改 4，PR #1740）。只找一層：包得更深的寫法必須自己用
+ * withTxCommitIf 或 rollbackOnReturn 說明，不靠這裡猜。
+ */
+export function isRefusedResult(value: unknown): boolean {
+  if (isRefusedResponse(value)) return true;
+  if (typeof value !== 'object' || value === null || value instanceof Response) return false;
+  const inner = Array.isArray(value) ? value : Object.values(value);
+  return inner.some((item) => isRefusedResponse(item));
+}
+

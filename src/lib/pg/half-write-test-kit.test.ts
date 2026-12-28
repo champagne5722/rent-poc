@@ -147,6 +147,101 @@ describe('auditedRoute：回應 400 以上卻有交易提交了寫入', () => {
     expect((await route()).status).toBe(409);
   });
 
+  // 盲審必改 3（PR #1740）：巢狀與重複收回時，同一段寫入被扣兩次，留下的寫入反而漏報
+  describe('收回到 savepoint 的各種寫法：留下的寫入都要算到', () => {
+    const refuseAfter = (body: (tx: { query: (sql: string, params?: unknown[]) => Promise<unknown> }) => Promise<void>) =>
+      auditedRoute(async () => {
+        await withTx(orgCtx(), body);
+        return jsonError(409, '被拒絕');
+      }, 'POST /api/x');
+
+    it('巢狀：先寫一列，建外、內兩個 savepoint，內層寫第二列，依序收回內層與外層：第一列留下，要報錯', async () => {
+      const route = refuseAfter(async (tx) => {
+        await note(tx, 'kept');
+        await tx.query('SAVEPOINT outer_sp');
+        await tx.query('SAVEPOINT inner_sp');
+        await note(tx, 'inner');
+        await tx.query('ROLLBACK TO SAVEPOINT inner_sp');
+        await tx.query('ROLLBACK TO SAVEPOINT outer_sp');
+      });
+      await expect(route()).rejects.toThrow(/org\.notifications 1 列/);
+      expect(await titles()).toEqual(['kept']);
+    });
+
+    it('同一個 savepoint 重複收回：之前留下的仍然算', async () => {
+      const route = refuseAfter(async (tx) => {
+        await note(tx, 'kept');
+        await tx.query('SAVEPOINT attempt');
+        await note(tx, 'first try');
+        await tx.query('ROLLBACK TO SAVEPOINT attempt');
+        await note(tx, 'second try');
+        await tx.query('ROLLBACK TO SAVEPOINT attempt');
+      });
+      await expect(route()).rejects.toThrow(/org\.notifications 1 列/);
+      expect(await titles()).toEqual(['kept']);
+    });
+
+    it('收回之後又寫：後來寫的算留下', async () => {
+      const route = refuseAfter(async (tx) => {
+        await tx.query('SAVEPOINT attempt');
+        await note(tx, 'undone');
+        await tx.query('ROLLBACK TO SAVEPOINT attempt');
+        await note(tx, 'after');
+      });
+      await expect(route()).rejects.toThrow(/org\.notifications 1 列/);
+      expect(await titles()).toEqual(['after']);
+    });
+
+    it('內層 RELEASE 之後收回外層：內外層寫的都不算留下', async () => {
+      const route = refuseAfter(async (tx) => {
+        await tx.query('SAVEPOINT outer_sp');
+        await note(tx, 'outer');
+        await tx.query('SAVEPOINT inner_sp');
+        await note(tx, 'inner');
+        await tx.query('RELEASE SAVEPOINT inner_sp');
+        await tx.query('ROLLBACK TO SAVEPOINT outer_sp');
+      });
+      expect((await route()).status).toBe(409);
+      expect(await titles()).toEqual([]);
+    });
+
+    it('內層收回、外層 RELEASE：外層寫的算留下，內層的不算', async () => {
+      const route = refuseAfter(async (tx) => {
+        await tx.query('SAVEPOINT outer_sp');
+        await note(tx, 'outer');
+        await tx.query('SAVEPOINT inner_sp');
+        await note(tx, 'inner');
+        await note(tx, 'inner 2');
+        await tx.query('ROLLBACK TO SAVEPOINT inner_sp');
+        await tx.query('RELEASE SAVEPOINT outer_sp');
+      });
+      await expect(route()).rejects.toThrow(/org\.notifications 1 列/);
+      expect(await titles()).toEqual(['outer']);
+    });
+
+    it('同名的 savepoint 建兩次：收回到後建的那一個，之前寫的算留下', async () => {
+      const route = refuseAfter(async (tx) => {
+        await tx.query('SAVEPOINT attempt');
+        await note(tx, 'kept');
+        await tx.query('SAVEPOINT attempt');
+        await note(tx, 'undone');
+        await tx.query('ROLLBACK TO SAVEPOINT attempt');
+      });
+      await expect(route()).rejects.toThrow(/org\.notifications 1 列/);
+      expect(await titles()).toEqual(['kept']);
+    });
+
+    it('收回到不認得的名稱（大小寫、加引號、省略 SAVEPOINT 這個字）：照樣認得', async () => {
+      const route = refuseAfter(async (tx) => {
+        await tx.query('savepoint "Attempt"');
+        await note(tx, 'undone');
+        await tx.query('rollback to "Attempt"');
+      });
+      expect((await route()).status).toBe(409);
+      expect(await titles()).toEqual([]);
+    });
+  });
+
   it('savepoint 之前寫的仍然算留下', async () => {
     const route = auditedRoute(async () => {
       await withTx(orgCtx(), async (tx) => {

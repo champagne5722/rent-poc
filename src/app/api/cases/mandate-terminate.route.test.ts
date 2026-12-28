@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { listUnitCaseHistory } from '@/lib/case-history';
-import { dispatch, findOrCreateParty, insertCaseMember, listCaseMembers } from '@/lib/case-store';
+import { dispatch, findOrCreateParty, insertCaseMember, listCaseMembers, writeAsHostOrMember } from '@/lib/case-store';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { TERMINATE_MESSAGES, TERMINATE_REASON_MAX_LENGTH } from '@/lib/mandate-terminate-rules';
@@ -445,3 +445,42 @@ describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍�
     expect(Object.keys(flags[0]).filter((key) => /frozen|freeze|mandate_valid|invalid/.test(key))).toEqual([]);
   });
 });
+
+// 盲審必改 4（PR #1740）：共用的寫入骨架把 handler 的回應包成 { kind: 'done', value } 才回傳，
+// 交易的骨架原本看不到裡面的 409，照樣提交。實際會遇到的情況：業者提前終止時讀到生效中，
+// 到期排程搶先把案件改成已到期，dispatch 拒絕這個輸入、寫下 input_rejected，route 回 409。
+describe('共用的寫入骨架：handler 回 4xx 時整個交易回滾（#1720）', () => {
+  const practiceRc = () => ({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' }) as const;
+  const rejectedEvents = (caseId: string) => rowsOf<{ type: string }>(kit.orgA, `SELECT type FROM org.case_events WHERE case_id = $1 AND type = 'input_rejected'`, [caseId]);
+
+  it('主辦組織的路徑：案件拒絕這個輸入、route 回 409，拒絕的事件與其他寫入都不留下', async () => {
+    const { mandate } = await seedManaged();
+    asPractice();
+    const outcome = await writeAsHostOrMember<Response>(practiceRc(), {
+      action: 'mandate.terminate',
+      caseId: mandate.caseId,
+      host: async (tx) => {
+        // 生效中的委託管理案件不接受「合約已送出」：dispatch 寫下 input_rejected 並回拒絕
+        const result = await dispatch(tx, mandate.caseId, { type: 'contract_sent', contractId: newUlid() });
+        expect(result.ok).toBe(false);
+        return (await import('@/lib/http')).jsonError(409, '案件現在不能這樣做', 'wrong_state');
+      },
+      member: async () => {
+        throw new Error('主辦組織的人員不走成員路徑');
+      },
+      stateBlocked: async () => {
+        throw new Error('案件狀態允許這個動作');
+      },
+    });
+    expect(outcome.kind === 'done' && outcome.value.status).toBe(409);
+    expect(await rejectedEvents(mandate.caseId)).toEqual([]);
+    expect(await stateOf(mandate.caseId)).toBe('active');
+  });
+
+  it('對照：同一個輸入在成功的交易裡被拒絕時，input_rejected 照舊留下（ADR-0016 決議 11：簽署事件的投影）', async () => {
+    const { mandate } = await seedManaged();
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => dispatch(tx, mandate.caseId, { type: 'contract_sent', contractId: newUlid() }));
+    expect(await rejectedEvents(mandate.caseId)).toEqual([{ type: 'input_rejected' }]);
+  });
+});
+
