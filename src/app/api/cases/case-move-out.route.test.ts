@@ -773,6 +773,12 @@ describe('退租點交在案件生效中不得往前走（#1720）', () => {
     expect(await snap(await postReevaluate(jsonReq('POST'), ids(active.caseId)))).toEqual(NOT_FOUND);
   });
 
+  // #1718（#1594，委託結束後租約由屋主接著處理）還沒併入，換手的入口與測試工具（case-store/handover-test-kit.ts）都在那張 PR。
+  // 重新檢查和發起退租、取消退租用同一個骨架（inHostOrgTx）與同一份動作表，換手之後跟著它們走；
+  // 推進的規則事實集中在 inspection-records/case-advance.ts 的 moveOutRuleFactsOf，#1718 改 handled_as 時只改那一處。
+  // 併入後要加的測試（PR #1740 盲審必改 5，寫在 PR 的「合併後要一起檢查」）：
+  // 換手之後，新的經手組織能重新檢查並進結算中；前一手的業者回 404，和案件不存在相同。
+
   it('退租點交待確認時案件被改回生效中（舊資料）：承租人確認與現場確認都被擋下（409），不留確認列', async () => {
     const { caseId, lessees } = await seedCase();
     expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
