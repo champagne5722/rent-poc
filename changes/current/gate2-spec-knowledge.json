@@ -1,43 +1,53 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1789-LEAVE-ORG-CASE-ACCESS",
+  "spec_summary": "案件成員列分兩種：本人就是當事人，以及因為在職才被記上。後一種只在當事人仍是記上當時所靠的那個組織的成員時算數。規則寫在資料庫的 org.case_member_staff_org（migration 0610），讀取政策、資料庫函式與應用程式都經 org.case_member_live 問它。簽章席位用新表 registry.practice_entity_org_periods 對出記上當時執業主體屬於哪個組織。沒有來源申請的包租案件，出租人照員工關係處理。查不到依據的成員列由 registry.case_member_basis_review() 列給平台營運者。案件成員寫入別的組織資料的入口先鎖住靠到的組織成員資格。規格是議題 #1789；依據 ADR-0012（組織隔離）、ADR-0016 決議 15、16（案件成員）、ADR-0122（經手紀錄）、P0-02 AC6（移除成員立即失效）。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "PR #1747 的另外兩件",
+    "審核台的畫面與裁決動作",
+    "代管租賃出租人的規則",
+    "寄送與不用登入的連結",
+    "移除成員時改派承辦人與席位"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
+      "module": "db/migrations/0610_case_member_staff_gate.sql",
       "status": "modify",
-      "conflict_notes": "新增。"
+      "conflict_notes": "新增。新表一張、函式七個、觸發器兩個；改 org.case_members 的 self_read 與 peer_read 兩條政策；取代 org.case_relations_of_current_party 與 registry.listing_viewer_is_owner（簽章不變）。沒有對 org.case_members 的寫入，沒有新增或修改既有欄位。"
     },
     {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "src/lib/authorize/load-facts.ts、src/lib/case-store/member-tx.ts、src/lib/case-detail/load.ts、src/lib/tenant/queries.ts、src/lib/cases/member-live-sql.ts",
       "status": "modify",
-      "conflict_notes": "新增，只用 Node 內建模組。"
+      "conflict_notes": "查關係的地方改問資料庫的同一個判斷。withCaseMemberTx 的第一步改成會鎖住成員資格的函式。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
+      "module": "src/app/api/cases/[id]/ledger/route.ts",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
+      "conflict_notes": "三個寫入旗標只在經手的組織這條路徑是 true（寫入的 route 本來就只收這條路徑）。#1735 也改帳務，但不是這個檔的這一段。"
     },
     {
-      "module": "AGENTS.md",
+      "module": "src/lib/pg/rls-cases/cases.ts",
       "status": "modify",
-      "conflict_notes": "加一小節。"
+      "conflict_notes": "登記新表與營運者函式。"
     },
     {
-      "module": "gates.yml、ci-deploy.yml、src、db",
+      "module": "既有測試的資料準備",
+      "status": "modify",
+      "conflict_notes": "34 個既有的測試與測試輔助檔、3 個共用的測試工具檔。只改資料準備，不改被測的程式：靠在職身分的成員列補上所靠組織的成員資格（joinOrg）；要讓屋主以成員身分讀的包租案件補上來源申請（markCaseSourced，有申請測試工具的用真的申請）；簽章席位補上席位欄與執業主體（seedSeat）。照新規則改寫斷言的有三處：沒有申請的包租案件，出租人不算刊登的屋主（hosted-read-suite 兩項改用委託租賃的委託人，另加一項包租的反例）；成員資格過期時成員寫入的入口在第一步就拒絕（member-tx.test.ts）。"
+    },
+    {
+      "module": "#1747 的另外兩件（0611 到 0613）",
       "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
+      "conflict_notes": "共用到的只有 src/lib/pg/route-test-kit.ts 的 joinOrg（這裡先加，另外兩張如果也加要留一份）與 changes/。另外兩張如果改 org.case_members 的欄位或讀姓名的查詢，和這張改的查詢不在同一行。"
+    },
+    {
+      "module": "#1715、#1716、#1718、#1735",
+      "status": "unaffected",
+      "conflict_notes": "沒有併進來。合併後要一起檢查的地方列在 PR。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "只引用，沒有畫面與新的領域詞。"
     }
   ],
   "knowledge_citations": [
@@ -63,6 +73,22 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
-  "external_benchmark": null
+  "skip_reason": "修正既有的存取規則，沒有產品的新模組或新流程，也沒有畫面。",
+  "external_benchmark": {
+    "benchmarks": [
+      {
+        "name": "",
+        "source_ref": "",
+        "similarities": "",
+        "differences": "",
+        "why_they_do_it": ""
+      }
+    ],
+    "track_switch_alternative": "",
+    "prototype_stress_test": {
+      "prototype_path": "",
+      "normal_cases": [],
+      "tricky_edge_cases": []
+    }
+  }
 }

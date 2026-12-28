@@ -159,6 +159,56 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-017",
+      "trigger_condition": "修正存取規則時，只確認現在的程式建得出來的資料；舊資料的形狀不同（沒有來源申請的包租案件），只在部署時印件數就當成處理完（PR #1747 第一項被盲審退回）",
+      "root_cause": "把「現在的程式建不出來」當成「資料庫裡不會有」，沒有用舊形狀的資料實跑",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/case-member-staff-gate-existing-data.pg.test.ts；src/lib/case-store/removed-staff-suite.ts「沒有來源申請的包租案件」"
+    },
+    {
+      "id": "PE-RENT-018",
+      "trigger_condition": "同一個判斷在資料庫的讀取政策與應用程式各寫一份，條件不同（應用程式只看期間），同一個人有兩種關係時兩邊結果不一致（PR #1747 第一項被盲審退回）",
+      "root_cause": "只改了資料庫那一邊，沒有列出應用程式裡問同一件事的查詢",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/member-relations.guard.test.ts"
+    },
+    {
+      "id": "PE-RENT-019",
+      "trigger_condition": "判斷「過去記上的關係」時讀的是會變動的現況（執業主體現在屬於哪個組織），現況一改，舊紀錄的判斷跟著變（PR #1747 第一項被盲審退回）",
+      "root_cause": "沒有先問這個欄位之後會不會被改、誰會改",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/removed-staff-suite.ts「簽章席位：看記上當時執業主體屬於哪個組織」"
+    },
+    {
+      "id": "PE-RENT-020",
+      "trigger_condition": "新增給網站連線執行、收時間參數的資料庫函式，被既有的系統目錄檢查擋下，推送後才從完整 CI 看到",
+      "root_cause": "新增資料庫函式之前沒有先跑系統目錄類的檢查（clock-window、rls-catalog、rls-penetration、registry-disclosure）",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "既有的 src/lib/pg/clock-window.test.ts 已經會擋；這次改成函式只收成員列的編號"
+    },
+    {
+      "id": "PE-RENT-021",
+      "trigger_condition": "本機同時跑兩個完整測試，又在其中一輪進行中修改了它會讀的 migration，那一輪的結果作廢重跑，多花一個多小時",
+      "root_cause": "長時間的驗證開始之後還在改它的輸入；沒有先把要驗的版本固定在另一個工作目錄",
+      "category": "reporting",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }
