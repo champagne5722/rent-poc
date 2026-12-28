@@ -51,7 +51,7 @@
     {
       "ceo_requirement": "決定寫進決策紀錄與對照表",
       "delivered_evidence": "ADR-0128、register.json 的 I38",
-      "status": "verified"
+      "status": "pass"
     },
     {
       "ceo_requirement": "原型讓使用者看到提醒長什麼樣、出現在哪裡",
@@ -61,7 +61,7 @@
     {
       "ceo_requirement": "實作票的草稿",
       "delivered_evidence": "#1787",
-      "status": "verified"
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
