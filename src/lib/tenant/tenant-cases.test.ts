@@ -65,13 +65,15 @@ async function seedCase(options: SeedOptions = {}): Promise<{ caseId: string; co
     for (const m of options.members ?? []) {
       const partyId = await findOrCreateParty(tx, m.email, m.name);
       await tx.query(
-        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, $5, $6)`,
+        // 姓名存在成員列（migration 0611）
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name, valid_period) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           newUlid(),
           orgId,
           caseId,
           partyId,
           m.relation,
+          m.name,
           m.closed
             ? `[${PAST.toISOString()},2026-02-01T00:00:00Z)`
             : `[${PAST.toISOString()},)`,

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailMember } from '@/lib/case-detail/view';
 import CaseMembers from './CaseMembers';
+import MemberNameDialog, { MEMBER_NAME_TEXT, MemberNameField, memberLabel } from './MemberNameDialog';
 import { CORRECT_EMAIL_TEXT, CorrectEmailConfirm, CorrectEmailField } from './CorrectEmailDialog';
 
 // 案件成員區的「更正 Email」（#1051）：承租人與共同承租人各有入口；沒有權限、已結束的成員、非承租人沒有。
@@ -26,7 +27,7 @@ const visibleTexts = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\
 
 describe('更正 Email 的入口', () => {
   it('有權限：有效的承租人與共同承租人各有一個，按鈕寫出是哪一位', () => {
-    expect(buttons(render({ canCorrectEmail: true }))).toEqual(['更正李承租的 Email', '更正張共同的 Email']);
+    expect(buttons(render({ canCorrectEmail: true })).filter((b) => b.startsWith('更正'))).toEqual(['更正李承租的 Email', '更正張共同的 Email']);
   });
 
   it('按鈕的可見文字是短的「更正 Email」，姓名只在 aria-label：長姓名與長 email 不會被按鈕擠壓', () => {
@@ -63,11 +64,59 @@ describe('更正 Email 的入口', () => {
   });
 
   it('能加入共同承租人與能更正 Email 同時存在，互不影響', () => {
-    expect(buttons(render({ canAddCoLessee: true, canCorrectEmail: true }))).toEqual(['加入共同承租人', '更正李承租的 Email', '更正張共同的 Email']);
+    expect(buttons(render({ canAddCoLessee: true, canCorrectEmail: true }))).toEqual([
+      '加入共同承租人',
+      '修改姓名：李承租',
+      '更正李承租的 Email',
+      '修改姓名：張共同',
+      '更正張共同的 Email',
+    ]);
   });
 
   it('對話框在按下之前不出現', () => {
     expect(render({ canCorrectEmail: true })).not.toContain('role="dialog"');
+  });
+});
+
+describe('主辦組織自己填的姓名（migration 0611）', () => {
+  const blank = { ...members[2], name: '' };
+
+  it('沒有填過姓名：顯示「未填姓名」，按鈕是「填寫姓名」，用 Email 稱呼這位成員', () => {
+    const html = render({ members: [blank], canCorrectEmail: true });
+    expect(text(html)).toContain(`|${MEMBER_NAME_TEXT.missing}|`);
+    expect(buttons(html)).toEqual(['填寫姓名：co@example.com', '更正co@example.com的 Email']);
+    expect(visibleTexts(html)).toEqual(['填寫姓名', '更正 Email']);
+  });
+
+  it('已經有姓名：按鈕是「修改姓名」', () => {
+    expect(buttons(render({ canCorrectEmail: true })).filter((b) => b.includes('姓名'))).toEqual(['修改姓名：李承租', '修改姓名：張共同']);
+  });
+
+  it('沒有權限、出租人、已結束的成員：沒有填寫或修改姓名的入口；沒有姓名時仍顯示「未填姓名」', () => {
+    const html = render({ members: [blank, { ...members[0] }, { ...members[3], name: '' }] });
+    expect(buttons(html)).toEqual([]);
+    expect(text(html).split(`|${MEMBER_NAME_TEXT.missing}|`).length - 1).toBe(2);
+    expect(buttons(render({ members: [members[0], members[3]], canCorrectEmail: true }))).toEqual([]);
+  });
+
+  it('姓名欄位：有 label、name 與 autocomplete；有錯誤時 aria-invalid 與錯誤文字相連', () => {
+    const field = (error: string | null) => renderToStaticMarkup(createElement(MemberNameField, { value: '李共同', error, onChange: () => undefined }));
+    expect(field(null)).toContain('for="member-name"');
+    expect(field(null)).toContain('name="name"');
+    expect(field(null)).toContain('autoComplete="section-cotenant name"');
+    expect(field(null)).not.toContain('aria-invalid');
+    expect(field('儲存失敗，請再試一次')).toContain('aria-invalid="true"');
+    expect(field('儲存失敗，請再試一次')).toContain('role="alert"');
+  });
+
+  it('對話框在按下之前不出現', () => {
+    expect(renderToStaticMarkup(createElement(MemberNameDialog, { caseId: 'C1', member: null, onClose: () => undefined, onDone: () => undefined }))).not.toContain('role="dialog"');
+  });
+
+  it('稱呼的順序：姓名、Email、關係', () => {
+    expect(memberLabel({ name: '李承租', email: 'a@example.com', relationLabel: '承租人' })).toBe('李承租');
+    expect(memberLabel({ name: '', email: 'a@example.com', relationLabel: '承租人' })).toBe('a@example.com');
+    expect(memberLabel({ name: '', email: null, relationLabel: '承租人' })).toBe('承租人');
   });
 });
 

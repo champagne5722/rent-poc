@@ -66,6 +66,9 @@ const membersOf = (caseId: string) =>
 
 const asParty = (partyId: string) => ({ kind: 'party' as const, userId: TEST_USER_ID, partyId, requestId: 't' });
 
+const partyIdOfEmail = (email: string) =>
+  withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email])).rows[0].id);
+
 describe('PATCH /api/cases/[id]/members/[memberId]', () => {
   it('承租人換 email：舊列關閉不刪，新 email 加一列同關係的新成員，email 轉小寫', async () => {
     const caseId = await seedCase();
@@ -87,12 +90,19 @@ describe('PATCH /api/cases/[id]/members/[memberId]', () => {
     await replaceEmail(req({ email: 'a2@example.com' }), ctx(caseId, a.memberId));
     const b = await addMember(caseId, 'co_lessee', 'b@example.com', '李共同');
     await replaceEmail(req({ email: 'b2@example.com', name: '李新名' }), ctx(caseId, b.memberId));
-    const names = await withTx({ kind: 'control' }, async (tx) =>
-      (await tx.query<{ email: string; display_name: string }>(`SELECT email, display_name FROM control.parties WHERE email IN ('a2@example.com', 'b2@example.com') ORDER BY email`)).rows,
+    // 姓名存在新的成員列，不寫進當事人；當事人的名稱由 email 推導（migration 0611）
+    const names = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+      (
+        await tx.query<{ email: string; member_name: string; account_name: string }>(
+          `SELECT p.email, m.display_name AS member_name, p.display_name AS account_name
+             FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+            WHERE p.email IN ('a2@example.com', 'b2@example.com') ORDER BY p.email`,
+        )
+      ).rows,
     );
     expect(names).toEqual([
-      { email: 'a2@example.com', display_name: '王租客' },
-      { email: 'b2@example.com', display_name: '李新名' },
+      { email: 'a2@example.com', member_name: '王租客', account_name: 'a2' },
+      { email: 'b2@example.com', member_name: '李新名', account_name: 'b2' },
     ]);
   });
 
@@ -107,7 +117,9 @@ describe('PATCH /api/cases/[id]/members/[memberId]', () => {
     const caseId = await seedCase();
     const old = await addMember(caseId, 'lessee', 'old@example.com', '王租客');
     const res = await replaceEmail(req({ email: 'new@example.com' }), ctx(caseId, old.memberId));
-    const newPartyId = (await json(res)).data.partyId as string;
+    // 回應只有這件案件裡的成員編號（migration 0611）；當事人編號從資料庫查
+    expect(Object.keys((await json(res)).data)).toEqual(['memberId']);
+    const newPartyId = await partyIdOfEmail('new@example.com');
 
     const events = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
       (await tx.query<{ type: string; payload: Record<string, unknown>; actor_party_id: string | null }>(`SELECT type, payload, actor_party_id FROM org.case_events WHERE case_id = $1`, [caseId])).rows,
@@ -126,7 +138,9 @@ describe('PATCH /api/cases/[id]/members/[memberId]', () => {
     await addMember(caseId, 'lessor', 'lessor@example.com', '出租人');
     const old = await addMember(caseId, 'lessee', 'old@example.com', '王租客');
     const res = await replaceEmail(req({ email: 'new@example.com' }), ctx(caseId, old.memberId));
-    const newPartyId = (await json(res)).data.partyId as string;
+    // 回應只有這件案件裡的成員編號（migration 0611）；當事人編號從資料庫查
+    expect(Object.keys((await json(res)).data)).toEqual(['memberId']);
+    const newPartyId = await partyIdOfEmail('new@example.com');
 
     expect(await listTenantCases(asParty(old.partyId))).toEqual([]);
     await expect(loadTenantCaseDetail(asParty(old.partyId), caseId)).rejects.toBeInstanceOf(Forbidden);

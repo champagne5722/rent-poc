@@ -105,11 +105,11 @@ describe('收款帳戶持有人的候選清單', () => {
 
   it('依顯示名稱排序，名稱相同時依 party ID', async () => {
     const [x, y] = [await seedOrgMember(withTx, orgA, '同名'), await seedOrgMember(withTx, orgA, '同名')];
-    await seedOrgMember(withTx, orgA, 'A 開頭');
+    await seedOrgMember(withTx, orgA, 'a開頭');
 
     const list = await inA((tx) => listHolderCandidates(tx));
 
-    expect(list.map((c) => c.displayName)).toEqual(['A 開頭', '同名', '同名']);
+    expect(list.map((c) => c.displayName)).toEqual(['a開頭', '同名', '同名']);
     expect(list.slice(1).map((c) => c.partyId)).toEqual([x, y].sort());
   });
 

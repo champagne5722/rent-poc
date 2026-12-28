@@ -173,7 +173,7 @@ export type CertificateSendEvaluation =
   | { ok: false; reasons: CertificateBlockReason[] };
 
 /** 送簽前檢查的原因。除了 checkSendPreconditions 的原因，另有承租人人數超過一頁簽署欄放得下的上限。 */
-export type CertificateBlockReason = Omit<SendBlockReason, 'code'> & { code: SendBlockReason['code'] | 'too_many_lessees' };
+export type CertificateBlockReason = Omit<SendBlockReason, 'code'> & { code: SendBlockReason['code'] | 'too_many_lessees' | 'lessee_name_missing' };
 
 const blockReason = (code: CertificateBlockReason['code'], message: string, seatRuleId?: string): CertificateBlockReason => ({
   code,
@@ -261,6 +261,12 @@ export async function evaluateCertificateSend(
   // 一頁簽署欄放得下的席位數：出租人、專任管理人員與全部承租人
   if (plan.seats.length + coLessees.length > MAX_SIGNATURE_SEATS) {
     return { ok: false, reasons: [blockReason('too_many_lessees', `承租人最多 ${MAX_SIGNATURE_SEATS - plan.seats.length + 1} 位，目前有 ${lessees.length} 位`)] };
+  }
+
+  // 簽署人的姓名會印在證明上、交給簽署服務。承租人與共同承租人的姓名是主辦組織自己填的（migration 0611），
+  // 上線前就有的成員可能還沒填：不送出姓名空白的簽署人，先請主辦組織在案件成員填寫
+  if (lessees.some((l) => l.name.trim() === '')) {
+    return { ok: false, reasons: [blockReason('lessee_name_missing', '有承租人或共同承租人還沒有填姓名，請先在案件成員填寫')] };
   }
 
   const { contract } = facts;

@@ -233,6 +233,21 @@ describe('POST .../certificates/[certId]/check：送簽前檢查', () => {
     expect((await json(res)).reasons.map((r: { code: string }) => r.code)).toContain('certificate_missing');
   });
 
+  it('有共同承租人還沒有填姓名（上線前就有的成員）：列出原因，不能送簽；主辦組織填了之後通過', async () => {
+    const seed = await seedCase({ lessees: [{ email: 'tenant@example.com', name: '王大同' }, { email: 'co@example.com', name: '李共同' }] });
+    const id = await generate(seed);
+    const setName = (name: string | null) =>
+      withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.case_members SET display_name = $2 WHERE case_id = $1 AND relation = 'co_lessee'`, [seed.caseId, name]));
+    await setName(null);
+    const blocked = (await json(await check(seed, id, { practitioner: CHEN }))).data;
+    expect(blocked.ok).toBe(false);
+    expect(blocked.reasons.map((r: { code: string }) => r.code)).toEqual(['lessee_name_missing']);
+    expect((await send(seed, id, { practitioner: CHEN })).status).toBe(400);
+    expect(await signing.getProgress(certificateSubject(id))).toBeNull();
+    await setName('李共同');
+    expect((await json(await check(seed, id, { practitioner: CHEN }))).data).toMatchObject({ ok: true, reasons: [] });
+  });
+
   it('通過時列出簽署順序：承租人、專任管理人員、包租業，文件上用法定稱謂', async () => {
     const seed = await seedCase();
     const id = await generate(seed);

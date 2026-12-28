@@ -11,15 +11,17 @@ import { cn } from '@/lib/utils';
 import { errorProps } from '@/components/field-error';
 import { addCoLessee } from './members-api';
 import CorrectEmailDialog, { CORRECT_EMAIL_TEXT } from './CorrectEmailDialog';
+import MemberNameDialog, { MEMBER_NAME_TEXT, memberLabel } from './MemberNameDialog';
 
 // 案件詳情的「案件成員」區（#966，ADR-0023 決議 5）：列出這件案件的當事人與關係；主辦組織的管理員與業務人員得加入共同承租人。
 // 能不能加入由載入時判斷（canAddCoLessee），真正的檢查在 POST /api/cases/[id]/members。別的組織的成員只看到關係與姓名。
 // 加入的欄位只有姓名與 email 兩個，用對話框；結果寫在區塊裡的狀態文字，成功後重新讀取頁面。
 // 更正 Email（#1051）：有效的承租人與共同承租人各有「更正 Email」，條件和加入共同承租人相同（case_member.manage，案件還沒結案或放棄）。
 // 舊 Email 立即失效，所以送出前先再次確認（對話框在 CorrectEmailDialog）；轉租案件已送簽時，確認文字另寫明先前的轉租同意確認書連結會立刻失效。
+// 姓名（migration 0611）：承租人與共同承租人的姓名是主辦組織自己填的，只存在這件案件。沒有填過的顯示「未填姓名」，
+// 有效的列各有「填寫姓名」或「修改姓名」，條件和更正 Email 相同（對話框在 MemberNameDialog）。只改這一列的姓名，Email、對方的帳號與合約上的姓名都不變。
 
 const ERROR_ID = 'co-lessee-error';
-
 export default function CaseMembers({
   caseId,
   members,
@@ -44,6 +46,7 @@ export default function CaseMembers({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [correcting, setCorrecting] = useState<CaseDetailMember | null>(null);
+  const [naming, setNaming] = useState<CaseDetailMember | null>(null);
   const active = members.filter((m) => m.active).length;
 
   if (members.length === 0 && !canAddCoLessee) return null;
@@ -81,13 +84,23 @@ export default function CaseMembers({
           <li key={m.id} className="flex min-h-11 items-start gap-3 border-b px-1 py-2 text-sm">
             <span className="w-24 shrink-0 text-muted-foreground">{m.relationLabel}</span>
             <div className="min-w-0 flex-1">
-              <p className={cn('break-words', !m.active && 'text-muted-foreground')}>{m.name}</p>
+              <p className={cn('break-words', (!m.active || !m.name) && 'text-muted-foreground')}>{m.name || MEMBER_NAME_TEXT.missing}</p>
               {m.email && <p className="break-all text-xs text-muted-foreground">{m.email}</p>}
               {/* 按鈕放在姓名與 email 下方，不佔右側欄：長姓名與長 email 在窄螢幕能換行，不被按鈕擠壓 */}
               {canCorrectEmail && m.tenant && m.active && (
-                <Button size="sm" variant="outline" className="mt-1.5" aria-label={CORRECT_EMAIL_TEXT.buttonLabel(m.name)} onClick={() => setCorrecting(m)}>
-                  {CORRECT_EMAIL_TEXT.button}
-                </Button>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`${m.name ? MEMBER_NAME_TEXT.edit : MEMBER_NAME_TEXT.fill}：${memberLabel(m)}`}
+                    onClick={() => setNaming(m)}
+                  >
+                    {m.name ? MEMBER_NAME_TEXT.edit : MEMBER_NAME_TEXT.fill}
+                  </Button>
+                  <Button size="sm" variant="outline" aria-label={CORRECT_EMAIL_TEXT.buttonLabel(memberLabel(m))} onClick={() => setCorrecting({ ...m, name: memberLabel(m) })}>
+                    {CORRECT_EMAIL_TEXT.button}
+                  </Button>
+                </div>
               )}
             </div>
             <span className="shrink-0 text-xs text-muted-foreground">
@@ -139,6 +152,18 @@ export default function CaseMembers({
             </form>
           </DialogContent>
         </Dialog>
+      )}
+      {canCorrectEmail && (
+        <MemberNameDialog
+          caseId={caseId}
+          member={naming}
+          onClose={() => setNaming(null)}
+          onDone={(message) => {
+            setNotice(message);
+            setNaming(null);
+            startRefresh(() => router.refresh());
+          }}
+        />
       )}
       {canCorrectEmail && (
         <CorrectEmailDialog
