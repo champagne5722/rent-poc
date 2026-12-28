@@ -136,7 +136,8 @@ describe.skipIf(!adminUrl)('入帳與系統外結算同時送出：真實 Postgr
     expect(await inOrg((tx) => getDepositBalance(tx, caseId))).toBe(60000);
   });
 
-  it('預繳後提前終止，取消應收期別與結算同時送出 20 回：不論誰先，結案後的帳都是租金 3 萬、預收 6 萬', async () => {
+  it('預繳後提前終止，取消應收期別與結算同時送出 20 回：取消一定成立，帳都是租金 3 萬、預收 6 萬；結算不是在取消之後成立，就是被擋下', async () => {
+    const seen = new Set<string>();
     for (let round = 0; round < 20; round += 1) {
       const caseId = await inOrg(async (tx) => {
         const id = await seedLedgerCase(tx, orgA);
@@ -146,10 +147,13 @@ describe.skipIf(!adminUrl)('入帳與系統外結算同時送出：真實 Postgr
         return id;
       });
       const [cancel, settlement] = await Promise.all([inOrg((tx) => terminateCasePeriods(tx, caseId, '2026-11-20')), inOrg((tx) => settle(tx, caseId))]);
-      expect(settlement.ok, `第 ${round + 1} 回`).toBe(true);
-      // 取消先到就由它取消，結算先到就由結算取消，取消回 wrong_state
-      expect(cancel.ok ? 'ok' : cancel.reason, `第 ${round + 1} 回`).toMatch(/^(ok|wrong_state)$/);
-      expect(await stateOf(caseId)).toBe('closed');
+      // 兩邊鎖同一列。取消先到：兩個都成立，案件結案。結算先到：它看到待取消的期別而被擋下，取消接著成立，案件留在結算中
+      expect(cancel.ok, `第 ${round + 1} 回`).toBe(true);
+      const outcome = settlement.ok ? 'closed' : settlement.failure.reason;
+      expect(['closed', 'periods_pending_cancellation'], `第 ${round + 1} 回`).toContain(outcome);
+      expect(await stateOf(caseId)).toBe(settlement.ok ? 'closed' : 'settling');
+      seen.add(outcome);
+      // 不論哪一種，帳相同：沒有租金留在已取消的期別上
       expect(await inOrg((tx) => ledgerFacts(tx, caseId)), `第 ${round + 1} 回`).toEqual({
         balances: { 'asset.bank': 90000, 'income.rent': 30000, 'liability.prepaid_rent': 60000 },
         activeAllocations: [['2026-11', 30000]],
@@ -159,7 +163,10 @@ describe.skipIf(!adminUrl)('入帳與系統外結算同時送出：真實 Postgr
           ['2027-01', 'cancelled'],
         ],
       });
+      // 被擋下的那一回，再送一次結算就成立
+      if (!settlement.ok) expect((await inOrg((tx) => settle(tx, caseId))).ok).toBe(true);
     }
+    expect([...seen].every((o) => o === 'closed' || o === 'periods_pending_cancellation')).toBe(true);
   });
 
   it('不控制先後，同時送出 20 回：每一回恰好一個成立，不會兩個都成立', async () => {

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { openCaseLedger, type LeaseTerms } from '../case-ledger';
 import { registerPaymentAccount } from '../payment-accounts';
@@ -10,12 +8,6 @@ import type { OrgTx, WithTx } from './with-tx';
 
 // 帳務測試共用的資料準備（#1721）。只給測試用：直接寫表把案件放到指定的狀態，不走案件的狀態機。
 // 期別固定三期：2026-11、2026-12、2027-01 各 30000，到期日每月 5 日，押金約定 60000。
-
-/**
- * 帳務防線第二階段的 SQL（db/staged/ledger_guards_phase2.sql）。還不是 migration，測試跑完 db/migrations/ 之後自己套。
- * 搬成 migration 之後，這個常數與套用的步驟一起拿掉。
- */
-export const LEDGER_GUARDS_PHASE2_SQL = readFileSync(fileURLToPath(new URL('../../../db/staged/ledger_guards_phase2.sql', import.meta.url)), 'utf8');
 
 export const LEDGER_TEST_TERMS: LeaseTerms = { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 };
 

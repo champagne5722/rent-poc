@@ -25,3 +25,4 @@ export {
   type RemitterKind,
   type SocialHousingChange,
 } from './types';
+export { pendingCancellation, type PendingCancellation } from './pending-cancellation';

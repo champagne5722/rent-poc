@@ -22,6 +22,17 @@ export function settlementFailureResponse(failure: SettlementFailure): Response 
       return jsonError(409, '案件必須在結算中，才能記錄系統外結算', 'wrong_state');
     case 'settled_on_in_future':
       return jsonError(422, '結算日不得晚於今天', 'settled_on_in_future');
+    case 'periods_pending_cancellation':
+      return jsonOk(
+        {
+          error: `終止日（${failure.terminationDate}）之後還有 ${failure.periodKeys.length} 期應收期別已經收了租金、還沒取消（${failure.periodKeys.join('、')}）。請先取消應收期別，再記錄結算`,
+          code: 'periods_pending_cancellation',
+          terminationDate: failure.terminationDate,
+          periodKeys: failure.periodKeys,
+          allocated: failure.allocated,
+        },
+        { status: 409 },
+      );
     case 'unsettled_reason_required':
       return jsonError(422, '押金餘額不是 0，請填未結原因', 'unsettled_reason_required');
     case 'mandate_still_valid':

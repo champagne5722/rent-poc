@@ -58,6 +58,11 @@ export interface RecordSettlementInput {
    * 屋主只在委託已無效時能結案：資料函式在案件所在的組織內判定，委託仍然有效回 `mandate_still_valid`，什麼都不寫。
    */
   path: SettlementPath;
+  /**
+   * 呼叫者自己能不能取消應收期別（#1721，主辦組織的路徑才看）。能，結算遇到終止日之後已收租金、還沒取消的期別時才擋下；
+   * 不能（代管業者的委託範圍不含收租）就不擋，否則案件結不了。沒有傳時當作能取消。
+   */
+  canCancelPeriods?: boolean;
   /** 記錄與結案的時間，預設是現在。 */
   now?: Date;
 }
@@ -72,6 +77,11 @@ export type SettlementFailure =
   /** 案件不在結算中。 */
   | { reason: 'wrong_state' }
   | { reason: 'settled_on_in_future' }
+  /**
+   * 提前終止之後還有該取消而沒取消、上面已經配了租金的應收期別（#1721）。必須先取消應收期別，再記錄結算。
+   * terminationDate 是案件記下的終止日，periodKeys 是這些期別，allocated 是取消後會轉成預收租金的金額。
+   */
+  | { reason: 'periods_pending_cancellation'; terminationDate: string; periodKeys: string[]; allocated: number }
   /** 押金餘額不是 0，沒有填未結原因（R2）。 */
   | { reason: 'unsettled_reason_required' }
   /** 屋主結案時委託仍然有效（MIL-246）：案件由業者處理。 */
@@ -80,9 +90,5 @@ export type SettlementFailure =
   | { reason: 'open_subleases'; subleaseCaseIds: string[]; total: number };
 
 export type RecordSettlementResult =
-  /**
-   * cancelledPeriods、releasedToPrepaid（#1721）：結案時一併取消的應收期別（提前終止、使用者還沒按取消的那些），
-   * 與配在上面、轉成預收租金的金額。沒有時是空陣列與 0。
-   */
-  | { ok: true; record: SettlementRecord; unsettledDeposit: boolean; cancelledPeriods: string[]; releasedToPrepaid: number }
+  | { ok: true; record: SettlementRecord; unsettledDeposit: boolean }
   | { ok: false; failure: SettlementFailure };

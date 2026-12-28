@@ -1,9 +1,9 @@
-import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LEDGER_GUARDS_PHASE2_SQL } from './ledger-test-kit';
 import { migrate } from './migrate';
 import { MIGRATIONS_DIR } from './test-harness';
 
@@ -12,6 +12,9 @@ import { MIGRATIONS_DIR } from './test-harness';
 //   0620_ledger_guard_inventory.sql  盤點（只讀）
 //   0621_ledger_guards.sql           第一階段的規則
 // 另外演練第二階段的暫存檔（db/staged/）：在第一階段之後套上，能重複執行。
+
+/** 帳務防線第二階段的 SQL。還不是 migration，測試跑完 db/migrations/ 之後自己套；搬成 migration 之後這一段拿掉。 */
+const LEDGER_GUARDS_PHASE2_SQL = readFileSync(fileURLToPath(new URL('../../../db/staged/ledger_guards_phase2.sql', import.meta.url)), 'utf8');
 
 const INVENTORY = '0620_ledger_guard_inventory.sql';
 const GUARDS = '0621_ledger_guards.sql';

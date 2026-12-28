@@ -1,10 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Client, type Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pgDriver } from './drivers';
 import { fromPgClient } from './executor';
 import { confirmReceipt } from '../ledger/confirm-receipt';
 import { lockCase } from '../case-store/case-lock';
-import { LEDGER_GUARDS_PHASE2_SQL, seedLedgerCase, seedLedgerMember, setCaseState } from './ledger-test-kit';
+import { seedLedgerCase, seedLedgerMember, setCaseState } from './ledger-test-kit';
 import { migrate } from './migrate';
 import { closeTestPool, createTestPool, dropTestDatabase } from './pg-database-kit';
 import { withClusterLock } from './pg-test-support';
@@ -20,6 +22,9 @@ import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 //    （先鎖案件、再鎖押金台帳）同時送出時不得互等。
 // 2. 第二階段（db/staged/ledger_guards_phase2.sql，測試自己套上）：寫入都用原始 SQL，不經應用程式的鎖與檢查，
 //    測的是「應用程式忘了鎖」時，資料庫自己擋不擋得住。
+
+/** 帳務防線第二階段的 SQL。還不是 migration，測試跑完 db/migrations/ 之後自己套；搬成 migration 之後這一段拿掉。 */
+const LEDGER_GUARDS_PHASE2_SQL = readFileSync(fileURLToPath(new URL('../../../db/staged/ledger_guards_phase2.sql', import.meta.url)), 'utf8');
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 

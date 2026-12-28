@@ -9,6 +9,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as getLedger } from './[id]/ledger/route';
 import { POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
+import { POST as postSettlement } from './[id]/settlement/route';
 
 // R14（ADR-0050 決議 5）：提前終止時，終止日之後的應收期別改為已取消，終止日所在的期別不自動調整。
 // 接縫是 route 的回應與 GET /api/cases/[id]/ledger 的期別。連線是 PGlite 的 app_rw，RLS 與 authorize() 都生效。
@@ -167,7 +168,7 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
     });
   });
 
-  it('預繳三期後取消（#1721）：被取消期別上的租金轉成預收租金，回應與帳務頁都看得到金額', async () => {
+  it('預繳三期後提前終止（#1721）：沒有先取消時結算被擋下；取消後租金轉成預收租金，回應與帳務頁都看得到金額，結算成立', async () => {
     const caseId = await insertCase(kit.orgA, { state: 'active', terminationDate: '2026-11-20' });
     await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
       const account = { id: newUlid() };
@@ -185,6 +186,18 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
     });
     expect((await json(await getLedger(getReq(), ctx(caseId)))).data.prepaidBalance).toBe(0);
 
+    // 沒有先取消就記錄系統外結算：擋下，說明要先取消哪幾期；案件仍在結算中
+    const settle = () => postSettlement(jsonReq({ settledOn: '2026-01-15', note: '已在系統外結清' }), ctx(caseId));
+    const blocked = await settle();
+    expect(blocked.status).toBe(409);
+    expect(await json(blocked)).toEqual({
+      error: '終止日（2026-11-20）之後還有 2 期應收期別已經收了租金、還沒取消（2026-12、2027-01）。請先取消應收期別，再記錄結算',
+      code: 'periods_pending_cancellation',
+      terminationDate: '2026-11-20',
+      periodKeys: ['2026-12', '2027-01'],
+      allocated: 60000,
+    });
+
     const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-11-20' }), ctx(caseId));
     expect(await json(res)).toEqual({ data: { cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 } });
     const ledger = (await json(await getLedger(getReq(), ctx(caseId)))).data;
@@ -194,6 +207,8 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
       ['2026-12', 'cancelled', 0],
       ['2027-01', 'cancelled', 0],
     ]);
+    // 取消之後結算成立
+    expect((await settle()).status).toBe(201);
   });
 
   it.each(['active', 'move_out', 'closed'])('案件在 %s：409 wrong_state，期別不動（取消不能復原，只在結算中做）', async (state) => {

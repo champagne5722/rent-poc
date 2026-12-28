@@ -12,7 +12,7 @@ import {
   type SettlementFailure,
 } from '@/lib/case-settlement';
 import { checkCloseAccess, readSettlementBody, settlementFailureResponse } from '@/lib/case-settlement/route-support';
-import { canCancelPeriods, getDepositBalance, getTerminationDate } from '@/lib/case-ledger';
+import { canCancelPeriods, getDepositBalance, getTerminationDate, hasCancelPeriodsAccess } from '@/lib/case-ledger';
 import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -36,6 +36,8 @@ import { toDbContext, Unauthenticated } from '@/lib/request-context';
 // 回應：201 { data: { state: 'closed', record, unsettledDeposit } }。
 // 錯誤：400 請求不合法、413 證明檔太大、409 mandate_still_valid（屋主結案時委託仍然有效）、409 wrong_state（不在結算中，含已結案）、409 not_applicable（委託管理案件）、
 //       409 open_subleases（包租案件底下有未結束的轉租案件，帶 subleaseCaseIds 與 total）、422 settled_on_in_future、
+//       409 periods_pending_cancellation（#1721：終止日之後還有已收租金、沒取消的應收期別，必須先取消；帶 terminationDate、periodKeys、allocated。
+//       只在呼叫者自己能取消應收期別時擋下；屋主路徑不擋，見 recordSettlement）、
 //       422 unsettled_reason_required（押金餘額不是 0，沒有填未結原因）。
 // 押金餘額不是 0 時仍然結案，unsettledDeposit 是 true，未結原因寫進結案事件，並寫未結稽核（ADR-0016 決議 6）。
 
@@ -118,7 +120,8 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
       action: 'case.close',
       caseId: id,
       host: async (tx) => {
-        const result = (outcome.result = await recordSettlement(tx, input('host_org')));
+        // 呼叫者自己能取消應收期別時，結算才會因為待取消的期別而擋下（#1721）
+        const result = (outcome.result = await recordSettlement(tx, { ...input('host_org'), canCancelPeriods: await hasCancelPeriodsAccess(tx, id) }));
         return result.ok ? created(result) : settlementFailureResponse(result.failure);
       },
       member: async (tx) => {

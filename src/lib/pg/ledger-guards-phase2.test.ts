@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
-import { LEDGER_GUARDS_PHASE2_SQL, seedLedgerCase, seedLedgerOrg, setCaseState, type LedgerTestOrg } from './ledger-test-kit';
+import { seedLedgerCase, seedLedgerOrg, setCaseState, type LedgerTestOrg } from './ledger-test-kit';
 import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
@@ -9,6 +11,9 @@ import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 // #1721：帳務防線第二階段（db/staged/ledger_guards_phase2.sql）。它還不是 migration，要等 #1721 的程式上線之後的下一次部署才加，
 // 原因是它會讓舊版程式的正常操作失敗（這裡有一項測試把它固定下來）。測試先跑完 db/migrations/，再套暫存檔。
 // 搬成 migration 之後，把 applyPhase2 拿掉。並行的行為在 ledger-guards.pg.test.ts。
+
+/** 帳務防線第二階段的 SQL。還不是 migration，測試跑完 db/migrations/ 之後自己套；搬成 migration 之後這一段拿掉。 */
+const LEDGER_GUARDS_PHASE2_SQL = readFileSync(fileURLToPath(new URL('../../../db/staged/ledger_guards_phase2.sql', import.meta.url)), 'utf8');
 
 describe('帳務的資料庫防線，第二階段（db/staged/ledger_guards_phase2.sql）', () => {
   let testDb: TestDb;
