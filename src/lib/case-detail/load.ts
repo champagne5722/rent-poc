@@ -36,6 +36,7 @@ import { caseNameOf, deriveDetailParts } from './derive';
 import { mandateEndFact, mandateEndView } from './mandate-end';
 import { caseDetailNextStep, memberNextStep } from './next-step';
 import { readCaseRenewal, renewalNextStep } from './renewal';
+import { readCaseTerminationNotice, terminationNextStep } from './termination-notice';
 import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
 import { documentNameOfBound } from '../contract-clauses';
 import { memberReadsContractDoc } from '../contract-doc/member-view';
@@ -538,6 +539,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const signingItems = parts.signingItems.map(withDocument).map(withNotice).map(withConsentGap);
   // 續約（#1475）：只有主辦組織讀。來源案件有進行中的續約時與續約案件起租日已過時，下一步改寫
   const renewal = await readCaseRenewal(tx, record, today);
+  // 終止通知（#1603）：有通知時，下一步先寫終止日與要先處理的事
+  const terminationNotice = await readCaseTerminationNotice(tx, record.id);
   // 主要動作的項目：先挑簽署中的合約，它要能撤回。共有人撤回同意（#1677）或委託結束之後（#1668），共有人同意那一項變成還沒完成，
   // 而且排在合約前面，所以不能只看下一步那一項。沒有合約在簽署中時是下一步那一項，和 nextStepOf 同一個挑法；前提沒有生效時沒有
   const waiting = parts.waiting.length > 0;
@@ -560,7 +563,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     step: parts.step,
     stepNumber: parts.stepNumber,
     host,
-    nextStep: renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems, ended }),
+    nextStep: terminationNextStep(record.state, terminationNotice) ?? renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems, ended }),
     prerequisites,
     progress: parts.progress,
     signingItems,
@@ -586,6 +589,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     ...(coOwnerConsent ? { coOwnerConsent } : {}),
     renewal,
     endSource: await readCaseEndSource(tx, record.id),
+    terminationNotice,
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...abandon,
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),

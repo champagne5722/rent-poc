@@ -4,11 +4,13 @@ import { BRAND_NAME } from '../brand-name';
 import { Forbidden } from '../authorize';
 import { isTenantRelation } from '../cases';
 import type { CaseMemberTx } from '../case-store';
+import { lockCase } from '../case-store/case-lock';
 import { getOrgName } from '../case-store/repository';
 import type { StoredPhoto } from '../file-store';
 import { notify, NotifyInputError, type NotifyReceipt } from '../notifications';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { advanceAfterTerminationNotice } from '../termination-notices/advance';
 import { compareHandoverRecords, decideHandoverRecordTransition, decideLesseeConfirmation, type HandoverRecordState } from '../tenancy-records';
 import { advanceCaseAfterMoveOutInspection, type AdvanceOutcome } from './case-advance';
 import {
@@ -793,6 +795,8 @@ async function applyConfirmation(
   });
   if (!decision.ok) return { ok: false, reason: decision.reason };
 
+  // 入住點交完成後可能要讓案件進退租中（#1603）。先鎖案件再寫稽核，順序和登記終止通知相同，兩個交易才不會互等
+  if (record.kind === 'move_in') await lockCase(tx, caseId);
   const onSite = input.recordedByPartyId !== null;
   if (!decision.alreadyConfirmed) {
     const relation = required.find((l) => l.partyId === input.lesseePartyId)!.relation;
@@ -820,6 +824,10 @@ async function applyConfirmation(
     completed && record.kind === 'move_out'
       ? await advanceCaseAfterMoveOutInspection(tx, { caseId, actorPartyId: input.recordedByPartyId ?? input.lesseePartyId, ...(now ? { now } : {}) })
       : null;
+  // 入住點交完成：終止通知已經送達的案件，這時才進退租中（#1603）。沒有通知時什麼都不做
+  if (completed && record.kind === 'move_in') {
+    await advanceAfterTerminationNotice(tx, { caseId, actorPartyId: input.recordedByPartyId ?? input.lesseePartyId, ...(now ? { now } : {}) });
+  }
   return { ok: true, view: (await getInspection(tx, caseId, record.id, input.audience))!, alreadyConfirmed: decision.alreadyConfirmed, completed, advance };
 }
 

@@ -214,6 +214,10 @@ export const AUDIT_ACTIONS = [
   // 系統外結算紀錄（MIL-243）：payload 只放案件 ID 與方式（method），不放備註、檔名與證明檔的 key
   'case.settlement_record', // 業者記錄系統外結算並結案。與 case.unsettled_close 不同：這筆是結算紀錄，那筆是有未結事項仍結案
 
+  // 終止通知（#1603）：payload 只放案件與通知的 ID、依據、通知的一方與方式，不放日期、原因、檔名與證明檔的 key
+  'termination_notice.record', // 登記已送達的終止通知
+  'termination_notice.correct', // 更正終止通知：另加一筆。payload 多放被更正的通知 ID
+
   // 委託結束後的租賃案件（MIL-246）：payload 只放案件 ID 與結束方，不放姓名與備註（結束不收備註）
   'case.release', // 結束此案件：委託已無效的代管租賃案件，或租期已過的包租案件（MIL-257，屋主記錄），轉已結案。payload 放案件 ID 與結束方（host_org 或 lessor）
   'case.mandate_link', // 同一家業者續約生效，舊的代管租賃案件連到新的委託管理案件。物件是新的委託管理案件。payload 放連結的案件數

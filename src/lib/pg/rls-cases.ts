@@ -51,6 +51,7 @@ import { subleaseConsentDeliveryRls } from './rls-cases/sublease-consent-deliver
 import { subleaseOwnerNoticeRls } from './rls-cases/sublease-owner-notice';
 import { orgFormRls } from './rls-cases/org-form';
 import { thirdPartyDeclarationsRls } from './rls-cases/third-party-declarations';
+import { terminationNoticeRls } from './rls-cases/termination-notice';
 import { titleholdersRls } from './rls-cases/titleholders';
 import { vaultCredentialsRls } from './rls-cases/vault-credentials';
 import { anchorRekeyRls } from './rls-cases/anchor-rekey';
@@ -138,6 +139,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   subleaseOwnerNoticeRls,
   orgFormRls,
   thirdPartyDeclarationsRls,
+  terminationNoticeRls,
   titleholdersRls,
   vaultCredentialsRls,
   anchorRekeyRls,

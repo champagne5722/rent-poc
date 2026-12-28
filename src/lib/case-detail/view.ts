@@ -1,4 +1,6 @@
 import type { CaseEndSource } from '../case-end-source';
+import type { NoticeHold } from '../termination-notices/advance';
+import type { NoticeGiver, TerminationBasis, TerminationCause } from '../termination-notices/rules';
 import type { CaseKind, CaseState, DocumentStatus, SpineStep } from '../case-model';
 import type { MyTodoBasis } from '../my-todo/row';
 import type { StatusTone } from '../status-presentation';
@@ -274,6 +276,20 @@ export interface CaseDetailView {
   renewal?: CaseDetailRenewal;
   /** 結案後結束的來源（#1556）：expiry 到期、early_termination 提前終止、renewal 續約、before_start_cancellation 起租前解除。只有主辦組織讀得到；還沒結案或沒有紀錄是 null。 */
   endSource?: CaseEndSource | null;
+  /** 有效的終止通知（#1603）。只有主辦組織讀得到，沒有通知時是 null。退租中與結案後都還在，用來分出提前終止的依據。 */
+  terminationNotice?: CaseDetailTerminationNotice | null;
+}
+
+/** 案件詳情的終止通知：終止日、依據，與案件為什麼還留在生效中。 */
+export interface CaseDetailTerminationNotice {
+  id: string;
+  givenBy: NoticeGiver;
+  basis: TerminationBasis;
+  cause: TerminationCause | null;
+  servedOn: string;
+  terminationDate: string;
+  /** 還留在生效中的原因。已進退租中之後是 null。 */
+  hold: NoticeHold | null;
 }
 
 /**
