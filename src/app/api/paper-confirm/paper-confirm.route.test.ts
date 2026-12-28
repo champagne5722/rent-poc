@@ -354,9 +354,13 @@ describe('讀掃描檔', () => {
     const task = await paperTask();
     const link = await issue(task, 'party_b');
     const invalid = await shape(await scan('Z'.repeat(43)));
+    const vaultReads = async () => (await inOrg(task.orgId, (tx) => tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE action = 'vault.read'`))).rows.length;
+    const readsBefore = await vaultReads();
     await store.delete(task.scanKey as never);
     expect(await shape(await scan(link.code))).toEqual(invalid);
     await store.write(task.scanKey as never, new TextEncoder().encode('被換掉的檔案'), { contentType: 'application/pdf' });
     expect(await shape(await scan(link.code))).toEqual(invalid);
+    // 保留寫入（#1720）：兩次都回 404，讀檔的稽核事件仍然各留一筆
+    expect(await vaultReads()).toBe(readsBefore + 2);
   });
 });

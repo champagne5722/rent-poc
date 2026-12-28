@@ -202,6 +202,9 @@ describe.each<Method>(['online', 'paper'])('建立簽署任務的期間改草稿
     expect(await signTaskCount()).toBe(0);
     expect(provider.voided).toEqual(provider.created);
     expect(await outboxRows()).toEqual([{ status: 'failed', provider_task_ref: provider.created[0], last_error: expect.stringContaining('服務商任務已撤回') }]);
+    // 保留寫入（#1720）：這次送簽回 409，「平台要撤回這個服務商任務」的紀錄仍然留下，之後收到它的撤回事件才認得
+    const reclaims = await kit.asOwner(async (db) => (await db.query<{ provider_task_ref: string }>('SELECT provider_task_ref FROM control.sign_task_reclaims')).rows.map((r) => r.provider_task_ref));
+    expect(reclaims).toEqual(provider.created);
 
     provider.duringCreate = null;
     expect((await sendAgain(id)).status).toBe(200);

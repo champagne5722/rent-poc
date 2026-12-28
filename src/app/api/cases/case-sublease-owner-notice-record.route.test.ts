@@ -356,6 +356,7 @@ describe('憑證：只收 PDF，檢查檔頭，10 MB 以內，讀取要寫稽核
     await recordNotice(formReq(OK_BODY, { name: 'x.pdf', bytes: PDF }), ctx(t.subleaseCaseId));
     const [row] = await rows<{ evidence_key: string }>(`SELECT evidence_key FROM org.sublease_owner_notices WHERE case_id = $1 AND origin = 'external_record'`, [t.subleaseCaseId]);
     files.set(row.evidence_key, new Uint8Array([0x25, 0x50, 0x44, 0x46, 7, 7, 7]));
+    const readsBefore = (await audits()).filter((a) => a.action === 'sublease_owner_notice.evidence_read').length;
     const corrupted = await getEvidence(req('GET'), ctx(t.subleaseCaseId));
     expect(corrupted.status).toBe(409);
     expect(await json(corrupted)).toMatchObject({ code: 'file_corrupted' });
@@ -363,6 +364,8 @@ describe('憑證：只收 PDF，檢查檔頭，10 MB 以內，讀取要寫稽核
     const missing = await getEvidence(req('GET'), ctx(t.subleaseCaseId));
     expect(missing.status).toBe(404);
     expect(await json(missing)).toMatchObject({ code: 'file_missing' });
+    // 保留寫入（#1720）：兩次都被拒絕，讀檔的稽核事件仍然各留一筆
+    expect((await audits()).filter((a) => a.action === 'sublease_owner_notice.evidence_read')).toHaveLength(readsBefore + 2);
   });
 });
 

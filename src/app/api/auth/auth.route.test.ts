@@ -77,6 +77,8 @@ describe('POST /api/auth/otp', () => {
     const res = await otp('a@example.com');
     expect(res.status).toBe(502);
     expect(JSON.stringify(await json(res))).not.toContain('smtp');
+    // 保留寫入（#1720）：請求回 502，作廢剛發的驗證碼這筆寫入仍然留下，所以沒寄出去的那一次不佔頻率限制，馬上能再要一次
+    expect((await otp('a@example.com')).status).toBe(200);
   });
 });
 
