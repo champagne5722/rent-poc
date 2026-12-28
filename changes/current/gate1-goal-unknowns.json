@@ -2,7 +2,7 @@
   "change_id": "RENT-1816-CLOUD-NO-PROMPT",
   "business_problem": "雲端工作階段沒有人在旁邊時，遇到要人按允許的動作會停著等。先前雲端工人多次停在允許畫面，有的停了一小時以上沒有人知道，使用者得一直被問。",
   "p1_success": {
-    "primary_metric": "本專案單一 repo 的雲端工作階段、讀得到這個 hook 時，要人按允許的呼叫停下來等人的次數為 0。目前只實測過三種呼叫（變數組路徑的 rm、get_environment、修改 .claude/settings.json），沒有長期統計。",
+    "primary_metric": "要人按允許的呼叫讓雲端工作停著等人的時間，從有的超過 60 分鐘降到 0 分鐘（範圍：本專案單一 repo、讀得到這個 hook 的雲端工作階段）。目前只實測過三種呼叫（變數組路徑的 rm、get_environment、修改 .claude/settings.json），沒有長期統計。",
     "counter_metrics": [
       "本機行為改變 0 處",
       "hook 回傳放行 0 次",
