@@ -293,6 +293,55 @@ if command -v memory_pressure >/dev/null 2>&1; then
   expect_eq "空閒記憶體低於下限回傳 76" 76 $?
 fi
 
+# --- 回歸（#1764）：訊息裡的變數後面接全形標點，set -u 下不得中斷 ---
+# bash 逐個位元組用 isalnum 判斷變數名到哪裡結束。macOS 的 UTF-8 語系把全形標點的第一個位元組
+# 當成字母，於是讀到一個不存在的變數（bash 3.2 與較新版都會）。glibc 的 UTF-8 語系不會，
+# 所以 Linux 上用 localedef 做一個 ISO-8859-1 語系，重現同一個判斷。
+reproduces() { # bash執行檔 環境變數...：這個語系下，這支 bash 會不會把全形標點吃進變數名
+  local sh_bin=$1; shift
+  ! env "$@" "$sh_bin" -c 'set -u; x=1; : "$x，"' >/dev/null 2>&1
+}
+mkdir -p "$TMP/locales" "$TMP/fakebin"
+command -v localedef >/dev/null 2>&1 &&
+  localedef -i en_US -f ISO-8859-1 "$TMP/locales/en_US.ISO-8859-1" >/dev/null 2>&1
+# 假的 memory_pressure：讓「放行前記憶體不足」在沒有這個指令的 Linux 上也走得到
+printf '#!/bin/sh\necho "System-wide memory free percentage: 5%%"\n' > "$TMP/fakebin/memory_pressure"
+chmod +x "$TMP/fakebin/memory_pressure"
+
+punct_case() { # 名稱 預期結束碼 標籤 環境變數... -- 命令...
+  local name=$1 want=$2 lb=$3; shift 3
+  local envs=() d rc
+  while [ "$1" != "--" ]; do envs+=("$1"); shift; done; shift
+  d=${PUNCT_DIR:-$(new_dir)}
+  heavy HEAVY_DIR="$d" "${loc[@]}" "${envs[@]}" "$sh_bin" "$HEAVY" "$lb" "$@" >/dev/null 2>"$TMP/punct.err"
+  rc=$?
+  if [ "$rc" = "$want" ] && grep -qF "「${lb}」" "$TMP/punct.err"; then ok "全形標點（${sh_name}）：${name}"
+  else bad "全形標點（${sh_name}）：${name}" "預期結束碼 ${want}，實際 ${rc}：$(cat "$TMP/punct.err")"; fi
+}
+
+path_bash=$(command -v bash)
+shells=("$path_bash")
+[ -x /bin/bash ] && [ ! /bin/bash -ef "$path_bash" ] && shells+=(/bin/bash)
+for sh_bin in "${shells[@]}"; do
+  sh_name="$sh_bin $("$sh_bin" -c 'echo ${BASH_VERSION%%(*}')"
+  if reproduces "$sh_bin" LC_ALL=en_US.UTF-8; then loc=(LC_ALL=en_US.UTF-8)
+  elif reproduces "$sh_bin" LOCPATH="$TMP/locales" LC_ALL=en_US.ISO-8859-1; then loc=(LOCPATH="$TMP/locales" LC_ALL=en_US.ISO-8859-1)
+  else bad "全形標點（${sh_name}）：找不到能重現的語系" "Linux 需要 localedef 與 /usr/share/i18n（套件 locales）"; continue; fi
+
+  d=$(new_dir); mkdir -p "$d/slots"
+  echo "4 busy 00:00:00 /x" > "$d/slots/$$"
+  PUNCT_DIR=$d punct_case "排隊逾時 75" 75 wait HEAVY_BUDGET=4 HEAVY_COST=4 HEAVY_QUEUE_TIMEOUT=2 -- true
+  punct_case "放行前記憶體不足 76" 76 mem PATH="$TMP/fakebin:$PATH" HEAVY_FREE_MIN=25 -- true
+  punct_case "磁碟不足 77" 77 disk HEAVY_DISK_MIN_GB=10 HEAVY_DISK_FREE_GB=3 HEAVY_DISK_WAIT_SEC=0 -- true
+  punct_case "群組超量 78" 78 hog HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_COST=1 HEAVY_MARGIN_MB=-1024 -- sleep 30
+  echo 5 > "$TMP/pct.txt"
+  punct_case "執行中記憶體不足 79" 79 low HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_FREE_PCT_FILE="$TMP/pct.txt" -- sleep 30
+  d=$(new_dir)
+  for _ in 1 2; do heavy HEAVY_DIR="$d" "$HEAVY" e2e-punct false >/dev/null 2>&1; done
+  PUNCT_DIR=$d punct_case "E2E 連續失敗 80" 80 e2e-punct -- true
+  punct_case "命令逾時 124" 124 slow HEAVY_TIMEOUT=1 -- sleep 30
+done
+
 echo
 echo "通過 $passed，失敗 $failed"
 [ "$failed" -eq 0 ]
