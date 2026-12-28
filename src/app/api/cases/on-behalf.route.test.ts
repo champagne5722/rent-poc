@@ -128,8 +128,8 @@ describe('出租人是委託人（屋主），業者員工是受託人', () => {
     };
     // 簽完的合約上有這位承租人：是合約上寫的屋主姓名
     expect(await lessorNames('tenant@example.com')).toEqual(['王大明']);
-    // 合約上沒有寫他：看不到出租人的姓名，也不會換成業者的員工（#1783）
-    expect(await lessorNames('someone-else@example.com')).toEqual([]);
+    // 合約上沒有寫他：出租人顯示「沒有權限看姓名」，不是空清單，也不會換成業者的員工（#1783）
+    expect(await lessorNames('someone-else@example.com')).toEqual(['沒有權限看姓名']);
   });
 
   it('屋主讀得到自己房子的租賃案件，讀不到業者其他委託人的案件與清單', async () => {

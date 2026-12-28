@@ -317,13 +317,16 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
         [newUlid(), host, caseId],
       );
       for (const relation of CASE_MEMBER_RELATIONS) {
+        const memberId = newUlid();
         await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [
-          newUlid(),
+          memberId,
           host,
           caseId,
           partyOf[relation],
           relation,
         ]);
+        // 主辦組織替每一位成員都填了姓名（#1783）：任何關係的成員都讀不到這張表，自己那一列也一樣
+        await tx.query(`INSERT INTO org.case_member_names (id, org_id, case_id, display_name) VALUES ($1, $2, $3, $4)`, [memberId, host, caseId, `主辦填的${relation}`]);
       }
       // 已過期的出租人：valid_period 在過去就結束
       await tx.query(

@@ -7,7 +7,7 @@ import type { WithTx } from './with-tx';
 //
 // 名稱（migration 0611）：網站的連線寫入的當事人，名稱一律是 email 的 @ 前段。所以這裡把要的名稱放在 email 的 @ 前段，
 // 存下來的帳號名稱就是它；名稱裡有空白、@ 或大寫（放不進 email）時，@ 前段改用 ID，帳號名稱也是 ID。
-// seedCaseMember 另外把同一個名稱寫進成員列，當成這個組織替他填的姓名。
+// seedCaseMember 另外把同一個名稱寫進主辦組織的姓名表（org.case_member_names），當成這個組織替他填的姓名。
 
 const fitsEmailLocalPart = (name: string) => /^[^@\s]+$/.test(name) && name === name.toLowerCase();
 

@@ -80,6 +80,10 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
     readableBy: ['lessor', 'mandator', 'mandatary'],
     note: '其他關係只讀自己的列（self_read，ADR-0012 決議 7）',
   },
+  'org.case_member_names': {
+    readableBy: [],
+    note: '主辦組織替成員填的姓名（#1783）。任何關係的案件成員都讀不到，本人也讀不到；主辦組織以外的交易把組織切到主辦組織也讀不到（app.home_org_id）',
+  },
   'org.case_events': { readableBy: ['lessor', 'mandator', 'mandatary'], note: '' },
 };
 

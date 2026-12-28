@@ -32,7 +32,7 @@ afterAll(() => kit.close());
 beforeEach(() => kit.reset());
 
 const HIDDEN = '沒有權限看姓名';
-/** 主辦組織在成員列填的姓名。每一個都不得出現在主辦組織以外。 */
+/** 主辦組織替成員填的姓名。每一個都不得出現在主辦組織以外。 */
 const TYPED = { lessor: '主辦填的屋主', lessee: '主辦填的承租人', co_lessee: '主辦填的共同承租人' } as const;
 /** 合約上寫的姓名。 */
 const ON_CONTRACT = { landlordName: '合約上的屋主', landlordEmail: 'owner@example.com', tenantName: '合約上的承租人', tenantEmail: 'tenant@example.com' };

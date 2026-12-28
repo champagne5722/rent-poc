@@ -162,7 +162,9 @@ describe('業者主辦的案件：只有完成了沒有與原因', () => {
     expect(view!.coOwnerConsent).toEqual({ mode: 'status', met: false, gap: 'unclear' });
     expect(view!.scope).toBe('host');
     const json = JSON.stringify(view);
-    expect(json).not.toMatch(/王|holder|row_no|rowNo|agreed_count|verified_count|required_count|agreed_share|share_num/);
+    // 共有人的姓名來自所有權部（王○明、王○華）。出租人那一列顯示的「王大明」是業者自己在合約填的甲方姓名（#1783），不是名冊上的
+    expect(json).not.toMatch(/王○|holder|row_no|rowNo|agreed_count|verified_count|required_count|agreed_share|share_num/);
+    expect(view!.members.filter((m) => m.relationLabel === '出租人').map((m) => m.name)).toEqual(['王大明']);
   });
 
   it('業者的步驟與案件列表相同，來源申請結束後寫出原因，不當成還缺同意', async () => {

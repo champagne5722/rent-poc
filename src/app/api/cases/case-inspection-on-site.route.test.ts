@@ -201,7 +201,8 @@ describe('現場確認的稽核與承租人端視圖', () => {
     const res = await tenantList(jsonReq('GET'), listCtx(seed.caseId));
     expect(res.status).toBe(200);
     const text = JSON.stringify(await json(res));
-    expect(text).toContain('王大同');
+    // 承租人看自己那一筆確認：顯示自己的帳號名稱（#1783 的定案：看自己那一列，顯示自己的帳號名稱）
+    expect(text).toContain('"partyName":"lessee1"');
     expect(text).not.toContain('on_site');
     expect(text).not.toContain('recordedBy');
     expect(text).not.toContain('路由測試帳號');
