@@ -68,7 +68,7 @@ description: "平台發出的站內通知與 email，每一種對應到要做的
 
 ## 系統寄出的 email
 
-[承租人](../reference/terms.md)沒有站內通知。承租人收到三種 email：[點交](../reference/terms.md)送出的信、[點點簽](../reference/terms.md)寄的簽署信與驗證碼信。
+[承租人](../reference/terms.md)沒有站內通知。承租人收到三種 email：[點交](../reference/terms.md)送出的信、[點點簽](../reference/terms.md)寄的簽署信與驗證碼信。承租人用 email 登入是過渡做法，之後改用信裡的連結，還沒上線。見[我是承租人](../tenant/README.md)。
 
 | 事件 | 主旨或內容 | 對象 | 要做的事 |
 |---|---|---|---|

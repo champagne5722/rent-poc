@@ -70,7 +70,7 @@
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
-      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md：入帳確認、應收期別、押金台帳、預收租金。"
+      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md：入帳確認、應收期別、押金台帳、預收租金。併入 dev（PR 1724 的文件校正）後 GLOSSARY.md 與 docs/agents/ui.md 的內容有改，指紋以現在的內容為準；逐行讀過差異：改的是承租人登入、免登入連結、估值與範本審閱的敘述，沒有改到帳務的用詞與規則，這張票的目標與做法不變。"
     }
   ],
   "knowledge_citations": [
@@ -82,18 +82,18 @@
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
+      "recorded_sha256": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4"
     },
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
+    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "沒有新增模組或流程：修正既有帳務規則（ADR-0015、ADR-0050）沒有被守住的地方，做法沿用鏡像帳既有的事件登錄表與觸發器寫法。"
