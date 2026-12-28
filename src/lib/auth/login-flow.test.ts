@@ -86,17 +86,18 @@ describe('寄出驗證碼', () => {
     expect(known).toEqual({ status: 'sent' });
   });
 
-  it('同一 email 每分鐘 1 次：59 秒內被擋，滿 60 秒可再寄，之前那組作廢', async () => {
+  it('同一 email 加同一個來源每分鐘 1 次：59 秒內被擋，滿 60 秒可再寄；之前那一組仍然有效，登入後其餘的一起作廢', async () => {
     await requestLoginCode('a@example.com', deps());
     const first = lastCode();
     expect(await requestLoginCode('a@example.com', deps({ now: at(59_000) }))).toEqual({ status: 'rate_limited', retryAfterSec: 1 });
     expect(mailer.sent).toHaveLength(1);
     expect(await requestLoginCode('a@example.com', deps({ now: at(60_000) }))).toEqual({ status: 'sent' });
     const second = lastCode();
+    // 新的一組不作廢舊的：別人替這個 email 要碼時，本人手上那一組還能用
+    expect((await completeLogin('a@example.com', first, deps({ now: at(61_000) }))).status).toBe('ok');
     if (first !== second) {
-      expect(await completeLogin('a@example.com', first, deps({ now: at(61_000) }))).toEqual({ status: 'invalid_code' });
+      expect(await completeLogin('a@example.com', second, deps({ now: at(62_000) }))).toEqual({ status: 'invalid_code' });
     }
-    expect((await completeLogin('a@example.com', second, deps({ now: at(62_000) }))).status).toBe('ok');
   });
 
   it('不同 email 互不影響頻率限制', async () => {

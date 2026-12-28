@@ -34,6 +34,10 @@ const controlTables: Record<string, ControlTableException> = {
     reason: '一次性驗證碼，登入前沒有組織脈絡可用。只存 HMAC 雜湊。MIL-103',
     appRw: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   },
+  'control.login_otp_failures': {
+    reason: '驗證碼猜錯的紀錄（email、來源的雜湊、時間），累計上限用。登入前沒有組織脈絡可用。只增與清除，不修改',
+    appRw: ['SELECT', 'INSERT', 'DELETE'],
+  },
 };
 
 export const controlCoreRls: RlsRegistration = { controlTables };

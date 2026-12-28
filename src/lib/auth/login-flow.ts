@@ -13,6 +13,7 @@ import {
   type SessionIdentity,
 } from './account-service';
 import { AUTH_CONFIG, type AuthConfig } from './config';
+import { clientSource } from './client-source';
 import { normalizeEmail } from './email';
 import { isReservedEmail } from './reserved-email';
 import { checkOtp, discardOtp, issueOtp } from './otp-service';
@@ -34,11 +35,19 @@ export interface LoginDeps {
   /** 驗證碼雜湊的金鑰，見 resolveAuthSecret。 */
   secret: string;
   mailer: Mailer;
+  /**
+   * 請求來源的雜湊（client-source.ts 的 clientSource）。驗證碼的累計上限分來源計算。route 一律經 loginDeps(request) 帶入。
+   * 沒帶時（測試、種子）每個 email 自成一個來源：同一個 email 的上限照樣計算，只是不跨 email 累計。
+   */
+  source?: string;
   /** 讀 SEED_OWNER_EMAIL、PLATFORM_OPERATOR_EMAILS。 */
   env: Readonly<Record<string, string | undefined>>;
   config?: AuthConfig;
   facts?: IdentityFacts;
 }
+
+/** 沒有帶來源的呼叫端：用 email 當來源的種子，格式與真的來源相同。 */
+const sourceOf = (deps: LoginDeps, email: string): string => deps.source ?? clientSource(`no-source/${email}`, deps.secret);
 
 export type RequestCodeResult =
   | { status: 'invalid_email' }
@@ -53,7 +62,7 @@ export async function requestLoginCode(rawEmail: unknown, deps: LoginDeps): Prom
   if (isReservedEmail(email)) return { status: 'sent' };
   const config = deps.config ?? AUTH_CONFIG;
 
-  const issued = await withTx({ kind: 'control' }, (tx) => issueOtp(tx, { email, now: deps.now, secret: deps.secret }, config));
+  const issued = await withTx({ kind: 'control' }, (tx) => issueOtp(tx, { email, source: sourceOf(deps, email), now: deps.now, secret: deps.secret }, config));
   if (issued.status === 'rate_limited') return issued;
 
   try {
@@ -94,9 +103,10 @@ export async function completeLogin(rawEmail: unknown, rawCode: unknown, deps: L
   }
   const code = rawCode;
 
-  // 第一個交易：驗證碼與帳號。驗證碼錯誤也要提交，錯誤次數才存得下來，所以失敗用回傳值，不丟例外
+  // 第一個交易：驗證碼與帳號。驗證碼錯誤也要提交，猜錯的紀錄才存得下來，所以失敗用回傳值，不丟例外。
+  // 被累計上限擋下時，回應與驗證碼錯誤相同
   const prepared = await withTx({ kind: 'control' }, async (tx) => {
-    const checked = await checkOtp(tx, { email, code, now: deps.now, secret: deps.secret }, config);
+    const checked = await checkOtp(tx, { email, code, source: sourceOf(deps, email), now: deps.now, secret: deps.secret }, config);
     if (!checked.ok) return null;
     const account = await provisionAccount(tx, { email, now: deps.now, env: deps.env });
     return { account, invitations: await pendingInvitationsFor(tx, email) };
