@@ -234,7 +234,7 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
     it('稽核事件：經手方切過來時讀自己的鏈，讀不到業者的鏈；業者照舊讀自己的', async () => {
       const [caseId, host] = [newUlid(), await newOrg()];
       const write = (tx: OrgTx) => tx.query(`SELECT audit.append('case.create', 'case', $1, '{}'::jsonb)`, [caseId]);
-      const chains = async (tx: OrgTx) => (await tx.query<{ chain_id: string }>(`SELECT chain_id FROM audit.events WHERE object_id = $1 ORDER BY seq`, [caseId])).rows.map((r) => r.chain_id);
+      const chains = async (tx: OrgTx) => (await tx.query<{ chain_id: string }>(`SELECT chain_id FROM audit.events WHERE object_id = $1 AND action = 'case.create' ORDER BY seq`, [caseId])).rows.map((r) => r.chain_id);
       await inOrg(host, async (tx) => {
         await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '案件')`, [caseId, host]);
         await write(tx);

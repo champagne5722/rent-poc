@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markProxyOwner } from '@/lib/case-store/entry-test-kit';
-import { confirmMoveOut, custodies, day, inOrg, midnight, OWNER, OWNER_USER, ownerSql, runDailyTimers, seatsOf, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from '@/lib/case-store/handover-test-kit';
+import { confirmMoveOut, custodies, day, inOrg, midnight, OWNER, OWNER_USER, ownerSql, runDailyTimers, seedManagedLease, seedNextMandate, seedPeople, setMandateTerm } from '@/lib/case-store/handover-test-kit';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';

@@ -158,12 +158,12 @@ describe('合約的列的保護', () => {
     }
   });
 
-  it('兩張表仍啟用並強制 RLS，政策只剩 org_isolation', async () => {
+  it('兩張表仍啟用並強制 RLS，政策只剩 org_isolation 與 handled_only（0573）', async () => {
     for (const table of ['signature_records', 'signing_lapses']) {
       const { rows } = await db.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'org.${table}'::regclass`);
       expect(rows[0]).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
       const policies = await db.query<{ policyname: string }>('SELECT policyname FROM pg_policies WHERE schemaname = $1 AND tablename = $2', ['org', table]);
-      expect(policies.rows.map((p) => p.policyname)).toEqual(['org_isolation']);
+      expect(policies.rows.map((p) => p.policyname).sort()).toEqual(['handled_only', 'org_isolation']);
     }
   });
 

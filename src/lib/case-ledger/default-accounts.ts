@@ -27,12 +27,9 @@ export async function getDefaultAccounts(tx: OrgTx, caseId: string): Promise<Def
 /**
  * 設定或清除預設帳戶。帳戶必須屬於本組織且啟用中（停用的帳戶不得再收款），案件換過手時另外必須是接手的組織登錄的（#1594）。
  * 帳戶檢查用 assertPaymentAccountsInOrg，對帳戶列加共享鎖，所以停用中的交易會等這筆寫入。
- * 帳戶檢查會把接手方的帳戶帶到案件所在的組織並鎖定，所以沒有成功就整段收回。
+ * 帳戶檢查會把接手方的帳戶帶到案件所在的組織並鎖定，所以檢查沒有通過就收回。
  */
-export const setDefaultAccounts = (tx: OrgTx, caseId: string, input: DefaultAccountsInput): Promise<SetDefaultAccountsResult> =>
-  undoUnlessOk(tx, () => writeDefaultAccounts(tx, caseId, input));
-
-async function writeDefaultAccounts(tx: OrgTx, caseId: string, input: DefaultAccountsInput): Promise<SetDefaultAccountsResult> {
+export async function setDefaultAccounts(tx: OrgTx, caseId: string, input: DefaultAccountsInput): Promise<SetDefaultAccountsResult> {
   const current = await tx.query<{ rent: string | null; deposit: string | null }>(
     `SELECT default_rent_account_id AS rent, default_deposit_account_id AS deposit FROM org.cases WHERE id = $1 FOR UPDATE`,
     [caseId],
@@ -46,7 +43,7 @@ async function writeDefaultAccounts(tx: OrgTx, caseId: string, input: DefaultAcc
     input.rentAccountId === undefined ? null : input.rentAccountId,
     input.depositAccountId === undefined ? null : input.depositAccountId,
   ].filter((id): id is string => id !== null);
-  const usable = await assertPaymentAccountsInOrg(tx, changed, { caseId });
+  const usable = await undoUnlessOk(tx, () => assertPaymentAccountsInOrg(tx, changed, { caseId }));
   if (!usable.ok) return { ok: false, error: 'account_not_usable' };
 
   if (rent === current.rows[0].rent && deposit === current.rows[0].deposit) return { ok: true };

@@ -19,7 +19,7 @@ import { listPeriods } from '../case-ledger/reads';
 import type { StatutoryCaseKind } from '../cases';
 import { evaluateHolderRule, type BusinessType, type HolderKind } from '../deposit-rules';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '../labels/case-ledger-labels';
-import { assertPaymentAccountsInOrg, getPaymentAccount, loadHolderRules, HOLDER_KIND_LABELS } from '../payment-accounts';
+import { assertPaymentAccountsInOrg, getPaymentAccount, loadHolderRules, HOLDER_KIND_LABELS, type PaymentAccount } from '../payment-accounts';
 import { undoUnlessOk } from '../pg/savepoint';
 import { isUlid, newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -41,8 +41,8 @@ import { findConfirmationByKey, isReceiptKeyUsed, listAllocations, listConfirmat
 export const MAX_EXTERNAL_ID_LENGTH = 200;
 export const MAX_EVIDENCE_NAME_LENGTH = 200;
 
-const fail = (failure: ConfirmReceiptFailure): ConfirmReceiptResult => ({ ok: false, failure });
-const invalid = (message: string): ConfirmReceiptResult => fail({ code: 'invalid_input', message });
+const fail = (failure: ConfirmReceiptFailure): { ok: false; failure: ConfirmReceiptFailure } => ({ ok: false, failure });
+const invalid = (message: string): { ok: false; failure: ConfirmReceiptFailure } => fail({ code: 'invalid_input', message });
 
 /** 檢查候選的欄位。只看形狀，不查資料庫。 */
 function validateCandidate(c: ReceiptCandidate): string | null {
@@ -99,30 +99,20 @@ async function replayDuplicate(tx: OrgTx, existing: ReceiptConfirmation): Promis
   };
 }
 
-export const confirmReceipt = (tx: OrgTx, candidate: ReceiptCandidate): Promise<ConfirmReceiptResult> => undoUnlessOk(tx, () => writeReceipt(tx, candidate));
+interface PreparedReceipt {
+  ok: true;
+  account: PaymentAccount;
+  notice: HolderRuleNotice | null;
+  notifyMandator: boolean;
+  confirmationId: string;
+  drafts: AllocationDraft[];
+  prepaid: number;
+  periodKeys: Map<string, string>;
+  journalId: string;
+}
 
-async function writeReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<ConfirmReceiptResult> {
-  const problem = validateCandidate(candidate);
-  if (problem) return invalid(problem);
-
-  const found = await tx.query<CaseFacts>(
-    `SELECT case_kind, coalesce(handled_as, business_type) AS business_type, social_housing, title FROM org.cases WHERE id = $1 AND case_kind <> 'management'`,
-    [candidate.caseId],
-  );
-  const facts = found.rows[0];
-  if (!facts) return fail({ code: 'case_not_found' });
-
-  // 序列化同一案件的入帳。押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
-  const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
-  if (!ledger.rows[0]) return fail({ code: 'ledger_not_open' });
-
-  const existing = await findConfirmationByKey(tx, candidate.source, candidate.externalId, candidate.caseId);
-  if (existing) return sameContent(existing, candidate) ? replayDuplicate(tx, existing) : fail({ code: 'idempotency_conflict' });
-  // 自己以前用在別件案件、那件案件已經交出去：看不到那一筆，仍算用過
-  if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
-
-  if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
-
+/** 檢查帳戶與押金帳戶規則、算出配置，並寫分錄。 */
+async function prepareReceipt(tx: OrgTx, candidate: ReceiptCandidate, facts: CaseFacts): Promise<PreparedReceipt | Extract<ConfirmReceiptResult, { ok: false }>> {
   // 收款帳戶：屬於本組織、啟用中，而且這件案件能用（換過手時必須是接手的組織登錄的）。同時對帳戶列加共享鎖，持有人鎖定不會被競態繞過
   const usable = await assertPaymentAccountsInOrg(tx, [candidate.paymentAccountId], { caseId: candidate.caseId });
   if (!usable.ok) return fail({ code: 'account_not_usable' });
@@ -186,6 +176,37 @@ async function writeReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<Con
   });
   if (!posted.ok) return fail({ code: 'ledger_rejected', errors: posted.errors });
 
+  return { ok: true, account, notice, notifyMandator, confirmationId, drafts, prepaid, periodKeys, journalId: posted.value.journalId };
+}
+
+export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<ConfirmReceiptResult> {
+  const problem = validateCandidate(candidate);
+  if (problem) return invalid(problem);
+
+  const found = await tx.query<CaseFacts>(
+    `SELECT case_kind, coalesce(handled_as, business_type) AS business_type, social_housing, title FROM org.cases WHERE id = $1 AND case_kind <> 'management'`,
+    [candidate.caseId],
+  );
+  const facts = found.rows[0];
+  if (!facts) return fail({ code: 'case_not_found' });
+
+  // 序列化同一案件的入帳。押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
+  const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
+  if (!ledger.rows[0]) return fail({ code: 'ledger_not_open' });
+
+  const existing = await findConfirmationByKey(tx, candidate.source, candidate.externalId, candidate.caseId);
+  if (existing) return sameContent(existing, candidate) ? replayDuplicate(tx, existing) : fail({ code: 'idempotency_conflict' });
+  // 自己以前用在別件案件、那件案件已經交出去：看不到那一筆，仍算用過
+  if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
+
+  if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
+
+  // 帳戶檢查會把接手方的帳戶帶過來並鎖定，之後任何一項不通過都要收回。
+  // 只包到分錄為止：稽核事件必須寫在主交易，示範資料靠交易編號分辨是誰寫的（demo-seed/backfill/case-facts.ts）
+  const prepared = await undoUnlessOk(tx, () => prepareReceipt(tx, candidate, facts));
+  if (!prepared.ok) return prepared;
+  const { account, notice, notifyMandator, confirmationId, drafts, prepaid, periodKeys, journalId } = prepared;
+
   // 同一份證明檔再用：記錄最早用它的入帳確認，不阻擋（ADR-0014 決議 7）
   const evidence = candidate.evidence ?? null;
   let evidenceReuseOf: string | null = null;
@@ -212,7 +233,7 @@ async function writeReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<Con
       candidate.paymentAccountId,
       candidate.source,
       candidate.externalId,
-      posted.value.journalId,
+      journalId,
       candidate.recordedByPartyId,
       evidence?.objectKey ?? null,
       evidence?.sha256 ?? null,
@@ -292,7 +313,7 @@ async function writeReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<Con
     payload: {
       event: 'receipt_confirmed',
       confirmation_id: confirmationId,
-      journal_id: posted.value.journalId,
+      journal_id: journalId,
       purpose: candidate.purpose,
       source: candidate.source,
       on_behalf: candidate.onBehalf,
@@ -313,7 +334,7 @@ async function writeReceipt(tx: OrgTx, candidate: ReceiptCandidate): Promise<Con
       valueDate: candidate.valueDate,
       paymentAccountId: candidate.paymentAccountId,
       source: candidate.source,
-      journalId: posted.value.journalId,
+      journalId: journalId,
       recordedByPartyId: candidate.recordedByPartyId,
       recordedAt: inserted.rows[0].recorded_at.toISOString(),
       hasEvidence: evidence !== null,
