@@ -49,7 +49,7 @@
       "proof_ref": "只依官方文件（code.claude.com/docs/en/hooks、/settings），沒有實測。"
     }
   ],
-  "senior_pm_perspective": "使用者要的是不用一直回覆。這張讓要人按允許的呼叫立刻有結果；代價是使用者在場時也不能在雲端按允許。缺口修掉之前不應併入。",
+  "senior_pm_perspective": "使用者要的是不用一直回覆。這張讓要人按允許的呼叫立刻有結果；代價是使用者在場時也不能在雲端按允許。先前找到的缺口已修；修過的指令還沒有在雲端實測。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -80,7 +80,7 @@
     },
     {
       "ceo_requirement": "檢查漏洞，有問題就修並補測試",
-      "delivered_evidence": "補了 5 項失敗情況測試。找到一個缺口；修法與反例測試已驗過但雲端套不進去，放在 PR 內文。",
+      "delivered_evidence": "補了 5 項失敗情況測試。找到一個缺口，修法與反例測試已套用（8ac9045，雲端改不了設定檔，由本機提交）。",
       "status": "honestly_limited"
     }
   ],

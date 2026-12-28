@@ -10,7 +10,7 @@
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs「工作目錄在另一個放了同名腳本的 repo 時，不執行那一支」"
+      "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
     }
   ]
 }

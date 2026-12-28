@@ -72,13 +72,13 @@
       "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。",
       "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（已改成只執行本專案的那一支，附反例測試）。",
       "system_reality_checker": "官方文件寫明多個 repo 的雲端工作階段與專案討論串不讀 repo 的 hook；沙盒指令的網路請求不經 PermissionRequest；逾時的 hook 輸出被丟棄。預設分支是 dev，併入後從含本改動的分支開的工作階段才有。",
-      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行，不會擴大任何權限；上一項找到的缺口例外，修掉前不應併入。"
+      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行，不會擴大任何權限；先前找到的缺口（執行別的 repo 的同名腳本）已修。"
     },
     "top_unknowns": [
       {
         "concrete_case": "工作階段 cd 進另一個放了 scripts/hooks/no-human-prompt.mjs 的 repo，之後出現允許畫面。",
         "consequence_if_ignored": "那個 repo 的程式被執行，而且能替使用者放行。",
-        "options_ab_and_recommendation": "A（建議）：指令只用 $CLAUDE_PROJECT_DIR 找腳本，差異與測試在 PR，需在本機套用。B：維持現狀，靠代理不進不明的 repo；擋不住。"
+        "options_ab_and_recommendation": "A（建議）：指令只用 $CLAUDE_PROJECT_DIR 找腳本，已套用並附反例測試。B：維持現狀，靠代理不進不明的 repo；擋不住。"
       },
       {
         "concrete_case": "使用者正在看雲端對話，要代理做一件本來就要人按允許的事。",
