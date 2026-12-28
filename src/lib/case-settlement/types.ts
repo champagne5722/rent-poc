@@ -72,6 +72,8 @@ export type SettlementFailure =
   /** 案件不在結算中。 */
   | { reason: 'wrong_state' }
   | { reason: 'settled_on_in_future' }
+  /** 結算日早於租期開始日（#1721）。termStart 是租期開始日：案件的租期，案件沒有時是最早的應收期別起日。 */
+  | { reason: 'settled_on_before_term'; termStart: string }
   /** 押金餘額不是 0，沒有填未結原因（R2）。 */
   | { reason: 'unsettled_reason_required' }
   /** 屋主結案時委託仍然有效（MIL-246）：案件由業者處理。 */

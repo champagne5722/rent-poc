@@ -1,6 +1,6 @@
 import { appendAudit } from '../audit';
 import { moveOutEndSource } from '../case-end-source';
-import { getDepositBalance } from '../case-ledger';
+import { getDepositBalance, leaseTermBounds } from '../case-ledger';
 import { dispatch, getCase, hasValidMandate, openSubleasesOf } from '../case-store';
 import { MOVE_OUT_CLOSE_FIXED_FACTS } from '../inspection-records/case-advance';
 import { newUlid } from '../pg/ulid';
@@ -20,6 +20,7 @@ import {
 // 這個函式不檢查權限，只檢查案件的事實。屋主路徑多檢查一條：案件必須是代管租賃案件，而且委託已無效
 // （`registry.on_behalf_mandate` 回零列）。判定必須在案件所在的組織內做，授權當下屋主的交易還沒有組織脈絡。資料庫的觸發器 org.case_settlements_before_insert 再檢查一次：
 // 案件是租賃案件、正在結算中、結算日不晚於今天、記錄人是目前的使用者、包租案件底下沒有未結束的轉租案件。
+// 結算日不得早於租期開始日（#1721）只在這個函式檢查，觸發器沒有這一條。
 //
 // 押金餘額不是 0 時仍然結案，但必須填未結原因（R2，ADR-0016 決議 6，#1038）。沿用 decideClose：事件放使用者填的未結原因，
 // dispatch 另寫 case.unsettled_close 稽核（稽核不放原因文字）。只讀餘額，不寫任何台帳。
@@ -64,6 +65,9 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
     if (await hasValidMandate(tx, input.caseId)) return { ok: false, failure: { reason: 'mandate_still_valid' } };
   }
   if (input.settledOn > (await todayInTaipeiFromDb(tx))) return { ok: false, failure: { reason: 'settled_on_in_future' } };
+  // 結算日也要有下限（#1721，和入帳日同一類）：租期還沒開始就結算不可能發生。案件沒有租期也沒有應收期別時不檢查
+  const { termStart } = await leaseTermBounds(tx, input.caseId);
+  if (termStart !== null && input.settledOn < termStart) return { ok: false, failure: { reason: 'settled_on_before_term', termStart } };
   if (kase.caseKind === 'master_lease') {
     const open = await openSubleasesOf(tx, input.caseId);
     if (open.total > 0) return { ok: false, failure: { reason: 'open_subleases', subleaseCaseIds: open.ids, total: open.total } };
