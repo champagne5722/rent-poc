@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1783-CASE-MEMBER-NAMES",
-  "spec_summary": "（1）org.case_members 加 display_name：主辦組織替這位成員填的姓名。成員新增、送簽同步承租人、更正 email、續約帶入都寫這一欄。（2）control.parties.display_name 只當帳號名稱：應用程式的連線新增時由觸發器定成 email 的 @ 前段；既有名稱不是 email 的 @ 前段、也不是代辦帳號的，移到 control.party_unverified_names（網站的連線沒有權限）。（3）讀姓名經 org.case_party_name：成員列上的姓名；承租人與共同承租人沒有時取本案合約的乙方姓名，再沒有是空字串；其他人是帳號名稱。不分案件的地方用 org.org_party_name。（4）PATCH 成員只送 name 時只改姓名。（5）成員新增與更正的回應只給成員列的編號。（6）點交證明送簽前檢查多一個原因：承租人沒有姓名。（7）案件成員區顯示「未填姓名」並提供填寫與修改。",
+  "spec_summary": "（1）org.case_members 加 display_name：主辦組織替這位成員填的姓名。成員新增、送簽同步承租人、更正 email、續約帶入都寫這一欄。（2）control.parties.display_name 只當帳號名稱：應用程式的連線新增時由觸發器定成 email 的 @ 前段；既有名稱不是 email 的 @ 前段、也不是代辦帳號的，移到一張網站的連線沒有權限的表（0611 新增，只留著備查與還原）。（3）讀姓名經 org.case_party_name：成員列上的姓名；承租人與共同承租人沒有時取本案合約的乙方姓名，再沒有是空字串；其他人是帳號名稱。不分案件的地方用 org.org_party_name。（4）PATCH 成員只送 name 時只改姓名。（5）成員新增與更正的回應只給成員列的編號。（6）點交證明送簽前檢查多一個原因：承租人沒有姓名。（7）案件成員區顯示「未填姓名」並提供填寫與修改。",
   "out_of_scope": [
     "離開組織的人讀不到案件",
     "註冊與登入、驗證碼上限",
@@ -63,6 +63,11 @@
       "module": "docs/data-model.md、docs/deployment.md",
       "status": "modify",
       "conflict_notes": "各加一段。#1747 的另外兩張也會在這兩個檔加段落。"
+    },
+    {
+      "module": "scripts/ci/vitest-workers.mjs、vitest-workers.test.mjs、vitest.config.ts",
+      "status": "modify",
+      "conflict_notes": "共用的測試設定。不在 CI 時把 vitest 的 worker 開到超過本機上限就直接報錯（PE-RENT-012 升級成自動檢查，第 4 關要求）。和功能無關；內容取自 #1747 的同名檔，其他拆出的 PR 沒有帶這幾個檔。"
     }
   ],
   "knowledge_citations": [
@@ -88,6 +93,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新模組或新流程：在既有的案件成員與帳號規則上補存放位置與讀取條件，依據是 ADR-0012（組織隔離）與 ADR-0023 決議 5（案件成員）。畫面只在既有的案件成員區加一個入口，沿用同一區既有的對話框寫法。",
+  "skip_reason": "不是新模組：沒有新的資料夾、服務或頁面，改的是既有的案件成員與帳號。不是新流程：加成員、更正 email、送簽與續約的步驟都不變，只在既有的案件成員區多一個改姓名的入口，沿用同一區既有的對話框寫法。不是新的重大決策：四條規則是主控 2026-12-28 定的（#1783 本文），這張只照做，依據 ADR-0012（組織隔離）與 ADR-0023 決議 5（案件成員）。",
   "external_benchmark": null
 }

@@ -72,6 +72,11 @@
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "雲端容器只有 Node 22，整組 node 測試要 Node 26 才跑得起來（PE-RENT-009），所以沒有跑 npm run verify；型別檢查、改到的檔的 lint 與有關的 vitest 分開跑，node 測試由 CI 執行。"
+    },
+    {
+      "item": "worker 數量的自動檢查（PE-RENT-012）",
+      "status": "verified",
+      "proof_ref": "node --test scripts/ci/vitest-workers.test.mjs：6 項通過（本機 Node 22）。"
     }
   ],
   "senior_pm_perspective": "對承租人：姓名只留在加他的那個組織的案件裡，自己註冊後的帳號名稱不會是別人先定的。對主辦組織：新加的成員照常看到自己填的姓名；舊案件的承租人姓名照常顯示，舊案件的共同承租人顯示「未填姓名」，要自己補一次，送點交證明前也會被提醒。部署那幾分鐘，舊版畫面上的姓名會變成 email 的前段，要挑沒有人送簽的時段。還沒做到的寫在 PR：其餘回應裡的當事人編號、本人設定帳號名稱。",
@@ -137,7 +142,7 @@
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
+    "ceo_decision_rounds": 1,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
