@@ -7,6 +7,7 @@ import { pgliteDriver } from '../pg/drivers';
 import { testCaseId } from '../pg/test-cases';
 import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
 import { seedOrgMember } from '../pg/test-parties';
+import { signCaseContract } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { confirmReceipt } from './confirm-receipt';
@@ -76,7 +77,10 @@ describe('confirmReceipt', () => {
         [id, orgId, caseKind === 'lease' ? (over.businessType ?? 'self_managed') : null, over.socialHousing ?? false, caseKind],
       );
       if (over.linked) await tx.query(LINK_CASE_SQL, [id, 'managed_under', over.linked]);
-      if (over.open !== false) await openCaseLedger(tx, id, TERMS);
+      if (over.open !== false) {
+        await signCaseContract(tx, id, { kind: caseKind as 'lease' | 'master_lease' | 'sublease' });
+        await openCaseLedger(tx, id, TERMS);
+      }
     });
   }
 

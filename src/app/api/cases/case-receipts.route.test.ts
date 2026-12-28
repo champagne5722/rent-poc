@@ -5,6 +5,7 @@ import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { setMailer } from '@/lib/mailer';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { signCaseContract } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as getLedger } from './[id]/ledger/route';
@@ -64,7 +65,10 @@ async function insertCase(orgId: string, over: { businessType?: string | null; c
       [caseId, orgId, over.businessType === undefined ? 'self_managed' : over.businessType, over.caseKind ?? 'lease'],
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
-    if (over.open !== false) await openCaseLedger(tx, caseId, TERMS);
+    if (over.open !== false) {
+      await signCaseContract(tx, caseId, { kind: (over.caseKind ?? 'lease') as 'lease' | 'master_lease' | 'sublease' });
+      await openCaseLedger(tx, caseId, TERMS);
+    }
   });
   return caseId;
 }

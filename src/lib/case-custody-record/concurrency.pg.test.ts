@@ -18,6 +18,7 @@ import { decideCoOwnerConsentFlow, openCoOwnerConsentFileFlow } from '../ownersh
 import type { OperatorRuns } from '../ownership/desk';
 import { assertPaymentAccountsInOrg, deactivatePaymentAccount, listPaymentAccounts, registerPaymentAccount } from '../payment-accounts';
 import { ORG_TABLE_CASES } from '../pg/rls-cases';
+import { signCaseContract } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
@@ -64,6 +65,7 @@ describe.skipIf(!adminUrl)('換手與寫入同時發生（真實 PostgreSQL）',
     await inA(async (tx) => {
       await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '案件')`, [id, env.orgA, state]);
       await insertCaseMember(tx, id, { partyId: lessee, relation: 'lessee' }, new Date());
+      await signCaseContract(tx, id);
       await openCaseLedger(tx, id, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });
     });
     return id;

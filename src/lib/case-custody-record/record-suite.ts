@@ -16,6 +16,7 @@ import { confirmReceipt, listReceipts } from '../ledger/receipts';
 import { deactivatePaymentAccount, getPaymentAccount, listPaymentAccounts, registerPaymentAccount, updatePaymentAccount } from '../payment-accounts';
 import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { seedInspectionCertificate } from '../pg/rls-cases/inspection-certificate';
+import { signCaseContract } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { addInternalNote, listRepairs } from '../repairs';
@@ -103,6 +104,15 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       );
       return id;
     }
+    /** 能登錄入帳的案件：合約雙方已簽完、帳務已開（#1721）。 */
+    async function leaseCase(): Promise<string> {
+      const id = await newCase();
+      await inOrg(env.orgA, async (tx) => {
+        await signCaseContract(tx, id);
+        await openCaseLedger(tx, id, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });
+      });
+      return id;
+    }
     const addEvent = async (tx: OrgTx, caseId: string, note: string) => {
       await insertCaseEvent(tx, caseId, { event: buildCaseEvent('member_added', new Date(), { note }), actorPartyId: null });
       return true;
@@ -156,13 +166,13 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     }
 
     it('換手前後各寫一筆事件、收款、點交、修繕：前一手只讀得到換手前的，件數與押金餘額是換手前的', async () => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       const before = await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
       expect(await recordOf(env.orgA, caseId), '還在經手時讀現在的資料，沒有前一手的紀錄').toBeNull();
       await giveTo(env.orgB, caseId);
       const atHandOver = await recordOf(env.orgA, caseId);
       const after = await asHandler(env.orgB, caseId, async (tx) => {
-        const made = await work(tx, caseId, '換手後', 70000);
+        const made = await work(tx, caseId, '換手後', 20000);
         await tx.query(`UPDATE org.cases SET title = '換手後的標題', state = 'move_out' WHERE id = $1`, [caseId]);
         await tx.query(`UPDATE org.repair_records SET state = 'in_progress', started_at = now() WHERE id = $1`, [before[3]]);
         return made;
@@ -170,7 +180,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
 
       const record = (await recordOf(env.orgA, caseId))!;
       expect(record).toEqual(atHandOver);
-      expect(record).toMatchObject({ title: '換手前的標題', state: 'active', deposit: { expectedAmount: null, balance: 1000 } });
+      expect(record).toMatchObject({ title: '換手前的標題', state: 'active', deposit: { expectedAmount: 60000, balance: 1000 } });
       expect(record.events.map((e) => e.note)).toEqual(['事件 換手前']);
       expect(record.receipts.map((r) => r.amount)).toEqual([1000]);
       expect(record.journals).toHaveLength(1);
@@ -187,7 +197,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     });
 
     it('紀錄裡沒有流水號、版本與最後修改時間，也沒有承租人的聯絡資料；前一手讀不到成員與合約上的聯絡資料', async () => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       const contractId = newUlid();
       await inOrg(env.orgA, async (tx) => {
         await work(tx, caseId, '換手前', 1000);
@@ -206,14 +216,14 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       expect(await contacts()).toEqual({ members: 0, contract: false });
 
       const record = (await recordOf(env.orgA, caseId))!;
-      expect(record.contracts).toMatchObject([{ id: contractId, parties: { partyB: TENANT.name }, rent: 20000 }]);
+      expect(record.contracts.find((c) => c.id === contractId)).toMatchObject({ parties: { partyB: TENANT.name }, rent: 20000 });
       expect(keysOf(record).filter((k) => FORBIDDEN_KEYS.test(k))).toEqual([]);
       expect(JSON.stringify(record)).not.toContain(TENANT.email);
       expect(JSON.stringify(record)).not.toContain(TENANT.phone);
     });
 
     it('整份紀錄的文字裡沒有簽署人與案件成員的 Email 與電話：送簽、拒簽、撤回的歷程與自己打的原因都拿掉，事件與角色保留；現在的經手方看到的不變', async () => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       const [sentThenDeclined, sentThenVoided] = [newUlid(), newUlid()];
       const contact = `${TENANT.email} 電話 ${TENANT.phone}`;
       const photo = await inOrg(env.orgA, async (tx) => {
@@ -265,7 +275,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       ['日期、時間、金額與門牌不動', '2026-01-02 2026-02-03 09:30 退 30000 元，松仁路 7 號 09 樓，單價 2@500', '2026-01-02 2026-02-03 09:30 退 30000 元，松仁路 7 號 09 樓，單價 2@500'],
       ['編號不動', '合約 #01KDC0912345678ABCDEFGHJKM', '合約 #01KDC0912345678ABCDEFGHJKM'],
     ])('備註裡的聯絡資料：%s', async (_name, written, read) => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       await inOrg(env.orgA, (tx) => addEvent(tx, caseId, written));
       await giveTo(env.orgB, caseId);
       expect((await recordOf(env.orgA, caseId))!.events.map((e) => e.note)).toEqual([read]);
@@ -287,7 +297,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
 
     /** 一件案件，聯絡資料寫在成員、簽署人與契約（KNOWN）。write 在換手前再寫別的東西。 */
     async function caseWithContacts(title: string, write: (tx: OrgTx, caseId: string) => Promise<void> = async () => {}): Promise<{ caseId: string; contractId: string }> {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       const [contractId, taskId, member] = [newUlid(), newUlid(), newUlid()];
       await env.asOwner((query) => query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '共同承租人') ON CONFLICT (email) DO NOTHING`, [member, KNOWN.memberEmail]));
       await inOrg(env.orgA, async (tx) => {
@@ -674,11 +684,6 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         if (!result.ok) throw new Error(result.error);
         return result.id;
       };
-      const leaseCase = async () => {
-        const caseId = await newCase();
-        await own((tx) => openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 }));
-        return caseId;
-      };
       const receive = (tx: OrgTx, caseId: string, paymentAccountId: string, externalId: string = newUlid()) =>
         confirmReceipt(tx, { source: 'manual', externalId, caseId, purpose: 'rent', amount: 1000, valueDate: '2026-11-08', paymentAccountId, recordedByPartyId: null, onBehalf: false });
       const locked = async (ids: string[]) => {
@@ -840,7 +845,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     it('甲交給乙、乙交回甲、甲再交給丙：各自讀到自己最後一次迄日的紀錄，看不到別人寫的內部備註與原因', async () => {
       const orgC = await newOrg();
       const stranger = await newOrg();
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
       await giveTo(env.orgB, caseId);
       await asHandler(env.orgB, caseId, (tx) => work(tx, caseId, '乙經手', 200));
@@ -863,7 +868,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     });
 
     it('修繕的內部備註：接手方讀不到前一手寫的，只讀得到自己寫的；前一手讀不到接手方寫的；收回來之後各自只看得到自己寫的（#1594）', async () => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       const made = await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
       const repairId = made[3];
       const notes = async (tx: OrgTx) => (await listRepairs(tx, caseId, 'lessor')).flatMap((r) => r.internalNotes!.map((n) => n.body));
@@ -893,7 +898,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         );
       await expect(forge(byB, caseId, repairId, null)).rejects.toMatchObject({ code: '23514' });
       await expect(forge(byB, caseId, repairId, env.orgA)).rejects.toMatchObject({ code: '23514' });
-      const kept = await newCase();
+      const kept = await leaseCase();
       const keptRepair = (await inOrg(env.orgA, (tx) => work(tx, kept, '沒有換手', 1000)))[3];
       await expect(forge((fn) => inOrg(env.orgA, fn), kept, keptRepair, env.orgB)).rejects.toMatchObject({ code: '23514' });
 
@@ -903,7 +908,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     });
 
     it('修繕的內部備註：接手的屋主同時是案件的出租人，用自己的成員身分也讀不到前一手寫的（#1594）', async () => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       await inOrg(env.orgA, async (tx) => {
         await work(tx, caseId, '換手前', 1000);
         await insertCaseMember(tx, caseId, { partyId: party, relation: 'lessor' }, new Date());
@@ -944,14 +949,14 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
     });
 
     it('沒有換過手的案件：沒有前一手的紀錄，讀寫照舊', async () => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
       expect([await recordOf(env.orgA, caseId), await recordOf(env.orgB, caseId), await recordOf(env.orgA, newUlid())]).toEqual([null, null, null]);
       expect((await inOrg(env.orgA, (tx) => listCaseEvents(tx, caseId))).length).toBe(1);
     });
 
     it('前一手新增任何一種案件資料都被拒；同一筆由經手方新增就收得下', async () => {
-      const caseId = await newCase();
+      const caseId = await leaseCase();
       await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
       await giveTo(env.orgB, caseId);
       const tries: Array<[string, (tx: OrgTx) => Promise<unknown>]> = [
@@ -960,7 +965,7 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         ['合約', (tx) => tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [newUlid(), env.orgA, caseId])],
         ['應收', (tx) =>
           tx.query(
-            `INSERT INTO org.receivable_periods (id, org_id, case_id, period_key, period_start, period_end, due_date, amount) VALUES ($1, $2, $3, '2026-11', '2026-11-01', '2026-11-30', '2026-11-05', 1)`,
+            `INSERT INTO org.receivable_periods (id, org_id, case_id, period_key, period_start, period_end, due_date, amount) VALUES ($1, $2, $3, '2027-02', '2027-02-01', '2027-02-28', '2027-02-05', 1)`,
             [newUlid(), env.orgA, caseId],
           )],
         ['點交、收款、修繕', (tx) => work(tx, caseId, '前一手', 1)],

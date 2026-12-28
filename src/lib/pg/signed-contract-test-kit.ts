@@ -17,24 +17,29 @@ export type SignCaseOptions =
   /** 紙本簽署。signedOn 是業者登記的簽署日，partyId 是上傳的人。 */
   | { method: 'paper'; signedOn: string; partyId: string; kind?: 'lease' | 'master_lease' | 'sublease' };
 
-/** 替案件建一份已簽完的合約，掛成案件目前的合約。回傳合約編號。 */
+/** 替案件建一份已簽完的合約，掛成案件目前的合約；案件已經有合約時，把那一份簽完。回傳合約編號。 */
 export async function signCaseContract(tx: OrgTx, caseId: string, options: SignCaseOptions = {}): Promise<string> {
-  const [contractId, taskId] = [newUlid(), newUlid()];
+  const taskId = newUlid();
+  const current = await tx.query<{ id: string }>(`SELECT subject_id AS id FROM org.case_documents WHERE case_id = $1 AND subject_type = 'contract'`, [caseId]);
+  const existing = current.rows[0]?.id;
+  const contractId = existing ?? newUlid();
   const kind = options.kind ?? 'lease';
   const paper = options.method === 'paper' ? options : null;
   const at = options.method === 'paper' ? null : (options.createdAt ?? null);
   const seats: SignedSeat[] = options.method === 'paper' ? [{ role: 'party_a' }, { role: 'party_b' }] : (options.seats ?? [{ role: 'party_a' }, { role: 'party_b' }]);
 
-  await tx.query(
-    `INSERT INTO org.contracts (id, org_id, case_id, contract_type, status, signing_method, created_at)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, 'completed', $4, coalesce($5::timestamptz, now()))`,
-    [contractId, caseId, kind, paper ? 'paper' : 'online', at],
-  );
-  await tx.query(
-    `INSERT INTO org.case_documents (org_id, case_id, requirement_key, subject_type, subject_id)
-     VALUES (current_setting('app.org_id', true), $1, $2, 'contract', $3)`,
-    [caseId, `${kind}.contract`, contractId],
-  );
+  if (!existing) {
+    await tx.query(
+      `INSERT INTO org.contracts (id, org_id, case_id, contract_type, status, signing_method, created_at)
+       VALUES ($1, current_setting('app.org_id', true), $2, $3, 'completed', $4, coalesce($5::timestamptz, now()))`,
+      [contractId, caseId, kind, paper ? 'paper' : 'online', at],
+    );
+    await tx.query(
+      `INSERT INTO org.case_documents (org_id, case_id, requirement_key, subject_type, subject_id)
+       VALUES (current_setting('app.org_id', true), $1, $2, 'contract', $3)`,
+      [caseId, `${kind}.contract`, contractId],
+    );
+  }
   await tx.query(
     `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, status, created_at)
      VALUES ($1, current_setting('app.org_id', true), $2, $1, 'contract', $3, 'in_progress', coalesce($4::timestamptz, now()))`,
@@ -49,6 +54,7 @@ export async function signCaseContract(tx: OrgTx, caseId: string, options: SignC
   }
   if (paper) await registerPaperSigning(tx, taskId, paper.signedOn, paper.partyId);
   await tx.query(`UPDATE org.sign_tasks SET status = 'completed' WHERE id = $1`, [taskId]);
+  if (existing) await tx.query(`UPDATE org.contracts SET status = 'completed', signing_method = $2 WHERE id = $1`, [contractId, paper ? 'paper' : 'online']);
   return contractId;
 }
 

@@ -9,6 +9,7 @@ import { closeTestPool, createTestPool, dropTestDatabase } from '../pg/pg-databa
 import { withClusterLock } from '../pg/pg-test-support';
 import { MIGRATIONS_DIR } from '../pg/test-harness';
 import { seedOrgMember } from '../pg/test-parties';
+import { signCaseContract } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { confirmReceipt } from './confirm-receipt';
@@ -74,6 +75,7 @@ describe.skipIf(!adminUrl)('入帳確認：真實 PostgreSQL 併發', () => {
         `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '併發測試')`,
         [caseId, orgA],
       );
+      await signCaseContract(tx, caseId);
       await openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });
     });
     return caseId;

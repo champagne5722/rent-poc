@@ -28,11 +28,20 @@ import { newUlid } from '@/lib/pg/ulid';
 //
 // 回應：成功 201（重送同一個冪等鍵回 200 與原本那筆）。
 // 押金帳戶規則 block 回 422，warn 尚未確認回 409，兩者都帶 notice 給畫面顯示警告與範本依據。
+// 日期或押金金額填錯（#1721），什麼都不寫，表單改好可以再送：
+//   400 `value_date_in_future`：入帳日晚於今天。帶 latest。
+//   400 `value_date_before_lease`：入帳日早於簽約日或租約開始日。帶 earliest、basis。
+//   409 `signing_date_missing`：案件沒有簽約日的紀錄，要先補。
+//   422 `deposit_exceeds_expected`：押金餘額加上這一筆超過約定金額。帶 expectedAmount、balance、acceptable。
 
 const noticeBody = (failure: Extract<ConfirmReceiptFailure, { notice: HolderRuleNotice }>) => ({
   ...failure.notice,
   text: failure.notice.messageKey ? (DEPOSIT_HOLDER_MESSAGE_TEXT[failure.notice.messageKey] ?? '') : '',
 });
+
+const yuan = (amount: number) => `${amount.toLocaleString('en-US')} 元`;
+/** 錯誤文字加上失敗的內容（代碼與能填的日期或金額）。 */
+const refusal = (status: number, error: string, failure: ConfirmReceiptFailure) => jsonOk({ error, ...failure }, { status });
 
 function failureResponse(failure: ConfirmReceiptFailure): Response {
   switch (failure.code) {
@@ -52,6 +61,21 @@ function failureResponse(failure: ConfirmReceiptFailure): Response {
       return jsonOk({ error: '押金的收款帳戶持有人需要先確認', code: 'holder_ack_required', notice: noticeBody(failure) }, { status: 409 });
     case 'idempotency_conflict':
       return jsonError(409, '這張表單已經送出過內容不同的入帳，請重新整理頁面再登錄', 'idempotency_conflict');
+    case 'value_date_in_future':
+      return refusal(400, `入帳日不得晚於今天 ${failure.latest}`, failure);
+    case 'value_date_before_lease':
+      return refusal(400, `入帳日不得早於${failure.basis === 'signed_on' ? '簽約日' : '租約開始日'} ${failure.earliest}`, failure);
+    case 'signing_date_missing':
+      // 現在沒有補簽約日的畫面：線上與紙本簽署完成時都會留下簽約日，補登租約的入口（#1752）還沒做
+      return refusal(409, '這件案件沒有簽約日的紀錄，無法判斷入帳日對不對，還不能登錄入帳。請先補上簽約日：聯絡平台協助處理', failure);
+    case 'deposit_exceeds_expected':
+      return refusal(
+        422,
+        failure.expectedAmount === 0
+          ? '合約沒有約定押金，不能登錄押金入帳。租金請把用途改成租金'
+          : `押金超過約定金額：約定 ${yuan(failure.expectedAmount)}，目前押金餘額 ${yuan(failure.balance)}，最多還能登錄 ${yuan(failure.acceptable)}`,
+        failure,
+      );
     case 'ledger_rejected':
       // 純函式層的檢查沒過代表程式有誤，不是使用者能處理的錯誤
       throw new Error(`鏡像帳拒絕入帳：${failure.errors.map((e) => e.code).join(',')}`);

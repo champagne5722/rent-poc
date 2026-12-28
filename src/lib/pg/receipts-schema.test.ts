@@ -1,6 +1,9 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
+import { openCaseLedger } from '../case-ledger';
+import { LEDGER_TEST_TERMS } from './ledger-test-kit';
+import { signCaseContract } from './signed-contract-test-kit';
 import { seedCases, testCaseId } from './test-cases';
 import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
@@ -33,6 +36,13 @@ describe('入帳確認、配置與持有人確認紀錄的表與約束', () => {
     });
     await seedCases(withTx, [orgA], [CASE_A, CASE_A2]);
     await seedCases(withTx, [orgB], [CASE_B]);
+    // 押金入帳要有簽約日與約定金額（#1721）
+    for (const [orgId, caseId] of [[orgA, CASE_A], [orgA, CASE_A2], [orgB, CASE_B]]) {
+      await inOrg(orgId, async (tx) => {
+        await signCaseContract(tx, caseId);
+        await openCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
+      });
+    }
   });
 
   const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
@@ -178,7 +188,7 @@ describe('入帳確認、配置與持有人確認紀錄的表與約束', () => {
   });
 
   describe('receipt_allocations', () => {
-    async function newPeriod(tx: OrgTx, orgId: string, caseId: string, key = '2026-11'): Promise<string> {
+    async function newPeriod(tx: OrgTx, orgId: string, caseId: string, key = '2036-11'): Promise<string> {
       const id = newUlid();
       await tx.query(
         `INSERT INTO org.receivable_periods (id, org_id, case_id, period_key, period_start, period_end, due_date, amount)
@@ -214,7 +224,7 @@ describe('入帳確認、配置與持有人確認紀錄的表與約束', () => {
 
     it('金額、期別、來源寫入後不得修改，失效後不得回復，也不得刪除', async () => {
       const period = await inA((tx) => newPeriod(tx, orgA, CASE_A));
-      const other = await inA((tx) => newPeriod(tx, orgA, CASE_A, '2026-12'));
+      const other = await inA((tx) => newPeriod(tx, orgA, CASE_A, '2036-12'));
       const { id } = (await inA((tx) => insert(tx, orgA, CASE_A, period))).rows[0] as { id: string };
       await expect(inA((tx) => tx.query(`UPDATE org.receipt_allocations SET amount = 1 WHERE id = $1`, [id]))).rejects.toThrow(/不得修改/);
       await expect(inA((tx) => tx.query(`UPDATE org.receipt_allocations SET period_id = $2 WHERE id = $1`, [id, other]))).rejects.toThrow(/不得修改/);

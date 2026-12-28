@@ -289,6 +289,10 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
          VALUES ($1, $2, $3, '2026-11', '2026-11-01', '2026-11-30', '2026-11-05', 30000)`,
         [periodId, host, caseId],
       );
+      // 入帳要有簽約日（#1721）：這份契約雙方都簽完了（同一位簽署人兼任另一方）
+      await tx.query(`UPDATE org.signers SET status = 'signed', signed_at = now(), concurrent_roles = '["party_a"]' WHERE id = $1`, [signerId]);
+      await tx.query(`UPDATE org.sign_tasks SET status = 'completed' WHERE id = $1`, [taskId]);
+      await tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]);
       // 入帳確認、配置與持有人確認紀錄（MIL-125）：同樣只種 caseId
       const accountId = newUlid();
       await tx.query(

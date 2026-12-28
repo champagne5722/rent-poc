@@ -26,6 +26,7 @@ import type { NotifyReceipt } from '../notifications';
 import { allocateReceipt, type AllocationDraft, type ReceivablePeriod } from '../receivables';
 import { isValidEffectiveDate } from './header';
 import { postJournal } from './post';
+import { refuseReceipt } from './receipt-guards';
 import { RECEIPT_PURPOSES, RECEIPT_SOURCES } from './receipt-types';
 import type {
   ConfirmReceiptFailure,
@@ -119,6 +120,10 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
+
+  // 入帳日與押金金額填錯時擋下（#1721）。在押金台帳的鎖內判斷；重送已成功的那一筆在上面就回去了，不受影響
+  const refused = await refuseReceipt(tx, candidate);
+  if (refused) return fail(refused);
 
   // 收款帳戶：屬於本組織、啟用中，而且這件案件能用（換過手時是接手的組織登錄的，或這件案件用過的）。同時對帳戶列加共享鎖，持有人鎖定不會被競態繞過
   const usable = await assertPaymentAccountsInOrg(tx, [candidate.paymentAccountId], { caseId: candidate.caseId });

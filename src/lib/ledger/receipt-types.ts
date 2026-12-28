@@ -70,6 +70,14 @@ export type ConfirmReceiptFailure =
   | { code: 'holder_ack_required'; notice: HolderRuleNotice }
   /** 同一個去重鍵已用在內容不同的入帳確認。 */
   | { code: 'idempotency_conflict' }
+  /** 入帳日晚於今天（#1721）。latest 是今天（台北）。 */
+  | { code: 'value_date_in_future'; latest: string }
+  /** 入帳日早於簽約日，或早於先開始後簽約的租約開始日（#1721）。earliest 是最早能填的那一天，basis 是它的來源。 */
+  | { code: 'value_date_before_lease'; earliest: string; basis: 'signed_on' | 'term_start' }
+  /** 案件沒有簽約日的紀錄，無法判斷入帳日（#1721）。要先補簽約日。 */
+  | { code: 'signing_date_missing' }
+  /** 押金餘額加上這一筆會超過約定金額（#1721）。acceptable 是還能登錄的金額。 */
+  | { code: 'deposit_exceeds_expected'; expectedAmount: number; balance: number; acceptable: number }
   /** 鏡像帳的檢查沒通過（純函式層）。通常代表程式有誤，錯誤清單原樣帶出。 */
   | { code: 'ledger_rejected'; errors: LedgerError[] };
 

@@ -5,6 +5,7 @@ import { handOver } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
 import { confirmReceipt } from '../ledger/receipts';
 import { registerPaymentAccount, updatePaymentAccount } from '../payment-accounts';
+import { signCaseContract } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { describeActorOfActions } from './actor-suite';
@@ -66,6 +67,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         const account = { name: '帳戶', holderKind: 'other' as const, holderName: '持有人', method: 'bank' as const, bankCode: '812', accountLast4: '0123' };
         const paymentAccountId = await inA(async (tx) => {
           await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '案件')`, [caseId, env.orgA]);
+          await signCaseContract(tx, caseId);
           await openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });
           const registered = await registerPaymentAccount(tx, account, null);
           if (!registered.ok) throw new Error(registered.error);

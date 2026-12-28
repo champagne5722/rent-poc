@@ -32,10 +32,37 @@
 - 先鎖案件的押金台帳列，同一案件的入帳一次一筆。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
 - 租金：`allocateReceipt()` 預設配給最舊的未足額期別，超額寫 `liability.prepaid_rent.{case}`。押金不進應收期別。
 - 押金：`evaluateHolderRule()` 判定。`block` 回 `holder_blocked`，`warn` 與 `warn_fix_mandate` 沒有 `acknowledgeHolderWarning` 時回 `holder_ack_required`，兩者都帶 `notice`。委託範圍是否含押金案件上還沒有資料，先當 false。
+- 日期或押金金額填錯時擋下（`receipt-guards.ts`，見下一節）。
 - 業務失敗回傳 `{ ok: false, failure }`，什麼都不寫。權限由呼叫端先 `authorize()`（動作 `ledger.record_payment`）。
 - 通知的 email 在交易提交後，用 `result.notices` 呼叫 `dispatchNotificationEmail`。
 - 表在 `0060_ledger.sql`：`receipt_confirmations`（只增不改）、`receipt_allocations`（只有 `active` 能由 true 改 false）、`deposit_holder_acknowledgments`（只增不改）。
 - 沖銷（MIL-126）、預收抵充與改配置（MIL-127）、押金扣抵與返還（MIL-128）放在本目錄，從 `receipts.ts` 匯出。對帳檔匯入（MIL-129）組好 `ReceiptCandidate` 呼叫 `confirmReceipt`，不另寫分錄。
+
+### 入帳日與押金金額的界線（#1721）
+
+在押金台帳的鎖內、去重之後檢查，所以重送已成功的入帳不受影響。被擋下時什麼都不寫，同一張表單改好可以再送。
+
+| 界線 | 失敗代碼 | 依據 |
+|---|---|---|
+| 入帳日不得晚於今天 | `value_date_in_future` | 入帳確認記的是已經收到的款項。今天是台北日期，取 `control.clock_now()` |
+| 入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日 | `value_date_before_lease` | `org.case_receipt_floor(案件)` 的 `earliest`：簽約日與租約開始日較早的那一天 |
+| 案件要有簽約日的紀錄 | `signing_date_missing` | 沒有時不猜日期，請人補 |
+| 押金餘額加上這一筆不得超過約定金額 | `deposit_exceeds_expected` | 看 `org.deposit_balances` 的餘額，不看累計已收：扣抵、返還之後能補收差額，續約轉入的押金也算在內 |
+
+簽約日的來源：
+
+- 線上簽署：出租人與承租人都簽完的那一天（`org.signers.signed_at` 的台北日期）。執業人員的簽署不算，兼任當事人的算那一方。和包租契約書印的簽約日同一個規則（#1315）。
+- 紙本簽署：業者在紙本簽署登記的簽署日（`org.paper_signings.signed_on`），不是上傳日，也不是對方按確認的那一天。
+- 只看案件目前的合約，而且合約與簽署任務都已完成。租約開始日取案件的租期，沒有時取最早的應收期別起日。
+
+補登的舊約現在沒有自己的入口（#1752 還沒做），只能用上面兩種方式簽，租約開始日會早於簽約日，下限就是原租約開始日。#1752 的租約沒有簽署紀錄，接上時必須在 `org.case_receipt_floor` 加它的來源，否則它的入帳會被 `signing_date_missing` 擋下。
+
+定金沒有單獨的用途（用途只有押金與租金），現在這樣記：
+
+- 簽約後抵作押金的，登錄成押金；抵作租金的，登錄成租金。
+- 簽約日之前收的定金，用實際收款日登錄會被擋下。現在只能在簽約後以抵作押金或租金的日期（最早是簽約日）登錄，並附原來的匯款證明。這一筆的入帳日會和銀行紀錄的日期不同。
+
+資料庫有同一組規則（migration `0622_receipt_limits.sql`，`BEFORE INSERT` 觸發器 `receipt_confirmation_limits`），擋的是沒有經過 `confirmReceipt` 的寫入。它以 READ COMMITTED 為前提（`withTx` 的預設）。只管入帳確認：續約轉入的押金只有分錄，不受押金上限限制；轉入後餘額已達或超過約定金額時，不得再登錄押金。既有資料的不符筆數用 `org.receipt_limit_violations()` 數，部署時印出，不改寫；`verdict` 是 `unknown` 的那一類是分不清，不是不符。示範種子跑完四類都必須是 0（`seed.receipt-limits.test.ts`）。
 
 ## 資料庫的防線
 
@@ -138,4 +165,6 @@ const registry = extendLedgerRegistry(defaultLedgerRegistry, [handoverReleased, 
 - `post.property.test.ts`：隨機事件序列寫進資料庫，每筆平衡，餘額等於手算。
 - `post.guard.test.ts`：寫入入口只有本目錄能用。
 - `ledger.pg.test.ts`：真實 PostgreSQL（需 `TEST_DATABASE_URL`），含併發。
+- 入帳日與押金的界線（#1721）：`confirm-receipt-limits.pglite.test.ts`（每一種邊界）、`src/app/api/contracts/contracts.receipt-date.route.test.ts`（從簽約走到登錄入帳）、`src/app/api/cases/case-receipts-limits.pg.test.ts`（同時登錄，真實 PostgreSQL）、`src/lib/pg/receipt-limits-schema.test.ts`（資料庫規則、既有資料的盤點、migration 失敗與重跑）。
+- 測試要登錄入帳時，案件必須有簽完的合約：用 `src/lib/pg/signed-contract-test-kit.ts` 的 `signCaseContract()`。
 - `src/lib/pg/ledger-schema.test.ts`：ADR-0015 實測結果的 15 個情境加欄位約束。
