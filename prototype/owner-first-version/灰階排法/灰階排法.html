@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>灰階排法：主頁與賣掉這棟，各兩種</title>
+<style>
+  /* 只用黑白灰。上色以前先看排法：第一眼落在哪、先後讀不讀得出來 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font: 14px/20px 'Inter', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; color: #171717; background: #d4d4d4; padding: 24px; display: flex; flex-direction: column; gap: 32px; font-variant-numeric: tabular-nums; }
+  .cap { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .frame { width: 1440px; height: 900px; background: #fff; display: flex; overflow: hidden; position: relative; }
+  .side { width: 256px; background: #fafafa; border-right: 1px solid #e5e5e5; padding: 16px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+  .side b { font-weight: 500; }
+  .side .org { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+  .side .org i { width: 32px; height: 32px; background: #171717; border-radius: 8px; }
+  .side small { color: #737373; font-size: 12px; margin: 16px 8px 4px; }
+  .side span { padding: 6px 8px; border-radius: 6px; color: #525252; }
+  .side span.on { background: #ededed; color: #171717; font-weight: 500; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .crumb { height: 64px; display: flex; align-items: center; gap: 8px; padding: 0 24px; color: #737373; flex-shrink: 0; }
+  .crumb b { color: #171717; font-weight: 400; }
+  .body { padding: 0 24px 24px; display: flex; flex-direction: column; gap: 24px; }
+  .w5 { max-width: 1024px; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: #f5f5f5; border-top: 1px dashed #a3a3a3; color: #737373; font-size: 12px; display: flex; align-items: center; padding: 0 16px; gap: 16px; }
+  h1 { font-size: 16px; line-height: 24px; font-weight: 600; }
+  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  .muted { color: #595959; }
+  .aux { color: #6b6b6b; font-size: 12px; line-height: 16px; }
+  .label { font-size: 12px; line-height: 16px; font-weight: 500; color: #595959; }
+  .btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #8f8f8f; background: #fff; font-size: 14px; white-space: nowrap; }
+  .btn.pri { background: #171717; border-color: #171717; color: #fff; font-weight: 500; }
+  .link { text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  .more { color: #595959; letter-spacing: 1px; padding: 0 4px; }
+  .acts { display: flex; gap: 8px; align-items: center; }
+  .sec { display: flex; flex-direction: column; gap: 8px; }
+  .hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; background: #f5f5f5; border-radius: 8px; padding: 16px; }
+  .hero .t { font-size: 20px; line-height: 28px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 400; font-size: 12px; color: #6b6b6b; padding: 0 8px 8px 0; border-bottom: 1px solid #e5e5e5; }
+  td { padding: 0 8px 0 0; height: 40px; border-bottom: 1px solid #ededed; vertical-align: middle; }
+  td.r, th.r { text-align: right; padding-right: 0; }
+  td b { font-weight: 500; }
+  .tabs { display: flex; gap: 24px; border-bottom: 1px solid #e5e5e5; }
+  .tabs span { padding: 8px 0; color: #595959; }
+  .tabs span.on { color: #171717; font-weight: 500; border-bottom: 2px solid #171717; margin-bottom: -1px; }
+  .tabs em { font-style: normal; color: #6b6b6b; margin-left: 4px; }
+  .pairs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .pairs div { display: flex; flex-direction: column; gap: 2px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; border-bottom: 1px solid #ededed; }
+  .row:last-child { border-bottom: 0; }
+  .row .t { font-weight: 500; }
+  .done { color: #6b6b6b; }
+  .done .t { font-weight: 400; }
+  .box { border: 1px solid #e5e5e5; border-radius: 8px; }
+  .box .row { padding: 8px 12px; }
+  .two { display: grid; grid-template-columns: 62fr 38fr; gap: 24px; }
+  .card { border: 1px solid #e5e5e5; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 16px; align-self: start; }
+  .card hr { border: 0; border-top: 1px solid #e5e5e5; }
+  .fig { font-size: 24px; line-height: 32px; font-weight: 600; }
+  .tag { display: inline-flex; height: 20px; align-items: center; padding: 0 8px; border-radius: 10px; border: 1px solid #8f8f8f; font-size: 12px; }
+  .steps { display: flex; align-items: center; gap: 8px; }
+  .steps .s { display: flex; align-items: center; gap: 8px; }
+  .steps .n { width: 24px; height: 24px; border-radius: 12px; border: 1px solid #8f8f8f; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  .steps .s.on .n { background: #171717; border-color: #171717; color: #fff; }
+  .steps .s.ok .n { background: #e5e5e5; border-color: #e5e5e5; }
+  .steps .s.on b { font-weight: 600; }
+  .steps .line { width: 48px; height: 1px; background: #a3a3a3; }
+  .tl { display: flex; flex-direction: column; gap: 12px; }
+  .tl div { display: flex; flex-direction: column; }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: #171717; margin-right: 12px; vertical-align: middle; }
+  .chk { display: inline-block; width: 14px; margin-right: 4px; color: #6b6b6b; }
+</style>
+</head>
+<body>
+
+<!-- ============ 排法甲：主頁 ============ -->
+<div><p class="cap">排法甲｜主頁（代管中，1440x900）</p>
+<div class="frame" id="a-main">
+  <div class="side"><div class="org"><i></i><div><b>陳先生</b><br><span style="padding:0;font-size:12px">不動產資產管理平台</span></div></div><span>我的待辦</span><span>申請</span><span>通知</span><small>資產</small><span>資產總覽</span><span class="on">不動產</span><small>業務</small><span>案件</span><span>詢問</span><span>設定</span></div>
+  <div class="main">
+    <div class="crumb">不動產　›　<b>四層透天</b></div>
+    <div class="body w5">
+      <div class="head">
+        <div><h1>四層透天</h1><p class="muted">台北市大安區和平東路二段 100 號，4 個單位：自己住 1、借人 1、出租 2</p></div>
+        <div class="acts"><span class="btn">委託代管</span><span class="btn">賣掉這棟</span></div>
+      </div>
+      <div class="sec">
+        <p class="label">待辦　1 件</p>
+        <div class="hero">
+          <div><p class="t">安心代管還有 20,000 元沒交給你</p><p>3 樓代收 1 期租金 22,000 元，已經扣掉代管費 2,000 元。</p></div>
+          <span class="btn pri">記下收到 20,000 元</span>
+        </div>
+      </div>
+      <div class="sec">
+        <p class="label">單位　4 個</p>
+        <table>
+          <tr><th style="width:72px">單位</th><th>現在怎樣</th><th style="width:160px">誰在管</th><th class="r" style="width:200px"></th></tr>
+          <tr><td><b>1 樓</b></td><td>你自己住，2026-01-08 起</td><td>你自己</td><td class="r"><span class="link">出租 1 樓</span> <span class="more">⋯</span></td></tr>
+          <tr><td><b>2 樓</b></td><td>借給弟弟，到 2027-12-31</td><td>你自己</td><td class="r"><span class="link">記下搬走</span> <span class="more">⋯</span></td></tr>
+          <tr><td><b>3 樓</b></td><td>租給林小姐，到 2027-06-30</td><td>安心代管</td><td class="r"><span class="link">看租約</span> <span class="more">⋯</span></td></tr>
+          <tr><td><b>4 樓</b></td><td>租給王先生，到 2027-08-31</td><td>你自己</td><td class="r"><span class="link">看租約</span></td></tr>
+        </table>
+        <p>有房貸抵押（示範銀行，2015-06-18 登記）。謄本是 371 天前申請的，內容可能已經不同。<span class="link">去換新謄本</span></p>
+      </div>
+      <div class="sec" style="gap:16px">
+        <div class="tabs"><span class="on">現金帳</span><span>正在辦的事<em>3</em></span><span>文件<em>9</em></span><span>登記</span><span>經過</span></div>
+        <div class="pairs">
+          <div><span class="aux">收入</span><span>374,000 元</span></div>
+          <div><span class="aux">支出</span><span>8,400 元</span></div>
+          <div><span class="aux">付給業者</span><span>14,000 元</span></div>
+          <div><span class="aux">收入扣掉支出</span><b style="font-weight:600">351,600 元</b></div>
+        </div>
+        <p class="muted">帳記到 2027-01-05。另外保管押金 84,000 元，以後要還給承租人，不算在裡面。　<span class="link" style="color:#171717">記一筆</span>　<span class="link" style="color:#171717">看每一筆</span></p>
+      </div>
+    </div>
+  </div>
+  <div class="bar"><span>原型，假資料</span><span>今天是 2027-01-10</span></div>
+</div></div>
+
+<!-- ============ 排法乙：主頁 ============ -->
+<div><p class="cap">排法乙｜主頁（代管中，1440x900）</p>
+<div class="frame" id="b-main">
+  <div class="side"><div class="org"><i></i><div><b>陳先生</b><br><span style="padding:0;font-size:12px">不動產資產管理平台</span></div></div><span>我的待辦</span><span>申請</span><span>通知</span><small>資產</small><span>資產總覽</span><span class="on">不動產</span><small>業務</small><span>案件</span><span>詢問</span><span>設定</span></div>
+  <div class="main">
+    <div class="crumb">不動產　›　<b>四層透天</b></div>
+    <div class="body">
+      <div class="head">
+        <div><h1>四層透天</h1><p class="muted">台北市大安區和平東路二段 100 號，4 個單位：自己住 1、借人 1、出租 2</p></div>
+        <div class="acts"><span class="btn">委託代管</span><span class="btn">賣掉這棟</span></div>
+      </div>
+      <div class="two">
+        <div style="display:flex;flex-direction:column;gap:24px;min-width:0">
+          <div class="sec">
+            <p class="label">待辦　1 件</p>
+            <div class="box">
+              <div class="row"><div><p class="t">安心代管還有 20,000 元沒交給你</p><p class="muted">3 樓代收 1 期租金 22,000 元，已經扣掉代管費 2,000 元。</p></div><span class="btn pri">記下收到 20,000 元</span></div>
+            </div>
+          </div>
+          <div class="sec" style="gap:16px">
+            <div class="tabs"><span class="on">單位<em>4</em></span><span>正在辦的事<em>3</em></span><span>現金帳</span><span>文件<em>9</em></span><span>登記</span></div>
+            <table>
+              <tr><th style="width:72px">單位</th><th>現在怎樣</th><th style="width:120px">誰在管</th><th class="r" style="width:160px"></th></tr>
+              <tr><td><b>1 樓</b></td><td>你自己住，2026-01-08 起</td><td>你自己</td><td class="r"><span class="link">出租 1 樓</span> <span class="more">⋯</span></td></tr>
+              <tr><td><b>2 樓</b></td><td>借給弟弟，到 2027-12-31</td><td>你自己</td><td class="r"><span class="link">記下搬走</span> <span class="more">⋯</span></td></tr>
+              <tr><td><b>3 樓</b></td><td>租給林小姐，到 2027-06-30</td><td>安心代管</td><td class="r"><span class="link">看租約</span> <span class="more">⋯</span></td></tr>
+              <tr><td><b>4 樓</b></td><td>租給王先生，到 2027-08-31</td><td>你自己</td><td class="r"><span class="link">看租約</span></td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div><p class="label">收入扣掉支出</p><p class="fig">351,600 元</p><p class="aux">收入 374,000 − 支出 8,400 − 付給業者 14,000。押金不算。</p></div>
+          <hr>
+          <div class="sec"><p class="label">要知道</p><p>有房貸抵押（示範銀行，2015-06-18 登記）。</p><p>謄本是 371 天前申請的，內容可能已經不同。<span class="link">去換新謄本</span></p></div>
+          <hr>
+          <div class="sec"><p class="label">經過</p>
+            <div class="tl">
+              <div><span>安心代管每月交來租金、記代管費</span><span class="aux">2026-07 到 2027-01，13 筆　3 樓委託代管</span></div>
+              <div><span>林小姐入住</span><span class="aux">2026-07-01　3 樓出租</span></div>
+              <div><span>押金 44,000 元由安心代管收下</span><span class="aux">2026-07-01　3 樓出租</span></div>
+              <div><span>王先生入住</span><span class="aux">2026-03-01　4 樓出租</span></div>
+            </div>
+            <span class="link">看全部</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="bar"><span>原型，假資料</span><span>今天是 2027-01-10</span></div>
+</div></div>
+
+<!-- ============ 排法甲：賣掉這棟 ============ -->
+<div><p class="cap">排法甲｜賣掉這棟（等過戶，還有 3 件，1440x900）</p>
+<div class="frame" id="a-sale">
+  <div class="side"><div class="org"><i></i><div><b>陳先生</b><br><span style="padding:0;font-size:12px">不動產資產管理平台</span></div></div><span>我的待辦</span><span>申請</span><span>通知</span><small>資產</small><span>資產總覽</span><span class="on">不動產</span><small>業務</small><span>案件</span><span>詢問</span><span>設定</span></div>
+  <div class="main">
+    <div class="crumb">不動產　›　四層透天　›　<b>賣掉這棟</b></div>
+    <div class="body w5">
+      <div class="head">
+        <div><h1>賣掉這棟　<span class="tag">等過戶</span></h1><p class="muted">2027-01-10 簽了買賣契約，賣價 46,800,000 元</p></div>
+        <div class="acts"><span class="btn">記下過戶</span><span class="more">⋯</span></div>
+      </div>
+      <div class="sec">
+        <p class="label">待辦　辦好 2 件，還有 3 件</p>
+        <div class="hero">
+          <div><p class="t">下一件：1 樓交屋前搬空</p><p>你還住著。</p></div>
+          <span class="btn pri">記下搬走</span>
+        </div>
+        <div>
+          <div class="row"><div><span class="dot"></span><span class="t">2 樓交屋前搬空</span>　<span class="muted">弟弟還在借用</span></div><span class="link">記下弟弟搬走</span></div>
+          <div class="row"><div><span class="dot"></span><span class="t">還清房貸，取消抵押</span>　<span class="muted">過戶不會讓抵押消失。清償塗銷後請上傳新謄本</span></div><span class="link">記下辦好了</span></div>
+          <div class="row done"><div><span class="chk">✓</span><span class="t">3 樓決定安心代管管到哪一天</span>　管到 2027-01-31</div><span class="link">改日期</span></div>
+          <div class="row done"><div><span class="chk">✓</span><span class="t">書面通知承租人換出租人</span>　2027-01-10 通知了</div><span class="link">更正</span></div>
+        </div>
+        <p>替承租人保管的押金 84,000 元在你手上。租約還在的，過戶之後要交給買方。謄本是 371 天前申請的，內容可能已經不同。<span class="link">去換新謄本</span></p>
+      </div>
+      <div class="sec" style="gap:16px">
+        <div class="tabs"><span class="on">單位<em>4</em></span><span>押金<em>2</em></span><span>文件<em>2</em></span><span>經過<em>2</em></span></div>
+        <table>
+          <tr><th style="width:72px">單位</th><th style="width:200px">賣掉之後</th><th>說明</th><th class="r" style="width:120px"></th></tr>
+          <tr><td><b>1 樓</b></td><td>交屋前要搬空</td><td>你自己住</td><td></td></tr>
+          <tr><td><b>2 樓</b></td><td>交屋前要搬空</td><td>借給弟弟，不會跟著房子走，住到 2027-12-31</td><td></td></tr>
+          <tr><td><b>3 樓</b></td><td>租約跟著房子</td><td>林小姐。承租人已入住，還在租期內，買方會變成出租人</td><td class="r"><span class="link">看租約</span></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="bar"><span>原型，假資料</span><span>今天是 2027-01-10</span></div>
+</div></div>
+
+<!-- ============ 排法乙：賣掉這棟 ============ -->
+<div><p class="cap">排法乙｜賣掉這棟（等過戶，還有 3 件，1440x900）</p>
+<div class="frame" id="b-sale">
+  <div class="side"><div class="org"><i></i><div><b>陳先生</b><br><span style="padding:0;font-size:12px">不動產資產管理平台</span></div></div><span>我的待辦</span><span>申請</span><span>通知</span><small>資產</small><span>資產總覽</span><span class="on">不動產</span><small>業務</small><span>案件</span><span>詢問</span><span>設定</span></div>
+  <div class="main">
+    <div class="crumb">不動產　›　四層透天　›　<b>賣掉這棟</b></div>
+    <div class="body w5">
+      <div class="head">
+        <div><h1>賣掉這棟</h1><p class="muted">賣價 46,800,000 元</p></div>
+        <div class="acts"><span class="btn">記下過戶</span><span class="more">⋯</span></div>
+      </div>
+      <div class="steps">
+        <div class="s ok"><span class="n">✓</span><span>簽買賣契約　<span class="aux">2027-01-10</span></span></div><span class="line"></span>
+        <div class="s on"><span class="n">2</span><b>等過戶：還有 3 件</b></div><span class="line"></span>
+        <div class="s"><span class="n">3</span><span class="muted">記下過戶</span></div><span class="line"></span>
+        <div class="s"><span class="n">4</span><span class="muted">交接給買方</span></div>
+      </div>
+      <div class="sec">
+        <p class="label">待辦　辦好 2 件，還有 3 件</p>
+        <div class="box">
+          <div class="row"><div><span class="t">1 樓交屋前搬空</span>　<span class="muted">你還住著</span></div><span class="btn pri">記下搬走</span></div>
+          <div class="row"><div><span class="t">2 樓交屋前搬空</span>　<span class="muted">弟弟還在借用</span></div><span class="link">記下弟弟搬走</span></div>
+          <div class="row"><div><span class="t">還清房貸，取消抵押</span>　<span class="muted">過戶不會讓抵押消失。清償塗銷後請上傳新謄本</span></div><span class="link">記下辦好了</span></div>
+          <div class="row done"><div><span class="chk">✓</span><span class="t">3 樓決定安心代管管到哪一天</span>　管到 2027-01-31</div><span class="link">改日期</span></div>
+          <div class="row done"><div><span class="chk">✓</span><span class="t">書面通知承租人換出租人</span>　2027-01-10 通知了</div><span class="link">更正</span></div>
+        </div>
+        <p>替承租人保管的押金 84,000 元在你手上。租約還在的，過戶之後要交給買方。謄本是 371 天前申請的，內容可能已經不同。<span class="link">去換新謄本</span></p>
+      </div>
+      <div class="sec" style="gap:16px">
+        <div class="tabs"><span class="on">單位<em>4</em></span><span>押金<em>2</em></span><span>文件<em>2</em></span><span>經過<em>2</em></span></div>
+        <table>
+          <tr><th style="width:72px">單位</th><th style="width:200px">賣掉之後</th><th>說明</th><th class="r" style="width:120px"></th></tr>
+          <tr><td><b>1 樓</b></td><td>交屋前要搬空</td><td>你自己住</td><td></td></tr>
+          <tr><td><b>2 樓</b></td><td>交屋前要搬空</td><td>借給弟弟，不會跟著房子走，住到 2027-12-31</td><td></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="bar"><span>原型，假資料</span><span>今天是 2027-01-10</span></div>
+</div></div>
+
+</body>
+</html>
