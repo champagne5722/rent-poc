@@ -21,10 +21,24 @@ import { fieldId } from '@/lib/repairs/form-state';
 import { END_REASON_PRIVACY_HINT, END_REASON_TEXT_MAX } from '@/lib/inspection-records/end-reason';
 import { MOVE_OUT_TEXT } from '@/lib/labels/inspection-labels';
 import { AreaRow, SelectRow, TextRow } from '../repairs/RepairFields';
-import { asksLessorTermination, emptyMoveOutForm, firstMoveOutError, moveOutNoticeText, toMoveOutBody, validateMoveOut, type MoveOutErrors, type MoveOutForm } from './move-out-start';
+import {
+  asksLessorTermination,
+  emptyMoveOutForm,
+  endReasonOptions,
+  firstMoveOutError,
+  moveOutNoticeText,
+  MUTUAL_TERMINATION_TEXT,
+  offersMutualTermination,
+  toMoveOutBody,
+  validateMoveOut,
+  type MoveOutErrors,
+  type MoveOutForm,
+} from './move-out-start';
 
 // 新版案件詳情「點交與修繕」頁籤的「發起退租」（#1043，規格 #1028 User Story 6，API 在 #1038）。
-// 生效中的租賃類案件在點交區下面有一區：按「發起退租」開表單，結束原因選填（到期，或提前終止再填終止日與原因）。
+// 生效中的租賃類案件在點交區下面有一區：按「發起退租」開表單，結束原因選填。
+// 租賃與轉租案件（#1786）：到期，或雙方同意提前終止（填雙方同意的日期與終止日，補充說明選填）。原本的「提前終止」拿掉，
+// 欄位旁寫明一方通知終止還不能登記、補償由雙方談而系統不計算；確認視窗寫記錯時怎麼更正。包租案件照舊是到期或提前終止。
 // 包租案件提前終止要說明是不是屋主提前終止，是的話填知悉日；伺服器回 subleaseNotice 時，
 // 發起後先顯示「五日內通知轉租承租人」的提醒，使用者關掉提醒才重新讀取頁面（案件已進退租中，這一區隨狀態消失）。
 // 發起退租與結束原因寫進案件事件，之後刪不掉，所以檢查通過後先開確認視窗，確認前不呼叫 API；提前終止在確認視窗再寫一次。
@@ -35,10 +49,6 @@ export interface CaseMoveOutStartProps {
   caseKind: string;
 }
 
-const KIND_OPTIONS = [
-  { value: 'expiry', label: '到期' },
-  { value: 'early_termination', label: '提前終止' },
-] as const;
 const BY_LESSOR_OPTIONS = [
   { value: 'yes', label: '是，屋主提前終止' },
   { value: 'no', label: '否' },
@@ -50,7 +60,11 @@ export function moveOutConfirmText(form: MoveOutForm): {
   lines: string[];
 } {
   const lines: string[] = [];
-  if (form.endReason === 'early_termination') {
+  if (form.endReason === 'mutual_termination') {
+    lines.push(`結束原因：雙方同意提前終止。雙方同意的日期 ${form.agreedOn}，終止日 ${form.terminationDate}。`);
+    lines.push('這兩個日期會寫進案件紀錄，寫入後無法刪除。');
+    lines.push(MUTUAL_TERMINATION_TEXT.correction);
+  } else if (form.endReason === 'early_termination') {
     lines.push(`結束原因：提前終止，終止日 ${form.terminationDate}。`);
     lines.push('結束原因會寫進案件紀錄，寫入後無法刪除。');
   } else if (form.endReason === 'expiry') {
@@ -60,7 +74,12 @@ export function moveOutConfirmText(form: MoveOutForm): {
   }
   lines.push(MOVE_OUT_TEXT.startConfirmBody);
   return {
-    title: form.endReason === 'early_termination' ? '確定提前終止並發起退租？' : '確定發起退租？',
+    title:
+      form.endReason === 'mutual_termination'
+        ? '確定登記雙方同意提前終止並發起退租？'
+        : form.endReason === 'early_termination'
+          ? '確定提前終止並發起退租？'
+          : '確定發起退租？',
     lines,
   };
 }
@@ -81,7 +100,10 @@ export function MoveOutFields({
 }) {
   const set = onChange;
   const early = form.endReason === 'early_termination';
+  const mutual = form.endReason === 'mutual_termination';
   const reasonCount = [...form.reason.trim()].length;
+  const noteCount = [...form.note.trim()].length;
+  const options = endReasonOptions(caseKind);
   return (
     <>
       <SelectRow
@@ -89,11 +111,56 @@ export function MoveOutFields({
         name="endReason"
         label="結束原因（選填）"
         emptyLabel="不填寫"
+        hint={offersMutualTermination(caseKind) ? MUTUAL_TERMINATION_TEXT.otherCases : undefined}
         value={form.endReason}
-        options={KIND_OPTIONS}
+        options={options}
         error={errors.endReason}
-        onChange={(v) => set('endReason')(v === 'expiry' || v === 'early_termination' ? v : '')}
+        onChange={(v) => set('endReason')(options.find((o) => o.value === v)?.value ?? '')}
       />
+      {mutual && (
+        <>
+          <p className="break-words text-sm text-muted-foreground">{MUTUAL_TERMINATION_TEXT.recordOnly}</p>
+          <TextRow
+            scope={scope}
+            name="agreedOn"
+            label="雙方同意的日期"
+            required
+            type="date"
+            hint="雙方談好的那一天，不能晚於今天。"
+            value={form.agreedOn}
+            error={errors.agreedOn}
+            onChange={set('agreedOn')}
+          />
+          <TextRow
+            scope={scope}
+            name="terminationDate"
+            label="終止日"
+            required
+            type="date"
+            hint="雙方談好租約結束的日期，必須在租期內。"
+            value={form.terminationDate}
+            error={errors.terminationDate}
+            onChange={set('terminationDate')}
+          />
+          <AreaRow
+            scope={scope}
+            name="note"
+            label="補充說明（選填）"
+            rows={3}
+            hint={
+              <>
+                {END_REASON_PRIVACY_HINT}
+                <span className="mt-1 block tabular-nums">
+                  {noteCount}／{END_REASON_TEXT_MAX} 字
+                </span>
+              </>
+            }
+            value={form.note}
+            error={errors.note}
+            onChange={set('note')}
+          />
+        </>
+      )}
       {early && (
         <>
           <TextRow

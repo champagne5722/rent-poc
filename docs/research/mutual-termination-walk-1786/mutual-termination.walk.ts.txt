@@ -1,0 +1,117 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { READY_FIELDS, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { advanceContract, createDraft, deliverReview, must, sendContract, startOwner, taipeiDate } from '../helpers/business';
+import { visit } from '../helpers/ui';
+
+// 雙方同意提前終止的本機走查（#1786）：屋主自租的案件，從發起退租走到結案，每一步留截圖。
+// 資料準備（物件、契約、簽署）走 API；要看的那一段全部走畫面。
+const OUT = path.join(process.env.WALK_OUT ?? 'walkthrough-out', 'mutual-termination');
+const sfx = uniqueSuffix();
+// 這台機器的瀏覽器位置（只有本機走查用，不進版控）
+test.use({ launchOptions: { executablePath: process.env.WALK_CHROMIUM ?? '/opt/pw-browsers/chromium' } });
+const AGREED_ON = taipeiDate(-3);
+const TERMINATION_DATE = taipeiDate(30);
+let n = 0;
+async function shot(page: Page, name: string): Promise<void> {
+  mkdirSync(OUT, { recursive: true });
+  n += 1;
+  await page.screenshot({ path: path.join(OUT, `${String(n).padStart(2, '0')}-${name}.png`), fullPage: true });
+}
+const dump = async (page: Page, label: string) => console.log(`\n=== ${label} ===\n${(await page.locator('main').innerText().catch(() => '（沒有 main）')).slice(0, 3000)}`);
+
+test('雙方同意提前終止：屋主從案件頁走到結案', async ({ browser }) => {
+  test.setTimeout(600_000);
+  const owner = await startOwner(browser, 'mutual', `walk-mutual-owner-${sfx}`);
+  const page = owner.page;
+  const property = await seedVerifiedProperty(page, browser, `測試 提前終止套房 ${sfx}`);
+  const { contractId, caseId } = await createDraft(page, { case_kind: 'lease', property_id: property.id });
+  const SIGNATURE_FIELDS = [
+    { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
+    { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
+  ];
+  const fields = { ...READY_FIELDS, tenantEmail: `walk-mutual-tenant-${sfx}@example.com`, startDate: taipeiDate(-60), endDate: taipeiDate(300) };
+  await must(page, '補齊草稿欄位', 'PUT', `/api/contracts/${contractId}`, { data: { fields, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' } });
+  await deliverReview(page, contractId);
+  await sendContract(page, contractId);
+  await advanceContract(page, contractId, 'completed');
+
+  await visit(page, `/cases/${caseId}`);
+  await shot(page, 'case-active');
+  await page.getByRole('tab', { name: /點交/ }).click();
+  await expect(page.getByRole('button', { name: '發起退租' })).toBeVisible({ timeout: 60_000 });
+  await shot(page, 'handover-tab');
+
+  // 1. 發起退租：選雙方同意提前終止，填同意日與終止日
+  await page.getByRole('button', { name: '發起退租' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const reason = dialog.getByLabel(/結束原因/);
+  console.log('結束原因的選項：', await reason.locator('option').allInnerTexts());
+  expect(await reason.locator('option').allInnerTexts()).toEqual(['不填寫', '到期', '雙方同意提前終止']);
+  await shot(page, 'start-dialog-options');
+  await reason.selectOption({ label: '雙方同意提前終止' });
+  await dialog.getByLabel('雙方同意的日期').fill(AGREED_ON);
+  await dialog.getByLabel('終止日').fill(TERMINATION_DATE);
+  await dialog.getByLabel(/補充說明/).fill('承租人調職，雙方談好提早結束');
+  await shot(page, 'start-dialog-mutual-filled');
+  await dialog.getByRole('button', { name: '發起退租' }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText(TERMINATION_DATE);
+  await shot(page, 'start-confirm');
+  await confirm.getByRole('button', { name: '確認發起' }).click();
+  await expect(confirm).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByRole('button', { name: /建立退租點交/ })).toBeVisible({ timeout: 60_000 });
+  await shot(page, 'move-out-started');
+
+  // 2. 退租點交：建立、填寫、送出
+  await page.getByRole('button', { name: /建立退租點交/ }).click();
+  await page.getByLabel('點交日期').fill(taipeiDate(0));
+  await page.getByLabel('電表度數').fill('1500');
+  await page.getByLabel('瓦斯表度數').fill('70');
+  await shot(page, 'move-out-inspection-draft');
+  await page.getByRole('button', { name: '送出', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '確認送出' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByRole('button', { name: '記錄現場確認' })).toBeVisible({ timeout: 60_000 });
+  await shot(page, 'move-out-inspection-submitted');
+
+  // 3. 承租人確認：承租人在現場當面確認，出租人記錄
+  await page.getByRole('button', { name: '記錄現場確認' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await shot(page, 'on-site-confirm');
+  await page.getByRole('alertdialog').getByRole('button', { name: '記錄現場確認' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByRole('tab', { name: '結算' })).toBeVisible({ timeout: 60_000 });
+  await shot(page, 'settling');
+
+  // 4. 結算：取消終止日之後的應收期別，再記錄系統外結算並結案
+  await page.getByRole('tab', { name: '結算' }).click();
+  await expect(page.getByText('正在載入系統外結算')).toBeHidden({ timeout: 90_000 });
+  await expect(page.getByText(`終止日是 ${TERMINATION_DATE}`)).toBeVisible({ timeout: 60_000 });
+  await shot(page, 'settlement-tab');
+  await page.getByRole('button', { name: '取消應收期別' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText(TERMINATION_DATE);
+  await shot(page, 'cancel-periods-confirm');
+  await page.getByRole('alertdialog').getByRole('button', { name: '確認取消' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByText(/已取消 \d+ 期應收期別|終止日之後沒有需要取消的應收期別/)).toBeVisible({ timeout: 60_000 });
+  await shot(page, 'cancel-periods-done');
+
+  await page.getByLabel(/結算日/).fill(taipeiDate(0));
+  await page.getByLabel(/備註/).fill('押金已在系統外退還，雙方確認無其他款項');
+  await shot(page, 'settlement-filled');
+  await page.getByRole('button', { name: '記錄並結案' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await shot(page, 'settlement-confirm');
+  await page.getByRole('alertdialog').getByRole('button', { name: '記錄並結案' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByText('已結案').first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(2000);
+  await shot(page, 'closed');
+  const detail = await must<{ data: { case?: { state: string; endSource?: string | null }; state?: string; endSource?: string | null } }>(page, '讀案件', 'GET', `/api/cases/${caseId}`);
+  console.log('結案後：', JSON.stringify({ state: detail.data.case?.state ?? detail.data.state, endSource: detail.data.case?.endSource ?? detail.data.endSource }));
+  const ledger = await must<{ data: { periods: Array<{ periodKey: string; state: string }> } }>(page, '讀帳', 'GET', `/api/cases/${caseId}/ledger`);
+  console.log('期別：', ledger.data.periods.map((p) => `${p.periodKey}:${p.state}`).join(' '));
+});

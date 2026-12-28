@@ -6,7 +6,7 @@ import { END_REASON_PRIVACY_HINT } from '@/lib/inspection-records/end-reason';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import { HandoverBody, type HandoverBodyProps } from './CaseHandover';
 import CaseMoveOutStart, { MoveOutFields, moveOutConfirmText } from './CaseMoveOutStart';
-import { emptyMoveOutForm, type MoveOutForm } from './move-out-start';
+import { emptyMoveOutForm, MUTUAL_TERMINATION_TEXT, type MoveOutForm } from './move-out-start';
 
 // 發起退租與結束原因（#1043）：入口誰看得到、欄位怎麼出現、提示與確認的文字。網路呼叫的形狀在 move-out-api.test.ts。
 
@@ -62,21 +62,37 @@ describe('入口', () => {
 });
 
 describe('欄位', () => {
-  it('結束原因選填：預設只有結束原因一欄，選項是到期與提前終止', () => {
+  it('租賃案件：選項是到期與雙方同意提前終止，沒有舊的「提前終止」；寫明一方通知還不能登記', () => {
     const html = fields('lease', {});
     expect(text(html)).toContain('結束原因（選填）');
     expect(html).toMatch(/value="expiry"[^>]*>到期<\/option>/);
-    expect(html).toMatch(/value="early_termination"[^>]*>提前終止<\/option>/);
+    expect(html).toMatch(/value="mutual_termination"[^>]*>雙方同意提前終止<\/option>/);
+    expect(html).not.toContain('value="early_termination"');
+    expect(text(html)).toContain(MUTUAL_TERMINATION_TEXT.otherCases);
+    expect(MUTUAL_TERMINATION_TEXT.otherCases).toContain('一方通知');
     expect(html).not.toContain('終止日');
+  });
+  it('包租案件：選項照舊是到期與提前終止，沒有雙方同意', () => {
+    const html = fields('master_lease', {});
+    expect(html).toMatch(/value="early_termination"[^>]*>提前終止<\/option>/);
+    expect(html).not.toContain('mutual_termination');
+    expect(text(html)).not.toContain(MUTUAL_TERMINATION_TEXT.otherCases);
   });
   it('選到期：沒有其他欄位', () => {
     expect(fields('lease', { endReason: 'expiry' })).not.toContain('終止日');
   });
-  it('選提前終止：出現終止日與原因，原因旁顯示不可刪除與不要填個資的提示', () => {
-    const html = fields('lease', { endReason: 'early_termination' });
-    expect(text(html)).toContain('終止日');
-    expect(text(html)).toContain('提前終止的原因');
+  it('選雙方同意提前終止：出現同意日、終止日與選填的補充說明；寫明補償由雙方談、系統不計算', () => {
+    const html = fields('lease', { endReason: 'mutual_termination' });
+    const shown = text(html);
+    expect(shown).toContain('雙方同意的日期');
+    expect(shown).toContain('終止日');
+    expect(shown).toContain('補充說明（選填）');
+    expect(shown).toContain(MUTUAL_TERMINATION_TEXT.recordOnly);
+    expect(MUTUAL_TERMINATION_TEXT.recordOnly).toContain('系統不計算');
+    // 不套用單方終止的上限，也不寫法律結論
+    expect(shown).not.toMatch(/一個月租金|最多|上限|依法|有效|無效/);
     expect(html).toContain(END_REASON_PRIVACY_HINT);
+    expect(shown).not.toContain('提前終止的原因');
     expect(html).not.toContain('是不是屋主提前終止');
   });
   it('包租案件提前終止：多一欄「是不是屋主提前終止」；選是才出現知悉日', () => {
@@ -97,7 +113,7 @@ describe('欄位', () => {
     ).toContain('知悉日');
   });
   it('錯誤文字連到欄位（aria-invalid 與 aria-describedby）', () => {
-    const html = fields('lease', { endReason: 'early_termination' }, { terminationDate: '請填終止日，必須是存在的日期。' });
+    const html = fields('lease', { endReason: 'mutual_termination' }, { terminationDate: '請填終止日，必須是存在的日期。' });
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain('請填終止日，必須是存在的日期。');
   });
@@ -115,6 +131,16 @@ describe('再次確認', () => {
     expect(c.lines.join('')).toContain('2026-12-31');
     expect(c.lines.join('')).toContain('無法刪除');
     expect(c.lines.join('')).toContain('不能取消退租');
+  });
+  it('雙方同意提前終止：寫出同意日與終止日、寫入後不能刪除，以及記錯時怎麼更正', () => {
+    const c = moveOutConfirmText({ ...emptyMoveOutForm(), endReason: 'mutual_termination', agreedOn: '2026-12-20', terminationDate: '2026-12-31' });
+    expect(c.title).toContain('雙方同意提前終止');
+    const lines = c.lines.join('');
+    expect(lines).toContain('2026-12-20');
+    expect(lines).toContain('2026-12-31');
+    expect(lines).toContain('無法刪除');
+    expect(lines).toContain(MUTUAL_TERMINATION_TEXT.correction);
+    expect(MUTUAL_TERMINATION_TEXT.correction).toContain('取消退租');
   });
   it('到期與沒填：也要確認，說明發起後的影響', () => {
     expect(

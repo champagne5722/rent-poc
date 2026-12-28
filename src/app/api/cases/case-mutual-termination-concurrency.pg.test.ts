@@ -141,7 +141,7 @@ describe.skipIf(!adminUrl)('雙方同意提前終止：同時送出的請求（�
   const settle = async (p: Promise<Response>): Promise<{ status: number; code?: string } | { thrown: string }> => {
     try {
       const res = await p;
-      const body = await json(res).catch(() => ({}));
+      const body: Record<string, unknown> = await json(res).catch(() => ({}));
       return { status: res.status, ...(typeof body.code === 'string' ? { code: body.code } : {}) };
     } catch (error) {
       return { thrown: error instanceof Error ? `${(error as { code?: string }).code ?? ''} ${error.message}` : String(error) };
