@@ -1,43 +1,43 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1766-CITE-DECISIONS",
+  "spec_summary": "交件檔加 decision_check：touched 逐條寫編號、內容、版本與怎麼守住，not_touched 逐個分類寫為什麼沒碰到。scripts/ci/decision-citation.mjs 核對，經 test:scripts 進必要檢查 script-tests。對照表的條目可以加 triggers，讓程式認出漏引用的條目。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "不改共用四關引擎",
+    "不改產品程式與畫面",
+    "不判斷「怎麼守住」寫得對不對",
+    "不檢查議題上的規格與票",
+    "不替現在開著的 PR 補宣告"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
-      "status": "modify",
-      "conflict_notes": "新增。"
-    },
-    {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "scripts/ci/decision-citation.mjs 與測試",
       "status": "modify",
       "conflict_notes": "新增，只用 Node 內建模組。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
+      "module": "scripts/ci/decision-register.mjs",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
+      "conflict_notes": "readBase 多回傳共同祖先；多查 triggers 的格式。"
     },
     {
-      "module": "AGENTS.md",
+      "module": "docs/decisions/",
       "status": "modify",
-      "conflict_notes": "加一小節。"
+      "conflict_notes": "8 條加 triggers，決定的內容沒有改；README 加「每張 PR 的引用」。PR 1722 也改 register.json，改的是別的條目。"
     },
     {
-      "module": "gates.yml、ci-deploy.yml、src、db",
-      "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
+      "module": "AGENTS.md、changes/templates/",
+      "status": "modify",
+      "conflict_notes": "加一段與兩個範本欄位。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "module": "共用四關引擎、gates.yml、project-gate.json",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "不改。"
+    },
+    {
+      "module": "src、db",
+      "status": "unaffected",
+      "conflict_notes": "不改。"
     }
   ],
   "knowledge_citations": [
@@ -61,6 +61,74 @@
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+  },
+  "decision_check": {
+    "touched": [
+      {
+        "id": "S04",
+        "content": "承租人不進後台",
+        "version": "6c60c047bdf8",
+        "how": "沒有做任何承租人登入的功能；加了路徑與用字的線索，之後的 PR 碰到承租人登入就必須引用這一條"
+      },
+      {
+        "id": "S05",
+        "content": "把後台做錯的承租人功能拿掉",
+        "version": "31717678e8cb",
+        "how": "只在這一條加上讓程式認出來的線索，承租人的舊頁面一個都沒動，拆掉仍由 #1630 做"
+      },
+      {
+        "id": "S06",
+        "content": "承租人只用信裡的四種連結；四種連結做好後才拆承租人登入頁",
+        "version": "d24d17233c4b",
+        "how": "只在這一條加上讓程式認出來的線索，四種連結與拆登入頁的先後順序沒有改"
+      },
+      {
+        "id": "S14",
+        "content": "登錄不問租金",
+        "version": "6ad3c2bc67a9",
+        "how": "只在這一條加上讓程式認出來的線索，登錄表單與後端收的欄位沒有動"
+      },
+      {
+        "id": "S19",
+        "content": "合約用法定名稱",
+        "version": "305ea2c096af",
+        "how": "只在這一條加上讓程式認出來的線索，用字是使用者點名不要的那個名稱；沒有新增任何合約名稱"
+      },
+      {
+        "id": "S31",
+        "content": "平台不經手錢",
+        "version": "649502a18cbf",
+        "how": "只在這一條加上讓程式認出來的線索，沒有新增收款、代收或金流的功能"
+      },
+      {
+        "id": "S34",
+        "content": "不放現值",
+        "version": "b6b5e42a7711",
+        "how": "只在這一條加上讓程式認出來的線索，畫面與資料都沒有新增這個欄位"
+      },
+      {
+        "id": "S42",
+        "content": "成功定義：終極可擴充的資產管理系統、極致的畫面體驗、可靠度高、開發便利",
+        "version": "3867350e62eb",
+        "how": "檢查掛在現有的 script-tests，不加新的工作流程與付費服務；用一個指令印出要填的內容，減少每張 PR 的負擔"
+      },
+      {
+        "id": "S54",
+        "content": "不做社會住宅",
+        "version": "80718cf6f5f6",
+        "how": "只在這一條加上讓程式認出來的線索，程式裡現有的旗標沒有動"
+      }
+    ],
+    "not_touched": [
+      {
+        "group": "畫面",
+        "why": "讀過 S35 到 S38、S45、S51 與 I04；這張沒有改任何頁面、元件與原型"
+      },
+      {
+        "group": "前台",
+        "why": "讀過 S39、S40、S41、S46；這張沒有改找房頁面、看屋預約、寄信與簡訊"
+      }
+    ]
   },
   "triggers_external_benchmark": false,
   "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
