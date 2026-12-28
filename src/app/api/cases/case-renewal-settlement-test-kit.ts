@@ -26,7 +26,7 @@ import { POST as postRenewal } from './[id]/renewal/route';
 // 兩邊建出來的案件走同一條路：建約、續約、送簽與簽完都呼叫正式的 route。
 // 呼叫的測試檔必須自己 vi.mock '@/lib/db'（DATA_DIR）與 '@/lib/current-request-context'，並且已經指定是誰送出的。
 
-export const TENANT = { tenantName: '王租客', tenantEmail: 'tenant@example.com' };
+export const TENANT = { tenantName: '王小明', tenantEmail: 'tenant@example.com' };
 export const DEPOSIT = 40_000;
 export const RENT = 20_000;
 

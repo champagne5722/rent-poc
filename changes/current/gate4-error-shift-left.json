@@ -103,6 +103,17 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": "沒有加檢查。當場發現並改成每一條都從這張的 commit 重新開始；結論以重跑的結果為準"
+    },
+    {
+      "id": "PE-RENT-120",
+      "trigger_condition": "把測試的資料準備從測試檔搬到共用的工具檔（case-renewal-settlement-test-kit.ts）時，連假姓名一起搬過去，裡面有舊用詞。舊用詞檢查不掃測試檔，但會掃工具檔，完整 CI 的一組測試因此失敗",
+      "root_cause": "搬動程式時只跑了用到它的測試，沒有想到同一段文字換了檔名之後會落在別的檢查範圍；本機的 npm run verify 還沒跑完就先啟動了完整 CI",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/labels/legacy-terms.lint.test.ts",
+      "check_scope": "既有的檢查，當時就擋下了，沒有新增。它只掃 src 底下不是測試檔的字串"
     }
   ]
 }
