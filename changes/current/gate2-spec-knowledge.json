@@ -63,19 +63,14 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "decision_check": {
-    "touched": [
-      {
-        "id": "S04",
-        "content": "承租人不進後台",
-        "version": "6c60c047bdf8",
-        "how": "沒有做任何承租人登入的功能；加了路徑與用字的線索，之後的 PR 碰到承租人登入就必須引用這一條"
-      },
-      {
-        "id": "S42",
-        "content": "成功定義：終極可擴充的資產管理系統、極致的畫面體驗、可靠度高、開發便利",
-        "version": "3867350e62eb",
-        "how": "檢查掛在現有的 script-tests，不加新的工作流程與付費服務；用一個指令印出要填的內容，減少每張 PR 的負擔"
-      }
+    "touched": [],
+    "checked_groups": [
+      "資產",
+      "角色",
+      "流動",
+      "錢與文件",
+      "畫面",
+      "前台"
     ]
   },
   "triggers_external_benchmark": false,
