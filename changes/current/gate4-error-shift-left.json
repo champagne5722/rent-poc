@@ -55,12 +55,12 @@
     {
       "id": "PE-RENT-086",
       "trigger_condition": "雲端容器跑 npm run verify 時把 Node 26 加到 PATH 前面，實際仍是 Node 22：node 測試那一步沒有啟動（bad option: --test-global-setup），整輪結束碼 1，白跑 85 分鐘；公開的 PR 一度把這一輪寫成「Node 26，進行中」（結果出來前已更正，沒有把它寫成通過）。和 PE-RENT-009、PE-RENT-016 是同一種錯，第三次發生（#1721）",
-      "root_cause": "scripts/verify.sh 會把 /opt/homebrew/bin、/usr/local/bin 再排到 PATH 最前面，容器的 /usr/local/bin/node 是 Node 22；開跑前沒有讀 changes/error-history.json 的 PE-RENT-016，也沒有先看 verify 實際用的版本。docs/agents/environment.md 只寫開發機，沒有寫雲端容器",
+      "root_cause": "scripts/verify.sh 會把 /opt/homebrew/bin、/usr/local/bin 再排到 PATH 最前面，容器的 /usr/local/bin/node 是 Node 22；開跑前沒有讀 changes/error-history.json 的 PE-RENT-016，也沒有先看 verify 實際用的版本。前兩次只記下來，沒有任何東西會擋。這次升級成檢查：verify 開跑前比對 Node 的主版本和 CI，不同就不跑（scripts/ci/node-version.mjs），並在 docs/agents/environment.md 補上雲端容器的做法。實測同樣的情況 0.4 秒內被擋下",
       "category": "P3",
       "occurrence_count": 3,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": "沒有加自動檢查：verify 的腳本是共用工具，不在這張票的範圍。這次只在 docs/agents/environment.md 補上雲端容器的做法；建議另開票讓 verify 在結果行印出實際的 Node 版本，版本和 CI 不同時直接擋下"
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/node-version.test.mjs"
     }
   ]
 }

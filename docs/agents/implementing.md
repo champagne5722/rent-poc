@@ -46,6 +46,7 @@
 - 算不出範圍時（改到共用設定、資料庫結構、測試環境、CI 設定，刪掉或改名程式類的檔，改到對不到 shell 測試的 `.sh`，或讀不到改動清單與整組 node 測試的清單），印出「範圍無法判斷，完整測試交給合併前檢查」和原因，並照跑已經算得出的有關 vitest 與整組 node 測試。
 - 沒有任何改動時，印出「沒有相關的測試」，結束碼 0。型別檢查照跑。有改動時一定跑整組 node 測試，所以不會出現「範圍無法判斷又沒跑到任何測試」。
 - 任何一項實際失敗，結束碼非 0；其餘項照樣跑完，讓一次看到全部的失敗。
+- 開跑前先比對 Node 的主版本和 CI（`.github/workflows/ci-deploy.yml` 的 `node-version`）。不同時不跑任何步驟，印出原因與 `RESULT mode=none node-version=1 ran=no`，結束碼 1（#1721）。相同時第一行印出實際的版本。做法見 `docs/agents/environment.md`。
 - 本機驗證腳本判讀：`npm run verify` 跑有關測試，`npm run verify:full` 跑完整測試；輸出末行 `RESULT mode=` 若有任何一項 `名稱=數字` 不為 0、`ran=no`（未實際跑測試），或 node／shell 測試結束碼為 0 卻缺少摘要（`tests N`、「通過 N，失敗 M」），皆不得視為驗證通過。原舊本機完成檢查掛鉤已於 2026-12-27 退役，合併前的自動化測試改由 GitHub Actions `gates.yml`（`script-tests`）與 `ci-deploy` 強制把關。
 
 ## 久的命令與背景行程（#1006）

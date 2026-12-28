@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { nodeTestFlags } from './node-test-globs.mjs';
+import { nodeVersionProblem } from './node-version.mjs';
 import { MSG_NONE, computeScope } from './verify-scope.mjs';
 
 const TIMEOUTS = ['--testTimeout=60000', '--hookTimeout=60000'];
@@ -85,6 +86,21 @@ export function realRun(step, cwd, spawn = spawnSync) {
   return warning ? { ...result, output: [warning, result.output].filter(Boolean).join('\n') } : result;
 }
 
+/**
+ * 開跑前的檢查：Node 的主版本和 CI 相同回 0；不同時印出原因與一行 RESULT（node-version=1、ran=no），回 1。
+ * 相同時印出實際的版本，貼紀錄的人看得到這一輪用的是哪一版。
+ */
+export function nodePreflight(root, log, version = process.versions.node) {
+  const problem = nodeVersionProblem(root, version);
+  if (!problem) {
+    log(`== node v${version}（和 CI 的主版本相同）`);
+    return 0;
+  }
+  for (const line of problem) log(line);
+  log('RESULT mode=none node-version=1 ran=no');
+  return 1;
+}
+
 /** run(step) → { status, output }。回傳結束碼。 */
 export function runVerify({ full, scope, run, log }) {
   const rc = {};
@@ -132,6 +148,9 @@ export function runVerify({ full, scope, run, log }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const full = process.argv.includes('--full');
+  // Node 的主版本和 CI 不同時不跑（#1721）：跑完也不能當成通過，先擋下，不白跑一小時
+  const exitCode = nodePreflight(root, (l) => console.log(l));
+  if (exitCode !== 0) process.exit(exitCode);
   const scope = full ? null : await computeScope(root);
   const run = (step) => realRun(step, root);
   process.exit(runVerify({ full, scope, run, log: (l) => console.log(l) }));

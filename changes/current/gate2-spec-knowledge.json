@@ -53,6 +53,11 @@
       "conflict_notes": "新增拒絕的回應：wrong_state、value_date_out_of_range、deposit_exceeds_expected、no_termination_date、termination_date_mismatch。成功的回應多一個 releasedToPrepaid。"
     },
     {
+      "module": "scripts/ci/node-version.mjs、scripts/ci/verify-local.mjs、docs/agents/environment.md、docs/agents/implementing.md",
+      "status": "modify",
+      "conflict_notes": "不是帳務的改動：npm run verify 開跑前比對 Node 的主版本和 CI（ci-deploy.yml 的 node-version），不同就不跑並回結束碼 1。起因是這張票的 verify 在雲端容器實際用了 Node 22（PE-RENT-086，和 009、016 同一種錯的第三次），四關的規則要求升級成自動檢查。CI 與開發機都是 Node 26，不受影響；runVerify 與結果行的既有格式沒有改，只在版本不同時多印一行 RESULT mode=none node-version=1 ran=no。"
+    },
+    {
       "module": "PR #1715 的續約結束與押金移轉",
       "status": "unaffected",
       "conflict_notes": "在暫存的合併結果上實測：移轉與結案不被擋。它的測試有 3 項的資料準備是把押金登錄在已結案或還沒簽完的案件，合併後要改成先登錄再改狀態。"
