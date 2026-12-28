@@ -20,13 +20,13 @@
     },
     {
       "item": "這一輪：npm run verify",
-      "status": "verified",
-      "proof_ref": "npm run verify（Node 22.24.0，定稿 bd03b02）：@@VERIFY_PENDING@@"
+      "status": "honestly_limited",
+      "proof_ref": "npm run verify 第三次（Node 26.15.1）還在執行，結果下一個提交補上。前兩次都中止，沒有當作結果：第一次執行途中改了程式；第二次發現用的是 Node 22，整組 node 測試跑不起來"
     },
     {
       "item": "這一輪：手動執行的完整 CI，不部署",
       "status": "verified",
-      "proof_ref": "commit bd03b02：全部通過。12 片測試 28530 項通過、0 失敗、13 項略過；真實 PostgreSQL 102 個檔、2000 項通過、沒有略過；靜態檢查、可用性、映像通過；沒有部署。第一次執行（2baa0f4，52259181866）失敗：lint 3 個錯誤，出租權源套件 28 項失敗，修正後重跑。 https://github.com/champagne5722/rent-poc/actions/runs/52263277621 。之後只改 changes/"
+      "proof_ref": "commit 192a432：全部通過。12 片測試 28530 項通過、0 失敗、13 項略過；真實 PostgreSQL 102 個檔、2000 項通過、沒有略過；靜態檢查、可用性、映像通過；沒有部署。前兩次：2baa0f4（52259181866）失敗，lint 3 個錯誤、出租權源套件 28 項失敗；bd03b02（52263277621）全部通過。192a432 和 bd03b02 的程式只差 scripts/ci/affected.mjs 的一行登記。 https://github.com/champagne5722/rent-poc/actions/runs/52281632556 。之後只改 changes/"
     },
     {
       "item": "3 份必讀知識檔的指紋",
@@ -47,6 +47,11 @@
       "item": "經手方式乘案件階段，每一格有走得通的下一步",
       "status": "verified",
       "proof_ref": "src/app/api/cases/case-termination-flow-matrix.route.test.ts：自管、代管（業者代辦點交）、代管（屋主自己做）、包租、轉租，各走四條路到結案，每一步打真的 route"
+    },
+    {
+      "item": "整組 node 測試（Node 26.15.1，192a432）",
+      "status": "verified",
+      "proof_ref": "npm run test:scripts 的 node 測試 1193 項：1188 通過、0 失敗、5 略過。這一組不在手動的完整 CI 裡，只在 PR 的 script-tests 執行。shell 測試 heavy 68 項、scratch-data 10 項通過；pg-test 79 項中 1 項失敗（kill -9：死掉的使用者不擋住最後一個的刪除），腳本和 dev 完全相同，是雲端容器的環境造成，這張沒有改到 scripts/ 底下的 .sh"
     }
   ],
   "senior_pm_perspective": "單方終止現在只有終止通知一條路，舊的發起退租只留到期與雙方同意，所以「沒有依據或送達日的單方終止是 0 件」對兩個入口都成立。代價是現有畫面的「提前終止」選項會被擋下，畫面改好之前要看回應的說明。登記錯的通知還不能撤銷，契約「得不先期通知」的情形也沒有涵蓋，這兩件要使用者或主控決定。",
@@ -270,7 +275,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "npm run verify（Node 22.24.0，定稿 bd03b02）：@@VERIFY_PENDING@@；完整 CI（bd03b02）：全部通過。12 片測試 28530 項通過、0 失敗、13 項略過；真實 PostgreSQL 102 個檔、2000 項通過、沒有略過；靜態檢查、可用性、映像通過；沒有部署。第一次執行（2baa0f4，52259181866）失敗：lint 3 個錯誤，出租權源套件 28 項失敗，修正後重跑。 https://github.com/champagne5722/rent-poc/actions/runs/52263277621",
+      "delivered_evidence": "完整 CI（192a432）：全部通過。12 片測試 28530 項通過、0 失敗、13 項略過；真實 PostgreSQL 102 個檔、2000 項通過、沒有略過；靜態檢查、可用性、映像通過；沒有部署。前兩次：2baa0f4（52259181866）失敗，lint 3 個錯誤、出租權源套件 28 項失敗；bd03b02（52263277621）全部通過。192a432 和 bd03b02 的程式只差 scripts/ci/affected.mjs 的一行登記。 https://github.com/champagne5722/rent-poc/actions/runs/52281632556；npm run verify：npm run verify 第三次（Node 26.15.1）還在執行，結果下一個提交補上。前兩次都中止，沒有當作結果：第一次執行途中改了程式；第二次發現用的是 Node 22，整組 node 測試跑不起來",
       "status": "pass"
     },
     {

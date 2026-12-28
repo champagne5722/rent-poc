@@ -141,6 +141,16 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-039",
+      "trigger_condition": "雲端容器預設是 Node 22，這一輪的本機檢查都在 Node 22 跑，整組 node 測試的旗標在 22 不支援所以沒有跑到；新的測試工具檔用到 fs 卻沒有登記在 CI 的分級清單，手動的完整 CI 不跑這一組，要到 PR 的 script-tests 才會被擋",
+      "root_cause": "開工時沒有先確認 Node 的版本，和 PE-RENT-009、PE-RENT-016 是同一類錯，這是再犯；另外把手動的完整 CI 當成涵蓋全部檢查，沒有對照 PR 的檢查多跑哪些",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }

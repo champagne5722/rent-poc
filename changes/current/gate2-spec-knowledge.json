@@ -52,7 +52,7 @@
     {
       "module": "changes/",
       "status": "modify",
-      "conflict_notes": "已併入最新 dev（含 #1711、#1713、#1712 的合併）。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留。這張的出錯編號是 PE-RENT-025 到 037（018 到 024 是 #1715 的）。"
+      "conflict_notes": "已併入最新 dev（含 #1711、#1713、#1712 的合併）。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留。這張的出錯編號是 PE-RENT-025 到 039（018 到 024 是 #1715 的）。"
     },
     {
       "module": "src/lib/tenancy-records/settling.ts、src/lib/inspection-records/case-advance.ts",
@@ -68,6 +68,11 @@
       "module": "src/lib/case-store/case-release.ts、src/lib/cases/transitions.ts",
       "status": "modify",
       "conflict_notes": "結束此案件的兩個轉移多一個選填的 endSource，有終止通知時記進結案事件。#1715 也改 transitions.ts（加 renewal_effective），合併時兩邊都留。"
+    },
+    {
+      "module": "scripts/ci/affected.mjs",
+      "status": "modify",
+      "conflict_notes": "新的測試工具檔 src/lib/termination-notices/route-test-kit.ts 用到 fs，登記在 OTHER_FS_MODULES（讀的是測試用的暫存資料夾）。只加一行。"
     }
   ],
   "knowledge_citations": [
