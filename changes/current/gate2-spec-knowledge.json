@@ -1,64 +1,53 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1786-MUTUAL-EARLY-TERMINATION",
+  "spec_summary": "租賃與轉租案件的發起退租多「雙方同意提前終止」：記雙方同意的日期（不得晚於今天）與終止日（租期內），補充說明選填；事件沿用 early_termination 與 terminationDate，另記 terminationKind。舊的「提前終止」在租賃與轉租案件拿掉，API 收到會擋下，不改寫舊資料；包租案件不動。終止日只從 getTerminationDate 讀：取消應收期別只收這一天，沒有記的案件不能取消；代管租賃案件的終止日還沒到時不能結束此案件。視為完成點交與承租人確認改成先鎖案件再寫入。換手之後，今天的經手方能發起與取消退租。規格在 #1786，上層規格是 #1585。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "一方通知終止（#1603）",
+    "包租案件的發起退租",
+    "多收租金的算法（另一張）",
+    "雙方同意取消退租（#1602）、起租前結束（#1554）",
+    "履歷與結束來源另外標出雙方同意"
   ],
   "system_impact_table": [
     {
+      "module": "src/lib/inspection-records/end-reason.ts、move-out.ts、route-support.ts",
+      "status": "modify",
+      "conflict_notes": "多一種結束原因；租賃與轉租案件送舊值改成擋下。直接呼叫 startMoveOut 並傳舊值的測試與套件要跟著改，已改 5 個測試檔。示範種子沒有用到舊值。"
+    },
+    {
+      "module": "src/lib/case-store/termination-date.ts（新）、src/lib/case-ledger/terminate.ts",
+      "status": "modify",
+      "conflict_notes": "getTerminationDate 搬到 case-store 並改成和資料庫的期間終點同一條規則。會碰到它的地方：結算頁（GET /api/cases/[id]/settlement 的 meta.terminationDate）、取消應收期別、結束此案件。另一張算多收租金的（claude/split-prepaid-termination）必須讀這個函式，不要另外讀事件。"
+    },
+    {
+      "module": "src/lib/case-store/case-release.ts、POST /api/cases/[id]/release",
+      "status": "modify",
+      "conflict_notes": "代管租賃案件多一個拒絕原因 end_date_not_reached。包租分支不動。"
+    },
+    {
+      "module": "src/lib/inspection-records/repository.ts（承租人確認）、move-out.ts（視為完成）",
+      "status": "modify",
+      "conflict_notes": "寫入前多鎖案件列。順序是退租點交、合約、案件、期間、稽核鏈；和取消退租、加入共同承租人、結束此案件依序。"
+    },
+    {
+      "module": "POST /api/cases/[id]/move-out、/move-out/cancel",
+      "status": "modify",
+      "conflict_notes": "改走 inHandlingOrgTx，換手之後由經手方寫入（ADR-0122 決議 5）。其他點交與結算的入口沒有改。"
+    },
+    {
+      "module": "src/components/case-detail/handover/（發起退租表單）",
+      "status": "modify",
+      "conflict_notes": "只用既有的欄位元件。包租案件的表單不變。"
+    },
+    {
       "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "conflict_notes": "加「雙方同意提前終止」一條。#1603 的分支也加了同名條目與「終止通知」，那邊併入時以較晚的為準並合併文字。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
-    },
-    {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
-      "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
-    },
-    {
-      "module": "docs/manual",
-      "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
-    },
-    {
-      "module": "docs/design-atlas",
-      "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
-    },
-    {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
-    },
-    {
-      "module": "src、db",
-      "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
-    },
-    {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
-    },
-    {
-      "module": "DESIGN.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "加 S58，S26 與 I12 的 related 加上它。"
     }
   ],
   "knowledge_citations": [
@@ -75,15 +64,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+      "recorded_sha256": "54ce950cfe046f3bbfb50a11df3f186dda33490301b546e9de75b3bab7987c58"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+    "GLOSSARY.md": "54ce950cfe046f3bbfb50a11df3f186dda33490301b546e9de75b3bab7987c58"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "沿用既有的發起退租流程、事件與欄位元件，沒有新模組、新頁面或新資料表。法規與做法的查證在規格 #1585 與 #1603 的修訂註記。",
   "external_benchmark": null
 }

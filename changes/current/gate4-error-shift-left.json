@@ -1,17 +1,38 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
+  "change_id": "RENT-1786-MUTUAL-EARLY-TERMINATION",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-031",
-      "trigger_condition": "校正文件時寫「決定沒有改」「已取代」「沒有畫」或「目前是這樣」，沒有打開被引用的決議、規格、圖與程式核對（#1723 的 PR 連五次審查退回：三次隔離盲審、兩次延續複查）",
-      "root_cause": "只核對改了哪些檔，沒有以詞和狀態為單位比對 GLOSSARY.md、決策紀錄、規格與圖；規格 #1588 列出的修訂沒有回寫到決策紀錄，讀的人看不出原決議已經變了；第三次是用決議推定現況，沒有打開承租人的頁面確認功能做了沒；第四次是把查過的一頁寫成整個平台都沒有；第五次是只查了有沒有定時輪詢，就寫成畫面沒有自動更新",
+      "id": "PE-RENT-081",
+      "trigger_condition": "視為完成點交或承租人確認退租點交，和另一個先鎖案件、後寫稽核的寫入（加入共同承租人、結束此案件）同時送出，資料庫回 40P01 中止其中一個（#1786，#1716 第三次盲審必改 5 指出同一種順序）",
+      "root_cause": "markDeemedCompleted 與 applyConfirmation 先改點交紀錄、寫稽核（握住期間列與稽核鏈），最後才由 dispatch 鎖案件；其他入口是先鎖案件再寫稽核。順序相反，而原本的測試都是單一連線，看不到。",
       "category": "P3",
-      "occurrence_count": 5,
+      "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
-      "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+      "new_check_or_test_ref": "src/app/api/cases/case-mutual-termination-concurrency.pg.test.ts",
+      "check_scope": "只驗三種組合：視為完成與取消退租、視為完成與加入共同承租人、現場確認與加入共同承租人。其他先鎖案件的入口沒有逐一配對測。"
+    },
+    {
+      "id": "PE-RENT-082",
+      "trigger_condition": "案件換手之後，新的經手方發起退租，請求以 CaseVersionConflict 失敗（500）（#1786）",
+      "root_cause": "授權看經手紀錄，經手方在自己的組織就通過；但寫入受案件所在組織的隔離限制，改不到案件列。inHostOrgTx 只處理案件在自己組織的情況，沒有接 withCaseHandlerTx。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-mutual-termination-handover.route.test.ts",
+      "check_scope": "只驗發起與取消退租。其他用 inHostOrgTx 的入口（退租點交、催告、視為完成、修繕）換手之後仍是同一個問題，現在沒有任何換手所以不會發生，列在 #1594 開放換手前要做的事。"
+    },
+    {
+      "id": "PE-RENT-083",
+      "trigger_condition": "派工要求每一項先有會失敗的測試，第一項（結束原因的規則）卻先改了程式才寫測試（#1786）",
+      "root_cause": "讀完 #1716 的差異後直接照著改，沒有先停下來寫測試。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有加檢查。當場的補救：把那一份改動暫存起來，在原本的程式上跑新測試確認 14 項失敗，再放回改動；之後每一段都先寫測試。"
     }
   ]
 }
