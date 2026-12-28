@@ -33,7 +33,7 @@
 
 怎麼守：
 
-- `lock-order.guard.test.ts` 掃原始碼（規則在 `lock-order-test-kit.ts`，讀 TypeScript 語法樹）。新的寫分錄入口（`src/lib/ledger/` 裡呼叫 `postJournal`、`reverseJournal` 的檔）與任何鎖押金台帳的檔，必須在它的登記表登記「案件由誰鎖」，沒登記就失敗。登記成自己鎖的檔，每個鎖押金台帳的函式都必須先鎖案件；登記成由呼叫端鎖的，每個呼叫端也要登記，一直到自己鎖的那一層。SQL 寫在函式外面、掃描判斷不了先後時也失敗。
+- `lock-order.guard.test.ts` 掃原始碼（規則在 `lock-order-test-kit.ts`，讀 TypeScript 語法樹）。新的寫分錄入口（`src/lib/ledger/` 裡呼叫 `postJournal`、`reverseJournal` 的檔）與任何鎖押金台帳的檔，必須在它的登記表登記「案件由誰鎖」，沒登記就失敗。登記成自己鎖的檔，每個鎖押金台帳的函式都必須先鎖案件；登記成由呼叫端鎖的，每個呼叫端也要登記，一直到自己鎖的那一層。SQL 寫在函式外面、掃描判斷不了先後時也失敗。帶引號的表名和不帶的算同一張表。這是防失手的輔助，不是證明：它只比原始碼的文字先後，看不到執行時走哪一條路（案件鎖寫在條件式裡而被略過時照樣通過），所以每個鎖押金台帳的入口必須在登記表登記一項真實 PostgreSQL 的執行測試，沒登記或那一項不存在就失敗。
 - `src/app/api/cases/prepaid-termination-race.pg.test.ts`「上鎖順序：…」在真實 PostgreSQL 驗證入帳確認的執行順序。新的入口照這個寫法加一項。
 - `src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts` 在真實 PostgreSQL 驗證委託終止與取消應收期別的兩種先後，以及沒有互等。
 

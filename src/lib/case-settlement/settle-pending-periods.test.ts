@@ -189,7 +189,7 @@ describe('系統外結算遇到還沒取消的應收期別（#1784）', () => {
         termEnd: '2027-01-31',
       });
       const missing = await settlementFailureResponse({ reason: 'termination_date_unusable', problem: 'missing', terminationDate: null, termStart: '2026-11-01', termEnd: '2027-01-31' }).json();
-      expect(missing.error).toBe('案件的結束原因是提前終止，卻沒有記下合法的終止日，系統無法判斷哪些應收期別要取消，所以不能記錄結算。目前沒有更正終止日的入口，請洽平台處理');
+      expect(missing.error).toBe('案件的結束原因是提前終止，卻沒有記下合法的終止日（缺漏，或不是存在的日期），系統無法判斷哪些應收期別要取消，所以不能記錄結算。目前沒有更正終止日的入口，請洽平台處理');
     });
   });
 

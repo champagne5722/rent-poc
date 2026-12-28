@@ -33,7 +33,7 @@ import { Unauthenticated } from '@/lib/request-context';
 //   409 `periods_pending_cancellation`（#1784）：案件提前終止，終止日之後還有沒取消的應收期別。不看是誰按的。什麼都沒有寫。
 //       error 寫出哪幾期、收了多少、誰可以取消、去哪裡按；另帶 terminationDate、periodKeys、allocated、cancelBy、callerCanCancel。
 //       委託已失效的代管租賃與能結束的包租，屋主在退租中就能取消（POST /api/cases/[id]/ledger/cancel-periods），取消後再結束。
-//   409 `termination_date_unusable`（#1784）：案件記的終止日用不了（資料異常），帶 problem、terminationDate、termStart、termEnd。
+//   409 `termination_date_unusable`（#1784）：案件記的終止日用不了（資料異常），帶 problem（missing、unconfirmed、out_of_term）、terminationDate、termStart、termEnd。
 //   409 `wrong_state`：案件的狀態不能結束（草稿、簽署中、已結案，代管租賃案件另加結算中）。
 //   404：案件不存在、不是代管租賃案件或包租案件、沒有來源申請的舊包租案件、不是成員、承租人、別的屋主、viewer、staff，
 //       回應逐位元相同。409 只有通過授權的人看得到，所以不洩漏案件存在。

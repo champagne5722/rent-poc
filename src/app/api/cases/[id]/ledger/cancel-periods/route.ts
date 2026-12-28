@@ -32,7 +32,8 @@ import { toDbContext, Unauthenticated, type RequestContext } from '@/lib/request
 //       releasedToPrepaid 是配在被取消期別上的租金轉成預收租金的金額。
 //   400 終止日缺少或不是合法的 YYYY-MM-DD。只有通過授權的人看得到。
 //   400 `out_of_term`：終止日早於租期開始或晚於租期結束（#1038），帶 termStart、termEnd。租期取案件的租期，案件沒有時取應收期別的起訖。
-//   409 `no_termination_date`：案件沒有終止日（結束原因不是提前終止，或退租取消過）。
+//   409 `no_termination_date`：案件沒有終止日（結束原因不是提前終止、退租取消過，或記下的日期不合法）。
+//   409 `termination_unconfirmed`：上線寫入序號之前的舊事件先後確定不了，不知道哪一筆發起退租有效。待人確認，什麼都不改。
 //   409 `termination_date_mismatch`：送來的終止日和案件的終止日不同，帶 terminationDate（案件的終止日）。
 //   409 `wrong_state`：案件還在進行中，但不在能取消的狀態（生效中；主辦組織另加退租中）。只有通過授權的人看得到。
 //   404：案件不存在、沒有權限、現在不是由這個人取消、不是租賃案件、案件已結案或已放棄，回應逐位元相同。
@@ -46,6 +47,8 @@ function cancelResponse(result: TerminatePeriodsResult): Response {
       return jsonOk({ error: '終止日不得早於租期開始，也不得晚於租期結束', code: 'out_of_term', termStart: result.termStart, termEnd: result.termEnd }, { status: 400 });
     case 'no_termination_date':
       return jsonError(409, '這個案件沒有記下終止日，不能取消應收期別', 'no_termination_date');
+    case 'termination_unconfirmed':
+      return jsonError(409, '這個案件發起與取消退租的先後確定不了，待人確認之前不能取消應收期別，請洽平台確認', 'termination_unconfirmed');
     case 'termination_date_mismatch':
       return jsonOk({ error: `終止日必須和案件記下的終止日相同（${result.terminationDate}）`, code: 'termination_date_mismatch', terminationDate: result.terminationDate }, { status: 409 });
     case 'wrong_state':

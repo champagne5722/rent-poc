@@ -12,8 +12,10 @@ export type TerminatePeriodsResult =
   | { ok: true; cancelledPeriods: string[]; releasedToPrepaid: number }
   | { ok: false; reason: 'not_found' | 'wrong_state' | 'invalid_date' }
   | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null }
-  /** 案件沒有記下終止日：結束原因不是提前終止、退租取消過，或沒有發起退租的紀錄（#1784）。 */
+  /** 案件沒有記下終止日：結束原因不是提前終止、退租取消過、沒有發起退租的紀錄，或記下的日期不合法（#1784）。 */
   | { ok: false; reason: 'no_termination_date' }
+  /** 舊事件的先後確定不了，不知道哪一筆發起退租有效（#1784）：待人確認，不取消。 */
+  | { ok: false; reason: 'termination_unconfirmed' }
   /** 送來的終止日和案件的終止日不同（#1784）。terminationDate 是案件的終止日（欄位名稱和 #1603 的回應相同）。 */
   | { ok: false; reason: 'termination_date_mismatch'; terminationDate: string };
 
@@ -43,7 +45,7 @@ export function withinTerm(date: string, bounds: { termStart: string | null; ter
  * #1784：
  * - 先鎖住案件再讀狀態：和入帳確認、結案同一把鎖，取消期別與入帳依序進行，配置不會落在正要取消的期別上。
  * - 終止日必須等於案件的終止日（readTermination，唯一的來源）。案件沒有終止日回 no_termination_date，不同回 termination_date_mismatch，
- *   都什麼都不改：取消不能復原，不得用另一個日期取消。
+ *   舊事件的先後確定不了回 termination_unconfirmed，都什麼都不改：取消不能復原，不得用另一個日期取消。
  * - 配在被取消期別上的租金同一個交易轉回預收租金（cancelPeriodsAfterTermination）。
  * - 案件的狀態（cancelStateAllowed）：結算中都可以。退租中只有屋主、而且屋主有「結束此案件」的出口時可以
  *   （委託已失效的代管租賃、租期屆滿的包租）：那條出口直接從退租中結案，不先取消就沒有機會取消。其餘回 wrong_state。
@@ -70,6 +72,7 @@ export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminatio
   const bounds = await leaseTermBounds(tx, caseId);
   if (!withinTerm(terminationDate, bounds)) return { ok: false, reason: 'out_of_term', ...bounds };
   const recorded = await readTermination(tx, caseId);
+  if (recorded.kind === 'unconfirmed') return { ok: false, reason: 'termination_unconfirmed' };
   if (recorded.kind !== 'date') return { ok: false, reason: 'no_termination_date' };
   if (recorded.date !== terminationDate) return { ok: false, reason: 'termination_date_mismatch', terminationDate: recorded.date };
   return { ok: true, ...(await cancelPeriodsAfterTermination(tx, caseId, terminationDate, { forProxyOwner: caller === 'host_admin_for_owner' })) };
@@ -120,40 +123,28 @@ export async function hostCancelStatus(tx: OrgTx, caseId: string): Promise<{ can
  * - `none`：沒有終止日。沒有發起退租、結束原因是到期或沒有記錄，或退租取消過（之前記下的終止日不再算數）。
  * - `date`：提前終止，終止日是 `date`。
  * - `invalid`：結束原因是提前終止，卻沒有合法的終止日。正常的入口填不出來（發起退租會檢查），直接寫資料才會有。
+ * - `unconfirmed`：上線寫入序號之前的舊事件，發起與取消退租的先後確定不了。不猜：待人確認，不動帳、不結案。
  */
-export type Termination = { kind: 'none' } | { kind: 'date'; date: string } | { kind: 'invalid' };
+export type Termination = { kind: 'none' } | { kind: 'date'; date: string } | { kind: 'invalid' } | { kind: 'unconfirmed' };
 
 /**
- * 案件終止日唯一的來源（#1784）。讀取（getTerminationDate）、取消應收期別、結算與結束此案件的檢查都從這裡拿，
- * 由 termination-date-source.guard.test.ts 守住：別的檔不得自己讀發起退租事件的終止日。
+ * 案件終止日在程式這一側唯一的入口（#1784）。讀取（getTerminationDate）、取消應收期別、結算與結束此案件的檢查都從這裡拿。
  *
- * 取最新一筆真的改了狀態的「發起退租」或「取消退租」事件（和資料庫的期間終點 registry.mirror_case_termination 相同）：
- * - 最新的是取消退租（move_out_cancelled）：案件回到生效中，沒有終止日。重新發起退租時以新的那一筆為準，不回頭找舊的。
- * - 最新的是發起退租（move_out_started）：結束原因是提前終止才有終止日（#1038）。
- * 哪一筆最新看寫入順序（seq，migration 0630），不看事件編號與時間：那兩個是各個服務行程自己產生的，可能和轉移的先後相反。
- * 0630 之前的事件沒有 seq，一律比有的舊，彼此之間照舊看編號。
- * 終止日之後要能更正時（#1603 的終止通知），更正後的日期接在這個函式裡，其他地方不必改。
+ * 哪一筆發起退租有效，由資料庫函式 org.case_move_out 判斷（migration 0631，規則寫在那裡）：這裡不讀事件、不排序、不解析日期。
+ * 結案事件的來源（org.case_move_out_end_source）與租賃單位履歷（registry.write_back_on_case_end）呼叫同一個函式，
+ * 所以帳、結案來源與履歷採同一筆事件。由 termination-date-source.guard.test.ts 守住：別的程式與資料庫函式不得自己讀發起退租事件。
+ * 終止日之後要能更正時（#1603 的終止通知），更正後的日期接在 org.case_move_out 裡，其他地方不必改。
  * 權限由呼叫端先確認。
  */
 export async function readTermination(tx: OrgTx, caseId: string): Promise<Termination> {
-  const { rows } = await tx.query<{ type: string; payload: Record<string, unknown> }>(
-    `SELECT type, payload FROM org.case_events WHERE case_id = $1 AND type IN ('move_out_started', 'move_out_cancelled') AND from_state IS DISTINCT FROM to_state
-      ORDER BY seq DESC NULLS LAST, id DESC LIMIT 1`,
+  const { rows } = await tx.query<{ status: 'none' | 'started' | 'invalid_date' | 'unconfirmed'; date: string | null }>(
+    `SELECT status, to_char(termination_date, 'YYYY-MM-DD') AS date FROM org.case_move_out($1)`,
     [caseId],
   );
-  const event = rows[0];
-  if (!event || event.type !== 'move_out_started') return { kind: 'none' };
-  const payload = event.payload;
-  if (!payload || payload.endReason !== 'early_termination') return { kind: 'none' };
-  const date = payload.terminationDate;
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { kind: 'invalid' };
-  try {
-    parseDate(date);
-  } catch (error) {
-    if (error instanceof RangeError) return { kind: 'invalid' };
-    throw error;
-  }
-  return { kind: 'date', date };
+  const { status, date } = rows[0];
+  if (status === 'unconfirmed') return { kind: 'unconfirmed' };
+  if (status === 'invalid_date') return { kind: 'invalid' };
+  return date === null ? { kind: 'none' } : { kind: 'date', date };
 }
 
 /**

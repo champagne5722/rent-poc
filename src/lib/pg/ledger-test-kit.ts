@@ -62,22 +62,45 @@ export async function setCaseState(tx: OrgTx, caseId: string, state: string): Pr
   await tx.query(`UPDATE org.cases SET state = $2 WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId, state]);
 }
 
-/** 寫一筆發起退租事件，記下結束原因與終止日。資料庫只收前後 5 分鐘內的時間，所以用現在。id 不給時是新的 ULID。 */
-export async function recordMoveOutStarted(tx: OrgTx, caseId: string, payload: Record<string, unknown>, id: string = newUlid()): Promise<void> {
+/**
+ * 寫一筆發起退租或取消退租事件。資料庫只收前後 5 分鐘內的時間，`secondsFromNow` 在這個範圍內調整服務的時鐘。
+ * `legacy` 是 true 時不帶寫入序號（migration 0630 之前的舊事件）：要先用 `withLegacyEvents` 拿掉「新事件必須有序號」的約束。
+ */
+export async function recordMoveOutEvent(
+  tx: OrgTx,
+  caseId: string,
+  type: 'move_out_started' | 'move_out_cancelled',
+  options: { payload?: Record<string, unknown>; id?: string; legacy?: boolean; secondsFromNow?: number } = {},
+): Promise<void> {
+  const [from, to] = type === 'move_out_started' ? ['active', 'move_out'] : ['move_out', 'active'];
   await tx.query(
-    `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
-     VALUES ($1, current_setting('app.org_id', true), $2, 'move_out_started', 'active', 'move_out', $3::jsonb, now())`,
-    [id, caseId, JSON.stringify(payload)],
+    `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at, seq)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6::jsonb, now() + make_interval(secs => $7), CASE WHEN $8 THEN NULL ELSE nextval('org.case_events_seq') END)`,
+    [options.id ?? newUlid(), caseId, type, from, to, JSON.stringify(options.payload ?? {}), options.secondsFromNow ?? 0, options.legacy ?? false],
   );
+}
+
+/**
+ * 在 fn 裡可以寫沒有序號的舊事件：先拿掉「新事件必須有序號」的約束，做完加回去（NOT VALID，不檢查既有的列，和 migration 相同）。
+ * `asOwner` 用 app_owner 執行一段 SQL。
+ */
+export async function withLegacyEvents<T>(asOwner: (sql: string) => Promise<unknown>, fn: () => Promise<T>): Promise<T> {
+  await asOwner('ALTER TABLE org.case_events DROP CONSTRAINT IF EXISTS case_events_seq_present');
+  try {
+    return await fn();
+  } finally {
+    await asOwner('ALTER TABLE org.case_events ADD CONSTRAINT case_events_seq_present CHECK (seq IS NOT NULL) NOT VALID');
+  }
+}
+
+/** 寫一筆發起退租事件，記下結束原因與終止日。id 不給時是新的 ULID。 */
+export async function recordMoveOutStarted(tx: OrgTx, caseId: string, payload: Record<string, unknown>, id: string = newUlid()): Promise<void> {
+  await recordMoveOutEvent(tx, caseId, 'move_out_started', { payload, id });
 }
 
 /** 寫一筆取消退租事件：案件回到生效中，之前記下的終止日不再有效。 */
 export async function recordMoveOutCancelled(tx: OrgTx, caseId: string, id: string = newUlid()): Promise<void> {
-  await tx.query(
-    `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
-     VALUES ($1, current_setting('app.org_id', true), $2, 'move_out_cancelled', 'move_out', 'active', '{}'::jsonb, now())`,
-    [id, caseId],
-  );
+  await recordMoveOutEvent(tx, caseId, 'move_out_cancelled', { id });
 }
 
 /** 案件提前終止並進到結算中：記下終止日，狀態改成結算中。 */

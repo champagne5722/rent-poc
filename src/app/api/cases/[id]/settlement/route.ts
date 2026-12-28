@@ -38,7 +38,7 @@ import { toDbContext, Unauthenticated } from '@/lib/request-context';
 //       409 open_subleases（包租案件底下有未結束的轉租案件，帶 subleaseCaseIds 與 total）、422 settled_on_in_future、
 //       409 periods_pending_cancellation（#1784：案件提前終止，終止日之後還有沒取消的應收期別。兩條路徑都擋，不看是誰按的。
 //       error 寫出哪幾期、收了多少、誰可以取消、去哪裡按；另帶 terminationDate、periodKeys、allocated、cancelBy、callerCanCancel）、
-//       409 termination_date_unusable（#1784：案件記的終止日用不了，資料異常；帶 problem、terminationDate、termStart、termEnd）、
+//       409 termination_date_unusable（#1784：案件記的終止日用不了，資料異常；帶 problem（missing、unconfirmed、out_of_term）、terminationDate、termStart、termEnd）、
 //       422 unsettled_reason_required（押金餘額不是 0，沒有填未結原因）。
 // 押金餘額不是 0 時仍然結案，unsettledDeposit 是 true，未結原因寫進結案事件，並寫未結稽核（ADR-0016 決議 6）。
 

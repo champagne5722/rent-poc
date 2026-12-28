@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { lockOrderProblems, locksCase, locksDepositLedger, type LockRegistry } from './lock-order-test-kit';
+import { lockOrderProblems as checkLockOrder, locksCase, locksDepositLedger, type CaseLock, type LockRegistry } from './lock-order-test-kit';
 
 // #1784（#1721 拆出）：寫案件的帳，上鎖順序固定是「案件、押金台帳」。規則的正本在 src/lib/ledger/README.md 的「鎖的順序」。
 //
@@ -14,7 +14,8 @@ import { lockOrderProblems, locksCase, locksDepositLedger, type LockRegistry } f
 // - caller：由呼叫端鎖。寫出函式名稱與每一個呼叫端，呼叫端也照同一條規則檢查；沒登記的呼叫端會失敗。
 // 新的入口沒登記就失敗，這是設計：例如續約轉押金（#1557）的 src/lib/ledger/deposit-transfer.ts 併進來時，
 // 必須登記並確認它的呼叫端先鎖案件。怎麼判斷「鎖」寫在 lock-order-test-kit.ts 的檔頭。
-// 掃原始碼分不出執行時的先後，所以另有執行時的測試：src/app/api/cases/prepaid-termination-race.pg.test.ts「上鎖順序：…」。
+// 這是防失手的輔助，不是證明：掃原始碼只比文字的先後，看不到執行時走哪一條路（案件鎖寫在條件式裡而被略過時照樣通過）。
+// 所以每個鎖押金台帳的入口必須登記一項真實 PostgreSQL 的執行測試（runtimeTest），沒登記、或登記的那一項不存在就失敗。
 
 const REGISTRY: LockRegistry = {
   journalWriters: {
@@ -29,30 +30,40 @@ const REGISTRY: LockRegistry = {
     },
   },
   depositLedgerLockers: {
-    'lib/ledger/confirm-receipt.ts': { by: 'self' },
+    'lib/ledger/confirm-receipt.ts': {
+      by: 'self',
+      runtimeTest: { file: 'app/api/cases/prepaid-termination-race.pg.test.ts', title: '上鎖順序：案件被別的交易鎖住時，入帳的 route 在案件這一關等，還沒有鎖押金台帳' },
+    },
   },
 };
 
 const SRC = join(__dirname, '..', '..'); // src/
 
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : sourceFiles(path);
-    return /\.(ts|tsx|mjs)$/.test(name) && !/\.test\.|test-kit|-suite\./.test(name) ? [path] : [];
-  });
+const isTestFile = (name: string) => /\.test\.|test-kit|-suite\./.test(name);
+/** src/ 底下的檔：路徑（相對於 src/）對內容。wantTests 決定拿測試檔還是正式程式。 */
+function sourceFiles(dir: string, wantTests: boolean): Record<string, string> {
+  return Object.fromEntries(
+    readdirSync(dir).flatMap((name): [string, string][] => {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : Object.entries(sourceFiles(path, wantTests));
+      return /\.(ts|tsx|mjs)$/.test(name) && isTestFile(name) === wantTests ? [[relative(SRC, path).split(sep).join('/'), readFileSync(path, 'utf8')]] : [];
+    }),
+  );
 }
 
 describe('寫案件的帳：先鎖案件，再鎖押金台帳', () => {
-  it('每個寫分錄的檔與每個押金台帳鎖都登記了，而且案件真的先鎖', () => {
-    const files = Object.fromEntries(sourceFiles(SRC).map((path) => [relative(SRC, path).split(sep).join('/'), readFileSync(path, 'utf8')]));
-    expect(lockOrderProblems(files, REGISTRY)).toEqual([]);
+  it('每個寫分錄的檔與每個押金台帳鎖都登記了，案件在原始碼裡先鎖，鎖押金台帳的入口都有執行測試', () => {
+    expect(checkLockOrder(sourceFiles(SRC, false), REGISTRY, sourceFiles(SRC, true))).toEqual([]);
   });
 });
 
 describe('守門本身抓得到', () => {
+  const RUNTIME = { file: 'app/api/x.pg.test.ts', title: '上鎖順序：案件被別的交易鎖住時' };
+  const TESTS = { [RUNTIME.file]: `it('${RUNTIME.title}，在案件這一關等', async () => {});` };
   const NONE: LockRegistry = { journalWriters: {}, depositLedgerLockers: {} };
-  const SELF: LockRegistry = { journalWriters: {}, depositLedgerLockers: { 'lib/x.ts': { by: 'self' } } };
+  const SELF: LockRegistry = { journalWriters: {}, depositLedgerLockers: { 'lib/x.ts': { by: 'self', runtimeTest: RUNTIME } } };
+  /** 檢查假的原始碼。執行測試的檔固定是 TESTS。 */
+  const lockOrderProblems = (files: Record<string, string>, registry: LockRegistry) => checkLockOrder(files, registry, TESTS);
   const fn = (...body: string[]) => `export async function run(tx, id) {\n${body.join('\n')}\n}`;
   const query = (sql: string) => `await tx.query(\`${sql}\`, [id]);`;
   const LOCK_CASE = 'await lockCase(tx, id);';
@@ -68,6 +79,12 @@ describe('守門本身抓得到', () => {
     ['UPDATE', `UPDATE org.deposit_ledgers SET status = 'settled' ${WHERE}`],
     ['DELETE', `DELETE FROM org.deposit_ledgers ${WHERE}`],
     ['ON CONFLICT DO UPDATE', `INSERT INTO org.deposit_ledgers (id) VALUES ($1) ON CONFLICT (case_id) DO UPDATE SET updated_at = now()`],
+    // 帶引號的識別字也是合法的 SQL（第二次盲審必改 5）
+    ['UPDATE，表名帶引號', `UPDATE "org"."deposit_ledgers" SET status = 'settled' ${WHERE}`],
+    ['UPDATE，只有表名帶引號', `UPDATE org."deposit_ledgers" SET status = 'settled' ${WHERE}`],
+    ['DELETE，表名帶引號', `DELETE FROM "org"."deposit_ledgers" ${WHERE}`],
+    ['FOR UPDATE，表名帶引號', `SELECT status FROM "org"."deposit_ledgers" ${WHERE} FOR UPDATE`],
+    ['FOR UPDATE OF 帶引號的別名', `SELECT 1 FROM org.cases c JOIN "org"."deposit_ledgers" AS "d" ON d.case_id = c.id FOR UPDATE OF "d"`],
   ];
 
   it.each(LOCKS)('沒登記的鎖（%s）：失敗，要求登記', (_name, sql) => {
@@ -98,6 +115,28 @@ describe('守門本身抓得到', () => {
     expect(lockOrderProblems({ 'lib/x.ts': outside }, SELF)[0]).toContain('寫在函式外面');
   });
 
+  it('帶引號的表名寫在一般字串裡（引號前有反斜線）也抓得到；案件鎖的表名帶引號也算', () => {
+    expect(lockOrderProblems({ 'lib/x.ts': fn(`await tx.query("UPDATE \\"org\\".\\"deposit_ledgers\\" SET status = 'settled' WHERE case_id = $1", [id]);`) }, NONE)).toEqual(['lib/x.ts：新的押金台帳鎖，沒有登記案件由誰鎖']);
+    expect(locksCase('SELECT 1 FROM "org"."cases" WHERE id = $1 FOR NO KEY UPDATE')).toBe(true);
+  });
+
+  // 守門是防失手的輔助，不是證明：它只看原始碼的文字先後，看不到執行時走哪一條路。
+  // 這一項把看不到的情況寫成測試：哪天檢查器看得到了，這裡會失敗，提醒把這段說明改掉。
+  it('看不到的情況：案件鎖寫在條件式裡（可能被略過），守門照樣通過。這種情況由每個入口的執行測試負責', () => {
+    const skippable = fn('if (options.lock) {', LOCK_CASE, '}', query(LOCKS[0][1]));
+    expect(lockOrderProblems({ 'lib/x.ts': skippable }, SELF)).toEqual([]);
+  });
+
+  it('每個鎖押金台帳的入口都要登記執行測試：沒登記、檔案不存在、找不到那一項都失敗', () => {
+    const file = 'lib/x.ts';
+    const source = { [file]: fn(LOCK_CASE, query(LOCKS[0][1])) };
+    const registry = (runtimeTest?: { file: string; title: string }): LockRegistry => ({ journalWriters: {}, depositLedgerLockers: { [file]: { by: 'self', ...(runtimeTest ? { runtimeTest } : {}) } } });
+    expect(lockOrderProblems(source, registry(RUNTIME))).toEqual([]);
+    expect(lockOrderProblems(source, registry())).toEqual([`${file}：鎖押金台帳的入口沒有登記執行測試（真實 PostgreSQL，確認先在案件這一關等）`]);
+    expect(lockOrderProblems(source, registry({ file: 'app/api/gone.pg.test.ts', title: '上鎖順序' }))).toEqual([`${file}：登記的執行測試 app/api/gone.pg.test.ts 不存在，或不是 .pg.test.ts`]);
+    expect(lockOrderProblems(source, registry({ ...RUNTIME, title: '別的名稱' }))).toEqual([`${file}：登記的執行測試 ${RUNTIME.file} 裡找不到「別的名稱」`]);
+  });
+
   it('寫分錄的檔：沒登記、沒有先鎖案件、登記過期都失敗', () => {
     const file = 'lib/ledger/new-entry.ts';
     const post = 'await postJournal(tx, { caseId: id });';
@@ -110,11 +149,14 @@ describe('守門本身抓得到', () => {
 
   it('由呼叫端鎖：呼叫端沒登記、沒有先鎖案件都失敗', () => {
     const files = (caller: string) => ({ 'lib/x.ts': fn(query(LOCKS[1][1])).replace('run', 'lockIt'), 'lib/caller.ts': caller });
-    const registry = (callers: Record<string, { by: 'self' }>): LockRegistry => ({ journalWriters: {}, depositLedgerLockers: { 'lib/x.ts': { by: 'caller', fn: 'lockIt', callers } } });
+    const registry = (callers: Record<string, CaseLock>): LockRegistry => ({ journalWriters: {}, depositLedgerLockers: { 'lib/x.ts': { by: 'caller', fn: 'lockIt', callers } } });
+    const self: CaseLock = { by: 'self', runtimeTest: RUNTIME };
     const good = fn(LOCK_CASE, 'await lockIt(tx, id);');
-    expect(lockOrderProblems(files(good), registry({ 'lib/caller.ts': { by: 'self' } }))).toEqual([]);
+    expect(lockOrderProblems(files(good), registry({ 'lib/caller.ts': self }))).toEqual([]);
     expect(lockOrderProblems(files(good), registry({}))).toEqual(['lib/caller.ts：呼叫 lockIt，沒有登記案件由誰鎖']);
-    expect(lockOrderProblems(files(fn('await lockIt(tx, id);', LOCK_CASE)), registry({ 'lib/caller.ts': { by: 'self' } }))).toEqual(['lib/caller.ts:2：run 鎖案件必須在呼叫 lockIt之前']);
+    expect(lockOrderProblems(files(fn('await lockIt(tx, id);', LOCK_CASE)), registry({ 'lib/caller.ts': self }))).toEqual(['lib/caller.ts:2：run 鎖案件必須在呼叫 lockIt之前']);
+    // 執行測試登記在自己鎖案件的那一層（呼叫端），少了也失敗
+    expect(lockOrderProblems(files(good), registry({ 'lib/caller.ts': { by: 'self' } }))).toEqual(['lib/caller.ts：鎖押金台帳的入口沒有登記執行測試（真實 PostgreSQL，確認先在案件這一關等）']);
   });
 
   it('不該算的不算：只讀、單純新增、只鎖別的表、註解', () => {

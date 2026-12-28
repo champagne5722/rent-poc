@@ -29,21 +29,23 @@ export type PendingCancellation =
     }
   /**
    * 既有異常：案件記的終止日用不了，系統無法判斷哪些期別要取消，取消應收期別也會拒絕。
-   * - `missing`：結束原因是提前終止，卻沒有合法的終止日，而案件還有生效的期別。
+   * - `missing`：結束原因是提前終止，卻沒有合法的終止日（缺漏，或不是存在的日期）。不論有沒有生效的期別都算：
+   *   結案會把終止日寫進租賃單位的履歷，日期用不了就不能結案。
+   * - `unconfirmed`：上線寫入序號之前的舊事件，發起與取消退租的先後確定不了，不知道哪一筆有效。不猜，待人確認。
    * - `out_of_term`：終止日不在租期內，而它之後還有生效的期別（實際上只有早於租期開始這一種）。
-   * 正常的入口填不出來（發起退租會檢查日期與租期），直接寫資料才會有。目前沒有更正終止日的入口（#1602）。
+   * 正常的入口填不出來（發起退租會檢查日期與租期），直接寫資料或舊資料才會有。目前沒有更正終止日的入口（#1602）。
    */
-  | { kind: 'unusable'; problem: 'missing' | 'out_of_term'; terminationDate: string | null; termStart: string | null; termEnd: string | null };
+  | { kind: 'unusable'; problem: UnusableTermination; terminationDate: string | null; termStart: string | null; termEnd: string | null };
+
+export type UnusableTermination = 'missing' | 'unconfirmed' | 'out_of_term';
 
 /** 只讀。呼叫端要據此擋下寫入時，必須先鎖住案件。 */
 export async function pendingCancellation(tx: OrgTx, caseId: string): Promise<PendingCancellation> {
   const termination = await readTermination(tx, caseId);
   if (termination.kind === 'none') return { kind: 'none' };
-  const periods = await listPeriods(tx, caseId);
   const bounds = await leaseTermBounds(tx, caseId);
-  if (termination.kind === 'invalid') {
-    return periods.some((p) => p.state === 'active') ? { kind: 'unusable', problem: 'missing', terminationDate: null, ...bounds } : { kind: 'none' };
-  }
+  if (termination.kind !== 'date') return { kind: 'unusable', problem: termination.kind === 'invalid' ? 'missing' : 'unconfirmed', terminationDate: null, ...bounds };
+  const periods = await listPeriods(tx, caseId);
   const after = cancelPeriodsAfter(periods, termination.date);
   const pending = periods.filter((p, i) => p.state === 'active' && after[i].state === 'cancelled');
   // 終止日晚於租期結束時，它之後沒有任何期別，走不到下一行：沒有東西要取消，不算異常
@@ -70,7 +72,7 @@ export type PeriodsCloseBlocker =
       /** 被擋的這個人自己能不能取消。 */
       callerCanCancel: boolean;
     }
-  | { reason: 'termination_date_unusable'; problem: 'missing' | 'out_of_term'; terminationDate: string | null; termStart: string | null; termEnd: string | null };
+  | { reason: 'termination_date_unusable'; problem: UnusableTermination; terminationDate: string | null; termStart: string | null; termEnd: string | null };
 
 /**
  * 這件案件現在能不能結案：有待取消的期別，或終止日用不了時回原因，否則回 null。
@@ -106,9 +108,12 @@ const CANCEL_BUTTON = '「取消應收期別」';
  */
 export function periodsCloseBlockerText(blocker: PeriodsCloseBlocker, then: '記錄結算' | '結束此案件'): string {
   if (blocker.reason === 'termination_date_unusable') {
+    if (blocker.problem === 'unconfirmed') {
+      return `這個案件在系統記錄寫入順序之前，發起與取消退租不只一次，而且每次記的結束原因或終止日不同，先後確定不了。系統不猜是哪一次有效，待人確認之前不取消應收期別，也不能${then}，帳沒有變動。請洽平台確認`;
+    }
     const what =
       blocker.problem === 'missing'
-        ? '案件的結束原因是提前終止，卻沒有記下合法的終止日'
+        ? '案件的結束原因是提前終止，卻沒有記下合法的終止日（缺漏，或不是存在的日期）'
         : `案件記下的終止日（${blocker.terminationDate}）不在租期內（${blocker.termStart ?? '未填'} 至 ${blocker.termEnd ?? '未填'}）`;
     return `${what}，系統無法判斷哪些應收期別要取消，所以不能${then}。目前沒有更正終止日的入口，請洽平台處理`;
   }

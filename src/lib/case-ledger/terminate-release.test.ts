@@ -250,21 +250,7 @@ describe('預繳後提前終止（#1721）', () => {
         expect(await cancel(caseId, TERMINATION)).toEqual({ ok: false, reason: 'termination_date_mismatch', terminationDate: '2026-12-10' });
         expect(await cancel(caseId, '2026-12-10')).toMatchObject({ ok: true, cancelledPeriods: ['2027-01'] });
       });
-
-      it('加上寫入順序之前的事件沒有序號：之後寫的取消退租仍然比它新', async () => {
-        const [first, second] = descending();
-        const caseId = await inOrg((tx) => seedLedgerCase(tx, org.orgId));
-        await inOrg((tx) =>
-          tx.query(
-            `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at, seq)
-             VALUES ($1, current_setting('app.org_id', true), $2, 'move_out_started', 'active', 'move_out', $3::jsonb, now(), NULL)`,
-            [first, caseId, JSON.stringify({ endReason: 'early_termination', terminationDate: TERMINATION })],
-          ),
-        );
-        expect(await inOrg((tx) => getTerminationDate(tx, caseId))).toBe(TERMINATION);
-        await inOrg((tx) => recordMoveOutCancelled(tx, caseId, second));
-        expect(await inOrg((tx) => getTerminationDate(tx, caseId))).toBeNull();
-      });
+      // 沒有序號的舊事件怎麼判斷，在 move-out-source.test.ts
     });
 
     it('和記下的終止日相同：照常取消', async () => {

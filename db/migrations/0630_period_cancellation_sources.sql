@@ -5,7 +5,7 @@
 --    同一毫秒、或兩個行程的時鐘不同時，後寫的編號可能比較小。occurred_at 也是服務的時鐘，created_at 是交易開始的時間，都不是寫入順序。
 --    為什麼用序號就對：每一次狀態轉移都先更新案件列、再寫事件（case-store 的 dispatch），案件列的鎖到提交才放開，
 --    所以同一件案件的下一次轉移一定在這一次提交之後才取號，序號的先後就是轉移的先後。
---    既有的事件不改寫，seq 是空的。讀的時候固定寫 ORDER BY seq DESC NULLS LAST, id DESC：新的事件一律排在舊的後面，舊的事件之間照舊看編號。
+--    既有的事件不改寫，seq 是空的。怎麼讀（含沒有序號的舊事件）只寫在 0631 的 org.case_move_out，別的地方不自己排序。
 -- 2. registry.case_lessors_cannot_sign_in(案件)：這件案件現在的出租人，是不是全部使用代辦帳號（沒有人能登入）。
 --    只給「應收期別由誰取消」的判斷用：依規則輪到屋主取消、而屋主不能登入時，由業者的管理員代為取消（src/lib/case-ledger/cancel-authority.ts）。
 --    看 registry.proxy_owners，不只看 Email：Email 是業者能填的，代辦帳號只有屋主確認代辦申請時才建立。

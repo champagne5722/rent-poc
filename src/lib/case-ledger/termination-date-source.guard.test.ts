@@ -1,30 +1,41 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import type { PGliteInterface } from '@electric-sql/pglite';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
 
-// #1784（PR #1735 盲審必改 5）：終止日只有一個來源，讀取、取消、結算、結束此案件都用它。
+// #1784：哪一筆發起退租有效，只有一個判斷。終止日、結束原因、結案事件的來源、租賃單位履歷都採它選的那一筆。
 //
-// 來源是 src/lib/case-ledger/terminate.ts 的 readTermination（getTerminationDate 是它的包裝）。
-// 為什麼要守：取消應收期別不能復原。讀取顯示一個日期、取消比對另一個日期、結算又用第三個，
-// 終止日更正之後（#1603 的終止通知）就會照舊的日期多取消一整期。
+// 判斷在資料庫函式 org.case_move_out（migration 0631）。程式這一側唯一的入口是 terminate.ts 的 readTermination，
+// 結案事件的來源走 org.case_move_out_end_source，履歷走 registry.write_back_on_case_end，兩個都呼叫 org.case_move_out。
+// 為什麼要守：這件事退回過兩次，都是同一種病，取消看一種排序、結案來源與履歷看另一種。取消應收期別不能復原，
+// 各自判斷的地方只要有一個排錯，就會照另一筆事件多取消一期，或把結束原因記成另一次的。
 //
-// 這個測試掃原始碼：下面兩種寫法只能出現在 terminate.ts。
-// - 讀發起退租事件記下的終止日（move_out_started 事件的 terminationDate）。
-// - 讀有效的終止通知（#1603 的 effectiveNoticeOf）。PR #1716 併進來時，通知必須接在 readTermination 裡面，
-//   不得在取消、結算或畫面另外讀一次。
-// 寫入發起退租事件的檔（發起退租本身）與只顯示事件內容的檔，列在 ALLOWED。
+// 兩道檢查，新的地方自己判斷就會失敗：
+// 1. 資料庫：跑完全部 migration 之後，原始碼提到發起退租、取消退租事件，或讀事件裡結束原因與終止日的函式，只能是 DB_ALLOWED 這幾個。
+//    之後的 migration 新增或改寫函式去讀這些事件，這裡會失敗。看的是資料庫裡現行的定義，被取代的舊版（0401、0481、0534）不算。
+// 2. 程式：提到這兩種事件、讀事件裡的結束原因或終止日、讀有效的終止通知（#1603 的 effectiveNoticeOf）的檔，只能是 SRC_ALLOWED 這幾個。
+//    PR #1716 併進來時，通知必須接在 org.case_move_out 裡面，不得在取消、結算或畫面另外讀一次。
+// 看不到的：SQL 用字串拼出事件名稱的寫法，以及測試檔（不掃）。
 
 const SRC = join(__dirname, '..', '..'); // src/
-const SOURCE = 'lib/case-ledger/terminate.ts';
 
-/** 可以碰到這兩種寫法的檔，以及理由。路徑相對於 src/。 */
-const ALLOWED: Record<string, string> = {
-  [SOURCE]: '唯一的來源',
-  'lib/inspection-records/move-out.ts': '發起退租：寫入事件',
-  'lib/inspection-records/end-reason.ts': '發起退租：檢查本文、組出事件的內容',
+/** 可以讀這些事件的資料庫函式，以及理由。 */
+const DB_ALLOWED: Record<string, string> = {
+  'org.case_move_out': '唯一的判斷',
+  'registry.mirror_case_termination': '寫入事件當下把終止日抄到期間重疊的鏡像：只看正在寫入的那一筆，不排序、不選',
+  'registry.termination_date_of': '事件裡的終止日怎麼算合法。唯一的判斷與鏡像共用這一個',
 };
 
-const EVENT_DATE_READ = /payload\s*(\?\.|\.)\s*terminationDate|payload\s*->>?\s*'terminationDate'|\[\s*'terminationDate'\s*\]/;
+/** 可以提到這些事件的程式檔，以及理由。路徑相對於 src/。 */
+const SRC_ALLOWED: Record<string, string> = {
+  'lib/cases/transitions.ts': '狀態機：定義這兩種事件，不讀已經寫入的事件',
+  'lib/labels/case-labels.ts': '事件在畫面上的名稱',
+  'lib/jobs/timers/master-lease-expiry.ts': '包租到期提醒的日期取進入退租那一天。不判斷哪一筆終止有效，不影響帳、結案來源與履歷',
+};
+
+const EVENT_NAME = /move_out_(started|cancelled)/;
+const PAYLOAD_READ = /payload\s*(\?\.|\.)\s*(terminationDate|endReason)\b|payload\s*->>?\s*'(terminationDate|endReason)'|\[\s*'(terminationDate|endReason)'\s*\]/;
 const NOTICE_READ = /\beffectiveNoticeOf\(/;
 
 function sourceFiles(dir: string): string[] {
@@ -39,40 +50,75 @@ const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
 /** 去掉註解，免得說明文字被當成程式。 */
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-describe('終止日只有一個來源（#1784）', () => {
-  const all = sourceFiles(SRC).map(rel);
-  // 終止通知自己的模組（#1603）定義 effectiveNoticeOf，不算「另外讀一次」
-  const outside = all.filter((f) => !(f in ALLOWED) && !f.startsWith('lib/termination-notices/'));
+describe('哪一筆發起退租有效，只有一個判斷（#1784）', () => {
+  describe('資料庫', () => {
+    let testDb: TestDb;
+    let db: PGliteInterface;
+    beforeAll(async () => {
+      testDb = await createTestDb();
+      db = await testDb.fresh();
+    });
+    afterAll(() => testDb.close());
 
-  it('發起退租事件記下的終止日，只有 terminate.ts 讀', () => {
-    expect(outside.filter((f) => EVENT_DATE_READ.test(code(read(f)))), '改成呼叫 getTerminationDate 或 readTermination').toEqual([]);
+    const functionsMatching = async (pattern: string): Promise<string[]> =>
+      asRole(db, 'app_owner', async () => {
+        const { rows } = await db.query<{ name: string }>(
+          `SELECT n.nspname || '.' || p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND p.prosrc ~ $1 ORDER BY 1`,
+          [pattern],
+        );
+        return rows.map((r) => r.name);
+      });
+
+    it('讀發起退租、取消退租事件，或事件裡的結束原因與終止日的函式，只有登記的這幾個', async () => {
+      expect(await functionsMatching(`move_out_(started|cancelled)|'(endReason|terminationDate)'`), '改成呼叫 org.case_move_out').toEqual(Object.keys(DB_ALLOWED).sort());
+    });
+
+    it('結案事件的來源與租賃單位履歷都呼叫 org.case_move_out', async () => {
+      expect(await functionsMatching(`org\\.case_move_out\\(`)).toEqual(['org.case_move_out_end_source', 'registry.write_back_on_case_end']);
+    });
   });
 
-  it('有效的終止通知，只有 terminate.ts 讀', () => {
-    expect(outside.filter((f) => NOTICE_READ.test(code(read(f)))), '改成呼叫 getTerminationDate 或 readTermination').toEqual([]);
-  });
+  describe('程式', () => {
+    const all = sourceFiles(SRC).map(rel);
+    // 終止通知自己的模組（#1603）定義 effectiveNoticeOf，不算「另外讀一次」
+    const outside = all.filter((f) => !(f in SRC_ALLOWED) && !f.startsWith('lib/termination-notices/'));
+    const offenders = (pattern: RegExp) => outside.filter((f) => pattern.test(code(read(f))));
 
-  it('來源真的在 terminate.ts：readTermination 讀事件，getTerminationDate 用它', () => {
-    const source = code(read(SOURCE));
-    expect(source).toMatch(/export async function readTermination\(/);
-    expect(EVENT_DATE_READ.test(source)).toBe(true);
-    expect(source).toMatch(/export async function getTerminationDate\([\s\S]*?readTermination\(/);
-  });
+    it('提到發起退租、取消退租事件的檔，只有登記的這幾個', () => {
+      expect(offenders(EVENT_NAME), '改成呼叫 readTermination、getTerminationDate 或 moveOutEndSource').toEqual([]);
+    });
 
-  it('取消、待取消的判斷都經過這個來源', () => {
-    // 取消應收期別：比對的日期來自 readTermination
-    expect(code(read(SOURCE))).toMatch(/export async function terminateCasePeriods\([\s\S]*?readTermination\(/);
-    // 結算與結束此案件共用的判斷
-    expect(code(read('lib/case-ledger/pending-cancellation.ts'))).toMatch(/readTermination\(/);
-    expect(code(read('lib/case-settlement/record.ts'))).toMatch(/periodsCloseBlocker\(/);
-    expect(code(read('lib/case-store/case-release.ts'))).toMatch(/periodsCloseBlocker\(/);
-  });
+    it('沒有檔自己讀事件裡的結束原因與終止日，或有效的終止通知', () => {
+      expect(offenders(PAYLOAD_READ), '改成呼叫 readTermination 或 getTerminationDate').toEqual([]);
+      expect(offenders(NOTICE_READ), '通知接在 org.case_move_out 裡面').toEqual([]);
+    });
 
-  it('偵測規則本身有效', () => {
-    expect(EVENT_DATE_READ.test('const date = payload.terminationDate;')).toBe(true);
-    expect(EVENT_DATE_READ.test("SELECT payload->>'terminationDate' FROM org.case_events")).toBe(true);
-    expect(EVENT_DATE_READ.test('const { terminationDate } = meta;')).toBe(false);
-    expect(NOTICE_READ.test('const notice = await effectiveNoticeOf(tx, caseId);')).toBe(true);
-    expect(NOTICE_READ.test(code('// 讀 effectiveNoticeOf(tx)\nconst x = 1;'))).toBe(false);
+    it('登記沒有過期：登記的檔都還在，而且真的提到這些事件', () => {
+      for (const file of Object.keys(SRC_ALLOWED)) expect(EVENT_NAME.test(code(read(file))), file).toBe(true);
+    });
+
+    it('程式的入口都接到同一個判斷', () => {
+      const terminate = code(read('lib/case-ledger/terminate.ts'));
+      expect(terminate).toMatch(/export async function readTermination\([\s\S]*?org\.case_move_out\(/);
+      expect(terminate).toMatch(/export async function getTerminationDate\([\s\S]*?readTermination\(/);
+      expect(terminate).toMatch(/export async function terminateCasePeriods\([\s\S]*?readTermination\(/);
+      // 結算與結束此案件共用的攔截
+      expect(code(read('lib/case-ledger/pending-cancellation.ts'))).toMatch(/readTermination\(/);
+      expect(code(read('lib/case-settlement/record.ts'))).toMatch(/periodsCloseBlocker\(/);
+      expect(code(read('lib/case-store/case-release.ts'))).toMatch(/periodsCloseBlocker\(/);
+      // 結案事件的來源
+      expect(code(read('lib/case-end-source/index.ts'))).toMatch(/org\.case_move_out_end_source\(/);
+    });
+
+    it('偵測規則本身有效', () => {
+      expect(EVENT_NAME.test(`WHERE e.type = 'move_out_started' ORDER BY e.id DESC`)).toBe(true);
+      expect(EVENT_NAME.test(`type IN ('move_out_started', 'move_out_cancelled')`)).toBe(true);
+      expect(PAYLOAD_READ.test('const date = payload.terminationDate;')).toBe(true);
+      expect(PAYLOAD_READ.test(`SELECT payload->>'endReason' FROM org.case_events`)).toBe(true);
+      expect(PAYLOAD_READ.test('const { terminationDate } = meta;')).toBe(false);
+      expect(NOTICE_READ.test('const notice = await effectiveNoticeOf(tx, caseId);')).toBe(true);
+      expect(EVENT_NAME.test(code(`// 讀 move_out_started\nconst x = 1;`))).toBe(false);
+    });
   });
 });
