@@ -64,7 +64,6 @@ migration `0620_ledger_guards.sql`（#1721）再加四條，都是 BEFORE 觸發
 - 有效的配置不得指向已取消的期別：配置寫入時期別必須生效；期別還有有效配置時不得取消。所以取消期別之前必須先讓配置失效（見下面「已取消期別的租金轉回預收」）。
 - 每一期的有效配置合計不得超過應收金額。觸發器先鎖住期別列，同一期的配置依序寫入。
 - 入帳確認的入帳日不得晚於今天（台北）。下限要看案件的租期，由 `confirmReceipt` 檢查。
-- 系統外結算的結算日（`src/lib/case-settlement/record.ts`）同一類：不得晚於今天（原本就有，觸發器也擋），不得早於租期開始日（#1721，只在函式檢查）。
 - 這些檢查以 READ COMMITTED 為前提（`withTx` 的預設）。交易改用 REPEATABLE READ 以上時，並行的檢查不成立。
 - 既有資料不符的筆數由 `org.ledger_guard_violations()` 數（migration `0621`），部署時印出，不改寫任何資料。示範種子跑完必須五類都是 0（`seed.ledger-guards.test.ts`）。
 

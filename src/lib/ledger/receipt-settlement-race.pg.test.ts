@@ -80,7 +80,7 @@ describe.skipIf(!adminUrl)('入帳與系統外結算同時送出：真實 Postgr
   });
   /** 沒有填未結原因的結算：押金餘額是 0 才會成立。 */
   const settle = (tx: OrgTx, caseId: string) =>
-    recordSettlement(tx, { caseId, method: 'external', settledOn: '2026-11-20', note: '已在系統外結清', evidence: null, actorPartyId: partyId, path: 'host_org' });
+    recordSettlement(tx, { caseId, method: 'external', settledOn: '2026-01-15', note: '已在系統外結清', evidence: null, actorPartyId: partyId, path: 'host_org' });
   const stateOf = async (caseId: string) => (await admin.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [caseId])).rows[0].state;
   const journalCount = async (caseId: string) => (await admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.ledger_journals WHERE case_id = $1`, [caseId])).rows[0].n;
   const gate = () => {

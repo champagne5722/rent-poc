@@ -22,8 +22,6 @@ export function settlementFailureResponse(failure: SettlementFailure): Response 
       return jsonError(409, '案件必須在結算中，才能記錄系統外結算', 'wrong_state');
     case 'settled_on_in_future':
       return jsonError(422, '結算日不得晚於今天', 'settled_on_in_future');
-    case 'settled_on_before_term':
-      return jsonOk({ error: `結算日不得早於租期開始日（${failure.termStart}）`, code: 'settled_on_before_term', termStart: failure.termStart }, { status: 422 });
     case 'unsettled_reason_required':
       return jsonError(422, '押金餘額不是 0，請填未結原因', 'unsettled_reason_required');
     case 'mandate_still_valid':
