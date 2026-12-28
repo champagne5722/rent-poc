@@ -97,6 +97,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
       keepTxWrites(
         '送簽前重新帶入平台的欄位（業者與執業人員的登記資料、建號、乙方更正過的 email）。它不是使用者這一次要求的寫入，是把草稿對齊登錄的現況；' +
           '送簽被擋下時也必須留下：內容改動會清空交付日，使用者要看到新的內容並重新交付，下一次送簽才過得了。回滾的話每次送簽都被同一個原因擋下',
+        ['org.contracts', 'org.case_record_versions'],
       );
     }
     const contract = await getContract(tx, id);

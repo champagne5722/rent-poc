@@ -6,6 +6,7 @@ import { auditedLabelOf, auditedRoute, HalfWriteError } from './half-write-test-
 import { setupRouteDb, type RouteDb } from './route-test-kit';
 import { keepWrites } from './tx-refusal';
 import { newUlid } from './ulid';
+import { keepTxWrites } from './with-tx';
 
 // 自動檢查自己的測試（#1720）：被拒絕的請求留下寫入時，它必須真的讓測試失敗。
 // 檢查沒作用時不會有任何錯誤訊息，所以這裡逐一確認：該擋的擋、不該擋的不擋、外掛真的包到 route。
@@ -91,6 +92,33 @@ describe('auditedRoute：回應 400 以上卻有交易提交了寫入', () => {
     }, 'POST /api/x');
     expect((await kept()).status).toBe(401);
     expect(await titles()).toEqual(['kept', 'ok']);
+  });
+
+  it('keepTxWrites 只放行列出的表：沒列到的表照樣算留下', async () => {
+    const declared = auditedRoute(async () => {
+      await withTx(orgCtx(), async (tx) => {
+        await note(tx, 'declared');
+        keepTxWrites('測試：這張表的寫入不屬於被拒絕的操作', ['org.notifications']);
+      });
+      return jsonError(409, '被拒絕');
+    }, 'POST /api/x');
+    expect((await declared()).status).toBe(409);
+    expect(await titles()).toEqual(['declared']);
+
+    const otherTable = auditedRoute(async () => {
+      await withTx(orgCtx(), async (tx) => {
+        await note(tx, 'leftover');
+        keepTxWrites('測試：只聲明稽核事件', ['audit.events']);
+      });
+      return jsonError(409, '被拒絕');
+    }, 'POST /api/x');
+    await expect(otherTable()).rejects.toThrow(/org\.notifications 1 列/);
+  });
+
+  it('keepTxWrites 必須有理由與表名', async () => {
+    expect(() => keepTxWrites(' ', ['org.notifications'])).toThrow(/理由/);
+    expect(() => keepTxWrites('測試', [])).toThrow(/表/);
+    expect(() => keepTxWrites('測試', ['notifications'])).toThrow(/表/);
   });
 
   it('收回到 savepoint 的寫入不算留下', async () => {
