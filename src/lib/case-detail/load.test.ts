@@ -408,10 +408,12 @@ describe('案件成員（#966）', () => {
       const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
       const partyId = newUlid();
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'co@example.com', 'co')`, [partyId]);
+      const memberId = newUlid();
       await tx.query(
-        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period, display_name) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'co_lessee', tstzrange(now() - interval '2 day', now() - interval '1 day'), '張共同')`,
-        [newUlid(), caseId, partyId],
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'co_lessee', tstzrange(now() - interval '2 day', now() - interval '1 day'))`,
+        [memberId, caseId, partyId],
       );
+      await tx.query(SET_MEMBER_NAME_SQL, [memberId, '張共同']);
       return caseId;
     });
     const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
@@ -424,11 +426,13 @@ describe('案件成員（#966）', () => {
       const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
       await contract(tx, caseId, 'lease');
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessee@example.com', 'lessee')`, [partyId]);
-      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee', '王承租')`, [newUlid(), caseId, partyId]);
+      const memberId = newUlid();
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee')`, [memberId, caseId, partyId]);
+      await tx.query(SET_MEMBER_NAME_SQL, [memberId, '王承租']);
       return caseId;
     });
     const view = (await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { addCoLessee: true } }), partyId))!;
-    // 自己那一列：沒有完成的合約時是自己的帳號名稱，不是主辦組織替他填的姓名（#1783）
+    // 自己那一列是自己的帳號名稱，不是主辦組織替他填的姓名（#1783）
     expect(view.members).toEqual([expect.objectContaining({ relationLabel: '承租人', name: 'lessee', email: null })]);
     expect(JSON.stringify(view)).not.toContain('王承租');
     expect(JSON.stringify(view)).not.toContain('lessee@example.com');
@@ -449,7 +453,9 @@ describe('看不到的案件', () => {
       const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
       await contract(tx, caseId, 'lease');
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessee@example.com', 'lessee')`, [partyId]);
-      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee', '王承租')`, [newUlid(), caseId, partyId]);
+      const memberId = newUlid();
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee')`, [memberId, caseId, partyId]);
+      await tx.query(SET_MEMBER_NAME_SQL, [memberId, '王承租']);
       return caseId;
     });
     const view = await inB((tx) => readCaseDetail(tx, { caseId, now: NOW }), partyId);

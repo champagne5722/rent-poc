@@ -1,3 +1,5 @@
+import { newUlid } from '@/lib/pg/ulid';
+import { setMemberDisplayName } from '@/lib/case-store/repository';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addCaseMember, findOrCreateParty, insertCaseMember, listCaseMembers } from '@/lib/case-store';
@@ -324,6 +326,26 @@ describe('承租人和上一份相同（renewal_lessee_changed）', () => {
     expect(check.sendable, JSON.stringify(check.reasons)).toBe(true);
     await sendOk(contractId);
     expect(await activeCo()).toEqual([coLessee]);
+  });
+
+  it('帶入共同承租人時，姓名只抄來源案件現在有效的那一列：他以前結束過的一段填的姓名不帶進來（#1783）', async () => {
+    const source = await activeLease(SOURCE);
+    const coLessee = await addCoLessee(source.caseId, 'co@example.com');
+    await inA(async (tx) => {
+      // 現在有效的那一列沒有填姓名；同一個人以前結束過一段共同承租，那一段填過姓名
+      await tx.query(`DELETE FROM org.case_member_names WHERE case_id = $1 AND id IN (SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'co_lessee')`, [source.caseId]);
+      const former = newUlid();
+      await tx.query(
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'co_lessee', '[2025-01-01T00:00:00Z,2025-06-01T00:00:00Z)')`,
+        [former, kit.orgA, source.caseId, coLessee],
+      );
+      await setMemberDisplayName(tx, source.caseId, former, '以前那一段填的姓名');
+    });
+    const { caseId, contractId } = await renew(source.caseId);
+    await prepare(contractId);
+    await sendOk(contractId);
+    const carried = (await inA((tx) => listCaseMembers(tx, caseId))).filter((m) => m.relation === 'co_lessee' && m.validUntil === null);
+    expect(carried.map((m) => [m.partyId, m.displayName])).toEqual([[coLessee, '']]);
   });
 
   it('只更正共同承租人的 Email：在來源案件更正（送簽前或送簽後），或在續約案件更正，都不擋', async () => {
