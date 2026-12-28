@@ -16,7 +16,7 @@
     {
       "item": "沒有先取消應收期別就結算：擋下並說明，不代為取消",
       "status": "verified",
-      "proof_ref": "新測試放到 1cd0189 上：src/lib/case-settlement/ 的結算擋下測試 11 項裡 7 項失敗，action-order.test.ts 5 項裡 3 項失敗。目前的版本兩個檔 16 項全部通過（完整 CI 52261233360）。只擋自己能取消應收期別的人。"
+      "proof_ref": "新測試放到 1cd0189 上：src/lib/case-settlement/ 的結算擋下測試 11 項裡 7 項失敗，action-order.test.ts 5 項裡 3 項失敗。目前的版本兩個檔 16 項全部通過（完整 CI 52279805092）。只擋自己能取消應收期別的人。"
     },
     {
       "item": "五個動作 120 種排列：最後成立的動作相同，帳就相同",
@@ -65,13 +65,13 @@
     },
     {
       "item": "npm run verify（Node 26）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒有一次完整通過的結果。commit 9771d01 跑了一輪，結束碼 1：型別檢查通過；和改動有關的 vitest 503 個檔 10523 項通過、0 項失敗、7 項略過；lint 通過；node 測試那一步沒有啟動（bad option: --test-global-setup），因為 scripts/verify.sh 把容器的 Node 22 排在 PATH 最前面，這一輪實際是 Node 22 跑的。另外用 Node 26 跑 npm run test:scripts：node 測試全部通過。用 Node 26 的完整重跑結果另行補上。"
+      "status": "verified",
+      "proof_ref": "commit aa1e08b，Node 26.15.1（紀錄第一行印出實際的版本），結束碼 0：型別檢查通過；和改動有關的 vitest 503 個檔 10523 項通過、0 項失敗、7 項略過（含本機真實 PostgreSQL 16）；整組 node 測試 1242 項，1237 通過、0 失敗、5 略過；lint（改到的 37 個檔）通過。結果行 RESULT mode=unknown typecheck=0 vitest=0 node-test=0 lint=0 ran=yes：動到資料庫結構，範圍算不出來，完整測試由完整 CI 負責。在這之前 9771d01 跑過一輪，結束碼 1，實際用的是 Node 22，node 測試沒有啟動，不算數（PE-RENT-086）。"
     },
     {
       "item": "完整 ci-deploy，手動執行，不部署",
       "status": "verified",
-      "proof_ref": "commit 9771d01，執行編號 52261233360：全部通過。28396 項通過、0 項失敗、9 項略過；真實 PostgreSQL 18 是 103 個檔 1997 項，沒有跳過；靜態檢查、映像、usability、slop 通過，部署略過。新增與改到的 16 個測試檔逐一在紀錄裡確認有跑。"
+      "proof_ref": "commit aa1e08b，執行編號 52279805092：全部通過。28396 項通過、0 項失敗、9 項略過；真實 PostgreSQL 18 是 103 個檔 1997 項，沒有跳過；靜態檢查、映像、usability、slop 通過，部署略過。新增與改到的 15 個帳務測試檔逐一在紀錄裡確認有跑。較早的 9771d01（52261233360）與 a0c3030（52277826608）也全部通過。"
     },
     {
       "item": "屋主路徑與委託範圍不含收租的業者：預繳後提前終止、直接結算",
@@ -140,8 +140,8 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI 都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "完整 CI：9771d01，52261233360，全部通過。verify：還沒有一次完整通過的結果。commit 9771d01 跑了一輪，結束碼 1：型別檢查通過；和改動有關的 vitest 503 個檔 10523 項通過、0 項失敗、7 項略過；lint 通過；node 測試那一步沒有啟動（bad option: --test-global-setup），因為 scripts/verify.sh 把容器的 Node 22 排在 PATH 最前面，這一輪實際是 Node 22 跑的。另外用 Node 26 跑 npm run test:scripts：node 測試全部通過。用 Node 26 的完整重跑結果另行補上。",
-      "status": "honestly_limited"
+      "delivered_evidence": "完整 CI：aa1e08b，52279805092，全部通過。verify：aa1e08b，Node 26.15.1，結束碼 0（vitest 503 個檔 10523 項通過、node 測試 1237 項通過、0 失敗）。第一輪（9771d01）實際用了 Node 22、node 測試沒跑，不算數，已照實寫在 PR",
+      "status": "pass"
     },
     {
       "ceo_requirement": "PR 列出合併後要一起檢查的地方；規格沒寫的行為不寫成使用者已核准",
