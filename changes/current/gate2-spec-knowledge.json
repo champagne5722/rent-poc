@@ -1,48 +1,56 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
-  "spec_summary": "代管租賃案件的主辦組織做代操作時，先查委託範圍與業者資格（ADR-0023 決議 7），再看案件狀態。條件不符時，不論案件在什麼狀態都拒絕。檢查順序變成：終態唯讀、委託有效、代操作條件、案件狀態。",
+  "change_id": "RENT-1603-TERMINATION-NOTICE",
+  "spec_summary": "新增 org.termination_notices（只增不改）與三個 API：登記與讀取、更正、下載證明檔。依五種依據算最早的終止日，太早時擋下並寫出最早的一天。已入住的案件同一個交易進退租中，其他時點由入住點交確認、放棄續約與每日計時器推進。",
   "out_of_scope": [
-    "範圍與資格都符合時，各操作的結果、錯誤代碼與訊息",
-    "例外清單（結案、結束案件、放棄案件、撤回送簽）",
-    "不是代操作的動作（合約、紙本簽署、記錄系統外完成）",
-    "畫面、資料庫、ADR 與操作手冊",
-    "業者失去範圍或資格之後，簽署中的點交證明由誰處理（維持現狀，主控暫定，沒有問過使用者）"
+    "畫面",
+    "#1602、#1554、#1604 的內容",
+    "示範資料"
   ],
   "system_impact_table": [
     {
-      "module": "src/lib/access/decide-access.ts",
+      "module": "db/migrations/0580_termination_notices.sql",
       "status": "modify",
-      "conflict_notes": "只調換代操作條件與案件狀態的先後。"
+      "conflict_notes": "新增檔案。新表（含計算欄位）與觸發器。registry.rental_unit_history 多一個寫入前的觸發器，registry.write_back_on_case_end 沒有改。"
     },
     {
-      "module": "點交證明的簽署進度、簽署連結、模擬簽署、撤回與作廢 API",
+      "module": "src/lib/termination-notices/、src/app/api/cases/[id]/termination-notices/",
       "status": "modify",
-      "conflict_notes": "程式不改，經同一個判斷得到新的結果：結算中而範圍或資格不符時，由放行改成 404。"
+      "conflict_notes": "新增檔案。規則、讀寫與三個 route。"
     },
     {
-      "module": "src/lib/authorize/authorize.ts、src/lib/access/README.md、src/lib/inspection-certificates/",
+      "module": "src/lib/inspection-records/（move-out.ts、repository.ts、route-support.ts）",
       "status": "modify",
-      "conflict_notes": "只更正寫著舊檢查順序的說明。"
+      "conflict_notes": "發起退租時有通知就用通知的終止日；有通知時不能單方取消；入住點交確認後推進。#1602 會改同一段取消退租。"
     },
     {
-      "module": "src/lib/access/decide-access.test.ts",
+      "module": "src/lib/case-ledger/terminate.ts",
       "status": "modify",
-      "conflict_notes": "原本「委託有效時仍回 state_not_allowed，範圍與業者資格不影響」固定了這個漏洞，拆成符合、不符與不是代操作三組。"
+      "conflict_notes": "終止日先讀有效的通知。"
     },
     {
-      "module": "src/app/api/cases/case-inspection-certificates-managed.route.test.ts",
+      "module": "src/app/api/cases/[id]/abandon/route.ts",
       "status": "modify",
-      "conflict_notes": "新增路由測試，既有的測試不改。"
+      "conflict_notes": "放棄續約後推進來源案件。"
     },
     {
-      "module": "合約、紙本簽署、不動產說明書、記錄系統外完成、結案、結束案件、放棄案件",
-      "status": "unaffected",
-      "conflict_notes": "都不是代操作，窮舉比對沒有差異。"
+      "module": "src/lib/case-detail/、src/lib/case-detail-public.ts",
+      "status": "modify",
+      "conflict_notes": "多終止通知、依據與下一步。畫面沒有改。#1557 可能改同一處的續約。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用，不修改。"
+      "module": "src/lib/access/、src/lib/audit/actions.ts、src/lib/pg/rls-cases.ts、src/lib/case-custody-record/coverage.ts、src/lib/jobs/timers/index.ts",
+      "status": "modify",
+      "conflict_notes": "各加一筆登記。#1594 可能改 coverage.ts。併入 #1713 後，登記終止通知也照新的檢查順序：委託範圍或業者資格不符時一律回案件不存在。"
+    },
+    {
+      "module": "GLOSSARY.md、docs/data-model.md、docs/adr/0016、src/lib/access/README.md",
+      "status": "modify",
+      "conflict_notes": "新增終止通知。#1711 也改 data-model.md、#1713 也改 access/README.md，已併入，兩邊的內容都在。"
+    },
+    {
+      "module": "changes/",
+      "status": "modify",
+      "conflict_notes": "已併入最新 dev（含 #1686）與排在前面的 #1711、#1713、#1712。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留，並結轉 #1712 的 PE-RENT-014 到 016。這張原本的 PE-RENT-012 到 017 和前面幾張撞號，改為 025 到 030（018 到 024 已由 #1715 使用）。複審報告原文寫的是舊編號，不改字。"
     }
   ],
   "knowledge_citations": [
@@ -57,16 +65,16 @@
       "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
     },
     {
-      "rule_id": "GLOSSARY-TERMS-01",
+      "rule_id": "GLOSSARY-SSOT-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "de16f1455f6d577074e27b8b154c44d559b6a955110f59ed7653c4c692885a90"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "GLOSSARY.md": "de16f1455f6d577074e27b8b154c44d559b6a955110f59ed7653c4c692885a90"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程：讓已定案的 ADR-0023 決議 7 在每個案件狀態都生效。"
+  "skip_reason": "這張票不是新流程的設計或重大決策，因為這裡只依規格 #1585 實作後端與 API，沒有另外設計流程或畫面，規格內容待使用者確認。沒有做外部標竿。"
 }

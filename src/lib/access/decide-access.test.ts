@@ -149,7 +149,7 @@ const MLEASE_ANALOGUE: Record<string, string> = {
 };
 
 /** 屋主關係只給代管租賃案件的動作。包租案件的出租人是屋主，沿用代管租賃的規則，但這個動作例外。case.release 包租案件也給屋主（MIL-257）。 */
-const MANAGED_LEASE_ONLY_OWNER_ACTIONS = ['case.close'];
+const MANAGED_LEASE_ONLY_OWNER_ACTIONS = ['case.close', 'termination_notice.record'];
 
 const NOT_STRANGER = PERSONAS.map((p) => p.id).filter((id) => !id.endsWith('.stranger'));
 
@@ -350,6 +350,26 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   'move_out.start': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
     states: { lease: ['active'], management: [] },
+  },
+  // 登記與更正終止通知（#1603）：主辦組織的寫入角色；屋主只有代管案件。承租人不能自己登記
+  'termination_notice.record': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'managed.owner'],
+    states: { lease: ['active', 'move_out'], management: [] },
+  },
+  // 讀終止通知（#1603）：主辦組織全部角色，與契約的雙方。和讀點交紀錄同一批人
+  'termination_notice.read': {
+    personas: [
+      ...hostReaders('self', 'managed', 'sublease'),
+      'self.lessor',
+      'managed.owner',
+      'managed.owner_viewer',
+      'sublease.lessor',
+      'self.lessee',
+      'self.co_lessee',
+      'managed.lessee',
+      'sublease.lessee',
+    ],
+    states: { lease: ALL_LEASE_STATES, management: [] },
   },
   // 對押金扣抵標示異議：只有承租人
   'deposit.dispute': {
@@ -773,6 +793,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
     ['inspection.deem_complete', 'inspection'],
     ['move_out.start', 'inspection'],
     ['move_out.cancel', 'inspection'],
+    ['termination_notice.record', 'inspection'],
   ] as const;
 
   // 退租中才有的動作（MIL-136）在 move_out 測；其他動作在 active
@@ -1336,6 +1357,7 @@ describe('動作表本身', () => {
         'move_out.cancel',
         'move_out.start',
         'repair.manage',
+        'termination_notice.record',
       ].sort(),
     );
   });
@@ -1385,6 +1407,8 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'inspection.deem_complete',
       'move_out.start',
       'move_out.cancel',
+      'termination_notice.record',
+      'termination_notice.read',
       'deposit.dispute',
       'case.release',
       'case.close',

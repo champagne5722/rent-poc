@@ -1,12 +1,14 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { dispatch, getCase, openSubleasesOf } from '../case-store';
+import { lockCase } from '../case-store/case-lock';
 import { lockRenewalSource, renewalInProgressOf } from '../case-store/renewal';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import { decideHandoverRecordTransition } from '../tenancy-records';
 import { leaseTermBounds, withinTerm } from '../case-ledger/terminate';
 import { notify } from '../notifications';
+import { effectiveNoticeOf, type TerminationNotice } from '../termination-notices/read';
 import { advanceCaseAfterMoveOutInspection, type AdvanceOutcome } from './case-advance';
 import { endReasonPayload, subleaseNoticeDeadline, type MoveOutEndReason } from './end-reason';
 import type { DemandNoticeInput } from './content';
@@ -40,7 +42,9 @@ export type MoveOutFailure =
   /** 知悉日晚於今天。 */
   | 'known_on_in_future'
   /** 屋主自租的案件有草稿或簽署中的續約案件（#1475）：先放棄續約才能退租。 */
-  | 'renewal_in_progress';
+  | 'renewal_in_progress'
+  /** 終止通知已經送達（#1603）：不得單方取消退租。 */
+  | 'termination_notice_served';
 
 /**
  * 屋主提前終止包租時給包租業者的提醒（R12，ADR-0104 決議 4，條例第 30 條第 1 項）。
@@ -76,12 +80,15 @@ export function subleaseNoticeDueText(deadline: string, total: number): { title:
  * 包租案件提前終止時必須說明是不是屋主提前終止；是的話必須填知悉日，系統算出通知轉租承租人的期限，
  * 列出底下還沒結束的轉租案件，並在主辦組織寫站內通知（R12）。轉租案件不自動結束，狀態不變。
  * `endReason` 是 null 時照舊發起（結束原因由畫面補上之前的相容），事件的 endReason 是 null。
+ * 有終止通知時（#1603），結束原因一律用有效的那一筆通知，不用傳入的：通知送達就生效，事件另記通知的編號與依據。
  * `now` 是事件發生的時間，預設是現在。示範資料用它帶規格的日期（ADR-0115），網站的身分傳與資料庫時間差超過 5 分鐘的值會被資料庫擋下。
  */
 export async function startMoveOut(
   tx: OrgTx,
-  input: { caseId: string; actorPartyId: string; endReason?: MoveOutEndReason | null; now?: Date },
+  input: { caseId: string; actorPartyId: string | null; endReason?: MoveOutEndReason | null; now?: Date },
 ): Promise<MoveOutResult> {
+  // 先鎖案件：和登記終止通知依序進行，下面讀到的通知才不會漏掉剛寫入的那一筆（#1603）
+  await lockCase(tx, input.caseId);
   const kase = await getCase(tx, input.caseId);
   if (!kase) return { ok: false, reason: 'not_found' };
   if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
@@ -92,7 +99,8 @@ export async function startMoveOut(
     return { ok: false, reason: 'renewal_in_progress' };
   }
 
-  const endReason = input.endReason ?? null;
+  const notice = await effectiveNoticeOf(tx, input.caseId);
+  const endReason = notice ? endReasonOfNotice(notice, kase.caseKind === 'master_lease') : (input.endReason ?? null);
   let noticeDeadline: string | null = null;
   if (endReason?.kind === 'early_termination') {
     if (!withinTerm(endReason.terminationDate, await leaseTermBounds(tx, input.caseId))) return { ok: false, reason: 'out_of_term' };
@@ -109,21 +117,34 @@ export async function startMoveOut(
   const result = await dispatch(
     tx,
     input.caseId,
-    { type: 'start_move_out', endPayload: endReasonPayload(endReason, noticeDeadline) },
-    { actor: { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) },
+    { type: 'start_move_out', endPayload: { ...endReasonPayload(endReason, noticeDeadline), ...(notice ? { terminationNoticeId: notice.id, terminationBasis: notice.basis } : {}) } },
+    { ...(input.actorPartyId ? { actor: { partyId: input.actorPartyId } } : {}), ...(input.now ? { now: input.now } : {}) },
   );
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
 
-  let subleaseNotice: SubleaseNoticeReminder | null = null;
-  if (noticeDeadline !== null) {
-    const open = await openSubleasesOf(tx, input.caseId);
-    subleaseNotice = { deadline: noticeDeadline, subleaseCaseIds: open.ids, total: open.total };
-    if (open.total > 0) {
-      await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(noticeDeadline, open.total), linkPath: `/cases/${input.caseId}` });
-    }
-  }
+  const subleaseNotice = endReason?.kind === 'early_termination' && noticeDeadline !== null ? await remindSubleaseNotice(tx, input.caseId, endReason.knownOn!) : null;
   return { ok: true, state: 'move_out', subleaseNotice };
+}
+
+/** 屋主提前終止包租：算出通知轉租承租人的期限，列出還沒結束的轉租案件，有的話在主辦組織寫站內通知。 */
+export async function remindSubleaseNotice(tx: OrgTx, caseId: string, knownOn: string): Promise<SubleaseNoticeReminder> {
+  const deadline = subleaseNoticeDeadline(knownOn);
+  const open = await openSubleasesOf(tx, caseId);
+  if (open.total > 0) await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(deadline, open.total), linkPath: `/cases/${caseId}` });
+  return { deadline, subleaseCaseIds: open.ids, total: open.total };
+}
+
+/** 終止通知換成發起退租的結束原因。包租要說明是不是屋主終止，屋主終止時業者知悉的日期是送達日。 */
+function endReasonOfNotice(notice: TerminationNotice, isMasterLease: boolean): MoveOutEndReason {
+  const byLessor = notice.givenBy === 'lessor';
+  return {
+    kind: 'early_termination',
+    terminationDate: notice.terminationDate,
+    reason: notice.reason,
+    terminatedByLessor: isMasterLease ? byLessor : null,
+    knownOn: isMasterLease && byLessor ? notice.servedOn : null,
+  };
 }
 
 /**
@@ -132,6 +153,7 @@ export async function startMoveOut(
  * - 退租點交待承租人確認：撤回這筆紀錄（migration 0400），承租人不能再確認，重新發起退租後建新的退租點交。
  *   部分承租人的確認與已記的催告留在撤回的紀錄上，當作歷史。
  * - 退租點交已確認或視為完成：雙方已確認，不能取消（inspection_submitted）。
+ * - 有終止通知：送達就生效，不能單方取消（termination_notice_served，#1603）。雙方同意取消由 #1602 做。
  * - 終點延後的那一段已有別的契約：資料庫擋下，丟出 23P01（termOverlapRefusalOf 轉成說明），呼叫端的交易必須回滾（#1605）。
  */
 export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
@@ -139,6 +161,7 @@ export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPar
   if (!kase) return { ok: false, reason: 'not_found' };
   if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
   if (kase.state !== 'move_out') return { ok: false, reason: 'wrong_state' };
+  if (await effectiveNoticeOf(tx, input.caseId)) return { ok: false, reason: 'termination_notice_served' };
   const record = await findRecord(tx, input.caseId, { kind: 'move_out' }, 'lessor', true);
   if (record && record.state !== 'draft' && record.state !== 'pending_lessee_confirmation') return { ok: false, reason: 'inspection_submitted' };
   const withdrawn = record?.state === 'pending_lessee_confirmation' ? record : null;

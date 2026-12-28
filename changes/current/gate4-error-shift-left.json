@@ -1,16 +1,66 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
+  "change_id": "RENT-1603-TERMINATION-NOTICE",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-013",
-      "trigger_condition": "不看案件狀態的操作把「案件狀態不允許」當成通過，排在後面的權限條件沒有檢查。#1676 修了委託有沒有效，委託範圍與業者資格還有同一種漏洞（#1693）",
-      "root_cause": "#1676 的驗收條件要求委託有效時結果不變，所以範圍與資格另開票；當時的測試把漏洞固定成預期值",
+      "id": "PE-RENT-025",
+      "trigger_condition": "登記終止通知和發起退租（到期）同時進行，轉租案件的結束原因記成到期，終止日不見（提交前自查發現）",
+      "root_cause": "發起退租只有租賃自管案件先鎖案件，其他案件種類先讀通知才等鎖，讀到的是舊的",
       "category": "P3",
-      "occurrence_count": 2,
+      "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/access/decide-access.test.ts"
+      "new_check_or_test_ref": "src/lib/termination-notices/termination-notice-suite.ts"
+    },
+    {
+      "id": "PE-RENT-026",
+      "trigger_condition": "為上一項寫的並行測試，第一版用租賃自管案件，拿掉鎖也會通過",
+      "root_cause": "沒有先用拿掉修正的版本確認測試會失敗，就當作測試有效",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-027",
+      "trigger_condition": "排程那次被續約擋住後，案件永久停在生效中（第 1 次盲審必改 1）",
+      "root_cause": "冪等鍵用不會變的送達日，沒有想到效果沒發生時鍵也會留下；測試靠改資料庫的起租日繞過排程的日期",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-termination-notice.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-028",
+      "trigger_condition": "更正指向自己，或兩筆互相更正，案件會沒有有效的通知（第 1 次盲審必改 2）",
+      "root_cause": "以為外鍵能保證被更正的通知先存在，沒有對照外鍵在整句寫完才檢查",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/termination-notices/termination-notice-suite.ts"
+    },
+    {
+      "id": "PE-RENT-029",
+      "trigger_condition": "舊案件沒有租期起日時，登記通知變成系統錯誤（第 1 次盲審必改 3）",
+      "root_cause": "同一個起日在判斷與執行兩處用不同來源，沒有測舊案件",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-termination-notice.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-030",
+      "trigger_condition": "委託結束後，屋主不附檔更正業者的通知，就能下載業者的證明檔（修正時自查發現）",
+      "root_cause": "更正沿用證明檔時，沒有想到記錄人會變成屋主，而讀取權限看的是記錄人",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-termination-notice.route.test.ts"
     }
   ]
 }

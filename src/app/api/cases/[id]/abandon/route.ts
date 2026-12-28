@@ -2,12 +2,15 @@ import { NextRequest } from 'next/server';
 import { bindAccessContext, checkAccess } from '@/lib/authorize';
 import { abandonCase, getCase, type AbandonCaseResult } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
+import { lockCase } from '@/lib/case-store/case-lock';
+import { renewalSourceOf } from '@/lib/case-store/renewal';
 import { ABANDON_WHILE_SENDING_MESSAGE, sendingResponseOf } from '@/lib/contract-sending';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk } from '@/lib/http';
 import { readJson } from '@/lib/org-route';
 import { withTx } from '@/lib/pg/database';
 import { Unauthenticated, toDbContext } from '@/lib/request-context';
+import { advanceAfterTerminationNotice } from '@/lib/termination-notices/advance';
 
 // 放棄案件（MIL-253，事實檔 2.2、G3，#855）。案件轉成已放棄（`aborted`），沿用既有的 `abandon` 轉移。
 // 動作是 `case.abandon`：主辦組織的 admin、staff，案件在草稿或簽署中。沒有案件關係的路徑，所以不經 `withCaseMemberTx`：
@@ -73,7 +76,13 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
         const record = await getCase(tx, caseId);
         return record ? wrongState() : caseNotFound();
       }
-      return abandonResponse(await abandonCase(tx, caseId, { actorPartyId: rc.partyId, reason, contractEndedByAgreement: body.contract_ended_by_agreement === true }));
+      // 放棄的是續約案件時，來源案件可能已有終止通知在等這份續約處理完（#1603）。
+      // 先鎖來源案件再寫稽核，順序和建立續約、登記終止通知相同，兩個交易才不會互等
+      const source = await renewalSourceOf(tx, caseId);
+      if (source) await lockCase(tx, source.sourceCaseId);
+      const result = await abandonCase(tx, caseId, { actorPartyId: rc.partyId, reason, contractEndedByAgreement: body.contract_ended_by_agreement === true });
+      if (result.ok && source) await advanceAfterTerminationNotice(tx, { caseId: source.sourceCaseId, actorPartyId: rc.partyId });
+      return abandonResponse(result);
     });
   } catch (error) {
     const sending = sendingResponseOf(error, ABANDON_WHILE_SENDING_MESSAGE);

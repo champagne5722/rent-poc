@@ -49,4 +49,5 @@ export const NOT_RECORDED: Record<string, string> = {
   signing_lapses: '簽署失效的處理狀態；結果在合約歷程',
   sublease_consent_deliveries: '附件二的交付信與連結，含收件人',
   sublease_owner_notices: '通知出租人的信，含收件人；通知這件事在案件事件',
+  termination_notices: '含證明檔與承租人的原因，迄日起不給前一手。案件進退租中時，終止日與原因在案件事件；還沒進退租中的通知，前一手的紀錄讀不到（#1603 的缺口）',
 };

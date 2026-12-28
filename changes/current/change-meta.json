@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1693-ON-BEHALF-BEFORE-STATE",
-  "title": "後端：委託範圍不含點交或業者資格失效時，案件在什麼狀態都不能撤回點交證明（#1693）",
+  "change_id": "RENT-1603-TERMINATION-NOTICE",
+  "title": "依約或依法單方終止：記下通知與送達日，算出最早的終止日（#1603）",
   "mode": "major",
-  "handoff_issue": 1693
+  "handoff_issue": 1603
 }

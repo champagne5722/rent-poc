@@ -33,6 +33,7 @@ import { repairActions } from './actions/repair';
 import { requestActions } from './actions/request';
 import { subleaseConsentDeliveryActions } from './actions/sublease-consent-delivery';
 import { subleaseOwnerNoticeActions } from './actions/sublease-owner-notice';
+import { terminationNoticeActions } from './actions/termination-notice';
 import { titleholderActions } from './actions/titleholder';
 import type { ActionRule } from './actions/rules';
 
@@ -74,6 +75,7 @@ export const ACTIONS = {
   ...requestActions,
   ...subleaseConsentDeliveryActions,
   ...subleaseOwnerNoticeActions,
+  ...terminationNoticeActions,
   ...titleholderActions,
 } as const satisfies Record<string, ActionRule>;
 
