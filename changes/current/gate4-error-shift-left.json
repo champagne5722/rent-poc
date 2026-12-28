@@ -9,8 +9,8 @@
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": "尚未套用：雲端改不了 .claude/settings.json，修法與反例測試在 PR 內文"
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs「工作目錄在另一個放了同名腳本的 repo 時，不執行那一支」"
     }
   ]
 }
