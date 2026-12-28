@@ -61,6 +61,86 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/case-termination-notice.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-031",
+      "trigger_condition": "新增終止通知之後，舊的發起退租仍能記下沒有依據、送達日與證明的單方提前終止；尚未入住的案件也能手動進退租中（第二次盲審必改 1、2）",
+      "root_cause": "只加了新入口，沒有回頭收掉舊入口；等待條件只寫在自動推進那一條路，進退租中有兩個入口、條件各寫各的",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-termination-notice-gates.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-032",
+      "trigger_condition": "代管業者的委託範圍不含點交時，屋主登記通知之後，沒有任何人能建立入住或退租點交（第二次盲審必改 3）",
+      "root_cause": "只驗「能不能登記」，沒有用同一個身分從登記走到結案；測試用 SQL 直接放入已確認的點交，沒有驗到誰能做",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-termination-flow-matrix.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-033",
+      "trigger_condition": "更正通知之後，取消應收期別的寫入仍接受舊的終止日；退租點交雙方確認後仍能更正；走結束此案件結案時來源與依據不見（第二次盲審必改 4、5、6）",
+      "root_cause": "更正後只盤點了讀取終止日的三處，沒有盤點寫入的地方與別的結案入口；更正的界線只看案件狀態，沒有對照規格寫的「雙方確認或進結算中，任一先到」",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-termination-notice-gates.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-034",
+      "trigger_condition": "包租沒有入住點交紀錄時，屋主的終止通知登記成功，但通知轉租承租人的五日提醒沒有發出（第二次盲審必改 8）",
+      "root_cause": "把法定期限的起算點（知悉日）綁在系統狀態的轉移（進退租中）上，狀態沒有轉移時期限就不見了",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-termination-notice-gates.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-035",
+      "trigger_condition": "短租兩期都不足月時，欠租月數用期別最高金額當月租，把 32,000 元判成達二個月（第二次盲審必改 9）",
+      "root_cause": "沒有先查案件已經有契約月租的欄位，自己從應收期別推月租",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/termination-notices/arrears.test.ts"
+    },
+    {
+      "id": "PE-RENT-036",
+      "trigger_condition": "測試用固定的未來日期（2027-03-01）當「還沒起租」，到那一天之後測試的行為會改變（第二次盲審指出）",
+      "root_cause": "寫測試時用寫死的日期，沒有想到今天會超過它",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/termination-notices/route-test-kit.ts"
+    },
+    {
+      "id": "PE-RENT-037",
+      "trigger_condition": "這一輪修正時，「屋主自己送出的退租點交」第一版只看送出人是不是出租人關係，測試裡出租人就是業者人員的代管案件被誤判成屋主點交，不等點交證明就進結算中（提交前由既有測試抓到）",
+      "root_cause": "用關係名稱推斷身分，沒有先查既有資料裡同一個關係有哪些人；改成看送出人是不是連結的委託管理案件的委託人",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-handover-definition.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-038",
+      "trigger_condition": "這一輪第一次推送後，完整 CI 的 lint 與兩片測試失敗：測試工具的函式名稱以 use 開頭被當成 React Hook；出租權源套件用「到期」發起離到期一年的包租退租",
+      "root_cause": "本機只跑了自己挑的測試範圍與型別檢查就先送 CI，沒有等 npm run verify 的 lint 與有關測試跑完",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }

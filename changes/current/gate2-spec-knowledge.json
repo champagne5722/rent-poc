@@ -1,16 +1,18 @@
 {
   "change_id": "RENT-1603-TERMINATION-NOTICE",
-  "spec_summary": "新增 org.termination_notices（只增不改）與三個 API：登記與讀取、更正、下載證明檔。依五種依據算最早的終止日，太早時擋下並寫出最早的一天。已入住的案件同一個交易進退租中，其他時點由入住點交確認、放棄續約與每日計時器推進。",
+  "spec_summary": "新增 org.termination_notices（只增不改）與三個 API：登記與讀取、更正、下載證明檔。依五種依據算最早的終止日，太早時擋下並寫出最早的一天。已入住的案件同一個交易進退租中，其他時點由入住點交確認、放棄續約與每日計時器推進。第二次盲審之後：發起退租只留租期到期與雙方同意提前終止，一方通知終止只能經終止通知；進退租中只有一個入口，條件只寫一份；代管業者不能代辦點交時由屋主自己做點交；更正的界線、取消應收期別、結束此案件、五日提醒與欠租月數都改成和有效的通知一致。",
   "out_of_scope": [
-    "畫面",
+    "畫面（要改的畫面列在 PR）",
     "#1602、#1554、#1604 的內容",
+    "案件換手之後新經手方的入口（#1594、#1718）",
+    "契約「得不先期通知」的情形（寫在議題 #1603）",
     "示範資料"
   ],
   "system_impact_table": [
     {
       "module": "db/migrations/0580_termination_notices.sql",
       "status": "modify",
-      "conflict_notes": "新增檔案。新表（含計算欄位）與觸發器。registry.rental_unit_history 多一個寫入前的觸發器，registry.write_back_on_case_end 沒有改。"
+      "conflict_notes": "新增檔案。新表（含計算欄位）與觸發器。registry.rental_unit_history 多一個寫入前的觸發器，registry.write_back_on_case_end 沒有改。第二次盲審之後加三處：寫入前的觸發器擋下退租點交確認後的更正；履歷的觸發器也處理移交生效與屋主記錄包租結束；換掉 org.case_end_source（0481），多認結案事件上的來源。"
     },
     {
       "module": "src/lib/termination-notices/、src/app/api/cases/[id]/termination-notices/",
@@ -20,12 +22,12 @@
     {
       "module": "src/lib/inspection-records/（move-out.ts、repository.ts、route-support.ts）",
       "status": "modify",
-      "conflict_notes": "發起退租時有通知就用通知的終止日；有通知時不能單方取消；入住點交確認後推進。#1602 會改同一段取消退租。"
+      "conflict_notes": "發起退租改成進退租中唯一的入口：結束原因只收到期與雙方同意，有通知時照通知並重查等待條件。新增 end-reason 的雙方同意、occupancy.ts（入住的事實）、lessor-path.ts 與 inLessorSideTx（代管案件由屋主自己做點交）。點交確認時一律先鎖案件。#1602 會改同一段取消退租；#1718 讓屋主照自管處理點交時要和 lessor-path.ts 對齊。"
     },
     {
       "module": "src/lib/case-ledger/terminate.ts",
       "status": "modify",
-      "conflict_notes": "終止日先讀有效的通知。"
+      "conflict_notes": "終止日先讀有效的通知；取消應收期別的寫入也核對它，不同時回 409。#1715 也改 case-ledger 的別的檔。"
     },
     {
       "module": "src/app/api/cases/[id]/abandon/route.ts",
@@ -35,7 +37,7 @@
     {
       "module": "src/lib/case-detail/、src/lib/case-detail-public.ts",
       "status": "modify",
-      "conflict_notes": "多終止通知、依據與下一步。畫面沒有改。#1557 可能改同一處的續約。"
+      "conflict_notes": "多終止通知、依據與下一步；結案後分得出是一方通知（依據）還是雙方同意（mutual_agreement）。畫面沒有改。#1715 也改 case-detail-public.ts 與 view.ts。"
     },
     {
       "module": "src/lib/access/、src/lib/audit/actions.ts、src/lib/pg/rls-cases.ts、src/lib/case-custody-record/coverage.ts、src/lib/jobs/timers/index.ts",
@@ -45,12 +47,27 @@
     {
       "module": "GLOSSARY.md、docs/data-model.md、docs/adr/0016、src/lib/access/README.md",
       "status": "modify",
-      "conflict_notes": "新增終止通知。#1711 也改 data-model.md、#1713 也改 access/README.md，已併入，兩邊的內容都在。"
+      "conflict_notes": "新增終止通知與雙方同意提前終止。#1711 也改 data-model.md、#1713 也改 access/README.md，已併入；#1715 也改 data-model.md 與 ADR-0016，合併時兩邊都留。"
     },
     {
       "module": "changes/",
       "status": "modify",
-      "conflict_notes": "已併入最新 dev（含 #1686）與排在前面的 #1711、#1713、#1712。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留，並結轉 #1712 的 PE-RENT-014 到 016。這張原本的 PE-RENT-012 到 017 和前面幾張撞號，改為 025 到 030（018 到 024 已由 #1715 使用）。複審報告原文寫的是舊編號，不改字。"
+      "conflict_notes": "已併入最新 dev（含 #1711、#1713、#1712 的合併）。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留。這張的出錯編號是 PE-RENT-025 到 037（018 到 024 是 #1715 的）。"
+    },
+    {
+      "module": "src/lib/tenancy-records/settling.ts、src/lib/inspection-records/case-advance.ts",
+      "status": "modify",
+      "conflict_notes": "租賃代管案件的退租點交由屋主自己送出時，不等點交證明，雙方確認就進結算中。其他情況不變。"
+    },
+    {
+      "module": "src/app/api/cases/[id]/move-out/、src/app/api/cases/[id]/inspections/（建立、改草稿、送出、催告、視為完成）",
+      "status": "modify",
+      "conflict_notes": "改用含屋主的出租方入口（inLessorSideTx）。發起退租的請求格式改了：現有畫面送的 early_termination 會被擋下，回應寫明怎麼做。"
+    },
+    {
+      "module": "src/lib/case-store/case-release.ts、src/lib/cases/transitions.ts",
+      "status": "modify",
+      "conflict_notes": "結束此案件的兩個轉移多一個選填的 endSource，有終止通知時記進結案事件。#1715 也改 transitions.ts（加 renewal_effective），合併時兩邊都留。"
     }
   ],
   "knowledge_citations": [
@@ -67,13 +84,13 @@
     {
       "rule_id": "GLOSSARY-SSOT-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "de16f1455f6d577074e27b8b154c44d559b6a955110f59ed7653c4c692885a90"
+      "recorded_sha256": "80abfa507d425d1c620ed0663d5d314cae43c100ab03feb8f925aea773568ae6"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "de16f1455f6d577074e27b8b154c44d559b6a955110f59ed7653c4c692885a90"
+    "GLOSSARY.md": "80abfa507d425d1c620ed0663d5d314cae43c100ab03feb8f925aea773568ae6"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "這張票不是新流程的設計或重大決策，因為這裡只依規格 #1585 實作後端與 API，沒有另外設計流程或畫面，規格內容待使用者確認。沒有做外部標竿。"
