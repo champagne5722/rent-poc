@@ -2,7 +2,7 @@ import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
 import { openCaseLedger } from '../case-ledger';
-import { LEDGER_TEST_TERMS } from './ledger-test-kit';
+import { LEDGER_TEST_TERMS } from './receipt-limits-test-kit';
 import { signCaseContract } from './signed-contract-test-kit';
 import { seedCases, testCaseId } from './test-cases';
 import { asRole, createTestDb, type TestDb } from './test-harness';

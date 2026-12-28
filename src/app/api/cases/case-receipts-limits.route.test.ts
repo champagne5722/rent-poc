@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '@/lib/pg/database';
-import { databaseDay, seedLedgerCase, type LedgerCaseOptions } from '@/lib/pg/ledger-test-kit';
+import { databaseDay, seedLedgerCase, type LedgerCaseOptions } from '@/lib/pg/receipt-limits-test-kit';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

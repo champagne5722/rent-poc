@@ -1,116 +1,143 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "author_model": "claude-sonnet-5-6",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "change_id": "RENT-1721-RECEIPT-LIMITS",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "腳本測試",
+      "item": "會失敗的測試先寫，修正前失敗",
       "status": "verified",
-      "proof_ref": "在 1a83cd5 跑 npm run test:scripts，Node 24.24.0，scripts/hooks、scripts/ci、scripts/demo-reset 共 48 個測試檔：1200 項，1195 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項。併入 dev（含 #1734）之後重跑，Node 26.15.1，49 個測試檔：1241 項，1235 項通過、0 失敗、6 項略過；heavy 68 項、scratch-data 10 項通過，pg-test 失敗同一項"
+      "proof_ref": "commit d2acd97 只有測試：40 項裡 37 項失敗，原因都是該擋卻記進去。"
     },
     {
-      "item": "讀文件與用詞的程式測試、手冊示範帳號測試",
+      "item": "修正後同樣 40 項全部通過",
       "status": "verified",
-      "proof_ref": "npm test 指定 16 個測試檔（Node 22.24.0）：977 項通過、0 失敗。1a83cd5 上 npm run verify 另跑有關的 130 個檔（Node 24 環境）：3113 項通過，型別檢查與改到檔案的 lint 通過；verify 的 node 測試那一段在本機啟動不了（旗標不認得），改由上一項的 test:scripts 補跑"
+      "proof_ref": "commit 0e86656：PGlite 加本機真實 PostgreSQL 16，40 項通過、0 項失敗。"
     },
     {
-      "item": "文件檢查",
+      "item": "電子簽署、紙本簽署、起租後才簽的舊約，從正式入口走到登錄入帳",
       "status": "verified",
-      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉（不含錨點與外部連結）；改到的 JSON 能解析；D-22 與 D-26 的 SVG 通過 xmllint；決策紀錄相對 dev 刪除 0 行；相對 dev 沒有改 .ts、.tsx、.sql，.mjs 只新增 scripts/ci/doc-status-consistency.test.mjs"
+      "proof_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts，6 項：建約、送簽、簽完、登錄入帳都走正式的 route；前一天擋、當天可以。"
     },
     {
-      "item": "D-26 的 PNG",
-      "status": "verified",
-      "proof_ref": "從 SVG 重新匯出 1600x896 並目視：後台那一格是「後台用 shadcn/ui 的官方元件」，其餘文字與位置相同。沒有跑 diagram-design 的兩支檢查腳本，雲端沒有裝"
-    },
-    {
-      "item": "pg-test.test.sh 的 kill -9 一項",
+      "item": "補登租約的正式入口",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端容器 79 項失敗 1 項，和前一輪同一項；本 PR 在 scripts/ 只新增一支 scripts/ci 的測試檔，沒有改 pg-test 相關檔案"
+      "proof_ref": "入口還沒做（#1752），沒有東西可以走。舊約的邊界用「租約先開始、之後才在平台簽」驗。"
     },
     {
-      "item": "承租人登入掃描沒有遺漏",
+      "item": "押金同時送出多筆，合計不超過約定",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/case-receipts-limits.pg.test.ts：真實 PostgreSQL，走 POST route，8 筆同時送出，重複 5 回；另有不經應用程式的寫入被資料庫擋下。"
+    },
+    {
+      "item": "帳務相關既有測試沒有被改壞",
+      "status": "verified",
+      "proof_ref": "本機：交接紀錄 255 項、權限與隔離 327 項、代操作與入帳結構 38 項、帳務與收款帳戶目錄全部通過；示範種子兩個大檔加包租走查 71 項通過。夾具有改：先簽完合約再開帳。"
+    },
+    {
+      "item": "示範種子的入帳合規則",
+      "status": "verified",
+      "proof_ref": "src/lib/demo-seed/mock-data/seed.receipt-limits.test.ts，3 項：四類都是 0 筆、每件有押金台帳的案件都查得到簽約日、沒有入帳被新規則擋下。"
+    },
+    {
+      "item": "示範站現有資料的不符筆數",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "關鍵字掃描 735 檔，換了說法的句子掃不到，不能證明沒有遺漏。第一次掃描漏了 17 份中文檔名的檔案，已補掃"
+      "proof_ref": "雲端環境連不到示範站資料庫，沒有數。migration 0622 部署時會印出四類的筆數，不改寫。種子的 0 筆不能代替這個數字。"
     },
     {
-      "item": "「現在是這樣」的說法對到程式位置",
+      "item": "migration 遇到不符的既有資料不失敗、不改寫、失敗時整個回滾、可重跑",
       "status": "verified",
-      "proof_ref": "相同的說法併成 31 項，每項的程式位置由腳本找出行號，找不到的 0 項；清單在 PR 留言。是人工逐行讀新增內容列出來的，不能證明沒有漏列；是讀程式碼，沒有實際操作畫面"
+      "proof_ref": "src/lib/pg/receipt-limits-schema.test.ts，8 項。"
     },
     {
-      "item": "文件現況說法的檢查在舊內容上會紅、現在是綠的",
+      "item": "和 #1715（037f01a）、#1716（8a31d94）合在一起",
       "status": "verified",
-      "proof_ref": "scripts/ci/doc-status-consistency.test.mjs：目前分支 7 項通過。origin/dev 的舊內容上，教承租人登入卻沒標示的檢查擋下 12 個位置；舊文件配目前的用詞表，寫成現況的檢查擋下 4 處。dev 自己的用詞表沒有「還沒做」標示，第二項在那一版不會紅"
+      "proof_ref": "暫存的工作區，沒有推送。程式沒有文字衝突。#1715 的兩個測試檔補上簽約紀錄後，續約結束與取消應收期別 76 項裡 75 項通過；剩 1 項是在還沒簽約的續約案件先登錄押金，照新規則就是要擋，那個測試要改寫。"
     },
     {
-      "item": "新增的檢查經另一家模型查核",
+      "item": "和 #1718（b624e79）合在一起",
       "status": "verified",
-      "proof_ref": "檢查是最後一次盲審 PASS（cda0c592）之後才加的，沒有經過整份盲審。2026-12-28 由 OpenAI gpt-6.1-terra（high）對 a152e127 做指定複查：PASS，測試七項全過，兩個自造反例分別觸發失敗；沒有重審其他文件，也沒有跑完整 CI"
+      "proof_ref": "暫存的工作區，沒有推送。confirm-receipt.ts 一處衝突，解法寫在 PR 留言。換手後的屋主讀得到原合約的簽約日，能登錄入帳（owner-handles-lease 全部通過）。handover-concurrency.pg.test.ts 有 3 項失敗，在 #1718 自己的 commit 上也失敗，不是合併造成的。"
+    },
+    {
+      "item": "完整 CI，手動執行，不部署",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "進行中：執行編號 52288811778（commit 0e86656）。結果寫在 PR 留言。"
+    },
+    {
+      "item": "npm run verify",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "還沒有結果。結果寫在 PR 留言。"
+    },
+    {
+      "item": "舊版程式配新資料庫的過渡期、REPEATABLE READ 以上的交易、真實資料量下的鎖等待時間",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有測。過渡期由主控定為不必支援。"
     }
   ],
-  "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
+  "senior_pm_perspective": "對出租人與業者：日期填成明天、填成簽約以前，或押金收超過約定，登錄當下就看到原因與能填的日期或金額。代價：合約押金填錯或沒填時，實收的押金登錄不進去，沒有更正入口；簽約前收的定金要改填簽約日。規則由主控定，細節由實作端定，使用者沒有逐項核准。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
-    "drift_findings": [
-      {
-        "type": "mismatch",
-        "description": "第三次盲審必改：ADR-0014 的加註把沒有接進頁面的押金台帳寫成承租人目前讀得到",
-        "resolution_status": "resolved",
-        "resolution_note": "已修改（df55e7a、fbd4778）。延續複查寫「押金必改已修正」"
-      },
-      {
-        "type": "mismatch",
-        "description": "延續複查（df55e7a0）必改：「承租人現在在平台上看不到押金」範圍過大，下載的合約裡有押金條款",
-        "resolution_status": "resolved",
-        "resolution_note": "已修改（fbd4778）。延續複查寫「押金必改已修正」"
-      },
-      {
-        "type": "mismatch",
-        "description": "延續複查（fbd47789）必改：已知簡化清單寫其他畫面「沒有自動更新」，範圍過廣，操作後會重新讀取",
-        "resolution_status": "resolved",
-        "resolution_note": "已修改（cda0c59）。同一位審查者最後確認寫「符合上次要求」"
-      },
-      {
-        "type": "missing",
-        "description": "第三次盲審建議：phase1-flow-inventory-845.md 加現況註記",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。檔頭已寫明是 2026-12-20 的快照，現況以 dev 為準"
-      },
-      {
-        "type": "mismatch",
-        "description": "假裝合規抽查（8da54aa 之前的交件檔）必改：第 2 關寫選用條款「還沒審閱」，和用詞表不同",
-        "resolution_status": "resolved",
-        "resolution_note": "已改成和用詞表相同的範圍。指定複查（a152e127）PASS"
-      },
-      {
-        "type": "mismatch",
-        "description": "假裝合規抽查必改：第 2 關的 spec_summary 寫一張圖，實際是 D-22、D-26 兩張",
-        "resolution_status": "resolved",
-        "resolution_note": "已改成兩張。指定複查（a152e127）PASS"
-      },
-      {
-        "type": "mismatch",
-        "description": "建置者重算時自己找到：掃描檔數漏了 17 份中文檔名的檔案；手冊寫成只加提示；事前驗屍的審查次數少算兩次",
-        "resolution_status": "resolved",
-        "resolution_note": "已改正"
-      }
-    ],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "最後確認（cda0c592）的結論是 PASS，原文：「本次只查指定範圍。docs/known-simplifications.md:25 已區分背景持續更新與操作觸發重新讀取，符合上次要求」「未專門檢查『只填欄位、實際沒有做到』的假合規，無法對此給出整體結論。」（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8144249431）。這個 PASS 來自同一位審查者的延續複查，整份審查那一次的結論是 FAIL，必改項之後逐次改完並複查。整份審查是第三次隔離盲審（7f2d2ac0），原文：「差異清單共 70 檔，均為 Markdown、文件 JSON 與圖冊 HTML、SVG、PNG；沒有程式、測試或產品畫面文案檔。」「也未讀任何被禁止的 PR 內文與留言。」延續複查（fbd47789）原文：「本次只查指定範圍，未看 PR 內文、留言及 commit 說明。」「新增必改：docs/known-simplifications.md:25 說『其他畫面沒有自動更新，別人做的變更要重新整理才看得到』，範圍過廣。」「連結失效畫面各種用途未逐一執行，選用詞語及程式外狀態未全面重審。」全文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114。更早兩次隔離盲審（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141299310、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141690055）都是 FAIL，必改項已改。假合規另查過兩次，都不是整份重審：先抽查 changes/current/，FAIL，2 處敘述不符（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8144267958）；改完後 2026-12-28 由同一家模型 OpenAI gpt-6.1-terra（high）對 a152e127 做指定複查，PASS，原文由主控派工轉述：「兩處敘述已符合術語表及兩張圖的差異，測試七項全過，兩個自造反例分別觸發登入未標示與現況矛盾失敗，限制在檔頭及交件檔有揭露。未重審其他文件或執行完整 CI」。之後併入 dev 與填這幾欄的 commit 沒有再審。"
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生加了一支小檢查（scripts/ci/doc-status-consistency.test.mjs），只管兩種出過的錯，範圍寫在檔頭；已定事項對照表與檢查由 #1734 做，已併入 dev；本 PR 沒有改它的檔案。",
+      "ceo_requirement": "入帳日今天可記、明天擋",
+      "delivered_evidence": "confirm-receipt-limits.pglite.test.ts，含台北午夜前後各一分鐘",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "早於簽約日擋，簽約到起租之間的押金可記；線上簽、紙本簽都有",
+      "delivered_evidence": "contracts.receipt-date.route.test.ts、confirm-receipt-limits.pglite.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "補登舊約早於原開始日擋",
+      "delivered_evidence": "用「租約先開始、之後才簽」驗；補登的正式入口（#1752）還沒做",
       "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "沒有簽約日的來源時擋下並請人補",
+      "delivered_evidence": "signing_date_missing，訊息寫明要補簽約日。沒有自己補的畫面，只能請人聯絡平台",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "押金超收擋下；分次收、補差額、調高押金的續約能記",
+      "delivered_evidence": "confirm-receipt-limits.pglite.test.ts、case-receipts-limits.route.test.ts。續約的轉入用分錄模擬，#1715 合併後的真實轉入在暫存工作區跑過它自己的測試",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "定金沒有單獨用途時，寫明現在怎麼記",
+      "delivered_evidence": "操作手冊 docs/manual/cases/progress.md、src/lib/ledger/README.md、PR 內文",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "資料庫規則一次上到位，不因既有資料失敗、不改寫、分不清的寫分不清",
+      "delivered_evidence": "migration 0622、receipt-limits-schema.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "盤點涵蓋兩類日期下限，不把估計寫成確定",
+      "delivered_evidence": "簽約日與租約開始日取較早的那一天算同一個下限，早於它的都算不符；找不到簽約日的另列為分不清",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "並行的用真 PostgreSQL 走正式入口",
+      "delivered_evidence": "case-receipts-limits.pg.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "另外兩件只列會碰到的地方，不做",
+      "delivered_evidence": "PR 留言",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
+    "ceo_decision_rounds": null,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }

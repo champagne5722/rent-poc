@@ -5,7 +5,7 @@ import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
 import type { SqlExecutor } from './executor';
-import { databaseDay, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from './ledger-test-kit';
+import { databaseDay, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from './receipt-limits-test-kit';
 import { migrate } from './migrate';
 import { createTestDb, MIGRATIONS_DIR, type TestDb } from './test-harness';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';

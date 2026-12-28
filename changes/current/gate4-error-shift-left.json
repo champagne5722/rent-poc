@@ -1,17 +1,26 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
+  "change_id": "RENT-1721-RECEIPT-LIMITS",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-031",
-      "trigger_condition": "校正文件時寫「決定沒有改」「已取代」「沒有畫」或「目前是這樣」，沒有打開被引用的決議、規格、圖與程式核對（#1723 的 PR 連五次審查退回：三次隔離盲審、兩次延續複查）",
-      "root_cause": "只核對改了哪些檔，沒有以詞和狀態為單位比對 GLOSSARY.md、決策紀錄、規格與圖；規格 #1588 列出的修訂沒有回寫到決策紀錄，讀的人看不出原決議已經變了；第三次是用決議推定現況，沒有打開承租人的頁面確認功能做了沒；第四次是把查過的一頁寫成整個平台都沒有；第五次是只查了有沒有定時輪詢，就寫成畫面沒有自動更新",
+      "id": "PE-RENT-091",
+      "trigger_condition": "登錄入帳只檢查輸入的格式，不檢查業務上的範圍：入帳日填 2099 年或 1900 年、押金超過約定金額都照收（稽核 dev 05cd30b，#1721；PR #1735 編為 PE-RENT-083，那張 PR 沒有合併）",
+      "root_cause": "簽約日、租約開始日與約定金額都已經在資料庫，寫入的函式沒有拿來比對；測試只用合理的值，沒有邊界值，測試夾具還在沒有合約的案件上登錄入帳，所以缺口看不出來",
       "category": "P3",
-      "occurrence_count": 5,
-      "high_loss": false,
+      "occurrence_count": 1,
+      "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
-      "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-092",
+      "trigger_condition": "法律沒有明文的日期下限，第一版自己訂了寬鬆的天數（起租前 366 天、沒有租期時往前 10 年），早於簽約日的日期仍被接受（PR #1735 隔離盲審必改 1，#1721）",
+      "root_cause": "只問「多久算不合理」，沒有先問「這件案件有哪些可追溯的事實能當界線」。簽約日在線上簽署與紙本簽署都有紀錄，沒有去查就用天數代替；測試照自己訂的天數寫，所以測試全過也看不出錯",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
     }
   ]
 }

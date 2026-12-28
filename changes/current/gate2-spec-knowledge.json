@@ -1,64 +1,56 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1721-RECEIPT-LIMITS",
+  "spec_summary": "（1）入帳日不得晚於今天（台北）。（2）入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日。簽約日：線上取出租人與承租人都簽完的那一天，紙本取登記的簽署日。（3）沒有簽約日的紀錄時擋下並請人補。（4）押金餘額加上這一筆不得超過約定金額。（5）資料庫以同一個函式守同一組規則；先數既有資料的不符筆數並印出，不改寫。（6）定金沒有單獨用途，手冊與說明檔寫明現在怎麼記。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "預繳後提早搬走與結算（盲審必改 2，另一張 PR），只列會碰到的地方",
+    "結案後不再入帳、資料庫的案件狀態與配置約束（盲審必改 3，另一張 PR），只列會碰到的地方",
+    "定金的單獨用途：只寫明現在怎麼記",
+    "補登租約的入口（#1752）與補簽約日的畫面",
+    "押金的更正入口、約定金額的更正入口",
+    "改寫既有的帳",
+    "登錄入帳的畫面（錯誤文字由既有的位置顯示）",
+    "舊版程式配新資料庫的過渡期（主控定：只有示範站，部署當下短暫拒絕可以接受，規則一次上到位）"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
+      "module": "db/migrations/0622_receipt_limits.sql",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "conflict_notes": "新增的檔：兩個只讀函式、一段盤點、一個 BEFORE INSERT 觸發器。不改表與既有的列。編號避開 #1735 用過的 0620、0621；另外兩張拆出的 PR 要用別的編號。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "src/lib/ledger/receipt-guards.ts、confirm-receipt.ts、receipt-types.ts",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "conflict_notes": "confirm-receipt.ts 只多一段呼叫，在去重與押金結清檢查之後。PR #1718 把函式開頭搬走，要解衝突。另外兩張拆出的 PR 也會改這三個檔。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": "src/app/api/cases/[id]/receipts/route.ts",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
+      "conflict_notes": "新增四種拒絕的回應：value_date_in_future、value_date_before_lease（400）、signing_date_missing（409）、deposit_exceeds_expected（422）。成功的回應不變。"
     },
     {
-      "module": "docs/manual",
-      "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
-    },
-    {
-      "module": "docs/design-atlas",
-      "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
-    },
-    {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
-    },
-    {
-      "module": "src、db",
+      "module": "登錄入帳的對話框",
       "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "沒有改。錯誤文字由既有的提示區顯示，填的內容保留。「累計已收」的提示和可登錄金額可能不同，列為沒做到。"
     },
     {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
-    },
-    {
-      "module": "DESIGN.md",
+      "module": "PR #1715 的續約結束與押金轉入",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "轉入是分錄，不是入帳確認，不受上限限制。它的測試直接開帳並登錄入帳，合併後夾具要補簽約紀錄。"
+    },
+    {
+      "module": "測試夾具",
+      "status": "modify",
+      "conflict_notes": "原本的夾具在沒有合約的案件登錄入帳，正式流程不會有這種案件。改成先簽完合約（signCaseContract）再開帳。斷言的意思沒有放寬。"
+    },
+    {
+      "module": "示範種子",
+      "status": "unaffected",
+      "conflict_notes": "種子的程式沒有改；跑完四類都是 0 筆。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md：入帳確認、押金台帳、應收期別。"
     }
   ],
   "knowledge_citations": [
@@ -84,6 +76,5 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
-  "external_benchmark": null
+  "skip_reason": "沒有新增模組或流程：既有的登錄入帳補上缺少的檢查，做法沿用鏡像帳既有的失敗代碼與觸發器寫法。"
 }

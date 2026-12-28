@@ -2,7 +2,7 @@ import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getDepositBalance } from '../case-ledger';
 import { pgliteDriver } from '../pg/drivers';
-import { databaseDay, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from '../pg/ledger-test-kit';
+import { databaseDay, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from '../pg/receipt-limits-test-kit';
 import { setSeedClock } from '../pg/seed-clock';
 import { asSeed, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
