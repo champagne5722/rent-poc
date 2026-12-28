@@ -36,7 +36,7 @@
     {
       "module": "changes/",
       "status": "modify",
-      "conflict_notes": "已併入 dev（含 #1686）與排在前面的 #1711、#1713。changes/current/ 留這張的；error-history.json 兩邊的紀錄都留，結轉 PE-RENT-006（第 2 次）、012、013。#1711、#1713、#1686 的程式和這張沒有改到同一個檔。"
+      "conflict_notes": "#1686、#1711、#1713 都已合併進 dev，這個分支已併入。changes/current/ 留這張的；error-history.json 結轉 PE-RENT-006（第 2 次）、012、013，編號和 dev 相同。它們的程式和這張沒有改到同一個檔。"
     }
   ],
   "knowledge_citations": [

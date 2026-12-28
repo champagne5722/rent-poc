@@ -36,7 +36,7 @@
     {
       "item": "併版後：完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "手動執行，commit ab6c9399，第 2 次結論 success：12 個測試分片與 check 全部通過，真實 PostgreSQL 1984 項通過、沒有跳過。https://github.com/champagne5722/rent-poc/actions/runs/52224654587 。第 1 次有 1 項失敗（listing-location.pg.test.ts，兩個組織的隨機偏移剛好落在容許誤差內，模擬約 1500 次一次，和這張無關），對同一個 commit 只重跑失敗的工作後通過，沒有改測試。說明：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139704046 。之後的 commit 只改 changes/"
+      "proof_ref": "手動執行，commit ab6c9399，第 2 次結論 success：12 個測試分片與 check 全部通過，真實 PostgreSQL 1984 項通過、沒有跳過。https://github.com/champagne5722/rent-poc/actions/runs/52224654587 。第 1 次有 1 項失敗（listing-location.pg.test.ts，兩個組織的隨機偏移剛好落在容許誤差內，模擬約 1500 次一次，和這張無關），對同一個 commit 只重跑失敗的工作後通過，沒有改測試。說明：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139704046 。之後併入 #1711、#1713 合併後的 dev，changes/ 以外的檔和 ab6c9399 完全相同。定稿 commit 的完整 CI 在 PR 轉 ready 後執行，結果回報在 PR #1712"
     }
   ],
   "senior_pm_perspective": "現在沒有畫面顯示指派時的附件頁結果，使用者感覺不到差別；修的是之後會用到的資料，以及收款帳號與合約不一致的可能。",
