@@ -4,14 +4,24 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "反例：新增承租人登入頁，卻宣稱六個分類都沒碰到",
+      "item": "反例：新增承租人登入頁，卻宣稱沒有碰到任何一條",
       "status": "verified",
-      "proof_ref": "scripts/ci/decision-citation.test.mjs「反例：新增承租人登入，卻宣稱沒有碰到任何一條，失敗並指出 S04」：在暫存 repo 實際執行檢查程式，結束碼 1"
+      "proof_ref": "scripts/ci/decision-citation.test.mjs「反例：新增承租人登入……」：在暫存 repo 實際執行檢查程式，結束碼 1，指出 S04；推上 CI 的紀錄在 PR 1773"
     },
     {
-      "item": "編號不存在、已作廢、內容或版本不同、沒寫、沿用上一張的交件檔",
+      "item": "編號不存在、已作廢、重複、內容或版本不同、沒寫、沿用上一張的交件檔",
       "status": "verified",
-      "proof_ref": "scripts/ci/decision-citation.test.mjs 第 2 到 4 項"
+      "proof_ref": "scripts/ci/decision-citation.test.mjs 各有測試"
+    },
+    {
+      "item": "只換 change_id、照抄以前 PR 的宣告",
+      "status": "verified",
+      "proof_ref": "scripts/ci/decision-citation.test.mjs「只換 change_id、照抄以前 PR 的宣告，擋下；改寫過就放行」；改幾個字就會放行，寫在 README「擋不住的」"
+    },
+    {
+      "item": "否定句、註解、測試、無關文件、只改進度，不算碰到",
+      "status": "verified",
+      "proof_ref": "scripts/ci/decision-citation.test.mjs「不算碰到：……」"
     },
     {
       "item": "擋不住的兩種真的會放行：換說法；引用了但寫的和做的相反",
@@ -19,19 +29,29 @@
       "proof_ref": "scripts/ci/decision-citation.test.mjs 兩項「擋不住」，結束碼 0"
     },
     {
-      "item": "關卡之前就開著的 PR 只提醒，併入新的 dev 後照常檢查",
+      "item": "關卡併入之前就開著的 PR 只提醒",
       "status": "verified",
-      "proof_ref": "scripts/ci/decision-citation.test.mjs 以合併提交模擬；另把開著的 PR 逐張和這個分支合併跑過，結果在 PR 1773 內文"
+      "proof_ref": "scripts/ci/decision-citation.test.mjs「關卡併入之前就開著的 PR 只提醒、不擋……」；另在本機把 12 張開著的 PR（含 1778）逐張和關卡已併入的 dev 合併跑過，12 張都是結束碼 0"
+    },
+    {
+      "item": "誤報與漏報：最近 30 張已合併的 PR",
+      "status": "verified",
+      "proof_ref": "認出 32 筆：對 24、不該認出卻認出 6、標註不確定 2；該認出的 33 筆漏了 9 筆。線索是看著這 30 張調的，數字偏樂觀；標註由沒看過線索的子代理做，沒有人核對"
+    },
+    {
+      "item": "誤報與漏報：再往前 15 張，線索定案後才量",
+      "status": "verified",
+      "proof_ref": "認出 7 筆：對 4、不該認出卻認出 2、標註不確定 1；該認出的 7 筆漏了 3 筆。筆數少，只能看方向"
     },
     {
       "item": "整組 node 測試",
       "status": "verified",
-      "proof_ref": "Node 26.15.1 分兩批跑：1249 項，1244 通過、0 失敗、5 略過"
+      "proof_ref": "Node 26.15.1：1251 項，1246 通過、0 失敗、5 略過（沒有瀏覽器的測試）"
     },
     {
       "item": "shell 測試",
       "status": "verified",
-      "proof_ref": "heavy.test.sh 68 通過、scratch-data.test.sh 通過；pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），未修改的 origin/dev 9b7c26d 同樣 78 通過、1 失敗"
+      "proof_ref": "pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），未修改的 dev 9b7c26d 同樣 78 通過、1 失敗；其餘通過"
     },
     {
       "item": "npm run verify 與型別檢查",
@@ -47,9 +67,14 @@
       "item": "寫在「怎麼守住」裡的話是不是真的",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "程式看不出來，靠盲審"
+    },
+    {
+      "item": "第 1 次隔離盲審",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "對 a5a44023 判定 FAIL，原文在 PR 1773；五點已改，改後的版本還沒有重審"
     }
   ],
-  "senior_pm_perspective": "這道檢查讓「沒看表」和「拿舊資料」會被發現，但不保證做對；衝突寫得很隱晦時仍要靠審查。",
+  "senior_pm_perspective": "這道檢查讓「沒看表」和「拿舊資料」會被發現，但不保證做對：回測時該認出的 33 筆漏了 9 筆，另外 15 張的 7 筆漏了 3 筆，仍要靠審查者自己對表。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -60,7 +85,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "每張 PR 寫出碰到對照表的哪幾條、怎麼守住；沒有碰到的寫查過哪些分類",
-      "delivered_evidence": "decision_check 的 touched 與 not_touched，六個分類都要交代",
+      "delivered_evidence": "decision_check 的 touched；沒有碰到任何一條時 checked_groups 只列分類名稱，不寫理由",
       "status": "pass"
     },
     {
@@ -70,12 +95,12 @@
     },
     {
       "ceo_requirement": "承租人登入的反例會紅；擋不住的明寫",
-      "delivered_evidence": "反例測試；docs/decisions/README.md「擋不住的」",
+      "delivered_evidence": "反例測試；docs/decisions/README.md「擋不住的」；漏報的數字在 PR 1773",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "開著的 PR 不要無故變紅",
-      "delivered_evidence": "之前開的只提醒；每張要補哪幾條列在 PR 1773 內文",
+      "delivered_evidence": "開 PR 的時間早於關卡併入的只提醒；每張建議補的條目列在 PR 1773",
       "status": "pass"
     }
   ],
@@ -83,6 +108,6 @@
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "design_items_mapped_to_goal_ratio": 1
   }
 }

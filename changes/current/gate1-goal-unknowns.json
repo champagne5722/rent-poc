@@ -2,15 +2,16 @@
   "change_id": "RENT-1766-CITE-DECISIONS",
   "business_problem": "AGENTS.md 要求交件前先對已定事項對照表，但沒有檢查，沒讀表也過得了關。使用者 2026-12-28 指出改對了又再做錯，原因可能是「拿錯資料，或是根本沒有記下來」。",
   "p1_success": {
-    "primary_metric": "沒寫、編號不存在、已作廢、內容不是現在版本這四種錯，擋下的比例由 0% 變成 100%。",
+    "primary_metric": "沒寫、編號不存在、已作廢、內容不是現在版本這四種錯，擋下的比例由 0% 變成 100%；認出該引用的條目的比例要量出來並寫進 PR，不設假的 100%。",
     "counter_metrics": [
-      "現在開著的 PR 只因為這道檢查併入就變紅 0 張",
-      "別的 PR 只更新缺口與證據，就讓引用失效 0 次"
+      "關卡併入之前就開著的 PR 因為這道檢查變紅 0 張",
+      "為了過關而必填的理由，只剩碰到的條目 1 種",
+      "不該認出卻認出的條目，倒回去跑最近 30 張 PR 量出來"
     ],
     "stop_loss_line": "要改共用引擎，或每張 PR 必須連 GitHub 才能成立時，停下並在議題留言。",
     "exception_escape_hatch": "整張 PR 還原，不影響產品；某條線索誤中太多時，只拿掉那一條的 triggers。",
-    "error_and_edge_handling": "沒有宣告、沿用上一張 PR 的交件檔、分類漏寫、編號不存在、作廢、重複、版本不同、理由空白或照抄、同一張 PR 拿掉線索、和 dev 比對不到，各有測試。",
-    "verification_timing": "開 PR 前在暫存 repo 跑反例；開 PR 後把反例推上 CI 看它失敗，再還原。",
+    "error_and_edge_handling": "沒有宣告、沿用上一張或照抄以前的宣告、編號不存在、作廢、重複、版本不同、how 空白、否定句、註解、測試、無關文件、同一張 PR 拿掉線索、和 dev 比對不到，各有測試。",
+    "verification_timing": "開 PR 前在暫存 repo 跑反例；反例推上 CI 看它失敗再還原；拿已合併的 PR 倒回去量誤報與漏報。",
     "if_p_then_q": "如果每張 PR 都要引用現在的條目，拿舊資料或沒看表就交件會在 CI 失敗，不必等人發現。",
     "out_of_scope": [
       "不改共用四關引擎",
@@ -38,7 +39,7 @@
       "assessed": true,
       "owner": "bot",
       "reviewer_model": "",
-      "basis": "產品畫面不變。寫 PR 的人多一步：六個分類都要交代。沒有另一家模型核對過。"
+      "basis": "產品畫面不變，但寫 PR 的人會多一步，負擔來自三處：線索誤中時要引用無關的條目；引用的條目改了決定時要重讀；沒碰到任何一條時要列分類名稱。已拿掉每個分類的理由，只改進度或線索不必引用。誤報用 30 張已合併的 PR 量過，數字在 PR 1773；沒有請人實際試填。沒有另一家模型核對過改後的版本。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -67,26 +68,26 @@
     "author_model": "Anthropic Claude",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "工人用 --draft 帶入指紋，隨便寫一句就過關。程式只擋空白、太短、照抄與重複，其他靠盲審。",
-      "extreme_edge_tester": "換說法、放別的路徑就認不出來；測試裡留了兩個真的會放行的例子。",
-      "system_reality_checker": "dev 的必要檢查沒有要求併入前更新分支，通過之後表又改了，不重跑不會發現。單獨執行時不看還沒加進版控的檔。",
+      "frontline_opponent": "工人用 --draft 帶入指紋，寫一句空話就過關；或拿別張 PR 的宣告改幾個字。程式只擋空白、照抄條目、和以前一字不差，其他交給盲審：審查者要打開 how 對差異，不能因為檢查通過就當成守住。",
+      "extreme_edge_tester": "換說法、放別的路徑、句子裡剛好有否定字就認不出來；測試裡留了兩個真的會放行的例子。提到關鍵字但沒有碰到決定的句子，只能靠縮小看的檔與排除否定句減少，仍會誤中。",
+      "system_reality_checker": "PR 編號不等於開啟的先後：這張之後、併入之前還會有新的 PR（已發生，#1778）。改用 GitHub 給的開 PR 時間，和這支程式併入 dev 的時間比。dev 的必要檢查沒有要求併入前更新分支，通過之後表又改了，不重跑不會發現。",
       "business_guardrail_auditor": "repo 公開；交件檔只放表上已公開的文字，沒有 email、個資、金鑰與本機路徑。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "宣稱沒碰到，實際和已定條目衝突，而且沒有命中任何線索。",
+        "concrete_case": "宣稱沒碰到，實際碰到某一條，而且沒有命中任何線索。倒回去跑最近 30 張 PR 時真的發生。",
         "consequence_if_ignored": "檢查通過，被當成已經對過表。",
-        "options_ab_and_recommendation": "A（採用）：線索加分類理由，README 列出擋不住的，漏掉一次就把當時的用字加進線索。B：每張 PR 叫模型讀表比對，要付費、結果不固定，不能當必要檢查。"
+        "options_ab_and_recommendation": "A（採用）：線索看議題、模組路徑與用字，量出漏報寫進 PR，漏掉一次就補那一條的線索；審查者照樣要對表。B：每張 PR 叫模型讀表比對，要付費、結果不固定，不能當必要檢查。"
       },
       {
-        "concrete_case": "整張表放進 must_cite，用整個檔案的指紋。",
-        "consequence_if_ignored": "表上改一個字，所有 PR 的引用都失效；算得出指紋也不代表看過。",
-        "options_ab_and_recommendation": "A（採用）：逐條指紋，只算決定本身的欄位。B：must_cite 加 register.json。"
+        "concrete_case": "無關的內容誤中線索，例如文件或測試只是提到「現值」就被要求引用 S34；或整張表用一個指紋，別人改進度就讓引用失效。",
+        "consequence_if_ignored": "工人為了過關寫空話，久了整份宣告沒有人看。",
+        "options_ab_and_recommendation": "A（採用）：線索只看產品檔新增的內容，否定句、註解與測試不算；指紋逐條算，只算決定本身的欄位；拿掉每個分類的理由。B：線索全部拿掉，只靠自己宣告，承租人登入的反例就擋不住。"
       },
       {
-        "concrete_case": "關卡併入時，已經開著的 PR 都沒有宣告。",
-        "consequence_if_ignored": "全部無故變紅。",
-        "options_ab_and_recommendation": "A（採用）：編號在這張之前、分支還沒有這支程式的只提醒；併入新的 dev 之後才要補。B：一律豁免到併入，等於這幾張完全沒檢查。"
+        "concrete_case": "關卡併入時已經開著的 PR 都沒有宣告，其中有編號比這張大的。",
+        "consequence_if_ignored": "無故變紅，大家先學會繞過它。",
+        "options_ab_and_recommendation": "A（採用）：開 PR 的時間早於關卡併入的一律只提醒，並列出認出的條目；代價是這幾張不會被擋。B：分支併入新的 dev 之後就擋，會在解衝突時突然變紅。"
       }
     ],
     "premortem_reviewed_by_other_model": false,
