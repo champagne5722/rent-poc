@@ -122,34 +122,38 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
   if (who.kind === 'response') return who.response;
   const rc = who.rc;
 
-  const status = async (tx: OrgTx, id: string, caller: CancelCaller, host?: { canCancel: boolean; forOwner: boolean }): Promise<Response> => {
+  type Status = { canCancel: boolean; forOwner: boolean; cancelBy: CancelCaller[]; terminationDate: string | null; pending: { periodKeys: string[]; allocated: number } | null };
+  const status = async (tx: OrgTx, id: string, caller: CancelCaller, host?: { canCancel: boolean; forOwner: boolean }): Promise<Status> => {
     const cancelBy = await periodCancellers(tx, id, caller);
     const pending = await pendingCancellation(tx, id);
-    return jsonOk({
-      data: {
-        canCancel: host ? host.canCancel : cancelBy.includes(caller),
-        forOwner: host?.forOwner ?? false,
-        cancelBy,
-        terminationDate: await getTerminationDate(tx, id),
-        pending: pending.kind === 'pending' ? { periodKeys: pending.periodKeys, allocated: pending.allocated } : null,
-      },
-    });
+    return {
+      canCancel: host ? host.canCancel : cancelBy.includes(caller),
+      forOwner: host?.forOwner ?? false,
+      cancelBy,
+      terminationDate: await getTerminationDate(tx, id),
+      pending: pending.kind === 'pending' ? { periodKeys: pending.periodKeys, allocated: pending.allocated } : null,
+    };
   };
 
-  if (rc.kind === 'org') {
-    const host = await withTx(toDbContext(rc), async (tx): Promise<Response | null> => {
-      bindAccessContext(tx, rc);
-      // 主辦組織的人員：讀得到案件帳務設定的人才看得到。能不能取消另看 hostCancelStatus（委託範圍、角色、屋主能不能登入）
-      const read = await checkAccess(tx, 'ledger.read_case_setup', { type: 'case', id: caseId });
-      if (!read.allowed || read.grant.via !== 'host_org') return null;
-      return status(tx, caseId, 'host_org', await hostCancelStatus(tx, caseId));
-    });
-    if (host) return host;
-  }
+  // 和 POST 同一個順序：先看主辦組織的路（業者自己，或管理員代屋主），不能取消時再看案件成員的路（屋主）。
+  // 同一個帳號既是業者的成員、又是這件案件的出租人時，兩條路都要看，讀到的 canCancel 才會和實際送出取消的結果相同。
+  const asHost =
+    rc.kind === 'org'
+      ? await withTx(toDbContext(rc), async (tx): Promise<Status | null> => {
+          bindAccessContext(tx, rc);
+          // 主辦組織的人員：讀得到案件帳務設定的人才看得到。能不能取消另看 hostCancelStatus（委託範圍、角色、屋主能不能登入）
+          const read = await checkAccess(tx, 'ledger.read_case_setup', { type: 'case', id: caseId });
+          if (!read.allowed || read.grant.via !== 'host_org') return null;
+          return status(tx, caseId, 'host_org', await hostCancelStatus(tx, caseId));
+        })
+      : null;
+  if (asHost?.canCancel) return jsonOk({ data: asHost });
+  let asMember: Status | null = null;
   try {
-    return await withCaseMemberTx(rc, { caseId, action: 'ledger.cancel_periods' }, async (tx) => (tx.relations.includes('lessor') ? status(tx, tx.caseId, 'lessor') : caseNotFound()));
+    asMember = await withCaseMemberTx(rc, { caseId, action: 'ledger.cancel_periods' }, async (tx) => (tx.relations.includes('lessor') ? status(tx, tx.caseId, 'lessor') : null));
   } catch (error) {
     if (!(error instanceof Forbidden)) throw error;
-    return caseNotFound();
   }
+  const data = asMember?.canCancel ? asMember : (asHost ?? asMember);
+  return data ? jsonOk({ data }) : caseNotFound();
 }

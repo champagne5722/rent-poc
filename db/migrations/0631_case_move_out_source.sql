@@ -24,7 +24,7 @@
 --                     invalid_date 有，結束原因是提前終止，但終止日缺漏或不是存在的日期（既有異常，正常入口填不出來）
 --                     unconfirmed  舊事件的先後確定不了
 --   end_reason        started、invalid_date 時的結束原因
---   termination_date  提前終止的終止日。日期怎麼算合法，和期間重疊的鏡像（0514 的 registry.termination_date_of）是同一個函式
+--   termination_date  提前終止的終止日。日期怎麼算合法只寫在 org.termination_date_of，期間重疊的鏡像（0514）也用它
 --   end_reason_text   提前終止的原因文字（最多 200 字）
 --
 -- 以呼叫者的身分執行，只讀目前組織脈絡（app.org_id）的事件，受 org.case_events 的 RLS 限制。
@@ -32,7 +32,30 @@
 
 ALTER TABLE org.case_events ADD CONSTRAINT case_events_seq_present CHECK (seq IS NOT NULL) NOT VALID;
 
-GRANT EXECUTE ON FUNCTION registry.termination_date_of(jsonb) TO app_rw;
+-- 事件裡的終止日怎麼算合法，只寫在這裡。不是提前終止、沒有日期、或日期不存在時是空值。
+-- 0514 的 registry.termination_date_of（期間重疊的鏡像在用，app_rw 不能執行）改成轉呼叫這一個，兩邊不會各算各的。
+CREATE FUNCTION org.termination_date_of(p_payload jsonb) RETURNS date
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF p_payload ->> 'endReason' IS DISTINCT FROM 'early_termination' OR coalesce(p_payload ->> 'terminationDate', '') !~ '^\d{4}-\d{2}-\d{2}$' THEN
+    RETURN NULL;
+  END IF;
+  RETURN (p_payload ->> 'terminationDate')::date;
+EXCEPTION WHEN datetime_field_overflow OR invalid_datetime_format THEN
+  RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION org.termination_date_of(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.termination_date_of(jsonb) TO app_rw;
+
+CREATE OR REPLACE FUNCTION registry.termination_date_of(p_payload jsonb) RETURNS date
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT org.termination_date_of(p_payload)
+$$;
 
 CREATE FUNCTION org.case_move_out(p_case_id text)
 RETURNS TABLE (status text, end_reason text, termination_date date, end_reason_text text)
@@ -62,11 +85,11 @@ AS $$
   )
   SELECT CASE WHEN x.started IS NULL THEN 'unconfirmed'
               WHEN NOT x.started THEN 'none'
-              WHEN x.payload ->> 'endReason' = 'early_termination' AND registry.termination_date_of(x.payload) IS NULL THEN 'invalid_date'
+              WHEN x.payload ->> 'endReason' = 'early_termination' AND org.termination_date_of(x.payload) IS NULL THEN 'invalid_date'
               ELSE 'started'
          END,
          CASE WHEN x.started THEN CASE x.payload ->> 'endReason' WHEN 'expiry' THEN 'expiry' WHEN 'early_termination' THEN 'early_termination' END END,
-         CASE WHEN x.started THEN registry.termination_date_of(x.payload) END,
+         CASE WHEN x.started THEN org.termination_date_of(x.payload) END,
          CASE WHEN x.started AND x.payload ->> 'endReason' = 'early_termination' THEN nullif(btrim(left(x.payload ->> 'endReasonText', 200)), '') END
     FROM effective x
 $$;

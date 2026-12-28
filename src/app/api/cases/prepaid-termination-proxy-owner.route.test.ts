@@ -5,11 +5,12 @@ import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate } from '@/lib/case-store/entry-test-kit';
 import { confirmReceipt } from '@/lib/ledger/receipts';
-import { actAsAccount, json, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '@/lib/mandate-requests/test-kit';
+import { resolveRequestContext } from '@/lib/auth/login-flow';
+import { actAsAccount, json, loginNow, ownerAccount, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '@/lib/mandate-requests/test-kit';
+import { createOwnerOrg } from '@/lib/orgs/onboarding';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
 import { withTx } from '@/lib/pg/database';
 import { LEDGER_TEST_TERMS, ledgerFacts, recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
-import { actAsContext } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { confirmRequest, proxyToAccepted } from '@/lib/proxy-requests/proxy-management-kit';
@@ -245,19 +246,84 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
 });
 
 describe('屋主能登入時照舊由屋主取消，業者不得超出委託範圍', () => {
-  it('出租人除了代辦帳號，還有一位能登入的屋主：由那位屋主取消，管理員不能', async () => {
-    const { caseId } = await proxyManagedLease({ scopes: NO_RENT, state: 'settling' });
-    const real = newUlid();
-    await pk.registry(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'real-owner@example.com', '共有人')`, [real]);
-    await inOrg((tx) =>
-      tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessor', tstzrange(now() - interval '1 day', NULL, '[)'))`, [newUlid(), caseId, real]),
+  /** 加一位出租人。ended 是 true 時案件關係昨天已經結束。 */
+  const addLessor = (caseId: string, partyId: string, ended = false) =>
+    inOrg((tx) =>
+      tx.query(
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
+         VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessor', tstzrange(now() - interval '2 days', CASE WHEN $4 THEN now() - interval '1 day' END, '[)'))`,
+        [newUlid(), caseId, partyId, ended],
+      ),
     );
+  const partyOf = async (email: string) => (await pk.registry<{ id: string }>(`SELECT id FROM control.parties WHERE email = $1`, [email]))[0].id;
+  const NOT_READY = '這些期別由屋主取消，但目前沒有一位屋主有可以登入操作的帳號';
+
+  it('出租人除了代辦帳號，還有一位真的能登入操作的屋主（走登入與建立組織建出來的帳號）：由那位屋主取消，管理員不能', async () => {
+    const { caseId } = await proxyManagedLease({ scopes: NO_RENT, state: 'settling' });
+    const real = await ownerAccount(pk, 'real-owner@example.com', '共有人');
+    await addLessor(caseId, real.partyId);
     as('admin');
-    expect(await json(await settle(caseId))).toMatchObject({ cancelBy: ['lessor'], callerCanCancel: false });
+    const blocked = await json(await settle(caseId));
+    expect(blocked).toMatchObject({ cancelBy: ['lessor'], callerCanCancel: false });
+    expect(blocked).not.toHaveProperty('lessorNotReady');
+    expect(blocked.error).toContain('請屋主登入後開啟這個案件');
     expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
-    actAsContext({ kind: 'party', userId: newUlid(), partyId: real, requestId: 't' });
+    actAsAccount(real, 'owner');
+    expect(await cancelStatus(caseId)).toMatchObject({ canCancel: true, forOwner: false, cancelBy: ['lessor'] });
     expect((await cancel(caseId)).status).toBe(200);
     expect(await audits(caseId)).toEqual([{ cancelled_count: 2 }]);
+  }, 60_000);
+
+  // 「能登入」看的是本人真的有帳號、有效的案件關係，而且從正常入口走得到按鈕，不是有一筆非代辦的當事人紀錄。
+  // 這兩種都還不能：訊息照實寫，但不因此讓管理員代為取消（出租人的 Email 是業者能填的，「沒有帳號」不能當成代為取消的依據）。
+  it.each([
+    ['只有當事人紀錄，沒有帳號', async (email: string) => (await pk.registry(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '共有人')`, [newUlid(), email]), null)],
+    ['有帳號，但還沒建立組織（登入過，屋主頁進不去）', async (email: string) => (await loginNow(pk, email)).token],
+  ])('另一位出租人不是代辦帳號，但%s：仍由屋主取消，訊息寫明屋主還沒有能登入操作的帳號；管理員不能代為取消', async (_name, prepare) => {
+    const { caseId } = await proxyManagedLease({ scopes: NO_RENT, state: 'settling' });
+    const before = await books(caseId);
+    const loggedIn = await prepare('co-owner@example.com');
+    await addLessor(caseId, await partyOf('co-owner@example.com'));
+    as('admin');
+    const blocked = await json(await settle(caseId));
+    expect(blocked).toMatchObject({ ...PENDING, cancelBy: ['lessor'], callerCanCancel: false, lessorNotReady: true });
+    expect(blocked.error).toContain(NOT_READY);
+    expect(blocked.error).toContain('建立屋主組織');
+    expect(await cancelStatus(caseId)).toMatchObject({ canCancel: false, forOwner: false, cancelBy: ['lessor'] });
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+    expect(await books(caseId)).toEqual(before);
+    expect(await audits(caseId)).toEqual([]);
+
+    // 屋主登入、建立屋主組織之後：就是能登入操作的屋主，照常取消
+    const token = loggedIn ?? (await loginNow(pk, 'co-owner@example.com')).token;
+    expect((await createOwnerOrg(token, { name: '共有人' }, { now: new Date() })).status).toBe('ok');
+    const rc = await resolveRequestContext(token, new Date(), 'test');
+    if (rc.kind !== 'org') throw new Error('建完組織後應該是組織身分');
+    const owner = { orgId: rc.orgId, partyId: rc.partyId, userId: rc.userId };
+    as('admin');
+    expect(await json(await settle(caseId))).not.toHaveProperty('lessorNotReady');
+    actAsAccount(owner, 'owner');
+    expect((await cancel(caseId)).status).toBe(200);
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  }, 60_000);
+
+  it('能登入操作的那一位，出租人關係已經結束：不算數；剩下的出租人都是代辦帳號，由管理員代屋主取消', async () => {
+    const { caseId } = await proxyManagedLease({ scopes: NO_RENT, state: 'settling' });
+    const former = await ownerAccount(pk, 'former-owner@example.com', '前共有人');
+    await addLessor(caseId, former.partyId, true);
+    as('admin');
+    expect(await json(await settle(caseId))).toMatchObject({ cancelBy: ['host_admin_for_owner'], callerCanCancel: true });
+    actAsAccount(former, 'owner');
+    expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
+  }, 60_000);
+
+  it('判斷只對自己組織的案件作答：別的組織、不存在的案件一律回 not_ready，不會回「全部是代辦帳號」', async () => {
+    const { caseId } = await proxyManagedLease({ scopes: NO_RENT, state: 'settling' });
+    const signIn = (orgId: string, id: string) => withTx({ kind: 'org', orgId, partyId: practice.partyId }, async (tx) => (await tx.query<{ s: string }>('SELECT registry.case_lessor_sign_in($1) AS s', [id])).rows[0].s);
+    expect(await signIn(practice.orgId, caseId)).toBe('proxy_only');
+    const other = await verifiedPractice(pk, 'practice-b@example.com');
+    expect(await signIn(other.orgId, caseId)).toBe('not_ready');
+    expect(await signIn(practice.orgId, newUlid())).toBe('not_ready');
   }, 60_000);
 
   it('Email 用了保留網域、但不是代辦申請建立的帳號：不算代辦帳號，管理員不能代為取消', async () => {

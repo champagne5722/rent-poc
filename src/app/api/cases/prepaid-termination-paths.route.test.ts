@@ -43,11 +43,15 @@ beforeEach(async () => {
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   await kit.asOwner(async (db) => {
     await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生'), ($2, 'stranger@example.com', '路人') ON CONFLICT DO NOTHING`, [WANG, STRANGER]);
+    // 王先生是真的能登入操作的屋主：有帳號，也是乙組織的成員（屋主頁要組織身分）。只有當事人紀錄的屋主在 prepaid-termination-proxy-owner.route.test.ts
+    await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [WANG_USER, WANG]);
+    await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgB, WANG_USER]);
   });
 });
 afterEach(() => setMailer(undefined));
 
 const WANG = newUlid();
+const WANG_USER = newUlid();
 const STRANGER = newUlid();
 const TERMINATION = '2026-11-20';
 type Scope = 'repair' | 'handover' | 'rent_collection' | 'deposit_management';
@@ -65,7 +69,7 @@ const taipeiDay = (offsetDays = 0): string => new Intl.DateTimeFormat('en-CA', {
 
 const asPractice = (role: OrgRole = 'admin') =>
   actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
-const asOwnerOrg = () => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: WANG, role: 'admin', requestId: 't' });
+const asOwnerOrg = () => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: WANG_USER, partyId: WANG, role: 'admin', requestId: 't' });
 const asParty = (partyId: string) => actAsContext({ kind: 'party', userId: newUlid(), partyId, requestId: 't' });
 
 const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
@@ -548,5 +552,23 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
     expect(body.error).toContain('不是存在的日期');
     expect(await stateOf(caseId)).toBe('settling');
     expect(await history(caseId)).toEqual([]);
+  });
+});
+
+// 第二次盲審指出的缺口：同一個帳號既是主辦組織的成員、又是案件的出租人時，讀取（GET）與寫入（POST）必須給同一個答案。
+describe('同一個帳號既是業者的成員，又是這件案件的出租人', () => {
+  /** 王先生（案件的出租人）同時是業者組織的成員。 */
+  async function asBoth(role: OrgRole): Promise<void> {
+    await kit.asOwner((db) => db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, WANG_USER, role]));
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: WANG_USER, partyId: WANG, role, requestId: 't' });
+  }
+
+  it.each(['admin', 'staff', 'viewer'] as const)('%s：輪到屋主取消時，讀取說能不能取消，和實際送出取消的結果相同', async (role) => {
+    const { caseId } = await seedManaged({ scopes: NO_RENT, state: 'settling' });
+    await asBoth(role);
+    const { canCancel } = (await cancelStatus(caseId)).data as { canCancel: boolean };
+    const posted = await cancel(caseId);
+    expect({ role, canCancel, cancelled: posted.status === 200 }).toEqual({ role, canCancel, cancelled: canCancel });
+    expect(await books(caseId)).toEqual(canCancel ? AFTER_CANCEL : BEFORE_CANCEL);
   });
 });

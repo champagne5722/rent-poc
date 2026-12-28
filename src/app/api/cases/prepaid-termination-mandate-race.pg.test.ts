@@ -141,6 +141,51 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
     expect(await books(second.caseId)).toEqual(AFTER_CANCEL);
   });
 
+  // 主控 2026-12-29 第二次退回後的定案：授權的先後以「判斷和寫入在同一個交易、照固定的鎖順序」為準。
+  // 委託終止和取消互相排隊（上面幾項）。執業資格與任職不在這把鎖底下：判斷之後才被另一個交易改掉，視為取消先成立，可以接受，
+  // 不為此多鎖資格的表。這一項把這個語意寫下來：哪一邊先成立，就照哪一邊。
+  describe('業者的執業資格（專任管理人員的任職）與取消的先後', () => {
+    const LAPSE = `UPDATE registry.practitioner_employments SET state = $2, ended_on = $3::date
+                    WHERE certificate_kind = 'rental_housing_manager' AND entity_id = (SELECT id FROM registry.practice_entities WHERE org_id = $1)`;
+    const lapse = () => kit.asOwner((x) => x.query(LAPSE, [kit.orgA, 'lapsed', '2026-02-01']));
+    const restore = () => kit.asOwner((x) => x.query(LAPSE, [kit.orgA, 'verified', null]));
+
+    it('資格喪失先成立（已提交）：業者的取消被拒絕，帳不變，改由屋主取消', async () => {
+      const { caseId } = await settlingLease();
+      await lapse();
+      try {
+        expect(await cancel(practice, caseId)).toEqual(NOT_FOUND);
+        expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+        expect(await cancel(owner, caseId)).toEqual(CANCELLED);
+        expect(await books(caseId)).toEqual(AFTER_CANCEL);
+      } finally {
+        await restore();
+      }
+    });
+
+    it('取消先成立（同一個交易已經判斷完、還沒寫入時，資格才被另一個交易改掉並提交）：取消算數；之後的案件輪到屋主', async () => {
+      const { caseId } = await settlingLease();
+      const next = await settlingLease();
+      // 停在判斷之後、寫入之前：誰能取消（periodCancellers）已經讀完，接著才讀終止日與改期別
+      const paused = pausable.pauseAfter(/org\.case_move_out\(/);
+      const cancelling = cancel(practice, caseId);
+      try {
+        await paused.reached;
+        await lapse();
+        paused.resume();
+        expect(await cancelling).toEqual(CANCELLED);
+        expect(await books(caseId)).toEqual(AFTER_CANCEL);
+        // 資格已經喪失：下一件案件業者不能取消，由屋主取消
+        expect(await cancel(practice, next.caseId)).toEqual(NOT_FOUND);
+        expect(await cancel(owner, next.caseId)).toEqual(CANCELLED);
+      } finally {
+        paused.resume();
+        await cancelling.catch(() => {});
+        await restore();
+      }
+    });
+  });
+
   it(`業者取消、屋主取消與委託終止同時送出 ${ROUNDS} 回：沒有互等；期別只被取消一次，轉回預收的金額只有一份`, async () => {
     for (let round = 0; round < ROUNDS; round += 1) {
       const { caseId, mandateCaseId } = await settlingLease();

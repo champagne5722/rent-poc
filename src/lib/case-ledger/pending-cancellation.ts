@@ -1,7 +1,7 @@
 import { listAllocations } from '../ledger/receipt-reads';
 import type { OrgTx } from '../pg/with-tx';
 import { allocatedAmount, cancelPeriodsAfter } from '../receivables';
-import { periodCancellers, type CancelCaller, type PeriodCanceller } from './cancel-authority';
+import { lessorSignIn, periodCancellers, type CancelCaller, type PeriodCanceller } from './cancel-authority';
 import { listPeriods } from './reads';
 import { hasCancelForOwnerAccess, leaseTermBounds, readTermination, withinTerm } from './terminate';
 
@@ -71,6 +71,8 @@ export type PeriodsCloseBlocker =
       cancelBy: PeriodCanceller[];
       /** 被擋的這個人自己能不能取消。 */
       callerCanCancel: boolean;
+      /** 由屋主取消，但目前沒有一位屋主能自己登入操作（沒有帳號，或還沒建立組織）。只有這種情況才有這個欄位。 */
+      lessorNotReady?: true;
     }
   | { reason: 'termination_date_unusable'; problem: UnusableTermination; terminationDate: string | null; termStart: string | null; termEnd: string | null };
 
@@ -88,6 +90,7 @@ export async function periodsCloseBlocker(tx: OrgTx, caseId: string, caller: Can
   const cancelBy = await periodCancellers(tx, caseId, caller, now);
   // 代屋主取消只限管理員，按的人是業務人員時照實說他不能取消
   const forOwner = caller === 'host_org' && cancelBy.includes('host_admin_for_owner') && (await hasCancelForOwnerAccess(tx, caseId));
+  const lessorNotReady = cancelBy.includes('lessor') && (await lessorSignIn(tx, caseId)) === 'not_ready';
   return {
     reason: 'periods_pending_cancellation',
     terminationDate: pending.terminationDate,
@@ -95,6 +98,7 @@ export async function periodsCloseBlocker(tx: OrgTx, caseId: string, caller: Can
     allocated: pending.allocated,
     cancelBy,
     callerCanCancel: cancelBy.includes(caller) || forOwner,
+    ...(lessorNotReady ? { lessorNotReady } : {}),
   };
 }
 
@@ -127,6 +131,10 @@ export function periodsCloseBlockerText(blocker: PeriodsCloseBlocker, then: '記
       : `${who}：請管理員在這個案件的${CANCEL_SECTION}按${CANCEL_BUTTON}。取消之後，再${then}`;
   }
   if (blocker.callerCanCancel) return `${what}你可以取消：請先在這個案件的${CANCEL_SECTION}按${CANCEL_BUTTON}，再${then}`;
+  if (blocker.lessorNotReady) {
+    // 不寫「請屋主登入」就結束：屋主現在登入也走不到按鈕。照實寫還缺什麼
+    return `${what}這些期別由屋主取消，但目前沒有一位屋主有可以登入操作的帳號。請屋主用自己的 Email 登入、建立屋主組織後開啟這個案件，在${CANCEL_SECTION}按${CANCEL_BUTTON}。屋主取消之後，再${then}`;
+  }
   if (blocker.cancelBy.includes('lessor')) {
     return `${what}這些期別由屋主取消：請屋主登入後開啟這個案件，在${CANCEL_SECTION}按${CANCEL_BUTTON}。屋主取消之後，再${then}`;
   }

@@ -1,4 +1,4 @@
-import { lessorsCannotSignIn } from '../case-ledger/cancel-authority';
+import { lessorSignIn } from '../case-ledger/cancel-authority';
 import { hasValidMandate } from '../case-store';
 import type { CaseRecord } from '../case-store';
 import { releasePanelView } from '../mandate-end-view';
@@ -20,5 +20,5 @@ export async function readRelease(tx: OrgTx, record: Pick<CaseRecord, 'id' | 'ca
   if (record.state !== 'move_out' || record.caseKind !== 'lease' || record.businessType !== 'managed') return null;
   const view = releasePanelView({ caseKind: record.caseKind, businessType: record.businessType, state: record.state, isHost: true, canTerminate: false, canRelease, mandateEnded: !(await hasValidMandate(tx, record.id)) });
   if (view?.mode !== 'host') return null;
-  return { canRelease: view.canRelease, ownerCannotSignIn: await lessorsCannotSignIn(tx, record.id) };
+  return { canRelease: view.canRelease, ownerCannotSignIn: (await lessorSignIn(tx, record.id)) === 'proxy_only' };
 }

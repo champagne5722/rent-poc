@@ -20,11 +20,15 @@ import type { OrgTx } from '../pg/with-tx';
 //   屋主在退租中取消之後，退租不能再取消（cancelMoveOut 擋下）：取消應收期別不能復原。
 // 其他狀態沒有人能取消。
 //
-// 屋主使用代辦帳號（沒有人能登入，registry.case_lessors_cannot_sign_in）時，「屋主」那一格沒有人能按：
-// - 代管租賃：改由業者的管理員代屋主取消（host_admin_for_owner），稽核寫明代屋主。條件和屋主自己取消時完全相同，
-//   所以只在結算或「結束此案件」會被擋下的時候才有這一格，不是給業者多一項平常能用的權限。
-//   出租人裡只要有一位能登入，就照舊由屋主取消。
-// - 包租：結算中本來就由主辦組織取消，不需要代替。退租中只有屋主有出口，主辦組織照正常流程走到結算中，不會卡住。
+// 屋主能不能自己登入操作，只有一個判斷：資料庫函式 registry.case_lessor_sign_in（lessorSignIn，migration 0630），回三種。
+// - `proxy_only`：現在的出租人全部使用代辦帳號，沒有人能登入，「屋主」那一格沒有人能按。
+//   - 代管租賃：改由業者的管理員代屋主取消（host_admin_for_owner），稽核寫明代屋主。條件和屋主自己取消時完全相同，
+//     所以只在結算或「結束此案件」會被擋下的時候才有這一格，不是給業者多一項平常能用的權限。
+//   - 包租：結算中本來就由主辦組織取消，不需要代替。退租中只有屋主有出口，主辦組織照正常流程走到結算中，不會卡住。
+// - `ready`：至少一位出租人有自己的帳號、有效的案件關係，而且帳號已經加入組織（屋主頁進得去）。由屋主取消。
+// - `not_ready`：有不是代辦帳號的出租人，但沒有一位能自己登入操作（沒有帳號，或還沒建立組織）。仍然由屋主取消，
+//   不擴大業者的權限：出租人的 Email 是業者能填的，「沒有帳號」不能當成代為取消的依據。
+//   擋下的訊息照實寫屋主還沒有能登入操作的帳號，以及屋主要先做什麼（pending-cancellation.ts）。
 //
 // 呼叫端必須在已切到案件所在組織的交易內呼叫（組織交易，或 withCaseMemberTx 的 fn 內）：委託與包租的判定都看 app.org_id。
 
@@ -43,10 +47,13 @@ export function cancelStateAllowed(state: string, caller: CancelCaller): boolean
   return state === 'settling' || (state === 'move_out' && caller !== 'host_org');
 }
 
-/** 這件案件現在的出租人是不是全部使用代辦帳號，沒有人能登入。 */
-export async function lessorsCannotSignIn(tx: OrgTx, caseId: string): Promise<boolean> {
-  const { rows } = await tx.query<{ none: boolean }>('SELECT registry.case_lessors_cannot_sign_in($1) AS none', [caseId]);
-  return rows[0].none;
+/** 這件案件現在的出租人有沒有人能自己登入操作（檔頭的三種）。 */
+export type LessorSignIn = 'ready' | 'proxy_only' | 'not_ready';
+
+/** 出租人能不能自己登入操作，唯一的判斷。取消由誰做、擋下的訊息、業者案件頁的說明都用它。 */
+export async function lessorSignIn(tx: OrgTx, caseId: string): Promise<LessorSignIn> {
+  const { rows } = await tx.query<{ state: LessorSignIn }>('SELECT registry.case_lessor_sign_in($1) AS state', [caseId]);
+  return rows[0].state;
 }
 
 /**
@@ -68,7 +75,7 @@ export async function periodCancellers(tx: OrgTx, caseId: string, caller: Cancel
     case 'sublease':
       return settling ? ['host_org'] : [];
     case 'master_lease': {
-      const lessor = (await masterLeaseReleasable(tx, caseId, now)) === 'ok' && !(await lessorsCannotSignIn(tx, caseId));
+      const lessor = (await masterLeaseReleasable(tx, caseId, now)) === 'ok' && (await lessorSignIn(tx, caseId)) !== 'proxy_only';
       if (settling) return lessor ? ['host_org', 'lessor'] : ['host_org'];
       return lessor ? ['lessor'] : [];
     }
@@ -77,7 +84,7 @@ export async function periodCancellers(tx: OrgTx, caseId: string, caller: Cancel
       if (settling && checkOnBehalf(facts, 'rent_collection') === null) return ['host_org'];
       // 退租中：委託已失效（registry.on_behalf_mandate 回零列，和「結束此案件」同一個判定）屋主才有出口
       if (!settling && facts !== null) return [];
-      return (await lessorsCannotSignIn(tx, caseId)) ? ['host_admin_for_owner'] : ['lessor'];
+      return (await lessorSignIn(tx, caseId)) === 'proxy_only' ? ['host_admin_for_owner'] : ['lessor'];
     }
     default:
       // 委託管理、委託租賃案件沒有應收期別
