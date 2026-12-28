@@ -209,6 +209,8 @@ export function submitFailureResponse(failure: { reason: SubmitFailure; missing?
       return jsonError(409, '案件沒有有效的承租人，沒有人能確認', 'no_lessee');
     case 'current_unavailable':
       return jsonError(409, '有設備在存檔之後已汰換、搬走或不再使用，請重新選現在的設備', 'current_unavailable');
+    case 'not_in_move_out':
+      return jsonError(409, '案件必須在退租中，才能送出退租點交。請先發起退租', 'not_in_move_out');
   }
 }
 

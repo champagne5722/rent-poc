@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { getCase } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { startMoveOut } from '@/lib/inspection-records';
@@ -15,7 +16,8 @@ import { inHostOrgTx, moveOutFailureResponse } from '@/lib/inspection-records/ro
 //   提前終止：`{ endReason: 'early_termination', terminationDate: 'YYYY-MM-DD', reason: '1 到 200 字' }`
 //   包租案件提前終止另加 `terminatedByLessor`（必填，是不是屋主提前終止），是 true 時另加 `knownOn`（知悉日，不得晚於今天）。
 //   沒有本文時照舊發起，事件的 endReason 是 null。畫面必須送結束原因。
-// 回應：200 { data: { state: 'move_out', subleaseNotice } }。
+// 回應：200 { data: { state, subleaseNotice } }。state 平常是 'move_out'。
+//   退租點交在更早之前就已經完成的舊資料（#1720），發起的當下會照規則重新評估並直接進結算中，這時 state 是 'settling'。
 //   subleaseNotice 只在屋主提前終止包租時有值（R12）：`{ deadline, subleaseCaseIds, total }`，deadline 是知悉的次日起五日內的最後一天
 //   （條例第 30 條第 1 項）。底下有還沒結束的轉租案件時，主辦組織收到站內通知。轉租案件不自動結束。其他情況是 null。
 // 錯誤：400 結束原因格式有誤、400 out_of_term（終止日不在租期內）、400 terminated_by_required、400 known_on_required、
@@ -30,6 +32,8 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     if (!parsed.ok) return jsonError(400, parsed.message, 'invalid_end_reason');
     const result = await startMoveOut(tx, { caseId, actorPartyId: rc.partyId, endReason: parsed.value });
     if (!result.ok) return moveOutFailureResponse(result.reason, 'start');
-    return jsonOk({ data: { state: result.state, subleaseNotice: 'subleaseNotice' in result ? result.subleaseNotice : null } });
+    // 發起之後可能已經照規則推進（#1720），回案件現在的狀態
+    const state = (await getCase(tx, caseId))?.state ?? result.state;
+    return jsonOk({ data: { state, subleaseNotice: 'subleaseNotice' in result ? result.subleaseNotice : null } });
   });
 }

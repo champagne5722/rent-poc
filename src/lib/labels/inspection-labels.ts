@@ -136,7 +136,7 @@ export const INSPECTION_ERROR_TEXT: Record<string, string> = {
   record_is_draft: '草稿不接受補充紀錄，請直接修改內容。',
   too_many: '照片張數已達上限。',
   too_many_photos: '補充紀錄最多 3 張照片。',
-  not_in_move_out: '案件必須在退租中，才能建立退租點交。請先發起退租。',
+  not_in_move_out: '案件必須在退租中，才能建立或送出退租點交。請先發起退租。',
   inspection_submitted: '退租點交已經送出，不能取消退租。',
   not_move_out: '只有退租點交能記催告與標記視為完成。',
   noticed_in_future: '催告日不得晚於今天。',

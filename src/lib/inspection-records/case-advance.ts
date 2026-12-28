@@ -15,6 +15,8 @@ type SettlingResultVia = Extract<SettlingResult, { ok: true }>['via'];
 //   租賃代管、包租與轉租案件要等點交證明完成（MIL-138），所以這時不推進，result 是 prerequisites_missing。
 // - 出租方標記視為完成（markDeemedCompleted）：催告路徑，任何案件種類都能推進。
 // - MIL-138 段二：點交證明全員完成之後，呼叫 advanceCaseAfterMoveOutInspection(tx, { caseId, certificateCompleted: true })。
+// - 發起退租之後（startMoveOut）與「重新檢查」（reevaluateMoveOut）：前提在案件不是退租中時就已經成立的案件，
+//   原本只在前提成立的那一刻評估一次，之後永遠卡在退租中（#1720）。所以前提一律從資料庫讀，任何時候重新評估，答案都相同。
 //
 // 不做任何押金的結算、扣抵與返還。close 的未結事實見 MOVE_OUT_CLOSE_FIXED_FACTS。
 
@@ -39,8 +41,8 @@ export interface AdvanceInput {
   certificateCompleted?: boolean;
   /** 業者已記錄點交證明在系統外完成（MIL-254）。只有 recordCertificateExternalCompletion 傳 true。 */
   certificateExternallyCompleted?: boolean;
-  /** 觸發的人，寫進案件事件。 */
-  actorPartyId: string;
+  /** 觸發的人，寫進案件事件。系統排程觸發時是 null。 */
+  actorPartyId: string | null;
   /** 案件事件發生的時間，預設是現在。 */
   now?: Date;
 }
@@ -60,12 +62,14 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
     [input.caseId],
   );
   const moveOutRecordState = rows[0]?.state ?? null;
+  // 點交證明的兩個前提也從資料庫讀（#1720）：呼叫端傳的旗標只代表「剛剛發生」，重新評估時沒有人傳
+  const stored = await storedCertificateFacts(tx, input.caseId);
   const facts = {
     caseKind: kase.caseKind,
     businessType: kase.businessType,
     moveOutRecordState,
-    certificateCompleted: input.certificateCompleted === true,
-    certificateExternallyCompleted: input.certificateExternallyCompleted === true,
+    certificateCompleted: input.certificateCompleted === true || stored.completed,
+    certificateExternallyCompleted: input.certificateExternallyCompleted === true || stored.external,
     // 已標記視為完成。只登錄催告不算：所定期限必須已屆至，而且出租方標記了
     demandNoticeRecorded: moveOutRecordState === DEEMED_COMPLETED_STATE,
   };
@@ -73,8 +77,22 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
   const decision = canAdvanceToSettling(facts);
   if (!decision.ok) return { advanced: false, reason: 'prerequisites_missing', missing: decision.missing };
 
-  const result = await dispatch(tx, input.caseId, caseInputFor(decision.via), { actor: { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) });
+  const result = await dispatch(tx, input.caseId, caseInputFor(decision.via), { actor: input.actorPartyId === null ? undefined : { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) });
   return result.ok ? { advanced: true, via: decision.via } : { advanced: false, reason: 'rejected' };
+}
+
+/** 還有效（沒撤回）的那一筆退租點交：點交證明有沒有全員簽完，有沒有記錄在系統外完成。 */
+async function storedCertificateFacts(tx: OrgTx, caseId: string): Promise<{ completed: boolean; external: boolean }> {
+  const { rows } = await tx.query<{ completed: boolean; external: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM org.inspection_certificates c
+                     WHERE c.inspection_id = r.id AND c.org_id = r.org_id AND c.state = 'completed') AS completed,
+            EXISTS (SELECT 1 FROM org.inspection_external_completions x
+                     WHERE x.inspection_id = r.id AND x.org_id = r.org_id) AS external
+       FROM org.inspection_records r
+      WHERE r.case_id = $1 AND r.kind = 'move_out' AND r.state <> 'withdrawn' AND r.org_id = current_setting('app.org_id', true)`,
+    [caseId],
+  );
+  return rows[0] ?? { completed: false, external: false };
 }
 
 function caseInputFor(via: SettlingResultVia): CaseInput {

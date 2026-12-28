@@ -118,6 +118,16 @@ export async function findRecord(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
+/**
+ * 退租點交能不能往前走（送出、確認、視為完成）：案件必須在退租中（#1720）。入住點交不受限。
+ * 必須在鎖住紀錄之後呼叫：取消退租也先鎖同一筆紀錄，兩邊依序進行，這裡讀到的才是取消之後的案件狀態。
+ */
+export async function moveOutRecordCanProgress(tx: OrgTx, record: Pick<InspectionRecord, 'kind' | 'caseId'>): Promise<boolean> {
+  if (record.kind !== 'move_out') return true;
+  const { rows } = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1 AND org_id = ${ORG}`, [record.caseId]);
+  return rows[0]?.state === 'move_out';
+}
+
 export interface RequiredLessee {
   partyId: string;
   relation: 'lessee' | 'co_lessee';
@@ -469,7 +479,8 @@ export async function updateDraft(tx: OrgTx, input: { caseId: string; recordId: 
 }
 
 /** current_unavailable：草稿選的現在的動產，送出時已汰換、搬走或不再使用，必須重選。 */
-export type SubmitFailure = 'not_found' | 'invalid_transition' | 'incomplete' | 'no_lessee' | 'current_unavailable';
+/** not_in_move_out：退租點交只在案件退租中時送得出去（#1720）。取消退租後留下的草稿，要重新發起退租才能送。 */
+export type SubmitFailure = 'not_found' | 'invalid_transition' | 'incomplete' | 'no_lessee' | 'current_unavailable' | 'not_in_move_out';
 
 export type SubmitResult =
   | { ok: true; view: InspectionView; notices: NotifyReceipt[] }
@@ -503,6 +514,7 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
   if (!record) return { ok: false, reason: 'not_found' };
   const decision = decideHandoverRecordTransition(record.state, { type: 'submit' });
   if (!decision.ok) return { ok: false, reason: 'invalid_transition' };
+  if (!(await moveOutRecordCanProgress(tx, record))) return { ok: false, reason: 'not_in_move_out' };
   const missing = missingForSubmit(record);
   if (missing.length > 0) return { ok: false, reason: 'incomplete', missing };
   const lessees = await requiredLessees(tx, input.caseId);
@@ -783,6 +795,8 @@ async function applyConfirmation(
   const { caseId, now } = input;
   const record = await findRecord(tx, caseId, { id: input.recordId }, input.audience, true);
   if (!record) return { ok: false, reason: 'not_found' };
+  // 退租點交只在案件退租中時確認（#1720）：否則確認完成的那一刻不會推進案件，之後也沒有人再評估
+  if (!(await moveOutRecordCanProgress(tx, record))) return { ok: false, reason: 'invalid_transition' };
   const required = await requiredLessees(tx, caseId);
   const confirmed = await confirmedPartyIds(tx, record.id);
   const decision = decideLesseeConfirmation({

@@ -14,6 +14,7 @@ import type { OrgRole } from '@/lib/request-context';
 import type { EquipmentAnnexRow } from '@/lib/types';
 import { POST as postStart } from './[id]/move-out/route';
 import { POST as postCancel } from './[id]/move-out/cancel/route';
+import { POST as postReevaluate } from './[id]/move-out/reevaluate/route';
 import { POST as postCreate } from './[id]/inspections/route';
 import { PATCH as patchDraft } from './[id]/inspections/[inspectionId]/route';
 import { POST as postSubmit } from './[id]/inspections/[inspectionId]/submit/route';
@@ -657,5 +658,132 @@ describe('結案時寫回資產（ADR-0094「結束：把結果寫回資產」�
     const other = await getCaseHistory(jsonReq('GET'), ids(propertyId));
     const missing = await getCaseHistory(jsonReq('GET'), ids(newUlid()));
     expect(await snap(other)).toEqual(await snap(missing));
+  });
+});
+
+// #1720 走進死路 1：退租點交在案件生效中被確認。重現步驟照獨立稽核（dev 05cd30b）。
+describe('退租點交在案件生效中不得往前走（#1720）', () => {
+  /** 發起退租、建退租點交草稿並填完、取消退租。回傳草稿的 ID，案件回到生效中。 */
+  async function draftLeftAfterCancel(caseId: string): Promise<string> {
+    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    const created = await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId));
+    expect(created.status).toBe(201);
+    const id = (await json(created)).data.record.id as string;
+    expect((await patchDraft(jsonReq('PATCH', MOVE_OUT_FILLED), rec(caseId, id))).status).toBe(200);
+    expect((await postCancel(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    expect(await caseState(caseId)).toBe('active');
+    return id;
+  }
+  const recordState = (id: string) => inA(async (tx) => (await tx.query<{ state: string }>(`SELECT state FROM org.inspection_records WHERE id = $1`, [id])).rows[0].state);
+
+  it('取消退租後留下的草稿：案件生效中時送不出去（409 not_in_move_out），草稿不變', async () => {
+    const { caseId } = await seedCase();
+    const id = await draftLeftAfterCancel(caseId);
+    const res = await postSubmit(jsonReq('POST'), rec(caseId, id));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('not_in_move_out');
+    expect(await recordState(id)).toBe('draft');
+  });
+
+  it.each(['self', 'sublease', 'master_lease'] as const)('%s：重新發起退租後沿用草稿，送出並確認後案件照規則往前走，不會卡住', async (variant) => {
+    const { caseId, lessees } = await seedCase({ variant });
+    const id = await draftLeftAfterCancel(caseId);
+    expect((await postSubmit(jsonReq('POST'), rec(caseId, id))).status).toBe(409);
+    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    expect((await postSubmit(jsonReq('POST'), rec(caseId, id))).status).toBe(200);
+    asTenant(lessees[0]);
+    expect((await tenantConfirm(jsonReq('POST'), rec(caseId, id))).status).toBe(200);
+    // 租賃自管：雙方確認就進結算中。轉租與包租要等點交證明，留在退租中（出口是點交證明或催告，另有測試）
+    expect(await caseState(caseId)).toBe(variant === 'self' ? 'settling' : 'move_out');
+  });
+
+  // 修正之前留下的資料：退租點交在案件生效中就被確認。用資料庫直接做出這個狀態（修正後 API 走不到）
+  /** 退租點交已確認，案件卻在指定的狀態。回傳紀錄 ID。 */
+  async function confirmedWhile(caseId: string, lessee: string, state: 'active' | 'move_out'): Promise<string> {
+    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    const id = await submitted(caseId, 'move_out');
+    // 稽核的重現：確認的那一刻案件在生效中，所以沒有推進
+    await inA((tx) => tx.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]));
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: lessee }, (tx) => tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation, confirmed_at, method) VALUES ($1, $2, $3, $4, $5, 'lessee', now(), 'link')`, [newUlid(), kit.orgA, caseId, id, lessee]));
+    await inA((tx) => tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]));
+    if (state === 'move_out') await inA((tx) => tx.query(`UPDATE org.cases SET state = 'move_out' WHERE id = $1`, [caseId]));
+    asOrg();
+    return id;
+  }
+
+  it('舊資料：退租點交在生效中已確認的案件，再發起退租的當下照規則進結算中，不會卡在退租中', async () => {
+    const { caseId, lessees } = await seedCase();
+    await confirmedWhile(caseId, lessees[0], 'active');
+    const res = await postStart(jsonReq('POST'), ids(caseId));
+    expect(res.status).toBe(200);
+    expect((await json(res)).data.state).toBe('settling');
+    expect(await caseState(caseId)).toBe('settling');
+    expect(await caseEvents(caseId)).toEqual(expect.arrayContaining(['move_out_started', 'move_out_inspection_completed']));
+  });
+
+  it('已經卡住的案件（退租中、退租點交已確認）：取消被擋，重新檢查後進結算中，寫案件事件與稽核', async () => {
+    const { caseId, lessees } = await seedCase();
+    await confirmedWhile(caseId, lessees[0], 'move_out');
+    expect((await postCancel(jsonReq('POST'), ids(caseId))).status).toBe(409);
+    const res = await postReevaluate(jsonReq('POST'), ids(caseId));
+    expect(res.status).toBe(200);
+    expect((await json(res)).data).toEqual({ state: 'settling', via: 'both_confirmed' });
+    expect(await caseState(caseId)).toBe('settling');
+    expect(await auditActions()).toContain('move_out.reevaluate');
+    // 已經在結算中：動作表擋下，和案件不存在相同
+    expect(await snap(await postReevaluate(jsonReq('POST'), ids(caseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('重新檢查不替任何人確認：前提不成立時 409，列出缺什麼，案件、紀錄與稽核都不變', async () => {
+    const { caseId } = await seedCase();
+    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    const id = await submitted(caseId, 'move_out');
+    const before = await auditActions();
+    const res = await postReevaluate(jsonReq('POST'), ids(caseId));
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'prerequisites_missing', missing: 'lessee_unconfirmed' });
+    expect(await caseState(caseId)).toBe('move_out');
+    expect(await recordState(id)).toBe('pending_lessee_confirmation');
+    expect(await auditActions()).toEqual(before);
+  });
+
+  it('轉租與包租：只有雙方確認時重新檢查不放行，仍要點交證明（409 certificate_incomplete）', async () => {
+    for (const variant of ['sublease', 'master_lease'] as const) {
+      const { caseId, lessees } = await seedCase({ variant });
+      await confirmedWhile(caseId, lessees[0], 'move_out');
+      const res = await postReevaluate(jsonReq('POST'), ids(caseId));
+      expect(res.status).toBe(409);
+      expect((await json(res)).missing).toBe('certificate_incomplete');
+      expect(await caseState(caseId)).toBe('move_out');
+    }
+  });
+
+  it('重新檢查的權限：承租人、唯讀角色、別的組織都被擋下；案件在生效中被動作表擋下', async () => {
+    const { caseId, lessees } = await seedCase();
+    await confirmedWhile(caseId, lessees[0], 'move_out');
+    asTenant(lessees[0]);
+    expect((await postReevaluate(jsonReq('POST'), ids(caseId))).status).toBe(403);
+    asOrg('viewer');
+    expect(await snap(await postReevaluate(jsonReq('POST'), ids(caseId)))).toEqual(NOT_FOUND);
+    actAs(kit.orgB);
+    expect(await snap(await postReevaluate(jsonReq('POST'), ids(caseId)))).toEqual(NOT_FOUND);
+    actAs(kit.orgA);
+    expect(await caseState(caseId)).toBe('move_out');
+    const active = await seedCase();
+    expect(await snap(await postReevaluate(jsonReq('POST'), ids(active.caseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('退租點交待確認時案件被改回生效中（舊資料）：承租人確認與現場確認都被擋下（409），不留確認列', async () => {
+    const { caseId, lessees } = await seedCase();
+    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    const id = await submitted(caseId, 'move_out');
+    await inA((tx) => tx.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]));
+    asTenant(lessees[0]);
+    const res = await tenantConfirm(jsonReq('POST'), rec(caseId, id));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('invalid_transition');
+    asOrg();
+    expect(await recordState(id)).toBe('pending_lessee_confirmation');
+    expect(await inA(async (tx) => (await tx.query(`SELECT 1 FROM org.inspection_confirmations WHERE record_id = $1`, [id])).rows.length)).toBe(0);
   });
 });

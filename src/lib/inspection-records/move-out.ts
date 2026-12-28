@@ -10,7 +10,7 @@ import { notify } from '../notifications';
 import { advanceCaseAfterMoveOutInspection, type AdvanceOutcome } from './case-advance';
 import { endReasonPayload, subleaseNoticeDeadline, type MoveOutEndReason } from './end-reason';
 import type { DemandNoticeInput } from './content';
-import { confirmedPartyIds, dbToday, findRecord, getInspection, latestDeadlineNotice, listDemandNotices, requiredLessees } from './repository';
+import { confirmedPartyIds, dbToday, findRecord, getInspection, latestDeadlineNotice, listDemandNotices, moveOutRecordCanProgress, requiredLessees } from './repository';
 import type { InspectionView } from './types';
 
 // 退租：發起、取消、催告、視為完成（MIL-136 資料段，租賃住宅市場發展及管理條例第 12 條第 1 項）。
@@ -114,6 +114,8 @@ export async function startMoveOut(
   );
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
+  // 進退租中的當下重新評估一次（#1720）：舊資料裡退租點交在案件生效中就完成的案件，這裡不評估就永遠卡在退租中
+  await advanceCaseAfterMoveOutInspection(tx, { caseId: input.caseId, actorPartyId: input.actorPartyId, ...(input.now ? { now: input.now } : {}) });
 
   let subleaseNotice: SubleaseNoticeReminder | null = null;
   if (noticeDeadline !== null) {
@@ -231,6 +233,8 @@ export async function markDeemedCompleted(tx: OrgTx, input: { caseId: string; re
   if (!record) return { ok: false, reason: 'not_found' };
   if (record.kind !== 'move_out') return { ok: false, reason: 'not_move_out' };
   if (!decideHandoverRecordTransition(record.state, { type: 'deem_completed' }).ok) return { ok: false, reason: 'invalid_transition' };
+  // 動作表已限制案件在退租中。這裡在鎖住紀錄之後再看一次，和取消退租依序進行（#1720）
+  if (!(await moveOutRecordCanProgress(tx, record))) return { ok: false, reason: 'invalid_transition' };
 
   const latest = latestDeadlineNotice(await listDemandNotices(tx, input.caseId, record.id));
   if (!latest) return { ok: false, reason: 'no_demand_notice' };
@@ -253,4 +257,24 @@ export async function markDeemedCompleted(tx: OrgTx, input: { caseId: string; re
   });
   const advance = await advanceCaseAfterMoveOutInspection(tx, { caseId: input.caseId, actorPartyId: input.actorPartyId });
   return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))!, noticeId: latest.id, advance };
+}
+
+// --- 重新檢查（#1720）--------------------------------------------------------------------------------------
+
+export type ReevaluateResult = { ok: true; outcome: AdvanceOutcome } | { ok: false; reason: 'not_found' | 'not_applicable' };
+
+/**
+ * 已經卡住的案件的出口（#1720）：案件在退租中，推進到結算中的前提（雙方確認、點交證明完成、記錄在系統外完成或視為完成）
+ * 早就成立，卻沒有被評估過。使用者自己按，系統照現有的規則重新評估一次；前提不成立時什麼都不寫，回報還缺什麼。
+ * 不新增任何規則，也不替任何人確認：判斷仍是 canAdvanceToSettling，轉移仍走 dispatch()。
+ */
+export async function reevaluateMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<ReevaluateResult> {
+  const kase = await getCase(tx, input.caseId);
+  if (!kase) return { ok: false, reason: 'not_found' };
+  if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
+  // 先鎖退租點交：和確認、取消退租依序進行
+  await findRecord(tx, input.caseId, { kind: 'move_out' }, 'lessor', true);
+  const outcome = await advanceCaseAfterMoveOutInspection(tx, { caseId: input.caseId, actorPartyId: input.actorPartyId });
+  if (outcome.advanced) await appendAudit(tx, { action: 'move_out.reevaluate', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId, via: outcome.via } });
+  return { ok: true, outcome };
 }
