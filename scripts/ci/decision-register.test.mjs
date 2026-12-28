@@ -1,11 +1,14 @@
 // 已定事項對照表（docs/decisions/register.json）的檢查（#1723）。
 // 這裡故意弄錯幾種，確認擋得住；最後幾項檢查現役的表與排程設定。
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import * as register_ from './decision-register.mjs';
 
-const { checkBaseline, checkRegister, checkTickets, parseRegister, readBase, run } = register_;
+const { SEED_IDS, checkBaseline, checkRegister, checkSeed, checkTickets, parseRegister, readBase, run } = register_;
 const REPO = new URL('../..', import.meta.url);
 const read = (rel) => fs.readFileSync(new URL(rel, REPO), 'utf8');
 
@@ -30,7 +33,7 @@ const inferred = (over = {}) => ({
   gaps: [{ ticket: 1629, what: '還沒做' }],
   ...over,
 });
-const done = (over = {}) => settled({ status: '已做到', gaps: [], evidence: ['AGENTS.md'], ...over });
+const done = (over = {}) => settled({ status: '已做到', gaps: [], evidence: ['AGENTS.md'], reach: '登入頁按寄送驗證碼', ...over });
 const register = (...items) => ({
   timezone: 'Asia/Taipei',
   report_issue: 900,
@@ -281,6 +284,7 @@ test('出處寫明是語音或簡轉繁，不能標逐字', async () => {
 test('連不到 GitHub 時說沒有檢查，結束碼 2，不當成通過', async () => {
   const lines = [];
   const code = await run({
+    required: [],
     raw: JSON.stringify(register(settled())),
     tickets: true,
     fetchJson: fakeGithub({ fail: new TypeError('fetch failed') }),
@@ -294,6 +298,7 @@ test('連不到 GitHub 時說沒有檢查，結束碼 2，不當成通過', asyn
 // 每日排程的留言
 const daily = (items, comments, issues = { 561: source, 1630: closed }, raw) =>
   run({
+    required: [],
     raw: raw ?? JSON.stringify(register(...items)),
     tickets: true,
     report: true,
@@ -323,7 +328,7 @@ test('沒檢查到的也要留言', async () => {
     if (/^issues\/\d+$/.test(path)) throw Object.assign(new Error('x'), { status: 502 });
     return github(path, payload, method);
   };
-  const code = await run({ raw: JSON.stringify(register(settled())), tickets: true, report: true, fetchJson: flaky, log: () => {} });
+  const code = await run({ required: [], raw: JSON.stringify(register(settled())), tickets: true, report: true, fetchJson: flaky, log: () => {} });
   assert.equal(code, 2);
   assert.match(comments[900][0].body, /S01.*沒有檢查.*502/);
 });
@@ -347,21 +352,92 @@ test('排程自己留的言不能當成原話的出處', async () => {
   assert.match(await tickets([item], { issues: { 1630: open }, comments }), /S01.*找不到/);
 });
 
-test('沒有失敗過就不留言', async () => {
+test('沒有失敗過也留一則，寫通過和時間；再跑一次還是通過，不寫已恢復', async () => {
   const comments = {};
-  assert.equal(await daily([settled()], comments, { 561: source, 1630: open }), 0);
-  assert.deepEqual(comments, {});
+  for (let i = 0; i < 2; i += 1) assert.equal(await daily([settled()], comments, { 561: source, 1630: open }), 0);
+  assert.equal(comments[900].length, 1);
+  assert.match(comments[900][0].body, /狀態：通過（\d{4}-\d{2}-\d{2}/);
+});
+
+test('開始查之前先把舊的通過改成檢查中，再查票', async () => {
+  const comments = {};
+  await daily([settled()], comments, { 561: source, 1630: open });
+  const seen = [];
+  const github = fakeGithub({ issues: { 561: source, 1630: open }, comments });
+  const spy = (at, payload, method) => {
+    if (at === 'issues/1630') seen.push(comments[900][0].body);
+    return github(at, payload, method);
+  };
+  await run({ required: [], raw: JSON.stringify(register(settled())), tickets: true, report: true, fetchJson: spy, log: () => {} });
+  assert.match(seen[0], /狀態：檢查中/);
+  assert.doesNotMatch(seen[0], /狀態：(通過|已恢復)/);
+});
+
+test('送結果失敗：留言停在檢查中，結束碼 2，不告訴排程已回報；下次成功寫已恢復', async () => {
+  const comments = {};
+  await daily([settled()], comments, { 561: source, 1630: open });
+  const github = fakeGithub({ issues: { 561: source, 1630: open }, comments });
+  const broken = (at, payload, method) => {
+    if (method === 'PATCH' && !payload.body.includes('檢查中')) throw Object.assign(new Error('x'), { status: 500 });
+    return github(at, payload, method);
+  };
+  const output = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'decision-')), 'output');
+  fs.writeFileSync(output, '');
+  const options = { required: [], raw: JSON.stringify(register(settled())), tickets: true, report: true, log: () => {}, output };
+  assert.equal(await run({ ...options, fetchJson: broken }), 2);
+  assert.match(comments[900][0].body, /狀態：檢查中/);
+  assert.equal(fs.readFileSync(output, 'utf8'), '');
+  assert.equal(await run({ ...options, fetchJson: github }), 0);
+  assert.match(comments[900][0].body, /已恢復/);
+  assert.equal(fs.readFileSync(output, 'utf8'), 'reported=true\n');
+});
+
+test('盤點清單固定：少任何一條就擋，第一次匯入也一樣', async () => {
+  assert.equal(SEED_IDS.length, 67);
+  assert.match(checkSeed(register(settled()), ['S01', 'S04']).join('\n'), /S04.*盤點清單/);
+  const data = real().data;
+  assert.deepEqual(checkSeed(data), []);
+  for (const id of ['S04', 'S56', 'I11']) {
+    const without = { ...data, items: data.items.filter((item) => item.id !== id) };
+    const lines = [];
+    // 不給 required，走指令實際用的清單；dev 上還沒有表（base.raw 是 null）
+    assert.equal(await run({ raw: JSON.stringify(without), base: { raw: null }, log: (line) => lines.push(line) }), 1, id);
+    assert.match(lines.join('\n'), new RegExp(`${id}.*盤點清單`));
+  }
+});
+
+test('逐字要連空白與標點都一樣；轉寫可以不同', async () => {
+  const github = (body) => ({ issues: { 561: { state: 'open', body }, 1630: open } });
+  for (const body of ['不做進後台,他只在前台找房源', '不做進後台，他只在前台　找房源', '不做進後台，\n他只在前台找房源']) {
+    assert.match(await tickets([settled()], github(body)), /S01.*空白或標點/, body);
+    assert.equal(await tickets([settled({ quotes: [quote({ level: '轉寫' })] })], github(body)), '', body);
+  }
+  assert.equal(await tickets([settled({ quotes: [quote({ text: '第一行\n第二行很長' })] })], github('第一行\r\n第二行很長')), '');
+});
+
+test('出處不得指到 PR 留言', async () => {
+  assert.match(problems(settled({ sources: ['PR 1724 comment 1'], quotes: [quote({ source: 'PR 1724 comment 1' })] })), /S01.*PR 留言/);
+  assert.match(problems(done({ evidence: ['AGENTS.md', 'PR 9 comment 1'] })), /S01.*PR 留言/);
+  const comments = { 700: [{ id: 42, body: source.body }] };
+  const item = settled({ sources: ['#700 comment 42'], quotes: [quote({ source: '#700 comment 42' })] });
+  assert.match(await tickets([item], { issues: { 700: { ...open, pull_request: {} }, 1630: open }, comments }), /S01.*PR 留言/);
+});
+
+test('已做到要寫使用者怎麼走到；沒驗到要綁去驗的票', () => {
+  assert.match(problems(done({ reach: undefined })), /S01.*怎麼走到/);
+  assert.match(problems(settled({ status: '沒驗到', gaps: [], unverified: '畫面沒走' })), /S01.*沒寫缺口/);
+  assert.deepEqual(checkRegister(register(settled({ status: '沒驗到', unverified: '畫面沒走' }))), []);
 });
 
 test('結束碼：有問題 1，沒問題 0，基準比對不到 2', async () => {
   const quiet = () => {};
   const raw = JSON.stringify(register());
   const more = JSON.stringify(register(settled(), inferred(), done({ id: 'S02', content: '舊' })));
-  assert.equal(await run({ raw, base: { raw }, log: quiet }), 0);
-  assert.equal(await run({ raw: JSON.stringify(register(settled({ gaps: [] }))), log: quiet }), 1);
-  assert.equal(await run({ raw, base: { raw: more }, log: quiet }), 1);
-  assert.equal(await run({ raw, base: { error: '沒有 origin/dev' }, log: quiet }), 2);
-  assert.equal(await run({ raw: '{', log: quiet }), 1);
+  assert.equal(await run({ required: [], raw, base: { raw }, log: quiet }), 0);
+  assert.equal(await run({ required: [], raw: JSON.stringify(register(settled({ gaps: [] }))), log: quiet }), 1);
+  assert.equal(await run({ required: [], raw, base: { raw: more }, log: quiet }), 1);
+  assert.equal(await run({ required: [], raw, base: { error: '沒有 origin/dev' }, log: quiet }), 2);
+  assert.equal(await run({ required: [], raw: '{', log: quiet }), 1);
 });
 
 // 現役的表與設定
@@ -402,10 +478,41 @@ test('查票放在每日排程，不掛在 PR 上；排程沒跑起來也留言�
   const workflow = read('.github/workflows/decision-register.yml');
   assert.match(workflow, /schedule:/);
   assert.match(workflow, /decision-register\.mjs --tickets --report/);
-  assert.match(workflow, /steps\.check\.outcome == 'skipped'/);
+  assert.match(workflow, /always\(\) && steps\.check\.outcome != 'success' && steps\.check\.outputs\.reported != 'true'/);
+  assert.match(workflow, /timeout-minutes: 6\n\s+run: node scripts\/ci\/decision-register\.mjs/);
   assert.match(workflow, /issues: write/);
   assert.doesNotMatch(workflow, /pull_request:/);
   assert.match(read('AGENTS.md'), /docs\/decisions\/register\.json/);
   assert.match(read('AGENTS.md'), /先查台灣法規與租賃規定/);
-  assert.match(read('docs/decisions/README.md'), /Potato 每天早上/);
+  assert.match(read('docs/decisions/README.md'), /Potato 每天早上.*執行紀錄/);
+});
+
+/** 把排程裡補報那一步的腳本取出來，用假的 gh 實際跑。 */
+function fallback(existingId) {
+  const workflow = read('.github/workflows/decision-register.yml');
+  const script = workflow.slice(workflow.lastIndexOf('run: |') + 'run: |\n'.length).replace(/^ {10}/gm, '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decision-gh-'));
+  const calls = path.join(dir, 'calls');
+  fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/bash\nif [[ "$*" == *--paginate* ]]; then printf '%s' '${existingId}'; else printf '%s\\n' "$*" >> '${calls}'; fi\n`, { mode: 0o755 });
+  execFileSync('bash', ['-e', '-c', script], {
+    env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', RUN_URL: 'https://example.invalid/run/1' },
+  });
+  return fs.readFileSync(calls, 'utf8');
+}
+
+test('排程沒跑完時的補報：有舊留言就改掉，沒有就新增，寫未解決與執行紀錄', () => {
+  const patched = fallback('77');
+  assert.match(patched, /-X PATCH repos\/o\/r\/issues\/comments\/77/);
+  assert.match(patched, /狀態：未解決/);
+  assert.match(patched, /example\.invalid\/run\/1/);
+  assert.match(fallback(''), /-X POST repos\/o\/r\/issues\/1723\/comments/);
+});
+
+test('這次退回改過的條目', () => {
+  assert.equal(byId('S53').status, '做了一部分');
+  for (const id of ['S22', 'S51', 'S52']) assert.equal(byId(id).status, '沒驗到', id);
+  for (const id of ['S16', 'S17', 'S55', 'S56']) assert.ok(byId(id).quotes.some((q) => q.source === '#1723 comment 8142203647'), id);
+  assert.ok(byId('S56').quotes[0].text.includes('都不要再問我'));
+  const sources = real().data.items.flatMap((item) => [...item.sources, ...(item.evidence ?? [])]);
+  assert.deepEqual(sources.filter((at) => /^PR \d+ comment/.test(at)), []);
 });

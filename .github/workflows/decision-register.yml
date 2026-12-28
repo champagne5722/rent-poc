@@ -26,20 +26,23 @@ jobs:
         with:
           node-version: 26
       # 結束碼 1：表和票對不起來；2：有項目沒檢查到。兩種都讓這次執行失敗。
+      # 這一步自己有時限：卡住時讓它失敗，下面的補報才跑得到。
       - name: 查票與原話出處
         id: check
+        timeout-minutes: 6
         run: node scripts/ci/decision-register.mjs --tickets --report
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      # 上面那一步根本沒跑到（取出程式或裝 Node 失敗）時，程式沒機會留言，這裡補。
-      - name: 排程沒跑起來時留言
-        if: failure() && steps.check.outcome == 'skipped'
+      # 上面那一步沒跑起來、中斷、超時或送不出結果時，這裡補。整台執行機掛掉時這裡也不會跑，
+      # 所以主控每天早上直接看執行紀錄，不只看留言（docs/decisions/README.md）。
+      - name: 排程沒跑完時留言
+        if: always() && steps.check.outcome != 'success' && steps.check.outputs.reported != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           marker='<!-- decision-register-report -->'
-          body="$(printf '%s\n**已定事項對照表的每日檢查**\n\n狀態：未解決。排程沒有跑起來，這次什麼都沒檢查。\n\n執行紀錄：%s' "$marker" "$RUN_URL")"
+          body="$(printf '%s\n**已定事項對照表的每日檢查**\n\n狀態：未解決。排程沒有跑完或沒有回報，這次的結果不能用。\n\n執行紀錄：%s' "$marker" "$RUN_URL")"
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/1723/comments?per_page=100" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$id" ]; then

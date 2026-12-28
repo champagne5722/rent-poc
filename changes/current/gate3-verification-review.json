@@ -6,12 +6,12 @@
     {
       "item": "測試先失敗再通過",
       "status": "verified",
-      "proof_ref": "隔離盲審退回後先改測試：32 項有 27 項失敗；改完 31 項通過、0 失敗、1 略過（dev 上還沒有對照表可比）"
+      "proof_ref": "第一次退回後 32 項有 27 項失敗；第二次退回後 40 項有 9 項失敗；改完 39 通過、0 失敗、1 略過（dev 上還沒有對照表可比）"
     },
     {
       "item": "故意改錯現役的表",
       "status": "verified",
-      "proof_ref": "刪條、刪舊補新、整條改寫、缺口綁已關的票或地圖、別張票的留言、語音與簡轉繁改標逐字、編造引文都擋下；敷衍的 history、無關檔案當證據、意思不符三種放行，README 列為靠人核對"
+      "proof_ref": "首次匯入刪條、刪舊補新、逐字改空白或標點、出處指到 PR 留言、拿掉去驗的票、缺口綁已關的票都擋下；亂寫 reach 加不相干證據、首次匯入整條改寫兩種放行，README 列為靠人核對"
     },
     {
       "item": "對 GitHub 查票與原話",
@@ -19,14 +19,14 @@
       "proof_ref": "--tickets 結束碼 0"
     },
     {
-      "item": "已做到條目的資料庫測試",
+      "item": "沒驗到條目的資料庫測試",
       "status": "verified",
-      "proof_ref": "holdover-lease.pg 與 member-load.pg 在 PostgreSQL 18 上 93 項通過"
+      "proof_ref": "holdover-lease.pg 與 member-load.pg 在 PostgreSQL 18 上 93 項通過；沒有從畫面走過，所以 S22、S51 標沒驗到"
     },
     {
       "item": "排程在 GitHub Actions 上執行與留言",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "workflow 併入 dev 之後才能手動或排程執行；留言與更新只用假的 GitHub 測過"
+      "proof_ref": "workflow 併入 dev 之後才能手動或排程執行；留言用假的 GitHub 測過，補報腳本用假的 gh 測過"
     }
   ],
   "senior_pm_perspective": "表的價值在每次開票前真的去對。檢查只保證每一條有狀態、有票、票還開著，不保證排得上時間。",

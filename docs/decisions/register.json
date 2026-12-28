@@ -232,7 +232,13 @@
     "src/lib/pg/case-terms.test.ts",
     "src/app/api/cases/master-lease-practice-flow.route.test.ts"
    ],
-   "unverified": "測試證明代租與代管能分給兩家；兩家之間的權限隔離與有沒有任何協作路徑，沒有逐一驗證"
+   "unverified": "測試證明代租與代管能分給兩家；兩家之間的權限隔離與有沒有任何協作路徑，沒有逐一驗證",
+   "gaps": [
+    {
+     "ticket": 1746,
+     "what": "測試證明代租與代管能分給兩家；兩家之間的權限隔離與有沒有任何協作路徑，沒有逐一驗證"
+    }
+   ]
   },
   {
    "id": "S08",
@@ -245,7 +251,13 @@
    ],
    "status": "沒驗到",
    "unverified": "有委託申請由屋主送出的程式；業者主動聯絡沒有關係的屋主，有沒有別的路徑沒有逐一查",
-   "note": "ADR-0029 只轉述使用者指出的問題，沒有逐字原話。"
+   "note": "ADR-0029 只轉述使用者指出的問題，沒有逐字原話。",
+   "gaps": [
+    {
+     "ticket": 1746,
+     "what": "有委託申請由屋主送出的程式；業者主動聯絡沒有關係的屋主，有沒有別的路徑沒有逐一查"
+    }
+   ]
   },
   {
    "id": "S09",
@@ -332,7 +344,7 @@
    "kind": "原話",
    "quotes": [
     {
-     "text": "看起來資產用四個維度表示現況我覺得沒有問題　但這樣就不能用租金來表示資產現金流動關係",
+     "text": "看起來資產用四個維度表示現況我覺得沒有問題 但這樣就不能用租金來表示資產現金流動關係",
      "date": "2026-12-25",
      "level": "逐字",
      "source": "#1583"
@@ -382,8 +394,10 @@
    ],
    "status": "已做到",
    "evidence": [
-    "db/migrations/0030_properties.sql"
-   ]
+    "db/migrations/0030_properties.sql",
+    "src/app/api/properties/sublet.route.test.ts"
+   ],
+   "reach": "資產詳情按「新增分租單位」，走 POST /api/properties/[id]/sublet-units；單位資料表沒有上層單位欄位，任何路徑都建不出第二層。畫面沒有實際操作。"
   },
   {
    "id": "S14",
@@ -453,11 +467,13 @@
      "text": "也要有不動產登記",
      "date": "2026-12-28",
      "level": "逐字",
-     "source": "#1709 comment 8139650058"
+     "source": "#1723 comment 8142203647",
+     "context": "從登錄房子走到帶著租約賣掉，整條路就照這樣做，要嗎？"
     }
    ],
    "sources": [
-    "#1709 comment 8139650058"
+    "#1709 comment 8139650058",
+    "#1723 comment 8142203647"
    ],
    "status": "做了一部分",
    "gaps": [
@@ -477,12 +493,13 @@
      "text": "A 先看要處理的事",
      "date": "2026-12-28",
      "level": "逐字",
-     "source": "#1709 comment 8139076127",
-     "context": "使用者 2026-12-28 選定資產頁的排法"
+     "source": "#1723 comment 8142203647",
+     "context": "資產頁用哪一種排法"
     }
    ],
    "sources": [
-    "#1709 comment 8139076127"
+    "#1709 comment 8139076127",
+    "#1723 comment 8142203647"
    ],
    "status": "做了一部分",
    "gaps": [
@@ -541,7 +558,13 @@
     "docs/adr/0030-four-case-kinds-by-statutory-contract.md"
    ],
    "status": "沒驗到",
-   "unverified": "法定名稱有定義與測試，沒有逐一查所有畫面與文件"
+   "unverified": "法定名稱有定義與測試，沒有逐一查所有畫面與文件",
+   "gaps": [
+    {
+     "ticket": 1746,
+     "what": "法定名稱有定義與測試，沒有逐一查所有畫面與文件"
+    }
+   ]
   },
   {
    "id": "S20",
@@ -629,12 +652,19 @@
     "PR 1706",
     "PR 1711"
    ],
-   "status": "已做到",
+   "status": "沒驗到",
    "evidence": [
     "src/lib/contracts/holdover-lease-suite.ts",
     "src/lib/contracts/holdover-lease.pg.test.ts"
    ],
-   "note": "第一個「Yes」是同意開票；「一律擋下」是就沒登記點交的舊租約說的。套用到到期未點交的包租是主控的延伸，沒有另外問過（#1710）。業者不配合點交時屋主沒有自己解開的出路，見 #1710。包租結束後的情形另見 S24。"
+   "note": "第一個「Yes」是同意開票；「一律擋下」是就沒登記點交的舊租約說的。套用到到期未點交的包租是主控的延伸，沒有另外問過（#1710）。業者不配合點交時屋主沒有自己解開的出路，見 #1710。包租結束後的情形另見 S24。",
+   "unverified": "送簽被擋有真實資料庫測試；「補登記點交後能再簽」的測試直接寫點交完成日，也沒有從畫面走過",
+   "gaps": [
+    {
+     "ticket": 1746,
+     "what": "送簽被擋有真實資料庫測試；「補登記點交後能再簽」的測試直接寫點交完成日，也沒有從畫面走過"
+    }
+   ]
   },
   {
    "id": "S23",
@@ -721,13 +751,13 @@
      "text": "要，核准新增資料表，檢查全過就合併",
      "date": "2026-12-28",
      "level": "逐字",
-     "source": "PR 1716 comment 8139065666",
+     "source": "#1723 comment 8142306287",
      "context": "提前終止租約，會新增資料表，檢查全過就合併，要嗎？"
     }
    ],
    "sources": [
-    "PR 1716 comment 8139065666",
-    "#1603"
+    "#1603",
+    "#1723 comment 8142306287"
    ],
    "status": "已定還沒做",
    "gaps": [
@@ -762,15 +792,15 @@
      "text": "要，核准動帳和資料表，檢查全過就合併",
      "date": "2026-12-28",
      "level": "逐字",
-     "source": "PR 1715 comment 8139066100",
+     "source": "#1723 comment 8142306287",
      "context": "續約自動結束舊約、轉押金，會動到帳和資料表，檢查全過就合併，要嗎？"
     }
    ],
    "sources": [
     "#1471 comment 8048215447",
-    "PR 1715 comment 8139066100",
     "#1553",
-    "#1557"
+    "#1557",
+    "#1723 comment 8142306287"
    ],
    "status": "已定還沒做",
    "gaps": [
@@ -1104,7 +1134,13 @@
     "docs/adr/0102-front-site-is-a-591-like-rental-search-site-styled-after-airbnb.md"
    ],
    "unverified": "前台有搜尋與地圖，版面風格沒有逐頁看過",
-   "note": "只讀程式判斷。"
+   "note": "只讀程式判斷。",
+   "gaps": [
+    {
+     "ticket": 1746,
+     "what": "前台有搜尋與地圖，版面風格沒有逐頁看過"
+    }
+   ]
   },
   {
    "id": "S40",
@@ -1457,13 +1493,20 @@
    "sources": [
     "#952 comment 7855857517"
    ],
-   "status": "已做到",
+   "status": "沒驗到",
    "evidence": [
     "src/lib/contract-doc/member-load.pg.test.ts",
     "src/components/contract-doc/ContractDocMember.test.ts",
     "src/app/contracts/[id]/(detail)/page.member.test.ts"
    ],
-   "note": "使用者在決策卡選「看稱謂與簽署進度」，不是自己寫的句子。"
+   "note": "使用者在決策卡選「看稱謂與簽署進度」，不是自己寫的句子。",
+   "unverified": "測試直接寫資料庫與替身資料，沒有從屋主的案件頁走到合約頁",
+   "gaps": [
+    {
+     "ticket": 1746,
+     "what": "測試直接寫資料庫與替身資料，沒有從屋主的案件頁走到合約頁"
+    }
+   ]
   },
   {
    "id": "S52",
@@ -1481,12 +1524,19 @@
    "sources": [
     "#614 comment 7460702392"
    ],
-   "status": "已做到",
+   "status": "沒驗到",
    "evidence": [
     "src/app/api/tenant/cases/tenant-writes.route.test.ts",
     "src/app/api/cases/case-owner-repairs.route.test.ts"
    ],
-   "note": "承租人目前要登入才能回報；改用免登入連結見 S06。"
+   "note": "承租人目前要登入才能回報；改用免登入連結見 S06。",
+   "unverified": "承租人回報與屋主處理只有路由測試，沒有從承租人畫面走到處理完",
+   "gaps": [
+    {
+     "ticket": 1746,
+     "what": "承租人回報與屋主處理只有路由測試，沒有從承租人畫面走到處理完"
+    }
+   ]
   },
   {
    "id": "S53",
@@ -1505,12 +1555,18 @@
    "sources": [
     "#587 comment 7646495191"
    ],
-   "status": "已做到",
+   "status": "做了一部分",
    "evidence": [
     "src/lib/access/repair-handler.test.ts",
     "src/app/api/cases/case-owner-repairs.route.test.ts"
    ],
-   "note": "判斷在 src/lib/access/repair-handler.ts。送簽檢核要求代管的範圍含修繕，所以目前實際只在委託失效等情形走到屋主。"
+   "note": "歸屬判斷在 src/lib/access/repair-handler.ts。目前只在委託失效、業者不符代操作條件時走到屋主；測試直接建資料。",
+   "gaps": [
+    {
+     "ticket": 1745,
+     "what": "正常建約做不出「不含修繕」的代管（送簽檢核要求含修繕），屋主收報修這條路平常走不到"
+    }
+   ]
   },
   {
    "id": "S54",
@@ -1545,18 +1601,49 @@
      "text": "依照台灣法規處理，基本上所有內容都先查台灣法規和租賃，一定都有答案",
      "date": "2026-12-28",
      "level": "逐字",
-     "source": "PR 1724 comment 8140703651"
+     "source": "#1723 comment 8142203647",
+     "context": "房子賣掉，由誰記、哪一天算？"
     }
    ],
    "sources": [
-    "PR 1724 comment 8140703651",
+    "#1723 comment 8142203647",
     "AGENTS.md"
    ],
    "status": "照舊",
    "evidence": [
     "AGENTS.md"
    ],
-   "note": "原話由主控在 PR 留言轉述。已寫進 AGENTS.md。"
+   "note": "原話記在 #1723。已寫進 AGENTS.md。",
+   "related": [
+    "S56"
+   ]
+  },
+  {
+   "id": "S56",
+   "group": "角色",
+   "content": "規則題依台灣法規和相關產業做法處理，不再問使用者",
+   "kind": "原話",
+   "quotes": [
+    {
+     "text": "依照台灣法規和相關產業處理，都不要再問我。",
+     "date": "2026-12-28",
+     "level": "逐字",
+     "source": "#1723 comment 8142203647",
+     "context": "業者的房客還住著，屋主能直接跟他簽新約嗎？"
+    }
+   ],
+   "sources": [
+    "#1723 comment 8142203647",
+    "AGENTS.md"
+   ],
+   "status": "照舊",
+   "evidence": [
+    "AGENTS.md"
+   ],
+   "related": [
+    "S55"
+   ],
+   "note": "這句是在回答一題規則題時說的；「不再問」的範圍限規則題，是主控的解讀。"
   },
   {
    "id": "I01",
@@ -1608,7 +1695,7 @@
    "date": "2026-12-25",
    "sources": [
     "#1553",
-    "PR 1715 comment 8139066100"
+    "#1557"
    ],
    "status": "已定還沒做",
    "gaps": [

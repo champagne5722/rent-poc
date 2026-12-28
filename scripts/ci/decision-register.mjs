@@ -15,7 +15,7 @@ const REPOSITORY = 'champagne5722/rent-poc';
 const FALLBACK_REPORT_ISSUE = 1723; // 表壞到讀不出 report_issue 時用
 
 const STATUSES = ['已做到', '沒驗到', '做了一部分', '已定還沒做', '照舊', '作廢'];
-const NEEDS_GAP = ['做了一部分', '已定還沒做'];
+const NEEDS_GAP = ['沒驗到', '做了一部分', '已定還沒做'];
 const NO_GAP = ['已做到', '照舊', '作廢'];
 // 改成這幾個狀態代表「不再追」，必須留理由與證據。
 const CLOSING = ['已做到', '沒驗到', '照舊', '作廢'];
@@ -26,8 +26,18 @@ const SHORT_QUOTE = 6; // 這麼短的回答（Yes、B、不做社宅）單看�
 const TRANSCRIBED = /語音|簡體|簡轉繁|轉成繁體|可能有錯字/;
 const REPORT_MARKER = '<!-- decision-register-report -->';
 const REPORTER = 'github-actions[bot]';
+const PR_COMMENT_SOURCE = /^PR \d+ comment \d+$/;
 const COMMENT_SOURCE = /^(?:#|PR )(\d+) comment (\d+)$/;
 const ISSUE_SOURCE = /^(?:#|PR )(\d+)$/;
+
+const sequence = (prefix, last) => Array.from({ length: last }, (_, index) => `${prefix}${String(index + 1).padStart(2, '0')}`);
+/** 2026-12-28 盤點匯入的完整編號。只准加，不准減；dev 上還沒有表時，靠這份清單擋住少一條。 */
+export const SEED_IDS = [...sequence('S', 56), ...sequence('I', 11)];
+
+export function checkSeed(data, required = SEED_IDS) {
+  const present = new Set(list(data?.items).map((item) => item?.id));
+  return required.filter((id) => !present.has(id)).map((id) => `${id}：盤點清單裡有這一條，表上沒有`);
+}
 
 /** JSON.parse 遇到重複的鍵只會留後面那個，同一條寫兩次狀態就看不出來，所以另外掃一次。 */
 function duplicateKeys(raw) {
@@ -113,6 +123,7 @@ function checkEvidence(item, report) {
   if (item.status === '已做到' && evidence.length > 0 && files === 0) report('已做到的證據至少要有一個程式或測試的檔案');
   if (item.status === '沒驗到' && blank(item.unverified)) report('標沒驗到必須在 unverified 寫沒驗到什麼');
   if (item.status === '已做到' && !blank(item.unverified)) report('狀態是已做到，卻又寫了沒驗到的部分');
+  if (item.status === '已做到' && blank(item.reach)) report('已做到必須在 reach 寫使用者怎麼走到');
 }
 
 function checkGaps(item, umbrella, report) {
@@ -164,6 +175,9 @@ export function checkRegister(data) {
     if (!Array.isArray(item.sources) || item.sources.length === 0 || item.sources.some(blank)) report('出處沒寫或有空的');
     for (const source of list(item.sources)) {
       if (!blank(source) && !isRecord(source) && !fileExists(source)) report(`出處的檔案不存在：${source}`);
+    }
+    for (const source of [...list(item.sources), ...list(item.evidence)]) {
+      if (PR_COMMENT_SOURCE.test(source)) report(`出處不得指到 PR 留言（裡面有審查內容）：${source}`);
     }
     checkQuotes(item, report);
     checkGaps(item, umbrella, report);
@@ -266,6 +280,7 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
       if (!found) return { problem: `出處 ${source} 不存在` };
       const owner = found.issue_url?.split('/').at(-1);
       if (owner !== comment[1]) return { problem: `出處寫 ${source}，但留言 ${comment[2]} 屬於 #${owner}` };
+      if ((await get(`issues/${owner}`))?.pull_request) return { problem: `出處不得指到 PR 留言：${source}` };
       return { body: found.body ?? '' };
     }
     const issue = ISSUE_SOURCE.exec(source);
@@ -297,7 +312,9 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
         const has = (text) => normalize(body).includes(normalize(text));
         if (!has(quote.text)) report(`原話「${quote.text}」在 ${quote.source} 裡找不到`);
         else if (quote.context && !has(quote.context)) report(`原話「${quote.text}」的提問在 ${quote.source} 裡找不到`);
-        else if (quote.level === '逐字' && transcribed(body, quote.text)) {
+        else if (quote.level === '逐字' && !body.replaceAll('\r\n', '\n').includes(quote.text)) {
+          report(`原話「${quote.text}」和 ${quote.source} 的空白或標點不一樣，逐字必須照抄`);
+        } else if (quote.level === '逐字' && transcribed(body, quote.text)) {
           report(`${quote.source} 寫明「${quote.text}」經過語音或簡轉繁，不能標逐字`);
         }
       }
@@ -308,34 +325,58 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
   return { problems, unchecked };
 }
 
-/** 全部只維持一則留言：失敗時寫現況，恢復後改成已恢復。只認排程帳號自己的留言。 */
-export async function publishReport({ problems, unchecked }, issue, fetchJson, { now = new Date(), runUrl = '' } = {}) {
-  let mine;
-  for (let page = 1; !mine; page += 1) {
+const taipeiTime = (now) => now.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 16);
+const HEADING = [REPORT_MARKER, '**已定事項對照表的每日檢查**', ''];
+const runLine = (runUrl) => (runUrl ? ['', `執行紀錄：${runUrl}`] : []);
+
+/** 全部只維持一則留言。只認排程帳號自己的。 */
+async function findReport(issue, fetchJson) {
+  for (let page = 1; ; page += 1) {
     const comments = await fetchJson(`issues/${issue}/comments?per_page=100&page=${page}`);
-    mine = comments.find((comment) => comment.user?.login === REPORTER && comment.body?.startsWith(REPORT_MARKER));
-    if (comments.length < 100) break;
+    const mine = comments.find((comment) => comment.user?.login === REPORTER && comment.body?.startsWith(REPORT_MARKER));
+    if (mine || comments.length < 100) return mine;
   }
+}
+
+async function writeReport(mine, issue, lines, fetchJson) {
+  const body = lines.join('\n');
+  if (mine) await fetchJson(`issues/comments/${mine.id}`, { body }, 'PATCH');
+  else await fetchJson(`issues/${issue}/comments`, { body }, 'POST');
+}
+
+/** 開始查之前先改成檢查中：查到一半中斷或送不出結果時，不會留著舊的「通過」。回傳上一次是不是沒過。 */
+export async function markRunning(issue, fetchJson, { now = new Date(), runUrl = '' } = {}) {
+  const mine = await findReport(issue, fetchJson);
+  const wasBad = Boolean(mine) && !/^狀態：(通過|已恢復)/m.test(mine.body);
+  await writeReport(
+    mine,
+    issue,
+    [...HEADING, `狀態：檢查中（${taipeiTime(now)} 台北時間開始）。停在這一行代表這次沒有跑完，不能當成沒問題。`, ...runLine(runUrl)],
+    fetchJson,
+  );
+  return { wasBad };
+}
+
+/** 寫這次的結果。上一次沒過、這次全部查過且沒問題時寫「已恢復」。 */
+export async function publishReport({ problems, unchecked }, issue, fetchJson, { now = new Date(), runUrl = '', wasBad = false } = {}) {
+  const mine = await findReport(issue, fetchJson);
   const failed = problems.length + unchecked.length > 0;
-  if (!failed && (!mine || mine.body.includes('狀態：已恢復'))) return 'none';
-  const time = now.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 16);
+  const time = `${taipeiTime(now)} 台北時間`;
   const section = (title, lines) => (lines.length ? ['', `### ${title}`, '', ...lines.map((line) => `- ${line.replaceAll('@', '＠')}`)] : []);
-  const body = [
-    REPORT_MARKER,
-    '**已定事項對照表的每日檢查**',
-    '',
-    failed ? `狀態：未解決（${time} 台北時間）` : `狀態：已恢復（${time} 台北時間），這次全部查過、沒有問題。`,
-    ...section('表和實際對不起來', problems),
-    ...section('沒有檢查到（不能當成沒問題）', unchecked),
-    ...(failed ? ['', '主控 Potato 當天告訴使用者，並開 PR 改表或把票重新打開。'] : []),
-    ...(runUrl ? ['', `執行紀錄：${runUrl}`] : []),
-  ].join('\n');
-  if (mine) {
-    await fetchJson(`issues/comments/${mine.id}`, { body }, 'PATCH');
-    return failed ? 'updated' : 'recovered';
-  }
-  await fetchJson(`issues/${issue}/comments`, { body }, 'POST');
-  return 'created';
+  const passed = wasBad ? '已恢復' : '通過';
+  await writeReport(
+    mine,
+    issue,
+    [
+      ...HEADING,
+      failed ? `狀態：未解決（${time}）` : `狀態：${passed}（${time}），這次全部查過、沒有問題。`,
+      ...section('表和實際對不起來', problems),
+      ...section('沒有檢查到（不能當成沒問題）', unchecked),
+      ...(failed ? ['', '主控 Potato 當天告訴使用者，並開 PR 改表或把票重新打開。'] : []),
+      ...runLine(runUrl),
+    ],
+    fetchJson,
+  );
 }
 
 /** 基準是目前分支和 origin/dev 的共同祖先上的表。raw 為 null 表示那時還沒有這張表。 */
@@ -367,9 +408,22 @@ async function githubJson(path, payload, method = payload ? 'POST' : 'GET') {
   return response.json();
 }
 
-export async function run({ raw, base, tickets = false, report = false, fetchJson = githubJson, log = console.log, runUrl }) {
+export async function run({ raw, base, tickets = false, report = false, fetchJson = githubJson, log = console.log, runUrl, required = SEED_IDS, output }) {
   const { data, problems } = parseRegister(raw);
-  if (data) problems.push(...checkRegister(data));
+  const issue = Number.isInteger(data?.report_issue) ? data.report_issue : FALLBACK_REPORT_ISSUE;
+  let reportFailed = false;
+  const attempt = async (action) => {
+    try {
+      return await action();
+    } catch (error) {
+      reportFailed = true;
+      log(`沒有留言到 #${issue}：${error.status ?? error.message}`);
+      return null;
+    }
+  };
+  const before = report ? await attempt(() => markRunning(issue, fetchJson, { runUrl })) : null;
+
+  if (data) problems.push(...checkRegister(data), ...checkSeed(data, required));
   let unchecked = [];
   if (base?.error) unchecked.push(base.error);
   else if (base?.raw && data) problems.push(...checkBaseline(data, parseRegister(base.raw).data));
@@ -383,16 +437,14 @@ export async function run({ raw, base, tickets = false, report = false, fetchJso
     }
   }
   for (const line of [...problems, ...unchecked]) log(line);
-  let reportFailed = false;
   if (report) {
-    const issue = Number.isInteger(data?.report_issue) ? data.report_issue : FALLBACK_REPORT_ISSUE;
-    try {
-      const outcome = await publishReport({ problems, unchecked }, issue, fetchJson, { runUrl });
-      if (outcome !== 'none') log(`已更新 #${issue} 的排程留言（${outcome}）。`);
-    } catch (error) {
-      reportFailed = true;
-      log(`沒有留言到 #${issue}：${error.status ?? error.message}`);
-    }
+    // 開頭沒標成檢查中也照樣送結果；送成功才告訴排程「已回報」，否則由排程補報。
+    reportFailed = false;
+    await attempt(async () => {
+      await publishReport({ problems, unchecked }, issue, fetchJson, { runUrl, wasBad: before?.wasBad });
+      if (output) fs.appendFileSync(output, 'reported=true\n');
+      log(`已更新 #${issue} 的排程留言。`);
+    });
   }
   if (problems.length > 0) return 1;
   if (unchecked.length > 0 || reportFailed) {
@@ -414,6 +466,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     base: tickets ? undefined : readBase(),
     tickets,
     report: process.argv.includes('--report'),
+    output: process.env.GITHUB_OUTPUT,
     runUrl: GITHUB_RUN_ID ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}` : undefined,
   });
 }
