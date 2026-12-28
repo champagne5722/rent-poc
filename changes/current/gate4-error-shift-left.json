@@ -1,17 +1,28 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
+  "change_id": "RENT-1784-PREPAID-TERMINATION",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-031",
-      "trigger_condition": "校正文件時寫「決定沒有改」「已取代」「沒有畫」或「目前是這樣」，沒有打開被引用的決議、規格、圖與程式核對（#1723 的 PR 連五次審查退回：三次隔離盲審、兩次延續複查）",
-      "root_cause": "只核對改了哪些檔，沒有以詞和狀態為單位比對 GLOSSARY.md、決策紀錄、規格與圖；規格 #1588 列出的修訂沒有回寫到決策紀錄，讀的人看不出原決議已經變了；第三次是用決議推定現況，沒有打開承租人的頁面確認功能做了沒；第四次是把查過的一頁寫成整個平台都沒有；第五次是只查了有沒有定時輪詢，就寫成畫面沒有自動更新",
+      "id": "PE-RENT-082",
+      "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳（#1721）。之後的修正又漏了三次：沒有先取消就結算；只擋自己能取消的人，沒有收租權的業者與委託已失效的屋主照樣結案；結束此案件不經過結算的檢查（PR #1735 隔離盲審必改 2）。",
+      "root_cause": "把「誰按的」當成要不要檢查的條件，而不是「誰來解開」的條件；只看一個入口（結算），沒有列出所有會讓案件結案的入口；轉回預收的分錄日期只想到終止日，沒有用兩種順序對照每一天的餘額。",
       "category": "P3",
-      "occurrence_count": 5,
+      "occurrence_count": 4,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-paths.route.test.ts（每一種被擋的人都走到取消後成立）、src/lib/case-settlement/action-order.test.ts（120 種排列）、src/lib/case-ledger/terminate-order.property.test.ts（含依生效日的淨額）、src/app/api/cases/prepaid-termination-race.pg.test.ts",
+      "check_scope": "守得住：結算與結束此案件兩個入口、自管與代管與包租、取消與入帳與結算的先後。守不住：之後新增的結案入口（例如 #1715 的續約結束）不會自動被要求呼叫 periodsCloseBlocker；終止日的守門測試只掃兩種寫法。"
+    },
+    {
+      "id": "PE-RENT-087",
+      "trigger_condition": "同一個日期有兩個以上的讀法：讀取顯示最新一筆發起退租事件的終止日，取消比對另一個來源，取消退租之後舊的終止日仍然讀得到（PR #1735 隔離盲審必改 5；這次搬程式時發現取消退租這一種）。",
+      "root_cause": "終止日沒有單一的來源函式，各處直接讀事件或通知；退租取消是另一個事件，讀終止日的人沒有一起看。",
+      "category": "P3",
+      "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
-      "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+      "new_check_or_test_ref": "src/lib/case-ledger/termination-date-source.guard.test.ts",
+      "check_scope": "掃原始碼：讀發起退租事件的 terminationDate 與呼叫 effectiveNoticeOf 只能出現在 terminate.ts。換一種寫法（例如先把 payload 解構成別的變數名）掃不到。編號 087 是這張票自己取的，另外兩張拆分票若取了同一個號碼，合併時要改。"
     }
   ]
 }

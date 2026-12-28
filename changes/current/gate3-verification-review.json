@@ -1,116 +1,98 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "author_model": "claude-sonnet-5-6",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "change_id": "RENT-1784-PREPAID-TERMINATION",
+  "author_model": "Anthropic Claude（Claude Code 雲端執行）",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "腳本測試",
+      "item": "先失敗的測試",
       "status": "verified",
-      "proof_ref": "在 1a83cd5 跑 npm run test:scripts，Node 24.24.0，scripts/hooks、scripts/ci、scripts/demo-reset 共 48 個測試檔：1200 項，1195 項通過、0 失敗、5 項略過；heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項。併入 dev（含 #1734）之後重跑，Node 26.15.1，49 個測試檔：1241 項，1235 項通過、0 失敗、6 項略過；heavy 68 項、scratch-data 10 項通過，pg-test 失敗同一項"
+      "proof_ref": "06b3605 只有測試與測試共用程式。在 dev be7dbd4 的程式上跑這張票的 10 個測試檔（Node 26.15.1，PGlite 加容器內建的 PostgreSQL 16.16）：122 項裡 71 項失敗、51 項通過，失敗都是斷言不符。逐檔：結算擋下的測試檔（src/lib/case-settlement）14 項失敗 11、prepaid-termination-paths 16 項失敗 12、case-cancel-periods 24 項失敗 5、terminate-release 19 項失敗 17、action-order 5 項失敗 4、open 16 項失敗 3、terminate-order.property 13 項失敗 8、lock-order.guard 4 項失敗 2、termination-date-source.guard 5 項失敗 3、prepaid-termination-race.pg 6 項失敗 6。量完之後又改了 case-cancel-periods 的兩個期望值與真實資料庫測試的準備時限，那幾項本來就失敗。"
     },
     {
-      "item": "讀文件與用詞的程式測試、手冊示範帳號測試",
+      "item": "修正後的本機測試",
       "status": "verified",
-      "proof_ref": "npm test 指定 16 個測試檔（Node 22.24.0）：977 項通過、0 失敗。1a83cd5 上 npm run verify 另跑有關的 130 個檔（Node 24 環境）：3113 項通過，型別檢查與改到檔案的 lint 通過；verify 的 node 測試那一段在本機啟動不了（旗標不認得），改由上一項的 test:scripts 補跑"
+      "proof_ref": "在 555426f 跑帳務、權限、結算、退租、相關畫面文字與路由測試共 65 個檔（Node 26.15.1，PostgreSQL 16.16）：4,032 項通過、0 項失敗。包含這張票的 10 個檔與 prepaid-termination-race.pg.test.ts 6 項（有設 TEST_DATABASE_URL，沒有跳過）。"
     },
     {
-      "item": "文件檢查",
+      "item": "型別檢查與 lint",
       "status": "verified",
-      "proof_ref": "改到的 Markdown 相對連結 0 個斷掉（不含錨點與外部連結）；改到的 JSON 能解析；D-22 與 D-26 的 SVG 通過 xmllint；決策紀錄相對 dev 刪除 0 行；相對 dev 沒有改 .ts、.tsx、.sql，.mjs 只新增 scripts/ci/doc-status-consistency.test.mjs"
+      "proof_ref": "8a5c9c1 之後、555426f 之前的工作區：npm run typecheck 0 個錯誤；npm run lint（完整，--max-warnings=0）結束碼 0。頁面結構守門測試（src/lib/ui-structure、src/lib/ui-copy、eslint-rules、nav）通過。impeccable detect 對三個畫面檔改動前後都是 0 項。"
     },
     {
-      "item": "D-26 的 PNG",
-      "status": "verified",
-      "proof_ref": "從 SVG 重新匯出 1600x896 並目視：後台那一格是「後台用 shadcn/ui 的官方元件」，其餘文字與位置相同。沒有跑 diagram-design 的兩支檢查腳本，雲端沒有裝"
+      "item": "完整 CI（手動、不部署，真實 PostgreSQL 18）",
+      "status": "not_run_yet",
+      "proof_ref": "推送之後手動執行，執行編號與結果寫在 PR 留言與這一欄。寫這一欄的當下還沒有結果。"
     },
     {
-      "item": "pg-test.test.sh 的 kill -9 一項",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端容器 79 項失敗 1 項，和前一輪同一項；本 PR 在 scripts/ 只新增一支 scripts/ci 的測試檔，沒有改 pg-test 相關檔案"
+      "item": "npm run verify",
+      "status": "not_run",
+      "proof_ref": "沒有跑。雲端容器裡相關測試要八十分鐘以上（#1721 的紀錄），這次改成直接跑上面指定的 65 個檔加型別檢查與完整 lint，完整測試交給 CI。整組 node 測試（test:scripts）也沒有在本機跑，由 CI 的 script-tests 跑。"
     },
     {
-      "item": "承租人登入掃描沒有遺漏",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "關鍵字掃描 735 檔，換了說法的句子掃不到，不能證明沒有遺漏。第一次掃描漏了 17 份中文檔名的檔案，已補掃"
+      "item": "畫面",
+      "status": "not_verified",
+      "proof_ref": "屋主頁掛上的取消區塊與失敗訊息只有元件與文字的單元測試，沒有在瀏覽器實際操作，也沒有截圖。backoffice-ui 檢查清單裡要看渲染結果的條目都是未驗證。"
     },
     {
-      "item": "「現在是這樣」的說法對到程式位置",
-      "status": "verified",
-      "proof_ref": "相同的說法併成 31 項，每項的程式位置由腳本找出行號，找不到的 0 項；清單在 PR 留言。是人工逐行讀新增內容列出來的，不能證明沒有漏列；是讀程式碼，沒有實際操作畫面"
+      "item": "和 #1715、#1716、#1718 合在一起",
+      "status": "not_verified",
+      "proof_ref": "只在暫存目錄各試併一次，列出只有併到這張 PR 才會衝突的檔（寫在 PR 留言），沒有解衝突，也沒有在合併結果上跑測試。"
     },
     {
-      "item": "文件現況說法的檢查在舊內容上會紅、現在是綠的",
-      "status": "verified",
-      "proof_ref": "scripts/ci/doc-status-consistency.test.mjs：目前分支 7 項通過。origin/dev 的舊內容上，教承租人登入卻沒標示的檢查擋下 12 個位置；舊文件配目前的用詞表，寫成現況的檢查擋下 4 處。dev 自己的用詞表沒有「還沒做」標示，第二項在那一版不會紅"
-    },
-    {
-      "item": "新增的檢查經另一家模型查核",
-      "status": "verified",
-      "proof_ref": "檢查是最後一次盲審 PASS（cda0c592）之後才加的，沒有經過整份盲審。2026-12-28 由 OpenAI gpt-6.1-terra（high）對 a152e127 做指定複查：PASS，測試七項全過，兩個自造反例分別觸發失敗；沒有重審其他文件，也沒有跑完整 CI"
+      "item": "示範站",
+      "status": "not_verified",
+      "proof_ref": "沒有部署，也連不到示範站的資料庫。示範資料種子的程式讀過：發起退租不帶結束原因，所以新規則不會擋到它；沒有實際重建示範資料來驗。"
     }
   ],
-  "senior_pm_perspective": "文件先照實寫，之後的規格與拆票才不會建在舊內容上。這張不讓任何功能變好或變壞。",
+  "senior_pm_perspective": "使用者看得到的差別只有兩個：提早搬走的案件，取消期別之後帳務頁出現該退的預收租金；結案或結束案件被擋下時，畫面說明由誰、去哪裡取消。其餘都是讓這兩件事不論先後、不論誰按都成立。屋主那一側多了一個要按的動作，沒有通知，這是目前最可能卡住人的地方。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
-    "drift_findings": [
-      {
-        "type": "mismatch",
-        "description": "第三次盲審必改：ADR-0014 的加註把沒有接進頁面的押金台帳寫成承租人目前讀得到",
-        "resolution_status": "resolved",
-        "resolution_note": "已修改（df55e7a、fbd4778）。延續複查寫「押金必改已修正」"
-      },
-      {
-        "type": "mismatch",
-        "description": "延續複查（df55e7a0）必改：「承租人現在在平台上看不到押金」範圍過大，下載的合約裡有押金條款",
-        "resolution_status": "resolved",
-        "resolution_note": "已修改（fbd4778）。延續複查寫「押金必改已修正」"
-      },
-      {
-        "type": "mismatch",
-        "description": "延續複查（fbd47789）必改：已知簡化清單寫其他畫面「沒有自動更新」，範圍過廣，操作後會重新讀取",
-        "resolution_status": "resolved",
-        "resolution_note": "已修改（cda0c59）。同一位審查者最後確認寫「符合上次要求」"
-      },
-      {
-        "type": "missing",
-        "description": "第三次盲審建議：phase1-flow-inventory-845.md 加現況註記",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。檔頭已寫明是 2026-12-20 的快照，現況以 dev 為準"
-      },
-      {
-        "type": "mismatch",
-        "description": "假裝合規抽查（8da54aa 之前的交件檔）必改：第 2 關寫選用條款「還沒審閱」，和用詞表不同",
-        "resolution_status": "resolved",
-        "resolution_note": "已改成和用詞表相同的範圍。指定複查（a152e127）PASS"
-      },
-      {
-        "type": "mismatch",
-        "description": "假裝合規抽查必改：第 2 關的 spec_summary 寫一張圖，實際是 D-22、D-26 兩張",
-        "resolution_status": "resolved",
-        "resolution_note": "已改成兩張。指定複查（a152e127）PASS"
-      },
-      {
-        "type": "mismatch",
-        "description": "建置者重算時自己找到：掃描檔數漏了 17 份中文檔名的檔案；手冊寫成只加提示；事前驗屍的審查次數少算兩次",
-        "resolution_status": "resolved",
-        "resolution_note": "已改正"
-      }
-    ],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "最後確認（cda0c592）的結論是 PASS，原文：「本次只查指定範圍。docs/known-simplifications.md:25 已區分背景持續更新與操作觸發重新讀取，符合上次要求」「未專門檢查『只填欄位、實際沒有做到』的假合規，無法對此給出整體結論。」（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8144249431）。這個 PASS 來自同一位審查者的延續複查，整份審查那一次的結論是 FAIL，必改項之後逐次改完並複查。整份審查是第三次隔離盲審（7f2d2ac0），原文：「差異清單共 70 檔，均為 Markdown、文件 JSON 與圖冊 HTML、SVG、PNG；沒有程式、測試或產品畫面文案檔。」「也未讀任何被禁止的 PR 內文與留言。」延續複查（fbd47789）原文：「本次只查指定範圍，未看 PR 內文、留言及 commit 說明。」「新增必改：docs/known-simplifications.md:25 說『其他畫面沒有自動更新，別人做的變更要重新整理才看得到』，範圍過廣。」「連結失效畫面各種用途未逐一執行，選用詞語及程式外狀態未全面重審。」全文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114。更早兩次隔離盲審（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141299310、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8141690055）都是 FAIL，必改項已改。假合規另查過兩次，都不是整份重審：先抽查 changes/current/，FAIL，2 處敘述不符（https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8144267958）；改完後 2026-12-28 由同一家模型 OpenAI gpt-6.1-terra（high）對 a152e127 做指定複查，PASS，原文由主控派工轉述：「兩處敘述已符合術語表及兩張圖的差異，測試七項全過，兩個自造反例分別觸發登入未標示與現況矛盾失敗，限制在檔頭及交件檔有揭露。未重審其他文件或執行完整 CI」。之後併入 dev 與填這幾欄的 commit 沒有再審。"
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "本 PR 校正文件並在 PR 留言附對照表；防止再發生加了一支小檢查（scripts/ci/doc-status-consistency.test.mjs），只管兩種出過的錯，範圍寫在檔頭；已定事項對照表與檢查由 #1734 做，已併入 dev；本 PR 沒有改它的檔案。",
+      "ceo_requirement": "先收錢再取消，或先取消再收錢，最後的帳一樣（主控 2026-12-28 派工）",
+      "delivered_evidence": "terminate-release.test.ts、terminate-order.property.test.ts（12 個種子，取消放在每一個位置）、action-order.test.ts（120 種排列）；依分錄生效日的科目淨額也比對。",
+      "status": "delivered"
+    },
+    {
+      "ceo_requirement": "多收的租金不會因為誰按結案就變成收入：結算和結束此案件一律先擋下，不看是誰按的",
+      "delivered_evidence": "prepaid-termination-paths.route.test.ts：業者沒有收租範圍、委託已失效的業者與屋主、結束此案件（代管租賃與包租）都擋下，案件與帳不變。",
+      "status": "delivered"
+    },
+    {
+      "ceo_requirement": "訊息寫出哪幾期、收了多少、誰可以取消、去哪裡按",
+      "delivered_evidence": "periodsCloseBlockerText 與路由測試逐字比對。屋主頁的入口是既有元件，沒有在瀏覽器裡實際看過。",
       "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "業者沒有收租範圍時由屋主取消；委託已失效而屋主還沒接手時屋主也能取消；不得留下沒人按得到的死路",
+      "delivered_evidence": "cancel-authority.ts 與路由測試。例外：終止日用不了的既有異常擋下後沒有人能自己解開（正常入口產生不了）。屋主不會收到通知。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "終止日只有一個來源，讀取、取消、結算都用它",
+      "delivered_evidence": "readTermination 與 termination-date-source.guard.test.ts。真實的終止通知更正流程要等 #1716 併入才驗得到。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "先有會失敗的測試；並行的用真 PostgreSQL 走正式入口",
+      "delivered_evidence": "06b3605 只有測試（71 項失敗、51 項通過），8a5c9c1 之後才是修正。prepaid-termination-race.pg.test.ts：不控制先後的三組走 route，固定先後的兩組直接呼叫 route 用的資料函式（route 沒有辦法在交易中間停住）。",
+      "status": "delivered"
+    },
+    {
+      "ceo_requirement": "migration 不得因為既有資料而失敗，也不得改寫既有的帳",
+      "delivered_evidence": "這張票沒有 migration，也不改既有資料。",
+      "status": "delivered"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": null
   }
 }

@@ -1,64 +1,70 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1784-PREPAID-TERMINATION",
+  "spec_summary": "取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金，分錄記在原本的入帳日。入帳確認與取消鎖同一列案件。終止日只有一個來源（readTermination）。系統外結算與結束此案件遇到終止日之後還沒取消的期別一律擋下，回應寫出哪幾期、收了多少、誰可以取消、去哪裡按。誰能取消寫成一份規則（cancel-authority.ts）：業者不能代收租金時由屋主取消，屋主有結束此案件的出口時在退租中就能取消。規格在議題 #1784 與 PR 內文，沒有另開規格檔。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "不做入帳日的下限與押金上限（#1721 的另一張拆分票）",
+    "不做已結案的案件新增分錄的檢查、資料庫約束與既有資料盤點（#1721 的另一張拆分票）",
+    "不做預收租金的退還流程：只讓金額出現在預收租金，退款仍在系統外",
+    "不補正修正前留下的資料（已取消的期別上還留著的有效配置）",
+    "不做更正終止日的入口（#1602）",
+    "不併入 #1715、#1716、#1718；只列出合在一起要改的地方",
+    "不重新設計屋主的案件頁：只在舊頁掛上既有的取消元件"
   ],
   "system_impact_table": [
     {
+      "module": "src/lib/ledger（period-release.ts 新增、confirm-receipt.ts）",
+      "status": "modify",
+      "conflict_notes": "新增分錄事件 rent_released_to_prepaid。入帳確認在鎖押金台帳之前多鎖一列案件。另一張拆分票（結案後入帳）會在同一行改成同時讀案件狀態；#1715 的 deposit-transfer.ts 併入時要在 lock-order.guard.test.ts 登記。"
+    },
+    {
+      "module": "src/lib/case-ledger（terminate.ts、open.ts、cancel-authority.ts 新增、pending-cancellation.ts 新增）",
+      "status": "modify",
+      "conflict_notes": "cancelPeriodsAfterTermination 的回傳值由陣列改成物件。getTerminationDate 改成 readTermination 的包裝，取消退租之後回 null。#1716 改同一個函式：通知要接在 readTermination 裡，它在 terminateCasePeriods 另外讀通知的那一段要拿掉（守門測試會擋）。"
+    },
+    {
+      "module": "src/lib/case-settlement（record.ts、types.ts、route-support.ts）",
+      "status": "modify",
+      "conflict_notes": "結算多一種失敗 periods_pending_cancellation 與 termination_date_unusable，兩條路徑都擋。#1718 改同一個 route 的屋主路徑。"
+    },
+    {
+      "module": "src/lib/case-store（case-release.ts、case-lock.ts 註解）",
+      "status": "modify",
+      "conflict_notes": "結束此案件多一種失敗 periods_blocked。case-release.ts 匯入 case-ledger/pending-cancellation；terminate.ts 因此改成直接匯入 case-store/repository，避免循環匯入。"
+    },
+    {
+      "module": "src/lib/inspection-records（move-out.ts、route-support.ts）",
+      "status": "modify",
+      "conflict_notes": "取消退租多一種失敗 periods_cancelled，並先鎖案件。#1716 也改發起退租的流程。"
+    },
+    {
+      "module": "src/lib/access/actions/ledger.ts",
+      "status": "modify",
+      "conflict_notes": "ledger.cancel_periods 的關係多了代管租賃與包租的 lessor。條件在資料函式判定，不在動作表。"
+    },
+    {
+      "module": "src/app/api/cases/[id]（ledger/cancel-periods、settlement、release、move-out/cancel）",
+      "status": "modify",
+      "conflict_notes": "cancel-periods 多屋主路徑與 GET；settlement 的屋主路徑 canCancelPeriods 不再一律 false。回應新增欄位，沒有拿掉舊欄位；termination_date_mismatch 帶 terminationDate（和 #1716 相同）。"
+    },
+    {
+      "module": "src/components（CaseDetail.tsx、case-detail/settlement、mandate-end）與 src/lib/labels",
+      "status": "modify",
+      "conflict_notes": "屋主的舊案件頁掛上既有的取消元件（只修錯，不改版型）；結束與結算失敗時顯示伺服器的說明。沒有新頁。"
+    },
+    {
+      "module": "db/",
+      "status": "unaffected",
+      "conflict_notes": "沒有 migration。資料庫約束在另一張拆分票：它的「期別有有效配置不得取消」「配置不得指向已取消的期別」兩條規則，這張票的寫入順序（先失效配置、再取消期別）已經符合。"
+    },
+    {
       "module": "GLOSSARY.md",
-      "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
-    },
-    {
-      "module": "docs/agents/ui.md",
-      "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
-    },
-    {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
-      "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
-    },
-    {
-      "module": "docs/manual",
-      "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
-    },
-    {
-      "module": "docs/design-atlas",
-      "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
-    },
-    {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
-    },
-    {
-      "module": "src、db",
       "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "只引用。訊息用詞照用詞表：屋主、業者、應收期別、預收租金、主辦組織。"
     },
     {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
-    },
-    {
-      "module": "DESIGN.md",
+      "module": "DESIGN.md、docs/agents/ui.md",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "只引用。屋主頁是還沒刪的舊頁，照 ui.md「刪除之前只修錯」，掛上的是既有元件。"
     }
   ],
   "knowledge_citations": [
@@ -84,6 +90,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "修正既有帳務行為的錯誤，沒有新模組；記帳方式沿用 ADR-0015 決議 11（多收的租金記預收租金）與 ADR-0050 決議 5。",
   "external_benchmark": null
 }

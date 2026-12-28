@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "title": "文件校正：改成現況或標明已定還沒做、歷史文件、已被取代（#1723）",
+  "change_id": "RENT-1784-PREPAID-TERMINATION",
+  "title": "後端：預繳租金後提早搬走，帳只有一種算法（#1784，#1721 拆出）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1723"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1784"
 }
