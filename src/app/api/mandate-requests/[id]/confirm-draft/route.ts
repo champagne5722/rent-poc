@@ -54,7 +54,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   if (!checked.ok) return checked.response;
 
   const result = await confirmDraftFlow(
-    { orgId: rc.orgId, partyId: rc.partyId },
+    { orgId: rc.orgId, partyId: rc.partyId, role: rc.role },
     id,
     consent,
     { store: getFileStore('general'), now: new Date() },

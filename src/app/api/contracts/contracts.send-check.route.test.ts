@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { SignatureField } from '@/lib/types';
 import { GET as getOne, PUT } from './[id]/route';

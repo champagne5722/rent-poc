@@ -11,7 +11,7 @@ import { FAKE_ACCOUNT, FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-te
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
 import { signing } from '@/lib/signing-module';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, seedSeat, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';

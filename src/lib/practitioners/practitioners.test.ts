@@ -2,7 +2,7 @@ import { currentNoticeVersion } from '../consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { NOTICE_CATALOG, currentNotice } from '../consent';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import { pdf, setupPracticeKit, type Account, type PracticeKit } from '../practice-entities/test-kit';

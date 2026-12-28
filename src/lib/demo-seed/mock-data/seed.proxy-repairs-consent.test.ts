@@ -7,7 +7,7 @@ import { getConsentSummary, listConsents } from '../../co-owner-consent/reposito
 import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { hostedMovableRepairs } from '../../movables';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { listQueue } from '../../practice-entities/desk';
 import { deskTicket } from '../../practice-entities/ticket';

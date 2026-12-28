@@ -8,7 +8,7 @@ import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { sha256Hex, type FileStore } from '../file-store';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { parseObjectKey } from '../file-store/object-key';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -19,6 +19,7 @@ import { createSigningModule, SigningRefusal } from './module';
 import { createPaperProvider } from './paper-adapter';
 import type { SignableDocument, Signer, SigningProvider } from './provider';
 import type { SigningSubscriber } from './subscriber';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 簽署模組依任務的服務商分派，加入紙本服務商（MIL-247，spec MIL-207）。
 // 走簽署模組介面，PGlite 加本機 FileStore。紙本任務收到完成事件後，下游必須與線上相同。
@@ -51,7 +52,7 @@ const inOrg = <T,>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kin
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => inOrg(kit.orgA, fn);
 
 const dbFor = (orgId: string): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId }),
+  requestOrg: async () => unattendedOrg(orgId),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

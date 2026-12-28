@@ -6,7 +6,7 @@ import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { actAs, setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
@@ -21,6 +21,7 @@ import { getAssignments, replaceAssignments, type CaseSeatMember } from './repos
 import { loadSendInputs, prepareContractSend } from './send';
 import type { PractitionerAssignmentInput } from './seats';
 import { resolveAssignmentFacts } from './service';
+import { unattendedOrg } from '../pg/with-tx';
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -69,7 +70,7 @@ const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: 
 const statusOf = async (id: string) => (await inA((tx) => getContract(tx, id)))?.status;
 
 const dbForA = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

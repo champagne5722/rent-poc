@@ -3,7 +3,6 @@ import { sha256Hex } from '../file-store';
 import type { Mailer } from '../mailer';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
-import type { OrgRole } from '../request-context';
 import {
   recordLicenseCheck,
   resolveEntityClaim,
@@ -24,6 +23,7 @@ import {
 import { adminRecipients, sendSupplementRequested } from './notify';
 import { deskTicket } from './ticket';
 import { validateCheckForm, validateSubmission, type CheckField, type SubmissionField } from './rules';
+import { memberContext, type OrgRole } from '../request-context';
 
 // 把「資料庫交易」和「交易外的事」（寫檔、刪檔、寄信）接起來的流程（MIL-109）。
 // route 只負責認證與解析請求，規則和順序都在這裡，所以可以不經 HTTP 直接測。
@@ -73,7 +73,7 @@ export async function submitLicenseFlow(
   const stored = await storeEvidenceFiles(deps.store, actor.orgId, form.value.files);
   let result: SubmitResult | undefined;
   try {
-    result = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) =>
+    result = await withTx(memberContext(actor), (tx) =>
       submitLicense(tx, { userId: actor.userId, kind: form.value.kind, permitNo: form.value.permitNo, files: stored }),
     );
   } catch (error) {

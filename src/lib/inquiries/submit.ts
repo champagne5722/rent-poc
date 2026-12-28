@@ -7,7 +7,7 @@ import { notify, NotifyInputError } from '../notifications/notify';
 import { dispatchNotificationEmail } from '../notifications/dispatch';
 import { withTx } from '../pg/database';
 import { isUlid, newUlid } from '../pg/ulid';
-import type { OrgTx } from '../pg/with-tx';
+import { unattendedOrg, type OrgTx } from '../pg/with-tx';
 import type { InquiryInput } from './input';
 import { INQUIRY_NOTICE_VERSION, INQUIRY_RECEIPT_KIND, MAIL_FROM } from './notice';
 
@@ -66,7 +66,7 @@ export function inquiryNoticeText(listingTitle: string, origin: string | undefin
 async function notifyLister(orgId: string, inquiryId: string, listingTitle: string): Promise<void> {
   const linkPath = `/inquiries/${inquiryId}`;
   const text = inquiryNoticeText(listingTitle);
-  const outboxIds = await withTx({ kind: 'org', orgId }, async (tx) => {
+  const outboxIds = await withTx(unattendedOrg(orgId), async (tx) => {
     const ids: string[] = [];
     const recipients = await adminEmails(tx);
     let inApp = true;
@@ -107,7 +107,7 @@ export function inquiryReceiptText(listingId: string, listingTitle: string, orig
 
 async function sendReceipt(orgId: string, listingId: string, listingTitle: string, to: string): Promise<void> {
   const text = inquiryReceiptText(listingId, listingTitle);
-  const { outboxId } = await withTx({ kind: 'org', orgId }, (tx) =>
+  const { outboxId } = await withTx(unattendedOrg(orgId), (tx) =>
     notify(tx, { kind: INQUIRY_RECEIPT_KIND, title: text.title, body: text.body, inApp: false, email: { to, from: MAIL_FROM, caseId: null } }),
   );
   await dispatchNotificationEmail(orgId, outboxId);

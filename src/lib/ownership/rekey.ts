@@ -19,6 +19,7 @@ import {
   rekeyRejectedBody,
 } from './messages';
 import { lookupAnchor, TRANSCRIPT_NOTICE, type OpenedTranscript } from './repository';
+import { memberContext } from '../request-context';
 
 // 已成立物件的修正建號：申請人補傳新謄本與讀結果，營運者核准或駁回（MIL-219，ADR-0031）。
 // 資料庫函式在 migration 0030_properties。這裡只接線：route 負責認證與授權，這裡負責檔案、交易與通知。
@@ -91,7 +92,7 @@ export async function attachRekeyTranscriptFlow(
   const file = checkTranscriptFile(upload);
   if (!file.ok) return { status: 'invalid', field: 'file', message: file.message };
 
-  const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
+  const ctx = memberContext(actor);
   const pre = await withTx(ctx, async (tx) => {
     const anchor = await lookupAnchor(tx, propertyId);
     if (!anchor || anchor.viaRequest) return { ok: false as const, status: 'not_found' as const };

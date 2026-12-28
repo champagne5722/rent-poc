@@ -5,16 +5,8 @@ import type { OrgTx } from '../pg/with-tx';
 
 export type OrgForm = 'individual' | 'family' | 'corporate';
 
-export interface FormResult {
-  outcome: string;
-  detail: string | null;
-}
-
-/** 型態指派（註冊用）。只在沒有型態時成功。 */
-export async function assignOrgForm(tx: OrgTx, form: string): Promise<FormResult> {
-  const { rows } = await tx.query<FormResult>('SELECT * FROM registry.assign_org_form($1)', [form]);
-  return rows[0];
-}
+export { assignOrgForm, type FormResult } from './assign';
+import type { FormResult } from './assign';
 
 /** 型態轉換。個人得改成家族，name 有值時同時改名稱。 */
 export async function convertOrgForm(tx: OrgTx, to: string, name: string | null = null): Promise<FormResult> {

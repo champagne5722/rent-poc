@@ -6,7 +6,7 @@ import { DEMO_TRANSCRIPT_BYTES } from '../demo-seed/mock-data/seed/properties';
 import { RENEWAL_DEMO_EMAIL, RENEWAL_DEMO_TENANT_EMAIL } from '../demo-seed/mock-data/seed/renewal-demo';
 import { sha256Hex } from '../file-store';
 import { createPropertyAt } from '../ownership/test-kit';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 

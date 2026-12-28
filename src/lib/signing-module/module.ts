@@ -3,7 +3,7 @@ import { appendAudit } from '../audit';
 import { termOverlapRefusalOf } from '../case-term-overlap';
 import { buildObjectKey, parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { jsonError } from '../http';
-import type { OrgContext, OrgTx } from '../pg/with-tx';
+import { settledWork, systemWork, type OrgContext, type OrgTx } from '../pg/with-tx';
 import { OrgContextRequired, Unauthenticated } from '../request-context';
 import { CONTRACT_FILE_KINDS, CONTRACT_FILE_LABELS } from '../types';
 import type { ContractFileKind } from '../types';
@@ -267,15 +267,14 @@ export function createSigningModule({
    * 系統工作（派送、簽署回報）查到標的之後，後面的交易都帶著它：案件換過手時，稽核與通知記在現在的經手方（#1593）。
    * 使用者的請求原樣回傳。
    */
-  const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext =>
-    ctx.system ? { kind: 'org', orgId: ctx.orgId, system: true, record: { kind: 'subject', id: subject.id } } : ctx;
+  const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext => (ctx.system ? systemWork(ctx.orgId, { kind: 'subject', id: subject.id }) : ctx);
 
   /**
-   * 動作已經成立（發起的交易確認過成員資格並提交）、服務商也可能已經呼叫：後面的交易只是把結果記回來、補償或收尾。
-   * 這時發起的人被移出組織也要記完，否則平台與服務商對不起來，所以不再確認（withTx 的 settling，議題 #1789）。系統工作原樣回傳。
+   * 動作已經成立：發起的交易確認過成員資格並提交，那一次提交就是成立點（議題 #1789）。之後的交易只是認領已排入的工作、
+   * 把服務商的結果記回來、補償或收尾，由這個脈絡做完：發起的人這時被移出組織也不中斷，否則平台與服務商對不起來，或少一筆紀錄。
+   * 稽核仍記發起的人。他的下一個新動作會在那個動作的第一個交易被拒絕。系統工作與沒有當事人的脈絡原樣回傳。
    */
-  const settling = (ctx: OrgContext): OrgContext =>
-    ctx.partyId === undefined ? ctx : { kind: 'org', orgId: ctx.orgId, partyId: ctx.partyId, membership: 'settling' };
+  const settling = (ctx: OrgContext): OrgContext => (ctx.partyId === undefined ? ctx : settledWork({ orgId: ctx.orgId, partyId: ctx.partyId }));
 
   /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
   const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
@@ -372,7 +371,8 @@ export function createSigningModule({
     });
     if (!plan) return;
 
-    const result = await dispatchOutbox(ctx, plan.outboxId, options.reason);
+    // 撤回已經排入並提交：認領、呼叫服務商與寫回都是已成立的工作
+    const result = await dispatchOutbox(settling(ctx), plan.outboxId, options.reason);
     if (result.kind === 'not_claimed') throw new SigningRefusal(409, '撤回處理中，請稍後再試');
     if (result.kind === 'failed') throw dispatchFailure(plan.subscriber, '撤回', result);
     if (result.kind === 'skipped') throw new SigningRefusal(409, `僅簽署中的${plan.subscriber.label}可撤回`);
@@ -487,8 +487,8 @@ export function createSigningModule({
     });
     if (!claimed) return { kind: 'not_claimed' };
     const { row, task } = claimed;
-    // 認領的交易已經確認過成員資格，之後都是呼叫服務商與把結果記回來
-    const ctx = settling(forSubject(orgCtx, row.subject));
+    // 這一列在排入的交易提交時就成立，所以呼叫端給的是已成立的工作或系統工作的脈絡
+    const ctx = forSubject(orgCtx, row.subject);
     const subscriber = subscribers[row.subject.type];
 
     if (row.action === 'save_sign_task_files') return dispatchSaveFiles(ctx, row, subscriber, task !== null);
@@ -687,7 +687,8 @@ export function createSigningModule({
       };
 
       try {
-        await db.inOrg(ctx, async (tx) => {
+        // 送簽在第一個交易提交時成立，服務商的任務也已經建立：結果寫回不因為送簽的人被移出組織而改成撤回
+        await db.inOrg(settling(ctx), async (tx) => {
           await options.verifyInTx?.(tx);
           // 送簽時間在這裡才取：服務商建立任務前後可能隔很久，寫入的時間不能是請求一開始的時間（#856）
           const at = options.at ?? (await nowIn(tx));
@@ -748,8 +749,8 @@ export function createSigningModule({
         }
         return { signer, subscriber, entry };
       });
-      // 已有一列在重試中（pending）時，這次請求直接派送它，不另排一列
-      const result = await dispatchOutbox(ctx, entry.row.id);
+      // 已有一列在重試中（pending）時，這次請求直接派送它，不另排一列。排入的交易已提交，之後是已成立的工作
+      const result = await dispatchOutbox(settling(ctx), entry.row.id);
       if (result.kind === 'not_claimed') throw new SigningRefusal(409, '重寄處理中，請稍後再試');
       if (result.kind === 'failed') throw dispatchFailure(subscriber, '重寄', result);
       if (result.kind === 'skipped') throw new SigningRefusal(409, result.reason === RESEND_SIGNER_CHANGED ? `${RESEND_SIGNER_CHANGED}，請重新整理頁面` : `${subscriber.label}不在簽署中，沒有待簽方`);
@@ -762,10 +763,10 @@ export function createSigningModule({
 
     // 排程（MIL-86 的 drain-outbox）與測試用：派送一列，或處理一個組織到期的列。
     // 這個模組不知道有哪些組織，組織清單由呼叫端從 control 取得（ADR-0020 決議 7）。
-    dispatchOutbox: (orgId: string, outboxId: string) => dispatchOutbox({ kind: 'org', orgId, system: true }, outboxId),
+    dispatchOutbox: (orgId: string, outboxId: string) => dispatchOutbox(systemWork(orgId), outboxId),
 
     async drainOutbox(orgId: string, limit: number): Promise<DispatchResult[]> {
-      const ctx: OrgContext = { kind: 'org', orgId, system: true };
+      const ctx = systemWork(orgId);
       const due = await db.inOrg(ctx, async (tx) => {
         await recoverStaleOutbox(tx);
         return listDueOutbox(tx, limit, SIGN_TASK_ACTIONS);
@@ -834,7 +835,7 @@ export function createSigningModule({
       limit: number,
       options: { minAgeMs?: number; maxAgeMs?: number } = {},
     ): Promise<ReconcileResult[]> {
-      const ctx: OrgContext = { kind: 'org', orgId, system: true };
+      const ctx = systemWork(orgId);
       const capable = providerIds.filter((id) => registry.get(id)?.fetchTerminalEvent);
       if (capable.length === 0 || limit <= 0) return [];
       const tasks = await db.inOrg(ctx, (tx) =>
@@ -1007,7 +1008,7 @@ export function createSigningModule({
     }
 
     const { row } = claim;
-    const orgCtx: OrgContext = { kind: 'org', orgId: claim.orgId, system: true };
+    const orgCtx: OrgContext = systemWork(claim.orgId);
     try {
       // 事件進交易之前的準備（MIL-70）：先找出簽署標的，準備在交易外做
       const target = await db.inOrg(orgCtx, async (tx) => {

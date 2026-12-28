@@ -39,6 +39,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         return jsonError(409, '新的 email 與目前相同');
       case 'already_member':
         return jsonError(409, '這個 email 已經是案件的有效成員');
+      case 'stale_same_relation':
+        return jsonError(409, '這個 email 的當事人在這件案件留有同一種關係、還沒關閉但已經不算數的舊紀錄，所以不能更正成這個 email。舊紀錄不會被改寫，請改用別的 email，或請平台協助核對', 'stale_same_relation');
       case 'not_active':
       case 'not_tenant':
         return jsonError(409, '只有有效的承租人或共同承租人能更新 email');

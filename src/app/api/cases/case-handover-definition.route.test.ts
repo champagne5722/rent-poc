@@ -5,7 +5,7 @@ import { DATA_DIR } from '@/lib/db';
 import { advanceCaseAfterMoveOutInspection } from '@/lib/inspection-records';
 import { seedCertificateCase, type CertificateCaseSeed } from '@/lib/inspection-certificates/test-kit';
 import { certificateSubject, signing } from '@/lib/signing-module';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { POST as postGenerate } from './[id]/inspections/[inspectionId]/certificates/route';

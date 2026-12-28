@@ -10,7 +10,7 @@ import type { FileStore } from '@/lib/file-store';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { loadSendInputs } from '@/lib/practitioner-assignment/send';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, actAsError, actAsParty, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';

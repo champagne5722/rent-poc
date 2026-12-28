@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 

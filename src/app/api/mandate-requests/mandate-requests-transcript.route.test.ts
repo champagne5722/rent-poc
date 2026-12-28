@@ -1,7 +1,7 @@
 import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { EVIDENCE_MAX_BYTES } from '@/lib/practice-entities';
 import {
   actAsAccount,
@@ -102,7 +102,7 @@ describe('代傳謄本的 lib 函式（種子與 route 共用）', () => {
 
   it('時間由呼叫端傳入，傳現在就代傳成功，結果與 route 相同', async () => {
     const data = await createOk();
-    const result = await attachTranscriptFlow({ orgId: practice.orgId, partyId: practice.partyId }, data.id, rawForm, pdfUpload, { store: pk.store, now: new Date() });
+    const result = await attachTranscriptFlow({ orgId: practice.orgId, partyId: practice.partyId, role: 'admin' }, data.id, rawForm, pdfUpload, { store: pk.store, now: new Date() });
     expect(result).toEqual({ status: 'attached', fileName: '謄本.pdf' });
     expect(requestFiles()).toHaveLength(1);
   });
@@ -110,7 +110,7 @@ describe('代傳謄本的 lib 函式（種子與 route 共用）', () => {
   it('網站的身分傳過去的時間：資料庫擋下（22023），已寫的檔案也刪掉，沒有留下殘檔（#856）', async () => {
     const data = await createOk();
     await expect(
-      attachTranscriptFlow({ orgId: practice.orgId, partyId: practice.partyId }, data.id, rawForm, pdfUpload, { store: pk.store, now: new Date(Date.now() - 3_600_000) }),
+      attachTranscriptFlow({ orgId: practice.orgId, partyId: practice.partyId, role: 'admin' }, data.id, rawForm, pdfUpload, { store: pk.store, now: new Date(Date.now() - 3_600_000) }),
     ).rejects.toMatchObject({ code: '22023' });
     expect(requestFiles()).toEqual([]);
     expect((await rowOf(data.id)).draft_transcript).toBeNull();

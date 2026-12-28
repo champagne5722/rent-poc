@@ -8,7 +8,7 @@ import { actAsAccount, setupPracticeKit, verifiedPractice, type Account, type Pr
 import { advanceOwnership } from '../ownership/test-kit';
 import { confirmRequest } from '../proxy-requests/proxy-management-kit';
 import { createProxy, idCtx, PDF } from '../proxy-requests/test-kit';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 
 // #1286 migration 0461 的代辦帳號路徑：代辦申請的送件人是平台產生的代辦帳號（不是種子帳號），
 // 所以 0461 改看「代辦申請由種子帳號建立」。這條路徑同樣要求謄本檔是種子那一份，

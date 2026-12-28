@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { ControlTx, OrgTx } from '../pg/with-tx';

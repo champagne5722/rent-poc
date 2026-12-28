@@ -7,7 +7,7 @@ import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { placeMovable } from '@/lib/movables/test-kit';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';

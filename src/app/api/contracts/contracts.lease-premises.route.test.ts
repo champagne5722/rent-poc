@@ -11,7 +11,7 @@ import { signing } from '@/lib/signing-module';
 import { PREMISES_TERM_LABELS as T } from '@/lib/lease-premises/terms';
 import { PARTY_CONTACT_LABELS as C } from '@/lib/lease-party-contact/terms';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import type { SignatureField } from '@/lib/types';

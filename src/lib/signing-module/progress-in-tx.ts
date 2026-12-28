@@ -1,5 +1,6 @@
 import type { OrgTx } from '../pg/with-tx';
 import type { SigningSubject } from './provider';
+import { listSignTaskFiles, type SignTaskFile } from './sign-task-files';
 import { findSignTask, toSigningProgress, type SigningProgress } from './sign-task-store';
 
 /**
@@ -11,4 +12,10 @@ import { findSignTask, toSigningProgress, type SigningProgress } from './sign-ta
 export async function readSigningProgressInTx(tx: OrgTx, subject: SigningSubject): Promise<SigningProgress | null> {
   const task = await findSignTask(tx, subject);
   return task ? toSigningProgress(task) : null;
+}
+
+/** 在呼叫端已經開好的組織交易裡讀簽署任務的文件紀錄（含保存失敗的原因）。沒有簽署任務時是空的。只讀資料庫。 */
+export async function listSigningFilesInTx(tx: OrgTx, subject: SigningSubject): Promise<SignTaskFile[]> {
+  const task = await findSignTask(tx, subject);
+  return task ? listSignTaskFiles(tx, task.id) : [];
 }

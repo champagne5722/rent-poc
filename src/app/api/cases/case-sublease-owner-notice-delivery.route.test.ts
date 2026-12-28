@@ -8,7 +8,7 @@ import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { loadMyTodoFacts, subleaseNoticeFacts } from '@/lib/my-todo/load';
 import { buildRealTodoRows } from '@/lib/my-todo/real-todo';
 import { drainNotificationEmails } from '@/lib/notifications';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

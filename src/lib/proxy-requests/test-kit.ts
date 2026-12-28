@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import { POST as postTranscript } from '@/app/api/mandate-requests/[id]/transcript/route';
 import { POST as postCreate } from '@/app/api/proxy-requests/route';
 import { actAsAccount, jsonRequest, json, sampleDraft, type Account, type PracticeKit } from '../mandate-requests/test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { hashProxyCode } from './code';
 import { currentPrincipalNoticeVersion, currentTranscriptNoticeVersion } from './route-support';
 import { PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from './texts';

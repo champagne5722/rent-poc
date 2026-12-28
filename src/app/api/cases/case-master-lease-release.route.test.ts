@@ -5,7 +5,7 @@ import { loadCaseDetail } from '@/lib/case-detail-load';
 import { listUnitCaseHistory } from '@/lib/case-history';
 import { grantPropertyToPractice, seedPracticeOrg, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { masterLeaseReleasable, releaseCase } from '@/lib/case-store';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

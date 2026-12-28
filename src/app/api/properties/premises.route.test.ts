@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { createPropertyAt, lapseOwnership, verifyProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 import { PREMISES_MARK_LIMITS } from '@/lib/premises-mark';

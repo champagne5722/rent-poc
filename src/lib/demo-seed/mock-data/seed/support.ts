@@ -15,7 +15,7 @@ import type { OrgTx } from '../../../pg/with-tx';
 import type { FlowDeps } from '../../../practice-entities/flows';
 import type { OrgCode } from '../codes';
 import { FlowBlocked } from './contract-flow';
-import { orgOf, type MockSeedDeps, type SeedCtx } from './ctx';
+import { adminContextOf, orgOf, type MockSeedDeps, type SeedCtx } from './ctx';
 
 // 種子用的小工具：以帳號身分建組織、營運者的交易、核對流程的依賴。
 
@@ -104,7 +104,7 @@ export async function asOrg<T, C = unknown>(ctx: SeedCtx, orgCode: OrgCode, when
 export async function asOrgNow<T, C = unknown>(ctx: SeedCtx, orgCode: OrgCode, check: (tx: OrgTx, rc: HostRc) => Promise<C>, fn: (tx: OrgTx, checked: C) => Promise<T>): Promise<T> {
   const org = orgOf(ctx, orgCode);
   const rc: HostRc = { kind: 'org', orgId: org.orgId, hasPracticeEntity: true, userId: org.admin.userId, partyId: org.admin.partyId, role: 'admin', requestId: 'seed' };
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+  return withTx(adminContextOf(org), async (tx) => {
     bindAccessContext(tx, rc);
     return fn(tx, await check(tx, rc));
   });

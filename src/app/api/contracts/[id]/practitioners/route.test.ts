@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createContract, getContract, setDraftSigningMethod, setReviewDelivery } from '@/lib/contracts';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { actAsContext, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';

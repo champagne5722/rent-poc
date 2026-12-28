@@ -7,7 +7,7 @@ import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { newUlid } from '@/lib/pg/ulid';
 import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { PUT as putContract } from '../contracts/[id]/route';

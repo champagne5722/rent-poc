@@ -1,5 +1,5 @@
 import { withTx } from '../pg/database';
-import type { Tx } from '../pg/with-tx';
+import { systemWork, type Tx } from '../pg/with-tx';
 import { listWorkOrgIds } from './orgs';
 import { invalidFireReason, timerIdempotencyKey, type AfterCommit, type TimerDefinition, type TimerFire, type TimerRegistry } from './timers/registry';
 
@@ -138,7 +138,7 @@ async function scanOne(timer: TimerDefinition, orgId: string | null, today: stri
   if (timer.scope === 'global') {
     return withTx({ kind: 'control' }, (tx) => read(tx, () => timer.scan(tx, today)));
   }
-  return withTx({ kind: 'org', orgId: orgId!, system: true }, (tx) => read(tx, () => timer.scan(tx, today)));
+  return withTx(systemWork(orgId!), (tx) => read(tx, () => timer.scan(tx, today)));
 }
 
 type FireOutcome = { kind: 'skipped' } | { kind: 'fired'; after: AfterCommit | null };
@@ -171,7 +171,7 @@ async function fireOne(timer: TimerDefinition, orgId: string | null, fire: Timer
       return { kind: 'fired', after: after ?? null };
     });
   }
-  return withTx({ kind: 'org', orgId: orgId!, system: true }, async (tx): Promise<FireOutcome> => {
+  return withTx(systemWork(orgId!), async (tx): Promise<FireOutcome> => {
     if (!(await claim(tx))) return { kind: 'skipped' };
     const after = await timer.fire(tx, fire);
     return { kind: 'fired', after: after ?? null };

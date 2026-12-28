@@ -3,7 +3,7 @@ import { PLATFORM_ORG_ID } from '../auth/config';
 import { createTestAccount } from '../auth/test-accounts';
 import { completeLogin, listSessionIdentities, loadLiveSession, requestLoginCode, resolveRequestContext, switchIdentity, type LoginDeps } from '../auth/login-flow';
 import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgRole } from '../request-context';

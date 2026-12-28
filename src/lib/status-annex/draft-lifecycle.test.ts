@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { copyContractAsDraft, createContract, deleteDraftContract, getContract, saveDraft } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractFields } from '../types';

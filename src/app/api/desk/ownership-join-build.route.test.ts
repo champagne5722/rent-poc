@@ -14,7 +14,7 @@ import { GET as getRegistrations } from '@/app/api/registrations/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { readOwnerOverviewFacts } from '@/lib/owner-overview-pg-source';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 import type { OrgTx } from '@/lib/pg/with-tx';

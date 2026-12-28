@@ -61,7 +61,7 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     return jsonError(400, `檔案不得超過 ${CONSENT_FILE_MAX_BYTES / 1024 / 1024} MB。`, { extra: { field: 'file', code: 'file_too_large' } });
   }
   const result = await uploadConsentFlow(
-    { orgId: rc.orgId, partyId: rc.partyId },
+    { orgId: rc.orgId, partyId: rc.partyId, role: rc.role },
     id,
     {
       kind: form.get('kind'),

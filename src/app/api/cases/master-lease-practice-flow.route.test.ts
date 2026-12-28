@@ -17,7 +17,7 @@ import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
 import { actAsAccount, cookieOf, json, jsonRequest, loginNow, ownerAccount, sampleDraft, setupPracticeKit, verifiedPractice, type Account, type OwnerAccount, type PracticeKit } from '@/lib/mandate-requests/test-kit';
 import { row, roster } from '@/lib/ownership/outcome-cases';
 import { advanceOwnership, verifyProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { defaultStatusAnnex } from '@/lib/status-annex';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { statusAnnexPageMap } from '@/lib/status-annex/server';

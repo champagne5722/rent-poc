@@ -5,7 +5,7 @@ import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { addDays, RENEWAL_START_RULES } from '@/lib/contracts/renewal-draft';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { listTenantCases, loadTenantCaseDetail } from '@/lib/tenant/service';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { GET as getContract, PUT as putContract } from '../contracts/[id]/route';

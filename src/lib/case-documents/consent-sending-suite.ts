@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { ABANDONED, WITHDRAW_FIRST, type Draft, type Reply } from '../contracts/abandon-sending-suite';
 import type { ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import type { SignableDocument } from '../signing-module/provider';
 import { afterConsentRenderHook } from '../sublease-consent/after-render-hook-test-kit';
 import { useConsentKit } from './consent-abandon-suite';

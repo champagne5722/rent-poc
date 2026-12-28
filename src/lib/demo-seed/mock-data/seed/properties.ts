@@ -174,7 +174,7 @@ export async function seedProperties(ctx: SeedCtx): Promise<void> {
       await withTx(orgContextOf(ctx, property.org), (tx) => recordTranscriptConsent(tx, propertyId!, org.admin.partyId, 'agree', 'in_app', NOTICE()));
       const trust = property.holding?.form === 'trust';
       const submitted = await submitTranscriptFlow(
-        { orgId: org.orgId, partyId: org.admin.partyId },
+        { orgId: org.orgId, partyId: org.admin.partyId, role: 'admin' },
         propertyId,
         {
           claimedOwner: claimedName,

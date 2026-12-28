@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { MailDeliveryError } from '../mailer/types';
 import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -21,6 +21,7 @@ import {
   NotifyInputError,
   type NotifyInput,
 } from './index';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 通知模組（MIL-120，ADR-0050 決議 12）。走 notify() 與派送函式，PGlite 上跑，連線身分是 app_rw。
 
@@ -292,7 +293,7 @@ describe('提交後派送 email', () => {
       subscribers: {},
       files: createLocalFileStore(os.tmpdir()),
       db: {
-        requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+        requestOrg: async () => unattendedOrg(kit.orgA),
         inOrg: (ctx, fn) => withTx(ctx, fn),
         inControl: (fn) => withTx({ kind: 'control' }, fn),
       },

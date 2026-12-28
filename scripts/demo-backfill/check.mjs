@@ -171,6 +171,7 @@ else if (command === 'same' || command === 'grow') {
   const { registerTsHooks } = await import('../ts-hooks.mjs');
   registerTsHooks();
   const { withTx } = await import('../../src/lib/pg/database.ts');
+  const { unattendedOrg } = await import('../../src/lib/pg/with-tx.ts');
   const { getPgPool } = await import('../../src/lib/pg/drivers.ts');
   const { verifyChain } = await import('../../src/lib/audit/index.ts');
   const { createContractSubscriber } = await import('../../src/lib/contract-signing.ts');
@@ -186,7 +187,7 @@ else if (command === 'same' || command === 'grow') {
     let inProgress = 0;
     let links = 0;
     for (const org of orgs) {
-      const tasks = await withTx({ kind: 'org', orgId: org.id }, async (tx) => (await tx.query(`SELECT subject_type, subject_id, provider FROM org.sign_tasks WHERE org_id = current_setting('app.org_id', true) AND status = 'in_progress'`)).rows);
+      const tasks = await withTx(unattendedOrg(org.id), async (tx) => (await tx.query(`SELECT subject_type, subject_id, provider FROM org.sign_tasks WHERE org_id = current_setting('app.org_id', true) AND status = 'in_progress'`)).rows);
       for (const task of tasks) {
         inProgress += 1;
         if (task.provider !== 'dottedsign') fail(`簽署中的${task.subject_type}還掛在 ${task.provider}`);
@@ -194,18 +195,18 @@ else if (command === 'same' || command === 'grow') {
           provider,
           subscribers: { contract: createContractSubscriber(), sublease_consent: createCaseDocumentSubscriber('sublease_consent') },
           files: createLocalFileStore(process.env.FILES_LOCAL_DIR ?? '/tmp/rehearsal-files'),
-          db: { requestOrg: async () => ({ kind: 'org', orgId: org.id }), inOrg: (c, fn) => withTx(c, fn), inControl: (fn) => withTx({ kind: 'control' }, fn) },
+          db: { requestOrg: async () => unattendedOrg(org.id), inOrg: (c, fn) => withTx(c, fn), inControl: (fn) => withTx({ kind: 'control' }, fn) },
         });
         const link = await site.getSignLink({ type: task.subject_type, id: task.subject_id });
         if (!/^http:\/\/127\.0\.0\.1:\d+\/sign\/\d+$/.test(link.url)) fail('取得的簽署連結不是沙盒的連結');
         links += 1;
       }
-      const report = await withTx({ kind: 'org', orgId: org.id }, (tx) => verifyChain(tx));
+      const report = await withTx(unattendedOrg(org.id), (tx) => verifyChain(tx));
       if (!report.ok) fail(`稽核鏈驗證沒有通過（${report.issues?.length ?? '?'} 項問題）`);
     }
     const acceptance = orgs.find((o) => o.name === '周先生');
     if (!acceptance) fail('驗收專用組織不存在');
-    const drafts = await withTx({ kind: 'org', orgId: acceptance.id }, async (tx) => Number((await tx.query(`SELECT count(*) AS n FROM org.contracts WHERE status = 'draft' AND org_id = current_setting('app.org_id', true)`)).rows[0].n));
+    const drafts = await withTx(unattendedOrg(acceptance.id), async (tx) => Number((await tx.query(`SELECT count(*) AS n FROM org.contracts WHERE status = 'draft' AND org_id = current_setting('app.org_id', true)`)).rows[0].n));
     if (drafts !== 20) fail(`驗收專用組織的待送簽合約是 ${drafts} 份，必須是 20 份`);
     if (inProgress === 0) fail('沒有任何簽署中的文件，演練沒有涵蓋到');
     console.log(`通過：簽署中的文件 ${inProgress} 份都是點點簽任務、${links} 份取得得到沙盒連結；${orgs.length} 個組織的稽核鏈驗證通過；驗收專用組織存在，待送簽的合約 ${drafts} 份`);

@@ -65,7 +65,7 @@ async function isHandlerOrg(t: Tx, orgId: string, caseId: string, lock: boolean)
  *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時經手方的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
  * - 事實欄位來源見 `src/lib/access/README.md`。
  */
-async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandlerOrgMember: boolean, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
+async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandlerOrgMember: boolean, needsOnBehalf: boolean): Promise<CaseAccessFacts | null> {
   const { rows } = await t.query<{
     state: string;
     business_type: BusinessType | null;
@@ -75,7 +75,9 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandle
     [caseId],
   );
   const row = rows[0];
-  if (!row) throw new Error(`案件 ${caseId} 在載入事實時消失了`);
+  // 查物件之後才看不到（換手、成員關係結束）：和不存在相同，不是伺服器錯誤。
+  // 靠在職身分的成員關係不會在這裡消失：讀取政策第一次放行時就握住那筆成員資格到交易結束（migration 0610）
+  if (!row) return null;
   const { rows: memberRows } = await t.query<{ relation: CaseMemberRelation }>(LIVE_RELATIONS_OF_PARTY_SQL, [caseId, rc.partyId]);
   const base = {
     isHandlerOrgMember,
@@ -135,5 +137,7 @@ export async function loadAccessFacts(
   // 標了委託範圍的動作，與凍結規則管的寫入動作（MIL-245，委託無效時經手方不能寫）才需要委託事實。讀取與例外動作不多查
   const rule = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   const needsOnBehalf = rule !== null && rule.scope === 'case' && (rule.onBehalfScope !== null || requiresValidMandate(action, rule));
-  return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId, isHandlerOrgMember, needsOnBehalf) }, action };
+  const caseFacts = await loadCaseFacts(t, rc, resolved.caseId, isHandlerOrgMember, needsOnBehalf);
+  if (caseFacts === null) return { ok: false, reason: 'object_not_found' };
+  return { ok: true, facts: { orgRole, caseFacts }, action };
 }

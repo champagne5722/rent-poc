@@ -447,6 +447,19 @@ export async function isEmailActiveMember(tx: OrgTx, caseId: string, email: stri
 }
 
 /**
+ * 這位當事人在這件案件是不是留著同一種關係、還沒關閉、但已經不算數的列（靠在職身分才有的列，當事人已經離開所靠的組織）。
+ * 「同一人同一關係同時只有一列有效」的唯一索引只看期間，這種列會擋住再加一列。列與期間不改寫，由呼叫端回明確的說明。
+ */
+export async function hasStaleOpenRelation(tx: OrgTx, caseId: string, partyId: string, relation: CaseMemberRelation): Promise<boolean> {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM org.case_members m
+      WHERE m.case_id = $1 AND m.party_id = $2 AND m.relation = $3 AND upper_inf(m.valid_period) AND NOT ${memberLiveSql('m')} LIMIT 1`,
+    [caseId, partyId, relation],
+  );
+  return rows.length > 0;
+}
+
+/**
  * 關閉成員列的有效期，不刪列。終點用資料庫的 now()，與讀取政策同一個時鐘，成員資格立即失效。
  * 範圍不得變空：成員剛在同一個交易加入時，終點至少比起點晚 1 微秒。
  */

@@ -1,7 +1,7 @@
 import type { FileStore } from '../file-store';
 import { sha256Hex } from '../file-store';
 import { parseObjectKey } from '../file-store/object-key';
-import type { OrgContext, OrgTx, ControlTx } from '../pg/with-tx';
+import { systemWork, type OrgContext, type OrgTx, type ControlTx } from '../pg/with-tx';
 
 // 紙本服務商的 readScan（MIL-247 留的佔位，MIL-248 接上）。簽署模組補抓已簽的 PDF 時，
 // 紙本服務商用它讀回業者上傳的掃描檔，簽署模組再把它存成任務的已簽 PDF。
@@ -24,7 +24,7 @@ export function createPaperScanReader({ files, inControl, inOrg }: PaperScanRead
       return rows[0] ?? null;
     });
     if (!route) return null;
-    const scan = await inOrg({ kind: 'org', orgId: route.org_id, system: true }, async (tx) => {
+    const scan = await inOrg(systemWork(route.org_id), async (tx) => {
       const { rows } = await tx.query<{ scan_key: string; scan_sha256: string }>(
         `SELECT ps.scan_key, ps.scan_sha256
            FROM org.paper_signings ps

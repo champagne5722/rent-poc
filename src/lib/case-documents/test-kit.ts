@@ -1,6 +1,6 @@
 // 測試用：把包租案件的附件二推進到完成（ADR-0112 決議 5）。只給 route 與流程的測試引用。
 
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import type { OrgTx } from '../pg/with-tx';
 import { documentSubject, signing } from '../signing-module';
 import { currentDocument, saveDocumentDraft } from './repository';

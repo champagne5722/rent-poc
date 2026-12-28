@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { setupPracticeKit, type Account, type PracticeKit } from '../practice-entities/test-kit';

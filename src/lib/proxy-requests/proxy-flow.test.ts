@@ -10,7 +10,7 @@ import { createTimerRegistry } from '../jobs/timers/registry';
 import { proxyResubmitTimer } from '../jobs/timers/proxy-resubmit';
 import { actAsAccount, json, jsonRequest, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '../mandate-requests/test-kit';
 import { advanceOwnership } from '../ownership/test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { PROXY_OWNER_ONLINE_SIGN_CODE } from '../send-preconditions/proxy-owner';
 import { codeCtx, confirmBody, createProxy, idCtx, requestRow } from './test-kit';

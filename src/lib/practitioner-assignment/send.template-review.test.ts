@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { bindTemplate, DEFAULT_TEMPLATE } from '../clause-library';
 import { createContract, getContract } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';

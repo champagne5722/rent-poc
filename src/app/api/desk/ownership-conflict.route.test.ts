@@ -17,7 +17,7 @@ import { GET as getList, POST as postProperty } from '@/app/api/properties/route
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { Unauthenticated } from '@/lib/request-context';
 import { CONFLICT_CONTACT_DRAFT, FAILED_NOTIFICATION_KIND, FAILED_NOTIFICATION_TITLE, LAPSED_NOTIFICATION, VERIFIED_NOTIFICATION, failedNotificationBody } from '@/lib/ownership/messages';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, actAsError } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 

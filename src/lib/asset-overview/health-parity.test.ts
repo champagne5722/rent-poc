@@ -6,7 +6,7 @@ import { readLiveAssetInput } from '../asset-list/live-load';
 import { buildLiveAssetRows } from '../asset-list/live-rows';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { loadAssetOverviewSource } from './load';
 

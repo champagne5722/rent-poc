@@ -34,7 +34,7 @@ import {
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { casePropertyOf, createPropertyAt, lapseOwnership } from '@/lib/ownership/test-kit';
 import { joinOrg, markCaseSourced, nextAnchorKey } from '@/lib/pg/route-test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { newUlid } from '@/lib/pg/ulid';
 import { NO_OWN_CASE_LABEL } from '@/lib/owner-overview-messages';

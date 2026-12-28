@@ -18,7 +18,7 @@ import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '../case-
 import { DATA_DIR } from '../db';
 import { getFileStore, parseObjectKey } from '../file-store';
 import { callAs, type ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { taiwanDate } from '../practitioners/dates';

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Forbidden } from '../authorize';
 import type { CaseMemberRelation, CaseState } from '../cases';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { joinOrg, seedSeat, setupRouteDb, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgRole, RequestContext } from '../request-context';

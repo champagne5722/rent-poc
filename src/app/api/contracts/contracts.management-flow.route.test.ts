@@ -5,7 +5,7 @@ import { grantPropertyToPractice, seedAnotherPractitioner, seedPracticeOrg } fro
 import { roster, row } from '@/lib/ownership/outcome-cases';
 import { DATA_DIR } from '@/lib/db';
 import { filledManagementAnnexWithContent } from '@/lib/management-notice-fixtures';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { SignatureField } from '@/lib/types';

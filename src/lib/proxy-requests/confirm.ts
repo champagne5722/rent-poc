@@ -3,6 +3,7 @@ import { recordConsent } from '../consent';
 import { parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { confirmDraftInTx, forwardTranscript, Rollback, type ConfirmFlowResult, type RegisteredDraft } from '../mandate-requests/flows';
 import { withTx } from '../pg/database';
+import { joiningOrg, settledWork } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import type { MandatorContact } from '../mandator-contact-rules';
 import { AnchorKeyRejectedError } from '../properties';
@@ -79,13 +80,14 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
 
   const orgId = newUlid();
   const partyId = newUlid();
-  const actor = { orgId, partyId };
+  // 確認之後他是新組織的第一位管理員
+  const actor = { orgId, partyId, role: 'admin' as const };
   const userId = newUlid();
   const membershipId = newUlid();
   let registered: RegisteredDraft;
   let requestId: string;
   try {
-    const done = await withTx({ kind: 'org', orgId, partyId, membership: 'joining' }, async (tx) => {
+    const done = await withTx(joiningOrg(orgId, partyId), async (tx) => {
       const begun = await tx.query<{ request_id: string }>(
         'SELECT * FROM registry.proxy_confirm_begin($1, $2, $3, $4, $5, $6, $7, $8, $9)',
         [hashProxyCode(code), orgId, partyId, userId, membershipId, input.noticeVersion, input.statementVersion, userAgentSha256(input.userAgent), deps.now],
@@ -141,7 +143,8 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
   }
   if (transcript !== 'forwarded') {
     console.error(`[proxy-requests] 謄本沒有轉成屋主組織的謄本：申請 ${requestId}，結果 ${transcript}`);
-    await withTx({ kind: 'org', orgId, partyId }, (tx) =>
+    // 確認已經成立，這裡只是把結果記回來
+    await withTx(settledWork(actor), (tx) =>
       tx.query('SELECT * FROM registry.proxy_record_forward_failure($1, $2)', [requestId, deps.now]),
     );
   }

@@ -3,7 +3,7 @@
 import { dispatchNotificationEmail } from '../notifications/dispatch';
 import { notify, NotifyInputError } from '../notifications/notify';
 import { withTx } from '../pg/database';
-import type { OrgTx } from '../pg/with-tx';
+import { unattendedOrg, type OrgTx } from '../pg/with-tx';
 import { completeOutbox } from '../signing-module/outbox';
 import { MAIL_FROM, VIEWING_MAIL_KIND, type ViewingMailKind } from './notice';
 import type { InquiryStatus } from './repository';
@@ -149,4 +149,4 @@ export async function sendViewingMail(orgId: string, outcome: Extract<ViewingOut
 }
 
 const stopRetry = (orgId: string, outboxId: string) =>
-  withTx({ kind: 'org', orgId }, (tx) => completeOutbox(tx, outboxId, { status: 'skipped', note: '看屋的信沒有寄出，已請刊登者直接通知承租人' }));
+  withTx(unattendedOrg(orgId), (tx) => completeOutbox(tx, outboxId, { status: 'skipped', note: '看屋的信沒有寄出，已請刊登者直接通知承租人' }));

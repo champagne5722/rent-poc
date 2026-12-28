@@ -29,7 +29,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const denied = await authorizeOnly('property.manage', { type: 'property', id });
   if (denied) return denied;
 
-  const result = await openOwnTranscriptFlow({ orgId: rc.orgId, partyId: rc.partyId }, id, { store: getFileStore('general') });
+  const result = await openOwnTranscriptFlow({ orgId: rc.orgId, partyId: rc.partyId, role: rc.role }, id, { store: getFileStore('general') });
   switch (result.status) {
     case 'ok':
       return new Response(Buffer.from(result.bytes), {

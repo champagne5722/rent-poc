@@ -8,7 +8,7 @@ import { createSubletUnit } from '@/lib/properties';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { completeSubleaseConsentInTx } from '@/lib/case-documents/test-kit';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx, PartyTx } from '@/lib/pg/with-tx';

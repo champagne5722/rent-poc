@@ -4,7 +4,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { buildSignerSequence, DOCUMENT_TYPES, routeSignatures } from '../signature-routing';
@@ -14,6 +14,7 @@ import { createMockProvider } from './mock-adapter';
 import { createSigningModule } from './module';
 import { SIGNING_SUBJECT_TYPES, type SignableDocument, type Signer, type SigningProvider, type SigningSubject } from './provider';
 import { createDocumentSubjectStub, type DocumentSubjectStub } from './test-subjects.fixture';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 簽署標的擴充為四種（MIL-131，ADR-0051 決議 1、13）：點交證明、押金結算單、退還證明。
 // 用最小的測試訂閱者，經簽署模組的公開介面和 Mock adapter 走完送簽、完成、拒簽、撤回。
@@ -36,7 +37,7 @@ afterEach(() => {
 });
 
 const dbA = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

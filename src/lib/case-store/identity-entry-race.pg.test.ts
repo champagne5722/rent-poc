@@ -8,7 +8,7 @@ import { DELETE as removeMemberRoute, PATCH as changeRoleRoute } from '@/app/api
 import { POST as postTenantRepair } from '@/app/api/tenant/cases/[id]/repairs/route';
 import { createContract } from '../contracts';
 import { pausableDriver, type PausableDriver, type PausedQuery } from '../pg/concurrent-route-test-kit';
-import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../pg/test-tx';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { asCallerOf } from '../pg/route-test-kit';

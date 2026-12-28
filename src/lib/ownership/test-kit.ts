@@ -1,6 +1,6 @@
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { currentNotice, NOTICE_CATALOG } from '../consent';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actingOrgId, nextAnchorKey, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';

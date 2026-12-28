@@ -3,7 +3,7 @@ import { bindTemplate, LEASE_TEMPLATE_V7 } from '../clause-library';
 import { CONTRACT_TYPES, initialFieldsFor } from '../contract-types';
 import { createContract, getContract, setDraftSigningMethod } from '../contracts';
 import { deliverContractAs } from './review-delivery-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';

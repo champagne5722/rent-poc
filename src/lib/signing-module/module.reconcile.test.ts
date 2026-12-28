@@ -6,7 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -14,6 +14,7 @@ import type { ContractFields } from '../types';
 import type { SigningDb } from './db';
 import { createSigningModule } from './module';
 import type { SignableDocument, Signer, SigningEvent, SigningProvider } from './provider';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 簽完到生效的主動查詢補償（#1126）。網站上所有簽署人都已簽、超過一段時間還沒完成的任務，
 // 向服務商查狀態，終局狀態經 inbox 套用。簽署模組用真的（PGlite），服務商用替身。
@@ -39,7 +40,7 @@ afterEach(() => {
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 const dbA: SigningDb = {
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 };

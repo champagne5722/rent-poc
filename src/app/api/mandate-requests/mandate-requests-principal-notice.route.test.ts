@@ -17,7 +17,7 @@ import {
   type OwnerAccount,
   type PracticeKit,
 } from '@/lib/mandate-requests/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getPropertiesRoute, POST as postProperty } from '../properties/route';
 import { POST as postClaim } from './link/[code]/claim/route';

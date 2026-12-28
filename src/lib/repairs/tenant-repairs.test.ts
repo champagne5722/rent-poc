@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Forbidden } from '@/lib/authorize';
 import { findOrCreateParty, insertCaseMember, withCaseMemberTx, type CaseMemberTx } from '@/lib/case-store';
 import type { StoredPhoto } from '@/lib/file-store';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { setSeedClock } from '@/lib/pg/seed-clock';
 import { newUlid } from '@/lib/pg/ulid';

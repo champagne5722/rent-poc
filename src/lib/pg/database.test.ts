@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { useTxDriver, withTx } from './database';
+import { useTxDriver, withTx } from './test-tx';
 import { DEFAULT_POOL_MAX, pgPoolConfig, pgliteDriver } from './drivers';
 import { createTestDb, type TestDb } from './test-harness';
 

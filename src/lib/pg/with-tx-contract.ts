@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TxDriver } from './executor';
 import { Unauthenticated } from '../request-context';
-import { createWithTx, joiningOrg, ownSession, settledWork, systemWork, unattendedOrg, type DbContext, type MembershipException } from './with-tx';
+import { createWithTx, joiningOrg, ownSession, settledWork, systemWork, unattendedOrg, type LooseDbContext, type MembershipException } from './with-tx';
 
 // withTx 的契約測試：pg 與 PGlite 兩個驅動 adapter 跑同一組（MIL-80）。
 // 測試檔提供 harness，這裡只經 withTx 的介面操作與觀察，不看內部表。
@@ -54,12 +54,12 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
     afterAll(() => h.close());
     beforeEach(() => h.asOwner('TRUNCATE org.tx_probe'));
 
-    const orgCtx = (orgId: string): DbContext => ({ kind: 'org', orgId });
-    const notes = (ctx: DbContext) =>
+    const orgCtx = (orgId: string): LooseDbContext => ({ kind: 'org', orgId });
+    const notes = (ctx: LooseDbContext) =>
       withTx(ctx, async (tx) => (await tx.query<{ note: string }>('SELECT note FROM org.tx_probe ORDER BY note')).rows.map((r) => r.note));
     const insert = (orgId: string, note: string) =>
       withTx({ kind: 'org', orgId }, (tx) => tx.query('INSERT INTO org.tx_probe VALUES ($1, $2)', [orgId, note]));
-    const setting = (ctx: DbContext, name: string) =>
+    const setting = (ctx: LooseDbContext, name: string) =>
       withTx(ctx, async (tx) => (await tx.query<{ v: string | null }>(`SELECT current_setting($1, true) AS v`, [name])).rows[0].v);
 
     // ADR-0012 Action Item 5：連線身分不是 app_rw 時，RLS 測試會全部假通過
@@ -89,7 +89,7 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
       });
 
       it('帶 partyId 時兩個設定都在', async () => {
-        const ctx: DbContext = { kind: 'org', orgId: ORG_A, partyId: PARTY_P };
+        const ctx: LooseDbContext = { kind: 'org', orgId: ORG_A, partyId: PARTY_P };
         expect(await setting(ctx, 'app.org_id')).toBe(ORG_A);
         expect(await setting(ctx, 'app.party_id')).toBe(PARTY_P);
       });
@@ -105,8 +105,8 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
 
       it('使用者操作的交易不得是系統工作，也不得指定處理的案件資料', async () => {
         const user = { kind: 'org', orgId: ORG_A, partyId: PARTY_P };
-        await expect(withTx({ ...user, system: true } as unknown as DbContext, async () => 1)).rejects.toThrow(/system/);
-        await expect(withTx({ ...user, record: { kind: 'case', id: ORG_A } } as unknown as DbContext, async () => 1)).rejects.toThrow(/record/);
+        await expect(withTx({ ...user, system: true } as unknown as LooseDbContext, async () => 1)).rejects.toThrow(/system/);
+        await expect(withTx({ ...user, record: { kind: 'case', id: ORG_A } } as unknown as LooseDbContext, async () => 1)).rejects.toThrow(/record/);
       });
     });
 
@@ -138,8 +138,8 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
 
       it('登記的例外才不確認；沒登記的寫法與沒有當事人的例外直接丟錯', async () => {
         for (const membership of ['joining', 'session', 'settling'] as const) expect(await act(ORG_B, PARTY_OUTSIDE, membership)).toBe('ok');
-        await expect(withTx({ kind: 'org', orgId: ORG_A, partyId: PARTY_P, membership: 'other' } as unknown as DbContext, async () => 1)).rejects.toThrow(/membership/);
-        await expect(withTx({ kind: 'org', orgId: ORG_A, membership: 'settling' } as unknown as DbContext, async () => 1)).rejects.toThrow(/membership/);
+        await expect(withTx({ kind: 'org', orgId: ORG_A, partyId: PARTY_P, membership: 'other' } as unknown as LooseDbContext, async () => 1)).rejects.toThrow(/membership/);
+        await expect(withTx({ kind: 'org', orgId: ORG_A, membership: 'settling' } as unknown as LooseDbContext, async () => 1)).rejects.toThrow(/membership/);
       });
     });
 
@@ -148,7 +148,7 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
       const strict = () => createWithTx(h.driver, { requireActor: true });
       const run = (ctx: unknown) => {
         let ran = false;
-        return strict()(ctx as DbContext, async () => {
+        return strict()(ctx as LooseDbContext, async () => {
           ran = true;
         }).then(() => 'ok' as const, (error: unknown) => ({ error, ran }));
       };
@@ -256,14 +256,14 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
 
     describe('party 脈絡', () => {
       it('只設定 app.party_id', async () => {
-        const ctx: DbContext = { kind: 'party', partyId: PARTY_P };
+        const ctx: LooseDbContext = { kind: 'party', partyId: PARTY_P };
         expect(await setting(ctx, 'app.party_id')).toBe(PARTY_P);
         expect(await setting(ctx, 'app.org_id')).toBeFalsy();
       });
     });
 
     describe('operator 脈絡', () => {
-      const operator = (ticketId: string): DbContext => ({ kind: 'operator', operatorId: OPERATOR_X, orgId: ORG_A, ticketId });
+      const operator = (ticketId: string): LooseDbContext => ({ kind: 'operator', operatorId: OPERATOR_X, orgId: ORG_A, ticketId });
 
       it('設定目標組織，讀得到該組織的列、讀不到別的組織', async () => {
         await insert(ORG_A, 'a1');
@@ -315,7 +315,7 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
       });
 
       it('不認得的脈絡種類被拒絕', async () => {
-        await expect(withTx({ kind: 'root' } as unknown as DbContext, async () => 1)).rejects.toThrow(/脈絡/);
+        await expect(withTx({ kind: 'root' } as unknown as LooseDbContext, async () => 1)).rejects.toThrow(/脈絡/);
       });
     });
 

@@ -59,9 +59,13 @@ const shorthandMembers = new Set<string>([TEST_PARTY_ID]);
  * 要測「不是成員」或「被移除」時，用自己建帳號的人。組織不存在時不補。
  */
 export async function provisionTestMember(query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }>, beginSql: string): Promise<void> {
-  const asked = /control\.hold_org_membership\('([0-9A-Z]{26})', '([0-9A-Z]{26})'/.exec(beginSql);
+  const asked = /control\.hold_org_membership\('([0-9A-Z]{26})', '([0-9A-Z]{26})', (?:'(admin|staff|viewer)'|NULL)/.exec(beginSql);
   if (!asked) return;
-  const [, orgId, partyId] = asked;
+  const [, orgId, partyId, role] = asked;
+  // 這種當事人的角色也跟著測試寫的走：交易開頭會確認角色和請求當下相同
+  if (role && shorthandMembers.has(partyId)) {
+    await query(`UPDATE control.org_memberships m SET role = $3 FROM control.users u WHERE u.id = m.user_id AND m.org_id = $1 AND u.party_id = $2 AND m.role <> $3`, [orgId, partyId, role]);
+  }
   const { rows } = await query(
     `SELECT EXISTS (SELECT 1 FROM control.users u WHERE u.party_id = $2) AS account FROM control.orgs o
       WHERE o.id = $1 AND NOT EXISTS (SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.party_id = $2)`,
@@ -73,8 +77,8 @@ export async function provisionTestMember(query: (sql: string, params: unknown[]
   await query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [partyId, `${partyId.toLowerCase()}@example.com`, '測試成員']);
   await query('INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [partyId === TEST_PARTY_ID ? TEST_USER_ID : newUlid(), partyId]);
   await query(
-    `INSERT INTO control.org_memberships (id, org_id, user_id, role) SELECT $1, $2, u.id, 'staff' FROM control.users u WHERE u.party_id = $3 ON CONFLICT DO NOTHING`,
-    [newUlid(), orgId, partyId],
+    `INSERT INTO control.org_memberships (id, org_id, user_id, role) SELECT $1, $2, u.id, $4 FROM control.users u WHERE u.party_id = $3 ON CONFLICT DO NOTHING`,
+    [newUlid(), orgId, partyId, role ?? 'staff'],
   );
 }
 

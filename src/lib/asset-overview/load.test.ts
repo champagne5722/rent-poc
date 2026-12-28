@@ -6,7 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { specAssetsOf } from '../demo-seed/mock-data/seed-drift-spec';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { loadAssetDetailIn } from '../asset-detail/load';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { listRegistrations } from '../properties';
 import { toDbContext, type RequestContext } from '../request-context';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';

@@ -10,7 +10,7 @@ import { ABANDONED, useAbandonKit, WITHDRAW_FIRST, type AbandonKit, type Draft, 
 import { loadCaseDetailNext } from '../case-detail/server';
 import type { CaseDetailDocumentAction } from '../case-detail/view';
 import { callAs, type ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { afterConsentRenderHook } from '../sublease-consent/after-render-hook-test-kit';
 import { REQUIREMENT_OF } from './repository';

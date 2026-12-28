@@ -4,7 +4,7 @@ import { createContract, getContract, setDraftSigningMethod } from '../contracts
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { checkContractSend, loadSendFacts, type SendFacts } from '../contracts/send-check';
 import { createVerifiedProperty } from '../ownership/test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractFields, SignatureField } from '../types';

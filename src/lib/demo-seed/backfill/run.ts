@@ -21,7 +21,7 @@ import { seedRenewalDemo } from '../mock-data/seed/renewal-demo';
 import { backfillHistory, type HistoryResult } from './history';
 import { backfillListingPhotos, bump, demoListingStatus, type DemoListingStatus } from './listings';
 import { createSeedCtx, runMockSeedWith } from '../mock-data/seed/run';
-import type { MockSeedDeps, OrgHandle, SeedCtx, SeedStepResult } from '../mock-data/seed/ctx';
+import { adminContextOf, type MockSeedDeps, type OrgHandle, type SeedCtx, type SeedStepResult } from '../mock-data/seed/ctx';
 import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/seed/signing';
 
 // 示範站「只補不刪」（#1091）。示範站不清空，補齊新版種子有、示範站沒有的部分：
@@ -64,7 +64,7 @@ export interface BackfillReport {
 /** 簽署中、服務商是模擬的任務。subject_id 是合約或附件二的編號。 */
 async function mockTasksOf(org: OrgHandle): Promise<{ type: string; id: string; caseId: string | null }[]> {
   // 只讀，不經 s.inOrg：它撥時鐘並在稽核鏈記一筆 demo_seed.write，沒有要補的組織重跑時就不是「沒有任何寫入」
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
+  return withTx(adminContextOf(org), async (tx) =>
     (
       await tx.query<{ type: string; id: string; caseId: string | null }>(
         `SELECT t.subject_type AS type, t.subject_id AS id, coalesce(k.case_id, d.case_id) AS "caseId" FROM org.sign_tasks t
@@ -79,7 +79,7 @@ async function mockTasksOf(org: OrgHandle): Promise<{ type: string; id: string; 
 
 /** 撤回之後還沒重新送簽的草稿：上一次執行撤回了，複製或送簽失敗而停住的。只取案件目前的那一份，別的送不出去（#1276）。 */
 async function pendingDrafts(org: OrgHandle): Promise<string[]> {
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
+  return withTx(adminContextOf(org), async (tx) =>
     (
       await tx.query<{ id: string }>(
         `SELECT c.id FROM org.contracts c
@@ -98,7 +98,7 @@ async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contrac
   // 撤回不可逆，所以先確認複製得出來、送得出去（只讀，不撥時鐘），不行時不撤回，留在簽署中，回報跳過：
   // - 轉租合約的包租已失效
   // - 包租與轉租沒有包租業代表人姓名（#1287 之前送出的合約）：複製不改業者填的欄位，重新送簽一定被擋
-  const blocked = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx): Promise<string | null> => {
+  const blocked = await withTx(adminContextOf(org), async (tx): Promise<string | null> => {
     const source = await getContract(tx, contractId);
     if (source?.contract_type === 'master_lease' || source?.contract_type === 'sublease') {
       // 包租業是哪一方，照 signatory.ts 的 practiceRoleOf：包租的乙方、轉租的甲方

@@ -1,4 +1,5 @@
 import { withTx } from '../pg/database';
+import { joiningOrg } from '../pg/with-tx';
 import type { Mailer } from '../mailer';
 import { Unauthenticated, type RequestContext } from '../request-context';
 import { acceptInvitation, pendingInvitationsFor } from '../orgs/invitations';
@@ -106,7 +107,7 @@ export async function completeLogin(rawEmail: unknown, rawCode: unknown, deps: L
 
   // 待處理的邀請：每一筆開該組織的 org 脈絡接受，成員資格與 member.grant 事件才進同一個組織的稽核鏈（MIL-106）
   for (const invitation of prepared.invitations) {
-    await withTx({ kind: 'org', orgId: invitation.orgId, partyId: account.partyId, membership: 'joining' }, (tx) =>
+    await withTx(joiningOrg(invitation.orgId, account.partyId), (tx) =>
       acceptInvitation(tx, { invitation, userId: account.userId, now: deps.now }),
     );
   }

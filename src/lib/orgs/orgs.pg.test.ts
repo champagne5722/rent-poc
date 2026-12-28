@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestAccount } from '../auth/test-accounts';
 import { completeLogin, requestLoginCode, resolveRequestContext } from '../auth/login-flow';
-import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../pg/test-tx';
 import { pgDriver } from '../pg/drivers';
 import { createMockMailer } from '../mailer/mock-mailer';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';

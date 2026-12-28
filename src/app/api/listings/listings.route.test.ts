@@ -6,7 +6,7 @@ import { placeMovable } from '@/lib/movables/test-kit';
 import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { POST as postContract } from '../contracts/route';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { GET as getProperty, PUT as putProperty } from '../properties/[id]/route';

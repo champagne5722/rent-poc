@@ -5,7 +5,7 @@ import { PLATFORM_ORG_ID } from '@/lib/auth/config';
 import { createContract } from '@/lib/contracts';
 import { decideOwnershipFlow, type OperatorRuns } from '@/lib/ownership';
 import { advanceOwnership, lapseOwnership } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

@@ -5,7 +5,7 @@ import { afterRenderHook } from '@/lib/contracts/after-render-hook-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { pageText, readPdfItems } from '@/lib/pdf-text-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { SignableDocument, SigningProvider } from '@/lib/signing-module/provider';
 import type { Contract, SignatureField } from '@/lib/types';

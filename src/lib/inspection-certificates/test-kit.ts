@@ -1,6 +1,6 @@
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { findOrCreateParty, insertCaseMember } from '../case-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 

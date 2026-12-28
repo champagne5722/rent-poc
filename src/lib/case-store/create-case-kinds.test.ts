@@ -2,7 +2,7 @@ import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from './link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '../ownership/gate';
 import { casePropertyOf, createPropertyAt, createVerifiedCaseProperty, lapseOwnership } from '../ownership/test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';

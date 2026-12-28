@@ -6,7 +6,7 @@ import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-stor
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { getContract } from '@/lib/contracts';
 import { sha256Hex } from '@/lib/file-store';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx, PartyTx } from '@/lib/pg/with-tx';

@@ -6,7 +6,7 @@ import { createContractSubscriber } from '../../contract-signing';
 import { sendContractForSigning } from '../../contracts/send';
 import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { createMockProvider } from '../../signing-module/mock-adapter';
 import { createSigningModule } from '../../signing-module/module';
@@ -83,7 +83,7 @@ describe('驗收組織的種子（#1059）', () => {
     const id = await orgId();
     const [{ cid }] = await inAcceptanceOrg<{ cid: string }>(`SELECT id AS cid FROM org.contracts WHERE org_id = current_setting('app.org_id', true) ORDER BY id LIMIT 1`);
     const org = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ user_id: string; party_id: string }>(`SELECT m.user_id, u.party_id FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id WHERE m.org_id = $1 LIMIT 1`, [id])).rows[0]);
-    const orgCtx = { kind: 'org' as const, orgId: id, partyId: org.party_id };
+    const orgCtx = { kind: 'org' as const, orgId: id, partyId: org.party_id, role: 'admin' as const };
     const signing = createSigningModule({
       provider: createMockProvider({}),
       subscribers: { contract: createContractSubscriber({}) },

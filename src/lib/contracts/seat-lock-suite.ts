@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PUT as putPractitioners } from '@/app/api/contracts/[id]/practitioners/route';
 import { ATTACH_CONTRACT_SQL } from '../case-store/link-sql';
-import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../pg/test-tx';
 import { lockWaiters, tapQueries } from '../pg/driver-test-kit';
 import type { TxDriver } from '../pg/executor';
 import { actAsContext } from '../pg/route-test-kit';

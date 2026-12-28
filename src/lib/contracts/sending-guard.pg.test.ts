@@ -9,7 +9,7 @@ import { useTxDriver as installTxDriver } from '@/lib/pg/database';
 import { pgDriver } from '@/lib/pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '@/lib/pg/pg-database-kit';
 import { newUlid } from '@/lib/pg/ulid';
-import { createWithTx, type OrgTx, type WithTx } from '@/lib/pg/with-tx';
+import { unattendedOrg, createWithTx, type OrgTx, type WithTx } from '@/lib/pg/with-tx';
 import { createMockProvider } from '@/lib/signing-module/mock-adapter';
 import { createSigningModule } from '@/lib/signing-module/module';
 import type { SignableDocument, Signer, SigningProvider } from '@/lib/signing-module/provider';
@@ -151,7 +151,7 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
       provider,
       subscribers: { contract: createContractSubscriber() },
       files: createLocalFileStore(dataDir),
-      db: { requestOrg: async () => ({ kind: 'org', orgId: org }), inOrg: options.inOrg ?? ((ctx, fn) => withTx(ctx, fn)), inControl: (fn) => withTx({ kind: 'control' }, fn) },
+      db: { requestOrg: async () => unattendedOrg(org), inOrg: options.inOrg ?? ((ctx, fn) => withTx(ctx, fn)), inControl: (fn) => withTx({ kind: 'control' }, fn) },
     });
     const printed = await printedOf(id);
     const check = async (tx: OrgTx) => void (await compareDraftContent(tx, id, printed));

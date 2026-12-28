@@ -4,7 +4,7 @@ import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { loadPrerequisites } from '@/lib/case-store/gate-facts';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt, lapseOwnership } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, actAsError, actAsParty, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated, type OrgRole } from '@/lib/request-context';

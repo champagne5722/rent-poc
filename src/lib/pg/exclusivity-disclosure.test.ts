@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import { attackerPracticeOrg, attackerPracticeOrgWithEntity, attackerRegisterCertificate, CALLER_RELATIONS, setupDisclosureWorld, type DisclosureWorld } from './registry-disclosure-kit';
 import { newUlid } from './ulid';
-import type { DbContext, OrgTx } from './with-tx';
+import type { LooseDbContext, OrgTx } from './with-tx';
 
 // MIL-186 的滲透測試：app_rw 沒有任何能單獨呼叫的入口，能取得「某個證書鍵在別家有沒有在職」。
 //
@@ -31,7 +31,7 @@ const KEYS = {
 type Failure = { failed: true; code: string; message: string };
 type Result = { failed: false; rows: Array<Record<string, unknown>> };
 
-async function call(ctx: DbContext, sql: string, params: unknown[]): Promise<Result | Failure> {
+async function call(ctx: LooseDbContext, sql: string, params: unknown[]): Promise<Result | Failure> {
   try {
     const rows = await withTx(ctx, async (tx) => (await (tx as OrgTx).query<Record<string, unknown>>(sql, params)).rows);
     return { failed: false, rows };
@@ -59,8 +59,8 @@ function normalize(result: Result | Failure): unknown {
 const DATE_PATTERN = /\d{4}-\d{2}-\d{2}/;
 
 /** 每種關係的呼叫脈絡，加上新開的執業主體組織（沒有執業主體登錄）。 */
-async function everyContext(): Promise<Array<[string, DbContext]>> {
-  const contexts: Array<[string, DbContext]> = CALLER_RELATIONS.map((r) => [r.name, r.context(world)]);
+async function everyContext(): Promise<Array<[string, LooseDbContext]>> {
+  const contexts: Array<[string, LooseDbContext]> = CALLER_RELATIONS.map((r) => [r.name, r.context(world)]);
   contexts.push(['新開的執業主體組織', (await attackerPracticeOrg(world)).ctx]);
   contexts.push(['有執業主體登錄的新組織', (await attackerPracticeOrgWithEntity(world)).ctx]);
   return contexts;
@@ -159,13 +159,13 @@ describe('寫入路徑：回給呼叫者的只有結論', () => {
     expect(normalize(real)).toEqual(normalize(missing));
   });
 
-  async function ownCertificate(key: string): Promise<{ ctx: DbContext; certificateId: string }> {
+  async function ownCertificate(key: string): Promise<{ ctx: LooseDbContext; certificateId: string }> {
     const a = await attackerPracticeOrgWithEntity(world);
     await attackerRegisterCertificate(world, a, key);
     const rows = await world.live.owner<{ id: string }>('SELECT id FROM registry.practitioners WHERE party_id = $1', [a.partyId]);
     return { ctx: a.ctx, certificateId: rows[0].id };
   }
-  const create = (ctx: DbContext, certificateId: string) => call(ctx, createSql, [newUlid(), certificateId, '2026-11-10', newUlid()]);
+  const create = (ctx: LooseDbContext, certificateId: string) => call(ctx, createSql, [newUlid(), certificateId, '2026-11-10', newUlid()]);
 
   it('建立任職，管理人員：已驗證在職的證書鍵被阻擋，回應沒有日期、狀態與別家 ID', async () => {
     const { ctx, certificateId } = await ownCertificate(KEYS.verifiedManager);

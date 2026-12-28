@@ -16,10 +16,13 @@ import { Unauthenticated } from '../request-context';
 // 3. callback 拋出任何例外，整個交易回滾，原本的例外原樣丟出。
 // 4. 不得巢狀呼叫。巢狀會再借一條連線（PGlite 則直接死結），而且兩個交易的脈絡互相看不見。
 // 5. tx 只在 callback 執行期間有效，callback 結束後再用會丟錯。
-// 6. 組織成員的動作（org 脈絡帶 partyId）一開始就在同一個交易確認「這個人現在是這個組織的成員」，並握住到交易結束。
-//    不是就丟 Unauthenticated（membership_lost），callback 不會執行。請求身分是在另一個交易查的，查過之後可能已經被移除，
-//    所以不能靠它。移除成員要等握著資格的交易結束：移除先成立就拒絕，動作先開始就算數（control.hold_org_membership，migration 0610）。
-//    這裡是唯一的入口，route 與流程不必也不得自己補。不確認的例外要寫 membership，並在 org-membership.guard.test.ts 登記理由。
+// 6. 人員身分的交易（org 脈絡帶 partyId 與 role）一開始就在同一個交易確認「這個人現在是這個組織的成員，角色和請求當下相同」，並握住到交易結束。
+//    不是就丟 Unauthenticated（membership_lost 或 role_changed），callback 不會執行。請求身分是在另一個交易查的，查過之後可能已經被移除或改了角色，
+//    所以不能靠它。移除成員與改角色要等握著資格的交易結束：移除先成立就拒絕，動作先開始就算數（control.hold_org_membership，migration 0610）。
+//    這裡是唯一的入口，route 與流程不必也不得自己補。
+// 7. 不確認成員資格的組織交易只有下面「明確的入口」那幾個函式開得出來（系統工作、沒有人員身分的工作、加入、登入紀錄、已成立的工作）。
+//    正式程式的 withTx（database.ts）型別上只收這些與人員脈絡，自己寫的常值編不過；執行期也再檢查一次。
+//    用到明確入口的檔案在 org-membership.guard.test.ts 逐檔登記理由。守門是輔助，擋的主體是型別。
 
 // ---------------------------------------------------------------------------
 // 脈絡
@@ -32,36 +35,56 @@ export interface CaseRecordRef {
   id: string;
 }
 
+/** 組織角色。請求脈絡（request-context.ts）用同一個型別。 */
+export type OrgRole = 'admin' | 'staff' | 'viewer';
+const ORG_ROLES: readonly string[] = ['admin', 'staff', 'viewer'];
+
 /**
- * 這個交易為什麼不照一般的方式確認成員資格。只有下面幾種，每個用到的檔案都要在 org-membership.guard.test.ts 登記。
- * - managing：移除成員或改角色。仍然確認，只是改成先鎖住全部管理員再確認自己還在，兩位管理員同時互相移除才不會互等。
+ * 這個交易為什麼不照一般的方式確認成員資格。
+ * - managing：移除成員或改角色。仍然確認（成員資格與角色），只是改成先鎖住全部管理員再確認，兩位管理員同時互相移除才不會互等。
  * - joining：成員資格就在這個交易裡建立（建組織、接受邀請、代辦確認），開始時還不是成員。
  * - session：登入、登出、拒絕失效身分的紀錄。寫的是這個帳號自己的 session 與稽核，不讀寫組織的資料。
- * - settling：動作已經成立、外部服務也已經呼叫，這裡只是把結果記回來或收尾（簽署的派送與撤回）。這時拒絕會留下對不起來的紀錄。
+ * - settling：動作已經成立（發起的交易確認過並提交），這裡只是把結果記回來或收尾。這時拒絕會留下對不起來的紀錄。
  */
 export type MembershipException = 'managing' | 'joining' | 'session' | 'settling';
 
+/** 只有下面「明確的入口」的函式開得出來的標記。只在型別上存在。 */
+declare const explicitEntry: unique symbol;
+type Explicit<T> = T & { readonly [explicitEntry]: true };
+
+interface OrgScope {
+  kind: 'org';
+  orgId: string;
+}
+
 /**
- * 一般請求、逐組織的 job。設定 app.org_id，有 partyId 時再設 app.party_id。
- *
- * `system`：排程、派送與簽署回報這類沒有人在操作的工作才寫 `system: true`。
+ * 人員身分：組織成員在操作。設定 app.org_id 與 app.party_id，交易開頭確認成員資格與角色。
+ * `role` 是請求當下查到的角色，權限判斷用的也是它；資料庫裡已經不同時交易被拒絕，由使用者重新整理再做。
+ */
+export type MemberContext = OrgScope & { partyId: string; role: OrgRole; membership?: 'managing'; system?: undefined; record?: undefined; unattended?: undefined };
+
+/**
+ * 系統工作：排程、派送與簽署回報，沒有人在操作。設定 app.system_task。
  * 案件換手之後，資料仍放在原來的組織，原來的組織讀寫不到（ADR-0122 決議 4，#1593），但到期提醒與簽署結果仍要處理。
- * 使用者操作的交易（有 partyId）不得設，型別也擋下。忘了寫的結果是讀不到已換手的案件，不是洩漏。
- *
  * `record`：這個交易處理的是哪一筆案件資料。稽核、站內通知與信記在那件案件現在的經手方（org.act_for_current_handler）。
  * 開交易時還不知道的，查到之後呼叫 case-store/acting-handler.ts 的 actForCurrentHandler。
  */
-export type OrgContext = {
-  kind: 'org';
-  orgId: string;
-} & (
-  | { partyId?: string; membership?: undefined; system?: undefined; record?: undefined }
-  | { partyId: string; membership?: MembershipException; system?: undefined; record?: undefined }
-  | { partyId?: undefined; membership?: undefined; system: true; record?: CaseRecordRef }
-);
+export type SystemContext = Explicit<OrgScope & { system: true; record?: CaseRecordRef; partyId?: undefined; membership?: undefined; unattended?: undefined }>;
 
-/** 組織成員在操作的脈絡。 */
-export type MemberContext = Extract<OrgContext, { partyId: string }>;
+/** 沒有人員身分、也不是系統工作：只設定 app.org_id。沒有登入的人從前台寫入（由資料庫函式限定範圍）、平台的檢查指令。讀不到已換手的案件。 */
+export type UnattendedContext = Explicit<OrgScope & { unattended: true; partyId?: undefined; membership?: undefined; system?: undefined; record?: undefined }>;
+
+/** 帶當事人、但不確認成員資格：加入、登入紀錄、已成立的工作。稽核記的是這位當事人。 */
+export type UnverifiedMemberContext = Explicit<OrgScope & { partyId: string; membership: 'joining' | 'session' | 'settling'; role?: undefined; system?: undefined; record?: undefined; unattended?: undefined }>;
+
+/** 正式程式開組織交易能用的脈絡。 */
+export type OrgContext = MemberContext | SystemContext | UnattendedContext | UnverifiedMemberContext;
+
+/**
+ * 測試直接準備資料時寫的組織脈絡：欄位都能省。沒帶當事人的不確認成員資格，沒帶角色的只確認成員資格。
+ * 只有 createWithTx 直接開出來的 withTx 與 test-tx.ts 收；正式程式的 withTx 不收。
+ */
+export type LooseOrgContext = OrgScope & { partyId?: string; role?: OrgRole; membership?: MembershipException; system?: true; record?: CaseRecordRef; unattended?: true };
 
 /** 沒有組織的案件成員讀取（承租人）。只設定 app.party_id。 */
 export interface PartyContext {
@@ -93,6 +116,33 @@ export interface OperatorContext {
 }
 
 export type DbContext = OrgContext | PartyContext | ControlContext | OperatorContext;
+/** 測試用：見 LooseOrgContext。 */
+export type LooseDbContext = DbContext | LooseOrgContext;
+/** 執行期看到的樣子：組織脈絡一律當成欄位都能省的那一種來檢查。 */
+type RuntimeContext = LooseOrgContext | PartyContext | ControlContext | OperatorContext;
+
+// ---------------------------------------------------------------------------
+// 明確的入口：不確認成員資格的組織交易，脈絡只能由這幾個函式開出來
+
+/** 系統工作：排程、派送、服務商回報，沒有人在操作。有人在操作的動作不得用。 */
+export const systemWork = (orgId: string, record?: CaseRecordRef): SystemContext =>
+  ({ kind: 'org', orgId, system: true, ...(record ? { record } : {}) }) as SystemContext;
+
+/** 沒有人員身分的組織範圍工作：沒有登入的人從前台寫入、平台的檢查指令。 */
+export const unattendedOrg = (orgId: string): UnattendedContext => ({ kind: 'org', orgId, unattended: true }) as UnattendedContext;
+
+/** 加入：成員資格就在這個交易裡建立（建組織、接受邀請、代辦確認）。 */
+export const joiningOrg = (orgId: string, partyId: string): UnverifiedMemberContext => ({ kind: 'org', orgId, partyId, membership: 'joining' }) as UnverifiedMemberContext;
+
+/** 登入、登出與拒絕失效身分的紀錄：只寫這個帳號自己的 session 與稽核。 */
+export const ownSession = (orgId: string, partyId: string): UnverifiedMemberContext => ({ kind: 'org', orgId, partyId, membership: 'session' }) as UnverifiedMemberContext;
+
+/**
+ * 已成立的工作：發起的交易已經確認過成員資格並提交（第一次提交就是成立點），之後的服務商回報、結果寫回與收尾。
+ * 這時發起的人被移出組織也要做完，否則平台和外部對不起來、或少一筆紀錄。發起人的下一個新動作照常被拒絕。
+ */
+export const settledWork = (who: { orgId: string; partyId: string }): UnverifiedMemberContext =>
+  ({ kind: 'org', orgId: who.orgId, partyId: who.partyId, membership: 'settling' }) as UnverifiedMemberContext;
 
 // ---------------------------------------------------------------------------
 // tx 的型別標記
@@ -116,6 +166,11 @@ export type ControlTx = Tx<'control'>;
 // 開交易的語句
 
 export interface TxOptions {
+  /**
+   * 正式的入口設 true（database.ts）：組織脈絡必須是人員身分（帶當事人與角色）或明確的入口，否則直接丟錯。
+   * 沒設的只有測試：直接準備資料時常只寫組織，或只寫組織與當事人。
+   */
+  requireActor?: boolean;
   /** 單一語句上限，毫秒。 */
   statementTimeoutMs?: number;
   /** 交易開著卻沒有語句的上限，毫秒。 */
@@ -125,7 +180,7 @@ export interface TxOptions {
    * 拋出例外時整個交易回滾，callback 不會執行。
    * operator 脈絡的存取紀錄（MIL-82）一定先寫，這個 hook 在它之後執行，不能取代或跳過它。
    */
-  afterBegin?: (ctx: DbContext, conn: SqlExecutor) => Promise<void>;
+  afterBegin?: (ctx: LooseDbContext, conn: SqlExecutor) => Promise<void>;
 }
 
 export const DEFAULT_STATEMENT_TIMEOUT_MS = 15_000;
@@ -146,7 +201,7 @@ function requireTicket(value: unknown): string {
 }
 
 /** 脈絡對應的 set_config 設定。每個值都先通過格式檢查，才會被組進 SQL。 */
-function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
+function settingsOf(ctx: RuntimeContext): Array<[name: string, value: string]> {
   switch (ctx.kind) {
     case 'org': {
       const s: Array<[string, string]> = [['app.org_id', requireUlid(ctx.orgId, 'orgId')]];
@@ -156,6 +211,7 @@ function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
         s.push(['app.system_task', '1']);
       }
       if (ctx.record !== undefined && ctx.system !== true) throw new Error('withTx 的 record 只給系統工作');
+      if (ctx.unattended !== undefined && (ctx.unattended !== true || ctx.partyId !== undefined || ctx.system !== undefined)) throw new Error('withTx 的 unattended 只給沒有人員身分、也不是系統工作的交易');
       return s;
     }
     case 'party':
@@ -175,19 +231,30 @@ function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
 
 const MEMBERSHIP_EXCEPTIONS: readonly MembershipException[] = ['managing', 'joining', 'session', 'settling'];
 
-/** 組織成員的動作：確認成員資格並握住的語句。沒有人在操作的交易與登記的例外回 null。值已通過 settingsOf 的格式檢查。 */
-function holdMembershipSql(ctx: DbContext): string | null {
+/** 正式的入口：組織脈絡必須說得出是誰在做。人員身分帶當事人與角色；其餘是明確入口開出來的那幾種。 */
+function requireActor(ctx: RuntimeContext): void {
+  if (ctx.kind !== 'org' || ctx.system === true || ctx.unattended === true) return;
+  if (ctx.partyId === undefined) throw new Error('withTx：組織交易必須帶當事人（人員身分），或由明確的入口開出脈絡');
+  if (ctx.membership !== undefined && ctx.membership !== 'managing') return;
+  if (ctx.role === undefined) throw new Error('withTx：人員身分的交易必須帶請求當下的角色');
+}
+
+/** 人員身分的交易：確認成員資格與角色並握住的語句。沒有人在操作的交易與明確入口的例外回 null。值已通過格式檢查。 */
+function holdMembershipSql(ctx: RuntimeContext): string | null {
   if (ctx.kind !== 'org') return null;
   if (ctx.membership !== undefined && (ctx.partyId === undefined || !MEMBERSHIP_EXCEPTIONS.includes(ctx.membership))) {
     throw new Error('withTx 的 membership 只給有當事人的組織交易，而且只有登記的幾種');
   }
+  if (ctx.role !== undefined && (ctx.partyId === undefined || !ORG_ROLES.includes(ctx.role))) throw new Error('withTx 的角色只給有當事人的組織交易，而且必須是組織角色');
   if (ctx.partyId === undefined || (ctx.membership !== undefined && ctx.membership !== 'managing')) return null;
-  return `SELECT control.hold_org_membership('${ctx.orgId}', '${ctx.partyId}', ${ctx.membership === 'managing'})`;
+  const role = ctx.role === undefined ? 'NULL' : `'${ctx.role}'`;
+  return `SELECT control.hold_org_membership('${ctx.orgId}', '${ctx.partyId}', ${role}, ${ctx.membership === 'managing'})`;
 }
 
-/** control.hold_org_membership 查不到成員資格時的 SQLSTATE（migration 0610）。 */
-const NOT_A_MEMBER = 'OM001';
-const isNotAMember = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === NOT_A_MEMBER;
+/** control.hold_org_membership 的 SQLSTATE（migration 0610）：查不到成員資格、角色和請求當下不同。 */
+const REJECTIONS: Record<string, 'membership_lost' | 'role_changed'> = { OM001: 'membership_lost', OM002: 'role_changed' };
+const rejectionOf = (error: unknown): 'membership_lost' | 'role_changed' | undefined =>
+  typeof error === 'object' && error !== null ? REJECTIONS[String((error as { code?: unknown }).code)] : undefined;
 
 function timeoutMs(value: number | undefined, fallback: number): number {
   const ms = value ?? fallback;
@@ -200,7 +267,8 @@ function timeoutMs(value: number | undefined, fallback: number): number {
  * 值已通過格式檢查（ULID 或工單號），不含引號與反斜線，所以可以直接當字面值組進語句。
  * 組語句的位置只有這裡。
  */
-export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
+export function buildBeginSql(ctx: RuntimeContext, options: TxOptions = {}): string {
+  if (options.requireActor) requireActor(ctx);
   const settings = settingsOf(ctx);
   const statements = [
     'BEGIN',
@@ -222,7 +290,7 @@ export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
  * 平台營運者存取組織資料時，同交易留下紀錄（P0-23 AC5）。系統工作寫明處理哪一筆案件資料時，設定現在的經手方（#1593）。
  * 兩者不可關閉，之後才執行呼叫端的 afterBegin。
  */
-async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['afterBegin']): Promise<void> {
+async function beginHook(ctx: RuntimeContext, conn: SqlExecutor, extra: TxOptions['afterBegin']): Promise<void> {
   if (ctx.kind === 'operator') await recordOperatorAccess(conn, ctx.record);
   if (ctx.kind === 'org' && ctx.record) await conn.query('SELECT org.act_for_current_handler($1, $2)', [ctx.record.kind, ctx.record.id]);
   await extra?.(ctx, conn);
@@ -230,11 +298,17 @@ async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['af
 
 const insideTx = new AsyncLocalStorage<true>();
 
-type AfterBegin = (ctx: DbContext, conn: SqlExecutor) => Promise<void>;
+type AfterBegin = (ctx: RuntimeContext, conn: SqlExecutor) => Promise<void>;
 
-export type WithTx = <C extends DbContext, R>(ctx: C, fn: (tx: Tx<C['kind']>) => Promise<R>) => Promise<R>;
+/** 正式程式拿到的 withTx（database.ts）：只收正式的脈絡。正式程式要把 withTx 當參數傳時用這個型別。 */
+export type AppWithTx = <C extends DbContext, R>(ctx: C, fn: (tx: Tx<C['kind']>) => Promise<R>) => Promise<R>;
+/** createWithTx 直接開出來的 withTx：另外收測試寫的寬鬆脈絡。 */
+export type WithTx = <C extends LooseDbContext, R>(ctx: C, fn: (tx: Tx<C['kind']>) => Promise<R>) => Promise<R>;
 
-/** 綁定一個驅動的 withTx。應用程式用 database.ts 匯出的預設版本，測試用這個注入 PGlite。 */
+/**
+ * 綁定一個驅動的 withTx。應用程式用 database.ts 匯出的預設版本（requireActor，型別只收正式的脈絡）；
+ * 測試用這個注入 PGlite，準備資料時得只寫組織。正式程式不得直接呼叫（org-membership.guard.test.ts）。
+ */
 export function createWithTx(driver: TxDriver, options: TxOptions = {}): WithTx {
   return async (ctx, fn) => {
     if (insideTx.getStore()) throw new Error('withTx 不得巢狀呼叫：交易內要用外層給的 tx');
@@ -252,7 +326,8 @@ export function createWithTx(driver: TxDriver, options: TxOptions = {}): WithTx 
       } catch {
         broken = true; // 連線狀態不明，不得放回連線池
       }
-      if (isNotAMember(error)) throw new Unauthenticated(undefined, 'membership_lost');
+      const rejected = rejectionOf(error);
+      if (rejected) throw new Unauthenticated(undefined, rejected);
       throw error;
     } finally {
       lease.release(broken);
@@ -265,7 +340,7 @@ const managingTxs = new WeakSet<object>();
 /** 這個交易是不是以 membership: 'managing' 開的。移除成員與改角色必須用這種交易，否則兩位管理員同時互相移除會互等。 */
 export const isManagingTx = (tx: Tx): boolean => managingTxs.has(tx);
 
-async function runInTransaction<C extends DbContext, R>(
+async function runInTransaction<C extends LooseDbContext, R>(
   conn: SqlExecutor,
   ctx: C,
   beginSql: string,
@@ -282,7 +357,7 @@ async function runInTransaction<C extends DbContext, R>(
       return conn.query(sql, params);
     },
   };
-  if (ctx.kind === 'org' && ctx.membership === 'managing') managingTxs.add(tx);
+  if (ctx.kind === 'org' && (ctx as LooseOrgContext).membership === 'managing') managingTxs.add(tx);
   let result: R;
   try {
     result = await fn(tx);

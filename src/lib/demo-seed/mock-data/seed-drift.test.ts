@@ -6,7 +6,7 @@ import { buildLiveAssetRows } from '../../asset-list/live-rows';
 import { readLiveAssetInput } from '../../asset-list/live-load';
 import type { PropertyAssetRow } from '../../asset-list/row';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { ACCOUNTS } from './organizations';
 import { assetDriftOf, KNOWN_SEED_DRIFT, type AssetDrift } from './seed-drift';

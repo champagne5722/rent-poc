@@ -9,6 +9,7 @@ import { draftToPropertyInput } from './draft';
 import { getOwnerRow, getOwnerTranscript, recordDraftConfirmed } from './owner-repository';
 import { effectiveStatus } from './status';
 import { factsOf } from './repository';
+import { memberContext, type OrgRole } from '../request-context';
 
 // 屋主確認業者代填資料的流程（MIL-206 驗收 9、10）。route 只負責認證、授權與解析請求。
 // 順序的原則：交易內不做外部 I/O（ADR-0012 決議 10）。
@@ -42,6 +43,8 @@ export interface OwnerFlowDeps {
 export interface OwnerActor {
   orgId: string;
   partyId: string;
+  /** 請求當下的角色。動資料的交易會確認它沒有變（withTx）。 */
+  role: OrgRole;
 }
 
 /** 資料庫在確認的當下已不是待確認（並發的請求）：讓交易回滾，回傳對應結果。 */
@@ -121,7 +124,7 @@ export async function confirmDraftFlow(
   deps: OwnerFlowDeps,
   transcriptNoticeVersion: number,
 ): Promise<ConfirmFlowResult> {
-  const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
+  const ctx = memberContext(actor);
   let registered: RegisteredDraft;
   try {
     const early = await withTx(ctx, (tx) => confirmDraftInTx(tx, actor, requestId, consent, deps, 'in_app', transcriptNoticeVersion));

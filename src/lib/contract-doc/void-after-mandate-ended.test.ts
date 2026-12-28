@@ -37,7 +37,7 @@ import { loadDraftEdit } from '../contract-draft/load';
 import { DATA_DIR } from '../db';
 import { roster, row } from '../ownership/outcome-cases';
 import { callAs } from '../pg/concurrent-route-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { pgliteDriver } from '../pg/drivers';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';

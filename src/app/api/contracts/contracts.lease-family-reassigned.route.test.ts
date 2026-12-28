@@ -9,7 +9,7 @@ import { FILLED_MASTER_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fix
 import { FILLED_PREMISES_FIELDS } from '@/lib/lease-premises/fixtures';
 import { FILLED_MASTER_ANNEXES, FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '@/lib/master-lease-annex/filled.fixture';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { defaultStatusAnnex } from '@/lib/status-annex';

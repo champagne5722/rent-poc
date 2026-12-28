@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 // 別名：useXxx 的名字會被 react-hooks/rules-of-hooks 當成 Hook
-import { useTxDriver as installTxDriver, withTx } from './database';
+import { useTxDriver as installTxDriver, withTx } from './test-tx';
 import { pgliteDriver } from './drivers';
 import { asRole, asSeed, createTestDb, markCaseSourcedOn, TEST_PARTY_ID, TEST_USER_ID, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
@@ -43,7 +43,7 @@ export function asCallerOf<T>(rc: RequestContext, run: () => Promise<T>): Promis
   return asCaller.run(rc, run);
 }
 
-/** 補上這個組織身分的當事人、帳號與成員資格。已有的不改（角色照原來的）。組織不存在時不補。 */
+/** 補上這個組織身分的當事人、帳號與成員資格，角色照這個身分寫的（正式的 requestContext() 回的角色就是資料庫記的）。組織不存在時不補。 */
 export async function ensureMember(rc: { orgId: string; userId?: string; partyId: string; role?: 'admin' | 'staff' | 'viewer' }): Promise<void> {
   await withTx({ kind: 'control' }, async (tx) => {
     await tx.query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [rc.partyId, `${rc.partyId.toLowerCase()}@example.com`, '測試成員']);
@@ -58,6 +58,9 @@ export async function ensureMember(rc: { orgId: string; userId?: string; partyId
        ON CONFLICT DO NOTHING`,
       [newUlid(), rc.orgId, rc.partyId, rc.role ?? 'admin'],
     );
+    if (rc.role) {
+      await tx.query(`UPDATE control.org_memberships m SET role = $3 FROM control.users u WHERE u.id = m.user_id AND m.org_id = $1 AND u.party_id = $2 AND m.role <> $3`, [rc.orgId, rc.partyId, rc.role]);
+    }
   });
 }
 

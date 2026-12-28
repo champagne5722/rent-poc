@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAs, setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import { createSeedPracticeRegistry, type PracticeRegistryResolution } from '../practice-registry';
@@ -21,6 +21,7 @@ import { generateCertificatePdf, CERTIFICATE_PAGE_SIZE } from './pdf';
 import { signersOnPage } from './send';
 import { seedCertificateCase, type CertificateCaseVariant } from './test-kit';
 import { TEST_PARTY_ID } from '../pg/route-test-kit';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 簽署當下專任管理人員不可簽章（ADR-0018 決議 11 情況 B），點交證明的版本（MIL-138 段二）。
 // 走簽署模組介面，配 Mock adapter 與真實的點交證明訂閱者。事件時間晚於證書效期，就是簽署當下已不可簽章。
@@ -58,7 +59,7 @@ afterEach(() => {
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 const dbForA = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

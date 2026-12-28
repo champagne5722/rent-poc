@@ -4,7 +4,7 @@ import {
   buildBeginSql,
   createWithTx,
   type ControlTx,
-  type DbContext,
+  type LooseDbContext,
   type OrgTx,
   type PartyTx,
   type Tx,
@@ -68,7 +68,7 @@ describe('往返次數', () => {
       { kind: 'org', orgId: ORG },
       { kind: 'party', partyId: PARTY },
       { kind: 'operator', operatorId: OPERATOR, orgId: ORG, ticketId: 'T-1' },
-    ] satisfies DbContext[]) {
+    ] satisfies LooseDbContext[]) {
       const sql = buildBeginSql(ctx);
       expect(sql.match(/set_config\([^)]*\)/g)!.every((c) => c.endsWith(', true)'))).toBe(true);
       expect(sql.match(/\bSET\b(?! LOCAL)/g)).toBeNull();
@@ -160,7 +160,7 @@ describe('型別防護（由 tsc 驗證）', () => {
     await withTx({ kind: 'org' }, async () => 1);
 
     // 型別不確定的脈絡（union）產生的 tx，哪一種方法都不能傳
-    const unknownCtx = { kind: 'control' } as DbContext;
+    const unknownCtx = { kind: 'control' } as LooseDbContext;
     // @ts-expect-error union 的 tx 不得傳給 control 的方法
     await withTx(unknownCtx, (tx: Tx) => claimTask(tx));
   };

@@ -7,7 +7,7 @@ import { Forbidden } from '../authorize';
 import { findOrCreateParty } from '../case-store';
 import { buildObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { RequestContext } from '../request-context';

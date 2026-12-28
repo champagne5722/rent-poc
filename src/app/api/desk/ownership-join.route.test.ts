@@ -12,7 +12,7 @@ import { GET as getList, POST as postProperty } from '@/app/api/properties/route
 import { GET as getRegistrations } from '@/app/api/registrations/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, actAsError } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 import { Unauthenticated } from '@/lib/request-context';

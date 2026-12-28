@@ -44,6 +44,7 @@ import {
   type CertificateField,
 } from './rules';
 import { isUlid } from '../pg/ulid';
+import { memberContext } from '../request-context';
 
 // 把「資料庫交易」和「交易外的事」（寫檔、刪檔、寄信）接起來的流程（MIL-111）。
 // route 只負責認證、權限與解析請求，規則和順序都在這裡，所以可以不經 HTTP 直接測。順序的原則同 MIL-109：
@@ -83,7 +84,7 @@ export async function recordConsentFlow(actor: SubmitActor, raw: { decision?: un
   const decision: ConsentDecision = raw.decision;
   const match = matchCurrentVersion('certificate_pii', raw.version);
   if (!match.ok) return { status: 'stale' };
-  await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) =>
+  await withTx(memberContext(actor), (tx) =>
     recordCertificateConsent(tx, actor.partyId, decision, match.version),
   );
   return { status: 'recorded', decision };
@@ -114,7 +115,7 @@ export async function registerCertificateFlow(
   const stored = await storeEvidenceFiles(deps.store, actor.orgId, form.value.files);
   let result: RegisterCertificateResult;
   try {
-    result = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) =>
+    result = await withTx(memberContext(actor), (tx) =>
       registerCertificate(tx, { userId: actor.userId, partyId: actor.partyId, form: form.value, files: stored, now: at }),
     );
   } catch (error) {
@@ -146,7 +147,7 @@ export async function createEmploymentFlow(
   if (typeof raw.certificateId !== 'string' || !isUlid(raw.certificateId)) return { status: 'no_certificate' };
   const certificateId = raw.certificateId;
   try {
-    return await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) =>
+    return await withTx(memberContext(actor), (tx) =>
       createEmployment(tx, { partyId: actor.partyId, certificateId, startedOn: form.value.startedOn, now: at }),
     );
   } catch (error) {
@@ -176,7 +177,7 @@ export async function submitConsentLetterFlow(
   const stored = await storeEvidenceFiles(deps.store, actor.orgId, form.value.files);
   let result: SubmitConsentResult;
   try {
-    result = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) =>
+    result = await withTx(memberContext(actor), (tx) =>
       submitConsentLetter(tx, { userId: actor.userId, employmentId, files: stored }),
     );
   } catch (error) {
@@ -205,7 +206,7 @@ export async function endEmploymentFlow(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(endedOn)) return { status: 'invalid', field: 'endedOn', message: '結束日格式不正確' };
   if (!isUlid(employmentId)) return { status: 'not_found' };
   try {
-    return await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => endEmployment(tx, { employmentId, endedOn }));
+    return await withTx(memberContext(actor), (tx) => endEmployment(tx, { employmentId, endedOn }));
   } catch (error) {
     if (isStateConflict(error)) return { status: 'conflict' };
     // 42501：不是 admin 也不是任職本人。與「找不到」同一個回應，不透露別人的任職是否存在

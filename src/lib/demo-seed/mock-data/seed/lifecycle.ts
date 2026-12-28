@@ -5,7 +5,7 @@ import { setSeedClock } from '../../../pg/seed-clock';
 import type { CaseRec } from '../cases';
 import type { CaseCode } from '../codes';
 import { addDays, type SpecDate } from '../dates';
-import { blocked, orgOf, record, type SeedCtx } from './ctx';
+import { adminContextOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 
 // 案件走到生命週期的後段：委託到期、委託終止、退租中。每一步都是案件的正式轉移（dispatch），時間用規格的日期，
 // 資料庫只對 demo_seeder 放行回溯的時間，並記在稽核鏈（ADR-0115）。已經在目標狀態的案件不再動。
@@ -39,7 +39,7 @@ export async function runLifecycle(ctx: SeedCtx, rec: CaseRec, step: Step): Prom
   if (!caseId) return;
   const org = orgOf(ctx, rec.host);
   const actorParty = org.admin.partyId;
-  const result = await withTx({ kind: 'org', orgId: org.orgId, partyId: actorParty }, async (tx) => {
+  const result = await withTx(adminContextOf(org), async (tx) => {
     const { rows } = await tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting(\'app.org_id\', true)', [caseId]);
     if (!rows[0]) return 'missing' as const;
     if (rows[0].state === rec.state) return 'exists' as const;

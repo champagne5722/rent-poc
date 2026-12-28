@@ -146,7 +146,7 @@ export function createSendKit(db: OverlappingSendDatabase, dataDir: string) {
       subscribers: { contract: createContractSubscriber() },
       files: createLocalFileStore(dataDir),
       db: {
-        requestOrg: async () => ({ kind: 'org', orgId: draft.orgId, partyId: PARTY }),
+        requestOrg: async () => ({ kind: 'org', orgId: draft.orgId, partyId: PARTY, role: 'admin' }),
         inOrg: options.inOrg ?? ((ctx, fn) => db.withTx(ctx, fn)),
         inControl: (fn) => db.withTx({ kind: 'control' }, fn),
       },

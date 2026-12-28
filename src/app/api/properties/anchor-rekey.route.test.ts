@@ -9,7 +9,7 @@ import { POST as deskRekeyDecision } from '@/app/api/desk/ownership/[id]/rekey-d
 import { GET as deskDetail } from '@/app/api/desk/ownership/[id]/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { REKEY_REJECT_DEFAULT_REASON, rekeyRejectedBody } from '@/lib/ownership/messages';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

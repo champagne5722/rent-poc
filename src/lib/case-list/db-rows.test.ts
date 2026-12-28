@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import type { OrgTx } from '../pg/with-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';

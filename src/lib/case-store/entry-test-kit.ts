@@ -1,7 +1,7 @@
 import { ATTACH_CONTRACT_SQL } from './link-sql';
 import { createHash } from 'node:crypto';
 import { createPropertyAt } from '../ownership/test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { TEST_PARTY_ID, TEST_USER_ID, type nextAnchorKey, type RouteDb } from '../pg/route-test-kit';
 import type { RosterInput } from '../ownership/roster';

@@ -8,7 +8,7 @@ import { getContract, setReviewDelivery } from '../contracts';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
-import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
+import { unattendedOrg, createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import type { SigningDb } from '../signing-module/db';
 import { createSigningModule } from '../signing-module/module';
 import type { SignableDocument, Signer, SigningProvider } from '../signing-module/provider';
@@ -42,7 +42,7 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
 
   const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: orgA }, fn);
   const db: SigningDb = {
-    requestOrg: async () => ({ kind: 'org', orgId: orgA }),
+    requestOrg: async () => unattendedOrg(orgA),
     inOrg: (ctx, fn) => withTx(ctx, fn),
     inControl: (fn) => withTx({ kind: 'control' }, fn),
   };

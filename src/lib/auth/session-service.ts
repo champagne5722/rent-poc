@@ -1,5 +1,5 @@
 import { appendAudit, type AuditAction } from '../audit';
-import type { DbContext, Tx } from '../pg/with-tx';
+import { ownSession, type DbContext, type Tx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import type { OrgRole } from '../request-context';
 import { AUTH_CONFIG, type AuthConfig } from './config';
@@ -17,7 +17,7 @@ import { memberPracticeOrgs, type IdentityFacts, type SessionIdentity } from './
 
 /** 事件要寫進哪條鏈，就開哪種脈絡。 */
 export function auditContextFor(identity: SessionIdentity, partyId: string): DbContext {
-  return identity?.kind === 'org' ? { kind: 'org', orgId: identity.orgId, partyId, membership: 'session' } : { kind: 'control' };
+  return identity?.kind === 'org' ? ownSession(identity.orgId, partyId) : { kind: 'control' };
 }
 
 function identityLabel(identity: SessionIdentity): string {

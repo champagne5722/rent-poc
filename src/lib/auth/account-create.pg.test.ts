@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../pg/test-tx';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { createAccount, ensureSeedOwnerAccounts } from './account-service';

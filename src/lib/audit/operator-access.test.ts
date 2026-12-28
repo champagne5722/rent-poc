@@ -1,14 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SqlExecutor, TxDriver } from '../pg/executor';
 import type { TestDb } from '../pg/test-harness';
-import { createWithTx, type DbContext } from '../pg/with-tx';
+import { createWithTx, type LooseDbContext } from '../pg/with-tx';
 import { appendAudit, verifyChain } from './index';
 import { ORG_A, ORG_B, OPERATOR_X, PLATFORM_ORG, createTestDb, openFixture, orgCtx, type AuditFixture } from './audit-test-kit';
 
 // MIL-82：operator 脈絡的 withTx 在同交易寫存取紀錄（P0-23 AC5）。
 // hook 接在 MIL-80 的 withTx 上，不改它的介面形狀：withTx(ctx, fn) 照舊。
 
-const operator = (ticketId: string, orgId = ORG_A): DbContext => ({ kind: 'operator', operatorId: OPERATOR_X, orgId, ticketId });
+const operator = (ticketId: string, orgId = ORG_A): LooseDbContext => ({ kind: 'operator', operatorId: OPERATOR_X, orgId, ticketId });
 
 interface AccessRow {
   chain_id: string;
@@ -150,7 +150,7 @@ describe('hook 的位置', () => {
     expect(calls[3]).toBe('COMMIT');
   });
 
-  it.each<DbContext>([{ kind: 'org', orgId: ORG_A }, { kind: 'party', partyId: OPERATOR_X }, { kind: 'control' }])(
+  it.each<LooseDbContext>([{ kind: 'org', orgId: ORG_A }, { kind: 'party', partyId: OPERATOR_X }, { kind: 'control' }])(
     '%j 脈絡不寫存取紀錄',
     async (ctx) => {
       const { driver, calls } = recordingDriver();

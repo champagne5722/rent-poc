@@ -169,7 +169,7 @@ async function notificationsOf(a: { orgId: string; partyId: string; userId: stri
 
 /** 某個組織的稽核鏈：動作與 payload（RLS 只讓組織看到自己的鏈）。 */
 async function auditOf(orgId: string): Promise<Array<{ action: string; payload: Record<string, unknown> }>> {
-  const { withTx } = await import('@/lib/pg/database');
+  const { withTx } = await import('@/lib/pg/test-tx');
   const rows = await withTx({ kind: 'org', orgId }, (tx) => tx.query<{ action: string; payload: Record<string, unknown> }>('SELECT action, payload FROM audit.events ORDER BY seq'));
   return rows.rows;
 }

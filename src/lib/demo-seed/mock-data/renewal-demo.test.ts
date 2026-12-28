@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { RENEWAL_DEMO_ORG_NAME, seedRenewalDemo } from './seed/renewal-demo';
 import { createSeedCtx, runMockSeedWith } from './seed/run';

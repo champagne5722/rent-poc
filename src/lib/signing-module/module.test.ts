@@ -7,7 +7,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract, listContractEvents } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
@@ -20,6 +20,7 @@ import type { SignableDocument, Signer, SigningProvider } from './provider';
 import { insertSignTask, type SignerStatus, type SignTaskStatus } from './sign-task-store';
 import type { SigningDb } from './db';
 import type { SigningSubscriber } from './subscriber';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 合約、合約歷程、簽署任務與簽署人都在 PostgreSQL（PGlite，app_rw，MIL-85）。
 // 簽署進度、合約狀態與歷程在同一個交易：任一步失敗整筆回滾，見 module.ts 的 applyEventTx。
@@ -108,7 +109,7 @@ async function seed(status: ContractStatus, taskRef: string | null = null, field
 
 // 模組用固定的 A 組織開交易（測試不經 requestContext）
 const dbA = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

@@ -1,5 +1,6 @@
 import { dispatchNotificationEmail } from '../notifications';
 import { withTx } from '../pg/database';
+import { systemWork } from '../pg/with-tx';
 import { IN_ORG } from './store';
 
 /**
@@ -8,7 +9,7 @@ import { IN_ORG } from './store';
  */
 export async function dispatchConsentMails(orgId: string, caseId: string): Promise<void> {
   try {
-    const queued = await withTx({ kind: 'org', orgId, system: true }, async (tx) =>
+    const queued = await withTx(systemWork(orgId), async (tx) =>
       (
         await tx.query<{ id: string }>(
           `SELECT o.id FROM org.sublease_consent_deliveries v

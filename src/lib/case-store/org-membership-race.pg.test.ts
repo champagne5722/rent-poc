@@ -4,7 +4,7 @@ import { PUT as putSocialHousing } from '@/app/api/cases/[id]/social-housing/rou
 import { DELETE as removeMemberRoute } from '@/app/api/org/members/[userId]/route';
 import { appendAudit } from '../audit';
 import { buildCaseEvent } from '../cases';
-import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../pg/test-tx';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { asCallerOf } from '../pg/route-test-kit';

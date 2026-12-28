@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { listQueue, getMyRegistration, getReviewDetail, lookupPracticeEntities, openEvidenceFlow, recordCheckFlow, resolveClaimFlow, submitLicenseFlow } from './index';
 import { pdf, setupPracticeKit, type Account, type PracticeKit } from './test-kit';
 

@@ -5,7 +5,7 @@ import { insertCaseEvent } from '@/lib/case-store';
 import { handOver } from '@/lib/case-store/case-custodies-suite';
 import { buildCaseEvent } from '@/lib/cases';
 import { sha256Hex } from '@/lib/file-store';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';

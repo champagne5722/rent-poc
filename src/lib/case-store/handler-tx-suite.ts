@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendAudit, verifyChain } from '../audit';
 import { authorize, bindAccessContext, Forbidden } from '../authorize';
 import { buildCaseEvent } from '../cases';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import type { OrgRole, RequestContext } from '../request-context';
 import { handOver, type CaseCustodiesEnv } from './case-custodies-suite';

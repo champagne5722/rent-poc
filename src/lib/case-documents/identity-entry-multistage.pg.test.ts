@@ -9,7 +9,7 @@ import { DELETE as removeMemberRoute } from '@/app/api/org/members/[userId]/rout
 import { PLATFORM_ORG_ID } from '@/lib/auth/config';
 import { DATA_DIR } from '@/lib/db';
 import { callAs, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
-import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
+import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/test-tx';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { resolveEntityClaim } from '@/lib/practice-entities/desk';

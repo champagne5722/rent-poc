@@ -11,6 +11,7 @@ if (!process.env.DATABASE_URL) {
 
 registerTsHooks();
 const { withTx } = await import('../../src/lib/pg/database.ts');
+const { unattendedOrg } = await import('../../src/lib/pg/with-tx.ts');
 const { getPgPool } = await import('../../src/lib/pg/drivers.ts');
 const { runVerifyAudit } = await import('../../src/lib/audit/anchor/verify-audit.ts');
 
@@ -30,7 +31,7 @@ try {
 
   const kindsSeen = new Map();
   for (const orgId of orgIds) {
-    const rows = (await withTx({ kind: 'org', orgId }, (tx) => tx.query('SELECT case_kind, count(*) AS n FROM org.cases GROUP BY 1'))).rows;
+    const rows = (await withTx(unattendedOrg(orgId), (tx) => tx.query('SELECT case_kind, count(*) AS n FROM org.cases GROUP BY 1'))).rows;
     for (const r of rows) kindsSeen.set(r.case_kind, Math.max(kindsSeen.get(r.case_kind) ?? 0, Number(r.n)));
   }
   for (const kind of KINDS) check((kindsSeen.get(kind) ?? 0) > 0, `業務 ${kind} 有案件（單一組織可見 ${kindsSeen.get(kind)} 件）`, `業務 ${kind} 沒有案件`);

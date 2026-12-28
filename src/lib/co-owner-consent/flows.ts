@@ -27,6 +27,7 @@ import {
   type ConsentUpload,
   type CoveredRowsProblem,
 } from './rules';
+import { memberContext, type OrgRole } from '../request-context';
 
 // 把「資料庫交易」和「交易外的事」（寫檔、讀檔、刪檔）接起來的流程（MIL-227 資料段一）。route 只負責認證、授權與解析請求。
 // 順序的原則：交易內不做外部 I/O（ADR-0012 決議 10），做法同 src/lib/practice-entities/evidence.ts 與謄本送件：
@@ -43,6 +44,8 @@ export interface ConsentFlowDeps {
 export interface ConsentActor {
   orgId: string;
   partyId: string;
+  /** 請求當下的角色。動資料的交易會確認它沒有變（withTx）。 */
+  role: OrgRole;
 }
 
 /**
@@ -83,7 +86,7 @@ export async function uploadConsentFlow(actor: ConsentActor, target: string | Co
   const file = checkConsentFile(input.upload);
   if (!file.ok) return { status: 'invalid', field: 'file', message: CONSENT_FILE_MESSAGES[file.problem], code: FILE_CODES[file.problem] };
 
-  const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
+  const ctx = memberContext(actor);
   const pre = await withTx(ctx, async (tx): Promise<{ ok: true } | { ok: false; problem: PrecheckProblem | RequestPrecheckProblem }> =>
     to.kind === 'contract' ? precheckUpload(tx, to.contractId, actor.partyId) : precheckRequestUpload(tx, to.requestId, to.unitId, actor.partyId),
   );
@@ -139,7 +142,7 @@ export type WithdrawFlowResult = { status: 'withdrawn' } | { status: 'not_found'
 
 /** 撤下待核對的同意書。提交後刪 FileStore 的檔。 */
 export async function withdrawConsentFlow(actor: ConsentActor, consentId: string, deps: ConsentFlowDeps): Promise<WithdrawFlowResult> {
-  const result = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => withdrawConsent(tx, consentId));
+  const result = await withTx(memberContext(actor), (tx) => withdrawConsent(tx, consentId));
   if (result.outcome !== 'withdrawn') return { status: result.outcome };
   await discardPhoto(deps.store, result.objectKey);
   return { status: 'withdrawn' };
@@ -153,7 +156,7 @@ export type OpenFileFlowResult =
 
 /** 組織成員開啟原檔。資料庫函式同交易寫稽核事件，提交後讀檔並核對 SHA-256。 */
 export async function openConsentFileFlow(actor: ConsentActor, consentId: string, deps: ConsentFlowDeps): Promise<OpenFileFlowResult> {
-  const opened = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => openConsentFile(tx, consentId));
+  const opened = await withTx(memberContext(actor), (tx) => openConsentFile(tx, consentId));
   if (!opened) return { status: 'not_found' };
   const bytes = await deps.store.read(parseObjectKey(opened.key));
   if (!bytes) return { status: 'file_missing' };

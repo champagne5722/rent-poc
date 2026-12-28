@@ -238,7 +238,7 @@ describe('滲透 4：別的組織讀不到申請的租賃單位', () => {
   });
 
   it('資料庫層：app_rw 直接查申請的租賃單位表被拒，每個組織都一樣', async () => {
-    const { withTx } = await import('@/lib/pg/database');
+    const { withTx } = await import('@/lib/pg/test-tx');
     for (const orgId of [practice.orgId, rival.orgId, owner.orgId, stranger.orgId]) {
       await expect(withTx({ kind: 'org', orgId }, (tx) => tx.query('SELECT * FROM registry.mandate_request_units'))).rejects.toThrow(/permission denied/);
       await expect(withTx({ kind: 'org', orgId }, (tx) => tx.query('SELECT * FROM registry.mandate_requests'))).rejects.toThrow(/permission denied/);

@@ -30,7 +30,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
   const denied = await authorizeOnly('co_owner_consent.withdraw', { type: 'contract', id });
   if (denied) return denied;
 
-  const result = await withdrawConsentFlow({ orgId: rc.orgId, partyId: rc.partyId }, consentId, { store: getFileStore('general') });
+  const result = await withdrawConsentFlow({ orgId: rc.orgId, partyId: rc.partyId, role: rc.role }, consentId, { store: getFileStore('general') });
   switch (result.status) {
     case 'withdrawn':
       return jsonOk({ data: { id: consentId, status: 'withdrawn' } });

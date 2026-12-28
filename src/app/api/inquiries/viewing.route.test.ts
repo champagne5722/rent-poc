@@ -8,7 +8,7 @@ import { setMailer } from '@/lib/mailer';
 import { createLogMailer } from '@/lib/mailer/log-mailer';
 import { drainNotificationEmails } from '@/lib/notifications';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as createContract } from '../contracts/route';

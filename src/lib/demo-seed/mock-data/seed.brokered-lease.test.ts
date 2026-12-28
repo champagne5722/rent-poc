@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyChain } from '../../audit';
 import { parseObjectKey } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { useTxDriver as installTxDriver, withTx } from '../../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../../pg/test-tx';
 import { tapQueries } from '../../pg/driver-test-kit';
 import { pgliteDriver } from '../../pg/drivers';
 import type { TxDriver } from '../../pg/executor';

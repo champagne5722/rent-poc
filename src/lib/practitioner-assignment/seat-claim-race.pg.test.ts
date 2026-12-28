@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { PUT as putPractitioners } from '@/app/api/contracts/[id]/practitioners/route';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { createContract } from '../contracts';
-import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../pg/test-tx';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { actAsContext } from '../pg/route-test-kit';

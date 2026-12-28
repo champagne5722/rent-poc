@@ -41,6 +41,9 @@ export async function brokerCandidates(tx: OrgTx, now: Date): Promise<{ employme
   return signableBrokers(await listOrgEmployments(tx), now).map((e) => ({ employmentId: e.id, name: e.displayName }));
 }
 
+/** org.assign_broker 在寫席位之前鎖住執業主體並核對歸屬，不屬於指派的組織時丟的 SQLSTATE（migration 0610）。交易已回滾，原本的席位不動。 */
+export const SEAT_ENTITY_NOT_OWN = 'SB001';
+
 /** 指派或改派。不是自家可簽章的經紀人回 false。居間關係與案件狀態由資料庫檢查。不動產說明書送簽處理中或簽署中，資料庫擋下（0526，CS002）。 */
 export async function assignBroker(tx: OrgTx, input: { leaseCaseId: string; mandateCaseId: string; employmentId: string; actorPartyId: string; now: Date }): Promise<boolean> {
   if (!(await brokerCandidates(tx, input.now)).some((b) => b.employmentId === input.employmentId)) return false;

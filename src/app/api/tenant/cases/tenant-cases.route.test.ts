@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { findOrCreateParty } from '@/lib/case-store';
 import { buildObjectKey, sha256Hex, type FileStore } from '@/lib/file-store';
 import { createLocalFileStore } from '@/lib/file-store/local-file-store';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, actAsError, setupRouteDb, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';

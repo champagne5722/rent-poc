@@ -7,7 +7,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract, listContractEvents } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -17,6 +17,7 @@ import { INBOX_MAX_RETRIES, INBOX_STALE_MS, listDeadInbox } from './inbox';
 import { createSigningModule } from './module';
 import type { SignableDocument, Signer, SigningEventType, SigningProvider } from './provider';
 import type { SigningSubscriber } from './subscriber';
+import { unattendedOrg } from '../pg/with-tx';
 
 // webhook 的 inbox（MIL-86，ADR-0020 決議 5、9）。走簽署模組介面，PGlite 上跑。
 // inbox 的欄位是 AC 明列的約束（只存標準化事件與 body 雜湊），所以這份測試直接讀 control.inbox_messages。
@@ -42,7 +43,7 @@ const inOrg = <T,>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kin
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => inOrg(kit.orgA, fn);
 
 const dbFor = (orgId: string): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId }),
+  requestOrg: async () => unattendedOrg(orgId),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

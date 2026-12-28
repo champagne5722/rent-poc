@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { removeMember } from '../orgs/members';
-import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { useTxDriver as installTxDriver, withTx } from '../pg/test-tx';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
@@ -9,7 +9,7 @@ import { insertCaseMember } from './index';
 
 // 移除成員和案件的讀寫同時發生（migration 0610）。只在真實 PostgreSQL 執行：要兩條以上的連線才分得出先後。
 // 守住三件事：
-// 1. 移除一提交，還開著的交易下一句就讀不到。
+// 1. 讀取先開始時，移除等那個交易結束，交易裡前後讀到的一致；移除先開始時，讀取等它提交後才回答。
 // 2. 成員寫入的入口先開始時，移除要等它結束；之後的寫入被拒絕。
 // 3. 移除先開始時，成員寫入的入口等它提交後被拒絕；移除被取消時照常放行。
 // 正式的寫入動作（route 與兩個寫入入口）和移除成員的先後在 org-membership-race.pg.test.ts。
@@ -86,18 +86,45 @@ describe.skipIf(!adminUrl)('移除成員和案件的讀寫同時發生', () => {
     return !settled;
   }
 
-  it('移除一提交，還開著的交易下一句就讀不到', async () => {
+  it('讀取先開始：移除等這個交易結束，交易裡前後讀到的一致；結束之後就讀不到', async () => {
     const reader = await begin({ partyId: staff.partyId });
     expect((await reader.query('SELECT id FROM org.cases')).rows.map((r) => r.id)).toEqual([caseId]);
     const remover = await begin({ orgId: orgA });
-    expect((await remover.query(REMOVE, [orgA, staff.userId])).rowCount).toBe(1);
-    // 還沒提交：讀的人仍看得到
+    const removing = remover.query(REMOVE, [orgA, staff.userId]);
+    // 讀取政策第一次放行時就握住那筆成員資格，所以移除在這裡等
+    expect(await stillWaiting(removing)).toBe(true);
     expect((await reader.query('SELECT id FROM org.cases')).rows).toHaveLength(1);
+    expect((await reader.query('SELECT id FROM org.case_members')).rows).toHaveLength(1);
+    expect((await reader.query('SELECT org.case_relations_of_current_party($1) AS r', [caseId])).rows[0].r).toEqual(['lessor']);
+    await end(reader, 'COMMIT');
+    expect((await removing).rowCount).toBe(1);
     await end(remover, 'COMMIT');
-    expect((await reader.query('SELECT id FROM org.cases')).rows).toEqual([]);
-    expect((await reader.query('SELECT id FROM org.case_members')).rows).toEqual([]);
-    expect((await reader.query('SELECT org.case_relations_of_current_party($1) AS r', [caseId])).rows[0].r).toEqual([]);
+
+    const later = await begin({ partyId: staff.partyId });
+    expect((await later.query('SELECT id FROM org.cases')).rows).toEqual([]);
+    expect((await later.query('SELECT id FROM org.case_members')).rows).toEqual([]);
+    expect((await later.query('SELECT org.case_relations_of_current_party($1) AS r', [caseId])).rows[0].r).toEqual([]);
+    await end(later, 'ROLLBACK');
+  });
+
+  it('移除先開始：讀取等它提交，然後讀不到；移除被取消時照常讀得到', async () => {
+    const remover = await begin({ orgId: orgA });
+    expect((await remover.query(REMOVE, [orgA, staff.userId])).rowCount).toBe(1);
+    const reader = await begin({ partyId: staff.partyId });
+    const reading = reader.query('SELECT id FROM org.cases');
+    expect(await stillWaiting(reading)).toBe(true);
+    await end(remover, 'ROLLBACK');
+    expect((await reading).rows).toHaveLength(1);
     await end(reader, 'ROLLBACK');
+
+    const again = await begin({ orgId: orgA });
+    expect((await again.query(REMOVE, [orgA, staff.userId])).rowCount).toBe(1);
+    const second = await begin({ partyId: staff.partyId });
+    const waiting = second.query('SELECT id FROM org.cases');
+    expect(await stillWaiting(waiting)).toBe(true);
+    await end(again, 'COMMIT');
+    expect((await waiting).rows).toEqual([]);
+    await end(second, 'ROLLBACK');
   });
 
   it('成員寫入的入口先開始：移除等它結束才成立，之後的寫入拿不到任何關係', async () => {

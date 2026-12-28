@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DATA_DIR } from '@/lib/db';
 import { advanceOwnership, createPropertyAt, createVerifiedProperty, lapseOwnership, type OwnershipStage } from '@/lib/ownership/test-kit';
 import { PROPERTY_NOT_VERIFIED_MESSAGE } from '@/lib/ownership/gate';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { SignatureField } from '@/lib/types';
 import { GET as getOne, PUT } from './[id]/route';

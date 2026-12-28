@@ -4,7 +4,7 @@ import { dispatch } from '../case-store';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '../case-store/entry-test-kit';
 import { UNITS_UNAVAILABLE_MESSAGE } from '../mandate-requests/messages';
 import { submitMandateRequest } from '../mandate-requests/owner-repository';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import type { OrgTx } from './with-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';

@@ -3,7 +3,7 @@ import { listUnitCaseHistory } from '../../case-history';
 import { createCaseFromProperty, dispatch, listCaseMembers } from '../../case-store';
 import { expireMandateCase } from '../../case-store/mandate-expiry';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '../../case-store/entry-test-kit';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../../pg/route-test-kit';
 import { newUlid } from '../../pg/ulid';
 import type { OrgTx } from '../../pg/with-tx';

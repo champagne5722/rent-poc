@@ -125,7 +125,7 @@ describe.skipIf(!adminUrl)('withCaseMemberTx 的跨組織滲透（真實 Postgre
 
   it('同一條連線重用：成員操作之後，下一個 party 交易讀不到組織的資料', async () => {
     await withCaseMemberTx(partyRc(lessee), { caseId: caseA, action: 'repair.report' }, (tx) => reportRepair(caseA)(tx));
-    const { withTx } = await import('../pg/database');
+    const { withTx } = await import('../pg/test-tx');
     const leaked = await withTx({ kind: 'party', partyId: outsider }, (tx) => tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.case_events'));
     expect(leaked.rows[0].n).toBe(0);
     const ctx = await withTx({ kind: 'control' }, (tx) => tx.query<{ org: string | null }>(`SELECT nullif(current_setting('app.org_id', true), '') AS org`));

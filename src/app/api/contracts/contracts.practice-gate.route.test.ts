@@ -8,7 +8,7 @@ import { loadLeasingAuthorityFacts } from '@/lib/ownership/send-facts';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { loadContractWizard } from '@/lib/contract-wizard-load';
 import { loadSendInputs } from '@/lib/practitioner-assignment/send';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';

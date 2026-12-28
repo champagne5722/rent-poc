@@ -6,11 +6,12 @@ import { createContractSubscriber } from '../../contract-signing';
 import { createCaseDocumentSubscriber } from '../../case-documents/subscriber';
 import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { createDottedSignProvider, type DottedSignRequest } from '../../signing-module/dottedsign-adapter';
 import { createSigningModule } from '../../signing-module/module';
 import { runMockSeed } from './seed/run';
+import { unattendedOrg } from '../../pg/with-tx';
 
 // 示範站在點點簽沙盒模式（live）下的種子（#973）。點點簽用假的服務商（不連真的沙盒）：
 // 假的 request 記下每次呼叫，回傳遞增的任務編號與簽署連結。
@@ -125,7 +126,7 @@ describe('live 模式的種子：簽署中的文件改建點點簽任務（#973�
         },
         files: store,
         db: {
-          requestOrg: async () => ({ kind: 'org', orgId: task.orgId }),
+          requestOrg: async () => unattendedOrg(task.orgId),
           inOrg: (c, fn) => withTx(c, fn),
           inControl: (fn) => withTx({ kind: 'control' }, fn),
         },

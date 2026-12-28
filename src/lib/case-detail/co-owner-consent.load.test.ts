@@ -5,7 +5,7 @@ import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry
 import { loadCaseListRows } from '@/lib/case-list/db-rows';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { CO_OWNER_GAP_TEXT } from './co-owner-consent';

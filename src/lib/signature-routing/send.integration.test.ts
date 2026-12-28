@@ -6,7 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract, listContractEvents } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import { prepareContractSigners } from '../signing';
@@ -14,6 +14,7 @@ import { createMockProvider } from '../signing-module/mock-adapter';
 import { createSigningModule } from '../signing-module/module';
 import type { ContractFields, SignatureField } from '../types';
 import { loadContractRoutingFacts } from './repository';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 送簽經規則表，用 Mock adapter 走完一份自管租賃合約：狀態與歷程與規則表接上之前相同。
 // 合約與簽署任務都在 PostgreSQL（PGlite，MIL-85）。
@@ -68,7 +69,7 @@ async function sendNewContract(fields: object = FIELDS) {
     subscribers: { contract: createContractSubscriber() },
     files: createLocalFileStore(dataDir),
     db: {
-      requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+      requestOrg: async () => unattendedOrg(kit.orgA),
       inOrg: (ctx, fn) => withTx(ctx, fn),
       inControl: (fn) => withTx({ kind: 'control' }, fn),
     },

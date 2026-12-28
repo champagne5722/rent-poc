@@ -6,6 +6,7 @@ import { acceptInvitation, pendingInvitationsFor } from '../../../orgs/invitatio
 import { inviteMember } from '../../../orgs/members';
 import { createOwnerOrg, createPracticeOrg } from '../../../orgs/onboarding';
 import { withTx } from '../../../pg/database';
+import { joiningOrg } from '../../../pg/with-tx';
 import { addOpsStaff, ensureOpsDepartment, ensureOpsRole } from '../../../ops-rbac/store';
 import { getMyRegistration } from '../../../practice-entities/applicant';
 import { listQueue } from '../../../practice-entities/desk';
@@ -18,7 +19,7 @@ import type { AccountEmail } from '../codes';
 import { addDays, type SpecDate } from '../dates';
 import type { Capability, OrgRec, PractitionerKind } from '../organizations';
 import { ORGANIZATIONS } from '../organizations';
-import { accountOf, orgOf, record, type OrgHandle, type SeedCtx } from './ctx';
+import { accountOf, adminContextOf, memberContextOf, orgOf, record, type OrgHandle, type SeedCtx } from './ctx';
 
 // 建立順序的前五步：營運端帳號、使用者帳號、組織、成員、業別與執業人員的核對（build-order.ts）。
 // 全部走正式的函式：建帳號、建組織、邀請與接受、業別證明、證書登錄與營運者核對。
@@ -142,8 +143,8 @@ export async function seedOrganizations(ctx: SeedCtx): Promise<void> {
     const handle: OrgHandle = { orgId, admin };
     ctx.orgs.set(org.code, handle);
     if (org.side === 'owner') {
-      const { assignOrgForm } = await import('../../../org-form/test-kit');
-      await withTx({ kind: 'org', orgId, partyId: admin.partyId }, (tx) => assignOrgForm(tx, org.form));
+      const { assignOrgForm } = await import('../../../org-form/assign');
+      await withTx(adminContextOf(handle), (tx) => assignOrgForm(tx, org.form));
     }
     record(ctx, `組織：${org.name}`, !existed);
   }
@@ -162,13 +163,13 @@ export async function seedMemberships(ctx: SeedCtx): Promise<void> {
         (await tx.query('SELECT 1 FROM control.org_memberships WHERE org_id = $1 AND user_id = $2', [org.orgId, account.userId])).rows.length > 0,
       );
       if (!isMember) {
-        const invited = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, (tx) =>
+        const invited = await withTx(adminContextOf(org), (tx) =>
           inviteMember(tx, { orgId: org.orgId, userId: org.admin.userId, role: 'admin' }, { email: rec.email, role: ROLE_OF[m.role], now: ctx.now }),
         );
         if (invited.status !== 'invited' && invited.status !== 'already_invited') throw new Error(`邀請 ${rec.email} 加入 ${m.org} 失敗：${invited.status}`);
         const pending = (await withTx({ kind: 'control' }, (tx) => pendingInvitationsFor(tx, rec.email))).filter((i) => i.orgId === org.orgId);
         for (const invitation of pending) {
-          await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId, membership: 'joining' }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
+          await withTx(joiningOrg(org.orgId, account.partyId), (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
         }
       }
       record(ctx, `成員：${rec.email} 在 ${m.org}`, !isMember);
@@ -195,13 +196,13 @@ export async function seedDemoLogins(ctx: SeedCtx): Promise<void> {
       (await tx.query('SELECT 1 FROM control.org_memberships WHERE org_id = $1 AND user_id = $2', [org.orgId, account.userId])).rows.length > 0,
     );
     if (!isMember) {
-      const invited = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, (tx) =>
+      const invited = await withTx(adminContextOf(org), (tx) =>
         inviteMember(tx, { orgId: org.orgId, userId: org.admin.userId, role: 'admin' }, { email, role: 'admin', now: ctx.now }),
       );
       if (invited.status !== 'invited' && invited.status !== 'already_invited') throw new Error(`邀請登入帳號加入 ${code} 失敗：${invited.status}`);
       const pending = (await withTx({ kind: 'control' }, (tx) => pendingInvitationsFor(tx, email))).filter((i) => i.orgId === org.orgId);
       for (const invitation of pending) {
-        await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId, membership: 'joining' }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
+        await withTx(joiningOrg(org.orgId, account.partyId), (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
       }
     }
     // 不把 email 寫進輸出：步驟名稱只放角色
@@ -220,7 +221,7 @@ export async function ensureLicenseVerified(ctx: SeedCtx, org: Pick<OrgRec, 'cod
   const handle = orgHandle ?? orgOf(ctx, org.code);
   const operator = ctx.operator!;
   const flowDeps = flowDepsOf({ now: ctx.now, store: ctx.deps.store, mailer: ctx.deps.mailer });
-  const orgCtx = { kind: 'org', orgId: handle.orgId, partyId: handle.admin.partyId } as const;
+  const orgCtx = adminContextOf(handle);
   const licenseOf = async () => (await withTx(orgCtx, (tx) => getMyRegistration(tx)))?.licenses.find((l) => l.kind === kind) ?? null;
   const before = await licenseOf();
   if (before?.state === 'verified') return false;
@@ -285,7 +286,8 @@ export async function seedPractitioners(ctx: SeedCtx): Promise<void> {
     const account = accountOf(ctx, rec.email);
     const membership = rec.memberships[0];
     const org = orgOf(ctx, membership.org);
-    const orgCtx = { kind: 'org', orgId: org.orgId, partyId: account.partyId } as const;
+    // 執業人員本人不一定是管理員：角色讀資料庫現在的值
+    const orgCtx = await memberContextOf(org.orgId, account.partyId);
     const certificateKind = CERTIFICATE_KIND[practitioner.kind];
     const actor: SubmitActor = {
       orgId: org.orgId,

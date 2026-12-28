@@ -8,7 +8,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
-import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
+import { unattendedOrg, createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import type { ContractFields } from '../types';
 import type { SigningDb } from './db';
 import { createSigningModule } from './module';
@@ -46,7 +46,7 @@ describe.skipIf(!adminUrl)('簽署人驗證設定（真實 PostgreSQL）', () =>
 
   const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: orgA }, fn);
   const db: SigningDb = {
-    requestOrg: async () => ({ kind: 'org', orgId: orgA }),
+    requestOrg: async () => unattendedOrg(orgA),
     inOrg: (ctx, fn) => withTx(ctx, fn),
     inControl: (fn) => withTx({ kind: 'control' }, fn),
   };

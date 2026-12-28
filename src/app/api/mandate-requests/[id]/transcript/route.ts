@@ -60,7 +60,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       : null;
 
   const result = await attachTranscriptFlow(
-    { orgId: ctx.rc.orgId, partyId: ctx.rc.partyId },
+    { orgId: ctx.rc.orgId, partyId: ctx.rc.partyId, role: ctx.rc.role },
     id,
     {
       claimedOwner: form.get('claimed_owner'),
@@ -102,7 +102,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const denied = await authorizeOnly('request.read_file', { type: 'org' });
   if (denied) return denied;
 
-  const result = await openPracticeFileFlow({ orgId: ctx.rc.orgId, partyId: ctx.rc.partyId }, id, { store: getFileStore('general'), now: new Date() });
+  const result = await openPracticeFileFlow({ orgId: ctx.rc.orgId, partyId: ctx.rc.partyId, role: ctx.rc.role }, id, { store: getFileStore('general'), now: new Date() });
   switch (result.status) {
     case 'ok':
       return new Response(Buffer.from(result.bytes), {

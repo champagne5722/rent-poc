@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { twoHalves } from '../ownership/outcome-cases';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { taipeiDateOf } from '../review-period';

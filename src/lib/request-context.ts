@@ -1,10 +1,10 @@
-import type { DbContext, MemberContext, OperatorContext, PartyContext } from './pg/with-tx';
+import type { DbContext, MemberContext, OperatorContext, OrgRole, PartyContext } from './pg/with-tx';
+
+export type { OrgRole };
 
 // 請求脈絡（ADR-0022 決議 7，MIL-80、MIL-103）。
 // 型別與 toDbContext 在這裡，讀 session 的實作在 current-request-context.ts 與 auth/。
 // 這個檔案只放純資料，讓規則可以直接測。
-
-export type OrgRole = 'admin' | 'staff' | 'viewer';
 
 /**
  * 組織身分。組織沒有種類（#855 丙段，ADR-0111 決議 5、ADR-0093 決議 11）：同一個組織得同時持有資產，也替別人代管。
@@ -22,7 +22,8 @@ export type UnauthenticatedReason =
   | 'no_session' // 沒有 cookie，或 cookie 查不到 session
   | 'expired' // session 已到期
   | 'no_identity' // 登入了，但帳號還沒有任何可用身分（MIL-106 的建組織流程接手）
-  | 'membership_lost'; // 目前身分的成員資格已失效。查身分時發現的，session 已刪除並寫稽核；動資料的交易發現的（withTx），交易已回滾
+  | 'membership_lost' // 目前身分的成員資格已失效。查身分時發現的，session 已刪除並寫稽核；動資料的交易發現的（withTx），交易已回滾
+  | 'role_changed'; // 動資料的交易發現角色和請求當下不同（withTx），交易已回滾。重新整理之後用新的角色再做
 
 /** 沒有登入，或成員資格失效。頁面導向登入，route 回 401。 */
 export class Unauthenticated extends Error {
@@ -49,14 +50,20 @@ export interface OperatorTarget {
 }
 
 /** 把請求脈絡轉成 withTx 的脈絡。operator 必須另外帶目標組織與工單號，空工單號由 withTx 拒絕。 */
-export function toDbContext(rc: Extract<RequestContext, { kind: 'org' }>): MemberContext;
+/** 人員身分開交易要的四個欄位。示範資料這類沒有完整請求脈絡的呼叫端也用它。 */
+export type OrgIdentity = Pick<Extract<RequestContext, { kind: 'org' }>, 'kind' | 'orgId' | 'partyId' | 'role'>;
+
+/** 人員身分的交易脈絡。流程函式拿到的行為者（組織、當事人、請求當下的角色）用它開交易。 */
+export const memberContext = (who: { orgId: string; partyId: string; role: OrgRole }): MemberContext => ({ kind: 'org', orgId: who.orgId, partyId: who.partyId, role: who.role });
+
+export function toDbContext(rc: OrgIdentity): MemberContext;
 export function toDbContext(rc: Extract<RequestContext, { kind: 'party' }>): PartyContext;
 export function toDbContext(rc: Extract<RequestContext, { kind: 'operator' }>, target: OperatorTarget): OperatorContext;
 export function toDbContext(rc: RequestContext, target?: OperatorTarget): DbContext;
-export function toDbContext(rc: RequestContext, target?: OperatorTarget): DbContext {
+export function toDbContext(rc: OrgIdentity | Exclude<RequestContext, { kind: 'org' }>, target?: OperatorTarget): DbContext {
   switch (rc.kind) {
     case 'org':
-      return { kind: 'org', orgId: rc.orgId, partyId: rc.partyId };
+      return memberContext(rc);
     case 'party':
       return { kind: 'party', partyId: rc.partyId };
     case 'operator':

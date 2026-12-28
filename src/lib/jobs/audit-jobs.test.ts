@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { appendAudit } from '../audit/append';
 import { createMockAnchorProvider } from '../audit/anchor/mock-provider';
 import { memoryLogger, rewriteWholeChain } from '../audit/anchor/anchor-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { handleJobRequest } from './handler';
 import { createJobs, type JobTable } from './jobs';

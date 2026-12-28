@@ -1,5 +1,5 @@
 import { createTitleholder, listOrgTitleholders, type Titleholder } from '../../../titleholders';
-import { recordDeclaration } from '../../../third-party-declarations/test-kit';
+import { recordDeclaration } from '../../../third-party-declarations/record';
 import {
   addCategory,
   addCustomItem,

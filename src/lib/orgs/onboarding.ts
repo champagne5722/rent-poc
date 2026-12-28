@@ -3,7 +3,7 @@ import { listIdentityOptions, type IdentityFacts, defaultIdentityFacts } from '.
 import { loadLiveSession } from '../auth/login-flow';
 import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
-import type { OrgTx } from '../pg/with-tx';
+import { joiningOrg, type OrgTx } from '../pg/with-tx';
 import type { SessionRow } from '../auth/session-service';
 import type { FormField } from './onboarding-rules';
 import { CASE_LIST_PATH, validateOwnerForm, validatePracticeForm } from './onboarding-rules';
@@ -62,7 +62,7 @@ export async function createOwnerOrg(token: string | undefined, rawForm: { name?
 
   const orgId = newUlid();
   try {
-    await withTx({ kind: 'org', orgId, partyId: gate.partyId, membership: 'joining' }, (tx) =>
+    await withTx(joiningOrg(orgId, gate.partyId), (tx) =>
       createOrgAndAdmin(tx, gate, { orgId, name: form.value.name, kind: 'owner', now: deps.now }),
     );
   } catch (error) {
@@ -85,7 +85,7 @@ export async function createPracticeOrg(token: string | undefined, rawForm: Reco
 
   const orgId = newUlid();
   try {
-    await withTx({ kind: 'org', orgId, partyId: gate.partyId, membership: 'joining' }, async (tx) => {
+    await withTx(joiningOrg(orgId, gate.partyId), async (tx) => {
       await createOrgAndAdmin(tx, gate, { orgId, name, kind: 'practice', now: deps.now });
       await tx.query(
         'SELECT registry.claim_practice_entity($1, $2, $3, $4, $5, $6, $7, $8)',

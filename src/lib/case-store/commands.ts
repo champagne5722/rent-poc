@@ -36,6 +36,7 @@ import {
   findOrCreateParty,
   getCase,
   getMandatorPartyId,
+  hasStaleOpenRelation,
   insertCase,
   insertCaseEvent,
   insertCaseMember,
@@ -422,7 +423,7 @@ export type ReplaceMemberEmailResult =
   | { ok: true; newPartyId: string; relation: CaseMemberRelation }
   /** member_not_found：案件下沒有這個成員。not_active：這一列已結束。not_tenant：不是承租人或共同承租人。
    *  same_email：新 email 與目前相同。already_member：新 email 已是同案件的有效成員。 */
-  | { ok: false; reason: 'member_not_found' | 'not_active' | 'not_tenant' | 'same_email' | 'already_member' };
+  | { ok: false; reason: 'member_not_found' | 'not_active' | 'not_tenant' | 'same_email' | 'already_member' | 'stale_same_relation' };
 
 /**
  * 更新承租人或共同承租人的 email（MIL-121，ADR-0023 決議 5，P0-21 AC5）。呼叫端先 authorize(case_member.manage)。
@@ -456,7 +457,9 @@ export async function replaceTenantMemberEmail(
   // 先加新列再關舊列：加入被唯一索引擋下（並行的請求搶先加了同一個人）時，回 already_member，舊列原封不動。
   // 成員列在上面已 FOR UPDATE 鎖住，同一列的並行更新會排隊，後到的看到 not_active
   const added = await insertCaseMember(tx, caseId, { partyId: newPartyId, relation: old.relation }, now);
-  if (!added) return { ok: false, reason: 'already_member' };
+  // 擋下來的那一列已經不算數（當事人離開了所靠的組織）：是舊資料留著同一種關係還沒關閉，不是有效的成員。
+  // 回明確的說明，不改寫舊資料（議題 #1789）
+  if (!added) return { ok: false, reason: (await hasStaleOpenRelation(tx, caseId, newPartyId, old.relation)) ? 'stale_same_relation' : 'already_member' };
   await closeMemberPeriod(tx, memberId);
   // 轉租的附件二（#1053）：舊收件人的連結與排隊中的信同一個交易作廢，作廢失敗時更正也不成立。
   // 必須在寫稽核之前：下載也是先鎖交付、再寫稽核，順序相反會互等

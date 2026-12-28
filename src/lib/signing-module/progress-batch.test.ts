@@ -4,7 +4,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { ulidOf } from '../test-ids';
 import type { OrgTx } from '../pg/with-tx';
@@ -13,6 +13,7 @@ import { createMockProvider } from './mock-adapter';
 import { createSigningModule } from './module';
 import type { SigningSubject } from './provider';
 import { findSignTasks, insertSignTask, signingSubjectKey } from './sign-task-store';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 清單批次查簽署進度（MIL-72）：一次查詢取回整頁合約的進度，查詢次數與合約數量無關。
 // 資料庫是 PGlite（MIL-85）：`= ANY` 批次查詢，別的組織的簽署任務靠 RLS 篩掉。
@@ -136,7 +137,7 @@ describe('findSignTasks：批次查簽署任務', () => {
 
 describe('signing.getProgressBatch：簽署模組的批次介面', () => {
   const dbA = (onQuery?: () => void): SigningDb => ({
-    requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+    requestOrg: async () => unattendedOrg(kit.orgA),
     inOrg: (ctx, fn) =>
       withTx(ctx, (tx) => {
         if (!onQuery) return fn(tx);

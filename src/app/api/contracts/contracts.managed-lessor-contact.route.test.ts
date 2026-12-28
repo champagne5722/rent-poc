@@ -24,7 +24,7 @@ import {
 import { seedManager } from '@/lib/proxy-requests/proxy-management-kit';
 import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { loadCoOwnerConsentFactsForUnit } from '@/lib/ownership/consent-facts';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext } from '@/lib/pg/route-test-kit';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { SignatureField } from '@/lib/types';

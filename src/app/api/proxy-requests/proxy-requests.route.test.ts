@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { advanceOwnership, createPropertyAt } from '@/lib/ownership/test-kit';
 import { submitMandateRequest } from '@/lib/mandate-requests/owner-repository';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { PROXY_CHECK_FAILED_NEXT_STEP } from '@/lib/proxy-requests/stage';
 import { auditActionsOf, codeCtx, confirmBody, codeHashOf, createProxy, idCtx, ownerSideCounts, requestRow, shape, uploadTranscript } from '@/lib/proxy-requests/test-kit';
 import {

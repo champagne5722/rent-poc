@@ -13,7 +13,7 @@ import { GET as getRegistrations } from '@/app/api/registrations/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { LAPSED_NOTIFICATION } from '@/lib/ownership/messages';
 import { HALF, row, roster, twoHalves } from '@/lib/ownership/outcome-cases';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';

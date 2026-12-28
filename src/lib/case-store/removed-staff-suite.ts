@@ -9,7 +9,7 @@ import { GET as getTenantCases } from '@/app/api/tenant/cases/route';
 import { PATCH as replaceEmailRoute } from '@/app/api/cases/[id]/members/[memberId]/route';
 import { DELETE as removeMemberRoute } from '@/app/api/org/members/[userId]/route';
 import type { CaseMemberRelation } from '../cases';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAs, actAsContext, TEST_PARTY_ID, TEST_USER_ID } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { handOver, type OwnerQuery } from './case-custodies-suite';

@@ -5,7 +5,7 @@ import { decideConflictFlow, decideOwnershipFlow, type OperatorRuns } from '../o
 import { advanceOwnership } from '../ownership/test-kit';
 import { getProperty, parseAnchorKey, parsePropertyCreateInput, registerProperty, removeProperty, setPropertyAnchorKey, withdrawRegistration } from '../properties';
 import type { ContractFields } from '../types';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 import type { OrgTx } from './with-tx';
