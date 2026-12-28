@@ -15,8 +15,9 @@ import { addCaseMember, findOrCreateParty, listCaseMembers, replaceTenantMemberE
 // 各組織只看得到自己填的姓名（migration 0611），真實 PostgreSQL 版。只在有 TEST_DATABASE_URL 時執行。
 // 三件事只有真的資料庫驗得到：
 //   1. 既有資料套上 0611：先用 0611 之前的結構寫入上線前的資料（含更正過 Email 的承租人、已送簽的點交證明），再跑 0611。
-//   2. 舊版程式的寫法配新的資料庫：流量切換前，舊版的 SQL 原樣執行。
+//   2. 資料庫本身擋住：用網站的連線（app_rw）直接查，主辦組織填的姓名只有它自己的交易讀得到。
 //   3. 並行：兩個組織同時用同一個新的 email 加成員；同一位成員同時改姓名與更正 email。
+// 前一版程式配新的資料庫不在範圍（只有示範站，不必支援），這裡不測。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 const MIGRATION = '0611_case_member_names.sql';
@@ -214,13 +215,22 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       const row = (await withTx({ kind: 'org', orgId: orgA }, (tx) => loadCaseListRows(tx, new Date()))).find((r) => r.id === caseId)!;
       expect(row.keywords).toContain('合約上的承租人');
       expect(await withTx({ kind: 'org', orgId: orgA }, (tx) => listHolderCandidates(tx))).toContainEqual({ partyId: parties[2], displayName: '合約上的承租人' });
-      expect(await withTx({ kind: 'org', orgId: orgA }, (tx) => loadLessees(tx, caseId))).toEqual([{ partyId: parties[2], relation: 'lessee', name: '合約上的承租人', email: emails[2] }]);
+      expect((await withTx({ kind: 'org', orgId: orgA }, (tx) => loadLessees(tx, caseId))).map(({ partyId, relation, name, email }) => ({ partyId, relation, name, email }))).toEqual([
+        { partyId: parties[2], relation: 'lessee', name: '合約上的承租人', email: emails[2] },
+      ]);
+    });
+
+    it('代管的屋主：主辦組織在案件成員與收款帳戶持有人的選單，看到的是自己在合約填的甲方姓名', async () => {
+      const members = await withTx({ kind: 'org', orgId: orgA }, (tx) => listCaseMembers(tx, corrected.caseId));
+      expect(members.filter((m) => m.relation === 'lessor').map((m) => m.displayName)).toEqual(['合約上的屋主']);
+      expect(await withTx({ kind: 'org', orgId: orgA }, (tx) => listHolderCandidates(tx))).toContainEqual({ partyId: party.self, displayName: '合約上的屋主' });
     });
 
     it('同案的出租人在別的組織：更正過的承租人看得到合約上的姓名；沒有自己簽的合約的案件看不到', async () => {
       const seen = (caseId: string) =>
         withTx({ kind: 'org', orgId: orgB, partyId: party.self }, async (tx) => (await listCaseMembers(tx, caseId)).filter((m) => m.validUntil === null).map((m) => `${m.relation} [${m.displayName}]`).sort());
-      expect(await seen(corrected.caseId)).toEqual(['lessee [合約上的承租人]', 'lessor [合約上的屋主]']);
+      // 自己那一列是自己的帳號名稱
+      expect(await seen(corrected.caseId)).toEqual(['lessee [合約上的承租人]', 'lessor [self]']);
       // 甲組織的另一件案件：合約沒有寫這位出租人
       const other = newUlid();
       await insertCase(orgA, other);
@@ -265,61 +275,120 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
     });
   });
 
-  describe('舊版程式的寫法配新的資料庫', () => {
-    // 下面的 SQL 是修正前的程式原樣（依 email 建當事人、加成員、讀成員、建帳號），欄位與參數都沒有改
-    const OLD_CREATE_PARTY = `INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id`;
-    const OLD_INSERT_MEMBER = `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
-       VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, tstzrange($5::timestamptz, NULL, '[)'))
-       ON CONFLICT (org_id, case_id, party_id, relation) WHERE upper_inf(valid_period) DO NOTHING RETURNING id`;
-    const OLD_LIST_MEMBERS = `SELECT m.id, m.case_id, m.party_id, m.relation, p.display_name, p.email,
-              lower(m.valid_period) AS valid_from, upper(m.valid_period) AS valid_until
-         FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-        WHERE m.case_id = $1 ORDER BY upper_inf(m.valid_period) DESC, m.id ASC`;
-    const OLD_CREATE_ACCOUNT_PARTY = `INSERT INTO control.parties (id, email, display_name, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING`;
-    const OLD_CREATE_ACCOUNT_USER = `INSERT INTO control.users (id, party_id, created_at) VALUES ($1, $2, $3) ON CONFLICT (party_id) DO NOTHING RETURNING id`;
+  describe('資料庫本身擋住：主辦組織填的姓名只有它自己的交易讀得到', () => {
+    const SECRET = '甲填的秘密';
+    const caseId = newUlid();
+    const member = { lessor: '', lessee: '', co_lessee: '' };
 
-    it('舊版照常寫入與讀取，沒有錯誤；它寫進當事人的姓名存下來是 Email 的 @ 前段', async () => {
-      const oldCase = newUlid();
-      await insertCase(orgB, oldCase);
-      const partyId = await withTx({ kind: 'org', orgId: orgB }, async (tx) => {
-        const created = await tx.query<{ id: string }>(OLD_CREATE_PARTY, [newUlid(), 'oldwriter@example.com', '舊版填的姓名']);
-        const id = created.rows[0].id;
-        expect((await tx.query(OLD_INSERT_MEMBER, [newUlid(), oldCase, id, 'co_lessee', new Date().toISOString()])).rows).toHaveLength(1);
-        const listed = await tx.query<{ display_name: string; email: string }>(OLD_LIST_MEMBERS, [oldCase]);
-        expect(listed.rows.map((r) => [r.email, r.display_name])).toEqual([['oldwriter@example.com', 'oldwriter']]);
-        return id;
-      });
-      // 另一個組織用舊版讀同一位當事人：讀到的也不是乙填的姓名
-      const seenByA = await withTx({ kind: 'org', orgId: orgA }, async (tx) => (await tx.query<{ display_name: string }>('SELECT display_name FROM control.parties WHERE id = $1', [partyId])).rows[0].display_name);
-      expect(seenByA).toBe('oldwriter');
-      // 流量切換後，新版讀這一列：共同承租人沒有填的姓名，顯示空白，由主辦組織重新填
-      expect(await namesOf(orgB, oldCase)).toEqual(['oldwriter@example.com co_lessee []']);
-    });
-
-    it('舊版建帳號（本人註冊）照常成功；之前被組織加成成員的人註冊後，帳號名稱不是別人填的', async () => {
-      const at = new Date().toISOString();
-      await withTx({ kind: 'control' }, async (tx) => {
-        await tx.query(OLD_CREATE_ACCOUNT_PARTY, [newUlid(), 'oldwriter@example.com', 'oldwriter', at]);
-        const row = await tx.query<{ id: string; display_name: string }>('SELECT id, display_name FROM control.parties WHERE email = $1', ['oldwriter@example.com']);
-        expect(row.rows[0].display_name).toBe('oldwriter');
-        expect((await tx.query(OLD_CREATE_ACCOUNT_USER, [newUlid(), row.rows[0].id, at])).rows).toHaveLength(1);
-      });
-    });
-
-    it('舊版送簽時加的承租人（成員列沒有姓名）：流量切換後，新版顯示這件案件合約上的乙方姓名', async () => {
-      const oldCase = newUlid();
-      await insertCase(orgA, oldCase);
+    beforeAll(async () => {
+      await insertCase(orgA, caseId);
       await withTx({ kind: 'org', orgId: orgA }, async (tx) => {
-        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status, fields) VALUES ($1, $2, $3, 'completed', $4)`, [
+        // 合約還是草稿：別的組織不論怎麼查，都不該拿到草稿上的姓名
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status, fields) VALUES ($1, $2, $3, 'draft', $4)`, [
           newUlid(),
           orgA,
-          oldCase,
-          JSON.stringify({ tenantName: '切換前送簽的承租人', tenantEmail: 'window@example.com' }),
+          caseId,
+          JSON.stringify({ landlordName: '草稿上的屋主', landlordEmail: email.self, tenantName: '草稿上的承租人', tenantEmail: email.typed }),
         ]);
-        const created = await tx.query<{ id: string }>(OLD_CREATE_PARTY, [newUlid(), 'window@example.com', '切換前送簽的承租人']);
-        await tx.query(OLD_INSERT_MEMBER, [newUlid(), oldCase, created.rows[0].id, 'lessee', new Date().toISOString()]);
+        await addCaseMember(tx, caseId, { partyId: party.self, relation: 'lessor', displayName: `${SECRET}屋主` });
+        await addCaseMember(tx, caseId, { partyId: party.typed, relation: 'lessee', displayName: `${SECRET}承租人` });
+        await addCaseMember(tx, caseId, { partyId: party.unregistered, relation: 'co_lessee', displayName: `${SECRET}共同承租人` });
+        for (const m of await listCaseMembers(tx, caseId)) member[m.relation as keyof typeof member] = m.id;
       });
-      expect(await namesOf(orgA, oldCase)).toEqual(['window@example.com lessee [切換前送簽的承租人]']);
+    });
+
+    type AnyTx = { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> };
+    /** 用這個交易把讀得到的每一張 org 表（整列）與每一個讀姓名的函式都查一次，回傳帶出主辦組織填的姓名的地方。 */
+    async function sweep(tx: AnyTx): Promise<string[]> {
+      const hits: string[] = [];
+      const tables = await tx.query<{ name: string }>(
+        `SELECT c.relname AS name FROM pg_class c
+          WHERE c.relnamespace = 'org'::regnamespace AND c.relkind IN ('r', 'v', 'p') AND has_table_privilege(c.oid, 'SELECT') ORDER BY 1`,
+      );
+      expect(tables.rows.length).toBeGreaterThan(40);
+      for (const t of tables.rows) {
+        const { rows } = await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.${t.name} t WHERE to_jsonb(t)::text LIKE '%${SECRET}%'`);
+        if (rows[0].n > 0) hits.push(t.name);
+      }
+      const names = await tx.query(
+        `SELECT org.case_member_name(x.id) AS a, org.case_party_name($1, x.party_id) AS b, org.org_party_name(x.party_id) AS c
+           FROM (SELECT unnest($2::text[]) AS id, unnest($3::text[]) AS party_id) x`,
+        [caseId, Object.values(member), [party.self, party.typed, party.unregistered]],
+      );
+      if (JSON.stringify(names.rows).includes(SECRET)) hits.push('（函式）');
+      return hits;
+    }
+    const switchTo = (tx: AnyTx, orgId: string) => tx.query(`SELECT set_config('app.org_id', $1, true)`, [orgId]);
+
+    it('主辦組織自己的交易讀得到（對照組）', async () => {
+      expect(await withTx({ kind: 'org', orgId: orgA }, sweep)).toEqual(['case_member_names', '（函式）']);
+    });
+
+    it('同案的出租人在別的組織：成員整列讀得到，但任何一張表、任何一個函式都拿不到主辦組織填的姓名', async () => {
+      const seen = await withTx({ kind: 'org', orgId: orgB, partyId: party.self }, async (tx) => {
+        const rows = await tx.query(`SELECT * FROM org.case_members WHERE case_id = $1`, [caseId]);
+        return { members: rows.rows.length, hits: await sweep(tx) };
+      });
+      expect(seen).toEqual({ members: 3, hits: [] });
+    });
+
+    it('承租人本人（沒有組織的交易）：讀得到自己的成員列，拿不到主辦組織替他填的姓名', async () => {
+      expect(await withTx({ kind: 'party', partyId: party.typed }, sweep)).toEqual([]);
+    });
+
+    it('中途把組織切到主辦組織的交易（案件成員的寫入、接手的組織）：照樣拿不到', async () => {
+      // withCaseMemberTx 的做法：個人身分開交易，再把 app.org_id 換成案件所在的組織
+      const asMember = await withTx({ kind: 'party', partyId: party.typed }, async (tx) => {
+        await switchTo(tx, orgA);
+        return sweep(tx);
+      });
+      // withCaseHandlerTx 的做法：自己的組織開交易，記下動作的組織，再把 app.org_id 換成資料所在的組織
+      const asHandler = await withTx({ kind: 'org', orgId: orgB, partyId: party.staff }, async (tx) => {
+        await tx.query(`SELECT set_config('app.actor_org_id', $1, true), set_config('app.actor_case_id', $2, true)`, [orgB, caseId]);
+        await switchTo(tx, orgA);
+        return sweep(tx);
+      });
+      expect({ asMember, asHandler }).toEqual({ asMember: [], asHandler: [] });
+    });
+
+    it('切到主辦組織的交易也寫不進去：不能替主辦組織填姓名', async () => {
+      const write = withTx({ kind: 'party', partyId: party.typed }, async (tx) => {
+        await switchTo(tx, orgA);
+        await tx.query(`INSERT INTO org.case_member_names (id, org_id, case_id, display_name) VALUES ($1, $2, $3, '別人寫的')
+                        ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name`, [member.co_lessee, orgA, caseId]);
+      });
+      await expect(write).rejects.toMatchObject({ code: '42501' });
+    });
+
+    it('讀合約姓名的函式：別的組織不論帶什麼參數，都拿不到還沒完成的合約上的姓名', async () => {
+      const overloads = await owner<{ args: string[] }>(
+        `SELECT ARRAY(SELECT format_type(t, NULL) FROM unnest(p.proargtypes) t) AS args FROM pg_proc p
+          WHERE p.pronamespace = 'org'::regnamespace AND p.proname = 'case_member_contract_name'`,
+      );
+      expect(overloads.length).toBeGreaterThan(0);
+      const choices = (type: string): string[] => (type === 'boolean' ? ['NULL', 'true', 'false'] : ['NULL', `'${party.self}'`, `'${party.typed}'`, `'${orgA}'`]);
+      const results: unknown[] = [];
+      await withTx({ kind: 'org', orgId: orgB, partyId: party.self }, async (tx) => {
+        for (const { args } of overloads) {
+          const combos = args.slice(1).reduce<string[][]>((acc, type) => acc.flatMap((head) => choices(type).map((c) => [...head, c])), [[]]);
+          for (const combo of combos) {
+            for (const id of Object.values(member)) {
+              const { rows } = await tx.query(`SELECT org.case_member_contract_name(${[`'${id}'`, ...combo].join(', ')}) AS name`);
+              results.push(rows[0].name);
+            }
+          }
+        }
+      });
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.filter((r) => r !== null)).toEqual([]);
+    });
+
+    it('成員列沒有姓名的欄位；放姓名的表只有組織隔離一條政策，沒有給案件成員讀的政策', async () => {
+      const columns = await owner<{ column_name: string }>(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'org' AND table_name = 'case_members'`);
+      expect(columns.map((c) => c.column_name).filter((c) => /name/.test(c))).toEqual([]);
+      const policies = await owner<{ policyname: string; qual: string }>(`SELECT policyname, qual FROM pg_policies WHERE schemaname = 'org' AND tablename = 'case_member_names'`);
+      expect(policies.map((p) => p.policyname)).toEqual(['org_isolation']);
+      expect(policies[0].qual).toContain('app.home_org_id');
     });
   });
 

@@ -1,8 +1,12 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseListRows } from '@/lib/case-list/db-rows';
 import { replaceTenantMemberEmail } from '@/lib/case-store';
+import { setMemberDisplayName } from '@/lib/case-store/repository';
+import { readPdfItems, squash } from '@/lib/pdf-text-kit';
+import { enqueueSignTaskCreation } from '@/lib/signing-module/outbox';
 import { DATA_DIR } from '@/lib/db';
 import { seedCertificateCase, type CertificateCaseSeed, type CertificateSeedOptions } from '@/lib/inspection-certificates/test-kit';
 import { certificateSubject, signing } from '@/lib/signing-module';
@@ -12,6 +16,8 @@ import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as getHolderOptions } from '../payment-accounts/holder-options/route';
+import { POST as postMember } from './[id]/members/route';
+import { PATCH as patchMember } from './[id]/members/[memberId]/route';
 import { GET as getAccounts, POST as postAccount } from '../payment-accounts/route';
 import { GET as getCases } from './route';
 import { GET as getCase } from './[id]/route';
@@ -37,6 +43,21 @@ vi.mock('@/lib/db', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@/lib/db')>()),
     DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'case-inspection-certificates-')),
+  };
+});
+
+// 產出 PDF 是在讀完送簽資料之後、進簽署模組之前：測試在這裡插入「別人剛好改了成員」
+const sendHooks = vi.hoisted(() => ({ beforePdf: null as null | (() => Promise<void>) }));
+vi.mock('@/lib/inspection-certificates/pdf', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/inspection-certificates/pdf')>();
+  return {
+    ...real,
+    generateCertificatePdf: async (input: Parameters<typeof real.generateCertificatePdf>[0]) => {
+      const hook = sendHooks.beforePdf;
+      sendHooks.beforePdf = null;
+      await hook?.();
+      return real.generateCertificatePdf(input);
+    },
   };
 });
 
@@ -295,7 +316,7 @@ describe('上線前就有的資料：日常流程照常走得完（#1783）', ()
         const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' AND upper_inf(valid_period)`, [seed.caseId]);
         expect(await replaceTenantMemberEmail(tx, seed.caseId, rows[0].id, { email })).toMatchObject({ ok: true });
       }
-      await tx.query('UPDATE org.case_members SET display_name = NULL WHERE case_id = $1', [seed.caseId]);
+      await tx.query('DELETE FROM org.case_member_names WHERE case_id = $1', [seed.caseId]);
     });
     const tenant = await inA(async (tx) => (await tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' AND upper_inf(valid_period)`, [seed.caseId])).rows[0].party_id);
     return { seed, tenant };
@@ -338,7 +359,11 @@ describe('上線前就有的資料：日常流程照常走得完（#1783）', ()
   it('同一個人是承租人也是共同承租人、兩段填了不同的姓名：送簽用承租人那一段的，持有人選單也是', async () => {
     const seed = await seedCase({ lessees: [{ email: 'both@example.com', name: '承租人的姓名' }] });
     const partyId = seed.lessees['both@example.com'];
-    await inA((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, display_name) VALUES ($1, $2, $3, $4, 'co_lessee', '共同承租人的姓名')`, [newUlid(), kit.orgA, seed.caseId, partyId]));
+    await inA(async (tx) => {
+      const id = newUlid();
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'co_lessee')`, [id, kit.orgA, seed.caseId, partyId]);
+      await setMemberDisplayName(tx, seed.caseId, id, '共同承租人的姓名');
+    });
     const certId = await generate(seed);
     const checked = (await json(await check(seed, certId, { practitioner: CHEN }))).data;
     expect(checked.signers.filter((s: { role: string }) => s.role === 'party_b')).toEqual([{ role: 'party_b', title: '承租人', name: '承租人的姓名' }]);
@@ -757,5 +782,95 @@ describe('讀取：承租人與別的組織', () => {
     const id = await generate(seed);
     expect((await getOne(jsonReq('GET'), certCtx(seed.caseId, newUlid(), id))).status).toBe(404);
     expect((await send(seed, newUlid(), { practitioner: CHEN })).status).toBe(404);
+  });
+});
+
+describe('點交證明上的姓名與送簽當下的資料（#1783）', () => {
+  const memberCtx = (id: string, memberId: string) => ({ params: Promise.resolve({ id, memberId }) });
+  const TWO = [{ email: 'lessee1@example.com', name: '王大同' }, { email: 'co@example.com', name: '共同承租人李四' }];
+  const memberIdOf = (caseId: string, relation: string) =>
+    inA(async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = $2 AND upper_inf(valid_period)`, [caseId, relation])).rows[0].id);
+  const rename = async (caseId: string, relation: string, name: string) => patchMember(jsonReq('PATCH', { name }), memberCtx(caseId, await memberIdOf(caseId, relation)));
+  /** 簽署服務實際收到的那一份 PDF 的文字（mock 簽署把送出的檔案存在資料夾裡）。 */
+  async function sentPdfText(certId: string): Promise<string> {
+    const ref = await inA(async (tx) => (await tx.query<{ provider_task_ref: string }>(`SELECT provider_task_ref FROM org.sign_tasks WHERE subject_type = 'handover_certificate' AND subject_id = $1`, [certId])).rows[0].provider_task_ref);
+    const pages = await readPdfItems(new Uint8Array(fs.readFileSync(path.join(DATA_DIR, 'mock-signing', `${ref}.pdf`))));
+    return squash(pages.flat().map((i) => i.str).join(''));
+  }
+  const taskCount = () => inA(async (tx) => (await tx.query(`SELECT 1 FROM org.sign_tasks WHERE subject_type = 'handover_certificate'`)).rows.length);
+
+  it('有完成的合約用合約上的姓名，主辦組織另外填的不印；共同承租人用主辦組織填的。簽署人與送出的 PDF 一致', async () => {
+    const seed = await seedCase({ lessees: TWO });
+    expect((await rename(seed.caseId, 'lessee', '主辦另外填的承租人')).status).toBe(200);
+    const certId = await generate(seed);
+    const checked = (await json(await check(seed, certId, { practitioner: CHEN }))).data;
+    expect(checked.signers.filter((s: { role: string }) => s.role === 'party_b').map((s: { name: string }) => s.name)).toEqual(['王大同', '共同承租人李四']);
+    expect((await send(seed, certId, { practitioner: CHEN })).status).toBe(200);
+    expect((await progress(certId)).signers.filter((s) => s.role === 'party_b').map((s) => s.name)).toEqual(['王大同', '共同承租人李四']);
+    const text = await sentPdfText(certId);
+    expect(text).toContain('承租人：王大同');
+    expect(text).toContain('承租人：共同承租人李四');
+    expect(text).not.toContain('主辦另外填的承租人');
+  });
+
+  it('共同承租人還沒填姓名：擋下送簽，原因附上到案件成員補填的連結；補填之後送得出去', async () => {
+    const seed = await seedCase({ lessees: TWO });
+    await inA((tx) => tx.query('DELETE FROM org.case_member_names WHERE case_id = $1', [seed.caseId]));
+    const certId = await generate(seed);
+    const blocked = await send(seed, certId, { practitioner: CHEN });
+    expect(blocked.status).toBe(400);
+    const reason = (await json(blocked)).reasons.find((r: { code: string }) => r.code === 'lessee_name_missing');
+    expect(reason.action).toEqual({ label: '到案件成員填寫姓名', href: `/cases/${seed.caseId}#case-members` });
+    expect(await taskCount()).toBe(0);
+    expect((await rename(seed.caseId, 'co_lessee', '補填的李四')).status).toBe(200);
+    expect((await send(seed, certId, { practitioner: CHEN })).status).toBe(200);
+    expect(await sentPdfText(certId)).toContain('承租人：補填的李四');
+  });
+
+  it('讀完資料之後、送出之前，共同承租人的姓名被改了：不送，請人重新確認；重新送出的是改過的姓名', async () => {
+    const seed = await seedCase({ lessees: TWO });
+    const certId = await generate(seed);
+    sendHooks.beforePdf = async () => {
+      expect((await rename(seed.caseId, 'co_lessee', '改過的李四')).status).toBe(200);
+    };
+    const res = await send(seed, certId, { practitioner: CHEN });
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'members_changed' });
+    expect(await taskCount()).toBe(0);
+    expect(await stateOf(seed, certId)).toBe('generated');
+    expect((await send(seed, certId, { practitioner: CHEN })).status).toBe(200);
+    const text = await sentPdfText(certId);
+    expect(text).toContain('承租人：改過的李四');
+    expect(text).not.toContain('共同承租人李四');
+  });
+
+  it('讀完資料之後、送出之前，承租人的 Email 被更正了：不送，請人重新確認', async () => {
+    const seed = await seedCase({ lessees: TWO });
+    const certId = await generate(seed);
+    sendHooks.beforePdf = async () => {
+      const res = await patchMember(jsonReq('PATCH', { email: 'co-new@example.com' }), memberCtx(seed.caseId, await memberIdOf(seed.caseId, 'co_lessee')));
+      expect(res.status).toBe(200);
+    };
+    const res = await send(seed, certId, { practitioner: CHEN });
+    expect(res.status).toBe(409);
+    expect(await taskCount()).toBe(0);
+  });
+
+  it('點交證明送簽處理中：改姓名、更正 Email、加入共同承租人都擋下；處理完之後照常', async () => {
+    const seed = await seedCase({ lessees: TWO });
+    const certId = await generate(seed);
+    // 送簽的第一個交易留下的就是這一列（簽署服務建立任務的期間）
+    const outboxId = await inA((tx) => enqueueSignTaskCreation(tx, certificateSubject(certId)));
+    const attempts = async () => [
+      await rename(seed.caseId, 'co_lessee', '處理中改的'),
+      await patchMember(jsonReq('PATCH', { email: 'co-new@example.com' }), memberCtx(seed.caseId, await memberIdOf(seed.caseId, 'co_lessee'))),
+      await postMember(jsonReq('POST', { name: '新來的', email: 'another@example.com' }), tenantCtx(seed.caseId)),
+    ];
+    for (const res of await attempts()) {
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'certificate_sending' });
+    }
+    await kit.asOwner((db) => db.query(`UPDATE org.outbox SET status = 'failed' WHERE id = $1`, [outboxId]));
+    expect((await attempts()).map((r) => r.status)).toEqual([200, 200, 201]);
   });
 });

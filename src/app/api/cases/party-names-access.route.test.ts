@@ -4,6 +4,7 @@ import { loadCaseListRows } from '@/lib/case-list/db-rows';
 import { readCaseDetail } from '@/lib/case-detail/load';
 import { loadCaseDetail } from '@/lib/case-detail-load';
 import { addCaseMember, findOrCreateParty, replaceTenantMemberEmail } from '@/lib/case-store';
+import { setMemberDisplayName } from '@/lib/case-store/repository';
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -131,9 +132,10 @@ describe('屋主所在的組織（同案的出租人）看別人主辦的案件'
 
   it('自己是當事人的合約完成後：看到合約上寫的姓名；合約上沒有的人仍然顯示沒有權限', async () => {
     const views = await viewsOfOwnerOrg(await seedCase({ status: 'completed' }));
-    expect(views.api).toEqual({ lessor: '合約上的屋主', lessee: '合約上的承租人', co_lessee: HIDDEN });
+    // 自己那一列一律是自己的帳號名稱，合約完成後也一樣
+    expect(views.api).toEqual({ lessor: 'owner', lessee: '合約上的承租人', co_lessee: HIDDEN });
     expect(views.oldPage).toEqual(views.api);
-    expect(views.page).toEqual({ 出租人: '合約上的屋主', 承租人: '合約上的承租人', 共同承租人: HIDDEN });
+    expect(views.page).toEqual({ 出租人: 'owner', 承租人: '合約上的承租人', 共同承租人: HIDDEN });
     expect(views.facts['承租人']).toBe('合約上的承租人');
     expect(views.list).toBe(`合約上的承租人、${HIDDEN}`);
     expect(views.row.facts['承租人']).toBe('合約上的承租人');
@@ -144,6 +146,39 @@ describe('屋主所在的組織（同案的出租人）看別人主辦的案件'
     const views = await viewsOfOwnerOrg(await seedCase({ status: 'completed', fields: { ...ON_CONTRACT, landlordEmail: 'someone-else@example.com' } }));
     expect(views.api).toEqual({ lessor: 'owner', lessee: HIDDEN, co_lessee: HIDDEN });
     expect(JSON.stringify(views)).not.toContain('合約上的');
+  });
+
+  it('完成的租約另外留著指向自己的委託欄位：租約的兩方只有甲方與乙方，不算自己簽過', async () => {
+    const stray = { ...ON_CONTRACT, landlordEmail: 'someone-else@example.com', mandatorName: '殘留的委託人', mandatorEmail: 'owner@example.com', mandataryName: '殘留的受託人', mandataryEmail: 'owner@example.com' };
+    const views = await viewsOfOwnerOrg(await seedCase({ status: 'completed', fields: stray }));
+    expect(views.api).toEqual({ lessor: 'owner', lessee: HIDDEN, co_lessee: HIDDEN });
+    expect(views.list).toBe(HIDDEN);
+    expect(JSON.stringify(views)).not.toMatch(/合約上的|殘留的/);
+  });
+
+  it('同案另一份完成的契約是別人簽的：只看得到自己簽的那一份上的姓名', async () => {
+    const s = await seedCase({ status: 'completed', fields: { ...ON_CONTRACT, landlordEmail: 'someone-else@example.com' } });
+    // 第二份：不掛成現行合約，乙方欄位寫著同一位承租人的另一個姓名，甲方才是讀的人
+    await insertContract(s.caseId, 'completed', { ...ON_CONTRACT, tenantName: '自己簽的那份寫的承租人' }, false);
+    const views = await viewsOfOwnerOrg(s);
+    expect(views.api.lessee).toBe('自己簽的那份寫的承租人');
+    expect(JSON.stringify(views)).not.toContain('合約上的承租人');
+  });
+
+  it('公司的簽署人、紙本簽署：讀的人是那份契約實際簽署的人，看得到對方在契約上的姓名', async () => {
+    // 轉租契約：甲方是公司，Email 欄位是代表公司簽署的人；簽署方式是紙本
+    const s = await seedCase(null);
+    await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+      const id = newUlid();
+      await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, contract_type, status, signing_method, fields) VALUES ($1, $2, $3, 'sublease', 'completed', 'paper', $4)`, [
+        id,
+        kit.orgA,
+        s.caseId,
+        JSON.stringify({ landlordName: '北辰物業股份有限公司', landlordEmail: 'owner@example.com', tenantName: '合約上的承租人', tenantEmail: 'tenant@example.com', terms: { partyA: { signatoryName: '簽署人王先生', entityName: '北辰物業股份有限公司' } } }),
+      ]);
+    });
+    const views = await viewsOfOwnerOrg(s);
+    expect(views.api).toEqual({ lessor: 'owner', lessee: '合約上的承租人', co_lessee: HIDDEN });
   });
 
   it('簽完之後更正過承租人的 Email：仍然看得到合約上的承租人姓名，看不到主辦組織另外填的', async () => {
@@ -177,7 +212,7 @@ describe('屋主所在的組織（同案的出租人）看別人主辦的案件'
 });
 
 describe('承租人端', () => {
-  it('看不到主辦組織替別人填的姓名：合約完成前後都一樣；出租人在完成前顯示組織名稱', async () => {
+  it('看不到主辦組織替別人填的姓名：合約完成前後都一樣；沒有權限看的出租人顯示「沒有權限看姓名」，不是空清單', async () => {
     const s = await seedCase({ status: 'awaiting_tenant' });
     await seedInspectionAndRepair(s);
     const read = async (partyId: string) => {
@@ -187,11 +222,11 @@ describe('承租人端', () => {
       expectNoTyped([detail, inspections]);
       return (detail.data as { lessorNames: string[] }).lessorNames;
     };
-    expect(await read(s.party.lessee)).toEqual([]);
+    expect(await read(s.party.lessee)).toEqual([HIDDEN]);
     await insertContract(s.caseId, 'completed', ON_CONTRACT);
     expect(await read(s.party.lessee)).toEqual(['合約上的屋主']);
     // 共同承租人不是合約欄位上的甲方或乙方
-    expect(await read(s.party.co_lessee)).toEqual([]);
+    expect(await read(s.party.co_lessee)).toEqual([HIDDEN]);
   });
 });
 
@@ -226,8 +261,11 @@ describe('主辦組織', () => {
     await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
       await tx.query(`INSERT INTO org.cases (id, org_id, state, business_type, title, case_kind) VALUES ($1, $2, 'active', 'self_managed', '回來的人', 'lease')`, [caseId, kit.orgA]);
       const partyId = await findOrCreateParty(tx, 'again@example.com');
-      const insert = (period: string, name: string) =>
-        tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period, display_name) VALUES ($1, $2, $3, $4, 'co_lessee', $5::tstzrange, $6)`, [newUlid(), kit.orgA, caseId, partyId, period, name]);
+      const insert = async (period: string, name: string) => {
+        const id = newUlid();
+        await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'co_lessee', $5::tstzrange)`, [id, kit.orgA, caseId, partyId, period]);
+        await setMemberDisplayName(tx, caseId, id, name);
+      };
       await insert('[2026-01-01T00:00:00Z,2026-03-01T00:00:00Z)', '第一段的姓名');
       await insert('[2026-04-01T00:00:00Z,)', '第二段的姓名');
     });
