@@ -33,7 +33,7 @@ const PAGES = [
     ],
     flaws: [
       ['甲', '橙框', '三個一樣寬的框疊在一起，右邊再一張卡，四塊一樣重，看不出先看哪。'],
-      ['乙', '說明', '要做的事和它的說明一樣大；說明有三句，其中兩句和這件事無關。'],
+      ['乙', '說明', '要做的事和它的說明一樣大；說明有四句，其中兩句和這件事無關。'],
       ['丙', '點點', '每一列的動作都藏在「⋯」裡。'],
       ['丁', '數字', '「剩多少」第一次看不懂是什麼的剩。現在叫「收入扣掉支出」，寫在名稱下面那一行；怎麼算的在「現金帳」頁籤。'],
     ],
@@ -59,18 +59,19 @@ const PAGES = [
 ];
 
 const pin = (r, label, kind, i) => {
-  // 同一塊有兩個標記時，往右錯開一點
-  const left = Math.min(97, Math.max(1, r.x * 100 + (kind === 'flaw' ? r.w * 100 - 1.2 : 0) + i * 2.6));
-  const top = Math.max(1, r.y * 100 - 1.6);
+  // 標記釘在框的角上，不蓋住裡面的字：差別在左上角，毛病在右下角。同一塊有兩個標記時往右錯開
+  const left = Math.min(98, Math.max(1.5, (kind === 'flaw' ? r.x + r.w : r.x) * 100 + i * 2.4));
+  const top = Math.min(97, Math.max(2.5, (kind === 'flaw' ? r.y + r.h : r.y) * 100));
   return `<span class="pin ${kind}" style="left:${left.toFixed(2)}%;top:${top.toFixed(2)}%">${label}</span><span class="box ${kind}" style="left:${(r.x * 100).toFixed(2)}%;top:${(r.y * 100).toFixed(2)}%;width:${(r.w * 100).toFixed(2)}%;height:${(r.h * 100).toFixed(2)}%"></span>`;
 };
 const sections = [];
 for (const p of PAGES) {
   const m = marks[p.key];
   const seen = { before: {}, after: {} };
-  const at = (side, key) => (seen[side][key] = (seen[side][key] ?? -1) + 1);
-  const before = [...p.diffs.map(([b], i) => (m.改前[b] ? pin(m.改前[b], i + 1, 'diff', at('before', b)) : '')), ...p.flaws.map(([letter, b]) => (m.改前[b] ? pin(m.改前[b], letter, 'flaw', 0) : ''))].join('');
-  const after = p.diffs.map(([, a], i) => (m.改後[a] ? pin(m.改後[a], i + 1, 'diff', at('after', a)) : '')).join('');
+  // 兩個標記釘在同一個角時（不同的框，左上角同一點），第二個往右錯開
+  const at = (side, r) => { const key = `${r.x.toFixed(2)},${r.y.toFixed(2)}`; return (seen[side][key] = (seen[side][key] ?? -1) + 1); };
+  const before = [...p.diffs.map(([b], i) => (m.改前[b] ? pin(m.改前[b], i + 1, 'diff', at('before', m.改前[b])) : '')), ...p.flaws.map(([letter, b]) => (m.改前[b] ? pin(m.改前[b], letter, 'flaw', 0) : ''))].join('');
+  const after = p.diffs.map(([, a], i) => (m.改後[a] ? pin(m.改後[a], i + 1, 'diff', at('after', m.改後[a])) : '')).join('');
   sections.push(`
 <section>
   <h2>${p.title}</h2>
@@ -114,7 +115,7 @@ const html = `<!DOCTYPE html>
   figcaption { font-weight: 600; margin-bottom: 8px; }
   .shot { position: relative; border: 1px solid #c9cdcd; border-radius: 8px; overflow: hidden; line-height: 0; }
   .shot img { width: 100%; height: auto; display: block; }
-  .pin { position: absolute; z-index: 2; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; font: 700 15px/1 sans-serif; color: #fff; background: #1a1c1c; box-shadow: 0 0 0 2px #fff; }
+  .pin { position: absolute; z-index: 2; transform: translate(-50%, -50%); min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; font: 700 15px/1 sans-serif; color: #fff; background: #1a1c1c; box-shadow: 0 0 0 2px #fff; }
   .pin.flaw { background: #fff; color: #1a1c1c; box-shadow: 0 0 0 2px #1a1c1c; }
   .box { position: absolute; z-index: 1; border: 2px solid #1a1c1c; border-radius: 6px; pointer-events: none; }
   .box.flaw { border-style: dashed; border-width: 2px; }
