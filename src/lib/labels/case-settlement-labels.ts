@@ -77,7 +77,7 @@ export function settlementErrorText(status: number, code: string | null, serverM
     case 'settled_on_in_future':
       return '結算日不能晚於今天，請改填今天或更早的日期。';
     case 'periods_pending_cancellation':
-      return serverMessage && serverMessage !== '' ? `${serverMessage}。` : '終止日之後還有已經收了租金、還沒取消的應收期別。請先取消應收期別，再記錄結算。';
+      return serverMessage && serverMessage !== '' ? `${serverMessage}。` : '終止日之後還有沒取消的應收期別。請先取消應收期別，再記錄結算。';
     case 'open_subleases':
       return '包租案件底下還有未結束的轉租案件，請先結束這些轉租案件。';
     case 'unsettled_reason_required':

@@ -191,7 +191,7 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
     const blocked = await settle();
     expect(blocked.status).toBe(409);
     expect(await json(blocked)).toEqual({
-      error: '終止日（2026-11-20）之後還有 2 期應收期別已經收了租金、還沒取消（2026-12、2027-01）。請先取消應收期別，再記錄結算',
+      error: '終止日（2026-11-20）之後還有 2 期應收期別沒有取消（2026-12、2027-01），上面已經收了 60,000 元租金。請先取消應收期別，再記錄結算',
       code: 'periods_pending_cancellation',
       terminationDate: '2026-11-20',
       periodKeys: ['2026-12', '2027-01'],

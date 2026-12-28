@@ -21,7 +21,7 @@ import {
 // （`registry.on_behalf_mandate` 回零列）。判定必須在案件所在的組織內做，授權當下屋主的交易還沒有組織脈絡。資料庫的觸發器 org.case_settlements_before_insert 再檢查一次：
 // 案件是租賃案件、正在結算中、結算日不晚於今天、記錄人是目前的使用者、包租案件底下沒有未結束的轉租案件。
 //
-// 提前終止之後還有該取消而沒取消、上面已經配了租金的應收期別時，回 periods_pending_cancellation，什麼都不寫（#1721）。
+// 提前終止之後還有該取消而沒取消的應收期別時，回 periods_pending_cancellation，什麼都不寫（#1721）。
 //
 // 押金餘額不是 0 時仍然結案，但必須填未結原因（R2，ADR-0016 決議 6，#1038）。沿用 decideClose：事件放使用者填的未結原因，
 // dispatch 另寫 case.unsettled_close 稽核（稽核不放原因文字）。只讀餘額，不寫任何台帳。
@@ -88,8 +88,8 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
   const unsettledReason = input.unsettledReason?.trim() || null;
   if (unsettledDeposit && unsettledReason === null) return { ok: false, failure: { reason: 'unsettled_reason_required' } };
 
-  // 提前終止之後、還沒取消、上面已經配了租金的應收期別（#1721）：先擋下，請使用者先取消應收期別。
-  // 結案後不能再取消，放行的話多繳的租金會永遠留在租金收入。不代為取消：取消不能復原，必須由人按。
+  // 提前終止之後、該取消而還沒取消的應收期別（#1721）：先擋下，請使用者先取消應收期別。
+  // 結案後不能再取消，放行的話配在上面的租金會永遠留在租金收入，沒有配置的也會留成生效未入帳的期別。不代為取消：取消不能復原，必須由人按。
   // 案件已經鎖住，取消應收期別也鎖同一列，所以這裡讀到的就是提交時的樣子。
   // 只在呼叫者自己能取消時擋下（canBlockOnPendingPeriods）：擋下一個自己解不開的人，案件就結不了。
   if (canBlockOnPendingPeriods(input)) {

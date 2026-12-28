@@ -25,7 +25,7 @@ export function settlementFailureResponse(failure: SettlementFailure): Response 
     case 'periods_pending_cancellation':
       return jsonOk(
         {
-          error: `終止日（${failure.terminationDate}）之後還有 ${failure.periodKeys.length} 期應收期別已經收了租金、還沒取消（${failure.periodKeys.join('、')}）。請先取消應收期別，再記錄結算`,
+          error: `終止日（${failure.terminationDate}）之後還有 ${failure.periodKeys.length} 期應收期別沒有取消（${failure.periodKeys.join('、')}）${failure.allocated > 0 ? `，上面已經收了 ${failure.allocated.toLocaleString('zh-TW')} 元租金` : ''}。請先取消應收期別，再記錄結算`,
           code: 'periods_pending_cancellation',
           terminationDate: failure.terminationDate,
           periodKeys: failure.periodKeys,

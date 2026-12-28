@@ -59,7 +59,7 @@ export interface RecordSettlementInput {
    */
   path: SettlementPath;
   /**
-   * 呼叫者自己能不能取消應收期別（#1721，主辦組織的路徑才看）。能，結算遇到終止日之後已收租金、還沒取消的期別時才擋下；
+   * 呼叫者自己能不能取消應收期別（#1721，主辦組織的路徑才看）。能，結算遇到終止日之後還沒取消的期別時才擋下；
    * 不能（代管業者的委託範圍不含收租）就不擋，否則案件結不了。沒有傳時當作能取消。
    */
   canCancelPeriods?: boolean;
@@ -78,8 +78,8 @@ export type SettlementFailure =
   | { reason: 'wrong_state' }
   | { reason: 'settled_on_in_future' }
   /**
-   * 提前終止之後還有該取消而沒取消、上面已經配了租金的應收期別（#1721）。必須先取消應收期別，再記錄結算。
-   * terminationDate 是案件記下的終止日，periodKeys 是這些期別，allocated 是取消後會轉成預收租金的金額。
+   * 提前終止之後還有該取消而沒取消的應收期別（#1721）。必須先取消應收期別，再記錄結算。
+   * terminationDate 是案件記下的終止日，periodKeys 是這些期別，allocated 是上面已經配的租金（取消後會轉成預收租金），沒有時是 0。
    */
   | { reason: 'periods_pending_cancellation'; terminationDate: string; periodKeys: string[]; allocated: number }
   /** 押金餘額不是 0，沒有填未結原因（R2）。 */

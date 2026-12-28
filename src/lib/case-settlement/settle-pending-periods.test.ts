@@ -90,15 +90,17 @@ describe('系統外結算遇到還沒取消的應收期別（#1721）', () => {
     expect(await facts(caseId)).toEqual(AFTER_CANCEL);
   });
 
-  it('只擋「上面已經配了租金」的期別：只付第一期，後兩期沒有配置，不取消也能結算，帳不受影響', async () => {
+  it('後兩期沒有配置（只付第一期）也擋下：不取消就結案，會留下已結案案件裡生效、未入帳的期別', async () => {
     const caseId = await terminatedAfter(30000);
+    expect(await settle(caseId)).toEqual({ ok: false, failure: { reason: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2026-12', '2027-01'], allocated: 0 } });
+    expect(await cancel(caseId)).toMatchObject({ ok: true, cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 0 });
     expect((await settle(caseId)).ok).toBe(true);
     expect((await facts(caseId)).balances).toEqual({ 'asset.bank': 30000, 'income.rent': 30000 });
   });
 
-  it('只配到要取消的其中一期：只列那一期', async () => {
+  it('只配到要取消的其中一期：兩期都列出，金額是那一期配的', async () => {
     const caseId = await terminatedAfter(45000);
-    expect(await settle(caseId)).toEqual({ ok: false, failure: { reason: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2026-12'], allocated: 15000 } });
+    expect(await settle(caseId)).toEqual({ ok: false, failure: { reason: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2026-12', '2027-01'], allocated: 15000 } });
   });
 
   it('其他的拒絕先於這一項：押金餘額不是 0 而沒有未結原因，回 unsettled_reason_required', async () => {
@@ -143,10 +145,12 @@ describe('系統外結算遇到還沒取消的應收期別（#1721）', () => {
   });
 
   it('對外的回應：409，寫出終止日、期別與要先做什麼', async () => {
+    const none = await settlementFailureResponse({ reason: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2027-01'], allocated: 0 }).json();
+    expect(none.error).toBe('終止日（2026-11-20）之後還有 1 期應收期別沒有取消（2027-01）。請先取消應收期別，再記錄結算');
     const res = settlementFailureResponse({ reason: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2026-12', '2027-01'], allocated: 60000 });
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
-      error: '終止日（2026-11-20）之後還有 2 期應收期別已經收了租金、還沒取消（2026-12、2027-01）。請先取消應收期別，再記錄結算',
+      error: '終止日（2026-11-20）之後還有 2 期應收期別沒有取消（2026-12、2027-01），上面已經收了 60,000 元租金。請先取消應收期別，再記錄結算',
       code: 'periods_pending_cancellation',
       terminationDate: TERMINATION,
       periodKeys: ['2026-12', '2027-01'],

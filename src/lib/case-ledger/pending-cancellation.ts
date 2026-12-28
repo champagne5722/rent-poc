@@ -4,21 +4,20 @@ import { allocatedAmount, cancelPeriodsAfter } from '../receivables';
 import { listPeriods } from './reads';
 import { getTerminationDate, leaseTermBounds, withinTerm } from './terminate';
 
-// 提前終止之後、還沒取消、而且上面已經配了租金的應收期別（#1721）。
+// 提前終止之後、該取消而還沒取消的應收期別（#1721）。
 //
-// 案件結案後不能再取消應收期別。這些期別沒有先取消就結案的話，配在上面的租金會永遠留在租金收入，
-// 該退的金額看不到，而且「先取消再結案」與「直接結案」同一組事實會得到兩種帳。
+// 案件結案後不能再取消應收期別。這些期別沒有先取消就結案的話：
+// - 上面已經配了租金的，租金會永遠留在租金收入，該退的金額看不到；
+// - 上面沒有配置的，會留成已結案案件裡「生效、未入帳」的期別。
+// 兩種都讓「先取消再結案」與「直接結案」同一組事實得到不同的結果。
 // 所以系統外結算遇到它時先擋下，請使用者先取消應收期別（recordSettlement）。結算不代為取消：取消不能復原，必須由人按。
-//
-// 只算「上面有有效配置」的期別。終止日之後沒有配置的期別不取消就結案，帳不受影響（期別留著未入帳），不擋：
-// 擋了的話，能結案而沒有收租權限的人（委託範圍不含收租的業者）會結不了案。
 
 export interface PendingCancellation {
   /** 案件記下的終止日。 */
   terminationDate: string;
-  /** 該取消而還沒取消、上面有有效配置的期別鍵，由舊到新。 */
+  /** 該取消而還沒取消的期別鍵，由舊到新。 */
   periodKeys: string[];
-  /** 這些期別上的有效配置合計：取消後會轉成預收租金的金額。 */
+  /** 這些期別上的有效配置合計：取消後會轉成預收租金的金額。沒有配置時是 0。 */
   allocated: number;
 }
 
@@ -32,7 +31,7 @@ export async function pendingCancellation(tx: OrgTx, caseId: string): Promise<Pe
   const periods = await listPeriods(tx, caseId);
   const allocations = await listAllocations(tx, caseId);
   const after = cancelPeriodsAfter(periods, terminationDate);
-  const pending = periods.filter((p, i) => p.state === 'active' && after[i].state === 'cancelled' && allocatedAmount(p, allocations) > 0);
+  const pending = periods.filter((p, i) => p.state === 'active' && after[i].state === 'cancelled');
   if (pending.length === 0) return null;
   return { terminationDate, periodKeys: pending.map((p) => p.periodKey), allocated: pending.reduce((sum, p) => sum + allocatedAmount(p, allocations), 0) };
 }
