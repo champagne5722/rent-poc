@@ -6,6 +6,8 @@
 --    - 金額與分錄必須對得上：觸發器確認那筆分錄屬於這件案件、事件種類相符、押金科目的金額相同。
 --    - 連結只在這張表。分錄不放編號：承租人讀得到自己案件的分錄，不得從分錄看出另一件案件。
 -- 2. 租賃單位履歷的結束日期：因續約而結束時用結案事件的 endedOn（新約起租日），不是執行的那一天。
+-- 3. 印出上線當下新約起租日已到、兩件都還在生效中的續約件數，不改資料。上線後第一次每日排程照同一套條件處理：
+--    沒有疑慮的結束上一件並轉入押金；有疑慮的不動，通知屋主核對。續約案件已登錄押金而上一件還有押金的，屬於有疑慮的，不會再轉一次。
 -- 不新增案件事件的種類：上一件沿用 closed，內容的 endSource 是 renewal（migration 0481）。
 -- 讀取：只有主辦組織（org_isolation）。案件交出去之後，前一手讀不到（ADR-0122）。案件成員（含承租人）讀不到。
 
@@ -199,3 +201,34 @@ BEGIN
 END
 $function$;
 REVOKE ALL ON FUNCTION registry.write_back_on_case_end() FROM PUBLIC;
+
+-- 上線當下的件數。執行身分是 app_owner，org 的表是 FORCE RLS，所以逐一換組織脈絡，做完換回空的。
+-- 分錄表只開放 app_rw 讀，沒有這條暫時的政策會讀到 0 筆（和 0533 相同）。部署紀錄是公開的，只印件數
+CREATE POLICY launch_count_read ON org.ledger_entries FOR SELECT TO app_owner USING (org_id = nullif(current_setting('app.org_id', true), ''));
+DO $$
+DECLARE
+  v_org   record;
+  v_due   integer := 0;
+  v_twice integer := 0;
+  v_n     integer;
+  v_t     integer;
+BEGIN
+  FOR v_org IN SELECT id FROM control.orgs LOOP
+    PERFORM set_config('app.org_id', v_org.id, true);
+    SELECT count(*), count(*) FILTER (WHERE d.source_balance > 0 AND d.renewal_balance > 0) INTO v_n, v_t
+      FROM (SELECT coalesce((SELECT sum(e.credit - e.debit) FROM org.ledger_entries e WHERE e.org_id = r.org_id AND e.account = 'liability.deposit.' || r.source_case_id), 0) AS source_balance,
+                   coalesce((SELECT sum(e.credit - e.debit) FROM org.ledger_entries e WHERE e.org_id = r.org_id AND e.account = 'liability.deposit.' || r.case_id), 0) AS renewal_balance
+              FROM org.case_renewals r
+              JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
+              JOIN org.cases s ON s.org_id = r.org_id AND s.id = r.source_case_id
+             WHERE r.org_id = v_org.id AND n.state = 'active' AND s.state = 'active'
+               AND n.term_start <= (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date) d;
+    v_due := v_due + v_n;
+    v_twice := v_twice + v_t;
+  END LOOP;
+  PERFORM set_config('app.org_id', '', true);
+  RAISE NOTICE '新約起租日已到、兩件都在生效中的續約 % 件，由下一次每日排程依條件處理', v_due;
+  RAISE NOTICE '其中兩件都有押金餘額的 % 件，不會自動結束，也不會再轉入押金', v_twice;
+END
+$$;
+DROP POLICY launch_count_read ON org.ledger_entries;

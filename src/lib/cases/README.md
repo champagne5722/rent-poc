@@ -200,7 +200,7 @@ try {
 - 退租（#1475）：來源案件有草稿或簽署中的續約案件時，`startMoveOut` 先鎖來源案件再判斷，回 `renewal_in_progress`。
 - 案件詳情（#1475，`src/lib/case-detail/renewal.ts`）：主辦組織讀得到 `renewal`（能不能續約與原因碼、快到期、進行中的續約案件、續約自哪一件、等起租或新租期中、舊約延續到哪一天、簽署中起租日已過）。
 - 關係存在 `org.case_renewals`（migration 0480），不存在 `org.case_links`。這是「接續」，不是前提：`org.case_links` 的每一列都被當成前提，來源案件沒生效時後面的案件會被擋住（`registry.case_prerequisites`）。接續不參與這個判斷，來源案件結束後，續約案件照常進行。資料庫擋下跨組織（外鍵含 `org_id`）、指向自己、種類不符（兩邊都必須是租賃自管）、同一件來源案件同時兩件進行中的續約案件，寫入後不得修改。讀取政策：主辦組織與現任出租人。測試在 `src/lib/case-store/case-renewals-suite.ts`（PGlite 與真實 PostgreSQL 共用）。
-- 新約起租日到了（#1557，ADR-0123，`src/lib/case-store/renewal-settlement.ts`）：`settleRenewal` 結束上一件案件並轉入押金，全部在同一個交易。兩個入口是每日排程（`src/lib/jobs/timers/renewal-settlement.ts`）與續約案件生效的當下（`activation.ts`）。條件不符時不寫任何資料，回原因碼 `RenewalHold`。押金的分錄與 `org.deposit_transfers`（migration 0560）由 `src/lib/ledger/deposit-transfer.ts` 寫。測試在 `src/lib/case-store/renewal-settlement-suite.ts`（PGlite 與真實 PostgreSQL 共用）與 `src/app/api/cases/case-renewal-settlement.route.test.ts`。
+- 新約起租日到了（#1557，ADR-0123，`src/lib/case-store/renewal-settlement.ts`）：`settleRenewal` 結束上一件案件並轉入押金，全部在同一個交易。兩個入口是每日排程（`src/lib/jobs/timers/renewal-settlement.ts`）與續約案件生效的當下（`activation.ts`）。條件不符時不寫案件與帳，回原因碼 `RenewalHold`；需要屋主核對的原因由每日排程發一則站內通知（`case.renewal_on_hold`），同一個原因只發一次。簽完的交易在案件生效之前先呼叫 `lockSourceBeforeActivation`，和入帳確認照同一個上鎖順序。押金的分錄與 `org.deposit_transfers`（migration 0560）由 `src/lib/ledger/deposit-transfer.ts` 寫。測試在 `src/lib/case-store/renewal-settlement-suite.ts`（PGlite 與真實 PostgreSQL 共用）與 `src/app/api/cases/case-renewal-settlement.route.test.ts`。
 
 ## 承租人端（MIL-121）
 

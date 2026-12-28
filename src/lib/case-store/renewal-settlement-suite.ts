@@ -2,16 +2,20 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getDepositBalance, listDepositAccounts, openCaseLedger } from '../case-ledger';
 import { addDays } from '../contracts/renewal-draft';
 import { taiwanDate } from '../cases';
+import { postDepositHistoryForTest } from '../ledger/test-kit';
+import { renewalSettlementTimer } from '../jobs/timers/renewal-settlement';
 import { confirmReceipt, getDepositCollected } from '../ledger/receipts';
 import { registerPaymentAccount } from '../payment-accounts';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { actForCurrentHandler } from './acting-handler';
 import { handOver, type CaseCustodiesEnv } from './case-custodies-suite';
-import { listReadyRenewals, settleRenewal, settleRenewalPair, type RenewalPair } from './renewal-settlement';
+import { onContractOutcomeForCase } from './contract-subscription';
+import { attachContract, createContractForTest } from './renewal-settlement-test-kit';
+import { listStartedRenewals, settleRenewal, settleRenewalPair, type RenewalPair } from './renewal-settlement';
 
 // 新約起租日到了，自動結束上一件案件並轉入押金（#1557）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
-// 接縫是 settleRenewal 與 listReadyRenewals，看的是案件狀態、分錄、押金移轉、通知與稽核的筆數。連線是 app_rw，RLS、觸發器與延後檢查的限制都生效。
+// 接縫是 settleRenewal 與 listStartedRenewals，看的是案件狀態、分錄、押金移轉、通知與稽核的筆數。連線是 app_rw，RLS、觸發器與延後檢查的限制都生效。
 // 日期都相對於今天：資料庫不收離現在太遠的時間（#909）。
 
 const DEPOSIT = 40_000;
@@ -30,12 +34,23 @@ interface PairOptions {
   renewalState?: string;
   /** 續約案件在哪個組織。預設和上一件同一個。不同組織時不建續約連結。 */
   renewalOrg?: string;
+  /** 續約案件的租賃單位。預設和上一件同一個。other：另一個單位。none：沒有單位。 */
+  renewalUnit?: 'other' | 'none';
+  /** 上一件的契約缺付款日，所以沒有切應收期別。 */
+  noPeriods?: boolean;
+  /** 上一件最後一期的付款日在今天之後幾天，而且只收足其他期別。 */
+  lastDueIn?: number;
+}
+
+export interface RenewalSettlementEnv extends CaseCustodiesEnv {
+  /** 再執行一次 migration 0560 印件數的那一段，回兩個件數。只有真實 PostgreSQL 給。 */
+  launchCounts?(): Promise<number[]>;
 }
 
 /** `concurrentConnections`：每個交易各自一條連線。兩個執行真正同時進行的案例只在真實 PostgreSQL 執行。 */
-export function describeRenewalSettlement(label: string, open: () => Promise<CaseCustodiesEnv>, options: { concurrentConnections?: boolean } = {}): void {
+export function describeRenewalSettlement(label: string, open: () => Promise<RenewalSettlementEnv>, options: { concurrentConnections?: boolean } = {}): void {
   describe(label, () => {
-    let env: CaseCustodiesEnv;
+    let env: RenewalSettlementEnv;
     const partyId = newUlid();
     const accounts: string[] = [];
     const today = () => taiwanDate(new Date());
@@ -61,12 +76,47 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
     }, 120_000);
     afterAll(() => env?.close());
 
-    async function receive(caseId: string, purpose: 'security_deposit' | 'rent', amount: number, account = accounts[0]): Promise<void> {
-      const result = await env.withTx({ kind: 'org', orgId: env.orgA, partyId }, (tx) =>
-        confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId, purpose, amount, valueDate: today(), paymentAccountId: account, recordedByPartyId: partyId, onBehalf: false }),
-      );
+    const receiveIn = async (tx: OrgTx, caseId: string, purpose: 'security_deposit' | 'rent', amount: number, paymentAccountId = accounts[0]) => {
+      const result = await confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId, purpose, amount, valueDate: today(), paymentAccountId, recordedByPartyId: partyId, onBehalf: false, acknowledgeHolderWarning: true });
       if (!result.ok) throw new Error(`入帳失敗：${JSON.stringify(result.failure)}`);
+    };
+    const receive = (caseId: string, purpose: 'security_deposit' | 'rent', amount: number, paymentAccountId?: string) =>
+      env.withTx({ kind: 'org', orgId: env.orgA, partyId }, (tx) => receiveIn(tx, caseId, purpose, amount, paymentAccountId));
+    /** 上一件的押金退還或扣抵。 */
+    const post = (caseId: string, eventType: 'deposit_returned' | 'deposit_deducted', payload: Record<string, unknown>) =>
+      inOrg(env.orgA, (tx) => postDepositHistoryForTest(tx, eventType, caseId, today(), payload));
+
+    /** 一個新的租賃單位，兩個組織各有一列物件指向它。單位的來源守門不是這裡要測的。 */
+    async function newUnit(): Promise<string> {
+      const [anchorId, unitId] = [newUlid(), newUlid()];
+      await env.asOwner(async (query) => {
+        await query('INSERT INTO registry.anchors (id) VALUES ($1)', [anchorId]);
+        await query(`INSERT INTO registry.rental_units (id, anchor_id, suffix, unit_type) VALUES ($1, $2, '0000', 'whole')`, [unitId, anchorId]);
+        await query('ALTER TABLE org.properties DISABLE TRIGGER properties_a_origin_guard');
+        for (const orgId of [env.orgA, env.orgB]) {
+          await query(`SELECT set_config('app.org_id', $1, true)`, [orgId]);
+          await query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '物件', '地址')`, [newUlid(), orgId, unitId]);
+        }
+        await query('ALTER TABLE org.properties ENABLE TRIGGER properties_a_origin_guard');
+      });
+      return unitId;
     }
+
+    /** 直接寫一個收款帳戶。manager 是代管業者持有。 */
+    async function account(orgId: string, holderKind: 'manager' | 'other' = 'other'): Promise<string> {
+      const id = newUlid();
+      await inOrg(orgId, (tx) =>
+        tx.query(
+          `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_party_id, holder_name, account_kind, bank_code, account_last4) VALUES ($1, $2, '測試帳戶', $3, $4, '測試持有人', 'general', '812', '7890')`,
+          [id, orgId, holderKind, holderKind === 'manager' ? partyId : null],
+        ),
+      );
+      return id;
+    }
+
+    /** 上一件的帳戶之間交付款項（代收交付）。 */
+    const handFunds = (caseId: string, from: string, to: string, amount: number) =>
+      inOrg(env.orgA, (tx) => postDepositHistoryForTest(tx, 'funds_handed_over', caseId, today(), { fromPaymentAccountId: from, toPaymentAccountId: to, amount }));
 
     /** 上一件與續約案件，都在生效中、都已開帳務。 */
     async function pair(o: PairOptions = {}): Promise<RenewalPair & { start: string }> {
@@ -75,23 +125,35 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
       const start = addDays(today(), o.startIn ?? 0);
       const sourceEnd = addDays(start, -1 - (o.gapDays ?? 0));
       const sourceStart = addDays(sourceEnd, -80);
-      const insert = (tx: OrgTx, id: string, state: string, from: string, to: string) =>
+      const unitId = await newUnit();
+      const renewalUnit = o.renewalUnit === 'none' ? null : o.renewalUnit === 'other' ? await newUnit() : unitId;
+      const insert = (tx: OrgTx, id: string, state: string, from: string, to: string, unit: string | null) =>
         tx.query(
-          `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end) VALUES ($1, current_setting('app.org_id', true), 'lease', $2, 'self_managed', '某某路 3 樓', $3, $4)`,
-          [id, state, from, to],
+          `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end, rental_unit_id) VALUES ($1, current_setting('app.org_id', true), 'lease', $2, 'self_managed', '某某路 3 樓', $3, $4, $5)`,
+          [id, state, from, to, unit],
         );
+      // 先寫續約案件：上一件已到期還沒點交，直接寫入時同一個單位不能再簽
+      await inOrg(renewalOrgId, async (tx) => {
+        await insert(tx, renewalCaseId, o.renewalState ?? 'active', start, addDays(start, 364), renewalUnit);
+        if (o.renewalState !== 'signing') await openCaseLedger(tx, renewalCaseId, { deposit: DEPOSIT, startDate: start, endDate: addDays(start, 364), payDay: 5, rent: RENT });
+      });
       const periods = await inOrg(env.orgA, async (tx) => {
-        await insert(tx, sourceCaseId, o.sourceState ?? 'active', sourceStart, sourceEnd);
-        const opened = await openCaseLedger(tx, sourceCaseId, { deposit: DEPOSIT, startDate: sourceStart, endDate: sourceEnd, payDay: 5, rent: RENT });
+        await insert(tx, sourceCaseId, o.sourceState ?? 'active', sourceStart, sourceEnd, unitId);
+        const opened = await openCaseLedger(tx, sourceCaseId, { deposit: DEPOSIT, startDate: sourceStart, endDate: sourceEnd, payDay: o.noPeriods ? null : 5, rent: RENT });
+        if (renewalOrgId === env.orgA) await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, renewalCaseId, sourceCaseId]);
         return opened.opened ? opened.periodCount : 0;
       });
-      await inOrg(renewalOrgId, async (tx) => {
-        await insert(tx, renewalCaseId, o.renewalState ?? 'active', start, addDays(start, 364));
-        await openCaseLedger(tx, renewalCaseId, { deposit: DEPOSIT, startDate: start, endDate: addDays(start, 364), payDay: 5, rent: RENT });
-        if (renewalOrgId === env.orgA) await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, renewalCaseId, sourceCaseId]);
-      });
       if (o.deposit !== 0) await receive(sourceCaseId, 'security_deposit', o.deposit ?? DEPOSIT);
-      if (o.rentPaid !== false) await receive(sourceCaseId, 'rent', periods * RENT);
+      if (o.lastDueIn !== undefined) {
+        const [{ others }] = await env.asOwner(async (query) => {
+          await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+          await query('ALTER TABLE org.receivable_periods DISABLE TRIGGER USER');
+          await query(`UPDATE org.receivable_periods SET due_date = $2 WHERE case_id = $1 AND period_end = $3`, [sourceCaseId, addDays(today(), o.lastDueIn!), sourceEnd]);
+          await query('ALTER TABLE org.receivable_periods ENABLE TRIGGER USER');
+          return (await query<{ others: string }>(`SELECT sum(amount)::text AS others FROM org.receivable_periods WHERE case_id = $1 AND period_end <> $2`, [sourceCaseId, sourceEnd])).rows;
+        });
+        await receive(sourceCaseId, 'rent', Number(others));
+      } else if (o.rentPaid !== false && periods > 0) await receive(sourceCaseId, 'rent', periods * RENT);
       return { renewalOrgId, renewalCaseId, sourceOrgId: env.orgA, sourceCaseId, start };
     }
 
@@ -117,12 +179,12 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
       it('起租日前一天不結束，當天結束', async () => {
         const early = await pair({ startIn: 1 });
         expect(await settle(early)).toEqual({ settled: false, hold: 'not_started' });
-        expect(await inOrg(env.orgA, (tx) => listReadyRenewals(tx, today()))).not.toContain(early.renewalCaseId);
+        expect((await inOrg(env.orgA, (tx) => listStartedRenewals(tx, today()))).map((r) => r.caseId)).not.toContain(early.renewalCaseId);
         expect(await stateOf(env.orgA, early.sourceCaseId)).toBe('active');
         expect(await counts(early)).toEqual(NOTHING);
 
         const due = await pair({ startIn: 0 });
-        expect(await inOrg(env.orgA, (tx) => listReadyRenewals(tx, today()))).toContain(due.renewalCaseId);
+        expect(await inOrg(env.orgA, (tx) => listStartedRenewals(tx, today()))).toContainEqual({ caseId: due.renewalCaseId, hold: null });
         expect(await settle(due)).toMatchObject({ settled: true, sourceCaseId: due.sourceCaseId, transferred: DEPOSIT });
         expect(await stateOf(env.orgA, due.sourceCaseId)).toBe('closed');
         expect(await stateOf(env.orgA, due.renewalCaseId)).toBe('active');
@@ -168,6 +230,37 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
       it('上一件到期後到起租前有空檔，而空檔沒有應收期別：先不結束', async () => {
         const p = await pair({ gapDays: 20 });
         expect(await settle(p)).toEqual({ settled: false, hold: 'gap_without_receivables' });
+        expect(await counts(p)).toEqual(NOTHING);
+      });
+
+      it('已住完但付款日在今天之後的那一期還沒收足：不結束；收足之後就結束', async () => {
+        const p = await pair({ lastDueIn: 5 });
+        expect(await settle(p)).toEqual({ settled: false, hold: 'rent_outstanding' });
+        expect(await counts(p)).toEqual(NOTHING);
+        await receive(p.sourceCaseId, 'rent', RENT * 2);
+        expect(await settle(p)).toMatchObject({ settled: true });
+      });
+
+      it('該有應收期別卻一期都沒有：不知道租金收足了沒有，不結束', async () => {
+        const p = await pair({ noPeriods: true });
+        expect(await settle(p)).toEqual({ settled: false, hold: 'receivables_missing' });
+        expect(await counts(p)).toEqual(NOTHING);
+      });
+
+      it('租期中間少一期：不結束', async () => {
+        const p = await pair();
+        await env.asOwner(async (query) => {
+          await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+          await query('ALTER TABLE org.receivable_periods DISABLE TRIGGER USER');
+          await query(`UPDATE org.receivable_periods SET state = 'cancelled' WHERE id = (SELECT id FROM org.receivable_periods WHERE case_id = $1 ORDER BY period_key OFFSET 1 LIMIT 1)`, [p.sourceCaseId]);
+          await query('ALTER TABLE org.receivable_periods ENABLE TRIGGER USER');
+        });
+        expect(await settle(p)).toEqual({ settled: false, hold: 'receivables_missing' });
+      });
+
+      it.each(['other', 'none'] as const)('兩件的租賃單位不同或沒有單位（%s）：不結束', async (renewalUnit) => {
+        const p = await pair({ renewalUnit });
+        expect(await settle(p)).toEqual({ settled: false, hold: 'unit_mismatch' });
         expect(await counts(p)).toEqual(NOTHING);
       });
 
@@ -241,6 +334,104 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
         expect(await counts(held)).toEqual(NOTHING);
         const returned = await pair({ deposit: 0 });
         expect(await inOrg(env.orgA, (tx) => settleRenewal(tx, returned.renewalCaseId, new Date(), mode))).toMatchObject({ settled: true, transferId: null });
+      });
+
+      it('續約案件已登錄押金，上一件也還有押金：不結束，也不再轉入，押金不會變成兩倍', async () => {
+        const p = await pair({ startIn: -10 });
+        await receive(p.renewalCaseId, 'security_deposit', DEPOSIT);
+        expect(await settle(p)).toEqual({ settled: false, hold: 'renewal_deposit_exists' });
+        expect(await counts(p)).toEqual(NOTHING);
+        expect(await balanceOf(env.orgA, p.renewalCaseId)).toBe(DEPOSIT);
+        expect(await balanceOf(env.orgA, p.sourceCaseId)).toBe(DEPOSIT);
+      });
+
+      it('續約案件已登錄押金，上一件沒有押金餘額：照樣結束，不轉押金', async () => {
+        const p = await pair({ deposit: 0 });
+        await receive(p.renewalCaseId, 'security_deposit', DEPOSIT);
+        expect(await settle(p)).toMatchObject({ settled: true, transferred: 0 });
+        expect(await balanceOf(env.orgA, p.renewalCaseId)).toBe(DEPOSIT);
+      });
+
+      it('業者收的押金已交付給屋主：押金算在屋主的帳戶，轉入後業者帳戶是 0', async () => {
+        const [manager, owner] = [await account(env.orgA, 'manager'), await account(env.orgA)];
+        const p = await pair({ deposit: 0 });
+        await receive(p.sourceCaseId, 'security_deposit', DEPOSIT, manager);
+        await handFunds(p.sourceCaseId, manager, owner, DEPOSIT);
+        expect(await inOrg(env.orgA, (tx) => listDepositAccounts(tx, p.sourceCaseId))).toEqual([{ paymentAccountId: owner, amount: DEPOSIT }]);
+        expect(await settle(p)).toMatchObject({ settled: true, transferred: DEPOSIT });
+        expect(await inOrg(env.orgA, (tx) => listDepositAccounts(tx, p.renewalCaseId))).toEqual([{ paymentAccountId: owner, amount: DEPOSIT }]);
+        const nets = await read<{ account: string; net: string }>(env.orgA, p.sourceCaseId, `SELECT account, sum(debit - credit)::text AS net FROM org.ledger_entries WHERE org_id = $1 AND case_id = $2 AND account IN ($3, $4) GROUP BY 1`, [`asset.bank.${manager}`, `asset.bank.${owner}`]);
+        expect(nets.map((n) => n.net)).toEqual(['0', '0']);
+      });
+
+      it('業者還拿著押金（沒有交付，或只交付一部分）：不結束，不轉', async () => {
+        const [manager, owner] = [await account(env.orgA, 'manager'), await account(env.orgA)];
+        const p = await pair({ deposit: 0 });
+        await receive(p.sourceCaseId, 'security_deposit', DEPOSIT, manager);
+        expect(await settle(p)).toEqual({ settled: false, hold: 'deposit_held_by_manager' });
+        await handFunds(p.sourceCaseId, manager, owner, 10_000);
+        expect(await settle(p)).toEqual({ settled: false, hold: 'deposit_held_by_manager' });
+        expect(await counts(p)).toEqual(NOTHING);
+        await handFunds(p.sourceCaseId, manager, owner, 30_000);
+        expect(await settle(p)).toMatchObject({ settled: true, transferred: DEPOSIT });
+      });
+
+      it('同一個帳戶收過租金也收過押金，只交付一部分：看不出交付的是哪一筆，不結束', async () => {
+        const owner = await account(env.orgA);
+        const p = await pair();
+        await handFunds(p.sourceCaseId, accounts[0], owner, 20_000);
+        expect(await settle(p)).toEqual({ settled: false, hold: 'deposit_location_unclear' });
+        expect(await counts(p)).toEqual(NOTHING);
+      });
+
+      it('曾經部分退還：轉入剩下的餘額。退還走別的帳戶時也對得起來', async () => {
+        for (const from of [0, 1]) {
+          const p = await pair();
+          await post(p.sourceCaseId, 'deposit_returned', { paymentAccountId: accounts[from], amount: 10_000 });
+          expect(await settle(p)).toMatchObject({ settled: true, transferred: 30_000 });
+          expect(await balanceOf(env.orgA, p.sourceCaseId)).toBe(0);
+          expect(await balanceOf(env.orgA, p.renewalCaseId)).toBe(30_000);
+        }
+      });
+
+      it('曾經部分扣抵：只有一個帳戶時轉入餘額；押金分在兩個帳戶時看不出扣哪一個，不結束', async () => {
+        const one = await pair();
+        await post(one.sourceCaseId, 'deposit_deducted', { amount: 10_000 });
+        expect(await settle(one)).toMatchObject({ settled: true, transferred: 30_000 });
+        const two = await pair({ deposit: 20_000 });
+        await receive(two.sourceCaseId, 'security_deposit', 20_000, accounts[1]);
+        await post(two.sourceCaseId, 'deposit_deducted', { amount: 10_000 });
+        expect(await settle(two)).toEqual({ settled: false, hold: 'deposit_location_unclear' });
+      });
+
+      it('收過押金但已全數退還：照樣結束，不轉，通知寫餘額是 0 元', async () => {
+        const p = await pair();
+        await post(p.sourceCaseId, 'deposit_returned', { paymentAccountId: accounts[0], amount: DEPOSIT });
+        expect(await settle(p)).toMatchObject({ settled: true, transferred: 0 });
+        const [notice] = await read<{ body: string }>(env.orgA, p.renewalCaseId, `SELECT body FROM org.notifications WHERE org_id = $1 AND link_path = '/cases/' || $2`);
+        expect(notice.body).toContain('押金餘額是 0 元');
+      });
+
+      it('續約再續約（A→B→C）：轉入的押金再轉一次，C 拿到全部，A 與 B 都是 0', async () => {
+        const first = await pair({ startIn: -40 });
+        expect(await settle(first)).toMatchObject({ settled: true });
+        // B 提前續約成 C，C 今天起租
+        const third = newUlid();
+        const [{ unit }] = await read<{ unit: string }>(env.orgA, first.renewalCaseId, 'SELECT rental_unit_id AS unit FROM org.cases WHERE org_id = $1 AND id = $2');
+        // 直接寫成生效中：簽署的把關與租期重疊的檢查不是這裡要測的
+        await env.asOwner(async (query) => {
+          await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+          await query('ALTER TABLE org.cases DISABLE TRIGGER USER');
+          await query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end, rental_unit_id) VALUES ($1, $2, 'lease', 'active', 'self_managed', '某某路 3 樓', $3, $4, $5)`, [third, env.orgA, today(), addDays(today(), 364), unit]);
+          await query('ALTER TABLE org.cases ENABLE TRIGGER USER');
+        });
+        await inOrg(env.orgA, async (tx) => {
+          await openCaseLedger(tx, third, { deposit: DEPOSIT, startDate: today(), endDate: addDays(today(), 364), payDay: 5, rent: RENT });
+          await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, third, first.renewalCaseId]);
+        });
+        await receive(first.renewalCaseId, 'rent', RENT * 3);
+        expect(await inOrg(env.orgA, (tx) => settleRenewal(tx, third, new Date()))).toMatchObject({ settled: true, transferred: DEPOSIT });
+        expect([await balanceOf(env.orgA, first.sourceCaseId), await balanceOf(env.orgA, first.renewalCaseId), await balanceOf(env.orgA, third)]).toEqual([0, 0, DEPOSIT]);
       });
 
       it('移轉紀錄只增不改；金額和分錄對不上時資料庫擋下', async () => {
@@ -319,13 +510,95 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
       });
     });
 
+    describe('上線當下起租日早就過了的既有續約', () => {
+      const daily = () => inOrg(env.orgA, (tx) => renewalSettlementTimer.scan(tx, today()));
+      const holdNotices = (p: RenewalPair) => countOf(env.orgA, p.renewalCaseId, `org.notifications WHERE org_id = $1 AND kind = 'case.renewal_on_hold' AND link_path = '/cases/' || $2`);
+
+      it('沒有疑慮的照規則結束；兩件都有押金的不動，列為請屋主核對，通知說明核對什麼', async () => {
+        const clean = await pair({ startIn: -40 });
+        const twice = await pair({ startIn: -40 });
+        await receive(twice.renewalCaseId, 'security_deposit', DEPOSIT);
+        const fires = await daily();
+        expect(fires).toContainEqual({ subjectId: clean.renewalCaseId, event: 'renewal_started', date: today() });
+        const hold = fires.find((f) => f.subjectId === twice.renewalCaseId)!;
+        // 日期固定：明天再掃還是同一把鍵，不會每天通知
+        expect(hold).toEqual({ subjectId: twice.renewalCaseId, event: 'renewal_hold_renewal_deposit_exists', date: '2000-01-01' });
+        for (const fire of [fires.find((f) => f.subjectId === clean.renewalCaseId)!, hold]) await inOrg(env.orgA, async (tx) => void (await renewalSettlementTimer.fire(tx, fire)));
+        expect(await stateOf(env.orgA, clean.sourceCaseId)).toBe('closed');
+        expect(await stateOf(env.orgA, twice.sourceCaseId)).toBe('active');
+        expect(await balanceOf(env.orgA, twice.renewalCaseId)).toBe(DEPOSIT);
+        expect([await holdNotices(clean), await holdNotices(twice)]).toEqual([0, 1]);
+        const [notice] = await read<{ body: string }>(env.orgA, twice.renewalCaseId, `SELECT body FROM org.notifications WHERE org_id = $1 AND link_path = '/cases/' || $2`);
+        expect(notice.body).toContain('同一筆押金登錄了兩次');
+      });
+
+      it('掃描之後條件改好了：照新的情況結束，不發核對的通知', async () => {
+        const p = await pair({ rentPaid: false });
+        const fire = (await daily()).find((f) => f.subjectId === p.renewalCaseId)!;
+        expect(fire.event).toBe('renewal_hold_rent_outstanding');
+        await receive(p.sourceCaseId, 'rent', RENT * 12);
+        await inOrg(env.orgA, async (tx) => void (await renewalSettlementTimer.fire(tx, fire)));
+        expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('closed');
+        expect(await holdNotices(p)).toBe(0);
+      });
+
+      it.runIf(options.concurrentConnections)('migration 印出件數：起租日已到的，與兩件都有押金的', async () => {
+        const [due, twice] = await env.launchCounts!();
+        await pair({ startIn: -10 });
+        await pair({ startIn: 3 });
+        const both = await pair({ startIn: -10 });
+        await receive(both.renewalCaseId, 'security_deposit', DEPOSIT);
+        expect(await env.launchCounts!()).toEqual([due + 2, twice + 1]);
+      });
+    });
+
+    // 真實 PostgreSQL 才有兩條連線。登錄入帳先鎖押金台帳，再鎖稽核鏈；續約簽完的交易必須照同一個順序，否則兩邊互等
+    it.runIf(options.concurrentConnections)('續約簽完的同時對上一件登錄租金：兩邊都成功，不互等，帳對得起來', async () => {
+      const p = await pair({ renewalState: 'signing', rentPaid: false });
+      const contractId = await inOrg(env.orgA, async (tx) => {
+        const id = await createContractForTest(tx, p.renewalCaseId, { startDate: p.start, endDate: addDays(p.start, 364), deposit: DEPOSIT, rent: RENT });
+        await attachContract(tx, p.renewalCaseId, id);
+        await tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [id]);
+        return id;
+      });
+      let locked!: () => void;
+      const holding = new Promise<void>((resolve) => (locked = resolve));
+      let proceed!: () => void;
+      const gate = new Promise<void>((resolve) => (proceed = resolve));
+      const receipt = env.withTx({ kind: 'org', orgId: env.orgA, partyId }, async (tx) => {
+        // confirmReceipt 的第一步。先停在這裡，讓簽完的交易走到要等這把鎖的地方
+        await tx.query('SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE', [p.sourceCaseId]);
+        locked();
+        await gate;
+        await receiveIn(tx, p.sourceCaseId, 'rent', RENT * 12);
+      });
+      await holding;
+      const signing = inOrg(env.orgA, (tx) => onContractOutcomeForCase(tx, contractId, { type: 'completed' }));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      proceed();
+      const [received, signed] = await Promise.allSettled([receipt, signing]);
+      expect([received, signed].map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual(['ok', 'ok']);
+      // 入帳先提交，簽完的交易接著看到租金收足，當下就結束
+      expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('closed');
+      expect(await counts(p)).toEqual(ONCE);
+      expect(await balanceOf(env.orgA, p.renewalCaseId)).toBe(DEPOSIT);
+    });
+
     describe('兩件案件在不同組織（#1584 的例外、ADR-0015 決議 9）', () => {
       const settlePair = (p: RenewalPair) => inOrg(p.renewalOrgId, (tx) => settleRenewalPair(tx, p, new Date()));
+      let ownAccount = '';
 
       it('兩個組織各寫一筆，同一個編號；重複執行只做一次；兩個組織加總不變', async () => {
         const p = await pair({ renewalOrg: env.orgB });
         await env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId: p.sourceCaseId, to: env.orgB }));
+        // 新組織還沒有自己的收款帳戶：不轉，不結束
+        expect(await settlePair(p)).toEqual({ settled: false, hold: 'renewal_account_unavailable' });
+        expect(await counts(p)).toEqual(NOTHING);
+        ownAccount = await account(env.orgB);
         expect(await settlePair(p)).toMatchObject({ settled: true, transferred: DEPOSIT });
+        // 新組織的分錄用新組織自己的帳戶，看不到舊組織的帳戶編號
+        const banks = await read<{ account: string }>(env.orgB, p.renewalCaseId, `SELECT account FROM org.ledger_entries WHERE org_id = $1 AND case_id = $2 AND account LIKE 'asset.bank.%'`);
+        expect(banks).toEqual([{ account: `asset.bank.${ownAccount}` }]);
         expect(await settlePair(p)).toEqual({ settled: false, hold: 'source_not_active' });
         expect(await counts(p)).toEqual(ONCE);
         const [out] = await transfersOf(env.orgA, p.sourceCaseId);
@@ -340,7 +613,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
       it('前一手業者讀不到新案件，也讀不到轉出與轉入的紀錄、通知與稽核', async () => {
         const p = await pair({ renewalOrg: env.orgB });
         await env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId: p.sourceCaseId, to: env.orgB }));
-        await settlePair(p);
+        expect(await settlePair(p)).toMatchObject({ settled: true });
         await env.withTx({ kind: 'org', orgId: env.orgA }, async (tx) => {
           const ids = [p.sourceCaseId, p.renewalCaseId];
           for (const table of ['org.deposit_transfers', 'org.ledger_journals', 'org.ledger_entries', 'org.case_events']) {
@@ -349,6 +622,18 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Cas
           expect((await tx.query('SELECT 1 FROM org.cases WHERE id = ANY($1)', [ids])).rows).toEqual([]);
           expect((await tx.query('SELECT 1 FROM org.notifications WHERE link_path = $1', [`/cases/${p.renewalCaseId}`])).rows).toEqual([]);
         });
+      });
+
+      it('新組織有好幾個收款帳戶：沒有設定預設時不知道記在哪一個，不轉；設定之後轉到預設的那一個', async () => {
+        const p = await pair({ renewalOrg: env.orgB });
+        await env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId: p.sourceCaseId, to: env.orgB }));
+        const chosen = await account(env.orgB);
+        expect(await settlePair(p)).toEqual({ settled: false, hold: 'renewal_account_unavailable' });
+        expect(await counts(p)).toEqual(NOTHING);
+        await inOrg(env.orgB, (tx) => tx.query('UPDATE org.cases SET default_deposit_account_id = $2 WHERE id = $1', [p.renewalCaseId, chosen]));
+        expect(await settlePair(p)).toMatchObject({ settled: true, transferred: DEPOSIT });
+        const banks = await read<{ account: string }>(env.orgB, p.renewalCaseId, `SELECT account FROM org.ledger_entries WHERE org_id = $1 AND case_id = $2 AND account LIKE 'asset.bank.%'`);
+        expect(banks).toEqual([{ account: `asset.bank.${chosen}` }]);
       });
     });
 
