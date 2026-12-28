@@ -37,6 +37,7 @@ const ALLOWED_FILES: Record<string, string> = {
   'lib/auth/whoami.ts': '本人的帳號',
   'lib/orgs/members.ts': '自己組織的成員（都是有帳號的人）',
   'lib/contracts/create-draft.ts': '建約的人自己（受託人姓名）',
+  'lib/case-store/party-name-sql.ts': '入帳的登錄者（有帳號，#1591 定出租人看得到），給別的組織時只給帳號名稱',
 };
 
 /** 直接讀帳號名稱的資料庫函式。 */

@@ -74,7 +74,7 @@ interface Managed {
  * 業者備好、一份委託生效（屋主是 mandatorPartyId）、業者在受託的單位上建代管的租賃案件（走 POST /api/contracts），
  * 案件推到 active、合約推到 completed（有設備附件）。
  */
-async function seedManaged(scopes: string[], mandatorPartyId = WANG): Promise<Managed> {
+async function seedManaged(scopes: string[], mandatorPartyId = WANG, tenantEmail = ''): Promise<Managed> {
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: mandatorPartyId });
   const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId, scopes });
   asPractice();
@@ -86,8 +86,8 @@ async function seedManaged(scopes: string[], mandatorPartyId = WANG): Promise<Ma
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
     await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [leaseCaseId]);
     await db.query(
-      `UPDATE org.contracts SET status = 'completed', fields = fields || '{"equipmentAnnex":[{"movableId":"01MVB0000000000000BHVEJFKE","provider":"host","name":"冷氣","quantity":1,"repair":"landlord","note":""}]}'::jsonb WHERE id = $1`,
-      [contractId],
+      `UPDATE org.contracts SET status = 'completed', fields = fields || jsonb_build_object('tenantEmail', $2::text) || '{"equipmentAnnex":[{"movableId":"01MVB0000000000000BHVEJFKE","provider":"host","name":"冷氣","quantity":1,"repair":"landlord","note":""}]}'::jsonb WHERE id = $1`,
+      [contractId, tenantEmail],
     );
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
@@ -117,14 +117,19 @@ describe('出租人是委託人（屋主），業者員工是受託人', () => {
   it('承租人端顯示的出租人是屋主，不是業者的員工', async () => {
     await seedParties();
     await seedPracticeOrg(kit, { orgId: kit.orgA });
-    const { leaseCaseId } = await seedManaged(['repair']);
-    const tenant = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
-      const partyId = await findOrCreateParty(tx, 'tenant@example.com', '承租人');
-      await insertCaseMember(tx, leaseCaseId, { partyId, relation: 'lessee' }, new Date('2026-01-01T00:00:00Z'));
-      return partyId;
-    });
-    const detail = await loadTenantCaseDetail({ kind: 'party', userId: newUlid(), partyId: tenant, requestId: 't' }, leaseCaseId);
-    expect(detail.lessorNames).toEqual(['王先生']);
+    const lessorNames = async (tenantEmail: string) => {
+      const { leaseCaseId } = await seedManaged(['repair'], WANG, tenantEmail);
+      const tenant = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+        const partyId = await findOrCreateParty(tx, 'tenant@example.com', '承租人');
+        await insertCaseMember(tx, leaseCaseId, { partyId, relation: 'lessee' }, new Date('2026-01-01T00:00:00Z'));
+        return partyId;
+      });
+      return (await loadTenantCaseDetail({ kind: 'party', userId: newUlid(), partyId: tenant, requestId: 't' }, leaseCaseId)).lessorNames;
+    };
+    // 簽完的合約上有這位承租人：是合約上寫的屋主姓名
+    expect(await lessorNames('tenant@example.com')).toEqual(['王大明']);
+    // 合約上沒有寫他：看不到出租人的姓名，也不會換成業者的員工（#1783）
+    expect(await lessorNames('someone-else@example.com')).toEqual([]);
   });
 
   it('屋主讀得到自己房子的租賃案件，讀不到業者其他委託人的案件與清單', async () => {

@@ -94,6 +94,15 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
         }
       });
 
+      it('登錄者也是案件成員、主辦組織替他填了姓名：屋主讀到的是他的帳號名稱，不是填的姓名（#1783）', async () => {
+        const caseId = await openedCase(caseKind, [[env.owner, 'lessor'], [env.practice, 'mandatary']]);
+        await env.ownerQuery(`UPDATE org.case_members SET display_name = '主辦填的姓名' WHERE case_id = $1 AND relation = 'mandatary'`, [caseId], env.practice.orgId);
+        await record(caseId, 30000);
+        const [{ display_name: accountName }] = await env.ownerQuery<{ display_name: string }>('SELECT display_name FROM control.parties WHERE id = $1', [env.practice.partyId]);
+        expect((await read(env.practice, caseId))[0].recordedByName).toBe('主辦填的姓名');
+        expect((await read(env.owner, caseId))[0].recordedByName).toBe(accountName);
+      });
+
       it('沖銷：業者沖銷其中一筆之後，屋主讀到同一筆已沖銷，其他欄位也和主辦組織相同', async () => {
         const caseId = await openedCase(caseKind, [[env.owner, 'lessor']]);
         const wrong = await record(caseId, 30000);

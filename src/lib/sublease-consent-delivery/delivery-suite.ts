@@ -212,7 +212,7 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       expect((await lessee(s.caseId)).firstDownloadedAt).not.toBeNull();
     });
 
-    it('上線前更正過 Email、成員列沒有姓名的承租人：收件人的姓名是合約上的乙方姓名（#1783）', async () => {
+    it('上線前更正過 Email、成員列沒有姓名的承租人：收件人的姓名是合約上的承租人姓名（#1783）', async () => {
       const s = await seed();
       const partyId = await correctEmail(s.caseId, s.partyId, freshEmail());
       await correctEmail(s.caseId, partyId, freshEmail());

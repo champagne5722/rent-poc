@@ -24,6 +24,13 @@ export const CASE_PARTY_NAME_SQL = (caseIdExpr: string, partyIdExpr: string, whe
   `coalesce(nullif(coalesce(org.case_party_name(${caseIdExpr}, ${partyIdExpr}, ${when.relation ?? 'NULL'}, ${when.at ?? 'NULL'}), '${MEMBER_NAME_HIDDEN}'), ''), '${MEMBER_NAME_MISSING}')`;
 
 /**
+ * 登錄入帳的人。案件的出租人讀到的入帳要和主辦組織相同（#1591），所以別的組織也看得到登錄者，但只給他的帳號名稱；
+ * 主辦組織替他填的姓名仍然不給。只給入帳的登錄者用，不得拿來顯示案件成員。
+ */
+export const RECORDER_NAME_SQL = (caseIdExpr: string, partyIdExpr: string): string =>
+  `coalesce(org.case_party_name(${caseIdExpr}, ${partyIdExpr}), (SELECT a.display_name FROM control.parties a WHERE a.id = ${partyIdExpr}))`;
+
+/**
  * 幾列成員的姓名用「、」串起，依加入順序。沒有填姓名的不列；有看不到的，最後加一次「沒有權限看姓名」。沒有任何可列的是空值。
  * where 是選哪幾列成員的條件，成員列的別名是 m。
  */
