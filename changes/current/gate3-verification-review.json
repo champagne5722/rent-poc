@@ -24,19 +24,49 @@
       "proof_ref": "src/lib/case-store/handover-concurrency.pg.test.ts 與 handover-return.pg.test.ts，真實 PostgreSQL 18，全部通過"
     },
     {
-      "item": "和 PR #1711 的 migration 0550 放在一起",
-      "status": "verified",
-      "proof_ref": "暫時套用 #1711 的 src 與 db 改動後跑 6 個檔，245 項全部通過，之後移除。這是第一次盲審之前測的，0573 之後沒有重測"
-    },
-    {
-      "item": "完整 CI",
-      "status": "verified",
-      "proof_ref": "commit db93e60 全部通過，28182 項通過、0 失敗、9 項略過，沒有部署：https://github.com/champagne5722/rent-poc/actions/runs/52231272178"
-    },
-    {
       "item": "第一次隔離盲審的五項必改",
       "status": "verified",
       "proof_ref": "每項先寫會失敗的測試再修：src/lib/case-custody-record/boundary-suite.ts、src/app/api/cases/handled-isolation.route.test.ts、src/app/api/cases/mandate-ended-handover.route.test.ts、src/lib/case-store/handover-backfill.test.ts。沒修時的失敗紀錄在 PR #1718 內文。複審還沒做"
+    },
+    {
+      "item": "併入最新 dev（23d8eda，含 #1711 的 0550、#1693、#1686）",
+      "status": "verified",
+      "proof_ref": "commit 7018f6c。兩個衝突檔的解法寫在合併訊息與 PR #1718 的留言；0571 以取代文字的方式改 0550 版的函式，認不得就停下。併版後的完整 CI 見下一列"
+    },
+    {
+      "item": "migration 不換手；部署前印件數；換手與計時器各有開關；換回業者",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/handover-ops.test.ts 16 項（修正前 14 項失敗）；src/lib/case-store/handover-script.pg.test.ts 對真實 PostgreSQL 執行 npm run db:handover 的每個指令；count.sql 在只有 0550 以前結構的真實 PostgreSQL 16 執行成功"
+    },
+    {
+      "item": "舊版程式配新資料庫實跑",
+      "status": "verified",
+      "proof_ref": "node scripts/handover/rehearse-old-code.mjs origin/dev（23d8eda）6 項全過：migration 之後舊版照常運作、結束此案件的出口還在；沒有先換回就退版時屋主與業者都是 404；關掉換手並換回之後出口回來"
+    },
+    {
+      "item": "點交證明簽署中換手，之後撤回或拒簽，屋主當下有下一步",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/handover-certificate-lapse.route.test.ts 6 項（修正前 3 項失敗）。逾期沒有獨立的事件，服務商以撤回回報時走同一條路"
+    },
+    {
+      "item": "屋主接手後紙本簽署，確認頁、個資告知與席位都是屋主",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/owner-paper-signing.route.test.ts（修正前失敗：expected [ 'party_b', 'party_a' ] to deeply equal [ 'party_b' ]）"
+    },
+    {
+      "item": "法規：代管租賃案件簽署中的文件沒有業者以屋主代理人身分簽的席位",
+      "status": "verified",
+      "proof_ref": "逐種查了租賃契約書（線上、紙本）、點交證明、不動產說明書，與還沒接上簽署的押金結算單、退還證明、共有人同意書；結論與出處在 ADR-0124 決議 9 與 PR #1718 的留言，守門測試在 src/lib/signature-routing/rules.test.ts。主控定，沒有律師審過"
+    },
+    {
+      "item": "守門測試、押金警告、第二批通知、重新帶入登記標示",
+      "status": "verified",
+      "proof_ref": "switched-registry-calls-test-kit.ts 接在 handled-elsewhere-routes 等五個測試檔（修正前抓到 registry.reconcile_case_handlers）；owner-deposit-warning、owner-draft-premises 兩個測試檔；handover-ops.test.ts「第二批補交」"
+    },
+    {
+      "item": "完整 CI",
+      "status": "honestly_limited",
+      "proof_ref": "推送後手動執行，執行編號寫在 PR #1718 的留言"
     }
   ],
   "senior_pm_perspective": "委託結束後屋主不必做任何動作就能接著處理租約，承租人不必重簽。畫面還沒有操作入口，所以這一張併入後，屋主實際上還按不到，要等畫面的票。",
@@ -95,17 +125,17 @@
     },
     {
       "ceo_requirement": "上線時委託已無效的既有案件，屋主當下能處理",
-      "delivered_evidence": "src/lib/case-store/handover-backfill.test.ts",
+      "delivered_evidence": "src/lib/case-store/handover-backfill.test.ts（改跑 scripts/handover/run.sql）。換手不在 migration 裡：部署流程在新版能回應之後執行 npm run db:handover -- run，沒有執行時由每日對帳在隔天 00:10 補上",
       "status": "pass"
     },
     {
       "ceo_requirement": "`npm run verify` 通過，CI 全部通過",
-      "delivered_evidence": "npm run verify（Node 26，db93e60）通過：型別檢查、有關的測試 17800 項、node 測試 1181 項、lint，0 失敗。完整 CI（db93e60）28182 項通過、0 失敗：https://github.com/champagne5722/rent-poc/actions/runs/52231272178",
-      "status": "pass"
+      "delivered_evidence": "這一輪的結果寫在 PR #1718 的留言（npm run verify 與手動的完整 CI）",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "第一次隔離盲審是 FAIL，五項必改已修正，等複審。盲審欄位留白",
+      "delivered_evidence": "第一次隔離盲審是 FAIL，五項必改已修正；預審的四項必改已修正。正式的隔離盲審還沒做，盲審欄位留白",
       "status": "honestly_limited"
     }
   ],

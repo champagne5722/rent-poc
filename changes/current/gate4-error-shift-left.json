@@ -3,7 +3,7 @@
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-010",
+      "id": "PE-RENT-017",
       "trigger_condition": "第一版只處理授權那一個交易。送簽、紙本簽署等分成幾個交易的 API，後面的交易沒有切到案件的資料所在的組織，屋主重送時失敗",
       "root_cause": "只看單一交易的授權入口，沒有先列出一個請求會開幾個交易",
       "category": "P3",
@@ -13,7 +13,7 @@
       "new_check_or_test_ref": "src/app/api/cases/owner-handles-lease.route.test.ts"
     },
     {
-      "id": "PE-RENT-011",
+      "id": "PE-RENT-018",
       "trigger_condition": "第一版讓屋主能用這件案件用過的業者帳戶入帳，和驗收條件「不能沿用業者的帳戶」相反",
       "root_cause": "照做法留言實作，沒有逐條和議題的驗收條件比對",
       "category": "P3",
@@ -23,7 +23,7 @@
       "new_check_or_test_ref": "src/lib/case-store/handover-concurrency.pg.test.ts"
     },
     {
-      "id": "PE-RENT-012",
+      "id": "PE-RENT-019",
       "trigger_condition": "新的稽核動作 case.handover 沒有登記，稽核鏈驗證回報 unknown_action",
       "root_cause": "從資料庫函式直接寫稽核，不經過 TypeScript 的動作清單，型別檢查抓不到",
       "category": "P3",
@@ -33,7 +33,7 @@
       "new_check_or_test_ref": "src/lib/case-store/handler-tx.pg.test.ts"
     },
     {
-      "id": "PE-RENT-013",
+      "id": "PE-RENT-020",
       "trigger_condition": "守門測試第一次有 42 支 API 分不出認不認得案件，其中有些是送出的內容不合法，在查案件之前就回 400",
       "root_cause": "寫測試時對每一支 API 都送空內容，沒有先看哪些會先檢查內容",
       "category": "P3",
@@ -43,7 +43,7 @@
       "new_check_or_test_ref": "src/app/api/cases/handled-elsewhere-routes.route.test.ts"
     },
     {
-      "id": "PE-RENT-014",
+      "id": "PE-RENT-021",
       "trigger_condition": "屋主切到業者的組織處理接手的案件時，讀得到業者其他案件的資料（盲審必改 1）",
       "root_cause": "政策只擋已經交出去的案件，沒有擋沒交出去的；隔離測試裡業者只有一件案件，所以測不出來",
       "category": "P3",
@@ -53,7 +53,7 @@
       "new_check_or_test_ref": "src/lib/case-custody-record/boundary-suite.ts"
     },
     {
-      "id": "PE-RENT-015",
+      "id": "PE-RENT-022",
       "trigger_condition": "新委託隔天才開始、或新舊委託並存時，換手與代操作的判斷錯誤（盲審必改 2）",
       "root_cause": "只測接續與隔幾天兩種日期，沒有列出「今天沒有有效的委託」的組合",
       "category": "P3",
@@ -63,7 +63,7 @@
       "new_check_or_test_ref": "src/app/api/cases/mandate-ended-handover.route.test.ts"
     },
     {
-      "id": "PE-RENT-016",
+      "id": "PE-RENT-023",
       "trigger_condition": "回 4xx 時屋主的帳戶仍被鎖定並複製到業者的組織（盲審必改 3）",
       "root_cause": "檢查函式有副作用，而函式回傳失敗時交易照樣提交",
       "category": "P3",
@@ -73,7 +73,7 @@
       "new_check_or_test_ref": "src/app/api/cases/handled-isolation.route.test.ts"
     },
     {
-      "id": "PE-RENT-017",
+      "id": "PE-RENT-024",
       "trigger_condition": "停在退租中的案件換手後不能結案，期間已過、還沒標成到期的委託沒有補換手（盲審必改 4）",
       "root_cause": "把推進留給隔天的排程，沒有照驗收條件的「當下能處理」逐種狀態測",
       "category": "P3",
@@ -83,7 +83,7 @@
       "new_check_or_test_ref": "src/lib/case-store/handover-backfill.test.ts"
     },
     {
-      "id": "PE-RENT-018",
+      "id": "PE-RENT-025",
       "trigger_condition": "換回業者後案件沒有受託人（盲審必改 5）",
       "root_cause": "用席位關閉時間與換手時間相等來找席位，上線前就關閉的找不到",
       "category": "P3",
@@ -93,7 +93,7 @@
       "new_check_or_test_ref": "src/lib/case-store/handover-backfill.test.ts"
     },
     {
-      "id": "PE-RENT-019",
+      "id": "PE-RENT-026",
       "trigger_condition": "修必改 3 時把整段入帳包在 savepoint，示範資料的補寫把自己寫過的案件當成使用者的改動",
       "root_cause": "沒有先查誰依賴交易編號（xmin）。完整 CI 抓到，合併前已修正",
       "category": "P3",
@@ -101,6 +101,56 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/demo-seed/backfill/backfill.history.test.ts"
+    },
+    {
+      "id": "PE-RENT-027",
+      "trigger_condition": "migration 0572 在流量切換之前就把既有案件換手，舊版程式處理不了已換手的案件，屋主與業者都寫不進去；交件檔寫的退版步驟（停用計時器、用同一個函式換回）實際上做不到（預審必改 2）",
+      "root_cause": "只想到新版程式上線之後的行為，沒有把「migration 先跑、流量後切」與退版時的「舊版程式配新資料庫」當成要測的組合；退版步驟是寫出來的，沒有實際執行過",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/handover/rehearse-old-code.mjs、src/lib/case-store/handover-ops.test.ts"
+    },
+    {
+      "id": "PE-RENT-028",
+      "trigger_condition": "點交證明簽署中換手，之後撤回或拒簽，案件停在退租中，屋主要等隔天的每日對帳才有下一步（預審必改 3）",
+      "root_cause": "第一次必改 4 只修了「證明還沒送簽」的情況，沒有把證明失效的每一條路都接上推進",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/handover-certificate-lapse.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-029",
+      "trigger_condition": "屋主接手後紙本簽署，確認頁與個資告知寫前一手業者，屋主被當成對方要點自己的確認連結（預審必改 4）",
+      "root_cause": "紙本簽署的主辦方名稱用 app.org_id、席位用合約的欄位快照，兩處都沒有改看今天的經手方；屋主的流程測試只測線上簽署",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/owner-paper-signing.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-030",
+      "trigger_condition": "屋主讓接手的草稿簽完生效時，程式在屋主的交易裡替整家業者執行換回的對帳（registry.reconcile_case_handlers）",
+      "root_cause": "onCaseActivated 用「案件有來源申請」當成「委託管理案件生效」的條件，代管租賃案件也有來源申請；沒有測試看切過去的交易呼叫了哪些只看 app.org_id 的函式",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-custody-record/switched-registry-calls-test-kit.ts"
+    },
+    {
+      "id": "PE-RENT-031",
+      "trigger_condition": "押金收在業者帳戶的警告在換手後消失；屋主對接手的草稿重新帶入登記標示一律 409；同一件委託第二批補交的案件不發通知（預審「之後再說」4、9、7）",
+      "root_cause": "把業務類型改讀今天的經手規則時，沒有分辨哪些事實屬於收款當時；讀物件事實的函式只看資料所在的組織；通知用「同一件委託已通知過」去重",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/owner-deposit-warning.route.test.ts、owner-draft-premises.route.test.ts、src/lib/case-store/handover-ops.test.ts"
     }
   ]
 }

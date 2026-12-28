@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1594-OWNER-TAKES-OVER",
-  "spec_summary": "委託管理到期的隔天，或提前終止的當下，底下還沒結束的代管租賃案件由屋主經手。條件與起日由資料庫判斷，每日對帳補交漏掉的，同一家業者接續時不換手。屋主照自管記帳、點交、退租、結案與續約，續約的新案件建在屋主自己的組織。代辦帳號的屋主不換手。決定寫在 ADR-0124。",
+  "spec_summary": "委託管理到期的隔天，或提前終止的當下，底下還沒結束的代管租賃案件由屋主經手。條件與起日由資料庫判斷，每日對帳補交漏掉的，同一家業者接續時不換手。屋主照自管記帳、點交、退租、結案與續約，續約的新案件建在屋主自己的組織。代辦帳號的屋主不換手。migration 不換手：既有案件在新版上線之後由 npm run db:handover -- run 換手，部署前用 count 印出件數；換手與每日對帳的計時器各有一個開關，退版前用 revert 換回業者。決定寫在 ADR-0124。",
   "out_of_scope": [
     "畫面",
     "換業者、換持有人",
@@ -9,9 +9,9 @@
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0570～0573",
+      "module": "db/migrations/0570～0574、scripts/handover、.github/workflows/ci-deploy.yml",
       "status": "modify",
-      "conflict_notes": "0570 重新定義 org.case_seats_sending_guard；0571 改到期間重疊的函式，和 PR #1711 的 0550 改同一組函式，後併的一方要重新對照。0573 替每張 org 表加 handled_only 政策，之後新增的 org 表要自己加；PR #1715 與 #1716 有新增表。"
+      "conflict_notes": "0570 重新定義 org.case_seats_sending_guard，並新增 control.switches；0571 改到期間重疊的函式（以取代文字的方式改 0550 的版本）；0572 只補信件的案件編號，不換手；0573 替每張 org 表加 handled_only 政策，之後新增的 org 表要自己加；0574 新增經手紀錄的依據 handover_reverted 與換回的函式。部署流程多兩步：migration 之前印件數、新版能回應之後補換手。還沒合併的 #1715、#1716、#1722 有新增 org 表，後併的一方要補政策，位置列在 PR #1718。"
     },
     {
       "module": "src/lib/authorize、src/lib/access、src/lib/pg/with-tx.ts",
@@ -42,6 +42,11 @@
       "module": "GLOSSARY.md、docs/adr、docs/data-model.md",
       "status": "modify",
       "conflict_notes": "新增 ADR-0124，修訂 ADR-0016、0019、0023、0024、0029、0051、0117、0122。"
+    },
+    {
+      "module": "src/lib/paper-signing、src/lib/inspection-certificates、src/lib/case-ledger、src/lib/premises-mark",
+      "status": "modify",
+      "conflict_notes": "紙本簽署的主辦方與席位、點交證明失效後的推進、押金持有人警告、登記標示的讀取，都改看今天的經手方。#1715 也改 holder-conflicts.ts 附近的查詢，#1740 也改 inspection-records/case-advance.ts。"
     }
   ],
   "knowledge_citations": [
@@ -58,13 +63,13 @@
     {
       "rule_id": "GLOSSARY-SSOT-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "b199e70d2c683b68f4d09dc69b83724b675d47667c5bc0e8914a7e371adaae63"
+      "recorded_sha256": "5cad37207ed3d1fd0505e6e722aa15dddcf013e1ddf8211981dd9067636c2871"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "b199e70d2c683b68f4d09dc69b83724b675d47667c5bc0e8914a7e371adaae63"
+    "GLOSSARY.md": "5cad37207ed3d1fd0505e6e722aa15dddcf013e1ddf8211981dd9067636c2871"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "不是新模組，也不是這次才做的重大決策，因為換手的規則與不可逆的部分已由規格 #1584 定案，這次只照規格實作後端。"
