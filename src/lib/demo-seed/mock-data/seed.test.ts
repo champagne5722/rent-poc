@@ -107,8 +107,7 @@ describe('runMockSeed：帳號、組織與核對', () => {
       };
     });
     // 組織多 2 個是測試環境本來就有的 A、B 組織；規格的 28 個帳號（代辦帳號由代辦申請建立，#1207），再加部署後驗收專用組織的 1 個帳號與 1 個組織（#1059），以及委託案件用的代管業者與屋主各 1 個帳號與 1 個組織，業者多 1 個代管業別與 1 位執業人員（#1188），續約示範的屋主 1 個帳號與 1 個組織（#1475）
-    // 帳號多 1 個是測試環境本來就有的固定帳號（route-test-kit 的 actAs 用的那一位，A、B 組織的管理員）
-    expect(n).toMatchObject({ users: 33, orgs: 18, licenses: 7, employments: 9, pendingEmployments: 1 });
+    expect(n).toMatchObject({ users: 32, orgs: 18, licenses: 7, employments: 9, pendingEmployments: 1 });
     // 規格有 18 個已成立的物件（RE-14 屬代辦帳號，由代辦申請建立，#1207）；再加部署後驗收專用組織的 1 棟（#1059）、委託案件屋主的 1 棟（#1188）與續約示範的 1 棟（#1475）
     expect(n.establishedAnchors).toBe(21);
     expect(n.liveHoldings).toBeGreaterThanOrEqual(17);

@@ -78,8 +78,10 @@ export function actAsError(error: Error): void {
 
 /**
  * 把一位當事人加成組織的成員：沒有帳號就建一個，再加成員資格。直接寫入，回帳號編號。能重複呼叫。
- * 靠在職身分才有的案件成員列（自管租賃與轉租的出租人、受託人、包租案件的承租人、簽章席位），
- * 當事人要還是那個組織的成員才算數（migration 0610）。測試要從別的身分用這種成員列讀案件時，先呼叫這個。
+ * 預設的對象是 actAs() 的固定帳號。reset() 只建當事人，不建帳號與成員資格，需要的測試自己呼叫：
+ * - 靠在職身分才有的案件成員列（自管租賃與轉租的出租人、受託人、包租案件的承租人、簽章席位），
+ *   當事人要還是那個組織的成員才算數（migration 0610）。要從別的身分用這種成員列讀案件的測試。
+ * - 帳號名稱只在當事人有帳號時才顯示（migration 0611 的 org.case_party_name）。要斷言經手人姓名的測試。
  */
 export async function joinOrg(kit: Pick<RouteDb, 'asOwner'>, orgId: string, partyId: string = TEST_PARTY_ID, role: 'admin' | 'staff' | 'viewer' = 'staff'): Promise<string> {
   return kit.asOwner(async (db) => {
@@ -133,19 +135,6 @@ export async function setupRouteDb(): Promise<RouteDb> {
           TEST_PARTY_ID,
         ]),
       );
-      // actAs(orgA)、actAs(orgB) 的使用者是這兩個組織的管理員，所以帳號與成員資格都要真的存在：
-      // - 帳號名稱只在當事人有帳號時才顯示（migration 0611 的 org.case_party_name）。
-      // - 靠在職身分才有的案件成員列（例如建約的人被記成出租人），當事人要還是那個組織的成員才算數（migration 0610）。
-      await asRole(db, 'app_owner', async () => {
-        await db!.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [TEST_USER_ID, TEST_PARTY_ID]);
-        await db!.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $4, 'admin'), ($3, $5, $4, 'admin')`, [
-          newUlid(),
-          kit.orgA,
-          newUlid(),
-          TEST_USER_ID,
-          kit.orgB,
-        ]);
-      });
       state.current = null;
     },
     asOwner: (fn) => asRole(db!, 'app_owner', () => fn(db!)),

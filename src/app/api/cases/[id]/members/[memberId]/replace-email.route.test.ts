@@ -87,12 +87,19 @@ describe('PATCH /api/cases/[id]/members/[memberId]', () => {
     await replaceEmail(req({ email: 'a2@example.com' }), ctx(caseId, a.memberId));
     const b = await addMember(caseId, 'co_lessee', 'b@example.com', '李共同');
     await replaceEmail(req({ email: 'b2@example.com', name: '李新名' }), ctx(caseId, b.memberId));
-    const names = await withTx({ kind: 'control' }, async (tx) =>
-      (await tx.query<{ email: string; display_name: string }>(`SELECT email, display_name FROM control.parties WHERE email IN ('a2@example.com', 'b2@example.com') ORDER BY email`)).rows,
+    // 姓名存在新的成員列，不寫進當事人；當事人的名稱由 email 推導（migration 0611）
+    const names = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+      (
+        await tx.query<{ email: string; member_name: string; account_name: string }>(
+          `SELECT p.email, m.display_name AS member_name, p.display_name AS account_name
+             FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+            WHERE p.email IN ('a2@example.com', 'b2@example.com') ORDER BY p.email`,
+        )
+      ).rows,
     );
     expect(names).toEqual([
-      { email: 'a2@example.com', display_name: '王租客' },
-      { email: 'b2@example.com', display_name: '李新名' },
+      { email: 'a2@example.com', member_name: '王租客', account_name: 'a2' },
+      { email: 'b2@example.com', member_name: '李新名', account_name: 'b2' },
     ]);
   });
 

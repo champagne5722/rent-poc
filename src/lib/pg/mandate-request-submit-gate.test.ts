@@ -580,16 +580,13 @@ describe('物件成立的通知與 email', () => {
   });
 
   it('沒有上傳者可查時，email 寄給組織的每位管理員；沒有管理員時沒有收件人', async () => {
-    // 另建一個還沒有任何成員的組織：測試工具的 A、B 組織已經有固定帳號這位管理員
-    const emptyOrg = newUlid();
-    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '沒有成員的組織')`, [emptyOrg]));
-    expect(await inOrg(emptyOrg, (tx) => establishRecipients(tx, newUlid()))).toEqual([]);
+    expect(await inOrg(kit.orgA, (tx) => establishRecipients(tx, newUlid()))).toEqual([]);
     const adminUser = newUlid();
     const adminParty = newUlid();
     await kit.asOwner(async (db) => {
       await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'admin-a@example.com', '管理員')`, [adminParty]);
       await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [adminUser, adminParty]);
-      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), emptyOrg, adminUser]);
+      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgA, adminUser]);
       // 別的組織的管理員不得出現
       const otherUser = newUlid();
       const otherParty = newUlid();
@@ -597,7 +594,7 @@ describe('物件成立的通知與 email', () => {
       await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [otherUser, otherParty]);
       await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgB, otherUser]);
     });
-    expect(await inOrg(emptyOrg, (tx) => establishRecipients(tx, newUlid()))).toEqual(['admin-a@example.com']);
+    expect(await inOrg(kit.orgA, (tx) => establishRecipients(tx, newUlid()))).toEqual(['admin-a@example.com']);
   });
 
   it('成立點 B（營運者決定後來的成立）：站內通知本文有提示，email 寄給屋主自己。核對被個案停住時什麼都不寄', async () => {
