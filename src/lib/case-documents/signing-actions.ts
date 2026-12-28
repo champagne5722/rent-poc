@@ -4,7 +4,7 @@ import { listCaseDocuments } from '../case-store/documents';
 import { maskEmail } from '../mask-email';
 import { readInOrgTx } from '../org-route';
 import { documentSubject, signing, signingErrorResponse } from '../signing-module';
-import { REQUIREMENT_OF, type CaseDocumentType } from './repository';
+import { REQUIREMENT_OF, type CaseDocument, type CaseDocumentType } from './repository';
 import { documentOfCase, type CaseDocumentRouteCtx } from './route';
 
 // 案件文件（附件二、不動產說明書）簽署中的重寄通知與取得簽署連結（#1292，ADR-0112 決議 4）。
@@ -18,6 +18,20 @@ type Found = { ok: true; subject: ReturnType<typeof documentSubject>; caseId: st
 async function completionMethodOf(caseId: string, type: CaseDocumentType): Promise<{ ok: true; method: string | null } | { ok: false; response: Response }> {
   const read = await readInOrgTx(async (tx) => (await listCaseDocuments(tx, caseId)).find((d) => d.requirementKey === REQUIREMENT_OF[type])?.completionMethod ?? null);
   return read.ok ? { ok: true, method: read.value } : { ok: false, response: read.response };
+}
+
+/** 紙本簽署的文件不能單獨撤回時的說明。 */
+export const PAPER_VOID_REFUSAL = '紙本簽署的文件接在契約書後面一起簽，不能單獨撤回。要撤回時，請撤回契約書';
+
+/**
+ * 紙本簽署的文件不得單獨撤回（#1720）。紙本的附件二沒有自己的簽署任務，狀態跟著契約書走（paper.ts）：
+ * 單獨撤回之後，契約書簽完時它已經不在簽署中，不會跟著完成，案件就停在簽署中。
+ * 讀取失敗時回讀取本身的錯誤。能撤回時回 null。
+ */
+export async function refuseVoidOnPaper(document: Pick<CaseDocument, 'caseId' | 'type'>): Promise<Response | null> {
+  const read = await completionMethodOf(document.caseId, document.type);
+  if (!read.ok) return read.response;
+  return read.method === 'paper' ? jsonError(409, PAPER_VOID_REFUSAL, 'document_paper_signing') : null;
 }
 
 async function findSigningDocument(params: CaseDocumentRouteCtx['params'], action: 'contract.resend' | 'contract.sign_link'): Promise<Found> {

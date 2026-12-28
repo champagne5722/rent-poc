@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
+import { onContractOutcomeForCase } from '@/lib/case-store/contract-subscription';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
@@ -353,5 +354,53 @@ describe('契約書先完成', () => {
     const doc = await sentMasterLease();
     expect((await advance(req('POST', { contract_id: doc.contractId, event: 'completed' }))).status).toBe(200);
     expect((await resendDocument(req('POST'), target(doc))).status).toBe(200);
+  });
+});
+
+// #1720 走進死路 2：紙本的包租契約書簽署中，附件二接在契約書後面一起簽，沒有自己的簽署任務。
+// 單獨撤回附件二之後，契約書簽完時附件二已經不在簽署中，不會跟著完成，案件永遠停在簽署中。
+describe('紙本簽署的附件二不能單獨撤回（#1720）', () => {
+  const stateOf = () =>
+    withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => ({
+      documents: (await tx.query<{ status: string }>(`SELECT status FROM org.documents ORDER BY created_at, id`)).rows.map((r) => r.status),
+      cases: (await tx.query<{ state: string }>(`SELECT state FROM org.cases ORDER BY id`)).rows.map((r) => r.state),
+    }));
+  /** 紙本契約書由出租人確認掃描檔後完成。這裡直接寫完成的結果，和包租附件二的紙本測試相同。 */
+  const completeContractOnPaper = (contractId: string) =>
+    withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      await tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]);
+      await onContractOutcomeForCase(tx, contractId, { type: 'completed' });
+    });
+
+  it('撤回被擋下（409 document_paper_signing），附件二仍在簽署中；契約書簽完後案件生效', async () => {
+    const doc = await sentMasterLease('paper');
+    const res = await voidDocument(req('POST'), target(doc));
+    expect([res.status, (await json(res)).code]).toEqual([409, 'document_paper_signing']);
+    expect(await stateOf()).toEqual({ documents: ['signing'], cases: ['signing'] });
+    await completeContractOnPaper(doc.contractId);
+    expect(await stateOf()).toEqual({ documents: ['completed'], cases: ['active'] });
+  });
+
+  it('線上簽署的附件二照舊可以單獨撤回', async () => {
+    const doc = await sentMasterLease();
+    expect((await voidDocument(req('POST'), target(doc))).status).toBe(200);
+    expect((await stateOf()).documents).toEqual(['voided']);
+  });
+
+  it('修正之前已經卡住的案件（契約書簽完、紙本的附件二被單獨撤回）：單獨重送附件二，線上簽完後案件生效', async () => {
+    const { POST: sendConsent } = await import('./[id]/documents/sublease-consent/send/route');
+    const doc = await sentMasterLease('paper');
+    // 修正後 API 走不到這個狀態，直接用資料層做出來：只撤回附件二，契約書再簽完
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      await tx.query(`UPDATE org.documents SET status = 'voided' WHERE id = $1`, [doc.documentId]);
+    });
+    await completeContractOnPaper(doc.contractId);
+    expect(await stateOf()).toEqual({ documents: ['voided'], cases: ['signing'] });
+
+    const resent = await sendConsent(req('POST'), params({ id: doc.caseId }));
+    expect(resent.status).toBe(200);
+    const documentId = (await json(resent)).data.id as string;
+    expect((await advanceDocument(req('POST', { event: 'signed' }), params({ id: doc.caseId, documentId }))).status).toBe(200);
+    expect(await stateOf()).toEqual({ documents: ['voided', 'completed'], cases: ['active'] });
   });
 });
