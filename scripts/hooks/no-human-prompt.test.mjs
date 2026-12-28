@@ -49,10 +49,6 @@ test('本機：不管，照原本的方式問人', () => {
   assert.equal(run(RM, false), null);
 });
 
-test('設定涵蓋所有工具', () => {
-  assert.equal(entry.matcher, '*');
-});
-
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'no-human-prompt-'));
 
 test('工作目錄在別處（子目錄、repo 外、沒有這支腳本的另一個 repo）照樣拒絕', () => {
@@ -115,33 +111,20 @@ test('執行環境帶了 Node 啟動選項或假的 node，都不會變成放行
   assert.equal(run(RM, true, { extraEnv: { PATH: `${dir}:${process.env.PATH}` } }).decision.behavior, 'deny');
 });
 
-// 設定有沒有真的掛著。上面的測試直接跑指令，看不出型別寫錯或整個被關掉
-function settingsProblems(s) {
-  const groups = s.hooks?.PermissionRequest ?? [];
-  const hook = groups[0]?.hooks?.[0] ?? {};
-  return [
-    s.disableAllHooks === true && 'hook 全部被關掉',
-    (groups.length !== 1 || groups[0].hooks.length !== 1) && '不是剛好一個 hook',
-    groups[0]?.matcher !== '*' && '沒有涵蓋所有工具',
-    hook.type !== 'command' && '型別不是 command',
-    hook.async === true && '不等結果',
-    !(hook.timeout >= 5) && '時限太短',
-  ].filter(Boolean);
-}
-
-test('設定真的掛著；型別、範圍、時限改壞或被關掉都會被抓到', () => {
-  assert.deepEqual(settingsProblems(settings), []);
-  const broken = [
-    (s) => (s.disableAllHooks = true),
-    (s) => (s.hooks.PermissionRequest[0].hooks[0].type = 'prompt'),
-    (s) => (s.hooks.PermissionRequest[0].hooks[0].async = true),
-    (s) => (s.hooks.PermissionRequest[0].hooks[0].timeout = 1),
-    (s) => (s.hooks.PermissionRequest[0].matcher = 'Bash'),
-    (s) => delete s.hooks.PermissionRequest,
-  ];
-  for (const change of broken) {
-    const s = structuredClone(settings);
-    change(s);
-    assert.ok(settingsProblems(s).length > 0, String(change));
-  }
+// 設定整段要一字不差。上面的測試直接跑指令，看不出型別寫錯、多了篩選條件或整個被關掉。要改設定，這裡一起改並重做雲端實測
+test('設定真的掛著，沒有任何會讓它不執行的改動', () => {
+  assert.equal('disableAllHooks' in settings, false);
+  assert.deepEqual(settings.hooks.PermissionRequest, [
+    {
+      matcher: '*',
+      hooks: [
+        {
+          type: 'command',
+          command: 'f="$CLAUDE_PROJECT_DIR/scripts/hooks/no-human-prompt.sh"; [ -f "$f" ] || exit 0; exec /bin/sh "$f"',
+          timeout: 10,
+          statusMessage: '檢查這個動作要不要等人允許',
+        },
+      ],
+    },
+  ]);
 });

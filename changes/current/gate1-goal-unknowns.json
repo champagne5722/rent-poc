@@ -34,7 +34,7 @@
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
       "reviewer_model": "",
-      "basis": "可核對：git diff origin/dev...HEAD 只有 .claude/settings.json、scripts/hooks 的兩個新檔、一份代理文件與 changes/；沒有 src、db 與 migration。"
+      "basis": "可核對：git diff origin/dev...HEAD 排除 changes/ 有五個檔：.claude/settings.json、scripts/hooks 的 no-human-prompt 入口、腳本與測試、docs/agents/implementing.md；沒有 src、db 與 migration。"
     },
     "routine_usability": {
       "assessed": true,
@@ -69,7 +69,7 @@
     "author_model": "Anthropic Claude",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。",
+      "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。本機執行這支 hook 時會短暫顯示狀態文字，已改成不預告結果的說法。",
       "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（已改成只執行本專案的那一支，附反例測試）。",
       "system_reality_checker": "官方文件寫明多個 repo 的雲端工作階段與專案討論串不讀 repo 的 hook；沙盒指令的網路請求不經 PermissionRequest；逾時的 hook 輸出被丟棄。預設分支是 dev，併入後從含本改動的分支開的工作階段才有。有其他程式代替使用者回答允許時（例如 Agent SDK 的宿主），官方文件寫誰先回答就算誰的；沒有宿主的非互動執行可能直接拒絕。這張不保證所有宿主都一樣。",
       "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行；審查發現兩種例外：別的 repo 的同名腳本、執行環境帶進來的 Node 啟動選項或假的 node，能讓輸出變成放行。都已改成固定路徑與清空環境後執行，附反例測試。"
@@ -94,6 +94,11 @@
         "concrete_case": "代理刪一個不是自己建立的檔被拒絕，照拒絕訊息把變數改成完整路徑，再送一次就刪掉了。",
         "consequence_if_ignored": "原本要人點頭的刪除，變成換個寫法就能做，可能刪掉救不回來的東西。",
         "options_ab_and_recommendation": "A（已採用）：被拒絕的刪除一律不准再送，留在原處並回報；測試擋住訊息再出現改寫的教法。B：准許改寫後只刪自己建立的檔；程式無法核對是誰建的，審查不接受。"
+      },
+      {
+        "concrete_case": "有人在設定加了篩選條件、改了型別或關掉 hook，測試照樣全過。",
+        "consequence_if_ignored": "雲端又停在允許畫面，沒人知道保護已經失效。",
+        "options_ab_and_recommendation": "A（已採用）：測試比對整段設定，任何改動都失敗，改的人要一起更新並重做雲端實測。B：逐項列出會失效的改法；列不完。"
       }
     ],
     "premortem_reviewed_by_other_model": false,
