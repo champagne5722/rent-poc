@@ -3,10 +3,10 @@
   "spec_summary": "（1）成員資格：org.case_member_staff_org 回答一列成員靠哪個組織的在職身分（出租人在自管租賃與轉租、受託人、包租案件的承租人、有席位的簽章人員），org.case_member_live 再查當事人是不是那個組織的成員。成員表的 self_read 政策、org.case_relations_of_current_party 與 registry.listing_viewer_is_owner 都多這個條件。不改任何成員列。帳務回應的三個寫入旗標只在經手的組織這條路徑才是 true。（2）姓名：org.case_members 多一欄 display_name，存案件所在的組織替成員填的姓名；org.case_party_name 依序回成員列上的姓名、有帳號時的帳號名稱、空字串。新建的當事人名稱由 Email 推導，編號不帶建立時間。（3）註冊的對等：能不能登錄證書與任職看執業主體有沒有業別通過過驗證；公司或商號看組織自己申報的種類。（4）驗證碼：猜錯的次數記在 control.login_otp_failures，分同一個 Email 加同一個來源、同一個 Email、同一個來源三個桶累計一小時；寄送間隔看同一個 Email 加同一個來源，新的一組不作廢舊的。",
   "out_of_scope": [
     "不做畫面",
-    "不改寫既有的 control.parties.display_name",
-    "不處理屋主組織的成員離開後仍是委託人或出租人",
+    "不改寫既有的 control.parties",
+    "不改屋主那一方的成員列的規則",
     "不做本人修改帳號名稱的入口",
-    "邀請成員的同意流程與審核台的營運者角色只查明，不改行為",
+    "邀請成員的流程與審核台的入口只查明現行規則，不改行為",
     "不合併 #1712、#1713、#1715、#1716、#1718",
     "不修改 DESIGN.md、docs/agents/ui.md、GLOSSARY.md"
   ],

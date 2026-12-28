@@ -40,7 +40,7 @@ const REVIEWED: Record<string, string> = {
   'registry.list_practice_entities': 'n/a：公開的業者清單，只列已驗證的業別',
   'registry.accept_mandate_request': 'n/a：業者接受屋主的申請；申請指到的是已存在的執業主體',
   'registry.create_mandate_request': 'n/a：屋主送出申請，對象是清單上已驗證的業者',
-  'registry.create_proxy_request': 'n/a：要業別已驗證才能代辦，認領方與未驗證的登錄者同樣被擋；回應是否逐位元相同沒有實際比對（PR 的已知缺口）',
+  'registry.create_proxy_request': 'parity：同一個查詢同時要求有執業主體列與對應業別已驗證，認領方與業別還沒驗證的登錄者走同一個分支',
   'registry.mandate_request_link_view': 'n/a：屋主端讀申請連結，依申請上的執業主體',
   'registry.mandate_requests_for_owner': 'n/a：屋主端讀自己的申請',
   'registry.pending_request_for_node': 'n/a：屋主端讀物件上待處理的申請',

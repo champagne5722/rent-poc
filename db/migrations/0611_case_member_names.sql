@@ -9,10 +9,8 @@
 --   - 讀案件裡某個人的姓名一律經 org.case_party_name：成員列上填的姓名 → 當事人有帳號時的帳號名稱 → 空字串。
 -- 已簽的契約不受影響：契約上的姓名在送簽時已經寫進合約欄位與簽署人列，不讀這裡。
 --
--- 既有資料：
---   - 這個 migration 只補新欄位（下面的 DO 區塊），不改 control.parties 的任何一列。
---   - 既有當事人的名稱如果是別的組織在這個修正之前填的，仍留在 control.parties.display_name。
---     要不要改回由 email 推導的名稱，是不可逆的修改，留給使用者決定（PR 的待決定題目），不在這裡做。
+-- 既有資料：這個 migration 只補新欄位（下面的 DO 區塊），不改 control.parties 的任何一列。
+-- 既有的 control.parties 要不要整理是不可逆的修改，不在這裡做，由使用者另外決定。
 
 ALTER TABLE org.case_members ADD COLUMN display_name text
   CONSTRAINT case_members_display_name_not_blank CHECK (display_name IS NULL OR btrim(display_name) <> '');
