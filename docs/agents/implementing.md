@@ -47,6 +47,7 @@
 - 沒有任何改動時，印出「沒有相關的測試」，結束碼 0。型別檢查照跑。有改動時一定跑整組 node 測試，所以不會出現「範圍無法判斷又沒跑到任何測試」。
 - 任何一項實際失敗，結束碼非 0；其餘項照樣跑完，讓一次看到全部的失敗。
 - 本機驗證腳本判讀：`npm run verify` 跑有關測試，`npm run verify:full` 跑完整測試；輸出末行 `RESULT mode=` 若有任何一項 `名稱=數字` 不為 0、`ran=no`（未實際跑測試），或 node／shell 測試結束碼為 0 卻缺少摘要（`tests N`、「通過 N，失敗 M」），皆不得視為驗證通過。原舊本機完成檢查掛鉤已於 2026-12-27 退役，合併前的自動化測試改由 GitHub Actions `gates.yml`（`script-tests`）與 `ci-deploy` 強制把關。
+- `RESULT mode=` 那一行的 `node=` 是 verify 實際使用的 Node 版本。`scripts/verify.sh` 會把系統路徑排在前面，自己在 `PATH` 指定的 Node 不算數；回報用了哪一版時必須照這一欄寫。這一版跑不了 `node --test` 的旗標時，node 測試那一項不會是 0。
 
 ## 久的命令與背景行程（#1006）
 

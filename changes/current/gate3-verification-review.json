@@ -41,22 +41,27 @@
     {
       "item": "完整 ci-deploy（手動啟動，不部署）",
       "status": "verified",
-      "proof_ref": "執行 52252946929，commit 4486640，結論通過。12 片測試共 1248 個測試檔通過、1 個略過，28331 項通過、9 項略過（這次沒有新增或修改略過條件）；static、image、slop、usability 通過；check 的「確認真實 PostgreSQL 的測試有執行」通過。先前三次：52246656823（ec5ab38）失敗 23 個測試檔、52250933229（ba6d34d）失敗 2 項，都已修正；52252568189（adb9f32）由建置者取消"
+      "proof_ref": "執行 52252946929，commit 4486640，結論通過。12 片測試共 1248 個測試檔通過、1 個略過，28331 項通過、9 項略過（這次沒有新增或修改略過條件）；static、image、slop、usability 通過；check 的「確認真實 PostgreSQL 的測試有執行」通過。先前三次：52246656823（ec5ab38）失敗 23 個測試檔、52250933229（ba6d34d）失敗 2 項，都已修正；52252568189（adb9f32）由建置者取消。之後合併過一次 dev（bea623c，含 #1723），對合併後的 head 再跑的執行編號寫在 PR 內文"
     },
     {
       "item": "npm run verify（本機）",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "整體結果是失敗（run=1），原因是環境。第一次：測試階段在排程的 1500 秒上限被結束，只驗到型別檢查。重跑（commit 0198d16，把上限調高，85 分 41 秒）：型別檢查通過；vitest 通過（由有關的 208 個檔帶出 719 個測試檔，621 個通過、98 個略過；13850 項通過、1754 項略過，這次本機沒有接資料庫，真實 PostgreSQL 的測試沒有跑）；改到的 82 個檔 lint 通過；node 測試階段沒有執行（結束碼 9）：scripts/verify.sh 把系統路徑排在前面，這個容器的系統 Node 是 22，不認得 --test-global-setup"
+      "proof_ref": "整體結果是失敗（run=1），原因是環境。verify 實際用的是容器的 Node 22（指定的 Node 26 被 scripts/verify.sh 的路徑順序蓋掉），所以下面通過的階段都是在 Node 22 上跑的。第一次：測試階段在排程的 1500 秒上限被結束，只驗到型別檢查。重跑（commit 0198d16，把上限調高，85 分 41 秒）：型別檢查通過；vitest 通過（由有關的 208 個檔帶出 719 個測試檔，621 個通過、98 個略過；13850 項通過、1754 項略過，這次本機沒有接資料庫，真實 PostgreSQL 的測試沒有跑）；改到的 82 個檔 lint 通過；node 測試階段沒有執行（結束碼 9）：scripts/verify.sh 把系統路徑排在前面，這個容器的系統 Node 是 22，不認得 --test-global-setup"
     },
     {
       "item": "整組 node 測試（scripts/hooks、scripts/ci、scripts/demo-reset）",
       "status": "verified",
-      "proof_ref": "verify 裡沒有執行，改用 Node 26 以同一組旗標直接跑：1199 項，1194 項通過、0 項失敗、5 項略過。ci-deploy 不跑這一類，只有本機的結果"
+      "proof_ref": "verify 裡沒有執行。CI 的 script-tests（gates.yml，npm run test:scripts）在 commit 00354b0 通過：執行 52268340949，1199 項，1194 項通過、0 項失敗、5 項略過。本機另外用 Node 26 以同一組旗標直接跑，結果相同"
     },
     {
       "item": "Cloud Run 實際帶的 X-Forwarded-For、真實跨連線並行登入、既有資料量下讀取政策多一次查詢的時間",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "沒有實測"
+    },
+    {
+      "item": "已定事項對照表（docs/decisions/register.json，#1723 併入 dev 後新增的交件前必查）",
+      "status": "verified",
+      "proof_ref": "70 條裡和這次有關的是 S10（屋主姓名的遮罩）、S19（合約用法定名稱）、S51（屋主在合約頁看得到的內容）。這次沒有改遮罩、合約欄位與合約頁，三條的狀態都沒有因此改變，沒有衝突，所以沒有改表"
     }
   ],
   "senior_pm_perspective": "對組織：移除成員就夠了，不必逐件處理他經手的案件，其他人照常工作。對承租人：姓名只留在加他的那個組織的案件裡。對業者：註冊後要等業別通過驗證才能登錄執業人員，開通變慢，這是為了讓註冊試不出別人的統編所付的代價，要不要換成另一個做法由使用者決定。對使用者：別人替你要驗證碼不再讓你登不進去；合計上限滿了的時候畫面沒有說明，容易誤以為自己輸入錯。既有資料：沒有刪改任何一列，所以有一部分舊成員的姓名會是空的，既有的當事人表也還沒整理。",
@@ -105,7 +110,7 @@
     },
     {
       "ceo_requirement": "migration 編號從 0610 起；從最新 dev 開分支；不合併排隊中的 PR，列出合併後要一起檢查的地方",
-      "delivered_evidence": "0610 到 0613；分支起點 4060211，之後合併過一次 dev（ca6f559，含已併入 dev 的 #1712、#1713）；PR 內文「和排隊中的 PR 的關係」",
+      "delivered_evidence": "0610 到 0613；分支起點 4060211，之後合併過兩次 dev（ca6f559 含已併入的 #1712、#1713；bea623c 含 #1723），衝突都只在 changes/；PR 內文「和排隊中的 PR 的關係」",
       "status": "pass"
     },
     {
@@ -120,7 +125,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI 都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "完整 CI：執行 52252946929，commit 4486640，通過，並從 12 片的記錄確認新增的測試檔都有執行。npm run verify：型別檢查、vitest、lint 通過，node 測試階段因為容器的 Node 版本沒有執行，整體結果是失敗；node 測試另外用 Node 26 直接跑過",
+      "delivered_evidence": "完整 CI：執行 52252946929，commit 4486640，通過，並從 12 片的記錄確認新增的測試檔都有執行。npm run verify：實際用的是 Node 22；型別檢查、vitest、lint 通過，node 測試階段沒有執行，整體結果是失敗。node 測試由 CI 的 script-tests 跑過（執行 52268340949）",
       "status": "honestly_limited"
     },
     {

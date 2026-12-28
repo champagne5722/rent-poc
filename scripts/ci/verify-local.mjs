@@ -86,7 +86,7 @@ export function realRun(step, cwd, spawn = spawnSync) {
 }
 
 /** run(step) → { status, output }。回傳結束碼。 */
-export function runVerify({ full, scope, run, log }) {
+export function runVerify({ full, scope, run, log, nodeVersion = process.version }) {
   const rc = {};
   let testsRan = false;
   const step = (name, label, extra = {}) => {
@@ -125,7 +125,9 @@ export function runVerify({ full, scope, run, log }) {
   }
   const failed = Object.entries(rc).filter(([, s]) => s !== 0).map(([n]) => n);
   // ran：有沒有真的跑到測試。完成檢查看這個欄位，沒跑到測試的 verify 不記成測試通過（#1006）
-  log(`RESULT mode=${full ? 'full' : scope.mode} ${Object.entries(rc).map(([n, s]) => `${n}=${s}`).join(' ')} ran=${testsRan ? 'yes' : 'no'}`);
+  // node：verify 實際使用的 Node 版本。scripts/verify.sh 會把系統路徑排在前面，呼叫的人自己指定的 PATH 不算數；
+  // 回報版本時照這一欄寫，不照自己指定的寫（錯誤歷史 PE-RENT-016）
+  log(`RESULT mode=${full ? 'full' : scope.mode} ${Object.entries(rc).map(([n, s]) => `${n}=${s}`).join(' ')} node=${nodeVersion} ran=${testsRan ? 'yes' : 'no'}`);
   return failed.length === 0 ? 0 : 1;
 }
 

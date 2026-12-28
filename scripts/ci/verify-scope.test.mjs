@@ -474,6 +474,17 @@ test('realRun：用真的 spawn 跑不存在的指令也回傳非 0', () => {
   assert.notEqual(r.status, 0);
 });
 
+test('runVerify：RESULT 行寫出實際使用的 Node 版本，不是呼叫的人指定的版本（PE-RENT-016）', () => {
+  const out = [];
+  const scope = { mode: 'none', vitestFiles: [], nodeGlobs: [], shellTests: [], lintFiles: [], reasons: [], message: MSG_NONE };
+  runVerify({ full: false, scope, run: () => ({ status: 0, output: '' }), log: (l) => out.push(l), nodeVersion: 'v22.24.0' });
+  assert.match(out.at(-1), /^RESULT mode=none .* node=v22\.24\.0 ran=no$/);
+  // 沒有指定時取執行 verify 的那個 Node
+  const real = [];
+  runVerify({ full: false, scope, run: () => ({ status: 0, output: '' }), log: (l) => real.push(l) });
+  assert.ok(real.at(-1).includes(` node=${process.version} `));
+});
+
 test('runVerify：RESULT 行寫 ran=yes 或 ran=no，完成檢查靠它判斷有沒有跑到測試', () => {
   const none = harness({ scope: { mode: 'none', vitestFiles: [], nodeGlobs: [], shellTests: [], lintFiles: [], reasons: [], message: MSG_NONE } });
   assert.match(none.out.at(-1), /^RESULT mode=none .*ran=no$/);
