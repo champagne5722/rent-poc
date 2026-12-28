@@ -1,62 +1,41 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
+  "spec_summary": "新增 PermissionRequest hook：雲端工作階段裡要人按允許的動作自動拒絕並說明改法，只拒絕不放行；本機不受影響；AskUserQuestion 與 ExitPlanMode 不攔。implementing.md 寫明 hook 與限制。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "不改本機對話的行為",
+    "不自動放行任何動作",
+    "不攔 AskUserQuestion 與 ExitPlanMode",
+    "不改產品程式、資料庫與畫面",
+    "不改其他既有 hook"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
+      "module": ".claude/settings.json",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "conflict_notes": "新增 PermissionRequest 段落。matcher 是所有工具；只在 Claude Code 需要允許決定時執行。既有的 SessionStart 與 PreToolUse 不改。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "scripts/hooks",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "conflict_notes": "新增 no-human-prompt.mjs 與測試檔；由現有的 script-tests 執行。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": "docs/agents/implementing.md",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
+      "conflict_notes": "重命令一節加一段說明。"
     },
     {
-      "module": "docs/manual",
+      "module": "changes",
       "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
-    },
-    {
-      "module": "docs/design-atlas",
-      "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
-    },
-    {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
+      "conflict_notes": "本案交件檔；PE-RENT-031 結轉到 error-history.json。"
     },
     {
       "module": "src、db",
       "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "不改。"
     },
     {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
-    },
-    {
-      "module": "DESIGN.md",
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
       "conflict_notes": "只引用。"
     }
@@ -84,6 +63,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "開發工具的單一 hook，沒有新模組或產品流程。",
   "external_benchmark": null
 }

@@ -74,6 +74,8 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 
 重命令有五種：vitest、eslint、tsc、`next dev`、`next build`。直接執行它們會被專案的 PreToolUse hook 擋下（`.claude/settings.json`，判斷邏輯在 `scripts/hooks/guard-heavy.mjs`）。被擋時，訊息會寫出正確的命令。
 
+雲端工作階段裡，要人按允許的動作（包含改 `.claude/` 的設定檔）由 `scripts/hooks/no-human-prompt.mjs` 自動拒絕並說明改法；它只拒絕、不放行，本機與 `AskUserQuestion`、`ExitPlanMode` 不受影響。限制：工作階段有第二個 repo（開始時就有或中途加入）時，[官方設定文件](https://code.claude.com/docs/en/settings)寫明 repo 的 hook 不會讀，這時照舊停下來問人。
+
 | 要做的事 | 命令 | 成本 |
 |---|---|---|
 | 完整測試 | `npm test` | 4 GB |

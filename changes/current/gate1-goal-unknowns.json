@@ -1,32 +1,31 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "business_problem": "文件與用詞表寫法互相矛盾或已過時：已定還沒做的事寫得像已經有，舊決定沒有標明被取代。做事的人與代理照舊文件做，使用者定過的事就會漏掉。",
+  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
+  "business_problem": "雲端工作階段沒有人在旁邊時，遇到要人按允許的動作會停著等。先前雲端工人多次停在允許畫面，有的停了一小時以上沒有人知道，使用者得一直被問。",
   "p1_success": {
-    "primary_metric": "盤點的文件校正項目改成現況或標明狀態的比例，由 0% 變成 100%（第 4 到 7、17 到 29、38 項，共 18 項；不改的寫明原因）。",
+    "primary_metric": "本專案單一 repo 的雲端工作階段、讀得到這個 hook 時，要人按允許的呼叫停下來等人的次數為 0。目前只實測過三種呼叫（變數組路徑的 rm、get_environment、修改 .claude/settings.json），沒有長期統計。",
     "counter_metrics": [
-      "程式行為改變 0 處",
-      "使用者原話被改 0 處",
-      "決策紀錄舊內容被改寫 0 處"
+      "本機行為改變 0 處",
+      "hook 回傳放行 0 次",
+      "原本自動執行的呼叫被拒絕 0 次"
     ],
-    "stop_loss_line": "要改程式行為、畫面文字或使用者原話才能完成時，停下並在議題留言。",
-    "exception_escape_hatch": "只改文件與加一支只讀文件的測試檔，整張 PR 可以直接還原。",
-    "error_and_edge_handling": "每一項動手前查程式、文件或議題；查不到或不成立就不改，寫在 PR。",
-    "verification_timing": "開 PR 前跑腳本測試與引用文件的測試；合併前另一家模型盲審。",
-    "if_p_then_q": "如果文件照現況寫、沒做的標明沒做，之後寫規格與拆票的人就不會把舊內容當成要做的事，也不會以為已經做好。",
+    "stop_loss_line": "原本自動執行的呼叫被拒絕，或任何情況下 hook 回傳放行時，移除設定檔裡的 PermissionRequest 段落。",
+    "exception_escape_hatch": "本機不受影響；要人決定的事改在本機或設定頁做。整個改動能直接還原。",
+    "error_and_edge_handling": "hook 找不到腳本或 node 時結束碼 0、沒有輸出；逾時或出錯時輸出被丟棄。這些情況照原本方式詢問（工作會停下來），不會放行。",
+    "verification_timing": "開 PR 前跑腳本測試與 npm run verify；合併前另一家模型盲審。",
+    "if_p_then_q": "如果要人按允許的呼叫立刻得到拒絕與改法，雲端工作就能換寫法繼續做完，使用者不必一直回覆。",
     "out_of_scope": [
-      "不改程式行為",
-      "不改畫面文字、信件、選單與產品名稱（之後做）",
-      "不改使用者原話",
-      "不改寫決策紀錄的舊內容，只加註",
-      "不重新發佈公開的知識庫",
-      "不做已定事項對照表與檢查（#1734，已併入 dev）"
+      "不改本機對話的行為",
+      "不自動放行任何動作",
+      "不攔 AskUserQuestion 與 ExitPlanMode",
+      "不改產品程式、資料庫與畫面",
+      "不改其他既有 hook"
     ],
-    "stakeholder_win_win": "使用者看文件就知道哪些定了還沒做；代理照文件做不會走回舊方向。"
+    "stakeholder_win_win": "使用者不必守著允許畫面；工作者拿到明確的改法，不空等。"
   },
   "p2_direction": {
-    "restated_problem": "把文件校正到和已定事項一致：現況寫現況，沒做的標「已定、還沒做」，舊的標「歷史文件」或「已被哪一份取代」。",
+    "restated_problem": "雲端工作停下來等人按允許的次數太多，使用者沒辦法一直回覆；要讓工作不必等人。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "使用者 2026-12-28 原話「然後確保後續不要再漏，把錯誤的地方都校正」（出處：https://github.com/champagne5722/rent-poc/issues/1723 的留言 8142203647）。這句是對目標的指示；以它作為方向已對齊的依據，是主控 Potato 2026-12-28 派工決定的。",
+    "conversation_alignment_basis": "使用者 2026-12-29 原話「但頻率很高 怎麼可能我一直問你 想辦法解決」（由派工內容轉述）。這句確認的是目標；自動拒絕這個做法是工作者選的，使用者沒有個別確認。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -34,29 +33,29 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff origin/dev...HEAD 沒有 .ts、.tsx、.sql 檔，.mjs 只新增 scripts/ci/doc-status-consistency.test.mjs（只讀文件的測試；盲審 PASS 之後才加，沒有經過整份盲審，之後做過指定複查），src 底下只動 src/lib/tenant/README.md 的說明；沒有 migration、API 與設定檔。整張 PR 能直接還原。"
+      "reviewer_model": "",
+      "basis": "可核對：git diff origin/dev...HEAD 只有 .claude/settings.json、scripts/hooks 的兩個新檔、一份代理文件與 changes/；沒有 src、db 與 migration。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：畫面、信件與選單的程式沒有改。會變的是手冊讀者看到的說明：除了帳號頁改掉「承租人沒有帳號，不登入平台」這句和現況矛盾的說明，其餘只加過渡提示；步驟與畫面引文不改（manual-accounts、manual-account-check 測試比對示範帳號）。圖冊動 D-22 與 D-26 兩張，三個檔一起改並目視。"
+      "reviewer_model": "",
+      "basis": "可核對：產品畫面沒有改。改變的是雲端工作階段裡代理遇到允許畫面時的行為。"
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新流程。四種免登入連結的規則寫在 #1588，這張只把它記回用詞表與決策紀錄，不實作。"
+      "basis": "沒有新的產品流程。"
     },
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的商業決定。D-22 拿掉「估值」是同步使用者 2026-12-25 的「現值不會進來」（#1587，主控轉述）；D-26 改成 shadcn/ui 官方元件是同步使用者 2026-12-23、2026-12-25 的決定（ADR-0119、ADR-0121）。四種連結的期限與第四種用途是主控在 #1588 補充的。範圍是以「同意確認、四種免登入、四種連結、四種用途、30 天」搜尋到、寫到這些內容的現行文件：GLOSSARY.md 的連結失效畫面、免登入連結、合約交付連結、點交確認連結、同意確認連結五個詞條，加上報修連結；ADR-0100 的修訂表與 ADR-0121 的加註；PRODUCT.md 的使用者段；docs/agents/ui.md；圖冊更新紀錄的 D-24。這 11 處都在同一處寫明是主控補充。沒搜到的寫法不在這個範圍。"
+      "basis": "開發工具的行為，沒有商業決定。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。知識庫不重新發佈，發佈前仍要使用者同意。"
+      "basis": "沒有付費、刪除資料或對外發佈。"
     }
   },
   "ceo_approvals": [
@@ -67,32 +66,32 @@
     }
   ],
   "premortem_unknowns": {
-    "author_model": "claude-sonnet-5-6",
-    "reviewer_model": "OpenAI gpt-6.1-terra",
+    "author_model": "Anthropic Claude",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "讀的人照過時指引讓承租人登入，或反過來以為現在就不能登入。處置：掃 git 追蹤的 md、html、svg、json、yml、yaml、txt 共 735 檔（在 2670107 掃的，不含 #1734 之後併入的檔；也不含 changes/、package-lock 與名為 results.json 的檔），命中 313 處、100 檔。第一次只掃到 718 檔，漏了 17 份中文檔名的研究文件；補掃後那 17 份講的是競品、法規與市場，沒有教承租人登入，不用標。做法是找「承租人、租客、房客」和「登入、帳號、驗證碼、入口、端、頁」相鄰，以及 /tenant。逐類處理：(1) 手冊裡掃到的、教承租人登入的頁有過渡提示，這次再補通知、疑難排解、退租三頁；只連到這些頁、自己沒有教登入的頁不補，因為提示在連過去的那一頁。(2) 研究、交接與舊介面量測共 18 份在檔頭標「歷史資料」，內文不改。(3) src 底下的 README 與 .claude 的版型規則描述現在的程式，現在仍然成立，不補；退場時由 #1630 一起改。(4) 舊決策紀錄（0019、0028、0050、0051、0117 等）的承租人端由 ADR-0100 與 ADR-0022 的註記統一說明，不逐份加。限制：這是關鍵字掃描，換了說法的句子掃不到，所以不能說沒有遺漏；手冊的兩張模組圖仍寫「承租人端」，那是現在有的入口。",
-      "extreme_edge_tester": "手冊裡的示範帳號與畫面引文有測試比對，改動不新增帳號、不改引號內的畫面文字。",
-      "system_reality_checker": "只看改了哪些檔案類型不夠，兩份正本會各說各話。已經發生過：連結失效畫面在用詞表被縮成只有邀請信，程式卻有四種連結在用；圖冊寫「四種連結的決定沒有改」，#1588 其實修訂了 ADR-0100；D-26 寫「沒有畫元件庫」，圖上卻寫 ReUI；PRODUCT.md 與用詞表寫主約「經法務審閱」，程式每一版都是未審閱。處置：以改到的每個詞、每個狀態為單位，對 GLOSSARY.md、ADR、規格、手冊、圖冊與程式做對照表，放在 PR 留言。第三次盲審又抓到一種：用原決議推定現況。ADR-0014 的加註寫承租人「仍登入讀押金台帳」，程式其實是：承租人的頁面沒有押金台帳（收取、扣抵、返還的紀錄與餘額），但下載的合約裡看得到押金條款（src/app/tenant/cases/[id]/page.tsx、src/components/TenantCaseView.tsx、src/lib/contract-clauses.ts）。第四次又把「頁面沒有台帳」寫成「在平台上看不到押金」，範圍太大，已縮成上面這句。同一種錯自己再找到兩處：ADR-0026 的權源狀態沒有接進承租人的頁面；用詞表寫合約交付連結 30 天，已做的附件二連結其實是 7 天、最多 20 次。處置：這張新加的「現在是這樣」逐句對到程式位置，清單放在 PR 留言；對不到的改掉或寫沒查到。",
-      "business_guardrail_auditor": "repo 公開；改動不寫個資、金鑰、本機路徑與漏洞細節。風險在歸因：把主控補充寫成使用者決定，之後的人就不會再確認。D-22、D-26 是把定案的圖同步到使用者已定的決定，依據寫在圖冊更新紀錄，不是新的商業決定。D-24 的報修期限和 #1588 不同，但 #1588 那一條是主控補充，所以依圖冊規則 1 不改圖，只寫明差異。引用 #1588 的現行文件，凡是寫到連結期限、第四種用途或退場做法的，要在同一處寫明是主控補充。"
+      "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。",
+      "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（尚未修，見 PR）。",
+      "system_reality_checker": "官方文件寫明多個 repo 的雲端工作階段與專案討論串不讀 repo 的 hook；沙盒指令的網路請求不經 PermissionRequest；逾時的 hook 輸出被丟棄。預設分支是 dev，併入後從含本改動的分支開的工作階段才有。",
+      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行，不會擴大任何權限；上一項找到的缺口例外，修掉前不應併入。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "校正時把主控解讀寫成使用者原話。",
-        "consequence_if_ignored": "之後的人把沒問過的事當成定案。",
-        "options_ab_and_recommendation": "A（採用）：只寫查得到的原話與日期，其餘寫「主控」。B：略過出處，之後無法查核。"
+        "concrete_case": "工作階段 cd 進另一個放了 scripts/hooks/no-human-prompt.mjs 的 repo，之後出現允許畫面。",
+        "consequence_if_ignored": "那個 repo 的程式被執行，而且能替使用者放行。",
+        "options_ab_and_recommendation": "A（建議）：指令只用 $CLAUDE_PROJECT_DIR 找腳本，差異與測試在 PR，需在本機套用。B：維持現狀，靠代理不進不明的 repo；擋不住。"
       },
       {
-        "concrete_case": "狀態標籤或取代關係判錯，或用決議推定現況：把決議寫過的事當成系統已經有。例如 ADR-0014 決議 2 寫承租人讀押金台帳，加註卻寫成承租人目前讀得到；實際上承租人的頁面沒有押金台帳（收取、扣抵、返還的紀錄與餘額），但下載的合約裡看得到押金條款。",
-        "consequence_if_ignored": "之後的人照錯的標籤停掉該做的事，或重做已經定案的事。",
-        "options_ab_and_recommendation": "A（採用）：「決議存在」和「現在已做」分開核對。決議看檔頭與議題；現況看承租人實際的頁面、API 與手冊，並記下程式位置。查不到就不寫成現況，在 PR 寫明。「沒有、看不到、都」只寫到查過的範圍。B：照決議或盤點清單直接寫，錯了不會有人發現。"
+        "concrete_case": "使用者正在看雲端對話，要代理做一件本來就要人按允許的事。",
+        "consequence_if_ignored": "該動作在雲端做不成，使用者得改到本機或設定頁。",
+        "options_ab_and_recommendation": "A（建議）：維持全部拒絕，符合不要一直問的要求，限制寫在文件。B：列出少數工具不攔；工作者在沒人看時又會停住。"
       },
       {
-        "concrete_case": "用詞表本身和還沒加註修訂的決策紀錄衝突，或文件、圖與用詞表互相矛盾。例如用詞表照 #1588 寫點交確認後期限內仍能看，ADR-0100 決議 7 卻寫確認後失效；D-22 曾畫估值在現在做，用詞表寫不做。",
-        "consequence_if_ignored": "以用詞表為準就等於用沒有交代來源的文字蓋掉原決議；以決策紀錄為準又會照舊規則做。兩邊都找不到修訂的紀錄。讀不同檔案的人得到相反的規格。",
-        "options_ab_and_recommendation": "A（採用）：先讀原決議，再查有沒有後來的規格修訂它，確認是誰定的、規則何時起算、程式做了沒；有修訂就在原決策紀錄檔頭加修訂註記，用詞表同時標明原定與補充；查不到修訂的，以原決議為準並改用詞表。改一處時用詞掃全部現行文件與圖。B：一律以用詞表為準，錯的用詞表會蓋掉決議。"
+        "concrete_case": "工作階段中途加了第二個 repo，或在專案討論串裡執行。",
+        "consequence_if_ignored": "hook 沒有讀到，工作照舊停在允許畫面，卻以為已經解決。",
+        "options_ab_and_recommendation": "A（建議）：文件寫明限制，需要時另查環境層級的設定是否可行（沒有查證）。B：在每個 repo 各放一份；依官方文件，多 repo 工作階段一樣不讀。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後才補的，不是開工前做的。另一家模型在盲審報告定稿之後才讀這一份，共五次：前兩次隔離盲審都是 FAIL，要求補掃描範圍、未知與風險依據；第三次盲審（commit 7f2d2ac0）FAIL，要求不能用原決議推定現況，並把「文件都標明不是使用者定的」縮到查過的範圍；同一位審查者的延續複查（df55e7a0）FAIL，指出「在平台上看不到押金」範圍過大；延續複查（fbd47789）PASS，審查者寫明「此結論只針對該修正，不代表整張文件複查通過」。第三次的報告認為四個角色與三項未知涵蓋了查出的錯，技術可行性與沒有新流程的分類有依據；沒有驗證圖的目視結果、實際營運影響與對照表。原文：https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142191054、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8142755801、https://github.com/champagne5722/rent-poc/pull/1724#issuecomment-8143426114"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }

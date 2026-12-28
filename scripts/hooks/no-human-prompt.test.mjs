@@ -2,20 +2,23 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { decide } from './no-human-prompt.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const settings = JSON.parse(fs.readFileSync(`${ROOT}/.claude/settings.json`, 'utf8'));
 const entry = settings.hooks.PermissionRequest[0];
 
 // 照設定檔裡真正掛的那一行跑，設定拿掉或路徑寫錯都會失敗
-function run(payload, remote) {
-  const env = { ...process.env };
+function run(payload, remote, { cwd = ROOT, projectDir = ROOT, command = entry.hooks[0].command } = {}) {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: projectDir };
   delete env.CLAUDE_CODE_REMOTE;
   if (remote) env.CLAUDE_CODE_REMOTE = 'true';
-  const r = spawnSync('sh', ['-c', entry.hooks[0].command], {
-    cwd: ROOT,
+  const r = spawnSync('sh', ['-c', command], {
+    cwd,
     input: typeof payload === 'string' ? payload : JSON.stringify(payload),
     encoding: 'utf8',
     env,
@@ -46,4 +49,44 @@ test('本機：不管，照原本的方式問人', () => {
 
 test('設定涵蓋所有工具', () => {
   assert.equal(entry.matcher, '*');
+});
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'no-human-prompt-'));
+
+test('工作目錄在別處（子目錄、repo 外、沒有這支腳本的另一個 repo）照樣拒絕', () => {
+  const outside = tmp();
+  const otherRepo = tmp();
+  assert.equal(spawnSync('git', ['init', '-q', otherRepo]).status, 0);
+  for (const cwd of [`${ROOT}/scripts/hooks`, outside, otherRepo]) {
+    assert.equal(run(RM, true, { cwd }).decision.behavior, 'deny', cwd);
+  }
+});
+
+test('很大的輸入照樣拒絕', () => {
+  const big = { tool_name: 'Write', tool_input: { content: 'x'.repeat(5_000_000) } };
+  assert.equal(run(big, true).decision.behavior, 'deny');
+});
+
+// 下面兩種情況沒有輸出，Claude Code 照原本的方式詢問（工作會停下來），但不會放行
+test('找不到腳本：結束碼 0、沒有輸出', () => {
+  const empty = tmp();
+  assert.equal(run(RM, true, { cwd: empty, projectDir: empty }), null);
+});
+
+test('找不到 node：結束碼 0、沒有輸出', () => {
+  const PREFIX = '/opt/homebrew/bin:/usr/local/bin:$PATH';
+  assert.ok(entry.hooks[0].command.includes(PREFIX));
+  const command = entry.hooks[0].command.replace(PREFIX, '/nonexistent');
+  assert.equal(run(RM, true, { command }), null);
+});
+
+test('任何輸入都只會拒絕或不管，沒有放行', () => {
+  const inputs = [null, undefined, {}, [], 'x', RM, { tool_name: 'AskUserQuestion' }, { tool_name: 'askuserquestion' }];
+  for (const env of [{}, { CLAUDE_CODE_REMOTE: 'false' }, { CLAUDE_CODE_REMOTE: 'true' }]) {
+    for (const input of inputs) {
+      const out = decide(input, env);
+      if (env.CLAUDE_CODE_REMOTE !== 'true') assert.equal(out, null);
+      else if (out) assert.equal(out.hookSpecificOutput.decision.behavior, 'deny');
+    }
+  }
 });
