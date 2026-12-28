@@ -32,7 +32,7 @@ const ISSUE_SOURCE = /^(?:#|PR )(\d+)$/;
 
 const sequence = (prefix, last) => Array.from({ length: last }, (_, index) => `${prefix}${String(index + 1).padStart(2, '0')}`);
 /** 2026-12-28 盤點匯入的完整編號。只准加，不准減；dev 上還沒有表時，靠這份清單擋住少一條。 */
-export const SEED_IDS = [...sequence('S', 56), ...sequence('I', 11)];
+export const SEED_IDS = [...sequence('S', 57), ...sequence('I', 13)];
 
 export function checkSeed(data, required = SEED_IDS) {
   const present = new Set(list(data?.items).map((item) => item?.id));

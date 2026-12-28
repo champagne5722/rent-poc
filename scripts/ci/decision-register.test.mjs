@@ -393,11 +393,11 @@ test('送結果失敗：留言停在檢查中，結束碼 2，不告訴排程已
 });
 
 test('盤點清單固定：少任何一條就擋，第一次匯入也一樣', async () => {
-  assert.equal(SEED_IDS.length, 67);
+  assert.equal(SEED_IDS.length, 70);
   assert.match(checkSeed(register(settled()), ['S01', 'S04']).join('\n'), /S04.*盤點清單/);
   const data = real().data;
   assert.deepEqual(checkSeed(data), []);
-  for (const id of ['S04', 'S56', 'I11']) {
+  for (const id of ['S04', 'S57', 'I13']) {
     const without = { ...data, items: data.items.filter((item) => item.id !== id) };
     const lines = [];
     // 不給 required，走指令實際用的清單；dev 上還沒有表（base.raw 是 null）
@@ -510,9 +510,25 @@ test('排程沒跑完時的補報：有舊留言就改掉，沒有就新增，�
 
 test('這次退回改過的條目', () => {
   assert.equal(byId('S53').status, '做了一部分');
-  for (const id of ['S22', 'S51', 'S52']) assert.equal(byId(id).status, '沒驗到', id);
+  for (const id of ['S13', 'S51', 'S52']) assert.equal(byId(id).status, '沒驗到', id);
   for (const id of ['S16', 'S17', 'S55', 'S56']) assert.ok(byId(id).quotes.some((q) => q.source === '#1723 comment 8142203647'), id);
   assert.ok(byId('S56').quotes[0].text.includes('都不要再問我'));
   const sources = real().data.items.flatMap((item) => [...item.sources, ...(item.evidence ?? [])]);
   assert.deepEqual(sources.filter((at) => /^PR \d+ comment/.test(at)), []);
+});
+
+test('第三次盲審退回改過的條目', () => {
+  const tickets = (id) => byId(id).gaps.map((gap) => gap.ticket);
+  // S22：催告的法定例外與界線寫清楚，有票；主控定的界線不得寫成原話
+  assert.equal(byId('S22').status, '做了一部分');
+  assert.match(byId('S22').note, /第 12 條第 1 項.*屋裡還有人住就不解除.*主控定/);
+  assert.ok(tickets('S22').includes(1736));
+  assert.equal(byId('I13').kind, '主控解讀');
+  // S18：原話與整理出的五種業務分開
+  assert.doesNotMatch(byId('S18').content, /五種/);
+  assert.equal(byId('S57').kind, '轉述');
+  // 規格沒有驗收條件，缺口指到實作票；I08 講的就是那五份規格，除外
+  const specs = [461, 1478, 1553, 1554, 1584, 1585, 1586, 1587, 1588];
+  const onSpec = real().data.items.filter((item) => item.id !== 'I08' && (item.gaps ?? []).some((gap) => specs.includes(gap.ticket)));
+  assert.deepEqual(onSpec.map((item) => item.id), []);
 });
