@@ -259,8 +259,8 @@ async function masterLeaseDraft(by: Account, requestId: string, propertyId: stri
 
 // ---- 讀取 ----
 
-const send = (id: string, method?: 'online' | 'paper') =>
-  sendContract(new NextRequest('http://localhost/api/contracts/x/send', { method: 'POST', ...(method ? { body: JSON.stringify({ method }) } : {}) }), ctx(id));
+/** 送簽，用草稿選的簽署方式。 */
+const send = (id: string) => sendContract(new NextRequest('http://localhost/api/contracts/x/send', { method: 'POST' }), ctx(id));
 const mockAdvance = (contractId: string, event: string) => advanceContract(req('POST', { contract_id: contractId, event }));
 const end = (requestId: string) => postEnd(req('POST'), ctx(requestId));
 const abandon = (caseId: string) => abandonCase(req('POST', {}), ctx(caseId));
@@ -314,7 +314,9 @@ describe('申請結束之後，從它建立的案件：現在的實際行為（#
     expect(mentionsRequest(codes)).toBe(false); // 現況（非定案）：原因碼沒有「申請已結束」
     const online = await send(contractId);
     expect({ status: online.status, code: (await json(online)).code }).toEqual({ status: 409, code: 'owner_name_missing' }); // 現況（非定案）
-    const paper = await send(contractId, 'paper');
+    // 紙本：先在草稿改選紙本再送出。不在送出時才指定紙本，那樣被擋下時草稿的簽署方式已經被改掉，是 #1720 第 5 項的另一個問題
+    expect((await putContract(req('PUT', { signing_method: 'paper' }), ctx(contractId))).status).toBe(200); // 現況（非定案）：草稿仍能改簽署方式
+    const paper = await send(contractId);
     expect({ status: paper.status, code: (await json(paper)).code }).toEqual({ status: 409, code: 'owner_name_missing' }); // 現況（非定案）：紙本送出同樣被擋
     expect(await caseState(caseId)).toBe('draft'); // 現況（非定案）
     expect((await requestRow(requestId)).contract_sent_at).toBeNull(); // 現況（非定案）
@@ -447,8 +449,10 @@ describe('申請結束之後，從它建立的案件：現在的實際行為（#
     const codes = await reasonCodes(contractId);
     expect(codes).toEqual(expect.arrayContaining(['owner_name_missing', 'property_not_verified'])); // 現況（非定案）
     expect(mentionsRequest(codes)).toBe(false); // 現況（非定案）
+    // 線上與紙本各送一次。紙本先在草稿改選紙本再送出（理由見上一項測試）
     for (const method of ['online', 'paper'] as const) {
-      const res = await send(contractId, method);
+      expect((await putContract(req('PUT', { signing_method: method }), ctx(contractId))).status).toBe(200); // 現況（非定案）
+      const res = await send(contractId);
       expect({ method, status: res.status, code: (await json(res)).code }).toEqual({ method, status: 409, code: 'owner_name_missing' }); // 現況（非定案）
     }
     expect(await caseState(caseId)).toBe('draft'); // 現況（非定案）

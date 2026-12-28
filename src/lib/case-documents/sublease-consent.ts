@@ -78,26 +78,63 @@ export function subleaseConsentSendBlock(
   return progress.sending ? CONSENT_SENDING_NOW_MESSAGE : null;
 }
 
+/** 備好內容、還沒寫草稿的附件二（planSubleaseConsent）。done 為真時沿用已簽完的那一份，不必再寫。 */
+export type PlannedConsent =
+  | (Omit<ReadyConsent, 'documentId' | 'done'> & { done: false })
+  | (ReadyConsent & { done: true })
+  | Extract<PreparedConsent, { ok: false }>;
+
+/** 要另寫草稿的那一種。 */
+export type ConsentToDraft = Extract<PlannedConsent, { ok: true; done: false }>;
+
+interface PrepareOptions {
+  now?: Date;
+  env?: Partial<Record<string, string | undefined>>;
+  /** 這一次送簽的簽署方式。沒給時用合約上記的：送簽之後重送時，舊版留下的空值當線上（signingMethodOf）。 */
+  method?: SigningMethod | null;
+}
+
 /**
- * 由包租契約書產生附件二的草稿（還沒送簽的改內容，已結束的另建一份）。
- * 上一份已完成而內容沒有變時沿用（`done`）：契約書被拒簽後重送，出租人不必重簽。內容變了就另建一份，要重簽。
+ * 由包租契約書算出附件二的內容，判斷能不能送。只讀，不寫資料（#1720）。
+ * 上一份已完成而內容沒有變時沿用（`done`）：契約書被拒簽後重送，出租人不必重簽。內容變了就要另建一份重簽，由 draftPlannedConsent 寫入。
+ * 分成兩步的原因：另建一份會讓已簽完的那一份不再算數，這個寫入不能復原，必須等契約書的簽署任務成立才做。
  */
-export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract: MasterLeaseContract, options: { now?: Date; env?: Partial<Record<string, string | undefined>> } = {}): Promise<PreparedConsent> {
+export async function planSubleaseConsent(tx: OrgTx, caseId: string, contract: MasterLeaseContract, options: PrepareOptions = {}): Promise<PlannedConsent> {
   const current = await currentDocument(tx, caseId, 'sublease_consent');
-  // 送簽時合約的簽署方式已是這一次的方式（send.ts 先寫入再讀）；送簽之後重送時，舊版留下的空值當線上（signingMethodOf）
-  const method = signingMethodOf(contract);
+  const method = options.method === undefined ? signingMethodOf(contract) : options.method;
   const blocked = subleaseConsentSendBlock(contract, await readConsentProgress(tx, caseId), method, options.env ?? process.env);
   if (blocked) return { ok: false, message: blocked };
   // blocked 為 null 代表需要的立約日已填，內容一定產得出來
   const consent = subleaseConsentOfMasterLease(contract.fields, method)!;
   const signer = { name: contract.fields.landlordName, email: contract.fields.landlordEmail };
   const diagram = await layoutDiagramToPrint(tx, 'master_lease', contract.fields);
-  const prepared = { caseId, sourceContractId: contract.id, consent, diagram, signer };
-  if (current?.status === 'completed' && sameContent(current.fieldValues, consent)) return { ok: true, done: true, documentId: current.id, ...prepared };
-  const saved = await saveDocumentDraft(tx, caseId, 'sublease_consent', { sourceContractId: contract.id, fieldValues: consent }, { now: options.now, replaceCompleted: true });
-  // 讀取之後狀態被改動時的最後防線，原因同上
+  const prepared = { ok: true as const, caseId, sourceContractId: contract.id, consent, diagram, signer };
+  if (current?.status === 'completed' && sameContent(current.fieldValues, consent)) return { ...prepared, done: true, documentId: current.id };
+  return { ...prepared, done: false };
+}
+
+/**
+ * 把備好的附件二寫成草稿（還沒送簽的改內容，已結束的另建一份）。已簽完的那一份從這裡開始不再算數。
+ * 呼叫端必須確定這份附件二會跟著送出：契約書送簽時，在簽署任務成立的同一個交易呼叫（contracts/send.ts）。
+ */
+export async function draftPlannedConsent(tx: OrgTx, plan: ConsentToDraft, options: { now?: Date } = {}): Promise<PreparedConsent> {
+  // 備好之後狀態被改動時的最後防線：另一份已經在簽或正在送
+  const progress = await readConsentProgress(tx, plan.caseId);
+  if (progress.inSigning) return { ok: false, message: CONSENT_IN_SIGNING_MESSAGE };
+  if (progress.sending) return { ok: false, message: CONSENT_SENDING_NOW_MESSAGE };
+  const saved = await saveDocumentDraft(tx, plan.caseId, 'sublease_consent', { sourceContractId: plan.sourceContractId, fieldValues: plan.consent }, { now: options.now, replaceCompleted: true });
   if (!saved.ok) return { ok: false, message: CONSENT_IN_SIGNING_MESSAGE };
-  return { ok: true, done: false, documentId: saved.id, ...prepared };
+  return { ...plan, done: false, documentId: saved.id };
+}
+
+/**
+ * 由包租契約書產生附件二的草稿：planSubleaseConsent 加 draftPlannedConsent，同一個交易。
+ * 單獨重送附件二用（prepareConsentOfCase）：那時契約書已經送出，目前的那一份不是已完成，寫草稿不會動到已簽完的文件。
+ */
+export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract: MasterLeaseContract, options: PrepareOptions = {}): Promise<PreparedConsent> {
+  const plan = await planSubleaseConsent(tx, caseId, contract, options);
+  if (!plan.ok || plan.done) return plan;
+  return draftPlannedConsent(tx, plan, options);
 }
 
 /** 資料庫存的內容（jsonb）和要印的內容相同。 */

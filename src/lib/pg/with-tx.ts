@@ -196,6 +196,8 @@ async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['af
 /** 目前這個交易的狀態。rollback 為真時，callback 正常回傳也回滾。 */
 interface TxState {
   rollback: boolean;
+  /** keepTxWrites 的理由：這個交易的寫入不屬於被拒絕的操作。 */
+  kept?: string;
 }
 
 const insideTx = new AsyncLocalStorage<TxState>();
@@ -209,6 +211,24 @@ export function rollbackOnReturn(): void {
   const state = insideTx.getStore();
   if (!state) throw new Error('rollbackOnReturn 必須在 withTx 的 callback 內呼叫');
   state.rollback = true;
+}
+
+/**
+ * 聲明目前這個交易的寫入要留下，就算整個請求最後被拒絕（#1720）。reason 寫明為什麼，不得空白。
+ * 給一個請求開好幾個交易的流程用：這個交易寫的不是使用者被拒絕的那個操作（例如送簽前重新帶入平台的資料）。
+ * 交易本身照常提交或回滾，這個聲明只讓「回應 400 以上卻留下寫入」的檢查不把它算進去（half-write-test-kit.ts）。
+ * 位置由 kept-writes.guard.test.ts 列管。callback 回傳 Response 的交易用 tx-refusal.ts 的 keepWrites。
+ */
+export function keepTxWrites(reason: string): void {
+  const state = insideTx.getStore();
+  if (!state) throw new Error('keepTxWrites 必須在 withTx 的 callback 內呼叫');
+  if (reason.trim() === '') throw new Error('keepTxWrites 必須說明保留寫入的理由');
+  state.kept = reason;
+}
+
+/** 目前的交易有沒有 keepTxWrites 的聲明。不在交易內回 undefined。只給檢查用。 */
+export function txKeptReason(): string | undefined {
+  return insideTx.getStore()?.kept;
 }
 
 /** operator 脈絡在存取紀錄之後、callback 之前設的 savepoint。被拒絕時只收回 callback 寫的。 */

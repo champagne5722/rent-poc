@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SqlExecutor, TxDriver } from './executor';
 import { keptReason } from './tx-refusal';
-import { BODY_SAVEPOINT } from './with-tx';
+import { BODY_SAVEPOINT, txKeptReason } from './with-tx';
 
 // 自動檢查：被拒絕的請求不得留下寫入（#1720）。只給測試用，正式程式不 import。
 //
@@ -16,6 +16,7 @@ import { BODY_SAVEPOINT } from './with-tx';
 //   2. 測試的資料庫驅動包一層 observedDriver（route-test-kit.ts 的 setupRouteDb）：每個交易提交前，
 //      讀 pg_stat_xact_all_tables 算出這個交易寫了哪些表、幾列。
 //   3. route 回 400 以上、沒有 keepWrites 標記，而且這個請求裡有交易提交了寫入：丟錯，測試失敗，訊息列出寫了哪些表。
+//      交易內呼叫過 keepTxWrites（with-tx.ts）的不算。
 //
 // 看不到的：沒有經過 setupRouteDb 的測試（各自建驅動的 *.pg.test.ts 等）、檔案與外部服務的寫入、
 // route 丟例外（不是回應）的情況。
@@ -66,7 +67,7 @@ function assertNoHalfWrite(response: unknown, scope: RequestScope): void {
   throw new HalfWriteError(
     `${scope.label} 回應 ${response.status}，但這個請求有 ${written.length} 個交易提交了寫入（#1720：被拒絕的請求不得留下寫入）：\n${detail}\n` +
       '修法：讓拒絕發生在寫入之前；結果不是 Response 的交易改用 withTxCommitIf；跨交易的流程把寫入移到會失敗的步驟之後。\n' +
-      '確實必須留下時，用 keepWrites(response, 理由) 標記，並在 kept-writes.guard.test.ts 登記。',
+      '確實必須留下時，用 keepWrites(response, 理由) 或 keepTxWrites(理由) 標記，並在 kept-writes.guard.test.ts 登記。',
   );
 }
 
@@ -141,7 +142,8 @@ export function observedDriver(driver: TxDriver): TxDriver {
         const rollbackTo = ROLLBACK_TO.exec(sql);
         if (rollbackTo) await beforeRollbackTo(rollbackTo[2].toLowerCase());
         if (ENDS_WITH_COMMIT.test(sql)) {
-          scope.commits.push(minus(minus(await readStats(inner), baseline), undone));
+          // keepTxWrites 聲明過的交易不算：它寫的不是被拒絕的那個操作
+          if (txKeptReason() === undefined) scope.commits.push(minus(minus(await readStats(inner), baseline), undone));
           baseline = null;
         }
         return run();

@@ -1,6 +1,6 @@
 import { withAnnexFields } from '../annex-signature-fields';
 import { sendConsentOnPaper } from '../case-documents/paper';
-import { ConsentSendRefused, explainConsentFailure, prepareSubleaseConsent, sendSubleaseConsent, type PreparedConsent, type ReadyConsent } from '../case-documents/sublease-consent';
+import { ConsentSendRefused, draftPlannedConsent, explainConsentFailure, planSubleaseConsent, sendSubleaseConsent, type ConsentToDraft, type PlannedConsent, type ReadyConsent } from '../case-documents/sublease-consent';
 import { contractPdfRenderer } from '../contract-pdf';
 import { getFileStore } from '../file-store';
 import { layoutDiagramToPrint, LayoutDiagramUnreadableError, loadLayoutDiagramPrint } from '../lease-premises/layout-diagram';
@@ -8,7 +8,8 @@ import { CONSENT_FAILURE_TEXT, type ConsentFailureCode } from '../labels/subleas
 import type { LayoutDiagramPrint } from '../lease-premises/layout-diagram-page';
 import { ReviewPeriodRefusal } from '../contract-signing';
 import { usesConditionAnnex } from '../master-lease-clauses';
-import type { OrgTx } from '../pg/with-tx';
+import { keepTxWrites, type OrgTx } from '../pg/with-tx';
+import { SigningRefusal } from '../signing-module/subscriber';
 import { ProxyOwnerSignRefusal } from '../send-preconditions/proxy-owner';
 import { contractDocumentFileName } from '../signing';
 import { appendPdf } from '../pdf-append';
@@ -18,7 +19,7 @@ import { contractSubject } from '../signing-module';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
-import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
+import { getContract, recordSentSigningMethod, saveDraft } from './repository';
 import { compareDraftContent, ContractContentChanged, readContentKey, SendingCaseAbandoned, SendingContractConflict, verifyDraftForSigning } from './send-content';
 import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
 
@@ -31,6 +32,11 @@ import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForS
 // 時間不得來自請求內容。
 //
 // 這個檔案不產生 HTTP 回應。route 把結果對應成回應，種子直接看結果。
+//
+// 送簽沒有成立時不留下寫入（#1720）。這個流程開好幾個交易，中間產 PDF、呼叫簽署服務商，所以順序是：
+// - 簽署任務成立之前只讀，唯一的例外是重新帶入平台的欄位（下面有說明，用 keepTxWrites 標記）。
+// - 這一次指定的簽署方式、附件二的草稿（含換掉已簽完的那一份）都寫在簽署任務成立的同一個交易（簽署模組的 alsoInTx）：
+//   服務商建立任務失敗、內容被改動或被任何檢查擋下時，整個交易回滾，草稿選的簽署方式與屋主已簽完的附件二都不變。
 
 export interface ContractSendDeps {
   /**
@@ -84,10 +90,15 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     const locked = await getContract(tx, id, 'update');
     if (!locked || locked.status !== 'draft') return NOT_DRAFT_BLOCK;
     if (!locked.signing_method) return SIGNING_METHOD_REQUIRED_BLOCK;
-    // 這一次指定的簽署方式記在合約上，之後列印的 PDF 才和送出的相同
-    if (requested && requested !== locked.signing_method) await setDraftSigningMethod(tx, id, requested, now);
+    // 這一次指定的簽署方式不在這裡寫（#1720）：送簽被擋下或失敗時，草稿選的方式不得被改掉。送簽成立時才記在合約上（下面的 alsoInTx）
     const fields = await refreshFieldsForSend(tx, locked);
-    if (JSON.stringify(fields) !== JSON.stringify(locked.fields)) await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields }, now);
+    if (JSON.stringify(fields) !== JSON.stringify(locked.fields)) {
+      await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields }, now);
+      keepTxWrites(
+        '送簽前重新帶入平台的欄位（業者與執業人員的登記資料、建號、乙方更正過的 email）。它不是使用者這一次要求的寫入，是把草稿對齊登錄的現況；' +
+          '送簽被擋下時也必須留下：內容改動會清空交付日，使用者要看到新的內容並重新交付，下一次送簽才過得了。回滾的話每次送簽都被同一個原因擋下',
+      );
+    }
     const contract = await getContract(tx, id);
     if (!contract) return NOT_DRAFT_BLOCK;
     // 印進 PDF 的內容（#1589）。建立簽署任務之前與寫回結果之前，各和資料庫現在的內容比對一次。合約在這個交易鎖住，和下面讀的事實是同一份內容
@@ -115,30 +126,35 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     throw error;
   }
 
-  // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二的內容先備好（檢查已通過，這裡寫入附件二的草稿）
-  let consent: ReadyConsent | null = null;
+  // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。這裡只備好內容並確認能送，不寫資料（#1720）：
+  // 另建一份會讓屋主已簽完的那一份不再算數，要等契約書的簽署任務成立才寫（下面的 alsoInTx）
+  let consentPlan: ConsentToDraft | null = null;
   if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
     const master = contract;
     const caseId = facts.caseId;
-    // 先鎖住合約並比對（#1589）：兩個人同時送簽時，讀到舊內容的那一次不得覆寫另一次備好的附件二
-    let drafted: PreparedConsent | null;
+    // 先鎖住合約並比對（#1589）：讀到舊內容的那一次，不得用舊內容備附件二
+    let planned: PlannedConsent | null;
     try {
-      drafted = await inOrg(async (tx) => ((await compareDraftContent(tx, id, printedContent)) === 'not_draft' ? null : prepareSubleaseConsent(tx, caseId, master, { now })));
+      planned = await inOrg(async (tx) => ((await compareDraftContent(tx, id, printedContent)) === 'not_draft' ? null : planSubleaseConsent(tx, caseId, master, { method })));
     } catch (e) {
       if (e instanceof ContractContentChanged) return changedDuringSendResult(e);
       throw e;
     }
-    if (!drafted) return NOT_DRAFT_BLOCK.response;
+    if (!planned) return NOT_DRAFT_BLOCK.response;
     // 檢查之後附件二被別人送出時的最後防線，原因與檢查相同
-    if (!drafted.ok) return { kind: 'refused', status: 409, message: drafted.message, extra: { code: 'consent_not_sendable' } };
-    consent = drafted.done ? null : drafted;
+    if (!planned.ok) return { kind: 'refused', status: 409, message: planned.message, extra: { code: 'consent_not_sendable' } };
+    consentPlan = planned.done ? null : planned;
   }
 
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
   const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(printed.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(layoutDiagram ? { layoutDiagram } : {}), ...(mandateItems ? { mandateItems } : {}) });
   // 紙本：附件二接在契約書後面一起列印、一起簽，不另建簽署任務
-  const paperConsent = method === 'paper' ? consent : null;
+  const paperConsent = method === 'paper' ? consentPlan : null;
   const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper', layoutDiagram)).pdf) : contractPdf;
+  // 這一次指定的簽署方式和草稿選的不同：送簽成立時才記在合約上，之後列印的 PDF 才和送出的相同
+  const methodToRecord = method !== contract.signing_method ? method : null;
+  /** 簽署任務成立的那個交易寫下的附件二草稿。交易回滾時不會留下，這個值也不會被用到。 */
+  let draftedConsent: ReadyConsent | null = null;
   try {
     const task = await deps.signing.send(
       contractSubject(contract.id),
@@ -150,26 +166,35 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
         method,
         verifyInTx: (tx) => verifyDraftForSigning(tx, id, printedContent),
         ...(deps.now ? { at: deps.now } : {}),
-        ...(paperConsent
+        ...(methodToRecord || consentPlan
           ? {
+              // 和簽署任務同一個交易（#1720）：任務沒有成立時整個回滾，草稿選的簽署方式與已簽完的附件二都不變
               alsoInTx: async (tx) => {
-                const caseId = await getContractCaseId(tx, id);
-                if (caseId !== null) await sendConsentOnPaper(tx, caseId, paperConsent.documentId, deps.now ?? (await dbNow(tx)));
+                const at = deps.now ?? (await dbNow(tx));
+                if (methodToRecord) await recordSentSigningMethod(tx, id, methodToRecord, at);
+                if (!consentPlan) return;
+                const drafted = await draftPlannedConsent(tx, consentPlan, { now: at });
+                // 備好之後有人先送出了附件二：這次送簽不成立，簽署模組撤回剛建立的任務
+                if (!drafted.ok) throw new SigningRefusal(409, drafted.message);
+                draftedConsent = drafted;
+                if (paperConsent) await sendConsentOnPaper(tx, consentPlan.caseId, drafted.documentId, at);
               },
             }
           : {}),
       },
     );
     let consentFailure: ConsentFailureCode | null = null;
-    if (consent && !paperConsent) {
-      const unsent = consent;
+    // 種子換掉簽署模組時 alsoInTx 可能沒有執行。沒有寫下草稿就沒有附件二可送
+    const unsent = draftedConsent as ReadyConsent | null;
+    if (consentPlan && !paperConsent) {
       try {
+        if (!unsent) throw new Error('附件二的草稿沒有寫入');
         await sendSubleaseConsent(unsent, { signing: deps.signing, ...(deps.now ? { at: deps.now } : {}) });
       } catch (e) {
         // 契約書已送出，不能因為附件二失敗就回報整個送簽失敗。說明照案件現在的情況：契約書已撤回或案件已放棄時，不叫人到案件頁重送（#1672）
         console.error(`[signing] 合約 ${contract.id} 已送簽，但附件二送簽失敗：${e instanceof Error ? e.message : String(e)}`);
         // 讀不到現在的情況時用一般的說明，不得讓整個送簽變成失敗
-        const refused = e instanceof ConsentSendRefused ? e : await inOrg((tx) => explainConsentFailure(tx, unsent, e)).catch(() => null);
+        const refused = e instanceof ConsentSendRefused ? e : unsent ? await inOrg((tx) => explainConsentFailure(tx, unsent, e)).catch(() => null) : null;
         consentFailure = refused?.code ?? 'consent_unsent';
       }
     }

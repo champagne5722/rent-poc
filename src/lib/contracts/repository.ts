@@ -249,6 +249,20 @@ export async function setDraftSigningMethod(tx: OrgTx, id: string, method: 'onli
 }
 
 /**
+ * 送簽成立時記下這一次用的簽署方式（#1720）。在簽署任務成立的同一個交易呼叫，合約這時已經離開草稿。
+ * 草稿選的方式和這一次指定的不同時才需要：之後列印的 PDF、紙本簽署的 route 都讀這一欄。
+ * 不在送簽之前寫：送簽被擋下或失敗時，草稿選的簽署方式不得被改掉。回傳有沒有寫到。
+ */
+export async function recordSentSigningMethod(tx: OrgTx, id: string, method: 'online' | 'paper', now: Date): Promise<boolean> {
+  const { rows } = await tx.query(
+    `UPDATE org.contracts SET signing_method = $2, updated_at = $3
+      WHERE id = $1 AND org_id = current_setting('app.org_id', true) AND status <> 'draft' RETURNING id`,
+    [id, method, now.toISOString()],
+  );
+  return rows.length > 0;
+}
+
+/**
  * 記錄或清除草稿的交付日（MIL-242）。只有草稿能寫，回傳有沒有寫到。
  * 填寫的時間與填寫的人由資料庫的觸發器 contracts_review_delivery_guard 寫：呼叫端傳不進來。
  * 日期不得晚於台北日期的今天，也不得早於交付之後的內容最後改動日（changed_after_delivery_on，#1312），都由觸發器擋（23514）。
