@@ -1,62 +1,50 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1780-SIGNUP-LOGIN-DISCLOSURE",
+  "spec_summary": "一、驗證碼：每一組碼猜錯 5 次作廢；寄新碼不使舊碼失效；24 小時內累計猜錯 10 次後新的碼是 8 碼；不使用網路來源。二、註冊：任職記登錄的組織；認領的結論逐個業別計算；判定理由與給申請人的說明分開；改歸屬不帶前一家的狀態與人員；判定與送件排隊。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "同一批安全修正的另外兩件（編號與案件資料、金額與流程），各自一張 PR",
+    "不做全站或跨 email 的登入次數上限",
+    "不改變審核由人操作的方式與時間",
+    "不改要碼頻率（同一 email 每分鐘一次）"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
+      "module": "src/lib/auth、src/app/api/auth、src/components/auth",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "conflict_notes": "驗證碼上限與長度；ADR-0022 加補註。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "src/lib/practice-entities、src/lib/practitioners、審核台與登錄的 API 與畫面",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "conflict_notes": "判定歸屬多一段給申請人的說明；歸屬未定的任職不能核對成相符；ADR-0017 加補註。舊後台頁只加一個欄位，不改版型（ADR-0121）。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": "db/migrations 0612、0613",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
+      "conflict_notes": "編號避開另外兩件用的 0610、0611。"
     },
     {
-      "module": "docs/manual",
+      "module": "e2e、scripts/ci、deploy 的登入步驟",
       "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
+      "conflict_notes": "取驗證碼時接受 6 或 8 碼。"
     },
     {
-      "module": "docs/design-atlas",
+      "module": "src/lib/pg/pg-database-kit.ts",
       "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
+      "conflict_notes": "測試用的建庫函式多一個有預設值的參數，另外兩件也會用到這個檔；這張只加不改。"
     },
     {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
-    },
-    {
-      "module": "src、db",
+      "module": "案件、修繕、金額與編號",
       "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "屬於另外兩件。"
     },
     {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
+      "module": "docs/decisions/register.json",
+      "status": "unaffected",
+      "conflict_notes": "對過表：沒有條目的狀態因這張改變。"
     },
     {
-      "module": "DESIGN.md",
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
       "conflict_notes": "只引用。"
     }
@@ -84,6 +72,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "修正既有的登入與註冊規則，沒有新模組。",
   "external_benchmark": null
 }

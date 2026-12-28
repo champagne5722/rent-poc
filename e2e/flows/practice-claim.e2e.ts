@@ -11,7 +11,7 @@ const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@exam
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('統編已被登錄與沒人登錄的新業者，畫面文字相同；判定理由只留在平台', async ({ browser }, testInfo) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const suffix = uniqueSuffix();
   const taken = String(Date.now()).slice(-8);
   const free = String(Number(taken) + 1).padStart(8, '0').slice(-8);
@@ -43,15 +43,17 @@ test('統編已被登錄與沒人登錄的新業者，畫面文字相同；判�
 
   const operator = await (await newUserContext(browser)).newPage();
   await signIn(operator, OPERATOR_EMAIL);
+  operator.setDefaultTimeout(20_000);
   const items = await deskQueue(operator);
   const claim = items.find((i) => i.type === 'entity_claim' && i.summary?.taxId === taken);
   expect(claim).toBeDefined();
   await operator.goto(`/desk/items/${claim!.id}`);
   await operator.getByLabel('判定理由').fill('內部判定：負責人與原登錄者相符');
   const note = operator.getByLabel('給申請人的補件說明');
+  // 確認框是還沒刪的舊元件，兩個中文字的按鈕中間會多一個空白
   const send = async () => {
     await operator.getByRole('button', { name: '送出判定' }).click();
-    await operator.getByRole('button', { name: '送出', exact: true }).click();
+    await operator.getByRole('button', { name: /^送\s*出$/ }).click();
   };
   await note.fill('這個統編已經有人登錄');
   await send();

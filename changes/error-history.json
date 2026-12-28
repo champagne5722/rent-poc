@@ -169,6 +169,36 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": "只加了一部分：scripts/ci/decision-register.test.mjs 擋下缺口指到那 9 份規格。驗收句子蓋不蓋得住仍靠人，規則寫在 docs/decisions/README.md"
+    },
+    {
+      "id": "PE-RENT-090",
+      "trigger_condition": "要求兩種情況的回應相同時，只比對第一個回應，沒有比對後續的頁面、信件、結案與歸屬改變",
+      "root_cause": "把「回應相同」當成單一請求的性質，沒有把整條流程列出來逐步比對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/practice-entities/claim-parity.test.ts"
+    },
+    {
+      "id": "PE-RENT-091",
+      "trigger_condition": "新增讀執業主體的資料庫函式，沒有想過認領中的組織會得到什麼",
+      "root_cause": "認領中的組織沒有執業主體列，函式直接看有沒有這一列就會不同",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/practice-entity-lookup.guard.test.ts"
+    },
+    {
+      "id": "PE-RENT-092",
+      "trigger_condition": "用帳號或網路的失敗總額擋猜測，正確的驗證碼一起被擋",
+      "root_cause": "只設計了擋攻擊者，沒有寫正常人在同樣條件下仍能登入的驗收",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/auth/otp-limits.pg.test.ts"
     }
   ]
 }
