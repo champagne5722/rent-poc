@@ -117,8 +117,8 @@
       "category": "P3",
       "occurrence_count": 2,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/vitest-workers.test.mjs"
     },
     {
       "id": "PE-RENT-013",

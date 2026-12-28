@@ -7,10 +7,10 @@
       "trigger_condition": "雲端容器跑完整 vitest 時用 VITEST_MAX_WORKERS=4 加速，記憶體用到 6217 MB，超過排程上限 6144 MB，整組被收掉，沒有結果（上一次是 #1710 用 3 個 worker）",
       "root_cause": "開工前讀了 implementing.md，但沒有先讀 changes/error-history.json 與上一份 gate4，重複了已經記錄過的做法",
       "category": "P3",
-      "occurrence_count": 2,
+      "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/vitest-workers.test.mjs"
     },
     {
       "id": "PE-RENT-014",
