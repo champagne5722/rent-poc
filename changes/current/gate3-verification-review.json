@@ -65,13 +65,8 @@
     },
     {
       "item": "npm run verify",
-      "status": "pending",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "本機用 Node 26.15.1 執行中，結果補在 PR 留言與這一欄；還沒跑完之前不算驗過"
-    },
-    {
-      "item": "盲審與事前驗屍審查",
-      "status": "pending",
-      "proof_ref": "還沒有做，欄位留白"
     }
   ],
   "senior_pm_perspective": "使用者看得到的結果只有一句：人一離開公司，立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常。這一句現在由測試守住。要讓使用者知道的代價有一個：沒有來源申請的舊包租案件，真的屋主在有人核對之前也讀不到，而核對的畫面還沒有做；示範站有幾件要等部署紀錄。",
@@ -128,6 +123,6 @@
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }

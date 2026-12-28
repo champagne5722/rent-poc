@@ -10,7 +10,7 @@
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/case-member-staff-gate-existing-data.pg.test.ts；src/lib/case-store/removed-staff-suite.ts「沒有來源申請的包租案件」"
+      "new_check_or_test_ref": "src/lib/pg/case-member-staff-gate-existing-data.pg.test.ts"
     },
     {
       "id": "PE-RENT-018",
@@ -30,7 +30,7 @@
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/removed-staff-suite.ts「簽章席位：看記上當時執業主體屬於哪個組織」"
+      "new_check_or_test_ref": "src/lib/case-store/removed-staff-suite.ts"
     },
     {
       "id": "PE-RENT-020",
@@ -40,7 +40,7 @@
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "既有的 src/lib/pg/clock-window.test.ts 已經會擋；這次改成函式只收成員列的編號"
+      "new_check_or_test_ref": "src/lib/pg/clock-window.test.ts"
     },
     {
       "id": "PE-RENT-021",
