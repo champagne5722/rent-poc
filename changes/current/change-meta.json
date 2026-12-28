@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1766-CITE-DECISIONS",
-  "title": "每張 PR 都要寫出碰到哪幾條已定事項，沒對表就過不了關（#1766）",
+  "change_id": "COUNTEREXAMPLE-TENANT-SIGN-IN",
+  "title": "反例：承租人登入頁",
   "mode": "major",
   "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1766"
 }
