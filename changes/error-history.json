@@ -161,6 +161,16 @@
       "new_check_or_test_ref": ""
     },
     {
+      "id": "PE-RENT-080",
+      "trigger_condition": "對照表的缺口綁了開著的票，但票的本文沒有驗收條件蓋住它：只寫在留言、票是沒有驗收的規格，或表上的說法超出原話與證據（#1723 的對照表第三次盲審退回）",
+      "root_cause": "只檢查票開著、引文存在，沒有逐一打開票問「這一句做完，缺口就補上了嗎」；把範圍補在留言就當成票已涵蓋",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "只加了一部分：scripts/ci/decision-register.test.mjs 擋下缺口指到那 9 份規格。驗收句子蓋不蓋得住仍靠人，規則寫在 docs/decisions/README.md"
+    },
+    {
       "id": "PE-RENT-017",
       "trigger_condition": "修正存取規則時，只確認現在的程式建得出來的資料；舊資料的形狀不同（沒有來源申請的包租案件），只在部署時印件數就當成處理完（PR #1747 第一項被盲審退回）",
       "root_cause": "把「現在的程式建不出來」當成「資料庫裡不會有」，沒有用舊形狀的資料實跑",

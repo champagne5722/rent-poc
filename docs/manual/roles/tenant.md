@@ -1,5 +1,9 @@
 # 承租人端：我的案件
 
+{% hint style="info" %}
+承租人用 email 登入是過渡做法，之後改用信裡的連結，還沒上線。見[我是承租人](../tenant/README.md)。
+{% endhint %}
+
 適用：[承租人](../reference/terms.md)與[共同承租人](../reference/terms.md)。
 
 前置條件：你有一個案件。你用合約上的承租人 email 登入。

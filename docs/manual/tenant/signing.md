@@ -4,6 +4,10 @@ description: "審閱租賃合約全文，用線上或紙本簽署，簽完就能
 
 # 簽署租賃合約
 
+{% hint style="info" %}
+承租人用 email 登入是過渡做法，之後改用信裡的連結，還沒上線。見[我是承租人](README.md)。
+{% endhint %}
+
 你審閱[出租人](../reference/terms.md)或業者交給你的合約全文，再用線上或紙本簽署。全部[簽署人](../reference/terms.md)簽完後，你就能下載已簽合約。
 
 適用：承租人
