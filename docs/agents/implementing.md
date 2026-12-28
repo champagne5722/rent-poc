@@ -367,7 +367,13 @@ docker stop rentpoc-pg-verify
   - 一個請求開好幾個交易時，不能復原的寫入必須放在會失敗的步驟（外部呼叫、後面的檢查）成功之後，最好和它的結果在同一個交易。
   - 確實必須留下的寫入（例如驗證碼的錯誤次數、被擋下的稽核事件）用 `keepWrites` 或 `keepTxWrites` 標記並寫明理由，再到 `src/lib/pg/kept-writes.guard.test.ts` 登記。沒登記時那個測試失敗。
   - 自動檢查：route 測試裡，回應 400 以上卻有交易提交了寫入時，測試失敗並列出寫了哪些表（`src/lib/pg/half-write-test-kit.ts`）。route 的處理函式必須照 `export async function POST(` 的寫法匯出，檢查才包得到；別的寫法會讓 `scripts/ci/route-audit-plugin.test.mjs` 失敗。
-- 新的案件狀態或退租點交狀態：`src/app/api/cases/case-exits.guard.route.test.ts` 會自動多出格子，每一格至少要有一個走得通的出口（#1720）。
+- 案件走進去必須出得來（#1720）。三支出口守門把案件狀態和子流程的狀態相乘，每一格直接做出來，再只用真的 route 走到終態：`src/app/api/cases/case-exits-signing.guard.route.test.ts`（草稿、簽署中）、`case-exits.guard.route.test.ts`（生效後的租賃類）、`case-exits-entrustment.guard.route.test.ts`（委託管理與委託租賃）。
+  - 新增案件狀態、規則分類、契約書狀態、附件二狀態、申請狀態、退租點交狀態或點交證明狀態時，格子自動變多；新的格子走不到終態，測試就失敗並列出每個操作被擋的狀態碼與代碼。
+  - 「走得到」是走到已結案、已放棄、已終止或已到期。只讓狀態改變不算，兩格互跳不算。走法在 `src/lib/cases/exit-walk-test-kit.ts`。
+  - 新增使用者能做的操作（新的 route）時，把它加進對應那一支的操作表。放棄原本流程、改走收尾的操作（終止委託、撤回送簽）標成最後手段。
+  - 確定是死路又不能在同一張票修時，登記進那一支的 `KNOWN_DEAD_ENDS`，每一筆必須有議題編號。修好之後登記還在會讓測試失敗。
+  - 結論的分布（業者自己走得完、在等誰、靠哪個最後手段）用 inline snapshot 固定：分布變了要看過再更新，不得直接 `-u`。
+- 半套寫入的檢查也看兩種不是 4xx 回應的情況：route 丟例外之前已有交易提交寫入；route 回 400 以上之後才有交易提交寫入（沒有等完成的背景寫入，在測試換資料庫或收尾時報出）。
 - 案件範圍的寫入：案件成員用 `withCaseMemberTx`，接手的組織用 `withCaseHandlerTx`（ADR-0122）。見 `src/lib/cases/README.md`。
 - 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
 - migration 的編號規則（ADR-0111 之後）：
