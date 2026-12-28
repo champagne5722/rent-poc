@@ -14,7 +14,8 @@ import { newUlid } from './ulid';
 // 先只跑到 0610 之前，照當時的結構寫入舊資料，再套用 0610，確認：
 // 1. 成員列一列都沒有被改寫，也沒有多出任何一筆版本紀錄（成員列的觸發器沒有被觸發）。
 // 2. 套用之前讀得到、照新規則不該讀到的，套用之後讀不到；本人就是當事人的照常讀得到。
-// 3. 執業主體歸屬的歷程補得對：沒改過歸屬的從登錄起算；改過的只補得到改歸屬之後，之前記上的席位不算數並列進待核對。
+// 3. 席位的依據補得對：執業主體沒改過歸屬的，記現在的組織；改過歸屬的，舊席位分不出是哪個組織派的，一律不算數並列進待核對。
+//    轉租案件的屋主照常讀得到；所連的包租案件沒有來源申請的列進待核對，但不擋。
 // 4. 部署紀錄印出的筆數正確，而且只有數字。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
@@ -33,7 +34,7 @@ describe.skipIf(!adminUrl)('0610 套用在既有資料上', () => {
   const people = Object.fromEntries(
     ['staffLeft', 'staffIn', 'landlord', 'signerOld', 'signerNew', 'signerOutsider', 'signerOwn'].map((k) => [k, { userId: newUlid(), partyId: newUlid() }]),
   ) as Record<'staffLeft' | 'staffIn' | 'landlord' | 'signerOld' | 'signerNew' | 'signerOutsider' | 'signerOwn', { userId: string; partyId: string }>;
-  const cases = { self: newUlid(), legacyStaff: newUlid(), legacyLandlord: newUlid(), managed: newUlid(), seatOld: newUlid(), seatNew: newUlid(), seatOwn: newUlid() };
+  const cases = { self: newUlid(), legacyStaff: newUlid(), legacyLandlord: newUlid(), managed: newUlid(), seatOld: newUlid(), seatNew: newUlid(), seatOwn: newUlid(), subletOwner: newUlid(), subletStaff: newUlid() };
   const [entityKept, entityMoved] = [newUlid(), newUlid()];
   const MOVED_AT = '2026-09-01T00:00:00Z';
 
@@ -110,6 +111,12 @@ describe.skipIf(!adminUrl)('0610 套用在既有資料上', () => {
     await insertCase(cases.managed, 'lease', 'managed');
     await member(cases.managed, people.landlord.partyId, 'lessor');
     await member(cases.managed, people.staffIn.partyId, 'mandatary');
+    // 轉租案件連到沒有來源申請的包租案件：一件的屋主是另一個人，一件的屋主就是舊包租案件記的出租人
+    for (const [id, partyId, master] of [[cases.subletOwner, people.landlord.partyId, cases.legacyStaff], [cases.subletStaff, people.staffLeft.partyId, cases.legacyStaff]]) {
+      await insertCase(id, 'sublease', null);
+      await member(id, partyId, 'owner');
+      await owner.query(`INSERT INTO org.case_links (org_id, case_id, kind, prerequisite_case_id) VALUES ($1, $2, 'sublet_under', $3)`, [orgA, id, master]);
+    }
     for (const id of [cases.seatOld, cases.seatNew, cases.seatOwn]) await insertCase(id, 'lease', 'managed');
     // 改歸屬之前記上的席位、之後記上的席位，以及沒改過歸屬的執業主體的席位
     await seat(cases.seatOld, people.signerOld.partyId, entityMoved, '2026-06-01T00:00:00Z');
@@ -155,7 +162,7 @@ describe.skipIf(!adminUrl)('0610 套用在既有資料上', () => {
   });
 
   it('套用之前：照舊的規則，這些人都讀得到（確認測試資料真的代表修正前的狀態）', () => {
-    expect(before).toEqual({ staffLeft: 2, staffIn: 1, landlord: 2, signerOld: 1, signerNew: 1, signerOutsider: 1, signerOwn: 1 });
+    expect(before).toEqual({ staffLeft: 3, staffIn: 1, landlord: 3, signerOld: 1, signerNew: 1, signerOutsider: 1, signerOwn: 1 });
   });
 
   it('成員列一列都沒有被改寫，也沒有多出版本紀錄', async () => {
@@ -163,63 +170,49 @@ describe.skipIf(!adminUrl)('0610 套用在既有資料上', () => {
     expect(await countVersions()).toBe(versionsBefore);
   });
 
-  it('套用之前就被移出組織的人：自管租賃與沒有來源申請的包租案件都讀不到', async () => {
+  it('套用之前就被移出組織的人：自管租賃、沒有來源申請的包租案件，以及屋主就是那位出租人的轉租案件都讀不到', async () => {
     expect(await visibleCases(people.staffLeft.partyId)).toEqual([]);
   });
 
-  it('還在組織的受託人照常讀得到；屋主讀得到代管租賃，讀不到沒有來源申請的包租案件', async () => {
+  it('還在組織的受託人照常讀得到；屋主讀得到代管租賃與轉租案件，讀不到沒有來源申請的包租案件', async () => {
     expect(await visibleCases(people.staffIn.partyId)).toEqual([cases.managed]);
-    expect(await visibleCases(people.landlord.partyId)).toEqual([cases.managed]);
+    expect(await visibleCases(people.landlord.partyId)).toEqual([cases.managed, cases.subletOwner].sort());
   });
 
-  it('執業主體歸屬的歷程：沒改過歸屬的從登錄起算，改過的只有改歸屬之後那一段', async () => {
-    const { rows } = await owner.query<{ entity_id: string; org_id: string; since: string; open: boolean }>(
-      `SELECT entity_id, org_id, since::text AS since, until IS NULL AS open FROM registry.practice_entity_org_periods WHERE entity_id = ANY ($1) ORDER BY entity_id, since`,
-      [[entityKept, entityMoved]],
-    );
-    expect(rows).toHaveLength(2);
-    expect(rows.find((r) => r.entity_id === entityKept)).toMatchObject({ org_id: orgA, since: '-infinity', open: true });
-    const moved = rows.find((r) => r.entity_id === entityMoved)!;
-    expect(moved).toMatchObject({ org_id: orgC, open: true });
-    expect(new Date(moved.since).toISOString()).toBe(new Date(MOVED_AT).toISOString());
-  });
-
-  it('席位：沒改過歸屬的照常算數；改歸屬之後記上的看新組織；改歸屬之前記上的查不到依據，不算數', async () => {
+  it('席位：執業主體沒改過歸屬的照常算數；改過歸屬的，舊席位一律不算數，不拿時間去推', async () => {
     expect(await visibleCases(people.signerOwn.partyId)).toEqual([cases.seatOwn]);
-    expect(await visibleCases(people.signerNew.partyId)).toEqual([cases.seatNew]);
+    // 紀錄上在改歸屬之後才建立的，也分不出是哪個組織派的：改歸屬的時間與建立的時間都是各自交易開始的時間
+    expect(await visibleCases(people.signerNew.partyId)).toEqual([]);
     expect(await visibleCases(people.signerOutsider.partyId)).toEqual([]);
-    // 同時是原組織與新組織的成員，仍然不算數：分不出當時靠的是哪一個
     expect(await visibleCases(people.signerOld.partyId)).toEqual([]);
+    const { rows } = await owner.query<{ case_id: string }>(`SELECT DISTINCT case_id FROM registry.case_member_basis_rows() WHERE org_id = $1 AND reason = 'seat_without_basis' ORDER BY case_id`, [orgA]);
+    expect(rows.map((r) => r.case_id)).toEqual([cases.seatOld, cases.seatNew].sort());
   });
 
   it('待核對清單與部署紀錄印出的筆數一致，紀錄裡只有數字', async () => {
     const { rows } = await owner.query<{ reason: string; n: string }>(`SELECT reason, count(*) AS n FROM registry.case_member_basis_rows() WHERE org_id = $1 GROUP BY reason ORDER BY reason`, [orgA]);
     // 代管租賃的出租人：cases.managed 的屋主沒有連到委託案件，所以列出 1 筆；三件席位用的代管租賃沒有出租人
-    expect(Object.fromEntries(rows.map((r) => [r.reason, Number(r.n)]))).toEqual({ managed_lessor_not_mandator: 1, seat_without_basis: 1, unsourced_master_lease_lessor: 2 });
+    expect(Object.fromEntries(rows.map((r) => [r.reason, Number(r.n)]))).toEqual({ managed_lessor_not_mandator: 1, seat_without_basis: 3, unsourced_master_lease_lessor: 2, unsourced_master_lease_owner: 2 });
     const line = notices.find((m) => m.includes('待核對的案件成員列'));
-    expect(line).toBe('待核對的案件成員列：沒有來源申請的包租案件的出租人與轉租屋主 2 筆，查不到依據的簽章席位 1 筆，不是委託人的代管租賃出租人 1 筆');
+    expect(line).toBe('待核對的案件成員列：沒有來源申請的包租案件的出租人 2 筆，所連包租案件沒有來源申請的轉租屋主 2 筆（其中 1 筆就是那位出租人），查不到依據的簽章席位 3 筆，不是委託人的代管租賃出租人 1 筆');
     expect(notices.join('\n')).not.toMatch(/[0-9A-HJKMNP-TV-Z]{26}|@/);
   });
 
-  it('套用之後照舊版程式的寫法寫入：成員列寫得進去，執業主體登錄與改歸屬都會留下歷程', async () => {
+  it('套用之後記上的一般成員列與席位照常寫得進去，席位記住派的組織；執業主體之後改歸屬不影響', async () => {
+    const [late, entity] = [newUlid(), newUlid()];
+    await owner.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '55556666', '之後才登錄', 'company', $2)`, [entity, orgA]);
     const c = await pool.connect();
     try {
       await c.query('BEGIN');
       await c.query(`SELECT set_config('app.org_id', $1, true)`, [orgA]);
-      // 舊版程式的寫法：不知道任何新東西，只寫原本的欄位
       await c.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'co_lessee', tstzrange(now(), NULL, '[)'))`, [newUlid(), cases.self, people.landlord.partyId]);
+      await c.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'late.seat', $5, $6)`, [late, orgA, cases.self, people.signerOwn.partyId, entity, newUlid()]);
       await c.query('COMMIT');
     } finally {
       c.release();
     }
-    expect(await visibleCases(people.landlord.partyId)).toEqual([cases.managed, cases.self].sort());
-
-    const orgD = newUlid();
-    const entity = newUlid();
-    await owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '之後才登錄')`, [orgD]);
-    await owner.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '55556666', '之後才登錄', 'company', $2)`, [entity, orgD]);
+    expect(await visibleCases(people.landlord.partyId)).toEqual([cases.managed, cases.self, cases.subletOwner].sort());
     await owner.query('UPDATE registry.practice_entities SET org_id = $2 WHERE id = $1', [entity, orgB]);
-    const { rows } = await owner.query<{ org_id: string; open: boolean }>('SELECT org_id, until IS NULL AS open FROM registry.practice_entity_org_periods WHERE entity_id = $1 ORDER BY since', [entity]);
-    expect(rows).toEqual([{ org_id: orgD, open: false }, { org_id: orgB, open: true }]);
+    expect(await visibleCases(people.signerOwn.partyId)).toEqual([cases.self, cases.seatOwn].sort());
   });
 });

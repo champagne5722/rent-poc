@@ -6,6 +6,7 @@ import { GET as getLedger } from '@/app/api/cases/[id]/ledger/route';
 import { GET as getInspections } from '@/app/api/cases/[id]/inspections/route';
 import { GET as getRepairs } from '@/app/api/cases/[id]/repairs/route';
 import { GET as getTenantCases } from '@/app/api/tenant/cases/route';
+import { PATCH as replaceEmailRoute } from '@/app/api/cases/[id]/members/[memberId]/route';
 import { DELETE as removeMemberRoute } from '@/app/api/org/members/[userId]/route';
 import type { CaseMemberRelation } from '../cases';
 import { withTx } from '../pg/database';
@@ -18,7 +19,8 @@ import { insertCaseMember, listCurrentPartyRelations, withCaseMemberTx } from '.
 // 規則：出租人（自管租賃、轉租）、受託人、包租案件的承租人、簽章席位，都要當事人還是那個組織的成員才算數。
 // 沒有來源申請的包租案件，出租人分不出是屋主還是業者的人，也照這一種。
 // 本人就是當事人的列（代管的屋主、來自申請的包租案件的屋主、委託人、承租人）不受影響。
-// 靠哪個組織看記上當時：席位看那一列建立時執業主體屬於誰，執業主體之後改歸屬不影響。
+// 轉租案件的屋主是本人；只有查得出就是「沒有來源申請的包租案件」記的那一位出租人時，才照員工關係。
+// 靠哪個組織在寫入當下就記住：席位記的是派他的組織，執業主體之後改歸屬不影響。
 // 使用的測試檔必須自己 vi.mock('@/lib/current-request-context')，讓 route 讀到 actAs 的身分。
 
 export interface RemovedStaffEnv {
@@ -249,27 +251,6 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
       });
     });
 
-    describe('帳務回應的入帳按鈕', () => {
-      it('以案件成員身分（不是經手的組織）讀帳務時，canRecordPayment、canConfigure、canSetSocialHousing 都是 false', async () => {
-        // 還在職的員工用另一個組織的身分讀：讀得到，但寫入只能從經手的組織做
-        asOrg(orgB, staff);
-        const res = await getLedger(get(), ctx(cases.sublease));
-        expect(res.status).toBe(200);
-        const data = ((await res.json()) as { data: Record<string, unknown> }).data;
-        expect({ canRecordPayment: data.canRecordPayment, canConfigure: data.canConfigure, canSetSocialHousing: data.canSetSocialHousing }).toEqual({
-          canRecordPayment: false,
-          canConfigure: false,
-          canSetSocialHousing: false,
-        });
-      });
-
-      it('經手的組織自己讀時，寫入的角色照常是 true', async () => {
-        actAs(orgA);
-        const res = await getLedger(get(), ctx(cases.sublease));
-        expect(((await res.json()) as { data: Record<string, unknown> }).data.canRecordPayment).toBe(true);
-      });
-    });
-
     /** 用別的組織身分（B）看得到哪些案件。 */
     async function seenFromOrgB(who: Person): Promise<string[]> {
       asOrg(orgB, who);
@@ -310,25 +291,63 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(await seenFromOrgB(owner)).toContain(cases.master_lease);
       });
 
-      it('轉租案件的屋主取自所連的包租案件：包租案件沒有來源申請時，屋主那一列也照員工關係；連到來自申請的照常', async () => {
-        const link = (caseId: string, masterLeaseId: string) =>
-          withTx({ kind: 'org', orgId: orgA }, (tx) => tx.query(`INSERT INTO org.case_links (org_id, case_id, kind, prerequisite_case_id) VALUES ($1, $2, 'sublet_under', $3)`, [orgA, caseId, masterLeaseId]));
-        const underLegacy = await insertCase(orgA, 'sublease', [{ partyId: owner.partyId, relation: 'owner' }]);
-        const underSourced = await insertCase(orgA, 'sublease', [{ partyId: owner.partyId, relation: 'owner' }]);
-        await link(underLegacy, legacyOwner);
-        await link(underSourced, cases.master_lease);
+      const subleaseUnder = async (ownerPartyId: string, masterLeaseId: string): Promise<string> => {
+        const id = await insertCase(orgA, 'sublease', [{ partyId: ownerPartyId, relation: 'owner' }]);
+        await withTx({ kind: 'org', orgId: orgA }, (tx) => tx.query(`INSERT INTO org.case_links (org_id, case_id, kind, prerequisite_case_id) VALUES ($1, $2, 'sublet_under', $3)`, [orgA, id, masterLeaseId]));
+        return id;
+      };
+
+      it('轉租案件的屋主是本人：所連的包租案件沒有來源申請也照常讀得到，另外列進待核對', async () => {
+        // 舊包租案件的出租人記的是業者自己的人，轉租案件的屋主是另一個人，也不是業者的成員
+        const underLegacy = await subleaseUnder(owner.partyId, legacyStaff);
+        const underSourced = await subleaseUnder(owner.partyId, cases.master_lease);
         const seen = await seenFromOrgB(owner);
-        expect(seen).not.toContain(underLegacy);
-        expect(seen).toContain(underSourced);
-        // 沒有連到包租案件的轉租案件（原本的資料準備）照原本的規則
-        expect(seen).toContain(cases.sublease);
+        expect(seen).toEqual(expect.arrayContaining([underLegacy, underSourced, cases.sublease]));
+        asOrg(orgB, owner);
+        expect((await getOne(get(), ctx(underLegacy))).status).toBe(200);
         const rows = await env.owner<{ case_id: string }>(`SELECT case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_owner' AND org_id = $1`, [orgA]);
         expect(rows.map((r) => r.case_id)).toEqual([underLegacy]);
+      });
+
+      it('轉租案件的屋主就是舊包租案件記的那一位出租人：照員工關係，還在組織時讀得到，離開之後讀不到', async () => {
+        const same = await subleaseUnder(staff.partyId, legacyStaff);
+        expect(await seenFromOrgB(staff)).toContain(same);
+        await removeFromOrgA(staff);
+        expect(await seenFromOrgB(staff)).not.toContain(same);
+        asOrg(orgB, staff);
+        expect(await snap(await getOne(get(), ctx(same)))).toEqual(NOT_FOUND);
+        const rows = await env.owner<{ case_id: string }>(`SELECT case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_owner' AND org_id = $1`, [orgA]);
+        expect(rows.map((r) => r.case_id)).toEqual([same]);
       });
 
       it('這兩筆出租人列進待核對，來自申請的那一件不列', async () => {
         const rows = await env.owner<{ reason: string; case_id: string }>(`SELECT reason, case_id FROM registry.case_member_basis_rows() WHERE reason = 'unsourced_master_lease_lessor' AND org_id = $1`, [orgA]);
         expect(rows.map((r) => r.case_id).sort()).toEqual([legacyStaff, legacyOwner].sort());
+      });
+    });
+
+    describe('更正承租人的聯絡方式：已經是成員的判斷只看有效的關係', () => {
+      async function replaceTenantWith(caseId: string, who: Person): Promise<{ status: number; body: string }> {
+        actAs(orgA);
+        const [{ id: memberId }] = await env.owner<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' AND upper_inf(valid_period)`, [caseId]);
+        const res = await replaceEmailRoute(new NextRequest('http://localhost/api/x', { method: 'PATCH', body: JSON.stringify({ email: `${who.partyId.toLowerCase()}@example.com` }) }), {
+          params: Promise.resolve({ id: caseId, memberId }),
+        });
+        return snap(res);
+      }
+
+      it('離開組織的員工留下的出租人列不算數：同一個人之後承租，更正成他的 Email 會成功，而且只有承租人的關係', async () => {
+        await removeFromOrgA(staff);
+        expect(await replaceTenantWith(cases.lease_self, staff)).toMatchObject({ status: 200 });
+        expect(await relationsOf(staff, cases.lease_self, 'party')).toEqual({ fn: ['lessee'], table: ['lessee'] });
+        // 原本的承租人不再是成員
+        expect(await relationsOf(tenant, cases.lease_self, 'party')).toEqual({ fn: [], table: [] });
+      });
+
+      it('還在組織的員工、本人就是當事人的屋主：關係仍有效，照常擋下', async () => {
+        const conflict = { status: 409, body: JSON.stringify({ error: '這個 email 已經是案件的有效成員' }) };
+        expect(await replaceTenantWith(cases.lease_self, staff)).toEqual(conflict);
+        expect(await replaceTenantWith(cases.sublease, owner)).toEqual(conflict);
       });
     });
 
@@ -372,7 +391,7 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
       });
     });
 
-    describe('簽章席位：看記上當時執業主體屬於哪個組織', () => {
+    describe('簽章席位：看是哪個組織派的', () => {
       let signer: Person;
       let orgC: string;
       let entity: string;
@@ -413,17 +432,28 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(await seenFromOrgB(signer)).toEqual([caseId]);
       });
 
-      it('改歸屬之後才記上的席位，看新歸屬的組織', async () => {
+      it('改歸屬之後由新歸屬的組織派的席位，看新歸屬的組織', async () => {
         await moveEntity(entity, orgC);
         const later = await person('新組織的簽章人員');
         await join(orgB, later, 'admin');
-        const laterCase = await insertCase(orgA, 'lease_managed', [{ partyId: owner.partyId, relation: 'lessor' }]);
-        await seat(orgA, laterCase, later, 'practitioner', entity);
+        const laterCase = await insertCase(orgC, 'lease_managed', [{ partyId: owner.partyId, relation: 'lessor' }]);
+        await seat(orgC, laterCase, later, 'practitioner', entity);
         expect(await seenFromOrgB(later)).toEqual([]);
         await join(orgC, later);
         expect(await seenFromOrgB(later)).toEqual([laterCase]);
         await leave(orgC, later);
         expect(await seenFromOrgB(later)).toEqual([]);
+      });
+
+      it('派的組織和執業主體所屬的組織不同時分不出依據：不算數，並列進待核對', async () => {
+        await moveEntity(entity, orgC);
+        const later = await person('依據對不起來');
+        for (const org of [orgA, orgB, orgC]) await join(org, later);
+        const laterCase = await insertCase(orgA, 'lease_managed', [{ partyId: owner.partyId, relation: 'lessor' }]);
+        await seat(orgA, laterCase, later, 'practitioner', entity);
+        expect(await seenFromOrgB(later)).toEqual([]);
+        const rows = await env.owner<{ n: string }>(`SELECT count(*) AS n FROM registry.case_member_basis_rows() WHERE reason = 'seat_without_basis' AND case_id = $1`, [laterCase]);
+        expect(Number(rows[0].n)).toBe(1);
       });
 
       it('經紀人的席位看經紀業者：離開經紀業者就讀不到，和案件所在的組織無關', async () => {

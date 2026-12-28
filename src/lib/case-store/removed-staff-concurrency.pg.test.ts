@@ -1,18 +1,18 @@
 import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Forbidden } from '../authorize';
 import { removeMember } from '../orgs/members';
 import { useTxDriver as installTxDriver, withTx } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
-import { insertCaseMember, withCaseMemberTx } from './index';
+import { insertCaseMember } from './index';
 
 // 移除成員和案件的讀寫同時發生（migration 0610）。只在真實 PostgreSQL 執行：要兩條以上的連線才分得出先後。
 // 守住三件事：
 // 1. 移除一提交，還開著的交易下一句就讀不到。
 // 2. 成員寫入的入口先開始時，移除要等它結束；之後的寫入被拒絕。
 // 3. 移除先開始時，成員寫入的入口等它提交後被拒絕；移除被取消時照常放行。
+// 正式的寫入動作（route 與兩個寫入入口）和移除成員的先後在 org-membership-race.pg.test.ts。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 
@@ -136,26 +136,6 @@ describe.skipIf(!adminUrl)('移除成員和案件的讀寫同時發生', () => {
     await end(remover, 'ROLLBACK');
     expect((await holding).rows).toEqual([{ org_id: orgA, relations: ['lessor'] }]);
     await end(writer, 'ROLLBACK');
-  });
-
-  it('正式的入口：withCaseMemberTx 進行中，移除成員的動作等它結束；之後同一個人再寫入被拒絕', async () => {
-    const rc = { kind: 'party', userId: staff.userId, partyId: staff.partyId, requestId: 't' } as const;
-    let entered!: () => void;
-    let release!: () => void;
-    const inside = new Promise<void>((r) => (entered = r));
-    const gate = new Promise<void>((r) => (release = r));
-    const writing = withCaseMemberTx(rc, { caseId, action: 'case.read_summary' }, async (tx) => {
-      entered();
-      await gate;
-      return [...tx.relations];
-    });
-    await inside;
-    const removing = withTx({ kind: 'org', orgId: orgA, partyId: admin.partyId }, (tx) => removeMember(tx, { orgId: orgA, userId: admin.userId, role: 'admin' }, { userId: staff.userId }));
-    expect(await stillWaiting(removing)).toBe(true);
-    release();
-    expect(await writing).toEqual(['lessor']);
-    expect(await removing).toMatchObject({ status: 'removed' });
-    await expect(withCaseMemberTx(rc, { caseId, action: 'case.read_summary' }, async () => 'wrote')).rejects.toBeInstanceOf(Forbidden);
   });
 
   it('許多次讀取和一次移除同時進行：每一次讀取要嘛在移除之前（讀得到），要嘛在之後（讀不到），移除之後不會再讀到', async () => {
