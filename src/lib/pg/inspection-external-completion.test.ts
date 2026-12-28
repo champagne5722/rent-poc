@@ -37,6 +37,12 @@ describe('點交證明在系統外完成：資料庫守門與成員讀取', () =
       for (const [i, id] of [...Object.values(partyOf), outsider, recorder].entries()) {
         await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [id, `p${i}@example.com`, `p${i}`]);
       }
+      // 出租人（轉租與自管租賃）、受託人與包租案件的承租人是主辦組織自己的人：要是組織的成員，成員列才算數（migration 0610）
+      for (const relation of ['lessor', 'mandatary', 'lessee'] as const) {
+        const userId = newUlid();
+        await tx.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [userId, partyOf[relation]]);
+        await tx.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'staff')`, [newUlid(), host, userId]);
+      }
     });
   });
 

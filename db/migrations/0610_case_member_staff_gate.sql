@@ -85,13 +85,15 @@ $$;
 REVOKE ALL ON FUNCTION org.case_member_live(text, text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_member_live(text, text, text, text, text) TO app_rw;
 
--- 成員讀自己的列：多一個條件。CASE 保證只對自己的列呼叫函式。
+-- 成員讀自己的列：多一個條件。
 -- 這一條是所有「以成員身分讀別的組織的資料」的起點：member_read 等政策經 org.case_relations_of_current_party 讀成員表，
 -- 定義者函式（例如 org.party_has_tenant_membership）也受 FORCE RLS 限制，走的是同一條政策。
+-- 第一個條件和原本相同，查詢仍能用 party_id 的索引。CASE 保證只對自己的列呼叫函式（AND 兩邊的執行順序沒有保證）。
 ALTER POLICY self_read ON org.case_members
-  USING (CASE WHEN party_id = current_setting('app.party_id', true)
-              THEN org.case_member_live(org_id, case_id, party_id, relation, entity_id)
-              ELSE false END);
+  USING (party_id = current_setting('app.party_id', true)
+         AND CASE WHEN party_id = current_setting('app.party_id', true)
+                  THEN org.case_member_live(org_id, case_id, party_id, relation, entity_id)
+                  ELSE false END);
 
 -- 目前身分在這個案件有效的關係：和 0040 相同，只多「這一列現在算數」。
 -- 交易的 app.org_id 是案件所在的組織時（經手方切過去處理），成員列經 org_isolation 讀得到，不經 self_read，所以這裡也要問。
