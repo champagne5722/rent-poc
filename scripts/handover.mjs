@@ -3,7 +3,8 @@
 // 與 handover-script.pg.test.ts（對真實 PostgreSQL 執行這支腳本）。
 //
 // 用法：DATABASE_URL=postgres://... npm run db:handover -- <指令>
-//   count                      只讀。現在執行換手會交給屋主幾件，與不換的原因。還沒跑新 migration 的資料庫也能執行（部署前）
+//   count                      只讀。現在執行換手會交給屋主幾件，與不換的原因。還沒跑新 migration 的資料庫也能執行（部署前）；
+//                              連資料表都還沒有的全新資料庫印一句說明，以 0 結束
 //   status                     只讀。兩個開關與現在由屋主經手的件數
 //   run                        把委託已經無效的既有案件交給屋主。新版上線、流量切換之後執行
 //   disable <handover|timer|all>   關掉換手、每日對帳的計時器，或兩個都關。立刻生效，不必重新部署
@@ -60,6 +61,12 @@ async function setSwitches(client, names, enabled) {
   }
 }
 
+/** 資料庫有沒有案件與經手紀錄的表。還沒跑過任何 migration 的資料庫沒有。 */
+async function hasCases(client) {
+  const { rows } = await client.query(`SELECT to_regclass('org.case_custodies') IS NOT NULL AND to_regclass('registry.request_cases') IS NOT NULL AS ready`);
+  return rows[0].ready;
+}
+
 const describeCount = (c) =>
   `現在執行換手，會交給屋主 ${c.hand_over} 件（委託已終止 ${c.terminated}、已到期 ${c.expired}、期間已過還沒標成到期 ${c.term_passed}）。` +
   `不換：同一家業者接續 ${c.continues}、代辦帳號 ${c.proxy_owner}、找不到屋主的組織 ${c.no_owner_org}、出租人不是委託人 ${c.lessor_not_mandator}`;
@@ -67,9 +74,12 @@ const describeCount = (c) =>
 export async function main(argv, client) {
   const [command, ...rest] = argv;
   switch (command) {
-    case 'count':
-      console.log(describeCount(await inTx(client, true, () => runSql(client, 'count'))));
+    case 'count': {
+      // 全新的資料庫（第一次部署、重建示範站）還沒有任何結構：沒有案件，也就沒有要換的。不讓這一步擋下部署
+      const counted = await inTx(client, true, async () => ((await hasCases(client)) ? runSql(client, 'count') : null));
+      console.log(counted ? describeCount(counted) : '資料庫還沒有案件的資料表，沒有案件會換手');
       return 0;
+    }
     case 'status': {
       const s = await inTx(client, true, () => runSql(client, 'status'));
       console.log(`換手：${s.handover_enabled ? '開著' : '關掉'}。每日對帳的計時器：${s.timer_enabled ? '開著' : '關掉'}。`);

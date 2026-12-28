@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
+import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setupPgRouteDb, type ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
+import { dropTestDatabase } from '../pg/pg-database-kit';
 import type { RouteDb } from '../pg/route-test-kit';
 import { custodies, ownerSql, seedManagedLease } from './handover-test-kit';
 
@@ -24,15 +26,16 @@ describe.skipIf(!adminUrl)('npm run db:handover（真實 PostgreSQL）', () => {
   });
   afterAll(() => db?.close());
 
-  const cli = (...args: string[]) =>
+  const cliOn = (url: string, ...args: string[]) =>
     new Promise<{ code: number; out: string }>((resolve) => {
       execFile(
         process.execPath,
         ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', 'scripts/handover.mjs', ...args],
-        { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: databaseUrl } },
+        { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: url } },
         (error, stdout, stderr) => resolve({ code: error ? Number((error as { code?: number }).code ?? 1) : 0, out: `${stdout}${stderr}` }),
       );
     });
+  const cli = (...args: string[]) => cliOn(databaseUrl, ...args);
   const handlers = async (caseId: string) => (await custodies(kit, caseId)).map((c) => [c.handler_org_id === kit.orgB ? '屋主' : '業者', c.basis]);
 
   it('部署前數件數、上線後換手、出事時關掉並換回、恢復後再換手：每一步的結果與印出的件數', async () => {
@@ -82,4 +85,22 @@ describe.skipIf(!adminUrl)('npm run db:handover（真實 PostgreSQL）', () => {
     // 這個 repo 與部署紀錄是公開的：只印件數，不印任何編號
     expect(printed.join('\n')).not.toMatch(/[0-9A-HJKMNP-TV-Z]{26}/);
   }, 120_000);
+
+  it('全新的資料庫還沒有任何結構：部署前的件數查詢印一句說明，以 0 結束，不擋下第一次部署', async () => {
+    const name = `handover_empty_${Math.random().toString(36).slice(2, 10)}`;
+    const admin = new Client({ connectionString: adminUrl });
+    await admin.connect();
+    try {
+      await admin.query(`CREATE DATABASE ${name}`);
+    } finally {
+      await admin.end();
+    }
+    try {
+      const url = new URL(adminUrl!);
+      url.pathname = `/${name}`;
+      expect(await cliOn(url.toString(), 'count')).toEqual({ code: 0, out: '資料庫還沒有案件的資料表，沒有案件會換手\n' });
+    } finally {
+      await dropTestDatabase(adminUrl!, name);
+    }
+  }, 60_000);
 });
