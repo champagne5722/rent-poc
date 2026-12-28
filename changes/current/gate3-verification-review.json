@@ -1,150 +1,58 @@
 {
-  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
-  "author_model": "claude-opus-5-6",
-  "reviewer_model": "Google Gemini（High 推理模式）",
+  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
+  "author_model": "claude-fable-5-2",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "重現問題的測試在修正前失敗",
-      "status": "verified",
-      "proof_ref": "只有測試、沒有修正的 commit（test(#1567)）：5 項失敗、1 項通過。通過的是防止帳號外流的測試"
+      "item": "改動只有文件",
+      "status": "pass",
+      "proof_ref": "git diff --stat origin/dev...HEAD：docs/research、docs/adr、GLOSSARY.md、changes/current"
     },
     {
-      "item": "修正後同一份測試通過",
-      "status": "verified",
-      "proof_ref": "PGlite、Node 26：contracts.assignment-pages 4 項通過（第 4 項是盲審後加的）；contracts.lease-payment 與 practitioners/route.test.ts 全部通過"
+      "item": "決策紀錄編號沒有和開著的 PR 撞號",
+      "status": "pass",
+      "proof_ref": "2026-12-28 列出全部開著的 PR 的檔案：0123（#1715）、0124（#1718）、0125（#1722）"
     },
     {
-      "item": "防止帳號外流的測試真的會失敗",
-      "status": "verified",
-      "proof_ref": "暫時讓指派的 PUT 把完整帳號寫進合約欄位，測試失敗；已改回，沒有提交"
+      "item": "條文重新連線核對",
+      "status": "not_done",
+      "proof_ref": "環境不允許連到全國法規資料庫；對不上的地方列在 ADR-0126 最後一節"
     },
     {
-      "item": "併版前：npm run verify（Node 26）",
-      "status": "verified",
-      "proof_ref": "commit 2a1a0f8（程式與 56d281d 相同，之後只改交件檔）用 Node 26.15.1 跑完，整體通過：RESULT mode=related typecheck=0 vitest=0 node-test=0 lint=0。有關的 vitest 10877 通過、714 略過；整組 node 測試 1193 項，1188 通過、0 失敗、5 略過。更正：在這之前的三次實際用的是 Node 22，不是 Node 26（verify.sh 把 /usr/local/bin 放在 PATH 前面，雲端容器那裡是 Node 22），都不算通過；這次在容器裡另外設定讓 verify.sh 用到 Node 26，沒有改 repo。併入 dev、#1711、#1713 之後沒有重跑，改由完整 CI 檢查"
-    },
-    {
-      "item": "併版前：完整 ci-deploy，不部署",
-      "status": "verified",
-      "proof_ref": "手動執行，commit 56d281d（含盲審後的修改），結論 success：https://github.com/champagne5722/rent-poc/actions/runs/52183804437 。併版後的完整 CI 另列"
-    },
-    {
-      "item": "併入 dev、#1711、#1713 之後，有關的測試通過",
-      "status": "verified",
-      "proof_ref": "PGlite、Node 26：這張的 3 個測試檔，加上案件期間重疊、點交證明代操作與權限判斷的測試，共 6 個檔、2886 項全部通過。這張的 7 個程式檔和併版前逐字相同，沒有為併版調整程式"
-    },
-    {
-      "item": "併版後：完整 ci-deploy，不部署",
-      "status": "verified",
-      "proof_ref": "手動執行，commit ab6c9399，第 2 次結論 success：12 個測試分片與 check 全部通過，真實 PostgreSQL 1984 項通過、沒有跳過。https://github.com/champagne5722/rent-poc/actions/runs/52224654587 。第 1 次有 1 項失敗（listing-location.pg.test.ts，兩個組織的隨機偏移剛好落在容許誤差內，模擬約 1500 次一次，和這張無關），對同一個 commit 只重跑失敗的工作後通過，沒有改測試。說明：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139704046 。之後併入 #1711、#1713 合併後的 dev，changes/ 以外的檔和 ab6c9399 完全相同。定稿 commit 的完整 CI 在 PR 轉 ready 後執行，結果回報在 PR #1712"
+      "item": "腳本測試與 verify",
+      "status": "not_run",
+      "proof_ref": "只改文件，沒有在這個容器跑；由 CI 驗"
     }
   ],
-  "senior_pm_perspective": "現在沒有畫面顯示指派時的附件頁結果，使用者感覺不到差別；修的是之後會用到的資料，以及收款帳號與合約不一致的可能。",
+  "senior_pm_perspective": "這張 PR 交的是依據，不是功能。讀的人最需要分得出哪些是法律、哪些是主控選的，以及哪些還沒有律師看過。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
-    "drift_findings": [
-      {
-        "type": "mismatch",
-        "description": "建議 1（不擋合併）：指派的 GET 帶 ?only=printed 時不需要頁碼，仍執行 contractAsSent 與 withPayeeAccount",
-        "resolution_status": "resolved",
-        "resolution_note": "已修改（397338c）：?only=printed 時不重新帶入內容，也不讀完整帳號。測試（d673920）修正前失敗，修正後通過。這次修改在盲審之後，已由同一審查者補審，結論 PASS"
-      },
-      {
-        "type": "mismatch",
-        "description": "建議 2（不擋合併）：contract-wizard-load.ts 的 previewContract 沒有經過 contractAsSent，和指派的 GET 不一致；目前沒有正式頁面引用",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。主控決定不做（PR #1712 留言）。理由：這個函式目前沒有正式頁面使用，不影響線上行為"
-      },
-      {
-        "type": "missing",
-        "description": "建議 3（不擋合併）：指派的 PUT 呼叫 saveDraft 沒有檢查回傳 false，屬既有寫法，不涉收款帳號",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。主控決定不做（PR #1712 留言）。理由：這是既有寫法，不涉收款帳號，不在議題範圍"
-      },
-      {
-        "type": "missing",
-        "description": "建議 4（不擋合併）：第 1 關補記建議 1、2 的兩項邊界觀察",
-        "resolution_status": "resolved",
-        "resolution_note": "已寫進第 1 關的事前驗屍審查摘要"
-      },
-      {
-        "type": "missing",
-        "description": "補審建議 1（不擋合併）：?only=printed 的測試可以多檢查回應本文沒有完整帳號",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改，建置者判斷，主控可以改變這個決定。理由：測試已檢查回應內容只有 printed，而且和完整回應的 printed 相同；再改測試又要重新補審"
-      },
-      {
-        "type": "mismatch",
-        "description": "補審建議 2（不擋合併）：第 3 關的 CI 狀態與補審紀錄要更新",
-        "resolution_status": "resolved",
-        "resolution_note": "已更新"
-      },
-      {
-        "type": "extra",
-        "description": "補審建議 3（不擋合併）：?only=printed 時仍讀取用不到的權源等資料",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改，建置者判斷，主控可以改變這個決定。理由：這是既有寫法，不涉收款帳號，不在議題範圍"
-      },
-      {
-        "type": "mismatch",
-        "description": "先前的盲審與補審讀過 PR 內文或留言，而且審的是併版前的 commit",
-        "resolution_status": "resolved",
-        "resolution_note": "主控對併版後的 commit ab6c9399 重做隔離盲審，審查者沒有讀 PR 內文、留言、commit 說明與 changes/，結論 PASS"
-      },
-      {
-        "type": "mismatch",
-        "description": "隔離盲審觀察 1（非必改）：contract-wizard-load.ts 的 previewContract 不是 contractAsSent",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。和先前盲審的建議 2 相同，主控已決定不做：目前沒有正式頁面呼叫。第 1 關的說法已改準"
-      },
-      {
-        "type": "extra",
-        "description": "隔離盲審觀察 2（非必改）與事前驗屍情境 2、4：不需要附件頁碼或已送簽的合約，指派的 GET 仍載入完整帳號",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。主控決定不在這張做（PR #1712 留言）。審查者確認沒有外洩路徑"
-      },
-      {
-        "type": "missing",
-        "description": "事前驗屍情境 1：存草稿的寫入階段只靠註解提醒不得回傳錯誤，建議抽成獨立函式",
-        "resolution_status": "resolved",
-        "resolution_note": "未修改。主控決定不在這張做（PR #1712 留言）。審查者確認現在沒有這種路徑"
-      }
-    ],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "公開連結：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139498005 。以下是隔離盲審的報告全文（審查 commit ab6c9399）：\n\n隔離盲審對 ab6c9399 的結論：**PASS，無必改項**（完整 CI 52224654587 定稿時還沒跑完，合併前要全過）。原文如下。\n\n\n# 議題 #1567 隔離盲審報告\n\n- **審查標的**：commit `ab6c93993968b43433e9a9bd67003bc5555e6af6`（`HEAD` 即為 `ab6c9399`，`ab6c9399..HEAD` 無任何差異）\n- **審查差異範圍**：`git diff 418e2379 HEAD -- . ':!changes'`（共 7 個檔案，+335 / -10 行）\n- **結論摘要**：**程式碼與差異審查 PASS（無必改項）**。三項功能與測試驗收條件皆成立，完整收款帳號無外洩路徑、草稿存檔於任一失敗路徑（含回傳 4xx 取代拋出例外之情境）皆與合約欄位同交易還原、算頁碼與送簽前檢查使用同一份內容、與底下疊加的票無規則衝突。\n- **尚未驗到項目（合併前提，不推測為通過）**：本分支完整 CI（run `52224654587`，標的 commit `ab6c9399`）於定稿當下仍在執行中（`plan`、`static`、`usability`、`image`、`slop` 與 5/12 測試分片已通過，尚餘 7/12 測試分片與 `check` 彙整工作未完成）。合併前必須確認 run `52224654587` 全數工作（含所有真實 PostgreSQL 測試與 `check`）皆為通過。\n\n---\n\n## 一、隔離範圍揭露（已讀／未讀／是否誤觸禁看項目）\n\n### 已讀項目\n- 議題本文（僅讀 `title`、`state`、`labels`、`body`，未讀任何留言）：#1567（僅採納第 1 節「目標與不可逆決定」「What to build」「Acceptance criteria」，本文後半第 2～7 節進度自述不作為證據，內含連結均未點開）、#1336、#1536。\n- 專案文件與規則：`AGENTS.md`、`GLOSSARY.md`、`docs/agents/implementing.md`、`src/lib/lease-payment-terms/README.md`。\n- 差異與相關程式碼／migration／測試：\n  - `git diff 418e2379 HEAD -- . ':!changes'` 全文\n  - `git diff dev...418e2379 --stat -- . ':!changes'` 與疊加層對 `src/lib/contracts/send-check.ts`、`src/lib/contracts/send.ts`、`src/lib/authorize/authorize.ts` 的差異（均不含 commit 訊息）\n  - 異動檔案與相依模組：`src/app/api/contracts/[id]/practitioners/route.ts`、`src/app/api/contracts/[id]/route.ts`、`src/app/api/contracts/[id]/send/route.ts`、`src/app/api/contracts/[id]/send-check/route.ts`、`src/app/api/contracts/[id]/pdf/route.ts`、`src/lib/practitioner-assignment/payload.ts`、`src/lib/practitioner-assignment/service.ts`、`src/lib/practitioner-assignment/send.ts`、`src/lib/practitioner-assignment/printed.ts`、`src/lib/contract-wizard-load.ts`、`src/lib/lease-payment-terms/terms.ts`、`src/lib/contracts/payee-account.ts`、`src/lib/contracts/send-check.ts`、`src/lib/contracts/send.ts`、`src/lib/contracts/send-content.ts`、`src/lib/contracts/preview-pdf.ts`、`src/lib/contracts/platform-parties.ts`、`src/lib/contracts/repository.ts`、`src/lib/practice-platform-fields.ts`、`src/lib/status-annex/server.ts`、`src/lib/status-annex/index.ts`、`src/lib/send-preconditions/index.ts`、`src/lib/send-preconditions/check.ts`、`src/lib/send-preconditions/status-annex.ts`、`src/lib/send-preconditions/review-period.ts`、`src/lib/send-preconditions/proxy-owner.ts`、`src/lib/contract-pdf.ts`、`src/lib/pdf.ts`、`src/lib/pdf-management.ts`、`src/lib/pdf-lease-family.ts`、`src/lib/pdf-status-annex.ts`、`src/lib/lease-notice/clauses.ts`、`src/lib/lease-notice/payment-clauses.ts`、`src/lib/org-route.ts`、`src/lib/pg/database.ts`、`src/lib/pg/with-tx.ts`、`src/lib/authorize/authorize.ts`、`src/lib/access/decide-access.ts`\n  - Migration：`db/migrations/0500_contract_payee_accounts.sql`、`db/migrations/0521_contract_sending_guard.sql`、`db/migrations/0532_case_custody_boundary.sql`\n  - 測試檔：`src/app/api/contracts/contracts.assignment-pages.route.test.ts`、`src/app/api/contracts/contracts.lease-payment.route.test.ts`、`src/lib/lease-payment-terms/terms.test.ts`、`src/lib/contracts/preview-pdf.test.ts`、`src/lib/contracts/sending-guard-suite.ts`\n- CI 紀錄：\n  - run `52224663764`（確認僅為 PR 輕量觸發，所有 `static`/`test`/`test-related`/`usability`/`image` 均為 `skipped`，不採計為測試證據）\n  - run `52224654587`（`workflow_dispatch` 完整 CI，`headSha` 與標的 commit `ab6c93993968b43433e9a9bd67003bc5555e6af6` 完全一致，查核各 job 狀態、步驟與已完成分片之 log）\n\n### 未讀項目\n- PR #1712 本文與所有留言\n- 所有議題的留言（包含 #1567、#1336、#1536）\n- `changes/` 整個資料夾（包含 `changes/current/gate1-goal-unknowns.json`，待本報告定稿後才進入第二階段審閱）\n- 任何 commit 說明（全程未執行會印出 commit 訊息的 `git log` 或 `git show`）\n- 本機暫存目錄內任何其他報告\n- 本機未啟動 Docker，未於本機執行任何 `*.pg.test.ts`；完整 CI run `52224654587` 尚未完成的 7 個測試分片與 `check` job 亦未驗到。\n\n### 是否誤觸禁看項目\n- **無**。取得議題 #1567 本文時因全文回傳而帶出第 2～7 節進度自述，該段落均不採計為審查證據，其中審查留言與 PR 連結皆未點開。\n\n---\n\n## 二、驗收條件逐條核對\n\n| # | 驗收條件 | 判定 | 證據與檔案位置 |\n| -- | -- | -- | -- |\n| 1 | 指派執業人員算出的附件頁碼，和同一份合約送簽時相同；有測試，用遮罩與完整帳號換行不同的帳號 | **成立** | `src/app/api/contracts/[id]/practitioners/route.ts:68` 以 `withPayeeAccount(tx, await contractAsSent(tx, loaded.contract))` 建構 `previewContract`，經 `src/lib/practitioner-assignment/payload.ts:47,56` 傳入 `statusAnnexSendReasons(previewContract, mandateItems)`。測試 `src/app/api/contracts/contracts.assignment-pages.route.test.ts:79-225` 使用 20 個「1」（字寬窄於遮罩「*」）與湊至行尾的銀行名稱，以二分法找出 `full.statusAnnexPage !== masked.statusAnnexPage`（第 166 行明文斷言兩者不同），驗證框放在遮罩頁時兩邊皆列 `status_annex_signature_missing`、放在完整帳號頁時兩邊皆通過且實際送交 `signing.send` 的 PDF 附件頁碼一致；另驗證案件更正承租人信箱時算頁碼內容與 `GET /api/contracts/[id]/send-check` 完全一致（第 205-225 行）。此外 `src/lib/lease-payment-terms/terms.ts:199-200` 已依需求第 2 點修正原本「PDF 換行和完整帳號相同」的不實註解，改為測試守得住的說法並指向該測試檔。 |\n| 2 | 指派的回應與合約欄位都沒有完整帳號；有測試 | **成立** | `src/app/api/contracts/[id]/practitioners/route.ts:56-88` 的 `previewContract` 僅存於記憶體並傳給 `statusAnnexSendReasons` 取得頁碼檢查結果（只回傳 `{ code, message, seatRuleId }`），不進入回傳 JSON，且 `readInOrgTx` 不寫回資料庫；`?only=printed`（第 60、68、83 行）更直接略過 `withPayeeAccount` 與 `contractAsSent`。`PUT /api/contracts/[id]/practitioners`（第 129-146 行）直接讀 `getContract(tx, id, 'update')` 未經 `withPayeeAccount`，不會將完整帳號寫入 `org.contracts.fields`。測試 `src/app/api/contracts/contracts.assignment-pages.route.test.ts:227-259` 驗證 `PUT` 回應、`GET` 回應與資料庫 `org.contracts.fields::text` 皆不含完整帳號，且 `org.contract_payee_accounts` 與遮罩保留；另驗證 `?only=printed` 不呼叫 `withPayeeAccount` 與 `contractPreviewPageMap`。 |\n| 3 | 帳號寫入後合約欄位寫入失敗時，帳號也還原；有測試 | **成立** | `src/app/api/contracts/[id]/route.ts:135-136,157-161,411-419` 在 `await payee?.commit()` 之後，若 `saveDraft` 或 `setDraftSigningMethod` 回傳 `false`（0 列更新），改為拋出 `DraftNotWritten` 讓 `withTx`（`src/lib/pg/with-tx.ts:212-219`）執行 `ROLLBACK`，再由外層 `PUT` 捕獲回傳 404（`contractNotFound()`）；若資料庫觸發器或語句拋出例外，亦同樣由 `withTx` 回滾整筆交易。測試 `src/app/api/contracts/contracts.lease-payment.route.test.ts:363-390` 以 `vi.mock` 包裝 `saveDraft` 與 `setDraftSigningMethod`，覆蓋三種情境（改帳號時 `saveDraft` 回 `false`、刪帳號時 `saveDraft` 回 `false`、改帳號時 `setDraftSigningMethod` 回 `false`），直接查資料庫確認 `org.contracts`（`fields`、`signature_fields`、`signing_method`、`updated_at`）與 `org.contract_payee_accounts` 均完整還原為存檔前狀態且回應 404。 |\n| 4 | 線上檢查全部通過 | **沒有證據（執行中，尚未跑完）** | 完整 CI run `52224654587`（標的 commit `ab6c9399`）於定稿當下仍為 `in_progress`：`plan`、`static`（`next typegen && tsc --noEmit` 與 `eslint --max-warnings=0`）、`usability`、`image`、`slop` 及 5 個測試分片（`test (1/12)`、`2/12`、`4/12`、`7/12`、`9/12`）皆已完成且 `success`；尚有 7 個分片（`3/12`、`5/12`、`6/12`、`8/12`、`10/12`、`11/12`、`12/12`）及最終彙整 `check`（負責確認全部 12 片與真實 PostgreSQL 測試覆蓋率）未完成。不可推測為通過。 |\n\n---\n\n## 三、個資與一致性獨立推導\n\n### 1. 完整收款帳號是否可能出現在回應、存檔、紀錄或錯誤訊息\n經逐條路徑追蹤，**未發現任何外洩路徑**：\n- **HTTP 回應**：\n  - `GET /api/contracts/[id]/practitioners`：`previewContract` 僅傳入 `buildPractitionerPayload` → `statusAnnexSendReasons(previewContract, mandateItems)` → `statusAnnexPageMap` → `contractPreviewPageMap` → `checkStatusAnnexSignatureFields`。後者只讀 `pages.statusAnnexPage` 並回傳固定中文訊息模板與 `seatRuleId`。`options`、`assignments`、`printed`、`evaluateSend`、`reviewPeriodSendReasons`、`proxyOwnerSendReasons` 均不接觸 `previewContract`。\n  - `GET /api/contracts/[id]/practitioners?only=printed`：直接傳 `previewContract: null`，連 `withPayeeAccount` 都不呼叫，符合最小資料存取原則。\n  - `PUT /api/contracts/[id]/practitioners`：回應僅含 `{ data: { assignments } }`，寫入前讀的是未含完整帳號的 `getContract(tx, id, 'update')`。\n  - `PUT /api/contracts/[id]`：回應僅含 `{ data: { id, start_date_reverted_to, ...旗標 } }`；頁數重算上限回固定 409 字串；帳號格式錯誤回靜態常數 `ACCOUNT_FORMAT_ERROR`（`src/lib/lease-payment-terms/terms.ts:261`），不回顯使用者輸入。\n- **資料庫存檔與紀錄**：\n  - `PUT /api/contracts/[id]`：`planPayeeAccount`（`src/lib/contracts/payee-account.ts:80-112`）會從寫入 `org.contracts.fields` 的 `stored` 物件中移除 `transferAccount`，只寫 `transferAccountMasked` 與 `transferAccountRevision`；完整帳號僅寫入受 RLS（`org_isolation` + 限 `lessor`/`lessee`/`co_lessee` 的 `member_read`，`db/migrations/0500_contract_payee_accounts.sql:22-32`）保護的 `org.contract_payee_accounts`。\n  - `saveDraft` 與 `planPayeeAccount` 不寫 `audit.events` 與 `org.contract_events`。\n  - `GET /api/contracts/[id]/practitioners` 走 `readInOrgTx`（而非 `withCaseMemberTx`），`getContract` 限定 `org_id = current_setting('app.org_id', true)`，只有主辦組織身分能讀到合約與帳號，不會因切換脈絡導致經紀業者繞過 RLS 讀取。\n- **錯誤訊息與例外**：\n  - `transferAccount` 經 `normalizeAccountNumber` 與資料庫 CHECK 限制為 `[0-9-]+`（上限 30 字元），皆屬內嵌字型 `NotoSansTC-Regular.ttf` 既有 ASCII 字元；檢視 `preview-pdf.ts`、`pdf.ts`、`pdf-status-annex.ts`、`status-annex/server.ts`、`payee-account.ts` 均無將 `fields` 或 `paymentTerms` 串入錯誤訊息或 `console.error` 之寫法。\n  - `PageCountNeeded` 與 `DraftNotWritten` 僅於 `PUT` 內部捕獲轉為靜態 409 / 404 訊息，不輸出 `layout` 內容。\n\n### 2. 存草稿任一步失敗（含回傳 4xx 而非丟例外）時，帳號與合約欄位是否一起還原\n經逐行檢查 `src/app/api/contracts/[id]/route.ts:168-420`：\n- **第 411 行（`await payee?.commit()`）之前**：所有前置檢核（權限檢查、鎖列與狀態 409、格式與各欄位 400、設備附件 400、登記標示 400、不動產說明書鎖定 409、簽名框檢核 400、`PageCountNeeded` 回滾重算）皆發生在 `payee?.commit()` 之前；而 `planPayeeAccount` 在呼叫 `commit()` 前為純讀取，不會對 `org.contract_payee_accounts` 做任何寫入。因此凡於第 411 行前回傳 4xx 或拋錯，帳號表與合約表皆完全未動。\n- **第 411 行起（寫入階段）**：\n  1. `await payee?.commit()`（第 411 行）寫入或刪除 `org.contract_payee_accounts`；若資料庫觸發器（如 `0521` 的 `CS001` 送簽處理中擋寫、`0500` 的已送簽擋寫）拋出例外，`withTx` 直接 `ROLLBACK`。\n  2. `saveDraft(...)`（第 414 行）若拋出例外由 `withTx` `ROLLBACK`；若回傳 `false` 則拋出 `DraftNotWritten` → `withTx` 執行 `ROLLBACK`（帳號表寫入與 `0532` 觸發器寫入的 `org.case_record_versions` 一併還原）→ `PUT` 捕獲 `DraftNotWritten` 回傳 404（不進入頁數重試迴圈）。\n  3. `setDraftSigningMethod(...)`（第 416 行）若拋出例外或回傳 `false` 皆觸發 `ROLLBACK`，連同前面已執行的 `payee?.commit()` 與 `saveDraft(...)` 全部一起還原，並回傳 404。\n  4. 第 411 行至函式結尾第 419 行之間，**不存在任何回傳 4xx 的路徑**（僅有 `throw new DraftNotWritten()` 與最終 `return jsonOk(...)`）。\n\n### 3. 算頁碼與送簽是否為同一份內容\n比對三處路徑：\n- **`GET /api/contracts/[id]/practitioners`**（`practitioners/route.ts:68` → `payload.ts:56` → `status-annex/server.ts:27` → `preview-pdf.ts:84`）：\n  - 輸入為 `withPayeeAccount(tx, await contractAsSent(tx, loaded.contract))` 與 `mandateItems`。\n  - `contractAsSent`（`send-check.ts:255-260`）在記憶體套用 `refreshFieldsForSend`（更新承租人更正後信箱、執業資料、屋主核對姓名、委託管理清掉過期／未記錄的委託人勾選），若內容有變同步將 `review_delivered_on` 設為 `null`；再經 `withPayeeAccount` 補回完整收款帳號。\n  - `contractPreviewPageMap` 以 `previewMethodOf(previewContract)`（`signing_method ?? 'online'`）、空指派 `{}`、`layoutDiagram: 'measure'` 呼叫 `renderer.renderWithPages`。\n- **`GET /api/contracts/[id]/send-check`**（`send-check/route.ts:34-35` → `send-check.ts:200,364`）：\n  - 同樣先跑 `contractAsSent`，再在 `loadSendFacts` 跑 `withPayeeAccount`，再呼叫 `contractPreviewPageMap`。與 `GET /api/contracts/[id]/practitioners` 在未指定 `?method=` 覆寫時**完全一致**。\n- **`POST /api/contracts/[id]/send`**（`send.ts:83-89,106,136`）：\n  - 鎖列後套用同一套 `refreshFieldsForSend`（有變時寫入草稿並由觸發器清空 `review_delivered_on`），再由 `loadSendFacts` 取得 `previewContract = withPayeeAccount(tx, contract)`，檢查階段走 `contractPreviewPageMap`，產檔階段以同一份 `printed = facts.previewContract` 呼叫 `renderer.renderWithPages`（差異僅在於實際送簽 PDF 帶入 `prepared.printed` 執業人員姓名與實際 `layoutDiagram` 圖片，且既有 `preview-pdf.test.ts` 已驗證執業人員姓名不影響頁數、位置格局示意圖固定在最後一頁不影響附件頁碼）。\n- **非阻擋觀察（`src/lib/contract-wizard-load.ts:63,92`）**：\n  - `loadContractWizard` 傳入 `previewContract: read.contract`，其中 `read.contract` 是 `withPayeeAccount(tx, await withPlatformParties(tx, found))`，而非 `contractAsSent`。\n  - 針對 #1567 的核心對象（舊轉租租賃合約含收款帳號），`read.contract` 已含完整收款帳號與更正後的承租人信箱／屋主姓名，差異僅在 `contractAsSent` 會於欄位變動時清空 `review_delivered_on`（住宅租賃 v7 第一條僅一行短句，不致影響換行）。此外 `loadContractWizard` 目前在正式畫面中已無呼叫端（舊精靈已於 #903 移除，僅剩 4 個測試檔引用）。唯若日後重用於委託管理 v3+ 或轉租 v1～v3 草稿，其登記資料／委託人電子通知勾選刷新將與 `contractAsSent` 略有差異，建議未來若恢復使用時一併對齊 `contractAsSent`（不列必改項）。\n\n### 4. 並行存草稿分析\n- **兩個 `PUT /api/contracts/[id]` 並行修改欄位／收款帳號**：\n  - 兩者於 `saveDraftInTx` 開頭皆呼叫 `getContract(tx, id, 'update')` 對 `org.contracts` 該列加 `FOR UPDATE` 鎖，交易串行化執行。\n  - PostgreSQL `READ COMMITTED` 下，等待者在取得鎖後會重讀最新已提交列，再於 `planPayeeAccount` 讀取最新 `org.contract_payee_accounts`；若前者回滾（如 `DraftNotWritten` 或 `PageCountNeeded`），後者看到的是完整未變動的原狀態。\n  - `payee?.commit()` 觸發 `0521` 的 `contract_payee_accounts_block_sending`（對同一合約列取 `FOR KEY SHARE`），因該交易已持有該列 `FOR UPDATE` 鎖，不會產生死結。\n- **存簽名框與改收款帳號並行**：\n  - 存簽名框的第一次交易在 `pageCountOf` 拋出 `PageCountNeeded` 並立即回滾放鎖（尚未呼叫 `payee?.commit()`）；於交易外產 PDF 量頁數期間，另一請求可正常取得鎖並原子寫入新帳號與新欄位。\n  - 存簽名框重開交易後，`planPayeeAccount` 的 `printed` 帶入最新完整帳號（且去掉每次重產的 `transferAccountRevision`），使 `previewLayoutKey` 能精準偵測到帳號變動（即使末四碼相同、遮罩不變也能察覺），自動以新帳號重算頁數；超過 3 次仍對不上則回 409，不留半套資料。\n- **存草稿與送簽／改派並行**：\n  - 送簽處理中改帳號或欄位由 `0521` 觸發器拋 `CS001` 回滾並轉 409；本票改動未變更任何鎖順序（經手紀錄 → 合約列 → 子表）。\n\n---\n\n## 四、測試品質、議題範圍與疊加票相容性\n\n### 1. 測試是否守得住、修正前是否會失敗、有無假通過\n- **`src/app/api/contracts/contracts.assignment-pages.route.test.ts`（4 項測試，皆非假通過）**：\n  - 第 1 項（換行不同導致頁碼差一頁）：明文斷言 `maps.full.statusAnnexPage !== maps.masked.statusAnnexPage`（第 166 行），防止因範本微調變成同頁而假通過；修正前 `GET /practitioners` 用遮罩算頁碼，在「框放遮罩頁」會漏報缺少、在「框放完整頁」會誤報缺少，必然失敗。同時最後真的解析送交 `signing.send` 的 PDF 位元組確認附件頁碼。\n  - 第 2 項（與送簽前檢查內容一致）：同時驗證更正後承租人信箱與完整帳號，並確認資料庫草稿未被偷寫；修正前 `assigned` 缺完整帳號且帶舊信箱，必然失敗。\n  - 第 3 項（無完整帳號外洩）：直接查 `org.contracts.fields::text`、`PUT` 回應、`GET` 回應，並額外確認 `PUT` 確實寫入過合約欄位且帳號表完好，避免「其實什麼都沒做」的假通過。\n  - 第 4 項（`?only=printed`）：以 `vi.fn(original.withPayeeAccount)` 確認完整請求呼叫 1 次、`?only=printed` 呼叫 0 次且 `printed` 結果一致；未導入 `printedOnly` 分支前必然失敗。\n- **`src/app/api/contracts/contracts.lease-payment.route.test.ts:363-390`（新增 3 項回滾測試，皆非假通過）**：\n  - 使用 `mockResolvedValueOnce(false)` 精準模擬 `saveDraft`（改帳號／刪帳號）與 `setDraftSigningMethod`（改帳號）回報 0 列寫入；第 3 個案例裡 `saveDraft` 真的已寫入新遮罩與版本號，接著 `setDraftSigningMethod` 失敗時一併回滾整列 `org.contracts` 與 `org.contract_payee_accounts`。修正前這三項皆回傳 404 並提交交易，資料庫比對必然失敗。\n\n### 2. 是否超出議題範圍\n- **未超出範圍**。異動的 7 個檔案完全對應議題 #1567 的三項需求（附件頁碼對齊與不洩漏帳號、修正遮罩換行註解、存草稿寫入失敗還原帳號）與對應測試，無多餘重構或無關修改。\n\n### 3. 與底下疊加的票（`dev...418e2379`）是否有衝突規則\n檢查 `git diff dev...418e2379` 的 32 個檔案（含到期未歸還租約／包租重疊檢查 `0540`～`0550`、`decideAccess`/`authorizeIgnoringState` 代操作條件提前檢查、`signing-module` 與 `sublease-consent` 調整）：\n- `PUT /api/contracts/[id]` 的 `authorizeIgnoringState` 仍在 `saveDraftInTx` 最前面，拒絕時拋 `Forbidden` 直接回滾，與新增的 `DraftNotWritten` 互不干擾。\n- `send-check.ts` 疊加改動僅在 `evaluateWithMethod` 的 `termOverlap` 過濾條件，不影響 `contractAsSent`、`loadSendFacts` 與 `pdfPagesOf`。\n- `0540`～`0550` migration 與 `org.contract_payee_accounts`、`practitioners/route.ts` 無交集，無鎖序或規則衝突。\n\n---\n\n## 五、實際驗證紀錄（本機與 CI）\n\n### 本機實際執行（Node `v26.5.0`，PGlite，未啟動 Docker）\n以下 10 個直接相關測試檔全數通過（共 **177 passed / 0 failed**）：\n1. `src/app/api/contracts/contracts.assignment-pages.route.test.ts`（4 passed）\n2. `src/lib/lease-payment-terms/terms.test.ts`（30 passed）\n3. `src/lib/practitioner-assignment/send.status-annex.test.ts`（7 passed）\n4. `src/app/api/contracts/contracts.lease-payment.route.test.ts`（35 passed）\n5. `src/app/api/contracts/contracts.agreed-terms.route.test.ts`（44 passed）\n6. `src/lib/contracts/preview-pdf.test.ts`（12 passed）\n7. `src/lib/contracts/printed-practitioner.test.ts`（8 passed）\n8. `src/app/api/contracts/contracts.send-check.route.test.ts`（12 passed）\n9. `src/app/api/contracts/contracts.practice-gate.route.test.ts`（13 passed）\n10. `src/lib/contracts/sending-guard.test.ts`（12 passed）\n\n另確認 `git status --short` 乾淨、`npm run heavy:orphans` 無殘留行程。\n\n### CI 紀錄查核\n- **run `52224663764`**（`pull_request`，`headSha: ab6c93993968b43433e9a9bd67003bc5555e6af6`）：僅 `plan` 與 `check` 執行，其餘 `static`、`test`、`test-related`、`usability`、`image`、`slop` 均為 `skipped`，非有效測試證據。\n- **run `52224654587`**（`workflow_dispatch` 完整 CI，`headSha: ab6c93993968b43433e9a9bd67003bc5555e6af6`，與標的 commit 相同）：\n  - **已確認通過**：`plan`、`static`（`next typegen && tsc --noEmit` 與 `npm run lint` 即 `eslint --max-warnings=0`）、`usability`、`image`（建置映像與冒煙測試）、`slop`，以及 `test (1/12)`、`test (2/12)`、`test (4/12)`、`test (7/12)`、`test (9/12)`。\n  - **已查核實跑證據**：抽查已完成之 `test (1/12)`、`test (4/12)`、`test (7/12)`、`test (9/12)` 的 job log，確認皆於真實 PostgreSQL 實際執行多個 `.pg.test.ts` 並通過（例如 `content-freeze.pg.test.ts`、`current-contract-sending.pg.test.ts`、`with-tx.pg.test.ts`、`audit.pg.test.ts`、`case-custodies.pg.test.ts` 等，四片合計逾 8,200 項測試通過）。\n  - **尚未完成（未驗到）**：`test (3/12)`、`test (5/12)`、`test (6/12)`、`test (8/12)`、`test (10/12)`、`test (11/12)`、`test (12/12)` 與彙整工作 `check` 於定稿當下仍為 `in_progress`。真實 PostgreSQL 下 `sending-guard.pg.test.ts` 與其餘分片之結果須待該次執行完成後確認。\n\n---\n\n## 六、非阻擋觀察建議（非必改項）\n\n1. **`src/lib/contract-wizard-load.ts:63,92`**：目前傳給 `buildPractitionerPayload` 的 `previewContract` 來自 `withPayeeAccount(tx, await withPlatformParties(tx, found))`，而非 `contractAsSent`。雖目前無正式頁面呼叫此函式、且對舊轉租租賃合約的帳號與當事人已對齊，若日後恢復使用並涵蓋委託管理 v3+／舊轉租草稿，建議改與 `GET /api/contracts/[id]/practitioners` 一致使用 `contractAsSent`。\n2. **`src/app/api/contracts/[id]/practitioners/route.ts:68`**：當非 `?only=printed` 時，即使合約不需要現況確認附件（`!needsStatusAnnexPages(loaded.contract)`），仍會查詢 `contractAsSent` 與 `withPayeeAccount`。雖無個資外洩風險且查詢皆走索引，但若要進一步縮小完整帳號在記憶體中的載入面，可視需要再以 `needsStatusAnnexPages` 作為前置條件。\n\n---\n\n審查模型：Google Gemini（High 推理模式）"
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "指派執業人員算出的附件頁碼，和同一份合約送簽時相同；有測試，用遮罩與完整帳號換行不同的帳號",
-      "delivered_evidence": "contracts.assignment-pages.route.test.ts 第 1、2 項：修正前失敗，修正後通過",
-      "status": "pass"
+      "ceo_requirement": "依照台灣法規處理，先查台灣法規和租賃",
+      "delivered_evidence": "ADR-0126 的第 1 節與第 3 到 10 節，逐條標來源",
+      "status": "delivered"
     },
     {
-      "ceo_requirement": "指派的回應與合約欄位都沒有完整帳號；有測試",
-      "delivered_evidence": "contracts.assignment-pages.route.test.ts 第 3 項",
-      "status": "pass"
+      "ceo_requirement": "業者的房客還住著時能不能直接簽新約：依照台灣法規和相關產業處理，都不要再問我",
+      "delivered_evidence": "ADR-0126 的 5.11，標主控定並附原話與出處",
+      "status": "delivered"
     },
     {
-      "ceo_requirement": "帳號寫入後合約欄位寫入失敗時，帳號也還原；有測試",
-      "delivered_evidence": "contracts.lease-payment.route.test.ts「帳號寫入之後，合約寫不進去」3 項：修正前失敗，修正後通過",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "線上檢查全部通過",
-      "delivered_evidence": "併版後的完整 CI 全部通過（commit ab6c9399，第 1 次有 1 項和這張無關的測試失敗，重跑後通過）：https://github.com/champagne5722/rent-poc/actions/runs/52224654587",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "Gemini 隔離盲審 commit ab6c9399：PASS，沒有必改項。https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139498005 。先前的盲審與補審（不是隔離）也是 PASS：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8132368754 、https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8133212038",
-      "status": "pass"
+      "ceo_requirement": "現況有問題、法律站不住腳就要改",
+      "delivered_evidence": "7 處必改寫進規格 #1584、#1585、#1586、#1599、#1603 的修訂註記與 #1709 的留言",
+      "status": "delivered"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": null
   }
 }

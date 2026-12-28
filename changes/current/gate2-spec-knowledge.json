@@ -1,42 +1,49 @@
 {
-  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
-  "spec_summary": "GET /api/contracts/[id]/practitioners 算現況確認附件頁碼時，改用送簽時會印的那一份（contractAsSent 加 withPayeeAccount）。PUT /api/contracts/[id] 在收款帳號寫入之後，合約欄位或簽署方式沒寫到時丟例外回滾，回應仍是 404。maskAccountNumber 的註解改成字數相同、字寬不同。",
+  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
+  "spec_summary": "只改文件。查證全文與白話版加複查後的修訂註記；新增決策紀錄 ADR-0126，逐條寫資產規則的來源（法條、範本、判決、主控定）與上線前請律師確認的清單；ADR-0031 加依據寫法的修訂註記；用詞表補 11 個詞。規格與票的修訂註記寫在 GitHub 議題，不在這張 PR 的檔案裡。",
   "out_of_scope": [
-    "畫面",
-    "送簽、預覽與送簽前檢查",
-    "資料庫結構與既有資料",
-    "複製草稿與續約的帳號處理"
+    "不改程式行為",
+    "不改原型，只在 #1709 留清單",
+    "不改 PR #1734、#1715、#1716、#1718、#1722 的檔案",
+    "不請律師，也不決定要不要請",
+    "不重新連線查法規（環境不允許）",
+    "不合併 PR"
   ],
   "system_impact_table": [
     {
-      "module": "src/app/api/contracts/[id]/practitioners/route.ts、src/lib/practitioner-assignment/payload.ts",
+      "module": "docs/research/asset-rules-law-2026-12-28",
       "status": "modify",
-      "conflict_notes": "多一個只用來算頁碼的 previewContract；回應形狀不變。"
+      "conflict_notes": "原文保留，開頭加修訂註記表，T1-9、T4-6、T5-2、T3-4、T6-1、T6-8、第六節、第七節各加一段註記。"
     },
     {
-      "module": "src/app/api/contracts/[id]/route.ts",
-      "status": "modify",
-      "conflict_notes": "帳號寫入之後的兩個 404 改用丟例外表示；回應不變。"
+      "module": "docs/adr/0126",
+      "status": "new",
+      "conflict_notes": "編號先查過開著的 PR：0123（#1715）、0124（#1718）、0125（#1722）已有人用。"
     },
     {
-      "module": "src/lib/contract-wizard-load.ts",
+      "module": "docs/adr/0031",
       "status": "modify",
-      "conflict_notes": "傳入原本就有的完整帳號版本，行為不變。"
+      "conflict_notes": "開頭加一段修訂註記，行為不變。開著的 PR 沒有改這個檔。"
     },
     {
-      "module": "src/lib/lease-payment-terms/terms.ts",
+      "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "只改註解。"
+      "conflict_notes": "在「租賃與法律用語」最後加 11 個詞，還沒做的標明已定、還沒做。PR #1715、#1718、#1724 也改這個檔的其他段落，後併的要解衝突。"
     },
     {
-      "module": "送簽、預覽、送簽前檢查",
+      "module": "docs/decisions（PR #1734 的已定事項對照表）",
       "status": "unaffected",
-      "conflict_notes": "沒有改。"
+      "conflict_notes": "別的工作階段正在改，這張不動它。對照表的 S24、S55、S56 和 ADR-0126 引的原話相同。"
     },
     {
-      "module": "changes/",
-      "status": "modify",
-      "conflict_notes": "#1686、#1711、#1713 都已合併進 dev，這個分支已併入。changes/current/ 留這張的；error-history.json 結轉 PE-RENT-006（第 2 次）、012、013，編號和 dev 相同。它們的程式和這張沒有改到同一個檔。"
+      "module": "src、db、scripts",
+      "status": "unaffected",
+      "conflict_notes": "程式不改。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用。"
     }
   ],
   "knowledge_citations": [
@@ -51,16 +58,17 @@
       "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
     },
     {
-      "rule_id": "GLOSSARY-SSOT-01",
+      "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+      "recorded_sha256": "e199686a12473ad634e1cb616dbf82c41e2f2f3d8ae12ce4457a33d9dae8b712"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
-    "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
+    "GLOSSARY.md": "e199686a12473ad634e1cb616dbf82c41e2f2f3d8ae12ce4457a33d9dae8b712"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "修正既有行為，沒有新增模組、流程或畫面。"
+  "skip_reason": "只寫文件，沒有新模組或新流程。依據是法規查證全文，不是同業做法。",
+  "external_benchmark": null
 }

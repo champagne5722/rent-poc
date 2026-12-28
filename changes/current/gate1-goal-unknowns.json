@@ -1,85 +1,105 @@
 {
-  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
-  "business_problem": "業者指派執業人員時，系統算現況確認附件在第幾頁用的是遮罩帳號，送簽印的是完整帳號。字寬不同時差一頁，系統會說可以送、實際送簽卻被擋（或相反）。另外，存草稿時收款帳號寫入之後若合約沒寫到，程式沒有還原帳號。",
+  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
+  "business_problem": "資產管理改版有 66 題規則沒有定，規格與原型各寫各的，其中 7 處和法律不一致。查證已做完，但結論只在研究文件裡，規格、票與用詞表沒有跟上；查證第一版還把幾處主控定寫成法律明文。做事的人照舊規格做，會做出法律站不住腳的功能，或把系統政策當成法律寫在畫面上。",
   "p1_success": {
-    "primary_metric": "用完整帳號與遮罩換行不同的帳號測試時，指派資料與送簽前檢查對附件頁的結論不一致，從 1 種降到 0 種；帳號寫入後合約沒寫到、卻沒有還原帳號的測試情況，從 3 種降到 0 種。",
+    "primary_metric": "66 題裡對到規格、票或「不用動」的題數，由 0 題變成 66 題；查證「必須改的地方」7 處寫進規格或原型票的處數，由 0 處變成 7 處。",
     "counter_metrics": [
-      "指派的回應與合約欄位出現完整帳號 0 處",
-      "送簽、預覽與送簽前檢查的行為改變 0 項",
-      "存草稿失敗時的回應不變（仍是 404）"
+      "程式行為改變 0 處",
+      "規格與決策紀錄的舊內容被刪 0 處",
+      "把主控定寫成使用者決定 0 處",
+      "把推論或系統政策寫成法條 0 處",
+      "repo 與票裡出現 email、個資、金鑰、本機路徑 0 處"
     ],
-    "stop_loss_line": "測試重現不出頁碼不同，或必須讓回應帶出完整帳號、改資料結構才能完成時，停止並在議題留言。",
-    "exception_escape_hatch": "沒有改資料庫結構與既有資料。有問題時還原這個 PR 的合併即可。",
-    "error_and_edge_handling": "（1）讀不到完整帳號的身分：資料庫的讀取政策決定，照舊用遮罩算。（2）沒有存帳號：和原本相同。（3）已送簽的合約：不重新帶入平台欄位。（4）簽署方式沒寫到：和合約欄位沒寫到一樣整筆還原。",
-    "verification_timing": "修正前先跑測試確認失敗；修正後跑同一份測試、npm run verify 與手動執行的完整 CI；合併前由另一家模型盲審。",
-    "if_p_then_q": "如果指派時和送簽用同一份內容算頁碼，兩處對附件頁簽名框的結論就相同。",
+    "stop_loss_line": "要改程式、原型或別的 PR 的檔案才能完成時，停下並在議題留言；條文對不上而且影響結論時，不寫進規格，列在決策紀錄最後一節。",
+    "exception_escape_hatch": "只改文件與票。PR 可以整張還原；票的修訂註記都加在開頭，舊內容沒有刪，拿掉註記就回到原狀。",
+    "error_and_edge_handling": "動每一張票之前重讀最新內容，查有沒有同一則「法規查證」留言，有就不重複；別的工作階段正在改的 PR 只留言、不改它的檔。",
+    "verification_timing": "開 PR 前核對 git diff 只有文件；合併前由另一家模型盲審，並由使用者核准。這兩項這次留白。",
+    "if_p_then_q": "如果每一條規則都寫明來源並對到規格與票，之後寫規格、拆票與做原型的人就照同一份依據做，不會把主控定當成法律，也不會漏掉已經查到答案的題目。",
     "out_of_scope": [
-      "不改畫面（現在沒有畫面顯示這個結果）",
-      "不改送簽、預覽與送簽前檢查",
-      "不改資料庫結構與既有資料",
-      "不改複製草稿與續約的帳號處理"
+      "不改程式行為",
+      "不改原型，只在 #1709 留清單",
+      "不改 PR #1734、#1715、#1716、#1718、#1722 的檔案",
+      "不請律師，也不決定要不要請",
+      "不重新連線查法規（環境不允許）",
+      "不合併 PR"
     ],
-    "stakeholder_win_win": "業者之後在畫面看到這個結果時不會和送簽矛盾；收款帳號與合約不會不一致。"
+    "stakeholder_win_win": "使用者不必再回答規則題；實作的人有一份逐條標來源的依據；審查的人看得出哪些是法律、哪些是主控選的。"
   },
   "p2_direction": {
-    "restated_problem": "讓指派資料的附件頁檢查改用送簽會印的那一份內容，完整帳號不外流；存草稿時帳號與合約同時成功或同時還原；更正沒有依據的註解。使用者 2026-12-28 核准合併，核准只涵蓋主控說明寫過的內容（存草稿失敗時，收款帳號整筆還原）。議題沒寫到的兩項實作做法是主控暫定，沒有問過使用者：（1）同一份內容包含送簽前會重新帶入的欄位，例如案件更正過的承租人 Email；（2）簽署方式沒寫到時，收款帳號也一起還原。",
-    "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": []
+    "restated_problem": "把法規查證的結論搬進決策紀錄、用詞表、規格與票，逐條標明法條、範本、判決或主控定，並更正查證第一版分錯來源的地方。",
+    "conversation_alignment_confirmed": false,
+    "unasked_assumptions_treated_as_decided": [
+      "之後的規則題照「先法規，再產業做法，再選保守而能復原的」處理，不再列成要使用者決定：主控依使用者 2026-12-28 的兩句原話定的做法，使用者沒有逐字確認這個順序。",
+      "屋主得直接和原本住在裡面的次承租人簽新約、屋主附交還確認或法院文件就能記已交還：主控定，已告知使用者，沒有另外回覆。",
+      "依約任意終止而通知不足一個月時維持現行擋下、等律師確認：主控定。",
+      "沒有登記的單位顯示「還沒登記」：主控定，使用者問過差別，還沒有明確同意。",
+      "一份租約得包含同一建號的多個單位：主控定，使用者問過台灣法規怎麼處理，還沒有明確同意。"
+    ]
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Google Gemini（High 推理模式）"
+      "reviewer_model": "",
+      "basis": "可核對：git diff origin/dev...HEAD 只有 docs/research、docs/adr、GLOSSARY.md 與 changes/current，沒有 .ts、.tsx、.sql、.mjs，沒有 migration、API 與設定檔。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Google Gemini（High 推理模式）"
+      "reviewer_model": "",
+      "basis": "畫面、信件與選單的程式沒有改。會變的是之後寫規格的人讀到的依據。"
     },
     "new_flow_usability": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "這張 PR 沒有做出新流程。決策紀錄寫了還沒做的規則（補登租約、直接接續、限制登記擋簽等），各自有票，等原型 #1709 認可後才開工。"
     },
     "business_value": {
-      "touched": false,
-      "owner": "ceo"
+      "touched": true,
+      "owner": "ceo",
+      "basis": "決策紀錄定了 66 題規則，其中多數標主控定。使用者 2026-12-28 說規則題照法規與產業做法處理、不要再問；這些規則會決定之後的產品行為，所以仍列為需要使用者知情。"
     },
     "business_viability_irreversible": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。請律師要付費，沒有做，留給使用者決定。"
     }
   },
   "ceo_approvals": [
     {
       "risk_categories": [],
-      "decision_quote": "問：「兩個小修，檢查全過就合併，要嗎？」答：「Yes，兩個都合」（由主控轉述，兩個指 #1712 與 #1713；出處：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139065103）",
-      "approved_date": "2026-12-28"
+      "decision_quote": "",
+      "approved_date": ""
     }
   ],
   "premortem_unknowns": {
-    "author_model": "claude-opus-5-6",
-    "reviewer_model": "Google Gemini（High 推理模式）",
+    "author_model": "claude-fable-5-2",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "現在沒有畫面顯示這個結果，業者感覺不到差別。價值在之後的合約頁使用這份資料時不會和送簽矛盾。",
-      "extreme_edge_tester": "用 20 個「1」的帳號，金融機構與備註湊到剛好多一行、多一頁：完整帳號與遮罩的附件頁差一頁。只有舊的轉租租賃合約同時有現況確認附件與收款帳號。",
-      "system_reality_checker": "已實讀送簽、送簽前檢查、預覽與指派四條路徑：前三條都先帶入完整帳號，只有指派的 GET 沒有。建約精靈的首屏（contract-wizard-load.ts）本來就帶入完整帳號，但用的是 withPlatformParties，不是 contractAsSent，不會刷新執業登記資料、清理委託人未記錄的勾選或清空交付日，所以和指派的 GET 不完全相同；它目前沒有正式頁面呼叫。交易只有丟例外才會回滾，原本的 404 是用回傳表示。",
-      "business_guardrail_auditor": "完整帳號多進了一條路徑的記憶體。它只傳給算頁碼的函式，不進回應、不寫回合約；測試檢查 PUT 與 GET 的回應和合約欄位，並以故意寫入帳號的改壞版本確認測試會失敗。"
+      "frontline_opponent": "做原型或實作的人讀到「法律規定」四個字就照做，不會再查。來源標錯時，系統政策會被寫成法律印在畫面上（例如公同共有要全體同意、公會不得拒絕協調）。處置：決策紀錄每一條分層標來源，並寫明畫面不得把主控定寫成法律規定。",
+      "extreme_edge_tester": "同一條規則一半是法條、一半是主控定（查封：不生效力是法條，出租也算是判決，擋下是主控定）。合成一句時最容易錯。處置：這類規則拆成多列。",
+      "system_reality_checker": "規格寫的和系統現況不同：規格 #1586 寫有查封只警告，但限制紀錄還沒做，系統現在既不提醒也不擋。處置：修訂註記把「規格怎麼寫」與「系統現在怎樣」分開寫。另外四張 PR 正在動同一批規則，只留言不改檔。",
+      "business_guardrail_auditor": "repo 公開，不寫個資、金鑰與本機路徑。沒有律師審過，也沒有重新連線核對條文；這兩點寫在決策紀錄開頭與最後一節，不讓讀的人以為已經確認。把主控定寫成使用者決定是最大的歸因風險：只有查得到原話的兩條（擋到房客搬走、整棟包租不能再租單間）標使用者決定。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "範本 v7 改版後，測試湊好的換行位置不再造成頁碼不同。",
-        "consequence_if_ignored": "測試變成兩邊剛好相同，守不住問題。",
-        "options_ab_and_recommendation": "A（採用）：備註條數由測試自己找，找不到差一頁的內容時測試失敗並說明要調整什麼。B：寫死頁碼。"
+        "concrete_case": "條文沒有重新連線核對，查證全文抄錯或法規已修正時，決策紀錄跟著錯。已知一例：土地登記規則第 141 條但書，查證全文只抄一款就寫繼承與法拍放行。",
+        "consequence_if_ignored": "照錯的條文做出放行或擋下的規則，上線後才發現。",
+        "options_ab_and_recommendation": "A（採用）：寫明沒有重新核對，對不上的列在決策紀錄最後一節，有爭議的 22 項列入請律師確認，動到資料表的票開工前先看清單。B：等能連線再寫，規格與原型會繼續照舊寫法做。"
       },
       {
-        "concrete_case": "指派的 GET 多了一次重新帶入平台欄位的查詢。",
-        "consequence_if_ignored": "讀取稍慢。沒有量測。",
-        "options_ab_and_recommendation": "A（採用）：和送簽前檢查用同一個函式，內容才保證相同。B：只補帳號，更正過的 Email 仍可能不同。"
+        "concrete_case": "主控定的規則被當成使用者決定，或被當成法律。例如直接接續、交還確認、確認後不能單方改。",
+        "consequence_if_ignored": "之後沒有人再確認，使用者想改時找不到是誰定的；畫面寫出「法律規定」而其實沒有條文。",
+        "options_ab_and_recommendation": "A（採用）：四種來源寫進用詞表，決策紀錄逐條標；使用者決定只用在有原話的兩條。B：只寫結論，讀的人自己判斷。"
+      },
+      {
+        "concrete_case": "規格的修訂註記和四張進行中的 PR（#1715、#1716、#1718、#1722）不一致：PR 照舊規格實作，併入後規格已經變了。",
+        "consequence_if_ignored": "剛併入的程式立刻和規格不符，或實作端為了對齊規格重做已核准的範圍。",
+        "options_ab_and_recommendation": "A（採用）：在各 PR 留言寫差異、要不要現在改、會不會擋合併與理由；不擋合併的另開後續票。B：直接要求各 PR 改完才合併，會拖住使用者已核准的三張。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後由建置者填寫，不是開工前做的。另一家模型在隔離盲審定稿之後才讀這一份，結論 PASS（審查 commit ab6c9399）：風險分類正確，既有處理方式站得住。審查者指出一處說法不準（system_reality_checker 寫建約精靈「不受影響」），已照報告改準。另列出漏掉的情境：（1）存草稿的寫入階段以後若有人改用回傳 4xx，會重演只寫一半，目前只靠註解提醒；（2）不需要現況確認附件的合約，指派的 GET 仍會載入完整帳號；（3）並行存草稿與頁數重算的交互沒有納入，現行程式與測試已守住；（4）已送簽的合約不帶 ?only=printed 查詢時，仍會載入完整帳號。補強建議由主控決定不在這張做。原文：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139498461"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }
