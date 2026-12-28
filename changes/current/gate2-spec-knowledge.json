@@ -11,8 +11,8 @@
   "system_impact_table": [
     {
       "module": "scripts/workbench",
-      "status": "new",
-      "conflict_notes": "看板的產生、檢查、更新與測試。只讀 GitHub，不寫。畫面沿用後台的官方元件與主題顏色，不改它們。"
+      "status": "modify",
+      "conflict_notes": "新增的資料夾。看板的產生、檢查、更新與測試。只讀 GitHub，不寫。畫面沿用後台的官方元件與主題顏色，不改它們。"
     },
     {
       "module": "docs/agents/feature-list.json",
