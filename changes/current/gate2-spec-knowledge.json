@@ -1,38 +1,38 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
+  "spec_summary": "scripts/ci/demo-acceptance-lifecycle.mjs 登記屋主下載與租期各步（registerLeaseChecks）；demo-acceptance.mjs 只呼叫一次登記，送簽改由畫面按。退租固定走提前終止。承租人報修走現有的 /tenant 入口並保留屋主代登。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "不改產品程式（發現產品錯只開票）",
+    "不改排程頻率",
+    "不新增簽署沙盒用量（沿用同一份驗收合約）",
+    "委託、共有人同意書、紙本簽署、換屋主等其他線",
+    "不合併"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
+      "module": "scripts/ci/demo-acceptance-lifecycle.mjs 與測試",
       "status": "modify",
-      "conflict_notes": "新增。"
+      "conflict_notes": "票乙自己的模組。"
     },
     {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "scripts/ci/demo-acceptance.mjs",
       "status": "modify",
-      "conflict_notes": "新增，只用 Node 內建模組。"
+      "conflict_notes": "另有兩張票同時改這個檔，後併入者重跑。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
+      "module": "demo-acceptance-design-system.test.mjs、demo-acceptance-core.test.mjs",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
+      "conflict_notes": "原本斷言的字串搬了位置，跟著改。"
     },
     {
-      "module": "AGENTS.md",
+      "module": "docs/deployment.md",
       "status": "modify",
-      "conflict_notes": "加一小節。"
+      "conflict_notes": "驗收項目清單。"
     },
     {
-      "module": "gates.yml、ci-deploy.yml、src、db",
+      "module": "src、db、.github/workflows",
       "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
+      "conflict_notes": "不改；取證用的暫時 workflow 在併入前移除。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
@@ -63,6 +63,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
+  "skip_reason": "只加驗收腳本，沒有產品的新模組或新流程。",
   "external_benchmark": null
 }

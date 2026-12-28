@@ -1,16 +1,16 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
+  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-080",
-      "trigger_condition": "對照表的缺口綁了開著的票，但票的本文沒有驗收條件蓋住它：只寫在留言、票是沒有驗收的規格，或表上的說法超出原話與證據（#1723 的對照表第三次盲審退回）",
-      "root_cause": "只檢查票開著、引文存在，沒有逐一打開票問「這一句做完，缺口就補上了嗎」；把範圍補在留言就當成票已涵蓋",
+      "id": "PE-RENT-081",
+      "trigger_condition": "承租人在 /tenant 送出報修，資料存進去了，但提示呼叫丟出例外，表單不收起、看不到已送出（#1777）。",
+      "root_cause": "AppShell 的承租人路徑沒有包 antd App，App.useApp() 拿到空物件；原本的測試沒有從承租人畫面走到送出之後。",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": "只加了一部分：scripts/ci/decision-register.test.mjs 擋下缺口指到那 9 份規格。驗收句子蓋不蓋得住仍靠人，規則寫在 docs/decisions/README.md"
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/demo-acceptance-lifecycle.mjs 的 tenantFeedbackFlow（驗收項目「案件生命週期：承租人送出報修後看到已送出」）"
     }
   ]
 }

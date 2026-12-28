@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "title": "已定事項對照表與檢查（#1723）",
+  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
+  "title": "驗收：租期流程從簽完走到退租結案（#1772）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1723"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1772"
 }
