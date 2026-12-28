@@ -81,11 +81,6 @@
         "options_ab_and_recommendation": "A（已採用）：不過就不換，人看過後用 --accept-smaller 放行一次。B：自動接受；清單被清空也會換上去，不建議。"
       },
       {
-        "concrete_case": "示範站走查紀錄的格式換了，程式讀不到任何一項。",
-        "consequence_if_ignored": "做得到的事全部變成還沒驗，看起來像整批退回。",
-        "options_ab_and_recommendation": "A（已採用）：走查項目數少於上次七成就不換並叫人。B：照樣換上去並標「沒讀到」；使用者會看到不完整的狀況，不建議。"
-      },
-      {
         "concrete_case": "看板讀的是這個分支工作資料夾裡的程式，有人清掉那個資料夾。",
         "consequence_if_ignored": "更新停掉。",
         "options_ab_and_recommendation": "A（建議）：合併後把設定指到固定的主資料夾。B：維持現狀；資料夾不見時會叫人，看板留著舊的。"
