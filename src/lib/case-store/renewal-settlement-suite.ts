@@ -264,6 +264,21 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         expect(await counts(p)).toEqual(NOTHING);
       });
 
+      it('上一件已登記終止通知（#1603）：不當成續約結束，押金不轉，照終止通知走退租', async () => {
+        const p = await pair();
+        await env.withTx({ kind: 'org', orgId: env.orgA, partyId }, (tx) =>
+          tx.query(
+            `INSERT INTO org.termination_notices (id, org_id, case_id, given_by, basis, cause, noticed_on, served_on, method, termination_date, reason, evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id)
+             VALUES ($1, $2, $3, 'lessee', 'lessee_statutory', 'other', $4, $4, 'mail', $5, '測試', 'org/' || $2 || '/termination-notice/' || $1, repeat('a', 64), '通知.pdf', 'application/pdf', $6)`,
+            [newUlid(), env.orgA, p.sourceCaseId, addDays(today(), -60), addDays(today(), -10), partyId],
+          ),
+        );
+        expect(await settle(p)).toEqual({ settled: false, hold: 'termination_notice_served' });
+        expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('active');
+        expect(await counts(p)).toEqual(NOTHING);
+        expect(await balanceOf(env.orgA, p.sourceCaseId)).toBe(DEPOSIT);
+      });
+
       it('不是續約的案件：不處理', async () => {
         const p = await pair();
         expect(await settle({ ...p, renewalCaseId: p.sourceCaseId })).toEqual({ settled: false, hold: 'not_a_renewal' });

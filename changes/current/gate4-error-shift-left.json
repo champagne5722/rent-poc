@@ -61,6 +61,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
+    },
+    {
+      "id": "PE-RENT-024",
+      "trigger_condition": "上一件已登記終止通知，續約又到了起租日：續約結束與終止通知兩套功能都處理同一件案件，先執行的會把它當續約結案並轉走押金",
+      "root_cause": "兩張票各自開發，各自的測試都只有自己的功能，合併後才會同時存在",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
     }
   ]
 }

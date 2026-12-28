@@ -5,6 +5,7 @@ import { addDays } from '../contracts/renewal-draft';
 import { getDepositCollected, getPrepaidBalance, listAllocations, lockDepositLedger, recordDepositTransfer, settleDepositLedger } from '../ledger/receipts';
 import { notify } from '../notifications';
 import { assertPaymentAccountsInOrg } from '../payment-accounts';
+import { effectiveNoticeOf } from '../termination-notices/read';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { outstandingAmount } from '../receivables';
@@ -20,7 +21,7 @@ import { dispatch } from './dispatch';
 //
 // 規則：
 // - 結束的條件：續約案件生效中、今天不早於新約起租日、上一件案件生效中、兩件是同一個租賃單位、
-//   上一件到新約起租日前一天的每一天都有應收期別而且都收足。上一件在退租中就不處理：屋主已經發起退租，照退租流程走。
+//   上一件到新約起租日前一天的每一天都有應收期別而且都收足。上一件在退租中、或已登記終止通知就不處理，照退租流程走。
 // - 押金在誰的帳戶必須算得出來，而且不在業者的帳戶；續約案件已經登錄過押金時不再轉一次。
 //   條件不確定時一律不結束、不轉，由每日排程通知屋主要核對什麼（noticeRenewalHold）。結案與轉押金都不能回復。
 // - 全部寫入在同一個交易：押金轉出、上一件結案、台帳結清、押金轉入、通知、稽核。任何一步失敗就全部回滾，帳不會只動一半。
@@ -59,6 +60,8 @@ export type RenewalHold =
   | 'not_started'
   /** 上一件不是生效中：已結案，或屋主已發起退租。 */
   | 'source_not_active'
+  /** 上一件有有效的終止通知（#1603）：照終止通知進退租中，不當成續約結束。 */
+  | 'termination_notice_served'
   /** 兩件不是同一個租賃單位的租賃案件，或有一件沒有租賃單位。 */
   | 'unit_mismatch'
   /** 上一件有未收足的租金：已到期的，或新約起租日之前的期別（付款日還沒到也算）。 */
@@ -217,6 +220,7 @@ async function assess(tx: OrgTx, pair: RenewalPair, today: string, { lock, depos
   const source = await inSource(async (): Promise<SourceFacts | Held> => {
     const row = await readCase(tx, pair.sourceCaseId);
     if (row?.state !== 'active') return { hold: 'source_not_active' };
+    if (await effectiveNoticeOf(tx, pair.sourceCaseId)) return { hold: 'termination_notice_served' };
     if (row.case_kind !== 'lease' || renewal.case_kind !== 'lease' || row.rental_unit_id === null || row.rental_unit_id !== renewal.rental_unit_id) return { hold: 'unit_mismatch' };
     const rent = await rentHold(tx, pair.sourceCaseId, row, termStart, today);
     if (rent) return { hold: rent };
@@ -377,6 +381,7 @@ function depositNote(ready: Ready, transferred: number): string {
 
 /** 不能結束時請屋主核對什麼。沒有列的原因是正常的等待或已經處理完，不通知。 */
 const HOLD_NOTICES: Partial<Record<RenewalHold, string>> = {
+  termination_notice_served: '上一件案件已登記終止通知，不會當成續約結束。請照退租流程處理，並核對這份續約還要不要。',
   unit_mismatch: '兩件案件的租賃單位不同，或有一件沒有租賃單位。請核對續約案件是不是同一間房子。',
   rent_outstanding: '上一件案件還有沒收足的租金。請核對並登錄收到的租金，收足之後系統會自動結束上一件案件。',
   receivables_missing: '上一件案件的租期內有應收期別沒有建立，系統不知道租金收足了沒有。請核對上一件案件的租金。',

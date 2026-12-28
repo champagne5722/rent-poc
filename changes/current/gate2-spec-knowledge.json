@@ -17,7 +17,7 @@
     {
       "module": "src/lib/case-store/、src/lib/case-documents/subscriber.ts",
       "status": "modify",
-      "conflict_notes": "新增 renewal-settlement.ts。contract-subscription.ts 與 activation.ts 各多一個呼叫，和 #1594 可能同檔。 文件的訂閱者也多一個預先上鎖的呼叫。"
+      "conflict_notes": "新增 renewal-settlement.ts。contract-subscription.ts 與 activation.ts 各多一個呼叫，和 #1594 可能同檔。 文件的訂閱者也多一個預先上鎖的呼叫。 和 #1603 合併後，上一件有有效的終止通知時不當成續約結束。"
     },
     {
       "module": "src/lib/ledger/、src/lib/case-ledger/",
@@ -54,7 +54,7 @@
     {
       "rule_id": "GLOSSARY-SSOT-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "ce8be999c50b4d706a92ca7a744d74942bc9fa567e6634eea4cf14106a0cf4f3"
+      "recorded_sha256": "87ab58412e8ca0a8f673ae2ae9d1fe41fbf5000e49ea5da4a852cd323faf7f85"
     }
   ],
   "p1_p2_knowledge_baseline": {

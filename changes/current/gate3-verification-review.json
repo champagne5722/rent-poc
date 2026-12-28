@@ -25,14 +25,19 @@
     },
     {
       "item": "完整 ci-deploy，不部署",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "併版前的 commit a533243a 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52188012631）。併版後的重跑中"
+    },
+    {
+      "item": "和 #1603 合起來才會出錯：上一件已登記終止通知時仍被當成續約結束，押金被轉走",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52188012631（commit a533243a，全部通過）"
+      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts「上一件已登記終止通知」：修正前失敗（實際轉走 40,000 元），修正後通過"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定租金收足了沒有時先不動。",
   "blind_review": {
     "blind_inputs_only": false,
-    "fake_compliance_checked": true,
+    "fake_compliance_checked": false,
     "drift_findings": [
       {
         "type": "missing",
@@ -65,8 +70,8 @@
         "resolution_note": "ADR-0123 把使用者定案、主控設計、規格沒寫到的保守做法分成三類；ADR-0015 決議 9 寫成修訂。已修正於 commit a533243a，複審結論「已修好」"
       }
     ],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "判定：**PASS**\n\n第一次盲審（commit `8cab6d45`）指出的 **5 項必改項目已全部實質修好**，新增測試經逐案推導與實際執行皆能在修正前重現失敗、修正後通過（含真實 PostgreSQL 下的並行無死鎖與 migration 0560 印出件數）。押金移轉五種情境逐筆借貸手算皆平衡，未發現新的鎖順序、交易邊界、既有收款或結案流程回歸問題。`changes/current/` 交件檔整體如實（知識指紋完全吻合、未偽造 PASS 或使用者核准）。"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
@@ -106,7 +111,7 @@
     },
     {
       "ceo_requirement": "屋主已對上一件發起退租時不處理",
-      "delivered_evidence": "共用測試「上一件是 move_out、settling」",
+      "delivered_evidence": "共用測試「上一件是 move_out、settling」；「上一件已登記終止通知」",
       "status": "pass"
     },
     {
@@ -136,8 +141,8 @@
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "第一次（commit 8cab6d45）FAIL：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8132586623 。複審（commit a533243a）PASS：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8133507223",
-      "status": "pass"
+      "delivered_evidence": "第一次（commit 8cab6d45）FAIL：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8132586623 。複審（commit a533243a）PASS：https://github.com/champagne5722/rent-poc/pull/1715#issuecomment-8133507223 。併入 dev 與 #1710、#1693、#1567、#1603 後程式有調整，等對新版重做隔離盲審",
+      "status": "pending_stage2"
     }
   ],
   "indirect_design_metrics": {
