@@ -52,10 +52,10 @@
     },
     {
       "id": "PE-RENT-006",
-      "trigger_condition": "#1605 的期間終點只看日期，租約到期而房子沒歸還時，同一個單位能再簽給別人（#1705）",
-      "root_cause": "#1605 的驗收條件只寫「終點之後能再送簽」，沒有把 #1585「承租人不搬」這個例外列成驗收條件與測試",
+      "trigger_condition": "期間終點只看日期，房子沒歸還時同一個單位能再簽出去。#1705 修了同一種租約，租賃與包租之間、包租與包租之間還有同一種漏洞（#1710）",
+      "root_cause": "#1605 的驗收條件只寫「終點之後能再送簽」，沒有把 #1585「承租人不搬」套用到每一種會佔用房子的案件；#1705 查明後依範圍另開票",
       "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/contracts/holdover-lease-suite.ts"
@@ -109,6 +109,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-documents/consent-sending.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-012",
+      "trigger_condition": "雲端容器跑 npm run verify 時用 VITEST_MAX_WORKERS=3 加速，記憶體超過排程上限被收掉，整套沒有結果",
+      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }
