@@ -32,6 +32,19 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/no-human-prompt.sh\"; [ -f \"$f\" ] || exit 0; exec /bin/sh \"$f\"",
+            "timeout": 10,
+            "statusMessage": "檢查這個動作要不要等人允許"
+          }
+        ]
+      }
     ]
   }
 }
