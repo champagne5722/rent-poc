@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SqlExecutor, TxDriver } from './executor';
 import { isUlid } from './ulid';
 import { recordOperatorAccess } from '../audit/operator-access';
+import { isRefusedResponse } from './tx-refusal';
 
 // withTx：取得資料庫的唯一入口（ADR-0012 決議 10，MIL-80）。
 //
@@ -13,6 +14,9 @@ import { recordOperatorAccess } from '../audit/operator-access';
 //    外部呼叫改寫 outbox，提交後再派送（ADR-0020）。ESLint 只擋直接寫在 callback 裡的 fetch、fs、計時器
 //    （eslint.config.mjs）。經由別的函式間接呼叫抓不到，靠 review。
 // 3. callback 拋出任何例外，整個交易回滾，原本的例外原樣丟出。
+//    callback 回傳狀態碼 400 以上的 Response，或呼叫了 rollbackOnReturn()，也整個回滾，回傳值原樣回傳（#1720）。
+//    被拒絕的請求不得留下寫入。必須留下的少數地方用 tx-refusal.ts 的 keepWrites 標記並說明理由。
+//    例外：operator 脈絡的存取紀錄在回傳 4xx 時仍然留下（呼叫端拿到了回應，算存取過），只收回 callback 寫的。
 // 4. 不得巢狀呼叫。巢狀會再借一條連線（PGlite 則直接死結），而且兩個交易的脈絡互相看不見。
 // 5. tx 只在 callback 執行期間有效，callback 結束後再用會丟錯。
 
@@ -189,7 +193,26 @@ async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['af
   await extra?.(ctx, conn);
 }
 
-const insideTx = new AsyncLocalStorage<true>();
+/** 目前這個交易的狀態。rollback 為真時，callback 正常回傳也回滾。 */
+interface TxState {
+  rollback: boolean;
+}
+
+const insideTx = new AsyncLocalStorage<TxState>();
+
+/**
+ * 要求目前的交易在 callback 回傳後回滾，回傳值照常交給呼叫端（#1720）。
+ * 給「結果不是 Response」的流程用：{ ok: false } 這類結果由呼叫端在交易外轉成 4xx，骨架看不出它是拒絕。
+ * 一般不直接呼叫，用 database.ts 的 withTxCommitIf。不在交易內呼叫時丟錯。
+ */
+export function rollbackOnReturn(): void {
+  const state = insideTx.getStore();
+  if (!state) throw new Error('rollbackOnReturn 必須在 withTx 的 callback 內呼叫');
+  state.rollback = true;
+}
+
+/** operator 脈絡在存取紀錄之後、callback 之前設的 savepoint。被拒絕時只收回 callback 寫的。 */
+const BODY_SAVEPOINT = 'with_tx_body';
 
 type AfterBegin = (ctx: DbContext, conn: SqlExecutor) => Promise<void>;
 
@@ -206,7 +229,8 @@ export function createWithTx(driver: TxDriver, options: TxOptions = {}): WithTx 
     const lease = await driver.acquire();
     let broken = false;
     try {
-      return await insideTx.run(true, () => runInTransaction(lease.conn, ctx, beginSql, afterBegin, fn));
+      const state: TxState = { rollback: false };
+      return await insideTx.run(state, () => runInTransaction(lease.conn, ctx, beginSql, afterBegin, fn, state));
     } catch (error) {
       try {
         await lease.conn.exec('ROLLBACK');
@@ -226,9 +250,12 @@ async function runInTransaction<C extends DbContext, R>(
   beginSql: string,
   afterBegin: AfterBegin,
   fn: (tx: Tx<C['kind']>) => Promise<R>,
+  state: TxState,
 ): Promise<R> {
   await conn.exec(beginSql);
   await afterBegin(ctx, conn);
+  const keepsAccessRecord = ctx.kind === 'operator';
+  if (keepsAccessRecord) await conn.exec(`SAVEPOINT ${BODY_SAVEPOINT}`);
   let open = true;
   const tx: Tx<C['kind']> = {
     kind: ctx.kind,
@@ -242,6 +269,11 @@ async function runInTransaction<C extends DbContext, R>(
     result = await fn(tx);
   } finally {
     open = false;
+  }
+  // 被拒絕的結果不留下寫入（#1720）。operator 脈絡留下存取紀錄，只收回 callback 寫的
+  if (state.rollback || isRefusedResponse(result)) {
+    await conn.exec(keepsAccessRecord ? `ROLLBACK TO SAVEPOINT ${BODY_SAVEPOINT};\nCOMMIT` : 'ROLLBACK');
+    return result;
   }
   await conn.exec('COMMIT');
   return result;

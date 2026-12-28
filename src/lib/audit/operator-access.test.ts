@@ -84,6 +84,18 @@ describe('operator 脈絡的存取紀錄', () => {
     expect((await eventsOf(ORG_A)).map((r) => Number(r.seq))).toEqual([1]);
   });
 
+  it('callback 回傳 400 以上的回應：存取紀錄留下，callback 寫的收回（#1720）', async () => {
+    const refused = Response.json({ error: 'x' }, { status: 409 });
+    const result = await f.withTx(operator('CASE-1001'), async (tx) => {
+      await appendAudit(tx, { action: 'rental_right.judge' });
+      return refused;
+    });
+    expect(result).toBe(refused);
+    // 呼叫端拿到了回應，算存取過；被拒絕的操作本身不留下寫入
+    expect((await eventsOf(ORG_A)).map((r) => [Number(r.seq), r.action])).toEqual([[1, 'operator.access']]);
+    expect(await f.withTx(orgCtx(ORG_A), (tx) => verifyChain(tx))).toMatchObject({ ok: true, count: 1 });
+  });
+
   it('每次進入各寫一筆，序號接續一般事件', async () => {
     await f.withTx(orgCtx(ORG_A), (tx) => appendAudit(tx, { action: 'member.grant' }));
     await f.withTx(operator('CASE-1001'), async () => undefined);
@@ -139,15 +151,23 @@ describe('hook 的位置', () => {
     return { driver, calls };
   }
 
-  it('operator：BEGIN 之後、callback 之前寫紀錄，順序是 BEGIN、紀錄、callback、COMMIT', async () => {
+  it('operator：BEGIN 之後、callback 之前寫紀錄，順序是 BEGIN、紀錄、savepoint、callback、COMMIT', async () => {
     const { driver, calls } = recordingDriver();
     await createWithTx(driver)(operator('T-1'), async (tx) => {
       await tx.query('SELECT 42');
     });
     expect(calls[0]).toMatch(/^BEGIN;/);
     expect(calls[1]).toBe('SELECT * FROM audit.record_operator_access()');
-    expect(calls[2]).toBe('SELECT 42');
-    expect(calls[3]).toBe('COMMIT');
+    // 紀錄之後設 savepoint：callback 回傳 4xx 時只收回 callback 寫的，紀錄留下（#1720）
+    expect(calls[2]).toBe('SAVEPOINT with_tx_body');
+    expect(calls[3]).toBe('SELECT 42');
+    expect(calls[4]).toBe('COMMIT');
+  });
+
+  it('operator 回傳 4xx：收回到 savepoint 再提交，不是整個回滾（#1720）', async () => {
+    const { driver, calls } = recordingDriver();
+    await createWithTx(driver)(operator('T-1'), async () => new Response(null, { status: 404 }));
+    expect(calls.at(-1)).toBe('ROLLBACK TO SAVEPOINT with_tx_body;\nCOMMIT');
   });
 
   it.each<DbContext>([{ kind: 'org', orgId: ORG_A }, { kind: 'party', partyId: OPERATOR_X }, { kind: 'control' }])(

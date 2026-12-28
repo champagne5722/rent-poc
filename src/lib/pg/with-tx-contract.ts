@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TxDriver } from './executor';
-import { createWithTx, type DbContext } from './with-tx';
+import { keepWrites } from './tx-refusal';
+import { createWithTx, rollbackOnReturn, type DbContext } from './with-tx';
 
 // withTx 的契約測試：pg 與 PGlite 兩個驅動 adapter 跑同一組（MIL-80）。
 // 測試檔提供 harness，這裡只經 withTx 的介面操作與觀察，不看內部表。
@@ -167,6 +168,56 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
         });
         expect(value).toBe(42);
         expect(await notes(orgCtx(ORG_A))).toEqual(['kept']);
+      });
+    });
+
+    // #1720：被拒絕的結果不留下寫入。骨架看回傳值，不靠每個 route 自己記得丟例外
+    describe('回傳 400 以上的回應時回滾（#1720）', () => {
+      const writeThenReturn = <R,>(note: string, value: () => R) =>
+        withTx(orgCtx(ORG_A), async (tx) => {
+          await tx.query('INSERT INTO org.tx_probe VALUES ($1, $2)', [ORG_A, note]);
+          return value();
+        });
+
+      it.each([400, 401, 403, 404, 409, 422, 500, 502])('回傳 %i：整個交易回滾，回應原樣回傳', async (status) => {
+        const response = Response.json({ error: 'x' }, { status });
+        expect(await writeThenReturn('half', () => response)).toBe(response);
+        expect(await notes(orgCtx(ORG_A))).toEqual([]);
+      });
+
+      it.each([200, 201, 204, 302])('回傳 %i：照常提交', async (status) => {
+        await writeThenReturn(`ok-${status}`, () => new Response(null, { status }));
+        expect(await notes(orgCtx(ORG_A))).toEqual([`ok-${status}`]);
+      });
+
+      it('不是 Response 的回傳值不受影響：{ ok: false } 照常提交，由呼叫端用 withTxCommitIf 決定', async () => {
+        expect(await writeThenReturn('kept', () => ({ ok: false as const }))).toEqual({ ok: false });
+        expect(await notes(orgCtx(ORG_A))).toEqual(['kept']);
+      });
+
+      it('keepWrites 標記的回應照常提交；理由不得空白', async () => {
+        const response = keepWrites(Response.json({ error: 'x' }, { status: 401 }), '測試：拒絕本身要記下來');
+        expect(await writeThenReturn('counted', () => response)).toBe(response);
+        expect(await notes(orgCtx(ORG_A))).toEqual(['counted']);
+        expect(() => keepWrites(new Response(null, { status: 400 }), '  ')).toThrow(/理由/);
+      });
+
+      it('rollbackOnReturn：callback 正常回傳也回滾，回傳值原樣交給呼叫端', async () => {
+        const value = await withTx(orgCtx(ORG_A), async (tx) => {
+          await tx.query('INSERT INTO org.tx_probe VALUES ($1, $2)', [ORG_A, 'half']);
+          rollbackOnReturn();
+          return { status: 'blocked' as const };
+        });
+        expect(value).toEqual({ status: 'blocked' });
+        expect(await notes(orgCtx(ORG_A))).toEqual([]);
+        expect(() => rollbackOnReturn()).toThrow(/withTx/);
+      });
+
+      it('回滾之後連線照常使用，脈絡不留', async () => {
+        await writeThenReturn('half', () => new Response(null, { status: 409 }));
+        expect(await setting({ kind: 'control' }, 'app.org_id')).toBeFalsy();
+        await insert(ORG_A, 'after');
+        expect(await notes(orgCtx(ORG_A))).toEqual(['after']);
       });
     });
 
