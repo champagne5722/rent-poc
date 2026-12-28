@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1721-LEDGER-GUARDS",
-  "spec_summary": "（1）取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金：配置標成失效，寫一筆 rent_released_to_prepaid 分錄（借租金收入，貸預收租金）。（2）入帳確認先鎖案件列，和結案、取消應收期別同一把鎖，在鎖內重讀案件狀態。（3）押金餘額加上這一筆不得超過約定金額。（4）入帳日不得晚於今天（台北），不得早於租期開始日前 366 天。（5）取消應收期別的終止日必須和案件記下的終止日相同。（6）系統外結算在結案的同一把鎖內，依案件記下的終止日取消還沒取消的期別並轉回預收。（7）資料庫先盤點（0620，只讀，分成數得準與只能估計），再加第一階段的觸發器（0621，和舊版程式並存）：已結束的案件不得新增分錄（同一個交易內結束並寫分錄不擋）、配置寫入時期別必須生效且合計不超過應收、入帳日不得晚於今天。（8）第二階段的觸發器（分錄寫入前鎖案件列、期別有有效配置不得取消）放在 db/staged/，等這一版上線後的下一次部署。",
+  "spec_summary": "（1）取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金：配置標成失效，寫一筆 rent_released_to_prepaid 分錄（借租金收入，貸預收租金）。（2）入帳確認先鎖案件列，和結案、取消應收期別同一把鎖，在鎖內重讀案件狀態；上鎖順序（案件、押金台帳）寫成規則並有檢查。（3）押金餘額加上這一筆不得超過約定金額。（4）入帳日不得晚於今天（台北），不得早於租期開始日前 366 天。（5）取消應收期別的終止日必須和案件記下的終止日相同。（6）系統外結算遇到終止日之後還沒取消的應收期別時擋下並說明，不代為取消；只擋自己能取消的人。（7）資料庫先盤點（0620，只讀，分成數得準與只能估計），再加第一階段的觸發器（0621，和舊版程式並存）：已結束的案件不得新增分錄（同一個交易內結束並寫分錄不擋）、配置寫入時期別必須生效且合計不超過應收、入帳日不得晚於今天。（8）第二階段的觸發器（分錄寫入前鎖案件列、期別有有效配置不得取消）放在 db/staged/，等這一版上線後的下一次部署。",
   "out_of_scope": [
     "畫面",
     "既有資料的補正",
@@ -23,9 +23,14 @@
       "conflict_notes": "新增的檔，不是 migration，部署不會執行。會讓舊版程式正常操作失敗或互等，要等這一版上線後的下一次部署才搬成 migration。測試現在就套上它跑。"
     },
     {
-      "module": "src/lib/case-settlement/record.ts、types.ts",
+      "module": "src/lib/case-settlement/record.ts、types.ts、route-support.ts，src/app/api/cases/[id]/settlement/route.ts，src/lib/case-ledger/pending-cancellation.ts",
       "status": "modify",
-      "conflict_notes": "結案前在同一把鎖內取消提前終止之後的期別並轉回預收；回傳值多兩個欄位。結算原本就鎖案件列，鎖沒有改。原本會成功的結算仍然成功。排隊中的分支沒有動這兩個檔；route 沒有改。"
+      "conflict_notes": "終止日之後還有沒取消的應收期別時，結算回 409 periods_pending_cancellation，不代為取消；只擋自己能取消的人（route 用 hasCancelPeriodsAccess 算）。原本在這種情況會成功的結算現在被擋下，這是這張票要的改變。settlement/route.ts 和 PR #1718 改的行不相鄰；#1718 的 owner-handles-lease.route.test.ts 有一項要先取消再結算。"
+    },
+    {
+      "module": "src/lib/ledger/lock-order.guard.test.ts、src/lib/case-store/case-lock.ts、src/lib/ledger/README.md",
+      "status": "modify",
+      "conflict_notes": "上鎖順序的規則與守門測試。PR #1715 的 deposit-transfer.ts 併進來時必須在守門測試的登記表登記，否則失敗（預期中的擋下）。"
     },
     {
       "module": "src/lib/ledger/period-release.ts、receipt-guards.ts",

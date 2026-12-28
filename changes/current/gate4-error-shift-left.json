@@ -14,13 +14,13 @@
     },
     {
       "id": "PE-RENT-015",
-      "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳，多繳的錢留在租金收入（#1721）。第一版修正漏了另一個順序：沒有先取消就記錄系統外結算，案件結案後不能再取消（隔離盲審必改 1）",
+      "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳，多繳的錢留在租金收入（#1721）。第一版修正漏了另一個順序：沒有先取消就記錄系統外結算，案件結案後不能再取消（隔離盲審必改 1）；第二版改成結算代為取消，被主控退回，改成擋下",
       "root_cause": "R14 的驗收條件只寫期別的狀態，測試都在「沒有入帳」的案件上取消，沒有一個測試把入帳與取消放在同一件案件；也沒有檢查「同一組事實不論先後結果相同」。第一版修正只列舉了入帳與取消兩個動作的先後，沒有把同一個畫面上的結算也排進去",
       "category": "P3",
-      "occurrence_count": 2,
+      "occurrence_count": 3,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-ledger/terminate-order.property.test.ts"
+      "new_check_or_test_ref": "src/lib/case-settlement/action-order.test.ts"
     },
     {
       "id": "PE-RENT-016",
@@ -41,6 +41,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/pg/ledger-guards-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-018",
+      "trigger_condition": "共用的測試工具用 fs 讀檔而沒有登記，CI 的 script-tests 失敗（b5a6de0）；本機的 npm run verify 還沒跑完就推送，所以沒有先看到",
+      "root_cause": "推送前沒有先單獨跑一次 npm run test:scripts（一分鐘內跑得完），只等要跑一小時以上的 verify",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     }
   ]
 }
