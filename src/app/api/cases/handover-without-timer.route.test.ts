@@ -89,7 +89,7 @@ describe('委託期滿的隔天，排程一次都沒跑', () => {
     // 委託還有效時由業者開帳（合約簽完時系統會做的事），之後委託期滿
     const { mandate, leaseCaseId } = await seedManagedLease(kit, { validUntil: day(300) });
     await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) =>
-      openCaseLedger(tx, leaseCaseId, { deposit: '40000', startDate: day(-60), endDate: day(305), payDay: '5', rent: '20000' }));
+      openCaseLedger(tx, leaseCaseId, { deposit: 40000, startDate: day(-60), endDate: day(305), payDay: 5, rent: 20000 }));
     await setMandateTerm(kit, mandate.caseId, { start: day(-300), end: day(-1) });
     asOwner();
     const account = await postAccount(req('POST', { name: '租金帳戶', holderKind: 'other', holderName: '持有人', method: 'bank', bankCode: '812', accountLast4: '2222' }));

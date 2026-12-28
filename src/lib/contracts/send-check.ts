@@ -81,6 +81,7 @@ export type SendCheckCode =
   | 'consent_not_sendable'
   | RenewalStartIssueCode
   | typeof RENEWAL_LESSEE_CHANGED_CODE
+  | typeof RENEWAL_SOURCE_UNAVAILABLE_CODE
   | typeof RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
   | 'signature_field_off_page'
