@@ -310,6 +310,8 @@ describe('續約草稿建好之後，上一件案件不再由屋主經手（盲�
       expect(JSON.stringify(sent.body)).toContain('上一件案件');
       expect(await inOrg(owner.orgId, 'SELECT state FROM org.cases WHERE id = $1', [next.caseId])).toEqual([{ state: 'draft' }]);
       expect((await ok(staff, () => getContract(req('GET'), ids({ id: next.contractId })))).data.fields.startDate).toBe(day(301));
+      // 資料庫這一層也擋：繞過檢查直接把合約改成簽署中（舊版程式退版之後會走到這裡）
+      await expect(inOrg(owner.orgId, `UPDATE org.contracts SET status = 'signing' WHERE id = $1`, [next.contractId])).rejects.toThrow(/上一件案件現在不是由你經手/);
       // 案件詳情仍讀得到，並標示上一件案件現在讀不到
       expect(await callAs(staff, () => loadCaseDetailNext(next.caseId))).toMatchObject({ kind: 'ok', detail: { renewal: { sourceUnavailable: true } } });
     } finally {

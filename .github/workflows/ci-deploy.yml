@@ -318,6 +318,26 @@ jobs:
       - name: 去 AI 味檢查
         run: node scripts/ci/check-impeccable-slop.mjs
 
+  # 舊版程式配新資料庫的演練（#1594，docs/deployment.md「委託結束的換手」）。部署時 migration 先跑、流量後切，退版時也是舊版程式配新資料庫：
+  # 拿換手上線之前的程式（固定的 commit）套上這個分支的 migration，用舊版的 route handler 實跑。
+  # 只在手動執行、而且不是 dev 與 demo 時跑：合併之後的日常檢查不需要它，之後別的 migration 也不該被它擋下。不是必要檢查。
+  handover-rehearsal:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'dev' && github.ref_name != 'demo' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 要開舊版程式的工作目錄，需要完整的歷史
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 舊版程式（換手上線之前的 dev）配這個分支的 migration
+        run: node scripts/handover/rehearse-old-code.mjs 9b7c26de8f211425ca79b4cad1629d04863eede6
+
   # 彙整工作。名稱必須維持 `check`：派工單、文件、`gh pr checks` 與 `deploy` 的 needs 都用這個名稱。
   # 通過的條件：plan 成功，而且 static、test、test-related、usability、slop 與 reuse 各自符合 plan 的決定。usability 的決定不是 none 就要跑。
   # plan 決定要跑的工作，必須是 success。plan 決定略過的工作，必須是 skipped（略過視為通過）。

@@ -10,8 +10,10 @@
 --   2. 換手的起日：到期是期滿日的隔天 00:00，提前終止是終止的時間，不看是誰、在什麼時候把它寫下來。
 --   3. 換回業者的時間是真正換回的當下，不回填到新委託的起日：屋主在那之前合法寫下的紀錄，要留在屋主經手的期間裡。
 --   4. registry.settle_handovers：交易開始時補完換手。只有新版程式的交易會呼叫（app.handover_line），舊版程式不受影響。
+--      每家業者每天查一次並記下來（registry.handover_marks），委託的狀態、期間或開關一變就重查，平常只多兩次索引查詢。
 --   5. 業者結束案件的出口只留給代辦帳號。換手被關掉、找不到屋主的組織、出租人不是委託人：不開放，列為待處理並通知。
 --   6. 建立代管租賃案件時先鎖住委託管理案件，和終止、到期排隊：兩邊誰先誰後，都不會留下沒交出去的案件。
+--   7. 續約的上一件案件不再由自己經手時，資料庫不讓續約送簽（新版程式另在存檔與送簽時說明原因）。
 -- 這個檔不換手（和 0570 到 0574 相同）：migration 在流量切換之前執行。換手由新版程式的第一個交易補上。
 
 -- ============================================================================
@@ -342,7 +344,67 @@ $$;
 -- ============================================================================
 -- 4. 交易開始時補完換手
 
--- 一個業者組織的案件：到期的換手與換回補上，還不能交出去的通知一次。同一個交易對同一個組織只做一次（app.settled_orgs）。
+-- 「這家業者今天查過了」的記號。查一次「有沒有到期的換手」要掃過這家業者全部進行中的代管租賃案件，每個交易都查太貴
+-- （實測 200 件時每個交易多 150 毫秒以上，src/lib/case-store/handover-lock-order.pg.test.ts）。
+-- 會讓答案改變的事情只有三種，所以查過之後記下來，三種都沒發生就不再查：
+--   日期換了一天（到期與新委託的起日都以台北日期為準）      記號的 settled_on 不是今天就重查。
+--   委託管理案件的狀態或期間改了（終止、到期、生效）        觸發器在 registry.handover_changes 記一筆。
+--   換手的開關動過                                          觸發器記一筆，不分組織。
+-- 其他較少見的改變（代辦帳號改成一般帳號、出租人改回委託人）最晚隔天重查時補上。
+-- 兩張表都只新增、不更新：每個交易開始時都會走到這裡，更新同一列會讓交易互等（一個交易握著那一列沒提交，別人的 BEGIN 就卡住）。
+-- 記號記下檢查當時的快照下限（snapshot_xmin）：交易編號小於它的都已經結束，檢查時一定看得到它們的改動。
+-- 之後只要有交易編號大於等於它的改動紀錄，就當成沒查過。所以不會有「改動提交在檢查之後、記號卻仍然有效」的空隙。
+-- 記號只是「不必再查」的捷徑，不是事實的來源：沒有記號只會多查一次，不會少換。網站的連線沒有任何權限。
+CREATE TABLE registry.handover_marks (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES control.orgs (id),
+  settled_on    date NOT NULL,
+  snapshot_xmin xid8 NOT NULL
+);
+CREATE INDEX handover_marks_by_org ON registry.handover_marks (org_id, settled_on);
+REVOKE ALL ON registry.handover_marks FROM PUBLIC, app_rw;
+
+-- org_id 是空的代表每一家業者都要重查（開關動過）。
+CREATE TABLE registry.handover_changes (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  org_id     text REFERENCES control.orgs (id),
+  changed_by xid8 NOT NULL DEFAULT pg_current_xact_id(),
+  changed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX handover_changes_by_org ON registry.handover_changes (org_id, changed_by);
+REVOKE ALL ON registry.handover_changes FROM PUBLIC, app_rw;
+
+CREATE FUNCTION registry.note_mandate_change() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  INSERT INTO registry.handover_changes (org_id) VALUES (NEW.org_id);
+  RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.note_mandate_change() FROM PUBLIC;
+CREATE TRIGGER cases_mandate_changed_recheck_handover AFTER UPDATE OF state, term_start, term_end ON org.cases
+  FOR EACH ROW WHEN (NEW.case_kind = 'management' AND (OLD.state, OLD.term_start, OLD.term_end) IS DISTINCT FROM (NEW.state, NEW.term_start, NEW.term_end))
+  EXECUTE FUNCTION registry.note_mandate_change();
+
+CREATE FUNCTION registry.note_handover_switch_change() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  INSERT INTO registry.handover_changes (org_id) VALUES (NULL);
+  RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.note_handover_switch_change() FROM PUBLIC;
+CREATE TRIGGER switches_changed_recheck_handover AFTER INSERT OR UPDATE ON control.switches
+  FOR EACH ROW WHEN (NEW.name = 'handover:mandate_ended') EXECUTE FUNCTION registry.note_handover_switch_change();
+
+-- 一個業者組織的案件：到期的換手與換回補上，還不能交出去的通知一次。同一個交易對同一個組織只做一次（app.settled_orgs）；
+-- 今天查過、之後沒有會改變答案的事時不再查（registry.handover_marks）。
 -- 執行期間把交易的設定換成「系統在這個業者組織工作」，結束後原樣還原：稽核的行為者是系統，不是剛好碰到的那位使用者。
 -- 只給下面兩個函式呼叫。
 CREATE FUNCTION registry.settle_org(p_org_id text) RETURNS integer
@@ -359,11 +421,23 @@ DECLARE
   v_today date := (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date;
   v_n     integer := 0;
   i       integer;
+  v_seen  xid8;
+  v_xmin  xid8;
 BEGIN
-  IF p_org_id IS NULL OR position(p_org_id IN v_done) > 0 THEN
+  -- 示範資料的種子不補：它照規格的時間順序回溯寫入，交易開始時的「今天」不是它正在寫的那一天。
+  -- 種子要換手時自己呼叫正式的入口；種子跑完之後，網站的第一個交易會把到期的補上
+  IF p_org_id IS NULL OR session_user = 'demo_seeder' OR position(p_org_id IN v_done) > 0 THEN
     RETURN 0;
   END IF;
   PERFORM set_config('app.settled_orgs', v_done || ' ' || p_org_id, true);
+  -- 今天查過、之後委託與開關都沒有變：不必再查（見 registry.handover_marks）
+  SELECT max(m.snapshot_xmin) INTO v_seen FROM registry.handover_marks m WHERE m.org_id = p_org_id AND m.settled_on = v_today;
+  IF v_seen IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM registry.handover_changes c WHERE (c.org_id = p_org_id OR c.org_id IS NULL) AND c.changed_by >= v_seen) THEN
+    RETURN 0;
+  END IF;
+  -- 交易編號小於這個值的都已經結束：下面每一句都看得到它們的改動
+  v_xmin := pg_snapshot_xmin(pg_current_snapshot());
   SELECT array_agg(coalesce(current_setting(n, true), '') ORDER BY o) INTO v_saved FROM unnest(v_names) WITH ORDINALITY AS t (n, o);
   PERFORM set_config(n, '', true) FROM unnest(v_names) AS t (n);
   PERFORM set_config('app.org_id', p_org_id, true), set_config('app.system_task', '1', true);
@@ -372,6 +446,14 @@ BEGIN
     SELECT r.handed_over + r.taken_back INTO v_n FROM registry.reconcile_case_handlers(v_now, NULL) r;
     PERFORM registry.notify_handover_pending(v_today);
   END IF;
+
+  -- 記下今天查過（新增一列，不等任何人），並清掉今天以前的記號與兩天前的改動紀錄。別的交易正握著的列跳過，下次再清
+  INSERT INTO registry.handover_marks (org_id, settled_on, snapshot_xmin) VALUES (p_org_id, v_today, v_xmin);
+  DELETE FROM registry.handover_marks m
+   WHERE m.ctid IN (SELECT x.ctid FROM registry.handover_marks x WHERE x.org_id = p_org_id AND x.settled_on < v_today FOR UPDATE SKIP LOCKED);
+  DELETE FROM registry.handover_changes c
+   WHERE c.ctid IN (SELECT x.ctid FROM registry.handover_changes x
+                     WHERE (x.org_id = p_org_id OR x.org_id IS NULL) AND x.changed_at < clock_timestamp() - interval '2 days' FOR UPDATE SKIP LOCKED);
 
   FOR i IN 1 .. array_length(v_names, 1) LOOP
     PERFORM set_config(v_names[i], v_saved[i], true);
@@ -385,6 +467,7 @@ REVOKE ALL ON FUNCTION registry.settle_org(text) FROM PUBLIC;
 -- 哪些業者組織：交易的組織自己（它是業者）、把物件委託出去的業者（它是屋主），沒有組織的交易則是這個人有成員身分的案件所在的組織。
 -- 只有新版程式的交易呼叫：withTx 開交易時設定 app.handover_line = 1 並呼叫這裡。舊版程式不設定也不呼叫，
 -- 所以 migration 跑完到流量切換之間、以及退版之後，不會有案件在舊版程式下換手。
+-- 示範資料的種子（session_user 是 demo_seeder）不補，原因見 registry.settle_org。
 -- 誰能呼叫：app_rw。只把經手紀錄補到和事實一致，不回傳任何一筆資料。
 CREATE FUNCTION registry.settle_handovers() RETURNS integer
 LANGUAGE plpgsql
@@ -399,7 +482,7 @@ DECLARE
   v_n     integer := 0;
   v_each  text;
 BEGIN
-  IF coalesce(current_setting('app.handover_line', true), '') <> '1' THEN
+  IF coalesce(current_setting('app.handover_line', true), '') <> '1' OR session_user = 'demo_seeder' THEN
     RETURN 0;
   END IF;
   IF v_org IS NOT NULL THEN
@@ -472,3 +555,41 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.lock_valid_mandate_for_unit(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.lock_valid_mandate_for_unit(text) TO app_rw;
+
+-- ============================================================================
+-- 7. 續約的上一件案件不再由自己經手時，不得送簽
+
+-- 屋主在經手期間建了續約草稿，之後上一件案件換回業者經手（同一家業者的新委託開始，或退版時換回）：
+-- 續約的守門（起日接在上一份之後、承租人和上一份相同）都要讀上一件案件，屋主的組織這時已經讀不到它。
+-- 新版程式在存檔與送簽時擋下並說明（src/lib/case-store/renewal.ts 的 RenewalSourceUnavailable）；這裡是資料庫這一層的最後防線，
+-- 舊版程式（退版之後）認不得放在別的組織的上一件案件，會把這份草稿當成一般新約，也由這裡擋下。
+-- 回 true：不是續約案件、上一件案件就在自己的組織，或上一件案件今天由這個組織經手。只回是或否。
+CREATE FUNCTION org.renewal_source_in_hand(p_org_id text, p_case_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT EXISTS (
+    SELECT 1 FROM org.case_renewals r
+     WHERE r.org_id = p_org_id AND r.case_id = p_case_id AND r.source_org_id <> r.org_id
+       AND NOT EXISTS (SELECT 1 FROM org.case_custodies u
+                        WHERE u.org_id = r.source_org_id AND u.case_id = r.source_case_id AND u.ended_at IS NULL AND u.handler_org_id = r.org_id))
+$$;
+REVOKE ALL ON FUNCTION org.renewal_source_in_hand(text, text) FROM PUBLIC;
+
+CREATE FUNCTION org.contracts_renewal_source_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.case_id IS NOT NULL AND NOT org.renewal_source_in_hand(NEW.org_id, NEW.case_id) THEN
+    RAISE EXCEPTION '續約的上一件案件現在不是由你經手，這份續約不能送簽' USING ERRCODE = '23514', CONSTRAINT = 'contracts_renewal_source_in_hand';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.contracts_renewal_source_guard() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.renewal_source_in_hand(text, text) TO app_rw;
+CREATE TRIGGER contracts_renewal_source_guard BEFORE UPDATE OF status ON org.contracts
+  FOR EACH ROW WHEN (NEW.status = 'signing' AND OLD.status IS DISTINCT FROM 'signing') EXECUTE FUNCTION org.contracts_renewal_source_guard();

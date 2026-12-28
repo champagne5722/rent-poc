@@ -172,7 +172,7 @@ describe.skipIf(!adminUrl)('換手和其他寫入同時發生（真實 PostgreSQ
     // 對帳看不到還沒提交的終止，所以先由對帳那一邊拿鎖：入帳之類的寫入也走同一把鎖
     const locking = () => withTx({ kind: 'org', orgId: d.host.orgId }, async (tx) => {
       await tx.query('SELECT org.lock_mandate_leases($1)', [mandate]);
-      return (await tx.query<{ handed_over: number }>('SELECT handed_over FROM registry.reconcile_case_handlers(clock_timestamp(), false)')).rows[0].handed_over;
+      return (await tx.query<{ handed_over: number }>('SELECT handed_over FROM registry.reconcile_case_handlers(clock_timestamp(), NULL)')).rows[0].handed_over;
     });
     const [none, ended] = await overlapping(t.db, pausable.pauseAfter(/lock_mandate_leases/), locking, () => terminate(d, mandate));
     expect([none, ended.status]).toEqual([0, 200]);
@@ -198,9 +198,11 @@ describe.skipIf(!adminUrl)('換手和其他寫入同時發生（真實 PostgreSQ
   it('兩個對帳同時：只換一次，通知各一則', async () => {
     const { d, mandate } = await signedLease();
     await rows(`UPDATE org.cases SET state = 'terminated' WHERE id = $1`, [mandate]);
-    const reconcile = () => withTx({ kind: 'org', orgId: d.host.orgId }, (tx) => tx.query('SELECT handed_over FROM registry.reconcile_case_handlers(clock_timestamp(), false)'));
+    // 兩個交易開始時都要補同一件：先到的補完、停在還沒提交的地方，後到的等在經手紀錄的鎖上，等到之後沒有要補的。
+    // 交易開始時已經補過，所以之後明確呼叫的對帳兩邊都是 0（#1594，0575）
+    const reconcile = () => withTx({ kind: 'org', orgId: d.host.orgId }, (tx) => tx.query('SELECT handed_over FROM registry.reconcile_case_handlers(clock_timestamp(), NULL)'));
     const [first, second] = await overlapping(t.db, pausable.pauseAfter(/reconcile_case_handlers/), reconcile, reconcile);
-    expect([first.rows, second.rows]).toEqual([[{ handed_over: 1 }], [{ handed_over: 0 }]]);
+    expect([first.rows, second.rows]).toEqual([[{ handed_over: 0 }], [{ handed_over: 0 }]]);
     expect(await handlers(d)).toEqual(['業者', '屋主']);
     expect(await notices(mandate)).toEqual([1, 1]);
   });

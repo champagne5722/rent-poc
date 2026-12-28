@@ -84,13 +84,14 @@ async function complete(contractId: string, caseId: string, requestId: string) {
 }
 
 /** 一個單位的申請、委託管理案件（草稿，清單有這個單位）、代管的租賃案件（草稿）。尚未完成。 */
-async function seedMandate(scopes: string[] = ['repair', 'handover']) {
+/** withLease 是 false 時只有委託管理案件，底下沒有租賃案件。 */
+async function seedMandate(scopes: string[] = ['repair', 'handover'], withLease = true) {
   const unit = await seedUnit();
   const requestId = await seedRequest('accepted', [unit.unitId], { contractSent: true });
   const mandateCase = await seedCase(requestId, unit.unitId, { caseKind: 'management' });
   const contractId = await currentContractOf(mandateCase);
   await setScopes(contractId, scopes);
-  const leaseCase = await seedCase(requestId, unit.unitId, { caseKind: 'lease' });
+  const leaseCase = withLease ? await seedCase(requestId, unit.unitId, { caseKind: 'lease' }) : '';
   return { unit, requestId, mandateCase, contractId, leaseCase };
 }
 
@@ -471,8 +472,9 @@ describe('業者修改自己建的分租單位列', () => {
 });
 
 describe('notify_mandate_ended：只通知屋主一次', () => {
+  // 底下沒有租賃案件的委託：有租賃案件時，委託一結束就換手，屋主收到的是 mandate.handed_over，這一則不再寫（#1594）
   const ended = async (state: 'terminated' | 'expired') => {
-    const m = await seedMandate();
+    const m = await seedMandate(undefined, false);
     await complete(m.contractId, m.mandateCase, m.requestId);
     await setCaseState(practiceOrg, m.mandateCase, state);
     return m;

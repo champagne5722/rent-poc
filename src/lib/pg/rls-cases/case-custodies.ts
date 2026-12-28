@@ -16,11 +16,17 @@ const orgDefinerOnlyTables: Record<string, OrgDefinerOnlyTable> = {
 };
 
 const BASELINE_PURPOSE = '換手上線時已經無效的委託管理案件與上線的時間（#1594，migration 0575）：它們的經手起日是上線當下，不回填到上線之前。只有 migration 寫入';
+const MARKS_PURPOSE = '每家業者「今天查過有沒有到期的換手」的記號（#1594，migration 0575）：只有組織編號、日期與交易編號的下限，是省查詢的捷徑，不是事實的來源';
+const CHANGES_PURPOSE = '會讓「有沒有到期的換手」改變的事（委託管理案件的狀態或期間改了、換手的開關動過）各記一筆（#1594，migration 0575）：只有組織編號、交易編號與時間';
 const registryTables: Record<string, RegistryTableCase> = {
   'registry.handover_baseline': { purpose: BASELINE_PURPOSE },
+  'registry.handover_marks': { purpose: MARKS_PURPOSE },
+  'registry.handover_changes': { purpose: CHANGES_PURPOSE },
 };
 const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.handover_baseline': { reason: `${BASELINE_PURPOSE}。app_rw 沒有任何權限，只經 registry.hand_over_ended_mandate 讀，它只用來算起日，不回傳` },
+  'registry.handover_marks': { reason: `${MARKS_PURPOSE}。app_rw 沒有任何權限，只有 registry.settle_org 讀寫，不回傳內容` },
+  'registry.handover_changes': { reason: `${CHANGES_PURPOSE}。app_rw 沒有任何權限，只有觸發器寫入、registry.settle_org 讀與清除，不回傳內容` },
 };
 
 const NO_OBJECT_ID = '參數不是物件或租賃單位的 ID，沒有「A 組織的物件」可探測。換手的條件與隔離在 src/lib/case-store/handover-*.test.ts 與 src/app/api/cases/mandate-ended-handover.route.test.ts';
