@@ -1,12 +1,12 @@
 {
   "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
-  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 三個詞條；docs/data-model.md 一句；對照表 S34 的備註；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。操作手冊不改，留給 PR 1778。",
+  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 兩個詞條；docs/data-model.md 一句；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。操作手冊不改，留給 PR 1778。",
   "out_of_scope": [
     "不改任何決定的內容",
     "不動程式，不動 project-gate.json 與 .github/",
     "不改定案的圖（D-17、D-22 的換圖提案只寫在 PR 說明）",
     "不改票的本文與狀態（要貼的註記列在 PR 說明，由主控貼）",
-    "使用者還沒回的三題不寫成已定：估值、原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）",
+    "使用者還沒回的兩題不寫成已定：原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）。估值已由 #1811 定案並併入 dev，這張不再改估值詞條與對照表 S34",
     "不把 PRODUCT.md 列進必讀清單（另一張工作單）",
     "不重新發佈公開的知識庫",
     "不改操作手冊：第 2、3 列的手冊部分留給開著的 PR 1778（主控 2026-12-28 在 PR 1804 的更正）"
@@ -20,7 +20,7 @@
     {
       "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "必讀知識檔。後繼案件、結束此案件各加一句（委託結束後租賃合約照舊，已定、還沒上線）；估值改成等使用者確認。沒有新增或改名詞條。"
+      "conflict_notes": "必讀知識檔。後繼案件、結束此案件各加一句（委託結束後租賃合約照舊，已定、還沒上線）。估值詞條這張不改：取 dev 上 #1811 的版本。沒有新增或改名詞條。"
     },
     {
       "module": "AGENTS.md",
@@ -44,8 +44,8 @@
     },
     {
       "module": "docs/decisions/register.json",
-      "status": "modify",
-      "conflict_notes": "只在 S34 的 note 補一句，不改 status 與 content。"
+      "status": "unaffected",
+      "conflict_notes": "這張不改。S34 取 dev 上 #1811 的版本；先前補在 note 的一句已拿掉。"
     },
     {
       "module": "docs/diagrams/drafts/1796",
@@ -82,15 +82,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "d360b7819c827fa1747310c9f07953a71abbce5879535d174446a1bcd6eeb72a"
+      "recorded_sha256": "756f768f4f53afd136bd285068761470ac22da14fcabd454d97405c6c520c36b"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "d360b7819c827fa1747310c9f07953a71abbce5879535d174446a1bcd6eeb72a"
+    "GLOSSARY.md": "756f768f4f53afd136bd285068761470ac22da14fcabd454d97405c6c520c36b"
   },
-  "knowledge_baseline_note": "GLOSSARY.md 在這張 PR 改過：dev（be7dbd4d）上的指紋是 d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f，改後是上面記的值。知識檔改過，目標與方向要重新確認，gate1 的方向確認欄留白待主控填。",
+  "knowledge_baseline_note": "GLOSSARY.md 在這張 PR 改過兩個詞條：dev（3ac92c21）上的指紋是 a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af，改後是上面記的值。",
   "triggers_external_benchmark": false,
   "skip_reason": "只整理已定的內容，沒有新模組或新流程。",
   "external_benchmark": null
