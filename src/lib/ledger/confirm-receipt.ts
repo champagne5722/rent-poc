@@ -9,13 +9,15 @@
 // - 冪等：同一個 (source, externalId) 只入帳一次。重送時內容相同回傳原本那筆（duplicate: true），內容不同回 idempotency_conflict。
 // - 通知的 email 要等交易提交後，才用 result.notices 呼叫 dispatchNotificationEmail。
 //
-// 序列化：先鎖案件的押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
+// 序列化：先鎖案件列（和結案互斥，已結束的案件不再入帳，#1781），再鎖押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
 // 兩個同時送出的相同請求，後到的等前一筆提交，看到去重鍵已存在而回傳原本那筆。
 // 配置在鎖內計算，所以不會有兩筆入帳同時配給同一個期別而超配。
 
+import { TERMINAL_CASE_STATES } from '../access/actions';
 import { appendAudit } from '../audit';
 import { linkedMandateCaseId, notifyMandators } from '../case-ledger/mandator';
 import { listPeriods } from '../case-ledger/reads';
+import { lockCase } from '../case-store/case-lock';
 import type { StatutoryCaseKind } from '../cases';
 import { evaluateHolderRule, type BusinessType, type HolderKind } from '../deposit-rules';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '../labels/case-ledger-labels';
@@ -109,14 +111,22 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   const facts = found.rows[0];
   if (!facts) return fail({ code: 'case_not_found' });
 
-  // 序列化同一案件的入帳。押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
+  // 先鎖案件，再鎖押金台帳（README「鎖的順序」）。結案也鎖案件列，所以兩者只有一個先成立；鎖到之後才讀狀態，
+  // 前面讀到的可能是結案提交之前的樣子（#1781）
+  await lockCase(tx, candidate.caseId);
+  const locked = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [candidate.caseId]);
+  const ended = (TERMINAL_CASE_STATES as readonly string[]).includes(locked.rows[0]?.state);
+
+  // 押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
   const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
-  if (!ledger.rows[0]) return fail({ code: 'ledger_not_open' });
+  if (!ledger.rows[0]) return fail({ code: ended ? 'case_ended' : 'ledger_not_open' });
 
   const existing = await findConfirmationByKey(tx, candidate.source, candidate.externalId, candidate.caseId);
   if (existing) return sameContent(existing, candidate) ? replayDuplicate(tx, existing) : fail({ code: 'idempotency_conflict' });
   // 自己以前用在別件案件、那件案件已經交出去：看不到那一筆，仍算用過
   if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
+  // 排在重送之後：第一次已經記進去、之後才結案的，要回原本那筆，不能說沒有記進去
+  if (ended) return fail({ code: 'case_ended' });
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
 

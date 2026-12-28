@@ -8,6 +8,7 @@ import type { OrgTx } from '../pg/with-tx';
  * - 會產生交付的寫入（加入共同承租人、更正 email）、複製合約、刪除草稿與單獨重送附件二，必須在寫任何東西之前就呼叫。
  * - 送簽（onContractSentForCase）先寫自己的合約，再呼叫，之後才寫案件。
  * - 合約先鎖，因為寫入交付時外鍵會鎖合約列。
+ * - 寫帳的流程在案件之後、稽核鏈之前，再鎖押金台帳與收款帳戶（#1781，src/lib/ledger/README.md「鎖的順序」）。
  */
 export async function lockCase(tx: OrgTx, caseId: string): Promise<void> {
   await tx.query(

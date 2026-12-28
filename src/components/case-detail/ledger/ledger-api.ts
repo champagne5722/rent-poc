@@ -8,6 +8,8 @@ import type { PeriodView, ReceiptListItem } from '@/lib/ledger/receipts';
 export interface LedgerSetup {
   /** 能不能登錄收租（出租人，或委託範圍含收租的代管業者）。控制項只看它，真正的檢查在 route。 */
   canRecordPayment: boolean;
+  /** 不能登錄只是因為案件已結束時，這筆錢要記到哪裡（#1781）。 */
+  caseEnded?: { message: string; renewalCaseId: string | null } | null;
   depositLedger: DepositLedger | null;
   depositBalance: number;
   depositCollected: number;
@@ -68,7 +70,7 @@ export interface ReceiptResult {
 export type PostReceiptResult =
   | { ok: true; data: ReceiptResult }
   | { ok: false; kind: 'holder_ack' | 'holder_blocked'; text: string }
-  | { ok: false; kind: 'error'; message: string };
+  | { ok: false; kind: 'error'; message: string; /** 案件已結束而有續約案件時，這筆錢要去的那一件。 */ renewalCaseId?: string };
 
 const noticeText = (notice: unknown): string => {
   const n = (notice ?? {}) as { text?: string; messageKey?: string | null };
@@ -86,5 +88,6 @@ export async function postReceipt(caseId: string, body: FormData): Promise<PostR
   if (res.ok) return { ok: true, data: data.data as ReceiptResult };
   if (res.status === 409 && data.code === 'holder_ack_required') return { ok: false, kind: 'holder_ack', text: noticeText(data.notice) };
   if (res.status === 422 && data.code === 'holder_blocked') return { ok: false, kind: 'holder_blocked', text: noticeText(data.notice) };
-  return { ok: false, kind: 'error', message: typeof data.error === 'string' ? data.error : '登錄失敗' };
+  const renewal = typeof data.renewalCaseId === 'string' ? { renewalCaseId: data.renewalCaseId } : {};
+  return { ok: false, kind: 'error', message: typeof data.error === 'string' ? data.error : '登錄失敗', ...renewal };
 }

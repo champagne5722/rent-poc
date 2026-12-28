@@ -12,10 +12,12 @@ import { DEPOSIT_LEDGER_STATUS_LABELS, RECEIPT_PURPOSE_LABELS, receiptSourceLabe
 import { statusPresentation } from '@/lib/status-presentation';
 import { loadLedger, type AccountOption, type LedgerSetup } from './ledger-api';
 import ReceiptDialog from './ReceiptDialog';
+import { RenewalCaseLink } from './RenewalCaseLink';
 
 // 新版案件詳情「帳務」頁籤（#1042，規格 #1028 的 R7）。業者看自動建立的應收期別、登錄收租、看出未收。
 // 應收期別在合約全員完成時自動建立，業者不另外設定租金與繳款日（ADR-0050 決議 4）。
 // 登錄收租的控制項只看伺服器回的 canRecordPayment；沒有入帳權限時整區唯讀，不顯示操作。
+// 不能登錄只是因為案件已結束時，照伺服器回的 caseEnded 說明這筆錢要記到哪裡（#1781）。
 // 提前終止後取消期別的呼叫屬於結算與終止的畫面（#1038、#1043），這裡不做。
 // 介面不顯示借貸，不出現「信託」字樣。平台只記錄，不經手款項。
 
@@ -103,7 +105,13 @@ export function LedgerBody({ caseId, load, onReload, notice, onRecorded }: Ledge
             </AlertDescription>
           </Alert>
         )}
-        {!setup.canRecordPayment && <p className="pb-2 text-sm text-muted-foreground">你沒有登錄收租的權限，這裡只能查看。</p>}
+        {setup.caseEnded ? (
+          <p className="pb-2 text-sm break-words text-muted-foreground">
+            {setup.caseEnded.message} {setup.caseEnded.renewalCaseId && <RenewalCaseLink caseId={setup.caseEnded.renewalCaseId} />}
+          </p>
+        ) : (
+          !setup.canRecordPayment && <p className="pb-2 text-sm text-muted-foreground">你沒有登錄收租的權限，這裡只能查看。</p>
+        )}
         {!open ? (
           <div className="flex flex-col gap-1 border-t py-3 text-sm">
             <p className="font-medium">還沒有應收期別</p>

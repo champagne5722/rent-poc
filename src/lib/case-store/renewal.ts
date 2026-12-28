@@ -133,6 +133,28 @@ export async function openRenewalCaseOf(tx: OrgTx, sourceCaseId: string): Promis
   return rows[0] ? { caseId: rows[0].case_id, state: rows[0].state, termStart: rows[0].term_start } : null;
 }
 
+/**
+ * 這件案件之後一路續約，現在還沒結束的那一件（續約再續約時是最後那一件）。都結束了、沒有續約過，或目前的組織讀不到時回 null。
+ * 給已結束案件的「這筆錢要記到哪裡」用（#1781）。放棄的續約案件不算，也不再往下找。
+ */
+export async function currentRenewalOf(tx: OrgTx, caseId: string): Promise<{ caseId: string; state: CaseState } | null> {
+  const { rows } = await tx.query<{ case_id: string; state: CaseState }>(
+    `WITH RECURSIVE chain AS (
+       SELECT r.case_id, 1 AS depth FROM org.case_renewals r WHERE r.org_id = current_setting('app.org_id', true) AND r.source_case_id = $1
+       UNION
+       SELECT r.case_id, c.depth + 1 FROM chain c
+         JOIN org.cases k ON k.org_id = current_setting('app.org_id', true) AND k.id = c.case_id AND k.state <> 'aborted'
+         JOIN org.case_renewals r ON r.org_id = k.org_id AND r.source_case_id = k.id
+        WHERE c.depth < 100
+     )
+     SELECT k.id AS case_id, k.state FROM chain c JOIN org.cases k ON k.org_id = current_setting('app.org_id', true) AND k.id = c.case_id
+      WHERE k.state NOT IN ('aborted', 'closed')
+      ORDER BY (k.state IN ('active', 'move_out', 'settling')) DESC, c.depth DESC LIMIT 1`,
+    [caseId],
+  );
+  return rows[0] ? { caseId: rows[0].case_id, state: rows[0].state } : null;
+}
+
 export const RENEWAL_IN_PROGRESS_CODE = 'renewal_in_progress';
 export const RENEWAL_IN_PROGRESS_MESSAGE = '這件案件有草稿或簽署中的續約案件。要退租時，請先放棄續約案件';
 

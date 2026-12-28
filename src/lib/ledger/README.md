@@ -19,6 +19,19 @@
 - 新增事件類型：寫事件定義，用 `extendLedgerRegistry` 擴充登錄表，當 `postJournal` 的第三個參數傳入。不改 `post.ts`，也不改 migration（資料庫的事件類型欄位是開放字串）。
 - 業務函式（`confirmReceipt()` 等）放在本目錄，組好 payload 再呼叫 `postJournal()`。F 線的 `recordHandoverRelease`、`recordHandoverReceipt` 也放這裡（ADR-0024）。
 
+## 鎖的順序（#1781）
+
+寫案件的帳，上鎖順序固定：**經手紀錄（授權時）、合約、案件、押金台帳、收款帳戶、稽核鏈**。前三項是 `authorize()` 與 `lockCase`（`src/lib/case-store/case-lock.ts`）原本的順序，這裡規定押金台帳排在案件之後。
+
+- 寫分錄的流程必須先 `lockCase(tx, caseId)`，再讀案件狀態。鎖之前讀到的狀態（例如權限檢查）可能是結案提交之前的樣子，不得拿來決定能不能寫。
+- 要鎖押金台帳列（`SELECT … FROM org.deposit_ledgers … FOR UPDATE`）時，必須已經鎖住案件。
+- 一個交易鎖兩件案件時（續約結束舊約並轉押金），兩件的先後由那個流程固定，並寫在流程的檔頭。
+
+怎麼守：
+
+- `lock-order.guard.test.ts` 掃原始碼：新的寫分錄入口（呼叫 `postJournal`、`reverseJournal` 的檔）與新的押金台帳鎖，必須登記「案件由誰鎖」，沒登記就失敗。它只看登記與呼叫，不證明每一條分支都已經拿到鎖。
+- `src/app/api/cases/case-closed-ledger.pg.test.ts` 在真實 PostgreSQL 驗證執行時的順序。新的入口必須照它的寫法加一項。
+
 ## 業務函式：入帳確認（MIL-125）
 
 入口是 `src/lib/ledger/receipts.ts`，不從 `index.ts` 匯出，因為 `index.ts` 只放不碰資料庫的純函式。
@@ -29,7 +42,7 @@
 | `findConfirmationByKey`、`listReceipts`、`listAllocations`、`listPeriodViews`、`getPrepaidBalance`、`getDepositCollected` | 讀取：入帳確認、配置、含入帳狀態與差額的期別、預收租金餘額、押金累計已收 |
 
 - `confirmReceipt` 同交易寫入：入帳確認、分錄、配置、持有人確認紀錄（押金規則為 warn 時）、通知、稽核事件。任一步失敗整筆回滾。
-- 先鎖案件的押金台帳列，同一案件的入帳一次一筆。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
+- 先鎖案件列（和結案同一把鎖），再鎖押金台帳列，同一案件的入帳一次一筆。鎖到之後案件已結束時回 `case_ended`，什麼都不寫（#1781）；重送已經記進去的那一筆仍回原本那筆。`endedCaseNotice()` 給出這筆錢要記到哪裡的說明。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
 - 租金：`allocateReceipt()` 預設配給最舊的未足額期別，超額寫 `liability.prepaid_rent.{case}`。押金不進應收期別。
 - 押金：`evaluateHolderRule()` 判定。`block` 回 `holder_blocked`，`warn` 與 `warn_fix_mandate` 沒有 `acknowledgeHolderWarning` 時回 `holder_ack_required`，兩者都帶 `notice`。委託範圍是否含押金案件上還沒有資料，先當 false。
 - 業務失敗回傳 `{ ok: false, failure }`，什麼都不寫。權限由呼叫端先 `authorize()`（動作 `ledger.record_payment`）。
@@ -51,6 +64,7 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 - `case_id` 有到 `cases` 的複合外鍵 `(org_id, case_id)`（MIL-123）：案件必須存在且屬於同一個組織。寫分錄的測試必須先建案件，用 `src/lib/pg/test-cases.ts` 的 `seedCases()`。
 - 案件成員的讀取政策：出租人（代管案件是屋主）、承租人、共同承租人，與動作表的 `ledger.read` 一致。view `org.deposit_balances` 設了 `security_invoker`。
 - 收款帳戶是否屬於本組織由 MIL-118 處理，科目編碼目前只檢查格式。
+- 已結束的案件（`closed`、`aborted`、`terminated`、`expired`）不得新增分錄（#1781，migration `0625`）。觸發器寫入前鎖住案件列再看狀態，所以結案還沒提交時會等它；程式忘了先鎖案件時仍然擋得住。同一個交易內結案並寫分錄不擋，先後都可以。擋下時是 `23514`、約束名稱 `ledger_journals_case_not_ended`。只擋之後的寫入，既有資料的筆數由 `0626` 在部署時印出。
 
 ## 規則
 

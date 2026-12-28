@@ -52,6 +52,12 @@ describe('postReceipt', () => {
     expect(r).toMatchObject({ ok: false, kind: 'holder_ack' });
     expect(!r.ok && r.kind === 'holder_ack' && r.text).toContain('公告義務');
   });
+  it('409 case_ended：帶回說明與續約案件，沒有續約案件時不帶', async () => {
+    stub({ ok: false, status: 409, json: async () => ({ code: 'case_ended', error: '這筆錢沒有記進去。', renewalCaseId: 'C2' }) });
+    expect(await postReceipt('C1', new FormData())).toEqual({ ok: false, kind: 'error', message: '這筆錢沒有記進去。', renewalCaseId: 'C2' });
+    stub({ ok: false, status: 409, json: async () => ({ code: 'case_ended', error: '這筆錢沒有記進去。', renewalCaseId: null }) });
+    expect(await postReceipt('C1', new FormData())).toEqual({ ok: false, kind: 'error', message: '這筆錢沒有記進去。' });
+  });
   it('422 holder_blocked 與其他錯誤', async () => {
     stub({ ok: false, status: 422, json: async () => ({ code: 'holder_blocked', error: 'x', notice: { messageKey: 'deposit_holder.block.social_housing_manager', text: '' } }) });
     expect(await postReceipt('C1', new FormData())).toMatchObject({ ok: false, kind: 'holder_blocked' });

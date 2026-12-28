@@ -1,4 +1,5 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
+import { appendAudit } from '../audit';
 import { openCaseLedger, type LeaseTerms } from '../case-ledger';
 import { registerPaymentAccount } from '../payment-accounts';
 import { asRole } from './test-harness';
@@ -51,4 +52,21 @@ export async function seedLedgerCase(tx: OrgTx, orgId: string, state = 'active')
 /** 直接改案件狀態。測試用，不寫案件事件。 */
 export async function setCaseState(tx: OrgTx, caseId: string, state: string): Promise<void> {
   await tx.query(`UPDATE org.cases SET state = $2 WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId, state]);
+}
+
+/**
+ * 直接用 SQL 寫一筆借貸相等的分錄（租金 100），模擬沒有先鎖案件的程式。`audit` 是 true 時照正式流程另寫稽核事件，才比得出先後。
+ */
+export async function insertRawJournal(tx: OrgTx, input: { orgId: string; caseId: string; accountId: string; audit?: boolean }): Promise<void> {
+  const id = newUlid();
+  await tx.query(
+    `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', $1, '2026-11-08')`,
+    [id, input.orgId, input.caseId],
+  );
+  await tx.query(
+    `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
+       ($1, $2, $3, $4, 1, $5, 100, 0), ($6, $2, $3, $4, 2, 'income.rent.' || $3, 0, 100)`,
+    [newUlid(), input.orgId, input.caseId, id, `asset.bank.${input.accountId}`, newUlid()],
+  );
+  if (input.audit) await appendAudit(tx, { action: 'ledger.entry', object: { type: 'case', id: input.caseId }, payload: { journal_id: id } });
 }

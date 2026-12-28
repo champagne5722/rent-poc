@@ -2,6 +2,7 @@
 // postJournal() 與 reverseJournal() 仍不匯出：只有本目錄的業務函式能寫分錄（post.guard.test.ts）。
 // 之後的業務函式（沖銷、預收抵充、押金扣抵與返還）放在本目錄，從這個檔匯出。
 
+export { endedCaseNotice, type EndedCaseNotice } from './ended-case';
 export { confirmReceipt, MAX_EVIDENCE_NAME_LENGTH, MAX_EXTERNAL_ID_LENGTH } from './confirm-receipt';
 export {
   findConfirmationByKey,

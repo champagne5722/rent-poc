@@ -1,13 +1,11 @@
 import { NextRequest } from 'next/server';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { appendAudit } from '@/lib/audit';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { postJournal } from '@/lib/ledger/post';
 import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
 import { pgDriver } from '@/lib/pg/drivers';
-import { LEDGER_TEST_TERMS, seedLedgerCase, seedLedgerMember, setCaseState } from '@/lib/pg/ledger-test-kit';
+import { insertRawJournal, LEDGER_TEST_TERMS, seedLedgerCase, seedLedgerMember, setCaseState } from '@/lib/pg/ledger-test-kit';
 import { closeTestPool, createPgTestDatabase, createTestPool, type PgTestDatabase } from '@/lib/pg/pg-database-kit';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -177,6 +175,17 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
       expect([await stateOf(caseId), await journalCount(caseId)]).toEqual(['closed', 0]);
     });
 
+    it('上鎖順序：案件被別的交易鎖住時，入帳在案件這一關等，還沒有鎖押金台帳', async () => {
+      const caseId = await settlingCase();
+      const release = await hold(`SELECT 1 FROM org.cases WHERE id = $1 FOR NO KEY UPDATE`, [caseId]);
+      const receipt = sendReceipt(caseId);
+      await untilWaiting(1);
+      // 別的交易拿得到押金台帳的鎖。順序反過來（先鎖押金台帳、再等案件）的話，這裡會以 55P03 失敗
+      await inA((tx) => tx.query(`SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE NOWAIT`, [caseId]));
+      await release();
+      expect((await receipt).status).toBe(201);
+    });
+
     it(`不控制先後，同時送出 ${ROUNDS} 回：每一回恰好一個成立`, async () => {
       for (let round = 1; round <= ROUNDS; round += 1) {
         const caseId = await settlingCase();
@@ -226,18 +235,7 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
 
   describe('資料庫自己守住：程式沒有先鎖案件，直接寫分錄', () => {
     const NOT_ENDED = { code: '23514', constraint: 'ledger_journals_case_not_ended' };
-    /** 模擬漏掉鎖案件的程式：直接呼叫寫分錄的函式，並寫稽核（和正式流程相同，才比得出先後）。 */
-    const writeJournal = async (tx: OrgTx, caseId: string) => {
-      const posted = await postJournal(tx, {
-        caseId,
-        eventType: 'receipt_confirmed',
-        eventId: newUlid(),
-        effectiveDate: '2026-11-08',
-        payload: { paymentAccountId: accountId, rent: 100, prepaidRent: 0 },
-      });
-      if (!posted.ok) throw new Error(`分錄沒有寫入：${posted.errors.map((e) => e.code).join(',')}`);
-      await appendAudit(tx, { action: 'ledger.entry', object: { type: 'case', id: caseId }, payload: { journal_id: posted.value.journalId } });
-    };
+    const writeJournal = (tx: OrgTx, caseId: string) => insertRawJournal(tx, { orgId: orgA, caseId, accountId, audit: true });
 
     it('結算還沒提交：寫分錄的交易等它，提交後被擋下', async () => {
       const caseId = await settlingCase();

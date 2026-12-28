@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
+import { checkAccess, type AccessGrant } from '@/lib/authorize';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
@@ -7,15 +7,18 @@ import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '@/lib/labels/case-ledger-labels';
 import {
   confirmReceipt,
+  endedCaseNotice,
   type ConfirmReceiptFailure,
   type ConfirmReceiptResult,
+  type EndedCaseNotice,
   type HolderRuleNotice,
   type ReceiptEvidence,
 } from '@/lib/ledger/receipts';
 import { parseReceiptRequest } from '@/lib/ledger/receipt-request';
 import { dispatchNotificationEmail } from '@/lib/notifications';
-import { authorizeOnly, inOrgTxAs } from '@/lib/org-route';
+import { inOrgTxAs, readInOrgTx } from '@/lib/org-route';
 import { newUlid } from '@/lib/pg/ulid';
+import type { OrgTx } from '@/lib/pg/with-tx';
 
 // 手動登錄入帳確認（MIL-125，ADR-0014 決議 2、4、7、13、15）。權限是 ledger.record_payment：
 // 自管、包租與轉租案件的主辦組織 admin、staff。代管案件要委託範圍含收租才放行，沒有生效中的委託或範圍不含時一律拒絕（MIL-212 資料段二）。
@@ -28,13 +31,15 @@ import { newUlid } from '@/lib/pg/ulid';
 //
 // 回應：成功 201（重送同一個冪等鍵回 200 與原本那筆）。
 // 押金帳戶規則 block 回 422，warn 尚未確認回 409，兩者都帶 notice 給畫面顯示警告與範本依據。
+// 案件已結束回 409 case_ended，說明這筆錢沒有記進去、要記到哪裡，有續約案件時帶 renewalCaseId（#1781）。
+// 只有本來就能登錄這件案件的人看得到它，其他人仍是 404。
 
 const noticeBody = (failure: Extract<ConfirmReceiptFailure, { notice: HolderRuleNotice }>) => ({
   ...failure.notice,
   text: failure.notice.messageKey ? (DEPOSIT_HOLDER_MESSAGE_TEXT[failure.notice.messageKey] ?? '') : '',
 });
 
-function failureResponse(failure: ConfirmReceiptFailure): Response {
+function failureResponse(failure: Exclude<ConfirmReceiptFailure, { code: 'case_ended' }>): Response {
   switch (failure.code) {
     case 'invalid_input':
       return jsonError(400, failure.message);
@@ -56,6 +61,20 @@ function failureResponse(failure: ConfirmReceiptFailure): Response {
       // 純函式層的檢查沒過代表程式有誤，不是使用者能處理的錯誤
       throw new Error(`鏡像帳拒絕入帳：${failure.errors.map((e) => e.code).join(',')}`);
   }
+}
+
+const caseEnded = (notice: EndedCaseNotice) =>
+  jsonOk({ error: `這筆錢沒有記進去。${notice.message}`, code: 'case_ended', renewalCaseId: notice.renewalCaseId }, { status: 409 });
+
+/**
+ * 權限檢查。身分與角色都通過、只差案件已結束的主辦組織人員不在這裡擋（ended 是 true），交給 confirmReceipt：
+ * 重送要回原本那筆，其他的回 case_ended。結束的案件不會再變回進行中，所以它一定不會寫入。其他拒絕照舊丟 Forbidden。
+ */
+async function authorizeReceipt(tx: OrgTx, id: string): Promise<{ grant: AccessGrant; ended: boolean }> {
+  const check = await checkAccess(tx, 'ledger.record_payment', { type: 'case', id }, { forWrite: true });
+  if (check.allowed) return { grant: check.grant, ended: false };
+  if (check.forbidden.reason === 'case_closed_read_only' && (await endedCaseNotice(tx, id))) return { grant: { via: 'host_org', onBehalf: false }, ended: true };
+  throw check.forbidden;
 }
 
 function successBody(result: Extract<ConfirmReceiptResult, { ok: true }>) {
@@ -110,13 +129,13 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     if (!contentType) return jsonError(400, '證明檔只收 PDF、JPEG 與 PNG');
   }
 
-  // 寫檔在交易外，所以先過一次權限。沒有權限就不寫檔
-  const denied = await authorizeOnly('ledger.record_payment', { type: 'case', id });
-  if (denied) return denied;
+  // 寫檔在交易外，所以先過一次權限。沒有權限，或案件已結束時不寫檔
+  const checked = await readInOrgTx((tx) => authorizeReceipt(tx, id));
+  if (!checked.ok) return checked.response;
 
   let evidence: ReceiptEvidence | null = null;
   let storedKey: ReturnType<typeof buildObjectKey> | null = null;
-  if (bytes && contentType && body.file) {
+  if (bytes && contentType && body.file && !checked.value.ended) {
     const rc = await requestContext();
     if (rc.kind !== 'org') return jsonError(403, '請以組織身分操作');
     storedKey = buildObjectKey(rc.orgId, 'ledger', 'receipt-evidence', `${newUlid()}.${EVIDENCE_TYPES[contentType]}`);
@@ -135,7 +154,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   let response: Response;
   try {
     response = await inOrgTxAs(async (tx, rc) => {
-      const grant = await authorize(tx, 'ledger.record_payment', { type: 'case', id });
+      const { grant } = await authorizeReceipt(tx, id);
       // 入帳寫進案件所在的組織。以案件成員身分（別的組織）通過權限的人，這個交易的組織脈絡不是案件的組織，
       // 寫不進去，所以在這裡擋下，回應與沒有權限相同。成員身分的寫入入口是 withCaseMemberTx，等有需求再接
       if (grant.via !== 'host_org') return caseNotFound();
@@ -154,7 +173,11 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
         acknowledgeHolderWarning: parsed.value.acknowledgeHolderWarning,
       });
       outcome.result = result;
-      if (!result.ok) return failureResponse(result.failure);
+      if (!result.ok) {
+        if (result.failure.code !== 'case_ended') return failureResponse(result.failure);
+        const notice = await endedCaseNotice(tx, id);
+        return notice ? caseEnded(notice) : caseNotFound();
+      }
       return jsonOk(successBody(result), { status: result.duplicate ? 200 : 201 });
     });
   } catch (error) {

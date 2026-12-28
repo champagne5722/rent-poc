@@ -11,7 +11,7 @@ import {
 import { getCase } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonOk } from '@/lib/http';
-import { getDepositCollected, getPrepaidBalance, listPeriodViews, listReceipts } from '@/lib/ledger/receipts';
+import { endedCaseNotice, getDepositCollected, getPrepaidBalance, listPeriodViews, listReceipts } from '@/lib/ledger/receipts';
 import { inOrgTx } from '@/lib/org-route';
 
 // 案件的帳務設定（MIL-123）：押金台帳與餘額、應收期別、匯款識別、預設收款帳戶、社宅旗標的修改紀錄、持有人衝突。
@@ -61,6 +61,8 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
         canConfigure: configure.allowed,
         canSetSocialHousing: setSocialHousing.allowed,
         canRecordPayment: recordPayment.allowed,
+        // 不能登錄只是因為案件已結束時，告訴他這筆錢要記到哪裡（#1781）。沒有登錄權限的人是 null
+        caseEnded: !recordPayment.allowed && recordPayment.forbidden.reason === 'case_closed_read_only' ? await endedCaseNotice(tx, id) : null,
         depositLedger,
         depositBalance,
         // 押金累計已收（不含扣抵與返還）。約定金額減它就是差額

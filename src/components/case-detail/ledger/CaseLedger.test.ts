@@ -72,6 +72,13 @@ describe('登錄收租只給有入帳權限的人（R7）', () => {
   it('有權限：有登錄收租按鈕', () => {
     expect(render({ load: ready() })).toMatch(/<button[^>]*>登錄收租<\/button>/);
   });
+  it('案件已結束：說明這筆錢要記到哪裡，有續約案件時給連結，不說是沒有權限', () => {
+    const ended = (renewalCaseId: string | null) => render({ load: ready(setup({ canRecordPayment: false, caseEnded: { message: '這件案件已結束，不能再登錄入帳。', renewalCaseId } })) });
+    expect(text(ended('C2'))).toContain('這件案件已結束，不能再登錄入帳。');
+    expect(ended('C2')).toMatch(/<a[^>]*href="\/cases\/C2"[^>]*>前往續約案件<\/a>/);
+    expect(ended(null)).not.toContain('前往續約案件');
+    expect(ended('C2') + ended(null)).not.toContain('你沒有登錄收租的權限');
+  });
   it('沒有權限：唯讀，沒有任何按鈕，寫明只能查看', () => {
     const html = render({ load: ready(setup({ canRecordPayment: false })) });
     expect(html).not.toContain('<button');
