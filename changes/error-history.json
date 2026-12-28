@@ -119,6 +119,16 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-013",
+      "trigger_condition": "不看案件狀態的操作把「案件狀態不允許」當成通過，排在後面的權限條件沒有檢查。#1676 修了委託有沒有效，委託範圍與業者資格還有同一種漏洞（#1693）",
+      "root_cause": "#1676 的驗收條件要求委託有效時結果不變，所以範圍與資格另開票；當時的測試把漏洞固定成預期值",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/access/decide-access.test.ts"
     }
   ]
 }
