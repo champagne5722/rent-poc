@@ -36,7 +36,8 @@ import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspect
 // 沒有涵蓋，另有測試：
 // - 簽署中的案件與附件二（case-document-signing-actions.route.test.ts 的「紙本簽署的附件二不能單獨撤回」）。
 // - 租賃代管案件：出口和轉租相同（同樣等點交證明），差別只在委託範圍的權限，由 case-inspection-certificates-managed.route.test.ts 驗。
-// - 線上簽完的點交證明：推進的判斷和「記錄在系統外完成」走同一個函式，由 case-advance.test.ts 驗。
+// - 線上簽完的點交證明卡住的案件：推進的判斷和「記錄在系統外完成」走同一個函式，出口相同，
+//   由 case-inspection-certificates.route.test.ts 的「證明已全員完成、案件卻沒有推進」驗。
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,

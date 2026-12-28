@@ -6,7 +6,7 @@
     {
       "item": "第 1 項：退租點交在生效中被確認後案件卡在退租中，重現測試在修正前失敗",
       "status": "verified",
-      "proof_ref": "case-move-out.route.test.ts 的「退租點交在案件生效中不得往前走（#1720）」，修正前 4 項失敗（expected 200 to be 409：生效中仍送得出退租點交），修正後 10 項通過"
+      "proof_ref": "case-move-out.route.test.ts 的「退租點交在案件生效中不得往前走（#1720）」，修正前 4 項失敗（expected 200 to be 409：生效中仍送得出退租點交），修正後 10 項通過。線上簽完的點交證明卡住的案件另有一項：case-inspection-certificates.route.test.ts 的「證明已全員完成、案件卻沒有推進（#1720）」"
     },
     {
       "item": "第 2 項：紙本的附件二單獨撤回，重現測試在修正前失敗",

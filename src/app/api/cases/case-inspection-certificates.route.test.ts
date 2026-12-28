@@ -15,6 +15,8 @@ import { GET as getOptions } from './[id]/inspections/[inspectionId]/certificate
 import { POST as postCheck } from './[id]/inspections/[inspectionId]/certificates/[certId]/check/route';
 import { POST as postSend } from './[id]/inspections/[inspectionId]/certificates/[certId]/send/route';
 import { POST as postVoid } from './[id]/inspections/[inspectionId]/certificates/[certId]/void/route';
+import { POST as postStartMoveOut } from './[id]/move-out/route';
+import { POST as postReevaluate } from './[id]/move-out/reevaluate/route';
 import { GET as getPreview } from './[id]/inspections/[inspectionId]/certificates/[certId]/pdf/route';
 import { GET as getSigned } from './[id]/inspections/[inspectionId]/certificates/[certId]/signed-pdf/route';
 import { GET as tenantList } from '../tenant/cases/[id]/inspection-certificates/route';
@@ -427,6 +429,29 @@ describe('轉租案件：送簽到完成', () => {
     for (let i = 0; i < rest; i++) await signing.simulateEvent(certificateSubject(id), 'signed');
     await signing.simulateEvent(certificateSubject(id), 'completed');
     expect(await stateOf(seed, id)).toBe('completed');
+    expect(await caseState()).toBe('settling');
+  });
+
+  it('證明已全員完成、案件卻沒有推進（#1720，修正之前留下的資料）：重新檢查後進結算中；回到生效中的，再發起退租的當下進結算中', async () => {
+    const seed = await seedCase({ recordKind: 'move_out', state: 'move_out' });
+    const id = await generate(seed);
+    await send(seed, id, { practitioner: CHEN });
+    await signAll(id);
+    const caseCtx = { params: Promise.resolve({ id: seed.caseId }) };
+    const setState = (state: string) => inA((tx) => tx.query(`UPDATE org.cases SET state = $2 WHERE id = $1`, [seed.caseId, state]));
+    const caseState = async () => (await inA((tx) => tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [seed.caseId]))).rows[0].state;
+    expect(await caseState()).toBe('settling');
+
+    // 證明完成的那一刻案件不在退租中，之後才進退租中：推進的前提從資料庫讀得到已完成的證明
+    await setState('move_out');
+    const again = await postReevaluate(jsonReq('POST'), caseCtx);
+    expect({ status: again.status, body: await again.json() }).toEqual({ status: 200, body: { data: { state: 'settling', via: 'certificate_completed' } } });
+    expect(await caseState()).toBe('settling');
+
+    await setState('active');
+    const started = await postStartMoveOut(jsonReq('POST'), caseCtx);
+    expect(started.status).toBe(200);
+    expect((await started.json()).data.state).toBe('settling');
     expect(await caseState()).toBe('settling');
   });
 
