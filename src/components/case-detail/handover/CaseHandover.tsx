@@ -17,6 +17,7 @@ import HandoverNotes from './HandoverNotes';
 import HandoverRecord from './HandoverRecord';
 import CaseMoveOutStart from './CaseMoveOutStart';
 import CaseMoveOutCancel, { canCancelMoveOut } from './CaseMoveOutCancel';
+import CaseMoveOutReevaluate, { canReevaluateMoveOut } from './CaseMoveOutReevaluate';
 
 // 新版案件詳情「點交與修繕」頁籤的點交部分（#1040，規格 #1028 的 R5、R6、R9、R11）。
 // 入住點交與退租點交各一區：還沒有時寫原因與建立入口；草稿用表單；送出後唯讀，列出每位承租人的確認與「記錄現場確認」；
@@ -25,7 +26,7 @@ import CaseMoveOutCancel, { canCancelMoveOut } from './CaseMoveOutCancel';
 // 控制項需要伺服器回的 meta.canWrite；讀不到時寫「目前無法操作」，不在畫面另外判斷。
 // 送簽選專任管理人員、記錄「點交證明在系統外完成」、退租對照入住（#1100）。
 // 點交照片與補充紀錄（送出後只能新增補充，#1100）。草稿的照片上傳與移除（#1103）。
-// 發起退租與結束原因（#1043）在生效中的點交區下面；取消退租（#1043，R10）在退租中的點交區下面；催告與視為完成還沒做；報修歸 #1041；點交通知承租人的狀態歸 #1090（API 還沒有）。
+// 發起退租與結束原因（#1043）在生效中的點交區下面；取消退租（#1043，R10）在退租中的點交區下面；退租點交已完成而案件還在退租中時，同一個位置改放「重新檢查退租進度」（#1720）；催告與視為完成還沒做；報修歸 #1041；點交通知承租人的狀態歸 #1090（API 還沒有）。
 
 export interface CaseHandoverProps {
   caseId: string;
@@ -143,6 +144,8 @@ export function HandoverBody(props: HandoverBodyProps) {
       {caseState === 'active' && kinds.length > 0 && load.canWrite && <CaseMoveOutStart caseId={caseId} caseKind={caseKind} />}
       {/* 取消退租（#1043，R10）：退租點交是草稿或待承租人確認時。已確認或視為完成時不顯示 */}
       {load.canWrite && canCancelMoveOut(caseState, load.views.find((v) => v.record.kind === 'move_out')?.record.state) && <CaseMoveOutCancel caseId={caseId} onCancelled={onCancelled ?? (async () => undefined)} />}
+      {/* 重新檢查（#1720）：退租點交已確認或視為完成、案件卻還在退租中。取消退租這時不能用，這是出口 */}
+      {load.canWrite && canReevaluateMoveOut(caseState, load.views.find((v) => v.record.kind === 'move_out')?.record.state) && <CaseMoveOutReevaluate caseId={caseId} onAdvanced={onCancelled ?? (async () => undefined)} />}
     </>
   );
 }

@@ -3,7 +3,7 @@
 
 import type { DemandNoticeInput, DraftPatch } from '@/lib/inspection-records/content';
 import type { InspectionListMeta, InspectionPhoto, InspectionSupplement, InspectionView } from '@/lib/inspection-records/types';
-import { inspectionErrorText, moveOutActionErrorText, type InspectionKind } from '@/lib/labels/inspection-labels';
+import { inspectionErrorText, moveOutActionErrorText, reevaluateFailureText, type InspectionKind } from '@/lib/labels/inspection-labels';
 
 export type ApiResult<T, M = never> = { ok: true; data: T; meta?: M } | { ok: false; status: number; code: string | null; message: string };
 
@@ -65,6 +65,30 @@ export const startMoveOut = (caseId: string, body?: StartMoveOutBody) =>
 /** 取消退租：案件回到生效中。退租點交已送出時伺服器會拒絕。 */
 export const cancelMoveOut = (caseId: string) =>
   call<{ state: string }>(`${moveOutBase(caseId)}/cancel`, { method: 'POST' }, (code, message) => moveOutActionErrorText('cancel', code, message));
+
+/**
+ * 重新檢查退租進度（#1720）：退租點交已完成、案件卻還在退租中時，照現有規則重新評估一次，成立就進結算中。
+ * 前提不足時伺服器回 409 prerequisites_missing 與 missing（缺什麼的代碼），訊息寫明缺什麼。
+ */
+export async function reevaluateMoveOut(caseId: string): Promise<ApiResult<{ state: string; via: string }>> {
+  let res: Response;
+  try {
+    res = await fetch(`${moveOutBase(caseId)}/reevaluate`, { method: 'POST' });
+  } catch {
+    return { ok: false, status: 0, code: null, message: inspectionErrorText(null) };
+  }
+  let json: { data?: { state: string; via: string }; error?: string; code?: string; missing?: string } = {};
+  try {
+    json = await res.json();
+  } catch {
+    // 回應沒有 JSON 本文，用狀態碼判斷
+  }
+  if (!res.ok) {
+    const code = json.code ?? null;
+    return { ok: false, status: res.status, code, message: reevaluateFailureText(code, json.missing, json.error) };
+  }
+  return { ok: true, data: json.data as { state: string; via: string } };
+}
 
 /** 記催告。只增不改。 */
 export const addDemandNotice = (caseId: string, inspectionId: string, notice: DemandNoticeInput) =>

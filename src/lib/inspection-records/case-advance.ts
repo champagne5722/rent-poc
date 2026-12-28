@@ -1,5 +1,5 @@
 import { dispatch, getCase } from '../case-store';
-import type { CaseInput } from '../cases';
+import type { CaseInput, CaseRuleFacts } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
 import { canAdvanceToSettling, DEEMED_COMPLETED_STATE, type HandoverRecordState, type SettlingPrerequisite, type SettlingResult } from '../tenancy-records';
 
@@ -65,8 +65,7 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
   // 點交證明的兩個前提也從資料庫讀（#1720）：呼叫端傳的旗標只代表「剛剛發生」，重新評估時沒有人傳
   const stored = await storedCertificateFacts(tx, input.caseId);
   const facts = {
-    caseKind: kase.caseKind,
-    businessType: kase.businessType,
+    ...moveOutRuleFactsOf(kase),
     moveOutRecordState,
     certificateCompleted: input.certificateCompleted === true || stored.completed,
     certificateExternallyCompleted: input.certificateExternallyCompleted === true || stored.external,
@@ -79,6 +78,18 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
 
   const result = await dispatch(tx, input.caseId, caseInputFor(decision.via), { actor: input.actorPartyId === null ? undefined : { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) });
   return result.ok ? { advanced: true, via: decision.via } : { advanced: false, reason: 'rejected' };
+}
+
+/**
+ * 這件案件的退租現在照哪一種規則走：雙方確認就進結算中，還是要等點交證明。退租推進的判斷只從這一處取。
+ *
+ * 給 #1718（#1594，委託結束後由屋主接手）：它的 migration 0570 保留案件原始的業務類型，另記現在的經手方式（handled_as）。
+ * 屋主接手之後要照「現在的經手方式」判斷（接手後是自管：雙方確認即完成，不再要求業者的點交證明），不照原始的業務類型。
+ * 併入時只改這個函式，改成 handled_as 優先；要一起加的測試寫在 PR #1740「合併後必須一起檢查的地方」。
+ * 誰能按「重新檢查」等寫入的操作，則統一由 route-support.ts 的 inHostOrgTx 判斷（盲審必改 5，PR #1740）。
+ */
+export function moveOutRuleFactsOf(kase: Pick<CaseRuleFacts, 'caseKind' | 'businessType'>): CaseRuleFacts {
+  return { caseKind: kase.caseKind, businessType: kase.businessType };
 }
 
 /** 還有效（沒撤回）的那一筆退租點交：點交證明有沒有全員簽完，有沒有記錄在系統外完成。 */
