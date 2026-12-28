@@ -2,7 +2,7 @@
   "change_id": "RENT-1723-DECISION-REGISTER",
   "business_problem": "使用者定過的事散在對話、議題與決策紀錄裡，沒有地方列出「已定、還沒做」，也沒有東西會在它被忘掉時提醒。承租人不進後台 2026-12-05 就定了，登入頁到 2026-12-28 還在。",
   "p1_success": {
-    "primary_metric": "已定事項有狀態、有出處、可由檢查盯著的比例，由 0% 變成 100%（55 條已定事項與 10 條主控解讀，共 65 條）。",
+    "primary_metric": "已定事項有狀態、有出處、可由檢查盯著的比例，由 0% 變成 100%（55 條已定事項與 11 條主控解讀，共 66 條）。",
     "counter_metrics": [
       "GitHub 連線失敗擋住 PR 0 次",
       "沒檢查到的結果被當成通過 0 次",
@@ -10,7 +10,7 @@
     ],
     "stop_loss_line": "檢查需要改產品程式，或必須在每張 PR 連 GitHub 才能成立時，停下並在議題留言。",
     "exception_escape_hatch": "停用排程 workflow；或整張 PR 還原，不影響產品。",
-    "error_and_edge_handling": "缺狀態、缺票、解讀標成原話、重複編號或重複鍵、編號跳號、票已關、票不存在、原話找不到、連不到 GitHub、排程留言重複或被別人的記號消音各有測試。",
+    "error_and_edge_handling": "缺狀態、缺口沒綁票、任一缺口的票已關、刪條或沒寫理由的修改、解讀標成原話、轉寫標逐字、留言屬於別張票、短回答沒有提問、已做到沒有證據、畸形資料、連不到 GitHub、排程留言更新與恢復各有測試。",
     "verification_timing": "開 PR 前：先寫會失敗的測試、實際改錯資料、對 GitHub 跑一次查票、指到不通的代理跑一次。",
     "if_p_then_q": "如果每一條已定事項都有狀態與票、而且有檢查盯著，沒做的事就不會因為沒人記得而消失。",
     "out_of_scope": [
@@ -63,16 +63,36 @@
     "author_model": "claude-sonnet-5-6",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "表沒人更新就會過時。票關掉會讓每日排程失敗，改狀態之前每天紅一次。",
-      "extreme_edge_tester": "總表永遠開著會遮住實作票已關，所以總表另列、不算數。原話很短（例如「Yes」）時，比對幾乎一定找得到，擋不住。刪掉最後一條不會被跳號檢查發現，另有條數下限。",
-      "system_reality_checker": "實際對 GitHub 跑過查票並通過；指到不通的代理時結束碼 2。排程要併入預設分支 dev 之後才會自己跑，還沒有在 Actions 上跑過。",
-      "business_guardrail_auditor": "repo 公開；表裡只放議題上已公開的原話，不放個資、金鑰、本機路徑與漏洞細節。"
+      "frontline_opponent": "表沒人更新就會過時；缺口的票一關，每日排程當天就失敗，要有人接。處置：失敗與沒檢查到都在 #1723 留一則，主控 Potato 每天早上看、當天告訴使用者；恢復後同一則改成已恢復。",
+      "extreme_edge_tester": "刪最後一條、刪舊補新、整條改寫、一張票關一張開、指到別張票的留言、簡轉繁標逐字都試過並擋下。擋不住：附一筆敷衍的 history、新增條目時拿無關檔案當證據、引文存在但意思不是那樣；這三種只能靠審查。",
+      "system_reality_checker": "實際對 GitHub 跑過查票並通過；S22、S51 的證據在 PostgreSQL 18 實跑過。排程要併入預設分支 dev 之後才會跑，留言與更新只用假的 GitHub 測過，沒有在 Actions 上跑過。",
+      "business_guardrail_auditor": "repo 公開；表裡只放議題上已公開的文字，沒有另做個資與金鑰的全文掃描工具。公開紀錄裡的文字不保證是使用者原始發言，所以分逐字、轉寫、轉述三種。分類：沒有改任何產品使用者的流程、價格或可逆性，所以 new_flow_usability、business_value、business_viability_irreversible 標沒有碰到。多出來的每日處理流程只有主控內部使用，需求是使用者原話「確保後續不要再漏」，不另要使用者核准；它實際上有沒有防住漏，併入前無法驗證。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "條目附了出處裡真的有、但意思不是那樣的一句話，標成原話。",
+        "concrete_case": "引文在出處裡有，但不是使用者說的、抄錯，或意思不是表上寫的。",
         "consequence_if_ignored": "主控的解讀被當成使用者定案。",
-        "options_ab_and_recommendation": "A（採用）：程式只擋編號與出處，意思靠審查，README 寫明擋不到。B：要求使用者逐條認可整張表，成本高。"
+        "options_ab_and_recommendation": "A（採用）：分級標示逐字、轉寫、轉述，程式查出處與轉寫註記，意思靠審查；查不到原始對話的寫明。B：請使用者逐條認可，成本高。"
+      },
+      {
+        "concrete_case": "語音或簡轉繁的文字標成逐字，或日期用了 UTC。",
+        "consequence_if_ignored": "引文的可信度與先後順序判斷錯。",
+        "options_ab_and_recommendation": "A（採用）：日期一律台北時間；出處同一行或導言寫明轉寫時擋下逐字。註記寫在別處時擋不到。B：不分級。"
+      },
+      {
+        "concrete_case": "一條有兩個缺口，票只蓋住一個；或缺口改綁到一張不相干的開著的票。",
+        "consequence_if_ignored": "缺口看起來有人處理，實際沒有。",
+        "options_ab_and_recommendation": "A（採用）：逐缺口綁票，任一張關了就失敗；改綁要寫 history；票的內容是否蓋住缺口靠審查。B：一條一個票清單。"
+      },
+      {
+        "concrete_case": "狀態標錯：沒做完標已做到。",
+        "consequence_if_ignored": "缺口從追蹤消失。",
+        "options_ab_and_recommendation": "A（採用）：已做到要附程式或測試檔案，證據不完整標沒驗到；改成不再追要寫理由。檔案是否真的證明整條靠審查。B：沒有證據欄。"
+      },
+      {
+        "concrete_case": "排程失敗或被停用，沒有人看到。",
+        "consequence_if_ignored": "回到沒人主動告知的狀態。",
+        "options_ab_and_recommendation": "A（採用）：固定一則留言加指定接手人每天看，接手人同時看當天有沒有執行紀錄。B：只留在 Actions 紀錄。驗證不了的部分：併入前沒有實際跑過排程。"
       }
     ],
     "premortem_reviewed_by_other_model": false,

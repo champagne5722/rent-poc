@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式（經 test:scripts），--tickets 查票與原話（每日排程 decision-register.yml）。AGENTS.md 加一句先對表。",
+  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與原話（每日排程 decision-register.yml，失敗時在 #1723 留一則並更新）。AGENTS.md 加兩句。",
   "out_of_scope": [
     "不改產品程式行為",
     "不改畫面",
@@ -22,7 +22,7 @@
     {
       "module": ".github/workflows/decision-register.yml",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留不一致的言。"
+      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
     },
     {
       "module": "AGENTS.md",
