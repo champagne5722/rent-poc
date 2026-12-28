@@ -1,64 +1,70 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
+  "spec_summary": "每日排程與續約案件生效的當下走同一個函式 settleRenewal：先鎖上一件案件與它的押金台帳、再鎖續約案件與它的台帳，之後才判斷起租日、兩件的狀態、租賃單位、租金收足、預收租金與押金在哪個帳戶。成立時在同一個交易寫押金轉出（上一件，結案之前）、上一件結案（來源是續約，結束日期是新約起租日）、押金轉入（續約案件）、一則站內通知與一筆稽核。不成立時不寫案件與帳，需要核對的由每日排程通知屋主一次。「已有終止而案件還在生效中」經過接點 renewal-pending-termination.ts 讀取，現在一律回沒有。決策在 ADR-0123。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "畫面",
+    "#1603 的終止通知（只留接點）與 #1786 雙方同意提前終止",
+    "帳務修正 #1781、#1784、#1721",
+    "#1558 空檔補應收與欠款的下一步；#1731 欠租不追與預收租金轉到新約",
+    "#1559 押金差額、退還與給承租人的信",
+    "#1560 待辦、計數、點交對照與報修例外",
+    "#1594 跨組織的續約連結"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
+      "module": "db/migrations/0560_renewal_settlement.sql",
+      "status": "create",
+      "conflict_notes": "新增 org.deposit_transfers；替換 registry.write_back_on_case_end（以 0534 為底，只多「因續約結束時用新約起租日」）。別的 PR 也替換這個函式時，後併入的要以先併入的為底。印四個件數，不改資料。編號 0560 小於 #1721 的 0622 與 #1781 的 0625、0626，三者互不依賴。"
+    },
+    {
+      "module": "src/lib/case-store/renewal-settlement.ts、renewal-pending-termination.ts",
+      "status": "create",
+      "conflict_notes": "結束的規則與接點。#1603 併入時改接點的函式。#1594 放寬續約連結時改 renewalPairOf 與 listDuePairs。"
+    },
+    {
+      "module": "src/lib/case-store/activation.ts、contract-subscription.ts、index.ts，src/lib/case-documents/subscriber.ts",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "conflict_notes": "各多一個呼叫：簽完時先鎖上一件與它的押金台帳，生效後當下結束。和 #1594 可能同檔。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "src/lib/ledger/deposit-transfer.ts、deposit-transfer-events.ts、receipts.ts、receipt-reads.ts",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "conflict_notes": "新增兩個分錄事件與押金移轉的寫入；押金累計已收含轉入。不改 confirm-receipt.ts。#1781 或 #1784 併入後，它們的 lock-order.guard.test.ts 要登記 deposit-transfer.ts（由呼叫端鎖案件）。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": "src/lib/case-ledger/reads.ts、holder-conflicts.ts",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
+      "conflict_notes": "押金在哪個帳戶的推算含代收交付；持有人檢查改用各帳戶的押金。"
     },
     {
-      "module": "docs/manual",
+      "module": "src/lib/cases/transitions.ts",
       "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
+      "conflict_notes": "多一種輸入 renewal_effective，只從生效中接受。"
     },
     {
-      "module": "docs/design-atlas",
+      "module": "src/lib/jobs/timers/",
       "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
+      "conflict_notes": "註冊 renewal_settlement 計時器。"
     },
     {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
+      "module": "src/lib/case-detail/、case-detail-public.ts、case-list/、case-end-source/、labels/、audit/actions.ts、case-custody-record/coverage.ts、pg/rls-cases/case-renewals.ts",
       "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
+      "conflict_notes": "續約案件多 depositToRecord 與下一步提醒；別的組織的成員讀不到 endedOn；列表只對已結案的案件算結束來源；新表與新稽核動作的登記。"
     },
     {
-      "module": "docs/agents/feature-list.json",
+      "module": "測試：renewal-settlement-suite.ts、renewal-settlement(.pg).test.ts、case-renewal-settlement.route.test.ts、case-renewal-settlement.pg.test.ts、case-renewal-settlement-test-kit.ts",
+      "status": "create",
+      "conflict_notes": "#1721 併入後，登錄入帳的測試資料要先有簽完的合約：pair()、renewAgain()、seed() 各加一行 signCaseContract()。已在試併的結果上驗證過。"
+    },
+    {
+      "module": "docs/adr（0123 新增，0006、0015、0016、0023、0050、0051、0104 加註）、GLOSSARY.md、docs/data-model.md、src/lib/cases/README.md、src/lib/ledger/README.md",
       "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
+      "conflict_notes": "ADR 編號 0123 以合併當時為準。ADR-0006 和 #1723 的加註兩則都留。"
     },
     {
-      "module": "src、db",
-      "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
-    },
-    {
-      "module": "scripts/ci",
+      "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
-    },
-    {
-      "module": "DESIGN.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "S27、S44、I03 指到 #1557 的缺口拿掉並寫 history。其他 PR 也改這三條時要合併兩邊的 history。"
     }
   ],
   "knowledge_citations": [
@@ -75,15 +81,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+      "recorded_sha256": "ceb2f67f3d5a2a50a854080af225084d789a24be5127203b178bd45404893066"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+    "GLOSSARY.md": "ceb2f67f3d5a2a50a854080af225084d789a24be5127203b178bd45404893066"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
+  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。",
   "external_benchmark": null
 }
