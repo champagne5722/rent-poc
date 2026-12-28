@@ -108,7 +108,7 @@
 1. 讀表：`node scripts/ci/decision-citation.mjs --read 角色 流動`（分類或編號都可以）。
 2. 印出要填的樣子：`node scripts/ci/decision-citation.mjs --draft S20 S44`。程式看得出來的條目會自動帶入，其他碰到的由你加。
 3. 填 `how` 與 `why`。沒有碰到任何一條時，`touched` 留空，六個分類都要寫 `why`。
-4. 檢查：`node scripts/ci/decision-citation.mjs`。
+4. 新檔先 `git add`，再檢查：`node scripts/ci/decision-citation.mjs`。還沒加進版控的檔，本機看不到。
 
 `version` 是決定本身的指紋，由 `content`、`kind`、`quotes`、`date`、`status`、`note`、`related` 算出。這些改了，舊的引用就失效，要重讀。`gaps`、`evidence`、`sources` 這些進度欄位改了不影響，免得別的 PR 更新進度就讓你的 PR 變紅。
 
