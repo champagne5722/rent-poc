@@ -155,6 +155,27 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     expect((await receipt).status).toBe(201);
   });
 
+  it('不同案件不互相等待：一件案件被鎖住時，同組織另一件案件的入帳、取消與結算照樣完成', async () => {
+    const [held, other] = [await settlingCase(), await settlingCase()];
+    const caseLocked = gate();
+    const release = gate();
+    const holder = inOrg(async (tx) => {
+      await lockCase(tx, held);
+      caseLocked.open();
+      await release.closed;
+    });
+    await caseLocked.closed;
+    try {
+      expect((await receiptRoute(other)).status).toBe(201);
+      expect((await cancelRoute(other)).status).toBe(200);
+      expect((await settleRoute(other)).status).toBe(201);
+      expect(await waiters()).toBe(0);
+    } finally {
+      release.open();
+      await holder;
+    }
+  });
+
   it('入帳寫好配置、還沒提交時送出取消：取消等入帳提交，再把那筆配置轉成預收', async () => {
     const caseId = await settlingCase();
     const written = gate();
