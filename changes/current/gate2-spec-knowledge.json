@@ -67,5 +67,5 @@
     "GLOSSARY.md": "b199e70d2c683b68f4d09dc69b83724b675d47667c5bc0e8914a7e371adaae63"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新的畫面或模組，規則由規格 #1584 定案。"
+  "skip_reason": "不是新模組，也不是這次才做的重大決策，因為換手的規則與不可逆的部分已由規格 #1584 定案，這次只照規格實作後端。"
 }

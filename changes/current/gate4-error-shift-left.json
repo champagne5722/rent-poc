@@ -10,7 +10,7 @@
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/cases/owner-handles-lease.route.test.ts、src/app/api/cases/handled-elsewhere-routes.route.test.ts"
+      "new_check_or_test_ref": "src/app/api/cases/owner-handles-lease.route.test.ts"
     },
     {
       "id": "PE-RENT-011",

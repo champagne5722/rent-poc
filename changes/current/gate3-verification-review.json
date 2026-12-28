@@ -29,9 +29,9 @@
       "proof_ref": "暫時套用 #1711 的 src 與 db 改動後跑 6 個檔，245 項全部通過，之後移除"
     },
     {
-      "item": "第一次完整 CI",
+      "item": "完整 CI",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52188792966 有 26 項失敗，都是測試還用業者的身分讀已由屋主接手的示範案件，或測舊的限制；已修正。最後一次的結果見 PR 內文"
+      "proof_ref": "commit 7f6c87e 全部通過，28161 項通過、0 失敗、9 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52190963571 。第一次 https://github.com/champagne5722/rent-poc/actions/runs/52188792966 有 26 項失敗，已修正"
     }
   ],
   "senior_pm_perspective": "委託結束後屋主不必做任何動作就能接著處理租約，承租人不必重簽。畫面還沒有操作入口，所以這一張併入後，屋主實際上還按不到，要等畫面的票。",
