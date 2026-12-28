@@ -56,6 +56,7 @@ describe('租賃單位的履歷（registry.rental_unit_history_for）', () => {
         periodStart: '2026-01-01',
         periodEnd: '2027-12-31',
         endedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        neverStarted: false,
         endReason: 'unspecified',
         endReasonText: null,
       },

@@ -635,6 +635,7 @@ describe('結案時寫回資產（ADR-0094「結束：把結果寫回資產」�
         periodStart: '2026-01-01',
         periodEnd: '2027-03-31',
         endedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        neverStarted: false,
         endReason: 'early_termination',
         endReasonText: '承租人工作調動',
       },
