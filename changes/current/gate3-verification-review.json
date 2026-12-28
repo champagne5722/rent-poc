@@ -20,8 +20,8 @@
     },
     {
       "item": "完整 CI（手動、不部署，真實 PostgreSQL 18）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "手動執行（workflow_dispatch，不部署），執行編號 52293312507，提交 7918955。寫這一欄的當下還沒有結果，所以標成沒驗到；結果出來後更新這一欄與 PR 留言。"
+      "status": "verified",
+      "proof_ref": "手動執行 ci-deploy（workflow_dispatch），執行編號 52293312507，提交 7918955，結論 success：plan、static（型別檢查與 lint）、slop、image、usability、test 1/12 到 12/12、check 都成功；deploy、refill、acceptance 略過（不部署），test-related 與 reuse 略過（跑的是完整測試）。check 的輸出：真實 PostgreSQL 的測試 12 份報告、102 個檔案、1,990 個測試通過，沒有跳過（包含這張票新增的 prepaid-termination-race.pg.test.ts）。同一個提交的 script-tests 與 map-shots 也成功。7918955 之後的提交只改 changes/ 底下的交件檔，程式沒有變。https://github.com/champagne5722/rent-poc/actions/runs/52293312507"
     },
     {
       "item": "npm run verify",
