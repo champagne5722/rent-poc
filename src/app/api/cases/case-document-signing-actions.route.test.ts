@@ -381,6 +381,24 @@ describe('紙本簽署的附件二不能單獨撤回（#1720）', () => {
     expect(await stateOf()).toEqual({ documents: ['completed'], cases: ['active'] });
   });
 
+  // 出口守門找到的死路（PR #1740 盲審必改 2）：紙本的附件二還在簽署中，契約書卻已經不在簽署中。
+  // 正常操作走不到（契約書有結果時，紙本的附件二在同一個交易結束），只有修正之前的資料或資料不一致時才有。
+  // 這時「跟著契約書一起簽」已經不成立：沒有人能讓它結束，撤回、放棄、重送全部被擋。所以只在契約書也在簽署中時才擋單獨撤回。
+  // 契約書是草稿的那一種不在這裡做：資料庫不准已送簽的合約退回草稿。那一格由出口守門（case-exits-signing.guard.route.test.ts）直接做出來。
+  it.each(['voided', 'declined', 'completed'] as const)('契約書已經不在簽署中（%s）、紙本的附件二卻還在簽署中：能單獨撤回，不再卡住', async (contractStatus) => {
+    const doc = await sentMasterLease('paper');
+    // 直接改契約書的狀態，不走結果的處理：做出「附件二落單」的資料
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [doc.contractId, contractStatus]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    expect((await stateOf()).documents).toEqual(['signing']);
+    const res = await voidDocument(req('POST'), target(doc));
+    expect(res.status).toBe(200);
+    expect((await stateOf()).documents).toEqual(['voided']);
+  });
+
   it('線上簽署的附件二照舊可以單獨撤回', async () => {
     const doc = await sentMasterLease();
     expect((await voidDocument(req('POST'), target(doc))).status).toBe(200);

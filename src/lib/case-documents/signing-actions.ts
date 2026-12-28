@@ -4,6 +4,7 @@ import { listCaseDocuments } from '../case-store/documents';
 import { maskEmail } from '../mask-email';
 import { readInOrgTx } from '../org-route';
 import { documentSubject, signing, signingErrorResponse } from '../signing-module';
+import { SIGNING_STATUSES } from '../types';
 import { REQUIREMENT_OF, type CaseDocument, type CaseDocumentType } from './repository';
 import { documentOfCase, type CaseDocumentRouteCtx } from './route';
 
@@ -26,12 +27,20 @@ export const PAPER_VOID_REFUSAL = '紙本簽署的文件接在契約書後面一
 /**
  * 紙本簽署的文件不得單獨撤回（#1720）。紙本的附件二沒有自己的簽署任務，狀態跟著契約書走（paper.ts）：
  * 單獨撤回之後，契約書簽完時它已經不在簽署中，不會跟著完成，案件就停在簽署中。
+ *
+ * 只在案件有契約書正在簽署中時才擋。契約書已經不在簽署中、紙本的文件卻還在簽署中時（修正之前的資料，或資料不一致），
+ * 「跟著契約書一起簽」已經不成立，沒有任何操作能讓它結束：這時放行，撤回是它唯一的出口（出口守門 case-exits-signing.guard.route.test.ts）。
  * 讀取失敗時回讀取本身的錯誤。能撤回時回 null。
  */
 export async function refuseVoidOnPaper(document: Pick<CaseDocument, 'caseId' | 'type'>): Promise<Response | null> {
-  const read = await completionMethodOf(document.caseId, document.type);
+  const read = await readInOrgTx(async (tx) => {
+    const method = (await listCaseDocuments(tx, document.caseId)).find((d) => d.requirementKey === REQUIREMENT_OF[document.type])?.completionMethod ?? null;
+    if (method !== 'paper') return false;
+    const { rows } = await tx.query(`SELECT 1 FROM org.contracts WHERE case_id = $1 AND status = ANY($2::text[]) LIMIT 1`, [document.caseId, [...SIGNING_STATUSES]]);
+    return rows.length > 0;
+  });
   if (!read.ok) return read.response;
-  return read.method === 'paper' ? jsonError(409, PAPER_VOID_REFUSAL, 'document_paper_signing') : null;
+  return read.value ? jsonError(409, PAPER_VOID_REFUSAL, 'document_paper_signing') : null;
 }
 
 async function findSigningDocument(params: CaseDocumentRouteCtx['params'], action: 'contract.resend' | 'contract.sign_link'): Promise<Found> {
