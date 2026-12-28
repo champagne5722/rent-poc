@@ -180,7 +180,7 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
         });
 
       it.each([400, 401, 403, 404, 409, 422, 500, 502])('回傳 %i：整個交易回滾，回應原樣回傳', async (status) => {
-        const response = Response.json({ error: 'x' }, { status });
+        const response = new Response(null, { status });
         expect(await writeThenReturn('half', () => response)).toBe(response);
         expect(await notes(orgCtx(ORG_A))).toEqual([]);
       });
@@ -196,7 +196,7 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
       });
 
       it('keepWrites 標記的回應照常提交；理由不得空白', async () => {
-        const response = keepWrites(Response.json({ error: 'x' }, { status: 401 }), '測試：拒絕本身要記下來');
+        const response = keepWrites(new Response(null, { status: 401 }), '測試：拒絕本身要記下來');
         expect(await writeThenReturn('counted', () => response)).toBe(response);
         expect(await notes(orgCtx(ORG_A))).toEqual(['counted']);
         expect(() => keepWrites(new Response(null, { status: 400 }), '  ')).toThrow(/理由/);

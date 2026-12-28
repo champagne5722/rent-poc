@@ -1,11 +1,16 @@
 // 寫入匿名使用紀錄（#824）。只能經定義者函式新增，應用程式的角色讀不到（migration 0130_listings）。
 // 紀錄只用來看趨勢，所以寫入失敗不影響畫面與原本的動作，這一筆不補。
 import { withTx } from '../pg/database';
+import { keepTxWrites } from '../pg/with-tx';
 import type { UsageInput } from './events';
 
 async function record(event: string, detail: string | null, visit: string | null): Promise<void> {
   try {
-    await withTx({ kind: 'control' }, (tx) => tx.query('SELECT control.record_front_usage($1, $2, $3)', [event, detail, visit]));
+    await withTx({ kind: 'control' }, async (tx) => {
+      await tx.query('SELECT control.record_front_usage($1, $2, $3)', [event, detail, visit]);
+      // 保留寫入（#1720）：發布被擋下時，請求回 409，這一筆記的就是被擋下的原因
+      keepTxWrites('匿名使用紀錄記的是事件本身，包括「發布被擋下」與原因的代碼（#824）。它不是被拒絕的操作的一部分', ['control.front_usage_events']);
+    });
   } catch (error) {
     console.error('匿名使用紀錄寫入失敗', error instanceof Error ? error.message : error);
   }

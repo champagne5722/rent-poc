@@ -115,7 +115,9 @@ export function observedDriver(driver: TxDriver): TxDriver {
       let undone: TableWrites = {};
       const marks = new Map<string, TableWrites>();
 
-      const beforeRollbackTo = async (name: string): Promise<void> => {
+      // 收回到 savepoint 之後才讀：收回之前交易可能在失敗的狀態（savepoint 裡的語句出錯），那時任何查詢都會被拒絕。
+      // 收回不會讓統計的數字變小，所以之後讀到的和之前相同
+      const afterRollbackTo = async (name: string): Promise<void> => {
         const mark = marks.get(name);
         if (mark) undone = plus(undone, minus(await readStats(inner), mark));
       };
@@ -140,8 +142,18 @@ export function observedDriver(driver: TxDriver): TxDriver {
           return result;
         }
         const rollbackTo = ROLLBACK_TO.exec(sql);
-        if (rollbackTo) await beforeRollbackTo(rollbackTo[2].toLowerCase());
+        if (rollbackTo && !ENDS_WITH_COMMIT.test(sql)) {
+          const result = await run();
+          await afterRollbackTo(rollbackTo[2].toLowerCase());
+          return result;
+        }
         if (ENDS_WITH_COMMIT.test(sql)) {
+          // operator 脈絡被拒絕時「收回到 callback 之前再提交」：基準就取在那個 savepoint，所以 callback 寫的全部不算
+          if (rollbackTo) {
+            scope.commits.push({});
+            baseline = null;
+            return run();
+          }
           // keepTxWrites 聲明過的表不算：它寫的不是被拒絕的那個操作。沒聲明的表照算
           const written = minus(minus(await readStats(inner), baseline), undone);
           for (const table of txKeptTables()) delete written[table];

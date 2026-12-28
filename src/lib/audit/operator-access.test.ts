@@ -85,7 +85,7 @@ describe('operator 脈絡的存取紀錄', () => {
   });
 
   it('callback 回傳 400 以上的回應：存取紀錄留下，callback 寫的收回（#1720）', async () => {
-    const refused = Response.json({ error: 'x' }, { status: 409 });
+    const refused = new Response(null, { status: 409 });
     const result = await f.withTx(operator('CASE-1001'), async (tx) => {
       await appendAudit(tx, { action: 'rental_right.judge' });
       return refused;

@@ -4,7 +4,7 @@ import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
 import { getContract } from '../contracts';
 import { getFileStore } from '../file-store';
 import { layoutDiagramToPrint, loadLayoutDiagramPrint, type LayoutDiagramFile } from '../lease-premises/layout-diagram';
-import type { OrgTx } from '../pg/with-tx';
+import { AUDIT_EVENT_TABLES, keepTxWrites, type OrgTx } from '../pg/with-tx';
 import { stampFieldRect } from '../signature-layout';
 import { signing, documentSubject } from '../signing-module';
 import type { SigningModule } from '../signing-module/module';
@@ -224,5 +224,11 @@ export async function prepareConsentOfCase(tx: OrgTx, caseId: string, now: Date)
   if (current?.status === 'completed') return { ok: false, message: '附件二已完成' };
   // 目前的那一份在簽或正在送時，畫面不給重送：按得到代表頁面過期
   if (current?.status === 'signing' || (await readConsentProgress(tx, caseId)).sending) return { ok: false, message: CONSENT_ALREADY_SENT_MESSAGE, code: 'consent_already_sent' };
+  // 保留寫入（#1720）：這裡寫下的草稿在送簽沒有成立時留著
+  keepTxWrites(
+    '單獨重送附件二：簽署標的就是這份文件，草稿必須先存在才能建立簽署任務。送簽沒有成立（服務商失敗、別人先送出）時草稿留著，下一次重送沿用。' +
+      '走到這裡時目前的那一份一定不是已完成（上面已擋下），所以不會動到已簽完的文件',
+    ['org.documents', 'org.case_documents', 'org.case_events', 'org.case_record_versions', ...AUDIT_EVENT_TABLES],
+  );
   return prepareSubleaseConsent(tx, caseId, contract, { now });
 }

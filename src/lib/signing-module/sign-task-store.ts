@@ -1,5 +1,5 @@
 import { newUlid } from '../pg/ulid';
-import type { ControlTx, OrgTx } from '../pg/with-tx';
+import { keepTxWrites, type ControlTx, type OrgTx } from '../pg/with-tx';
 import type { SignerRole } from '../types';
 import type { CurrentSigner, SigningProviderId, SigningSubject, SigningSubjectType } from './provider';
 
@@ -182,6 +182,8 @@ export async function signTaskRouteExists(tx: OrgTx, provider: SigningProviderId
 
 /** 記下平台要撤回的服務商任務編號（#1639）。之後收到它的撤回事件時略過，不重試。 */
 export async function insertSignTaskReclaim(tx: OrgTx, provider: SigningProviderId, taskRef: string): Promise<void> {
+  // 保留寫入（#1720）：送簽沒有成立、請求回 4xx 或 5xx 時，這一筆正是「服務商那邊已建立的任務要撤回」的紀錄
+  keepTxWrites('平台要撤回的服務商任務編號：送簽沒有成立時記下來，之後收到它的撤回事件才不會進人工處理清單（#1639）', ['control.sign_task_reclaims']);
   await tx.query(
     `INSERT INTO control.sign_task_reclaims (provider, provider_task_ref, org_id)
      VALUES ($1, $2, current_setting('app.org_id', true)) ON CONFLICT DO NOTHING`,

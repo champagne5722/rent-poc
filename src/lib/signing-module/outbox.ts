@@ -1,5 +1,5 @@
 import { newUlid } from '../pg/ulid';
-import type { OrgTx } from '../pg/with-tx';
+import { keepTxWrites, type OrgTx } from '../pg/with-tx';
 import type { SigningSubject, SigningSubjectType } from './provider';
 
 // outbox 的儲存（ADR-0020 決議 5、6，MIL-85）。表與狀態的意義見 db/migrations/0050_signing.sql。
@@ -90,6 +90,20 @@ const toRow = (r: Row): OutboxRow => ({
   targetEmail: r.target_email,
 });
 
+
+/** outbox 與它的觸發器寫的表：送簽的暫時佔用（registry.case_term_holds，migration 0522）。 */
+const OUTBOX_TABLES = ['org.outbox', 'registry.case_term_holds'] as const;
+
+/**
+ * 保留寫入（#1720）：outbox 是對外呼叫（簽署服務商、存檔）的嘗試紀錄，不是業務資料。
+ * 請求最後回 4xx、5xx 時這些列仍然必須留下：失敗的列記下原因與次數、暫時佔用的期間由同一列放開、
+ * 排入的工作由排程重試。回滾的話失敗的嘗試沒有紀錄，服務商那邊已建立的任務也沒有人撤回。
+ * 每一個寫 outbox 的函式都呼叫它；業務資料（合約、文件、案件）的表不在這裡，仍然受檢。
+ */
+function keepOutboxWrites(): void {
+  keepTxWrites('簽署模組的 outbox 是對外呼叫的嘗試紀錄：失敗的原因、次數與暫時佔用的放開都記在這裡，請求失敗時必須留下', OUTBOX_TABLES);
+}
+
 /**
  * 排一列。同一個簽署標的、同一種動作同時只有一列在進行（pending 或 sending）：
  * 已有的話不新增，回傳那一列，created 為 false。
@@ -99,6 +113,7 @@ export async function enqueueOutbox(
   tx: OrgTx,
   input: { action: Exclude<OutboxAction, 'create_sign_task'>; subject: OutboxSubject; targetEmail?: string },
 ): Promise<{ row: OutboxRow; created: boolean }> {
+  keepOutboxWrites();
   const { rows } = await tx.query<Row>(
     `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, target_email, updated_at)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, 'pending', 0, $5, now())
@@ -121,6 +136,7 @@ export async function enqueueOutbox(
  * 同一個簽署標的已有一列在進行時回 null。不讀回那一列：它可能剛好在這時寫回失敗，就讀不到了（#1686）。
  */
 export async function enqueueSignTaskCreation(tx: OrgTx, subject: OutboxSubject): Promise<string | null> {
+  keepOutboxWrites();
   const { rows } = await tx.query<{ id: string }>(
     `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, updated_at)
      VALUES ($1, current_setting('app.org_id', true), 'create_sign_task', $2, $3, 'sending', 1, now())
@@ -133,6 +149,7 @@ export async function enqueueSignTaskCreation(tx: OrgTx, subject: OutboxSubject)
 
 /** 進行中的重寄改對準新的收件人（已有一列在重試、當前簽署人已換人時）。 */
 export async function retargetOutbox(tx: OrgTx, id: string, targetEmail: string): Promise<void> {
+  keepOutboxWrites();
   await tx.query('UPDATE org.outbox SET target_email = $2, updated_at = now() WHERE id = $1', [id, targetEmail]);
 }
 
@@ -141,6 +158,7 @@ export async function retargetOutbox(tx: OrgTx, id: string, targetEmail: string)
  * 或這一列不是 pending 時回 null，呼叫端不得派送。
  */
 export async function claimOutbox(tx: OrgTx, id: string): Promise<OutboxRow | null> {
+  keepOutboxWrites();
   const { rows } = await tx.query<Row>(
     `UPDATE org.outbox SET status = 'sending', attempts = attempts + 1, updated_at = now()
       WHERE id = (SELECT id FROM org.outbox WHERE id = $1 AND status = 'pending' FOR UPDATE SKIP LOCKED)
@@ -195,6 +213,7 @@ export async function lockOutbox(tx: OrgTx, id: string): Promise<OutboxRow | nul
  * 還沒確認撤回時是 dead，留在人工處理清單；確認撤回之後是 failed，使用者能重新送簽。
  */
 export async function recordUnrecordedTask(tx: OrgTx, id: string, input: { providerTaskRef: string; note: string; reclaimed: boolean }): Promise<void> {
+  keepOutboxWrites();
   await tx.query(
     `UPDATE org.outbox SET status = $2, last_error = $3, provider_task_ref = $4, updated_at = now(), completed_at = now() WHERE id = $1`,
     [id, input.reclaimed ? 'failed' : 'dead', input.note, input.providerTaskRef],
@@ -207,6 +226,7 @@ export async function completeOutbox(
   id: string,
   result: { status: 'done' | 'skipped'; note?: string; providerTaskRef?: string },
 ): Promise<void> {
+  keepOutboxWrites();
   await tx.query(
     `UPDATE org.outbox
         SET status = $2, last_error = $3, provider_task_ref = COALESCE($4, provider_task_ref),
@@ -227,6 +247,7 @@ export async function failOutbox(
   // false：這次失敗不值得自動重試（例如服務商限制頻率），直接轉 failed，由使用者稍後自己再按
   retry = true,
 ): Promise<OutboxStatus> {
+  keepOutboxWrites();
   const status: OutboxStatus = !RETRYABLE[row.action] || !retry
     ? 'failed'
     : row.attempts > OUTBOX_MAX_RETRIES
@@ -248,6 +269,7 @@ export async function failOutbox(
  * 傳 subject 時只處理那個簽署標的（送簽前順手清）；不傳時處理整個組織（排程）。
  */
 export async function recoverStaleOutbox(tx: OrgTx, subject?: SigningSubject): Promise<number> {
+  keepOutboxWrites();
   const { rows } = await tx.query<Row>(
     `SELECT ${COLUMNS} FROM org.outbox
       WHERE status = 'sending' AND updated_at < now() - ($1::int * interval '1 millisecond')

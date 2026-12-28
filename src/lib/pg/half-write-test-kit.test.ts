@@ -134,6 +134,19 @@ describe('auditedRoute：回應 400 以上卻有交易提交了寫入', () => {
     expect(await titles()).toEqual([]);
   });
 
+  it('savepoint 裡的語句出錯、交易在失敗狀態時收回：檢查不多查任何東西，交易照常繼續', async () => {
+    const route = auditedRoute(async () => {
+      await withTx(orgCtx(), async (tx) => {
+        await tx.query('SAVEPOINT attempt');
+        await expect(tx.query('SELECT * FROM org.no_such_table')).rejects.toThrow(/no_such_table/);
+        await tx.query('ROLLBACK TO SAVEPOINT attempt');
+        await tx.query('SELECT 1');
+      });
+      return jsonError(409, '被拒絕');
+    }, 'POST /api/x');
+    expect((await route()).status).toBe(409);
+  });
+
   it('savepoint 之前寫的仍然算留下', async () => {
     const route = auditedRoute(async () => {
       await withTx(orgCtx(), async (tx) => {
