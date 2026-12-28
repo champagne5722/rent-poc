@@ -10,6 +10,7 @@ Node 與 npm 的事實：
 
 - Node 要用 Homebrew 安裝的 v26，路徑是 `/opt/homebrew/bin/node`。`/usr/local/bin/node` 是殘留的 v18，低於 Next.js 的需求。
 - 執行 `node --version` 看到的版本過舊時，檢查 `PATH` 的順序，`/opt/homebrew/bin` 必須在 `/usr/local/bin` 之前。
+- 雲端容器（Claude 雲端執行）：`/usr/local/bin/node` 是 Node 22，沒有 `/opt/homebrew/bin`。`scripts/verify.sh` 會把這兩個目錄排到 `PATH` 最前面，所以只把 Node 26 加到 `PATH` 前面沒有用，`npm run verify` 仍會用 Node 22，node 測試那一步不會啟動（`bad option: --test-global-setup`）。跑之前先在 `/opt/homebrew/bin` 放指到 Node 26 的 `node`、`npm`、`npx` 連結；跑完看紀錄確認「node --test（整組）」有測試數，結果行是 `node-test=0`（`changes/error-history.json` 的 PE-RENT-009、PE-RENT-016）。
 - `~/.npm` 的權限已損壞（早期用 sudo 執行 npm 造成），`npm install` 會失敗。不要改它的權限，改用 `npm_config_cache` 指到暫存目錄：
 
 ```bash

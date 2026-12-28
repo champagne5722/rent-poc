@@ -3,7 +3,7 @@
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-014",
+      "id": "PE-RENT-081",
       "trigger_condition": "帳務的規則只在應用程式的一條路徑上檢查，資料庫沒有對應的規則：入帳鎖押金台帳、結算鎖案件，兩邊鎖不同的列；入帳確認在鎖內不看案件狀態；配置能指向已取消的期別（稽核 dev 05cd30b，#1721）",
       "root_cause": "MIL-125 寫入帳確認時，案件狀態交給 route 的權限檢查，而權限檢查在鎖之前；各張票各自選鎖，沒有一份「寫案件的帳要鎖哪一列」的規則，也沒有並行的測試把兩個入口放在一起跑",
       "category": "P3",
@@ -13,7 +13,7 @@
       "new_check_or_test_ref": "src/lib/pg/ledger-guards-schema.test.ts"
     },
     {
-      "id": "PE-RENT-015",
+      "id": "PE-RENT-082",
       "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳，多繳的錢留在租金收入（#1721）。第一版修正漏了另一個順序：沒有先取消就記錄系統外結算，案件結案後不能再取消（隔離盲審必改 1）；第二版改成結算代為取消，被主控退回，改成擋下",
       "root_cause": "R14 的驗收條件只寫期別的狀態，測試都在「沒有入帳」的案件上取消，沒有一個測試把入帳與取消放在同一件案件；也沒有檢查「同一組事實不論先後結果相同」。第一版修正只列舉了入帳與取消兩個動作的先後，沒有把同一個畫面上的結算也排進去",
       "category": "P3",
@@ -23,7 +23,7 @@
       "new_check_or_test_ref": "src/lib/case-settlement/action-order.test.ts"
     },
     {
-      "id": "PE-RENT-016",
+      "id": "PE-RENT-083",
       "trigger_condition": "入帳確認的輸入只檢查格式，不檢查業務上的範圍：押金沒有比對約定金額，入帳日只檢查是存在的日期，取消應收期別的終止日沒有比對案件記下的終止日（#1721）",
       "root_cause": "約定金額、租期與終止日都已經存在資料庫，寫入的函式沒有拿來比對；測試只用合理的值，沒有邊界值",
       "category": "P3",
@@ -33,7 +33,7 @@
       "new_check_or_test_ref": "src/lib/ledger/confirm-receipt-limits.pglite.test.ts"
     },
     {
-      "id": "PE-RENT-017",
+      "id": "PE-RENT-084",
       "trigger_condition": "新的 migration 讓還在服務的舊版程式正常操作失敗：期別有有效配置不得取消的觸發器會擋下舊版的取消應收期別，分錄觸發器鎖案件列會和舊版的入帳互等（隔離盲審必改 2，#1721）",
       "root_cause": "寫資料庫規則時只對新版程式測，沒有讀 docs/deployment.md「migration 先於流量切換，新 migration 必須讓舊版本能繼續運作」，也沒有用舊版的寫法對新的資料庫跑一次",
       "category": "P3",
@@ -43,7 +43,7 @@
       "new_check_or_test_ref": "src/lib/pg/ledger-guards-schema.test.ts"
     },
     {
-      "id": "PE-RENT-018",
+      "id": "PE-RENT-085",
       "trigger_condition": "共用的測試工具用 fs 讀檔而沒有登記，CI 的 script-tests 失敗（b5a6de0）；本機的 npm run verify 還沒跑完就推送，所以沒有先看到",
       "root_cause": "推送前沒有先單獨跑一次 npm run test:scripts（一分鐘內跑得完），只等要跑一小時以上的 verify",
       "category": "P3",
@@ -51,6 +51,16 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-086",
+      "trigger_condition": "雲端容器跑 npm run verify 時把 Node 26 加到 PATH 前面，實際仍是 Node 22：node 測試那一步沒有啟動（bad option: --test-global-setup），整輪結束碼 1，白跑 85 分鐘；公開的 PR 一度把這一輪寫成「Node 26，進行中」（結果出來前已更正，沒有把它寫成通過）。和 PE-RENT-009、PE-RENT-016 是同一種錯，第三次發生（#1721）",
+      "root_cause": "scripts/verify.sh 會把 /opt/homebrew/bin、/usr/local/bin 再排到 PATH 最前面，容器的 /usr/local/bin/node 是 Node 22；開跑前沒有讀 changes/error-history.json 的 PE-RENT-016，也沒有先看 verify 實際用的版本。docs/agents/environment.md 只寫開發機，沒有寫雲端容器",
+      "category": "P3",
+      "occurrence_count": 3,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有加自動檢查：verify 的腳本是共用工具，不在這張票的範圍。這次只在 docs/agents/environment.md 補上雲端容器的做法；建議另開票讓 verify 在結果行印出實際的 Node 版本，版本和 CI 不同時直接擋下"
     }
   ]
 }
