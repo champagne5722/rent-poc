@@ -64,13 +64,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "54ce950cfe046f3bbfb50a11df3f186dda33490301b546e9de75b3bab7987c58"
+      "recorded_sha256": "c9dcf724b634c9dfc24a5536e9fbcc79eafc1474a972597b03454eb8c0b4dd9c"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "54ce950cfe046f3bbfb50a11df3f186dda33490301b546e9de75b3bab7987c58"
+    "GLOSSARY.md": "c9dcf724b634c9dfc24a5536e9fbcc79eafc1474a972597b03454eb8c0b4dd9c"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "不是新模組／新流程／重大決策，因為：發起退租、退租點交、取消應收期別與結算結案都是既有的流程與頁面，這張只在發起退租多一個選項與兩個日期欄位，沿用既有的事件與欄位元件，沒有新頁面、新模組或新資料表。第 1 關把「新流程好不好用」列為有碰到，是因為選項換了、使用者要重新判斷選哪一個，不是因為多了一條新流程。法規與做法的查證在規格 #1585 與 #1603 的修訂註記。",
