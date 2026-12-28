@@ -2,14 +2,14 @@
   "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
   "business_problem": "排程腳本要排隊時會直接中斷，兩位工人都遇到。原因是訊息裡的變數後面直接接全形標點，bash 把標點的第一個位元組當成變數名的一部分。",
   "p1_success": {
-    "primary_metric": "scripts/ 底下 shell 檔的同類寫法從 54 處降到 0 處；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
+    "primary_metric": "scripts/ 底下 shell 檔的同類寫法從 57 處降到 0 處（程式 54 處、註解 3 處，另有 1 行附理由的例外）；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
     "counter_metrics": [
-      "一般寫法被檢查誤擋 0 次",
+      "加大括號、$1、$?、變數後面接半形標點或空白的寫法被檢查擋下 0 次",
       "排程的成本、排隊與收掉邏輯改動 0 行"
     ],
     "stop_loss_line": "要改排程邏輯或靠改語系才能修時停下回報。",
     "exception_escape_hatch": "整張 PR 還原，不影響產品。",
-    "error_and_edge_handling": "單引號、註解、跳脫、有引號的 heredoc、位置參數與特殊參數不擋；引號或 heredoc 讀不完時檢查失敗。",
+    "error_and_edge_handling": "檢查只比對文字，引號、註解、heredoc 裡的也擋；行尾續行接起來再比對；例外要在同一行寫理由。",
     "verification_timing": "修之前先看測試失敗，修之後同一批測試通過。",
     "if_p_then_q": "如果變數後面接非 ASCII 時一律加大括號、而且寫不回去，腳本就不會因為訊息文字而中斷。",
     "out_of_scope": [
@@ -29,14 +29,14 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
-      "basis": "git diff origin/dev...HEAD 只有 scripts/ 與 changes/，沒有 src、db 與 migration，能整張還原。沒有另一家模型核對過。"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "git diff origin/dev...HEAD 只有 scripts/ 與 changes/，沒有 src、db 與 migration，能整張還原。另一家模型核對：檔案範圍有支持；但不能由此推出腳本執行時沒有操作風險，雲端備份、權限回收與真實資料庫流程都沒有實跑。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
-      "basis": "訊息文字不變，只有變數的寫法改變。沒有另一家模型核對過。"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "受影響的不只訊息文字：原本的錯誤會讓命令提早中斷、結束碼改變；檢查誤擋會中斷日常測試，漏擋會放回原問題。正常與異常兩側都要看。這一段依另一家模型的意見改寫。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -63,26 +63,31 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
-      "frontline_opponent": "工人在 macOS 上跑，Linux 的測試通過不代表他們的機器通過。",
-      "extreme_edge_tester": "單引號或有引號的 heredoc 裡的字交給另一個 shell 執行時，檢查看不到。",
-      "system_reality_checker": "CI 是 ubuntu，它的 UTF-8 語系重現不出來，測試要自己用 localedef 做語系；做不出來時失敗，不略過。",
+      "frontline_opponent": "工人在 macOS 上跑。盲審者在 Darwin 的 bash 3.2 確認七條路徑；其他受改腳本的訊息沒有逐條實跑。",
+      "extreme_edge_tester": "名稱或標點被行尾續行拆開、引號或註解或 heredoc 裡的字交給另一個 shell 執行：檢查只比對文字，都會擋。同一行寫了例外標記時整行放行。",
+      "system_reality_checker": "草稿 PR 的 check 彙總成功不代表主要測試與 PostgreSQL 有跑；要逐一看各工作是否執行與結果。四關是獨立工作，它失敗時 check 仍可能是成功。",
       "business_guardrail_auditor": "repo 公開；內容沒有金鑰、個資與本機路徑。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "macOS 實機的行為和模擬不同。",
-        "consequence_if_ignored": "工人仍然遇到中斷，或 heavy.test.sh 在開發機失敗。",
-        "options_ab_and_recommendation": "A（建議）：併入前在一台 macOS 跑一次 scripts/heavy.test.sh。B：加 macOS 的 CI 工作，超出這次範圍。"
+        "concrete_case": "檢查自己解析 shell 語法，解析錯卻以為讀完（實際發生：行尾續行後的 # 被當成註解而漏擋；含連字號的 heredoc 標記被誤擋）。",
+        "consequence_if_ignored": "同類寫法寫得回去，或正常腳本讓整組測試失敗。",
+        "options_ab_and_recommendation": "A（採用）：只比對文字，引號、註解、heredoc 裡的也一律加大括號，兩個反例放進測試。B：修解析器，還會有下一個沒想到的寫法。"
       },
       {
-        "concrete_case": "新的 shell 寫法讓檢查程式讀錯引號。",
-        "consequence_if_ignored": "漏擋或誤擋。",
-        "options_ab_and_recommendation": "A（採用）：引號或 heredoc 讀不完就讓檢查失敗。B：改用只看文字的比對，會誤擋單引號與註解。"
+        "concrete_case": "看到彙總檢查成功就當成測試都通過。",
+        "consequence_if_ignored": "沒跑到的測試被當成通過。",
+        "options_ab_and_recommendation": "A（建議）：回報時列出實際執行的工作與略過的工作；PostgreSQL 測試寫明略過。B：只看彙總結果。"
+      },
+      {
+        "concrete_case": "真的不能加大括號的行。",
+        "consequence_if_ignored": "為了過檢查而改壞內容，或用拼接字串繞過。",
+        "options_ab_and_recommendation": "A（採用）：同一行寫例外與理由，目前只有重現問題的探針一行。B：在檢查裡列檔名清單，整個檔放行。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "由另一家模型審過，時間在實作之後，不是開工前。審查結論原文是 FAIL：指出續行與 heredoc 兩個反例、漏列草稿 CI 彙總與四關獨立工作的情境、日常使用風險的依據不足。本欄位之後的補齊與檢查改寫還沒有複審。原文：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780"
   }
 }

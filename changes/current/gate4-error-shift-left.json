@@ -11,6 +11,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
+    },
+    {
+      "id": "PE-RENT-018",
+      "trigger_condition": "擋同類寫法的檢查自己解析 shell 語法，漏掉行尾續行後的內容，也誤擋含連字號的 heredoc 標記（#1764 第 1 次盲審退回）",
+      "root_cause": "為了放行引號與註解裡的字而自寫解析器，解析不完整時仍回報讀完；反例只測自己想得到的寫法",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
     }
   ]
 }

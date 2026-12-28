@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "spec_summary": "scripts/ 底下 shell 檔裡後面直接接非 ASCII 字元的 $名稱 改成 ${名稱}；scripts/heavy.test.sh 加重現測試；scripts/ci/shell-var-boundary.test.mjs 擋同類寫法。",
+  "spec_summary": "scripts/ 底下 shell 檔裡後面直接接非 ASCII 字元的 $名稱 改成 ${名稱}；scripts/heavy.test.sh 加重現測試；scripts/ci/shell-var-boundary.test.mjs 只比對文字擋同類寫法。",
   "out_of_scope": [
     "不改排程邏輯",
     "不改 scripts/ 以外的檔",
