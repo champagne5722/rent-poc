@@ -63,13 +63,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
+    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "不是新模組、新流程或重大決策，因為步驟與入口都不變，只修正既有登入與註冊的規則；看得見的改變是驗證碼有時是 8 碼，以及營運者判定歸屬時多一個必填欄位，兩者都列為等使用者核准。",

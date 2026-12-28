@@ -45,13 +45,13 @@
     },
     {
       "item": "完整 CI",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "寫這份檔時最後一個 commit 的 CI 還沒有結果；執行編號與結果以 PR 留言為準"
+      "status": "verified",
+      "proof_ref": "commit d7e0ba2 的手動完整 CI 全部通過，執行編號 52300967247；之後只併入 dev 的文件更新"
     },
     {
-      "item": "本機的全庫 lint 與全部相關測試",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "全庫 lint 超過本機記憶體上限被中止；相關測試在本機只跑了直接有關的目錄。兩者以 CI 為準"
+      "item": "全庫 lint 與全部測試",
+      "status": "verified",
+      "proof_ref": "本機受記憶體限制沒有整批跑完，由執行編號 52300967247 的靜態檢查與 12 份測試補上，全部通過"
     },
     {
       "item": "另一家模型的盲審、補完後的事前驗屍審查與使用者核准",
