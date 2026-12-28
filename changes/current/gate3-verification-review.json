@@ -172,7 +172,8 @@
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
-    "design_items_mapped_to_goal_ratio": null
+    "ceo_decision_rounds": 2,
+    "design_items_mapped_to_goal_ratio": 1.0,
+    "basis": "決策回合 2 次都在已定事項對照表 S27：2026-12-25 選「直接轉進新約，多退少補」，2026-12-28 核准動帳與資料表。系統影響表 11 列各對到一條驗收條件或派工要求（對帳表）。由實作端填，請主控核對"
   }
 }

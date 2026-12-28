@@ -13,13 +13,13 @@
   "system_impact_table": [
     {
       "module": "db/migrations/0560_renewal_settlement.sql",
-      "status": "create",
-      "conflict_notes": "新增 org.deposit_transfers；替換 registry.write_back_on_case_end（以 0534 為底，只多「因續約結束時用新約起租日」）。別的 PR 也替換這個函式時，後併入的要以先併入的為底。印四個件數，不改資料。編號 0560 小於 #1721 的 0622 與 #1781 的 0625、0626，三者互不依賴。"
+      "status": "modify",
+      "conflict_notes": "新檔。新增 org.deposit_transfers；替換 registry.write_back_on_case_end（以 0534 為底，只多「因續約結束時用新約起租日」）。別的 PR 也替換這個函式時，後併入的要以先併入的為底。印四個件數，不改資料。編號 0560 小於 #1721 的 0622 與 #1781 的 0625、0626，三者互不依賴。"
     },
     {
       "module": "src/lib/case-store/renewal-settlement.ts、renewal-pending-termination.ts",
-      "status": "create",
-      "conflict_notes": "結束的規則與接點。#1603 併入時改接點的函式。#1594 放寬續約連結時改 renewalPairOf 與 listDuePairs。"
+      "status": "modify",
+      "conflict_notes": "兩個都是新檔：結束的規則與接點。#1603 併入時改接點的函式。#1594 放寬續約連結時改 renewalPairOf 與 listDuePairs。"
     },
     {
       "module": "src/lib/case-store/activation.ts、contract-subscription.ts、index.ts，src/lib/case-documents/subscriber.ts",
@@ -53,8 +53,8 @@
     },
     {
       "module": "測試：renewal-settlement-suite.ts、renewal-settlement(.pg).test.ts、case-renewal-settlement.route.test.ts、case-renewal-settlement.pg.test.ts、case-renewal-settlement-test-kit.ts",
-      "status": "create",
-      "conflict_notes": "#1721 併入後，登錄入帳的測試資料要先有簽完的合約：pair()、renewAgain()、seed() 各加一行 signCaseContract()。已在試併的結果上驗證過。"
+      "status": "modify",
+      "conflict_notes": "都是新檔。#1721 併入後，登錄入帳的測試資料要先有簽完的合約：pair()、renewAgain()、seed() 各加一行 signCaseContract()。已在試併的結果上驗證過。"
     },
     {
       "module": "docs/adr（0123 新增，0006、0015、0016、0023、0050、0051、0104 加註）、GLOSSARY.md、docs/data-model.md、src/lib/cases/README.md、src/lib/ledger/README.md",

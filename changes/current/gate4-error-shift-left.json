@@ -69,8 +69,9 @@
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": true,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": "只做了一部分：規則與接點已有測試（src/lib/case-store/renewal-settlement-suite.ts「接點」），用真的終止通知資料的測試要等 #1603 併入，現在是 todo"
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts",
+      "check_scope": "只擋得住規則：接點回報已有終止時不結束、不轉押金（「接點」四項）。接點本身現在一律回沒有；#1603 併入時有沒有人去接它、用真的終止通知資料走一次，這個檢查擋不到，共用測試留了一項 todo，並寫在 src/lib/ledger/README.md 與 src/lib/case-store/renewal-pending-termination.ts 的檔頭"
     },
     {
       "id": "PE-RENT-117",
@@ -90,7 +91,8 @@
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "三處都改成併入前後都成立（src/lib/case-store/renewal-settlement-suite.ts、src/app/api/cases/case-renewal-settlement.route.test.ts、src/app/api/cases/case-renewal-settlement.pg.test.ts）。做不到的一項（#1721 併入後測試資料要先有簽完的合約）列在 src/lib/ledger/README.md"
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts",
+      "check_scope": "三處測試都改成併入前後都成立（另兩處在 src/app/api/cases/case-renewal-settlement.route.test.ts 與 src/app/api/cases/case-renewal-settlement.pg.test.ts）。做不到的一項：#1721 併入後測試資料要先有簽完的合約，那個工具只在它的分支，列在 src/lib/ledger/README.md"
     },
     {
       "id": "PE-RENT-119",
