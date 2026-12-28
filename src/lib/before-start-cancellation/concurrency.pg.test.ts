@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addCaseMember, findOrCreateParty } from '../case-store';
+import { lockCase } from '../case-store/case-lock';
 import { submitInspection } from '../inspection-records';
 import { beforeStartCancellationExpiryTimer } from '../jobs/timers/before-start-cancellation-expiry';
 import { confirmReceipt } from '../ledger/receipts';
@@ -159,6 +161,86 @@ describe.skipIf(!adminUrl)('起租前解除：真實 PostgreSQL 併發', () => {
         expect([agreed, others].filter(Boolean)).toHaveLength(1);
         await (agreed ? expectAgreed(c) : expectKept(c, status, interruptedBy));
       }
+    });
+  });
+
+  // 加入共同承租人先拿到案件的鎖，同意的交易在它提交之前就開始、停在等鎖。
+  // now() 停在交易開始的時間，新成員的起點比它晚，所以用 now() 判斷「現任」會看不到剛加入的人。
+  describe('同意與加入共同承租人', () => {
+    interface Joining {
+      c: Pending;
+      /** 剛加入的共同承租人。 */
+      added: string;
+    }
+    /** run 的交易先開始並等鎖，之後共同承租人才加入並提交。回傳 run 的結果。 */
+    async function whileJoining<T>({ c, added }: Joining, run: (tx: OrgTx) => Promise<T>): Promise<T> {
+      let lockHeld!: () => void;
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (lockHeld = resolve));
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const join = inOrg(async (tx) => {
+        await lockCase(tx, c.caseId);
+        lockHeld();
+        await released;
+        return addCaseMember(tx, c.caseId, { partyId: added, relation: 'co_lessee' }, { actor: { partyId } });
+      });
+      join.catch(() => undefined);
+      await held;
+      const result = inOrg(run);
+      result.catch(() => undefined);
+      try {
+        await untilWaiting(1);
+      } finally {
+        release();
+      }
+      expect(await join).toBe(true);
+      return result;
+    }
+    async function joining(): Promise<Joining> {
+      const c = await pendingLease();
+      return { c, added: await inOrg((tx) => findOrCreateParty(tx, `late-${newUlid().toLowerCase()}@example.com`, '後來加的人')) };
+    }
+    const consentInput = (c: Pending, signerPartyIds: string[]) => ({
+      caseId: c.caseId,
+      cancellationId: c.cancellationId,
+      signerPartyIds,
+      signedOn: day(0),
+      evidence: { objectKey: `org/${orgId}/before-start-cancellation/test.pdf`, sha256: 'a'.repeat(64), fileName: '同意書.pdf', contentType: 'application/pdf' },
+      actorPartyId: partyId,
+    });
+
+    it('等鎖期間有人加入：少他一位就不結案，回報少了誰，契約不變', async () => {
+      const j = await joining();
+      const result = await whileJoining(j, (tx) => recordPaperConsent(tx, consentInput(j.c, j.c.tenants)));
+      expect(result).toEqual({ ok: false, failure: { reason: 'signature_missing', missingPartyIds: [j.added] } });
+      await expectKept(j.c, 'pending', null);
+    });
+
+    it('資料庫自己守住：不經過程式的檢查，等鎖期間有人加入時也不得轉成已同意', async () => {
+      const j = await joining();
+      const { c } = j;
+      await expect(
+        whileJoining(j, async (tx) => {
+          await lockCase(tx, c.caseId);
+          for (const tenant of c.tenants) {
+            await tx.query(
+              `INSERT INTO org.before_start_cancellation_consents
+                 (id, org_id, case_id, cancellation_id, party_id, method, signed_on, evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id)
+               VALUES ($1, $2, $3, $4, $5, 'paper', $6::date, 'org/' || $2 || '/before-start-cancellation/test.pdf', repeat('a', 64), '同意書.pdf', 'application/pdf', $7)`,
+              [newUlid(), orgId, c.caseId, c.cancellationId, tenant, day(0), partyId],
+            );
+          }
+          await tx.query(`UPDATE org.before_start_cancellations SET status = 'agreed', ended_at = now(), ended_by_party_id = $2 WHERE id = $1`, [c.cancellationId, partyId]);
+        }),
+      ).rejects.toThrow(/每一位承租人與共同承租人都必須同意/);
+      await expectKept(c, 'pending', null);
+    });
+
+    it('等鎖期間加入的人也簽了：每一位都有一筆同意才結案', async () => {
+      const j = await joining();
+      const result = await whileJoining(j, (tx) => recordPaperConsent(tx, consentInput(j.c, [...j.c.tenants, j.added])));
+      expect(result.ok ? 'ok' : result.failure).toBe('ok');
+      expect(await cancellationOf(j.c)).toEqual({ status: 'agreed', interrupted_by: null, consents: 3 });
     });
   });
 
