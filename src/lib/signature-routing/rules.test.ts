@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { lockedPartyRolesOf } from '../contract-locked-parties';
 import type { ContractType } from '../labels';
+import { BROKER_APPEND_RULE, SEQUENCE_RULES } from './rules';
 import {
   findSeatRule,
   paperHostRoleOfRule,
@@ -293,5 +295,45 @@ describe('紙本簽署的主辦方席位 hostRole', () => {
       const isContract = ['lease', 'management', 'letting_mandate'].includes(rule.when.documentType);
       expect(rule.hostRole !== undefined, rule.id).toBe(isContract);
     }
+  });
+});
+
+// 委託結束時還在簽署中的文件，有沒有哪一種的席位是業者以屋主代理人的身分簽的（#1594，民法第 108 條第 1 項、第 170 條第 1 項）。
+// 代理權隨委託結束而消滅；之後以代理人名義簽的，屋主不承認就不生效力。有這種席位的文件，換手時必須停下、由屋主撤回重送。
+// 查證的結論是沒有（PR #1718 的留言逐種列出）。這裡把結論釘在規則表上：之後有人替代管租賃案件加一個「業者代屋主」的席位，
+// 這個測試會失敗，那時要回頭處理換手時簽署中的那一種文件（ADR-0124 決議 9）。
+describe('代管租賃案件的文件沒有業者代屋主簽的席位', () => {
+  /** 代管租賃案件適用的列：案件種類含租賃，而且業務類型是代管或沒有限定。 */
+  const rows = SEQUENCE_RULES.filter((rule) => rule.when.caseKinds.includes('lease') && (rule.when.businessType ?? 'managed') === 'managed');
+
+  it('適用的列是這四種文件', () => {
+    expect(rows.map((rule) => rule.id).sort()).toEqual(['deposit_refund_certificate.managed', 'deposit_settlement.all', 'handover_certificate.managed', 'lease.managed']);
+  });
+
+  it('當事人席位只有甲方與乙方各一個，沒有附帶執業人員：屋主與承租人各自簽自己的席位', () => {
+    for (const rule of rows) {
+      const parties = (rule.seats ?? []).filter((seat) => seat.role !== 'practitioner');
+      expect(parties.map((seat) => seat.role).sort(), rule.id).toEqual(['party_a', 'party_b']);
+      for (const seat of parties) expect(seat.practitioner, rule.id).toBeUndefined();
+    }
+  });
+
+  it('執業人員席位的主體是案件的受託人，不是甲方或乙方：業者只以自己的名義簽專任管理人員的章', () => {
+    const practitioners = rows.flatMap((rule) => (rule.seats ?? []).filter((seat) => seat.role === 'practitioner').map((seat) => [rule.id, seat.practitioner?.entitySource]));
+    expect(practitioners).toEqual([
+      ['handover_certificate.managed', 'case_mandatary'],
+      ['deposit_refund_certificate.managed', 'case_mandatary'],
+    ]);
+    // 居間成交時加在租賃契約最後的經紀人，主體是經紀業者自己
+    expect(BROKER_APPEND_RULE.seat.practitioner?.entitySource).toBe('broker_entity');
+  });
+
+  it('代管租賃契約的甲方由伺服器鎖住：業者不能把屋主席位的 Email 改成自己的人', () => {
+    const routing: RoutingFacts = { documentType: 'lease', caseKind: 'lease', businessType: 'managed', brokerMediated: false };
+    expect(lockedPartyRolesOf({ contractType: 'lease', routing, hasSourceRequest: true })).toEqual(['party_a']);
+  });
+
+  it('紙本簽署：業者不是當事人，屋主的席位要屋主自己確認，業者上傳掃描檔不能代替', () => {
+    expect(paperHostRoleOfRule('lease.managed')).toBeNull();
   });
 });
