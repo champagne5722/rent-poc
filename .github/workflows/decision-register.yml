@@ -1,0 +1,52 @@
+name: 已定事項對照表：查票
+
+# 每天查一次對照表裡缺口的票有沒有被關掉、原話在出處還找不找得到（#1723）。
+# 有問題或沒檢查到時，在表內 report_issue 指的票留一則並更新同一則；恢復後標明。
+# 只放排程與手動執行：GitHub 連線不穩不能擋住每一張 PR。表本身的格式在 script-tests 查。
+on:
+  schedule:
+    - cron: '43 20 * * *' # 台北時間每天 04:43
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write # 只用來留與更新排程自己的那一則
+  pull-requests: read
+
+jobs:
+  tickets:
+    name: decision-register-tickets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # 結束碼 1：表和票對不起來；2：有項目沒檢查到。兩種都讓這次執行失敗。
+      # 這一步自己有時限：卡住時讓它失敗，下面的補報才跑得到。
+      - name: 查票與原話出處
+        id: check
+        timeout-minutes: 6
+        run: node scripts/ci/decision-register.mjs --tickets --report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # 上面那一步沒跑起來、中斷、超時或送不出結果時，這裡補。整台執行機掛掉時這裡也不會跑，
+      # 所以主控每天早上直接看執行紀錄，不只看留言（docs/decisions/README.md）。
+      - name: 排程沒跑完時留言
+        if: always() && steps.check.outcome != 'success' && steps.check.outputs.reported != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- decision-register-report -->'
+          body="$(printf '%s\n**已定事項對照表的每日檢查**\n\n狀態：未解決。排程沒有跑完或沒有回報，這次的結果不能用。\n\n執行紀錄：%s' "$marker" "$RUN_URL")"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/1723/comments?per_page=100" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body"
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/1723/comments" -f body="$body"
+          fi

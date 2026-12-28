@@ -33,7 +33,7 @@
     {
       "module": "docs/decisions（PR #1734 的已定事項對照表）",
       "status": "unaffected",
-      "conflict_notes": "別的工作階段正在改，這張不動它。對照表的 S24、S55、S56 和 ADR-0126 引的原話相同。"
+      "conflict_notes": "PR #1734 已併入 dev。這張不動它。對照表的 S24、S55、S56 和 ADR-0126 引的原話相同。"
     },
     {
       "module": "src、db、scripts",
