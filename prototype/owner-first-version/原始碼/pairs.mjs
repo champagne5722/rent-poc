@@ -269,7 +269,7 @@ const open = async (browser, broken) => {
         code = code.replace(broken[2], () => broken[3]);
       }
       if (!id.endsWith('/main.tsx')) return code;
-      return `import * as __rules from './owner-rules';\nimport { empty as __empty } from './seeds';\n${code.replace('const [store, set] = useState(() => initial());', (x) => `${x}\n  Object.assign(window, { __store: store, __set: set, __rules, __empty, __act: __rules.act });`)}`;
+      return `import * as __rules from './owner-rules';\nimport { empty as __empty } from './seeds';\n${code.replace('const [store, set] = useState(() => initial(FIRST));', (x) => `${x}\n  Object.assign(window, { __store: store, __set: set, __rules, __empty, __act: __rules.act });`)}`;
     },
   }]);
   if (!hit) throw new Error(`對不到要弄壞的地方：${broken[0]}`);

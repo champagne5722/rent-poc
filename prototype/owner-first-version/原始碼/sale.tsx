@@ -253,7 +253,7 @@ export function SalePage() {
       : [];
 
   /* ---------- 要辦的事：一件一列，過戶之後押金和等買方決定的也列進來，件數就是頁首那個數字 ---------- */
-  const lines: Line[] = rows.map((r) => ({ id: r.id, title: r.title, note: r.note, done: sale || r.done ? r.done : undefined, main: sale ? r.main : null, more: sale && r.undo ? [r.undo] : [] }));
+  const lines: Line[] = rows.map((r) => ({ id: r.id, title: r.title, note: r.note, done: sale || r.done ? r.done : undefined, main: sale ? r.main : null, menu: [sale && r.undo] }));
   if (sold) {
     const held = deps.filter((d) => d.held && !toTenant(s, d) && !busy(s, d));
     for (const d of held.filter((x) => !(x.undecided && wait.some((g) => g.some((c) => c.id === x.caseId))))) lines.push({ id: `dep-${d.id}`, title: cj(`${label(s, d.units)}押金 ${yuan(d.amount)}${d.undecided ? '' : '交給買方'}`), note: cj(`${caseOf(s, d.caseId)!.who}的押金，${whereIs(s, d)}`), done: false, main: depAct(d), menu: [direct(d)] });
@@ -363,7 +363,7 @@ export function SalePage() {
       more={more}
       top={
         <>
-          <Lines title={sale ? '要辦的事' : '到時候要辦的事'} first={8} empty={sale ? '沒有要辦的事。' : '沒有要另外辦的事。'} lines={sale ? [...lines].sort((a, b) => Number(!!a.done) - Number(!!b.done)) : lines} />
+          <Lines title={sale ? '要辦的事' : '到時候要辦的事'} fold={8} empty={sale ? '沒有要辦的事。' : '沒有要另外辦的事。'} lines={sale ? [...lines].sort((a, b) => Number(!!a.done) - Number(!!b.done)) : lines} />
           <Heeds items={heeds} />
         </>
       }
@@ -394,6 +394,8 @@ export const Moved = ({ ui, fix }: { ui: Ui; fix?: boolean }) => {
       </TabHead>
       <Pairs items={[['登記完成日', s.transfer.date], ['登記原因', '買賣'], ['現在的所有權人', '買方'], ['交屋日', handover || '沒填，照過戶那天算'], ['證明', proof || '沒附'], ['以前的登記', `${s.title.printedOn} 的謄本`]]} />
       <p>買方登錄並通過核對後，才會接手租約。</p>
+      {/* 做不到的先說明，不讓人打開選單才知道 */}
+      {fix && block && <p className="text-muted-foreground">現在不能取消過戶紀錄。{block}</p>}
       {handover > date && <p>{`${date} 到 ${handover} 還沒交屋，這段期間的租金和費用照買賣契約算；沒有約定時，交屋以前的算你的。`}</p>}
       <Basis of={['transfer']} />
     </section>

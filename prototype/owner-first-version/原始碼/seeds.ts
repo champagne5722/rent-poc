@@ -90,9 +90,8 @@ function managed() {
 function waiting() {
   const p = managed().do('sell', { id: 'S1', date: '2027-01-10', price: 46800000 });
   const dep = R.deposits(p.s).find((d: any) => d.caseId === 'Lu3');
-  p.do('depositBack', { dep: dep.id }).do('back', { id: 'M3', key: 'deposit' }).do('deliver', { id: 'M3', date: '2027-01-10' });
-  p.to('2027-01-12').do('endMandate', { id: 'M3', lastDay: '2027-01-31' });
-  return p.to('2027-01-14').do('notify');
+  // 都在簽約當天辦，和在畫面上一顆一顆按出來的結果相同
+  return p.do('depositBack', { dep: dep.id }).do('back', { id: 'M3', key: 'deposit' }).do('deliver', { id: 'M3', date: '2027-01-10' }).do('endMandate', { id: 'M3', lastDay: '2027-01-31' }).do('notify');
 }
 
 export const seed = (key: StartKey) => SEEDS[key]();

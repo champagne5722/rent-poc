@@ -70,3 +70,7 @@
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-4xl: calc(var(--radius) * 2.6);
 }
+/* 主題把清單的每一列畫成底下一條細線。樣本的清單外面有細框，最後一列不再多畫一條 */
+:root:has([data-theme='reui']) [data-calm] [data-slot='item-group'] [data-slot='item']:last-child {
+  border-bottom-width: 0;
+}

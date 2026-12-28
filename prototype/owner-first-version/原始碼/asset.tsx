@@ -231,12 +231,12 @@ export function AssetPage() {
       second={second}
       top={
         <>
-          <Lines title="要處理的事" count={todos.length ? `${todos.length} 件` : undefined} primary first={4} empty="現在沒有要處理的事。" lines={todos.map((t) => ({ id: t.key, title: t.title, note: t.detail, main: t.main, menu: [t.side], more: t.more }))} />
+          <Lines title="要處理的事" count={todos.length ? `${todos.length} 件` : undefined} primary first={6} empty="現在沒有要處理的事。" lines={todos.map((t) => ({ id: t.key, title: t.title, note: t.detail, main: t.main, menu: [t.side], more: t.more }))} />
           <Heeds items={heeds} />
         </>
       }
       tabs={[{ key: 'units', label: VIEWS.units, count: all.length, content: <Units ui={ui} /> }, ...sharedTabs(ui), { key: 'title', label: '登記', content: <Title ui={ui} s={s} /> }]}
-      aside={<Timeline soon={soon} soonEmpty="90 天內沒有會到期的事。" past={pastOf(s)} empty="還沒有紀錄。" />}
+      aside={<Timeline soon={soon} soonEmpty="90 天內沒有會到期的事。" past={pastOf(s)} empty="還沒有紀錄。" first={5} />}
     />
   );
 }

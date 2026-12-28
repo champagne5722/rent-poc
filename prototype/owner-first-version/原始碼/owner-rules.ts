@@ -1369,7 +1369,7 @@ export function untransferBlock(s: State): string {
   if (refused.length) return cj(`${refused.map((c: Case) => label(s, c.units)).join('、')}的租約已經因為買方不接手而結清，不能再取消過戶。`);
   if (s.entries.some((e: Entry) => live(s, e) && (e.what === 'split' || e.toBuyer))) return '已經記了交給買方的租金。要取消過戶，先到現金帳更正那幾筆。';
   // 同一戶有兩筆押金（續約後補收過差額）時，只寫一次
-  return gone.length ? cj(`${[...new Set(gone.map((d: Deposit) => label(s, d.units)))].join('、')}的押金已經交給買方。要取消過戶，先在下面更正押金那一筆。`) : '';
+  return gone.length ? cj(`${[...new Set(gone.map((d: Deposit) => label(s, d.units)))].join('、')}的押金已經交給買方。要取消過戶，先到「押金」更正那一筆。`) : '';
 }
 /** 更正一筆帳：加一筆反向的，再加一筆正確的，收據跟到正確的那筆（和 AssetRules 的 correct 相同，多了項目、日期與收付方向）。 */
 function amend(s: State, e: Entry, right: Entry) {

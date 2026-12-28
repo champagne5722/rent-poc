@@ -103,11 +103,17 @@ export interface Line {
   menu?: readonly (Act | null | undefined | false)[];
   more?: readonly Act[];
 }
-/** 一件一列，固定在分頁上面。超過 first 件先收起來，按了才全部列出。 */
-export function Lines({ title, count, lines, empty, first = 99, primary }: { title: string; count?: string; lines: readonly Line[]; empty?: string; first?: number; primary?: boolean }) {
+/**
+ * 一件一列，固定在分頁上面。
+ * first：超過這麼多件，先列前面幾件，按了才全部列出（主頁的待辦已經照要緊的順序排）。
+ * fold：整張清單超過這麼多列時，辦好的先收起來；還沒辦的一律全部列出。
+ */
+export function Lines({ title, count, lines, empty, first = 99, fold = 99, primary }: { title: string; count?: string; lines: readonly Line[]; empty?: string; first?: number; fold?: number; primary?: boolean }) {
   const [all, setAll] = useState(false);
+  const done = lines.filter((x) => x.done).length;
+  const folded = lines.length > fold && done > 0 && !all;
   const cut = lines.length > first && !all;
-  const shown = cut ? lines.slice(0, first) : lines;
+  const shown = folded ? lines.filter((x) => !x.done) : cut ? lines.slice(0, first) : lines;
   const id = useId();
   return (
     <section aria-labelledby={id} data-part={title} className="flex flex-col gap-2">
@@ -120,14 +126,14 @@ export function Lines({ title, count, lines, empty, first = 99, primary }: { tit
       {lines.length ? (
         <ItemGroup className="gap-0! overflow-hidden rounded-2xl border">
           {shown.map((x, i) => (
-            <Item key={x.id} role="listitem" size="xs" data-done={x.done === undefined ? undefined : x.done} className="min-h-11 flex-nowrap rounded-none border-0 border-b last:border-b-0 max-md:flex-wrap">
+            <Item key={x.id} role="listitem" size="xs" data-done={x.done === undefined ? undefined : x.done} className="min-h-11 flex-nowrap max-md:flex-wrap">
               {x.done !== undefined && (
                 <ItemMedia className="text-muted-foreground [&_svg]:size-4">
                   {x.done ? <CircleCheckIcon aria-hidden /> : <CircleDashedIcon aria-hidden />}
                   <span className="sr-only">{x.done ? '好了' : '還沒'}</span>
                 </ItemMedia>
               )}
-              <ItemContent className="min-w-0 flex-row flex-wrap items-baseline gap-x-3 gap-y-0">
+              <ItemContent className="min-w-0 flex-row flex-wrap items-baseline gap-x-3! gap-y-0!">
                 <span className={x.done ? 'text-muted-foreground' : 'font-medium'}>{x.title}</span>
                 {x.note && <span className="wrap-anywhere text-muted-foreground tabular-nums">{x.note}</span>}
               </ItemContent>
@@ -142,9 +148,9 @@ export function Lines({ title, count, lines, empty, first = 99, primary }: { tit
       ) : (
         empty && <p className="rounded-2xl border px-3 py-2.5 text-sm text-muted-foreground">{empty}</p>
       )}
-      {cut && (
+      {(cut || folded) && (
         <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
-          看全部 {lines.length} 件
+          {folded ? `看辦好的 ${done} 件` : `看全部 ${lines.length} 件`}
         </Button>
       )}
     </section>
