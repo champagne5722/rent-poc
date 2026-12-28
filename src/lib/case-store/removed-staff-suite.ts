@@ -347,6 +347,27 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(await relationsOf(tenant, cases.lease_self, 'party')).toEqual({ fn: [], table: [] });
       });
 
+      it('舊資料：同一個人留著同一種關係、還沒關閉但已經不算數的列，擋住更正時回明確的說明，成員列都不變', async () => {
+        // 包租案件的承租人是業者的簽署人。staff 離開組織後，他那一列承租人原樣留著；另一位簽署人的列要更正成 staff 的 Email
+        const colleague = await person('另一位簽署人');
+        await join(orgA, colleague);
+        const caseId = await insertCase(orgA, 'master_lease', [{ partyId: owner.partyId, relation: 'lessor' }, { partyId: staff.partyId, relation: 'lessee' }, { partyId: colleague.partyId, relation: 'lessee' }], { sourced: true });
+        await removeFromOrgA(staff);
+        const rowsOf = () =>
+          withTx({ kind: 'org', orgId: orgA }, async (tx) => (await tx.query(`SELECT id, party_id, relation, valid_period::text AS period FROM org.case_members WHERE case_id = $1 ORDER BY id`, [caseId])).rows);
+        const before = await rowsOf();
+        const target = before.find((r) => r.party_id === colleague.partyId)!.id as string;
+        actAs(orgA);
+        const res = await snap(
+          await replaceEmailRoute(new NextRequest('http://localhost/api/x', { method: 'PATCH', body: JSON.stringify({ email: `${staff.partyId.toLowerCase()}@example.com` }) }), { params: Promise.resolve({ id: caseId, memberId: target }) }),
+        );
+        expect(res).toEqual({
+          status: 409,
+          body: JSON.stringify({ error: '這個 email 的當事人在這件案件留有同一種關係、還沒關閉但已經不算數的舊紀錄，所以不能更正成這個 email。舊紀錄不會被改寫，請改用別的 email，或請平台協助核對', code: 'stale_same_relation' }),
+        });
+        expect(await rowsOf()).toEqual(before);
+      });
+
       it('還在組織的員工、本人就是當事人的屋主：關係仍有效，照常擋下', async () => {
         const conflict = { status: 409, body: JSON.stringify({ error: '這個 email 已經是案件的有效成員' }) };
         expect(await replaceTenantWith(cases.lease_self, staff)).toEqual(conflict);

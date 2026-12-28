@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TxDriver } from './executor';
 import { Unauthenticated } from '../request-context';
-import { createWithTx, type DbContext, type MembershipException } from './with-tx';
+import { createWithTx, joiningOrg, ownSession, settledWork, systemWork, unattendedOrg, type DbContext, type MembershipException } from './with-tx';
 
 // withTx 的契約測試：pg 與 PGlite 兩個驅動 adapter 跑同一組（MIL-80）。
 // 測試檔提供 harness，這裡只經 withTx 的介面操作與觀察，不看內部表。
@@ -140,6 +140,45 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
         for (const membership of ['joining', 'session', 'settling'] as const) expect(await act(ORG_B, PARTY_OUTSIDE, membership)).toBe('ok');
         await expect(withTx({ kind: 'org', orgId: ORG_A, partyId: PARTY_P, membership: 'other' } as unknown as DbContext, async () => 1)).rejects.toThrow(/membership/);
         await expect(withTx({ kind: 'org', orgId: ORG_A, membership: 'settling' } as unknown as DbContext, async () => 1)).rejects.toThrow(/membership/);
+      });
+    });
+
+    describe('正式的入口：人員身分一定帶當事人與角色，其餘的要走明確的入口（議題 #1789）', () => {
+      // 正式程式的 withTx（database.ts）就是這樣開的。上面那些沒帶當事人的寫法只有測試準備資料時能用
+      const strict = () => createWithTx(h.driver, { requireActor: true });
+      const run = (ctx: unknown) => {
+        let ran = false;
+        return strict()(ctx as DbContext, async () => {
+          ran = true;
+        }).then(() => 'ok' as const, (error: unknown) => ({ error, ran }));
+      };
+      const member = { kind: 'org', orgId: ORG_A, partyId: PARTY_P };
+
+      it('沒帶當事人的組織脈絡、沒帶角色的成員脈絡：直接丟錯，callback 沒有執行', async () => {
+        for (const ctx of [{ kind: 'org', orgId: ORG_A }, member, { ...member, role: 'owner' }, { ...member, membership: 'managing' }]) {
+          const result = await run(ctx);
+          expect(result).toMatchObject({ ran: false });
+          expect(String((result as { error: Error }).error.message)).toMatch(/當事人|角色/);
+        }
+      });
+
+      it('帶當事人與請求當下的角色：角色相同才執行；角色已經不同就丟 Unauthenticated（role_changed），callback 沒有執行', async () => {
+        expect(await run({ ...member, role: 'admin' })).toBe('ok');
+        expect(await run({ ...member, role: 'admin', membership: 'managing' })).toBe('ok');
+        for (const stale of [{ ...member, role: 'staff' }, { ...member, role: 'viewer' }, { ...member, role: 'staff', membership: 'managing' }]) {
+          const result = await run(stale);
+          expect(result).toMatchObject({ ran: false, error: { reason: 'role_changed' } });
+          expect((result as { error: unknown }).error).toBeInstanceOf(Unauthenticated);
+        }
+        // 不是成員仍然是 membership_lost，和角色不同分得出來
+        expect(await run({ kind: 'org', orgId: ORG_B, partyId: PARTY_P, role: 'admin' })).toMatchObject({ ran: false, error: { reason: 'membership_lost' } });
+      });
+
+      it('系統工作、沒有人員身分的組織範圍工作、加入、登入紀錄、已成立的工作：由明確的入口開出脈絡，照常執行', async () => {
+        for (const ctx of [systemWork(ORG_A), systemWork(ORG_A, { kind: 'case', id: ORG_B }), unattendedOrg(ORG_A), joiningOrg(ORG_B, PARTY_OUTSIDE), ownSession(ORG_B, PARTY_OUTSIDE), settledWork({ orgId: ORG_B, partyId: PARTY_OUTSIDE })]) {
+          expect(await strict()(ctx, async () => 'ran')).toBe('ran');
+        }
+        expect(await strict()(unattendedOrg(ORG_A), async (tx) => (await tx.query<{ v: string | null }>(`SELECT current_setting('app.party_id', true) AS v`)).rows[0].v)).toBeFalsy();
       });
     });
 
