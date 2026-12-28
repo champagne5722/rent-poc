@@ -26,12 +26,17 @@
     {
       "item": "和 PR #1711 的 migration 0550 放在一起",
       "status": "verified",
-      "proof_ref": "暫時套用 #1711 的 src 與 db 改動後跑 6 個檔，245 項全部通過，之後移除"
+      "proof_ref": "暫時套用 #1711 的 src 與 db 改動後跑 6 個檔，245 項全部通過，之後移除。這是第一次盲審之前測的，0573 之後沒有重測"
     },
     {
       "item": "完整 CI",
       "status": "verified",
-      "proof_ref": "commit 7f6c87e 全部通過，28161 項通過、0 失敗、9 項略過：https://github.com/champagne5722/rent-poc/actions/runs/52190963571 。第一次 https://github.com/champagne5722/rent-poc/actions/runs/52188792966 有 26 項失敗，已修正"
+      "proof_ref": "commit db93e60 全部通過，28182 項通過、0 失敗、9 項略過，沒有部署：https://github.com/champagne5722/rent-poc/actions/runs/52231272178"
+    },
+    {
+      "item": "第一次隔離盲審的五項必改",
+      "status": "verified",
+      "proof_ref": "每項先寫會失敗的測試再修：src/lib/case-custody-record/boundary-suite.ts、src/app/api/cases/handled-isolation.route.test.ts、src/app/api/cases/mandate-ended-handover.route.test.ts、src/lib/case-store/handover-backfill.test.ts。沒修時的失敗紀錄在 PR #1718 內文。複審還沒做"
     }
   ],
   "senior_pm_perspective": "委託結束後屋主不必做任何動作就能接著處理租約，承租人不必重簽。畫面還沒有操作入口，所以這一張併入後，屋主實際上還按不到，要等畫面的票。",
@@ -95,12 +100,12 @@
     },
     {
       "ceo_requirement": "`npm run verify` 通過，CI 全部通過",
-      "delivered_evidence": "npm run verify（Node 26）通過：型別檢查、有關的測試 17742 項、node 測試 1181 項、lint，0 失敗。完整 CI（7f6c87e）28161 項通過、0 失敗：https://github.com/champagne5722/rent-poc/actions/runs/52190963571",
+      "delivered_evidence": "npm run verify（Node 26，db93e60）通過：型別檢查、有關的測試 17800 項、node 測試 1181 項、lint，0 失敗。完整 CI（db93e60）28182 項通過、0 失敗：https://github.com/champagne5722/rent-poc/actions/runs/52231272178",
       "status": "pass"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
-      "delivered_evidence": "還沒審，欄位留白",
+      "delivered_evidence": "第一次隔離盲審是 FAIL，五項必改已修正，等複審。盲審欄位留白",
       "status": "honestly_limited"
     }
   ],

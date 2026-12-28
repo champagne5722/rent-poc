@@ -9,9 +9,9 @@
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0570～0572",
+      "module": "db/migrations/0570～0573",
       "status": "modify",
-      "conflict_notes": "0570 重新定義 org.case_seats_sending_guard；0571 改到期間重疊的函式，和 PR #1711 的 0550 改同一組函式，後併的一方要重新對照。"
+      "conflict_notes": "0570 重新定義 org.case_seats_sending_guard；0571 改到期間重疊的函式，和 PR #1711 的 0550 改同一組函式，後併的一方要重新對照。0573 替每張 org 表加 handled_only 政策，之後新增的 org 表要自己加；PR #1715 與 #1716 有新增表。"
     },
     {
       "module": "src/lib/authorize、src/lib/access、src/lib/pg/with-tx.ts",

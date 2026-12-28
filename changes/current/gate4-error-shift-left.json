@@ -41,6 +41,66 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/handled-elsewhere-routes.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-014",
+      "trigger_condition": "屋主切到業者的組織處理接手的案件時，讀得到業者其他案件的資料（盲審必改 1）",
+      "root_cause": "政策只擋已經交出去的案件，沒有擋沒交出去的；隔離測試裡業者只有一件案件，所以測不出來",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-custody-record/boundary-suite.ts"
+    },
+    {
+      "id": "PE-RENT-015",
+      "trigger_condition": "新委託隔天才開始、或新舊委託並存時，換手與代操作的判斷錯誤（盲審必改 2）",
+      "root_cause": "只測接續與隔幾天兩種日期，沒有列出「今天沒有有效的委託」的組合",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/mandate-ended-handover.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-016",
+      "trigger_condition": "回 4xx 時屋主的帳戶仍被鎖定並複製到業者的組織（盲審必改 3）",
+      "root_cause": "檢查函式有副作用，而函式回傳失敗時交易照樣提交",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/handled-isolation.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-017",
+      "trigger_condition": "停在退租中的案件換手後不能結案，期間已過、還沒標成到期的委託沒有補換手（盲審必改 4）",
+      "root_cause": "把推進留給隔天的排程，沒有照驗收條件的「當下能處理」逐種狀態測",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/handover-backfill.test.ts"
+    },
+    {
+      "id": "PE-RENT-018",
+      "trigger_condition": "換回業者後案件沒有受託人（盲審必改 5）",
+      "root_cause": "用席位關閉時間與換手時間相等來找席位，上線前就關閉的找不到",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/handover-backfill.test.ts"
+    },
+    {
+      "id": "PE-RENT-019",
+      "trigger_condition": "修必改 3 時把整段入帳包在 savepoint，示範資料的補寫把自己寫過的案件當成使用者的改動",
+      "root_cause": "沒有先查誰依賴交易編號（xmin）。完整 CI 抓到，合併前已修正",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/demo-seed/backfill/backfill.history.test.ts"
     }
   ]
 }
