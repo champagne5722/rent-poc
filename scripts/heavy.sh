@@ -46,7 +46,7 @@
 #   HEAVY_FREE_MIN       空閒記憶體百分比低於這個值就拒絕執行，預設 25
 #   HEAVY_DISK_MIN_GB    資料磁碟可用空間低於這個值（GB）就等，預設 10
 #   HEAVY_DISK_WAIT_SEC  磁碟空間不足時最多等幾秒，預設 120
-#   HEAVY_DISK_PATH      量哪個路徑所在的磁碟，預設 $HOME（macOS 的資料磁碟）
+#   HEAVY_DISK_PATH      量哪個路徑所在的磁碟，預設 ${HOME}（macOS 的資料磁碟）
 #   HEAVY_DOCKER_GB      Docker 虛擬機執行時從預算扣掉的 GB，預設 5
 #   HEAVY_MARGIN_MB      常駐記憶體上限 = 成本 x 1024 加這個值（MB），預設 2048
 #   HEAVY_MONITOR_SEC    監看間隔（秒），預設 5

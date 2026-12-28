@@ -8,7 +8,7 @@
 # 環境變數：
 #   E2E_PORT      dev server port，預設 3410。
 #   E2E_PG_PORT   PGlite port，預設 54000 加上 dev port 的後三位數（3410 對應 54410）。
-#   E2E_TMP       dev server 與 PGlite 的 log 目錄，預設 $TMPDIR。
+#   E2E_TMP       dev server 與 PGlite 的 log 目錄，預設 ${TMPDIR}。
 #   E2E_SERVER    start（預設）或 dev。start 先跑正式建置（next build），再用 next start 起伺服器；dev 用 next dev。
 #
 # 預設用正式建置（#940）。next dev 邊跑邊編譯，記憶體一路成長，已用堆積超過上限的 80% 就自己重啟，
