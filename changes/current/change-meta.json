@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1811-ASSET-VALUE-DECISION",
-  "title": "文件：改正「不放現值」的紀錄，屋主可以填資產現在大概值多少（#1811）",
+  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
+  "title": "雲端工作停在「要人按允許」的畫面：改成自動拒絕並說明改法（#1816）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1811"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1816"
 }

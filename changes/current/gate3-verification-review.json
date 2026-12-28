@@ -1,51 +1,101 @@
 {
-  "change_id": "RENT-1811-ASSET-VALUE-DECISION",
+  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
   "author_model": "Anthropic Claude",
   "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
-      "item": "文件與登記簿測試",
+      "item": "雲端實測自動拒絕",
       "status": "verified",
-      "proof_ref": "Node 24.24.0：decision-register、doc-status-consistency、four-gates-hygiene 三支 56 項通過、0 失敗；scripts/ci 全部 937 項，932 通過、0 失敗、5 略過"
+      "proof_ref": "2026-12-29、636c743：變數組路徑的 rm 與 get_environment 立刻收到拒絕理由，沒有跳出允許畫面；改完整路徑後刪除成功、工作繼續。由派工內容轉述。add_repo 沒有試。這是第一版的訊息；現在被拒絕的刪除一律不准再送。"
     },
     {
-      "item": "對照表檢查與查票、原話",
+      "item": "hook 在雲端拒絕修改設定檔",
       "status": "verified",
-      "proof_ref": "node scripts/ci/decision-register.mjs 與 --tickets 都是結束碼 0；另有 8 條原本就標沒驗到"
+      "proof_ref": "補交件時以編輯工具改 .claude/settings.json，收到這個 hook 的拒絕訊息，檔案沒有變；沒有改用別的方式寫入。"
     },
     {
-      "item": "讀 GLOSSARY.md 的程式測試",
+      "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "npm test 指定 5 個測試檔（Node 22.24.0）：580 項通過"
+      "proof_ref": "在交件檔提交前的工作目錄跑 npm run test:scripts，Node 24.24.0：node 測試 1250 項，1245 通過、0 失敗、5 略過；heavy.test.sh 68 項、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項。"
     },
     {
-      "item": "D-22 的圖",
-      "status": "verified",
-      "proof_ref": "SVG 能解析；和 #1724 之前的版本只差估值副標與「出租人與承租人」兩行；PNG 以 Chromium 重新匯出 1440x1108 並目視。沒有跑 diagram-design 的兩支檢查腳本"
-    },
-    {
-      "item": "現值寫成不做的地方沒有遺漏",
+      "item": "pg-test.test.sh 的 kill -9 一項",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "以現值、估值、市值、估價、價值、valuation 搜 repo，並下載全部議題與留言比對前四類字樣；換了說法的句子掃不到"
+      "proof_ref": "79 項失敗 1 項。scripts/pg-test.sh、pg-test.test.sh 與 scripts/lib 相對 dev 沒有差異；#1723 的交件檔記過雲端容器同一項失敗。"
     },
     {
-      "item": "整套 npm run verify 與 shell 測試",
+      "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "本機沒有跑；只改文件，shell 測試由 PR 的 script-tests 執行"
+      "proof_ref": "npm run verify 本身失敗（node-test=9）：scripts/verify.sh 把 /usr/local/bin 排在 PATH 最前面，本容器那裡是 Node 22，不認得 --test-global-setup。型別檢查與 lint 為 0。沒有改腳本。"
+    },
+    {
+      "item": "verify 的內部程式改用 Node 24",
+      "status": "verified",
+      "proof_ref": "scripts/heavy.sh verify node scripts/ci/verify-local.mjs：typecheck=0 node-test=0 lint=0；node 測試 1250 項、0 失敗。沒有改到 src，沒有相關的 vitest。"
+    },
+    {
+      "item": "工作目錄在別的 repo 時的缺口",
+      "status": "verified",
+      "proof_ref": "別的 git repo 放同路徑、回傳 allow 的腳本，從那裡執行設定檔的指令，得到 allow。改用 $CLAUDE_PROJECT_DIR 的指令在暫存複本 10 項全過，舊指令 9 過 1 失敗。已套用，本機 10 項全過。"
+    },
+    {
+      "item": "修正後的指令在雲端實測",
+      "status": "verified",
+      "proof_ref": "2026-12-29，工作區在 4899be7：呼叫 get_environment 立刻收到這個 hook 的拒絕訊息，沒有停下等人。只測了這一種呼叫。"
+    },
+    {
+      "item": "原本自動執行的動作不受影響",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "依官方 hooks 文件，PermissionRequest 在工具呼叫需要允許決定時觸發；本次工作階段裡讀檔、指令、子代理與 MCP 查詢照常執行。沒有逐一工具實測，也沒有在 auto 模式實測。"
+    },
+    {
+      "item": "逾時與多 repo 的行為",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "只依官方文件（code.claude.com/docs/en/hooks、/settings），沒有實測。"
+    },
+    {
+      "item": "隔離環境後的入口在雲端實測",
+      "status": "verified",
+      "proof_ref": "2026-12-29、ce15b85：兩次變數組路徑的 rm 都立刻被拒絕，沒有停下等人；不是自己建立的檔，工作者跳過沒有刪，檔案還在。之後只改了訊息文字、狀態文字、測試與文件，沒有再做一次雲端實測。"
+    },
+    {
+      "item": "最後版本的測試與改壞反例",
+      "status": "verified",
+      "proof_ref": "82578f2：no-human-prompt 11 項通過；在設定加上篩選條件後測試失敗。審查者另外移除設定、把拒絕改成允許，測試也都失敗。"
     }
   ],
-  "senior_pm_perspective": "先把決定記對，實作票才不會被當成不做。這張不讓任何功能變好或變壞。",
+  "senior_pm_perspective": "使用者要的是不用一直回覆。這張讓要人按允許的呼叫立刻有結果；代價是使用者在場時也不能在雲端按允許。先前找到的缺口已修；修過的指令在雲端只實測過一種呼叫。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "commit d9c8b7f 的結論是 PASS，必改：無。原文：「房子『可以填，不強迫』一致；選填、不擋事是整理，其他資產、提醒與附加規則均有標明主控推導或主控定，沒有冒充使用者逐條決定。功能清單標示尚未完成」「未跑會讀取其他 issue 留言的線上全表查核，也未宣稱完整 CI 通過。」（https://github.com/champagne5722/rent-poc/pull/1813#issuecomment-8159021207）更早一輪（df6d9e8）是 FAIL，已修。"
+    "raw_report_excerpt": "commit 82578f2 的結論是 PASS，必改：無。原文：「未發現此 hook 自行放行的情況」「不能把此 hook 當作獨立安全邊界。沒有實測真實雲端逾時或所有可能的環境變數。」「測試是程序層模擬，並非 Claude Code 真實事件端到端驗證。」（https://github.com/champagne5722/rent-poc/pull/1817#issuecomment-8159160391）更早三輪是 FAIL，都已修。"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "房子「現在大概值多少」要讓屋主能記：可以填，不強迫",
-      "delivered_evidence": "文件、對照表與 D-22 已改；功能開在 #1812，還沒做。",
+      "ceo_requirement": "但頻率很高 怎麼可能我一直問你 想辦法解決",
+      "delivered_evidence": "雲端要人按允許的動作自動拒絕並說明改法。多 repo 工作階段與專案討論串讀不到 hook，那裡沒有解決。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "只拒絕、從不放行",
+      "delivered_evidence": "本專案的腳本只回傳拒絕或不輸出；工作目錄在放了同名腳本的 repo 時也只執行本專案的那一支，有反例測試。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "本機不受影響；AskUserQuestion 與 ExitPlanMode 不攔",
+      "delivered_evidence": "no-human-prompt.test.mjs 有對應的測試。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "implementing.md 加一兩句",
+      "delivered_evidence": "重命令一節加一段，含多 repo 的限制。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "檢查漏洞，有問題就修並補測試",
+      "delivered_evidence": "補了 5 項失敗情況測試。找到一個缺口，修法與反例測試已套用（8ac9045，雲端改不了設定檔，由本機提交）。",
       "status": "honestly_limited"
     }
   ],

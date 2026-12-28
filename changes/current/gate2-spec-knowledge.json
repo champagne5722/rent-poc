@@ -1,45 +1,41 @@
 {
-  "change_id": "RENT-1811-ASSET-VALUE-DECISION",
-  "spec_summary": "只改文件：用詞表「估值」、對照表 S34 改寫並加 I44、I45、功能清單 F04、設計圖冊 D-22 與更新紀錄。功能本身已定、還沒做，在 #1812。",
+  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
+  "spec_summary": "新增 PermissionRequest hook：雲端工作階段裡要人按允許的動作自動拒絕並說明改法，只拒絕不放行；本機不受影響；AskUserQuestion 與 ExitPlanMode 不攔。implementing.md 寫明 hook 與限制。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改歷史研究報告",
-    "不決定總覽是否顯示或加總",
-    "不重新發佈公開的知識庫"
+    "不改本機對話的行為",
+    "不自動放行任何動作",
+    "不攔 AskUserQuestion 與 ExitPlanMode",
+    "不改產品程式、資料庫與畫面",
+    "不改其他既有 hook"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
+      "module": ".claude/settings.json",
       "status": "modify",
-      "conflict_notes": "「估值」由不做改成屋主自填。#1804 同一條改成等使用者確認，併入時以本次為準。"
+      "conflict_notes": "新增 PermissionRequest 段落。matcher 是所有工具；只在 Claude Code 需要允許決定時執行。既有的 SessionStart 與 PreToolUse 不改。"
     },
     {
-      "module": "docs/decisions/register.json",
+      "module": "scripts/hooks",
       "status": "modify",
-      "conflict_notes": "S34 改寫並留 history，新增 I44、I45。#1804、#1798、#1803 也改 S34；#1778 新增到 I43。"
+      "conflict_notes": "新增 no-human-prompt.mjs 與測試檔；由現有的 script-tests 執行。"
     },
     {
-      "module": "docs/design-atlas",
+      "module": "docs/agents/implementing.md",
       "status": "modify",
-      "conflict_notes": "D-22 放回「估值」一格，目錄依據與更新紀錄同步；確認日不改，知識庫不重新發佈。"
+      "conflict_notes": "重命令一節加一段說明。"
     },
     {
-      "module": "docs/agents/feature-list.json",
+      "module": "changes",
       "status": "modify",
-      "conflict_notes": "F04 加一列 #1812 與一句已定、還沒做。#1778 改的是別的功能。"
+      "conflict_notes": "本案交件檔；PE-RENT-031 結轉到 error-history.json。"
     },
     {
-      "module": "changes/",
-      "status": "modify",
-      "conflict_notes": "交件檔換成本張；上一張的 PE-RENT-031 結轉到 error-history.json。"
-    },
-    {
-      "module": "src、db、scripts",
+      "module": "src、db",
       "status": "unaffected",
       "conflict_notes": "不改。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md",
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
       "conflict_notes": "只引用。"
     }
@@ -67,6 +63,6 @@
     "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只改正一條決定的文件紀錄，沒有新模組或新流程。",
+  "skip_reason": "開發工具的單一 hook，沒有新模組或產品流程。",
   "external_benchmark": null
 }

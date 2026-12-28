@@ -1,33 +1,31 @@
 {
-  "change_id": "RENT-1811-ASSET-VALUE-DECISION",
-  "business_problem": "現行文件寫平台不記資產現值，使用者 2026-12-28 對房子回答可以填。那條「不放現值」只有主控轉述，照著做就會漏掉使用者要的功能。",
+  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
+  "business_problem": "雲端工作階段沒有人在旁邊時，遇到要人按允許的動作會停著等。先前雲端工人多次停在允許畫面，有的停了一小時以上沒有人知道，使用者得一直被問。",
   "p1_success": {
-    "primary_metric": "dev 上把現值寫成不做的現行文件，由 3 組（用詞表、對照表 S34、D-22 與圖冊更新紀錄）變成 0。",
+    "primary_metric": "要人按允許的呼叫讓雲端工作停著等人的時間，從有的超過 60 分鐘降到 0 分鐘（範圍：本專案單一 repo、讀得到這個 hook 的雲端工作階段）。目前只實測過三種呼叫（變數組路徑的 rm、get_environment、修改 .claude/settings.json），沒有長期統計。",
     "counter_metrics": [
-      "程式行為改變 0 處",
-      "歷史研究報告改動 0 檔",
-      "舊議題與舊更新紀錄被刪的文字 0 處",
-      "轉述被寫成使用者原話 0 處"
+      "本機行為改變 0 處",
+      "hook 回傳放行 0 次",
+      "原本自動執行的呼叫被拒絕 0 次"
     ],
-    "stop_loss_line": "要改程式或要替使用者補一個沒定的決定才能寫下去時，停下並在議題寫明。",
-    "exception_escape_hatch": "只改文件，整張 PR 可以直接還原；議題加註在本文末尾，可單獨移除。",
-    "error_and_edge_handling": "沒定的事（總覽是否加總、舊值留不留）只列在實作議題，不寫成決定。",
-    "verification_timing": "開 PR 前跑 scripts/ci 的測試與對照表的查票檢查；合併前另一家模型盲審。",
-    "if_p_then_q": "如果用詞表、對照表與圖冊說法一致並指向實作票，之後寫規格與拆票的人就不會再把現值當成不做。",
+    "stop_loss_line": "原本自動執行的呼叫被拒絕，或任何情況下 hook 回傳放行時，移除設定檔裡的 PermissionRequest 段落。",
+    "exception_escape_hatch": "本機不受影響；要人決定的事改在本機或設定頁做。整個改動能直接還原。",
+    "error_and_edge_handling": "hook 找不到腳本或 node 時結束碼 0、沒有輸出；逾時或出錯時輸出被丟棄。這些情況照原本方式詢問（工作會停下來），不會放行。",
+    "verification_timing": "開 PR 前跑腳本測試與 npm run verify；合併前另一家模型盲審。",
+    "if_p_then_q": "如果要人按允許的呼叫立刻得到拒絕與改法，雲端工作就能換寫法繼續做完，使用者不必一直回覆。",
     "out_of_scope": [
-      "不改 src/、db/、scripts/",
-      "不改歷史研究報告",
-      "不決定資產總覽要不要顯示或加總現值",
-      "不重新發佈公開的知識庫",
-      "不改其他開著的 PR",
-      "不合併"
+      "不改本機對話的行為",
+      "不自動放行任何動作",
+      "不攔 AskUserQuestion 與 ExitPlanMode",
+      "不改產品程式、資料庫與畫面",
+      "不改其他既有 hook"
     ],
-    "stakeholder_win_win": "屋主之後能記自己估的數字；平台不替任何數字背書，也不拿它算損益。"
+    "stakeholder_win_win": "使用者不必守著允許畫面；工作者拿到明確的改法，不空等。"
   },
   "p2_direction": {
-    "restated_problem": "把「不放現值」改成使用者回答的「房子現在大概值多少：可以填，不強迫」，功能標已定、還沒做，舊決定留下被取代與改正原因；超出回答的部分標主控解讀或主控定。",
+    "restated_problem": "雲端工作停下來等人按允許的次數太多，使用者沒辦法一直回覆；要讓工作不必等人。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "房子可以填、不強迫，是使用者 2026-12-28 的回答（#1812）。其餘細節使用者沒有逐條確認，依使用者同日的授權「依照台灣法規和相關產業處理，都不要再問我」由主控決定，並在文件標明主控解讀（I45：房子以外的資產也能填）與主控定（I44：不提醒、不算待辦、標明屋主自己估的、附填寫日期、平台不估價、不拿來算收益與獲利），沒有寫成使用者的決定。",
+    "conversation_alignment_basis": "使用者 2026-12-29 原話「但頻率很高 怎麼可能我一直問你 想辦法解決」（由派工內容轉述）。這句確認的是目標；自動拒絕這個做法是工作者選的，使用者沒有個別確認。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -36,66 +34,64 @@
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
       "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff origin/dev...HEAD 只有 .md、.json、.html、.svg、.png；沒有 .ts、.tsx、.sql、.mjs，沒有 migration、API 與設定檔。"
+      "basis": "可核對：git diff origin/dev...HEAD 排除 changes/ 有五個檔：.claude/settings.json、scripts/hooks 的 no-human-prompt 入口、腳本與測試、docs/agents/implementing.md；沒有 src、db 與 migration。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
       "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "產品操作畫面沒有改，設計圖冊的 D-22 有改（放回「估值」一格）。圖冊的驗法：SVG 能解析；和 #1724 之前的版本比對，只差估值副標與「出租人與承租人」兩行；PNG 用 Chromium 以 1440x1108 重新匯出後目視。沒有跑 diagram-design 的兩支檢查腳本。圖冊連結：index.html 引用的 img/d-22.png 是既有寫法，22 張圖都一樣，dev 上原本就有這個引用，這次沒有改路徑；來源樹沒有這個檔，要由知識庫建置時對應，建置後的連結這次沒有驗證，下次更新知識庫時開頁確認 D-22 看得到。"
+      "basis": "可核對：產品畫面沒有改。改變的是雲端工作階段裡代理遇到允許畫面時的行為。"
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo",
-      "basis": "這張沒有新增流程；填寫畫面在 #1812，要先過原型。"
+      "basis": "沒有新的產品流程。"
     },
     "business_value": {
-      "touched": true,
+      "touched": false,
       "owner": "ceo",
-      "basis": "把一項功能由不做改成已定要做，並改定案圖 D-22。使用者的回答只有一句：房子「現在大概值多少」可以填，不強迫（S34）。主控解讀：房子以外的資產也能填（I45）。主控定：不提醒、不算待辦、標明屋主自己估的、附日期、不估價、不拿來計算（I44）。換好的圖使用者沒看過。核准只涵蓋使用者回答的那一句。"
+      "basis": "開發工具的行為，沒有商業決定。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。知識庫不重新發佈。"
+      "basis": "這次的差異沒有付費、刪除資料或對外發佈。間接風險是代理被拒絕後換寫法刪掉救不回來的檔；訊息已改成一律不刪、留著回報。限制：這是文字要求，代理不照做時，由系統原本的允許流程把關，這支 hook 不會讓它更容易通過。"
     }
   },
   "ceo_approvals": [
     {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "可以填，不強迫",
-      "approved_date": "2026-12-28"
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
     }
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
     "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
-      "frontline_opponent": "屋主看到自己填的數字，以為是平台估的市價。處置：用詞表、對照表 I44 與 #1812 的驗收都寫畫面必須標明屋主自己估的並附日期。",
-      "extreme_edge_tester": "沒填、很久沒更新、共有物件、動產。沒填不擋任何事；日期讓人看得出新舊；共有填整件價值是 #461 的主控定，#1812 沿用。",
-      "system_reality_checker": "文件寫可以填，系統其實不能。處置：用詞表、功能清單、對照表與圖冊更新紀錄都標已定、還沒做，缺口指到開著的 #1812。",
-      "business_guardrail_auditor": "這個數字被拿去算獲利或當投資建議。處置：寫明不拿來算收益、剩多少或賣掉的獲利；總覽不顯示估值的既有規則沒有改。repo 公開，改動不含個資、金鑰與本機路徑。"
+      "frontline_opponent": "使用者在雲端對話裡親自盯著，要它建立環境、要憑證或改 .claude 設定，結果也被自動拒絕，連按允許的機會都沒有。處置：列為限制寫在 PR，這類事改在本機或設定頁做；不在本次放寬。本機執行這支 hook 時會短暫顯示狀態文字，已改成不預告結果的說法。",
+      "extreme_edge_tester": "工作目錄在 repo 外、子目錄、別的 repo；輸入是空的、不是 JSON、5 MB；沒有 node、沒有腳本。實測發現：別的 repo 放了同路徑的腳本時會執行那一支，而它能回傳放行（已改成只執行本專案的那一支，附反例測試）。",
+      "system_reality_checker": "官方文件寫明多個 repo 的雲端工作階段與專案討論串不讀 repo 的 hook；沙盒指令的網路請求不經 PermissionRequest；逾時的 hook 輸出被丟棄。預設分支是 dev，併入後從含本改動的分支開的工作階段才有。有其他程式代替使用者回答允許時（例如 Agent SDK 的宿主），官方文件寫誰先回答就算誰的；沒有宿主的非互動執行可能直接拒絕。這張不保證所有宿主都一樣。",
+      "business_guardrail_auditor": "repo 公開；內容不含個資、金鑰、本機路徑與工作階段網址。只拒絕不放行；審查發現兩種例外：別的 repo 的同名腳本、執行環境帶進來的 Node 啟動選項或假的 node，能讓輸出變成放行。都已改成固定路徑與清空環境後執行，附反例測試。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "資產總覽要不要顯示或加總現值。#347 原定有估值時顯示合計，現行規則是總覽不顯示估值（P0-20 規則 5）。",
-        "consequence_if_ignored": "實作者自己挑一邊做。",
-        "options_ab_and_recommendation": "A（建議）：先只在資產頁顯示，總覽照舊。B：總覽顯示合計並標日期，要先問使用者。列在 #1812「沒有定的」。"
+        "concrete_case": "工作階段 cd 進另一個放了 scripts/hooks/no-human-prompt.mjs 的 repo，或執行環境帶了 NODE_OPTIONS，之後出現允許畫面。",
+        "consequence_if_ignored": "那個 repo 的程式被執行，而且能替使用者放行。",
+        "options_ab_and_recommendation": "A（已採用）：只用 $CLAUDE_PROJECT_DIR 找腳本，清空環境、固定搜尋路徑後執行，附反例測試。B：維持現狀，靠代理不進不明的 repo；擋不住。"
       },
       {
-        "concrete_case": "同時開著的 #1804、#1798、#1803 也改 S34 或「估值」，#1804 寫等使用者確認，#1798 把 S34 改成不算依據的新狀態，#1803 給 S34 加了照舊內容寫的觸發詞。",
-        "consequence_if_ignored": "後併入的把舊說法蓋回來。",
-        "options_ab_and_recommendation": "A（建議）：後併入的那張以本次決定為準，PR 內文列出衝突行。B：等三張併完再改，期間文件繼續寫不做。"
+        "concrete_case": "代理刪一個不是自己建立的檔被拒絕，照拒絕訊息把變數改成完整路徑，再送一次就刪掉了。",
+        "consequence_if_ignored": "原本要人點頭的刪除，變成換個寫法就能做，可能刪掉救不回來的東西。",
+        "options_ab_and_recommendation": "A（已採用）：被拒絕的刪除一律不准再送，留在原處並回報；測試擋住訊息再出現改寫的教法。B：准許改寫後只刪自己建立的檔；程式無法核對是誰建的，審查不接受。"
       },
       {
-        "concrete_case": "把主控的推導寫成使用者原話或使用者定：使用者只回答房子可以填、不強迫，文件卻寫成每一件資產，且不提醒、不算待辦也是使用者定的。本張第一版就寫成這樣，盲審退回。",
-        "consequence_if_ignored": "之後的人以為使用者已經定過，不會再問，主控的推導變成改不動的決定。",
-        "options_ab_and_recommendation": "A（採用）：原話條目只寫提問與回答涵蓋的範圍，超出的另開主控解讀條目，用詞表、功能清單與實作議題逐句標是誰定的。B：合寫一條並在備註說明，讀摘要的人會漏看備註。"
+        "concrete_case": "工作階段中途加了第二個 repo，或在專案討論串裡執行；或有人在設定加了篩選條件、改了型別、關掉 hook，測試照樣全過。",
+        "consequence_if_ignored": "hook 沒有讀到，工作照舊停在允許畫面，卻以為已經解決。",
+        "options_ab_and_recommendation": "A（建議）：文件寫明限制，需要時另查環境層級的設定是否可行（沒有查證）。B：在每個 repo 各放一份；依官方文件，多 repo 工作階段一樣不讀。 設定被改壞的部分已採用整段比對的測試，任何改動都失敗。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型在盲審報告定稿之後才讀，共兩輪：第一輪（df6d9e8）FAIL，要求補上「把主控推導寫成使用者原話」的情境、分清商業價值的依據、寫明設計圖冊有改與連結沒驗證；修正後由沒看過前一份報告的審查者再審（d9c8b7f）PASS，並提醒在途 PR 是否仍衝突沒有獨立驗證，整合時要核對。原文：https://github.com/champagne5722/rent-poc/pull/1813#issuecomment-8159021207"
+    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型每輪都在盲審報告定稿之後才讀，共四輪、每輪換沒看過前一份的審查者：前三輪 FAIL，要求補上執行環境注入、拒絕訊息教人換寫法刪除、設定被改到失效而測試照過等情境；第四輪（82578f2）PASS，並提醒文字指示不能保證代理遵守、真實雲端逾時沒有實測。原文：https://github.com/champagne5722/rent-poc/pull/1817#issuecomment-8159160391"
   }
 }
