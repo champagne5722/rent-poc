@@ -45,7 +45,7 @@ async function refusalOf(error: unknown, prepared: ReadyConsent): Promise<Respon
   if (error instanceof ConsentSendRefused) return jsonError(error.status, error.message, error.code);
   // 讀不到現在的情況時回 null，由呼叫端說明原本的錯誤
   const response = await inOrgTxAs(async (tx) => {
-    const refused = await explainConsentFailure(tx, prepared);
+    const refused = await explainConsentFailure(tx, prepared, error);
     return refused ? jsonError(refused.status, refused.message, refused.code) : jsonOk({ data: null });
   }).catch(() => null);
   return response?.status === 409 ? response : null;
