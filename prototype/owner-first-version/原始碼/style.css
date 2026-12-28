@@ -222,10 +222,8 @@
 [data-calm] :is([data-row-act], [data-more]) {
   background-color: color-mix(in srgb, var(--muted) 80%, transparent);
 }
-/* 手感：停在一列時，那一列淡淡亮起、它的動作浮出底色，看得出按得到、也看得出是哪一列；按下去再深一階。0.12 秒，不等人 */
-[data-calm] :is([data-row], [data-slot='sheet'] tbody tr) {
-  transition: background-color 0.12s ease-out;
-}
+/* 手感：滑鼠指到哪一顆，只有那一顆變深，按下去再深一階。整列不變色：列本身不能點，變了會讓人以為按得到。
+   「要知道」有細節的那幾列例外，整列都按得到，所以指到哪裡「細節」都會變深。0.12 秒，不等人 */
 /* 只有底色漸變。焦點的框要立刻出現，不跟著漸變 */
 [data-calm] [data-variant][data-size],
 [data-calm] [data-slot='tabs-trigger'] {
@@ -233,14 +231,11 @@
   transition-duration: 0.12s;
 }
 @media (hover: hover) {
-  [data-calm] :is([data-row], [data-slot='sheet'] tbody tr):hover {
-    background-color: color-mix(in srgb, var(--muted) 60%, transparent);
-  }
-  [data-calm] :is([data-row], [data-slot='sheet'] tbody tr):hover [data-variant='ghost'] {
-    background-color: color-mix(in srgb, var(--muted), var(--foreground) 5%);
+  [data-calm] [data-slot='sheet'] tbody tr:hover {
+    background-color: transparent;
   }
   [data-calm] [data-variant='ghost']:hover:hover,
-  [data-calm] [data-row]:hover [data-more]:hover {
+  [data-calm] [data-row] [data-more]:hover:hover {
     background-color: color-mix(in srgb, var(--muted), var(--foreground) 12%);
   }
 }
@@ -250,11 +245,27 @@
 [data-calm] [data-variant='default'][data-size]:active:active:active {
   background-color: color-mix(in srgb, var(--primary), #000 26%);
 }
+/* 對話框比畫面高時，自己捲；按鈕那一列留在底下，一直按得到 */
+:root:has([data-calm]) [data-slot='dialog-content'] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+:root:has([data-calm]) [data-slot='dialog-content'] [data-slot='dialog-footer'] {
+  position: sticky;
+  bottom: -1.5rem;
+  margin: 0 -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem 1.5rem;
+  background-color: var(--popover);
+}
 /* 鍵盤走到哪裡：主色的實線框，離元件 2px，每一種能按的都一樣 */
 :root:has([data-calm]) :is([data-calm], [data-slot='sidebar'], [data-slot='shell-header'], [data-slot='dialog-content'], [data-slot='alert-dialog-content']) :is(a, button, [role='tab']):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   box-shadow: none;
+}
+/* 頁籤用滑鼠點時只留底線 */
+:root [data-calm] [data-mouse] [role='tab'][role='tab']:focus-visible {
+  outline: none;
 }
 /* 剛變的地方亮一下再退掉。變了什麼另外用字寫在最上面那一行，不靠這個 */
 @keyframes changed-a {

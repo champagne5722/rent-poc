@@ -141,7 +141,7 @@ const correctable = (s: State, e: Entry) => canFix(s, e) && !e.dep && !e.settle 
 export function entryActs(ui: Ui, e: Entry): Act[] {
   const { s, act } = ui;
   if (e.by === 'agent' || !correctable(s, e)) return [];
-  const drop: Act = { label: '這筆不該記', ask: () => ({ title: '取消這一筆？', text: '原本那筆會留著，並多一筆把它抵掉，合計就不算它。', lines: [`${e.date}，${e.item}，${yuan(e.in || e.out)}`], ok: '取消這一筆', go: () => act([{ type: 'voidEntry', id: e.id }], `「${e.item}」取消了。`) }) };
+  const drop: Act = { label: '這筆不該記', ask: () => ({ title: '這一筆不算？', text: '原本那筆會留著，並多一筆把它抵掉，合計就不算它。', lines: [`${e.date}，${e.item}，${yuan(e.in || e.out)}`], ok: '這一筆不算', go: () => act([{ type: 'voidEntry', id: e.id }], `「${e.item}」取消了。`) }) };
   const file: Act = { label: '放收據', ask: () => ({ title: '放收據', text: e.item, fields: [{ id: 'file', label: '收據', kind: 'file' }], ok: '放好', go: (v) => act([{ type: 'attach', id: e.id, name: v.file }], `收據放好了，在「文件」找得到。`) }) };
   // 分給買方的錢只能整筆取消；抵來抵去的由那一步自己更正
   if (e.what === 'split' || e.toBuyer) return [drop];

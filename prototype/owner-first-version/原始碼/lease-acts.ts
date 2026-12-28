@@ -183,7 +183,7 @@ export function leaseActs(ui: Ui, c: Case) {
         go: (v) => act([{ type: 'collect', id, date: v.date }], `記下收到押金 ${yuan(dep.short)}。`),
       }),
     } as Act,
-    uncollect: { label: '更正：沒有收到押金', ask: () => ({ title: '取消收到押金的紀錄？', text: '原本那筆會留在現金帳，並多一筆把它抵掉。租約不變。', ok: '取消這筆紀錄', go: () => act([{ type: 'uncollect', id }], '押金紀錄取消了，變回等你收押金。') }) } as Act,
+    uncollect: { label: '更正：沒有收到押金', ask: () => ({ title: '沒有收到押金？', text: '原本那筆會留在現金帳，並多一筆把它抵掉。租約不變。', ok: '這一筆不算', go: () => act([{ type: 'uncollect', id }], '押金紀錄取消了，變回等你收押金。') }) } as Act,
     moveIn: handAct(ui, c, 'in'),
     rent: {
       label: '記下收到租金',
@@ -287,7 +287,7 @@ export function leaseActs(ui: Ui, c: Case) {
       ask: () => ({ title: '先結束上一份租約，之後再追欠款？', text: `押金 ${yuan(held)}整筆留在上一份，不會轉到續約，續約要另外收押金。欠的 ${yuan(owedAtEnd(s, c))}照樣列著，之後還是能收、用押金抵、決定不收，或把押金退掉。租金過了五年沒有要，對方可以不付。`, law: ['waive'], ok: '先結束上一份', go: () => act([{ type: 'pursue', id }], '上一份先結束了，欠的租金還列在這裡。') }),
     } as Act,
     text: { label: '看租約全文', name: cj(`看租約全文：${where}`), href: leaseTextPath(id) } as Act,
-    unrefuse: { label: '更正：買方還沒決定', ask: () => ({ title: '取消「買方不接手」的紀錄？', text: '會變回等買方決定。', ok: '取消紀錄', go: () => act([{ type: 'unrefuse', id }], '變回等買方決定。') }) } as Act,
+    unrefuse: { label: '更正：買方還沒決定', ask: () => ({ title: '拿掉「買方不接手」的紀錄？', text: '會變回等買方決定。', ok: '拿掉紀錄', go: () => act([{ type: 'unrefuse', id }], '變回等買方決定。') }) } as Act,
     refundExcess: {
       label: '記下退還押金差額',
       ask: () => ({ title: '記下退還押金差額', text: `續約後押金變少，要還給${who} ${yuan(dep.excess)}。`, fields: [dateField('date', '哪一天退還')], init: { date: s.today }, check: dayCheck(s), ok: '記下來', go: (v) => act([{ type: 'refundExcess', id, date: v.date }], `退還${who}押金差額 ${yuan(dep.excess)}。`) }),

@@ -84,30 +84,46 @@ const depth = (page, css) => page.evaluate((c) => { const x = document.createEle
 async function feel(page) {
   const bad = [];
   const wait = () => page.waitForTimeout(160);
-  // 每一種列各挑一列：停上去那一列要變色，動作要比原本深，按下去再深
+  // 每一種列各挑一列：指到的那一顆要變深，旁邊那一顆不變，按下去再深；停在列上別的地方時，不能按的列不變
   for (const [what, sel] of [['待辦的列', 'section[data-part="待辦"] [data-row]'], ['單位的列', '[data-calm] section[data-part="單位"] tbody tr, [data-name="units"] tbody tr:has([data-row-act])'], ['要知道的列', 'section[data-part="要知道"] [data-row]']]) {
     const row = page.locator(sel).filter({ has: page.locator('button, a') }).first();
     if (!(await row.count())) continue;
     await row.scrollIntoViewIfNeeded();
     await page.mouse.move(2, 2);
     await wait();
-    const act = row.locator('[data-row-act], [data-row-menu], [data-more]').first();
-    const [row0, act0] = [await bgOf(row), await bgOf(act)];
+    const acts = row.locator('[data-row-act], [data-row-menu], [data-more]');
+    const act = acts.first();
+    const next = (await acts.count()) > 1 ? acts.nth(1) : null;
+    const [row0, act0, next0] = [await bgOf(row), await bgOf(act), next && (await bgOf(next))];
     // 停在這一列最左邊的字上，不停在按鈕上
     const b = await row.boundingBox();
     await page.mouse.move(b.x + 20, b.y + b.height / 2);
     await wait();
-    if ((await bgOf(row)) === row0) bad.push(`滑過：${what}停上去沒有變`);
-    if ((await depth(page, await bgOf(act))) >= (await depth(page, act0))) bad.push(`滑過：停在${what}時，它的動作沒有變深`);
+    if ((await bgOf(row)) !== row0) bad.push(`滑過：${what}不能按，停上去卻變色`);
+    const whole = (await row.locator('[data-more]').count()) > 0;
+    if (!whole && (await bgOf(act)) !== act0) bad.push(`滑過：還沒指到按鈕，${what}的按鈕就變色`);
+    if (whole && (await bgOf(row.locator('[data-more]'))) === act0) bad.push(`滑過：${what}整列按得到，停上去「細節」卻沒有變深`);
     await act.hover();
     await wait();
     const over = await depth(page, await bgOf(act));
+    if (over >= (await depth(page, act0))) bad.push(`滑過：指到${what}的按鈕，它沒有變深`);
+    if (next && (await bgOf(next)) !== next0) bad.push(`滑過：指到${what}的一顆，旁邊那一顆也變色，分不出會按到哪一顆`);
     // 按住不放再量，移開才放，不會真的按下去
     await page.mouse.down();
     await wait();
     if ((await depth(page, await bgOf(act))) >= over) bad.push(`按下：${what}的動作按下去沒有更深`);
     await page.mouse.move(2, 2);
     await page.mouse.up();
+  }
+  // 頁籤用滑鼠點：只有底線，不出現鍵盤的框
+  for (const i of [1, 2, 0]) {
+    const one = page.getByRole('tab').nth(i);
+    if (!(await one.count())) continue;
+    // 先把焦點放掉再點：瀏覽器只在這種時候把滑鼠點的當成鍵盤走到
+    await page.evaluate(() => document.activeElement?.blur());
+    await one.click();
+    const st = await one.evaluate((el) => { const c = getComputedStyle(el); return [c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth), c.boxShadow]; });
+    if (st[0] || !/^none$|^(rgba\(0, 0, 0, 0\)[^,]*,? ?)+$/.test(st[1])) bad.push(`滑過：滑鼠點「${(await one.innerText()).trim()}」頁籤，留下一個框（${st.join('，')}）`);
   }
   // 主要按鈕：停上去、按下去各有不同
   const main = page.locator('[data-calm] [data-slot="button"][data-variant="default"]').first();
@@ -222,7 +238,7 @@ async function roundTrip(start, hash, b, spoil) {
     if (!view.focus) bad.push('記完：焦點掉了，鍵盤要從頭走');
     // 同一頁的事實變了，那一行就要說變了什麼
     const back = box.getByRole('button', { name: '記錯了，改回來' });
-    if (here !== now && (await page.evaluate(() => location.hash)).endsWith(hash) && !/變成|現在是|不變|押金|過戶|買賣契約|證明|交屋|通知|房貸|抵押/.test(said)) bad.push(`記完：畫面變了，卻沒說變了什麼：「${said}」`);
+    if (here !== now && (await page.evaluate(() => location.hash)).endsWith(hash) && !/變成|現在是|現在走到|不變|押金|過戶|買賣契約|證明|交屋|通知|房貸|抵押/.test(said)) bad.push(`記完：畫面變了，卻沒說變了什麼：「${said}」`);
     if (await back.count()) {
       kind = '記下來，改得回來';
       await back.click();
@@ -268,7 +284,10 @@ if (process.argv.includes('--breaks')) {
     ['動作又有底線', '底線與箭頭', () => look(css('[data-row-act]{text-decoration:underline}'))],
     ['次要的字縮回 12', '字太小', () => look(css('[data-calm]{--text-xs:0.75rem!important}'))],
     ['側欄又變淡', '側欄', () => look(css('[data-slot="sidebar-menu-button"]:not([data-active="true"]){opacity:.5}'))],
-    ['停在列上沒有反應', '滑過', () => touch(css('[data-calm] :is([data-row], tbody tr){background:none!important}'))],
+    ['指到按鈕沒有反應', '滑過', () => touch(css('[data-calm] [data-row-act]:hover:not(:active){background-color:rgb(247,248,248)!important}'))],
+    ['一列的按鈕一起變深', '滑過', () => touch(css('[data-calm] tbody tr:hover [data-variant="ghost"]{background-color:#e5e7eb!important}'))],
+    ['不能按的列也變色', '滑過', () => touch(css('[data-calm] [data-slot="sheet"] tbody tr:hover{background-color:#eef0f0!important}'))],
+    ['滑鼠點頁籤留下框', '滑過', () => touch(css('[data-calm] [role=tab]:focus{outline:2px solid teal!important}'))],
     ['按下去沒有反應', '按下', () => touch(css('[data-calm] [data-variant="ghost"]{background-color:#e5e7eb!important}'))],
     ['焦點的框拿掉', '鍵盤', () => touch(css('*:focus-visible{outline:none!important}'))],
     ['有一顆鍵盤走不到', '鍵盤', () => touch(`document.querySelectorAll('[data-calm] [data-row-act]')[1].tabIndex = -1`)],

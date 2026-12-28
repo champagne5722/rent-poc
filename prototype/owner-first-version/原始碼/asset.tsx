@@ -14,7 +14,13 @@ import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine, type Info, type T
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const about = (s: State) => cj(`${s.asset.address}${s.units.length > 1 ? `，${s.units.length} 個單位` : ''}`);
 /** 頁首右邊的數字：收入扣掉支出。打開這一棟看到的第一個帳面數字（#1587），比內文大一級、比待辦小一級；按了打開「現金帳」看怎麼算的。還沒有收支就不寫。 */
-const moneyOf = (s: State, flash?: string): Figure | null => (book(s).none ? null : { label: '收入扣掉支出', value: yuan(book(s).left), tab: 'money', hint: '看怎麼算的', flash });
+/** 算進收入了、還在業者手上的錢。數字旁邊要寫，否則屋主會以為都在自己手上。 */
+const awayNote = (s: State) => {
+  const list = (s.cases as Case[]).filter((c) => c.type === 'mandate' && c.stage === 'signed').map((c) => ({ who: c.who, net: agentHolds(s, c).net as number })).filter((x) => x.net > 0);
+  return list.length ? `其中 ${yuan(list.reduce((n, x) => n + x.net, 0))}還在${list.length === 1 ? list[0].who : '業者'}那裡` : undefined;
+};
+/** 頁首的數字。哪段時間的錢寫在標籤裡：是從持有到現在的合計，不是這個月或今年的。 */
+const moneyOf = (s: State, flash?: string): Figure | null => (book(s).none ? null : { label: `${s.transfer ? '持有期間' : '從持有到現在'}，收入扣掉支出`, value: yuan(book(s).left), note: awayNote(s), tab: 'money', hint: '看怎麼算的', flash });
 const facts = (s: State, old = false) =>
   [
     ['誰的', holderText(s)],

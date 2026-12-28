@@ -2,7 +2,7 @@
 // 元件全部是官方的（official/ui），這裡只排版。和 DESIGN.md 不同的地方列在「兩頁樣本-收尾-說明.md」。
 // 分區的小標與粗體短語用 600，不用 500：微軟正黑體只有細、一般、粗三種，500 會畫成一般，等於沒有加粗。
 // 層次的規則：字級只有四種，值在 style.css（待辦第一件 24、頁面與分區標題 20、內文 16、次要 14）；主色只給主要按鈕與目前位置；
-// 列上的動作是沒有框、沒有底線的文字按鈕，同一欄左邊對齊；滑到那一列時底色浮出來。最常用的一個露出，三個以上其餘才收進「其他」。
+// 列上的動作是沒有框、沒有底線的文字按鈕，同一欄左邊對齊；指到哪一顆，只有那一顆變深。最常用的一個露出，三個以上其餘才收進「其他」。
 import { createContext, use, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, Undo2Icon } from 'lucide-react';
 import Link from 'next/link';
@@ -13,7 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/reui/official/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
 import { Grid } from './content';
-import { HEAVY, reverseOf } from './undo';
+import { HEAVY, restoreOf, reverseOf } from './undo';
 import { LIST, SIDEBAR, startAct, useUi, type Act, type Status } from './ui';
 
 /** 亮一下：連續兩次變在同一個地方時，換另一個名字，動畫才會再跑一次。 */
@@ -95,7 +95,7 @@ export function RowMenu({ name, acts = [], more = [], alone }: { name: string; a
   );
 }
 
-/** 列上的動作：官方的 ghost 按鈕。沒有底線、沒有箭頭，字重一級；停在那一列時底色浮出來（style.css）。去看的寫「看…」「去…」，會記下東西的寫「記下…」。 */
+/** 列上的動作：官方的 ghost 按鈕。沒有底線、沒有箭頭，字重一級；靜止時一層很淡的底，指到哪一顆只有那一顆變深（style.css）。去看的寫「看…」「去…」，會記下東西的寫「記下…」。 */
 const ROW = 'px-2';
 export function LinkAct({ act, className = '' }: { act: Act; className?: string }) {
   const ui = useUi();
@@ -218,6 +218,8 @@ export interface Line {
   /** 收在「其他」的：完整名稱的，和只寫動作的。 */
   menu?: readonly (Act | null | undefined | false)[];
   more?: readonly Act[];
+  /** more 一律收在「其他」，不因為動作少就露出來。 */
+  tuck?: boolean;
 }
 /** 沒有清單上的事可以按時，最上面那一塊寫的話與按鈕（例如「記下簽了買賣契約」）。 */
 export interface Lead {
@@ -271,7 +273,7 @@ export function Lines({ title, count, flash, lines, empty, fold = 99, primary, l
   // 第一件還沒辦、而且有事可以按的，放大。辦好的與只是預告的（沒有按鈕）不放大
   const hero = primary ? shown.find((x) => !x.done && (x.main || x.other)) : undefined;
   const rest = shown.filter((x) => x !== hero);
-  const doOf = (x: Line): RowDo => ({ main: x.main, rest: [x.other, ...(x.menu ?? [])], more: x.more });
+  const doOf = (x: Line): RowDo => ({ main: x.main, rest: [x.other, ...(x.menu ?? [])], more: x.more, tuck: x.tuck });
   return (
     <section aria-labelledby={id} data-part={title} className="flex flex-col gap-2">
       <SectionTitle id={id} note={count} flash={flash}>
@@ -525,10 +527,22 @@ function Result({ changed }: { changed: readonly string[] }) {
     }, 60);
     return () => clearTimeout(t);
   }, [n]);
-  const back = store.last && reverseOf(store.last.before, s, store.last.actions);
+  // 剛按過「改回來」就不再給一次：來回按不知道停在哪一邊
+  const last = store.last?.undone ? null : store.last;
+  const back = last && reverseOf(last.before, s, last.actions);
+  const whole = last && !back && restoreOf(last.before, s, last.actions);
   const heavy = store.last?.actions.some((a) => HEAVY.includes((a as { type: string }).type));
-  const goBack = () => ui.act(back!, '改回來了，剛才那一筆不算。');
-  const undo: Act | null = back
+  const goBack = () => {
+    const said = '改回來了，剛才那一筆不算。';
+    if (whole) {
+      ui.set((now) => ({ ...now, state: whole, notice: said, last: { before: s, actions: [], n: (n ?? 0) + 1, undone: true } }));
+      return '';
+    }
+    const why = ui.act(back!, said);
+    if (!why) ui.set((now) => (now.last ? { ...now, last: { ...now.last, undone: true } } : now));
+    return why;
+  };
+  const undo: Act | null = back || whole
     ? { label: '記錯了，改回來', ...(heavy ? { ask: () => ({ title: '把剛才那一筆改回來？', text: '會變回記之前的樣子。填過的日期、金額和證明要重新填。', ok: '改回來', go: goBack }) } : { run: () => void goBack() }) }
     : null;
   return (
@@ -567,6 +581,8 @@ export interface CalmTab {
 export interface Figure {
   label: string;
   value: string;
+  /** 數字旁邊補的一句（例如其中多少還在業者那裡）。 */
+  note?: string;
   tab?: string;
   hint?: string;
   flash?: string;
@@ -589,6 +605,7 @@ interface CalmProps {
 export function CalmPage({ title, changed = [], tags = [], context, figure, more = [], second = [], parent = LIST, top, tabs }: CalmProps) {
   const [tab, setTab] = useState(tabs[0]?.key);
   const now = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key;
+  const [mouse, setMouse] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   /** 頁籤在頁面最下面：換頁籤時捲到看得到內容，不會像沒有反應。 */
   const pick = (key: string, block: ScrollLogicalPosition = 'nearest') => {
@@ -598,9 +615,14 @@ export function CalmPage({ title, changed = [], tags = [], context, figure, more
   const number = figure && (
     <span className="flex flex-col items-start">
       <span className="text-xs font-normal text-muted-foreground">{figure.label}</span>
-      <span className="flex items-center gap-1 text-base font-semibold tabular-nums">
-        {figure.value}
+      <span className="flex flex-wrap items-center gap-x-1 text-base font-semibold tabular-nums">
+        <span data-value="">{figure.value}</span>
         {figure.tab && <ChevronDownIcon aria-hidden className="size-4 text-muted-foreground" />}
+        {figure.note && (
+          <span data-note="" className="ml-1 text-xs font-normal text-muted-foreground">
+            {figure.note}
+          </span>
+        )}
       </span>
     </span>
   );
@@ -619,7 +641,7 @@ export function CalmPage({ title, changed = [], tags = [], context, figure, more
           </div>
           {number &&
             (figure.tab ? (
-              <Button variant="ghost" data-slot="money-line" data-flash={figure.flash} className="h-auto! px-3 py-1 text-left max-md:-ml-3" aria-label={`${figure.label} ${figure.value}，${figure.hint}`} onClick={() => pick(figure.tab!, 'start')}>
+              <Button variant="ghost" data-slot="money-line" data-flash={figure.flash} className="h-auto! px-3 py-1 text-left max-md:-ml-3" aria-label={[`${figure.label} ${figure.value}`, figure.note, figure.hint].filter(Boolean).join('，')} onClick={() => pick(figure.tab!, 'start')}>
                 {number}
               </Button>
             ) : (
@@ -646,7 +668,8 @@ export function CalmPage({ title, changed = [], tags = [], context, figure, more
         </div>
         <Result changed={changed} />
         {top}
-        <Tabs ref={box} value={now} onValueChange={(k) => pick(k)} className="scroll-my-4 gap-4">
+        {/* 頁籤元件在滑鼠按下時自己呼叫 focus()，瀏覽器會當成鍵盤走到，留下一個框。記住剛才用的是滑鼠還是鍵盤，滑鼠點的不畫框（style.css） */}
+        <Tabs ref={box} value={now} onValueChange={(k) => pick(k)} data-mouse={mouse || undefined} onPointerDownCapture={() => setMouse(true)} onKeyDownCapture={() => setMouse(false)} onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget) && setMouse(false)} className="scroll-my-4 gap-4">
           {/* 沒選到的頁籤：官方是主文字色的六成透明，在兩套配色上只有 4.49:1，改用次要文字的顏色 */}
           <div className="border-b pb-1">
             <TabsList variant="line" aria-label="其他資料" className="max-w-full flex-wrap justify-start gap-x-5">

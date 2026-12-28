@@ -807,7 +807,7 @@ const BACK = {
     await w.press('記下收到押金');
     await w.press('記下來');
     await w.more('更正：沒有收到押金');
-    await w.press('取消這筆紀錄');
+    await w.press('這一筆不算');
     await same(w, '收押金', g);
     await w.press('記下收到押金');
     await w.press('記下來');
@@ -877,7 +877,7 @@ const BACK = {
     await w.press('更正');
     w.expect('更正租金', (await w.facts()).left, f.left + 22000);
     await w.more('這筆不該記', '其他：2027-01 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await same(w, '記租金', f);
     await at(w, '/money/new');
     await w.fill({ 項目: '火險', '金額（元）': '2400', 哪一天: '2027-02-01' });
@@ -892,7 +892,7 @@ const BACK = {
     await w.file('收據', '火險收據.pdf');
     await w.press('放好');
     await w.more('這筆不該記', '其他：2026-12-20 火險');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await same(w, '記一筆', f, 1);
     await at(w, '/docs');
     await w.press('放一份文件');
@@ -1078,7 +1078,7 @@ const BACK = {
       await w.press(open);
       await w.press('記下來');
       await w.press(`更正：${title}`);
-      await w.press('取消紀錄');
+      await w.press('拿掉紀錄');
       await w.page.getByRole('button', { name: open }).waitFor();
     }
     await same(w, '交還項目', f);
@@ -1089,13 +1089,13 @@ const BACK = {
     await w.press('記下業者交來租金');
     await w.press('記下來');
     await w.more('更正：還沒收到租金');
-    await w.press('取消紀錄');
+    await w.press('拿掉紀錄');
     await w.see('還有 20,000 元沒交給你');
     await w.more('提早結束委託');
     await w.fill({ 做到哪一天: '2027-01-10' });
     await w.press('記下來');
     await w.more('更正：照原本的日子結束');
-    await w.press('取消提早結束');
+    await w.press('改回管到 2027-06-30');
     await same(w, '提早結束委託', f);
     await w.more('提早結束委託');
     await w.fill({ 做到哪一天: '2027-01-10' });
@@ -1105,7 +1105,7 @@ const BACK = {
     await w.press('記下來');
     w.expect('押金交回', (await w.facts()).deps.find((d) => d[0] === '3 樓'), ['3 樓', '你', 44000]);
     await w.press('更正：押金');
-    await w.press('取消紀錄');
+    await w.press('拿掉紀錄');
     await same(w, '押金交回', f);
     await w.home();
     await w.press('委託代管');
@@ -1130,15 +1130,15 @@ const BACK = {
     await w.press('記下簽了買賣契約');
     await w.press('記下來');
     await w.press('更正：沒有要賣了');
-    await w.press('取消紀錄');
+    await w.press('拿掉紀錄');
     await same(w, '買賣契約', f);
     await w.press('記下簽了買賣契約');
     await w.press('記下來');
-    for (const [open, ok, title] of [['記下已通知', '記下來', '書面通知承租人換出租人'], ['記下辦好了', '記下來', '還清房貸，取消抵押']]) {
+    for (const [open, ok, title, back] of [['記下已通知', '記下來', '書面通知承租人換出租人', '改回還沒通知'], ['記下辦好了', '記下來', '還清房貸，取消抵押', '改回還沒還清']]) {
       await w.press(open);
       await w.press(ok);
       await w.press(`更正：${title}`);
-      await w.press('取消紀錄');
+      await w.press(back);
     }
     await same(w, '通知與塗銷', f, 1);
     await w.press('記下過戶');
@@ -1150,9 +1150,9 @@ const BACK = {
     await w.see('先到「押金」更正那一筆');
     await w.shot('先說明-要先更正押金');
     await w.press('更正：4 樓押金');
-    await w.press('取消紀錄');
+    await w.press('拿掉紀錄');
     await w.press('更正：還沒過戶');
-    await w.press('取消過戶紀錄');
+    await w.press('改回還沒過戶');
     await same(w, '過戶', f, 1);
     // 過戶以後別的頁只能看
     await w.press('記下過戶');
@@ -1214,7 +1214,7 @@ async function agree(w, what) {
   if (top[1] !== '還沒有收支') w.expect(`${what}：主頁的收入扣掉支出＝現金帳的合計`, (/^\s*[-−]/.test(top[1]) ? -1 : 1) * n(top[1]), f.left);
   // 頁首右邊也寫同一個數字（沒有收支時不寫）：一樣要等於現金帳的合計。第三棒以前寫在地址那一行的最後
   const line = w.page.locator('[data-slot="page-heading"] [data-slot="money-line"]');
-  const head = (await line.count()) ? (await line.innerText()).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').match(/^收入扣掉支出 ([-−]?[\d,]+) 元$/)?.[1] : undefined;
+  const head = (await line.count()) ? (await line.innerText()).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').match(/^(?:從持有到現在|持有期間)，收入扣掉支出 ([-−]?[\d,]+) 元(?: 其中 [\d,]+ 元還在.+那裡)?$/)?.[1] : undefined;
   w.expect(`${what}：頁首有沒有寫收入扣掉支出`, head !== undefined, top[1] !== '還沒有收支');
   if (head !== undefined) w.expect(`${what}：頁首的收入扣掉支出＝現金帳的合計`, (/^[-−]/.test(head) ? -1 : 1) * n(head), f.left);
   // 第三棒新寫的數字（現金帳的加減、每月租金、押金逐筆、例行帳合成一筆）：和別頁的原始紀錄自己加的比
@@ -1306,7 +1306,7 @@ const over = async (w, day) => {
 const undoOver = async (w) => {
   await at(w, '/sale');
   await w.press('更正：還沒過戶');
-  await w.press('取消過戶紀錄');
+  await w.press('改回還沒過戶');
 };
 const leaving = async (w, unit, day) => {
   await at(w, `/rent/${unit}`);
@@ -1327,7 +1327,7 @@ const lateRenew = async (w) => {
   await w.press('快轉到對方簽好名');
   await at(w, '/rent/Lu4');
   await w.more('這筆不該記', '其他：2027-02 租金');
-  await w.press('取消這一筆');
+  await w.press('這一筆不算');
   await w.day(/2027-03-01/);
   await at(w, '/rent/Lu4');
 };
@@ -1496,7 +1496,7 @@ const ORDER = {
     await agree(w, '起點');
     await pay(1, 20000);
     await w.more('更正：還沒收到租金');
-    await w.press('取消紀錄');
+    await w.press('拿掉紀錄');
     await agree(w, '取消交來');
     await pay(1, 20000);
     await w.day('過一個月');
@@ -1545,7 +1545,7 @@ const ORDER = {
     await w.see('還沒交 0 元');
     // 同一筆改到委託頁記：四項都一樣
     await w.more('更正：還沒收到租金');
-    await w.press('取消紀錄');
+    await w.press('拿掉紀錄');
     await w.press('記下業者交來租金');
     await w.see('代收 1 期租金 22,000 元，業者記了代管費 2,000 元，要交給你 20,000 元');
     await w.press('記下來');
@@ -1649,7 +1649,7 @@ const ORDER = {
     await w.press('快轉到對方簽好名');
     await at(w, '/rent/Lu4');
     await w.more('這筆不該記', '其他：2027-02 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await w.day(/2027-03-01/);
     await w.home();
     await w.unseen('王先生還沒搬');
@@ -1679,7 +1679,7 @@ const ORDER = {
     w.expect('過戶後收到欠租', (await agree(w, '收到欠租')).left, g.left + 20000);
     await at(w, '/rent/Lu4');
     await w.more('這筆不該記', '其他：2027-02 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     w.expect('記錯能更正', (await agree(w, '更正')).left, g.left);
   },
   '續約-欠租收齊才結束上一份': async (w) => {
@@ -1693,7 +1693,7 @@ const ORDER = {
     await w.press('快轉到對方簽好名');
     await at(w, '/rent/Lu4');
     await w.more('這筆不該記', '其他：2027-02 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await w.day(/2027-03-01/);
     const f = await agree(w, '續約開始');
     await w.home();
@@ -1709,7 +1709,7 @@ const ORDER = {
     await w.start('租約快到期');
     await at(w, '/rent/Lu4');
     await w.more('這筆不該記', '其他：2027-01 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await leaving(w, 'Lu4', '2027-02-28');
     await w.day(/2027-02-28/);
     await at(w, '/rent/Lu4');
@@ -1930,7 +1930,7 @@ const ORDER = {
     await w.unseen('4 樓租金，2027-03');
     await at(w, '/rent/Lu4');
     await w.more('這筆不該記', '其他：2027-03 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await take('租金，讓王先生繼續租');
     w.expect('只多了 4 樓這一期', (await agree(w, '當租金收')).left - none.left, 20000);
     await w.see('出租中，沒有期限');
@@ -2409,7 +2409,7 @@ const ORDER = {
     await w.start('租約快到期');
     await at(w, '/rent/Lu4');
     await w.more('這筆不該記', '其他：2027-02 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await w.home();
     await w.see('4 樓今天要收 2027-02 的租金 20,000 元');
     await w.see('4 樓租約剩 27 天');
@@ -2428,7 +2428,7 @@ const ORDER = {
     // 很久以前沒收的一期，不用按「看全部」就看得到
     await w.press(/^看全部/);
     await w.more('這筆不該記', '其他：2026-03 租金');
-    await w.press('取消這一筆');
+    await w.press('這一筆不算');
     await w.home();
     await at(w, '/rent/Lu4');
     await w.see('2026-03-01 到 2026-03-31');

@@ -8,7 +8,7 @@ import { yuan } from './ui';
 type Action = { type: string } & Record<string, any>;
 const added = <T extends { id: string }>(before: T[], now: T[]) => now.filter((x) => !before.some((y) => y.id === x.id));
 
-/** 一個動作對到哪個更正。回傳 null 是規則沒有這種更正。 */
+/** 一個動作對到哪個更正；更正本身也能改回來，就是照原本的日期再記一次。回傳 null 是規則沒有這種更正。 */
 function one(before: State, now: State, a: Action): Action[] | null {
   const entry = (what: (e: Entry) => boolean) => {
     const list = added<Entry>(before.entries, now.entries).filter(what);
@@ -43,6 +43,16 @@ function one(before: State, now: State, a: Action): Action[] | null {
       return [{ type: 'unBuyer', dep: a.dep }];
     case 'depositBack':
       return [{ type: 'toAgent', dep: a.dep }];
+    case 'unBuyer': {
+      const e = before.entries.filter((x: Entry) => x.dep === a.dep && x.move === 'buyer').at(-1);
+      return e ? [{ type: 'depositToBuyer', dep: a.dep, date: e.date, how: e.how }] : null;
+    }
+    case 'unendMandate':
+      return was?.lastDay ? [{ type: 'endMandate', id: a.id, lastDay: was.lastDay }] : null;
+    case 'undeliver': {
+      const last = was?.delivered?.at(-1);
+      return last ? [{ type: 'deliver', id: a.id, date: last.on }] : null;
+    }
     case 'back':
       return [{ type: 'unback', id: a.id, key: a.key }];
     case 'refuse':
@@ -70,6 +80,21 @@ export function reverseOf(before: State, now: State, actions: readonly object[])
     state = r.state;
   }
   return list.length ? list : null;
+}
+/**
+ * 這幾種更正拿掉的東西（通知的日期、整份登記、買賣與過戶紀錄），規則不能照原本的日期再記一次。
+ * 剛更正完、還沒做別的事以前，直接放回更正以前的樣子；經過不刪，另外加一句。
+ */
+const WHOLE = ['unuse', 'unnotify', 'unclear', 'unsell', 'untransfer'];
+export function restoreOf(before: State, now: State, actions: readonly object[]): State | null {
+  if (!actions.length || !actions.every((a) => WHOLE.includes((a as Action).type))) return null;
+  const state = JSON.parse(JSON.stringify(before));
+  state.seq = Math.max(before.seq, now.seq);
+  for (const c of state.cases as Case[]) {
+    const log = now.cases.find((x: Case) => x.id === c.id)?.log;
+    if (log && log.length > (c.log?.length ?? 0)) c.log = [...log, { on: now.today, text: '更正：剛才的更正不算，照原本的紀錄' }];
+  }
+  return state;
 }
 /** 日期、賣價、證明都要重填的那兩種：改回來以前先問一次。其他的就在剛記完的那一行，按了直接改回來。 */
 export const HEAVY = ['sell', 'transfer'];

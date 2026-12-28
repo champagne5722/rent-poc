@@ -23,7 +23,8 @@ const readHome = () => {
   const at = heads.indexOf('每月租金');
   const ledger = [...document.querySelectorAll('[data-slot="ledger"] > p')].map((p) => [...p.children].map(t));
   return {
-    left: t(document.querySelector('[data-slot="money-line"]')),
+    left: t(document.querySelector('[data-slot="money-line"] [data-value]')),
+    away: t(document.querySelector('[data-slot="money-line"] [data-note]')),
     ledger,
     under: t(document.querySelector('[data-slot="ledger"]')?.nextElementSibling),
     units: [...(part('單位')?.querySelectorAll('tbody tr') ?? [])].map((r) => ({ name: t(r.cells[0]), now: t(r.cells[1]), rent: at < 0 ? '' : t(r.cells[at]), lease: [...r.querySelectorAll('a')].map((a) => a.getAttribute('href')).find((h) => /\/rent\/[^/]+$/.test(h)) ?? '' })),
@@ -62,7 +63,9 @@ export async function compareNumbers(page, spoil) {
     const t = (el) => (el?.innerText ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
     const of = (word) => [...document.querySelectorAll('table')].find((x) => [...x.querySelectorAll('th')].some((y) => t(y) === word));
     const rows = (x) => [...(x?.querySelectorAll('tbody tr') ?? [])];
+    const away = [...document.querySelectorAll('p')].map(t).find((x) => x.startsWith('業者代收的租金裡，還有')) ?? '';
     return {
+      away: [...away.matchAll(/([\d,]+) 元在/g)].map((m) => Number(m[1].replace(/,/g, ''))),
       entries: rows(of('付出')).filter((r) => !r.className.includes('text-muted-foreground')).map((r) => ({ item: t(r.cells[1]), cat: t(r.cells[2]), in: t(r.cells[4]), out: t(r.cells[5]) })),
       deposits: rows(of('誰保管')).map((r) => ({ unit: t(r.cells[0]), who: t(r.cells[1]), by: t(r.cells[3]), amount: t(r.cells[4]) })),
     };
@@ -82,7 +85,8 @@ export async function compareNumbers(page, spoil) {
     eq('現金帳的支出＝持有的支出加付給業者', num(b?.[1]), -(expense + agent) || 0);
     eq('現金帳寫的「其中付給業者」', num(b?.[0].match(/其中付給業者 (-?[\d,]+) 元/)?.[1]), agent);
     eq('收入扣掉支出＝收入減支出', [c?.[0], num(c?.[1])], ['收入扣掉支出', income - expense - agent]);
-    eq('頁首的收入扣掉支出＝現金帳的', num(h.left.replace('收入扣掉支出', '')), income - expense - agent);
+    eq('頁首寫還在業者那裡的＝現金帳那一頁寫的', num(h.away), add(book.away));
+    eq('頁首的收入扣掉支出＝現金帳的', num(h.left), income - expense - agent);
   }
 
   /* 押金：每一筆在誰手上、多少，加起來 */
@@ -175,6 +179,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const swap = (sel, from, to) => `(() => { const w = document.createTreeWalker(document.querySelector('${sel}') ?? document.createElement('i'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.data.includes('${from}')) { n.data = n.data.replace('${from}', '${to}'); return; } })()`;
     const BREAKS = [
       ['頁首的收入扣掉支出多一千', swap('[data-slot="money-line"]', '351,600', '352,600'), '頁首的收入扣掉支出'],
+      ['還在業者那裡的寫錯', swap('[data-slot="money-line"]', '20,000', '22,000'), '頁首寫還在業者那裡的'],
       ['現金帳的收入少一期', swap('[data-slot="ledger"]', '374,000', '352,000'), '現金帳的收入'],
       ['現金帳的支出漏了付給業者', swap('[data-slot="ledger"]', '22,400', '8,400'), '現金帳的支出'],
       ['其中付給業者寫錯', swap('[data-slot="ledger"]', '14,000', '12,000'), '其中付給業者'],

@@ -63,7 +63,7 @@ const OTHERS = [
   ['主頁-記完之後', { start: 'managed', hash: '/properties/house', steps: [['button', '記下收到 20,000\u00a0元：3 樓委託代管'], ['button', '記下來']] }],
   ['主頁-改回來之後', { start: 'managed', hash: '/properties/house', steps: [['button', '記下收到 20,000\u00a0元：3 樓委託代管'], ['button', '記下來'], ['button', '記錯了，改回來']] }],
   ['主頁-展開細節', { start: 'managed', hash: '/properties/house', steps: [['button', '細節：有房貸抵押'], ['button', '細節：保管押金 84,000\u00a0元']] }],
-  ['主頁-現金帳', { start: 'managed', hash: '/properties/house', steps: [['button', '收入扣掉支出 351,600\u00a0元，看怎麼算的']] }],
+  ['主頁-現金帳', { start: 'managed', hash: '/properties/house', steps: [['button', '從持有到現在，收入扣掉支出 351,600\u00a0元，其中 20,000\u00a0元還在安心代管那裡，看怎麼算的']] }],
   ['主頁-單位的其他動作', { start: 'managed', hash: '/properties/house', steps: [['button', '其他：1 樓']] }],
   ['主頁-經過', { start: 'managed', hash: '/properties/house', steps: [['tab', '經過']] }],
   ['主頁-等過戶', { start: 'waiting', hash: '/properties/house' }],
@@ -71,7 +71,7 @@ const OTHERS = [
   ['主頁-租約快到期', { start: 'soon', hash: '/properties/house' }],
   ['主頁-10件待辦與很長的名字-1280', { start: 'many', hash: '/properties/house', size: [1280, 800] }],
   ['賣掉這棟-還沒簽約', { start: 'sale', hash: '/properties/house/sale' }],
-  ['賣掉這棟-記完之後', { start: 'waiting', hash: '/properties/house/sale', steps: [['button', '記下弟弟搬走']] }],
+  ['賣掉這棟-記完之後', { start: 'waiting', hash: '/properties/house/sale', steps: [['button', '記下弟弟搬走'], ['button', '記下搬走']] }],
   ['賣掉這棟-過戶之後', { start: 'waiting', hash: '/properties/house/sale', steps: [['button', '記下過戶'], ['button', '記下過戶']] }],
   ['賣掉這棟-押金', { start: 'waiting', hash: '/properties/house/sale', steps: [['tab', '押金']] }],
 ];
