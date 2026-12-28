@@ -1,6 +1,7 @@
 // 一件委託代管現在怎樣、能做什麼。
 import { R, addDays, agentHolds, backItems, cj, label, mandateEnd, mandateSkip, mandateStep, noticeSkip, type Case, type State } from './store';
 import { depositBack, dayCheck, type Now } from './lease-acts';
+import { consentNow, signLines } from './title-acts';
 import { PATH, termsPath, yuan, type Act, type Status, type Ui } from './ui';
 
 export function mandateStatus(s: State, m: Case): Status {
@@ -27,7 +28,7 @@ export function mandateActs(ui: Ui, m: Case) {
     fill: { label: '填寫委託契約', href: termsPath(m) } as Act,
     edit: { label: '修改委託契約', href: termsPath(m) } as Act,
     drop: { label: '先不委託', ask: () => ({ title: '先不委託業者？', text: cj(`這件事會拿掉，填過的內容也會清掉。${where}仍由你自己管。`), ok: '先不委託', cancel: '繼續辦', go: () => act([{ type: 'drop', id }], cj(`${where}先不委託，由你自己管。`), PATH.house) }) } as Act,
-    send: { label: '簽名並寄出', ask: () => ({ title: `簽名，並把委託契約寄給${who}？`, text: '寄出後，內容就不能直接改了。', lines: mandateLines(m), ok: '簽名並寄出', go: () => act([{ type: 'sendSign', id }], `你簽好了，已經寄給${who}。`) }) } as Act,
+    send: { label: '簽名並寄出', ask: () => ({ title: `簽名，並把委託契約寄給${who}？`, text: '寄出後，內容就不能直接改了。', lines: [...mandateLines(m), ...signLines(s)], ok: '簽名並寄出', go: () => act([{ type: 'sendSign', id }], `你簽好了，已經寄給${who}。`) }) } as Act,
     pull: { label: '收回委託契約', ask: () => ({ title: `把寄給${who}的委託契約收回來？`, text: `收回後${who}就不能簽這一份。你可以改內容，再寄一次。`, ok: '收回委託契約', go: () => act([{ type: 'pullBack', id }], '委託契約收回來了，可以修改。') }) } as Act,
     deliver: {
       label: '記下業者交來租金',
@@ -85,8 +86,11 @@ export function mandateNow(ui: Ui, m: Case): Now & { turn: boolean; late: boolea
   switch (mandateStep(s, m)) {
     case 'finding':
       return now('找到業者了嗎？', '談好期間和代管費之後，按「填寫委託契約」。還在找的話，可以先離開。', { main: a.fill, more: [a.drop] });
-    case 'draft':
+    case 'draft': {
+      const ask = consentNow(ui, m, a.edit, a.drop);
+      if (ask) return { ...ask, turn: !!ask.main, late: false };
       return now('委託契約寫好了，請你簽名', `先看過下面的內容。你簽名之後，會寄到 ${m.email}，請${who}簽。`, { main: a.send, second: [a.edit], more: [a.drop] });
+    }
     case 'signing':
       return now(`你簽好了，等${who}簽名`, `已經寄到 ${m.email}。對方簽好後，這裡會自動變成下一步。`, { more: [a.pull], skip }, false);
     case 'waiting':

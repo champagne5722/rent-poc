@@ -1,10 +1,11 @@
-// 資產頁，排法 A：先看要處理的事。使用者還沒挑排法，換成 B 或 C 只換這個檔；流程頁都不引用它。
+// 資產頁，排法 A：先看要處理的事（使用者選的）。登記內容放在最下面的房子資料之後；要補件、有查封才列進要處理的事。
 import { ChevronRightIcon } from 'lucide-react';
 import Link from 'next/link';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/reui/official/ui/item';
 import { Grid, None, Pairs, Part, RowLink, Strong, isDoing } from './content';
-import { saleLeft, saleLeftText } from './sale';
-import { R, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
+import { Moved, saleLeft, saleLeftText } from './sale';
+import { TitlePart } from './title';
+import { R, holderText, beforeSale, cj, goingOf, label, saleOf, type Case, type State } from './store';
 import { ActButton, More, PATH, Page, VIEWS, useUi, viewPath, yuan, type Act, type View } from './ui';
 import { leaseNow } from './lease-acts';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-acts';
@@ -12,10 +13,10 @@ import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine } from './unit-act
 const about = (s: State) => (s.units.length > 1 ? `${s.asset.address}。底下有 ${s.units.length} 個單位。` : `${s.asset.address}。`);
 const facts = (s: State) =>
   [
-    ['誰的', '你一個人的'],
+    ['誰的', holderText(s)],
     ['誰在用', whoLine(s)],
     ['誰在管', R.manageSummary(s).replace(/自己管/g, '你自己管')],
-    ['有什麼限制', R.limits(s)],
+    ['有什麼限制（系統還沒做）', R.limits(s)],
   ] as const;
 
 function Doors() {
@@ -60,6 +61,7 @@ function Sold() {
       <Part title="賣掉以前的樣子">
         <Pairs items={facts(beforeSale(s))} />
       </Part>
+      <Moved s={s} />
       <Doors />
     </Page>
   );
@@ -130,6 +132,7 @@ export function AssetPage() {
       <Part title="房子資料">
         <Pairs items={facts(s)} />
       </Part>
+      <TitlePart />
     </Page>
   );
 }

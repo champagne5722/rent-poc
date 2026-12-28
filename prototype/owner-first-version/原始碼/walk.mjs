@@ -1,5 +1,5 @@
 // 用瀏覽器照屋主的順序走。用法（在專案根目錄）：node prototype/owner-first-version/原始碼/walk.mjs
-// 有錯誤、連網、橫向捲軸、多於一顆黑色主要按鈕、帳對不起來就失敗。只跑一段：ONLY=從頭、ONLY=起點、ONLY=退回、ONLY=先後（這時不動截圖）。
+// 有錯誤、連網、橫向捲軸、多於一顆黑色主要按鈕、帳對不起來就失敗。只跑一段：ONLY=從頭、ONLY=起點、ONLY=退回、ONLY=先後、ONLY=登記（這時不動截圖）。
 // 分兩段同時跑：PART=1/2 與 PART=2/2（截圖要先自己清空，加上 SHOTS=截圖資料夾）。
 import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -88,6 +88,13 @@ async function open(width, prefix) {
       await box().waitFor().catch(() => {});
       await check(item);
     },
+    today: async () => (await page.getByText(/^今天是 \d{4}/).innerText()).slice(4).trim(),
+    /** 快轉旁邊的「換一種結果」。 */
+    pickResult: async (name) => {
+      await page.getByRole('button', { name: '換一種結果', exact: true }).click();
+      await page.getByRole('menuitem', { name, exact: true }).click();
+      await check(name);
+    },
     fill: async (values) => {
       for (const [label, value] of Object.entries(values)) {
         const el = page.getByLabel(label, { exact: true });
@@ -163,24 +170,49 @@ async function sign(w, terms, kind = '租約') {
   await w.press(kind === '租約' ? '快轉到對方簽好名' : '快轉到業者簽好名');
 }
 
+const val = (w, label) => w.page.getByLabel(label, { exact: true }).inputValue();
+/** 填好登錄申請送出。日期用今天。 */
+async function apply(w, values = {}) {
+  await w.fill({ 怎麼稱呼它: '老公寓', 地址: '台北市大安區和平東路二段 100 號', 分成幾個單位: '1', 段小段: '示範段一小段', 建號: '1234', 謄本是哪一天申請的: await w.today(), ...values });
+  await w.file('第二類謄本', '建物謄本.pdf');
+  await w.choose('同意平台用這份謄本核對所有權');
+  await w.press('送出登錄申請');
+}
 /** 從登錄一路走到帶著租約賣掉，不跳起點。 */
 async function whole(width) {
   const w = await open(width, `從頭-${width}`);
   await w.shot('還沒有不動產', true);
   await w.press('登錄不動產');
-  await w.press('送出核對');
+  await w.press('送出登錄申請');
   await w.see('還沒填怎麼稱呼它。');
+  await w.see('要先同意，才能送出謄本。');
   await w.shot('登錄-漏填', true);
-  await w.fill({ 怎麼稱呼它: '四層透天', 地址: '台北市大安區和平東路二段 100 號', 分成幾個單位: '3' });
-  await w.file('權狀或謄本', '建物謄本.pdf');
-  await w.press('送出核對');
+  await w.fill({ 怎麼稱呼它: '四層透天', 地址: '台北市大安區和平東路二段 100 號', 分成幾個單位: '3', 段小段: '示範段一小段', 建號: '12A', 謄本是哪一天申請的: '2026-12-29' });
+  w.expect('縣市和鄉鎮市區從地址帶入，所有權人帶入自己', [await val(w, '縣市'), await val(w, '鄉鎮市區'), await val(w, '所有權人')], ['台北市', '大安區', '陳先生']);
+  await w.file('第二類謄本', '建物謄本.pdf');
+  await w.choose('同意平台用這份謄本核對所有權');
+  await w.press('送出登錄申請');
+  await w.see('建號是 1 到 5 位數字。');
+  await w.see('還沒到這一天');
+  await w.fill({ 建號: '1234', 謄本是哪一天申請的: '2026-12-24' });
+  await w.shot('登錄-填好', true);
+  await w.press('送出登錄申請');
   await w.shot('核對中');
   await w.press('收回修改');
   await w.press('收回修改');
   w.expect('收回後不用重填', await w.page.getByLabel('地址', { exact: true }).inputValue(), '台北市大安區和平東路二段 100 號');
   await w.fill({ 分成幾個單位: '4' });
-  await w.press('送出核對');
-  await w.press('快轉到核對完成');
+  await w.press('送出登錄申請');
+  // 沒通過：留在同一份申請，改好再送
+  await w.pickResult('沒通過：建號不符');
+  await w.see('謄本沒有通過核對');
+  await w.shot('核對-沒通過', true);
+  await w.press('修正後重新送出');
+  w.expect('補件不用重填', await val(w, '段小段'), '示範段一小段');
+  await w.fill({ 建號: '1235' });
+  await w.press('重新送出謄本');
+  await w.pickResult('通過：你單獨所有，有房貸抵押');
+  await w.see('核對通過了。');
   await w.see('現在誰在用？');
   await w.pick('1 樓', '自己住');
   await w.pick('2 樓', '借給別人');
@@ -388,7 +420,7 @@ async function whole(width) {
   w.expect('賣掉前後，收支剩下不變', after.left, f.left);
   w.expect('賣掉前後，誰在用（停在過戶前一刻）', after.use, f.use);
   w.expect('賣掉後，押金都不在你手上', after.deps, []);
-  w.expect('過戶之後多兩份文件：過戶後的權狀、通知房客換房東', after.docs, f.docs + 2);
+  w.expect('過戶之後多兩份文件：所有權移轉登記紀錄、通知房客換房東', after.docs, f.docs + 2);
   console.log(`從頭 ${width}：賣掉前`, JSON.stringify(f), '賣掉後', JSON.stringify(after));
   await w.close();
 }
@@ -1004,7 +1036,7 @@ const sign2 = async (w, day) => {
 const over = async (w, day) => {
   await at(w, '/sale');
   await w.press('記下過戶');
-  if (day) await w.fill({ 哪一天過戶: day });
+  if (day) await w.fill({ 登記完成日: day });
   await w.press('記下過戶');
 };
 const undoOver = async (w) => {
@@ -1107,7 +1139,7 @@ const ORDER = {
     await w.press('記下來');
     await w.press('記下過戶');
     for (const [day, why] of [['2027-01-10', '2027-01-15 才簽'], ['2027-01-20', '過戶不能比它早'], ['2027-02-03', '還沒到這一天']]) {
-      await w.fill({ 哪一天過戶: day });
+      await w.fill({ 登記完成日: day });
       await w.press('記下過戶');
       await w.see(why);
     }
@@ -1448,9 +1480,7 @@ const ORDER = {
     await w.shot('賣掉之後的列表', true);
     await w.press('登錄不動產');
     w.expect('下一棟從空白開始', await w.page.getByLabel('地址', { exact: true }).inputValue(), '');
-    await w.fill({ 怎麼稱呼它: '河邊公寓', 地址: '新北市板橋區文化路一段 1 號', 分成幾個單位: '1' });
-    await w.file('權狀或謄本', '權狀.pdf');
-    await w.press('送出核對');
+    await apply(w, { 怎麼稱呼它: '河邊公寓', 地址: '新北市板橋區文化路一段 1 號', 分成幾個單位: '1' });
     await w.see('河邊公寓');
     await w.press('快轉到核對完成');
     await w.press('之後再說');
@@ -1586,8 +1616,190 @@ const order = Object.entries(ORDER).map(([name, go], i) => async () => {
   await w.close();
 });
 
+/* ---------- 不動產登記：核對的結果、共有、抵押、查封、換新謄本 ---------- */
+const register = async (w, result) => {
+  await w.press('登錄不動產');
+  await apply(w);
+  if (result) await w.pickResult(result);
+  else await w.press('快轉到核對完成');
+  await w.press('之後再說');
+};
+const page = async (w) => (await w.page.locator('[data-scroll-region]').innerText()).replace(/\u00a0/g, ' ');
+const has = async (w, text, want = true) => w.expect(`有沒有「${text}」`, (await page(w)).includes(text), want);
+/** 填好租約，停在簽名以前。 */
+const draft = async (w) => {
+  await w.press('出租整間');
+  await w.press('開始出租');
+  await w.press('填寫租約');
+  await w.fill({ ...RENT, 開始日: '2027-02-01', '每月租金（元）': '20000', '押金（元）': '0' });
+  await w.press('存好，下一步');
+};
+const agreeBy = async (w, names) => {
+  await w.press('放進同意書');
+  for (const n of names) await w.page.getByRole('checkbox').nth(n).check();
+  await w.file('文件檔案', '同意書.pdf');
+  await w.press('送出核對');
+};
+const newCopy = async (w, result) => {
+  await at(w, '/title');
+  await w.press((await w.page.getByRole('button', { name: '換一份再送' }).count()) ? '換一份再送' : '換新謄本');
+  await w.fill({ 謄本是哪一天申請的: await w.today() });
+  await w.file('第二類謄本', '新謄本.pdf');
+  await w.press('送出新謄本');
+  if (result) await w.pickResult(result);
+  else await w.press('快轉到核對完成');
+};
+const TITLES = {
+  '單獨持有-到能出租': async (w) => {
+    await register(w);
+    await has(w, '沒有抵押，沒有查封');
+    await has(w, '單獨所有');
+    await w.shot('資產頁-沒有限制', true);
+    await draft(w);
+    await has(w, '共有人同意', false);
+    await has(w, '還沒填的，簽名前建議先補');
+    await w.press('補上房屋標示');
+    await w.fill({ '專有部分面積（平方公尺）（選填）': '很大' });
+    await w.press('存好');
+    await w.see('請填數字');
+    await w.fill({ '專有部分面積（平方公尺）（選填）': '62.15', '主要用途（選填）': '住家用', '坐落地號（選填）': '56' });
+    await w.press('存好');
+    await has(w, '62.15 平方公尺');
+    await w.shot('簽名前-登記資料', true);
+    await w.press('簽名並寄出');
+    await w.see('沒有抵押，沒有查封');
+    await w.press('簽名並寄出');
+    await w.press('快轉到對方簽好名');
+    // 沒有抵押，賣掉時就不用辦塗銷
+    await at(w, '/sale');
+    await has(w, '取消抵押', false);
+    await at(w, '/title');
+    await w.shot('登記內容-沒有限制', true);
+  },
+  '兩人各半-缺一不可': async (w) => {
+    await register(w, '通過：兩人共有，你有 2 分之 1');
+    await has(w, '你和其他 1 人共有，你有 2 分之 1');
+    await at(w, '/title');
+    await w.shot('登記內容-共有', true);
+    await w.home();
+    await draft(w);
+    await has(w, '還要其他共有人同意，才能簽名寄出');
+    w.expect('還不能簽名', await w.page.getByRole('button', { name: '簽名並寄出' }).count(), 0);
+    await w.shot('共有-等同意', true);
+    await w.press('放進同意書');
+    await w.press('送出核對');
+    await w.see('還沒選有誰同意。');
+    await w.press('取消');
+    await agreeBy(w, [0]);
+    await has(w, '等平台核對共有人同意書');
+    await w.shot('共有-同意書核對中', true);
+    await w.more('收回同意書');
+    await w.press('收回同意書');
+    await agreeBy(w, [0]);
+    await w.pickResult('同意書被退回');
+    await has(w, '同意書被退回了，請換一份');
+    await agreeBy(w, [0]);
+    await w.press('快轉到同意書核對通過');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('快轉到對方簽好名');
+    await at(w, '/sale');
+    await has(w, '其他共有人要同意');
+    await w.shot('共有-賣掉以前', true);
+  },
+  '三人公同共有-委託要全部同意': async (w) => {
+    await register(w, '通過：三人公同共有');
+    await w.press('委託代管');
+    await w.choose('整間');
+    await w.press('開始找業者');
+    await w.press('填寫委託契約');
+    await w.fill({ 業者名稱: '安心代管', '業者 Email': 'agent@example.com', 開始日: '2027-02-01', '每月代管費（元）': '2000' });
+    await w.press('存好，下一步');
+    await agreeBy(w, [0]);
+    await w.press('快轉到同意書核對通過');
+    await has(w, '3 人裡有 2 人同意');
+    await agreeBy(w, [0]);
+    await w.press('快轉到同意書核對通過');
+    await w.press('簽名並寄出');
+    await w.press('簽名並寄出');
+    await w.press('快轉到業者簽好名');
+    await w.shot('公同共有-委託簽好', true);
+  },
+  '你有四分之三-自己就夠': async (w) => {
+    await register(w, '通過：兩人共有，你有 4 分之 3');
+    await draft(w);
+    await has(w, '夠了，2 人裡有 1 人同意');
+    await w.press('簽名並寄出');
+    await w.shot('你佔多數-直接簽名', true);
+  },
+  '有查封-不能過戶，換新謄本才行': async (w) => {
+    await register(w, '通過：你單獨所有，有查封');
+    await has(w, '房子有查封登記');
+    await w.shot('資產頁-有查封', true);
+    await draft(w);
+    await w.press('簽名並寄出');
+    await w.see('有查封時，房子可能被拍賣');
+    await w.shot('有查封-簽名前提醒');
+    await w.press('先不要');
+    await w.more('先不出租');
+    await w.press('先不出租');
+    await at(w, '/sale');
+    await w.press('記下簽了買賣契約');
+    await w.press('記下來');
+    w.expect('有查封不能過戶', await w.page.getByRole('button', { name: '記下過戶', exact: true }).isDisabled());
+    await has(w, '要辦的事都辦好了', false);
+    await w.shot('有查封-不能過戶', true);
+    await w.press('看登記');
+    await newCopy(w, '通過：抵押和查封都塗銷了');
+    await has(w, '這份謄本上沒有抵押，也沒有查封。');
+    await at(w, '/sale');
+    await w.press('記下過戶');
+    await w.shot('過戶-登記完成日');
+    await w.press('記下過戶');
+    await has(w, '登記完成日');
+    await has(w, '現在的所有權人');
+    await at(w, '/title');
+    await has(w, '起，所有權人是買方');
+    w.expect('賣掉之後不能換謄本', await w.page.getByRole('button', { name: '換新謄本' }).count(), 0);
+    await w.shot('登記內容-賣掉以後', true);
+  },
+  '換新謄本-沒通過再補': async (w) => {
+    await w.start('出租中');
+    await at(w, '/title');
+    await w.shot('登記內容-有抵押', true);
+    await w.press('換新謄本');
+    await w.fill({ 謄本是哪一天申請的: '2026-01-01' });
+    await w.file('第二類謄本', '舊謄本.pdf');
+    await w.press('送出新謄本');
+    await w.see('新的不能比它舊');
+    await w.press('取消');
+    await newCopy(w, '沒通過：所有權人不符');
+    await has(w, '新謄本上的所有權人不是你');
+    await w.shot('新謄本-沒通過', true);
+    await w.home();
+    await has(w, '新謄本沒有通過核對，要補件');
+    await w.shot('資產頁-要補件', true);
+    await newCopy(w, '沒通過：建號不符');
+    await w.press('收回新謄本');
+    await w.press('收回新謄本');
+    await w.home();
+    await has(w, '新謄本沒有通過', false);
+    await newCopy(w, '通過：你把一半給了別人，變成兩人共有');
+    await has(w, '以前的謄本');
+    await w.shot('換新謄本-變成共有', true);
+    await w.home();
+    await has(w, '你和其他 1 人共有');
+    await agree(w, '換謄本之後');
+  },
+};
+const titles = Object.entries(TITLES).map(([name, go], i) => async () => {
+  const w = await open(i % 2 ? 1440 : 1280, `登記-${name}`);
+  await go(w).catch((e) => { throw Object.assign(e, { stack: `登記-${name} ${e.stack}` }); });
+  await w.close();
+});
+
 const both = (f) => [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).map((x) => () => f(x));
-const RUN = { 從頭: both(whole), 起點: [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).flatMap(starts), 退回: back, 先後: order };
+const RUN = { 從頭: both(whole), 起點: [1280, 1440].filter((x) => !process.env.WIDTH || x === Number(process.env.WIDTH)).flatMap(starts), 退回: back, 先後: order, 登記: titles };
 const jobs = Object.entries(RUN).filter(([k]) => !ONLY || k === ONLY).flatMap(([, v]) => v);
 // 一次最多四頁同時走，不把電腦佔滿
 const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);

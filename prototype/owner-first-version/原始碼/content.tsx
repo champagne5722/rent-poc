@@ -63,10 +63,11 @@ export const RowLink = ({ href, children }: { href: string; children: React.Reac
   </Link>
 );
 export const None = ({ children }: { children: string }) => <p className="text-muted-foreground">{children}</p>;
-export const Part = ({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) => (
+export const Part = ({ title, note, tag, children }: { title: string; note?: string; tag?: Status; children: React.ReactNode }) => (
   <section className="flex flex-col gap-3">
     <div className="flex flex-wrap items-baseline gap-x-2">
       <h2 className="text-base font-medium">{title}</h2>
+      {tag && <Tag status={tag} />}
       {note && <span className="text-muted-foreground tabular-nums">{note}</span>}
     </div>
     {children}

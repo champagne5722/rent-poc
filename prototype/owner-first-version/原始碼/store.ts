@@ -1,5 +1,5 @@
 // 狀態與快轉。規則一律問 owner-rules 與 AssetRules，這裡只決定按鈕對到哪些動作。
-import { NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, periodsOf, renewalOf, stepOf, type Case, type State } from './owner-rules';
+import { CHANGE, FAIL, R, RESULT, changesFor, NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, periodsOf, renewalOf, stepOf, type Case, type State } from './owner-rules';
 import { START_LABEL, empty, seed, type StartKey } from './seeds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -47,21 +47,36 @@ export interface Skip {
   label: string;
   go: (store: Store) => Store;
 }
-const jump = (text: string, actions: object[]): Skip => ({
+const jump = (text: string, actions: object[], notice?: (s: State) => string): Skip => ({
   label: cj(text),
   go: (store) => {
     const r = run(store, actions);
     if (r.blocked) return { ...store, notice: r.blocked };
-    return { ...r.store, rewind: { label: '倒回快轉之前', store, path: window.location.hash.slice(1) } };
+    return { ...r.store, notice: notice ? cj(notice(r.store.state)) : '', rewind: { label: '倒回快轉之前', store, path: window.location.hash.slice(1) } };
   },
 });
 const to = (day: string) => ({ type: 'goto', to: day, auto: true });
 /** 中間經過自己收的收租日時，在按鈕上寫明原型怎麼處理。 */
 const passes = (s: State, day: string) => s.cases.some((c: Case) => c.type === 'lease' && c.movedIn && !c.movedOut && !c.closedOn && !agentOf(s, c) && periodsOf(s, c).some((p) => p.due > s.today && p.due < day && p.left)) ? '（中間的租金當作都收到）' : '';
 
-export function reviewSkip(s: State): Skip {
-  return jump('快轉到核對完成', [to(addDays(s.today, 3)), { type: 'approve' }]);
+type KeyOf<T> = Extract<keyof T, string>;
+const keys = <T extends object>(x: T) => Object.keys(x) as KeyOf<T>[];
+/** 核對的每一種結果。第一個是最單純的：單獨持有，沒有抵押。 */
+export function reviewSkips(s: State): Skip[] {
+  const day = to(addDays(s.today, 1));
+  return [
+    ...keys(RESULT).map((k) => jump(k === 'plain' ? '快轉到核對完成' : `通過：${RESULT[k]}`, [day, { type: 'approve', result: k }], (now) => `核對通過了。謄本上${RESULT[k].split('，')[0].replace('你單獨所有', '是你單獨所有').replace(/^(兩|三)/, '是$1')}，${R.limits(now)}。`)),
+    ...keys(FAIL).map((k) => jump(`沒通過：${FAIL[k].short}`, [day, { type: 'reject', why: k }])),
+  ];
 }
+export function copySkips(s: State): Skip[] {
+  const day = to(addDays(s.today, 1));
+  return [
+    ...changesFor(s).map((k) => jump(k === 'same' ? '快轉到核對完成' : `通過：${CHANGE[k]}`, [day, { type: 'copyPass', change: k }], (now) => `新謄本核對通過了：${CHANGE[k]}。現在${R.limits(now)}。`)),
+    ...keys(FAIL).map((k) => jump(`沒通過：${FAIL[k].short}`, [day, { type: 'copyFail', why: k }])),
+  ];
+}
+export const consentSkips = (c: Case): Skip[] => [jump('快轉到同意書核對通過', [{ type: 'consentOk', id: c.id }]), jump('同意書被退回', [{ type: 'consentBack', id: c.id }])];
 export function leaseSkip(s: State, c: Case): Skip | null {
   const agent = agentOf(s, c);
   const step = stepOf(s, c);

@@ -1,6 +1,7 @@
 // 一件出租現在怎樣、能做什麼。流程頁和資產頁都問這裡，同一件事只有一種寫法。
 import type { FieldDef } from './form';
 import { MY_TURN, R, bundleOf, currentOf, mineDue, rentTodo, startedNext, addDays, badDay, whyNot, agentOf, cj, daysTo, depositState, goingOf, holderName, insideOf, keeperOf, label, leaseSkip, newId, oldOf, owedAtEnd, renewalOf, stepOf, amount, type Case, type Deposit, type Entry, type Skip, type State } from './store';
+import { consentNow, signLines } from './title-acts';
 import { casePath, existingPath, rentPath, termsPath, yuan, PATH, type Act, type Status, type Ui } from './ui';
 
 /* R.useOf 是規則函式，不是 React Hook */
@@ -74,7 +75,7 @@ export function leaseActs(ui: Ui, c: Case) {
         go: () => act([{ type: 'drop', id }], cj(c.renewOf ? `不和${who}續約了，現在的租約不變。` : `${where}先不出租。`), c.renewOf ? rentPath(c.renewOf) : PATH.house),
       }),
     } as Act,
-    send: { label: '簽名並寄出', ask: () => ({ title: `簽名，並把${c.renewOf ? '續約' : '租約'}寄給${who}？`, text: '寄出後，內容就不能直接改了。', lines: terms, ok: '簽名並寄出', go: () => act([{ type: 'sendSign', id }], `你簽好了，已經寄給${who}。`) }) } as Act,
+    send: { label: '簽名並寄出', ask: () => ({ title: `簽名，並把${c.renewOf ? '續約' : '租約'}寄給${who}？`, text: '寄出後，內容就不能直接改了。', lines: [...terms, ...signLines(s)], ok: '簽名並寄出', go: () => act([{ type: 'sendSign', id }], `你簽好了，已經寄給${who}。`) }) } as Act,
     pull: { label: '收回租約', ask: () => ({ title: `把寄給${who}的租約收回來？`, text: `收回後${who}就不能簽這一份。你可以改內容，再寄一次。`, ok: '收回租約', go: () => act([{ type: 'pullBack', id }], '租約收回來了，可以修改。') }) } as Act,
     collect: {
       label: c.movedIn ? '記下補收的押金' : '記下收到押金',
@@ -286,6 +287,7 @@ export interface Now {
   second?: Act[];
   more?: Act[];
   skip?: Skip | null;
+  skips?: Skip[];
   /** 同一份租約還有別的事，急的在前。 */
   others?: Matter[];
 }
@@ -314,6 +316,7 @@ export function leaseNow(ui: Ui, c: Case): Now {
       return now('找到房客了嗎？', '談好租金和租期之後，按「填寫租約」。還在找的話，可以先離開，之後再回來。', { main: a.fill, more: [a.drop] });
     case 'draft':
       if (!c.from) return now(`和${who}談好新的條件了嗎？`, '填好租期和租金，再寄給對方簽。', { main: a.fill, more: [a.drop] });
+      if (consentNow(ui, c, a.edit, a.drop)) return consentNow(ui, c, a.edit, a.drop)!;
       return now(`${again ? '續約' : '租約'}寫好了，請你簽名`, `先看過下面的內容。你簽名之後，會寄到 ${c.email}，請${who}簽。`, { main: a.send, second: [a.edit], more: [a.drop] });
     case 'signing':
       return now(`你簽好了，等${who}簽名`, `已經寄到 ${c.email}。對方簽好後，這裡會自動變成下一步。`, { more: [a.pull], skip });

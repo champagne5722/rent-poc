@@ -16,7 +16,7 @@ import { R, START_LABEL, dateSkips, type Skip, type StartKey, type State, type S
 
 export type Status = React.ComponentProps<typeof StatusTag>['status'];
 const HOUSE = '/properties/house';
-export const PATH = { list: '/properties', add: '/properties/new', past: '/properties/past', house: HOUSE, who: `${HOUSE}/who`, entry: `${HOUSE}/money/new`, sale: `${HOUSE}/sale` };
+export const PATH = { list: '/properties', add: '/properties/new', past: '/properties/past', house: HOUSE, who: `${HOUSE}/who`, entry: `${HOUSE}/money/new`, sale: `${HOUSE}/sale`, title: `${HOUSE}/title` };
 export const rentPath = (id: string) => `${HOUSE}/rent/${id}`;
 export const mandatePath = (id: string) => `${HOUSE}/mandate/${id}`;
 export const casePath = (c: { type: string; id: string }) => (c.type === 'lease' ? rentPath(c.id) : c.type === 'mandate' ? mandatePath(c.id) : PATH.sale);
@@ -130,7 +130,7 @@ export function More({ acts, name }: { acts: readonly Act[]; name?: string }) {
 }
 
 /** 等對方或等日子的步驟，產品沒有按鈕。虛線灰底和最下面的橫條相同，看得出不是產品功能。 */
-export function SkipBox({ skip }: { skip: Skip | null }) {
+export function SkipBox({ skip, others = [] }: { skip: Skip | null; others?: readonly Skip[] }) {
   const { store, set } = useUi();
   if (!skip) return null;
   return (
@@ -140,6 +140,23 @@ export function SkipBox({ skip }: { skip: Skip | null }) {
         <FastForwardIcon data-icon="inline-start" />
         {skip.label}
       </Button>
+      {others.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline">
+              換一種結果
+              <ChevronDownIcon data-icon="inline-end" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto">
+            {others.map((k) => (
+              <DropdownMenuItem key={k.label} onSelect={() => set(k.go(store))}>
+                {k.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </aside>
   );
 }
@@ -168,11 +185,13 @@ interface PageProps {
   more?: readonly Act[];
   second?: readonly Act[];
   skip?: Skip | null;
+  /** 會有好幾種結果的快轉：第一個是按鈕，其他在選單裡。 */
+  skips?: readonly Skip[];
   main?: Act | null;
   parent?: { label: string; href: string };
   children?: ReactNode;
 }
-export function Page({ title, status, context, lead, facts, more = [], second = [], skip, main, parent = LIST, children }: PageProps) {
+export function Page({ title, status, context, lead, facts, more = [], second = [], skips = [], skip = skips[0], main, parent = LIST, children }: PageProps) {
   const any = more.length || second.length || skip || main;
   return (
     <DashboardDetailTemplate
@@ -190,7 +209,7 @@ export function Page({ title, status, context, lead, facts, more = [], second = 
             ))}
             {/* 右上角只有一顆，不用再寫是哪一個單位 */}
             {main && <ActButton act={{ ...main, name: undefined }} primary />}
-            <SkipBox skip={skip ?? null} />
+            <SkipBox skip={skip ?? null} others={skips.slice(1)} />
           </div>
         ) : undefined
       }

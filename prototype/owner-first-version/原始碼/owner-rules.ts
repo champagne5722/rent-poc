@@ -1,10 +1,12 @@
 // 屋主流程的規則。現況（誰在用、誰在管、押金在哪、剩多少）一律問 asset-lifecycle 的 AssetRules，不重寫。
 // 這裡只補「規格寫了、AssetRules 沒有」的動作，每一段註明出處。純函式：不碰畫面、不讀時鐘。
 import { AssetRules as R } from 'virtual:rules';
+import { HOLD, consentGap, consentsOf, mineOf, nextTitle, others, pendingConsent, rowKey, seizureOf, shareText, titleNo, titleOf, type Consent, type Owner, type Title } from './title-rules';
 
 /* R.useOf 這些是規則函式，不是 React Hook */
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/rules-of-hooks */
 export { R };
+export * from './title-rules';
 export type State = any;
 export type Case = any;
 export type Entry = any;
@@ -293,6 +295,10 @@ export const badDay = {
   settle(s: State, c: Case, d: string): string {
     return notYet(s, d) || (d < c.movedOut ? `${c.who} ${c.movedOut} 才搬走，退押金和結清不能更早。` : '');
   },
+  /** 新謄本不能比現在這一份舊：以列印日期最新的為準（GLOSSARY「所有權部」）。 */
+  newCopy(s: State, d: string): string {
+    return notYet(s, d) || (d < s.title.printedOn ? `現在這一份是 ${s.title.printedOn} 的，新的不能比它舊。` : '');
+  },
   sell(s: State, d: string): string {
     return notYet(s, d) || (d < s.asset.submittedOn ? `這間房子 ${s.asset.submittedOn} 才登錄，這裡沒有更早的紀錄。` : '');
   },
@@ -311,13 +317,16 @@ export const badDay = {
       if (c.movedOut && c.endedBy !== '續約') after.push([c.movedOut, `${where}${c.who}搬走`]);
       for (const p of periodsOf(s, c)) if (p.paid) after.push([p.due, `${where}${s.entries.some((e: Entry) => e.caseId === c.id && e.period === p.key && e.by === 'agent') ? '業者代收' : '收'}了 ${p.from.slice(0, 7)} 的租金`]);
     }
+    if (s.title) after.push([s.title.printedOn, '謄本上的所有權人還是你']);
     for (const r of s.regs.filter((x: any) => !x.replaced)) after.push([r.from, `${label(s, r.units)}${r.kind === 'empty' ? '搬空' : r.kind === 'self' ? '自己住' : `借給${r.who}`}`]);
     const hit = after.filter(([day]) => day > d).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
     return hit ? `${hit[0]} 還記了「${hit[1]}」，過戶不能比它早。真的更早過戶，要先更正那一筆。` : '';
   },
 };
 /** 過戶以前一定要先辦完的事。沒有就回 null。 */
-export function transferBlock(s: State): { why: string; c: Case } | null {
+export function transferBlock(s: State): { why: string; c?: Case } | null {
+  // 土地登記規則第 141 條：查封登記沒有塗銷以前，地政機關停止辦和權利有關的新登記。（條文只讀到臺北市法規網站的搜尋摘要，沒讀到原文。）產品規格沒有寫（說明的待決定題目）
+  if (seizureOf(s)) return { why: '房子有查封登記，地政機關不會辦過戶。查封塗銷之後，換一份新的謄本再來。' };
   const named = (c: Case) => caseName(s, c);
   const open = s.cases.find((c: Case) => c.type !== 'sale' && !c.closedOn && !c.rescindedOn && c.stage !== 'signed');
   if (open) return { c: open, why: `${named(open)}還沒簽完。過戶以前，要先簽好或先不辦。` };
@@ -347,6 +356,7 @@ export function saleTodos(s: State): { id: string; text: string; note: string; d
 }
 
 /* ---------- 動作 ---------- */
+const SOLD_DOC = '所有權移轉登記紀錄';
 class Stop extends Error {}
 const stop = (m: string): never => {
   throw new Stop(cj(m));
@@ -386,21 +396,97 @@ function reverse(s: State, e: Entry) {
 /** 房子過戶後，賣方還能做的事（AssetRules 的清單，加上 #1584：已還屋、錢還沒結清的仍由舊持有人結算）。 */
 const AFTER_SALE = ['rent', 'fixRent', 'voidEntry', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'rescindRefund', 'vacated', 'untransfer', 'unBuyer', 'unnotify', 'unclear'];
 
+const ownerOnly = (row: string) => row.split(' ')[1];
+/** 核對結果，一行一件。 */
+const checkLines = (s: State): string[] => {
+  const t: Title = s.title;
+  return [`建號：${titleNo(s.asset)}`, `所有權人：${t.owners.map((o: Owner) => o.name + (t.hold === 'common' ? ` ${shareText(o)}` : '')).join('、')}，${HOLD[t.hold]}`, `登記日期：${mineOf(t).on}，${mineOf(t).cause}`, R.limits(s)];
+};
 const MORE: Record<string, (s: State, a: any) => void> = {
   /* 登錄（#1586：不問型態與租金；核對後單位才成立） */
   submit(s, a) {
-    s.asset = { name: a.name, address: a.address, count: a.count, file: a.file, note: '一張權狀，連土地。', word: a.count > 1 ? '層' : '間', stage: 'review', submittedOn: s.today };
+    if (s.asset && !['form', 'failed'].includes(s.asset.stage)) stop('已經送出了。');
+    const { name, address, count, file, gotOn, city, town, section, buildNo, branchNo, claim } = a;
+    if (gotOn > s.today) stop('謄本取得日不能晚於今天。');
+    s.asset = { name, address, count, file, gotOn, city, town, section, buildNo, branchNo, claim, word: count > 1 ? '層' : '間', stage: 'review', submittedOn: s.today };
   },
   unsubmit(s) {
     if (s.asset?.stage !== 'review') stop('已經核對好了，不能再收回。');
     s.asset.stage = 'form';
   },
-  approve(s) {
+  /** 沒通過：留在同一份申請，修正後重新送出（ADR-0028 決議 3）。 */
+  reject(s, a) {
+    if (s.asset?.stage !== 'review') stop('現在沒有在核對。');
+    Object.assign(s.asset, { stage: 'failed', fail: a.why });
+  },
+  approve(s, a) {
+    if (s.asset?.stage !== 'review') stop('現在沒有在核對。');
     s.asset.stage = 'ready';
     s.asset.readyOn = s.today;
     s.units = Array.from({ length: s.asset.count }, (_, i) => ({ id: `u${i + 1}`, name: s.asset.count === 1 ? '整間' : `${i + 1} 樓`, floor: i + 1 }));
-    s.docs.push({ id: 'deed', name: '權狀或謄本', on: 'asset', date: s.asset.submittedOn, info: [`檔案：${s.asset.file}`, '登錄時你放進來的'] });
-    s.docs.push({ id: 'check', name: '核對結果', on: 'asset', date: s.today, info: ['所有權人：陳先生，單獨所有', '有房貸抵押，沒有查封'] });
+    s.title = titleOf(a.result ?? 'plain', s.asset, s.today);
+    s.docs.push({ id: 'deed', name: '登記謄本', on: 'asset', date: s.asset.submittedOn, info: [`檔案：${s.asset.file}`, `謄本日期：${s.title.printedOn}`, '登錄時你放進來的'] });
+    s.docs.push({ id: 'check', name: '核對結果', on: 'asset', date: s.today, info: checkLines(s) });
+  },
+  /** 登記標示：屋主照謄本填，平台不核對，得之後再補（ADR-0120）。 */
+  mark(s, a) {
+    s.mark = a.mark;
+  },
+
+  /* 換一份新的謄本再核對。核對好以前，畫面仍是舊的那一份（#1615，系統還沒做） */
+  newCopy(s, a) {
+    if (!s.title) stop('還沒核對好。');
+    if (s.recheck?.stage === 'review') stop('已經有一份新謄本在核對。');
+    allow(badDay.newCopy(s, a.gotOn));
+    s.recheck = { file: a.file, gotOn: a.gotOn, submittedOn: s.today, stage: 'review' };
+  },
+  dropCopy(s) {
+    if (!s.recheck) stop('現在沒有新謄本在核對。');
+    s.recheck = null;
+  },
+  copyFail(s, a) {
+    if (s.recheck?.stage !== 'review') stop('現在沒有新謄本在核對。');
+    Object.assign(s.recheck, { stage: 'failed', fail: a.why });
+  },
+  copyPass(s, a) {
+    if (s.recheck?.stage !== 'review') stop('現在沒有新謄本在核對。');
+    const now = nextTitle(s, a.change ?? 'same');
+    (s.titles ??= []).push({ ...s.title, limitsText: R.limits(s) });
+    s.title = now;
+    s.recheck = null;
+    if (!now.limits.some((x) => x.kind === 'mortgage')) s.mortgageCleared = null;
+    doc(s, '登記謄本', 'asset', undefined, [`檔案：${now.file}`, `謄本日期：${now.printedOn}`, '換上的新謄本']);
+    doc(s, '核對結果', 'asset', undefined, checkLines(s));
+  },
+
+  /* 共有人同意書：一件契約一份，平台核對過才算（ADR-0031 決議 8） */
+  consent(s, a) {
+    const c = caseOf(s, a.id) ?? stop('找不到這一件。');
+    if (c.stage !== 'draft') stop('已經送簽，不能再放同意書。');
+    if (pendingConsent(c)) stop('已經有一份同意書在核對。要換一份，請先收回它。');
+    const known = others(s).map(rowKey);
+    if (!a.rows.length || a.rows.some((x: string) => !known.includes(x))) stop('請選這份文件上有哪幾位共有人同意。');
+    (c.consents ??= []).push({ id: nid(s, 'k'), rows: a.rows, file: a.file, kind: a.kind, on: s.today, stage: 'review' });
+    log(s, c, '放進共有人同意書，等平台核對');
+  },
+  consentOk(s, a) {
+    const c = caseOf(s, a.id);
+    const x = (c && pendingConsent(c)) ?? stop('現在沒有同意書在核對。');
+    x.stage = 'ok';
+    doc(s, x.kind, 'case', c.id, [`檔案：${x.file}`, `同意的共有人：${x.rows.map(ownerOnly).join('、')}`]);
+    log(s, c, `${x.kind}核對通過`);
+  },
+  consentBack(s, a) {
+    const c = caseOf(s, a.id);
+    const x = (c && pendingConsent(c)) ?? stop('現在沒有同意書在核對。');
+    x.stage = 'back';
+    log(s, c, `${x.kind}被退回，要換一份`);
+  },
+  unconsent(s, a) {
+    const c = caseOf(s, a.id);
+    if (!c || !pendingConsent(c)) stop('只有核對中的同意書能收回。');
+    c.consents = consentsOf(c).filter((x: Consent) => x.stage !== 'review');
+    log(s, c, '收回共有人同意書');
   },
 
   /* 誰在用：登記與更正（#1586 使用紀錄：只增不改，換登記時舊的填結束日） */
@@ -832,14 +918,14 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (block) stop(block.why);
     const day = a.date ?? s.today;
     allow(badDay.transfer(s, day));
-    s.atSale = JSON.parse(JSON.stringify({ today: day, regs: s.regs, cases: s.cases, mortgageCleared: s.mortgageCleared && s.mortgageCleared <= day ? s.mortgageCleared : null }));
+    s.atSale = JSON.parse(JSON.stringify({ today: day, regs: s.regs, cases: s.cases, title: s.title, mark: s.mark, mortgageCleared: s.mortgageCleared && s.mortgageCleared <= day ? s.mortgageCleared : null }));
     asOf(s, day, () => {
       const r = R.apply(s, { type: 'transfer' });
       if (r.blocked) stop(r.blocked);
       Object.assign(s, r.state);
-      doc(s, '過戶後的權狀', 'case', saleOf(s)!.id, [`過戶日期：${day}`, '持有人：買方']);
+      doc(s, SOLD_DOC, 'case', saleOf(s)!.id, [`登記完成日：${day}`, '登記原因：買賣', '新的所有權人：買方']);
     });
-    log(s, saleOf(s)!, `${onDay(s, day)}過戶完成`);
+    log(s, saleOf(s)!, `${onDay(s, day)}所有權移轉登記完成，房子是買方的了`);
   },
   unsell(s) {
     const c = saleOf(s) ?? stop('沒有買賣紀錄。');
@@ -851,7 +937,7 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     allow(untransferBlock(s));
     s.transfer = null;
     s.atSale = null;
-    dropDocs(s, (d) => d.name === '過戶後的權狀');
+    dropDocs(s, (d) => d.name === SOLD_DOC);
     agentRents(s, s.today);
     renewals(s);
     log(s, saleOf(s)!, '更正：取消過戶紀錄');
@@ -989,6 +1075,9 @@ const LOG: Record<string, (s: State, c: Case, a: any) => string> = {
 export function act(state: State, a: any): { state: State; blocked: string } {
   const own = MORE[a.type];
   if (!own) {
+    // 共有人同意不夠時不能送簽：租約、續約、委託契約都一樣
+    const gap = a.type === 'sendSign' && !state.transfer && caseOf(state, a.id) ? consentGap(state, caseOf(state, a.id)) : '';
+    if (gap) return { state, blocked: cj(gap) };
     const r = R.apply(state, a);
     if (r.blocked) return { state, blocked: cj(r.blocked) };
     const s = r.state;

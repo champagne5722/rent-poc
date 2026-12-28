@@ -6,6 +6,7 @@ import { leaseStatus } from './lease-acts';
 import { CaseDocs, Log, Steps, fillYear, stepItem, yearHint } from './lease';
 import { backAct, mandateActs, mandateNow, mandateStatus } from './mandate-acts';
 import { R, startedNext, depositState, agentEntries, agentHolds, deliveredEntries, handed, amount, backItems, caseName, caseOf, cj, holderName, label, mandateStep, type Case, type Entry, type Values } from './store';
+import { ConsentPart } from './title';
 import { ActButton, FormPage, Leave, PATH, Page, houseOf, mandatePath, rentPath, useUi, yuan, type Act } from './ui';
 
 export function MandatePage({ id }: { id: string }) {
@@ -31,7 +32,8 @@ export function MandatePage({ id }: { id: string }) {
       main={now.main}
       second={[...(now.second ?? []), ...(sold ? [{ label: '看賣掉的經過', href: PATH.sale }] : [])]}
       more={now.more}
-      skip={now.skip}
+      skip={now.skip ?? now.skips?.[0]}
+      skips={now.skips}
       facts={
         m.from
           ? [
@@ -43,6 +45,7 @@ export function MandatePage({ id }: { id: string }) {
           : []
       }
     >
+      <ConsentPart c={m} />
       {!active && (
         <Part title="進度">
           <Steps items={[stepItem(at, 0, '找業者', m.who), stepItem(at, 1, '簽委託契約', `${m.signedOn} 雙方都簽好了`), stepItem(at, 2, '開始代管', '')]} />

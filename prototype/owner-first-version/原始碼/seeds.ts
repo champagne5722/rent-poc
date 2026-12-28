@@ -2,7 +2,7 @@
 import { act, addDays, dueOf, type State } from './owner-rules';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export const empty = (today: string): State => ({ asset: null, units: [], today, wording: 'unregistered', regs: [], cases: [], entries: [], docs: [], transfer: null, mortgageCleared: null, notified: null, seq: 100 });
+export const empty = (today: string): State => ({ asset: null, units: [], today, wording: 'unregistered', regs: [], cases: [], entries: [], docs: [], transfer: null, title: null, titles: [], recheck: null, mark: null, mortgageCleared: null, notified: null, seq: 100 });
 
 function play(today: string) {
   let s = empty(today);
@@ -37,9 +37,10 @@ function play(today: string) {
 }
 type Play = ReturnType<typeof play>;
 
-const HOUSE = { name: '四層透天', address: '台北市大安區和平東路二段 100 號', count: 4, file: '建物謄本.pdf' };
-const registered = (day: string) => play(day).do('submit', HOUSE).to(addDays(day, 3)).do('approve');
-const settled = (p: Play) => p.do('use', { unit: 'u1', kind: 'self' }).do('use', { unit: 'u2', kind: 'lend', who: '弟弟', to: '2027-12-31', file: '借用契約.pdf' });
+const HOUSE = { name: '四層透天', address: '台北市大安區和平東路二段 100 號', count: 4, file: '建物謄本.pdf', city: '台北市', town: '大安區', section: '示範段一小段', buildNo: '1234', branchNo: '', claim: '陳先生' };
+const MARK = { lotNos: '56', area: '248.6', floors: '一層到四層，每層 62.15', use: '住家用', annex: '陽台 18.4', common: '', parking: '沒有' };
+const registered = (day: string) => play(day).do('submit', { ...HOUSE, gotOn: addDays(day, -1) }).to(addDays(day, 3)).do('approve', { result: 'mortgage' });
+const settled = (p: Play) => p.do('mark', { mark: MARK }).do('use', { unit: 'u1', kind: 'self' }).do('use', { unit: 'u2', kind: 'lend', who: '弟弟', to: '2027-12-31', file: '借用契約.pdf' });
 
 export const START_LABEL = { begin: '從頭', fresh: '剛登錄', renting: '出租中', soon: '租約快到期', managed: '代管中', sale: '準備賣' } as const;
 export type StartKey = keyof typeof START_LABEL;

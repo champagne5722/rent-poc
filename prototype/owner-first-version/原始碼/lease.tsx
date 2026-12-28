@@ -6,6 +6,7 @@ import { DocRows, Grid, None, Part, Tag, entryActs, putDoc } from './content';
 import { FormBody } from './form';
 import { leaseActs, leaseNow, leaseStatus } from './lease-acts';
 import { NO_END, R, dueAll, lastDue, addDays, addMonths, agentOf, amount, caseName, caseOf, cj, depositResult, depositState, holderName, label, oldOf, periodsOf, renewalOf, stepOf, type Case, type Entry, type State, type Step, type Values } from './store';
+import { ConsentPart, SignPart } from './title';
 import { ActButton, FormPage, Leave, More, PATH, Page, existingPath, houseOf, rentPath, useUi, yuan, type Status } from './ui';
 import { toDate } from '../../asset-screens/原始碼/fields';
 
@@ -132,7 +133,8 @@ export function RentPage({ id }: { id: string }) {
       main={open ? now.main : owed ? leaseActs(ui, c).rent : null}
       second={open ? [...(now.second ?? []).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...(step === 'closed' && next && !now.second?.length ? [{ label: '看續約', href: rentPath(next.id) }] : [])] : [{ label: '看賣掉的經過', href: PATH.sale }]}
       more={sold ? [] : [...(now.more ?? []), ...(pair ? [pair] : [])].filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i)}
-      skip={sold ? null : now.skip}
+      skip={sold ? null : (now.skip ?? now.skips?.[0])}
+      skips={sold ? [] : now.skips}
       facts={
         c.from
           ? [
@@ -165,6 +167,8 @@ export function RentPage({ id }: { id: string }) {
           </ItemGroup>
         </Part>
       )}
+      <ConsentPart c={c} />
+      <SignPart c={c} />
       {!lived && step !== 'refund' && (
         <Part title="進度">
           <Steps items={progress(s, c)} />

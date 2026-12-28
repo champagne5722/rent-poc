@@ -26,6 +26,11 @@ const FIXES = [
   ["const mandateSettled = (s, c) => !!c.lastDay && (!s.transfer || !!c.endedAfterSale || c.lastDay < s.today);", "const mandateSettled = (s, c) => !!c.lastDay || mandateEnd(c) < s.today;"],
   // 借用沒有定日期（迄日記成 FOREVER）時，不要寫成過了期限
   ["(lendEnd(s, r) === FOREVER ? '，過了期限還沒還'", "(r.to === FOREVER ? '，沒有定到哪一天' : lendEnd(s, r) === FOREVER ? '，過了期限還沒還'"],
+  // 有沒有抵押、有沒有查封看登記資料，不再寫死每一棟都有房貸
+  ["(s.mortgageCleared && s.mortgageCleared <= s.today ? '房貸抵押已取消（塗銷），沒有查封' : '有房貸抵押，沒有查封')", "(!limitOf(s, 'mortgage') ? '沒有抵押' : s.mortgageCleared && s.mortgageCleared <= s.today ? '房貸抵押已取消（塗銷）' : '有房貸抵押') + (limitOf(s, 'seizure') ? '，有查封' : '，沒有查封')"],
+  ['  const limits = (s) =>', "  const limitOf = (s, kind) => (s.title?.limits ?? []).some((x) => x.kind === kind);\n  const limits = (s) =>"],
+  ["    add('mortgage', '房貸還清後", "    if (limitOf(s, 'mortgage')) add('mortgage', '房貸還清後"],
+  ['這棟只有一張權狀，不能單獨賣一層', '這棟只有一個建號，不能單獨賣一層'],
 ];
 
 export function rulesSource() {

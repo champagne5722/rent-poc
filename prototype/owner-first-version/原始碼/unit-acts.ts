@@ -1,6 +1,6 @@
 // 一個單位現在怎樣、能做什麼，還有整棟「要處理的事」的順序。排法 A、B、C 都能問這裡，差別只在擺哪裡。
 import type { FieldDef } from './form';
-import { MY_TURN, NO_END, R, renewalOf, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
+import { FAIL, seizureOf, MY_TURN, NO_END, R, renewalOf, caseName, cj, daysTo, goingOf, label, mandateStep, newId, saleOf, stepOf, untilText, whyNot, type Case, type State } from './store';
 import { SOON, leaseNow, leaveUnit, lendOut, matterList } from './lease-acts';
 import { mandateNow as mandateGuide } from './mandate-acts';
 import { PATH, casePath, existingPath, mandatePath, rentPath, type Act, type Ui } from './ui';
@@ -214,6 +214,9 @@ export function todosOf(ui: Ui): Todo[] {
       if (now.main && now.turn) push(now.late ? 0 : 2, 0, { key: c.id, units: [], title: cj(`${where}：${now.headline}`), detail: now.detail, main: see(c, mandateStep(s, c) === 'running' ? '去處理' : '繼續辦'), more: [] });
     }
   }
+  const seized = seizureOf(s);
+  if (seized) push(0, daysTo(s, seized.on), { key: 'seizure', units: [], title: '房子有查封登記', detail: `法院 ${seized.on} 登記的。塗銷以前，不能過戶給別人`, main: { label: '看登記', name: '看登記：查封', href: PATH.title }, more: [] });
+  if (s.recheck?.stage === 'failed') push(2, 0, { key: 'copy', units: [], title: '新謄本沒有通過核對，要補件', detail: `${FAIL[s.recheck.fail as keyof typeof FAIL].short}。${s.recheck.submittedOn} 送出的`, main: { label: '去補件', name: '去補件：新謄本', href: PATH.title }, more: [] });
   if (saleOf(s)) push(2, 1, { key: 'sale', units: [], title: '整棟：簽了買賣契約，等過戶', detail: '過戶之後，回來記下日期。', main: { label: '繼續辦', name: '繼續辦：整棟出售', href: PATH.sale }, more: [] });
   for (const i of all) {
     if (i.kind === 'lendLate') push(0, daysTo(s, i.to!), { key: i.id, units: [i.id], title: cj(`${i.name}${i.who}過了期限還沒還`), detail: `借到 ${i.to}`, main: unitActs(ui, i).lendOut, more: [unitActs(ui, i).longer] });

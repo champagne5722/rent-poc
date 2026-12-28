@@ -1,12 +1,13 @@
 // 帶著租約賣掉：賣之前先看得到會怎樣、過戶、交接，到賣完的樣子。
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/reui/official/ui/item';
-import { Grid, None, Part, Tag } from './content';
+import { Grid, None, Pairs, Part, Tag } from './content';
+import { SharedSale } from './title';
 import { CaseDocs, Log } from './lease';
 import { depositBack, leaveUnit, lendOut } from './lease-acts';
 import { mandateActs } from './mandate-acts';
 import { infos } from './unit-acts';
 import { R, agentHolds, backItems, badDay, byCase, caseOf, cj, currentOf, oldOf, rentTodo, holderName, label, mandateStep, newId, saleOf, saleTodos, stepOf, transferBlock, untransferBlock, type Case, type Deposit, type State } from './store';
-import { ActButton, More, Page, casePath, houseOf, mandatePath, rentPath, useUi, yuan, type Act, type Ui } from './ui';
+import { ActButton, More, PATH, Page, casePath, houseOf, mandatePath, rentPath, useUi, yuan, type Act, type Ui } from './ui';
 
 interface Row {
   id: string;
@@ -49,7 +50,7 @@ export function saleRows(ui: Ui): Row[] {
     }
     if (kind === 'mortgage') {
       row.title = '還清房貸，取消抵押';
-      row.note = t.done ? `${s.mortgageCleared} 辦好了` : '到地政事務所辦塗銷';
+      row.note = t.done ? `${s.mortgageCleared} 辦好了` : '到地政事務所辦塗銷。房子過戶了，抵押也不會自動消失';
       row.main = t.done ? null : { label: '記下辦好了', ask: () => ({ title: '房貸抵押取消了？', text: `日期會記成今天，${s.today}。`, ok: '記下來', go: () => act([{ type: 'clearMortgage' }], '房貸抵押取消了。') }) };
       row.undo = t.done ? undo(row.title, '會變回還有房貸抵押。', { type: 'unclear' }, '變回還有房貸抵押。') : null;
     }
@@ -155,9 +156,9 @@ export function SalePage() {
   let lead = { headline: '賣掉以前，先看會怎樣', detail: '租約會跟著房子走，買方變成新房東。簽了買賣契約，再回來記下。' };
   if (!sale) main = { label: '記下簽了買賣契約', ask: () => ({ title: '已經和買方簽了買賣契約？', text: '過戶以前，租約、收租和委託都照舊。', fields: [{ id: 'date', label: '哪一天簽的', kind: 'date' }], init: { date: s.today }, check: (v) => ({ date: badDay.sell(s, v.date) }), ok: '記下來', go: (v) => act([{ type: 'sell', id: newId(s), date: v.date }], `記下 ${v.date} 簽了買賣契約。`) }) };
   else if (!sold) {
-    lead = { headline: '簽了買賣契約，等過戶', detail: left.length ? `過戶以前，先看下面還有 ${left.length} 件沒辦。` : '要辦的事都辦好了。' };
-    const go: Act = { label: '記下過戶', off: block?.why, ask: () => ({ title: '房子已經過戶給買方？', text: '過戶後，這間房子只能看，剩下的交接還能繼續辦。', lines: left.map((r) => `還沒辦：${r.title}`), fields: [{ id: 'date', label: '哪一天過戶', kind: 'date' }], init: { date: s.today }, check: (v) => ({ date: badDay.transfer(s, v.date) }), ok: '記下過戶', go: (v) => act([{ type: 'transfer', date: v.date }], `房子 ${v.date} 過戶給買方了。`) }) };
-    main = block ? { label: ['settle', 'refund'].includes(stepOf(s, block.c)) ? '去結清' : '去處理', href: casePath(block.c) } : go;
+    lead = { headline: '簽了買賣契約，等過戶', detail: cj((left.length ? `過戶以前，先看下面還有 ${left.length} 件沒辦。` : block && !block.c ? '' : '要辦的事都辦好了。') + (block && !block.c ? block.why : '')) };
+    const go: Act = { label: '記下過戶', off: block?.why, ask: () => ({ title: '買方登記成新的所有權人了？', text: '過戶就是到地政事務所辦「所有權移轉登記」。從登記完成那天起，房子是買方的，這裡只能看，剩下的交接還能繼續辦。', lines: left.map((r) => `還沒辦：${r.title}`), fields: [{ id: 'date', label: '登記完成日', kind: 'date' }], init: { date: s.today }, check: (v) => ({ date: badDay.transfer(s, v.date) }), ok: '記下過戶', go: (v) => act([{ type: 'transfer', date: v.date }], `所有權移轉登記 ${v.date} 完成，房子是買方的了。`) }) };
+    main = block ? (block.c ? { label: ['settle', 'refund'].includes(stepOf(s, block.c)) ? '去結清' : '去處理', href: casePath(block.c) } : { label: '看登記', href: PATH.title }) : go;
     if (block) second = [go];
   } else {
     lead = { headline: `${s.transfer.date} 過戶給買方了`, detail: saleLeft(ui).all ? saleLeftText(ui) : '交接都辦完了。以前的租約、帳和文件都留著，隨時可以看。' };
@@ -169,7 +170,9 @@ export function SalePage() {
       ? [{ label: '更正：沒有要賣了', ask: () => ({ title: '取消買賣契約的紀錄？', text: '買賣契約會從文件拿掉。租約、收租和委託不受影響。', ok: '取消紀錄', go: () => act([{ type: 'unsell' }], '買賣契約的紀錄取消了，房子照舊。') }) }]
       : [{ label: '更正：還沒過戶', off: untransferBlock(s), ask: () => ({ title: '取消過戶紀錄？', text: '房子會變回你的，可以繼續收租和安排。', ok: '取消過戶紀錄', go: () => act([{ type: 'untransfer' }], '過戶紀錄取消了。') }) }];
   return (
-    <Page title="賣掉這棟" status={sale ? (sold ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' }) : undefined} parent={houseOf(s)} lead={lead} main={main} second={second} more={more}>
+    <Page title={`賣掉這${s.units.length > 1 ? '棟' : '間'}`} status={sale ? (sold ? { label: '已過戶', tone: 'neutral' } : { label: '等過戶', tone: 'warning' }) : undefined} parent={houseOf(s)} lead={lead} main={main} second={second} more={more}>
+      <Moved s={s} />
+      <SharedSale />
       <Part title={sold ? '每個單位後來怎樣' : '賣掉之後，每個單位會怎樣'}>
         <Grid
           head={['單位', '結果', '說明', '能做的事']}
@@ -205,6 +208,7 @@ export function SalePage() {
         )}
       </Part>
       <Part title={sale ? '要辦的事' : '到時候要辦的事'}>
+        {!rows.length && <None>{sale ? '沒有要辦的事。' : '沒有要另外辦的事。'}</None>}
         <ItemGroup>
           {rows.map((r) => (
             <Item key={r.id} role="listitem" size="sm" variant="outline">
@@ -227,4 +231,14 @@ export function SalePage() {
     </Page>
   );
 }
+/** 過戶之後：地政機關登記了什麼。 */
+export const Moved = ({ s }: { s: State }) =>
+  s.transfer ? (
+    <Part title="所有權移轉登記">
+      <Pairs items={[['登記完成日', s.transfer.date], ['登記原因', '買賣'], ['現在的所有權人', '買方'], ['以前的登記', `${s.title.printedOn} 的謄本`]]} />
+      <div>
+        <ActButton act={{ label: '看以前的登記', href: PATH.title }} />
+      </div>
+    </Part>
+  ) : null;
 const RowText = ({ text }: { text: string }) => <span className="font-medium">{text}</span>;
