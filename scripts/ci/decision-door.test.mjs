@@ -44,11 +44,20 @@ test('必抓：指得出是哪一句', () => {
   const said = (id) => judge(cases.get(id), register).map((hit) => hit.sentence);
   assert.ok(said('issue-1028').includes('| 承租人端畫面 | 寫進系統，已有，不改 | ADR-0100 |'));
   assert.ok(said('issue-1467').some((text) => text.includes('承租人用自己的 email 登入，在自己的案件頁確認入住點交')));
-  assert.ok(said('pr-971').some((text) => text.includes('src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.ts')));
+  const files = judge(cases.get('pr-971'), register).filter(({ item }) => item.id === 'S04').map(({ at }) => at);
+  for (const file of ['src/app/api/tenant/cases/[id]/enclosed-copies/[documentId]/route.ts', 'src/components/tenant/TenantEnclosedCopies.tsx', 'src/lib/tenant/enclosed-copies.ts']) assert.ok(files.includes(file), file);
   assert.deepEqual(issue('登錄表單', '在登錄表單新增「預設租金」欄位'), ['S14']);
 });
 
 // ---- 必不抓 ----
+test('必不抓：修改承租人端既有的檔（PR 971 對 signed-pdf 的修改），只提醒', () => {
+  const file = 'src/app/api/tenant/cases/[id]/signed-pdf/route.ts';
+  const added = cases.get('pr-971').added.filter((one) => one.file === file).map((one) => ({ ...one, lines: one.lines.map(([no, text]) => ({ no, text })) }));
+  assert.deepEqual(added.map(({ isNew }) => isNew), [false]);
+  const result = compareAdded({ register, added });
+  assert.deepEqual([idsOf(result), [...result.touched.keys()]], [[], ['S04', 'S05', 'S06']]);
+});
+
 test('必不抓：修改承租人端既有檔案的安全修補（#1268）', () => {
   for (const id of ['commit-3a60fce7', 'commit-b97fdc2a']) assert.deepEqual(judge(cases.get(id), register), [], id);
   const fix = compareAdded({ register, added: [{ file: 'src/app/tenant/page.tsx', isNew: false, lines: [{ no: 3, text: '<p>承租人登入</p>' }] }] });

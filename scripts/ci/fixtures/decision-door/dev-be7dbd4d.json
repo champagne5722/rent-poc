@@ -201,6 +201,314 @@
    "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
   },
   {
+   "at": "src/components/TenantCaseList.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/TenantCaseList.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/TenantCaseView.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/TenantCaseView.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/TenantShell.module.css",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/TenantShell.module.css",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/TenantShell.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/TenantShell.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/TenantCertificateLine.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/TenantCertificateLine.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/TenantEnclosedCopies.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/TenantEnclosedCopies.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/TenantInspectionPanel.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/TenantInspectionPanel.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/TenantRepairList.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/TenantRepairList.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/TenantRepairPanel.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/TenantRepairPanel.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/TenantRepairReportForm.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/TenantRepairReportForm.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/tenant-inspection-api.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/tenant-inspection-api.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/tenant-inspection-tab.tsx",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/tenant-inspection-tab.tsx",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/tenant-inspection-view.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/tenant-inspection-view.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/tenant-inspection.module.css",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/tenant-inspection.module.css",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/tenant-repair-api.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/tenant-repair-api.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/tenant-repair-form.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/tenant-repair-form.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/components/tenant/tenant-repairs.module.css",
+   "sentence": "在已定要退場的路徑新增檔案 src/components/tenant/tenant-repairs.module.css",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/README.md",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/README.md",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/case-page-title.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/case-page-title.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/enclosed-copies.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/enclosed-copies.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/index.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/index.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/inspection-tab.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/inspection-tab.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/labels.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/labels.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/queries.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/queries.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/route.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/route.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/service.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/service.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/types.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/types.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
+   "at": "src/lib/tenant/views.ts",
+   "sentence": "在已定要退場的路徑新增檔案 src/lib/tenant/views.ts",
+   "ids": [
+    "S04",
+    "S05",
+    "S06"
+   ],
+   "verdict": "相反",
+   "why": "承租人登入後的頁面與 API 還在，已定要拿掉，由 #1630 退場"
+  },
+  {
    "at": "docs/adr/0019-audit-log-org-chain-stored-bytes-daily-anchor.md:26",
    "sentence": "| 平台營運者的 `registry` 核對、承租人登入 | 平台組織 |",
    "ids": [

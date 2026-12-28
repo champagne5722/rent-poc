@@ -203,7 +203,10 @@
    "triggers": {
     "retired": [
      "src/app/tenant/",
-     "src/app/api/tenant/"
+     "src/app/api/tenant/",
+     "src/components/tenant/",
+     "src/components/Tenant",
+     "src/lib/tenant/"
     ],
     "words": [
      [
@@ -267,7 +270,10 @@
    "triggers": {
     "retired": [
      "src/app/tenant/",
-     "src/app/api/tenant/"
+     "src/app/api/tenant/",
+     "src/components/tenant/",
+     "src/components/Tenant",
+     "src/lib/tenant/"
     ],
     "words": [
      [
@@ -346,7 +352,10 @@
    "triggers": {
     "retired": [
      "src/app/tenant/",
-     "src/app/api/tenant/"
+     "src/app/api/tenant/",
+     "src/components/tenant/",
+     "src/components/Tenant",
+     "src/lib/tenant/"
     ],
     "words": [
      [

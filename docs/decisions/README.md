@@ -140,7 +140,7 @@
 
 ### 量測
 
-`npm run decisions:bench` 拿 `scripts/ci/fixtures/decision-door/` 凍結的 PR 與票重跑，印出每一筆的程式命中、人工標註、對或錯。結果存在 `docs/decisions/bench-result.json`。對照表的內容也凍結在那個資料夾，所以表更新不影響結果。
+`npm run decisions:bench` 拿 `scripts/ci/fixtures/decision-door/` 凍結的 PR 與票重跑，印出每一筆的程式命中、人工標註、對或錯。結果存在 `docs/decisions/bench-result.json`。對照表的內容也凍結在那個資料夾，是 `dev` 的 `be7dbd4d` 那一版，70 條，在 PR #1778 新增條目之前。所以表更新不影響結果。
 
 下列任一種，`script-tests` 就失敗：必抓的案例有一筆沒中；必不抓的有一筆中了；調整組的誤報或漏報比 `dev` 上的結果檔多；結果檔不是最新的。
 
@@ -163,7 +163,7 @@
 每一種都有一個會被放行的測試（`scripts/ci/decision-door.test.mjs`「擋不住」），證明它真的擋不住：
 
 - 換了說法、線索沒涵蓋的句子。例如把承租人登入寫成「住戶專區輸入密碼」。
-- 沒有 `triggers` 的條目。70 條裡有 25 條有線索；會擋的只有 S04、S05、S06、S14、S19、S31、S51、S54、I07 這 9 條，其餘只提醒或還沒確認。
+- 沒有 `triggers` 的條目。`be7dbd4d` 的 70 條裡有 25 條有線索；會擋的只有 S04、S05、S06、S14、S19、S31、S51、S54、I07 這 9 條，其餘只提醒或還沒確認。
 - 使用者說過、但沒有記進表的事。
 - 不在產品檔也不在票上的東西：線上畫布的原型、交給使用者的報告、對話裡的回答。
 - 票的本文在命中之後，被改寫成另一種說法。
