@@ -20,13 +20,13 @@
     },
     {
       "item": "npm run verify",
-      "status": "pending",
-      "proof_ref": "還在跑"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "還沒有結果，跑完後回填"
     },
     {
       "item": "完整 ci-deploy，不部署",
-      "status": "pending",
-      "proof_ref": "commit e223552 有 2 項失敗，已在 6eea81a 補上預期：https://github.com/champagne5722/rent-poc/actions/runs/52227205543 。修正後的重跑還在跑"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "commit e223552 有 2 項失敗，已在 6eea81a 補上預期：https://github.com/champagne5722/rent-poc/actions/runs/52227205543 。併入 dev 後的重跑還沒有結果，跑完後回填"
     }
   ],
   "senior_pm_perspective": "雙方同意不租時，屋主不必再做假的退租與點交。這一張沒有畫面，所以併入後屋主還按不到，要等 #1562。已經收過押金或租金的案件也還走不了，要等 #1563。",
@@ -90,7 +90,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "還在跑。CI：commit e223552 有 2 項失敗，已在 6eea81a 補上預期：https://github.com/champagne5722/rent-poc/actions/runs/52227205543 。修正後的重跑還在跑",
+      "delivered_evidence": "還沒有結果，跑完後回填。CI：commit e223552 有 2 項失敗，已在 6eea81a 補上預期：https://github.com/champagne5722/rent-poc/actions/runs/52227205543 。併入 dev 後的重跑還沒有結果，跑完後回填",
       "status": "honestly_limited"
     },
     {

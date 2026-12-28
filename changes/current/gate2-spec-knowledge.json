@@ -10,13 +10,13 @@
   "system_impact_table": [
     {
       "module": "db/migrations/0600",
-      "status": "add",
-      "conflict_notes": "兩張新表、一個判斷函式與觸發器；放寬履歷結束原因的 CHECK。沒有改寫 write_back_on_case_end 與 holdover_range。#1715 也改同一個 CHECK 與結案寫回"
+      "status": "modify",
+      "conflict_notes": "新增。兩張新表、一個判斷函式與觸發器；放寬履歷結束原因的 CHECK。沒有改寫 write_back_on_case_end 與 holdover_range。#1715 也改同一個 CHECK 與結案寫回"
     },
     {
       "module": "src/lib/before-start-cancellation、src/app/api/cases/[id]/before-start-cancellations",
-      "status": "add",
-      "conflict_notes": "新的模組與五支路由"
+      "status": "modify",
+      "conflict_notes": "新增。新的模組與五支路由，沒有其他分支動到"
     },
     {
       "module": "src/lib/cases/transitions.ts",
@@ -61,7 +61,46 @@
     "docs/agents/ui.md": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d",
     "GLOSSARY.md": "0c40b08cec284d9c5b103a95be2749775142a01ac7191e7b37c9a10b27404a8d"
   },
-  "triggers_external_benchmark": false,
-  "skip_reason": "規格 #1554 已查過法條與同業做法，這張只實作其中一段，沒有新的產品方向。",
-  "external_benchmark": null
+  "triggers_external_benchmark": true,
+  "skip_reason": "",
+  "external_benchmark": {
+    "benchmarks": [
+      {
+        "name": "RentRedi：提前結束租約",
+        "source_ref": "https://help.rentredi.com/en/articles/14782870-how-to-terminate-or-end-a-lease-early-in-rentredi （2026-12-28 只讀到搜尋摘要，原頁連不上）",
+        "similarities": "結束租約時處理之後的應收：會問要不要把之後的收費全部刪除。",
+        "differences": "它由屋主選擇刪或不刪。這裡一律取消全部應收，而且改成已取消、不刪除，因為租期從來沒有開始。",
+        "why_they_do_it": "推論：它的同一個動作也用在已經起租的租約，有些收費仍要收，所以留給屋主決定。"
+      },
+      {
+        "name": "DocuSign：作廢簽署中的文件",
+        "source_ref": "https://www.docusign.com/blog/dsdev-common-api-tasks-void-an-envelope/ （2026-12-28 只讀到搜尋摘要，原頁連不上）",
+        "similarities": "只有還在進行中的能作廢，全部簽完就是最後狀態，不能復原；沒有簽完的過期就失效。這裡的收回、過期與已同意相同。",
+        "differences": "它的期限預設 120 天而且能調整。這裡固定是送出後 7 天或起租日前一天，先到者，因為過了起租日就不能走這條路。",
+        "why_they_do_it": "推論：簽完的文件是雙方的憑證，事後能單方作廢就失去作用。"
+      },
+      {
+        "name": "Rocket Lawyer：Agreement to Cancel Lease",
+        "source_ref": "https://www.rocketlawyer.com/document/agreement-to-cancel-lease （2026-12-28 只讀到搜尋摘要，原頁連不上）",
+        "similarities": "雙方同意後以書面解除租約。這裡同樣要附雙方簽名的文件。",
+        "differences": "它是一份文件範本，不處理案件狀態與應收。這裡逐一核對每一位承租人，並在同一個交易結案。",
+        "why_they_do_it": "推論：口頭同意在有爭議時拿不出證據。"
+      }
+    ],
+    "track_switch_alternative": "不做這條路，沿用退租：屋主要做一次假的點交與結算，履歷會寫成住過。沒有採用。",
+    "prototype_stress_test": {
+      "prototype_path": "src/app/api/cases/case-before-start-cancellation.route.test.ts",
+      "normal_cases": [
+        "一位承租人：屋主送出，上傳雙方簽名的文件，案件當下結案，應收全部取消",
+        "兩位承租人都簽名才結案",
+        "承租人不同意，契約照舊，屋主再送出一份"
+      ],
+      "tricky_edge_cases": [
+        "送出之後才加入的共同承租人沒有簽，不能完成",
+        "起租日前一天仍能送出，當天結束時失效",
+        "同意和入帳、送出點交、排程、收回同時發生，只有一個成功（concurrency.pg.test.ts）",
+        "續約案件解除後，來源案件仍佔著房子並得再續約"
+      ]
+    }
+  }
 }
