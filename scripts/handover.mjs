@@ -88,7 +88,7 @@ export async function main(argv, client) {
       console.log(
         `待處理（委託已經無效、還沒交給屋主，業者也不能結束）：等下一個交易補上 ${s.pending_to_settle} 件` +
           `${s.handover_enabled ? '' : '（換手關著，不會補）'}、找不到屋主的組織 ${s.pending_no_owner_org} 件、出租人不是委託人 ${s.pending_lessor_changed} 件。` +
-          `屋主使用代辦帳號、由業者的管理員結束的 ${s.proxy_owner} 件。`,
+          `屋主使用代辦帳號、由業者的管理員結束的 ${s.proxy_owner} 件。沒有連到任何委託的代管租賃案件 ${s.pending_no_mandate} 件（舊資料，要人工處理）。`,
       );
       return 0;
     }
