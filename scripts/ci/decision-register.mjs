@@ -23,7 +23,7 @@ const NO_GAP = ['已做到', '照舊', '作廢'];
 const CLOSING = ['已做到', '沒驗到', '照舊', '作廢'];
 const KINDS = ['原話', '轉述', '主控解讀'];
 const LEVELS = ['逐字', '轉寫'];
-const BASIS_TYPES = ['法條', '範本', '判決', '沒有明文', '不是規則'];
+const BASIS_TYPES = ['法條', '公告事項', '範本', '判決', '沒有明文', '不是規則'];
 // 條號：第 3 條、第三條、第 3 條之 1、第 3、4、5 條、第 10 至 12 條、第 3-1 條。「第十六點」不是條號。
 const NUMBER = '[\\d０-９一二三四五六七八九十百千零〇]+(?:\\s*(?:之|-)\\s*[\\d一二三四五六七八九十]+)?';
 const CLAUSE = new RegExp(`第\\s*${NUMBER}(?:\\s*(?:[、，,]|至|到|及|和|與)\\s*(?:第\\s*)?${NUMBER})*\\s*條`);
@@ -101,9 +101,13 @@ function basisProblem(basis) {
   return null;
 }
 
-/** 這裡只看格式。那一則留言裡找不找得到這句話，每日查票時才查得到。 */
+/** 這裡只看格式。那一則留言裡找不找得到使用者的回覆（text），每日查票時才查得到。 */
 const isConfirmed = (item) =>
-  isObject(item.confirmed) && CONFIRM_SOURCE.test(item.confirmed.source ?? '') && validDate(item.confirmed.date);
+  isObject(item.confirmed) &&
+  CONFIRM_SOURCE.test(item.confirmed.source ?? '') &&
+  validDate(item.confirmed.date) &&
+  !blank(item.confirmed.text) &&
+  normalize(item.confirmed.text) !== '';
 
 /** 語音轉文字的引文一定標「轉寫」（每日查票會擋標成逐字的），所以離線看分級就夠。轉寫也含簡轉繁。 */
 const hasTranscribedQuote = (item) => list(item.quotes).some((quote) => quote?.level === '轉寫');
@@ -131,13 +135,13 @@ export function isActive(item) {
 
 function checkSourcing(item, report) {
   if (item.confirmed !== undefined && !isConfirmed(item)) {
-    report('confirmed 要寫 { "source": "#票號 comment 留言編號", "date": "YYYY-MM-DD" }');
+    report('confirmed 要寫 { "source": "#票號 comment 留言編號", "date": "YYYY-MM-DD", "text": "使用者在那一則裡的原字" }');
   }
   if (item.basis !== undefined && basisProblem(item.basis)) report(basisProblem(item.basis));
   const reason = pendingReason(item);
   if (reason && item.status !== PENDING) {
     report(
-      `${reason}，status 必須是 ${PENDING}。要啟用：把這一條的 content 與使用者的回覆貼在一則票留言，填 confirmed` +
+      `${reason}，status 必須是 ${PENDING}。要啟用：把使用者的回覆照抄在一則票留言，填 confirmed（source 指那一則，text 是回覆的原字）` +
         (item.kind === '主控解讀' ? '；或填 basis（依據哪一條）' : ''),
     );
   }
@@ -367,8 +371,8 @@ export async function checkTickets(data, fetchJson, readFile = readRepoFile) {
         const found = await sourceBody(source);
         if (found.problem) report(found.problem);
         // 排程自己的留言裡有待確認的問句，不能拿來當使用者的回覆。
-        else if (found.body.includes(REPORT_MARKER) || !normalize(found.body).includes(normalize(item.content))) {
-          report(`confirmed 指的 ${source} 裡找不到這一條的內容「${item.content}」`);
+        else if (found.body.includes(REPORT_MARKER) || !normalize(found.body).includes(normalize(item.confirmed.text))) {
+          report(`confirmed 指的 ${source} 裡找不到使用者的回覆「${item.confirmed.text}」`);
         }
       }
       const bodies = new Map();
@@ -552,9 +556,10 @@ export async function run({ raw, base, tickets = false, report = false, fetchJso
 
 const SPEC_HEADING = /^\s*(?:#{1,6}\s*)?(?:\*\*)?主控定的/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.、)])\s+/;
-const SOURCE_PREFIX = ['法：', '範：', '判：', '沒有明文，查過：'];
+const NO_LAW = '主控定，查過：'; // 法律沒有明文時用，要寫出查過的條號
+const SOURCE_PREFIX = ['法：', '公告：', '範：', '判：', NO_LAW];
 
-/** 條列結尾是不是四種來源標記之一。括號裡可以再有括號；「沒有明文」要寫出條號。 */
+/** 條列結尾是不是五種來源標記之一。括號裡可以再有括號；「主控定」要寫出查過的條號。 */
 function hasSourceMark(text) {
   const line = text.trim().replace(/。+$/, '');
   if (!line.endsWith('）')) return false;
@@ -565,7 +570,7 @@ function hasSourceMark(text) {
       const inside = line.slice(at + 1, -1);
       const prefix = SOURCE_PREFIX.find((value) => inside.startsWith(value));
       if (!prefix || blank(inside.slice(prefix.length))) return false;
-      return !prefix.startsWith('沒有明文') || CLAUSE.test(inside);
+      return prefix !== NO_LAW || CLAUSE.test(inside);
     }
   }
   return false;
@@ -609,7 +614,7 @@ export function runSpec(file, log = console.log) {
   if (!found) log('沒有找到「主控定的事」那一節。');
   else if (missing.length === 0) log('「主控定的事」每一條都有來源標記。');
   for (const { line, text } of missing) log(`第 ${line} 行缺來源標記：${text}`);
-  if (missing.length > 0) log(`結尾要寫其中一種：（法：…）（範：…）（判：…）（沒有明文，查過：第…條）`);
+  if (missing.length > 0) log(`結尾要寫其中一種：（法：…）（公告：…）（範：…）（判：…）（主控定，查過：第…條）`);
   return missing.length > 0 ? 1 : 0;
 }
 
