@@ -1,28 +1,30 @@
 {
-  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
-  "business_problem": "業者指派執業人員時，系統算現況確認附件在第幾頁用的是遮罩帳號，送簽印的是完整帳號。字寬不同時差一頁，系統會說可以送、實際送簽卻被擋（或相反）。另外，存草稿時收款帳號寫入之後若合約沒寫到，程式沒有還原帳號。",
+  "change_id": "RENT-1723-DECISION-REGISTER",
+  "business_problem": "使用者定過的事散在對話、議題與決策紀錄裡，沒有地方列出「已定、還沒做」，也沒有東西會在它被忘掉時提醒。承租人不進後台 2026-12-05 就定了，登入頁到 2026-12-28 還在。",
   "p1_success": {
-    "primary_metric": "用完整帳號與遮罩換行不同的帳號測試時，指派資料與送簽前檢查對附件頁的結論不一致，從 1 種降到 0 種；帳號寫入後合約沒寫到、卻沒有還原帳號的測試情況，從 3 種降到 0 種。",
+    "primary_metric": "已定事項有狀態、有出處、可由檢查盯著的比例，由 0% 變成 100%（57 條已定事項與 13 條主控解讀，共 70 條）；每個缺口在票的本文找得到對應的驗收句子，155 個都有。",
     "counter_metrics": [
-      "指派的回應與合約欄位出現完整帳號 0 處",
-      "送簽、預覽與送簽前檢查的行為改變 0 項",
-      "存草稿失敗時的回應不變（仍是 404）"
+      "GitHub 連線失敗擋住 PR 0 次",
+      "沒檢查到的結果被當成通過 0 次",
+      "主控解讀標成原話 0 條",
+      "缺口綁的票做完，缺口卻沒補上 0 個（靠人核對）"
     ],
-    "stop_loss_line": "測試重現不出頁碼不同，或必須讓回應帶出完整帳號、改資料結構才能完成時，停止並在議題留言。",
-    "exception_escape_hatch": "沒有改資料庫結構與既有資料。有問題時還原這個 PR 的合併即可。",
-    "error_and_edge_handling": "（1）讀不到完整帳號的身分：資料庫的讀取政策決定，照舊用遮罩算。（2）沒有存帳號：和原本相同。（3）已送簽的合約：不重新帶入平台欄位。（4）簽署方式沒寫到：和合約欄位沒寫到一樣整筆還原。",
-    "verification_timing": "修正前先跑測試確認失敗；修正後跑同一份測試、npm run verify 與手動執行的完整 CI；合併前由另一家模型盲審。",
-    "if_p_then_q": "如果指派時和送簽用同一份內容算頁碼，兩處對附件頁簽名框的結論就相同。",
+    "stop_loss_line": "檢查需要改產品程式，或必須在每張 PR 連 GitHub 才能成立時，停下並在議題留言。",
+    "exception_escape_hatch": "停用排程 workflow；或整張 PR 還原，不影響產品。",
+    "error_and_edge_handling": "缺狀態、缺口沒綁票、任一缺口的票已關、少了盤點清單裡的條目、刪條或沒寫理由的修改、解讀標成原話、逐字引文空白或標點不同、轉寫標逐字、出處指到 PR 留言、短回答沒有提問、已做到沒寫怎麼走到、畸形資料、連不到 GitHub、排程中斷或送不出結果、補報腳本各有測試。",
+    "verification_timing": "開 PR 前：先寫會失敗的測試、實際改錯資料、對 GitHub 跑一次查票、指到不通的代理跑一次。",
+    "if_p_then_q": "如果每一條已定事項都有狀態與票、而且有檢查盯著，沒做的事就不會因為沒人記得而消失。",
     "out_of_scope": [
-      "不改畫面（現在沒有畫面顯示這個結果）",
-      "不改送簽、預覽與送簽前檢查",
-      "不改資料庫結構與既有資料",
-      "不改複製草稿與續約的帳號處理"
+      "不改產品程式行為",
+      "不改畫面",
+      "不校正文件（另一張 PR）",
+      "查票不掛在 PR 上",
+      "對照表不取代 GitHub 票與決策紀錄"
     ],
-    "stakeholder_win_win": "業者之後在畫面看到這個結果時不會和送簽矛盾；收款帳號與合約不會不一致。"
+    "stakeholder_win_win": "使用者看一張表就知道哪些定了還沒做；主控開票前對表，不必重問。"
   },
   "p2_direction": {
-    "restated_problem": "讓指派資料的附件頁檢查改用送簽會印的那一份內容，完整帳號不外流；存草稿時帳號與合約同時成功或同時還原；更正沒有依據的註解。使用者 2026-12-28 核准合併，核准只涵蓋主控說明寫過的內容（存草稿失敗時，收款帳號整筆還原）。議題沒寫到的兩項實作做法是主控暫定，沒有問過使用者：（1）同一份內容包含送簽前會重新帶入的欄位，例如案件更正過的承租人 Email；（2）簽署方式沒寫到時，收款帳號也一起還原。",
+    "restated_problem": "放一份機器讀得懂的已定事項對照表，加離線檢查進現有 CI、查票放每日排程。依據使用者 2026-12-28 原話「然後確保後續不要再漏，把錯誤的地方都校正」（#1723 留言 8142203647）。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": []
   },
@@ -31,55 +33,65 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Google Gemini（High 推理模式）"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "可核對：git diff origin/dev...HEAD 只有 docs/decisions、scripts/ci/decision-register.*、.github/workflows/decision-register.yml、AGENTS.md 與 changes/。沒有 src、db、migration 與 API，整張 PR 能直接還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Google Gemini（High 推理模式）"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "沒有改產品畫面、信件與選單。會變的是主控與開票的人：開票前要先對表，改狀態要留理由。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "new_flow_usability": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有新的產品流程，屋主、業者與承租人看到的都不變。但新增了一個內部流程：每天排程查表，主控 Potato 每天早上看執行紀錄，有問題當天告訴使用者。AGENTS.md 把工程的事交給主控決定，所以先標沒有碰到；內部流程算不算這一類，repo 內的文件沒有寫。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "business_value": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有新的商業決定，只記下已經定過的事，並把主控的整理和使用者的原話分開。S22 的法定例外與「屋裡還有人住就不解除」不是這張 PR 定的，出自法規查證 ADR-0126（PR 1749，還沒併入），標主控定。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     },
     "business_viability_irreversible": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。在 28 張票的本文最下面加註驗收條件，舊內容沒有刪改，能還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
     }
   },
   "ceo_approvals": [
     {
       "risk_categories": [],
-      "decision_quote": "問：「兩個小修，檢查全過就合併，要嗎？」答：「Yes，兩個都合」（由主控轉述，兩個指 #1712 與 #1713；出處：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139065103）",
-      "approved_date": "2026-12-28"
+      "decision_quote": "",
+      "approved_date": ""
     }
   ],
   "premortem_unknowns": {
-    "author_model": "claude-opus-5-6",
-    "reviewer_model": "Google Gemini（High 推理模式）",
+    "author_model": "Anthropic Claude",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
-      "frontline_opponent": "現在沒有畫面顯示這個結果，業者感覺不到差別。價值在之後的合約頁使用這份資料時不會和送簽矛盾。",
-      "extreme_edge_tester": "用 20 個「1」的帳號，金融機構與備註湊到剛好多一行、多一頁：完整帳號與遮罩的附件頁差一頁。只有舊的轉租租賃合約同時有現況確認附件與收款帳號。",
-      "system_reality_checker": "已實讀送簽、送簽前檢查、預覽與指派四條路徑：前三條都先帶入完整帳號，只有指派的 GET 沒有。建約精靈的首屏（contract-wizard-load.ts）本來就帶入完整帳號，但用的是 withPlatformParties，不是 contractAsSent，不會刷新執業登記資料、清理委託人未記錄的勾選或清空交付日，所以和指派的 GET 不完全相同；它目前沒有正式頁面呼叫。交易只有丟例外才會回滾，原本的 404 是用回傳表示。",
-      "business_guardrail_auditor": "完整帳號多進了一條路徑的記憶體。它只傳給算頁碼的函式，不進回應、不寫回合約；測試檢查 PUT 與 GET 的回應和合約欄位，並以故意寫入帳號的改壞版本確認測試會失敗。"
+      "frontline_opponent": "表沒人更新就會過時；缺口的票一關，每日排程當天就失敗，要有人接。票的本文被別的工作階段整份改寫時，加註的驗收會消失，程式看不出來。處置：主控 Potato 每天早上直接看執行紀錄與 #1723 的那一則，當天告訴使用者；關缺口的票之前，回頭對那張票的驗收句子。",
+      "extreme_edge_tester": "首次匯入時 dev 上沒有表，基準比對擋不到少一條，所以把 70 個編號固定在檢查程式（SEED_IDS），刪 S04、刪舊補新都擋。併入後另有基準比對。擋不住：首次匯入併入前某一條被整條改寫、附一筆敷衍的 history、亂寫 reach 並拿不相干的測試當證據、引文存在但意思不是那樣。",
+      "system_reality_checker": "現在沒有任何一條標已做到。S13 原本標已做到，但自己寫著畫面沒有實際操作，改沒驗到，綁 #1746 去走畫面。S22 的催告出口和「一律擋下」有落差：催告期限過後標記視為完成點交，程式不問屋裡還有沒有人就讓人再簽；視為完成點交是租賃條例第 12 條第 1 項給的，屋裡還有人就不解除是主控定。S22 改做了一部分，界線另記 I13，自租、代管、包租、轉租都由 #1736 的驗收涵蓋，業者那一層另有 #1757，走畫面在 #1746。這次只改表與票，沒有改這個行為。S51、S52 仍是沒驗到，S53 仍是做了一部分。--tickets 實際對 GitHub 跑過並通過。排程要併入 dev 之後才會跑，沒有在 Actions 上跑過；留言用假的 GitHub 測過，補報腳本用假的 gh 測過。",
+      "business_guardrail_auditor": "repo 公開；表與票的加註只放議題上已公開的文字，推送前用字串掃過 email、金鑰與本機路徑，沒有另做全文掃描工具。公開紀錄裡的文字不保證是使用者原始發言，所以分逐字、轉寫、轉述三種。內容欄超出原話的部分移到備註或另開條目並附出處。條文依 repo 內的範本文字與 PR 1749 的查證全文，沒有重新連到全國法規資料庫，也沒有律師審過。每一類風險的判斷依據寫在 risk_classification 的 basis，都沒有對過四關引擎正本，由主控核對。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "範本 v7 改版後，測試湊好的換行位置不再造成頁碼不同。",
-        "consequence_if_ignored": "測試變成兩邊剛好相同，守不住問題。",
-        "options_ab_and_recommendation": "A（採用）：備註條數由測試自己找，找不到差一頁的內容時測試失敗並說明要調整什麼。B：寫死頁碼。"
+        "concrete_case": "引文在出處裡有，但不是使用者說的、抄錯、意思不是表上寫的，或語音、簡轉繁的文字被當成逐字、日期用了 UTC。",
+        "consequence_if_ignored": "主控的解讀被當成使用者定案，先後順序判斷錯。",
+        "options_ab_and_recommendation": "A（採用）：分逐字、轉寫、轉述三級，日期一律台北時間；逐字比對保留空白與標點，轉寫與提問的比對忽略；出處不得指到 PR 留言。意思靠審查，註記寫在別處時擋不到。B：請使用者逐條認可，成本高。"
       },
       {
-        "concrete_case": "指派的 GET 多了一次重新帶入平台欄位的查詢。",
-        "consequence_if_ignored": "讀取稍慢。沒有量測。",
-        "options_ab_and_recommendation": "A（採用）：和送簽前檢查用同一個函式，內容才保證相同。B：只補帳號，更正過的 Email 仍可能不同。"
+        "concrete_case": "票開著，但驗收沒有蓋住缺口，做完關票後缺口就消失。實際發生：S09 的登入落點只寫在 #1616 的留言；S41 的簡訊不在 #218 的本文；S42 的連續 10 次不在 #1278；S22 的催告出口沒有票。同一種錯全表再掃，另有缺口指到 9 份沒有驗收條件的規格。",
+        "consequence_if_ignored": "排程全部通過，事情還是漏掉。",
+        "options_ab_and_recommendation": "A（採用）：155 個缺口逐一打開票，找出本文裡對應的驗收句子，用腳本比對句子真的在票上；沒有的加註進本文或改指實作票，整張表貼在 PR 留言。之後的負責方式：開缺口的人找出句子，審查的人抽查，關票的人關票前對一次；README 已寫成規則。B：把驗收句子放進表、由每日排程比對，本文被改寫就會失敗；這次沒有做，列給主控決定。"
+      },
+      {
+        "concrete_case": "排程沒啟動、啟動後中斷或超時、查完但留言送不出去，舊的通過留著，沒有人知道。",
+        "consequence_if_ignored": "回到沒人主動告知的狀態。",
+        "options_ab_and_recommendation": "A（採用）：開始查之前先把留言改成檢查中；中斷、超時、送不出去由補報步驟改成未解決；主控 Potato 每天早上直接看 Actions 執行紀錄，不只看留言。保證不了：排程沒被觸發、連不上 GitHub、執行機掛掉，這三種只能靠看執行紀錄。B：只靠留言。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後由建置者填寫，不是開工前做的。另一家模型在隔離盲審定稿之後才讀這一份，結論 PASS（審查 commit ab6c9399）：風險分類正確，既有處理方式站得住。審查者指出一處說法不準（system_reality_checker 寫建約精靈「不受影響」），已照報告改準。另列出漏掉的情境：（1）存草稿的寫入階段以後若有人改用回傳 4xx，會重演只寫一半，目前只靠註解提醒；（2）不需要現況確認附件的合約，指派的 GET 仍會載入完整帳號；（3）並行存草稿與頁數重算的交互沒有納入，現行程式與測試已守住；（4）已送簽的合約不帶 ?only=printed 查詢時，仍會載入完整帳號。補強建議由主控決定不在這張做。原文：https://github.com/champagne5722/rent-poc/pull/1712#issuecomment-8139498461"
+    "premortem_review_summary": "由另一家模型審過（實作之後才審，不是開工前）。第三次隔離盲審時 FAIL 4 項，修正後同一位審查者延續複查，最後卡住的一處（#1746 的 S13 驗收）確認 PASS。排程還沒有在 Actions 上實際跑過，人工接手也還沒驗證，都照實留著。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280"
   }
 }

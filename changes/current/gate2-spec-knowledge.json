@@ -1,42 +1,43 @@
 {
-  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
-  "spec_summary": "GET /api/contracts/[id]/practitioners 算現況確認附件頁碼時，改用送簽時會印的那一份（contractAsSent 加 withPayeeAccount）。PUT /api/contracts/[id] 在收款帳號寫入之後，合約欄位或簽署方式沒寫到時丟例外回滾，回應仍是 404。maskAccountNumber 的註解改成字數相同、字寬不同。",
+  "change_id": "RENT-1723-DECISION-REGISTER",
+  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
   "out_of_scope": [
-    "畫面",
-    "送簽、預覽與送簽前檢查",
-    "資料庫結構與既有資料",
-    "複製草稿與續約的帳號處理"
+    "不改產品程式行為",
+    "不改畫面",
+    "不校正文件（另一張 PR）",
+    "查票不掛在 PR 上",
+    "對照表不取代 GitHub 票與決策紀錄"
   ],
   "system_impact_table": [
     {
-      "module": "src/app/api/contracts/[id]/practitioners/route.ts、src/lib/practitioner-assignment/payload.ts",
+      "module": "docs/decisions/",
       "status": "modify",
-      "conflict_notes": "多一個只用來算頁碼的 previewContract；回應形狀不變。"
+      "conflict_notes": "新增。"
     },
     {
-      "module": "src/app/api/contracts/[id]/route.ts",
+      "module": "scripts/ci/decision-register.mjs 與測試",
       "status": "modify",
-      "conflict_notes": "帳號寫入之後的兩個 404 改用丟例外表示；回應不變。"
+      "conflict_notes": "新增，只用 Node 內建模組。"
     },
     {
-      "module": "src/lib/contract-wizard-load.ts",
+      "module": ".github/workflows/decision-register.yml",
       "status": "modify",
-      "conflict_notes": "傳入原本就有的完整帳號版本，行為不變。"
+      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
     },
     {
-      "module": "src/lib/lease-payment-terms/terms.ts",
+      "module": "AGENTS.md",
       "status": "modify",
-      "conflict_notes": "只改註解。"
+      "conflict_notes": "加一小節。"
     },
     {
-      "module": "送簽、預覽、送簽前檢查",
+      "module": "gates.yml、ci-deploy.yml、src、db",
       "status": "unaffected",
-      "conflict_notes": "沒有改。"
+      "conflict_notes": "不改；離線檢查經現有 script-tests。"
     },
     {
-      "module": "changes/",
-      "status": "modify",
-      "conflict_notes": "#1686、#1711、#1713 都已合併進 dev，這個分支已併入。changes/current/ 留這張的；error-history.json 結轉 PE-RENT-006（第 2 次）、012、013，編號和 dev 相同。它們的程式和這張沒有改到同一個檔。"
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用。"
     }
   ],
   "knowledge_citations": [
@@ -51,7 +52,7 @@
       "recorded_sha256": "fa1648ad0fa4799d9e6ba4c58d38656cee247c47f7d41cbcf18fc5f5ba8d501d"
     },
     {
-      "rule_id": "GLOSSARY-SSOT-01",
+      "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
       "recorded_sha256": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
     }
@@ -62,5 +63,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "修正既有行為，沒有新增模組、流程或畫面。"
+  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
+  "external_benchmark": null
 }

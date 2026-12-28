@@ -1,36 +1,16 @@
 {
-  "change_id": "RENT-1567-ASSIGNMENT-ANNEX-PAGE",
+  "change_id": "RENT-1723-DECISION-REGISTER",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-014",
-      "trigger_condition": "指派執業人員時用遮罩帳號算附件頁碼，和送簽差一頁（#1567）",
-      "root_cause": "註解寫「PDF 的換行和完整帳號相同」但沒有查證，字寬其實不同；#1336 改送簽與預覽印完整帳號時漏了指派這條路徑",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.assignment-pages.route.test.ts"
-    },
-    {
-      "id": "PE-RENT-015",
-      "trigger_condition": "存草稿時收款帳號寫入之後，合約沒寫到卻用回傳 404 表示失敗，交易照樣提交（#1567）",
-      "root_cause": "交易只有丟例外才會回滾，寫入之後的失敗沿用了寫入之前的回傳寫法",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.lease-payment.route.test.ts"
-    },
-    {
-      "id": "PE-RENT-016",
-      "trigger_condition": "雲端容器跑 npm run verify 時指定了 Node 26，實際三次都用 Node 22，並在公開的 PR 寫成 Node 26（已更正）",
-      "root_cause": "scripts/verify.sh 會把 /usr/local/bin 放到 PATH 前面，蓋掉指定的 Node；只看自己設定的 PATH，沒有核對 verify 實際用的版本。和 PE-RENT-009 同樣是沒有先確認 Node 版本，但觸發的地方不同，所以分開記",
+      "id": "PE-RENT-080",
+      "trigger_condition": "對照表的缺口綁了開著的票，但票的本文沒有驗收條件蓋住它：只寫在留言、票是沒有驗收的規格，或表上的說法超出原話與證據（#1723 的對照表第三次盲審退回）",
+      "root_cause": "只檢查票開著、引文存在，沒有逐一打開票問「這一句做完，缺口就補上了嗎」；把範圍補在留言就當成票已涵蓋",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "new_check_or_test_ref": "只加了一部分：scripts/ci/decision-register.test.mjs 擋下缺口指到那 9 份規格。驗收句子蓋不蓋得住仍靠人，規則寫在 docs/decisions/README.md"
     }
   ]
 }
