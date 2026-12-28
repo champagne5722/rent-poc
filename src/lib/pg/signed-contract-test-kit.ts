@@ -1,4 +1,4 @@
-import { openCaseLedger, type LeaseTerms } from '../case-ledger';
+import { openCaseLedger, type LeaseTerms, type OpenCaseLedgerResult } from '../case-ledger';
 import { newUlid } from './ulid';
 import type { OrgTx } from './with-tx';
 
@@ -21,10 +21,10 @@ export type SignCaseOptions =
   /** 紙本簽署。signedOn 是業者登記的簽署日，partyId 是上傳的人。 */
   | { method: 'paper'; signedOn: string; partyId: string; kind?: 'lease' | 'master_lease' | 'sublease' };
 
-/** 簽好合約再開帳（押金台帳與應收期別），和正式流程的結果相同。signing 不傳時雙方現在在線上簽完；null 是沒有合約，只開帳。 */
-export async function openSignedCaseLedger(tx: OrgTx, caseId: string, terms: LeaseTerms, signing?: SignCaseOptions | null): Promise<void> {
+/** 簽好合約再開帳（押金台帳與應收期別），和正式流程的結果相同。signing 不傳時雙方現在在線上簽完；null 是沒有合約，只開帳。回傳 openCaseLedger 的結果。 */
+export async function openSignedCaseLedger(tx: OrgTx, caseId: string, terms: LeaseTerms, signing?: SignCaseOptions | null): Promise<OpenCaseLedgerResult> {
   if (signing !== null) await signCaseContract(tx, caseId, signing);
-  await openCaseLedger(tx, caseId, terms);
+  return openCaseLedger(tx, caseId, terms);
 }
 
 /** 替案件建一份已簽完的合約，掛成案件目前的合約；案件已經有合約時，把那一份簽完。回傳合約編號。 */

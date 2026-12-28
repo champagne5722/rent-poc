@@ -9,6 +9,7 @@ import { asSeed, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { confirmReceipt } from './confirm-receipt';
+import { postJournal } from './post';
 import type { ReceiptCandidate } from './receipt-types';
 
 // #1721：入帳日期與押金金額填錯時擋下。
@@ -238,6 +239,22 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
       expect((await confirm(caseId, { amount: 30000 })).ok).toBe(true);
       expect(await confirm(caseId, { amount: 10001 })).toEqual(over(60000, 50000));
       expect((await confirm(caseId, { amount: 10000 })).ok).toBe(true);
+      expect(await balance(caseId)).toBe(60000);
+    });
+
+    it('扣抵或返還之後再收：看目前餘額，不看累計已收；補回差額能登錄，多 1 元擋下', async () => {
+      const caseId = await newCase();
+      expect((await confirm(caseId, { amount: 60000 })).ok).toBe(true);
+      const post = async (eventType: string, payload: Record<string, unknown>) =>
+        expect((await inOrg(async (tx) => postJournal(tx, { eventType, eventId: newUlid(), caseId, effectiveDate: await databaseDay(tx, 0), payload }))).ok).toBe(true);
+
+      await post('deposit_deducted', { amount: 8000 });
+      expect(await confirm(caseId, { amount: 8001 })).toEqual(over(60000, 52000));
+      expect((await confirm(caseId, { amount: 8000 })).ok).toBe(true);
+
+      await post('deposit_returned', { paymentAccountId: org.accountId, amount: 5000 });
+      expect(await confirm(caseId, { amount: 5001 })).toEqual(over(60000, 55000));
+      expect((await confirm(caseId, { amount: 5000 })).ok).toBe(true);
       expect(await balance(caseId)).toBe(60000);
     });
 
