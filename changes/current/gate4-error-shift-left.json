@@ -1,16 +1,16 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
+  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-080",
-      "trigger_condition": "對照表的缺口綁了開著的票，但票的本文沒有驗收條件蓋住它：只寫在留言、票是沒有驗收的規格，或表上的說法超出原話與證據（#1723 的對照表第三次盲審退回）",
-      "root_cause": "只檢查票開著、引文存在，沒有逐一打開票問「這一句做完，缺口就補上了嗎」；把範圍補在留言就當成票已涵蓋",
+      "id": "PE-RENT-1767-01",
+      "trigger_condition": "把畫面還做不到的例子記成缺口時，指定的失敗原因寫得太寬（例如「沒有寫：…樓層別」），連測試資料自己漏填的面積也一起被當成產品缺口",
+      "root_cause": "只確認了缺口會被認出來，沒有確認別的退步不會被它蓋住",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": false,
-      "new_check_or_test_ref": "只加了一部分：scripts/ci/decision-register.test.mjs 擋下缺口指到那 9 份規格。驗收句子蓋不蓋得住仍靠人，規則寫在 docs/decisions/README.md"
+      "new_check_or_test_ref": "缺口的樣式已改成比對整句；原因不對就算失敗由 scripts/ci/demo-walkthrough-core.test.mjs 檢查，樣式夠不夠嚴仍靠審查"
     }
   ]
 }

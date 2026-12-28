@@ -1,68 +1,73 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
+  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "對照表的單元測試",
+      "item": "現有九步在示範站重跑",
       "status": "verified",
-      "proof_ref": "node --test scripts/ci/decision-register.test.mjs（Node 26.15.1）：41 項，40 通過、0 失敗、1 略過（dev 上還沒有對照表可比）。前兩次退回時先失敗再通過的紀錄見前一位的留言；這一次新增 1 項，檢查 S13、S18、S22 與缺口不得指到規格"
+      "proof_ref": "GitHub Actions 執行 52276495979（demo-walkthrough，九步全走，示範站版本 9b7c26de8）：30 步通過，約 4 分 58 秒，用 1 份簽署沙盒額度"
     },
     {
-      "item": "其他腳本測試",
+      "item": "新檢查先失敗",
       "status": "verified",
-      "proof_ref": "hooks 247 通過；ci 930 項，924 通過、0 失敗、6 略過；demo-reset 57 通過；heavy.test.sh、scratch-data.test.sh 通過；兩個改到的 .mjs 通過 eslint。pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），在 origin/dev 23d8eda 上也是 78 通過、1 失敗"
+      "proof_ref": "本機改壞模式：34 項都因為指定的原因失敗，其他步驟都通過。GitHub Actions 的執行編號寫在 PR 1779 的本文"
     },
     {
-      "item": "對 GitHub 查票與原話",
+      "item": "新檢查後通過",
       "status": "verified",
-      "proof_ref": "--tickets 結束碼 0"
+      "proof_ref": "本機照正常條件：兩條走查與彙整都通過，5 步是缺口。GitHub Actions 的執行編號寫在 PR 1779 的本文"
     },
     {
-      "item": "每個缺口對到票的驗收句子",
+      "item": "走查核心與工作流程的靜態檢查",
       "status": "verified",
-      "proof_ref": "155 個缺口、83 張票，腳本比對每一句都在票的本文、票都開著；句子是不是真的蓋住缺口是人判斷的，還沒有別人複核"
+      "proof_ref": "node --test scripts/ci/*walkthrough*.test.mjs：111 項通過、0 失敗；型別檢查與 eslint 通過"
     },
     {
-      "item": "票的加註沒有改到原文",
-      "status": "verified",
-      "proof_ref": "28 張票加註前後比對，文字相同；差別只有平台把全形空白換成半形、頁尾簽名移到最下面，以及 #1745 原本壞掉的連結多了兩個反引號"
-    },
-    {
-      "item": "從畫面走過",
+      "item": "新步驟在示範站上執行",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "這次沒有操作任何畫面；沒走過的條目標沒驗到，綁 #1746 或 #1278"
+      "proof_ref": "示範站走查只跑 demo 分支上的程式，這張 PR 併入並部署之前不能跑；沒有推 demo，也沒有繞過"
     },
     {
-      "item": "條文",
+      "item": "逾時與 90 天刪除",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "租賃條例第 12 條依 PR 1749 的查證全文與 repo 內的範本文字；全國法規資料庫在這個環境連不到，沒有重新核對"
+      "proof_ref": "F01-C03-E03、F17-C02-E04 不能等時間，只有既有的自動測試：src/lib/ownership/business-days.test.ts、src/app/api/inquiries/inquiries.route.test.ts"
     },
     {
-      "item": "排程在 GitHub Actions 上執行與留言",
+      "item": "承租人收到看屋時間的信",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "workflow 併入 dev 之後才能手動或排程執行；留言用假的 GitHub 測過，補報腳本用假的 gh 測過"
+      "proof_ref": "平台還沒有真的寄信（#218、#1739）"
+    },
+    {
+      "item": "本機出現過一次不動產清單空白",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "正常條件的一次本機執行，第 1 步停在空白的不動產清單超過 40 秒；同一份程式重跑通過，伺服器紀錄沒有錯誤，原因不明"
     }
   ],
-  "senior_pm_perspective": "表的價值在每次開票前真的去對。檢查只保證每一條有狀態、有票、票還開著，不保證排得上時間。",
+  "senior_pm_perspective": "最有用的是「例子對照」：每件事不再只有一個做好了，而是逐例看得到通過、缺口或沒有執行。要先決定的是用詞（新詢問或待聯絡），其他缺口都已有票。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "整份隔離盲審是第三次（commit 069351ee，FAIL 6 項），審查者聲明沒有讀 PR 1734、1724 的本文與留言、changes 資料夾、commit 說明與其他審查報告。修正後由同一位審查者延續複查 b253a5f3，只剩 #1746 的 S13 一句，改寫後確認 PASS。假合規的檢查寫在延續複查：查到 #1728 的出售實作票還沒拆，表上已照實寫。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280\n\nPASS\n同一位審查者延續複查：#1746 的 S13 驗收已改為以分租單位為來源時，新單位與其同層，不要求拒絕。\n這與 `registry.create_sublet_unit` 使用來源錨點建立同層單位，以及「單位底下不再分單位」的決定一致。\n這是靜態核對；未實際操作畫面或執行 API。審查登記與分類正本不在本次確認範圍。\n實際使用模型：gpt-6.1-terra，effort=high。\n"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "對照表 70 條、離線檢查、每日查票；155 個缺口都對到票的驗收句子。文件校正在另一張 PR。",
+      "ceo_requirement": "每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」",
+      "delivered_evidence": "33 個例子都有對應的步驟或寫明的缺口；示範站上的新步驟要等部署後才跑得到",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "照使用者的方式從畫面走到底，不用程式代送",
+      "delivered_evidence": "都在畫面上操作；例外是登記設備（畫面沒有入口）與執行機內的簽署（示範站走簽署沙盒），兩步都標明用 API 代替",
       "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": null
   }
 }

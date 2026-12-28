@@ -696,7 +696,9 @@ test(MAIN_TEST, async ({ browser }) => {
     };
     /** 手機存進了草稿，但畫面沒有這個欄位（住宅租賃範本 v7 的畫面還沒做）。 */
     const phonePrefilled = async () => {
-      await expect(ownerPage.getByLabel(/承租人.*(手機|電話)/).first(), '草稿帶入詢問人的手機').toHaveValue(/0912-?345-?678/, { timeout: 10_000 });
+      const phone = ownerPage.getByLabel(/承租人.*(手機|電話)/);
+      expect(await phone.count(), '草稿頁沒有承租人手機的欄位').toBeGreaterThan(0);
+      await expect(phone.first(), '草稿帶入詢問人的手機').toHaveValue(/0912-?345-?678/, { timeout: 10_000 });
     };
     /** 交付日填 days 天，回文件頁看能不能送簽，再回續編頁。 */
     const reviewNotOver = (days: number) => async () => {
@@ -715,7 +717,7 @@ test(MAIN_TEST, async ({ browser }) => {
       ['6. 草稿帶入詢問人的姓名與 Email', tenantPrefilled, { examples: ['F05-C01-E02'] }],
       ['6. 草稿帶入詢問人的手機', phonePrefilled, {
         examples: ['F05-C01-E02'],
-        knownGap: { issue: '#1534', what: '手機存進了草稿，草稿頁卻沒有這個欄位：要等住宅租賃範本 v7 的簽約頁', because: /草稿帶入詢問人的手機/ },
+        knownGap: { issue: '#1534', what: '手機存進了草稿，草稿頁卻沒有這個欄位：要等住宅租賃範本 v7 的簽約頁', because: /草稿頁沒有承租人手機的欄位/ },
       }],
       ['6. 草稿：選線上簽署', () => chooseOnline(ownerPage, { reviewRequired: true })],
       ['6. 草稿：填契約欄位', async () => {

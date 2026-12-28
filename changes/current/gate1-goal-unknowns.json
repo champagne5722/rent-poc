@@ -1,61 +1,64 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "business_problem": "使用者定過的事散在對話、議題與決策紀錄裡，沒有地方列出「已定、還沒做」，也沒有東西會在它被忘掉時提醒。承租人不進後台 2026-12-05 就定了，登入頁到 2026-12-28 還在。",
+  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
+  "business_problem": "現有走查只證明一條走得通的路。擋得住的規則、看屋時間、紙本簽、下架有沒有真的做到，只能看一個「做好了」，不知道每件事的證據在哪裡。",
   "p1_success": {
-    "primary_metric": "已定事項有狀態、有出處、可由檢查盯著的比例，由 0% 變成 100%（57 條已定事項與 13 條主控解讀，共 70 條）；每個缺口在票的本文找得到對應的驗收句子，155 個都有。",
+    "primary_metric": "9 件事的 33 個例子，每一個都有結果：照使用者的方式從畫面走到底並核對，或寫明缺口與票號。每個新檢查都有「先失敗」與「後通過」兩個執行編號。",
     "counter_metrics": [
-      "GitHub 連線失敗擋住 PR 0 次",
-      "沒檢查到的結果被當成通過 0 次",
-      "主控解讀標成原話 0 條",
-      "缺口綁的票做完，缺口卻沒補上 0 個（靠人核對）"
+      "為了變綠而放寬的例子 0 個",
+      "改壞條件後仍然通過的檢查 0 個",
+      "用程式代送、卻寫成從畫面做的步驟 0 個",
+      "簽署沙盒一次執行超過 1 份的次數 0",
+      "驗收總時間超過 50 分鐘的次數 0"
     ],
-    "stop_loss_line": "檢查需要改產品程式，或必須在每張 PR 連 GitHub 才能成立時，停下並在議題留言。",
-    "exception_escape_hatch": "停用排程 workflow；或整張 PR 還原，不影響產品。",
-    "error_and_edge_handling": "缺狀態、缺口沒綁票、任一缺口的票已關、少了盤點清單裡的條目、刪條或沒寫理由的修改、解讀標成原話、逐字引文空白或標點不同、轉寫標逐字、出處指到 PR 留言、短回答沒有提問、已做到沒寫怎麼走到、畸形資料、連不到 GitHub、排程中斷或送不出結果、補報腳本各有測試。",
-    "verification_timing": "開 PR 前：先寫會失敗的測試、實際改錯資料、對 GitHub 跑一次查票、指到不通的代理跑一次。",
-    "if_p_then_q": "如果每一條已定事項都有狀態與票、而且有檢查盯著，沒做的事就不會因為沒人記得而消失。",
+    "stop_loss_line": "新檢查要改產品程式才能成立，或示範站需要用改壞模式才能驗時，停下並在議題留言。",
+    "exception_escape_hatch": "還原這張 PR。只有走查、它的工作流程與說明文件，不影響產品。",
+    "error_and_edge_handling": "改壞模式不得對示範站執行；失敗的原因和指定的不同時不算「先失敗」；缺口補上之後那一步會失敗並提醒更新；第二條走查登錄的每一間都會收拾刊登，中途失敗也收拾；兩條走查的收拾紀錄不互相覆蓋。",
+    "verification_timing": "開 PR 前在本機照正常條件與改壞模式各跑一輪；開 PR 後在 GitHub Actions 各跑一輪取得執行編號；併入並部署後才能在示範站跑新步驟。",
+    "if_p_then_q": "如果每個例子都有自己的結果與先失敗的紀錄，使用者就能逐件看到做到哪裡，不必相信一個總結。",
     "out_of_scope": [
-      "不改產品程式行為",
-      "不改畫面",
-      "不校正文件（另一張 PR）",
-      "查票不掛在 PR 上",
-      "對照表不取代 GitHub 票與決策紀錄"
+      "不改產品程式與畫面",
+      "不改執行頻率與部署後驗收",
+      "不清除示範站資料",
+      "不更新 capabilities.json（不在這個 repo，由主控接回）"
     ],
-    "stakeholder_win_win": "使用者看一張表就知道哪些定了還沒做；主控開票前對表，不必重問。"
+    "stakeholder_win_win": "使用者逐件看得到證據；主控拿編號對照就能接回清單；缺口直接連到票。"
   },
   "p2_direction": {
-    "restated_problem": "放一份機器讀得懂的已定事項對照表，加離線檢查進現有 CI、查票放每日排程。依據使用者 2026-12-28 原話「然後確保後續不要再漏，把錯誤的地方都校正」（#1723 留言 8142203647）。",
-    "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": []
+    "restated_problem": "加長既有的屋主自租走查，另加一條不用簽署額度的「規則與紙本簽」。依據使用者 2026-12-28 原話：每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」（#1767）。",
+    "conversation_alignment_confirmed": false,
+    "unasked_assumptions_treated_as_decided": [
+      "例子說詢問的狀態是「新詢問」，畫面寫「待聯絡」：先記成缺口，沒有替使用者決定用哪個詞",
+      "例子沒說缺口要不要讓走查變紅：先做成不變紅、但不算通過，並在摘要單獨列出"
+    ]
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff origin/dev...HEAD 只有 docs/decisions、scripts/ci/decision-register.*、.github/workflows/decision-register.yml、AGENTS.md 與 changes/。沒有 src、db、migration 與 API，整張 PR 能直接還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "reviewer_model": "",
+      "basis": "只改 e2e/walkthrough、scripts/ci 的走查核心與測試、兩支走查工作流程、兩份說明與 changes/。沒有 src、db、migration。這是作者自己的判斷，還沒有主控或另一家模型確認。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "沒有改產品畫面、信件與選單。會變的是主控與開票的人：開票前要先對表，改狀態要留理由。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "reviewer_model": "",
+      "basis": "沒有改任何畫面。會變的是走查摘要：多了先失敗、缺口與例子對照三段。這是作者自己的判斷，還沒有主控或另一家模型確認。"
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的產品流程，屋主、業者與承租人看到的都不變。但新增了一個內部流程：每天排程查表，主控 Potato 每天早上看執行紀錄，有問題當天告訴使用者。AGENTS.md 把工程的事交給主控決定，所以先標沒有碰到；內部流程算不算這一類，repo 內的文件沒有寫。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "basis": "沒有新的產品流程。這是作者自己的判斷，還沒有主控或另一家模型確認。"
     },
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的商業決定，只記下已經定過的事，並把主控的整理和使用者的原話分開。S22 的法定例外與「屋裡還有人住就不解除」不是這張 PR 定的，出自法規查證 ADR-0126（PR 1749，還沒併入），標主控定。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "basis": "沒有新的商業決定。這是作者自己的判斷，還沒有主控或另一家模型確認。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。在 28 張票的本文最下面加註驗收條件，舊內容沒有刪改，能還原。主控 Potato 2026-12-28 對過四關引擎的分類標籤：這張沒有碰到核心或不可逆的資料結構、新的產品流程、商業價值與商業上不可逆。"
+      "basis": "沒有付費、刪除資料或對外發佈。示範站多出的是走查自己建的假資料，刊登會下架。這是作者自己的判斷，還沒有主控或另一家模型確認。"
     }
   },
   "ceo_approvals": [
@@ -67,31 +70,31 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "OpenAI gpt-6.1-terra",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "表沒人更新就會過時；缺口的票一關，每日排程當天就失敗，要有人接。票的本文被別的工作階段整份改寫時，加註的驗收會消失，程式看不出來。處置：主控 Potato 每天早上直接看執行紀錄與 #1723 的那一則，當天告訴使用者；關缺口的票之前，回頭對那張票的驗收句子。",
-      "extreme_edge_tester": "首次匯入時 dev 上沒有表，基準比對擋不到少一條，所以把 70 個編號固定在檢查程式（SEED_IDS），刪 S04、刪舊補新都擋。併入後另有基準比對。擋不住：首次匯入併入前某一條被整條改寫、附一筆敷衍的 history、亂寫 reach 並拿不相干的測試當證據、引文存在但意思不是那樣。",
-      "system_reality_checker": "現在沒有任何一條標已做到。S13 原本標已做到，但自己寫著畫面沒有實際操作，改沒驗到，綁 #1746 去走畫面。S22 的催告出口和「一律擋下」有落差：催告期限過後標記視為完成點交，程式不問屋裡還有沒有人就讓人再簽；視為完成點交是租賃條例第 12 條第 1 項給的，屋裡還有人就不解除是主控定。S22 改做了一部分，界線另記 I13，自租、代管、包租、轉租都由 #1736 的驗收涵蓋，業者那一層另有 #1757，走畫面在 #1746。這次只改表與票，沒有改這個行為。S51、S52 仍是沒驗到，S53 仍是做了一部分。--tickets 實際對 GitHub 跑過並通過。排程要併入 dev 之後才會跑，沒有在 Actions 上跑過；留言用假的 GitHub 測過，補報腳本用假的 gh 測過。",
-      "business_guardrail_auditor": "repo 公開；表與票的加註只放議題上已公開的文字，推送前用字串掃過 email、金鑰與本機路徑，沒有另做全文掃描工具。公開紀錄裡的文字不保證是使用者原始發言，所以分逐字、轉寫、轉述三種。內容欄超出原話的部分移到備註或另開條目並附出處。條文依 repo 內的範本文字與 PR 1749 的查證全文，沒有重新連到全國法規資料庫，也沒有律師審過。每一類風險的判斷依據寫在 risk_classification 的 basis，都沒有對過四關引擎正本，由主控核對。"
+      "frontline_opponent": "走查變長，失敗一步就要有人看。缺口票關了沒人更新走查時，那一步會失敗並寫出票號，不會默默留著舊說法。",
+      "extreme_edge_tester": "改壞的條件可能因為別的原因失敗而被當成有效，所以每一項都要指定失敗原因，原因不對就標出來。步驟逾時一律不算如預期失敗。",
+      "system_reality_checker": "示範站走查只跑 demo 分支上的程式，新步驟在併入並部署前沒有在示範站跑過；現在的證據來自 GitHub Actions 執行機內的站，簽署是模擬。示範站的地圖、照片儲存與速度不同，第一次跑可能要調等待時間。",
+      "business_guardrail_auditor": "repo 公開：資料全是假名與 example.com，摘要會遮掉 email 與連結，這次補上網址裡編碼過的 email。確認連結只存在走查的記憶體裡，不寫進紀錄；截圖裡的畫面也不顯示連結網址。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "引文在出處裡有，但不是使用者說的、抄錯、意思不是表上寫的，或語音、簡轉繁的文字被當成逐字、日期用了 UTC。",
-        "consequence_if_ignored": "主控的解讀被當成使用者定案，先後順序判斷錯。",
-        "options_ab_and_recommendation": "A（採用）：分逐字、轉寫、轉述三級，日期一律台北時間；逐字比對保留空白與標點，轉寫與提問的比對忽略；出處不得指到 PR 留言。意思靠審查，註記寫在別處時擋不到。B：請使用者逐條認可，成本高。"
+        "concrete_case": "第二條走查第一次在示範站跑時，因為網路或照片處理較慢而逾時。",
+        "consequence_if_ignored": "示範站走查變紅，被當成產品壞了。",
+        "options_ab_and_recommendation": "A（採用）：併入部署後先手動跑一次「走到送簽前」，照實際時間調整，再談自動執行。B：先把所有等待加長，會讓真的壞掉時更慢才知道。"
       },
       {
-        "concrete_case": "票開著，但驗收沒有蓋住缺口，做完關票後缺口就消失。實際發生：S09 的登入落點只寫在 #1616 的留言；S41 的簡訊不在 #218 的本文；S42 的連續 10 次不在 #1278；S22 的催告出口沒有票。同一種錯全表再掃，另有缺口指到 9 份沒有驗收條件的規格。",
-        "consequence_if_ignored": "排程全部通過，事情還是漏掉。",
-        "options_ab_and_recommendation": "A（採用）：155 個缺口逐一打開票，找出本文裡對應的驗收句子，用腳本比對句子真的在票上；沒有的加註進本文或改指實作票，整張表貼在 PR 留言。之後的負責方式：開缺口的人找出句子，審查的人抽查，關票的人關票前對一次；README 已寫成規則。B：把驗收句子放進表、由每日排程比對，本文被改寫就會失敗；這次沒有做，列給主控決定。"
+        "concrete_case": "例子和畫面用詞不同（新詢問、待聯絡）。",
+        "consequence_if_ignored": "清單和畫面各說各的，之後每次對照都要重新解釋。",
+        "options_ab_and_recommendation": "A（建議）：例子改成畫面的「待聯絡」，它說出屋主該做的事。B：畫面改成「新詢問」。由使用者決定，決定前記成缺口。"
       },
       {
-        "concrete_case": "排程沒啟動、啟動後中斷或超時、查完但留言送不出去，舊的通過留著，沒有人知道。",
-        "consequence_if_ignored": "回到沒人主動告知的狀態。",
-        "options_ab_and_recommendation": "A（採用）：開始查之前先把留言改成檢查中；中斷、超時、送不出去由補報步驟改成未解決；主控 Potato 每天早上直接看 Actions 執行紀錄，不只看留言。保證不了：排程沒被觸發、連不上 GitHub、執行機掛掉，這三種只能靠看執行紀錄。B：只靠留言。"
+        "concrete_case": "合約草稿的設備要先登記動產，畫面卻沒有登記的入口，走查用 API 備資料。",
+        "consequence_if_ignored": "看起來設備帶得進草稿，使用者實際上卻登記不了。",
+        "options_ab_and_recommendation": "A（採用）：那一步標明用 API 代替，並寫進缺口。B：拿掉設備的檢查，會少驗一項例子。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "由另一家模型審過（實作之後才審，不是開工前）。第三次隔離盲審時 FAIL 4 項，修正後同一位審查者延續複查，最後卡住的一處（#1746 的 S13 驗收）確認 PASS。排程還沒有在 Actions 上實際跑過，人工接手也還沒驗證，都照實留著。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": "PENDING：還沒有給另一家模型審。作者不能自己審。"
   }
 }

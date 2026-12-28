@@ -83,7 +83,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   const TENANT = { name: `測試紙本承租人${sfx}`, phone: '0912-345-678', email: `walk-rules-tenant-${sfx}@example.com` };
   const form = {
     first: { name: NAME.first, address: ADDRESS.first, rent: 18000, buildingNo: buildingNos.wrong },
-    second: { name: NAME.second, address: ADDRESS.second, rent: 20000, buildingNo: buildingNos.second },
+    second: { name: NAME.second, address: ADDRESS.second, rent: 20000, area: '12.5', buildingNo: buildingNos.second },
     other: { name: NAME.other, address: ADDRESS.other, rent: 18000, buildingNo: buildingNos.shared },
     broken: { name: NAME.broken, address: ADDRESS.broken, rent: 18000, buildingNo: buildingNos.broken },
   };
@@ -126,7 +126,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   }, {
     keepGoing: true,
     examples: ['F01-C01-E04'],
-    knownGap: { issue: '#1618、#1614', what: '登錄頁還在問型態與預設租金，登錄完也沒有問「現在誰在用」', because: /登錄頁還在問：型態、預設租金/ },
+    knownGap: { issue: '#1618、#1614', what: '登錄頁還在問型態與預設租金，登錄完也沒有問「現在誰在用」', because: /^登錄頁還在問：型態、預設租金（元\/月）$/ },
   });
 
   let otherId = '';
@@ -269,7 +269,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     examples: ['F01-C01-E03', 'F01-C03-E01'],
     label: '別人先填同一個建號擋不住：核對通過後，物件成立在交謄本的屋主名下，另一位仍是待交謄本',
     broken: '營運者還沒判定通過就檢查',
-    because: /核對通過後離開登錄申請清單|登錄申請清單沒有/,
+    because: /登錄申請清單沒有/,
     check: async () => {
       await expectInRegistrations(on(A()), NAME.first, null);
       await visit(A(), `/properties/${firstId}`);
@@ -386,6 +386,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     check: listingRules('36001', DESCRIPTION_BANNED),
   };
   await failFirst(b, broken, listingGuard, listingRules('36000', DESCRIPTION_BANNED));
+  await failFirst(b, broken, { ...listingGuard, broken: '說明改成正常的文字', because: /說明寫「廣告僅供參考」存不進去/ }, listingRules('36001', '測試用刊登'));
   await verify(b, listingGuard);
 
   await b.step('刊登：填正確的租金、押金、屋齡與法定用途，標位置，儲存', 'screen', async () => {
@@ -487,7 +488,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   }, {
     keepGoing: true,
     examples: ['F17-C01-E05'],
-    knownGap: { issue: '#1771', what: '租屋頁沒有樓層別；面積沒填時整項不出現', because: /租屋頁沒有寫：.*樓層別/ },
+    knownGap: { issue: '#1771', what: '租屋頁沒有樓層別', because: /^租屋頁沒有寫：樓層別$/ },
   });
 
   // ---- 看屋時間擋得住的輸入（F17-C02-E03） ----
@@ -498,17 +499,17 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await A().waitForURL(/\/inquiries\/[^/?#]+/, { timeout: 60_000 });
     await expect(A().getByRole('button', { name: '記下並寄信給承租人' })).toBeVisible({ timeout: 60_000 });
   };
-  const badViewing = (name: string, at: string) => async () => {
+  const badViewing = (name: string, at: string, place = '') => async () => {
     await openInquiry(name);
     await fillViewing(A(), at, '捷運大安站 2 號出口');
     await expect(A().getByText('看屋時間必須晚於現在').first(), '過去的看屋時間存不進去').toBeVisible({ timeout: 10_000 });
-    await fillViewing(A(), '2030-12-20T14:00', '');
+    await fillViewing(A(), '2030-12-20T14:00', place);
     await expect(A().getByText('請填會合地點').first(), '會合地點空白存不進去').toBeVisible({ timeout: 10_000 });
     // 欄位本身只收 200 字：第 201 個字打不進去
-    const place = A().getByLabel(/會合地點/);
-    await place.fill('');
-    await place.pressSequentially('站'.repeat(201), { delay: 0 });
-    expect((await place.inputValue()).length, '會合地點超過 200 字打不進去').toBe(200);
+    const placeField = A().getByLabel(/會合地點/);
+    await placeField.fill('');
+    await placeField.pressSequentially('站'.repeat(201), { delay: 0 });
+    expect((await placeField.inputValue()).length, '會合地點超過 200 字打不進去').toBe(200);
     await visit(A(), '/inquiries');
     await expect(inquiryRow(A(), name).getByText('待聯絡', { exact: true }), '都沒有存進去，詢問仍是「待聯絡」').toBeVisible({ timeout: 30_000 });
   };
@@ -520,12 +521,15 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     check: badViewing(TENANT.name, '2020-01-01T10:00'),
   };
   if (broken) {
-    const other = { ...TENANT, name: `改壞詢問人${sfx}`, email: `walk-rules-broken-${sfx}@example.com` };
-    await b.step('改壞模式：另一位承租人送出詢問', 'screen', () => sendInquiry(on(T()), listingId, other));
-    await failFirst(b, broken, viewingGuard, badViewing(other.name, '2030-12-20T14:00'));
+    const others = ['甲', '乙'].map((no, i) => ({ ...TENANT, name: `改壞詢問人${no}${sfx}`, email: `walk-rules-broken-${i}-${sfx}@example.com` }));
+    await b.step('改壞模式：另外兩位承租人送出詢問', 'screen', async () => {
+      for (const person of others) await sendInquiry(on(T()), listingId, person);
+    });
+    await failFirst(b, broken, viewingGuard, badViewing(others[0].name, '2030-12-20T14:00'));
+    await failFirst(b, broken, { ...viewingGuard, broken: '會合地點改填正確的地點', because: /會合地點空白存不進去/ }, badViewing(others[1].name, '2020-01-01T10:00', '捷運大安站'));
   }
   await verify(b, viewingGuard);
-  b.skip('刊登下架 90 天後刪除詢問人的聯絡資料', '示範站與本機都不能等 90 天，也不能改時間。現有證據只有自動測試，見 PR 的缺口說明', { examples: ['F17-C02-E04'] });
+  b.skip('刊登下架 90 天後刪除詢問人的聯絡資料', '示範站與本機都不能等 90 天，也不能改時間。現有證據只有自動測試 src/app/api/inquiries/inquiries.route.test.ts（下架第 89 天還在、第 91 天已刪）', { examples: ['F17-C02-E04'] });
 
   // ---- 從核對過的房子建立租賃案件（F05-C01） ----
   await b.step('備資料：乙屋登記一台冷氣', 'api', async () => {
@@ -617,6 +621,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     check: legal(63000, 29),
   };
   await failFirst(b, broken, legalLimits, legal(60000, 365));
+  await failFirst(b, broken, { ...legalLimits, broken: '只把租期改成一年', because: /租期少於 30 天時列出租期/ }, legal(63000, 365));
   await verify(b, legalLimits);
 
   // ---- 審閱期（F05-C02） ----
@@ -624,25 +629,27 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await fillFields(on(A()), [{ path: ['tenantName'], value: TENANT.name }, { path: ['tenantEmail'], value: TENANT.email }, { path: ['rent'], value: 20000 }, { path: ['deposit'], value: 40000 }, ...dates(365)]);
   });
   const delivery = () => A().locator('#f-review-delivery');
+  const withoutDelivery = (days: number) => async () => {
+    await expect(missing().filter({ hasText: '交付契約全文' }), '沒記交付日時列為缺項').toHaveCount(1, { timeout: 10_000 });
+    await delivery().fill(taipeiDate(days));
+    await delivery().press('Enter');
+    await expect(A().getByText('交付日不得晚於今天，請選擇今天或更早的日期。').first(), '交付日填明天存不進去').toBeVisible({ timeout: 10_000 });
+    await expect(missing().filter({ hasText: '交付契約全文' }), '填明天沒有記錄，仍是缺項').toHaveCount(1);
+    await A().reload();
+    await expect(delivery(), '重新整理後交付日仍是空白').toHaveValue('', { timeout: 30_000 });
+    await expectNoSend();
+    await openEditor(A(), contractId);
+  };
   const noDelivery: Example = {
     examples: ['F05-C02-E02'],
     label: '沒記交付日不能送簽；交付日填明天存不進去',
     broken: '先記好交付日再檢查',
     because: /沒記交付日時列為缺項/,
-    check: async () => {
-      await expect(missing().filter({ hasText: '交付契約全文' }), '沒記交付日時列為缺項').toHaveCount(1, { timeout: 10_000 });
-      await delivery().fill(taipeiDate(1));
-      await delivery().press('Enter');
-      await expect(A().getByText('交付日不得晚於今天，請選擇今天或更早的日期。').first(), '交付日填明天存不進去').toBeVisible({ timeout: 10_000 });
-      await expect(missing().filter({ hasText: '交付契約全文' }), '填明天沒有記錄，仍是缺項').toHaveCount(1);
-      await A().reload();
-      await expect(delivery(), '重新整理後交付日仍是空白').toHaveValue('', { timeout: 30_000 });
-      await expectNoSend();
-      await openEditor(A(), contractId);
-    },
+    check: withoutDelivery(1),
   };
   // 這一項先照正常條件跑：記過交付日就回不到「沒記過」，改壞的那一次放在後面
   await verify(b, noDelivery);
+  await failFirst(b, broken, { ...noDelivery, broken: '交付日改填今天', because: /交付日填明天存不進去/ }, withoutDelivery(0));
   await failFirst(b, broken, noDelivery, async () => {
     await recordReviewDate(A(), taipeiDate(-4));
     // 等缺項清單跟著更新，才開始檢查

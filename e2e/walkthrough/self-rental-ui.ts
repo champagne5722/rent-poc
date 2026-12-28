@@ -56,6 +56,8 @@ export interface RegistrationForm {
   rent: number;
   /** 空字串：建號留白。 */
   buildingNo: string;
+  /** 坪數。有填時，公開的租屋頁才會寫面積。 */
+  area?: string;
 }
 
 /** 登錄物件頁：填基本資料、縣市、鄉鎮市區、段小段與建號。座標選填，填了，刊登的位置欄才有「使用這個位置」的建議。 */
@@ -63,6 +65,7 @@ export async function fillRegistration(page: Page, form: RegistrationForm): Prom
   await page.getByLabel('物件名稱').fill(form.name);
   await page.getByLabel('完整地址').fill(form.address);
   await page.getByLabel('預設租金（元/月）').fill(String(form.rent));
+  if (form.area) await page.getByLabel('坪數').fill(form.area);
   await chooseOption(page.getByLabel('縣市'), '臺北市');
   await chooseOption(page.getByLabel('鄉鎮市區'), '大安區');
   await chooseOption(page.getByLabel('段小段'), /（0021）$/);

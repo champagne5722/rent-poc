@@ -1,38 +1,42 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
-  "spec_summary": "docs/decisions/register.json 是對照表；scripts/ci/decision-register.mjs 離線查格式、盤點清單並和 dev 版本比對（經 test:scripts），--tickets 查缺口的票、出處與引文（每日排程 decision-register.yml，在 #1723 固定維持一則狀態留言）。AGENTS.md 加兩句。缺口必須對得到票本文的一條驗收條件；原話的內容欄不得超出原話（README）。",
+  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
+  "spec_summary": "self-rental.walk.ts 的主線多驗中間結果；第二個測試執行 self-rental-rules.ts（規則、分租單位、紙本簽）。demo-walkthrough-core.mjs 的步驟多了三種標記：例子編號、改壞的那一次、已知缺口，摘要因此多三段。walkthrough.yml 手動執行時得勾 break。",
   "out_of_scope": [
-    "不改產品程式行為",
-    "不改畫面",
-    "不校正文件（另一張 PR）",
-    "查票不掛在 PR 上",
-    "對照表不取代 GitHub 票與決策紀錄"
+    "不改產品程式與畫面",
+    "不改執行頻率與部署後驗收",
+    "不清除示範站資料",
+    "不更新 capabilities.json（不在這個 repo，由主控接回）"
   ],
   "system_impact_table": [
     {
-      "module": "docs/decisions/",
+      "module": "e2e/walkthrough/self-rental*.ts",
       "status": "modify",
-      "conflict_notes": "新增。"
+      "conflict_notes": "主線加步驟，另加兩個檔。示範站走查用同一份程式。"
     },
     {
-      "module": "scripts/ci/decision-register.mjs 與測試",
+      "module": "scripts/ci/demo-walkthrough-core.mjs 與測試",
       "status": "modify",
-      "conflict_notes": "新增，只用 Node 內建模組。"
+      "conflict_notes": "五種業務走查也用這個核心；沒有標記的步驟行為不變。"
     },
     {
-      "module": ".github/workflows/decision-register.yml",
+      "module": ".github/workflows/walkthrough.yml",
       "status": "modify",
-      "conflict_notes": "新增；只有排程與手動。權限唯讀，另有 issues 寫入用來留與更新排程自己的一則留言。"
+      "conflict_notes": "加 break 輸入，時間上限 85 改 100 分鐘。"
     },
     {
-      "module": "AGENTS.md",
+      "module": ".github/workflows/demo-walkthrough.yml",
       "status": "modify",
-      "conflict_notes": "加一小節。"
+      "conflict_notes": "時間上限 70 改 85 分鐘。啟動方式不變，仍只有手動。"
     },
     {
-      "module": "gates.yml、ci-deploy.yml、src、db",
+      "module": "docs/deployment.md、docs/agents/implementing.md",
+      "status": "modify",
+      "conflict_notes": "同步走查的說明。"
+    },
+    {
+      "module": "src、db、gates.yml、ci-deploy.yml",
       "status": "unaffected",
-      "conflict_notes": "不改；離線檢查經現有 script-tests。"
+      "conflict_notes": "不改。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
@@ -63,6 +67,6 @@
     "GLOSSARY.md": "d710544bdc8ae595070b01eec1bcbf17a920c9875e02cb91d86d27c8a62dbe2f"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部流程檢查，沒有產品的新模組或新流程。",
+  "skip_reason": "只有驗收用的程式，沒有產品的新模組或新流程。",
   "external_benchmark": null
 }
