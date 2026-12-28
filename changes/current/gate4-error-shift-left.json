@@ -1,16 +1,16 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
+  "change_id": "RENT-1783-CASE-MEMBER-NAMES",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-080",
-      "trigger_condition": "對照表的缺口綁了開著的票，但票的本文沒有驗收條件蓋住它：只寫在留言、票是沒有驗收的規格，或表上的說法超出原話與證據（#1723 的對照表第三次盲審退回）",
-      "root_cause": "只檢查票開著、引文存在，沒有逐一打開票問「這一句做完，缺口就補上了嗎」；把範圍補在留言就當成票已涵蓋",
+      "id": "PE-RENT-012",
+      "trigger_condition": "雲端容器跑 npm run verify 時用 VITEST_MAX_WORKERS=3 加速，記憶體超過排程上限被收掉，整套沒有結果。#1783 再犯一次：跑有關的測試資料夾時用 VITEST_MAX_WORKERS=4，行程群組用到 5340 MB，超過上限 5120 MB，整組被收掉，沒有彙總結果",
+      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上。#1783 的再犯：開工前讀了實作規則，沒有先讀這份錯誤歷史，動手之後才讀到。之後改用預設的 worker 數重跑。擋下超過上限的 worker 數的自動檢查不在這張 PR 的範圍，留在 #1747 拆出的另一張",
       "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": false,
       "upgraded_to_check": false,
-      "new_check_or_test_ref": "只加了一部分：scripts/ci/decision-register.test.mjs 擋下缺口指到那 9 份規格。驗收句子蓋不蓋得住仍靠人，規則寫在 docs/decisions/README.md"
+      "new_check_or_test_ref": ""
     }
   ]
 }

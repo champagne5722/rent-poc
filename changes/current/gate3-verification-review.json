@@ -1,68 +1,143 @@
 {
-  "change_id": "RENT-1723-DECISION-REGISTER",
+  "change_id": "RENT-1783-CASE-MEMBER-NAMES",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "對照表的單元測試",
+      "item": "重現的測試在修正前失敗、修正後通過",
       "status": "verified",
-      "proof_ref": "node --test scripts/ci/decision-register.test.mjs（Node 26.15.1）：41 項，40 通過、0 失敗、1 略過（dev 上還沒有對照表可比）。前兩次退回時先失敗再通過的紀錄見前一位的留言；這一次新增 1 項，檢查 S13、S18、S22 與缺口不得指到規格"
+      "proof_ref": "src/app/api/cases/party-names.route.test.ts（PGlite，12 項）：拿掉實作與 migration 0611 時 12 項失敗，放回後 12 項通過。涵蓋兩個組織各填不同姓名、更正成別的組織加過的 email、成員列沒有姓名時顯示空白、主辦組織重新填姓名、帳號名稱不由別人決定、資料庫擋下直接寫入、回應只有案件內的編號、合約欄位不變。"
     },
     {
-      "item": "其他腳本測試",
+      "item": "既有資料套上 0611（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "hooks 247 通過；ci 930 項，924 通過、0 失敗、6 略過；demo-reset 57 通過；heavy.test.sh、scratch-data.test.sh 通過；兩個改到的 .mjs 通過 eslint。pg-test.test.sh 78 通過、1 失敗（kill -9 那一項），在 origin/dev 23d8eda 上也是 78 通過、1 失敗"
+      "proof_ref": "src/lib/case-store/party-names.pg.test.ts「既有資料套上 0611」6 項：資料庫先停在 0611 之前寫入上線前的資料（被組織加成成員後才註冊的人、自己註冊的人、代辦帳號、沒有帳號的人、之後成為別的組織員工的人），再跑 0611。查不出來源的 3 筆名稱移走並保留、自己註冊與代辦帳號不動、既有成員列與版本紀錄筆數不變、既有資料的處理重跑一次結果相同。本機 PostgreSQL 16 通過；PostgreSQL 18 由完整 CI 執行。"
     },
     {
-      "item": "對 GitHub 查票與原話",
+      "item": "舊版程式的寫法配新的資料庫（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "--tickets 結束碼 0"
+      "proof_ref": "同一個檔「舊版程式的寫法配新的資料庫」3 項：修正前的 SQL 原樣執行（依 email 建當事人、加成員、讀成員、建帳號），沒有錯誤；它寫進當事人的姓名存下來是 email 的 @ 前段。"
     },
     {
-      "item": "每個缺口對到票的驗收句子",
+      "item": "舊版程式整套測試配含 0611 的資料庫",
       "status": "verified",
-      "proof_ref": "155 個缺口、83 張票，腳本比對每一句都在票的本文、票都開著；句子是不是真的蓋住缺口是人判斷的，還沒有別人複核"
+      "proof_ref": "在 dev（9b7c26d）的程式加上 0611 一個檔，跑成員、案件、承租人端、帳號、點交證明與系統目錄的測試共 24 檔 530 項：513 項通過、2 項原本就略過、15 項失敗。15 項的差異只有兩種：14 項是顯示的姓名變成 email 的 @ 前段，1 項是舊版的登記清單不認得新表。沒有寫入或讀取錯誤。"
     },
     {
-      "item": "票的加註沒有改到原文",
+      "item": "並行（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "28 張票加註前後比對，文字相同；差別只有平台把全形空白換成半形、頁尾簽名移到最下面，以及 #1745 原本壞掉的連結多了兩個反引號"
+      "proof_ref": "同一個檔「並行」2 項：兩個組織同時用同一個新的 email 加成員 12 輪，各自看到自己填的，當事人各只有一位；同一位成員同時改姓名兩次與更正 email 一次 8 輪，都不出錯，最後只有一列有效。連線池 8 條。本機 PostgreSQL 16 通過。"
     },
     {
-      "item": "從畫面走過",
+      "item": "守門與系統目錄",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/party-name.guard.test.ts 與 src/lib/pg/rls-catalog.test.ts 共 30 項通過：直接讀當事人名稱的程式與資料庫函式都有登記；網站的連線對當事人只有讀與新增；留著原名的表沒有授權給網站的連線。"
+    },
+    {
+      "item": "受影響的既有測試",
+      "status": "verified",
+      "proof_ref": "本機跑有關的資料夾時整組被排程收掉（見第 4 關），收掉前跑完 109 個檔，其中 5 個檔 12 項因為姓名來源改了而失敗；調整後這 5 個檔與相關的檔共 8 檔 149 項通過。完整的結果以完整 CI 為準。"
+    },
+    {
+      "item": "畫面",
+      "status": "verified",
+      "proof_ref": "src/components/case-detail/CaseMembers.test.ts 22 項通過；頁面結構與文案的守門測試 44 檔 1012 項通過；改到的檔 lint 沒有錯誤；設計偵測改前改後都是 0 項。"
+    },
+    {
+      "item": "畫面的渲染結果",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "這次沒有操作任何畫面；沒走過的條目標沒驗到，綁 #1746 或 #1278"
+      "proof_ref": "沒有啟動伺服器看渲染後的畫面，只有元件輸出的標記與守門測試。backoffice-ui 檢查表裡要看渲染畫面的條目未驗證。"
     },
     {
-      "item": "條文",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "租賃條例第 12 條依 PR 1749 的查證全文與 repo 內的範本文字；全國法規資料庫在這個環境連不到，沒有重新核對"
+      "item": "型別檢查",
+      "status": "verified",
+      "proof_ref": "npm run typecheck 通過。"
     },
     {
-      "item": "排程在 GitHub Actions 上執行與留言",
+      "item": "完整 CI（手動、不部署）",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "workflow 併入 dev 之後才能手動或排程執行；留言用假的 GitHub 測過，補報腳本用假的 gh 測過"
+      "proof_ref": "執行編號與結果在 CI 跑完後補上，補上之前不算驗過。"
+    },
+    {
+      "item": "既有部署資料",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有連示範站或任何既有的資料庫。既有資料的測試用的是照上線前的結構自己寫入的資料，不是實際部署的資料；部署紀錄印的筆數與留著原名的筆數要在部署後核對。"
+    },
+    {
+      "item": "已簽的 PDF 與已寄出的信件",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "只驗了合約欄位不變。已簽 PDF 的內容與已寄信件裡的稱呼沒有重新產生或比對。"
+    },
+    {
+      "item": "npm run verify",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "雲端容器只有 Node 22，整組 node 測試要 Node 26 才跑得起來（PE-RENT-009），所以沒有跑 npm run verify；型別檢查、改到的檔的 lint 與有關的 vitest 分開跑，node 測試由 CI 執行。"
     }
   ],
-  "senior_pm_perspective": "表的價值在每次開票前真的去對。檢查只保證每一條有狀態、有票、票還開著，不保證排得上時間。",
+  "senior_pm_perspective": "對承租人：姓名只留在加他的那個組織的案件裡，自己註冊後的帳號名稱不會是別人先定的。對主辦組織：新加的成員照常看到自己填的姓名；舊案件的承租人姓名照常顯示，舊案件的共同承租人顯示「未填姓名」，要自己補一次，送點交證明前也會被提醒。部署那幾分鐘，舊版畫面上的姓名會變成 email 的前段，要挑沒有人送簽的時段。還沒做到的寫在 PR：其餘回應裡的當事人編號、本人設定帳號名稱。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "整份隔離盲審是第三次（commit 069351ee，FAIL 6 項），審查者聲明沒有讀 PR 1734、1724 的本文與留言、changes 資料夾、commit 說明與其他審查報告。修正後由同一位審查者延續複查 b253a5f3，只剩 #1746 的 S13 一句，改寫後確認 PASS。假合規的檢查寫在延續複查：查到 #1728 的出售實作票還沒拆，表上已照實寫。原文：https://github.com/champagne5722/rent-poc/pull/1734#issuecomment-8144988280\n\nPASS\n同一位審查者延續複查：#1746 的 S13 驗收已改為以分租單位為來源時，新單位與其同層，不要求拒絕。\n這與 `registry.create_sublet_unit` 使用來源錨點建立同層單位，以及「單位底下不再分單位」的決定一致。\n這是靜態核對；未實際操作畫面或執行 API。審查登記與分類正本不在本次確認範圍。\n實際使用模型：gpt-6.1-terra，effort=high。\n"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "確保後續不要再漏，把錯誤的地方都校正",
-      "delivered_evidence": "對照表 70 條、離線檢查、每日查票；155 個缺口都對到票的驗收句子。文件校正在另一張 PR。",
+      "ceo_requirement": "別的公司替同一個人填過什麼姓名都看不到",
+      "delivered_evidence": "路由測試「各組織只看得到自己填的姓名」4 項；真實 PostgreSQL「乙組織讀不到甲填的姓名」「網站的連線讀不到留著的原名」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "推不出這個人有沒有在平台上",
+      "delivered_evidence": "成員新增與更正的回應只有案件內的編號、形狀相同；成員列沒有姓名時不論對方有沒有帳號都顯示空白；新建的當事人編號不帶建立時間。案件詳情的成員清單、點交確認、修繕回報人、附件交付的收件人、收款帳戶持有人選單與案件事件仍帶當事人編號，上線前建立的編號看得出建立時間",
       "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "查不出是誰填的舊姓名一律顯示空白並請他自己填，不猜、不補",
+      "delivered_evidence": "0611 不推定是哪個組織填的，不寫任何成員列；查不出來源的名稱移到網站讀不到的表。既有共同承租人顯示「未填姓名」，主辦組織在案件成員區重新填（PATCH 只送 name）。既有承租人顯示的是主辦組織自己在本案合約填的乙方姓名，這是讀自己的合約，不是補",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "本人自己註冊後設定的名稱才算本人的",
+      "delivered_evidence": "應用程式的連線寫入當事人時名稱由觸發器定成 email 的 @ 前段；被組織加成成員後才註冊的人，帳號名稱不是組織填的（路由測試 2 項、真實 PostgreSQL 1 項）。本人設定名稱的功能還沒有",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "回應不給全平台共用的當事人編號，改用案件內的編號",
+      "delivered_evidence": "成員新增與更正做到（路由測試 2 項）。其餘回應沒有改",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "每一項先有會失敗的測試",
+      "delivered_evidence": "路由測試 12 項在拿掉實作時全部失敗。真實 PostgreSQL 的測試依賴 0611 與新的函式，沒有另外在舊程式上跑",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "並行的用真 PostgreSQL",
+      "delivered_evidence": "party-names.pg.test.ts「並行」2 項，本機 PostgreSQL 16；PostgreSQL 18 由完整 CI 執行",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "既有資料與舊版程式配新資料庫要實際跑過",
+      "delivered_evidence": "既有資料：資料庫停在 0611 之前寫入再跑 0611（6 項）。舊版程式：舊版的 SQL 原樣執行（3 項），加上 dev 的程式配含 0611 的資料庫跑 24 檔 530 項。用的是自己寫入的資料，不是實際部署的資料",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "不碰另外兩件；共用到的地方只列出來",
+      "delivered_evidence": "差異只含姓名這一件。共用的檔列在第 2 關的影響表與 PR 內文：ulid.ts、audit/actions.ts、rls-cases/control-core.ts、pg-database-kit.ts、test-parties.ts、data-model.md、deployment.md、changes/error-history.json",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "盲審與核准欄留白，不合併",
+      "delivered_evidence": "第 1 關的核准、第 3 關的盲審都留白；PR 是 Draft",
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
+    "ceo_decision_rounds": null,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
