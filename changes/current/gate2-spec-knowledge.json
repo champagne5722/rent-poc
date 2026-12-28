@@ -14,7 +14,7 @@
   "system_impact_table": [
     {
       "module": "src 的原型頁、資料與元件",
-      "status": "add",
+      "status": "modify",
       "conflict_notes": "只在展示站，平台營運者才能開。"
     },
     {
@@ -39,7 +39,7 @@
     },
     {
       "module": "docs/adr、docs/decisions",
-      "status": "add",
+      "status": "modify",
       "conflict_notes": "ADR-0128 與 I38。"
     },
     {
@@ -71,6 +71,6 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "一則提醒的原型，用現有元件與現有的邀請流程，沒有新模組。",
+  "skip_reason": "不是新模組，也不是新流程或重大決策，因為只是一則提醒：用現有的提示元件與待辦列，按下去走現有的邀請表單，不改權限、資料表與業務規則。第 1 關的 new_flow_usability 填 true，是因為畫面要使用者看過才串接。",
   "external_benchmark": null
 }
