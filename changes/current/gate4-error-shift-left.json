@@ -114,6 +114,17 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/labels/legacy-terms.lint.test.ts",
       "check_scope": "既有的檢查，當時就擋下了，沒有新增。它只掃 src 底下不是測試檔的字串"
+    },
+    {
+      "id": "PE-RENT-121",
+      "trigger_condition": "留給之後的兩項待辦測試（it.todo）寫在真實 PostgreSQL 的測試檔裡。十二組測試都通過，但彙整工作 check 規定這類測試檔不得有跳過或待辦的測試，完整 CI 因此失敗",
+      "root_cause": "讀過 docs/agents/implementing.md 的這條規定，但只想到「沒有被跳過」，沒有想到待辦也算；本機是直接指定檔案跑測試，沒有用會做這項檢查的 npm run test:pg",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/check-pg-tests-ran.mjs",
+      "check_scope": "既有的檢查，當時就擋下了，沒有新增。待辦改登記在 PGlite 那一次與路由測試檔；推送前改用 npm run test:pg 在本機先跑過"
     }
   ]
 }

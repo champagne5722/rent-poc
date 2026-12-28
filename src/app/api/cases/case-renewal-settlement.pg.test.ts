@@ -290,7 +290,7 @@ describe.skipIf(!adminUrl)('續約結束上一件的並行：真實 PostgreSQL�
 
     // 寫給併入 #1786（雙方同意提前終止）的人：它在發起退租時登記，本文是 { endReason: 'mutual_termination', terminationDate, agreedOn }。
     // 案件一樣進退租中，所以規則不用改；併入後把上面兩項各加一個用這個本文的案例。
-    it.todo('#1786 併入後：用「雙方同意提前終止」的本文發起退租，結果和到期退租相同（退租中的案件不被這裡結束）');
+    // 待辦登記在 case-renewal-settlement.route.test.ts：這個檔是真實 PostgreSQL 的測試檔，不得有跳過或待辦的測試。
 
     it(`不控制先後，同時送出 ${ROUNDS} 回：每一回恰好一個成立，不會既退租又轉走押金`, async () => {
       for (let round = 1; round <= ROUNDS; round += 1) {

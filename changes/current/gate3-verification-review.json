@@ -11,12 +11,17 @@
     {
       "item": "規則、金額與只做一次（共用測試，PGlite 與真實 PostgreSQL 各一次）",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts：本機 Node 22.24.0、PostgreSQL 16.16，renewal-settlement.test.ts 與 renewal-settlement.pg.test.ts 共 111 項通過、4 項略過、2 項 todo"
+      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts：本機 Node 22.24.0、PostgreSQL 16.16。真實 PostgreSQL 的 renewal-settlement.pg.test.ts 59 項通過、沒有跳過；PGlite 的 renewal-settlement.test.ts 54 項通過、4 項略過（只在真實 PostgreSQL 執行的案例）、1 項 todo"
     },
     {
       "item": "並行：真實 PostgreSQL 走正式入口（每日排程、續約簽完的回報、登錄入帳的 route、發起退租的 route）",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/case-renewal-settlement.pg.test.ts：13 項通過、1 項 todo。用另一條連線鎖住稽核鏈固定先後，兩種先後各測一次，再加不控制先後各 6 回"
+      "proof_ref": "src/app/api/cases/case-renewal-settlement.pg.test.ts：13 項通過、沒有跳過。用另一條連線鎖住稽核鏈固定先後，兩種先後各測一次，再加不控制先後各 6 回"
+    },
+    {
+      "item": "全部真實 PostgreSQL 的測試與「沒有跳過」的檢查（npm run test:pg）",
+      "status": "verified",
+      "proof_ref": "本機 PostgreSQL 16.16：103 個檔案、2063 個測試通過，scripts/ci/check-pg-tests-ran.mjs 回報沒有跳過。CI 是 PostgreSQL 18，以 CI 為準"
     },
     {
       "item": "並行測試真的測得到互等（反向驗證）",
@@ -36,7 +41,7 @@
     {
       "item": "終止通知的接點",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts「接點」四項用換掉接點的方式驗證規則；另留 1 項 todo 給接上 #1603 的人。用真的終止通知資料的測試要等 #1603，這裡做不到"
+      "proof_ref": "src/lib/case-store/renewal-settlement-suite.ts「接點」四項用換掉接點的方式驗證規則；另留 1 項 todo 給接上 #1603 的人（只登記在 PGlite 那一次）。用真的終止通知資料的測試要等 #1603，這裡做不到"
     },
     {
       "item": "migration 不因既有資料失敗並印出件數",

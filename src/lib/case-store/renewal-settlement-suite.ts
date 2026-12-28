@@ -399,7 +399,8 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         //    而且上一件仍是生效中、沒有押金移轉、通知只有一則。
         // 3. 通知被更正或撤回之後，下一次每日排程必須照一般的條件結束。
         // 4. 終止通知的登記與每日排程同時進行時誰先誰後，在真實 PostgreSQL 走正式入口測（照 case-renewal-settlement.pg.test.ts 的寫法）。
-        it.todo('#1603 併入後：上一件或續約案件有有效的終止通知時不自動結束，用真的終止通知資料測');
+        // 只在 PGlite 那一次登記這項待辦：真實 PostgreSQL 的測試檔不得有跳過或待辦的測試（scripts/ci/check-pg-tests-ran.mjs）
+        if (!options.concurrentConnections) it.todo('#1603 併入後：上一件或續約案件有有效的終止通知時不自動結束，用真的終止通知資料測');
       });
 
       it('上一件還有預收租金：不結束也不轉押金，通知寫出金額與為什麼先不動', async () => {

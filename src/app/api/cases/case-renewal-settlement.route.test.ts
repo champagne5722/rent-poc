@@ -133,3 +133,8 @@ describe('續約案件已登錄押金，上一件也還有押金', () => {
     expect(notices).toHaveLength(1);
   });
 });
+
+// 留給之後的測試說明。真實 PostgreSQL 的測試檔不得有待辦的測試，所以登記在這裡；要加的案例在 case-renewal-settlement.pg.test.ts「每日排程與發起退租」。
+describe('之後要補的並行案例', () => {
+  it.todo('#1786 併入後：用「雙方同意提前終止」的本文發起退租，結果和到期退租相同（退租中的案件不被這裡結束）');
+});
