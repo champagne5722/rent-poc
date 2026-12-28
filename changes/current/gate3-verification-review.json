@@ -4,82 +4,82 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "重現的測試在修正前失敗、修正後通過",
+      "item": "姓名給誰看：同案的另一個組織、承租人端、主辦組織",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/party-names.route.test.ts（PGlite，12 項）：拿掉實作與 migration 0611 時 12 項失敗，放回後 12 項通過。涵蓋兩個組織各填不同姓名、更正成別的組織加過的 email、成員列沒有姓名時顯示空白、主辦組織重新填姓名、帳號名稱不由別人決定、資料庫擋下直接寫入、回應只有案件內的編號、合約欄位不變。"
+      "proof_ref": "src/app/api/cases/party-names-access.route.test.ts 9 項。修正前 8 項失敗、1 項通過（其中「同時有兩種關係」那一項第一次失敗是測試自己給了過去的時間，改正後沒有單獨在修正前的程式重跑；同一條規則的「結束過一段」與點交送簽那一項在修正前失敗）。涵蓋出租人在另一個組織時的案件詳情、案件列表與搜尋、點交、修繕：合約未完成、已完成、甲方是別人、簽後更正 email。"
+    },
+    {
+      "item": "上線前更正過 email 的舊資料，日常流程從 route 走完",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/case-inspection-certificates.route.test.ts「上線前就有的資料：日常流程照常走得完」5 項，修正前 5 項失敗、修正後 5 項通過。沒有更正過、更正一次、更正兩次、改回原本的 email，各走一次：找承租人（案件清單、列表搜尋、案件詳情）、選收款帳戶持有人（選單列出、送出、帳戶記的是他）、點交送簽（產生、檢查、送出，簽署人的姓名相同）。第 5 項是同一人有兩種關係。"
+    },
+    {
+      "item": "附件二交付的收件人姓名",
+      "status": "verified",
+      "proof_ref": "src/lib/sublease-consent-delivery/delivery-suite.ts 新增 1 項：更正過兩次 email、成員列沒有姓名的承租人，收件人姓名是合約的乙方姓名。修正前失敗、修正後通過。"
+    },
+    {
+      "item": "新加成員的姓名規則",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/party-names.route.test.ts 12 項：兩個組織各填不同姓名、更正成別的組織加過的 email、姓名空白的兩列比對每一個欄位（只排除編號、email 與加入時間）、註冊前後完全相同、主辦組織重新填姓名、出租人成員改姓名與更正 email 都回 409 而且資料不變、成員編號對到自己加的那一列。"
     },
     {
       "item": "既有資料套上 0611（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/party-names.pg.test.ts「既有資料套上 0611」6 項：資料庫先停在 0611 之前寫入上線前的資料（被組織加成成員後才註冊的人、自己註冊的人、代辦帳號、沒有帳號的人、之後成為別的組織員工的人），再跑 0611。查不出來源的 3 筆名稱移走並保留、自己註冊與代辦帳號不動、既有成員列與版本紀錄筆數不變、既有資料的處理重跑一次結果相同。本機 PostgreSQL 16 與完整 CI 的 PostgreSQL 18 都通過。"
+      "proof_ref": "src/lib/case-store/party-names.pg.test.ts 16 項，本機 PostgreSQL 16 通過。資料庫先停在 0611 之前寫入上線前的資料，再跑 0611：查不出來源的名稱移走並保留；自己註冊與代辦帳號不動；成員列與版本紀錄不變；更正過兩次 email 的承租人在案件、列表、收款帳戶持有人與點交送簽都找得回合約上的姓名；四份舊的點交證明與簽署人整列不變，部署紀錄印出 2 筆已送簽、1 筆要核對；重跑一次結果相同。"
     },
     {
-      "item": "舊版程式的寫法配新的資料庫（真實 PostgreSQL）",
+      "item": "還原一筆名稱",
       "status": "verified",
-      "proof_ref": "同一個檔「舊版程式的寫法配新的資料庫」3 項：修正前的 SQL 原樣執行（依 email 建當事人、加成員、讀成員、建帳號），沒有錯誤；它寫進當事人的姓名存下來是 email 的 @ 前段。"
-    },
-    {
-      "item": "舊版程式整套測試配含 0611 的資料庫",
-      "status": "verified",
-      "proof_ref": "在 dev（9b7c26d）的程式加上 0611 一個檔，跑成員、案件、承租人端、帳號、點交證明與系統目錄的測試共 24 檔 530 項：513 項通過、2 項原本就略過、15 項失敗。15 項的差異只有兩種：14 項是顯示的姓名變成 email 的 @ 前段，1 項是舊版的登記清單不認得新表。沒有寫入或讀取錯誤。"
+      "proof_ref": "同一個檔「照部署文件還原一筆名稱」：由資料庫擁有者寫回，其他人不受影響，留著的原名還在。整批還原等於回到修正前，沒有測。"
     },
     {
       "item": "並行（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "同一個檔「並行」2 項：兩個組織同時用同一個新的 email 加成員 12 輪，各自看到自己填的，當事人各只有一位；同一位成員同時改姓名兩次與更正 email 一次 8 輪，都不出錯，最後只有一列有效。連線池 8 條。本機 PostgreSQL 16 與完整 CI 的 PostgreSQL 18 都通過。"
+      "proof_ref": "同一個檔「並行」2 項：兩個組織同時用同一個新的 email 加成員 12 輪；同一位成員同時改姓名兩次與更正 email 一次 8 輪。連線池 8 條。"
     },
     {
-      "item": "守門與系統目錄",
+      "item": "守門：姓名只有一個來源",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/party-name.guard.test.ts 與 src/lib/pg/rls-catalog.test.ts 共 30 項通過：直接讀當事人名稱的程式與資料庫函式都有登記；網站的連線對當事人只有讀與新增；留著原名的表沒有授權給網站的連線。"
+      "proof_ref": "src/lib/case-store/party-name.guard.test.ts：直接讀當事人名稱或成員列姓名的程式與資料庫函式都要登記，沒有登記就失敗。"
     },
     {
       "item": "受影響的既有測試",
       "status": "verified",
-      "proof_ref": "本機第一次跑有關的資料夾時整組被排程收掉（見第 4 關），收掉前跑完 109 個檔，其中 5 個檔 12 項因為姓名來源改了而失敗；第二次用預設的 worker 數補跑其餘的檔，超過排程的 25 分鐘上限被結束，沒有結果。完整的結果以完整 CI 為準：共調整 9 個既有的測試檔與 1 個共用的測試資料工具，完整 CI 執行 52306572150（手動啟動，不部署），測的提交是 a502029全部通過。"
+      "proof_ref": "照新規則調整 5 個既有的測試檔：承租人端看到的自己是帳號名稱、別人是「沒有權限看姓名」。時間參數的系統檢查登記 1 個例外（函式只讀，參數是既有紀錄自己的時間）。"
     },
     {
-      "item": "畫面",
+      "item": "畫面走查（本機，真的瀏覽器）",
       "status": "verified",
-      "proof_ref": "src/components/case-detail/CaseMembers.test.ts 22 項通過；頁面結構與文案的守門測試 44 檔 1012 項通過；改到的檔 lint 沒有錯誤；設計偵測改前改後都是 0 項。"
-    },
-    {
-      "item": "畫面的渲染結果",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有啟動伺服器看渲染後的畫面，只有元件輸出的標記與守門測試。backoffice-ui 檢查表裡要看渲染畫面的條目未驗證。"
-    },
-    {
-      "item": "型別檢查",
-      "status": "verified",
-      "proof_ref": "npm run typecheck 通過。"
-    },
-    {
-      "item": "完整 CI（手動、不部署）",
-      "status": "verified",
-      "proof_ref": "完整 CI 執行 52306572150（手動啟動，不部署），測的提交是 a502029：型別檢查與完整 lint、12 片測試（共 28,300 項通過、9 項略過）、彙整的 check（真實 PostgreSQL 18：12 份報告、102 個檔、1,996 項通過、沒有跳過）、映像冒煙（含用管理者與 app_owner 跑 migration、種子、登入到送簽完成）、可用性檢查都成功；部署、部署後驗收與補資料略過。新增的三個測試檔都在其中：party-names.route.test.ts 12 項、party-names.pg.test.ts 12 項、party-name.guard.test.ts 6 項。這次執行之後的提交只改四關檔。前一次完整 CI（52292989450，提交 d24edcb）有 3 個檔 4 項失敗，都是測試資料把姓名直接寫進當事人，照新規則改成寫進成員列後通過。"
-    },
-    {
-      "item": "既有部署資料",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有連示範站或任何既有的資料庫。既有資料的測試用的是照上線前的結構自己寫入的資料，不是實際部署的資料；部署紀錄印的筆數與留著原名的筆數要在部署後核對。"
-    },
-    {
-      "item": "已簽的 PDF 與已寄出的信件",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "只驗了合約欄位不變。已簽 PDF 的內容與已寄信件裡的稱呼沒有重新產生或比對。"
+      "proof_ref": "本機用真的 PostgreSQL、示範種子與瀏覽器走一次：把一件代管租賃案件的承租人 email 更正兩次，再把所有成員列的姓名清空，模擬上線前的資料。主辦組織從列表搜尋得到承租人、案件頁看得到姓名、收款帳戶持有人選得到並存成功、點交證明送簽成功而且簽署人是合約上的姓名；屋主的組織看得到自己簽的合約上的姓名，受託人顯示「沒有權限看姓名」"
     },
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有跑 npm run verify：雲端容器預設是 Node 22，verify 會用到它（PE-RENT-016）。改成分開跑：型別檢查、改到的檔的 lint、有關的 vitest；整組腳本測試另外用下載的 Node 26.15.1 跑 npm run test:scripts，1,247 項、0 項失敗、5 項略過。CI 的 script-tests 在提交 a502029 也通過。"
+      "proof_ref": "在提交 e9e1d92 跑完，整體沒有通過：型別檢查、有關的 vitest（631 個檔、14,165 項通過）與改到的檔的 lint 都成功；整組 node 腳本測試沒有跑起來，因為容器預設的 Node 22 不認得旗標（PE-RENT-016）。那一組在合併後的 c4d9292 另外用 Node 26.15.1 跑：1,247 項通過、5 項略過、0 項失敗；shell 測試有 1 項失敗（共用測試容器的 kill -9 情形），沒有改過的程式在同一個容器也同樣失敗，CI 的 script-tests 全部成功"
     },
     {
-      "item": "worker 數量的自動檢查（PE-RENT-012）",
+      "item": "完整 CI（手動、不部署）",
       "status": "verified",
-      "proof_ref": "scripts/ci/vitest-workers.test.mjs 6 項通過（本機 Node 22 與 Node 26、CI 的 script-tests）。"
+      "proof_ref": "完整 CI 執行 52375679668（手動啟動，不部署），測的提交是 c4d9292，第一次就全部成功：型別與 lint、12 片測試共 28,326 項通過、9 項略過；真實 PostgreSQL 18 的檢查 12 份報告、102 個檔、2,003 項通過、沒有跳過；映像冒煙、可用性檢查成功；部署略過。之後的提交只改四關檔。前兩次：52354358987（c92378f）有 2 片失敗，都是這張的問題，已修；52361977565（e9e1d92）的可用性檢查有 1 項在登入步驟逾時，同一項在另外兩條無關的分支也間歇失敗過，重跑那一片後通過"
+    },
+    {
+      "item": "示範站的既有資料",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有連示範站。既有資料是照上線前的結構自己寫入的。部署後優先核對留著原名的筆數與點交證明的筆數，再用一件更正過 email 的舊案件走一次日常流程。"
+    },
+    {
+      "item": "已簽的 PDF",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "0611 不碰檔案儲存，證明列與簽署人在 0611 前後整列相同（含檔案位置與雜湊）。沒有把 PDF 檔案本身做前後的位元比對。已寄出的信件沒有比對。"
+    },
+    {
+      "item": "依 email 找或建當事人的處理時間",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "命中、新增與衝突三條路徑的回應時間沒有量測，不知道差異有沒有大到看得出一個 email 在不在平台上。"
     }
   ],
-  "senior_pm_perspective": "對承租人：姓名只留在加他的那個組織的案件裡，自己註冊後的帳號名稱不會是別人先定的。對主辦組織：新加的成員照常看到自己填的姓名；舊案件的承租人姓名照常顯示，舊案件的共同承租人顯示「未填姓名」，要自己補一次，送點交證明前也會被提醒。部署那幾分鐘，舊版畫面上的姓名會變成 email 的前段，要挑沒有人送簽的時段。還沒做到的寫在 PR：其餘回應裡的當事人編號、本人設定帳號名稱。",
+  "senior_pm_perspective": "對主辦組織：新舊案件的承租人姓名照常顯示，更正過 email 的也找得回來；找承租人、選收款帳戶持有人、點交送簽都用同一個姓名；舊案件的共同承租人顯示「未填姓名」，要自己補一次。對屋主的組織：自己簽完的合約上寫的姓名看得到，其他的寫「沒有權限看姓名」，不是空白。對承租人：姓名只留在加他的那個組織的案件裡，帳號名稱不會是別人先定的。要注意的是共同承租人簽完之後仍看不到出租人的姓名，畫面顯示主辦組織的名稱。還沒做到的：其餘回應裡的當事人編號（#1818）、本人設定帳號名稱。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -90,57 +90,62 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "別的公司替同一個人填過什麼姓名都看不到",
-      "delivered_evidence": "路由測試「各組織只看得到自己填的姓名」4 項；真實 PostgreSQL「乙組織讀不到甲填的姓名」「網站的連線讀不到留著的原名」",
+      "delivered_evidence": "party-names.route.test.ts、party-names.pg.test.ts：不同案件之間讀不到；party-names-access.route.test.ts：同案的另一個組織也讀不到",
       "status": "pass"
     },
     {
-      "ceo_requirement": "推不出這個人有沒有在平台上",
-      "delivered_evidence": "成員新增與更正的回應只有案件內的編號、形狀相同；成員列沒有姓名時不論對方有沒有帳號都顯示空白；新建的當事人編號不帶建立時間。案件詳情的成員清單、點交確認、修繕回報人、附件交付的收件人、收款帳戶持有人選單與案件事件仍帶當事人編號，上線前建立的編號看得出建立時間",
-      "status": "honestly_limited"
+      "ceo_requirement": "組織替成員填的姓名只給主辦組織；別的組織只看得到自己是當事人、已經完成的合約上寫的姓名；其他顯示「沒有權限看姓名」",
+      "delivered_evidence": "party-names-access.route.test.ts：案件詳情（新版與舊版）、列表、搜尋、點交、修繕一致。#1760 沒有動",
+      "status": "pass"
     },
     {
-      "ceo_requirement": "查不出是誰填的舊姓名一律顯示空白並請他自己填，不猜、不補",
-      "delivered_evidence": "0611 不推定是哪個組織填的，不寫任何成員列；查不出來源的名稱移到網站讀不到的表。既有共同承租人顯示「未填姓名」，主辦組織在案件成員區重新填（PATCH 只送 name）。既有承租人顯示的是主辦組織自己在本案合約填的乙方姓名，這是讀自己的合約，不是補",
+      "ceo_requirement": "姓名的來源集中在一處，沿同一案件的更正紀錄找回合約姓名；案件頁、收款帳戶持有人、點交送簽、附件二交付都用它",
+      "delivered_evidence": "org.case_member_name 是唯一來源，守門測試擋下另外讀的程式；日常流程 4 種更正情形從 route 走完；附件二 1 項",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "同一人在同案有兩種關係時，各自用自己那一段的姓名",
+      "delivered_evidence": "party-names-access.route.test.ts 2 項、點交送簽 1 項",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "部署前已簽的點交證明不改檔，部署時只印筆數，寫進部署文件",
+      "delivered_evidence": "party-names.pg.test.ts：證明與簽署人整列不變，印出的只有筆數；docs/deployment.md「案件成員的姓名」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "讀取端的當事人編號不在這張做",
+      "delivered_evidence": "#1783 本文改成只做姓名與兩個寫入端點的回應，其餘連到 https://github.com/champagne5722/rent-poc/issues/1818",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "vitest 的 worker 上限不是必要的就移出去",
+      "delivered_evidence": "已移出：設定檔和 dev 相同，兩個檔刪除",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "查不出是誰填的舊姓名不猜、不補",
+      "delivered_evidence": "0611 不寫任何成員列；既有共同承租人顯示「未填姓名」，由主辦組織重新填",
       "status": "pass"
     },
     {
       "ceo_requirement": "本人自己註冊後設定的名稱才算本人的",
-      "delivered_evidence": "應用程式的連線寫入當事人時名稱由觸發器定成 email 的 @ 前段；被組織加成成員後才註冊的人，帳號名稱不是組織填的（路由測試 2 項、真實 PostgreSQL 1 項）。本人設定名稱的功能還沒有",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "回應不給全平台共用的當事人編號，改用案件內的編號",
-      "delivered_evidence": "成員新增與更正做到（路由測試 2 項）。其餘回應沒有改",
+      "delivered_evidence": "帳號名稱由 email 推導，別人寫不進去。本人設定名稱的功能還沒有",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "每一項先有會失敗的測試",
-      "delivered_evidence": "路由測試 12 項在拿掉實作時全部失敗。真實 PostgreSQL 的測試依賴 0611 與新的函式，沒有另外在舊程式上跑",
+      "delivered_evidence": "見實證前三項。真實 PostgreSQL 新增的項目依賴 0611 的函式，沒有另外在修正前的程式上跑",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "並行的用真 PostgreSQL",
-      "delivered_evidence": "party-names.pg.test.ts「並行」2 項，本機 PostgreSQL 16 與完整 CI 的 PostgreSQL 18（執行 52306572150）都通過",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "既有資料與舊版程式配新資料庫要實際跑過",
-      "delivered_evidence": "既有資料：資料庫停在 0611 之前寫入再跑 0611（6 項）。舊版程式：舊版的 SQL 原樣執行（3 項），加上 dev 的程式配含 0611 的資料庫跑 24 檔 530 項。用的是自己寫入的資料，不是實際部署的資料",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "不碰另外兩件；共用到的地方只列出來",
-      "delivered_evidence": "差異只含姓名這一件。共用的檔列在第 2 關的影響表與 PR 內文：ulid.ts、audit/actions.ts、rls-cases/control-core.ts、pg-database-kit.ts、test-parties.ts、data-model.md、deployment.md、changes/error-history.json",
+      "ceo_requirement": "完整 CI（手動、不部署）",
+      "delivered_evidence": "完整 CI 執行 52375679668（手動啟動，不部署），測的提交是 c4d9292，第一次就全部成功：型別與 lint、12 片測試共 28,326 項通過、9 項略過；真實 PostgreSQL 18 的檢查 12 份報告、102 個檔、2,003 項通過、沒有跳過；映像冒煙、可用性檢查成功；部署略過。之後的提交只改四關檔。前兩次：52354358987（c92378f）有 2 片失敗，都是這張的問題，已修；52361977565（e9e1d92）的可用性檢查有 1 項在登入步驟逾時，同一項在另外兩條無關的分支也間歇失敗過，重跑那一片後通過",
       "status": "pass"
     },
     {
       "ceo_requirement": "盲審與核准欄留白，不合併",
       "delivered_evidence": "第 1 關的核准、第 3 關的盲審都留白；PR 是 Draft",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "完整 CI（手動、不部署）",
-      "delivered_evidence": "完整 CI 執行 52306572150（手動啟動，不部署），測的提交是 a502029，全部成功，部署略過",
       "status": "pass"
     }
   ],

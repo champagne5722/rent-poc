@@ -5,12 +5,22 @@
     {
       "id": "PE-RENT-012",
       "trigger_condition": "跑有關的測試資料夾時用 VITEST_MAX_WORKERS=4 加速，行程群組用到 5340 MB，超過排程上限 5120 MB，整組被收掉，沒有彙總結果。和錯誤歷史的 PE-RENT-012 是同一種錯",
-      "root_cause": "開工前讀了實作規則，沒有先讀錯誤歷史，動手之後才讀到。改用預設的 worker 數重跑。這次升級成自動檢查：不在 CI 時把 worker 開到超過本機上限，vitest 的設定檔直接丟錯並說明原因",
+      "root_cause": "開工前讀了實作規則，沒有先讀錯誤歷史，動手之後才讀到。改用預設的 worker 數重跑。前一版在這張加了自動檢查，主控定不是這張必要的就移出，所以已移出；目前靠 scripts/heavy.sh 的記憶體上限把整組收掉，沒有事先擋下",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-1783",
+      "trigger_condition": "改「誰看得到姓名」時，只從主辦組織的角度驗，舊資料的測試直接填好新欄位。隔離盲審退回：同案的另一個組織仍讀得到、上線前更正過 email 的承租人姓名變空白、收款帳戶持有人的選單少了既有承租人",
+      "root_cause": "沒有先列出資料表的讀取政策裡有哪些角色讀得到，也沒有列出上線前的資料有哪些形狀；讀姓名的規則散在好幾處，各補各的",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/vitest-workers.test.mjs"
+      "new_check_or_test_ref": "src/lib/case-store/party-name.guard.test.ts"
     }
   ]
 }

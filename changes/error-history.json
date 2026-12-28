@@ -113,12 +113,12 @@
     {
       "id": "PE-RENT-012",
       "trigger_condition": "雲端容器跑 npm run verify 時用 VITEST_MAX_WORKERS=3 加速，記憶體超過排程上限被收掉，整套沒有結果。#1783 再犯一次：跑有關的測試資料夾時用 VITEST_MAX_WORKERS=4，整組被收掉",
-      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上。#1783 的再犯：開工前沒有先讀這份錯誤歷史。已升級成自動檢查：不在 CI 時 worker 超過本機上限，設定檔直接丟錯",
+      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上。#1783 的再犯：開工前沒有先讀這份錯誤歷史。自動檢查不屬於 #1783 的範圍，已從那張移出，還沒有做",
       "category": "P3",
       "occurrence_count": 2,
       "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/vitest-workers.test.mjs"
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
     },
     {
       "id": "PE-RENT-013",
@@ -180,6 +180,16 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
       "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+    },
+    {
+      "id": "PE-RENT-1783",
+      "trigger_condition": "改「誰看得到姓名」時，只從主辦組織的角度驗，舊資料的測試直接填好新欄位。隔離盲審退回：同案的另一個組織仍讀得到、上線前更正過 email 的承租人姓名變空白、收款帳戶持有人的選單少了既有承租人",
+      "root_cause": "沒有先列出資料表的讀取政策裡有哪些角色讀得到，也沒有列出上線前的資料有哪些形狀；讀姓名的規則散在好幾處，各補各的",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/party-name.guard.test.ts"
     }
   ]
 }
