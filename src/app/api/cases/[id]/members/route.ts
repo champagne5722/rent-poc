@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
+import { isCancelledBeforeStart } from '@/lib/before-start-cancellation/interrupt';
 import { addCaseMember, findOrCreateParty, getCase, normalizePartyEmail } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -27,6 +28,8 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
 
     // 寫入會交付附件二（#1053）：先鎖案件，再建當事人。同時加入的請求依序進行，不會各自先建了當事人才互等
     await lockCase(tx, id);
+    // 等鎖期間承租人可能剛好全部同意起租前解除，案件已結案。拿到鎖才讀得到（#1561）
+    if (await isCancelledBeforeStart(tx, id)) return jsonError(409, '這件案件已在起租前解除，不能再加入共同承租人', 'case_cancelled');
     const partyId = await findOrCreateParty(tx, email, name);
     const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee' }, { actor: { partyId: rc.partyId } });
     if (!added) return jsonError(409, '這位共同承租人已經在案件中');

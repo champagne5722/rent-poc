@@ -50,6 +50,25 @@ export async function cancellationBlocker(tx: OrgTx, caseId: string): Promise<Ca
   return rows[0].blocker;
 }
 
+export interface CancellationTenant {
+  partyId: string;
+  relation: 'lessee' | 'co_lessee';
+  name: string;
+  email: string;
+}
+
+/**
+ * 必須同意的每一位：現在的承租人與共同承租人。條件只寫在資料庫函式 org.before_start_cancellation_tenants（migration 0600）。
+ * 不用 inspection-records 的 requiredLessees：它用 now() 判斷，等鎖期間才加入的人看不到。
+ */
+export async function cancellationTenants(tx: OrgTx, caseId: string): Promise<CancellationTenant[]> {
+  const { rows } = await tx.query<{ party_id: string; relation: CancellationTenant['relation']; display_name: string; email: string }>(
+    `SELECT t.party_id, t.relation, p.display_name, p.email FROM org.before_start_cancellation_tenants($1) t JOIN control.parties p ON p.id = t.party_id ORDER BY t.party_id`,
+    [caseId],
+  );
+  return rows.map((r) => ({ partyId: r.party_id, relation: r.relation, name: r.display_name, email: r.email }));
+}
+
 /** 這件案件的全部解除，新的在前。 */
 export async function listCancellations(tx: OrgTx, caseId: string): Promise<BeforeStartCancellation[]> {
   const { rows } = await tx.query<{

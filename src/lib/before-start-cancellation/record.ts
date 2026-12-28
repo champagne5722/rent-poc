@@ -4,11 +4,11 @@ import { lockCase } from '../case-store/case-lock';
 import { dispatch } from '../case-store/dispatch';
 import { getOrgName } from '../case-store/repository';
 import { BRAND_NAME } from '../brand-name';
-import { dbToday, requiredLessees } from '../inspection-records/repository';
+import { dbToday } from '../inspection-records/repository';
 import { notify, NotifyInputError, type NotifyReceipt } from '../notifications';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import { cancellationBlocker, listCancellations, type BeforeStartCancellation, type CancellationBlocker, type EvidenceRef } from './read';
+import { cancellationBlocker, cancellationTenants, listCancellations, type BeforeStartCancellation, type CancellationBlocker, type EvidenceRef } from './read';
 
 // 起租前解除的寫入（#1561，規格 #1554，ADR-0125）。只有屋主自管的租賃案件、紙本同意、帳上沒有錢的情況。
 //
@@ -103,7 +103,7 @@ export async function checkPaperConsent(tx: OrgTx, input: PaperConsent): Promise
   if (blocker) return { reason: blocker };
   if (input.signedOn < pending.found.sentOn) return { reason: 'signed_before_sent' };
   if (input.signedOn > (await dbToday(tx))) return { reason: 'signed_in_future' };
-  const tenants = (await requiredLessees(tx, input.caseId)).map((t) => t.partyId);
+  const tenants = (await cancellationTenants(tx, input.caseId)).map((t) => t.partyId);
   if (input.signerPartyIds.some((id) => !tenants.includes(id))) return { reason: 'signer_not_tenant' };
   const missingPartyIds = tenants.filter((id) => !input.signerPartyIds.includes(id));
   return missingPartyIds.length > 0 || tenants.length === 0 ? { reason: 'signature_missing', missingPartyIds } : null;
@@ -123,7 +123,7 @@ export async function recordPaperConsent(tx: OrgTx, input: PaperConsent & { evid
   const failure = await checkPaperConsent(tx, input);
   if (failure) return fail(failure);
 
-  const tenants = await requiredLessees(tx, caseId);
+  const tenants = await cancellationTenants(tx, caseId);
   for (const tenant of tenants) {
     await tx.query(
       `INSERT INTO org.before_start_cancellation_consents

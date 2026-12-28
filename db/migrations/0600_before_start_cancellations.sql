@@ -140,6 +140,21 @@ $$;
 REVOKE ALL ON FUNCTION org.before_start_cancellation_blocker(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.before_start_cancellation_blocker(text) TO app_rw;
 
+-- 現在的承租人與共同承租人：必須同意的每一位。程式與下面的觸發器都用它，所以條件只寫在這裡。
+-- 看有效期是否已結束，不看「現在在不在有效期內」：now() 停在交易開始的時間，等鎖期間才加入的人起點比它晚，會被漏掉而少一位同意就結案。
+-- 起點由應用伺服器的時鐘寫，所以起點一律不比，只比終點，而且用 clock_timestamp()。
+CREATE FUNCTION org.before_start_cancellation_tenants(p_case_id text) RETURNS TABLE (party_id text, relation text)
+LANGUAGE sql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT DISTINCT ON (m.party_id) m.party_id, m.relation FROM org.case_members m
+   WHERE m.org_id = current_setting('app.org_id', true) AND m.case_id = p_case_id AND m.relation IN ('lessee', 'co_lessee')
+     AND (upper_inf(m.valid_period) OR upper(m.valid_period) > clock_timestamp())
+   ORDER BY m.party_id, m.relation DESC
+$$;
+REVOKE ALL ON FUNCTION org.before_start_cancellation_tenants(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.before_start_cancellation_tenants(text) TO app_rw;
+
 CREATE FUNCTION org.before_start_cancellations_before_insert() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -198,13 +213,11 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM org.cases k WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id AND k.term_start = NEW.term_start) THEN
       RAISE EXCEPTION '起租日和送出時不同';
     END IF;
-    -- 現在有效的每一位承租人與共同承租人都必須同意，而且至少有一位
-    IF NOT EXISTS (SELECT 1 FROM org.case_members m
-                    WHERE m.org_id = NEW.org_id AND m.case_id = NEW.case_id AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now())
-       OR EXISTS (SELECT 1 FROM org.case_members m
-                   WHERE m.org_id = NEW.org_id AND m.case_id = NEW.case_id AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()
-                     AND NOT EXISTS (SELECT 1 FROM org.before_start_cancellation_consents c
-                                      WHERE c.org_id = NEW.org_id AND c.cancellation_id = NEW.id AND c.party_id = m.party_id)) THEN
+    -- 現在的每一位承租人與共同承租人都必須同意，而且至少有一位
+    IF NOT EXISTS (SELECT 1 FROM org.before_start_cancellation_tenants(NEW.case_id))
+       OR EXISTS (SELECT 1 FROM org.before_start_cancellation_tenants(NEW.case_id) t
+                   WHERE NOT EXISTS (SELECT 1 FROM org.before_start_cancellation_consents c
+                                      WHERE c.org_id = NEW.org_id AND c.cancellation_id = NEW.id AND c.party_id = t.party_id)) THEN
       RAISE EXCEPTION '每一位承租人與共同承租人都必須同意';
     END IF;
   END IF;
@@ -227,9 +240,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION '只有等同意的起租前解除能記同意';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM org.case_members m
-                  WHERE m.org_id = NEW.org_id AND m.case_id = NEW.case_id AND m.party_id = NEW.party_id
-                    AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()) THEN
+  IF NOT EXISTS (SELECT 1 FROM org.before_start_cancellation_tenants(NEW.case_id) t WHERE t.party_id = NEW.party_id) THEN
     RAISE EXCEPTION '同意的人必須是這件案件的承租人或共同承租人';
   END IF;
   IF NEW.signed_on < v_sent OR NEW.signed_on > org.inspection_today() THEN

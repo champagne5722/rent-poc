@@ -1,13 +1,17 @@
 import type { Pool, PoolClient } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { POST as postMember } from '@/app/api/cases/[id]/members/route';
 import { addCaseMember, findOrCreateParty } from '../case-store';
 import { lockCase } from '../case-store/case-lock';
 import { submitInspection } from '../inspection-records';
 import { beforeStartCancellationExpiryTimer } from '../jobs/timers/before-start-cancellation-expiry';
 import { confirmReceipt } from '../ledger/receipts';
 import { registerPaymentAccount } from '../payment-accounts';
+import { useTxDriver as installTxDriver } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
+import { actAsContext, TEST_USER_ID } from '../pg/route-test-kit';
 import { seedOrgMember } from '../pg/test-parties';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
@@ -19,6 +23,8 @@ import { endCancellation, proposeCancellation, recordPaperConsent } from './reco
 // 每一組都測三種先後：同時開始、同意先拿到鎖、對方先拿到鎖。先後用另一條連線佔住對方要等的鎖來排，
 // 並確認後到的那一方真的在等鎖，所以不是剛好沒有撞在一起。
 // 每一次都只有一個成功，而且案件的狀態、應收與這一份解除的結果互相吻合。
+
+vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 
@@ -34,13 +40,17 @@ describe.skipIf(!adminUrl)('起租前解除：真實 PostgreSQL 併發', () => {
     db = await createPgTestDatabase(adminUrl!, 6);
     pool = db.pool;
     withTx = createWithTx(pgDriver(pool));
+    installTxDriver(pgDriver(pool));
     await db.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲')`, [orgId]);
     partyId = await seedOrgMember(withTx, orgId);
     const account = await inOrg((tx) => registerPaymentAccount(tx, { name: '帳戶', holderKind: 'lessor', holderName: '某人', method: 'bank', bankCode: '812', accountLast4: '0123' }, partyId));
     if (!account.ok) throw new Error('登錄帳戶失敗');
     accountId = account.id;
   });
-  afterAll(() => db.close());
+  afterAll(async () => {
+    installTxDriver(undefined);
+    await db.close();
+  });
 
   const inOrg = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId, partyId }, fn);
 
@@ -241,6 +251,23 @@ describe.skipIf(!adminUrl)('起租前解除：真實 PostgreSQL 併發', () => {
       const result = await whileJoining(j, (tx) => recordPaperConsent(tx, consentInput(j.c, [...j.c.tenants, j.added])));
       expect(result.ok ? 'ok' : result.failure).toBe('ok');
       expect(await cancellationOf(j.c)).toEqual({ status: 'agreed', interrupted_by: null, consents: 3 });
+    });
+
+    it('同意先到：之後的加入被擋下，不會留下已結案卻有人沒同意', async () => {
+      const c = await pendingLease();
+      actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role: 'admin', requestId: 't' });
+      let response: Response | undefined;
+      const join: Action = async () => {
+        const request = new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ email: `late-${newUlid().toLowerCase()}@example.com`, name: '後來加的人' }) });
+        response = await postMember(request, { params: Promise.resolve({ id: c.caseId }) });
+        return response.ok;
+      };
+      expect(await inOrder(c, agree, join)).toEqual([true, false]);
+      expect(response!.status).toBe(409);
+      expect((await response!.json()).code).toBe('case_cancelled');
+      await expectAgreed(c);
+      const tenants = await db.owner.query(`SELECT 1 FROM org.case_members WHERE case_id = $1 AND relation IN ('lessee', 'co_lessee')`, [c.caseId]);
+      expect(tenants.rowCount).toBe(2);
     });
   });
 
