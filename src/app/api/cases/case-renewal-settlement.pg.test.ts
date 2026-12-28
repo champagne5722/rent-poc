@@ -165,7 +165,10 @@ describe.skipIf(!adminUrl)('續約結束上一件的並行：真實 PostgreSQL�
       await untilWaiting(2, receipt);
       await release();
       expect((await run).failures).toEqual([]);
-      expect(await receipt).toEqual({ status: 409, code: 'deposit_settled' });
+      // 現在擋下的原因是押金台帳已結清；「結案後不得新增分錄」（#1781）併入後，先擋下的是案件已結束。兩種都是沒有記進去
+      const refused = await receipt;
+      expect(refused.status).toBe(409);
+      expect(['deposit_settled', 'case_ended']).toContain(refused.code);
       expect(await outcome(s)).toEqual(SETTLED);
     });
 

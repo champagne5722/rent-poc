@@ -185,6 +185,8 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         if (renewalOrgId === env.orgA) await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, renewalCaseId, sourceCaseId]);
         return opened.opened ? opened.periodCount : 0;
       });
+      // 已結案的案件不登錄入帳：結案之後不得再有新的分錄（#1781），這些案例也用不到上一件的帳
+      if (o.sourceState === 'closed') return { renewalOrgId, renewalCaseId, sourceOrgId: env.orgA, sourceCaseId, start };
       if (o.deposit !== 0) await receive(sourceCaseId, 'security_deposit', o.deposit ?? DEPOSIT);
       if (o.lastDueIn !== undefined) {
         const [{ others }] = await env.asOwner(async (query) => {
@@ -262,7 +264,8 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         expect(await settle(p)).toEqual({ settled: false, hold: 'source_not_active' });
         expect(await stateOf(env.orgA, p.sourceCaseId)).toBe(sourceState);
         expect(await counts(p)).toEqual(NOTHING);
-        expect([await balanceOf(env.orgA, p.sourceCaseId), await balanceOf(env.orgA, p.renewalCaseId)]).toEqual([DEPOSIT, 0]);
+        // 已結案的那一件沒有登錄過押金（pair 不對已結案的案件入帳）
+        expect([await balanceOf(env.orgA, p.sourceCaseId), await balanceOf(env.orgA, p.renewalCaseId)]).toEqual([sourceState === 'closed' ? 0 : DEPOSIT, 0]);
         const fires = await inOrg(env.orgA, (tx) => renewalSettlementTimer.scan(tx, today()));
         expect(fires.filter((f) => f.subjectId === p.renewalCaseId)).toEqual([]);
       });
