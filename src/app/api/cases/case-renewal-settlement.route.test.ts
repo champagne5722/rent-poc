@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openCaseLedger } from '@/lib/case-ledger';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { addDays } from '@/lib/contracts/renewal-draft';
 import { DATA_DIR } from '@/lib/db';
@@ -10,7 +9,7 @@ import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getCaseHistory } from '../properties/[id]/case-history/route';
 import { GET as getLedger } from './[id]/ledger/route';
-import { DEPOSIT, ids, json, renewalRouteKit, RENT, req, today } from './case-renewal-settlement-test-kit';
+import { DEPOSIT, ids, json, renewalRouteKit, req, today } from './case-renewal-settlement-test-kit';
 import { GET as getCases } from './route';
 
 // 新約起租日到了，上一件案件自動結束並轉入押金（#1557，規格 #1553）。
@@ -118,15 +117,14 @@ describe('上一件沒有登錄過押金', () => {
 
 describe('續約案件已登錄押金，上一件也還有押金', () => {
   it('每日排程不結束也不轉，請屋主核對一次；隔天再跑不重複通知', async () => {
-    const s = await seed(0);
-    // 上線前的樣子：簽完時還沒有自動結束，屋主自己在續約案件登錄了押金
-    const [{ id: accountId }] = await inA(async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.payment_accounts WHERE name = '收租帳戶'`)).rows);
-    await inA((tx) => openCaseLedger(tx, s.renewalId, { deposit: DEPOSIT, startDate: s.start, endDate: addDays(s.start, 364), payDay: 5, rent: RENT }));
+    // 上線前的樣子：續約簽完時還沒有自動結束（這裡用「簽完時起租日還沒到」做出來），屋主自己在續約案件登錄了押金，之後起租日到了
+    const s = await seed(5);
+    await sign(s);
     const recorded = await inA((tx) =>
-      confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId: s.renewalId, purpose: 'security_deposit', amount: DEPOSIT, valueDate: today(), paymentAccountId: accountId, recordedByPartyId: TEST_PARTY_ID, onBehalf: false }),
+      confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId: s.renewalId, purpose: 'security_deposit', amount: DEPOSIT, valueDate: today(), paymentAccountId: s.accountId, recordedByPartyId: TEST_PARTY_ID, onBehalf: false }),
     );
     expect(recorded.ok).toBe(true);
-    await sign(s);
+    await shiftEarlier(s, 5);
     for (const day of [today(), addDays(today(), 1)]) expect((await daily(day)).failures).toEqual([]);
     expect((await detail(s.sourceId)).state).toBe('active');
     expect(await ledger(s.sourceId)).toMatchObject({ depositBalance: DEPOSIT });
