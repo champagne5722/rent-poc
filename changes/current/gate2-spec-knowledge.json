@@ -1,64 +1,64 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
-  "spec_summary": "文件校正，不改程式行為。產品說明、已知簡化清單、README、決策紀錄加註、領域與資料模型、畫面目標文件、用詞表、手冊的過渡提示、設計圖冊兩張圖（D-22 的用詞與估值、D-26 的元件庫）。另加一支只讀文件的檢查（PE-RENT-031）。",
+  "change_id": "RENT-1781-CLOSED-CASE-LEDGER",
+  "spec_summary": "（1）資料庫：分錄寫入前鎖住案件列再看狀態，已結束而且不是同一個交易結束的就擋下（0625）。（2）入帳確認先鎖案件、再鎖押金台帳，鎖到之後才讀狀態。（3）已結束時回 409 case_ended，寫明沒有記進去、要記到哪裡，有續約案件時指到那一件；沒有登錄權限的人仍是案件不存在。（4）重送已記進去的那一筆，仍回原本那筆。（5）部署時印出既有資料的筆數，用稽核鏈的順序證實先後，證實不了的寫分不清（0626）。（6）上鎖順序寫進帳務模組的說明檔，加守門測試。",
   "out_of_scope": [
-    "不改程式行為",
-    "不改畫面文字、信件、選單與產品名稱（之後做）",
-    "不改使用者原話",
-    "不改寫決策紀錄的舊內容，只加註",
-    "不重新發佈公開的知識庫",
-    "不做已定事項對照表與檢查（#1734，已併入 dev）"
+    "入帳日期與押金上限（#1793，PR #1802），只列會碰到的地方",
+    "預繳後提早搬走（#1784，PR #1805），只列會碰到的地方",
+    "續約轉押金（#1557，PR #1809）與委託結束後換手（#1594，PR #1718），只列合併時要改的地方",
+    "結案後重開案件、結案後補登款項的入口",
+    "改寫或更正既有的帳",
+    "舊版程式配新資料庫的過渡期（主控定：只有示範站，部署當下短暫拒絕可以接受）"
   ],
   "system_impact_table": [
     {
-      "module": "GLOSSARY.md",
+      "module": "db/migrations/0625_ended_case_journal_guard.sql、0626_ended_case_journal_inventory.sql",
       "status": "modify",
-      "conflict_notes": "把還沒做的行為標明已定、還沒做；估值改成不做並寫明取代 #347；連結失效畫面恢復成目前在用的四種連結，並列出已定、還沒做的兩種；四種連結分開寫 ADR-0100 原定與 #1588 補充；主約寫明每一版範本都標為未審閱；選用條款寫明程式沒有記錄審閱狀態，沒查到審閱過的紀錄。"
+      "conflict_notes": "新增的檔：兩個觸發器、一段只讀的盤點。不改表與既有的列。編號和開著的 PR 沒有重複（0622 是 PR #1802，0560 是 PR #1809，0570 到 0575 是 PR #1718）。"
     },
     {
-      "module": "docs/agents/ui.md",
+      "module": "src/lib/ledger/confirm-receipt.ts、receipt-types.ts、ended-case.ts、receipts.ts",
       "status": "modify",
-      "conflict_notes": "承租人頁不做簡單版。"
+      "conflict_notes": "入帳確認多鎖案件、多一種失敗 case_ended。PR #1802、#1805、#1718 也改這個函式，合法寫在 PR 留言。"
     },
     {
-      "module": "docs/adr、docs/domain-model.md、docs/data-model.md、docs/ui、PRODUCT.md、README.md、docs/known-simplifications.md",
+      "module": "src/app/api/cases/[id]/receipts/route.ts、ledger/route.ts",
       "status": "modify",
-      "conflict_notes": "加註或改成現況。ADR-0100 加 #1588 的修訂表，ADR-0014、ADR-0026 加承租人改由信件得知的註記。"
+      "conflict_notes": "有權登錄的人在案件結束後由 404 改成 409 case_ended；帳務頁多一個欄位 caseEnded。其他回應不變。"
     },
     {
-      "module": "docs/manual",
+      "module": "src/lib/case-store/renewal.ts、case-lock.ts",
       "status": "modify",
-      "conflict_notes": "承租人章節與通知、疑難排解、退租三頁加過渡提示，修帳號頁的矛盾。"
+      "conflict_notes": "新增讀取：這件案件之後還沒結束的續約案件。case-lock.ts 只改說明。"
     },
     {
-      "module": "docs/design-atlas",
+      "module": "src/components/case-detail/ledger",
       "status": "modify",
-      "conflict_notes": "D-22、D-26 同步使用者已定的決定並記更新紀錄；D-20、D-22、D-24 補不需要換的理由；知識庫不重新發佈。"
+      "conflict_notes": "對話框與帳務頁顯示說明與「前往續約案件」連結。沿用既有的提示元件，沒有新版型。"
     },
     {
-      "module": "docs/research、docs/handover、docs/ui 的舊紀錄",
-      "status": "modify",
-      "conflict_notes": "檔頭標明歷史資料，內文不改。"
-    },
-    {
-      "module": "docs/agents/feature-list.json",
-      "status": "modify",
-      "conflict_notes": "F06 的備註：免登入連結規格已定、還沒開始做。"
-    },
-    {
-      "module": "src、db",
+      "module": "系統外結算、結束這件案件、取消應收期別",
       "status": "unaffected",
-      "conflict_notes": "程式不改；src 底下只有 src/lib/tenant/README.md 加一句說明。"
+      "conflict_notes": "程式沒有改。它們本來就先鎖案件，現在入帳也鎖同一列。"
     },
     {
-      "module": "scripts/ci",
-      "status": "modify",
-      "conflict_notes": "只新增 scripts/ci/doc-status-consistency.test.mjs；不改既有程式與 CI 設定，由現有的 script-tests 執行。"
-    },
-    {
-      "module": "DESIGN.md",
+      "module": "權限規則 src/lib/access",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "沒有改檢查順序。收租委託在 endedCaseNotice 檢查。"
+    },
+    {
+      "module": "示範種子",
+      "status": "unaffected",
+      "conflict_notes": "種子的程式沒有改，沒有任何一步因為這條規則少寫帳。"
+    },
+    {
+      "module": "docs/decisions/register.json",
+      "status": "unaffected",
+      "conflict_notes": "對過 S20、S27、S48、I02、I03：沒有衝突，也沒有任何一條因為這張改變狀態。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用，不修改。用詞照 GLOSSARY.md：入帳確認、押金台帳、應收期別。"
     }
   ],
   "knowledge_citations": [
@@ -84,6 +84,5 @@
     "GLOSSARY.md": "3c0cd2a9efdc05d74722cfafbb4e119edf7b6c5156f170db74d00600b5249ded"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只校正文件，沒有新模組或新流程。",
-  "external_benchmark": null
+  "skip_reason": "沒有新增模組或流程：既有的登錄入帳補上缺少的鎖與檢查，做法沿用鏡像帳既有的觸發器與 lockCase。"
 }

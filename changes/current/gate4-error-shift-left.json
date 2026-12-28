@@ -1,17 +1,39 @@
 {
-  "change_id": "RENT-1723-DOC-CORRECTION",
+  "change_id": "RENT-1781-CLOSED-CASE-LEDGER",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-031",
-      "trigger_condition": "校正文件時寫「決定沒有改」「已取代」「沒有畫」或「目前是這樣」，沒有打開被引用的決議、規格、圖與程式核對（#1723 的 PR 連五次審查退回：三次隔離盲審、兩次延續複查）",
-      "root_cause": "只核對改了哪些檔，沒有以詞和狀態為單位比對 GLOSSARY.md、決策紀錄、規格與圖；規格 #1588 列出的修訂沒有回寫到決策紀錄，讀的人看不出原決議已經變了；第三次是用決議推定現況，沒有打開承租人的頁面確認功能做了沒；第四次是把查過的一頁寫成整個平台都沒有；第五次是只查了有沒有定時輪詢，就寫成畫面沒有自動更新",
+      "id": "PE-RENT-130",
+      "trigger_condition": "結案與登錄入帳同時送出，錢記進已經結案的案件（#1721）。第一版修正只在寫分錄時讀案件狀態、不鎖案件，結案還沒提交時仍讀到舊狀態（PR #1735 隔離盲審必改 3，那張 PR 沒有合併）",
+      "root_cause": "兩個流程各鎖各的列，沒有共用的鎖；修正時把「有檢查狀態」當成「守得住」，測試只測已提交的結案，沒有測還沒提交的那一段",
       "category": "P3",
-      "occurrence_count": 5,
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-closed-ledger.pg.test.ts",
+      "check_scope": "守得住：兩種結案入口、直接寫分錄、兩種先後。上鎖順序另由 src/lib/ledger/lock-order.guard.test.ts 要求登記，它只看有沒有登記與呼叫。"
+    },
+    {
+      "id": "PE-RENT-131",
+      "trigger_condition": "把已結束案件的回應由 404 改成 409，只改了自己新寫的測試，沒有找出其他期待舊回應的測試，完整 CI 52289058215 的 test (4/12) 紅",
+      "root_cause": "改回應前沒有搜尋所有呼叫這個 route 的測試；包租流程的測試用中文標籤列出一串寫入動作，搜尋狀態碼找不到它",
+      "category": "P3",
+      "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
-      "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+      "new_check_or_test_ref": "src/app/api/cases/master-lease-practice-flow.route.test.ts",
+      "check_scope": "只守包租流程結案後的這一組回應。改別的 route 的回應時，仍要靠完整 CI 找出來。"
+    },
+    {
+      "id": "PE-RENT-132",
+      "trigger_condition": "把「案件已結束」這個拒絕原因當成「其他條件都通過」，沒有收租委託的代管業者在結案後看得到說明與續約案件，進行中時卻是案件不存在（這次接手時自己查到，沒有上線）",
+      "root_cause": "權限規則先看案件狀態、後看委託，先回的原因蓋掉後面的；寫的人只測了角色與組織，沒有測委託",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/on-behalf.route.test.ts",
+      "check_scope": "守登錄入帳與帳務頁。其他用同一個原因碼決定要不要說明的 route 沒有查。"
     }
   ]
 }
