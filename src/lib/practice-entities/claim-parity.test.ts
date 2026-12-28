@@ -298,6 +298,24 @@ describe('歸屬改給認領方', () => {
     expect((await me(claimant)).orgEmployments).toMatchObject([{ state: 'verified', isSelf: true }]);
   });
 
+  it('前一家已驗證的人員不出現在新的登錄方的指派名單，也不算成它的人員；自己登錄的會出現', async () => {
+    const { first, claimant } = await newcomers();
+    const op = await t.operatorAccount();
+    for (const [a, serial] of [[first, '999999'], [claimant, '222222']] as const) {
+      await agree(a);
+      await certificate(a, serial);
+    }
+    await t.registry(`UPDATE registry.practitioner_employments SET state = 'verified' WHERE org_id = $1`, [first.orgId]);
+    await resolveClaimFlow(op.run, await claimItem(claimant), { decision: 'to_claimant', note: INTERNAL }, t.deps);
+    const [{ id }] = await t.registry<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [claimant.orgId]);
+    const names = await inOrg(claimant, async (tx) => {
+      const { rows } = await tx.query<{ v: { practitioners: Array<{ name: string }> } }>('SELECT registry.signing_view($1, NULL) AS v', [id]);
+      return rows[0].v.practitioners.map((p) => p.name);
+    });
+    expect(names).toEqual(['claimant']);
+    expect((await me(claimant)).orgEmployments).toHaveLength(1);
+  });
+
   it('歸屬還沒判定時，任職不能核對成相符；不符照常登錄', async () => {
     const { claimant } = await newcomers();
     const op = await t.operatorAccount();

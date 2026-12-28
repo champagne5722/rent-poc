@@ -6,7 +6,7 @@
 --      認領中的組織也能登錄任職：entity_id 先是空的，歸屬改給它時才掛上。還沒有執業主體的任職不能是已驗證（CHECK）。
 --      一般登錄者一註冊就能登錄證書與任職，這件事不變。
 --   2. 認領的結案只算在結案前送出、還沒有結論的業別上。平台內部的判定理由和寫給申請人的說明分開存，申請人只看得到後者。
---   3. 改歸屬時，前一家的業別狀態、判定與待核對的任職不帶給新的登錄方。
+--   3. 改歸屬時，前一家的業別狀態、判定與人員不帶給新的登錄方。
 --   4. 公司或商號，看組織自己申報的種類（registry.declared_entity_type）。
 --
 -- 前一版程式還在服務時先跑這支：函式的名稱、參數與回傳的欄位都相容。resolve_entity_claim 多一個有預設值的參數，前一版的呼叫照常運作。
@@ -914,6 +914,118 @@ BEGIN
      SET state = p_new_state, ended_on = p_ended_on, updated_at = now()
    WHERE m.id = v_emp.id;
   RETURN v_emp.id;
+END
+$$;
+
+-- 和 0025 相同，另外名單只列現在的登錄方登錄的人員。
+CREATE OR REPLACE FUNCTION registry.signing_view(p_entity_id text DEFAULT NULL, p_employment_id text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+DECLARE
+  v_empty    constant jsonb := jsonb_build_object('licenses', '[]'::jsonb, 'practitioners', '[]'::jsonb);
+  v_entity   text := p_entity_id;
+  v_relation text;
+  v_full     boolean;
+  v_own      boolean;
+  v_real     boolean;
+  v_result   jsonb;
+BEGIN
+  IF p_employment_id IS NOT NULL THEN
+    SELECT m.entity_id INTO v_entity FROM registry.practitioner_employments m WHERE m.id = p_employment_id;
+  END IF;
+  IF v_entity IS NULL THEN
+    PERFORM registry.caller_relation('');   -- 沒有組織脈絡時照樣拒絕
+    RETURN v_empty;
+  END IF;
+  v_relation := registry.caller_relation(v_entity);
+  IF v_relation = 'none' OR (v_relation = 'brokering' AND NOT registry.is_brokering_entity(nullif(current_setting('app.org_id', true), ''), v_entity, coalesce(p_employment_id, ''))) THEN
+    RETURN v_empty;
+  END IF;
+  v_full := v_relation IN ('own', 'bound', 'brokering');
+  v_own := v_relation = 'own';
+  -- 經紀業者指派的那一位經紀人要收得到簽署信，所以也給真實 email
+  v_real := p_employment_id IS NOT NULL AND (v_own OR registry.is_brokering_entity(nullif(current_setting('app.org_id', true), ''), v_entity, p_employment_id));
+
+  SELECT jsonb_build_object(
+    'entity_id', v_entity,
+    'licenses', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+               'kind', l.kind, 'state', l.state,
+               'last_check_id', CASE WHEN v_full THEN
+                 (SELECT k.id FROM registry.credential_checks k
+                   WHERE k.subject_type = 'license' AND k.subject_id = l.id ORDER BY k.checked_at DESC, k.id DESC LIMIT 1)
+               END) ORDER BY l.kind)
+        FROM registry.practice_licenses l WHERE l.entity_id = v_entity), '[]'::jsonb),
+    'practitioners', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+          'employment_id', m.id,
+          'party_id', p.party_id,
+          'name', pa.display_name,
+          'account_email', CASE WHEN v_real THEN pa.email ELSE registry.mask_email(pa.email) END,
+          'certificate_kind', p.certificate_kind,
+          'certificate_no', CASE WHEN v_own THEN
+            jsonb_build_object('year', p.cert_year, 'word', p.cert_word, 'serial', p.cert_serial) END,
+          'certificate_no_masked', registry.mask_certificate_no(p.cert_year, p.cert_word, p.cert_serial),
+          'practitioner_state', p.state,
+          'valid_until', p.valid_until,
+          'practitioner_last_check_id', CASE WHEN v_full THEN
+            (SELECT k.id FROM registry.credential_checks k
+              WHERE k.subject_type = 'practitioner' AND k.subject_id = p.id ORDER BY k.checked_at DESC, k.id DESC LIMIT 1) END,
+          'employment_state', m.state,
+          'employment_started_on', m.started_on,
+          'employment_ended_on', m.ended_on,
+          'employment_last_check_id', CASE WHEN v_full THEN
+            (SELECT k.id FROM registry.credential_checks k
+              WHERE k.subject_type = 'employment' AND k.subject_id = m.id
+                AND coalesce(k.observed ->> 'document', '') <> 'consent_letter'
+              ORDER BY k.checked_at DESC, k.id DESC LIMIT 1) END
+        ) ORDER BY pa.display_name, m.id)
+        FROM registry.practitioner_employments m
+        JOIN registry.practitioners p ON p.id = m.practitioner_id
+        JOIN control.parties pa ON pa.id = p.party_id
+       WHERE m.entity_id = v_entity
+         -- 列名單時只列現在的登錄方登錄的人員。改歸屬前由前一家登錄的，不給新的登錄方看到；已指派的那一位仍查得到
+         AND (m.id = p_employment_id OR (p_employment_id IS NULL AND m.org_id = (SELECT e.org_id FROM registry.practice_entities e WHERE e.id = v_entity)))
+         AND (v_own
+              OR (v_relation IN ('bound', 'brokering') AND p_employment_id IS NOT NULL)
+              OR (p.state = 'verified' AND m.state = 'verified'))), '[]'::jsonb)
+  ) INTO v_result;
+  RETURN v_result;
+END
+$$;
+
+-- 和 0370 相同，另外任職用登錄組織查。
+CREATE OR REPLACE FUNCTION registry.on_behalf_employments(p_case_id text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+DECLARE
+  v_org    text := nullif(current_setting('app.org_id', true), '');
+  v_party  text := nullif(current_setting('app.party_id', true), '');
+BEGIN
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.on_behalf_employments 必須在案件主辦組織的脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_case_id IS NULL THEN
+    RAISE EXCEPTION '案件 ID 必須由呼叫端提供' USING ERRCODE = '22023';
+  END IF;
+  IF v_party IS NULL OR NOT EXISTS (
+       SELECT 1 FROM org.case_members m JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
+        WHERE m.case_id = p_case_id AND m.org_id = v_org AND m.party_id = v_party AND m.valid_period @> now()
+          AND k.case_kind = 'lease' AND k.business_type = 'managed') THEN
+    RETURN '[]'::jsonb;
+  END IF;
+  RETURN (
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+             'certificate_kind', m.certificate_kind, 'state', m.state, 'started_on', m.started_on, 'ended_on', m.ended_on,
+             'practitioner_state', p.state, 'valid_until', p.valid_until) ORDER BY m.id), '[]'::jsonb)
+      FROM registry.practitioner_employments m
+      JOIN registry.practitioners p ON p.id = m.practitioner_id
+     WHERE m.org_id = v_org);
 END
 $$;
 

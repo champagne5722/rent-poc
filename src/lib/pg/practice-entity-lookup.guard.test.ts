@@ -24,7 +24,7 @@ const REVIEWED: Record<string, [Kind, string]> = {
   'registry.org_has_manager_capability_of': ['verified', '只看已驗證的業別'],
   'registry.org_manager_kinds_of': ['verified', '只看已驗證的業別'],
   'registry.create_proxy_request': ['verified', '同一個查詢同時要求執業主體與對應業別已驗證，兩者走同一個分支'],
-  'registry.on_behalf_employments': ['verified', '呼叫者要是代管案件的成員，建立代管案件要業別已驗證'],
+  'registry.signing_view': ['by_id', '依執業主體或任職的編號查；名單只列現在的登錄方登錄的人員'],
   'registry.list_practice_entities': [
     'verified',
     '一般登錄者還沒驗證時會列出自己這一家，認領方沒有。只由案件的執業人員指派使用（practitioner-assignment/service.ts），業者要業別已驗證才能建立案件（cases/creation.ts 的 practice_entity_not_verified），所以兩者都到不了。新增呼叫端時必須重新判斷',
@@ -75,7 +75,7 @@ describe('讀執業主體的資料庫函式', () => {
     const { rows } = await db.query<{ key: string }>(
       `SELECT n.nspname || '.' || p.proname AS key FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname || '.' || p.proname = ANY ($1) AND p.prosrc !~ 'm\\.org_id = v_org'`,
-      [['registry.my_practitioner', 'registry.org_employments', 'registry.submit_practitioner', 'registry.submit_consent', 'registry.end_employment', 'vault.register_credential_evidence']],
+      [['registry.my_practitioner', 'registry.org_employments', 'registry.submit_practitioner', 'registry.submit_consent', 'registry.end_employment', 'registry.on_behalf_employments', 'vault.register_credential_evidence']],
     );
     expect(rows).toEqual([]);
   });

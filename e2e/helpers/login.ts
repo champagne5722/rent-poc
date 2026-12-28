@@ -10,7 +10,7 @@ const OTP_DIGITS = '6,8';
  * 讀 demo 驗證碼頁（/demo/otp），取出寄給這個 email 的最新驗證碼。
  * 用 HTTP 請求讀，不另開分頁：dev server 編譯分頁時，已開著的登入頁可能整頁重載，會洗掉輸入到一半的驗證碼。
  */
-async function readOtpFor(page: Page, email: string): Promise<string> {
+export async function readOtpFor(page: Page, email: string): Promise<string> {
   let code: string | undefined;
   await expect(async () => {
     const html = await (await page.request.get('/demo/otp')).text();
