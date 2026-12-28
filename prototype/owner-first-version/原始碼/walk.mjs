@@ -5,6 +5,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { compareNumbers } from './numbers.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -1211,10 +1212,13 @@ async function agree(w, what) {
   const top = await figure(w);
   w.expect(`${what}：主頁現金帳頁籤的關鍵數字是收入扣掉支出`, top[0], '收入扣掉支出');
   if (top[1] !== '還沒有收支') w.expect(`${what}：主頁的收入扣掉支出＝現金帳的合計`, (/^\s*[-−]/.test(top[1]) ? -1 : 1) * n(top[1]), f.left);
-  // 頁首那一行最後也寫同一個數字（沒有收支時不寫）：一樣要等於現金帳的合計
-  const head = (await w.page.locator('[data-slot="page-heading"] p').first().innerText()).replace(/\u00a0/g, ' ').match(/。收入扣掉支出 ([-−]?[\d,]+) 元$/)?.[1];
-  w.expect(`${what}：頁首那一行有沒有寫收入扣掉支出`, head !== undefined, top[1] !== '還沒有收支');
-  if (head !== undefined) w.expect(`${what}：頁首那一行的收入扣掉支出＝現金帳的合計`, (/^[-−]/.test(head) ? -1 : 1) * n(head), f.left);
+  // 頁首右邊也寫同一個數字（沒有收支時不寫）：一樣要等於現金帳的合計。第三棒以前寫在地址那一行的最後
+  const line = w.page.locator('[data-slot="page-heading"] [data-slot="money-line"]');
+  const head = (await line.count()) ? (await line.innerText()).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').match(/^收入扣掉支出 ([-−]?[\d,]+) 元$/)?.[1] : undefined;
+  w.expect(`${what}：頁首有沒有寫收入扣掉支出`, head !== undefined, top[1] !== '還沒有收支');
+  if (head !== undefined) w.expect(`${what}：頁首的收入扣掉支出＝現金帳的合計`, (/^[-−]/.test(head) ? -1 : 1) * n(head), f.left);
+  // 第三棒新寫的數字（現金帳的加減、每月租金、押金逐筆、例行帳合成一筆）：和別頁的原始紀錄自己加的比
+  w.bads(what, (await compareNumbers(w.page)).bad);
   const house = await body('');
   const sold = house.includes('以前持有的');
   if (!sold) w.expect(`${what}：主頁的待辦，件數＝列數`, n((await todoSaid(w)).match(/^(\d+) 件$/)?.[1] ?? 0), await w.page.evaluate(() => document.querySelector('section[data-part="待辦"]').querySelectorAll('[role=listitem]').length));
@@ -1524,10 +1528,13 @@ const ORDER = {
     await w.press('記下來');
     await w.see('記下安心代管交來 20,000 元。');
     await w.see('現在沒有待辦。');
+    // 記完當場看得到從什麼變成什麼；這一筆不影響收入扣掉支出，也要說為什麼不變
+    await w.see('待辦從 1 件變成都辦好了。收入扣掉支出不變，業者代收的時候就算進去了。');
     await w.shot('主頁-記下業者交來的錢', true);
-    await w.press('記錯了，改回來：3 樓委託代管');
-    await w.see('取消最近一次收到租金的紀錄？');
-    await w.press('取消紀錄');
+    // 第三棒：就在那一行按一下就改回來，不再另外問一次（賣掉、過戶那兩種才問）
+    await w.press('記錯了，改回來');
+    await w.see('改回來了，剛才那一筆不算。');
+    await w.see('待辦從 0 件變成 1 件。');
     w.expect('改回來之後和記之前一樣', four(await agree(w, '改回來')), four(a));
     await w.home();
     w.expect('改回來之後，那一件待辦回來了', await w.page.getByRole('button', { name, exact: true }).count(), 1);
@@ -2207,7 +2214,10 @@ const ORDER = {
     await w.press('之後再說');
     await w.see('超過 3 個月');
     // 頁首原本有「謄本超過 3 個月」的標籤；現在同一件事寫在「要知道」，多久以前申請的寫成人話
-    w.expect('舊謄本的提醒寫在「要知道」', /謄本舊了\s*謄本是 \d+ (天|個月)前申請的（2026-06-01），超過 3 個月，內容可能已經不同。/.test(await w.page.locator('section[data-part="要知道"]').innerText()));
+    w.expect('舊謄本的提醒寫在「要知道」', /謄本舊了\s*\d+ (天|個月)前申請的，內容可能已經不同。/.test(await w.page.locator('section[data-part="要知道"]').innerText()));
+    // 哪一天申請的、超過幾個月，縮進細節：點開要看得到
+    await w.press('細節：謄本舊了');
+    await w.see('謄本是 2026-06-01 申請的，超過 3 個月。');
     await w.tab('登記');
     w.expect('舊謄本的提醒就在限制旁邊', /沒有查封。謄本超過 3 個月，可能已經不同/.test(await w.page.locator('dt', { hasText: /^有什麼限制$/ }).locator('+ dd').innerText()));
     await w.shot('舊謄本-提醒在限制旁邊', true);

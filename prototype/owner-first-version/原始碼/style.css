@@ -191,11 +191,11 @@
   height: 2.5rem;
   padding-inline: 1rem;
 }
-[data-calm] :is([data-size='sm'], [data-size='icon-sm']) {
+[data-calm] [data-size='sm'] {
   height: 2rem;
 }
-[data-calm] [data-size='icon-sm'] {
-  width: 2rem;
+:root:has([data-calm]) :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) :is([data-slot$='-title'], [data-variant='default']) {
+  font-weight: 600;
 }
 [data-calm] [data-slot='tabs-list'] {
   height: auto;
@@ -226,7 +226,10 @@
 [data-calm] :is([data-row], [data-slot='sheet'] tbody tr) {
   transition: background-color 0.12s ease-out;
 }
-[data-calm] [data-variant][data-size] {
+/* 只有底色漸變。焦點的框要立刻出現，不跟著漸變 */
+[data-calm] [data-variant][data-size],
+[data-calm] [data-slot='tabs-trigger'] {
+  transition-property: background-color;
   transition-duration: 0.12s;
 }
 @media (hover: hover) {
@@ -241,10 +244,10 @@
     background-color: color-mix(in srgb, var(--muted), var(--foreground) 12%);
   }
 }
-[data-calm] :is([data-variant='ghost'], [data-variant='outline']):active:active {
+[data-calm] :is([data-variant='ghost'], [data-variant='outline'])[data-size]:active:active:active {
   background-color: color-mix(in srgb, var(--muted), var(--foreground) 18%);
 }
-[data-calm] [data-variant='default']:active {
+[data-calm] [data-variant='default'][data-size]:active:active:active {
   background-color: color-mix(in srgb, var(--primary), #000 26%);
 }
 /* 鍵盤走到哪裡：主色的實線框，離元件 2px，每一種能按的都一樣 */

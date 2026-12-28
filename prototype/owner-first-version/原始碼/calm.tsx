@@ -2,9 +2,9 @@
 // 元件全部是官方的（official/ui），這裡只排版。和 DESIGN.md 不同的地方列在「兩頁樣本-收尾-說明.md」。
 // 分區的小標與粗體短語用 600，不用 500：微軟正黑體只有細、一般、粗三種，500 會畫成一般，等於沒有加粗。
 // 層次的規則：字級只有四種，值在 style.css（待辦第一件 24、頁面與分區標題 20、內文 16、次要 14）；主色只給主要按鈕與目前位置；
-// 列上的動作是沒有框、沒有底線的文字按鈕，同一欄左邊對齊；滑到那一列時底色浮出來。最常用的一個露出，三個以上其餘才收進「⋯」。
+// 列上的動作是沒有框、沒有底線的文字按鈕，同一欄左邊對齊；滑到那一列時底色浮出來。最常用的一個露出，三個以上其餘才收進「其他」。
 import { createContext, use, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowRightIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, Undo2Icon } from 'lucide-react';
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, Undo2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { PageShell } from '@/components/reui/blocks/sidebar-07/page-shell';
 import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
@@ -53,7 +53,7 @@ function BigButton({ act, primary }: { act: Act; primary?: boolean }) {
 
 /* ---------- 一列的動作 ---------- */
 /** 一列收起來的動作。acts 用完整的名稱（給報讀器），more 只寫動作。 */
-export function RowMenu({ name, acts = [], more = [], text }: { name: string; acts?: readonly (Act | null | undefined | false)[]; more?: readonly Act[]; text?: boolean }) {
+export function RowMenu({ name, acts = [], more = [], alone }: { name: string; acts?: readonly (Act | null | undefined | false)[]; more?: readonly Act[]; alone?: boolean }) {
   const ui = useUi();
   const trigger = useRef<HTMLButtonElement>(null);
   const picked = useRef<Act | null>(null);
@@ -70,17 +70,11 @@ export function RowMenu({ name, acts = [], more = [], text }: { name: string; ac
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {text ? (
-          // 這一列沒有露出來的動作時，選單寫出「其他」兩個字，不只放一個沒有字的圖示
-          <Button ref={trigger} variant="ghost" size="sm" className={ROW} aria-label={`其他：${name}`} data-row-menu="">
-            其他
-            <ChevronDownIcon data-icon="inline-end" aria-hidden />
-          </Button>
-        ) : (
-          <Button ref={trigger} variant="ghost" size="icon-sm" aria-label={`其他：${name}`} data-row-menu="">
-            <EllipsisIcon />
-          </Button>
-        )}
+        {/* 寫出「其他」兩個字，不只放三個點：年紀大的屋主不一定認得。alone：規則要求整列都收起來的那幾種 */}
+        <Button ref={trigger} variant="ghost" size="sm" className={`${ROW} w-19`} aria-label={`其他：${name}`} data-row-menu="" data-alone={alone || undefined}>
+          其他
+          <ChevronDownIcon data-icon="inline-end" aria-hidden />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
@@ -131,7 +125,7 @@ export function LinkAct({ act, className = '' }: { act: Act; className?: string 
     </Button>
   );
 }
-/* 同一張清單或表格裡，第一個動作、第二個動作、「⋯」各佔一格，格子的寬度照這一張裡最長的那個字算：每一列的動作從同一條線開始。 */
+/* 同一張清單或表格裡，第一個動作、第二個動作、「其他」各佔一格，格子的寬度照這一張裡最長的那個字算：每一列的動作從同一條線開始。 */
 interface Slots {
   main: string;
   side: string;
@@ -162,7 +156,8 @@ const boxOf = (labels: string[]) => {
 };
 export function Aligned({ rows, children }: { rows: readonly (RowDo | null | undefined | false)[]; children: ReactNode }) {
   const list = rows.filter((x): x is RowDo => !!x).map(split);
-  return <SlotContext value={{ main: boxOf(list.map((x) => x.shown[0]?.label ?? (x.menuMore.length ? '其他字' : ''))), side: boxOf(list.map((x) => x.shown[1]?.label ?? '')), menu: list.some((x) => x.shown.length > 0 && x.menuNamed.length + x.menuMore.length > 0) }}>{children}</SlotContext>;
+  const side = boxOf(list.map((x) => x.shown[1]?.label ?? ''));
+  return <SlotContext value={{ main: boxOf(list.map((x) => x.shown[0]?.label ?? (x.menuMore.length ? '其他字' : ''))), side, menu: list.some((x) => x.shown.length > (side ? 1 : 0) && x.menuNamed.length + x.menuMore.length > 0) }}>{children}</SlotContext>;
 }
 export function RowActs({ name, ...what }: { name: string } & RowDo) {
   const slots = use(SlotContext);
@@ -170,12 +165,14 @@ export function RowActs({ name, ...what }: { name: string } & RowDo) {
   const menu = menuNamed.length + menuMore.length > 0;
   if (!shown.length && !menu) return null;
   const off = shown.some((a) => a.off);
-  const box = (cls: string | undefined, child: ReactNode) => (slots && !off ? <span className={`flex max-md:empty:hidden md:*:w-full ${cls ?? ''}`}>{child}</span> : child);
+  // 別列有第二個動作、這一列沒有：「其他」就放在第二格，緊接著第一個動作，不會孤零零在最右邊
+  const inSide = menu && shown.length === 1 && !!slots?.side && !off;
+  const box = (cls: string | undefined, child: ReactNode) => (slots && !off ? <span data-cell="" className={`flex max-md:empty:hidden md:*:w-full ${cls ?? ''}`}>{child}</span> : child);
   return (
-    <div data-row-acts="" className="flex items-center justify-end gap-1">
-      {box(slots?.main, shown[0] ? <LinkAct act={shown[0]} /> : menu && <RowMenu name={name} acts={menuNamed} more={menuMore} text />)}
-      {(shown[1] || slots?.side) && box(slots?.side, shown[1] && <LinkAct act={shown[1]} />)}
-      {menu && shown.length ? <RowMenu name={name} acts={menuNamed} more={menuMore} /> : slots?.menu && <span aria-hidden className="w-8 shrink-0 max-md:hidden" />}
+    <div data-row-acts="" className="flex items-center justify-end gap-1 max-md:ml-auto">
+      {box(slots?.main, shown[0] ? <LinkAct act={shown[0]} /> : menu && <RowMenu name={name} acts={menuNamed} more={menuMore} alone />)}
+      {(shown[1] || slots?.side) && box(slots?.side, shown[1] ? <LinkAct act={shown[1]} /> : inSide && <RowMenu name={name} acts={menuNamed} more={menuMore} />)}
+      {menu && shown.length && !inSide ? <RowMenu name={name} acts={menuNamed} more={menuMore} /> : slots?.menu && <span aria-hidden className="w-19 shrink-0 max-md:hidden" />}
     </div>
   );
 }
@@ -218,7 +215,7 @@ export interface Line {
   main?: Act | null;
   /** 兩個答案都要看得到時（買方接不接手），第二顆。 */
   other?: Act | null;
-  /** 收在「⋯」的：完整名稱的，和只寫動作的。 */
+  /** 收在「其他」的：完整名稱的，和只寫動作的。 */
   menu?: readonly (Act | null | undefined | false)[];
   more?: readonly Act[];
 }
@@ -374,14 +371,14 @@ export function Knows({ items }: { items: readonly Heed[] }) {
                     <span className="font-semibold wrap-anywhere tabular-nums">{x.lead}</span>
                     <span className="wrap-anywhere text-muted-foreground tabular-nums">{x.text}</span>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 max-md:ml-auto">
                     <span className="relative z-1">
                       <RowActs name={x.lead} {...doOf(x)} />
                     </span>
                     {x.more?.length ? (
                       <CollapsibleTrigger asChild>
                         {/* 整列都按得到：按鈕的範圍撐滿這一列，右邊的動作蓋在上面 */}
-                        <Button variant="ghost" size="sm" data-more="" className={`${ROW} static after:absolute after:inset-0`} aria-label={`細節：${x.lead}`}>
+                        <Button variant="ghost" size="sm" data-more="" className={`${ROW} static w-19 after:absolute after:inset-0`} aria-label={`細節：${x.lead}`}>
                           細節
                           <ChevronDownIcon data-icon="inline-end" aria-hidden className="transition-transform group-data-[state=open]/heed:rotate-180" />
                         </Button>
@@ -536,7 +533,7 @@ function Result({ changed }: { changed: readonly string[] }) {
     : null;
   return (
     <div className="sticky top-0 z-10 bg-background has-[>[role=status]:empty]:-mb-6 has-[>[role=status]:empty]:static">
-      <div ref={box} role="status" tabIndex={-1} data-part="剛做完" data-flash={flashOf(n, !!store.notice)} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl outline-none not-empty:border-b not-empty:py-2">
+      <div ref={box} role="status" tabIndex={-1} data-part="剛做完" data-flash={flashOf(n, !!store.notice)} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl outline-none not-empty:border not-empty:px-4 not-empty:py-2">
         {store.notice && (
           <>
             <div className="flex min-w-0 flex-1 basis-80 items-baseline gap-2">
@@ -622,11 +619,11 @@ export function CalmPage({ title, changed = [], tags = [], context, figure, more
           </div>
           {number &&
             (figure.tab ? (
-              <Button variant="ghost" data-slot="money-line" data-flash={figure.flash} className="h-auto! px-3 py-1 text-left" aria-label={`${figure.label} ${figure.value}，${figure.hint}`} onClick={() => pick(figure.tab!, 'start')}>
+              <Button variant="ghost" data-slot="money-line" data-flash={figure.flash} className="h-auto! px-3 py-1 text-left max-md:-ml-3" aria-label={`${figure.label} ${figure.value}，${figure.hint}`} onClick={() => pick(figure.tab!, 'start')}>
                 {number}
               </Button>
             ) : (
-              <div data-slot="money-line" className="px-3 py-1">
+              <div data-slot="money-line" className="px-3 py-1 max-md:-ml-3">
                 {number}
               </div>
             ))}

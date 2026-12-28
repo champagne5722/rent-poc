@@ -356,6 +356,7 @@ export function SalePage() {
           {deps.length ? (
             <Sheet
               name="deposits"
+              acts={deps.map((d) => (d.at === 'buyer' ? { main: { label: '更正' } } : { main: depAct(d), rest: [direct(d)] }))}
               head={['單位', '承租人', '現在在哪', '金額', ...(deps.some((d) => d.at === 'buyer' || depAct(d)) ? ['能做的事'] : [])]}
               rows={deps.map((d) => ({
                 id: d.id,
@@ -398,7 +399,9 @@ export function SalePage() {
   const diff = diffOf(ui.store.last?.before, s, (x) => { const old = { ...ui, s: x }; return x.transfer ? saleLeft(old).all : saleOf(x) ? saleRows(old).filter((r) => !r.done).length : 0; });
   // 還沒簽約、剛簽約、剛過戶：清單整張換了，不拿兩張不同的清單比件數
   const same = !!ui.store.last && !!saleOf(ui.store.last.before) === !!sale && !!ui.store.last.before.transfer === sold;
-  const changed = same ? diff.text : diff.text.filter((x) => !x.startsWith('待辦'));
+  // 走到下一步時，說走到哪一步、接下來有幾件
+  const moved = !same && !!sale && ui.store.last ? [sold ? `現在走到「交接給買方」，${all ? `還有 ${all} 件要交接` : '沒有要交接的'}` : `現在走到「等過戶」，${left.length ? `過戶以前有 ${left.length} 件要辦` : '過戶以前沒有要辦的'}`] : [];
+  const changed = same ? diff.text : [...moved, ...diff.text.filter((x) => !x.startsWith('待辦'))];
   return (
     <CalmPage
       changed={changed}

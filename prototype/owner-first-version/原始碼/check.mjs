@@ -192,8 +192,9 @@ function measure({ body, fold }) {
       const framed = acts.filter((b) => ['default', 'outline', 'secondary', 'destructive'].includes(b.dataset.variant));
       const name = t(r).slice(0, 16);
       if (acts.length > 2 && !r.hasAttribute('data-hero')) add('每列的按鈕', `「${name}」露出 ${acts.length} 個動作，至多 2 個，其餘收進「⋯」`);
-      // 規則要求收起來的（例：等過戶時的「出租」）整列可以只有選單，但選單要寫出「其他」兩個字
-      if (menu && !acts.length && !t(menu)) add('每列的按鈕', `「${name}」只有「⋯」，最常用的那一個沒有露出來`);
+      // 選單一律寫出「其他」兩個字。整列只有選單的，只准是規則要求收起來的那幾種（例：等過戶時的「出租」），畫面用 data-alone 標出來
+      if (menu && !t(menu)) add('每列的按鈕', `「${name}」的選單沒有寫字`);
+      if (menu && !acts.length && !menu.dataset.alone) add('每列的按鈕', `「${name}」只有「其他」，最常用的那一個沒有露出來`);
       if (framed.length && !r.hasAttribute('data-hero')) boxed += framed.length;
     }
     if (boxed) add('每列的按鈕', `有 ${boxed} 顆有框或有底色的按鈕掛在一般的列上，只有放大的那一塊可以有`);
@@ -354,7 +355,7 @@ if (ARGS.includes('--breaks')) {
     ['頁面標題比待辦大', '最大的字', () => (document.querySelector('[data-calm] h1').style.fontSize = '32px')],
     ['待辦掉到第一屏以下', '第一屏', () => (document.querySelector('[data-part="待辦"]').style.marginTop = '900px')],
     ['每一列都掛有框的按鈕', '每列的按鈕', () => document.querySelectorAll('[data-slot="sheet"] [data-row-act]').forEach((b) => { b.dataset.variant = 'outline'; b.style.border = '1px solid'; })],
-    ['每一列只剩「⋯」', '每列的按鈕', () => document.querySelectorAll('[data-slot="sheet"] tr').forEach((r) => r.querySelector('[data-row-menu]') && r.querySelectorAll('[data-row-act]').forEach((b) => b.remove()))],
+    ['每一列只剩「其他」', '每列的按鈕', () => document.querySelectorAll('[data-slot="sheet"] tr').forEach((r) => r.querySelector('[data-row-menu]') && r.querySelectorAll('[data-row-act]').forEach((b) => b.remove()))],
     ['表格比畫面寬', '橫向捲動', () => (document.querySelector('[data-slot="sheet"] table').style.minWidth = '2000px')],
     ['主色拿去標一般的字', '主色', () => (document.querySelector('[data-part="要知道"] li').style.color = 'var(--primary)')],
     ['狀態只有顏色沒有字', '狀態色', () => { const d = document.createElement('span'); d.dataset.tone = 'error'; d.style.cssText = 'display:inline-block;width:8px;height:8px;border-radius:4px;background:#c02631'; document.querySelector('[data-calm] h1').after(d); }],
