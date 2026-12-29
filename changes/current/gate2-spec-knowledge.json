@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1709-PROTOTYPE-IN-FRAMEWORK",
-  "spec_summary": "展示站新增資產主頁與賣掉這棟兩頁原型，用詳情版型與官方元件組成，內容與數字照兩頁樣本。原型的資料夾納入樣式規則，新增一條規則擋其他繞過去的寫法；風格檔和官方原版逐項比對，差異用清單登記；官方元件的整個目錄由雜湊與安裝紀錄守住。正式案件詳情的清單因此回到官方樣式，用回歸測試固定。",
+  "spec_summary": "展示站新增資產主頁與賣掉這棟兩頁原型，用詳情版型與官方元件組成，內容與數字照兩頁樣本。原型的資料夾納入樣式規則，新增一條規則：官方元件的類別是只准排版的允許名單，看不出內容的寫法一律擋，其他繞過去的寫法也擋；風格檔和官方原版逐項比對，差異用清單登記；官方元件的整個目錄由雜湊與安裝紀錄守住。正式案件詳情的清單因此回到官方樣式，用回歸測試固定。",
   "out_of_scope": [
     "不改金額算法、規則與排法",
     "不改官方元件檔，不改風格檔的值",
@@ -17,17 +17,17 @@
     {
       "module": "src/components/reui/templates/DashboardDetailTemplate.tsx",
       "status": "modify",
-      "conflict_notes": "多幾個選填的插槽（關鍵數字、結果、主要內容、頁籤內容），原本的頁不用改。"
+      "conflict_notes": "多幾個選填的插槽（關鍵數字、結果、主要內容、頁籤內容）；頁籤選取改成記住的頁籤不在時用第一個。引用鏈上用到它的正式頁只有案件詳情：app/cases/[id]/(detail)/page.tsx、loading.tsx、not-found.tsx → components/case-detail/CaseDetailNext.tsx → DashboardDetailTemplate。只有 page.tsx 讀到案件時畫頁籤。"
     },
     {
       "module": "src/components/reui/theme-reui.css",
       "status": "modify",
-      "conflict_notes": "四條清單規則補上「官方外框的頁不套」。會動到的是有官方外框又用官方清單元件的頁：兩頁原型、案件詳情原型的文件清單、正式的案件詳情。"
+      "conflict_notes": "四條清單規則補上「有 data-official 的頁不套」。引用鏈上畫清單元件的正式頁：(1) /cases/[id] → CaseDetailNext → DashboardDetailTemplate → official/ui/item，有 data-official（sidebar-07/page-shell），外觀改變；(2) /desk → DeskQueue → ListTemplate → patterns/ListRow、RowGroup → reui/ui/item，沒有 data-official，不變；(3) /desk/co-owner-consents/[id] → CoOwnerConsentReviewPanel → InfoTemplate → patterns/ListRow → reui/ui/item，沒有 data-official，不變。展示站的原型頁只有平台營運者打得開。"
     },
     {
       "module": "eslint.config.mjs、eslint-rules、src/lib/ui-structure、scripts/ui、scripts/ci",
       "status": "modify",
-      "conflict_notes": "補範圍、放行名單與守門測試。官方元件的更新指令多兩個必填參數。"
+      "conflict_notes": "補範圍、放行名單與守門測試。官方元件的類別改成允許名單；既有簽署確認頁的觸控高度（min-h-11）與文字連結底線逐檔放行，畫面不變。官方元件的更新指令多兩個必填參數。"
     },
     {
       "module": "src/components/reui/official、src/components/reui/theme-official.css",
@@ -57,7 +57,12 @@
     {
       "module": "db、src/app/api、其他正式頁",
       "status": "unaffected",
-      "conflict_notes": "不改。沒有 data-official 又畫清單的只有審核台（/desk），清單外觀不變，有測試。"
+      "conflict_notes": "不改。沒有 data-official 又畫清單的是審核台的兩頁（/desk、/desk/co-owner-consents/[id]），清單樣式規則照舊套用。"
+    },
+    {
+      "module": "e2e/flows/design-system-case-detail-tabs.e2e.ts",
+      "status": "modify",
+      "conflict_notes": "新增。正式案件詳情的頁籤：網址帶頁籤、切換、上一頁、重新載入、無效值。"
     }
   ],
   "knowledge_citations": [

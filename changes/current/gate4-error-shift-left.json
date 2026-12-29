@@ -31,6 +31,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "e2e/flows/design-system-official-items.e2e.ts"
+    },
+    {
+      "id": "PE-RENT-17093",
+      "trigger_condition": "樣式規則用黑名單列舉不准的類別，註解宣稱官方元件的高度只能由 size 決定，min-h-、max-h- 等沒列到的寫法照樣通過（另一家模型審查退回）",
+      "root_cause": "不准的寫法列不完；測試只放已經想到的反例，沒有從「准寫什麼」反推",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "eslint-rules/ds-prototype-style.test.ts"
     }
   ]
 }

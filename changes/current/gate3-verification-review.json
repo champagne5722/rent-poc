@@ -34,11 +34,6 @@
       "proof_ref": "同一份元件原始碼加展示站編出的 CSS 與字型。8 種畫面逐一比對每個元素的位置、大小、字級、字重、顏色、圓角與陰影，差異 0；斷網狀態下操作與換頁正常。"
     },
     {
-      "item": "型別與相關測試",
-      "status": "verified",
-      "proof_ref": "npm run typecheck 結束碼 0；相關的 78 個測試檔 1425 項通過。改到的資料夾 lint 沒有錯誤。"
-    },
-    {
       "item": "流程測試",
       "status": "verified",
       "proof_ref": "新增 23 項在本機展示站跑過。第一次分兩半同時跑時有兩項遇到開發伺服器回傳空白頁，單獨重跑通過；另一項是測試寫錯名稱，已改。"
@@ -54,11 +49,6 @@
       "proof_ref": "本機有 9 項失敗：8 項是這裡的 Node 22.24 不認得 --test-global-setup，1 項是找不到指定版本的瀏覽器，兩個測試檔都沒有改。其餘通過。由 CI 的 script-tests 驗。"
     },
     {
-      "item": "整個 repo 的 lint 與完整測試",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "本機 lint 用了 5267 MB，超過 5120 MB 的上限被收掉，照規定不重跑；npm run verify 在 590 秒內跑不完。兩者交給手動觸發的 CI。"
-    },
-    {
       "item": "和官方網站現在的版本比對",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "這個環境連不到官方網站。比對的是安裝當時留下的官方原檔。"
@@ -67,11 +57,6 @@
       "item": "真的屋主試用",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "還沒有。"
-    },
-    {
-      "item": "受影響的正式頁找齊",
-      "status": "verified",
-      "proof_ref": "照程式裡的 data-official 與官方 item 元件的匯入往下找：正式頁只有案件詳情（/cases/[id]）兩者都有。登入、公開確認、案件列表、首頁沒有清單。沒有 data-official 又畫清單的只有審核台（/desk）。"
     },
     {
       "item": "清單的計算樣式等於官方元件的值",
@@ -87,6 +72,36 @@
       "item": "正式頁修改前後截圖與版面",
       "status": "verified",
       "proof_ref": "1280 與 1440 寬、假資料，修改後沒有橫向溢出、清單項目重疊、內容超出或雙重邊框，沒有加任何樣式。修改前的圖是在瀏覽器裡把四條規則的排除條件拿掉拍的。圖在 CI 產物 design-system-screenshots。"
+    },
+    {
+      "item": "型別與相關測試",
+      "status": "verified",
+      "proof_ref": "相關 98 個測試檔 1309 項通過；原型範圍、eslint-rules 與新增測試檔的 lint 沒有錯誤。型別檢查由手動觸發的 CI 驗（本機超過排程的記憶體上限，照規定不重跑）。"
+    },
+    {
+      "item": "整個 repo 的 lint、型別檢查與完整測試",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "本機 lint 與 typecheck 超過 scripts/heavy.sh 的記憶體上限（5265 MB 對 5120 MB、3201 MB 對 3072 MB），照規定不重跑，交給手動觸發的 CI。"
+    },
+    {
+      "item": "官方元件的類別只准排版",
+      "status": "verified",
+      "proof_ref": "eslint-rules/ds-prototype-style.test.ts 的表格：高度、寬度任意值與固定值、內外距、字級行高字距、顏色、邊框、圓角、陰影、透明度、變形、縮放、負值、重要標記、變體前綴，以及 cn()、條件式、變數、展開、asChild、換名等組法。改規則前同一份表在舊規則失敗 100 項；改後全部通過。prototype-style.guard.test.ts 用實際設定跑原型用到的每個檔零違反，官方按鈕加 min-h-96、max-h-1、h-12 會失敗。"
+    },
+    {
+      "item": "受影響的正式頁找齊",
+      "status": "verified",
+      "proof_ref": "用 TypeScript 解析匯入（略過只匯入型別的），從 src/app 的每個 page、layout、loading、error、not-found 往下追到清單元件與詳情版型；引用鏈寫在第 2 關。"
+    },
+    {
+      "item": "正式案件詳情的頁籤",
+      "status": "verified",
+      "proof_ref": "e2e/flows/design-system-case-detail-tabs.e2e.ts 本機通過；把版型的切換改成多一筆瀏覽紀錄時這支測試失敗，已還原。"
+    },
+    {
+      "item": "公開內容掃描",
+      "status": "verified",
+      "proof_ref": "對 git diff --name-only --diff-filter=AMR origin/dev 列出的文字檔全文比對電子郵件、私鑰與常見 token 格式、寫死的 secret／password／api key 字串、macOS、Linux 與 Windows 的使用者家目錄路徑。電子郵件只有 example.com 的示範值，其他沒有命中。唯一的二進位檔是展示站總覽截圖，看過只有測試帳號名稱。分支歷史裡的舊 commit 不在這次掃描範圍。"
     }
   ],
   "senior_pm_perspective": "這張保證的是「樣本就是做得出來的畫面，而且改樣式會被擋」，不保證排法好用；排法之後再迭代。設計項目共 6 項（PR 的「裡面有什麼」表），每一項都對得到上面使用者原話的四句之一，沒有對不到的，所以比例是 1。",
