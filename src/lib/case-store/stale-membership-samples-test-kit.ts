@@ -97,7 +97,8 @@ const seat = async (row: Row, read: Read) => {
      WHERE mine.id = $1 AND m.relation = 'practitioner' AND m.slot IS NOT NULL LIMIT 1`,
     [row.id],
   );
-  return slot ? [{ ...slot, ...(await manager(row, read)) }] : [];
+  // 查不到席位時給不存在的，回 400，讓測試換下一份合約試；空的清單會直接成功，走不到查登錄的交易
+  return [{ slot: slot?.slot ?? '沒有席位', ...(await manager(row, read)) }];
 };
 
 /** 寫入的請求內容。沒列的寫入用空的物件。 */
@@ -164,6 +165,7 @@ export const BODIES: Record<string, Body> = {
   'POST practitioner/certificates': async () =>
     form({ certificateKind: 'rental_housing_manager', certYear: '114', certWord: '測試', certSerial: '1', issuedOn: day(-30), validUntil: day(300), files: await pdf() }),
   'POST practitioner/consent': () => notice('certificate_pii'),
+  'POST practitioner/employments': () => ({ certificateId: newUlid(), startedOn: day(-1) }),
   'POST practitioner/employments/[id]/consent-letter': async () => form({ files: await pdf() }),
   'POST properties': draftProperty,
   'PUT properties/[id]': () => ({ name: '測試物件', address: '臺北市大安區測試路 1 號' }),
