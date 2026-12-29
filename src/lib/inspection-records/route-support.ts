@@ -145,6 +145,8 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
       return jsonError(400, '知悉的日期不得晚於今天', 'known_on_in_future');
     case 'renewal_in_progress':
       return jsonError(409, RENEWAL_IN_PROGRESS_MESSAGE, RENEWAL_IN_PROGRESS_CODE);
+    case 'periods_cancelled':
+      return jsonError(409, '終止日之後的應收期別已經取消，取消不能復原，所以不能取消退租', 'periods_cancelled');
   }
 }
 
