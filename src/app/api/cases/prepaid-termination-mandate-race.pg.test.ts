@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { proxyAccountEmail } from '@/lib/auth/reserved-email';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { confirmReceipt } from '@/lib/ledger/receipts';
@@ -81,7 +82,7 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
   const ids = (id: string) => ({ params: Promise.resolve({ id }) });
   const jsonReq = (payload: unknown) => new NextRequest('http://localhost/api/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
   const reply = async (res: Response) => ({ status: res.status, body: (await res.json()) as Record<string, unknown> });
-  const cancel = (rc: RequestContext, caseId: string) => callAs(rc, async () => reply(await postCancelPeriods(jsonReq({ terminationDate: TERMINATION }), ids(caseId))));
+  const cancel = (rc: RequestContext, caseId: string, forOwner = false) => callAs(rc, async () => reply(await postCancelPeriods(jsonReq({ terminationDate: TERMINATION, forOwner }), ids(caseId))));
   const endMandate = (mandateCaseId: string) => callAs(practice, async () => reply(await postTerminate(jsonReq({ reason: '雙方合意終止' }), ids(mandateCaseId))));
   const books = async (caseId: string) => {
     const { balances, periods } = await inA((tx) => ledgerFacts(tx, caseId));
@@ -90,12 +91,12 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
   const stateOf = async (caseId: string) => (await inA((tx) => tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [caseId]))).rows[0].state;
 
   /** 委託生效、代管的租賃案件預繳三期後提前終止，在結算中。 */
-  async function settlingLease(scopes: Scope[] = ALL_SCOPES): Promise<{ caseId: string; mandateCaseId: string }> {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
-    const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes });
+  async function settlingLease(scopes: Scope[] = ALL_SCOPES, ownerPartyId = WANG): Promise<{ caseId: string; mandateCaseId: string; requestId: string }> {
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: ownerPartyId });
+    const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: ownerPartyId, scopes });
     const caseId = await prepaidCase({ case_kind: 'lease', property_id: granted.propertyId });
     await inA((tx) => moveToSettling(tx, caseId, TERMINATION));
-    return { caseId, mandateCaseId: mandate.caseId };
+    return { caseId, mandateCaseId: mandate.caseId, requestId: granted.requestId };
   }
 
   /** 屋主是王先生的包租案件，預繳三期後提前終止，停在退租中，原租期已過：屋主有「結束此案件」的出口，能在退租中取消應收期別。 */
@@ -136,6 +137,28 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
     expect(await books(caseId)).toEqual(BEFORE_CANCEL);
     expect(await cancel(owner, caseId)).toEqual(CANCELLED);
     expect(await books(caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  it('屋主使用代辦帳號，委託先終止、還沒提交：業者原本確認的取消等它提交，然後要求重新確認，帳與稽核不變；以代屋主身分重新確認才成立', async () => {
+    const [proxyParty, proxyUser, proxyOrg] = [newUlid(), newUlid(), newUlid()];
+    await kit.asOwner((x) => x.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '代辦屋主')`, [proxyParty, proxyAccountEmail(proxyParty)]));
+    const { caseId, mandateCaseId, requestId } = await settlingLease(ALL_SCOPES, proxyParty);
+    await kit.asOwner(async (x) => {
+      await x.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '代辦屋主的組織')`, [proxyOrg]);
+      await x.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [proxyUser, proxyParty]);
+      await x.query(`INSERT INTO registry.proxy_owners (org_id, user_id, party_id, request_id) VALUES ($1, $2, $3, $4)`, [proxyOrg, proxyUser, proxyParty, requestId]);
+    });
+    const audits = async () =>
+      (await inA((tx) => tx.query<{ payload: unknown }>(`SELECT payload FROM audit.events WHERE action = 'case_ledger.cancel_periods' AND object_id = $1`, [caseId]))).rows.map((r) => r.payload);
+
+    const [ended, cancelled] = await overlapping(db, pausable.pauseAfter(/UPDATE org\.cases SET state/), () => endMandate(mandateCaseId), () => cancel(practice, caseId));
+    expect(ended.status).toBe(200);
+    expect(cancelled).toMatchObject({ status: 409, body: { code: 'cancel_authority_changed' } });
+    expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+    expect(await audits()).toEqual([]);
+    expect(await cancel(practice, caseId, true)).toEqual(CANCELLED);
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+    expect(await audits()).toEqual([{ cancelled_count: 2, on_behalf_of: 'proxy_owner' }]);
   });
 
   it.each([

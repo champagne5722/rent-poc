@@ -246,6 +246,12 @@ describe('租賃案件：事件與 outbox', () => {
       }
     });
 
+    it('結束的來源寫進事件；沒有來源時不寫這個欄位（#1784）', () => {
+      const payload = (endSource: 'early_termination' | null) => decideCaseTransition(master('move_out'), { type: 'release_master_lease', endSource }, NOW)?.event.payload;
+      expect(payload('early_termination')).toEqual({ via: 'owner_release', endSource: 'early_termination' });
+      expect(payload(null)).toEqual({ via: 'owner_release' });
+    });
+
     it('草稿、簽署中、已結案、已放棄不接受', () => {
       for (const state of ['draft', 'signing', 'closed', 'aborted'] as const) {
         expect(decideCaseTransition(master(state), INPUTS.release_master_lease, NOW), state).toBeNull();
@@ -515,6 +521,12 @@ describe('租賃案件：handover_effective（ADR-0024 決議 1、3）', () => {
       },
       outbox: [{ type: 'audit_unsettled_close', caseId: 'case-1', reason: 'ho-1' }],
     });
+  });
+
+  it('結束的來源寫進事件；沒有來源時不寫這個欄位（#1784）', () => {
+    const payload = (endSource: 'early_termination' | null) => decideCaseTransition(lease({ state: 'move_out' }), { type: 'handover_effective', handoverId: 'ho-1', effectiveDate: '2026-11-08', endSource }, NOW)?.event.payload;
+    expect(payload('early_termination')).toMatchObject({ handoverId: 'ho-1', endSource: 'early_termination' });
+    expect(payload(null)).not.toHaveProperty('endSource');
   });
 
   it.each([

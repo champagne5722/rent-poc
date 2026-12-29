@@ -45,27 +45,32 @@ describe('錯誤文字', () => {
 describe('API', () => {
   it('POST cancel-periods，本文帶終止日；成功回被取消的期別', async () => {
     const fn = mockFetch(200, { data: { cancelledPeriods: ['2027-01'], releasedToPrepaid: 30000 } });
-    expect(await cancelPeriods('C1', '2026-12-10')).toEqual({ ok: true, cancelledPeriods: ['2027-01'], releasedToPrepaid: 30000 });
+    expect(await cancelPeriods('C1', '2026-12-10', false)).toEqual({ ok: true, cancelledPeriods: ['2027-01'], releasedToPrepaid: 30000 });
     const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/cases/C1/ledger/cancel-periods');
     expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual({ terminationDate: '2026-12-10' });
+    expect(JSON.parse(init.body as string)).toEqual({ terminationDate: '2026-12-10', forOwner: false });
+  });
+  it('確認視窗寫的是代屋主取消：本文帶 forOwner，伺服器用它比對授權方式有沒有變', async () => {
+    const fn = mockFetch(409, { error: '請重新整理頁面', code: 'cancel_authority_changed' });
+    expect(await cancelPeriods('C1', '2026-12-10', true)).toMatchObject({ ok: false, status: 409, code: 'cancel_authority_changed', message: '請重新整理頁面' });
+    expect(JSON.parse((fn.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ terminationDate: '2026-12-10', forOwner: true });
   });
   it('400 out_of_term：訊息帶租期起訖', async () => {
     mockFetch(400, { error: 'x', code: 'out_of_term', termStart: '2026-11-01', termEnd: '2027-01-31' });
-    expect(await cancelPeriods('C1', '2030-01-01')).toMatchObject({ ok: false, status: 400, code: 'out_of_term', message: '終止日不在租期內。租期是 2026-11-01 至 2027-01-31。' });
+    expect(await cancelPeriods('C1', '2030-01-01', false)).toMatchObject({ ok: false, status: 400, code: 'out_of_term', message: '終止日不在租期內。租期是 2026-11-01 至 2027-01-31。' });
   });
   it('回應沒有 releasedToPrepaid（舊版的回應）：當成 0', async () => {
     mockFetch(200, { data: { cancelledPeriods: ['2027-01'] } });
-    expect(await cancelPeriods('C1', '2026-12-10')).toEqual({ ok: true, cancelledPeriods: ['2027-01'], releasedToPrepaid: 0 });
+    expect(await cancelPeriods('C1', '2026-12-10', false)).toEqual({ ok: true, cancelledPeriods: ['2027-01'], releasedToPrepaid: 0 });
   });
   it('409 termination_date_mismatch：顯示伺服器的訊息（寫了案件記下的終止日）', async () => {
     mockFetch(409, { error: '終止日必須和案件記下的終止日相同（2026-12-10）', code: 'termination_date_mismatch', terminationDate: '2026-12-10' });
-    expect(await cancelPeriods('C1', '2026-11-20')).toMatchObject({ ok: false, status: 409, code: 'termination_date_mismatch', message: '終止日必須和案件記下的終止日相同（2026-12-10）' });
+    expect(await cancelPeriods('C1', '2026-11-20', false)).toMatchObject({ ok: false, status: 409, code: 'termination_date_mismatch', message: '終止日必須和案件記下的終止日相同（2026-12-10）' });
   });
   it('網路失敗：status 0', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('x'))));
-    expect(await cancelPeriods('C1', '2026-12-10')).toMatchObject({ ok: false, status: 0 });
+    expect(await cancelPeriods('C1', '2026-12-10', false)).toMatchObject({ ok: false, status: 0 });
   });
 });
 

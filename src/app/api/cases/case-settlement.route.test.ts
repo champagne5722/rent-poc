@@ -2,8 +2,10 @@ import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
+import { openCaseLedger } from '@/lib/case-ledger';
 import { sha256Hex } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
+import { recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
@@ -21,11 +23,16 @@ vi.mock('@/lib/current-request-context', async () => ({
 
 // 記憶體內的 FileStore：測試要看到「寫了什麼」「失敗後有沒有刪」。
 const files = new Map<string, Uint8Array>();
+/** 每一次寫檔的 key，刪掉的也算。duringWrite 在寫檔的當下執行，用來模擬寫檔期間案件被別人改了。 */
+const writes: string[] = [];
+let duringWrite: (() => Promise<void>) | undefined;
 vi.mock('@/lib/file-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/file-store')>()),
   getFileStore: () => ({
     write: async (key: string, bytes: Uint8Array) => {
+      writes.push(key);
       files.set(key, bytes);
+      await duringWrite?.();
       return { sha256: '', byteSize: bytes.byteLength };
     },
     read: async (key: string) => files.get(key) ?? null,
@@ -44,6 +51,8 @@ afterAll(() => kit.close());
 beforeEach(async () => {
   await kit.reset();
   files.clear();
+  writes.length = 0;
+  duringWrite = undefined;
   actAs(kit.orgA);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -481,6 +490,79 @@ describe('證明檔', () => {
     const target = await seedCase();
     expect((await postSettlement(formReq(OK_BODY, { name: 'a.pdf', bytes: PDF }), ids(target))).status).toBe(404);
     expect(files.size).toBe(0);
+  });
+
+  describe('已知不能記錄的原因，在寫檔之前就擋下（#1784）', () => {
+    const TERM = { start: '2026-01-01', end: '2026-01-31' };
+    const moveOut = (caseId: string, terminationDate: string) =>
+      inA(async (tx) => {
+        await tx.query(`UPDATE org.cases SET term_start = $2, term_end = $3 WHERE id = $1`, [caseId, TERM.start, TERM.end]);
+        await recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate });
+      });
+    const settleWithFile = (caseId: string, body: Record<string, string> = OK_BODY) => postSettlement(formReq(body, { name: 'a.pdf', bytes: PDF }), ids(caseId));
+
+    const blocked: [string, number, string, () => Promise<string>, Record<string, string>?][] = [
+      ['終止日不在租期內，案件沒有期別', 409, 'termination_date_unusable', async () => {
+        const caseId = await seedCase();
+        await moveOut(caseId, '2026-02-01');
+        return caseId;
+      }],
+      ['終止日不是存在的日期', 409, 'termination_date_unusable', async () => {
+        const caseId = await seedCase();
+        await moveOut(caseId, '2026-01-32');
+        return caseId;
+      }],
+      ['還有沒取消的期別', 409, 'periods_pending_cancellation', async () => {
+        const caseId = await seedCase();
+        await inA((tx) => openCaseLedger(tx, caseId, { deposit: 0, startDate: '2026-01-01', endDate: '2026-02-28', payDay: 5, rent: 30000 }));
+        await inA((tx) => recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate: '2026-01-20' }));
+        return caseId;
+      }],
+      ['押金沒有結清而沒填未結原因', 422, 'unsettled_reason_required', async () => {
+        const caseId = await seedCase();
+        await seedDepositBalance(caseId);
+        return caseId;
+      }],
+      ['包租底下還有轉租', 409, 'open_subleases', async () => {
+        const master = await seedCase({ variant: 'master_lease' });
+        await seedCase({ variant: 'sublease', state: 'active', linkedMaster: master });
+        return master;
+      }],
+      ['結算日晚於今天', 422, 'settled_on_in_future', () => seedCase(), { ...OK_BODY, settledOn: taipeiDay(1) }],
+    ];
+    it.each(blocked)('%s：回 %i %s，沒有寫過檔，案件留在結算中', async (_name, status, code, seed, body) => {
+      const caseId = await seed();
+      const res = await settleWithFile(caseId, body);
+      expect({ status: res.status, code: (await json(res)).code }).toEqual({ status, code });
+      expect(writes).toEqual([]);
+      expect(await caseState(caseId)).toBe('settling');
+      expect(await settlementRows(caseId)).toEqual([]);
+    });
+
+    it('委託已無效後由屋主記錄，終止日不在租期內：一樣沒有寫過檔', async () => {
+      const caseId = await seedCase({ variant: 'managed' });
+      await moveOut(caseId, '2026-02-01');
+      const owner = await inA(async (tx) => {
+        const partyId = await findOrCreateParty(tx, 'owner@example.com', '王先生');
+        await insertCaseMember(tx, caseId, { partyId, relation: 'lessor' }, PAST);
+        return partyId;
+      });
+      asTenant(owner);
+      const res = await settleWithFile(caseId);
+      expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'termination_date_unusable' });
+      expect(writes).toEqual([]);
+    });
+
+    it('寫檔期間才出現的原因，由寫入交易內的重查擋下，檔案刪掉', async () => {
+      const caseId = await seedCase();
+      duringWrite = () => moveOut(caseId, '2026-02-01');
+      const res = await settleWithFile(caseId);
+      expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'termination_date_unusable' });
+      expect(writes).toHaveLength(1);
+      expect(files.size).toBe(0);
+      expect(await caseState(caseId)).toBe('settling');
+      expect(await settlementRows(caseId)).toEqual([]);
+    });
   });
 
   it('檔名去掉路徑與控制字元', async () => {

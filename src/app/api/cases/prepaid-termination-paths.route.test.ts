@@ -476,10 +476,10 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
   const termEndOf = async (caseId: string) =>
     (await inA((tx) => tx.query<{ d: string | null }>(`SELECT to_char(term_end, 'YYYY-MM-DD') AS d FROM org.cases WHERE id = $1`, [caseId]))).rows[0].d;
 
-  /** 誰從哪個出口結案：結案事件的種類與按的人，加上稽核的結束方。 */
+  /** 誰從哪個出口結案：原始的結案事件（種類、按的人、結束的來源），加上稽核的結束方。 */
   const exitOf = async (caseId: string) => {
     const event = (
-      await inA((tx) => tx.query<{ type: string; via: string | null; actor: string }>(`SELECT type, payload ->> 'via' AS via, actor_party_id AS actor FROM org.case_events WHERE case_id = $1 AND to_state = 'closed'`, [caseId]))
+      await inA((tx) => tx.query<{ type: string; via: string | null; actor: string; source: string | null }>(`SELECT type, payload ->> 'via' AS via, actor_party_id AS actor, payload ->> 'endSource' AS source FROM org.case_events WHERE case_id = $1 AND to_state = 'closed'`, [caseId]))
     ).rows;
     const audit = await inA((tx) => tx.query<{ by: string }>(`SELECT payload ->> 'by' AS by FROM audit.events WHERE action = 'case.release' AND object_id = $1`, [caseId]));
     return { event, by: audit.rows.map((r) => r.by) };
@@ -599,13 +599,13 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
       asPractice();
       return (await json(await getSettlement(jsonReq('GET'), ids(caseId)))).meta.terminationDate;
     };
-    const masterByOwner = { signIn: asOwnerOrg, close: release, closed: 200, event: { type: 'closed', via: 'owner_release', actor: WANG }, by: ['lessor'] };
+    const masterByOwner = { signIn: asOwnerOrg, close: release, closed: 200, event: { type: 'closed', via: 'owner_release', actor: WANG, source: 'early_termination' }, by: ['lessor'] };
     /** 案件從這兩種狀態走得到的每一個結案入口。 */
     const exits = [
       { exit: '包租，退租中，屋主「結束此案件」', state: 'move_out' as const, ...masterByOwner },
       { exit: '包租，結算中，屋主「結束此案件」', state: 'settling' as const, ...masterByOwner },
-      { exit: '包租，結算中，業者結算', state: 'settling' as const, signIn: () => asPractice(), close: settle, closed: 201, event: { type: 'closed', via: null, actor: TEST_PARTY_ID }, by: [] as string[] },
-      { exit: '委託已失效的代管租賃，退租中，屋主「結束此案件」', state: 'move_out' as const, managed: true, signIn: () => asParty(WANG), close: release, closed: 200, event: { type: 'handed_over', via: null, actor: WANG }, by: ['lessor'] },
+      { exit: '包租，結算中，業者結算', state: 'settling' as const, signIn: () => asPractice(), close: settle, closed: 201, event: { type: 'closed', via: null, actor: TEST_PARTY_ID, source: 'early_termination' }, by: [] as string[] },
+      { exit: '委託已失效的代管租賃，退租中，屋主「結束此案件」', state: 'move_out' as const, managed: true, signIn: () => asParty(WANG), close: release, closed: 200, event: { type: 'handed_over', via: null, actor: WANG, source: 'early_termination' }, by: ['lessor'] },
     ];
 
     it.each(exits)('只更正知悉日（$exit）：讀得到終止日，取消與結案都成立，履歷與帳照這個終止日', async ({ signIn, close, closed, event, by, ...seed }) => {
@@ -677,8 +677,8 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
     const MOVED_OUT_EARLY = [{ period_end: TERMINATION, end_reason: 'early_termination', end_reason_text: '承租人調職' }];
 
     it.each([
-      ['業者的管理員', () => asPractice('admin'), { event: [{ type: 'handed_over', via: null, actor: TEST_PARTY_ID }], by: ['host_org'] }],
-      ['屋主', () => asParty(WANG), { event: [{ type: 'handed_over', via: null, actor: WANG }], by: ['lessor'] }],
+      ['業者的管理員', () => asPractice('admin'), { event: [{ type: 'handed_over', via: null, actor: TEST_PARTY_ID, source: 'early_termination' }], by: ['host_org'] }],
+      ['屋主', () => asParty(WANG), { event: [{ type: 'handed_over', via: null, actor: WANG, source: 'early_termination' }], by: ['lessor'] }],
     ])('委託已失效的代管租賃，由%s結束', async (_name, signIn, exit) => {
       const { caseId, mandate } = await seedManaged({ state: 'active', terminate: false });
       await writeEvents(caseId, [{ type: 'move_out_started', payload: EARLY }]);
@@ -702,7 +702,7 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
       expect((await cancel(caseId)).status).toBe(200);
       expect((await release(caseId)).status).toBe(200);
       expect(await history(caseId)).toEqual(MOVED_OUT_EARLY);
-      expect(await exitOf(caseId)).toEqual({ event: [{ type: 'closed', via: 'owner_release', actor: WANG }], by: ['lessor'] });
+      expect(await exitOf(caseId)).toEqual({ event: [{ type: 'closed', via: 'owner_release', actor: WANG, source: 'early_termination' }], by: ['lessor'] });
       expect(await endSourceOf(caseId)).toBe('early_termination');
       expect(await books(caseId)).toEqual(AFTER_CANCEL);
     });
@@ -714,17 +714,33 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
       asOwnerOrg();
       expect((await release(caseId)).status).toBe(200);
       expect(await history(caseId)).toEqual([{ period_end: await termEndOf(caseId), end_reason: 'expiry', end_reason_text: null }]);
+      expect((await exitOf(caseId)).event).toMatchObject([{ via: 'owner_release', source: 'expiry' }]);
       expect(await endSourceOf(caseId)).toBe('expiry');
     });
 
-    it('沒有有效的發起退租（取消過退租）：履歷照舊記出口，迄日是租期迄日，案件沒有結束來源', async () => {
+    const withoutSource: { name: string; steps: Step[]; state: 'active' | 'move_out' }[] = [
+      { name: '取消過退租', steps: [{ type: 'move_out_started', payload: EARLY }, { type: 'move_out_cancelled' }], state: 'active' },
+      { name: '發起退租沒有填原因', steps: [{ type: 'move_out_started' }], state: 'move_out' },
+    ];
+    it.each(withoutSource)('$name，代管租賃：結案事件不寫來源，履歷照舊記出口，迄日是租期迄日，案件沒有結束來源', async ({ steps, state }) => {
       const { caseId, mandate } = await seedManaged({ state: 'active', terminate: false });
-      await writeEvents(caseId, [{ type: 'move_out_started', payload: EARLY }, { type: 'move_out_cancelled' }]);
-      await setCase(caseId, { state: 'active', termEnd: '2027-01-31' });
+      await writeEvents(caseId, steps);
+      await setCase(caseId, { state, termEnd: '2027-01-31' });
       await endMandate(mandate.caseId);
       asPractice('admin');
       expect((await release(caseId)).status).toBe(200);
       expect(await history(caseId)).toEqual([{ period_end: '2027-01-31', end_reason: 'handover', end_reason_text: null }]);
+      expect((await exitOf(caseId)).event).toMatchObject([{ type: 'handed_over', source: null }]);
+      expect(await endSourceOf(caseId)).toBeNull();
+    });
+    it.each(withoutSource)('$name，包租：結案事件不寫來源，履歷照舊記出口，迄日是租期迄日，案件沒有結束來源', async ({ steps, state }) => {
+      const caseId = await seedMaster('active', { terminate: false });
+      await writeEvents(caseId, steps);
+      await setCase(caseId, { state });
+      asOwnerOrg();
+      expect((await release(caseId)).status).toBe(200);
+      expect(await history(caseId)).toEqual([{ period_end: await termEndOf(caseId), end_reason: 'owner_release', end_reason_text: null }]);
+      expect((await exitOf(caseId)).event).toMatchObject([{ via: 'owner_release', source: null }]);
       expect(await endSourceOf(caseId)).toBeNull();
     });
   });

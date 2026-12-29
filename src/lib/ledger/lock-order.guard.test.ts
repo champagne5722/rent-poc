@@ -84,6 +84,8 @@ describe('守門本身抓得到', () => {
     ['UPDATE，只有表名帶引號', `UPDATE org."deposit_ledgers" SET status = 'settled' ${WHERE}`],
     ['DELETE，表名帶引號', `DELETE FROM "org"."deposit_ledgers" ${WHERE}`],
     ['FOR UPDATE，表名帶引號', `SELECT status FROM "org"."deposit_ledgers" ${WHERE} FOR UPDATE`],
+    ['UPDATE，組織與表名之間有空白', `UPDATE "org" . "deposit_ledgers" SET status = 'settled' ${WHERE}`],
+    ['FOR UPDATE OF，表名包在 ONLY (…) 裡', `SELECT d.id FROM ONLY ("org"."deposit_ledgers") AS d WHERE d.case_id = $1 FOR UPDATE OF d`],
     ['FOR UPDATE OF 帶引號的別名', `SELECT 1 FROM org.cases c JOIN "org"."deposit_ledgers" AS "d" ON d.case_id = c.id FOR UPDATE OF "d"`],
   ];
 

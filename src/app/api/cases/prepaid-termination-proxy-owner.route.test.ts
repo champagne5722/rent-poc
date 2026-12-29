@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cancelPeriods, getCancelPeriodsStatus } from '@/components/case-detail/settlement/cancel-periods-api';
 import { proxyAccountEmail } from '@/lib/auth/reserved-email';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { openCaseLedger } from '@/lib/case-ledger';
@@ -129,7 +130,9 @@ const endMandate = async (mandateCaseId: string) => {
   expect((await postTerminate(jsonReq('POST', { reason: '雙方合意終止' }), ids(mandateCaseId))).status).toBe(200);
 };
 const settle = (caseId: string) => postSettlement(jsonReq('POST', { settledOn: '2026-01-15', note: '已在系統外結清' }), ids(caseId));
-const cancel = (caseId: string) => postCancelPeriods(jsonReq('POST', { terminationDate: TERMINATION }), ids(caseId));
+const cancel = (caseId: string, forOwner = false) => postCancelPeriods(jsonReq('POST', { terminationDate: TERMINATION, forOwner }), ids(caseId));
+/** 管理員看過寫明「代屋主取消」的確認視窗之後送出。 */
+const cancelForOwner = (caseId: string) => cancel(caseId, true);
 const release = (caseId: string) => postRelease(jsonReq('POST'), ids(caseId));
 const cancelStatus = async (caseId: string) => (await json(await getCancelPeriods(jsonReq('GET'), ids(caseId)))).data;
 /** 業者案件頁的「結束此案件」。沒有這一區時是 undefined。 */
@@ -169,12 +172,12 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
     expect(await cancelStatus(caseId)).toMatchObject({ canCancel: true, forOwner: true, cancelBy: ['host_admin_for_owner'], pending: { periodKeys: ['2026-12', '2027-01'], allocated: 60000 } });
     expect((await json(await getSettlement(jsonReq('GET'), ids(caseId)))).meta).toMatchObject({ canClose: true, canCancelPeriods: true, cancelForOwner: true, terminationDate: TERMINATION });
 
-    const done = await cancel(caseId);
+    const done = await cancelForOwner(caseId);
     expect({ status: done.status, body: await json(done) }).toEqual({ status: 200, body: { data: { cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 } } });
     expect(await books(caseId)).toEqual(AFTER_CANCEL);
     expect(await audits(caseId)).toEqual([{ cancelled_count: 2, on_behalf_of: 'proxy_owner' }]);
     // 重送：什麼都不寫
-    expect((await json(await cancel(caseId))).data).toEqual({ cancelledPeriods: [], releasedToPrepaid: 0 });
+    expect((await json(await cancelForOwner(caseId))).data).toEqual({ cancelledPeriods: [], releasedToPrepaid: 0 });
     expect(await audits(caseId)).toHaveLength(1);
 
     as('staff');
@@ -188,7 +191,7 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
     await endMandate(mandateCaseId);
     as('admin');
     expect(await json(await settle(caseId))).toMatchObject({ ...PENDING, cancelBy: ['host_admin_for_owner'], callerCanCancel: true });
-    expect((await cancel(caseId)).status).toBe(200);
+    expect((await cancelForOwner(caseId)).status).toBe(200);
     expect((await settle(caseId)).status).toBe(201);
     expect(await books(caseId)).toEqual(AFTER_CANCEL);
     expect(await audits(caseId)).toEqual([{ cancelled_count: 2, on_behalf_of: 'proxy_owner' }]);
@@ -215,7 +218,7 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
     expect(await snap(await cancel(caseId))).toEqual(NOT_FOUND);
     expect(await cancelStatus(caseId)).toMatchObject({ canCancel: false, forOwner: false });
     as('admin');
-    expect((await cancel(caseId)).status).toBe(200);
+    expect((await cancelForOwner(caseId)).status).toBe(200);
     expect((await release(caseId)).status).toBe(200);
     expect(await stateOf(caseId)).toBe('closed');
     expect(await releaseEntry(caseId)).toBeUndefined();
@@ -242,6 +245,60 @@ describe('屋主使用代辦帳號：由業者的管理員代屋主取消', () =
     await endMandate(mandateCaseId);
     expect((await cancel(caseId)).status).not.toBe(200);
     expect(await audits(caseId)).toEqual([]);
+  }, 60_000);
+});
+
+describe('確認視窗開著的時候，授權方式變了：要重新確認，不沿用原本的確認', () => {
+  /** 畫面的 API 呼叫接到真的 route：確認視窗看到什麼、送出什麼，都是畫面實際用的那一份。 */
+  beforeEach(() => {
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      const handler = init.method === 'POST' ? postCancelPeriods : getCancelPeriods;
+      return handler(new NextRequest(`http://localhost${url}`, { method: init.method, headers: init.headers, body: init.body as string | undefined }), ids(url.split('/')[3]));
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const openWindow = async (caseId: string) => {
+    const status = await getCancelPeriodsStatus(caseId);
+    if (!status?.canCancel || !status.terminationDate) throw new Error('畫面沒有取消的按鈕');
+    return { forOwner: status.forOwner === true, confirm: () => cancelPeriods(caseId, status.terminationDate as string, status.forOwner === true) };
+  };
+
+  it('以業者自己的授權開啟，送出前委託終止：拒絕並請人重新確認，帳與稽核不動；重新載入後以代屋主身分確認才取消', async () => {
+    const { caseId, mandateCaseId } = await proxyManagedLease({ scopes: ALL_SCOPES, state: 'settling' });
+    as('admin');
+    const before = await books(caseId);
+    const stale = await openWindow(caseId);
+    expect(stale.forOwner).toBe(false);
+    await endMandate(mandateCaseId);
+
+    // 重送同一個視窗也一樣
+    for (let i = 0; i < 2; i += 1) {
+      const refused = await stale.confirm();
+      expect(refused).toMatchObject({ ok: false, status: 409, code: 'cancel_authority_changed' });
+      expect(refused.ok ? '' : refused.message).toContain('現在是由你代屋主取消');
+      expect(refused.ok ? '' : refused.message).toContain('重新整理');
+    }
+    expect(await books(caseId)).toEqual(before);
+    expect(await audits(caseId)).toEqual([]);
+
+    const fresh = await openWindow(caseId);
+    expect(fresh.forOwner).toBe(true);
+    expect(await fresh.confirm()).toEqual({ ok: true, cancelledPeriods: ['2026-12', '2027-01'], releasedToPrepaid: 60000 });
+    expect(await books(caseId)).toEqual(AFTER_CANCEL);
+    expect(await audits(caseId)).toEqual([{ cancelled_count: 2, on_behalf_of: 'proxy_owner' }]);
+  }, 60_000);
+
+  it('反過來：確認的是代屋主，送出時是業者自己的授權，一樣要重新確認；沒有帶這個值時當成沒有看過代屋主的說明', async () => {
+    const own = await proxyManagedLease({ scopes: ALL_SCOPES, state: 'settling' });
+    as('admin');
+    const before = await books(own.caseId);
+    const refused = await cancelForOwner(own.caseId);
+    expect({ status: refused.status, code: (await json(refused)).code }).toEqual({ status: 409, code: 'cancel_authority_changed' });
+    await endMandate(own.mandateCaseId);
+    const missing = await postCancelPeriods(jsonReq('POST', { terminationDate: TERMINATION }), ids(own.caseId));
+    expect({ status: missing.status, code: (await json(missing)).code }).toEqual({ status: 409, code: 'cancel_authority_changed' });
+    expect(await books(own.caseId)).toEqual(before);
+    expect(await audits(own.caseId)).toEqual([]);
   }, 60_000);
 });
 
