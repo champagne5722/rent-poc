@@ -121,6 +121,36 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-104",
+      "trigger_condition": "簽署事件的 Email 帶 Tab 等空白時，簽署照常推進，資料庫卻對不到同一人，合約簽完仍缺簽約日，正常的入帳被擋（PR #1802 第五次隔離盲審）",
+      "root_cause": "同一條比對規則在程式與資料庫各寫一份，去掉的空白字元不同；測試只用乾淨的 Email。現在寫入時正規化一次，兩邊直接比相等，並逐字元對照兩邊去掉的空白相同",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-105",
+      "trigger_condition": "簽署時間改成可以留空之後，補償排程改用送簽時間推，15 天前送簽、剛簽完的任務被當成放太久而不再查；全部完成的通知遺失時，合約永遠不會完成（PR #1802 第五次隔離盲審，這張造成的退化）",
+      "root_cause": "改變一個欄位的意思時，只檢查了和入帳有關的讀者，沒有逐一檢查其他讀這個欄位的地方；缺值時拿另一個時間頂替，和這張要解決的是同一種錯。現在排程只看系統自己處理的時間",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/signing-module/module.reconcile.test.ts"
+    },
+    {
+      "id": "PE-RENT-106",
+      "trigger_condition": "更新之前只送「全部完成」的模擬合約，欄位填的是完成時間，入帳照收，盤點也沒有列出（PR #1802 第五次隔離盲審）",
+      "root_cause": "替模擬服務商開了例外，理由是它沒有個別事件；沒有把「拿不到依據就列分不清」套用到所有服務商。現在拿掉例外，模擬入口也留下事件",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
     }
   ]
 }
