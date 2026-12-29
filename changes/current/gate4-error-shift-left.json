@@ -151,6 +151,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-107",
+      "trigger_condition": "簽約日改成要有個別的簽署事件，舊程式逐人簽完的模擬合約沒有留事件，升級後全部登錄不了入帳（PR #1802 第六次隔離盲審，這張造成的退化）",
+      "root_cause": "收緊規則時，正例都用新程式建，舊資料只驗了該擋下的那一種，沒有用舊程式建資料再升級，看原本能用的還能不能用。說明檔已寫出舊合約會缺日期，卻當成可以接受的限制，沒有回頭問有沒有可靠的依據能補",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.legacy-signing.route.test.ts"
     }
   ]
 }
