@@ -17,8 +17,24 @@ export const createTaskHook: { during: ((input: Parameters<CreateTask>[0]) => Pr
 /** 服務商回傳已簽文件的期間做事，並決定回傳的內容。丟出例外就是服務商拒絕。設了就一直有效，由使用的測試自己清掉。 */
 export const downloadFileHook: { run: DownloadFile | null } = { run: null };
 
-const hooked = <P extends Pick<SigningProvider, 'createTask' | 'voidTask' | 'downloadFile'>>(provider: P): P => ({
+/** 服務商處理撤回或重寄的期間做事，只執行一次。模擬的服務商平常不能重寄，canResend 是 true 時可以，resent 是重寄的收件人。 */
+export const vendorCallHook: { during: (() => Promise<void>) | null; canResend: boolean; resent: string[] } = { during: null, canResend: false, resent: [] };
+async function duringVendorCall(): Promise<void> {
+  const during = vendorCallHook.during;
+  vendorCallHook.during = null;
+  await during?.();
+}
+
+const hooked = <P extends Pick<SigningProvider, 'createTask' | 'voidTask' | 'downloadFile' | 'resend' | 'unsupported'>>(provider: P): P => ({
   ...provider,
+  get unsupported() {
+    return vendorCallHook.canResend ? { ...provider.unsupported, resend: undefined } : provider.unsupported;
+  },
+  resend: async (taskRef: string, email: string) => {
+    if (!vendorCallHook.canResend) return provider.resend(taskRef, email);
+    await duringVendorCall();
+    vendorCallHook.resent.push(email);
+  },
   createTask: async (input: Parameters<CreateTask>[0]) => {
     const during = createTaskHook.during;
     createTaskHook.during = null;
@@ -28,6 +44,7 @@ const hooked = <P extends Pick<SigningProvider, 'createTask' | 'voidTask' | 'dow
     return task;
   },
   voidTask: async (taskRef: string) => {
+    await duringVendorCall();
     await provider.voidTask(taskRef);
     createTaskHook.voided.push(taskRef);
   },

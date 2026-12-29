@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { GET as getCaseRoute } from '@/app/api/cases/[id]/route';
+import { POST as postAdvance } from '@/app/api/cases/[id]/documents/[documentId]/advance/route';
+import { POST as postResend } from '@/app/api/cases/[id]/documents/[documentId]/resend/route';
 import { POST as postVoid } from '@/app/api/cases/[id]/documents/[documentId]/void/route';
 import { POST as postSend } from '@/app/api/cases/[id]/documents/property-disclosure/send/route';
-import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
+import { createTaskHook, downloadFileHook, vendorCallHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { DELETE as removeMemberRoute } from '@/app/api/org/members/[userId]/route';
 import { PLATFORM_ORG_ID } from '@/lib/auth/config';
 import { DATA_DIR } from '@/lib/db';
@@ -59,6 +61,8 @@ describe.skipIf(!adminUrl)('分成好幾個交易的動作與經紀人席位', (
   };
   afterEach(() => {
     createTaskHook.during = null;
+    downloadFileHook.run = null;
+    Object.assign(vendorCallHook, { during: null, canResend: false, resent: [] });
     for (const paused of pauses.splice(0)) paused.resume();
   });
 
@@ -75,9 +79,20 @@ describe.skipIf(!adminUrl)('分成好幾個交易的動作與經紀人席位', (
   const send = (as: OrgRc, lease: Lease) => callAs(as, () => status(postSend(req('POST'), params({ id: lease.caseId }))));
   const remove = (as: OrgRc, target: OrgRc) => callAs(as, () => status(removeMemberRoute(req('DELETE'), params({ userId: target.userId }))));
   const read = (as: OrgRc, lease: Lease) => callAs(as, () => status(getCaseRoute(req('GET'), params({ id: lease.caseId }))));
-  async function withdraw(as: OrgRc, lease: Lease): Promise<number> {
-    const [{ id }] = await s.d.inHost<{ id: string }>(`SELECT id FROM org.documents WHERE case_id = $1 AND document_type = 'property_disclosure' ORDER BY id DESC LIMIT 1`, [lease.caseId]);
-    return callAs(as, () => status(postVoid(req('POST'), params({ id: lease.caseId, documentId: id }))));
+  const documentOf = async (lease: Lease) =>
+    (await s.d.inHost<{ id: string }>(`SELECT id FROM org.documents WHERE case_id = $1 AND document_type = 'property_disclosure' ORDER BY id DESC LIMIT 1`, [lease.caseId]))[0].id;
+  async function onDocument(route: typeof postVoid, as: OrgRc, lease: Lease, payload?: unknown): Promise<number> {
+    const documentId = await documentOf(lease);
+    return callAs(as, () => status(route(req('POST', payload), params({ id: lease.caseId, documentId }))));
+  }
+  const withdraw = (as: OrgRc, lease: Lease) => onDocument(postVoid, as, lease);
+  const resend = (as: OrgRc, lease: Lease) => onDocument(postResend, as, lease);
+  const sign = (as: OrgRc, lease: Lease) => onDocument(postAdvance, as, lease, { event: 'signed' });
+  /** 說明書已送簽，有一位經手人和一位能移除他的管理員。 */
+  async function sent() {
+    const lease = await s.d.readyToSend();
+    expect(await s.d.send(lease)).toMatchObject({ status: 200 });
+    return { lease, actor: await member(s.db.kit.orgB, 'admin'), manager: await member(s.db.kit.orgB, 'admin') };
   }
   async function stillWaiting(p: Promise<unknown>): Promise<boolean> {
     let settled = false;
@@ -126,6 +141,14 @@ describe.skipIf(!adminUrl)('分成好幾個交易的動作與經紀人席位', (
       expect(await read(actor, lease)).toBe(401);
     });
 
+    it('服務商處理撤回的期間被移出組織：撤回照樣寫回；他的下一個動作被拒絕', async () => {
+      const { lease, actor, manager } = await sent();
+      vendorCallHook.during = async () => expect(await remove(manager, actor)).toBe(200);
+      expect(await withdraw(actor, lease)).toBe(200);
+      expect(await s.d.stateOf(lease)).toMatchObject({ status: 'voided', outbox: ['done', 'done'] });
+      expect(await read(actor, lease)).toBe(401);
+    });
+
     it('撤回之前就被移出組織：不成立，文件仍在簽署中，沒有向服務商撤回', async () => {
       const lease = await s.d.readyToSend();
       expect(await s.d.send(lease)).toMatchObject({ status: 200 });
@@ -134,6 +157,48 @@ describe.skipIf(!adminUrl)('分成好幾個交易的動作與經紀人席位', (
       expect(await withdraw(actor, lease)).toBe(401);
       expect(await s.d.stateOf(lease)).toMatchObject({ status: 'signing' });
       expect(createTaskHook.voided).toEqual([]);
+    });
+  });
+
+  describe('重寄', () => {
+    it('服務商寄信的期間被移出組織：重寄成立並記下是誰重寄的；他的下一個動作被拒絕', async () => {
+      const { lease, actor, manager } = await sent();
+      vendorCallHook.canResend = true;
+      vendorCallHook.during = async () => expect(await remove(manager, actor)).toBe(200);
+      expect(await resend(actor, lease)).toBe(200);
+      expect(vendorCallHook.resent).toHaveLength(1);
+      expect(await s.d.stateOf(lease)).toMatchObject({ status: 'signing', outbox: ['done', 'done'] });
+      const audits = await s.d.inHost(`SELECT actor_id AS actor FROM audit.events WHERE action = 'signing.resend' AND object_id = $1`, [await documentOf(lease)]);
+      expect(audits).toEqual([{ actor: actor.partyId }]);
+      expect(await resend(actor, lease)).toBe(401);
+    });
+
+    it('重寄之前就被移出組織：不成立，沒有寄信', async () => {
+      const { lease, actor, manager } = await sent();
+      vendorCallHook.canResend = true;
+      expect(await remove(manager, actor)).toBe(200);
+      expect(await resend(actor, lease)).toBe(401);
+      expect(vendorCallHook.resent).toEqual([]);
+      expect(await s.d.stateOf(lease)).toMatchObject({ status: 'signing', outbox: ['done'] });
+    });
+  });
+
+  describe('模擬簽署', () => {
+    it('最後一位簽完、保存已簽文件的期間被移出組織：完成成立，文件存好；他的下一個動作被拒絕', async () => {
+      const { lease, actor, manager } = await sent();
+      const signers = await s.d.signersOf(lease);
+      for (let i = 1; i < signers.length; i++) expect(await sign(manager, lease)).toBe(200);
+      let removed: number | null = null;
+      downloadFileHook.run = async () => {
+        removed ??= await remove(manager, actor);
+        return new TextEncoder().encode('已簽文件');
+      };
+      expect(await sign(actor, lease)).toBe(200);
+      expect(removed).toBe(200);
+      expect(await s.d.stateOf(lease)).toMatchObject({ status: 'completed', outbox: ['done', 'done'] });
+      const files = await s.d.inHost('SELECT f.kind, f.status FROM org.sign_task_files f JOIN org.sign_tasks t ON t.id = f.sign_task_id WHERE t.subject_id = $1', [await documentOf(lease)]);
+      expect(files).toEqual([{ kind: 'signed_pdf', status: 'saved' }]);
+      expect(await sign(actor, lease)).toBe(401);
     });
   });
 
