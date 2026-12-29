@@ -21,7 +21,7 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench 全部測試檔，Node 26.15.1：1370 項，1364 項通過、0 失敗、6 項略過（其中一項要用瀏覽器的測試，改指到容器內建的 Chromium 後重跑才通過）；heavy.test.sh 68 項、scratch-data.test.sh 10 項通過"
+      "proof_ref": "scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench 全部測試檔，Node 26.15.1：1417 項，1411 項通過、0 失敗、6 項略過（其中一項要用瀏覽器的測試，改指到容器內建的 Chromium 後重跑才通過）；heavy.test.sh 68 項、scratch-data.test.sh 10 項通過"
     },
     {
       "item": "pg-test.test.sh 的 kill -9 一項",
