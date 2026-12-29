@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
-  "spec_summary": "scripts/ci/demo-acceptance-lifecycle.mjs 登記屋主下載與租期各步（registerLeaseChecks）；demo-acceptance.mjs 只呼叫一次登記，送簽改由畫面按。退租固定走提前終止。承租人報修走現有的 /tenant 入口並保留屋主代登。併入 dev（含 PR 1724）後重讀 docs/agents/ui.md 與 GLOSSARY.md：承租人用 email 登入是過渡做法（報修連結 #1627、移除 #1630），移除前只修錯，本張方向不變。併入 dev（含 PR 1813）後重讀 GLOSSARY.md：只改「估值」條目，和本張無關，方向不變。",
+  "spec_summary": "scripts/ci/demo-acceptance-lifecycle.mjs 登記屋主下載與租期各步（registerLeaseChecks）；demo-acceptance.mjs 只呼叫一次登記，送簽改由畫面按。退租固定走提前終止。承租人報修走現有的 /tenant 入口並保留屋主代登。併入 dev（含 PR 1724）後重讀 docs/agents/ui.md 與 GLOSSARY.md：承租人用 email 登入是過渡做法（報修連結 #1627、移除 #1630），移除前只修錯，本張方向不變。併入 dev（含 PR 1813）後重讀 GLOSSARY.md：只改「估值」條目，和本張無關，方向不變。併入 dev（含 PR 1749）後重讀 GLOSSARY.md：只新增法規查證的用詞，本張用到的詞沒有改，方向不變。",
   "out_of_scope": [
     "不改產品程式（發現產品錯只開票）",
     "不改排程頻率",
@@ -54,13 +54,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只加驗收腳本，沒有產品的新模組或新流程。",
