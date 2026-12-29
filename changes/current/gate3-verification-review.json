@@ -67,6 +67,26 @@
       "item": "真的屋主試用",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "還沒有。"
+    },
+    {
+      "item": "受影響的正式頁找齊",
+      "status": "verified",
+      "proof_ref": "照程式裡的 data-official 與官方 item 元件的匯入往下找：正式頁只有案件詳情（/cases/[id]）兩者都有。登入、公開確認、案件列表、首頁沒有清單。沒有 data-official 又畫清單的只有審核台（/desk）。"
+    },
+    {
+      "item": "清單的計算樣式等於官方元件的值",
+      "status": "verified",
+      "proof_ref": "e2e/flows/design-system-official-items.e2e.ts：屋主主辦與業者主辦的案件詳情、5 個原型頁量內距、間距、邊框、圓角與列距；審核台的值固定不變。2026-12-29 本機冒煙展示站跑 4 項全過。"
+    },
+    {
+      "item": "拿掉修正會失敗",
+      "status": "verified",
+      "proof_ref": "2026-12-29 把 theme-reui.css 換回 dev 版重建重跑：正式頁兩項與原型一項失敗（內距 8px 12px 對 12px 14px、只有下緣邊框、圓角 0px、列距 0px）。審核台的數值本來就不受影響，另在測試裡把排除條件拿掉、確認它量得出差別。"
+    },
+    {
+      "item": "正式頁修改前後截圖與版面",
+      "status": "verified",
+      "proof_ref": "1280 與 1440 寬、假資料，修改後沒有橫向溢出、清單項目重疊、內容超出或雙重邊框，沒有加任何樣式。修改前的圖是在瀏覽器裡把四條規則的排除條件拿掉拍的。圖在 CI 產物 design-system-screenshots。"
     }
   ],
   "senior_pm_perspective": "這張保證的是「樣本就是做得出來的畫面，而且改樣式會被擋」，不保證排法好用；排法之後再迭代。設計項目共 6 項（PR 的「裡面有什麼」表），每一項都對得到上面使用者原話的四句之一，沒有對不到的，所以比例是 1。",
@@ -90,7 +110,7 @@
     },
     {
       "ceo_requirement": "有正確使用框架的風格檔",
-      "delivered_evidence": "風格檔沒有改，和官方原版的每一處差異都登記；修掉舊外觀漏進官方清單元件的四條規則。",
+      "delivered_evidence": "風格檔沒有改，和官方原版的每一處差異都登記；修掉舊外觀漏進官方清單元件的四條規則。正式案件詳情的清單也回到官方值（主控定保留），有回歸測試。",
       "status": "pass"
     },
     {

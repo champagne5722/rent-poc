@@ -1,10 +1,10 @@
 {
   "change_id": "RENT-1709-PROTOTYPE-IN-FRAMEWORK",
-  "spec_summary": "展示站新增資產主頁與賣掉這棟兩頁原型，用詳情版型與官方元件組成，內容與數字照兩頁樣本。原型的資料夾納入樣式規則，新增一條規則擋其他繞過去的寫法；風格檔和官方原版逐項比對，差異用清單登記；官方元件的整個目錄由雜湊與安裝紀錄守住。",
+  "spec_summary": "展示站新增資產主頁與賣掉這棟兩頁原型，用詳情版型與官方元件組成，內容與數字照兩頁樣本。原型的資料夾納入樣式規則，新增一條規則擋其他繞過去的寫法；風格檔和官方原版逐項比對，差異用清單登記；官方元件的整個目錄由雜湊與安裝紀錄守住。正式案件詳情的清單因此回到官方樣式，用回歸測試固定。",
   "out_of_scope": [
     "不改金額算法、規則與排法",
     "不改官方元件檔，不改風格檔的值",
-    "不接真實資料，不改正式頁",
+    "不接真實資料；不改正式頁的程式與流程。唯一碰到正式頁的是案件詳情的清單外觀回到官方樣式（主控定保留）",
     "不加配色切換",
     "不更新已定事項對照表：使用者 2026-12-29 的原話還沒有公開出處，由主控登記"
   ],
@@ -22,7 +22,7 @@
     {
       "module": "src/components/reui/theme-reui.css",
       "status": "modify",
-      "conflict_notes": "四條清單規則補上「官方外框的頁不套」。會動到的只有用官方清單元件的頁：這兩頁與案件詳情原型的文件清單。"
+      "conflict_notes": "四條清單規則補上「官方外框的頁不套」。會動到的是有官方外框又用官方清單元件的頁：兩頁原型、案件詳情原型的文件清單、正式的案件詳情。"
     },
     {
       "module": "eslint.config.mjs、eslint-rules、src/lib/ui-structure、scripts/ui、scripts/ci",
@@ -45,9 +45,19 @@
       "conflict_notes": "只引用。樣本的幾個詞照它改。"
     },
     {
-      "module": "db、src/app/api、正式頁",
+      "module": "正式的案件詳情（/cases/[id]）",
+      "status": "modify",
+      "conflict_notes": "程式沒有改，外觀跟著樣式檔變：清單每一列有官方的內距、外框與圓角，列與列之間有間距。"
+    },
+    {
+      "module": "e2e/flows/design-system-official-items.e2e.ts、e2e/helpers/official-items.ts",
+      "status": "modify",
+      "conflict_notes": "新增。量正式頁、原型與審核台的清單計算樣式，並拍修改前後截圖。"
+    },
+    {
+      "module": "db、src/app/api、其他正式頁",
       "status": "unaffected",
-      "conflict_notes": "不改。"
+      "conflict_notes": "不改。沒有 data-official 又畫清單的只有審核台（/desk），清單外觀不變，有測試。"
     }
   ],
   "knowledge_citations": [
