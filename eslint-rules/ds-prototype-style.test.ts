@@ -8,6 +8,7 @@ const lint = (code: string, options = {}) => lintWith('ds-prototype-style', rule
 // 官方元件的 className 是允許名單：只准排版用的類別（名單與理由在 ds-prototype-style.mjs）。下面每一列寫一個「不准」的類別。
 const BANNED: Record<string, readonly string[]> = {
   高度三種: ['h-12', 'h-full', 'min-h-96', 'min-h-11', 'max-h-1', 'max-h-96', 'size-12', 'size-full', 'aspect-square'],
+  直向排版裡當高度用的basis: ['basis-96', 'basis-1/2', 'basis-full', 'md:basis-96'],
   寬度任意值: ['w-[13px]', 'min-w-[40rem]', 'max-w-[10ch]', 'w-(--w)', 'basis-[37px]', '[width:3px]'],
   寬度固定值: ['w-40', 'min-w-96', 'max-w-24'],
   內外距: ['p-4', 'px-8', 'pt-1', 'pe-2', 'ps-2', 'm-2', 'mx-auto', 'mt-4', 'ms-4', 'me-1', 'space-x-4', 'space-y-2'],
@@ -83,7 +84,7 @@ const ALLOWED: [string, string][] = [
   ['撐滿、自動、貼內容', 'const a = <Button className="w-full" />; const b = <Button className="w-auto" />; const c = <Button className="w-fit self-start" />;'],
   ['容器的彈性排版', 'const a = <CardContent className="flex flex-col items-start gap-6" />; const b = <Field className="items-center justify-between" />;'],
   ['格線', 'const a = <CardContent className="grid grid-cols-1 sm:grid-cols-2 col-span-2 gap-x-4 gap-y-2" />;'],
-  ['縮放與換行', 'const a = <CardContent className="min-w-0 basis-60 shrink grow-0 flex-1 flex-wrap" />; const b = <Alert className="min-w-0 break-words" />;'],
+  ['縮放與換行', 'const a = <ItemContent className="min-w-0 basis-60 shrink grow-0 flex-1 flex-wrap" />; const b = <Alert className="min-w-0 break-words" />;'],
   ['對齊與字的換行', 'const a = <Field className="text-right tabular-nums whitespace-normal line-clamp-none truncate" />;'],
   ['對話框捲動', 'const a = <CardContent className="max-h-svh overflow-y-auto sm:max-w-lg" />;'],
   ['顯示與隱藏', 'const a = <Button className="hidden sm:inline-flex" />; const b = <Button className="sr-only md:not-sr-only" />; const c = <Button className="max-sm:hidden" />;'],
@@ -101,7 +102,7 @@ const ALLOWED: [string, string][] = [
 describe('rent/ds-prototype-style（#1709）', () => {
   it('只排版、用 variant 與 size 時沒有訊息', () => {
     const code = `const a = <Button variant="outline" size="sm" className="w-full self-start text-right tabular-nums sm:hidden" />;
-      const b = <Alert variant="destructive" className="flex min-w-0 basis-60 flex-wrap gap-2 overflow-y-auto max-h-svh" />;
+      const b = <Alert variant="destructive" className="flex min-w-0 basis-auto flex-wrap gap-2 overflow-y-auto max-h-svh" />;
       const c = <h2 className="text-base font-medium text-muted-foreground">待辦</h2>; const d = <FieldGroup data-slot="checkbox-group" />; const e = <Skeleton className="h-8 w-1/2" />;`;
     expect(lint(code, { own: true })).toEqual([]);
   });

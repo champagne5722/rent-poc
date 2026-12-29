@@ -34,8 +34,8 @@ const STYLE_ATTRS = new Set(['data-slot', 'data-size', 'data-variant']);
 const LAYOUT = [
   // 顯示與隱藏：窄螢幕要藏、要換排法。
   /^(?:block|inline-block|inline|flex|inline-flex|grid|inline-grid|contents|hidden|sr-only|not-sr-only)$/,
-  // 彈性排版：方向、換行、子項怎麼分配剩下的空間（basis 用來讓放不下的動作換行）。
-  /^(?:flex-(?:row|col)(?:-reverse)?|flex-(?:wrap|wrap-reverse|nowrap|1|auto|initial|none)|grow(?:-0)?|shrink(?:-0)?|basis-(?:\d+|\d+\/\d+|full|auto)|order-(?:\d+|first|last|none))$/,
+  // 彈性排版：方向、換行、子項怎麼分配剩下的空間。
+  /^(?:flex-(?:row|col)(?:-reverse)?|flex-(?:wrap|wrap-reverse|nowrap|1|auto|initial|none)|grow(?:-0)?|shrink(?:-0)?|basis-auto|order-(?:\d+|first|last|none))$/,
   // 格線。
   /^(?:grid-(?:cols|rows)-(?:\d+|none|subgrid)|(?:col|row)-(?:span-(?:\d+|full)|start-\d+|end-\d+)|grid-flow-(?:row|col|dense|row-dense|col-dense))$/,
   // 對齊。
@@ -49,6 +49,8 @@ const LAYOUT = [
   // 字的對齊與換行。tabular-nums 讓金額逐位對齊（DESIGN.md）。
   /^(?:text-(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)|whitespace-(?:normal|nowrap|pre|pre-line|pre-wrap|break-spaces)|break-(?:words|all|normal|keep)|truncate|line-clamp-(?:none|\d+)|tabular-nums)$/,
 ];
+/** basis 在直向排版裡就是高度，所以給值的 basis 只准寫在裝內容的 ItemContent（清單裡當寬度，讓放不下的動作換行）。 */
+const CONTENT_BASIS = /^basis-(?:\d+|\d+\/\d+|full)$/;
 /** 骨架（Skeleton）沒有 size，寬高由使用處給；只准整數階與比例。 */
 const SKELETON_SIZE = /^(?:h|w|size)-(?:\d+(?:\.5)?|px|full|\d+\/\d+)$/;
 
@@ -76,7 +78,8 @@ function segments(token) {
 }
 /** 變體把樣式套到別的元素上（子元素、兄弟元素），不是自己。 */
 const reaches = (variant) => variant === '*' || variant === '**' || (variant.startsWith('[') && /[_>+~]/.test(variant));
-const isLayout = (name, skeleton) => LAYOUT.some((pattern) => pattern.test(name)) || (skeleton && SKELETON_SIZE.test(name));
+const isLayout = (name, component) =>
+  LAYOUT.some((pattern) => pattern.test(name)) || (component === 'Skeleton' && SKELETON_SIZE.test(name)) || (component === 'ItemContent' && CONTENT_BASIS.test(name));
 const bare = (token) => segments(token).at(-1).replace(/^!|!$/g, '').replace(/^-/, '');
 const isLook = (name) => LOOK.test(name) || TYPE.test(name) || (name.startsWith('text-') && !TEXT_LAYOUT.test(name));
 
@@ -237,10 +240,10 @@ const rule = {
       return out;
     }
 
-    function checkClasses({ tokens, unknown }, label, skeleton = false) {
+    function checkClasses({ tokens, unknown }, label, component) {
       for (const { token, node } of tokens) {
         const parts = segments(token);
-        if (!allowed.has(token) && (parts.slice(0, -1).some(reaches) || !isLayout(parts.at(-1), skeleton))) report(node, `官方元件 ${label} 只准寫排版類別，「${token}」不在名單`);
+        if (!allowed.has(token) && (parts.slice(0, -1).some(reaches) || !isLayout(parts.at(-1), component))) report(node, `官方元件 ${label} 只准寫排版類別，「${token}」不在名單`);
       }
       for (const node of unknown) report(node, `看不出官方元件 ${label} 的類別寫了什麼（動態字串）`);
     }
@@ -253,9 +256,9 @@ const rule = {
     }
 
     /** 展開到官方元件上的物件：看得到內容才放行，內容照同一套檢查。 */
-    function checkSpread(raw, label, skeleton, seen = new Set()) {
+    function checkSpread(raw, label, component, seen = new Set()) {
       const node = unwrap(raw);
-      const again = (next) => checkSpread(next, label, skeleton, seen);
+      const again = (next) => checkSpread(next, label, component, seen);
       if (node.type === 'Literal' || (node.type === 'Identifier' && node.name === 'undefined')) return;
       if (node.type === 'ConditionalExpression') {
         again(node.consequent);
@@ -278,7 +281,7 @@ const rule = {
             continue;
           }
           const key = keyName(prop);
-          if (key === 'className') checkClasses(classesOf(prop.value), label, skeleton);
+          if (key === 'className') checkClasses(classesOf(prop.value), label, component);
           else if (STYLE_ATTRS.has(key)) checkStyleAttr(prop, key, prop.value, label);
           else if (key === 'asChild' || /classNames?$/i.test(key)) report(prop, `官方元件 ${label} 的 ${key} 要直接寫在標籤上，展開裡看不到它的效果`);
         }
@@ -349,10 +352,10 @@ const rule = {
       if (passed && !official && !host && source?.from !== 'next/link') report(node, `看不出 asChild 的子元件 ${label} 寫了什麼類別`);
       if (!official && !passed && !classes?.variant) return;
 
-      const skeleton = official && source.imported === 'Skeleton';
-      if (classes) checkClasses(classes, label, skeleton);
+      const component = official ? source.imported : undefined;
+      if (classes) checkClasses(classes, label, component);
       for (const attr of node.attributes) {
-        if (attr.type === 'JSXSpreadAttribute') checkSpread(attr.argument, label, skeleton);
+        if (attr.type === 'JSXSpreadAttribute') checkSpread(attr.argument, label, component);
       }
       for (const attr of attrs) {
         const key = attr.name.name;
@@ -381,7 +384,7 @@ const rule = {
       for (const token of split(text)) {
         if (allowed.has(token)) continue;
         const parts = segments(token);
-        if (parts.at(-1) && parts.slice(0, -1).some(reaches) && !isLayout(parts.at(-1), false)) report(node, `用子選擇器蓋別的元件的外觀「${token}」`);
+        if (parts.at(-1) && parts.slice(0, -1).some(reaches) && !isLayout(parts.at(-1))) report(node, `用子選擇器蓋別的元件的外觀「${token}」`);
         else if (own && isLook(bare(token)) && !DESIGN_TYPE.has(bare(token))) report(node, `自己寫的外觀「${token}」`);
       }
     };

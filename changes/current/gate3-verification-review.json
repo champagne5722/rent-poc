@@ -76,7 +76,7 @@
     {
       "item": "型別與相關測試",
       "status": "verified",
-      "proof_ref": "相關 98 個測試檔 1309 項通過；原型範圍、eslint-rules 與新增測試檔的 lint 沒有錯誤。型別檢查由手動觸發的 CI 驗（本機超過排程的記憶體上限，照規定不重跑）。"
+      "proof_ref": "相關 98 個測試檔 1309 項通過；之後收緊 basis（直向排版裡等於高度），eslint-rules、ui-structure、asset-prototype 43 個測試檔 630 項通過；原型範圍、eslint-rules 與新增測試檔的 lint 沒有錯誤。型別檢查由手動觸發的 CI 驗（本機超過排程的記憶體上限，照規定不重跑）。"
     },
     {
       "item": "整個 repo 的 lint、型別檢查與完整測試",
