@@ -16,7 +16,7 @@
     {
       "item": "同一類的入口全部列過（先提交、再做外部動作、再寫回）",
       "status": "verified",
-      "proof_ref": "靜態讀過登入後的 route、頁面載入、檔案存取、寄件與簽署服務的使用處，逐一記下第一次提交、第一個外部副作用、接手的紀錄與寫回的身分，總表在交件回報。清查是讀程式，不是每一格都有移除時點的測試：audit-trail 的下載補抓和已簽合約是同一個函式，模擬的服務商沒有那種檔，沒有單獨的移除測試"
+      "proof_ref": "靜態讀過登入後的 route、頁面載入、檔案存取、寄件與簽署服務的使用處，逐一記下第一次提交、第一個外部副作用、接手的紀錄與寫回的身分，總表在交件回報。清查是讀程式，不是每一格都有移除時點的測試：audit-trail 的下載補抓和已簽合約是同一個函式，模擬的服務商沒有那種檔，沒有單獨的移除測試。組合表缺的三格補了測試（7385c05，只有測試，程式沒有改）：服務商處理撤回的期間、服務商寄重寄信的期間、模擬簽署完成後保存文件的期間移除經手人。把收尾身分暫時改回經手人時，這三項都會失敗（src/lib/case-documents/identity-entry-multistage.pg.test.ts）"
     },
     {
       "item": "這一輪每一項先有會失敗的測試",
@@ -86,7 +86,7 @@
     {
       "item": "手動的完整 CI（不部署）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52469681711，commit 770ff6b（最後的程式 commit，已包含最新的 dev）。第 2 次嘗試結論通過。第 1 次有一片測試（11/12）撞到 20 分鐘上限被取消：那台機器安裝套件用了 6 分鐘（其他片約 1 分鐘），同一片裡既有的 mandate-request-decisions.test.ts 跑了 318 秒，超過它「時間差不得超過 5 分鐘」的前提，最後 4 項失敗；這個檔沒有用到這一輪改的程式，單獨在本機跑 53 項全過。用同一個 commit 重跑後通過。1,254 個測試檔通過、1 個略過，28,738 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 109 個檔 2,088 項，沒有跳過。static、image、slop、usability、check 通過；deploy、refill、acceptance 略過（分支不是 demo）。PR 上的 script-tests（整組 node 與 shell 測試）在 b595c25 通過。之後只改 changes/ 與 docs/data-model.md。上一輪是 52440649249（a0577cb）"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52486735524，commit 7385c05（最後的程式 commit 770ff6b 加上只有測試的 commit，已包含最新的 dev），結論通過。1,254 個測試檔通過、1 個略過，28,742 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 109 個檔 2,092 項，沒有跳過。static、image、slop、usability、check 通過；deploy、refill、acceptance 略過（分支不是 demo）。之後只改 changes/。上一次 52469681711（770ff6b）也通過，是第 2 次嘗試：第 1 次有一片測試撞到 20 分鐘上限被取消，那台機器安裝套件用了 6 分鐘，既有的 mandate-request-decisions.test.ts 因此超過它「時間差不得超過 5 分鐘」的前提而失敗，和這一輪的程式無關"
     },
     {
       "item": "npm run verify",
@@ -160,7 +160,7 @@
     },
     {
       "ceo_requirement": "完整 CI（手動、不部署）在最後的程式 commit 全過",
-      "delivered_evidence": "52469681711（770ff6b，第 2 次嘗試通過；第 1 次有一片撞到時間上限，原因在上面的證據）",
+      "delivered_evidence": "52486735524（7385c05：最後的程式 commit 770ff6b 加上只有測試的 commit）；770ff6b 本身是 52469681711，也通過",
       "status": "pass"
     },
     {
