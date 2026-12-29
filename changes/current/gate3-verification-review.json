@@ -61,7 +61,7 @@
     {
       "item": "完整 ci-deploy（手動執行，不部署）",
       "status": "verified",
-      "proof_ref": "80a2b012（三次併入 dev 之後：#1811、#1816、#1822）全部通過：plan、static、test 十二組、usability、slop、image、check 都成功；check 回報真實 PostgreSQL 的測試 12 份報告、103 個檔案、2063 個測試通過、沒有跳過（https://github.com/champagne5722/rent-poc/actions/runs/52424818895）。這是第五次手動執行。第四次（e2bbbe27，併入 #1811 之後，https://github.com/champagne5722/rent-poc/actions/runs/52351758014）與第三次（47f902a4，併入 dev 之前，https://github.com/champagne5722/rent-poc/actions/runs/52312565907）也全部通過；第一次（d4d4e38f）與第二次（d0fa5f4b）各有一項失敗，見踩雷紀錄 PE-RENT-120、PE-RENT-121，都已修正。80a2b012 之後只改 changes/"
+      "proof_ref": "80a2b012（三次併入 dev 之後：#1811、#1816、#1822）全部通過：plan、static、test 十二組、usability、slop、image、check 都成功；check 回報真實 PostgreSQL 的測試 12 份報告、103 個檔案、2063 個測試通過、沒有跳過（https://github.com/champagne5722/rent-poc/actions/runs/52424818895）。這是第五次手動執行。第四次（e2bbbe27，併入 #1811 之後，https://github.com/champagne5722/rent-poc/actions/runs/52351758014）與第三次（47f902a4，併入 dev 之前，https://github.com/champagne5722/rent-poc/actions/runs/52312565907）也全部通過；第一次（d4d4e38f）與第二次（d0fa5f4b）各有一項失敗，見踩雷紀錄 PE-RENT-120、PE-RENT-121，都已修正。80a2b012 之後除了 changes/，只有第四次併入 dev（#1820：看板工具 scripts/workbench、功能清單與 package.json 的腳本測試清單，沒有動這一件的程式、migration 或測試），沒有另外跑完整 CI，由 PR 上的 script-tests 驗"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定時先不動，並告訴屋主原因與下一步。這一版不等單方終止，能自己先上；單方終止併入時只要接一個函式。",
@@ -165,7 +165,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52424818895，commit 80a2b012，三次併入 dev 之後）。npm run verify 在本機跑到結束但整體沒有通過：型別檢查、測試、lint 三段通過，腳本測試那一段受本機環境限制（Node 版本與容器不回收孤兒行程），由 CI 驗；本機那一次是併入 dev 之前的 4e3c9f4",
+      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52424818895，commit 80a2b012，三次併入 dev 之後；第四次併入的 #1820 只改看板工具與腳本測試清單，沒有另外跑）。npm run verify 在本機跑到結束但整體沒有通過：型別檢查、測試、lint 三段通過，腳本測試那一段受本機環境限制（Node 版本與容器不回收孤兒行程），由 CI 驗；本機那一次是併入 dev 之前的 4e3c9f4",
       "status": "honestly_limited"
     },
     {
