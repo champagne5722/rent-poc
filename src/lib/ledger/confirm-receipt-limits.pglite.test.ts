@@ -131,9 +131,9 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
       expect((await on(concurrent, '2026-10-28')).ok).toBe(true);
     });
 
-    it('點點簽：簽署時間對不到當事人自己的簽署事件（修正前的程式填的是完成時間）：不當簽約日，請人補（#1793）', async () => {
-      // 有事件的情況走真的 webhook，在 src/app/api/contracts/contracts.receipt-date.route.test.ts
-      const caseId = await newCase({ signing: { provider: 'dottedsign' } });
+    it.each(['dottedsign', 'mock'] as const)('%s：簽署時間對不到當事人自己的簽署事件（修正前的程式填的是完成時間）：不當簽約日，請人補（#1793）', async (provider) => {
+      // 有事件的情況走真的入口，在 src/app/api/contracts/contracts.receipt-date.route.test.ts
+      const caseId = await newCase({ signing: { provider, events: false } });
       expect(await on(caseId, await day())).toEqual({ ok: false, failure: { code: 'signing_date_missing' } });
     });
 

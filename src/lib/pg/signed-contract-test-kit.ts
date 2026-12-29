@@ -16,8 +16,11 @@ export interface SignedSeat {
 }
 
 export type SignCaseOptions =
-  /** 線上簽署。沒有給席位時是出租人與承租人各一位，現在簽完。dottedsign 只寫簽署時間、沒有簽署事件，要有事件的測試走 webhook。 */
-  | { method?: 'online'; provider?: 'mock' | 'dottedsign'; seats?: SignedSeat[]; createdAt?: Date; kind?: 'lease' | 'master_lease' | 'sublease' }
+  /**
+   * 線上簽署。沒有給席位時是出租人與承租人各一位，現在簽完，每位都有自己的「已簽」事件。
+   * events: false 是修正前只收到「全部完成」的舊資料：簽署時間有值，沒有個別事件（#1793）。
+   */
+  | { method?: 'online'; provider?: 'mock' | 'dottedsign'; seats?: SignedSeat[]; events?: boolean; createdAt?: Date; kind?: 'lease' | 'master_lease' | 'sublease' }
   /** 紙本簽署。signedOn 是業者登記的簽署日，partyId 是上傳的人。 */
   | { method: 'paper'; signedOn: string; partyId: string; kind?: 'lease' | 'master_lease' | 'sublease' };
 
@@ -37,6 +40,7 @@ export async function signCaseContract(tx: OrgTx, caseId: string, options: SignC
   const paper = options.method === 'paper' ? options : null;
   const provider = options.method === 'paper' ? 'paper' : (options.provider ?? 'mock');
   const at = options.method === 'paper' ? null : (options.createdAt ?? null);
+  const withEvents = options.method !== 'paper' && options.events !== false;
   const seats: SignedSeat[] = options.method === 'paper' ? [{ role: 'party_a' }, { role: 'party_b' }] : (options.seats ?? [{ role: 'party_a' }, { role: 'party_b' }]);
 
   if (!existing) {
@@ -62,11 +66,19 @@ export async function signCaseContract(tx: OrgTx, caseId: string, options: SignC
        VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, '簽署人', $5, $6, CASE WHEN $6 = 'signed' THEN coalesce($7::timestamptz, now()) END, $8::jsonb)`,
       [newUlid(), taskId, position, seat.role, `signer${position}@example.com`, seat.signedAt === null ? 'pending' : 'signed', seat.signedAt ?? null, seat.concurrentRoles ? JSON.stringify(seat.concurrentRoles) : null],
     );
+    if (withEvents && seat.signedAt !== null) await insertSignedEvent(tx, { provider, taskRef: taskId, email: `signer${position}@example.com`, at: seat.signedAt ?? null });
   }
   if (paper) await registerPaperSigning(tx, taskId, paper.signedOn, paper.partyId);
   await tx.query(`UPDATE org.sign_tasks SET status = 'completed' WHERE id = $1`, [taskId]);
   if (existing) await tx.query(`UPDATE org.contracts SET status = 'completed', signing_method = $2 WHERE id = $1`, [contractId, paper ? 'paper' : 'online']);
   return contractId;
+}
+
+/** 一則已處理的「已簽」事件，和正式流程一樣留在 inbox。at 是 null 時和簽署時間一樣用交易的現在。 */
+export async function insertSignedEvent(tx: OrgTx, event: { provider: string; taskRef: string; email: string; at: Date | null }): Promise<void> {
+  const id = newUlid();
+  await tx.query(`SELECT control.inbox_insert($1, $2, encode(sha256(convert_to($1, 'UTF8')), 'hex'), $3, 'signed', $4, NULL, coalesce($5::timestamptz, now()))`, [id, event.provider, event.taskRef, event.email, event.at]);
+  for (const status of ['processing', 'done']) await tx.query('SELECT control.inbox_transition($1, $2)', [id, status]);
 }
 
 /** 紙本簽署登記。上傳者必須是目前請求的使用者，所以先換成 partyId，寫完換回來。 */

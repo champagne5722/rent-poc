@@ -138,6 +138,12 @@ const refusedBefore = (earliest: string, basis: 'signed_on' | 'term_start') => (
 const refused = async (res: Response, status: number, body: unknown) => expect([res.status, await json(res)]).toEqual([status, body]);
 const receiptsOf = async (lease: Lease) => (await ok(await getLedger(req('GET'), ctx(lease.caseId)))).data.receipts;
 
+/** 盤點裡不是 0 的類別。 */
+const inventory = () =>
+  withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+    Object.fromEntries((await tx.query<{ category: string; n: number }>('SELECT category, n::int AS n FROM org.receipt_limit_violations() WHERE n > 0')).rows.map((r) => [r.category, r.n])),
+  );
+
 describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
   describe('新租約，起租日在簽約之後', () => {
     it('電子簽署：簽約日是今天。今天的押金可記，昨天與明天擋下', async () => {
@@ -163,6 +169,19 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       const event = { resource_id: taskRef, resource_type: 'task', action_name: 'signed', event_email: pending.email, event_datetime: Math.ceil(Date.now() / 1000) };
       expect((await signing.ingestWebhook(JSON.stringify(event), new Headers())).status).toBe(200);
       await ok(await receive(lease, day(), { amount: 40000 }), 201);
+    });
+
+    // 模擬服務商和點點簽用同一個判斷。舊值照修正前的程式放：全部完成時把完成時間填給沒有個別事件的人（#1793 第五次盲審）
+    it('模擬簽署，更新之前只收到全部完成、填的是完成時間：分不清，入帳擋下，盤點列出這件；逐人簽的那件照收、不列', async () => {
+      const contract = await draft(day(10), day(374));
+      await ok(await send(req('POST', { method: 'online' }), ctx(contract.id)));
+      await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'completed' })));
+      await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query('UPDATE org.signers SET signed_at = now() WHERE signed_at IS NULL'));
+      const lease = await leaseOf(contract);
+      const res = await receive(lease, day());
+      expect([res.status, (await json(res)).code]).toEqual([409, 'signing_date_missing']);
+      await ok(await receive(await signedOnline(day(10), day(374)), day()), 201);
+      expect(await inventory()).toEqual({ case_signing_date_missing: 1 });
     });
 
     it('紙本簽署：簽約日是登記的簽署日。當天、簽約到起租之間的押金可記，早一天擋下', async () => {
@@ -208,7 +227,11 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
     const NOW = Date.now();
     const at = (days: number) => new Date(NOW + days * 86_400_000);
     const dotted = createSigningModule({
-      provider: createDottedSignProvider({ request: async () => ({ data: { task_id: 346 } }), clientSecret: SECRET }),
+      provider: {
+        ...createDottedSignProvider({ request: async () => ({ data: { task_id: 346 } }), clientSecret: SECRET }),
+        // 服務商那邊 15 分鐘前已經全部完成，通知沒有送達
+        fetchTerminalEvent: async () => ({ type: 'completed' as const, occurredAt: new Date(NOW - 15 * 60_000).toISOString() }),
+      },
       subscribers: { contract: createContractSubscriber() },
       files: getFileStore('signed-document'),
     });
@@ -221,24 +244,24 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
     };
     const IGNORED = { ok: true, ignored: true };
 
-    /** 9 天前送簽。案件與合約的建立時間也要早於事件，用擁有者的身分改到 10 天前。 */
-    async function sent(): Promise<{ id: string; caseId: string }> {
+    /** 預設 9 天前送簽。案件與合約的建立時間也要早於事件，用擁有者的身分改到送簽的前一天。 */
+    async function sent({ sentDays = -9, emails = [LANDLORD, TENANT] } = {}): Promise<{ id: string; caseId: string }> {
       const contract = await draft(day(-4), day(360));
       await kit.asOwner(async (pg) => {
         await pg.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
         for (const [table, id] of [['contracts', contract.id], ['cases', contract.caseId]]) {
           await pg.exec(`ALTER TABLE org.${table} DISABLE TRIGGER USER`);
-          await pg.query(`UPDATE org.${table} SET created_at = $2 WHERE id = $1`, [id, at(-10)]);
+          await pg.query(`UPDATE org.${table} SET created_at = $2 WHERE id = $1`, [id, at(sentDays - 1)]);
           await pg.exec(`ALTER TABLE org.${table} ENABLE TRIGGER USER`);
         }
         await pg.query(`SELECT set_config('app.org_id', '', false)`);
       });
       const pdf = { fileName: '租賃合約', pdf: new Uint8Array([37, 80, 68, 70]), pageSize: { width: 595.28, height: 841.89 } };
       const signers = [
-        { role: 'party_a' as const, name: '林房東', email: LANDLORD, signatureFields: [] },
-        { role: 'party_b' as const, name: '王租客', email: TENANT, signatureFields: [] },
+        { role: 'party_a' as const, name: '林房東', email: emails[0], signatureFields: [] },
+        { role: 'party_b' as const, name: '王租客', email: emails[1], signatureFields: [] },
       ];
-      await kit.asSeed(() => dotted.send(contractSubject(contract.id), pdf, signers, { at: at(-9) }));
+      await kit.asSeed(() => dotted.send(contractSubject(contract.id), pdf, signers, { at: at(sentDays) }));
       return contract;
     }
     /** 既有的一筆：出租人簽了、承租人還沒簽的那一天入帳。規則裝好之前才寫得進去，所以寫的時候關掉觸發器。 */
@@ -248,10 +271,6 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => insertRawReceipt(tx, { ...lease, valueDate: day(-8) }));
       await triggers('ENABLE');
     }
-    const inventory = () =>
-      withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
-        Object.fromEntries((await tx.query<{ category: string; n: number }>('SELECT category, n::int AS n FROM org.receipt_limit_violations() WHERE n > 0')).rows.map((r) => [r.category, r.n])),
-      );
 
     it('已經有有效的簽署時間：晚到、時間不同的事件不能把簽約日改早或改晚，入帳與盤點都一樣', async () => {
       const contract = await sent();
@@ -301,6 +320,70 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
         await ok(await receive(lease, day(-7)), 201);
         expect(await inventory()).toEqual({ value_date_before_lease: 1 });
       }
+    });
+
+    // 能推進簽署進度的寫法，就必須能當入帳的日期來源（#1793 第五次盲審）。簽署人與事件兩邊都可能帶空白或大小寫不同
+    describe.each([
+      ['普通空格', (e: string) => ` ${e} `],
+      ['Tab', (e: string) => `${e}\t`],
+      ['換行與全形空格', (e: string) => `\u3000${e}\r\n`],
+      ['大小寫不同', (e: string) => e.toUpperCase()],
+    ])('Email 的寫法不同：%s', (_label, write) => {
+      const expectSignedSevenDaysAgo = async (lease: Lease) => {
+        expect(await inventory()).toEqual({});
+        await refused(await receive(lease, day(-8)), 400, refusedBefore(day(-7), 'signed_on'));
+        await ok(await receive(lease, day(-7)), 201);
+      };
+      const written = [write(LANDLORD), write(TENANT)];
+
+      it.each([
+        ['事件', [LANDLORD, TENANT], written],
+        ['簽署人', written, [LANDLORD, TENANT]],
+      ])('%s的寫法不同，依序簽完：簽約日是後簽的那一天', async (_who, emails, [landlord, tenant]) => {
+        const contract = await sent({ emails });
+        expect(await deliver('signed', landlord, -8)).toEqual({ ok: true });
+        expect(await deliver('signed', tenant, -7)).toEqual({ ok: true });
+        await deliver('completed', 'Server', -6);
+        await expectSignedSevenDaysAgo(await leaseOf(contract));
+      });
+
+      it('全部完成先到，個別事件之後才到：補得上', async () => {
+        const contract = await sent();
+        await deliver('completed', 'Server', -6);
+        const lease = await leaseOf(contract);
+        expect(await inventory()).toEqual({ case_signing_date_missing: 1 });
+        await deliver('signed', written[1], -7);
+        await deliver('signed', written[0], -8);
+        await expectSignedSevenDaysAgo(lease);
+      });
+    });
+
+    // 補償排程只看系統最近一次處理到簽署進度的時間，不從簽署時間推（#1793 第五次盲審）
+    describe('15 天前送簽、20 分鐘前才簽完，全部完成的通知沒有送達：補償排程去查，合約完成並開帳', () => {
+      /** 個別事件是 20 分鐘前收到並處理的。 */
+      const processedMinutesAgo = (minutes: number) =>
+        kit.asOwner((pg) => pg.query(`UPDATE control.inbox_messages SET received_at = now() - $1 * interval '1 minute', processed_at = now() - $1 * interval '1 minute'`, [minutes]));
+      const TWENTY_MINUTES = -20 / 1440;
+
+      it.each([
+        ['兩位都沒有帶時間', null, null, 'signing_date_missing'],
+        ['前一位有時間、最後一位沒有', -14.9, null, 'signing_date_missing'],
+        ['兩位都有時間', -14.9, TWENTY_MINUTES, null],
+      ])('%s', async (_label, landlordDays, tenantDays, missing) => {
+        const contract = await sent({ sentDays: -15 });
+        await deliver('signed', LANDLORD, landlordDays);
+        await deliver('signed', TENANT, tenantDays);
+        await processedMinutesAgo(20);
+        expect((await ok(await getContract(req('GET'), ctx(contract.id)))).data.status).toBe('awaiting_landlord');
+
+        expect(await dotted.reconcileStalled(kit.orgA, 20)).toEqual([{ kind: 'applied', event: 'completed', result: { kind: 'done' } }]);
+
+        const lease = await leaseOf(contract);
+        expect(await receiptsOf(lease)).toEqual([]);
+        // 已開帳。有沒有簽約日照原本的規則：沒有帶時間的仍算缺
+        const res = await receive(lease, day());
+        expect([res.status, (await json(res)).code ?? null]).toEqual(missing ? [409, missing] : [201, null]);
+      });
     });
 
     // 更新之前的程式會把別的時間填進簽署時間：全部完成先到時填完成時間，事件沒帶時間時填處理的時間。

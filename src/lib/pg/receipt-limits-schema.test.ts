@@ -5,6 +5,8 @@ import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
 import type { SqlExecutor } from './executor';
+import { confirmReceipt } from '../ledger/receipts';
+import { insertSignedEvent } from './signed-contract-test-kit';
 import { databaseDay, insertDepositTransferIn, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg, type RawReceipt } from './receipt-limits-test-kit';
 import { migrate } from './migrate';
 import { createTestDb, MIGRATIONS_DIR, type TestDb } from './test-harness';
@@ -127,9 +129,18 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
       await expect(a.raw(caseId, '2026-11-08', { purpose: 'rent', journalOnly: true })).rejects.toMatchObject(MISMATCH);
     });
 
-    it('租金的一部分記預收：一樣算對得起來', async () => {
+    it('租金超過應收、一部分記預收：走正式的入帳配置，一樣算對得起來', async () => {
       const caseId = await a.newCase();
-      await a.raw(caseId, '2026-11-08', { purpose: 'rent', credit: `liability.prepaid_rent.${caseId}` });
+      // 三期各 30,000 元，收 100,000 元：90,000 元配給應收，10,000 元記預收
+      const received = await a.inOrg((tx) =>
+        confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount: 100000, valueDate: '2026-11-08', paymentAccountId: org.accountId, recordedByPartyId: org.partyId, onBehalf: false }),
+      );
+      expect(received.ok).toBe(true);
+      const credits = await a.inOrg((tx) => tx.query(`SELECT account, sum(credit)::int AS credit FROM org.ledger_entries WHERE case_id = $1 AND credit > 0 GROUP BY account ORDER BY account`, [caseId]));
+      expect(credits.rows).toEqual([
+        { account: `income.rent.${caseId}`, credit: 90000 },
+        { account: `liability.prepaid_rent.${caseId}`, credit: 10000 },
+      ]);
       expect(await a.violations()).toEqual(counts());
     });
 
@@ -192,6 +203,9 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
   let oldDir: string;
   let overpaid: string;
   let huge: string;
+  let unnormalized: string;
+  let inboxBefore: Record<string, unknown>[];
+  const inbox = () => asPostgres(async () => (await db.query<{ row: Record<string, unknown> }>('SELECT to_jsonb(m) AS row FROM control.inbox_messages m ORDER BY id')).rows.map((r) => r.row));
   const notices: string[] = [];
   const executor: SqlExecutor = {
     query: ((sql: string, params?: unknown[]) => db.query(sql, params)) as SqlExecutor['query'],
@@ -234,8 +248,8 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     a = actions(withTx, org);
     const other = actions(withTx, await seedLedgerOrg(db, withTx));
 
-    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 3 筆、超收 2 件、分錄對不起來 3 筆、缺簽約日 3 筆、缺租約開始日 1 筆，其餘正常。
-    // 缺簽約日的案件 4 件：有入帳的 2 件，還沒有入帳的 2 件（兩個組織各 1 件）
+    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 3 筆、超收 2 件、分錄對不起來 3 筆、缺簽約日 4 筆、缺租約開始日 1 筆，其餘正常。
+    // 缺簽約日的案件 5 件：有入帳的 3 件，還沒有入帳的 2 件（兩個組織各 1 件）
     const normal = await a.newCase(OLD_LEASE);
     await a.raw(normal, '2023-03-01');
     await a.raw(normal, '2099-01-01', { purpose: 'rent' });
@@ -259,9 +273,23 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     await a.raw(normal, '2023-03-05', { purpose: 'rent', journalAmount: 101 });
     await a.raw(normal, '2023-03-05', { purpose: 'rent', journalOnly: true });
     // 修正前的線上簽署：全部完成的事件先到，簽署時間填的是完成時間，沒有當事人自己的事件。不算簽約日
-    const completedFirst = await a.newCase({ signing: { provider: 'dottedsign' } });
-    await a.raw(completedFirst, '2026-11-08');
-    await a.newCase({ signing: { provider: 'dottedsign' } });
+    // 點點簽與模擬服務商用同一個判斷
+    for (const provider of ['dottedsign', 'mock'] as const) await a.raw(await a.newCase({ signing: { provider, events: false } }), '2026-11-08');
+    await a.newCase({ signing: { provider: 'dottedsign', events: false } });
+    // 更新之前寫入的 Email 沒有正規化：簽署人與事件的大小寫、前後空白不同，仍是同一個人
+    unnormalized = await a.newCase({ signing: { provider: 'dottedsign', events: false } });
+    await a.inOrg(async (tx) => {
+      const { rows } = await tx.query<{ ref: string; position: number; signed_at: Date }>(
+        `SELECT t.provider_task_ref AS ref, g.position, g.signed_at FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id JOIN org.contracts c ON c.id = t.subject_id WHERE c.case_id = $1 ORDER BY g.position`,
+        [unnormalized],
+      );
+      // 事件時間精確到毫秒，簽署時間也改成同一個值
+      for (const [row, signer, event] of [[rows[0], 'Signer0@Example.com', 'signer0@example.com\t'], [rows[1], ' signer1@example.com', '\u3000SIGNER1@example.com\r\n']] as const) {
+        await tx.query(`UPDATE org.signers SET email = $2, signed_at = $3 WHERE email = $4 AND sign_task_id = (SELECT id FROM org.sign_tasks WHERE provider_task_ref = $1)`, [row.ref, signer, row.signed_at, `signer${row.position}@example.com`]);
+        await insertSignedEvent(tx, { provider: 'dottedsign', taskRef: row.ref, email: event, at: row.signed_at });
+      }
+    });
+    inboxBefore = await inbox();
     await other.newCase({ signing: null });
     // 1,025 列各 2^53 - 1 元：每一列都在欄位上限內，合計超過 bigint
     huge = await a.newCase();
@@ -288,16 +316,26 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
       '入帳既有資料盤點（不符）：入帳日早於簽約日與租約開始日的入帳 3 筆（只列出，不改寫）',
       '入帳既有資料盤點（不符）：押金餘額超過約定金額的案件 2 筆（只列出，不改寫）',
       '入帳既有資料盤點（不符）：入帳確認和分錄對不起來的入帳 3 筆（只列出，不改寫）',
-      '入帳既有資料盤點（分不清）：案件沒有簽約日的紀錄，無法判斷入帳日的入帳 3 筆（只列出，不改寫）',
+      '入帳既有資料盤點（分不清）：案件沒有簽約日的紀錄，無法判斷入帳日的入帳 4 筆（只列出，不改寫）',
       '入帳既有資料盤點（分不清）：入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳 1 筆（只列出，不改寫）',
-      '入帳既有資料盤點（分不清）：已開帳但沒有簽約日的紀錄、之後不能登錄入帳的案件（含還沒有入帳的） 4 筆（只列出，不改寫）',
+      '入帳既有資料盤點（分不清）：已開帳但沒有簽約日的紀錄、之後不能登錄入帳的案件（含還沒有入帳的） 5 筆（只列出，不改寫）',
     ]);
     expect(await installed()).toEqual({ trigger: 2, function: 4, policy: 0 });
   });
 
   it('既有的帳一筆都沒有改寫；同一個算法隨時能再數一次，只數自己組織的', async () => {
     expect(await snapshot()).toBe(before);
-    expect(await a.violations()).toEqual(counts({ future: 1, early: 2, over: 2, journal: 3, noSigning: 3, noTermStart: 1, casesNoSigning: 3 }));
+    expect(await a.violations()).toEqual(counts({ future: 1, early: 2, over: 2, journal: 3, noSigning: 4, noTermStart: 1, casesNoSigning: 4 }));
+  });
+
+  it('既有的 Email 正規化成比對用的值，原本的值留著，事件的其他欄位不變；同一個人的事件對得到，入帳照收（#1793）', async () => {
+    const after = await inbox();
+    const changed = after.filter((r) => r.event_email_original !== null);
+    expect(changed.map((r) => [r.event_email_original, r.event_email])).toEqual([['signer0@example.com\t', 'signer0@example.com'], ['\u3000SIGNER1@example.com\r\n', 'signer1@example.com']]);
+    expect(after.map((r) => ({ ...r, event_email: r.event_email_original ?? r.event_email, event_email_original: undefined }))).toEqual(inboxBefore.map((r) => ({ ...r, event_email_original: undefined })));
+    const signers = await a.inOrg((tx) => tx.query(`SELECT email, email_original FROM org.signers WHERE email_original IS NOT NULL ORDER BY position`));
+    expect(signers.rows).toEqual([{ email: 'signer0@example.com', email_original: 'Signer0@Example.com' }, { email: 'signer1@example.com', email_original: ' signer1@example.com' }]);
+    await a.raw(unnormalized, await a.day());
   });
 
   it('既有的超收案件：不得再登錄押金，租金照常能登錄', async () => {

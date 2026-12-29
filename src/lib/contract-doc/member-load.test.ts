@@ -4,7 +4,10 @@ import { POST as createContractRoute } from '@/app/api/contracts/route';
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { signCaseContract } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { withTx } from '@/lib/pg/database';
+import type { OrgTx } from '@/lib/pg/with-tx';
 import { GET as getAuditTrail } from '@/app/api/contracts/[id]/audit-trail/route';
 import { GET as getContractRoute } from '@/app/api/contracts/[id]/route';
 import { GET as getSignedPdf } from '@/app/api/contracts/[id]/signed-pdf/route';
@@ -144,6 +147,25 @@ describe('案件成員的縮減檢視', () => {
     actAsOwner();
     const signing = await loadContractDoc(pending.contractId);
     expect(signing.kind === 'member' && signing.doc.signedPdfHref).toBeNull();
+  });
+
+  // 文件頁寫的簽約日和登錄入帳用的下限是同一個來源（#1793）
+  it.each([
+    ['每位都有自己的簽署事件', true],
+    ['更新之前只收到全部完成、簽署時間填的是完成時間', false],
+  ])('包租契約的簽約日和帳務相同，業者與屋主看到同一個值：%s', async (_label, events) => {
+    const s = await seed('master_lease');
+    const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
+    await inPractice((tx) => signCaseContract(tx, s.caseId, { events }));
+    const ledger = (await inPractice((tx) => tx.query<{ d: string | null }>(`SELECT to_char(signed_on, 'YYYY-MM-DD') AS d FROM org.case_receipt_floor($1)`, [s.caseId]))).rows[0].d;
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date());
+    expect(ledger).toBe(events ? today : null);
+    actAsPractice();
+    const full = await loadContractDoc(s.contractId);
+    actAsOwner();
+    const member = await loadContractDoc(s.contractId);
+    if (full.kind !== 'ok' || member.kind !== 'member') throw new Error('應該讀得到');
+    expect([full.doc.contractDate, member.doc.contractDate]).toEqual([ledger, ledger]);
   });
 
   it('案件目前的合約不是這一份時（舊的已完成合約），不給下載連結：下載 route 取的是目前那份', async () => {

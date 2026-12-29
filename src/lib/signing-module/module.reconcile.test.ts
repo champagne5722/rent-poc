@@ -79,10 +79,14 @@ const signers: Signer[] = [
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
-/** 送簽，並讓前 signedCount 位簽署人在 signedMinutesAgo 分鐘前簽完。 */
-async function sentTask(taskRef: string, signedCount: number, signedMinutesAgo: number) {
-  // 服務商事件的時間不得早於簽署任務建立：送簽時間比簽署時間早 5 分鐘，合約再早一天（種子的身分才能寫過去的時間）
-  const sentAt = new Date(Date.now() - (signedMinutesAgo + 5) * 60_000);
+/** 把這個任務的個別事件改成 minutes 分鐘前處理的。處理時間由資料庫寫，測試用擁有者的身分改。 */
+const processedMinutesAgo = (taskRef: string, minutes: number) =>
+  kit.asOwner((pg) => pg.query(`UPDATE control.inbox_messages SET received_at = now() - $2 * interval '1 minute', processed_at = now() - $2 * interval '1 minute' WHERE provider_task_ref = $1`, [taskRef, minutes]));
+
+/** 送簽，並讓前 signedCount 位簽署人在 signedMinutesAgo 分鐘前簽完，事件當時就處理了。sentMinutesAgo 沒給時是簽署的 5 分鐘前。 */
+async function sentTask(taskRef: string, signedCount: number, signedMinutesAgo: number, sentMinutesAgo = signedMinutesAgo + 5) {
+  // 服務商事件的時間不得早於簽署任務建立，合約再早一天（種子的身分才能寫過去的時間）
+  const sentAt = new Date(Date.now() - sentMinutesAgo * 60_000);
   const id = newUlid();
   await kit.asSeed(() =>
     inA((tx) =>
@@ -96,6 +100,7 @@ async function sentTask(taskRef: string, signedCount: number, signedMinutesAgo: 
   for (const s of signers.slice(0, signedCount)) {
     await signing.ingestWebhook(JSON.stringify({ taskRef, type: 'signed', email: s.email, occurredAt: minutesAgo(signedMinutesAgo) }), new Headers());
   }
+  await processedMinutesAgo(taskRef, signedMinutesAgo);
   return subject;
 }
 const statusOf = async (id: string) => (await inA((tx) => getContract(tx, id)))?.status;
@@ -118,10 +123,39 @@ describe('reconcileStalled', () => {
   it('已簽的事件沒有帶時間：沒有簽署時間，仍然會去查服務商（#1793）', async () => {
     const subject = await sentTask('t-no-time', 0, 30);
     for (const s of signers) await signing.ingestWebhook(JSON.stringify({ taskRef: 't-no-time', type: 'signed', email: s.email }), new Headers());
+    await processedMinutesAgo('t-no-time', 30);
     expect((await signing.getProgress(subject))!.signers.map((s) => [s.status, s.signedAt])).toEqual([['signed', null], ['signed', null]]);
     remote.set('t-no-time', { type: 'completed', occurredAt: minutesAgo(25) });
     expect(await signing.reconcileStalled(kit.orgA, 20)).toHaveLength(1);
     expect(await statusOf(subject.id)).toBe('completed');
+  });
+
+  // #1793 第五次盲審：窗口看系統最近一次處理到簽署進度的時間（送簽、個別事件），不看服務商給的簽署時間
+  const DAY = 24 * 60;
+  const signedWithoutTime = (taskRef: string, email: string) => signing.ingestWebhook(JSON.stringify({ taskRef, type: 'signed', email }), new Headers());
+
+  it.each([
+    ['兩位的事件都沒有帶時間', 0],
+    ['前一位有很早的時間、最後一位沒有帶時間', 1],
+  ])('15 天前送簽，20 分鐘前才收到最後的個別事件，%s：會去查並套用完成', async (_label, early) => {
+    const subject = await sentTask('t-long', early, 14.5 * DAY, 15 * DAY);
+    for (const s of signers.slice(early)) await signedWithoutTime('t-long', s.email);
+    await processedMinutesAgo('t-long', 20);
+    remote.set('t-long', { type: 'completed', occurredAt: minutesAgo(15) });
+    expect(await signing.reconcileStalled(kit.orgA, 20)).toEqual([{ kind: 'applied', event: 'completed', result: { kind: 'done' } }]);
+    expect(await statusOf(subject.id)).toBe('completed');
+  });
+
+  it('簽署時間是兩小時前，但事件剛剛才處理：還不到 10 分鐘，先不查', async () => {
+    await sentTask('t-just-now', 2, 120);
+    await processedMinutesAgo('t-just-now', 2);
+    expect(await signing.reconcileStalled(kit.orgA, 20)).toEqual([]);
+  });
+
+  it('最近一次處理超過 14 天：不再查', async () => {
+    await sentTask('t-stuck', 2, 14 * DAY + 5);
+    expect(await signing.reconcileStalled(kit.orgA, 20)).toEqual([]);
+    expect(queried).toEqual([]);
   });
 
   it('webhook 後到：任務已完成，不重複套用，也不再查服務商', async () => {
