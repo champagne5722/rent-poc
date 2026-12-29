@@ -151,6 +151,26 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/contracts/contracts-refetch-removed.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-17901",
+      "trigger_condition": "新增一種會在請求中途丟出的拒絕，卻靠每個入口各自接住；沒接住的入口變成伺服器錯誤（這張 PR 的第四版被審查退回）",
+      "root_cause": "只處理了共用骨架與看得到的入口，沒有問「沒有人接住時會怎樣」；拒絕本身沒有預設的回應",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/stale-membership-suite.ts"
+    },
+    {
+      "id": "PE-RENT-17902",
+      "trigger_condition": "守門測試走過每個入口卻有假通過：登錄用替身、代碼格式不合法、只在第一個交易之前動手，所以沒有走到真的會出錯的那一段（這張 PR 的第四版被審查退回）",
+      "root_cause": "只看回應不是伺服器錯誤，沒有確認呼叫真的走到後面的交易、真的被拒絕過",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/stale-membership-suite.ts"
     }
   ]
 }
