@@ -24,7 +24,8 @@ type Ctx = { params: Promise<{ id: string }> };
  * 新物件 201 與 { id, verification_status: 'pending_verification' }，屋主自己已登錄同一個建號 200 與 { id, existing: true }。
  * 建號有沒有撞到別的組織，回應看不出來。業者代傳了謄本而且 consent 是 agree 時，同時把謄本轉成屋主組織的謄本送核對
  * （回應的 transcript：forwarded）。decline 時謄本不轉（declined），申請仍能送出，核對時屋主要自己補件。
- * 回應多帶 rental_unit_id：確認後要把它列進送出的 unit_ids。重複確認回 200 與 already_confirmed。
+ * 回應多帶 rental_unit_id：確認後要把它列進送出的 unit_ids。重複確認回 200 與 already_confirmed；
+ * 上一次的謄本沒有轉成、這次又是 agree 時補送，並多帶 transcript。
  * 這個 route 不改業者讀得到的任何資料。
  * 錯誤：404 申請不是這個組織的（含不存在）。409 notice_stale 告知版本過期。409 已失效（expired）、已送出或已結束（not_pending）、沒有代填資料（no_draft）。
  * 400 代填資料的格式不合。
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
             { status: 201 },
           );
     case 'already_confirmed':
-      return jsonOk({ data: { already_confirmed: true, rental_unit_id: result.rentalUnitId } });
+      return jsonOk({ data: { already_confirmed: true, rental_unit_id: result.rentalUnitId, ...(result.transcript ? { transcript: result.transcript } : {}) } });
     case 'not_found':
       return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
     case 'expired':

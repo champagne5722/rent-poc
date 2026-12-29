@@ -544,11 +544,11 @@ describe('補抓與下載依任務的服務商分派', () => {
     expect(await fileRows()).toEqual(before);
   });
 
-  it('補抓要求兩種文件時，簽署紀錄檔 因紙本不支援而略過，不產生失敗紀錄', async () => {
+  it('補抓時，簽署紀錄檔 因紙本不支援而略過，不產生失敗紀錄', async () => {
     const { subject, signing, taskRef } = await sentOnPaper();
     await direct(signing, taskRef, 'completed');
 
-    const results = await signing.saveFiles(subject, { kinds: ['signed_pdf', 'audit_trail'], force: true });
+    const results = await signing.saveFiles(subject, { force: true });
 
     expect(results).toEqual([{ kind: 'signed_pdf', ok: true }]);
     expect((await fileRows()).map((r) => r.status)).toEqual(['saved']);

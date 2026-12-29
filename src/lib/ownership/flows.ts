@@ -11,6 +11,7 @@ import {
   submitTranscript,
   type StoredTranscript,
 } from './repository';
+import type { OrgContext } from '../pg/with-tx';
 import { memberContext, type OrgRole } from '../request-context';
 
 // 把「資料庫交易」和「交易外的事」（寫檔、讀檔）接起來的流程（MIL-201）。route 只負責認證、授權與解析請求。
@@ -65,6 +66,8 @@ export async function submitTranscriptFlow(
   raw: TranscriptFormInput,
   upload: TranscriptUpload | null,
   deps: OwnershipFlowDeps,
+  /** 送件的交易用的脈絡。預設是操作的人；送件是另一個已提交動作的收尾時，由那個動作給（確認代填資料後轉送謄本）。 */
+  ctx: OrgContext = memberContext(actor),
 ): Promise<SubmitFlowResult> {
   const now = (deps.now ?? (() => new Date()))();
   const form = validateTranscriptForm(raw, now);
@@ -72,7 +75,6 @@ export async function submitTranscriptFlow(
   const file = checkTranscriptFile(upload);
   if (!file.ok) return { status: 'invalid', field: 'file', message: file.message };
 
-  const ctx = memberContext(actor);
   const pre = await withTx(ctx, (tx) => precheckSubmission(tx, propertyId, actor.partyId));
   if (!pre.ok) return { status: pre.reason };
 

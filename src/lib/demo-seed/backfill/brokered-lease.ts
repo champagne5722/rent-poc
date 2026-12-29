@@ -68,7 +68,7 @@ export async function dropSentPdfs(ctx: SeedCtx, rec: LeaseCase, caseId: string)
 async function saveSignedPdfs(ctx: SeedCtx, rec: LeaseCase, caseId: string): Promise<void> {
   const { signing } = seedSigning(ctx, rec.host);
   for (const task of (await mockTasks(ctx, rec, caseId)).filter((t) => t.status === 'completed' && !t.saved)) {
-    if (!(await signing.saveFiles({ type: task.type, id: task.id }, { kinds: ['signed_pdf'] })).every((r) => r.ok)) throw new SignedPdfMissing('已簽 PDF 沒有存好');
+    if (!(await signing.saveFiles({ type: task.type, id: task.id })).every((r) => r.ok)) throw new SignedPdfMissing('已簽 PDF 沒有存好');
   }
   await dropSentPdfs(ctx, rec, caseId);
 }

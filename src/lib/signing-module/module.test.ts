@@ -1368,14 +1368,6 @@ describe('文件保存', () => {
       ]);
     });
 
-    it('只補抓指定的種類', async () => {
-      const downloadFile = vi.fn(async (_ref: string, kind: string) => new TextEncoder().encode(kind));
-      const { subject, signing } = await completeLive(liveProvider({ parseWebhook: completedWebhook(), downloadFile }));
-      await expect(signing.saveFiles(subject, { kinds: ['audit_trail'], force: true })).resolves.toEqual([
-        { kind: 'audit_trail', ok: true },
-      ]);
-    });
-
     it('mock 模式不補抓 簽署紀錄檔', async () => {
       const subject = (await seed('draft'));
       const signing = moduleWith();
@@ -1430,23 +1422,23 @@ describe('文件保存', () => {
       );
     });
 
-    it('沒保存過時當場補抓一次', async () => {
+    it('沒保存過時當場補抓一次，缺的種類一起補', async () => {
       const subject = (await seed('completed', '470'));
       const downloadFile = vi.fn(async (ref: string, kind: string) => new TextEncoder().encode(`${kind}-of-${ref}`));
       const signing = moduleWith(liveProvider({ downloadFile }));
 
       expect(text((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf-of-470');
-      expect(downloadFile.mock.calls).toEqual([['470', 'signed_pdf']]);
-      expect((await signing.listFiles(subject)).map((f) => f.kind)).toEqual(['signed_pdf']);
+      expect(downloadFile.mock.calls).toEqual([['470', 'signed_pdf'], ['470', 'audit_trail']]);
+      expect((await signing.listFiles(subject)).map((f) => f.kind)).toEqual(['audit_trail', 'signed_pdf']);
     });
 
-    it('檔案被刪掉時當場補抓一次', async () => {
+    it('檔案被刪掉時當場補抓一次，缺的種類一起補', async () => {
       const downloadFile = vi.fn(async (_ref: string, kind: string) => new TextEncoder().encode(kind));
       const { subject, signing } = await completeLive(liveProvider({ parseWebhook: completedWebhook(), downloadFile }));
       fs.rmSync(path.join(dataDir, 'org'), { recursive: true, force: true });
 
       expect(text((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf');
-      expect(downloadFile).toHaveBeenCalledTimes(3);
+      expect(downloadFile).toHaveBeenCalledTimes(4);
     });
 
     it('當場補抓失敗時回 502，帶失敗原因', async () => {

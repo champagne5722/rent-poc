@@ -318,13 +318,13 @@ describe('保存走 outbox', () => {
 });
 
 describe('下載與補抓行為不變', () => {
-  it('檔案被刪掉時當場補抓一次', async () => {
+  it('檔案被刪掉時當場補抓一次，缺的種類一起補', async () => {
     const download = vi.fn(async (ref: string, kind: string) => bytesOf(`${kind}-of-${ref}`));
     const { subject, signing } = await completed(completedProvider('task-1', { downloadFile: download }));
     fs.rmSync(path.join(dataDir, 'org'), { recursive: true, force: true });
 
     expect(textOf((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf-of-task-1');
-    expect(download).toHaveBeenCalledTimes(3);
+    expect(download).toHaveBeenCalledTimes(4);
   });
 
   it('檔案內容與紀錄的 SHA-256 不符時，視為未保存並重新取得', async () => {

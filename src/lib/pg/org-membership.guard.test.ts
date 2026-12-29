@@ -97,9 +97,10 @@ const RULES: Rule[] = [
     count: uses('settledWork'),
     registered: {
       'app/api/cases/[id]/repairs/export/route.ts': { count: 2, reason: '修繕匯出：準備紀錄提交、信已交給寄信服務之後，記下寄送結果' },
+      'lib/mandate-requests/flows.ts': { count: 2, reason: '屋主確認代填資料提交之後，把他同意轉送的那一份謄本送核對' },
       'lib/pg/with-tx.ts': { count: 1, reason: '明確的入口本身，定義在這個檔' },
       'lib/proxy-requests/confirm.ts': { count: 2, reason: '代辦確認成立之後，記下謄本沒有轉成的結果' },
-      'lib/signing-module/module.ts': { count: 2, reason: '送簽、撤回、重寄排入並提交之後：認領、服務商回報、結果寫回與收尾' },
+      'lib/signing-module/module.ts': { count: 2, reason: '送簽、撤回、重寄、補抓文件排入並提交之後：認領、服務商回報、結果寫回與收尾' },
     },
   },
   {
