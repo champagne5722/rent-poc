@@ -69,14 +69,14 @@
       "proof_ref": "第二次退回前（commit 82912e3）的預演：暫存的工作區（#1557 合併預演），走續約、簽完、排程與 POST route：先轉入 4 萬（約定 6 萬）再收，2 萬能記、2 萬零 1 元擋下。先收 2 萬的話排程停住、上一件不結束，由 #1559 處理。這兩項沒有留在這張的分支。"
     },
     {
-      "item": "完整 CI，手動執行，不部署",
+      "item": "完整 CI，手動執行，不部署：第三次退回之前的 commit 17875ac",
       "status": "verified",
-      "proof_ref": "執行編號 [52407113775](https://github.com/champagne5722/rent-poc/actions/runs/52407113775)，commit 17875ac，成功，部署略過。12 片合計 28,327 項通過、0 項失敗、9 項略過；其中真實 PostgreSQL 18 有 102 個檔、1,988 項通過，沒有略過。前一次 [52405232832](https://github.com/champagne5722/rent-poc/actions/runs/52405232832)（8e39356）第 5 片失敗 1 項：種子測試漏改盤點類別的名稱，已修"
+      "proof_ref": "執行編號 [52407113775](https://github.com/champagne5722/rent-poc/actions/runs/52407113775)，commit 17875ac，成功，部署略過。12 片合計 28,327 項通過、0 項失敗、9 項略過；其中真實 PostgreSQL 18 有 102 個檔、1,988 項通過，沒有略過。前一次 [52405232832](https://github.com/champagne5722/rent-poc/actions/runs/52405232832)（8e39356）第 5 片失敗 1 項：種子測試漏改盤點類別的名稱，已修。第三次退回的修正（f6c550b）不在這次執行裡，要另外填"
     },
     {
-      "item": "npm run verify",
+      "item": "npm run verify：第三次退回之前的程式",
       "status": "verified",
-      "proof_ref": "在 f46f293 執行：型別檢查與 lint 通過；vitest 363 個檔、8,551 項通過、1,034 項略過（多為需要真實 PostgreSQL 的測試，由完整 CI 執行）；node 測試 1,252 項裡 1 項失敗、5 項略過，原因是本檔當時先寫了還沒有的結果。改填實際結果後重跑整組 node 測試，0 項失敗。同一個指令接著跑的 pg-test.test.sh 在執行的容器裡 79 項失敗 1 項（kill -9 那項）：容器回收被砍掉的行程較慢，最新 dev 的同一支腳本也失敗，這條分支沒有改 scripts；17875ac 的 script-tests 在 CI 通過"
+      "proof_ref": "在 f46f293 執行：型別檢查與 lint 通過；vitest 363 個檔、8,551 項通過、1,034 項略過（多為需要真實 PostgreSQL 的測試，由完整 CI 執行）；node 測試 1,252 項裡 1 項失敗、5 項略過，原因是本檔當時先寫了還沒有的結果。改填實際結果後重跑整組 node 測試，0 項失敗。同一個指令接著跑的 pg-test.test.sh 在執行的容器裡 79 項失敗 1 項（kill -9 那項）：容器回收被砍掉的行程較慢，最新 dev 的同一支腳本也失敗，這條分支沒有改 scripts；17875ac 的 script-tests 在 CI 通過。第三次退回的修正（f6c550b）不在這次執行裡，要另外填"
     },
     {
       "item": "補登租約的正式入口",

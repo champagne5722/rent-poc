@@ -1108,6 +1108,18 @@ describe('點點簽 sandbox 實測的 webhook 回放（MIL-54，任務 346、348
     expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, TIMES.a]);
   });
 
+  it('先到的事件已經記下有效時間：輪到他時收到同一人另一則時間不同或沒帶時間的事件，不改簽署時間（#1793 第三次盲審）', async () => {
+    for (const second of [payload('signed', 'mil54-b@example.com', TIMES.a), JSON.stringify({ ...JSON.parse(own('b')), event_datetime: null })]) {
+      await kit.reset();
+      const { subject, signing, deliver } = await sentOverDottedSign();
+      await deliver(own('b'));
+      await deliver(own('c'));
+      await deliver(second);
+      expect((await signing.getProgress(subject))!.signers.map((s) => s.status)).toEqual(['signed', 'signed', 'pending']);
+      expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, null]);
+    }
+  });
+
   it('重複投遞的 signed 不推進', async () => {
     const { subject, signing, deliver } = await sentOverDottedSign();
     const first = payload('signed', 'mil54-c@example.com', 1794073308);

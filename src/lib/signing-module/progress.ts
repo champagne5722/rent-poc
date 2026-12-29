@@ -30,7 +30,8 @@ export function advanceProgress(progress: ProgressSnapshot, event: SigningEvent)
       return {
         accepted: true,
         status: 'in_progress',
-        signers: replaceAt(progress.signers, currentIndex, { status: 'signed', signedAt: occurredAt }),
+        // 他的事件先前比前一位先到、已經記下時間（recordSignedAt）時不改
+        signers: replaceAt(progress.signers, currentIndex, { status: 'signed', signedAt: current.signedAt ?? occurredAt }),
         outcome: { type: 'signer_signed', signer: toCurrentSigner(current), next: next ? toCurrentSigner(next) : null },
       };
     }

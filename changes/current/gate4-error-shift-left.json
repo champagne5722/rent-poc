@@ -101,6 +101,16 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-102",
+      "trigger_condition": "已完成的合約晚到一則時間早於送簽的「已簽」事件，系統略過它，算簽約日的查詢卻把略過的事件一起取最早，早於簽約日的入帳從擋下變成通過，盤點也跟著錯（PR #1802 第三次隔離盲審）",
+      "root_cause": "時間檢查掛在寫入簽署時間的那一刻，略過的事件更新零列，檢查沒有跑；查詢另外從事件表推一次簽署時間，把「已略過」當成「檢查過」。同一個事實有兩個來源，只有一個有檢查。測試直接塞已處理的狀態，沒有走真的接收路徑，所以看不出來。現在只看檢查過的那一欄，事件表只用來核對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
     }
   ]
 }

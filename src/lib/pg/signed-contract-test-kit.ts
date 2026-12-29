@@ -12,15 +12,11 @@ export interface SignedSeat {
   role: 'party_a' | 'party_b' | 'practitioner';
   /** 簽完的時間。沒有給時是現在；網站的身分只能寫簽署任務建立之後的時間，過去的時間要用種子的身分。null 是還沒簽。 */
   signedAt?: Date | null;
-  /** 點點簽才有：這位簽署人自己的「已簽」事件時間，寫進簽署事件的紀錄。不給就是沒收到這個事件。 */
-  ownEventAt?: Date;
-  /** 這個事件處理失敗，例如時間早於簽署任務建立。 */
-  eventRefused?: boolean;
   concurrentRoles?: string[];
 }
 
 export type SignCaseOptions =
-  /** 線上簽署。沒有給席位時是出租人與承租人各一位，現在簽完。 */
+  /** 線上簽署。沒有給席位時是出租人與承租人各一位，現在簽完。dottedsign 只寫簽署時間、沒有簽署事件，要有事件的測試走 webhook。 */
   | { method?: 'online'; provider?: 'mock' | 'dottedsign'; seats?: SignedSeat[]; createdAt?: Date; kind?: 'lease' | 'master_lease' | 'sublease' }
   /** 紙本簽署。signedOn 是業者登記的簽署日，partyId 是上傳的人。 */
   | { method: 'paper'; signedOn: string; partyId: string; kind?: 'lease' | 'master_lease' | 'sublease' };
@@ -61,11 +57,6 @@ export async function signCaseContract(tx: OrgTx, caseId: string, options: SignC
     [taskId, provider, contractId, at],
   );
   for (const [position, seat] of seats.entries()) {
-    if (seat.ownEventAt) {
-      const eventId = newUlid();
-      await tx.query(`SELECT control.inbox_insert($1, $2, encode(sha256(convert_to($1, 'UTF8')), 'hex'), $3, 'signed', $4, NULL, $5)`, [eventId, provider, taskId, `Signer${position}@example.com`, seat.ownEventAt]);
-      for (const status of ['processing', seat.eventRefused ? 'failed' : 'done']) await tx.query('SELECT control.inbox_transition($1, $2)', [eventId, status]);
-    }
     await tx.query(
       `INSERT INTO org.signers (id, org_id, sign_task_id, position, role, name, email, status, signed_at, concurrent_roles)
        VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, '簽署人', $5, $6, CASE WHEN $6 = 'signed' THEN coalesce($7::timestamptz, now()) END, $8::jsonb)`,

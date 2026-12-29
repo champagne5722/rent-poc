@@ -54,11 +54,12 @@
 
 - 線上簽署：出租人與承租人都簽完的那一天（台北日期）。執業人員的簽署不算，兼任當事人的算那一方。和包租契約書印的簽約日同一個規則（#1315）。
   - 只採當事人自己的簽署時間。服務商的「全部完成」事件先到時，不拿完成時間頂替；之後收到個別的簽署事件時補上。任何一方拿不到，就是缺簽約日（`signing_date_missing`），請人補（#1793）。
-  - 點點簽讀 `control.inbox_messages` 的個別簽署事件，不讀 `org.signers.signed_at`：#1793 之前的程式會在那一欄填完成時間，光看那一欄分不出來。模擬簽署沒有這些事件，讀 `org.signers.signed_at`。
+  - 簽署時間一律是 `org.signers.signed_at`。寫入時資料庫檢查時間（不得早於送簽，也不得是未來），記下之後，晚到或重送的其他事件不會改它。
+  - 點點簽另外要在 `control.inbox_messages` 對得到同一個 email、同一個時間的「已簽」事件，對不到的不算：#1793 之前的程式會在那一欄填完成時間。模擬簽署沒有這些事件，不必對。
 - 紙本簽署：業者在紙本簽署登記的簽署日（`org.paper_signings.signed_on`），不是上傳日，也不是對方按確認的那一天。
 - 只看案件目前的合約，而且合約與簽署任務都已完成。租約開始日取案件的租期，沒有時取最早的應收期別起日。
 
-缺簽約日或租約開始日時由誰補：正式流程簽完的案件兩個都有，缺的是舊資料。現在沒有自己補的畫面，錯誤訊息請使用者備妥雙方簽好的合約、聯絡平台。平台人員照合約核對後補：簽約日補簽署紀錄（點點簽先查服務商有沒有個別的簽署事件，補進 inbox），租約開始日補 `org.cases.term_start`。這段人工處理還沒有實際演練過。補好之後同一張表單能再送（`confirm-receipt-limits.pglite.test.ts`）。合約和系統的日期對不起來時先不補，由平台人員向出租人與承租人確認。
+缺簽約日或租約開始日時由誰補：正式流程簽完的案件兩個都有，缺的是舊資料。現在沒有自己補的畫面，錯誤訊息請使用者備妥雙方簽好的合約、聯絡平台。平台人員照合約核對後補：簽約日補簽署紀錄（點點簽先找那位簽署人自己的「已簽」事件，inbox 沒有就向服務商查並補進去，再把 `org.signers.signed_at` 改成那則事件的時間），租約開始日補 `org.cases.term_start`。這段人工處理還沒有實際演練過。補好之後同一張表單能再送（`confirm-receipt-limits.pglite.test.ts`）。合約和系統的日期對不起來時先不補，由平台人員向出租人與承租人確認。
 
 補登的舊約現在沒有自己的入口（#1752 還沒做），只能用上面兩種方式簽，租約開始日會早於簽約日，下限就是原租約開始日。#1752 的租約沒有簽署紀錄，接上時必須在 `org.case_receipt_floor` 加它的來源，否則它的入帳會被 `signing_date_missing` 擋下。
 
@@ -73,7 +74,7 @@
 
 資料庫有同一組規則（migration `0622_receipt_limits.sql`），擋的是沒有經過 `confirmReceipt` 的寫入：
 
-- 在交易提交時驗整筆入帳（延遲的約束觸發器 `receipt_confirmations_limits` 與 `ledger_journals_receipt_matches`），所以不看分錄、明細與入帳確認誰先寫。正式程式不得使用 `SET CONSTRAINTS` 提前觸發（守門：`src/lib/pg/set-constraints.guard.test.ts`）。
+- 在交易提交時驗整筆入帳（延遲的約束觸發器 `receipt_confirmations_limits` 與 `ledger_journals_receipt_matches`），分錄的明細與入帳確認誰先寫都可以。分錄表頭必須最先寫，見下面的限制。正式程式不得使用 `SET CONSTRAINTS` 提前觸發（守門：`src/lib/pg/set-constraints.guard.test.ts`）。
 - `receipt_confirmed` 分錄和入帳確認必須是同一筆（`org.receipt_journal_matches`），缺一邊就拒絕：
   - 分錄的銀行日（`effective_date`）等於入帳日（`value_date`）。
   - 借方是入帳確認的收款帳戶，合計等於金額。
@@ -81,6 +82,12 @@
   - 所以只驗分錄本身的測試不得寫 `receipt_confirmed`，用 `journal-test-kit.ts`。
 - 登錄押金的交易必須是 READ COMMITTED（`withTx` 的預設）。更高的隔離等級讀不到最新的餘額，直接拒絕。
 - 只管入帳：續約轉入、扣抵、返還、沖銷不是入帳的分錄，不驗。續約轉入的押金不受押金上限限制；轉入後餘額已達或超過約定金額時，不得再登錄押金。
+
+已知限制（#1793，主控定，不另加規則）：
+
+- **事件類型標錯**：資料庫只驗標成 `receipt_confirmed` 的分錄，以及有入帳確認的分錄。程式把收款標成別的事件類型、又沒寫入帳確認時，資料庫不會擋。這是寫帳程式的錯，由分錄模板的測試守（`events.test.ts`）。
+- **寫入順序**：先寫分錄表頭，再寫明細與入帳確認。先寫入帳確認會當場被外鍵拒絕，不會記錯帳。
+- **等鎖跨午夜**：「今天」是交易開始的時間。交易在午夜前開始、等鎖等到午夜後，填新的一天會被當成明天而拒絕。重新送出就會成功，不會記錯帳。
 
 既有資料的筆數用 `org.receipt_limit_violations()` 數，部署時印出，不改寫。`verdict` 是 `unknown` 的兩類（缺簽約日、缺租約開始日）是分不清，不是不符。示範種子跑完每一類都必須是 0（`seed.receipt-limits.test.ts`）。
 
@@ -146,7 +153,7 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 | `funds_handed_over` | `fromPaymentAccountId`、`toPaymentAccountId`、`amount` | 收受方帳戶 | 交付方帳戶 |
 | `reversal` | 不得直接寫入，由 `buildReversal` 產生 | 原分錄的貸方 | 原分錄的借方 |
 
-一筆入帳含押金與租金時，只寫一筆 `receipt_confirmed` 分錄，同一案件。一筆匯款付兩個案件時，呼叫端拆成兩筆（ADR-0015 決議 4）。
+一筆入帳確認只有一個用途，對一筆 `receipt_confirmed` 分錄。一筆匯款同時付押金與租金時，拆成兩筆入帳確認，各寫一筆分錄；模板收得下押金與租金同時有值，但提交時會被資料庫拒絕（migration 0622）。一筆匯款付兩個案件時也拆成兩筆（ADR-0015 決議 4）。
 
 ## 沖銷
 

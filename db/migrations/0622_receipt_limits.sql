@@ -13,9 +13,9 @@
 --               （和包租契約書印的簽約日同一個規則，#1315）。紙本是業者在紙本簽署登記填的簽署日，不是對方按確認的那一天。
 --               只看案件目前的合約，而且合約與簽署任務都已完成。找不到時是 NULL。
 --               線上只採當事人自己的簽署時間，不拿「全部完成」的時間頂替，任一方拿不到就是 NULL。
---               點點簽讀服務商送來、系統已接受或因順序略過的「已簽」事件（control.inbox_messages 只增不刪，同一個任務的 email 不重複；
---               時間不合理而處理失敗的不算），不讀 org.signers.signed_at：
---               #1793 之前的程式在完成事件先到時會填完成時間，從那一欄看不出來。模擬簽署不經過這張表，讀 org.signers.signed_at。
+--               線上的簽署時間一律是 org.signers.signed_at：寫入時由 signers_time_guard 檢查過時間，記下之後別的事件不會改它。
+--               點點簽另外要有同一個 email、同一個時間的「已簽」事件（control.inbox_messages），對不到的不算：
+--               #1793 之前的程式在完成事件先到時，會在這一欄填完成時間。模擬簽署沒有這些事件，不必對。
 --   term_start  租約開始日。取案件的租期，沒有時取最早的應收期別起日（和取消應收期別的 leaseTermBounds 同一個來源）。
 --   earliest    從哪一天起照收（含）。簽約日與租約開始日兩者較早的那一天。缺租約開始日時是簽約日：簽約日當天或之後的，
 --               不論租約何時開始都在界線內。缺簽約日時是 NULL，沒有一天能照收。
@@ -48,13 +48,12 @@ AS $$
                        ELSE (
                          SELECT CASE WHEN bool_or(s.a) AND bool_or(s.b) AND bool_and(s.own_signed_at IS NOT NULL)
                                      THEN (max(s.own_signed_at) AT TIME ZONE 'Asia/Taipei')::date END
-                           FROM (SELECT CASE t.provider
-                                          WHEN 'dottedsign' THEN (SELECT min(i.occurred_at) FROM control.inbox_messages i
-                                                                   WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
-                                                                     AND i.event_type = 'signed' AND i.status IN ('done', 'ignored')
-                                                                     AND lower(btrim(i.event_email)) = lower(btrim(g.email)))
-                                          ELSE g.signed_at
-                                        END AS own_signed_at,
+                           FROM (SELECT CASE WHEN t.provider <> 'dottedsign'
+                                               OR EXISTS (SELECT 1 FROM control.inbox_messages i
+                                                           WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
+                                                             AND i.event_type = 'signed' AND i.occurred_at = g.signed_at
+                                                             AND lower(btrim(i.event_email)) = lower(btrim(g.email)))
+                                             THEN g.signed_at END AS own_signed_at,
                                         g.role = 'party_a' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_a' AS a,
                                         g.role = 'party_b' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_b' AS b
                                    FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id) s
@@ -185,7 +184,7 @@ DROP POLICY inventory_read ON org.ledger_entries;
 -- ============================================================================
 -- 4. 提交時驗整筆入帳
 
--- 入帳確認、分錄與明細分三次寫進資料庫，先後由寫入的程式決定。所以規則在交易提交時才驗（延遲的約束觸發器，做法同分錄的借貸平衡），
+-- 入帳確認、分錄與明細分三次寫進資料庫。分錄表頭最先（入帳確認與明細都有外鍵指向它），另外兩個的先後由寫入的程式決定。所以規則在交易提交時才驗（延遲的約束觸發器，做法同分錄的借貸平衡），
 -- 看到的是整筆寫完的樣子。正式程式不得改約束的檢查時機（src/lib/pg/set-constraints.guard.test.ts 把關）。
 --
 -- 規則：
