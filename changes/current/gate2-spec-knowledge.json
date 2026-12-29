@@ -35,7 +35,7 @@
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
       "status": "unaffected",
-      "conflict_notes": "只引用；檢查名稱沿用用詞表的共有人同意書、紙本簽署、點交。併入 dev（#1811）時用詞表的「估值」詞條改了，和這次的目標與方向無關，已重新核對並更新指紋。"
+      "conflict_notes": "只引用；檢查名稱沿用用詞表的共有人同意書、紙本簽署、點交。併入 dev（#1811）時用詞表的「估值」詞條改了，和這次的目標與方向無關，已重新核對並更新指紋。併入 dev（#1748）時用詞表新增法規結論的詞條；逐條核對 ADR-0126，這 12 項斷言的行為沒有和新結論衝突（公同共有要全體同意改定性為主控定的系統政策，行為不變），已更新指紋。"
     }
   ],
   "knowledge_citations": [
@@ -52,13 +52,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只加驗收檢查與示範起點資料，沒有新模組或新流程。",
