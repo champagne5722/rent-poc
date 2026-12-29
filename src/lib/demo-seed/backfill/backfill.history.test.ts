@@ -331,7 +331,7 @@ describe('使用者的其他寫入也算改動過', () => {
         expect((await setDefaultAccounts(tx, caseId, { rentAccountId: account.id })).ok).toBe(true);
       },
     },
-    '取消應收期別': { code: 'S-05', write: async (tx, caseId) => expect((await cancelPeriodsAfterTermination(tx, caseId, taipeiDate(NOW))).length).toBeGreaterThan(0) },
+    '取消應收期別': { code: 'S-05', write: async (tx, caseId) => expect((await cancelPeriodsAfterTermination(tx, caseId, taipeiDate(NOW))).cancelledPeriods.length).toBeGreaterThan(0) },
     '登錄匯款識別': { code: 'L-06d', write: async (tx, caseId) => expect((await addRemitterId(tx, caseId, { kind: 'account_last5', value: '12345' })).ok).toBe(true) },
     '更新承租人的 email': { code: 'L-06e', write: async (tx, caseId) => {
       const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee'`, [caseId]);

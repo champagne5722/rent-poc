@@ -26,7 +26,7 @@
     {
       "item": "既有資料套上新的 migration 後仍正確",
       "status": "verified",
-      "proof_ref": "claim-parity.pg.test.ts 的既有資料升級一組，先建舊結構與資料再套 0612"
+      "proof_ref": "claim-parity.pg.test.ts 的既有資料升級一組，先建舊結構與資料再套 0612；先套 dev 的 0630 到 0632 再補 0612、0613，結構和照順序套的完全相同"
     },
     {
       "item": "前一版程式配新的資料庫",
@@ -46,7 +46,7 @@
     {
       "item": "完整 CI",
       "status": "verified",
-      "proof_ref": "commit d7e0ba2 的手動完整 CI 全部通過，執行編號 52300967247；之後只併入 dev 的文件更新"
+      "proof_ref": "commit d7e0ba2 的手動完整 CI 全部通過，執行編號 52300967247；之後這張的程式沒有變動，併入 dev 的結果另外重跑，編號以 PR 留言為準"
     },
     {
       "item": "全庫 lint 與全部測試",
