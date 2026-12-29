@@ -254,7 +254,7 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     await a.raw(normal, '2023-03-05', { purpose: 'rent', journalAmount: 101 });
     await a.raw(normal, '2023-03-05', { purpose: 'rent', journalOnly: true });
     // 修正前的線上簽署：全部完成的事件先到，簽署時間填的是完成時間，沒有當事人自己的事件。不算簽約日
-    const completedFirst = await a.newCase({ signing: { provider: 'dottedsign', seats: [{ role: 'party_a', ownEventAt: new Date() }, { role: 'party_b' }] } });
+    const completedFirst = await a.newCase({ signing: { provider: 'dottedsign' } });
     await a.raw(completedFirst, '2026-11-08');
     // 1,025 列各 2^53 - 1 元：每一列都在欄位上限內，合計超過 bigint
     huge = await a.newCase();
