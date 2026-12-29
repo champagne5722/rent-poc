@@ -6,6 +6,8 @@ import CoOwnerConsentReviewPanel, { confirmText, reviewFields } from '@/componen
 import DeskQueue from '@/components/DeskQueue';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
+import AssetHomePrototype from '@/components/design-system-settings/AssetHomePrototype';
+import AssetSalePrototype from '@/components/design-system-settings/AssetSalePrototype';
 import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
 import PaperConfirmPrototype from '@/components/design-system-settings/PaperConfirmPrototype';
 import SignatureEditorPrototype from '@/components/design-system-settings/SignatureEditorPrototype';
@@ -62,12 +64,14 @@ import { PAPER_CONFIRM_SITUATIONS, PAPER_CONFIRM_USER_DATA, paperConfirmDemoView
 import { CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DECLINE_BUTTON_LABEL, DONE_TITLES, gateHint, reasonLabel, reviewPrompt } from '@/lib/paper-signing/screen-texts';
 import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import { PAPER_NOTICE_STALE_MESSAGE, PAPER_PROCESSING_FAILED_MESSAGE } from '@/lib/paper-signing/texts';
+import { ASSET_SITUATIONS, ASSET_STARTS, assetParams } from '@/lib/design-system/prototype-asset/pages';
 import { OWNER_VIEW_PHASES, OWNER_VIEW_SITUATIONS, OWNER_VIEW_WAYS, ownerViewHref, ownerViewParams, ownerViewPrototype, type OwnerViewParams } from '@/lib/design-system/prototype-owner-view';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
 import { DECISION_DONE_TEXT, endDoneText, postDecision, postEnd, recheckText, validateEndFormValues, validateReviewForm, type ReviewFormValues } from '@/lib/co-owner-consent/desk-view';
+import { visibleCopyOf } from './check';
 import { CHECK_FAILED_MESSAGES, END_REASONS, RECHECK_MESSAGES, REJECT_REASONS } from '@/lib/co-owner-consent/review';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { PROXY_LINK_INVALID_MESSAGE } from '@/lib/proxy-requests/texts';
@@ -365,6 +369,9 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     ...ownerViewCombos().map((params) => ownerViewRender(params)),
     { name: '屋主看包租案件原型 不是平台營運者', html: html(createElement(OwnerViewPrototype, { params: ownerViewParams({}), forbidden: true })), userData: [] },
   ],
+  // 資產主頁與賣掉這棟（#1709）：每個起點與每種狀況各一頁。對話框與記完之後才有的字由原始碼掃描涵蓋（ASSET_SOURCES）
+  '/settings/design-system/prototypes/asset-home': () => assetRenders('資產主頁原型', AssetHomePrototype),
+  '/settings/design-system/prototypes/asset-sale': () => assetRenders('賣掉這棟原型', AssetSalePrototype),
   '/settings/design-system/prototypes/documents/[id]': () => [{ name: '文件項目的暫用頁', html: html(createElement(CasesPrototype, { documentId: 'case-1~lease.contract' })), userData: [] as string[] }],
   // 登錄物件（#1354）：五種狀況各一頁；送出後的結果與失敗在靜態畫面看不到，放 extra
   '/settings/design-system/prototypes/properties/new': () => [
@@ -384,10 +391,26 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
   ],
   // 還沒做原型的頁：原型裡連得到的每一種
   '/settings/design-system/prototypes/[...path]': () =>
-    [['registrations', 'prototype-registration'], ['properties'], ['properties', 'asset-6'], ['requests'], ['practice'], ['unknown']].map((path) => ({ name: `暫用頁（${path.join('/')}）`, html: html(createElement(PendingPrototype, { path })), userData: [] as string[] })).concat([
+    [['registrations', 'prototype-registration'], ['properties'], ['properties', 'asset-6'], ...['matters', 'money', 'money/new', 'docs', 'title', 'who', 'existing/u1', 'rent/Lu3', 'mandate/M3'].map((page) => ['properties', 'house-managed-0-normal', ...page.split('/')]), ['requests'], ['practice'], ['unknown']].map((path) => ({ name: `暫用頁（${path.join('/')}）`, html: html(createElement(PendingPrototype, { path })), userData: [] as string[] })).concat([
       { name: '暫用頁 不是平台營運者', html: html(createElement(PendingPrototype, { path: ['practice'], forbidden: true })), userData: [] },
     ]),
 };
+
+/**
+ * 資產兩頁帶數字的字（單位、金額、日期、件數、地址）是規則檔用紀錄當場組出來的，當成資料，不逐句登記；
+ * 下面幾句是把紀錄裡的屋主姓名換成「你」、或拿掉開頭之後的樣子。組句子用的原始字串全部在 ASSET_SOURCES，照樣掃禁用詞。
+ */
+const ASSET_RECORDS = ['過戶不會讓抵押消失，要和買方說好怎麼還清。', '你還住著', '你自己住', '有房貸抵押，沒有查封'];
+function assetRenders(name: string, Page: typeof AssetHomePrototype): CopyRender[] {
+  const combos = [...ASSET_STARTS.map((start) => assetParams({ start })), ...ASSET_SITUATIONS.map((state) => assetParams({ state }))];
+  return [
+    ...combos.map((params) => {
+      const page = html(createElement(Page, { params, forbidden: false }));
+      return { name: `${name}（${params.start}，${params.state}）`, html: page, userData: visibleCopyOf(page).filter((text) => /\d/.test(text) || ASSET_RECORDS.includes(text)) };
+    }),
+    { name: `${name} 不是平台營運者`, html: html(createElement(Page, { params: assetParams({}), forbidden: true })), userData: [] },
+  ];
+}
 
 /** 紙本簽署確認頁在互動之後才出現的字：再確認一次（確認與否認）、送出後、送出失敗、內容已更新、載入失敗與連結無法使用。 */
 const PAPER_CONFIRM_EXTRA = [
@@ -496,6 +519,40 @@ function detailRender(caseId: string, state?: string): CopyRender {
   };
 }
 
+/** 資產主頁與賣掉這棟（#1709）的字：規則、假資料、內容與對話框全部寫在這兩個資料夾，掃禁用詞，也是畫面上的字的來源。 */
+const ASSET_SOURCES = [
+  'src/lib/design-system/prototype-asset/asset-rules.mjs',
+  'src/lib/design-system/prototype-asset/asset-view.ts',
+  'src/lib/design-system/prototype-asset/book.ts',
+  'src/lib/design-system/prototype-asset/case-docs.ts',
+  'src/lib/design-system/prototype-asset/confirm-acts.ts',
+  'src/lib/design-system/prototype-asset/confirms.ts',
+  'src/lib/design-system/prototype-asset/form.ts',
+  'src/lib/design-system/prototype-asset/laws.ts',
+  'src/lib/design-system/prototype-asset/lease-acts.ts',
+  'src/lib/design-system/prototype-asset/mandate-acts.ts',
+  'src/lib/design-system/prototype-asset/money-rules.ts',
+  'src/lib/design-system/prototype-asset/moved-view.ts',
+  'src/lib/design-system/prototype-asset/owner-rules.ts',
+  'src/lib/design-system/prototype-asset/pages.ts',
+  'src/lib/design-system/prototype-asset/sale-rows.ts',
+  'src/lib/design-system/prototype-asset/sale-view.ts',
+  'src/lib/design-system/prototype-asset/seeds.ts',
+  'src/lib/design-system/prototype-asset/store.ts',
+  'src/lib/design-system/prototype-asset/title-acts.ts',
+  'src/lib/design-system/prototype-asset/title-rules.ts',
+  'src/lib/design-system/prototype-asset/ui.ts',
+  'src/lib/design-system/prototype-asset/undo.ts',
+  'src/lib/design-system/prototype-asset/unit-acts.ts',
+  'src/lib/design-system/prototype-asset/view.ts',
+  'src/components/asset-prototype/ActButton.tsx',
+  'src/components/asset-prototype/AskDialog.tsx',
+  'src/components/asset-prototype/Basis.tsx',
+  'src/components/asset-prototype/Blocks.tsx',
+  'src/components/asset-prototype/ResultNote.tsx',
+  'src/components/asset-prototype/use-asset-prototype.tsx',
+];
+
 /** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
 const COPY_SOURCES: Record<string, string[]> = {
   // 應用組合用 shadcn/ui 官方範例的原始碼（#1222）：選單裡的字要打開才看得到，掃原始碼
@@ -537,6 +594,8 @@ const COPY_SOURCES: Record<string, string[]> = {
     'src/components/public-confirm/OfficialScreens.tsx',
     'src/lib/public-confirm/frame-texts.ts',
   ],
+  '/settings/design-system/prototypes/asset-home': ASSET_SOURCES,
+  '/settings/design-system/prototypes/asset-sale': ASSET_SOURCES,
   // 紙本簽署確認頁（#1537）的展示站原型：畫面元件與外殼的原始碼
   '/settings/design-system/prototypes/paper-confirm': ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx', 'src/components/public-confirm/OfficialScreens.tsx'],
 };
@@ -804,7 +863,7 @@ export function copyPages(): CopyPage[] {
   return ROUTE_REGISTRY.filter((e) => e.status === 'migrated').map((e) => ({
     route: e.route,
     files: [e.page, ...e.mains, ...stateFilesOf(e.page), ...(COPY_SOURCES[e.route] ?? []), ...(isShowcase(e.route) ? SHOWCASE_DATA : [])],
-    derivedFrom: isShowcase(e.route) ? [...SHOWCASE_DATA, ...SHOWCASE_SOURCE_ONLY] : [],
+    derivedFrom: isShowcase(e.route) ? [...SHOWCASE_DATA, ...SHOWCASE_SOURCE_ONLY, ...(COPY_SOURCES[e.route] === ASSET_SOURCES ? ASSET_SOURCES : [])] : [],
     renders: RENDERERS[e.route] ?? (() => []),
   }));
 }

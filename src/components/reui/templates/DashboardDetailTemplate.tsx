@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon } from 'lucide-react';
 import type { AppSidebarData } from '@/components/reui/blocks/sidebar-07/app-sidebar';
@@ -90,6 +90,8 @@ export interface DetailSection {
 export interface DetailTab {
   key: string;
   label: string;
+  /** 頁籤名稱旁的筆數，例如文件的份數。 */
+  count?: number;
   /** 有分區時畫分區；沒有時寫 pending（還沒做的頁籤）。 */
   sections?: readonly DetailSection[];
   pending?: string;
@@ -107,14 +109,22 @@ export type DetailState =
 export interface DashboardDetailTemplateProps {
   title: string;
   status?: Status;
+  /** 一頁同時有好幾種狀況時用（例如等過戶又有查封，#1709）。有這一項時不畫 status。 */
+  statuses?: readonly Status[];
   /** 標題下一行。 */
   context?: string;
+  /** 頁首右端的一個關鍵數字（#1709）。link 按下就切到說明這個數字的頁籤。 */
+  figure?: { label: string; value: string; note?: string; link?: { label: string; tab: string } };
   /** 屬性。值是空字串時寫「—」。 */
   facts?: readonly { label: string; value: string }[];
   /** 主要動作：頁首右端，至多一個。 */
   action?: DetailConfirm;
   /** 正式頁的主要動作改成自己的元件（例如送簽按鈕）。有這一項時不畫 action。 */
   actionNode?: ReactNode;
+  /** 動作的結果改成自己的元件（例如帶「改回來」的結果，#1709）。放在同一個狀態區。有這一項時不畫 result。 */
+  resultNode?: ReactNode;
+  /** 頁籤之前、不會被頁籤收起來的內容（例如待辦清單，#1709）。 */
+  main?: ReactNode;
   /** 下一步：要做什麼；有負責人時寫「負責人：」，沒有時不顯示那一行。 */
   lead?: { headline: string; owner?: string | null; detail?: string | null; link?: { label: string; href: string; /** 連到這一頁的某個頁籤時，按下就切到那個頁籤。 */ tab?: string } };
   /**
@@ -345,7 +355,7 @@ function Loading() {
   );
 }
 
-export default function DashboardDetailTemplate({ title, status, context, facts = [], action, actionNode, lead, tabs, sections = [], state, notice, shell, sidebar, account, parent, banner }: DashboardDetailTemplateProps) {
+export default function DashboardDetailTemplate({ title, status, statuses = status ? [status] : [], context, figure, facts = [], action, actionNode, resultNode, main, lead, tabs, sections = [], state, notice, shell, sidebar, account, parent, banner }: DashboardDetailTemplateProps) {
   const [result, setResult] = useState<string | null>(null);
   // 換頁（換案件或換狀況）時，PrototypeTemplate 用 key 重新掛載，結果與頁籤從頭開始
   const [tab, setTab] = useState(tabs?.current);
@@ -355,6 +365,7 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
     setSeenCurrent(tabs?.current);
     setTab(tabs?.current);
   }
+  const tabsRef = useRef<HTMLDivElement>(null);
   const side = sidebar ?? (shell ? sidebarFromPreview(shell, account) : EMPTY_SIDEBAR);
   if (notice) {
     return (
@@ -403,6 +414,13 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
         </>
       );
     const shownTabs = tabs && tabs.items.length > 1 ? tabs : undefined;
+    // 頁籤的內容會跟著動作增減（例如簽約之後才有文件）：記住的頁籤不在時，用第一個
+    const keyOf = (key?: string) => shownTabs?.items.find((item) => item.key === key)?.key;
+    const activeTab = keyOf(tab) ?? keyOf(shownTabs?.current) ?? shownTabs?.items[0].key;
+    const pickTab = (key: string) => {
+      setTab(key);
+      if (shownTabs?.param) writeTabToUrl(shownTabs.param, key);
+    };
     return (
       <>
         {/* 頁首與結果區包在一起：結果區一直留在頁面上（報讀器才唸得到之後放進來的結果），空的時候高度是 0，也不多出一段間距 */}
@@ -411,10 +429,31 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>
-                {status && <StatusTag status={status} />}
+                {statuses.map((item) => (
+                  <StatusTag key={item.label} status={item} />
+                ))}
               </div>
               {context && <p className="break-words text-muted-foreground">{context}</p>}
             </div>
+            {figure && (
+              <div data-slot="page-figure" className="flex flex-col items-start gap-1 text-sm">
+                <span className="text-muted-foreground">{figure.label}</span>
+                <span className="text-base font-medium tabular-nums">{figure.value}</span>
+                {figure.note && <span className="text-muted-foreground tabular-nums">{figure.note}</span>}
+                {figure.link && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      pickTab(figure.link!.tab);
+                      tabsRef.current?.scrollIntoView({ block: 'start' });
+                    }}
+                  >
+                    {figure.link.label}
+                  </Button>
+                )}
+              </div>
+            )}
             {(actionNode ?? action) && (
               <div data-slot="page-actions" className="shrink-0">
                 {actionNode ?? (action && <ConfirmButton action={action} onDone={setResult} />)}
@@ -422,11 +461,12 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
             )}
           </div>
           <div role="status" aria-live="polite" className="not-empty:mt-6">
-            {result && (
-              <Alert role="note">
-                <AlertDescription>{result}</AlertDescription>
-              </Alert>
-            )}
+            {resultNode ??
+              (result && (
+                <Alert role="note">
+                  <AlertDescription>{result}</AlertDescription>
+                </Alert>
+              ))}
           </div>
         </div>
         {lead && (
@@ -458,18 +498,14 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
             ))}
           </dl>
         )}
+        {main}
         {shownTabs ? (
-          <Tabs
-            value={tab ?? shownTabs.current}
-            onValueChange={(key) => {
-              setTab(key);
-              if (shownTabs.param) writeTabToUrl(shownTabs.param, key);
-            }}
-          >
+          <Tabs ref={tabsRef} value={activeTab} onValueChange={pickTab}>
             <TabsList aria-label={shownTabs.label}>
               {shownTabs.items.map((tab) => (
                 <TabsTrigger key={tab.key} value={tab.key}>
                   {tab.label}
+                  {tab.count !== undefined && <span className="text-muted-foreground tabular-nums">{tab.count}</span>}
                 </TabsTrigger>
               ))}
             </TabsList>

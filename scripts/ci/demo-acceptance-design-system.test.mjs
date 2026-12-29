@@ -133,10 +133,10 @@ test('預期值跟著樣式檔走：CSS 的值改了，預期值也改（沒有�
   assert.equal(changed.color, '#000000');
 });
 
-test('官方外框的 9 頁（#1222、#1353、#1354、#1536、#1633）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
+test('官方外框的 11 頁（#1222、#1353、#1354、#1536、#1633、#1709）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
   const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
-  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['overview', 'compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-case-owner-view', 'prototypes-property-new', 'prototypes-case-new', 'prototypes-signature-editor']);
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['overview', 'compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-case-owner-view', 'prototypes-asset-home', 'prototypes-asset-sale', 'prototypes-property-new', 'prototypes-case-new', 'prototypes-signature-editor']);
   const good = { headerHeight: 64, title: { inHeader: false, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
   assert.deepEqual(measureProblems(good, official), []);
   // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）
