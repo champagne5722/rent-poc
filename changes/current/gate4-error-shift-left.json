@@ -91,6 +91,56 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-17895",
+      "trigger_condition": "被退回之後照審查意見逐條補洞，沒有先列出同一類的全部入口；下一次審查又在沒補到的入口找到同一種問題（這張 PR 的第二版被盲審退回）",
+      "root_cause": "把審查意見當成清單，沒有回到「哪一個入口能讓這類問題不可能發生」；開交易的地方沒有先全部列出來",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/tx-entry-types.guard.test.ts"
+    },
+    {
+      "id": "PE-RENT-17896",
+      "trigger_condition": "守門測試只認一種寫法的形狀（物件常值），換一種寫法（轉交的脈絡、別名、沒帶當事人的脈絡）就繞過，卻被當成「漏掉就會失敗」的證明（這張 PR 的第二版被盲審退回）",
+      "root_cause": "用掃原始碼的測試當主要的保證；能在型別上表達的規則沒有放進型別",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/tx-entry-types.guard.test.ts"
+    },
+    {
+      "id": "PE-RENT-17897",
+      "trigger_condition": "一個動作分成好幾個交易，每個交易各自確認成員資格，沒有定義動作在哪一點算成立；經手人在中間離開時，外部已經成立的事在系統裡中斷或少紀錄（這張 PR 的第二版被盲審退回）",
+      "root_cause": "只想了單一交易的先後，沒有把跨交易的動作當成一個單位問「什麼時候算數」",
+      "category": "P1",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-documents/identity-entry-multistage.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-17898",
+      "trigger_condition": "確認「還是不是成員」時沒有一起確認角色，被降級的人用請求當下的舊角色完成管理動作（這張 PR 的第二版被盲審退回）",
+      "root_cause": "把角色變更列成不在範圍，沒有發現它和成員資格是同一個「請求身分過期」的問題",
+      "category": "P1",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/identity-entry-race.pg.test.ts"
+    },
+    {
+      "id": "PE-RENT-17899",
+      "trigger_condition": "測試只把請求身分的角色改成唯讀、資料庫裡的角色還是管理員，測到的不是真實會發生的狀態；規則收緊後 6 項測試才失敗",
+      "root_cause": "測試用替身組出身分時沒有讓資料庫的狀態一致",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/with-tx-contract.ts"
     }
   ]
 }

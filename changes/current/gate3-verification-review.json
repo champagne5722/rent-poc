@@ -6,37 +6,52 @@
     {
       "item": "這一輪每一項先有會失敗的測試",
       "status": "verified",
-      "proof_ref": "只有測試的 commit 9be6ef7 在第一版的程式上跑：組織身分的寫入與移除同時發生 9 項裡 7 項失敗、指派與改歸屬同時發生 10 項裡 2 項失敗、轉租屋主與更正聯絡方式與席位依據 3 項失敗、既有資料 4 項失敗。修正在 1a3c36f 與 c419e24"
+      "proof_ref": "只有測試的 commit ee6cd40 在上一版的程式（cbc2cda）上跑：讀取、角色與正式 route 的並行 11 項裡 7 項失敗（另外 4 項是補測，原本就通過）；送簽、撤回與經紀人席位 5 項裡 3 項失敗；修繕匯出 1 項、同一種關係的舊列擋住更正 1 項、正式入口的執行期檢查 3 項、型別測試都失敗。修正在 9a69ba8，測試與文件的整理在 d39b5c8"
+    },
+    {
+      "item": "人員身分開交易只有一個入口，漏掉就編不過",
+      "status": "verified",
+      "proof_ref": "src/lib/pg/tx-entry-types.guard.test.ts 用 TypeScript 編譯器實際編 11 種必須編不過的寫法與 9 種必須編得過的寫法；src/lib/pg/with-tx-contract.ts「正式的入口」3 項（執行期）；src/lib/pg/org-membership.guard.test.ts 12 項，以識別字與 import 判斷，逐檔登記明確入口的次數與理由，並擋下正式程式引用測試檔。npm run typecheck 通過"
+    },
+    {
+      "item": "讀取途中資格消失，回應和不存在相同",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/identity-entry-race.pg.test.ts「讀取」2 項（真實 PostgreSQL、正式 route）；src/lib/case-store/removed-staff-concurrency.pg.test.ts 6 項（讀取先開始時移除等它，移除先開始時讀取等它）"
+    },
+    {
+      "item": "交易開頭同時確認角色",
+      "status": "verified",
+      "proof_ref": "identity-entry-race.pg.test.ts「角色」5 項：降級之後的寫入與管理請求被拒絕、兩位管理員互相降級剛好一個成立、改角色與寫入的兩種先後"
+    },
+    {
+      "item": "分成好幾個交易的動作以第一次提交為成立點",
+      "status": "verified",
+      "proof_ref": "src/lib/case-documents/identity-entry-multistage.pg.test.ts 送簽 2 項、撤回 2 項（真實 PostgreSQL）；src/app/api/cases/case-repairs.route.test.ts「經手人被移出組織」2 項"
+    },
+    {
+      "item": "指派經紀人先鎖執業主體，對不上就拒絕，原本的席位不動",
+      "status": "verified",
+      "proof_ref": "identity-entry-multistage.pg.test.ts「經紀人席位」1 項，用審核台的正式改判動作；src/lib/practitioner-assignment/seat-claim-race.pg.test.ts 10 項"
+    },
+    {
+      "item": "舊資料同一種關係擋住更正時回明確說明，不改寫",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/removed-staff-suite.ts「舊資料：同一個人留著同一種關係」，PGlite 與真實 PostgreSQL 各一次"
     },
     {
       "item": "組織身分的寫入和移除成員分得出先後，用正式的 route 與寫入動作（真實 PostgreSQL）",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/org-membership-race.pg.test.ts 9 項：移除先開始、移除先開始但取消、寫入先開始、經手入口、成員入口、兩位管理員互相移除、多次寫入對一次移除"
+      "proof_ref": "src/lib/case-store/org-membership-race.pg.test.ts 9 項；identity-entry-race.pg.test.ts 經手方 2 項、案件成員 2 項"
     },
     {
-      "item": "新的入口沒有走共用的確認就失敗",
+      "item": "被移出組織的人讀不到原組織的資料；本人就是當事人的照常；組織裡其他人照常；案件換手之後不變",
       "status": "verified",
-      "proof_ref": "src/lib/pg/org-membership.guard.test.ts（掃原始碼，含自我檢查）；src/lib/case-store/stale-membership.route.test.ts 逐一呼叫每個 API route，已經不是成員的人不得成功，也不得是伺服器錯誤"
+      "proof_ref": "src/lib/case-store/removed-staff-suite.ts（PGlite 與真實 PostgreSQL）。「原組織的每一張表」的清單改由系統目錄列出，移除之前讀得到、之後 0 列"
     },
     {
-      "item": "席位在寫入當下記住是哪個組織派的",
+      "item": "席位在寫入當下記住是哪個組織派的；轉租屋主照常讀得到",
       "status": "verified",
-      "proof_ref": "src/lib/practitioner-assignment/seat-claim-race.pg.test.ts 10 項；src/lib/pg/case-member-staff-gate.guard.test.ts「有席位的列」「每一個席位都有紀錄」。原本不穩定的那一項已改成直接核對記住的組織，不比時間"
-    },
-    {
-      "item": "轉租屋主照常讀得到；只有就是舊包租出租人那一位時照在職關係",
-      "status": "verified",
-      "proof_ref": "src/lib/case-store/removed-staff-suite.ts「沒有來源申請的包租案件」五項，PGlite 與真實 PostgreSQL 各一次"
-    },
-    {
-      "item": "更正承租人聯絡方式只看有效的關係",
-      "status": "verified",
-      "proof_ref": "同檔「更正承租人的聯絡方式」兩項"
-    },
-    {
-      "item": "被移出組織的人讀不到原組織的案件；本人就是當事人的照常；組織裡其他人照常；案件換手之後不變",
-      "status": "verified",
-      "proof_ref": "src/lib/case-store/removed-staff-suite.ts（PGlite 與真實 PostgreSQL）；removed-staff-concurrency.pg.test.ts"
+      "proof_ref": "seat-claim-race.pg.test.ts；src/lib/pg/case-member-staff-gate.guard.test.ts；removed-staff-suite.ts「沒有來源申請的包租案件」五項"
     },
     {
       "item": "既有資料上套用 migration，成員列沒有被改寫（真實 PostgreSQL）",
@@ -44,22 +59,27 @@
       "proof_ref": "src/lib/pg/case-member-staff-gate-existing-data.pg.test.ts。示範站的資料庫連不到，沒有在上面跑"
     },
     {
-      "item": "延遲，組織脈絡與成員脈絡分開量",
+      "item": "延遲：成員列出自己的 1000 件案件",
       "status": "verified",
-      "proof_ref": "本機 PostgreSQL 16，套用 0610 前後各兩輪，中位數。組織脈絡：空交易 0.09 變 0.13 毫秒、讀一件 0.31 變 0.36、列 1000 件 0.63 變 0.69。成員脈絡：讀一件 0.25 變 0.40、列自己的 1000 件 13 變 91。同一個人 10 條連線並行 3 秒：每秒 6,336 與 7,584 個交易，沒有因為鎖變慢。只量了這幾種形狀"
+      "proof_ref": "本機 PostgreSQL 16，機器空閒時連跑 6 次取中位數。套用 0610 之前 13 毫秒，上一版 91，這一版 126（多出來的是讀取也握住成員資格）。同一份資料上換兩種寫法各量 6 次：讀取不握住 93；握住但每列只判斷一次 73。這一輪沒有改：要做到每個交易只算一次，得另寫一條集合式的判斷（同一條規則寫兩份）或在交易裡快取結果（同一個交易新增成員之後會過期），兩種都要另做滲透測試；只判斷一次的寫法靠「成員表只有現在這三條讀取政策」才成立，等於拿掉一層保護。只量了這一種形狀，沒有並行下的尾端延遲"
+    },
+    {
+      "item": "整套測試（本機，真實 PostgreSQL 16，分三片並行）",
+      "status": "verified",
+      "proof_ref": "commit 9a69ba8：28,717 項裡 7 項失敗。6 項是測試還照舊規則寫（唯讀角色只改了請求身分、沒改資料庫的角色等），在 d39b5c8 修正並重跑通過；1 項是本機 PostgreSQL 主版本和 CI 不同，和這次的修改無關"
     },
     {
       "item": "手動的完整 CI（不部署）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52369762398，commit 784dda5。結論通過。static、image、slop、usability、check 通過；1,249 個測試檔通過、1 個略過，28,653 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 106 個檔 2,055 項，沒有跳過。deploy、refill、acceptance 略過（分支不是 demo）。之後只改 changes/"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52418788109，commit d39b5c8。結論通過。static、image、slop、usability、check 通過；12 個測試分片共 1,252 個測試檔通過、1 個略過，28,708 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 108 個檔 2,079 項，沒有跳過。deploy、refill、acceptance 略過（分支不是 demo）。同一個 commit 在 PR 上的 script-tests（整組 node 與 shell 測試）也通過。之後只改 changes/"
     },
     {
-      "item": "npm run verify",
+      "item": "npm run verify 的型別檢查、有關的測試與 lint（node 測試那一步另外跑）",
       "status": "verified",
-      "proof_ref": "通過（RESULT run=0，commit 784dda5，本機 Node 26、真實 PostgreSQL 16）。型別檢查與 lint 通過；有關的 659 個測試檔 15,153 項通過、7 項略過；node 測試 1,252 項，1,247 通過、0 失敗、5 略過。有關的測試檔太多，把 HEAVY_TIMEOUT 從預設 1500 秒調長才跑得完"
+      "proof_ref": "commit d39b5c8，本機真實 PostgreSQL 16。型別檢查通過；有關的 662 個測試檔 15,208 項通過、7 項略過；改到的 432 個檔 lint 通過。這一次腳本的總結果是 RESULT run=1：node 測試那一步沒有跑起來，因為腳本把系統路徑排在前面，先找到容器裡的 Node 22，它不認得測試用的旗標；前三步也因此是在 Node 22 上跑的。同一組 node 測試改用 Node 26 單獨跑：1,252 項，1,247 通過、0 失敗、5 略過"
     }
   ],
-  "senior_pm_perspective": "使用者看得到的結果只有一句：人一離開公司，立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常。寫入和移除同時發生時也分得出先後。要讓使用者知道的代價有兩個：沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；通知的收件人在 #1819。",
+  "senior_pm_perspective": "使用者看得到的結果：人一離開公司，登入之後立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常；被改了角色的人，手上用舊角色送出的請求會被拒絕，重新整理就好。同事離開時送到一半的簽署與寄到一半的匯出不會留下爛攤子，已經成立的照樣做完並留紀錄。要讓使用者知道的代價：離開的人先前拿到的免登入連結這張沒有收回（#1824），通知的收件人在 #1819，這兩張完成之前不能對外說「離開就什麼都碰不到」；沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；一個人是上千件案件的成員時，清單比原本慢（126 毫秒對 13 毫秒）。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -69,8 +89,53 @@
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "人一離開公司，立刻看不到、也動不了公司的案件",
-      "delivered_evidence": "讀取與寫入都做到，組織身分下進行中的請求也分得出先後（org-membership-race.pg.test.ts）。通知的收件人在 #1819",
+      "ceo_requirement": "範圍是登入後的讀寫；免登入連結在 #1824、收件人在 #1819，完成之前不對外說「離開就什麼都碰不到」（主控定）",
+      "delivered_evidence": "這張只做讀寫；第 1 關、議題與 PR 的說法都只講讀寫。審查意見的第 1 項（已發出的連結）依定案移到 #1824，沒有在這張修",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "讀取途中資格消失，回應和案件不存在相同，不得是伺服器錯誤（主控定）",
+      "delivered_evidence": "identity-entry-race.pg.test.ts「讀取」；removed-staff-concurrency.pg.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "交易開頭的確認同時確認角色；不同就拒絕，重新整理再做（主控定）",
+      "delivered_evidence": "control.hold_org_membership 帶角色；identity-entry-race.pg.test.ts「角色」5 項",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "多段動作以第一次提交為成立點，之後由系統身分做完；經手人的下一個新動作才拒絕（主控定）",
+      "delivered_evidence": "identity-entry-multistage.pg.test.ts；case-repairs.route.test.ts。服務商端的撤銷沒有另外測",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "指派任何席位都先鎖執業主體並核對歸屬；對不上就拒絕，原本的席位不動（主控定）",
+      "delivered_evidence": "簽章人員與經紀人兩個入口都先鎖；identity-entry-multistage.pg.test.ts、seat-claim-race.pg.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "人員身分開交易，型別上就必須帶當事人；其餘各有明確入口。守門是輔助，不是證明（主控定）",
+      "delivered_evidence": "tx-entry-types.guard.test.ts 實際編譯；正式入口執行期再檢查；守門逐檔登記。先列出所有開交易的地方再動手（正式程式 113 個檔 280 處）",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "舊資料同一種關係擋住更正時回明確說明，不改寫舊資料（主控定）",
+      "delivered_evidence": "removed-staff-suite.ts「舊資料：同一個人留著同一種關係」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "migration 編號只用 0610；不做不可逆的既有資料改寫（主控定）",
+      "delivered_evidence": "只有 0610 一個檔；既有資料的測試確認成員列沒有被改寫。示範站的資料庫連不到",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "盡量讓程式變少",
+      "delivered_evidence": "沒有做到：測試以外的程式淨增約 335 行（新增 593、刪除 258），主要是資料庫的經紀人指派改寫、五個入口與型別、行為者多帶角色。刪掉的是逐處各寫一份的脈絡與簽署模組裡分散的例外",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "成員列出 1000 件案件的延遲：便宜就改，做不到寫原因",
+      "delivered_evidence": "沒有改，這一版比上一版更慢（91 變 126 毫秒）。量測與原因在上面的證據",
       "status": "honestly_limited"
     },
     {
@@ -79,42 +144,12 @@
       "status": "pass"
     },
     {
-      "ceo_requirement": "資格在動資料的交易裡確認，共用入口一處並加守門（主控定）",
-      "delivered_evidence": "withTx 的開頭一處；兩個守門測試",
+      "ceo_requirement": "完整 CI（手動、不部署）在最後的程式 commit 全過",
+      "delivered_evidence": "52418788109（d39b5c8）",
       "status": "pass"
     },
     {
-      "ceo_requirement": "席位在寫入當下記住派的組織，舊資料分不清的列待核對（主控定）",
-      "delivered_evidence": "registry.case_seat_basis；執業主體改過歸屬的舊席位不算數並列出",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "轉租屋主照常，分不清的列待核對但不擋（主控定）",
-      "delivered_evidence": "規則與待核對兩類都有測試；審核台的畫面沒有做",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "重複判斷只看有效的關係（主控定）",
-      "delivered_evidence": "removed-staff-suite.ts「更正承租人的聯絡方式」",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "帳務旗標不是必要的就移出（主控定）",
-      "delivered_evidence": "已還原成和 dev 相同",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "migration 不得因既有資料失敗，不改寫既有成員列（主控定）",
-      "delivered_evidence": "本機真實 PostgreSQL 模擬通過；示範站的資料庫連不到",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "完整 CI（手動、不部署）",
-      "delivered_evidence": "52369762398（784dda5）",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "盲審與核准欄留白，不合併",
+      "ceo_requirement": "盲審與核准欄留白，PR 維持 Draft，不合併",
       "delivered_evidence": "留白，PR 維持 Draft",
       "status": "pass"
     }
