@@ -61,7 +61,7 @@
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "（執行中，結果待補）"
+      "proof_ref": "在提交 c81f73b 跑完（程式與 1c47b21 相同），整體沒有通過，原因是環境：型別檢查成功；有關的 vitest 737 個檔、16,334 項通過、7 項略過（含本機真實 PostgreSQL 16 的測試）；改到的 73 個檔 lint 成功；整組 node 腳本測試沒有跑起來，因為雲端容器裡 verify 用的是 Node 22，不認得測試用的旗標。那一組另外用 Node 24.24.0 跑：1,252 項中 1,247 項通過、5 項略過、0 項失敗；shell 測試 156 項通過、1 項失敗（共用測試容器的 kill -9 情形），同一項在沒有改過的 dev（84b10b7）、同一個容器也失敗，和這張的改動無關。CI 的 script-tests 成功"
     },
     {
       "item": "完整 CI（手動、不部署）",
@@ -170,7 +170,7 @@
     },
     {
       "ceo_requirement": "npm run verify",
-      "delivered_evidence": "（執行中，結果待補）",
+      "delivered_evidence": "在提交 c81f73b 跑完（程式與 1c47b21 相同），整體沒有通過，原因是環境：型別檢查成功；有關的 vitest 737 個檔、16,334 項通過、7 項略過（含本機真實 PostgreSQL 16 的測試）；改到的 73 個檔 lint 成功；整組 node 腳本測試沒有跑起來，因為雲端容器裡 verify 用的是 Node 22，不認得測試用的旗標。那一組另外用 Node 24.24.0 跑：1,252 項中 1,247 項通過、5 項略過、0 項失敗；shell 測試 156 項通過、1 項失敗（共用測試容器的 kill -9 情形），同一項在沒有改過的 dev（84b10b7）、同一個容器也失敗，和這張的改動無關。CI 的 script-tests 成功",
       "status": "honestly_limited"
     },
     {
