@@ -3,6 +3,7 @@
 -- 應用程式的檢查在 src/lib/ledger/receipt-guards.ts，這裡是資料庫自己的防線，兩邊用同一個函式算下限。
 -- 只擋之後新增的入帳確認，不改既有的帳。既有資料先數一遍再加規則，不符的筆數在部署紀錄印出來。
 -- 既有的列只動一件事：簽署人與簽署事件的 Email 改成比對用的寫法，原本的寫法另存（第 1 節）。
+-- 另外替更新之前逐人簽完的模擬簽署補上「已簽」事件，只新增、不改既有的列（第 1 節最後）。
 --
 -- 編號從 0622 起：同一張票拆成三張 PR 各自進 dev，避開彼此的檔名。三個檔互不依賴，先後都能執行。
 
@@ -47,6 +48,21 @@ BEGIN
   FOR v_org IN SELECT id FROM control.orgs LOOP
     PERFORM set_config('app.org_id', v_org.id, true);
     UPDATE org.signers SET email = email WHERE org_id = v_org.id;
+
+    -- 模擬簽署在 #1793 之前不留「已簽」事件，只有簽署人的時間。那個時間是他自己簽的，就補一則，否則逐人簽完的舊合約會變成缺簽約日。
+    -- 舊程式收到「全部完成」時，把完成時間（任務的 updated_at）填給還沒簽的人，所以：
+    --   任務還沒結束，或時間早於完成時間：只可能來自他自己的「已簽」，補。
+    --   等於完成時間：分不出是不是代填的，不補，照樣算缺簽約日。
+    --   事件從 webhook 進來過的：那一則已經在，不補。它沒有帶時間時，欄位填的是處理的時間，不是依據。
+    -- 編號沿用簽署人的編號，last_error（處理的附註）寫明是升級時補的，received_at 是升級的時間。
+    INSERT INTO control.inbox_messages (id, provider, body_sha256, provider_task_ref, event_type, event_email, occurred_at, status, last_error, updated_at, processed_at)
+    SELECT g.id, t.provider, encode(sha256(convert_to('migration-0622:' || g.id, 'UTF8')), 'hex'), t.provider_task_ref, 'signed', g.email, g.signed_at, 'done',
+           '升級時由既有的簽署時間補記，不是當時收到的事件（migration 0622）', now(), now()
+      FROM org.signers g
+      JOIN org.sign_tasks t ON t.org_id = g.org_id AND t.id = g.sign_task_id
+     WHERE g.org_id = v_org.id AND t.provider = 'mock' AND g.status = 'signed' AND (t.status = 'in_progress' OR g.signed_at < t.updated_at)
+       AND NOT EXISTS (SELECT 1 FROM control.inbox_messages i
+                        WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref AND i.event_type = 'signed' AND i.event_email = g.email);
   END LOOP;
   PERFORM set_config('app.org_id', '', true);
 END
