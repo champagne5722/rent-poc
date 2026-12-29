@@ -5,6 +5,8 @@
 --   結案事件的來源（0481 的 org.case_move_out_end_source）與租賃單位履歷（0534 的 registry.write_back_on_case_end）看事件的時間與編號，
 --   而且不管取消退租。兩個服務行程的時鐘不同時，帳照新的那一筆取消期別，結案事件與履歷卻記成舊的那一筆。
 -- 這個檔把判斷收成一個函式，另外三處改成呼叫它：終止日、結束原因、結案事件的來源、履歷的結束原因與迄日，採同一筆事件。
+-- 不看從哪個出口結案：系統外結算、委託失效後的「結束此案件」（handed_over）、屋主結束包租（via owner_release）都一樣。
+-- 誰從哪個出口結案另外留在結案事件（種類、via、按的人）與稽核 case.release（by），不佔用結束原因。
 -- 守門：src/lib/case-ledger/termination-date-source.guard.test.ts（資料庫函式與程式都不得自己讀發起退租事件）。
 --
 -- 規則（只算真的改了狀態的發起退租與取消退租）：
@@ -103,8 +105,27 @@ AS $$
   SELECT m.end_reason FROM org.case_move_out(p_case_id) m
 $$;
 
--- 租賃單位的履歷：和 0534 的本體相同，只有「走退租結案」那一段改成讀同一筆。
+-- 案件結束的來源（0481）：和 0481 相同，只拿掉「移交生效與屋主結束包租沒有來源」那一條。有有效的發起退租就採它，沒有時照舊是空值。
+CREATE OR REPLACE FUNCTION org.case_end_source(p_org_id text, p_case_id text) RETURNS text
+LANGUAGE sql STABLE
+AS $$
+  SELECT CASE
+           WHEN k.state <> 'closed' OR k.case_kind NOT IN ('lease', 'master_lease', 'sublease') OR e.id IS NULL THEN NULL
+           WHEN e.payload ->> 'endSource' IN ('expiry', 'early_termination', 'renewal', 'before_start_cancellation') THEN e.payload ->> 'endSource'
+           ELSE org.case_move_out_end_source(k.id)
+         END
+    FROM org.cases k
+    LEFT JOIN LATERAL (
+      SELECT ev.id, ev.payload FROM org.case_events ev
+       WHERE ev.org_id = k.org_id AND ev.case_id = k.id AND ev.to_state = 'closed' AND ev.from_state IS DISTINCT FROM ev.to_state
+       ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1
+    ) e ON true
+   WHERE k.org_id = p_org_id AND k.id = p_case_id
+$$;
+
+-- 租賃單位的履歷：和 0534 的本體相同，只有判斷結束原因、原因文字與迄日那一段改成先讀同一筆。
 -- 以前另外照事件的時間排序、不管取消退租，而且只驗日期的格式就轉型：日期不存在時整個結案交易報錯回滾。
+-- 從「結束此案件」結案時以前只記出口，提前終止的案件會留下原租期迄日。
 CREATE OR REPLACE FUNCTION registry.write_back_on_case_end()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -140,24 +161,27 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  IF NEW.type = 'handed_over' THEN
+  -- 結束原因、原因文字與迄日都採有效的那一筆發起退租（org.case_move_out），不看從哪個出口結案。
+  -- 沒有有效的發起退租、先後確定不了、沒有填原因時才記出口，出口也沒有記就是 unspecified。
+  -- 終止日不是存在的日期時照記提前終止，迄日維持租期迄日（結案的入口已經先擋下，這裡只保證不報錯）
+  SELECT * INTO v_moveout FROM org.case_move_out(NEW.case_id);
+  IF NEW.payload ->> 'endSource' = 'renewal' THEN
+    v_reason := 'renewal';
+  ELSIF v_moveout.end_reason IS NOT NULL THEN
+    v_reason := v_moveout.end_reason;
+    v_text := v_moveout.end_reason_text;
+    v_end := coalesce(v_moveout.termination_date, v_end);
+  ELSIF NEW.type = 'handed_over' THEN
     v_reason := 'handover';
   ELSIF NEW.payload ->> 'via' = 'owner_release' THEN
     v_reason := 'owner_release';
-  ELSIF NEW.payload ->> 'endSource' = 'renewal' THEN
-    v_reason := 'renewal';
   ELSIF NEW.to_state = 'expired' THEN
     v_reason := 'expiry';
   ELSIF NEW.to_state = 'terminated' THEN
     v_reason := 'early_termination';
     v_text := nullif(btrim(left(NEW.payload ->> 'reason', 200)), '');
   ELSE
-    -- 走退租結案：結束原因、原因文字與迄日都採有效的那一筆發起退租（org.case_move_out）。
-    -- 沒有有效的發起退租、先後確定不了時是 unspecified；終止日不是存在的日期時照記提前終止，迄日維持租期迄日
-    SELECT * INTO v_moveout FROM org.case_move_out(NEW.case_id);
-    v_reason := coalesce(v_moveout.end_reason, 'unspecified');
-    v_text := v_moveout.end_reason_text;
-    v_end := coalesce(v_moveout.termination_date, v_end);
+    v_reason := 'unspecified';
   END IF;
 
   SELECT coalesce(array_agg(DISTINCT t.rental_unit_id), ARRAY[]::text[]) INTO v_units

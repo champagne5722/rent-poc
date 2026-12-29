@@ -53,12 +53,12 @@ const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
 /** 去掉註解，免得說明文字被當成程式。 */
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-/** 定義過這兩個函式的 migration。最後一個是現行版本。 */
+/** 定義過這三個函式的 migration。最後一個是現行版本。 */
 const REDEFINERS = ['0401_case_end_write_back.sql', '0481_case_end_source.sql', '0534_case_custody_function_boundary.sql', '0631_case_move_out_source.sql'];
 
 describe('哪一筆發起退租有效，只有一個判斷（#1784）', () => {
   it('重新定義結案來源或履歷觸發器的 migration 只有登記的這幾個，現行版本是編號最大的那一個', () => {
-    const defines = /FUNCTION\s+(registry\.write_back_on_case_end|org\.case_move_out_end_source)\s*\(/i;
+    const defines = /FUNCTION\s+(registry\.write_back_on_case_end|org\.case_move_out_end_source|org\.case_end_source)\s*\(/i;
     const found = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith('.sql') && defines.test(readFileSync(join(MIGRATIONS_DIR, name), 'utf8'))).sort();
     expect(found, '用比現行版本大的編號，從現行版本改起並保留 org.case_move_out 的呼叫，再登記到 REDEFINERS').toEqual(REDEFINERS);
   });

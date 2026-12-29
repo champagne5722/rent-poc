@@ -32,7 +32,7 @@ export type PendingCancellation =
    * - `missing`：結束原因是提前終止，卻沒有合法的終止日（缺漏，或不是存在的日期）。不論有沒有生效的期別都算：
    *   結案會把終止日寫進租賃單位的履歷，日期用不了就不能結案。
    * - `unconfirmed`：上線寫入序號之前的舊事件，發起與取消退租的先後確定不了，不知道哪一筆有效。不猜，待人確認。
-   * - `out_of_term`：終止日不在租期內，而它之後還有生效的期別（實際上只有早於租期開始這一種）。
+   * - `out_of_term`：終止日早於租期開始或晚於租期結束。同樣不論有沒有期別要取消都算：結案會把這一天寫成履歷的迄日。
    * 正常的入口填不出來（發起退租會檢查日期與租期），直接寫資料或舊資料才會有。目前沒有更正終止日的入口（#1602）。
    */
   | { kind: 'unusable'; problem: UnusableTermination; terminationDate: string | null; termStart: string | null; termEnd: string | null };
@@ -45,12 +45,11 @@ export async function pendingCancellation(tx: OrgTx, caseId: string): Promise<Pe
   if (termination.kind === 'none') return { kind: 'none' };
   const bounds = await leaseTermBounds(tx, caseId);
   if (termination.kind !== 'date') return { kind: 'unusable', problem: termination.kind === 'invalid' ? 'missing' : 'unconfirmed', terminationDate: null, ...bounds };
+  if (!withinTerm(termination.date, bounds)) return { kind: 'unusable', problem: 'out_of_term', terminationDate: termination.date, ...bounds };
   const periods = await listPeriods(tx, caseId);
   const after = cancelPeriodsAfter(periods, termination.date);
   const pending = periods.filter((p, i) => p.state === 'active' && after[i].state === 'cancelled');
-  // 終止日晚於租期結束時，它之後沒有任何期別，走不到下一行：沒有東西要取消，不算異常
   if (pending.length === 0) return { kind: 'none' };
-  if (!withinTerm(termination.date, bounds)) return { kind: 'unusable', problem: 'out_of_term', terminationDate: termination.date, ...bounds };
   const allocations = await listAllocations(tx, caseId);
   return {
     kind: 'pending',

@@ -30,6 +30,7 @@ import { masterLeaseReleasable } from './master-lease-release';
 // 這條出口不經過結算，以前也不檢查：提前終止的包租案件留到原租期屆滿，屋主就能直接結案，多收的租金留在租金收入。
 // 判斷與系統外結算共用 `periodsCloseBlocker`（終止日只有一個來源）。排在其他條件之後：先確定這個人真的有這條出口，再說要先取消。
 // 屋主在退租中就能取消（src/lib/case-ledger/cancel-authority.ts），取消後回來結束。
+// 結束後，租賃單位履歷的迄日與結束原因採有效的那一筆發起退租，和走結算結案相同（migration 0631）。這裡的事件與稽核只記誰從哪個出口結案。
 
 /** 誰結束的：主辦組織的管理員（`host_org`）或屋主（`lessor`）。只進稽核事件。 */
 export type ReleasedBy = 'host_org' | 'lessor';

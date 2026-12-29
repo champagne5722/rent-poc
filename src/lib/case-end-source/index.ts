@@ -12,7 +12,8 @@ import type { OrgTx } from '../pg/with-tx';
 //
 // 來源記在結案事件的內容（payload.endSource）。走退租結案時，值取自有效的那一筆發起退租的結束原因。
 // 哪一筆有效由資料庫函式 org.case_move_out 判斷（migration 0631），和終止日、租賃單位履歷採同一筆；先後確定不了時是 null。
-// 讀的規則集中在資料庫函式 org.case_end_source（migration 0481）：結案事件有來源就用它，沒有時取發起退租那一筆，兩邊都沒有是 null。
+// 讀的規則集中在資料庫函式 org.case_end_source（migration 0481、0631）：結案事件有來源就用它，沒有時取發起退租那一筆，兩邊都沒有是 null。
+// 不看從哪個出口結案：從「結束此案件」結案的也取發起退租那一筆（#1784）。
 // 已經結案的舊案件走同一個函式，所以回答與新案件一致。
 // 租賃單位的履歷（registry.rental_unit_history）用同一個來源，多「續約」這個值；別種案件既有的結束原因不變。
 //
