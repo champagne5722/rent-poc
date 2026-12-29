@@ -1,18 +1,23 @@
 import { checkAccess } from '../authorize';
-import { getCase } from '../case-store';
+// 直接匯入檔案，不經過 case-store 的彙總檔：case-store 的結束此案件會匯入 pending-cancellation，經過彙總檔會循環匯入
+import { getCase } from '../case-store/repository';
+import { lockCase, lockMandatesOf } from '../case-store/case-lock';
 import type { OrgTx } from '../pg/with-tx';
 import { parseDate } from '../receivables/dates';
-import { getTerminationDate } from '../case-store/termination-date';
+import { cancelStateAllowed, periodCancellers, type CancelCaller } from './cancel-authority';
 import { cancelPeriodsAfterTermination } from './open';
 
 export type TerminatePeriodsResult =
-  | { ok: true; cancelledPeriods: string[] }
+  /** releasedToPrepaid：這次取消的期別上原本配的租金，轉成預收租金的金額（#1784）。沒有時是 0。 */
+  | { ok: true; cancelledPeriods: string[]; releasedToPrepaid: number }
   | { ok: false; reason: 'not_found' | 'wrong_state' | 'invalid_date' }
   | { ok: false; reason: 'out_of_term'; termStart: string | null; termEnd: string | null }
-  /** 送來的日期和案件記下的終止日不同（#1786）。terminationDate 是記下的那一天。 */
-  | { ok: false; reason: 'termination_date_mismatch'; terminationDate: string }
-  /** 案件沒有記終止日（到期，或發起退租時沒有填原因）：租期照原本的迄日，沒有期別要取消（#1786）。 */
-  | { ok: false; reason: 'no_termination_date' };
+  /** 案件沒有記下終止日：結束原因不是提前終止、退租取消過、沒有發起退租的紀錄，或記下的日期不合法（#1784）。 */
+  | { ok: false; reason: 'no_termination_date' }
+  /** 舊事件的先後確定不了，不知道哪一筆發起退租有效（#1784）：待人確認，不取消。 */
+  | { ok: false; reason: 'termination_unconfirmed' }
+  /** 送來的終止日和案件的終止日不同（#1784）。terminationDate 是案件的終止日（欄位名稱和 #1603 的回應相同）。 */
+  | { ok: false; reason: 'termination_date_mismatch'; terminationDate: string };
 
 /** 租期的第一天與最後一天（含）。案件沒有租期時，以應收期別最早的起日與最晚的迄日補上。都沒有時是 null，不檢查那一端。 */
 export async function leaseTermBounds(tx: OrgTx, caseId: string): Promise<{ termStart: string | null; termEnd: string | null }> {
@@ -34,35 +39,48 @@ export function withinTerm(date: string, bounds: { termStart: string | null; ter
 }
 
 /**
- * 提前終止後取消應收期別（R14，ADR-0050 決議 5）。案件必須在結算中：取消不能復原（資料庫觸發器擋 cancelled 回 active），
- * 而取消退租只在退租中，所以結算中之後才不會有「取消退租卻回不去」的情況。終止日格式或日期不合法回 invalid_date，什麼都不改。
- * 終止日不得早於租期開始，也不得晚於租期結束（#1038），超出時回 out_of_term，什麼都不改。
- * 終止日只有一個來源（#1786）：案件記下的那一天（getTerminationDate）。送來的日期不同時回 termination_date_mismatch，
- * 沒有記終止日時回 no_termination_date，都什麼都不改。取消不能復原，所以不收畫面或舊請求帶來的別的日期。
- * 案件已在結算中，不能再取消退租，所以檢查之後記下的終止日不會再變。
- * 權限由呼叫端先用 hasCancelPeriodsAccess() 確認（只放行主辦組織的路徑，不能用 authorize() 取代）。
+ * 提前終止後取消應收期別（R14，ADR-0050 決議 5）。取消不能復原（資料庫觸發器擋 cancelled 回 active）。
+ * 終止日格式或日期不合法回 invalid_date，什麼都不改。終止日不得早於租期開始，也不得晚於租期結束（#1038），超出時回 out_of_term。
+ *
+ * #1784：
+ * - 先鎖住案件再讀狀態：和入帳確認、結案同一把鎖，取消期別與入帳依序進行，配置不會落在正要取消的期別上。
+ * - 終止日必須等於案件的終止日（readTermination，唯一的來源）。案件沒有終止日回 no_termination_date，不同回 termination_date_mismatch，
+ *   舊事件的先後確定不了回 termination_unconfirmed，都什麼都不改：取消不能復原，不得用另一個日期取消。
+ * - 配在被取消期別上的租金同一個交易轉回預收租金（cancelPeriodsAfterTermination）。
+ * - 案件的狀態（cancelStateAllowed）：結算中都可以。退租中只有屋主、而且屋主有「結束此案件」的出口時可以
+ *   （委託已失效的代管租賃、租期屆滿的包租）：那條出口直接從退租中結案，不先取消就沒有機會取消。其餘回 wrong_state。
+ *   屋主使用代辦帳號時，由業者的管理員代為取消，條件和屋主相同。
+ * - 誰能取消（委託有沒有效、範圍含不含收租、包租能不能結束、屋主能不能登入），在鎖住委託管理案件與案件之後再判斷一次，
+ *   每一種呼叫者都一樣。route 的授權在鎖之前，等鎖的期間委託可能已經終止；取消不能復原，不得用等鎖之前的授權寫入。
+ *   不再輪到這個人時回 not_found，和沒有權限相同。
+ *
+ * 身分與角色由呼叫端先確認：主辦組織用 hostCancelCaller()，屋主是案件的 lessor。`caller` 是呼叫者走哪一條路，預設主辦組織。
  */
-export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminationDate: string): Promise<TerminatePeriodsResult> {
+export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminationDate: string, caller: CancelCaller = 'host_org'): Promise<TerminatePeriodsResult> {
   try {
     parseDate(terminationDate);
   } catch (error) {
     if (error instanceof RangeError) return { ok: false, reason: 'invalid_date' };
     throw error;
   }
+  await lockMandatesOf(tx, caseId);
+  await lockCase(tx, caseId);
   const kase = await getCase(tx, caseId);
   if (!kase || kase.kind !== 'lease') return { ok: false, reason: 'not_found' };
-  if (kase.state !== 'settling') return { ok: false, reason: 'wrong_state' };
+  if (!cancelStateAllowed(kase.state, caller)) return { ok: false, reason: 'wrong_state' };
+  if (!(await periodCancellers(tx, caseId, caller)).includes(caller)) return { ok: false, reason: 'not_found' };
   const bounds = await leaseTermBounds(tx, caseId);
   if (!withinTerm(terminationDate, bounds)) return { ok: false, reason: 'out_of_term', ...bounds };
-  const recorded = await getTerminationDate(tx, caseId);
-  if (recorded === null) return { ok: false, reason: 'no_termination_date' };
-  if (recorded !== terminationDate) return { ok: false, reason: 'termination_date_mismatch', terminationDate: recorded };
-  return { ok: true, cancelledPeriods: await cancelPeriodsAfterTermination(tx, caseId, terminationDate) };
+  const recorded = await readTermination(tx, caseId);
+  if (recorded.kind === 'unconfirmed') return { ok: false, reason: 'termination_unconfirmed' };
+  if (recorded.kind !== 'date') return { ok: false, reason: 'no_termination_date' };
+  if (recorded.date !== terminationDate) return { ok: false, reason: 'termination_date_mismatch', terminationDate: recorded.date };
+  return { ok: true, ...(await cancelPeriodsAfterTermination(tx, caseId, terminationDate, { forProxyOwner: caller === 'host_admin_for_owner' })) };
 }
 
 /**
- * 呼叫者有沒有取消這個案件應收期別的授權（`ledger.cancel_periods`）。POST cancel-periods 與 GET settlement 的 `canCancelPeriods` 共用這一份判斷。
- * 只有主辦組織的路徑算數：以案件成員身分（別的組織的出租人）通過動作表也回 false。
+ * 呼叫者有沒有以主辦組織的身分取消這個案件應收期別的授權（`ledger.cancel_periods`）。POST cancel-periods 與 GET settlement 的 `canCancelPeriods` 共用這一份判斷。
+ * 只有主辦組織的路徑算數：以案件成員身分（別的組織的出租人）通過動作表也回 false；屋主另走 periodCancellers（cancel-authority.ts）。
  * 代管案件的業者要委託範圍含收租，沒有生效中的委託或範圍不含時回 false。動作表在進行中的三個狀態都放行，案件狀態由 `terminateCasePeriods` 另外檢查。
  * 接著要取消時傳 `forWrite: true`（同 `checkAccess`）；只給畫面用時不傳。
  */
@@ -71,14 +89,69 @@ export async function hasCancelPeriodsAccess(tx: OrgTx, caseId: string, options:
   return access.allowed && access.grant.via === 'host_org';
 }
 
-/**
- * 呼叫者現在能不能取消應收期別，給畫面決定要不要顯示按鈕：有授權（`hasCancelPeriodsAccess`），而且案件在結算中。
- * 取消不能復原，所以只在結算中做；不在結算中時 POST 回 409 wrong_state，這裡回 false。
- */
-export async function canCancelPeriods(tx: OrgTx, caseId: string): Promise<boolean> {
-  if (!(await hasCancelPeriodsAccess(tx, caseId))) return false;
-  const kase = await getCase(tx, caseId);
-  return kase?.kind === 'lease' && kase.state === 'settling';
+/** 呼叫者的角色能不能代使用代辦帳號的屋主取消（`ledger.cancel_periods_for_owner`：代管租賃的管理員）。現在有沒有輪到由 periodCancellers 判斷。 */
+export async function hasCancelForOwnerAccess(tx: OrgTx, caseId: string, options: { forWrite?: boolean } = {}): Promise<boolean> {
+  const access = await checkAccess(tx, 'ledger.cancel_periods_for_owner', { type: 'case', id: caseId }, options);
+  return access.allowed && access.grant.via === 'host_org';
 }
 
-export { getTerminationDate };
+/**
+ * 主辦組織的人員取消應收期別時走哪一條路。POST cancel-periods、GET cancel-periods 與 GET settlement 共用。
+ * - `host_org`：以業者自己的授權（hasCancelPeriodsAccess）。案件狀態由 terminateCasePeriods 另外檢查。
+ * - `host_admin_for_owner`：業者自己沒有授權，但現在輪到使用代辦帳號、不能登入的屋主，而呼叫者是管理員。
+ * - `null`：不能取消。
+ */
+export async function hostCancelCaller(tx: OrgTx, caseId: string, options: { forWrite?: boolean } = {}): Promise<Exclude<CancelCaller, 'lessor'> | null> {
+  if (await hasCancelPeriodsAccess(tx, caseId, options)) return 'host_org';
+  if (!(await hasCancelForOwnerAccess(tx, caseId, options))) return null;
+  return (await periodCancellers(tx, caseId, 'host_admin_for_owner')).includes('host_admin_for_owner') ? 'host_admin_for_owner' : null;
+}
+
+/**
+ * 主辦組織的人員現在能不能取消應收期別，給畫面決定要不要顯示按鈕與確認文字。
+ * canCancel：走得到其中一條路，而且現在真的輪到他（periodCancellers）。不在能取消的狀態時 POST 回 409 wrong_state，這裡是 false。
+ * forOwner：這次是代使用代辦帳號的屋主取消。
+ */
+export async function hostCancelStatus(tx: OrgTx, caseId: string): Promise<{ canCancel: boolean; forOwner: boolean }> {
+  const caller = await hostCancelCaller(tx, caseId);
+  if (caller === null || !(await periodCancellers(tx, caseId, caller)).includes(caller)) return { canCancel: false, forOwner: false };
+  return { canCancel: true, forOwner: caller === 'host_admin_for_owner' };
+}
+
+/**
+ * 案件的終止日讀出來的樣子。
+ * - `none`：沒有終止日。沒有發起退租、結束原因是到期或沒有記錄，或退租取消過（之前記下的終止日不再算數）。
+ * - `date`：提前終止，終止日是 `date`。
+ * - `invalid`：結束原因是提前終止，卻沒有合法的終止日。正常的入口填不出來（發起退租會檢查），直接寫資料才會有。
+ * - `unconfirmed`：上線寫入序號之前的舊事件，發起與取消退租的先後確定不了。不猜：待人確認，不動帳、不結案。
+ */
+export type Termination = { kind: 'none' } | { kind: 'date'; date: string } | { kind: 'invalid' } | { kind: 'unconfirmed' };
+
+/**
+ * 案件終止日在程式這一側唯一的入口（#1784）。讀取（getTerminationDate）、取消應收期別、結算與結束此案件的檢查都從這裡拿。
+ *
+ * 哪一筆發起退租有效，由資料庫函式 org.case_move_out 判斷（migration 0631，規則寫在那裡）：這裡不讀事件、不排序、不解析日期。
+ * 結案事件的來源（org.case_move_out_end_source）與租賃單位履歷（registry.write_back_on_case_end）呼叫同一個函式，
+ * 所以帳、結案來源與履歷採同一筆事件。由 termination-date-source.guard.test.ts 守住：別的程式與資料庫函式不得自己讀發起退租事件。
+ * 終止日之後要能更正時（#1603 的終止通知），更正後的日期接在 org.case_move_out 裡，其他地方不必改。
+ * 權限由呼叫端先確認。
+ */
+export async function readTermination(tx: OrgTx, caseId: string): Promise<Termination> {
+  const { rows } = await tx.query<{ status: 'none' | 'started' | 'invalid_date' | 'unconfirmed'; date: string | null }>(
+    `SELECT status, to_char(termination_date, 'YYYY-MM-DD') AS date FROM org.case_move_out($1)`,
+    [caseId],
+  );
+  const { status, date } = rows[0];
+  if (status === 'unconfirmed') return { kind: 'unconfirmed' };
+  if (status === 'invalid_date') return { kind: 'invalid' };
+  return date === null ? { kind: 'none' } : { kind: 'date', date };
+}
+
+/**
+ * 案件的終止日（#1038），給畫面與回應用：提前終止才有值，其他情況（含終止日不合法的異常資料）是 null。
+ * 來源是 readTermination。權限由呼叫端先確認。
+ */
+export async function getTerminationDate(tx: OrgTx, caseId: string): Promise<string | null> {
+  const termination = await readTermination(tx, caseId);
+  return termination.kind === 'date' ? termination.date : null;
+}

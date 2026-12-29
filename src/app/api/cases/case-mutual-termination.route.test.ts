@@ -176,7 +176,7 @@ describe('終止日只有一個來源（#1786）', () => {
     expect((await periodStates(caseId)).every(([, state]: [string, string]) => state === 'active')).toBe(true);
 
     const right = await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ids(caseId));
-    expect({ status: right.status, body: await json(right) }).toEqual({ status: 200, body: { data: { cancelledPeriods: ['2027-01'] } } });
+    expect({ status: right.status, body: await json(right) }).toEqual({ status: 200, body: { data: { cancelledPeriods: ['2027-01'], releasedToPrepaid: 0 } } });
   });
 
   it('結算頁顯示的終止日和取消應收期別收的是同一個', async () => {
@@ -207,7 +207,7 @@ describe('終止日只有一個來源（#1786）', () => {
     await toSettling(caseId);
     expect((await settlementMeta(caseId)).terminationDate).toBe('2026-12-10');
     const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ids(caseId));
-    expect({ status: res.status, body: await json(res) }).toEqual({ status: 200, body: { data: { cancelledPeriods: ['2027-01'] } } });
+    expect({ status: res.status, body: await json(res) }).toEqual({ status: 200, body: { data: { cancelledPeriods: ['2027-01'], releasedToPrepaid: 0 } } });
     expect(await startedEvents(caseId)).toEqual(before);
     expect(before[0]).not.toHaveProperty('terminationKind');
   });

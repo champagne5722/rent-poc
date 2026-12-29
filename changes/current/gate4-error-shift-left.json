@@ -3,7 +3,7 @@
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-081",
+      "id": "PE-RENT-17861",
       "trigger_condition": "視為完成點交或承租人確認退租點交，和另一個先鎖案件、後寫稽核的寫入（加入共同承租人、結束此案件）同時送出，資料庫回 40P01 中止其中一個（#1786，#1716 第三次盲審必改 5 指出同一種順序）",
       "root_cause": "markDeemedCompleted 與 applyConfirmation 先改點交紀錄、寫稽核（握住期間列與稽核鏈），最後才由 dispatch 鎖案件；其他入口是先鎖案件再寫稽核。順序相反，而原本的測試都是單一連線，看不到。",
       "category": "P3",
@@ -14,7 +14,7 @@
       "check_scope": "只驗三種組合：視為完成與取消退租、視為完成與加入共同承租人、現場確認與加入共同承租人。其他先鎖案件的入口沒有逐一配對測。"
     },
     {
-      "id": "PE-RENT-082",
+      "id": "PE-RENT-17862",
       "trigger_condition": "案件換手之後，新的經手方發起退租，請求以 CaseVersionConflict 失敗（500）（#1786）",
       "root_cause": "授權看經手紀錄，經手方在自己的組織就通過；但寫入受案件所在組織的隔離限制，改不到案件列。inHostOrgTx 只處理案件在自己組織的情況，沒有接 withCaseHandlerTx。",
       "category": "P3",
@@ -25,7 +25,7 @@
       "check_scope": "只驗發起與取消退租。其他用 inHostOrgTx 的入口（退租點交、催告、視為完成、修繕）換手之後仍是同一個問題，現在沒有任何換手所以不會發生，列在 #1594 開放換手前要做的事。"
     },
     {
-      "id": "PE-RENT-083",
+      "id": "PE-RENT-17863",
       "trigger_condition": "派工要求每一項先有會失敗的測試，第一項（結束原因的規則）卻先改了程式才寫測試（#1786）",
       "root_cause": "讀完 #1716 的差異後直接照著改，沒有先停下來寫測試。",
       "category": "P3",
@@ -35,7 +35,7 @@
       "new_check_or_test_ref": "沒有加檢查。當場的補救：把那一份改動暫存起來，在原本的程式上跑新測試確認 14 項失敗，再放回改動；之後每一段都先寫測試。"
     },
     {
-      "id": "PE-RENT-084",
+      "id": "PE-RENT-17864",
       "trigger_condition": "第 3 關對帳表的狀態填了自訂的字（delivered），four-gates 回報 G3-11（#1786，檢查版本 cbbeca7）。和 PE-RENT-005 是同一種錯，第二次發生",
       "root_cause": "照樣板與上一張的 honestly_limited 推測通過的字，沒有查上一次通過的 gate3 用的是 pass；PE-RENT-005 當時沒有升級成檢查，所以推上去才知道。",
       "category": "reporting",

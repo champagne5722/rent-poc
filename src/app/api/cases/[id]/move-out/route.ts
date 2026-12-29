@@ -27,7 +27,7 @@ import { inHandlingOrgTx, moveOutFailureResponse } from '@/lib/inspection-record
 //       422 mutual_termination_not_available（包租案件）；409 wrong_state（不在 active）；
 //       409 renewal_in_progress（有草稿或簽署中的續約案件，先放棄續約，#1475）。400、409 與 422 只有通過授權的人看得到。
 // 換手之後由今天的經手方發起（inHandlingOrgTx，ADR-0122 決議 5）；前一手的回應和案件不存在相同。
-// 終止日之後怎麼用：只從 getTerminationDate 讀（src/lib/case-store/termination-date.ts）。
+// 終止日之後怎麼用：只從 readTermination 讀（src/lib/case-ledger/terminate.ts，#1784）。
 
 export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);

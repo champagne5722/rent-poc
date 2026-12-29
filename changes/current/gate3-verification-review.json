@@ -6,7 +6,7 @@
     {
       "item": "發起退租、舊值、終止日單一來源、結束此案件（PGlite 的 route 測試）",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/case-mutual-termination.route.test.ts 與 case-release.route.test.ts 的「結束此案件照記下的終止日」。改程式之前 14 項與 3 項失敗，改之後通過。"
+      "proof_ref": "src/app/api/cases/case-mutual-termination.route.test.ts 與 case-release.route.test.ts 的「結束此案件照記下的終止日」。改程式之前 14 項與 3 項失敗，改之後通過。2026-12-29 併入 #1784 後，終止日的讀法與取消應收期別的檢查改用它的（readTermination），這張的同一批測試照樣通過（只改了回應多出的 releasedToPrepaid 欄位）。"
     },
     {
       "item": "視為完成點交、承租人確認與其他寫入同時送出（真實 PostgreSQL，走正式的 route）",
@@ -29,9 +29,9 @@
       "proof_ref": "docs/research/mutual-termination-walk-1786/：本機站（PGlite、next dev、mock 簽署），16 張截圖與腳本。只走租賃自管與現場確認。"
     },
     {
-      "item": "完整 CI（手動執行，沒有部署）",
+      "item": "完整 CI（手動執行，沒有部署）：併入 #1784 之前",
       "status": "verified",
-      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52293926749（workflow_dispatch，commit cbbeca7，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；deploy、acceptance、refill、reuse、test-related 是略過。check 的結果行：真實 PostgreSQL 的測試 12 份報告、102 個檔案、1989 個測試通過、沒有跳過。cbbeca7 之後只改 changes/ 與 scripts/ci/four-gates-hygiene.test.mjs，src/ 沒有再改。"
+      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52293926749（workflow_dispatch，commit cbbeca7，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；deploy、acceptance、refill、reuse、test-related 是略過。check 的結果行：真實 PostgreSQL 的測試 12 份報告、102 個檔案、1989 個測試通過、沒有跳過。cbbeca7 之後只改 changes/ 與 scripts/ci/four-gates-hygiene.test.mjs，src/ 沒有再改。 這一次是併入 #1784（2026-12-29）之前的程式；併入之後的完整 CI 另列一項。"
     },
     {
       "item": "本機 npm run verify",
@@ -80,7 +80,7 @@
     },
     {
       "ceo_requirement": "結束日只有一個來源；取消應收期別、結算、「結束此案件」都照它；給多收租金那一張可靠的日期，列出會碰到的地方",
-      "delivered_evidence": "getTerminationDate（src/lib/case-store/termination-date.ts）是唯一的讀法，三處都用它；會碰到的地方列在第 2 關的 system_impact_table 與 PR 留言。結束此案件只做到「終止日還沒到時擋下」，到了之後不查房子還了沒有。",
+      "delivered_evidence": "終止日的唯一來源由 #1784 提供（資料庫函式 org.case_move_out 與 readTermination，已併入 dev），取消應收期別、結算頁與結束此案件都讀它；這張原本自己寫的讀法已拿掉。雙方同意的事件沿用 early_termination 與 terminationDate，那個函式讀得到（case-mutual-termination.route.test.ts）。結束此案件：#1784 規定終止日之後的期別要先取消，這張多一條「終止日還沒到時擋下」；到了之後不查房子還了沒有。",
       "status": "honestly_limited"
     },
     {
