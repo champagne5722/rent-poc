@@ -66,7 +66,7 @@
     {
       "item": "完整 CI，手動執行，不部署",
       "status": "verified",
-      "proof_ref": "執行 52351484173（0d3c7a7c，workflow_dispatch，沒有部署）全部通過：12 組測試合計 28304 項通過、9 項略過、0 項失敗；型別檢查、ESLint、映像、usability、slop 都通過。case-closed-ledger.pg.test.ts 在 PostgreSQL 18 上 11 項實際執行並通過。之後只併入 dev 的 #1816（雲端 hook 與說明文件）與 #1822（本機測試的 worker 上限與它的測試），產品程式與 db 沒有變，沒有重跑完整 CI。併入後在本機重跑這張的測試，結果寫在 PR 留言。更早的 52308274161（bb88c3f2）也全部通過。"
+      "proof_ref": "執行 52351484173（0d3c7a7c，workflow_dispatch，沒有部署）全部通過：12 組測試合計 28304 項通過、9 項略過、0 項失敗；型別檢查、ESLint、映像、usability、slop 都通過。case-closed-ledger.pg.test.ts 在 PostgreSQL 18 上 11 項實際執行並通過。之後只併入 dev 的 #1816（雲端 hook 與說明文件）、#1822（本機測試的 worker 上限與它的測試）與 #1820（看板工具），產品程式與 db 沒有變，沒有重跑完整 CI。併入 #1822 後在本機重跑這張的測試，結果寫在 PR 留言。更早的 52308274161（bb88c3f2）也全部通過。"
     },
     {
       "item": "npm run verify",
