@@ -1,29 +1,33 @@
-// PE-RENT-070 的自動檢查（#1748）：引了條號，卻沒寫同一條的但書或例外。同一種錯連續六次審查都出現。
+// PE-RENT-070 的自動檢查（#1748）：引了條號，卻掉了同一條的觸發事件、適用前提或但書。同一種錯連續七次審查都出現。
 //
-// 三種檢查：
-//   一、例外：引用有但書的條文，同一段要寫出例外（RULES）。
+// 四種檢查：
+//   一、關鍵前提：PREMISES 是唯一的一張「條文必須帶的關鍵前提」表。引用那一條，同一段就要寫出那個前提。
 //   二、固定案例：退預收租金，「契約、終止原因、誰退、退給誰」對直接依據（REFUND_CASES）。三份文件的對照表要和它一樣，內文也要提到每一種有依據的情形。
-//   三、義務清單：查證全文第十節每一條都要指到 ADR-0126 真的有的規則，或寫不適用的理由。
+//   三、義務清單（查證全文第十節）：每一條都要指到 ADR-0126 真的有的規則；寫「不適用」的要說明平台的功能為什麼用不到；四份公告同一個主題要逐份都有列（SYMMETRY）。
+//   四、引用包租公告（只有 108 年版）的規則：從 ADR-0126 掃出來，和文件裡那一行比對，不靠手抄。
+// 新增一種漏寫時，在表裡加一筆並附上原句，不要另寫一支檢查。
 //
 // 以下說的是第一種。
-// 做法：RULES 是一張小表，每一筆記「引用哪一條 → 同一段至少要出現哪種字」，並附一句會被擋下的例句。
+// 做法：PREMISES 每一筆記「引用哪一條 → 同一段至少要出現哪種字」，並附一句會被擋下的例句。
 //   「同一段」是檔案裡的一行：表格一列、清單一項或一個段落。每一列都要能單獨讀（ADR-0126 開頭），所以不看上下行。
-//   法名往後帶到下一個法名為止：「民法第 453、454 條」「條例第 10 條第 1 項、第 11 條第 1 項」都認得。
+//   義務清單的「依據」欄只寫點次，公告名稱在小節標題，所以檢查時把小節的公告名稱補在那一列前面。
+//   法名往後帶到下一個法名為止：「民法第 453、454 條」「條例第 10 條第 1 項、第 11 條第 1 項」都認得。點次寫國字或阿拉伯數字、「第十三到十五點」這種範圍都認得。
 //   條例（租賃住宅市場發展及管理條例）整部有適用前提：施行前訂的舊約不適用（第 40 條第 3 項）。
 //   所以把條例的任何一條當成法條引用時，同一段都要寫施行前舊約怎麼辦，不能只靠文件開頭的適用範圍。
-//   有些例外只在談到那件事時才要寫（談到書面通知，才要寫公告），條件放在 when。
-// 範圍：FILES 列的三個檔。查證全文（同資料夾的 README.md）太長，結論與條號常分開寫，不在範圍。
+//   有些前提只在談到那件事時才要寫（談到書面通知，才要寫公告），條件放在 when。
+// 範圍：FILES 列的三個檔，加查證全文第十節的義務清單。查證全文的其他部分太長，結論與條號常分開寫，不在範圍。
 //
 // 確實不相關時，在同一行加放行註記，寫明是哪一條與理由（預覽時看不到；多條用「、」隔開）：
 //   <!-- 例外不寫：民法第 549 條；理由：這一行只列核對過的條號 -->
 //
 // 擋不住的：
 //   - 只提醒漏寫，不判斷寫得對不對。字出現了就通過，即使意思寫反，或那個字說的是別的事。
-//   - 表裡沒有的條文，以及表裡條文的其他例外。遇到新的漏寫，加一筆並附上原句。
+//     一列寫好幾件事時（ADR-0126 第 13 節），別件事的字也算數。
+//   - 表裡沒有的條文，以及表裡條文的其他前提。
 //   - 只列條號、沒有寫成「法條」的紀錄列。條例的適用前提只在寫「法條：」「是法條」或白話版的「租賃住宅條例」時檢查。
-//   - 沒寫條號或法名的句子（「依法」「法律規定」）、國字條號（第四百五十四條），以及「421 到 425」這種範圍的中間號碼。
-//   - 放行的理由合不合理，要靠審查的人看。
-//   - 固定案例與義務清單是人讀法條寫的。檢查只看三份文件一不一致、有沒有指到規則，不會自己讀法條，清單漏列一條時抓不到。
+//   - 沒寫條號或法名的句子（「依法」「法律規定」）、國字條號（第四百五十四條），「條之 1」接在範圍後面的號碼。
+//   - 放行的理由、「不適用」的理由合不合理，要靠審查的人看。
+//   - 固定案例、義務清單與對稱表是人讀條文寫的。檢查只看文件一不一致，不會自己讀法條；法條漏列一條時抓不到。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,10 +41,15 @@ const FILES = [
   'docs/research/asset-rules-law-2026-12-28/summary.md',
   'GLOSSARY.md',
 ];
+const [ADR, SUMMARY] = FILES;
+const RESEARCH = 'docs/research/asset-rules-law-2026-12-28/README.md';
+const read = (file) => fs.readFileSync(path.join(REPO, file), 'utf8');
+const cells = (row) => row.split('|').slice(1, -1).map((c) => c.trim());
 
-// cite：引用哪一條（法名與條號或點次；「條例任何一條」是整部條例）。when：談到這件事才檢查，沒寫就是一引用就檢查。need：同一段要有的字。
-// missing：漏了什麼例外。bad：會被擋下的句子。from：bad 的出處，是修正前的原句；寫「例句」的是為了測試編的。
-const RULES = [
+// 條文必須帶的關鍵前提：觸發事件、適用前提、但書或例外。
+// cite：引用哪一條（法名與條號或點次；同一件事寫在好幾份公告時用陣列；「條例任何一條」是整部條例）。when：談到這件事才檢查，沒寫就是一引用就檢查。need：同一段要有的字。
+// missing：漏了什麼。bad：會被擋下的句子。from：bad 的出處，是修正前的原句；寫「例句」的是為了測試編的。
+const PREMISES = [
   {
     cite: '民法第 425 條',
     need: /公證/,
@@ -66,7 +75,7 @@ const RULES = [
   },
   {
     cite: '民法第 454 條',
-    need: /(?:終止|結束)之?後[才始]到期/,
+    need: /(?:終止|結束)之?後[才始]?到期/,
     missing: '只管終止後才到期、已經先收的租金',
     bad: '  - 契約寫明可以提早終止、而且照那個約定終止的：要退（政府公告的契約事項，住宅租賃第十四點；民法第 453、454 條）。',
     from: '6660b10b 的白話版',
@@ -182,18 +191,132 @@ const RULES = [
   },
   {
     cite: '條例第 40 條',
+    when: /施行前[^|]*(?:租約|契約|舊約)|舊約/,
     need: /約定[^。|]{0,8}適用|從其約定|照約定/,
     missing: '當事人約定適用條例的，從其約定（第 3 項但書）',
     bad: '條例施行前訂的租約，一律不適用條例（條例第 40 條第 3 項）。',
     from: '例句',
   },
+  // ---- 以下是第七次審查加的：把義務濃縮成一列時掉了的前提 ----
+  {
+    cite: ['應記載事項第六點', '轉租應記載事項第六點'],
+    when: /管理費/,
+    need: /^(?=.*不可歸責)(?=.*由[^，。；|]{0,3}承租人負擔)/,
+    missing: '百分之十的上限只在約定管理費由承租人負擔，而且因不可歸責於雙方的事由增加時才適用（第 1 款）',
+    bad: '| 13.12 | 費用與稅 | 管理費增加時，承租人對增加部分最多負擔百分之十；減少時負擔減少後的金額 | 公告事項：住宅租賃第四、六、七點；轉租第四、六、七點 |',
+    from: '8c83aa8d 的 ADR-0126（節錄）',
+  },
+  {
+    cite: ['應記載事項第六點', '轉租應記載事項第六點'],
+    when: /公共(?:設施)?電費/,
+    need: /台電|台灣電力/,
+    missing: '不得額外收公共電費，只在公共設施電費沒有向台電申辦分攤併入標的電費時（第 3 款）',
+    bad: '| 13.12 | 費用與稅 | 不得額外收公共電費，並要提供電費資訊 | 公告事項：住宅租賃第四、六、七點、第十一點第 4 項 |',
+    from: '8c83aa8d 的 ADR-0126（節錄）',
+  },
+  {
+    cite: ['應記載事項第九點', '轉租應記載事項第九點'],
+    when: /不得拒絕|先期通知|先通知/,
+    need: /正當理由/,
+    missing: '承租人「無正當理由」不得拒絕修繕的必要行為',
+    bad: '| 95 | 轉租應記載事項第九點 | 包租業者 | 房子或設備損壞 | 次承租人 | 負責修繕；先期通知；不能居住的期間得請求扣租金 |',
+    from: '8c83aa8d 的義務清單（節錄，補上公告名稱）',
+  },
+  {
+    cite: ['應記載事項第十二點', '轉租應記載事項第十二點', '包租應約定事項第十一點', '民法第 432 條'],
+    when: /毀損|滅失的賠償/,
+    need: /依約定的?方法|房子的性質/,
+    missing: '依約定的方法或房子的性質使用而變更、毀損的，不必賠',
+    bad: '| 105 | 轉租應記載事項第十二點 | 次承租人 | 簽約、使用房子 | 包租業者 | 出示身分證明；善良管理人的注意，毀損滅失的賠償 |',
+    from: '8c83aa8d 的義務清單（節錄，補上公告名稱）',
+  },
+  {
+    cite: ['轉租應記載事項第七點', '包租應約定事項第六點'],
+    when: /印花稅/,
+    need: /現金/,
+    missing: '印花稅只在收取現金時由收款的一方負擔',
+    bad: '| 13.12 | 費用與稅 | 房屋稅、地價稅由出租人負擔；包租業者的營業稅、印花稅由業者負擔 | 公告事項：轉租第四、六、七點、第十一點第 10 款；包租第六點 |',
+    from: '8c83aa8d 的 ADR-0126（節錄）',
+  },
+  {
+    cite: ['應記載事項第十九點', '轉租應記載事項第二十點', '包租應約定事項第十九點', '條例第 12 條'],
+    when: /遺留物/,
+    need: /另有約定/,
+    missing: '遺留物視為拋棄的程序，雙方另有約定的除外',
+    bad: '| 83 | 應記載事項第十九點第 1 項 | 出租人 | 點交後有遺留物，要當成拋棄 | 承租人 | 先定相當期限催告 |',
+    from: '8c83aa8d 的義務清單（節錄，補上公告名稱）',
+  },
+  {
+    cite: '包租應約定事項第十五點',
+    need: /公證/,
+    missing: '沒有公證而超過五年的包租契約不適用（第 3 項）',
+    bad: '| 156 | 包租應約定事項第十五點第 2 項 | 出租人 | 交付後業者或次承租人占有中，把所有權讓與別人 | 新屋主、包租業者 | 移交押金與預收租金給新屋主，並書面通知包租業者 |',
+    from: '8c83aa8d 的義務清單（節錄，補上公告名稱）',
+  },
+  {
+    cite: '委託管理應記載事項第四點',
+    when: /報酬/,
+    need: /正當理由/,
+    missing: '委託人「非有正當理由」不得拖延或拒絕給付，代管業者「非有正當理由」不得要求調漲報酬',
+    bad: '| 13.14 | 委託管理期間 | 委託期間不得要求調漲報酬；委託人要給付報酬 | 公告事項：代管第四、六、七、八點、第九點第 2 到 6 款、第十點 |',
+    from: '8c83aa8d 的 ADR-0126（節錄）',
+  },
+  {
+    cite: ['委託管理應記載事項第九點', '委託管理應記載事項第十點'],
+    when: /點交|代收代付清單|督促返還|遷出戶籍/,
+    need: /租賃(?:住宅)?(?:契約|關係|期間)[^。；|]{0,12}(?:屆滿|期滿|終止|消滅)/,
+    missing: '觸發的是受託管理的「租賃」期間屆滿、租賃契約提前終止或租賃關係消滅，不是委託管理契約期滿',
+    bad: '| 13.14 | 委託管理期間 | 期滿或終止時結算、製作代收代付清單、協助點交、督促返還，並通知委託人返還押金 | 公告事項：代管第四、六、七、八點、第九點第 2 到 6 款、第十點 |',
+    from: '8c83aa8d 的 ADR-0126（節錄）',
+  },
+  {
+    cite: '委託管理應記載事項第九點',
+    when: /點交/,
+    need: /委託項目/,
+    missing: '第 3 款只在委託項目有屋況與設備點交（第五點第 1 款）時才有',
+    bad: '| 130 | 委託管理應記載事項第九點第 3 款、第十點 | 代管業者 | 期滿或提前終止 | 委託人 | 結算、製作代收代付清單、協助點交、督促返還與遷出戶籍、通知委託人返還押金 |',
+    from: '8c83aa8d 的義務清單（節錄，補上公告名稱）',
+  },
+  {
+    cite: '條例第 13 條',
+    when: /連帶賠償/,
+    need: /信賴/,
+    missing: '媒體經營者連帶賠償的，是承租人因信賴廣告所受的損害（第 2 項）',
+    bad: '| 16 | 條例第 13 條第 2 項 | 刊登廣告的媒體經營者 | 明知或可得而知面積、屋齡、樓層別、法定用途與事實不符 | 承租人 | 和出租人連帶賠償；不得預先約定限制或拋棄 |',
+    from: '8c83aa8d 的義務清單（節錄）',
+  },
+  {
+    cite: '條例第 32 條',
+    when: /簽章/,
+    need: /不適用/,
+    missing: '委託管理契約書包租業不適用，租賃契約書與現況確認書代管業不適用（第 2 項）',
+    bad: '| 33 | 條例第 32 條第 1 項 | 代管或包租業者 | 出具該項列的文件 | 契約對方 | 指派專任租賃住宅管理人員簽章 | 出具時 |',
+    from: '8c83aa8d 的義務清單（節錄）',
+  },
+  {
+    cite: '民法第 538 條',
+    need: /選任/,
+    missing: '合法使第三人代為處理的，只就選任與指示負責；違反第 537 條的才就第三人的行為負同一責任',
+    bad: '| 13.5 | 代管業者執行業務 | 使第三人代為處理的，要委託人同意、有習慣或不得已的事由，並對第三人負責 | 法條：條例第 28 條，民法第 537、538 條。施行前舊約不適用條例第 28 條 |',
+    from: '8c83aa8d 的 ADR-0126（節錄）',
+  },
+  {
+    cite: '民法第 536 條',
+    when: /指示/,
+    need: /急迫/,
+    missing: '有急迫情事、並可推定委託人知情也會允許的，得變更指示',
+    bad: '代管業者要依委託人的指示處理，不得變更指示（民法第 536 條）。',
+    from: '例句',
+  },
 ];
 
-// 認得的法名。「其他」是為了切斷，免得轉租、包租的點次或施行細則的條號，被當成上面表裡的條文。
+// 認得的法名。「其他」是為了切斷，免得施行細則這類條號被當成上面表裡的條文。
 // 沒有指明哪一份的「應記載事項」「公告事項」，當成住宅租賃的應記載事項。
 const LAW_NAMES = [
-  ['委託管理應記載事項', '委託管理(?:定型化契約)?應記載(?:及不得記載)?事項'],
-  ['其他', '轉租(?:定型化契約)?應記載(?:及不得記載)?事項|包租(?:契約)?應約定(?:及不得約定)?事項|執行要點|施行細則|經紀業(?:管理)?條例|(?:執行|簽章|保護|施行|訴訟|公證|信託|所得稅)法|刑法'],
+  ['委託管理應記載事項', '委託管理(?:定型化契約)?應記載(?:及不得記載)?事項|代管(?=第)'],
+  ['轉租應記載事項', '轉租(?:定型化契約)?應記載(?:及不得記載)?事項|轉租(?:是|照)?(?=第)'],
+  ['包租應約定事項', '包租(?:契約)?應約定(?:及不得約定)?事項|包租(?:是|照)?(?=第)'],
+  ['其他', '不得(?:記載|約定)事項|執行要點|施行細則|經紀業(?:管理)?條例|(?:執行|簽章|保護|施行|訴訟|公證|信託|所得稅)法|刑法'],
   ['應記載事項', '應記載(?:及不得記載)?事項|公告事項|住宅租賃(?=第)'],
   ['土地登記規則', '土地登記規則'],
   ['土地法', '土地法'],
@@ -202,44 +325,64 @@ const LAW_NAMES = [
 ];
 const ANY_LAW = new RegExp(LAW_NAMES.map(([, src]) => `(${src})`).join('|'), 'g');
 
+/** 1 到 99 寫成國字。 */
+const han = (n) => {
+  const [ten, one] = [Math.floor(n / 10), n % 10];
+  return (ten > 1 ? '零一二三四五六七八九'[ten] : '') + (ten ? '十' : '') + (one ? '零一二三四五六七八九'[one] : '');
+};
+const HAN = Object.fromEntries(Array.from({ length: 99 }, (_, i) => [han(i + 1), i + 1]));
+/** 點次一律改成國字；「第十三到十五點」「第 421 到 425 條」展開成每一個號碼。 */
+const spell = (line) => line.replace(/第 ?([\d一二三四五六七八九十]+(?:(?:、| ?到 ?)[\d一二三四五六七八九十]+)*) ?(條|點)/g, (all, list, unit) => {
+  const write = (n) => (unit === '點' ? han(n) : String(n));
+  const read1 = (n) => (/^\d+$/.test(n) ? Number(n) : HAN[n]);
+  const parts = list.split('、').map((part) => part.split(/ ?到 ?/).map(read1));
+  if (parts.flat().some((n) => !n || (unit === '點' && n > 99))) return all;
+  return `第${parts.flatMap(([a, b = a]) => Array.from({ length: Math.max(b - a, 0) + 1 }, (_, k) => write(a + k))).join('、')}${unit}`;
+});
+const listOf = (cite) => [cite].flat();
+
 /** 這一行有沒有引用 cite：從那個法名到下一個法名之間，找得到條號或點次。「第 453、454 條」「第十四到二十點」的頭尾都算。 */
 function cites(line, cite) {
   const [, law, no, unit] = cite === '條例任何一條'
     ? [null, '條例', '\\d+', '條']
     : cite.match(/^(.+?)第 ?(\d+|[一二三四五六七八九十]+) ?(條之 1|條|點)$/);
   const num = unit === '點' ? '[一二三四五六七八九十]+' : '\\d+';
+  const body = spell(line);
   const re = new RegExp(`第 ?(?:${num}(?:、| ?到 ?))*${no}(?:(?:、| ?到 ?)${num})* ?${unit}${unit === '條' ? '(?!之)' : ''}`);
-  const names = [...line.matchAll(ANY_LAW)];
+  const names = [...body.matchAll(ANY_LAW)];
   return names.some((m, i) => {
     const name = LAW_NAMES[m.slice(1).findIndex((g) => g !== undefined)][0];
-    return name === law && re.test(line.slice(m.index, names[i + 1]?.index));
+    return name === law && re.test(body.slice(m.index, names[i + 1]?.index));
   });
 }
 
 /** 放行註記指名這一條，而且寫了理由。 */
 function waived(line, cite) {
   return [...line.matchAll(/<!-- 例外不寫：(.+?)；理由：(.+?) -->/g)]
-    .some(([, laws, reason]) => laws.split('、').includes(cite) && reason.trim().length >= 6);
+    .some(([, laws, reason]) => listOf(cite).some((c) => laws.split('、').includes(c)) && reason.trim().length >= 6);
 }
 
-/** 回傳漏寫例外的位置與補法。 */
+/** 回傳漏寫前提或例外的位置與補法。 */
 function findMissing(file, text) {
   return text.split('\n').flatMap((line, i) => {
     const body = line.replace(/<!--.*?-->/g, '');
-    return RULES
-      .filter((r) => (!r.cite || cites(body, r.cite)) && (!r.when || r.when.test(body)) && !r.need.test(body))
+    return PREMISES
+      .filter((r) => (!r.cite || listOf(r.cite).some((c) => cites(body, c))) && (!r.when || r.when.test(body)) && !r.need.test(body))
       .filter((r) => !waived(line, r.cite ?? '只有一種違約金'))
-      .map((r) => `${file}:${i + 1} ${r.cite ? `引用${r.cite}` : '寫「只有……違約金」'}，漏了例外：${r.missing}。`
-        + `補法：在同一行寫出這個例外；確實不相關時，在行尾（表格寫在最後一格裡）加 <!-- 例外不寫：${r.cite ?? '只有一種違約金'}；理由：為什麼不相關 -->`);
+      .map((r) => `${file}:${i + 1} ${r.cite ? `引用${listOf(r.cite).join('或')}` : '寫「只有……違約金」'}，漏了前提或例外：${r.missing}。`
+        + `補法：在同一行寫出來；確實不相關時，在行尾（表格寫在最後一格裡）加 <!-- 例外不寫：${listOf(r.cite ?? '只有一種違約金')[0]}；理由：為什麼不相關 -->`);
   });
 }
 
-test('引用有但書或例外的條文時，同一段寫出例外', () => {
-  const hits = FILES.flatMap((f) => findMissing(f, fs.readFileSync(path.join(REPO, f), 'utf8')));
+test('引用條文時，同一段寫出關鍵前提、但書或例外', () => {
+  const hits = [
+    ...FILES.flatMap((f) => findMissing(f, read(f))),
+    ...findMissing('義務清單', dutyLines(read(RESEARCH))),
+  ];
   assert.equal(hits.length, 0, `\n${hits.join('\n')}\n怎麼判斷、擋不住什麼，寫在 scripts/ci/law-exception-citations.test.mjs 的檔頭`);
 });
 
-for (const r of RULES) {
+for (const r of PREMISES) {
   test(`反例（${r.from}）會被擋下：${r.missing}`, () => {
     const hits = findMissing('x.md', `第一行\n${r.bad}`);
     assert.ok(hits.some((h) => h.startsWith('x.md:2 ') && h.includes(r.missing) && h.includes('補法：')), hits.join('\n') || '沒有擋下');
@@ -253,6 +396,15 @@ test('放行註記：指名那一條並寫理由才放行', () => {
   assert.equal(findMissing('x', `${line} <!-- 例外不寫：民法第 425 條；理由：這一行只列核對過的條號 -->`).length, 1, '指錯條');
   assert.equal(findMissing('x', `${line} <!-- 例外不寫：民法第 549 條；理由：略 -->`).length, 1, '沒寫理由');
   assert.equal(findMissing('x', `${line} <!-- 不可歸責 -->`).length, 1, '把字藏在註解裡不算寫出例外');
+});
+
+test('點次寫阿拉伯數字，或公告寫簡稱，也認得', () => {
+  assert.equal(findMissing('x', '代管業者不得要求調漲報酬（委託管理應記載事項第 4 點）。').length, 1);
+  assert.equal(findMissing('x', '| 13.14 | 不得要求調漲報酬 | 公告事項：住宅租賃第 1 點；代管第 3 到 4 點 |').length, 1);
+  assert.equal(findMissing('x', '租約跟著走時，要移交押金（應記載事項第 16 點）。').length, 1);
+  assert.ok(cites('代管第十三到十五點', '委託管理應記載事項第十四點'), '範圍的中間');
+  assert.ok(cites('民法第 421 到 425 條、第 440 條', '民法第 423 條'));
+  assert.ok(!cites('民法第 421 到 425 條、第 440 條', '民法第 430 條'));
 });
 
 test('別的法規的同號條文與點次不會誤擋', () => {
@@ -284,10 +436,6 @@ const REFUND_CASES = [
   ['包租', '雙方合意終止', '屋主', '包租業者', null],
   ['包租', '期滿', '屋主', '包租業者', null],
 ];
-const [ADR, SUMMARY] = FILES;
-const RESEARCH = 'docs/research/asset-rules-law-2026-12-28/README.md';
-const read = (file) => fs.readFileSync(path.join(REPO, file), 'utf8');
-const cells = (row) => row.split('|').slice(1, -1).map((c) => c.trim());
 
 /** 從 start 開頭的那一行之後，第一張表的資料列（不含表頭）。找不到回傳空陣列。 */
 function tableAfter(text, start) {
@@ -354,6 +502,64 @@ test('反例：第六次審查前的原句漏了屋主提前終止包租', () =>
 });
 
 // ---- 三、義務清單 ----
+// 四份公告在清單裡的小節，順序是住宅租賃、轉租、委託管理、包租。
+const NOTICES = [
+  ['### 三、', '應記載事項'], ['### 四、', '轉租應記載事項'],
+  ['### 五、', '委託管理應記載事項'], ['### 六、', '包租應約定事項'],
+];
+/** 義務清單每一列，四份公告的小節補上公告名稱。回傳 [公告名稱或空字串, 那一列]。 */
+function dutyRows(research) {
+  let notice = '';
+  return research.slice(research.indexOf('\n## 十、法定義務清單')).split('\n').flatMap((line) => {
+    if (line.startsWith('### ')) notice = NOTICES.find(([head]) => line.startsWith(head))?.[1] ?? '';
+    return /^\| \d+ \|/.test(line) ? [[notice, notice ? line.replace(/^(\| \d+ \| )/, `$1${notice}`) : line]] : [];
+  });
+}
+const dutyLines = (research) => dutyRows(research).map(([, line]) => line).join('\n');
+
+// 同一個主題在四份公告各是第幾點。null 是那一份沒有這個主題。清單裡那一份的小節，要有一列引到那一點而且談到這個主題。
+const SYMMETRY = [
+  // [主題, 那一列要有的字, 住宅租賃, 轉租, 委託管理, 包租]
+  ['契約審閱', /審閱/, '一', '一', '一', null],
+  ['標的標示、他項權利、查封與現況確認書', /他項權利.*現況確認書/, '二', '二', '二', '一'],
+  ['契約期間', /租期|起訖/, '三', '三', '三', '二'],
+  ['給付租金或報酬', /按約定日期(?:付租金|給付報酬)/, '四', '四', '四', '三'],
+  ['不得要求調漲', /調漲/, '四', '四', '四', null],
+  ['押金上限與返還', /押金/, '五', '五', '九', '四'],
+  ['管理費與電費', /電費/, '六', '六', null, null],
+  ['稅費', /稅/, '七', '七', null, '六'],
+  ['使用限制', /不變更用途|變更用途/, '八', '八', '六', '七'],
+  ['修繕', /修繕/, '九', '九', '七', '八'],
+  ['修繕費用由出租人或委託人負擔', /償還|負擔修繕費用/, null, '九', '七', '八'],
+  ['室內裝修', /裝修/, '十', '十', null, '九'],
+  ['出示權源或登記證', /出示/, '十一', '十一', '九', '十一'],
+  ['違反義務的賠償', /賠償/, '十二', '十二', '九', '十一'],
+  ['一部滅失減租', /減租/, '十三', '十三', null, '十二'],
+  ['任意終止的先期通知', /先期通知/, '十四', '十四', null, '十三'],
+  ['結算與返還', /結算/, '十五', '十五', '十', '十四'],
+  ['沒有返還時明示不繼續', /不以不定期限繼續/, '十五', '十五', null, '十四'],
+  ['所有權讓與', /書面通知/, '十六', '十六', null, '十五'],
+  ['出租的一方提前終止', /事證/, '十七', '十七', null, '十六'],
+  ['承租的一方提前終止', /事證/, '十八', '十八', null, '十七'],
+  ['屋主提前終止包租', /協調返還/, null, '十九', null, '十八'],
+  ['遺留物', /遺留物/, '十九', '二十', null, '十九'],
+  ['通知', /通知/, '二十', '二十一', '十三', '二十'],
+  ['契約正本與廣告附件', /正本.*廣告/, '二十二', '二十三', '十四', '二十二'],
+  ['當事人基本資料', /基本資料/, '二十三', '二十四', '十五', '二十三'],
+];
+/** 四份公告同一個主題，有哪一份沒有列。 */
+function symmetryProblems(research) {
+  const rows = dutyRows(research);
+  return SYMMETRY.flatMap(([topic, words, ...points]) => points.flatMap((point, i) => {
+    const notice = NOTICES[i][1];
+    const found = !point || rows.some(([n, line]) => n === notice && words.test(line) && cites(line, `${notice}第${point}點`));
+    return found ? [] : [`義務清單漏了${notice}第${point}點：${topic}`];
+  }));
+}
+
+// 寫「不適用」時，要對平台實際有的功能說明為什麼用不到。
+const PLATFORM = /平台.*(?:廣告|刊登|合約|帳務|租金帳|通知)/;
+
 /** 查證全文第十節的問題。欄：編號、依據、誰、什麼情況、對誰、必須做什麼、期限、罰則、ADR-0126。 */
 function dutyProblems(research, adr) {
   const section = research.slice(research.indexOf('\n## 十、法定義務清單')).split('\n');
@@ -366,7 +572,10 @@ function dutyProblems(research, adr) {
     if (row.length !== 9 || row.some((c) => c === '')) problems.push(`${at} 有空的欄位`);
     const where = row.at(-1);
     const refs = [...where.matchAll(/\d+\.\d+/g)].map((m) => m[0]);
-    if (/^不適用：.{4,}/.test(where)) return;
+    if (/^不適用：.{4,}/.test(where)) {
+      if (!PLATFORM.test(where)) problems.push(`${at} 寫不適用，沒有對平台的廣告、合約、帳務或通知說明為什麼用不到：${where}`);
+      return;
+    }
     if (!/^(?:有寫：|只寫一部分，補在 |沒寫，補在 )/.test(where)) problems.push(`${at} 沒有寫在 ADR-0126 哪裡：${where}`);
     else if (refs.length === 0 && !where.includes('第 2 節')) problems.push(`${at} 沒有指到規則編號：${where}`);
     for (const ref of refs) if (!rules.has(ref)) problems.push(`${at} 指到 ADR-0126 沒有的規則 ${ref}`);
@@ -387,4 +596,48 @@ test('反例：拿掉規則、刪一條清單或不寫位置都會失敗', () =>
   assert.notDeepEqual(dutyProblems(research, adr.replace(/^\| 5\.6 \|.*$/m, '')), [], 'ADR 拿掉 5.6');
   assert.notDeepEqual(dutyProblems(research.replace(/^\| 25 \|.*\n/m, ''), adr), [], '清單刪一條');
   assert.notDeepEqual(dutyProblems(research.replace('| 不適用：', '| 不適用'), adr), [], '不適用沒寫理由');
+});
+
+test('四份公告同一個主題，義務清單逐份都有列', () => {
+  assert.deepEqual(symmetryProblems(read(RESEARCH)), []);
+});
+
+test('反例：第七次審查前漏列的點與沒對平台功能的「不適用」會被擋下', () => {
+  const research = read(RESEARCH);
+  const without = (point) => research.split('\n').filter((l) => !new RegExp(`^\\| \\d+ \\| ${point}`).test(l)).join('\n');
+  assert.ok(symmetryProblems(without('第二十二點')).some((p) => p.includes('包租應約定事項第二十二點')));
+  assert.ok(symmetryProblems(without('第二點、附件')).some((p) => p.includes('委託管理應記載事項第二點')));
+  // 出處：8c83aa8d 的義務清單第 51 列（節錄）
+  const old = '不適用：業者自己的招牌與名片，平台沒有這個欄位；不影響租約當事人的權利義務';
+  const bad = research.replace(/\| 不適用：[^|]*\|/, `| ${old} |`);
+  assert.ok(dutyProblems(bad, read(ADR)).some((p) => p.includes('寫不適用')));
+});
+
+// ---- 四、引用包租公告的規則 ----
+// 包租只有 108 年版，動工前要再確認版本。清單由這裡從 ADR-0126 的規則列掃出來；文件那一行只是結果，不一樣就失敗。
+const LEASE_NOTICE = '<!-- 掃描結果：引用包租公告的規則 -->';
+function masterLeaseRules(adr) {
+  return [...new Set(adr.split('\n').flatMap((line) => {
+    const id = line.match(/^\| (\d+\.\d+) \|/)?.[1];
+    const names = [...line.matchAll(ANY_LAW)].map((m) => LAW_NAMES[m.slice(1).findIndex((g) => g !== undefined)][0]);
+    return id && names.includes('包租應約定事項') ? [id] : [];
+  }))];
+}
+function masterLeaseProblems(adr) {
+  const line = adr.split('\n').find((l) => l.includes(LEASE_NOTICE)) ?? '';
+  const got = line.slice(line.indexOf(LEASE_NOTICE) + LEASE_NOTICE.length).match(/\d+\.\d+/g) ?? [];
+  const want = masterLeaseRules(adr);
+  return got.join('、') === want.join('、') ? [] : [`ADR-0126 標「${LEASE_NOTICE}」的那一行要改成：${want.join('、')}`];
+}
+
+test('引用包租公告（108 年版）的規則，文件列的和掃出來的一樣', () => {
+  assert.deepEqual(masterLeaseProblems(read(ADR)), []);
+});
+
+test('反例：少列一條、多列一條或拿掉標記都會失敗', () => {
+  const adr = read(ADR);
+  const row = adr.split('\n').find((l) => l.includes(LEASE_NOTICE));
+  for (const bad of [row.replace('5.13、', ''), row.replace('5.13、', '5.13、5.14、'), row.replace(LEASE_NOTICE, '')]) {
+    assert.equal(masterLeaseProblems(adr.replace(row, bad)).length, 1, bad);
+  }
 });
