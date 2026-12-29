@@ -16,7 +16,7 @@
     {
       "item": "腳本測試（Node 26.15.1）",
       "status": "verified",
-      "proof_ref": "併入 dev（含 #1724、#1811、#1816、#1822）後重跑，ci 937 項：932 通過、0 失敗、5 略過；hooks 258 通過；demo-reset 57 通過；heavy 與 scratch-data 通過；讀手冊帳號的 vitest 2 個檔 9 項通過"
+      "proof_ref": "併入 dev（含 #1724、#1811、#1816、#1822、#1820）後重跑，ci 937 項：932 通過、0 失敗、5 略過；hooks 258 通過；workbench 84 項：83 通過，剩下 1 項因為容器的瀏覽器版本不同而開不起來，指到容器既有的瀏覽器後通過；demo-reset 57 通過；heavy 與 scratch-data 通過；讀手冊帳號的 vitest 2 個檔 9 項通過"
     },
     {
       "item": "pg-test.test.sh",
@@ -55,7 +55,7 @@
     },
     {
       "ceo_requirement": "功能清單與 PRODUCT.md 的三處補正",
-      "delivered_evidence": "F16 拆出 F20、F07 補一句、收租登錄暫掛 F06、PRODUCT.md 路線第二點",
+      "delivered_evidence": "照 dev 的新格式：#1768 歸第一階段的 F09、#1769 歸 F07、#223 歸 F06；PRODUCT.md 路線第二點。新格式沒有備註欄，原本的補充說明改以對照表 I14、I22、I27 為準",
       "status": "pass"
     },
     {
@@ -70,7 +70,7 @@
     },
     {
       "ceo_requirement": "主控在 PR 上補的兩件：併入最新 dev；照 PR 1749 改 I29、I31 並掃一次條目與手冊，另加五條主控解讀",
-      "delivered_evidence": "已併入 be7dbd4d，之後再併入 ea034f9a（含 #1811、#1816、#1822）；I15、I17、I18、I19、I21、I22、I23、I29、I31、I32 改寫，I39 到 I43 新增，手冊 4 處改成提前終止當下接手",
+      "delivered_evidence": "已併入 be7dbd4d，之後再併入 3381e906（含 #1811、#1816、#1822、#1820）；I15、I17、I18、I19、I21、I22、I23、I29、I31、I32 改寫，I39 到 I43 新增，手冊 4 處改成提前終止當下接手",
       "status": "pass"
     }
   ],

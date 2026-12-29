@@ -1,27 +1,81 @@
 {
- "comment": "功能清單：歷史進度表資料（#677）。第一版從試算表匯出（2026-12-06，revision 83），只放人工維護欄位；原自動換算腳本已於 2026-12-27 切換四關引擎時退役。deferred 為 true 的功能固定是 Backlog。",
+ "comment": "功能清單：給使用者看的看板與漏接檢查共用這一份（scripts/workbench/）。capabilities 是使用者做得到的一件事，examples 是怎樣算完成，evidence 是哪一個檢查能證明；狀態由程式從檢查的結果算，這個檔不得有任何狀態或完成與否的欄位。沒有 examples 的還沒拆，整句當成一個例子算。屋主第一版的事不在這裡，由產生器用 --needs 讀另一份（格式相同），避免同一件事寫兩份。bugs 是哪張錯誤票指到哪一件事，票開著時那件事最多算做一部分；票的本文自己寫了「能力：」那一行之後，這裡就可以拿掉。weakChecks 是名字對得上、但證明不了那件事的檢查，寫在這裡就不算通過；檢查改成能證明之後拿掉。specs 底下的子票與 tickets 列的票歸這個功能。",
  "features": [
   {
    "id": "F01",
    "goal": "管理資產",
-   "name": "登錄物件，平台核對產權",
+   "name": "登錄房子，平台核對產權",
    "phase": "Phase 1",
-   "note": "登錄申請、核對與共有物件已完成。重複偵測、段碼更新與物件換手後的合約處理還沒做完。",
-   "specs": [
+   "goal_ids": [
+    1
+   ],
+   "capabilities": [
     {
-     "name": "登錄申請、物件成立與共有",
-     "issue": 217
+     "id": "F01-2",
+     "actor": "平台",
+     "short": "核對建號與所有權人",
+     "can": "核對建號與所有權人，通過後房子才能拿來出租",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "demo_walk",
+       "check": "2. 按「確認送出判定」：回到審核台",
+       "required": true
+      },
+      {
+       "type": "demo_walk",
+       "check": "3. 屋主開資產詳情：已成立為物件，刊登區可以建立刊登",
+       "required": true
+      },
+      {
+       "type": "auto_test",
+       "check": "src/app/api/properties/property-build-gate.route.test.ts › 申請階段與所有權已變更：建立案件被擋下，回的碼維持 property_not_verified",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "產權錨點、租賃單位、重複偵測",
-     "issue": 198,
-     "flag": "待查證"
+     "id": "F01-3",
+     "actor": "平台",
+     "short": "判定重複登錄的房子",
+     "can": "同一間房子有兩個人登錄時，擋下來由平台判定是誰的",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/lib/pg/ownership-conflict.test.ts › 先前的一方失效後、鍵上沒有已驗證的節點：後來的一方判定通過",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "物件換手後，已簽契約與草稿的處理",
-     "issue": 215,
-     "flag": "尚無規格"
+     "id": "F01-5",
+     "actor": "屋主",
+     "short": "填地號、面積與車位",
+     "can": "在畫面上填地號、面積與車位，簽約時自動帶入",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1725,
+      1482
+     ]
     }
+   ],
+   "designs": [
+    "D-20"
+   ],
+   "specs": [
+    217,
+    198,
+    1478
+   ],
+   "tickets": [
+    219,
+    647,
+    1367,
+    1795
    ]
   },
   {
@@ -29,25 +83,133 @@
    "goal": "管理資產",
    "name": "記錄誰擁有資產（家族、法人、共有）",
    "phase": "Phase 1",
-   "note": "已開始做：35 項工作完成 3 項（所有權人的資料表、第三人資料的聲明紀錄、組織型態與管理方能力）。另有 8 項只為舊資料的工作已拿掉。",
-   "specs": [
+   "goal_ids": [
+    1
+   ],
+   "capabilities": [
     {
-     "name": "所有權人與持有關係",
-     "issue": 416
+     "id": "F02-1",
+     "actor": "平台",
+     "short": "記下共有人與持分",
+     "can": "記下每一位共有人與各自的持分",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/properties/ownership-roster.route.test.ts › 分別共有，兩人各 1/2：類型、列印日期、共有人數、每一列、自己是哪一列",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F02-3",
+     "actor": "屋主",
+     "short": "用公司名義出租",
+     "can": "用公司名義擁有的房子，合約上印公司名稱",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/contracts/contracts.self-managed-lessor.route.test.ts › 法人屋主：出租人姓名是核對過的公司名稱",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F02-4",
+     "actor": "屋主",
+     "short": "整批管理家族或公司的房子",
+     "can": "用家族或公司的身分管理一整批房子",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      468,
+      486,
+      504
+     ]
+    },
+    {
+     "id": "F02-5",
+     "actor": "屋主",
+     "short": "查房子歷來是誰的",
+     "can": "查得到房子從哪天開始、到哪天為止是誰的",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      465,
+      1597
+     ]
+    },
+    {
+     "id": "F02-6",
+     "actor": "平台",
+     "short": "信託不明時要求全體同意",
+     "can": "謄本看不出是不是信託時，先要求全體同意",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1204
+     ]
     }
+   ],
+   "designs": [
+    "D-17",
+    "D-21"
+   ],
+   "specs": [
+    416
+   ],
+   "tickets": [
+    643,
+    644,
+    1112,
+    1157,
+    1211,
+    1219,
+    1384
    ]
   },
   {
    "id": "F03",
    "goal": "管理資產",
-   "name": "登記動產（家具、設備）",
+   "name": "登記家具與設備",
    "phase": "Phase 1",
-   "note": "已開始做：25 項工作完成 3 項（動產的類別與種類、動產的登記與修改、動產的照片）。",
-   "specs": [
+   "goal_ids": [
+    1
+   ],
+   "capabilities": [
     {
-     "name": "資產與動產",
-     "issue": 461
+     "id": "F03-2",
+     "actor": "屋主",
+     "short": "簽約時帶入設備清單",
+     "can": "簽約時自動帶入這間房子的設備清單",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      516
+     ]
+    },
+    {
+     "id": "F03-3",
+     "actor": "屋主",
+     "short": "退租時照清單清點",
+     "can": "退租時照清單逐件清點",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      520
+     ]
     }
+   ],
+   "designs": [],
+   "specs": [
+    461
+   ],
+   "tickets": [
+    958,
+    1271
    ]
   },
   {
@@ -55,157 +217,464 @@
    "goal": "管理資產",
    "name": "屋主看自己的資產總覽",
    "phase": "Phase 1",
-   "note": "屋主資產總覽已完成（帳務欄位屬金流，不在這一階段）。四項現況與收支帳的規格已定，已拆成工作。收支帳是持有人自己記的流水帳，不經手金流。屋主填房子「現在大概值多少」（選填）使用者已定、還沒做；其他資產也能填是主控解讀。首頁的「需要注意的事」只有方向，還沒有規格。",
-   "specs": [
+   "goal_ids": [
+    1,
+    3
+   ],
+   "capabilities": [
     {
-     "name": "屋主資產總覽 v1（總覽接線）",
-     "issue": null,
-     "legacyProgress": "已完成",
-     "flag": "帳務欄位不在此階段"
+     "id": "F04-1",
+     "actor": "屋主",
+     "short": "看全部房子的出租狀況",
+     "can": "一眼看到所有房子，和每一間是出租中、招租中還是空著",
+     "release": "第一版其他",
+     "approved": null,
+     "examples": [
+      {
+       "id": "E01",
+       "rev": 1,
+       "kind": "screen",
+       "text": "屋主看到自己所有的房子",
+       "must": true,
+       "source": "spec",
+       "evidence": [
+        {
+         "type": "auto_test",
+         "check": "src/components/asset-overview/AssetOverviewNext.test.ts › 最上方是總數，下面分不動產與動產兩段，各有小計",
+         "required": false
+        }
+       ]
+      },
+      {
+       "id": "E02",
+       "rev": 1,
+       "kind": "screen",
+       "text": "每一間寫出現在是出租中、招租中還是空著",
+       "must": true,
+       "source": "spec",
+       "evidence": [
+        {
+         "type": "auto_test",
+         "check": "src/components/asset-overview/AssetOverviewNext.test.ts › 每一列有健康度、原因與目前的流動",
+         "required": false
+        }
+       ]
+      }
+     ]
     },
     {
-     "name": "總覽的帳務欄位與帳務更新日",
-     "issue": 202,
-     "flag": "帳務欄位不在此階段"
+     "id": "F04-2",
+     "actor": "屋主",
+     "short": "看一間房子的刊登與租約",
+     "can": "打開一間房子，看到刊登、租約和歷年出租紀錄",
+     "release": "第一版其他",
+     "approved": null,
+     "examples": [
+      {
+       "id": "E01",
+       "rev": 1,
+       "kind": "screen",
+       "text": "打開一間房子，看得到它的刊登",
+       "must": true,
+       "source": "spec",
+       "evidence": [
+        {
+         "type": "auto_test",
+         "check": "src/components/asset-detail/AssetDetailNext.test.ts › 有刊登資料的資產有刊登區，放在租賃單位分頁；沒有刊登資料時沒有這一區",
+         "required": false
+        }
+       ]
+      },
+      {
+       "id": "E02",
+       "rev": 1,
+       "kind": "screen",
+       "text": "看得到現在與以前的每一份租約",
+       "must": true,
+       "source": "spec",
+       "evidence": [
+        {
+         "type": "auto_test",
+         "check": "src/components/asset-detail/AssetDetailNext.test.ts › 「案件」分頁：時間軸依進行中、即將開始、已結束排，每一筆寫案件種類、狀態、期間，點了開到案件詳情",
+         "required": false
+        }
+       ]
+      }
+     ]
     },
     {
-     "name": "首頁「需要注意的事」",
-     "issue": 438,
-     "flag": "尚無規格"
+     "id": "F04-3",
+     "actor": "屋主",
+     "short": "看待辦的合約與詢問",
+     "can": "有一份待辦，列出沒送出的合約和新的詢問",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/lib/my-todo/load.test.ts › 屋主：自己的草稿、新的詢問，和送出後等業者的申請",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "資產的四項現況：持有、使用、管理、限制",
-     "issue": 1586
+     "id": "F04-5",
+     "actor": "屋主",
+     "short": "看 90 天內到期的事",
+     "can": "看到接下來 90 天要到期或該處理的事",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1612,
+      1616
+     ]
     },
     {
-     "name": "收支帳：每件資產收過、付過什麼錢",
-     "issue": 1587
-    },
-    {
-     "name": "估值：屋主自己填房子現在大概值多少（選填；其他資產也能填是主控解讀）",
-     "issue": 1812
+     "id": "F04-8",
+     "actor": "屋主",
+     "short": "集中找一間房子的文件",
+     "can": "把一間房子的所有文件放在同一個地方找",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1726
+     ]
     }
+   ],
+   "designs": [
+    "D-18"
+   ],
+   "specs": [
+    202,
+    1586,
+    1587,
+    1812
+   ],
+   "tickets": [
+    750,
+    871,
+    956,
+    999,
+    1113,
+    1117,
+    1221,
+    1290,
+    1525,
+    1534,
+    1709,
+    1423,
+    1425,
+    1426
    ]
   },
   {
    "id": "F05",
    "goal": "讓資產流動",
-   "name": "完成四種租賃簽約（租賃、委託管理、包租、轉租）",
+   "name": "出租與簽約（自己出租、代管、包租轉租、委託找承租人）",
    "phase": "Phase 1",
-   "note": "四種合約從物件擬約到簽完已完成，委託管理簽約的頁面版型也已完成。起租前解除的規格已定，已拆成工作。簽完後補租賃單位或換合約還沒有規格。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "案件：四種租賃合約從物件擬約到簽完（含登入與組織）",
-     "issue": null,
-     "legacyProgress": "已完成"
+     "id": "F05-2",
+     "actor": "業者",
+     "short": "代管：簽委託管理契約",
+     "can": "替屋主代管：簽委託管理契約",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/contracts/contracts.management-flow.route.test.ts › 送簽到完成",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "計時器、站內通知與證據檔刪除",
-     "issue": 201
+     "id": "F05-3",
+     "actor": "業者",
+     "short": "包租後轉租",
+     "can": "跟屋主包租，再轉租給承租人",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/cases/master-lease-practice-flow.route.test.ts › 5. 接手 5a 的轉租草稿、送簽（刊登自動下架）、轉租同意確認書交付次承租人、簽署後生效，通知出租人",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "委託管理簽約的頁面改版",
-     "issue": 271
+     "id": "F05-4",
+     "actor": "業者",
+     "short": "受託找承租人並簽約",
+     "can": "受託幫屋主找承租人，由經紀人完成說明書後簽約",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/contracts/brokered-lease.route.test.ts › 仲介成交的租約",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "後台頁面結構的自動檢查",
-     "issue": 277
+     "id": "F05-5",
+     "actor": "業者",
+     "short": "替屋主代辦申請",
+     "can": "屋主不會用系統時，替他代辦申請，屋主點連結確認",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/proxy-confirm/proxy-confirm.route.test.ts › 稽核：代辦帳號的鏈有建立與確認的事件，業者的鏈有「屋主已確認」（行為者是系統），平台的鏈沒有",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "簽完後補租賃單位或換合約",
-     "issue": 216,
-     "flag": "尚無規格"
+     "id": "F05-8",
+     "actor": "承租人",
+     "short": "多人一起承租並簽名",
+     "can": "兩人以上一起租時，每個人都列在合約上並簽名",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1293
+     ]
     },
     {
-     "name": "起租前解除：簽完、起租日前雙方同意解除，或依約單方通知終止",
-     "issue": 1554
+     "id": "F05-9",
+     "actor": "屋主",
+     "short": "多間房子只簽一份",
+     "can": "整棟或好幾間一起租給同一個人，只簽一份",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1758
+     ]
+    },
+    {
+     "id": "F05-10",
+     "actor": "業者",
+     "short": "把找到的承租人交給屋主",
+     "can": "幫屋主找到承租人後，把承租人資料交給屋主接著簽約",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1732
+     ]
     }
+   ],
+   "designs": [
+    "D-01",
+    "D-02",
+    "D-19"
+   ],
+   "specs": [
+    201,
+    271,
+    216,
+    1554
+   ],
+   "tickets": [
+    209,
+    226,
+    227,
+    357,
+    1120,
+    1193,
+    1194,
+    1201,
+    1260,
+    1265,
+    1277,
+    1284,
+    1285,
+    1288,
+    1314,
+    1316,
+    1317,
+    1322,
+    1379,
+    1408,
+    1420,
+    1421,
+    1428,
+    1454,
+    1549,
+    1468
    ]
   },
   {
    "id": "F06",
    "goal": "讓資產流動",
-   "name": "租期中的修繕與點交",
+   "name": "租期中：點交、收租、報修、退租",
    "phase": "Phase 1",
-   "note": "修繕與點交已完成。退租與終止的更正規格已定，已開始做。承租人的免登入連結規格已定，排在最後，還沒開始做。押金結算單與退還證明還沒做。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "租期中：修繕與點交",
-     "issue": null,
-     "legacyProgress": "已完成"
+     "id": "F06-6",
+     "actor": "業者",
+     "short": "代記租金、處理報修",
+     "can": "替屋主登記收到的租金、處理報修",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/cases/on-behalf.route.test.ts › 代管案件，範圍含收租、台帳已開：業者登錄成功（201），入帳寫在業者組織，登錄者是業者的員工",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "退租：押金結算單與退還證明",
-     "issue": 200
-    },
-    {
-     "name": "退租與終止的更正：通知算數、屋主能記包租結束、期間重疊擋下",
-     "issue": 1585
-    },
-    {
-     "name": "承租人的免登入連結：看合約、確認點交、報修、回覆同意",
-     "issue": 1588
-    },
-    {
-     "name": "收租登錄：逾期標示、欠幾期與催告紀錄（暫掛在這裡，還沒有對應的功能）",
-     "issue": 223
+     "id": "F06-7",
+     "actor": "承租人",
+     "short": "免登入看合約、點交、報修",
+     "can": "不用登入，點信裡的連結看合約、確認點交、報修",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1625,
+      1626,
+      1627,
+      1629
+     ]
     }
+   ],
+   "designs": [
+    "D-24"
+   ],
+   "specs": [
+    1585,
+    1588
+   ],
+   "tickets": [
+    1090,
+    1171,
+    1422,
+    1648,
+    1745,
+    1763,
+    1569,
+    223
    ]
   },
   {
    "id": "F07",
    "goal": "讓資產流動",
-   "name": "退租時押金在系統外處理，系統留紀錄",
+   "name": "退租時結清押金",
    "phase": "Phase 1",
-   "note": "業者在系統外結算押金後，回系統記錄結算日與備註就能結案，已完成。之後由系統算出應退押金與當月租金給屋主確認，和系統外結清是同一筆紀錄，第一版只支援按月付租（#1769，主控定，還沒做）；錢仍在系統外轉。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "系統外結算紀錄後結案",
-     "issue": null,
-     "legacyProgress": "已完成",
-     "flag": "無 GitHub 規格；與原判斷不同"
+     "id": "F07-2",
+     "actor": "屋主",
+     "short": "看代管案件的結清紀錄",
+     "can": "業者代管的案件，屋主也看得到結清紀錄",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/cases/case-release.route.test.ts › 屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成員路徑）",
+       "required": false
+      }
+     ]
     },
     {
-     "name": "退租或提早搬走時，系統算出應退押金與當月租金給屋主確認",
-     "issue": 1769
+     "id": "F07-3",
+     "actor": "雙方",
+     "short": "產出押金結算單並簽名",
+     "can": "系統產出押金扣抵的結算單，雙方簽名確認",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      230,
+      213
+     ]
+    },
+    {
+     "id": "F07-4",
+     "actor": "雙方",
+     "short": "產出押金退還證明",
+     "can": "押金退還後產出證明，雙方簽名",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      233
+     ]
     }
+   ],
+   "designs": [],
+   "specs": [
+    200
+   ],
+   "tickets": [
+    1769
    ]
   },
   {
    "id": "F08",
    "goal": "讓資產流動",
-   "name": "委託先結束、換業者或換持有人時租約照舊，續約時接上新約",
+   "name": "換人管、到期與續約",
    "phase": "Phase 1",
-   "note": "2026-12-25 改變做法：租約照舊，承租人不必重簽，由對的人接著處理。原本「屋主結束案件，續約時重新簽約」已做完，案件接手做完後由它取代；屋主還不能登入時的例外保留。續約第二段是上一份契約自動結束、押金轉入新約。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "屋主結束案件，續約時重新簽約（取代移交）",
-     "issue": null,
-     "legacyProgress": "已完成",
-     "flag": "案件接手做完後取代"
-    },
-    {
-     "name": "案件接手：委託先結束、換業者或換持有人時，租約照舊",
-     "issue": 1584
-    },
-    {
-     "name": "續約第二段：上一份契約在新約起租日結束，押金轉入新約",
-     "issue": 1553
+     "id": "F08-7",
+     "actor": "屋主",
+     "short": "包租結束時等承租人搬走",
+     "can": "包租結束但業者的承租人還住著時，擋到承租人搬走",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1719,
+      1757
+     ]
     }
+   ],
+   "designs": [
+    "D-03"
+   ],
+   "specs": [
+    1584,
+    1553,
+    1471
+   ],
+   "tickets": [
+    1731,
+    1738
    ]
   },
   {
    "id": "F09",
    "goal": "讓資產流動",
-   "name": "之後能加買賣、繼承等業務（骨幹）",
+   "name": "房子賣掉或換主人",
    "phase": "Phase 1",
-   "note": "方向已定，還沒有規格。",
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [],
+   "designs": [],
    "specs": [
-    {
-     "name": "案件骨幹，為買賣與繼承留位置",
-     "issue": 346,
-     "flag": "尚無規格"
-    }
+    346
+   ],
+   "tickets": [
+    215,
+    1730,
+    1768
    ]
   },
   {
@@ -213,14 +682,61 @@
    "goal": "用合約保障",
    "name": "合約能線上簽署或紙本簽署",
    "phase": "Phase 1",
-   "note": "線上簽署、紙本簽署與簽章分流已完成。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "合約線上簽署、紙本簽署與簽章分流",
-     "issue": null,
-     "legacyProgress": "已完成",
-     "flag": "無 GitHub 規格"
+     "id": "F10-4",
+     "actor": "雙方",
+     "short": "撤回後重新送簽",
+     "can": "對方拒簽或要改內容時，撤回後複製一份重新送",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/cases/case-contract-flow.route.test.ts › 撤回：案件回 draft，複製的新草稿記衍生關聯，可以再送簽",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F10-5",
+     "actor": "屋主",
+     "short": "下載代管案件的合約",
+     "can": "業者代管時，也能下載簽好的合約",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1737,
+      998
+     ]
+    },
+    {
+     "id": "F10-6",
+     "actor": "雙方",
+     "short": "處理過期的簽約",
+     "can": "簽約期限過了，能接著處理而不是停在簽署中",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      1733
+     ]
     }
+   ],
+   "designs": [],
+   "specs": [],
+   "tickets": [
+    997,
+    1000,
+    1294,
+    1329,
+    1357,
+    1358,
+    1450,
+    1524,
+    1717
    ]
   },
   {
@@ -228,53 +744,243 @@
    "goal": "用合約保障",
    "name": "簽署前驗證簽署人身分（簡訊）",
    "phase": "Phase 1",
-   "note": "已開始做：23 項工作完成 6 項（和「共有人同意書能電子簽署」共用）。身分驗證所有合約共用，先用簡訊。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "簽署人身分驗證（簡訊）",
-     "issue": 505,
-     "flag": "共用規格"
+     "id": "F11-1",
+     "actor": "雙方",
+     "short": "用簡訊確認簽署人",
+     "can": "簽約前用手機簡訊確認是本人",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      539,
+      540
+     ]
     }
+   ],
+   "designs": [],
+   "specs": [],
+   "tickets": [
+    538
    ]
   },
   {
    "id": "F12",
    "goal": "用合約保障",
-   "name": "共有人同意書能電子簽署",
+   "name": "共有人線上簽同意書",
    "phase": "Phase 1",
-   "note": "已開始做：23 項工作完成 6 項（和「簽署前驗證簽署人身分」共用）。使用者要求先處理。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "共有人同意書的電子簽署",
-     "issue": 505,
-     "flag": "共用規格"
+     "id": "F12-1",
+     "actor": "共有人",
+     "short": "線上簽出租同意書",
+     "can": "收到連結，在線上簽出租同意書",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      542,
+      543,
+      547
+     ]
+    },
+    {
+     "id": "F12-2",
+     "actor": "屋主",
+     "short": "催共有人簽同意書",
+     "can": "看得到哪一位共有人還沒簽，並再寄一次",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      551
+     ]
     }
-   ]
+   ],
+   "designs": [],
+   "specs": [
+    505
+   ],
+   "tickets": []
   },
   {
    "id": "F13",
    "goal": "平台能營運",
    "name": "使用者註冊與第一次使用",
    "phase": "Phase 1",
-   "note": "規格已拆成 30 項工作，已完成 1 項。",
-   "specs": [
+   "goal_ids": [
+    3
+   ],
+   "capabilities": [
     {
-     "name": "使用者的入口、註冊與第一次使用",
-     "issue": 382
+     "id": "F13-1",
+     "actor": "屋主",
+     "short": "用驗證碼登入",
+     "can": "用電子郵件收驗證碼登入，不用記密碼",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "demo_run",
+       "check": "lin 登入",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "F13-2",
+     "actor": "屋主",
+     "short": "選身分並建立組織",
+     "can": "第一次登入時選身分、建立自己的組織",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/components/auth/auth.render.test.ts › 第一次登入：先選身分，登出的動作用官方按鈕",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F13-3",
+     "actor": "屋主",
+     "short": "邀請成員並設定權限",
+     "can": "邀請家人或同事一起管理，並設定權限",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/app/api/org/org.route.test.ts › 邀請：201，寄出邀請信；被邀請者登入後出現在成員列表",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F13-4",
+     "actor": "屋主",
+     "short": "切換身分",
+     "can": "同一個帳號切換不同身分",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/components/case-list/CaseListPage.render.test.ts › 有兩種以上身分：側欄最上面那一格是切換身分的選單，名稱是目前的身分",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F13-5",
+     "actor": "所有人",
+     "short": "真的寄出信與驗證碼",
+     "can": "真的收到系統寄的信與驗證碼（示範站的信只看得到、不會寄出）",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      218,
+      988
+     ]
+    },
+    {
+     "id": "F13-6",
+     "actor": "屋主",
+     "short": "先看邀請再決定加入",
+     "can": "收到邀請時先看清楚再決定要不要加入",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      422,
+      436
+     ]
     }
+   ],
+   "designs": [],
+   "specs": [
+    382
+   ],
+   "tickets": [
+    1427,
+    1739
    ]
   },
   {
    "id": "F14",
    "goal": "平台能營運",
-   "name": "平台營運者的員工、權限與審核",
+   "name": "平台審核與員工分工",
    "phase": "Phase 1",
-   "note": "規格已拆成 19 項工作，已完成 1 項。",
-   "specs": [
+   "goal_ids": [
+    2
+   ],
+   "capabilities": [
     {
-     "name": "營運端的員工、部門、角色與權限",
-     "issue": 366
+     "id": "F14-1",
+     "actor": "業者",
+     "short": "送資格與證書給平台核對",
+     "can": "送出公司資格與管理人員證書給平台核對",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/lib/practice-entities/review-flow.test.ts › 待核對時再送一次：同一個業別只有一個待核對項目，等待時間重算",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F14-2",
+     "actor": "平台",
+     "short": "審核業者資格與謄本",
+     "can": "在審核台核對業者資格、證書與謄本",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "auto_test",
+       "check": "src/lib/practice-entities/rules.test.ts › 不是相符時必須寫判定理由；相符時可以不寫",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F14-3",
+     "actor": "平台",
+     "short": "員工分部門與角色",
+     "can": "員工分部門與角色，各自只能審自己負責的",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      405,
+      406,
+      408
+     ]
+    },
+    {
+     "id": "F14-4",
+     "actor": "平台",
+     "short": "員工用自己的帳號登入",
+     "can": "員工有自己的登入頁與帳號",
+     "release": "第一版其他",
+     "approved": null,
+     "tickets": [
+      399,
+      402
+     ]
     }
+   ],
+   "designs": [],
+   "specs": [
+    366
+   ],
+   "tickets": [
+    225
    ]
   },
   {
@@ -282,72 +988,363 @@
    "goal": "平台能營運",
    "name": "平台營運者管理組織與帳號",
    "phase": "Phase 1",
-   "note": "方向已定，還沒有規格。",
-   "specs": [
+   "goal_ids": [],
+   "capabilities": [
     {
-     "name": "營運端管理組織與帳號",
-     "issue": 363,
-     "flag": "尚無規格"
+     "id": "F15-1",
+     "actor": "平台",
+     "short": "停用有問題的組織或帳號",
+     "can": "查詢並停用有問題的組織或帳號",
+     "release": "第一版其他",
+     "approved": null
     }
-   ]
+   ],
+   "designs": [],
+   "specs": [
+    363
+   ],
+   "tickets": []
   },
   {
    "id": "F16",
    "goal": "讓資產流動",
    "name": "買賣、繼承的簽約",
    "phase": "Phase 2",
-   "note": "Phase 1 只在資料上留出位置，簽約流程還沒有規格。「記下賣掉」已拆成 F20，算 Phase 1。",
-   "specs": [
+   "goal_ids": [],
+   "capabilities": [
     {
-     "name": "買賣、繼承的簽約",
-     "issue": 336,
-     "flag": "尚無規格"
+     "id": "F16-1",
+     "actor": "雙方",
+     "short": "簽買賣契約與繼承協議",
+     "can": "簽買賣契約與繼承分割協議",
+     "release": "之後",
+     "approved": null
     }
-   ]
+   ],
+   "designs": [],
+   "specs": [],
+   "tickets": []
   },
   {
    "id": "F17",
    "goal": "開發商業模式",
-   "name": "承租人找房的前台",
+   "name": "找房網站與刊登",
    "phase": "Phase 1",
-   "note": "ADR-0105 把租屋前台列進 Phase 1。正流程（刊登到簽約）的地圖 #767 進行中，規格寫好後補上規格列。",
-   "specs": []
+   "goal_ids": [
+    4
+   ],
+   "capabilities": [
+    {
+     "id": "F17-1",
+     "actor": "找房的人",
+     "short": "用列表與地圖找房",
+     "can": "在找房網站上用列表與地圖找房",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "demo_run",
+       "check": "前台租屋頁：公開租屋都標在地圖上",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "F17-2",
+     "actor": "找房的人",
+     "short": "看房子的照片與租金",
+     "can": "看房子的照片與租金",
+     "release": "第一版其他",
+     "approved": null,
+     "examples": [
+      {
+       "id": "E01",
+       "rev": 1,
+       "kind": "screen",
+       "text": "看得到房子的照片",
+       "must": true,
+       "source": "spec",
+       "evidence": [
+        {
+         "type": "demo_run",
+         "check": "前台租屋頁：示範照片都載得到",
+         "required": true
+        }
+       ]
+      },
+      {
+       "id": "E02",
+       "rev": 1,
+       "kind": "screen",
+       "text": "看得到租金、押金與管理費",
+       "must": true,
+       "source": "spec",
+       "evidence": [
+        {
+         "type": "auto_test",
+         "check": "src/lib/front/format.test.ts › 租金、押金、管理費、可入住日的寫法",
+         "required": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "F17-3",
+     "actor": "找房的人",
+     "short": "免登入送出詢問",
+     "can": "不用登入就送出詢問，留下想看屋的時間",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "demo_walk",
+       "check": "4. 點進租屋頁，按「詢問刊登者」，填姓名、手機、Email、看屋時間、留言並勾同意",
+       "required": true
+      },
+      {
+       "type": "demo_walk",
+       "check": "4. 按「送出詢問」：送出完成",
+       "required": true
+      },
+      {
+       "type": "auto_test",
+       "check": "src/app/api/inquiries/inquiries.route.test.ts › 前台送出詢問",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "F17-6",
+     "actor": "屋主",
+     "short": "從詢問直接擬租約",
+     "can": "從一筆詢問直接擬租約",
+     "release": "第一版其他",
+     "approved": null,
+     "evidence": [
+      {
+       "type": "demo_walk",
+       "check": "5. 按「用這筆詢問擬約」：合約文件頁",
+       "required": true
+      },
+      {
+       "type": "auto_test",
+       "check": "src/lib/inquiries/status-rule.test.ts › 已擬約的詢問不能改",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "designs": [
+    "D-25",
+    "D-26"
+   ],
+   "specs": [
+    561
+   ],
+   "tickets": [
+    769,
+    1151,
+    1742
+   ]
   },
   {
    "id": "F18",
    "goal": "開發商業模式",
    "name": "資產管理與包租代管的媒合",
    "phase": "Phase 2",
-   "note": "Phase 1 後台完成後才開始。",
-   "specs": []
+   "goal_ids": [],
+   "capabilities": [
+    {
+     "id": "F18-1",
+     "actor": "屋主",
+     "short": "找代管或包租業者",
+     "can": "在平台上找到適合的代管或包租業者",
+     "release": "之後",
+     "approved": null
+    }
+   ],
+   "designs": [],
+   "specs": [],
+   "tickets": []
   },
   {
    "id": "F19",
    "goal": "開發商業模式",
    "name": "金流：收款、押金結算、對帳與報表",
    "phase": "Phase 2",
-   "note": "使用者在 2026-11-30 決定暫緩，規格與工作已拆好但不開始做。",
-   "deferred": true,
-   "specs": [
+   "goal_ids": [],
+   "capabilities": [
     {
-     "name": "金流：入帳、押金結算、對帳與報表",
-     "issue": 199,
-     "flag": "暫緩"
+     "id": "F19-1",
+     "actor": "屋主",
+     "short": "匯入銀行明細對帳",
+     "can": "匯入銀行明細，自動對到是哪一期租金",
+     "release": "之後",
+     "approved": null,
+     "tickets": [
+      229,
+      231
+     ]
+    },
+    {
+     "id": "F19-2",
+     "actor": "屋主",
+     "short": "逾期時提醒承租人",
+     "can": "租金逾期時自動提醒承租人",
+     "release": "之後",
+     "approved": null,
+     "tickets": [
+      223
+     ]
     }
-   ]
+   ],
+   "deferred": true,
+   "designs": [],
+   "specs": [
+    199
+   ],
+   "tickets": []
+  }
+ ],
+ "engineering": {
+  "comment": "不屬於任何功能的工程內務：標了 internal 的票自動算，這裡列沒有標的。可靠度與開發便利兩個產品目標由這裡的工作負責。",
+  "goal_ids": [
+   5,
+   6
+  ],
+  "specs": [
+   277,
+   778,
+   1006,
+   1128
+  ],
+  "tickets": [
+   210,
+   251,
+   358,
+   966,
+   1283,
+   1289,
+   1291,
+   1383,
+   1723,
+   1741,
+   1743,
+   1746,
+   1748,
+   1764,
+   1766,
+   1792,
+   1796,
+   1797,
+   1811,
+   1816
+  ]
+ },
+ "pulls_comment": "開著的改動在做哪幾件事。改動的說明或它處理的票有寫到事情的編號時，程式自己對得上，不用寫在這裡；這裡只列讀過內容之後對上的。",
+ "pulls": [
+  {
+   "pull": 1479,
+   "capabilities": [
+    "F05-C01",
+    "F05-C02",
+    "F05-C03"
+   ],
+   "why": "屋主自租簽約流程的原型：擬約頁與合約文件頁，一路點到契約生效"
   },
   {
-   "id": "F20",
-   "goal": "讓資產流動",
-   "name": "記下賣掉：上傳簽好的買賣契約、記重點與過戶日",
-   "phase": "Phase 1",
-   "note": "算第一版（主控 2026-12-28 定，不是使用者的決定）。買方不用平台也走得完。買賣簽約流程在 F16。還沒做，畫面等原型 #1709 認可。",
-   "specs": [
-    {
-     "name": "屋主記下賣房",
-     "issue": 1768
-    }
-   ]
+   "pull": 1747,
+   "capabilities": [
+    "F13-1",
+    "F13-2",
+    "F13-3"
+   ],
+   "why": "帳號與組織這幾件事的修正"
+  },
+  {
+   "pull": 1794,
+   "capabilities": [
+    "F04-C01"
+   ],
+   "why": "決定：通過謄本核對的共有人看到同一份「有沒有人在用」，只給狀態與期間"
+  },
+  {
+   "pull": 1799,
+   "capabilities": [
+    "F13-3"
+   ],
+   "why": "帳號與組織這幾件事的修正"
+  },
+  {
+   "pull": 1800,
+   "capabilities": [
+    "F13-3"
+   ],
+   "why": "帳號與組織這幾件事的修正"
+  },
+  {
+   "pull": 1806,
+   "capabilities": [
+    "F13-1",
+    "F13-2"
+   ],
+   "why": "帳號與組織這幾件事的修正"
+  },
+  {
+   "pull": 1807,
+   "capabilities": [
+    "F06-C03"
+   ],
+   "why": "雙方談好提早結束租約，屋主走得完點交、結清、結案"
+  },
+  {
+   "pull": 1808,
+   "capabilities": [
+    "F13-3"
+   ],
+   "why": "只有一位管理員的組織，提醒加第二位：決定紀錄與原型"
+  }
+ ],
+ "bugs": [
+  {
+   "ticket": 1721,
+   "capability": "F06-C03",
+   "examples": [
+    "E02"
+   ],
+   "text": "預繳租金後又提前終止，操作的先後不同，算出來的帳會不同"
+  },
+  {
+   "ticket": 1721,
+   "capability": "F06-C04",
+   "examples": [],
+   "text": "押金可以記得比約定的多，收款日填很久以前或以後也收"
+  },
+  {
+   "ticket": 1721,
+   "capability": "F07-C01",
+   "examples": [],
+   "text": "收租和結案同時送出時，錢可能記到已經結案的案件"
+  },
+  {
+   "ticket": 1720,
+   "capability": "F06-C05",
+   "examples": [],
+   "text": "取消退租後再退一次，案件有時會卡住出不來"
+  },
+  {
+   "ticket": 1721,
+   "capability": "F06-6",
+   "examples": [],
+   "text": "押金可以記得比約定的多，收款日填很久以前或以後也收"
+  }
+ ],
+ "weakChecks": [
+  {
+   "check": "下載已簽 PDF",
+   "capability": "F05-C04",
+   "why": "程式走過下載，但試的是三個帳號裡任何一個，不一定是屋主，所以不能證明屋主下載得到。"
   }
  ]
 }

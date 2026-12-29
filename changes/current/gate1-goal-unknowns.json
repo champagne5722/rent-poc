@@ -52,7 +52,7 @@
     "business_value": {
       "touched": true,
       "owner": "ceo",
-      "basis": "功能清單新增 F20，PRODUCT.md 寫明「記下賣掉」屬於第一階段。這是主控定的範圍，使用者還沒有核准。"
+      "basis": "功能清單把 #1768 歸到第一階段的 F09，PRODUCT.md 寫明「記下賣掉」屬於第一階段。這是主控定的範圍，使用者還沒有核准。"
     },
     "business_viability_irreversible": {
       "touched": false,
