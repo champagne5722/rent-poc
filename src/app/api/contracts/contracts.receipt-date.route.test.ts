@@ -159,7 +159,7 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       const contract = await draft(day(10), day(374));
       await ok(await send(req('POST', { method: 'online' }), ctx(contract.id)));
       await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'signed' })));
-      await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'completed' })));
+      await signing.simulateEvent(contractSubject(contract.id), 'completed');
       const lease = await leaseOf(contract);
       const early = await receive(lease, day());
       expect([early.status, (await json(early)).code]).toEqual([409, 'signing_date_missing']);
@@ -171,11 +171,19 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       await ok(await receive(lease, day(), { amount: 40000 }), 201);
     });
 
+    it('模擬簽署的入口只送全部完成：還沒簽的人先逐一簽完，每一位都有自己的簽署事件，當天的押金可記（#1793）', async () => {
+      const contract = await draft(day(10), day(374));
+      await ok(await send(req('POST', { method: 'online' }), ctx(contract.id)));
+      await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'completed' })));
+      await ok(await receive(await leaseOf(contract), day()), 201);
+      expect(await inventory()).toEqual({});
+    });
+
     // 模擬服務商和點點簽用同一個判斷。舊值照修正前的程式放：全部完成時把完成時間填給沒有個別事件的人（#1793 第五次盲審）
     it('模擬簽署，更新之前只收到全部完成、填的是完成時間：分不清，入帳擋下，盤點列出這件；逐人簽的那件照收、不列', async () => {
       const contract = await draft(day(10), day(374));
       await ok(await send(req('POST', { method: 'online' }), ctx(contract.id)));
-      await ok(await advanceContract(req('POST', { contract_id: contract.id, event: 'completed' })));
+      await signing.simulateEvent(contractSubject(contract.id), 'completed');
       await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query('UPDATE org.signers SET signed_at = now() WHERE signed_at IS NULL'));
       const lease = await leaseOf(contract);
       const res = await receive(lease, day());
