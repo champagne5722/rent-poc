@@ -38,8 +38,17 @@ test('總覽：打開就是官方外觀的列表，只連到現行的示範與�
   await operator.goto(BASE);
   await expect(operator.locator('[data-official] [data-slot="page-heading"] h1')).toHaveText('設計系統');
   const rows = operator.locator('[data-official] [data-slot="table-body"] [data-slot="table-row"]');
-  await expect(rows).toHaveCount(COMPOSITIONS.length + PROTOTYPES.length);
-  for (const { href } of [...COMPOSITIONS, ...PROTOTYPES]) await expect(rows.locator(`a[href="${href}"]`)).toHaveCount(1);
+  // 官方表格一頁 10 筆：逐頁收集連結，不能漏、不能重複
+  const expected = [...COMPOSITIONS, ...PROTOTYPES].map(({ href }) => href);
+  const pages = Math.ceil(expected.length / 10);
+  const seen: (string | null)[] = [];
+  for (let i = 1; i <= pages; i += 1) {
+    await expect(operator.getByText(`第 ${i} 頁，共 ${pages} 頁`)).toBeVisible();
+    await expect(rows).toHaveCount(Math.min(10, expected.length - (i - 1) * 10));
+    seen.push(...(await rows.evaluateAll((list) => list.map((row) => row.querySelector('a[href]')?.getAttribute('href') ?? null))));
+    if (i < pages) await operator.locator('[data-step="next"]').click();
+  }
+  expect([...seen].sort()).toEqual([...expected].sort());
   // 品牌色設定只影響還沒換成官方外觀的頁，總覽沒有它的入口；舊版的展示頁已刪除
   for (const path of ['tokens', 'components', 'templates']) await expect(operator.locator(`a[href*="${BASE}/${path}"]`)).toHaveCount(0);
   // 畫面文字、量測與截圖在 design-system-reui.e2e.ts 的「總覽」

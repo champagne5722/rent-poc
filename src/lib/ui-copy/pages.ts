@@ -400,13 +400,37 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
  * 資產兩頁帶數字的字（單位、金額、日期、件數、地址）是規則檔用紀錄當場組出來的，當成資料，不逐句登記；
  * 下面幾句是把紀錄裡的屋主姓名換成「你」、或拿掉開頭之後的樣子。組句子用的原始字串全部在 ASSET_SOURCES，照樣掃禁用詞。
  */
-const ASSET_RECORDS = ['過戶不會讓抵押消失，要和買方說好怎麼還清。', '你還住著', '你自己住', '有房貸抵押，沒有查封'];
+const ASSET_RECORDS = [
+  '過戶不會讓抵押消失，要和買方說好怎麼還清。',
+  '你還住著',
+  '你自己住',
+  '有房貸抵押，沒有查封',
+  // 「經過」「文件」「押金」頁籤：每一筆紀錄做了什麼、和誰、誰保管
+  '安心代管辦的點交',
+  '雙方都簽好了',
+  '寄信告訴林小姐了',
+  '寄信告訴王先生了',
+  '你簽名',
+  '寄給安心代管',
+  '寄給林小姐',
+  '整棟出售',
+  '簽了買賣合約',
+  '所有權移轉登記完成',
+  '房子是買方的了。你自己記的，平台沒有核對',
+  '安心代管保管',
+  '你保管',
+];
 function assetRenders(name: string, Page: typeof AssetHomePrototype): CopyRender[] {
   const combos = [...ASSET_STARTS.map((start) => assetParams({ start })), ...ASSET_SITUATIONS.map((state) => assetParams({ state }))];
   return [
-    ...combos.map((params) => {
-      const page = html(createElement(Page, { params, forbidden: false }));
-      return { name: `${name}（${params.start}，${params.state}）`, html: page, userData: visibleCopyOf(page).filter((text) => /\d/.test(text) || ASSET_RECORDS.includes(text)) };
+    ...combos.flatMap((params) => {
+      const first = html(createElement(Page, { params, forbidden: false }));
+      // 沒選中的頁籤，內容不在靜態畫面裡：每個頁籤各渲染一次。代號從頁籤自己的 id 讀，多一個頁籤時不會漏
+      const tabs = [...first.matchAll(/-trigger-([\w-]+)"/g)].map((m) => m[1]);
+      return [undefined, ...new Set(tabs)].map((tab) => {
+        const page = tab ? html(createElement(Page, { params: { ...params, tab }, forbidden: false })) : first;
+        return { name: `${name}（${params.start}，${params.state}${tab ? `，頁籤 ${tab}` : ''}）`, html: page, userData: visibleCopyOf(page).filter((text) => /\d/.test(text) || ASSET_RECORDS.includes(text)) };
+      });
     }),
     { name: `${name} 不是平台營運者`, html: html(createElement(Page, { params: assetParams({}), forbidden: true })), userData: [] },
   ];

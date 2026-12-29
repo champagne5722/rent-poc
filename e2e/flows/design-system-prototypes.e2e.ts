@@ -1414,8 +1414,14 @@ const ASSET_SALE = '/settings/design-system/prototypes/asset-sale';
 const assetResult = () => page.locator('[data-result]');
 const popup = () => page.locator('[role="dialog"], [role="alertdialog"]');
 
+/** 前面的測試會留下手機寬度；窄寬時官方麵包屑不顯示上一層。會換寬度的測試之後都要自己設回桌機寬度 */
+const assetOpen = async (path: string) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(path);
+};
+
 test('資產主頁：鍵盤記下一件待辦，焦點到結果，數字跟著變；改回來之後回到原樣', async () => {
-  await open(`${ASSET_HOME}?start=managed`);
+  await assetOpen(`${ASSET_HOME}?start=managed`);
   const act = page.getByRole('button', { name: /^記下收到/ }).first();
   await expect(act).toBeVisible();
   await expect(async () => {
@@ -1437,17 +1443,17 @@ test('資產主頁：鍵盤記下一件待辦，焦點到結果，數字跟著�
 });
 
 test('資產主頁：到賣掉這棟再回來是同一棟；已過戶時不能再賣', async () => {
-  await open(`${ASSET_HOME}?start=managed`);
+  await assetOpen(`${ASSET_HOME}?start=managed`);
   await clickToUrl(page, page.getByRole('link', { name: '賣掉這棟' }), /asset-sale\?start=managed/);
   await expect(page.getByRole('heading', { level: 1, name: '賣掉這棟' })).toBeVisible();
   await clickToUrl(page, page.locator('[data-slot="breadcrumb"]').getByRole('link', { name: '四層透天' }), /asset-home\?start=managed/);
-  await open(`${ASSET_HOME}?start=sold`);
+  await assetOpen(`${ASSET_HOME}?start=sold`);
   await expect(page.getByRole('link', { name: '賣掉這棟' })).toHaveCount(0);
   expectNoWrites();
 });
 
 test('賣掉這棟：押金表格的金額和表頭靠同一條右緣；結果提示排在內容裡，不蓋住東西', async () => {
-  await open(`${ASSET_SALE}?start=waiting&tab=deposits`);
+  await assetOpen(`${ASSET_SALE}?start=waiting&tab=deposits`);
   const right = await page.evaluate(() =>
     Array.from(document.querySelectorAll('[role="tabpanel"][data-state="active"] tr')).map((row) => {
       const range = document.createRange();
