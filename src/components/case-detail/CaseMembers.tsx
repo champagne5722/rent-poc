@@ -22,6 +22,44 @@ import MemberNameDialog, { MEMBER_NAME_TEXT, memberLabel } from './MemberNameDia
 // 有效的列各有「填寫姓名」或「修改姓名」，條件和更正 Email 相同（對話框在 MemberNameDialog）。只改這一列的姓名，Email、對方的帳號與合約上的姓名都不變。
 
 const ERROR_ID = 'co-lessee-error';
+const NAME_NOTICE_ID = 'co-lessee-name-notice';
+
+/**
+ * 加入共同承租人的兩個欄位。這是第一次填這個人姓名的地方，所以填之前就要看到姓名會給誰看（#1783），文字和補填姓名的對話框同一份。
+ * 填的是別人的資料：autocomplete 用 section 前綴，瀏覽器不把使用者自己的資料填進去。
+ */
+export function CoLesseeFields({ name, email, error, onName, onEmail }: { name: string; email: string; error: string | null; onName: (value: string) => void; onEmail: (value: string) => void }) {
+  const invalid = errorProps(error !== null, ERROR_ID);
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="co-lessee-name">姓名</Label>
+        <p id={NAME_NOTICE_ID} className="text-sm text-muted-foreground">
+          {MEMBER_NAME_TEXT.description}
+        </p>
+        <Input
+          id="co-lessee-name"
+          value={name}
+          required
+          autoComplete="section-cotenant name"
+          {...invalid}
+          aria-describedby={[NAME_NOTICE_ID, invalid['aria-describedby']].filter(Boolean).join(' ')}
+          onChange={(e) => onName(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="co-lessee-email">Email</Label>
+        <Input id="co-lessee-email" type="email" inputMode="email" value={email} required autoComplete="section-cotenant email" {...invalid} onChange={(e) => onEmail(e.target.value)} />
+      </div>
+      {error && (
+        <p id={ERROR_ID} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function CaseMembers({
   caseId,
   members,
@@ -128,20 +166,7 @@ export default function CaseMembers({
                 <DialogTitle>加入共同承租人</DialogTitle>
                 <DialogDescription>對方用這個 email 登入後，就能看到這件案件中與他有關的部分。</DialogDescription>
               </DialogHeader>
-              {/* 填的是別人的資料：autocomplete 用 section 前綴，瀏覽器不把使用者自己的資料填進去 */}
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="co-lessee-name">姓名</Label>
-                <Input id="co-lessee-name" value={name} required autoComplete="section-cotenant name" {...errorProps(error !== null, ERROR_ID)} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="co-lessee-email">Email</Label>
-                <Input id="co-lessee-email" type="email" inputMode="email" value={email} required autoComplete="section-cotenant email" {...errorProps(error !== null, ERROR_ID)} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              {error && (
-                <p id={ERROR_ID} role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
-              )}
+              <CoLesseeFields name={name} email={email} error={error} onName={setName} onEmail={setEmail} />
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                   取消

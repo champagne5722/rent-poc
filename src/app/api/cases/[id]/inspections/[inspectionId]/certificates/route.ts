@@ -24,8 +24,8 @@ import {
 export async function GET(_request: NextRequest, { params }: CertificateListRouteCtx) {
   const ids = await certificateIdsOf(params);
   if (!ids) return caseNotFound();
-  return readCertificateResponse(ids.caseId, async (tx, audience) =>
-    (await listCertificates(tx, ids.caseId, audience, ids.inspectionId)).map(toCertificateView),
+  return readCertificateResponse(ids.caseId, async (tx, audience, view) =>
+    (await listCertificates(tx, ids.caseId, audience, ids.inspectionId)).map(view),
   );
 }
 
@@ -40,6 +40,6 @@ export async function POST(_request: NextRequest, { params }: CertificateListRou
       now: new Date().toISOString(),
     });
     if (!result.ok) return generateFailureResponse(result.reason);
-    return jsonOk({ data: toCertificateView(result.certificate) }, { status: 201 });
+    return jsonOk({ data: toCertificateView(result.certificate, true) }, { status: 201 });
   });
 }

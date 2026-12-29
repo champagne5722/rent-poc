@@ -20,6 +20,7 @@ export function certificate(extra: Partial<InspectionCertificateView> = {}): Ins
     completedAt: null,
     lapsedAt: null,
     contentIntact: true,
+    canDownload: true,
     ...extra,
   };
 }

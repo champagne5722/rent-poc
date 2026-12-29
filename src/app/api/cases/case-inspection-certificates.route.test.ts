@@ -3,7 +3,8 @@ import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseListRows } from '@/lib/case-list/db-rows';
-import { replaceTenantMemberEmail } from '@/lib/case-store';
+import { findOrCreateParty, insertCaseMember, replaceTenantMemberEmail } from '@/lib/case-store';
+import { loadTenantInspectionTab } from '@/lib/tenant/inspection-tab';
 import { setMemberDisplayName } from '@/lib/case-store/repository';
 import { readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { enqueueSignTaskCreation } from '@/lib/signing-module/outbox';
@@ -133,6 +134,30 @@ async function signAll(certId: string): Promise<void> {
   const total = (await progress(certId)).signers.length;
   for (let i = 0; i < total; i++) await signing.simulateEvent(subject, 'signed');
   await signing.simulateEvent(subject, 'completed');
+}
+
+/** 照已確認的點交紀錄，在同一件案件另外寫一筆已確認的退租點交。 */
+async function copyRecordAsMoveOut(seed: Seeded): Promise<string> {
+  const id = newUlid();
+  await inA(async (tx) => {
+    await tx.query(
+      `INSERT INTO org.inspection_records (id, org_id, case_id, kind, inspected_on, electricity_reading, gas_reading, equipment_rows, note, created_by_party_id)
+       VALUES ($1, $2, $3, 'move_out', '2026-12-20', 1300, 60, '[]'::jsonb, '退租', $4)`,
+      [id, kit.orgA, seed.caseId, TEST_PARTY_ID],
+    );
+    await tx.query(`UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`, [id, TEST_PARTY_ID]);
+    const { rows } = await tx.query<{ party_id: string; relation: string }>(
+      `SELECT party_id, relation FROM org.case_members WHERE case_id = $1 AND relation IN ('lessee', 'co_lessee') AND upper_inf(valid_period)`,
+      [seed.caseId],
+    );
+    for (const m of rows) {
+      await tx.query(`SELECT set_config('app.party_id', $1, true)`, [m.party_id]);
+      await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [newUlid(), kit.orgA, seed.caseId, id, m.party_id, m.relation]);
+    }
+    await tx.query(`SELECT set_config('app.party_id', '', true)`);
+    await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]);
+  });
+  return id;
 }
 
 describe('POST .../certificates：產出', () => {
@@ -626,6 +651,23 @@ describe('轉租案件與包租案件的其他情形', () => {
     expect(await stateOf(seed, id)).toBe('completed');
   });
 
+  it('包租案件的一般流程：業者自己是承租人，主辦組織沒有替他填姓名，照常通過檢查並送簽', async () => {
+    const seed = await seedCase({ variant: 'master_lease', tenant: WANG, lessees: [{ email: WANG.email, name: '' }] });
+    expect(await inA(async (tx) => (await tx.query('SELECT 1 FROM org.case_member_names WHERE case_id = $1', [seed.caseId])).rows.length)).toBe(0);
+    // 證明上的業者取自契約與登錄資料，不是成員的姓名：契約欄位寫公司名稱、負責人另外寫時也一樣
+    const id = await generate(seed);
+    expect((await json(await check(seed, id, { practitioner: WANG_AS_PARTY }))).data).toMatchObject({ ok: true, reasons: [] });
+    expect((await send(seed, id, { practitioner: WANG_AS_PARTY })).status).toBe(200);
+    expect((await progress(id)).signers.map((s) => s.name)).toEqual(['林屋主', '陳怡君', '王建國']);
+  });
+
+  it('包租案件另有共同承租人而且沒有姓名：那一席取用成員姓名，仍然擋下', async () => {
+    const seed = await seedCase({ variant: 'master_lease', tenant: WANG, lessees: [{ email: WANG.email, name: '' }, { email: 'co@example.com', name: '' }] });
+    const id = await generate(seed);
+    const body = (await json(await check(seed, id, { practitioner: WANG_AS_PARTY }))).data;
+    expect(body.reasons.map((r: { code: string }) => r.code)).toEqual(['lessee_name_missing']);
+  });
+
   it('包租案件：專任管理人員同時是包租業的當事人簽署人時，合併成一位簽署人，簽一次', async () => {
     const seed = await seedCase({
       variant: 'master_lease',
@@ -786,6 +828,96 @@ describe('讀取：承租人與別的組織', () => {
     const id = await generate(seed);
     expect((await getOne(jsonReq('GET'), certCtx(seed.caseId, newUlid(), id))).status).toBe(404);
     expect((await send(seed, newUlid(), { practitioner: CHEN })).status).toBe(404);
+  });
+});
+
+describe('已簽證明的下載：只給那一份的簽署人（#1783）', () => {
+  const memberCtx = (id: string, memberId: string) => ({ params: Promise.resolve({ id, memberId }) });
+  const partyOf = (email: string) => inA(async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM control.parties WHERE email = $1`, [email])).rows[0].id);
+  const memberIdOf = (caseId: string, partyId: string) =>
+    inA(async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND party_id = $2 AND upper_inf(valid_period)`, [caseId, partyId])).rows[0].id);
+  /** 這位承租人的下載結果與清單上能不能下載。 */
+  async function tenantSees(seed: Seeded, certId: string, partyId: string) {
+    asTenant(partyId);
+    const list = await tenantList(jsonReq('GET'), tenantCtx(seed.caseId));
+    const row = list.status === 200 ? (await json(list)).data.find((c: { id: string }) => c.id === certId) : null;
+    const page = list.status === 200 ? (await loadTenantInspectionTab({ kind: 'party', userId: TEST_USER_ID, partyId, requestId: 't' }, seed.caseId)).certificates.find((c) => c.id === certId) : null;
+    const file = await tenantSigned(jsonReq('GET'), tenantCertCtx(seed.caseId, certId));
+    actAs(kit.orgA);
+    return { file: file.status, list: row?.canDownload ?? null, page: page?.canDownload ?? null };
+  }
+  async function signed(opts: CertificateSeedOptions, practitioner: unknown) {
+    const seed = await seedCase(opts);
+    const id = await generate(seed);
+    expect((await send(seed, id, { practitioner })).status).toBe(200);
+    await signAll(id);
+    expect(await stateOf(seed, id)).toBe('completed');
+    return { seed, id };
+  }
+  const TWO = [{ email: 'lessee1@example.com', name: '王大同' }, { email: 'co@example.com', name: '李共同' }];
+
+  it('簽完之後才加入的共同承租人：看得到狀態，沒有下載，直接打網址是 404；簽署人與主辦組織照常', async () => {
+    const { seed, id } = await signed({ lessees: TWO }, CHEN);
+    expect((await postMember(jsonReq('POST', { name: '後來加入的', email: 'later@example.com' }), tenantCtx(seed.caseId))).status).toBe(201);
+    expect(await tenantSees(seed, id, await partyOf('later@example.com'))).toEqual({ file: 404, list: false, page: false });
+    for (const email of ['lessee1@example.com', 'co@example.com']) {
+      expect(await tenantSees(seed, id, seed.lessees[email])).toEqual({ file: 200, list: true, page: true });
+    }
+    expect((await getSigned(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id))).status).toBe(200);
+  });
+
+  it('簽完之後更正過 Email（更正兩次也一樣）：新的 Email 是同一位簽署人，仍可下載；舊的讀不到案件', async () => {
+    const { seed, id } = await signed({ lessees: TWO }, CHEN);
+    const old = seed.lessees['co@example.com'];
+    for (const [from, to] of [['co@example.com', 'co-new@example.com'], ['co-new@example.com', 'co-newer@example.com']]) {
+      const memberId = await memberIdOf(seed.caseId, await partyOf(from));
+      expect((await patchMember(jsonReq('PATCH', { email: to }), memberCtx(seed.caseId, memberId))).status).toBe(200);
+    }
+    expect(await tenantSees(seed, id, await partyOf('co-newer@example.com'))).toEqual({ file: 200, list: true, page: true });
+    expect(await tenantSees(seed, id, old)).toEqual({ file: 404, list: null, page: null });
+  });
+
+  it('後加入的共同承租人更正 Email 之後仍然不是簽署人', async () => {
+    const { seed, id } = await signed({ lessees: TWO }, CHEN);
+    await postMember(jsonReq('POST', { name: '後來加入的', email: 'later@example.com' }), tenantCtx(seed.caseId));
+    const memberId = await memberIdOf(seed.caseId, await partyOf('later@example.com'));
+    expect((await patchMember(jsonReq('PATCH', { email: 'later-new@example.com' }), memberCtx(seed.caseId, memberId))).status).toBe(200);
+    expect(await tenantSees(seed, id, await partyOf('later-new@example.com'))).toEqual({ file: 404, list: false, page: false });
+  });
+
+  it('重新產出的新證明由後加入的人一起簽：只能下載自己簽的那一份', async () => {
+    const seed = await seedCase({ lessees: TWO });
+    const first = await generate(seed);
+    await send(seed, first, { practitioner: CHEN });
+    await signAll(first);
+    await postMember(jsonReq('POST', { name: '後來加入的', email: 'later@example.com' }), tenantCtx(seed.caseId));
+    // 同一件案件的另一筆點交紀錄（退租）產出另一份證明，這一份才有後加入的人
+    const second = await copyRecordAsMoveOut(seed);
+    const next = await generate({ ...seed, recordId: second });
+    expect((await send({ ...seed, recordId: second }, next, { practitioner: CHEN })).status).toBe(200);
+    await signAll(next);
+    const later = await partyOf('later@example.com');
+    expect(await tenantSees(seed, first, later)).toEqual({ file: 404, list: false, page: false });
+    expect(await tenantSees(seed, next, later)).toEqual({ file: 200, list: true, page: true });
+  });
+
+  it('別的組織的出租人：是簽署人的可下載，不是簽署人的看得到狀態、沒有下載', async () => {
+    const { seed, id } = await signed({ variant: 'master_lease', tenant: WANG, lessees: [WANG] }, WANG_AS_PARTY);
+    const owner = await inA(async (tx) => {
+      const partyId = await findOrCreateParty(tx, 'owner@example.com');
+      await insertCaseMember(tx, seed.caseId, { partyId, relation: 'lessor' }, new Date());
+      return partyId;
+    });
+    const sees = async (partyId: string) => {
+      asOrg(kit.orgB, partyId);
+      const list = await json(await getList(jsonReq('GET'), listCtx(seed.caseId, seed.recordId)));
+      const one = await json(await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id)));
+      const file = await getSigned(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id));
+      return { list: list.data[0].canDownload, one: one.data.canDownload, file: file.status };
+    };
+    expect(await sees(owner)).toEqual({ list: true, one: true, file: 200 });
+    // 測試帳號也是這件案件的出租人，但合約的甲方是 owner@example.com，不是他簽的
+    expect(await sees(TEST_PARTY_ID)).toEqual({ list: false, one: false, file: 404 });
   });
 });
 

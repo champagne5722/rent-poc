@@ -117,7 +117,7 @@ export function certificateViewOf({ certificate, kind, canWrite, caseState, chec
         ...base,
         description: CERTIFICATE_TEXT.completedDetail,
         time: certificate.completedAt ? { label: CERTIFICATE_TEXT.completedAt, at: certificate.completedAt } : null,
-        actions: [action('download', CERTIFICATE_TEXT.download, intactReason)],
+        actions: certificate.canDownload ? [action('download', CERTIFICATE_TEXT.download, intactReason)] : [],
       };
     case 'lapsed':
       return {

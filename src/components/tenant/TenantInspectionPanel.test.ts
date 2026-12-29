@@ -349,6 +349,12 @@ describe('TenantCertificateLine', () => {
     expect(html).not.toContain('href=');
   });
 
+  it('已完成但讀的人不是這一份的簽署人：寫已完成，沒有下載連結（#1783）', () => {
+    const html = line(certificate({ state: 'completed', completedAt: '2026-12-02T02:00:00.000Z', canDownload: false }));
+    expect(html).toContain(TENANT_INSPECTION_TEXT.certificateCompleted);
+    expect(html).not.toContain('href=');
+  });
+
   it('內容與產出時不一致：不給下載，說明原因', () => {
     const html = line(certificate({ state: 'completed', completedAt: '2026-12-02T02:00:00.000Z', contentIntact: false }));
     expect(html).toContain(TENANT_INSPECTION_TEXT.certificateNotIntact);

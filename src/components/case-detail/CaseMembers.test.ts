@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailMember } from '@/lib/case-detail/view';
-import CaseMembers from './CaseMembers';
+import CaseMembers, { CoLesseeFields } from './CaseMembers';
 import MemberNameDialog, { MEMBER_NAME_TEXT, MemberNameField, memberLabel } from './MemberNameDialog';
 import { CORRECT_EMAIL_TEXT, CorrectEmailConfirm, CorrectEmailField } from './CorrectEmailDialog';
 import CertificateSendPanel from '@/components/inspection/CertificateSendPanel';
@@ -211,5 +211,17 @@ describe('姓名會出現在哪裡、缺姓名時從哪裡走過來（#1783）',
     expect(text(html)).toContain('還沒填姓名的承租人與共同承租人不在選單內');
     expect(html).toMatch(/<a[^>]*href="\/cases\/C1#case-members"[^>]*>信義路三段 3 樓（2 位）<\/a>/);
     expect(renderToStaticMarkup(createElement(HolderMissingNames, { cases: [] }))).toBe('');
+  });
+});
+
+describe('第一次填姓名的表單就要寫明會印在點交證明上（#1783）', () => {
+  it('加入共同承租人與補填姓名用同一份告知，寫明簽的人都看得到', () => {
+    const html = renderToStaticMarkup(createElement(CoLesseeFields, { name: '', email: '', error: null, onName: () => undefined, onEmail: () => undefined }));
+    expect(html).toContain(MEMBER_NAME_TEXT.description);
+    expect(MEMBER_NAME_TEXT.description).toContain('會印在點交證明上，簽的人都看得到');
+    // 告知和姓名欄位連在一起：輔助科技讀到欄位時會一起讀出來，而且在欄位之前出現
+    const id = html.match(/<input[^>]*id="co-lessee-name"[^>]*aria-describedby="([^"]+)"/)?.[1] ?? '';
+    expect(id).not.toBe('');
+    expect(html.indexOf(`id="${id.split(' ')[0]}"`)).toBeLessThan(html.indexOf('id="co-lessee-email"'));
   });
 });

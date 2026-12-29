@@ -68,6 +68,7 @@ export function certificate(extra: Partial<TenantCertificateStatus> = {}): Tenan
     state: 'signing',
     lapseReason: null,
     contentIntact: true,
+    canDownload: true,
     sentAt: '2026-12-01T02:00:00.000Z',
     completedAt: null,
     lapsedAt: null,

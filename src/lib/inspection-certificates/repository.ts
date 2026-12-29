@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import type { CaseMemberTx } from '../case-store';
 import type { InspectionKind } from '../inspection-records';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -67,10 +68,43 @@ function toCertificate(r: Row): InspectionCertificate {
   };
 }
 
-export const toCertificateView = (c: InspectionCertificate): InspectionCertificateView => ({
+/** canDownload 由呼叫端決定：主辦組織的交易是 true，案件成員的交易用 certificateViewer（只有那一份的簽署人）。 */
+export const toCertificateView = (c: InspectionCertificate, canDownload: boolean): InspectionCertificateView => ({
   ...c,
   contentIntact: isContentIntact(c.content, c.contentSha256),
+  canDownload,
 });
+
+/**
+ * 讀的人（案件成員）是簽署人的那幾份證明。已簽的證明上有每位簽署人的姓名與 Email，所以只給簽的人（#1783）：
+ * 在案件裡不代表簽過，送簽之後才加入的共同承租人不是簽署人。
+ * 依據是送簽時寫下的簽署人（org.signers），用 Email 比對；承租人合法更正過 Email 的，更正之前的也算同一個人（org.case_member_trail）。
+ */
+export async function listCertificateIdsSignedByReader(tx: CaseMemberTx): Promise<Set<string>> {
+  const { rows } = await tx.query<{ id: string }>(
+    `WITH reader AS (
+       SELECT a.id, lower(a.email) AS email FROM control.parties a WHERE a.id = current_setting('app.party_id', true)
+     ), mine AS (
+       SELECT email FROM reader
+       UNION
+       SELECT lower(a.email) FROM reader r JOIN org.case_members m ON m.case_id = $1 AND m.org_id = ${ORG} AND m.party_id = r.id
+         CROSS JOIN LATERAL org.case_member_trail(m.id) t JOIN control.parties a ON a.id = t.trail_party_id
+     )
+     SELECT DISTINCT ic.id
+       FROM org.inspection_certificates ic
+       JOIN org.sign_tasks t ON t.org_id = ic.org_id AND t.subject_type = 'handover_certificate' AND t.subject_id = ic.id
+       JOIN org.signers s ON s.org_id = t.org_id AND s.sign_task_id = t.id
+      WHERE ic.case_id = $1 AND ic.org_id = ${ORG} AND lower(btrim(s.email)) IN (SELECT email FROM mine)`,
+    [tx.caseId],
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
+/** 案件成員讀到的證明：能不能下載依他是不是那一份的簽署人。 */
+export async function certificateViewer(tx: CaseMemberTx): Promise<(c: InspectionCertificate) => InspectionCertificateView> {
+  const signed = await listCertificateIdsSignedByReader(tx);
+  return (c) => toCertificateView(c, signed.has(c.id));
+}
 
 /** 讀取的對象。承租人與共同承租人只讀得到已送出的證明，政策同樣擋，這裡再明確過濾一次（承租人的交易在案件的組織脈絡內）。 */
 export type CertificateAudience = 'lessor' | 'lessee';

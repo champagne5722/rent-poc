@@ -218,6 +218,9 @@ function entityPartyRoleOf(plan: SignaturePlan): 'party_a' | 'party_b' | null {
   return source === 'party_a' || source === 'party_b' ? source : null;
 }
 
+/** 乙方那一席是不是取自案件的承租人（姓名與 Email）。乙方是執業主體（包租案件的包租業）時不是，取自合約。共同承租人的席位一律取自成員。 */
+const primarySeatFromMember = (plan: SignaturePlan): boolean => entityPartyRoleOf(plan) !== 'party_b';
+
 function practitionerSeatOf(plan: SignaturePlan): PlannedSeat | undefined {
   return plan.seats.find((s) => s.practitioner);
 }
@@ -238,7 +241,7 @@ function seatContext(facts: CertificateSendFacts, plan: SignaturePlan): SeatCont
   const [primary, ...coLessees] = lessees;
   // 乙方不是執業主體時，乙方是案件目前有效的承租人（點交由他們確認，也由他們簽署）。
   // 乙方是執業主體（包租案件的包租業）時，乙方取自合約：合約送簽前已比對過當事人簽署人與合約欄位一致
-  const fields = entityPartyRoleOf(plan) === 'party_b' ? contract.fields : withParty(contract, 'party_b', { name: primary.name, email: primary.email });
+  const fields = primarySeatFromMember(plan) ? withParty(contract, 'party_b', { name: primary.name, email: primary.email }) : contract.fields;
   const partyBSeat = plan.seats.find((s) => s.role === 'party_b')!;
   return {
     fields,
@@ -294,8 +297,9 @@ export async function evaluateCertificateSend(
   }
 
   // 簽署人的姓名會印在證明上、交給簽署服務，簽的人都看得到。來源是完成的合約，沒有的用主辦組織填的（migration 0611）。
-  // 上線前就有的共同承租人可能還沒填：不送出姓名空白的簽署人，並指到案件成員補填的地方
-  if (lessees.some((l) => l.name.trim() === '')) {
+  // 上線前就有的共同承租人可能還沒填：不送出姓名空白的簽署人，並指到案件成員補填的地方。
+  // 只看真的用成員姓名簽的席位：包租案件的承租人是業者，那一席取自契約與登錄資料，不看成員的姓名
+  if ((primarySeatFromMember(plan) ? lessees : coLessees).some((l) => l.name.trim() === '')) {
     return {
       ok: false,
       reasons: [

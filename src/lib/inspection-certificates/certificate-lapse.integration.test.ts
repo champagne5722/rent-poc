@@ -267,7 +267,7 @@ describe('內容快照', () => {
     const generated = await inA((tx) => generateCertificate(tx, { caseId: seeded.caseId, inspectionId: seeded.recordId, actorPartyId: TEST_PARTY_ID, now: SEND_AT }));
     if (!generated.ok) throw new Error('應該產出得了');
     const { toCertificateView } = await import('./repository');
-    expect(toCertificateView(generated.certificate).contentIntact).toBe(true);
-    expect(toCertificateView({ ...generated.certificate, contentSha256: 'f'.repeat(64) }).contentIntact).toBe(false);
+    expect(toCertificateView(generated.certificate, true).contentIntact).toBe(true);
+    expect(toCertificateView({ ...generated.certificate, contentSha256: 'f'.repeat(64) }, true).contentIntact).toBe(false);
   });
 });

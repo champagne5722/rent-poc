@@ -287,6 +287,8 @@ export interface TenantCertificateStatus {
   lapseReason: CertificateLapseReason | null;
   /** 內容快照重算的雜湊與存的相同。不同時畫面不給下載。 */
   contentIntact: boolean;
+  /** 讀的人是這一份的簽署人。不是時畫面不給下載（#1783）。 */
+  canDownload: boolean;
   sentAt: string | null;
   completedAt: string | null;
   lapsedAt: string | null;
@@ -300,6 +302,7 @@ export function toTenantCertificateStatus(c: InspectionCertificateView): TenantC
     state: c.state,
     lapseReason: c.lapseReason,
     contentIntact: c.contentIntact,
+    canDownload: c.canDownload,
     sentAt: c.sentAt,
     completedAt: c.completedAt,
     lapsedAt: c.lapsedAt,

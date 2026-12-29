@@ -9,8 +9,8 @@ import { certificateSubject, signedFileResponse } from '@/lib/signing-module';
 
 // 下載已簽點交證明（MIL-138 段二決定 10）。權限是 inspection_certificate.read。
 // - 主辦組織的成員：回簽署完成時保存的 PDF，沒保存到就當場向簽署服務商補抓一次。mock 模式回送簽時的 PDF 充當示意。
-// - 其他案件成員（別的組織的屋主）：經 withCaseMemberTx 讀 FileStore，核對 SHA-256，不補抓。轉租案件的所有權人讀不到。
-// 證明不屬於這筆點交紀錄、不存在與沒有權限，是同一個 404。尚未完成簽署回 409。
+// - 其他案件成員（別的組織的屋主）：只有這一份的簽署人可以。經 withCaseMemberTx 讀 FileStore，核對 SHA-256，不補抓。轉租案件的所有權人讀不到。
+// 證明不屬於這筆點交紀錄、不存在、不是簽署人與沒有權限，是同一個 404。尚未完成簽署回 409。
 
 export async function GET(_request: NextRequest, { params }: CertificateRouteCtx) {
   const ids = await certificateIdsOf(params);

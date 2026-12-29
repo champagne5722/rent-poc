@@ -67,7 +67,7 @@ export default function TenantCertificateLine({ caseId, certificate, titleId, ex
     );
   }
   const time = certificateLineTime(certificate);
-  const downloadable = certificate !== null && certificate.state === 'completed';
+  const downloadable = certificate !== null && certificate.state === 'completed' && certificate.canDownload;
   return (
     <Flex vertical gap="small" className={styles.certificate}>
       <h3 id={titleId} className="type-section-title">
