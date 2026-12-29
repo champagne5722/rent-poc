@@ -21,7 +21,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')`, [orgA, orgB]);
       const asOwner = ownerTransactions(async (sql, params) => ({ rows: (await dbh.owner.query(sql, params)).rows }));
       const launchCounts = async () => {
-        const sql = await readFile(path.join(MIGRATIONS_DIR, '0560_renewal_settlement.sql'), 'utf8');
+        const sql = await readFile(path.join(MIGRATIONS_DIR, '0640_renewal_settlement.sql'), 'utf8');
         const block = sql.slice(sql.indexOf('CREATE POLICY launch_count_read'));
         const lines: string[] = [];
         const listen = (notice: { message?: string }) => lines.push(notice.message ?? '');

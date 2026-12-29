@@ -134,6 +134,36 @@ describe.skipIf(!adminUrl)('續約結束上一件的並行：真實 PostgreSQL�
   const SETTLED = { source: 'closed', closed: 1, out: 1, in: 1, notices: 1, deposits: [0, DEPOSIT] };
   const UNTOUCHED = { closed: 0, out: 0, in: 0, notices: 0, deposits: [DEPOSIT, 0] };
 
+  describe('上鎖順序', () => {
+    // src/lib/ledger/lock-order.guard.test.ts 登記的執行測試：原始碼的掃描只比文字先後，這一項確認執行時真的先在案件這一關等
+    it('上鎖順序：上一件案件被別的交易鎖住時，每日排程在案件這一關等，還沒有鎖兩件的押金台帳', async () => {
+      const s = await duePair();
+      const holder = await gateDb.connect();
+      await holder.query('BEGIN');
+      await holder.query(`SELECT 1 FROM org.cases WHERE id = $1 FOR UPDATE`, [s.sourceId]);
+      const run = daily();
+      try {
+        await untilWaiting(1, run);
+        // 另一條連線鎖得到兩件的押金台帳：排程還沒碰它們。順序反過來（先鎖押金台帳、再等案件）的話，這裡會拿不到鎖
+        const probe = await gateDb.connect();
+        try {
+          await probe.query('BEGIN');
+          const { rows } = await probe.query(`SELECT case_id FROM org.deposit_ledgers WHERE case_id = ANY($1::text[]) FOR UPDATE NOWAIT`, [[s.sourceId, s.renewalId]]);
+          expect(rows.map((r) => r.case_id)).toContain(s.sourceId);
+          await probe.query('ROLLBACK');
+        } finally {
+          probe.release();
+        }
+        expect(await outcome(s)).toEqual({ source: 'active', ...UNTOUCHED });
+      } finally {
+        await holder.query('COMMIT');
+        holder.release();
+      }
+      expect((await run).failures).toEqual([]);
+      expect(await outcome(s)).toEqual(SETTLED);
+    });
+  });
+
   describe('兩次每日排程', () => {
     it('同時執行：結案、押金移轉與通知都只有一筆，兩次都沒有失敗', async () => {
       const s = await duePair();

@@ -125,6 +125,17 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/check-pg-tests-ran.mjs",
       "check_scope": "既有的檢查，當時就擋下了，沒有新增。待辦改登記在 PGlite 那一次與路由測試檔；推送前改用 npm run test:pg 在本機先跑過"
+    },
+    {
+      "id": "PE-RENT-122",
+      "trigger_condition": "先併入 dev 的 #1784 帶來 migration 0631，它和這一件的 migration 都重寫 registry.write_back_on_case_end。這一件原本的號碼 0560 比較小：空資料庫照檔名順序執行，續約的結束日期那一段會被 0631 蓋掉；已經執行過 0631 的資料庫則會反過來蓋掉 #1784 的修正。併入時才發現",
+      "root_cause": "先前和 #1784 的分支試併時，只看文字衝突與測試結果，列「後併入的那一張要改什麼」時沒有比對兩邊 migration 各自重寫哪些資料庫物件。當時那條分支有沒有 0631 沒有回頭核對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-renewal-settlement.route.test.ts",
+      "check_scope": "既有的測試「案件列表與租賃單位履歷：結束原因是續約，履歷的結束日期是新約起租日，不是簽完的那一天」。它只守續約這一段有沒有被蓋掉；守不到別的 PR 之後再重寫同一個函式而蓋掉 #1784 那一段（那一段由 #1784 自己的測試守）"
     }
   ]
 }

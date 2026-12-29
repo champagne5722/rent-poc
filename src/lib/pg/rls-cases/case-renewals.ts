@@ -21,7 +21,7 @@ const orgTables: Record<string, OrgTableCase> = {
       return id;
     },
   },
-  // 只增不改：app_rw 沒有 UPDATE 與 DELETE 權限（migration 0560）
+  // 只增不改：app_rw 沒有 UPDATE 與 DELETE 權限（migration 0640）
   'org.deposit_transfers': { appendOnly: true, seed: (tx, orgId) => seedDepositTransfer(tx, orgId) },
 };
 

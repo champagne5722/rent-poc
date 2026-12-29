@@ -12,6 +12,7 @@
 --      其中兩件都有押金餘額的（不會再轉一次）；其中上一件還有預收租金的（不結束）；
 --      上一件在生效中而續約案件已在退租中或已結束的（續約走不下去，不結束）。
 --    現在只有示範站：這個檔和使用它的程式同一次部署，不支援舊版程式配新資料庫的過渡期（主控 2026-12-28 定，同 0625 的說明）。
+-- 編號排在 0631 之後：0631（#1784）也重寫 registry.write_back_on_case_end，這個檔以它的本體為底再加第 2 項。
 -- 不新增案件事件的種類：上一件沿用 closed，內容的 endSource 是 renewal（migration 0481）。
 -- 讀取：只有主辦組織（org_isolation）。案件交出去之後，前一手讀不到（ADR-0122）。案件成員（含承租人）讀不到。
 
@@ -83,13 +84,14 @@ CREATE TRIGGER deposit_transfers_guard BEFORE INSERT OR UPDATE OR DELETE ON org.
 CREATE TRIGGER deposit_transfers_no_truncate BEFORE TRUNCATE ON org.deposit_transfers
   FOR EACH STATEMENT EXECUTE FUNCTION org.deposit_transfers_guard();
 
--- 和 0534 相同，只多一件事：因續約而結束時，結束日期用結案事件的 endedOn。
+-- 和 0631 的本體相同（結束原因、原因文字與迄日採 org.case_move_out 那一筆），只多一件事：
+-- 因續約而結束時，結束日期用結案事件的 endedOn。必須排在 0631 之後：兩個檔都重寫這個函式，後執行的那一份才是生效的。
 CREATE OR REPLACE FUNCTION registry.write_back_on_case_end()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'pg_catalog', 'registry', 'pg_temp'
-AS $function$
+AS $$
 DECLARE
   v_org     text := NEW.org_id;
   v_prev    text := coalesce(current_setting('app.org_id', true), '');
@@ -99,7 +101,7 @@ DECLARE
   v_ended   date := (NEW.occurred_at AT TIME ZONE 'Asia/Taipei')::date;
   v_reason  text;
   v_text    text;
-  v_moveout jsonb;
+  v_moveout record;
   v_units   text[];
   v_rows    jsonb;
   v_owners  text[];
@@ -119,32 +121,31 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  IF NEW.type = 'handed_over' THEN
-    v_reason := 'handover';
-  ELSIF NEW.payload ->> 'via' = 'owner_release' THEN
-    v_reason := 'owner_release';
-  ELSIF NEW.payload ->> 'endSource' = 'renewal' THEN
+  -- 結束原因、原因文字與迄日都採有效的那一筆發起退租（org.case_move_out），不看從哪個出口結案。
+  -- 沒有有效的發起退租、先後確定不了、沒有填原因時才記出口，出口也沒有記就是 unspecified。
+  -- 終止日不是存在的日期時照記提前終止，迄日維持租期迄日（結案的入口已經先擋下，這裡只保證不報錯）
+  SELECT * INTO v_moveout FROM org.case_move_out(NEW.case_id);
+  IF NEW.payload ->> 'endSource' = 'renewal' THEN
     v_reason := 'renewal';
     -- 漏跑幾天才結束時，結束日期仍是新約起租日，不是執行的那一天
     IF (NEW.payload ->> 'endedOn') ~ '^\d{4}-\d{2}-\d{2}$' THEN
       v_ended := (NEW.payload ->> 'endedOn')::date;
     END IF;
+  ELSIF v_moveout.end_reason IS NOT NULL THEN
+    v_reason := v_moveout.end_reason;
+    v_text := v_moveout.end_reason_text;
+    v_end := coalesce(v_moveout.termination_date, v_end);
+  ELSIF NEW.type = 'handed_over' THEN
+    v_reason := 'handover';
+  ELSIF NEW.payload ->> 'via' = 'owner_release' THEN
+    v_reason := 'owner_release';
   ELSIF NEW.to_state = 'expired' THEN
     v_reason := 'expiry';
   ELSIF NEW.to_state = 'terminated' THEN
     v_reason := 'early_termination';
     v_text := nullif(btrim(left(NEW.payload ->> 'reason', 200)), '');
   ELSE
-    SELECT e.payload INTO v_moveout FROM org.case_events e
-     WHERE e.org_id = v_org AND e.case_id = NEW.case_id AND e.type = 'move_out_started'
-     ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1;
-    v_reason := CASE v_moveout ->> 'endReason' WHEN 'expiry' THEN 'expiry' WHEN 'early_termination' THEN 'early_termination' ELSE 'unspecified' END;
-    IF v_reason = 'early_termination' THEN
-      v_text := nullif(btrim(left(v_moveout ->> 'endReasonText', 200)), '');
-      IF (v_moveout ->> 'terminationDate') ~ '^\d{4}-\d{2}-\d{2}$' THEN
-        v_end := (v_moveout ->> 'terminationDate')::date;
-      END IF;
-    END IF;
+    v_reason := 'unspecified';
   END IF;
 
   SELECT coalesce(array_agg(DISTINCT t.rental_unit_id), ARRAY[]::text[]) INTO v_units
@@ -203,7 +204,7 @@ BEGIN
   PERFORM set_config('app.org_id', v_prev, true);
   RETURN NULL;
 END
-$function$;
+$$;
 REVOKE ALL ON FUNCTION registry.write_back_on_case_end() FROM PUBLIC;
 
 -- 上線當下的件數。只讀、只印，不改資料，也不因為既有資料而失敗：沒有任何一列會被檢查或改寫。

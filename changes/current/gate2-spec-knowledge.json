@@ -12,9 +12,14 @@
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0560_renewal_settlement.sql",
+      "module": "db/migrations/0640_renewal_settlement.sql",
       "status": "modify",
-      "conflict_notes": "新檔。新增 org.deposit_transfers；替換 registry.write_back_on_case_end（以 0534 為底，只多「因續約結束時用新約起租日」）。別的 PR 也替換這個函式時，後併入的要以先併入的為底。印四個件數，不改資料。編號 0560 小於 #1721 的 0622 與 #1781 的 0625、0626，三者互不依賴。"
+      "conflict_notes": "新檔。新增 org.deposit_transfers；替換 registry.write_back_on_case_end；印四個件數，不改資料。原本是 0560、以 0534 的函式為底。#1784 先併入 dev，它的 0631 也重寫這個函式，所以改成 0640、以 0631 的本體為底，只多「因續約結束時用新約起租日」四行；不改的話，空資料庫上會被 0631 蓋掉，已執行過 0631 的資料庫上會反過來蓋掉 #1784 的修正。0640 是實作端照編號規則取的（dev 最大是 0632，開著的 PR 最大是 0626，取下一個沒人領的整十號），沒有經主控領號。"
+    },
+    {
+      "module": "src/lib/ledger/lock-order.guard.test.ts（#1784 的上鎖順序守門）",
+      "status": "modify",
+      "conflict_notes": "登記 lib/ledger/deposit-transfer.ts 的兩項，呼叫端是 renewal-settlement.ts；執行測試是 case-renewal-settlement.pg.test.ts 新加的「上鎖順序：…」一項。為了讓守門在寫分錄的同一個函式看得到 lockCase，settleRenewalPair 開頭直接寫鎖上一件案件與押金台帳（原本包在 assess 呼叫的 lockSource 裡，執行順序相同）；兩個泛型箭頭函式改寫成 <T,>，因為守門把檔案當 TSX 解析。"
     },
     {
       "module": "src/lib/case-store/renewal-settlement.ts、renewal-pending-termination.ts",

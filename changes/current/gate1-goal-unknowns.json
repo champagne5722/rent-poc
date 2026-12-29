@@ -13,7 +13,7 @@
       "續約案件已登錄押金時，再轉入一次的件數 0 件",
       "每日排程、續約簽完、登錄入帳、發起退租兩兩同時送出時，互等失敗 0 次",
       "這張 PR 帶進來的 #1603（PR 1716）程式、資料表與測試 0 個檔",
-      "migration 0560 在已有續約資料的資料庫執行失敗 0 次"
+      "migration 0640 在已有續約資料的資料庫執行失敗 0 次"
     ],
     "stop_loss_line": "押金合計對不上、上一件餘額不是 0，或任何一步失敗時，整個交易回滾，什麼都不寫。和並行的帳務修正試併後出現互等或分錄寫進已結束的案件時，停下並在議題留言，不合併。",
     "exception_escape_hatch": "把計時器的註冊與 activation.ts 的呼叫拿掉，就不再自動結束；已結束的案件不會回復。資料表與科目是新增的，留著不影響其他功能。",
@@ -61,7 +61,7 @@
       "hurts_core_or_irreversible_schema": true,
       "owner": "ceo",
       "reviewer_model": "",
-      "basis": "可核對：migration 0560 新增 org.deposit_transfers 並替換 registry.write_back_on_case_end；結案與押金移轉寫入後不能回復。它不檢查也不改寫既有資料，測試在已有續約資料的真實 PostgreSQL 再執行一次（renewal-settlement-suite.ts「migration 在已經有續約資料的資料庫再執行不會失敗」）。現在只有示範站，migration 與程式同一次部署，不支援舊版程式配新資料庫的過渡期。reviewer_model 留白：這一版還沒有另一家模型審。"
+      "basis": "可核對：migration 0640 新增 org.deposit_transfers 並替換 registry.write_back_on_case_end；結案與押金移轉寫入後不能回復。它不檢查也不改寫既有資料，測試在已有續約資料的真實 PostgreSQL 再執行一次（renewal-settlement-suite.ts「migration 在已經有續約資料的資料庫再執行不會失敗」）。現在只有示範站，migration 與程式同一次部署，不支援舊版程式配新資料庫的過渡期。reviewer_model 留白：這一版還沒有另一家模型審。"
     },
     "routine_usability": {
       "assessed": true,

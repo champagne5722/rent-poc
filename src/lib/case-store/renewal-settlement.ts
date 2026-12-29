@@ -218,16 +218,19 @@ interface Ready {
 type Held = { hold: RenewalHold };
 const isHeld = (value: object): value is Held => 'hold' in value;
 
-/** 能不能結束。lock 為 true 時依固定順序鎖住兩件案件與押金台帳，之後讀到的就是提交時的樣子。 */
+/**
+ * 能不能結束。lock 為 true 時鎖住續約案件與它的押金台帳，之後讀到的就是提交時的樣子；
+ * 上一件案件與它的押金台帳由呼叫端（settleRenewalPair）先鎖，所以兩件之間固定先上一件。
+ */
 async function assess(
   tx: OrgTx,
   pair: RenewalPair,
   today: string,
   { lock, depositMode, pendingTermination }: { lock: boolean; depositMode: RenewalDepositMode; pendingTermination: PendingTerminationReader },
 ): Promise<Ready | Held> {
-  const inSource = <T>(fn: () => Promise<T>) => inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, fn, { act: lock });
-  const inRenewal = <T>(fn: () => Promise<T>) => inCaseOrg(tx, pair.renewalOrgId, pair.renewalCaseId, fn, { act: lock });
-  if (lock) await lockSource(tx, pair);
+  // <T,> 的逗號是給上鎖順序的守門看的：它把每個檔當成 TSX 解析，<T>( 會被當成標籤，之後的函式就分不開
+  const inSource = <T,>(fn: () => Promise<T>) => inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, fn, { act: lock });
+  const inRenewal = <T,>(fn: () => Promise<T>) => inCaseOrg(tx, pair.renewalOrgId, pair.renewalCaseId, fn, { act: lock });
   const renewal = await inRenewal(async () => {
     if (lock) await lockCase(tx, pair.renewalCaseId);
     const row = await readCase(tx, pair.renewalCaseId);
@@ -362,6 +365,12 @@ export async function settleRenewal(tx: OrgTx, renewalCaseId: string, now: Date,
  * 呼叫端必須確認這兩件真的是續約關係：這個函式會換到上一件案件的組織寫入。
  */
 export async function settleRenewalPair(tx: OrgTx, pair: RenewalPair, now: Date, options: SettleOptions = {}): Promise<RenewalSettlement> {
+  // 先鎖上一件案件，再鎖它的押金台帳，之後才判斷與寫帳（鎖的順序見 src/lib/ledger/README.md，由 lock-order.guard.test.ts 守）。
+  // 寫在這個函式裡而不是包進別的函式：守門掃原始碼，要在寫分錄的同一個函式看得到 lockCase。
+  await inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, async () => {
+    await lockCase(tx, pair.sourceCaseId);
+    await lockDepositLedger(tx, pair.sourceCaseId);
+  });
   const ready = await assess(tx, pair, taiwanDate(now), {
     lock: true,
     depositMode: options.depositMode ?? RENEWAL_DEPOSIT_MODE,

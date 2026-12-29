@@ -45,7 +45,7 @@ interface PairOptions {
 }
 
 export interface RenewalSettlementEnv extends CaseCustodiesEnv {
-  /** 再執行一次 migration 0560 印件數的那一段，回四個件數。只有真實 PostgreSQL 給。 */
+  /** 再執行一次 migration 0640 印件數的那一段，回四個件數。只有真實 PostgreSQL 給。 */
   launchCounts?(): Promise<number[]>;
 }
 
