@@ -35,4 +35,4 @@ async function post(target: string, body: unknown, errorText: (status: number, c
 export const postTerminate = (caseId: string, reason: string): Promise<EndApiResult> => post(terminateUrl(caseId), { reason }, terminateErrorText);
 
 /** 結束此案件。不需要本文。 */
-export const postRelease = (caseId: string): Promise<EndApiResult> => post(releaseUrl(caseId), undefined, (status, code) => releaseErrorText(status, code));
+export const postRelease = (caseId: string): Promise<EndApiResult> => post(releaseUrl(caseId), undefined, releaseErrorText);
