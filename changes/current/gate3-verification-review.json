@@ -4,6 +4,21 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
+      "item": "請求做到任何一個交易之前被移出組織或改角色，全部 API、頁面與 layout 都不是伺服器錯誤",
+      "status": "verified",
+      "proof_ref": "src/lib/case-store/stale-membership-suite.ts（分五個測試檔並行，共 325 項）：先完整呼叫一次數出交易數，再逐一在每個交易之前移出或改成唯讀；身分、執業登錄與連結代碼都走正式的查詢。只有測試的 commit 6267486c 在修正前的程式上跑，33 項失敗（其中 1 項是測試環境沒有字型，已補替身）。之後發現 contracts/[id]/practitioners 的 PUT 與 practitioner/employments 的 POST 樣本停得太早，補樣本後暫時拿掉修正確認會失敗。修正後全部通過。限度：約 45 個組織的寫入入口因種子資料狀態不符，健康時就回 404 或 409，走不到最後的寫入交易，後段靠單一訊號涵蓋"
+    },
+    {
+      "item": "真的 Next.js 伺服器與瀏覽器",
+      "status": "verified",
+      "proof_ref": "開發伺服器加 PGlite，手動執行，腳本沒有進版本控管。API 5 支：第一個交易與之後的交易資格消失都是 401。頁面（資產總覽、屋主端案件、不動產列表、申請連結、案件列表、案件詳情）：被移出的到登入頁，改角色的回到原本的頁面用新角色載入，沒有錯誤頁、沒有無限轉址。正式建置在本機超過記憶體上限沒有跑完，建置由完整 CI 的 image 與 usability 驗"
+    },
+    {
+      "item": "併入 dev 新功能（#1784）後的測試銜接",
+      "status": "verified",
+      "proof_ref": "完整 CI 52597933516（9090a452）有兩項失敗，都在 254f4637 修正，程式沒有改：registry.case_lessor_sign_in 沒有在成員資格守門登記理由；prepaid-termination-race.pg.test.ts 在停住一個交易之後才第一次改角色，而改角色要等該成員進行中的交易結束，兩邊互等到逾時。後者在本機 PostgreSQL 16 修正前連跑 3 次都失敗，修正後連跑 3 次都通過"
+    },
+    {
       "item": "補抓已簽文件：排入並提交後，經手人在服務商回傳期間離開，檔案與紀錄仍一起換好，承租人照樣下載得到",
       "status": "verified",
       "proof_ref": "src/app/api/contracts/contracts-refetch-removed.pg.test.ts 9 項（真實 PostgreSQL、正式 route）：回傳期間移出與改唯讀、補抓前移出、正在排入時移出（移除等它）、檔案寫好但紀錄寫不回去後由排程修好、同事同時補抓、下載時補抓的三個入口。只有測試的 commit bbe55f2 在修正前的程式上跑，9 項裡 8 項失敗；修正在 770ff6b"
@@ -86,15 +101,15 @@
     {
       "item": "手動的完整 CI（不部署）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52486735524，commit 7385c05（最後的程式 commit 770ff6b 加上只有測試的 commit，已包含最新的 dev），結論通過。1,254 個測試檔通過、1 個略過，28,742 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 109 個檔 2,092 項，沒有跳過。static、image、slop、usability、check 通過；deploy、refill、acceptance 略過（分支不是 demo）。之後只改 changes/。上一次 52469681711（770ff6b）也通過，是第 2 次嘗試：第 1 次有一片測試撞到 20 分鐘上限被取消，那台機器安裝套件用了 6 分鐘，既有的 mandate-request-decisions.test.ts 因此超過它「時間差不得超過 5 分鐘」的前提而失敗，和這一輪的程式無關"
+      "proof_ref": "52601385945，commit 254f4637，通過。1,270 個測試檔通過、1 個略過，29,127 項通過、0 失敗、9 項略過，含真實 PostgreSQL 18。static、image、slop、usability、check 通過；deploy、refill、acceptance 略過。之後只改 `changes/`。 前一輪：https://github.com/champagne5722/rent-poc/actions/runs/52486735524，commit 7385c05（最後的程式 commit 770ff6b 加上只有測試的 commit，已包含最新的 dev），結論通過。1,254 個測試檔通過、1 個略過，28,742 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 109 個檔 2,092 項，沒有跳過。static、image、slop、usability、check 通過；deploy、refill、acceptance 略過（分支不是 demo）。"
     },
     {
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "這一輪（commit 770ff6b）沒有跑完，不算通過。型別檢查通過；有關的 545 個測試檔（真實 PostgreSQL 16、兩個工作程序）跑到我設的 100 分鐘上限時還沒結束，被強制停止，沒有印出測試數字；後面的 node 測試與 lint 沒有跑到。沒有重跑，以完整 CI 為準：同一個 commit 的型別檢查、全專案 lint 與完整測試都在那裡通過，node 測試在 PR 的 script-tests 通過。 上一輪（commit a0577cb）是 RESULT run=1，1 項 node 測試因容器沒有瀏覽器版本而失敗，在 CI 通過"
+      "proof_ref": "這一輪（commit 254f4637）沒有跑完，不算通過。型別檢查通過；有關的 563 個測試檔跑了約 18 分鐘時，完整 CI 已在同一個 commit 通過，由我停掉，沒有印出測試數字；後面的 node 測試與 lint 沒有跑到。以完整 CI 為準。node 測試另外單獨跑過：971 項通過、8 項失敗，都是本機 Node 22 不認得 Node 26 的參數；PR 上的 script-tests 通過。"
     }
   ],
-  "senior_pm_perspective": "使用者看得到的結果：人一離開公司，登入之後立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常；被改了角色的人，手上用舊角色送出的請求會被拒絕，重新整理就好。同事離開時送到一半的簽署與寄到一半的匯出不會留下爛攤子，已經成立的照樣做完並留紀錄；重新抓已簽文件抓到一半、屋主確認之後謄本還沒送出也一樣，承租人下載得到合約，屋主再按一次確認就能補送謄本。要讓使用者知道的代價：離開的人先前拿到的免登入連結這張沒有收回（#1824），通知的收件人在 #1819，這兩張完成之前不能對外說「離開就什麼都碰不到」；沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；一個人是上千件案件的成員時，清單比原本慢（126 毫秒對 13 毫秒）。",
+  "senior_pm_perspective": "使用者看得到的結果：人一離開公司，登入之後立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常；被改了角色的人，手上用舊角色送出的請求會被拒絕，重新整理就好。同事離開時送到一半的簽署與寄到一半的匯出不會留下爛攤子，已經成立的照樣做完並留紀錄；重新抓已簽文件抓到一半、屋主確認之後謄本還沒送出也一樣，承租人下載得到合約，屋主再按一次確認就能補送謄本。要讓使用者知道的代價：離開的人先前拿到的免登入連結這張沒有收回（#1824），通知的收件人在 #1819，這兩張完成之前不能對外說「離開就什麼都碰不到」；沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；一個人是上千件案件的成員時，清單比原本慢（126 毫秒對 13 毫秒）。 請求做到一半資格剛好消失的人，看到的是登入頁或一般的拒絕，不是伺服器錯誤；只是被改角色的人不必重新登入，會直接回到原本的頁面。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -110,7 +125,7 @@
     },
     {
       "ceo_requirement": "讀取途中資格消失，回應和案件不存在相同，不得是伺服器錯誤（主控定）",
-      "delivered_evidence": "identity-entry-race.pg.test.ts「讀取」；removed-staff-concurrency.pg.test.ts",
+      "delivered_evidence": "identity-entry-race.pg.test.ts「讀取」；removed-staff-concurrency.pg.test.ts；這一輪補上請求的每一個交易之前都測，全部 API 與頁面（stale-membership-suite.ts）",
       "status": "pass"
     },
     {
@@ -145,7 +160,7 @@
     },
     {
       "ceo_requirement": "盡量讓程式變少",
-      "delivered_evidence": "沒有做到：測試以外的程式淨增約 335 行（新增 593、刪除 258），主要是資料庫的經紀人指派改寫、五個入口與型別、行為者多帶角色。刪掉的是逐處各寫一份的脈絡與簽署模組裡分散的例外。這一輪測試以外再淨增 51 行（新增 108、刪除 57）：沿用既有的待辦與「已成立的工作」入口，沒有新表、沒有改 migration；補抓的「指定種類」選項與回應裡沒人用的文件清單拿掉了",
+      "delivered_evidence": "沒有做到：測試以外的程式淨增約 335 行（新增 593、刪除 258），主要是資料庫的經紀人指派改寫、五個入口與型別、行為者多帶角色。刪掉的是逐處各寫一份的脈絡與簽署模組裡分散的例外。第四輪測試以外再淨增 51 行（新增 108、刪除 57）：沿用既有的待辦與「已成立的工作」入口，沒有新表、沒有改 migration；補抓的「指定種類」選項與回應裡沒人用的文件清單拿掉了。這一輪測試以外淨增 21 行（一個訊號、一個設定、一個 13 行的導向頁，其餘是註解與登記），沒有逐一改入口",
       "status": "honestly_limited"
     },
     {
@@ -160,17 +175,27 @@
     },
     {
       "ceo_requirement": "完整 CI（手動、不部署）在最後的程式 commit 全過",
-      "delivered_evidence": "52486735524（7385c05：最後的程式 commit 770ff6b 加上只有測試的 commit）；770ff6b 本身是 52469681711，也通過",
+      "delivered_evidence": "52601385945（254f4637）",
       "status": "pass"
     },
     {
       "ceo_requirement": "npm run verify",
-      "delivered_evidence": "這一輪（commit 770ff6b）沒有跑完，不算通過。型別檢查通過；有關的 545 個測試檔（真實 PostgreSQL 16、兩個工作程序）跑到我設的 100 分鐘上限時還沒結束，被強制停止，沒有印出測試數字；後面的 node 測試與 lint 沒有跑到。沒有重跑，以完整 CI 為準：同一個 commit 的型別檢查、全專案 lint 與完整測試都在那裡通過，node 測試在 PR 的 script-tests 通過。",
+      "delivered_evidence": "這一輪（commit 254f4637）沒有跑完，不算通過。型別檢查通過；有關的 563 個測試檔跑了約 18 分鐘時，完整 CI 已在同一個 commit 通過，由我停掉，沒有印出測試數字；後面的 node 測試與 lint 沒有跑到。以完整 CI 為準。node 測試另外單獨跑過：971 項通過、8 項失敗，都是本機 Node 22 不認得 Node 26 的參數；PR 上的 script-tests 通過。",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "盲審與核准欄留白，PR 維持 Draft，不合併",
       "delivered_evidence": "留白，PR 維持 Draft",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "不逐一替入口加接住；在一個地方處理，新增的入口也自動涵蓋",
+      "delivered_evidence": "拒絕本身帶框架的 401 訊號（src/lib/request-context.ts 一處）；守門測試從 src/app 掃出全部入口",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "合約送簽以建立簽署任務為成立點，維持現狀",
+      "delivered_evidence": "沒有改送簽的流程；寫進議題的現況",
       "status": "pass"
     }
   ],
