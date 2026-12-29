@@ -23,6 +23,8 @@ import { readTermination, terminateCasePeriods } from './terminate';
 const D1 = '2026-11-20';
 const D2 = '2026-12-10';
 const early = (terminationDate: string) => ({ endReason: 'early_termination', terminationDate });
+/** 包租業者填的知悉日與系統算的通知期限：只記在事件裡，結案、帳與履歷都不用。 */
+const known = (knownOn: string, subleaseNoticeDeadline: string) => ({ ...early(D1), endReasonText: '屋主收回自住', terminatedByLessor: true, knownOn, subleaseNoticeDeadline });
 type Step = ['start', Record<string, unknown>] | ['cancel'];
 type Written = { step: Step; legacy: boolean };
 
@@ -102,6 +104,19 @@ describe('哪一筆發起退租有效：單一來源（#1784）', () => {
       ['發起兩次、取消一次，兩次記的內容相同：是哪一筆都一樣', legacy(['start', early(D1)], ['cancel'], ['start', early(D1)]), { kind: 'date', date: D1 }],
       ['發起兩次、取消一次，兩次的終止日不同：確定不了', legacy(['start', early(D1)], ['cancel'], ['start', early(D2)]), { kind: 'unconfirmed' }],
       ['發起兩次、取消一次，一次到期一次提前終止：確定不了', legacy(['start', { endReason: 'expiry' }], ['cancel'], ['start', early(D1)]), { kind: 'unconfirmed' }],
+      ['三次發起、兩次取消，三次都相同', legacy(['start', early(D1)], ['cancel'], ['start', early(D1)], ['cancel'], ['start', early(D1)]), { kind: 'date', date: D1 }],
+      // 比的是結案、帳與履歷採用的三項：結束原因、終止日、原因文字。其他附帶欄位（知悉日、通知期限、是不是屋主提前終止）不算
+      ['只有知悉日與通知期限不同：同一個終止', legacy(['start', known('2026-11-03', '2026-11-08')], ['cancel'], ['start', known('2026-11-04', '2026-11-09')]), { kind: 'date', date: D1 }],
+      ['只有「是不是屋主提前終止」不同：同一個終止', legacy(['start', { ...early(D1), terminatedByLessor: true }], ['cancel'], ['start', { ...early(D1), terminatedByLessor: false }]), { kind: 'date', date: D1 }],
+      ['比較早的事件沒有附帶欄位：同一個終止', legacy(['start', { ...early(D1), endReasonText: '屋主收回自住' }], ['cancel'], ['start', known('2026-11-04', '2026-11-09')]), { kind: 'date', date: D1 }],
+      ['兩次都是到期，附帶欄位不同：到期，沒有終止日', legacy(['start', { endReason: 'expiry' }], ['cancel'], ['start', { endReason: 'expiry', knownOn: null }]), { kind: 'none' }],
+      ['兩次都沒有填原因，寫法不同：沒有終止日', legacy(['start', {}], ['cancel'], ['start', { endReason: null }]), { kind: 'none' }],
+      ['一次沒有填原因、一次到期：確定不了', legacy(['start', {}], ['cancel'], ['start', { endReason: 'expiry' }]), { kind: 'unconfirmed' }],
+      ['終止日相同、原因文字不同：確定不了', legacy(['start', { ...early(D1), endReasonText: '承租人調職' }], ['cancel'], ['start', { ...early(D1), endReasonText: '雙方合意終止' }]), { kind: 'unconfirmed' }],
+      ['終止日相同、一次有原因文字一次沒有：確定不了', legacy(['start', early(D1)], ['cancel'], ['start', { ...early(D1), endReasonText: '承租人調職' }]), { kind: 'unconfirmed' }],
+      ['兩次的終止日都不能用（缺漏、不存在的日期）：不論哪一筆都不能用', legacy(['start', { endReason: 'early_termination' }], ['cancel'], ['start', early('2026-02-30')]), { kind: 'invalid' }],
+      ['一次的終止日不能用、一次能用：確定不了', legacy(['start', early('2026-02-30')], ['cancel'], ['start', early(D1)]), { kind: 'unconfirmed' }],
+      ['只差附帶欄位的舊事件之後有新的取消退租：新的為準', [...legacy(['start', known('2026-11-03', '2026-11-08')], ['cancel'], ['start', known('2026-11-04', '2026-11-09')]), ...fresh(['cancel'])], { kind: 'none' }],
       ['取消比發起多（不該出現的資料）：確定不了', legacy(['cancel']), { kind: 'unconfirmed' }],
       ['舊事件之後有新的取消退租：新的一律比舊的晚', [...legacy(['start', early(D1)]), ...fresh(['cancel'])], { kind: 'none' }],
       ['舊事件確定不了，但之後有新的發起：以新的為準', [...legacy(['start', early(D1)], ['cancel'], ['start', early(D2)], ['cancel']), ...fresh(['start', early(D1)])], { kind: 'date', date: D1 }],
@@ -208,6 +223,8 @@ describe('哪一筆發起退租有效：單一來源（#1784）', () => {
       await seeded(legacy(['start', early(D1)], ['cancel'], ['start', early(D2)]), 'closed');
       await seeded(fresh(['start', early('2026-02-30')]));
       await seeded(legacy(['start', early(D1)], ['cancel']));
+      // 只差附帶欄位的不是待人確認，不算進筆數
+      await seeded(legacy(['start', known('2026-11-03', '2026-11-08')], ['cancel'], ['start', known('2026-11-04', '2026-11-09')]));
       const before = await inOrg((tx) => tx.query(`SELECT id, seq, payload FROM org.case_events ORDER BY id`));
       const out = await notices();
       expect(out).toEqual(['發起與取消退租的先後確定不了、待人確認的案件 2 件（其中還沒結案 1 件），沒有改動', '終止日不是存在的日期的案件 1 件（其中還沒結案 1 件），沒有改動']);

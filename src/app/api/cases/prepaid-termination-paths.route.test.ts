@@ -16,6 +16,7 @@ import type { OrgRole } from '@/lib/request-context';
 import { POST as createContract } from '../contracts/route';
 import { GET as getCancelPeriods, POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
 import { POST as postCancelMoveOut } from './[id]/move-out/cancel/route';
+import { POST as postStartMoveOut } from './[id]/move-out/route';
 import { POST as postRelease } from './[id]/release/route';
 import { GET as getSettlement, POST as postSettlement } from './[id]/settlement/route';
 import { POST as postTerminate } from './[id]/terminate/route';
@@ -475,6 +476,22 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
   const termEndOf = async (caseId: string) =>
     (await inA((tx) => tx.query<{ d: string | null }>(`SELECT to_char(term_end, 'YYYY-MM-DD') AS d FROM org.cases WHERE id = $1`, [caseId]))).rows[0].d;
 
+  /** 誰從哪個出口結案：結案事件的種類與按的人，加上稽核的結束方。 */
+  const exitOf = async (caseId: string) => {
+    const event = (
+      await inA((tx) => tx.query<{ type: string; via: string | null; actor: string }>(`SELECT type, payload ->> 'via' AS via, actor_party_id AS actor FROM org.case_events WHERE case_id = $1 AND to_state = 'closed'`, [caseId]))
+    ).rows;
+    const audit = await inA((tx) => tx.query<{ by: string }>(`SELECT payload ->> 'by' AS by FROM audit.events WHERE action = 'case.release' AND object_id = $1`, [caseId]));
+    return { event, by: audit.rows.map((r) => r.by) };
+  };
+  /** 業者在案件詳情看到的結束來源。 */
+  const endSourceOf = async (caseId: string) => {
+    asPractice();
+    const loaded = await loadCaseDetailNext(caseId);
+    if (loaded.kind !== 'ok') throw new Error(`案件詳情讀不到：${loaded.kind}`);
+    return loaded.detail.endSource;
+  };
+
   it('上線前發起又取消的退租（取消的編號比較小）不會復活：委託失效後，屋主從生效中「結束此案件」照常成立', async () => {
     const { caseId, mandate } = await seedManaged({ state: 'active', terminate: false });
     await writeEvents(caseId, [
@@ -548,25 +565,100 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
     expect(await history(caseId)).toEqual([{ end_reason: 'expiry', end_reason_text: null, period_end: await termEndOf(caseId) }]);
   });
 
+  // 第四次盲審：包租業者上線前更正過知悉日（取消退租再發起一次），通知期限跟著變。這兩項只記在事件裡，結案、帳與履歷都不用它們，
+  // 所以兩次的終止日、結束原因與原因文字相同時就是同一個終止，不是待人確認。
+  describe('上線前取消退租再發起一次的包租案件：只看結案、帳與履歷採用的內容相不相同', () => {
+    const FIRST = { endReason: 'early_termination', terminationDate: TERMINATION, reason: '屋主收回自住', terminatedByLessor: true, knownOn: '2026-11-03' };
+    /** 發起、取消、再發起都走正式的入口，事件是上線前的格式（沒有寫入序號）。預繳三期 9 萬。 */
+    async function restarted(second: Record<string, unknown>, state: 'move_out' | 'settling'): Promise<string> {
+      const caseId = await seedMaster('active', { terminate: false });
+      asPractice();
+      await withLegacyEvents(
+        (sql) => kit.asOwner((db) => db.exec(sql)),
+        async () => {
+          expect((await postStartMoveOut(jsonReq('POST', FIRST), ids(caseId))).status).toBe(200);
+          expect((await postCancelMoveOut(jsonReq('POST'), ids(caseId))).status).toBe(200);
+          expect((await postStartMoveOut(jsonReq('POST', second), ids(caseId))).status).toBe(200);
+        },
+      );
+      await setCase(caseId, { state });
+      return caseId;
+    }
+    const startedEvents = async (caseId: string) =>
+      (
+        await inA((tx) =>
+          tx.query<{ seq: string | null; known: string; deadline: string }>(
+            `SELECT seq, payload ->> 'knownOn' AS known, payload ->> 'subleaseNoticeDeadline' AS deadline FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started' ORDER BY 2`,
+            [caseId],
+          ),
+        )
+      ).rows;
+    /** 業者的結算頁籤讀到的終止日。 */
+    const settlementDate = async (caseId: string) => {
+      asPractice();
+      return (await json(await getSettlement(jsonReq('GET'), ids(caseId)))).meta.terminationDate;
+    };
+    const byOwner = { signIn: asOwnerOrg, close: release, closed: 200, event: { type: 'closed', via: 'owner_release', actor: WANG }, by: ['lessor'] };
+    const byPractice = { signIn: () => asPractice(), close: settle, closed: 201, event: { type: 'closed', via: null, actor: TEST_PARTY_ID }, by: [] as string[] };
+
+    it.each([
+      { name: '退租中，屋主「結束此案件」', state: 'move_out' as const, ...byOwner },
+      { name: '結算中，屋主「結束此案件」', state: 'settling' as const, ...byOwner },
+      { name: '結算中，業者結算', state: 'settling' as const, ...byPractice },
+    ])('只更正知悉日（$name）：讀得到終止日，取消與結案都成立，履歷與帳照這個終止日', async ({ state, signIn, close, closed, event, by }) => {
+      const caseId = await restarted({ ...FIRST, knownOn: '2026-11-04' }, state);
+      expect(await startedEvents(caseId)).toEqual([
+        { seq: null, known: '2026-11-03', deadline: '2026-11-08' },
+        { seq: null, known: '2026-11-04', deadline: '2026-11-09' },
+      ]);
+      expect(await settlementDate(caseId)).toBe(TERMINATION);
+      signIn();
+      expect(await cancelStatus(caseId)).toMatchObject({ data: { terminationDate: TERMINATION, canCancel: true, pending: { periodKeys: ['2026-12', '2027-01'], allocated: 60000 } } });
+      const blocked = await close(caseId);
+      expect(blocked.status).toBe(409);
+      expect(await json(blocked)).toMatchObject({ ...PENDING, callerCanCancel: true });
+      expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+
+      expect((await cancel(caseId)).status).toBe(200);
+      expect((await close(caseId)).status).toBe(closed);
+      expect(await stateOf(caseId)).toBe('closed');
+      expect(await books(caseId)).toEqual(AFTER_CANCEL);
+      expect(await history(caseId)).toEqual([{ end_reason: 'early_termination', end_reason_text: '屋主收回自住', period_end: TERMINATION }]);
+      expect(await exitOf(caseId)).toEqual({ event: [event], by });
+      expect(await endSourceOf(caseId)).toBe('early_termination');
+    });
+
+    it.each(
+      [
+        { name: '終止日不同', second: { ...FIRST, terminationDate: '2026-12-20' } },
+        { name: '原因文字不同', second: { ...FIRST, reason: '雙方合意終止' } },
+        { name: '結束原因不同', second: { endReason: 'expiry' } },
+      ].flatMap((c) => [
+        { ...c, entry: '退租中，屋主「結束此案件」', state: 'move_out' as const, ...byOwner },
+        { ...c, entry: '結算中，業者結算', state: 'settling' as const, ...byPractice },
+      ]),
+    )('$name（$entry）：維持待人確認，取消與結案都擋下，帳與履歷不動', async ({ second, state, signIn, close }) => {
+      const caseId = await restarted(second, state);
+      expect(await settlementDate(caseId)).toBeNull();
+      signIn();
+      expect(await cancelStatus(caseId)).toMatchObject({ data: { terminationDate: null, pending: null } });
+      const cancelled = await cancel(caseId);
+      expect({ status: cancelled.status, code: (await json(cancelled)).code }).toEqual({ status: 409, code: 'termination_unconfirmed' });
+      const blocked = await close(caseId);
+      expect(blocked.status).toBe(409);
+      const body = await json(blocked);
+      expect(body).toMatchObject({ code: 'termination_date_unusable', problem: 'unconfirmed' });
+      expect(body.error).toContain('結束原因、原因文字或終止日不同');
+      expect(await stateOf(caseId)).toBe(state);
+      expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+      expect(await history(caseId)).toEqual([]);
+    });
+  });
+
   // 第三次盲審：從「結束此案件」直接結案時，以前履歷只記出口（移交、屋主結束），期間留到原租期迄日。
   // 誰從哪個出口結案另外留在結案事件（種類、via、按的人）與稽核（by），不佔用履歷的結束原因。
   describe('從「結束此案件」直接結案：履歷記實際搬走的日期與提前終止的原因，誰從哪個出口結案另外保留', () => {
     const MOVED_OUT_EARLY = [{ period_end: TERMINATION, end_reason: 'early_termination', end_reason_text: '承租人調職' }];
-    /** 誰從哪個出口結案：結案事件的種類與按的人，加上稽核的結束方。 */
-    const exitOf = async (caseId: string) => {
-      const event = (
-        await inA((tx) => tx.query<{ type: string; via: string | null; actor: string }>(`SELECT type, payload ->> 'via' AS via, actor_party_id AS actor FROM org.case_events WHERE case_id = $1 AND to_state = 'closed'`, [caseId]))
-      ).rows;
-      const audit = await inA((tx) => tx.query<{ by: string }>(`SELECT payload ->> 'by' AS by FROM audit.events WHERE action = 'case.release' AND object_id = $1`, [caseId]));
-      return { event, by: audit.rows.map((r) => r.by) };
-    };
-    /** 業者在案件詳情看到的結束來源。 */
-    const endSourceOf = async (caseId: string) => {
-      asPractice();
-      const loaded = await loadCaseDetailNext(caseId);
-      if (loaded.kind !== 'ok') throw new Error(`案件詳情讀不到：${loaded.kind}`);
-      return loaded.detail.endSource;
-    };
 
     it.each([
       ['業者的管理員', () => asPractice('admin'), { event: [{ type: 'handed_over', via: null, actor: TEST_PARTY_ID }], by: ['host_org'] }],

@@ -8,19 +8,21 @@ import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
 import { callAs, overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
-import { LEDGER_TEST_TERMS, ledgerFacts, moveToSettling } from '@/lib/pg/ledger-test-kit';
+import { LEDGER_TEST_TERMS, ledgerFacts, moveToSettling, recordMoveOutStarted, setCaseState } from '@/lib/pg/ledger-test-kit';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { RequestContext } from '@/lib/request-context';
 import { POST as createContract } from '../contracts/route';
 import { POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
+import { POST as postCancelMoveOut } from './[id]/move-out/cancel/route';
 import { POST as postTerminate } from './[id]/terminate/route';
 
 // #1784 在真實 PostgreSQL 的驗證：委託終止與業者取消應收期別同時進行時，只有兩種結果。
 // - 委託先終止：業者的取消被拒絕，帳不變，改由屋主取消。
 // - 取消先成立：取消算數，委託之後才終止。
 // 沒有「委託已經終止、業者的取消仍然寫入」這一種。兩邊都從使用者的入口（route）走，先到的停在交易裡，確認後到的真的在等鎖才放行。
+// 業者取消退租與屋主取消應收期別同時進行也一樣：取消退租先成立，終止日不再算數，期別不取消；取消期別先成立，退租不能再取消。
 // 兩邊互等時資料庫會中止其中一個交易，route 丟出錯誤，下面的斷言就不成立。只在有 TEST_DATABASE_URL 時執行。
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/concurrent-route-test-kit')).callerRequestContext,
@@ -91,7 +93,26 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
   async function settlingLease(scopes: Scope[] = ALL_SCOPES): Promise<{ caseId: string; mandateCaseId: string }> {
     const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
     const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes });
-    const created = await callAs(practice, async () => reply(await createContract(jsonReq({ case_kind: 'lease', property_id: granted.propertyId }))));
+    const caseId = await prepaidCase({ case_kind: 'lease', property_id: granted.propertyId });
+    await inA((tx) => moveToSettling(tx, caseId, TERMINATION));
+    return { caseId, mandateCaseId: mandate.caseId };
+  }
+
+  /** 屋主是王先生的包租案件，預繳三期後提前終止，停在退租中，原租期已過：屋主有「結束此案件」的出口，能在退租中取消應收期別。 */
+  async function moveOutMasterLease(): Promise<string> {
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
+    const caseId = await prepaidCase({ case_kind: 'master_lease', property_id: granted.propertyId, request_id: granted.requestId });
+    await inA(async (tx) => {
+      await recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate: TERMINATION });
+      await tx.query(`UPDATE org.cases SET term_end = (now() AT TIME ZONE 'Asia/Taipei')::date - 1 WHERE id = $1`, [caseId]);
+      await setCaseState(tx, caseId, 'move_out');
+    });
+    return caseId;
+  }
+
+  /** 業者建案件、開帳、預繳三期。 */
+  async function prepaidCase(contract: Record<string, unknown>): Promise<string> {
+    const created = await callAs(practice, async () => reply(await createContract(jsonReq(contract))));
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const caseId = (created.body.data as { case_id: string }).case_id;
     await inA(async (tx) => {
@@ -103,9 +124,8 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
         paymentAccountId: account.id, recordedByPartyId: TEST_PARTY_ID, onBehalf: false,
       });
       if (!received.ok) throw new Error(`入帳失敗：${received.failure.code}`);
-      await moveToSettling(tx, caseId, TERMINATION);
     });
-    return { caseId, mandateCaseId: mandate.caseId };
+    return caseId;
   }
 
   it('委託先終止、還沒提交：業者的取消等它提交，然後被拒絕，帳不變；改由屋主取消', async () => {
@@ -139,6 +159,28 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
     expect([beforeEnd, endedLater.status]).toEqual([CANCELLED, 200]);
     expect(await books(first.caseId)).toEqual(AFTER_CANCEL);
     expect(await books(second.caseId)).toEqual(AFTER_CANCEL);
+  });
+
+  describe('業者取消退租與屋主取消應收期別（退租中的包租案件）', () => {
+    const cancelMoveOut = (caseId: string) => callAs(practice, async () => reply(await postCancelMoveOut(jsonReq({}), ids(caseId))));
+
+    it('取消應收期別先到（已改好期別、還沒提交）：取消退租等它提交，然後被拒絕，案件留在退租中', async () => {
+      const caseId = await moveOutMasterLease();
+      const [cancelled, back] = await overlapping(db, pausable.pauseAfter(/UPDATE org\.receivable_periods/), () => cancel(owner, caseId), () => cancelMoveOut(caseId));
+      expect(cancelled).toEqual(CANCELLED);
+      expect(back).toMatchObject({ status: 409, body: { code: 'periods_cancelled' } });
+      expect(await stateOf(caseId)).toBe('move_out');
+      expect(await books(caseId)).toEqual(AFTER_CANCEL);
+    });
+
+    it('取消退租先到（已改好狀態、還沒提交）：取消應收期別等它提交，然後被拒絕，期別與帳都不變', async () => {
+      const caseId = await moveOutMasterLease();
+      const [back, cancelled] = await overlapping(db, pausable.pauseAfter(/UPDATE org\.cases SET state/), () => cancelMoveOut(caseId), () => cancel(owner, caseId));
+      expect(back).toEqual({ status: 200, body: { data: { state: 'active' } } });
+      expect(cancelled).toMatchObject({ status: 409, body: { code: 'wrong_state' } });
+      expect(await stateOf(caseId)).toBe('active');
+      expect(await books(caseId)).toEqual(BEFORE_CANCEL);
+    });
   });
 
   // 主控 2026-12-29 第二次退回後的定案：授權的先後以「判斷和寫入在同一個交易、照固定的鎖順序」為準。

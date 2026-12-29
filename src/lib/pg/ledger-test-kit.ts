@@ -81,15 +81,16 @@ export async function recordMoveOutEvent(
 }
 
 /**
- * 在 fn 裡可以寫沒有序號的舊事件：先拿掉「新事件必須有序號」的約束，做完加回去（NOT VALID，不檢查既有的列，和 migration 相同）。
+ * 在 fn 裡可以寫沒有序號的舊事件：先拿掉「新事件必須有序號」的約束與序號的預設值，做完加回去（NOT VALID，不檢查既有的列，和 migration 相同）。
+ * fn 裡走正式入口（發起退租、取消退租）寫的事件也沒有序號，就是 migration 0630 之前的格式。
  * `asOwner` 用 app_owner 執行一段 SQL。
  */
 export async function withLegacyEvents<T>(asOwner: (sql: string) => Promise<unknown>, fn: () => Promise<T>): Promise<T> {
-  await asOwner('ALTER TABLE org.case_events DROP CONSTRAINT IF EXISTS case_events_seq_present');
+  await asOwner('ALTER TABLE org.case_events DROP CONSTRAINT IF EXISTS case_events_seq_present; ALTER TABLE org.case_events ALTER COLUMN seq DROP DEFAULT');
   try {
     return await fn();
   } finally {
-    await asOwner('ALTER TABLE org.case_events ADD CONSTRAINT case_events_seq_present CHECK (seq IS NOT NULL) NOT VALID');
+    await asOwner(`ALTER TABLE org.case_events ALTER COLUMN seq SET DEFAULT nextval('org.case_events_seq'); ALTER TABLE org.case_events ADD CONSTRAINT case_events_seq_present CHECK (seq IS NOT NULL) NOT VALID`);
   }
 }
 
