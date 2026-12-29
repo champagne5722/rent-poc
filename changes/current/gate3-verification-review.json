@@ -1,113 +1,108 @@
 {
-  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "change_id": "RENT-1709-PROTOTYPE-IN-FRAMEWORK",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "更新一次的時間（上限 120 秒）",
+      "item": "數字和樣本一致",
       "status": "verified",
-      "proof_ref": "2026-12-29 本機連真的 GitHub、用真的瀏覽器檢查。每小時排程的正式更新：07:02 是 13.0 秒、08:02 是 13.8 秒、09:02 是 13.8 秒；換上這一版之後，09:26 用排程那一行跑成功，13.3 秒。程式自己的上限 100 秒。"
+      "proof_ref": "打開樣本網頁讀出 7 個起點、兩頁的金額、待辦件數、押金、租金、文件份數與賣價，和新頁逐一相同；寫成 src/lib/design-system/prototype-asset/pages.test.ts。"
     },
     {
-      "item": "五種故意弄壞，對真的產出頁面做",
+      "item": "每一種畫面在 1280、1440 與 390 寬",
       "status": "verified",
-      "proof_ref": "2026-12-29 用正式看板的複本、連真的 GitHub：連不上、只回 800 筆、產生器寫錯與當掉、頁面帶個資或打不開、第 2、8、12 秒強制關掉。每次七個檔的指紋都沒有變，用瀏覽器打得開，排程結束碼都是叫人；之後重跑成功。"
+      "proof_ref": "2026-12-29 本機展示站：兩頁各 5 種狀況、3 種寬度共 30 張，加上沒有權限 4 張。橫向溢出 0、主控台錯誤 0、axe 違規 0、主要按鈕至多一顆。和 e2e/references/shadcn-b27GcrRo 並排看過。"
     },
     {
-      "item": "每一個寫檔位置的中斷與磁碟滿",
+      "item": "鍵盤走完每一個動作",
       "status": "verified",
-      "proof_ref": "用真的產出頁面，在更新程式每一個會動到磁碟的動作前強制關掉、以及從那裡起磁碟一直是滿的，共 216 次：新舊混搭 0 次，每次看板都打得開，下一次都跑到全部一致。同樣的做法用小檔案寫成 scripts/workbench/update-crash.test.mjs；把換檔改回逐檔替換，測試會失敗。 換上去之後才被關掉的，看到的是整套新的，但會報失敗；這是定案接受的。"
+      "proof_ref": "2026-12-29 本機走查：71 種動作走 77 次，其餘頁籤與選單補走 23 次。每一個都能送出或打開，結果拿到焦點，能改回來的都改得回來。"
     },
     {
-      "item": "設定檔寫壞、外層被要求結束",
+      "item": "押金表格對齊、結果提示不蓋住內容",
       "status": "verified",
-      "proof_ref": "修正前實測：語法錯回 1、自己 exit 回 1、收到結束訊號回 143，排程都會當成沒事。修正後三種都回 0，有測試。"
+      "proof_ref": "金額與表頭的右緣都在 1256px；提示是官方 Alert，排在頁首與待辦之間。e2e/flows/design-system-prototypes.e2e.ts 有測試。"
     },
     {
-      "item": "外層整支不見、不能執行、被強制關掉",
+      "item": "改壞會失敗",
       "status": "verified",
-      "proof_ref": "實跑排程那一行 sh -c '…/update.sh --for-schedule; [ $? -ne 1 ]'：三種都是 0（叫人），正常更新是 1（安靜）。"
+      "proof_ref": "eslint-rules/ds-prototype-style.test.ts、prototype-style.guard.test.ts、official-differences.guard.test.ts、official-components.guard.test.ts：每條檢查都有故意改壞的例子。"
     },
     {
-      "item": "頁面的瀏覽器測試，本機真的跑過",
+      "item": "離線檔和展示站相同",
       "status": "verified",
-      "proof_ref": "2026-12-29 用 Chromium 158.0.8127.18、Node 26.5.0 跑 workbench.test.mjs：「分頁一直開著：變過期會自己重讀，更新中間壞過、之後恢復，也會換成新的」通過（1005 毫秒）；「同一份資料畫兩次，檔案逐字相同，而且不連外部檔案」通過（495 毫秒）。2 項通過、0 失敗、0 略過。舊的重讀寫法跑第一項會失敗。"
+      "proof_ref": "同一份元件原始碼加展示站編出的 CSS 與字型。8 種畫面逐一比對每個元素的位置、大小、字級、字重、顏色、圓角與陰影，差異 0；斷網狀態下操作與換頁正常。"
     },
     {
-      "item": "頁面的瀏覽器測試在 CI",
+      "item": "型別與相關測試",
+      "status": "verified",
+      "proof_ref": "npm run typecheck 結束碼 0；相關的 78 個測試檔 1425 項通過。改到的資料夾 lint 沒有錯誤。"
+    },
+    {
+      "item": "流程測試",
+      "status": "verified",
+      "proof_ref": "新增 23 項在本機展示站跑過。第一次分兩半同時跑時有兩項遇到開發伺服器回傳空白頁，單獨重跑通過；另一項是測試寫錯名稱，已改。"
+    },
+    {
+      "item": "版型檢核表（backoffice-ui checklist）",
+      "status": "verified",
+      "proof_ref": "適用的條目逐項答過，不過的有 4 項，都是照樣本：K43 主要按鈕在第一件待辦、不在頁首右端；K44 登記資料放在頁籤裡；R13 同一個出租動作在待辦與單位列各有一顆；R17「沒有人用」在待辦與單位列各寫一次。逐項結果在 PR。"
+    },
+    {
+      "item": "腳本測試",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "CI 的 script-tests 不裝套件，上面兩項在 CI 是略過，沒有驗到。"
+      "proof_ref": "本機有 9 項失敗：8 項是這裡的 Node 22.24 不認得 --test-global-setup，1 項是找不到指定版本的瀏覽器，兩個測試檔都沒有改。其餘通過。由 CI 的 script-tests 驗。"
     },
     {
-      "item": "同時只有一個在更新",
-      "status": "verified",
-      "proof_ref": "鎖改由作業系統保管。固定重現「甲停住、乙接手、甲繼續、丙再來」的測試：舊寫法（留在 fixtures/old-lock.mjs）乙和丙都拿到，新寫法試遍每一種停法最多一個。六個程序同時來只有一個做事。"
-    },
-    {
-      "item": "強制終止之後的鎖",
-      "status": "verified",
-      "proof_ref": "2026-12-29 用正式看板的複本、連真的 GitHub：更新到第 3 秒強制關掉主程式，產生器還在跑時再叫一次會讓開；產生器一結束再叫就更新成功，13.1 秒。同樣的情況寫成測試。"
-    },
-    {
-      "item": "測試、型別與語法",
-      "status": "verified",
-      "proof_ref": "npm run verify：typecheck=0 node-test=0 lint=0，node 測試 1336 項 0 失敗。"
-    },
-    {
-      "item": "歷史檔剩一半",
-      "status": "verified",
-      "proof_ref": "演練裡把歷史檔截成一半後重跑：接上一份，更新成功，歷史 10 天都在。"
-    },
-    {
-      "item": "看板的畫面沒有退步",
-      "status": "verified",
-      "proof_ref": "上線後對正式的看板重跑原本的畫面檢查：鍵盤 19 步都走得到，無障礙 19 個畫面 0 項違規，94 件逐件比對清單與詳情不一致 0 件。"
-    },
-    {
-      "item": "排程實際叫人",
+      "item": "整個 repo 的 lint 與完整測試",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "排程由主控建在 Orca，每小時成功的更新有紀錄；失敗時真的把人叫來還沒有發生過，只驗到結束碼。電腦睡著後醒來沒有實測。"
+      "proof_ref": "本機 lint 用了 5267 MB，超過 5120 MB 的上限被收掉，照規定不重跑；npm run verify 在 590 秒內跑不完。兩者交給手動觸發的 CI。"
+    },
+    {
+      "item": "和官方網站現在的版本比對",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "這個環境連不到官方網站。比對的是安裝當時留下的官方原檔。"
+    },
+    {
+      "item": "真的屋主試用",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "還沒有。"
     }
   ],
-  "senior_pm_perspective": "使用者要的是打開就能信。這張保證的是「更新過的一定檢查過、壞了留著舊的並叫人」；它不保證狀態的算法對，也不保證排程本身有在跑，後者靠頁面自己標出太久沒更新。",
+  "senior_pm_perspective": "這張保證的是「樣本就是做得出來的畫面，而且改樣式會被擋」，不保證排法好用；排法之後再迭代。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "前兩輪 FAIL（寫檔會新舊混搭；過期鎖會被兩個程序同時接手），都已修。第三輪換沒看過前一份的審查者，58950b1d（程式同 4e9b92e4）PASS：「依指定門檻沒有發現」必改項；「並非本次重新執行瀏覽器測試」。審查者照實寫明工具一併顯示了議題後半的進度自述與另一個排程的摘要，沒有採用。原文：https://github.com/champagne5722/rent-poc/pull/1821#issuecomment-8170718578"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "確定東西不會壞就先上吧",
-      "delivered_evidence": "五種弄壞與每一個寫檔位置的中斷都試過，舊看板都還在、打得開；已在本機上線。排程整個沒跑時不會主動叫人。",
+      "ceo_requirement": "先這樣之後再迭代",
+      "delivered_evidence": "排法、動作與數字照樣本；差別逐項列在 PR。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "確保都還在 ui 框架中",
+      "delivered_evidence": "兩頁只用詳情版型與官方元件；從匯入往下追，漏掉的檔會讓測試失敗。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "有正確使用框架的風格檔",
+      "delivered_evidence": "風格檔沒有改，和官方原版的每一處差異都登記；修掉舊外觀漏進官方清單元件的四條規則。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "禁止自己改樣式",
+      "delivered_evidence": "色碼、任意值、inline style、改官方元件外觀、另寫樣式檔、手改官方檔都會失敗。同時偽造安裝紀錄的情況擋不住。",
       "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "一個更新指令，120 秒內做完",
-      "delivered_evidence": "update.sh，實測 13.6 與 13.9 秒。",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "排程用的結束碼：成功 1、失敗 0，平常照一般習慣",
-      "delivered_evidence": "--for-schedule；測試涵蓋七種結束方式與更新程式不見的情況。",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "看得出資料是幾點的，超過 3 小時自己標出來",
-      "delivered_evidence": "每次更新都把時鐘撥到 3 小時後打開頁面檢查。",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "不改畫面、不碰產品程式",
-      "delivered_evidence": "版面沒有改；src、db 沒有差異。",
-      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "design_items_mapped_to_goal_ratio": null
   }
 }

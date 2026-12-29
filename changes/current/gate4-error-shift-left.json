@@ -1,46 +1,26 @@
 {
-  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "change_id": "RENT-1709-PROTOTYPE-IN-FRAMEWORK",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-1820",
-      "trigger_condition": "更新程式從捷徑路徑執行時，判斷「是不是直接執行」的比對不成立，什麼都沒做就以 0 結束，外層把 0 當成更新成功",
-      "root_cause": "比對路徑時沒有先解開捷徑；而且用 0 當成功的代碼，分不出「做完了」和「什麼都沒做」",
+      "id": "PE-RENT-1709",
+      "trigger_condition": "提交時用全部加入，把冒煙展示站的編譯輸出（235 個檔，含容器內路徑與當次產生的一次性金鑰）一起推上公開 repo",
+      "root_cause": "冒煙的輸出目錄 .next-smoke-<port> 沒有列在 .gitignore；提交前只看自己改的檔，沒有看整份差異的檔案數",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
+      "new_check_or_test_ref": "scripts/ci/build-output-ignored.test.mjs"
     },
     {
-      "id": "PE-RENT-1821",
-      "trigger_condition": "更新看板時七個檔逐一替換，換到一半被強制關掉或磁碟一直是滿的，留下新舊混搭；上次成功的時間比看板先換（#1820 盲審退回）",
-      "root_cause": "只想到單一檔案不能寫一半，沒有把七個檔當成一套；測試只試三個位置、寫入失敗只發生一次，而且沒有比對其他檔",
+      "id": "PE-RENT-17091",
+      "trigger_condition": "舊外觀的四條清單規則沒有排除官方外框的頁，官方清單元件的間距被改成 0，守門測試卻是綠的",
+      "root_cause": "守門測試的放行名單把官方也有的 item、item-group 當成專案自己的元件，而且沒有檢查間距與邊框",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1822",
-      "trigger_condition": "update.sh 把設定檔當程式執行，設定檔語法錯或寫了 exit，或外層收到結束訊號，結束碼不是 0，排程當成沒事（#1820 盲審退回）",
-      "root_cause": "只防了裡面那支程式當掉，沒有把外層自己提早結束算進去",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1823",
-      "trigger_condition": "看鎖檔多舊決定能不能接手：甲讀到舊鎖後停住，乙接手，甲再把乙的新鎖搬走，丙又拿到，兩個同時更新（#1820 第二次盲審退回）",
-      "root_cause": "「讀到舊鎖」和「搬走它」是兩個動作，中間可能已經換人；競搶測試只靠六個程序碰運氣，沒有固定重現順序",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
+      "new_check_or_test_ref": "src/lib/ui-structure/official-differences.guard.test.ts"
     }
   ]
 }

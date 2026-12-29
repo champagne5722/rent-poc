@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
-  "title": "看板自己更新：檢查過才換上去，失敗時留著舊的並叫人來看（#1820）",
+  "change_id": "RENT-1709-PROTOTYPE-IN-FRAMEWORK",
+  "title": "資產主頁與賣掉這棟改用專案的 UI 框架做，並擋住自己改樣式（#1709）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1820"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1709"
 }
