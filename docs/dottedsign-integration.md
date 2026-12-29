@@ -200,7 +200,7 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 
 - 未設定 `DOTTEDSIGN_CLIENT_ID` / `DOTTEDSIGN_CLIENT_SECRET` 時自動啟用（`isMockMode()`）。
 - 送簽回假 task id（`mock-<合約id>-<亂數>`），不打點點簽。
-- UI 會出現「模擬乙方簽署／拒簽／甲方完成」按鈕，走 `/api/mock/advance` → **與真 webhook 共用簽署模組的同一條路徑**，確保模擬與真接行為一致。模擬的 `signed` 一律視為當前簽署人。
+- UI 會出現「模擬乙方簽署／拒簽／甲方完成」按鈕，走 `/api/mock/advance` → **與真 webhook 共用簽署模組的同一條路徑**，確保模擬與真接行為一致。模擬的 `signed` 一律視為當前簽署人；模擬的 `completed` 會先替還沒簽的人逐一簽完（#1793）。模擬事件也留在 `control.inbox_messages`。
 - 已完成合約的「下載已簽 PDF」在 mock 模式回送簽時的 PDF 充當示意。
 
 ## 踩坑記錄
