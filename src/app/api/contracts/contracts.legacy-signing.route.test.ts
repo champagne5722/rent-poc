@@ -28,7 +28,7 @@ import { POST as createContract } from './route';
 //
 // 舊資料是真的舊程式建的，不是照推論放的：legacy-mock-signing.fixture.json 由移除這個功能以前的 commit 3381e906 執行這個檔的第一段匯出。
 // 重做：在那個 commit 的 worktree 放這個檔，執行 LEGACY_SIGNING_OUT=<輸出檔> npm test -- <這個檔>。
-// 匯出的是那次多出來的列，不含稽核鏈與案件紀錄的歷次版本（入帳與簽署都不讀）。
+// 匯出的是那次多出來的列，不含稽核鏈、案件紀錄的歷次版本與寄信紀錄（入帳與簽署都不讀）。
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const osMod = await import('node:os');
@@ -42,7 +42,7 @@ vi.mock('@/lib/current-request-context', async () => ({
 
 const FIXTURE = new URL('./legacy-mock-signing.fixture.json', import.meta.url);
 const OUT = process.env.LEGACY_SIGNING_OUT;
-const SKIPPED = ['control.schema_migrations', 'audit.events', 'audit.chain_heads', 'org.case_record_versions'];
+const SKIPPED = ['control.schema_migrations', 'audit.events', 'audit.chain_heads', 'org.case_record_versions', 'org.notification_emails'];
 
 type Row = Record<string, unknown>;
 interface Legacy {
