@@ -111,6 +111,16 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-103",
+      "trigger_condition": "更新之前的程式把完成時間填進簽署時間，更新之後那位簽署人自己的有效事件才到，補記沒有改寫，案件一直缺簽約日、不能登錄入帳（PR #1802 第四次隔離盲審）",
+      "root_cause": "讀的一方已經改成「對得到本人的事件才算有效」，寫的一方仍用「是不是空的」判斷要不要補，同一件事有兩個判斷。測試把「有舊值」和「事件晚到」分開測，沒有列出既有資料的狀態乘上事件先後的組合。盤點也只數有入帳的案件，零入帳的看不到。現在三處共用一個函式，組合表逐格對過",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
     }
   ]
 }
