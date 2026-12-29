@@ -180,6 +180,56 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
       "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+    },
+    {
+      "id": "PE-RENT-1816",
+      "trigger_condition": "PermissionRequest hook 用 git rev-parse --show-toplevel 依工作目錄找腳本；工作目錄在另一個放了同路徑腳本的 repo 時執行那一支，它能回傳放行",
+      "root_cause": "沿用同一設定檔其他 hook 的找腳本寫法，沒有考慮這個事件的輸出能放行；原測試只在 repo 根目錄執行",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1820",
+      "trigger_condition": "更新程式從捷徑路徑執行時，判斷「是不是直接執行」的比對不成立，什麼都沒做就以 0 結束，外層把 0 當成更新成功",
+      "root_cause": "比對路徑時沒有先解開捷徑；而且用 0 當成功的代碼，分不出「做完了」和「什麼都沒做」",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1821",
+      "trigger_condition": "更新看板時七個檔逐一替換，換到一半被強制關掉或磁碟一直是滿的，留下新舊混搭；上次成功的時間比看板先換（#1820 盲審退回）",
+      "root_cause": "只想到單一檔案不能寫一半，沒有把七個檔當成一套；測試只試三個位置、寫入失敗只發生一次，而且沒有比對其他檔",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1822",
+      "trigger_condition": "update.sh 把設定檔當程式執行，設定檔語法錯或寫了 exit，或外層收到結束訊號，結束碼不是 0，排程當成沒事（#1820 盲審退回）",
+      "root_cause": "只防了裡面那支程式當掉，沒有把外層自己提早結束算進去",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1823",
+      "trigger_condition": "看鎖檔多舊決定能不能接手：甲讀到舊鎖後停住，乙接手，甲再把乙的新鎖搬走，丙又拿到，兩個同時更新（#1820 第二次盲審退回）",
+      "root_cause": "「讀到舊鎖」和「搬走它」是兩個動作，中間可能已經換人；競搶測試只靠六個程序碰運氣，沒有固定重現順序",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
     }
   ]
 }
