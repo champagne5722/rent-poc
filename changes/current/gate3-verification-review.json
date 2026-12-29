@@ -6,7 +6,7 @@
     {
       "item": "會失敗的測試先寫，修正前失敗",
       "status": "verified",
-      "proof_ref": "第一輪 commit d2acd97：40 項裡 37 項失敗。第一次隔離盲審退回後 commit 0fe9259：48 項裡 20 項失敗，原因都是該擋卻記進去、分不清說成不符、migration 中止或訊息缺金額。第二次退回後 commit 195e7b0：212 項裡 15 項失敗，其中 3 項是盤點的類別改名；自己再看一次時補的 1 項也是先失敗再修（commit c44d710）。第三次退回後 commit 7a11f42：新增 3 項，2 項失敗。第四次退回後 commit cf64a1e：兩個檔 31 項裡 15 項失敗；只補盤點、還沒改補記時，走 webhook 的 4 項仍失敗，回的是缺簽約日。"
+      "proof_ref": "第一輪 commit d2acd97：40 項裡 37 項失敗。第一次隔離盲審退回後 commit 0fe9259：48 項裡 20 項失敗，原因都是該擋卻記進去、分不清說成不符、migration 中止或訊息缺金額。第二次退回後 commit 195e7b0：212 項裡 15 項失敗，其中 3 項是盤點的類別改名；自己再看一次時補的 1 項也是先失敗再修（commit c44d710）。第三次退回後 commit 7a11f42：新增 3 項，2 項失敗。第四次退回後 commit cf64a1e：兩個檔 31 項裡 15 項失敗；只補盤點、還沒改補記時，走 webhook 的 4 項仍失敗，回的是缺簽約日。 第五次退回後 commit d9c8787：104 項裡 18 項失敗，其中 1 項（兩位都有簽署時間的補償排程）是測試自己寫錯合約狀態，改正後在舊程式上本來就會過，不算證據；另外兩項補償排程的情境也有同一個錯，改正後換回舊的查詢重跑，仍然失敗。之後 commit 62ac0a3 補模擬入口的 1 項，也是先失敗再修。"
     },
     {
       "item": "資料庫在提交時驗入帳確認和分錄是同一筆：用途、金額、收款帳戶、科目、日期任一不同，或缺一邊，都拒絕；明細與入帳確認誰先寫都可以；讀不到最新餘額的隔離等級拒絕",
@@ -19,6 +19,31 @@
       "proof_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts「點點簽」兩項，事件都走 webhook 入口（驗簽、inbox、套用），入帳走正式的 route：雙方簽完後，晚到的時間無效、較早、較晚、別人的事件都不改簽約日；全部完成先到時缺簽約日，無效的事件不算，有效的晚到後補得上，重送不受影響。src/lib/signing-module/module.test.ts：先記下的時間不被輪到他時的另一則事件改掉。更新之前填了完成時間或處理時間、之後才收到有效事件的（同一個檔「更新之前填了別的時間」6 項）：換成事件的時間，入帳恢復、盤點改判，既有的帳逐列比對不變；別人的、沒帶時間的、時間無效的事件不算，之後的事件不再改；排在無效事件後面、由排程處理的也一樣。個別事件在更新之前就收過的，仍算缺簽約日，人工改成那則事件的時間後能入帳。舊值是測試照基準版的填法放進去的，不是真的舊資料。舊資料沒有事件可對的，算缺簽約日（confirm-receipt-limits.pglite.test.ts、receipt-limits-schema.test.ts）。服務商的事件是照格式模擬，沒有接真實的點點簽。"
     },
     {
+      "item": "Email 只在寫進資料庫時正規化一次，程式與資料庫都直接比相等；既有的事件與簽署人一併正規化，原值另存",
+      "status": "verified",
+      "proof_ref": "contracts.receipt-date.route.test.ts：普通空格、Tab、換行與全形空格、大小寫四種寫法，各驗事件寫法不同、簽署人寫法不同、完成後才補記三種情況，走 webhook 到登錄入帳。receipt-limits-schema.test.ts：既有的列改寫、原值留存，並逐字元對照資料庫去掉的空白和程式送簽前檢查用的相同。"
+    },
+    {
+      "item": "補償排程看系統最近一次處理到這件簽署的時間，不從簽署時間推",
+      "status": "verified",
+      "proof_ref": "contracts.receipt-date.route.test.ts：15 天前送簽、20 分鐘前才簽完，簽署時間都沒有、前有後無、都有三種，驗到排程查得到、合約完成、開帳。module.reconcile.test.ts：處理未滿 10 分鐘與超過 14 天的不查。服務商的回應是模擬的。"
+    },
+    {
+      "item": "模擬簽署和正式服務商用同一個判斷；模擬入口收到全部完成時先逐一簽完",
+      "status": "verified",
+      "proof_ref": "contracts.receipt-date.route.test.ts：更新之前只有完成時間的模擬簽署缺簽約日、盤點列 1 件、登錄 409，逐人簽的照收；模擬入口只送全部完成時每一位都有事件，當天能入帳。sublease-consent 種子改成逐人簽。"
+    },
+    {
+      "item": "包租文件頁的線上簽約日和入帳讀同一個資料庫函式",
+      "status": "verified",
+      "proof_ref": "src/lib/contract-doc/member-load.test.ts、derive.test.ts：業者與屋主看到同一個值，沒有個別簽署依據時不顯示。紙本與範本 v4 照舊顯示立約日，不在這張改。"
+    },
+    {
+      "item": "租金的一部分記預收：走正式的入帳配置",
+      "status": "verified",
+      "proof_ref": "receipt-limits-schema.test.ts：改由正式的登錄入帳函式配置，不再直接寫分錄。"
+    },
+    {
       "item": "正式程式不使用 SET CONSTRAINTS",
       "status": "verified",
       "proof_ref": "src/lib/pg/set-constraints.guard.test.ts 掃 src、scripts 與 db/migrations。"
@@ -26,7 +51,7 @@
     {
       "item": "盤點另數已開帳但缺簽約日的案件，含還沒有入帳的，只印件數",
       "status": "verified",
-      "proof_ref": "src/lib/pg/receipt-limits-schema.test.ts：有入帳 2 件、零入帳 2 件，分在兩個組織，部署時印出合計 4；簽好的案件不算。"
+      "proof_ref": "src/lib/pg/receipt-limits-schema.test.ts：有入帳 3 件（含只送全部完成的模擬簽署）、零入帳 2 件，分在兩個組織，部署時印出合計 5；簽好的案件不算。"
     },
     {
       "item": "有簽約日、沒有租約開始日與期別：盤點列分不清；登錄時請人補，補上後同一張表單能再送",
@@ -76,12 +101,12 @@
     {
       "item": "完整 CI，手動執行，不部署",
       "status": "verified",
-      "proof_ref": "執行編號 [52467402096](https://github.com/champagne5722/rent-poc/actions/runs/52467402096)，commit fe3a87c3（最後的程式 commit 是 3c0220aa，之後只改 changes/），成功，部署略過。12 片合計 28,352 項通過、0 項失敗、9 項略過；其中真實 PostgreSQL 18 有 102 個檔、1,988 項通過，沒有略過。第一次執行時第 3 片超過 20 分鐘上限被中止、沒有測試失敗，只重跑那次執行後通過。型別檢查與 lint 通過。"
+      "proof_ref": "執行編號 [52521573477](https://github.com/champagne5722/rent-poc/actions/runs/52521573477)，commit dc6e208（最後的程式 commit 是 dc6e208，之後只改 changes/），成功，部署略過。12 片合計 28,376 項通過、0 項失敗、9 項略過；其中真實 PostgreSQL 18 有 102 個檔、1,988 項通過，沒有略過。前一次執行（52518804924）有一個測試檔失敗：夾具直接寫簽署人、沒有寫「已簽」事件，補上後重跑通過。型別檢查與 lint 通過。"
     },
     {
       "item": "npm run verify：在本機沒有跑完",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "在 commit fe3a87c3 執行（程式和 3c0220aa 相同），沒有跑完，不算通過。型別檢查通過；vitest 跑到排程的 25 分鐘上限被強制結束，node 測試與 lint 沒有輪到。另外單獨跑過：這次動到的測試檔與簽署模組的測試通過，改到的 4 個檔 lint 通過。以完整 CI 為準。"
+      "proof_ref": "在 commit `dc6e208` 執行，沒有跑完，不算通過。型別檢查通過；vitest 跑到排程的 25 分鐘上限被強制結束，node 測試與 lint 沒有輪到。另外單獨跑過這次動到的測試檔與用到模擬簽署入口的測試。以完整 CI 為準。"
     },
     {
       "item": "補登租約的正式入口",
@@ -89,9 +114,14 @@
       "proof_ref": "入口還沒做（#1752），沒有東西可以走。舊約的邊界用「租約先開始、之後才在平台簽」驗。"
     },
     {
+      "item": "送簽時 Email 大寫、之後用小寫取得簽署連結或重寄",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "資料庫存小寫，之後的請求也用小寫。文件記載點點簽自己會轉成小寫，沒有對真的沙盒試過。"
+    },
+    {
       "item": "示範站現有資料的不符筆數",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端環境連不到示範站資料庫，沒有數。migration 0622 部署時會印出七類的筆數，不改寫。種子的 0 筆不能代替這個數字。"
+      "proof_ref": "雲端環境連不到示範站資料庫，沒有數。migration 0622 部署時會印出七類的筆數，不改寫。種子的 0 筆不能代替這個數字。 示範站更新之前的模擬合約沒有個別事件，部署後會列為缺簽約日、不能登錄新的入帳，重建示範資料才會恢復。"
     },
     {
       "item": "日常使用：約定押金填錯、簽約日登錯或缺租約開始日而款項已收、簽約前的定金與之後對帳、累計已收和餘額不同、補資料的步驟",
@@ -175,7 +205,7 @@
     },
     {
       "ceo_requirement": "簽約日只採當事人自己的簽署時間，晚到要補，拿不到請人補，盤點也這樣分",
-      "delivered_evidence": "contracts.receipt-date.route.test.ts、module.test.ts、confirm-receipt-limits.pglite.test.ts、receipt-limits-schema.test.ts。修正前被完成時間頂替的舊資料：點點簽算缺簽約日，之後到的有效事件會自動換掉它，更新之前就收過的由人補；模擬簽署分不出來",
+      "delivered_evidence": "contracts.receipt-date.route.test.ts、module.test.ts、confirm-receipt-limits.pglite.test.ts、receipt-limits-schema.test.ts。修正前被完成時間頂替的舊資料，不分服務商都算缺簽約日，之後到的有效事件會自動換掉它，更新之前就收過的由人補",
       "status": "honestly_limited"
     },
     {
