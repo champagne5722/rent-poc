@@ -103,15 +103,30 @@ const AFTER_CANCEL = {
 };
 const PENDING = { code: 'periods_pending_cancellation', terminationDate: TERMINATION, periodKeys: ['2026-12', '2027-01'], allocated: 60000 };
 
-const setCase = (caseId: string, patch: { state: string; termEnd?: string }) =>
+const setCase = (caseId: string, patch: { state: string; termStart?: string; termEnd?: string }) =>
   kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-    await db.query(`UPDATE org.cases SET state = $2, term_end = coalesce($3::date, term_end) WHERE id = $1`, [caseId, patch.state, patch.termEnd ?? null]);
+    await db.query(`UPDATE org.cases SET state = $2, term_start = coalesce($3::date, term_start), term_end = coalesce($4::date, term_end) WHERE id = $1`, [
+      caseId,
+      patch.state,
+      patch.termStart ?? null,
+      patch.termEnd ?? null,
+    ]);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
 
-/** 開帳、預繳三期 9 萬（prepaid 是 false 時一元都沒收），記下提前終止（終止日在第一期內）。案件的狀態由呼叫端另外設。 */
-async function prepayAndTerminate(caseId: string, options: { terminate?: boolean; prepaid?: boolean } = {}): Promise<void> {
+interface SeedOptions {
+  /** false 時不記提前終止。 */
+  terminate?: boolean;
+  /** false 時一元都沒收。 */
+  prepaid?: boolean;
+  /** false 時不開帳，案件沒有任何應收期別（舊租約）。 */
+  ledger?: boolean;
+}
+
+/** 開帳、預繳三期 9 萬，記下提前終止（終止日在第一期內）。案件的狀態由呼叫端另外設。 */
+async function prepayAndTerminate(caseId: string, options: SeedOptions = {}): Promise<void> {
+  if (options.ledger === false) return;
   await inA(async (tx) => {
     await openCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
     const account = await registerPaymentAccount(tx, { name: '收款帳戶', holderKind: 'lessor', holderName: '某人', method: 'bank', bankCode: '812', accountLast4: '0123' }, TEST_PARTY_ID);
@@ -128,7 +143,7 @@ async function prepayAndTerminate(caseId: string, options: { terminate?: boolean
 }
 
 /** 委託生效（屋主是王先生），業者在受託的單位上建代管的租賃案件，預繳三期後提前終止，停在指定的狀態。 */
-async function seedManaged(options: { scopes?: Scope[]; state: 'move_out' | 'settling' | 'active'; terminate?: boolean; prepaid?: boolean }): Promise<{ caseId: string; mandate: ActiveMandate }> {
+async function seedManaged(options: SeedOptions & { scopes?: Scope[]; state: 'move_out' | 'settling' | 'active' }): Promise<{ caseId: string; mandate: ActiveMandate }> {
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
   const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: options.scopes ?? ALL_SCOPES });
   asPractice();
@@ -136,20 +151,20 @@ async function seedManaged(options: { scopes?: Scope[]; state: 'move_out' | 'set
   expect(res.status).toBe(201);
   const caseId = ((await json(res)).data as { case_id: string }).case_id;
   await setCase(caseId, { state: 'active' });
-  await prepayAndTerminate(caseId, { terminate: options.terminate, prepaid: options.prepaid });
+  await prepayAndTerminate(caseId, options);
   await setCase(caseId, { state: options.state });
   return { caseId, mandate };
 }
 
 /** 業者因為已接受的包租申請建包租案件（屋主是 lessor），預繳三期後提前終止，租期昨天已過。 */
-async function seedMaster(state: 'move_out' | 'settling' | 'active', options: { terminate?: boolean } = {}): Promise<string> {
+async function seedMaster(state: 'move_out' | 'settling' | 'active', options: SeedOptions = {}): Promise<string> {
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
   asPractice();
   const res = await createContract(jsonReq('POST', { property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId }));
   expect(res.status).toBe(201);
   const caseId = ((await json(res)).data as { case_id: string }).case_id;
   await setCase(caseId, { state: 'active' });
-  await prepayAndTerminate(caseId, { terminate: options.terminate });
+  await prepayAndTerminate(caseId, options);
   await setCase(caseId, { state, termEnd: taipeiDay(-1) });
   return caseId;
 }
@@ -531,6 +546,114 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
     expect((await settle(caseId)).status).toBe(201);
     expect(await closedPayload(caseId)).toMatchObject({ endSource: 'expiry' });
     expect(await history(caseId)).toEqual([{ end_reason: 'expiry', end_reason_text: null, period_end: await termEndOf(caseId) }]);
+  });
+
+  // 第三次盲審：從「結束此案件」直接結案時，以前履歷只記出口（移交、屋主結束），期間留到原租期迄日。
+  // 誰從哪個出口結案另外留在結案事件（種類、via、按的人）與稽核（by），不佔用履歷的結束原因。
+  describe('從「結束此案件」直接結案：履歷記實際搬走的日期與提前終止的原因，誰從哪個出口結案另外保留', () => {
+    const MOVED_OUT_EARLY = [{ period_end: TERMINATION, end_reason: 'early_termination', end_reason_text: '承租人調職' }];
+    /** 誰從哪個出口結案：結案事件的種類與按的人，加上稽核的結束方。 */
+    const exitOf = async (caseId: string) => {
+      const event = (
+        await inA((tx) => tx.query<{ type: string; via: string | null; actor: string }>(`SELECT type, payload ->> 'via' AS via, actor_party_id AS actor FROM org.case_events WHERE case_id = $1 AND to_state = 'closed'`, [caseId]))
+      ).rows;
+      const audit = await inA((tx) => tx.query<{ by: string }>(`SELECT payload ->> 'by' AS by FROM audit.events WHERE action = 'case.release' AND object_id = $1`, [caseId]));
+      return { event, by: audit.rows.map((r) => r.by) };
+    };
+    /** 業者在案件詳情看到的結束來源。 */
+    const endSourceOf = async (caseId: string) => {
+      asPractice();
+      const loaded = await loadCaseDetailNext(caseId);
+      if (loaded.kind !== 'ok') throw new Error(`案件詳情讀不到：${loaded.kind}`);
+      return loaded.detail.endSource;
+    };
+
+    it.each([
+      ['業者的管理員', () => asPractice('admin'), { event: [{ type: 'handed_over', via: null, actor: TEST_PARTY_ID }], by: ['host_org'] }],
+      ['屋主', () => asParty(WANG), { event: [{ type: 'handed_over', via: null, actor: WANG }], by: ['lessor'] }],
+    ])('委託已失效的代管租賃，由%s結束', async (_name, signIn, exit) => {
+      const { caseId, mandate } = await seedManaged({ state: 'active', terminate: false });
+      await writeEvents(caseId, [{ type: 'move_out_started', payload: EARLY }]);
+      await setCase(caseId, { state: 'move_out', termEnd: '2027-01-31' });
+      await endMandate(mandate.caseId);
+      asParty(WANG);
+      expect((await cancel(caseId)).status).toBe(200);
+      signIn();
+      expect((await release(caseId)).status).toBe(200);
+      expect(await history(caseId)).toEqual(MOVED_OUT_EARLY);
+      expect(await exitOf(caseId)).toEqual(exit);
+      expect(await endSourceOf(caseId)).toBe('early_termination');
+      expect(await books(caseId)).toEqual(AFTER_CANCEL);
+    });
+
+    it.each(['move_out', 'settling'] as const)('等到原租期屆滿的包租（%s），由屋主結束', async (state) => {
+      const caseId = await seedMaster('active', { terminate: false });
+      await writeEvents(caseId, [{ type: 'move_out_started', payload: EARLY }]);
+      await setCase(caseId, { state });
+      asOwnerOrg();
+      expect((await cancel(caseId)).status).toBe(200);
+      expect((await release(caseId)).status).toBe(200);
+      expect(await history(caseId)).toEqual(MOVED_OUT_EARLY);
+      expect(await exitOf(caseId)).toEqual({ event: [{ type: 'closed', via: 'owner_release', actor: WANG }], by: ['lessor'] });
+      expect(await endSourceOf(caseId)).toBe('early_termination');
+      expect(await books(caseId)).toEqual(AFTER_CANCEL);
+    });
+
+    it('發起退租記的是到期：結束原因是到期，迄日是租期迄日', async () => {
+      const caseId = await seedMaster('active', { terminate: false });
+      await writeEvents(caseId, [{ type: 'move_out_started', payload: { endReason: 'expiry' } }]);
+      await setCase(caseId, { state: 'move_out' });
+      asOwnerOrg();
+      expect((await release(caseId)).status).toBe(200);
+      expect(await history(caseId)).toEqual([{ period_end: await termEndOf(caseId), end_reason: 'expiry', end_reason_text: null }]);
+      expect(await endSourceOf(caseId)).toBe('expiry');
+    });
+
+    it('沒有有效的發起退租（取消過退租）：履歷照舊記出口，迄日是租期迄日，案件沒有結束來源', async () => {
+      const { caseId, mandate } = await seedManaged({ state: 'active', terminate: false });
+      await writeEvents(caseId, [{ type: 'move_out_started', payload: EARLY }, { type: 'move_out_cancelled' }]);
+      await setCase(caseId, { state: 'active', termEnd: '2027-01-31' });
+      await endMandate(mandate.caseId);
+      asPractice('admin');
+      expect((await release(caseId)).status).toBe(200);
+      expect(await history(caseId)).toEqual([{ period_end: '2027-01-31', end_reason: 'handover', end_reason_text: null }]);
+      expect(await endSourceOf(caseId)).toBeNull();
+    });
+  });
+
+  // 第三次盲審：以前先看有沒有期別要取消，沒有就放行，租期外的終止日會寫進履歷（把租期延長，或迄日早於起日）。
+  describe('舊資料的終止日不在租期內：不管有沒有待取消的期別，兩個結案入口都在寫入前擋下並說明', () => {
+    const TERM_START = '2026-11-01';
+    const seeded = {
+      '結算（代管租賃）': async (options: SeedOptions) => ({ caseId: (await seedManaged({ ...options, state: 'active' })).caseId, state: 'settling', signIn: asPractice, close: settle }),
+      '結束此案件（代管租賃）': async (options: SeedOptions) => {
+        const { caseId, mandate } = await seedManaged({ ...options, state: 'active' });
+        await endMandate(mandate.caseId);
+        return { caseId, state: 'move_out', signIn: () => asParty(WANG), close: release };
+      },
+      '結束此案件（包租）': async (options: SeedOptions) => ({ caseId: await seedMaster('active', options), state: 'move_out', signIn: asOwnerOrg, close: release }),
+    };
+    it.each(
+      Object.entries(seeded).flatMap(([entry, seed]) => [
+        { entry, seed, name: '晚於租期迄日，之後沒有期別要取消', date: '2027-03-01', ledger: true },
+        { entry, seed, name: '早於租期起日，案件沒有任何期別', date: '2026-10-01', ledger: false },
+      ]),
+    )('$entry：$name', async ({ seed, date, ledger }) => {
+      const { caseId, state, signIn, close } = await seed({ terminate: false, ledger });
+      await writeEvents(caseId, [{ type: 'move_out_started', payload: { ...EARLY, terminationDate: date } }]);
+      const termEnd = (await termEndOf(caseId)) ?? '2027-01-31';
+      await setCase(caseId, { state, termStart: TERM_START, termEnd });
+      const before = await books(caseId);
+      signIn();
+      const blocked = await close(caseId);
+      expect(blocked.status).toBe(409);
+      const body = await json(blocked);
+      expect(body).toMatchObject({ code: 'termination_date_unusable', problem: 'out_of_term', terminationDate: date, termStart: TERM_START, termEnd });
+      expect(body.error).toContain(`終止日（${date}）不在租期內（${TERM_START} 至 ${termEnd}）`);
+      expect(await stateOf(caseId)).toBe(state);
+      expect(await history(caseId)).toEqual([]);
+      expect(await books(caseId)).toEqual(before);
+    });
   });
 
   it.each([

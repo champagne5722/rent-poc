@@ -169,12 +169,23 @@ describe('系統外結算遇到還沒取消的應收期別（#1784）', () => {
       expect(await stateOf(caseId)).toBe('settling');
     });
 
-    it('記下的終止日晚於租期結束：之後沒有任何期別，沒有東西要取消，不擋', async () => {
+    it('記下的終止日晚於租期結束：之後沒有期別要取消，也擋下並說明；不擋的話，履歷會用這一天把租期延長', async () => {
       const caseId = await inOrg((tx) => seedLedgerCase(tx, org.orgId));
       await receive(caseId, 'rent', 90000);
       await inOrg((tx) => moveToSettling(tx, caseId, '2027-03-01'));
+      const before = await facts(caseId);
+      expect(await settle(caseId)).toEqual({
+        ok: false,
+        failure: { reason: 'termination_date_unusable', problem: 'out_of_term', terminationDate: '2027-03-01', termStart: '2026-11-01', termEnd: '2027-01-31' },
+      });
+      expect(await stateOf(caseId)).toBe('settling');
+      expect(await facts(caseId)).toEqual(before);
+    });
+
+    it('終止日就是租期最後一天：在租期內，沒有期別要取消，不擋', async () => {
+      const caseId = await inOrg((tx) => seedLedgerCase(tx, org.orgId));
+      await inOrg((tx) => moveToSettling(tx, caseId, '2027-01-31'));
       expect((await settle(caseId)).ok).toBe(true);
-      expect((await facts(caseId)).balances).toEqual({ 'asset.bank': 90000, 'income.rent': 90000 });
     });
 
     it('對外的回應：409 termination_date_unusable，寫出記下的終止日、租期與目前沒有更正入口', async () => {
