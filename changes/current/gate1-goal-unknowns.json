@@ -69,10 +69,10 @@
     "author_model": "Anthropic Claude",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "開發機記憶體比較大的人想開更多，現在本機一律被擋。處置：訊息寫明改交 CI；要量更多同時執行數時得在指令前明確設 CI=true，列為限制。",
+      "frontline_opponent": "開發機記憶體比較大的人想開更多，現在本機一律被擋。處置：訊息寫明改交 CI。要量更多同時執行數時，在 CI 或有獨立記憶體上限與監看的環境量，不在開發機設 CI=true：scripts/heavy.sh 看到 CI=true 也會跳過排程與記憶體監看，等於兩道防護一起關掉，可能把整台機器的記憶體用完。",
       "extreme_edge_tester": "--maxWorkers=0、非數字、百分比、--max-workers 拼法、環境變數與命令列同時給。處置：檢查 Vitest 解析後的值，不比對字串；0 與拼法變形有測試。百分比換算後的值照同一條件判斷。",
       "system_reality_checker": "Vitest 升版可能改掉 configureVitest 掛鉤或 maxWorkers 的解析；排程上限或測試檔大小改變後，2 可能不再合適。處置：測試用真的設定檔啟動 vitest，掛鉤失效時測試會失敗；重量的時機寫在常數旁。",
-      "business_guardrail_auditor": "repo 公開；改動不含個資、金鑰與本機路徑。CI=true 是放行條件，任何人都能自己設，這個檢查防的是失手，不是防蓄意。"
+      "business_guardrail_auditor": "repo 公開；改動不含個資、金鑰與本機路徑。CI=true 是放行條件，任何人都能自己設，這個檢查防的是失手，不是防蓄意。整個換掉設定檔（--config）而不載入這個檢查時也擋不到，列在不處理的範圍。"
     },
     "top_unknowns": [
       {
