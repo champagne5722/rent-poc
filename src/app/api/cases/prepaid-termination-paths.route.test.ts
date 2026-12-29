@@ -567,11 +567,11 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
 
   // 第四次盲審：包租業者上線前更正過知悉日（取消退租再發起一次），通知期限跟著變。這兩項只記在事件裡，結案、帳與履歷都不用它們，
   // 所以兩次的終止日、結束原因與原因文字相同時就是同一個終止，不是待人確認。
-  describe('上線前取消退租再發起一次的包租案件：只看結案、帳與履歷採用的內容相不相同', () => {
+  describe('上線前取消退租再發起一次：只看結案、帳與履歷採用的內容相不相同', () => {
     const FIRST = { endReason: 'early_termination', terminationDate: TERMINATION, reason: '屋主收回自住', terminatedByLessor: true, knownOn: '2026-11-03' };
     /** 發起、取消、再發起都走正式的入口，事件是上線前的格式（沒有寫入序號）。預繳三期 9 萬。 */
-    async function restarted(second: Record<string, unknown>, state: 'move_out' | 'settling'): Promise<string> {
-      const caseId = await seedMaster('active', { terminate: false });
+    async function restarted(second: Record<string, unknown>, { state, managed }: { state: 'move_out' | 'settling'; managed?: boolean }): Promise<string> {
+      const { caseId, mandate } = managed ? await seedManaged({ state: 'active', terminate: false }) : { caseId: await seedMaster('active', { terminate: false }), mandate: null };
       asPractice();
       await withLegacyEvents(
         (sql) => kit.asOwner((db) => db.exec(sql)),
@@ -582,13 +582,14 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
         },
       );
       await setCase(caseId, { state });
+      if (mandate) await endMandate(mandate.caseId);
       return caseId;
     }
     const startedEvents = async (caseId: string) =>
       (
         await inA((tx) =>
-          tx.query<{ seq: string | null; known: string; deadline: string }>(
-            `SELECT seq, payload ->> 'knownOn' AS known, payload ->> 'subleaseNoticeDeadline' AS deadline FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started' ORDER BY 2`,
+          tx.query<{ seq: string | null; known: string }>(
+            `SELECT seq, payload ->> 'knownOn' AS known FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started' ORDER BY 2`,
             [caseId],
           ),
         )
@@ -598,18 +599,20 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
       asPractice();
       return (await json(await getSettlement(jsonReq('GET'), ids(caseId)))).meta.terminationDate;
     };
-    const byOwner = { signIn: asOwnerOrg, close: release, closed: 200, event: { type: 'closed', via: 'owner_release', actor: WANG }, by: ['lessor'] };
-    const byPractice = { signIn: () => asPractice(), close: settle, closed: 201, event: { type: 'closed', via: null, actor: TEST_PARTY_ID }, by: [] as string[] };
+    const masterByOwner = { signIn: asOwnerOrg, close: release, closed: 200, event: { type: 'closed', via: 'owner_release', actor: WANG }, by: ['lessor'] };
+    /** 案件從這兩種狀態走得到的每一個結案入口。 */
+    const exits = [
+      { exit: '包租，退租中，屋主「結束此案件」', state: 'move_out' as const, ...masterByOwner },
+      { exit: '包租，結算中，屋主「結束此案件」', state: 'settling' as const, ...masterByOwner },
+      { exit: '包租，結算中，業者結算', state: 'settling' as const, signIn: () => asPractice(), close: settle, closed: 201, event: { type: 'closed', via: null, actor: TEST_PARTY_ID }, by: [] as string[] },
+      { exit: '委託已失效的代管租賃，退租中，屋主「結束此案件」', state: 'move_out' as const, managed: true, signIn: () => asParty(WANG), close: release, closed: 200, event: { type: 'handed_over', via: null, actor: WANG }, by: ['lessor'] },
+    ];
 
-    it.each([
-      { name: '退租中，屋主「結束此案件」', state: 'move_out' as const, ...byOwner },
-      { name: '結算中，屋主「結束此案件」', state: 'settling' as const, ...byOwner },
-      { name: '結算中，業者結算', state: 'settling' as const, ...byPractice },
-    ])('只更正知悉日（$name）：讀得到終止日，取消與結案都成立，履歷與帳照這個終止日', async ({ state, signIn, close, closed, event, by }) => {
-      const caseId = await restarted({ ...FIRST, knownOn: '2026-11-04' }, state);
+    it.each(exits)('只更正知悉日（$exit）：讀得到終止日，取消與結案都成立，履歷與帳照這個終止日', async ({ signIn, close, closed, event, by, ...seed }) => {
+      const caseId = await restarted({ ...FIRST, knownOn: '2026-11-04' }, seed);
       expect(await startedEvents(caseId)).toEqual([
-        { seq: null, known: '2026-11-03', deadline: '2026-11-08' },
-        { seq: null, known: '2026-11-04', deadline: '2026-11-09' },
+        { seq: null, known: '2026-11-03' },
+        { seq: null, known: '2026-11-04' },
       ]);
       expect(await settlementDate(caseId)).toBe(TERMINATION);
       signIn();
@@ -633,12 +636,9 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
         { name: '終止日不同', second: { ...FIRST, terminationDate: '2026-12-20' } },
         { name: '原因文字不同', second: { ...FIRST, reason: '雙方合意終止' } },
         { name: '結束原因不同', second: { endReason: 'expiry' } },
-      ].flatMap((c) => [
-        { ...c, entry: '退租中，屋主「結束此案件」', state: 'move_out' as const, ...byOwner },
-        { ...c, entry: '結算中，業者結算', state: 'settling' as const, ...byPractice },
-      ]),
-    )('$name（$entry）：維持待人確認，取消與結案都擋下，帳與履歷不動', async ({ second, state, signIn, close }) => {
-      const caseId = await restarted(second, state);
+      ].flatMap((c) => exits.map((e) => ({ ...c, ...e }))),
+    )('$name（$exit）：維持待人確認，取消與結案都擋下，帳與履歷不動', async ({ second, signIn, close, ...seed }) => {
+      const caseId = await restarted(second, seed);
       expect(await settlementDate(caseId)).toBeNull();
       signIn();
       expect(await cancelStatus(caseId)).toMatchObject({ data: { terminationDate: null, pending: null } });
@@ -649,9 +649,25 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
       const body = await json(blocked);
       expect(body).toMatchObject({ code: 'termination_date_unusable', problem: 'unconfirmed' });
       expect(body.error).toContain('結束原因、原因文字或終止日不同');
-      expect(await stateOf(caseId)).toBe(state);
+      expect(await stateOf(caseId)).toBe(seed.state);
       expect(await books(caseId)).toEqual(BEFORE_CANCEL);
       expect(await history(caseId)).toEqual([]);
+    });
+
+    it.each([
+      { name: '只差知悉日', second: { ...FIRST, knownOn: '2026-11-04' }, before: TERMINATION },
+      { name: '終止日不同，待人確認', second: { ...FIRST, terminationDate: '2026-12-20' }, before: null },
+    ])('上線後在退租中取消退租、改一個終止日重新發起（舊事件$name）：以新的為準，舊的不再算數', async ({ second, before }) => {
+      const caseId = await restarted(second, { state: 'move_out' });
+      expect(await settlementDate(caseId)).toBe(before);
+      expect((await postCancelMoveOut(jsonReq('POST'), ids(caseId))).status).toBe(200);
+      expect(await settlementDate(caseId)).toBeNull();
+      expect((await postStartMoveOut(jsonReq('POST', { ...FIRST, terminationDate: '2026-12-10' }), ids(caseId))).status).toBe(200);
+      expect(await settlementDate(caseId)).toBe('2026-12-10');
+      asOwnerOrg();
+      expect(await json(await cancel(caseId, '2026-12-10'))).toMatchObject({ data: { cancelledPeriods: ['2027-01'], releasedToPrepaid: 30000 } });
+      expect((await release(caseId)).status).toBe(200);
+      expect(await history(caseId)).toEqual([{ end_reason: 'early_termination', end_reason_text: '屋主收回自住', period_end: '2026-12-10' }]);
     });
   });
 

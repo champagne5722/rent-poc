@@ -151,6 +151,13 @@ describe('哪一筆發起退租有效：單一來源（#1784）', () => {
     });
   });
 
+  it('舊事件只差附帶欄位，而終止日不在租期內：說的是不在租期內，不是先後確定不了', async () => {
+    const late = (knownOn: string) => ({ ...early('2027-03-01'), knownOn });
+    const caseId = await seeded(legacy(['start', late('2026-11-03')], ['cancel'], ['start', late('2026-11-04')]));
+    expect(await settle(caseId)).toMatchObject({ ok: false, failure: { reason: 'termination_date_unusable', problem: 'out_of_term', terminationDate: '2027-03-01' } });
+    expect(await stateOf(caseId)).toBe('settling');
+  });
+
   describe('結案事件的來源和期別的判定採同一筆', () => {
     it('先登記到期、取消退租、再登記提前終止，後一筆的時間與編號都比較早：取消照提前終止，結案事件的來源也是提前終止', async () => {
       const caseId = await seeded(fresh(['start', { endReason: 'expiry' }], ['cancel'], ['start', early(D1)]));
