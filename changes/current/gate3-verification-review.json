@@ -6,7 +6,7 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "Node 26.15.1。node 測試（scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench）在這個 commit 的內容上跑：1336 項，1329 項通過、0 失敗、7 項略過（其中 2 項是看板的畫面測試，這裡沒有安裝套件）。三支 shell 測試在 57e996bd 跑（之後沒有改它們測的檔）：heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
+      "proof_ref": "Node 26.15.1。node 測試（scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench）在這個 commit 的內容上跑：1383 項，1376 項通過、0 失敗、7 項略過（其中 2 項是看板的畫面測試，這裡沒有安裝套件）。三支 shell 測試在 57e996bd 跑（之後沒有改它們測的檔）：heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
     },
     {
       "item": "pg-test.test.sh 的 kill -9 一項",
@@ -49,9 +49,9 @@
       "proof_ref": "PR 1804 留言 8149840531。改了：來源改成七種並把第二層改成公告事項、範本不是其中一層；民法第 425 條的要件改寫成「已交付、承租人占有中」；事件表第 4、9、11 列的來源；不做清單拿掉手機應用程式、土地與其他資產類別改成只留位置；六個手冊檔還原留給 PR 1778；第一張與第四張草案圖重新匯出，替代檢查四張都通過（共 143 段文字）。查證過的出處：#1766 的本文、ADR-0005 存在、ADR-0092 決議 5、PR 1778 的 diff 已涵蓋那六個手冊檔的同一批行"
     },
     {
-      "item": "併入 dev 四次（3ac92c21 含 #1811；84b10b7d 含 #1816；ea034f9a 含 #1822；3381e906 含 #1820 的看板）",
+      "item": "併入 dev 五次（#1811、#1816、#1822、#1820 的看板、#1748 的法規查證）",
       "status": "verified",
-      "proof_ref": "dev 的推送讓這張 PR 出現合併衝突。把 dev 併進分支：估值詞條與對照表取 dev 的版本，changes/current 留本分支的，dev 的 PE-RENT-1811 結轉到 changes/error-history.json。PRODUCT.md 的估值從「等使用者確認」改成「要做，已定、還沒做（#1812）」。併入後 node 測試重跑的結果寫在第一項。第二次（84b10b7d）只有 changes/current 衝突：留本分支的，dev 的 PE-RENT-1816 結轉到 changes/error-history.json；#1816 改的是 .claude/settings.json、scripts/hooks 與 docs/agents/implementing.md，和這張改的檔不重疊，名詞表沒有變、指紋不變。第三次（ea034f9a）也只有 changes/current 衝突：留本分支的；#1822 改的是 vitest.config.ts 與 src/lib/vitest-workers.test.ts，它的第 4 關錯誤 PE-RENT-012 已由 #1822 自己更新在 changes/error-history.json，不必結轉。第四次（3381e906）：changes/current 留本分支的；changes/error-history.json 以 dev 為底，補上這張結轉的 PE-RENT-1811，再結轉 dev 的 PE-RENT-1820 到 1823，編號沒有重複"
+      "proof_ref": "dev 的推送讓這張 PR 出現合併衝突。把 dev 併進分支：估值詞條與對照表取 dev 的版本，changes/current 留本分支的，dev 的 PE-RENT-1811 結轉到 changes/error-history.json。PRODUCT.md 的估值從「等使用者確認」改成「要做，已定、還沒做（#1812）」。併入後 node 測試重跑的結果寫在第一項。第二次（84b10b7d）只有 changes/current 衝突：留本分支的，dev 的 PE-RENT-1816 結轉到 changes/error-history.json；#1816 改的是 .claude/settings.json、scripts/hooks 與 docs/agents/implementing.md，和這張改的檔不重疊，名詞表沒有變、指紋不變。第三次（ea034f9a）也只有 changes/current 衝突：留本分支的；#1822 改的是 vitest.config.ts 與 src/lib/vitest-workers.test.ts，它的第 4 關錯誤 PE-RENT-012 已由 #1822 自己更新在 changes/error-history.json，不必結轉。第四次（3381e906）：changes/current 留本分支的；changes/error-history.json 以 dev 為底，補上這張結轉的 PE-RENT-1811，再結轉 dev 的 PE-RENT-1820 到 1823，編號沒有重複。第五次（b8b7ac02，含 #1748）：changes/current 留本分支的；changes/error-history.json 以 dev 為底，補回 dev 沒有的 PE-RENT-1811、PE-RENT-1820 到 1823。ADR-0126 併入後，PRODUCT.md 三處「在還沒併入的 PR 1749」改掉，來源分類改指到名詞表的「規則的來源」，加上條例只適用施行後合約的前提，「過戶日」換成「過戶登記完成的日期」。對過 PRODUCT.md 引的 ADR-0126 第 2 節、6.8、6.16 都在"
     },
     {
       "item": "看板測試跟著改，並有反例",

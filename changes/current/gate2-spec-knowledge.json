@@ -70,7 +70,7 @@
     {
       "module": "changes/error-history.json",
       "status": "modify",
-      "conflict_notes": "只結轉：dev 上 #1811、#1820 的第 4 關錯誤（PE-RENT-1811、PE-RENT-1820 到 1823）。既有的條目沒有改。"
+      "conflict_notes": "只結轉：dev 上沒有帶進來的 PE-RENT-1811、PE-RENT-1820 到 1823。既有的條目沒有改。"
     },
     {
       "module": "scripts/workbench/business-draft.json",
@@ -97,15 +97,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "756f768f4f53afd136bd285068761470ac22da14fcabd454d97405c6c520c36b"
+      "recorded_sha256": "8be1053ed2f25ad01df3b83cd5af3ee0a78683f322b7cf320c88d2e91400e959"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "756f768f4f53afd136bd285068761470ac22da14fcabd454d97405c6c520c36b"
+    "GLOSSARY.md": "8be1053ed2f25ad01df3b83cd5af3ee0a78683f322b7cf320c88d2e91400e959"
   },
-  "knowledge_baseline_note": "GLOSSARY.md 在這張 PR 改過兩個詞條：dev（3ac92c21）上的指紋是 a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af，改後是上面記的值。",
+  "knowledge_baseline_note": "GLOSSARY.md 在這張 PR 改過兩個詞條：dev（b8b7ac02，含 #1748 新增的規則的來源、易手日、限制登記等詞條）上的指紋是 c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350，改後是上面記的值。併入後重讀過新增的詞條：PRODUCT.md 的來源分類照「規則的來源」，並把「過戶日」這個避用詞換掉；這張的目標不受影響。",
   "triggers_external_benchmark": false,
   "skip_reason": "只整理已定的內容，沒有新模組或新流程。",
   "external_benchmark": null
