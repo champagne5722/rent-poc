@@ -76,7 +76,7 @@
     {
       "item": "npm run verify",
       "status": "verified",
-      "proof_ref": "執行中，結果由下一個 commit 補上"
+      "proof_ref": "在 f46f293 執行：型別檢查與 lint 通過；vitest 363 個檔、8,551 項通過、1,034 項略過（多為需要真實 PostgreSQL 的測試，由完整 CI 執行）；node 測試 1,252 項裡 1 項失敗、5 項略過，原因是本檔當時先寫了還沒有的結果。改填實際結果後重跑整組 node 測試，0 項失敗。同一個指令接著跑的 pg-test.test.sh 在執行的容器裡 79 項失敗 1 項（kill -9 那項）：容器回收被砍掉的行程較慢，最新 dev 的同一支腳本也失敗，這條分支沒有改 scripts；17875ac 的 script-tests 在 CI 通過"
     },
     {
       "item": "補登租約的正式入口",
