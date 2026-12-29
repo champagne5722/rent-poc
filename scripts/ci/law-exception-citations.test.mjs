@@ -1,5 +1,11 @@
-// PE-RENT-070 的自動檢查（#1748）：引了條號，卻沒寫同一條的但書或例外。同一種錯連續五次審查都出現。
+// PE-RENT-070 的自動檢查（#1748）：引了條號，卻沒寫同一條的但書或例外。同一種錯連續六次審查都出現。
 //
+// 三種檢查：
+//   一、例外：引用有但書的條文，同一段要寫出例外（RULES）。
+//   二、固定案例：退預收租金，「契約、終止原因、誰退、退給誰」對直接依據（REFUND_CASES）。三份文件的對照表要和它一樣，內文也要提到每一種有依據的情形。
+//   三、義務清單：查證全文第十節每一條都要指到 ADR-0126 真的有的規則，或寫不適用的理由。
+//
+// 以下說的是第一種。
 // 做法：RULES 是一張小表，每一筆記「引用哪一條 → 同一段至少要出現哪種字」，並附一句會被擋下的例句。
 //   「同一段」是檔案裡的一行：表格一列、清單一項或一個段落。每一列都要能單獨讀（ADR-0126 開頭），所以不看上下行。
 //   法名往後帶到下一個法名為止：「民法第 453、454 條」「條例第 10 條第 1 項、第 11 條第 1 項」都認得。
@@ -17,6 +23,7 @@
 //   - 只列條號、沒有寫成「法條」的紀錄列。條例的適用前提只在寫「法條：」「是法條」或白話版的「租賃住宅條例」時檢查。
 //   - 沒寫條號或法名的句子（「依法」「法律規定」）、國字條號（第四百五十四條），以及「421 到 425」這種範圍的中間號碼。
 //   - 放行的理由合不合理，要靠審查的人看。
+//   - 固定案例與義務清單是人讀法條寫的。檢查只看三份文件一不一致、有沒有指到規則，不會自己讀法條，清單漏列一條時抓不到。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -256,4 +263,128 @@ test('別的法規的同號條文與點次不會誤擋', () => {
     '條例第 5 條，另見民法第 10 條與第 11 條的賠償。',
     '土地法第 34 條；民法第 1549 條。',
   ]) assert.deepEqual(findMissing('x', line), [], line);
+});
+
+// ---- 二、固定案例：退預收租金 ----
+// [契約, 終止原因, 誰退, 退給誰, 直接依據]。沒有查到依據的寫 null。改這裡以前先對條文，再一起改三份文件。
+const REFUND_CASES = [
+  ['住宅租賃', '依約任意終止', '屋主', '承租人', '住宅租賃應記載事項第十四點第 4 項；民法第 453、454 條'],
+  ['住宅租賃', '承租人死亡後繼承人終止', '屋主', '承租人的繼承人', '民法第 452、454 條'],
+  ['住宅租賃', '依法定事由終止', '屋主', '承租人', null],
+  ['住宅租賃', '雙方合意終止', '屋主', '承租人', null],
+  ['轉租', '依約任意終止', '包租業者', '次承租人', '住宅轉租應記載事項第十四點第 4 項；民法第 453、454 條'],
+  ['轉租', '次承租人死亡後繼承人終止', '包租業者', '次承租人的繼承人', '民法第 452、454 條'],
+  ['轉租', '屋主提前終止包租', '包租業者', '次承租人', '條例第 30 條第 1 項；住宅轉租應記載事項第十九點第 1 項'],
+  ['轉租', '包租業者自己提前終止包租', '包租業者', '次承租人', null],
+  ['轉租', '包租期滿', '包租業者', '次承租人', null],
+  ['轉租', '依法定事由終止', '包租業者', '次承租人', null],
+  ['轉租', '雙方合意終止', '包租業者', '次承租人', null],
+  ['包租', '依約任意終止', '屋主', '包租業者', '住宅包租應約定事項第十三點第 4 項；民法第 453、454 條'],
+  ['包租', '依法定事由終止', '屋主', '包租業者', null],
+  ['包租', '雙方合意終止', '屋主', '包租業者', null],
+  ['包租', '期滿', '屋主', '包租業者', null],
+];
+const [ADR, SUMMARY] = FILES;
+const RESEARCH = 'docs/research/asset-rules-law-2026-12-28/README.md';
+const read = (file) => fs.readFileSync(path.join(REPO, file), 'utf8');
+const cells = (row) => row.split('|').slice(1, -1).map((c) => c.trim());
+
+/** 從 start 開頭的那一行之後，第一張表的資料列（不含表頭）。找不到回傳空陣列。 */
+function tableAfter(text, start) {
+  const lines = text.split('\n');
+  const from = lines.findIndex((l) => l.startsWith(start));
+  const head = from < 0 ? -1 : lines.findIndex((l, i) => i > from && l.startsWith('|'));
+  if (head < 0) return [];
+  const end = lines.findIndex((l, i) => i > head && !l.startsWith('|'));
+  return lines.slice(head + 2, end < 0 ? undefined : end).map(cells);
+}
+
+/** 對照表和固定案例不一樣的地方。 */
+function refundTableProblems(file, text) {
+  const want = REFUND_CASES.map(([contract, why, payer, payee, basis]) => [contract, why, payer, payee,
+    basis ?? '沒有查到', basis ? '應退：終止後才到期、已先收的整期' : '待確認'].join('｜'));
+  const got = tableAfter(text, '<!-- 固定案例：退預收租金').map((row) => row.join('｜'));
+  return [
+    ...want.filter((w) => !got.includes(w)).map((w) => `${file} 的對照表少了或寫得不一樣：${w}`),
+    ...got.filter((g) => !want.includes(g)).map((g) => `${file} 的對照表多了：${g}`),
+  ];
+}
+
+// 講「哪幾種終止有直接依據」的內文，每一段都要提到屋主提前終止包租、由包租業者退次承租人這一種。
+const REFUND_PROSE = [
+  [ADR, (l) => l.startsWith('| 7.1 |')],
+  [ADR, (l) => l.startsWith('| 7.2 |')],
+  [RESEARCH, (l) => l.startsWith('**結論**：租期屆滿前終止時，終止日之後的預收租金')],
+  [RESEARCH, (l) => l.includes('把終止日之後的預收租金分兩段算')],
+  [SUMMARY, (l) => l.includes('有直接依據要退的')],
+];
+function refundProseProblems(file, text, pick) {
+  const line = text.split('\n').find(pick);
+  if (!line) return [`${file} 找不到講退預收租金的那一段，段落改寫時請一起改 REFUND_PROSE`];
+  const ok = /屋主提前(?:終止|結束)包租/.test(line) && /包租業者/.test(line) && /次承租人/.test(line);
+  return ok ? [] : [`${file} 這一段漏了「屋主提前終止包租時，包租業者退還次承租人」（條例第 30 條第 1 項）：${line.slice(0, 60)}`];
+}
+
+test('固定案例：退預收租金的對照表，三份文件都和案例一樣', () => {
+  assert.deepEqual([ADR, RESEARCH, SUMMARY].flatMap((f) => refundTableProblems(f, read(f))), []);
+});
+
+test('固定案例：內文列出每一種有直接依據的終止', () => {
+  assert.deepEqual(REFUND_PROSE.flatMap(([f, pick]) => refundProseProblems(f, read(f), pick)), []);
+});
+
+test('反例：對照表改掉付款人、拿掉依據、少一列或多一列都會失敗', () => {
+  const text = read(ADR);
+  const row = text.split('\n').find((l) => l.startsWith('| 轉租 | 屋主提前終止包租 |'));
+  for (const bad of [
+    row.replace('| 包租業者 | 次承租人 |', '| 屋主 | 包租業者 |'),
+    row.replace(/條例第 30 條第 1 項；[^|]*/, '沒有查到 '),
+    '',
+    `${row}\n${row.replace('屋主提前終止包租', '其他')}`,
+  ]) assert.notDeepEqual(refundTableProblems('x', text.replace(row, bad)), [], bad);
+  assert.equal(refundTableProblems('x', '沒有表').length, REFUND_CASES.length);
+});
+
+test('反例：第六次審查前的原句漏了屋主提前終止包租', () => {
+  // 出處：2ae5e2e0 的查證全文 T5-2 結論與白話版第 5 節（節錄）
+  for (const bad of [
+    '**結論**：租期屆滿前終止時，終止日之後的預收租金要不要退，依終止的原因分三種。有直接依據要退的只有「終止後才到期、已經先收的期別」，而且只在兩種終止：依約任意終止、承租人死亡後繼承人終止。',
+    '  - 有直接依據要退的只有一種錢：結束之後才到期、卻已經先收的那幾期。而且只在兩種結束原因：契約寫明可以提早終止並照那個約定終止，或承租人過世、繼承人終止（民法第 454 條）。系統寫「應退」。',
+  ]) assert.equal(refundProseProblems('x', bad, () => true).length, 1, bad);
+});
+
+// ---- 三、義務清單 ----
+/** 查證全文第十節的問題。欄：編號、依據、誰、什麼情況、對誰、必須做什麼、期限、罰則、ADR-0126。 */
+function dutyProblems(research, adr) {
+  const section = research.slice(research.indexOf('\n## 十、法定義務清單')).split('\n');
+  const rows = section.filter((l) => /^\| \d+ \|/.test(l)).map(cells);
+  const rules = new Set([...adr.matchAll(/^\| (\d+\.\d+) \|/gm)].map((m) => m[1]));
+  const problems = rows.length > 0 ? [] : ['查證全文第十節找不到義務清單'];
+  rows.forEach((row, i) => {
+    const at = `義務清單第 ${row[0]} 條`;
+    if (Number(row[0]) !== i + 1) problems.push(`${at} 編號不連續`);
+    if (row.length !== 9 || row.some((c) => c === '')) problems.push(`${at} 有空的欄位`);
+    const where = row.at(-1);
+    const refs = [...where.matchAll(/\d+\.\d+/g)].map((m) => m[0]);
+    if (/^不適用：.{4,}/.test(where)) return;
+    if (!/^(?:有寫：|只寫一部分，補在 |沒寫，補在 )/.test(where)) problems.push(`${at} 沒有寫在 ADR-0126 哪裡：${where}`);
+    else if (refs.length === 0 && !where.includes('第 2 節')) problems.push(`${at} 沒有指到規則編號：${where}`);
+    for (const ref of refs) if (!rules.has(ref)) problems.push(`${at} 指到 ADR-0126 沒有的規則 ${ref}`);
+  });
+  const total = section.join('\n').match(/共 (\d+) 條/)?.[1];
+  if (Number(total) !== rows.length) problems.push(`清單開頭寫共 ${total} 條，實際 ${rows.length} 條`);
+  return problems;
+}
+
+test('義務清單每一條都指到 ADR-0126 有的規則，或寫不適用的理由', () => {
+  assert.deepEqual(dutyProblems(read(RESEARCH), read(ADR)), []);
+});
+
+test('反例：拿掉規則、刪一條清單或不寫位置都會失敗', () => {
+  const adr = read(ADR);
+  const research = read(RESEARCH).slice(read(RESEARCH).indexOf('\n## 十、法定義務清單'));
+  assert.deepEqual(dutyProblems(research, adr), []);
+  assert.notDeepEqual(dutyProblems(research, adr.replace(/^\| 5\.6 \|.*$/m, '')), [], 'ADR 拿掉 5.6');
+  assert.notDeepEqual(dutyProblems(research.replace(/^\| 25 \|.*\n/m, ''), adr), [], '清單刪一條');
+  assert.notDeepEqual(dutyProblems(research.replace('| 不適用：', '| 不適用'), adr), [], '不適用沒寫理由');
 });
