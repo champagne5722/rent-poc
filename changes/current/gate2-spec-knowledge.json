@@ -27,7 +27,7 @@
     {
       "module": "changes",
       "status": "modify",
-      "conflict_notes": "本案交件檔；PE-RENT-1816 結轉到 error-history.json。"
+      "conflict_notes": "本案交件檔；併入 dev 時把別張的出錯紀錄（#1816、#1822）結轉到 error-history.json。"
     },
     {
       "module": "src、db",
