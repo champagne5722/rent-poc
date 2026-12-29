@@ -86,7 +86,7 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 - 冷啟動風險：`min-instances=0` 時 webhook 可能打到冷啟動中的實例。點點簽的等待秒數未查到。demo 當天讓實例保持開機，指令見 `docs/deployment.md`。
 - Payload 欄位：`resource_id`（= task_id）、`resource_type`（`task`）、`action_name`、`event_datetime`、`event_email`、`other_info`、`task` 等。實測值見下方 MIL-54 一節。
 - 事件由簽署模組的進度推進判斷（`src/lib/signing-module/progress.ts`），合約狀態由 `src/lib/transitions.ts` 依簽署角色投影（MIL-57）：
-  - `signed`（個別簽署人完成）→ `event_email` 必須等於當前簽署人，比對不分大小寫，否則忽略並回 2xx。還有下一位時，合約依下一位的角色進入待簽狀態。最後一位簽完不改合約狀態，也不寫合約歷程。
+  - `signed`（個別簽署人完成）→ `event_email` 必須等於當前簽署人，否則忽略並回 2xx。兩邊寫進資料庫時都已去前後空白、轉小寫（migration 0622），直接比相等。還有下一位時，合約依下一位的角色進入待簽狀態。最後一位簽完不改合約狀態，也不寫合約歷程。
   - `completed`（全員完成）→ 未簽者全部標為已簽，合約進入已完成。
   - `declined` → 已拒簽。
   - `voided` → 已撤回。
@@ -102,7 +102,7 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 | 項目 | 結果 |
 |---|---|
 | 三個 stage 的順序 | 等於陣列順序。下一位還沒輪到時，`share_link` 回 `400937 stage_not_acting` |
-| `event_email`（非會員） | 等於簽署人 email 的全小寫。建任務給 `Mil54-Upper.Case@Example.com`，事件是 `mil54-upper.case@example.com`。系統存原值，所以比對必須不分大小寫 |
+| `event_email`（非會員） | 等於簽署人 email 的全小寫。建任務給 `Mil54-Upper.Case@Example.com`，事件是 `mil54-upper.case@example.com`。簽署人與事件的 email 寫進資料庫時都轉小寫（migration 0622），所以直接比相等 |
 | `completed` 的 `event_email` | 字串 `Server`，不是 email |
 | `event_datetime` | Unix 秒數（整數），例如 `1794073308` |
 | 拒簽原因 | `other_info.reason`。`event_email` 是拒簽的簽署人 |
@@ -279,7 +279,7 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 
 網站原本只靠 webhook 的 `completed` 讓合約生效。`drain-inbox` 只重試已收到的事件，收不到的事件沒有人補。補償路徑是排程工作 `reconcile-signing`：
 
-- 候選任務：簽署任務還在進行中、網站上所有簽署人都已簽、最後一位簽完超過 10 分鐘（`RECONCILE_MIN_AGE_MS`）。超過 14 天的不再查（`RECONCILE_MAX_AGE_MS`），避免永遠卡住的任務每次排程都占名額。
+- 候選任務：簽署任務還在進行中、網站上所有簽署人都已簽、系統最近一次處理到這件任務超過 10 分鐘（`RECONCILE_MIN_AGE_MS`）。超過 14 天的不再查（`RECONCILE_MAX_AGE_MS`），避免永遠卡住的任務每次排程都占名額。最近一次處理是送簽，或處理完一則「已簽」事件的時間；不看簽署時間，因為服務商可能沒給，也可能是很久以前（#1793）。
 - 向點點簽查：`GET /v1/sign_tasks?task_id=`（scope `sign_tasks.general.read`），看 `data.status`。`completed`、`declined`、`voided` 轉成與 webhook 相同的標準化事件；`draft`、`waiting`、`expired`、`deleted` 不改任何東西。事件時間用 `last_modified_at`（Unix 秒數）。程式在 `fetchTerminalEvent`（adapter）與 `reconcileStalled`（簽署模組）。
 - 套用：事件寫進 `control.inbox_messages`，經同一份 `processInbox` 處理，不另寫一份。去重鍵是「服務商、任務編號、事件種類」，重複查到只寫一列。任務一旦結束（完成、拒簽、撤回），不再是候選；webhook 後到時被進度推進規則忽略（任務已結束），不會重複套用。
 - 呼叫次數上限：每次排程跨組織合計最多查 20 個任務（`RECONCILE_SIGNING_LIMIT`），每個任務一次呼叫，最久沒動靜的先查。一筆查詢失敗不影響其他筆。

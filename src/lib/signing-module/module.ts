@@ -35,6 +35,7 @@ import {
 } from './outbox';
 import { explainResendError, isMailFailed, isRateLimited } from './resend-errors';
 import { assertClock, dbNow } from '../pg/clock';
+import { newUlid } from '../pg/ulid';
 import { advanceProgress, normalizeEmail, type ProgressOutcome } from './progress';
 import type {
   CurrentSigner,
@@ -216,9 +217,9 @@ export type ReconcileResult =
   | { kind: 'applied'; event: SigningEventType; result: InboxResult }
   | { kind: 'failed'; error: string };
 
-/** 最後一位簽完超過這段時間還沒完成，才向服務商查（建議值 10 分鐘）。 */
+/** 全員已簽、系統最近一次處理到它之後超過這段時間還沒完成，才向服務商查（建議值 10 分鐘）。 */
 export const RECONCILE_MIN_AGE_MS = 10 * 60 * 1000;
-/** 最後一位簽完超過這段時間就不再查，避免永遠卡住的任務每次排程都占名額。 */
+/** 系統最近一次處理到它之後超過這段時間就不再查，避免永遠卡住的任務每次排程都占名額。 */
 export const RECONCILE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
 // 物件 key：org/<org_id>/sign-tasks/<簽署任務 id>/<檔名>。org_id 在最前面，不同組織的檔案不會撞名。
@@ -915,14 +916,20 @@ export function createSigningModule({
           reason: typeof reason === 'string' ? reason : undefined,
           occurredAt: (options.at ?? (await nowIn(tx))).toISOString(),
         };
-        return { subscriber, simulatedEvent };
+        return { subscriber, simulatedEvent, task };
       });
       // 事件進交易之前的準備（MIL-70），交易外
       const prep = await prepareEvent(ctx, subject, simulated.subscriber, simulated.simulatedEvent);
       const applied = await db.inOrg(ctx, async (tx) => {
-        const outcome = await applyEventTx(tx, subject, simulated.subscriber, simulated.simulatedEvent, prep, options.at?.toISOString());
+        // 和 webhook 的事件一樣留在 inbox，簽約日才有個別簽署的依據（#1793）。不接受的事件丟例外，整筆回滾
+        const { task, simulatedEvent } = simulated;
+        const bodySha256 = createHash('sha256').update(`simulate:${newUlid()}`).digest('hex');
+        const stored = task && (await insertInbox(tx, { provider: task.provider, taskRef: task.taskRef, bodySha256, event: simulatedEvent }));
+        if (stored && !(await claimInbox(tx, stored.id))) throw new SigningRefusal(409, '前一個簽署事件還在處理，請稍後再試');
+        const outcome = await applyEventTx(tx, subject, simulated.subscriber, simulatedEvent, prep, options.at?.toISOString());
         const status = await simulated.subscriber.currentStatus(tx, subject);
         if (!outcome) throw new SigningRefusal(409, `目前狀態（${status}）不接受此事件`);
+        if (stored) await finishInbox(tx, stored.id, { status: 'done' });
         return { subscriber: simulated.subscriber, outcome, status };
       });
       await finishAfterCommit(ctx, subject, applied.subscriber, applied.outcome);

@@ -2,16 +2,63 @@
 --
 -- 應用程式的檢查在 src/lib/ledger/receipt-guards.ts，這裡是資料庫自己的防線，兩邊用同一個函式算下限。
 -- 只擋之後新增的入帳確認，不改既有的帳。既有資料先數一遍再加規則，不符的筆數在部署紀錄印出來。
+-- 既有的列只動一件事：簽署人與簽署事件的 Email 改成比對用的寫法，原本的寫法另存（第 1 節）。
 --
 -- 編號從 0622 起：同一張票拆成三張 PR 各自進 dev，避開彼此的檔名。三個檔互不依賴，先後都能執行。
 
 -- ============================================================================
--- 1. 入帳日最早能是哪一天
+-- 1. 簽署人的 Email：存進資料庫的就是比對用的寫法
 
--- 這位簽署人自己的簽署時間，沒有可以採用的就回 NULL。入帳、盤點，以及晚到的「已簽」事件能不能改寫
--- （src/lib/signing-module/sign-task-store.ts 的 recordSignedAt）都用這一個判斷。
--- 值一律是 org.signers.signed_at，寫入時由 signers_time_guard 檢查過時間。點點簽另外要有同一個 email、同一個時間的「已簽」事件
--- （control.inbox_messages），對不到的不算：#1793 之前的程式會在這一欄填完成或處理的時間。模擬簽署沒有這些事件，不必對。
+-- 事件（control.inbox_messages.event_email）是不是這位簽署人（org.signers.email）的，程式與資料庫都直接比相等。
+-- 所以去前後空白、轉小寫只在這裡做一次，寫入時就做，不分是哪個版本的程式寫的（migration 先跑，舊版程式還在服務）。
+-- 去掉的空白字元和程式的 normalizeEmail（src/lib/signing-module/progress.ts）相同，由 src/lib/pg/receipt-limits-schema.test.ts 對照。
+-- 寫法有變時，原本的寫法留在 <欄位>_original，沒有變時是 NULL。
+ALTER TABLE control.inbox_messages ADD COLUMN event_email_original text;
+ALTER TABLE org.signers ADD COLUMN email_original text;
+
+-- 參數是 Email 的欄位名稱。
+CREATE FUNCTION control.normalize_signing_email() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_original text := to_jsonb(NEW) ->> TG_ARGV[0];
+  v_email    text := lower(btrim(v_original, E'\t\n\u000B\f\r \u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF'));
+BEGIN
+  IF v_email <> v_original THEN
+    NEW := jsonb_populate_record(NEW, jsonb_build_object(TG_ARGV[0], v_email, TG_ARGV[0] || '_original', v_original));
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION control.normalize_signing_email() FROM PUBLIC;
+
+CREATE TRIGGER inbox_messages_normalize_email BEFORE INSERT OR UPDATE OF event_email ON control.inbox_messages
+  FOR EACH ROW EXECUTE FUNCTION control.normalize_signing_email('event_email');
+CREATE TRIGGER signers_normalize_email BEFORE INSERT OR UPDATE OF email ON org.signers
+  FOR EACH ROW EXECUTE FUNCTION control.normalize_signing_email('email');
+
+-- 既有的列經同一個觸發器改寫。org.signers 是 FORCE RLS，逐一換組織脈絡，做完換回空的（做法同 0533）。
+UPDATE control.inbox_messages SET event_email = event_email;
+DO $$
+DECLARE
+  v_org record;
+BEGIN
+  FOR v_org IN SELECT id FROM control.orgs LOOP
+    PERFORM set_config('app.org_id', v_org.id, true);
+    UPDATE org.signers SET email = email WHERE org_id = v_org.id;
+  END LOOP;
+  PERFORM set_config('app.org_id', '', true);
+END
+$$;
+
+-- ============================================================================
+-- 2. 入帳日最早能是哪一天
+
+-- 這位簽署人自己的簽署時間，沒有可以採用的就回 NULL。入帳、盤點、文件頁的簽約日，以及晚到的「已簽」事件能不能改寫
+-- （src/lib/signing-module/sign-task-store.ts 的 recordSignedAt）都用這一個判斷，不分服務商。
+-- 值是 org.signers.signed_at，寫入時由 signers_time_guard 檢查過時間，而且必須有同一個 Email、同一個時間的「已簽」事件
+-- （control.inbox_messages）。對不到的不算：#1793 之前的程式會在這一欄填完成或處理的時間。
 -- 以呼叫者的身分執行，讀到的列受 RLS 限制。
 CREATE FUNCTION org.signer_own_signed_at(p_signer_id text) RETURNS timestamptz
 LANGUAGE sql
@@ -22,23 +69,46 @@ AS $$
     FROM org.signers g
     JOIN org.sign_tasks t ON t.org_id = g.org_id AND t.id = g.sign_task_id
    WHERE g.org_id = current_setting('app.org_id', true) AND g.id = p_signer_id
-     AND (t.provider <> 'dottedsign'
-          OR EXISTS (SELECT 1 FROM control.inbox_messages i
-                      WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
-                        AND i.event_type = 'signed' AND i.occurred_at = g.signed_at
-                        AND lower(btrim(i.event_email)) = lower(btrim(g.email))))
+     AND EXISTS (SELECT 1 FROM control.inbox_messages i
+                  WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
+                    AND i.event_type = 'signed' AND i.occurred_at = g.signed_at AND i.event_email = g.email)
 $$;
 REVOKE ALL ON FUNCTION org.signer_own_signed_at(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.signer_own_signed_at(text) TO app_rw;
 -- 找某一個簽署任務的「已簽」事件用
 CREATE INDEX inbox_messages_signed ON control.inbox_messages (provider, provider_task_ref) WHERE event_type = 'signed';
 
+-- 這份合約的簽約日。入帳與文件頁（src/lib/contract-doc）都從這裡讀。
+--   線上簽署是出租人與承租人兩方都簽完的那一天（台北日期），執業人員不算，兼任當事人的執業人員算那一方（和包租契約書印的簽約日同一個規則，#1315）。
+--   只採當事人自己的簽署時間（org.signer_own_signed_at），不拿「全部完成」的時間頂替，任一方拿不到就是 NULL。
+--   紙本是業者在紙本簽署登記填的簽署日，不是對方按確認的那一天。
+--   合約與簽署任務都已完成才有。
+-- 以呼叫者的身分執行，讀到的列受 RLS 限制。
+CREATE FUNCTION org.contract_signed_on(p_contract_id text) RETURNS date
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE t.provider
+           WHEN 'paper' THEN (SELECT ps.signed_on FROM org.paper_signings ps WHERE ps.org_id = t.org_id AND ps.sign_task_id = t.id)
+           ELSE (
+             SELECT CASE WHEN bool_or(s.a) AND bool_or(s.b) AND bool_and(s.own_signed_at IS NOT NULL)
+                         THEN (max(s.own_signed_at) AT TIME ZONE 'Asia/Taipei')::date END
+               FROM (SELECT org.signer_own_signed_at(g.id) AS own_signed_at,
+                            g.role = 'party_a' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_a' AS a,
+                            g.role = 'party_b' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_b' AS b
+                       FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id) s
+              WHERE s.a OR s.b)
+         END
+    FROM org.contracts c
+    JOIN org.sign_tasks t ON t.org_id = c.org_id AND t.subject_type = 'contract' AND t.subject_id = c.id
+   WHERE c.org_id = current_setting('app.org_id', true) AND c.id = p_contract_id AND c.status = 'completed' AND t.status = 'completed'
+$$;
+REVOKE ALL ON FUNCTION org.contract_signed_on(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.contract_signed_on(text) TO app_rw;
+
 -- 每件案件回一列：
---   signed_on   簽約日。線上簽署是出租人與承租人兩方都簽完的那一天（台北日期），執業人員不算，兼任當事人的執業人員算那一方
---               （和包租契約書印的簽約日同一個規則，#1315）。紙本是業者在紙本簽署登記填的簽署日，不是對方按確認的那一天。
---               只看案件目前的合約，而且合約與簽署任務都已完成。找不到時是 NULL。
---               線上只採當事人自己的簽署時間，不拿「全部完成」的時間頂替，任一方拿不到就是 NULL。
---               線上的簽署時間可不可以採用，看 org.signer_own_signed_at。
+--   signed_on   案件目前的合約的簽約日（org.contract_signed_on）。沒有時是 NULL。
 --   term_start  租約開始日。取案件的租期，沒有時取最早的應收期別起日（和取消應收期別的 leaseTermBounds 同一個來源）。
 --   earliest    從哪一天起照收（含）。簽約日與租約開始日兩者較早的那一天。缺租約開始日時是簽約日：簽約日當天或之後的，
 --               不論租約何時開始都在界線內。缺簽約日時是 NULL，沒有一天能照收。
@@ -66,20 +136,7 @@ AS $$
          CASE WHEN f.signed_on IS NOT NULL THEN least(f.signed_on, f.term_start) END,
          CASE WHEN f.signed_on IS NULL THEN 'signing_date_missing' WHEN f.term_start IS NULL THEN 'term_start_missing' ELSE 'value_date_before_lease' END
     FROM (
-      SELECT (SELECT CASE t.provider
-                       WHEN 'paper' THEN (SELECT ps.signed_on FROM org.paper_signings ps WHERE ps.org_id = t.org_id AND ps.sign_task_id = t.id)
-                       ELSE (
-                         SELECT CASE WHEN bool_or(s.a) AND bool_or(s.b) AND bool_and(s.own_signed_at IS NOT NULL)
-                                     THEN (max(s.own_signed_at) AT TIME ZONE 'Asia/Taipei')::date END
-                           FROM (SELECT org.signer_own_signed_at(g.id) AS own_signed_at,
-                                        g.role = 'party_a' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_a' AS a,
-                                        g.role = 'party_b' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_b' AS b
-                                   FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id) s
-                          WHERE s.a OR s.b)
-                     END
-                FROM org.contracts c
-                JOIN org.sign_tasks t ON t.org_id = c.org_id AND t.subject_type = 'contract' AND t.subject_id = c.id
-               WHERE c.org_id = k.org_id AND c.id = org.case_contract_id(k.org_id, k.id) AND c.status = 'completed' AND t.status = 'completed') AS signed_on,
+      SELECT org.contract_signed_on(org.case_contract_id(k.org_id, k.id)) AS signed_on,
              coalesce(k.term_start, (SELECT min(p.period_start) FROM org.receivable_periods p WHERE p.org_id = k.org_id AND p.case_id = k.id)) AS term_start
         FROM org.cases k
        WHERE k.org_id = current_setting('app.org_id', true) AND k.id = p_case_id
@@ -89,7 +146,7 @@ REVOKE ALL ON FUNCTION org.case_receipt_floor(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_receipt_floor(text) TO app_rw;
 
 -- ============================================================================
--- 2. 入帳確認和分錄是不是同一筆
+-- 3. 入帳確認和分錄是不是同一筆
 
 -- 一筆入帳寫兩個地方：入帳確認（org.receipt_confirmations）與 receipt_confirmed 分錄。這個函式回答兩邊對不對得起來：
 -- 分錄是入帳的分錄、有它的入帳確認、銀行日（effective_date）等於入帳日（value_date）、借方全部是那個收款帳戶而且合計等於金額、
@@ -117,7 +174,7 @@ REVOKE ALL ON FUNCTION org.receipt_journal_matches(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.receipt_journal_matches(text) TO app_rw;
 
 -- ============================================================================
--- 3. 既有資料的盤點：只讀，不改寫
+-- 4. 既有資料的盤點：只讀，不改寫
 
 -- 只數呼叫者讀得到的列（目前組織）。verdict 標明這個數字是什麼：
 --   mismatch  確定不符規則
@@ -205,7 +262,7 @@ DROP POLICY inventory_read ON org.ledger_journals;
 DROP POLICY inventory_read ON org.ledger_entries;
 
 -- ============================================================================
--- 4. 提交時驗整筆入帳
+-- 5. 提交時驗整筆入帳
 
 -- 入帳確認、分錄與明細分三次寫進資料庫。分錄表頭最先（入帳確認與明細都有外鍵指向它），另外兩個的先後由寫入的程式決定。所以規則在交易提交時才驗（延遲的約束觸發器，做法同分錄的借貸平衡），
 -- 看到的是整筆寫完的樣子。正式程式不得改約束的檢查時機（src/lib/pg/set-constraints.guard.test.ts 把關）。

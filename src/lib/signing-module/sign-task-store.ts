@@ -298,7 +298,7 @@ export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: Progre
 export async function recordSignedAt(tx: OrgTx, task: SignTaskRecord, email: string, occurredAt: string): Promise<void> {
   await tx.query(
     `UPDATE org.signers SET signed_at = $3::timestamptz
-      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND lower(btrim(email)) = lower(btrim($2)) AND org.signer_own_signed_at(id) IS NULL`,
+      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND email = $2 AND org.signer_own_signed_at(id) IS NULL`,
     [task.id, email, occurredAt],
   );
 }
@@ -311,25 +311,27 @@ export interface StalledTask {
 }
 
 /**
- * 網站上所有簽署人都已簽、最後一位簽完超過 minAgeMs 還沒完成的簽署任務（#1126）。
- * 最久沒動靜的先。超過 maxAgeMs 的不再查，避免永遠卡住的任務每次都占名額。
- * 時間用資料庫的現在時間比較。服務商沒給簽署時間時，從任務建立的時間算。
+ * 網站上所有簽署人都已簽、超過 minAgeMs 沒有動靜還沒完成的簽署任務（#1126）。
+ * 動靜是系統最近一次處理到這件任務的時間：送簽，或處理完一則「已簽」事件。不看簽署時間：服務商可能沒給，也可能是很久以前（#1793）。
+ * 最久沒動靜的先。超過 maxAgeMs 的不再查，避免永遠卡住的任務每次都占名額。時間用資料庫的現在時間比較。
  */
 export async function listStalledTasks(
   tx: OrgTx,
   providers: readonly SigningProviderId[],
   options: { minAgeMs: number; maxAgeMs: number; limit: number },
 ): Promise<StalledTask[]> {
-  const { rows } = await tx.query<TaskRow & { last_signed: Date }>(
-    `SELECT ${TASK_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}, s.last_signed
+  const { rows } = await tx.query<TaskRow>(
+    `SELECT ${TASK_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}
        FROM org.sign_tasks t
-       JOIN LATERAL (SELECT coalesce(max(g.signed_at), t.created_at) AS last_signed, bool_and(g.status = 'signed') AS all_signed
-                       FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id) s ON true
+       JOIN LATERAL (SELECT greatest(t.created_at, max(i.processed_at)) AS last_handled
+                       FROM control.inbox_messages i
+                      WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref AND i.event_type = 'signed') s ON true
       WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'in_progress'
-        AND t.provider = ANY($1::text[]) AND s.all_signed
-        AND s.last_signed < now() - ($2::bigint * interval '1 millisecond')
-        AND s.last_signed > now() - ($3::bigint * interval '1 millisecond')
-      ORDER BY s.last_signed ASC, t.id ASC
+        AND t.provider = ANY($1::text[])
+        AND NOT EXISTS (SELECT 1 FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id AND g.status <> 'signed')
+        AND s.last_handled < now() - ($2::bigint * interval '1 millisecond')
+        AND s.last_handled > now() - ($3::bigint * interval '1 millisecond')
+      ORDER BY s.last_handled ASC, t.id ASC
       LIMIT $4`,
     [[...providers], options.minAgeMs, options.maxAgeMs, options.limit],
   );

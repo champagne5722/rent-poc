@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
 import type { SqlExecutor } from './executor';
 import { confirmReceipt } from '../ledger/receipts';
+import { normalizeEmail } from '../signing-module/progress';
 import { insertSignedEvent } from './signed-contract-test-kit';
 import { databaseDay, insertDepositTransferIn, insertRawReceipt, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg, type RawReceipt } from './receipt-limits-test-kit';
 import { migrate } from './migrate';
@@ -196,6 +197,25 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
   });
 });
 
+describe('簽署人的 Email：寫入時由資料庫正規化（#1793）', () => {
+  it('去掉的空白字元和程式的 normalizeEmail 完全相同', async () => {
+    const testDb = await createTestDb();
+    try {
+      // 每一個 JavaScript 當成空白的字元，加上兩個看起來像空白但不去掉的
+      const blanks = Array.from({ length: 0xffff }, (_, i) => String.fromCharCode(i + 1)).filter((c) => c.trim() === '');
+      expect(blanks.length).toBeGreaterThan(20);
+      const raw = ['', ...blanks, '\u0085', '\u200B'].map((c) => `${c}Signer@Example.com${c}`);
+      const stored = await createWithTx(pgliteDriver(await testDb.fresh()))({ kind: 'control' }, async (tx) => {
+        for (const [i, email] of raw.entries()) await tx.query(`SELECT control.inbox_insert($1, 'mock', $2, $1, 'signed', $3, NULL, now())`, [newUlid(), i.toString(16).padStart(64, '0'), email]);
+        return (await tx.query<{ event_email: string }>('SELECT event_email FROM control.inbox_messages ORDER BY body_sha256')).rows;
+      });
+      expect(stored).toEqual(raw.map((email) => ({ event_email: normalizeEmail(email) })));
+    } finally {
+      await testDb.close();
+    }
+  }, 120_000);
+});
+
 describe('裝在已經有不符資料的資料庫上（#1721）', () => {
   let db: PGlite;
   let a: ReturnType<typeof actions>;
@@ -231,8 +251,8 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     );
   const installed = () =>
     asPostgres(async () => ({
-      trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('receipt_confirmations_limits', 'ledger_journals_receipt_matches')`)).rows.length,
-      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations', 'receipt_journal_matches', 'signer_own_signed_at')`)).rows.length,
+      trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('receipt_confirmations_limits', 'ledger_journals_receipt_matches', 'inbox_messages_normalize_email', 'signers_normalize_email')`)).rows.length,
+      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations', 'receipt_journal_matches', 'signer_own_signed_at', 'contract_signed_on', 'normalize_signing_email')`)).rows.length,
       policy: (await db.query(`SELECT 1 FROM pg_policies WHERE policyname = 'inventory_read'`)).rows.length,
     }));
 
@@ -289,12 +309,12 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
         await insertSignedEvent(tx, { provider: 'dottedsign', taskRef: row.ref, email: event, at: row.signed_at });
       }
     });
-    inboxBefore = await inbox();
     await other.newCase({ signing: null });
     // 1,025 列各 2^53 - 1 元：每一列都在欄位上限內，合計超過 bigint
     huge = await a.newCase();
     await a.inOrg((tx) => insertHugeDeposit(tx, huge, org.accountId));
     before = await snapshot();
+    inboxBefore = await inbox();
   }, 300_000);
   afterAll(async () => {
     await db.close();
@@ -320,7 +340,7 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
       '入帳既有資料盤點（分不清）：入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳 1 筆（只列出，不改寫）',
       '入帳既有資料盤點（分不清）：已開帳但沒有簽約日的紀錄、之後不能登錄入帳的案件（含還沒有入帳的） 5 筆（只列出，不改寫）',
     ]);
-    expect(await installed()).toEqual({ trigger: 2, function: 4, policy: 0 });
+    expect(await installed()).toEqual({ trigger: 4, function: 6, policy: 0 });
   });
 
   it('既有的帳一筆都沒有改寫；同一個算法隨時能再數一次，只數自己組織的', async () => {

@@ -63,6 +63,8 @@ describe('inbox 與計時器冪等紀錄的表', () => {
         'received_at',
         'updated_at',
         'processed_at',
+        // 正規化前的寫法（0622）
+        'event_email_original',
       ]);
     });
 

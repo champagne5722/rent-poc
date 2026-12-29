@@ -6,6 +6,7 @@ import type { RequestContext } from '../request-context';
 import { contractSubject } from '../signing-module';
 import { readSigningProgressInTx } from '../signing-module/progress-in-tx';
 import { contractDocOf } from './derive';
+import { contractSignedOn } from './signed-on';
 import { memberReadsContractDoc, memberSignedPdfHref, toMemberContractDoc, type ContractDocMemberView } from './member-view';
 
 // 案件成員讀文件頁的縮減檢視（#952，規格 #992，ADR-0117）。
@@ -41,6 +42,7 @@ export async function loadContractDocForMember(rc: Extract<RequestContext, { kin
       // 草稿沒送簽，還不是成員的文件。合約必須屬於這個案件
       if (!contract || contract.status === 'draft' || (await getContractCaseId(tx, contractId)) !== tx.caseId) return NOT_FOUND;
       const progress = await readSigningProgressInTx(tx, contractSubject(contractId));
+      const signedOn = await contractSignedOn(tx, contractId);
       // 完整檢視的推導函式照舊用，但不餵它任何名稱、事件與合約條件相關的輸入；輸出再經白名單 mapper
       const view = contractDocOf({
         contract,
@@ -49,6 +51,7 @@ export async function loadContractDocForMember(rc: Extract<RequestContext, { kin
         members: [],
         events: [],
         progress,
+        signedOn,
         mandateItems: null,
         listing: null,
         documents: [],

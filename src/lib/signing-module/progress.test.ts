@@ -58,11 +58,6 @@ describe('advanceProgress：簽署人已簽', () => {
     });
   });
 
-  it('email 比對不分大小寫，也忽略前後空白', () => {
-    const result = advanceProgress(snapshot(['pending', 'pending']), { type: 'signed', email: ' S0@Example.COM ' });
-    expect(statuses(result)).toEqual(['signed', 'pending']);
-  });
-
   it('第一位的重試不會把第二位標為已簽', () => {
     const result = advanceProgress(snapshot(['signed', 'pending']), { type: 'signed', email: 's0@example.com' });
     expect(result).toEqual({ accepted: false, reason: 'email_mismatch' });

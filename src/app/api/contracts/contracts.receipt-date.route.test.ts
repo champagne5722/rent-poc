@@ -374,7 +374,8 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
         await deliver('signed', LANDLORD, landlordDays);
         await deliver('signed', TENANT, tenantDays);
         await processedMinutesAgo(20);
-        expect((await ok(await getContract(req('GET'), ctx(contract.id)))).data.status).toBe('awaiting_landlord');
+        // 最後一位簽完不改合約狀態，要等全部完成
+        expect((await ok(await getContract(req('GET'), ctx(contract.id)))).data.status).toBe('awaiting_tenant');
 
         expect(await dotted.reconcileStalled(kit.orgA, 20)).toEqual([{ kind: 'applied', event: 'completed', result: { kind: 'done' } }]);
 

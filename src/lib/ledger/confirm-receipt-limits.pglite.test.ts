@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getDepositBalance } from '../case-ledger';
 import { pgliteDriver } from '../pg/drivers';
 import { databaseDay, insertDepositTransferIn, seedLedgerCase, seedLedgerOrg, type LedgerCaseOptions, type LedgerTestOrg } from '../pg/receipt-limits-test-kit';
-import { signCaseContract } from '../pg/signed-contract-test-kit';
+import { signCaseContract, type SignedSeat } from '../pg/signed-contract-test-kit';
 import { setSeedClock } from '../pg/seed-clock';
 import { asSeed, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
@@ -129,6 +129,20 @@ describe('入帳日期與押金金額的界線（#1721）', () => {
       });
       expect(await on(concurrent, '2026-10-27')).toEqual(beforeLease('2026-10-28', 'signed_on'));
       expect((await on(concurrent, '2026-10-28')).ok).toBe(true);
+    });
+
+    it('線上簽：一方有兩位簽署人時，等兩位都簽完；有一位沒有簽署時間就不當簽約日', async () => {
+      const seats = (second: Date | null): SignedSeat[] => [
+        { role: 'party_a', signedAt: new Date('2026-10-18T02:00:00Z') },
+        { role: 'party_a', signedAt: second },
+        { role: 'party_b', signedAt: new Date('2026-10-20T02:00:00Z') },
+      ];
+      const createdAt = new Date('2026-10-01T00:00:00Z');
+      const both = await pastCase({ signing: { createdAt, seats: seats(new Date('2026-10-24T02:00:00Z')) } });
+      expect(await on(both, '2026-10-23')).toEqual(beforeLease('2026-10-24', 'signed_on'));
+      expect((await on(both, '2026-10-24')).ok).toBe(true);
+      const one = await pastCase({ signing: { createdAt, seats: seats(null) } });
+      expect(await on(one, '2026-10-24')).toEqual({ ok: false, failure: { code: 'signing_date_missing' } });
     });
 
     it.each(['dottedsign', 'mock'] as const)('%s：簽署時間對不到當事人自己的簽署事件（修正前的程式填的是完成時間）：不當簽約日，請人補（#1793）', async (provider) => {
