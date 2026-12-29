@@ -14,7 +14,7 @@ import { ledgerFacts, moveToSettling, seedLedgerCase, seedLedgerMember } from '@
 import { migrate } from '@/lib/pg/migrate';
 import { closeTestPool, createTestPool, dropTestDatabase } from '@/lib/pg/pg-database-kit';
 import { withClusterLock } from '@/lib/pg/pg-test-support';
-import { actAsContext, TEST_USER_ID } from '@/lib/pg/route-test-kit';
+import { actAsContext, ensureMember, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { MIGRATIONS_DIR } from '@/lib/pg/test-harness';
 import { newUlid } from '@/lib/pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '@/lib/pg/with-tx';
@@ -74,6 +74,8 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
     ({ partyId, accountId } = await seedLedgerMember(withTx, orgA));
     // route 看到的請求脈絡：甲組織的管理員。三個請求同一個身分，所以同時送出時脈絡不會互相蓋掉
     actAsContext({ kind: 'org', orgId: orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role: 'admin', requestId: 't' });
+    // 角色先寫好：改角色要等這位成員進行中的交易結束（議題 #1789），留到第一個請求才改，會和下面刻意停住的交易互等
+    await ensureMember({ orgId: orgA, partyId, role: 'admin' });
     }, 300_000);
   afterAll(async () => {
     installTxDriver(undefined);
