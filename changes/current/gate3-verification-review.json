@@ -66,7 +66,7 @@
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "手動執行（workflow_dispatch）三輪。（1）52270142473，f23d181：全部通過。（2）52286712448，85a85a7（併入 dev be7dbd4、路由檔還原之後）：12 片測試 28,503 項通過、0 失敗，usability 有 1 支端到端測試失敗（design-system-owner-request.e2e.ts「綁定失敗」，在登入輔助步驟逾時 150 秒，還沒走到領取的程式），check 因此失敗。同一個 commit 由 PR 事件觸發的那一輪 52286720446 全部通過，判斷是偶發。（3）52290615232，85a85a7：全部通過。12 片測試 28,503 項通過、0 失敗、9 項略過；真實 PostgreSQL 12 份報告、101 個檔、2,022 項通過、沒有跳過；static、usability、image、slop、check 通過；deploy、acceptance、refill 略過。紀錄裡確認新測試有跑：三支出口守門 34、43、17 項，exit-walk-test-kit 10 項，half-write-test-kit 26 項，claim-concurrent 2 項"
+      "proof_ref": "最後一輪：手動執行（workflow_dispatch）52425451107，commit e2e2703（已併入 dev ea034f9；vitest.config.ts 和 #1822 衝突，兩邊的外掛都保留）：全部通過。12 片測試 28,519 項通過、0 失敗、9 項略過；真實 PostgreSQL 12 份報告、101 個檔、2,022 項通過、沒有跳過；static、usability、image、slop、check 通過；deploy、acceptance、refill 略過。之前的幾輪：52290615232（85a85a7）全部通過；52286712448（85a85a7）12 片測試全過，usability 有 1 支端到端測試在登入輔助步驟逾時（design-system-owner-request.e2e.ts「綁定失敗」，還沒走到領取的程式），同一個 commit 的另外兩輪都通過，依據寫在 PR 留言；52270142473（f23d181）全部通過。紀錄裡確認新測試有跑：三支出口守門 34、43、17 項，exit-walk-test-kit 10 項，half-write-test-kit 26 項，claim-concurrent 2 項。e2e2703 之後又併入 dev 3381e90（只有 scripts/workbench 與文件），沒有再手動重跑"
     },
     {
       "item": "真實的兩條連線並行、沒有被任何測試走到的 4xx 路徑、route 丟例外之後留下的寫入、檔案與外部服務的寫入",
@@ -165,7 +165,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI（不部署）都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "完整 CI：85a85a7（已併入 dev be7dbd4），執行編號 52290615232，全部通過：28,503 項通過、0 失敗；真實 PostgreSQL 2,022 項、沒有跳過。前一輪 52286712448 有 1 支端到端測試偶發逾時，照實列出。npm run verify 在 f23d181 跑：typecheck、vitest、lint 通過，node 測試那一段在這個容器起不來（Node 版本），整個指令結束碼 1；併入 dev 之後沒有重跑",
+      "delivered_evidence": "完整 CI：e2e2703（已併入 dev ea034f9），執行編號 52425451107，全部通過：28,519 項通過、0 失敗；真實 PostgreSQL 2,022 項、沒有跳過。更早的 52286712448 有 1 支端到端測試逾時，照實列出。npm run verify 在 f23d181 跑：typecheck、vitest、lint 通過，node 測試那一段在這個容器起不來（Node 版本），整個指令結束碼 1；併入 dev 之後沒有重跑",
       "status": "honestly_limited"
     },
     {
