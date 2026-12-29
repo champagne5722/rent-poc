@@ -59,7 +59,7 @@
     {
       "module": "docs/adr（0123 新增，0006、0015、0016、0023、0050、0051、0104 加註）、GLOSSARY.md、docs/data-model.md、src/lib/cases/README.md、src/lib/ledger/README.md",
       "status": "modify",
-      "conflict_notes": "ADR 編號 0123 以合併當時為準。ADR-0006 和 #1723 的加註兩則都留。"
+      "conflict_notes": "ADR 編號 0123 以合併當時為準。ADR-0006 和 #1723 的加註兩則都留。ADR-0126（#1748，法規查證）併入 dev 之後，ADR-0123 的後果一節改成指向它已定、還沒做的規則：預收租金轉到新案（7.4，#1731）、欠款的四條路（7.7，#1731、#1558）、有終止通知時續約送不出去（8.5，#1755）；這一件的做法不變，比那幾條保守。"
     },
     {
       "module": "docs/decisions/register.json",
@@ -81,15 +81,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "87868014d60722295b14f973a5457450f2491995b0dbd8c3d07e889a2811392f"
+      "recorded_sha256": "45ea36db8d7f587d43ed337e877598976af2edaa34590bfda24e7618b23e8349"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "87868014d60722295b14f973a5457450f2491995b0dbd8c3d07e889a2811392f"
+    "GLOSSARY.md": "45ea36db8d7f587d43ed337e877598976af2edaa34590bfda24e7618b23e8349"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。",
+  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。之後 dev 的 #1811 改了資產估值一條、#1748 在「租賃與法律用語」加了規則的來源、不定期限租賃、逾期未還、到期不續租通知、易手日、交屋日、限制登記、補登租約、使用補償、交還確認、直接接續十一條；併入後重讀並重算指紋，「續約」一條沒有被改，這一件的目標與方向不變。",
   "external_benchmark": null
 }
