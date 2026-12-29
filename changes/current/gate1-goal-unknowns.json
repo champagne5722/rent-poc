@@ -1,31 +1,31 @@
 {
-  "change_id": "RENT-1822-TEST-WORKER-LIMIT",
-  "business_problem": "本機或雲端容器跑測試時把同時跑的數量開太大，超過記憶體上限，整組被收掉，沒有任何結果，時間白花。同一種錯（PE-RENT-012）已發生兩次，靠文字提醒擋不住。",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "business_problem": "產品進度看板做好了，但要人手動產生；資料與歷史放在會被清掉的暫存資料夾。更新失敗時沒有人知道，使用者會把舊的狀況當成現在的。",
   "p1_success": {
-    "primary_metric": "不在 CI 時因 vitest 同時執行數開太大而整組被收掉、沒有結果的次數，從已發生 2 次降到 0 次：超過 2（環境變數或命令列）時，開始跑的測試檔是 0 個。",
+    "primary_metric": "更新一次從手動變成一個指令，120 秒內做完（本機實測 12 到 15 秒）；五種故意弄壞之後，舊看板還在而且打得開的是 5／5。",
     "counter_metrics": [
-      "CI 現行設定（CI=true、4 個）被擋下的次數為 0",
-      "CI 12 片測試總工時超出近期完整成功執行範圍的次數為 0",
-      "沒有覆寫、或覆寫成 1 到 2 時被擋下的次數為 0"
+      "更新失敗卻沒有人知道 0 次",
+      "看板出現電子郵件、金鑰、本機路徑 0 處",
+      "產品程式改動 0 個檔"
     ],
-    "stop_loss_line": "CI 或沒有覆寫的本機測試被這個檢查擋下時，移除 vitest.config.ts 的 plugins 段落。",
-    "exception_escape_hatch": "整個改動能直接還原。需要更多同時執行數時交給 CI。",
-    "error_and_edge_handling": "0、非數字的命令列值會讓 Vitest 改開「核心數減 1」個，一併擋下；環境變數不是正整數時照原有檢查丟錯。",
-    "verification_timing": "開 PR 後跑 npm run verify 與 CI 完整測試；合併前另一家模型盲審。",
-    "if_p_then_q": "如果開太大時在開始前就失敗並寫明改法，工作者會立刻改用可行的設定，不再等到整組被收掉。",
+    "stop_loss_line": "看板換上去之後打不開，或件數明顯不對，就停掉排程，放回上一份。",
+    "exception_escape_hatch": "清單真的刪減很多時，用 --accept-smaller 放行一次件數檢查；整個改動能直接還原，看板仍可手動產生。",
+    "error_and_edge_handling": "整套檔案做好在旁邊、檢查過，最後只換一個捷徑，所以看到的不是整套舊的就是整套新的。換上去之前失敗是舊的一套；換上去之後、回報之前被中斷，是新的一套並報失敗。原因寫進 last-error.txt。同時只有一個在更新：鎖由作業系統保管，拿著它的程序全部結束就自動放開，不看鎖檔多舊。歷史檔壞了接上一份，兩份都壞就停下來。更新程式自己當掉、不見、設定檔寫壞或外層被要求結束，update.sh 都回「叫人來看」；update.sh 自己不見時由排程那一行認出來。",
+    "verification_timing": "開 PR 前在本機故意弄壞五種各試一次；合併前由另一家模型盲審。",
+    "if_p_then_q": "如果每次更新都先檢查再換，而且失敗會叫人，使用者打開看板就能當成現況看，不用再問做到哪。",
     "out_of_scope": [
-      "不改 CI 的 workflow 與 CI 的 worker 數",
-      "不改記憶體排程（scripts/heavy.sh）的成本與上限",
-      "不改本機預設的 worker 數（2）",
-      "不處理刻意換掉設定檔（--config）來繞過的情況",
-      "不改產品程式、資料庫與畫面"
+      "不改看板的畫面",
+      "不改產品程式（src、db）",
+      "不建排程，排程由主控建",
+      "不對外發佈看板",
+      "不改既有的檢查與部署流程"
     ],
-    "stakeholder_win_win": "工作者不再白等沒有結果的測試；使用者不必再為同一種錯付時間。"
+    "stakeholder_win_win": "使用者看到的是現況；主控只在壞掉時才被叫，不用守著。"
   },
   "p2_direction": {
-    "restated_problem": "測試同時執行數開太大要在開始前被程式擋下，不靠人記得。",
+    "restated_problem": "看板要自己保持最新，壞了不能沒有人知道，也不能把好的那份弄丟。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "使用者派工原話：「做 champagne5722/rent-poc 的議題 #1822（先讀議題與 AGENTS.md）」「完成標準：議題的驗收條件都有證據」。目標與驗收條件寫在議題本文。上限值 2 與檢查位置是工作者依實測紀錄決定的工程事項。",
+    "conversation_alignment_basis": "使用者 2026-12-29 說「確定東西不會壞就先上吧」（由派工內容轉述）。這句確認的是先上線、不能壞；3 小時的門檻、結束碼與五種弄壞的情況由派工內容指定，做法是工作者選的，使用者沒有個別確認。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -34,13 +34,13 @@
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
       "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "可核對：git diff 84b10b7...HEAD（84b10b7 是本票開工時的 dev）排除 changes/ 只有 vitest.config.ts 與 src/lib/vitest-workers.test.ts；沒有產品程式、db 與 migration。"
+      "basis": "可核對：git diff origin/dev...HEAD 沒有 src、db 與 migration；改的是 scripts/workbench、功能清單、package.json 的測試清單與它的測試。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
       "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "本機跑測試的人：命令列帶了超過 2 的 --maxWorkers，或終端機留著 VITEST_MAX_WORKERS，npm test 與 npm run verify 會在開始前以 Startup Error 停下，不跑任何測試。解法：拿掉 --maxWorkers 或 unset VITEST_MAX_WORKERS，或設成 1 或 2；想更快就開 PR 交給 CI。沒有覆寫的人行為不變。要量 3 個以上記憶體用量的人也會被擋。"
+      "basis": "可核對：產品畫面與看板版面沒有改。日常風險有兩個。一是排程漏報：更新失敗卻被當成沒事，使用者不知道看板停了；處置是只有明確成功才安靜，其他一律叫人，排程整個沒跑時只剩頁面的提醒，要有人打開才看得到。二是舊資料誤導：使用者拿幾小時前的狀況做決定；處置是頁面寫出資料時間，超過 3 小時在最上面標紅，開著的分頁每十分鐘自己重讀。3 小時以內的舊資料不會標紅。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -50,12 +50,12 @@
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "開發工具的行為，沒有商業決定。"
+      "basis": "內部工具，沒有商業決定。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。"
+      "basis": "沒有付費、刪除資料或對外發佈；看板是本機檔案。"
     }
   },
   "ceo_approvals": [
@@ -69,29 +69,29 @@
     "author_model": "Anthropic Claude",
     "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
-      "frontline_opponent": "開發機記憶體比較大的人想開更多，現在本機一律被擋。處置：訊息寫明改交 CI。要量更多同時執行數時，在 CI 或有獨立記憶體上限與監看的環境量，不在開發機設 CI=true：scripts/heavy.sh 看到 CI=true 也會跳過排程與記憶體監看，等於兩道防護一起關掉，可能把整台機器的記憶體用完。",
-      "extreme_edge_tester": "--maxWorkers=0、非數字、百分比、--max-workers 拼法、環境變數與命令列同時給。處置：檢查 Vitest 解析後的值，不比對字串；0 與拼法變形有測試。百分比換算後的值照同一條件判斷。",
-      "system_reality_checker": "Vitest 升版可能改掉 configureVitest 掛鉤或 maxWorkers 的解析；排程上限或測試檔大小改變後，2 可能不再合適。處置：測試用真的設定檔啟動 vitest，掛鉤失效時測試會失敗；重量的時機寫在常數旁。",
-      "business_guardrail_auditor": "repo 公開；改動不含個資、金鑰與本機路徑。CI=true 是放行條件，任何人都能自己設，這個檢查防的是失手，不是防蓄意。整個換掉設定檔（--config）而不載入這個檢查時也擋不到，列在不處理的範圍。"
+      "frontline_opponent": "使用者開著看板的分頁不關，更新中間壞過又恢復，頁面卻一直停在舊的，照舊資料做了決定。處置：變過期的那一刻重讀一次，還是過期就每十分鐘再讀。瀏覽器測試 2026-12-29 在本機真的跑過並通過；CI 不裝套件，這兩項在 CI 是略過，不能當成 CI 驗過。長時間開著分頁的那一項只有本機跑過，紀錄在第 3 關檔；審查者的環境沒有套件，沒有重跑。",
+      "extreme_edge_tester": "上一次被強制關掉後，幾個程序同時來接手：舊寫法看鎖檔多舊來判斷，甲讀完舊鎖停住、乙接手、甲再把乙的新鎖搬走，丙又拿到，兩個同時更新（第二次盲審重現）。處置：鎖改由作業系統保管，沒有接手這個動作；測試固定重現那個順序，舊寫法兩個拿到、新寫法最多一個。另外在每一個寫檔動作前各強制中斷一次、各讓磁碟從那裡起一直是滿的一次。電腦睡著再醒來沒有實測。斷電與檔案系統毀損沒有實測；看板打不開時由主控停掉排程，把捷徑指回保留的上一套。",
+      "system_reality_checker": "主程式被強制關掉時，產生器可能還在寫；所以子程序一起拿著鎖，它們全部結束別人才拿得到。子程序一直不結束時，後面每一次都會安靜讓開；處置是看板超過 3 小時沒更新時，讓開改成叫人。排程把「非 0」和逾時一律當成沒事，update.sh 只認一個專用的成功代碼，它自己不見時由排程那一行翻成叫人。排程本身沒有跑時沒有東西會主動叫人，只剩頁面標紅。看板用的是分支工作資料夾裡的程式，合併後要改指到固定的主資料夾。來源有回應但資料不全時，靠筆數比對：少三成以上或變成零才擋，少幾筆擋不住；分支與 PR 的對照只取最近 100 張 PR，分支清單抓不到也不會擋，受影響的只有「漏接清單」，看板的進度與要使用者做的事不靠它。處置：這是已知缺口，補分頁、抓不到時標出來、少量缺漏的反例，放進看板第二版。排程沒啟動與通知送不到是兩件事：前者看更新紀錄的最後時間，每天早上另有一次檢查，超過 3 小時就由主控重跑；後者沒有實測過真的送達，靠同一個每日檢查與頁面標紅補，由主控處理。",
+      "business_guardrail_auditor": "repo 公開；PR 的差異掃過沒有電子郵件、金鑰、本機路徑，功能清單裡和權限修正有關的說明改成中性寫法。看板、證明、漏接清單與歷史輸出前先遮、換上去之前再掃全文。掃描只認得固定的格式（電子郵件、本機路徑、常見金鑰、手機、身分證字號），認不出姓名這類寫法。只用 champagne5722 的登入，金鑰只在記憶體。兩份需求清單之後若出現相同編號，現在的程式會直接接在一起，沒有擋；目前兩份沒有重複。處置：由主控維護清單，重複檢查與反例放進看板第二版。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "有人用 npm test -- <路徑> --maxWorkers=4 加速，舊做法只看環境變數，照樣跑到一半被收掉。",
-        "consequence_if_ignored": "驗收條件的命令列寫法沒有被擋，同一種錯會再發生。",
-        "options_ab_and_recommendation": "A（已採用）：在 Vitest 解析完設定後檢查最終值。B：自己解析命令列參數；拼法多，容易漏。"
+        "concrete_case": "上一次更新被強制關掉，兩三個更新幾乎同時開始。",
+        "consequence_if_ignored": "兩個同時抓資料、產生並換看板，互相清掉對方的半成品。",
+        "options_ab_and_recommendation": "A（已採用）：作業系統保管的鎖，程序結束就自動放開；固定重現順序的測試，舊寫法失敗、新寫法通過。B：保留看鎖檔多舊再接手，多加幾次核對；中間永遠有空檔，不建議。"
       },
       {
-        "concrete_case": "CI 的測試工作把同時執行數設成 4，檢查誤把 CI 當本機。",
-        "consequence_if_ignored": "12 個測試分片全部失敗，或被迫降到 2 而超過 20 分鐘時限。",
-        "options_ab_and_recommendation": "A（已採用）：CI=true 時不限制，和記憶體排程同一個判斷，有放行測試。B：改 workflow 另設旗標；多一個要維護的地方。"
+        "concrete_case": "看板剛換上新的一套，還沒回報成功就被強制關掉。",
+        "consequence_if_ignored": "有人看到失敗通知，以為看板是舊的，照錯的時間判斷；其實已經是新的一套。",
+        "options_ab_and_recommendation": "A（已採用）：照樣報失敗，訊息寫「看板還是完整的，是幾點的資料看頁面上寫的」，不說它是舊的；測試在每個動作前中斷，換之後的看到的是整套新的。B：換完先記成功再收尾；一樣會有更小的空檔，不值得。"
       },
       {
-        "concrete_case": "排程的記憶體上限改變、Vitest 升大版，或測試檔明顯變大，2 不再是合適的值。",
-        "consequence_if_ignored": "上限太高時照樣整組被收掉；太低時本機白白變慢。",
-        "options_ab_and_recommendation": "A（已採用）：依據與出處寫在常數旁，並寫明這三種情況要重量後再改。B：依機器記憶體動態計算；沒有實測資料支持。"
+        "concrete_case": "之後有人改壞頁面的重讀，或頁面在新版瀏覽器打不開，而 CI 是綠的。",
+        "consequence_if_ignored": "以為 CI 驗過，其實 CI 沒有套件，畫頁面與開瀏覽器的兩項都略過。",
+        "options_ab_and_recommendation": "A（已採用）：本機 npm run verify 會真的跑；每次更新換上去之前也會用真的瀏覽器打開頁面，打不開就不換。B：讓 CI 的 script-tests 裝套件與瀏覽器；每張 PR 都變慢，要動共用的流程，不在這張做。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型在盲審報告定稿後才讀：第一次 FAIL，要求改掉「設 CI=true 來量更多同時執行數」，因為它會連排程與記憶體監看一起關掉；改正後（c045f0ec）複核 PASS。提醒：沒有機制會自動發現測試變大而該重量。原文：https://github.com/champagne5722/rent-poc/pull/1823#issuecomment-8170294997"
+    "premortem_review_summary": "事前驗屍是實作後才補的，都在盲審定稿後才讀。第三輪先 FAIL，要求補上資料少量缺漏、編號重複、排程與通知失效、斷電四點；補上後（16ec597e）複核 PASS，並提醒剩下恰好七成時不擋、通知沒有實測送達。原文：https://github.com/champagne5722/rent-poc/pull/1821#issuecomment-8170718578"
   }
 }

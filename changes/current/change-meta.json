@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1822-TEST-WORKER-LIMIT",
-  "title": "測試同時跑太多時，開始前就擋下（#1822）",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "title": "看板自己更新：檢查過才換上去，失敗時留著舊的並叫人來看（#1820）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1822"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1820"
 }

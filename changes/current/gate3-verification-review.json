@@ -1,71 +1,106 @@
 {
-  "change_id": "RENT-1822-TEST-WORKER-LIMIT",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
   "author_model": "Anthropic Claude",
   "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
-      "item": "沒有檢查時測試會失敗",
+      "item": "更新一次的時間（上限 120 秒）",
       "status": "verified",
-      "proof_ref": "2bf07cc：把 vitest.config.ts 暫時換回 dev 的版本再跑 src/lib/vitest-workers.test.ts，16 項中 11 項失敗，5 項放行情境通過；換回後 16 項全過。"
+      "proof_ref": "2026-12-29 本機連真的 GitHub、用真的瀏覽器檢查。每小時排程的正式更新：07:02 是 13.0 秒、08:02 是 13.8 秒、09:02 是 13.8 秒；換上這一版之後，09:26 用排程那一行跑成功，13.3 秒。程式自己的上限 100 秒。"
     },
     {
-      "item": "各種寫法最後生效的數量",
+      "item": "五種故意弄壞，對真的產出頁面做",
       "status": "verified",
-      "proof_ref": "同一個測試檔逐項斷言生效數量：環境變數、--maxWorkers、--max-workers、0、百分比 1% 與 100%、設定檔直接寫 3、環境變數與命令列給不同值（環境變數生效）、watch 模式超限與放行、CI=true 的 4。"
+      "proof_ref": "2026-12-29 用正式看板的複本、連真的 GitHub：連不上、只回 800 筆、產生器寫錯與當掉、頁面帶個資或打不開、第 2、8、12 秒強制關掉。每次七個檔的指紋都沒有變，用瀏覽器打得開，排程結束碼都是叫人；之後重跑成功。"
     },
     {
-      "item": "訊息寫明上限與改法",
+      "item": "每一個寫檔位置的中斷與磁碟滿",
       "status": "verified",
-      "proof_ref": "超限、VITEST_MAX_WORKERS 是 0 或 50% 時，測試都斷言訊息含「本機只能 1 到 2」、VITEST_MAX_WORKERS 與 --maxWorkers。第一版另以 npm test 實跑環境變數與命令列兩種寫法，都是 Startup Error、碼 1。"
+      "proof_ref": "用真的產出頁面，在更新程式每一個會動到磁碟的動作前強制關掉、以及從那裡起磁碟一直是滿的，共 216 次：新舊混搭 0 次，每次看板都打得開，下一次都跑到全部一致。同樣的做法用小檔案寫成 scripts/workbench/update-crash.test.mjs；把換檔改回逐檔替換，測試會失敗。 換上去之後才被關掉的，看到的是整套新的，但會報失敗；這是定案接受的。"
     },
     {
-      "item": "npm run verify",
+      "item": "設定檔寫壞、外層被要求結束",
       "status": "verified",
-      "proof_ref": "雲端容器、Node 24.24.0，程式同 2bf07cc：typecheck=0 vitest=0 node-test=0 lint=0；vitest 131 檔 3129 項全過；node 測試 1252 項、1247 通過、0 失敗；11 分 19 秒。容器預設的 Node 22 不認得 --test-global-setup，所以在容器的 PATH 放 Node 24，倉庫沒有為此改動。"
+      "proof_ref": "修正前實測：語法錯回 1、自己 exit 回 1、收到結束訊號回 143，排程都會當成沒事。修正後三種都回 0，有測試。"
     },
     {
-      "item": "CI 現行設定照跑",
+      "item": "外層整支不見、不能執行、被強制關掉",
       "status": "verified",
-      "proof_ref": "2bf07cc 手動觸發 ci-deploy，結論 success：static、test 12 片、usability、slop、image、check 全過，沒有部署。新測試檔 16 項在分片內通過。之後的提交只改 changes/。https://github.com/champagne5722/rent-poc/actions/runs/52400201512"
+      "proof_ref": "實跑排程那一行 sh -c '…/update.sh --for-schedule; [ $? -ne 1 ]'：三種都是 0（叫人），正常更新是 1（安靜）。"
     },
     {
-      "item": "CI 12 片總工時落在近期範圍內",
+      "item": "頁面的瀏覽器測試，本機真的跑過",
       "status": "verified",
-      "proof_ref": "本次 12 片合計 6770 秒。本票以外同日最近 5 次完整成功執行（52377953706、52375679668、52369762398、52363676229、52361977565）合計 6585 到 7573 秒。本次最長一片 1058 秒，那 5 次是 795 到 1102 秒。"
+      "proof_ref": "2026-12-29 用 Chromium 158.0.8127.18、Node 26.5.0 跑 workbench.test.mjs：「分頁一直開著：變過期會自己重讀，更新中間壞過、之後恢復，也會換成新的」通過（1005 毫秒）；「同一份資料畫兩次，檔案逐字相同，而且不連外部檔案」通過（495 毫秒）。2 項通過、0 失敗、0 略過。舊的重讀寫法跑第一項會失敗。"
     },
     {
-      "item": "上限 2 的記憶體數字",
+      "item": "頁面的瀏覽器測試在 CI",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "這次沒有重量測，引用既有紀錄：開 3 跑 verify 6202 MB、超過 6144 MB（#1710 第 3 關檔，提交 e1ef0bd）；開 4 跑指定路徑 5340 MB、超過 5120 MB（PE-RENT-012）；2 個實測尖峰 3.0 GB（scripts/heavy.sh 檔頭）。"
+      "proof_ref": "CI 的 script-tests 不裝套件，上面兩項在 CI 是略過，沒有驗到。"
+    },
+    {
+      "item": "同時只有一個在更新",
+      "status": "verified",
+      "proof_ref": "鎖改由作業系統保管。固定重現「甲停住、乙接手、甲繼續、丙再來」的測試：舊寫法（留在 fixtures/old-lock.mjs）乙和丙都拿到，新寫法試遍每一種停法最多一個。六個程序同時來只有一個做事。"
+    },
+    {
+      "item": "強制終止之後的鎖",
+      "status": "verified",
+      "proof_ref": "2026-12-29 用正式看板的複本、連真的 GitHub：更新到第 3 秒強制關掉主程式，產生器還在跑時再叫一次會讓開；產生器一結束再叫就更新成功，13.1 秒。同樣的情況寫成測試。"
+    },
+    {
+      "item": "測試、型別與語法",
+      "status": "verified",
+      "proof_ref": "npm run verify：typecheck=0 node-test=0 lint=0，node 測試 1336 項 0 失敗。"
+    },
+    {
+      "item": "歷史檔剩一半",
+      "status": "verified",
+      "proof_ref": "演練裡把歷史檔截成一半後重跑：接上一份，更新成功，歷史 10 天都在。"
+    },
+    {
+      "item": "看板的畫面沒有退步",
+      "status": "verified",
+      "proof_ref": "上線後對正式的看板重跑原本的畫面檢查：鍵盤 19 步都走得到，無障礙 19 個畫面 0 項違規，94 件逐件比對清單與詳情不一致 0 件。"
+    },
+    {
+      "item": "排程實際叫人",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "排程由主控建在 Orca，每小時成功的更新有紀錄；失敗時真的把人叫來還沒有發生過，只驗到結束碼。電腦睡著後醒來沒有實測。"
     }
   ],
-  "senior_pm_perspective": "這個錯的代價是等很久卻沒有任何結果；現在幾秒內就失敗並寫明改法。代價是記憶體較大的開發機也不能在本機開超過 2 個。自己設 CI=true 仍可繞過，這是防失手，不是防蓄意。",
+  "senior_pm_perspective": "使用者要的是打開就能信。這張保證的是「更新過的一定檢查過、壞了留著舊的並叫人」；它不保證狀態的算法對，也不保證排程本身有在跑，後者靠頁面自己標出太久沒更新。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "第一輪 FAIL（補證據）；第二輪換沒看過前一份的審查者，1471aefc（程式同 2bf07cc）PASS：「沒有發現必改項」「並非任何機器永遠安全的保證」；審查者照實寫明讀議題時工具一併顯示了後半的進度自述，沒有當作證據；本機沒有重跑測試，依 CI 紀錄。原文：https://github.com/champagne5722/rent-poc/pull/1823#issuecomment-8170294997"
+    "raw_report_excerpt": "前兩輪 FAIL（寫檔會新舊混搭；過期鎖會被兩個程序同時接手），都已修。第三輪換沒看過前一份的審查者，58950b1d（程式同 4e9b92e4）PASS：「依指定門檻沒有發現」必改項；「並非本次重新執行瀏覽器測試」。審查者照實寫明工具一併顯示了議題後半的進度自述與另一個排程的摘要，沒有採用。原文：https://github.com/champagne5722/rent-poc/pull/1821#issuecomment-8170718578"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "非 CI 環境把 vitest 同時跑的數量設到超過安全值時，還沒開始跑就失敗，訊息寫明上限與改法（環境變數與命令列兩種寫法都擋）",
-      "delivered_evidence": "vitest.config.ts 的 local-worker-limit；16 項測試涵蓋環境變數、命令列、設定檔、百分比與 watch。",
+      "ceo_requirement": "確定東西不會壞就先上吧",
+      "delivered_evidence": "五種弄壞與每一個寫檔位置的中斷都試過，舊看板都還在、打得開；已在本機上線。排程整個沒跑時不會主動叫人。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "一個更新指令，120 秒內做完",
+      "delivered_evidence": "update.sh，實測 13.6 與 13.9 秒。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "CI 現行設定照跑，12 片總工時落在近期完整成功執行的範圍內",
-      "delivered_evidence": "執行 52400201512 全過；12 片合計 6770 秒，近期 5 次是 6585 到 7573 秒。",
+      "ceo_requirement": "排程用的結束碼：成功 1、失敗 0，平常照一般習慣",
+      "delivered_evidence": "--for-schedule；測試涵蓋七種結束方式與更新程式不見的情況。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "有會失敗的測試證明擋得住",
-      "delivered_evidence": "src/lib/vitest-workers.test.ts：沒有檢查時 11 項失敗，有檢查時 16 項全過。",
+      "ceo_requirement": "看得出資料是幾點的，超過 3 小時自己標出來",
+      "delivered_evidence": "每次更新都把時鐘撥到 3 小時後打開頁面檢查。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "changes/error-history.json 的 PE-RENT-012 記上這個檢查",
-      "delivered_evidence": "次數改 2，upgraded_to_check 為 true，指到測試檔。",
+      "ceo_requirement": "不改畫面、不碰產品程式",
+      "delivered_evidence": "版面沒有改；src、db 沒有差異。",
       "status": "pass"
     }
   ],

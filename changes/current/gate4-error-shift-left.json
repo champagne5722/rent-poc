@@ -1,16 +1,46 @@
 {
-  "change_id": "RENT-1822-TEST-WORKER-LIMIT",
+  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-012",
-      "trigger_condition": "雲端容器跑 npm run verify 時用 VITEST_MAX_WORKERS=3 加速，記憶體超過排程上限被收掉，整套沒有結果。#1783 再犯一次：跑有關的測試資料夾時用 VITEST_MAX_WORKERS=4，行程群組用到 5340 MB，超過上限 5120 MB，整組被收掉，沒有彙總結果",
-      "root_cause": "只看 2 個 worker 的實測尖峰推估，沒有照 vitest.config.ts 寫的每個 worker 1 到 2 GB 估算；有關的測試有 135 個檔，用預設值也要 45 分鐘以上。#1783 的再犯：開工前讀了實作規則，沒有先讀這份錯誤歷史，動手之後才讀到。#1822 升級成自動檢查：不在 CI 時，vitest 解析後的 worker 數超過 2（環境變數或命令列），在任何測試開始前就失敗",
+      "id": "PE-RENT-1820",
+      "trigger_condition": "更新程式從捷徑路徑執行時，判斷「是不是直接執行」的比對不成立，什麼都沒做就以 0 結束，外層把 0 當成更新成功",
+      "root_cause": "比對路徑時沒有先解開捷徑；而且用 0 當成功的代碼，分不出「做完了」和「什麼都沒做」",
       "category": "P3",
-      "occurrence_count": 2,
+      "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/vitest-workers.test.ts"
+      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1821",
+      "trigger_condition": "更新看板時七個檔逐一替換，換到一半被強制關掉或磁碟一直是滿的，留下新舊混搭；上次成功的時間比看板先換（#1820 盲審退回）",
+      "root_cause": "只想到單一檔案不能寫一半，沒有把七個檔當成一套；測試只試三個位置、寫入失敗只發生一次，而且沒有比對其他檔",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1822",
+      "trigger_condition": "update.sh 把設定檔當程式執行，設定檔語法錯或寫了 exit，或外層收到結束訊號，結束碼不是 0，排程當成沒事（#1820 盲審退回）",
+      "root_cause": "只防了裡面那支程式當掉，沒有把外層自己提早結束算進去",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1823",
+      "trigger_condition": "看鎖檔多舊決定能不能接手：甲讀到舊鎖後停住，乙接手，甲再把乙的新鎖搬走，丙又拿到，兩個同時更新（#1820 第二次盲審退回）",
+      "root_cause": "「讀到舊鎖」和「搬走它」是兩個動作，中間可能已經換人；競搶測試只靠六個程序碰運氣，沒有固定重現順序",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
     }
   ]
 }

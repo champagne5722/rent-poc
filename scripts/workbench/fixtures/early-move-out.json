@@ -1,0 +1,302 @@
+{
+ "說明": "回歸測試用的固定案例：規劃第 7 節的「提早搬走」十二個例子，與 2026-12-28 那次示範站更新後的自動走查結果。資料變了也不改這一份。",
+ "expected": {
+  "state": "part",
+  "stage": "half",
+  "tally": {
+   "pass": 5,
+   "flawed": 1,
+   "undecided": 1,
+   "recheck": 0,
+   "failed": 0,
+   "notYet": 5
+  }
+ },
+ "capability": {
+  "id": "F06-C03",
+  "actor": "屋主",
+  "can": "承租人要提早搬走時，記下提前終止、辦完退租點交、把押金算清楚並結案",
+  "release": "屋主第一版",
+  "approved": null,
+  "basis": [
+   {
+    "kind": "decision",
+    "ref": "#1709",
+    "date": "2026-12-28"
+   }
+  ],
+  "watch": [
+   "src/lib/inspection-records/",
+   "src/components/case-detail/handover/",
+   "src/lib/case-settlement/"
+  ],
+  "examples": [
+   {
+    "id": "E01",
+    "rev": 1,
+    "kind": "screen",
+    "text": "屋主在生效中的租約選「提前終止」，填終止日與原因，確認後案件變成退租中，紀錄留下終止日",
+    "must": true,
+    "source": "spec",
+    "evidence": [
+     {
+      "type": "demo_run",
+      "check": "案件生命週期：提前終止到結案",
+      "required": true
+     },
+     {
+      "type": "auto_test",
+      "check": "src/app/api/cases/case-move-out-end-reason.route.test.ts › 提前終止：事件記終止日與原因文字",
+      "required": false
+     }
+    ]
+   },
+   {
+    "id": "E02",
+    "rev": 1,
+    "kind": "guard",
+    "text": "終止日填在租期之外，被擋下，案件不變",
+    "must": true,
+    "source": "spec",
+    "evidence": [
+     {
+      "type": "auto_test",
+      "check": "src/app/api/cases/case-move-out-end-reason.route.test.ts › 終止日%s：400 out_of_term，案件留在生效中",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": "E03",
+    "rev": 1,
+    "kind": "guard",
+    "text": "有續約草稿或續約簽署中時，不能發起退租",
+    "must": true,
+    "source": "spec",
+    "evidence": [
+     {
+      "type": "auto_test",
+      "check": "src/app/api/cases/case-renewal.route.test.ts › 續約案件是草稿或簽署中：發起退租回 409 renewal_in_progress，來源案件仍在生效中",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": "E04",
+    "rev": 1,
+    "kind": "screen",
+    "text": "承租人確認退租點交後，自己出租的案件進入結算中",
+    "must": true,
+    "source": "spec",
+    "evidence": [
+     {
+      "type": "demo_run",
+      "check": "案件生命週期：退租到結案",
+      "required": true
+     },
+     {
+      "type": "auto_test",
+      "check": "src/app/api/cases/case-move-out.route.test.ts › 租賃自管：全部承租人確認後案件進 settling",
+      "required": false
+     }
+    ]
+   },
+   {
+    "id": "E05",
+    "rev": 1,
+    "kind": "screen",
+    "text": "承租人一直不確認時，屋主能記催告，期限過後標記視為完成，案件照樣往下走",
+    "must": true,
+    "source": "spec",
+    "evidence": []
+   },
+   {
+    "id": "E06",
+    "rev": 1,
+    "kind": "screen",
+    "text": "填結算日與備註後結案；案件變唯讀，紀錄留著",
+    "must": true,
+    "source": "spec",
+    "evidence": [
+     {
+      "type": "demo_run",
+      "check": "案件生命週期：退租到結案",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": "E07",
+    "rev": 1,
+    "kind": "guard",
+    "text": "押金餘額不是 0 時，一定要寫未結原因才能結案",
+    "must": true,
+    "source": "spec",
+    "evidence": [
+     {
+      "type": "auto_test",
+      "check": "src/app/api/cases/case-settlement.route.test.ts › 押金餘額不是 0 而沒有填未結原因：422 unsettled_reason_required，不寫任何記錄（R2，#1038）",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": "E08",
+    "rev": 1,
+    "kind": "calc",
+    "text": "提前終止後，終止日之後的應收租金能取消，終止日那一期不動",
+    "must": true,
+    "source": "spec",
+    "evidence": [
+     {
+      "type": "auto_test",
+      "check": "src/app/api/cases/case-cancel-periods.route.test.ts › 終止日之後才開始的期別改為已取消，終止日所在的期別不動；回應列出被取消的期別",
+      "required": true
+     },
+     {
+      "type": "auto_test",
+      "check": "src/app/api/cases/case-settlement.route.test.ts › 提前終止：terminationDate 是發起退租記下的終止日",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": "E09",
+    "rev": 1,
+    "kind": "calc",
+    "text": "押金 30,000、月租 15,000、3 月 15 日搬走、扣修理費 2,000：畫面算出當月租金 7,258、要退 20,742",
+    "must": true,
+    "source": "undecided",
+    "evidence": []
+   },
+   {
+    "id": "E10",
+    "rev": 1,
+    "kind": "legal",
+    "text": "沒有提前一個月通知就終止，系統顯示賠償上限是一個月租金；提前一個月以上通知則不能收",
+    "must": true,
+    "source": "law",
+    "evidence": []
+   },
+   {
+    "id": "E11",
+    "rev": 1,
+    "kind": "calc",
+    "text": "依約或依法單方終止時，記下通知日與送達日，系統算出最早可以終止的日子",
+    "must": true,
+    "source": "spec",
+    "evidence": []
+   },
+   {
+    "id": "E12",
+    "rev": 1,
+    "kind": "screen",
+    "text": "退租登記錯了，點交送出前能自己取消；已經通知對方的，要對方同意才能取消",
+    "must": true,
+    "source": "spec",
+    "evidence": []
+   }
+  ]
+ },
+ "bugs": [
+  {
+   "ticket": 1721,
+   "capability": "F06-C03",
+   "examples": [
+    "E08"
+   ],
+   "text": "預繳租金後又提前終止，算出來的帳會不同"
+  }
+ ],
+ "acceptance": {
+  "sha": "23d8edaa",
+  "at": "2026-12-28T06:51:38Z",
+  "items": [
+   {
+    "name": "第一層保護",
+    "result": "通過"
+   },
+   {
+    "name": "a.admin 案件列表",
+    "result": "通過"
+   },
+   {
+    "name": "a.admin 案件詳情",
+    "result": "通過"
+   },
+   {
+    "name": "haoju.admin 不動產詳情",
+    "result": "通過"
+   },
+   {
+    "name": "haoju.admin 刊登區",
+    "result": "通過"
+   },
+   {
+    "name": "lin 物件列表",
+    "result": "通過"
+   },
+   {
+    "name": "下載已簽 PDF",
+    "result": "通過"
+   },
+   {
+    "name": "點點簽沙盒：簽署連結與重寄",
+    "result": "略過"
+   },
+   {
+    "name": "簽署連結讀得到任務編號",
+    "result": "通過"
+   },
+   {
+    "name": "點點簽沙盒：簽完到合約生效",
+    "result": "通過"
+   },
+   {
+    "name": "案件生命週期：入住點交",
+    "result": "通過"
+   },
+   {
+    "name": "案件生命週期：報修處理",
+    "result": "通過"
+   },
+   {
+    "name": "案件生命週期：收租登錄",
+    "result": "通過"
+   },
+   {
+    "name": "案件生命週期：退租到結案",
+    "result": "通過"
+   },
+   {
+    "name": "案件生命週期：委託終止",
+    "result": "通過"
+   },
+   {
+    "name": "案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕",
+    "result": "通過"
+   },
+   {
+    "name": "前台租屋頁的地圖載入完成",
+    "result": "通過"
+   },
+   {
+    "name": "前台租屋頁：公開租屋都標在地圖上",
+    "result": "通過"
+   },
+   {
+    "name": "前台租屋頁：示範照片都載得到",
+    "result": "通過"
+   }
+  ]
+ },
+ "tests": [
+  "src/app/api/cases/case-cancel-periods.route.test.ts › 終止日之後才開始的期別改為已取消，終止日所在的期別不動；回應列出被取消的期別",
+  "src/app/api/cases/case-move-out-end-reason.route.test.ts › 提前終止：事件記終止日與原因文字",
+  "src/app/api/cases/case-move-out-end-reason.route.test.ts › 終止日%s：400 out_of_term，案件留在生效中",
+  "src/app/api/cases/case-move-out.route.test.ts › 租賃自管：全部承租人確認後案件進 settling",
+  "src/app/api/cases/case-renewal.route.test.ts › 續約案件是草稿或簽署中：發起退租回 409 renewal_in_progress，來源案件仍在生效中",
+  "src/app/api/cases/case-settlement.route.test.ts › 押金餘額不是 0 而沒有填未結原因：422 unsettled_reason_required，不寫任何記錄（R2，#1038）",
+  "src/app/api/cases/case-settlement.route.test.ts › 提前終止：terminationDate 是發起退租記下的終止日"
+ ]
+}
