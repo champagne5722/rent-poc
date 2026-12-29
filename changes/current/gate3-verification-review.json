@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
       "item": "更新一次的時間（上限 120 秒）",
@@ -71,11 +71,11 @@
   ],
   "senior_pm_perspective": "使用者要的是打開就能信。這張保證的是「更新過的一定檢查過、壞了留著舊的並叫人」；它不保證狀態的算法對，也不保證排程本身有在跑，後者靠頁面自己標出太久沒更新。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "前兩輪 FAIL（寫檔會新舊混搭；過期鎖會被兩個程序同時接手），都已修。第三輪換沒看過前一份的審查者，58950b1d（程式同 4e9b92e4）PASS：「依指定門檻沒有發現」必改項；「並非本次重新執行瀏覽器測試」。審查者照實寫明工具一併顯示了議題後半的進度自述與另一個排程的摘要，沒有採用。原文：https://github.com/champagne5722/rent-poc/pull/1821#issuecomment-8170718578"
   },
   "reconciliation_table": [
     {

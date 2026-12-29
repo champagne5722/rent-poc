@@ -33,13 +33,13 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：git diff origin/dev...HEAD 沒有 src、db 與 migration；改的是 scripts/workbench、功能清單、package.json 的測試清單與它的測試。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：產品畫面與看板版面沒有改。日常風險有兩個。一是排程漏報：更新失敗卻被當成沒事，使用者不知道看板停了；處置是只有明確成功才安靜，其他一律叫人，排程整個沒跑時只剩頁面的提醒，要有人打開才看得到。二是舊資料誤導：使用者拿幾小時前的狀況做決定；處置是頁面寫出資料時間，超過 3 小時在最上面標紅，開著的分頁每十分鐘自己重讀。3 小時以內的舊資料不會標紅。"
     },
     "new_flow_usability": {
@@ -67,7 +67,7 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "使用者開著看板的分頁不關，更新中間壞過又恢復，頁面卻一直停在舊的，照舊資料做了決定。處置：變過期的那一刻重讀一次，還是過期就每十分鐘再讀。瀏覽器測試 2026-12-29 在本機真的跑過並通過；CI 不裝套件，這兩項在 CI 是略過，不能當成 CI 驗過。長時間開著分頁的那一項只有本機跑過，紀錄在第 3 關檔；審查者的環境沒有套件，沒有重跑。",
       "extreme_edge_tester": "上一次被強制關掉後，幾個程序同時來接手：舊寫法看鎖檔多舊來判斷，甲讀完舊鎖停住、乙接手、甲再把乙的新鎖搬走，丙又拿到，兩個同時更新（第二次盲審重現）。處置：鎖改由作業系統保管，沒有接手這個動作；測試固定重現那個順序，舊寫法兩個拿到、新寫法最多一個。另外在每一個寫檔動作前各強制中斷一次、各讓磁碟從那裡起一直是滿的一次。電腦睡著再醒來沒有實測。斷電與檔案系統毀損沒有實測；看板打不開時由主控停掉排程，把捷徑指回保留的上一套。",
@@ -91,7 +91,7 @@
         "options_ab_and_recommendation": "A（已採用）：本機 npm run verify 會真的跑；每次更新換上去之前也會用真的瀏覽器打開頁面，打不開就不換。B：讓 CI 的 script-tests 裝套件與瀏覽器；每張 PR 都變慢，要動共用的流程，不在這張做。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "事前驗屍是實作後才補的，都在盲審定稿後才讀。第三輪先 FAIL，要求補上資料少量缺漏、編號重複、排程與通知失效、斷電四點；補上後（16ec597e）複核 PASS，並提醒剩下恰好七成時不擋、通知沒有實測送達。原文：https://github.com/champagne5722/rent-poc/pull/1821#issuecomment-8170718578"
   }
 }
