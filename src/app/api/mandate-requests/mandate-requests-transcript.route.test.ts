@@ -1,7 +1,9 @@
 import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '@/lib/pg/test-tx';
+import { asCallerOf } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
 import { EVIDENCE_MAX_BYTES } from '@/lib/practice-entities';
 import {
   actAsAccount,
@@ -19,6 +21,7 @@ import {
   type OwnerAccount,
   type PracticeKit,
 } from '@/lib/mandate-requests/test-kit';
+import { DELETE as removeMember, PATCH as patchMember } from '../org/members/[userId]/route';
 import { GET as getOwnership } from '../properties/[id]/ownership/route';
 import { GET as getPropertiesRoute } from '../properties/route';
 import { POST as postClaim } from './link/[code]/claim/route';
@@ -50,6 +53,9 @@ afterAll(() => pk.close());
 
 let practice: Account;
 let owner: OwnerAccount;
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 beforeEach(async () => {
   await pk.reset();
   practice = await verifiedPractice(pk, 'practice-a@example.com');
@@ -320,6 +326,110 @@ describe('屋主同意個資告知才轉謄本', () => {
     expect(((await json(await getProperties())).data as unknown[]).length).toBe(1);
     asPractice();
     expect(((await json(await getProperties())).data as unknown[]).length).toBe(0);
+  });
+});
+
+// 議題 #1789：確認提交之後，轉送謄本是已成立的工作，不因為經手人這時失去資格而中斷；沒轉成的，再按一次確認能補送。
+// 「讀檔期間」在兩個交易之間，PGlite 也測得到。確認、移除成員與改角色一律是正式的 route。
+describe('確認提交之後、謄本送核對之前出狀況', () => {
+  /** 屋主組織的另一位管理員，由他按確認。 */
+  async function colleague(): Promise<OwnerAccount> {
+    const [userId, partyId] = [newUlid(), newUlid()];
+    const email = `${partyId.toLowerCase()}@example.com`;
+    await pk.kit.asOwner(async (db) => {
+      await db.query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)', [partyId, email, '王家人']);
+      await db.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [userId, partyId]);
+      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), owner.orgId, userId]);
+    });
+    return { token: '', orgId: owner.orgId, partyId, userId, email };
+  }
+  async function claimed() {
+    const data = await createOk();
+    expect((await upload(data.id)).status).toBe(201);
+    expect((await claim(data.code, owner.token)).status).toBe(200);
+    return data;
+  }
+  /** 用這個人的身分呼叫，不補成員資格：被移除就是被移除。 */
+  const as = <T>(who: OwnerAccount, run: () => Promise<T>) =>
+    asCallerOf({ kind: 'org', orgId: who.orgId, hasPracticeEntity: false, userId: who.userId, partyId: who.partyId, role: 'admin', requestId: 'test' }, run);
+  const userCtx = (who: OwnerAccount) => ({ params: Promise.resolve({ userId: who.userId }) });
+  const remove = (who: OwnerAccount) => as(owner, () => removeMember(jsonRequest('/x', 'DELETE'), userCtx(who)));
+  const demote = (who: OwnerAccount) => as(owner, () => patchMember(jsonRequest('/x', 'PATCH', { role: 'viewer' }), userCtx(who)));
+  /** 下一次讀代傳的檔案時做事。 */
+  function whileReading(run: () => Promise<void>): void {
+    const real = pk.store.read;
+    vi.spyOn(pk.store, 'read').mockImplementationOnce(async (key) => {
+      await run();
+      return real(key);
+    });
+  }
+  const failToRead = () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    whileReading(() => Promise.reject(new Error('儲存服務暫時無法使用')));
+  };
+  const confirmAs = async (who: OwnerAccount, id: string, consent: 'agree' | 'decline' = 'agree') => {
+    const res = await as(who, () => confirm(id, consent));
+    return { status: res.status, body: await json(res) };
+  };
+  const ownershipOf = async (propertyId: string) => (await json(await as(owner, () => getOwnership(jsonRequest('/x', 'GET') as never, ctx(propertyId))))).data;
+  const propertyIds = async () => ((await json(await as(owner, () => getProperties()))).data as { id: string }[]).map((p) => p.id);
+  const ownerFiles = () => pk.storeFiles().filter((f) => f.includes(`org/${owner.orgId}/transcripts/`));
+  const FORWARDED = { verification_status: 'pending_verification', node_status: 'pending_verification', submission_count: 1 };
+
+  it.each([
+    ['被移出組織', remove],
+    ['被改成唯讀', demote],
+  ] as const)('讀檔期間確認的人%s：確認成立，謄本送核對；他再按被拒絕，同事再按是已確認，不會重複送', async (_label, loseAccess) => {
+    const data = await claimed();
+    const actor = await colleague();
+    whileReading(async () => {
+      expect((await loseAccess(actor)).status).toBe(200);
+    });
+    const first = await confirmAs(actor, data.id);
+    expect(first).toMatchObject({ status: 201, body: { data: { transcript: 'forwarded' } } });
+    expect((await rowOf(data.id)).confirmed_unit_id).toBe(first.body.data.rental_unit_id);
+    expect(await ownershipOf(first.body.data.id)).toMatchObject(FORWARDED);
+
+    expect((await confirmAs(actor, data.id)).status).toBe(401);
+    expect(await confirmAs(owner, data.id)).toEqual({ status: 200, body: { data: { already_confirmed: true, rental_unit_id: first.body.data.rental_unit_id } } });
+    expect(await ownershipOf(first.body.data.id)).toMatchObject(FORWARDED);
+    expect(ownerFiles()).toHaveLength(1);
+  });
+
+  it('確認之前就被移出組織：不成立，沒有登錄物件，也沒有轉謄本', async () => {
+    const data = await claimed();
+    const actor = await colleague();
+    expect((await remove(actor)).status).toBe(200);
+    expect((await confirmAs(actor, data.id)).status).toBe(401);
+    expect((await rowOf(data.id)).confirmed_unit_id).toBeNull();
+    expect(await propertyIds()).toEqual([]);
+    expect(ownerFiles()).toEqual([]);
+  });
+
+  it.each(['本人', '同事'] as const)('讀檔失敗：確認成立並說明沒有轉成；%s再按一次就補送，第三次不會重複送', async (who) => {
+    const data = await claimed();
+    const actor = await colleague();
+    failToRead();
+    const first = await confirmAs(actor, data.id);
+    expect(first).toMatchObject({ status: 201, body: { data: { transcript: 'not_forwarded' } } });
+    const { id, rental_unit_id } = first.body.data;
+    expect(await ownershipOf(id)).toMatchObject({ node_status: null, submission_count: 0 });
+
+    const again = who === '本人' ? actor : owner;
+    expect(await confirmAs(again, data.id)).toEqual({ status: 200, body: { data: { already_confirmed: true, rental_unit_id, transcript: 'forwarded' } } });
+    expect(await ownershipOf(id)).toMatchObject(FORWARDED);
+    expect(await confirmAs(again, data.id)).toEqual({ status: 200, body: { data: { already_confirmed: true, rental_unit_id } } });
+    expect(await ownershipOf(id)).toMatchObject(FORWARDED);
+    expect(await propertyIds()).toEqual([id]);
+    expect(ownerFiles()).toHaveLength(1);
+  });
+
+  it('讀檔失敗後再按時選不同意：不補送', async () => {
+    const data = await claimed();
+    failToRead();
+    const { id, rental_unit_id } = (await confirmAs(owner, data.id)).body.data;
+    expect(await confirmAs(owner, data.id, 'decline')).toEqual({ status: 200, body: { data: { already_confirmed: true, rental_unit_id } } });
+    expect(await ownershipOf(id)).toMatchObject({ node_status: null, submission_count: 0 });
   });
 });
 
