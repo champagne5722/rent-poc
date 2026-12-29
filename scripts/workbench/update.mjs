@@ -7,11 +7,12 @@
 // --accept-smaller：清單真的刪減很多時，用這個讓「件數合理」放行一次。
 // 結束碼：20 換上去了（不用 0：什麼都沒做就結束的程式也是 0）；3 另一次更新正在跑，這次沒做；10 失敗，原因在 last-error.txt；其他是這支程式自己壞了。
 import { spawn } from 'node:child_process';
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { holdsLock, loadHistory, publish, releaseLock, takeLock, writeSafely } from './store.mjs';
+import { STALE_HOURS } from './config.mjs';
+import { loadHistory, publish, takeLock, writeSafely } from './store.mjs';
 import { redact } from './text.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -25,7 +26,6 @@ export const OUTPUTS = ['看板.html', '證明.html', 'leaks.md', 'leaks.json', 
 
 /** 可以直接給人看的原因。其他的錯一律寫成「更新程式出錯」，細節放紀錄。 */
 class Reason extends Error {}
-class Busy extends Error {}
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const readOr = (file, other) => { try { return read(file); } catch { return other; } };
@@ -38,10 +38,10 @@ const steps = (stage, dir, acceptSmaller) => ({
 
 const stop = (child) => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 已經結束 */ } };
 
-/** 另開一個程序做一步：它當掉、卡住或吃光記憶體，都不會拖垮更新本身。超過時間連它開的程序一起停掉。 */
-function run(args, ms, children) {
+/** 另開一個程序做一步：它當掉、卡住或吃光記憶體，都不會拖垮更新本身。超過時間連它開的程序一起停掉。lock 交給它一起拿著：它還在寫的時候，別人拿不到鎖。 */
+function run(args, ms, children, lock) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe', lock] });
     children.add(child);
     let out = '';
     let late = false;
@@ -62,15 +62,21 @@ function needFile(dir, name) {
 export async function update(dir, { acceptSmaller = false, make = steps, limits = LIMITS } = {}) {
   const started = Date.now();
   const at = (name) => path.join(dir, name);
-  const lock = at('.lock');
   const errorFile = at('last-error.txt');
   const logFile = at('更新紀錄.jsonl');
   const left = () => started + limits.all - Date.now();
   const runs = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }) : []);
   const log = (entry) => writeSafely(logFile, `${[...runs().slice(-299), { at: new Date(started).toISOString(), seconds: Math.round((Date.now() - started) / 100) / 10, ...entry }].map((r) => JSON.stringify(r)).join('\n')}\n`);
 
-  const token = takeLock(lock);
-  if (!token) return { code: BUSY, text: '另一次更新正在跑，這次不做。' };
+  const lock = takeLock(at('.update.lock'));
+  if (lock === null) {
+    const last = readOr(at('上次成功.json'), null)?.takenAt;
+    if (!last || Date.now() - Date.parse(last) < STALE_HOURS * 36e5) return { code: BUSY, text: '另一次更新正在跑，這次不做。' };
+    // 讓開是安靜的。前一次卡住不結束時，每一次都讓開就沒有人會知道，所以看板過期了就改成叫人
+    const text = `${clock(new Date().toISOString())} 沒有更新：前一次更新一直沒有結束，看板已經超過 ${STALE_HOURS} 小時沒更新。看板留著 ${clock(last)} 那一份。`;
+    writeSafely(errorFile, `${text}\n`);
+    return { code: FAILED, text };
+  }
   const children = new Set();
   const stopAll = () => { for (const c of children) stop(c); };
   let stage = null;
@@ -79,8 +85,9 @@ export async function update(dir, { acceptSmaller = false, make = steps, limits 
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, onSignal);
   let detail = '';
   try {
-    // 被強制關掉的那幾次留下的半成品：從來沒有換上去。放超過五分鐘才清，剛寫的可能是同時在搶鎖的另一次更新的
-    const stray = (f) => (f.startsWith(STAGE) || /^\.{1,2}.+\.(?:new|old)$|^\.lock\../.test(f)) && Date.now() - lstatSync(at(f), { throwIfNoEntry: false })?.mtimeMs > 5 * 60_000;
+    // 被強制關掉的那幾次留下的半成品：從來沒有換上去。拿到鎖就代表寫它的程序都結束了，可以清。
+    // 寫錯誤原因的暫存檔不用鎖，所以放超過五分鐘才清；舊版的鎖檔也順便收掉
+    const stray = (f) => f.startsWith(STAGE) || (/^\..+\.new$|^\.lock(?:\.|$)/.test(f) && Date.now() - lstatSync(at(f), { throwIfNoEntry: false })?.mtimeMs > 5 * 60_000);
     for (const f of readdirSync(dir)) if (stray(f)) rmSync(at(f), { recursive: true, force: true });
     for (const f of ['需求清單.json', '現在的狀況.json']) needFile(dir, f);
     const previous = readOr(at('上次成功.json'), null);
@@ -91,7 +98,7 @@ export async function update(dir, { acceptSmaller = false, make = steps, limits 
     for (const f of old.history ? ['history.json', 'history.before.json'] : []) writeFileSync(path.join(stage, f), JSON.stringify(old.history));
     const plan = make(stage, dir, acceptSmaller);
 
-    const made = await run(plan.generate, Math.min(limits.generate, left()), children);
+    const made = await run(plan.generate, Math.min(limits.generate, left()), children, lock);
     detail = made.out;
     if (cut) throw cut;
     if (made.late) throw new Reason('讀資料與產生看板等太久，沒有做完');
@@ -100,7 +107,7 @@ export async function update(dir, { acceptSmaller = false, make = steps, limits 
     if (/ENOSPC/.test(made.out)) throw new Reason('磁碟滿了，寫不下');
     if (made.code !== 0 || !summary) throw new Reason(made.out.match(/^沒有產生：(.*)$/m)?.[1] ? `產生器出錯：${made.out.match(/^沒有產生：(.*)$/m)[1]}` : '產生器出錯，沒有跑完');
 
-    const checked = await run(plan.check, Math.min(limits.check, left()), children);
+    const checked = await run(plan.check, Math.min(limits.check, left()), children, lock);
     detail = checked.out;
     if (cut) throw cut;
     if (checked.late) throw new Reason('檢查等太久，沒有做完');
@@ -114,10 +121,9 @@ export async function update(dir, { acceptSmaller = false, make = steps, limits 
     const proof = renderProof({ summary, previous, checks, runs: runs().slice(-10).reverse(), designProof: design });
     if (Object.keys(redact(proof).found).length) throw new Reason('證明頁有不該出現的個資或路徑');
 
-    // 換之前最後確認：沒有超過時間（電腦睡著再醒來），鎖也還是自己的
+    // 換之前最後確認：沒有超過時間（例如電腦睡著再醒來）
     if (cut) throw cut;
     if (left() <= 0) throw new Reason('更新花太久，這份資料不換上去');
-    if (!holdsLock(lock, token)) throw new Busy();
     writeFileSync(path.join(stage, '證明.html'), proof);
     writeFileSync(path.join(stage, 'history.prev.json'), JSON.stringify(old.history ?? read(path.join(stage, 'history.json'))));
     writeFileSync(path.join(stage, '上次成功.json'), `${JSON.stringify({ takenAt: summary.takenAt, counts: summary.counts })}\n`);
@@ -127,7 +133,6 @@ export async function update(dir, { acceptSmaller = false, make = steps, limits 
     try { rmSync(errorFile, { force: true }); log({ ok: true, takenAt: summary.takenAt, ...(old.from === 'previous' ? { note: '歷史檔讀不懂，接上一份' } : {}) }); } catch { /* 下一次再記 */ }
     return { code: DONE, text: `看板更新好了，資料是 ${clock(summary.takenAt)} 的，花 ${((Date.now() - started) / 1000).toFixed(1)} 秒。`, summary, checks };
   } catch (error) {
-    if (error instanceof Busy) return { code: BUSY, text: '另一次更新接手了，這次不換。' };
     const why = redact(error instanceof Reason ? error.message : error.code === 'ENOSPC' ? '磁碟滿了，寫不下' : `更新程式出錯（${error.code || error.name}）`).text;
     const now = readOr(at('上次成功.json'), null)?.takenAt;
     const text = `${clock(new Date().toISOString())} 沒有更新：${why}。看板留著${now ? ` ${clock(now)} ` : '原本'}那一份。`;
@@ -138,7 +143,7 @@ export async function update(dir, { acceptSmaller = false, make = steps, limits 
     stopAll();
     for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.off(s, onSignal);
     if (stage) rmSync(stage, { recursive: true, force: true });
-    releaseLock(lock, token);
+    closeSync(lock);
   }
 }
 

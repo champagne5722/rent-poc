@@ -1,6 +1,6 @@
 // 看板資料夾的讀寫：寫到一半被中斷不會留下半份檔案；同時跑兩次時只有一次做事；歷史壞了有上一份可以接。只用 Node 內建的功能。
-import { randomUUID } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, fsyncSync, linkSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeSync } from 'node:fs';
 import path from 'node:path';
 
 /** 先完整寫進旁邊的暫存檔、確定進了磁碟，再換名字。任何時候讀到的都是完整的舊檔或完整的新檔。 */
@@ -27,31 +27,21 @@ export function loadHistory(dir, usedBefore) {
   return { history: null, from: 'none' };
 }
 
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
-
-/** 拿到鎖回傳代號，別人正在用回傳 null。拿鎖的程序已經不在，或拿超過 maxAge（遠大於一次更新的上限），就當成上一次被中斷，接手。 */
-export function takeLock(file, { maxAge = 5 * 60_000, now = Date.now() } = {}) {
-  const token = randomUUID();
-  const mine = `${file}.${token}`;
-  writeSafely(mine, JSON.stringify({ pid: process.pid, token, at: now }));
-  try {
-    for (let n = 0; n < 5; n += 1) {
-      // link 在目標已存在時會失敗，所以同時來兩個只有一個成功，而且鎖的內容一定完整
-      try { linkSync(mine, file); return token; } catch (error) { if (error.code !== 'EEXIST') throw error; }
-      const held = parse(file);
-      if (held && alive(held.pid) && Math.abs(now - held.at) < maxAge) return null;
-      const aside = `${mine}.old`;
-      try { renameSync(file, aside); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-      const moved = parse(aside);
-      // 移開的不是剛才判斷過期的那一個：別人剛接手，還給他
-      if (moved?.token !== held?.token) { try { linkSync(aside, file); } catch { /* 又有新的人拿了 */ } rmSync(aside, { force: true }); return null; }
-      rmSync(aside, { force: true });
-    }
-    return null;
-  } finally { rmSync(mine, { force: true }); }
+/**
+ * 同時只有一個在更新。拿到回傳開著的檔案編號，別人正在用回傳 null。
+ * 鎖由作業系統保管（flock），跟著「開著的檔案」走，不看鎖檔裡寫什麼、也不看它多舊：拿著它的程序全部結束，鎖就自動放開，被強制關掉也一樣。
+ * 會寫檔的子程序要一起拿著這個編號，這樣主程式先死了、子程序還在寫的時候，別人拿不到。鎖檔一直留著，不搬也不刪。
+ */
+export function takeLock(file) {
+  const fd = openSync(file, 'a');
+  // Node 沒有這個功能，借系統的指令替這個開著的檔案上鎖。指令結束後鎖還在，因為檔案還開著
+  const [tool, args, busy] = process.platform === 'darwin' ? ['/usr/bin/lockf', ['-s', '-t', '0', '3'], 75] : ['flock', ['-n', '3'], 1];
+  const { status } = spawnSync(tool, args, { stdio: ['ignore', 'ignore', 'ignore', fd], timeout: 10_000 });
+  if (status === 0) return fd;
+  closeSync(fd);
+  if (status === busy) return null;
+  throw new Error('沒辦法上鎖');
 }
-export const holdsLock = (file, token) => parse(file)?.token === token;
-export function releaseLock(file, token) { if (holdsLock(file, token)) rmSync(file, { force: true }); }
 
 // 每次更新的整套檔案放在自己的資料夾（.set-…）。CURRENT 是指到現在這一套的捷徑，外面看到的每個檔名都是「CURRENT 裡的那個檔」的捷徑。
 // 換上新的一套就是換 CURRENT 這一個捷徑，一個動作，所以任何時候中斷，看到的不是整套舊的就是整套新的，不用復原。
