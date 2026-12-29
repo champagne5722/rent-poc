@@ -571,14 +571,20 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
     const FIRST = { endReason: 'early_termination', terminationDate: TERMINATION, reason: '屋主收回自住', terminatedByLessor: true, knownOn: '2026-11-03' };
     /** 發起、取消、再發起都走正式的入口，事件是上線前的格式（沒有寫入序號）。預繳三期 9 萬。 */
     async function restarted(second: Record<string, unknown>, { state, managed }: { state: 'move_out' | 'settling'; managed?: boolean }): Promise<string> {
+      // 租賃案件的入口不再收舊的「提前終止」（#1786），代管租賃改送雙方同意提前終止：知悉日換成雙方同意的日期，原因換成補充說明。
+      // 寫進事件的結束原因、終止日與原因文字和原本相同；只記在事件裡、結案與帳不用的那一項，從知悉日變成同意日
+      const forCase = (payload: Record<string, unknown>) =>
+        managed && payload.endReason === 'early_termination'
+          ? { endReason: 'mutual_termination', agreedOn: payload.knownOn, terminationDate: payload.terminationDate, note: payload.reason }
+          : payload;
       const { caseId, mandate } = managed ? await seedManaged({ state: 'active', terminate: false }) : { caseId: await seedMaster('active', { terminate: false }), mandate: null };
       asPractice();
       await withLegacyEvents(
         (sql) => kit.asOwner((db) => db.exec(sql)),
         async () => {
-          expect((await postStartMoveOut(jsonReq('POST', FIRST), ids(caseId))).status).toBe(200);
+          expect((await postStartMoveOut(jsonReq('POST', forCase(FIRST)), ids(caseId))).status).toBe(200);
           expect((await postCancelMoveOut(jsonReq('POST'), ids(caseId))).status).toBe(200);
-          expect((await postStartMoveOut(jsonReq('POST', second), ids(caseId))).status).toBe(200);
+          expect((await postStartMoveOut(jsonReq('POST', forCase(second)), ids(caseId))).status).toBe(200);
         },
       );
       await setCase(caseId, { state });
@@ -589,7 +595,7 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
       (
         await inA((tx) =>
           tx.query<{ seq: string | null; known: string }>(
-            `SELECT seq, payload ->> 'knownOn' AS known FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started' ORDER BY 2`,
+            `SELECT seq, coalesce(payload ->> 'knownOn', payload ->> 'agreedOn') AS known FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started' ORDER BY 2`,
             [caseId],
           ),
         )

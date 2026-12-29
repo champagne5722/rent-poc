@@ -44,6 +44,16 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/four-gates-hygiene.test.mjs",
       "check_scope": "只擋第 3 關對帳表的狀態字不是 pass 或 honestly_limited。其他欄位的可用值（例如實測證據的 status、第 2 關影響表的 status）沒有擋。"
+    },
+    {
+      "id": "PE-RENT-17865",
+      "trigger_condition": "併入 dev（#1784）後只跑了自己挑的測試目錄就推上去，完整 CI 的 test (4/12) 才發現 #1784 的 prepaid-termination-paths.route.test.ts 有 5 項失敗（#1786，commit 89a501a，執行 52584144582）",
+      "root_cause": "合併有重疊程式的 dev 之後，沒有把 dev 這次帶進來的測試檔全部列出來跑；那個檔在 src/app/api/cases 底下，不在我挑的目錄裡。失敗有兩種：它從正式入口替代管租賃送舊的「提前終止」（這張改成擋下），以及結束此案件遇到用不了的終止日時，這張的「終止日還沒到」先擋下、蓋掉 #1784 的說法。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有加檢查。這次的補救：列出 dev 帶進來的全部測試檔（git diff --name-only --diff-filter=AM <合併前>...origin/dev -- '*.test.ts'）逐一跑過再推；修正在 src/lib/case-store/case-release.ts（終止日用不了時照 #1784 的說法擋下）與那個測試檔（代管租賃改送雙方同意提前終止）。"
     }
   ]
 }

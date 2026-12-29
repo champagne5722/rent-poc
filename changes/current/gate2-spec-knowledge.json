@@ -12,7 +12,7 @@
     {
       "module": "src/lib/inspection-records/end-reason.ts、move-out.ts、route-support.ts",
       "status": "modify",
-      "conflict_notes": "多一種結束原因；租賃與轉租案件送舊值改成擋下。直接呼叫 startMoveOut 並傳舊值的測試與套件要跟著改，已改 5 個測試檔。示範種子沒有用到舊值。"
+      "conflict_notes": "多一種結束原因；租賃與轉租案件送舊值改成擋下。直接呼叫 startMoveOut 並傳舊值的測試與套件要跟著改，已改 5 個測試檔；併入 #1784 後再改它的 prepaid-termination-paths.route.test.ts（代管租賃從正式入口發起的那一段改送雙方同意提前終止）。示範種子沒有用到舊值。"
     },
     {
       "module": "src/lib/case-ledger/terminate.ts（#1784 的 readTermination）",
@@ -22,7 +22,7 @@
     {
       "module": "src/lib/case-store/case-release.ts、POST /api/cases/[id]/release",
       "status": "modify",
-      "conflict_notes": "以 dev（#1784）的版本為底，只多一個拒絕原因 end_date_not_reached，排在 #1784 的「待取消的應收期別」檢查之前。#1784 的測試在加了這一條之後全部通過。包租分支不動。"
+      "conflict_notes": "以 dev（#1784）的版本為底，只多一個拒絕原因 end_date_not_reached。順序：終止日用不了（不在租期內、缺漏、先後確定不了）時照 #1784 的說法擋下；終止日用得了而還沒到時回 end_date_not_reached；之後才是 #1784 的「待取消的應收期別」。包租分支不動。"
     },
     {
       "module": "src/lib/inspection-records/repository.ts（承租人確認）、move-out.ts（視為完成）",
