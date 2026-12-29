@@ -11,7 +11,7 @@
     {
       "module": "docs/adr",
       "status": "modify",
-      "conflict_notes": "新增 0127；0126 由還開著的 PR #1749 使用。ADR-0031 的檔頭 PR #1749 也加了註記，後併的要解衝突，兩則都留。"
+      "conflict_notes": "新增 0127。0126 已由 PR #1749 併入 dev，兩份對過：共有的門檻相同；「沒有到期日」與「迄日已過還沒交還」列進 #1790 還沒定的題目。ADR-0031 兩則檔頭註記都留。"
     },
     {
       "module": "docs/decisions/register.json",
@@ -48,13 +48,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只寫決定，沒有新模組或新流程。",
