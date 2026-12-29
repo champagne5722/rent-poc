@@ -70,13 +70,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "64dedfebfde81544df783182a036a998ae0634abe57036025fd7a0583eaf861d"
+      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "64dedfebfde81544df783182a036a998ae0634abe57036025fd7a0583eaf861d"
+    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只寫文件，沒有新模組或新流程。依據是法規查證全文，不是同業做法。",
