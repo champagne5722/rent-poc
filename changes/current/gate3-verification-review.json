@@ -21,7 +21,7 @@
     {
       "item": "相關測試、型別檢查與 lint",
       "status": "verified",
-      "proof_ref": "npm run verify（e2d549a）：型別檢查 0 個錯誤；有關的 vitest 563 個檔，509 個通過、54 個略過，14,122 項通過、0 項失敗、1,381 項略過（略過的推定是真實 PostgreSQL 的測試：verify 沒有設資料庫連線時它們會略過，完整 CI 有跑）；改到的 63 個檔 lint 通過。verify 本身結束碼是 1：整組 node 測試在 verify 裡沒有跑起來（node 不認得 --test-global-setup）。改用 Node 24 單獨跑 npm run test:scripts：node 測試 1,252 項，1,247 項通過、5 項略過、0 項失敗；三支 shell 測試 156 項通過、1 項失敗，失敗的是 pg-test.test.sh 的 kill -9 那一項，原因是容器不回收被強制結束的行程，這張票沒有改 scripts/，以 CI 的 script-tests 為準（通過）。verify 第一次在測試階段碰到時間上限被停掉，沒有失敗訊息；第二次跑完，測試階段約 90 分鐘。"
+      "proof_ref": "npm run verify（e2d549a）：型別檢查 0 個錯誤；有關的 vitest 563 個檔，509 個通過、54 個略過，14,122 項通過、0 項失敗、1,381 項略過（略過的推定是真實 PostgreSQL 的測試：verify 沒有設資料庫連線時它們會略過，完整 CI 有跑）；改到的 63 個檔 lint 通過。verify 本身結束碼是 1：整組 node 測試在 verify 裡沒有跑起來（node 不認得 --test-global-setup）。改用 Node 24 單獨跑 npm run test:scripts：node 測試 1,252 項，1,247 項通過、5 項略過、0 項失敗；三支 shell 測試 156 項通過、1 項失敗，失敗的是 pg-test.test.sh 的 kill -9 那一項，原因是容器不回收被強制結束的行程，這張票沒有改 scripts/，以 CI 的 script-tests 為準（通過）。verify 第一次在測試階段碰到時間上限被停掉，沒有失敗訊息；第二次跑完，測試階段約 90 分鐘。verify 是在 e2d549a 跑的；之後只併入 dev 的 #1822（vitest 設定與它的測試兩個檔），沒有重跑 verify，併入後的提交由完整 CI 驗。"
     },
     {
       "item": "真實 PostgreSQL 的並行測試",
@@ -36,7 +36,7 @@
     {
       "item": "完整 CI（手動、不部署，真實 PostgreSQL 18）",
       "status": "verified",
-      "proof_ref": "手動執行 52413289288（不部署），提交 e2d549a（最後一個改到 changes/ 以外的提交），第 1 次執行全部通過：plan、static、slop、image、usability、test 1/12 到 12/12、check。真實 PostgreSQL 18 的測試 103 個檔 2,000 項通過，沒有跳過。同一個提交的 script-tests 也通過。前一個程式提交 c67570d 的手動執行 52409370056 也是第 1 次全部通過。四關檢查另外是紅的，原因是盲審與核准的欄位留白。"
+      "proof_ref": "手動執行 52431940713（不部署），提交 22fe0de（併入最新 dev 之後的提交，也是最後一個改到 changes/ 以外的提交），第 1 次執行全部通過：plan、static、slop、image、usability、test 1/12 到 12/12、check。真實 PostgreSQL 18 的測試 103 個檔 2,000 項通過，沒有跳過。併入 dev 之前的兩個程式提交也各跑過一次，都是第 1 次全部通過：e2d549a 是 52413289288，c67570d 是 52409370056。四關檢查另外是紅的，原因是盲審與核准的欄位留白。"
     },
     {
       "item": "和 #1715、#1716、#1718、#1807、#1809、#1802、#1814、#1740 合在一起",
