@@ -33,13 +33,14 @@ const actions = (withTx: WithTx, org: LedgerTestOrg) => {
   };
 };
 /** 各類的筆數，沒寫的是 0。 */
-const counts = (n: { future?: number; early?: number; over?: number; journal?: number; noSigning?: number; noTermStart?: number } = {}) => ({
+const counts = (n: { future?: number; early?: number; over?: number; journal?: number; noSigning?: number; noTermStart?: number; casesNoSigning?: number } = {}) => ({
   value_date_after_recorded_day: ['mismatch', n.future ?? 0],
   value_date_before_lease: ['mismatch', n.early ?? 0],
   deposit_over_expected: ['mismatch', n.over ?? 0],
   journal_mismatch: ['mismatch', n.journal ?? 0],
   signing_date_missing: ['unknown', n.noSigning ?? 0],
   term_start_missing: ['unknown', n.noTermStart ?? 0],
+  case_signing_date_missing: ['unknown', n.casesNoSigning ?? 0],
 });
 /** 有簽約日（登記的 2026-11-10），缺付款日所以沒有應收期別，案件也沒有租期。 */
 const noTermStart = (org: LedgerTestOrg): LedgerCaseOptions => ({ terms: { payDay: null }, signing: { method: 'paper', signedOn: '2026-11-10', partyId: org.partyId } });
@@ -74,6 +75,9 @@ describe('資料庫擋下填錯的入帳（#1721）', () => {
   it('沒有簽約日的紀錄：擋下', async () => {
     const caseId = await a.newCase({ signing: null });
     await expect(a.raw(caseId, '2026-11-08')).rejects.toMatchObject(refusedBy('receipt_confirmations_signing_date_known'));
+    // 一筆入帳都沒有，仍數得到這件案件；簽好的案件不算
+    await a.newCase();
+    expect(await a.violations()).toEqual(counts({ casesNoSigning: 1 }));
   });
 
   it('押金：剛好等於約定金額可以，再多 1 元擋下；租金不受限制', async () => {
@@ -214,7 +218,7 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
   const installed = () =>
     asPostgres(async () => ({
       trigger: (await db.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('receipt_confirmations_limits', 'ledger_journals_receipt_matches')`)).rows.length,
-      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations', 'receipt_journal_matches')`)).rows.length,
+      function: (await db.query(`SELECT 1 FROM pg_proc WHERE proname IN ('case_receipt_floor', 'receipt_limit_violations', 'receipt_journal_matches', 'signer_own_signed_at')`)).rows.length,
       policy: (await db.query(`SELECT 1 FROM pg_policies WHERE policyname = 'inventory_read'`)).rows.length,
     }));
 
@@ -230,7 +234,8 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     a = actions(withTx, org);
     const other = actions(withTx, await seedLedgerOrg(db, withTx));
 
-    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 3 筆、超收 2 件、分錄對不起來 3 筆、缺簽約日 3 筆、缺租約開始日 1 筆，其餘正常
+    // 兩個組織合計：晚於登錄當天 1 筆、早於下限 3 筆、超收 2 件、分錄對不起來 3 筆、缺簽約日 3 筆、缺租約開始日 1 筆，其餘正常。
+    // 缺簽約日的案件 4 件：有入帳的 2 件，還沒有入帳的 2 件（兩個組織各 1 件）
     const normal = await a.newCase(OLD_LEASE);
     await a.raw(normal, '2023-03-01');
     await a.raw(normal, '2099-01-01', { purpose: 'rent' });
@@ -256,6 +261,8 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
     // 修正前的線上簽署：全部完成的事件先到，簽署時間填的是完成時間，沒有當事人自己的事件。不算簽約日
     const completedFirst = await a.newCase({ signing: { provider: 'dottedsign' } });
     await a.raw(completedFirst, '2026-11-08');
+    await a.newCase({ signing: { provider: 'dottedsign' } });
+    await other.newCase({ signing: null });
     // 1,025 列各 2^53 - 1 元：每一列都在欄位上限內，合計超過 bigint
     huge = await a.newCase();
     await a.inOrg((tx) => insertHugeDeposit(tx, huge, org.accountId));
@@ -283,13 +290,14 @@ describe('裝在已經有不符資料的資料庫上（#1721）', () => {
       '入帳既有資料盤點（不符）：入帳確認和分錄對不起來的入帳 3 筆（只列出，不改寫）',
       '入帳既有資料盤點（分不清）：案件沒有簽約日的紀錄，無法判斷入帳日的入帳 3 筆（只列出，不改寫）',
       '入帳既有資料盤點（分不清）：入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳 1 筆（只列出，不改寫）',
+      '入帳既有資料盤點（分不清）：已開帳但沒有簽約日的紀錄、之後不能登錄入帳的案件（含還沒有入帳的） 4 筆（只列出，不改寫）',
     ]);
-    expect(await installed()).toEqual({ trigger: 2, function: 3, policy: 0 });
+    expect(await installed()).toEqual({ trigger: 2, function: 4, policy: 0 });
   });
 
   it('既有的帳一筆都沒有改寫；同一個算法隨時能再數一次，只數自己組織的', async () => {
     expect(await snapshot()).toBe(before);
-    expect(await a.violations()).toEqual(counts({ future: 1, early: 2, over: 2, journal: 3, noSigning: 3, noTermStart: 1 }));
+    expect(await a.violations()).toEqual(counts({ future: 1, early: 2, over: 2, journal: 3, noSigning: 3, noTermStart: 1, casesNoSigning: 3 }));
   });
 
   it('既有的超收案件：不得再登錄押金，租金照常能登錄', async () => {

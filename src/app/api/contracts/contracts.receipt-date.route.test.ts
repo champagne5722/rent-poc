@@ -204,14 +204,17 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
   describe('點點簽：簽約日只採通過時間檢查、對得到同一位簽署人的簽署事件（#1793 第三次盲審）', () => {
     const SECRET = 'receipt-date-secret';
     const [LANDLORD, TENANT] = ['landlord@example.com', 'tenant@example.com'];
-    const at = (days: number) => new Date(Date.now() + days * 86_400_000);
+    // 基準固定：同一個 days 送出的事件內容一字不差，才測得到重送
+    const NOW = Date.now();
+    const at = (days: number) => new Date(NOW + days * 86_400_000);
     const dotted = createSigningModule({
       provider: createDottedSignProvider({ request: async () => ({ data: { task_id: 346 } }), clientSecret: SECRET }),
       subscribers: { contract: createContractSubscriber() },
       files: getFileStore('signed-document'),
     });
-    const deliver = async (action: 'signed' | 'completed', email: string, days: number) => {
-      const body = JSON.stringify({ resource_id: 346, resource_type: 'task', action_name: action, event_email: email, event_datetime: Math.floor(at(days).getTime() / 1000) });
+    /** days 是 null 時，事件沒有帶時間。 */
+    const deliver = async (action: 'signed' | 'completed', email: string, days: number | null) => {
+      const body = JSON.stringify({ resource_id: 346, resource_type: 'task', action_name: action, event_email: email, event_datetime: days === null ? null : Math.floor(at(days).getTime() / 1000) });
       const ack = await dotted.ingestWebhook(body, new Headers({ signature: crypto.createHmac('sha256', SECRET).update(body).digest('hex') }));
       expect(ack.status).toBe(200);
       return ack.body;
@@ -281,7 +284,7 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       await existingReceiptBeforeSigning(lease);
       const missing = async () => {
         const res = await receive(lease, day(-5));
-        expect([res.status, (await json(res)).code, await inventory()]).toEqual([409, 'signing_date_missing', { signing_date_missing: 1 }]);
+        expect([res.status, (await json(res)).code, await inventory()]).toEqual([409, 'signing_date_missing', { signing_date_missing: 1, case_signing_date_missing: 1 }]);
       };
       await missing();
       // 時間早於送簽：處理失敗，留在 inbox 重試，用完次數為止
@@ -298,6 +301,117 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
         await ok(await receive(lease, day(-7)), 201);
         expect(await inventory()).toEqual({ value_date_before_lease: 1 });
       }
+    });
+
+    // 更新之前的程式會把別的時間填進簽署時間：全部完成先到時填完成時間，事件沒帶時間時填處理的時間。
+    // 這種值沒有同一個人、同一個時間的「已簽」事件佐證。這裡照舊版的結果放進去，之後的事件都走現在的 webhook 入口。
+    describe('更新之前填了別的時間（#1793 第四次盲審）', () => {
+      const legacyFill = (emails: string[], days: number) =>
+        withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+          const { rows } = await tx.query('UPDATE org.signers SET signed_at = $2 WHERE email = ANY($1::text[]) RETURNING id', [emails, new Date(Math.floor(at(days).getTime() / 1000) * 1000)]);
+          expect(rows).toHaveLength(emails.length);
+        });
+      const expectMissing = async (lease: Lease, label = '') => {
+        const res = await receive(lease, day(-5));
+        expect([res.status, (await json(res)).code, await inventory()], label).toEqual([409, 'signing_date_missing', { case_signing_date_missing: 1 }]);
+      };
+      /** 簽約日是 7 天前：前一天擋下，當天可以，盤點沒有缺簽約日的案件。 */
+      const expectSignedSevenDaysAgo = async (lease: Lease, label = '') => {
+        await refused(await receive(lease, day(-8)), 400, refusedBefore(day(-7), 'signed_on'));
+        await ok(await receive(lease, day(-7)), 201);
+        expect(await inventory(), label).toEqual({});
+      };
+      const ledgerRows = () =>
+        withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+          const rows = async (table: string) => (await tx.query(`SELECT to_jsonb(t) AS row FROM org.${table} t ORDER BY id`)).rows;
+          return [await rows('receipt_confirmations'), await rows('ledger_journals'), await rows('ledger_entries')];
+        });
+
+      it('填的是完成時間：別人的、時間無效的事件不算；有效的事件晚到後改用它，入帳恢復、盤點改判，之後的事件不再改，既有的帳不變', async () => {
+        const contract = await sent();
+        await deliver('signed', LANDLORD, -8);
+        await deliver('completed', 'Server', -6);
+        await legacyFill([TENANT], -6);
+        const lease = await leaseOf(contract);
+        await existingReceiptBeforeSigning(lease);
+        const existing = await ledgerRows();
+        const stillMissing = async (label: string) => {
+          const res = await receive(lease, day(-5));
+          expect([res.status, (await json(res)).code, await inventory()], label).toEqual([409, 'signing_date_missing', { signing_date_missing: 1, case_signing_date_missing: 1 }]);
+        };
+        await stillMissing('只有完成時間');
+        expect(await deliver('signed', 'someone-else@example.com', -7)).toEqual(IGNORED);
+        await stillMissing('不是這件的簽署人');
+        expect(await deliver('signed', LANDLORD, -7.5)).toEqual(IGNORED);
+        await stillMissing('另一位簽署人的事件');
+        expect(await deliver('signed', TENANT, null)).toEqual(IGNORED);
+        await stillMissing('沒有帶時間');
+        // 時間早於送簽：處理失敗，留在 inbox 重試。有效的事件排在它後面，由排程接著處理
+        expect(await deliver('signed', TENANT, -30)).toEqual({ ok: true, queued: true });
+        expect(await deliver('signed', TENANT, -7)).toEqual({ ok: true, queued: true });
+        await stillMissing('有效的事件還在排隊');
+        let result = await dotted.drainInbox(10);
+        while (result.some((r) => r.kind === 'failed' && r.status === 'pending')) result = await dotted.drainInbox(10);
+        expect(result).toMatchObject([{ kind: 'failed', status: 'dead' }, { kind: 'ignored' }]);
+        expect(await inventory()).toEqual({ value_date_before_lease: 1 });
+        expect(await ledgerRows()).toEqual(existing);
+
+        for (const [email, days] of [[TENANT, -7], [TENANT, -8.5], [TENANT, -2], [LANDLORD, -3], [TENANT, -30]] as const) {
+          expect(await deliver('signed', email, days)).toEqual(IGNORED);
+          await refused(await receive(lease, day(-8)), 400, refusedBefore(day(-7), 'signed_on'));
+          await ok(await receive(lease, day(-7)), 201);
+        }
+      });
+
+      it.each([
+        ['出租人的先到', [LANDLORD, -8], [TENANT, -7]],
+        ['承租人的先到', [TENANT, -7], [LANDLORD, -8]],
+      ] as const)('雙方都填了完成時間，%s：兩位的事件都到了才算有簽約日', async (_label, first, second) => {
+        const contract = await sent();
+        await deliver('completed', 'Server', -6);
+        await legacyFill([LANDLORD, TENANT], -6);
+        const lease = await leaseOf(contract);
+        await expectMissing(lease);
+        await deliver('signed', ...first);
+        await expectMissing(lease, '只到一位');
+        await deliver('signed', ...second);
+        await expectSignedSevenDaysAgo(lease);
+      });
+
+      it('填的完成時間剛好等於他自己的簽署時間：事件到了就算數', async () => {
+        const contract = await sent();
+        await deliver('signed', LANDLORD, -8);
+        await deliver('completed', 'Server', -7);
+        await legacyFill([TENANT], -7);
+        const lease = await leaseOf(contract);
+        await expectMissing(lease);
+        await deliver('signed', TENANT, -7);
+        await expectSignedSevenDaysAgo(lease);
+      });
+
+      it('更新時還在簽署中，出租人填的是處理的時間：他的有效事件到了就改用它，之後照常簽完', async () => {
+        const contract = await sent();
+        await deliver('signed', LANDLORD, null);
+        await legacyFill([LANDLORD], -5);
+        await deliver('signed', LANDLORD, -8);
+        await deliver('signed', TENANT, -7);
+        await deliver('completed', 'Server', -6);
+        await expectSignedSevenDaysAgo(await leaseOf(contract));
+      });
+
+      // 限制：更新之前就收到、當時被略過的事件，重送會被去重，不會自動補。照 src/lib/ledger/README.md 由平台人員改成那則事件的時間
+      it('個別事件在更新之前就收過：仍算缺簽約日並列入盤點，人工改成那則事件的時間後可以入帳', async () => {
+        const contract = await sent();
+        await deliver('signed', LANDLORD, -8);
+        await deliver('completed', 'Server', -6);
+        await deliver('signed', TENANT, -7);
+        await legacyFill([TENANT], -6);
+        const lease = await leaseOf(contract);
+        expect(await deliver('signed', TENANT, -7)).toEqual(IGNORED);
+        await expectMissing(lease);
+        await legacyFill([TENANT], -7);
+        await expectSignedSevenDaysAgo(lease);
+      });
     });
   });
 });
