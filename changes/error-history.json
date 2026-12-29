@@ -180,6 +180,17 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/doc-status-consistency.test.mjs",
       "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
+    },
+    {
+      "id": "PE-RENT-070",
+      "trigger_condition": "查證文件把主控定、推論與法院見解寫成法律明文（查封、記過戶、點交更正、預收租金返還），或引了條號卻漏掉同一條的但書、例外或適用範圍（土地登記規則第 141 條、民法第 549 條第 2 項、土地法第 34 條之 1 第 2 項、應記載事項第十四點、委託管理應記載事項第九點第 7 款）。四次事後審查都指出同類問題。",
+      "root_cause": "分類只看每一題結論的主幹，沒有逐句分層；抄條文時只抄支持結論的那一段，沒有把同一條的但書與相鄰各項一起讀。前兩次更正只改被點到的句子，沒有用同一個毛病去找其他句子。第三次之後自己逐句再找仍有漏，只靠人讀擋不住。",
+      "category": "reporting",
+      "occurrence_count": 4,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/law-exception-citations.test.mjs",
+      "check_scope": "只查 ADR-0126、白話版與用詞表，而且只查表裡列的條文；只提醒漏寫例外，不判斷寫得對不對。查證全文、票與沒寫條號的句子查不到。範圍寫在檔頭。"
     }
   ]
 }

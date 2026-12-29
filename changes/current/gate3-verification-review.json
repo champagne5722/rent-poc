@@ -4,9 +4,9 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "改動只有文件",
+      "item": "改動只有文件與一支腳本測試",
       "status": "verified",
-      "proof_ref": "git diff --stat origin/dev...HEAD：docs/research、docs/adr、GLOSSARY.md、changes/current"
+      "proof_ref": "git diff --stat origin/dev...HEAD：docs/research、docs/adr、GLOSSARY.md、changes，以及 scripts/ci/law-exception-citations.test.mjs"
     },
     {
       "item": "決策紀錄編號沒有和開著的 PR 撞號",
@@ -21,7 +21,7 @@
     {
       "item": "腳本測試與 verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "只改文件，沒有在這個容器跑；由 CI 驗"
+      "proof_ref": "npm run verify 與整組腳本測試沒有在本機跑（工作資料夾沒有安裝套件），由 CI 驗；本機跑了新的檢查與 changes、文件有關的幾支腳本測試"
     },
     {
       "item": "規格與票的修訂註記、留言與新票",
@@ -41,7 +41,12 @@
     {
       "item": "引條號而沒有寫但書或例外的句子已全部找出",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "建置的模型自己找的：搜尋清單 174 句改 35 句（其中寫「一律、只有、必須」的 43 句改 8 句），通讀另改 58 處，見 ADR-0126「2026-12-29 第三次審查後的更正」。沒有另一家模型複查，不能保證沒有漏"
+      "proof_ref": "建置的模型自己找的：搜尋清單 174 句改 35 句（其中寫「一律、只有、必須」的 43 句改 8 句），通讀另改 58 處，見 ADR-0126「2026-12-29 第三次審查後的更正」。沒有另一家模型複查，不能保證沒有漏。第四次審查仍找到兩處，自動檢查又找到兩處，證明當時沒有找完"
+    },
+    {
+      "item": "引條號漏例外的自動檢查擋得住已經踩過的錯",
+      "status": "verified",
+      "proof_ref": "scripts/ci/law-exception-citations.test.mjs：20 項全過，其中 17 項反例，13 項用修正前的原句、4 項是例句（檔內標明）。拿更正前三個版本的文件跑都會失敗：6d41ef3bf 17 處、33ff6c2 19 處、f3b01656 12 處；現在的文件通過，8 列寫了放行理由"
     }
   ],
   "senior_pm_perspective": "這張 PR 交的是依據，不是功能。讀的人最需要分得出哪些是法律、哪些是主控選的，以及哪些還沒有律師看過。",

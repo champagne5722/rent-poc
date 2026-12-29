@@ -1,8 +1,8 @@
 {
   "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
-  "spec_summary": "只改文件。查證全文與白話版照複查與另一家模型的三次審查就地更正（舊結論在同一段標已失效）；新增決策紀錄 ADR-0126，逐條寫資產規則的來源（法條、公告事項、範本、判決、主控定）、推論與主控定的界線，以及上線前請律師確認的清單；ADR-0031 加依據寫法的修訂註記；用詞表補 11 個詞。規格與票的修訂註記寫在 GitHub 議題，不在這張 PR 的檔案裡。",
+  "spec_summary": "只改文件，並加一支檢查文件的腳本測試。查證全文與白話版照複查與另一家模型的四次審查就地更正（舊結論在同一段標已失效）；新增決策紀錄 ADR-0126，逐條寫資產規則的來源（法條、公告事項、範本、判決、主控定）、推論與主控定的界線，以及上線前請律師確認的清單；ADR-0031 加依據寫法的修訂註記；用詞表補 11 個詞。規格與票的修訂註記寫在 GitHub 議題，不在這張 PR 的檔案裡。腳本測試用一張小表記「有但書或例外的條文 → 引用時同一段至少要出現的字」，檢查 ADR-0126、白話版與用詞表，漏寫就失敗；不相關時得在該行寫理由放行。",
   "out_of_scope": [
-    "不改程式行為",
+    "不改產品程式行為（只新增一支檢查文件的腳本測試）",
     "不改原型，只在 #1709 留清單",
     "不改 PR #1734、#1715、#1716、#1718、#1722 的檔案",
     "不請律師，也不決定要不要請",
@@ -36,9 +36,19 @@
       "conflict_notes": "PR #1734 已併入 dev。這張不動它。對照表的 S24、S55、S56 和 ADR-0126 引的原話相同。"
     },
     {
-      "module": "src、db、scripts",
+      "module": "scripts/ci/law-exception-citations.test.mjs",
+      "status": "modify",
+      "conflict_notes": "新增。由 npm run test:scripts 既有的路徑樣式帶到，CI 的 script-tests 會跑，不改 package.json 與 workflow。之後的 PR 改 ADR-0126、白話版或 GLOSSARY.md 時，引到表裡的條文而沒寫例外會被擋；開著而改 GLOSSARY.md 的 PR 併入後第一次跑也會查到。"
+    },
+    {
+      "module": "changes/error-history.json",
+      "status": "modify",
+      "conflict_notes": "加 PE-RENT-070 一筆，指到上面的測試。別的 PR 也改這個檔，後併的要解衝突。"
+    },
+    {
+      "module": "src、db、其他 scripts",
       "status": "unaffected",
-      "conflict_notes": "程式不改。"
+      "conflict_notes": "產品程式與其他腳本不改。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md",
@@ -60,13 +70,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "00d5270505c9e71e94b9430c7d5eb9c17d36e6393ea7ed379c1f1a14b362d4ef"
+      "recorded_sha256": "428f87918f0a38a0d9b12bc907afc46f74fe06eb957a1558eda8f75debc8a641"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "00d5270505c9e71e94b9430c7d5eb9c17d36e6393ea7ed379c1f1a14b362d4ef"
+    "GLOSSARY.md": "428f87918f0a38a0d9b12bc907afc46f74fe06eb957a1558eda8f75debc8a641"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只寫文件，沒有新模組或新流程。依據是法規查證全文，不是同業做法。",
