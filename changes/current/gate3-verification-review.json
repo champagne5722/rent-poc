@@ -49,9 +49,9 @@
       "proof_ref": "暫存工作區，沒有推送。route 一個檔衝突。這張的測試夾具沒有簽約紀錄，8 項失敗；夾具補 signCaseContract 後這張的 29 項全部通過。型別檢查在本機超過記憶體上限，沒有結果。"
     },
     {
-      "item": "和 PR #1805（315aadf）合在一起",
+      "item": "和 PR #1805 合在一起（已併入 dev 7a51056，在這張解掉）",
       "status": "verified",
-      "proof_ref": "暫存工作區，沒有推送。四個檔衝突。165 項裡 164 項通過；剩 1 項是 action-order.test.ts 只認 wrong_state，要多認 case_ended。型別檢查在本機超過記憶體上限，沒有結果。"
+      "proof_ref": "入帳確認只留一次 lockCase，鎖後讀狀態；守門測試與測試工具用 #1805 的版本。本機 650 項全部通過、沒有略過，含兩張票的真實 PostgreSQL 16 並行測試。#1805 的 120 種排列測試與三個 route 同時送出的測試，結案後的入帳現在只接受 case_ended。"
     },
     {
       "item": "和 PR #1718（a6f830e）合在一起",
@@ -59,14 +59,14 @@
       "proof_ref": "暫存工作區，沒有推送。兩個檔衝突，型別檢查通過，65 項裡 64 項通過；剩 1 項是委託終止後案件已換手，業者連帳務頁都讀不到，測試要改。另用臨時測試確認：ended-case.ts 改用 coalesce(handled_as, business_type) 之後，接手的屋主才看得到說明。"
     },
     {
-      "item": "四張同時合在一起",
+      "item": "還開著的三張（#1802、#1809、#1718）同時合在一起",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "只驗過這張和每一張兩兩合併。"
     },
     {
       "item": "完整 CI，手動執行，不部署",
-      "status": "verified",
-      "proof_ref": "執行 52351484173（0d3c7a7c，workflow_dispatch，沒有部署）全部通過：12 組測試合計 28304 項通過、9 項略過、0 項失敗；型別檢查、ESLint、映像、usability、slop 都通過。case-closed-ledger.pg.test.ts 在 PostgreSQL 18 上 11 項實際執行並通過。之後只併入 dev 的 #1816（雲端 hook 與說明文件）、#1822（本機測試的 worker 上限與它的測試）、#1820（看板工具）與 #1748（法規查證的文件），產品程式與 db 沒有變，沒有重跑完整 CI。併入 #1822 後在本機重跑這張的測試，結果寫在 PR 留言。更早的 52308274161（bb88c3f2）也全部通過。"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "併入 #1805 之後的完整 CI 還沒有結果，編號與結果寫在 PR 留言。併入之前的執行 52351484173（0d3c7a7c）全部通過：28304 項通過、9 項略過、0 項失敗。併入之後在本機跑了相關的測試：650 項全部通過（含真實 PostgreSQL 16），另一組 2350 項通過、6 項略過，型別檢查通過。"
     },
     {
       "item": "npm run verify",

@@ -90,7 +90,7 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
 
   // ---------------------------------------------------------------- 案件
   const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: orgA, partyId }, fn);
-  const settlingCase = () => inA((tx) => seedLedgerCase(tx, orgA, 'settling'));
+  const settlingCase = () => inA((tx) => seedLedgerCase(tx, orgA, { state: 'settling' }));
   /** 屋主包租給業者、租期昨天到期的案件，已開帳：業者能登錄入帳，屋主能結束它。 */
   const endedMasterLease = async (): Promise<string> => {
     const granted = await grantPropertyToPractice(kit, { practiceOrgId: orgA, kind: 'master_lease', submittedByPartyId: owner });
@@ -308,7 +308,7 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
       await inA((tx) => setCaseState(tx, third, 'closed'));
       await expect(
         inA(async (tx) => {
-          const other = await seedLedgerCase(tx, orgA, 'settling');
+          const other = await seedLedgerCase(tx, orgA, { state: 'settling' });
           await setCaseState(tx, other, 'closed');
           await writeJournal(tx, third);
         }),

@@ -31,7 +31,7 @@ beforeEach(async () => {
 });
 
 const inOrg = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: org.orgId, partyId: org.partyId }, fn);
-const newCase = (state = 'active') => inOrg((tx) => seedLedgerCase(tx, org.orgId, state));
+const newCase = (state = 'active') => inOrg((tx) => seedLedgerCase(tx, org.orgId, { state }));
 
 const writeJournal = (tx: OrgTx, caseId: string, audit = false) => insertRawJournal(tx, { orgId: org.orgId, caseId, accountId: org.accountId, audit });
 const journalCount = async (caseId: string) =>
@@ -92,7 +92,7 @@ describe('已結束的案件不得新增分錄（migration 0625）', () => {
 
   it('別的組織的案件：和沒有這條規則時一樣被擋下，不透露那件案件結束了沒有', async () => {
     const other = await seedLedgerOrg(db, withTx);
-    const [open, ended] = await withTx({ kind: 'org', orgId: other.orgId }, async (tx) => [await seedLedgerCase(tx, other.orgId), await seedLedgerCase(tx, other.orgId, 'closed')]);
+    const [open, ended] = await withTx({ kind: 'org', orgId: other.orgId }, async (tx) => [await seedLedgerCase(tx, other.orgId), await seedLedgerCase(tx, other.orgId, { state: 'closed' })]);
     const codeOf = (caseId: string) =>
       inOrg((tx) => writeJournal(tx, caseId)).then(
         () => 'written',

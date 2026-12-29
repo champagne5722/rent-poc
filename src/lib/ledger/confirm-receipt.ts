@@ -9,7 +9,10 @@
 // - 冪等：同一個 (source, externalId) 只入帳一次。重送時內容相同回傳原本那筆（duplicate: true），內容不同回 idempotency_conflict。
 // - 通知的 email 要等交易提交後，才用 result.notices 呼叫 dispatchNotificationEmail。
 //
-// 序列化：先鎖案件列（和結案互斥，已結束的案件不再入帳，#1781），再鎖押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
+// 序列化：先鎖案件列（lockCase，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
+// 鎖案件是為了和取消應收期別依序進行：配置在鎖內計算，不會落在正要取消的期別上；取消也不會漏掉還沒提交的配置。
+// 也是為了和結案互斥：鎖到之後才讀案件狀態，已結束的案件不再入帳（#1781）。
+// 順序固定是案件、押金台帳（規則在 README 的「鎖的順序」，lock-order.guard.test.ts 守住）。
 // 兩個同時送出的相同請求，後到的等前一筆提交，看到去重鍵已存在而回傳原本那筆。
 // 配置在鎖內計算，所以不會有兩筆入帳同時配給同一個期別而超配。
 
@@ -111,13 +114,13 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   const facts = found.rows[0];
   if (!facts) return fail({ code: 'case_not_found' });
 
-  // 先鎖案件，再鎖押金台帳（README「鎖的順序」）。結案也鎖案件列，所以兩者只有一個先成立；鎖到之後才讀狀態，
-  // 前面讀到的可能是結案提交之前的樣子（#1781）
+  // 鎖住案件（#1784、#1781）：和取消應收期別、結案同一把鎖。下面讀狀態、期別與配置都在這把鎖之後，看到的是對方提交後的樣子。
+  // 狀態必須在鎖到之後讀：前面讀到的可能是結案提交之前的樣子
   await lockCase(tx, candidate.caseId);
   const locked = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [candidate.caseId]);
   const ended = (TERMINAL_CASE_STATES as readonly string[]).includes(locked.rows[0]?.state);
 
-  // 押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
+  // 序列化同一案件的入帳。押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
   const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
   if (!ledger.rows[0]) return fail({ code: ended ? 'case_ended' : 'ledger_not_open' });
 

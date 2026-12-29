@@ -48,7 +48,7 @@ beforeEach(async () => {
 const as = (orgId: string, who: string, role: OrgRole = 'admin') =>
   actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: who, role, requestId: 't' });
 const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId }, fn);
-const newCase = (state: string) => inA((tx) => seedLedgerCase(tx, kit.orgA, state));
+const newCase = (state: string) => inA((tx) => seedLedgerCase(tx, kit.orgA, { state }));
 const renewed = (sourceCaseId: string, caseId: string) =>
   inA((tx) => tx.query(`INSERT INTO org.case_renewals (id, org_id, case_id, source_case_id) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, caseId, sourceCaseId]));
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });

@@ -1,5 +1,6 @@
 // 系統外結算紀錄的型別（MIL-243）。業者在系統外結算與返還押金，回系統記一筆紀錄，案件就結案。
 // 這是結算節點的第一種完成方式。之後金流接同一個節點時，在 SETTLEMENT_METHODS 加一個值，不另開第二張表。
+import type { PeriodsCloseBlocker } from '../case-ledger/pending-cancellation';
 
 export const SETTLEMENT_METHODS = ['external'] as const;
 export type SettlementMethod = (typeof SETTLEMENT_METHODS)[number];
@@ -72,6 +73,11 @@ export type SettlementFailure =
   /** 案件不在結算中。 */
   | { reason: 'wrong_state' }
   | { reason: 'settled_on_in_future' }
+  /**
+   * 提前終止之後還有該取消而沒取消的應收期別，或案件記的終止日用不了（#1784）。不看是誰按的，一律擋下，什麼都不寫。
+   * 欄位與說明見 src/lib/case-ledger/pending-cancellation.ts 的 PeriodsCloseBlocker：哪幾期、收了多少、誰可以取消。
+   */
+  | PeriodsCloseBlocker
   /** 押金餘額不是 0，沒有填未結原因（R2）。 */
   | { reason: 'unsettled_reason_required' }
   /** 屋主結案時委託仍然有效（MIL-246）：案件由業者處理。 */
