@@ -105,14 +105,14 @@ export const prototypeStyleExceptions = [
     rules: { "rent/ds-prototype-style": ["error", { allow: ["el.style", "px-1"] }] },
   },
   {
-    reason: "既有的紙本簽署確認頁（#1537）：文字連結的按鈕要和上面的字左緣對齊。",
+    reason: "既有的紙本簽署確認頁（#1537）：文字連結的按鈕要和上面的字左緣對齊（px-0）、看得出是連結（underline）；簽署人用手機，點擊目標至少 44px（min-h-11，usability-baseline）。",
     files: ["src/components/paper-confirm/OfficialConfirmScreen.tsx"],
-    rules: { "rent/ds-prototype-style": ["error", { allow: ["px-0"] }] },
+    rules: { "rent/ds-prototype-style": ["error", { allow: ["px-0", "underline", "min-h-11"] }] },
   },
   {
-    reason: "既有的公開確認頁標題（#1537）：標題包一層 h1，把 CardTitle 的字級與字重寫明，值和官方相同。",
+    reason: "既有的公開確認頁（#1537）：標題包一層 h1，把 CardTitle 的字級與字重寫明，值和官方相同；簽署人用手機，點擊目標至少 44px（min-h-11，usability-baseline）。",
     files: ["src/components/public-confirm/OfficialScreens.tsx"],
-    rules: { "rent/ds-prototype-style": ["error", { allow: ["text-base", "font-medium"] }] },
+    rules: { "rent/ds-prototype-style": ["error", { allow: ["text-base", "font-medium", "min-h-11"] }] },
   },
 ];
 
@@ -234,7 +234,7 @@ const eslintConfig = defineConfig([
     plugins: { rent: rentPlugin },
     rules: { "rent/ds-no-raw-values": "error" },
   },
-  // 原型頁受同一組樣式規則管（#1709）：不寫原始值與任意值、不寫陰影與色碼（含 .ts 資料檔）、官方元件的 className 只管排版。
+  // 原型頁受同一組樣式規則管（#1709）：不寫原始值與任意值、不寫陰影與色碼（含 .ts 資料檔）、官方元件的類別是只准排版的允許名單。
   {
     files: prototypeScope.map((glob) => glob.replace(/\*\*$/, "**/*.{ts,tsx,mjs}")),
     ignores: ["**/*.test.{ts,tsx,mjs}"],

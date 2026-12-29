@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
+import { KNOWN_CLASS_CONSTANTS } from '../../../eslint-rules/ds-prototype-style.mjs';
 import { designSystemScope, officialBlockClasses, prototypeScope, prototypeStyleExceptions } from '../../../eslint.config.mjs';
 import { ROUTE_REGISTRY } from './route-registry.mjs';
 import { globToRegExp, listFiles, readRepoFile } from './source-scan';
@@ -84,6 +85,37 @@ describe('原型用到的檔都受樣式規則管', () => {
       const config = (await eslint.calculateConfigForFile(path)) as { rules: Record<string, [number, { own?: boolean }?]> };
       for (const rule of [...RULES, ...(path.endsWith('.tsx') ? ['rent/no-inline-style'] : [])]) expect(config.rules[rule]?.[0], `${path} ${rule}`).toBe(2);
       if (/asset-prototype|settings/.test(path)) expect(config.rules['rent/ds-prototype-style'][1]?.own, path).toBe(true);
+    }
+  });
+});
+
+describe('現有的原型通過官方元件的允許名單', () => {
+  // 用實際生效的設定（含放行名單），只跑這一條規則；型別資訊用不到，關掉省記憶體。
+  const eslint = new ESLint({
+    cwd: process.cwd(),
+    ruleFilter: ({ ruleId }) => ruleId === 'rent/ds-prototype-style',
+    overrideConfig: { files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: false } } },
+  });
+  const PAGES = ['asset-home', 'asset-sale'].map((name) => `src/app/settings/design-system/prototypes/${name}/page.tsx`);
+
+  it('資產主頁、賣掉這棟與展示站用到的每個檔都是零違反', async () => {
+    for (const page of PAGES) expect(files).toContain(page);
+    const results = await eslint.lintFiles(files.filter((p) => covered(p) && /\.(tsx?|mjs)$/.test(p)));
+    expect(results.flatMap((r) => r.messages.map((m) => `${r.filePath}:${m.line} ${m.message.split('。')[0]}`))).toEqual([]);
+  }, 60_000);
+
+  it.each(['min-h-96', 'max-h-1', 'h-12'])('改壞會失敗：原型的官方按鈕加 %s', async (cls) => {
+    const path = 'src/components/asset-prototype/ActButton.tsx';
+    const broken = readRepoFile(path).replace('<Button variant={variant} aria-label={act.name}', `<Button className="${cls}" variant={variant} aria-label={act.name}`);
+    expect(broken).not.toBe(readRepoFile(path));
+    const [result] = await eslint.lintText(broken, { filePath: path });
+    expect(result.messages.map((m) => m.message).join()).toContain(cls);
+  }, 60_000);
+
+  it('登記的匯入常數和原檔的值一致', () => {
+    for (const [from, constants] of Object.entries(KNOWN_CLASS_CONSTANTS)) {
+      const source = readRepoFile(`${from.replace(/^@\//, 'src/')}.tsx`);
+      for (const [name, value] of Object.entries(constants)) expect(source, `${from} 的 ${name}`).toContain(`export const ${name} = '${value}';`);
     }
   });
 });
