@@ -1,7 +1,14 @@
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { getURLFromRedirectError } from 'next/dist/client/components/redirect';
+import { isRedirectError } from 'next/dist/client/components/redirect-error';
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { NextRequest } from 'next/server';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import nextConfig from '../../../next.config';
+import Unauthorized from '../../app/unauthorized';
 import { PATH_HEADER, SESSION_COOKIE } from '../auth/config';
 import { DATA_DIR } from '@/lib/db';
 import { newUlid } from '../pg/ulid';
@@ -51,11 +58,11 @@ const nameOf = (file: string) =>
     .join('/');
 
 /**
- * 不靠組織成員資格的入口：不必登入的、承租人的、平台營運者的，與屋主以案件當事人本人的身分使用的（最後兩個；離開組織後仍是當事人，照樣能用）。
+ * 不靠組織成員資格的入口：不必登入的、承租人的、平台營運者的，與屋主以案件當事人本人的身分使用的（最後三個；離開組織後仍是當事人，照樣能用）。
  * 它們不會因為離開組織被拒絕，只看有沒有伺服器錯誤。
  */
 const NOT_FOR_MEMBERS =
-  /^(auth|demo|desk|health|home|internal|meta|mock|onboarding|paper-confirm|practice-entities|proxy-confirm|registry|rent|settings\/design-system|sublease-consent|tenant|webhooks|confirm|login|cases\/\[id\]\/master-lease-contract|owner\/cases\/\[id\]\/repairs)(\/|$)/;
+  /^(auth|demo|desk|health|home|internal|meta|mock|onboarding|paper-confirm|practice-entities|proxy-confirm|registry|rent|settings\/design-system|sublease-consent|tenant|webhooks|confirm|login|cases\/\[id\]\/(master-lease-contract|mandator-contact)|owner\/cases\/\[id\]\/repairs)(\/|$)/;
 
 const PARAM = /\[(\.\.\.)?(\w+)\]/g;
 const valueOf = (key: string, row: Row) => row[key] ?? FIXED_PARAMS[key];
@@ -153,6 +160,17 @@ export function describePages(part: number, parts: number): void {
     const pages = files(APP, ['page.tsx', 'layout.tsx']);
     it('掃得到頁面', () => {
       expect(pages.length).toBeGreaterThan(40);
+    });
+    it('沒有接住的拒絕有地方去：設定開著，導向登入頁並帶回原本的頁面', () => {
+      expect(nextConfig.experimental?.authInterrupts).toBe(true);
+      const target = (path: string) => {
+        try {
+          return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: path }, createElement(Unauthorized)));
+        } catch (error) {
+          return isRedirectError(error) ? getURLFromRedirectError(error) : String(error);
+        }
+      };
+      expect([target('/owner'), target('/')]).toEqual(['/login?next=%2Fowner', '/login']);
     });
     for (const file of partOf(pages, part, parts)) {
       const name = nameOf(file);

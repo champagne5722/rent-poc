@@ -25,8 +25,13 @@ export type UnauthenticatedReason =
   | 'membership_lost' // 目前身分的成員資格已失效。查身分時發現的，session 已刪除並寫稽核；動資料的交易發現的（withTx），交易已回滾
   | 'role_changed'; // 動資料的交易發現角色和請求當下不同（withTx），交易已回滾。重新整理之後用新的角色再做
 
-/** 沒有登入，或成員資格失效。頁面導向登入，route 回 401。 */
+/**
+ * 沒有登入，或成員資格失效。頁面導向登入，route 回 401。
+ * 沒有人接住時由 Next 處理：`digest` 是 Next 自己的 unauthorized() 用的訊號，route 直接回 401（沒有本文），頁面改畫 src/app/unauthorized.tsx（導向登入）。
+ * 請求做到一半也可能丟出它（withTx），所以不靠每個入口各自接住（議題 #1789，stale-membership-suite.ts 逐一走過全部入口）。
+ */
 export class Unauthenticated extends Error {
+  readonly digest = 'NEXT_HTTP_ERROR_FALLBACK;401';
   readonly reason: UnauthenticatedReason;
   constructor(message = '尚未登入或沒有存取權', reason: UnauthenticatedReason = 'no_session') {
     super(message);

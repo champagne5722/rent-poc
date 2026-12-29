@@ -19,7 +19,7 @@ import { Unauthenticated } from '../request-context';
 // 6. 人員身分的交易（org 脈絡帶 partyId 與 role）一開始就在同一個交易確認「這個人現在是這個組織的成員，角色和請求當下相同」，並握住到交易結束。
 //    不是就丟 Unauthenticated（membership_lost 或 role_changed），callback 不會執行。請求身分是在另一個交易查的，查過之後可能已經被移除或改了角色，
 //    所以不能靠它。移除成員與改角色要等握著資格的交易結束：移除先成立就拒絕，動作先開始就算數（control.hold_org_membership，migration 0610）。
-//    這裡是唯一的入口，route 與流程不必也不得自己補。
+//    這裡是唯一的入口，route 與流程不必也不得自己補。沒有人接住 Unauthenticated 時，Next 會回 401 或導向登入（request-context.ts）。
 // 7. 不確認成員資格的組織交易只有下面「明確的入口」那幾個函式開得出來（系統工作、沒有人員身分的工作、加入、登入紀錄、已成立的工作）。
 //    正式程式的 withTx（database.ts）型別上只收這些與人員脈絡，自己寫的常值編不過；執行期也再檢查一次。
 //    用到明確入口的檔案在 org-membership.guard.test.ts 逐檔登記理由。守門是輔助，擋的主體是型別。
