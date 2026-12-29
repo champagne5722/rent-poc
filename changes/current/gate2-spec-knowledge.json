@@ -1,36 +1,41 @@
 {
-  "change_id": "RENT-1816-CLOUD-NO-PROMPT",
-  "spec_summary": "新增 PermissionRequest hook：雲端工作階段裡要人按允許的動作自動拒絕並說明改法，只拒絕不放行；本機不受影響；AskUserQuestion 與 ExitPlanMode 不攔。implementing.md 寫明 hook 與限制。",
+  "change_id": "RENT-1822-TEST-WORKER-LIMIT",
+  "spec_summary": "不在 CI 時，vitest 解析後的同時執行數必須是 1 到 2，否則在任何測試開始前失敗並寫明上限與改法（環境變數與命令列）。VITEST_MAX_WORKERS 是 0 或百分比時訊息相同寫法。CI=true 時不限制同時執行數。PE-RENT-012 記上重犯與這個檢查。",
   "out_of_scope": [
-    "不改本機對話的行為",
-    "不自動放行任何動作",
-    "不攔 AskUserQuestion 與 ExitPlanMode",
-    "不改產品程式、資料庫與畫面",
-    "不改其他既有 hook"
+    "不改 CI 的 workflow 與 CI 的 worker 數",
+    "不改記憶體排程（scripts/heavy.sh）的成本與上限",
+    "不改本機預設的 worker 數（2）",
+    "不處理刻意換掉設定檔（--config）來繞過的情況",
+    "不改產品程式、資料庫與畫面"
   ],
   "system_impact_table": [
     {
-      "module": ".claude/settings.json",
+      "module": "vitest.config.ts",
       "status": "modify",
-      "conflict_notes": "新增 PermissionRequest 段落。matcher 是所有工具；只在 Claude Code 需要允許決定時執行。既有的 SessionStart 與 PreToolUse 不改。"
+      "conflict_notes": "新增一個只做檢查的 plugin 與上限常數；預設值仍是 2。verify、test、test:pg 與 CI 都讀這個檔。"
     },
     {
-      "module": "scripts/hooks",
+      "module": "src/lib/vitest-workers.test.ts",
       "status": "modify",
-      "conflict_notes": "新增 no-human-prompt.mjs 與測試檔；由現有的 script-tests 執行。"
+      "conflict_notes": "新增測試檔，16 項；每項啟動一次 vitest，篩選對不到任何測試檔；探針設定寫在系統暫存，跑完刪除。由 vitest 分片執行。"
     },
     {
-      "module": "docs/agents/implementing.md",
-      "status": "modify",
-      "conflict_notes": "重命令一節加一段說明。"
+      "module": "scripts/measure",
+      "status": "unaffected",
+      "conflict_notes": "預設參數是 1 或 2 個。帶更大的值量測時，本機現在會被擋。"
+    },
+    {
+      "module": ".github/workflows",
+      "status": "unaffected",
+      "conflict_notes": "不改；GitHub Actions 設 CI=true。"
     },
     {
       "module": "changes",
       "status": "modify",
-      "conflict_notes": "本案交件檔；PE-RENT-031 結轉到 error-history.json。"
+      "conflict_notes": "本案交件檔與 error-history.json 的 PE-RENT-012。PR #1800 的分支也改同一筆，後併入的一方要解衝突。"
     },
     {
-      "module": "src、db",
+      "module": "src 產品程式、db",
       "status": "unaffected",
       "conflict_notes": "不改。"
     },
@@ -63,6 +68,6 @@
     "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "開發工具的單一 hook，沒有新模組或產品流程。",
+  "skip_reason": "測試設定的一個檢查，沒有新模組或產品流程。",
   "external_benchmark": null
 }
