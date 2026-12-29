@@ -9,6 +9,8 @@ import type { OrgTx } from '../pg/with-tx';
 // - 雙方同意提前終止（#1786）由經手方在「發起退租」登記，案件當下就進退租中。renewal-settlement.ts 用案件狀態擋下
 //   （上一件是 source_not_active，續約案件是 renewal_not_continuing），不經過這裡。
 // - 一方通知終止（#1603）會讓案件留在生效中，另存一筆終止通知。它併入時只改這個函式：回傳有效通知的終止日。
+//   哪一筆終止有效只有一個判斷（#1784）：通知要接在 org.case_move_out 裡，這裡經 case-ledger 的 readTermination 讀，
+//   不得自己讀事件或通知（src/lib/case-ledger/termination-date-source.guard.test.ts 會擋）。
 //   同時把 renewal-settlement-suite.ts 標成 todo 的那一項換成用真的終止通知資料的測試。
 //
 // 規則不在這裡：讀到之後怎麼處理，寫在 renewal-settlement.ts 的 assess。

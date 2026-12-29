@@ -17,8 +17,8 @@ import { asRole, createTestDb, MIGRATIONS_DIR, type TestDb } from '../pg/test-ha
 // 2. 程式：提到這兩種事件、讀事件裡的結束原因或終止日、讀有效的終止通知（#1603 的 effectiveNoticeOf）的檔，只能是 SRC_ALLOWED 這幾個。
 //    PR #1716 併進來時，通知必須接在 org.case_move_out 裡面，不得在取消、結算或畫面另外讀一次。
 // 3. migration 檔：重新定義結案來源或履歷觸發器的檔只能是登記的那幾個。別條線的 migration 編號可能比 0631 小（各線領自己的號碼段），
-//    空資料庫照檔名順序執行時會被 0631 蓋掉、在已經跑過 0631 的資料庫卻會蓋掉 0631，兩邊結果不同。所以新的重寫必須用比 0631 大的編號，
-//    從 0631 的版本改起，並登記在這裡。
+//    空資料庫照檔名順序執行時會被 0631 蓋掉、在已經跑過 0631 的資料庫卻會蓋掉 0631，兩邊結果不同。所以新的重寫必須用比現行版本大的編號，
+//    從現行版本改起，並登記在這裡。履歷觸發器的現行版本在 0640（#1557，以 0631 為底），另外兩個函式仍在 0631。
 // 看不到的：SQL 用字串拼出事件名稱的寫法，以及測試檔（不掃）。
 
 const SRC = join(__dirname, '..', '..'); // src/
@@ -54,7 +54,15 @@ const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 /** 定義過這三個函式的 migration。最後一個是現行版本。 */
-const REDEFINERS = ['0401_case_end_write_back.sql', '0481_case_end_source.sql', '0534_case_custody_function_boundary.sql', '0631_case_move_out_source.sql'];
+const REDEFINERS = [
+  '0401_case_end_write_back.sql',
+  '0481_case_end_source.sql',
+  '0534_case_custody_function_boundary.sql',
+  '0631_case_move_out_source.sql',
+  // 續約（#1557）：只重寫 registry.write_back_on_case_end，以 0631 的本體為底、保留 org.case_move_out 的呼叫，只多「因續約結束時，結束日期用新約起租日」。
+  // 另外兩個函式（org.case_move_out_end_source、org.case_end_source）的現行版本仍在 0631
+  '0640_renewal_settlement.sql',
+];
 
 describe('哪一筆發起退租有效，只有一個判斷（#1784）', () => {
   it('重新定義結案來源或履歷觸發器的 migration 只有登記的這幾個，現行版本是編號最大的那一個', () => {

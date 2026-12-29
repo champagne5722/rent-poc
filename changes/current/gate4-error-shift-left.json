@@ -136,6 +136,17 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/case-renewal-settlement.route.test.ts",
       "check_scope": "既有的測試「案件列表與租賃單位履歷：結束原因是續約，履歷的結束日期是新約起租日，不是簽完的那一天」。它只守續約這一段有沒有被蓋掉；守不到別的 PR 之後再重寫同一個函式而蓋掉 #1784 那一段（那一段由 #1784 自己的測試守）"
+    },
+    {
+      "id": "PE-RENT-123",
+      "trigger_condition": "第六次併入 dev 的 commit（37191ca）推上去時，#1784 的另一項守門（重寫結案來源或履歷觸發器的 migration 必須登記）還沒有登記 0640，那一版的完整 CI 會在這一項失敗",
+      "root_cause": "推送前只跑了型別檢查、這一件自己的測試與上鎖順序的守門；相關目錄的測試還在背景跑就先推了，沒有等到結果",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-ledger/termination-date-source.guard.test.ts",
+      "check_scope": "既有的檢查，本機相關目錄的測試跑完時就擋下，下一個 commit 補上登記。它只看哪些 migration 重寫這三個函式，不看重寫的內容對不對"
     }
   ]
 }
