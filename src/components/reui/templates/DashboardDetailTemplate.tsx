@@ -436,7 +436,7 @@ export default function DashboardDetailTemplate({ title, status, statuses = stat
               {context && <p className="break-words text-muted-foreground">{context}</p>}
             </div>
             {figure && (
-              <div data-slot="page-figure" className="flex flex-col items-start gap-1 text-sm">
+              <div data-slot="page-figure" className="flex w-full flex-col items-start gap-1 text-sm sm:w-auto">
                 <span className="text-muted-foreground">{figure.label}</span>
                 <span className="text-base font-medium tabular-nums">{figure.value}</span>
                 {figure.note && <span className="text-muted-foreground tabular-nums">{figure.note}</span>}

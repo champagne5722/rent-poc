@@ -400,22 +400,22 @@
   padding-block: 0;
   padding-inline: var(--density-cell-padding-x);
 }
-:root:has([data-theme='reui']) [data-slot='item'] {
+:root:has([data-theme='reui']):where(:not(:has([data-official]))) [data-slot='item'] {
   min-height: var(--density-row-height);
   padding-block: var(--item-padding-y);
   padding-inline: var(--item-padding-x);
 }
 /* 列表裡的列：列與列之間沒有空隙，每列佔列高，用一條細線分隔（最後一列不畫） */
-:root:has([data-theme='reui']) [data-slot='item-group'] {
+:root:has([data-theme='reui']):where(:not(:has([data-official]))) [data-slot='item-group'] {
   gap: 0;
 }
-:root:has([data-theme='reui']) [data-slot='item-group'] [data-slot='item'] {
+:root:has([data-theme='reui']):where(:not(:has([data-official]))) [data-slot='item-group'] [data-slot='item'] {
   border-width: 0 0 var(--hairline);
   border-style: solid;
   border-color: var(--layer-border);
   border-radius: 0;
 }
-:root:has([data-theme='reui']) [data-slot='item-group'] [role='listitem']:last-child [data-slot='item'] {
+:root:has([data-theme='reui']):where(:not(:has([data-official]))) [data-slot='item-group'] [role='listitem']:last-child [data-slot='item'] {
   border-color: transparent;
 }
 :root:has([data-theme='reui']) [data-density] .cn-button-size-default {

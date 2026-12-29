@@ -18,7 +18,7 @@ import Basis from './Basis';
 // 開始或記下一件事的對話框。沒有欄位時是官方的確認框（AlertDialog），有欄位或只是看內容時是官方的 Dialog。
 // 欄位全部用官方元件：Field、Input、Select、Checkbox、ToggleGroup。樣式不另外寫。
 
-const RESULT = '[data-slot=asset-result]';
+const RESULT = '[data-result]';
 const inputId = (id: string) => `ask-${id}`;
 /** 打字的欄位：離開時才檢查。選的欄位選了就檢查。 */
 const TYPED: readonly FieldDef['kind'][] = ['text', 'email', 'date', 'money', 'number'];

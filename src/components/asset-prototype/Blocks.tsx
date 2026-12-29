@@ -51,13 +51,14 @@ function Heading({ title, note, id }: { title: string; note?: string; id?: strin
 /* ---------- 待辦 ---------- */
 function TodoLine({ ui, link, line, first, label }: Tools & { line: Line; first: boolean; label?: string }) {
   return (
-    <Item role="listitem" variant="outline" size="sm" data-slot="asset-todo">
+    <Item role="listitem" variant="outline" size="sm">
       {line.done !== undefined && <ItemMedia variant="icon">{line.done ? <CircleCheckIcon aria-label="辦好了" /> : <CircleDashedIcon aria-label="還沒辦" />}</ItemMedia>}
-      <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none">
-          {line.title}
+      {/* 放不下動作時，動作換到下一行，字不被擠成兩半 */}
+      <ItemContent className="min-w-0 basis-60">
+        <div className="flex flex-wrap items-center gap-2">
+          <ItemTitle className="line-clamp-none">{line.title}</ItemTitle>
           {first && label && <Badge variant="secondary">{label}</Badge>}
-        </ItemTitle>
+        </div>
         {line.note && <ItemDescription className="line-clamp-none">{line.note}</ItemDescription>}
       </ItemContent>
       <ItemActions className="flex-wrap">
@@ -150,8 +151,8 @@ function LeadBlock({ ui, link, block }: Tools & { block: Extract<Block, { kind: 
 function HeedLine({ ui, link, heed }: Tools & { heed: Heed }) {
   return (
     <Collapsible asChild>
-      <Item role="listitem" size="sm" variant="outline" data-slot="asset-heed">
-        <ItemContent className="min-w-0">
+      <Item role="listitem" size="sm" variant="outline">
+        <ItemContent className="min-w-0 basis-60">
           <ItemTitle className="line-clamp-none">{heed.lead}</ItemTitle>
           <ItemDescription className="line-clamp-none">{heed.text}</ItemDescription>
           {heed.more && (
@@ -201,7 +202,9 @@ function CellBody({ cell, link }: { cell: Cell; link: Tools['link'] }): ReactNod
 const cellClass = (cell: Cell, right?: boolean) => (right ? 'text-right tabular-nums' : typeof cell === 'object' && 'strong' in cell ? undefined : 'whitespace-normal');
 function Grid({ ui, link, block }: Tools & { block: Extract<Block, { kind: 'table' }> }) {
   const { columns, rows, footer } = block;
-  const acts = rows.some((row) => row.acts);
+  // 這張表的每一列都沒有事可做時，不留一個空的欄位，金額才會靠到最右邊
+  const hasActs = (row: Row) => !!row.acts && Object.values(split(row.acts)).some((list) => list.length > 0);
+  const acts = rows.some(hasActs);
   const body = (row: Row) => (
     <TableRow key={row.id}>
       {row.cells.map((cell, i) => (
@@ -283,9 +286,10 @@ function Past({ items, link }: { items: readonly Moment[]; link: Tools['link'] }
           ))}
         </TableBody>
       </Table>
-      {!all && items.length > PAST_FIRST && (
-        <Button variant="outline" onClick={() => setAll(true)}>
-          {`看全部 ${items.length} 筆`}
+      {/* 按鈕按了之後還在，鍵盤的焦點才不會掉 */}
+      {items.length > PAST_FIRST && (
+        <Button variant="outline" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? `只看最近 ${PAST_FIRST} 筆` : `看全部 ${items.length} 筆`}
         </Button>
       )}
     </div>

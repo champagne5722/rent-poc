@@ -1,0 +1,5 @@
+{
+  "/settings/design-system/prototypes/asset-home/page": "app/settings/design-system/prototypes/asset-home/page.js",
+  "/settings/design-system/prototypes/asset-sale/page": "app/settings/design-system/prototypes/asset-sale/page.js",
+  "/settings/design-system/prototypes/[...path]/page": "app/settings/design-system/prototypes/[...path]/page.js"
+}

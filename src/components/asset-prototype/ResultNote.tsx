@@ -17,7 +17,7 @@ export default function ResultNote({ ui, changed, undo }: { ui: Ui; changed: rea
   }, [last]);
   if (!notice) return null;
   return (
-    <Alert ref={box} role="note" tabIndex={-1} data-slot="asset-result">
+    <Alert ref={box} role="note" tabIndex={-1} data-result="">
       <CircleCheckIcon aria-hidden />
       <AlertTitle>{notice}</AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-2">
