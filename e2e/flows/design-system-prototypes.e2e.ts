@@ -1405,3 +1405,78 @@ test('紙本簽署確認頁：走完之後再按一次目前的狀況就回到�
   await expect(page.getByRole('heading', { name: '已記錄你的確認' })).toHaveCount(0);
   expectNoWrites();
 });
+
+/* 資產主頁與賣掉這棟（#1709）：排法與數字照使用者 2026-12-29 看過的「兩頁樣本」。數字的比對在 src/lib/design-system/prototype-asset/pages.test.ts，這裡看操作與版面 */
+
+const ASSET_HOME = '/settings/design-system/prototypes/asset-home';
+const ASSET_SALE = '/settings/design-system/prototypes/asset-sale';
+/** 剛做完的結果。Next 的路由宣告元素也是 role=status／alert，所以用原型自己的標記。 */
+const assetResult = () => page.locator('[data-result]');
+const popup = () => page.locator('[role="dialog"], [role="alertdialog"]');
+
+test('資產主頁：鍵盤記下一件待辦，焦點到結果，數字跟著變；改回來之後回到原樣', async () => {
+  await open(`${ASSET_HOME}?start=managed`);
+  const act = page.getByRole('button', { name: /^記下收到/ }).first();
+  await expect(act).toBeVisible();
+  await expect(async () => {
+    if (await popup().isVisible()) return;
+    await act.focus();
+    await page.keyboard.press('Enter');
+    await expect(popup()).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 40_000 });
+  const send = popup().getByRole('button').last();
+  await send.focus();
+  await page.keyboard.press('Enter');
+  await expect(assetResult()).toContainText('待辦從 1 件變成都辦好了');
+  await expect(assetResult()).toBeFocused();
+  await expect(page.getByText('現在沒有待辦。')).toBeVisible();
+  await page.getByRole('button', { name: '記錯了，改回來' }).press('Enter');
+  await expect(assetResult()).toContainText('改回來了，剛才那一筆不算。');
+  await expect(act).toBeVisible();
+  expectNoWrites();
+});
+
+test('資產主頁：到賣掉這棟再回來是同一棟；已過戶時不能再賣', async () => {
+  await open(`${ASSET_HOME}?start=managed`);
+  await clickToUrl(page, page.getByRole('link', { name: '賣掉這棟' }), /asset-sale\?start=managed/);
+  await expect(page.getByRole('heading', { level: 1, name: '賣掉這棟' })).toBeVisible();
+  await clickToUrl(page, page.locator('[data-slot="breadcrumb"]').getByRole('link', { name: '四層透天' }), /asset-home\?start=managed/);
+  await open(`${ASSET_HOME}?start=sold`);
+  await expect(page.getByRole('link', { name: '賣掉這棟' })).toHaveCount(0);
+  expectNoWrites();
+});
+
+test('賣掉這棟：押金表格的金額和表頭靠同一條右緣；結果提示排在內容裡，不蓋住東西', async () => {
+  await open(`${ASSET_SALE}?start=waiting&tab=deposits`);
+  const right = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('[role="tabpanel"][data-state="active"] tr')).map((row) => {
+      const range = document.createRange();
+      range.selectNodeContents(row.lastElementChild!);
+      return Math.round(range.getBoundingClientRect().right);
+    }),
+  );
+  expect(right.length).toBeGreaterThan(2);
+  expect(new Set(right).size, right.join()).toBe(1);
+  await clickUntil(page.getByRole('button', { name: /^記下搬走/ }).first(), popup());
+  await popup().getByRole('button').last().click();
+  await expect(assetResult()).toBeVisible();
+  expect(await assetResult().evaluate((el) => ['fixed', 'sticky', 'absolute'].includes(getComputedStyle(el).position))).toBe(false);
+  expectNoWrites();
+});
+
+for (const [name, path] of [['資產主頁', ASSET_HOME], ['賣掉這棟', ASSET_SALE]] as const) {
+  for (const query of ['start=managed', 'start=renting', 'start=soon', 'start=none', 'start=waiting', 'start=sold', 'state=empty', 'state=long', 'state=loading', 'state=error']) {
+    test(`${name}（${query}）：1280 與 1440 寬不破版、主要按鈕至多一顆、無障礙檢查通過`, async () => {
+      for (const width of [1440, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await open(`${path}?${query}`);
+        const over = await overflowAt();
+        expect.soft(over.page, `${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
+        expect.soft(over.table, `${width} 寬時表格橫向捲動`).toBeLessThanOrEqual(0);
+      }
+      expect(await page.locator('[data-slot="button"][data-variant="default"]:visible').count()).toBeLessThanOrEqual(1);
+      await pageShot(page, { path: `e2e/screenshots/design-system-prototype-${path.split('/').pop()}-${query.split('=')[1]}.png` });
+      expect(await axeViolations(page)).toEqual([]);
+    });
+  }
+}
