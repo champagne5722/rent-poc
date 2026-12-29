@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
-  "spec_summary": "只改文件。查證全文與白話版照複查與另一家模型的審查就地更正（舊結論在同一段標已失效）；新增決策紀錄 ADR-0126，逐條寫資產規則的來源（法條、公告事項、範本、判決、主控定）、推論與主控定的界線，以及上線前請律師確認的清單；ADR-0031 加依據寫法的修訂註記；用詞表補 11 個詞。規格與票的修訂註記寫在 GitHub 議題，不在這張 PR 的檔案裡。",
+  "spec_summary": "只改文件。查證全文與白話版照複查與另一家模型的三次審查就地更正（舊結論在同一段標已失效）；新增決策紀錄 ADR-0126，逐條寫資產規則的來源（法條、公告事項、範本、判決、主控定）、推論與主控定的界線，以及上線前請律師確認的清單；ADR-0031 加依據寫法的修訂註記；用詞表補 11 個詞。規格與票的修訂註記寫在 GitHub 議題，不在這張 PR 的檔案裡。",
   "out_of_scope": [
     "不改程式行為",
     "不改原型，只在 #1709 留清單",
@@ -60,13 +60,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "1166df7e1492bccdb97bcb9b35d88bd7df27d9d0a23dc7ddba84c165c93dd384"
+      "recorded_sha256": "00d5270505c9e71e94b9430c7d5eb9c17d36e6393ea7ed379c1f1a14b362d4ef"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "1166df7e1492bccdb97bcb9b35d88bd7df27d9d0a23dc7ddba84c165c93dd384"
+    "GLOSSARY.md": "00d5270505c9e71e94b9430c7d5eb9c17d36e6393ea7ed379c1f1a14b362d4ef"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只寫文件，沒有新模組或新流程。依據是法規查證全文，不是同業做法。",
