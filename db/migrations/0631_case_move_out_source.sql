@@ -15,8 +15,9 @@
 --   2. 只有 0630 之前的舊事件（沒有序號）：事件的時間與編號是各個服務行程自己產生的，不能當成先後。能確定的照實判斷，確定不了的不猜：
 --      發起只能從生效中、取消只能從退租中，所以兩種事件一定交替出現。
 --      - 發起與取消次數相同：最後一筆是取消，沒有有效的發起退租。
---      - 發起比取消多一次，而且每一次發起記的內容都相同：有效的就是那個內容，是哪一筆都一樣。
---      - 其餘（發起多一次但內容不同，或次數對不起來）：unconfirmed，待人確認。讀的地方一律不動帳、不結案，並說明原因。
+--      - 發起比取消多一次，而且每一次發起的結束原因、終止日、原因文字都相同：有效的就是這個終止，是哪一筆都一樣。
+--        只比這三項，因為帳、結案事件與履歷只採用這三項。包租業者更正知悉日而重新發起時，事件的知悉日與通知期限會不同，不影響終止。
+--      - 其餘（發起多一次但這三項不同，或次數對不起來）：unconfirmed，待人確認。讀的地方一律不動帳、不結案，並說明原因。
 --   3. 新的事件一定有序號：加一條 NOT VALID 的檢查，只管之後寫入與更新的列，不掃既有的列，所以不會因為既有資料失敗。
 --      這樣「沒有序號」就等於「0630 之前的舊事件」，不是約定而是資料庫保證的事實。
 --
@@ -64,35 +65,37 @@ RETURNS TABLE (status text, end_reason text, termination_date date, end_reason_t
 LANGUAGE sql STABLE
 AS $$
   WITH ev AS (
-    SELECT e.type, e.payload, e.seq
+    -- 採用的只有這三項。事件裡的其他欄位（知悉日、通知期限等）不參與判斷
+    SELECT e.seq, e.type = 'move_out_started' AS started,
+           CASE e.payload ->> 'endReason' WHEN 'expiry' THEN 'expiry' WHEN 'early_termination' THEN 'early_termination' END AS end_reason,
+           org.termination_date_of(e.payload) AS termination_date,
+           CASE WHEN e.payload ->> 'endReason' = 'early_termination' THEN nullif(btrim(left(e.payload ->> 'endReasonText', 200)), '') END AS end_reason_text
       FROM org.case_events e
      WHERE e.org_id = current_setting('app.org_id', true) AND e.case_id = p_case_id
        AND e.type IN ('move_out_started', 'move_out_cancelled') AND e.from_state IS DISTINCT FROM e.to_state
   ), newest AS (
-    SELECT ev.type, ev.payload FROM ev WHERE ev.seq IS NOT NULL ORDER BY ev.seq DESC LIMIT 1
-  ), legacy AS (
-    SELECT count(*) FILTER (WHERE ev.type = 'move_out_started') AS started,
-           count(*) FILTER (WHERE ev.type = 'move_out_cancelled') AS cancelled,
-           count(DISTINCT ev.payload) FILTER (WHERE ev.type = 'move_out_started') AS variants,
-           min(ev.payload::text) FILTER (WHERE ev.type = 'move_out_started') AS payload
-      FROM ev WHERE ev.seq IS NULL
+    SELECT ev.started, ev.end_reason, ev.termination_date, ev.end_reason_text FROM ev WHERE ev.seq IS NOT NULL ORDER BY ev.seq DESC LIMIT 1
   ), effective AS (
     -- started：true 有、false 沒有、空值是確定不了
-    SELECT CASE WHEN n.type IS NOT NULL THEN n.type = 'move_out_started'
-                WHEN l.started = l.cancelled THEN false
-                WHEN l.started = l.cancelled + 1 AND l.variants = 1 THEN true
-           END AS started,
-           CASE WHEN n.type IS NOT NULL THEN n.payload ELSE l.payload::jsonb END AS payload
-      FROM legacy l LEFT JOIN newest n ON true
+    SELECT * FROM newest
+    UNION ALL
+    -- 沒有新事件時才看舊事件。每一次發起的三項都相同時，min 就是那個值
+    SELECT CASE count(*) FILTER (WHERE ev.started) - count(*) FILTER (WHERE NOT ev.started)
+             WHEN 0 THEN false
+             WHEN 1 THEN CASE WHEN count(DISTINCT (ev.end_reason, ev.termination_date, ev.end_reason_text)) FILTER (WHERE ev.started) = 1 THEN true END
+           END,
+           min(ev.end_reason) FILTER (WHERE ev.started), min(ev.termination_date) FILTER (WHERE ev.started), min(ev.end_reason_text) FILTER (WHERE ev.started)
+      FROM ev
+    HAVING NOT EXISTS (SELECT 1 FROM newest)
   )
   SELECT CASE WHEN x.started IS NULL THEN 'unconfirmed'
               WHEN NOT x.started THEN 'none'
-              WHEN x.payload ->> 'endReason' = 'early_termination' AND org.termination_date_of(x.payload) IS NULL THEN 'invalid_date'
+              WHEN x.end_reason = 'early_termination' AND x.termination_date IS NULL THEN 'invalid_date'
               ELSE 'started'
          END,
-         CASE WHEN x.started THEN CASE x.payload ->> 'endReason' WHEN 'expiry' THEN 'expiry' WHEN 'early_termination' THEN 'early_termination' END END,
-         CASE WHEN x.started THEN org.termination_date_of(x.payload) END,
-         CASE WHEN x.started AND x.payload ->> 'endReason' = 'early_termination' THEN nullif(btrim(left(x.payload ->> 'endReasonText', 200)), '') END
+         CASE WHEN x.started THEN x.end_reason END,
+         CASE WHEN x.started THEN x.termination_date END,
+         CASE WHEN x.started THEN x.end_reason_text END
     FROM effective x
 $$;
 REVOKE ALL ON FUNCTION org.case_move_out(text) FROM PUBLIC;
