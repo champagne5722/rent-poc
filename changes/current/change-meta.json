@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
-  "title": "文件：法規查證的結論寫進決策紀錄、用詞表與規格，加一項引條號漏例外的自動檢查（#1748）",
+  "change_id": "RENT-1784-PREPAID-TERMINATION",
+  "title": "後端：預繳租金後提早搬走，帳只有一種算法（#1784，#1721 拆出）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1748"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1784"
 }
