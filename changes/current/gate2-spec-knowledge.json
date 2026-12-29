@@ -1,9 +1,9 @@
 {
   "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
-  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 兩個詞條；docs/data-model.md 一句；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。操作手冊不改，留給 PR 1778。",
+  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 兩個詞條；docs/data-model.md 一句；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。操作手冊不改，留給 PR 1778。另改一支看板測試（scripts/workbench/workbench.test.mjs），並把 dev 上幾張的第 4 關錯誤結轉到 changes/error-history.json。",
   "out_of_scope": [
     "不改任何決定的內容",
-    "不動程式，不動 project-gate.json 與 .github/",
+    "不動產品的程式，不動 project-gate.json 與 .github/。例外：scripts/workbench/workbench.test.mjs 的一支測試寫死了 PRODUCT.md 還沒有商業設計一節，這張加上那一節後必須跟著改",
     "不改定案的圖（D-17、D-22 的換圖提案只寫在 PR 說明）",
     "不改票的本文與狀態（要貼的註記列在 PR 說明，由主控貼）",
     "使用者還沒回的兩題不寫成已定：原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）。估值已由 #1811 定案並併入 dev，這張不再改估值詞條與對照表 S34",
@@ -58,14 +58,29 @@
       "conflict_notes": "定案的圖不改。D-17、D-22 的換圖提案寫在 PR 說明。"
     },
     {
-      "module": "src、db、scripts、.github、project-gate.json",
-      "status": "unaffected",
-      "conflict_notes": "沒有改。"
-    },
-    {
       "module": "DESIGN.md、docs/agents/ui.md",
       "status": "unaffected",
       "conflict_notes": "只引用。"
+    },
+    {
+      "module": "scripts/workbench/workbench.test.mjs",
+      "status": "modify",
+      "conflict_notes": "「商業設計只從一處讀」這支測試原本拿真正的 PRODUCT.md 當成沒有那一節。改成：讀草稿的三個斷言用沒有那一節的樣本，另加三個斷言檢查真正的 PRODUCT.md 是從產品說明讀、六個情境、沒有工程字與要改成白話的句子。看板的程式沒有改。"
+    },
+    {
+      "module": "changes/error-history.json",
+      "status": "modify",
+      "conflict_notes": "只結轉：dev 上 #1811、#1820 的第 4 關錯誤（PE-RENT-1811、PE-RENT-1820 到 1823）。既有的條目沒有改。"
+    },
+    {
+      "module": "scripts/workbench/business-draft.json",
+      "status": "unaffected",
+      "conflict_notes": "沒有改也沒有刪。PRODUCT.md 有那一節後看板不再讀它；刪不刪由主控決定。"
+    },
+    {
+      "module": "src、db、其餘 scripts、.github、project-gate.json",
+      "status": "unaffected",
+      "conflict_notes": "沒有改。"
     }
   ],
   "knowledge_citations": [

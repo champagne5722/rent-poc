@@ -6,7 +6,7 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "Node 26.15.1。node 測試（scripts/hooks、scripts/ci、scripts/demo-reset）在這個 commit 的內容上跑：1252 項，1247 項通過、0 失敗、5 項略過（含 doc-status-consistency 與 decision-register）。三支 shell 測試在 57e996bd 跑（之後只改文件、草案圖與 changes/current）：heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
+      "proof_ref": "Node 26.15.1。node 測試（scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench）在這個 commit 的內容上跑：1336 項，1329 項通過、0 失敗、7 項略過（其中 2 項是看板的畫面測試，這裡沒有安裝套件）。三支 shell 測試在 57e996bd 跑（之後沒有改它們測的檔）：heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
     },
     {
       "item": "pg-test.test.sh 的 kill -9 一項",
@@ -21,12 +21,12 @@
     {
       "item": "看板的資料區塊",
       "status": "verified",
-      "proof_ref": "用程式解析 PRODUCT.md「商業設計」一節第一段 json：是合法 JSON；格式說明列的 11 個必填欄位都在；cases 每列的格數等於欄數；chains 的 links 只用 parties 裡的名字；life 的 bars 都在 1 到事件數加 1 之間；事件名稱最長 5 個字；格式說明列的禁用詞 0 個"
+      "proof_ref": "看板的程式併入 dev（#1820）後，用 scripts/workbench/business.mjs 的 readBusiness 讀真正的 PRODUCT.md：from 是 product、沒有提醒；資料區塊 269 段文字過 scripts/workbench/text.mjs 的白話檢查（humanize 後 isPlain）與個資遮蔽檢查，0 段不合格"
     },
     {
       "item": "看板實際顯示",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "看板的程式、草稿檔 scripts/workbench/business-draft.json 與需求清單都不在這個 repo。life.events 的 needs 只填了格式說明裡出現過的六個值，其餘留空陣列；cases 的六列是實作端照事件表整理的，沒有對過草稿"
+      "proof_ref": "看板的頁面沒有實際產生來看（這裡沒有安裝畫面的套件，那兩支測試略過）。life.events 的 needs 照草稿檔的寫法填齊；dev 上需求清單的編號是另一種格式（例如 F05-2），草稿用的 F05-C05 與「步驟:」名稱在這份清單裡查不到，對不對得到驗不到。草稿有、工作單沒有的內容沒有帶進來：sourceNotes 的「事實也分等級」、deciders 的法定代理人一列"
     },
     {
       "item": "四張草案圖的檢查",
@@ -49,9 +49,19 @@
       "proof_ref": "PR 1804 留言 8149840531。改了：來源改成七種並把第二層改成公告事項、範本不是其中一層；民法第 425 條的要件改寫成「已交付、承租人占有中」；事件表第 4、9、11 列的來源；不做清單拿掉手機應用程式、土地與其他資產類別改成只留位置；六個手冊檔還原留給 PR 1778；第一張與第四張草案圖重新匯出，替代檢查四張都通過（共 143 段文字）。查證過的出處：#1766 的本文、ADR-0005 存在、ADR-0092 決議 5、PR 1778 的 diff 已涵蓋那六個手冊檔的同一批行"
     },
     {
-      "item": "併入 dev 三次（3ac92c21 含 #1811 的估值定案；84b10b7d 含 #1816；ea034f9a 含 #1822）",
+      "item": "併入 dev 四次（3ac92c21 含 #1811；84b10b7d 含 #1816；ea034f9a 含 #1822；3381e906 含 #1820 的看板）",
       "status": "verified",
-      "proof_ref": "dev 的推送讓這張 PR 出現合併衝突。把 dev 併進分支：估值詞條與對照表取 dev 的版本，changes/current 留本分支的，dev 的 PE-RENT-1811 結轉到 changes/error-history.json。PRODUCT.md 的估值從「等使用者確認」改成「要做，已定、還沒做（#1812）」。併入後 node 測試重跑的結果寫在第一項。第二次（84b10b7d）只有 changes/current 衝突：留本分支的，dev 的 PE-RENT-1816 結轉到 changes/error-history.json；#1816 改的是 .claude/settings.json、scripts/hooks 與 docs/agents/implementing.md，和這張改的檔不重疊，名詞表沒有變、指紋不變。第三次（ea034f9a）也只有 changes/current 衝突：留本分支的；#1822 改的是 vitest.config.ts 與 src/lib/vitest-workers.test.ts，它的第 4 關錯誤 PE-RENT-012 已由 #1822 自己更新在 changes/error-history.json，不必結轉"
+      "proof_ref": "dev 的推送讓這張 PR 出現合併衝突。把 dev 併進分支：估值詞條與對照表取 dev 的版本，changes/current 留本分支的，dev 的 PE-RENT-1811 結轉到 changes/error-history.json。PRODUCT.md 的估值從「等使用者確認」改成「要做，已定、還沒做（#1812）」。併入後 node 測試重跑的結果寫在第一項。第二次（84b10b7d）只有 changes/current 衝突：留本分支的，dev 的 PE-RENT-1816 結轉到 changes/error-history.json；#1816 改的是 .claude/settings.json、scripts/hooks 與 docs/agents/implementing.md，和這張改的檔不重疊，名詞表沒有變、指紋不變。第三次（ea034f9a）也只有 changes/current 衝突：留本分支的；#1822 改的是 vitest.config.ts 與 src/lib/vitest-workers.test.ts，它的第 4 關錯誤 PE-RENT-012 已由 #1822 自己更新在 changes/error-history.json，不必結轉。第四次（3381e906）：changes/current 留本分支的；changes/error-history.json 以 dev 為底，補上這張結轉的 PE-RENT-1811，再結轉 dev 的 PE-RENT-1820 到 1823，編號沒有重複"
+    },
+    {
+      "item": "看板測試跟著改，並有反例",
+      "status": "verified",
+      "proof_ref": "併入 #1820 後 scripts/workbench/workbench.test.mjs 的「商業設計只從一處讀」失敗：它拿真正的 PRODUCT.md 當成沒有那一節。改掉後 84 項裡 82 項通過、2 項略過、0 失敗。反例：把 PRODUCT.md 資料區塊的 core 加上一個工程字再跑，新加的斷言失敗（1 項失敗），還原後通過"
+    },
+    {
+      "item": "六個情境換成草稿的內容",
+      "status": "verified",
+      "proof_ref": "cases 的六列改成 scripts/workbench/business-draft.json 的內容：共有、只出租部分樓層、提早搬走、代管中換業者、帶著租賃合約賣掉、繼承。改動只有三種：照名詞表校詞（租約改租賃合約、持分改應有部分、單位改租賃單位）；民法第 425 條的寫法照主控的更正；「帶著租賃合約賣掉」的持有一格從「文件打架」改成「還沒做完」、gap 拿掉「文件裡有三種說法」（主控的更正寫明相關的票已更正）。原先自己整理的「被查封」一列拿掉，查封的規則仍在事件表"
     }
   ],
   "senior_pm_perspective": "這張不讓任何功能變好或變壞。它讓「現在的設計是什麼」只有一個地方可以查，而且每一條看得出是誰定的、做到沒。",
