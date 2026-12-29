@@ -9,7 +9,9 @@
 // - 冪等：同一個 (source, externalId) 只入帳一次。重送時內容相同回傳原本那筆（duplicate: true），內容不同回 idempotency_conflict。
 // - 通知的 email 要等交易提交後，才用 result.notices 呼叫 dispatchNotificationEmail。
 //
-// 序列化：先鎖案件的押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
+// 序列化：先鎖案件列（lockCase，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
+// 鎖案件是為了和取消應收期別依序進行：配置在鎖內計算，不會落在正要取消的期別上；取消也不會漏掉還沒提交的配置。
+// 順序固定是案件、押金台帳（規則在 README 的「鎖的順序」，lock-order.guard.test.ts 守住）。
 // 兩個同時送出的相同請求，後到的等前一筆提交，看到去重鍵已存在而回傳原本那筆。
 // 配置在鎖內計算，所以不會有兩筆入帳同時配給同一個期別而超配。
 
@@ -17,6 +19,7 @@ import { appendAudit } from '../audit';
 import { isCancelledBeforeStart, reportInterruptedCancellation } from '../before-start-cancellation/interrupt';
 import { linkedMandateCaseId, notifyMandators } from '../case-ledger/mandator';
 import { listPeriods } from '../case-ledger/reads';
+import { lockCase } from '../case-store/case-lock';
 import type { StatutoryCaseKind } from '../cases';
 import { evaluateHolderRule, type BusinessType, type HolderKind } from '../deposit-rules';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '../labels/case-ledger-labels';
@@ -110,6 +113,9 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   const facts = found.rows[0];
   if (!facts) return fail({ code: 'case_not_found' });
 
+  // 鎖住案件（#1784）：和取消應收期別、結案同一把鎖。下面讀期別與配置都在這把鎖之後，看到的是對方提交後的樣子
+  await lockCase(tx, candidate.caseId);
+
   // 序列化同一案件的入帳。押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
   const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
   if (!ledger.rows[0]) return fail({ code: 'ledger_not_open' });
@@ -119,7 +125,7 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   // 自己以前用在別件案件、那件案件已經交出去：看不到那一筆，仍算用過
   if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
 
-  // 授權之後、拿到台帳的鎖之前，承租人可能剛好全部同意解除。拿到鎖才讀得到（#1561）
+  // 授權之後、鎖住案件之前，承租人可能剛好全部同意解除。拿到鎖才讀得到（#1561）
   if (await isCancelledBeforeStart(tx, candidate.caseId)) return fail({ code: 'case_cancelled' });
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });

@@ -285,6 +285,29 @@ describe.skipIf(!adminUrl)('起租前解除：真實 PostgreSQL 併發', () => {
     expect(results.map((r) => (r.ok ? 'sent' : r.failure.reason)).sort()).toEqual(['already_pending', 'sent']);
   });
 
+  // src/lib/ledger/lock-order.guard.test.ts 登記的執行測試（#1784）：先等案件，等到之前不得碰押金台帳，否則會和入帳互等
+  it.each([
+    ['送出', async () => ({ ...(await seedUpcomingLease(withTx, { orgId, lessorPartyId: partyId })), inspectionId: '', cancellationId: '' }), ((c) => inOrg((tx) => proposeCancellation(tx, { caseId: c.caseId, reason: '改變計畫', actorPartyId: partyId })).then((r) => r.ok)) as Action],
+    ['同意', pendingLease, agree],
+  ] as const)('上鎖順序：案件被別的交易鎖住時，解除在案件這一關等，還沒有鎖押金台帳（%s）', async (_label, seed, action) => {
+    const c = await seed();
+    const gate: PoolClient = await pool.connect();
+    try {
+      await gate.query('BEGIN');
+      await gate.query(`SELECT set_config('app.org_id', $1, true)`, [orgId]);
+      expect((await gate.query('SELECT 1 FROM org.cases WHERE id = $1 FOR NO KEY UPDATE', [c.caseId])).rowCount).toBe(1);
+      const done = action(c);
+      done.catch(() => undefined);
+      await untilWaiting(1);
+      const ledger = await inOrg((tx) => tx.query('SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE NOWAIT', [c.caseId]));
+      expect(ledger.rows).toHaveLength(1);
+      await gate.query('COMMIT');
+      expect(await done).toBe(true);
+    } finally {
+      gate.release();
+    }
+  });
+
   it('送出與登錄入帳同時發生：不會留下「已有入帳而仍在等同意」', async () => {
     for (let i = 0; i < 6; i += 1) {
       const lease = await seedUpcomingLease(withTx, { orgId, lessorPartyId: partyId });

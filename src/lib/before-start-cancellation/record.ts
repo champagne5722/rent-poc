@@ -14,7 +14,7 @@ import { cancellationBlocker, cancellationTenants, listCancellations, type Befor
 // 呼叫端：route，在授權通過之後呼叫，tx 是主辦組織的交易。必須守住的規則在資料庫（migration 0600），這裡先檢查是為了回明確的原因。
 //
 // 上鎖順序固定：案件（lockCase）→ 押金台帳 → 這一份解除 → 稽核鏈。
-// - 登錄入帳先鎖押金台帳，送出入住點交先鎖案件，每日排程、不同意與收回只鎖這一份解除。所以同時發生時一定有一方等，後到的讀到先到的結果。
+// - 登錄入帳、送出入住點交與加入共同承租人都先鎖案件，每日排程、不同意與收回只鎖這一份解除。所以同時發生時一定有一方等，後到的讀到先到的結果。
 
 export type CancellationFailure =
   | { reason: CancellationBlocker | 'already_pending' | 'cancellation_not_found' | 'not_pending' | 'expired' | 'signer_not_tenant' | 'signed_before_sent' | 'signed_in_future' }
