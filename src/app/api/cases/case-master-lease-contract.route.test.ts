@@ -10,7 +10,9 @@ import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST } from '../contracts/route';
+import { GET as getContractPdf } from '../contracts/[id]/pdf/route';
 import { GET as getContractRoute } from '../contracts/[id]/route';
+import { GET as getCase } from './[id]/route';
 import { GET as getMasterContract } from './[id]/master-lease-contract/route';
 
 // MIL-211 資料段二甲：屋主讀包租合約本文的入口。只讀，只給已簽完的包租合約的已簽 PDF，限包租案件的屋主（lessor 成員）。
@@ -112,6 +114,24 @@ describe('屋主讀包租合約本文（只讀 PDF）', () => {
     expect((await getContractRoute(req(), ctx(s.masterContractId))).status).toBe(200);
     actAsOwner();
     expect((await getContractRoute(req(), ctx(s.masterContractId))).status).toBe(404);
+  });
+
+  it('同一位屋主：案件讀得到，合約資料與即時預覽在簽署中與簽完後都讀不到；簽完後的已簽下載照舊（#1783）', async () => {
+    const s = await masterLeaseDone();
+    const statuses = async () => ({
+      case: (await getCase(req(), ctx(s.masterCaseId))).status,
+      contract: (await getContractRoute(req(), ctx(s.masterContractId))).status,
+      preview: (await getContractPdf(req(), ctx(s.masterContractId))).status,
+      signed: (await getMasterContract(req(), ctx(s.masterCaseId))).status,
+    });
+    actAsOwner();
+    expect(await statuses()).toEqual({ case: 200, contract: 404, preview: 404, signed: 200 });
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.contracts SET status = 'awaiting_landlord' WHERE id = $1`, [s.masterContractId]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    expect(await statuses()).toEqual({ case: 200, contract: 404, preview: 404, signed: 404 });
   });
 
   it('讀不到的一切情況，回應與「合約不存在」逐位元相同', async () => {

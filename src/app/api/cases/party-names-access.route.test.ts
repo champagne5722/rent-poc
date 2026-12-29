@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseListRows } from '@/lib/case-list/db-rows';
@@ -9,6 +11,7 @@ import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { GET as getContractList } from '../contracts/route';
 import { GET as getList } from './route';
 import { GET as getOne } from './[id]/route';
 import { GET as getInspections } from './[id]/inspections/route';
@@ -227,6 +230,58 @@ describe('承租人端', () => {
     expect(await read(s.party.lessee)).toEqual(['合約上的屋主']);
     // 共同承租人不是合約欄位上的甲方或乙方
     expect(await read(s.party.co_lessee)).toEqual([HIDDEN]);
+  });
+});
+
+describe('合約資料與即時預覽：同一位非主辦成員讀得到案件，讀不到任何一個合約入口', () => {
+  // 掃目錄，不逐支列：之後新增的合約讀取入口會自動納入
+  const ROOT = path.join(process.cwd(), 'src/app/api/contracts/[id]');
+  const files = (fs.readdirSync(ROOT, { recursive: true }) as string[]).filter((f) => path.basename(f) === 'route.ts').map((f) => f.split(path.sep).join('/')).sort();
+  type Get = (request: NextRequest, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
+  const entries: [string, Get][] = [];
+  beforeAll(async () => {
+    for (const file of files) {
+      const route = (await import(/* @vite-ignore */ path.join(ROOT, file))) as { GET?: Get };
+      if (route.GET) entries.push([file, route.GET]);
+    }
+  });
+  const read = async (handler: Get, id: string) => {
+    const res = await handler(new NextRequest('http://localhost/api/contracts/x'), { params: Promise.resolve({ id, consentId: newUlid() }) });
+    return { status: res.status, type: res.headers.get('Content-Type'), text: await res.text() };
+  };
+
+  it.each(['draft', 'awaiting_tenant', 'completed'])('合約是 %s', async (status) => {
+    expect(entries.map(([file]) => file)).toEqual(expect.arrayContaining(['route.ts', 'pdf/route.ts', 'signed-pdf/route.ts', 'files/route.ts']));
+    const s = await seedCase(null);
+    const contractId = await insertContract(s.caseId, status, ON_CONTRACT);
+
+    // 對照：主辦組織讀得到，所以下面的 404 是擋下，不是資料不存在
+    actAs(kit.orgA);
+    const byFile = Object.fromEntries(entries);
+    const own = await read(byFile['route.ts'], contractId);
+    expect(own.status).toBe(200);
+    expect(own.text).toContain(ON_CONTRACT.tenantName);
+    expect(await read(byFile['pdf/route.ts'], contractId)).toMatchObject({ status: 200, type: 'application/pdf' });
+
+    // 合約列表也不列出別的組織主辦的合約
+    asOwnerOrg(s);
+    expect((await body(await getContractList())).data).toEqual([]);
+
+    const readers: [string, () => void][] = [
+      ['別的組織的出租人', () => asOwnerOrg(s)],
+      ['承租人', () => asTenant(s.party.lessee)],
+      ['共同承租人', () => asTenant(s.party.co_lessee)],
+    ];
+    for (const [who, act] of readers) {
+      act();
+      // 他是這件案件的成員，案件讀得到
+      expect((await (who === '別的組織的出租人' ? getOne : tenantGetOne)(get(), ctx(s.caseId))).status, who).toBe(200);
+      for (const [file, handler] of entries) {
+        const res = await read(handler, contractId);
+        expect([401, 403, 404], `${who} ${file} 回了 ${res.status}`).toContain(res.status);
+        expect(res.text, `${who} ${file}`).not.toMatch(/合約上的|主辦填的|@example\.com/);
+      }
+    }
   });
 });
 
