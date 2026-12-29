@@ -292,12 +292,13 @@ export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: Progre
 }
 
 /**
- * 沒有推進進度的「已簽」事件（比前一位先到，或任務完成後才到）：那位簽署人還沒有簽署時間時補上，其餘不動（#1793）。
+ * 沒有推進進度的「已簽」事件（比前一位先到，或任務完成後才到）：那位簽署人還沒有可採用的簽署時間時記下，其餘不動（#1793）。
+ * 可不可以採用和入帳、盤點用同一個判斷（org.signer_own_signed_at，migration 0622）：空值，或舊程式填的完成時間，都會換成這則事件的時間。
  */
 export async function recordSignedAt(tx: OrgTx, task: SignTaskRecord, email: string, occurredAt: string): Promise<void> {
   await tx.query(
     `UPDATE org.signers SET signed_at = $3::timestamptz
-      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND lower(btrim(email)) = lower(btrim($2)) AND signed_at IS NULL`,
+      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND lower(btrim(email)) = lower(btrim($2)) AND org.signer_own_signed_at(id) IS NULL`,
     [task.id, email, occurredAt],
   );
 }

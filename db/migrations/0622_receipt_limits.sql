@@ -8,14 +8,37 @@
 -- ============================================================================
 -- 1. 入帳日最早能是哪一天
 
+-- 這位簽署人自己的簽署時間，沒有可以採用的就回 NULL。入帳、盤點，以及晚到的「已簽」事件能不能改寫
+-- （src/lib/signing-module/sign-task-store.ts 的 recordSignedAt）都用這一個判斷。
+-- 值一律是 org.signers.signed_at，寫入時由 signers_time_guard 檢查過時間。點點簽另外要有同一個 email、同一個時間的「已簽」事件
+-- （control.inbox_messages），對不到的不算：#1793 之前的程式會在這一欄填完成或處理的時間。模擬簽署沒有這些事件，不必對。
+-- 以呼叫者的身分執行，讀到的列受 RLS 限制。
+CREATE FUNCTION org.signer_own_signed_at(p_signer_id text) RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT g.signed_at
+    FROM org.signers g
+    JOIN org.sign_tasks t ON t.org_id = g.org_id AND t.id = g.sign_task_id
+   WHERE g.org_id = current_setting('app.org_id', true) AND g.id = p_signer_id
+     AND (t.provider <> 'dottedsign'
+          OR EXISTS (SELECT 1 FROM control.inbox_messages i
+                      WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
+                        AND i.event_type = 'signed' AND i.occurred_at = g.signed_at
+                        AND lower(btrim(i.event_email)) = lower(btrim(g.email))))
+$$;
+REVOKE ALL ON FUNCTION org.signer_own_signed_at(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.signer_own_signed_at(text) TO app_rw;
+-- 找某一個簽署任務的「已簽」事件用
+CREATE INDEX inbox_messages_signed ON control.inbox_messages (provider, provider_task_ref) WHERE event_type = 'signed';
+
 -- 每件案件回一列：
 --   signed_on   簽約日。線上簽署是出租人與承租人兩方都簽完的那一天（台北日期），執業人員不算，兼任當事人的執業人員算那一方
 --               （和包租契約書印的簽約日同一個規則，#1315）。紙本是業者在紙本簽署登記填的簽署日，不是對方按確認的那一天。
 --               只看案件目前的合約，而且合約與簽署任務都已完成。找不到時是 NULL。
 --               線上只採當事人自己的簽署時間，不拿「全部完成」的時間頂替，任一方拿不到就是 NULL。
---               線上的簽署時間一律是 org.signers.signed_at：寫入時由 signers_time_guard 檢查過時間，記下之後別的事件不會改它。
---               點點簽另外要有同一個 email、同一個時間的「已簽」事件（control.inbox_messages），對不到的不算：
---               #1793 之前的程式在完成事件先到時，會在這一欄填完成時間。模擬簽署沒有這些事件，不必對。
+--               線上的簽署時間可不可以採用，看 org.signer_own_signed_at。
 --   term_start  租約開始日。取案件的租期，沒有時取最早的應收期別起日（和取消應收期別的 leaseTermBounds 同一個來源）。
 --   earliest    從哪一天起照收（含）。簽約日與租約開始日兩者較早的那一天。缺租約開始日時是簽約日：簽約日當天或之後的，
 --               不論租約何時開始都在界線內。缺簽約日時是 NULL，沒有一天能照收。
@@ -48,12 +71,7 @@ AS $$
                        ELSE (
                          SELECT CASE WHEN bool_or(s.a) AND bool_or(s.b) AND bool_and(s.own_signed_at IS NOT NULL)
                                      THEN (max(s.own_signed_at) AT TIME ZONE 'Asia/Taipei')::date END
-                           FROM (SELECT CASE WHEN t.provider <> 'dottedsign'
-                                               OR EXISTS (SELECT 1 FROM control.inbox_messages i
-                                                           WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref
-                                                             AND i.event_type = 'signed' AND i.occurred_at = g.signed_at
-                                                             AND lower(btrim(i.event_email)) = lower(btrim(g.email)))
-                                             THEN g.signed_at END AS own_signed_at,
+                           FROM (SELECT org.signer_own_signed_at(g.id) AS own_signed_at,
                                         g.role = 'party_a' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_a' AS a,
                                         g.role = 'party_b' OR coalesce(g.concurrent_roles, '[]'::jsonb) ? 'party_b' AS b
                                    FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id) s
@@ -69,8 +87,6 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION org.case_receipt_floor(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_receipt_floor(text) TO app_rw;
--- 上面找某一個簽署任務的「已簽」事件用
-CREATE INDEX inbox_messages_signed ON control.inbox_messages (provider, provider_task_ref) WHERE event_type = 'signed';
 
 -- ============================================================================
 -- 2. 入帳確認和分錄是不是同一筆
@@ -107,6 +123,7 @@ GRANT EXECUTE ON FUNCTION org.receipt_journal_matches(text) TO app_rw;
 --   mismatch  確定不符規則
 --   unknown   資料不夠，分不清符不符
 -- 沖銷過的入帳也算在內：入帳確認只增不改，沖銷不會改它的入帳日。
+-- 前面幾類看既有的帳；case_signing_date_missing 看案件：已開帳（有押金台帳）但缺簽約日，之後登錄入帳會被擋，一筆入帳都還沒有的也算。
 CREATE FUNCTION org.receipt_limit_violations() RETURNS TABLE (category text, verdict text, n bigint)
 LANGUAGE sql
 STABLE
@@ -139,6 +156,11 @@ AS $$
    WHERE d.org_id = current_setting('app.org_id', true)
      AND d.expected_amount < (SELECT sum(e.credit - e.debit) FROM org.ledger_entries e
                                WHERE e.org_id = d.org_id AND e.case_id = d.case_id AND e.account = 'liability.deposit.' || d.case_id)
+  UNION ALL
+  SELECT 'case_signing_date_missing', 'unknown', count(*)
+    FROM org.deposit_ledgers d
+   WHERE d.org_id = current_setting('app.org_id', true)
+     AND (SELECT f.signed_on FROM org.case_receipt_floor(d.case_id) f) IS NULL
 $$;
 REVOKE ALL ON FUNCTION org.receipt_limit_violations() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.receipt_limit_violations() TO app_rw;
@@ -169,7 +191,8 @@ BEGIN
         (3, '不符', 'deposit_over_expected', '押金餘額超過約定金額的案件'),
         (4, '不符', 'journal_mismatch', '入帳確認和分錄對不起來的入帳'),
         (5, '分不清', 'signing_date_missing', '案件沒有簽約日的紀錄，無法判斷入帳日的入帳'),
-        (6, '分不清', 'term_start_missing', '入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳')
+        (6, '分不清', 'term_start_missing', '入帳日早於簽約日、案件沒有租約開始日的紀錄，無法判斷的入帳'),
+        (7, '分不清', 'case_signing_date_missing', '已開帳但沒有簽約日的紀錄、之後不能登錄入帳的案件（含還沒有入帳的）')
       ) AS k (ord, verdict, category, label)
      ORDER BY k.ord
   LOOP
