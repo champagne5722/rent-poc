@@ -192,46 +192,6 @@
       "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
     },
     {
-      "id": "PE-RENT-1820",
-      "trigger_condition": "更新程式從捷徑路徑執行時，判斷「是不是直接執行」的比對不成立，什麼都沒做就以 0 結束，外層把 0 當成更新成功",
-      "root_cause": "比對路徑時沒有先解開捷徑；而且用 0 當成功的代碼，分不出「做完了」和「什麼都沒做」",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1821",
-      "trigger_condition": "更新看板時七個檔逐一替換，換到一半被強制關掉或磁碟一直是滿的，留下新舊混搭；上次成功的時間比看板先換（#1820 盲審退回）",
-      "root_cause": "只想到單一檔案不能寫一半，沒有把七個檔當成一套；測試只試三個位置、寫入失敗只發生一次，而且沒有比對其他檔",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1822",
-      "trigger_condition": "update.sh 把設定檔當程式執行，設定檔語法錯或寫了 exit，或外層收到結束訊號，結束碼不是 0，排程當成沒事（#1820 盲審退回）",
-      "root_cause": "只防了裡面那支程式當掉，沒有把外層自己提早結束算進去",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1823",
-      "trigger_condition": "看鎖檔多舊決定能不能接手：甲讀到舊鎖後停住，乙接手，甲再把乙的新鎖搬走，丙又拿到，兩個同時更新（#1820 第二次盲審退回）",
-      "root_cause": "「讀到舊鎖」和「搬走它」是兩個動作，中間可能已經換人；競搶測試只靠六個程序碰運氣，沒有固定重現順序",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
-    },
-    {
       "id": "PE-RENT-070",
       "trigger_condition": "查證文件把主控定、推論與法院見解寫成法律明文（查封、記過戶、點交更正、預收租金返還），或引了條號卻漏掉同一條的但書、例外或適用範圍（土地登記規則第 141 條、民法第 549 條第 2 項、土地法第 34 條之 1 第 2 項、應記載事項第十四點、委託管理應記載事項第九點第 7 款），或沒有寫整部法律的適用前提（條例第 40 條第 3 項的施行前舊約），或整條漏掉法定義務（條例第 30 條第 1 項的退還預收租金），或把義務濃縮成一列時掉了觸發事件與前提、寫不適用卻沒有對照平台的功能。七次事後審查都指出同類問題。",
       "root_cause": "分類只看每一題結論的主幹，沒有逐句分層；抄條文時只抄支持結論的那一段，沒有把同一條的但書與相鄰各項一起讀。前兩次更正只改被點到的句子，沒有用同一個毛病去找其他句子。第三次之後自己逐句再找仍有漏，只靠人讀擋不住。第五次漏的是附則：只讀被引用的那幾條，沒有讀整部法律對誰適用。第六次漏的是整條義務：一直從文件的句子往法條核對，沒有從法條往文件核對。第七次漏的是濃縮：列清單時只留「誰要做什麼」，沒有逐列核對什麼時候觸發、前提與例外；判斷不適用時只看條文的對象，沒有看平台有沒有那個功能。",
@@ -281,6 +241,94 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
+    },
+    {
+      "id": "PE-RENT-082",
+      "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳（#1721）。之後的修正又漏了三次：沒有先取消就結算；只擋自己能取消的人，沒有收租權的業者與委託已失效的屋主照樣結案；結束此案件不經過結算的檢查（PR #1735 隔離盲審必改 2）。",
+      "root_cause": "把「誰按的」當成要不要檢查的條件，而不是「誰來解開」的條件；只看一個入口（結算），沒有列出所有會讓案件結案的入口；轉回預收的分錄日期只想到終止日，沒有用兩種順序對照每一天的餘額。",
+      "category": "P3",
+      "occurrence_count": 4,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-paths.route.test.ts",
+      "check_scope": "主要的檢查是上面那個檔（每一種被擋的人都走到取消後成立）。另外三個檔：src/lib/case-settlement/action-order.test.ts（120 種排列）、src/lib/case-ledger/terminate-order.property.test.ts（含依生效日的淨額）、src/app/api/cases/prepaid-termination-race.pg.test.ts（真實 PostgreSQL 的並行）。守得住：結算與結束此案件兩個入口、自管與代管與包租、取消與入帳與結算的先後。守不住：之後新增的結案入口（例如 #1715 的續約結束）不會自動被要求呼叫 periodsCloseBlocker；終止日的守門測試只掃兩種寫法。"
+    },
+    {
+      "id": "PE-RENT-17841",
+      "trigger_condition": "同一個日期有兩個以上的讀法：讀取顯示最新一筆發起退租事件的終止日，取消比對另一個來源，取消退租之後舊的終止日仍然讀得到（PR #1735 隔離盲審必改 5；這次搬程式時發現取消退租這一種）。第二次：終止日取事件編號最大的一筆，但編號由各個服務行程自己產生，時鐘不同時會和寫入的先後相反。 第三次：程式的讀取改看寫入序號之後，結案事件的來源與租賃單位履歷仍在資料庫函式裡照時間與編號排，而且不管取消退租；沒有序號的舊事件之間仍看編號。同一類的還有：讀取能不能取消（GET）與送出取消（POST）各走各的順序，同一個帳號得到兩種答案。 第四次：履歷觸發器與案件的結束來源先看從哪個出口結案，再看有效的發起退租；直接按「結束此案件」時只記出口，期間留到原租期迄日。 第五次：兩個直接結案的出口沒有把來源寫進結案事件，詳情讀取時回查，所以畫面看不出缺漏。",
+      "root_cause": "終止日沒有單一的來源函式，各處直接讀事件或通知；退租取消是另一個事件，讀終止日的人沒有一起看。把「編號比較大」當成「比較晚寫入」，沒有查編號是誰產生的。 第三次的原因：只把程式裡的讀法收成一個，沒有列出資料庫函式與觸發器裡讀同一件事的地方；守門只掃程式檔，資料庫不在範圍內。上一版把剩下的兩處留給別張 PR，沒有寫成合併的相依。 第四次的原因：把「有呼叫同一個函式」當成「每一條路都採它的答案」；履歷的測試只走系統外結算，沒有對每個結案出口各驗一次。 第五次的原因：測試只比對讀出來的結果，讀取端的回查把寫入端的缺漏蓋過去。",
+      "category": "P3",
+      "occurrence_count": 5,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-ledger/termination-date-source.guard.test.ts",
+      "check_scope": "判斷收成資料庫函式 org.case_move_out。守門三道：跑完全部 migration 之後，資料庫裡讀發起退租事件的函式只能是登記的那幾個；程式檔提到這兩種事件的只能是登記的那幾個；重新定義結案來源或履歷觸發器的 migration 只能是登記的那幾個。規則的對照表在 src/lib/case-ledger/move-out-source.test.ts。SQL 用字串拼出事件名稱的寫法掃不到。 守門只看有沒有呼叫，看不到分支的先後；每個結案出口寫下的履歷與結束來源，由 src/app/api/cases/prepaid-termination-paths.route.test.ts 逐一驗。之後新增的結案出口不會自動被要求加測試。 三個出口的測試現在比對原始事件記的來源，不經過回查。"
+    },
+    {
+      "id": "PE-RENT-17842",
+      "trigger_condition": "規則把下一步交給一個不能登入的人：屋主使用代辦帳號時，訊息請屋主登入後取消，沒有人按得到。另一種樣子：訊息請人去按的區塊，在那個人看的頁面上不存在。 第三次：把「有一筆不是代辦帳號的當事人紀錄」當成屋主能登入；測試只插一筆當事人紀錄、再換成假的登入身分直接呼叫 API，所以看不出屋主其實沒有帳號，也看不出屋主正常點進的案件頁沒有入口。",
+      "root_cause": "只列出「哪一種角色能做」，沒有問「這個角色有沒有人能登入、看得到入口」；測試資料的屋主都是能登入的帳號。 第三次的原因：沒有分清當事人紀錄、能登入的帳號、有效的案件關係與導覽走不走得到；路由測試的登入身分是測試自己給的。",
+      "category": "P3",
+      "occurrence_count": 3,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts",
+      "check_scope": "從真的代辦申請建立案件，走結算與結束此案件兩個入口；另一位出租人沒有帳號、有帳號但沒有組織、關係已結束各一項，屋主的帳號走登入與建立組織建出來。屋主在新版案件頁的入口由 prepaid-termination-paths 的路由測試與 src/components/case-detail/CaseRelease.test.ts 守。之後新增「由屋主做」的規則時，不會自動要求走一次瀏覽器。"
+    },
+    {
+      "id": "PE-RENT-17843",
+      "trigger_condition": "授權在等鎖之前判斷，等到鎖之後直接寫入：等的期間委託終止，不能復原的動作仍然以終止前的授權成立。 第二次：鎖內重新判斷的授權是對的，但和按的人在確認視窗看到的不同，仍照新的授權寫入。",
+      "root_cause": "鎖內只對屋主再判斷一次，漏了業者；授權依據（委託案件的狀態）不在被鎖住的列裡。 第二次的原因：只問「現在有沒有權限」，沒有問「這個人確認的是不是這件事」；送出的內容沒有帶確認時看到的授權方式。",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts",
+      "check_scope": "真實 PostgreSQL 的兩種先後，拿掉鎖時會失敗；另有執業資格變動與取消的兩種先後，寫明主控定案的語意（資格不在鎖內，判斷之後才變動視為取消先成立）。只涵蓋取消應收期別；其他依委託授權的寫入仍是授權在前，沒有盤點。 確認視窗之後授權換人，另由 prepaid-termination-proxy-owner.route.test.ts 用畫面的呼叫接真的 route 驗。只比對是不是代屋主取消；同一個人換身分而文字相同時不會要求重新確認。"
+    },
+    {
+      "id": "PE-RENT-17844",
+      "trigger_condition": "守門測試只認一種寫法：押金台帳的鎖只找 FOR UPDATE，改用 FOR NO KEY UPDATE 就不必登記。並行測試的最後一項斷言永遠成立，等鎖用固定等待時間推定。 第三次：帶引號的表名不必登記；案件鎖寫在可以略過的條件式裡，守門照樣通過。 第四次：押金台帳的名稱與括號換一種合法寫法，守門又認不出來。",
+      "root_cause": "守門與並行測試寫好之後，沒有故意改壞程式確認它會失敗。 第三次的原因：把掃原始碼的守門當成證明。它只比文字的先後，看不到執行時走哪一條路。 第四次的原因：用樣式逐種認 SQL 的寫法，寫法列不完。改成粗的規則，寧可多登記。",
+      "category": "P3",
+      "occurrence_count": 4,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/ledger/lock-order.guard.test.ts",
+      "check_scope": "同一段 SQL 提到押金台帳，又有更新、刪除或鎖列的字樣，就必須登記；附會失敗的例子，每一個都由 PGlite 確認是合法的 SQL。鎖案件只認 lockCase 與 lockReceiptCase。條件式裡的鎖守門看不到（有一項測試把這件事寫下來），改由登記的真實 PostgreSQL 執行測試負責，沒登記就失敗。拼出來的表名與 SQL 掃不到。"
+    },
+    {
+      "id": "PE-RENT-17845",
+      "trigger_condition": "終止日不在租期內的舊資料，因為沒有期別要取消就放行結案，履歷寫入錯誤的期間；測試把這個結果寫成正確的預期。",
+      "root_cause": "檢查的順序錯了：先問有沒有事要做，再問資料對不對，沒有事要做時就跳過資料檢查。寫測試時只看帳對不對，沒有看結案還會寫哪些東西。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-paths.route.test.ts",
+      "check_scope": "晚於迄日與早於起日，乘上結算、結束代管租賃、結束包租共六種，從 route 驗狀態碼、原因、狀態、履歷與帳。案件沒有租期也沒有任何期別時沒有範圍可以比，不擋。"
+    },
+    {
+      "id": "PE-RENT-17846",
+      "trigger_condition": "判斷兩筆紀錄「相不相同」時比整份內容：只差不被採用的附帶欄位（包租的知悉日與通知期限）也當成有分歧，正常更正過的舊案件被擋下，沒有人能取消期別或結案。",
+      "root_cause": "保守的規則只驗「該擋的有沒有擋」，沒有驗「不該擋的有沒有被擋」；測試的事件內容是手寫的簡化版，沒有正式入口會寫的附帶欄位，所以看不出來。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-ledger/move-out-source.test.ts",
+      "check_scope": "對照表逐欄列出不同時的結果；prepaid-termination-paths 的路由測試用正式的發起與取消退租產生事件，再走每一個結案入口。只守 org.case_move_out；之後新增會影響帳或履歷的欄位時，不會自動要求加進比較的項目。"
+    },
+    {
+      "id": "PE-RENT-17847",
+      "trigger_condition": "結算已知會被擋下，證明檔卻先寫進儲存空間，才進交易檢查；寫檔前的檢查只涵蓋一部分原因。",
+      "root_cause": "寫檔前的檢查和交易內的檢查是兩份，交易內新增擋下的原因時沒有一起加到寫檔前；測試只驗回應與帳，沒有驗有沒有寫檔。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-settlement.route.test.ts",
+      "check_scope": "兩邊共用 checkSettlement，之後新增的原因兩邊都會查。測試驗六種已知原因與屋主的路徑寫檔次數是零，與寫檔期間才出現的原因會刪檔。只涵蓋結算；其他先寫檔再進交易的入口沒有盤點。"
     }
   ]
 }
