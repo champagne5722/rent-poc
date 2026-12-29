@@ -72,7 +72,7 @@
     "reviewer_model": "",
     "four_roles": {
       "frontline_opponent": "手冊標了很多「還沒上線」，功能做完後沒有人回來拿掉，手冊會再次過時。處置：#1769 的驗收條件已寫明要同步改手冊，其他票靠對照表的缺口提醒。",
-      "extreme_edge_tester": "PR 1749 先後改過兩次說法，對照表的備註引用它的條號。它再改時，這張的 I29、I31、I32、I43 會變成舊說法。處置：備註都寫出條號與 PR，改的人搜得到。PR 1715、1716 的程式還是舊做法，票上已寫明。",
+      "extreme_edge_tester": "對照表的備註引用 ADR-0126 的條號，這份決策紀錄改過很多次，再改時備註會變成舊說法。處置：2026-12-29 已照併入 dev 的最終版逐條重對並改寫；備註都寫出條號，改的人搜得到。PR 1715、1716 的程式還是舊做法，票上已寫明。",
       "system_reality_checker": "手冊的現況是讀程式得到的，沒有開畫面操作。",
       "business_guardrail_auditor": "repo 公開，差異已掃過 email、金鑰與本機路徑。條文與公告事項依 PR 1749 的核對結果，這張沒有自己重新核對；裁判全文都沒有重讀，也沒有律師審過。"
     },
@@ -83,9 +83,9 @@
         "options_ab_and_recommendation": "A（建議）：讀成平台核對謄本的 1 個工作日，repo 裡以工作日計的期限只有這一個。B：等主控寫明再加。已在 #1723 留言寫明這個讀法。"
       },
       {
-        "concrete_case": "PR 1749 還沒併入，對照表的備註引用它的條號。",
-        "consequence_if_ignored": "讀的人在 dev 上找不到 ADR-0126。",
-        "options_ab_and_recommendation": "A（建議）：備註寫明 PR 1749，這張先併。B：等 PR 1749 先併。主控已說這張先併。"
+        "concrete_case": "對照表的備註引用 ADR-0126 的條號，決策紀錄再改時不會自動跟著變。",
+        "consequence_if_ignored": "讀的人看到的備註和決策紀錄不一致。",
+        "options_ab_and_recommendation": "A（採用）：備註寫出條號，改決策紀錄的人搜條號一起改。B：備註不引條號，讀的人要自己找依據。PR 1749 已在 2026-12-29 先併入 dev，這張已照最終版重對。"
       }
     ],
     "premortem_reviewed_by_other_model": false,

@@ -11,7 +11,7 @@
     {
       "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "只新增條目、related 與三條缺口的改指（有 history）。PR 1813 已併入 dev，改了 S34 並加 I44、I45，兩邊都留。"
+      "conflict_notes": "只新增條目、related 與三條缺口的改指（有 history）。PR 1813 已併入 dev，改了 S34 並加 I44、I45，兩邊都留。PR 1749 已併入 dev（ADR-0126），照最終版重對備註：S03、S22、S24、S51、I13、I17、I18、I19、I21、I22、I23、I29、I31、I32、I41、I43。"
     },
     {
       "module": "docs/agents/feature-list.json",
@@ -48,13 +48,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只改文件，沒有產品的新模組或新流程。",
