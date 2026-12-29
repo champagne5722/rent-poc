@@ -192,16 +192,29 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
         expect(((await res.json()) as { data: unknown[] }).data).toEqual([]);
       });
 
-      it('移除之後，案件範圍的每一張表用他的身分都讀不到任何一列', async () => {
+      // 表的清單從系統目錄讀：org 之下網站連線讀得到、有 org_id 的每一張表，之後新增的表也算進來
+      it('移除之後，原組織的每一張表用他的身分都讀不到任何一列；移除之前讀得到', async () => {
+        const tables = (
+          await env.owner<{ name: string }>(
+            `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'org' AND c.relkind IN ('r', 'p') AND has_table_privilege('app_rw', c.oid, 'SELECT')
+                AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped)
+              ORDER BY 1`,
+          )
+        ).map((r) => r.name);
+        expect(tables.length).toBeGreaterThan(50);
+        const rowsOfOrgA = () =>
+          withTx({ kind: 'org', orgId: orgB, partyId: staff.partyId }, async (tx) => {
+            const out: Record<string, number> = {};
+            for (const table of tables) {
+              const n = Number((await tx.query<{ n: string }>(`SELECT count(*) AS n FROM org."${table}" WHERE org_id = $1`, [orgA])).rows[0].n);
+              if (n > 0) out[table] = n;
+            }
+            return out;
+          });
+        expect(Object.keys(await rowsOfOrgA())).toEqual(expect.arrayContaining(['case_members', 'cases']));
         await removeFromOrgA(staff);
-        const counts = await withTx({ kind: 'org', orgId: orgB, partyId: staff.partyId }, async (tx) => {
-          const out: Record<string, number> = {};
-          for (const table of ['cases', 'case_members', 'case_events', 'case_targets', 'contracts', 'deposit_ledgers', 'receivable_periods', 'inspection_records', 'repair_records', 'contract_mandate_items']) {
-            out[table] = Number((await tx.query<{ n: string }>(`SELECT count(*) AS n FROM org.${table}`)).rows[0].n);
-          }
-          return out;
-        });
-        expect(counts).toEqual(Object.fromEntries(Object.keys(counts).map((t) => [t, 0])));
+        expect(await rowsOfOrgA()).toEqual({});
       });
 
       it('還沒被移除時，員工用別的組織身分仍讀得到自己經手的案件', async () => {
@@ -472,7 +485,7 @@ export function describeRemovedStaff(label: string, open: () => Promise<RemovedS
       it('派的組織和執業主體所屬的組織不同時分不出依據：不算數，並列進待核對', async () => {
         await moveEntity(entity, orgC);
         const later = await person('依據對不起來');
-        for (const org of [orgA, orgB, orgC]) await join(org, later);
+        for (const org of [orgA, orgB, orgC]) await join(org, later, 'admin');
         const laterCase = await insertCase(orgA, 'lease_managed', [{ partyId: owner.partyId, relation: 'lessor' }]);
         await seat(orgA, laterCase, later, 'practitioner', entity);
         expect(await seenFromOrgB(later)).toEqual([]);

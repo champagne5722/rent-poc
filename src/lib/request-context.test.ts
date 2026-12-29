@@ -27,7 +27,7 @@ describe('toDbContext', () => {
 
   it('org 轉成帶 partyId 的 org 脈絡，可直接開交易', () => {
     const ctx = toDbContext(org as Extract<RequestContext, { kind: 'org' }>);
-    expect(ctx).toEqual({ kind: 'org', orgId: SEED_DEFAULT_ORG, partyId: '00000000000000000000000004' });
+    expect(ctx).toEqual({ kind: 'org', orgId: SEED_DEFAULT_ORG, partyId: '00000000000000000000000004', role: 'admin' });
     expect(buildBeginSql(ctx)).toContain(SEED_DEFAULT_ORG);
   });
 

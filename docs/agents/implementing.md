@@ -372,6 +372,7 @@ docker stop rentpoc-pg-verify
 - 新的選單項目：新增 `src/lib/nav/<模組>.ts`，在彙總檔 `src/lib/nav.ts` 登記。新的 key 要在 `src/components/AppShell.tsx` 的 `NAV_ICONS` 補 icon。
 - 新的後台頁面：在 `src/lib/ui-structure/route-registry.mjs` 登記版型，並在 `src/lib/ui-structure/page-subjects.mjs` 登記主角（這一頁在看或在處理的東西）。同一個主角已有同一種頁面（列表、詳情、建立）時沿用，不得新增。例外的規則見 `page-subjects.mjs` 的註解。缺登記或有第二頁時 `page-subjects.guard.test.ts`（G7）失敗。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
+- 開交易（議題 #1789）：有人在操作的動作一律用人員脈絡（`toDbContext(rc)`，流程函式用 `memberContext(actor)`，行為者要帶請求當下的角色），交易開頭會確認成員資格與角色。不確認成員資格的交易只能用 `src/lib/pg/with-tx.ts` 的明確入口（`systemWork`、`unattendedOrg`、`joiningOrg`、`ownSession`、`settledWork`），並在 `src/lib/pg/org-membership.guard.test.ts` 登記檔案與理由；自己寫脈絡的常值編不過。分成好幾個交易的動作，第一個交易用人員脈絡，它提交之後的結果寫回才用 `settledWork`。測試直接準備資料用 `src/lib/pg/test-tx.ts` 的 `withTx`，正式程式不得引用測試檔。
 - 案件範圍的寫入：案件成員用 `withCaseMemberTx`，接手的組織用 `withCaseHandlerTx`（ADR-0122）。見 `src/lib/cases/README.md`。
 - 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
 - migration 的編號規則（ADR-0111 之後）：

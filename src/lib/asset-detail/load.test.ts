@@ -11,7 +11,7 @@ import { buildLiveAssetRows } from '../asset-list/live-rows';
 import type { PropertyAssetRow } from '../asset-list/row';
 import { withTx } from '../pg/test-tx';
 import { readRepoFile } from '../ui-structure/source-scan';
-import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
+import { ensureMember, setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { taipeiDateOf } from '../review-period';
 import { toDbContext, type RequestContext } from '../request-context';
 import { loadAssetDetailIn, type AssetDetailLoad } from './load';
@@ -56,6 +56,17 @@ const addressOf = (code: string) => {
 /** 組織自己的營運資料編號：同一個物件有好幾列時取最早建立的。 */
 async function propertyIdOf(rc: OrgRc, address: string): Promise<string> {
   return withTx(toDbContext(rc), async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE address = $1 OR name = $1 ORDER BY created_at LIMIT 1', [address])).rows[0].id);
+}
+
+/** 以唯讀成員的身分做：交易開頭會核對角色（議題 #1789），所以先把這位在資料庫裡的角色真的改成唯讀，做完改回管理員。 */
+async function asViewerOf<T>(admin: OrgRc, run: (viewer: OrgRc) => Promise<T>): Promise<T> {
+  const viewer: OrgRc = { ...admin, role: 'viewer' };
+  await ensureMember(viewer);
+  try {
+    return await run(viewer);
+  } finally {
+    await ensureMember(admin);
+  }
 }
 
 const load = (rc: OrgRc, id: string): Promise<AssetDetailLoad> => withTx(toDbContext(rc), (tx) => loadAssetDetailIn(tx, rc, id, TODAY));
@@ -126,10 +137,9 @@ describe('屋主讀自己的資產', () => {
   // 唯讀成員看不到信託的關係人（#416、#1272）：由伺服端拿掉，受託人只顯示核對後的遮罩姓名，仍看得到持有方式是信託
   it('信託：唯讀成員的資產詳情沒有關係人，也沒有「關係人」後面空白的字樣；管理員照舊', async () => {
     const admin = await rcOf('張先生');
-    const viewer: OrgRc = { ...admin, role: 'viewer' };
     const id = await propertyIdOf(admin, addressOf('RE-09'));
     const asAdmin = await load(admin, id);
-    const asViewer = await load(viewer, id);
+    const asViewer = await asViewerOf(admin, (viewer) => load(viewer, id));
     if (asAdmin.kind !== 'ok' || asViewer.kind !== 'ok') throw new Error('RE-09 讀不到');
     expect(fact(asAdmin.detail, '關係人')[0]).toContain('委託人兼受益人');
     expect(fact(asViewer.detail, '持有方式')[0]).toMatch(/^信託（受託人 [^；）]+）$/);
@@ -403,11 +413,15 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
     let listed = 0;
     for (const orgName of ['林小姐', '陳家', '安家租賃管理股份有限公司']) {
       const admin = await rcOf(orgName);
-      const viewer: OrgRc = { ...admin, role: 'viewer' };
-      const input = await withTx(toDbContext(viewer), (tx) => readLiveAssetInput(tx, viewer.orgId, new Date(), { cases: true, movables: true, canCreate: false }));
-      for (const row of buildLiveAssetRows(input).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established)) {
+      const seenAsViewer = await asViewerOf(admin, async (viewer) => {
+        const input = await withTx(toDbContext(viewer), (tx) => readLiveAssetInput(tx, viewer.orgId, new Date(), { cases: true, movables: true, canCreate: false }));
+        const rows = buildLiveAssetRows(input).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established);
+        const details: AssetDetailLoad[] = [];
+        for (const row of rows) details.push(await load(viewer, row.id));
+        return rows.map((row, i) => ({ row, detail: details[i] }));
+      });
+      for (const { row, detail: asViewer } of seenAsViewer) {
         expect(row.actions, `${orgName} ${row.id} 列表`).toEqual([]);
-        const asViewer = await load(viewer, row.id);
         const asAdmin = await load(admin, row.id);
         if (asViewer.kind !== 'ok' || asAdmin.kind !== 'ok') continue;
         expect(asViewer.detail.actions, `${orgName} ${row.id} 詳情`).toEqual([]);
