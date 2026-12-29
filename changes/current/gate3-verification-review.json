@@ -1,107 +1,97 @@
 {
-  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "reviewer_model": "gemini-4-neon",
   "empirical_evidence": [
     {
-      "item": "更新一次的時間（上限 120 秒）",
+      "item": "改動只有文件與一支腳本測試",
       "status": "verified",
-      "proof_ref": "2026-12-29 本機連真的 GitHub、用真的瀏覽器檢查。每小時排程的正式更新：07:02 是 13.0 秒、08:02 是 13.8 秒、09:02 是 13.8 秒；換上這一版之後，09:26 用排程那一行跑成功，13.3 秒。程式自己的上限 100 秒。"
+      "proof_ref": "git diff --stat origin/dev...HEAD：docs/research、docs/adr、GLOSSARY.md、changes，以及 scripts/ci/law-exception-citations.test.mjs"
     },
     {
-      "item": "五種故意弄壞，對真的產出頁面做",
+      "item": "決策紀錄編號沒有和開著的 PR 撞號",
       "status": "verified",
-      "proof_ref": "2026-12-29 用正式看板的複本、連真的 GitHub：連不上、只回 800 筆、產生器寫錯與當掉、頁面帶個資或打不開、第 2、8、12 秒強制關掉。每次七個檔的指紋都沒有變，用瀏覽器打得開，排程結束碼都是叫人；之後重跑成功。"
+      "proof_ref": "2026-12-28 列出全部開著的 PR 的檔案：0123（#1715）、0124（#1718）、0125（#1722）"
     },
     {
-      "item": "每一個寫檔位置的中斷與磁碟滿",
-      "status": "verified",
-      "proof_ref": "用真的產出頁面，在更新程式每一個會動到磁碟的動作前強制關掉、以及從那裡起磁碟一直是滿的，共 216 次：新舊混搭 0 次，每次看板都打得開，下一次都跑到全部一致。同樣的做法用小檔案寫成 scripts/workbench/update-crash.test.mjs；把換檔改回逐檔替換，測試會失敗。 換上去之後才被關掉的，看到的是整套新的，但會報失敗；這是定案接受的。"
-    },
-    {
-      "item": "設定檔寫壞、外層被要求結束",
-      "status": "verified",
-      "proof_ref": "修正前實測：語法錯回 1、自己 exit 回 1、收到結束訊號回 143，排程都會當成沒事。修正後三種都回 0，有測試。"
-    },
-    {
-      "item": "外層整支不見、不能執行、被強制關掉",
-      "status": "verified",
-      "proof_ref": "實跑排程那一行 sh -c '…/update.sh --for-schedule; [ $? -ne 1 ]'：三種都是 0（叫人），正常更新是 1（安靜）。"
-    },
-    {
-      "item": "頁面的瀏覽器測試，本機真的跑過",
-      "status": "verified",
-      "proof_ref": "2026-12-29 用 Chromium 158.0.8127.18、Node 26.5.0 跑 workbench.test.mjs：「分頁一直開著：變過期會自己重讀，更新中間壞過、之後恢復，也會換成新的」通過（1005 毫秒）；「同一份資料畫兩次，檔案逐字相同，而且不連外部檔案」通過（495 毫秒）。2 項通過、0 失敗、0 略過。舊的重讀寫法跑第一項會失敗。"
-    },
-    {
-      "item": "頁面的瀏覽器測試在 CI",
+      "item": "條文重新連線核對",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "CI 的 script-tests 不裝套件，上面兩項在 CI 是略過，沒有驗到。"
+      "proof_ref": "環境不允許連到全國法規資料庫。2026-12-28 另一家模型審查後，拿抓下來的法規與公告事項全文逐條核對了審查指出的條文（不是連線核驗最新版本），裁判全文沒有重讀；核對的條文與版本、對不上的地方列在 ADR-0126 最後一節。2026-12-29 第三次審查後，連同但書與相鄰各項再對一次全文，補對的條文也列在同一節"
     },
     {
-      "item": "同時只有一個在更新",
-      "status": "verified",
-      "proof_ref": "鎖改由作業系統保管。固定重現「甲停住、乙接手、甲繼續、丙再來」的測試：舊寫法（留在 fixtures/old-lock.mjs）乙和丙都拿到，新寫法試遍每一種停法最多一個。六個程序同時來只有一個做事。"
-    },
-    {
-      "item": "強制終止之後的鎖",
-      "status": "verified",
-      "proof_ref": "2026-12-29 用正式看板的複本、連真的 GitHub：更新到第 3 秒強制關掉主程式，產生器還在跑時再叫一次會讓開；產生器一結束再叫就更新成功，13.1 秒。同樣的情況寫成測試。"
-    },
-    {
-      "item": "測試、型別與語法",
-      "status": "verified",
-      "proof_ref": "npm run verify：typecheck=0 node-test=0 lint=0，node 測試 1336 項 0 失敗。"
-    },
-    {
-      "item": "歷史檔剩一半",
-      "status": "verified",
-      "proof_ref": "演練裡把歷史檔截成一半後重跑：接上一份，更新成功，歷史 10 天都在。"
-    },
-    {
-      "item": "看板的畫面沒有退步",
-      "status": "verified",
-      "proof_ref": "上線後對正式的看板重跑原本的畫面檢查：鍵盤 19 步都走得到，無障礙 19 個畫面 0 項違規，94 件逐件比對清單與詳情不一致 0 件。"
-    },
-    {
-      "item": "排程實際叫人",
+      "item": "腳本測試與 verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "排程由主控建在 Orca，每小時成功的更新有紀錄；失敗時真的把人叫來還沒有發生過，只驗到結束碼。電腦睡著後醒來沒有實測。"
+      "proof_ref": "npm run verify 與整組腳本測試沒有在本機跑（工作資料夾沒有安裝套件），由 CI 驗；本機跑了新的檢查與 changes、文件有關的幾支腳本測試"
+    },
+    {
+      "item": "規格與票的修訂註記、留言與新票",
+      "status": "verified",
+      "proof_ref": "議題 #1584、#1585、#1586、#1587、#1553、#1599、#1603、#1719 開頭的修訂註記；#1709 留言 8143952578；新票 #1750 到 #1762；清單在 PR #1749 的總結留言與 ADR-0126 第 12 節"
+    },
+    {
+      "item": "四張還沒併入的 PR 的差異留言",
+      "status": "verified",
+      "proof_ref": "PR #1715 留言 8144044879、#1716 留言 8144045366、#1718 留言 8144045838、#1722 留言 8144046212"
+    },
+    {
+      "item": "查證全文逐字引用的條文與公告事項和抓下來的全文相同",
+      "status": "verified",
+      "proof_ref": "2026-12-29 用程式逐段比對（忽略空白與標點）：345 段，0 段不符。比對的是抓下來的全文，不是連線核對最新版本"
+    },
+    {
+      "item": "引條號而沒有寫但書或例外的句子已全部找出",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "建置的模型自己找的：搜尋清單 174 句改 35 句（其中寫「一律、只有、必須」的 43 句改 8 句），通讀另改 58 處，見 ADR-0126「2026-12-29 第三次審查後的更正」。沒有另一家模型複查，不能保證沒有漏。第四次審查仍找到兩處，自動檢查又找到兩處，證明當時沒有找完；第五次審查再找到條例第 40 條第 3 項；第六次審查再找到條例第 30 條第 1 項；第七次審查在義務清單與第 13 節再找到五項"
+    },
+    {
+      "item": "引條號漏例外的自動檢查擋得住已經踩過的錯",
+      "status": "verified",
+      "proof_ref": "scripts/ci/law-exception-citations.test.mjs：47 項全過，其中 41 項是反例或防改壞的測試。拿第七次審查前的文件（8c83aa8d）跑會失敗：漏前提 36 處、四份公告不對稱 14 處、不適用沒有對平台功能 16 列、包租公告的規則清單對不上；把白話版的付款人改掉、7.1 拿掉屋主提前終止包租這一種、決策紀錄拿掉 5.6、清單刪一條，也都會失敗。現在的文件通過"
+    },
+    {
+      "item": "查證全文的金額算例都算對",
+      "status": "verified",
+      "proof_ref": "2026-12-29 用程式重算 13 項，12 項相符、1 項不符已更正（T5-2 只換分母是 10,000 元，差 323 元；原本的 9,333 元是分子也換成 14 天）。算式與結果列在查證全文第九節"
+    },
+    {
+      "item": "義務清單 233 條都對到決策紀錄",
+      "status": "verified",
+      "proof_ref": "查證全文第十節：原本有寫 40 條、只寫一部分 23 條、沒寫 163 條、不適用 7 條；沒寫與只寫一部分的都補了。測試核對每一條指到的規則存在、編號連續、不適用的有對平台功能說明。第七次審查後改 82 列、新增 26 列"
+    },
+    {
+      "item": "義務清單沒有漏列法條",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "建置的模型逐條讀抓下來的條例、施行細則、資訊提供辦法、四份公告、民法租賃與委任、土地法房屋租用列出，第七次審查對過 208 條那一版並找到漏列；補完後的版本沒有另一家模型複查，也沒有連線確認最新版本；沒有列的條文與理由寫在清單開頭"
+    },
+    {
+      "item": "義務清單寫的平台現況（已有、還沒有）",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "讀程式與測試名稱核對的，沒有執行測試，也沒有在畫面上操作。換證提醒與定期重查只找到判斷規則，沒有找到接上排程的程式，所以寫還沒有接上"
     }
   ],
-  "senior_pm_perspective": "使用者要的是打開就能信。這張保證的是「更新過的一定檢查過、壞了留著舊的並叫人」；它不保證狀態的算法對，也不保證排程本身有在跑，後者靠頁面自己標出太久沒更新。",
+  "senior_pm_perspective": "這張 PR 交的是依據，不是功能。讀的人最需要分得出哪些是法律、哪些是主控選的，以及哪些還沒有律師看過。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "前兩輪 FAIL（寫檔會新舊混搭；過期鎖會被兩個程序同時接手），都已修。第三輪換沒看過前一份的審查者，58950b1d（程式同 4e9b92e4）PASS：「依指定門檻沒有發現」必改項；「並非本次重新執行瀏覽器測試」。審查者照實寫明工具一併顯示了議題後半的進度自述與另一個排程的摘要，沒有採用。原文：https://github.com/champagne5722/rent-poc/pull/1821#issuecomment-8170718578"
+    "raw_report_excerpt": "PASS。前輪退回的 5 項必改全部對照法規原文修正到位；改寫的 82 列與新增的 26 列、7 條不適用理由未見新的違法或算錯錢；自動檢查 9 組改壞全部轉紅。原文：https://github.com/champagne5722/rent-poc/pull/1749#issuecomment-8185773680"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "確定東西不會壞就先上吧",
-      "delivered_evidence": "五種弄壞與每一個寫檔位置的中斷都試過，舊看板都還在、打得開；已在本機上線。排程整個沒跑時不會主動叫人。",
+      "ceo_requirement": "依照台灣法規處理，先查台灣法規和租賃",
+      "delivered_evidence": "ADR-0126 的第 1 節與第 3 到 10 節，逐條標來源。限制：沒有律師審過，條文沒有重新連線核對；盲審與使用者核准還沒做。",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "一個更新指令，120 秒內做完",
-      "delivered_evidence": "update.sh，實測 13.6 與 13.9 秒。",
-      "status": "pass"
+      "ceo_requirement": "業者的房客還住著時能不能直接簽新約：依照台灣法規和相關產業處理，都不要再問我",
+      "delivered_evidence": "ADR-0126 的 5.11，標主控定並附原話與出處。限制：沒有律師審過，條文沒有重新連線核對；盲審與使用者核准還沒做。",
+      "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "排程用的結束碼：成功 1、失敗 0，平常照一般習慣",
-      "delivered_evidence": "--for-schedule；測試涵蓋七種結束方式與更新程式不見的情況。",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "看得出資料是幾點的，超過 3 小時自己標出來",
-      "delivered_evidence": "每次更新都把時鐘撥到 3 小時後打開頁面檢查。",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "不改畫面、不碰產品程式",
-      "delivered_evidence": "版面沒有改；src、db 沒有差異。",
-      "status": "pass"
+      "ceo_requirement": "現況有問題、法律站不住腳就要改",
+      "delivered_evidence": "7 處必改寫進規格 #1584、#1585、#1586、#1599、#1603 的修訂註記與 #1709 的留言。限制：沒有律師審過，條文沒有重新連線核對；盲審與使用者核准還沒做。",
+      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {

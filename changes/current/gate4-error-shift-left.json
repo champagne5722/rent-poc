@@ -1,46 +1,16 @@
 {
-  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
+  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-1820",
-      "trigger_condition": "更新程式從捷徑路徑執行時，判斷「是不是直接執行」的比對不成立，什麼都沒做就以 0 結束，外層把 0 當成更新成功",
-      "root_cause": "比對路徑時沒有先解開捷徑；而且用 0 當成功的代碼，分不出「做完了」和「什麼都沒做」",
-      "category": "P3",
-      "occurrence_count": 1,
+      "id": "PE-RENT-070",
+      "trigger_condition": "查證文件把主控定、推論與法院見解寫成法律明文（查封、記過戶、點交更正、預收租金返還），或引了條號卻漏掉同一條的但書、例外或適用範圍（土地登記規則第 141 條、民法第 549 條第 2 項、土地法第 34 條之 1 第 2 項、應記載事項第十四點、委託管理應記載事項第九點第 7 款），或沒有寫整部法律的適用前提（條例第 40 條第 3 項的施行前舊約），或整條漏掉法定義務（條例第 30 條第 1 項的退還預收租金），或把義務濃縮成一列時掉了觸發事件與前提、寫不適用卻沒有對照平台的功能。七次事後審查都指出同類問題。",
+      "root_cause": "分類只看每一題結論的主幹，沒有逐句分層；抄條文時只抄支持結論的那一段，沒有把同一條的但書與相鄰各項一起讀。前兩次更正只改被點到的句子，沒有用同一個毛病去找其他句子。第三次之後自己逐句再找仍有漏，只靠人讀擋不住。第五次漏的是附則：只讀被引用的那幾條，沒有讀整部法律對誰適用。第六次漏的是整條義務：一直從文件的句子往法條核對，沒有從法條往文件核對。第七次漏的是濃縮：列清單時只留「誰要做什麼」，沒有逐列核對什麼時候觸發、前提與例外；判斷不適用時只看條文的對象，沒有看平台有沒有那個功能。",
+      "category": "reporting",
+      "occurrence_count": 7,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1821",
-      "trigger_condition": "更新看板時七個檔逐一替換，換到一半被強制關掉或磁碟一直是滿的，留下新舊混搭；上次成功的時間比看板先換（#1820 盲審退回）",
-      "root_cause": "只想到單一檔案不能寫一半，沒有把七個檔當成一套；測試只試三個位置、寫入失敗只發生一次，而且沒有比對其他檔",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1822",
-      "trigger_condition": "update.sh 把設定檔當程式執行，設定檔語法錯或寫了 exit，或外層收到結束訊號，結束碼不是 0，排程當成沒事（#1820 盲審退回）",
-      "root_cause": "只防了裡面那支程式當掉，沒有把外層自己提早結束算進去",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update.test.mjs"
-    },
-    {
-      "id": "PE-RENT-1823",
-      "trigger_condition": "看鎖檔多舊決定能不能接手：甲讀到舊鎖後停住，乙接手，甲再把乙的新鎖搬走，丙又拿到，兩個同時更新（#1820 第二次盲審退回）",
-      "root_cause": "「讀到舊鎖」和「搬走它」是兩個動作，中間可能已經換人；競搶測試只靠六個程序碰運氣，沒有固定重現順序",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
+      "new_check_or_test_ref": "scripts/ci/law-exception-citations.test.mjs"
     }
   ]
 }

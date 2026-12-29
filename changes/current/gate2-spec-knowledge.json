@@ -1,41 +1,57 @@
 {
-  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
-  "spec_summary": "新增 scripts/workbench：從 GitHub、程式庫與追蹤卡讀資料，產生產品進度看板、證明頁與漏接清單；update.sh 產在旁邊、檢查過才一次換上去，失敗留著舊的並寫原因，--for-schedule 給排程用。功能清單改成「使用者做得到的一件事」的格式。",
+  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
+  "spec_summary": "只改文件，並加一支檢查文件的腳本測試。查證全文與白話版照複查與另一家模型的七次審查就地更正（舊結論在同一段標已失效）；新增決策紀錄 ADR-0126，逐條寫資產規則的來源（法條、公告事項、範本、判決、主控定）、推論與主控定的界線，以及上線前請律師確認的清單；ADR-0031 加依據寫法的修訂註記；用詞表補 11 個詞。規格與票的修訂註記寫在 GitHub 議題，不在這張 PR 的檔案裡。腳本測試用一張表記「條文必須帶的關鍵前提 → 引用時同一段至少要出現的字」，檢查 ADR-0126、白話版、用詞表與查證全文的義務清單，漏寫就失敗；不相關時得在該行寫理由放行。查證全文加一份 233 條的法定義務清單，決策紀錄加第 13 節補上原本沒寫的義務；同一支測試另外核對退預收租金的 15 種固定案例在三份文件一致，清單每一條都指得到決策紀錄的規則、寫不適用的有對平台功能說明、四份公告同一個主題逐份都有列，以及引用包租 108 年版公告的規則和掃出來的一樣。",
   "out_of_scope": [
-    "不改看板的畫面",
-    "不改產品程式（src、db）",
-    "不建排程，排程由主控建",
-    "不對外發佈看板",
-    "不改既有的檢查與部署流程"
+    "不改產品程式行為（只新增一支檢查文件的腳本測試）",
+    "不改原型，只在 #1709 留清單",
+    "不改 PR #1734、#1715、#1716、#1718、#1722 的檔案",
+    "不請律師，也不決定要不要請",
+    "不重新連線查法規（環境不允許）",
+    "不合併 PR"
   ],
   "system_impact_table": [
     {
-      "module": "scripts/workbench",
+      "module": "docs/research/asset-rules-law-2026-12-28",
       "status": "modify",
-      "conflict_notes": "新增的資料夾。看板的產生、檢查、更新與測試。只讀 GitHub，不寫。畫面沿用後台的官方元件與主題顏色，不改它們。"
+      "conflict_notes": "原文保留，開頭加修訂註記表，T1-9、T4-6、T5-2、T3-4、T6-1、T6-8、第六節、第七節各加一段註記。"
     },
     {
-      "module": "docs/agents/feature-list.json",
+      "module": "docs/adr（新增 0126）",
       "status": "modify",
-      "conflict_notes": "格式從階段與備註改成每件事、例子與憑據；讀它的只剩 scripts/workbench 與兩支文字檢查，兩支都通過。開著的 PR 有改到同一個檔的（#1778）後併的要解衝突。"
+      "conflict_notes": "編號先查過開著的 PR：0123（#1715）、0124（#1718）、0125（#1722）已有人用。"
     },
     {
-      "module": "package.json、scripts/ci/verify-scope.test.mjs",
+      "module": "docs/adr/0031",
       "status": "modify",
-      "conflict_notes": "test:scripts 加上 scripts/workbench 的測試，清單的比對測試跟著改。"
+      "conflict_notes": "開頭加一段修訂註記，行為不變。開著的 PR 沒有改這個檔。"
     },
     {
-      "module": "changes",
+      "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "本案交件檔；併入 dev 時把別張的出錯紀錄（#1816、#1822）結轉到 error-history.json。"
+      "conflict_notes": "在「租賃與法律用語」最後加 11 個詞，還沒做的標明已定、還沒做。PR #1715、#1718、#1724 也改這個檔的其他段落，後併的要解衝突。"
     },
     {
-      "module": "src、db",
+      "module": "docs/decisions（PR #1734 的已定事項對照表）",
       "status": "unaffected",
-      "conflict_notes": "不改。"
+      "conflict_notes": "PR #1734 已併入 dev。這張不動它。對照表的 S24、S55、S56 和 ADR-0126 引的原話相同。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "module": "scripts/ci/law-exception-citations.test.mjs",
+      "status": "modify",
+      "conflict_notes": "新增。由 npm run test:scripts 既有的路徑樣式帶到，CI 的 script-tests 會跑，不改 package.json 與 workflow。之後的 PR 改 ADR-0126、白話版或 GLOSSARY.md 時，引到表裡的條文而沒寫例外會被擋；開著而改 GLOSSARY.md 的 PR 併入後第一次跑也會查到。"
+    },
+    {
+      "module": "changes/error-history.json",
+      "status": "modify",
+      "conflict_notes": "加 PE-RENT-070 一筆，指到上面的測試。別的 PR 也改這個檔，後併的要解衝突。"
+    },
+    {
+      "module": "src、db、其他 scripts",
+      "status": "unaffected",
+      "conflict_notes": "產品程式與其他腳本不改。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md",
       "status": "unaffected",
       "conflict_notes": "只引用。"
     }
@@ -54,15 +70,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
     "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "內部工具，沒有新的產品模組或流程。",
+  "skip_reason": "只寫文件，沒有新模組或新流程。依據是法規查證全文，不是同業做法。",
   "external_benchmark": null
 }

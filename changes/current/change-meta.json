@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1820-BOARD-AUTO-UPDATE",
-  "title": "看板自己更新：檢查過才換上去，失敗時留著舊的並叫人來看（#1820）",
+  "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
+  "title": "文件：法規查證的結論寫進決策紀錄、用詞表與規格，加一項引條號漏例外的自動檢查（#1748）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1820"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1748"
 }
