@@ -26,7 +26,8 @@ import { toDbContext, Unauthenticated, type RequestContext } from '@/lib/request
 // 委託是否有效決定誰能取消，而取消不能復原。所以在授權之前先鎖住委託管理案件（lockMandatesOf），鎖到之後才判斷與寫入：
 // 委託先終止就拒絕，取消先成立就算數，沒有「判斷時有效、寫入時已終止」的空隙。
 //
-// 請求：POST，本文 `{ terminationDate: 'YYYY-MM-DD' }`。終止日必須等於案件的終止日（GET settlement 的 meta.terminationDate，或下面 GET 的 terminationDate）。
+// 請求：POST，本文 `{ terminationDate: 'YYYY-MM-DD', forOwner: boolean }`。終止日必須等於案件的終止日（GET settlement 的 meta.terminationDate，或下面 GET 的 terminationDate）。
+// forOwner 是確認視窗寫的授權方式：這次是不是代屋主取消（GET settlement 的 meta.cancelForOwner，或下面 GET 的 forOwner）。沒有帶等於沒有看過代屋主的說明。
 // 回應：
 //   200 `{ data: { cancelledPeriods: ['2027-01'], releasedToPrepaid: 30000 } }`。重送同一個終止日回 200、空陣列與 0。
 //       releasedToPrepaid 是配在被取消期別上的租金轉成預收租金的金額。
@@ -35,6 +36,7 @@ import { toDbContext, Unauthenticated, type RequestContext } from '@/lib/request
 //   409 `no_termination_date`：案件沒有終止日（結束原因不是提前終止、退租取消過，或記下的日期不合法）。
 //   409 `termination_unconfirmed`：上線寫入序號之前的舊事件先後確定不了，不知道哪一筆發起退租有效。待人確認，什麼都不改。
 //   409 `termination_date_mismatch`：送來的終止日和案件的終止日不同，帶 terminationDate（案件的終止日）。
+//   409 `cancel_authority_changed`：確認之後授權方式變了（例如委託在視窗開著時終止，改成代屋主取消）。什麼都不改，要重新確認。只有現在能取消的人看得到。
 //   409 `wrong_state`：案件還在進行中，但不在能取消的狀態（生效中；主辦組織另加退租中）。只有通過授權的人看得到。
 //   404：案件不存在、沒有權限、現在不是由這個人取消、不是租賃案件、案件已結案或已放棄，回應逐位元相同。
 
@@ -76,12 +78,19 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   if (!caseId) return caseNotFound();
   const body = await readJson(request);
   const terminationDate = typeof body === 'object' && body !== null && 'terminationDate' in body && typeof body.terminationDate === 'string' ? body.terminationDate : null;
+  const confirmedForOwner = typeof body === 'object' && body !== null && 'forOwner' in body && body.forOwner === true;
 
   const who = await callerOrResponse();
   if (who.kind === 'response') return who.response;
 
   const cancelAs = async (tx: OrgTx, id: string, caller: CancelCaller): Promise<Response> => {
     if (terminationDate === null) return jsonError(400, '請填終止日（YYYY-MM-DD）');
+    // 委託管理案件已經鎖住（lockMandatesOf），這裡比對過的授權方式到提交都不會因為委託終止而改變
+    const forOwner = caller === 'host_admin_for_owner';
+    if (forOwner !== confirmedForOwner) {
+      const now = forOwner ? '現在是由你代屋主取消' : '現在不是代屋主取消';
+      return jsonError(409, `你確認之後，取消的授權方式變了：${now}。應收期別與帳都沒有變動，請重新整理頁面，看過新的說明再確認一次`, 'cancel_authority_changed');
+    }
     return cancelResponse(await terminateCasePeriods(tx, id, terminationDate, caller));
   };
   const outcome = await writeAsHostOrMember<Response>(who.rc, {

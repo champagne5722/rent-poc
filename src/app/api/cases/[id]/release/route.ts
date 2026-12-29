@@ -26,7 +26,7 @@ import { Unauthenticated } from '@/lib/request-context';
 // 回應：
 //   200 `{ data: { state: 'closed' } }`。結束立刻生效。
 //       代管租賃案件：案件事件是 `handed_over`，同交易寫 `case.release` 與 `case.unsettled_close` 稽核。
-//       包租案件：案件事件是 `closed`，payload 是 `{ via: 'owner_release' }`，同交易只寫 `case.release` 稽核。
+//       包租案件：案件事件是 `closed`，payload 是 `{ via: 'owner_release' }`，有結束的來源時加 `endSource`，同交易只寫 `case.release` 稽核。
 //   409 `mandate_still_valid`：代管租賃案件的委託仍然有效，由業者照常處理。什麼都沒有寫。
 //   409 `master_lease_term_not_ended`：包租案件的租期還沒過，或沒填租期。什麼都沒有寫。
 //   409 `sublease_in_progress`：包租案件的物件有進行中的轉租案件。固定文字，不帶案件 ID、次承租人與數量。什麼都沒有寫。

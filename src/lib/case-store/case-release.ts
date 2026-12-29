@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import { moveOutEndSource } from '../case-end-source';
 import { periodsCloseBlocker, type PeriodsCloseBlocker } from '../case-ledger/pending-cancellation';
 import { taiwanDate } from '../cases';
 import { newUlid } from '../pg/ulid';
@@ -30,7 +31,8 @@ import { masterLeaseReleasable } from './master-lease-release';
 // 這條出口不經過結算，以前也不檢查：提前終止的包租案件留到原租期屆滿，屋主就能直接結案，多收的租金留在租金收入。
 // 判斷與系統外結算共用 `periodsCloseBlocker`（終止日只有一個來源）。排在其他條件之後：先確定這個人真的有這條出口，再說要先取消。
 // 屋主在退租中就能取消（src/lib/case-ledger/cancel-authority.ts），取消後回來結束。
-// 結束後，租賃單位履歷的迄日與結束原因採有效的那一筆發起退租，和走結算結案相同（migration 0631）。這裡的事件與稽核只記誰從哪個出口結案。
+// 結束後，租賃單位履歷的迄日與結束原因採有效的那一筆發起退租，和走結算結案相同（migration 0631）。結束的來源和系統外結算一樣，
+// 由 `moveOutEndSource` 取同一筆寫進結案事件的 endSource；誰從哪個出口結案另外看事件的種類、via 與稽核。
 
 /** 誰結束的：主辦組織的管理員（`host_org`）或屋主（`lessor`）。只進稽核事件。 */
 export type ReleasedBy = 'host_org' | 'lessor';
@@ -98,7 +100,7 @@ export async function releaseCase(
     }
     const blocker = await periodsCloseBlocker(tx, caseId, 'lessor', now);
     if (blocker) return { ok: false, reason: 'periods_blocked', blocker };
-    const released = await dispatch(tx, caseId, { type: 'release_master_lease' }, { now, actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion });
+    const released = await dispatch(tx, caseId, { type: 'release_master_lease', endSource: await moveOutEndSource(tx, caseId) }, { now, actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion });
     // 狀態與案件種類都已檢查，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
     if (!released.ok) throw new Error(`案件 ${caseId} 在 ${state} 卻不接受屋主結束包租`);
     await appendAudit(tx, { action: 'case.release', object: { type: 'case', id: caseId }, payload: { by: input.by } });
@@ -115,7 +117,7 @@ export async function releaseCase(
   const result = await dispatch(
     tx,
     caseId,
-    { type: 'handover_effective', handoverId: newUlid(), effectiveDate: taiwanDate(now) },
+    { type: 'handover_effective', handoverId: newUlid(), effectiveDate: taiwanDate(now), endSource: await moveOutEndSource(tx, caseId) },
     { now, actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion },
   );
   // 案件在生效中或退租中，生效日是今天，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾

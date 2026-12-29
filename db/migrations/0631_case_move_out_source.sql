@@ -108,7 +108,8 @@ AS $$
   SELECT m.end_reason FROM org.case_move_out(p_case_id) m
 $$;
 
--- 案件結束的來源（0481）：和 0481 相同，只拿掉「移交生效與屋主結束包租沒有來源」那一條。有有效的發起退租就採它，沒有時照舊是空值。
+-- 案件結束的來源（0481）：和 0481 相同，只拿掉「移交生效與屋主結束包租沒有來源」那一條：
+-- 三個結案出口都把來源寫進結案事件（src/lib/case-end-source 的 moveOutEndSource），讀的時候以事件為準。ELSE 只給沒有值的舊事件回查。
 CREATE OR REPLACE FUNCTION org.case_end_source(p_org_id text, p_case_id text) RETURNS text
 LANGUAGE sql STABLE
 AS $$

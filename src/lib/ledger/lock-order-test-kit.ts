@@ -6,16 +6,10 @@ import ts from 'typescript';
 // 「沒登記的鎖」與「順序反過來」。用 TypeScript 的語法樹看，不用整檔的文字先後：同一個檔有兩個函式時，
 // 第一個函式先鎖案件，不能替第二個函式擔保。
 //
-// 什麼算「鎖住押金台帳列」：會和 FOR UPDATE 衝突的都算，也就是所有會取列鎖的 SQL。
-// - SELECT … FOR UPDATE、FOR NO KEY UPDATE、FOR SHARE、FOR KEY SHARE（FOR … OF 別名 只列別的表時不算）。
-// - UPDATE、DELETE、MERGE，以及 INSERT … ON CONFLICT … DO UPDATE。
-// - LOCK TABLE。
-// 單純 INSERT 不算：新的一列還沒有別的交易看得到。
-//
-// 什麼算「鎖住案件」：呼叫 lockCase 或 lockReceiptCase，或自己寫 SELECT … FROM org.cases … FOR UPDATE／FOR NO KEY UPDATE。
-// FOR SHARE 與 FOR KEY SHARE 不算：後者和 lockCase 不互斥，前者之後還要升級，會互等。
-//
-// 帶引號的識別字（"org"."deposit_ledgers"）和不帶的算同一張表。
+// 兩條都是粗的規則，寧可多登記，不去認 SQL 的寫法（別名、引號、空白、ONLY、OF 都不看）：
+// - 鎖押金台帳：同一段 SQL 字串提到 deposit_ledgers，又有 UPDATE、DELETE、SHARE、LOCK 其中一個字（FOR UPDATE、FOR NO KEY UPDATE、
+//   ON CONFLICT DO UPDATE、MERGE … THEN UPDATE 都含這些字）。同一段 SQL 其實只鎖別的表時也算，照樣登記。
+// - 鎖案件：只認呼叫 lockCase 或 lockReceiptCase。自己寫 SQL 鎖案件不算，改成呼叫它們。
 //
 // 這是防失手的輔助，不是證明。看不到的：
 // - 執行時走哪一條路。這裡只比原始碼的文字先後：案件鎖寫在條件式、迴圈、提早 return 之後或回呼裡而可能被略過時，照樣通過。
@@ -43,41 +37,8 @@ export interface LockRegistry {
   depositLedgerLockers: Record<string, CaseLock>;
 }
 
-const ROW_LOCK = /\bFOR\s+(NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b(?:\s+OF\s+([\w.]+(?:\s*,\s*[\w.]+)*))?/gi;
-const NOT_ALIAS = new Set(['where', 'join', 'on', 'left', 'right', 'inner', 'cross', 'full', 'natural', 'for', 'order', 'group', 'limit', 'set', 'using', 'union', 'returning', 'offset', 'having', 'window', 'fetch']);
-
-/** 拿掉識別字的引號。一般字串裡引號前有反斜線，一起拿掉。 */
-const unquote = (sql: string): string => sql.replace(/\\?"/g, '');
-
-/** 這段 SQL 裡，table 的列有沒有被 strengths 其中一種 FOR 子句鎖住。 */
-function rowLocked(quoted: string, table: string, strengths: readonly string[]): boolean {
-  const sql = unquote(quoted);
-  const mentions = [...sql.matchAll(new RegExp(`\\b(?:org\\.)?${table}\\b(?:\\s+(?:AS\\s+)?(\\w+))?`, 'gi'))];
-  if (mentions.length === 0) return false;
-  const names = new Set([table, ...mentions.map((m) => m[1]?.toLowerCase()).filter((a): a is string => a !== undefined && !NOT_ALIAS.has(a))]);
-  return [...sql.matchAll(ROW_LOCK)].some((m) => {
-    if (!strengths.includes(m[1].toUpperCase().replace(/\s+/g, ' '))) return false;
-    // 沒寫 OF 時鎖住 FROM 裡的每一張表
-    return m[2] === undefined || m[2].split(',').some((name) => names.has(name.trim().replace(/^org\./, '').toLowerCase()));
-  });
-}
-
-/** 這段 SQL 會不會鎖住既有的押金台帳列。 */
-export function locksDepositLedger(quoted: string): boolean {
-  const sql = unquote(quoted);
-  if (rowLocked(sql, 'deposit_ledgers', ['UPDATE', 'NO KEY UPDATE', 'SHARE', 'KEY SHARE'])) return true;
-  const table = '(?:ONLY\\s+)?(?:org\\.)?deposit_ledgers\\b';
-  return [
-    new RegExp(`\\bUPDATE\\s+${table}`, 'i'),
-    new RegExp(`\\bDELETE\\s+FROM\\s+${table}`, 'i'),
-    new RegExp(`\\bMERGE\\s+INTO\\s+${table}`, 'i'),
-    new RegExp(`\\bLOCK\\s+(?:TABLE\\s+)?${table}`, 'i'),
-    new RegExp(`\\bINSERT\\s+INTO\\s+${table}[\\s\\S]*\\bON\\s+CONFLICT\\b[\\s\\S]*\\bDO\\s+UPDATE\\b`, 'i'),
-  ].some((pattern) => pattern.test(sql));
-}
-
-/** 這段 SQL 會不會鎖住案件列，強度足以和 lockCase 互斥。 */
-export const locksCase = (sql: string): boolean => rowLocked(sql, 'cases', ['UPDATE', 'NO KEY UPDATE']);
+/** 這段 SQL 要不要當成會鎖住既有的押金台帳列。 */
+export const locksDepositLedger = (sql: string): boolean => /deposit_ledgers/i.test(sql) && /\b(UPDATE|DELETE|SHARE|LOCK)\b/i.test(sql);
 
 type Mark = { at: number; line: number; what: 'case' | 'deposit' | `call:${string}` };
 interface Scope {
@@ -115,9 +76,7 @@ export function scanLocks(source: string): Scope[] {
     }
     // 整段看：含 ${} 裡的字串，以及用 + 接起來的字串（FOR UPDATE 常寫在另一段）
     if (isText(node) || isConcat(node)) {
-      const sql = node.getText();
-      if (locksDepositLedger(sql)) mark('deposit');
-      if (locksCase(sql)) mark('case');
+      if (locksDepositLedger(node.getText())) mark('deposit');
       if (!ts.isTemplateExpression(node) && !isConcat(node)) return;
       // 裡面還可能有函式呼叫。字串已經看過，不重複算
       const inside = (child: ts.Node): void => {
@@ -200,7 +159,7 @@ export function lockOrderProblems(files: Record<string, string>, registry: LockR
   const isDeposit = (what: string) => what === 'deposit';
   const writers = candidates(/\b(postJournal|reverseJournal)\b/).filter((f) => f.startsWith('lib/ledger/') && f !== 'lib/ledger/post.ts' && uses(f, isJournal));
   for (const f of writers) if (!(f in registry.journalWriters)) problems.push(`${f}：新的寫分錄入口，沒有登記案件由誰鎖`);
-  const lockers = candidates(/\bdeposit_ledgers\b/).filter((f) => uses(f, isDeposit));
+  const lockers = candidates(/deposit_ledgers/i).filter((f) => uses(f, isDeposit));
   for (const f of lockers) if (!(f in registry.depositLedgerLockers)) problems.push(`${f}：新的押金台帳鎖，沒有登記案件由誰鎖`);
 
   for (const [file, lock] of Object.entries(registry.journalWriters)) check(file, lock, isJournal, '寫分錄', false);

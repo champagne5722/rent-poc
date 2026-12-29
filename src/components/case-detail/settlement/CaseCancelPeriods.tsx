@@ -85,7 +85,7 @@ export default function CaseCancelPeriods({ caseId, terminationDate, forOwner = 
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
-    const result = await cancelPeriods(caseId, terminationDate);
+    const result = await cancelPeriods(caseId, terminationDate, forOwner);
     sending.current = false;
     setBusy(false);
     setConfirmOpen(false);

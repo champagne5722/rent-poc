@@ -56,7 +56,14 @@ export async function settlementBlocker(tx: OrgTx, caseId: string): Promise<Sett
   return null;
 }
 
-export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput): Promise<RecordSettlementResult> {
+type SettlementCheck = { ok: true; stateVersion: number; unsettledDeposit: boolean; unsettledReason: string | null } | { ok: false; failure: SettlementFailure };
+
+/**
+ * 鎖住案件，看這次記錄會不會被擋下，全部的原因都在這裡。只讀不寫。用在兩個地方（#1784）：
+ * - route 寫證明檔之前：已知會被擋的請求不寫檔。正在取消應收期別的交易還沒提交時，會等它結束再判斷。
+ * - recordSettlement 寫入之前：以這一次為準，寫檔期間案件可能已經改變。
+ */
+export async function checkSettlement(tx: OrgTx, input: Omit<RecordSettlementInput, 'evidence'>): Promise<SettlementCheck> {
   await lockCase(tx, input.caseId);
   const kase = await getCase(tx, input.caseId);
   if (!kase) return { ok: false, failure: { reason: 'not_found' } };
@@ -81,10 +88,17 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
 
   // 提前終止之後、該取消而還沒取消的應收期別（#1784）：先擋下，並說明由誰、去哪裡取消。
   // 結案後不能再取消，放行的話配在上面的租金會永遠留在租金收入，沒有配置的也會留成生效未入帳的期別。不代為取消：取消不能復原，必須由人按。
-  // 案件已經鎖住，取消應收期別也鎖同一列，所以這裡讀到的就是提交時的樣子。
+  // 案件已經鎖住，取消應收期別也鎖同一列，所以這裡讀到的就是這個交易提交時的樣子。
   // 不看是誰按的（主辦組織、委託範圍不含收租的業者、委託已失效後的屋主都擋）：誰能取消由 cancel-authority.ts 決定，被擋的人一定有人能取消。
   const blocker = await periodsCloseBlocker(tx, input.caseId, input.path === 'host_org' ? 'host_org' : 'lessor', input.now ?? new Date());
   if (blocker) return { ok: false, failure: blocker };
+  return { ok: true, stateVersion: kase.stateVersion, unsettledDeposit, unsettledReason };
+}
+
+export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput): Promise<RecordSettlementResult> {
+  const check = await checkSettlement(tx, input);
+  if (!check.ok) return check;
+  const { stateVersion, unsettledDeposit, unsettledReason } = check;
 
   // 先寫紀錄再結案：觸發器要求案件仍在結算中
   const id = newUlid();
@@ -120,7 +134,7 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
       unsettledReason: unsettledDeposit ? unsettledReason : null,
       endSource,
     },
-    { actor: { partyId: input.actorPartyId }, expectedVersion: kase.stateVersion, ...(input.now ? { now: input.now } : {}) },
+    { actor: { partyId: input.actorPartyId }, expectedVersion: stateVersion, ...(input.now ? { now: input.now } : {}) },
   );
   // 案件在結算中，未結原因也已備妥，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
   if (!closed.ok) throw new Error(`案件 ${input.caseId} 在結算中卻不接受結案`);

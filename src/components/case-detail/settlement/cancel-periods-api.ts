@@ -8,10 +8,11 @@ export type CancelPeriodsResult = { ok: true; cancelledPeriods: string[]; releas
 
 export const cancelPeriodsUrl = (caseId: string) => `/api/cases/${caseId}/ledger/cancel-periods`;
 
-export async function cancelPeriods(caseId: string, terminationDate: string): Promise<CancelPeriodsResult> {
+/** forOwner 是確認視窗寫的授權方式：這次是不是代屋主取消。送出時已經變了的話，伺服器不取消，請人重新確認（409 cancel_authority_changed）。 */
+export async function cancelPeriods(caseId: string, terminationDate: string, forOwner: boolean): Promise<CancelPeriodsResult> {
   let res: Response;
   try {
-    res = await fetch(cancelPeriodsUrl(caseId), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ terminationDate }) });
+    res = await fetch(cancelPeriodsUrl(caseId), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ terminationDate, forOwner }) });
   } catch {
     return { ok: false, status: 0, code: null, message: CANCEL_PERIODS_TEXT.genericError };
   }

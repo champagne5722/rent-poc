@@ -3,6 +3,7 @@ import { bindAccessContext, checkAccess, Forbidden } from '@/lib/authorize';
 import { hasValidMandate, withCaseMemberTx, writeAsHostOrMember } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import {
+  checkSettlement,
   getSettlementRecord,
   parseSettlementRequest,
   recordSettlement,
@@ -18,6 +19,7 @@ import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeE
 import { jsonError, jsonOk } from '@/lib/http';
 import { withTx } from '@/lib/pg/database';
 import { newUlid } from '@/lib/pg/ulid';
+import type { OrgTx } from '@/lib/pg/with-tx';
 import { toDbContext, Unauthenticated } from '@/lib/request-context';
 
 // 記錄系統外結算並結案（MIL-243）。業者在系統外結算與返還押金，回系統記一筆紀錄，案件從結算中進已結案。
@@ -31,7 +33,7 @@ import { toDbContext, Unauthenticated } from '@/lib/request-context';
 // 請求可以是 JSON，也可以是 multipart/form-data（附證明檔，欄位名 evidence）。證明檔選填，大小上限 5 MB，只收 PDF、JPEG、PNG。
 // 欄位：settledOn（YYYY-MM-DD，不得晚於今天）、note（1 到 500 字）、method（目前只有 external，可省略）、
 //       unsettledReason（未結原因，0 到 200 字；押金餘額不是 0 時必填，R2，#1038）。
-// 檔案寫進 FileStore 在交易外，所以先過一次權限，再寫檔，再開交易。失敗時剛寫的檔案刪掉，不留孤兒檔。
+// 檔案寫進 FileStore 在交易外，所以先過一次權限與全部已知的擋下原因（checkSettlement），再寫檔，再開交易。失敗時剛寫的檔案刪掉，不留孤兒檔。
 //
 // 回應：201 { data: { state: 'closed', record, unsettledDeposit } }。
 // 錯誤：400 請求不合法、413 證明檔太大、409 mandate_still_valid（屋主結案時委託仍然有效）、409 wrong_state（不在結算中，含已結案）、409 not_applicable（委託管理案件）、
@@ -75,14 +77,27 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   if (rc.kind === 'operator') return caseNotFound();
   const hostOrgId = rc.kind === 'org' ? rc.orgId : null;
 
-  // 寫檔在交易外，所以先過一次權限。沒有權限，或案件不能記錄時就不寫檔。
+  const input = (path: 'host_org' | 'case_member', caseId: string) => ({
+    caseId,
+    method: parsed.value.method,
+    settledOn: parsed.value.settledOn,
+    note: parsed.value.note,
+    unsettledReason: parsed.value.unsettledReason,
+    actorPartyId: rc.partyId,
+    path,
+  });
+
+  // 寫檔在交易外，所以先檢查一次：沒有權限，或有任何已知不能記錄的原因時就不寫檔。寫入的交易會再查一次。
   // 證明檔的 key 用案件所在的組織：主辦組織是自己的組織，屋主是 withCaseMemberTx 切過去的組織（資料庫的 CHECK 要求一致）
+  const precheck = async (tx: OrgTx, path: 'host_org' | 'case_member', caseId: string, orgId: string): Promise<Precheck> => {
+    const check = await checkSettlement(tx, input(path, caseId));
+    return check.ok ? { kind: 'ok', orgId } : { kind: 'failure', failure: check.failure };
+  };
   const pre = await writeAsHostOrMember<Precheck>(rc, {
     action: 'case.close',
     caseId: id,
-    host: async () => ({ kind: 'ok', orgId: hostOrgId as string }),
-    member: async (tx) =>
-      (await hasValidMandate(tx, tx.caseId)) ? { kind: 'failure', failure: { reason: 'mandate_still_valid' } } : { kind: 'ok', orgId: tx.orgId },
+    host: (tx) => precheck(tx, 'host_org', id, hostOrgId as string),
+    member: (tx) => precheck(tx, 'case_member', tx.caseId, tx.orgId),
     stateBlocked: async (tx) => ({ kind: 'failure', failure: (tx ? await settlementBlocker(tx, id) : null) ?? { reason: 'wrong_state' } }),
   });
   if (pre.kind === 'denied') return caseNotFound();
@@ -104,16 +119,6 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
 
   // 閉包內賦值，用物件承接，TypeScript 才不會把外層變數窄化成 null
   const outcome: { result: RecordSettlementResult | null } = { result: null };
-  const input = (path: 'host_org' | 'case_member') => ({
-    caseId: id,
-    method: parsed.value.method,
-    settledOn: parsed.value.settledOn,
-    note: parsed.value.note,
-    unsettledReason: parsed.value.unsettledReason,
-    evidence,
-    actorPartyId: rc.partyId,
-    path,
-  });
   let response: Response;
   try {
     // 授權與寫入在同一個交易：兩條路徑都在交易開頭再檢查一次權限（case.close，狀態不符時回 409）
@@ -121,11 +126,11 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
       action: 'case.close',
       caseId: id,
       host: async (tx) => {
-        const result = (outcome.result = await recordSettlement(tx, input('host_org')));
+        const result = (outcome.result = await recordSettlement(tx, { ...input('host_org', id), evidence }));
         return result.ok ? created(result) : settlementFailureResponse(result.failure);
       },
       member: async (tx) => {
-        const result = (outcome.result = await recordSettlement(tx, { ...input('case_member'), caseId: tx.caseId }));
+        const result = (outcome.result = await recordSettlement(tx, { ...input('case_member', tx.caseId), evidence }));
         return result.ok ? created(result) : settlementFailureResponse(result.failure);
       },
       stateBlocked: async (tx) => settlementFailureResponse((tx ? await settlementBlocker(tx, id) : null) ?? { reason: 'wrong_state' }),

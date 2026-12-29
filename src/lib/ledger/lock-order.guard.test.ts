@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { lockOrderProblems as checkLockOrder, locksCase, locksDepositLedger, type CaseLock, type LockRegistry } from './lock-order-test-kit';
+import { lockOrderProblems as checkLockOrder, locksDepositLedger, type CaseLock, type LockRegistry } from './lock-order-test-kit';
 
 // #1784（#1721 拆出）：寫案件的帳，上鎖順序固定是「案件、押金台帳」。規則的正本在 src/lib/ledger/README.md 的「鎖的順序」。
 //
@@ -89,6 +90,16 @@ describe('守門本身抓得到', () => {
     ['FOR UPDATE OF 帶引號的別名', `SELECT 1 FROM org.cases c JOIN "org"."deposit_ledgers" AS "d" ON d.case_id = c.id FOR UPDATE OF "d"`],
   ];
 
+  it('上面的寫法都是 PostgreSQL 收的 SQL', async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(`CREATE SCHEMA org; CREATE TABLE org.cases (id text); CREATE TABLE org.deposit_ledgers (id text, org_id text, case_id text UNIQUE, status text, updated_at timestamptz)`);
+      for (const [i, [name, sql]] of LOCKS.entries()) await expect(db.exec(`PREPARE q${i} AS ${sql}`), name).resolves.toBeDefined();
+    } finally {
+      await db.close();
+    }
+  });
+
   it.each(LOCKS)('沒登記的鎖（%s）：失敗，要求登記', (_name, sql) => {
     expect(lockOrderProblems({ 'lib/x.ts': fn(LOCK_CASE, query(sql)) }, NONE)).toEqual(['lib/x.ts：新的押金台帳鎖，沒有登記案件由誰鎖']);
   });
@@ -99,9 +110,9 @@ describe('守門本身抓得到', () => {
     expect(lockOrderProblems({ 'lib/x.ts': fn(LOCK_CASE, query(sql)) }, SELF)).toEqual([]);
   });
 
-  it('後鎖案件用的是自己寫的 SQL，也抓得到', () => {
-    const reversed = fn(query(LOCKS[1][1]), query('SELECT state FROM org.cases WHERE id = $1 FOR NO KEY UPDATE'));
-    expect(lockOrderProblems({ 'lib/x.ts': reversed }, SELF)).toEqual(['lib/x.ts:2：run 鎖案件必須在鎖押金台帳之前']);
+  it('自己寫 SQL 鎖案件不算：要求改成呼叫 lockCase', () => {
+    const own = fn(query('SELECT state FROM org.cases WHERE id = $1 FOR UPDATE'), query(LOCKS[1][1]));
+    expect(lockOrderProblems({ 'lib/x.ts': own }, SELF)).toEqual(['lib/x.ts:3：run 鎖押金台帳，但沒有先鎖案件']);
   });
 
   it('同一個檔的第一個函式先鎖案件，不能替第二個函式擔保', () => {
@@ -117,9 +128,8 @@ describe('守門本身抓得到', () => {
     expect(lockOrderProblems({ 'lib/x.ts': outside }, SELF)[0]).toContain('寫在函式外面');
   });
 
-  it('帶引號的表名寫在一般字串裡（引號前有反斜線）也抓得到；案件鎖的表名帶引號也算', () => {
+  it('帶引號的表名寫在一般字串裡（引號前有反斜線）也抓得到', () => {
     expect(lockOrderProblems({ 'lib/x.ts': fn(`await tx.query("UPDATE \\"org\\".\\"deposit_ledgers\\" SET status = 'settled' WHERE case_id = $1", [id]);`) }, NONE)).toEqual(['lib/x.ts：新的押金台帳鎖，沒有登記案件由誰鎖']);
-    expect(locksCase('SELECT 1 FROM "org"."cases" WHERE id = $1 FOR NO KEY UPDATE')).toBe(true);
   });
 
   // 守門是防失手的輔助，不是證明：它只看原始碼的文字先後，看不到執行時走哪一條路。
@@ -161,15 +171,12 @@ describe('守門本身抓得到', () => {
     expect(lockOrderProblems(files(good), registry({ 'lib/caller.ts': { by: 'self' } }))).toEqual(['lib/caller.ts：鎖押金台帳的入口沒有登記執行測試（真實 PostgreSQL，確認先在案件這一關等）']);
   });
 
-  it('不該算的不算：只讀、單純新增、只鎖別的表、註解', () => {
+  it('粗的規則：只讀、單純新增、註解不算；同一段 SQL 只鎖別的表也要登記', () => {
     expect(locksDepositLedger('SELECT status FROM org.deposit_ledgers WHERE case_id = $1')).toBe(false);
     expect(locksDepositLedger('INSERT INTO org.deposit_ledgers (id) VALUES ($1) ON CONFLICT DO NOTHING')).toBe(false);
-    expect(locksDepositLedger('SELECT 1 FROM org.cases c JOIN org.deposit_ledgers d ON d.case_id = c.id FOR UPDATE OF c')).toBe(false);
+    expect(locksDepositLedger('SELECT 1 FROM org.cases c JOIN org.deposit_ledgers d ON d.case_id = c.id FOR UPDATE OF c')).toBe(true);
     expect(lockOrderProblems({ 'lib/x.ts': `// SELECT 1 FROM org.deposit_ledgers FOR UPDATE\n/* UPDATE org.deposit_ledgers */\n${fn('return id;')}` }, NONE)).toEqual([]);
     // 註解裡的 lockCase 不能算成已經鎖了
     expect(lockOrderProblems({ 'lib/x.ts': fn('// await lockCase(tx, id);', query(LOCKS[0][1])) }, SELF)).toHaveLength(1);
-    // 太弱的案件鎖不算
-    expect(locksCase('SELECT 1 FROM org.cases WHERE id = $1 FOR KEY SHARE')).toBe(false);
-    expect(locksCase('SELECT 1 FROM org.cases WHERE id = $1 FOR NO KEY UPDATE')).toBe(true);
   });
 });
