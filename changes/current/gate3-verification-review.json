@@ -39,9 +39,9 @@
       "proof_ref": "雲端環境連不到示範站資料庫，沒有數。0626 部署時會印出。"
     },
     {
-      "item": "和 PR #1809（d0fa5f4）合在一起",
+      "item": "和 PR #1809（37191ca，已含 #1805）合在一起",
       "status": "verified",
-      "proof_ref": "暫存工作區，沒有推送。只有說明檔衝突；登記 deposit-transfer.ts 之後守門測試通過；續約結束與這張的真實 PostgreSQL 測試 24 項通過、1 項待辦；型別檢查通過。"
+      "proof_ref": "暫存工作區，沒有推送。只有交件檔衝突，不用改程式；它已在守門測試登記 deposit-transfer.ts。504 項通過、4 項略過、2 項待辦，含續約結束、結案與預繳的真實 PostgreSQL 16 並行測試。這次沒有跑型別檢查。"
     },
     {
       "item": "和 PR #1802（5bfb263）合在一起",
@@ -65,8 +65,8 @@
     },
     {
       "item": "完整 CI，手動執行，不部署",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "併入 #1805 之後的完整 CI 還沒有結果，編號與結果寫在 PR 留言。併入之前的執行 52351484173（0d3c7a7c）全部通過：28304 項通過、9 項略過、0 項失敗。併入之後在本機跑了相關的測試：650 項全部通過（含真實 PostgreSQL 16），另一組 2350 項通過、6 項略過，型別檢查通過。"
+      "status": "verified",
+      "proof_ref": "執行 52586721198（74583091，已併入 #1805，workflow_dispatch，沒有部署）全部通過：12 組測試合計 28632 項通過、9 項略過、0 項失敗；型別檢查、ESLint、映像、usability、slop 都通過。case-closed-ledger.pg.test.ts 11 項、prepaid-termination-race.pg.test.ts 9 項在 PostgreSQL 18 實際執行並通過。更早的 52351484173（0d3c7a7c）與 52308274161（bb88c3f2）也全部通過。"
     },
     {
       "item": "npm run verify",

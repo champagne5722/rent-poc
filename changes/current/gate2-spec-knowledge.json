@@ -13,7 +13,7 @@
     {
       "module": "db/migrations/0625_ended_case_journal_guard.sql、0626_ended_case_journal_inventory.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔：兩個觸發器、一段只讀的盤點。不改表與既有的列。編號和開著的 PR 沒有重複（0622 是 PR #1802，0560 是 PR #1809，0570 到 0575 是 PR #1718）。"
+      "conflict_notes": "新增的檔：兩個觸發器、一段只讀的盤點。不改表與既有的列。編號和開著的 PR 沒有重複（0622 是 PR #1802，0640 是 PR #1809，0630 到 0632 是已併入的 #1805，0570 到 0575 是 PR #1718）。"
     },
     {
       "module": "src/lib/ledger/confirm-receipt.ts、receipt-types.ts、ended-case.ts、receipts.ts",
