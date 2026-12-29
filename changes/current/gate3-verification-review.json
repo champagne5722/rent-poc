@@ -21,7 +21,7 @@
     {
       "item": "先失敗的測試（第三次盲審退回後補的）",
       "status": "verified",
-      "proof_ref": "d76d9ac 只有測試。第三次盲審退回後補的測試：在 91b87af 的程式上跑，prepaid-termination-paths.route.test.ts 45 項失敗 11 項（直接從「結束此案件」結案後的履歷 5 項、終止日不在租期內 6 項），settle-pending-periods.test.ts 15 項失敗 1 項，都是斷言不符。修正後兩個檔 60 項全部通過。"
+      "proof_ref": "d76d9ac 只有測試。第三次盲審退回後補的測試：在 91b87af 的程式上跑，prepaid-termination-paths.route.test.ts 45 項失敗 11 項（直接從「結束此案件」結案後的履歷 5 項、終止日不在租期內 6 項），結算擋下的測試檔（src/lib/case-settlement）15 項失敗 1 項，都是斷言不符。修正後兩個檔 60 項全部通過。"
     },
     {
       "item": "相關測試、型別檢查與 lint",
@@ -40,8 +40,8 @@
     },
     {
       "item": "完整 CI（手動、不部署，真實 PostgreSQL 18）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "這一輪：手動執行 52437753118（不部署），提交 bd8e0e0，寫這份檔時還在跑，結果出來再更新。上一輪：手動執行 52431940713（不部署），提交 22fe0de（併入最新 dev 之後的提交，也是最後一個改到 changes/ 以外的提交），第 1 次執行全部通過：plan、static、slop、image、usability、test 1/12 到 12/12、check。真實 PostgreSQL 18 的測試 103 個檔 2,000 項通過，沒有跳過。併入 dev 之前的兩個程式提交也各跑過一次，都是第 1 次全部通過：e2d549a 是 52413289288，c67570d 是 52409370056。四關檢查另外是紅的，原因是盲審與核准的欄位留白。"
+      "status": "verified",
+      "proof_ref": "這一輪：手動執行 52437753118（不部署），提交 bd8e0e0，最後一個改到 changes/ 以外的提交。第 1 次執行全部通過：plan、static、slop、image、usability、test 1/12 到 12/12、check。真實 PostgreSQL 18 的測試 103 個檔 2,000 項通過，沒有跳過。上一輪：手動執行 52431940713（不部署），提交 22fe0de（併入最新 dev 之後的提交，也是最後一個改到 changes/ 以外的提交），第 1 次執行全部通過：plan、static、slop、image、usability、test 1/12 到 12/12、check。真實 PostgreSQL 18 的測試 103 個檔 2,000 項通過，沒有跳過。併入 dev 之前的兩個程式提交也各跑過一次，都是第 1 次全部通過：e2d549a 是 52413289288，c67570d 是 52409370056。四關檢查另外是紅的，原因是盲審與核准的欄位留白。"
     },
     {
       "item": "和 #1715、#1716、#1718、#1807、#1809、#1802、#1814、#1740 合在一起",
