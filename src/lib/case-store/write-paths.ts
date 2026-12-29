@@ -27,6 +27,11 @@ const STATE_DENIALS: readonly string[] = ['state_not_allowed', 'case_closed_read
 export interface WritePlan<R> {
   action: ActionId;
   caseId: string;
+  /**
+   * 授權之前先上的鎖（#1784）。授權會鎖住案件的經手紀錄，有的鎖必須排在它前面（lockMandatesOf）。
+   * 兩條路徑都在切到案件所在組織的交易內執行。只能上鎖，不得寫入：這時候還不知道呼叫者有沒有權限。
+   */
+  lockFirst?: (tx: OrgTx, caseId: string) => Promise<void>;
   /** 主辦組織的路徑。 */
   host: (tx: OrgTx) => Promise<R>;
   /** 案件成員的路徑。`tx.caseId` 是這次操作的案件，repository 方法只用它過濾。 */
@@ -55,6 +60,7 @@ export async function writeAsHostOrMember<R>(
   if (rc.kind === 'org') {
     const first = await withTx(toDbContext(rc), async (tx): Promise<HostAttempt<R>> => {
       bindAccessContext(tx, rc);
+      await plan.lockFirst?.(tx, plan.caseId);
       const check = await checkAccess(tx, plan.action, object, { forWrite: true });
       if (!check.allowed) {
         if (STATE_DENIALS.includes(check.forbidden.reason)) return { kind: 'done', value: await plan.stateBlocked(tx) };
@@ -67,7 +73,7 @@ export async function writeAsHostOrMember<R>(
   }
 
   try {
-    return { kind: 'done', value: await withCaseMemberTx(rc, { caseId: plan.caseId, action: plan.action }, plan.member) };
+    return { kind: 'done', value: await withCaseMemberTx(rc, { caseId: plan.caseId, action: plan.action, lockFirst: plan.lockFirst }, plan.member) };
   } catch (error) {
     if (error instanceof Forbidden) {
       return STATE_DENIALS.includes(error.reason) ? { kind: 'done', value: await plan.stateBlocked(null) } : { kind: 'denied' };

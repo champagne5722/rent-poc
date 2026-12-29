@@ -81,6 +81,14 @@ describe('結束失敗的固定文字', () => {
     expect(releaseErrorText(500, null)).toBe('結束失敗，請稍後再試。');
   });
 
+  it('待取消的應收期別、終止日用不了（#1784）：顯示伺服器的訊息（哪幾期、收了多少、誰可以取消、去哪裡按）', () => {
+    const server = '終止日（2026-11-20）之後還有 2 期應收期別沒有取消（2026-12、2027-01），上面已經收了 60,000 元租金。你可以取消：請先在這個案件的「取消終止日之後的應收期別」按「取消應收期別」，再結束此案件';
+    expect(releaseErrorText(409, 'periods_pending_cancellation', server)).toBe(`${server}。`);
+    expect(releaseErrorText(409, 'termination_date_unusable', '案件記下的終止日用不了')).toBe('案件記下的終止日用不了。');
+    // 沒有訊息時的保底仍然說得出要做什麼
+    expect(releaseErrorText(409, 'periods_pending_cancellation')).toBe('終止日之後還有沒取消的應收期別。請先取消應收期別，再結束此案件。');
+  });
+
   it('沒有碼的 409 走保底，不誤報成別的原因', () => {
     expect(releaseErrorText(409, null)).toBe('結束失敗，請稍後再試。');
   });
