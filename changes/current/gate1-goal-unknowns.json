@@ -33,13 +33,13 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "可核對：git diff 84b10b7...HEAD（84b10b7 是本票開工時的 dev）排除 changes/ 只有 vitest.config.ts 與 src/lib/vitest-workers.test.ts；沒有產品程式、db 與 migration。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "本機跑測試的人：命令列帶了超過 2 的 --maxWorkers，或終端機留著 VITEST_MAX_WORKERS，npm test 與 npm run verify 會在開始前以 Startup Error 停下，不跑任何測試。解法：拿掉 --maxWorkers 或 unset VITEST_MAX_WORKERS，或設成 1 或 2；想更快就開 PR 交給 CI。沒有覆寫的人行為不變。要量 3 個以上記憶體用量的人也會被擋。"
     },
     "new_flow_usability": {
@@ -67,7 +67,7 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "開發機記憶體比較大的人想開更多，現在本機一律被擋。處置：訊息寫明改交 CI。要量更多同時執行數時，在 CI 或有獨立記憶體上限與監看的環境量，不在開發機設 CI=true：scripts/heavy.sh 看到 CI=true 也會跳過排程與記憶體監看，等於兩道防護一起關掉，可能把整台機器的記憶體用完。",
       "extreme_edge_tester": "--maxWorkers=0、非數字、百分比、--max-workers 拼法、環境變數與命令列同時給。處置：檢查 Vitest 解析後的值，不比對字串；0 與拼法變形有測試。百分比換算後的值照同一條件判斷。",
@@ -91,7 +91,7 @@
         "options_ab_and_recommendation": "A（已採用）：依據與出處寫在常數旁，並寫明這三種情況要重量後再改。B：依機器記憶體動態計算；沒有實測資料支持。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "事前驗屍是實作後才補的。另一家模型在盲審報告定稿後才讀：第一次 FAIL，要求改掉「設 CI=true 來量更多同時執行數」，因為它會連排程與記憶體監看一起關掉；改正後（c045f0ec）複核 PASS。提醒：沒有機制會自動發現測試變大而該重量。原文：https://github.com/champagne5722/rent-poc/pull/1823#issuecomment-8170294997"
   }
 }
