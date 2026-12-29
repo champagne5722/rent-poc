@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1784-PREPAID-TERMINATION",
-  "spec_summary": "取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金，分錄記在原本的入帳日。入帳確認與取消鎖同一列案件；取消另外先鎖委託管理案件，鎖到之後再判斷一次誰能取消。終止日只有一個來源（readTermination），哪一筆事件最新看寫入順序（org.case_events.seq，0630）。系統外結算與結束此案件遇到終止日之後還沒取消的期別一律擋下，回應寫出哪幾期、收了多少或尚未收款、誰可以取消、去哪裡按。誰能取消寫成一份規則（cancel-authority.ts）：業者不能代收租金時由屋主取消；屋主使用代辦帳號、不能登入時由業者的管理員代為取消並留稽核。規格在議題 #1784 與 PR 內文，沒有另開規格檔。",
+  "spec_summary": "取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金，分錄記在原本的入帳日。入帳確認與取消鎖同一列案件；取消另外先鎖委託管理案件，鎖到之後再判斷一次誰能取消。哪一筆發起退租有效只有一個判斷（資料庫函式 org.case_move_out，0631）：有寫入序號的看序號；上線前的舊事件能確定先後的照實判斷，確定不了的待人確認。終止日、結束原因、結案事件的來源、租賃單位履歷都呼叫它。結算與結束此案件遇到終止日之後沒取消的期別，或終止紀錄讀不出來，一律先擋下並說明。誰能取消寫成一份規則（cancel-authority.ts）；屋主能不能登入操作只有一個判斷（registry.case_lessor_sign_in）；讀取與送出照同一個順序判斷。",
   "out_of_scope": [
     "不做入帳日的下限與押金上限（#1721 的另一張拆分票）",
     "不做已結案的案件新增分錄的檢查、資料庫約束與既有資料盤點（#1721 的另一張拆分票）",
@@ -19,12 +19,12 @@
     {
       "module": "src/lib/case-ledger（terminate.ts、open.ts、cancel-authority.ts 新增、pending-cancellation.ts 新增）",
       "status": "modify",
-      "conflict_notes": "cancelPeriodsAfterTermination 的回傳值由陣列改成物件。getTerminationDate 改成 readTermination 的包裝，取消退租之後回 null。#1716 改同一個函式：通知要接在 readTermination 裡，它在 terminateCasePeriods 另外讀通知的那一段要拿掉（守門測試會擋）。"
+      "conflict_notes": "cancelPeriodsAfterTermination 的回傳值由陣列改成物件。readTermination 改成呼叫資料庫函式 org.case_move_out，不再自己讀事件；多一種結果 unconfirmed。#1716、#1807 的終止通知與提早結束要接在 org.case_move_out 裡，守門會擋下在程式另外讀的寫法。cancel-authority.ts 多 lessorSignIn（三種狀態）。"
     },
     {
       "module": "src/lib/case-settlement（record.ts、types.ts、route-support.ts）",
       "status": "modify",
-      "conflict_notes": "結算多一種失敗 periods_pending_cancellation 與 termination_date_unusable，兩條路徑都擋。#1718 改同一個 route 的屋主路徑。"
+      "conflict_notes": "結算多兩種失敗 periods_pending_cancellation 與 termination_date_unusable（problem 多 unconfirmed），兩條路徑都擋；待取消的回應多一個選填欄位 lessorNotReady。#1718 改同一個 route 的屋主路徑。"
     },
     {
       "module": "src/lib/case-store（case-release.ts、case-lock.ts、write-paths.ts、member-tx.ts）",
@@ -44,17 +44,17 @@
     {
       "module": "src/app/api/cases/[id]（ledger/cancel-periods、settlement、release、move-out/cancel）",
       "status": "modify",
-      "conflict_notes": "cancel-periods 多屋主路徑與 GET；settlement 的屋主路徑 canCancelPeriods 不再一律 false。回應新增欄位，沒有拿掉舊欄位；termination_date_mismatch 帶 terminationDate（和 #1716 相同）。"
+      "conflict_notes": "cancel-periods 多屋主路徑與 GET；GET 與 POST 照同一個順序判斷（先主辦組織的路，再案件成員的路）。POST 多一種 409 termination_unconfirmed。回應新增欄位，沒有拿掉舊欄位。#1716、#1807 改同一個 route。"
     },
     {
       "module": "src/components（CaseDetail.tsx、case-detail、mandate-end）、src/lib/case-detail（release.ts 新增）與 src/lib/labels",
       "status": "modify",
-      "conflict_notes": "屋主的舊案件頁與業者新版案件頁的概況（退租中）掛上既有的取消元件；新版案件頁補上「結束此案件」（只在退租中、委託已失效，條件與舊頁共用）；確認視窗寫明取消後不能再取消退租；結束與結算失敗時顯示伺服器的說明。沒有新頁。"
+      "conflict_notes": "屋主的舊案件頁與業者新版案件頁的概況（退租中）掛上既有的取消元件；新版案件頁補上「結束此案件」（退租中、委託已失效）。屋主（別的組織的出租人）在新版案件頁多一區：取消應收期別的區塊與通往屋主案件頁的連結（退租中、結算中）。確認視窗寫明取消後不能再取消退租。沒有新頁。"
     },
     {
-      "module": "db/migrations/0630_period_cancellation_sources.sql",
+      "module": "db/migrations/0630_period_cancellation_sources.sql、0631_case_move_out_source.sql、0632_case_move_out_legacy_count.sql",
       "status": "modify",
-      "conflict_notes": "org.case_events 加 seq（可以是空值，既有事件不補）與序列；新函式 registry.case_lessors_cannot_sign_in。沒有動別張 PR 正在重建的函式（0560、0570）。那兩個函式讀結束事件的排序，合併時要改成看 seq。"
+      "conflict_notes": "0630：org.case_events 加 seq（可以是空值，既有事件不補）與序列；函式 registry.case_lessor_sign_in。0631：org.case_move_out 與 org.termination_date_of；重新定義 registry.write_back_on_case_end 與 org.case_move_out_end_source 去呼叫它；新事件必須有序號的檢查（不掃既有的列）。0632：印出終止紀錄讀不出來的既有案件筆數。別張 PR 用較小的編號（0560、0570）重建同一批函式：後併的那一張必須用更大的編號重新定義並登記到守門，做法寫在 PR 內文。"
     },
     {
       "module": "GLOSSARY.md",
@@ -137,7 +137,13 @@
         "屋主使用代辦帳號：從真的代辦申請建立案件，結算與結束此案件兩個入口（src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts）",
         "業者資格失效、一元都沒收（src/app/api/cases/prepaid-termination-paths.route.test.ts）",
         "委託終止與取消的兩種先後（src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts）",
-        "事件編號與寫入順序相反（src/lib/case-ledger/terminate-release.test.ts）"
+        "事件編號與寫入順序相反（src/lib/case-ledger/terminate-release.test.ts）",
+        "上線前的舊事件沒有序號：發起又取消、重新發起而日期不同、次數對不起來（src/lib/case-ledger/move-out-source.test.ts）",
+        "事件的時間與編號和寫入的先後相反，一路驗到結案事件的來源與租賃單位履歷（src/app/api/cases/prepaid-termination-paths.route.test.ts）",
+        "終止日不是存在的日期，有、沒有生效的期別各一條",
+        "另一位出租人沒有帳號、有帳號但還沒建立組織、出租人關係已經結束（src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts）",
+        "同一個帳號既是業者成員又是出租人，三種角色",
+        "執業資格變動與取消的兩種先後（src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts）"
       ]
     }
   }

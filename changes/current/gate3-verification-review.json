@@ -14,37 +14,42 @@
       "proof_ref": "在退回版 315aadf 的程式上跑新的測試：prepaid-termination-proxy-owner.route.test.ts 與結算擋下、確認視窗文字的測試共 41 項失敗 8 項，其中 6 項是斷言不符；另外 2 項（不開放的情況、還有一位能登入的出租人）是測試自己讀稽核的方式不對，不算先失敗的證據。把終止日排序與委託的鎖改回舊寫法：terminate-release.test.ts 22 項失敗 3 項，prepaid-termination-mandate-race.pg.test.ts 5 項失敗 3 項。改回來之後全部通過。守門的舊規則不認 FOR NO KEY UPDATE，新的測試檔附沒登記與順序相反的例子，25 項通過。"
     },
     {
+      "item": "先失敗的測試（第二次盲審退回後補的）",
+      "status": "verified",
+      "proof_ref": "在退回版 eefdba0 的程式上跑新的測試（PGlite）：哪一筆發起退租有效的對照表（src/lib/case-ledger/move-out-source.test.ts）26 項失敗 14 項；同一個主題從 route 走到結案事件與租賃單位履歷的 7 項全部失敗，其中「不存在的日期、沒有生效的期別」那一項是資料庫錯誤 date/time field value out of range；鎖順序守門 38 項失敗 10 項（帶引號的表名、執行測試的登記）；同一個帳號既是業者成員又是出租人的 3 項失敗 2 項（管理員、業務人員）。屋主能不能登入操作的 11 項在補上訊息之前失敗 2 項；屋主在新版案件頁的入口 4 項在實作之前全部失敗。必改 4 的 2 項語意測試沒有先失敗：主控定案不改行為，測試只是把兩種先後寫下來。修正後全部通過。"
+    },
+    {
       "item": "相關測試、型別檢查與 lint",
       "status": "verified",
-      "proof_ref": "npm run verify（45fefb7）：型別檢查 0 個錯誤；562 個測試檔 15,661 項通過、0 項失敗、7 項略過；改到的 62 個檔 lint 通過。整組 node 測試在 verify 裡沒有跑起來（容器預設的 Node 22 不認得參數，verify 因此結束碼 1），改用專案要求的 Node 26 單獨跑：1,236 項通過、5 項略過、0 項失敗，另外三支 shell 測試 156 項通過、1 項失敗。失敗的是 scripts/pg-test.test.sh 的 kill -9 那一項：容器沒有回收被強制結束的行程，行程停在殭屍狀態，檢查以為它還活著。這張票沒有改 scripts/，以 CI 的 script-tests 為準。"
+      "proof_ref": "npm run verify（e2d549a）：型別檢查 0 個錯誤；有關的 vitest 563 個檔，509 個通過、54 個略過，14,122 項通過、0 項失敗、1,381 項略過（略過的推定是真實 PostgreSQL 的測試：verify 沒有設資料庫連線時它們會略過，完整 CI 有跑）；改到的 63 個檔 lint 通過。verify 本身結束碼是 1：整組 node 測試在 verify 裡沒有跑起來（node 不認得 --test-global-setup）。改用 Node 24 單獨跑 npm run test:scripts：node 測試 1,252 項，1,247 項通過、5 項略過、0 項失敗；三支 shell 測試 156 項通過、1 項失敗，失敗的是 pg-test.test.sh 的 kill -9 那一項，原因是容器不回收被強制結束的行程，這張票沒有改 scripts/，以 CI 的 script-tests 為準（通過）。verify 第一次在測試階段碰到時間上限被停掉，沒有失敗訊息；第二次跑完，測試階段約 90 分鐘。"
     },
     {
       "item": "真實 PostgreSQL 的並行測試",
       "status": "verified",
-      "proof_ref": "容器內的 PostgreSQL 16.16：prepaid-termination-race.pg.test.ts 9 項、prepaid-termination-mandate-race.pg.test.ts 5 項全部通過。固定先後的測試都先確認後到的一方在等資料庫的鎖，才放行先到的一方。"
+      "proof_ref": "容器內的 PostgreSQL 16：prepaid-termination-mandate-race.pg.test.ts 7 項全部通過，含這一輪新增的 2 項（執業資格喪失先提交則業者被拒、改由屋主；取消的交易判斷完之後資格才變動則取消算數）。固定先後的測試用停在交易中間的方式固定先後。真實 PostgreSQL 18 由完整 CI 執行：103 個檔 2,000 項通過，沒有跳過。"
     },
     {
-      "item": "瀏覽器流程",
+      "item": "瀏覽器流程（正常登入）",
       "status": "verified",
-      "proof_ref": "next dev 接真實 PostgreSQL，用登入的身分在 Chromium 實際操作四條：（甲）屋主使用代辦帳號、退租中、委託已終止：管理員在業者的案件頁按結束此案件被擋下，在同一頁取消後，結束成立；（乙）同樣的屋主、結算中：管理員在結算頁籤取消；（丙）能登入的屋主、委託已終止：業者頁沒有取消區塊，屋主在自己的案件頁取消並結束；（丁）能登入的屋主、結算中：屋主取消。走（甲）時先後發現新版案件頁沒有取消的入口、也沒有「結束此案件」，補上之後四條重走通過。這裡的代辦帳號是直接寫進測試資料庫的；從代辦申請開始的完整路徑由路由測試驗。沒有存成自動化的 E2E。"
+      "proof_ref": "標的 e2d549a。正式建置的伺服器接記憶體資料庫，登入走 Email 驗證碼，Chromium 實際操作六個情境，全部從被擋下走到取消、回原入口、案件結案：（甲）屋主本人，退租中、委託已終止：登入後從資產總覽、物件頁的案件頁籤點進新版案件頁，按「前往屋主的案件頁」，結束此案件被擋下，取消後再結束。（乙）屋主全部使用代辦帳號，結算中：業務人員被擋而且沒有取消按鈕，管理員代屋主取消後結算。（丙）同樣的屋主，退租中：管理員結束此案件被擋下，代屋主取消後結束。（丁）兩位出租人，一位有帳號、一位用代辦帳號：管理員被擋（訊息寫由屋主取消），有帳號的那位登入後在新版案件頁取消，管理員再結束。（戊）兩位出租人，一位有帳號、一位填了 Email 沒登入過：同上。（己）唯一的出租人填了 Email 沒登入過：管理員被擋，訊息寫目前沒有屋主能登入操作，管理員沒有取消按鈕；那位屋主第一次登入、建立屋主組織後從案件列表點進去取消，管理員再結束。走查先在上一版 eefdba0 發現屋主從正常入口點不進有按鈕的那一頁，補上入口後重走才通過。資料準備（建物件、委託、簽約、入帳、發起退租）用登入後的 API；第二位出租人產品沒有入口能建立，直接寫資料庫。另外看到屋主舊案件頁的「結束此案件」按鈕在被擋下一次之後，載入圖示偶爾沒有移除（報讀名稱多了 loading），按鈕仍然能按；元件不是這張票改的，沒有修。沒有存成自動化 E2E。"
     },
     {
       "item": "完整 CI（手動、不部署，真實 PostgreSQL 18）",
       "status": "verified",
-      "proof_ref": "手動執行 52377953706（不部署），提交 17a2fe5（最後一個改到 changes/ 以外的提交），第 2 次執行全部通過：plan、static、slop、image、usability、test 1/12 到 12/12、check。真實 PostgreSQL 18 的測試 103 個檔 1,998 項通過，沒有跳過。第 1 次執行有 1 份（5/12）因為執行機取出程式碼花了 10 分 40 秒而碰到 20 分鐘上限，沒有測試失敗，只重跑沒過的那一份。同一個提交的 script-tests 也通過。併入 dev 之前的 45fefb7 程式相同，另有一次全部通過：52363676229。"
+      "proof_ref": "手動執行 52413289288（不部署），提交 e2d549a（最後一個改到 changes/ 以外的提交），第 1 次執行全部通過：plan、static、slop、image、usability、test 1/12 到 12/12、check。真實 PostgreSQL 18 的測試 103 個檔 2,000 項通過，沒有跳過。同一個提交的 script-tests 也通過。前一個程式提交 c67570d 的手動執行 52409370056 也是第 1 次全部通過。四關檢查另外是紅的，原因是盲審與核准的欄位留白。"
     },
     {
       "item": "和 #1715、#1716、#1718、#1807、#1809、#1802、#1814、#1740 合在一起",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "只用 git merge-tree 各試併一次列出衝突的檔，並讀過會互相影響的程式；清單在 PR 內文「合併時要做的事」。沒有解衝突，也沒有在合併結果上跑測試，所以 #1718 併入後的代辦帳號路徑沒有驗過。"
+      "proof_ref": "沒有重新試併。合併清單沿用上一版用 git merge-tree 列出的衝突檔，並補上這一版新增的一條：別張 PR 用較小的編號重建 registry.write_back_on_case_end 與 org.case_move_out_end_source 時，後併的那一張要用更大的編號重新定義並登記到守門。沒有在合併結果上跑測試，#1718 併入後的經手方與代辦帳號路徑沒有驗過。"
     },
     {
       "item": "示範站",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有部署，也連不到示範站的資料庫。示範資料種子的程式讀過：發起退租不帶結束原因，所以新規則不會擋到它；沒有實際重建示範資料來驗。"
+      "proof_ref": "沒有部署，也連不到示範站的資料庫，沒有用示範站的資料副本跑升級。示範資料種子的程式讀過：發起退租不帶結束原因，所以新規則不會擋到它。終止紀錄讀不出來的既有案件有幾筆，要等部署時由 0632 印出。"
     }
   ],
-  "senior_pm_perspective": "使用者看得到的差別：提早搬走的案件取消期別之後，帳務頁出現該退的預收租金；結案或結束案件被擋下時，畫面說明由誰、去哪裡取消，屋主不能登入時由管理員代為取消。最可能卡住人的地方有三個：能登入但不上線的屋主不會收到通知；取消錯了沒有更正的入口；委託終止後，業者案件頁最上面的下一步仍寫「完成退租點交」，業者其實做不了，要自己往下找「結束此案件」。",
+  "senior_pm_perspective": "使用者看得到的差別：提早搬走的案件取消期別之後，帳務頁出現該退的預收租金；結案或結束案件被擋下時，畫面說明由誰、去哪裡取消。屋主從資產總覽或案件列表點進案件，就看得到取消的區塊與通往屋主案件頁的連結。最可能卡住人的地方：屋主還沒有帳號或不上線時沒有人通知、也沒有期限；取消錯了沒有更正的入口；舊資料的終止紀錄讀不出來時要等平台確認；委託終止後，業者案件頁最上面的下一步仍寫「完成退租點交」，業者其實做不了，要自己往下找「結束此案件」。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -70,13 +75,13 @@
     },
     {
       "ceo_requirement": "業者沒有收租範圍時由屋主取消；委託已失效而屋主還沒接手時屋主也能取消；屋主不能登入時由管理員代為取消；不得留下沒人按得到的死路",
-      "delivered_evidence": "cancel-authority.ts、prepaid-termination-paths 與 prepaid-termination-proxy-owner 的路由測試。例外：終止日用不了的既有異常擋下後沒有人能自己解開（正常入口產生不了）。能登入的屋主不會收到通知。",
+      "delivered_evidence": "cancel-authority.ts、prepaid-termination-paths 與 prepaid-termination-proxy-owner 的路由測試，屋主都是走登入與建立組織建出來的帳號；瀏覽器用正常登入走三個情境。兩種例外擋下後當下沒有人能自己解開：終止紀錄讀不出來的既有資料；屋主不是代辦帳號、但還沒有能登入操作的帳號（等屋主開通，管理員不能代為取消，等主控與產品決定）。屋主不會收到通知。",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "終止日只有一個來源，讀取、取消、結算都用它；選事件要和案件寫入順序一致",
-      "delivered_evidence": "readTermination 看 org.case_events.seq；termination-date-source.guard.test.ts 與 terminate-release.test.ts「事件編號的大小和轉移的先後相反」。資料庫裡另外兩個讀結束事件的函式仍看時間與編號，因為別張 PR 正在重建，列在合併清單。真實的終止通知更正流程要等 #1716。",
-      "status": "honestly_limited"
+      "ceo_requirement": "終止日、結束原因、結案來源、租賃單位履歷，全部採同一筆有效的終止事件，同一個判斷來源（主控 2026-12-29 第二次定案）",
+      "delivered_evidence": "資料庫函式 org.case_move_out；readTermination、org.case_move_out_end_source、registry.write_back_on_case_end 都呼叫它。守門三道（資料庫現行的函式、程式檔、migration 檔）。從反過來的時鐘與編號驗到結案事件與履歷。真實的終止通知更正流程要等 #1716。",
+      "status": "pass"
     },
     {
       "ceo_requirement": "先有會失敗的測試；並行的用真 PostgreSQL 走正式入口，結算與取消、委託終止與取消的兩種先後都確定發生",
@@ -85,30 +90,45 @@
     },
     {
       "ceo_requirement": "migration 不得因為既有資料而失敗，也不得改寫既有的帳",
-      "delivered_evidence": "0630 只加可以是空值的欄位、序列與函式；既有事件的序號留空，不改寫。完整 CI 的 migration 測試通過。",
+      "delivered_evidence": "0630 到 0632 只加可以是空值的欄位、序列、函式與一條不掃既有資料的檢查；既有事件的序號留空，不改寫；0632 只印筆數，有測試確認事件不變。沒有用示範站的資料副本跑升級。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "最後的授權判斷與寫入用同一把鎖；委託先終止就拒絕，取消先成立就算數；不得新增互等",
-      "delivered_evidence": "lockMandatesOf 在授權之前鎖委託管理案件，terminateCasePeriods 在鎖內對每一種呼叫者再判斷一次。真實 PostgreSQL：委託先終止、取消先到（讀到委託有效時、已改好期別時）、屋主的取消兩種先後、三個請求同時送出 10 回。這把鎖只管委託案件的狀態，不管業者資格在同一瞬間的異動。",
-      "status": "honestly_limited"
+      "ceo_requirement": "授權的先後以判斷和寫入在同一個交易、照固定的鎖順序為準；委託先終止就拒絕，取消先成立就算數；資格在判斷之後才變動視為取消先成立，要有測試寫明",
+      "delivered_evidence": "lockMandatesOf 在授權之前鎖委託管理案件，terminateCasePeriods 在鎖內對每一種呼叫者再判斷一次。真實 PostgreSQL：委託終止的兩種先後、同時送出 10 回、執業資格變動的兩種先後（資格喪失先提交則拒絕並改由屋主；取消的交易判斷完之後資格才變動則取消算數）。",
+      "status": "pass"
     },
     {
-      "ceo_requirement": "守門涵蓋所有會衝突的列鎖，附沒登記與逆序的失敗例子",
-      "delivered_evidence": "lock-order.guard.test.ts 25 項。動態組出來的表名掃不到。",
+      "ceo_requirement": "鎖順序守門是防失手的輔助，不是證明：必須擋住帶引號的寫法；條件式裡的鎖由每個入口的執行測試負責，守門寫明它看不到",
+      "delivered_evidence": "lock-order.guard.test.ts：帶引號的表名五種寫法都抓得到；鎖押金台帳的入口沒有登記真實 PostgreSQL 的執行測試就失敗；另有一項把條件式裡的鎖看不到這件事寫成測試。動態組出來的表名掃不到。",
       "status": "pass"
     },
     {
       "ceo_requirement": "確認視窗寫明：取消期別之後就不能再取消退租",
       "delivered_evidence": "cancel-periods.test.ts 逐字比對，瀏覽器裡看過。手冊「退租、結算與結案」補上取消的步驟。",
       "status": "pass"
+    },
+    {
+      "ceo_requirement": "沒有序號的舊事件：能確定先後的照實判斷；確定不了的不猜，當成待人確認，畫面說清楚、不動帳，部署時印出筆數",
+      "delivered_evidence": "org.case_move_out 的規則與對照表測試（src/lib/case-ledger/move-out-source.test.ts）；走實際的結束此案件與重新發起後的取消；0632 印出筆數，有測試。畫面的說明出現在取消、結算、結束被擋下的當下，沒有另外做常駐的提示。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "日期不存在的舊資料：在寫入前就回明確說明，不等資料庫報錯",
+      "delivered_evidence": "有、沒有生效的期別兩條路都回 409 termination_date_unusable 與說明；履歷觸發器直接寫結案事件也不報錯。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "「能登入」看的是本人真的有帳號、有效的案件關係，而且從正常入口走得到按鈕，不是有一筆非代辦的當事人紀錄",
+      "delivered_evidence": "registry.case_lessor_sign_in 的三種狀態與路由測試；屋主在新版案件頁有取消的區塊與通往屋主案件頁的連結；瀏覽器走查從資產總覽點進去。沒有帳號的屋主由誰取消，主控沒有定，這一版採最保守的做法。",
+      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 2,
+    "ceo_decision_rounds": 3,
     "design_items_mapped_to_goal_ratio": 1.0,
-    "metrics_basis": "決策回合 2：主控 2026-12-28 的派工，與 2026-12-29 對盲審退回項目的定案；使用者本人沒有參與這張票的決定。設計項目的比例是實作端自己數的（每一項都對到驗收條件或盲審退回的一項），沒有人複核。"
+    "metrics_basis": "決策回合 3：主控 2026-12-28 的派工，與 2026-12-29 兩次對盲審退回項目的定案；使用者本人沒有參與這張票的決定。設計項目的比例是實作端自己數的（每一項都對到驗收條件或盲審退回的一項），沒有人複核。"
   }
 }

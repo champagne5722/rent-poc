@@ -15,25 +15,25 @@
     },
     {
       "id": "PE-RENT-17841",
-      "trigger_condition": "同一個日期有兩個以上的讀法：讀取顯示最新一筆發起退租事件的終止日，取消比對另一個來源，取消退租之後舊的終止日仍然讀得到（PR #1735 隔離盲審必改 5；這次搬程式時發現取消退租這一種）。第二次：終止日取事件編號最大的一筆，但編號由各個服務行程自己產生，時鐘不同時會和寫入的先後相反。",
-      "root_cause": "終止日沒有單一的來源函式，各處直接讀事件或通知；退租取消是另一個事件，讀終止日的人沒有一起看。把「編號比較大」當成「比較晚寫入」，沒有查編號是誰產生的。",
+      "trigger_condition": "同一個日期有兩個以上的讀法：讀取顯示最新一筆發起退租事件的終止日，取消比對另一個來源，取消退租之後舊的終止日仍然讀得到（PR #1735 隔離盲審必改 5；這次搬程式時發現取消退租這一種）。第二次：終止日取事件編號最大的一筆，但編號由各個服務行程自己產生，時鐘不同時會和寫入的先後相反。 第三次：程式的讀取改看寫入序號之後，結案事件的來源與租賃單位履歷仍在資料庫函式裡照時間與編號排，而且不管取消退租；沒有序號的舊事件之間仍看編號。同一類的還有：讀取能不能取消（GET）與送出取消（POST）各走各的順序，同一個帳號得到兩種答案。",
+      "root_cause": "終止日沒有單一的來源函式，各處直接讀事件或通知；退租取消是另一個事件，讀終止日的人沒有一起看。把「編號比較大」當成「比較晚寫入」，沒有查編號是誰產生的。 第三次的原因：只把程式裡的讀法收成一個，沒有列出資料庫函式與觸發器裡讀同一件事的地方；守門只掃程式檔，資料庫不在範圍內。上一版把剩下的兩處留給別張 PR，沒有寫成合併的相依。",
       "category": "P3",
-      "occurrence_count": 2,
-      "high_loss": false,
+      "occurrence_count": 3,
+      "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-ledger/terminate-release.test.ts",
-      "check_scope": "編號與寫入順序相反的三種情況在上面那個檔。單一來源由 src/lib/case-ledger/termination-date-source.guard.test.ts 掃原始碼：讀發起退租事件的 terminationDate 與呼叫 effectiveNoticeOf 只能出現在 terminate.ts。換一種寫法掃不到，資料庫函式不在範圍內。"
+      "new_check_or_test_ref": "src/lib/case-ledger/termination-date-source.guard.test.ts",
+      "check_scope": "判斷收成資料庫函式 org.case_move_out。守門三道：跑完全部 migration 之後，資料庫裡讀發起退租事件的函式只能是登記的那幾個；程式檔提到這兩種事件的只能是登記的那幾個；重新定義結案來源或履歷觸發器的 migration 只能是登記的那幾個。規則的對照表在 src/lib/case-ledger/move-out-source.test.ts。SQL 用字串拼出事件名稱的寫法掃不到。"
     },
     {
       "id": "PE-RENT-17842",
-      "trigger_condition": "規則把下一步交給一個不能登入的人：屋主使用代辦帳號時，訊息請屋主登入後取消，沒有人按得到。另一種樣子：訊息請人去按的區塊，在那個人看的頁面上不存在。",
-      "root_cause": "只列出「哪一種角色能做」，沒有問「這個角色有沒有人能登入、看得到入口」；測試資料的屋主都是能登入的帳號。",
+      "trigger_condition": "規則把下一步交給一個不能登入的人：屋主使用代辦帳號時，訊息請屋主登入後取消，沒有人按得到。另一種樣子：訊息請人去按的區塊，在那個人看的頁面上不存在。 第三次：把「有一筆不是代辦帳號的當事人紀錄」當成屋主能登入；測試只插一筆當事人紀錄、再換成假的登入身分直接呼叫 API，所以看不出屋主其實沒有帳號，也看不出屋主正常點進的案件頁沒有入口。",
+      "root_cause": "只列出「哪一種角色能做」，沒有問「這個角色有沒有人能登入、看得到入口」；測試資料的屋主都是能登入的帳號。 第三次的原因：沒有分清當事人紀錄、能登入的帳號、有效的案件關係與導覽走不走得到；路由測試的登入身分是測試自己給的。",
       "category": "P3",
-      "occurrence_count": 2,
+      "occurrence_count": 3,
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts",
-      "check_scope": "從真的代辦申請建立案件，走結算與結束此案件兩個入口。業者案件頁有沒有「結束此案件」也在這個檔驗；取消入口的接線由 src/components/case-detail/CaseRelease.test.ts 守。之後新增「由屋主做」的規則時，不會自動要求測代辦帳號。"
+      "check_scope": "從真的代辦申請建立案件，走結算與結束此案件兩個入口；另一位出租人沒有帳號、有帳號但沒有組織、關係已結束各一項，屋主的帳號走登入與建立組織建出來。屋主在新版案件頁的入口由 prepaid-termination-paths 的路由測試與 src/components/case-detail/CaseRelease.test.ts 守。之後新增「由屋主做」的規則時，不會自動要求走一次瀏覽器。"
     },
     {
       "id": "PE-RENT-17843",
@@ -44,18 +44,18 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts",
-      "check_scope": "真實 PostgreSQL 的兩種先後，拿掉鎖時會失敗。只涵蓋取消應收期別；其他依委託授權的寫入仍是授權在前，沒有盤點。"
+      "check_scope": "真實 PostgreSQL 的兩種先後，拿掉鎖時會失敗；另有執業資格變動與取消的兩種先後，寫明主控定案的語意（資格不在鎖內，判斷之後才變動視為取消先成立）。只涵蓋取消應收期別；其他依委託授權的寫入仍是授權在前，沒有盤點。"
     },
     {
       "id": "PE-RENT-17844",
-      "trigger_condition": "守門測試只認一種寫法：押金台帳的鎖只找 FOR UPDATE，改用 FOR NO KEY UPDATE 就不必登記。並行測試的最後一項斷言永遠成立，等鎖用固定等待時間推定。",
-      "root_cause": "守門與並行測試寫好之後，沒有故意改壞程式確認它會失敗。",
+      "trigger_condition": "守門測試只認一種寫法：押金台帳的鎖只找 FOR UPDATE，改用 FOR NO KEY UPDATE 就不必登記。並行測試的最後一項斷言永遠成立，等鎖用固定等待時間推定。 第三次：帶引號的表名不必登記；案件鎖寫在可以略過的條件式裡，守門照樣通過。",
+      "root_cause": "守門與並行測試寫好之後，沒有故意改壞程式確認它會失敗。 第三次的原因：把掃原始碼的守門當成證明。它只比文字的先後，看不到執行時走哪一條路。",
       "category": "P3",
-      "occurrence_count": 2,
+      "occurrence_count": 3,
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/ledger/lock-order.guard.test.ts",
-      "check_scope": "附會失敗的例子，涵蓋四種列鎖與會鎖列的寫入。動態組出來的表名掃不到。"
+      "check_scope": "附會失敗的例子，涵蓋四種列鎖、會鎖列的寫入與帶引號的表名。條件式裡的鎖守門看不到（有一項測試把這件事寫下來），改由登記的真實 PostgreSQL 執行測試負責，沒登記就失敗。動態組出來的表名掃不到。"
     }
   ]
 }
