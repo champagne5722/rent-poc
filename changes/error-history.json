@@ -182,6 +182,16 @@
       "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
     },
     {
+      "id": "PE-RENT-1816",
+      "trigger_condition": "PermissionRequest hook 用 git rev-parse --show-toplevel 依工作目錄找腳本；工作目錄在另一個放了同路徑腳本的 repo 時執行那一支，它能回傳放行",
+      "root_cause": "沿用同一設定檔其他 hook 的找腳本寫法，沒有考慮這個事件的輸出能放行；原測試只在 repo 根目錄執行",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
+    },
+    {
       "id": "PE-RENT-090",
       "trigger_condition": "要求兩種情況的回應相同時，只比對第一個回應，沒有比對後續的頁面、信件、結案與歸屬改變",
       "root_cause": "把「回應相同」當成單一請求的性質，沒有把整條流程列出來逐步比對",
