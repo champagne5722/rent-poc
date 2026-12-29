@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import ListPage from '@/components/page/ListPage';
 import StatusTag from '@/components/StatusTag';
 import { ACCOUNT_LAST4_PATTERN, BANK_CODE_PATTERN, HOLDER_KIND_LABELS } from '@/lib/payment-accounts/input';
+import { MEMBER_NAME_MISSING } from '@/lib/member-name-text';
 import type { PaymentAccount } from '@/lib/payment-accounts/repository';
 import styles from './PaymentAccountList.module.css';
 
@@ -26,6 +27,7 @@ interface FormValues {
   holderKind: HolderKind;
   /** 持有人的 party，來自選單。持有人是「其他」時沒有。 */
   holderPartyId?: string;
+  /** 只有「其他」填。從選單挑的，姓名由伺服器決定，不送。 */
   holderName: string;
   bankCode?: string;
   accountLast4?: string;
@@ -128,7 +130,7 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
         const current = form.getFieldsValue(['holderKind', 'holderPartyId']) as Pick<FormValues, 'holderKind' | 'holderPartyId'>;
         const self = body.data.find((o) => o.partyId === body.selfPartyId);
         if (isNew && self && current.holderKind !== 'other' && !current.holderPartyId) {
-          form.setFieldsValue({ holderPartyId: self.partyId, holderName: self.displayName });
+          form.setFieldsValue({ holderPartyId: self.partyId });
         }
       })
       .catch(() => {
@@ -139,14 +141,15 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
     };
   }, [isOpen, isNew, form]);
 
-  // 既有帳戶的持有人可能已不在清單內（例如離開組織）。把他補成選項，畫面才顯示名稱而不是 ID
+  // 帶入的持有人可能不在清單內（離開組織，或承租人還沒有姓名）。把他補成選項，畫面才顯示名稱而不是 ID
   const holderOptions = useMemo(() => {
     const options = (holders.status === 'ready' ? holders.options : []).map((o) => ({ value: o.partyId, label: o.displayName }));
-    if (account?.holderPartyId && !options.some((o) => o.value === account.holderPartyId)) {
-      options.unshift({ value: account.holderPartyId, label: account.holderName });
+    const current = target ? initialValues(target) : null;
+    if (current?.holderPartyId && !options.some((o) => o.value === current.holderPartyId)) {
+      options.unshift({ value: current.holderPartyId, label: current.holderName || MEMBER_NAME_MISSING });
     }
     return options;
-  }, [holders, account]);
+  }, [holders, target]);
 
   // 種類在「其他」與其他種類之間切換時，持有人欄位換一種填法，舊的值不留下來
   const onValuesChange = (changed: Partial<FormValues>) => {
@@ -157,7 +160,7 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
     }
     if (holders.status === 'ready' && !form.getFieldValue('holderPartyId')) {
       const self = holders.options.find((o) => o.partyId === holders.selfPartyId);
-      form.setFieldsValue({ holderPartyId: self?.partyId, holderName: self?.displayName ?? '' });
+      form.setFieldsValue({ holderPartyId: self?.partyId });
     }
   };
 
@@ -256,15 +259,7 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
                   disabled={locked}
                   options={holderOptions}
                   notFoundContent="沒有符合的成員"
-                  onChange={(_value, option) => {
-                    const picked = Array.isArray(option) ? option[0] : option;
-                    form.setFieldsValue({ holderName: typeof picked?.label === 'string' ? picked.label : '' });
-                  }}
                 />
-              </Form.Item>
-              {/* 持有人名稱跟著選單走，不另外輸入 */}
-              <Form.Item name="holderName" hidden>
-                <Input />
               </Form.Item>
             </>
           )}
@@ -403,7 +398,7 @@ function PaymentAccountListInner({ items }: PaymentAccountListProps) {
               render: (_, a) => (
                 <Flex align="center" gap="small">
                   <Tag>{HOLDER_KIND_LABELS[a.holderKind]}</Tag>
-                  <span>{a.holderName}</span>
+                  <span>{a.holderName || MEMBER_NAME_MISSING}</span>
                 </Flex>
               ),
             },

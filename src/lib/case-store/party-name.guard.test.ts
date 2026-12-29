@@ -44,7 +44,7 @@ const ALLOWED_FILES: Record<string, string> = {
 const ALLOWED_FUNCTIONS: Record<string, string> = {
   'org.case_member_name': '規則本身：自己那一列與自己組織的人是帳號名稱；主辦組織看承租人與共同承租人不回帳號名稱',
   'org.case_party_name': '不是案件成員的人（主辦組織的承辦人員、記錄的人）；成員交給 org.case_member_name',
-  'org.org_party_name': '自己組織的成員（有帳號）；案件成員交給 org.case_member_name',
+  'org.org_party_name': '自己組織的成員，以及沒有成員列的人（離開組織的同事）；案件成員交給 org.case_member_name',
   'org.brokering_tasks': '被指派的經紀人（執業人員，有帳號）',
   'registry.org_employments': '自己組織的執業人員（有帳號）',
   'registry.party_signer_candidates': '執業主體的當事人簽署人，取自組織成員（有帳號）',
@@ -128,9 +128,14 @@ describe('資料庫：直接讀當事人名稱的函式', () => {
     expect(triggers.rows.map((r) => r.tgname)).toEqual(['parties_account_name']);
   });
 
-  it('留著原名的表，網站的連線沒有任何權限', async () => {
+  it('收款帳戶：持有人是當事人時資料庫不讓存姓名，查不出來源的名稱沒有地方可以抄進去', async () => {
+    const { rows } = await db.query<{ def: string }>(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'payment_accounts_holder_name_source' AND convalidated`);
+    expect(rows.map((r) => r.def)).toEqual(['CHECK (((holder_party_id IS NULL) = (holder_name IS NOT NULL)))']);
+  });
+
+  it('留著原名的兩張表，網站的連線沒有任何權限', async () => {
     const { rows } = await db.query(
-      `SELECT 1 FROM information_schema.role_table_grants WHERE table_schema = 'control' AND table_name = 'party_unverified_names' AND grantee IN ('app_rw', 'PUBLIC')`,
+      `SELECT 1 FROM information_schema.role_table_grants WHERE table_schema = 'control' AND table_name IN ('party_unverified_names', 'payment_account_unverified_names') AND grantee IN ('app_rw', 'PUBLIC')`,
     );
     expect(rows).toEqual([]);
   });

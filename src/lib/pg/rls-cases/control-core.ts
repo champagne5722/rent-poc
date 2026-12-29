@@ -18,6 +18,10 @@ const controlTables: Record<string, ControlTableException> = {
     reason: '上線前查不出是誰填的當事人名稱，只留著備查與還原（migration 0611）。網站的連線不得讀：讀得到就等於每個組織都讀得到別人填的姓名',
     appRw: [],
   },
+  'control.payment_account_unverified_names': {
+    reason: '上線前抄進收款帳戶、查不出是誰填的持有人姓名，只留著備查與還原（migration 0611）。沒有 org_id，網站的連線不得讀',
+    appRw: [],
+  },
   'control.users': {
     reason: '登入帳號，一個 party 一個帳號，帳號可屬多個組織。MIL-103',
     appRw: ['SELECT', 'INSERT'],

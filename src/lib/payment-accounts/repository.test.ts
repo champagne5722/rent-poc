@@ -283,9 +283,9 @@ describe('收款帳戶 repository', () => {
 
   describe('修改', () => {
     it('沒有分錄引用時，持有人與遮罩識別都能改', async () => {
-      const { id } = await register();
+      const { id } = await register({ holderKind: 'other', holderName: '李小華' }, null);
       const result = await inA((tx) =>
-        updatePaymentAccount(tx, id, input({ name: '改名', holderName: '王小明', bankCode: '822', accountLast4: '4444' })),
+        updatePaymentAccount(tx, id, input({ name: '改名', holderKind: 'other', holderName: '王小明', bankCode: '822', accountLast4: '4444' })),
       );
       expect(result).toEqual({ ok: true });
       expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({
@@ -301,14 +301,32 @@ describe('收款帳戶 repository', () => {
       const { id } = await register();
       await inA((tx) => updatePaymentAccount(tx, id, input({ holderKind: 'owner', holderName: '陳屋主' })));
       const cash = (await inA((tx) => listPaymentAccounts(tx))).filter((a) => a.isCash && a.active);
-      expect(cash.map((a) => a.holderName).sort()).toEqual(['王大明', '陳屋主']);
+      // 同一個 party 的兩種身分各有一個；姓名取自同一個來源，請求帶來的「陳屋主」不收
+      expect(cash.map((a) => [a.holderKind, a.holderName]).sort()).toEqual([['lessor', '王大明'], ['owner', '王大明']]);
+    });
+
+    it('持有人是當事人：請求帶來的姓名不存、不算改動，有分錄引用時也照常只改名稱', async () => {
+      const { id } = await register({ holderName: '別處抄來的姓名' });
+      const stored = async () => (await inA((tx) => tx.query(`SELECT holder_name FROM org.payment_accounts WHERE holder_party_id IS NOT NULL AND holder_name IS NOT NULL`))).rows;
+      expect(await stored()).toEqual([]);
+      await referenceInLedger(id);
+      expect(await inA((tx) => updatePaymentAccount(tx, id, input({ name: '改名', holderName: '又一個抄來的' })))).toEqual({ ok: true });
+      expect(await stored()).toEqual([]);
+      expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ name: '改名', holderName: '王大明', locked: true });
+    });
+
+    it('持有人是其他人：有分錄引用後改姓名回 locked', async () => {
+      const { id } = await register({ holderKind: 'other', holderName: '李小華' }, null);
+      await referenceInLedger(id);
+      expect(await inA((tx) => updatePaymentAccount(tx, id, input({ holderKind: 'other', holderName: '王小明' })))).toEqual({ ok: false, error: 'locked' });
+      expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ holderName: '李小華' });
     });
 
     it('有分錄引用後，清單標示 locked；改持有人或遮罩識別回 locked，帳戶不變', async () => {
       const { id } = await register();
       await referenceInLedger(id);
       expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ locked: true });
-      for (const change of [{ holderName: '王小明' }, { holderKind: 'owner' }, { bankCode: '822' }, { accountLast4: '9999' }]) {
+      for (const change of [{ holderKind: 'owner' }, { holderKind: 'other', holderName: '王小明' }, { bankCode: '822' }, { accountLast4: '9999' }]) {
         const result = await inA((tx) => updatePaymentAccount(tx, id, input(change)));
         expect(result, JSON.stringify(change)).toEqual({ ok: false, error: 'locked' });
       }
@@ -352,7 +370,7 @@ describe('收款帳戶 repository', () => {
       const { id } = await register();
       await referenceInLedger(id, orgB);
       expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ locked: false });
-      expect(await inA((tx) => updatePaymentAccount(tx, id, input({ holderName: '王小明' })))).toEqual({ ok: true });
+      expect(await inA((tx) => updatePaymentAccount(tx, id, input({ holderKind: 'owner' })))).toEqual({ ok: true });
     });
 
     it('找不到、別的組織、已停用的帳戶', async () => {
@@ -408,7 +426,9 @@ describe('收款帳戶 repository', () => {
       const colleague = await seedOrgMember(withTx, orgA, '同事');
       const { id } = await register();
       expect(await inA((tx) => updatePaymentAccount(tx, id, input({ holderPartyId: colleague, holderName: '同事' })))).toEqual({ ok: true });
-      expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ holderPartyId: colleague });
+      expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ holderPartyId: colleague, holderName: '同事' });
+      const updated = (await auditActions()).filter((e) => e.action === 'payment_account.update');
+      expect(updated.map((e) => e.payload)).toEqual([{ changed: ['holder_party_id'] }]);
       const cash = (await inA((tx) => listPaymentAccounts(tx))).filter((a) => a.isCash && a.active);
       expect(cash.map((a) => a.holderPartyId).sort()).toEqual([PARTY, colleague].sort());
     });
@@ -429,7 +449,7 @@ describe('收款帳戶 repository', () => {
         db.query(`DELETE FROM control.org_memberships WHERE user_id IN (SELECT id FROM control.users WHERE party_id = $1)`, [leaver]),
       );
       expect(await inA((tx) => updatePaymentAccount(tx, id, input({ name: '離職後改名' })))).toEqual({ ok: true });
-      expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ name: '離職後改名', holderPartyId: leaver });
+      expect(await inA((tx) => getPaymentAccount(tx, id))).toMatchObject({ name: '離職後改名', holderPartyId: leaver, holderName: '離職者' });
     });
 
     it('改成其他人時 party 清空，不檢查請求帶的 party', async () => {

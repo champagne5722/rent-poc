@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
-import type { CaseRec, LeaseCase, ManagementCase, SubleaseCase } from './cases';
+import type { CaseRec, LeaseCase, SubleaseCase } from './cases';
 import type { CaseCode } from './codes';
 import { addDays, type SpecDate } from './dates';
 import { buildOps, runOps } from './seed/chronicle';
@@ -99,27 +99,27 @@ describe.each([
 
   it('代管的押金收進出租人（屋主）的帳戶，代管的租金收進代管業者的帳戶；自管與轉租收進出租人的帳戶', async () => {
     for (const rec of rents()) {
-      const rows = await query<{ purpose: string; kind: string; name: string; party: string; is_lessor: boolean }>(
+      const rows = await query<{ purpose: string; kind: string; name: string; contract_name: string; party: string; is_lessor: boolean }>(
         rec,
-        `SELECT DISTINCT c.purpose, a.holder_kind AS kind, a.holder_name AS name, a.holder_party_id AS party,
+        `SELECT DISTINCT c.purpose, a.holder_kind AS kind, org.org_party_name(a.holder_party_id) AS name, a.holder_party_id AS party,
+                (SELECT k.fields ->> 'landlordName' FROM org.contracts k WHERE k.case_id = c.case_id AND k.status = 'completed' ORDER BY k.id LIMIT 1) AS contract_name,
                 EXISTS (SELECT 1 FROM org.case_members m WHERE m.case_id = c.case_id AND m.relation = 'lessor' AND m.party_id = a.holder_party_id) AS is_lessor
            FROM org.receipt_confirmations c JOIN org.payment_accounts a ON a.id = c.payment_account_id
           WHERE c.case_id = $1 ORDER BY c.purpose`,
       );
-      const hostName = ctx.data.organizations.find((o) => o.code === rec.host)!.name;
       const hostParty = ctx.orgs.get(rec.host)!.admin.partyId;
       const managed = rec.kind === 'lease' && rec.operatingMode === 'managed';
       const rent = rows.filter((r) => r.purpose === 'rent');
       const deposit = rows.filter((r) => r.purpose === 'security_deposit');
       expect([rent.length, deposit.length], rec.code).toEqual([1, 1]);
       if (managed) {
-        const mandate = (ctx.data.cases as readonly CaseRec[]).find((c) => c.code === rec.links.find((l) => l.kind === 'managed_under')!.prerequisite) as ManagementCase;
-        const ownerName = ctx.data.parties.find((p) => p.code === mandate.owners[0])!.name;
-        expect(deposit[0], rec.code).toMatchObject({ kind: 'lessor', name: ownerName, is_lessor: true });
+        // 持有人的姓名取自主辦組織自己合約上的出租人（#1783），不是帳戶另存的一份
+        expect(deposit[0].contract_name, rec.code).toBeTruthy();
+        expect(deposit[0], rec.code).toMatchObject({ kind: 'lessor', name: deposit[0].contract_name, is_lessor: true });
         expect(deposit[0].party, rec.code).not.toBe(hostParty);
-        expect(rent[0], rec.code).toMatchObject({ kind: 'manager', name: hostName, party: hostParty });
+        expect(rent[0], rec.code).toMatchObject({ kind: 'manager', party: hostParty });
       } else {
-        for (const r of [rent[0], deposit[0]]) expect(r, rec.code).toMatchObject({ kind: 'lessor', name: hostName, party: hostParty });
+        for (const r of [rent[0], deposit[0]]) expect(r, rec.code).toMatchObject({ kind: 'lessor', party: hostParty });
       }
     }
   });

@@ -145,7 +145,7 @@ describe('POST /api/payment-accounts', () => {
 describe('PUT /api/payment-accounts/[id]', () => {
   it('沒有分錄引用時可以改持有人與遮罩識別', async () => {
     const { id } = await create();
-    expect((await put(id, body({ holderName: '王小明', accountLast4: '9999' }))).status).toBe(200);
+    expect((await put(id, body({ holderKind: 'other', holderName: '王小明', accountLast4: '9999' }))).status).toBe(200);
   });
 
   it('有分錄引用後改持有人回 409，訊息提示「停用並新增」；只改名稱仍成功', async () => {
@@ -170,7 +170,7 @@ describe('PUT /api/payment-accounts/[id]', () => {
         [newUlid(), kit.orgA, caseId, journalId, `asset.bank.${id}`, newUlid(), `liability.deposit.${caseId}`],
       );
     });
-    const locked = await put(id, body({ holderName: '王小明' }));
+    const locked = await put(id, body({ holderKind: 'other', holderName: '王小明' }));
     expect(locked.status).toBe(409);
     expect((await json(locked)).error).toContain('停用並新增');
     expect((await put(id, body({ name: '只改名稱' }))).status).toBe(200);

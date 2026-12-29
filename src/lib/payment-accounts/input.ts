@@ -26,8 +26,8 @@ export interface PaymentAccountInput {
   /** 使用者看得懂的名稱。 */
   name: string;
   holderKind: HolderKind;
-  /** 持有人姓名或名稱。other 時是持有人本人，其餘是顯示用名稱。 */
-  holderName: string;
+  /** 持有人姓名，只有 other 用。其餘的持有人是當事人，姓名在讀取時決定，請求帶來的不存（migration 0611）。 */
+  holderName?: string;
   /**
    * 持有人的 party，來自持有人選單。請求沒帶時沒有這個欄位。
    * other 沒有 party，帶了也不存。是否為本組織的成員或案件成員，由 repository 檢查。
@@ -61,9 +61,13 @@ export function parsePaymentAccountInput(body: unknown): PaymentAccountInputResu
   }
   const holderKind = raw.holderKind as HolderKind;
 
-  const holderName = text(raw.holderName);
-  if (!holderName) return fail(holderKind === 'other' ? '請填持有人姓名' : '持有人名稱為必填');
-  if (holderName.length > MAX_TEXT_LENGTH) return fail(`持有人名稱不得超過 ${MAX_TEXT_LENGTH} 字`);
+  let holder: { holderName: string } | Record<string, never> = {};
+  if (holderKind === 'other') {
+    const holderName = text(raw.holderName);
+    if (!holderName) return fail('請填持有人姓名');
+    if (holderName.length > MAX_TEXT_LENGTH) return fail(`持有人名稱不得超過 ${MAX_TEXT_LENGTH} 字`);
+    holder = { holderName };
+  }
 
   // 空值視為沒帶。非字串是客戶端寫錯，回 400。字串的內容（是否存在、屬於誰）留給 repository 回 422
   let party: { holderPartyId: string } | Record<string, never> = {};
@@ -79,12 +83,12 @@ export function parsePaymentAccountInput(body: unknown): PaymentAccountInputResu
   if (method === 'cash') {
     if (raw.bankCode != null && raw.bankCode !== '') return fail('現金收取不填銀行代碼');
     if (raw.accountLast4 != null && raw.accountLast4 !== '') return fail('現金收取不填帳號末四碼');
-    return { ok: true, value: { name, holderKind, holderName, ...party, method, bankCode: null, accountLast4: null } };
+    return { ok: true, value: { name, holderKind, ...holder, ...party, method, bankCode: null, accountLast4: null } };
   }
 
   const bankCode = text(raw.bankCode);
   if (!bankCode || !BANK_CODE_PATTERN.test(bankCode)) return fail('銀行代碼需為 3 碼，或含分行的 7 碼數字');
   const accountLast4 = text(raw.accountLast4);
   if (!accountLast4 || !ACCOUNT_LAST4_PATTERN.test(accountLast4)) return fail('帳號末四碼需為 4 碼數字，不要填完整帳號');
-  return { ok: true, value: { name, holderKind, holderName, ...party, method, bankCode, accountLast4 } };
+  return { ok: true, value: { name, holderKind, ...holder, ...party, method, bankCode, accountLast4 } };
 }

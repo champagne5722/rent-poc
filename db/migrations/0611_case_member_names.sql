@@ -14,6 +14,7 @@
 --      org.case_party_name（案件加當事人）與 org.org_party_name（收款帳戶持有人的選單）只負責挑是哪一列，姓名都由它回答。
 --      印在點交證明上的姓名另有規則（簽的人都看得到）：org.case_member_document_name。
 --   5. 點交證明送簽處理中，承租人與共同承租人的成員列和姓名不得改（第 4 段）。
+--   6. 收款帳戶的持有人是當事人時，帳戶不另存姓名，讀取時問 org.org_party_name（第 6 段）。
 --
 -- 既有成員列一列都不改（不觸發成員列的版本紀錄與鏡像）。既有成員的姓名在讀取時取自同一件案件的合約欄位
 -- （主辦組織自己填的甲方、乙方姓名），更正過 email 的沿同一件案件的更正紀錄找回去；既有共同承租人沒有主辦組織自己留下的姓名，
@@ -343,18 +344,20 @@ $$;
 REVOKE ALL ON FUNCTION org.case_party_name(text, text, text, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_party_name(text, text, text, timestamptz) TO app_rw;
 
--- 同一個問題，不指定案件：目前的組織在自己主辦的案件裡怎麼稱呼這個人。給收款帳戶持有人的選單用。
+-- 同一個問題，不指定案件：目前的組織在自己主辦的案件裡怎麼稱呼這個人。給收款帳戶的持有人與選單用。
 -- 逐列問 org.case_member_name（所以合約上的姓名與更正紀錄都算），取第一個不是空白的：現在有效的先、承租人先、起點較晚的先。
--- 都沒有時：他是目前組織的成員才回帳號名稱，否則是空字串。只看目前組織自己的成員列，別的組織填的姓名不會出現。
+-- 都沒有時：他是目前組織的成員，或在目前組織的案件裡沒有成員列（例如離開組織的同事，帳戶還在），回帳號名稱；否則是空字串。
+-- 只看目前組織自己的成員列，別的組織填的姓名不會出現。
 CREATE FUNCTION org.org_party_name(p_party_id text) RETURNS text
 LANGUAGE plpgsql
 STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  v_org    text := current_setting('app.org_id', true);
-  v_member text;
-  v_name   text;
+  v_org     text := current_setting('app.org_id', true);
+  v_member  text;
+  v_name    text;
+  v_in_case boolean;
 BEGIN
   FOR v_member IN
     SELECT m.id FROM org.case_members m WHERE m.org_id = v_org AND m.party_id = p_party_id
@@ -363,10 +366,12 @@ BEGIN
     v_name := org.case_member_name(v_member);
     IF v_name <> '' THEN RETURN v_name; END IF;
   END LOOP;
+  v_in_case := FOUND;
   RETURN coalesce(
     (SELECT a.display_name FROM control.parties a
       WHERE a.id = p_party_id
-        AND EXISTS (SELECT 1 FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id WHERE om.org_id = v_org AND u.party_id = p_party_id)),
+        AND (NOT v_in_case
+             OR EXISTS (SELECT 1 FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id WHERE om.org_id = v_org AND u.party_id = p_party_id))),
     '');
 END
 $$;
@@ -494,3 +499,63 @@ BEGIN
 END
 $$;
 -- certificate-notice:end
+
+-- ============================================================================
+-- 6. 收款帳戶的持有人姓名
+--
+-- 之前：從選單挑持有人時，把當事人的名稱抄進 org.payment_accounts.holder_name，自動補的現金帳戶名稱也帶著它。
+-- 那個名稱可能是別的組織先填的（第 2 段），抄進來之後看不出來源，和目前的姓名相同也不能證明是自己填的。
+-- 現在：
+--   持有人是當事人（holder_party_id 有值）：帳戶不存姓名，讀取時一律問 org.org_party_name，和持有人選單同一個來源。
+--     主辦組織之後補填或更正姓名，帳戶跟著顯示，有分錄引用而鎖定的帳戶也一樣（鎖的是持有人是誰）。
+--   持有人不是當事人（holder_kind 是 other）：姓名是這個組織自己打的，照舊存在 holder_name，不動。
+-- 既有資料：原來的姓名與現金帳戶名稱搬到 control.payment_account_unverified_names 備查。
+-- 帳戶編號、持有人是誰、銀行識別、停用時間、鎖定與分錄都不動。銀行帳戶的名稱是使用者自己打的，也不動。
+
+ALTER TABLE org.payment_accounts ALTER COLUMN holder_name DROP NOT NULL;
+
+-- 查不出來源的持有人姓名，與帶著它的現金帳戶名稱。只留著備查與還原，沒有任何程式讀它。
+-- 誰能讀寫：只有 app_owner。app_rw 沒有任何權限。
+CREATE TABLE control.payment_account_unverified_names (
+  account_id   text PRIMARY KEY,
+  holder_name  text NOT NULL,
+  account_name text NOT NULL,
+  moved_at     timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON control.payment_account_unverified_names FROM PUBLIC, app_rw;
+
+-- 能重跑：已經搬過的不再搬。只印筆數。逐一換組織脈絡（做法同第 5 段），另設 app.home_org_id，讓 org.org_party_name 照主辦組織的規則回答。
+-- 有分錄引用的帳戶不得改持有人欄位（payment_account_before_update）。這裡不是換持有人，所以在這一段停用那個觸發器。
+-- account-names-data:start
+ALTER TABLE org.payment_accounts DISABLE TRIGGER payment_account_before_update;
+DO $$
+DECLARE
+  v_org   record;
+  v_n     integer;
+  v_moved integer := 0;
+BEGIN
+  FOR v_org IN SELECT id FROM control.orgs LOOP
+    PERFORM set_config('app.org_id', v_org.id, true), set_config('app.home_org_id', v_org.id, true);
+    INSERT INTO control.payment_account_unverified_names (account_id, holder_name, account_name)
+    SELECT a.id, a.holder_name, a.name FROM org.payment_accounts a
+     WHERE a.org_id = v_org.id AND a.holder_party_id IS NOT NULL AND a.holder_name IS NOT NULL
+    ON CONFLICT (account_id) DO NOTHING;
+
+    -- 現金帳戶的自動名稱是「<姓名> 現金收取」，換成同一個來源的姓名；沒有姓名時是「現金收取」
+    UPDATE org.payment_accounts a
+       SET holder_name = NULL,
+           name = CASE WHEN a.account_kind = 'cash' AND a.name LIKE '% 現金收取' THEN btrim(left(org.org_party_name(a.holder_party_id), 50) || ' 現金收取') ELSE a.name END
+     WHERE a.org_id = v_org.id AND a.holder_party_id IS NOT NULL AND a.holder_name IS NOT NULL;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    v_moved := v_moved + v_n;
+  END LOOP;
+  PERFORM set_config('app.org_id', '', true), set_config('app.home_org_id', '', true);
+  RAISE NOTICE '收款帳戶：不再存持有人姓名 % 筆', v_moved;
+END
+$$;
+ALTER TABLE org.payment_accounts ENABLE TRIGGER payment_account_before_update;
+-- account-names-data:end
+
+-- 持有人是當事人就不得存姓名，不是當事人就必須有姓名
+ALTER TABLE org.payment_accounts ADD CONSTRAINT payment_accounts_holder_name_source
+  CHECK ((holder_party_id IS NULL) = (holder_name IS NOT NULL));
