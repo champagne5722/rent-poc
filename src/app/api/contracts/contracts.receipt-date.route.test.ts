@@ -364,17 +364,18 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       });
 
       it.each([
-        ['出租人的先到', [LANDLORD, -8], [TENANT, -7]],
-        ['承租人的先到', [TENANT, -7], [LANDLORD, -8]],
-      ] as const)('雙方都填了完成時間，%s：兩位的事件都到了才算有簽約日', async (_label, first, second) => {
+        ['出租人的先到', [LANDLORD, TENANT]],
+        ['承租人的先到', [TENANT, LANDLORD]],
+      ])('雙方都填了完成時間，%s：兩位的事件都到了才算有簽約日', async (_label, [first, second]) => {
+        const signedAt = (email: string) => (email === LANDLORD ? -8 : -7);
         const contract = await sent();
         await deliver('completed', 'Server', -6);
         await legacyFill([LANDLORD, TENANT], -6);
         const lease = await leaseOf(contract);
         await expectMissing(lease);
-        await deliver('signed', ...first);
+        await deliver('signed', first, signedAt(first));
         await expectMissing(lease, '只到一位');
-        await deliver('signed', ...second);
+        await deliver('signed', second, signedAt(second));
         await expectSignedSevenDaysAgo(lease);
       });
 
