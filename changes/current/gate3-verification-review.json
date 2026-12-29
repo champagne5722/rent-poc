@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1748-LAW-BASIS-INTO-SPECS",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "gemini-4-neon",
   "empirical_evidence": [
     {
       "item": "改動只有文件與一支腳本測試",
@@ -71,11 +71,11 @@
   ],
   "senior_pm_perspective": "這張 PR 交的是依據，不是功能。讀的人最需要分得出哪些是法律、哪些是主控選的，以及哪些還沒有律師看過。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "PASS。前輪退回的 5 項必改全部對照法規原文修正到位；改寫的 82 列與新增的 26 列、7 條不適用理由未見新的違法或算錯錢；自動檢查 9 組改壞全部轉紅。原文：https://github.com/champagne5722/rent-poc/pull/1749#issuecomment-8185773680"
   },
   "reconciliation_table": [
     {
