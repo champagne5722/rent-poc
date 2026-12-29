@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1789-LEAVE-ORG-CASE-ACCESS",
-  "spec_summary": "三個判斷各一處。（一）人員身分動資料只有一個入口：withTx 的人員脈絡在型別上必須帶當事人與請求當下的角色，開頭呼叫 control.hold_org_membership，在同一個交易確認並握住；刪除成員資格與改角色的觸發器等握住的人結束。移除或改角色先成立，動作被拒絕並回 401；動作先成立就算數。不確認成員資格的交易只能由五個明確的入口開出（系統工作、沒有人員身分的組織範圍工作、加入、登入紀錄、已成立的工作），自己寫的脈絡編不過，執行期再檢查一次。（二）案件成員列算不算數：規則在 org.case_member_staff_org，讀取政策、資料庫函式與應用程式都經 org.case_member_live 問它；回答之前先握住靠到的成員資格，讀取途中真的看不到時回應和不存在相同。（三）分成好幾個交易的動作以第一次提交為成立點，之後的服務商回報與結果寫回由已成立的工作做完。簽章席位在寫入的同一個交易由觸發器記進 registry.case_seat_basis（哪個組織派的）；指派簽章人員與經紀人之前都先鎖住執業主體並確認仍屬於自己的組織，對不上就拒絕，原本的席位不動。轉租屋主是本人，只有就是舊包租案件記的那一位出租人時照在職關係。查不到依據的列由 registry.case_member_basis_review() 列給平台營運者，共五類，附依據算不算數（不看有效期間，不等於現在讀得到）。更正承租人聯絡方式時只看算數的關係；被同一種關係的舊列擋住時回明確說明，不改寫。規格是議題 #1789 與其中「主控 2026-12-29 第二次退回後的定案」；依據 ADR-0012（組織隔離）、ADR-0016 決議 15、16（案件成員）、ADR-0122（經手紀錄）、P0-02 AC6（移除成員立即失效）。",
+  "spec_summary": "三個判斷各一處。（一）人員身分動資料只有一個入口：withTx 的人員脈絡在型別上必須帶當事人與請求當下的角色，開頭呼叫 control.hold_org_membership，在同一個交易確認並握住；刪除成員資格與改角色的觸發器等握住的人結束。移除或改角色先成立，動作被拒絕並回 401；動作先成立就算數。不確認成員資格的交易只能由五個明確的入口開出（系統工作、沒有人員身分的組織範圍工作、加入、登入紀錄、已成立的工作），自己寫的脈絡編不過，執行期再檢查一次。（二）案件成員列算不算數：規則在 org.case_member_staff_org，讀取政策、資料庫函式與應用程式都經 org.case_member_live 問它；回答之前先握住靠到的成員資格，讀取途中真的看不到時回應和不存在相同。（三）分成好幾個交易的動作以第一次提交為成立點，之後的服務商回報與結果寫回由已成立的工作做完；補抓已簽文件改成先排入待辦，屋主確認代填資料後的轉送謄本是確認的收尾，沒轉成的再確認一次就補送。簽章席位在寫入的同一個交易由觸發器記進 registry.case_seat_basis（哪個組織派的）；指派簽章人員與經紀人之前都先鎖住執業主體並確認仍屬於自己的組織，對不上就拒絕，原本的席位不動。轉租屋主是本人，只有就是舊包租案件記的那一位出租人時照在職關係。查不到依據的列由 registry.case_member_basis_review() 列給平台營運者，共五類，附依據算不算數（不看有效期間，不等於現在讀得到）。更正承租人聯絡方式時只看算數的關係；被同一種關係的舊列擋住時回明確說明，不改寫。規格是議題 #1789，以其中「第三次退回後的定案」為準；依據 ADR-0012（組織隔離）、ADR-0016 決議 15、16（案件成員）、ADR-0122（經手紀錄）、P0-02 AC6（移除成員立即失效）。",
   "out_of_scope": [
     "PR #1747 的另外兩件",
     "免登入連結的收回（#1824）",
@@ -37,9 +37,9 @@
       "conflict_notes": "查關係的地方改問資料庫的同一個判斷，包含更正聯絡方式時「已經是成員」的判斷。讀到一半看不到時回「不存在」，不丟錯。合約文件清單改成一個交易讀完（src/app/api/contracts/[id]/files/route.ts、src/lib/signing-module/progress-in-tx.ts）。"
     },
     {
-      "module": "src/lib/signing-module/module.ts、src/app/api/cases/[id]/repairs/export/route.ts、src/lib/proxy-requests/confirm.ts",
+      "module": "src/lib/signing-module/module.ts、src/app/api/contracts/[id]/files/route.ts、src/app/api/cases/[id]/repairs/export/route.ts、src/lib/proxy-requests/confirm.ts、src/lib/mandate-requests/flows.ts、src/lib/ownership/flows.ts、src/app/api/mandate-requests/[id]/confirm-draft/route.ts",
       "status": "modify",
-      "conflict_notes": "成立之後的認領、服務商回報與結果寫回改用「已成立的工作」入口，稽核仍記發起的人。收件人的規則沒有改，在 #1819。"
+      "conflict_notes": "成立之後的認領、服務商回報與結果寫回改用「已成立的工作」入口，稽核仍記發起的人。收件人的規則沒有改，在 #1819。補抓（手動與下載時）改成排入既有的 outbox 再派送，沒有新表也沒有改 migration；補抓不再能指定種類，回應不再附文件清單。確認代填資料的第二次請求，只有上一次沒轉成時才多回 transcript，其餘情況回應不變。"
     },
     {
       "module": "src/app/api/cases/[id]/ledger/route.ts",

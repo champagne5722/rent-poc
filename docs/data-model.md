@@ -172,7 +172,7 @@
 
 不確認成員資格的組織交易只能由 `src/lib/pg/with-tx.ts` 的明確入口開出脈絡：`systemWork`（排程、派送、服務商回報）、`unattendedOrg`（沒有人員身分的組織範圍工作）、`joiningOrg`（成員資格在這個交易裡建立）、`ownSession`（登入紀錄）、`settledWork`（已成立的工作）。自己寫的常值、轉交的脈絡、呼叫別名都編不過，執行期也被拒絕；用到這些入口的檔案在 `src/lib/pg/org-membership.guard.test.ts` 逐檔登記理由。測試直接準備資料用 `src/lib/pg/test-tx.ts`，正式程式不得引用它或任何測試檔。
 
-分成好幾個交易的動作以第一次提交為成立點：送簽、撤回、重寄是排入的交易提交時，修繕匯出是準備紀錄提交時。成立之後的認領、服務商回報、結果寫回與收尾用 `settledWork`，不因為經手人被移出組織而中斷或少紀錄；經手人的下一個新動作在它自己的第一個交易被拒絕。
+分成好幾個交易的動作以第一次提交為成立點：送簽、撤回、重寄、補抓已簽文件（含下載時的當場補抓）是排入的交易提交時，修繕匯出是準備紀錄提交時，屋主確認代填資料是確認的交易提交時（之後的轉送謄本是它的收尾，沒轉成時再確認一次就補送）。成立之後的認領、服務商回報、結果寫回與收尾用 `settledWork`，不因為經手人被移出組織而中斷或少紀錄；經手人的下一個新動作在它自己的第一個交易被拒絕。
 
 不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`，以及 0535 加的 `org.consent_records.recorded_by_org_id` 與 `org.repair_internal_notes.author_org_id`。別的組織上傳的圖對前一手關上。收款帳戶兩邊都只讀得到自己登錄的，以及自己今天經手的案件用過或設為預設的（`org.handed_over('payment_account')`，0535）。告知同意與修繕的內部備註，兩邊各自只讀得到自己寫的，寫的組織由觸發器核對，不能填別人。入帳與預設帳戶只能用今天的經手方登錄的帳戶，或這件案件用過的帳戶（`org.account_usable_for_case`）。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
 

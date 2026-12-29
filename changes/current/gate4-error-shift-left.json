@@ -141,6 +141,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/pg/with-tx-contract.ts"
+    },
+    {
+      "id": "PE-RENT-17900",
+      "trigger_condition": "把多段動作收進「已成立的工作」時，只列了會改簽署狀態的動作，漏了會覆蓋既有檔案的補抓，與確認提交之後才轉送的謄本；經手人在中間離開，檔案和紀錄對不起來，或確認了卻沒送核對、再按也補不回來（這張 PR 的第三版被審查退回）",
+      "root_cause": "列入口時用動作的名字找（送簽、撤回、重寄），沒有用「先提交、再做外部動作、再寫回」這個形狀找，也沒有問收尾失敗之後誰從哪筆紀錄接手",
+      "category": "P1",
+      "occurrence_count": 2,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts-refetch-removed.pg.test.ts"
     }
   ]
 }
