@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { deskMissingMessage } from '../../scripts/ci/demo-walkthrough-core.mjs';
 import { must, taipeiDate } from '../helpers/business';
-import { chooseOption, visit } from '../helpers/ui';
-import { openLink } from './draft-ui';
+import { chooseOption } from '../helpers/ui';
+import { openLink, visit } from './draft-ui';
 
 // 屋主自租走查（self-rental.walk.ts、self-rental-rules.ts）共用的畫面操作（#1278、#1767）。
 // 只操作畫面，用角色、文字與 label 找元素。每個檢查的錯誤訊息第一行寫中文，摘要與「先失敗」的對照才看得懂。

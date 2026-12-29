@@ -328,6 +328,17 @@ test('改壞模式：示範站走查的 workflow 不得設 WALK_BREAK；走查�
   assert.match(code(await read('e2e/walkthrough/self-rental.walk.ts')), /breakMode\(process\.env\.WALK_BREAK, DEMO \? 'demo' : 'local'\)/);
 });
 
+test('屋主自租的走查開頁後等載入完才動手（#1801）：不直接用 helpers/ui 的 visit，連結不用重試點擊', async () => {
+  for (const file of ['self-rental.walk.ts', 'self-rental-rules.ts', 'self-rental-ui.ts']) {
+    const text = code(await read(`e2e/walkthrough/${file}`));
+    const fromHelpers = text.match(/import \{([^}]*)\} from '\.\.\/helpers\/ui'/)?.[1] ?? '';
+    assert.doesNotMatch(fromHelpers, /\bvisit\b/, `${file} 要用 draft-ui 的 visit`);
+    assert.match(text, /import \{[^}]*\bvisit\b[^}]*\} from '\.\/draft-ui'/, `${file} 要用 draft-ui 的 visit`);
+    assert.doesNotMatch(text, /clickUntil\([^\n]*getByRole\('link'/, `${file} 點連結要用 openLink`);
+    assert.doesNotMatch(text, /getByRole\('link'[^\n;]*\)\.click\(\)/, `${file} 點連結要用 openLink`);
+  }
+});
+
 test('例子：每個改壞的檢查都有正常條件的那一次；9 件事的 33 個例子都有對應的步驟或寫明沒有執行', async () => {
   const main = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   const rules = code(await read('e2e/walkthrough/self-rental-rules.ts'));

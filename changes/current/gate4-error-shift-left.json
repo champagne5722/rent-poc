@@ -21,6 +21,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1767-03",
+      "trigger_condition": "走查在頁面還在載入時就點連結，遇到 #1801 的空白內容區而失敗。第一次只改了直接點連結的地方，漏了用重試點擊的「新增物件」，合併 dev 後在 GitHub Actions 又失敗一次",
+      "root_cause": "逐處修補，沒有在開頁這個共同的入口處理；而且本機先前遇過同一步空白時，沒有查出它也是點連結造成的，就記成直接打開也會空白",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs"
     }
   ]
 }

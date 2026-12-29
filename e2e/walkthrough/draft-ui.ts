@@ -5,6 +5,7 @@ import { formatFullDate } from '../../src/lib/labels/review-period-labels';
 import type { ConditionAnnex } from '../../src/lib/master-lease-annex';
 import type { RepairAnnex } from '../../src/lib/master-lease-annex/types';
 import { fieldId } from '../../scripts/ci/walkthrough-fields.mjs';
+import { visit as visitPage } from '../helpers/ui';
 
 // 五種業務走查（#1278）的草稿續編頁操作：選簽署方式、填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期。
 // 全部走畫面，選擇器依元件原始碼的角色、label 與 id（src/components/contract-draft/）。不呼叫任何寫入的 API。
@@ -34,12 +35,23 @@ export async function waitSaved(page: Page): Promise<void> {
 }
 
 /**
- * 等連結所在的頁面載入完再點，跟一般使用者的速度一樣。
- * 頁面還在載入就點時，後台的內容區有時會一直空白（#1801，產品的問題，另外修）。這裡不重試、不重新整理：等過之後仍然空白就照樣失敗。
+ * 等頁面載入完，跟一般使用者看到畫面才動手的速度一樣。
+ * 頁面還在載入就點連結時，後台的內容區有時會一直空白（#1801，產品的問題，另外修）。這裡不重試、不重新整理：等過之後仍然空白就照樣失敗。
  */
+async function settled(page: Page): Promise<void> {
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+}
+
+/** 換到指定頁面，等載入完才回傳。屋主自租的走查一律用這個，不直接用 helpers/ui 的 visit。 */
+export async function visit(page: Page, path: string): Promise<void> {
+  await visitPage(page, path);
+  await settled(page);
+}
+
+/** 點會換頁的連結：先等所在的頁面載入完。在頁面內換頁之後接著點連結時也要等。 */
 export async function openLink(link: Locator): Promise<void> {
   await link.waitFor({ timeout: 60_000 });
-  await link.page().waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+  await settled(link.page());
   await link.click();
 }
 

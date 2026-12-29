@@ -2,8 +2,8 @@ import { expect, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { ACKNOWLEDGE_LABEL, CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DONE_TITLES } from '../../src/lib/paper-signing/screen-texts';
 import { must, taipeiDate, type Actor } from '../helpers/business';
-import { clickUntil, visit } from '../helpers/ui';
-import { chooseOnline, expectOldReviewDateBlocked, expectReviewCleared, fillFields, finishDraft, missingList, openEditor, openLink, recordReviewDate, waitSaved } from './draft-ui';
+import { clickUntil } from '../helpers/ui';
+import { chooseOnline, expectOldReviewDateBlocked, expectReviewCleared, fillFields, finishDraft, missingList, openEditor, openLink, recordReviewDate, visit, waitSaved } from './draft-ui';
 import {
   decideOnDesk,
   expectInAssets,
@@ -300,7 +300,14 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await dialog.getByRole('button', { name: '新增', exact: true }).click();
   };
   const expectUnit = async (suffix: string) => {
-    await expect(A().getByRole('status').filter({ hasText: `已新增分租單位，後綴 ${suffix}` }), `新增後單位編號是 ${suffix}`).toBeVisible({ timeout: 10_000 });
+    try {
+      await expect(A().getByRole('status').filter({ hasText: `已新增分租單位，後綴 ${suffix}` })).toBeVisible({ timeout: 10_000 });
+    } catch {
+      // GitHub Actions 執行 52585101021 在 0002 失敗過一次，本機重現不出來。把當下的畫面寫進訊息，不看截圖也查得到原因
+      const texts = async (role: 'status' | 'alert') => (await A().getByRole(role).allInnerTexts()).filter((t) => t.trim()).join('、') || '沒有';
+      const open = await A().getByRole('dialog', { name: '新增分租單位' }).isVisible();
+      throw new Error(`新增後單位編號是 ${suffix}：10 秒內沒有出現。畫面的提示：${await texts('status')}；錯誤：${await texts('alert')}；新增的對話框${open ? '還開著' : '已關閉'}`);
+    }
   };
   const units: Example = {
     examples: ['F01-C04-E01'],

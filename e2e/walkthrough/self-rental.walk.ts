@@ -27,8 +27,8 @@ import { isTileUrl } from '../../scripts/ci/map-shots-core.mjs';
 import { newUserContext, signIn } from '../baseline/session';
 import { seedProperty, uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
 import { must, startOwner, taipeiDate, type Actor } from '../helpers/business';
-import { clickUntil, visit } from '../helpers/ui';
-import { chooseOnline, expectSendable, fillFields, finishDraft, openEditor, openLink, placeSignatureBoxes, recordReviewDate, type FieldEntry } from './draft-ui';
+import { clickUntil } from '../helpers/ui';
+import { chooseOnline, expectSendable, fillFields, finishDraft, openEditor, openLink, placeSignatureBoxes, recordReviewDate, visit, type FieldEntry } from './draft-ui';
 import { walkRules } from './self-rental-rules';
 import { CLAIMED_OWNER, expectInAssets, expectInRegistrations, failFirst, fillRegistration, fillTranscript, fillViewing, HOLDER_MASKED, inquiryRow, TRANSCRIPT, verify, type Example, type StepOptions, type Walk } from './self-rental-ui';
 import { loadTarget, type WalkTarget } from './target';
@@ -353,7 +353,8 @@ test(MAIN_TEST, async ({ browser }) => {
     await screenGroup(b, [
       ['1. 資產列表按「新增物件」：登錄物件頁', async () => {
         await visit(on(ownerPage), '/properties');
-        await clickUntil(ownerPage.getByRole('link', { name: '新增物件' }).or(ownerPage.getByRole('button', { name: '新增物件' })).first(), ownerPage.getByRole('heading', { name: '登錄物件' }));
+        await openLink(ownerPage.getByRole('link', { name: '新增物件' }).or(ownerPage.getByRole('button', { name: '新增物件' })).first());
+        await expect(ownerPage.getByRole('heading', { name: '登錄物件' })).toBeVisible({ timeout: 40_000 });
         await expect(ownerPage).toHaveURL(/\/properties\/new/);
       }],
       ['1. 填基本資料與建號', async () => {
