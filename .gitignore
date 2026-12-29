@@ -65,6 +65,8 @@ next-env.d.ts
 
 # E2E（MIL-168）：dev server 的 dist dir、Playwright 的輸出與登入狀態
 /.next-e2e-*/
+# 冒煙的 dev server（scripts/smoke/run-smoke.sh 的 DIST）
+/.next-smoke-*/
 /e2e-results/
 /walkthrough-out/
 /map-shots-out/

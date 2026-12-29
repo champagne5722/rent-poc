@@ -4,6 +4,7 @@
 import dsLayerImports from './ds-layer-imports.mjs';
 import dsNoRawValues from './ds-no-raw-values.mjs';
 import dsPageComposesOnly from './ds-page-composes-only.mjs';
+import dsPrototypeStyle from './ds-prototype-style.mjs';
 import noInlineStyle from './no-inline-style.mjs';
 import uiCardNeedsTitle from './ui-card-needs-title.mjs';
 import uiDetailHeaderNoPrimary from './ui-detail-header-no-primary.mjs';
@@ -26,6 +27,8 @@ export const rentPlugin = {
     // 組合元件只匯入基礎元件（G4），已遷移的頁面只組合（G5，#1130）。
     'ds-layer-imports': dsLayerImports,
     'ds-page-composes-only': dsPageComposesOnly,
+    // 原型頁不自己改官方元件的外觀（#1709）。
+    'ds-prototype-style': dsPrototypeStyle,
     // 頁面結構規則（#277），條目編號對應 backoffice-ui 的 references/checklist.md。
     'ui-list-create-in-header': uiListCreateInHeader,
     'ui-no-nested-card': uiNoNestedCard,

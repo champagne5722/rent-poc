@@ -9,7 +9,7 @@ import { LAWS, type Law, type LawKey } from '@/lib/design-system/prototype-asset
 export default function Basis({ of }: { of?: readonly LawKey[] }) {
   if (!of?.length) return null;
   return (
-    <Collapsible className="flex flex-col items-start gap-2 text-sm">
+    <Collapsible className="flex flex-col items-start gap-2">
       <CollapsibleTrigger asChild>
         <Button type="button" variant="ghost" size="sm">
           依據哪些法律
@@ -17,7 +17,7 @@ export default function Basis({ of }: { of?: readonly LawKey[] }) {
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <dl className="flex flex-col gap-2">
+        <dl className="flex flex-col gap-2 text-sm">
           {of.flatMap((key): readonly Law[] => LAWS[key]).map((law) => (
             <div key={law.name + law.says} className="flex flex-col gap-1">
               <dt className="font-medium">{law.name}</dt>

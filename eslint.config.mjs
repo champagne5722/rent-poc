@@ -63,8 +63,61 @@ const baseImports = ["react", "next/link", "lucide-react", "class-variance-autho
 // blocks：shadcn/ui 官方範例的原始碼（#1222），另有自己的放行清單（officialBlockClasses）。
 export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/blocks/**"];
 
+// 原型頁（#1709）：展示站的頁面檔、主元件、原型自己的業務元件，以及它們的資料檔。
+// 使用者 2026-12-29：「確保都還在 ui 框架中，且有正確使用框架的風格檔，禁止自己改樣式」。
+// 以前只有版型、組合元件與官方範例受 G1 管，原型的內容元件與資料檔可以寫任意值，所以補上。
+// 新的原型元件放在別的資料夾時要加進來；沒加時 src/lib/ui-structure/prototype-style.guard.test.ts 會失敗。
+export const prototypeScope = [
+  "src/app/settings/design-system/**",
+  "src/components/design-system-settings/**",
+  "src/components/asset-prototype/**",
+  "src/components/signature-editor/**",
+  "src/components/paper-confirm/**",
+  "src/lib/design-system/**",
+  // 上面的頁匯入的共用畫面與側欄資料
+  "src/components/public-confirm/**",
+  "src/components/auth/BusyIcon.tsx",
+  "src/components/auth/product-name.ts",
+  "src/components/shell/shell-data.ts",
+  "src/components/shell/use-official-sidebar.ts",
+];
+
+/** 原型範圍的放行名單：只放行列出的類別，其他檢查照舊。 */
+export const prototypeStyleExceptions = [
+  {
+    reason: "品牌色設定頁算滑過色與淡底的混色公式，黑與白是公式的輸入，不是畫面的樣式。",
+    files: ["src/lib/design-system/brand.ts"],
+    rules: { "rent/ds-no-raw-values": ["error", { official: ["#000000", "#ffffff"] }], "rent/ui-no-hardcoded-style": ["error", { allow: 3 }] },
+  },
+  {
+    reason: "路由的動態段 [id]，不是樣式。",
+    files: ["src/lib/design-system/official-shell.ts"],
+    rules: { "rent/ds-no-raw-values": ["error", { official: ["/cases/[id]"] }] },
+  },
+  {
+    reason: "既有的簽名框編輯器（#1536）：簽署人名稱欄固定 11 個字寬，每一列的說明才對齊。改掉會動到簽署畫面，不在 #1709 範圍。",
+    files: ["src/components/signature-editor/SeatSummary.tsx"],
+    rules: { "rent/ds-no-raw-values": ["error", { official: ["w-[11em]"] }] },
+  },
+  {
+    reason: "既有的簽名框編輯器（#1536）：框的位置是使用者拖出來的座標，只能在執行時寫到元素上；框很小，按鈕的左右內距縮小，名字才放得下。",
+    files: ["src/components/signature-editor/EditorPages.tsx"],
+    rules: { "rent/ds-prototype-style": ["error", { allow: ["el.style", "px-1"] }] },
+  },
+  {
+    reason: "既有的紙本簽署確認頁（#1537）：文字連結的按鈕要和上面的字左緣對齊。",
+    files: ["src/components/paper-confirm/OfficialConfirmScreen.tsx"],
+    rules: { "rent/ds-prototype-style": ["error", { allow: ["px-0"] }] },
+  },
+  {
+    reason: "既有的公開確認頁標題（#1537）：標題包一層 h1，把 CardTitle 的字級與字重寫明，值和官方相同。",
+    files: ["src/components/public-confirm/OfficialScreens.tsx"],
+    rules: { "rent/ds-prototype-style": ["error", { allow: ["text-base", "font-medium"] }] },
+  },
+];
+
 // 官方範例原始碼的類別（官方工具裝的 sidebar-07，與 shadcn-ui/ui b37b8de 的 Tasks、dashboard-01 分頁籤），值照原樣所以放行；其他原始值與任意值一律擋（G1）。
-const officialBlockClasses = [
+export const officialBlockClasses = [
   // 官方原檔就有
   "**:data-[slot=badge]:rounded-full",
   "**:data-[slot=badge]:bg-muted-foreground/30",
@@ -181,6 +234,22 @@ const eslintConfig = defineConfig([
     plugins: { rent: rentPlugin },
     rules: { "rent/ds-no-raw-values": "error" },
   },
+  // 原型頁受同一組樣式規則管（#1709）：不寫原始值與任意值、不寫陰影與色碼（含 .ts 資料檔）、官方元件的 className 只管排版。
+  {
+    files: prototypeScope.map((glob) => glob.replace(/\*\*$/, "**/*.{ts,tsx,mjs}")),
+    ignores: ["**/*.test.{ts,tsx,mjs}"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-no-raw-values": "error", "rent/ui-no-hardcoded-style": "error", "rent/ds-prototype-style": "error" },
+  },
+  // 只用官方元件拼出來的原型：自己不得有任何外觀（own）。新的原型元件放進這一段。
+  {
+    files: ["src/components/asset-prototype/**/*.{ts,tsx}", "src/components/design-system-settings/**/*.{ts,tsx}", "src/app/settings/design-system/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-prototype-style": ["error", { own: true }] },
+  },
+  // 原型範圍的放行名單（#1709）。每一項寫理由；多一項、少一項或沒用到，prototype-style.guard.test.ts 都會失敗。
+  ...prototypeStyleExceptions.map(({ files, rules }) => ({ files, plugins: { rent: rentPlugin }, rules })),
   // G4（#1130）：組合元件只匯入基礎元件與語意類別，版型再加組合元件與同目錄的版型。
   {
     files: ["src/components/reui/patterns/**/*.{ts,tsx}"],

@@ -1,0 +1,23 @@
+[
+  {
+    "date": "2026-12-23",
+    "command": "npx shadcn@4.24.1 add sidebar-07 table tabs badge checkbox select popover card empty label alert -c src/components/reui/official -y",
+    "reason": "#1222 外框與資料列表改用官方設定 b27GcrRo 與 sidebar-07（commit 59c316b）"
+  },
+  {
+    "date": "2026-12-23",
+    "command": "npx shadcn@4.24.1 add toggle-group -c src/components/reui/official -y",
+    "reason": "#1222 案件列表原型的狀態切換（commit f575c50）"
+  },
+  {
+    "date": "2026-12-23",
+    "command": "npx shadcn@4.24.1 add alert-dialog item -c src/components/reui/official -y",
+    "reason": "#1353 案件詳情原型的確認對話框與文件項目列（commit d94c121）"
+  },
+  {
+    "date": "2026-12-24",
+    "command": "npx --no-install shadcn add field textarea dialog spinner -c src/components/reui/official",
+    "reason": "#1354 表單原型的欄位、備註、對話框與送出中（commit 4b0077c）",
+    "fingerprint": "8aee6494a99b5c6c"
+  }
+]

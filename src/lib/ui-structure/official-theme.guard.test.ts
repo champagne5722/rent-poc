@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
-import { REUI_THEME_FILE, isTokenRule, parseCssRules, tokenValues } from './reui-theme';
+import { isTokenRule, parseCssRules, tokenValues } from './reui-theme';
 
 // 官方外框的頁（data-official，#1222、ADR-0119）的值等於使用者選的官方設定 b27GcrRo。
 // 依據：使用者 2026-12-23「都先用預設的就好 --preset b27GcrRo」。
@@ -103,15 +103,5 @@ describe('官方外框的頁：主題值照官方設定 b27GcrRo', () => {
   });
 });
 
-describe('ReUI 主題的統一尺寸不套在官方外框的頁', () => {
-  // 改尺寸、字級或字重的元件規則，選擇器必須排除 data-official；只有展示站自己的元件（官方範例沒有）可以不排除
-  const SIZE = /^(height|width|min-height|padding.*|font-size|font-weight|line-height|align-self|grid-row)$/;
-  const OWN_PARTS = /\[data-slot='(breadcrumb-link|field-label|setting-link|item|item-group|filter-bar)'\]|\[data-type='|data-density\]|header:has\(> \[data-slot='sidebar-trigger'\]\)/;
-  const sized = parseCssRules(readRepoFile(REUI_THEME_FILE)).filter((r) => !isTokenRule(r) && r.declarations.some((d) => SIZE.test(d.name)));
-
-  it('官方範例用到的元件，尺寸規則都排除 data-official', () => {
-    expect(sized.length).toBeGreaterThan(10);
-    const leaks = sized.flatMap((r) => r.selector.split(/,\s*\n/)).map((s) => s.trim()).filter((s) => !s.includes(':where(:not(:has([data-official])))') && !OWN_PARTS.test(s));
-    expect(leaks, '這些規則會蓋掉官方元件的尺寸。改法：選擇器開頭寫 :root:has([data-theme=\'reui\']):where(:not(:has([data-official])))').toEqual([]);
-  });
-});
+// 舊外觀（theme-reui.css）不漏進官方頁、風格檔和官方原版的每一處差異：official-differences.guard.test.ts（#1709）。
+// 以前這裡用一份放行的元件名單，把官方也有的 item、item-group 當成專案自己的元件，間距因此被舊外觀改成 0 而沒有擋下。

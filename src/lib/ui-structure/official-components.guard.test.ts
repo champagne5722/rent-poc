@@ -1,7 +1,8 @@
-import { readdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { currentHashes, recordedHashes } from '../../../scripts/ui/official-components.mjs';
+import { currentHashes, fingerprint, hashesOf, installProblems, recordedHashes, recordedInstalls } from '../../../scripts/ui/official-components.mjs';
 import { readRepoFile, stripComments } from './source-scan';
 
 // 官方元件由官方工具安裝，不手抄、不手改（ADR-0119）。
@@ -25,6 +26,53 @@ const minus = (a: Set<string>, b: Set<string>) => [...a].filter((x) => !b.has(x)
 describe('官方元件檔', () => {
   it('和官方工具安裝時一模一樣，沒有手改、多出或少掉的檔', () => {
     expect(currentHashes(), '改法：還原檔案。要換元件時用官方工具安裝，再執行 node scripts/ui/official-components.mjs --update（docs/agents/ui.md「使用官方元件」）').toEqual(recordedHashes());
+  });
+
+  it('涵蓋整個目錄：元件、hook、設定、字型與官方原檔', () => {
+    const files = Object.keys(recordedHashes());
+    for (const file of ['ui/button.tsx', 'hooks/use-mobile.ts', 'theme.css', 'components.json', 'fonts/inter-latin-wght-normal.woff2', 'fixtures/preset-b27GcrRo.css']) expect(files, file).toContain(file);
+  });
+
+  it('雜湊和最後一次安裝的紀錄相同，每一筆寫了官方工具的指令與原因', () => {
+    expect(installProblems(recordedHashes(), recordedInstalls())).toEqual([]);
+  });
+
+  describe('改壞會失敗', () => {
+    /** 複製一份官方目錄，改掉再算雜湊。 */
+    const after = (change: (dir: string) => void) => {
+      const dir = mkdtempSync(join(tmpdir(), 'official-'));
+      try {
+        cpSync(join(process.cwd(), OFFICIAL), dir, { recursive: true });
+        change(dir);
+        return hashesOf(dir);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it('手改元件、改官方原檔、換字型、多一個檔、少一個檔', () => {
+      expect(after(() => {})).toEqual(recordedHashes());
+      for (const file of ['ui/button.tsx', 'fixtures/preset-b27GcrRo.css', 'fonts/inter-latin-wght-normal.woff2', 'theme.css', 'components.json']) {
+        expect(after((dir) => writeFileSync(join(dir, file), 'x')), file).not.toEqual(recordedHashes());
+      }
+      expect(after((dir) => writeFileSync(join(dir, 'ui/my-button.tsx'), 'x'))).not.toEqual(recordedHashes());
+      expect(after((dir) => rmSync(join(dir, 'ui/button.tsx')))).not.toEqual(recordedHashes());
+    });
+
+    it('手改之後只重算雜湊：沒有新的安裝紀錄', () => {
+      const edited = { ...recordedHashes(), 'ui/button.tsx': '0000000000000000' };
+      expect(installProblems(edited, recordedInstalls())).toEqual(['雜湊改了，但沒有新的安裝紀錄']);
+    });
+
+    it('補了紀錄，但不是官方工具的指令，或沒有寫原因', () => {
+      const edited = { ...recordedHashes(), 'ui/button.tsx': '0000000000000000' };
+      const record = (command: string, reason: string) => [...recordedInstalls(), { date: '2026-12-29', command, reason, fingerprint: fingerprint(edited) }];
+      expect(installProblems(edited, record('手動改了圓角', '按鈕要方一點才好看'))).toHaveLength(1);
+      expect(installProblems(edited, record('npx --no-install shadcn add button', ''))).toHaveLength(1);
+      expect(installProblems(edited, record('npx --no-install shadcn add button --overwrite', '升級按鈕元件'))).toHaveLength(1);
+      expect(installProblems(edited, record('npx --no-install shadcn add button', '升級按鈕元件'))).toEqual([]);
+      expect(installProblems(edited, [])).toEqual(['沒有安裝紀錄']);
+    });
   });
 
   it('專用目錄的設定是使用者選的樣式，裝進專用目錄', () => {
