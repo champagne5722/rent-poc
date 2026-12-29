@@ -74,9 +74,9 @@
       "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52418788109，commit d39b5c8。結論通過。static、image、slop、usability、check 通過；12 個測試分片共 1,252 個測試檔通過、1 個略過，28,708 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 108 個檔 2,079 項，沒有跳過。deploy、refill、acceptance 略過（分支不是 demo）。同一個 commit 在 PR 上的 script-tests（整組 node 與 shell 測試）也通過。之後只改 changes/"
     },
     {
-      "item": "npm run verify 的型別檢查、有關的測試與 lint（node 測試那一步另外跑）",
+      "item": "npm run verify",
       "status": "verified",
-      "proof_ref": "commit d39b5c8，本機真實 PostgreSQL 16。型別檢查通過；有關的 662 個測試檔 15,208 項通過、7 項略過；改到的 432 個檔 lint 通過。這一次腳本的總結果是 RESULT run=1：node 測試那一步沒有跑起來，因為腳本把系統路徑排在前面，先找到容器裡的 Node 22，它不認得測試用的旗標；前三步也因此是在 Node 22 上跑的。同一組 node 測試改用 Node 26 單獨跑：1,252 項，1,247 通過、0 失敗、5 略過"
+      "proof_ref": "通過（RESULT run=0，commit d39b5c8，本機 Node 26、真實 PostgreSQL 16）。型別檢查通過；有關的 662 個測試檔 15,208 項通過、7 項略過；node 測試 1,252 項，1,247 通過、0 失敗、5 略過；改到的 432 個檔 lint 通過。第一次因為腳本先找到容器裡的 Node 22，node 測試那一步沒有跑起來（RESULT run=1）；把路徑指到 Node 26 之後整個重跑才通過。有關的測試檔多，要把時間與記憶體的上限調高才跑得完"
     }
   ],
   "senior_pm_perspective": "使用者看得到的結果：人一離開公司，登入之後立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常；被改了角色的人，手上用舊角色送出的請求會被拒絕，重新整理就好。同事離開時送到一半的簽署與寄到一半的匯出不會留下爛攤子，已經成立的照樣做完並留紀錄。要讓使用者知道的代價：離開的人先前拿到的免登入連結這張沒有收回（#1824），通知的收件人在 #1819，這兩張完成之前不能對外說「離開就什麼都碰不到」；沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；一個人是上千件案件的成員時，清單比原本慢（126 毫秒對 13 毫秒）。",
@@ -146,6 +146,11 @@
     {
       "ceo_requirement": "完整 CI（手動、不部署）在最後的程式 commit 全過",
       "delivered_evidence": "52418788109（d39b5c8）",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "npm run verify",
+      "delivered_evidence": "RESULT run=0（d39b5c8，Node 26）。第一次在 Node 22 上跑，node 測試那一步沒有跑起來，重跑才通過",
       "status": "pass"
     },
     {
