@@ -71,7 +71,7 @@
     {
       "item": "手動的完整 CI（不部署）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52418788109，commit d39b5c8。結論通過。static、image、slop、usability、check 通過；12 個測試分片共 1,252 個測試檔通過、1 個略過，28,708 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 108 個檔 2,079 項，沒有跳過。deploy、refill、acceptance 略過（分支不是 demo）。同一個 commit 在 PR 上的 script-tests（整組 node 與 shell 測試）也通過。之後只改 changes/"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52440649249，commit a0577cb（併入最新的 dev 之後；dev 這段期間只多了 #1820、#1822，沒有動到這張改的程式）。結論通過。static、image、slop、usability、check 通過；12 個測試分片共 1,253 個測試檔通過、1 個略過，28,724 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 108 個檔 2,079 項，沒有跳過。deploy、refill、acceptance 略過（分支不是 demo）。同一個 commit 在 PR 上的 script-tests（整組 node 與 shell 測試）也通過。併入 dev 之前的 d39b5c8 是 52418788109，也通過。之後只改 changes/"
     },
     {
       "item": "npm run verify",
@@ -145,7 +145,7 @@
     },
     {
       "ceo_requirement": "完整 CI（手動、不部署）在最後的程式 commit 全過",
-      "delivered_evidence": "52418788109（d39b5c8）",
+      "delivered_evidence": "52440649249（a0577cb，併入最新 dev 之後）；併入之前是 52418788109（d39b5c8）",
       "status": "pass"
     },
     {
