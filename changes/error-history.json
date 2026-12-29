@@ -191,6 +191,16 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-store/party-names.pg.test.ts",
       "check_scope": "用網站的連線逐表、逐函式查主辦組織填的姓名，含中途切換組織的交易與直接寫入。只守這一種資料；別的「只給某個組織看」的資料要各自加同樣的掃描。"
+    },
+    {
+      "id": "PE-RENT-1816",
+      "trigger_condition": "PermissionRequest hook 用 git rev-parse --show-toplevel 依工作目錄找腳本；工作目錄在另一個放了同路徑腳本的 repo 時執行那一支，它能回傳放行",
+      "root_cause": "沿用同一設定檔其他 hook 的找腳本寫法，沒有考慮這個事件的輸出能放行；原測試只在 repo 根目錄執行",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
     }
   ]
 }
