@@ -12,6 +12,8 @@ import CaseDocumentActions from './CaseDocumentActions';
 import CaseLessorNotice from './CaseLessorNotice';
 import CaseMainActions, { hasPrimaryAction } from './CaseMainActions';
 import CaseMandateEnd from './CaseMandateEnd';
+import CaseRelease, { CaseOwnerActions } from './CaseRelease';
+import { PendingCancelPeriods } from './settlement/CaseCancelPeriods';
 import CaseMembers from './CaseMembers';
 import { CASE_DETAIL_TEXT, caseDetailBlocks, type CaseDetailLinks } from '@/lib/case-detail/detail-blocks';
 import type { CaseDetailItem, CaseDetailView } from '@/lib/case-detail/view';
@@ -95,6 +97,20 @@ function OverviewExtra({ detail, mainActions }: { detail: CaseDetailView; mainAc
           canCorrectEmail={detail.canCorrectMemberEmail === true}
           consent={detail.consentDelivery?.applicable === true ? detail.consentDelivery : null}
         />
+      )}
+      {/* 結束此案件（#1784）：退租中、委託已失效。還有沒取消的應收期別而且輪到管理員代屋主取消時，上面多一區取消（元件自己讀 API 判定） */}
+      {host && detail.release && (
+        <>
+          <PendingCancelPeriods caseId={detail.id} />
+          <CaseRelease caseId={detail.id} view={detail.release} />
+        </>
+      )}
+      {/* 屋主的入口（#1784）：出租人在退租中與結算中。輪到屋主取消時這一頁就能取消（元件自己讀 API 判定），結束與結算到屋主的案件頁 */}
+      {!host && detail.ownerActions && (
+        <>
+          <PendingCancelPeriods caseId={detail.id} />
+          <CaseOwnerActions href={detail.ownerActions.href} />
+        </>
       )}
       {host && detail.mandateEnd && <CaseMandateEnd caseId={detail.id} view={detail.mandateEnd} />}
       {host && detail.abandon && <CaseAbandon caseId={detail.id} view={detail.abandon} />}

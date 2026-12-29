@@ -114,14 +114,14 @@ export type CaseInput =
   /** 業者記錄點交證明在系統外完成（MIL-254）。與 complete_move_out_inspection 同一個轉移，事件多一個固定的 via，說明走哪一條路。 */
   | { type: 'complete_move_out_certificate_external' }
   | { type: 'advance_after_notice'; noticeNote: string }
-  /** 屋主記錄包租案件已結束（MIL-257）。租期已過、沒有進行中的轉租等條件由資料函式判定，純函式只管狀態與案件種類。 */
-  | { type: 'release_master_lease' }
-  /** `endSource` 是結束的來源（#1556，src/lib/case-end-source）。記進結案事件；沒有時（發起退租沒填原因）不寫這個欄位。 */
+  /** 屋主記錄包租案件已結束（MIL-257）。租期已過、沒有進行中的轉租等條件由資料函式判定，純函式只管狀態與案件種類。
+   * `endSource` 是結束的來源（#1556，src/lib/case-end-source）。三個結案的輸入都記進結案事件；沒有時（沒有有效的發起退租，或沒填原因）不寫這個欄位。 */
+  | { type: 'release_master_lease'; endSource?: CaseEndSource | null }
   | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null; endSource?: CaseEndSource | null }
   | { type: 'terminate_mandate'; reason: string }
   // 系統轉移
   | { type: 'mandate_expired' }
-  | { type: 'handover_effective'; handoverId: string; effectiveDate: string };
+  | { type: 'handover_effective'; handoverId: string; effectiveDate: string; endSource?: CaseEndSource | null };
 
 export type CaseInputType = CaseInput['type'];
 
@@ -363,16 +363,16 @@ function decideLease(
       const payload = { handoverId: input.handoverId, effectiveDate: input.effectiveDate };
       return {
         state: 'closed',
-        event: buildCaseEvent('handed_over', now, { ...payload, unsettledReason: input.handoverId }),
+        event: buildCaseEvent('handed_over', now, { ...payload, unsettledReason: input.handoverId, ...endSourcePayload(input.endSource) }),
         outbox: [{ type: 'audit_unsettled_close', caseId: snapshot.id, reason: input.handoverId }],
       };
     }
     case 'release_master_lease': {
       // 只適用包租案件（MIL-257）。事件沿用 closed（資料庫的事件類型 CHECK 不動），不沿用 handed_over：它的標籤是「移交生效」。
-      // payload 固定，不放使用者輸入。沒有 outbox：包租案件的押金與結算不在平台內，無法判定有沒有未結事項
+      // payload 只有固定的 via 與結束的來源，不放使用者輸入。沒有 outbox：包租案件的押金與結算不在平台內，無法判定有沒有未結事項
       if (snapshot.caseKind !== 'master_lease') return null;
       if (state !== 'active' && state !== 'move_out' && state !== 'settling') return null;
-      return decision('closed', 'closed', now, { via: 'owner_release' });
+      return decision('closed', 'closed', now, { via: 'owner_release', ...endSourcePayload(input.endSource) });
     }
     case 'terminate_mandate':
     case 'mandate_expired':
@@ -383,6 +383,9 @@ function decideLease(
 function variantOf(snapshot: LeaseCaseSnapshot) {
   return caseRuleVariantOf({ caseKind: snapshot.caseKind, businessType: snapshot.businessType });
 }
+
+/** 結案事件裡的結束來源。沒有來源時不寫這個欄位。 */
+const endSourcePayload = (endSource: CaseEndSource | null | undefined): Record<string, string> => (endSource ? { endSource } : {});
 
 function decideClose(
   snapshot: LeaseCaseSnapshot,
@@ -398,7 +401,7 @@ function decideClose(
     returnProofIncomplete: isManagerOperated(variantOf(snapshot)) && unsettled.returnProofIncomplete,
   };
   const hasUnsettled = Object.values(items).some(Boolean);
-  const source: Record<string, string> = endSource === null ? {} : { endSource };
+  const source = endSourcePayload(endSource);
   if (!hasUnsettled) return decision('closed', 'closed', now, { ...items, unsettledReason: null, ...source });
 
   const reason = unsettledReason?.trim() ?? '';
