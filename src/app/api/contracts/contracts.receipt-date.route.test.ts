@@ -1,14 +1,20 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createContractSubscriber } from '@/lib/contract-signing';
 import { DATA_DIR } from '@/lib/db';
+import { getFileStore } from '@/lib/file-store';
 import { verifyProperty } from '@/lib/ownership/test-kit';
 import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
 import { withTx } from '@/lib/pg/database';
+import { insertRawReceipt } from '@/lib/pg/receipt-limits-test-kit';
 import { actAs, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { taipeiDateOf } from '@/lib/review-period';
 import { contractSubject, signing } from '@/lib/signing-module';
+import { createDottedSignProvider } from '@/lib/signing-module/dottedsign-adapter';
+import { createSigningModule } from '@/lib/signing-module/module';
 import { GET as getLedger } from '../cases/[id]/ledger/route';
 import { POST as postReceipt } from '../cases/[id]/receipts/route';
 import { POST as advanceContract } from '../mock/advance/route';
@@ -190,6 +196,108 @@ describe('入帳日的下限：從簽約走到登錄入帳（#1721）', () => {
       const lease = await confirmedOnPaper(day(-400), day(100), day(-410));
       await refused(await receive(lease, day(-411)), 400, refusedBefore(day(-410), 'signed_on'));
       await ok(await receive(lease, day(-410)), 201);
+    });
+  });
+
+  // 事件都經點點簽的 webhook 入口（驗簽、寫進 inbox、套用），不直接寫處理狀態。
+  // 出租人 8 天前簽、承租人 7 天前簽、4 天前起租，所以簽約日是 7 天前。
+  describe('點點簽：簽約日只採通過時間檢查、對得到同一位簽署人的簽署事件（#1793 第三次盲審）', () => {
+    const SECRET = 'receipt-date-secret';
+    const [LANDLORD, TENANT] = ['landlord@example.com', 'tenant@example.com'];
+    const at = (days: number) => new Date(Date.now() + days * 86_400_000);
+    const dotted = createSigningModule({
+      provider: createDottedSignProvider({ request: async () => ({ data: { task_id: 346 } }), clientSecret: SECRET }),
+      subscribers: { contract: createContractSubscriber() },
+      files: getFileStore('signed-document'),
+    });
+    const deliver = async (action: 'signed' | 'completed', email: string, days: number) => {
+      const body = JSON.stringify({ resource_id: 346, resource_type: 'task', action_name: action, event_email: email, event_datetime: Math.floor(at(days).getTime() / 1000) });
+      const ack = await dotted.ingestWebhook(body, new Headers({ signature: crypto.createHmac('sha256', SECRET).update(body).digest('hex') }));
+      expect(ack.status).toBe(200);
+      return ack.body;
+    };
+    const IGNORED = { ok: true, ignored: true };
+
+    /** 9 天前送簽。案件與合約的建立時間也要早於事件，用擁有者的身分改到 10 天前。 */
+    async function sent(): Promise<{ id: string; caseId: string }> {
+      const contract = await draft(day(-4), day(360));
+      await kit.asOwner(async (pg) => {
+        await pg.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+        for (const [table, id] of [['contracts', contract.id], ['cases', contract.caseId]]) {
+          await pg.exec(`ALTER TABLE org.${table} DISABLE TRIGGER USER`);
+          await pg.query(`UPDATE org.${table} SET created_at = $2 WHERE id = $1`, [id, at(-10)]);
+          await pg.exec(`ALTER TABLE org.${table} ENABLE TRIGGER USER`);
+        }
+        await pg.query(`SELECT set_config('app.org_id', '', false)`);
+      });
+      const pdf = { fileName: '租賃合約', pdf: new Uint8Array([37, 80, 68, 70]), pageSize: { width: 595.28, height: 841.89 } };
+      const signers = [
+        { role: 'party_a' as const, name: '林房東', email: LANDLORD, signatureFields: [] },
+        { role: 'party_b' as const, name: '王租客', email: TENANT, signatureFields: [] },
+      ];
+      await kit.asSeed(() => dotted.send(contractSubject(contract.id), pdf, signers, { at: at(-9) }));
+      return contract;
+    }
+    /** 既有的一筆：出租人簽了、承租人還沒簽的那一天入帳。規則裝好之前才寫得進去，所以寫的時候關掉觸發器。 */
+    async function existingReceiptBeforeSigning(lease: Lease) {
+      const triggers = (state: 'DISABLE' | 'ENABLE') => kit.asOwner((pg) => pg.exec(`ALTER TABLE org.receipt_confirmations ${state} TRIGGER receipt_confirmations_limits`));
+      await triggers('DISABLE');
+      await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => insertRawReceipt(tx, { ...lease, valueDate: day(-8) }));
+      await triggers('ENABLE');
+    }
+    const inventory = () =>
+      withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+        Object.fromEntries((await tx.query<{ category: string; n: number }>('SELECT category, n::int AS n FROM org.receipt_limit_violations() WHERE n > 0')).rows.map((r) => [r.category, r.n])),
+      );
+
+    it('已經有有效的簽署時間：晚到、時間不同的事件不能把簽約日改早或改晚，入帳與盤點都一樣', async () => {
+      const contract = await sent();
+      await deliver('signed', LANDLORD, -8);
+      await deliver('signed', TENANT, -7);
+      await deliver('completed', 'Server', -7);
+      const lease = await leaseOf(contract);
+      await existingReceiptBeforeSigning(lease);
+
+      const check = async (label: string) => {
+        expect([(await receive(lease, day(-8))).status, await inventory()], label).toEqual([400, { value_date_before_lease: 1 }]);
+        await ok(await receive(lease, day(-7)), 201);
+      };
+      await check('只有正常的事件');
+      expect(await deliver('signed', TENANT, -30)).toEqual(IGNORED);
+      await check('時間早於送簽，沒有通過時間檢查');
+      expect(await deliver('signed', TENANT, -8.5)).toEqual(IGNORED);
+      await check('時間有效但比較早');
+      expect(await deliver('signed', TENANT, -2)).toEqual(IGNORED);
+      await check('時間有效但比較晚');
+      expect(await deliver('signed', 'someone-else@example.com', -8.5)).toEqual(IGNORED);
+      await check('不是這件的簽署人');
+    });
+
+    it('全部完成先到：時間無效的事件不算，照樣請人補；有效的事件晚到後補得上，重送同一內容不受影響', async () => {
+      const contract = await sent();
+      await deliver('signed', LANDLORD, -8);
+      await deliver('completed', 'Server', -6);
+      const lease = await leaseOf(contract);
+      await existingReceiptBeforeSigning(lease);
+      const missing = async () => {
+        const res = await receive(lease, day(-5));
+        expect([res.status, (await json(res)).code, await inventory()]).toEqual([409, 'signing_date_missing', { signing_date_missing: 1 }]);
+      };
+      await missing();
+      // 時間早於送簽：處理失敗，留在 inbox 重試，用完次數為止
+      expect(await deliver('signed', TENANT, -30)).toEqual({ ok: true, queued: true });
+      await missing();
+      let result = await dotted.drainInbox(10);
+      while (result.some((r) => r.kind === 'failed' && r.status === 'pending')) result = await dotted.drainInbox(10);
+      expect(result).toMatchObject([{ kind: 'failed', status: 'dead' }]);
+      await missing();
+
+      for (const attempt of ['晚到', '重送']) {
+        expect(await deliver('signed', TENANT, -7), attempt).toEqual(IGNORED);
+        await refused(await receive(lease, day(-8)), 400, refusedBefore(day(-7), 'signed_on'));
+        await ok(await receive(lease, day(-7)), 201);
+        expect(await inventory()).toEqual({ value_date_before_lease: 1 });
+      }
     });
   });
 });
