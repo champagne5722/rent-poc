@@ -70,7 +70,7 @@
     {
       "module": "changes/error-history.json",
       "status": "modify",
-      "conflict_notes": "只結轉：dev 上沒有帶進來的 PE-RENT-1811、PE-RENT-1820 到 1823。既有的條目沒有改。"
+      "conflict_notes": "只結轉：dev 上沒有帶進來的 PE-RENT-1811，以及 dev 上一張（PR 1805）第 4 關的 PE-RENT-082、PE-RENT-17841 到 17847。既有的條目沒有改。"
     },
     {
       "module": "scripts/workbench/business-draft.json",

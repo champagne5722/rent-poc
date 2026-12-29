@@ -11,6 +11,8 @@ export interface SettlementReadResult {
   unsettledReasonRequired?: boolean;
   /** 能不能取消應收期別：有授權而且案件在結算中（#1182）。要和 terminationDate 一起判斷。 */
   canCancelPeriods?: boolean;
+  /** 這次取消是業者的管理員代使用代辦帳號、不能登入的屋主做的（#1784）。 */
+  cancelForOwner?: boolean;
   /** 提前終止的終止日（YYYY-MM-DD）；到期或沒有記錄是 null（#1182）。 */
   terminationDate?: string | null;
 }
@@ -41,7 +43,7 @@ export async function getSettlement(caseId: string): Promise<GetSettlementResult
   }
   if (!res.ok) return { ok: false, status: res.status };
   try {
-    const json = (await res.json()) as { data?: SettlementRecord | null; meta?: { canClose?: boolean; unsettledReasonRequired?: boolean; canCancelPeriods?: boolean; terminationDate?: unknown } };
+    const json = (await res.json()) as { data?: SettlementRecord | null; meta?: { canClose?: boolean; unsettledReasonRequired?: boolean; canCancelPeriods?: boolean; cancelForOwner?: boolean; terminationDate?: unknown } };
     const meta = json.meta;
     return {
       ok: true,
@@ -50,6 +52,7 @@ export async function getSettlement(caseId: string): Promise<GetSettlementResult
         canClose: meta?.canClose === true,
         unsettledReasonRequired: meta?.unsettledReasonRequired === true,
         canCancelPeriods: meta?.canCancelPeriods === true,
+        cancelForOwner: meta?.cancelForOwner === true,
         terminationDate: typeof meta?.terminationDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(meta.terminationDate) ? meta.terminationDate : null,
       },
     };

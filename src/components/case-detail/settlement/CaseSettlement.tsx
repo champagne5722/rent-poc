@@ -84,13 +84,13 @@ export function SettlementBody({ caseId, caseState, load, submit, today, notice 
   if (load.canClose) {
     return (
       <div className="flex flex-col gap-8">
-        {cancelDate && <CaseCancelPeriods key={cancelDate} caseId={caseId} terminationDate={cancelDate} />}
+        {cancelDate && <CaseCancelPeriods key={cancelDate} caseId={caseId} terminationDate={cancelDate} forOwner={load.cancelForOwner === true} />}
         <CloseForm submit={submit} reasonRequired={load.unsettledReasonRequired === true || submit.reasonRequiredByServer} today={today} />
       </div>
     );
   }
   if (cancelDate) {
-    return <CaseCancelPeriods key={cancelDate} caseId={caseId} terminationDate={cancelDate} />;
+    return <CaseCancelPeriods key={cancelDate} caseId={caseId} terminationDate={cancelDate} forOwner={load.cancelForOwner === true} />;
   }
   const reason = caseState === 'settling' ? SETTLEMENT_TEXT.noPermission : caseState === 'closed' ? SETTLEMENT_TEXT.closedWithoutRecord : SETTLEMENT_TEXT.notYetSettling;
   return (
