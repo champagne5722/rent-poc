@@ -67,6 +67,17 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/prepaid-termination-paths.route.test.ts",
       "check_scope": "晚於迄日與早於起日，乘上結算、結束代管租賃、結束包租共六種，從 route 驗狀態碼、原因、狀態、履歷與帳。案件沒有租期也沒有任何期別時沒有範圍可以比，不擋。"
+    },
+    {
+      "id": "PE-RENT-17846",
+      "trigger_condition": "判斷兩筆紀錄「相不相同」時比整份內容：只差不被採用的附帶欄位（包租的知悉日與通知期限）也當成有分歧，正常更正過的舊案件被擋下，沒有人能取消期別或結案。",
+      "root_cause": "保守的規則只驗「該擋的有沒有擋」，沒有驗「不該擋的有沒有被擋」；測試的事件內容是手寫的簡化版，沒有正式入口會寫的附帶欄位，所以看不出來。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-ledger/move-out-source.test.ts",
+      "check_scope": "對照表逐欄列出不同時的結果；prepaid-termination-paths 的路由測試用正式的發起與取消退租產生事件，再走每一個結案入口。只守 org.case_move_out；之後新增會影響帳或履歷的欄位時，不會自動要求加進比較的項目。"
     }
   ]
 }
