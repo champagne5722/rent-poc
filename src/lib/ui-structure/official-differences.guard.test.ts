@@ -57,9 +57,11 @@ function diff(ours: string, official: string): { tokens: Found[]; rules: Found[]
   }
   for (const [name, value] of b) if (!a.has(name)) tokens.push({ kind: 'omitted', name, official: value });
   const label = (s: { name: string; body: string | null }) => (s.name === '@font-face' ? `@font-face ${tokensOf(s.body).get('font-family')}` : s.name);
+  // 字型名稱已經在 label 裡，內容不重複寫。宣告的字型和 label 不同時照樣留在內容裡
+  const content = (s: { name: string; body: string | null }) => (s.name === '@font-face' ? declarationsOf(s.body ?? '').filter((d) => `@font-face ${d.replace(/^font-family: /, '')}` !== label(s)).join('; ') : (s.body ?? undefined));
   const rules: Found[] = [
     ...theirs.filter((s) => s.name !== ':root').map((s): Found => ({ kind: 'omitted', name: label(s) })),
-    ...mine.filter((s, i) => s.name !== ROOT || mine.findIndex((x) => x.name === ROOT) !== i).map((s): Found => ({ kind: 'added', name: label(s), ours: s.body ?? undefined })),
+    ...mine.filter((s, i) => s.name !== ROOT || mine.findIndex((x) => x.name === ROOT) !== i).map((s): Found => ({ kind: 'added', name: label(s), ours: content(s) })),
   ];
   const names = declarationsOf(mine.find((s) => s.name === ROOT)?.body ?? '').map((d) => d.slice(0, d.indexOf(':')));
   return { tokens, rules, repeated: names.filter((n, i) => names.indexOf(n) !== i) };
@@ -114,6 +116,8 @@ describe('風格檔 theme-official.css 和官方原版', () => {
       ['改規則的內容', 'color: inherit;', 'color: blue;'],
       ['改規則的範圍', ":not(:disabled) {", ' {'],
       ['加一段 @media', '/* 根字級', '@media (min-width: 1px) { [data-official] { color: red; } }\n/* 根字級'],
+      ['換字型的名稱', "'Inter Variable';\n  font-style", "'Other';\n  font-style"],
+      ['換字型檔', 'inter-latin-wght-normal.woff2', 'other.woff2'],
       ['匯入另一個樣式檔', '@font-face {', "@import './mine.css';\n@font-face {"],
     ])('%s', (_name, from, to) => {
       expect(changed(from, to)).toBe(true);

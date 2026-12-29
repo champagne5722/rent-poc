@@ -67,7 +67,7 @@ export const RULE_DIFFERENCES: readonly Difference[] = [
   { kind: 'omitted', name: '@theme inline', reason: '由 reui.css 寫同一組對照（測試逐項比對）' },
   { kind: 'omitted', name: '.dark', reason: '沒有深色模式' },
   { kind: 'omitted', name: '@layer base', reason: '後台不載入 preflight。邊線色與焦點色由 reui.css 給同樣的預設值，底色、字色與字型由根容器與下面的規則給' },
-  { kind: 'added', name: "@font-face 'Inter Variable'", ours: "font-family: 'Inter Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('./official/fonts/inter-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD", reason: '官方設定的字型是 Inter。官方範例由 next/font 載入，這裡把字型檔放在專案裡' },
+  { kind: 'added', name: "@font-face 'Inter Variable'", ours: "font-style: normal; font-display: swap; font-weight: 100 900; src: url('./official/fonts/inter-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD", reason: '官方設定的字型是 Inter。官方範例由 next/font 載入，這裡把字型檔放在專案裡' },
   { kind: 'added', name: `${ROOT}, ${ROOT} body`, ours: 'font-size: var(--official-root-size); line-height: var(--ui-line-height); font-family: var(--official-font)', reason: '後台全站的 html 與 body 是 14px 與系統字型，官方頁寫回官方的樣子' },
   { kind: 'added', name: `${ROOT} [data-official]`, ours: 'font-family: var(--official-font)', reason: 'antd 的外層容器自己寫了字型，要再寫一次才蓋得過' },
   { kind: 'added', name: `${ROOT} :is([data-official], [data-slot$='-content']) a`, ours: 'color: inherit', reason: 'antd 的全站樣式把連結染色。官方的連結字色由元件決定' },

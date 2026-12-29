@@ -69,7 +69,7 @@
       "proof_ref": "還沒有。"
     }
   ],
-  "senior_pm_perspective": "這張保證的是「樣本就是做得出來的畫面，而且改樣式會被擋」，不保證排法好用；排法之後再迭代。",
+  "senior_pm_perspective": "這張保證的是「樣本就是做得出來的畫面，而且改樣式會被擋」，不保證排法好用；排法之後再迭代。設計項目共 6 項（PR 的「裡面有什麼」表），每一項都對得到上面使用者原話的四句之一，沒有對不到的，所以比例是 1。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -103,6 +103,6 @@
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": null
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }
