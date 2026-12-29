@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1784-PREPAID-TERMINATION",
-  "spec_summary": "取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金，分錄記在原本的入帳日。入帳確認與取消鎖同一列案件；取消另外先鎖委託管理案件，鎖到之後再判斷一次誰能取消。哪一筆發起退租有效只有一個判斷（資料庫函式 org.case_move_out，0631）：有寫入序號的看序號；上線前的舊事件能確定先後的照實判斷，確定不了的待人確認。終止日、結束原因、結案事件的來源、租賃單位履歷都呼叫它。結算與結束此案件遇到終止日之後沒取消的期別，或終止紀錄讀不出來，一律先擋下並說明。誰能取消寫成一份規則（cancel-authority.ts）；屋主能不能登入操作只有一個判斷（registry.case_lessor_sign_in）；讀取與送出照同一個順序判斷。",
+  "spec_summary": "取消應收期別時，配在被取消期別上的租金同一個交易轉回預收租金，分錄記在原本的入帳日。入帳確認與取消鎖同一列案件；取消另外先鎖委託管理案件，鎖到之後再判斷一次誰能取消。哪一筆發起退租有效只有一個判斷（資料庫函式 org.case_move_out，0631）：有寫入序號的看序號；上線前的舊事件能確定先後的照實判斷，確定不了的待人確認。終止日、結束原因、結案事件的來源、租賃單位履歷都採它，不看從哪個出口結案；誰從哪個出口結案留在結案事件與稽核。終止日不在租期內時，不管有沒有期別要取消，都在寫入前擋下。結算與結束此案件遇到終止日之後沒取消的期別，或終止紀錄讀不出來，一律先擋下並說明。誰能取消寫成一份規則（cancel-authority.ts）；屋主能不能登入操作只有一個判斷（registry.case_lessor_sign_in）；讀取與送出照同一個順序判斷。",
   "out_of_scope": [
     "不做入帳日的下限與押金上限（#1721 的另一張拆分票）",
     "不做已結案的案件新增分錄的檢查、資料庫約束與既有資料盤點（#1721 的另一張拆分票）",
@@ -8,7 +8,9 @@
     "不補正修正前留下的資料（已取消的期別上還留著的有效配置）",
     "不做更正終止日的入口（#1602）",
     "不併入 #1715、#1716、#1718；只列出合在一起要改的地方",
-    "不重新設計屋主的案件頁：只在舊頁掛上既有的取消元件"
+    "不重新設計屋主的案件頁：只在舊頁掛上既有的取消元件",
+    "不處理少數屋主走不到取消按鈕（檢視權限、還沒有組織、雙重身分）：拆到 #1826",
+    "不補正修正前已經寫入的租賃單位履歷（既有資料不改寫）"
   ],
   "system_impact_table": [
     {
@@ -19,7 +21,7 @@
     {
       "module": "src/lib/case-ledger（terminate.ts、open.ts、cancel-authority.ts 新增、pending-cancellation.ts 新增）",
       "status": "modify",
-      "conflict_notes": "cancelPeriodsAfterTermination 的回傳值由陣列改成物件。readTermination 改成呼叫資料庫函式 org.case_move_out，不再自己讀事件；多一種結果 unconfirmed。#1716、#1807 的終止通知與提早結束要接在 org.case_move_out 裡，守門會擋下在程式另外讀的寫法。cancel-authority.ts 多 lessorSignIn（三種狀態）。"
+      "conflict_notes": "cancelPeriodsAfterTermination 的回傳值由陣列改成物件。readTermination 改成呼叫資料庫函式 org.case_move_out，不再自己讀事件；多一種結果 unconfirmed。#1716、#1807 的終止通知與提早結束要接在 org.case_move_out 裡，守門會擋下在程式另外讀的寫法。cancel-authority.ts 多 lessorSignIn（三種狀態）。 pendingCancellation 先驗終止日在不在租期內、再看有沒有期別要取消。"
     },
     {
       "module": "src/lib/case-settlement（record.ts、types.ts、route-support.ts）",
@@ -54,7 +56,7 @@
     {
       "module": "db/migrations/0630_period_cancellation_sources.sql、0631_case_move_out_source.sql、0632_case_move_out_legacy_count.sql",
       "status": "modify",
-      "conflict_notes": "0630：org.case_events 加 seq（可以是空值，既有事件不補）與序列；函式 registry.case_lessor_sign_in。0631：org.case_move_out 與 org.termination_date_of；重新定義 registry.write_back_on_case_end 與 org.case_move_out_end_source 去呼叫它；新事件必須有序號的檢查（不掃既有的列）。0632：印出終止紀錄讀不出來的既有案件筆數。別張 PR 用較小的編號（0560、0570）重建同一批函式：後併的那一張必須用更大的編號重新定義並登記到守門，做法寫在 PR 內文。"
+      "conflict_notes": "0630：org.case_events 加 seq（可以是空值，既有事件不補）與序列；函式 registry.case_lessor_sign_in。0631：org.case_move_out 與 org.termination_date_of；重新定義 registry.write_back_on_case_end、org.case_move_out_end_source 與 org.case_end_source 去採同一筆；新事件必須有序號的檢查（不掃既有的列）。0632：印出終止紀錄讀不出來的既有案件筆數。別張 PR 用較小的編號（0560、0570）重建同一批函式：後併的那一張必須用更大的編號重新定義並登記到守門，做法寫在 PR 內文。"
     },
     {
       "module": "GLOSSARY.md",
@@ -131,7 +133,7 @@
         "包租、退租中、租期屆滿：屋主取消後結束成立；之後業者不能再取消退租",
         "包租、租期還沒過：屋主不能取消",
         "退租取消過：之前的終止日不算數，結束此案件不擋",
-        "終止日早於租期開始或沒有合法日期：擋下並說明（src/lib/case-settlement/settle-pending-periods.test.ts）",
+        "終止日早於租期開始、晚於租期結束，或沒有合法日期：擋下並說明（src/lib/case-settlement/settle-pending-periods.test.ts）",
         "入帳日早於、等於、晚於終止日，兩種順序依生效日的淨額相同（src/lib/case-ledger/terminate-release.test.ts）",
         "取消、入帳、結算三個請求同時送出 20 回（src/app/api/cases/prepaid-termination-race.pg.test.ts）",
         "屋主使用代辦帳號：從真的代辦申請建立案件，結算與結束此案件兩個入口（src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts）",
@@ -143,7 +145,9 @@
         "終止日不是存在的日期，有、沒有生效的期別各一條",
         "另一位出租人沒有帳號、有帳號但還沒建立組織、出租人關係已經結束（src/app/api/cases/prepaid-termination-proxy-owner.route.test.ts）",
         "同一個帳號既是業者成員又是出租人，三種角色",
-        "執業資格變動與取消的兩種先後（src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts）"
+        "執業資格變動與取消的兩種先後（src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts）",
+        "從「結束此案件」結案（代管租賃由管理員或屋主、包租在退租中或結算中由屋主）：履歷的迄日與原因、結束來源、出口與按的人（src/app/api/cases/prepaid-termination-paths.route.test.ts）",
+        "終止日不在租期內而沒有期別要取消：晚於迄日、早於起日各一，結算與兩種結束此案件都擋下（同一個檔）"
       ]
     }
   }
