@@ -41,13 +41,30 @@ export const ledgerActions = {
   },
   // 提前終止後取消應收期別（R14，ADR-0050 決議 5，#1037）：終止日之後的期別改 cancelled，取消不能復原，
   // 所以只在結算中做（取消退租只在退租中）。與登錄入帳同一批人：自管與轉租是出租人，代管業者限委託範圍收租。
+  // 屋主（代管租賃與包租案件的 lessor，#1784）：結算與「結束此案件」遇到待取消的期別一律擋下，所以業者不能取消的時候屋主必須能取消。
+  // 動作表只列關係；條件（業者的委託範圍不含收租、委託已失效，或包租案件屋主有結束的出口）在案件所在的組織內判定，
+  // 寫在 src/lib/case-ledger/cancel-authority.ts，理由同 case.close：授權當下屋主的交易還沒有組織脈絡。
+  // 租賃自管與轉租的 lessor 關係通過動作表也不放行（route 只認主辦組織的路徑），和以前相同。
   'ledger.cancel_periods': {
     scope: 'case',
     effect: 'write',
     states: OPERATING,
     hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
-    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'], lease_managed: ['lessor'], master_lease: ['lessor'] },
     onBehalfScope: 'rent_collection',
+  },
+  // 代使用代辦帳號的屋主取消應收期別（#1784）：依規則輪到屋主取消，而屋主沒有人能登入時，由業者的管理員代為取消，否則案件結不了。
+  // 只有代管租賃的管理員，和「結束此案件」的主辦組織角色相同。不是 ADR-0023 決議 7 的代操作：不靠委託範圍，所以 onBehalfScope 是 null；
+  // 委託失效之後也要能做，所以在 MANDATE_FREEZE_EXEMPT_ACTIONS。
+  // 條件（現在輪到屋主取消、出租人全部使用代辦帳號）在案件的組織內判定，寫在 src/lib/case-ledger/cancel-authority.ts。
+  // 通過這個動作不等於能取消：呼叫端必須再問 periodCancellers，屋主能登入時一律不放行。
+  'ledger.cancel_periods_for_owner': {
+    scope: 'case',
+    effect: 'write',
+    states: ['move_out', 'settling'],
+    hostRoles: { lease_managed: ['admin'] },
+    relations: {},
+    onBehalfScope: null,
   },
   // 逾期提醒（MIL-42 手動按鈕）：ADR-0023 決議 7 列為收租範圍的代操作，P0-09 表沒有這一列。
   'ledger.send_overdue_reminder': {
