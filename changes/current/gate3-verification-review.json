@@ -4,6 +4,21 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
+      "item": "補抓已簽文件：排入並提交後，經手人在服務商回傳期間離開，檔案與紀錄仍一起換好，承租人照樣下載得到",
+      "status": "verified",
+      "proof_ref": "src/app/api/contracts/contracts-refetch-removed.pg.test.ts 9 項（真實 PostgreSQL、正式 route）：回傳期間移出與改唯讀、補抓前移出、正在排入時移出（移除等它）、檔案寫好但紀錄寫不回去後由排程修好、同事同時補抓、下載時補抓的三個入口。只有測試的 commit bbe55f2 在修正前的程式上跑，9 項裡 8 項失敗；修正在 770ff6b"
+    },
+    {
+      "item": "屋主確認代填資料：確認提交後離開，謄本照樣送核對；沒轉成時明確回覆，再確認一次就補送，不會重複送",
+      "status": "verified",
+      "proof_ref": "src/app/api/mandate-requests/mandate-requests-transcript.route.test.ts「確認提交之後、謄本送核對之前出狀況」6 項，同時核對申請狀態、謄本送核對的結果與第二次請求。修正前 5 項失敗（另外 1 項「確認前就移出」原本就通過）；修正在 770ff6b"
+    },
+    {
+      "item": "同一類的入口全部列過（先提交、再做外部動作、再寫回）",
+      "status": "verified",
+      "proof_ref": "靜態讀過登入後的 route、頁面載入、檔案存取、寄件與簽署服務的使用處，逐一記下第一次提交、第一個外部副作用、接手的紀錄與寫回的身分，總表在交件回報。清查是讀程式，不是每一格都有移除時點的測試：audit-trail 的下載補抓和已簽合約是同一個函式，模擬的服務商沒有那種檔，沒有單獨的移除測試"
+    },
+    {
       "item": "這一輪每一項先有會失敗的測試",
       "status": "verified",
       "proof_ref": "只有測試的 commit ee6cd40 在上一版的程式（cbc2cda）上跑：讀取、角色與正式 route 的並行 11 項裡 7 項失敗（另外 4 項是補測，原本就通過）；送簽、撤回與經紀人席位 5 項裡 3 項失敗；修繕匯出 1 項、同一種關係的舊列擋住更正 1 項、正式入口的執行期檢查 3 項、型別測試都失敗。修正在 9a69ba8，測試與文件的整理在 d39b5c8"
@@ -71,15 +86,15 @@
     {
       "item": "手動的完整 CI（不部署）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52440649249，commit a0577cb（併入最新的 dev 之後；dev 這段期間只多了 #1820、#1822，沒有動到這張改的程式）。結論通過。static、image、slop、usability、check 通過；12 個測試分片共 1,253 個測試檔通過、1 個略過，28,724 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 108 個檔 2,079 項，沒有跳過。deploy、refill、acceptance 略過（分支不是 demo）。同一個 commit 在 PR 上的 script-tests（整組 node 與 shell 測試）也通過。併入 dev 之前的 d39b5c8 是 52418788109，也通過。之後只改 changes/"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52469681711，commit 770ff6b（最後的程式 commit，已包含最新的 dev）。第 2 次嘗試結論通過。第 1 次有一片測試（11/12）撞到 20 分鐘上限被取消：那台機器安裝套件用了 6 分鐘（其他片約 1 分鐘），同一片裡既有的 mandate-request-decisions.test.ts 跑了 318 秒，超過它「時間差不得超過 5 分鐘」的前提，最後 4 項失敗；這個檔沒有用到這一輪改的程式，單獨在本機跑 53 項全過。用同一個 commit 重跑後通過。1,254 個測試檔通過、1 個略過，28,738 項通過、0 失敗、9 項略過；真實 PostgreSQL 18 是 109 個檔 2,088 項，沒有跳過。static、image、slop、usability、check 通過；deploy、refill、acceptance 略過（分支不是 demo）。PR 上的 script-tests（整組 node 與 shell 測試）在 b595c25 通過。之後只改 changes/ 與 docs/data-model.md。上一輪是 52440649249（a0577cb）"
     },
     {
       "item": "npm run verify",
-      "status": "verified",
-      "proof_ref": "併入 dev 之前（commit d39b5c8）：通過，RESULT run=0，本機 Node 26、真實 PostgreSQL 16。型別檢查通過；有關的 662 個測試檔 15,208 項通過、7 項略過；node 測試 1,252 項，1,247 通過、0 失敗、5 略過；改到的 432 個檔 lint 通過。併入最新的 dev 之後（commit a0577cb）重跑：型別檢查通過；有關的 663 個測試檔 15,224 項通過、7 項略過；lint 通過；node 測試 1,336 項裡 1,330 通過、5 略過、1 項失敗，所以腳本的總結果是 RESULT run=1。失敗的那一項是 dev 剛併入的 #1820 的看板測試，要開瀏覽器，這個雲端容器沒有它要的那一版，和這張的修改無關；同一項在 CI 的 script-tests（commit a0577cb）通過。另外，d39b5c8 的第一次是在容器裡的 Node 22 上跑的，node 測試那一步沒有跑起來，把路徑指到 Node 26 之後才是上面的結果"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "這一輪（commit 770ff6b）沒有跑完，不算通過。型別檢查通過；有關的 545 個測試檔（真實 PostgreSQL 16、兩個工作程序）跑到我設的 100 分鐘上限時還沒結束，被強制停止，沒有印出測試數字；後面的 node 測試與 lint 沒有跑到。沒有重跑，以完整 CI 為準：同一個 commit 的型別檢查、全專案 lint 與完整測試都在那裡通過，node 測試在 PR 的 script-tests 通過。 上一輪（commit a0577cb）是 RESULT run=1，1 項 node 測試因容器沒有瀏覽器版本而失敗，在 CI 通過"
     }
   ],
-  "senior_pm_perspective": "使用者看得到的結果：人一離開公司，登入之後立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常；被改了角色的人，手上用舊角色送出的請求會被拒絕，重新整理就好。同事離開時送到一半的簽署與寄到一半的匯出不會留下爛攤子，已經成立的照樣做完並留紀錄。要讓使用者知道的代價：離開的人先前拿到的免登入連結這張沒有收回（#1824），通知的收件人在 #1819，這兩張完成之前不能對外說「離開就什麼都碰不到」；沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；一個人是上千件案件的成員時，清單比原本慢（126 毫秒對 13 毫秒）。",
+  "senior_pm_perspective": "使用者看得到的結果：人一離開公司，登入之後立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常；被改了角色的人，手上用舊角色送出的請求會被拒絕，重新整理就好。同事離開時送到一半的簽署與寄到一半的匯出不會留下爛攤子，已經成立的照樣做完並留紀錄；重新抓已簽文件抓到一半、屋主確認之後謄本還沒送出也一樣，承租人下載得到合約，屋主再按一次確認就能補送謄本。要讓使用者知道的代價：離開的人先前拿到的免登入連結這張沒有收回（#1824），通知的收件人在 #1819，這兩張完成之前不能對外說「離開就什麼都碰不到」；沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；一個人是上千件案件的成員時，清單比原本慢（126 毫秒對 13 毫秒）。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -105,7 +120,7 @@
     },
     {
       "ceo_requirement": "多段動作以第一次提交為成立點，之後由系統身分做完；經手人的下一個新動作才拒絕（主控定）",
-      "delivered_evidence": "identity-entry-multistage.pg.test.ts；case-repairs.route.test.ts。服務商端的撤銷沒有另外測",
+      "delivered_evidence": "identity-entry-multistage.pg.test.ts；case-repairs.route.test.ts；這一輪補上 contracts-refetch-removed.pg.test.ts 與 mandate-requests-transcript.route.test.ts。服務商端的撤銷沒有另外測",
       "status": "pass"
     },
     {
@@ -130,7 +145,7 @@
     },
     {
       "ceo_requirement": "盡量讓程式變少",
-      "delivered_evidence": "沒有做到：測試以外的程式淨增約 335 行（新增 593、刪除 258），主要是資料庫的經紀人指派改寫、五個入口與型別、行為者多帶角色。刪掉的是逐處各寫一份的脈絡與簽署模組裡分散的例外",
+      "delivered_evidence": "沒有做到：測試以外的程式淨增約 335 行（新增 593、刪除 258），主要是資料庫的經紀人指派改寫、五個入口與型別、行為者多帶角色。刪掉的是逐處各寫一份的脈絡與簽署模組裡分散的例外。這一輪測試以外再淨增 51 行（新增 108、刪除 57）：沿用既有的待辦與「已成立的工作」入口，沒有新表、沒有改 migration；補抓的「指定種類」選項與回應裡沒人用的文件清單拿掉了",
       "status": "honestly_limited"
     },
     {
@@ -145,12 +160,12 @@
     },
     {
       "ceo_requirement": "完整 CI（手動、不部署）在最後的程式 commit 全過",
-      "delivered_evidence": "52440649249（a0577cb，併入最新 dev 之後）；併入之前是 52418788109（d39b5c8）",
+      "delivered_evidence": "52469681711（770ff6b，第 2 次嘗試通過；第 1 次有一片撞到時間上限，原因在上面的證據）",
       "status": "pass"
     },
     {
       "ceo_requirement": "npm run verify",
-      "delivered_evidence": "併入 dev 之前 RESULT run=0（d39b5c8）。併入之後（a0577cb）型別檢查、有關的測試與 lint 通過，node 測試有 1 項在這個容器跑不起來（dev 新增的看板測試要開瀏覽器），那一項在 CI 通過",
+      "delivered_evidence": "這一輪（commit 770ff6b）沒有跑完，不算通過。型別檢查通過；有關的 545 個測試檔（真實 PostgreSQL 16、兩個工作程序）跑到我設的 100 分鐘上限時還沒結束，被強制停止，沒有印出測試數字；後面的 node 測試與 lint 沒有跑到。沒有重跑，以完整 CI 為準：同一個 commit 的型別檢查、全專案 lint 與完整測試都在那裡通過，node 測試在 PR 的 script-tests 通過。",
       "status": "honestly_limited"
     },
     {
