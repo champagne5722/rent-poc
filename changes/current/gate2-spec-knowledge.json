@@ -35,7 +35,7 @@
     {
       "module": "src/lib/signing-module/progress.ts、sign-task-store.ts、module.ts",
       "status": "modify",
-      "conflict_notes": "全部完成的事件不再填未簽者的簽署時間；沒有推進進度的「已簽」事件補上那一位的時間；已經有可採用的時間時，後到的事件不改；沒有可採用的時間（空值或舊程式填的時間）時換成那則事件的時間，判斷在 org.signer_own_signed_at。狀態怎麼推進、通知誰都沒有改。契約頁與簽署紀錄在拿不到時間時只顯示已簽署，不顯示日期。停滯任務的檢查看系統最近一次處理的時間，不看簽署時間。Email 直接比相等。模擬事件和 webhook 一樣留在 inbox。紙本不變。"
+      "conflict_notes": "全部完成的事件不再填未簽者的簽署時間；沒有推進進度的「已簽」事件補上那一位的時間；已經有可採用的時間時，後到的事件不改；沒有可採用的時間（空值或舊程式填的時間）時換成那則事件的時間，判斷在 org.signer_own_signed_at。狀態怎麼推進、通知誰都沒有改。契約頁與簽署紀錄在拿不到時間時只顯示已簽署，不顯示日期。停滯任務的檢查看系統最近一次處理的時間，不看簽署時間。Email 直接比相等。模擬事件和 webhook 一樣留在 inbox；模擬入口 src/app/api/mock/advance 收到「全部完成」時先替還沒簽的人逐一簽完，E2E 與示範走查都經這個入口。紙本不變。"
     },
     {
       "module": "src/lib/contract-doc（包租文件頁的簽約日）",
