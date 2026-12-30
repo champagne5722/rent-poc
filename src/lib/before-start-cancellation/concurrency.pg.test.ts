@@ -8,13 +8,14 @@ import { submitInspection } from '../inspection-records';
 import { beforeStartCancellationExpiryTimer } from '../jobs/timers/before-start-cancellation-expiry';
 import { confirmReceipt } from '../ledger/receipts';
 import { registerPaymentAccount } from '../payment-accounts';
-import { useTxDriver as installTxDriver } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
-import { actAsContext, TEST_USER_ID } from '../pg/route-test-kit';
+import { asCallerOf, TEST_USER_ID } from '../pg/route-test-kit';
 import { seedOrgMember } from '../pg/test-parties';
+import { useTxDriver as installTxDriver } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
+import { Unauthenticated } from '../request-context';
 import { day, outcomeOf, seedMoveInDraft, seedUpcomingLease, type UpcomingLease } from './test-kit';
 import { endCancellation, proposeCancellation, recordPaperConsent } from './record';
 
@@ -68,17 +69,18 @@ describe.skipIf(!adminUrl)('起租前解除：真實 PostgreSQL 併發', () => {
 
   /** 每個動作回 true（成功）或 false（被擋下）。丟錯是測試失敗：同時發生時不得以死結或例外收場。 */
   type Action = (c: Pending) => Promise<boolean>;
-  const agree: Action = (c) =>
-    inOrg((tx) =>
-      recordPaperConsent(tx, {
-        caseId: c.caseId,
-        cancellationId: c.cancellationId,
-        signerPartyIds: c.tenants,
-        signedOn: day(0),
-        evidence: { objectKey: `org/${orgId}/before-start-cancellation/test.pdf`, sha256: 'a'.repeat(64), fileName: '同意書.pdf', contentType: 'application/pdf' },
-        actorPartyId: partyId,
-      }),
-    ).then((r) => r.ok);
+  const agreeIn = async (tx: OrgTx, c: Pending, actorPartyId: string): Promise<boolean> => {
+    const result = await recordPaperConsent(tx, {
+      caseId: c.caseId,
+      cancellationId: c.cancellationId,
+      signerPartyIds: c.tenants,
+      signedOn: day(0),
+      evidence: { objectKey: `org/${orgId}/before-start-cancellation/test.pdf`, sha256: 'a'.repeat(64), fileName: '同意書.pdf', contentType: 'application/pdf' },
+      actorPartyId,
+    });
+    return result.ok;
+  };
+  const agree: Action = (c) => inOrg((tx) => agreeIn(tx, c, partyId));
   const receipt: Action = (c) =>
     inOrg((tx) =>
       confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId: c.caseId, purpose: 'rent', amount: 20000, valueDate: day(0), paymentAccountId: accountId, recordedByPartyId: partyId, onBehalf: false }),
@@ -255,11 +257,12 @@ describe.skipIf(!adminUrl)('起租前解除：真實 PostgreSQL 併發', () => {
 
     it('同意先到：之後的加入被擋下，不會留下已結案卻有人沒同意', async () => {
       const c = await pendingLease();
-      actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role: 'admin', requestId: 't' });
+      // 角色必須和成員列相同：不同時測試的身分會先改成員列，停在成員資格鎖，走不到要測的案件鎖
+      const caller = { kind: 'org' as const, orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role: 'staff' as const, requestId: 't' };
       let response: Response | undefined;
       const join: Action = async () => {
         const request = new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ email: `late-${newUlid().toLowerCase()}@example.com`, name: '後來加的人' }) });
-        response = await postMember(request, { params: Promise.resolve({ id: c.caseId }) });
+        response = await asCallerOf(caller, () => postMember(request, { params: Promise.resolve({ id: c.caseId }) }));
         return response.ok;
       };
       expect(await inOrder(c, agree, join)).toEqual([true, false]);
@@ -269,6 +272,23 @@ describe.skipIf(!adminUrl)('起租前解除：真實 PostgreSQL 併發', () => {
       const tenants = await db.owner.query(`SELECT 1 FROM org.case_members WHERE case_id = $1 AND relation IN ('lessee', 'co_lessee')`, [c.caseId]);
       expect(tenants.rowCount).toBe(2);
     });
+  });
+
+  it('同意先開始，同時移除登記的人：移除等同意結束才成立，同意算數，不會互等', async () => {
+    const actor = await seedOrgMember(withTx, orgId, '離職的人');
+    const c = await pendingLease();
+    const agreeAs: Action = (p) => withTx({ kind: 'org', orgId, partyId: actor, role: 'staff' }, (tx) => agreeIn(tx, p, actor));
+    const remove: Action = async () => {
+      // 另一條連線：db.owner 只有一條，拿來等鎖就數不了誰在等
+      await withTx({ kind: 'org', orgId }, (tx) => tx.query('DELETE FROM control.org_memberships WHERE org_id = $1 AND user_id = (SELECT id FROM control.users WHERE party_id = $2)', [orgId, actor]));
+      return true;
+    };
+    expect(await inOrder(c, agreeAs, remove)).toEqual([true, true]);
+    await expectAgreed(c);
+    // 移除成立之後，同一個人的下一個動作在交易開頭就被拒絕
+    const next = await pendingLease();
+    await expect(agreeAs(next)).rejects.toThrow(Unauthenticated);
+    expect(await cancellationOf(next)).toEqual({ status: 'pending', interrupted_by: null, consents: 0 });
   });
 
   it('同一份同意同時送兩次：只有一次成功，同意只記一次，只有一筆結案事件', async () => {

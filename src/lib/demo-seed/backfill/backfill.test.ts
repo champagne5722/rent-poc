@@ -9,7 +9,7 @@ import { createCaseDocumentSubscriber } from '../../case-documents/subscriber';
 import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { createOwnerOrg } from '../../orgs/onboarding';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { createDottedSignProvider, type DottedSignRequest } from '../../signing-module/dottedsign-adapter';
 import { createSigningModule } from '../../signing-module/module';
@@ -17,6 +17,7 @@ import { ACCEPTANCE_HOST_ORG_NAME, ACCEPTANCE_REPAIR_COUNT, ACCEPTANCE_TERMINATI
 import { createOrgFor } from '../mock-data/seed/support';
 import { runMockSeed } from '../mock-data/seed/run';
 import { renderBackfillReport, runDemoBackfill, type BackfillReport } from './run';
+import { unattendedOrg } from '../../pg/with-tx';
 
 // 示範站「只補不刪」（#1091）。情境：示範站在驗收組織（#1059）與點點簽沙盒種子（#973）之前建好，
 // 簽署中的合約與附件二掛在模擬服務商；另有使用者自己建的帳號與組織。補資料程式要：
@@ -163,7 +164,7 @@ describe('補示範資料：簽署中的文件改送點點簽沙盒', () => {
         subscribers: { contract: createContractSubscriber(), sublease_consent: createCaseDocumentSubscriber('sublease_consent') },
         files: store,
         db: {
-          requestOrg: async () => ({ kind: 'org', orgId: task.orgId }),
+          requestOrg: async () => unattendedOrg(task.orgId),
           inOrg: (c, fn) => withTx(c, fn),
           inControl: (fn) => withTx({ kind: 'control' }, fn),
         },

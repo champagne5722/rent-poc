@@ -22,7 +22,7 @@ import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { certificateSubject, signing } from '@/lib/signing-module';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { SignatureField } from '@/lib/types';

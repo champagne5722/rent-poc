@@ -6,7 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract, listContractEvents } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -16,6 +16,7 @@ import { createMockProvider } from './mock-adapter';
 import { createSigningModule } from './module';
 import { listDeadOutbox, OUTBOX_MAX_RETRIES, OUTBOX_STALE_MS, recoverStaleOutbox } from './outbox';
 import type { SignableDocument, Signer, SigningProvider } from './provider';
+import { unattendedOrg } from '../pg/with-tx';
 
 // outbox、路由列與同交易（MIL-85，ADR-0020）。走簽署模組介面，Mock adapter 或替身 adapter，PGlite 上跑。
 
@@ -40,7 +41,7 @@ const inOrg = <T,>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kin
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => inOrg(kit.orgA, fn);
 
 const dbFor = (orgId: string): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId }),
+  requestOrg: async () => unattendedOrg(orgId),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

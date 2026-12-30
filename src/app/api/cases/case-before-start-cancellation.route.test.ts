@@ -12,8 +12,8 @@ import { loadMyTodoFacts } from '@/lib/my-todo/load';
 import { buildRealTodoRows } from '@/lib/my-todo/real-todo';
 import { drainNotificationEmails } from '@/lib/notifications';
 import { createVerifiedCaseProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { withTx } from '@/lib/pg/test-tx';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
@@ -65,6 +65,8 @@ beforeEach(async () => {
   setMailer(mailer);
   actAs(kit.orgA);
   await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]));
+  // 準備資料的交易也用這個帳號：要真的是組織成員，交易才開得成（migration 0610）
+  await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
 });
 afterEach(() => setMailer(undefined));
 

@@ -2,6 +2,8 @@ import type { Account } from '../../../auth/account-service';
 import type { FileStore } from '../../../file-store';
 import type { Mailer } from '../../../mailer';
 import type { OperatorRuns } from '../../../ownership/desk';
+import { withTx } from '../../../pg/database';
+import type { MemberContext, OrgRole } from '../../../pg/with-tx';
 import type { SigningProvider } from '../../../signing-module/provider';
 import type { AccountEmail, CaseCode, InquiryCode, ListingCode, MovableCode, OrgCode, PartyCode, PropertyCode, RequestCode, UnitCode } from '../codes';
 import type { MockData } from '../index';
@@ -94,8 +96,28 @@ export function accountOf(ctx: SeedCtx, email: AccountEmail): Account {
   return account;
 }
 
-/** 組織管理員身分的資料庫脈絡。 */
-export function orgContextOf(ctx: SeedCtx, code: OrgCode, account?: Account): { kind: 'org'; orgId: string; partyId: string } {
-  const org = orgOf(ctx, code);
-  return { kind: 'org', orgId: org.orgId, partyId: (account ?? org.admin).partyId };
+/** 組織第一位管理員身分的資料庫脈絡。建組織的人就是管理員，角色固定是 admin。 */
+export function adminContextOf(org: OrgHandle): MemberContext {
+  return { kind: 'org', orgId: org.orgId, partyId: org.admin.partyId, role: 'admin' };
+}
+
+/** 組織管理員身分的資料庫脈絡，組織用代碼找。 */
+export function orgContextOf(ctx: SeedCtx, code: OrgCode): MemberContext {
+  return adminContextOf(orgOf(ctx, code));
+}
+
+const ORG_ROLES: readonly string[] = ['admin', 'staff', 'viewer'] satisfies OrgRole[];
+
+/**
+ * 不一定是管理員的成員（承辦人、指定的經紀人員、執業人員本人）的資料庫脈絡。
+ * 角色不用猜的：withTx 開交易時比對資料庫裡的角色，不同就拒絕，所以先讀現在的角色。
+ * 自己開一個 control 交易，不得在別的交易裡呼叫（交易不得巢狀）。
+ */
+export async function memberContextOf(orgId: string, partyId: string): Promise<MemberContext> {
+  const role = await withTx({ kind: 'control' }, async (tx) =>
+    (await tx.query<{ role: string }>('SELECT m.role FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.party_id = $2', [orgId, partyId])).rows[0]?.role,
+  );
+  if (role === undefined) throw new Error(`示範資料：當事人 ${partyId} 不是組織 ${orgId} 的成員，開不出人員身分的交易`);
+  if (!ORG_ROLES.includes(role)) throw new Error(`示範資料：當事人 ${partyId} 在組織 ${orgId} 的角色不是組織角色：${role}`);
+  return { kind: 'org', orgId, partyId, role: role as OrgRole };
 }

@@ -6,7 +6,7 @@ import { withTx } from '../pg/database';
 import { jsonError, jsonOk } from '../http';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import { Unauthenticated, type RequestContext } from '../request-context';
+import { toDbContext, Unauthenticated, type RequestContext } from '../request-context';
 import { undeliveredTenants, type UndeliveredTenant } from './notices';
 import type { CancellationFailure } from './record';
 
@@ -78,12 +78,12 @@ export async function manageAsHost<R extends object>(rc: OrgContext, caseId: str
 }
 
 /**
- * 派送之後，哪幾位承租人沒有收到。寫入已經提交，所以讀取失敗時不回錯誤，只記 log 並回 null（不知道）：
+ * 派送之後，哪幾位承租人沒有收到。寫入已經提交，所以讀取失敗時（包括送出的人剛好被移出組織）不回錯誤，只記 log 並回 null（不知道）：
  * 回錯誤會讓屋主以為沒有做成。之後從 GET 與我的待辦看得到。
  */
 export async function undeliveredAfterSend(rc: OrgContext, cancellation: { id: string; status: string }, caseId: string): Promise<UndeliveredTenant[] | null> {
   try {
-    return await withTx({ kind: 'org', orgId: rc.orgId, partyId: rc.partyId }, (tx) => undeliveredTenants(tx, { id: cancellation.id, caseId, status: cancellation.status }));
+    return await withTx(toDbContext(rc), (tx) => undeliveredTenants(tx, { id: cancellation.id, caseId, status: cancellation.status }));
   } catch (error) {
     console.error('[before-start-cancellation] 讀取通知結果失敗', error);
     return null;

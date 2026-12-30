@@ -5,7 +5,7 @@ import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readbac
 import { getContract as loadContract, saveDraft } from '@/lib/contracts';
 import { contractAsSent } from '@/lib/contracts/send-check';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getPdf } from './[id]/pdf/route';
