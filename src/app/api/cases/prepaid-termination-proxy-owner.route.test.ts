@@ -3,7 +3,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { cancelPeriods, getCancelPeriodsStatus } from '@/components/case-detail/settlement/cancel-periods-api';
 import { proxyAccountEmail } from '@/lib/auth/reserved-email';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
-import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate } from '@/lib/case-store/entry-test-kit';
 import { confirmReceipt } from '@/lib/ledger/receipts';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
@@ -12,6 +11,7 @@ import { createOwnerOrg } from '@/lib/orgs/onboarding';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
 import { withTx } from '@/lib/pg/database';
 import { LEDGER_TEST_TERMS, ledgerFacts, recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
+import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { confirmRequest, proxyToAccepted } from '@/lib/proxy-requests/proxy-management-kit';
@@ -111,7 +111,7 @@ async function proxyManagedLease(options: { scopes: Scope[]; state: 'active' | '
   expect(members.rows).toEqual([{ party_id: side.partyId, email: proxyAccountEmail(side.partyId) }]);
   await setState(caseId, 'active');
   await inOrg(async (tx) => {
-    await openCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
+    await openSignedCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
     const account = await registerPaymentAccount(tx, { name: '收款帳戶', holderKind: 'lessor', holderName: '某人', method: 'bank', bankCode: '812', accountLast4: '0123' }, practice.partyId);
     if (!account.ok) throw new Error('登錄收款帳戶失敗');
     const received = await confirmReceipt(tx, {
