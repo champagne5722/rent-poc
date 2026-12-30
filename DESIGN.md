@@ -211,6 +211,8 @@ components:
 
 詳情與表單的範本是 `prototype-case-detail.ts`、`prototype-property-new.ts`、`prototype-case-create.ts`。
 
+給使用者看的樣本，必須從上面的原型頁產生，不得另外手寫單檔網頁。依據：使用者 2026-12-29「先這樣之後再迭代，確保都還在 ui 框架中，且有正確使用框架的風格檔，禁止自己改樣式」（#1709）。
+
 ## Do's and Don'ts
 
 - Do：先選版型，再傳資料。版型做不到時，用官方元件組成另一個元件檔，放進 `PrototypeTemplate` 的 `content`，並在 `eslint.config.mjs` 放行主元件匯入這個檔（照 `SignatureEditorPrototype` 的寫法）。
