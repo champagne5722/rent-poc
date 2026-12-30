@@ -29,7 +29,7 @@ export const ALL_SPECS = [USABILITY_SPEC, DESIGN_SYSTEM_SPECS];
 
 const DESIGN_SYSTEM_MEASURE = /^e2e\/(flows|screenshots\/flows)\/design-system-/;
 // 頁面資料夾裡由 Next 自動套用、page.tsx 沒有匯入的檔
-const SPECIAL = ['layout', 'template', 'loading', 'error', 'not-found', 'default'];
+const SPECIAL = ['layout', 'template', 'loading', 'error', 'not-found', 'unauthorized', 'default'];
 
 /** 這一頁由 Next 組合的所有檔：page.tsx 加上每一層資料夾的 layout、loading 等。 */
 export function pageEntries(root, page) {
@@ -88,7 +88,8 @@ export function pageImpact({ root, changes, graph = createGraph(root) }) {
 }
 
 // 用 fs 讀專案原始檔的共用程式。用到它們的測試檢查的是檔案內容，匯入語句看不出和哪個檔有關，所以一律跑。
-export const SOURCE_READERS = ['src/lib/ui-structure/source-scan.ts', 'src/lib/design-system/theme-source.ts', 'src/lib/design-theme-loader.ts', 'src/lib/ui-copy/pages.ts', 'src/lib/ui-copy/check.ts'];
+export const SOURCE_READERS = ['src/lib/ui-structure/source-scan.ts', 'src/lib/design-system/theme-source.ts', 'src/lib/design-theme-loader.ts', 'src/lib/ui-copy/pages.ts', 'src/lib/ui-copy/check.ts',
+  'src/lib/case-store/stale-membership-suite.ts']; // 掃 src/app 找出全部的頁面與 route
 // 用 fs、但讀的不是畫面原始檔：migration、上傳的檔案、測試用的樣本
 export const OTHER_FS_MODULES = [
   'src/lib/audit/anchor/fake-tsa-test-kit.ts', 'src/lib/file-store/local-file-store.ts', 'src/lib/pdf.ts', 'src/lib/pg/migrate.ts',

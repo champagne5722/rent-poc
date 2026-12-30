@@ -7,7 +7,7 @@ import { missingFieldsForSendOf } from '../../contract-types';
 import { listContracts } from '../../contracts';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { listAssets, movableLineage } from '../../movables';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { OrgTx } from '../../pg/with-tx';
 import { listOrgTitleholders } from '../../titleholders';

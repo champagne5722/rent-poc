@@ -11,7 +11,7 @@ import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
 import { defaultStatusAnnex } from '@/lib/status-annex';
 import { roster, row } from '@/lib/ownership/outcome-cases';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as advanceDocument } from '../cases/[id]/documents/[documentId]/advance/route';

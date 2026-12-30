@@ -7,7 +7,7 @@ import { completeLogin, loadLiveSession, requestLoginCode, resolveRequestContext
 import { createLocalFileStore } from '../file-store/local-file-store';
 import type { FileStore } from '../file-store';
 import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import { createPracticeOrg } from '../orgs/onboarding';

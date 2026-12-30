@@ -4,7 +4,7 @@ import { findOrCreateParty, insertCaseMember, listCaseMembers, replaceTenantMemb
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { placeMovable } from '@/lib/movables/test-kit';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { PUT as putContract } from '../contracts/[id]/route';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';

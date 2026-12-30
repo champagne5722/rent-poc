@@ -8,6 +8,7 @@ import { getOwnerRequest } from '../../../mandate-requests/owner-repository';
 import { attachTranscriptFlow } from '../../../mandate-requests/practice-files';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
+import { unattendedOrg } from '../../../pg/with-tx';
 import { confirmProxyRequest } from '../../../proxy-requests/confirm';
 import { createProxyRequest, listProxyRequests, reissueProxyLink } from '../../../proxy-requests/repository';
 import { resubmitProxyRequest } from '../../../proxy-requests/resubmit';
@@ -16,7 +17,7 @@ import type { MandateRequestDraft } from '../../../types';
 import type { PropertyRec } from '../properties';
 import type { RequestRec } from '../requests';
 import { DEMO_ADDRESS, DEMO_PHONE } from './contract-fields';
-import { blocked, orgContextOf, record, type OrgHandle, type SeedCtx } from './ctx';
+import { adminContextOf, blocked, orgContextOf, record, type OrgHandle, type SeedCtx } from './ctx';
 import { at } from './move-out';
 import { anchorKeyFor, anchorKeyOf, approveOwnership, nameOf, nodeStatusOf, TRANSCRIPT } from './properties';
 import { acceptAs } from './requests';
@@ -99,7 +100,8 @@ async function proxyOwnerOf(ctx: SeedCtx, rq: RequestRec, requestId: string, whe
     )).rows,
   );
   for (const { orgId, ...admin } of found) {
-    if (await withTx({ kind: 'org', orgId, partyId: admin.partyId }, (tx) => getOwnerRequest(tx, requestId, when))) return { orgId, admin };
+    // 上面的查詢只取角色是 admin 的成員
+    if (await withTx(adminContextOf({ orgId, admin }), (tx) => getOwnerRequest(tx, requestId, when))) return { orgId, admin };
   }
   return null;
 }
@@ -108,8 +110,8 @@ async function proxyOwnerOf(ctx: SeedCtx, rq: RequestRec, requestId: string, whe
 async function attachTranscript(ctx: SeedCtx, rq: RequestRec, requestId: string): Promise<void> {
   const when = proxyTimesOf(rq).attached;
   await asOrgNow(ctx, rq.to, allowed('request.attach_file', ORG), async () => undefined);
-  const { orgId, partyId } = orgContextOf(ctx, rq.to);
-  const result = await attachTranscriptFlow({ orgId, partyId }, requestId, { claimedOwner: claimedNameOf(ctx.data.parties.find((p) => p.code === rq.proxyFor)!), acquiredAt: rq.submittedOn }, TRANSCRIPT, { store: storeOf(ctx), now: when });
+  const { orgId, partyId, role } = orgContextOf(ctx, rq.to);
+  const result = await attachTranscriptFlow({ orgId, partyId, role }, requestId, { claimedOwner: claimedNameOf(ctx.data.parties.find((p) => p.code === rq.proxyFor)!), acquiredAt: rq.submittedOn }, TRANSCRIPT, { store: storeOf(ctx), now: when });
   if (result.status !== 'attached') throw new StepBlocked(`代傳謄本被擋下（${result.status}）`);
 }
 
@@ -141,7 +143,7 @@ async function reviewAndSubmit(ctx: SeedCtx, rq: RequestRec, requestId: string, 
   const { nodeStatus } = await nodeStatusOf(ctx, property, propertyId);
   if (nodeStatus === 'pending_verification') await approveOwnership(ctx, property, propertyId, operatorRunsAt(ctx.operator!.account.userId, reviewed), reviewed);
   else if (nodeStatus !== 'verified') throw new StepBlocked(`物件的核對狀態是「${nodeStatus}」，不能送出`);
-  const result = await withTx({ kind: 'org', orgId: owner.orgId }, async (tx) => {
+  const result = await withTx(unattendedOrg(owner.orgId), async (tx) => {
     await setSeedClock(tx, submitted);
     return resubmitProxyRequest(tx, requestId, submitted, storeOf(ctx));
   });
@@ -154,7 +156,7 @@ async function registerOwner(ctx: SeedCtx, rq: RequestRec, owner: OrgHandle, pro
   ctx.orgs.set(property.org, owner);
   const email = ctx.data.accounts.find((a) => a.memberships.some((m) => m.org === property.org))!.email;
   ctx.accounts.set(email, owner.admin);
-  const [row] = await withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.admin.partyId }, async (tx) =>
+  const [row] = await withTx(adminContextOf(owner), async (tx) =>
     (await tx.query<{ id: string; unit_id: string }>(`SELECT id, rental_unit_id AS unit_id FROM org.properties WHERE org_id = current_setting('app.org_id', true) AND name = $1 ORDER BY created_at LIMIT 1`, [nameOf(property)])).rows,
   );
   if (!row) throw new Error(`${rq.code} 確認之後找不到物件`);

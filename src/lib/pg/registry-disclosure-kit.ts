@@ -2,10 +2,10 @@ import { PLATFORM_ORG_ID } from '../auth/config';
 import { createContract } from '../contracts/repository';
 import { assignOnTestCase } from '../practitioner-assignment/case-seat-test-kit';
 import { setupLiveKit, type LiveKit, type LiveWorld } from '../practice-registry/live-test-kit';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import type { DisclosureFixture, DisclosureSubject, PiiField } from './rls-cases/types';
 import { newUlid } from './ulid';
-import type { DbContext, OrgTx } from './with-tx';
+import type { LooseDbContext, OrgTx } from './with-tx';
 
 // 個資揭露矩陣的測試資料與呼叫者關係（MIL-165）。測試在 registry-disclosure.test.ts，
 // 規則全文在 src/lib/practice-registry/README.md 的「個資揭露矩陣」。
@@ -25,7 +25,7 @@ export interface CallerRelationRow {
    * 能自己建立的關係，不得解鎖證號原文（README 的規則）。
    */
   creatable: boolean;
-  context(world: DisclosureWorld): DbContext;
+  context(world: DisclosureWorld): LooseDbContext;
 }
 
 /**
@@ -179,7 +179,7 @@ export function exposedFields(text: string, sentinels: DisclosureWorld['sentinel
 /** 在某個脈絡呼叫，把結果歸成「被拒」或「成功加上含哪些個資欄位」。42501 以外的錯誤原樣丟出。 */
 export async function observe(
   world: DisclosureWorld,
-  ctx: DbContext,
+  ctx: LooseDbContext,
   call: (tx: OrgTx) => Promise<unknown>,
 ): Promise<Outcome> {
   try {
@@ -214,7 +214,7 @@ export function subjectFor(fx: DisclosureFixture, subject: DisclosureSubject | u
 export interface Attacker {
   orgId: string;
   partyId: string;
-  ctx: DbContext;
+  ctx: LooseDbContext;
 }
 
 async function newAttacker(world: DisclosureWorld, name: string): Promise<Attacker> {

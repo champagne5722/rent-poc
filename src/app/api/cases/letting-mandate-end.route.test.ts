@@ -5,7 +5,7 @@ import { activateCase, grantPropertyToPractice, seedPracticeOrg, type GrantedPro
 import { runScanTimers } from '@/lib/jobs/scan-timers';
 import { mandateExpiryTimer } from '@/lib/jobs/timers/mandate-expiry';
 import { createTimerRegistry } from '@/lib/jobs/timers/registry';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';

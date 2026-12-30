@@ -1,6 +1,6 @@
 import { displayNameFromEmail } from '../../../auth/email';
 import { getContract } from '../../../contracts';
-import { getAssignments, replaceAssignments } from '../../../practitioner-assignment/repository';
+import { getAssignments, holdOwnEntities, replaceAssignments } from '../../../practitioner-assignment/repository';
 import { loadSeatOptions, resolveAssignmentFacts, validateAssignments } from '../../../practitioner-assignment/service';
 import { getPracticeRegistry } from '../../../practice-registry';
 import { refreshPracticeFields } from '../../../practice-platform-fields';
@@ -157,6 +157,7 @@ export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contract
     await lockCaseDrafts(tx, contractId);
     const locked = await getContract(tx, contractId, 'update');
     if (!locked || locked.status !== 'draft') return;
+    if (!(await holdOwnEntities(tx, assignments))) throw new FlowBlocked('執業主體不屬於這個組織');
     await replaceAssignments(tx, contractId, assignments, resolved.value.seats);
     let fields = locked.fields;
     for (const fill of resolved.value.partyFills) fields = withSignatory({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });

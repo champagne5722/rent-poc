@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { POST as postCreateNormal } from '@/app/api/mandate-requests/route';
 import { POST as postConfirm } from '@/app/api/proxy-confirm/[code]/confirm/route';
 import { advanceOwnership } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsError } from '@/lib/pg/route-test-kit';
 import { codeCtx, confirmBody, createProxy } from '@/lib/proxy-requests/test-kit';
 import { Unauthenticated } from '@/lib/request-context';

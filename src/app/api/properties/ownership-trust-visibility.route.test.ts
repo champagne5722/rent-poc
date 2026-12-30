@@ -7,7 +7,7 @@ import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { loadPropertyDetail } from '@/lib/property-detail-load';
 import { loadRegistrationDetail } from '@/lib/registration-detail-load';
 import { getOwnershipGate } from '@/lib/ownership';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, nextAnchorKey, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 import { GET as getFile } from './[id]/ownership/file/route';

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
 import { drainNotificationEmails, notify } from '../notifications';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import { OUTBOX_MAX_RETRIES } from '../signing-module/outbox';
