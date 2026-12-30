@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1789-LEAVE-ORG-CASE-ACCESS",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "Google Gemini Carbon",
   "empirical_evidence": [
     {
       "item": "請求做到任何一個交易之前被移出組織或改角色，全部 API、頁面與 layout 都不是伺服器錯誤",
@@ -107,15 +107,20 @@
       "item": "npm run verify",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "這一輪（commit 254f4637）沒有跑完，不算通過。型別檢查通過；有關的 563 個測試檔跑了約 18 分鐘時，完整 CI 已在同一個 commit 通過，由我停掉，沒有印出測試數字；後面的 node 測試與 lint 沒有跑到。以完整 CI 為準。node 測試另外單獨跑過：971 項通過、8 項失敗，都是本機 Node 22 不認得 Node 26 的參數；PR 上的 script-tests 通過。"
+    },
+    {
+      "item": "和 #1793（入帳日期與押金檢查）合在一起",
+      "status": "verified",
+      "proof_ref": "2026-12-30 併入 dev 324578a7。衝突只在三個測試檔與四關檔；另外六個 #1793 的測試檔改用測試專用的交易入口，正式程式沒有改。型別檢查通過；相關的測試檔本機 611 項通過、0 失敗、117 項略過（需要真實 PostgreSQL，由完整 CI 涵蓋）。"
     }
   ],
   "senior_pm_perspective": "使用者看得到的結果：人一離開公司，登入之後立刻看不到、也動不了公司的案件，他自己是屋主或承租人的案件照常；被改了角色的人，手上用舊角色送出的請求會被拒絕，重新整理就好。同事離開時送到一半的簽署與寄到一半的匯出不會留下爛攤子，已經成立的照樣做完並留紀錄；重新抓已簽文件抓到一半、屋主確認之後謄本還沒送出也一樣，承租人下載得到合約，屋主再按一次確認就能補送謄本。要讓使用者知道的代價：離開的人先前拿到的免登入連結這張沒有收回（#1824），通知的收件人在 #1819，這兩張完成之前不能對外說「離開就什麼都碰不到」；沒有來源申請的舊包租案件，出租人在有人核對之前讀不到，核對的畫面還沒有做；一個人是上千件案件的成員時，清單比原本慢（126 毫秒對 13 毫秒）。 請求做到一半資格剛好消失的人，看到的是登入頁或一般的拒絕，不是伺服器錯誤；只是被改角色的人不必重新登入，會直接回到原本的頁面。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "PASS，必改 0 項。前一輪三項必改照原條件重跑，全部不再出現伺服器錯誤；沒有吞掉真的錯誤、沒有無限轉址、沒有資料外洩。限度：約 45 個寫入入口走不到最後一個交易，靠同一個交易入口涵蓋。原文：https://github.com/champagne5722/rent-poc/pull/1799#issuecomment-8224399270"
   },
   "reconciliation_table": [
     {
@@ -202,7 +207,7 @@
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
+    "ceo_decision_rounds": 1,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }

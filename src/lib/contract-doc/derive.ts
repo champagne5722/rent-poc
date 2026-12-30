@@ -64,6 +64,8 @@ export interface ContractDocInput {
   events: readonly ContractEvent[];
   /** 簽署任務的進度。沒有送簽時是 null。 */
   progress: ContractDocProgress | null;
+  /** 這份合約的簽約日，和入帳同一個來源（org.contract_signed_on，見 signed-on.ts）。沒有時是 null。 */
+  signedOn: string | null;
   /** 委託標的清單，只有委託管理合約有。 */
   mandateItems: readonly MandateItem[] | null;
   /** 這份合約是從哪一筆刊登的詢問擬出來的。沒有時是 null。 */
@@ -220,31 +222,18 @@ function termsOf(input: ContractDocInput): { label: string; value: string }[] {
   return out.filter((x): x is { label: string; value: string } => x.value !== null);
 }
 
-/** 簽署人是不是這一方：本人，或兼任這一方的執業人員（ADR-0018 決議 9）。 */
-const signsAs = (signer: ContractDocProgress['signers'][number], role: 'party_a' | 'party_b') => signer.role === role || (signer.concurrentRoles ?? []).includes(role);
-
 /**
  * 包租契約書簽完之後的簽約日（#1315）。和契約書印的同一個規則（master-lease-annex/contract-date.ts）：
- * 線上是租賃雙方都完成電子簽署的那一天：只看出租人與包租業（兼任這一方的執業人員算這一方），其他執業人員的簽署不算；紙本與範本 v4 是立約日。
+ * 線上是租賃雙方都完成電子簽署的那一天，由資料庫算，和入帳相同（#1793）；紙本與範本 v4 是立約日。
  */
-function masterLeaseContractDateOf({ contract, progress }: ContractDocInput): string | null {
+function masterLeaseContractDateOf({ contract, signedOn }: ContractDocInput): string | null {
   if (contract.contract_type !== 'master_lease' || contract.status !== 'completed') return null;
   const fields = contract.fields;
   const print = contractDatePrintOf(fields, signingMethodOf(contract));
   if (!print) return isCalendarDate(fields.contractDate) ? fields.contractDate : null;
   if (print.kind === 'date') return print.date;
   if (print.kind === 'undecided') return null;
-  // 一方有幾位簽署人（例如共有人）時，要等這一方的每一位都簽完
-  const days: string[] = [];
-  for (const role of ['party_a', 'party_b'] as const) {
-    const signers = progress?.signers.filter((s) => signsAs(s, role)) ?? [];
-    if (signers.length === 0) return null;
-    for (const signer of signers) {
-      if (signer.status !== 'signed' || !signer.signedAt) return null;
-      days.push(taipeiDateOf(new Date(signer.signedAt)));
-    }
-  }
-  return days.sort().at(-1) ?? null;
+  return signedOn;
 }
 
 export function contractDocOf(input: ContractDocInput): ContractDocView {

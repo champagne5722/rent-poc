@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { proxyAccountEmail } from '@/lib/auth/reserved-email';
-import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { confirmReceipt } from '@/lib/ledger/receipts';
 import { setMailer } from '@/lib/mailer';
@@ -11,6 +10,7 @@ import { callAs, overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRou
 import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/test-tx';
 import { LEDGER_TEST_TERMS, ledgerFacts, moveToSettling, recordMoveOutStarted, setCaseState } from '@/lib/pg/ledger-test-kit';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { RequestContext } from '@/lib/request-context';
@@ -117,7 +117,7 @@ describe.skipIf(!adminUrl)('委託終止與取消應收期別同時進行：真�
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const caseId = (created.body.data as { case_id: string }).case_id;
     await inA(async (tx) => {
-      await openCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
+      await openSignedCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
       const account = await registerPaymentAccount(tx, { name: '收款帳戶', holderKind: 'lessor', holderName: '某人', method: 'bank', bankCode: '812', accountLast4: '0123' }, TEST_PARTY_ID);
       if (!account.ok) throw new Error('登錄收款帳戶失敗');
       const received = await confirmReceipt(tx, {
