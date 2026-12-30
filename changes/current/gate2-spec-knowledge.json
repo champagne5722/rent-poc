@@ -59,7 +59,7 @@
     {
       "module": "測試：renewal-settlement-suite.ts、renewal-settlement(.pg).test.ts、case-renewal-settlement.route.test.ts、case-renewal-settlement.pg.test.ts、case-renewal-settlement-test-kit.ts",
       "status": "modify",
-      "conflict_notes": "都是新檔。#1721 併入後，登錄入帳的測試資料要先有簽完的合約：pair()、renewAgain()、seed() 各加一行 signCaseContract()。已在試併的結果上驗證過。"
+      "conflict_notes": "都是新檔。#1721 已併入 dev：登錄入帳的測試資料要先有簽完的合約，pair()、renewAgain()、seed() 改用它的 openSignedCaseLedger 開帳（四處），正式程式沒有改。#1784 併入後加了一項上鎖順序的執行測試。#1781 併入後，被擋下的押金入帳代碼會從 deposit_settled 變成 case_ended，測試兩種都接受。"
     },
     {
       "module": "docs/adr（0123 新增，0006、0015、0016、0023、0050、0051、0104 加註）、GLOSSARY.md、docs/data-model.md、src/lib/cases/README.md、src/lib/ledger/README.md",
@@ -86,15 +86,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "45ea36db8d7f587d43ed337e877598976af2edaa34590bfda24e7618b23e8349"
+      "recorded_sha256": "6b5cd7216311915def303a42c32b7b84b426bd0c9dbad0f08d86887523f1f794"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
-    "GLOSSARY.md": "45ea36db8d7f587d43ed337e877598976af2edaa34590bfda24e7618b23e8349"
+    "GLOSSARY.md": "6b5cd7216311915def303a42c32b7b84b426bd0c9dbad0f08d86887523f1f794"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。之後 dev 的 #1811 改了資產估值一條、#1748 在「租賃與法律用語」加了規則的來源、不定期限租賃、逾期未還、到期不續租通知、易手日、交屋日、限制登記、補登租約、使用補償、交還確認、直接接續十一條；併入後重讀並重算指紋，「續約」一條沒有被改，這一件的目標與方向不變。第七次併入的 #1709 改了 DESIGN.md（給使用者看的樣本必須從原型頁產生）與 docs/agents/ui.md（官方元件更新雜湊的指令與登記）；這一件沒有改畫面，併入後重讀並重算指紋，不影響目標與方向。",
+  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。之後 dev 的 #1811 改了資產估值一條、#1748 在「租賃與法律用語」加了規則的來源、不定期限租賃、逾期未還、到期不續租通知、易手日、交屋日、限制登記、補登租約、使用補償、交還確認、直接接續十一條；併入後重讀並重算指紋，「續約」一條沒有被改，這一件的目標與方向不變。第七次併入的 #1709 改了 DESIGN.md（給使用者看的樣本必須從原型頁產生）與 docs/agents/ui.md（官方元件更新雜湊的指令與登記）；這一件沒有改畫面，併入後重讀並重算指紋，不影響目標與方向。第八次併入的 #1721 在 GLOSSARY.md 加了入帳日、定金、抵作日三條；續約轉入的押金不是入帳確認，和這三條無關，「續約」一條沒有被改。",
   "external_benchmark": null
 }

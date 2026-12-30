@@ -38,7 +38,7 @@ export function describeRecordBackfill(label: string, open: () => Promise<Custod
         });
       }
       await withTx({ kind: 'org', orgId: orgA }, async (tx) => {
-        await tx.query(`INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', $1, '2026-11-08')`, [journal, orgA, caseA]);
+        await tx.query(`INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'test_posting', $1, '2026-11-08')`, [journal, orgA, caseA]);
         await tx.query(
           `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES ($1, $2, $3, $4, 1, 'asset.bank.x', 500, 0), ($5, $2, $3, $4, 2, $6, 0, 500)`,
           [newUlid(), orgA, caseA, journal, newUlid(), `liability.deposit.${caseA}`],

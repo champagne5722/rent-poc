@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { expect } from 'vitest';
-import { listPeriods, openCaseLedger } from '@/lib/case-ledger';
+import { listPeriods } from '@/lib/case-ledger';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { taiwanDate } from '@/lib/cases';
@@ -12,6 +12,7 @@ import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
 import { withTx } from '@/lib/pg/database';
 import { TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';
@@ -92,7 +93,8 @@ export function renewalRouteKit(getKit: () => Pick<RouteDb, 'orgA' | 'asOwner'>)
       await insertCaseMember(tx, sourceId, { partyId: await findOrCreateParty(tx, TENANT.tenantEmail, TENANT.tenantName), relation: 'lessee' }, new Date());
     });
     await activateCase(kit(), kit().orgA, sourceId, term);
-    const opened = await inA((tx) => openCaseLedger(tx, sourceId, { deposit: DEPOSIT, ...term, payDay: 5, rent: RENT }));
+    // 入帳日的下限看簽約日（#1721）：上一件的合約先簽完再開帳，和正式流程的結果相同
+    const opened = await inA((tx) => openSignedCaseLedger(tx, sourceId, { deposit: DEPOSIT, ...term, payDay: 5, rent: RENT }));
     if (!opened.opened) throw new Error('開帳務失敗');
     const account = await inA((tx) => registerPaymentAccount(tx, { name: '收租帳戶', holderKind: 'other', holderName: '測試屋主', method: 'bank', bankCode: '812', accountLast4: '0123' }, null));
     if (!account.ok) throw new Error('登錄收款帳戶失敗');

@@ -24,13 +24,15 @@ export function advanceProgress(progress: ProgressSnapshot, event: SigningEvent)
 
   switch (event.type) {
     case 'signed': {
-      // 點點簽沒有事件 ID 且會重試，所以靠 email 分辨重試與下一位的簽署（ADR-0010 決議 9）
-      if (!current || !sameEmail(current.email, event.email)) return { accepted: false, reason: 'email_mismatch' };
+      // 點點簽沒有事件 ID 且會重試，所以靠 email 分辨重試與下一位的簽署（ADR-0010 決議 9）。
+      // 兩邊都是資料庫讀出來的值，寫入時已經正規化（migration 0622），直接比相等
+      if (!current || current.email !== event.email) return { accepted: false, reason: 'email_mismatch' };
       const next = progress.signers[currentIndex + 1];
       return {
         accepted: true,
         status: 'in_progress',
-        signers: replaceAt(progress.signers, currentIndex, { status: 'signed', signedAt: occurredAt }),
+        // 他的事件先前比前一位先到、已經記下時間（recordSignedAt）時不改
+        signers: replaceAt(progress.signers, currentIndex, { status: 'signed', signedAt: current.signedAt ?? occurredAt }),
         outcome: { type: 'signer_signed', signer: toCurrentSigner(current), next: next ? toCurrentSigner(next) : null },
       };
     }
@@ -39,7 +41,8 @@ export function advanceProgress(progress: ProgressSnapshot, event: SigningEvent)
         accepted: true,
         status: 'completed',
         signers: progress.signers.map((s) =>
-          s.status === 'signed' ? s : { ...s, status: 'signed', signedAt: s.signedAt ?? occurredAt }
+          // 沒收到他自己的「已簽」事件：標為已簽，但不拿完成時間當簽署時間（#1793）。之後收到時由 recordSignedAt 補上
+          s.status === 'signed' ? s : { ...s, status: 'signed' }
         ),
         outcome: { type: 'completed' },
       };
@@ -55,10 +58,7 @@ export function advanceProgress(progress: ProgressSnapshot, event: SigningEvent)
   }
 }
 
-function sameEmail(expected: string, actual: string | undefined): boolean {
-  return actual !== undefined && normalizeEmail(expected) === normalizeEmail(actual);
-}
-
+// 送簽之前比對還沒寫進資料庫的 email 用。簽署人與簽署事件寫入時由資料庫正規化（migration 0622），規則相同
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }

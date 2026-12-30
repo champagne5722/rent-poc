@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getDepositBalance, listDepositAccounts, listPeriods, openCaseLedger } from '../case-ledger';
+import { getDepositBalance, listDepositAccounts, listPeriods } from '../case-ledger';
 import { addDays } from '../contracts/renewal-draft';
 import { taiwanDate } from '../cases';
 import { postDepositHistoryForTest } from '../ledger/test-kit';
 import { renewalSettlementTimer } from '../jobs/timers/renewal-settlement';
 import { confirmReceipt, getDepositCollected, listAllocations } from '../ledger/receipts';
 import { registerPaymentAccount } from '../payment-accounts';
+import { openSignedCaseLedger } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { outstandingAmount } from '../receivables';
@@ -138,7 +139,7 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
         await query('ALTER TABLE org.cases ENABLE TRIGGER USER');
       });
       await inOrg(env.orgA, async (tx) => {
-        await openCaseLedger(tx, third, { deposit: DEPOSIT, startDate: today(), endDate: addDays(today(), 364), payDay: 5, rent: RENT });
+        await openSignedCaseLedger(tx, third, { deposit: DEPOSIT, startDate: today(), endDate: addDays(today(), 364), payDay: 5, rent: RENT });
         await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, third, first.renewalCaseId]);
       });
       return third;
@@ -177,11 +178,11 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
       // 先寫續約案件：上一件已到期還沒點交，直接寫入時同一個單位不能再簽
       await inOrg(renewalOrgId, async (tx) => {
         await insert(tx, renewalCaseId, o.renewalState ?? 'active', start, addDays(start, 364), renewalUnit);
-        if (o.renewalState !== 'signing') await openCaseLedger(tx, renewalCaseId, { deposit: DEPOSIT, startDate: start, endDate: addDays(start, 364), payDay: 5, rent: RENT });
+        if (o.renewalState !== 'signing') await openSignedCaseLedger(tx, renewalCaseId, { deposit: DEPOSIT, startDate: start, endDate: addDays(start, 364), payDay: 5, rent: RENT });
       });
       const periods = await inOrg(env.orgA, async (tx) => {
         await insert(tx, sourceCaseId, o.sourceState ?? 'active', sourceStart, sourceEnd, unitId);
-        const opened = await openCaseLedger(tx, sourceCaseId, { deposit: DEPOSIT, startDate: sourceStart, endDate: sourceEnd, payDay: o.noPeriods ? null : 5, rent: RENT });
+        const opened = await openSignedCaseLedger(tx, sourceCaseId, { deposit: DEPOSIT, startDate: sourceStart, endDate: sourceEnd, payDay: o.noPeriods ? null : 5, rent: RENT });
         if (renewalOrgId === env.orgA) await tx.query(`INSERT INTO org.case_renewals (org_id, case_id, source_case_id) VALUES ($1, $2, $3)`, [env.orgA, renewalCaseId, sourceCaseId]);
         return opened.opened ? opened.periodCount : 0;
       });

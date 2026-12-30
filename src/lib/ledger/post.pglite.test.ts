@@ -7,7 +7,8 @@ import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { depositAccount, bankAccount, rentIncomeAccount } from './accounts';
 import { defaultLedgerRegistry } from './events';
-import { postJournal, reverseJournal, type ReverseJournalInput } from './post';
+import { postTestJournal as postJournal, TEST_POSTING } from './journal-test-kit';
+import { reverseJournal, type ReverseJournalInput } from './post';
 import { asRecord, readAmount } from './payload';
 import { defineLedgerEvent, extendLedgerRegistry } from './registry';
 
@@ -20,7 +21,7 @@ const CASE = testCaseId('CASE1');
 const CASE2 = testCaseId('CASE2');
 const CASE_OF_B = testCaseId('CASEB1');
 const receipt = (over: Record<string, unknown> = {}) => ({
-  eventType: 'receipt_confirmed',
+  eventType: TEST_POSTING,
   eventId: newUlid(),
   caseId: CASE,
   effectiveDate: '2026-11-08',
@@ -70,7 +71,7 @@ describe('postJournal 與 reverseJournal', () => {
       const result = await inOrg(orgA, (tx) => postJournal(tx, receipt()));
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.value).toMatchObject({ orgId: orgA, caseId: CASE, eventType: 'receipt_confirmed', reversesJournalId: null, reason: null });
+      expect(result.value).toMatchObject({ orgId: orgA, caseId: CASE, eventType: TEST_POSTING, reversesJournalId: null, reason: null });
       expect(await lines(orgA, result.value.journalId)).toEqual([
         { account: bankAccount('PA1'), debit: '90000', credit: '0' },
         { account: depositAccount(CASE), debit: '0', credit: '60000' },
