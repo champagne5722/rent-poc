@@ -273,21 +273,34 @@ export async function insertSignTask(tx: OrgTx, task: NewSignTask): Promise<bool
 
 /**
  * 寫入推進後的簽署進度。next 的簽署人順序與 task 相同，陣列索引就是 position。
- * 簽署時間優先用事件時間，服務商沒有提供時用 `at`（事件被處理的時間）。
+ * 簽署時間只記當事人自己的「已簽」事件時間，沒有就留空，不拿完成或處理的時間頂替（#1793：入帳日的下限看這個時間）。`at` 是任務狀態的更新時間。
+ * 紙本沒有個別的簽署事件，記的是對方按確認的時間 `at`，只供顯示：紙本的簽約日看業者登記的 org.paper_signings.signed_on。
  */
 export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: ProgressSnapshot, at: string = new Date().toISOString()): Promise<void> {
   for (const [position, signer] of next.signers.entries()) {
     if (signer.status === task.signers[position].status) continue;
     await tx.query(
       `UPDATE org.signers
-          SET status = $1, signed_at = CASE WHEN $1 = 'signed' THEN COALESCE($2::timestamptz, $5::timestamptz) ELSE NULL END
+          SET status = $1, signed_at = $2::timestamptz
         WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $3 AND position = $4`,
-      [signer.status, signer.signedAt, task.id, position, at],
+      [signer.status, signer.signedAt ?? (task.provider === 'paper' && signer.status === 'signed' ? at : null), task.id, position],
     );
   }
   if (next.status !== task.status) {
     await tx.query(`UPDATE org.sign_tasks SET status = $1, updated_at = $3 WHERE org_id = current_setting('app.org_id', true) AND id = $2`, [next.status, task.id, at]);
   }
+}
+
+/**
+ * 沒有推進進度的「已簽」事件（比前一位先到，或任務完成後才到）：那位簽署人還沒有可採用的簽署時間時記下，其餘不動（#1793）。
+ * 可不可以採用和入帳、盤點用同一個判斷（org.signer_own_signed_at，migration 0622）：空值，或舊程式填的完成時間，都會換成這則事件的時間。
+ */
+export async function recordSignedAt(tx: OrgTx, task: SignTaskRecord, email: string, occurredAt: string): Promise<void> {
+  await tx.query(
+    `UPDATE org.signers SET signed_at = $3::timestamptz
+      WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1 AND email = $2 AND org.signer_own_signed_at(id) IS NULL`,
+    [task.id, email, occurredAt],
+  );
 }
 
 export interface StalledTask {
@@ -298,26 +311,27 @@ export interface StalledTask {
 }
 
 /**
- * 網站上所有簽署人都已簽、最後一位簽完超過 minAgeMs 還沒完成的簽署任務（#1126）。
- * 最久沒動靜的先。超過 maxAgeMs 的不再查，避免永遠卡住的任務每次都占名額。
- * 時間用資料庫的現在時間比較。
+ * 網站上所有簽署人都已簽、超過 minAgeMs 沒有動靜還沒完成的簽署任務（#1126）。
+ * 動靜是系統最近一次處理到這件任務的時間：送簽，或處理完一則「已簽」事件。不看簽署時間：服務商可能沒給，也可能是很久以前（#1793）。
+ * 最久沒動靜的先。超過 maxAgeMs 的不再查，避免永遠卡住的任務每次都占名額。時間用資料庫的現在時間比較。
  */
 export async function listStalledTasks(
   tx: OrgTx,
   providers: readonly SigningProviderId[],
   options: { minAgeMs: number; maxAgeMs: number; limit: number },
 ): Promise<StalledTask[]> {
-  const { rows } = await tx.query<TaskRow & { last_signed: Date }>(
-    `SELECT ${TASK_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}, s.last_signed
+  const { rows } = await tx.query<TaskRow>(
+    `SELECT ${TASK_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}
        FROM org.sign_tasks t
-       JOIN (SELECT sign_task_id, max(signed_at) AS last_signed, bool_and(status = 'signed') AS all_signed
-               FROM org.signers WHERE org_id = current_setting('app.org_id', true) GROUP BY sign_task_id) s
-         ON s.sign_task_id = t.id
+       JOIN LATERAL (SELECT greatest(t.created_at, max(i.processed_at)) AS last_handled
+                       FROM control.inbox_messages i
+                      WHERE i.provider = t.provider AND i.provider_task_ref = t.provider_task_ref AND i.event_type = 'signed') s ON true
       WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'in_progress'
-        AND t.provider = ANY($1::text[]) AND s.all_signed
-        AND s.last_signed < now() - ($2::bigint * interval '1 millisecond')
-        AND s.last_signed > now() - ($3::bigint * interval '1 millisecond')
-      ORDER BY s.last_signed ASC, t.id ASC
+        AND t.provider = ANY($1::text[])
+        AND NOT EXISTS (SELECT 1 FROM org.signers g WHERE g.org_id = t.org_id AND g.sign_task_id = t.id AND g.status <> 'signed')
+        AND s.last_handled < now() - ($2::bigint * interval '1 millisecond')
+        AND s.last_handled > now() - ($3::bigint * interval '1 millisecond')
+      ORDER BY s.last_handled ASC, t.id ASC
       LIMIT $4`,
     [[...providers], options.minAgeMs, options.maxAgeMs, options.limit],
   );

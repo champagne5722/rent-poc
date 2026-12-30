@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
-import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate } from '@/lib/case-store/entry-test-kit';
 import { confirmReceipt } from '@/lib/ledger/receipts';
 import { setMailer } from '@/lib/mailer';
@@ -10,6 +9,7 @@ import { registerPaymentAccount } from '@/lib/payment-accounts';
 import { withTx } from '@/lib/pg/database';
 import { LEDGER_TEST_TERMS, ledgerFacts, recordMoveOutCancelled, recordMoveOutEvent, recordMoveOutStarted, withLegacyEvents } from '@/lib/pg/ledger-test-kit';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
@@ -129,7 +129,7 @@ interface SeedOptions {
 async function prepayAndTerminate(caseId: string, options: SeedOptions = {}): Promise<void> {
   if (options.ledger === false) return;
   await inA(async (tx) => {
-    await openCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
+    await openSignedCaseLedger(tx, caseId, LEDGER_TEST_TERMS);
     const account = await registerPaymentAccount(tx, { name: '收款帳戶', holderKind: 'lessor', holderName: '某人', method: 'bank', bankCode: '812', accountLast4: '0123' }, TEST_PARTY_ID);
     if (!account.ok) throw new Error('登錄收款帳戶失敗');
     if (options.prepaid !== false) {
@@ -789,7 +789,7 @@ describe('哪一筆發起退租有效：從入口走到結案事件與租賃單�
     asPractice();
     const caseId = ((await json(await createContract(jsonReq('POST', { case_kind: 'lease', property_id: granted.propertyId })))).data as { case_id: string }).case_id;
     await setCase(caseId, { state: 'active' });
-    if (withPeriods) await inA((tx) => openCaseLedger(tx, caseId, LEDGER_TEST_TERMS));
+    if (withPeriods) await inA((tx) => openSignedCaseLedger(tx, caseId, LEDGER_TEST_TERMS));
     await writeEvents(caseId, [{ type: 'move_out_started', payload: { endReason: 'early_termination', terminationDate: '2026-02-30' } }]);
     await setCase(caseId, { state: 'settling' });
     asPractice();
