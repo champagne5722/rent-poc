@@ -77,7 +77,7 @@ export type Block =
   | { kind: 'lead'; lead: Lead }
   | { kind: 'stages'; items: readonly Stage[] }
   | { kind: 'heeds'; title: string; items: readonly Heed[] }
-  | { kind: 'table'; title?: string; note?: string; name: string; columns: readonly Column[]; rows: readonly Row[]; footer?: readonly string[] }
+  | { kind: 'table'; title?: string; note?: string; name: string; columns: readonly Column[]; rows: readonly Row[]; footer?: readonly string[]; /** 超過這麼多列時先顯示前幾列，按了才看全部。 */ first?: number; /** 一列怎麼數：筆、份、件。 */ per?: '筆' | '份' | '件' }
   | { kind: 'head'; title?: string; note?: string; acts?: readonly Act[]; menu?: readonly Act[] }
   | { kind: 'facts'; items: readonly (readonly [string, string])[] }
   | { kind: 'text'; lines: readonly string[] }
@@ -96,6 +96,8 @@ export interface PageView {
   statuses: readonly Status[];
   context: string;
   figure?: { label: string; value: string; note?: string; link?: { label: string; tab: string } };
+  /** 這一頁的主要動作，頁首最右端。有它時，待辦的第一件不再放主要按鈕。 */
+  primary?: Act;
   /** 頁首右端的次要動作，和收在「其他」裡的。 */
   actions: readonly Act[];
   menu: readonly Act[];

@@ -11,6 +11,8 @@ export interface Store {
   state: State;
   /** 剛做完的事，在頁面上方寫一行。 */
   notice: string;
+  /** 結果要寫在哪一頁。在別頁送出、到這一頁才看結果時用（記一筆 → 現金帳）。沒寫是按下去的那一頁。 */
+  on?: string;
   /** 剛才記了什麼：記之前的樣子與做了哪幾個動作。用來寫「哪裡變了」和「改回來」。換頁、快轉之後就沒有。 */
   last?: { before: State; actions: readonly object[]; n: number; undone?: boolean } | null;
   /** 原型的「倒回」：快轉或跳起點之前的樣子。做了別的事就沒有了。 */

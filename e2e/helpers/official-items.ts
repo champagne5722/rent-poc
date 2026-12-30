@@ -14,6 +14,10 @@ export const OFFICIAL_ITEM_PROTOTYPES: readonly string[] = [
   '/settings/design-system/prototypes/case-owner-view?who=owner&way=1&phase=before',
   '/settings/design-system/prototypes/asset-home?start=managed',
   '/settings/design-system/prototypes/asset-sale',
+  '/settings/design-system/prototypes/asset-money',
+  '/settings/design-system/prototypes/asset-entry',
+  '/settings/design-system/prototypes/asset-docs',
+  '/settings/design-system/prototypes/asset-matters',
 ];
 
 /** 修改前後差在這段排除條件。 */

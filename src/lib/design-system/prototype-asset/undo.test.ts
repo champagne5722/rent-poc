@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { REVERT_OF, UNDOABLE, delta } from './history';
 import { ASSET_STARTS, assetParams, startStore } from './pages';
 import { seed } from './seeds';
-import { R, act, actionTypes, addDays, addMonths, creditOf, periodsOf, splitsOf, type State } from './store';
+import { R, act, actionTypes, addDays, addMonths, creditOf, entryLock, periodsOf, splitsOf, type State } from './store';
 import { undoLast } from './undo';
 
 // 通用的撤銷測試（#1709）：每一種能撤銷或修正的動作，在每個起點做了再撤，整份狀態要和做之前完全一樣。
@@ -18,8 +18,8 @@ const NONE: Record<string, string> = Object.fromEntries(
       ['往前辦事。辦到一半不做了，用「收回」或「不辦了」，經過照實留著', ['arrange', 'agree', 'fillTerms', 'terms', 'sendSign', 'signed', 'scan', 'pullBack', 'drop', 'renew', 'renewTerms', 'renewSigned', 'handIn', 'handOut', 'noticeOut', 'close', 'register']],
       ['登錄、核對與換謄本：送出的只能收回', ['submit', 'unsubmit', 'reject', 'approve', 'mark', 'newCopy', 'dropCopy', 'copyFail', 'copyPass', 'court', 'courtOk', 'uncourt', 'saleShare', 'consent', 'consentOk', 'consentBack', 'unconsent']],
       ['送給承租人確認的：寄出去的東西收回以後，經過仍要留著', ['handSend', 'resend', 'opened', 'confirm', 'object', 'note', 'withdraw', 'gave']],
-      ['改金額：記下正確的數字，原本那筆照帳的規則留著', ['fixRent', 'fixEntry', 'correct', 'fixSettle']],
-      ['沒有撤銷按鈕的一般紀錄', ['setWording', 'addEntry', 'attach', 'useCredit', 'remind', 'waive', 'offset', 'pursue', 'later', 'ask', 'settle', 'refundExcess', 'rescind', 'rescindRefund', 'vacated', 'accept']],
+      ['改金額：記下正確的數字，原本那筆照帳的規則留著', ['fixRent', 'correct', 'fixSettle']],
+      ['沒有撤銷按鈕的一般紀錄', ['setWording', 'attach', 'useCredit', 'remind', 'waive', 'offset', 'pursue', 'later', 'ask', 'settle', 'refundExcess', 'rescind', 'rescindRefund', 'vacated', 'accept']],
       ['過戶紀錄的補充：跟著「修正：還沒過戶」一起拿掉', ['handover', 'proof']],
       ['時間往後走：用最下面的「倒回快轉之前」', ['advance', 'goto']],
     ] as const
@@ -102,6 +102,18 @@ function tries(s: State): Action[][] {
     one({ type: 'use', unit: u.id, kind: 'empty' });
     one({ type: 'use', unit: u.id, kind: 'lend', who: '弟弟', to: addMonths(day, 6) });
     one({ type: 'existing', unit: u.id, who: '陳小姐', from: addMonths(day, -2), to: addMonths(day, 10), rent: 20000, deposit: 40000, written: 'yes', recordFrom: day, email: '' });
+  }
+  // 現金帳（#1834）：記收入、記支出帶單據、修正、拿掉
+  const whole = s.units.map((u: any) => u.id);
+  if (whole.length) {
+    one({ type: 'addEntry', date: day, item: '保險理賠', amount: 5000, cat: '持有的收入', dir: 'in', units: whole });
+    one({ type: 'addEntry', date: addDays(day, -3), item: '修馬桶', amount: 1800, cat: '持有的支出', dir: 'out', units: [whole[0]], file: '發票.jpg' });
+  }
+  const own = s.entries.find((e: any) => !entryLock(s, e));
+  if (own) {
+    one({ type: 'fixEntry', id: own.id, item: own.item, date: own.date, amount: 9999, cat: own.cat, dir: own.in ? 'in' : 'out', units: own.units });
+    one({ type: 'voidEntry', id: own.id });
+    one({ type: 'putDoc', on: 'entry', onId: own.id, name: '補的單據', file: '補的單據.jpg' });
   }
   for (const reg of s.regs) one({ type: 'unuse', id: reg.id });
   for (const c of s.cases) {

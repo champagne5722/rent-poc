@@ -476,7 +476,7 @@ function reverse(s: State, e: Entry) {
   s.entries.splice(s.entries.indexOf(e) + 1, 0, { ...e, id: nid(s, 'e'), item: `抵掉記錯的：${e.item}`, in: e.out, out: e.in, dep: undefined, move: undefined, fix: 'reverse', fixes: e.id });
 }
 /** 房子過戶後，賣方還能做的事（AssetRules 的清單，加上 #1584：已還屋、錢還沒結清的仍由舊持有人結算）。 */
-const AFTER_SALE = ['rent', 'fixRent', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'fixSettle', 'rescindRefund', 'resend', 'opened', 'confirm', 'object', 'note', 'withdraw', 'gave', 'vacated', 'untransfer', 'unendMandate', 'unBuyer', 'notify', 'unnotify', 'unclear', 'fixEntry', 'handover', 'proof', 'split', 'creditToBuyer', 'refuse', 'unrefuse', 'saleShare', 'waive', 'offset', 'pursue', 'remind'];
+const AFTER_SALE = ['rent', 'fixRent', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'fixSettle', 'rescindRefund', 'resend', 'opened', 'confirm', 'object', 'note', 'withdraw', 'gave', 'vacated', 'untransfer', 'unendMandate', 'unBuyer', 'notify', 'unnotify', 'unclear', 'fixEntry', 'voidEntry', 'handover', 'proof', 'split', 'creditToBuyer', 'refuse', 'unrefuse', 'saleShare', 'waive', 'offset', 'pursue', 'remind'];
 /** 過戶以前就送出的點交，對方不同意時仍能修正重寄。過戶以後不能送新的。 */
 const sentBefore = (s: State, a: any) => a.type === 'handSend' && a.again && !!waitOf(caseOf(s, a.id) ?? {}, a.kind);
 
@@ -774,6 +774,13 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     if (!e || e.dep || e.period || e.settle || e.by === 'agent' || ['credit', 'split', 'overback'].includes(e.what)) stop('這一筆不能在這裡修正。');
     if (!canFix(s, e)) stop('房子已經賣掉，過戶以前記的帳不能改。');
     amend(s, e, { ...e, item: a.item, date: a.date, in: a.dir === 'in' ? a.amount : 0, out: a.dir === 'in' ? 0 : a.amount, cat: a.cat, units: a.units });
+  },
+
+  /** 記錯了、重複記了：加一筆反向的抵掉，兩筆都留著（#1587 只增不改）。 */
+  voidEntry(s, a) {
+    const e = s.entries.find((x: Entry) => x.id === a.id) ?? stop('找不到這一筆。');
+    allow(entryLock(s, e));
+    reverse(s, e);
   },
 
   /* 收押金、拿掉押金紀錄（留下反向的一筆） */
@@ -1460,6 +1467,12 @@ export const owedAtEnd = (s: State, c: Case) => bundleOf(s, c).flatMap((x) => du
 /** 五年以上或沒有期限，又沒有公證：賣掉時買方可以不接。 */
 export const longTerm = (from: string, to: string): boolean => !to || to === FOREVER || to >= addMonths(from, 60);
 export const canFix = (s: State, e: Entry): boolean => !s.transfer || e.late === 'sold';
+/** 這一筆為什麼不能在現金帳改。空字串是可以。帶進來的（租金、押金、業者記的）要回到來源那裡改。 */
+export function entryLock(s: State, e: Entry): string {
+  if (e.fix === 'reverse' || !live(s, e)) return '這一筆修正過了。要再改，請修正後來那一筆。';
+  if (e.dep || e.period || e.settle || e.mandateId || e.by === 'agent' || ['credit', 'split', 'overback', 'price'].includes(e.what)) return '這一筆是從合約、委託或買賣帶進來的，要到那裡改。';
+  return canFix(s, e) ? '' : '房子已經賣掉，過戶以前記的帳不能改。';
+}
 export const termLines = (c: Case) => [`承租人：${c.who}`, `租期：${termText(c)}`, `每月租金：${R.money(c.rent)} 元`, `押金：${c.deposit ? `${R.money(c.deposit)} 元` : '不收'}`, ...(c.early ? [`第 14 條：${EARLY[c.early as keyof typeof EARLY]}`] : [])];
 
 /** 續約最早從哪天開始。沒有期限的合約，接在已經收過租金的那一期後面。 */

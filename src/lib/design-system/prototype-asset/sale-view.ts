@@ -1,6 +1,7 @@
 import { copyHeed } from './asset-view';
 import { docAct, putDoc } from './case-docs';
 import { depositBack } from './lease-acts';
+import { saleCostsTab } from './money-view';
 import { movedBlocks } from './moved-view';
 import { accept, busy, heldText, mine, outcomes, refuse, saleDeposits, saleLeft, saleRows, toBuyer, toTenant, waitBuyer, whereIs, type Moving } from './sale-rows';
 import { R, addDays, amount, badDay, caseOf, cj, label, newId, oldCopy, saleOf, saleShareOf, seizureOf, shared, transferBlock, unsigned, type Case } from './store';
@@ -276,6 +277,7 @@ function tabsOf(ui: Ui, { sold, ask, deps, wait, depAct, direct }: Parts & { ask
           } satisfies TabView,
         ]
       : []),
+    ...(sale ? [saleCostsTab(ui, sale)] : []),
     ...(sold ? [{ key: 'moved', label: '過戶登記', blocks: movedBlocks(ui, true) }] : []),
     ...(!sold && shared(s) ? [{ key: 'share', label: '共有人', blocks: shareBlocks(ui) }] : []),
     ...(sale ? [{ key: 'past', label: '經過', count: log.length, blocks: [log.length ? ({ kind: 'past', items: log } as const) : ({ kind: 'empty', text: '還沒有紀錄。' } as const)] }] : []),

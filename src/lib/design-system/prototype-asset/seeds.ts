@@ -43,6 +43,8 @@ function play(today: string) {
 type Play = ReturnType<typeof play>;
 
 const HOUSE = { name: '四層透天', address: '台北市大安區和平東路二段 100 號', count: 4, file: '登記謄本.pdf', city: '台北市', town: '大安區', section: '示範段一小段', buildNo: '1234', branchNo: '', claim: '陳先生' };
+/** 看這一組原型的人：屋主本人（側欄左上角）。 */
+export const OWNER_NAME = HOUSE.claim;
 const MARK = { lotNos: '56', area: '248.6', floors: '一層到四層，每層 62.15', use: '住家用', annex: '陽台 18.4', common: '', parking: '沒有' };
 const registered = (day: string) => play(day).do('submit', { ...HOUSE, gotOn: addDays(day, -1) }).to(addDays(day, 3)).do('approve', { result: 'mortgage' });
 const settled = (p: Play) => p.do('mark', { mark: MARK }).do('use', { unit: 'u1', kind: 'self' }).do('use', { unit: 'u2', kind: 'lend', who: '弟弟', to: '2027-12-31', file: '借用合約.pdf' });
@@ -96,14 +98,20 @@ function waiting() {
 
 /**
  * 只給截圖與畫面檢查用的幾個極端狀況，不放在最下面那一條。用 window.__START__ 打開。
- * many：10 個單位全部空著（10 件待辦），名字 36 個字、地址 34 個字。none：代管中，把業者交來的錢記好之後，沒有待辦。
+ * many：10 個單位全部空著、每個月都有帳，名字 36 個字、地址 34 個字。none：代管中，把業者交來的錢記好之後，沒有待辦。
  * 一樣是用畫面上同一套動作走出來的。
  */
 const EXTRA: Record<string, () => State> = {
   many: () => {
     const p = play('2026-01-05').do('submit', { ...HOUSE, name: '大安區和平東路二段一百號整棟透天連同後棟增建與頂樓加蓋的那一間', address: '台北市大安區和平東路二段 100 號（含後棟增建、地下室與頂樓加蓋）', count: 10, gotOn: '2026-01-04' }).to('2026-01-08').do('approve', { result: 'mortgage' }).do('mark', { mark: MARK });
     for (let i = 1; i <= 10; i++) p.do('use', { unit: `u${i}`, kind: 'empty' });
-    return p.to('2027-01-10').s;
+    // 每個月都有帳，其中一筆的說明很長：看很多筆、很長的字（#1834）
+    for (let m = 1; m <= 12; m++) {
+      const day = `2026-${String(m).padStart(2, '0')}-20`;
+      p.to(day).cost(day, `${m} 月社區管理費`, 3200, '持有的支出', `管理費單據 ${m} 月.pdf`).cost(day, `${m} 月公共水電`, 860 + m, '持有的支出');
+    }
+    p.to('2027-01-10').cost('2027-01-05', '頂樓加蓋與後棟增建之間的伸縮縫防水重做，含鷹架、清運與三個月後回來補第二次的材料費', 128000, '持有的支出', '頂樓防水工程估價單與請款單（含第二次補料、鷹架租金與清運費用明細）掃描檔.pdf');
+    return p.s;
   },
   none: () => managed().do('deliver', { id: 'M3', date: '2027-01-10' }).s,
 };

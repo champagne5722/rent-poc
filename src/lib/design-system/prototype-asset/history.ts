@@ -4,6 +4,7 @@
 /** 按了之後，在同一行有「記錯了，改回來」的動作。 */
 export const UNDOABLE: ReadonlySet<string> = new Set([
   'deliver', 'use', 'rent', 'split', 'creditToBuyer', 'endMandate', 'notify', 'clearMortgage', 'sell', 'transfer', 'depositToBuyer', 'depositBack',
+  'addEntry', 'fixEntry', 'voidEntry',
   'unendMandate', 'undeliver', 'back', 'refuse', 'putDoc', 'unBuyer', 'unuse', 'unnotify', 'unclear', 'unsell', 'untransfer',
 ]);
 /** 各處的「修正」：每一個修正拿掉的是哪一種動作。 */

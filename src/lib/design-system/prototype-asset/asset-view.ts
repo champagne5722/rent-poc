@@ -8,7 +8,7 @@ import { selling } from './title-acts';
 import { PATH, VIEWS, casePath, viewPath, yuan, type Act, type Status, type Ui } from './ui';
 import { diffOf } from './undo';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine, type Info, type Todo } from './unit-acts';
-import { moment, type Block, type Heed, type Line, type Moment, type PageView, type TabView } from './view';
+import { moment, type Block, type Heed, type Line, type Moment, type PageView, type Row, type TabView } from './view';
 
 // 資產主頁的內容。由上而下：待辦、單位、要知道、頁籤（現金帳、正在辦的事、文件、登記、經過）。右上是收入扣掉支出。
 // 內容與順序照 #1709 的樣本；數字全部問規則檔，這裡不自己算金額。
@@ -22,7 +22,7 @@ const awayNote = (s: State): string | undefined => {
   return list.length ? `其中 ${yuan(list.reduce((n, x) => n + x.net, 0))}還在${list.length === 1 ? list[0].who : '業者'}那裡` : undefined;
 };
 /** 頁首的數字。哪段時間的錢寫在標籤裡。還沒有收支就不寫。 */
-const moneyOf = (s: State): PageView['figure'] => (book(s).none ? undefined : { label: `${s.transfer ? '持有期間' : '從持有到現在'}，收入扣掉支出`, value: yuan(book(s).left), note: awayNote(s), link: { label: '看怎麼算的', tab: 'money' } });
+export const moneyOf = (s: State): PageView['figure'] => (book(s).none ? undefined : { label: `${s.transfer ? '持有期間' : '從持有到現在'}，收入扣掉支出`, value: yuan(book(s).left), note: awayNote(s), link: { label: '看怎麼算的', tab: 'money' } });
 
 /** 幾天前：兩個月內寫天，一年內寫月，再久寫年。 */
 const ago = (days: number) => (days < 60 ? `${days} 天前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年多前`);
@@ -69,6 +69,13 @@ function unitsBlock(ui: Ui, soonIds: ReadonlySet<string>): Block {
 }
 
 /* ---------- 頁籤 ---------- */
+export const matterColumns = [{ label: '事情' }, { label: '狀況' }, { label: '對方' }, { label: '期間' }];
+/** 一件合約、委託或買賣的一列。 */
+export function matterRow(ui: Ui, c: Case): Row {
+  const { s } = ui;
+  const left = s.transfer && c.type === 'sale' ? saleLeft(ui).all : 0;
+  return { id: c.id, name: caseName(s, c), cells: [{ href: casePath(c), text: caseName(s, c) }, { status: left ? { label: `已過戶，還有 ${left} 件要交接`, tone: 'warning' } : caseStatus(s, c), text: '' }, c.who || '還在找', spanOf(c)] };
+}
 function mattersBlocks(ui: Ui): Block[] {
   const { s } = ui;
   const left = s.transfer ? saleLeft(ui).all : 0;
@@ -80,8 +87,8 @@ function mattersBlocks(ui: Ui): Block[] {
       ? {
           kind: 'table',
           name: 'matters',
-          columns: [{ label: '事情' }, { label: '狀況' }, { label: '對方' }, { label: '期間' }],
-          rows: cases.map((c: Case) => ({ id: c.id, name: caseName(s, c), cells: [{ href: casePath(c), text: caseName(s, c) }, { status: left && c.type === 'sale' ? { label: `已過戶，還有 ${left} 件要交接`, tone: 'warning' } : caseStatus(s, c), text: '' }, c.who || '還在找', spanOf(c)] })),
+          columns: matterColumns,
+          rows: cases.map((c: Case) => matterRow(ui, c)),
         }
       : { kind: 'empty', text: '現在沒有合約、委託或買賣。' },
   ];
@@ -175,7 +182,7 @@ export function pastOf(s: State): Moment[] {
     });
   return [...many, ...one].sort((a, b) => (a.at === b.at ? b.i - a.i : a.at < b.at ? 1 : -1)).map((x) => x.m);
 }
-const pastTab = (s: State): TabView => {
+export const pastTab = (s: State): TabView => {
   const items = pastOf(s);
   return { key: 'past', label: '經過', blocks: [items.length ? { kind: 'past', items } : { kind: 'empty', text: '還沒有紀錄。' }] };
 };
@@ -186,11 +193,16 @@ const sharedTabs = (ui: Ui): TabView[] => [
   { key: 'docs', label: VIEWS.docs, count: ui.s.docs.length, blocks: docsBlocks(ui) },
 ];
 
+/** 過戶之後還要交接的：待辦只剩這一列。 */
+export function soldTodo(ui: Ui): Line[] {
+  const left = saleLeft(ui).all;
+  return left ? [{ id: 'sale', title: `還有 ${left} 件要交接`, note: saleLeftText(ui).replace(/^還有 \d+ 件要交接：/, '').replace(/。$/, ''), main: { label: '繼續辦交接', href: PATH.sale } }] : [];
+}
 /** 賣掉之後：變成以前持有的，只能看。四項現況停在過戶前一刻。 */
 function soldView(ui: Ui): PageView {
   const { s } = ui;
   const left = saleLeft(ui).all;
-  const go: Act = { label: left ? '繼續辦交接' : '看賣掉的經過', href: PATH.sale };
+  const go: Act = { label: '看賣掉的經過', href: PATH.sale };
   return {
     title: s.asset.name,
     statuses: [{ label: '以前持有的', tone: 'neutral' }],
@@ -199,13 +211,13 @@ function soldView(ui: Ui): PageView {
     actions: left ? [] : [go],
     menu: [],
     changed: diffOf(ui.store.last?.before, s, () => 0).text,
-    main: left ? [{ kind: 'todo', title: '待辦', hero: true, empty: '現在沒有待辦。', lines: [{ id: 'sale', title: `還有 ${left} 件要交接`, note: saleLeftText(ui).replace(/^還有 \d+ 件要交接：/, '').replace(/。$/, ''), main: go }] }] : [],
+    main: left ? [{ kind: 'todo', title: '待辦', hero: true, empty: '現在沒有待辦。', lines: soldTodo(ui) }] : [],
     tabs: [{ key: 'before', label: '賣掉以前', blocks: [...movedBlocks(ui, false), ...titleBlocks(ui, beforeSale(s), true)] }, ...sharedTabs(ui), pastTab(s)],
   };
 }
 
 /** 待辦的一列。業者手上有錢要交給你（或你要補代管費）時，按鈕直接寫動作與金額，在這一頁就能記。 */
-function lineOf(ui: Ui, t: Todo): Line {
+export function lineOf(ui: Ui, t: Todo): Line {
   const { s } = ui;
   const c = s.cases.find((x: Case) => x.type === 'mandate' && x.id === t.key && mandateStep(s, x) === 'running');
   const h = c && agentHolds(s, c);

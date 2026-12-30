@@ -26,6 +26,8 @@ interface FieldBase {
   required?: string;
   /** 有填時檢查格式。 */
   pattern?: { regex: RegExp; message: string };
+  /** 有填時的其他檢查（例如日期不能晚於今天）。回一句話表示錯在哪。 */
+  check?: (value: string, values: FormValues) => string | undefined;
   /** 成對：另一格有填、這格沒填時擋下。 */
   pairedWith?: { name: string; message: string };
 }
@@ -33,6 +35,8 @@ interface FieldBase {
 export type FieldDef =
   | (FieldBase & { kind: 'text'; inputMode?: 'numeric' | 'decimal' | 'text'; maxLength?: number })
   | (FieldBase & { kind: 'number'; min?: number; max?: number; step?: number })
+  /** 附件：值是檔名。原型只讀檔名，檔案不離開這台電腦。 */
+  | (FieldBase & { kind: 'file' })
   | (FieldBase & { kind: 'textarea'; rows?: number })
   | (FieldBase & {
       kind: 'select';
@@ -71,6 +75,8 @@ export function fieldError(groups: readonly FormGroupDef[], name: string, values
   const value = values[name];
   if (field.required && !filled(value)) return field.required;
   if (field.pattern && filled(value) && !field.pattern.regex.test(value!)) return field.pattern.message;
+  const wrong = filled(value) ? field.check?.(value!, values) : undefined;
+  if (wrong) return wrong;
   if (field.pairedWith && !filled(value) && filled(values[field.pairedWith.name])) return field.pairedWith.message;
   return null;
 }
