@@ -24,12 +24,17 @@
       "proof_ref": "暫時改壞五處，每一處都有測試失敗，之後還原：記一筆不能撤銷、現金帳合計用舊資料、左上角寫回業者、同一件列兩次、拿掉時直接刪除"
     },
     {
-      "item": "改到的檔的 lint、型別檢查與相關測試",
+      "item": "改到的檔的 lint、全專案型別檢查、受影響的測試",
       "status": "verified",
-      "proof_ref": "本機 lint 與型別檢查通過，相關測試 1473 項通過。整個 repo 的檢查由 CI 執行"
+      "proof_ref": "本機執行。改到的檔 lint 通過，型別檢查通過，相關測試 1473 項與 vitest related 找出的 1384 項通過"
+    },
+    {
+      "item": "整個 repo 的 lint、單元測試、可用性與映像建置",
+      "status": "honestly_limited",
+      "proof_ref": "沒有跑。CI 對 draft PR 略過這些工作，轉成 ready 時才會跑"
     }
   ],
-  "senior_pm_perspective": "",
+  "senior_pm_perspective": "屋主記帳最怕記了卻看不到效果。買價、押金這類不算進合計的錢，存好後數字不會動，所以結果那一格寫明原因。請審的人特別試這一種。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -41,22 +46,22 @@
     {
       "ceo_requirement": "四頁從尚未製作變成能按的原型",
       "delivered_evidence": "四條路由與走查",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "左上角改成屋主自己的名字，只改資產這一組",
       "delivered_evidence": "daily.test.ts 同時檢查別組原型沒有變",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "沒有人用只留一處",
       "delivered_evidence": "留在單位表，daily.test.ts",
-      "status": "delivered"
+      "status": "pass"
     },
     {
       "ceo_requirement": "金額只有一個來源，回主頁與賣掉這棟跟著變",
       "delivered_evidence": "四頁都問 book()，daily.test.ts 與走查",
-      "status": "delivered"
+      "status": "pass"
     }
   ],
   "indirect_design_metrics": {

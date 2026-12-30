@@ -84,7 +84,7 @@
         "options_ab_and_recommendation": "A 只給「看合約」，回來源改。B 兩邊都能改。採 A，已做"
       },
       {
-        "concrete_case": "記一筆存好後回到現金帳",
+        "concrete_case": "屋主在記一筆的頁存好一筆支出，畫面換回現金帳，剛才記了什麼與「改回來」的按鈕要還在",
         "consequence_if_ignored": "看不到結果，也找不到改回來",
         "options_ab_and_recommendation": "A 結果帶到現金帳顯示。B 留在表單頁。採 A，已做"
       }

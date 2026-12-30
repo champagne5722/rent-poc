@@ -50,7 +50,7 @@
     "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "延伸使用者已看過並同意的兩頁，沒有換方向或新的視覺。",
+  "skip_reason": "不是新模組、新流程或重大決策，因為這四頁是使用者已看過並同意的資產主頁連出去的頁，操作方式與元件都沿用，只用假資料。使用者 2026-12-31 按過前兩頁後的答覆：「Yes，照這樣往下做」。",
   "external_benchmark": {
     "benchmarks": [],
     "track_switch_alternative": "",
