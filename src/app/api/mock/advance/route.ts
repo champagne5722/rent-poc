@@ -14,7 +14,11 @@ export async function POST(request: NextRequest) {
   const denied = await authorizeOnly('contract.simulate_signing', { type: 'contract', id: contractId }, { ignoreCaseState: true });
   if (denied) return denied;
   try {
-    const { status } = await signing.simulateEvent(contractSubject(contractId), body.event, body.reason);
+    const subject = contractSubject(contractId);
+    // 模擬「全部完成」時，還沒簽的人先逐一簽完，和服務商送事件的順序相同：每一位都留下自己的簽署事件，才有簽約日（#1793）
+    const pending = body.event === 'completed' ? ((await signing.getProgress(subject))?.signers ?? []).filter((s) => s.status === 'pending') : [];
+    for (let i = 0; i < pending.length; i++) await signing.simulateEvent(subject, 'signed');
+    const { status } = await signing.simulateEvent(subject, body.event, body.reason);
     return jsonOk({ data: { id: contractId, status } });
   } catch (e) {
     return signingErrorResponse(e, '模擬簽署事件失敗');
