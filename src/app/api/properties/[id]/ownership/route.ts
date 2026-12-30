@@ -71,7 +71,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       : null;
 
   const result = await submitTranscriptFlow(
-    { orgId: rc.orgId, partyId: rc.partyId },
+    { orgId: rc.orgId, partyId: rc.partyId, role: rc.role },
     id,
     {
       claimedOwner: form.get('claimed_owner'),

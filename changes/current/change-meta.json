@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "title": "入帳日期與押金金額填錯會被擋下（#1721 拆出的第一張）",
+  "change_id": "RENT-1789-LEAVE-ORG-CASE-ACCESS",
+  "title": "離開組織的人不得再讀寫原組織的案件（#1789）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1793"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1789"
 }

@@ -6,7 +6,7 @@ import { createContractSubscriber } from '../contract-signing';
 import { getContract, listContractEvents } from '../contracts';
 import { sha256Hex, type FileStore } from '../file-store';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { ContractFields } from '../types';
@@ -23,6 +23,7 @@ import { createPaperScanReader } from './scan-reader';
 import { buildConfirmationSnapshot } from './snapshot';
 import { inControl, inOrg } from './test-kit';
 import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from './texts';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 紙本簽署從送簽到完成的整段流程（MIL-248）：簽署模組、紙本服務商、確認連結、公開入口、掃描檔讀取。
 // 走簽署模組的真實介面，PGlite 加本機 FileStore。對方確認後送出的事件，必須讓合約完成，下游與線上相同。
@@ -48,7 +49,7 @@ afterEach(() => {
 });
 
 const dbFor = (orgId: string): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId }),
+  requestOrg: async () => unattendedOrg(orgId),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

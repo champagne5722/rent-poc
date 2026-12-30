@@ -7,7 +7,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract, listContractEvents } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
@@ -20,6 +20,7 @@ import type { SignableDocument, Signer, SigningProvider } from './provider';
 import { insertSignTask, type SignerStatus, type SignTaskStatus } from './sign-task-store';
 import type { SigningDb } from './db';
 import type { SigningSubscriber } from './subscriber';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 合約、合約歷程、簽署任務與簽署人都在 PostgreSQL（PGlite，app_rw，MIL-85）。
 // 簽署進度、合約狀態與歷程在同一個交易：任一步失敗整筆回滾，見 module.ts 的 applyEventTx。
@@ -108,7 +109,7 @@ async function seed(status: ContractStatus, taskRef: string | null = null, field
 
 // 模組用固定的 A 組織開交易（測試不經 requestContext）
 const dbA = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });
@@ -1413,14 +1414,6 @@ describe('文件保存', () => {
       ]);
     });
 
-    it('只補抓指定的種類', async () => {
-      const downloadFile = vi.fn(async (_ref: string, kind: string) => new TextEncoder().encode(kind));
-      const { subject, signing } = await completeLive(liveProvider({ parseWebhook: completedWebhook(), downloadFile }));
-      await expect(signing.saveFiles(subject, { kinds: ['audit_trail'], force: true })).resolves.toEqual([
-        { kind: 'audit_trail', ok: true },
-      ]);
-    });
-
     it('mock 模式不補抓 簽署紀錄檔', async () => {
       const subject = (await seed('draft'));
       const signing = moduleWith();
@@ -1475,23 +1468,23 @@ describe('文件保存', () => {
       );
     });
 
-    it('沒保存過時當場補抓一次', async () => {
+    it('沒保存過時當場補抓一次，缺的種類一起補', async () => {
       const subject = (await seed('completed', '470'));
       const downloadFile = vi.fn(async (ref: string, kind: string) => new TextEncoder().encode(`${kind}-of-${ref}`));
       const signing = moduleWith(liveProvider({ downloadFile }));
 
       expect(text((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf-of-470');
-      expect(downloadFile.mock.calls).toEqual([['470', 'signed_pdf']]);
-      expect((await signing.listFiles(subject)).map((f) => f.kind)).toEqual(['signed_pdf']);
+      expect(downloadFile.mock.calls).toEqual([['470', 'signed_pdf'], ['470', 'audit_trail']]);
+      expect((await signing.listFiles(subject)).map((f) => f.kind)).toEqual(['audit_trail', 'signed_pdf']);
     });
 
-    it('檔案被刪掉時當場補抓一次', async () => {
+    it('檔案被刪掉時當場補抓一次，缺的種類一起補', async () => {
       const downloadFile = vi.fn(async (_ref: string, kind: string) => new TextEncoder().encode(kind));
       const { subject, signing } = await completeLive(liveProvider({ parseWebhook: completedWebhook(), downloadFile }));
       fs.rmSync(path.join(dataDir, 'org'), { recursive: true, force: true });
 
       expect(text((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf');
-      expect(downloadFile).toHaveBeenCalledTimes(3);
+      expect(downloadFile).toHaveBeenCalledTimes(4);
     });
 
     it('當場補抓失敗時回 502，帶失敗原因', async () => {

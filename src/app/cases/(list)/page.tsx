@@ -19,9 +19,9 @@ export default async function CasesPage() {
     const result = await loadCaseListNext();
     view = result.kind === 'forbidden' ? { forbidden: true } : { rows: result.rows, canCreate: await loadCanCreateCase() };
   } catch (error) {
+    if (error instanceof Unauthenticated) redirect('/login?next=%2Fcases');
     // Next 自己的控制流程例外（redirect、notFound、動態渲染的訊號）交還給 Next，不當成讀取失敗
     unstable_rethrow(error);
-    if (error instanceof Unauthenticated) redirect('/login?next=%2Fcases');
     // 讀取失敗：照認可的原型顯示載入失敗與「重新載入」，不是整頁的錯誤畫面。原因留在伺服器的紀錄
     console.error('[cases] 案件列表讀取失敗', error);
     return <CaseListPage status="error" />;

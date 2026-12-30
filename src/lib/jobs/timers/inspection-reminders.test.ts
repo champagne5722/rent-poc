@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REMINDER_INTERVAL_DAYS, REMINDER_NOTICE_KIND } from '../../inspection-records/reminders';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../../pg/route-test-kit';
 import { newUlid } from '../../pg/ulid';
 import type { OrgTx } from '../../pg/with-tx';
