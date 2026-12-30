@@ -26,7 +26,7 @@
     {
       "item": "既有資料套上新的 migration 後仍正確",
       "status": "verified",
-      "proof_ref": "claim-parity.pg.test.ts 的既有資料升級一組，先建舊結構與資料再套 0612；先套 dev 的 0630 到 0632 再補 0612、0613，結構和照順序套的完全相同"
+      "proof_ref": "claim-parity.pg.test.ts 的既有資料升級一組，先建舊結構與資料再套 0612；先套 dev 的 0622、0630 到 0632 再補 0612、0613，結構和照順序套的完全相同"
     },
     {
       "item": "前一版程式配新的資料庫",

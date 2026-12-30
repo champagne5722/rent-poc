@@ -60,7 +60,7 @@ const toRow = (r: Row): InboxRow => {
  * 已存在時不新增，created 為 false。原始 body 不寫入，呼叫端只傳雜湊。
  */
 export async function insertInbox(
-  tx: ControlTx,
+  tx: Pick<Tx, 'query'>,
   input: { provider: SigningProviderId; bodySha256: string; taskRef: string; event: SigningEvent },
 ): Promise<{ id: string; created: boolean }> {
   const id = newUlid();
@@ -84,7 +84,7 @@ export async function insertInbox(
  * - 同一個服務商任務有較早的事件還沒處理完（pending 或 processing）。事件要依到達順序套用，
  *   否則較晚的「第二位簽署」會先到而被 email 守門永久忽略（ADR-0010 決議 9）。等待不算一次處理。
  */
-export async function claimInbox(tx: ControlTx, id: string): Promise<InboxRow | null> {
+export async function claimInbox(tx: Pick<Tx, 'query'>, id: string): Promise<InboxRow | null> {
   const { rows } = await tx.query<Row>('SELECT * FROM control.inbox_transition($1, $2)', [id, 'processing']);
   return rows[0] ? toRow(rows[0]) : null;
 }
