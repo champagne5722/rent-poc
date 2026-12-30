@@ -68,13 +68,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "5ca941bf766432a1b4b172a2fb6e05d61e942af3183f06d9d10a429cc3300f09"
+      "recorded_sha256": "33556d9633a754c29cb2e624eeef9ed51c2debee3b272e892b7d19db0f342279"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
-    "GLOSSARY.md": "5ca941bf766432a1b4b172a2fb6e05d61e942af3183f06d9d10a429cc3300f09"
+    "GLOSSARY.md": "33556d9633a754c29cb2e624eeef9ed51c2debee3b272e892b7d19db0f342279"
   },
   "triggers_external_benchmark": true,
   "skip_reason": "",

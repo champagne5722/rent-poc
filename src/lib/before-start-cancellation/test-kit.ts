@@ -1,7 +1,7 @@
-import { openCaseLedger } from '../case-ledger';
 import { findOrCreateParty, insertCaseMember } from '../case-store';
 import { ATTACH_CONTRACT_SQL } from '../case-store/link-sql';
 import { addDays } from '../contracts/renewal-draft';
+import { openSignedCaseLedger } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx, WithTx } from '../pg/with-tx';
 import { taipeiDateOf } from '../review-period';
@@ -55,7 +55,8 @@ export async function seedUpcomingLease(withTx: WithTx, options: UpcomingLeaseOp
       await insertCaseMember(tx, caseId, { partyId, relation: i === 0 ? 'lessee' : 'co_lessee' }, PAST);
       tenants.push(partyId);
     }
-    await openCaseLedger(tx, caseId, { deposit: 40000, ...term, payDay: 5, rent: 20000 });
+    // 連簽約日一起建立：沒有簽約日的案件不能登錄入帳（#1793）
+    await openSignedCaseLedger(tx, caseId, { deposit: 40000, ...term, payDay: 5, rent: 20000 }, { kind: caseKind });
     return { caseId, contractId, tenants };
   });
 }
