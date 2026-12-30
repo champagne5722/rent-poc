@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { useTxDriver as installTxDriver } from '../pg/database';
+import { useTxDriver as installTxDriver } from '../pg/test-tx';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { MIGRATIONS_DIR } from '../pg/test-harness';
@@ -21,6 +21,8 @@ import { addCaseMember, findOrCreateParty, listCaseMembers, replaceTenantMemberE
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 const MIGRATION = '0611_case_member_names.sql';
+/** 只跑到 0611 為止：下一個號碼之前。 */
+const AFTER = '0612';
 
 describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
   let dbh: PgTestDatabase;
@@ -37,12 +39,15 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
   let certificatesBefore = '';
   let versionsBefore = 0;
   let membersBefore: string[] = [];
+  /** 剛套完 0611、還沒套之後的檔時的樣子：之後的檔（例如 0622）會改寫簽署人列，不在這裡比。 */
+  let after = { certificates: '', versions: 0, members: [] as string[] };
 
   const owner = async <T extends Record<string, unknown>>(sql: string, params: unknown[] = []) => (await dbh.owner.query<T>(sql, params)).rows;
+  // 代管：出租人是屋主本人。自管的出租人是主辦組織自己的人，要還是它的成員才算數（migration 0610）
   const insertCase = (orgId: string, caseId: string) =>
     owner(
       `INSERT INTO org.cases (id, org_id, state, business_type, title, term_start, term_end, monthly_rent, case_kind)
-       VALUES ($1, $2, 'active', 'self_managed', '案件', '2026-01-01', '2026-12-31', 20000, 'lease')`,
+       VALUES ($1, $2, 'active', 'managed', '案件', '2026-01-01', '2026-12-31', 20000, 'lease')`,
       [caseId, orgId],
     );
   const namesOf = (orgId: string, caseId: string) =>
@@ -50,6 +55,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
   const memberSnapshot = async () =>
     (await owner<{ line: string }>(`SELECT id || ' ' || xmin::text || ' ' || coalesce(to_jsonb(m) ->> 'display_name', '-') AS line FROM org.case_members m ORDER BY id`)).map((r) => r.line);
 
+  const versionCount = async () => Number((await owner<{ n: string }>('SELECT count(*) AS n FROM org.case_record_versions'))[0].n);
   const certificateSnapshot = async () =>
     JSON.stringify([
       await owner('SELECT id, xmin::text, to_jsonb(c) AS row FROM org.inspection_certificates c ORDER BY id'),
@@ -127,7 +133,8 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
     // 有帳號的：王小明（被組織加成成員之後才註冊）、self（自己註冊）、代辦帳號、之後成為乙組織員工的那一位
     const users = { typed: newUlid(), self: newUlid(), proxy: newUlid(), staff: newUlid() };
     await owner(`INSERT INTO control.users (id, party_id) VALUES ($1, $5), ($2, $6), ($3, $7), ($4, $8)`, [users.typed, users.self, users.proxy, users.staff, party.typed, party.self, party.proxy, party.staff]);
-    await owner(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'staff')`, [newUlid(), orgB, users.staff]);
+    // self 登入的是乙組織：在甲主辦的案件裡是「別的組織的出租人」
+    await owner(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $3, $4, 'staff'), ($2, $3, $5, 'admin')`, [newUlid(), newUlid(), orgB, users.staff, users.self]);
     // 代辦帳號的對照：只需要這一列存在，來源申請的外鍵在這裡不檢查
     const proxyOrg = newUlid();
     await owner(`INSERT INTO control.orgs (id, name) VALUES ($1, '林屋主（代辦帳號）')`, [proxyOrg]);
@@ -154,9 +161,11 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
     await seedCorrectedAndCertificates();
 
     certificatesBefore = await certificateSnapshot();
-    versionsBefore = Number((await owner<{ n: string }>('SELECT count(*) AS n FROM org.case_record_versions'))[0].n);
+    versionsBefore = await versionCount();
     membersBefore = (await owner<{ line: string }>(`SELECT id || ' ' || xmin::text || ' -' AS line FROM org.case_members ORDER BY id`)).map((r) => r.line);
     dbh.owner.on('notice', (n) => notices.push(n.message ?? ''));
+    await dbh.migrateRest(AFTER);
+    after = { certificates: await certificateSnapshot(), versions: await versionCount(), members: await memberSnapshot() };
     await dbh.migrateRest();
   }, 180_000);
 
@@ -196,8 +205,8 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
     });
 
     it('既有的成員列一列都沒有改寫，也沒有多出版本紀錄', async () => {
-      expect(await memberSnapshot()).toEqual(membersBefore);
-      expect(Number((await owner<{ n: string }>('SELECT count(*) AS n FROM org.case_record_versions'))[0].n)).toBe(versionsBefore);
+      expect(after.members).toEqual(membersBefore);
+      expect(after.versions).toBe(versionsBefore);
     });
 
     it('甲組織：承租人的姓名取自己在這件案件合約填的；共同承租人沒有自己留下的姓名，顯示空白', async () => {
@@ -243,7 +252,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
     });
 
     it('上線前送簽的點交證明：只印筆數，不改任何一份證明與簽署人；印出來的沒有姓名與 Email', async () => {
-      expect(await certificateSnapshot()).toBe(certificatesBefore);
+      expect(after.certificates).toBe(certificatesBefore);
       const lines = notices.filter((n) => n.startsWith('點交證明：'));
       expect(lines).toEqual(['點交證明：上線前已送簽 2 筆，其中承租人姓名可能不是主辦組織自己填的 1 筆（不改檔）']);
       expect(notices.join()).not.toMatch(/@example|別的組織填的|合約上的/);

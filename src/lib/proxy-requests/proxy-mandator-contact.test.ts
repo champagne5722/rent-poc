@@ -10,7 +10,7 @@ import { getMandateItems as loadMandateItems } from '../mandate-schedule/reposit
 import { actAsAccount, json, verifiedPractice, setupPracticeKit, type Account, type PracticeKit } from '../mandate-requests/test-kit';
 import { hashProxyCode } from './code';
 import { PROXY_NOTICE_VERSION, proxyContactNoticeLinesFor } from './texts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAsError } from '../pg/route-test-kit';
 import { Unauthenticated } from '../request-context';
 import { filledManagementAnnexWithContent } from '../management-notice-fixtures';

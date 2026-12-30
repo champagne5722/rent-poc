@@ -5,7 +5,7 @@ import { Client, Pool, type PoolClient, type PoolConfig } from 'pg';
 import { fromPgClient } from './executor';
 import { migrate } from './migrate';
 import { withClusterLock } from './pg-test-support';
-import { MIGRATIONS_DIR } from './test-harness';
+import { MIGRATIONS_DIR, provisionTestMember, TEST_SOURCE_REQUEST_ID } from './test-harness';
 
 // 真實 PostgreSQL 測試用：建一個獨立資料庫，跑完全部 migration，回傳 app_rw 的連線池。
 // 只給 *.pg.test.ts 使用，且只在有 TEST_DATABASE_URL 時才能呼叫。多個測試檔並行時，
@@ -16,8 +16,8 @@ export interface PgTestDatabase {
   pool: Pool;
   /** 連線身分是管理者，只用來觀察 app_rw 看不到的表與建測試資料。 */
   owner: Client;
-  /** 有給 stopBefore 時：把剩下的 migration 跑完。沒有給時什麼都不做。 */
-  migrateRest(): Promise<void>;
+  /** 有給 stopBefore 時：把剩下的 migration 跑完；有給 before 時只再跑到那個檔名之前（不含）。沒有給 stopBefore 時什麼都不做。 */
+  migrateRest(before?: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -37,6 +37,16 @@ export interface PgTestDatabaseOptions {
 const closedClients = new WeakMap<Pool, Promise<void>[]>();
 const poolErrors = new WeakMap<Pool, Error[]>();
 
+/** 開組織交易之前補上「沒有帳號的當事人」的成員資格（說明見 test-harness 的 provisionTestMember）。 */
+function provisionMembersOn(client: PoolClient): void {
+  const query = client.query.bind(client) as (...args: unknown[]) => unknown;
+  client.query = ((...args: unknown[]) => {
+    const [sql] = args;
+    if (args.length !== 1 || typeof sql !== 'string' || !sql.includes('control.hold_org_membership(')) return query(...args);
+    return provisionTestMember((text, params) => query(text, params) as Promise<{ rows: unknown[] }>, sql).then(() => query(sql));
+  }) as typeof client.query;
+}
+
 /** 建立測試用的 Pool：掛上 error 監聽器，並記下每條連線何時真的關閉。 */
 export function createTestPool(config: PoolConfig): Pool {
   const pool = new Pool(config);
@@ -49,6 +59,7 @@ export function createTestPool(config: PoolConfig): Pool {
   });
   pool.on('connect', (client: PoolClient) => {
     closed.push(new Promise<void>((resolve) => client.once('end', () => resolve())));
+    provisionMembersOn(client);
   });
   return pool;
 }
@@ -101,26 +112,29 @@ export async function createPgTestDatabase(adminUrl: string, poolMax: number, op
   const owner = new Client({ connectionString: urlFor(decodeURIComponent(username), decodeURIComponent(password), dbName) });
   await owner.connect();
   // 只跑到指定的檔名之前：把較早的檔複製到暫存資料夾，執行器照同一套規則跑
-  let partialDir: string | null = null;
-  if (options.stopBefore) {
-    partialDir = mkdtempSync(path.join(os.tmpdir(), 'pg-kit-migrations-'));
-    for (const file of readdirSync(MIGRATIONS_DIR)) {
-      if (file.endsWith('.sql') && file < options.stopBefore) copyFileSync(path.join(MIGRATIONS_DIR, file), path.join(partialDir, file));
+  const migrateBefore = async (before?: string) => {
+    if (!before) return void (await migrate(fromPgClient(owner), { dir: MIGRATIONS_DIR, runAs: 'app_owner' }));
+    const partialDir = mkdtempSync(path.join(os.tmpdir(), 'pg-kit-migrations-'));
+    try {
+      for (const file of readdirSync(MIGRATIONS_DIR)) {
+        if (file.endsWith('.sql') && file < before) copyFileSync(path.join(MIGRATIONS_DIR, file), path.join(partialDir, file));
+      }
+      await migrate(fromPgClient(owner), { dir: partialDir, runAs: 'app_owner' });
+    } finally {
+      rmSync(partialDir, { recursive: true, force: true });
     }
-  }
+  };
   await withClusterLock(adminUrl, async () => {
-    await migrate(fromPgClient(owner), { dir: partialDir ?? MIGRATIONS_DIR, runAs: 'app_owner' });
+    await migrateBefore(options.stopBefore);
     await owner.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
   });
-  if (partialDir) rmSync(partialDir, { recursive: true, force: true });
 
   const pool = createTestPool({ connectionString: urlFor('app_rw', 'rw-test', dbName), max: poolMax });
   return {
     pool,
     owner,
-    migrateRest: async () => {
-      if (!options.stopBefore) return;
-      await withClusterLock(adminUrl, () => migrate(fromPgClient(owner), { dir: MIGRATIONS_DIR, runAs: 'app_owner' }).then(() => undefined));
+    migrateRest: async (before) => {
+      if (options.stopBefore) await withClusterLock(adminUrl, () => migrateBefore(before));
     },
     close: async () => {
       await closeTestPool(pool);
@@ -128,4 +142,17 @@ export async function createPgTestDatabase(adminUrl: string, poolMax: number, op
       await dropTestDatabase(adminUrl, dbName);
     },
   };
+}
+
+/**
+ * 測試的資料準備：把案件標成「來自已接受的申請」（說明見 test-harness 的 markCaseSourcedOn）。
+ * `owner` 必須是超級使用者的連線（createPgTestDatabase 回的 owner 就是）。
+ */
+export async function markCaseSourcedPg(owner: Pick<Client, 'query'>, caseId: string): Promise<void> {
+  await owner.query('SET session_replication_role = replica');
+  try {
+    await owner.query(`UPDATE org.cases SET source_request_id = $2 WHERE id = $1`, [caseId, TEST_SOURCE_REQUEST_ID]);
+  } finally {
+    await owner.query('SET session_replication_role = origin');
+  }
 }

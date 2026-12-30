@@ -18,12 +18,12 @@
     {
       "module": "db/migrations/0611_case_member_names.sql",
       "status": "modify",
-      "conflict_notes": "還沒併入的檔，這次直接改寫，不另外疊一個。新增三張表（姓名、留著原名、留著收款帳戶的原姓名）、一個當事人名稱的觸發器、讀姓名與契約兩方的函式、點交證明送簽處理中的守門（成員列與姓名表各一個觸發器），處理既有的當事人名稱，並印出已送簽的點交證明筆數。成員列不加欄位，不改任何既有函式與政策，不改任何成員列與證明。編號沿用 #1747 的區段，另外兩張拆出的 PR 用 0610、0612、0613。第三次退回後再加一段：收款帳戶的 holder_name 改成可空並加一條限制，既有帳戶在同一個交易內暫停修改守門後搬移。"
+      "conflict_notes": "還沒併入的檔，這次直接改寫，不另外疊一個。新增三張表（姓名、留著原名、留著收款帳戶的原姓名）、一個當事人名稱的觸發器、讀姓名與契約兩方的函式、點交證明送簽處理中的守門（成員列與姓名表各一個觸發器），處理既有的當事人名稱，並印出已送簽的點交證明筆數。成員列不加欄位，不改任何既有函式與政策，不改任何成員列與證明。編號沿用 #1747 的區段，另外兩張拆出的 PR 用 0610、0612、0613。第三次退回後再加一段：收款帳戶的 holder_name 改成可空並加一條限制，既有帳戶在同一個交易內暫停修改守門後搬移。接上 #1799 之後依賴 0610：看「自己簽過的合約」時，讀的人在那一方的成員列要還算數（org.case_member_live），所以離開主辦組織的人不再憑離開前代表公司簽的合約看到別人的姓名。編號和已併入的 0610、0622、0630 到 0632 沒有相撞。"
     },
     {
       "module": "src/lib/pg/with-tx.ts",
       "status": "modify",
-      "conflict_notes": "共用的開交易入口：org 與 operator 脈絡多設一個交易範圍的設定 app.home_org_id（這個交易是哪個組織自己開的）。只多一個設定，不改既有的行為；既有的 with-tx 測試通過。"
+      "conflict_notes": "共用的開交易入口：org 與 operator 脈絡多設一個交易範圍的設定 app.home_org_id（這個交易是哪個組織自己開的）。只多一個設定，不改既有的行為；既有的 with-tx 測試通過。接上 #1799 之後兩邊的保證都在：交易開頭確認成員資格與角色、不確認的只能走明確的入口，這些一條都沒有改；app.home_org_id 照舊只在開交易時設定。守門測試多擋一條：正式程式除了 with-tx.ts 以外不得設定 app.home_org_id。"
     },
     {
       "module": "src/lib/case-store/repository.ts、commands.ts、renewal.ts、current-lessee.ts、member-tx.ts、party-name-sql.ts，src/lib/member-name-text.ts",
@@ -89,29 +89,34 @@
       "module": "src/lib/pg/payment-accounts-holder-fk.test.ts、src/lib/demo-seed/mock-data/seed.run-dates.test.ts 與收款帳戶的既有測試",
       "status": "modify",
       "conflict_notes": "測試的資料與期望照新規則：有當事人的帳戶不存姓名。示範資料的程式沒有改。"
+    },
+    {
+      "module": "src/lib/pg/with-tx-contract.ts、org-membership.guard.test.ts、case-member-staff-gate.guard.test.ts，src/lib/case-store/member-relations.guard.test.ts，src/app/api/contracts/contracts.legacy-signing.route.test.ts",
+      "status": "modify",
+      "conflict_notes": "#1799 與 #1802 帶來的測試，只加登記、案例與資料放入的時點：0611 的姓名函式登記進成員資格的守門；with-tx 的共用契約補 4 項 app.home_org_id；上線前簽署資料的測試改在 0610 之前的結構放入，再依序套完，因為 0611 之後帳戶不能同時有當事人與姓名。沒有刪掉任何斷言。"
     }
   ],
   "knowledge_citations": [
     {
       "rule_id": "DESIGN-SSOT-01",
       "file_path": "DESIGN.md",
-      "recorded_sha256": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d"
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
     },
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4"
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
     },
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
     }
   ],
   "p1_p2_knowledge_baseline": {
-    "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "a0351bbb1d827ebe1a57101e2f7449c2724749fdc519ced4c5f9137937f791af"
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "不是新模組：沒有新的資料夾、服務或頁面，改的是既有的案件成員、帳號與點交送簽。不是新流程：加成員、更正 email、送簽與續約的步驟都不變，只在既有的案件成員區多一個改姓名的入口，被擋下的地方多一個連結。不是新的重大決策：規則是主控 2026-12-28、2026-12-29 與第二次退回後定的（#1783 本文），這張只照做，依據 ADR-0012（組織隔離）與 ADR-0023 決議 5（案件成員）；送簽處理中擋改動的做法沿用合約送簽既有的機制（migration 0521）。",

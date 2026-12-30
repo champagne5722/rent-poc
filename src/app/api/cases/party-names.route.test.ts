@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createAccount } from '@/lib/auth/account-service';
 import { completeLogin, requestLoginCode } from '@/lib/auth/login-flow';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getOne } from './[id]/route';

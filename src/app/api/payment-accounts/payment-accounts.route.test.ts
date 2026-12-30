@@ -1,7 +1,7 @@
 import { SET_MEMBER_NAME_SQL } from '@/lib/pg/test-parties';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, actAsError, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { isUlid, newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
@@ -161,7 +161,7 @@ describe('PUT /api/payment-accounts/[id]', () => {
       const journalId = newUlid();
       await tx.query(
         `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-         VALUES ($1, $2, $3, 'receipt_confirmed', 'EVT1', '2026-11-08')`,
+         VALUES ($1, $2, $3, 'test_posting', 'EVT1', '2026-11-08')`,
         [journalId, kit.orgA, caseId],
       );
       await tx.query(

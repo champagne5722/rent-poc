@@ -11,8 +11,8 @@ import { enqueueSignTaskCreation } from '@/lib/signing-module/outbox';
 import { DATA_DIR } from '@/lib/db';
 import { seedCertificateCase, type CertificateCaseSeed, type CertificateSeedOptions } from '@/lib/inspection-certificates/test-kit';
 import { certificateSubject, signing } from '@/lib/signing-module';
-import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { withTx } from '@/lib/pg/test-tx';
+import { actAs, actAsContext, markCaseSourced, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
@@ -903,6 +903,7 @@ describe('已簽證明的下載：只給那一份的簽署人（#1783）', () =>
 
   it('別的組織的出租人：是簽署人的可下載，不是簽署人的看得到狀態、沒有下載', async () => {
     const { seed, id } = await signed({ variant: 'master_lease', tenant: WANG, lessees: [WANG] }, WANG_AS_PARTY);
+    await markCaseSourced(kit, seed.caseId); // 來自申請的包租案件，出租人才是屋主本人（migration 0610）
     const owner = await inA(async (tx) => {
       const partyId = await findOrCreateParty(tx, 'owner@example.com');
       await insertCaseMember(tx, seed.caseId, { partyId, relation: 'lessor' }, new Date());

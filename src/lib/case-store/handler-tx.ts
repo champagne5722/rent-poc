@@ -2,7 +2,7 @@ import type { ActionId } from '../access';
 import { authorize, bindAccessContext, Forbidden, type AccessGrant } from '../authorize';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
-import type { RequestContext } from '../request-context';
+import { toDbContext, type RequestContext } from '../request-context';
 
 // withCaseHandlerTx：今天經手案件的組織寫入案件的入口（ADR-0122，#1592）。案件的資料可能放在別的組織。
 // 和 withCaseMemberTx（案件成員）是同一種做法，差別是資格看經手紀錄，不看成員關係。
@@ -38,7 +38,7 @@ export async function withCaseHandlerTx<R>(
   fn: (tx: CaseHandlerTx) => Promise<R>,
 ): Promise<R> {
   const object = { type: 'case', id: target.caseId } as const;
-  return withTx({ kind: 'org', orgId: rc.orgId, partyId: rc.partyId }, async (orgTx) => {
+  return withTx(toDbContext(rc), async (orgTx) => {
     const { rows } = await orgTx.query<{ org_id: string | null }>('SELECT org.lock_handled_case($1, $2) AS org_id', [rc.orgId, target.caseId]);
     const orgId = rows[0].org_id;
     if (orgId === null) throw new Forbidden('object_not_found', target.action, object);

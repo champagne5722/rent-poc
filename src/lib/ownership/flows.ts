@@ -11,6 +11,8 @@ import {
   submitTranscript,
   type StoredTranscript,
 } from './repository';
+import type { OrgContext } from '../pg/with-tx';
+import { memberContext, type OrgRole } from '../request-context';
 
 // 把「資料庫交易」和「交易外的事」（寫檔、讀檔）接起來的流程（MIL-201）。route 只負責認證、授權與解析請求。
 // 順序的原則：交易內不做外部 I/O（ADR-0012 決議 10）。
@@ -25,6 +27,8 @@ export interface OwnershipFlowDeps {
 export interface OwnershipActor {
   orgId: string;
   partyId: string;
+  /** 請求當下的角色。動資料的交易會確認它沒有變（withTx）。 */
+  role: OrgRole;
 }
 
 export interface TranscriptUpload {
@@ -62,6 +66,8 @@ export async function submitTranscriptFlow(
   raw: TranscriptFormInput,
   upload: TranscriptUpload | null,
   deps: OwnershipFlowDeps,
+  /** 送件的交易用的脈絡。預設是操作的人；送件是另一個已提交動作的收尾時，由那個動作給（確認代填資料後轉送謄本）。 */
+  ctx: OrgContext = memberContext(actor),
 ): Promise<SubmitFlowResult> {
   const now = (deps.now ?? (() => new Date()))();
   const form = validateTranscriptForm(raw, now);
@@ -69,7 +75,6 @@ export async function submitTranscriptFlow(
   const file = checkTranscriptFile(upload);
   if (!file.ok) return { status: 'invalid', field: 'file', message: file.message };
 
-  const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
   const pre = await withTx(ctx, (tx) => precheckSubmission(tx, propertyId, actor.partyId));
   if (!pre.ok) return { status: pre.reason };
 
@@ -125,7 +130,7 @@ export async function readTranscriptBytes(
 
 /** 組織成員開啟物件目前的謄本原檔。資料庫函式同交易寫稽核事件。 */
 export async function openOwnTranscriptFlow(actor: OwnershipActor, propertyId: string, deps: OwnershipFlowDeps): Promise<OpenFileResult> {
-  const opened = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, async (tx) => {
+  const opened = await withTx(memberContext(actor), async (tx) => {
     const submissionId = await currentSubmissionIdOf(tx, propertyId);
     return submissionId ? openTranscript(tx, submissionId) : null;
   });

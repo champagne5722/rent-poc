@@ -5,11 +5,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { loadCaseListRows } from '@/lib/case-list/db-rows';
 import { readCaseDetail } from '@/lib/case-detail/load';
 import { loadCaseDetail } from '@/lib/case-detail-load';
-import { addCaseMember, findOrCreateParty, replaceTenantMemberEmail } from '@/lib/case-store';
+import { addCaseMember, findOrCreateParty, insertCaseMember, replaceTenantMemberEmail } from '@/lib/case-store';
 import { setMemberDisplayName } from '@/lib/case-store/repository';
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
-import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { withTx } from '@/lib/pg/test-tx';
+import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getContractList } from '../contracts/route';
 import { GET as getList } from './route';
@@ -57,15 +57,18 @@ const insertContract = (caseId: string, status: string, fields: Record<string, s
     return id;
   });
 
-/** 甲組織主辦的租賃案件：屋主在乙組織，另有承租人與共同承租人，三個人的姓名都由甲組織填過。 */
-async function seedCase(contract: { status: string; fields?: Record<string, string> } | null): Promise<Seeded> {
+/**
+ * 甲組織主辦的租賃案件：屋主在乙組織，另有承租人與共同承租人，三個人的姓名都由甲組織填過。
+ * 預設是代管：出租人是屋主本人。自管的出租人是主辦組織自己的人，要還是它的成員才算數（migration 0610）。
+ */
+async function seedCase(contract: { status: string; fields?: Record<string, string> } | null, businessType: 'managed' | 'self_managed' = 'managed'): Promise<Seeded> {
   const caseId = newUlid();
   const party = {} as Record<Relation, string>;
   await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
     await tx.query(
       `INSERT INTO org.cases (id, org_id, state, business_type, title, term_start, term_end, monthly_rent, case_kind)
-       VALUES ($1, $2, 'active', 'self_managed', '代管物件', '2026-01-01', '2026-12-31', 20000, 'lease')`,
-      [caseId, kit.orgA],
+       VALUES ($1, $2, 'active', $3, '代管物件', '2026-01-01', '2026-12-31', 20000, 'lease')`,
+      [caseId, kit.orgA, businessType],
     );
     for (const [relation, email] of [['lessor', 'owner@example.com'], ['lessee', 'tenant@example.com'], ['co_lessee', 'co@example.com']] as const) {
       party[relation] = await findOrCreateParty(tx, email);
@@ -230,6 +233,25 @@ describe('承租人端', () => {
     expect(await read(s.party.lessee)).toEqual(['合約上的屋主']);
     // 共同承租人不是合約欄位上的甲方或乙方
     expect(await read(s.party.co_lessee)).toEqual([HIDDEN]);
+  });
+});
+
+describe('離開主辦組織的人（#1789 的成員資格規則）', () => {
+  it('離開前代表主辦組織簽的合約，離開後不再算自己簽過的：同案另有承租身分時，看得到案件，看不到別人的姓名', async () => {
+    const s = await seedCase({ status: 'completed' }, 'self_managed');
+    await seedInspectionAndRepair(s);
+    // 自管租賃的出租人是主辦組織的同事，同時也是這件案件的共同承租人
+    await joinOrg(kit, kit.orgA, s.party.lessor);
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => insertCaseMember(tx, s.caseId, { partyId: s.party.lessor, relation: 'co_lessee' }, new Date()));
+    const read = async () => {
+      asTenant(s.party.lessor);
+      const inspections = await body(await tenantGetInspections(get(), ctx(s.caseId)));
+      expectNoTyped(inspections);
+      return (inspections.data as { confirmations: { partyName: string; relation: string }[] }[])[0].confirmations.map((c) => [c.relation, c.partyName]);
+    };
+    expect(await read()).toEqual([['lessee', '合約上的承租人'], ['co_lessee', HIDDEN]]);
+    await kit.asOwner((db) => db.query(`DELETE FROM control.org_memberships m USING control.users u WHERE u.id = m.user_id AND m.org_id = $1 AND u.party_id = $2`, [kit.orgA, s.party.lessor]));
+    expect(await read()).toEqual([['lessee', HIDDEN], ['co_lessee', HIDDEN]]);
   });
 });
 

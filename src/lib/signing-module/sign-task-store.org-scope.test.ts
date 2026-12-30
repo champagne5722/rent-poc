@@ -27,7 +27,7 @@ describe('簽署任務的查詢只看目前組織的列', () => {
   let withTx: WithTx;
   const host = newUlid(); // 主辦組織：案件與簽署任務在這裡
   const mine = newUlid(); // 出租人自己的組織：沒有這個簽署任務
-  const lessor = newUlid(); // 主辦組織案件的出租人成員，同時在 mine 工作
+  const lessor = newUlid(); // 主辦組織的代管租賃案件的出租人（屋主本人，不靠主辦組織的成員資格），同時在 mine 工作
   const contractId = newUlid();
   const taskId = newUlid();
 
@@ -40,7 +40,7 @@ describe('簽署任務的查詢只看目前組織的列', () => {
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       const caseId = newUlid();
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessor@example.com', 'x')`, [lessor]);
-      await tx.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'active', NULL, 'sublease', 't')`, [caseId, host]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'active', 'managed', 'lease', 't')`, [caseId, host]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), host, caseId, lessor]);
       await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, host, caseId]);
       await tx.query(
@@ -104,7 +104,7 @@ describe('簽署任務的查詢只看目前組織的列', () => {
       const task = newUlid();
       await withTx({ kind: 'org', orgId: host }, async (tx) => {
         await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'm@example.com', 'x')`, [lessor]);
-        await tx.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'active', NULL, 'sublease', 't')`, [caseId, host]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'active', 'managed', 'lease', 't')`, [caseId, host]);
         await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), host, caseId, lessor]);
         await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contract, host, caseId]);
         await tx.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', 'm-ref', 'contract', $3)`, [task, host, contract]);

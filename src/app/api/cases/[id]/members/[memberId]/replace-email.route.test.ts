@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { completeLogin, requestLoginCode, resolveRequestContext } from '@/lib/auth/login-flow';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { createMockMailer, type MockMailer } from '@/lib/mailer/mock-mailer';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { listTenantCases, loadSignedPdf, loadTenantCaseDetail } from '@/lib/tenant';

@@ -1,5 +1,5 @@
 import { sha256Hex } from '../file-store/file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { ControlTx, OrgTx } from '../pg/with-tx';

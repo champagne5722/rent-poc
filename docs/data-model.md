@@ -144,7 +144,7 @@
 | 當事人 | `org.case_members`；主辦組織替他填的姓名在 `org.case_member_names`（0611） | `relation`、`party_id`、`valid_period`；姓名表是 `id`（成員列的編號）、`display_name` | 第一步後沿用 |
 | 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
 | 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
-| 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
+| 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload`、`seq`（寫入順序，0630。之前的事件是空的；0631 起新事件一定有值。哪一筆發起退租有效只由 `org.case_move_out` 判斷） | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
 案件裡的人的姓名不存在當事人表，也不存在成員列（0611）。
 
@@ -158,7 +158,7 @@
   | 主辦組織自己的交易 | 自己替這一列填的姓名。沒有填時，取同一件案件自己的合約上那一方的姓名（出租人看甲方、承租人看乙方、委託人看委託人；業者那一方是公司名稱，不取）；email 更正過的，沿 `member_replaced` 事件找回更正之前的那一位再比對合約。都沒有時：承租人與共同承租人是空字串，畫面顯示「未填姓名」；自己組織的人與其他關係是帳號名稱 |
   | 別的組織、承租人端、接手的組織 | 自己那一列是自己的帳號名稱。看別人，只有自己簽過、已經完成的那份合約上寫的姓名；其他情況顯示「沒有權限看姓名」，不留空白，也不整個不列 |
 
-- 「自己簽過的合約」依契約類型實際的兩方判斷（`org.contract_party_sides`）：租賃、包租、轉租是甲方與乙方，委託管理與委託租賃是委託人與受託人；業者那一方的 Email 欄位是代表公司簽署的人。合約上留著的其他欄位不算。對照表和 `src/lib/contract-types` 的定義由 `src/lib/case-store/contract-party-sides.test.ts` 逐類型比對。
+- 「自己簽過的合約」依契約類型實際的兩方判斷（`org.contract_party_sides`）：租賃、包租、轉租是甲方與乙方，委託管理與委託租賃是委託人與受託人；業者那一方的 Email 欄位是代表公司簽署的人。合約上留著的其他欄位不算。讀的人在那一方的成員列要還算數（`org.case_member_live`，0610）：因為在職才代表主辦組織簽的人，離開組織之後不再算自己簽過，同案另有別的身分也一樣。對照表和 `src/lib/contract-types` 的定義由 `src/lib/case-store/contract-party-sides.test.ts` 逐類型比對。
 - 簽署文件是簽的人共同的文件，上面的姓名簽的人都看得到。點交證明上承租人與共同承租人的姓名由 `org.case_member_document_name` 決定：有已經完成的合約，用合約上的姓名；沒有的（例如共同承租人），用主辦組織填的，填的對話框寫明「會印在點交證明上，簽的人都看得到」。都沒有時送簽前檢查擋下，原因附上到案件成員補填的連結；只檢查席位真的取用成員姓名的人，包租案件的承租人席位是業者公司，不檢查那一位。
 - 點交證明的已簽 PDF：主辦組織照舊下載得到；其他人只有那一份證明的簽署人下載得到。用簽署人的 Email 認人，更正過 Email 的同一個人沿更正紀錄認得出來。證明簽完之後才加入的共同承租人看得到這份證明的紀錄，但沒有下載。部署前已簽的證明用同一條規則，證明與簽署人的紀錄都不改。
 - 合約資料與即時預覽（`/api/contracts/[id]` 底下的每一支讀取）只給主辦組織；案件成員的其他入口不變。`src/app/api/cases/party-names-access.route.test.ts` 掃整個目錄檢查，新增的讀取入口會自動納入。
@@ -188,6 +188,16 @@
 `org.case_custodies` 的第一筆由 `org.cases` 的觸發器在建立案件時寫入。期間是 `[started_at, ended_at)`，不得重疊、不得有空檔，提交時檢查。只增不改，唯一能改的是把空的 `ended_at` 填上。應用程式沒有它的權限，只能呼叫 `org.handled_case_org(組織, 案件)`：組織今天是經手方時回案件所在的組織，不是時回空值。今天的經手方是還沒有 `ended_at` 的那一筆，不比時鐘；`ended_at` 不得填未來。寫入案件的交易改呼叫 `org.lock_handled_case`（0535）：回答相同，另外對那一筆取共享鎖到交易結束，所以換手和寫入一定分得出先後。上鎖的固定順序是經手紀錄、合約、案件、押金台帳、收款帳戶、稽核鏈，同一類依編號。
 
 換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：案件資料的表的 `org_isolation` 都排除 `org.handed_over(種類)`。`org` 的每張表不是關上，就是在 `src/lib/case-custody-record/coverage.ts` 寫明不關的原因。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。沒有留版本的表，原因也在 `coverage.ts`。兩個讀取函式另外回 `contacts`：這件案件已知的 Email 與電話（`org.case_record_contacts`，0532），只給伺服器比對並拿掉文字裡的聯絡資料，不回給瀏覽器。案件成員為此也留版本（觸發器 `zz_capture_case_contacts`），不放進紀錄。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`：信由呼叫端寫明，派送列由觸發器從信或簽署標的找（0535），換手之前排好、之後才寄出的也關上。刊登的詢問擬成交出去的合約時，那一筆關上，其他詢問照舊。前一手的物件上有交出去的案件時，`org.property_has_cases` 與 `org.property_occupied_after_handover`（0535）只回真或假：物件不能刪除，封存與新增分租單位時提醒「這個單位有人占用」。占用從簽署到結算都算，不看合約完成或屆滿了沒有。
+
+案件成員的成員列有兩種依據（0610）。一種是本人就是當事人：承租人、共同承租人、委託人、轉租案件的屋主、代管租賃的出租人，以及來自申請的包租案件的出租人；成員列在有效期間內就算數。另一種是因為在職才被記上：自管租賃與轉租的出租人、受託人、包租案件的承租人、有席位的簽章人員（執業人員、經紀人），以及沒有來源申請的包租案件的出租人（分不出是屋主還是業者的人）；轉租案件的屋主只有一種例外：他就是所連的、沒有來源申請的包租案件記的那一位出租人時，跟著那一列照這一種；當事人必須仍是所靠的那個組織的成員，成員列才算數。所靠的組織看記上當時：席位看是哪個組織派的（`registry.case_seat_basis`，成員列寫入的同一個交易由觸發器記下，執業主體之後改歸屬不影響已經記上的席位），其餘看成員列所在的組織。分不出是誰派的（沒有席位欄的簽章關係、派的組織和執業主體所屬的組織對不起來、執業主體改過歸屬的舊席位）一律不算數；草稿的合約重新指派一次就會有依據。指派的 route 在寫入的交易裡先以 `registry.hold_own_practice_entities` 確認執業主體現在仍屬於自己的組織並鎖住，和審核台改歸屬分得出先後。
+
+判斷在讀取當下，不改成員列，規則只在 `org.case_member_staff_org` 一處。資料庫的讀取政策經 `org.case_relations_of_current_party`；應用程式查某個人的關係時用 `src/lib/cases/member-live-sql.ts` 的片段，兩邊都問 `org.case_member_live`。`org.case_member_live` 回答之前先握住靠到的那筆組織成員資格到交易結束，讀取與寫入都握：一個交易裡不會前一句讀得到、後一句讀不到，移除成員要等它；讀到一半真的看不到的資料（換手、關係結束），回應和不存在相同。案件成員寫入別的組織資料的入口（`withCaseMemberTx`）用 `org.lock_case_relations_of_current_party`，是同一個判斷，另外回案件所在的組織。指派簽章席位（合約的簽章人員、經紀人）都先經 `registry.hold_own_practice_entities` 鎖住執業主體並核對歸屬，對不上就拒絕，原本的席位不動。新增查成員資格的函式或政策時必須經同一個判斷，`src/lib/pg/case-member-staff-gate.guard.test.ts`（資料庫）與 `src/lib/case-store/member-relations.guard.test.ts`（應用程式）會檢查。查不到依據、要人核對的成員列由 `registry.case_member_basis_review()` 列給平台營運者，審核台的畫面還沒有接。
+
+人員身分動資料只有一個入口（0610，議題 #1789）。請求的身分是在另一個交易查的，查過之後可能已經被移除或改了角色，所以動資料的交易自己再確認一次。`withTx` 的人員脈絡在型別上必須帶當事人與請求當下的角色（`toDbContext(rc)`、`memberContext(actor)`），開頭呼叫 `control.hold_org_membership`：不是成員、或角色和請求當下不同就拒絕（對外 401，重新整理後照新的身分），否則握住到交易結束。握住用交易層級的共用 advisory lock，彼此不等，也不寫任何列；刪除成員資格與改角色的觸發器拿同一把鎖的獨占，所以移除與改角色要等進行中的動作結束，成立之後的動作一律被拒絕。移除成員與改角色的交易改成先依編號鎖住全部管理員的列再確認，兩位管理員同時互相移除或降級只有一個成立。這把鎖排在固定順序的最前面（成員資格、經手紀錄、合約、案件、押金台帳、收款帳戶、稽核鏈）。
+
+不確認成員資格的組織交易只能由 `src/lib/pg/with-tx.ts` 的明確入口開出脈絡：`systemWork`（排程、派送、服務商回報）、`unattendedOrg`（沒有人員身分的組織範圍工作）、`joiningOrg`（成員資格在這個交易裡建立）、`ownSession`（登入紀錄）、`settledWork`（已成立的工作）。自己寫的常值、轉交的脈絡、呼叫別名都編不過，執行期也被拒絕；用到這些入口的檔案在 `src/lib/pg/org-membership.guard.test.ts` 逐檔登記理由。測試直接準備資料用 `src/lib/pg/test-tx.ts`，正式程式不得引用它或任何測試檔。
+
+分成好幾個交易的動作以第一次提交為成立點：送簽、撤回、重寄、補抓已簽文件（含下載時的當場補抓）是排入的交易提交時，修繕匯出是準備紀錄提交時，屋主確認代填資料是確認的交易提交時（之後的轉送謄本是它的收尾，沒轉成時再確認一次就補送）。成立之後的認領、服務商回報、結果寫回與收尾用 `settledWork`，不因為經手人被移出組織而中斷或少紀錄；經手人的下一個新動作在它自己的第一個交易被拒絕。
 
 不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`，以及 0535 加的 `org.consent_records.recorded_by_org_id` 與 `org.repair_internal_notes.author_org_id`。別的組織上傳的圖對前一手關上。收款帳戶兩邊都只讀得到自己登錄的，以及自己今天經手的案件用過或設為預設的（`org.handed_over('payment_account')`，0535）。告知同意與修繕的內部備註，兩邊各自只讀得到自己寫的，寫的組織由觸發器核對，不能填別人。入帳與預設帳戶只能用今天的經手方登錄的帳戶，或這件案件用過的帳戶（`org.account_usable_for_case`）。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
 
@@ -331,7 +341,7 @@
 
 清單寫在業務定義的 `writeBacks`。刊登資格在案件離開生效中時就失去，所以刊登在同一個交易下架，不等到已結案（`case_terms_unlist`）。包租期滿而案件還沒退租時，由每日的計時器下架。轉租同意的權源在包租案件離開生效中或被放棄時，由觸發器在同一個交易失效（`cases_lapse_sublease_consent`）；取消退租時重新登錄（見 4.4 的「包租案件」）。履歷與動產狀況由觸發器在案件轉成已結案、已終止或已到期的同一個交易寫回（`registry.write_back_on_case_end`，migration 0401，#1038）：
 
-- 履歷寫進 `registry.rental_unit_history`，案件的每個租賃單位一筆。結束原因是到期、提前終止（附原因文字）、續約、屋主記錄結束此案件、移交生效，或沒有記結束原因。租賃案件的結束原因與案件的「結束的來源」值相同，但規則有兩處：案件詳情與列表讀 `org.case_end_source`，履歷由 `registry.write_back_on_case_end` 自己對照（migration 0481，#1556）。改來源的值或對照時，這兩處必須一起改。結案事件記 `endSource`，走退租結案時取自發起退租那一筆；續約由 #1557 寫入。`before_start_cancellation` 現在沒有寫入履歷，#1554 寫入時必須一起改履歷的 CHECK 與寫回函式。經 `registry.rental_unit_history_for` 讀：自己登錄這個單位的組織（屋主）看全部，其他組織只看自己主辦的案件。業者因為申請而看得到這個單位時，也只看自己主辦的，看不出別家業者有沒有（ADR-0106 決議 3，migration 0513，#1576）。別的組織填的結束原因文字，只給屋主是當事人的四種業務（租賃、包租、委託管理、委託租賃）。轉租與日後新增的業務回空值，業務、期間、結束日與結束原因的類別照回：屋主不是轉租契約的當事人（ADR-0112 決議 8，#1470）。包租結案後業者讀不到房子，從自己主辦的案件讀履歷：`GET /api/cases/[id]/case-history`，只給主辦組織。
+- 履歷寫進 `registry.rental_unit_history`，案件的每個租賃單位一筆。結束原因是到期、提前終止（附原因文字）、續約、屋主記錄結束此案件、移交生效，或沒有記結束原因。案件有有效的發起退租時，結束原因、原因文字與迄日都採它記的內容，不看從哪個出口結案；沒有時才記屋主結束或移交生效。誰從哪個出口結案，另外留在結案事件與稽核 `case.release`（migration 0631，#1784）。租賃案件的結束原因與案件的「結束的來源」值相同，但規則有兩處：案件詳情與列表讀 `org.case_end_source`，履歷由 `registry.write_back_on_case_end` 自己對照（migration 0481，#1556）。改來源的值或對照時，這兩處必須一起改。結案事件記 `endSource`，走退租結案時取自發起退租那一筆；續約由 #1557 寫入。`before_start_cancellation` 現在沒有寫入履歷，#1554 寫入時必須一起改履歷的 CHECK 與寫回函式。經 `registry.rental_unit_history_for` 讀：自己登錄這個單位的組織（屋主）看全部，其他組織只看自己主辦的案件。業者因為申請而看得到這個單位時，也只看自己主辦的，看不出別家業者有沒有（ADR-0106 決議 3，migration 0513，#1576）。別的組織填的結束原因文字，只給屋主是當事人的四種業務（租賃、包租、委託管理、委託租賃）。轉租與日後新增的業務回空值，業務、期間、結束日與結束原因的類別照回：屋主不是轉租契約的當事人（ADR-0112 決議 8，#1470）。包租結案後業者讀不到房子，從自己主辦的案件讀履歷：`GET /api/cases/[id]/case-history`，只給主辦組織。
 - 動產狀況只在已結案時寫：退租點交每一列的狀況寫到對應動產的狀況備註。屋主提供的動產寫在屋主的組織。
 
 已放棄的案件不寫回。

@@ -8,7 +8,7 @@ import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { DATA_DIR } from '@/lib/db';
 import { seedCertificateCase } from '@/lib/inspection-certificates/test-kit';
 import { readPdfItems, squash } from '@/lib/pdf-text-kit';
-import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
+import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/test-tx';
 import { pgDriver } from '@/lib/pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '@/lib/pg/pg-database-kit';
 import { actAs, actAsContext, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';

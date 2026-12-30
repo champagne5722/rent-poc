@@ -195,6 +195,8 @@ GRANT EXECUTE ON FUNCTION org.case_member_trail(text) TO app_rw;
 -- 共同承租人、所有權人、執業人員不在合約的當事人欄位，回空值。
 -- 主辦組織自己的交易：自己的合約，不限狀態；p_completed_only 為真時只看已完成的。業者那一方（公司名稱）不取。
 -- 其他交易：只看已經完成、而且讀的人（app.party_id）是那份合約實際兩方之一的合約。讀的人是承租人時，合約上可能是他更正之前的 Email。
+-- 讀的人在那一方的成員列要還算數（org.case_member_live，0610）：因為在職才代表主辦組織簽的人，離開組織之後不再算自己簽過，
+-- 同案另有別的身分（例如共同承租人）也一樣。
 -- p_completed_only 只會讓結果更少，不能放寬。
 -- 同一個人結束過一段又回來：先取這一段期間建立的合約，再取已完成的，再取較新的。
 CREATE FUNCTION org.case_member_contract_name(p_member_id text, p_completed_only boolean DEFAULT false) RETURNS text
@@ -246,7 +248,9 @@ BEGIN
      AND CASE WHEN v_own THEN NOT s.is_practice
               ELSE c.status = 'completed'
                    AND EXISTS (SELECT 1 FROM org.contract_party_sides(c.contract_type) r
-                                WHERE lower(btrim(c.fields ->> (r.side || 'Email'))) = ANY (v_mine)) END
+                                 JOIN org.case_members me ON me.case_id = v_row.case_id AND me.party_id = v_reader AND me.relation = r.relation
+                                WHERE lower(btrim(c.fields ->> (r.side || 'Email'))) = ANY (v_mine)
+                                  AND org.case_member_live(me.org_id, me.id)) END
    ORDER BY (c.created_at >= coalesce(v_after, '-infinity') AND c.created_at < coalesce(v_row.until, 'infinity')) DESC,
             (c.status = 'completed') DESC, c.created_at DESC, c.id DESC
    LIMIT 1;

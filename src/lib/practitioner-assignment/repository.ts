@@ -62,6 +62,17 @@ const INSERT_SEAT_MEMBER = `INSERT INTO org.case_members
   VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8)`;
 
 /**
+ * 寫入指派之前呼叫：這些執業主體現在是不是都屬於目前的組織，並鎖到交易結束（registry.hold_own_practice_entities，migration 0610）。
+ * 登錄在開寫入交易之前查過一次，查過之後執業主體可能被審核台改判給別的組織。false 時不得寫入，回和一開始就查不到相同的回應。
+ * 席位寫入當下由資料庫記住是哪個組織派的，沒有先過這一關的席位分不出依據，一律不算數。
+ */
+export async function holdOwnEntities(tx: OrgTx, assignments: readonly PractitionerAssignmentInput[]): Promise<boolean> {
+  if (assignments.length === 0) return true;
+  const { rows } = await tx.query<{ own: boolean }>('SELECT registry.hold_own_practice_entities($1::text[]) AS own', [assignments.map((a) => a.entityId)]);
+  return rows[0].own;
+}
+
+/**
  * 整批取代。改派與取消都走這裡，不留舊資料。同一個席位出現兩次時整批拒絕（唯一鍵），交易回滾。
  * 合約不存在（含別的組織的合約）時丟錯。
  *

@@ -7,7 +7,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract, listContractEvents } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
@@ -20,6 +20,7 @@ import type { SignableDocument, Signer, SigningProvider } from './provider';
 import { insertSignTask, type SignerStatus, type SignTaskStatus } from './sign-task-store';
 import type { SigningDb } from './db';
 import type { SigningSubscriber } from './subscriber';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 合約、合約歷程、簽署任務與簽署人都在 PostgreSQL（PGlite，app_rw，MIL-85）。
 // 簽署進度、合約狀態與歷程在同一個交易：任一步失敗整筆回滾，見 module.ts 的 applyEventTx。
@@ -108,7 +109,7 @@ async function seed(status: ContractStatus, taskRef: string | null = null, field
 
 // 模組用固定的 A 組織開交易（測試不經 requestContext）
 const dbA = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });
@@ -292,7 +293,8 @@ describe('查簽署進度', () => {
     const progress = await signing.getProgress(subject);
     expect(progress?.status).toBe('completed');
     expect(progress?.signers.map((s) => s.status)).toEqual(['signed', 'signed']);
-    expect(progress?.signers.every((s) => s.signedAt)).toBe(true);
+    // 沒有收到當事人自己的簽署事件：不拿完成時間頂替（#1793）
+    expect(progress?.signers.map((s) => s.signedAt)).toEqual([null, null]);
     expect(progress?.currentSigner).toBeNull();
   });
 
@@ -552,7 +554,7 @@ describe('模擬簽署事件（mock advance）', () => {
     );
   });
 
-  it('模擬的簽署事件帶事件時間，記為簽署時間；全員完成時未簽者也用這個時間', async () => {
+  it('模擬的簽署事件帶事件時間，記為簽署時間；全員完成時未簽者沒有簽署時間（#1793）', async () => {
     const subject = (await seed('awaiting_tenant', 'mock-1-abc'));
     // 事件時間不得早於簽署任務與合約的建立（#856，ADR-0115 補充 8）：把任務與合約的建立時間放到事件之前（測試用擁有者身分關掉觸發器改）
     await kit.asOwner(async (pg) => {
@@ -577,7 +579,7 @@ describe('模擬簽署事件（mock advance）', () => {
 
     const progress = await signing.getProgress(subject);
     const signedAt = progress!.signers.map((s) => s.signedAt);
-    expect(signedAt).toEqual(['2026-11-08T02:03:04.000Z', '2026-11-08T05:06:07.000Z']);
+    expect(signedAt).toEqual(['2026-11-08T02:03:04.000Z', null]);
   });
 });
 
@@ -631,7 +633,7 @@ describe('兼任角色與驗證設定', () => {
     );
     expect(rows.map((r) => r.column_name).sort()).toEqual(
       [
-        'concurrent_roles', 'email', 'id', 'name', 'org_id', 'position',
+        'concurrent_roles', 'email', 'email_original', 'id', 'name', 'org_id', 'position',
         'role', 'sign_task_id', 'signed_at', 'status',
       ].sort(),
     );
@@ -1074,6 +1076,51 @@ describe('點點簽 sandbox 實測的 webhook 回放（MIL-54，任務 346、348
     expect(new Date(progress!.signers[0].signedAt!).getTime() / 1000).toBe(1794073308);
   });
 
+  // #1793 第二次盲審必改 3：簽署時間只採當事人自己的「已簽」事件，事件的先後不影響結果
+  const TIMES = { c: 1794073308, b: 1794073348, a: 1794073352, completed: 1794159761 };
+  const own = (who: 'a' | 'b' | 'c') => payload('signed', `mil54-${who}@example.com`, TIMES[who]);
+  const signedTimes = async (signing: Awaited<ReturnType<typeof sentOverDottedSign>>['signing'], subject: Parameters<typeof signing.getProgress>[0]) =>
+    (await signing.getProgress(subject))!.signers.map((s) => s.signedAt && Date.parse(s.signedAt) / 1000);
+
+  it('全部完成的事件先到：沒收到的人先沒有簽署時間；他自己的事件晚到時補上，重送或再晚的事件不改', async () => {
+    const { subject, signing, deliver } = await sentOverDottedSign();
+    await deliver(own('c'));
+    await deliver(payload('completed', 'Server', TIMES.completed));
+    expect((await statusOf(subject.id))).toBe('completed');
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, null, null]);
+
+    await deliver(own('a'));
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, null, TIMES.a]);
+    await deliver(own('b'));
+    await deliver(payload('signed', 'mil54-b@example.com', TIMES.completed));
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, TIMES.a]);
+    expect((await statusOf(subject.id))).toBe('completed');
+    expect((await eventTypes(subject.id)).filter((type) => type === 'completed')).toHaveLength(1);
+  });
+
+  it('後一位的事件比前一位先到：先記下時間，不推進進度；全部完成後每位都是自己的時間', async () => {
+    const { subject, signing, deliver } = await sentOverDottedSign();
+    await deliver(own('b'));
+    expect((await signing.getProgress(subject))!.signers.map((s) => s.status)).toEqual(['pending', 'pending', 'pending']);
+    expect((await statusOf(subject.id))).toBe('awaiting_tenant');
+    await deliver(own('c'));
+    await deliver(own('a'));
+    await deliver(payload('completed', 'Server', TIMES.completed));
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, TIMES.a]);
+  });
+
+  it('先到的事件已經記下有效時間：輪到他時收到同一人另一則時間不同或沒帶時間的事件，不改簽署時間（#1793 第三次盲審）', async () => {
+    for (const second of [payload('signed', 'mil54-b@example.com', TIMES.a), JSON.stringify({ ...JSON.parse(own('b')), event_datetime: null })]) {
+      await kit.reset();
+      const { subject, signing, deliver } = await sentOverDottedSign();
+      await deliver(own('b'));
+      await deliver(own('c'));
+      await deliver(second);
+      expect((await signing.getProgress(subject))!.signers.map((s) => s.status)).toEqual(['signed', 'signed', 'pending']);
+      expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, null]);
+    }
+  });
+
   it('重複投遞的 signed 不推進', async () => {
     const { subject, signing, deliver } = await sentOverDottedSign();
     const first = payload('signed', 'mil54-c@example.com', 1794073308);
@@ -1367,14 +1414,6 @@ describe('文件保存', () => {
       ]);
     });
 
-    it('只補抓指定的種類', async () => {
-      const downloadFile = vi.fn(async (_ref: string, kind: string) => new TextEncoder().encode(kind));
-      const { subject, signing } = await completeLive(liveProvider({ parseWebhook: completedWebhook(), downloadFile }));
-      await expect(signing.saveFiles(subject, { kinds: ['audit_trail'], force: true })).resolves.toEqual([
-        { kind: 'audit_trail', ok: true },
-      ]);
-    });
-
     it('mock 模式不補抓 簽署紀錄檔', async () => {
       const subject = (await seed('draft'));
       const signing = moduleWith();
@@ -1429,23 +1468,23 @@ describe('文件保存', () => {
       );
     });
 
-    it('沒保存過時當場補抓一次', async () => {
+    it('沒保存過時當場補抓一次，缺的種類一起補', async () => {
       const subject = (await seed('completed', '470'));
       const downloadFile = vi.fn(async (ref: string, kind: string) => new TextEncoder().encode(`${kind}-of-${ref}`));
       const signing = moduleWith(liveProvider({ downloadFile }));
 
       expect(text((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf-of-470');
-      expect(downloadFile.mock.calls).toEqual([['470', 'signed_pdf']]);
-      expect((await signing.listFiles(subject)).map((f) => f.kind)).toEqual(['signed_pdf']);
+      expect(downloadFile.mock.calls).toEqual([['470', 'signed_pdf'], ['470', 'audit_trail']]);
+      expect((await signing.listFiles(subject)).map((f) => f.kind)).toEqual(['audit_trail', 'signed_pdf']);
     });
 
-    it('檔案被刪掉時當場補抓一次', async () => {
+    it('檔案被刪掉時當場補抓一次，缺的種類一起補', async () => {
       const downloadFile = vi.fn(async (_ref: string, kind: string) => new TextEncoder().encode(kind));
       const { subject, signing } = await completeLive(liveProvider({ parseWebhook: completedWebhook(), downloadFile }));
       fs.rmSync(path.join(dataDir, 'org'), { recursive: true, force: true });
 
       expect(text((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf');
-      expect(downloadFile).toHaveBeenCalledTimes(3);
+      expect(downloadFile).toHaveBeenCalledTimes(4);
     });
 
     it('當場補抓失敗時回 502，帶失敗原因', async () => {

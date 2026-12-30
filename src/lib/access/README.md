@@ -74,7 +74,7 @@
 
 ### 已知的取捨，載入事實時要注意
 
-- **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246），以及 `case.abandon` 與 `contract.void`（MIL-253，草稿與簽署中的案件才有出口：有合約在簽署中時先撤回送簽，再放棄）。只有這四個，送簽、複製為新草稿、重寄與簽署連結在委託無效時仍然被拒，案件在什麼狀態都一樣（#1676）。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。
+- **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246），`ledger.cancel_periods_for_owner`（#1784，屋主使用代辦帳號、不能登入時，管理員代為取消應收期別，否則結不了案），以及 `case.abandon` 與 `contract.void`（MIL-253，草稿與簽署中的案件才有出口：有合約在簽署中時先撤回送簽，再放棄）。只有這五個，送簽、複製為新草稿、重寄與簽署連結在委託無效時仍然被拒，案件在什麼狀態都一樣（#1676）。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。
 - **（舊說明）委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`）原本不查委託，會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`：MIL-212 資料段二在 `dispatch()` 處理 `close_mandatary_valid_period`（`src/lib/case-store/mandate-end.ts`），並通知屋主。載入者沒有把 `isHandlerOrgMember` 設為 `false`：委託管理案件不在生效中時，`registry.on_behalf_mandate` 回零列，`onBehalf` 是 `null`，代操作動作一律回 `no_mandate_link`。
 - **`case_member.manage` 在代管案件。** 只有主辦組織（受託人）得更新，屋主（`lessor` 關係）無此權限。ADR-0023 決議 5 的「出租人或受託人」在代管案件對應主辦組織。屋主若要更新承租人 email，必須另開動作。
 - **允許狀態是推論。** P0-09 與 ADR 沒有逐動作寫案件狀態。`ledger.*`、`repair.*` 在 `active`、`move_out`、`settling`，`inspection.confirm` 在 `active`、`move_out`，`inspection.supplement` 在 `active`、`move_out`、`settling`，`move_out.start` 只在 `active`，`deposit.dispute` 在 `move_out`、`settling`，是依 ADR-0016 決議 3、6、7 推出。E 線 spec 若不同，改 `ACTIONS` 該列與測試預期表。
@@ -83,7 +83,7 @@
 
 `decideAccess` 沒有時間參數。依時間而定的事實由載入者以 `now` 算好再放進 facts：
 
-- `relations` 只放查詢時點 `valid_period` 有效的列。
+- `relations` 只放查詢時點 `valid_period` 有效的列。靠在職身分才有的列（自管租賃與轉租的出租人、受託人、包租案件的承租人、簽章席位、沒有來源申請的包租案件的出租人），當事人離開所靠的組織之後不放（migration 0610，`org.case_member_live`，和資料庫的讀取政策同一個判斷）。
 - `mandateCaseActive` 已含委託是否到期。
 - `practiceEntityVerified`、`hasSignableManager` 用查詢時點的可簽章判定（`credentialStatusAt()`）。
 
@@ -102,6 +102,8 @@
 | `contract.draft_send` | 擬約與送簽 |
 | `contract.paper_status`、`contract.paper_upload`、`contract.paper_link` | 紙本簽署業者端（MIL-249）：讀每位對方席位的確認狀態、上傳掃描檔、重發或作廢確認連結。只有主辦組織的 `admin` 與 `staff`，沒有案件關係（出租人、屋主、承租人與其他成員都不能），`viewer` 連讀狀態也不行。讀狀態所有案件狀態可用，上傳與連結管理只在簽署中。紙本送出走 `contract.draft_send`，撤回走 `contract.void`。route 用 `authorizeIgnoringState`，案件不在簽署中時自己回 409 與固定的碼 |
 | `ledger.record_payment`、`ledger.record_deposit` | 登錄入帳確認與押金分錄 |
+| `ledger.cancel_periods` | 取消終止日之後的應收期別（#1037、#1784）。代管租賃與包租的屋主也列在表上，現在輪到誰由 `src/lib/case-ledger/cancel-authority.ts` 判定 |
+| `ledger.cancel_periods_for_owner` | 代使用代辦帳號、沒有人能登入的屋主取消應收期別（#1784）。只有代管租賃的 `admin`，案件在 `move_out`、`settling`。不是代操作，在凍結的例外清單。通過這個動作還不能取消：必須再由 `periodCancellers` 確認現在輪到屋主，而且出租人全部不能登入 |
 | `ledger.send_overdue_reminder` | ADR-0023 決議 7 收租範圍，P0-09 沒有這一列 |
 | `repair.manage`、`repair.report` | 建立與處理修繕紀錄，承租人限報修 |
 | `repair.read`、`repair.forward` | 讀修繕紀錄（主辦組織全部角色與出租人、承租人、共同承租人，轉租的所有權人否），與代管業者記「已轉知屋主」（MIL-133）。`repair.forward` 只開給代管案件的主辦組織寫入角色，不查委託範圍：委託範圍不含修繕時，業者不能處理修繕（`repair.manage` 被拒），但能記轉知 |
@@ -164,7 +166,7 @@ async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<v
 | `orgRole` | `ctx.kind === 'org'` 時取 `ctx.role`，其他脈絡是 `null` |
 | `caseFacts.kind`、`state`、`businessType` | `cases` |
 | `isHandlerOrgMember` | `org.handled_case_org(ctx.orgId, 案件)` 有值：組織是案件今天的經手方，也就是還沒有迄日的那一筆（ADR-0122）。不看 `cases.org_id`。接下來要寫入時改用 `org.lock_handled_case`，同時鎖住那一筆 |
-| `relations` | `case_members` 以 `ctx.partyId` 經 `self_read` 查，只取 `valid_period` 含 `now` 的列 |
+| `relations` | `case_members` 以 `ctx.partyId` 查，只取 `valid_period` 含 `now`、而且現在算數的列（`src/lib/cases/member-live-sql.ts` 的 `LIVE_RELATIONS_OF_PARTY_SQL`） |
 | `onBehalf` | 只在代管租賃案件、主辦組織成員、動作標了 `onBehalfScope` 時載入（MIL-212 資料段二，`src/lib/authorize/on-behalf-facts.ts`）。委託事實來自資料庫函式 `registry.on_behalf_mandate`（申請已完成且仍有效、委託管理案件生效中、合約已完成、單位在清單上），業者資格來自 `registry.my_registration()` 與任職。沒有有效的委託是 `null`。清單存的範圍字串 `handover` 對應動作表的 `inspection` |
 
 物件不存在時，`authorize()` 直接丟 `Forbidden`，不呼叫 `decideAccess`。物件層級的過濾（例如 `report.read_owner` 只回自己的報表、承租人限自己的案件）由載入事實與查詢條件負責，`decideAccess` 只回答「這個身分能不能對這個案件做這個動作」。
