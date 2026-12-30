@@ -2633,16 +2633,23 @@
    "date": "2026-12-28",
    "sources": [
     "#1723 comment 8147571327",
-    "#1721"
+    "#1721",
+    "#1793"
    ],
-   "status": "已定還沒做",
+   "status": "沒驗到",
    "gaps": [
     {
-     "ticket": 1721,
-     "what": "PR 1735 是 Draft，還沒併入 dev"
+     "ticket": 1746,
+     "what": "沒有從案件頁登錄超過約定的押金，看畫面有沒有擋下並說明"
     }
    ],
-   "note": "主控定，不是使用者的決定。"
+   "note": "看的是目前的押金餘額，不是累計已收；分次收、扣抵或返還後補差額、續約轉入都照常能記（#1793）。主控定，不是使用者的決定。",
+   "evidence": [
+    "src/lib/ledger/receipt-guards.ts",
+    "src/lib/ledger/confirm-receipt-limits.pglite.test.ts",
+    "src/app/api/cases/case-receipts-limits.route.test.ts"
+   ],
+   "unverified": "程式與測試已併入 dev（PR 1802），但沒有從案件頁登錄押金走過一次"
   },
   {
    "id": "I26",
@@ -2652,16 +2659,25 @@
    "date": "2026-12-28",
    "sources": [
     "#1723 comment 8147571327",
-    "#1721"
+    "#1721",
+    "#1793"
    ],
-   "status": "已定還沒做",
+   "status": "做了一部分",
    "gaps": [
     {
-     "ticket": 1721,
-     "what": "PR 1735 的下限是起租日前 366 天或今天往前 10 年，和這一條不同，還沒改"
+     "ticket": 1752,
+     "what": "補登的租約沒有簽署紀錄，入帳日下限還沒有它的日期來源，不接會登不了入帳"
+    },
+    {
+     "ticket": 1746,
+     "what": "沒有從案件頁填太早或晚於今天的入帳日，看畫面有沒有擋下並說明"
     }
    ],
-   "note": "主控定，不是使用者的決定。"
+   "note": "一般租約與先起租、後在平台簽的租約已併入 dev（PR 1802）。沒有簽約日的紀錄時擋下，請人補，不猜日期。定金是唯一例外：簽約當天抵作押金或租金時才登，入帳日填抵作日，另寫實際收款日（ADR-0015 的補充，#1793）。主控定，不是使用者的決定。",
+   "evidence": [
+    "src/lib/ledger/receipt-guards.ts",
+    "src/lib/ledger/confirm-receipt-limits.pglite.test.ts"
+   ]
   },
   {
    "id": "I27",

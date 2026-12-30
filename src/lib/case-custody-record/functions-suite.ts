@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { managedLeaseReadyToClose } from '../case-history/write-back-kit';
+import { openCaseLedger } from '../case-ledger';
 import { recordSettlement } from '../case-settlement';
 import { custodyLockedBy, handOver, type OwnerQuery } from '../case-store/case-custodies-suite';
 import { LINK_CASE_SQL } from '../case-store/link-sql';
@@ -9,6 +10,7 @@ import type { FileStore } from '../file-store';
 import type { Actor, MovableEnv } from '../movables/movable-test-env';
 import { decideCoOwnerConsentFlow, endCoOwnerConsentFlow, openCoOwnerConsentFileFlow, previewCoOwnerConsentFlow } from '../ownership/co-owner-desk';
 import type { OperatorRuns } from '../ownership/desk';
+import { signCaseContract } from '../pg/signed-contract-test-kit';
 import { newUlid } from '../pg/ulid';
 
 // 定義者函式的讀取界線（#1593，migration 0534）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
@@ -146,6 +148,8 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
           `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_name, account_kind, bank_code, account_last4) VALUES ($1, $2, '帳戶', 'other', 'x', 'general', '812', '0123')`,
           [account, org],
         );
+        await signCaseContract(tx, ids.lease);
+        await openCaseLedger(tx, ids.lease, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });
         await tx.query(`INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', $1, '2026-11-08')`, [journal, org, ids.lease]);
         await tx.query(
           `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES ($1, $2, $3, $4, 1, $5, 1000, 0), ($6, $2, $3, $4, 2, $7, 0, 1000)`,

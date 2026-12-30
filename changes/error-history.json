@@ -399,6 +399,166 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/design-system/prototype-asset/pages.test.ts"
+    },
+    {
+      "id": "PE-RENT-091",
+      "trigger_condition": "登錄入帳只檢查輸入的格式，不檢查業務上的範圍：入帳日填 2099 年或 1900 年、押金超過約定金額都照收（稽核 dev 05cd30b，#1721；PR #1735 編為 PE-RENT-083，那張 PR 沒有合併）",
+      "root_cause": "簽約日、租約開始日與約定金額都已經在資料庫，寫入的函式沒有拿來比對；測試只用合理的值，沒有邊界值，測試夾具還在沒有合約的案件上登錄入帳，所以缺口看不出來",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-092",
+      "trigger_condition": "法律沒有明文的日期下限，第一版自己訂了寬鬆的天數（起租前 366 天、沒有租期時往前 10 年），早於簽約日的日期仍被接受（PR #1735 隔離盲審必改 1，#1721）",
+      "root_cause": "只問「多久算不合理」，沒有先問「這件案件有哪些可追溯的事實能當界線」。簽約日在線上簽署與紙本簽署都有紀錄，沒有去查就用天數代替；測試照自己訂的天數寫，所以測試全過也看不出錯",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-093",
+      "trigger_condition": "資料庫的押金上限只在寫入帳確認的那一刻檢查：同一個交易先寫確認、後補押金明細就繞過；入帳日合法、分錄的銀行日填明天也照收；用舊快照的交易讀不到別人剛提交的押金（PR #1802 隔離盲審必改 1）",
+      "root_cause": "檢查掛在單一表的 BEFORE INSERT，等於假設寫入順序固定；測試的直接寫入也照正式流程的順序寫，所以全部通過。較高的隔離等級已經寫進未知清單，卻只註明依賴預設值，沒有讓資料庫拒絕",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-094",
+      "trigger_condition": "案件有簽約日、沒有租約開始日與期別時，早於簽約日的入帳被說成不符，補登也被說日期填錯；實際上可能是先起租、後簽約的舊約（PR #1802 隔離盲審必改 2）",
+      "root_cause": "SQL 的 least() 會略過 NULL，缺一項資料時直接拿另一項當答案。分不清的情況只想到「找不到簽約日」一種，沒有逐一列出每個來源缺漏時的結果",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-095",
+      "trigger_condition": "盤點既有資料時讀押金餘額的 view，合計超出 bigint 就讓 migration 失敗（PR #1802 隔離盲審必改 3）",
+      "root_cause": "「不因既有資料而失敗」只用不合規則的日期與金額驗，沒有用舊結構允許的極值驗；view 先加總、再轉型別，讀的時候才出錯",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-097",
+      "trigger_condition": "合約約定押金是 0 元時換用另一句話，沒有寫目前餘額與還能登錄多少，違反驗收條件（PR #1802 隔離盲審必改 4）",
+      "root_cause": "為特殊情況另寫文字時沒有回頭對驗收條件；測試照實作的文字寫，接受了缺金額的訊息，而且只測餘額 0 元",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-receipts-limits.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-098",
+      "trigger_condition": "新增的資料庫函式收了入帳日當參數，違反「app_rw 能執行的函式收日期就要檢查是不是今天」的規則（#856），本機沒有發現，由手動的完整 CI 擋下（執行編號 52351466290）",
+      "root_cause": "改 migration 之後，本機只跑和入帳有關的測試，沒有跑掃系統目錄的守門測試；npm run verify 會跑到，但那次還沒有結果就先推送",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/clock-window.test.ts"
+    },
+    {
+      "id": "PE-RENT-099",
+      "trigger_condition": "一筆入帳寫兩個地方（入帳確認與分錄），資料庫只比日期與記進押金的餘額：確認寫收 1 萬、分錄記 1 元，或只有分錄沒有入帳確認，都能提交（PR #1802 第二次隔離盲審必改 1）",
+      "root_cause": "前一次修正只補盲審舉出的欄位，把「金額不一致沒有另外驗」寫成缺口聲明就交件，沒有回到「兩邊必須是同一筆」這個條件一次驗完；觸發器只掛在會被舉例的那幾張表，只寫分錄時不會啟動",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+    },
+    {
+      "id": "PE-RENT-100",
+      "trigger_condition": "服務商的「全部完成」事件先到時，程式把完成時間填成未簽者的簽署時間，簽約日變晚，正確的入帳被擋下，盤點也把對的帳說成不符（PR #1802 第二次隔離盲審必改 3）",
+      "root_cause": "把簽署時間當成一定正確的事實來用，沒有往上查它是怎麼寫進去的；代填的寫法原本只供顯示，拿來當入帳的界線時沒有重新檢查。測試都直接送「全部完成」，剛好讓代填看起來正常",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/signing-module/module.test.ts"
+    },
+    {
+      "id": "PE-RENT-101",
+      "trigger_condition": "同一條規則寫在 ADR、說明檔、手冊與術語表，只改了其中幾處：定金的入帳日和 ADR-0015 的銀行日衝突、手冊留著兩列過時的錯誤訊息（PR #1802 第二次隔離盲審必改 5）",
+      "root_cause": "新規則改變了已定案文件的定義，只改了離程式最近的說明檔與手冊，沒有回頭找最上層的決策紀錄；手冊加新列時沒有刪舊列。文件之間的一致現在只有指紋檢查，內容要靠人比對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-102",
+      "trigger_condition": "已完成的合約晚到一則時間早於送簽的「已簽」事件，系統略過它，算簽約日的查詢卻把略過的事件一起取最早，早於簽約日的入帳從擋下變成通過，盤點也跟著錯（PR #1802 第三次隔離盲審）",
+      "root_cause": "時間檢查掛在寫入簽署時間的那一刻，略過的事件更新零列，檢查沒有跑；查詢另外從事件表推一次簽署時間，把「已略過」當成「檢查過」。同一個事實有兩個來源，只有一個有檢查。測試直接塞已處理的狀態，沒有走真的接收路徑，所以看不出來。現在只看檢查過的那一欄，事件表只用來核對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-103",
+      "trigger_condition": "更新之前的程式把完成時間填進簽署時間，更新之後那位簽署人自己的有效事件才到，補記沒有改寫，案件一直缺簽約日、不能登錄入帳（PR #1802 第四次隔離盲審）",
+      "root_cause": "讀的一方已經改成「對得到本人的事件才算有效」，寫的一方仍用「是不是空的」判斷要不要補，同一件事有兩個判斷。測試把「有舊值」和「事件晚到」分開測，沒有列出既有資料的狀態乘上事件先後的組合。盤點也只數有入帳的案件，零入帳的看不到。現在三處共用一個函式，組合表逐格對過",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-104",
+      "trigger_condition": "簽署事件的 Email 帶 Tab 等空白時，簽署照常推進，資料庫卻對不到同一人，合約簽完仍缺簽約日，正常的入帳被擋（PR #1802 第五次隔離盲審）",
+      "root_cause": "同一條比對規則在程式與資料庫各寫一份，去掉的空白字元不同；測試只用乾淨的 Email。現在寫入時正規化一次，兩邊直接比相等，並逐字元對照兩邊去掉的空白相同",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-105",
+      "trigger_condition": "簽署時間改成可以留空之後，補償排程改用送簽時間推，15 天前送簽、剛簽完的任務被當成放太久而不再查；全部完成的通知遺失時，合約永遠不會完成（PR #1802 第五次隔離盲審，這張造成的退化）",
+      "root_cause": "改變一個欄位的意思時，只檢查了和入帳有關的讀者，沒有逐一檢查其他讀這個欄位的地方；缺值時拿另一個時間頂替，和這張要解決的是同一種錯。現在排程只看系統自己處理的時間",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/signing-module/module.reconcile.test.ts"
+    },
+    {
+      "id": "PE-RENT-106",
+      "trigger_condition": "更新之前只送「全部完成」的模擬合約，欄位填的是完成時間，入帳照收，盤點也沒有列出（PR #1802 第五次隔離盲審）",
+      "root_cause": "替模擬服務商開了例外，理由是它沒有個別事件；沒有把「拿不到依據就列分不清」套用到所有服務商。現在拿掉例外，模擬事件一樣留下；只送「全部完成」的模擬入口改成先逐一簽完，否則 E2E 與走查簽出來的合約會全部缺簽約日",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+    },
+    {
+      "id": "PE-RENT-107",
+      "trigger_condition": "簽約日改成要有個別的簽署事件，舊程式逐人簽完的模擬合約沒有留事件，升級後全部登錄不了入帳（PR #1802 第六次隔離盲審，這張造成的退化）",
+      "root_cause": "收緊規則時，正例都用新程式建，舊資料只驗了該擋下的那一種，沒有用舊程式建資料再升級，看原本能用的還能不能用。說明檔已寫出舊合約會缺日期，卻當成可以接受的限制，沒有回頭問有沒有可靠的依據能補",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/contracts/contracts.legacy-signing.route.test.ts"
     }
   ]
 }
