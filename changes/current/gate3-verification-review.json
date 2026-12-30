@@ -44,6 +44,11 @@
       "proof_ref": "GitHub Actions 的 ci-deploy 執行 52719127840（workflow_dispatch，commit 6257ead，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；其餘 5 個工作是略過。check 的結果行：真實 PostgreSQL 的測試檢查通過：12 份報告，104 個檔案，2008 個測試通過，沒有跳過。 這一次含用詞表避用欄的修正（PE-RENT-17866）。6257ead 之後只有 b5ce400 與這個 commit，都只改 changes/。"
     },
     {
+      "item": "完整 CI（手動執行，沒有部署）：併入 #1793 之後",
+      "status": "verified",
+      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52772821324（workflow_dispatch，commit 236d1f6，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；其餘 5 個工作是略過。check 的結果行：真實 PostgreSQL 的測試檢查通過：12 份報告，105 個檔案，2012 個測試通過，沒有跳過。 236d1f6 之後只有這個 commit，只改 changes/。"
+    },
+    {
       "item": "本機 npm run verify",
       "status": "verified",
       "proof_ref": "在 e2c3c31 執行（Node 22.24.0）：型別檢查通過；有關的 vitest 458 個檔通過、38 個檔略過（略過的是沒有 TEST_DATABASE_URL 的 *.pg.test.ts）；改到的 27 個檔 lint 通過。結束碼是 1，原因在下一列。 這是併入 #1784 之前跑的；併入之後本機沒有重跑整套 verify，只跑了型別檢查、dev 帶進來的全部測試檔與這張的測試（記在 commit 89a501a 與 1a69b6f 的說明），整套以執行 52590654421 為準。"
