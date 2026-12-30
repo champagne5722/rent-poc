@@ -127,7 +127,7 @@
 3. 看用法：`npx --no-install shadcn docs <元件>`。
 4. 安裝到專用目錄：先照 `docs/agents/environment.md` 的「開發環境」設定 `npm_config_cache`（沒設時 `npx` 會因為 `~/.npm` 的權限失敗），再執行 `npx --no-install shadcn add <名稱>`。根目錄的 `components.json` 已指到 `src/components/reui/official/`，不用加 `-c`（加了會在專用目錄多出 `node_modules/` 與 `package-lock.json`，並改到 `package.json`，要自己清掉與還原）。不得加 `--overwrite`。先加 `--dry-run` 看會寫哪些檔。
 5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`，另外會多建範例頁（例如 `src/app/dashboard/page.tsx`），裝完刪掉它。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
-6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
+6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update --command "<安裝指令>" --reason "<為什麼>"` 更新雜湊與安裝紀錄，並在 PR 寫出安裝指令。`theme-official.css` 和官方原版的差異必須登記在 `src/lib/ui-structure/official-differences.ts`（值、原因、依據），沒登記的差異測試會失敗（#1709）。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
    - 不得在 repo 執行 `init`、`apply`、`add --overwrite`、`add --all`，以及不是專案固定版本的 shadcn。執行方式只准 `npx --no-install shadcn …` 或 `npx [-y] shadcn@<固定版本> …`；`add <元件>`、`info`、`docs`、`search`、`view`、`--dry-run`、`--diff` 照常可用。（註：原本的本機掛鉤檢查已於 2026-12-27 切換至新版共用四關引擎時退役，改由本必讀規範與跨模型盲審守住。）
    - 要在 repo 外的空白專案看官方原樣，照抄下面的指令，不需要使用者放行。先建立有框架的空白專案（例如 Next.js；只有 `package.json` 時官方工具可能認不出框架而停止）。資料夾必須已經存在、有 `package.json`，不在這個 repo 與任何工作樹裡面（也不是它們的上層），路徑寫完整的字面路徑（不寫 `~`、變數、`..`）；不加 `--name`、`--monorepo`；標準輸入不接管線或檔案。`<固定版本>` 是根目錄 `package.json` 的 `shadcn` 版本。
