@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   },
   // 允許同資料夾跑第二個 dev server（各自的 dist dir，避免 .next/dev lock 衝突）
   distDir: process.env.NEXT_DIST_DIR || undefined,
+  // 頁面丟出 401 的訊號時顯示 src/app/unauthorized.tsx（議題 #1789）。訊號在 Unauthenticated（src/lib/request-context.ts）；route 不必開這個就會回 401
+  experimental: { authInterrupts: true },
   turbopack: {
     root: __dirname,
   },

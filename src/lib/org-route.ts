@@ -1,5 +1,5 @@
 import type { ActionId } from './access';
-import { authorize, authorizeIgnoringState, bindAccessContext, Forbidden, forbiddenResponse, type AuthObject } from './authorize';
+import { authorize, authorizeIgnoringState, bindAccessContext, rejectionResponse, type AuthObject } from './authorize';
 import { sendingResponseOf } from './contract-sending';
 import { requestContext } from './current-request-context';
 import { jsonError, jsonOk } from './http';
@@ -26,9 +26,11 @@ export async function inOrgTx(handler: (tx: OrgTx) => Promise<Response>): Promis
 
 /**
  * 同 inOrgTx，但 handler 也拿到請求脈絡（組織角色、帳號 ID）。成員管理這類要看呼叫者是誰的 route 用（MIL-106）。
+ * managesMembers：移除成員與改角色的 route 才設，見 withTx 的 MembershipException。
  */
 export async function inOrgTxAs(
   handler: (tx: OrgTx, rc: Extract<RequestContext, { kind: 'org' }>) => Promise<Response>,
+  options: { managesMembers?: boolean } = {},
 ): Promise<Response> {
   let rc;
   try {
@@ -40,14 +42,15 @@ export async function inOrgTxAs(
   if (rc.kind !== 'org') return jsonError(403, new OrgContextRequired().message);
   const org = rc;
   try {
-    return await withTx(toDbContext(org), (tx) => {
+    return await withTx({ ...toDbContext(org), ...(options.managesMembers ? { membership: 'managing' as const } : {}) }, (tx) => {
       // 交易與請求脈絡一起產生，authorize(tx, ...) 才查得到呼叫者是誰
       bindAccessContext(tx, org);
       return handler(tx, org);
     });
   } catch (error) {
     // withTx 已回滾。拒絕與「資料不存在」對外同一個回應（P0-02 AC1）
-    if (error instanceof Forbidden) return forbiddenResponse(error);
+    const rejected = rejectionResponse(error);
+    if (rejected) return rejected;
     // 送簽處理中改草稿（#1589）、換不動產說明書的檔案（#1641）或換簽署人（#1654），資料庫擋下。這些 route 都經過這裡
     const sending = sendingResponseOf(error);
     if (sending) return sending;

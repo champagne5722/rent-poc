@@ -1,4 +1,5 @@
 import { TENANT_RELATIONS, type CaseState, type TenantRelation } from '../cases';
+import { memberLiveSql } from '../cases/member-live-sql';
 import type { CaseMemberTx } from '../case-store';
 import type { OrgTx, PartyTx } from '../pg/with-tx';
 import type { ContractStatus } from '../types';
@@ -31,19 +32,20 @@ const CASE_COLUMNS = `k.id, o.name AS org_name, k.state, k.business_type, k.case
 /**
  * 這個 party 在所有組織的承租案件，新的在前（P0-21 AC1）。
  * 只列自己是有效 lessee 或 co_lessee 的案件：出租人、屋主等關係不屬於承租人端。
+ * 包租案件的承租人列記的是業者的簽署人，離開業者之後不算數（migration 0610），所以條件帶「這一列現在算數」。
  * 結案的案件仍列出，唯讀（P0-09 AC6）。
  */
 export async function selectTenantCases(tx: PartyTx, partyId: string): Promise<TenantCaseSummary[]> {
   const { rows } = await tx.query<CaseRow & { contract_status: ContractStatus | null; relation: TenantRelation }>(
     `SELECT ${CASE_COLUMNS}, c.status AS contract_status,
             (SELECT m.relation FROM org.case_members m
-              WHERE m.case_id = k.id AND m.party_id = $1 AND m.relation = ANY($2::text[]) AND m.valid_period @> now()
+              WHERE m.case_id = k.id AND m.party_id = $1 AND m.relation = ANY($2::text[]) AND m.valid_period @> now() AND ${memberLiveSql('m')}
               ORDER BY m.relation LIMIT 1) AS relation
        FROM org.cases k
        JOIN control.orgs o ON o.id = k.org_id
        LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
       WHERE EXISTS (SELECT 1 FROM org.case_members m
-                     WHERE m.case_id = k.id AND m.party_id = $1 AND m.relation = ANY($2::text[]) AND m.valid_period @> now())
+                     WHERE m.case_id = k.id AND m.party_id = $1 AND m.relation = ANY($2::text[]) AND m.valid_period @> now() AND ${memberLiveSql('m')})
       ORDER BY k.id DESC`,
     [partyId, [...TENANT_RELATIONS]],
   );

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDb } from '../../pg/test-harness';
-import type { DbContext } from '../../pg/with-tx';
+import { unattendedOrg, type DbContext } from '../../pg/with-tx';
 import { ORG_A, ORG_B, PLATFORM_ORG, asSuperuser, createTestDb, openFixture, orgCtx, type AuditFixture } from '../audit-test-kit';
 import { appendAudit } from '../append';
 import { runAnchorAudit } from './anchor-audit';
@@ -169,7 +169,7 @@ describe('verify-audit', () => {
       await runVerifyAudit({ withTx: spying, providers: { mock: provider }, logger }, NOW);
 
       expect(seen[0]).toEqual({ kind: 'control' });
-      expect(seen.slice(1)).toEqual([orgCtx(PLATFORM_ORG), orgCtx(ORG_A), orgCtx(ORG_B)]);
+      expect(seen.slice(1)).toEqual([unattendedOrg(PLATFORM_ORG), unattendedOrg(ORG_A), unattendedOrg(ORG_B)]);
     });
 
     it('一條鏈的驗證丟錯，不影響其他鏈；錯誤計入 errors 並寫 ERROR log', async () => {

@@ -10,7 +10,7 @@ import { DEMO_TRANSCRIPT_BYTES } from '@/lib/demo-seed/mock-data/seed/properties
 import { sha256Hex } from '@/lib/file-store';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getOne, PUT } from './[id]/route';

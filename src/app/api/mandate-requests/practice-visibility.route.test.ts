@@ -17,7 +17,7 @@ import {
   type PracticeKit,
 } from '@/lib/mandate-requests/test-kit';
 import { SESSION_COOKIE } from '@/lib/auth/config';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getCases } from '../cases/route';
 import { GET as getContractOne } from '../contracts/[id]/route';

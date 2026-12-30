@@ -2,11 +2,11 @@ import { NextRequest } from 'next/server';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
+import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/test-tx';
 import { pgDriver } from '@/lib/pg/drivers';
 import { insertRawJournal, LEDGER_TEST_TERMS, seedLedgerCase, seedLedgerMember, setCaseState } from '@/lib/pg/ledger-test-kit';
 import { closeTestPool, createPgTestDatabase, createTestPool, type PgTestDatabase } from '@/lib/pg/pg-database-kit';
-import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { ensureMember, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
@@ -56,6 +56,8 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
     ({ partyId, accountId } = await seedLedgerMember(withTx, orgA));
     kit = { orgA, orgB, asOwner: (fn: (db: Client) => unknown) => fn(dbh.owner) } as unknown as RouteDb;
     await seedPracticeOrg(kit, { orgId: orgA });
+    // 送出請求的人都是真的成員，角色先寫好：交易開頭會確認，改角色要等這位成員進行中的交易結束（#1789）
+    for (const [orgId, who] of [[orgA, partyId], [orgA, TEST_PARTY_ID], [orgB, owner]]) await ensureMember({ orgId, partyId: who, role: 'admin' });
   });
   afterAll(async () => {
     installTxDriver(undefined);

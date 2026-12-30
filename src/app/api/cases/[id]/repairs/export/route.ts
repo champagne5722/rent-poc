@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { MAIL_ATTACHMENT_MAX_BYTES } from '@/lib/mailer/types';
+import { withTx } from '@/lib/pg/database';
+import { settledWork } from '@/lib/pg/with-tx';
 import {
   auditRepairExportResult,
   DUPLICATE_WINDOW_MINUTES,
@@ -68,16 +70,17 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
 export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);
   if (!caseId) return caseNotFound();
-  const holder: { data: RepairExportData | null; onBehalf: boolean } = { data: null, onBehalf: false };
+  const holder: { data: RepairExportData | null; onBehalf: boolean; actor: { orgId: string; partyId: string } | null } = { data: null, onBehalf: false, actor: null };
   const first = await inHostOrgTx('repair.manage', caseId, async (tx, rc, grant) => {
     const loaded = await loadRepairExport(tx, caseId, rc.orgId, { needRecipients: true });
     if (!loaded.ok) return failureResponse(loaded.reason);
     holder.data = loaded.data;
     holder.onBehalf = grant.onBehalf;
+    holder.actor = { orgId: rc.orgId, partyId: rc.partyId };
     return jsonOk({ ok: true });
   });
-  const data = holder.data;
-  if (!data) return first;
+  const { data, actor } = holder;
+  if (!data || !actor) return first;
 
   // 產生 PDF 與寄信都在交易外（ADR-0012 決議 10）
   const file = await renderRepairExport(data);
@@ -100,14 +103,11 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
 
   const outcome = await sendRepairExport(data, file);
 
+  // 準備紀錄提交時這次匯出就成立，信也已經交給寄信服務：結果由已成立的工作記回來，經手人這時被移出組織也照樣留下紀錄（議題 #1789）。
   // 結果寫入失敗時，信可能已經寄出：不讓業者以為沒寄，回成功並附警示
   let auditWarning = false;
   try {
-    const written = await inHostOrgTx('repair.manage', caseId, async (tx) => {
-      await auditRepairExportResult(tx, data, file, outcome, attempt);
-      return jsonOk({ ok: true });
-    });
-    if (written.status !== 200) auditWarning = true;
+    await withTx(settledWork(actor), (tx) => auditRepairExportResult(tx, data, file, outcome, attempt));
   } catch (error) {
     auditWarning = true;
     console.error('[repair-export] 寄送結果的稽核寫入失敗', error instanceof Error ? error.message : String(error));

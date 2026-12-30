@@ -5,7 +5,7 @@ import { GET as deskDetail } from '@/app/api/desk/ownership/[id]/route';
 import { POST as deskDecision } from '@/app/api/desk/ownership/[id]/decision/route';
 import { POST as deskPreview } from '@/app/api/desk/ownership/[id]/preview/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
