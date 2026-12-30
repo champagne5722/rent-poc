@@ -4,7 +4,7 @@ import { POST as publish } from '@/app/api/listings/[id]/publish/route';
 import { POST as createForProperty } from '@/app/api/properties/[id]/listing/route';
 import { formatWeeklyUsage, weeklyUsage } from '@/lib/front-usage/report';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { POST } from './route';
 

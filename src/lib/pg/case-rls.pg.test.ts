@@ -42,8 +42,9 @@ describe.skipIf(!adminUrl)('案件成員讀取政策（真實 PostgreSQL）', ()
     ]) {
       await o.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x')`, [id, email]);
     }
+    // 代管的租賃案件：出租人是屋主本人。自管租賃的出租人是主辦組織自己的人，不是組織成員時成員列不算數（migration 0610）
     await o.query(
-      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed'), ($3, $4, 'lease', 'active', 'self_managed')`,
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'managed'), ($3, $4, 'lease', 'active', 'managed')`,
       [caseA, orgA, caseB, orgB],
     );
     const member = (caseId: string, org: string, party: string, relation: string) =>

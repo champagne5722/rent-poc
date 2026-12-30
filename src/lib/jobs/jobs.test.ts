@@ -6,7 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -17,6 +17,7 @@ import type { SignableDocument, Signer, SigningProvider } from '../signing-modul
 import type { ContractFields } from '../types';
 import { createJobs, type JobNotifications, type JobSigning } from './jobs';
 import { createTimerRegistry } from './timers/registry';
+import { unattendedOrg } from '../pg/with-tx';
 
 // drain-inbox、drain-outbox、scan-timers 三個 job（ADR-0020 決議 3、7、8，MIL-86）。
 // 走 createJobs 的介面，簽署模組用真的（PGlite），簽署服務商用替身。
@@ -44,7 +45,7 @@ const NOW = new Date('2026-11-09T03:00:00Z');
 const inOrg = <T,>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
 
 const dbFor = (orgId: string): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId }),
+  requestOrg: async () => unattendedOrg(orgId),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

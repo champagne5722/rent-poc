@@ -3,15 +3,15 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { attachValidMandate } from '@/lib/case-store/entry-test-kit';
-import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { withTx } from '@/lib/pg/test-tx';
+import { actAs, actAsContext, joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer, type MockMailer } from '@/lib/mailer/mock-mailer';
 import { REPAIR_RECORD_FOOTER_NOTE } from '@/lib/pdf-repair-record';
 import { readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { countOpenRepairsByUnit } from '@/lib/repairs';
-import type { OrgRole } from '@/lib/request-context';
+import type { OrgRole, RequestContext } from '@/lib/request-context';
 import { POST as postForward } from './[id]/repair-forwards/route';
 import { GET as getExport, POST as postExport } from './[id]/repairs/export/route';
 import { GET as getList, POST as postCreate } from './[id]/repairs/route';
@@ -71,6 +71,8 @@ afterAll(() => kit.close());
 let mailer: MockMailer;
 beforeEach(async () => {
   await kit.reset();
+  // actAs 的固定帳號真的是 A 組織的成員：他被記成自管租賃與轉租的出租人，要是組織成員才算數（migration 0610）
+  await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
   actAs(kit.orgA);
   stored.clear();
   mailer = createMockMailer();
@@ -962,6 +964,9 @@ describe('countOpenRepairsByUnit：未完成修繕數（給屋主總覽）', () 
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner-count@example.com', '屋主')`, [ownerParty]);
       await insertCaseMember(tx, caseId, { partyId: ownerParty, relation: 'lessor' }, PAST);
     });
+    // 自管租賃的出租人是主辦組織自己的人：要還是主辦組織的成員，成員列才算數（migration 0610）
+    await joinOrg(kit, kit.orgA, ownerParty);
+    await joinOrg(kit, kit.orgB, ownerParty);
     expect(await withTx({ kind: 'org', orgId: kit.orgB }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
     expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: newUlid() }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
     expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: ownerParty }, (tx) => countOpenRepairsByUnit(tx))).toEqual({ [unitId!]: 1 });
@@ -1202,6 +1207,53 @@ describe('R4：轉租的修繕紀錄匯出 PDF 寄給承租人（#1036）', () =
     expect(mailer.sent).toEqual([]);
     expect(await exportAudit()).toEqual([]);
     expect((await getExport(getReq(), ids(caseId))).status).toBe(200);
+  });
+
+  describe('經手人被移出組織（議題 #1789）：準備紀錄提交就成立', () => {
+    /** 有自己帳號的管理員：成員資格照這裡寫的，被移除就是被移除。 */
+    async function ownAdmin(): Promise<Extract<RequestContext, { kind: 'org' }>> {
+      const [userId, partyId] = [newUlid(), newUlid()];
+      await kit.asOwner(async (db) => {
+        await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '經手人')`, [partyId, `${partyId.toLowerCase()}@example.com`]);
+        await db.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [userId, partyId]);
+        await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgA, userId]);
+      });
+      return { kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId, partyId, role: 'admin', requestId: 'test' };
+    }
+    const removeFromOrg = (who: { userId: string }) => kit.asOwner((db) => db.query('DELETE FROM control.org_memberships WHERE org_id = $1 AND user_id = $2', [kit.orgA, who.userId]));
+
+    it('信寄出之後、寫結果之前被移除：寄送結果照樣記下，回應沒有警示；他的下一個動作被拒絕', async () => {
+      const { caseId } = await seedCase({ ...sublease, lessees: ['a@example.com'] });
+      await createRepair(caseId);
+      const sender = await ownAdmin();
+      actAsContext(sender, { member: false });
+      const send = mailer.send.bind(mailer);
+      vi.spyOn(mailer, 'send').mockImplementationOnce(async (mail) => {
+        await removeFromOrg(sender);
+        return send(mail);
+      });
+      const res = await postExport(jsonReq('POST'), ids(caseId));
+      expect(res.status).toBe(201);
+      const data = (await json(res)).data;
+      expect(data).toMatchObject({ sent: 1, failed: 0 });
+      expect(data.auditWarning).toBeUndefined();
+      const audit = await exportAudit();
+      expect(audit.map((a) => a.action)).toEqual(['repair.export_prepare', 'repair.export_send']);
+      expect(audit[1].payload).toMatchObject({ attemptId: audit[0].payload.attemptId, sent: 1, failed: 0 });
+      expect((await postExport(jsonReq('POST'), ids(caseId))).status).toBe(401);
+      expect(mailer.sent).toHaveLength(1);
+    });
+
+    it('匯出之前就被移除：不成立，不寄信，沒有任何紀錄', async () => {
+      const { caseId } = await seedCase({ ...sublease, lessees: ['a@example.com'] });
+      await createRepair(caseId);
+      const sender = await ownAdmin();
+      await removeFromOrg(sender);
+      actAsContext(sender, { member: false });
+      expect((await postExport(jsonReq('POST'), ids(caseId))).status).toBe(401);
+      expect(mailer.sent).toEqual([]);
+      expect(await exportAudit()).toEqual([]);
+    });
   });
 
   it('結果稽核寫入失敗：信已寄出，仍回 201 並帶 auditWarning；準備稽核已留下', async () => {

@@ -7,7 +7,7 @@ import type { CaseRec } from '../cases';
 import type { CaseCode } from '../codes';
 import type { SpecDate } from '../dates';
 import { completeAtOf, planOf } from './case-flow';
-import { blocked, orgOf, record, type SeedCtx } from './ctx';
+import { adminContextOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 import { asHost, at, failed, meterOn, userIdOfParty, type MoveOutRec } from './move-out';
 import { hostAuthorize, StepBlocked } from './support';
 
@@ -58,7 +58,7 @@ interface MoveInState {
 
 async function readState(ctx: SeedCtx, rec: MoveOutRec, caseId: string): Promise<MoveInState> {
   const org = orgOf(ctx, rec.host);
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+  return withTx(adminContextOf(org), async (tx) => {
     const { rows } = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId]);
     const { rows: inspections } = await tx.query<{ id: string; state: string }>(
       `SELECT id, state FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_in' AND state <> 'withdrawn' AND org_id = current_setting('app.org_id', true)`,

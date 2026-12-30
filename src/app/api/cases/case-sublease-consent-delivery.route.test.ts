@@ -10,7 +10,7 @@ import { buildObjectKey, sha256Hex, type FileStore } from '@/lib/file-store';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer, type MockMailer } from '@/lib/mailer/mock-mailer';
 import { drainNotificationEmails } from '@/lib/notifications';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, actAsError, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

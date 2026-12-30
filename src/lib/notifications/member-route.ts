@@ -1,4 +1,4 @@
-import { bindAccessContext, Forbidden, forbiddenResponse } from '../authorize';
+import { bindAccessContext, rejectionResponse } from '../authorize';
 import { requestContext } from '../current-request-context';
 import { jsonError } from '../http';
 import { withTx } from '../pg/database';
@@ -33,7 +33,8 @@ export async function inMemberTx(handler: (tx: OrgTx, member: Member) => Promise
     });
   } catch (error) {
     // withTx 已回滾。組織層動作的拒絕對外是 403（沒有資料可以裝成不存在）
-    if (error instanceof Forbidden) return forbiddenResponse(error);
+    const rejected = rejectionResponse(error);
+    if (rejected) return rejected;
     throw error;
   }
 }

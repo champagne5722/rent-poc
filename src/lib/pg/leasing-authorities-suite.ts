@@ -13,6 +13,7 @@ import type { MovableEnv } from '../movables/movable-test-env';
 import { getProperty } from '../properties';
 import { MIGRATIONS_DIR } from './test-harness';
 import { newUlid } from './ulid';
+import { PAST_MEMBERSHIP_CHECK } from './test-harness';
 
 // 包租案件取消退租後的轉租同意（#1455，migration 0510 與 0511）。PGlite 與真實 PostgreSQL 共用這一份。
 // 發起與取消退租、送簽讀的事實、發布刊登、屋主結束案件都走 route 呼叫的同一組函式。其他狀態直接寫案件，測的是資料庫自己的防線。
@@ -320,7 +321,7 @@ export function describeConsentAfterCancelledMoveOut(label: string, open: () => 
         // 屋主只能在租期過了之後結束
         await app(`UPDATE org.cases SET term_end = ${TODAY} - 1 WHERE id = $1`, [m.caseId]);
         // 和 withCaseMemberTx 授權之後的脈絡相同：業者的組織、屋主本人。授權在 route 的測試
-        const released = await env.as({ orgId: env.practice.orgId, partyId: env.owner.partyId }, (tx) => releaseCase(tx, m.caseId, { actorPartyId: env.owner.partyId, by: 'lessor' }));
+        const released = await env.withTx({ kind: 'org', orgId: env.practice.orgId, partyId: env.owner.partyId, ...PAST_MEMBERSHIP_CHECK }, (tx) => releaseCase(tx, m.caseId, { actorPartyId: env.owner.partyId, by: 'lessor' }));
         expect(released).toMatchObject({ ok: true, state: 'closed' });
 
         const events = await app<{ type: string }>('SELECT type FROM org.case_events WHERE case_id = $1 ORDER BY id', [m.caseId]);

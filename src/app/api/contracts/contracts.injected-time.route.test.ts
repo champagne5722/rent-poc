@@ -6,7 +6,7 @@ import { sendContractForSigning } from '@/lib/contracts/send';
 import { getContract } from '@/lib/contracts';
 import { DATA_DIR } from '@/lib/db';
 import { verifyProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

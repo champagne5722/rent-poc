@@ -7,7 +7,7 @@ import { runScanTimers } from '@/lib/jobs/scan-timers';
 import { inquiryContactPurgeTimer } from '@/lib/jobs/timers/inquiry-contact-purge';
 import { createTimerRegistry } from '@/lib/jobs/timers/registry';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as createForProperty } from '../properties/[id]/listing/route';

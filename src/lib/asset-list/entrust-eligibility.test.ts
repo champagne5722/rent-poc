@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { businessOptions, type RequestLite } from '../case-create/businesses';
 import { twoHalves } from '../ownership/outcome-cases';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { taipeiDateOf } from '../review-period';

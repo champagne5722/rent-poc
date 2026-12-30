@@ -3,7 +3,7 @@
 
 import { createContract, getContract } from '../contracts/repository';
 import { assignOnTestCase } from '../practitioner-assignment/case-seat-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';

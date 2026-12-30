@@ -7,7 +7,7 @@ import { getContract, listContractEvents } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import type { FileStore } from '../file-store';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -16,6 +16,7 @@ import type { SigningDb } from './db';
 import { createMockProvider } from './mock-adapter';
 import { createSigningModule } from './module';
 import type { SignableDocument, Signer } from './provider';
+import { unattendedOrg } from '../pg/with-tx';
 
 // #856：送簽與簽署事件的時間由呼叫端注入（options.at），種子才能寫過去的送簽與簽署時間。
 // 簽署時間有法律效果：這裡驗證注入的時間一路寫到合約歷程、合約的更新時間、簽署任務與簽署人，並驗證沒有注入時用模組的時鐘。
@@ -43,7 +44,7 @@ afterEach(() => {
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 const db: SigningDb = {
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 };

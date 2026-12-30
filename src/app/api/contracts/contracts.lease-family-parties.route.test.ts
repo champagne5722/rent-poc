@@ -4,7 +4,7 @@ import { activateCase, grantPropertyToPractice, seedPracticeOrg, type GrantedPro
 import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readback';
 import { FILLED_LESSEE_CONTACT, FILLED_MASTER_LEASE_CONTACTS, FILLED_SUBLEASE_CONTACTS } from '@/lib/lease-party-contact/fixtures';
 import { loadProxyMandatorContact } from '@/lib/management-platform';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

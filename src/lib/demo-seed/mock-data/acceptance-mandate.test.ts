@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { terminateMandate, withCaseMemberTx } from '../../case-store';
 import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { canOwnerHandleRepairs, transitionRepairByOwner } from '../../repairs';
 import { ACCEPTANCE_HOST_ORG_NAME, ACCEPTANCE_OWNER_EMAIL, ACCEPTANCE_OWNER_ORG_NAME, ACCEPTANCE_REPAIR_PREFIX, seedAcceptanceMandates } from './seed/acceptance-mandate';
