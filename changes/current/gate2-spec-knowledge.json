@@ -1,76 +1,53 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "spec_summary": "（1）入帳日不得晚於今天（台北）。（2）入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日。簽約日：線上取出租人與承租人都簽完的那一天，只採對得到同一位簽署人、而且通過時間檢查的個別「已簽」事件，模擬簽署也一樣，之後的事件不改它；Email 寫進資料庫時就正規化，兩邊直接比相等；欄位裡的值對不到這種事件時不算有效，有效的事件晚到就換掉它，不拿全部完成的時間頂替，紙本取登記的簽署日。（3）沒有簽約日的紀錄時擋下並請人補；有簽約日、沒有租約開始日與期別時，早於簽約日的分不清，擋下並請人補租約開始日，其餘照收。（4）押金餘額加上這一筆不得超過約定金額；約定 0 元也寫出約定、餘額與還能登錄多少。（5）資料庫在交易提交時對整筆入帳驗同一組規則：入帳確認和入帳的分錄必須是同一筆（用途、金額、收款帳戶、科目、日期），缺一邊就拒絕；餘額與日期在界線內，不看寫入順序；登錄押金的隔離等級高於 READ COMMITTED 時拒絕。（6）部署時先數既有資料，四類不符、三類分不清（含已開帳但缺簽約日的案件，零入帳也算），只印筆數，不改寫。數之前先替更新之前的模擬簽署補「已簽」事件：只補時間確定是本人簽的，標明是升級時補的，分不出來的不補。（7）付定金時不登入帳，簽約當天抵作押金或租金時才登，入帳日填抵作日並寫下實際收款日；這是入帳日等於銀行日的唯一例外，寫進 ADR-0015。（8）簽署的補償排程看系統最近一次處理到這件任務的時間（送簽，或處理完一則「已簽」事件），10 分鐘到 14 天之間才向服務商查，不看簽署時間。",
+  "change_id": "RENT-1786-MUTUAL-EARLY-TERMINATION",
+  "spec_summary": "租賃與轉租案件的發起退租多「雙方同意提前終止」：記雙方同意的日期（不得晚於今天）與終止日（租期內），補充說明選填；事件沿用 early_termination 與 terminationDate，另記 terminationKind。舊的「提前終止」在租賃與轉租案件拿掉，API 收到會擋下，不改寫舊資料；包租案件不動。終止日的唯一來源由 #1784（2026-12-29 已併入 dev）提供：資料庫函式 org.case_move_out 加程式的 readTermination，取消應收期別只收這一天。這張原本自己做的同一件事已經拿掉，改用它；這張只多一條：代管租賃案件的終止日還沒到時不能結束此案件。視為完成點交與承租人確認改成先鎖案件再寫入。換手之後，今天的經手方能發起與取消退租。規格在 #1786，上層規格是 #1585。",
   "out_of_scope": [
-    "預繳後提早搬走與結算（盲審必改 2，另一張 PR），只列會碰到的地方",
-    "結案後不再入帳、資料庫的案件狀態與配置約束（盲審必改 3，另一張 PR），只列會碰到的地方",
-    "獨立的定金紀錄（主控定：另外開票）",
-    "補登租約的入口（#1752）與補簽約日的畫面",
-    "押金的更正入口、約定金額的更正入口",
-    "改寫既有的帳",
-    "登錄入帳的畫面（錯誤文字由既有的位置顯示）",
-    "先在新案件補押金差額、之後才轉入上一件的押金（#1559 處理）",
-    "舊版程式配新資料庫的過渡期（主控定：只有示範站，部署當下短暫拒絕可以接受，規則一次上到位）",
-    "同一個交易裡刻意提前觸發延遲檢查：只加守門",
-    "押金合計超過約九千兆元時的顯示",
-    "帳務畫面打得開證明檔（#1825）",
-    "事件類型標錯、先寫入帳確認、等鎖跨午夜：不加規則，限制寫進 src/lib/ledger/README.md"
+    "一方通知終止（#1603）",
+    "包租案件的發起退租",
+    "多收租金的算法（另一張）",
+    "雙方同意取消退租（#1602）、起租前結束（#1554）",
+    "履歷與結束來源另外標出雙方同意"
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0622_receipt_limits.sql",
+      "module": "src/lib/inspection-records/end-reason.ts、move-out.ts、route-support.ts",
       "status": "modify",
-      "conflict_notes": "新增的檔，還沒部署過，所以直接改這個檔：五個只讀函式、一段盤點、一個檢查函式、兩個延遲到提交時才檢查的約束觸發器（掛在 org.receipt_confirmations 與 org.ledger_journals）、control.inbox_messages 的一個部分索引，以及 Email 正規化：control.inbox_messages 與 org.signers 各加一個存原值的欄位與一個寫入觸發器，既有的列同時正規化。另替更新之前逐人簽完的模擬簽署新增「已簽」事件，執行期的判斷沒有特例。既有的帳不改。編號避開 #1735 用過的 0620、0621；#1781 用 0625、0626，#1784 沒有 migration，不衝突。"
+      "conflict_notes": "多一種結束原因；租賃與轉租案件送舊值改成擋下。直接呼叫 startMoveOut 並傳舊值的測試與套件要跟著改，已改 5 個測試檔；併入 #1784 後再改它的 prepaid-termination-paths.route.test.ts（代管租賃從正式入口發起的那一段改送雙方同意提前終止）。示範種子沒有用到舊值。"
     },
     {
-      "module": "src/lib/ledger/receipt-guards.ts、confirm-receipt.ts、receipt-types.ts",
+      "module": "src/lib/case-ledger/terminate.ts（#1784 的 readTermination）",
       "status": "modify",
-      "conflict_notes": "confirm-receipt.ts 只多一段呼叫，在去重與押金結清檢查之後。PR #1718 把函式開頭搬走，要解衝突。另外兩張拆出的 PR 也會改這三個檔。"
+      "conflict_notes": "這張原本新增 src/lib/case-store/termination-date.ts 並改 terminateCasePeriods。#1784 併入 dev 後已有同一件事的正本（org.case_move_out 與 readTermination，並有守門測試不准別處自己讀發起退租事件），合併時刪掉這張的檔，terminate.ts 與取消應收期別的 route 全採 dev 的版本。雙方同意的事件仍記 endReason 是 early_termination 加 terminationDate，org.case_move_out 讀得到。"
     },
     {
-      "module": "src/app/api/cases/[id]/receipts/route.ts",
+      "module": "src/lib/case-store/case-release.ts、POST /api/cases/[id]/release",
       "status": "modify",
-      "conflict_notes": "新增五種拒絕的回應：value_date_in_future、value_date_before_lease（400）、signing_date_missing、term_start_missing（409）、deposit_exceeds_expected（422）。成功的回應不變。和 #1781 合併時有文字衝突，兩邊的分支都要留，解法寫在 PR 內文。"
+      "conflict_notes": "以 dev（#1784）的版本為底，只多一個拒絕原因 end_date_not_reached。順序：終止日用不了（不在租期內、缺漏、先後確定不了）時照 #1784 的說法擋下；終止日用得了而還沒到時回 end_date_not_reached；之後才是 #1784 的「待取消的應收期別」。包租分支不動。"
     },
     {
-      "module": "src/lib/signing-module/progress.ts、sign-task-store.ts、module.ts",
+      "module": "src/lib/inspection-records/repository.ts（承租人確認）、move-out.ts（視為完成）",
       "status": "modify",
-      "conflict_notes": "全部完成的事件不再填未簽者的簽署時間；沒有推進進度的「已簽」事件補上那一位的時間；已經有可採用的時間時，後到的事件不改；沒有可採用的時間（空值或舊程式填的時間）時換成那則事件的時間，判斷在 org.signer_own_signed_at。狀態怎麼推進、通知誰都沒有改。契約頁與簽署紀錄在拿不到時間時只顯示已簽署，不顯示日期。停滯任務的檢查看系統最近一次處理的時間，不看簽署時間。Email 直接比相等。模擬事件和 webhook 一樣留在 inbox；模擬入口 src/app/api/mock/advance 收到「全部完成」時先替還沒簽的人逐一簽完，E2E 與示範走查都經這個入口。紙本不變。"
+      "conflict_notes": "寫入前多鎖案件列。順序是退租點交、合約、案件、期間、稽核鏈；和取消退租、加入共同承租人、結束此案件依序。"
     },
     {
-      "module": "src/lib/contract-doc（包租文件頁的簽約日）",
+      "module": "POST /api/cases/[id]/move-out、/move-out/cancel",
       "status": "modify",
-      "conflict_notes": "線上簽署的簽約日改讀 org.contract_signed_on，和入帳同一個來源，頁面不再自己從簽署時間推。沒有個別依據的舊合約因此不顯示簽約日。紙本與範本 v4 仍是立約日。各簽署人自己的簽署日照舊顯示簽署紀錄的時間。"
+      "conflict_notes": "改走 inHandlingOrgTx，換手之後由經手方寫入（ADR-0122 決議 5）。其他點交與結算的入口沒有改。"
     },
     {
-      "module": "登錄入帳的對話框",
-      "status": "unaffected",
-      "conflict_notes": "沒有改。錯誤文字由既有的提示區顯示，填的內容保留。「累計已收」的提示和可登錄金額可能不同，列為沒做到。"
-    },
-    {
-      "module": "#1557 的續約結束與押金轉入（PR #1809，取代 #1715）",
-      "status": "unaffected",
-      "conflict_notes": "轉入是分錄，不是入帳確認，不受上限限制。它的測試直接開帳並登錄入帳，合併時要先補簽約紀錄；預演補上後全部通過。"
-    },
-    {
-      "module": "測試夾具",
+      "module": "src/components/case-detail/handover/（發起退租表單）",
       "status": "modify",
-      "conflict_notes": "原本的夾具在沒有合約的案件登錄入帳，正式流程不會有這種案件。改成先簽完合約再開帳。共用輔助是 src/lib/pg/signed-contract-test-kit.ts 的 openSignedCaseLedger 與 signCaseContract，#1781、#1784、#1557 合併時用它；清單寫在 PR 內文。斷言的意思沒有放寬。直接寫 receipt_confirmed 分錄而沒有入帳確認的測試，改用不是入帳的事件類型（journal-test-kit.ts）；只送「全部完成」就登錄入帳的測試，改成逐位簽名。"
+      "conflict_notes": "只用既有的欄位元件。包租案件的表單不變。2026-12-30 併入 dev（#1709）後 DESIGN.md 與 docs/agents/ui.md 各多一條（給使用者看的樣本必須從原型頁產生；官方元件安裝與 theme-official.css 的差異要登記），重讀後和這張無關：這張沒有安裝或修改官方元件，沒有改主題，截圖是從真的案件頁拍的，不是另外手寫的網頁。目標與方向不變。"
     },
     {
-      "module": "示範種子",
+      "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "附件二的種子原本只送「全部完成」，改成逐人簽完再完成；其餘本來就逐人簽。新建的資料跑完七類都是 0 筆。舊版種子建的資料直接升級，不刪、不重建：逐人簽完的由 migration 補上事件，照常有簽約日。"
+      "conflict_notes": "加「雙方同意提前終止」一條。#1603 的分支也加了同名條目與「終止通知」，那邊併入時以較晚的為準並合併文字。2026-12-29 併入 dev（#1748，ADR-0126 與用詞表新增 11 條）後重讀：新增的條目沒有和這一條重複；ADR-0126 的 7.1（雙方合意終止時預收的租金要不要退：ADR-0126 寫沒有查到依據，系統不替它下結論）、7.9（一個月租金的上限只管依約任意終止而沒有先期通知）、8.1 與 8.2（雙方確認過的點交不得單方取消，對方沒確認過的得自己取消）和這張的做法一致，目標與方向不變。 2026-12-30 併入 dev（#1709）後改了這一條的避用欄：原本把「提前終止」列為避用，畫面用詞的守門測試因此擋下 #1709 原型頁裡講法條的句子。「提前終止」是法條用詞，改成只在定義裡寫明登記結束原因時不得單寫它，避用欄只留合意解約、提前解約。 2026-12-30 併入 dev（#1793）後用詞表多了入帳日、定金、抵作日三條，重讀後和這張無關，避用的詞（到帳日、訂金）這張的畫面與文件沒有用到。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用，不修改。"
-    },
-    {
-      "module": "GLOSSARY.md、docs/adr/0015、docs/manual/cases/progress.md、src/lib/ledger/README.md",
+      "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "術語表加入帳日、定金、抵作日；ADR-0015 加補充，原文保留；手冊與說明檔改成同一套說法，刪掉手冊兩列過時的錯誤訊息。"
+      "conflict_notes": "加 S58，S26 與 I12 的 related 加上它。"
     }
   ],
   "knowledge_citations": [
@@ -87,14 +64,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+      "recorded_sha256": "38f660eb9455ee82602e3477a3212bd47a6b438fd02ce794334c2437884083e0"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
-    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+    "GLOSSARY.md": "38f660eb9455ee82602e3477a3212bd47a6b438fd02ce794334c2437884083e0"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程：既有的登錄入帳補上缺少的檢查，做法沿用鏡像帳既有的失敗代碼與觸發器寫法。"
+  "skip_reason": "不是新模組／新流程／重大決策，因為：發起退租、退租點交、取消應收期別與結算結案都是既有的流程與頁面，這張只在發起退租多一個選項與兩個日期欄位，沿用既有的事件與欄位元件，沒有新頁面、新模組或新資料表。第 1 關把「新流程好不好用」列為有碰到，是因為選項換了、使用者要重新判斷選哪一個，不是因為多了一條新流程。法規與做法的查證在規格 #1585 與 #1603 的修訂註記。",
+  "external_benchmark": null
 }

@@ -79,7 +79,8 @@ async function closeViaMoveOut(caseId: string, startBody?: unknown): Promise<voi
 }
 
 const EXPIRY = { endReason: 'expiry' };
-const EARLY = { endReason: 'early_termination', terminationDate: '2027-03-31', reason: '承租人工作調動' };
+// 租賃案件的提前終止改走雙方同意提前終止（#1786）；結束的來源仍是 early_termination
+const EARLY = { endReason: 'mutual_termination', agreedOn: '2026-01-15', terminationDate: '2027-03-31', note: '承租人工作調動' };
 
 const detailSource = async (caseId: string) => {
   const loaded = await loadCaseDetailNext(caseId);

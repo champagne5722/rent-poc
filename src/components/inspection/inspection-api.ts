@@ -52,6 +52,7 @@ export interface StartMoveOutNotice {
 /** 發起退租的本文（#1038）。結束原因選填；沒有本文時照舊發起。 */
 export type StartMoveOutBody =
   | { endReason: 'expiry' }
+  | { endReason: 'mutual_termination'; agreedOn: string; terminationDate: string; note?: string }
   | { endReason: 'early_termination'; terminationDate: string; reason: string; terminatedByLessor?: boolean; knownOn?: string };
 
 /** 發起退租：案件從生效中進入退租中，可同時記下結束原因。 */

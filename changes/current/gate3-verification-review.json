@@ -1,231 +1,116 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "author_model": "Anthropic Claude",
-  "reviewer_model": "Google Gemini Carbon",
+  "change_id": "RENT-1786-MUTUAL-EARLY-TERMINATION",
+  "author_model": "Anthropic Claude（Claude Code 雲端工作階段）",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "會失敗的測試先寫，修正前失敗",
+      "item": "發起退租、舊值、終止日單一來源、結束此案件（PGlite 的 route 測試）",
       "status": "verified",
-      "proof_ref": "第一輪 commit d2acd97：40 項裡 37 項失敗。第一次隔離盲審退回後 commit 0fe9259：48 項裡 20 項失敗，原因都是該擋卻記進去、分不清說成不符、migration 中止或訊息缺金額。第二次退回後 commit 195e7b0：212 項裡 15 項失敗，其中 3 項是盤點的類別改名；自己再看一次時補的 1 項也是先失敗再修（commit c44d710）。第三次退回後 commit 7a11f42：新增 3 項，2 項失敗。第四次退回後 commit cf64a1e：兩個檔 31 項裡 15 項失敗；只補盤點、還沒改補記時，走 webhook 的 4 項仍失敗，回的是缺簽約日。 第五次退回後 commit d9c8787：104 項裡 18 項失敗，其中 1 項（兩位都有簽署時間的補償排程）是測試自己寫錯合約狀態，改正後在舊程式上本來就會過，不算證據；另外兩項補償排程的情境也有同一個錯，改正後換回舊的查詢重跑，仍然失敗。之後 commit 62ac0a3 補模擬入口的 1 項，也是先失敗再修。第六次退回後 commit a86da05：11 項裡 6 項失敗，另外 5 項是本來就要擋下的對照。"
+      "proof_ref": "src/app/api/cases/case-mutual-termination.route.test.ts 與 case-release.route.test.ts 的「結束此案件照記下的終止日」。改程式之前 14 項與 3 項失敗，改之後通過。2026-12-29 併入 #1784 後，終止日的讀法與取消應收期別的檢查改用它的（readTermination），這張的同一批測試照樣通過（只改了回應多出的 releasedToPrepaid 欄位）。"
     },
     {
-      "item": "資料庫在提交時驗入帳確認和分錄是同一筆：用途、金額、收款帳戶、科目、日期任一不同，或缺一邊，都拒絕；明細與入帳確認誰先寫都可以；讀不到最新餘額的隔離等級拒絕",
+      "item": "視為完成點交、承租人確認與其他寫入同時送出（真實 PostgreSQL，走正式的 route）",
       "status": "verified",
-      "proof_ref": "src/lib/pg/receipt-limits-schema.test.ts；src/app/api/cases/case-receipts-limits.pg.test.ts 有一項在真實 PostgreSQL 用舊快照的交易驗。續約轉入、分次收款、租金超額記預收照常成立；扣抵、返還、沖銷由帳務模組既有的測試驗。"
+      "proof_ref": "src/app/api/cases/case-mutual-termination-concurrency.pg.test.ts。本機 PostgreSQL 16：改之前 2 項失敗（40P01 deadlock detected），改之後 5 項通過。視為完成與取消退租的 2 項在改之前就通過（兩邊本來就先鎖同一筆點交）。CI 的 PostgreSQL 18：完整 CI 執行 52293926749 的 test (12/12) 跑了這個檔，5 項通過。"
     },
     {
-      "item": "簽約日只採對得到同一位簽署人、而且通過時間檢查的「已簽」事件；之後的事件不改它；入帳與盤點一致",
+      "item": "換手之後的發起與取消退租",
       "status": "verified",
-      "proof_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts「點點簽」兩項，事件都走 webhook 入口（驗簽、inbox、套用），入帳走正式的 route：雙方簽完後，晚到的時間無效、較早、較晚、別人的事件都不改簽約日；全部完成先到時缺簽約日，無效的事件不算，有效的晚到後補得上，重送不受影響。src/lib/signing-module/module.test.ts：先記下的時間不被輪到他時的另一則事件改掉。更新之前填了完成時間或處理時間、之後才收到有效事件的（同一個檔「更新之前填了別的時間」6 項）：換成事件的時間，入帳恢復、盤點改判，既有的帳逐列比對不變；別人的、沒帶時間的、時間無效的事件不算，之後的事件不再改；排在無效事件後面、由排程處理的也一樣。個別事件在更新之前就收過的，仍算缺簽約日，人工改成那則事件的時間後能入帳。舊值是測試照基準版的填法放進去的，不是真的舊資料。舊資料沒有事件可對的，算缺簽約日（confirm-receipt-limits.pglite.test.ts、receipt-limits-schema.test.ts）。服務商的事件是照格式模擬，沒有接真實的點點簽。"
+      "proof_ref": "src/app/api/cases/case-mutual-termination-handover.route.test.ts（PGlite）。改之前 2 項失敗（CaseVersionConflict），改之後 3 項通過。"
     },
     {
-      "item": "Email 只在寫進資料庫時正規化一次，程式與資料庫都直接比相等；既有的事件與簽署人一併正規化，原值另存",
+      "item": "畫面：選項、欄位、說明文字、確認視窗",
       "status": "verified",
-      "proof_ref": "contracts.receipt-date.route.test.ts：普通空格、Tab、換行與全形空格、大小寫四種寫法，各驗事件寫法不同、簽署人寫法不同、完成後才補記三種情況，走 webhook 到登錄入帳。receipt-limits-schema.test.ts：既有的列改寫、原值留存，並逐字元對照資料庫去掉的空白和程式送簽前檢查用的相同。"
+      "proof_ref": "src/components/case-detail/handover/move-out-start.test.ts、CaseMoveOutStart.test.ts。改之前 13 項失敗，改之後通過。"
     },
     {
-      "item": "補償排程看系統最近一次處理到這件簽署的時間，不從簽署時間推",
+      "item": "從畫面走完整條路",
       "status": "verified",
-      "proof_ref": "contracts.receipt-date.route.test.ts：15 天前送簽、20 分鐘前才簽完，簽署時間都沒有、前有後無、都有三種，驗到排程查得到、合約完成、開帳。module.reconcile.test.ts：處理未滿 10 分鐘與超過 14 天的不查。服務商的回應是模擬的。"
+      "proof_ref": "docs/research/mutual-termination-walk-1786/：本機站（PGlite、next dev、mock 簽署），16 張截圖與腳本。只走租賃自管與現場確認。"
     },
     {
-      "item": "模擬簽署和正式服務商用同一個判斷；模擬入口收到全部完成時先逐一簽完",
+      "item": "完整 CI（手動執行，沒有部署）：併入 #1784 之前",
       "status": "verified",
-      "proof_ref": "contracts.receipt-date.route.test.ts：更新之前只收到全部完成的模擬簽署缺簽約日、盤點列 1 件、登錄 409，逐人簽的照收；模擬入口只送全部完成時每一位都有事件，當天能入帳。sublease-consent 種子改成逐人簽。"
+      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52293926749（workflow_dispatch，commit cbbeca7，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；deploy、acceptance、refill、reuse、test-related 是略過。check 的結果行：真實 PostgreSQL 的測試 12 份報告、102 個檔案、1989 個測試通過、沒有跳過。cbbeca7 之後只改 changes/ 與 scripts/ci/four-gates-hygiene.test.mjs，src/ 沒有再改。 這一次是併入 #1784（2026-12-29）之前的程式；併入之後的完整 CI 另列一項。"
     },
     {
-      "item": "舊程式簽完的模擬合約直接升級：逐人簽完的照常能登，只收到全部完成的仍擋下，既有的帳與事件一筆不改",
+      "item": "完整 CI（手動執行，沒有部署）：併入 #1784 之後",
       "status": "verified",
-      "proof_ref": "src/app/api/contracts/contracts.legacy-signing.route.test.ts 11 項。舊資料由移除這個功能以前的 commit 3381e906 執行同一個檔的匯出段產生（legacy-mock-signing.fixture.json），不是照推論放的；還原後套 migration 0622，登錄走正式的 route。九種簽法、8 件已開帳：3 件有依據，能登；5 件沒有依據，擋下並列分不清；升級時簽了一位的，之後簽完能登。帳、合約、簽署時間與原本的事件逐列比對相同，補的 8 則都標明是升級時補的。時鐘往後撥 900 天跑一次也通過。"
+      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52590654421（workflow_dispatch，commit 1a69b6f，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；deploy、acceptance、refill、reuse、test-related 是略過。check 的結果行：真實 PostgreSQL 的測試 12 份報告、104 個檔案、2008 個測試通過、沒有跳過。test (12/12) 跑了 case-mutual-termination-concurrency.pg.test.ts（5 項）與 case-mutual-termination.route.test.ts（19 項），test (4/12) 跑了 #1784 的 prepaid-termination-paths.route.test.ts（66 項）與 case-mutual-termination-handover.route.test.ts（3 項），都通過。前一次執行 52584144582（commit 89a501a，剛併入 #1784）是失敗：test (4/12) 有 5 項失敗，原因與修正記在第 4 關的 PE-RENT-17865；usability 在屋主申請連結頁用驗證碼登入時重試到 150 秒逾時，這張沒有改那一頁，同一個檢查在 52590654421 通過，沒有查到原因，只能說是那一次執行的逾時。"
     },
     {
-      "item": "舊版示範種子整份升級：生效中的 9 件都有簽約日，登得了下一筆",
+      "item": "完整 CI（手動執行，沒有部署）：併入 #1709 之後",
       "status": "verified",
-      "proof_ref": "一次性的演練，沒有留在分支。用 commit 3381e906 的種子建 PGlite 資料庫，直接套 migration。修正前：已開帳的 16 件全部缺簽約日，160 筆入帳全部分不清。修正後兩個數字都是 0，補了 140 則事件，帳與簽署紀錄逐列比對相同。生效中的 9 件：confirmReceipt 9 件全過；走登錄入帳的 route 8 件回 201，1 件回 404，因為代管席位已結束、那家公司不再能操作，基準程式在升級前也回 404。另外退租與結算中的各 1 件，route 也回 201。"
+      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52719127840（workflow_dispatch，commit 6257ead，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；其餘 5 個工作是略過。check 的結果行：真實 PostgreSQL 的測試檢查通過：12 份報告，104 個檔案，2008 個測試通過，沒有跳過。 這一次含用詞表避用欄的修正（PE-RENT-17866）。6257ead 之後只有 b5ce400 與這個 commit，都只改 changes/。"
     },
     {
-      "item": "包租文件頁的線上簽約日和入帳讀同一個資料庫函式",
+      "item": "完整 CI（手動執行，沒有部署）：併入 #1793 之後",
       "status": "verified",
-      "proof_ref": "src/lib/contract-doc/member-load.test.ts、derive.test.ts：業者與屋主看到同一個值，沒有個別簽署依據時不顯示。紙本與範本 v4 照舊顯示立約日，不在這張改。"
+      "proof_ref": "GitHub Actions 的 ci-deploy 執行 52772821324（workflow_dispatch，commit 236d1f6，已結束、結論 success）：plan、static、image、usability、slop、test 12 片與 check 都成功；其餘 5 個工作是略過。check 的結果行：真實 PostgreSQL 的測試檢查通過：12 份報告，105 個檔案，2012 個測試通過，沒有跳過。 236d1f6 之後只有這個 commit，只改 changes/。"
     },
     {
-      "item": "租金的一部分記預收：走正式的入帳配置",
+      "item": "本機 npm run verify",
       "status": "verified",
-      "proof_ref": "receipt-limits-schema.test.ts：改由正式的登錄入帳函式配置，不再直接寫分錄。"
+      "proof_ref": "在 e2c3c31 執行（Node 22.24.0）：型別檢查通過；有關的 vitest 458 個檔通過、38 個檔略過（略過的是沒有 TEST_DATABASE_URL 的 *.pg.test.ts）；改到的 27 個檔 lint 通過。結束碼是 1，原因在下一列。 這是併入 #1784 之前跑的；併入之後本機沒有重跑整套 verify，只跑了型別檢查、dev 帶進來的全部測試檔與這張的測試（記在 commit 89a501a 與 1a69b6f 的說明），整套以執行 52590654421 為準。"
     },
     {
-      "item": "正式程式不使用 SET CONSTRAINTS",
-      "status": "verified",
-      "proof_ref": "src/lib/pg/set-constraints.guard.test.ts 掃 src、scripts 與 db/migrations。"
-    },
-    {
-      "item": "盤點另數已開帳但缺簽約日的案件，含還沒有入帳的，只印件數",
-      "status": "verified",
-      "proof_ref": "src/lib/pg/receipt-limits-schema.test.ts：有入帳 3 件（含只送全部完成的模擬簽署）、零入帳 2 件，分在兩個組織，部署時印出合計 5；簽好的案件不算。"
-    },
-    {
-      "item": "有簽約日、沒有租約開始日與期別：盤點列分不清；登錄時請人補，補上後同一張表單能再送",
-      "status": "verified",
-      "proof_ref": "receipt-limits-schema.test.ts、src/lib/ledger/confirm-receipt-limits.pglite.test.ts、src/app/api/cases/case-receipts-limits.route.test.ts。"
-    },
-    {
-      "item": "migration 遇到不符、缺漏或合計超出 bigint 的既有資料不失敗、不改寫、失敗時整個回滾、可重跑",
-      "status": "verified",
-      "proof_ref": "receipt-limits-schema.test.ts「裝在已經有不符資料的資料庫上」。"
-    },
-    {
-      "item": "押金超過約定的訊息寫出約定、餘額與還能登錄多少，約定 0 元也一樣",
-      "status": "verified",
-      "proof_ref": "case-receipts-limits.route.test.ts，約定 0 元測餘額 0 元與 5,000 元。"
-    },
-    {
-      "item": "扣抵、返還之後補收差額",
-      "status": "verified",
-      "proof_ref": "confirm-receipt-limits.pglite.test.ts，用正式的扣抵與返還分錄。"
-    },
-    {
-      "item": "電子簽署、紙本簽署、起租後才簽的舊約，從正式入口走到登錄入帳",
-      "status": "verified",
-      "proof_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts：建約、送簽、簽完、登錄入帳都走正式的 route；前一天擋、當天可以。"
-    },
-    {
-      "item": "押金同時送出多筆，合計不超過約定",
-      "status": "verified",
-      "proof_ref": "case-receipts-limits.pg.test.ts：真實 PostgreSQL，走 POST route，8 筆同時送出，重複 5 回；另有不經應用程式的寫入被資料庫擋下。"
-    },
-    {
-      "item": "示範種子的入帳合規則",
-      "status": "verified",
-      "proof_ref": "src/lib/demo-seed/mock-data/seed.receipt-limits.test.ts：七類都是 0 筆、每件有押金台帳的案件都查得到簽約日、沒有入帳被新規則擋下。"
-    },
-    {
-      "item": "和 #1781（b921a345）、#1557（556b5dbe）合在一起：第二次退回後沒有重跑",
+      "item": "本機整組 node 測試",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "第二次退回前用 commit 82912e3 預演過，#1781 682 項、#1557 1,103 項通過。之後規則變嚴（入帳的分錄必須有入帳確認、只送全部完成的模擬簽署沒有簽約日），舊的結果不能沿用；合併時要多改的事寫在 PR 內文。#1784 已經併入 dev，也併進這張（22d86ec），測試資料已改成先簽約再開帳，由完整 CI 驗過。"
-    },
-    {
-      "item": "正式續約的轉入與正式登錄入帳合在一起：第二次退回後沒有重跑",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "第二次退回前（commit 82912e3）的預演：暫存的工作區（#1557 合併預演），走續約、簽完、排程與 POST route：先轉入 4 萬（約定 6 萬）再收，2 萬能記、2 萬零 1 元擋下。先收 2 萬的話排程停住、上一件不結束，由 #1559 處理。這兩項沒有留在這張的分支。"
-    },
-    {
-      "item": "完整 CI，手動執行，不部署",
-      "status": "verified",
-      "proof_ref": "執行編號 [52584641962](https://github.com/champagne5722/rent-poc/actions/runs/52584641962)，commit `22d86ec`，成功，部署略過。12 片合計 28,703 項通過、0 項失敗、10 項略過；其中真實 PostgreSQL 18 有 104 個檔、2,007 項通過，沒有略過。最後的程式 commit 是 22d86ec，之後只改 changes/。前一次執行（52580513871，commit 9b282b5）有 1 項失敗：新的測試資料帶了產品名稱，匯出時排除寄信紀錄後通過。型別檢查與 lint 通過。"
-    },
-    {
-      "item": "npm run verify：沒有整支跑，拆開並行",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有整支跑，不算通過；在 commit `22d86ec` 拆成同樣的部分並行跑。型別檢查與改到的檔案的 lint 通過；相關的 vitest 分 8 片，8,930 項通過、0 項失敗、1,054 項略過（多數需要真實 PostgreSQL，由完整 CI 涵蓋）。node 測試的正式指令在本機 Node 22 無法啟動，拿掉不支援的旗標後 1,383 項裡 9 項失敗、5 項略過：8 項是測那個旗標本身，1 項是本機缺對應版本的瀏覽器。以完整 CI 為準。"
-    },
-    {
-      "item": "補登租約的正式入口",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "入口還沒做（#1752），沒有東西可以走。舊約的邊界用「租約先開始、之後才在平台簽」驗。"
-    },
-    {
-      "item": "送簽時 Email 大寫、之後用小寫取得簽署連結或重寄",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "資料庫存小寫，之後的請求也用小寫。文件記載點點簽自己會轉成小寫，沒有對真的沙盒試過。"
-    },
-    {
-      "item": "示範站現有資料的不符筆數",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端環境連不到示範站資料庫，沒有數。migration 0622 部署時會印出七類的筆數，不改寫。種子的 0 筆不能代替這個數字。更新之前的模擬合約，逐人簽完的會補上事件，只收到全部完成的列分不清；現場各有幾件不知道。示範資料不需要刪除或重建。"
-    },
-    {
-      "item": "日常使用：約定押金填錯、簽約日登錯或缺租約開始日而款項已收、簽約前的定金與之後對帳、累計已收和餘額不同、補資料的步驟",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "只驗了系統的行為與訊息，沒有找真實的使用者試；處理窗口還沒指定，平台人員補簽約日的步驟沒有實際演練。"
-    },
-    {
-      "item": "舊版程式配新資料庫的過渡期、真實資料量下的鎖等待時間",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有測。過渡期由主控定為不必支援。"
-    },
-    {
-      "item": "同一個交易裡刻意提前觸發檢查再補分錄、押金合計超過約九千兆元",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "主控定不處理，這張沒有做也沒有宣稱擋得住。前者只加守門。"
+      "proof_ref": "npm run verify 的這一段沒有跑成：容器是 Node 22，不認得 --test-global-setup（和 PE-RENT-009 同一個環境問題）。拿掉旗標直接跑：1243 項裡 1230 通過、8 失敗、5 略過，失敗的 8 項都是測那個旗標本身的 scripts/ci/test-tmp-root 測試。以 CI 為準：gates.yml 的 script-tests 在 e2c3c31 成功。"
     }
   ],
-  "senior_pm_perspective": "對出租人與業者：日期填成明天、填成簽約以前，或押金收超過約定，登錄當下就看到原因與能填的日期或金額；資料不夠判斷時說明缺哪一項、請誰補，不說是使用者填錯。帳上的每一筆入帳，確認和分錄一定對得起來。代價：合約押金填錯或沒填時，實收的押金登錄不進去，沒有更正入口；線上簽署的個別事件漏掉時要先補簽約日；定金要等簽約當天抵作才登，和銀行紀錄差的那幾天要靠匯款證明的檔名對帳。規則由主控定，細節由實作端定，使用者沒有逐項核准。",
+  "senior_pm_perspective": "雙方談好的案件原本被一方通知終止的規則綁住。拆開之後，談好的這條路只多兩個日期欄位，沒有新表；代價是一方通知的使用者在 #1603 做完前沒有專用的選項，畫面有寫明。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "PASS，必改 0 項。分次收、扣抵、返還後補收、續約轉入都用押金目前餘額比對；直接寫資料庫也擋；既有帳務不改寫；簽約日只採本人的簽署事件；沒權限的人看不到金額。沒查到：示範站現有資料的筆數，要等部署時的盤點輸出。原文：https://github.com/champagne5722/rent-poc/pull/1802#issuecomment-8223705223"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "入帳日今天可記、明天擋",
-      "delivered_evidence": "confirm-receipt-limits.pglite.test.ts，含台北午夜前後各一分鐘",
+      "ceo_requirement": "屋主在現有的案件頁選「雙方同意提前終止」，填同意日與結束日，走完點交、結清、結案",
+      "delivered_evidence": "本機畫面走查 16 張截圖（docs/research/mutual-termination-walk-1786/）；route 測試。欄位名稱沿用畫面原本的「終止日」。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "早於簽約日擋，簽約到起租之間的押金可記；線上簽、紙本簽都有",
-      "delivered_evidence": "contracts.receipt-date.route.test.ts、confirm-receipt-limits.pglite.test.ts",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "補登舊約早於原開始日擋",
-      "delivered_evidence": "用「租約先開始、之後才簽」驗；補登的正式入口（#1752）還沒做",
+      "ceo_requirement": "單方通知不在這張做，不能從這條路冒充成雙方同意；舊的「提前終止」改成什麼、還能選什麼，畫面寫清楚",
+      "delivered_evidence": "租賃與轉租案件的選項只剩到期與雙方同意提前終止，選項下寫明；API 收到舊值回 422。系統沒有向另一方求證，經手方硬選雙方同意時擋不住，只靠畫面文字與確認視窗。包租案件仍有舊的「提前終止」。",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "沒有簽約日的來源時擋下並請人補",
-      "delivered_evidence": "signing_date_missing 與 term_start_missing，訊息寫明缺哪一項、聯絡平台補上、補好後再送。沒有自己補的畫面，由平台人員照合約補",
+      "ceo_requirement": "已經用舊值記下的案件照樣走得完，不改它的意思",
+      "delivered_evidence": "case-mutual-termination.route.test.ts「已經用舊值記下的案件」：照記下的終止日取消期別，事件沒有被改寫、沒有 terminationKind。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "畫面真的走得到：用現有元件與 DESIGN.md，附截圖，本機從畫面走一次",
+      "delivered_evidence": "只用既有的 SelectRow、TextRow、AreaRow 與對話框；走查見上。沒有走承租人自己登入確認、代管與轉租案件的畫面。",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "押金超收擋下；分次收、補差額、調高押金的續約能記",
-      "delivered_evidence": "confirm-receipt-limits.pglite.test.ts、case-receipts-limits.route.test.ts，含扣抵與返還之後補收、約定 0 元。正式續約的先轉後補在 #1557 合併預演走過；先補後轉由 #1559 處理",
+      "ceo_requirement": "補償是雙方談的，不套用單方終止的上限，也不寫法律結論",
+      "delivered_evidence": "畫面只寫「補償或違約金照雙方談好的內容，系統不計算，也不判斷」；CaseMoveOutStart.test.ts 檢查沒有「一個月租金、上限、依法、有效、無效」。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "付定金時不登，簽約當天抵作才登，入帳日填抵作日並寫下實際收款日；四處文件一致",
-      "delivered_evidence": "ADR-0015 的補充、GLOSSARY.md、src/lib/ledger/README.md、docs/manual/cases/progress.md。實際收款日寫在證明檔的檔名，程式不檢查有沒有寫",
+      "ceo_requirement": "結束日只有一個來源；取消應收期別、結算、「結束此案件」都照它；給多收租金那一張可靠的日期，列出會碰到的地方",
+      "delivered_evidence": "終止日的唯一來源由 #1784 提供（資料庫函式 org.case_move_out 與 readTermination，已併入 dev），取消應收期別、結算頁與結束此案件都讀它；這張原本自己寫的讀法已拿掉。雙方同意的事件沿用 early_termination 與 terminationDate，那個函式讀得到（case-mutual-termination.route.test.ts）。結束此案件：#1784 規定終止日之後的期別要先取消，這張多一條「終止日還沒到時擋下」；到了之後不查房子還了沒有。",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "資料庫規則一次上到位，不因既有資料失敗、不改寫、分不清的寫分不清",
-      "delivered_evidence": "migration 0622 在提交時驗整筆、不看寫入順序；receipt-limits-schema.test.ts；舊資料直接升級的驗證在 contracts.legacy-signing.route.test.ts",
+      "ceo_requirement": "視為完成點交和更正同時發生不會互等",
+      "delivered_evidence": "更正的做法是取消退租再重新發起。真實 PostgreSQL、正式 route 的測試：視為完成與取消退租依序完成（改之前就不會互等）；另外找到並修掉視為完成、承租人確認與先鎖案件的寫入互等（改之前 40P01）。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "盤點涵蓋兩類日期下限，不把估計寫成確定",
-      "delivered_evidence": "七類：四類不符、三類分不清（找不到簽約日的入帳、找不到租約開始日的入帳、已開帳但缺簽約日的案件）。早於簽約日又沒有租約開始日的列分不清",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "並行的用真 PostgreSQL 走正式入口",
-      "delivered_evidence": "case-receipts-limits.pg.test.ts",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "另外兩件只列會碰到的地方，不做",
-      "delivered_evidence": "PR 內文「合併時要做的清單」",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "入帳的分錄要對得到同一筆入帳確認，用途、金額、科目、日期一致，缺一邊就拒絕；不是入帳的分錄照舊",
-      "delivered_evidence": "migration 0622 的 org.receipt_journal_matches 與兩個觸發器；receipt-limits-schema.test.ts",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "簽約日只採當事人自己的簽署時間，晚到要補，拿不到請人補，盤點也這樣分",
-      "delivered_evidence": "contracts.receipt-date.route.test.ts、module.test.ts、confirm-receipt-limits.pglite.test.ts、receipt-limits-schema.test.ts。修正前被完成時間頂替的舊資料，不分服務商都算缺簽約日，之後到的有效事件會自動換掉它，更新之前就收過的由人補",
+      "ceo_requirement": "換手後由新的經手方接得下去",
+      "delivered_evidence": "只接上發起與取消退租。退租點交、催告、視為完成、結算、取消應收期別的入口，以及案件頁本身，換手之後都還不能由新的經手方操作；全系統的入口都還沒接，現在也沒有任何換手（#1594）。",
       "status": "honestly_limited"
     },
     {
-      "ceo_requirement": "正式程式不得使用 SET CONSTRAINTS，加一條守門",
-      "delivered_evidence": "set-constraints.guard.test.ts",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "事件類型標錯、寫入順序、等鎖跨午夜寫明限制；改掉押金與租金共用一筆入帳的舊說法",
-      "delivered_evidence": "src/lib/ledger/README.md「已知限制」與「E1 的六個事件」",
+      "ceo_requirement": "不支援舊版程式配新資料庫的過渡期；migration 不可因既有資料失敗",
+      "delivered_evidence": "沒有 migration（git diff origin/dev...HEAD 沒有 db/ 的檔）。",
       "status": "pass"
     }
   ],

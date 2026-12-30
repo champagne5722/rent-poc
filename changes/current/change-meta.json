@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "title": "入帳日期與押金金額填錯會被擋下（#1721 拆出的第一張）",
+  "change_id": "RENT-1786-MUTUAL-EARLY-TERMINATION",
+  "title": "雙方談好提早結束租約，屋主走得完（#1786，從 #1603 拆出）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1793"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1786"
 }

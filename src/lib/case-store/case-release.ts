@@ -1,6 +1,7 @@
 import { appendAudit } from '../audit';
 import { moveOutEndSource } from '../case-end-source';
 import { periodsCloseBlocker, type PeriodsCloseBlocker } from '../case-ledger/pending-cancellation';
+import { readTermination } from '../case-ledger/terminate';
 import { taiwanDate } from '../cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -33,6 +34,11 @@ import { masterLeaseReleasable } from './master-lease-release';
 // 屋主在退租中就能取消（src/lib/case-ledger/cancel-authority.ts），取消後回來結束。
 // 結束後，租賃單位履歷的迄日與結束原因採有效的那一筆發起退租，和走結算結案相同（migration 0631）。結束的來源和系統外結算一樣，
 // 由 `moveOutEndSource` 取同一筆寫進結案事件的 endSource；誰從哪個出口結案另外看事件的種類、via 與稽核。
+//
+// 記了終止日的代管租賃案件（#1786）：終止日（readTermination，唯一的來源）還沒到時租約還沒結束，
+// 不能用這個入口先把案件結掉，回 `end_date_not_reached`，什麼都不寫。終止日用不了時照 #1784 的說法擋下；
+// 終止日用得了而還沒到時，排在待取消的應收期別之前：先說還不能結束，再說要先取消。
+// 到了之後照上面的規則。沒有終止日（到期、沒有填原因、已取消退租）的案件不受影響。包租案件的條件不動。
 
 /** 誰結束的：主辦組織的管理員（`host_org`）或屋主（`lessor`）。只進稽核事件。 */
 export type ReleasedBy = 'host_org' | 'lessor';
@@ -47,6 +53,8 @@ export type ReleaseCaseResult =
   | { ok: false; reason: 'master_lease_term_not_ended' }
   /** 包租案件：這個物件有進行中的轉租案件。 */
   | { ok: false; reason: 'sublease_in_progress' }
+  /** 代管租賃案件記下的終止日還沒到（#1786）。terminationDate 是記下的那一天。 */
+  | { ok: false; reason: 'end_date_not_reached'; terminationDate: string }
   /** 終止日之後還有沒取消的應收期別，或案件記的終止日用不了（#1784）。`blocker` 寫出哪幾期、收了多少、誰可以取消。 */
   | { ok: false; reason: 'periods_blocked'; blocker: PeriodsCloseBlocker }
   /** 不是這個組織的代管租賃或包租案件，或沒有來源申請的舊包租案件。授權通過後不會發生，保留給防禦。 */
@@ -110,8 +118,12 @@ export async function releaseCase(
   if (state !== 'active' && state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   // 委託仍然有效：什麼都不寫
   if (await hasValidMandate(tx, caseId)) return { ok: false, reason: 'mandate_still_valid' };
-
   const blocker = await periodsCloseBlocker(tx, caseId, input.by, now);
+  // 終止日用不了（不在租期內、缺漏、先後確定不了）：照 #1784 的說法擋下，不拿一個用不了的日期去比今天
+  if (blocker?.reason === 'termination_date_unusable') return { ok: false, reason: 'periods_blocked', blocker };
+  // 案件列已經鎖住：發起與取消退租都要改案件列，所以這裡讀到的終止日在這個交易結束前不會變
+  const termination = await readTermination(tx, caseId);
+  if (termination.kind === 'date' && taiwanDate(now) < termination.date) return { ok: false, reason: 'end_date_not_reached', terminationDate: termination.date };
   if (blocker) return { ok: false, reason: 'periods_blocked', blocker };
 
   const result = await dispatch(

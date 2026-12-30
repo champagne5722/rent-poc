@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { emptyMoveOutForm, firstMoveOutError, moveOutNoticeText, toMoveOutBody, validateMoveOut, type MoveOutForm } from './move-out-start';
+import { emptyMoveOutForm, endReasonOptions, firstMoveOutError, moveOutNoticeText, toMoveOutBody, validateMoveOut, type MoveOutForm } from './move-out-start';
 
 // 發起退租的結束原因表單（#1043，API 在 #1038）。純函式：檢查、本文、通知提醒的文字。
 
@@ -21,28 +21,75 @@ describe('到期', () => {
   });
 });
 
-describe('提前終止（租賃案件）', () => {
-  const base = form({ endReason: 'early_termination' });
-  it('終止日與原因都必填', () => {
+describe('結束原因的選項（#1786）', () => {
+  it('租賃與轉租案件：到期與雙方同意提前終止，沒有舊的「提前終止」', () => {
+    for (const kind of ['lease', 'sublease']) {
+      expect(endReasonOptions(kind)).toEqual([
+        { value: 'expiry', label: '到期' },
+        { value: 'mutual_termination', label: '雙方同意提前終止' },
+      ]);
+    }
+  });
+  it('包租案件照舊：到期與提前終止', () => {
+    expect(endReasonOptions('master_lease')).toEqual([
+      { value: 'expiry', label: '到期' },
+      { value: 'early_termination', label: '提前終止' },
+    ]);
+  });
+  it('租賃案件的表單殘留舊的提前終止：不通過，要重新選', () => {
+    expect(validateMoveOut(form({ endReason: 'early_termination', terminationDate: '2026-12-31', reason: '搬家' }), 'lease', TODAY).endReason).toBeTruthy();
+    expect(validateMoveOut(form({ endReason: 'mutual_termination', agreedOn: TODAY, terminationDate: '2026-12-31' }), 'master_lease', TODAY).endReason).toBeTruthy();
+  });
+});
+
+describe('雙方同意提前終止（租賃與轉租案件，#1786）', () => {
+  const base = form({ endReason: 'mutual_termination' });
+  const filled = { ...base, agreedOn: '2026-12-20', terminationDate: '2026-12-31' };
+  it('同意日與終止日都必填；由上到下第一個錯誤是同意日', () => {
     const errors = validateMoveOut(base, 'lease', TODAY);
+    expect(errors.agreedOn).toBeTruthy();
     expect(errors.terminationDate).toBeTruthy();
-    expect(errors.reason).toBeTruthy();
-    expect(firstMoveOutError(errors)).toBe('terminationDate');
+    expect(firstMoveOutError(errors)).toBe('agreedOn');
+  });
+  it('同意日必須是存在的日期，不得晚於今天；今天本身可以', () => {
+    expect(validateMoveOut({ ...filled, agreedOn: '2026-02-30' }, 'lease', TODAY).agreedOn).toBeTruthy();
+    expect(validateMoveOut({ ...filled, agreedOn: '2026-12-22' }, 'lease', TODAY).agreedOn).toBeTruthy();
+    expect(validateMoveOut({ ...filled, agreedOn: TODAY }, 'lease', TODAY)).toEqual({});
+  });
+  it('終止日必須是存在的日期；可以在今天之後，也可以在今天之前', () => {
+    expect(validateMoveOut({ ...filled, terminationDate: '2026-02-30' }, 'lease', TODAY).terminationDate).toBeTruthy();
+    expect(validateMoveOut({ ...filled, terminationDate: '2027-03-31' }, 'lease', TODAY)).toEqual({});
+    expect(validateMoveOut({ ...filled, terminationDate: '2026-12-15' }, 'lease', TODAY)).toEqual({});
+  });
+  it('補充說明選填；超過 200 字不通過，剛好 200 字通過', () => {
+    expect(validateMoveOut(filled, 'sublease', TODAY)).toEqual({});
+    expect(validateMoveOut({ ...filled, note: '字'.repeat(201) }, 'lease', TODAY).note).toBeTruthy();
+    expect(validateMoveOut({ ...filled, note: '字'.repeat(200) }, 'lease', TODAY)).toEqual({});
+  });
+  it('本文帶同意日與終止日；補充說明有填才帶，去掉前後空白；不帶舊選項的原因與屋主欄位', () => {
+    expect(toMoveOutBody({ ...filled, reason: '殘留', byLessor: 'yes', knownOn: '2026-12-20' }, 'lease')).toEqual({
+      endReason: 'mutual_termination',
+      agreedOn: '2026-12-20',
+      terminationDate: '2026-12-31',
+    });
+    expect(toMoveOutBody({ ...filled, note: ' 承租人調職 ' }, 'sublease')).toEqual({
+      endReason: 'mutual_termination',
+      agreedOn: '2026-12-20',
+      terminationDate: '2026-12-31',
+      note: '承租人調職',
+    });
+  });
+});
+
+describe('提前終止（包租案件的原因欄）', () => {
+  const base = form({ endReason: 'early_termination', byLessor: 'no' });
+  it('原因只有空白算沒填；超過 200 字不通過，剛好 200 字通過', () => {
+    expect(validateMoveOut({ ...base, terminationDate: '2026-12-31', reason: '   ' }, 'master_lease', TODAY).reason).toBeTruthy();
+    expect(validateMoveOut({ ...base, terminationDate: '2026-12-31', reason: '字'.repeat(201) }, 'master_lease', TODAY).reason).toBeTruthy();
+    expect(validateMoveOut({ ...base, terminationDate: '2026-12-31', reason: '字'.repeat(200) }, 'master_lease', TODAY)).toEqual({});
   });
   it('終止日必須是存在的日期', () => {
-    expect(validateMoveOut({ ...base, terminationDate: '2026-02-30', reason: '搬家' }, 'lease', TODAY).terminationDate).toBeTruthy();
-  });
-  it('原因只有空白算沒填；超過 200 字不通過，剛好 200 字通過', () => {
-    expect(validateMoveOut({ ...base, terminationDate: '2026-12-31', reason: '   ' }, 'lease', TODAY).reason).toBeTruthy();
-    expect(validateMoveOut({ ...base, terminationDate: '2026-12-31', reason: '字'.repeat(201) }, 'lease', TODAY).reason).toBeTruthy();
-    expect(validateMoveOut({ ...base, terminationDate: '2026-12-31', reason: '字'.repeat(200) }, 'lease', TODAY)).toEqual({});
-  });
-  it('本文帶終止日與去掉前後空白的原因；不帶屋主欄位', () => {
-    expect(toMoveOutBody({ ...base, terminationDate: '2026-12-31', reason: ' 搬家 ', byLessor: 'yes', knownOn: '2026-12-20' }, 'lease')).toEqual({
-      endReason: 'early_termination',
-      terminationDate: '2026-12-31',
-      reason: '搬家',
-    });
+    expect(validateMoveOut({ ...base, terminationDate: '2026-02-30', reason: '搬家' }, 'master_lease', TODAY).terminationDate).toBeTruthy();
   });
 });
 
@@ -72,8 +119,8 @@ describe('提前終止（包租案件）', () => {
       knownOn: TODAY,
     });
   });
-  it('轉租案件沒有這兩個欄位', () => {
-    expect(validateMoveOut(base, 'sublease', TODAY)).toEqual({});
+  it('轉租案件沒有這兩個欄位：它用雙方同意提前終止，不問是不是屋主提前終止', () => {
+    expect(validateMoveOut(form({ endReason: 'mutual_termination', agreedOn: TODAY, terminationDate: '2026-12-31' }), 'sublease', TODAY)).toEqual({});
   });
 });
 

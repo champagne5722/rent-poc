@@ -4,6 +4,7 @@ import { BRAND_NAME } from '../brand-name';
 import { Forbidden } from '../authorize';
 import { isTenantRelation } from '../cases';
 import type { CaseMemberTx } from '../case-store';
+import { lockCase } from '../case-store/case-lock';
 import { getOrgName } from '../case-store/repository';
 import type { StoredPhoto } from '../file-store';
 import { notify, NotifyInputError, type NotifyReceipt } from '../notifications';
@@ -793,6 +794,9 @@ async function applyConfirmation(
   });
   if (!decision.ok) return { ok: false, reason: decision.reason };
 
+  // 先鎖案件再寫確認與稽核（#1786）。退租點交全部確認時案件要進結算中；寫完稽核才鎖案件的話，
+  // 會和先鎖案件、後寫稽核的寫入（加入共同承租人、結束此案件）互等，資料庫中止其中一個
+  await lockCase(tx, caseId);
   const onSite = input.recordedByPartyId !== null;
   if (!decision.alreadyConfirmed) {
     const relation = required.find((l) => l.partyId === input.lesseePartyId)!.relation;
