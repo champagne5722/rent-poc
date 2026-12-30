@@ -243,16 +243,6 @@
       "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
     },
     {
-      "id": "PE-RENT-1811",
-      "trigger_condition": "只有主控轉述的一句話（現值不會進來）被記成已定事項，#1724 據此把用詞表改成不做、拿掉 D-22 的估值，取代了原本的定案（#347）",
-      "root_cause": "語音內容的轉述沒有回問使用者就拿來取代舊定案；很可能是把「金流」聽成「現值」（推測，沒有原始紀錄可核對）",
-      "category": "reporting",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
-    },
-    {
       "id": "PE-RENT-082",
       "trigger_condition": "取消應收期別只改期別的狀態，沒有處理已經配在上面的租金：先入帳再取消與先取消再入帳得到兩種帳（#1721）。之後的修正又漏了三次：沒有先取消就結算；只擋自己能取消的人，沒有收租權的業者與委託已失效的屋主照樣結案；結束此案件不經過結算的檢查（PR #1735 隔離盲審必改 2）。",
       "root_cause": "把「誰按的」當成要不要檢查的條件，而不是「誰來解開」的條件；只看一個入口（結算），沒有列出所有會讓案件結案的入口；轉回預收的分錄日期只想到終止日，沒有用兩種順序對照每一天的餘額。",
@@ -339,6 +329,76 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/case-settlement.route.test.ts",
       "check_scope": "兩邊共用 checkSettlement，之後新增的原因兩邊都會查。測試驗六種已知原因與屋主的路徑寫檔次數是零，與寫檔期間才出現的原因會刪檔。只涵蓋結算；其他先寫檔再進交易的入口沒有盤點。"
+    },
+    {
+      "id": "PE-RENT-1811",
+      "trigger_condition": "只有主控轉述的一句話（現值不會進來）被記成已定事項，#1724 據此把用詞表改成不做、拿掉 D-22 的估值，取代了原本的定案（#347）",
+      "root_cause": "語音內容的轉述沒有回問使用者就拿來取代舊定案；很可能是把「金流」聽成「現值」（推測，沒有原始紀錄可核對）",
+      "category": "reporting",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
+      "id": "PE-RENT-1709",
+      "trigger_condition": "提交時用全部加入，把冒煙展示站的編譯輸出（235 個檔，含容器內路徑與當次產生的一次性金鑰）一起推上公開 repo",
+      "root_cause": "冒煙的輸出目錄 .next-smoke-<port> 沒有列在 .gitignore；提交前只看自己改的檔，沒有看整份差異的檔案數",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/build-output-ignored.test.mjs"
+    },
+    {
+      "id": "PE-RENT-17091",
+      "trigger_condition": "舊外觀的四條清單規則沒有排除官方外框的頁，官方清單元件的間距被改成 0，守門測試卻是綠的",
+      "root_cause": "守門測試的放行名單把官方也有的 item、item-group 當成專案自己的元件，而且沒有檢查間距與邊框",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/ui-structure/official-differences.guard.test.ts"
+    },
+    {
+      "id": "PE-RENT-17092",
+      "trigger_condition": "修共用樣式檔時，正式的案件詳情清單外觀跟著改變，交件沒有寫明也沒有測試（另一家模型審查退回）",
+      "root_cause": "影響清單照原本想改的頁來列，沒有照程式裡哪些頁帶 data-official 又畫清單去找",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "e2e/flows/design-system-official-items.e2e.ts"
+    },
+    {
+      "id": "PE-RENT-17093",
+      "trigger_condition": "樣式規則用黑名單列舉不准的類別，註解宣稱官方元件的高度只能由 size 決定，min-h-、max-h- 等沒列到的寫法照樣通過（另一家模型審查退回）",
+      "root_cause": "不准的寫法列不完；測試只放已經想到的反例，沒有從「准寫什麼」反推",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "eslint-rules/ds-prototype-style.test.ts"
+    },
+    {
+      "id": "PE-RENT-17094",
+      "trigger_condition": "「記錯了，改回來」與「修正」是每個動作各寫一套反向操作：撤銷含溢收的租金留下可抵款項、撤銷交給買方後保管人變成屋主（另一家模型審查退回）",
+      "root_cause": "一個動作改到的東西會隨功能增加，反向操作沒有跟著補；沒有測試要求「做了再撤要和做之前相同」",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/undo.test.ts"
+    },
+    {
+      "id": "PE-RENT-17095",
+      "trigger_condition": "賣價在買賣案件與帳各存一份，過戶改價後頁首仍是舊價；修正過戶用文件名稱刪除，連使用者自附的同名文件一起刪掉（另一家模型審查退回）",
+      "root_cause": "同一件事存兩份來源；用顯示名稱當識別",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/pages.test.ts"
     }
   ]
 }
