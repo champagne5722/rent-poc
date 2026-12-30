@@ -3,7 +3,7 @@ import { docAct, putDoc } from './case-docs';
 import { depositBack } from './lease-acts';
 import { movedBlocks } from './moved-view';
 import { accept, busy, heldText, mine, outcomes, refuse, saleDeposits, saleLeft, saleRows, toBuyer, toTenant, waitBuyer, whereIs, type Moving } from './sale-rows';
-import { R, addDays, amount, badDay, book, caseOf, cj, label, newId, oldCopy, saleOf, saleShareOf, seizureOf, shared, transferBlock, unsigned, type Case } from './store';
+import { R, addDays, amount, badDay, caseOf, cj, label, newId, oldCopy, saleOf, saleShareOf, seizureOf, shared, transferBlock, unsigned, type Case } from './store';
 import { shareSaleActs, warnLines } from './title-acts';
 import { PATH, casePath, yuan, type Act, type Ui } from './ui';
 import { diffOf } from './undo';
@@ -137,7 +137,6 @@ function signAct({ s, act }: Ui, shareWarn: string[], warn: string[]): Act {
 }
 
 function transferAct({ s, act }: Ui, sale: Case, block: string, deps: Moving[], left: string[]): Act {
-  const priced = book(s).sale?.price;
   return {
     label: '記下過戶',
     off: block || undefined,
@@ -151,7 +150,7 @@ function transferAct({ s, act }: Ui, sale: Case, block: string, deps: Moving[], 
       fields: [
         { id: 'date', label: '登記完成日', kind: 'date', half: true },
         { id: 'handover', label: '交屋日', kind: 'date', half: true, optional: true, hint: '和過戶同一天，或還沒交屋，就空著。' },
-        ...(priced ? [] : [{ id: 'price', label: '賣價（元）', kind: 'money' as const, optional: true, placeholder: '例如：12000000' }]),
+        { id: 'price', label: '賣價（元）', kind: 'money', optional: true, placeholder: '例如：12000000' },
         { id: 'proof', label: '證明', kind: 'file', optional: true, hint: '例如新的謄本或過戶完成的通知。' },
       ],
       init: { date: s.today, price: sale.price ? R.money(sale.price) : '' },
@@ -215,7 +214,7 @@ function tabsOf(ui: Ui, { sold, ask, deps, wait, depAct, direct }: Parts & { ask
   const docs = sale ? s.docs.filter((d: Case) => d.onId === sale.id) : [];
   const depNote = [heldText(s, deps), !sold && deps.some((d) => !toTenant(s, d)) && '合約還在的，過戶之後由你交給買方'].filter(Boolean).join('。') || undefined;
   const log = [...(sale?.log ?? [])].map((x: { on: string; text: string }, i: number) => moment(String(i), x.on, x.text)).reverse();
-  const undoDeposit = (d: Moving): Act => ({ label: '修正', name: cj(`修正：${label(s, d.units)}押金`), ask: () => ({ title: '還沒交給買方？', text: `押金 ${yuan(d.amount)}會變回在你手上。`, ok: '拿掉紀錄', go: () => act(d.ids.map((dep) => ({ type: 'unBuyer', dep })), '押金變回在你手上。') }) });
+  const undoDeposit = (d: Moving): Act => ({ label: '修正', name: cj(`修正：${label(s, d.units)}押金`), ask: () => ({ title: '還沒交給買方？', text: `押金 ${yuan(d.amount)}會回到交給買方以前的保管人那裡。`, ok: '拿掉紀錄', go: () => act(d.ids.map((dep) => ({ type: 'unBuyer', dep })), '押金回到交給買方以前的保管人那裡。') }) });
   return [
     {
       key: 'units',
@@ -282,4 +281,3 @@ function tabsOf(ui: Ui, { sold, ask, deps, wait, depAct, direct }: Parts & { ask
     ...(sale ? [{ key: 'past', label: '經過', count: log.length, blocks: [log.length ? ({ kind: 'past', items: log } as const) : ({ kind: 'empty', text: '還沒有紀錄。' } as const)] }] : []),
   ];
 }
-

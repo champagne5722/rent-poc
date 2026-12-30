@@ -91,13 +91,15 @@ export const assetView = (page: AssetPage, ui: Ui): PageView => (page === 'home'
 export function assetPrototype(page: AssetPage, p: AssetParams, today: string, homeTitle: string, onReselect: () => void): Omit<PrototypeTemplateProps, 'title'> {
   const starts = { start: p.start, state: 'normal', later: '0' } as const;
   const own = p.state === 'normal';
+  const dated = own && p.start !== 'sold';
   const situations: Situations[] = [
     { label: '從哪裡開始', showLabel: true, current: own ? p.start : '', onReselect, options: ASSET_STARTS.map((id) => ({ id, label: START_LABELS[id], href: assetPageHref(page, { ...starts, start: id }) })) },
-    ...(own && p.start !== 'sold' ? [{ label: `今天是 ${today}`, showLabel: true, current: p.later, onReselect, options: LATER.map((id) => ({ id, label: LATER_LABELS[id], href: assetPageHref(page, { ...starts, later: id }) })) }] : []),
+    ...(dated ? [{ label: `今天是 ${today}`, showLabel: true, current: p.later, onReselect, options: LATER.map((id) => ({ id, label: LATER_LABELS[id], href: assetPageHref(page, { ...starts, later: id }) })) }] : []),
     { label: '狀況', showLabel: true, current: p.state, onReselect, options: ASSET_SITUATIONS.map((id) => ({ id, label: SITUATION_LABELS[id], href: assetPageHref(page, { ...starts, state: id }) })) },
   ];
   return {
-    mark: PROTOTYPE_MARK,
+    // 換日期不是把時間往後撥：是打開另一份資料，要先講
+    mark: dated ? { ...PROTOTYPE_MARK, note: `${PROTOTYPE_MARK.note}換「今天是」會打開同一個起點的另一份快照，這一份記的不會帶過去。` } : PROTOTYPE_MARK,
     shell: prototypeShell('properties'),
     parent: page === 'home' ? { label: NAV_LABEL.properties, href: prototypeHref('/properties') } : { label: homeTitle, href: assetPageHref('home', p) },
     situations,

@@ -1,6 +1,6 @@
 import { leaseStatus } from './lease-acts';
 import { mandateStatus } from './mandate-acts';
-import { NO_END, caseName, caseOf, cj, label, mandateStep, stepOf, termText, waitOf, type Case, type Entry, type State } from './store';
+import { NO_END, R, caseName, caseOf, cj, label, mandateStep, saleOf, stepOf, termText, waitOf, type Case, type Entry, type State } from './store';
 import { casePath, viewPath, type Act, type Status, type Ui } from './ui';
 
 // 兩頁都會用到的：一件事的狀況、一份文件和什麼有關。
@@ -23,11 +23,17 @@ export const docAbout = (s: State, d: any): { text: string; href?: string } => {
   if (d.on === 'reg') return { text: cj(`${label(s, s.regs.find((r: any) => r.id === d.onId)?.units ?? [])}借用`) };
   return { text: s.asset.name };
 };
+/** 買賣合約的賣價讀買賣案件上那一個，過戶時改了價這裡跟著變。 */
+function linesOfDoc(s: State, d: any): string[] {
+  const lines: string[] = d.info?.length ? d.info : [`檔案：${d.name}`];
+  const sale = saleOf(s);
+  return d.id === sale?.doc ? [`賣價：${sale!.price ? `${R.money(sale!.price)} 元` : '還沒填'}`, ...lines] : lines;
+}
 /** 看一份文件的內容。原型沒有真的檔案，只列出重點。 */
 export const docAct = (ui: Ui, d: any): Act => ({
   label: '看內容',
   name: `看內容：${d.name}`,
-  ask: () => ({ title: d.name, text: `${d.date}，${docAbout(ui.s, d).text}`, lines: d.info?.length ? d.info : [`檔案：${d.name}`], ok: '看完了', cancel: d.own ? '拿掉這份' : undefined, view: true, onCancel: d.own ? () => void ui.act([{ type: 'dropDoc', id: d.id }], `「${d.name}」拿掉了。`) : undefined, go: () => '' }),
+  ask: () => ({ title: d.name, text: `${d.date}，${docAbout(ui.s, d).text}`, lines: linesOfDoc(ui.s, d), ok: '看完了', cancel: d.own ? '拿掉這份' : undefined, view: true, onCancel: d.own ? () => void ui.act([{ type: 'dropDoc', id: d.id }], `「${d.name}」拿掉了。`) : undefined, go: () => '' }),
 });
 export const putDoc = (ui: Ui, on: 'asset' | 'case', onId?: string): Act => ({
   label: '放一份文件',

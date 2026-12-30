@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASSET_STARTS, assetHomeOf, assetLink, assetPageHref, assetParams, assetView, startStore, type AssetPage } from './pages';
-import type { Store } from './store';
+import { book, run, type Store } from './store';
 import type { Ui } from './ui';
 import type { Block, PageView } from './view';
 
@@ -95,5 +95,37 @@ describe('頁面的規則', () => {
       for (const page of ['home', 'sale'] as const)
         for (const b of [...viewOf(page, start).main, ...viewOf(page, start).tabs.flatMap((t) => t.blocks)])
           if (b.kind === 'table') b.columns.forEach((c, i) => expect(!!c.right, `${start} ${page} ${c.label}`).toBe(b.rows.some((r) => typeof r.cells[i] === 'string' && /元$/.test(r.cells[i] as string)) || c.label === '每月租金'));
+  });
+});
+
+describe('賣價只有一個來源', () => {
+  const act = (store: Store, actions: object[]) => {
+    const r = run(store, actions);
+    expect(r.blocked).toBe('');
+    return r.store;
+  };
+  /** 頁首、現金帳、買賣合約三處看到的賣價。 */
+  const prices = (store: Store) => {
+    const view = assetView('sale', uiOf(store));
+    const doc = table(view, 'docs', 'docs')?.rows.find((r) => r.name === '整棟買賣合約');
+    return [flat(view.figure?.value), book(store.state).rows.filter((e) => e.cat === '賣出').map((e) => e.in), flat(doc?.acts?.main?.ask?.().lines?.[0])];
+  };
+  const waiting = () => startStore(assetParams({ start: 'waiting' }));
+  const managed = () => startStore(assetParams({ start: 'managed' }));
+
+  it('過戶時改價，三處一起變', () => {
+    const store = waiting();
+    expect(prices(store)).toEqual(['46,800,000 元', [], '賣價：46,800,000 元']);
+    expect(prices(act(store, [{ type: 'transfer', date: store.state.today, price: 47000000 }]))).toEqual(['47,000,000 元', [47000000], '賣價：47,000,000 元']);
+  });
+  it('簽約時沒填、過戶才填，三處都有', () => {
+    const store = managed();
+    const signed = act(store, [{ type: 'sell', date: store.state.today }]);
+    expect(prices(signed)).toEqual([undefined, [], '賣價：還沒填']);
+    expect(prices(act(signed, [{ type: 'transfer', date: store.state.today, price: 47000000 }]))).toEqual(['47,000,000 元', [47000000], '賣價：47,000,000 元']);
+  });
+  it('賣價不能另外記一筆', () => {
+    const store = waiting();
+    expect(run(store, [{ type: 'addEntry', date: store.state.today, amount: 1, cat: '賣出', dir: 'in', units: ['u1'] }]).blocked).toContain('賣價記在買賣上');
   });
 });

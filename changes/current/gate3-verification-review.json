@@ -102,6 +102,21 @@
       "item": "公開內容掃描",
       "status": "verified",
       "proof_ref": "對 git diff --name-only --diff-filter=AMR origin/dev 列出的文字檔全文比對電子郵件、私鑰與常見 token 格式、寫死的 secret／password／api key 字串、macOS、Linux 與 Windows 的使用者家目錄路徑。電子郵件只有 example.com 的示範值，其他沒有命中。唯一的二進位檔是展示站總覽截圖，看過只有測試帳號名稱。分支歷史裡的舊 commit 不在這次掃描範圍。"
+    },
+    {
+      "item": "撤銷與修正回到做之前的狀態",
+      "status": "verified",
+      "proof_ref": "src/lib/design-system/prototype-asset/undo.test.ts：每個起點把每一種能撤銷或修正的動作做了再撤，整份狀態相同；新增動作沒有歸類就失敗；之後又做過別的時只撤那一筆或擋下並說明。修之前跑同一支測試，改回來 358 個、修正 330 個情境不同。"
+    },
+    {
+      "item": "退回項目的瀏覽器重現與複驗",
+      "status": "verified",
+      "proof_ref": "2026-12-30 本機展示站逐項走過：3 樓溢收撤銷後可抵款回到 0；交給買方撤銷後保管人仍是安心代管；過戶改價與過戶才填價，頁首與買賣合約一致；修正過戶後自附的同名文件仍在。"
+    },
+    {
+      "item": "賣價只有一個來源",
+      "status": "verified",
+      "proof_ref": "src/lib/design-system/prototype-asset/pages.test.ts「賣價只有一個來源」。現金帳逐筆頁尚未製作，帳上的賣價由測試讀 book() 驗。"
     }
   ],
   "senior_pm_perspective": "這張保證的是「樣本就是做得出來的畫面，而且改樣式會被擋」，不保證排法好用；排法之後再迭代。設計項目共 6 項（PR 的「裡面有什麼」表），每一項都對得到上面使用者原話的四句之一，沒有對不到的，所以比例是 1。",

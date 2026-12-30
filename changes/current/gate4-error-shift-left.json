@@ -41,6 +41,26 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "eslint-rules/ds-prototype-style.test.ts"
+    },
+    {
+      "id": "PE-RENT-17094",
+      "trigger_condition": "「記錯了，改回來」與「修正」是每個動作各寫一套反向操作：撤銷含溢收的租金留下可抵款項、撤銷交給買方後保管人變成屋主（另一家模型審查退回）",
+      "root_cause": "一個動作改到的東西會隨功能增加，反向操作沒有跟著補；沒有測試要求「做了再撤要和做之前相同」",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/undo.test.ts"
+    },
+    {
+      "id": "PE-RENT-17095",
+      "trigger_condition": "賣價在買賣案件與帳各存一份，過戶改價後頁首仍是舊價；修正過戶用文件名稱刪除，連使用者自附的同名文件一起刪掉（另一家模型審查退回）",
+      "root_cause": "同一件事存兩份來源；用顯示名稱當識別",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/pages.test.ts"
     }
   ]
 }

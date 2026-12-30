@@ -40,6 +40,9 @@ export function unpaidFees(s: State): Set<string> {
 }
 export function book(s: State) {
   const rows: Entry[] = s.entries.filter((e: Entry) => e.in || e.out);
+  // 賣價只記在買賣上。過戶之後帳上這一列從那裡讀，不另外存一筆
+  const sale = s.cases.find((c: any) => c.type === 'sale');
+  if (s.transfer && sale?.price) rows.push({ id: 'price', date: s.transfer.date, item: '賣價', in: sale.price, out: 0, cat: '賣出', what: 'price', units: s.units.map((u: any) => u.id), caseId: null, late: 'sold' });
   const unpaid = unpaidFees(s);
   const real = rows.filter((e) => !R.voided(s, e) && e.cat !== '押金' && !unpaid.has(e.id));
   const net = (cat: string) => real.filter((e) => e.cat === cat).reduce((t, e) => t + e.in - e.out, 0);

@@ -6,7 +6,7 @@ import type { PrototypeTemplateProps } from '@/components/reui/templates/Prototy
 import { assetLink, assetPrototype, assetState, assetView, type AssetPage, type AssetParams } from '@/lib/design-system/prototype-asset/pages';
 import { run, type Store } from '@/lib/design-system/prototype-asset/store';
 import type { Act, Ask, Ui } from '@/lib/design-system/prototype-asset/ui';
-import { HEAVY, restoreOf, reverseOf } from '@/lib/design-system/prototype-asset/undo';
+import { HEAVY, undoLast } from '@/lib/design-system/prototype-asset/undo';
 import AskDialog from './AskDialog';
 import { HeadActs, MainBlocks, TabBlocks } from './Blocks';
 import ResultNote from './ResultNote';
@@ -15,23 +15,16 @@ import { setStore, startOf, storeOf, subscribe } from './store';
 // 資產主頁與賣掉這棟的原型（#1709）：把規則檔算出來的內容放進詳情版型的插槽。
 // 主元件只呼叫這個函式並選版型；畫面在 Blocks、AskDialog、ResultNote，內容與數字在 lib/design-system/prototype-asset。
 
-/** 剛才那一筆怎麼改回來。規則現在不准改回來時回 null，畫面就不放那顆按鈕。 */
+/** 剛才那一筆怎麼改回來。不給改回來的動作回 null，畫面就不放那顆按鈕。 */
 function undoOf(ui: Ui): Act | null {
   const { store, s } = ui;
   const { last } = store;
-  if (!last || last.undone || !last.actions.length) return null;
-  const back = reverseOf(last.before, s, last.actions);
-  const whole = back ? null : restoreOf(last.before, s, last.actions);
-  if (!back && !whole) return null;
-  const said = '改回來了，剛才那一筆不算。';
+  if (!last || last.undone) return null;
+  const back = undoLast(last.before, last.actions);
+  if (!back) return null;
   const go = (): string => {
-    if (whole) {
-      ui.set((now) => ({ ...now, state: whole, notice: said, last: { before: s, actions: [], n: last.n + 1, undone: true } }));
-      return '';
-    }
-    const why = ui.act(back!, said);
-    if (!why) ui.set((now) => (now.last ? { ...now, last: { ...now.last, undone: true } } : now));
-    return why;
+    ui.set((now) => ({ ...now, state: back, notice: '改回來了，剛才那一筆不算。', last: { before: s, actions: [], n: last.n + 1, undone: true } }));
+    return '';
   };
   const heavy = last.actions.some((a) => HEAVY.includes((a as { type: string }).type));
   return { label: '記錯了，改回來', ...(heavy ? { ask: (): Ask => ({ title: '把剛才那一筆改回來？', text: '會變回記之前的樣子。填過的日期、金額和證明要重新填。', ok: '改回來', go }) } : { run: () => void go() }) };

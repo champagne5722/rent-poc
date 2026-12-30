@@ -183,7 +183,7 @@ export function leaseActs(ui: Ui, c: Case) {
         go: (v) => act([{ type: 'collect', id, date: v.date }], `記下收到押金 ${yuan(dep.short)}。`),
       }),
     } as Act,
-    uncollect: { label: '修正：沒有收到押金', ask: () => ({ title: '沒有收到押金？', text: '原本那筆會留在現金帳，並多一筆把它抵掉。合約不變。', ok: '這一筆不算', go: () => act([{ type: 'uncollect', id }], '押金紀錄拿掉了，變回等你收押金。') }) } as Act,
+    uncollect: { label: '修正：沒有收到押金', ask: () => ({ title: '沒有收到押金？', text: '這筆押金和寄給承租人的收款單會一起拿掉，回到記之前的樣子。合約不變。', ok: '這一筆不算', go: () => act([{ type: 'uncollect', id }], '押金紀錄拿掉了，變回等你收押金。') }) } as Act,
     moveIn: handAct(ui, c, 'in'),
     rent: {
       label: '記下收到租金',
@@ -392,11 +392,10 @@ export function leaseActs(ui: Ui, c: Case) {
               { value: 'paper', label: '說好要搬，現在改成不搬，雙方簽了紙本', note: '放上簽好的那一張，馬上算數' },
             ],
           },
-          { id: 'why', label: '哪裡記錯', kind: 'text', placeholder: '例如：記成別的承租人', show: (v) => v.how === 'wrong' },
           { id: 'file', label: '雙方簽好的紙本', kind: 'file', show: (v) => v.how === 'paper' },
         ],
         ok: '送出',
-        go: (v) => act([{ type: 'unleave', id, ...(v.how === 'told' ? { told: true } : v.how === 'paper' ? { file: v.file } : { why: v.why }) }], v.how === 'told' ? `已經請${who}同意。同意以前，仍照原本的日子搬。` : `拿掉了，${who}照原本的合約${c.to === NO_END || c.to < s.today ? '繼續住' : `住到 ${c.to}`}。`),
+        go: (v) => act([{ type: 'unleave', id, ...(v.how === 'told' ? { told: true } : v.how === 'paper' ? { file: v.file } : {}) }], v.how === 'told' ? `已經請${who}同意。同意以前，仍照原本的日子搬。` : `拿掉了，${who}照原本的合約${c.to === NO_END || c.to < s.today ? '繼續住' : `住到 ${c.to}`}。`),
       }),
     } as Act,
     /* 租期滿了，對方還住著：先由你決定，不替你下結論 */

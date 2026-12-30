@@ -401,7 +401,7 @@ const AssetRules = (() => {
     return [...after.filter((x) => !before.has(x.key) || before.get(x.key).value !== x.value).map((x) => ({ ...x, was: before.has(x.key) ? before.get(x.key).value : null })), ...[...before.values()].filter((x) => !keys.has(x.key) && x.key !== 'deposit').map((x) => ({ ...x, was: x.value, value: null }))];
   }
 
-  return { nextOf, against, agreed, tenancyEnd, voided, nextFor, SELLER, BUYER, CATS, STEPS, REG, apply, changes, facts, useOf, useText, useSummary, waitingLeases, manageOf, manageSummary, mandateEnd, holder, limits, landlord, progress, stepStatuses, isPast, ledger, deposits, depositTotals, leaseOutcome, unitOutcomes, todos, upcoming, frozenForSeller, checkScope, checkRegister, checkTerms, caseName, unitsLabel, addDays, addYears, money };
+  return { actions: Object.keys(DO), nextOf, against, agreed, tenancyEnd, voided, nextFor, SELLER, BUYER, CATS, STEPS, REG, apply, changes, facts, useOf, useText, useSummary, waitingLeases, manageOf, manageSummary, mandateEnd, holder, limits, landlord, progress, stepStatuses, isPast, ledger, deposits, depositTotals, leaseOutcome, unitOutcomes, todos, upcoming, frozenForSeller, checkScope, checkRegister, checkTerms, caseName, unitsLabel, addDays, addYears, money };
 })();
 
 export { AssetRules };

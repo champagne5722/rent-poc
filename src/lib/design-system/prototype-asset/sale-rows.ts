@@ -208,4 +208,3 @@ const saleParts = (ui: Ui): string[] => {
 export function saleLeftText(ui: Ui): string {
   return `還有 ${saleLeft(ui).all} 件要交接：${saleParts(ui).join('、')}。`;
 }
-
