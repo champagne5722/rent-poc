@@ -94,6 +94,11 @@
       "module": "src/lib/pg/with-tx-contract.ts、org-membership.guard.test.ts、case-member-staff-gate.guard.test.ts，src/lib/case-store/member-relations.guard.test.ts，src/app/api/contracts/contracts.legacy-signing.route.test.ts",
       "status": "modify",
       "conflict_notes": "#1799 與 #1802 帶來的測試，只加登記、案例與資料放入的時點：0611 的姓名函式登記進成員資格的守門；with-tx 的共用契約補 4 項 app.home_org_id；上線前簽署資料的測試改在 0610 之前的結構放入，再依序套完，因為 0611 之後帳戶不能同時有當事人與姓名。沒有刪掉任何斷言。"
+    },
+    {
+      "module": ".github/workflows/ci-deploy.yml",
+      "status": "modify",
+      "conflict_notes": "完整測試每一片的時間上限從 20 分鐘改成 30 分鐘，只改一行（主控 2026-12-31 同意）。跑哪些測試與片數不變。把最重的三個檔分到不同片另外處理。"
     }
   ],
   "knowledge_citations": [
