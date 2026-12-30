@@ -48,14 +48,14 @@ describe('ESLint 新規則', () => {
   });
 
   it('withTx 的 callback 內直接 fetch 或開計時器被擋', async () => {
-    const fetchCode = `import { withTx } from '@/lib/pg/database';\nexport const f = () => withTx({ kind: 'control' }, async () => { await fetch('https://example.com'); });`;
-    const timerCode = `import { withTx } from '@/lib/pg/database';\nexport const f = () => withTx({ kind: 'control' }, async () => { setTimeout(() => undefined, 1); });`;
+    const fetchCode = `import { withTx } from '@/lib/pg/test-tx';\nexport const f = () => withTx({ kind: 'control' }, async () => { await fetch('https://example.com'); });`;
+    const timerCode = `import { withTx } from '@/lib/pg/test-tx';\nexport const f = () => withTx({ kind: 'control' }, async () => { setTimeout(() => undefined, 1); });`;
     expect(await rulesFlagged(fetchCode, LIB)).toContain('no-restricted-syntax');
     expect(await rulesFlagged(timerCode, LIB)).toContain('no-restricted-syntax');
   });
 
   it('withTx 的 callback 內直接做 fs 操作被擋', async () => {
-    const code = `import fs from 'fs';\nimport { withTx } from '@/lib/pg/database';\nexport const f = () => withTx({ kind: 'control' }, async () => { await fs.promises.readFile('x'); });`;
+    const code = `import fs from 'fs';\nimport { withTx } from '@/lib/pg/test-tx';\nexport const f = () => withTx({ kind: 'control' }, async () => { await fs.promises.readFile('x'); });`;
     expect(await rulesFlagged(code, LIB)).toContain('no-restricted-syntax');
   });
 

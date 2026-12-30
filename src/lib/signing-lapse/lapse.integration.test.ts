@@ -9,7 +9,7 @@ import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract, getContractRelations, listContractEvents } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { shortUlid } from '../pg/ulid';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
@@ -26,6 +26,7 @@ import { createSigningModule } from '../signing-module/module';
 import type { SigningProvider } from '../signing-module/provider';
 import type { ContractFields, ContractRoutingConditions, SignatureField } from '../types';
 import { listSigningLapses } from './repository';
+import { unattendedOrg } from '../pg/with-tx';
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -79,7 +80,7 @@ const insideTransaction = () =>
   });
 
 const dbForA = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

@@ -6,7 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract, listContractEvents } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
@@ -19,6 +19,7 @@ import type { SigningProvider } from '../signing-module/provider';
 import { listSignatureRecords } from '../signature-records/repository';
 import { assignOnTestCase } from './case-seat-test-kit';
 import { loadSendInputs, prepareContractSend } from './send';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 整合測試：走簽署模組介面，配 Mock adapter，三位簽署人從送簽走到完成（MIL-69）。
 // 資料庫是 PGlite（MIL-85），執業人員資料來自 seed adapter。
@@ -97,7 +98,7 @@ const recordsOf = (id: string) => inA((tx) => listSignatureRecords(tx, id));
 
 function moduleWith(provider: SigningProvider = createMockProvider()) {
   const db: SigningDb = {
-    requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+    requestOrg: async () => unattendedOrg(kit.orgA),
     inOrg: (ctx, fn) => withTx(ctx, fn),
     inControl: (fn) => withTx({ kind: 'control' }, fn),
   };

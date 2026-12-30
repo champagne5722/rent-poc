@@ -7,7 +7,7 @@ import { bindAccessContext } from '../authorize';
 import { setReviewDelivery } from '../contracts';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import type { OrgTx } from '../pg/with-tx';
 import { nextAnchorKey, setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { createProxyRequest } from '../proxy-requests/repository';

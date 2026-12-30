@@ -4,7 +4,7 @@ import { GET as tenantCase } from '@/app/api/tenant/cases/[id]/route';
 import { GET as tenantSignedPdf } from '@/app/api/tenant/cases/[id]/signed-pdf/route';
 import { GET as tenantCases } from '@/app/api/tenant/cases/route';
 import { copyContractAsDraft, createContract, getContract } from '../contracts';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAsContext } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';

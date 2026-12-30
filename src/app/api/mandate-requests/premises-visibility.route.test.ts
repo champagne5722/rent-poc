@@ -14,7 +14,7 @@ import {
   type OwnerAccount,
   type PracticeKit,
 } from '@/lib/mandate-requests/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getPremises, PUT as putPremises } from '../properties/[id]/premises/route';
 import { PUT as putProperty } from '../properties/[id]/route';

@@ -7,7 +7,7 @@ import type { OrgCode } from '../codes';
 import { addDays, type SpecDate } from '../dates';
 import { ensureOrg, ensureVerifiedProperty, type OwnerSpec } from './acceptance';
 import { advanceContract } from './case-flow';
-import { record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
+import { adminContextOf, record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
 import { seedSigningFor } from './signing';
 
 // 示範資料的續約（#1475）：一件快到期的租賃自管案件，與它的續約草稿。屋主照正式介面註冊（同部署後驗收的組織，acceptance.ts），
@@ -31,7 +31,7 @@ const HOST_CODE = 'RNW' as OrgCode;
 
 const taipeiDate = (at: Date) => taipeiDateOf(at) as SpecDate;
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
-const orgCtxOf = (org: OrgHandle) => ({ kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId });
+const orgCtxOf = (org: OrgHandle) => adminContextOf(org);
 
 /** 種子計畫用的案件紀錄：只有建立日與主辦，送簽與簽署的時間由 planOf 從建立日推算。 */
 function planRec(createdOn: SpecDate): CaseRec {

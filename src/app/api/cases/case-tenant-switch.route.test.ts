@@ -10,7 +10,7 @@ import { loadContractWizard } from '@/lib/contract-wizard-load';
 import { getContract } from '@/lib/contracts';
 import { DATA_DIR } from '@/lib/db';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { newUlid } from '@/lib/pg/ulid';

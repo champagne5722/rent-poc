@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { getDepositLedger, listPeriods } from '@/lib/case-ledger';
 import { getCase, listCaseEvents, listCaseMembers } from '@/lib/case-store';
 import { DATA_DIR } from '@/lib/db';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { verifyProperty } from '@/lib/ownership/test-kit';
 import { actAs, actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { POST as advance } from '../mock/advance/route';
