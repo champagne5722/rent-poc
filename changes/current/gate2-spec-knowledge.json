@@ -58,23 +58,23 @@
     {
       "rule_id": "DESIGN-SSOT-01",
       "file_path": "DESIGN.md",
-      "recorded_sha256": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d"
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
     },
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4"
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
     },
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "dc57184de5cb310ae6102b3bd2f4ba1ce4ae38932ef4ec9982ee0bd398f834c7"
+      "recorded_sha256": "5ca941bf766432a1b4b172a2fb6e05d61e942af3183f06d9d10a429cc3300f09"
     }
   ],
   "p1_p2_knowledge_baseline": {
-    "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
-    "GLOSSARY.md": "dc57184de5cb310ae6102b3bd2f4ba1ce4ae38932ef4ec9982ee0bd398f834c7"
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "5ca941bf766432a1b4b172a2fb6e05d61e942af3183f06d9d10a429cc3300f09"
   },
   "triggers_external_benchmark": true,
   "skip_reason": "",
