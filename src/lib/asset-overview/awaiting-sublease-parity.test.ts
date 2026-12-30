@@ -9,7 +9,7 @@ import { buildLiveAssetRows } from '../asset-list/live-rows';
 import type { PropertyAssetRow } from '../asset-list/row';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { toDbContext, type RequestContext } from '../request-context';
 import { taipeiDateOf } from '../review-period';

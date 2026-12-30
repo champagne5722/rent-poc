@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pgDriver } from '../../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../../pg/pg-database-kit';
 import { newUlid } from '../../pg/ulid';
-import { createWithTx, type DbContext } from '../../pg/with-tx';
+import { createWithTx, type LooseDbContext } from '../../pg/with-tx';
 import { appendAudit } from '../append';
 
 // 錨定函式只准沒有組織脈絡的 job 呼叫（MIL-89）。
@@ -23,7 +23,7 @@ describe.skipIf(!adminUrl)('錨定函式的呼叫脈絡（真實 PostgreSQL）',
     anchor: `SELECT audit.record_anchor(now(), 'mock', repeat('a', 64), 'r', now(), '[]'::jsonb)`,
   } as const;
 
-  const call = (ctx: DbContext, sql: string) => withTx()(ctx, (tx) => tx.query<Record<string, unknown>>(sql));
+  const call = (ctx: LooseDbContext, sql: string) => withTx()(ctx, (tx) => tx.query<Record<string, unknown>>(sql));
 
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 1);

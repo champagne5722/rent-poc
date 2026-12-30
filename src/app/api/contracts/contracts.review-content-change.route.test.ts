@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContract, getContract, saveDraft, setDraftSigningMethod, setReviewDelivery } from '@/lib/contracts';
 import { DATA_DIR } from '@/lib/db';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { setSeedClock } from '@/lib/pg/seed-clock';
 import type { OrgTx } from '@/lib/pg/with-tx';

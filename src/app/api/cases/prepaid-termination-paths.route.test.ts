@@ -6,7 +6,7 @@ import { confirmReceipt } from '@/lib/ledger/receipts';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { LEDGER_TEST_TERMS, ledgerFacts, recordMoveOutCancelled, recordMoveOutEvent, recordMoveOutStarted, withLegacyEvents } from '@/lib/pg/ledger-test-kit';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';

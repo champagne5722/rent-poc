@@ -11,7 +11,7 @@ import { getProperty } from '../../../properties';
 import type { InquiryRec, ListingRec } from '../listings';
 import type { AccountEmail } from '../codes';
 import { demoDescriptionFor, demoPhotoBytes } from './listing-photos';
-import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
+import { accountOf, adminContextOf, blocked, memberContextOf, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 刊登、照片、詢問與看屋時間（build-order：listings、inquiries）。
@@ -47,9 +47,11 @@ export async function seedListing(ctx: SeedCtx, rec: ListingRec): Promise<void> 
   const at = noon(rec.publishedOn);
   const actorEmail: AccountEmail | undefined = rec.designatedBroker;
   const actor = actorEmail ? accountOf(ctx, actorEmail) : org.admin;
+  // 指定的經紀人員不一定是管理員：角色讀資料庫現在的值
+  const actorCtx = actorEmail ? await memberContextOf(org.orgId, actor.partyId) : adminContextOf(org);
   const input = listingInputOf(ctx, rec);
   if (!input) throw new Error(`${rec.code} 內容不合格`);
-  const outcome = await withTx({ kind: 'org', orgId: org.orgId, partyId: actor.partyId }, async (tx) => {
+  const outcome = await withTx(actorCtx, async (tx) => {
     // 刊登資格讀案件的狀態：時鐘撥到公開日（ADR-0115 第 4 點）
     await setSeedClock(tx, at);
     // 同一個租賃單位的刊登依公開日由舊到新，第 n 筆對應第 n 個。已下架的舊刊登之後可能再有新的
@@ -79,12 +81,12 @@ export async function seedListing(ctx: SeedCtx, rec: ListingRec): Promise<void> 
   record(ctx, `刊登：${rec.code}`, outcome.kind === 'created');
   // 照片：公開的 LS-01 到 LS-05 是 Pexels 的實景照片，下架的 LS-06 到 LS-08 是程式產生的平面示意圖（listing-photos.ts）。都經過正式的重新編碼與存檔
   const listingId = ctx.listings.get(rec.code)!;
-  const have = await withTx({ kind: 'org', orgId: org.orgId, partyId: actor.partyId }, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.listing_photos WHERE listing_id = $1', [listingId])).rows[0].n);
+  const have = await withTx(actorCtx, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.listing_photos WHERE listing_id = $1', [listingId])).rows[0].n);
   for (let i = have; i < rec.photoCount; i += 1) {
     const rendered = await renderListingPhoto(await demoPhotoBytes(rec.code, i));
     if (!rendered.ok) throw new Error(`${rec.code} 第 ${i + 1} 張照片處理失敗：${rendered.error}`);
     const stored = await storeListingPhoto(store, org.orgId, listingId, { card: rendered.card, full: rendered.full });
-    const added = await withTx({ kind: 'org', orgId: org.orgId, partyId: actor.partyId }, (tx) => addListingPhoto(tx, listingId, stored));
+    const added = await withTx(actorCtx, (tx) => addListingPhoto(tx, listingId, stored));
     if (!added.ok) throw new Error(`${rec.code} 第 ${i + 1} 張照片寫入失敗：${added.reason}`);
   }
   record(ctx, `刊登照片：${rec.code}（${rec.photoCount} 張）`, have < rec.photoCount);
@@ -102,7 +104,7 @@ export async function seedInquiry(ctx: SeedCtx, rec: InquiryRec): Promise<void> 
   const { email } = rec;
   const phone = rec.phone.replace(/-/g, '');
   const receivedAt = new Date(`${rec.receivedOn}T${String(9 + (Number(rec.code.slice(3)) % 8)).padStart(2, '0')}:00:00+08:00`);
-  const existing = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
+  const existing = await withTx(adminContextOf(org), async (tx) =>
     (await tx.query<{ id: string }>('SELECT id FROM org.listing_inquiries WHERE listing_id = $1 AND phone = $2 AND created_at = $3 LIMIT 1', [listingId, phone, receivedAt.toISOString()])).rows[0]?.id ?? null,
   );
   let inquiryId = existing;
@@ -112,12 +114,12 @@ export async function seedInquiry(ctx: SeedCtx, rec: InquiryRec): Promise<void> 
   if ('viewing' in rec && rec.viewing) {
     const parsed = parseViewingInput({ viewing_at: `${rec.viewing.on}T${rec.viewing.time}:00+08:00`, viewing_place: rec.viewing.place }, ctx.now);
     if (!parsed.ok) throw new Error(`${rec.code} 看屋時間不合格：${JSON.stringify(parsed.errors)}`);
-    const done = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, (tx) => setInquiryViewing(tx, inquiryId!, parsed.value));
+    const done = await withTx(adminContextOf(org), (tx) => setInquiryViewing(tx, inquiryId!, parsed.value));
     if (done.kind !== 'ok') throw new Error(`${rec.code} 看屋時間寫入失敗：${done.kind}`);
     record(ctx, `看屋時間：${rec.code}`, done.change !== 'none');
   }
   // 規格的狀態：已聯絡與已結束由刊登者手動設定（看屋時間設定時已是已聯絡）。已擬約由擬約帶入
   if (rec.status === 'closed' || (rec.status === 'contacted' && !('viewing' in rec && rec.viewing))) {
-    await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, (tx) => setInquiryStatus(tx, inquiryId!, rec.status as 'closed' | 'contacted'));
+    await withTx(adminContextOf(org), (tx) => setInquiryStatus(tx, inquiryId!, rec.status as 'closed' | 'contacted'));
   }
 }

@@ -8,7 +8,7 @@ import { getContract } from '../contracts';
 import { sha256Hex, type FileStore } from '../file-store';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { parseObjectKey } from '../file-store/object-key';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -18,6 +18,7 @@ import { createMockProvider } from './mock-adapter';
 import { createSigningModule } from './module';
 import { OUTBOX_MAX_RETRIES } from './outbox';
 import type { SignableDocument, Signer, SigningProvider } from './provider';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 文件保存走 FileStore 與 outbox（MIL-87，ADR-0020）。走簽署模組介面，PGlite 加本機 FileStore。
 
@@ -44,7 +45,7 @@ afterEach(() => {
 const inOrg = <T,>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
 
 const dbFor = (orgId: string): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId }),
+  requestOrg: async () => unattendedOrg(orgId),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });
@@ -317,13 +318,13 @@ describe('保存走 outbox', () => {
 });
 
 describe('下載與補抓行為不變', () => {
-  it('檔案被刪掉時當場補抓一次', async () => {
+  it('檔案被刪掉時當場補抓一次，缺的種類一起補', async () => {
     const download = vi.fn(async (ref: string, kind: string) => bytesOf(`${kind}-of-${ref}`));
     const { subject, signing } = await completed(completedProvider('task-1', { downloadFile: download }));
     fs.rmSync(path.join(dataDir, 'org'), { recursive: true, force: true });
 
     expect(textOf((await signing.downloadFile(subject, 'signed_pdf')).bytes)).toBe('signed_pdf-of-task-1');
-    expect(download).toHaveBeenCalledTimes(3);
+    expect(download).toHaveBeenCalledTimes(4);
   });
 
   it('檔案內容與紀錄的 SHA-256 不符時，視為未保存並重新取得', async () => {

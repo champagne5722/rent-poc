@@ -1,6 +1,6 @@
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import { newUlid } from './ulid';
-import type { DbContext, OrgTx } from './with-tx';
+import type { LooseDbContext, OrgTx } from './with-tx';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   REGISTRY_FUNCTION_CASES,
@@ -332,7 +332,7 @@ describe('直接查詢某個證書鍵在別家有沒有在職（MIL-186）：一
   // 沒有 employment_exclusivity_facts 函式，專任判定只在 submit_practitioner 與 create_employment 內讀別家的任職。
   // 寫入路徑的探測測試在 exclusivity-disclosure.test.ts。殘餘風險（待法務確認）寫在 README 的「殘餘風險」。
   const key = (serial: string) => `rental_housing_manager:112:內授營:${serial}`;
-  const probe = async (ctx: DbContext, certificateKey: string) => {
+  const probe = async (ctx: LooseDbContext, certificateKey: string) => {
     try {
       await withTx(ctx, (tx) => (tx as OrgTx).query('SELECT * FROM registry.employment_exclusivity_facts($1)', [certificateKey]));
       return { rejected: false as const };

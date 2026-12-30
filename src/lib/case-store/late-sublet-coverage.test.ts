@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { authorize, bindAccessContext, Forbidden } from '../authorize';
 import { getContract } from '../contracts';
 import { loadListingEligibility } from '../listings/eligibility';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import type { OrgTx } from '../pg/with-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';

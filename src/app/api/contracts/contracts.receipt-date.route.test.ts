@@ -7,7 +7,7 @@ import { DATA_DIR } from '@/lib/db';
 import { getFileStore } from '@/lib/file-store';
 import { verifyProperty } from '@/lib/ownership/test-kit';
 import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { insertRawReceipt } from '@/lib/pg/receipt-limits-test-kit';
 import { actAs, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';

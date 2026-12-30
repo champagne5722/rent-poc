@@ -9,7 +9,7 @@ import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg
 import { DATA_DIR } from '@/lib/db';
 import { roster, row } from '@/lib/ownership/outcome-cases';
 import { verifyProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
