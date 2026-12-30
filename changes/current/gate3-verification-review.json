@@ -60,8 +60,8 @@
     },
     {
       "item": "完整 ci-deploy（手動執行，不部署）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "第八次併入 dev（#1721）之後的完整 CI 還沒有通過的結果。對 6312eb12 的那一次（52775617798）在 #1793 的守門失敗（PE-RENT-124），已改；對 a1480368 的那一次（https://github.com/champagne5722/rent-poc/actions/runs/52782215275）有一項並行測試失敗：測試模擬入帳時用了 #1784 之前的上鎖順序，自己製造互等（PE-RENT-125），已改測試，正式程式沒有改。修正後重新啟動。併入之前最後一次通過的是 4ff5d11f（https://github.com/champagne5722/rent-poc/actions/runs/52587081876），那一版已含 #1784，所以那一次的通過有一項是靠時間，不能當成這一項的證據"
+      "status": "verified",
+      "proof_ref": "1f8cbf65（八次併入 dev 之後，含 #1784、#1709、#1721）全部通過：plan、static、test 十二組、usability、slop、image、check 都成功；check 回報真實 PostgreSQL 的測試 12 份報告、106 個檔案、2085 個測試通過、沒有跳過（https://github.com/champagne5722/rent-poc/actions/runs/52785188597）。型別檢查也在這一次通過（本機被記憶體排程收掉）。這是第十一次手動執行。併入 #1721 之後前兩次各有一項失敗、由實作端取消：6312eb12（52775617798）是 #1793 的守門掃到跨組織寫帳的兩行（PE-RENT-124），a1480368（52782215275）是一項並行測試沿用 #1784 之前的上鎖順序而自己製造互等（PE-RENT-125）。4ff5d11f 那一次（52587081876）雖然全部通過，其中那項並行測試是靠時間通過的，不當成證據；1f8cbf65 這一次那項測試另外斷言沒有被接住的錯誤。1f8cbf65 之後只改 changes/"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定時先不動，並告訴屋主原因與下一步。這一版不等單方終止，能自己先上；單方終止併入時只要接一個函式。",
@@ -165,8 +165,8 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "第八次併入 dev（#1721）之後的完整 CI 還沒有通過的結果。npm run verify 在本機只在併入 dev 之前的 4e3c9f4 跑到結束（整體沒有通過，腳本測試那一段受本機環境限制）。這次合併後本機的型別檢查被記憶體排程收掉（用了 3154 MB，上限 3072 MB），照規定不重跑，型別由 CI 驗；修正後這一件的測試加全專案 39 個守門類與 lint 類測試檔在真實 PostgreSQL 16 跑過：43 個檔、1068 通過、4 跳過、3 待補、0 失敗",
-      "status": "pending_stage2"
+      "delivered_evidence": "完整 CI 全部通過（https://github.com/champagne5722/rent-poc/actions/runs/52785188597，commit 1f8cbf65，八次併入 dev 之後）。npm run verify 在本機只在併入 dev 之前的 4e3c9f4 跑到結束，整體沒有通過（型別檢查、測試、lint 三段通過，腳本測試那一段受本機環境限制）。併入 #1721 之後本機的型別檢查被記憶體排程收掉（3154 MB，上限 3072 MB），照規定不重跑；本機另外跑了相關目錄的測試（173 個檔、3626 通過）與這一件的測試加全專案 39 個守門類測試檔（43 個檔、1068 通過），沒有再跑整套 verify，由 CI 驗",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "另一家模型盲審通過",
