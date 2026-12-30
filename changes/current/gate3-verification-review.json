@@ -66,7 +66,7 @@
     {
       "item": "完整 ci-deploy，不部署",
       "status": "verified",
-      "proof_ref": "最後一輪：手動執行（workflow_dispatch）52586283660，commit 71b9661（已併入 dev 7a510568，含 #1805 預收租金與終止）：全部通過。12 片測試 28,835 項通過、0 失敗、9 項略過；真實 PostgreSQL 12 份報告、103 個檔、2,041 項通過、沒有跳過；static、usability、image、slop、check 通過；deploy、acceptance、refill 略過。併入 #1805 時 move-out.ts 兩邊都在檔尾加東西，兩個都留；#1805 的 case-settlement.route.test.ts 有一項在請求處理到一半時模擬別人的寫入，被半套寫入檢查擋下，用 asAnotherRequest 包起來。之前的幾輪：52425451107（e2e2703）全部通過；52290615232（85a85a7）全部通過；52286712448（85a85a7）12 片測試全過，usability 有 1 支端到端測試在登入輔助步驟逾時，同一個 commit 的另外兩輪都通過，依據寫在 PR 留言；52270142473（f23d181）全部通過。紀錄裡確認新測試有跑：三支出口守門 34、43、17 項，exit-walk-test-kit 10 項，half-write-test-kit 26 項，claim-concurrent 2 項"
+      "proof_ref": "最後一輪：手動觸發（workflow_dispatch）52719785893，commit b306fbf（已併入 dev 815d7572，含 #1805 預收租金與終止、#1709 資產原型）：全部通過。12 片測試 29,129 項通過、0 失敗、9 項略過；真實 PostgreSQL 12 份報告、103 個檔、2,041 項通過、沒有跳過；static、usability、image、slop、check 通過；deploy、acceptance、refill 略過。併入 #1805 時 move-out.ts 兩邊都在檔尾加東西，兩個都留；#1805 的 case-settlement.route.test.ts 有一項在請求處理到一半時模擬別人的寫入，被半套寫入檢查擋下，用 asAnotherRequest 包起來。之前的幾輪：52586283660（71b9661）、52425451107（e2e2703）、52290615232（85a85a7）、52270142473（f23d181）全部通過；52286712448（85a85a7）12 片測試全過，usability 有 1 支端到端測試在登入輔助步驟逾時，同一個 commit 的另外兩輪都通過，依據寫在 PR 留言。紀錄裡確認新測試有跑：三支出口守門 34、43、17 項，exit-walk-test-kit 10 項，half-write-test-kit 26 項，claim-concurrent 2 項"
     },
     {
       "item": "真實的兩條連線並行、沒有被任何測試走到的 4xx 路徑、route 丟例外之後留下的寫入、檔案與外部服務的寫入",
@@ -86,7 +86,7 @@
     {
       "item": "已經卡住的案件在點交頁有按得到的出口",
       "status": "verified",
-      "proof_ref": "CaseMoveOutReevaluate.tsx 與 CaseMoveOutReevaluate.test.ts、CaseHandover.test.ts；截圖 docs/ui/1720（元件層：真實元件與樣式，API 用固定回應，不是整個系統）"
+      "proof_ref": "CaseMoveOutReevaluate.tsx 與 CaseMoveOutReevaluate.test.ts、CaseHandover.test.ts。docs/ui/1720 的兩張截圖是手寫一頁渲染真實元件後截的，不符合 DESIGN.md 在 2026-12-29 加的規定（給使用者看的樣本必須從原型頁產生），只能當工程佐證，不得當成給使用者認可的樣本；從原型頁或真實系統重新截還沒做"
     },
     {
       "item": "半套寫入檢查抓得到丟例外與回應之後才提交的寫入",
@@ -125,7 +125,7 @@
     },
     {
       "ceo_requirement": "走進死路 1：既有卡住的案件也要有出口",
-      "delivered_evidence": "點交頁的「重新檢查」按鈕與 POST /api/cases/[id]/move-out/reevaluate；前提不足時寫明還缺什麼。截圖 docs/ui/1720 是元件層的畫面，整個系統跑起來的樣子沒有驗",
+      "delivered_evidence": "點交頁的「重新檢查」按鈕與 POST /api/cases/[id]/move-out/reevaluate；前提不足時寫明還缺什麼。docs/ui/1720 的截圖是手寫一頁渲染元件後截的，不符合 DESIGN.md 後來加的規定，只能當工程佐證；符合規定的截圖還沒有",
       "status": "honestly_limited"
     },
     {
@@ -165,7 +165,7 @@
     },
     {
       "ceo_requirement": "npm run verify 與手動的完整 CI（不部署）都跑，寫出 commit 與執行編號",
-      "delivered_evidence": "完整 CI：71b9661（已併入 dev 7a510568），執行編號 52586283660，全部通過：28,835 項通過、0 失敗；真實 PostgreSQL 2,041 項、沒有跳過。更早的 52286712448 有 1 支端到端測試逾時，照實列出。npm run verify 在 f23d181 跑：typecheck、vitest、lint 通過，node 測試那一段在這個容器起不來（Node 版本），整個指令結束碼 1；併入 dev 之後沒有重跑",
+      "delivered_evidence": "完整 CI：b306fbf（已併入 dev 815d7572），手動觸發的編號 52719785893，全部通過：29,129 項通過、0 失敗；真實 PostgreSQL 2,041 項、沒有跳過。更早的 52286712448 有 1 支端到端測試逾時，照實列出。npm run verify 在 f23d181 跑：typecheck、vitest、lint 通過，node 測試那一段在這個容器起不來（Node 版本），整個指令結束碼 1；併入 dev 之後沒有重跑",
       "status": "honestly_limited"
     },
     {
