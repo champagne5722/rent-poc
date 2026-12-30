@@ -5,7 +5,7 @@ import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
 import type { CaseCode } from '../codes';
 import type { LeaseCase, SubleaseCase } from '../cases';
-import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
+import { accountOf, adminContextOf, blocked, memberContextOf, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 租賃與轉租案件（build-order：cases_downstream、contracts_state）。
@@ -29,7 +29,8 @@ async function createDownstream(ctx: SeedCtx, rec: Downstream): Promise<string> 
   const inquiryLister = inquirySource ? ctx.data.listings.find((l) => l.code === inquirySource.listing)?.lister : undefined;
   const inquiryId = inquirySource && inquiryLister === rec.host ? ctx.inquiries.get(inquirySource.code) : undefined;
   const hasPracticeEntity = ctx.data.organizations.find((o) => o.code === rec.host)!.side === 'operator';
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: actor.partyId }, async (tx) => {
+  // 承辦人不一定是管理員：角色讀資料庫現在的值
+  return withTx(await memberContextOf(org.orgId, actor.partyId), async (tx) => {
     // 讀取當下判定的規則（申請有效期、委託是否生效）用建立日的時間
     await setSeedClock(tx, at);
     // 與 route 同一個核心（lib/contracts/create-draft.ts）：案件、居間連結、合約草稿與詢問擬約都在裡面，種子不複製建案邏輯。
@@ -79,7 +80,7 @@ export async function seedDownstreamCase(ctx: SeedCtx, rec: Downstream): Promise
   // 同一組織在同一租賃單位的同種案件，依建立日由舊到新，第 n 件對應第 n 筆
   const sameUnit = all.filter((l) => l.host === rec.host && l.kind === rec.kind && l.units[0] === rec.units[0]);
   const order = sameUnit.findIndex((l) => l.code === rec.code);
-  const existing = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
+  const existing = await withTx(adminContextOf(org), async (tx) =>
     (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = $1 AND rental_unit_id = $2 ORDER BY created_at, id`, [rec.kind, unit.unitId])).rows.map((r) => r.id),
   );
   let caseId = existing[order] ?? null;

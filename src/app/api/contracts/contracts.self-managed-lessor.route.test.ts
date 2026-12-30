@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { DATA_DIR } from '@/lib/db';
 import { INQUIRY_NOTICE_VERSION } from '@/lib/inquiries';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { POST as createListing } from '../properties/[id]/listing/route';
 import { POST as publish } from '../listings/[id]/publish/route';

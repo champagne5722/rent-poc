@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pgDriver } from './drivers';
-import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
+import { createPgTestDatabase, markCaseSourcedPg, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
@@ -68,6 +68,8 @@ describe.skipIf(!adminUrl)('屋主在包租案件與轉租案件的讀取（真�
         [id, practiceOrg, caseKind],
       );
     }
+    // 包租案件來自已接受的申請：出租人才是屋主本人（migration 0610）
+    await markCaseSourcedPg(o, masterCase);
     for (const [id, caseId] of [
       [masterContract, masterCase],
       [subContract, subCase],

@@ -13,7 +13,7 @@ import {
   REKEY_LOCKED_WHILE_PENDING_MESSAGE,
   VERIFIED_NOTE,
 } from '@/lib/ownership/messages';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { EVIDENCE_MAX_BYTES } from '@/lib/practice-entities';
 import { actAs, actAsContext, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';

@@ -12,7 +12,7 @@ import { parseObjectKey, type FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { createInspection } from '../../inspection-records';
 import { registerPaymentAccount } from '../../payment-accounts';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { OrgTx } from '../../pg/with-tx';
 import { createDottedSignProvider, type DottedSignRequest } from '../../signing-module/dottedsign-adapter';

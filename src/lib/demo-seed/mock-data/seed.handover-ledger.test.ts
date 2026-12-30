@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyChain } from '../../audit';
 import { parseObjectKey } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { CaseRec, LeaseCase, SubleaseCase } from './cases';
 import type { CaseCode } from './codes';

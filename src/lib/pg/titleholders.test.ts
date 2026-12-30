@@ -15,7 +15,7 @@ import {
   type OwnerQuery,
 } from '../titleholders/test-kit';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { asRole, createTestDb, PAST_MEMBERSHIP_CHECK, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
@@ -70,6 +70,8 @@ beforeEach(async () => {
 });
 
 const as = <T>(orgId: string, partyId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId, partyId }, fn);
+/** 不是這個組織的成員，而且走過了 withTx 的確認：測資料庫函式自己也會擋。 */
+const asNonMember = <T>(orgId: string, partyId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId, partyId, ...PAST_MEMBERSHIP_CHECK }, fn);
 const asAdminA = <T>(fn: (tx: OrgTx) => Promise<T>) => as(orgA, adminA.party, fn);
 const asAdminB = <T>(fn: (tx: OrgTx) => Promise<T>) => as(orgB, adminB.party, fn);
 const asOperatorIn = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, userId = operator.user) =>
@@ -231,8 +233,8 @@ describe('建立與修改（組織來源）', () => {
     const callers: ReadonlyArray<[string, <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>]> = [
       ['業務', (fn) => as(orgA, staffA.party, fn)],
       ['唯讀', (fn) => as(orgA, viewerA.party, fn)],
-      ['別組織的管理員冒用甲方脈絡', (fn) => as(orgA, adminB.party, fn)],
-      ['沒有成員身分', (fn) => as(orgA, outsider.party, fn)],
+      ['別組織的管理員冒用甲方脈絡', (fn) => asNonMember(orgA, adminB.party, fn)],
+      ['沒有成員身分', (fn) => asNonMember(orgA, outsider.party, fn)],
       ['營運者', (fn) => asOperatorIn(orgA, fn)],
     ];
     for (const [label, run] of callers) {
@@ -403,8 +405,8 @@ describe('讀取與跨組織隔離', () => {
 
   it('沒有成員身分的人、不是平台成員的營運者脈絡被拒（42501）', async () => {
     const mine = await asAdminA(async (tx) => (await createTitleholder(tx)).id);
-    await expect(as(orgA, outsider.party, (tx) => listTitleholders(tx))).rejects.toMatchObject({ code: '42501' });
-    await expect(as(orgA, outsider.party, (tx) => getTitleholder(tx, mine))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(orgA, outsider.party, (tx) => listTitleholders(tx))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(orgA, outsider.party, (tx) => getTitleholder(tx, mine))).rejects.toMatchObject({ code: '42501' });
     // 甲方管理員的使用者編號冒充營運者：不是平台組織的成員
     await expect(asOperatorIn(orgA, (tx) => getTitleholder(tx, mine), adminA.user)).rejects.toMatchObject({ code: '42501' });
     await expect(asOperatorIn(orgA, (tx) => listTitleholders(tx), adminA.user)).rejects.toMatchObject({ code: '42501' });

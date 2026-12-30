@@ -5,7 +5,7 @@ import { verifyChain } from '../audit/verify';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { assignOrgForm, convertOrgForm, readManagerCapability, readManagerScope, readOrgForm } from '../org-form/test-kit';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { asRole, createTestDb, PAST_MEMBERSHIP_CHECK, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
@@ -85,6 +85,8 @@ beforeEach(async () => {
 });
 
 const as = <T>(orgId: string, partyId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId, partyId }, fn);
+/** 不是這個組織的成員，而且走過了 withTx 的確認：測資料庫函式自己也會擋。 */
+const asNonMember = <T>(orgId: string, partyId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId, partyId, ...PAST_MEMBERSHIP_CHECK }, fn);
 const asOwnerAdmin = <T>(fn: (tx: OrgTx) => Promise<T>) => as(ownerOrg, people.ownerAdmin.party, fn);
 const asOperatorIn = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) =>
   withTx({ kind: 'operator', operatorId: people.operator.user, orgId, ticketId: 'desk:test' }, (tx) => fn(tx as OrgTx));
@@ -163,8 +165,8 @@ describe('型態指派', () => {
   it('非管理員、營運者脈絡被拒（42501）', async () => {
     await expect(as(ownerOrg, people.ownerStaff.party, (tx) => assignOrgForm(tx, 'individual'))).rejects.toMatchObject({ code: '42501' });
     await expect(as(ownerOrg, people.ownerViewer.party, (tx) => assignOrgForm(tx, 'individual'))).rejects.toMatchObject({ code: '42501' });
-    await expect(as(ownerOrg, people.outsider.party, (tx) => assignOrgForm(tx, 'individual'))).rejects.toMatchObject({ code: '42501' });
-    await expect(as(ownerOrg, people.otherAdmin.party, (tx) => assignOrgForm(tx, 'individual'))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(ownerOrg, people.outsider.party, (tx) => assignOrgForm(tx, 'individual'))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(ownerOrg, people.otherAdmin.party, (tx) => assignOrgForm(tx, 'individual'))).rejects.toMatchObject({ code: '42501' });
     await expect(asOperatorIn(ownerOrg, (tx) => assignOrgForm(tx, 'individual'))).rejects.toMatchObject({ code: '42501' });
     expect(await orgRow(ownerOrg)).toMatchObject({ org_form: null });
   });
@@ -267,7 +269,7 @@ describe('型態轉換', () => {
   it('非管理員、營運者脈絡被拒（42501），平台組織不適用', async () => {
     await expect(as(ownerOrg, people.ownerStaff.party, (tx) => convertOrgForm(tx, 'family'))).rejects.toMatchObject({ code: '42501' });
     await expect(as(ownerOrg, people.ownerViewer.party, (tx) => convertOrgForm(tx, 'family'))).rejects.toMatchObject({ code: '42501' });
-    await expect(as(ownerOrg, people.outsider.party, (tx) => convertOrgForm(tx, 'family'))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(ownerOrg, people.outsider.party, (tx) => convertOrgForm(tx, 'family'))).rejects.toMatchObject({ code: '42501' });
     await expect(asOperatorIn(ownerOrg, (tx) => convertOrgForm(tx, 'family'))).rejects.toMatchObject({ code: '42501' });
     expect(await as(PLATFORM_ORG_ID, people.operator.party, (tx) => convertOrgForm(tx, 'family'))).toEqual({ outcome: 'not_applicable', detail: null });
     expect(await orgRow(ownerOrg)).toMatchObject({ org_form: null, name: '屋主甲' });
@@ -301,8 +303,8 @@ describe('讀取型態', () => {
     for (const p of [people.ownerAdmin, people.ownerStaff, people.ownerViewer]) {
       expect(await as(ownerOrg, p.party, (tx) => readOrgForm(tx))).toBe('individual');
     }
-    await expect(as(ownerOrg, people.outsider.party, (tx) => readOrgForm(tx))).rejects.toMatchObject({ code: '42501' });
-    await expect(as(ownerOrg, people.otherAdmin.party, (tx) => readOrgForm(tx))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(ownerOrg, people.outsider.party, (tx) => readOrgForm(tx))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(ownerOrg, people.otherAdmin.party, (tx) => readOrgForm(tx))).rejects.toMatchObject({ code: '42501' });
     await expect(asOperatorIn(ownerOrg, (tx) => readOrgForm(tx))).rejects.toMatchObject({ code: '42501' });
   });
 });
@@ -373,8 +375,8 @@ describe('管理方能力與動作範圍', () => {
   });
 
   it('任一角色的成員讀得到，營運者脈絡與非成員被拒（42501）', async () => {
-    await expect(as(companyOrg, people.outsider.party, (tx) => readManagerCapability(tx))).rejects.toMatchObject({ code: '42501' });
-    await expect(as(companyOrg, people.outsider.party, (tx) => readManagerScope(tx))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(companyOrg, people.outsider.party, (tx) => readManagerCapability(tx))).rejects.toMatchObject({ code: '42501' });
+    await expect(asNonMember(companyOrg, people.outsider.party, (tx) => readManagerScope(tx))).rejects.toMatchObject({ code: '42501' });
     await expect(asOperatorIn(companyOrg, (tx) => readManagerCapability(tx))).rejects.toMatchObject({ code: '42501' });
     await expect(asOperatorIn(companyOrg, (tx) => readManagerScope(tx))).rejects.toMatchObject({ code: '42501' });
   });
