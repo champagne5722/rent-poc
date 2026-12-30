@@ -1,6 +1,7 @@
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { REGISTRATION_SUBMITTED_MESSAGE } from '@/lib/properties/registration-display';
+import { assetHomeOf } from './prototype-asset/pages';
 import { CASES_PROTOTYPE_HREF, PROTOTYPE_MARK, prototypeHref, prototypeShell } from './prototype-cases';
 
 // 還沒做原型的頁（#1354）：原型裡的連結照正式頁的網址接在 prototypes/ 後面（prototypeHref），到了這裡寫明「尚未製作」，給一條回去的路。
@@ -24,8 +25,19 @@ interface PendingPage {
 const TO_CASES = { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF };
 const TO_FORM = { label: '返回登錄物件', href: PROPERTY_NEW_HREF };
 
+/** 資產主頁與賣掉這棟連得到、還沒做的頁（#1709）。 */
+const ASSET_PAGES: Readonly<Record<string, string>> = { matters: '正在辦的事', money: '現金帳', 'money/new': '記一筆', docs: '文件', title: '登記', who: '登記誰在用', existing: '補登合約', rent: '合約', mandate: '委託' };
+/** properties/house-〈起點〉/…：回到同一個起點的資產主頁。其他網址回 null。 */
+function assetPageOf([segment = '', ...rest]: readonly string[]): PendingPage | null {
+  const home = assetHomeOf(segment);
+  const title = ASSET_PAGES[rest.join('/')] ?? ASSET_PAGES[rest[0] ?? ''];
+  return home && title ? { title, selected: 'properties', after: '資產主頁', back: { label: '返回資產主頁', href: home } } : null;
+}
+
 function pageOf(path: readonly string[]): PendingPage {
   const [first, ...rest] = path;
+  const asset = first === 'properties' ? assetPageOf(rest) : null;
+  if (asset) return asset;
   switch (first) {
     // 登錄物件送出成功後到那一份登錄申請（正式頁 /registrations/<id>）
     case 'registrations':
