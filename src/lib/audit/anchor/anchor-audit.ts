@@ -1,4 +1,4 @@
-import type { WithTx } from '../../pg/with-tx';
+import type { AppWithTx } from '../../pg/with-tx';
 import { consoleAuditLogger, type AuditLogger } from './audit-log';
 import { buildMerkleTree } from './merkle';
 import type { AnchorProvider } from './provider';
@@ -18,7 +18,7 @@ import { isSupersededError, listUnanchoredHeads, recordAnchor, recordAnchorFailu
 // - 時間由呼叫端傳入，這裡不讀時鐘。
 
 export interface AnchorAuditDeps {
-  withTx: WithTx;
+  withTx: AppWithTx;
   provider: AnchorProvider;
   logger?: AuditLogger;
 }

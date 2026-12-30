@@ -6,7 +6,7 @@ import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/ca
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { signCaseContract } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { GET as getAuditTrail } from '@/app/api/contracts/[id]/audit-trail/route';
 import { GET as getContractRoute } from '@/app/api/contracts/[id]/route';

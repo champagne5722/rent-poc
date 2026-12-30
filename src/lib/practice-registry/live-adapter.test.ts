@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { credentialStatusAt } from '../credential-status';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { LIVE_AT, setupLiveKit, type LiveKit } from './live-test-kit';

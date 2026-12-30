@@ -1,7 +1,7 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { pgliteDriver } from '../pg/drivers';
 import { createTestDb, type TestDb } from '../pg/test-harness';
-import { createWithTx, type OrgContext, type WithTx } from '../pg/with-tx';
+import { createWithTx, type LooseOrgContext, type WithTx } from '../pg/with-tx';
 
 // 稽核測試共用的工具。只給 *.test.ts 使用。
 
@@ -12,7 +12,7 @@ export const OPERATOR_X = '01JBKQ0000000000000000000X';
 /** 種子的平台組織，見 db/migrations/0010_accounts_and_audit.sql。 */
 export const PLATFORM_ORG = '00000000000000000000000001';
 
-export const orgCtx = (orgId: string): OrgContext => ({ kind: 'org', orgId });
+export const orgCtx = (orgId: string): LooseOrgContext => ({ kind: 'org', orgId });
 
 export interface AuditFixture {
   db: PGliteInterface;

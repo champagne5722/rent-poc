@@ -8,7 +8,7 @@ import { dispatchNotificationEmail, drainNotificationEmails } from '@/lib/notifi
 import { getReviewHeader } from '@/lib/ownership/desk';
 import { notify } from '@/lib/notifications/notify';
 import { parseObjectKey } from '@/lib/file-store';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { generateProxyCode } from '@/lib/proxy-requests/code';
 import { findProxyNoticeParagraphs, PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION, proxyNoticeParagraphsFor } from '@/lib/proxy-requests/texts';
 import {

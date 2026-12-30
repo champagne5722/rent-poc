@@ -17,6 +17,7 @@ import type { FileStore } from '../file-store';
 import { createHash } from 'node:crypto';
 import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { asRowOwner } from './boundary-suite';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 換手之後，承租人、排程、簽署回報與寄信做的事記在現在的經手方，前一手的稽核紀錄與站內通知沒有新的一筆（#1593）。
 // PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
@@ -111,7 +112,7 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
         subscribers: { contract: subscriber },
         files: {} as FileStore,
         db: {
-          requestOrg: async () => ({ kind: 'org', orgId: env.orgA }),
+          requestOrg: async () => unattendedOrg(env.orgA),
           inOrg: (ctx, fn) => env.withTx(ctx, fn),
           inControl: (fn) => env.withTx({ kind: 'control' }, fn),
         },

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { currentNoticeVersion } from '../consent';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import type { OrgTx } from '../pg/with-tx';
 import { endEmploymentFlow, recordConsentFlow, recordCredentialCheckFlow, registerCertificateFlow } from '../practitioners';
 import { getPractitionerMe } from '../practitioners/me';

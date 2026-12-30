@@ -11,7 +11,7 @@ import { POST as createRoute } from '@/app/api/contracts/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, nextAnchorKey, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';

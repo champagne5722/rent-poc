@@ -4,8 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { sha256Hex } from '@/lib/file-store';
-import { withTx } from '@/lib/pg/database';
 import { recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

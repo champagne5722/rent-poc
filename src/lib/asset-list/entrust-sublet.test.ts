@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { chooseSource, mandateSources, masterLeaseSources, sourceKeyOf, type MandateSource, type RequestLite } from '../case-create/businesses';
 import { assetChoices, type PropertyGroupLite } from '../case-create/submit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { newCaseBody, type NewCaseKind } from '../property-case-entry';
