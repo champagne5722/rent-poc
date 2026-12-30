@@ -325,7 +325,7 @@ const FOREVER = '9999-12-31';
 /** 借用沒有定日期時，迄日記成 FOREVER（AssetRules 的「沒有結束日」）。畫面上不會出現這個日子。 */
 export const NO_END = FOREVER;
 /** 現在做這件事會被擋下的原因。空字串是可以。按鈕先問這裡，做不到就先說明。 */
-export const whyNot = (s: State, action: { type: string }): string => {
+export const whyNot = (s: State, action: { type: string; [key: string]: unknown }): string => {
   const revert = revertOf(action);
   return revert ? guardOf(s, action, revert) : act(s, action).blocked;
 };
