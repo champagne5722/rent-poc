@@ -1,4 +1,5 @@
 import { withTx } from '../pg/database';
+import { keepTxWrites } from '../pg/with-tx';
 import type { Mailer } from '../mailer';
 import { Unauthenticated, type RequestContext } from '../request-context';
 import { acceptInvitation, pendingInvitationsFor } from '../orgs/invitations';
@@ -53,7 +54,12 @@ export async function requestLoginCode(rawEmail: unknown, deps: LoginDeps): Prom
   if (isReservedEmail(email)) return { status: 'sent' };
   const config = deps.config ?? AUTH_CONFIG;
 
-  const issued = await withTx({ kind: 'control' }, (tx) => issueOtp(tx, { email, now: deps.now, secret: deps.secret }, config));
+  const issued = await withTx({ kind: 'control' }, async (tx) => {
+    const result = await issueOtp(tx, { email, now: deps.now, secret: deps.secret }, config);
+    // 保留寫入（#1720）：驗證碼要先存下來才能寄信。寄信失敗時請求回 502，這一列由下面的 discardOtp 作廢，不是遺留的半套資料
+    if (result.status !== 'rate_limited') keepTxWrites('登入驗證碼必須先存下來才能寄信；寄信失敗時由下一個交易作廢，不佔頻率限制', ['control.login_otps']);
+    return result;
+  });
   if (issued.status === 'rate_limited') return issued;
 
   try {
@@ -65,7 +71,10 @@ export async function requestLoginCode(rawEmail: unknown, deps: LoginDeps): Prom
     });
   } catch (error) {
     // 沒寄出去的驗證碼不該佔著頻率限制
-    await withTx({ kind: 'control' }, (tx) => discardOtp(tx, issued.otpId)).catch(() => undefined);
+    await withTx({ kind: 'control' }, async (tx) => {
+      await discardOtp(tx, issued.otpId);
+      keepTxWrites('寄信失敗時作廢剛發的驗證碼：這個寫入就是在收回前一個交易，請求回 502 時必須留下', ['control.login_otps']);
+    }).catch(() => undefined);
     throw error;
   }
   return { status: 'sent' };
@@ -97,7 +106,11 @@ export async function completeLogin(rawEmail: unknown, rawCode: unknown, deps: L
   // 第一個交易：驗證碼與帳號。驗證碼錯誤也要提交，錯誤次數才存得下來，所以失敗用回傳值，不丟例外
   const prepared = await withTx({ kind: 'control' }, async (tx) => {
     const checked = await checkOtp(tx, { email, code, now: deps.now, secret: deps.secret }, config);
-    if (!checked.ok) return null;
+    if (!checked.ok) {
+      // 保留寫入（#1720）：被拒絕的請求留下的是「錯了幾次」，這正是要記的事
+      keepTxWrites('驗證碼錯誤的次數必須存下來，錯滿次數後正確的驗證碼也不能登入（防暴力嘗試）', ['control.login_otps']);
+      return null;
+    }
     const account = await provisionAccount(tx, { email, now: deps.now, env: deps.env });
     return { account, invitations: await pendingInvitationsFor(tx, email) };
   });

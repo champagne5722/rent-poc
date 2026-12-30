@@ -14,6 +14,7 @@ import { DELETE as removeContract, GET as getOne, PUT } from './[id]/route';
 import { POST as send } from './[id]/send/route';
 import { deliverDraft } from './review-delivery-test-kit';
 import { POST as createRoute } from './route';
+import { asAnotherRequest } from '@/lib/pg/half-write-test-kit';
 
 // #1589：簽下的內容和系統留存的契約一定相同。
 // 走真正的送簽路徑（route → sendContractForSigning → 簽署模組），服務商用替身，在它建立任務的期間改草稿。
@@ -125,10 +126,13 @@ const outboxRows = () =>
 const signTaskCount = () => withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.sign_tasks')).rows[0].n);
 /** 送簽處理中的列當成中斷：過了 10 分鐘，資料庫不再擋草稿。 */
 const interruptSending = () =>
-  withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-    const { rows } = await tx.query(`UPDATE org.outbox SET updated_at = now() - interval '11 minutes' WHERE status = 'sending' RETURNING id`);
-    expect(rows).toHaveLength(1);
-  });
+  // 模擬時間經過是測試自己動的手，不算在進行中的送簽請求頭上（#1720 的自動檢查）
+  asAnotherRequest(() =>
+    withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
+      const { rows } = await tx.query(`UPDATE org.outbox SET updated_at = now() - interval '11 minutes' WHERE status = 'sending' RETURNING id`);
+      expect(rows).toHaveLength(1);
+    }),
+  );
 /**
  * 使用者改過內容之後再送一次。契約欄位改過時交付日已清空，而且不能填改動之前的日期（審閱期），
  * 當天只有紙本能送，所以先改成紙本。只改簽名框時交付日還在，照原本的方式送。
@@ -198,6 +202,9 @@ describe.each<Method>(['online', 'paper'])('建立簽署任務的期間改草稿
     expect(await signTaskCount()).toBe(0);
     expect(provider.voided).toEqual(provider.created);
     expect(await outboxRows()).toEqual([{ status: 'failed', provider_task_ref: provider.created[0], last_error: expect.stringContaining('服務商任務已撤回') }]);
+    // 保留寫入（#1720）：這次送簽回 409，「平台要撤回這個服務商任務」的紀錄仍然留下，之後收到它的撤回事件才認得
+    const reclaims = await kit.asOwner(async (db) => (await db.query<{ provider_task_ref: string }>('SELECT provider_task_ref FROM control.sign_task_reclaims')).rows.map((r) => r.provider_task_ref));
+    expect(reclaims).toEqual(provider.created);
 
     provider.duringCreate = null;
     expect((await sendAgain(id)).status).toBe(200);

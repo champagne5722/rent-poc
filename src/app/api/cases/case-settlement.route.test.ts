@@ -5,6 +5,7 @@ import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { sha256Hex } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
+import { asAnotherRequest } from '@/lib/pg/half-write-test-kit';
 import { recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -555,7 +556,8 @@ describe('證明檔', () => {
 
     it('寫檔期間才出現的原因，由寫入交易內的重查擋下，檔案刪掉', async () => {
       const caseId = await seedCase();
-      duringWrite = () => moveOut(caseId, '2026-02-01');
+      // 寫檔期間是「別人」改了案件：用 asAnotherRequest 包起來，這筆寫入才不會算在被拒絕的這個請求頭上（#1720 的檢查）
+      duringWrite = () => asAnotherRequest(() => moveOut(caseId, '2026-02-01'));
       const res = await settleWithFile(caseId);
       expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'termination_date_unusable' });
       expect(writes).toHaveLength(1);

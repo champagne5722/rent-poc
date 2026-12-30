@@ -336,9 +336,15 @@ describe('包租出租一部分：附件二也附上位置格局示意圖（#149
     const unreadable = await resendConsent(req('POST'), ctx(caseId));
     expect([unreadable.status, (await json(unreadable)).code]).toEqual([409, 'layout_diagram_unreadable']);
     expect(send).not.toHaveBeenCalled();
+    // 保留寫入（#1720）：這次重送回 409，備好的草稿仍然留下，下一次重送沿用同一份
+    const drafts = () => asHost(async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.documents WHERE case_id = $1 AND status = 'draft'`, [caseId])).rows.map((r) => r.id));
+    const kept = await drafts();
+    expect(kept).toHaveLength(1);
     fs.rmSync(files, { recursive: true, force: true });
     fs.renameSync(`${files}-moved`, files);
-    expect((await resendConsent(req('POST'), ctx(caseId))).status).toBe(200);
+    const resent = await resendConsent(req('POST'), ctx(caseId));
+    expect(resent.status).toBe(200);
+    expect((await json(resent)).data.id).toBe(kept[0]);
     const pages = await textsOf(send.mock.calls[0][1].pdf);
     send.mockRestore();
     expect(pages.at(-1)!.startsWith(TITLE)).toBe(true);

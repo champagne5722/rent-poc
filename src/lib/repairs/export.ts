@@ -3,11 +3,11 @@ import { getOrgName } from '../case-store/repository';
 import { sha256Hex } from '../file-store';
 import { getMailer } from '../mailer';
 import { isReservedEmail } from '../auth/reserved-email';
-import type { OrgTx } from '../pg/with-tx';
 import { renderRepairRecordPdf } from '../pdf-repair-record';
 import { newUlid } from '../pg/ulid';
 import { activeLesseeContacts, listRepairs } from './repository';
 import type { RepairRecord } from './types';
+import { AUDIT_EVENT_TABLES, keepTxWrites, type OrgTx } from '../pg/with-tx';
 
 // 轉租的修繕紀錄匯出 PDF，寄給承租人（#1036，ADR-0100 決議 5「轉租的修繕紀錄」一列）。
 // 只有轉租案件適用。內容是承租人看得到的版本：沒有內部備註，費用與付款方只在付款方或墊付人是承租人時出現。
@@ -119,6 +119,15 @@ export const newExportAttempt = (onBehalf: boolean): ExportAuditContext => ({ at
 
 const onBehalfPart = (ctx: ExportAuditContext) => (ctx.onBehalf ? { onBehalf: true } : {});
 
+
+/**
+ * 保留寫入（#1720）：修繕紀錄匯出的準備與結果，各一筆稽核事件。寄信全部失敗時請求回 502，
+ * 這兩筆就是「試過、沒寄出」的紀錄：防重複靠結果的 sent 為 0 判斷能不能立刻重試。只放行稽核事件的表。
+ */
+function keepExportAudit(): void {
+  keepTxWrites('修繕紀錄匯出的準備與結果稽核：寄信全部失敗回 502 時仍然留下，防重複靠它判斷能不能重試', AUDIT_EVENT_TABLES);
+}
+
 /**
  * 寄信前的準備：在交易內檢查有沒有重複，再寫一筆 repair.export_prepare（含 SHA-256 與收件人數）。
  * 重複的定義：同一案件、同一份 PDF（SHA-256 相同）在 DUPLICATE_WINDOW_MINUTES 內已經準備過，而且那一次不是全部寄失敗。
@@ -137,6 +146,7 @@ export async function prepareRepairExport(tx: OrgTx, data: RepairExportData, fil
     [data.caseId, file.sha256, DUPLICATE_WINDOW_MINUTES],
   );
   if (rows.length > 0) return { ok: false, reason: 'duplicate' };
+  keepExportAudit();
   await appendAudit(tx, {
     action: 'repair.export_prepare',
     object: { type: 'case', id: data.caseId },
@@ -147,6 +157,7 @@ export async function prepareRepairExport(tx: OrgTx, data: RepairExportData, fil
 
 /** 寄完之後寫結果。sent 為 0 代表全部失敗，讓防重複放行重試。 */
 export async function auditRepairExportResult(tx: OrgTx, data: RepairExportData, file: RenderedExport, outcome: SendOutcome, ctx: ExportAuditContext): Promise<void> {
+  keepExportAudit();
   await appendAudit(tx, {
     action: 'repair.export_send',
     object: { type: 'case', id: data.caseId },

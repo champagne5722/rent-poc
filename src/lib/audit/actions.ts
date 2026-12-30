@@ -176,6 +176,7 @@ export const AUDIT_ACTIONS = [
   // 退租點交（MIL-136）：payload 只放 ID、種類與送達方式，不放催告內容與日期
   'move_out.start', // 出租方發起退租，案件進 move_out。payload 放案件 ID
   'move_out.cancel', // 出租方取消退租，案件回 active。payload 放案件 ID
+  'move_out.reevaluate', // 出租方重新檢查已經完成的退租點交，案件進 settling（#1720，卡住的案件的出口）。payload 放案件 ID 與走哪一條路
   'inspection.demand_notice', // 出租方記催告。payload 放案件 ID、催告 ID 與送達方式
   'inspection.deem_complete', // 出租方標記視為完成（條例第 12 條第 1 項）。payload 放案件 ID 與依據的催告 ID
 

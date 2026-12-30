@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "title": "入帳日期與押金金額填錯會被擋下（#1721 拆出的第一張）",
+  "change_id": "RENT-1720-DEAD-ENDS-HALF-WRITES",
+  "title": "後端：案件走進去出不來，以及操作失敗卻留下一半的寫入（#1720）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1793"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1720"
 }

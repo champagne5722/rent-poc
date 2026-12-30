@@ -12,6 +12,7 @@ import { FILLED_PREMISES_TERMS } from '@/lib/lease-premises/fixtures';
 import { PREMISES_TERM_LABELS as T } from '@/lib/lease-premises/terms';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
+import { asAnotherRequest } from '@/lib/pg/half-write-test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
@@ -411,7 +412,8 @@ describe('上傳中途失敗不留孤兒檔', () => {
     const id = await partDraft();
     hooks.afterWrite = async () => {
       hooks.afterWrite = null;
-      await sql(kit.orgA, 'DELETE FROM org.contracts WHERE id = $1', [id]);
+      // 別人在這段時間刪掉契約：不算在這次上傳的請求頭上（#1720 的自動檢查）
+      await asAnotherRequest(() => sql(kit.orgA, 'DELETE FROM org.contracts WHERE id = $1', [id]));
     };
     expect((await upload(id)).status).toBe(404);
     expect(diagramKeys()).toEqual([]);
@@ -422,7 +424,7 @@ describe('上傳中途失敗不留孤兒檔', () => {
     const id = await partDraft();
     hooks.afterWrite = async () => {
       hooks.afterWrite = null;
-      await sql(kit.orgA, `UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [id]);
+      await asAnotherRequest(() => sql(kit.orgA, `UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [id]));
     };
     expect((await upload(id)).status).toBe(409);
     expect(diagramKeys()).toEqual([]);

@@ -37,6 +37,7 @@ import { defaultStatusAnnex } from '../status-annex';
 import { statusAnnexPageMap } from '../status-annex/server';
 import { afterRenderHook } from './after-render-hook-test-kit';
 import { getContract } from './repository';
+import { asAnotherRequest } from '../pg/half-write-test-kit';
 
 // 合約送簽處理中放棄案件（#1664）的測試本體。PGlite 版是 abandon-sending.test.ts，真實 PostgreSQL 版是 abandon-sending.pg.test.ts（另有兩個交易真的重疊的案例）。
 // 建立合約、填寫、送簽與放棄都從使用者的入口（route）走。「送簽處理中」是服務商建立任務的期間，在兩個交易之間，PGlite 也測得到。
@@ -340,7 +341,8 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
 
   /** 把送簽處理中的那一列當成 `minutes` 分鐘前開始的。 */
   async function startedAgo(d: Draft, minutes: number): Promise<void> {
-    const rows = await inHost(d, `UPDATE org.outbox SET updated_at = clock_timestamp() - ($2::int * interval '1 minute') WHERE subject_id = $1 AND status = 'sending' RETURNING id`, [d.contractId, minutes]);
+    // 模擬時間經過是測試自己動的手，不算在進行中的送簽請求頭上（#1720 的自動檢查）
+    const rows = await asAnotherRequest(() => inHost(d, `UPDATE org.outbox SET updated_at = clock_timestamp() - ($2::int * interval '1 minute') WHERE subject_id = $1 AND status = 'sending' RETURNING id`, [d.contractId, minutes]));
     expect(rows).toHaveLength(1);
   }
 

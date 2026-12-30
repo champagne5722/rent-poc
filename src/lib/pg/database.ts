@@ -1,6 +1,6 @@
 import { getPgPool, pgDriver } from './drivers';
 import type { TxDriver } from './executor';
-import { createWithTx, type DbContext, type Tx } from './with-tx';
+import { createWithTx, rollbackOnReturn, type DbContext, type Tx } from './with-tx';
 
 // 應用程式取得資料庫的入口（ADR-0012 決議 10）。
 // 預設驅動是 pg 連線池，第一次呼叫才建立，連線字串讀 DATABASE_URL。
@@ -25,4 +25,18 @@ function currentDriver(): TxDriver {
 export function withTx<C extends DbContext, R>(ctx: C, fn: (tx: Tx<C['kind']>) => Promise<R>): Promise<R> {
   // 兩個逾時由 withTx 以 SET LOCAL 隨 BEGIN 一起送出，使用預設值，呼叫端不得覆寫
   return createWithTx(currentDriver())(ctx, fn);
+}
+
+/**
+ * 同 withTx，但只有 shouldCommit(結果) 為真時才提交，否則整個回滾，結果照常回傳（#1720）。
+ * 給 callback 回傳的不是 Response 的流程用：{ ok: false }、{ status: 'blocked' } 這類結果由呼叫端在交易外轉成 4xx，
+ * withTx 看不出它是拒絕，會照樣提交，拒絕之前寫的東西就留下來了。
+ * callback 回傳 Response 時不必用這個：狀態碼 400 以上 withTx 自己就回滾。
+ */
+export function withTxCommitIf<C extends DbContext, R>(ctx: C, fn: (tx: Tx<C['kind']>) => Promise<R>, shouldCommit: (result: R) => boolean): Promise<R> {
+  return withTx(ctx, async (tx) => {
+    const result = await fn(tx);
+    if (!shouldCommit(result)) rollbackOnReturn();
+    return result;
+  });
 }

@@ -136,7 +136,7 @@ export const INSPECTION_ERROR_TEXT: Record<string, string> = {
   record_is_draft: '草稿不接受補充紀錄，請直接修改內容。',
   too_many: '照片張數已達上限。',
   too_many_photos: '補充紀錄最多 3 張照片。',
-  not_in_move_out: '案件必須在退租中，才能建立退租點交。請先發起退租。',
+  not_in_move_out: '案件必須在退租中，才能建立或送出退租點交。請先發起退租。',
   inspection_submitted: '退租點交已經送出，不能取消退租。',
   not_move_out: '只有退租點交能記催告與標記視為完成。',
   noticed_in_future: '催告日不得晚於今天。',
@@ -174,6 +174,24 @@ export type MoveOutAction = keyof typeof MOVE_OUT_ACTION_ERROR_TEXT;
 export function moveOutActionErrorText(action: MoveOutAction, code: string | null | undefined, serverMessage?: string | null): string {
   const table: Record<string, string> = MOVE_OUT_ACTION_ERROR_TEXT[action];
   if (code && code in table) return table[code];
+  return serverMessage && serverMessage !== '' ? serverMessage : INSPECTION_TEXT.genericError;
+}
+
+/** 重新檢查時還缺的前提（API 的 missing，src/lib/tenancy-records/settling.ts 的 SettlingPrerequisite）。寫明缺什麼、誰要做什麼。 */
+export const REEVALUATE_MISSING_TEXT: Record<string, string> = {
+  move_out_record_missing: '還沒有退租點交，請先建立並送出。',
+  lessor_unconfirmed: '退租點交還沒有送出，請先送出。',
+  lessee_unconfirmed: '承租人還沒有全部確認退租點交。請承租人確認，或記錄現場確認；承租人不配合時，記催告，期限過後標記視為完成。',
+  certificate_incomplete: '點交證明還沒有完成。請完成點交證明的簽署，或記錄點交證明在系統外完成。',
+};
+
+/** 重新檢查被擋下時顯示的文字。missing 是 API 回的代碼，用逗號分開；認不得的代碼用伺服器的訊息。 */
+export function reevaluateFailureText(code: string | null | undefined, missing: string | null | undefined, serverMessage?: string | null): string {
+  if (code === 'prerequisites_missing' && missing) {
+    const known = missing.split(',').map((m) => REEVALUATE_MISSING_TEXT[m.trim()]).filter((t): t is string => typeof t === 'string');
+    if (known.length > 0) return `${MOVE_OUT_TEXT.reevaluateMissingLead}${known.join('')}`;
+  }
+  if (code === 'not_in_move_out') return '案件已經不在退租中，請重新整理頁面。';
   return serverMessage && serverMessage !== '' ? serverMessage : INSPECTION_TEXT.genericError;
 }
 
@@ -234,6 +252,12 @@ export const MOVE_OUT_TEXT = {
   cancelDone: '已取消退租',
   cancelBlocked: '退租點交已確認完成，不能取消退租。',
   keepButton: '先不要',
+  // 重新檢查（#1720）：退租點交已完成、案件卻還在退租中時的出口
+  reevaluateTitle: '重新檢查退租進度',
+  reevaluateHint: '退租點交已經完成，案件還停在退租中時，按這裡讓系統重新檢查。條件都齊了，案件就進入結算中。',
+  reevaluateButton: '重新檢查',
+  reevaluateBusy: '檢查中…',
+  reevaluateMissingLead: '還不能進入結算中：',
   // 催告
   demandTitle: '催告紀錄',
   demandEmpty: '還沒有催告紀錄。',

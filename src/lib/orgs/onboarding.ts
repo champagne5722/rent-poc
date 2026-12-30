@@ -25,7 +25,8 @@ export type OnboardingResult =
   | { status: 'has_identity' }
   | { status: 'invalid'; field: FormField; message: string; code?: 'company_required' };
 
-class IdentityTaken extends Error {}
+/** 建組織的途中，同一個工作階段已經有了身分（另一個請求先建好了）。丟出它讓交易回滾。 */
+export class IdentityTaken extends Error {}
 
 async function requireNoIdentity(token: string | undefined, deps: OnboardingDeps): Promise<SessionRow | 'unauthenticated' | 'has_identity'> {
   const session = await loadLiveSession(token, deps.now);
@@ -54,17 +55,43 @@ async function createOrgAndAdmin(tx: OrgTx, session: SessionRow, input: { orgId:
   await appendAudit(tx, { action: 'member.grant', object: { type: 'membership', id: membershipId }, payload: { role: 'admin', via: 'org_create' } });
 }
 
-export async function createOwnerOrg(token: string | undefined, rawForm: { name?: unknown }, deps: OnboardingDeps): Promise<OnboardingResult> {
+/** 檢查通過、還沒寫入的屋主組織（planOwnerOrg）。 */
+export interface OwnerOrgPlan {
+  session: SessionRow;
+  orgId: string;
+  name: string;
+}
+
+/** 檢查帳號還沒有身分、名稱合格，並決定新組織的 ID。只讀，不寫（#1720）。 */
+export async function planOwnerOrg(
+  token: string | undefined,
+  rawForm: { name?: unknown },
+  deps: OnboardingDeps,
+): Promise<{ status: 'ok'; plan: OwnerOrgPlan } | Exclude<OnboardingResult, { status: 'ok' }>> {
   const gate = await requireNoIdentity(token, deps);
   if (typeof gate === 'string') return { status: gate };
   const form = validateOwnerForm(rawForm);
   if (!form.ok) return { status: 'invalid', field: form.field, message: form.message };
+  return { status: 'ok', plan: { session: gate, orgId: newUlid(), name: form.value.name } };
+}
 
-  const orgId = newUlid();
+/** 新屋主組織的交易脈絡。呼叫端用它開交易，再呼叫 createPlannedOwnerOrg。 */
+export const ownerOrgTxContext = (plan: OwnerOrgPlan) => ({ kind: 'org', orgId: plan.orgId, partyId: plan.session.partyId }) as const;
+
+/**
+ * 在呼叫端的交易內建屋主組織與第一位 admin，並把工作階段切過去。交易必須開在新組織的脈絡（ownerOrgTxContext）。
+ * 另一個請求已經替同一個工作階段建好組織時丟 IdentityTaken，呼叫端讓交易回滾。
+ * 分成兩步的原因（#1720）：建組織之後還有別的步驟會失敗時（例如綁定申請連結），兩者必須在同一個交易，失敗就一起回滾，不留下空的組織。
+ */
+export async function createPlannedOwnerOrg(tx: OrgTx, plan: OwnerOrgPlan, now: Date): Promise<void> {
+  await createOrgAndAdmin(tx, plan.session, { orgId: plan.orgId, name: plan.name, kind: 'owner', now });
+}
+
+export async function createOwnerOrg(token: string | undefined, rawForm: { name?: unknown }, deps: OnboardingDeps): Promise<OnboardingResult> {
+  const planned = await planOwnerOrg(token, rawForm, deps);
+  if (planned.status !== 'ok') return planned;
   try {
-    await withTx({ kind: 'org', orgId, partyId: gate.partyId }, (tx) =>
-      createOrgAndAdmin(tx, gate, { orgId, name: form.value.name, kind: 'owner', now: deps.now }),
-    );
+    await withTx(ownerOrgTxContext(planned.plan), (tx) => createPlannedOwnerOrg(tx, planned.plan, deps.now));
   } catch (error) {
     if (error instanceof IdentityTaken) return { status: 'has_identity' };
     throw error;

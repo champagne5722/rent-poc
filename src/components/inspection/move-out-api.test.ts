@@ -2,8 +2,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { INSPECTION_TEXT, inspectionErrorText, createBlockedCode, MOVE_OUT_TEXT, moveOutActionErrorText } from '@/lib/labels/inspection-labels';
-import { addDemandNotice, cancelMoveOut, createInspection, deemComplete, listInspections, startMoveOut } from './inspection-api';
+import { INSPECTION_TEXT, inspectionErrorText, createBlockedCode, MOVE_OUT_TEXT, moveOutActionErrorText, REEVALUATE_MISSING_TEXT } from '@/lib/labels/inspection-labels';
+import type { SettlingPrerequisite } from '@/lib/tenancy-records';
+import { addDemandNotice, cancelMoveOut, createInspection, deemComplete, listInspections, reevaluateMoveOut, startMoveOut } from './inspection-api';
 
 // 退租點交的 API 呼叫、錯誤碼對照，與畫面文字的守門測試（MIL-136 畫面段）。
 
@@ -72,6 +73,41 @@ describe('API 呼叫', () => {
     const result = await cancelMoveOut(CASE_ID);
     expect((fn.mock.calls[0] as unknown as [string])[0]).toBe(`/api/cases/${CASE_ID}/move-out/cancel`);
     expect(result).toMatchObject({ ok: false, code: 'inspection_submitted', message: '伺服器訊息' });
+  });
+
+  it('重新檢查（#1720）：POST /move-out/reevaluate；成立時回 settling 與走哪一條路', async () => {
+    const fn = mockFetch(200, { data: { state: 'settling', via: 'both_confirmed' } });
+    const result = await reevaluateMoveOut(CASE_ID);
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method]).toEqual([`/api/cases/${CASE_ID}/move-out/reevaluate`, 'POST']);
+    expect(result).toEqual({ ok: true, data: { state: 'settling', via: 'both_confirmed' } });
+  });
+
+  it('重新檢查前提不足：訊息寫明缺什麼、誰要做什麼，不只說「不能」', async () => {
+    mockFetch(409, { error: '退租點交還沒完成，案件還不能進結算中', code: 'prerequisites_missing', missing: 'certificate_incomplete' });
+    const cert = await reevaluateMoveOut(CASE_ID);
+    expect(cert).toMatchObject({ ok: false, status: 409, code: 'prerequisites_missing' });
+    if (!cert.ok) expect(cert.message).toBe(`${MOVE_OUT_TEXT.reevaluateMissingLead}${REEVALUATE_MISSING_TEXT.certificate_incomplete}`);
+
+    mockFetch(409, { error: 'x', code: 'prerequisites_missing', missing: 'lessor_unconfirmed,lessee_unconfirmed' });
+    const both = await reevaluateMoveOut(CASE_ID);
+    if (both.ok) throw new Error('預期被擋下');
+    expect(both.message).toContain('請先送出');
+    expect(both.message).toContain('承租人還沒有全部確認');
+  });
+
+  it('重新檢查：認不得的缺項代碼用伺服器的訊息；網路失敗回通用文字；案件已不在退租中回 404', async () => {
+    mockFetch(409, { error: '伺服器訊息', code: 'prerequisites_missing', missing: 'something_new' });
+    expect(await reevaluateMoveOut(CASE_ID)).toMatchObject({ ok: false, message: '伺服器訊息' });
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('offline'))));
+    expect(await reevaluateMoveOut(CASE_ID)).toMatchObject({ ok: false, status: 0, message: INSPECTION_TEXT.genericError });
+    mockFetch(404, { error: '案件不存在' });
+    expect(await reevaluateMoveOut(CASE_ID)).toMatchObject({ ok: false, status: 404, message: '案件不存在' });
+  });
+
+  it('每一種缺項都有說明文字（和伺服器的 SettlingPrerequisite 逐一對上）', () => {
+    const codes: SettlingPrerequisite[] = ['move_out_record_missing', 'lessor_unconfirmed', 'lessee_unconfirmed', 'certificate_incomplete'];
+    expect(Object.keys(REEVALUATE_MISSING_TEXT).sort()).toEqual([...codes].sort());
   });
 
   it('發起退租失敗：wrong_state 說案件必須在生效中，不寫成建立入住點交', async () => {

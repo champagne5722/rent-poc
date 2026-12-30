@@ -2,7 +2,7 @@ import { appendAudit } from '../audit';
 import { latestConsent, recordConsent, type ConsentDecision } from '../consent';
 import { registerEvidence, type StoredEvidence } from '../practice-entities/evidence';
 import { newUlid } from '../pg/ulid';
-import type { OrgTx } from '../pg/with-tx';
+import { AUDIT_EVENT_TABLES, keepTxWrites, type OrgTx } from '../pg/with-tx';
 import {
   checkValidUntilConsistency,
   decideCredentialTransition,
@@ -200,6 +200,8 @@ function assertNever(value: never): never {
 
 export type EmploymentBlocked = { status: 'blocked'; message: string };
 
+const REGISTER_SAVEPOINT = 'register_certificate';
+
 /** 阻擋與提示都寫稽核事件，含證號、時間與原因（P0-05 AC6）。事件在宣稱方自己的鏈。 */
 async function auditVerdict(
   tx: OrgTx,
@@ -213,6 +215,8 @@ async function auditVerdict(
       object: { type: 'practitioner', id: input.practitionerId },
       payload: { event: audit.event, reason: audit.reason, certificate_number: audit.certificateNumber, at: audit.at },
     });
+    // 被擋下的請求回 409，這筆稽核事件仍然要留下（#1720 的保留清單）
+    if (decision.outcome === 'blocked') keepTxWrites('專任阻擋必須留稽核事件，含證號、時間與原因（P0-05 AC6）。被擋下時只留這一筆，登錄本身不寫', AUDIT_EVENT_TABLES);
   }
 }
 
@@ -297,6 +301,8 @@ export async function registerCertificate(tx: OrgTx, input: RegisterCertificateI
   const alreadyEmployed = existing !== null && hasLiveEmployment(mine.employments, existing.id);
   const practitionerId = existing?.id ?? newUlid();
 
+  // 證書寫入之後，建任職仍可能被擋下（見下面的 createEmploymentRow）。那時整筆登錄收回到這裡（#1720）
+  await tx.query(`SAVEPOINT ${REGISTER_SAVEPOINT}`);
   const { rows } = await tx.query<{ practitioner_id: string | null; outcome: 'registered' | 'blocked'; consent_required: boolean }>(
     'SELECT * FROM registry.submit_practitioner($1, $2, $3, $4, $5, $6::date, $7::date, $8, $9, $10)',
     [
@@ -339,8 +345,14 @@ export async function registerCertificate(tx: OrgTx, input: RegisterCertificateI
       startedOn: input.form.startedOn,
       now: input.now,
     });
-    // 兩次呼叫之間別的請求剛好把別家任職核對成已驗證時才會到這裡。證書已登錄，任職沒建，稽核事件已寫
-    if (created.status === 'blocked') return created;
+    // 兩次呼叫之間別的請求剛好把別家任職核對成已驗證時才會到這裡。
+    // 整筆登錄收回（#1720）：證書、證據檔的登記與送件的稽核事件都不留，結果和第一次判定就被擋下相同，只留阻擋的稽核事件。
+    // 原本證書列照樣提交，流程卻把剛上傳的檔案刪掉（flows.ts），留下一張登記的證據檔不存在的證書
+    if (created.status === 'blocked') {
+      await tx.query(`ROLLBACK TO SAVEPOINT ${REGISTER_SAVEPOINT}`);
+      await auditVerdict(tx, { practitionerId, verdict: 'blocked', number: input.form.number, now: input.now });
+      return created;
+    }
     employment = created;
   }
 

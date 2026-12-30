@@ -9,12 +9,14 @@ import { OrgContextRequired, Unauthenticated, toDbContext, type RequestContext }
 
 // 組織範圍的 route handler 骨架（MIL-81 定下的寫法，之後的實體 route 照用）。
 //
-// 一個 route 做三件事：
+// 一個 route 做這幾件事：
 // 1. 在交易外讀請求本文並驗證。回應格式錯誤時不佔連線。
 // 2. 用 inOrgTx 開交易，callback 內只做資料庫讀寫並回傳 Response。
 // 3. 別的組織的資料與不存在的資料，一律回同一個 404 本文。
 // 4. 權限檢查在 callback 開頭呼叫 authorize(tx, action, object)（MIL-108）。交易已綁定請求脈絡，
 //    拒絕時丟 Forbidden，這裡統一轉成 response（見 authorize/response.ts）。沒有預設組織可退。
+// 5. callback 回傳狀態碼 400 以上的回應時，withTx 把整個交易回滾（#1720）：被拒絕的請求不留下寫入，
+//    不必為了回滾改成丟例外。必須留下的少數寫入用 keepWrites 標記並說明（pg/tx-refusal.ts）。
 
 /**
  * 以目前請求的組織脈絡開一個交易。沒有登入回 401，不是組織身分回 403。

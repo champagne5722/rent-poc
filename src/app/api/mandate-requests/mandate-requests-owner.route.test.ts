@@ -174,6 +174,33 @@ describe('屋主綁定連結（claim）', () => {
     expect(await countOrgs()).toBe(before);
   });
 
+  // #1720 失敗卻留下一半 6：連結已被別的屋主組織綁定。領取失敗，不得替這個帳號建出空的屋主組織，也不得切換工作階段的身分
+  it('第一次登入的帳號領取已被別人綁定的連結：404，不建組織，工作階段仍然沒有身分；之後領取有效的連結照常建組織', async () => {
+    const data = await createOk({ kind: 'management' });
+    await claimOk(data.code);
+    const { token } = await loginNow(pk, 'new-owner@example.com');
+    const countOrgs = async () => (await pk.registry<{ n: string }>('SELECT count(*)::text AS n FROM control.orgs'))[0].n;
+    const sessionIdentities = () => pk.registry<{ identity_kind: string | null }>(`SELECT s.identity_kind FROM control.sessions s JOIN control.users u ON u.id = s.user_id JOIN control.parties p ON p.id = u.party_id WHERE p.email = 'new-owner@example.com'`);
+    const before = await countOrgs();
+    expect(await sessionIdentities()).toEqual([{ identity_kind: null }]);
+
+    const refused = await snapshot(await claim(data.code, token, { owner_name: '李小姐' }));
+    expect(refused.status).toBe(404);
+    expectSameResponse(await snapshot(await claim('A'.repeat(43), token, { owner_name: '李小姐' })), refused);
+    expect(await countOrgs()).toBe(before);
+    expect(await pk.registry(`SELECT 1 FROM control.orgs WHERE name = '李小姐'`)).toEqual([]);
+    expect(await sessionIdentities()).toEqual([{ identity_kind: null }]);
+    expect(await pk.registry(`SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.parties p ON p.id = u.party_id WHERE p.email = 'new-owner@example.com'`)).toEqual([]);
+
+    // 失敗沒有留下東西，所以同一個帳號之後照常走第一次登入的流程
+    const other = await createOk({ kind: 'management' });
+    const ok = await claim(other.code, token, { owner_name: '李小姐' });
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).data.created_owner_org).toBe(true);
+    expect(await countOrgs()).toBe(String(Number(before) + 1));
+    expect(await sessionIdentities()).toEqual([{ identity_kind: 'org' }]);
+  });
+
   it('發出申請的業者不能綁定自己的申請：與無效連結相同的回應，不論碼有沒有效（#855 丙段：組織沒有種類，業者也能當屋主，但不委託自己）', async () => {
     const data = await createOk();
     const valid = await snapshot(await claim(data.code, practice.token));

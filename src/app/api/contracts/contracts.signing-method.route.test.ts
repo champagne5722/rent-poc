@@ -207,3 +207,25 @@ describe('已經選過的草稿（含 migration 之前就存在的）', () => {
     expect((await json(res)).data.method).toBe(method === 'paper' ? 'paper' : undefined);
   });
 });
+
+// #1720 失敗卻留下一半 5：送簽時另外指定簽署方式，卻被送簽前檢查擋下。草稿選的簽署方式不得因此被改掉。
+describe('送簽被擋下時，草稿的簽署方式不變（#1720）', () => {
+  it('草稿選紙本，這一次指定線上，被審閱期擋下：草稿仍是紙本，沒有建立簽署任務', async () => {
+    const id = await createFromProperty();
+    // 沒有記錄交付日：線上送簽被審閱期擋下，紙本不受審閱期限制
+    await save(id, { fields: READY_FIELDS, signature_fields: BOXES, signing_method: 'paper' });
+    const res = await send(req('POST', { method: 'online' }), ctx(id));
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(((await json(res)).reasons as Array<{ code: string }>).map((r) => r.code)).toEqual(['review_not_delivered']);
+    expect((await read(id)).signing_method).toBe('paper');
+    expect(await signTaskCount()).toBe(0);
+  });
+
+  it('送簽成功時，這一次指定的簽署方式寫進合約', async () => {
+    const id = await readyDraft();
+    await save(id, { signing_method: 'online' });
+    const res = await send(req('POST', { method: 'paper' }), ctx(id));
+    expect(res.status).toBe(200);
+    expect((await read(id)).signing_method).toBe('paper');
+  });
+});

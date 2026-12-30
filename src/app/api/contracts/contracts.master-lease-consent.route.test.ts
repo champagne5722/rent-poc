@@ -360,6 +360,39 @@ describe('附件二已完成、契約書被拒簽', () => {
   });
 });
 
+// #1720 失敗卻留下一半 4：重送時要換掉已簽完的附件二，但契約書沒有送成。已簽完的那一份不得被作廢
+describe('重送包租契約書失敗時，已簽完的附件二不變（#1720）', () => {
+  const inOrg: ContractSendDeps['inOrg'] = (fn) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+  const documentsOf = (caseId: string) =>
+    inOrg(async (tx) => (await tx.query<{ id: string; status: string }>('SELECT id, status FROM org.documents WHERE case_id = $1 ORDER BY created_at, id', [caseId])).rows);
+
+  /** 附件二已簽完、契約書被拒簽，複製出新草稿並改了租期：重送時附件二要另建一份重簽。 */
+  async function changedAfterDecline(method: 'online' | 'paper') {
+    const { id, caseId } = await readyDraft();
+    await sendOk(id);
+    const consent = (await detailOf(caseId)).documents![0];
+    expect((await advanceDocument(req('POST', { event: 'signed' }), params({ id: caseId, documentId: consent.id! }))).status).toBe(200);
+    expect((await advanceContract(id, 'declined')).status).toBe(200);
+    const nextId = (await json(await copyContract(req('POST'), params({ id })))).data.id as string;
+    expect((await putContract(req('PUT', { signing_method: method, fields: { endDate: '2028-12-31', ...(method === 'paper' ? { contractDate: '2026-12-01' } : {}) } }), params({ id: nextId }))).status).toBe(200);
+    return { caseId, consentId: consent.id!, nextId };
+  }
+
+  it.each(['online', 'paper'] as const)('簽署服務商建立任務失敗（%s）：送簽失敗，已簽完的附件二仍是已完成，沒有多出草稿', async (method) => {
+    const { caseId, consentId, nextId } = await changedAfterDecline(method);
+    const result = await sendContractForSigning({ inOrg, signing: { send: async () => Promise.reject(new Error('簽署服務商暫時無法使用')) } }, nextId, null);
+    expect(result.kind).toBe('signing_failed');
+    expect(await documentsOf(caseId)).toEqual([{ id: consentId, status: 'completed' }]);
+    expect((await detailOf(caseId)).documents![0]).toMatchObject({ id: consentId, status: 'completed' });
+    // 之後照常重送：這時才另建一份重簽
+    await sendOk(nextId, method === 'paper' ? { method } : undefined);
+    const docs = await documentsOf(caseId);
+    expect(docs.map((d) => d.status)).toEqual(['completed', 'signing']);
+    // 案件的文件項目改指向新的那一份，舊的留著當紀錄（ADR-0006）
+    expect((await detailOf(caseId)).documents![0]).toMatchObject({ id: docs[1].id, status: 'signing' });
+  });
+});
+
 describe('兩個人同時送簽同一份草稿，中間改過內容（#1589）', () => {
   it.each(['online', 'paper'] as const)('讀到舊內容的那一次不得覆寫附件二：系統留存的附件二和契約書相同（%s）', async (method) => {
     const { id, caseId } = await readyDraft();

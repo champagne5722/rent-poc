@@ -147,6 +147,10 @@
     {
      "ticket": 1756,
      "what": "終止通知沒有「得不先期通知」的例外，也記不了簡訊與通訊軟體的送達"
+    },
+    {
+     "ticket": 1810,
+     "what": "申請在合約簽署中被結束時，合約照樣簽完、案件照樣生效，同一個單位還能再交給第二家（民法第 153 條、第 549 條，ADR-0029 決議 6）"
     }
    ],
    "note": "規則題查法規的做法見 S55、S56。#1750 到 #1756 的規則來自法規查證 ADR-0126（PR 1749，還沒併入 dev）；沒有律師審過。",
@@ -710,16 +714,27 @@
    "status": "做了一部分",
    "gaps": [
     {
-     "ticket": 1720,
-     "what": "有些案件走得進去、出不來"
-    },
-    {
      "ticket": 1733,
      "what": "簽署任務在服務商過期後，合約停在簽署中"
     },
     {
      "ticket": 1731,
      "what": "續約後承租人欠租或有預收租金時，舊案件結束不了"
+    }
+   ],
+   "evidence": [
+    "src/lib/cases/exit-walk-test-kit.ts",
+    "src/app/api/cases/case-exits-signing.guard.route.test.ts",
+    "src/app/api/cases/case-exits.guard.route.test.ts",
+    "src/app/api/cases/case-exits-entrustment.guard.route.test.ts"
+   ],
+   "note": "#1720（PR 1740）把案件狀態和子流程狀態相乘成 1,153 格，每一格只用真的路由走得到終態。還要知道的兩件事：（1）委託還有效但業者不能代做點交的租賃代管案件，一般的退租流程走不動，出口是終止委託後結束此案件；讓屋主發起退租是 #1603 的範圍。（2）守門沒有涵蓋的維度列在三支測試的檔頭（仲介成交與不動產說明書、同一案件兩份合約、送簽處理中、轉租依據的包租已結束）。",
+   "history": [
+    {
+     "date": "2026-12-28",
+     "field": "gaps",
+     "reason": "#1720 的缺口「有些案件走得進去、出不來」由 PR 1740 補上：稽核點名的三條死路修掉，另外找到並修掉落單的紙本附件二，已經卡住的舊案件在點交頁有「重新檢查」可按。這一筆跟著 PR 1740 併入才生效",
+     "evidence": "src/app/api/cases/case-exits.guard.route.test.ts"
     }
    ]
   },

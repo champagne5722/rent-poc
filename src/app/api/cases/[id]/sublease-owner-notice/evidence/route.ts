@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { appendAudit } from '@/lib/audit';
+import { keepFileReadAudit } from '@/lib/audit/file-read';
 import { authorize } from '@/lib/authorize';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError } from '@/lib/http';
@@ -25,6 +26,7 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
         object: { type: 'case', id },
         payload: { case_id: id, notice_id: ref.noticeId },
       });
+      keepFileReadAudit();
     }
     return ref;
   });

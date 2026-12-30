@@ -2,7 +2,7 @@ import { appendAudit } from '../audit';
 import { getCase } from '../case-store';
 import { caseRuleVariantOf } from '../cases';
 import { markLapsed } from '../inspection-certificates/repository';
-import { advanceCaseAfterMoveOutInspection } from '../inspection-records/case-advance';
+import { advanceCaseAfterMoveOutInspection, moveOutRuleFactsOf } from '../inspection-records/case-advance';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { moveOutAwaitsCertificate } from '../tenancy-records';
@@ -43,7 +43,7 @@ export async function externalCompletionBlocker(
   const kase = await getCase(tx, caseId);
   if (!kase) return { reason: 'case_not_found' };
   // 租賃自管與委託管理案件沒有點交證明。包租、轉租與租賃代管要等證明
-  if (kase.kind !== 'lease' || !moveOutAwaitsCertificate(caseRuleVariantOf({ caseKind: kase.caseKind, businessType: kase.businessType }))) {
+  if (kase.kind !== 'lease' || !moveOutAwaitsCertificate(caseRuleVariantOf(moveOutRuleFactsOf(kase)))) {
     return { reason: 'not_applicable' };
   }
   if (kase.state !== 'move_out') return { reason: 'wrong_state' };
