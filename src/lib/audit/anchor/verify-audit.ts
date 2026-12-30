@@ -1,4 +1,4 @@
-import type { OrgTx, WithTx } from '../../pg/with-tx';
+import { unattendedOrg, type OrgTx, type AppWithTx } from '../../pg/with-tx';
 import { verifyChain, type ChainReport } from '../verify';
 import { consoleAuditLogger, type AuditLogger } from './audit-log';
 import { verifyMerkleProof } from './merkle';
@@ -100,7 +100,7 @@ export async function verifyChainAnchors(
 }
 
 export interface VerifyAuditDeps {
-  withTx: WithTx;
+  withTx: AppWithTx;
   /** 驗證回執用的 adapter，以服務商 id 為鍵。 */
   providers: ProviderRegistry;
   logger?: AuditLogger;
@@ -136,7 +136,7 @@ export async function runVerifyAudit(deps: VerifyAuditDeps, now: Date): Promise<
 
   for (const chainId of chainIds) {
     try {
-      const { local, anchor } = await withTx({ kind: 'org', orgId: chainId }, async (tx) => ({
+      const { local, anchor } = await withTx(unattendedOrg(chainId), async (tx) => ({
         local: (await verifyChain(tx)) as ChainReport,
         anchor: await verifyChainAnchors(tx, providers, receipts),
       }));

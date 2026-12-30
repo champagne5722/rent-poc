@@ -70,7 +70,7 @@
     {
       "module": "changes/error-history.json",
       "status": "modify",
-      "conflict_notes": "只結轉 dev 上沒有帶進來的：PE-RENT-1811、PR 1828 的 PE-RENT-1709 與 17091 到 17095，以及 dev 上一張（PR 1802）第 4 關的 PE-RENT-091 到 095、097 到 107。既有的條目沒有改。"
+      "conflict_notes": "只結轉 dev 上沒有帶進來的：PE-RENT-1811、PR 1828 的 PE-RENT-1709 與 17091 到 17095，以及 dev 上一張（PR 1802）第 4 關的 PE-RENT-091 到 095、097 到 107。既有的條目沒有改；以及 PR 1799 第 4 關的 PE-RENT-017、PE-RENT-018、PE-RENT-019、PE-RENT-020、PE-RENT-021、PE-RENT-17891、PE-RENT-17892、PE-RENT-17893、PE-RENT-17894、PE-RENT-17895、PE-RENT-17896、PE-RENT-17897、PE-RENT-17898、PE-RENT-17899、PE-RENT-17900、PE-RENT-17901、PE-RENT-17902。"
     },
     {
       "module": "scripts/workbench/business-draft.json",

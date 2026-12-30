@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import { onTestFinished } from 'vitest';
 import { migrate, quoteIdent } from './migrate';
+import { newUlid } from './ulid';
 
 /**
  * vitest 用的 PGlite harness（ADR-0012 決議 13、Action Item 5）。
@@ -34,6 +35,51 @@ export interface TestDb {
   raw(): Promise<PGliteInterface>;
   /** 關閉母體與所有還開著的副本。 */
   close(): Promise<void>;
+}
+
+// 測試的固定使用者與 party（時間部分全 0，不會和真實 ULID 撞號）。route-test-kit 的 actAs 用它們。
+export const TEST_USER_ID = '00000000000000000000000003';
+export const TEST_PARTY_ID = '00000000000000000000000004';
+
+/**
+ * 展開進組織脈絡，讓 withTx 不在開頭確認成員資格。只給兩種測試用：
+ *   - 資料庫函式與政策自己也要擋不是成員的人：不跳過的話，人在走到那一層之前就被 withTx 拒絕，那一層就測不到。
+ *   - 模擬 withCaseMemberTx 授權之後的脈絡（資料所在的組織加上案件成員本人），或只看稽核記的是誰。
+ */
+export const PAST_MEMBERSHIP_CHECK = { membership: 'settling' } as const;
+
+/** 由下面的 provisionTestMember 建帳號的當事人：測試只把他當成「某個組織的成員」用，沒有自己安排帳號。 */
+const shorthandMembers = new Set<string>([TEST_PARTY_ID]);
+
+/**
+ * 測試的資料準備：用一個「沒有帳號的當事人」（或 TEST_PARTY_ID）開組織交易，等於說「這個組織的隨便一位成員」，這裡先替他建帳號與成員資格。
+ *
+ * 為什麼在這裡：withTx 在動資料的交易裡確認成員資格（議題 #1789），而既有的測試大多直接寫一個當事人編號，沒有建帳號。
+ * 測試自己建過帳號的，資格就照測試寫的：沒有成員資格、或成員資格被移除的人，照樣被拒絕，不會被補回來。
+ * 要測「不是成員」或「被移除」時，用自己建帳號的人。組織不存在時不補。
+ */
+export async function provisionTestMember(query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }>, beginSql: string): Promise<void> {
+  const asked = /control\.hold_org_membership\('([0-9A-Z]{26})', '([0-9A-Z]{26})', (?:'(admin|staff|viewer)'|NULL)/.exec(beginSql);
+  if (!asked) return;
+  const [, orgId, partyId, role] = asked;
+  // 這種當事人的角色也跟著測試寫的走：交易開頭會確認角色和請求當下相同
+  if (role && shorthandMembers.has(partyId)) {
+    await query(`UPDATE control.org_memberships m SET role = $3 FROM control.users u WHERE u.id = m.user_id AND m.org_id = $1 AND u.party_id = $2 AND m.role <> $3`, [orgId, partyId, role]);
+  }
+  const { rows } = await query(
+    `SELECT EXISTS (SELECT 1 FROM control.users u WHERE u.party_id = $2) AS account FROM control.orgs o
+      WHERE o.id = $1 AND NOT EXISTS (SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id WHERE m.org_id = $1 AND u.party_id = $2)`,
+    [orgId, partyId],
+  );
+  if (rows.length === 0) return;
+  if ((rows[0] as { account: boolean }).account && !shorthandMembers.has(partyId)) return;
+  shorthandMembers.add(partyId);
+  await query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [partyId, `${partyId.toLowerCase()}@example.com`, '測試成員']);
+  await query('INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [partyId === TEST_PARTY_ID ? TEST_USER_ID : newUlid(), partyId]);
+  await query(
+    `INSERT INTO control.org_memberships (id, org_id, user_id, role) SELECT $1, $2, u.id, $4 FROM control.users u WHERE u.party_id = $3 ON CONFLICT DO NOTHING`,
+    [newUlid(), orgId, partyId, role ?? 'staff'],
+  );
 }
 
 /** 先等該實例已排隊的查詢跑完再關閉（PGlite issue #1128：關閉時有進行中的語句會讓 CPU 跑滿）。已關閉就略過。 */
@@ -84,6 +130,11 @@ export async function createTestDb(): Promise<TestDb> {
       // 不信任約定，當場確認：current_user 不是 app_rw 就不把連線交出去
       const { rows } = await db.query<{ u: string }>('SELECT current_user AS u');
       if (rows[0].u !== APP_ROLE) throw new Error(`測試連線的 current_user 是 ${rows[0].u}，不是 ${APP_ROLE}`);
+      const exec = db.exec.bind(db);
+      db.exec = async (sql, options) => {
+        await provisionTestMember((text, params) => db.query(text, params), sql);
+        return exec(sql, options);
+      };
       return db;
     },
     close: async () => {
@@ -118,6 +169,27 @@ export async function asRole<T>(db: PGliteInterface, role: string, fn: () => Pro
   try {
     return await fn();
   } finally {
+    await db.exec(`SET ROLE ${quoteIdent(APP_ROLE)}`);
+  }
+}
+
+/** 測試用的來源申請編號：只用來讓案件「有來源申請」，不對應任何一份申請。 */
+export const TEST_SOURCE_REQUEST_ID = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+
+/**
+ * 測試的資料準備：把案件標成「來自已接受的申請」。
+ * 包租案件的出租人只有在案件來自申請時才當成屋主本人；沒有來源申請時分不出是屋主還是業者的人，照員工關係處理（migration 0610）。
+ * 直接寫入包租案件、又要讓屋主以成員身分讀它的測試，在建好案件後呼叫。規則只看案件有沒有來源申請，所以不另外建一整份申請；
+ * 要測申請本身的請用 request-test-kit 的 seedRequest。
+ * 來源申請建立後不得修改（觸發器擋下所有角色），這裡用超級使用者身分、暫時不執行觸發器。做完回到 app_rw。
+ */
+export async function markCaseSourcedOn(db: PGliteInterface, caseId: string): Promise<void> {
+  await db.exec('SET ROLE postgres');
+  try {
+    await db.exec('SET session_replication_role = replica');
+    await db.query('UPDATE org.cases SET source_request_id = $2 WHERE id = $1', [caseId, TEST_SOURCE_REQUEST_ID]);
+  } finally {
+    await db.exec('SET session_replication_role = origin');
     await db.exec(`SET ROLE ${quoteIdent(APP_ROLE)}`);
   }
 }

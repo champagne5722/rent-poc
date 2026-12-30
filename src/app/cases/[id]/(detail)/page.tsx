@@ -28,9 +28,9 @@ async function CaseDetailBody({ id }: { id: string }) {
     try {
       result = await loadCaseDetailNext(id);
     } catch (error) {
+      if (error instanceof Unauthenticated) redirect(`/login?next=${encodeURIComponent(`/cases/${id}`)}`);
       // Next 自己的控制流程例外（redirect、notFound、動態渲染的訊號）交還給 Next，不當成讀取失敗
       unstable_rethrow(error);
-      if (error instanceof Unauthenticated) redirect(`/login?next=${encodeURIComponent(`/cases/${id}`)}`);
       // 讀取失敗：照認可的原型顯示載入失敗與「重新載入」，不是整頁的錯誤畫面。原因留在伺服器的紀錄
       console.error('[cases] 案件詳情讀取失敗', error);
       return <CaseDetailNext status="error" caseId={id} />;

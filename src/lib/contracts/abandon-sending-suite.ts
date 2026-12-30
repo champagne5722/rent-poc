@@ -27,7 +27,7 @@ import { FILLED_MASTER_ANNEXES } from '../master-lease-annex/filled.fixture';
 import { roster, row } from '../ownership/outcome-cases';
 import { createPropertyAt } from '../ownership/test-kit';
 import { callAs, type ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { RequestContext } from '../request-context';

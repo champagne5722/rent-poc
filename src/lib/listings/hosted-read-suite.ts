@@ -67,22 +67,24 @@ export function describeHostedListingRead(label: string, open: () => Promise<Mov
         const s = await seed();
         expect(await isOwner(env.owner.orgId, newUlid(), host(), s.caseId)).toBe(true);
       });
-      it('沒有申請的案件：案件的 lessor 或 mandator 成員是屋主，沒有成員關係不是', async () => {
-        const s = await seed({ withRequest: false });
-        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBe(false);
-        await addMember(s.caseId, env.owner.partyId, 'lessor');
-        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBe(true);
-        const t = await seed({ withRequest: false });
+      it('沒有申請的委託租賃案件：案件的 mandator 成員是屋主，沒有成員關係不是', async () => {
+        const t = await seed({ withRequest: false, caseKind: 'letting_mandate' });
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), t.caseId)).toBe(false);
         await addMember(t.caseId, env.owner.partyId, 'mandator');
         expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), t.caseId)).toBe(true);
+      });
+      it('沒有申請的包租案件：出租人分不出是屋主還是業者的人，照員工關係處理，不是刊登者組織的成員就不算屋主（migration 0610）', async () => {
+        const s = await seed({ withRequest: false });
+        await addMember(s.caseId, env.owner.partyId, 'lessor');
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBe(false);
       });
       it('兩條路徑的時間條件一致：案件已結束、成員關係已結束，都照樣是屋主', async () => {
         const s = await seed();
         await env.kit.setCaseState(host(), s.caseId, 'closed');
         expect(await isOwner(env.owner.orgId, newUlid(), host(), s.caseId)).toBe(true);
-        const t = await seed({ withRequest: false });
-        await addMember(t.caseId, env.owner.partyId, 'lessor');
-        await env.kit.setCaseState(host(), t.caseId, 'closed');
+        const t = await seed({ withRequest: false, caseKind: 'letting_mandate' });
+        await addMember(t.caseId, env.owner.partyId, 'mandator');
+        await env.kit.setCaseState(host(), t.caseId, 'terminated');
         await inHost(`UPDATE org.case_members SET valid_period = tstzrange(now() - interval '2 day', now() - interval '1 day', '[)') WHERE case_id = $1`, [t.caseId]);
         expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), t.caseId)).toBe(true);
       });
@@ -155,10 +157,10 @@ export function describeHostedListingRead(label: string, open: () => Promise<Mov
         expect(list.map((l) => l.id)).toEqual([a.listingId]);
         expect(await detailAs(env.owner, unit, b.listingId)).toBeNull();
       });
-      it('沒有申請的案件：屋主是案件成員才讀得到', async () => {
-        const s = await seed({ withRequest: false });
+      it('沒有申請的委託租賃案件：屋主是案件成員（委託人）才讀得到', async () => {
+        const s = await seed({ withRequest: false, caseKind: 'letting_mandate' });
         expect(await listAs(env.owner, s.unitId)).toEqual([]);
-        await addMember(s.caseId, env.owner.partyId, 'lessor');
+        await addMember(s.caseId, env.owner.partyId, 'mandator');
         expect(await listAs(env.owner, s.unitId)).toHaveLength(1);
       });
       it('不相關的組織讀不到，列表與詳情都是空，與沒有刊登相同', async () => {

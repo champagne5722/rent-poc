@@ -11,7 +11,7 @@ import type { OrgTx } from '../../../pg/with-tx';
 import type { LeaseCase, MasterLeaseCase, SubleaseCase } from '../cases';
 import type { CaseRec } from '../cases';
 import type { CaseCode } from '../codes';
-import { blocked, orgOf, record, type SeedCtx } from './ctx';
+import { adminContextOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 import { asOrg, hostAuthorize, StepBlocked, type HostRc } from './support';
 
 // 案件走到結束：退租、點交、結算與結案（#1022）。每一步都是正式的寫入函式，和後台、承租人端、屋主端的 route 呼叫同一組。
@@ -87,7 +87,7 @@ interface MoveOutState {
 
 async function readState(ctx: SeedCtx, rec: MoveOutRec, caseId: string): Promise<MoveOutState> {
   const org = orgOf(ctx, rec.host);
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+  return withTx(adminContextOf(org), async (tx) => {
     const { rows } = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId]);
     const { rows: inspections } = await tx.query<{ id: string; state: string }>(
       `SELECT id, state FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out' AND state <> 'withdrawn' AND org_id = current_setting('app.org_id', true)`,
@@ -232,7 +232,7 @@ export async function runReleaseAsOwner(ctx: SeedCtx, rec: LeaseCase | MasterLea
   const label = `結束此案件：${rec.code}`;
   const host = orgOf(ctx, rec.host);
   const owner = ownerOrgOf(ctx, rec);
-  const current = await withTx({ kind: 'org', orgId: host.orgId, partyId: host.admin.partyId }, async (tx) => {
+  const current = await withTx(adminContextOf(host), async (tx) => {
     const { rows } = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId]);
     return rows[0]?.state ?? 'missing';
   });

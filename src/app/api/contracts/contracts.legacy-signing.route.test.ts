@@ -6,7 +6,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { verifyProperty } from '@/lib/ownership/test-kit';
-import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
+import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/test-tx';
 import { pgliteDriver } from '@/lib/pg/drivers';
 import { migrate } from '@/lib/pg/migrate';
 import { actAs, nextAnchorKey, setupRouteDb } from '@/lib/pg/route-test-kit';

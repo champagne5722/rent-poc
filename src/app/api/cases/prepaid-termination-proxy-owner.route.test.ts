@@ -9,7 +9,7 @@ import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { actAsAccount, json, loginNow, ownerAccount, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '@/lib/mandate-requests/test-kit';
 import { createOwnerOrg } from '@/lib/orgs/onboarding';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { LEDGER_TEST_TERMS, ledgerFacts, recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
 import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -376,11 +376,11 @@ describe('屋主能登入時照舊由屋主取消，業者不得超出委託範�
 
   it('判斷只對自己組織的案件作答：別的組織、不存在的案件一律回 not_ready，不會回「全部是代辦帳號」', async () => {
     const { caseId } = await proxyManagedLease({ scopes: NO_RENT, state: 'settling' });
-    const signIn = (orgId: string, id: string) => withTx({ kind: 'org', orgId, partyId: practice.partyId }, async (tx) => (await tx.query<{ s: string }>('SELECT registry.case_lessor_sign_in($1) AS s', [id])).rows[0].s);
-    expect(await signIn(practice.orgId, caseId)).toBe('proxy_only');
+    const signIn = ({ orgId, partyId }: { orgId: string; partyId: string }, id: string) => withTx({ kind: 'org', orgId, partyId }, async (tx) => (await tx.query<{ s: string }>('SELECT registry.case_lessor_sign_in($1) AS s', [id])).rows[0].s);
+    expect(await signIn(practice, caseId)).toBe('proxy_only');
     const other = await verifiedPractice(pk, 'practice-b@example.com');
-    expect(await signIn(other.orgId, caseId)).toBe('not_ready');
-    expect(await signIn(practice.orgId, newUlid())).toBe('not_ready');
+    expect(await signIn(other, caseId)).toBe('not_ready');
+    expect(await signIn(practice, newUlid())).toBe('not_ready');
   }, 60_000);
 
   it('Email 用了保留網域、但不是代辦申請建立的帳號：不算代辦帳號，管理員不能代為取消', async () => {

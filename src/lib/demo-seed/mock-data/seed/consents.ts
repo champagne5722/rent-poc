@@ -12,7 +12,7 @@ import { deskTicket } from '../../../practice-entities/ticket';
 import type { CaseRec, LeaseCase } from '../cases';
 import { createAtOf } from './case-flow';
 import { allowed, asOrgNow, operatorRunsAt, StepBlocked } from './support';
-import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
+import { accountOf, adminContextOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 共有人同意書（build-order：case_consents）。共有的租賃單位，業者主辦的委託管理與委託租賃要先有共有人的同意，合約才送得出去。
@@ -28,7 +28,7 @@ export async function ensureCoOwnerConsents(ctx: SeedCtx, rec: CaseRec, at: Date
   const property = ctx.data.properties.find((p) => p.units.some((u) => rec.units.includes(u.code)));
   if (!property?.holding || property.holding.holders.length < 2) return;
   const owner = orgOf(ctx, property.org);
-  const ownerCtx = { kind: 'org' as const, orgId: owner.orgId, partyId: owner.admin.partyId };
+  const ownerCtx = adminContextOf(owner);
   const store = ctx.deps.store ?? getFileStore('general');
   const operator = ctx.operator!;
   const runs = operatorRunsAt(operator.account.userId, at);
@@ -88,9 +88,9 @@ export async function uploadPaperConsent(ctx: SeedCtx, rec: LeaseCase): Promise<
   const caseId = ctx.cases.get(rec.code);
   const property = ctx.data.properties.find((p) => p.units.some((u) => rec.units.includes(u.code)))!;
   const owner = orgOf(ctx, rec.host);
-  const actor = { orgId: owner.orgId, partyId: owner.admin.partyId };
+  const actor = { orgId: owner.orgId, partyId: owner.admin.partyId, role: 'admin' as const };
   const signers: readonly string[] = rec.consents!.filter((c) => c.method === 'paper' && c.status === 'pending_review').map((c) => ctx.data.parties.find((p) => p.code === c.party)!.name);
-  const current = await withTx({ kind: 'org', ...actor }, async (tx) => {
+  const current = await withTx(adminContextOf(owner), async (tx) => {
     const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) ORDER BY created_at DESC, id DESC LIMIT 1`, [caseId ?? null]);
     if (!rows[0]) return null;
     const roster = await getPropertyRoster(tx, ctx.properties.get(property.code)!.propertyId);

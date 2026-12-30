@@ -9,12 +9,13 @@ import { decideOwnershipFlow } from '../../../ownership/desk';
 import { submitTranscriptFlow } from '../../../ownership/flows';
 import { getOwnershipGate, recordTranscriptConsent } from '../../../ownership/repository';
 import { withTx } from '../../../pg/database';
+import type { MemberContext } from '../../../pg/with-tx';
 import { listQueue } from '../../../practice-entities/desk';
 import { deskTicket } from '../../../practice-entities/ticket';
 import { createSubletUnit, parsePropertyCreateInput, registerProperty } from '../../../properties';
 import { addDays, type SpecDate } from '../dates';
 import { contractIdOfCase, fillAndDeliver } from './contract-flow';
-import { record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
+import { adminContextOf, record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
 import { anchorKeyFor, DEMO_TRANSCRIPT_BYTES } from './properties';
 import { seedSigningFor } from './signing';
 import { createOrgFor } from './support';
@@ -68,8 +69,8 @@ export async function ensureOrg(ctx: SeedCtx, spec: OwnerSpec = CHOU): Promise<O
     await createOrgFor(admin, ctx.now, (token) => createOwnerOrg(token, { name: spec.orgName }, { now: ctx.now }));
     orgId = await orgIdByName(spec.orgName);
     if (!orgId) throw new Error('建不出驗收組織');
-    const { assignOrgForm } = await import('../../../org-form/test-kit');
-    await withTx({ kind: 'org', orgId, partyId: admin.partyId }, (tx) => assignOrgForm(tx, 'individual'));
+    const { assignOrgForm } = await import('../../../org-form/assign');
+    await withTx(adminContextOf({ orgId, admin }), (tx) => assignOrgForm(tx, 'individual'));
   }
   record(ctx, '組織：（一般屋主）', !orgExisted);
   return { orgId, admin };
@@ -77,7 +78,7 @@ export async function ensureOrg(ctx: SeedCtx, spec: OwnerSpec = CHOU): Promise<O
 
 /** 物件登錄、謄本與營運者核對，通過後物件成立。回傳物件編號。 */
 export async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle, spec: OwnerSpec = CHOU): Promise<string> {
-  const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
+  const orgCtx = adminContextOf(org);
   const address = spec.address;
   const name = `${address.city}${address.district}${address.line}`;
   const find = () => withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE name = $1 ORDER BY created_at LIMIT 1', [name])).rows[0]?.id ?? null);
@@ -103,7 +104,7 @@ export async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle, spec:
       const notice = currentNotice(NOTICE_CATALOG, 'transcript_id_pii').version;
       await withTx(orgCtx, (tx) => recordTranscriptConsent(tx, propertyId!, org.admin.partyId, 'agree', 'in_app', notice));
       const submitted = await submitTranscriptFlow(
-        { orgId: org.orgId, partyId: org.admin.partyId },
+        { orgId: org.orgId, partyId: org.admin.partyId, role: 'admin' },
         propertyId,
         { claimedOwner: spec.ownerName, acquiredAt: taipeiDate(ctx.now) },
         TRANSCRIPT,
@@ -129,8 +130,8 @@ export async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle, spec:
   return propertyId;
 }
 
-type OrgCtx = { kind: 'org'; orgId: string; partyId: string };
-const orgCtxOf = (org: OrgHandle): OrgCtx => ({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId });
+type OrgCtx = MemberContext;
+const orgCtxOf = (org: OrgHandle): OrgCtx => adminContextOf(org);
 
 /** 物件底下的租賃單位（不含物件自己的 0000 後綴）。只讀。 */
 async function siblingsOf(orgCtx: OrgCtx, propertyId: string) {
@@ -202,7 +203,7 @@ const isUsed = (status: string | null) => status !== null && status !== 'none' &
  * 記交付日的方式與 POST /api/contracts/[id]/review-delivery 相同：setReviewDelivery 加稽核事件 contract.review_delivery。
  */
 async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: string; propertyId: string }, index: number): Promise<boolean> {
-  const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
+  const orgCtx = adminContextOf(org);
   const existing = await withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'lease' AND rental_unit_id = $1 ORDER BY created_at LIMIT 1`, [unit.unitId])).rows[0]?.id);
   let created = false;
   let caseId = existing;
