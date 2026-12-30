@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1784-PREPAID-TERMINATION",
-  "title": "後端：預繳租金後提早搬走，帳只有一種算法（#1784，#1721 拆出）",
+  "change_id": "RENT-1709-PROTOTYPE-IN-FRAMEWORK",
+  "title": "資產主頁與賣掉這棟改用專案的 UI 框架做，並擋住自己改樣式（#1709）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1784"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1709"
 }
