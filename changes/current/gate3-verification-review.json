@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1721-RECEIPT-LIMITS",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "Google Gemini Carbon",
   "empirical_evidence": [
     {
       "item": "會失敗的測試先寫，修正前失敗",
@@ -151,11 +151,11 @@
   ],
   "senior_pm_perspective": "對出租人與業者：日期填成明天、填成簽約以前，或押金收超過約定，登錄當下就看到原因與能填的日期或金額；資料不夠判斷時說明缺哪一項、請誰補，不說是使用者填錯。帳上的每一筆入帳，確認和分錄一定對得起來。代價：合約押金填錯或沒填時，實收的押金登錄不進去，沒有更正入口；線上簽署的個別事件漏掉時要先補簽約日；定金要等簽約當天抵作才登，和銀行紀錄差的那幾天要靠匯款證明的檔名對帳。規則由主控定，細節由實作端定，使用者沒有逐項核准。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "PASS，必改 0 項。分次收、扣抵、返還後補收、續約轉入都用押金目前餘額比對；直接寫資料庫也擋；既有帳務不改寫；簽約日只採本人的簽署事件；沒權限的人看不到金額。沒查到：示範站現有資料的筆數，要等部署時的盤點輸出。原文：https://github.com/champagne5722/rent-poc/pull/1802#issuecomment-8223705223"
   },
   "reconciliation_table": [
     {
@@ -232,7 +232,7 @@
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": null,
+    "ceo_decision_rounds": 1,
     "design_items_mapped_to_goal_ratio": 1.0
   }
 }
