@@ -27,6 +27,11 @@ export async function driveSubleaseConsent(s: SeedSigning, caseId: string, times
   }
   if (!times.completeAt || !current || current.status === 'completed' || until.getTime() < times.completeAt.getTime()) return acted;
   s.setClock(times.completeAt);
-  await s.signing.simulateEvent(documentSubject('sublease_consent', current.id), 'completed', undefined, { at: times.completeAt });
+  const subject = documentSubject('sublease_consent', current.id);
+  // 逐人簽完再完成，和正式流程相同（#1793）
+  for (const signer of (await s.signing.getProgress(subject))?.signers ?? []) {
+    if (signer.status === 'pending') await s.signing.simulateEvent(subject, 'signed', undefined, { at: times.completeAt });
+  }
+  await s.signing.simulateEvent(subject, 'completed', undefined, { at: times.completeAt });
   return true;
 }

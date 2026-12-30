@@ -1,6 +1,7 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
-import { openCaseLedger, type LeaseTerms } from '../case-ledger';
+import type { LeaseTerms } from '../case-ledger';
 import { registerPaymentAccount } from '../payment-accounts';
+import { openSignedCaseLedger } from './signed-contract-test-kit';
 import { asRole } from './test-harness';
 import { seedOrgMember } from './test-parties';
 import { newUlid } from './ulid';
@@ -45,7 +46,7 @@ export interface LedgerCaseOptions {
   term?: { start: string; end: string };
 }
 
-/** 建一件自管租賃案件並開帳（押金台帳與應收期別）。 */
+/** 建一件自管租賃案件，簽好合約並開帳（押金台帳與應收期別）。 */
 export async function seedLedgerCase(tx: OrgTx, orgId: string, options: LedgerCaseOptions = {}): Promise<string> {
   const caseId = newUlid();
   await tx.query(
@@ -53,7 +54,7 @@ export async function seedLedgerCase(tx: OrgTx, orgId: string, options: LedgerCa
      VALUES ($1, $2, 'lease', $3, 'self_managed', '帳務測試案件', $4, $5)`,
     [caseId, orgId, options.state ?? 'active', options.term?.start ?? null, options.term?.end ?? null],
   );
-  await openCaseLedger(tx, caseId, { ...LEDGER_TEST_TERMS, ...options.terms });
+  await openSignedCaseLedger(tx, caseId, { ...LEDGER_TEST_TERMS, ...options.terms });
   return caseId;
 }
 
