@@ -219,8 +219,11 @@ describe.skipIf(!adminUrl)('組織成員的寫入和移除成員同時發生', (
       expect(await remove(admin, staff)).toBe(200);
       removedAt = performance.now();
     })();
-    for (let i = 0; i < 40; i += 1) {
+    // 寫到移除成立之後再多五筆才停。只寫固定筆數的話，機器慢時移除還沒成立就寫完了，沒有「之後才開始」的可以驗
+    let late5 = 0;
+    for (let i = 0; i < 1000 && (i < 40 || late5 < 5); i += 1) {
       const startedAt = performance.now();
+      if (startedAt > removedAt) late5 += 1;
       writes.push(setFlag(staff, i % 2 === 0).then((status) => ({ startedAt, status })));
       await new Promise((r) => setTimeout(r, 5));
     }
