@@ -54,6 +54,17 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": "沒有加檢查。這次的補救：列出 dev 帶進來的全部測試檔（git diff --name-only --diff-filter=AM <合併前>...origin/dev -- '*.test.ts'）逐一跑過再推；修正在 src/lib/case-store/case-release.ts（終止日用不了時照 #1784 的說法擋下）與那個測試檔（代管租賃改送雙方同意提前終止）。"
+    },
+    {
+      "id": "PE-RENT-17866",
+      "trigger_condition": "用詞表「雙方同意提前終止」的避用欄列了「提前終止」；併入 dev（#1709）後，畫面用詞的守門測試擋下它的原型頁裡講法條的句子（src/lib/design-system/prototype-asset/laws.ts）（#1786，合併時在本機測到，沒有推上去）",
+      "root_cause": "把「這個欄位不要單寫」寫成整個產品都避用的詞。避用欄會被畫面用詞的檢查拿去比對每一頁登記過的文字，而「提前終止」是法條與公告事項的用詞，別的頁面正當地會用到。寫的時候沒有查避用欄被哪些檢查讀。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/ui-copy 的畫面用詞守門測試（既有的檢查，這次就是它擋下的）",
+      "check_scope": "只比對登記過的頁面（src/lib/ui-copy/pages.ts）。沒有登記的頁面用到避用詞不會被擋。"
     }
   ]
 }
