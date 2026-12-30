@@ -150,8 +150,9 @@ function LeadBlock({ ui, link, block }: Tools & { block: Extract<Block, { kind: 
 /* ---------- 要知道 ---------- */
 function HeedLine({ ui, link, heed }: Tools & { heed: Heed }) {
   return (
-    <Collapsible asChild>
-      <Item role="listitem" size="sm" variant="outline">
+    // 清單列在外層：順序反過來，data-slot 會變成 collapsible，清單外觀的量測認不到這一列
+    <Item asChild role="listitem" size="sm" variant="outline">
+      <Collapsible>
         <ItemContent className="min-w-0 basis-60">
           <ItemTitle className="line-clamp-none">{heed.lead}</ItemTitle>
           <ItemDescription className="line-clamp-none">{heed.text}</ItemDescription>
@@ -176,8 +177,8 @@ function HeedLine({ ui, link, heed }: Tools & { heed: Heed }) {
           )}
           {heed.act && <ActButton ui={ui} link={link} act={heed.act} variant="ghost" />}
         </ItemActions>
-      </Item>
-    </Collapsible>
+      </Collapsible>
+    </Item>
   );
 }
 

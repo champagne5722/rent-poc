@@ -31,7 +31,7 @@
     {
       "item": "整個 repo 的 lint、單元測試、可用性與映像建置",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有跑。CI 對 draft PR 略過這些工作，轉成 ready 時才會跑"
+      "proof_ref": "CI 對 draft PR 略過這些工作，所以手動觸發。第一次（ci-deploy run 52824236679）只有可用性檢查兩條沒過，其他通過。兩條已修，修好之後那一次的結果寫在 PR 本文"
     }
   ],
   "senior_pm_perspective": "屋主記帳最怕記了卻看不到效果。買價、押金這類不算進合計的錢，存好後數字不會動，所以結果那一格寫明原因。請審的人特別試這一種。",
