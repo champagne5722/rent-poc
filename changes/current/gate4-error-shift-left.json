@@ -158,6 +158,17 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/pg/set-constraints.guard.test.ts",
       "check_scope": "既有的檢查，CI 擋下。之後每次併入 dev，啟動完整 CI 之前先跑全專案的守門類與 lint 類測試（*.guard.test.ts、*.lint.test.ts，這次是 39 個檔），不只跑自己挑的目錄。這是做法，不是自動檢查；次數 2 是因為 PE-RENT-123 是同一種失誤"
+    },
+    {
+      "id": "PE-RENT-125",
+      "trigger_condition": "共用測試「續約簽完的同時對上一件登錄租金」模擬入帳的第一步時，先鎖押金台帳。#1784 併入後入帳改成先鎖案件，這個模擬的順序就和正式程式相反，測試自己製造互等：簽完的交易先等到時互等被它接住（照樣通過），入帳先等到時入帳失敗。併入 #1784 之後的每一次都是靠時間通過，完整 CI 第十次才失敗",
+      "root_cause": "併入 #1784 時只照它的清單登記守門、補執行測試，沒有回頭檢查自己的測試裡哪些地方把「入帳的上鎖順序」寫死；測試只看兩邊有沒有成功，簽完的交易把錯誤接住時看不出來",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts",
+      "check_scope": "同一項測試改成用 lockCase 模擬入帳的第一步，並加一個斷言：簽完的交易不得接住任何錯誤。把等待時間拉長到 4 秒：改之前必定互等，改之後通過。它只守這一個入口的組合；別的測試若再把上鎖順序寫死，要靠走正式入口的 case-renewal-settlement.pg.test.ts"
     }
   ]
 }

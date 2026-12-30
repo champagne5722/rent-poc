@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getDepositBalance, listDepositAccounts, listPeriods } from '../case-ledger';
 import { addDays } from '../contracts/renewal-draft';
 import { taiwanDate } from '../cases';
@@ -11,6 +11,7 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { outstandingAmount } from '../receivables';
 import { actForCurrentHandler } from './acting-handler';
+import { lockCase } from './case-lock';
 import { handOver, type CaseCustodiesEnv } from './case-custodies-suite';
 import { pendingTerminationOf, type PendingTerminationReader } from './renewal-pending-termination';
 import { onContractOutcomeForCase } from './contract-subscription';
@@ -718,7 +719,8 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
       });
     });
 
-    // 真實 PostgreSQL 才有兩條連線。登錄入帳先鎖押金台帳，再鎖稽核鏈；續約簽完的交易必須照同一個順序，否則兩邊互等
+    // 真實 PostgreSQL 才有兩條連線。登錄入帳先鎖案件、再鎖押金台帳、最後鎖稽核鏈（#1784）；續約簽完的交易必須照同一個順序，否則兩邊互等。
+    // 簽完的交易把「沒能結束上一件」接住、留給每日排程，所以只看兩邊有沒有成功不夠：互等被接住時兩邊照樣成功。這裡另外確認沒有接住任何錯誤
     it.runIf(options.concurrentConnections)('續約簽完的同時對上一件登錄租金：兩邊都成功，不互等，帳對得起來', async () => {
       const p = await pair({ renewalState: 'signing', rentPaid: false });
       const contractId = await inOrg(env.orgA, async (tx) => {
@@ -733,18 +735,23 @@ export function describeRenewalSettlement(label: string, open: () => Promise<Ren
       let proceed!: () => void;
       const gate = new Promise<void>((resolve) => (proceed = resolve));
       const receipt = env.withTx({ kind: 'org', orgId: env.orgA, partyId }, async (tx) => {
-        // confirmReceipt 的第一步。先停在這裡，讓簽完的交易走到要等這把鎖的地方
-        await tx.query('SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE', [p.sourceCaseId]);
+        // confirmReceipt 的第一步（lockCase）。先停在這裡，讓簽完的交易走到要等這把鎖的地方。
+        // 不得改成先鎖押金台帳：那是 #1784 之前的順序，和現在的入帳相反，測試自己就會製造互等
+        await lockCase(tx, p.sourceCaseId);
         locked();
         await gate;
         await receiveIn(tx, p.sourceCaseId, 'rent', owed);
       });
       await holding;
+      const swallowed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const signing = inOrg(env.orgA, (tx) => onContractOutcomeForCase(tx, contractId, { type: 'completed' }));
       await new Promise((resolve) => setTimeout(resolve, 500));
       proceed();
       const [received, signed] = await Promise.allSettled([receipt, signing]);
+      const caught = swallowed.mock.calls.map((call) => String(call[0]));
+      swallowed.mockRestore();
       expect([received, signed].map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual(['ok', 'ok']);
+      expect(caught, '簽完的交易不得接住任何錯誤（例如互等）').toEqual([]);
       // 入帳先提交，簽完的交易接著看到租金收足，當下就結束
       expect(await stateOf(env.orgA, p.sourceCaseId)).toBe('closed');
       expect(await counts(p)).toEqual(ONCE);

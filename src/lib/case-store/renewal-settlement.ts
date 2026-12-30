@@ -481,7 +481,7 @@ async function attempt(tx: OrgTx, renewalCaseId: string, fn: () => Promise<unkno
 
 /**
  * 合約或文件簽完、寫案件與稽核之前呼叫：先鎖上一件案件與它的押金台帳。
- * 案件生效會鎖稽核鏈；之後才等案件或押金台帳，會和正在登錄上一件入帳的交易互等（它先鎖台帳，再等稽核鏈）。
+ * 案件生效會鎖稽核鏈；之後才等案件或押金台帳，會和正在登錄上一件入帳的交易互等（它先鎖案件與押金台帳，再等稽核鏈）。
  * 不是續約案件時只查一次。跨組織的續約連結開放時（#1594），續約案件那個組織的收款帳戶也要在這裡先鎖。
  */
 export async function lockSourceBeforeActivation(tx: OrgTx, caseId: string): Promise<void> {
