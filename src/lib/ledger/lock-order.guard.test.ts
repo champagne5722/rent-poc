@@ -29,11 +29,25 @@ const REGISTRY: LockRegistry = {
         'lib/case-ledger/open.ts': { by: 'caller', fn: 'cancelPeriodsAfterTermination', callers: { 'lib/case-ledger/terminate.ts': { by: 'self' } } },
       },
     },
+    // 續約轉押金（#1557）：settleRenewalPair 先 lockCase 上一件、再鎖它的押金台帳，續約案件在 assess 裡照同樣順序鎖，之後才寫轉出與轉入
+    'lib/ledger/deposit-transfer.ts': { by: 'caller', fn: 'recordDepositTransfer', callers: { 'lib/case-store/renewal-settlement.ts': { by: 'self' } } },
   },
   depositLedgerLockers: {
     'lib/ledger/confirm-receipt.ts': {
       by: 'self',
       runtimeTest: { file: 'app/api/cases/prepaid-termination-race.pg.test.ts', title: '上鎖順序：案件被別的交易鎖住時，入帳的 route 在案件這一關等，還沒有鎖押金台帳' },
+    },
+    // 續約轉押金（#1557）：這個檔有兩個函式碰押金台帳。lockDepositLedger 登記在這裡，三個呼叫它的函式都先 lockCase。
+    // settleDepositLedger（把上一件的台帳記成結清）只在 settleRenewalPair 裡、鎖完之後呼叫；一個檔只能登記一個函式，它靠下面的執行測試守。
+    'lib/ledger/deposit-transfer.ts': {
+      by: 'caller',
+      fn: 'lockDepositLedger',
+      callers: {
+        'lib/case-store/renewal-settlement.ts': {
+          by: 'self',
+          runtimeTest: { file: 'app/api/cases/case-renewal-settlement.pg.test.ts', title: '上鎖順序：上一件案件被別的交易鎖住時，每日排程在案件這一關等，還沒有鎖兩件的押金台帳' },
+        },
+      },
     },
   },
 };

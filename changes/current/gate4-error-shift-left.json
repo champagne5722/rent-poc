@@ -1,101 +1,21 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
+  "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-091",
-      "trigger_condition": "登錄入帳只檢查輸入的格式，不檢查業務上的範圍：入帳日填 2099 年或 1900 年、押金超過約定金額都照收（稽核 dev 05cd30b，#1721；PR #1735 編為 PE-RENT-083，那張 PR 沒有合併）",
-      "root_cause": "簽約日、租約開始日與約定金額都已經在資料庫，寫入的函式沒有拿來比對；測試只用合理的值，沒有邊界值，測試夾具還在沒有合約的案件上登錄入帳，所以缺口看不出來",
+      "id": "PE-RENT-110",
+      "trigger_condition": "新表用外鍵指到分錄表之後，「分錄表不得清空」的兩份測試（真實 PostgreSQL 與 PGlite 各一份）失敗，因為資料庫先擋在外鍵，不是觸發器。第二份到線上檢查才發現（PR 1715 記為 PE-RENT-018）",
+      "root_cause": "修好第一份測試時，沒有搜尋整個 repo 還有哪裡列出同一組表",
       "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
-    },
-    {
-      "id": "PE-RENT-092",
-      "trigger_condition": "法律沒有明文的日期下限，第一版自己訂了寬鬆的天數（起租前 366 天、沒有租期時往前 10 年），早於簽約日的日期仍被接受（PR #1735 隔離盲審必改 1，#1721）",
-      "root_cause": "只問「多久算不合理」，沒有先問「這件案件有哪些可追溯的事實能當界線」。簽約日在線上簽署與紙本簽署都有紀錄，沒有去查就用天數代替；測試照自己訂的天數寫，所以測試全過也看不出錯",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
-    },
-    {
-      "id": "PE-RENT-093",
-      "trigger_condition": "資料庫的押金上限只在寫入帳確認的那一刻檢查：同一個交易先寫確認、後補押金明細就繞過；入帳日合法、分錄的銀行日填明天也照收；用舊快照的交易讀不到別人剛提交的押金（PR #1802 隔離盲審必改 1）",
-      "root_cause": "檢查掛在單一表的 BEFORE INSERT，等於假設寫入順序固定；測試的直接寫入也照正式流程的順序寫，所以全部通過。較高的隔離等級已經寫進未知清單，卻只註明依賴預設值，沒有讓資料庫拒絕",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
-    },
-    {
-      "id": "PE-RENT-094",
-      "trigger_condition": "案件有簽約日、沒有租約開始日與期別時，早於簽約日的入帳被說成不符，補登也被說日期填錯；實際上可能是先起租、後簽約的舊約（PR #1802 隔離盲審必改 2）",
-      "root_cause": "SQL 的 least() 會略過 NULL，缺一項資料時直接拿另一項當答案。分不清的情況只想到「找不到簽約日」一種，沒有逐一列出每個來源缺漏時的結果",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
-    },
-    {
-      "id": "PE-RENT-095",
-      "trigger_condition": "盤點既有資料時讀押金餘額的 view，合計超出 bigint 就讓 migration 失敗（PR #1802 隔離盲審必改 3）",
-      "root_cause": "「不因既有資料而失敗」只用不合規則的日期與金額驗，沒有用舊結構允許的極值驗；view 先加總、再轉型別，讀的時候才出錯",
-      "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
+      "new_check_or_test_ref": "src/lib/pg/ledger-schema.test.ts"
     },
     {
-      "id": "PE-RENT-097",
-      "trigger_condition": "合約約定押金是 0 元時換用另一句話，沒有寫目前餘額與還能登錄多少，違反驗收條件（PR #1802 隔離盲審必改 4）",
-      "root_cause": "為特殊情況另寫文字時沒有回頭對驗收條件；測試照實作的文字寫，接受了缺金額的訊息，而且只測餘額 0 元",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/cases/case-receipts-limits.route.test.ts"
-    },
-    {
-      "id": "PE-RENT-098",
-      "trigger_condition": "新增的資料庫函式收了入帳日當參數，違反「app_rw 能執行的函式收日期就要檢查是不是今天」的規則（#856），本機沒有發現，由手動的完整 CI 擋下（執行編號 52351466290）",
-      "root_cause": "改 migration 之後，本機只跑和入帳有關的測試，沒有跑掃系統目錄的守門測試；npm run verify 會跑到，但那次還沒有結果就先推送",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/clock-window.test.ts"
-    },
-    {
-      "id": "PE-RENT-099",
-      "trigger_condition": "一筆入帳寫兩個地方（入帳確認與分錄），資料庫只比日期與記進押金的餘額：確認寫收 1 萬、分錄記 1 元，或只有分錄沒有入帳確認，都能提交（PR #1802 第二次隔離盲審必改 1）",
-      "root_cause": "前一次修正只補盲審舉出的欄位，把「金額不一致沒有另外驗」寫成缺口聲明就交件，沒有回到「兩邊必須是同一筆」這個條件一次驗完；觸發器只掛在會被舉例的那幾張表，只寫分錄時不會啟動",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/receipt-limits-schema.test.ts"
-    },
-    {
-      "id": "PE-RENT-100",
-      "trigger_condition": "服務商的「全部完成」事件先到時，程式把完成時間填成未簽者的簽署時間，簽約日變晚，正確的入帳被擋下，盤點也把對的帳說成不符（PR #1802 第二次隔離盲審必改 3）",
-      "root_cause": "把簽署時間當成一定正確的事實來用，沒有往上查它是怎麼寫進去的；代填的寫法原本只供顯示，拿來當入帳的界線時沒有重新檢查。測試都直接送「全部完成」，剛好讓代填看起來正常",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/signing-module/module.test.ts"
-    },
-    {
-      "id": "PE-RENT-101",
-      "trigger_condition": "同一條規則寫在 ADR、說明檔、手冊與術語表，只改了其中幾處：定金的入帳日和 ADR-0015 的銀行日衝突、手冊留著兩列過時的錯誤訊息（PR #1802 第二次隔離盲審必改 5）",
-      "root_cause": "新規則改變了已定案文件的定義，只改了離程式最近的說明檔與手冊，沒有回頭找最上層的決策紀錄；手冊加新列時沒有刪舊列。文件之間的一致現在只有指紋檢查，內容要靠人比對",
+      "id": "PE-RENT-111",
+      "trigger_condition": "新增的測試資料型別不符，推送後線上的型別檢查才失敗（PR 1715 記為 PE-RENT-019）",
+      "root_cause": "本機單獨執行型別檢查超過記憶體上限，沒有等 npm run verify 的型別檢查結果就推送",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
@@ -103,64 +23,152 @@
       "new_check_or_test_ref": ""
     },
     {
-      "id": "PE-RENT-102",
-      "trigger_condition": "已完成的合約晚到一則時間早於送簽的「已簽」事件，系統略過它，算簽約日的查詢卻把略過的事件一起取最早，早於簽約日的入帳從擋下變成通過，盤點也跟著錯（PR #1802 第三次隔離盲審）",
-      "root_cause": "時間檢查掛在寫入簽署時間的那一刻，略過的事件更新零列，檢查沒有跑；查詢另外從事件表推一次簽署時間，把「已略過」當成「檢查過」。同一個事實有兩個來源，只有一個有檢查。測試直接塞已處理的狀態，沒有走真的接收路徑，所以看不出來。現在只看檢查過的那一欄，事件表只用來核對",
+      "id": "PE-RENT-112",
+      "trigger_condition": "續約簽完的交易先鎖稽核鏈再等押金台帳，登錄入帳的交易順序相反，兩邊互等（PR 1715 記為 PE-RENT-020）",
+      "root_cause": "上鎖順序只和案件的寫入比對，沒有和入帳確認比對；並行測試只測了直接呼叫結束的函式，沒有測簽完的入口",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+      "new_check_or_test_ref": "src/app/api/cases/case-renewal-settlement.pg.test.ts"
     },
     {
-      "id": "PE-RENT-103",
-      "trigger_condition": "更新之前的程式把完成時間填進簽署時間，更新之後那位簽署人自己的有效事件才到，補記沒有改寫，案件一直缺簽約日、不能登錄入帳（PR #1802 第四次隔離盲審）",
-      "root_cause": "讀的一方已經改成「對得到本人的事件才算有效」，寫的一方仍用「是不是空的」判斷要不要補，同一件事有兩個判斷。測試把「有舊值」和「事件晚到」分開測，沒有列出既有資料的狀態乘上事件先後的組合。盤點也只數有入帳的案件，零入帳的看不到。現在三處共用一個函式，組合表逐格對過",
+      "id": "PE-RENT-113",
+      "trigger_condition": "屋主已自己在續約案件登錄押金時，上線後會再轉入一次（PR 1715 記為 PE-RENT-021）",
+      "root_cause": "只想到新發生的續約，沒有查上線當下已經存在的資料會怎樣",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
     },
     {
-      "id": "PE-RENT-104",
-      "trigger_condition": "簽署事件的 Email 帶 Tab 等空白時，簽署照常推進，資料庫卻對不到同一人，合約簽完仍缺簽約日，正常的入帳被擋（PR #1802 第五次隔離盲審）",
-      "root_cause": "同一條比對規則在程式與資料庫各寫一份，去掉的空白字元不同；測試只用乾淨的 Email。現在寫入時正規化一次，兩邊直接比相等，並逐字元對照兩邊去掉的空白相同",
+      "id": "PE-RENT-114",
+      "trigger_condition": "押金在哪個帳戶沒有算代收交付；跨組織時把舊組織的帳戶編號寫進新組織（PR 1715 記為 PE-RENT-022）",
+      "root_cause": "只看會動到押金科目的分錄，沒有逐一核對帳本的每一種事件",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
     },
     {
-      "id": "PE-RENT-105",
-      "trigger_condition": "簽署時間改成可以留空之後，補償排程改用送簽時間推，15 天前送簽、剛簽完的任務被當成放太久而不再查；全部完成的通知遺失時，合約永遠不會完成（PR #1802 第五次隔離盲審，這張造成的退化）",
-      "root_cause": "改變一個欄位的意思時，只檢查了和入帳有關的讀者，沒有逐一檢查其他讀這個欄位的地方；缺值時拿另一個時間頂替，和這張要解決的是同一種錯。現在排程只看系統自己處理的時間",
+      "id": "PE-RENT-115",
+      "trigger_condition": "沒有應收期別、付款日較晚的最後一期沒收足、租賃單位不同時，仍會自動結束（PR 1715 記為 PE-RENT-023）",
+      "root_cause": "查不到資料時預設成沒有欠款，而不是預設成不確定",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/signing-module/module.reconcile.test.ts"
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
     },
     {
-      "id": "PE-RENT-106",
-      "trigger_condition": "更新之前只送「全部完成」的模擬合約，欄位填的是完成時間，入帳照收，盤點也沒有列出（PR #1802 第五次隔離盲審）",
-      "root_cause": "替模擬服務商開了例外，理由是它沒有個別事件；沒有把「拿不到依據就列分不清」套用到所有服務商。現在拿掉例外，模擬事件一樣留下；只送「全部完成」的模擬入口改成先逐一簽完，否則 E2E 與走查簽出來的合約會全部缺簽約日",
+      "id": "PE-RENT-116",
+      "trigger_condition": "上一件已登記終止通知，續約又到了起租日：續約結束與終止通知兩套功能都處理同一件案件，先執行的會把它當續約結案並轉走押金（PR 1715 記為 PE-RENT-024）",
+      "root_cause": "兩張票各自開發，各自的測試都只有自己的功能，合併後才會同時存在",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.receipt-date.route.test.ts"
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts",
+      "check_scope": "只擋得住規則：接點回報已有終止時不結束、不轉押金（「接點」四項）。接點本身現在一律回沒有；#1603 併入時有沒有人去接它、用真的終止通知資料走一次，這個檢查擋不到，共用測試留了一項 todo，並寫在 src/lib/ledger/README.md 與 src/lib/case-store/renewal-pending-termination.ts 的檔頭"
     },
     {
-      "id": "PE-RENT-107",
-      "trigger_condition": "簽約日改成要有個別的簽署事件，舊程式逐人簽完的模擬合約沒有留事件，升級後全部登錄不了入帳（PR #1802 第六次隔離盲審，這張造成的退化）",
-      "root_cause": "收緊規則時，正例都用新程式建，舊資料只驗了該擋下的那一種，沒有用舊程式建資料再升級，看原本能用的還能不能用。說明檔已寫出舊合約會缺日期，卻當成可以接受的限制，沒有回頭問有沒有可靠的依據能補",
+      "id": "PE-RENT-117",
+      "trigger_condition": "續約案件自己走不下去，或上一件還有預收租金時，仍會結案並轉走押金（PR 1715 記為 PE-RENT-025）",
+      "root_cause": "只檢查上一件案件的狀態，沒有檢查押金要轉去的那一件走不走得下去，也沒有檢查結案後還有沒有錢留著",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts.legacy-signing.route.test.ts"
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts"
+    },
+    {
+      "id": "PE-RENT-118",
+      "trigger_condition": "和並行的帳務修正試併後，這邊的測試有三處寫法會失敗：資料準備對已結案的案件登錄入帳、在續約簽完之前就登錄押金、把被擋下的代碼寫死成一種。都是測試，不是正式流程",
+      "root_cause": "測試資料直接寫表、跳過正式流程，等於依賴「現在沒有人擋」；別的票補上該有的限制後才露出來",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts",
+      "check_scope": "三處測試都改成併入前後都成立（另兩處在 src/app/api/cases/case-renewal-settlement.route.test.ts 與 src/app/api/cases/case-renewal-settlement.pg.test.ts）。做不到的一項：#1721 併入後測試資料要先有簽完的合約，那個工具只在它的分支，列在 src/lib/ledger/README.md"
+    },
+    {
+      "id": "PE-RENT-119",
+      "trigger_condition": "試併四條分支時，第一次沒有在每一條之間把工作目錄還原，四條疊在一起併，看到的衝突其實是它們彼此之間的，不是和這張的",
+      "root_cause": "git merge 成功後 git merge --abort 不會還原，沒有先確認起點就開始下一條",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有加檢查。當場發現並改成每一條都從這張的 commit 重新開始；結論以重跑的結果為準"
+    },
+    {
+      "id": "PE-RENT-120",
+      "trigger_condition": "把測試的資料準備從測試檔搬到共用的工具檔（case-renewal-settlement-test-kit.ts）時，連假姓名一起搬過去，裡面有舊用詞。舊用詞檢查不掃測試檔，但會掃工具檔，完整 CI 的一組測試因此失敗",
+      "root_cause": "搬動程式時只跑了用到它的測試，沒有想到同一段文字換了檔名之後會落在別的檢查範圍；本機的 npm run verify 還沒跑完就先啟動了完整 CI",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/labels/legacy-terms.lint.test.ts",
+      "check_scope": "既有的檢查，當時就擋下了，沒有新增。它只掃 src 底下不是測試檔的字串"
+    },
+    {
+      "id": "PE-RENT-121",
+      "trigger_condition": "留給之後的兩項待辦測試（it.todo）寫在真實 PostgreSQL 的測試檔裡。十二組測試都通過，但彙整工作 check 規定這類測試檔不得有跳過或待辦的測試，完整 CI 因此失敗",
+      "root_cause": "讀過 docs/agents/implementing.md 的這條規定，但只想到「沒有被跳過」，沒有想到待辦也算；本機是直接指定檔案跑測試，沒有用會做這項檢查的 npm run test:pg",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/check-pg-tests-ran.mjs",
+      "check_scope": "既有的檢查，當時就擋下了，沒有新增。待辦改登記在 PGlite 那一次與路由測試檔；推送前改用 npm run test:pg 在本機先跑過"
+    },
+    {
+      "id": "PE-RENT-122",
+      "trigger_condition": "先併入 dev 的 #1784 帶來 migration 0631，它和這一件的 migration 都重寫 registry.write_back_on_case_end。這一件原本的號碼 0560 比較小：空資料庫照檔名順序執行，續約的結束日期那一段會被 0631 蓋掉；已經執行過 0631 的資料庫則會反過來蓋掉 #1784 的修正。併入時才發現",
+      "root_cause": "先前和 #1784 的分支試併時，只看文字衝突與測試結果，列「後併入的那一張要改什麼」時沒有比對兩邊 migration 各自重寫哪些資料庫物件。當時那條分支有沒有 0631 沒有回頭核對",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/app/api/cases/case-renewal-settlement.route.test.ts",
+      "check_scope": "既有的測試「案件列表與租賃單位履歷：結束原因是續約，履歷的結束日期是新約起租日，不是簽完的那一天」。它只守續約這一段有沒有被蓋掉；守不到別的 PR 之後再重寫同一個函式而蓋掉 #1784 那一段（那一段由 #1784 自己的測試守）"
+    },
+    {
+      "id": "PE-RENT-123",
+      "trigger_condition": "第六次併入 dev 的 commit（37191ca）推上去時，#1784 的另一項守門（重寫結案來源或履歷觸發器的 migration 必須登記）還沒有登記 0640，那一版的完整 CI 會在這一項失敗",
+      "root_cause": "推送前只跑了型別檢查、這一件自己的測試與上鎖順序的守門；相關目錄的測試還在背景跑就先推了，沒有等到結果",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-ledger/termination-date-source.guard.test.ts",
+      "check_scope": "既有的檢查，本機相關目錄的測試跑完時就擋下，下一個 commit 補上登記。它只看哪些 migration 重寫這三個函式，不看重寫的內容對不對"
+    },
+    {
+      "id": "PE-RENT-124",
+      "trigger_condition": "第八次併入 dev（#1721）之後啟動的完整 CI 有一組測試失敗：#1721 帶進來的守門（#1793，正式程式不得改約束的檢查時機）掃到 renewal-settlement.ts 跨組織寫帳用的兩行",
+      "root_cause": "啟動完整 CI 之前，本機只跑了這一件的測試與自己挑的相關目錄，那個守門在 src/lib/pg，不在挑的範圍裡。更早讀 #1721 的分支時也沒有發現這條規則（當時那條分支有沒有這個守門沒有回頭核對）",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/set-constraints.guard.test.ts",
+      "check_scope": "既有的檢查，CI 擋下。之後每次併入 dev，啟動完整 CI 之前先跑全專案的守門類與 lint 類測試（*.guard.test.ts、*.lint.test.ts，這次是 39 個檔），不只跑自己挑的目錄。這是做法，不是自動檢查；次數 2 是因為 PE-RENT-123 是同一種失誤"
+    },
+    {
+      "id": "PE-RENT-125",
+      "trigger_condition": "共用測試「續約簽完的同時對上一件登錄租金」模擬入帳的第一步時，先鎖押金台帳。#1784 併入後入帳改成先鎖案件，這個模擬的順序就和正式程式相反，測試自己製造互等：簽完的交易先等到時互等被它接住（照樣通過），入帳先等到時入帳失敗。併入 #1784 之後的每一次都是靠時間通過，完整 CI 第十次才失敗",
+      "root_cause": "併入 #1784 時只照它的清單登記守門、補執行測試，沒有回頭檢查自己的測試裡哪些地方把「入帳的上鎖順序」寫死；測試只看兩邊有沒有成功，簽完的交易把錯誤接住時看不出來",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/renewal-settlement-suite.ts",
+      "check_scope": "同一項測試改成用 lockCase 模擬入帳的第一步，並加一個斷言：簽完的交易不得接住任何錯誤。把等待時間拉長到 4 秒：改之前必定互等，改之後通過。它只守這一個入口的組合；別的測試若再把上鎖順序寫死，要靠走正式入口的 case-renewal-settlement.pg.test.ts"
     }
   ]
 }

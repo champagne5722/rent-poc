@@ -2,7 +2,7 @@ import { evaluateHolderRule, type HolderKind, type HolderRuleAction } from '../d
 import { loadHolderRules } from '../payment-accounts';
 import type { BusinessType, StatutoryCaseKind } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
-import { getDepositBalance, toMoney } from './reads';
+import { getDepositBalance, listDepositAccounts } from './reads';
 
 // 押金持有人與押金帳戶規則的衝突（ADR-0050 決議 10，MIL-123）。
 // 社宅旗標改為「是」之後，既有的押金分錄不變，畫面列出「押金現在放在哪個持有人的帳戶，規則怎麼看」。
@@ -36,7 +36,6 @@ interface AccountRow {
   payment_account_id: string;
   name: string;
   holder_kind: HolderKind;
-  collected: string;
 }
 
 /**
@@ -51,21 +50,10 @@ export async function listHolderConflicts(tx: OrgTx, caseId: string): Promise<Ho
   if (!caseFacts) return [];
   if ((await getDepositBalance(tx, caseId)) <= 0) return [];
 
+  const collected = new Map((await listDepositAccounts(tx, caseId)).map((a) => [a.paymentAccountId, a.amount]));
   const { rows } = await tx.query<AccountRow>(
-    `SELECT a.id AS payment_account_id, a.name, a.holder_kind, per_account.collected::text AS collected
-       FROM (
-         SELECT substr(bank.account, length('asset.bank.') + 1) AS payment_account_id,
-                sum(dep.credit - dep.debit) AS collected
-           FROM org.ledger_entries dep
-           JOIN org.ledger_entries bank
-             ON bank.org_id = dep.org_id AND bank.journal_id = dep.journal_id AND bank.account LIKE 'asset.bank.%'
-          WHERE dep.case_id = $1 AND dep.account = 'liability.deposit.' || $1
-          GROUP BY 1
-       ) per_account
-       JOIN org.payment_accounts a ON a.id = per_account.payment_account_id
-      WHERE per_account.collected > 0
-      ORDER BY a.id`,
-    [caseId],
+    `SELECT a.id AS payment_account_id, a.name, a.holder_kind FROM org.payment_accounts a WHERE a.id = ANY($1::text[]) ORDER BY a.id`,
+    [[...collected.keys()]],
   );
 
   const rules = await loadHolderRules(tx);
@@ -83,7 +71,7 @@ export async function listHolderConflicts(tx: OrgTx, caseId: string): Promise<Ho
       paymentAccountId: row.payment_account_id,
       accountName: row.name,
       holderKind: row.holder_kind,
-      collectedAmount: toMoney(row.collected),
+      collectedAmount: collected.get(row.payment_account_id) ?? 0,
       action: evaluation.action,
       ruleId: evaluation.ruleId,
       ruleVersion: evaluation.ruleVersion,

@@ -36,6 +36,7 @@ export const NOT_RECORDED: Record<string, string> = {
   case_renewals: '續約與來源案件的連結，不是經手期間做的事',
   co_owner_consents: '含其他共有人的姓名與簽名，迄日起不給前一手',
   contract_layout_diagrams: '圖建立後不得修改，前一手的紀錄引用著就刪不掉，所以不留版本，紀錄直接讀現在的列',
+  deposit_transfers: '押金移轉的兩件案件怎麼連起來（#1557），和續約的連結一樣不給前一手。轉出與轉入的金額在分錄',
   leasing_authorities: '出租權源，由系統算出',
   listing_inquiries:
     '刊登收到的詢問，含承租人的聯絡資料。擬成交出去的合約的那一筆關上，其他詢問照舊（0535）。只認得從詢問擬約的承租人，他另外留過、沒有擬約的詢問認不出來',

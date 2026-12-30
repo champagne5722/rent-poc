@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { publicCaseMembers } from './case-detail-public';
+import { publicCaseEvents, publicCaseMembers } from './case-detail-public';
 import type { CaseMemberRecord } from './case-store';
 
 const member = (partyId: string, relation: CaseMemberRecord['relation'], email: string): CaseMemberRecord => ({
@@ -25,5 +25,21 @@ describe('publicCaseMembers（#1377）', () => {
     expect(view.map((m) => m.email)).toEqual([null, 'owner@example.com']);
     expect(view.map((m) => [m.relation, m.displayName])).toEqual([['lessee', '姓名-p1'], ['owner', '姓名-p2']]);
     expect(JSON.stringify(view)).not.toContain('lessee@example.com');
+  });
+});
+
+describe('publicCaseEvents（#1556、#1557）', () => {
+  const events: { payload: Record<string, string> }[] = [
+    { payload: { endSource: 'renewal', endedOn: '2027-01-01' } },
+    { payload: { endSource: 'expiry', via: 'settlement' } },
+    { payload: { endReason: 'expiry' } },
+  ];
+
+  it('主辦組織讀到完整的事件內容', () => {
+    expect(publicCaseEvents(events, { isHost: true })).toEqual(events);
+  });
+
+  it('別的組織的成員讀不到結束來源，也讀不到新約起租日；其他內容照給', () => {
+    expect(publicCaseEvents(events, { isHost: false }).map((e) => e.payload)).toEqual([{}, { via: 'settlement' }, { endReason: 'expiry' }]);
   });
 });

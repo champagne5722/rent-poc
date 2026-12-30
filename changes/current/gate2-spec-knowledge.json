@@ -1,76 +1,75 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "spec_summary": "（1）入帳日不得晚於今天（台北）。（2）入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日。簽約日：線上取出租人與承租人都簽完的那一天，只採對得到同一位簽署人、而且通過時間檢查的個別「已簽」事件，模擬簽署也一樣，之後的事件不改它；Email 寫進資料庫時就正規化，兩邊直接比相等；欄位裡的值對不到這種事件時不算有效，有效的事件晚到就換掉它，不拿全部完成的時間頂替，紙本取登記的簽署日。（3）沒有簽約日的紀錄時擋下並請人補；有簽約日、沒有租約開始日與期別時，早於簽約日的分不清，擋下並請人補租約開始日，其餘照收。（4）押金餘額加上這一筆不得超過約定金額；約定 0 元也寫出約定、餘額與還能登錄多少。（5）資料庫在交易提交時對整筆入帳驗同一組規則：入帳確認和入帳的分錄必須是同一筆（用途、金額、收款帳戶、科目、日期），缺一邊就拒絕；餘額與日期在界線內，不看寫入順序；登錄押金的隔離等級高於 READ COMMITTED 時拒絕。（6）部署時先數既有資料，四類不符、三類分不清（含已開帳但缺簽約日的案件，零入帳也算），只印筆數，不改寫。數之前先替更新之前的模擬簽署補「已簽」事件：只補時間確定是本人簽的，標明是升級時補的，分不出來的不補。（7）付定金時不登入帳，簽約當天抵作押金或租金時才登，入帳日填抵作日並寫下實際收款日；這是入帳日等於銀行日的唯一例外，寫進 ADR-0015。（8）簽署的補償排程看系統最近一次處理到這件任務的時間（送簽，或處理完一則「已簽」事件），10 分鐘到 14 天之間才向服務商查，不看簽署時間。",
+  "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
+  "spec_summary": "每日排程與續約案件生效的當下走同一個函式 settleRenewal：先鎖上一件案件與它的押金台帳、再鎖續約案件與它的台帳，之後才判斷起租日、兩件的狀態、租賃單位、租金收足、預收租金與押金在哪個帳戶。成立時在同一個交易寫押金轉出（上一件，結案之前）、上一件結案（來源是續約，結束日期是新約起租日）、押金轉入（續約案件）、一則站內通知與一筆稽核。不成立時不寫案件與帳，需要核對的由每日排程通知屋主一次。「已有終止而案件還在生效中」經過接點 renewal-pending-termination.ts 讀取，現在一律回沒有。決策在 ADR-0123。",
   "out_of_scope": [
-    "預繳後提早搬走與結算（盲審必改 2，另一張 PR），只列會碰到的地方",
-    "結案後不再入帳、資料庫的案件狀態與配置約束（盲審必改 3，另一張 PR），只列會碰到的地方",
-    "獨立的定金紀錄（主控定：另外開票）",
-    "補登租約的入口（#1752）與補簽約日的畫面",
-    "押金的更正入口、約定金額的更正入口",
-    "改寫既有的帳",
-    "登錄入帳的畫面（錯誤文字由既有的位置顯示）",
-    "先在新案件補押金差額、之後才轉入上一件的押金（#1559 處理）",
-    "舊版程式配新資料庫的過渡期（主控定：只有示範站，部署當下短暫拒絕可以接受，規則一次上到位）",
-    "同一個交易裡刻意提前觸發延遲檢查：只加守門",
-    "押金合計超過約九千兆元時的顯示",
-    "帳務畫面打得開證明檔（#1825）",
-    "事件類型標錯、先寫入帳確認、等鎖跨午夜：不加規則，限制寫進 src/lib/ledger/README.md"
+    "畫面",
+    "#1603 的終止通知（只留接點）與 #1786 雙方同意提前終止",
+    "帳務修正 #1781、#1784、#1721",
+    "#1558 空檔補應收與欠款的下一步；#1731 欠租不追與預收租金轉到新約",
+    "#1559 押金差額、退還與給承租人的信",
+    "#1560 待辦、計數、點交對照與報修例外",
+    "#1594 跨組織的續約連結"
   ],
   "system_impact_table": [
     {
-      "module": "db/migrations/0622_receipt_limits.sql",
+      "module": "db/migrations/0640_renewal_settlement.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔，還沒部署過，所以直接改這個檔：五個只讀函式、一段盤點、一個檢查函式、兩個延遲到提交時才檢查的約束觸發器（掛在 org.receipt_confirmations 與 org.ledger_journals）、control.inbox_messages 的一個部分索引，以及 Email 正規化：control.inbox_messages 與 org.signers 各加一個存原值的欄位與一個寫入觸發器，既有的列同時正規化。另替更新之前逐人簽完的模擬簽署新增「已簽」事件，執行期的判斷沒有特例。既有的帳不改。編號避開 #1735 用過的 0620、0621；#1781 用 0625、0626，#1784 沒有 migration，不衝突。"
+      "conflict_notes": "新檔。新增 org.deposit_transfers；替換 registry.write_back_on_case_end；印四個件數，不改資料。原本是 0560、以 0534 的函式為底。#1784 先併入 dev，它的 0631 也重寫這個函式，所以改成 0640、以 0631 的本體為底，只多「因續約結束時用新約起租日」四行；不改的話，空資料庫上會被 0631 蓋掉，已執行過 0631 的資料庫上會反過來蓋掉 #1784 的修正。0640 是實作端照編號規則取的（dev 最大是 0632，開著的 PR 最大是 0626，取下一個沒人領的整十號），沒有經主控領號。"
     },
     {
-      "module": "src/lib/ledger/receipt-guards.ts、confirm-receipt.ts、receipt-types.ts",
+      "module": "src/lib/ledger/lock-order.guard.test.ts（#1784 的上鎖順序守門）",
       "status": "modify",
-      "conflict_notes": "confirm-receipt.ts 只多一段呼叫，在去重與押金結清檢查之後。PR #1718 把函式開頭搬走，要解衝突。另外兩張拆出的 PR 也會改這三個檔。"
+      "conflict_notes": "登記 lib/ledger/deposit-transfer.ts 的兩項，呼叫端是 renewal-settlement.ts；執行測試是 case-renewal-settlement.pg.test.ts 新加的「上鎖順序：…」一項。為了讓守門在寫分錄的同一個函式看得到 lockCase，settleRenewalPair 開頭直接寫鎖上一件案件與押金台帳（原本包在 assess 呼叫的 lockSource 裡，執行順序相同）；兩個泛型箭頭函式改寫成 <T,>，因為守門把檔案當 TSX 解析。"
     },
     {
-      "module": "src/app/api/cases/[id]/receipts/route.ts",
+      "module": "src/lib/case-store/renewal-settlement.ts、renewal-pending-termination.ts",
       "status": "modify",
-      "conflict_notes": "新增五種拒絕的回應：value_date_in_future、value_date_before_lease（400）、signing_date_missing、term_start_missing（409）、deposit_exceeds_expected（422）。成功的回應不變。和 #1781 合併時有文字衝突，兩邊的分支都要留，解法寫在 PR 內文。"
+      "conflict_notes": "兩個都是新檔：結束的規則與接點。#1603 併入時改接點的函式。#1594 放寬續約連結時改 renewalPairOf 與 listDuePairs。#1721 併入後，它的守門（#1793：正式程式不得改約束的檢查時機）擋下跨組織寫帳用的兩行；拿掉之後，兩件案件在不同組織時一開始就回 cross_org_unsupported，不鎖、不寫。正式入口的續約連結只連得到同一個組織，行為不變。"
     },
     {
-      "module": "src/lib/signing-module/progress.ts、sign-task-store.ts、module.ts",
+      "module": "src/lib/case-store/activation.ts、contract-subscription.ts、index.ts，src/lib/case-documents/subscriber.ts",
       "status": "modify",
-      "conflict_notes": "全部完成的事件不再填未簽者的簽署時間；沒有推進進度的「已簽」事件補上那一位的時間；已經有可採用的時間時，後到的事件不改；沒有可採用的時間（空值或舊程式填的時間）時換成那則事件的時間，判斷在 org.signer_own_signed_at。狀態怎麼推進、通知誰都沒有改。契約頁與簽署紀錄在拿不到時間時只顯示已簽署，不顯示日期。停滯任務的檢查看系統最近一次處理的時間，不看簽署時間。Email 直接比相等。模擬事件和 webhook 一樣留在 inbox；模擬入口 src/app/api/mock/advance 收到「全部完成」時先替還沒簽的人逐一簽完，E2E 與示範走查都經這個入口。紙本不變。"
+      "conflict_notes": "各多一個呼叫：簽完時先鎖上一件與它的押金台帳，生效後當下結束。和 #1594 可能同檔。"
     },
     {
-      "module": "src/lib/contract-doc（包租文件頁的簽約日）",
+      "module": "src/lib/ledger/deposit-transfer.ts、deposit-transfer-events.ts、receipts.ts、receipt-reads.ts",
       "status": "modify",
-      "conflict_notes": "線上簽署的簽約日改讀 org.contract_signed_on，和入帳同一個來源，頁面不再自己從簽署時間推。沒有個別依據的舊合約因此不顯示簽約日。紙本與範本 v4 仍是立約日。各簽署人自己的簽署日照舊顯示簽署紀錄的時間。"
+      "conflict_notes": "新增兩個分錄事件與押金移轉的寫入；押金累計已收含轉入。不改 confirm-receipt.ts。#1781 或 #1784 併入後，它們的 lock-order.guard.test.ts 要登記 deposit-transfer.ts（由呼叫端鎖案件）。"
     },
     {
-      "module": "登錄入帳的對話框",
-      "status": "unaffected",
-      "conflict_notes": "沒有改。錯誤文字由既有的提示區顯示，填的內容保留。「累計已收」的提示和可登錄金額可能不同，列為沒做到。"
-    },
-    {
-      "module": "#1557 的續約結束與押金轉入（PR #1809，取代 #1715）",
-      "status": "unaffected",
-      "conflict_notes": "轉入是分錄，不是入帳確認，不受上限限制。它的測試直接開帳並登錄入帳，合併時要先補簽約紀錄；預演補上後全部通過。"
-    },
-    {
-      "module": "測試夾具",
+      "module": "src/lib/case-ledger/reads.ts、holder-conflicts.ts",
       "status": "modify",
-      "conflict_notes": "原本的夾具在沒有合約的案件登錄入帳，正式流程不會有這種案件。改成先簽完合約再開帳。共用輔助是 src/lib/pg/signed-contract-test-kit.ts 的 openSignedCaseLedger 與 signCaseContract，#1781、#1784、#1557 合併時用它；清單寫在 PR 內文。斷言的意思沒有放寬。直接寫 receipt_confirmed 分錄而沒有入帳確認的測試，改用不是入帳的事件類型（journal-test-kit.ts）；只送「全部完成」就登錄入帳的測試，改成逐位簽名。"
+      "conflict_notes": "押金在哪個帳戶的推算含代收交付；持有人檢查改用各帳戶的押金。"
     },
     {
-      "module": "示範種子",
+      "module": "src/lib/cases/transitions.ts",
       "status": "modify",
-      "conflict_notes": "附件二的種子原本只送「全部完成」，改成逐人簽完再完成；其餘本來就逐人簽。新建的資料跑完七類都是 0 筆。舊版種子建的資料直接升級，不刪、不重建：逐人簽完的由 migration 補上事件，照常有簽約日。"
+      "conflict_notes": "多一種輸入 renewal_effective，只從生效中接受。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用，不修改。"
-    },
-    {
-      "module": "GLOSSARY.md、docs/adr/0015、docs/manual/cases/progress.md、src/lib/ledger/README.md",
+      "module": "src/lib/jobs/timers/",
       "status": "modify",
-      "conflict_notes": "術語表加入帳日、定金、抵作日；ADR-0015 加補充，原文保留；手冊與說明檔改成同一套說法，刪掉手冊兩列過時的錯誤訊息。"
+      "conflict_notes": "註冊 renewal_settlement 計時器。"
+    },
+    {
+      "module": "src/lib/case-detail/、case-detail-public.ts、case-list/、case-end-source/、labels/、audit/actions.ts、case-custody-record/coverage.ts、pg/rls-cases/case-renewals.ts",
+      "status": "modify",
+      "conflict_notes": "續約案件多 depositToRecord 與下一步提醒；別的組織的成員讀不到 endedOn；列表只對已結案的案件算結束來源；新表與新稽核動作的登記。"
+    },
+    {
+      "module": "測試：renewal-settlement-suite.ts、renewal-settlement(.pg).test.ts、case-renewal-settlement.route.test.ts、case-renewal-settlement.pg.test.ts、case-renewal-settlement-test-kit.ts",
+      "status": "modify",
+      "conflict_notes": "都是新檔。#1721 已併入 dev：登錄入帳的測試資料要先有簽完的合約，pair()、renewAgain()、seed() 改用它的 openSignedCaseLedger 開帳（四處），正式程式沒有改。#1784 併入後加了一項上鎖順序的執行測試。#1781 併入後，被擋下的押金入帳代碼會從 deposit_settled 變成 case_ended，測試兩種都接受。"
+    },
+    {
+      "module": "docs/adr（0123 新增，0006、0015、0016、0023、0050、0051、0104 加註）、GLOSSARY.md、docs/data-model.md、src/lib/cases/README.md、src/lib/ledger/README.md",
+      "status": "modify",
+      "conflict_notes": "ADR 編號 0123 以合併當時為準。ADR-0006 和 #1723 的加註兩則都留。ADR-0126（#1748，法規查證）併入 dev 之後，ADR-0123 的後果一節改成指向它已定、還沒做的規則：預收租金轉到新案（7.4，#1731）、欠款的四條路（7.7，#1731、#1558）、有終止通知時續約送不出去（8.5，#1755）；這一件的做法不變，比那幾條保守。"
+    },
+    {
+      "module": "docs/decisions/register.json",
+      "status": "modify",
+      "conflict_notes": "S27、S44、I03 指到 #1557 的缺口拿掉並寫 history。其他 PR 也改這三條時要合併兩邊的 history。"
     }
   ],
   "knowledge_citations": [
@@ -87,14 +86,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+      "recorded_sha256": "6b5cd7216311915def303a42c32b7b84b426bd0c9dbad0f08d86887523f1f794"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
-    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+    "GLOSSARY.md": "6b5cd7216311915def303a42c32b7b84b426bd0c9dbad0f08d86887523f1f794"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "沒有新增模組或流程：既有的登錄入帳補上缺少的檢查，做法沿用鏡像帳既有的失敗代碼與觸發器寫法。"
+  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。之後 dev 的 #1811 改了資產估值一條、#1748 在「租賃與法律用語」加了規則的來源、不定期限租賃、逾期未還、到期不續租通知、易手日、交屋日、限制登記、補登租約、使用補償、交還確認、直接接續十一條；併入後重讀並重算指紋，「續約」一條沒有被改，這一件的目標與方向不變。第七次併入的 #1709 改了 DESIGN.md（給使用者看的樣本必須從原型頁產生）與 docs/agents/ui.md（官方元件更新雜湊的指令與登記）；這一件沒有改畫面，併入後重讀並重算指紋，不影響目標與方向。第八次併入的 #1721 在 GLOSSARY.md 加了入帳日、定金、抵作日三條；續約轉入的押金不是入帳確認，和這三條無關，「續約」一條沒有被改。",
+  "external_benchmark": null
 }

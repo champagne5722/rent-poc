@@ -103,6 +103,7 @@ export const AUDIT_ACTIONS = [
   'case_member.add', // 加入案件成員，payload 放案件 ID、關係與 party ID，不放 email
   'case_member.replace_email', // 更新承租人 email（MIL-121，P0-21 AC5），payload 放關係、舊與新的 party ID，不放 email
   'case.renew', // 屋主對生效中的自租案件建立續約（#1473），payload 放來源案件與續約案件的 ID，不放姓名、地址、租金
+  'case.renewal_settle', // 新約起租日到了，上一件案件自動結束、押金轉入續約案件（#1557），寫在續約案件，payload 放兩件案件與移轉的編號，不放金額
   'case_member.end', // 換承租人之後重新送簽，前一位承租人的成員資格結束（#1268），payload 放關係與 party ID，不放 email
   'case.unsettled_close', // 有未結事項仍結案（ADR-0016 決議 6），payload 放未結原因
 

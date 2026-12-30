@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1721-RECEIPT-LIMITS",
-  "title": "入帳日期與押金金額填錯會被擋下（#1721 拆出的第一張）",
+  "change_id": "RENT-1557-RENEWAL-SETTLEMENT",
+  "title": "新約起租日到了，自動結束上一件案件並轉入押金（#1557，不疊在 #1603 上的獨立版）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1793"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1557"
 }

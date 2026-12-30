@@ -1,6 +1,8 @@
 # 合約不可變：修約走「撤回→衍生新約」，狀態機維持六態
 
-> **2026-12-28 加註：部分已被取代。** 合約狀態現在有七個（多「待執業人員簽」，[ADR-0018](0018-signer-bound-to-practitioner-signature-routing-rules.md)）。續約不再是範圍外：續約開新案件（[ADR-0016](0016-case-state-table-events-no-event-sourcing.md) 決議 8、#1471），上一件案件的自動結束由 #1553 規定，還沒併入。合約不可變與衍生關聯的決定仍有效。原文保留。
+> **2026-12-28 加註：部分已被取代。** 合約狀態現在有七個（多「待執業人員簽」，[ADR-0018](0018-signer-bound-to-practitioner-signature-routing-rules.md)）。續約不再是範圍外：續約開新案件（[ADR-0016](0016-case-state-table-events-no-event-sourcing.md) 決議 8、#1471），上一件案件的自動結束由 #1553 規定，#1557 實作（見下一則修訂）。合約不可變與衍生關聯的決定仍有效。原文保留。
+
+> 2026-12-27 修訂（#1557，[ADR-0123](0123-renewal-is-succession-prior-case-closes-from-active-and-deposit-moves-on-the-new-start-date.md)）：Consequences 的「續約沿用同一套複製＋關聯」不照做。續約是接續，記在案件，不記契約的衍生關聯。原文保留。
 
 送簽後的合約內容不可變（點點簽任務本身也不允許變更），修約一律走「撤回 → 複製為新草稿（記錄**衍生關聯**）→ 重新送簽」，不做送簽後原地改約、也不在單一合約實體內做版本化（MIL-13 決議）。狀態機**維持六態不擴充**：不加 expired 等狀態；續約機制與到期標示（純顯示層）皆劃出本輪範圍，留待未來 effort。
 

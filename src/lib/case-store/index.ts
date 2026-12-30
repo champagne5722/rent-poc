@@ -47,6 +47,7 @@ export {
   type CaseSummary,
 } from './repository';
 export { justActivated, onCaseActivated } from './activation';
+export { lockSourceBeforeActivation } from './renewal-settlement';
 export {
   attachDocument,
   isBrokeredCase,

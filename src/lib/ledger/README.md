@@ -46,6 +46,35 @@
 - 分錄的生效日取原本那筆款項的入帳日，不取終止日。一次取消牽涉到入帳日不同的幾筆款項時，每個入帳日各一筆分錄。這樣「先入帳再取消」與「先取消再入帳」不只餘額相同，用任何一天截帳也相同；轉回預收也不會早於入帳本身。
 - 只處理這次取消的期別。之前就已取消、上面還留著有效配置的期別（修正前留下的）不動。
 
+## 續約的押金移轉：鎖與寫入的順序（#1557）
+
+`deposit-transfer.ts` 只寫帳，不自己鎖案件。唯一的呼叫端是 `src/lib/case-store/renewal-settlement.ts`，鎖與寫入的順序由它固定：
+
+1. 鎖：上一件案件（`lockCase`）、上一件的押金台帳（`lockDepositLedger`）、續約案件、續約案件的押金台帳、收款帳戶、稽核鏈。每一件都是先案件、再押金台帳；兩件之間固定先上一件。
+2. 讀：全部條件在鎖住之後才讀。
+3. 寫：上一件的轉出分錄、上一件的押金台帳結清、上一件結案、續約案件的轉入分錄、通知、稽核。全部在同一個交易。
+
+轉出的分錄寫在上一件結案**之前**，轉入寫在還在生效中的續約案件，所以沒有任何一筆分錄寫進已經結束的案件。續約簽完的當下，`lockSourceBeforeActivation` 在案件生效（會寫稽核）之前先鎖上一件與它的台帳。
+
+#1784（取消應收期別時轉回預收、鎖的順序）已經併入 `dev`，這一件是後併入的，照上面「鎖的順序」做了四件事：
+
+- `lock-order.guard.test.ts` 登記 `lib/ledger/deposit-transfer.ts`：寫分錄的 `recordDepositTransfer` 與鎖押金台帳的 `lockDepositLedger`，呼叫端都是 `lib/case-store/renewal-settlement.ts`，自己先 `lockCase`。
+- `settleRenewalPair` 開頭直接寫 `lockCase` 上一件、再 `lockDepositLedger`（原本包在 `assess` 呼叫的 `lockSource` 裡，執行順序相同）。守門掃原始碼，要在寫分錄的同一個函式看得到 `lockCase`。
+- 登記的執行測試是 `src/app/api/cases/case-renewal-settlement.pg.test.ts` 的「上鎖順序：上一件案件被別的交易鎖住時，每日排程在案件這一關等，還沒有鎖兩件的押金台帳」。
+- migration 從 `0560` 改成 `0640`：`0631`（#1784）也重寫 `registry.write_back_on_case_end`，這一件必須排在它之後，並以它的本體為底再加續約的結束日期。
+
+守門的一個限制：它把每個檔當成 TSX 解析，`<T>(…) =>` 會被當成標籤，同一個檔後面的函式就全部算進前一個函式。泛型箭頭函式寫成 `<T,>(…) =>`。`settleDepositLedger`（把上一件的台帳記成結清）沒有登記得到，一個檔只能登記一個函式；它只在 `settleRenewalPair` 鎖完之後呼叫。
+
+#1721（入帳日與押金上限）也已經併入 `dev`。它只管入帳確認：續約轉入的押金只有分錄，不經過它的觸發器，不受入帳日下限與押金上限限制；轉入後餘額已達約定金額時不得再登錄押金，和它的說明一致。這一件後併入時只改測試資料：登錄入帳的案件要先有簽完的合約，所以 `renewal-settlement-suite.ts` 的 `pair()` 與 `renewAgain()`、`case-renewal-settlement-test-kit.ts` 的 `seed()` 改用 `openSignedCaseLedger`（`src/lib/pg/signed-contract-test-kit.ts`）開帳。正式程式沒有改。
+
+還有一張帳務修正沒有併入 `dev`。下表是讀它的分支之後確認的，兩種先後都試併過：
+
+| 票（分支） | 它的規則 | 這裡為什麼成立 | 後併入的那一張要改什麼 |
+|---|---|---|---|
+| #1781（`claude/split-closed-case-ledger`） | 已結束的案件不得新增分錄（migration `0625` 的觸發器，寫分錄前鎖案件列再看狀態；同一個交易內結案並寫分錄不擋） | 兩筆分錄寫入時案件都還在生效中，而且案件列已經被這個交易鎖住，觸發器不會多等 | `lock-order.guard.test.ts` 已經有 `lib/ledger/deposit-transfer.ts` 的登記（見下面 #1784），它的分支若另有一份這個檔，合併時留 `dev` 這一份的這兩項；照它的規定在 `case-closed-ledger.pg.test.ts` 加一項並行測試，或指到 `src/app/api/cases/case-renewal-settlement.pg.test.ts` |
+
+雙方同意提前終止（#1786，`claude/mutual-early-termination-gkqz4w`）在發起退租時登記，案件當下進退租中；這裡看到上一件不是生效中就不處理，兩邊都不用改。
+
 ## 業務函式：入帳確認（MIL-125）
 
 入口是 `src/lib/ledger/receipts.ts`，不從 `index.ts` 匯出，因為 `index.ts` 只放不碰資料庫的純函式。
@@ -53,6 +82,7 @@
 | 函式 | 用途 |
 |---|---|
 | `confirmReceipt(tx, candidate)` | 入帳確認的唯一入口。人工、對帳檔、推送都轉成 `ReceiptCandidate`，`source` 與 `externalId` 決定去重 |
+| `lockDepositLedger`、`recordDepositTransfer`、`settleDepositLedger` | 續約時的押金移轉（#1557）。一件案件寫一邊，兩邊用同一個編號連起來。只給 `case-store/renewal-settlement.ts` 呼叫 |
 | `findConfirmationByKey`、`listReceipts`、`listAllocations`、`listPeriodViews`、`getPrepaidBalance`、`getDepositCollected` | 讀取：入帳確認、配置、含入帳狀態與差額的期別、預收租金餘額、押金累計已收 |
 
 - `confirmReceipt` 同交易寫入：入帳確認、分錄、配置、持有人確認紀錄（押金規則為 warn 時）、通知、稽核事件。任一步失敗整筆回滾。
@@ -182,6 +212,13 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 | `deposit_returned` | `paymentAccountId`、`amount` | 押金 | 收款帳戶 |
 | `funds_handed_over` | `fromPaymentAccountId`、`toPaymentAccountId`、`amount` | 收受方帳戶 | 交付方帳戶 |
 | `reversal` | 不得直接寫入，由 `buildReversal` 產生 | 原分錄的貸方 | 原分錄的借方 |
+
+續約時另有兩個事件（#1557，ADR-0123），用 `extendLedgerRegistry` 登錄，不在 E1 的註冊表。同一個組織時錢沒有離開收款帳戶，兩件案件的帳戶與押金合計都不變。兩件案件在不同組織時現在不處理（`cross_org_unsupported`，ADR-0123 決議 9）：兩個組織的帳要在同一個交易寫，就得提前觸發延後的帳務檢查，正式程式不得這樣做（#1793）。
+
+| 事件 | payload | 借方 | 貸方 |
+|---|---|---|---|
+| `deposit_transferred_out`（`deposit-transfer-events.ts`） | `accounts`：每個收款帳戶與金額 | `liability.deposit.{案件}` | 各收款帳戶 |
+| `deposit_transferred_in`（`deposit-transfer-events.ts`） | `accounts`：每個收款帳戶與金額 | 各收款帳戶 | `liability.deposit.{案件}` |
 
 一筆入帳確認只有一個用途，對一筆 `receipt_confirmed` 分錄。一筆匯款同時付押金與租金時，拆成兩筆入帳確認，各寫一筆分錄；模板收得下押金與租金同時有值，但提交時會被資料庫拒絕（migration 0622）。一筆匯款付兩個案件時也拆成兩筆（ADR-0015 決議 4）。
 

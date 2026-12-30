@@ -44,7 +44,7 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
     `SELECT k.id, k.org_id, o.name AS org_name, k.case_kind, k.state, k.business_type, k.title,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             to_char(k.created_at AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS created_on,
-            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source
+            CASE WHEN k.state = 'closed' AND k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source
        FROM org.cases k JOIN control.orgs o ON o.id = k.org_id
       ORDER BY k.id DESC`,
   );

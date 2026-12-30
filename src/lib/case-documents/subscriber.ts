@@ -1,4 +1,4 @@
-import { dispatch, justActivated, onCaseActivated } from '../case-store';
+import { dispatch, justActivated, lockSourceBeforeActivation, onCaseActivated } from '../case-store';
 import type { CaseInput } from '../cases';
 import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
@@ -61,6 +61,8 @@ export function createCaseDocumentSubscriber(type: CaseDocumentType, { now: nowO
     // 重送的事件：文件已在結束的狀態，不再推進案件
     // 事件時間（at）重送時可能很早，文件與案件這一列的更新時間是處理當下
     const processed = await nowIn(tx);
+    // 最後完成的可能是文件：和合約的訂閱者同一個上鎖順序（#1557）
+    if (outcome.type === 'completed') await lockSourceBeforeActivation(tx, document.caseId);
     if (!(await moveDocument(tx, document.id, outcome.type, at, processed))) return;
     const result = await dispatch(tx, document.caseId, input, { now: at, recordedAt: processed });
     if (justActivated(result)) await onCaseActivated(tx, document.caseId, processed);
