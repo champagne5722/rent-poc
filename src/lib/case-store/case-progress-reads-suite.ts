@@ -70,7 +70,14 @@ export function describeCaseProgressReads(label: string, open: () => Promise<Mov
 
       // 業者主辦、仲介成交的租賃案件，經紀業者是案件成員（broker）。居間關係的鏡像直接寫：真實流程由 org.case_links 的觸發器寫入
       brokeredCase = await env.kit.seedCase(null, (await env.ownerUnit()).unitId, { caseKind: 'lease' });
-      await addMember(brokeredCase, broker, 'broker');
+      // 經紀人是簽章席位：要帶席位欄，靠的是經紀業者的成員資格（migration 0610）。經紀業者先登錄一個執業主體
+      const brokerEntity = newUlid();
+      await env.ownerQuery(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, $2, '經紀業者', 'company', $3)`, [brokerEntity, String(Math.floor(10000000 + Math.random() * 89999999)), broker.orgId]);
+      await env.ownerQuery(
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'broker', 'lease.broker', $5, $6)`,
+        [newUlid(), env.practice.orgId, brokeredCase, broker.partyId, brokerEntity, newUlid()],
+        env.practice.orgId,
+      );
       await env.ownerQuery('INSERT INTO registry.brokered_cases (case_id, org_id, mandate_case_id, broker_org_id) VALUES ($1, $2, $3, $4)', [brokeredCase, env.practice.orgId, newUlid(), broker.orgId]);
     }, 120_000);
     afterAll(async () => {

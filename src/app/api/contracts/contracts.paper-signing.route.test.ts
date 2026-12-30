@@ -8,7 +8,7 @@ import { verifyProperty } from '@/lib/ownership/test-kit';
 import { answerConfirmation } from '@/lib/paper-signing/public';
 import { paperScanKey } from '@/lib/paper-signing/scan-key';
 import { PAPER_DECLARATION_TEXTS, PAPER_DECLARATION_VERSION, PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, actAsError, actAsParty, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

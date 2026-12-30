@@ -4,7 +4,7 @@ import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { AccountEmail, CaseCode } from '../codes';
 import type { CaseRec, LettingMandateCase, ManagementCase, MasterLeaseCase } from '../cases';
-import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
+import { accountOf, adminContextOf, blocked, memberContextOf, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 案件（build-order：cases_upstream）。照合約 route 的做法建立案件與合約草稿：委託管理、委託租賃、包租案件都從已接受的申請開始。
@@ -15,12 +15,13 @@ const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 
 async function inOrgAs<T>(ctx: SeedCtx, hostOrg: CaseRec['host'], assignee: AccountEmail, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
   const org = orgOf(ctx, hostOrg);
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: accountOf(ctx, assignee).partyId }, fn);
+  // 承辦人不一定是管理員：角色讀資料庫現在的值
+  return withTx(await memberContextOf(org.orgId, accountOf(ctx, assignee).partyId), fn);
 }
 
 async function existingCase(ctx: SeedCtx, rec: CaseRec, requestId: string | null, unitId: string | null): Promise<string | null> {
   const org = orgOf(ctx, rec.host);
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+  return withTx(adminContextOf(org), async (tx) => {
     if (requestId) {
       const { rows } = await tx.query<{ id: string }>(
         `SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND source_request_id = $1 AND case_kind = $2 AND ($3::text IS NULL OR rental_unit_id = $3) ORDER BY created_at LIMIT 1`,

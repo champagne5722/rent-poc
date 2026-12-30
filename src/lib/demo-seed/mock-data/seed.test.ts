@@ -5,12 +5,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../../contract-signing';
 import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { createMockProvider } from '../../signing-module/mock-adapter';
 import { createSigningModule } from '../../signing-module/module';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { floorPlanSvg } from './seed/photo-art';
 import { runMockSeed } from './seed/run';
+import { unattendedOrg } from '../../pg/with-tx';
 
 // 示範資料寫入（#856）：連跑兩次，第二次不新增任何資料。資料庫是 PGlite（app_rw，RLS 生效）。
 // 規格第 4 節各畫面的驗收清單，這裡逐項對照「現在寫得進去」的部分；寫不進去的項目由 blocked 步驟列出原因。
@@ -465,7 +466,7 @@ describe('runMockSeed：已簽 PDF（#934）', () => {
       subscribers: { contract: createContractSubscriber() },
       files: store,
       db: {
-        requestOrg: async () => ({ kind: 'org', orgId }),
+        requestOrg: async () => unattendedOrg(orgId),
         inOrg: (c, fn) => withTx(c, fn),
         inControl: (fn) => withTx({ kind: 'control' }, fn),
       },

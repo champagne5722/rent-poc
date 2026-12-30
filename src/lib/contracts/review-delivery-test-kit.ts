@@ -1,4 +1,4 @@
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { TEST_PARTY_ID } from '../pg/route-test-kit';
 import { setReviewDelivery } from './repository';
 

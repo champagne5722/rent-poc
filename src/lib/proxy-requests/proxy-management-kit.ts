@@ -7,7 +7,7 @@ import { proxyResubmitTimer } from '../jobs/timers/proxy-resubmit';
 import { actAsAccount, json, jsonRequest, type Account, type PracticeKit } from '../mandate-requests/test-kit';
 import { advanceOwnership } from '../ownership/test-kit';
 import { roster, row } from '../ownership/outcome-cases';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { codeCtx, confirmBody, createProxy, idCtx, type ProxyCreated } from './test-kit';
 

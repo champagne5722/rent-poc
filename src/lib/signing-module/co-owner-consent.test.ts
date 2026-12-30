@@ -3,12 +3,13 @@ import os from 'os';
 import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { SigningDb } from './db';
 import { defineCoOwnerConsentSuite } from './co-owner-consent-suite';
 import { createMockProvider } from './mock-adapter';
 import { createSigningModule } from './module';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 簽署標的 co_owner_consent 與簽署人角色 co_owner（#536）。PGlite 版。
 // 真實 PostgreSQL 版是 co-owner-consent.pg.test.ts，兩邊共用 co-owner-consent-suite.ts。
@@ -30,7 +31,7 @@ afterEach(() => {
 });
 
 const db = (): SigningDb => ({
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 });

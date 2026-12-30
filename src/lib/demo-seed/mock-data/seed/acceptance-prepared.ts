@@ -14,7 +14,7 @@ import { ensureAcceptedRequest, ensureManagerPractitioner } from './acceptance-m
 import { ensureLicenseVerified } from './accounts-orgs';
 import { advanceContract } from './case-flow';
 import { contractIdOfCase, fillAndDeliver } from './contract-flow';
-import { record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
+import { adminContextOf, record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
 import { seedSigningFor } from './signing';
 import { createOrgFor } from './support';
 
@@ -33,7 +33,6 @@ const PHONE = '0900000000';
 const DAY = 86_400_000;
 const taipeiDate = (at: Date) => taipeiDateOf(at) as SpecDate;
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
-const orgCtxOf = (org: OrgHandle) => ({ kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId });
 /** 交付日記成 9 天前：審閱期已滿，紙本簽署日早於可簽日時也有日期可選。 */
 const deliveredOnOf = (ctx: SeedCtx) => taipeiDate(new Date(ctx.now.getTime() - 9 * DAY));
 
@@ -79,7 +78,7 @@ export const BUYER_ORG_NAME = '姚先生';
 
 /** 一份填好、記了交付日的租賃草稿。回傳合約編號。 */
 async function draftOn(ctx: SeedCtx, org: OrgHandle, spec: OwnerSpec, propertyId: string, caseKind: 'lease', tenant: { name: string; email: string }, method: 'online' | 'paper'): Promise<string> {
-  const orgCtx = orgCtxOf(org);
+  const orgCtx = adminContextOf(org);
   const caseId = await withTx(orgCtx, async (tx) => {
     const result = await createCaseDraftFromProperty(tx, { orgId: org.orgId, partyId: org.admin.partyId, hasPracticeEntity: false }, { propertyId, caseKind });
     if (result.kind !== 'created') throw new Error(`驗收起點建案件失敗：${JSON.stringify(result)}`);
@@ -112,7 +111,7 @@ async function draftOn(ctx: SeedCtx, org: OrgHandle, spec: OwnerSpec, propertyId
 
 /** 這個租賃單位的案件，建立時間由舊到新，帶最新合約的狀態與有沒有同意書紀錄。只讀。 */
 async function casesOfUnit(org: OrgHandle, unitId: string): Promise<{ id: string; state: string; contractStatus: string | null; consented: boolean }[]> {
-  return withTx(orgCtxOf(org), async (tx) => {
+  return withTx(adminContextOf(org), async (tx) => {
     const { rows } = await tx.query<{ id: string; state: string; contractStatus: string | null; consented: boolean }>(
       `SELECT k.id, k.state, c.status AS "contractStatus",
               EXISTS (SELECT 1 FROM org.co_owner_consents o WHERE o.org_id = k.org_id AND o.contract_id = c.id) AS consented
@@ -176,7 +175,7 @@ function planRec(createdOn: SpecDate): CaseRec {
 /** 昨天到期、沒有退租點交的租賃自管案件：合約簽完、案件生效中。 */
 async function ensureExpiredLease(ctx: SeedCtx, org: OrgHandle, spec: OwnerSpec, unit: Unit, existing: { id: string; state: string } | undefined, index: number): Promise<boolean> {
   if (existing && existing.state !== 'draft' && existing.state !== 'signing') return false;
-  const orgCtx = orgCtxOf(org);
+  const orgCtx = adminContextOf(org);
   const today = taipeiDate(ctx.now);
   const createdOn = addDays(today, -20) as SpecDate;
   let caseId = existing?.id;
@@ -273,7 +272,7 @@ async function seedMasterLeaseHoldover(ctx: SeedCtx): Promise<void> {
   const cases = await casesOfUnit(owner, unit.unitId);
   let made = await ensureExpiredLease(ctx, owner, MASTER_HOLDOVER_PROPERTY, unit, cases[0], 0);
   const host = await ensureOperatorOrg(ctx);
-  const hostCtx = orgCtxOf(host);
+  const hostCtx = adminContextOf(host);
   const existing = await withTx(hostCtx, async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'master_lease' ORDER BY created_at LIMIT 1`)).rows[0]?.id ?? null);
   if (!existing) {
     const requestId = await ensureAcceptedRequest(ctx, host, owner, unit, taipeiDate(ctx.now), 'master_lease');
