@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openCaseLedger } from '@/lib/case-ledger';
 import { confirmReceipt } from '@/lib/ledger/receipts';
 import { withTx } from '@/lib/pg/database';
 import { recordMoveOutStarted } from '@/lib/pg/ledger-test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as getLedger } from './[id]/ledger/route';
@@ -49,7 +49,7 @@ async function insertCase(orgId: string, over: { state?: string; businessType?: 
       [caseId, orgId, over.caseKind ?? 'lease', over.state ?? 'settling', over.businessType ?? 'self_managed'],
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
-    await openCaseLedger(tx, caseId, TERMS);
+    await openSignedCaseLedger(tx, caseId, TERMS);
     const terminationDate = over.terminationDate === undefined ? RECORDED : over.terminationDate;
     if (terminationDate !== null) await recordMoveOutStarted(tx, caseId, { endReason: 'early_termination', terminationDate });
   });

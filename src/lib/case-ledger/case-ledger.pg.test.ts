@@ -83,7 +83,7 @@ describe.skipIf(!adminUrl)('接上案件的帳務：真實 PostgreSQL', () => {
     const journalId = newUlid();
     await tx.query(
       `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-       VALUES ($1, $2, $3, 'receipt_confirmed', $4, '2026-11-08')`,
+       VALUES ($1, $2, $3, 'test_posting', $4, '2026-11-08')`,
       [journalId, orgId, caseId, eventId],
     );
     await tx.query(

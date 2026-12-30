@@ -160,7 +160,7 @@ describe('PUT /api/payment-accounts/[id]', () => {
       const journalId = newUlid();
       await tx.query(
         `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date)
-         VALUES ($1, $2, $3, 'receipt_confirmed', 'EVT1', '2026-11-08')`,
+         VALUES ($1, $2, $3, 'test_posting', 'EVT1', '2026-11-08')`,
         [journalId, kit.orgA, caseId],
       );
       await tx.query(
