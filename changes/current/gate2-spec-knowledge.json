@@ -76,12 +76,12 @@
     {
       "rule_id": "DESIGN-SSOT-01",
       "file_path": "DESIGN.md",
-      "recorded_sha256": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d"
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
     },
     {
       "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
-      "recorded_sha256": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4"
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
     },
     {
       "rule_id": "GLOSSARY-TERMS-01",
@@ -90,11 +90,11 @@
     }
   ],
   "p1_p2_knowledge_baseline": {
-    "DESIGN.md": "74601eebee586d3fa6b5ee364c639b94030b2d4f0bfcb4ae3dca660302bd5b6d",
-    "docs/agents/ui.md": "29dc4ee27976b50a13014026e5c16beb93ca5d69ace36ac19a4afaa0fb5788f4",
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
     "GLOSSARY.md": "45ea36db8d7f587d43ed337e877598976af2edaa34590bfda24e7618b23e8349"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。之後 dev 的 #1811 改了資產估值一條、#1748 在「租賃與法律用語」加了規則的來源、不定期限租賃、逾期未還、到期不續租通知、易手日、交屋日、限制登記、補登租約、使用補償、交還確認、直接接續十一條；併入後重讀並重算指紋，「續約」一條沒有被改，這一件的目標與方向不變。",
+  "skip_reason": "不是新模組，也不是新的使用者流程：這是既有續約功能的後半段，規則已由規格 #1553 定下，沒有改畫面。GLOSSARY.md 由這張新增「續約」「結束的來源」兩條、補充「點交紀錄」一條，指紋是改完之後重讀的。之後 dev 的 #1811 改了資產估值一條、#1748 在「租賃與法律用語」加了規則的來源、不定期限租賃、逾期未還、到期不續租通知、易手日、交屋日、限制登記、補登租約、使用補償、交還確認、直接接續十一條；併入後重讀並重算指紋，「續約」一條沒有被改，這一件的目標與方向不變。第七次併入的 #1709 改了 DESIGN.md（給使用者看的樣本必須從原型頁產生）與 docs/agents/ui.md（官方元件更新雜湊的指令與登記）；這一件沒有改畫面，併入後重讀並重算指紋，不影響目標與方向。",
   "external_benchmark": null
 }
