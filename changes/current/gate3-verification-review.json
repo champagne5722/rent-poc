@@ -44,9 +44,9 @@
       "proof_ref": "暫存工作區，沒有推送。只有交件檔衝突，不用改程式；它已在守門測試登記 deposit-transfer.ts。504 項通過、4 項略過、2 項待辦，含續約結束、結案與預繳的真實 PostgreSQL 16 並行測試。這次沒有跑型別檢查。"
     },
     {
-      "item": "和 PR #1802（5bfb263）合在一起",
+      "item": "和 PR #1802 合在一起（已併入 dev 324578a，在這張解掉）",
       "status": "verified",
-      "proof_ref": "暫存工作區，沒有推送。route 一個檔衝突。這張的測試夾具沒有簽約紀錄，8 項失敗；夾具補 signCaseContract 後這張的 29 項全部通過。型別檢查在本機超過記憶體上限，沒有結果。"
+      "proof_ref": "衝突在登錄入帳的 route 與帳務測試工具。案件已結束先判斷，再判斷日期與押金金額。直接寫分錄的測試改用不是入帳的事件類型：入帳的分錄沒有入帳確認時，0622 會在提交時先拒絕，測不到 0625。包租案件的夾具先簽好合約再開帳。本機 2257 項全部通過，含三張票的真實 PostgreSQL 16 並行測試。"
     },
     {
       "item": "和 PR #1805 合在一起（已併入 dev 7a51056，在這張解掉）",
@@ -59,14 +59,14 @@
       "proof_ref": "暫存工作區，沒有推送。兩個檔衝突，型別檢查通過，65 項裡 64 項通過；剩 1 項是委託終止後案件已換手，業者連帳務頁都讀不到，測試要改。另用臨時測試確認：ended-case.ts 改用 coalesce(handled_as, business_type) 之後，接手的屋主才看得到說明。"
     },
     {
-      "item": "還開著的三張（#1802、#1809、#1718）同時合在一起",
+      "item": "還開著的兩張（#1809、#1718）同時合在一起",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "只驗過這張和每一張兩兩合併。"
     },
     {
       "item": "完整 CI，手動執行，不部署",
-      "status": "verified",
-      "proof_ref": "執行 52586721198（74583091，已併入 #1805，workflow_dispatch，沒有部署）全部通過：12 組測試合計 28632 項通過、9 項略過、0 項失敗；型別檢查、ESLint、映像、usability、slop 都通過。case-closed-ledger.pg.test.ts 11 項、prepaid-termination-race.pg.test.ts 9 項在 PostgreSQL 18 實際執行並通過。更早的 52351484173（0d3c7a7c）與 52308274161（bb88c3f2）也全部通過。之後只併入 dev 的 #1828（後台設計系統的原型頁與樣式守門），這張的程式、帳務與 db 沒有變，併入後的完整 CI 編號與結果寫在 PR 留言；在本機跑了畫面守門、案件頁與帳務的測試，1768 項通過、27 項略過，型別檢查在本機超過記憶體上限、沒有結果，這張改到的檔通過新的 ESLint 規則。DESIGN.md 與 docs/agents/ui.md 的新規定只管原型樣本與元件安裝紀錄，重新核對後這張的目標與方向不受影響。"
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "併入 #1802 之後的完整 CI 編號與結果寫在 PR 留言。併入之前的執行 52719283001（ef302b67，手動、不部署）全部通過：28926 項通過、9 項略過、0 項失敗，型別檢查與 ESLint 也通過，case-closed-ledger.pg.test.ts 11 項在 PostgreSQL 18 實際執行。併入之後在本機跑了帳務、結算、點交紀錄、資料庫規則與這張的測試，2257 項全部通過（含真實 PostgreSQL 16）。"
     },
     {
       "item": "npm run verify",

@@ -2,7 +2,7 @@
   "change_id": "RENT-1781-CLOSED-CASE-LEDGER",
   "spec_summary": "（1）資料庫：分錄寫入前鎖住案件列再看狀態，已結束而且不是同一個交易結束的就擋下（0625）。（2）入帳確認先鎖案件、再鎖押金台帳，鎖到之後才讀狀態。（3）已結束時回 409 case_ended，寫明沒有記進去、要記到哪裡，有續約案件時指到那一件；沒有登錄權限的人仍是案件不存在。（4）重送已記進去的那一筆，仍回原本那筆。（5）部署時印出既有資料的筆數，用稽核鏈的順序證實先後，證實不了的寫分不清（0626）。（6）上鎖順序寫進帳務模組的說明檔，加守門測試。",
   "out_of_scope": [
-    "入帳日期與押金上限（#1793，PR #1802），只列會碰到的地方",
+    "入帳日期與押金上限（#1793，PR #1802）已經併入 dev，這張只接上它，不改它的規則",
     "預繳後提早搬走（#1784，PR #1805）已經併入 dev，這張只接上它，不改它的規則",
     "續約轉押金（#1557，PR #1809）與委託結束後換手（#1594，PR #1718），只列合併時要改的地方",
     "結案後重開案件、結案後補登款項的入口",
@@ -13,12 +13,12 @@
     {
       "module": "db/migrations/0625_ended_case_journal_guard.sql、0626_ended_case_journal_inventory.sql",
       "status": "modify",
-      "conflict_notes": "新增的檔：兩個觸發器、一段只讀的盤點。不改表與既有的列。編號和開著的 PR 沒有重複（0622 是 PR #1802，0640 是 PR #1809，0630 到 0632 是已併入的 #1805，0570 到 0575 是 PR #1718）。"
+      "conflict_notes": "新增的檔：兩個觸發器、一段只讀的盤點。不改表與既有的列。編號和開著的 PR 沒有重複（0622 是已併入的 #1802，0640 是 PR #1809，0630 到 0632 是已併入的 #1805，0570 到 0575 是 PR #1718）。"
     },
     {
       "module": "src/lib/ledger/confirm-receipt.ts、receipt-types.ts、ended-case.ts、receipts.ts",
       "status": "modify",
-      "conflict_notes": "入帳確認多鎖案件、多一種失敗 case_ended。和已併入的 #1805 合用同一次 lockCase。PR #1802、#1718 也改這個函式，合法寫在 PR 留言。"
+      "conflict_notes": "入帳確認多鎖案件、多一種失敗 case_ended。和已併入的 #1805 合用同一次 lockCase；已併入的 #1802 的日期與押金檢查排在案件已結束的判斷之後。PR #1718 也改這個函式，合法寫在 PR 留言。"
     },
     {
       "module": "src/app/api/cases/[id]/receipts/route.ts、ledger/route.ts",
@@ -75,13 +75,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
-    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "沒有新增模組或流程：既有的登錄入帳補上缺少的鎖與檢查，做法沿用鏡像帳既有的觸發器與 lockCase。"

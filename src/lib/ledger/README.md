@@ -61,10 +61,67 @@
 - 先鎖案件列（`lockCase`，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列，同一案件的入帳一次一筆。期別與配置在鎖內讀，入帳與取消應收期別同時送出時依序進行。鎖到之後案件已結束時回 `case_ended`，什麼都不寫（#1781）；重送已經記進去的那一筆仍回原本那筆。`endedCaseNotice()` 給出這筆錢要記到哪裡的說明，只給本來就能登錄的人；代管案件的收租委託在它裡面檢查，因為權限規則先看案件狀態、後看委託。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
 - 租金：`allocateReceipt()` 預設配給最舊的未足額期別，超額寫 `liability.prepaid_rent.{case}`。押金不進應收期別。
 - 押金：`evaluateHolderRule()` 判定。`block` 回 `holder_blocked`，`warn` 與 `warn_fix_mandate` 沒有 `acknowledgeHolderWarning` 時回 `holder_ack_required`，兩者都帶 `notice`。委託範圍是否含押金案件上還沒有資料，先當 false。
+- 日期或押金金額填錯時擋下（`receipt-guards.ts`，見下一節）。
 - 業務失敗回傳 `{ ok: false, failure }`，什麼都不寫。權限由呼叫端先 `authorize()`（動作 `ledger.record_payment`）。
 - 通知的 email 在交易提交後，用 `result.notices` 呼叫 `dispatchNotificationEmail`。
 - 表在 `0060_ledger.sql`：`receipt_confirmations`（只增不改）、`receipt_allocations`（只有 `active` 能由 true 改 false）、`deposit_holder_acknowledgments`（只增不改）。
 - 沖銷（MIL-126）、預收抵充與改配置（MIL-127）、押金扣抵與返還（MIL-128）放在本目錄，從 `receipts.ts` 匯出。對帳檔匯入（MIL-129）組好 `ReceiptCandidate` 呼叫 `confirmReceipt`，不另寫分錄。
+
+### 入帳日與押金金額的界線（#1721）
+
+在押金台帳的鎖內、去重之後檢查，所以重送已成功的入帳不受影響。被擋下時什麼都不寫，同一張表單改好可以再送。
+
+| 界線 | 失敗代碼 | 依據 |
+|---|---|---|
+| 入帳日不得晚於今天 | `value_date_in_future` | 入帳確認記的是已經收到的款項。今天是台北日期，取 `control.clock_now()` |
+| 入帳日不得早於簽約日；租約先開始、之後才簽的，不得早於租約開始日 | `value_date_before_lease` | `org.case_receipt_floor(案件)` 的 `earliest`：簽約日與租約開始日較早的那一天。早於它的是什麼問題看同一列的 `before_problem`，應用程式、資料庫的規則與盤點都讀這兩欄 |
+| 案件要有簽約日的紀錄 | `signing_date_missing` | 沒有時不猜日期，請人補簽約日 |
+| 入帳日早於簽約日時，案件要有租約開始日的紀錄 | `term_start_missing` | 可能是先起租、後簽約的舊約，分不清是不是填錯，所以不說日期填錯，請人補租約開始日。簽約日當天或之後的入帳一定在界線內，照收 |
+| 押金餘額加上這一筆不得超過約定金額 | `deposit_exceeds_expected` | 看 `org.deposit_balances` 的餘額，不看累計已收：扣抵、返還之後能補收差額，續約轉入的押金也算在內 |
+
+簽約日的來源：
+
+- 線上簽署：出租人與承租人都簽完的那一天（台北日期）。執業人員的簽署不算，兼任當事人的算那一方。和包租契約書印的簽約日同一個規則（#1315）。
+  - 只採當事人自己的簽署時間。服務商的「全部完成」事件先到時，不拿完成時間頂替；之後收到個別的簽署事件時補上。任何一方拿不到，就是缺簽約日（`signing_date_missing`），請人補（#1793）。
+  - 簽署時間一律是 `org.signers.signed_at`，寫入時資料庫檢查時間（不得早於送簽，也不得是未來）。可不可以採用只有一個判斷 `org.signer_own_signed_at`，入帳、盤點、文件頁與補記共用，不分服務商：必須在 `control.inbox_messages` 對得到同一個 Email、同一個時間的「已簽」事件。模擬簽署也一樣，事件由簽署模組的模擬功能寫進去；`/api/mock/advance` 收到「全部完成」時，先替還沒簽的人逐一簽完。更新之前的模擬合約沒有這些事件：migration 0622 替時間確定是本人簽的簽署人補一則（任務還沒結束，或時間早於完成時間），`last_error` 寫明是升級時補的；時間等於完成時間的分不出是不是代填，不補，仍缺簽約日。所以逐人簽完的舊合約照常登錄入帳，只收到「全部完成」的仍擋下（`contracts.legacy-signing.route.test.ts`，舊資料由基準程式建）。
+  - Email 寫進資料庫時由觸發器去前後空白、轉小寫（`control.normalize_signing_email`），程式與資料庫都直接比相等。寫法有變時，原本的寫法留在 `event_email_original`、`email_original`。
+  - 一份合約的簽約日由 `org.contract_signed_on` 算。包租文件頁的線上簽約日讀同一個函式，不自己推算。
+  - 有可採用的時間之後，晚到或重送的其他事件不會改它。沒有可採用的時間（空值，或 #1793 之前的程式填的完成時間、處理時間）時，同一位簽署人的有效事件晚到就換成那則事件的時間，入帳與盤點隨即恢復。
+  - 限制：個別事件在更新之前就收過、當時被略過的，重送會被去重，不會自動補，照下一段由平台人員補。
+- 紙本簽署：業者在紙本簽署登記的簽署日（`org.paper_signings.signed_on`），不是上傳日，也不是對方按確認的那一天。
+- 只看案件目前的合約，而且合約與簽署任務都已完成。租約開始日取案件的租期，沒有時取最早的應收期別起日。
+
+缺簽約日或租約開始日時由誰補：正式流程簽完的案件兩個都有，缺的是舊資料。現在沒有自己補的畫面，錯誤訊息請使用者備妥雙方簽好的合約、聯絡平台。平台人員照合約核對後補：簽約日補簽署紀錄（點點簽先找那位簽署人自己的「已簽」事件，inbox 沒有就向服務商查並補進去，再把 `org.signers.signed_at` 改成那則事件的時間），租約開始日補 `org.cases.term_start`。這段人工處理還沒有實際演練過。補好之後同一張表單能再送（`confirm-receipt-limits.pglite.test.ts`）。合約和系統的日期對不起來時先不補，由平台人員向出租人與承租人確認。
+
+補登的舊約現在沒有自己的入口（#1752 還沒做），只能用上面兩種方式簽，租約開始日會早於簽約日，下限就是原租約開始日。#1752 的租約沒有簽署紀錄，接上時必須在 `org.case_receipt_floor` 加它的來源，否則它的入帳會被 `signing_date_missing` 擋下。
+
+定金（ADR-0015 的補充，#1793）：
+
+- 付定金時租約還沒成立，不登入帳。簽約當天抵作押金或租金時才登，用途選押金或租金。
+- 入帳日填抵作日。這是「入帳日等於銀行日」的唯一例外，其他款項的入帳日一律是銀行紀錄上的日期。
+- 必須寫下實際收款日。入帳的表單沒有備註欄，所以附原匯款證明，檔名寫實際收款日，例如「定金 2026-10-15.pdf」。檔名存在 `org.receipt_confirmations.evidence_name`。程式分不出一筆入帳是不是定金，所以不檢查有沒有寫。
+- 獨立的定金紀錄另外開票。
+
+操作手冊（`docs/manual/cases/progress.md`「規則與限制」）、`GLOSSARY.md` 的「入帳日」「定金」與 ADR-0015 必須和這裡一致。
+
+資料庫有同一組規則（migration `0622_receipt_limits.sql`），擋的是沒有經過 `confirmReceipt` 的寫入：
+
+- 在交易提交時驗整筆入帳（延遲的約束觸發器 `receipt_confirmations_limits` 與 `ledger_journals_receipt_matches`），分錄的明細與入帳確認誰先寫都可以。分錄表頭必須最先寫，見下面的限制。正式程式不得使用 `SET CONSTRAINTS` 提前觸發（守門：`src/lib/pg/set-constraints.guard.test.ts`）。
+- `receipt_confirmed` 分錄和入帳確認必須是同一筆（`org.receipt_journal_matches`），缺一邊就拒絕：
+  - 分錄的銀行日（`effective_date`）等於入帳日（`value_date`）。
+  - 借方是入帳確認的收款帳戶，合計等於金額。
+  - 用途是押金的只能記押金；用途是租金的記租金收入，超額部分記預收租金。
+  - 所以只驗分錄本身的測試不得寫 `receipt_confirmed`，用 `journal-test-kit.ts`。
+- 登錄押金的交易必須是 READ COMMITTED（`withTx` 的預設）。更高的隔離等級讀不到最新的餘額，直接拒絕。
+- 只管入帳：續約轉入、扣抵、返還、沖銷不是入帳的分錄，不驗。續約轉入的押金不受押金上限限制；轉入後餘額已達或超過約定金額時，不得再登錄押金。
+
+已知限制（#1793，主控定，不另加規則）：
+
+- **事件類型標錯**：資料庫只驗標成 `receipt_confirmed` 的分錄，以及有入帳確認的分錄。程式把收款標成別的事件類型、又沒寫入帳確認時，資料庫不會擋。這是寫帳程式的錯，由分錄模板的測試守（`events.test.ts`）。
+- **寫入順序**：先寫分錄表頭，再寫明細與入帳確認。先寫入帳確認會當場被外鍵拒絕，不會記錯帳。
+- **等鎖跨午夜**：「今天」是交易開始的時間。交易在午夜前開始、等鎖等到午夜後，填新的一天會被當成明天而拒絕。重新送出就會成功，不會記錯帳。
+
+既有資料的筆數用 `org.receipt_limit_violations()` 數，部署時印出，不改寫。`verdict` 是 `unknown` 的三類是分不清，不是不符：缺簽約日的入帳、缺租約開始日的入帳，以及 `case_signing_date_missing`。最後一類數的是案件：已開帳（有押金台帳）但缺簽約日，之後登錄入帳會被擋，還沒有入帳的也算。示範種子跑完每一類都必須是 0（`seed.receipt-limits.test.ts`）。
 
 ## 資料庫的防線
 
@@ -129,7 +186,7 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 | `funds_handed_over` | `fromPaymentAccountId`、`toPaymentAccountId`、`amount` | 收受方帳戶 | 交付方帳戶 |
 | `reversal` | 不得直接寫入，由 `buildReversal` 產生 | 原分錄的貸方 | 原分錄的借方 |
 
-一筆入帳含押金與租金時，只寫一筆 `receipt_confirmed` 分錄，同一案件。一筆匯款付兩個案件時，呼叫端拆成兩筆（ADR-0015 決議 4）。
+一筆入帳確認只有一個用途，對一筆 `receipt_confirmed` 分錄。一筆匯款同時付押金與租金時，拆成兩筆入帳確認，各寫一筆分錄；模板收得下押金與租金同時有值，但提交時會被資料庫拒絕（migration 0622）。一筆匯款付兩個案件時也拆成兩筆（ADR-0015 決議 4）。
 
 ## 沖銷
 
@@ -168,4 +225,6 @@ const registry = extendLedgerRegistry(defaultLedgerRegistry, [handoverReleased, 
 - `post.property.test.ts`：隨機事件序列寫進資料庫，每筆平衡，餘額等於手算。
 - `post.guard.test.ts`：寫入入口只有本目錄能用。
 - `ledger.pg.test.ts`：真實 PostgreSQL（需 `TEST_DATABASE_URL`），含併發。
+- 入帳日與押金的界線（#1721）：`confirm-receipt-limits.pglite.test.ts`（每一種邊界）、`src/app/api/contracts/contracts.receipt-date.route.test.ts`（從簽約走到登錄入帳）、`src/app/api/cases/case-receipts-limits.pg.test.ts`（同時登錄，真實 PostgreSQL）、`src/lib/pg/receipt-limits-schema.test.ts`（資料庫規則、既有資料的盤點、migration 失敗與重跑）。
+- 測試要登錄入帳時，案件必須有簽完的合約：用 `src/lib/pg/signed-contract-test-kit.ts` 的 `signCaseContract()`。
 - `src/lib/pg/ledger-schema.test.ts`：ADR-0015 實測結果的 15 個情境加欄位約束。

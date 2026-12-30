@@ -33,11 +33,21 @@ import type { OrgTx } from '@/lib/pg/with-tx';
 // 押金帳戶規則 block 回 422，warn 尚未確認回 409，兩者都帶 notice 給畫面顯示警告與範本依據。
 // 案件已結束回 409 case_ended，說明這筆錢沒有記進去、要記到哪裡，有續約案件時帶 renewalCaseId（#1781）。
 // 只有本來就能登錄這件案件的人看得到它，其他人仍是 404。
+// 日期或押金金額填錯（#1721），什麼都不寫，表單改好可以再送：
+//   400 `value_date_in_future`：入帳日晚於今天。帶 latest。
+//   400 `value_date_before_lease`：入帳日早於簽約日或租約開始日。帶 earliest、basis。
+//   409 `signing_date_missing`：案件沒有簽約日的紀錄，要先補。
+//   409 `term_start_missing`：入帳日早於簽約日，案件又沒有租約開始日的紀錄，要先補。帶 signedOn。
+//   422 `deposit_exceeds_expected`：押金餘額加上這一筆超過約定金額。帶 expectedAmount、balance、acceptable。
 
 const noticeBody = (failure: Extract<ConfirmReceiptFailure, { notice: HolderRuleNotice }>) => ({
   ...failure.notice,
   text: failure.notice.messageKey ? (DEPOSIT_HOLDER_MESSAGE_TEXT[failure.notice.messageKey] ?? '') : '',
 });
+
+const yuan = (amount: number) => `${amount.toLocaleString('en-US')} 元`;
+/** 錯誤文字加上失敗的內容（代碼與能填的日期或金額）。 */
+const refusal = (status: number, error: string, failure: ConfirmReceiptFailure) => jsonOk({ error, ...failure }, { status });
 
 function failureResponse(failure: Exclude<ConfirmReceiptFailure, { code: 'case_ended' }>): Response {
   switch (failure.code) {
@@ -57,6 +67,26 @@ function failureResponse(failure: Exclude<ConfirmReceiptFailure, { code: 'case_e
       return jsonOk({ error: '押金的收款帳戶持有人需要先確認', code: 'holder_ack_required', notice: noticeBody(failure) }, { status: 409 });
     case 'idempotency_conflict':
       return jsonError(409, '這張表單已經送出過內容不同的入帳，請重新整理頁面再登錄', 'idempotency_conflict');
+    case 'value_date_in_future':
+      return refusal(400, `入帳日不得晚於今天 ${failure.latest}`, failure);
+    case 'value_date_before_lease':
+      return refusal(400, `入帳日不得早於${failure.basis === 'signed_on' ? '簽約日' : '租約開始日'} ${failure.earliest}`, failure);
+    case 'signing_date_missing':
+      // 現在沒有補簽約日與租約開始日的畫面：正式流程簽完時兩個都會留下，補登租約的入口（#1752）還沒做。所以只能請平台補
+      return refusal(409, '這件案件沒有簽約日的紀錄，無法判斷入帳日對不對，還不能登錄入帳。請備妥雙方簽好的合約，聯絡平台補上簽約日，補好後再送一次', failure);
+    case 'term_start_missing':
+      return refusal(
+        409,
+        `這件案件沒有租約開始日的紀錄，無法判斷早於簽約日 ${failure.signedOn} 的款項是不是租期內收的，還不能登錄。請備妥雙方簽好的合約，聯絡平台補上租約開始日，補好後再送一次`,
+        failure,
+      );
+    case 'deposit_exceeds_expected':
+      return refusal(
+        422,
+        `押金超過約定金額：約定 ${yuan(failure.expectedAmount)}，目前押金餘額 ${yuan(failure.balance)}，最多還能登錄 ${yuan(failure.acceptable)}` +
+          (failure.expectedAmount === 0 ? '。合約沒有約定押金；這筆如果是租金，請把用途改成租金' : ''),
+        failure,
+      );
     case 'ledger_rejected':
       // 純函式層的檢查沒過代表程式有誤，不是使用者能處理的錯誤
       throw new Error(`鏡像帳拒絕入帳：${failure.errors.map((e) => e.code).join(',')}`);

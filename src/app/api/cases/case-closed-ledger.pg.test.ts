@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { openCaseLedger } from '@/lib/case-ledger';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
 import { pgDriver } from '@/lib/pg/drivers';
 import { insertRawJournal, LEDGER_TEST_TERMS, seedLedgerCase, seedLedgerMember, setCaseState } from '@/lib/pg/ledger-test-kit';
 import { closeTestPool, createPgTestDatabase, createTestPool, type PgTestDatabase } from '@/lib/pg/pg-database-kit';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { RequestContext } from '@/lib/request-context';
@@ -100,7 +100,7 @@ describe.skipIf(!adminUrl)('案件結束後不會再有新的帳：真實 Postgr
     expect(res.status).toBe(201);
     const caseId = ((await res.json()) as { data: { case_id: string } }).data.case_id;
     await dbh.owner.query(`UPDATE org.cases SET state = 'active', term_end = ((now() AT TIME ZONE 'Asia/Taipei')::date - 1) WHERE id = $1`, [caseId]);
-    await inA((tx) => openCaseLedger(tx, caseId, LEDGER_TEST_TERMS));
+    await inA((tx) => openSignedCaseLedger(tx, caseId, LEDGER_TEST_TERMS));
     return caseId;
   };
 

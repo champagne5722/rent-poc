@@ -1,7 +1,8 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { appendAudit } from '../audit';
-import { openCaseLedger, type LeaseTerms } from '../case-ledger';
+import type { LeaseTerms } from '../case-ledger';
 import { registerPaymentAccount } from '../payment-accounts';
+import { openSignedCaseLedger } from './signed-contract-test-kit';
 import { asRole } from './test-harness';
 import { seedOrgMember } from './test-parties';
 import { newUlid } from './ulid';
@@ -46,7 +47,7 @@ export interface LedgerCaseOptions {
   term?: { start: string; end: string };
 }
 
-/** 建一件自管租賃案件並開帳（押金台帳與應收期別）。 */
+/** 建一件自管租賃案件，簽好合約並開帳（押金台帳與應收期別）。 */
 export async function seedLedgerCase(tx: OrgTx, orgId: string, options: LedgerCaseOptions = {}): Promise<string> {
   const caseId = newUlid();
   await tx.query(
@@ -54,7 +55,7 @@ export async function seedLedgerCase(tx: OrgTx, orgId: string, options: LedgerCa
      VALUES ($1, $2, 'lease', $3, 'self_managed', '帳務測試案件', $4, $5)`,
     [caseId, orgId, options.state ?? 'active', options.term?.start ?? null, options.term?.end ?? null],
   );
-  await openCaseLedger(tx, caseId, { ...LEDGER_TEST_TERMS, ...options.terms });
+  await openSignedCaseLedger(tx, caseId, { ...LEDGER_TEST_TERMS, ...options.terms });
   return caseId;
 }
 
@@ -168,12 +169,14 @@ export async function ledgerFacts(tx: OrgTx, caseId: string): Promise<LedgerFact
 }
 
 /**
- * 直接用 SQL 寫一筆借貸相等的分錄（租金 100），模擬沒有先鎖案件的程式。`audit` 是 true 時照正式流程另寫稽核事件，才比得出先後。
+ * 直接用 SQL 寫一筆借貸相等的分錄（租金 100），模擬沒有先鎖案件的程式。
+ * 事件類型不用 `receipt_confirmed`：那一種必須有入帳確認，提交時會先被 migration 0622 拒絕，測不到案件已結束的規則。
+ * `audit` 是 true 時照正式流程另寫稽核事件，才比得出先後。
  */
 export async function insertRawJournal(tx: OrgTx, input: { orgId: string; caseId: string; accountId: string; audit?: boolean }): Promise<void> {
   const id = newUlid();
   await tx.query(
-    `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', $1, '2026-11-08')`,
+    `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'test_posting', $1, '2026-11-08')`,
     [id, input.orgId, input.caseId],
   );
   await tx.query(
