@@ -292,7 +292,8 @@ describe('查簽署進度', () => {
     const progress = await signing.getProgress(subject);
     expect(progress?.status).toBe('completed');
     expect(progress?.signers.map((s) => s.status)).toEqual(['signed', 'signed']);
-    expect(progress?.signers.every((s) => s.signedAt)).toBe(true);
+    // 沒有收到當事人自己的簽署事件：不拿完成時間頂替（#1793）
+    expect(progress?.signers.map((s) => s.signedAt)).toEqual([null, null]);
     expect(progress?.currentSigner).toBeNull();
   });
 
@@ -552,7 +553,7 @@ describe('模擬簽署事件（mock advance）', () => {
     );
   });
 
-  it('模擬的簽署事件帶事件時間，記為簽署時間；全員完成時未簽者也用這個時間', async () => {
+  it('模擬的簽署事件帶事件時間，記為簽署時間；全員完成時未簽者沒有簽署時間（#1793）', async () => {
     const subject = (await seed('awaiting_tenant', 'mock-1-abc'));
     // 事件時間不得早於簽署任務與合約的建立（#856，ADR-0115 補充 8）：把任務與合約的建立時間放到事件之前（測試用擁有者身分關掉觸發器改）
     await kit.asOwner(async (pg) => {
@@ -577,7 +578,7 @@ describe('模擬簽署事件（mock advance）', () => {
 
     const progress = await signing.getProgress(subject);
     const signedAt = progress!.signers.map((s) => s.signedAt);
-    expect(signedAt).toEqual(['2026-11-08T02:03:04.000Z', '2026-11-08T05:06:07.000Z']);
+    expect(signedAt).toEqual(['2026-11-08T02:03:04.000Z', null]);
   });
 });
 
@@ -631,7 +632,7 @@ describe('兼任角色與驗證設定', () => {
     );
     expect(rows.map((r) => r.column_name).sort()).toEqual(
       [
-        'concurrent_roles', 'email', 'id', 'name', 'org_id', 'position',
+        'concurrent_roles', 'email', 'email_original', 'id', 'name', 'org_id', 'position',
         'role', 'sign_task_id', 'signed_at', 'status',
       ].sort(),
     );
@@ -1072,6 +1073,51 @@ describe('點點簽 sandbox 實測的 webhook 回放（MIL-54，任務 346、348
     const progress = await signing.getProgress(subject);
     expect(progress?.signers.map((s) => s.status)).toEqual(['signed', 'signed', 'signed']);
     expect(new Date(progress!.signers[0].signedAt!).getTime() / 1000).toBe(1794073308);
+  });
+
+  // #1793 第二次盲審必改 3：簽署時間只採當事人自己的「已簽」事件，事件的先後不影響結果
+  const TIMES = { c: 1794073308, b: 1794073348, a: 1794073352, completed: 1794159761 };
+  const own = (who: 'a' | 'b' | 'c') => payload('signed', `mil54-${who}@example.com`, TIMES[who]);
+  const signedTimes = async (signing: Awaited<ReturnType<typeof sentOverDottedSign>>['signing'], subject: Parameters<typeof signing.getProgress>[0]) =>
+    (await signing.getProgress(subject))!.signers.map((s) => s.signedAt && Date.parse(s.signedAt) / 1000);
+
+  it('全部完成的事件先到：沒收到的人先沒有簽署時間；他自己的事件晚到時補上，重送或再晚的事件不改', async () => {
+    const { subject, signing, deliver } = await sentOverDottedSign();
+    await deliver(own('c'));
+    await deliver(payload('completed', 'Server', TIMES.completed));
+    expect((await statusOf(subject.id))).toBe('completed');
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, null, null]);
+
+    await deliver(own('a'));
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, null, TIMES.a]);
+    await deliver(own('b'));
+    await deliver(payload('signed', 'mil54-b@example.com', TIMES.completed));
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, TIMES.a]);
+    expect((await statusOf(subject.id))).toBe('completed');
+    expect((await eventTypes(subject.id)).filter((type) => type === 'completed')).toHaveLength(1);
+  });
+
+  it('後一位的事件比前一位先到：先記下時間，不推進進度；全部完成後每位都是自己的時間', async () => {
+    const { subject, signing, deliver } = await sentOverDottedSign();
+    await deliver(own('b'));
+    expect((await signing.getProgress(subject))!.signers.map((s) => s.status)).toEqual(['pending', 'pending', 'pending']);
+    expect((await statusOf(subject.id))).toBe('awaiting_tenant');
+    await deliver(own('c'));
+    await deliver(own('a'));
+    await deliver(payload('completed', 'Server', TIMES.completed));
+    expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, TIMES.a]);
+  });
+
+  it('先到的事件已經記下有效時間：輪到他時收到同一人另一則時間不同或沒帶時間的事件，不改簽署時間（#1793 第三次盲審）', async () => {
+    for (const second of [payload('signed', 'mil54-b@example.com', TIMES.a), JSON.stringify({ ...JSON.parse(own('b')), event_datetime: null })]) {
+      await kit.reset();
+      const { subject, signing, deliver } = await sentOverDottedSign();
+      await deliver(own('b'));
+      await deliver(own('c'));
+      await deliver(second);
+      expect((await signing.getProgress(subject))!.signers.map((s) => s.status)).toEqual(['signed', 'signed', 'pending']);
+      expect(await signedTimes(signing, subject)).toEqual([TIMES.c, TIMES.b, null]);
+    }
   });
 
   it('重複投遞的 signed 不推進', async () => {

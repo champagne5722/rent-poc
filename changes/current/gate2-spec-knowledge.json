@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1791-CO-OWNER-OCCUPANCY-DECISION",
-  "spec_summary": "只改文件：新增 ADR-0127；ADR-0028、ADR-0031、ADR-0093 檔頭各加一則修訂註記；對照表新增 I37，缺口指到實作票 #1790；#1811、#1709 的錯誤（PE-RENT-1811、PE-RENT-1709、PE-RENT-17091 到 17095）結轉到出錯紀錄。",
+  "spec_summary": "只改文件：新增 ADR-0127；ADR-0028、ADR-0031、ADR-0093 檔頭各加一則修訂註記；對照表新增 I37，缺口指到實作票 #1790；#1811、#1709、#1721 的錯誤（PE-RENT-1811、PE-RENT-1709、PE-RENT-17091 到 17095、PE-RENT-091 到 095、PE-RENT-097 到 107）結轉到出錯紀錄。",
   "out_of_scope": [
     "程式、資料庫與畫面",
     "改規格與票的本文",
@@ -21,7 +21,7 @@
     {
       "module": "changes",
       "status": "modify",
-      "conflict_notes": "交件檔換成這一張；PE-RENT-031 已由 PR #1813 結轉，內容相同；併入 dev 時把 #1811、#1709 交件檔的錯誤（PE-RENT-1811、PE-RENT-1709、PE-RENT-17091 到 17095）結轉進出錯紀錄。"
+      "conflict_notes": "交件檔換成這一張；PE-RENT-031 已由 PR #1813 結轉，內容相同；併入 dev 時把 #1811、#1709、#1721 交件檔的錯誤（PE-RENT-1811、PE-RENT-1709、PE-RENT-17091 到 17095、PE-RENT-091 到 095、PE-RENT-097 到 107）結轉進出錯紀錄。"
     },
     {
       "module": "GLOSSARY.md",
@@ -48,13 +48,13 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
-    "GLOSSARY.md": "c06513a1892878a6c24fe58ee316db29b87fd84e1bf37ed898c9f85a351d0350"
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
   "skip_reason": "只寫決定，沒有新模組或新流程。",

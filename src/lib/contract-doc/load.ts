@@ -18,6 +18,7 @@ import { filesNeedRefetch } from './refetch';
 import { loadContractDocForMember } from './member-load';
 import { readDocPermissions } from './permissions';
 import type { ContractDocMemberView } from './member-view';
+import { contractSignedOn } from './signed-on';
 import type { ContractDocView } from './view';
 
 // 文件頁的資料載入（#914）。頁面在 server component 呼叫它；網址的 id 是 org.contracts.id。
@@ -69,6 +70,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
       const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, id) : null;
       const relations = await getContractRelations(tx, contract);
       const listing = await listingOf(tx, id);
+      const signedOn = await contractSignedOn(tx, id);
       const documents: ContractDocInput['documents'][number][] = [];
       for (const type of ['sublease_consent', 'property_disclosure'] as const) {
         const document = await currentDocument(tx, caseRecord.id, type);
@@ -97,6 +99,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         derivedContracts: relations.derived_contracts,
         mandateItems,
         listing,
+        signedOn,
         documents,
       };
     });
