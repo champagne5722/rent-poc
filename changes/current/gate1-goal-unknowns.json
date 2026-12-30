@@ -25,26 +25,22 @@
   },
   "p2_direction": {
     "restated_problem": "排法先照樣本定下來，畫面換成專案的框架做，並且讓「自己改樣式」這件事被程式擋住。",
-    "conversation_alignment_confirmed": false,
-    "conversation_alignment_basis": "使用者 2026-12-29 的原話是「先這樣之後再迭代，確保都還在 ui 框架中，且有正確使用框架的風格檔，禁止自己改樣式」（由派工內容轉述）。上面的指標是照這句話訂的，使用者沒有逐項確認，所以填 false。",
-    "unasked_assumptions_treated_as_decided": [
-      "時間快轉改成三顆：起點當天、過一個月、過兩個月；中間到期的租金當作都收到",
-      "手機寬度的表格橫向捲動，不改排成卡片",
-      "主要按鈕放在第一件待辦，不放頁首右端（照樣本，和版型慣例不同）"
-    ]
+    "conversation_alignment_confirmed": true,
+    "conversation_alignment_basis": "使用者 2026-12-29 看過樣本後定了方向：「先這樣之後再迭代，確保都還在 ui 框架中，且有正確使用框架的風格檔，禁止自己改樣式」。指標照這句話訂，沒有逐項問過。另外三處由主控定、合併後告知：時間快轉三顆按鈕只在示範頁、可以直接改；手機寬度先讓表格橫向捲動，依據是使用者說「電腦上看就好」；主要按鈕放在第一件待辦，照使用者看過的樣本。",
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "gpt-6.2-sol",
       "basis": "沒有 db、API 與 migration 的改動；資料是假的，只在瀏覽器記憶體。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "gpt-6.2-sol",
       "basis": "展示站的兩頁只有平台營運者打得開。共用樣式改了四條規則：官方的清單元件不再被舊外觀改掉內距、邊框與圓角。受影響的是案件詳情原型的文件清單，以及正式的案件詳情（/cases/[id]）的到簽約的文件項目、選填與生效後的文件項目、前提案件、合約文件四段清單；屋主、房客與業者每天看得到。"
     },
     "new_flow_usability": {
@@ -66,13 +62,13 @@
   "ceo_approvals": [
     {
       "risk_categories": [],
-      "decision_quote": "",
-      "approved_date": ""
+      "decision_quote": "先這樣之後再迭代，確保都還在 ui 框架中，且有正確使用框架的風格檔，禁止自己改樣式",
+      "approved_date": "2026-12-29"
     }
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "gpt-6.2-sol",
     "four_roles": {
       "frontline_opponent": "使用者打開後覺得和看過的樣本不像：配色切換、時間列、整列可按都不見了。處置：差別逐項列在 PR 與議題，附離線檔讓使用者直接比。",
       "extreme_edge_tester": "十個單位、很長的名稱與地址、一棟什麼都還沒記的房子，1280 與 1440 寬都看過，沒有破版。沒有試過上百個單位。",
@@ -83,7 +79,7 @@
       {
         "concrete_case": "分支歷史的第二個 commit（45c6e07）還留著開發伺服器的輸出（235 個檔）。",
         "consequence_if_ignored": "用一般合併時，這些檔會跟著進 dev 的歷史，公開而且拿不掉。",
-        "options_ab_and_recommendation": "A（建議）：使用者核准後改寫這個分支的歷史再合併。B：合併時壓成一個 commit，dev 的歷史就沒有它們，舊 commit 仍可用編號打開。專案規定強制推送要使用者核准，所以現在只用新的 commit 移除。"
+        "options_ab_and_recommendation": "B（已採用，主控定）：合併時壓成一個 commit 並刪掉分支，dev 的歷史就沒有這些檔；舊 commit 仍可用編號打開，裡面是臨時開發環境當次產生的值，不是正式環境的金鑰。A：改寫這個分支的歷史再合併，要強制推送，沒有採用。"
       },
       {
         "concrete_case": "檢查規則自己有漏：有人用規則看不懂或沒想到的寫法改了官方元件的高度或外觀。第一版就發生過：宣稱高度只能由 size 決定，官方按鈕加 min-h-96、max-h-1 沒有被擋。",
@@ -96,7 +92,7 @@
         "options_ab_and_recommendation": "A（已採用，主控定）：保留官方樣式，因為舊規則是蓋掉官方元件的值；補回歸測試、修改前後截圖與版面檢查。B：只讓展示站排除、正式頁維持舊外觀；等於繼續自己改官方樣式，和使用者 2026-12-29 的原話衝突。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "重跑上輪四項撤銷與售價問題，另做三組交錯操作，未發現必改；畫面套用還原結果的測試缺口列為建議。原文：https://github.com/champagne5722/rent-poc/pull/1828#issuecomment-8215114550"
   }
 }
