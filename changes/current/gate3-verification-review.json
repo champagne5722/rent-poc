@@ -30,7 +30,7 @@
     },
     {
       "item": "整個 repo 的 lint、單元測試、可用性與映像建置",
-      "status": "honestly_limited",
+      "status": "unverifiable_honestly_marked",
       "proof_ref": "沒有跑。CI 對 draft PR 略過這些工作，轉成 ready 時才會跑"
     }
   ],
