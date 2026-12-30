@@ -147,6 +147,17 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-ledger/termination-date-source.guard.test.ts",
       "check_scope": "既有的檢查，本機相關目錄的測試跑完時就擋下，下一個 commit 補上登記。它只看哪些 migration 重寫這三個函式，不看重寫的內容對不對"
+    },
+    {
+      "id": "PE-RENT-124",
+      "trigger_condition": "第八次併入 dev（#1721）之後啟動的完整 CI 有一組測試失敗：#1721 帶進來的守門（#1793，正式程式不得改約束的檢查時機）掃到 renewal-settlement.ts 跨組織寫帳用的兩行",
+      "root_cause": "啟動完整 CI 之前，本機只跑了這一件的測試與自己挑的相關目錄，那個守門在 src/lib/pg，不在挑的範圍裡。更早讀 #1721 的分支時也沒有發現這條規則（當時那條分支有沒有這個守門沒有回頭核對）",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/pg/set-constraints.guard.test.ts",
+      "check_scope": "既有的檢查，CI 擋下。之後每次併入 dev，啟動完整 CI 之前先跑全專案的守門類與 lint 類測試（*.guard.test.ts、*.lint.test.ts，這次是 39 個檔），不只跑自己挑的目錄。這是做法，不是自動檢查；次數 2 是因為 PE-RENT-123 是同一種失誤"
     }
   ]
 }

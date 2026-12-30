@@ -61,7 +61,7 @@
     {
       "item": "完整 ci-deploy（手動執行，不部署）",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "第八次併入 dev（#1721 入帳日與押金上限，動到帳務程式與測試資料）之後的完整 CI 還沒有結果：本機相關目錄的測試跑完、沒有失敗才啟動。併入之前最後一次通過的是 4ff5d11f（https://github.com/champagne5722/rent-poc/actions/runs/52587081876，六次併入 dev 之後，含 #1784），那一版不含 #1709 與 #1721"
+      "proof_ref": "第八次併入 dev（#1721）之後的完整 CI 還沒有通過的結果。對 6312eb12 啟動的那一次（https://github.com/champagne5722/rent-poc/actions/runs/52775617798）有一組測試失敗，由實作端取消：#1793 的守門掃到跨組織寫帳用的兩行（PE-RENT-124）。已改成不同組織時不處理，修正後重新啟動。併入之前最後一次通過的是 4ff5d11f（https://github.com/champagne5722/rent-poc/actions/runs/52587081876，六次併入 dev 之後，含 #1784），那一版不含 #1709 與 #1721"
     }
   ],
   "senior_pm_perspective": "屋主續約簽完之後不用再做假的退租。結束與押金轉入不能回復，所以系統不確定時先不動，並告訴屋主原因與下一步。這一版不等單方終止，能自己先上；單方終止併入時只要接一個函式。",
@@ -125,13 +125,13 @@
     },
     {
       "ceo_requirement": "上一件在別的組織時兩個組織各寫一筆，同一個編號，重複執行只做一次",
-      "delivered_evidence": "共用測試「兩件案件在不同組織」第一項。用測試工具換手並直接給兩件案件，正式的跨組織連結屬 #1594",
+      "delivered_evidence": "沒有做到。複審 PASS 的 a533243a 有這個做法，靠交易內切換組織並提前觸發延後的帳務檢查；#1793 之後正式程式不得這樣做，#1721 併入 dev 後拿掉。現在兩件在不同組織時不處理（cross_org_unsupported），共用測試「兩件案件在不同組織」驗的是不鎖、不寫。正式入口不會遇到；等 #1594 決定兩個組織的帳怎麼一起成立",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "前一手業者讀不到新案件，也讀不到轉入的那一筆",
-      "delivered_evidence": "共用測試「兩件案件在不同組織」第二項",
-      "status": "pass"
+      "delivered_evidence": "沒有做到，原因同上一列：跨組織的轉入現在不寫，所以沒有東西可讀，原本的測試拿掉，留一筆待辦給 #1594。同一個組織內「承租人與別的組織讀不到兩件案件的關係」的測試還在",
+      "status": "honestly_limited"
     },
     {
       "ceo_requirement": "續約而結束的上一件案件，不要求也不產生退租點交紀錄，有測試（對照表 I03 的加註）",
@@ -165,7 +165,7 @@
     },
     {
       "ceo_requirement": "npm run verify 通過，CI 全部通過",
-      "delivered_evidence": "第八次併入 dev（#1721）之後的完整 CI 還沒有結果。npm run verify 在本機只在併入 dev 之前的 4e3c9f4 跑到結束（整體沒有通過，腳本測試那一段受本機環境限制）。這次合併後本機的型別檢查被記憶體排程收掉（用了 3154 MB，上限 3072 MB），照規定不重跑，型別由 CI 驗；這一件的測試與兩項守門測試在真實 PostgreSQL 16 跑過：6 個檔、184 通過、4 跳過、2 待補、0 失敗",
+      "delivered_evidence": "第八次併入 dev（#1721）之後的完整 CI 還沒有通過的結果。npm run verify 在本機只在併入 dev 之前的 4e3c9f4 跑到結束（整體沒有通過，腳本測試那一段受本機環境限制）。這次合併後本機的型別檢查被記憶體排程收掉（用了 3154 MB，上限 3072 MB），照規定不重跑，型別由 CI 驗；修正後這一件的測試加全專案 39 個守門類與 lint 類測試檔在真實 PostgreSQL 16 跑過：43 個檔、1068 通過、4 跳過、3 待補、0 失敗",
       "status": "pending_stage2"
     },
     {

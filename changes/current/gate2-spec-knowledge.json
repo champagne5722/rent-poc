@@ -24,7 +24,7 @@
     {
       "module": "src/lib/case-store/renewal-settlement.ts、renewal-pending-termination.ts",
       "status": "modify",
-      "conflict_notes": "兩個都是新檔：結束的規則與接點。#1603 併入時改接點的函式。#1594 放寬續約連結時改 renewalPairOf 與 listDuePairs。"
+      "conflict_notes": "兩個都是新檔：結束的規則與接點。#1603 併入時改接點的函式。#1594 放寬續約連結時改 renewalPairOf 與 listDuePairs。#1721 併入後，它的守門（#1793：正式程式不得改約束的檢查時機）擋下跨組織寫帳用的兩行；拿掉之後，兩件案件在不同組織時一開始就回 cross_org_unsupported，不鎖、不寫。正式入口的續約連結只連得到同一個組織，行為不變。"
     },
     {
       "module": "src/lib/case-store/activation.ts、contract-subscription.ts、index.ts，src/lib/case-documents/subscriber.ts",

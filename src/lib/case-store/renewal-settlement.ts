@@ -34,8 +34,10 @@ import { pendingTerminationOf, type PendingTerminationReader } from './renewal-p
 // - 不符合條件時什麼都不寫，回原因碼。每天都會再看一次，所以收足租金之後的下一次執行就會結束。
 // - 上鎖順序：上一件案件（經手紀錄、合約、案件）、上一件的押金台帳、續約案件、續約案件的押金台帳、收款帳戶、稽核鏈。
 //   押金台帳在稽核鏈之前，和入帳確認（confirmReceipt）相同。簽完的當下由 lockSourceBeforeActivation 先鎖，因為案件生效就會寫稽核。
-// - 兩件案件得在不同組織（ADR-0015 決議 9、#1584 的例外）：各自的資料寫在各自的組織，換組織前先讓延後檢查的限制檢查完。
-//   現在的續約連結（org.case_renewals）只連得到同一個組織，所以哪兩件是一對只由 renewalPairOf 與 listDuePairs 回答，連結放寬時改這兩處。
+// - 兩件案件必須在同一個組織。在不同組織時不處理（cross_org_unsupported）：兩個組織的帳要在同一個交易寫，
+//   得在換組織前提前觸發延後的帳務檢查，而正式程式不得改約束的檢查時機（#1793，src/lib/pg/set-constraints.guard.test.ts）。
+//   現在的續約連結（org.case_renewals）只連得到同一個組織，正式入口不會遇到。哪兩件是一對只由 renewalPairOf 與 listDuePairs 回答；
+//   連結放寬時（#1594）改這兩處，並先決定兩個組織的帳怎麼寫（各自一個交易，或資料庫函式）。assess 裡「不同組織」的分支留到那時候用，現在走不到。
 
 /**
  * 續約時押金怎麼處理。只有這一個設定值，不得另外寫死：
@@ -91,6 +93,8 @@ export type RenewalHold =
   | 'deposit_location_unclear'
   /** 續約案件的組織沒有能用的收款帳戶，或不知道是哪一個。 */
   | 'renewal_account_unavailable'
+  /** 兩件案件在不同組織。現在不支援：兩個組織的帳不能在同一個交易寫（#1793），等 #1594 決定做法。 */
+  | 'cross_org_unsupported'
   /** 續約案件沒有能收押金的台帳。 */
   | 'renewal_ledger_unavailable';
 
@@ -143,7 +147,7 @@ export async function listStartedRenewals(tx: OrgTx, today: string): Promise<{ c
 
 /**
  * 在這件案件所在的組織、以它現在的經手方執行 fn，結束後還原（ADR-0122 決議 6）。
- * 換組織前後都先讓延後檢查的限制檢查完：分錄的檢查比對 app.org_id，留到提交時會因為組織不同而失敗。
+ * 呼叫端已經確認兩件案件在同一個組織，這裡換的只有經手方；不提前觸發延後的帳務檢查（#1793）。
  */
 async function inCaseOrg<T>(tx: OrgTx, orgId: string, caseId: string, fn: () => Promise<T>, options: { act: boolean } = { act: true }): Promise<T> {
   const { rows } = await tx.query<{ org: string; actor: string; actor_case: string }>(
@@ -151,10 +155,6 @@ async function inCaseOrg<T>(tx: OrgTx, orgId: string, caseId: string, fn: () => 
   );
   const before = rows[0];
   const switchTo = async (org: string, actor: string, actorCase: string) => {
-    if (orgId !== before.org) {
-      await tx.query('SET CONSTRAINTS ALL IMMEDIATE');
-      await tx.query('SET CONSTRAINTS ALL DEFERRED');
-    }
     await tx.query(`SELECT set_config('app.org_id', $1, true), set_config('app.actor_org_id', $2, true), set_config('app.actor_case_id', $3, true)`, [org, actor, actorCase]);
   };
   if (options.act) {
@@ -229,6 +229,7 @@ async function assess(
   { lock, depositMode, pendingTermination }: { lock: boolean; depositMode: RenewalDepositMode; pendingTermination: PendingTerminationReader },
 ): Promise<Ready | Held> {
   // <T,> 的逗號是給上鎖順序的守門看的：它把每個檔當成 TSX 解析，<T>( 會被當成標籤，之後的函式就分不開
+  if (pair.sourceOrgId !== pair.renewalOrgId) return { hold: 'cross_org_unsupported' };
   const inSource = <T,>(fn: () => Promise<T>) => inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, fn, { act: lock });
   const inRenewal = <T,>(fn: () => Promise<T>) => inCaseOrg(tx, pair.renewalOrgId, pair.renewalCaseId, fn, { act: lock });
   const renewal = await inRenewal(async () => {
@@ -282,7 +283,8 @@ async function assess(
       const { rows } = await tx.query<{ usable: boolean }>('SELECT org.account_usable_for_case(a, $2) AS usable FROM unnest($1::text[]) AS a', [source.accounts.map((a) => a.paymentAccountId), pair.renewalCaseId]);
       return rows.every((r) => r.usable) ? { ...ready, renewalAccounts: source.accounts } : { hold: 'renewal_account_unavailable' };
     }
-    // 不同組織：上一件組織的帳戶編號不得寫進這個組織，押金改記到這個組織自己的帳戶（ADR-0015 決議 9）
+    // 不同組織：上一件組織的帳戶編號不得寫進這個組織，押金改記到這個組織自己的帳戶（ADR-0015 決議 9）。
+    // 現在走不到：不同組織在最前面就擋下（cross_org_unsupported）。留給 #1594。
     const own = await ownDepositAccount(tx, pair.renewalCaseId, lock);
     if (!own) return { hold: 'renewal_account_unavailable' };
     return { ...ready, renewalAccounts: [{ paymentAccountId: own.id, amount: totalOf(source.accounts) }], movedToAccount: own.name };
@@ -361,10 +363,11 @@ export async function settleRenewal(tx: OrgTx, renewalCaseId: string, now: Date,
 }
 
 /**
- * 同 settleRenewal，由呼叫端給哪兩件案件是一對。兩件案件得在不同組織。
- * 呼叫端必須確認這兩件真的是續約關係：這個函式會換到上一件案件的組織寫入。
+ * 同 settleRenewal，由呼叫端給哪兩件案件是一對。呼叫端必須確認這兩件真的是續約關係。
+ * 兩件在不同組織時不處理，什麼都不鎖、不寫（cross_org_unsupported，見檔頭）。
  */
 export async function settleRenewalPair(tx: OrgTx, pair: RenewalPair, now: Date, options: SettleOptions = {}): Promise<RenewalSettlement> {
+  if (pair.sourceOrgId !== pair.renewalOrgId) return { settled: false, hold: 'cross_org_unsupported' };
   // 先鎖上一件案件，再鎖它的押金台帳，之後才判斷與寫帳（鎖的順序見 src/lib/ledger/README.md，由 lock-order.guard.test.ts 守）。
   // 寫在這個函式裡而不是包進別的函式：守門掃原始碼，要在寫分錄的同一個函式看得到 lockCase。
   await inCaseOrg(tx, pair.sourceOrgId, pair.sourceCaseId, async () => {
