@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { ownerAccount, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '../mandate-requests/test-kit';
 import { POST as postConfirm } from '@/app/api/proxy-confirm/[code]/confirm/route';
@@ -49,8 +49,8 @@ describe('公開函式的脈絡守門', () => {
     await expect(control(sql, args(newUlid(), newUlid()))).rejects.toThrow(/新屋主組織的脈絡/);
     const org = newUlid();
     const party = newUlid();
-    await expect(withTx({ kind: 'org', orgId: org, partyId: party }, (tx) => tx.query(sql, args(newUlid(), party)))).rejects.toThrow(/新屋主組織的脈絡/);
-    await expect(withTx({ kind: 'org', orgId: org, partyId: party }, (tx) => tx.query(sql, args(org, newUlid())))).rejects.toThrow(/新屋主組織的脈絡/);
+    await expect(withTx({ kind: 'org', orgId: org, partyId: party, membership: 'joining' }, (tx) => tx.query(sql, args(newUlid(), party)))).rejects.toThrow(/新屋主組織的脈絡/);
+    await expect(withTx({ kind: 'org', orgId: org, partyId: party, membership: 'joining' }, (tx) => tx.query(sql, args(org, newUlid())))).rejects.toThrow(/新屋主組織的脈絡/);
     await expect(withTx({ kind: 'org', orgId: org }, (tx) => tx.query(sql, args(org, party)))).rejects.toThrow(/新屋主組織的脈絡/);
   });
 
@@ -58,7 +58,7 @@ describe('公開函式的脈絡守門', () => {
     const org = newUlid();
     const party = newUlid();
     const call = (version: string, ua: string, code: string | null = hash) =>
-      withTx({ kind: 'org', orgId: org, partyId: party }, (tx) =>
+      withTx({ kind: 'org', orgId: org, partyId: party, membership: 'joining' }, (tx) =>
         tx.query('SELECT * FROM registry.proxy_confirm_begin($1, $2, $3, $4, $5, $6, $7, $8, now())', [code, org, party, newUlid(), newUlid(), version, 'proxy-statement-v1', ua]),
       );
     await expect(call('bad version!', 'a'.repeat(64))).rejects.toThrow(/輸入格式不對/);

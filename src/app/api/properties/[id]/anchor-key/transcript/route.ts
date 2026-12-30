@@ -53,7 +53,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       ? { fileName: uploaded.name, contentType: uploaded.type, bytes: new Uint8Array(await uploaded.arrayBuffer()) }
       : null;
 
-  const result = await attachRekeyTranscriptFlow({ orgId: rc.orgId, partyId: rc.partyId }, id, upload, { store: getFileStore('general') });
+  const result = await attachRekeyTranscriptFlow({ orgId: rc.orgId, partyId: rc.partyId, role: rc.role }, id, upload, { store: getFileStore('general') });
   switch (result.status) {
     case 'attached':
       return jsonOk({ data: { id, transcript_id: result.transcriptId } }, { status: 201 });

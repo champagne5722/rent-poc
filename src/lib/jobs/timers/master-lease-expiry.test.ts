@@ -1,6 +1,6 @@
 import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { newUlid } from '../../pg/ulid';
 import type { OrgTx } from '../../pg/with-tx';

@@ -199,7 +199,7 @@ describe('委託標的清單與簽署中失效紀錄', () => {
     const { propertyId } = await seed(orgId);
     actAsRole(orgId, 'admin');
     // 舊的建立方式（contract_type 是 management）在 MIL-212 關閉，這裡直接寫一份沒有案件的舊草稿，驗證清單與失效紀錄的權限
-    const { withTx } = await import('@/lib/pg/database');
+    const { withTx } = await import('@/lib/pg/test-tx');
     const { createContract: insertContract } = await import('@/lib/contracts');
     const { initialFieldsFor } = await import('@/lib/contract-types');
     const contractId = await withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, (tx) =>
@@ -239,7 +239,7 @@ describe('委託標的清單與簽署中失效紀錄', () => {
     const lease = await seed(kit.orgA);
     await markVoided(kit.orgA, lease.contractId);
     const leaseCopy = await json(await copyContract(req('POST'), ctx(lease.contractId)));
-    const { withTx } = await import('@/lib/pg/database');
+    const { withTx } = await import('@/lib/pg/test-tx');
     const caseOf = (id: string) =>
       withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ case_id: string | null }>('SELECT case_id FROM org.contracts WHERE id = $1', [id])).rows[0].case_id);
     const caseId = await caseOf(lease.contractId);
@@ -264,7 +264,7 @@ describe('委託標的清單與簽署中失效紀錄', () => {
 
   it('管理合約不建租賃案件：org.contracts.case_id 是空的', async () => {
     const { contractId } = await seedManagement(kit.orgA);
-    const { rows } = await (await import('@/lib/pg/database')).withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
+    const { rows } = await (await import('@/lib/pg/test-tx')).withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
       tx.query<{ case_id: string | null }>('SELECT case_id FROM org.contracts WHERE id = $1', [contractId]),
     );
     expect(rows[0].case_id).toBeNull();
@@ -273,7 +273,7 @@ describe('委託標的清單與簽署中失效紀錄', () => {
 
 // 複製只收已撤回與已拒簽的合約（#943）：測試直接把草稿設成已撤回，再走複製的 route
 const markVoided = async (orgId: string, contractId: string) => {
-  const { withTx } = await import('@/lib/pg/database');
+  const { withTx } = await import('@/lib/pg/test-tx');
   await withTx({ kind: 'org', orgId }, (tx) => tx.query("UPDATE org.contracts SET status = 'voided' WHERE id = $1", [contractId]));
 };
 

@@ -305,7 +305,7 @@ describe('業者端看不出屋主有沒有打開連結（驗收 13）', () => {
 
 /** 某個組織的稽核鏈上的動作（RLS 只讓組織看到自己的鏈）。 */
 async function auditActionsOf(orgId: string): Promise<string[]> {
-  const { withTx } = await import('@/lib/pg/database');
+  const { withTx } = await import('@/lib/pg/test-tx');
   const rows = await withTx({ kind: 'org', orgId }, (tx) => tx.query<{ action: string }>('SELECT action FROM audit.events ORDER BY seq'));
   return rows.rows.map((r) => r.action);
 }
@@ -330,7 +330,7 @@ describe('確認業者代填的資料（confirm-draft）', () => {
   // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
   const confirmWith = (id: string, body: Record<string, unknown>) => postConfirm(jsonRequest('/x', 'POST', body), ctx(id));
   const transcriptConsentRows = async () => {
-    const { withTx } = await import('@/lib/pg/database');
+    const { withTx } = await import('@/lib/pg/test-tx');
     return withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.partyId }, async (tx) =>
       (await tx.query('SELECT decision, notice_version FROM org.consent_records ORDER BY recorded_at')).rows,
     );
@@ -536,7 +536,7 @@ describe('屋主送出（submit）', () => {
     asOwner();
     await submit(data.id, [u]);
     const [entity] = await pk.registry<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [practice.orgId]);
-    const { withTx } = await import('@/lib/pg/database');
+    const { withTx } = await import('@/lib/pg/test-tx');
     // caller_relation 是內部函式（app_rw 不能執行），用 app_owner 並設成屋主組織的脈絡來呼叫
     const relation = await pk.kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [owner.orgId]);

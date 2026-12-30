@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { callAs, overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver } from '@/lib/pg/concurrent-route-test-kit';
-import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
+import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/test-tx';
 import { insertRawReceipt, seedLedgerCase } from '@/lib/pg/receipt-limits-test-kit';
 import { TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';

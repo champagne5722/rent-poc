@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { findOrCreateParty, insertCase, insertCaseMember } from '../case-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgRole, RequestContext } from '../request-context';
@@ -105,7 +105,8 @@ describe('authorize：案件物件，主辦組織成員', () => {
 
 describe('authorize：案件成員（屋主在自己的組織身分，案件在別的組織）', () => {
   async function ownerOfCase(relation: 'lessor' | 'owner') {
-    const { caseId, contractId } = await seedCase('active');
+    // 代管的租賃案件：出租人是屋主本人。自管租賃的出租人是主辦組織自己的人，要還是組織的成員才算數（migration 0610）
+    const { caseId, contractId } = await seedCase('active', 'managed');
     const partyId = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
       const id = await findOrCreateParty(tx, `${relation}@example.com`, relation);
       await insertCaseMember(tx, caseId, { partyId: id, relation }, NOW);

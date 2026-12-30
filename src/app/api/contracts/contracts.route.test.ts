@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { getMovable, retireMovable, updateMovable } from '@/lib/movables';
 import { placeMovable } from '@/lib/movables/test-kit';
 import { verifyProperty } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { CONTRACT_STATUSES, type EquipmentAnnexRow, type SignatureField } from '@/lib/types';
 import { applyRoutingChange } from '@/lib/contract-wizard';

@@ -7,6 +7,7 @@ import { newUlid } from '../pg/ulid';
 import { EVIDENCE_EXTENSIONS } from '../practice-entities/rules';
 import { deleteTranscriptFiles } from './files';
 import type { OwnerActor as OrgActor } from './flows';
+import { memberContext } from '../request-context';
 
 // 業者代傳謄本與讀原檔（MIL-206 驗收 3）。route 只負責認證、授權與解析請求。
 // 順序的原則：交易內不做外部 I/O（ADR-0012 決議 10）。
@@ -60,7 +61,7 @@ export async function attachTranscriptFlow(
 
   let outcome: { status: string; replacedKey: string | null };
   try {
-    outcome = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, async (tx) => {
+    outcome = await withTx(memberContext(actor), async (tx) => {
       const { rows } = await tx.query<{ outcome: string; replaced_object_key: string | null }>(
         'SELECT * FROM registry.attach_mandate_request_transcript($1, $2::jsonb, $3)',
         [requestId, JSON.stringify(meta), deps.now],
@@ -88,7 +89,7 @@ export async function attachTranscriptFlow(
 
 /** 業者開啟自己代傳的謄本原檔。同交易寫稽核事件，事件寫入後才讀檔。 */
 export async function openPracticeFileFlow(actor: OrgActor, requestId: string, deps: PracticeFileDeps): Promise<OpenFileResult> {
-  const opened = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, async (tx) => {
+  const opened = await withTx(memberContext(actor), async (tx) => {
     const { rows } = await tx.query<{ object_key: string; sha256: string; content_type: string; file_name: string }>(
       'SELECT * FROM registry.mandate_request_file_for_practice($1, $2)',
       [requestId, deps.now],

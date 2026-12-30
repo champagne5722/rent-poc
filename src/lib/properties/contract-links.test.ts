@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createContract } from '@/lib/contracts';
 import { newUlid } from '@/lib/pg/ulid';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { ContractType } from '@/lib/labels';
 import type { OrgTx } from '@/lib/pg/with-tx';
