@@ -8,7 +8,7 @@ import { getContract, listContractEvents, setReviewDelivery } from '../contracts
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
-import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
+import { unattendedOrg, createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import type { ContractFields } from '../types';
 import type { SigningDb } from './db';
 import { createMockProvider } from './mock-adapter';
@@ -45,7 +45,7 @@ describe.skipIf(!adminUrl)('簽署模組（真實 PostgreSQL）', () => {
 
   const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: orgA }, fn);
   const db: SigningDb = {
-    requestOrg: async () => ({ kind: 'org', orgId: orgA }),
+    requestOrg: async () => unattendedOrg(orgA),
     inOrg: (ctx, fn) => withTx(ctx, fn),
     inControl: (fn) => withTx({ kind: 'control' }, fn),
   };
@@ -178,7 +178,7 @@ describe.skipIf(!adminUrl)('簽署模組（真實 PostgreSQL）', () => {
       provider,
       subscribers: { contract: createContractSubscriber() },
       files: createLocalFileStore(dataDir),
-      db: { ...db, requestOrg: async () => ({ kind: 'org', orgId: orgB }) },
+      db: { ...db, requestOrg: async () => unattendedOrg(orgB) },
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
 

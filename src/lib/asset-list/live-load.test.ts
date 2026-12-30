@@ -6,7 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import type { AccountEmail } from '../demo-seed/mock-data/codes';
 import { specAssetsOf } from '../demo-seed/mock-data/seed-drift-spec';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { actAsContext, actAsParty, setupRouteDb, stubRequestContext, type RouteDb } from '../pg/route-test-kit';
 import { loadAssetList, readLiveAssetInput } from './live-load';
 import { buildLiveAssetRows } from './live-rows';

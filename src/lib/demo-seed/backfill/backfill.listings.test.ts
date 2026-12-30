@@ -8,7 +8,7 @@ import { parseObjectKey } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { renderListingPhoto } from '../../listings/photo-image';
 import { addListingPhoto, removeListingPhoto, setListingCover, storeListingPhoto } from '../../listings/photos';
-import { withTx } from '../../pg/database';
+import { withTx } from '../../pg/test-tx';
 import type { OrgTx } from '../../pg/with-tx';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { ListingCode } from '../mock-data/codes';

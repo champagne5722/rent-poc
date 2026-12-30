@@ -6,6 +6,7 @@ import { getOwnerRequest } from '../mandate-requests/owner-repository';
 import { inOrgTxAs } from '../org-route';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import type { ConsentActor } from './flows';
 import { listRequestConsents } from './repository';
 
 // 屋主為業者主辦的申請補同意書的 route 共用的檢查（MIL-227 資料段二丙）。
@@ -36,7 +37,7 @@ export async function requestConsentTargetExists(
   return (await listRequestConsents(tx, ids.requestId, ids.unitId)).some((c) => c.id === ids.consentId);
 }
 
-export type RequestConsentGuard = { ok: true; actor: { orgId: string; partyId: string } } | { ok: false; response: Response };
+export type RequestConsentGuard = { ok: true; actor: ConsentActor } | { ok: false; response: Response };
 
 /**
  * 先過權限，再確認目標存在，之後才讀檔案或開別的交易。權限不足回 403，目標不存在回同一個 404。
@@ -46,11 +47,11 @@ export async function guardRequestConsent(
   action: ActionId,
   ids: { requestId: string; unitId: string; consentId?: string },
 ): Promise<RequestConsentGuard> {
-  let actor: { orgId: string; partyId: string } | undefined;
+  let actor: ConsentActor | undefined;
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, action, { type: 'org' });
     if (!(await requestConsentTargetExists(tx, ids))) return requestConsentNotFound();
-    actor = { orgId: rc.orgId, partyId: rc.partyId };
+    actor = { orgId: rc.orgId, partyId: rc.partyId, role: rc.role };
     return jsonOk(null);
   });
   return actor ? { ok: true, actor } : { ok: false, response };

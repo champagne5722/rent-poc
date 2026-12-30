@@ -7,7 +7,7 @@ import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
 import { callAs, overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver } from '@/lib/pg/concurrent-route-test-kit';
-import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/database';
+import { useTxDriver as installTxDriver, withTx } from '@/lib/pg/test-tx';
 import { LEDGER_TEST_TERMS, ledgerFacts, moveToSettling, recordMoveOutStarted, setCaseState } from '@/lib/pg/ledger-test-kit';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { openSignedCaseLedger } from '@/lib/pg/signed-contract-test-kit';

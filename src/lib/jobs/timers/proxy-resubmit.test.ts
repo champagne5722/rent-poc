@@ -4,7 +4,7 @@ import { POST as postDecline } from '@/app/api/proxy-confirm/[code]/decline/rout
 import { parseObjectKey } from '@/lib/file-store';
 import { actAsAccount, ownerAccount, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '@/lib/mandate-requests/test-kit';
 import { advanceOwnership } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { auditActionsOf, codeCtx, confirmBody, createProxy, idCtx, requestRow, type ProxyCreated } from '@/lib/proxy-requests/test-kit';
 import { GET as getOne } from '@/app/api/proxy-requests/[id]/route';
 import { jsonRequest, json } from '@/lib/mandate-requests/test-kit';

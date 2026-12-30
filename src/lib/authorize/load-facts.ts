@@ -1,5 +1,6 @@
 import { ACTIONS, actionForUncasedObject, requiresValidMandate, type AccessFacts, type ActionId, type CaseAccessFacts } from '../access';
 import type { BusinessType, CaseMemberRelation, LeaseCaseState, ManagementCaseState, StatutoryCaseKind } from '../cases';
+import { LIVE_RELATIONS_OF_PARTY_SQL } from '../cases/member-live-sql';
 import type { OrgTx, Tx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
 import { loadOnBehalfFacts } from './on-behalf-facts';
@@ -56,15 +57,15 @@ async function isHandlerOrg(t: Tx, orgId: string, caseId: string, lock: boolean)
 /**
  * 載入案件事實：案件種類與狀態、是不是經手方的成員、目前身分的成員關係。
  *
- * - 成員關係只取查詢時點 `valid_period` 有效的列（資料庫的 `now()`，與讀取政策同一個時鐘）。
- *   委託終止後受託人的列已關閉，結案不關閉（ADR-0016 決議 15）。
+ * - 成員關係只取查詢時點 `valid_period` 有效、而且現在算數的列（資料庫的 `now()` 與 `org.case_member_live`，與讀取政策同一個時鐘、同一個判斷）。
+ *   委託終止後受託人的列已關閉，結案不關閉（ADR-0016 決議 15）。靠在職身分才有的列，當事人離開組織後不算數（migration 0610）。
  * - 經手方的成員：目前脈絡是組織脈絡，且組織是這件案件今天的經手方（ADR-0122）。不看案件的 `org_id`：那是資料放在哪裡，換手之後不變。
  * - 代管案件的 `onBehalf`：目前身分是經手方的成員，而且交易是組織脈絡時，由 `loadOnBehalfFacts` 載入（MIL-212 資料段二）。
  *   沒有有效的委託、不是經手方的成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
  *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時經手方的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
  * - 事實欄位來源見 `src/lib/access/README.md`。
  */
-async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandlerOrgMember: boolean, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
+async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandlerOrgMember: boolean, needsOnBehalf: boolean): Promise<CaseAccessFacts | null> {
   const { rows } = await t.query<{
     state: string;
     business_type: BusinessType | null;
@@ -74,11 +75,10 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, isHandle
     [caseId],
   );
   const row = rows[0];
-  if (!row) throw new Error(`案件 ${caseId} 在載入事實時消失了`);
-  const { rows: memberRows } = await t.query<{ relation: CaseMemberRelation }>(
-    'SELECT DISTINCT relation FROM org.case_members WHERE case_id = $1 AND party_id = $2 AND valid_period @> now()',
-    [caseId, rc.partyId],
-  );
+  // 查物件之後才看不到（換手、成員關係結束）：和不存在相同，不是伺服器錯誤。
+  // 靠在職身分的成員關係不會在這裡消失：讀取政策第一次放行時就握住那筆成員資格到交易結束（migration 0610）
+  if (!row) return null;
+  const { rows: memberRows } = await t.query<{ relation: CaseMemberRelation }>(LIVE_RELATIONS_OF_PARTY_SQL, [caseId, rc.partyId]);
   const base = {
     isHandlerOrgMember,
     relations: memberRows.map((r) => r.relation),
@@ -137,5 +137,7 @@ export async function loadAccessFacts(
   // 標了委託範圍的動作，與凍結規則管的寫入動作（MIL-245，委託無效時經手方不能寫）才需要委託事實。讀取與例外動作不多查
   const rule = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   const needsOnBehalf = rule !== null && rule.scope === 'case' && (rule.onBehalfScope !== null || requiresValidMandate(action, rule));
-  return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId, isHandlerOrgMember, needsOnBehalf) }, action };
+  const caseFacts = await loadCaseFacts(t, rc, resolved.caseId, isHandlerOrgMember, needsOnBehalf);
+  if (caseFacts === null) return { ok: false, reason: 'object_not_found' };
+  return { ok: true, facts: { orgRole, caseFacts }, action };
 }
