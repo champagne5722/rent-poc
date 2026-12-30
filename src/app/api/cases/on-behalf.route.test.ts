@@ -7,6 +7,7 @@ import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { signCaseContract } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { loadTenantCaseDetail } from '@/lib/tenant';
 import { POST as createContract } from '../contracts/route';
@@ -265,6 +266,7 @@ describe('業者代操作：發起退租（move_out.start，MIL-136）', () => {
 async function openLedgerWithAccount(caseId: string): Promise<string> {
   const accountId = newUlid();
   await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+    await signCaseContract(tx, caseId);
     await openCaseLedger(tx, caseId, { deposit: 40000, startDate: '2026-11-01', endDate: '2027-10-31', payDay: 5, rent: 20000 });
     await tx.query(
       `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_name, account_kind, bank_code, account_last4)

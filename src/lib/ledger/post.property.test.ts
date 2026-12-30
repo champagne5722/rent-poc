@@ -6,7 +6,8 @@ import { seedCases, testCaseId } from '../pg/test-cases';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { naturalBalance } from './accounts';
-import { postJournal, reverseJournal } from './post';
+import { postTestJournal as postJournal, TEST_POSTING } from './journal-test-kit';
+import { reverseJournal } from './post';
 
 // MIL-117 性質測試：隨機事件序列經 postJournal / reverseJournal 寫進 PGlite 之後，
 // 1. 資料庫裡每筆分錄借貸相等，整個組織借方總和等於貸方總和。
@@ -91,7 +92,7 @@ describe('性質測試：隨機事件序列寫進資料庫', () => {
         const prepaid = rng.chance(0.3) ? rng.int(1, 100000) : 0;
         if (deposit + rent + prepaid === 0) continue;
         const result = await inOrg((tx) =>
-          postJournal(tx, { eventType: 'receipt_confirmed', eventId, caseId, effectiveDate, payload: { paymentAccountId: pay, deposit, rent, prepaidRent: prepaid } }),
+          postJournal(tx, { eventType: TEST_POSTING, eventId, caseId, effectiveDate, payload: { paymentAccountId: pay, deposit, rent, prepaidRent: prepaid } }),
         );
         expect(result.ok, JSON.stringify(result)).toBe(true);
         if (!result.ok) return;
