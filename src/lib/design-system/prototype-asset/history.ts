@@ -27,9 +27,20 @@ export const REVERT_OF: Readonly<Record<string, readonly string[]>> = {
   agentFix: ['agentFee'],
 };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const byId = (x: unknown[]) => x.every((i) => !!i && typeof i === 'object' && typeof (i as { id?: unknown }).id === 'string');
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const keysOf = (x: Record<string, unknown>) => Object.keys(x).filter((k) => x[k] !== undefined);
+/**
+ * 存成 JSON 會不會一樣：沒有值的欄位當作沒寫，欄位的順序也算。
+ * 逐欄比，遇到第一個不同就停。delta 每一層都會問一次，整份轉成文字再比會慢好幾倍。
+ */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (!isObject(a) || !isObject(b)) return false;
+  const [x, y] = [keysOf(a), keysOf(b)];
+  return x.length === y.length && x.every((k, i) => k === y[i] && same(a[k], b[k]));
+}
 
 /**
  * 一步改了什麼，寫成一行一件。清單裡有編號的項目照編號對，插在哪裡不算。

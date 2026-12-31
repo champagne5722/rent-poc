@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REVERT_OF, UNDOABLE, delta } from './history';
+import { REVERT_OF, UNDOABLE, delta, same } from './history';
 import { ASSET_STARTS, assetParams, startStore } from './pages';
 import { seed } from './seeds';
 import { R, act, actionTypes, addDays, addMonths, creditOf, entryLock, periodsOf, run as record, splitsOf, type State } from './store';
@@ -183,6 +183,21 @@ describe('撤銷與修正', () => {
       return after ? [{ name, before, done, after }] : [];
     }),
   );
+
+  it('逐欄比對和存成 JSON 再比，答案一樣', () => {
+    const json = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const pairs: [unknown, unknown][] = [
+      ...all.flatMap(({ before, after }) => [[before, after], [before, JSON.parse(JSON.stringify(before))], ...Object.keys(after).map((k) => [before[k], after[k]])] as [unknown, unknown][]),
+      [{ a: 1, b: undefined }, { a: 1 }],
+      [{ a: 1, b: 2 }, { b: 2, a: 1 }],
+      [{ a: 1 }, { a: 1, b: null }],
+      [[1, 2], [1]],
+      [[], {}],
+      [null, {}],
+      ['1', 1],
+    ];
+    expect(pairs.filter(([a, b]) => same(a, b) !== json(a, b))).toEqual([]);
+  });
 
   it('做不了的動作要擋下並寫原因，不能直接丟錯', () => {
     expect([...crashed]).toEqual([]);
