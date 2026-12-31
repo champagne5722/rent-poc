@@ -161,12 +161,18 @@ export function describeNameRecipients(label: string, open: () => Promise<Remove
       });
 
       it('中途切到主辦組織的交易（承租人端、接手的組織）看不到；本人看自己照舊是帳號名稱', async () => {
+        // 第二個值是收款帳戶持有人用的函式（org.org_party_name）：看不到時是空字串
         const nameIn = async (reader: Person, from: string | null) =>
           withTx(from === null ? { kind: 'party', partyId: reader.partyId } : { kind: 'org', orgId: from, partyId: reader.partyId }, async (tx) => {
             await tx.query(`SELECT set_config('app.org_id', $1, true)`, [orgA]);
-            return (await tx.query<{ name: string }>(`SELECT ${CASE_PARTY_NAME_SQL('$1::text', '$2::text')} AS name`, [caseId, worker.partyId])).rows[0].name;
+            const { rows } = await tx.query<{ name: string; holder: string }>(`SELECT ${CASE_PARTY_NAME_SQL('$1::text', '$2::text')} AS name, org.org_party_name($2) AS holder`, [caseId, worker.partyId]);
+            return [rows[0].name, rows[0].holder];
           });
-        expect({ tenant: await nameIn(tenant, null), handler: await nameIn(landlord, orgB), self: await nameIn(worker, null) }).toEqual({ tenant: HIDDEN, handler: HIDDEN, self: worker.account });
+        expect({ tenant: await nameIn(tenant, null), handler: await nameIn(landlord, orgB), self: await nameIn(worker, null) }).toEqual({
+          tenant: [HIDDEN, ''],
+          handler: [HIDDEN, ''],
+          self: [worker.account, worker.account],
+        });
       });
     });
 

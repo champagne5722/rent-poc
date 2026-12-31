@@ -685,7 +685,10 @@ export async function listCurrentPartyRelations(tx: OrgTx, caseId: string): Prom
 }
 
 /**
- * 案件現在有效的某個關係的成員（最早加入的一位）的姓名與 email。讀不到時回 null。
+ * 案件現在有效、而且算數的某個關係的成員（最早加入的一位）的姓名與 email。讀不到時回 null。
+ * 靠在職身分才有的列，當事人離開組織之後不算（org.case_member_live，migration 0610）：
+ * 回傳的 email 會用來寄含別人姓名的通知、帶進合約當簽署的地址，不得給已經離開的人。
+ * 不握住成員資格的鎖（第三個參數是 false）：呼叫端多半已經鎖了案件，再等成員資格會違反鎖的順序。寄出之前另外再問一次。
  * 建包租合約時，出租人的姓名與 email 取自案件的 `lessor` 成員（由申請帶入的屋主），不取自使用者輸入。
  */
 export async function findActiveMemberIdentity(
@@ -696,7 +699,7 @@ export async function findActiveMemberIdentity(
   const { rows } = await tx.query<{ party_id: string; display_name: string; email: string }>(
     `SELECT m.party_id, ${CASE_MEMBER_NAME_SQL('m.id')} AS display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-      WHERE m.case_id = $1 AND m.relation = $2 AND upper_inf(m.valid_period)
+      WHERE m.case_id = $1 AND m.relation = $2 AND upper_inf(m.valid_period) AND ${memberLiveSql('m', { hold: false })}
       ORDER BY m.id LIMIT 1`,
     [caseId, relation],
   );

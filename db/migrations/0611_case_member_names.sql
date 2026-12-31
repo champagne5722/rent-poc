@@ -15,6 +15,7 @@
 --      印在點交證明上的姓名另有規則（簽的人都看得到）：org.case_member_document_name。
 --   5. 點交證明送簽處理中，承租人與共同承租人的成員列和姓名不得改（第 4 段）。
 --   6. 收款帳戶的持有人是當事人時，帳戶不另存姓名，讀取時問 org.org_party_name（第 6 段）。
+--   7. 轉租通知（內文有次承租人的姓名與通訊地址）的收件人，屋主的關係要現在還算數（第 7 段）。
 --
 -- 既有成員列一列都不改（不觸發成員列的版本紀錄與鏡像）。既有成員的姓名在讀取時取自同一件案件的合約欄位
 -- （主辦組織自己填的甲方、乙方姓名），更正過 email 的沿同一件案件的更正紀錄找回去；既有共同承租人沒有主辦組織自己留下的姓名，
@@ -324,7 +325,8 @@ GRANT EXECUTE ON FUNCTION org.case_member_document_name(text) TO app_rw;
 -- 在一件案件裡，某位當事人顯示成什麼姓名。只負責挑是哪一列成員，姓名由 org.case_member_name 回答。
 -- p_relation、p_at：這筆紀錄是以什麼關係、什麼時候做的（例如點交的確認）。有給就先挑關係相同、當時有效的那一列。
 -- 其餘依序：現在有效的、承租人、共同承租人、其他關係、起點較晚的。
--- 不是這件案件成員的人（主辦組織的承辦人員、記錄的人）：在案件所在組織的交易裡是帳號名稱，其他交易是空值。
+-- 不是這件案件成員的人（主辦組織處理修繕、補充點交、代記確認、記催告的人）：主辦組織自己開的交易與本人看到帳號名稱，其他交易是空值。
+-- 只看 app.org_id 不夠：承租人端與接手的組織會中途把它換成案件所在的組織，所以和其他姓名一樣問 org.is_own_org。
 CREATE FUNCTION org.case_party_name(p_case_id text, p_party_id text, p_relation text DEFAULT NULL, p_at timestamptz DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql
 STABLE
@@ -339,7 +341,8 @@ BEGIN
             CASE m.relation WHEN 'lessee' THEN 0 WHEN 'co_lessee' THEN 1 ELSE 2 END, lower(m.valid_period) DESC, m.id DESC
    LIMIT 1;
   IF FOUND THEN RETURN org.case_member_name(v_member); END IF;
-  IF EXISTS (SELECT 1 FROM org.cases c WHERE c.id = p_case_id AND c.org_id = current_setting('app.org_id', true)) THEN
+  IF p_party_id = nullif(current_setting('app.party_id', true), '')
+     OR EXISTS (SELECT 1 FROM org.cases c WHERE c.id = p_case_id AND org.is_own_org(c.org_id)) THEN
     RETURN (SELECT a.display_name FROM control.parties a WHERE a.id = p_party_id);
   END IF;
   RETURN NULL;
@@ -351,6 +354,7 @@ GRANT EXECUTE ON FUNCTION org.case_party_name(text, text, text, timestamptz) TO 
 -- 同一個問題，不指定案件：目前的組織在自己主辦的案件裡怎麼稱呼這個人。給收款帳戶的持有人與選單用。
 -- 逐列問 org.case_member_name（所以合約上的姓名與更正紀錄都算），取第一個不是空白的：現在有效的先、承租人先、起點較晚的先。
 -- 都沒有時：他是目前組織的成員，或在目前組織的案件裡沒有成員列（例如離開組織的同事，帳戶還在），回帳號名稱；否則是空字串。
+-- 帳號名稱只給目前組織自己開的交易與本人：中途切過來的交易（承租人端、接手的組織）是空字串。
 -- 只看目前組織自己的成員列，別的組織填的姓名不會出現。
 CREATE FUNCTION org.org_party_name(p_party_id text) RETURNS text
 LANGUAGE plpgsql
@@ -374,6 +378,7 @@ BEGIN
   RETURN coalesce(
     (SELECT a.display_name FROM control.parties a
       WHERE a.id = p_party_id
+        AND (p_party_id = nullif(current_setting('app.party_id', true), '') OR org.is_own_org(v_org))
         AND (NOT v_in_case
              OR EXISTS (SELECT 1 FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id WHERE om.org_id = v_org AND u.party_id = p_party_id))),
     '');
@@ -563,3 +568,90 @@ ALTER TABLE org.payment_accounts ENABLE TRIGGER payment_account_before_update;
 -- 持有人是當事人就不得存姓名，不是當事人就必須有姓名
 ALTER TABLE org.payment_accounts ADD CONSTRAINT payment_accounts_holder_name_source
   CHECK ((holder_party_id IS NULL) = (holder_name IS NOT NULL));
+
+-- ============================================================================
+-- 7. 轉租通知的收件人，屋主的關係要現在還算數
+--
+-- 通知的內文有次承租人的姓名與通訊地址。之前選收件人、寫入與寄出都只看成員列的期間：沒有來源申請的舊包租案件，
+-- 出租人記的可能是業者自己的人，轉租案件沿用他當屋主；他離開組織之後列還在，仍收得到通知。
+-- 「現在還算不算數」只有 org.case_member_live（0610）一個判斷，這裡不另寫：選收件人（程式）、寫入（觸發器）、寄出之前（程式）三處都問它。
+
+-- 這個人現在是不是這件轉租案件的屋主，而且帳號的 email 就是這個地址。寫入的觸發器與寄出之前的檢查共用。
+-- 不握住成員資格的鎖（p_hold 是 false）：合約完成的交易走到這裡時已經鎖了案件與稽核鏈，再等成員資格會違反鎖的順序（0610 第 0 節），
+-- 可能和移除成員互等。不握也擋得住：選好收件人之後才成立的移除，寄出之前會再問一次。
+-- 誰能呼叫：app_rw。以呼叫者的身分執行，讀得到哪些列由讀取政策決定，只回布林。
+CREATE FUNCTION org.sublease_notice_recipient_valid(p_org_id text, p_case_id text, p_party_id text, p_email text) RETURNS boolean
+LANGUAGE sql
+VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+     WHERE m.org_id = p_org_id AND m.case_id = p_case_id AND m.party_id = p_party_id
+       AND m.relation = 'owner' AND m.valid_period @> now()
+       AND lower(btrim(p.email)) = lower(btrim(p_email))
+       AND org.case_member_live(m.org_id, m.id, false))
+$$;
+REVOKE ALL ON FUNCTION org.sublease_notice_recipient_valid(text, text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.sublease_notice_recipient_valid(text, text, text, text) TO app_rw;
+
+-- 和 0040 相同，只有收件人的檢查改問上面的函式。
+CREATE OR REPLACE FUNCTION org.sublease_owner_notices_before_insert() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_case_kind  text;
+  v_linked     text;
+  v_current    text;
+  v_email      org.notification_emails;
+BEGIN
+  SELECT k.case_kind, org.case_prerequisite_id(k.org_id, k.id, 'sublet_under'), org.case_contract_id(k.org_id, k.id)
+    INTO v_case_kind, v_linked, v_current
+    FROM org.cases k
+   WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id;
+  IF v_case_kind IS DISTINCT FROM 'sublease' THEN
+    RAISE EXCEPTION '只有轉租案件能記通知屋主';
+  END IF;
+  IF NEW.master_case_id IS DISTINCT FROM v_linked THEN
+    RAISE EXCEPTION '通知記的包租案件必須是轉租案件連到的包租案件';
+  END IF;
+
+  -- 合約必須是這個案件目前的合約，是轉租合約，而且已經簽完。簽完之前沒有簽約這件事，也就沒有通知的義務
+  IF v_current IS DISTINCT FROM NEW.contract_id OR NOT EXISTS (
+       SELECT 1 FROM org.contracts c
+        WHERE c.org_id = NEW.org_id AND c.id = NEW.contract_id AND c.case_id = NEW.case_id
+          AND c.contract_type = 'sublease' AND c.status = 'completed') THEN
+    RAISE EXCEPTION '通知必須對應轉租案件目前已簽完的轉租合約';
+  END IF;
+
+  IF NEW.origin = 'external_record' THEN
+    -- 通知日期不得晚於台北日期的今天
+    IF NEW.notified_on > (now() AT TIME ZONE 'Asia/Taipei')::date THEN
+      RAISE EXCEPTION '通知日期不得晚於今天';
+    END IF;
+    -- 記錄人必須是目前請求的使用者。呼叫端不能把紀錄記在別人名下
+    IF coalesce(current_setting('app.party_id', true), '') = '' OR NEW.requested_by_party_id <> current_setting('app.party_id', true) THEN
+      RAISE EXCEPTION '記錄人必須是目前請求的使用者';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- 收件人必須是案件現在有效、而且算數的 owner 成員，地址必須是他帳號的 email。呼叫端不能指定別的地址
+  IF NOT org.sublease_notice_recipient_valid(NEW.org_id, NEW.case_id, NEW.owner_party_id, NEW.recipient_email) THEN
+    RAISE EXCEPTION '收件人必須是轉租案件現在有效的屋主，地址必須是屋主帳號的 email';
+  END IF;
+
+  -- 留存的內容必須與實際排入寄送的那一封信一致，而且信還沒有寄出
+  SELECT * INTO v_email FROM org.notification_emails e WHERE e.org_id = NEW.org_id AND e.id = NEW.notification_email_id;
+  IF v_email.id IS NULL
+     OR v_email.kind <> 'sublease.owner_notice'
+     OR lower(btrim(v_email.to_email)) <> lower(btrim(NEW.recipient_email))
+     OR v_email.subject <> NEW.subject
+     OR v_email.body_text <> NEW.body_text
+     OR v_email.sent_at IS NOT NULL THEN
+    RAISE EXCEPTION '留存的收件地址、主旨與內文必須與排入寄送的信一致';
+  END IF;
+  RETURN NEW;
+END
+$$;

@@ -111,6 +111,8 @@ export {
   lockRenewalSource,
   openRenewalOf,
   RENEWAL_EXISTS_CODE,
+  RENEWAL_LESSOR_LEFT_CODE,
+  RENEWAL_LESSOR_LEFT_MESSAGE,
   renewalBlock,
   type RenewalBlock,
   type RenewalSource,

@@ -43,8 +43,8 @@ const ALLOWED_FILES: Record<string, string> = {
 /** 直接讀帳號名稱的資料庫函式。 */
 const ALLOWED_FUNCTIONS: Record<string, string> = {
   'org.case_member_name': '規則本身：自己那一列與自己組織的人是帳號名稱；主辦組織看承租人與共同承租人不回帳號名稱',
-  'org.case_party_name': '不是案件成員的人（主辦組織的承辦人員、記錄的人）；成員交給 org.case_member_name',
-  'org.org_party_name': '自己組織的成員，以及沒有成員列的人（離開組織的同事）；案件成員交給 org.case_member_name',
+  'org.case_party_name': '不是案件成員的人（主辦組織的承辦人員、記錄的人），只給主辦組織自己開的交易與本人；成員交給 org.case_member_name',
+  'org.org_party_name': '自己組織的成員，以及沒有成員列的人（離開組織的同事），只給那個組織自己開的交易與本人；案件成員交給 org.case_member_name',
   'org.brokering_tasks': '被指派的經紀人（執業人員，有帳號）',
   'registry.org_employments': '自己組織的執業人員（有帳號）',
   'registry.party_signer_candidates': '執業主體的當事人簽署人，取自組織成員（有帳號）',

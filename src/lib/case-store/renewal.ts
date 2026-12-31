@@ -17,6 +17,8 @@ export const CASE_NOT_IN_FORCE_CODE = 'case_not_in_force';
 export const CASE_NOT_IN_FORCE_MESSAGE = '只有生效中而且有已簽完的租賃契約的案件能續約';
 export const RENEWAL_EXISTS_CODE = 'renewal_exists';
 export const RENEWAL_EXISTS_MESSAGE = '這件案件已有進行中的續約案件';
+export const RENEWAL_LESSOR_LEFT_CODE = 'renewal_lessor_left';
+export const RENEWAL_LESSOR_LEFT_MESSAGE = '這件案件的出租人已經不是組織成員，不能用他的名義續約';
 
 /** 來源案件。只有目前組織主辦的租賃自管案件讀得到。 */
 export interface RenewalSource {
