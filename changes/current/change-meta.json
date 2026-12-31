@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1789-LEAVE-ORG-CASE-ACCESS",
-  "title": "離開組織的人不得再讀寫原組織的案件（#1789）",
-  "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1789"
+  "change_id": "REGISTER-1709B",
+  "title": "校正已定事項對照表的七條缺口",
+  "mode": "minor",
+  "handoff_issue": ""
 }
