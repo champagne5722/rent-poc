@@ -290,6 +290,8 @@ export function describeNameRecipients(label: string, open: () => Promise<Remove
         const s = await sublet(owner, await person(orgA));
         const { outboxId } = await queued(s);
         await inA((tx) => tx.query(`UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), now() + interval '1 microsecond', '[)') WHERE case_id = $1 AND relation = 'owner'`, [s.caseId]));
+        // PGlite 的時鐘只到毫秒：緊接著的交易可能和上面同一毫秒，那時還沒到結束的時間。等時鐘走過去再寄
+        await new Promise((resolve) => setTimeout(resolve, 10));
         expect(await dispatch(outboxId)).toEqual({ kind: 'skipped' });
         expect(mailer.sent).toEqual([]);
       });

@@ -22,10 +22,13 @@ import { getPracticeRegistry } from '../practice-registry';
 import { loadSendInputs, prepareContractSend, type PreparedContractSend, type SendInputs } from '../practitioner-assignment/send';
 import {
   renewalLesseeCheck,
+  renewalLessorLeft,
   renewalSourceLesseeUnclearMessage,
   renewalSourceOf,
   RENEWAL_LESSEE_CHANGED_CODE,
   RENEWAL_LESSEE_CHANGED_MESSAGE,
+  RENEWAL_LESSOR_LEFT_CODE,
+  RENEWAL_LESSOR_LEFT_MESSAGE,
   RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE,
   type RenewalLesseeCheck,
 } from '../case-store/renewal';
@@ -78,6 +81,7 @@ export type SendCheckCode =
   | 'paper_no_counterparty'
   | 'consent_not_sendable'
   | RenewalStartIssueCode
+  | typeof RENEWAL_LESSOR_LEFT_CODE
   | typeof RENEWAL_LESSEE_CHANGED_CODE
   | typeof RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
@@ -140,6 +144,8 @@ export interface RenewalSendFacts {
   sendDay: string;
   /** 承租人和來源案件相同嗎：same、changed（人數或身分不同），或 source_unclear（來源案件的有效承租人不是剛好一位）。 */
   lessee: RenewalLesseeCheck;
+  /** 出租人已經離開組織（#1783）：不得把有承租人姓名的契約送給他簽。 */
+  lessorLeft: boolean;
 }
 
 export type SendEvaluation =
@@ -208,6 +214,7 @@ async function loadRenewalSendFacts(tx: OrgTx, caseId: string, tenantEmail: stri
     sourceTermEnd: source.termEnd,
     sendDay: taipeiDateOf(await dbNow(tx)),
     lessee: await renewalLesseeCheck(tx, { caseId, sourceCaseId: source.sourceCaseId, tenantEmail }),
+    lessorLeft: await renewalLessorLeft(tx, caseId),
   };
 }
 
@@ -226,9 +233,11 @@ function contractConflictBlock({ code, message, contractId }: SendContractConfli
   };
 }
 
-/** 續約契約的擋下（#1475）：起日和上一份的租期、承租人和上一份相同。 */
+/** 續約契約的擋下（#1475）：出租人還在組織（#1783）、起日和上一份的租期、承租人和上一份相同。 */
 function renewalBlocks(contract: Contract, renewal: RenewalSendFacts): SendBlock[] {
   const blocks: SendBlock[] = [];
+  // 出租人不在了，其他缺項補齊也送不出去，所以放在最前面
+  if (renewal.lessorLeft) blocks.push(refusedBlock(409, RENEWAL_LESSOR_LEFT_MESSAGE, RENEWAL_LESSOR_LEFT_CODE));
   const startDate = contract.contract_type === 'lease' ? contract.fields.startDate : '';
   const issue = renewalStartIssue({ startDate, sourceTermEnd: renewal.sourceTermEnd, sendDay: renewal.sendDay });
   if (issue) blocks.push(refusedBlock(409, RENEWAL_START_MESSAGE[issue.code](issue, renewal.sourceTermEnd ?? ''), issue.code));

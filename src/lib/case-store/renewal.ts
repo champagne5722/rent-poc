@@ -6,7 +6,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { loadCorrections, samePerson } from './corrections';
 import { listActiveLessees, listActiveTenants } from './current-lessee';
 import { addCaseMember } from './commands';
-import { activeTenantOwnNames, insertCaseEvent, normalizePartyEmail } from './repository';
+import { activeTenantOwnNames, findActiveMemberIdentity, insertCaseEvent, normalizePartyEmail } from './repository';
 
 // 屋主自租案件的續約（#1473，規格 #1471）。續約是一件新的租賃自管案件，新案件記下續約自哪一件案件（org.case_renewals，migration 0480）。
 // 這是「接續」，不是前提：不進 org.case_links，也不參與前提是否生效的判斷。前提關係的定義在 ADR-0112 決議 3；續約是接續、不是前提，依據是規格 #1471 與 #1428。來源案件結束後，續約案件照常進行。
@@ -109,6 +109,16 @@ export async function renewalSourceOf(tx: OrgTx, caseId: string): Promise<Renewa
   );
   const row = rows[0];
   return row ? { sourceCaseId: row.source_case_id, title: row.title, termEnd: row.term_end } : null;
+}
+
+/**
+ * 續約案件的出租人已經離開組織（#1783）。不是續約案件時回 false。
+ * 和建立續約時（createRenewalCaseDraft）同一個判斷：案件的出租人成員現在還算不算數。看的是成員資格，不是草稿上的 Email，
+ * 所以他換信箱、由同事代送都不受影響。看續約案件自己的出租人成員（建立時照來源案件帶入的同一位），來源案件之後結束也不影響。
+ * 送簽前檢查與送簽的兩個交易（send-content.ts）都問它。只問不握成員資格的鎖，理由見 findActiveMemberIdentity。
+ */
+export async function renewalLessorLeft(tx: OrgTx, caseId: string): Promise<boolean> {
+  return (await renewalSourceOf(tx, caseId)) !== null && (await findActiveMemberIdentity(tx, caseId, 'lessor')) === null;
 }
 
 /**
