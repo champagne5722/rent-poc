@@ -83,7 +83,7 @@ export function useAssetPrototype(page: AssetPage, params: AssetParams): Prototy
     const { title, form } = assetEntry(ui, params);
     return state ? { ...base, title, detail: { state } } : { ...base, title, form };
   }
-  const view = assetView(page, ui);
+  const view = assetView(page, ui, params);
   if (state) return { ...base, title: view.title, detail: { state } };
   return {
     ...base,

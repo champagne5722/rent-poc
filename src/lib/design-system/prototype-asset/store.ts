@@ -1,5 +1,6 @@
 // 狀態與快轉。規則一律問 owner-rules 與 AssetRules，這裡只決定按鈕對到哪些動作。
 import { CHANGE, FAIL, R, RESULT, agentEntries, changesFor, feeIn, isHand, objected, waitOf, NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, pending, periodsOf, renewalOf, stepOf, type AskKind, type Case, type Confirm, type Entry, type State } from './owner-rules';
+import type { Past } from './history';
 import { START_LABEL, seed, type StartKey } from './seeds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -24,10 +25,15 @@ export type Result = { store: Store; blocked: string };
 /** 依序做幾個動作，任何一個被擋下就全部不算。 */
 export function run(store: Store, actions: object[], notice = ''): Result {
   let state = store.state;
+  // 這一次做的幾步記成同一件，之後才能整件改回來
+  const batch = 1 + Math.max(0, ...(state.history ?? []).map((x: Past) => x.batch ?? 0));
+  const say = cj(notice).replace(/。$/, '');
   for (const a of actions) {
     const r = act(state, a);
     if (r.blocked) return { store, blocked: r.blocked };
-    state = r.state;
+    const { history } = r.state;
+    const more = notice && history.length > (state.history?.length ?? 0);
+    state = more ? { ...r.state, history: [...history.slice(0, -1), { ...history.at(-1), batch, say }] } : r.state;
   }
   return { store: { ...store, state, notice: cj(notice), rewind: null, last: null }, blocked: '' };
 }

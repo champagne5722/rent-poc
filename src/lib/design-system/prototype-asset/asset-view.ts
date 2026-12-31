@@ -6,7 +6,7 @@ import { saleLeft, saleLeftText, saleRows } from './sale-rows';
 import { COPY_MONTHS, HOLD, R, agentHolds, beforeSale, book, byCase, caseName, caseOf, cj, daysTo, goingOf, holderName, holderText, label, mandateStep, mineOf, mortgageOf, oldCopy, saleOf, seizureOf, shareText, titleNo, type Case, type Deposit, type State } from './store';
 import { selling } from './title-acts';
 import { PATH, VIEWS, casePath, viewPath, yuan, type Act, type Status, type Ui } from './ui';
-import { diffOf } from './undo';
+import { backActOf, diffOf } from './undo';
 import { entrust, infos, todosOf, unitDo, upcomingOf, whoLine, type Info, type Todo } from './unit-acts';
 import { moment, type Block, type Heed, type Line, type Moment, type PageView, type Row, type TabView } from './view';
 
@@ -22,7 +22,11 @@ const awayNote = (s: State): string | undefined => {
   return list.length ? `其中 ${yuan(list.reduce((n, x) => n + x.net, 0))}還在${list.length === 1 ? list[0].who : '業者'}那裡` : undefined;
 };
 /** 頁首的數字。哪段時間的錢寫在標籤裡。還沒有收支就不寫。 */
-export const moneyOf = (s: State): PageView['figure'] => (book(s).none ? undefined : { label: `${s.transfer ? '持有期間' : '從持有到現在'}，收入扣掉支出`, value: yuan(book(s).left), note: awayNote(s), link: { label: '看怎麼算的', tab: 'money' } });
+export const moneyOf = (s: State, period?: { value: string; label: string }): PageView['figure'] => {
+  const l = book(s, period?.value);
+  // 還在業者那裡的是現在的錢，只和持有至今的數字放在一起
+  return l.none ? undefined : { label: `${period?.label ?? (s.transfer ? '持有期間' : '從持有到現在')}，收入扣掉支出`, value: yuan(l.left), note: period ? undefined : awayNote(s), link: { label: '看怎麼算的', tab: 'money' } };
+};
 
 /** 幾天前：兩個月內寫天，一年內寫月，再久寫年。 */
 const ago = (days: number) => (days < 60 ? `${days} 天前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年多前`);
@@ -70,11 +74,13 @@ function unitsBlock(ui: Ui, soonIds: ReadonlySet<string>): Block {
 
 /* ---------- 頁籤 ---------- */
 export const matterColumns = [{ label: '事情' }, { label: '狀況' }, { label: '對方' }, { label: '期間' }];
-/** 一件合約、委託或買賣的一列。 */
+/** 做過的這一步是哪一件的：直接寫了編號，或是那一件的押金、分租金。 */
+const aboutCase = (s: State, a: any): string | undefined => (a.dep ? R.deposits(s).find((d: any) => d.id === a.dep)?.caseId : a.split ? String(a.split).split('/')[0] : a.type === 'transfer' ? saleOf(s)?.id : a.type.endsWith('Entry') ? undefined : a.on === 'case' ? a.onId : a.id);
+/** 一件合約、委託或買賣的一列。剛才在這一件記的，從這一列就能改回來。 */
 export function matterRow(ui: Ui, c: Case): Row {
   const { s } = ui;
   const left = s.transfer && c.type === 'sale' ? saleLeft(ui).all : 0;
-  return { id: c.id, name: caseName(s, c), cells: [{ href: casePath(c), text: caseName(s, c) }, { status: left ? { label: `已過戶，還有 ${left} 件要交接`, tone: 'warning' } : caseStatus(s, c), text: '' }, c.who || '還在找', spanOf(c)] };
+  return { id: c.id, name: caseName(s, c), cells: [{ href: casePath(c), text: caseName(s, c) }, { status: left ? { label: `已過戶，還有 ${left} 件要交接`, tone: 'warning' } : caseStatus(s, c), text: '' }, c.who || '還在找', spanOf(c)], acts: { main: backActOf(ui, (a) => aboutCase(s, a) === c.id, caseName(s, c)) } };
 }
 function mattersBlocks(ui: Ui): Block[] {
   const { s } = ui;
@@ -107,8 +113,8 @@ function moneyBlocks({ s }: Ui): Block[] {
           name: 'ledger',
           columns: [{ label: '項目' }, { label: '金額', right: true }],
           rows: [
-            { id: 'in', name: '收入', cells: ['收入', yuan(l.income)] },
-            { id: 'out', name: '支出', cells: [l.agent ? `支出（其中付給業者 ${yuan(l.agent)}）` : '支出', `− ${yuan(out)}`] },
+            { id: 'in', name: '收入', cells: [{ href: `${viewPath('money')}?tab=in`, text: '收入' }, yuan(l.income)] },
+            { id: 'out', name: '支出', cells: [{ href: `${viewPath('money')}?tab=out`, text: l.agent ? `支出（其中付給業者 ${yuan(l.agent)}）` : '支出' }, `− ${yuan(out)}`] },
           ],
           footer: ['收入扣掉支出', yuan(l.left)],
         },

@@ -7,8 +7,10 @@ import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
 import { Badge } from '@/components/reui/official/ui/badge';
 import { Button } from '@/components/reui/official/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/reui/official/ui/collapsible';
+import { Field, FieldLabel } from '@/components/reui/official/ui/field';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/official/ui/empty';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/reui/official/ui/item';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/official/ui/select';
 import { Separator } from '@/components/reui/official/ui/separator';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
 import type { Act, Ui } from '@/lib/design-system/prototype-asset/ui';
@@ -319,6 +321,35 @@ const Nothing = ({ text }: { text: string }) => (
   </Empty>
 );
 
+/** 選一個範圍，整頁的數字跟著變。選的寫在網址上，看的是哪個頁籤也留著。 */
+function Pick({ ui, block }: { ui: Ui; block: Extract<Block, { kind: 'pick' }> }) {
+  const id = useId();
+  const go = (value: string) => {
+    const href = block.href(value);
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    ui.move(tab ? `${href}${href.includes('?') ? '&' : '?'}tab=${tab}` : href);
+  };
+  return (
+    <Field orientation="horizontal" className="w-fit">
+      <FieldLabel htmlFor={id}>{block.label}</FieldLabel>
+      <Select value={block.value} onValueChange={go}>
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectGroup>
+            {block.options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
 /** 分區開頭：標題、一句說明、右邊的次要動作。 */
 function Head({ ui, link, block }: Tools & { block: Extract<Block, { kind: 'head' }> }) {
   const { title, note, acts = [], menu = [] } = block;
@@ -367,6 +398,8 @@ function BlockView({ ui, link, block }: Tools & { block: Block }) {
       ) : (
         <Grid ui={ui} link={link} block={block} />
       );
+    case 'pick':
+      return <Pick ui={ui} block={block} />;
     case 'head':
       return <Head ui={ui} link={link} block={block} />;
     case 'facts':

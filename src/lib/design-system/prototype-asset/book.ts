@@ -38,13 +38,76 @@ export function unpaidFees(s: State): Set<string> {
   }
   return out;
 }
-export function book(s: State) {
-  const rows: Entry[] = s.entries.filter((e: Entry) => e.in || e.out);
+
+/* ---------- 同一筆錢只算一次（#1587 的護欄） ---------- */
+/** 從合約、委託、押金或買賣帶進來的，不是自己在現金帳記的。 */
+export const isBrought = (e: Entry): boolean => !!(e.dep || e.period || e.settle || e.mandateId || e.by === 'agent' || e.what);
+/** 自己記的賣價：賣出、收到的錢。 */
+export const isOwnPrice = (e: Entry): boolean => !isBrought(e) && e.cat === '賣出' && !!e.in;
+/** 帶進來的一筆錢。業者代收再交來的，一次交的合計也是一筆。 */
+export interface Brought {
+  text: string;
+  in: number;
+  out: number;
+  cat: string;
+  units: readonly string[];
+  /** 哪幾個月。賣價一棟只有一筆，不看月份。 */
+  months?: readonly string[];
+  /** 由現金帳的哪幾列組成。 */
+  of: readonly string[];
+  who?: string;
+}
+const monthOf = (day: string) => day.slice(0, 7);
+function broughtOf(s: State, rows: readonly Entry[]): Brought[] {
+  const live = rows.filter((e) => isBrought(e) && !R.voided(s, e));
+  const one = live.map((e): Brought => ({ text: e.item, in: e.in, out: e.out, cat: catOf(e), units: e.units, months: e.what === 'price' ? undefined : [monthOf(e.date), e.rentOf, e.feeOf].filter(Boolean), of: [e.id], who: e.mandateId && s.cases.find((c: any) => c.id === e.mandateId)?.who }));
+  // 業者代收的租金扣掉代管費才交來：交過的每一次，和還沒交的那一次
+  const paid = s.cases.filter((c: any) => c.type === 'mandate').flatMap((m: any): Brought[] => {
+    const mine = live.filter((e) => e.mandateId === m.id);
+    const times: { on: string; list: Entry[] }[] = [...(m.delivered ?? []).map((d: any) => ({ on: d.on, list: mine.filter((e) => d.ids.includes(e.id)) })), { on: s.today, list: mine.filter((e) => !e.settledOn) }];
+    return times
+      .filter((x) => x.list.length > 1)
+      .map(({ on, list }) => ({ on, list, net: list.reduce((t, e) => t + e.in - e.out, 0) }))
+      .map(({ on, list, net }) => ({ text: `${m.who}代收、扣掉代管費的錢`, in: Math.max(0, net), out: Math.max(0, -net), cat: net < 0 ? '付給業者' : '持有的收入', units: m.units, months: [...new Set([monthOf(on), ...list.map((e) => monthOf(e.date))])], of: list.map((e) => e.id), who: m.who }));
+  });
+  return [...one, ...paid];
+}
+/**
+ * 自己記的哪幾筆，其實已經帶進來了：收付、金額、類別、單位、月份都一樣才算同一筆；屋主說不是的不算。
+ * 帶進來的一筆只對得上一筆，所以同一個月真的另外收到同樣金額，第二筆照算。金額不同的不在這裡，兩筆都算。
+ */
+export function sameOf(s: State, rows: readonly Entry[]): Map<string, Brought> {
+  const out = new Map<string, Brought>();
+  const all = broughtOf(s, rows);
+  const used = new Set<string>();
+  for (const e of rows.filter((x) => !isBrought(x) && !x.apart && !R.voided(s, x))) {
+    const fit = all.filter((b) => b.in === e.in && b.out === e.out && b.cat === catOf(e) && b.units.some((u) => e.units.includes(u)) && (!b.months || (b.months.includes(monthOf(e.date)) && !b.of.some((id) => used.has(id)))));
+    // 有好幾筆都像時：說明裡寫了業者或單位、記在同一個單位的先
+    const near = (b: Brought) => (b.who && (e.item.includes(b.who) || /代管|業者/.test(e.item)) ? 4 : 0) + (b.of.length > 1 && /交/.test(e.item) ? 2 : 0) + (b.units.join() === e.units.join() || b.units.some((u) => e.item.replace(/ /g, '').includes(s.units.find((x: any) => x.id === u)?.name.replace(/ /g, ''))) ? 1 : 0);
+    const best = [...fit].sort((a, b) => near(b) - near(a))[0];
+    if (!best) continue;
+    out.set(e.id, best);
+    best.of.forEach((id) => used.add(id));
+  }
+  return out;
+}
+/** 自己記的賣價和買賣上的不同：不知道是不是同一筆，兩筆都留著，由屋主決定。 */
+export function priceGaps(s: State): Entry[] {
+  const price = s.cases.find((c: any) => c.type === 'sale')?.price;
+  return price ? s.entries.filter((e: Entry) => isOwnPrice(e) && !e.apart && e.in !== price && !R.voided(s, e)) : [];
+}
+
+/** period：只看哪一年（2027）或哪一個月（2027-01）。沒寫是持有至今。 */
+export function book(s: State, period = '') {
+  const every: Entry[] = s.entries.filter((e: Entry) => e.in || e.out);
   // 賣價只記在買賣上。過戶之後帳上這一列從那裡讀，不另外存一筆
   const sale = s.cases.find((c: any) => c.type === 'sale');
-  if (s.transfer && sale?.price) rows.push({ id: 'price', date: s.transfer.date, item: '賣價', in: sale.price, out: 0, cat: '賣出', what: 'price', units: s.units.map((u: any) => u.id), caseId: null, late: 'sold' });
+  if (s.transfer && sale?.price) every.push({ id: 'price', date: s.transfer.date, item: '賣價', in: sale.price, out: 0, cat: '賣出', what: 'price', units: s.units.map((u: any) => u.id), caseId: null, late: 'sold' });
   const unpaid = unpaidFees(s);
-  const real = rows.filter((e) => !R.voided(s, e) && e.cat !== '押金' && !unpaid.has(e.id));
+  // 是不是同一筆、付了沒，看整本帳；期間只決定列哪幾筆
+  const same = sameOf(s, every);
+  const rows = every.filter((e) => e.date.startsWith(period));
+  const real = rows.filter((e) => !R.voided(s, e) && e.cat !== '押金' && !unpaid.has(e.id) && !same.has(e.id));
   const net = (cat: string) => real.filter((e) => e.cat === cat).reduce((t, e) => t + e.in - e.out, 0);
   const income = net('持有的收入');
   const out = (cat: string) => 0 - net(cat);
@@ -54,6 +117,8 @@ export function book(s: State) {
   const bought = out('買進');
   return {
     rows,
+    /** 自己記的、其實已經帶進來的那幾筆，不算進任何合計。 */
+    same,
     /** 還沒付給業者的代管費。不扣收益。 */
     unpaid: rows.filter((e) => unpaid.has(e.id)).reduce((t, e) => t + e.out, 0),
     income,
@@ -65,6 +130,7 @@ export function book(s: State) {
     none: !real.length,
     /** 賣掉的獲利。沒有賣出時沒有這個數字；少記賣價或買價就算不出來。 */
     sale: s.transfer || price ? { price, bought, better: out('改良'), fee: price - net('賣出'), tax: out('土地增值稅'), profit: net('賣出') + net('買進') + net('改良') + net('土地增值稅'), lack: [...(price ? [] : ['賣價']), ...(bought ? [] : ['買價'])] } : null,
-    upTo: rows.length ? rows.map((e) => e.date).sort().at(-1)! : null,
+    /** 整本帳記到哪一天。 */
+    upTo: every.length ? every.map((e) => e.date).sort().at(-1)! : null,
   };
 }

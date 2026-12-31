@@ -16,7 +16,12 @@
     {
       "item": "能撤銷的動作回到做之前的狀態",
       "status": "verified",
-      "proof_ref": "src/lib/design-system/prototype-asset/undo.test.ts，新增 addEntry、fixEntry、voidEntry"
+      "proof_ref": "src/lib/design-system/prototype-asset/undo.test.ts，新增 addEntry、fixEntry、voidEntry、notSame、takeBack。每一種做過的事之後再做別的，也逐一比對只還原那一件"
+    },
+    {
+      "item": "盲審的三條必改：同一筆錢只算一次、換頁後仍能只改回那一件、現金帳能選期間",
+      "status": "verified",
+      "proof_ref": "先寫會失敗的測試再改：src/lib/design-system/prototype-asset/once.test.ts。盲審的重現路徑寫成 e2e/flows/design-system-prototypes.e2e.ts 的四個測試，滑鼠與鍵盤都走到"
     },
     {
       "item": "測試改壞會失敗",

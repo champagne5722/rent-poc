@@ -5,11 +5,12 @@ import { assetHomeView } from './asset-view';
 import { assetDocsView } from './docs-view';
 import { ENTRY_SITUATIONS, entryPage, type EntryPage, type EntrySituation } from './entry-form';
 import { assetMattersView } from './matters-view';
-import { assetMoneyView } from './money-view';
+import { assetMoneyView, isPeriod } from './money-view';
 import { assetSaleView } from './sale-view';
 import { OWNER_NAME } from './seeds';
 import { dateSkips, initial, run, type StartKey, type Store } from './store';
 import { ASSET_DOCS_HREF, ASSET_ENTRY_HREF, ASSET_HOME_HREF, ASSET_MATTERS_HREF, ASSET_MONEY_HREF, ASSET_SALE_HREF, VIEWS, type Ui } from './ui';
+import { backMenu } from './undo';
 import type { PageView } from './view';
 
 // 資產這一組原型（#1709 主頁與賣掉這棟；#1834 現金帳、記一筆、文件、正在辦的事）：網址參數、可以切換的狀況、每種狀況的起點資料。
@@ -35,6 +36,8 @@ export interface AssetParams {
   tab?: string;
   /** 記一筆：要修正的是哪一筆。 */
   fix?: string;
+  /** 現金帳：只看哪一年或哪一個月。沒寫是持有至今。 */
+  period?: string;
 }
 
 const START_LABELS: Record<Start, string> = { managed: '代管中', renting: '出租中', soon: '合約快到期', none: '沒有待辦', waiting: '等過戶', sold: '已過戶' };
@@ -50,20 +53,20 @@ export function assetParams(raw: Partial<Record<keyof AssetParams, unknown>>): A
   const start = pick(ASSET_STARTS, raw.start) ?? 'managed';
   const one = (x: unknown) => (Array.isArray(x) ? x[0] : x);
   const text = (x: unknown) => (typeof one(x) === 'string' ? (one(x) as string) : undefined);
-  return { start, state: pick<Situation>([...ASSET_SITUATIONS, ...ASSET_ENTRY_SITUATIONS], raw.state) ?? 'normal', later: start === 'sold' ? '0' : (pick(LATER, raw.later) ?? '0'), tab: text(raw.tab), ...(text(raw.fix) ? { fix: text(raw.fix) } : {}) };
+  return { start, state: pick<Situation>([...ASSET_SITUATIONS, ...ASSET_ENTRY_SITUATIONS], raw.state) ?? 'normal', later: start === 'sold' ? '0' : (pick(LATER, raw.later) ?? '0'), tab: text(raw.tab), ...(isPeriod(text(raw.period)) ? { period: text(raw.period) } : {}), ...(text(raw.fix) ? { fix: text(raw.fix) } : {}) };
 }
 
 const BASE: Record<AssetPage, string> = { home: ASSET_HOME_HREF, sale: ASSET_SALE_HREF, money: ASSET_MONEY_HREF, entry: ASSET_ENTRY_HREF, docs: ASSET_DOCS_HREF, matters: ASSET_MATTERS_HREF };
 /** 這個網址是哪一頁。不是這一組原型的頁時沒有。 */
 export const assetPageAt = (href: string): AssetPage | undefined => (Object.keys(BASE) as AssetPage[]).find((page) => BASE[page] === href.split('?')[0]);
-const queryOf = (page: AssetPage, p: Omit<AssetParams, 'tab' | 'fix'>): string => {
+const queryOf = (page: AssetPage, p: Omit<AssetParams, 'tab' | 'fix' | 'period'>): string => {
   const query = new URLSearchParams({ start: p.start });
   if (p.later !== '0') query.set('later', p.later);
   // 欄位錯誤、送出中、送出失敗只有表單有，不帶到別頁
   if (p.state !== 'normal' && (page === 'entry' || !isEntryOnly(p.state))) query.set('state', p.state);
   return query.toString();
 };
-export const assetPageHref = (page: AssetPage, p: Omit<AssetParams, 'tab' | 'fix'>): string => `${BASE[page]}?${queryOf(page, p)}`;
+export const assetPageHref = (page: AssetPage, p: Omit<AssetParams, 'tab' | 'fix' | 'period'>): string => `${BASE[page]}?${queryOf(page, p)}`;
 
 /**
  * 規則檔寫的網址補上現在看的是哪一個起點：到另一頁或回來時，才是同一棟、同一份紀錄。
@@ -102,8 +105,11 @@ function transferred(): Store {
   return r.store;
 }
 
-const VIEW: Record<AssetViewPage, (ui: Ui) => PageView> = { home: assetHomeView, sale: assetSaleView, money: assetMoneyView, docs: assetDocsView, matters: assetMattersView };
-export const assetView = (page: AssetViewPage, ui: Ui): PageView => VIEW[page](ui);
+const VIEW: Record<AssetViewPage, (ui: Ui, p?: Pick<AssetParams, 'period'>) => PageView> = { home: assetHomeView, sale: assetSaleView, money: (ui, p) => assetMoneyView(ui, p?.period), docs: assetDocsView, matters: assetMattersView };
+export function assetView(page: AssetViewPage, ui: Ui, p?: Pick<AssetParams, 'period'>): PageView {
+  const view = VIEW[page](ui, p);
+  return { ...view, menu: [...view.menu, ...backMenu(ui)] };
+}
 /** 記一筆那一頁的標題與表單。 */
 export const assetEntry = (ui: Ui, p: AssetParams): EntryPage => entryPage(ui, { fix: p.fix, situation: isEntryOnly(p.state) ? p.state : undefined, long: p.state === 'long', money: ASSET_MONEY_HREF, link: (href) => assetLink(href, p) });
 

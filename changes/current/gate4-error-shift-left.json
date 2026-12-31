@@ -21,6 +21,26 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/design-system/prototype-asset/daily.test.ts"
+    },
+    {
+      "id": "PE-RENT-18343",
+      "trigger_condition": "先手記賣價，再記簽約與過戶，同一筆賣價在現金帳算兩次",
+      "root_cause": "只擋了簽約之後再記，沒有想到先記帳、後簽約的順序",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
+    },
+    {
+      "id": "PE-RENT-18344",
+      "trigger_condition": "拿掉一筆之後換頁，改回來的按鈕消失",
+      "root_cause": "改回來只掛在剛做完的結果上，離開那一頁就清掉",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
     }
   ]
 }

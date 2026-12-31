@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { REVERT_OF, UNDOABLE, delta } from './history';
 import { ASSET_STARTS, assetParams, startStore } from './pages';
 import { seed } from './seeds';
-import { R, act, actionTypes, addDays, addMonths, creditOf, entryLock, periodsOf, splitsOf, type State } from './store';
+import { R, act, actionTypes, addDays, addMonths, creditOf, entryLock, periodsOf, run as record, splitsOf, type State } from './store';
 import { undoLast } from './undo';
 
 // 通用的撤銷測試（#1709）：每一種能撤銷或修正的動作，在每個起點做了再撤，整份狀態要和做之前完全一樣。
@@ -76,6 +76,9 @@ function bases(): [string, State][] {
   const due = periodsOf(renting, lease).find((p: any) => p.due <= renting.today && p.left)!;
   const credit = must(renting, [{ type: 'rent', id: lease.id, period: due.key, amount: due.left + 1000, keep: true, date: renting.today }]);
   add('有多付的租金，過戶', transfer(sell(credit)));
+  // 從畫面上記的才有「改回之前記的」；自己記的賣價和買賣上的可能是同一筆
+  const start = startStore(assetParams({ start: 'managed' }));
+  add('managed 自己記過賣價', record(start, [{ type: 'addEntry', date: start.state.today, item: '賣價', amount: 46800000, cat: '賣出', dir: 'in', units: start.state.units.map((u: any) => u.id) }], '記好了').store.state);
   // 一份超過五年又沒公證的新租約：還沒收押金，過戶後買方可以不承接
   const vacant = of('none').units.find((u: any) => R.useOf(of('none'), u.id).kind === 'empty');
   const unit = vacant?.id ?? 'u1';
@@ -113,8 +116,10 @@ function tries(s: State): Action[][] {
   if (own) {
     one({ type: 'fixEntry', id: own.id, item: own.item, date: own.date, amount: 9999, cat: own.cat, dir: own.in ? 'in' : 'out', units: own.units });
     one({ type: 'voidEntry', id: own.id });
+    one({ type: 'notSame', id: own.id });
     one({ type: 'putDoc', on: 'entry', onId: own.id, name: '補的單據', file: '補的單據.jpg' });
   }
+  for (const batch of new Set((s.history ?? []).flatMap((x: any) => x.batch ?? []))) one({ type: 'takeBack', batch });
   for (const reg of s.regs) one({ type: 'unuse', id: reg.id });
   for (const c of s.cases) {
     if (c.type === 'lease') {
@@ -264,6 +269,48 @@ describe('撤銷與修正', () => {
     expect(bad, `${bad.length} 個做法`).toEqual([]);
     expect(kept).toBeGreaterThan(0);
     expect(blocked).toBeGreaterThan(0);
+  });
+
+  it('每一種做過的事，之後又做了別的，仍能從「改回之前記的」只還原那一件，或擋下寫原因', () => {
+    const bad: string[] = [];
+    let kept = 0;
+    let blocked = 0;
+    const skip = new Set(['history', 'seq', 'atSale', 'late', 'lateSettle', 'endedAfterSale', 'lastDayAtSale', 'log']);
+    const store = startStore(assetParams({ start: 'managed' }));
+    const picked = new Set<string>();
+    for (const { name, before, done } of all) {
+      const key = `${name}|${done.map((a) => a.type)}`;
+      if (picked.has(key) || !done.every((a) => UNDOABLE.has(a.type))) continue;
+      picked.add(key);
+      const after = record({ ...store, state: before }, done, '做了這一件').store.state;
+      const batch = after.history?.at(-1)?.batch;
+      if (after.history?.at(-1)?.say !== '做了這一件') continue; // 本身就是撤回，不多一步
+      const back = act(after, { type: 'takeBack', batch });
+      if (back.blocked) bad.push(`${name}｜${tried(done)}｜剛做完就被擋：${back.blocked}`);
+      else if (JSON.stringify(back.state) !== JSON.stringify(before)) bad.push(`${name}｜${tried(done)}｜${show(before, back.state)}`);
+      const next = new Set<string>();
+      for (const y of tries(after)) {
+        if (next.has(y[0].type) || y.some((a) => a.type in REVERT_OF || a.type === 'takeBack')) continue;
+        const later = run(after, y);
+        if (!later) continue;
+        next.add(y[0].type);
+        const r = act(later, { type: 'takeBack', batch });
+        const where = `${name}｜${tried(done)} 之後 ${tried(y)}`;
+        if (r.blocked) {
+          blocked++;
+          if (r.state !== later) bad.push(`${where}｜擋下了但狀態有動`);
+          continue;
+        }
+        kept++;
+        const made = [...added(before.docs, after.docs), ...added(before.entries, after.entries), ...added(before.cases, after.cases), ...added(before.regs, after.regs)].map((x) => x.id);
+        const now = delta(before, r.state, skip);
+        const lost = delta(after, later, skip).filter((line) => !made.some((id) => line.includes(`/${id}`)) && !now.includes(line));
+        if (lost.length && !(done[0].type === 'transfer' && ['handover', 'proof', 'refuse'].includes(y[0].type))) bad.push(`${where}｜少了：${lost[0].slice(0, 120)}`);
+      }
+    }
+    expect(bad, `${bad.length} 個做法`).toEqual([]);
+    expect(kept).toBeGreaterThan(100);
+    expect(blocked).toBeGreaterThan(10);
   });
 
   it('撤不掉時說出要先撤哪一筆', () => {

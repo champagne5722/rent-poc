@@ -4,7 +4,7 @@
 /** 按了之後，在同一行有「記錯了，改回來」的動作。 */
 export const UNDOABLE: ReadonlySet<string> = new Set([
   'deliver', 'use', 'rent', 'split', 'creditToBuyer', 'endMandate', 'notify', 'clearMortgage', 'sell', 'transfer', 'depositToBuyer', 'depositBack',
-  'addEntry', 'fixEntry', 'voidEntry',
+  'addEntry', 'fixEntry', 'voidEntry', 'notSame', 'takeBack',
   'unendMandate', 'undeliver', 'back', 'refuse', 'putDoc', 'unBuyer', 'unuse', 'unnotify', 'unclear', 'unsell', 'untransfer',
 ]);
 /** 各處的「修正」：每一個修正拿掉的是哪一種動作。 */
@@ -57,6 +57,9 @@ export function delta(a: unknown, b: unknown, skip: ReadonlySet<string> = new Se
 export interface Past {
   action: { type: string; [key: string]: unknown };
   before: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** 在畫面上一次做的是同一個號碼，和當時寫的那一句。起點資料的沒有。 */
+  batch?: number;
+  say?: string;
 }
 type Apply = (state: any, action: any) => { state: any; blocked: string }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -109,7 +112,7 @@ export function without(history: readonly Past[], now: unknown, targets: readonl
     // 時間往後走：拿掉前面的事之後可能多算出幾筆，但原本有的一筆都不能少
     const lost = step.action.type === 'goto' ? was.some((line) => !is.includes(line)) : was.join('\n') !== is.join('\n');
     if (lost) return blocked;
-    kept.push({ action: step.action, before });
+    kept.push({ ...step, before });
     state = result.state;
   }
   return { state: { ...state, history: kept } };
