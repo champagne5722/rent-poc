@@ -26,8 +26,8 @@ vi.mock('@/lib/contract-pdf', async (importOriginal) =>
 
 afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
-// 續約草稿送簽之前出租人離開組織，PGlite 版（#1783）。兩個交易真的重疊的案例在 renewal-lessor-left.pg.test.ts。
-describeRenewalLessorLeft('續約草稿送簽之前出租人離開組織（PGlite）', async () => {
+// 送簽之前出租人或業者的簽署人離開組織，PGlite 版（#1783）。兩個交易真的重疊的案例在 renewal-lessor-left.pg.test.ts。
+describeRenewalLessorLeft('送簽之前簽署人離開組織（PGlite）', async () => {
   const kit = await setupRouteDb();
   await kit.reset();
   return { kit, driver: await kit.asOwner(async (db) => pgliteDriver(db)), close: () => kit.close() };
