@@ -190,7 +190,7 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-store/party-names.pg.test.ts",
-      "check_scope": "用網站的連線逐表、逐函式查主辦組織填的姓名，含中途切換組織的交易與直接寫入。只守這一種資料；別的「只給某個組織看」的資料要各自加同樣的掃描。第三次退回後另加：掃合約目錄下每一支讀取入口（party-names-access.route.test.ts），資料庫限制收款帳戶不得再存當事人的姓名。第四次退回後另加：拿到姓名的人現在有沒有資格（name-recipients-suite.ts，PGlite 與真實 PostgreSQL），涵蓋非成員的工作人員與轉租通知的三個時點。複審退回後另加：續約送簽的每一個時點（renewal-lessor-left-suite.ts，PGlite 與真實 PostgreSQL）。"
+      "check_scope": "用網站的連線逐表、逐函式查主辦組織填的姓名，含中途切換組織的交易與直接寫入。只守這一種資料；別的「只給某個組織看」的資料要各自加同樣的掃描。第三次退回後另加：掃合約目錄下每一支讀取入口（party-names-access.route.test.ts），資料庫限制收款帳戶不得再存當事人的姓名。第四次退回後另加：拿到姓名的人現在有沒有資格（name-recipients-suite.ts，PGlite 與真實 PostgreSQL），涵蓋非成員的工作人員與轉租通知的三個時點。複審退回後另加：送簽的每一個時點，含第一次出租、續約與業者的合約（renewal-lessor-left-suite.ts，PGlite 與真實 PostgreSQL）。"
     },
     {
       "id": "PE-RENT-1816",

@@ -530,6 +530,11 @@ describe('案件詳情的主要動作（#945）', () => {
       if (method) await setDraftSigningMethod(tx, contractId, method);
       return { caseId, contractId };
     });
+    // 自營租賃一定有出租人，他是主辦組織的成員。不在組織時送簽前檢查會擋（#1783）
+    const lessor = newUlid();
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '王出租')`, [lessor, `${lessor.toLowerCase()}@example.com`]));
+    await joinOrg({ asOwner: (fn) => asRole(db, 'app_owner', () => fn(db)) }, orgA, lessor);
+    await inA((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessor')`, [newUlid(), caseId, lessor]));
     return { caseId, contractId };
   };
 
