@@ -66,6 +66,10 @@ function broughtOf(s: State, rows: readonly Entry[]): Brought[] {
     const mine = live.filter((e) => e.mandateId === m.id);
     const times: { on: string; list: Entry[] }[] = [...(m.delivered ?? []).map((d: any) => ({ on: d.on, list: mine.filter((e) => d.ids.includes(e.id)) })), { on: s.today, list: mine.filter((e) => !e.settledOn) }];
     return times
+      .flatMap(({ on, list }) => {
+        const months = [...new Set(list.map((e) => e.rentOf || e.feeOf || monthOf(e.date)))];
+        return [list, ...(months.length > 1 ? months.map((month) => list.filter((e) => (e.rentOf || e.feeOf || monthOf(e.date)) === month)) : [])].map((part) => ({ on, list: part }));
+      })
       .filter((x) => x.list.length > 1)
       .map(({ on, list }) => ({ on, list, net: list.reduce((t, e) => t + e.in - e.out, 0) }))
       .map(({ on, list, net }) => ({ text: `${m.who}代收租金扣掉代管費後的交付，不是另一筆收支`, in: Math.max(0, net), out: Math.max(0, -net), cat: net < 0 ? '付給業者' : '持有的收入', units: [...new Set<string>((list.some((e) => e.in) ? list.filter((e) => e.in) : list).flatMap((e) => e.units))], months: [...new Set([monthOf(on), ...list.map((e) => monthOf(e.date))])], of: list.map((e) => e.id), who: m.who }));

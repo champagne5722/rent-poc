@@ -160,6 +160,21 @@ describe('同一筆錢只算一次（#1587 的護欄）', () => {
     await at.note({ dir: 'in', amount: '20000', cat: '持有的收入', item: '2 樓另一筆款項', unit: 'u2' });
     expect(book(at.state).left).toBe(before + 20000);
   });
+  it('業者一起交兩個月：每月交款及兩月合計都能辨認來源', async () => {
+    const initial = startStore(assetParams({ start: 'managed' }));
+    const state = structuredClone(initial.state);
+    for (const e of state.entries.filter((x: Entry) => x.mandateId === 'M3' && (x.rentOf === '2026-12' || x.feeOf === '2026-12'))) {
+      state.entries.push({ ...e, id: `another-${e.id}`, date: '2026-02-05', rentOf: e.rentOf ? '2026-02' : undefined, feeOf: e.feeOf ? '2026-02' : undefined, settledOn: undefined });
+    }
+    const at = owner({ start: 'managed' }, { ...initial, state });
+    const before = book(at.state).left;
+    await at.note({ dir: 'in', amount: '20000', cat: '持有的收入', item: '2 月交款', unit: 'u3', date: '2026-02-10' });
+    expect(book(at.state).left).toBe(before);
+    await at.note({ dir: 'in', amount: '20000', cat: '持有的收入', item: '1 月交款', unit: 'u3' });
+    expect(book(at.state).left).toBe(before);
+    await at.note({ dir: 'in', amount: '40000', cat: '持有的收入', item: '兩月交款', unit: 'u3' });
+    expect(book(at.state).left).toBe(before);
+  });
   it('先手記再收到業者月報，月報帶進代管費後重新對帳', async () => {
     const initial = startStore(assetParams({ start: 'managed' }));
     const state = structuredClone(initial.state);
