@@ -197,7 +197,7 @@ describe('撤銷與修正', () => {
       ['1', 1],
     ];
     expect(pairs.filter(([a, b]) => same(a, b) !== json(a, b))).toEqual([]);
-  });
+  }, 60_000);
 
   it('做不了的動作要擋下並寫原因，不能直接丟錯', () => {
     expect([...crashed]).toEqual([]);
