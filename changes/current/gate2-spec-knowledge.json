@@ -1,11 +1,11 @@
 {
   "change_id": "RENT-1791-CO-OWNER-OCCUPANCY-DECISION",
-  "spec_summary": "只改文件：新增 ADR-0127；ADR-0028、ADR-0031、ADR-0093 檔頭各加一則修訂註記；對照表新增 I37，缺口指到實作票 #1790；#1811、#1709、#1721、#1789、#1834 交件檔記的錯誤結轉到出錯紀錄。",
+  "spec_summary": "只改文件：新增 ADR-0127；ADR-0028、ADR-0031、ADR-0093 檔頭各加一則修訂註記；對照表新增 I37，缺口指到實作票 #1790；#1723 交件檔的 PE-RENT-090 結轉到出錯紀錄。",
   "out_of_scope": [
     "程式、資料庫與畫面",
     "改規格與票的本文",
     "GLOSSARY.md、docs/data-model.md 與操作手冊（功能做完時由 #1790 同步）",
-    "PRODUCT.md（取捨表還沒併入 dev）"
+    "PRODUCT.md（取捨表在還開著的 PR #1804，還沒併入 dev）"
   ],
   "system_impact_table": [
     {
@@ -16,12 +16,12 @@
     {
       "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "新增 I37。I14 到 I36 在還開著的 PR #1778，後併的要解衝突，兩邊的條目都留。"
+      "conflict_notes": "新增 I37。I14 到 I36、I39 到 I43 已由 PR #1778 併入 dev，沒有重複的編號與內容。"
     },
     {
       "module": "changes",
       "status": "modify",
-      "conflict_notes": "交件檔換成這一張；PE-RENT-031 已由 PR #1813 結轉，內容相同；併入 dev 時把 #1811、#1709、#1721、#1789、#1834 交件檔記的錯誤結轉進出錯紀錄。"
+      "conflict_notes": "交件檔換成這一張；前幾張記的錯誤已由 PR #1778 結轉；這張只結轉 #1723 交件檔的 PE-RENT-090。"
     },
     {
       "module": "GLOSSARY.md",
