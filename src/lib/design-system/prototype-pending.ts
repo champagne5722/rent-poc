@@ -1,7 +1,7 @@
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { REGISTRATION_SUBMITTED_MESSAGE } from '@/lib/properties/registration-display';
-import { assetHomeOf } from './prototype-asset/pages';
+import { assetHomeOf, assetShell } from './prototype-asset/pages';
 import { CASES_PROTOTYPE_HREF, PROTOTYPE_MARK, prototypeHref, prototypeShell } from './prototype-cases';
 
 // 還沒做原型的頁（#1354）：原型裡的連結照正式頁的網址接在 prototypes/ 後面（prototypeHref），到了這裡寫明「尚未製作」，給一條回去的路。
@@ -26,7 +26,7 @@ const TO_CASES = { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF };
 const TO_FORM = { label: '返回登錄物件', href: PROPERTY_NEW_HREF };
 
 /** 資產主頁與賣掉這棟連得到、還沒做的頁（#1709）。 */
-const ASSET_PAGES: Readonly<Record<string, string>> = { matters: '正在辦的事', money: '現金帳', 'money/new': '記一筆', docs: '文件', title: '登記', who: '登記誰在用', existing: '補登合約', rent: '合約', mandate: '委託' };
+const ASSET_PAGES: Readonly<Record<string, string>> = { title: '登記', who: '登記誰在用', existing: '補登合約', rent: '合約', mandate: '委託' };
 /** properties/house-〈起點〉/…：回到同一個起點的資產主頁。其他網址回 null。 */
 function assetPageOf([segment = '', ...rest]: readonly string[]): PendingPage | null {
   const home = assetHomeOf(segment);
@@ -59,7 +59,7 @@ export function pendingPrototype(path: readonly string[]): PrototypeTemplateProp
   return {
     title: page.title,
     mark: PROTOTYPE_MARK,
-    shell: prototypeShell(page.selected),
+    shell: page.after === '資產主頁' ? assetShell() : prototypeShell(page.selected),
     parent: page.back,
     pending: { title: page.pendingTitle ?? `${page.title}頁尚未製作`, description: `${page.after}確認之後，才做這一頁。`, back: page.back, result: page.result },
   };

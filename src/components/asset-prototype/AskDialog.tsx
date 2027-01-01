@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/components/reui/official/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/official/ui/alert-dialog';
 import { Button } from '@/components/reui/official/ui/button';
@@ -155,9 +155,12 @@ export default function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => v
   const [failure, setFailure] = useState('');
   // 關掉時焦點回到開它的那顆按鈕。那顆已經不在時，移到剛才的結果
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const did = useRef(false);
   const back = (e: Event) => {
     e.preventDefault();
-    (opener?.isConnected && opener !== document.body ? opener : document.querySelector<HTMLElement>(RESULT))?.focus();
+    const result = document.querySelector<HTMLElement>(RESULT);
+    // 做好了，焦點到結果；取消才回到打開它的那顆按鈕
+    (did.current && result ? result : opener?.isConnected && opener !== document.body ? opener : result)?.focus();
   };
 
   /** 打字時只清掉改好的錯誤，離開欄位或選好時才出新的。 */
@@ -182,8 +185,9 @@ export default function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => v
       return;
     }
     const why = ask.go(tidy(fields, v));
-    if (why) setFailure(why);
-    else onClose();
+    if (why) return setFailure(why);
+    did.current = true;
+    onClose();
   };
 
   const ok = typeof ask.ok === 'string' ? ask.ok : ask.ok(v);
