@@ -3,7 +3,7 @@
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-018",
+      "id": "PE-RENT-15611",
       "trigger_condition": "履歷的回應多了「有沒有起租」欄位，兩個既有測試逐欄比對而失敗，推送並觸發完整 CI 之後才發現",
       "root_cause": "加回應欄位時沒有先搜尋讀同一個函式的既有測試",
       "category": "P3",
@@ -13,7 +13,7 @@
       "new_check_or_test_ref": "src/lib/case-history/write-back.test.ts"
     },
     {
-      "id": "PE-RENT-019",
+      "id": "PE-RENT-15612",
       "trigger_condition": "測試比程式先寫，但沒有在實作前執行並保留失敗的輸出",
       "root_cause": "寫完測試就接著實作，沒有把「先跑出失敗」當成獨立的一步",
       "category": "P3",
