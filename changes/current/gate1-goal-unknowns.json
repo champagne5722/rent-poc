@@ -1,63 +1,67 @@
 {
-  "change_id": "RENT-1834-ASSET-DAILY-PAGES",
-  "business_problem": "屋主在資產主頁按得到現金帳、記一筆、文件、正在辦的事，按下去卻是「尚未製作」，沒辦法把每天會用的事從頭走到尾。這次把四頁做成展示站的原型，和已看過的資產主頁、賣掉這棟像同一個產品。",
+  "change_id": "RENT-1723-COORDINATOR-DECISIONS",
+  "business_problem": "使用者 2026-12-28 指出改對的事後來又做錯，可能是拿錯資料或沒記下來。主控當天定的事只在 repo 之外；票、對照表、功能清單與操作手冊還寫著舊說法，後面的人會照舊的做。",
   "p1_success": {
-    "primary_metric": "從資產主頁按得到的這四頁，0 頁顯示「尚未製作」。記收入、記支出、改回來、附文件、從正在辦的事走過去再回來，這五件事用滑鼠和鍵盤都走得完。",
+    "primary_metric": "主控 2026-12-28 定的、看得到內容的事，在對照表有一條、有出處、有開著的票的比例，由 0% 變成 100%（28 條，I14 到 I36、I39 到 I43；I37、I38 留給另外兩張 PR）。操作手冊裡已查到、和現在畫面不符的說法，改掉或標「還沒上線」的比例由 0% 變成 100%。",
     "counter_metrics": [
-      "同一個金額在主頁與現金帳不同的情形 0 個",
-      "撤銷之後和做之前不同的情形 0 個",
-      "1280 與 1440 寬有橫向捲動的畫面 0 個",
-      "為了這四頁新增的樣式放行 0 條",
-      "同一筆錢在合計裡算兩次的情形 0 個",
-      "做過的事換頁之後找不到改回來的情形 0 個"
+      "主控定的事被寫成使用者的決定 0 條",
+      "手冊把還沒做的功能寫成已經能用 0 處",
+      "對照表的缺口指到沒有驗收句子的票 0 個（靠人核對）",
+      "推論或主控定的做法被寫成法條、公告事項被寫成參考範本 0 處"
     ],
-    "stop_loss_line": "需要改正式頁、資料庫或權限時，停在那一項並寫進交件。這次沒有碰到。",
-    "exception_escape_hatch": "全部是展示站的假資料。整張 PR 還原就回到原本的暫用頁，沒有資料要處理。",
-    "error_and_edge_handling": "四頁都有沒資料、很多筆、很長、載入中、載入失敗、沒有權限。記一筆另有欄位錯誤、送出中、送出失敗。房子賣掉之後文件只能看，現金帳仍能補記，過戶以前的帳不能改。",
-    "verification_timing": "合併前：單元測試、瀏覽器走查與 CI。合併後：使用者在展示站按過。",
-    "if_p_then_q": "如果四頁共用主頁那一份資料與規則，那麼在任何一頁記的錢與附的文件，其他頁會跟著變，不必各頁對帳。",
+    "stop_loss_line": "主控定的細節和法規不符時，不寫成已定，停下回報。第一輪停下的繼承已由主控回覆，照 ADR-0126 的 3.1。",
+    "exception_escape_hatch": "整張 PR 能直接還原，不影響產品。票的舊內文都留著，能照刪除線還原。",
+    "error_and_edge_handling": "原始的 21 題不在 repo，只寫得出內容的部分，不補題號、不湊數。",
+    "verification_timing": "開 PR 前：對照表離線檢查與連 GitHub 查票、腳本測試、手冊內部連結與錨點、差異掃過個資與金鑰。",
+    "if_p_then_q": "如果票、對照表與手冊說的是同一件事，後面的人照任何一份做都不會做回舊的。",
     "out_of_scope": [
-      "登記、登記誰在用、補登合約、合約、委託（第二批）",
-      "正式頁、資料庫與權限",
-      "DESIGN.md 與官方元件"
+      "不改產品程式、畫面、資料庫與測試",
+      "不改 PR 1749、1716、1735 的檔案",
+      "不改 GLOSSARY.md、DESIGN.md、docs/agents/ui.md",
+      "不補手冊缺的頁（刊登與下架、詢問與看屋、登錄收租）"
     ],
-    "stakeholder_win_win": "屋主看得到錢怎麼算、記錯了改得回來。接手正式頁的人拿到一套有測試的規則。"
+    "stakeholder_win_win": "使用者不必再指出同一個錯；照手冊操作的人不會找不到按鈕。"
   },
   "p2_direction": {
-    "restated_problem": "把已認可的兩頁的做法延伸到四頁，不換樣子、不加新樣式。",
+    "restated_problem": "只改文件：對照表加主控解讀，功能清單與 PRODUCT.md 補「記下賣掉」算第一版，手冊改成現在的畫面並標出已定還沒做。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "使用者 2026-12-31 按過前兩頁後答覆「Yes，照這樣往下做」。沒有逐條問過、由主控採用的做法（上示範站後可以改）：空著的單位只留在單位表；單據一詞取代收據；記一筆是整頁表單，不是對話框；拿掉一筆用抵掉的方式，不刪除；自己記的和帶進來的，收付、金額、類別、單位、月份都一樣才當作同一筆，屋主可以說不是；賣價兩個金額不同時兩筆都留，由屋主決定拿掉哪一筆；每一頁頁首「其他」都有「改回之前記的」。"
+    "conversation_alignment_basis": "使用者 2026-12-28 授權：產品規則由主控「依照台灣法規和相關產業處理」定案，「都不要再問我」，定完告知。使用者沒有逐條看過的，由主控依這項授權採用：主控 2026-12-28 定的 28 條都沒有逐條問過使用者，對照表標主控解讀；出處 #1723 留言 8147571327 與 8149322712；「核對期限」讀成平台核對謄本的 1 個工作日，主控的原文沒有寫明是哪一種核對。「記下賣掉」屬於第一階段，依據是使用者 2026-12-31 按過資產主頁與「賣掉這棟」兩頁原型後答覆「Yes，照這樣往下做」。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Google gemini-4-neon"
+      "reviewer_model": "Google gemini-4-neon",
+      "basis": "git diff origin/dev 只有 docs/、PRODUCT.md 與 changes/。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Google gemini-4-neon"
+      "reviewer_model": "Google gemini-4-neon",
+      "basis": "沒有改產品畫面；操作手冊的說明變了。"
     },
     "new_flow_usability": {
-      "touched": true,
-      "owner": "ceo"
+      "touched": false,
+      "owner": "ceo",
+      "basis": "這張 PR 沒有新增流程；記下賣房等新流程在各自的票，要先過原型。"
     },
     "business_value": {
-      "touched": false,
-      "owner": "ceo"
+      "touched": true,
+      "owner": "ceo",
+      "basis": "功能清單把 #1768 歸到第一階段的 F09，PRODUCT.md 寫明「記下賣掉」屬於第一階段。範圍由主控定；使用者 2026-12-31 按過「賣掉這棟」的原型後同意照這樣往下做。"
     },
     "business_viability_irreversible": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。"
     }
   },
   "ceo_approvals": [
     {
       "risk_categories": [
-        "new_flow_usability"
+        "business_value"
       ],
       "decision_quote": "Yes，照這樣往下做",
       "approved_date": "2026-12-31"
@@ -67,29 +71,24 @@
     "author_model": "Anthropic Claude",
     "reviewer_model": "Google gemini-4-neon",
     "four_roles": {
-      "frontline_opponent": "屋主記了買價或押金，發現最上面的數字沒動，以為沒記到。",
-      "extreme_edge_tester": "一年有幾十筆帳、說明很長，日期和金額被擠到折行或看不到。",
-      "system_reality_checker": "記完換到另一頁，結果和改回來的按鈕跟著不見。",
-      "business_guardrail_auditor": "屋主把「收入扣掉支出」當成要報稅的金額。"
+      "frontline_opponent": "手冊標了很多「還沒上線」，功能做完後沒有人回來拿掉，手冊會再次過時。處置：#1769 的驗收條件已寫明要同步改手冊，其他票靠對照表的缺口提醒。",
+      "extreme_edge_tester": "對照表的備註引用 ADR-0126 的條號，這份決策紀錄改過很多次，再改時備註會變成舊說法。處置：2026-12-29 已照併入 dev 的最終版逐條重對並改寫；備註都寫出條號，改的人搜得到。PR 1715、1716 的程式還是舊做法，票上已寫明。",
+      "system_reality_checker": "手冊的現況是讀程式得到的，沒有開畫面操作。",
+      "business_guardrail_auditor": "repo 公開，差異已掃過 email、金鑰與本機路徑。條文與公告事項依 PR 1749 的核對結果，這張沒有自己重新核對；裁判全文都沒有重讀，也沒有律師審過。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "記買價 900,000 元，收入扣掉支出不變",
-        "consequence_if_ignored": "以為沒記到，再記一次",
-        "options_ab_and_recommendation": "A 存好之後寫明這一類不算進去。B 不讓在這裡記。採 A，已做"
+        "concrete_case": "主控的原文只寫「核對期限」，沒有寫是哪一種核對。",
+        "consequence_if_ignored": "I39 與 #1795 改錯地方。",
+        "options_ab_and_recommendation": "A（建議）：讀成平台核對謄本的 1 個工作日，repo 裡以工作日計的期限只有這一個。B：等主控寫明再加。已在 #1723 留言寫明這個讀法。"
       },
       {
-        "concrete_case": "租金是從合約帶進來的，屋主想在現金帳改",
-        "consequence_if_ignored": "帳和合約對不起來",
-        "options_ab_and_recommendation": "A 只給「看合約」，回來源改。B 兩邊都能改。採 A，已做"
-      },
-      {
-        "concrete_case": "屋主在記一筆的頁存好一筆支出，畫面換回現金帳，剛才記了什麼與「改回來」的按鈕要還在",
-        "consequence_if_ignored": "看不到結果，也找不到改回來",
-        "options_ab_and_recommendation": "A 結果帶到現金帳顯示。B 留在表單頁。採 A，已做"
+        "concrete_case": "對照表的備註引用 ADR-0126 的條號，決策紀錄再改時不會自動跟著變。",
+        "consequence_if_ignored": "讀的人看到的備註和決策紀錄不一致。",
+        "options_ab_and_recommendation": "A（採用）：備註寫出條號，改決策紀錄的人搜條號一起改。B：備註不引條號，讀的人要自己找依據。PR 1749 已在 2026-12-29 先併入 dev，這張已照最終版重對。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "另一家模型實際操作後另寫四項正式串接前的風險：多個月未交付時可能配錯月份、補記日期跨月、一份委託管多個單位、整份快照長期累積。都記為正式化前要處理，不影響這次的原型。原文：https://github.com/champagne5722/rent-poc/pull/1835#issuecomment-8287680677"
+    "premortem_review_summary": "另一家模型逐項複核五個未知：核對期限那支程式是產權與經理人兩邊共用；條號日後可能漂移，建議加檢查；功能上線後手冊要記得同步；手冊只讀程式沒開畫面，已找到兩處步驟和畫面不同，另開票改；第一階段範圍要有使用者的話當依據。原文：https://github.com/champagne5722/rent-poc/pull/1778#issuecomment-8287971922"
   }
 }

@@ -1,30 +1,37 @@
 {
-  "change_id": "RENT-1834-ASSET-DAILY-PAGES",
-  "spec_summary": "規格是議題 #1834，帳的規則依 #1587。四頁都是純資料的內容檔，由資產主頁那一套元件畫出來。現金帳：主數字是收入扣掉支出，押金與買賣另外列，帶進來的帳回來源改。記一筆：必填五欄（收或付、金額、日期、類別、記在哪），說明、案件與單據選填，修正用同一張表單。文件：每一份寫和什麼有關。正在辦的事：等你辦的、還沒辦完、現在有效、以前的。現金帳能選期間，預設持有至今。同一筆錢只算一次：自己記的和帶進來的一樣時，標出來而且不重複算。做過的事換頁後仍能只改回那一件。",
+  "change_id": "RENT-1723-COORDINATOR-DECISIONS",
+  "spec_summary": "對照表加 I14 到 I36、I39 到 I43 共 28 條主控解讀，備註分開寫法條、公告事項、判決與主控定；S02、S18、S44 的出售缺口改指 #1768。功能清單照 dev 的新格式，把 #1768、#1769、#223、#1795 歸到 F09、F07、F06、F01。PRODUCT.md 路線第二點補一句。操作手冊 18 個檔改成現在的畫面，已定還沒做的標「還沒上線」。",
   "out_of_scope": [
-    "第二批五頁",
-    "正式頁、資料庫與權限"
+    "不改產品程式、畫面、資料庫與測試",
+    "不改 PR 1749、1716、1735 的檔案",
+    "不改 GLOSSARY.md、DESIGN.md、docs/agents/ui.md",
+    "不補手冊缺的頁（刊登與下架、詢問與看屋、登錄收租）"
   ],
   "system_impact_table": [
     {
-      "module": "src/lib/design-system/prototype-asset/",
+      "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "新增四個內容檔與測試。規則檔多三個動作：voidEntry（拿掉一筆，用抵掉的方式）、notSame（不是同一筆）、takeBack（只改回之前記的那一件）。這三個和 addEntry、fixEntry 都列進能撤銷的動作。只有資產原型使用。"
+      "conflict_notes": "只新增條目、related 與三條缺口的改指（有 history）。PR 1813 已併入 dev，改了 S34 並加 I44、I45，兩邊都留。PR 1749 已併入 dev（ADR-0126），照最終版重對備註：S03、S22、S24、S51、I13、I17、I18、I19、I21、I22、I23、I29、I31、I32、I41、I43。"
     },
     {
-      "module": "src/components/asset-prototype/",
+      "module": "docs/agents/feature-list.json",
       "status": "modify",
-      "conflict_notes": "表格能先顯示前 10 列，短的字不折行。對話框做好後焦點到結果。資產主頁與賣掉這棟也套用。"
+      "conflict_notes": "#1820（PR 1821）已併入 dev，整份換成新格式，沒有備註欄，也已有第一階段的 F09「房子賣掉或換主人」。所以取 dev 的版本，拿掉這張原本加的 F20 與備註，只補四張票的歸屬；主控定的內容在對照表 I14、I22、I27。"
     },
     {
-      "module": "src/components/reui/templates/FormFields.tsx、form-fields.ts",
+      "module": "PRODUCT.md",
       "status": "modify",
-      "conflict_notes": "共用表單多一種附件欄位和一個選用的檢查。沒有使用的表單不受影響。"
+      "conflict_notes": "只改三階段路線第 2 點；PR 1724 已併入，沒有改這一行。"
     },
     {
-      "module": "展示站的清單與登記（catalog、route-registry、page-subjects、ui-copy、eslint.config.mjs、部署後驗收）",
+      "module": "docs/manual/",
       "status": "modify",
-      "conflict_notes": "新增四頁的登記。eslint.config.mjs 只在既有的資產那一段加檔名，沒有放寬樣式檢查。terms.json 多三筆「房屋稅」（法定稅名）的用詞例外，和既有的同一個理由。"
+      "conflict_notes": "PR 1724 已併入，有幾個相同的檔，改的段落不同，自動合併沒有衝突。"
+    },
+    {
+      "module": "src、db、scripts、.github",
+      "status": "unaffected",
+      "conflict_notes": "不改。src/lib/case-settlement/types.ts 開頭的舊說明留給 #1769。"
     }
   ],
   "knowledge_citations": [
@@ -50,14 +57,6 @@
     "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "不是新模組、新流程或重大決策，因為這四頁是使用者已看過並同意的資產主頁連出去的頁，操作方式與元件都沿用，只用假資料。使用者 2026-12-31 按過前兩頁後的答覆：「Yes，照這樣往下做」。",
-  "external_benchmark": {
-    "benchmarks": [],
-    "track_switch_alternative": "",
-    "prototype_stress_test": {
-      "prototype_path": "",
-      "normal_cases": [],
-      "tricky_edge_cases": []
-    }
-  }
+  "skip_reason": "只改文件，沒有產品的新模組或新流程。",
+  "external_benchmark": null
 }

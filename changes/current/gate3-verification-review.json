@@ -1,71 +1,76 @@
 {
-  "change_id": "RENT-1834-ASSET-DAILY-PAGES",
+  "change_id": "RENT-1723-COORDINATOR-DECISIONS",
   "author_model": "Anthropic Claude",
   "reviewer_model": "Google gemini-4-neon",
   "empirical_evidence": [
     {
-      "item": "滑鼠與鍵盤各走一遍：記收入、記支出附單據、改回來、放一份文件、從正在辦的事走到賣掉這棟再回來",
+      "item": "對照表離線檢查與它的測試",
       "status": "verified",
-      "proof_ref": "正式建置加記憶體資料庫，本機瀏覽器執行，主控台錯誤 0 個。走查腳本沒有進版本控管，主要流程另寫成 e2e/flows/design-system-prototypes.e2e.ts 的四個測試"
+      "proof_ref": "node scripts/ci/decision-register.mjs 通過，100 條；decision-register.test.mjs 41 項全過"
     },
     {
-      "item": "每頁每種狀況在 1280 與 1440 寬沒有橫向捲動、主要按鈕至多一顆、無障礙檢查通過",
+      "item": "對照表連 GitHub 查票與出處",
       "status": "verified",
-      "proof_ref": "e2e/flows/design-system-prototypes.e2e.ts 資產這一組 65 項在本機通過"
+      "proof_ref": "2026-12-31 併入 94a36cbd 後重跑，結束碼 0。中間有兩輪沒過：7 條 dev 原有的條目指到已關的 #1709，已由 PR 1836 改接 #1834。雲端容器的連線要走已登入的 gh，所以用本機替代的讀取函式跑，判斷用的是同一份檢查程式"
     },
     {
-      "item": "能撤銷的動作回到做之前的狀態",
+      "item": "腳本測試（Node 26.15.1）",
       "status": "verified",
-      "proof_ref": "src/lib/design-system/prototype-asset/undo.test.ts，新增 addEntry、fixEntry、voidEntry、notSame、takeBack。每一種做過的事之後再做別的，也逐一比對只還原那一件"
+      "proof_ref": "併入 dev（含 #1724、#1811、#1816、#1822、#1820、#1748、#1784、#1709、#1793、#1789、PR 1836）後重跑，ci 986 項：981 通過、0 失敗、5 略過；hooks 258 通過；workbench 84 項通過（指到容器既有的瀏覽器；不指的話有 1 項因瀏覽器版本不同開不起來）；demo-reset 57 通過；heavy 與 scratch-data 通過；讀手冊帳號的 vitest 2 個檔 9 項通過"
     },
     {
-      "item": "盲審的三條必改：同一筆錢只算一次、換頁後仍能只改回那一件、現金帳能選期間",
-      "status": "verified",
-      "proof_ref": "先寫會失敗的測試再改：src/lib/design-system/prototype-asset/once.test.ts。盲審的重現路徑寫成 e2e/flows/design-system-prototypes.e2e.ts 的四個測試，滑鼠與鍵盤都走到"
+      "item": "pg-test.test.sh",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "78 通過、1 失敗（kill -9 那一項）。這張沒有改 scripts，跑的程式和 dev 相同；#1734 的四關檔也記過同一項在 dev 上失敗"
     },
     {
-      "item": "測試改壞會失敗",
+      "item": "操作手冊內部連結與錨點",
       "status": "verified",
-      "proof_ref": "暫時改壞五處，每一處都有測試失敗，之後還原：記一筆不能撤銷、現金帳合計用舊資料、左上角寫回業者、同一件列兩次、拿掉時直接刪除"
+      "proof_ref": "72 個檔，缺檔與缺錨點 0 個（併入 dev 後重跑）"
     },
     {
-      "item": "改到的檔的 lint、全專案型別檢查、受影響的測試",
-      "status": "verified",
-      "proof_ref": "本機執行。改到的檔 lint 通過，型別檢查通過，相關測試 1473 項與 vitest related 找出的 1384 項通過"
+      "item": "手冊寫的現況",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "讀程式核對，沒有開畫面操作"
     },
     {
-      "item": "整個 repo 的 lint、單元測試、可用性與映像建置",
-      "status": "verified",
-      "proof_ref": "程式最後一版 a1c2ea019 手動觸發的完整 CI 全部通過：https://github.com/champagne5722/rent-poc/actions/runs/53103399700。部署與部署後驗收在合併後才跑"
+      "item": "條文",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "依 ADR-0126 併入 dev 的最終版（b8b7ac02），這張沒有自己重新核對；裁判全文沒有重讀，也沒有律師審過"
     }
   ],
-  "senior_pm_perspective": "屋主記帳最怕記了卻看不到效果。買價、押金這類不算進合計的錢，存好後數字不會動，所以結果那一格寫明原因。請審的人特別試這一種。",
+  "senior_pm_perspective": "文件對齊只解決「讀到舊說法」。真正讓人不再做錯，要靠開工前先對表，以及做完功能時把手冊的「還沒上線」拿掉。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "「無。（未發現會讓屋主做錯、錢算錯，或違反 UI 框架／官方風格檔規則的問題。）」原文：https://github.com/champagne5722/rent-poc/pull/1835#issuecomment-8287680677"
+    "raw_report_excerpt": "「結論：PASS（必改 0 條）」原文：https://github.com/champagne5722/rent-poc/pull/1778#issuecomment-8287971922"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "四頁從尚未製作變成能按的原型",
-      "delivered_evidence": "四條路由與走查",
+      "ceo_requirement": "對照表加主控解讀，含 21 題與八個細節，標明不是使用者的決定",
+      "delivered_evidence": "I14 到 I36，每條備註都寫明。21 題的原文不在 repo，題號對不回去；細節 4 的繼承照主控回覆改以 ADR-0126 的 3.1 為準",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "功能清單與 PRODUCT.md 的三處補正",
+      "delivered_evidence": "照 dev 的新格式：#1768 歸第一階段的 F09、#1769 歸 F07、#223 歸 F06；PRODUCT.md 路線第二點。新格式沒有備註欄，原本的補充說明改以對照表 I14、I22、I27 為準",
       "status": "pass"
     },
     {
-      "ceo_requirement": "左上角改成屋主自己的名字，只改資產這一組",
-      "delivered_evidence": "daily.test.ts 同時檢查別組原型沒有變",
+      "ceo_requirement": "16 處矛盾中屬於文件的改掉或標已定還沒做",
+      "delivered_evidence": "操作手冊 18 個檔",
       "status": "pass"
     },
     {
-      "ceo_requirement": "沒有人用只留一處",
-      "delivered_evidence": "留在單位表，daily.test.ts",
+      "ceo_requirement": "先由另一家模型審過才合併",
+      "delivered_evidence": "Gemini 2027-01-02 審 61108fdab，必改 0 條；觀察中的手冊步驟差異另開票",
       "status": "pass"
     },
     {
-      "ceo_requirement": "金額只有一個來源，回主頁與賣掉這棟跟著變",
-      "delivered_evidence": "四頁都問 book()，daily.test.ts 與走查",
+      "ceo_requirement": "主控在 PR 上補的兩件：併入最新 dev；照 PR 1749 改 I29、I31 並掃一次條目與手冊，另加五條主控解讀",
+      "delivered_evidence": "已併入 be7dbd4d，之後再併入 3381e906（含 #1811、#1816、#1822、#1820）、b8b7ac02（含 #1748）、7a510568（含 #1784）、815d7572（含 #1709）、324578a7（含 #1793；I25、I26 的狀態照程式更新）、9e4192b8（含 #1789）與 94a36cbd（含 #1834 的對照表校正）；I15、I17、I18、I19、I21、I22、I23、I29、I31、I32 改寫，I39 到 I43 新增，手冊 4 處改成提前終止當下接手。合併前再併入 98cc4f7d（含 #1835）",
       "status": "pass"
     }
   ],
@@ -73,6 +78,6 @@
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }

@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1834-ASSET-DAILY-PAGES",
-  "title": "資產原型第一批：現金帳、記一筆、文件、正在辦的事（#1834）",
+  "change_id": "RENT-1723-COORDINATOR-DECISIONS",
+  "title": "把 2026-12-28 主控定的事寫進正本（只改文件，#1723）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1834"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1723"
 }
