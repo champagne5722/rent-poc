@@ -68,7 +68,7 @@ function broughtOf(s: State, rows: readonly Entry[]): Brought[] {
     return times
       .filter((x) => x.list.length > 1)
       .map(({ on, list }) => ({ on, list, net: list.reduce((t, e) => t + e.in - e.out, 0) }))
-      .map(({ on, list, net }) => ({ text: `${m.who}代收租金扣掉代管費後交來的錢，不是另一筆收入`, in: Math.max(0, net), out: Math.max(0, -net), cat: net < 0 ? '付給業者' : '持有的收入', units: m.units, months: [...new Set([monthOf(on), ...list.map((e) => monthOf(e.date))])], of: list.map((e) => e.id), who: m.who }));
+      .map(({ on, list, net }) => ({ text: `${m.who}代收租金扣掉代管費後的交付，不是另一筆收支`, in: Math.max(0, net), out: Math.max(0, -net), cat: net < 0 ? '付給業者' : '持有的收入', units: [...new Set<string>((list.some((e) => e.in) ? list.filter((e) => e.in) : list).flatMap((e) => e.units))], months: [...new Set([monthOf(on), ...list.map((e) => monthOf(e.date))])], of: list.map((e) => e.id), who: m.who }));
   });
   return [...one, ...paid];
 }
@@ -83,7 +83,7 @@ export function sameOf(s: State, rows: readonly Entry[]): Map<string, Brought> {
   const used = new Set<string>();
   for (const e of rows.filter((x) => !isBrought(x) && !x.apart && !R.voided(s, x))) {
     const key = (b: Brought) => JSON.stringify([...b.of].sort());
-    const fit = all.filter((b) => b.in === e.in && b.out === e.out && b.cat === catOf(e) && b.units.some((u) => e.units.includes(u)) && (!b.months || b.months.includes(monthOf(e.date))) && !used.has(key(b)));
+    const fit = all.filter((b) => b.in === e.in && b.out === e.out && b.cat === catOf(e) && (b.of.length > 1 ? b.units.every((u) => e.units.includes(u)) : b.units.some((u) => e.units.includes(u))) && (!b.months || b.months.includes(monthOf(e.date))) && !used.has(key(b)));
     // 有好幾筆都像時：說明裡寫了業者或單位、記在同一個單位的先
     const near = (b: Brought) => (b.who && (e.item.includes(b.who) || /代管|業者/.test(e.item)) ? 4 : 0) + (b.of.length > 1 && /交/.test(e.item) ? 2 : 0) + (b.units.join() === e.units.join() || b.units.some((u) => e.item.replace(/ /g, '').includes(s.units.find((x: any) => x.id === u)?.name.replace(/ /g, ''))) ? 1 : 0);
     const best = [...fit].sort((a, b) => near(b) - near(a))[0];

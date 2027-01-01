@@ -151,6 +151,15 @@ describe('同一筆錢只算一次（#1587 的護欄）', () => {
     await at.note({ ...entry, item: '同月另一筆交款' });
     expect(book(at.state).left).toBe(before + 60000);
   });
+  it('委託涵蓋多個單位時，沒有代收紀錄的另一單位不套用交款比對', async () => {
+    const initial = startStore(assetParams({ start: 'managed' }));
+    const state = structuredClone(initial.state);
+    state.cases.find((c: { id: string }) => c.id === 'M3').units.push('u2');
+    const at = owner({ start: 'managed' }, { ...initial, state });
+    const before = book(at.state).left;
+    await at.note({ dir: 'in', amount: '20000', cat: '持有的收入', item: '2 樓另一筆款項', unit: 'u2' });
+    expect(book(at.state).left).toBe(before + 20000);
+  });
   it('先手記再收到業者月報，月報帶進代管費後重新對帳', async () => {
     const initial = startStore(assetParams({ start: 'managed' }));
     const state = structuredClone(initial.state);
