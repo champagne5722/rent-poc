@@ -68,26 +68,28 @@ function broughtOf(s: State, rows: readonly Entry[]): Brought[] {
     return times
       .filter((x) => x.list.length > 1)
       .map(({ on, list }) => ({ on, list, net: list.reduce((t, e) => t + e.in - e.out, 0) }))
-      .map(({ on, list, net }) => ({ text: `${m.who}代收、扣掉代管費的錢`, in: Math.max(0, net), out: Math.max(0, -net), cat: net < 0 ? '付給業者' : '持有的收入', units: m.units, months: [...new Set([monthOf(on), ...list.map((e) => monthOf(e.date))])], of: list.map((e) => e.id), who: m.who }));
+      .map(({ on, list, net }) => ({ text: `${m.who}代收租金扣掉代管費後交來的錢，不是另一筆收入`, in: Math.max(0, net), out: Math.max(0, -net), cat: net < 0 ? '付給業者' : '持有的收入', units: m.units, months: [...new Set([monthOf(on), ...list.map((e) => monthOf(e.date))])], of: list.map((e) => e.id), who: m.who }));
   });
   return [...one, ...paid];
 }
 /**
  * 自己記的哪幾筆，其實已經帶進來了：收付、金額、類別、單位、月份都一樣才算同一筆；屋主說不是的不算。
- * 帶進來的一筆只對得上一筆，所以同一個月真的另外收到同樣金額，第二筆照算。金額不同的不在這裡，兩筆都算。
+ * 一組來源只對得上一筆手記；個別租金、代管費和交付淨額各是一組，即使來源有交集。
+ * 所以同月真的另外收到同樣金額，第二筆照算。金額不同的不在這裡，兩筆都算。
  */
 export function sameOf(s: State, rows: readonly Entry[]): Map<string, Brought> {
   const out = new Map<string, Brought>();
   const all = broughtOf(s, rows);
   const used = new Set<string>();
   for (const e of rows.filter((x) => !isBrought(x) && !x.apart && !R.voided(s, x))) {
-    const fit = all.filter((b) => b.in === e.in && b.out === e.out && b.cat === catOf(e) && b.units.some((u) => e.units.includes(u)) && (!b.months || (b.months.includes(monthOf(e.date)) && !b.of.some((id) => used.has(id)))));
+    const key = (b: Brought) => JSON.stringify([...b.of].sort());
+    const fit = all.filter((b) => b.in === e.in && b.out === e.out && b.cat === catOf(e) && b.units.some((u) => e.units.includes(u)) && (!b.months || b.months.includes(monthOf(e.date))) && !used.has(key(b)));
     // 有好幾筆都像時：說明裡寫了業者或單位、記在同一個單位的先
     const near = (b: Brought) => (b.who && (e.item.includes(b.who) || /代管|業者/.test(e.item)) ? 4 : 0) + (b.of.length > 1 && /交/.test(e.item) ? 2 : 0) + (b.units.join() === e.units.join() || b.units.some((u) => e.item.replace(/ /g, '').includes(s.units.find((x: any) => x.id === u)?.name.replace(/ /g, ''))) ? 1 : 0);
     const best = [...fit].sort((a, b) => near(b) - near(a))[0];
     if (!best) continue;
     out.set(e.id, best);
-    best.of.forEach((id) => used.add(id));
+    used.add(key(best));
   }
   return out;
 }

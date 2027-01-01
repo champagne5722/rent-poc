@@ -10,9 +10,9 @@ import type { Block, PageView, Row } from './view';
 type Table = Extract<Block, { kind: 'table' }>;
 const flat = (x: unknown) => JSON.stringify(x).replace(/\u00a0/g, ' ');
 
-function owner(query: Record<string, string>) {
+function owner(query: Record<string, string>, initial?: Store) {
   const params = assetParams(query);
-  let store: Store = startStore(params);
+  let store: Store = initial ?? startStore(params);
   const record = (actions: object[], notice: string) => {
     const r = run(store, actions, notice);
     if (r.blocked) return r.blocked;
@@ -46,7 +46,7 @@ function owner(query: Record<string, string>) {
     const found = [...v.main.flatMap((b) => (b.kind === 'lead' ? [b.lead.main, ...(b.lead.second ?? [])] : [])), ...v.actions].find((a) => a?.label === label);
     return found ?? undefined;
   };
-  return { view, rows, actsOf, press, note, menu, choices, takeBack, lead, get state() { return store.state; } };
+  return { view, rows, actsOf, press, note, menu, choices, takeBack, lead, record, get state() { return store.state; } };
 }
 const PRICE = 46800000;
 const sellIt = (at: ReturnType<typeof owner>, price = PRICE) => {
@@ -106,6 +106,62 @@ describe('同一筆錢只算一次（#1587 的護欄）', () => {
     const todo = at.view('money').main.flatMap((b) => (b.kind === 'todo' ? b.lines : [])).find((l) => flat(l).includes('20,000'));
     expect(at.press(todo!.main!)).toBe('');
     expect(book(at.state).left).toBe(left);
+  });
+  it('代管租金、費用與交款六種順序，交款待辦在每個階段記下都只算一次', async () => {
+    const entries = [
+      { dir: 'in', amount: '22000', cat: '持有的收入', item: '1 月租金', unit: 'u3' },
+      { dir: 'out', amount: '2000', cat: '付給業者', item: '1 月代管費', unit: 'u3' },
+      { dir: 'in', amount: '20000', cat: '持有的收入', item: '代管交來的錢', unit: 'u3' },
+    ];
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      for (let deliveredAt = 0; deliveredAt <= 3; deliveredAt++) {
+        const at = owner({ start: 'managed' });
+        const before = book(at.state).left;
+        const deliver = () => {
+          const todo = at.view('money').main.flatMap((b) => (b.kind === 'todo' ? b.lines : [])).find((l) => flat(l).includes('20,000'));
+          expect(at.press(todo!.main!)).toBe('');
+        };
+        for (let i = 0; i <= order.length; i++) {
+          if (i === deliveredAt) deliver();
+          if (i < order.length) await at.note(entries[order[i]]);
+          expect(book(at.state).left, `順序 ${order}，交款在 ${deliveredAt}，第 ${i} 步`).toBe(before);
+        }
+        const row = at.rows('money', 'all').find((r) => r.name === '代管交來的錢');
+        expect(flat(row?.cells)).toMatch(/同一筆.*代收.*代管費/);
+        for (const item of entries.map((e) => e.item)) {
+          const current = () => at.rows('money', 'all').find((r) => r.name === item);
+          expect(at.press(at.actsOf(current()).find((a) => a.label === '拿掉這一筆'))).toBe('');
+          expect(book(at.state).left, `拿掉 ${item}`).toBe(before);
+          expect(at.press(at.actsOf(current()).find((a) => a.label === '改回來'))).toBe('');
+          expect(book(at.state).left, `改回 ${item}`).toBe(before);
+        }
+      }
+    }
+  });
+  it('代管交款以單位、月份和筆數區分不同的錢', async () => {
+    const at = owner({ start: 'managed' });
+    const before = book(at.state).left;
+    const entry = { dir: 'in', amount: '20000', cat: '持有的收入', item: '代管交來的錢', unit: 'u3' };
+    await at.note(entry);
+    expect(book(at.state).left).toBe(before);
+    await at.note({ ...entry, date: '2026-02-10', item: '其他月份交款' });
+    expect(book(at.state).left).toBe(before + 20000);
+    await at.note({ ...entry, unit: 'u2', item: '其他單位交款' });
+    expect(book(at.state).left).toBe(before + 40000);
+    await at.note({ ...entry, item: '同月另一筆交款' });
+    expect(book(at.state).left).toBe(before + 60000);
+  });
+  it('先手記再收到業者月報，月報帶進代管費後重新對帳', async () => {
+    const initial = startStore(assetParams({ start: 'managed' }));
+    const state = structuredClone(initial.state);
+    state.entries = state.entries.filter((e: Entry) => !(e.mandateId === 'M3' && e.feeOf === '2027-01'));
+    const at = owner({ start: 'managed' }, { ...initial, state });
+    await at.note({ dir: 'in', amount: '22000', cat: '持有的收入', item: '1 月租金', unit: 'u3' });
+    await at.note({ dir: 'out', amount: '2000', cat: '付給業者', item: '1 月代管費', unit: 'u3' });
+    await at.note({ dir: 'in', amount: '20000', cat: '持有的收入', item: '代管交來的錢', unit: 'u3' });
+    expect(at.record([{ type: 'agentFee', id: 'M3', month: '2027-01', amount: 2000 }], '業者月報記下代管費')).toBe('');
+    expect(book(at.state).left).toBe(351600);
+    expect(flat(at.rows('money', 'all').find((r) => r.name === '代管交來的錢')?.cells)).toMatch(/同一筆.*代收.*代管費/);
   });
   it('租金、代管費自己又記一次，也只算一次；金額不同或別的月份的照算', async () => {
     const at = owner({ start: 'managed' });
