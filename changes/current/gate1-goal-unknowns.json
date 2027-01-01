@@ -23,7 +23,7 @@
     "restated_problem": "先寫會重現的測試，再修 heavy.sh 與 scripts/ 底下同樣寫法，加檢查擋回歸。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "使用者沒有逐條看過這張。依據是使用者 2026-12-28 的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只改工具腳本的文字寫法與一支檢查，不碰產品、資料與正式環境。"
+    "conversation_alignment_basis": "使用者沒有逐條看過這張。依據是使用者 2026-12-28 的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只改工具腳本的文字寫法與一支檢查，不碰產品、資料與正式環境。第 3 關的決策回合數填 1，指的是 2026-12-28 這一次授權，不是使用者看過這張。"
   },
   "risk_classification": {
     "technical_feasibility": {
