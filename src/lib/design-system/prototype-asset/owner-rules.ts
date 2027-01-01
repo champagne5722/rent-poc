@@ -1,7 +1,8 @@
 // 屋主流程的規則。現況（誰在用、誰在管、押金在哪、剩多少）一律問 asset-lifecycle 的 AssetRules，不重寫。
 // 這裡只補「規格寫了、AssetRules 沒有」的動作，每一段註明出處。純函式：不碰畫面、不讀時鐘。
 import { AssetRules as R } from './rules';
-import { REVERT_OF, without, type Past } from './history';
+import { isBrought, isOwnPrice } from './book';
+import { REVERT_OF, UNDOABLE, without, type Past } from './history';
 import { asksOf, lastAsk, waitOf, type AskKind, type Confirm } from './confirms';
 import { HOLD, consentGap, consentsOf, markGap, mineOf, nextTitle, others, pendingConsent, rowKey, seizedWhy, seizureOf, shareText, shared, titleNo, titleOf, type Consent, type Owner, type Title } from './title-rules';
 import { creditOf, planOf, settledOver, splitsOf } from './money-rules';
@@ -476,7 +477,7 @@ function reverse(s: State, e: Entry) {
   s.entries.splice(s.entries.indexOf(e) + 1, 0, { ...e, id: nid(s, 'e'), item: `抵掉記錯的：${e.item}`, in: e.out, out: e.in, dep: undefined, move: undefined, fix: 'reverse', fixes: e.id });
 }
 /** 房子過戶後，賣方還能做的事（AssetRules 的清單，加上 #1584：已還屋、錢還沒結清的仍由舊持有人結算）。 */
-const AFTER_SALE = ['rent', 'fixRent', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'fixSettle', 'rescindRefund', 'resend', 'opened', 'confirm', 'object', 'note', 'withdraw', 'gave', 'vacated', 'untransfer', 'unendMandate', 'unBuyer', 'notify', 'unnotify', 'unclear', 'fixEntry', 'handover', 'proof', 'split', 'creditToBuyer', 'refuse', 'unrefuse', 'saleShare', 'waive', 'offset', 'pursue', 'remind'];
+const AFTER_SALE = ['rent', 'fixRent', 'goto', 'deliver', 'undeliver', 'back', 'unback', 'toAgent', 'settle', 'fixSettle', 'rescindRefund', 'resend', 'opened', 'confirm', 'object', 'note', 'withdraw', 'gave', 'vacated', 'untransfer', 'unendMandate', 'unBuyer', 'notify', 'unnotify', 'unclear', 'fixEntry', 'voidEntry', 'notSame', 'takeBack', 'handover', 'proof', 'split', 'creditToBuyer', 'refuse', 'unrefuse', 'saleShare', 'waive', 'offset', 'pursue', 'remind'];
 /** 過戶以前就送出的點交，對方不同意時仍能修正重寄。過戶以後不能送新的。 */
 const sentBefore = (s: State, a: any) => a.type === 'handSend' && a.again && !!waitOf(caseOf(s, a.id) ?? {}, a.kind);
 
@@ -773,7 +774,20 @@ const MORE: Record<string, (s: State, a: any) => void> = {
     const e = s.entries.find((x: Entry) => x.id === a.id);
     if (!e || e.dep || e.period || e.settle || e.by === 'agent' || ['credit', 'split', 'overback'].includes(e.what)) stop('這一筆不能在這裡修正。');
     if (!canFix(s, e)) stop('房子已經賣掉，過戶以前記的帳不能改。');
-    amend(s, e, { ...e, item: a.item, date: a.date, in: a.dir === 'in' ? a.amount : 0, out: a.dir === 'in' ? 0 : a.amount, cat: a.cat, units: a.units });
+    amend(s, e, { ...e, item: a.item, date: a.date, in: a.dir === 'in' ? a.amount : 0, out: a.dir === 'in' ? 0 : a.amount, cat: a.cat, units: a.units, apart: undefined });
+  },
+
+  /** 記錯了、重複記了：加一筆反向的抵掉，兩筆都留著（#1587 只增不改）。 */
+  voidEntry(s, a) {
+    const e = s.entries.find((x: Entry) => x.id === a.id) ?? stop('找不到這一筆。');
+    allow(entryLock(s, e));
+    reverse(s, e);
+  },
+  /** 和帶進來的是不同的兩筆：兩筆都算。 */
+  notSame(s, a) {
+    const e = s.entries.find((x: Entry) => x.id === a.id);
+    if (!e || isBrought(e) || !live(s, e) || e.apart) stop('這一筆不用選。');
+    e.apart = true;
   },
 
   /* 收押金、拿掉押金紀錄（留下反向的一筆） */
@@ -1459,7 +1473,14 @@ export const owedAtEnd = (s: State, c: Case) => bundleOf(s, c).flatMap((x) => du
 /** 租金這一筆現在能不能改。結清之後也能改金額，合約仍是結清。過戶之後，只有過戶後補記的能改。 */
 /** 五年以上或沒有期限，又沒有公證：賣掉時買方可以不接。 */
 export const longTerm = (from: string, to: string): boolean => !to || to === FOREVER || to >= addMonths(from, 60);
-export const canFix = (s: State, e: Entry): boolean => !s.transfer || e.late === 'sold';
+// 自己記的賣價例外：過戶那天才知道和買賣上的對不對得上
+export const canFix = (s: State, e: Entry): boolean => !s.transfer || e.late === 'sold' || isOwnPrice(e);
+/** 這一筆為什麼不能在現金帳改。空字串是可以。帶進來的（租金、押金、業者記的）要回到來源那裡改。 */
+export function entryLock(s: State, e: Entry): string {
+  if (e.fix === 'reverse' || !live(s, e)) return '這一筆修正過了。要再改，請修正後來那一筆。';
+  if (isBrought(e)) return '這一筆是從合約、委託或買賣帶進來的，要到那裡改。';
+  return canFix(s, e) ? '' : '房子已經賣掉，過戶以前記的帳不能改。';
+}
 export const termLines = (c: Case) => [`承租人：${c.who}`, `租期：${termText(c)}`, `每月租金：${R.money(c.rent)} 元`, `押金：${c.deposit ? `${R.money(c.deposit)} 元` : '不收'}`, ...(c.early ? [`第 14 條：${EARLY[c.early as keyof typeof EARLY]}`] : [])];
 
 /** 續約最早從哪天開始。沒有期限的合約，接在已經收過租金的那一期後面。 */
@@ -1602,6 +1623,22 @@ const lastStep = (history: readonly Past[], hit: (action: any, i: number) => boo
 };
 const lastOf = (type: string, ...keys: string[]): Revert['find'] => (history, _, a) => lastStep(history, (x) => x.type === type && keys.every((k) => x[k] === a[k]));
 const REVERTS: Record<string, Revert> = {
+  /** 畫面上做過的任何一件：只拿掉那一件，後來做的都留著。 */
+  takeBack: {
+    guard(s, a) {
+      const steps = batchOf(s, a.batch);
+      if (!steps.length) stop('找不到當時的紀錄，撤不掉。');
+      if (!steps.every((x) => UNDOABLE.has(x.action.type))) stop('這一件沒有撤銷。');
+      if (steps.some((x) => x.action.type === 'transfer')) return allow(untransferBlock(s));
+      // 過戶以後還能修正的（收款、押金、通知、塗銷）照樣能改回來；帳和文件要先處理過戶
+      const later = (type: string) => Object.entries(REVERT_OF).some(([back, types]) => types.includes(type) && AFTER_SALE.includes(back));
+      if (s.transfer && steps.some((x) => !x.before.transfer && !later(x.action.type))) stop('房子已經賣掉，過戶以前記的不能改。過戶記錯了的話，先把「記下過戶」改回來。');
+    },
+    find: (history, made, a, s) => {
+      const list = history.flatMap((x, i) => (x.batch === a.batch ? [i] : []));
+      return list.some((i) => history[i].action.type === 'transfer') ? [...new Set([...list, ...REVERTS.untransfer.find(history, made, a, s)])].sort((x, y) => x - y) : list;
+    },
+  },
   unuse: {
     guard(s, a) {
       const r = s.regs.find((x: any) => x.id === a.id);
@@ -1720,6 +1757,7 @@ const REVERTS: Record<string, Revert> = {
     find: lastOf('clearMortgage'),
   },
 };
+export const batchOf = (s: State, batch: number): Past[] => (s.history ?? []).filter((x: Past) => x.batch === batch);
 const unpaidFee = (s: State, id: string): Entry | undefined => agentEntries(s, get(s, id, 'mandate')).filter((x: Entry) => x.feeOf && !x.settledOn).at(-1);
 /** 搬走要對方同意才拿得掉的那條路，不走 REVERTS。 */
 const revertOf = (a: any): Revert | undefined => (a.type === 'unleave' && (a.told || a.file) ? undefined : REVERTS[a.type]);
@@ -1742,8 +1780,8 @@ function needed(by: Past, after: State): string {
   const a = by.action;
   if (a.type === 'goto') return `這一筆撤不掉：之後時間已經往後走到 ${a.to}，那段時間的帳是照這一筆算的。`;
   const said = after.cases.flatMap((c: Case) => (c.log ?? []).slice(by.before.cases.find((o: Case) => o.id === c.id)?.log?.length ?? 0))[0]?.text;
-  const name = a.type === 'putDoc' ? `放了文件「${a.name}」` : (said ?? '另一筆紀錄');
-  const can = Object.values(REVERT_OF).some((types) => types.includes(a.type));
+  const name = a.type === 'putDoc' ? `放了文件「${a.name}」` : (said ?? by.say ?? '另一筆紀錄');
+  const can = UNDOABLE.has(a.type) || Object.values(REVERT_OF).some((types) => types.includes(a.type));
   return `這一筆撤不掉：之後還記了「${name}」，那一筆要靠這一筆。${can ? '請先撤掉那一筆。' : '那一筆沒有撤銷，所以這一筆要留著。'}`;
 }
 function undo(state: State, a: any, r: Revert): { state: State; blocked: string } {
