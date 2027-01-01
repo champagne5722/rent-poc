@@ -25,28 +25,21 @@
   },
   "p2_direction": {
     "restated_problem": "把已認可的兩頁的做法延伸到四頁，不換樣子、不加新樣式。",
-    "conversation_alignment_confirmed": false,
-    "unasked_assumptions_treated_as_decided": [
-      "空著的單位只留在單位表",
-      "單據一詞取代收據",
-      "記一筆是整頁表單，不是對話框",
-      "拿掉一筆用抵掉的方式，不刪除",
-      "自己記的和帶進來的，收付、金額、類別、單位、月份都一樣才當作同一筆，屋主可以說不是",
-      "賣價兩個金額不同時兩筆都留，由屋主決定拿掉哪一筆",
-      "每一頁頁首「其他」都有「改回之前記的」"
-    ]
+    "conversation_alignment_confirmed": true,
+    "unasked_assumptions_treated_as_decided": [],
+    "conversation_alignment_basis": "使用者 2026-12-31 按過前兩頁後答覆「Yes，照這樣往下做」。沒有逐條問過、由主控採用的做法（上示範站後可以改）：空著的單位只留在單位表；單據一詞取代收據；記一筆是整頁表單，不是對話框；拿掉一筆用抵掉的方式，不刪除；自己記的和帶進來的，收付、金額、類別、單位、月份都一樣才當作同一筆，屋主可以說不是；賣價兩個金額不同時兩筆都留，由屋主決定拿掉哪一筆；每一頁頁首「其他」都有「改回之前記的」。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google gemini-4-neon"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Google gemini-4-neon"
     },
     "new_flow_usability": {
       "touched": true,
@@ -63,14 +56,16 @@
   },
   "ceo_approvals": [
     {
-      "risk_categories": [],
-      "decision_quote": "",
-      "approved_date": ""
+      "risk_categories": [
+        "new_flow_usability"
+      ],
+      "decision_quote": "Yes，照這樣往下做",
+      "approved_date": "2026-12-31"
     }
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "Google gemini-4-neon",
     "four_roles": {
       "frontline_opponent": "屋主記了買價或押金，發現最上面的數字沒動，以為沒記到。",
       "extreme_edge_tester": "一年有幾十筆帳、說明很長，日期和金額被擠到折行或看不到。",
@@ -94,7 +89,7 @@
         "options_ab_and_recommendation": "A 結果帶到現金帳顯示。B 留在表單頁。採 A，已做"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "另一家模型實際操作後另寫四項正式串接前的風險：多個月未交付時可能配錯月份、補記日期跨月、一份委託管多個單位、整份快照長期累積。都記為正式化前要處理，不影響這次的原型。原文：https://github.com/champagne5722/rent-poc/pull/1835#issuecomment-8287680677"
   }
 }
