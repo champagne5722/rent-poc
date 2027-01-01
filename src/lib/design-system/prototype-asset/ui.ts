@@ -9,10 +9,14 @@ export type Status = React.ComponentProps<typeof StatusTag>['status'];
 
 export const ASSET_HOME_HREF = `${PROTOTYPES_HREF}/asset-home`;
 export const ASSET_SALE_HREF = `${PROTOTYPES_HREF}/asset-sale`;
-/** 這兩頁以外的頁還沒做原型，由 prototypes/[...path] 顯示「尚未製作」。 */
+export const ASSET_MONEY_HREF = `${PROTOTYPES_HREF}/asset-money`;
+export const ASSET_ENTRY_HREF = `${PROTOTYPES_HREF}/asset-entry`;
+export const ASSET_DOCS_HREF = `${PROTOTYPES_HREF}/asset-docs`;
+export const ASSET_MATTERS_HREF = `${PROTOTYPES_HREF}/asset-matters`;
+/** 這幾頁以外的頁還沒做原型，由 prototypes/[...path] 顯示「尚未製作」。 */
 const HOUSE = prototypeHref('/properties/house');
 
-export const PATH = { house: ASSET_HOME_HREF, sale: ASSET_SALE_HREF, who: `${HOUSE}/who`, entry: `${HOUSE}/money/new`, title: `${HOUSE}/title` };
+export const PATH = { house: ASSET_HOME_HREF, sale: ASSET_SALE_HREF, who: `${HOUSE}/who`, entry: ASSET_ENTRY_HREF, title: `${HOUSE}/title` };
 export const rentPath = (id: string) => `${HOUSE}/rent/${id}`;
 export const mandatePath = (id: string) => `${HOUSE}/mandate/${id}`;
 export const casePath = (c: { type: string; id: string }) => (c.type === 'lease' ? rentPath(c.id) : c.type === 'mandate' ? mandatePath(c.id) : PATH.sale);
@@ -21,8 +25,10 @@ export const leaseTextPath = (id: string) => `${HOUSE}/rent/${id}/text`;
 export const existingPath = (unit: string) => `${HOUSE}/existing/${unit}`;
 
 export const VIEWS = { units: '單位', matters: '正在辦的事', money: '現金帳', docs: '文件' } as const;
-export const viewPath = (view: 'matters' | 'money' | 'docs') => `${HOUSE}/${view}`;
-export const yuan = (n: number) => `${R.money(n)}\u00a0元`;
+export const viewPath = (view: 'matters' | 'money' | 'docs') => ({ matters: ASSET_MATTERS_HREF, money: ASSET_MONEY_HREF, docs: ASSET_DOCS_HREF })[view];
+/** 修正現金帳的一筆：和記一筆同一張表單，先帶入原本的內容。 */
+export const fixPath = (id: string) => `${ASSET_ENTRY_HREF}?fix=${id}`;
+export const yuan = (n: number) => `${n < 0 ? '− ' : ''}${R.money(Math.abs(n))}\u00a0元`;
 
 /** 能做的一件事。 */
 export interface Act {
@@ -42,6 +48,8 @@ export interface Ui {
   set: (change: (now: Store) => Store) => void;
   /** 做幾個動作。成功時寫一行結果，path 有給就換頁；被擋下時回原因，什麼都不變。 */
   act: (actions: object[], notice: string, path?: string) => string;
+  /** 同上，但不換頁：結果寫在 path 那一頁，由表單自己換過去。 */
+  save: (actions: object[], notice: string, path: string) => string;
   move: (path: string) => void;
   open: (ask: Ask) => void;
 }

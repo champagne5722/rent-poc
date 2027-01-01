@@ -1,9 +1,11 @@
 import { copyHeed } from './asset-view';
 import { docAct, putDoc } from './case-docs';
 import { depositBack } from './lease-acts';
+import { isOwnPrice } from './book';
+import { priceHeeds, saleCostsTab } from './money-view';
 import { movedBlocks } from './moved-view';
 import { accept, busy, heldText, mine, outcomes, refuse, saleDeposits, saleLeft, saleRows, toBuyer, toTenant, waitBuyer, whereIs, type Moving } from './sale-rows';
-import { R, addDays, amount, badDay, caseOf, cj, label, newId, oldCopy, saleOf, saleShareOf, seizureOf, shared, transferBlock, unsigned, type Case } from './store';
+import { R, addDays, amount, badDay, caseOf, cj, label, newId, oldCopy, saleOf, saleShareOf, seizureOf, shared, transferBlock, unsigned, type Case, type State } from './store';
 import { shareSaleActs, warnLines } from './title-acts';
 import { PATH, casePath, yuan, type Act, type Ui } from './ui';
 import { diffOf } from './undo';
@@ -95,7 +97,7 @@ export function assetSaleView(ui: Ui): PageView {
   // 剛簽約、剛過戶：清單整張換了，不拿兩張不同的清單比件數，改說走到哪一步
   const same = !!last && !!saleOf(last.before) === !!sale && !!last.before.transfer === sold;
   const moved = !same && !!sale && last ? [sold ? `現在走到「交接給買方」，${all ? `還有 ${all} 件要交接` : '沒有要交接的'}` : `現在走到「等過戶」，${left.length ? `過戶以前有 ${left.length} 件要辦` : '過戶以前沒有要辦的'}`] : [];
-  const heeds = heedsOf(ui, { sold, deps, warn, mortgageListed: !!sale && rows.some((r) => r.id.startsWith('mortgage') && !r.done) });
+  const heeds = [...priceHeeds(ui), ...heedsOf(ui, { sold, deps, warn, mortgageListed: !!sale && rows.some((r) => r.id.startsWith('mortgage') && !r.done) })];
 
   return {
     title: `賣掉這${s.units.length > 1 ? '棟' : '間'}`,
@@ -116,6 +118,11 @@ export function assetSaleView(ui: Ui): PageView {
   };
 }
 
+/** 現金帳已經自己記過賣價：先帶過來，之後只算一次。記過兩筆以上就不猜。 */
+function ownPrice(s: State): { price: string; hint?: string } {
+  const list = s.entries.filter((e: Case) => isOwnPrice(e) && !e.apart && !R.voided(s, e));
+  return list.length === 1 ? { price: R.money(list[0].in), hint: `現金帳記過 ${yuan(list[0].in)}，先帶過來了。一樣的話，現金帳只算一次。` } : { price: '' };
+}
 function signAct({ s, act }: Ui, shareWarn: string[], warn: string[]): Act {
   return {
     label: '記下簽了買賣合約',
@@ -126,9 +133,9 @@ function signAct({ s, act }: Ui, shareWarn: string[], warn: string[]): Act {
       law: [...(seizureOf(s) ? (['seizedMove'] as const) : []), ...(shareWarn.length ? (['shareSale'] as const) : [])],
       fields: [
         { id: 'date', label: '哪一天簽的', kind: 'date', half: true },
-        { id: 'price', label: '賣價（元）', kind: 'money', half: true, optional: true, placeholder: '例如：12000000', hint: '之後也能補。沒有賣價，就算不出賣掉的獲利。' },
+        { id: 'price', label: '賣價（元）', kind: 'money', half: true, optional: true, placeholder: '例如：12000000', hint: ownPrice(s).hint ?? '之後也能補。沒有賣價，就算不出賣掉的獲利。' },
       ],
-      init: { date: s.today },
+      init: { date: s.today, price: ownPrice(s).price },
       check: (v) => ({ date: badDay.sell(s, v.date) }),
       ok: '記下來',
       go: (v) => act([{ type: 'sell', id: newId(s), date: v.date, price: amount(v.price) || undefined }], `記下 ${v.date} 簽了買賣合約。`),
@@ -150,10 +157,10 @@ function transferAct({ s, act }: Ui, sale: Case, block: string, deps: Moving[], 
       fields: [
         { id: 'date', label: '登記完成日', kind: 'date', half: true },
         { id: 'handover', label: '交屋日', kind: 'date', half: true, optional: true, hint: '和過戶同一天，或還沒交屋，就空著。' },
-        { id: 'price', label: '賣價（元）', kind: 'money', optional: true, placeholder: '例如：12000000' },
+        { id: 'price', label: '賣價（元）', kind: 'money', optional: true, placeholder: '例如：12000000', hint: sale.price ? undefined : ownPrice(s).hint },
         { id: 'proof', label: '證明', kind: 'file', optional: true, hint: '例如新的謄本或過戶完成的通知。' },
       ],
-      init: { date: s.today, price: sale.price ? R.money(sale.price) : '' },
+      init: { date: s.today, price: sale.price ? R.money(sale.price) : ownPrice(s).price },
       check: (v) => ({ date: badDay.transfer(s, v.date), handover: badDay.handover(s, v.handover) }),
       law: ['transfer', 'follow'],
       ok: '記下過戶',
@@ -276,6 +283,7 @@ function tabsOf(ui: Ui, { sold, ask, deps, wait, depAct, direct }: Parts & { ask
           } satisfies TabView,
         ]
       : []),
+    ...(sale ? [saleCostsTab(ui, sale)] : []),
     ...(sold ? [{ key: 'moved', label: '過戶登記', blocks: movedBlocks(ui, true) }] : []),
     ...(!sold && shared(s) ? [{ key: 'share', label: '共有人', blocks: shareBlocks(ui) }] : []),
     ...(sale ? [{ key: 'past', label: '經過', count: log.length, blocks: [log.length ? ({ kind: 'past', items: log } as const) : ({ kind: 'empty', text: '還沒有紀錄。' } as const)] }] : []),
