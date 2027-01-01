@@ -5,12 +5,12 @@
     {
       "id": "PE-RENT-012",
       "trigger_condition": "跑有關的測試資料夾時用 VITEST_MAX_WORKERS=4 加速，行程群組用到 5340 MB，超過排程上限 5120 MB，整組被收掉，沒有彙總結果。和錯誤歷史的 PE-RENT-012 是同一種錯",
-      "root_cause": "開工前讀了實作規則，沒有先讀錯誤歷史，動手之後才讀到。改用預設的 worker 數重跑。前一版在這張加了自動檢查，主控定不是這張必要的就移出，所以已移出；目前靠 scripts/heavy.sh 的記憶體上限把整組收掉，沒有事先擋下",
+      "root_cause": "開工前讀了實作規則，沒有先讀錯誤歷史，動手之後才讀到。改用預設的 worker 數重跑。這張原本沒有檢查；之後由 #1822 做成自動檢查併入 dev（worker 數超過 2 在測試開始前就失敗），這次併 dev 時帶進來。錯誤歷史那一條的 2 次已經含這一次。",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/vitest-workers.test.ts"
     },
     {
       "id": "PE-RENT-1783",
