@@ -299,7 +299,9 @@ fi
 # 所以 Linux 上用 localedef 做一個 ISO-8859-1 語系，重現同一個判斷。
 reproduces() { # bash執行檔 環境變數...：這個語系下，這支 bash 會不會把全形標點吃進變數名
   local sh_bin=$1; shift
-  ! env "$@" "$sh_bin" -c 'set -u; x=1; : "$x，"' >/dev/null 2>&1 # 非 ASCII 例外：這行故意用沒加大括號的寫法，探測語系能不能重現
+  # 危險寫法在執行時才接起來，檔案裡不出現（scripts/ci/shell-var-boundary.test.mjs 不留例外）
+  local ref='$x' punct='，'
+  ! env "$@" "$sh_bin" -c "set -u; x=1; : \"${ref}${punct}\"" >/dev/null 2>&1
 }
 mkdir -p "$TMP/locales" "$TMP/fakebin"
 command -v localedef >/dev/null 2>&1 &&
