@@ -2,21 +2,31 @@ import type { PrototypeTemplateProps, Situations } from '@/components/reui/templ
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { PROTOTYPE_MARK, prototypeHref, prototypeShell } from '../prototype-cases';
 import { assetHomeView } from './asset-view';
+import { assetDocsView } from './docs-view';
+import { ENTRY_SITUATIONS, entryPage, type EntryPage, type EntrySituation } from './entry-form';
+import { assetMattersView } from './matters-view';
+import { assetMoneyView, isPeriod } from './money-view';
 import { assetSaleView } from './sale-view';
+import { OWNER_NAME } from './seeds';
 import { dateSkips, initial, run, type StartKey, type Store } from './store';
-import { ASSET_HOME_HREF, ASSET_SALE_HREF, type Ui } from './ui';
+import { ASSET_DOCS_HREF, ASSET_ENTRY_HREF, ASSET_HOME_HREF, ASSET_MATTERS_HREF, ASSET_MONEY_HREF, ASSET_SALE_HREF, VIEWS, type Ui } from './ui';
+import { backMenu } from './undo';
 import type { PageView } from './view';
 
-// 資產主頁與賣掉這棟的原型（#1709）：網址參數、可以切換的狀況、每種狀況的起點資料。
+// 資產這一組原型（#1709 主頁與賣掉這棟；#1834 現金帳、記一筆、文件、正在辦的事）：網址參數、可以切換的狀況、每種狀況的起點資料。
 // 排法、內容與數字照使用者 2026-12-29 看過的「兩頁樣本」。假資料，不讀資料庫，操作只留在這個分頁的記憶體裡。
 
-export type AssetPage = 'home' | 'sale';
+/** 內容照區塊排的頁。記一筆是表單，另外算（assetEntry）。 */
+export type AssetViewPage = 'home' | 'sale' | 'money' | 'docs' | 'matters';
+export type AssetPage = AssetViewPage | 'entry';
 
 export const ASSET_STARTS = ['managed', 'renting', 'soon', 'none', 'waiting', 'sold'] as const;
 export const ASSET_SITUATIONS = ['normal', 'empty', 'long', 'loading', 'error'] as const;
 const LATER = ['0', '1', '2'] as const;
 type Start = (typeof ASSET_STARTS)[number];
-type Situation = (typeof ASSET_SITUATIONS)[number];
+export const ASSET_ENTRY_SITUATIONS = [...ASSET_SITUATIONS.filter((x) => x !== 'empty'), 'invalid', 'submitting', 'failed'] as const;
+type Situation = (typeof ASSET_SITUATIONS)[number] | EntrySituation;
+const isEntryOnly = (state: Situation): state is EntrySituation => state in ENTRY_SITUATIONS;
 
 export interface AssetParams {
   start: Start;
@@ -24,10 +34,14 @@ export interface AssetParams {
   /** 從起點往後過了幾個月。 */
   later: (typeof LATER)[number];
   tab?: string;
+  /** 記一筆：要修正的是哪一筆。 */
+  fix?: string;
+  /** 現金帳：只看哪一年或哪一個月。沒寫是持有至今。 */
+  period?: string;
 }
 
 const START_LABELS: Record<Start, string> = { managed: '代管中', renting: '出租中', soon: '合約快到期', none: '沒有待辦', waiting: '等過戶', sold: '已過戶' };
-const SITUATION_LABELS: Record<Situation, string> = { normal: '一般', empty: '沒有資料', long: '資料很長', loading: '載入中', error: '載入失敗' };
+const SITUATION_LABELS: Record<Situation, string> = { normal: '一般', empty: '沒有資料', long: '資料很長', loading: '載入中', error: '載入失敗', ...ENTRY_SITUATIONS };
 const LATER_LABELS = { 0: '起點當天', 1: '過一個月', 2: '過兩個月' } as const;
 
 const pick = <T extends string>(allowed: readonly T[], value: unknown): T | undefined => {
@@ -37,18 +51,22 @@ const pick = <T extends string>(allowed: readonly T[], value: unknown): T | unde
 /** 網址參數轉成一種組合。不認得的值用預設。過戶之後沒有接下來的日子可以過，固定是當天。 */
 export function assetParams(raw: Partial<Record<keyof AssetParams, unknown>>): AssetParams {
   const start = pick(ASSET_STARTS, raw.start) ?? 'managed';
-  const tab = Array.isArray(raw.tab) ? raw.tab[0] : raw.tab;
-  return { start, state: pick(ASSET_SITUATIONS, raw.state) ?? 'normal', later: start === 'sold' ? '0' : (pick(LATER, raw.later) ?? '0'), tab: typeof tab === 'string' ? tab : undefined };
+  const one = (x: unknown) => (Array.isArray(x) ? x[0] : x);
+  const text = (x: unknown) => (typeof one(x) === 'string' ? (one(x) as string) : undefined);
+  return { start, state: pick<Situation>([...ASSET_SITUATIONS, ...ASSET_ENTRY_SITUATIONS], raw.state) ?? 'normal', later: start === 'sold' ? '0' : (pick(LATER, raw.later) ?? '0'), tab: text(raw.tab), ...(isPeriod(text(raw.period)) ? { period: text(raw.period) } : {}), ...(text(raw.fix) ? { fix: text(raw.fix) } : {}) };
 }
 
-const BASE: Record<AssetPage, string> = { home: ASSET_HOME_HREF, sale: ASSET_SALE_HREF };
-const queryOf = (p: Omit<AssetParams, 'tab'>): string => {
+const BASE: Record<AssetPage, string> = { home: ASSET_HOME_HREF, sale: ASSET_SALE_HREF, money: ASSET_MONEY_HREF, entry: ASSET_ENTRY_HREF, docs: ASSET_DOCS_HREF, matters: ASSET_MATTERS_HREF };
+/** 這個網址是哪一頁。不是這一組原型的頁時沒有。 */
+export const assetPageAt = (href: string): AssetPage | undefined => (Object.keys(BASE) as AssetPage[]).find((page) => BASE[page] === href.split('?')[0]);
+const queryOf = (page: AssetPage, p: Omit<AssetParams, 'tab' | 'fix' | 'period'>): string => {
   const query = new URLSearchParams({ start: p.start });
   if (p.later !== '0') query.set('later', p.later);
-  if (p.state !== 'normal') query.set('state', p.state);
+  // 欄位錯誤、送出中、送出失敗只有表單有，不帶到別頁
+  if (p.state !== 'normal' && (page === 'entry' || !isEntryOnly(p.state))) query.set('state', p.state);
   return query.toString();
 };
-export const assetPageHref = (page: AssetPage, p: Omit<AssetParams, 'tab'>): string => `${BASE[page]}?${queryOf(p)}`;
+export const assetPageHref = (page: AssetPage, p: Omit<AssetParams, 'tab' | 'fix' | 'period'>): string => `${BASE[page]}?${queryOf(page, p)}`;
 
 /**
  * 規則檔寫的網址補上現在看的是哪一個起點：到另一頁或回來時，才是同一棟、同一份紀錄。
@@ -56,7 +74,9 @@ export const assetPageHref = (page: AssetPage, p: Omit<AssetParams, 'tab'>): str
  */
 const HOUSE_ROOT = prototypeHref('/properties/house');
 export function assetLink(href: string, p: AssetParams): string {
-  if (href === ASSET_HOME_HREF || href === ASSET_SALE_HREF) return `${href}?${queryOf(p)}`;
+  const page = assetPageAt(href);
+  // 規則檔自己寫的參數（例如 fix）接在起點後面
+  if (page) return [assetPageHref(page, p), href.split('?')[1]].filter(Boolean).join('&');
   return href.startsWith(`${HOUSE_ROOT}/`) ? `${HOUSE_ROOT}-${[p.start, p.later, p.state].join('-')}${href.slice(HOUSE_ROOT.length)}` : href;
 }
 /** 上面那種路徑的第一段轉回資產主頁的網址。不是這種路徑時回 null。 */
@@ -85,23 +105,34 @@ function transferred(): Store {
   return r.store;
 }
 
-export const assetView = (page: AssetPage, ui: Ui): PageView => (page === 'home' ? assetHomeView(ui) : assetSaleView(ui));
+const VIEW: Record<AssetViewPage, (ui: Ui, p?: Pick<AssetParams, 'period'>) => PageView> = { home: assetHomeView, sale: assetSaleView, money: (ui, p) => assetMoneyView(ui, p?.period), docs: assetDocsView, matters: assetMattersView };
+export function assetView(page: AssetViewPage, ui: Ui, p?: Pick<AssetParams, 'period'>): PageView {
+  const view = VIEW[page](ui, p);
+  return { ...view, menu: [...view.menu, ...backMenu(ui)] };
+}
+/** 記一筆那一頁的標題與表單。 */
+export const assetEntry = (ui: Ui, p: AssetParams): EntryPage => entryPage(ui, { fix: p.fix, situation: isEntryOnly(p.state) ? p.state : undefined, long: p.state === 'long', money: ASSET_MONEY_HREF, link: (href) => assetLink(href, p) });
+
+/** 側欄寫看的人自己：屋主本人，不是代管業者（#1834）。其他原型仍用業者的示範身分。 */
+export function assetShell(): ReturnType<typeof prototypeShell> {
+  return { ...prototypeShell('properties'), org: OWNER_NAME, user: { name: OWNER_NAME, org: '屋主' } };
+}
 
 /** 原型的外框：標示、側欄、上一層與切換列。onReselect：再按一次目前的起點或狀況，就重新開始。 */
 export function assetPrototype(page: AssetPage, p: AssetParams, today: string, homeTitle: string, onReselect: () => void): Omit<PrototypeTemplateProps, 'title'> {
   const starts = { start: p.start, state: 'normal', later: '0' } as const;
-  const own = p.state === 'normal';
+  const own = p.state === 'normal' || isEntryOnly(p.state);
   const dated = own && p.start !== 'sold';
   const situations: Situations[] = [
     { label: '從哪裡開始', showLabel: true, current: own ? p.start : '', onReselect, options: ASSET_STARTS.map((id) => ({ id, label: START_LABELS[id], href: assetPageHref(page, { ...starts, start: id }) })) },
     ...(dated ? [{ label: `今天是 ${today}`, showLabel: true, current: p.later, onReselect, options: LATER.map((id) => ({ id, label: LATER_LABELS[id], href: assetPageHref(page, { ...starts, later: id }) })) }] : []),
-    { label: '狀況', showLabel: true, current: p.state, onReselect, options: ASSET_SITUATIONS.map((id) => ({ id, label: SITUATION_LABELS[id], href: assetPageHref(page, { ...starts, state: id }) })) },
+    { label: '狀況', showLabel: true, current: p.state, onReselect, options: (page === 'entry' ? ASSET_ENTRY_SITUATIONS : ASSET_SITUATIONS).map((id) => ({ id, label: SITUATION_LABELS[id], href: assetPageHref(page, { ...starts, state: id }) })) },
   ];
   return {
     // 換日期不是把時間往後撥：是打開另一份資料，要先講
     mark: dated ? { ...PROTOTYPE_MARK, note: `${PROTOTYPE_MARK.note}換「今天是」會打開同一個起點的另一份快照，這一份記的不會帶過去。` } : PROTOTYPE_MARK,
-    shell: prototypeShell('properties'),
-    parent: page === 'home' ? { label: NAV_LABEL.properties, href: prototypeHref('/properties') } : { label: homeTitle, href: assetPageHref('home', p) },
+    shell: assetShell(),
+    parent: page === 'home' ? { label: NAV_LABEL.properties, href: prototypeHref('/properties') } : page === 'entry' ? { label: VIEWS.money, href: assetPageHref('money', p) } : { label: homeTitle, href: assetPageHref('home', p) },
     situations,
   };
 }

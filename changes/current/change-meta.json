@@ -1,6 +1,6 @@
 {
-  "change_id": "REGISTER-1709B",
-  "title": "校正已定事項對照表的七條缺口",
-  "mode": "minor",
-  "handoff_issue": ""
+  "change_id": "RENT-1834-ASSET-DAILY-PAGES",
+  "title": "資產原型第一批：現金帳、記一筆、文件、正在辦的事（#1834）",
+  "mode": "major",
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1834"
 }

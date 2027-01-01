@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ASSET_STARTS, assetHomeOf, assetLink, assetPageHref, assetParams, assetView, startStore, type AssetPage } from './pages';
+import { ASSET_STARTS, assetHomeOf, assetLink, assetPageHref, assetParams, assetView, startStore, type AssetViewPage } from './pages';
 import { book, run, type Store } from './store';
 import type { Ui } from './ui';
 import type { Block, PageView } from './view';
 
 // 資產主頁與賣掉這棟的數字（#1709）。金額照使用者看過的「兩頁樣本」，一個都不能變：這裡的值逐一從樣本的畫面抄下來。
 
-const uiOf = (store: Store): Ui => ({ store, s: store.state, set: () => undefined, act: () => '', move: () => undefined, open: () => undefined });
-const viewOf = (page: AssetPage, start: string, later = '0'): PageView => assetView(page, uiOf(startStore(assetParams({ start, later }))));
+const uiOf = (store: Store): Ui => ({ store, s: store.state, set: () => undefined, act: () => '', save: () => '', move: () => undefined, open: () => undefined });
+const viewOf = (page: AssetViewPage, start: string, later = '0'): PageView => assetView(page, uiOf(startStore(assetParams({ start, later }))));
 const flat = (text: string | undefined) => text?.replace(/\u00a0/g, ' ');
 const table = (view: PageView, tab: string, name: string) => view.tabs.find((t) => t.key === tab)?.blocks.find((b): b is Extract<Block, { kind: 'table' }> => b.kind === 'table' && b.name === name);
 
@@ -19,8 +19,8 @@ describe('起點與網址', () => {
   });
   it('連到還沒做的頁時，起點寫進路徑，回得到同一個起點的資產主頁', () => {
     const p = assetParams({ start: 'renting', later: '2' });
-    const to = assetLink('/settings/design-system/prototypes/properties/house/money', p);
-    expect(to).toBe('/settings/design-system/prototypes/properties/house-renting-2-normal/money');
+    const to = assetLink('/settings/design-system/prototypes/properties/house/title', p);
+    expect(to).toBe('/settings/design-system/prototypes/properties/house-renting-2-normal/title');
     expect(assetHomeOf(to.split('/')[5])).toBe(assetPageHref('home', p));
     expect(assetHomeOf('asset-6')).toBeNull();
   });

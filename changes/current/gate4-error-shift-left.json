@@ -1,176 +1,46 @@
 {
-  "change_id": "RENT-1789-LEAVE-ORG-CASE-ACCESS",
+  "change_id": "RENT-1834-ASSET-DAILY-PAGES",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-017",
-      "trigger_condition": "修正存取規則時，只確認現在的程式建得出來的資料；舊資料的形狀不同（沒有來源申請的包租案件），只在部署時印件數就當成處理完（PR #1747 第一項被盲審退回）",
-      "root_cause": "把「現在的程式建不出來」當成「資料庫裡不會有」，沒有用舊形狀的資料實跑",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/case-member-staff-gate-existing-data.pg.test.ts"
-    },
-    {
-      "id": "PE-RENT-018",
-      "trigger_condition": "同一個判斷在資料庫的讀取政策與應用程式各寫一份，條件不同（應用程式只看期間），同一個人有兩種關係時兩邊結果不一致（PR #1747 第一項被盲審退回）",
-      "root_cause": "只改了資料庫那一邊，沒有列出應用程式裡問同一件事的查詢",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/member-relations.guard.test.ts"
-    },
-    {
-      "id": "PE-RENT-019",
-      "trigger_condition": "判斷「過去記上的關係」時讀會變動的現況（執業主體現在屬於哪個組織），或事後用時間去推當時的狀態，現況一改或兩件事同時發生就判錯（PR #1747 第一項與這張 PR 的第一版被盲審退回）",
-      "root_cause": "寫入當下就知道的事沒有記下來，留到讀取時才推",
-      "category": "P3",
-      "occurrence_count": 2,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/practitioner-assignment/seat-claim-race.pg.test.ts"
-    },
-    {
-      "id": "PE-RENT-020",
-      "trigger_condition": "新增給網站連線執行、收時間參數的資料庫函式，被既有的系統目錄檢查擋下，推送後才從完整 CI 看到",
-      "root_cause": "新增資料庫函式之前沒有先跑系統目錄類的檢查（clock-window、rls-catalog、rls-penetration、registry-disclosure）",
+      "id": "PE-RENT-18341",
+      "trigger_condition": "對話框做好之後，打開它的按鈕還在畫面上，焦點回到按鈕，沒有到結果",
+      "root_cause": "原本只處理按鈕消失的情形，資產主頁的待辦剛好都會消失，所以沒發現",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/clock-window.test.ts"
+      "new_check_or_test_ref": "e2e/flows/design-system-prototypes.e2e.ts"
     },
     {
-      "id": "PE-RENT-021",
-      "trigger_condition": "本機同時跑兩個完整測試，又在其中一輪進行中修改了它會讀的 migration，那一輪的結果作廢重跑，多花一個多小時",
-      "root_cause": "長時間的驗證開始之後還在改它的輸入；沒有先把要驗的版本固定在另一個工作目錄",
-      "category": "reporting",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
-    },
-    {
-      "id": "PE-RENT-17891",
-      "trigger_condition": "動資料的交易沒有自己確認組織成員資格（這張 PR 的第一版被盲審退回）",
-      "root_cause": "只處理了案件成員身分的入口，沒有列出組織身分的入口；路由測試用替身供應身分，沒有測到這條規則",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/org-membership.guard.test.ts"
-    },
-    {
-      "id": "PE-RENT-17892",
-      "trigger_condition": "並行測試的名稱寫「正式寫入」，實際呼叫的是唯讀動作，所以沒有證明寫入分得出先後（這張 PR 的第一版被盲審退回）",
-      "root_cause": "寫完測試沒有核對被呼叫的動作真的會改資料",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/org-membership-race.pg.test.ts"
-    },
-    {
-      "id": "PE-RENT-17893",
-      "trigger_condition": "為了擋可疑的舊資料，把相關但身分明確的人（轉租案件的屋主）一起擋下（這張 PR 的第一版被盲審退回）",
-      "root_cause": "用「所連的案件缺來源」代替「這個人是不是那位可疑的人」",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/removed-staff-suite.ts"
-    },
-    {
-      "id": "PE-RENT-17894",
-      "trigger_condition": "把提交、推送和測試串在同一個指令，沒看結果就推了有 18 項測試失敗的 commit，完整 CI 要重跑",
-      "root_cause": "推送沒有以測試通過為條件",
-      "category": "reporting",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
-    },
-    {
-      "id": "PE-RENT-17895",
-      "trigger_condition": "被退回之後照審查意見逐條補洞，沒有先列出同一類的全部入口；下一次審查又在沒補到的入口找到同一種問題（這張 PR 的第二版被盲審退回）",
-      "root_cause": "把審查意見當成清單，沒有回到「哪一個入口能讓這類問題不可能發生」；開交易的地方沒有先全部列出來",
-      "category": "P3",
-      "occurrence_count": 2,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/tx-entry-types.guard.test.ts"
-    },
-    {
-      "id": "PE-RENT-17896",
-      "trigger_condition": "守門測試只認一種寫法的形狀（物件常值），換一種寫法（轉交的脈絡、別名、沒帶當事人的脈絡）就繞過，卻被當成「漏掉就會失敗」的證明（這張 PR 的第二版被盲審退回）",
-      "root_cause": "用掃原始碼的測試當主要的保證；能在型別上表達的規則沒有放進型別",
-      "category": "P3",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/tx-entry-types.guard.test.ts"
-    },
-    {
-      "id": "PE-RENT-17897",
-      "trigger_condition": "一個動作分成好幾個交易，每個交易各自確認成員資格，沒有定義動作在哪一點算成立；經手人在中間離開時，外部已經成立的事在系統裡中斷或少紀錄（這張 PR 的第二版被盲審退回）",
-      "root_cause": "只想了單一交易的先後，沒有把跨交易的動作當成一個單位問「什麼時候算數」",
-      "category": "P1",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-documents/identity-entry-multistage.pg.test.ts"
-    },
-    {
-      "id": "PE-RENT-17898",
-      "trigger_condition": "確認「還是不是成員」時沒有一起確認角色，被降級的人用請求當下的舊角色完成管理動作（這張 PR 的第二版被盲審退回）",
-      "root_cause": "把角色變更列成不在範圍，沒有發現它和成員資格是同一個「請求身分過期」的問題",
-      "category": "P1",
-      "occurrence_count": 1,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/identity-entry-race.pg.test.ts"
-    },
-    {
-      "id": "PE-RENT-17899",
-      "trigger_condition": "測試只把請求身分的角色改成唯讀、資料庫裡的角色還是管理員，測到的不是真實會發生的狀態；規則收緊後 6 項測試才失敗",
-      "root_cause": "測試用替身組出身分時沒有讓資料庫的狀態一致",
+      "id": "PE-RENT-18342",
+      "trigger_condition": "已過戶的現金帳仍寫押金要還給承租人",
+      "root_cause": "沿用過戶前的句子，沒有逐一看已過戶的畫面",
       "category": "P3",
       "occurrence_count": 1,
       "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/pg/with-tx-contract.ts"
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/daily.test.ts"
     },
     {
-      "id": "PE-RENT-17900",
-      "trigger_condition": "把多段動作收進「已成立的工作」時，只列了會改簽署狀態的動作，漏了會覆蓋既有檔案的補抓，與確認提交之後才轉送的謄本；經手人在中間離開，檔案和紀錄對不起來，或確認了卻沒送核對、再按也補不回來（這張 PR 的第三版被審查退回）",
-      "root_cause": "列入口時用動作的名字找（送簽、撤回、重寄），沒有用「先提交、再做外部動作、再寫回」這個形狀找，也沒有問收尾失敗之後誰從哪筆紀錄接手",
-      "category": "P1",
-      "occurrence_count": 2,
-      "high_loss": true,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/app/api/contracts/contracts-refetch-removed.pg.test.ts"
-    },
-    {
-      "id": "PE-RENT-17901",
-      "trigger_condition": "新增一種會在請求中途丟出的拒絕，卻靠每個入口各自接住；沒接住的入口變成伺服器錯誤（這張 PR 的第四版被審查退回）",
-      "root_cause": "只處理了共用骨架與看得到的入口，沒有問「沒有人接住時會怎樣」；拒絕本身沒有預設的回應",
-      "category": "P3",
-      "occurrence_count": 2,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/stale-membership-suite.ts"
-    },
-    {
-      "id": "PE-RENT-17902",
-      "trigger_condition": "守門測試走過每個入口卻有假通過：登錄用替身、代碼格式不合法、只在第一個交易之前動手，所以沒有走到真的會出錯的那一段（這張 PR 的第四版被審查退回）",
-      "root_cause": "只看回應不是伺服器錯誤，沒有確認呼叫真的走到後面的交易、真的被拒絕過",
+      "id": "PE-RENT-18343",
+      "trigger_condition": "先手記賣價，再記簽約與過戶，同一筆賣價在現金帳算兩次",
+      "root_cause": "只擋了簽約之後再記，沒有想到先記帳、後簽約的順序",
       "category": "P3",
       "occurrence_count": 1,
-      "high_loss": true,
+      "high_loss": false,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "src/lib/case-store/stale-membership-suite.ts"
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
+    },
+    {
+      "id": "PE-RENT-18344",
+      "trigger_condition": "拿掉一筆之後換頁，改回來的按鈕消失",
+      "root_cause": "改回來只掛在剛做完的結果上，離開那一頁就清掉",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
     }
   ]
 }

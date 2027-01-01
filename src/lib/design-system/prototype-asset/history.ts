@@ -4,6 +4,7 @@
 /** 按了之後，在同一行有「記錯了，改回來」的動作。 */
 export const UNDOABLE: ReadonlySet<string> = new Set([
   'deliver', 'use', 'rent', 'split', 'creditToBuyer', 'endMandate', 'notify', 'clearMortgage', 'sell', 'transfer', 'depositToBuyer', 'depositBack',
+  'addEntry', 'fixEntry', 'voidEntry', 'notSame', 'takeBack',
   'unendMandate', 'undeliver', 'back', 'refuse', 'putDoc', 'unBuyer', 'unuse', 'unnotify', 'unclear', 'unsell', 'untransfer',
 ]);
 /** 各處的「修正」：每一個修正拿掉的是哪一種動作。 */
@@ -26,9 +27,20 @@ export const REVERT_OF: Readonly<Record<string, readonly string[]>> = {
   agentFix: ['agentFee'],
 };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const byId = (x: unknown[]) => x.every((i) => !!i && typeof i === 'object' && typeof (i as { id?: unknown }).id === 'string');
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const keysOf = (x: Record<string, unknown>) => Object.keys(x).filter((k) => x[k] !== undefined);
+/**
+ * 存成 JSON 會不會一樣：沒有值的欄位當作沒寫，欄位的順序也算。
+ * 逐欄比，遇到第一個不同就停。delta 每一層都會問一次，整份轉成文字再比會慢好幾倍。
+ */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (!isObject(a) || !isObject(b)) return false;
+  const [x, y] = [keysOf(a), keysOf(b)];
+  return x.length === y.length && x.every((k, i) => k === y[i] && same(a[k], b[k]));
+}
 
 /**
  * 一步改了什麼，寫成一行一件。清單裡有編號的項目照編號對，插在哪裡不算。
@@ -56,6 +68,9 @@ export function delta(a: unknown, b: unknown, skip: ReadonlySet<string> = new Se
 export interface Past {
   action: { type: string; [key: string]: unknown };
   before: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** 在畫面上一次做的是同一個號碼，和當時寫的那一句。起點資料的沒有。 */
+  batch?: number;
+  say?: string;
 }
 type Apply = (state: any, action: any) => { state: any; blocked: string }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -108,7 +123,7 @@ export function without(history: readonly Past[], now: unknown, targets: readonl
     // 時間往後走：拿掉前面的事之後可能多算出幾筆，但原本有的一筆都不能少
     const lost = step.action.type === 'goto' ? was.some((line) => !is.includes(line)) : was.join('\n') !== is.join('\n');
     if (lost) return blocked;
-    kept.push({ action: step.action, before });
+    kept.push({ ...step, before });
     state = result.state;
   }
   return { state: { ...state, history: kept } };
