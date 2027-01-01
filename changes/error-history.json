@@ -769,6 +769,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
+    },
+    {
+      "id": "PE-RENT-090",
+      "trigger_condition": "主控定了新規則，只寫在 repo 之外；票的驗收條件、對照表與手冊還是舊說法",
+      "root_cause": "定案之後沒有規定當天寫回票與對照表，也沒有找出其他寫著相反說法的票",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有新檢查。規則寫進對照表後，每日排程會查票還開著；兩份文件說法相反，程式擋不到"
     }
   ]
 }
