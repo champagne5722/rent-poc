@@ -6,7 +6,13 @@ import CoOwnerConsentReviewPanel, { confirmText, reviewFields } from '@/componen
 import DeskQueue from '@/components/DeskQueue';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
+import { ENTRY_SITUATIONS } from '@/lib/design-system/prototype-asset/entry-form';
+import { OWNER_NAME } from '@/lib/design-system/prototype-asset/seeds';
 import AssetHomePrototype from '@/components/design-system-settings/AssetHomePrototype';
+import AssetMoneyPrototype from '@/components/design-system-settings/AssetMoneyPrototype';
+import AssetEntryPrototype from '@/components/design-system-settings/AssetEntryPrototype';
+import AssetDocsPrototype from '@/components/design-system-settings/AssetDocsPrototype';
+import AssetMattersPrototype from '@/components/design-system-settings/AssetMattersPrototype';
 import AssetSalePrototype from '@/components/design-system-settings/AssetSalePrototype';
 import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
 import PaperConfirmPrototype from '@/components/design-system-settings/PaperConfirmPrototype';
@@ -374,6 +380,10 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
   // 資產主頁與賣掉這棟（#1709）：每個起點與每種狀況各一頁。對話框與記完之後才有的字由原始碼掃描涵蓋（ASSET_SOURCES）
   '/settings/design-system/prototypes/asset-home': () => assetRenders('資產主頁原型', AssetHomePrototype),
   '/settings/design-system/prototypes/asset-sale': () => assetRenders('賣掉這棟原型', AssetSalePrototype),
+  '/settings/design-system/prototypes/asset-money': () => assetRenders('現金帳原型', AssetMoneyPrototype),
+  '/settings/design-system/prototypes/asset-entry': () => assetRenders('記一筆原型', AssetEntryPrototype, Object.keys(ENTRY_SITUATIONS)),
+  '/settings/design-system/prototypes/asset-docs': () => assetRenders('文件原型', AssetDocsPrototype),
+  '/settings/design-system/prototypes/asset-matters': () => assetRenders('正在辦的事原型', AssetMattersPrototype),
   '/settings/design-system/prototypes/documents/[id]': () => [{ name: '文件項目的暫用頁', html: html(createElement(CasesPrototype, { documentId: 'case-1~lease.contract' })), userData: [] as string[] }],
   // 登錄物件（#1354）：五種狀況各一頁；送出後的結果與失敗在靜態畫面看不到，放 extra
   '/settings/design-system/prototypes/properties/new': () => [
@@ -407,7 +417,7 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
   ],
   // 還沒做原型的頁：原型裡連得到的每一種
   '/settings/design-system/prototypes/[...path]': () =>
-    [['registrations', 'prototype-registration'], ['properties'], ['properties', 'asset-6'], ...['matters', 'money', 'money/new', 'docs', 'title', 'who', 'existing/u1', 'rent/Lu3', 'mandate/M3'].map((page) => ['properties', 'house-managed-0-normal', ...page.split('/')]), ['requests'], ['practice'], ['unknown']].map((path) => ({ name: `暫用頁（${path.join('/')}）`, html: html(createElement(PendingPrototype, { path })), userData: [] as string[] })).concat([
+    [['registrations', 'prototype-registration'], ['properties'], ['properties', 'asset-6'], ...['title', 'who', 'existing/u1', 'rent/Lu3', 'mandate/M3'].map((page) => ['properties', 'house-managed-0-normal', ...page.split('/')]), ['requests'], ['practice'], ['unknown']].map((path) => ({ name: `暫用頁（${path.join('/')}）`, html: html(createElement(PendingPrototype, { path })), userData: [OWNER_NAME] })).concat([
       { name: '暫用頁 不是平台營運者', html: html(createElement(PendingPrototype, { path: ['practice'], forbidden: true })), userData: [] },
     ]),
 };
@@ -429,6 +439,11 @@ const ASSET_RECORDS = [
   '你簽名',
   '寄給安心代管',
   '寄給林小姐',
+  // 「資料很長」的三件
+  '寄信告訴和平東路國際商務聯合會計師事務所台北第二辦公室了',
+  '寄給和平東路國際商務聯合會計師事務所台北第二辦公室',
+  '寄給大安文山信義聯合不動產租賃住宅管理顧問',
+  '寄給陳林美惠與陳志明（共同承租）',
   '整棟出售',
   '簽了買賣合約',
   '所有權移轉登記完成',
@@ -436,8 +451,8 @@ const ASSET_RECORDS = [
   '安心代管保管',
   '你保管',
 ];
-function assetRenders(name: string, Page: typeof AssetHomePrototype): CopyRender[] {
-  const combos = [...ASSET_STARTS.map((start) => assetParams({ start })), ...ASSET_SITUATIONS.map((state) => assetParams({ state }))];
+function assetRenders(name: string, Page: typeof AssetHomePrototype, more: readonly string[] = []): CopyRender[] {
+  const combos = [...ASSET_STARTS.map((start) => assetParams({ start })), ...[...ASSET_SITUATIONS, ...more].map((state) => assetParams({ state }))];
   return [
     ...combos.flatMap((params) => {
       const first = html(createElement(Page, { params, forbidden: false }));
@@ -567,6 +582,10 @@ const ASSET_SOURCES = [
   'src/lib/design-system/prototype-asset/case-docs.ts',
   'src/lib/design-system/prototype-asset/confirm-acts.ts',
   'src/lib/design-system/prototype-asset/confirms.ts',
+  'src/lib/design-system/prototype-asset/docs-view.ts',
+  'src/lib/design-system/prototype-asset/entry-form.ts',
+  'src/lib/design-system/prototype-asset/matters-view.ts',
+  'src/lib/design-system/prototype-asset/money-view.ts',
   'src/lib/design-system/prototype-asset/form.ts',
   'src/lib/design-system/prototype-asset/laws.ts',
   'src/lib/design-system/prototype-asset/lease-acts.ts',
@@ -636,6 +655,10 @@ const COPY_SOURCES: Record<string, string[]> = {
   ],
   '/settings/design-system/prototypes/asset-home': ASSET_SOURCES,
   '/settings/design-system/prototypes/asset-sale': ASSET_SOURCES,
+  '/settings/design-system/prototypes/asset-money': ASSET_SOURCES,
+  '/settings/design-system/prototypes/asset-entry': ASSET_SOURCES,
+  '/settings/design-system/prototypes/asset-docs': ASSET_SOURCES,
+  '/settings/design-system/prototypes/asset-matters': ASSET_SOURCES,
   // 紙本簽署確認頁（#1537）的展示站原型：畫面元件與外殼的原始碼
   '/settings/design-system/prototypes/paper-confirm': ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx', 'src/components/public-confirm/OfficialScreens.tsx'],
 };

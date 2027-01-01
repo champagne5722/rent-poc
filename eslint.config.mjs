@@ -333,10 +333,10 @@ const eslintConfig = defineConfig([
     plugins: { rent: rentPlugin },
     rules: { "rent/ds-page-composes-only": ["error", { allowImports: ["@/components/paper-confirm/PrototypeFlow"] }] },
   },
-  // 資產主頁與賣掉這棟（#1709）：待辦、單位、押金與對話框是獨立的業務元件，版型不得匯入它（ADR-0118 決議 1），所以由主元件傳進詳情版型的插槽。
+  // 資產這一組原型（#1709、#1834）：待辦、單位、押金與對話框是獨立的業務元件，版型不得匯入它（ADR-0118 決議 1），所以由主元件傳進詳情版型的插槽。
   // 做法同簽名框編輯器：只放行這一個完整路徑，G5 的其他檢查照舊。業務元件自己受 prototypeScope 的規則管。
   {
-    files: ["src/components/design-system-settings/AssetHomePrototype.tsx", "src/components/design-system-settings/AssetSalePrototype.tsx"],
+    files: ["src/components/design-system-settings/AssetHomePrototype.tsx", "src/components/design-system-settings/AssetSalePrototype.tsx", "src/components/design-system-settings/AssetMoneyPrototype.tsx", "src/components/design-system-settings/AssetEntryPrototype.tsx", "src/components/design-system-settings/AssetDocsPrototype.tsx", "src/components/design-system-settings/AssetMattersPrototype.tsx"],
     plugins: { rent: rentPlugin },
     rules: { "rent/ds-page-composes-only": ["error", { allowImports: ["@/components/asset-prototype/use-asset-prototype"] }] },
   },

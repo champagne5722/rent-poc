@@ -23,7 +23,8 @@ import {
   type Actor,
   type PracticeActor,
 } from '../helpers/business';
-import { OFFICIAL_ITEM_PROTOTYPES, itemLayoutProblems, itemStyles, officialItemProblems, restoreOldItemRules, unscopeItemRules } from '../helpers/official-items';
+import { PROTOTYPES } from '../../src/lib/design-system/catalog';
+import { NO_ITEM_PROTOTYPES, OFFICIAL_ITEM_PROTOTYPES, itemLayoutProblems, itemStyles, officialItemProblems, restoreOldItemRules, unscopeItemRules } from '../helpers/official-items';
 import { pageShot } from '../helpers/visual-baseline';
 import { visit } from '../helpers/ui';
 
@@ -137,6 +138,23 @@ test('展示站的原型：清單和正式頁一樣是官方元件的值', async
     await restoreOldItemRules(page);
     expect(await officialItemProblems(page), `${path}：自我檢查。把排除條件拿掉之後，量測應該抓到`).not.toEqual([]);
   }
+});
+
+test('展示站的原型：沒有清單的頁真的打開了，而且沒有清單', async () => {
+  test.setTimeout(120_000);
+  const page = operator.page;
+  for (const { path, ready } of NO_ITEM_PROTOTYPES) {
+    await visit(page, path);
+    await expect(page.locator('[data-official]').getByRole('button', { name: ready, exact: true }), path).toBeVisible({ timeout: 60_000 });
+    // 這一頁之後有了清單，這裡會失敗：把它移到 OFFICIAL_ITEM_PROTOTYPES，讓清單的外觀有人量
+    await expect(page.locator('[data-slot="item"]'), `${path}：有清單了，改登記到 OFFICIAL_ITEM_PROTOTYPES`).toHaveCount(0);
+  }
+});
+
+test('資產這組原型的每一頁都登記了有沒有清單', () => {
+  const pages = PROTOTYPES.map((item) => item.href).filter((href) => href.includes('/prototypes/asset-'));
+  const registered = [...OFFICIAL_ITEM_PROTOTYPES, ...NO_ITEM_PROTOTYPES.map((item) => item.path)].map((path) => path.split('?')[0]).filter((path) => path.includes('/prototypes/asset-'));
+  expect(registered.sort()).toEqual(pages.sort());
 });
 
 test('沒有 data-official 的頁（審核台）：清單維持舊外觀', async ({ browser }) => {

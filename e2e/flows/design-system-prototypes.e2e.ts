@@ -1470,8 +1470,258 @@ test('賣掉這棟：押金表格的金額和表頭靠同一條右緣；結果�
   expectNoWrites();
 });
 
-for (const [name, path] of [['資產主頁', ASSET_HOME], ['賣掉這棟', ASSET_SALE]] as const) {
-  for (const query of ['start=managed', 'start=renting', 'start=soon', 'start=none', 'start=waiting', 'start=sold', 'state=empty', 'state=long', 'state=loading', 'state=error']) {
+/* 現金帳、記一筆、文件、正在辦的事（#1834）：和資產主頁同一份假資料。數字的比對在 prototype-asset/daily.test.ts，這裡看操作、焦點與版面 */
+
+const ASSET_MONEY = '/settings/design-system/prototypes/asset-money';
+const ASSET_ENTRY = '/settings/design-system/prototypes/asset-entry';
+const ASSET_DOCS = '/settings/design-system/prototypes/asset-docs';
+const ASSET_MATTERS = '/settings/design-system/prototypes/asset-matters';
+const figureOf = async () => (await page.locator('main').innerText()).match(/([\d,]+)\s元/)?.[1];
+const pickOption = async (label: string, option: string) => {
+  const list = page.getByRole('listbox');
+  await clickUntil(page.getByRole('combobox', { name: label }), list);
+  await list.getByRole('option', { name: option, exact: true }).click();
+  await expect(list).toHaveCount(0);
+};
+const crumb = (name: string) => page.locator('[data-slot="breadcrumb"]').getByRole('link', { name });
+const moneyRow = (text: string) => page.locator('[data-name="all"] tbody tr').filter({ hasText: text });
+
+test('記一筆：滑鼠記支出並附單據，現金帳、主頁與文件一起變；修正與改回來都接得到', async () => {
+  await assetOpen(`${ASSET_HOME}?start=managed`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const before = await figureOf();
+  await assetOpen(`${ASSET_MONEY}?start=managed`);
+  expect(await figureOf()).toBe(before);
+  await clickToUrl(page, page.getByRole('link', { name: '記一筆' }), /asset-entry\?start=managed/);
+  await page.getByRole('textbox', { name: '金額（元）' }).fill('12,000');
+  await pickOption('類別', '持有的支出');
+  await page.getByRole('textbox', { name: '說明（選填）' }).fill('換大門鎖');
+  await page.getByLabel('單據（選填）').setInputFiles({ name: '門鎖單據.pdf', mimeType: 'application/pdf', buffer: Buffer.from('demo') });
+  await clickToUrl(page, page.getByRole('button', { name: '記下來' }), /asset-money\?start=managed/);
+  await expect(assetResult()).toContainText('記好了：換大門鎖');
+  await expect(assetResult()).toBeFocused();
+  await expect(moneyRow('換大門鎖')).toHaveCount(1);
+  const after = await figureOf();
+  expect(Number(before!.replaceAll(',', '')) - Number(after!.replaceAll(',', ''))).toBe(12000);
+
+  // 修正：同一張表單，存好回到現金帳
+  await clickToUrl(page, page.getByRole('link', { name: '修正：換大門鎖' }), /asset-entry\?.*fix=/);
+  await expect(page.getByRole('textbox', { name: '金額（元）' })).toHaveValue('12000');
+  await page.getByRole('textbox', { name: '金額（元）' }).fill('2000');
+  await clickToUrl(page, page.getByRole('button', { name: '存好修正' }), /asset-money/);
+  await expect(assetResult()).toContainText('修正好了');
+  await expect(moneyRow('換大門鎖')).toHaveCount(3);
+  await page.getByRole('button', { name: '記錯了，改回來' }).click();
+  await expect(moneyRow('換大門鎖')).toHaveCount(1);
+  expect(await figureOf()).toBe(after);
+
+  // 走頁內的連結，資料才留著：主頁的數字與文件頁都看得到
+  await clickToUrl(page, crumb('四層透天'), /asset-home/);
+  expect(await figureOf()).toBe(after);
+  await clickUntil(page.getByRole('tab', { name: /^文件/ }), page.getByRole('link', { name: /^看全部/ }));
+  await clickToUrl(page, page.getByRole('link', { name: /^看全部/ }), /asset-docs/);
+  await expect(page.getByRole('row').filter({ hasText: '換大門鎖' })).toHaveCount(1);
+  expectNoWrites();
+});
+
+test('記一筆：只用鍵盤記收入；沒填完時焦點到第一個錯的欄位；存好後可以改回來', async () => {
+  await assetOpen(`${ASSET_ENTRY}?start=managed`);
+  const amountBox = page.getByRole('textbox', { name: '金額（元）' });
+  await expect(async () => {
+    await page.getByRole('button', { name: '記下來' }).press('Enter');
+    await expect(amountBox).toHaveAttribute('aria-invalid', 'true', { timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
+  await expect(amountBox).toBeFocused();
+  await page.keyboard.type('5000');
+  const list = page.getByRole('listbox');
+  for (const [label, option] of [['收到還是付出', '收到'], ['類別', '持有的收入']] as const) {
+    await page.getByRole('combobox', { name: label }).press('Enter');
+    await expect(list).toBeVisible();
+    await expect(async () => {
+      if (!(await list.getByRole('option', { name: option, exact: true }).evaluate((el) => el === document.activeElement))) await page.keyboard.press('ArrowDown');
+      await expect(list.getByRole('option', { name: option, exact: true })).toBeFocused({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+    await page.keyboard.press('Enter');
+    await expect(list).toHaveCount(0);
+  }
+  await page.getByRole('textbox', { name: '說明（選填）' }).focus();
+  await page.keyboard.type('保險理賠');
+  await page.getByRole('button', { name: '記下來' }).press('Enter');
+  await expect(page).toHaveURL(/asset-money/);
+  await expect(assetResult()).toContainText('記好了：保險理賠');
+  await expect(assetResult()).toBeFocused();
+  await page.getByRole('button', { name: '記錯了，改回來' }).press('Enter');
+  await expect(assetResult()).toContainText('改回來了');
+  await expect(moneyRow('保險理賠')).toHaveCount(0);
+  expectNoWrites();
+});
+
+test('文件：鍵盤放一份文件，列在最上面；再拿掉', async () => {
+  await assetOpen(`${ASSET_DOCS}?start=managed`);
+  const put = page.getByRole('button', { name: '放一份文件' });
+  await expect(async () => {
+    if (!(await popup().isVisible())) await put.press('Enter');
+    await expect(popup()).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 40_000 });
+  await popup().getByRole('textbox').first().fill('火險保單');
+  await popup().locator('input[type="file"]').setInputFiles({ name: '火險保單.pdf', mimeType: 'application/pdf', buffer: Buffer.from('demo') });
+  await popup().getByRole('button', { name: '放好' }).press('Enter');
+  await expect(assetResult()).toContainText('「火險保單」放好了');
+  await expect(assetResult()).toBeFocused();
+  await expect(page.locator('[data-name="all"] tbody tr').first()).toContainText('火險保單');
+  await page.getByRole('button', { name: '記錯了，改回來' }).press('Enter');
+  await expect(page.getByRole('row').filter({ hasText: '火險保單' })).toHaveCount(0);
+  expectNoWrites();
+});
+
+/** 鍵盤：焦點放上去按 Enter，直到對話框打開。 */
+const openByKey = async (button: import('@playwright/test').Locator) => {
+  await expect(async () => {
+    if (!(await popup().isVisible())) await button.press('Enter');
+    await expect(popup()).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 40_000 });
+};
+/** 頁首「其他」裡的「改回之前記的」。 */
+const openTakeBack = async (key = false) => {
+  const more = page.locator('main').getByRole('button', { name: /^其他：/ }).first();
+  const item = page.getByRole('menuitem', { name: '改回之前記的' });
+  if (key) {
+    await more.press('Enter');
+    await item.press('Enter');
+  } else {
+    await clickUntil(more, item);
+    await item.click();
+  }
+  await expect(popup()).toContainText('要改回哪一件？');
+};
+
+test('同一筆賣價：先在現金帳記過，再記簽約與過戶，只算一次，兩列都看得到', async () => {
+  await assetOpen(`${ASSET_ENTRY}?start=managed`);
+  await page.getByRole('textbox', { name: '金額（元）' }).fill('46,800,000');
+  await pickOption('收到還是付出', '收到');
+  await pickOption('類別', '賣出');
+  await page.getByRole('textbox', { name: '說明（選填）' }).fill('賣價');
+  await clickToUrl(page, page.getByRole('button', { name: '記下來' }), /asset-money\?start=managed/);
+  const left = await figureOf();
+  await clickToUrl(page, crumb('四層透天'), /asset-home/);
+  await clickToUrl(page, page.getByRole('link', { name: '賣掉這棟' }), /asset-sale/);
+  await clickUntil(page.getByRole('button', { name: '記下簽了買賣合約' }), popup());
+  await expect(popup().getByRole('textbox', { name: /賣價/ })).toHaveValue(/46,?800,?000/);
+  await expect(popup()).toContainText('現金帳記過 46,800,000');
+  await popup().getByRole('button', { name: '記下來' }).click();
+  await expect(assetResult()).toContainText('簽了買賣合約');
+  await openByKey(page.getByRole('button', { name: '記下過戶' }).first());
+  await popup().getByRole('button', { name: '記下過戶' }).press('Enter');
+  await expect(assetResult()).toContainText('所有權移轉登記');
+  await clickToUrl(page, crumb('四層透天'), /asset-home/);
+  await clickUntil(page.getByRole('tab', { name: /^現金帳/ }), page.getByRole('link', { name: /^收入$/ }));
+  await clickToUrl(page, page.getByRole('link', { name: /^收入$/ }), /asset-money\?.*tab=in/);
+  expect(await figureOf()).toBe(left);
+  await expect(page.locator('main')).not.toContainText('93,600,000');
+  await clickUntil(page.getByRole('tab', { name: /^每一筆/ }), moneyRow('同一筆，只算一次'));
+  await expect(moneyRow('賣價')).toHaveCount(2);
+  expectNoWrites();
+});
+
+test('撤回的路：拿掉一筆、換頁放了別的文件，回來仍能只還原那一件（滑鼠）', async () => {
+  await assetOpen(`${ASSET_MONEY}?start=managed`);
+  const before = await figureOf();
+  await clickUntil(page.getByRole('button', { name: /^看全部/ }), moneyRow('房屋稅').first());
+  const row = moneyRow('房屋稅').filter({ has: page.getByRole('button', { name: /^其他/ }) }).first();
+  await clickUntil(row.getByRole('button', { name: /^其他/ }), page.getByRole('menuitem', { name: '拿掉這一筆' }));
+  await page.getByRole('menuitem', { name: '拿掉這一筆' }).click();
+  await popup().getByRole('button', { name: '拿掉這一筆' }).click();
+  await expect(assetResult()).toContainText('拿掉了');
+  expect(await figureOf()).not.toBe(before);
+  await clickToUrl(page, crumb('四層透天'), /asset-home/);
+  await clickUntil(page.getByRole('tab', { name: /^文件/ }), page.getByRole('link', { name: /^看全部/ }));
+  await clickToUrl(page, page.getByRole('link', { name: /^看全部/ }), /asset-docs/);
+  await clickUntil(page.getByRole('button', { name: '放一份文件' }), popup());
+  await popup().getByRole('textbox').first().fill('火險保單');
+  await popup().locator('input[type="file"]').setInputFiles({ name: '火險保單.pdf', mimeType: 'application/pdf', buffer: Buffer.from('demo') });
+  await popup().getByRole('button', { name: '放好' }).click();
+  await expect(assetResult()).toContainText('「火險保單」放好了');
+  await clickToUrl(page, crumb('四層透天'), /asset-home/);
+  await clickUntil(page.getByRole('tab', { name: /^現金帳/ }), page.getByRole('link', { name: /^收入$/ }));
+  await clickToUrl(page, page.getByRole('link', { name: /^收入$/ }), /asset-money/);
+  await page.getByRole('tab', { name: /^每一筆/ }).click();
+  await clickUntil(page.getByRole('button', { name: /^看全部/ }), moneyRow('房屋稅').first());
+  await clickUntil(page.getByRole('button', { name: /^改回來：房屋稅/ }), popup());
+  await popup().getByRole('button', { name: '改回來' }).click();
+  await expect(assetResult()).toContainText('改回來了');
+  expect(await figureOf()).toBe(before);
+  await clickToUrl(page, crumb('四層透天'), /asset-home/);
+  await clickUntil(page.getByRole('tab', { name: /^文件/ }), page.getByRole('link', { name: /^看全部/ }));
+  await clickToUrl(page, page.getByRole('link', { name: /^看全部/ }), /asset-docs/);
+  await expect(page.getByRole('row').filter({ hasText: '火險保單' })).toHaveCount(1);
+  expectNoWrites();
+});
+
+test('撤回的路：收到代管交來的錢，換頁回來在正在辦的事與頁首都改得回來（鍵盤）', async () => {
+  await assetOpen(`${ASSET_MATTERS}?start=managed`);
+  const got = page.getByRole('button', { name: /記下收到 20,000 元/ });
+  const record = async () => {
+    await openByKey(got);
+    await popup().getByRole('button').last().press('Enter');
+    await expect(got).toHaveCount(0);
+    await clickToUrl(page, crumb('四層透天'), /asset-home/);
+    await page.goBack();
+    await expect(page).toHaveURL(/asset-matters/);
+    await expect(got).toHaveCount(0);
+  };
+  await record();
+  await openByKey(page.getByRole('button', { name: /^改回來：/ }));
+  await popup().getByRole('button', { name: '改回來' }).press('Enter');
+  await expect(got).toHaveCount(1);
+  await expect(assetResult()).toBeFocused();
+  await record();
+  await openTakeBack(true);
+  await popup().getByRole('button', { name: '改回來' }).press('Enter');
+  await expect(got).toHaveCount(1);
+  expectNoWrites();
+});
+
+test('現金帳選期間：2027 年 1 月剩 40,000 元，頁首、拆項與每一筆一起變；換頁籤不會跑掉', async () => {
+  await assetOpen(`${ASSET_MONEY}?start=managed`);
+  const all = await figureOf();
+  await expect(page.getByRole('combobox', { name: '期間' })).toContainText('持有至今');
+  await pickOption('期間', '2027 年 1 月');
+  await expect(page).toHaveURL(/period=2027-01/);
+  await expect(page.locator('main')).toContainText('2027 年 1 月，收入扣掉支出');
+  expect(await figureOf()).toBe('40,000');
+  await expect(page.locator('[data-name="ledger"]')).toContainText('42,000');
+  await expect(page.locator('[data-name="all"] tbody tr')).toHaveCount(3);
+  await page.getByRole('tab', { name: /^收入/ }).click();
+  await expect(page).toHaveURL(/period=2027-01.*tab=in|tab=in.*period=2027-01/);
+  // 鍵盤換回持有至今，停在同一個頁籤
+  await page.getByRole('combobox', { name: '期間' }).press('Enter');
+  const first = page.getByRole('option', { name: '持有至今' });
+  await expect(first).toBeVisible();
+  await expect(async () => {
+    await page.keyboard.press('Home');
+    await expect(first).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await page.keyboard.press('Enter');
+  await expect(page).not.toHaveURL(/period=/);
+  await expect(page.getByRole('tab', { name: /^收入/ })).toHaveAttribute('aria-selected', 'true');
+  expect(await figureOf()).toBe(all);
+  expectNoWrites();
+});
+
+test('正在辦的事：走到賣掉這棟再回來，是同一個起點', async () => {
+  await assetOpen(`${ASSET_MATTERS}?start=waiting`);
+  await clickToUrl(page, page.locator('[data-name="doing"]').getByRole('link').first(), /asset-sale\?start=waiting/);
+  await page.goBack();
+  await expect(page).toHaveURL(/asset-matters\?start=waiting/);
+  await expect(page.getByRole('heading', { level: 1, name: '正在辦的事' })).toBeVisible();
+  await clickToUrl(page, crumb('四層透天'), /asset-home\?start=waiting/);
+  expectNoWrites();
+});
+
+const ASSET_QUERIES = ['start=managed', 'start=renting', 'start=soon', 'start=none', 'start=waiting', 'start=sold', 'state=empty', 'state=long', 'state=loading', 'state=error'];
+const ENTRY_QUERIES = ['start=managed', 'start=sold', 'state=long', 'state=loading', 'state=error', 'state=invalid', 'state=submitting', 'state=failed'];
+for (const [name, path, queries] of [['資產主頁', ASSET_HOME, ASSET_QUERIES], ['賣掉這棟', ASSET_SALE, ASSET_QUERIES], ['現金帳', ASSET_MONEY, ASSET_QUERIES], ['記一筆', ASSET_ENTRY, ENTRY_QUERIES], ['文件', ASSET_DOCS, ASSET_QUERIES], ['正在辦的事', ASSET_MATTERS, ASSET_QUERIES]] as const) {
+  for (const query of queries) {
     test(`${name}（${query}）：1280 與 1440 寬不破版、主要按鈕至多一顆、無障礙檢查通過`, async () => {
       for (const width of [1440, 1280]) {
         await page.setViewportSize({ width, height: 800 });
