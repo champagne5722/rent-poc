@@ -96,7 +96,7 @@ describe('現有的原型通過官方元件的允許名單', () => {
     ruleFilter: ({ ruleId }) => ruleId === 'rent/ds-prototype-style',
     overrideConfig: { files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: false } } },
   });
-  const PAGES = ['asset-home', 'asset-sale'].map((name) => `src/app/settings/design-system/prototypes/${name}/page.tsx`);
+  const PAGES = ['asset-home', 'asset-sale', 'asset-money', 'asset-entry', 'asset-docs', 'asset-matters'].map((name) => `src/app/settings/design-system/prototypes/${name}/page.tsx`);
 
   it('資產主頁、賣掉這棟與展示站用到的每個檔都是零違反', async () => {
     for (const page of PAGES) expect(files).toContain(page);
@@ -177,6 +177,10 @@ describe('放行名單', () => {
     expect(extra).toEqual({
       'AssetHomePrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
       'AssetSalePrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
+      'AssetMoneyPrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
+      'AssetEntryPrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
+      'AssetDocsPrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
+      'AssetMattersPrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
       'PaperConfirmPrototype.tsx': ['@/components/paper-confirm/PrototypeFlow'],
       'SignatureEditorPrototype.tsx': ['@/components/signature-editor/SignatureEditorDemo'],
     });

@@ -14,6 +14,14 @@ export const OFFICIAL_ITEM_PROTOTYPES: readonly string[] = [
   '/settings/design-system/prototypes/case-owner-view?who=owner&way=1&phase=before',
   '/settings/design-system/prototypes/asset-home?start=managed',
   '/settings/design-system/prototypes/asset-sale',
+  '/settings/design-system/prototypes/asset-money',
+  '/settings/design-system/prototypes/asset-docs',
+  '/settings/design-system/prototypes/asset-matters',
+];
+
+/** 展示站裡沒有清單的原型頁：整頁是表單。ready 是打開後一定看得到的主要按鈕，用來確認頁面真的打開了。 */
+export const NO_ITEM_PROTOTYPES: readonly { path: string; ready: string }[] = [
+  { path: '/settings/design-system/prototypes/asset-entry', ready: '記下來' },
 ];
 
 /** 修改前後差在這段排除條件。 */
