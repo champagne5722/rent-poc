@@ -35,6 +35,26 @@ export const docAct = (ui: Ui, d: any): Act => ({
   name: `看內容：${d.name}`,
   ask: () => ({ title: d.name, text: `${d.date}，${docAbout(ui.s, d).text}`, lines: linesOfDoc(ui.s, d), ok: '看完了', cancel: d.own ? '拿掉這份' : undefined, view: true, onCancel: d.own ? () => void ui.act([{ type: 'dropDoc', id: d.id }], `「${d.name}」拿掉了。`) : undefined, go: () => '' }),
 });
+/** 文件頁的「放一份文件」：多問一欄和什麼有關。 */
+export const putDocAny = (ui: Ui): Act => {
+  const { s } = ui;
+  const cases = s.cases as Case[];
+  return {
+    label: '放一份文件',
+    ask: () => ({
+      title: '放一份文件',
+      text: '會一直跟著這間房子。單據請附在現金帳的那一筆。',
+      fields: [
+        { id: 'name', label: '這是什麼', kind: 'text', placeholder: '例如：火險保單' },
+        { id: 'file', label: '檔案', kind: 'file' },
+        ...(cases.length ? [{ id: 'about', label: '和什麼有關', kind: 'select' as const, options: [{ value: 'asset', label: s.asset.name }, ...cases.map((c) => ({ value: c.id as string, label: caseName(s, c) + (c.who && c.type !== 'sale' ? `，${c.who}` : '') }))] }] : []),
+      ],
+      init: { about: 'asset' },
+      ok: '放好',
+      go: (v) => ui.act([{ type: 'putDoc', name: v.name, file: v.file, ...(v.about === 'asset' ? { on: 'asset' } : { on: 'case', onId: v.about }) }], `「${v.name}」放好了。`),
+    }),
+  };
+};
 export const putDoc = (ui: Ui, on: 'asset' | 'case', onId?: string): Act => ({
   label: '放一份文件',
   ask: () => ({
