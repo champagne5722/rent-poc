@@ -206,7 +206,7 @@ export interface Todo {
   more: Act[];
   units: string[];
 }
-/** 要處理的事。順序：過期的，輪到你做的，空著的（空越久越前面），快到期的（越近越前面）。 */
+/** 要處理的事。順序：過期的，輪到你做的，快到期的（越近越前面）。沒有人用的不列：單位表已經寫空了幾天，也能從那一列出租（#1834）。 */
 export function todosOf(ui: Ui): Todo[] {
   const { s } = ui;
   if (s.transfer) return [];
@@ -244,7 +244,6 @@ export function todosOf(ui: Ui): Todo[] {
   if (saleOf(s)) push(2, 1, { key: 'sale', units: [], title: `${label(s, s.units.map((u: any) => u.id))}：簽了買賣合約，等過戶`, detail: '過戶之後，回來記下日期。', main: { label: '繼續辦', name: `繼續辦：${label(s, s.units.map((u: any) => u.id))}出售`, href: PATH.sale }, more: [] });
   for (const i of all) {
     if (i.kind === 'lendLate') push(0, daysTo(s, i.to!), { key: i.id, units: [i.id], title: cj(`${i.name}${i.who}過了期限還沒還`), detail: `借到 ${i.to}`, main: unitActs(ui, i).lendOut, more: [unitActs(ui, i).longer] });
-    if (i.kind === 'empty' && !selling(s) && !i.going && !s.cases.some((c: Case) => c.type === 'lease' && c.units.includes(i.id) && stepOf(s, c) === 'settle')) push(3, daysTo(s, i.since!), { key: i.id, units: [i.id], title: cj(`${i.name}沒有人用`), detail: cj(i.line.replace('沒有人用，', '')), main: unitDo(ui, i).main!, side: unitDo(ui, i).side, more: unitDo(ui, i).more });
   }
   return list.sort((a, b) => a.rank - b.rank || a.day - b.day);
 }

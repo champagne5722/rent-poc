@@ -36,6 +36,8 @@ function Control({ field, id, value, invalid, describedBy, disabled, onChange, o
       return <Textarea {...common} rows={field.rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
     case 'number':
       return <Input {...common} type="number" inputMode="decimal" min={field.min} max={field.max} step={field.step ?? 'any'} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
+    case 'file':
+      return <Input {...common} type="file" onChange={(e) => onChange(e.target.files?.[0]?.name ?? '')} onBlur={onBlur} />;
     case 'text':
       return <Input {...common} inputMode={field.inputMode} maxLength={field.maxLength} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
     case 'select': {
