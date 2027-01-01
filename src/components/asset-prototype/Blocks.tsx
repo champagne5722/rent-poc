@@ -7,8 +7,10 @@ import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
 import { Badge } from '@/components/reui/official/ui/badge';
 import { Button } from '@/components/reui/official/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/reui/official/ui/collapsible';
+import { Field, FieldLabel } from '@/components/reui/official/ui/field';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/official/ui/empty';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/reui/official/ui/item';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/official/ui/select';
 import { Separator } from '@/components/reui/official/ui/separator';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
 import type { Act, Ui } from '@/lib/design-system/prototype-asset/ui';
@@ -16,7 +18,7 @@ import { sectionsOf, split, type Block, type Cell, type Heed, type Line, type Mo
 import { ActButton, MoreMenu } from './ActButton';
 import Basis from './Basis';
 
-// 兩頁共用的區塊。全部用官方元件，樣子由元件的 variant 與 size 決定；這裡只排版，不寫顏色、字級與尺寸的值。
+// 資產這一組頁共用的區塊。全部用官方元件，樣子由元件的 variant 與 size 決定；這裡只排版，不寫顏色、字級與尺寸的值。
 
 export interface Tools {
   ui: Ui;
@@ -150,8 +152,9 @@ function LeadBlock({ ui, link, block }: Tools & { block: Extract<Block, { kind: 
 /* ---------- 要知道 ---------- */
 function HeedLine({ ui, link, heed }: Tools & { heed: Heed }) {
   return (
-    <Collapsible asChild>
-      <Item role="listitem" size="sm" variant="outline">
+    // 清單列在外層：順序反過來，data-slot 會變成 collapsible，清單外觀的量測認不到這一列
+    <Item asChild role="listitem" size="sm" variant="outline">
+      <Collapsible>
         <ItemContent className="min-w-0 basis-60">
           <ItemTitle className="line-clamp-none">{heed.lead}</ItemTitle>
           <ItemDescription className="line-clamp-none">{heed.text}</ItemDescription>
@@ -176,8 +179,8 @@ function HeedLine({ ui, link, heed }: Tools & { heed: Heed }) {
           )}
           {heed.act && <ActButton ui={ui} link={link} act={heed.act} variant="ghost" />}
         </ItemActions>
-      </Item>
-    </Collapsible>
+      </Collapsible>
+    </Item>
   );
 }
 
@@ -199,9 +202,13 @@ function CellBody({ cell, link }: { cell: Cell; link: Tools['link'] }): ReactNod
     </span>
   );
 }
-const cellClass = (cell: Cell, right?: boolean) => (right ? 'text-right tabular-nums' : typeof cell === 'object' && 'strong' in cell ? undefined : 'whitespace-normal');
+/** 短的字（日期、類別、單位）不折行，長的才折，旁邊很長的說明不會把日期擠成兩行。 */
+const SHORT = 14;
+const cellClass = (cell: Cell, right?: boolean) => (right ? 'text-right tabular-nums' : textOf(cell).length > SHORT ? 'whitespace-normal' : undefined);
 function Grid({ ui, link, block }: Tools & { block: Extract<Block, { kind: 'table' }> }) {
-  const { columns, rows, footer } = block;
+  const { columns, rows, footer, first, per = '筆' } = block;
+  const [all, setAll] = useState(false);
+  const long = first !== undefined && rows.length > first;
   // 這張表的每一列都沒有事可做時，不留一個空的欄位，金額才會靠到最右邊
   const hasActs = (row: Row) => !!row.acts && Object.values(split(row.acts)).some((list) => list.length > 0);
   const acts = rows.some(hasActs);
@@ -215,7 +222,7 @@ function Grid({ ui, link, block }: Tools & { block: Extract<Block, { kind: 'tabl
       {acts && <TableCell>{row.acts && <div className="flex justify-end gap-2">{<RowActs ui={ui} link={link} acts={row.acts} name={row.name} main="ghost" variant="ghost" />}</div>}</TableCell>}
     </TableRow>
   );
-  return (
+  const table = (
     <Table data-name={block.name}>
       <TableHeader>
         <TableRow>
@@ -231,7 +238,7 @@ function Grid({ ui, link, block }: Tools & { block: Extract<Block, { kind: 'tabl
           )}
         </TableRow>
       </TableHeader>
-      <TableBody>{rows.map(body)}</TableBody>
+      <TableBody>{(long && !all ? rows.slice(0, first) : rows).map(body)}</TableBody>
       {footer && (
         <TableFooter>
           <TableRow>
@@ -244,6 +251,16 @@ function Grid({ ui, link, block }: Tools & { block: Extract<Block, { kind: 'tabl
         </TableFooter>
       )}
     </Table>
+  );
+  if (!long) return table;
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {table}
+      {/* 按鈕按了之後還在，鍵盤的焦點才不會掉 */}
+      <Button variant="outline" aria-expanded={all} onClick={() => setAll(!all)}>
+        {all ? `只看前 ${first} ${per}` : `看全部 ${rows.length} ${per}`}
+      </Button>
+    </div>
   );
 }
 
@@ -304,6 +321,35 @@ const Nothing = ({ text }: { text: string }) => (
   </Empty>
 );
 
+/** 選一個範圍，整頁的數字跟著變。選的寫在網址上，看的是哪個頁籤也留著。 */
+function Pick({ ui, block }: { ui: Ui; block: Extract<Block, { kind: 'pick' }> }) {
+  const id = useId();
+  const go = (value: string) => {
+    const href = block.href(value);
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    ui.move(tab ? `${href}${href.includes('?') ? '&' : '?'}tab=${tab}` : href);
+  };
+  return (
+    <Field orientation="horizontal" className="w-fit">
+      <FieldLabel htmlFor={id}>{block.label}</FieldLabel>
+      <Select value={block.value} onValueChange={go}>
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectGroup>
+            {block.options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
 /** 分區開頭：標題、一句說明、右邊的次要動作。 */
 function Head({ ui, link, block }: Tools & { block: Extract<Block, { kind: 'head' }> }) {
   const { title, note, acts = [], menu = [] } = block;
@@ -352,6 +398,8 @@ function BlockView({ ui, link, block }: Tools & { block: Block }) {
       ) : (
         <Grid ui={ui} link={link} block={block} />
       );
+    case 'pick':
+      return <Pick ui={ui} block={block} />;
     case 'head':
       return <Head ui={ui} link={link} block={block} />;
     case 'facts':
@@ -407,14 +455,15 @@ export function TabBlocks({ ui, link, blocks }: Tools & { blocks: readonly Block
   );
 }
 
-/** 頁首右端的次要動作。 */
-export function HeadActs({ ui, link, acts, menu }: Tools & { acts: readonly Act[]; menu: readonly Act[] }) {
+/** 頁首右端的動作：次要的在前，這一頁的主要動作在最右邊。 */
+export function HeadActs({ ui, link, acts, menu, primary }: Tools & { primary?: Act; acts: readonly Act[]; menu: readonly Act[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {acts.map((act) => (
         <ActButton key={act.label} ui={ui} link={link} act={act} />
       ))}
       <MoreMenu ui={ui} acts={menu} of="這一頁" />
+      {primary && <ActButton ui={ui} link={link} act={primary} variant="default" />}
     </div>
   );
 }
