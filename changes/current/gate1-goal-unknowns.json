@@ -35,13 +35,13 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "Google Gemini 4 Neon",
       "basis": "git diff origin/dev 只有 docs/、PRODUCT.md 與 changes/。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "Google Gemini 4 Neon",
       "basis": "沒有改產品畫面；操作手冊的說明變了。"
     },
     "new_flow_usability": {
@@ -69,7 +69,7 @@
   ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "Google Gemini 4 Neon",
     "four_roles": {
       "frontline_opponent": "手冊標了很多「還沒上線」，功能做完後沒有人回來拿掉，手冊會再次過時。處置：#1769 的驗收條件已寫明要同步改手冊，其他票靠對照表的缺口提醒。",
       "extreme_edge_tester": "對照表的備註引用 ADR-0126 的條號，這份決策紀錄改過很多次，再改時備註會變成舊說法。處置：2026-12-29 已照併入 dev 的最終版逐條重對並改寫；備註都寫出條號，改的人搜得到。PR 1715、1716 的程式還是舊做法，票上已寫明。",
@@ -88,7 +88,7 @@
         "options_ab_and_recommendation": "A（採用）：備註寫出條號，改決策紀錄的人搜條號一起改。B：備註不引條號，讀的人要自己找依據。PR 1749 已在 2026-12-29 先併入 dev，這張已照最終版重對。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "審查者 2027-01-02（台灣時間）對 61108fda 複核四角評估與兩個未知：（1）核對期限的程式 business-days.ts 實際由產權審核與經理人審核共用，不只謄本，#1795 開工時兩邊的說明要一起改；（2）備註引用 ADR-0126 條號會漂移，屬真實的殘餘風險，建議補自動檢查；（3）#1571、#1594、#1602、#1614、#1736 還沒寫同步改手冊的驗收條件；（4）只讀程式、沒開畫面確實有盲點，終止委託與發起退租的步驟順序和新頁不同；（5）併入前仍必須取得使用者對第一階段範圍與主控決定的確認。原文第四節：https://github.com/champagne5722/rent-poc/pull/1778#issuecomment-8287971922"
   }
 }
