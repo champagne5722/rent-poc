@@ -11,7 +11,7 @@ import { proxyResubmitTimer } from '@/lib/jobs/timers/proxy-resubmit';
 import { actAsAccount, jsonRequest, json, ownerAccount, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '@/lib/mandate-requests/test-kit';
 import { row, roster } from '@/lib/ownership/outcome-cases';
 import { advanceOwnership, createPropertyAt } from '@/lib/ownership/test-kit';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAsContext } from '@/lib/pg/route-test-kit';
 import { auditActionsOf, codeCtx, confirmBody, createProxy, idCtx, requestRow, shape, type ProxyCreated } from './test-kit';
 import { resubmitProxyRequestsAfterDecision } from './resubmit-after-decision';

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { membershipLostResponse } from '@/lib/authorize';
 import { terminateMandate, writeAsHostOrMember, type TerminatedBy } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { requestContext } from '@/lib/current-request-context';
@@ -30,7 +31,11 @@ function stateDenialResponse(parsed: ParsedTerminateReason): Response {
   return parsed.ok ? wrongState() : jsonError(400, parsed.message);
 }
 
-export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
+export async function POST(request: NextRequest, ctx: CaseRouteCtx): Promise<Response> {
+  return post(request, ctx).catch(membershipLostResponse);
+}
+
+async function post(request: NextRequest, { params }: CaseRouteCtx): Promise<Response> {
   const caseId = await caseIdOf(params);
   if (!caseId) return caseNotFound();
   const parsed = parseTerminateReason(await readJson(request));

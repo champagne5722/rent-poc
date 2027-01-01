@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openCaseLedger } from '@/lib/case-ledger';
 import type { Actor, MovableEnv } from '@/lib/movables/movable-test-env';
 import { registerPaymentAccount } from '@/lib/payment-accounts';
+import { signCaseContract } from '@/lib/pg/signed-contract-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { confirmReceipt } from './confirm-receipt';
 import { reverseJournal } from './post';
@@ -23,11 +24,17 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
 
     /** 業者主辦、已開帳務的案件。成員的關係由呼叫端給。 */
     async function openedCase(caseKind: 'master_lease' | 'lease' | 'sublease', members: Array<[Actor, string]>): Promise<string> {
-      const caseId = await env.kit.seedCase(null, (await env.ownerUnit()).unitId, { caseKind, state: 'active' });
+      const { unitId } = await env.ownerUnit();
+      // 包租案件來自已接受的申請：出租人才是屋主本人（migration 0610）。沒有來源申請的包租案件，出租人照員工關係處理
+      const requestId = caseKind === 'master_lease' ? await env.kit.seedRequest('accepted', [unitId], { kind: 'master_lease' }) : null;
+      const caseId = await env.kit.seedCase(requestId, unitId, { caseKind, state: 'active' });
       for (const [actor, relation] of members) {
         await env.ownerQuery('INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)', [newUlid(), env.practice.orgId, caseId, actor.partyId, relation], env.practice.orgId);
       }
-      await env.as(env.practice, (tx) => openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 }));
+      await env.as(env.practice, async (tx) => {
+        await signCaseContract(tx, caseId, { kind: caseKind });
+        await openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });
+      });
       return caseId;
     }
 

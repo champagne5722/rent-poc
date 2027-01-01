@@ -9,13 +9,16 @@
 // - 冪等：同一個 (source, externalId) 只入帳一次。重送時內容相同回傳原本那筆（duplicate: true），內容不同回 idempotency_conflict。
 // - 通知的 email 要等交易提交後，才用 result.notices 呼叫 dispatchNotificationEmail。
 //
-// 序列化：先鎖案件的押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
+// 序列化：先鎖案件列（lockCase，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
+// 鎖案件是為了和取消應收期別依序進行：配置在鎖內計算，不會落在正要取消的期別上；取消也不會漏掉還沒提交的配置。
+// 順序固定是案件、押金台帳（規則在 README 的「鎖的順序」，lock-order.guard.test.ts 守住）。
 // 兩個同時送出的相同請求，後到的等前一筆提交，看到去重鍵已存在而回傳原本那筆。
 // 配置在鎖內計算，所以不會有兩筆入帳同時配給同一個期別而超配。
 
 import { appendAudit } from '../audit';
 import { linkedMandateCaseId, notifyMandators } from '../case-ledger/mandator';
 import { listPeriods } from '../case-ledger/reads';
+import { lockCase } from '../case-store/case-lock';
 import type { StatutoryCaseKind } from '../cases';
 import { evaluateHolderRule, type BusinessType, type HolderKind } from '../deposit-rules';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '../labels/case-ledger-labels';
@@ -26,6 +29,7 @@ import type { NotifyReceipt } from '../notifications';
 import { allocateReceipt, type AllocationDraft, type ReceivablePeriod } from '../receivables';
 import { isValidEffectiveDate } from './header';
 import { postJournal } from './post';
+import { refuseReceipt } from './receipt-guards';
 import { RECEIPT_PURPOSES, RECEIPT_SOURCES } from './receipt-types';
 import type {
   ConfirmReceiptFailure,
@@ -109,6 +113,9 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   const facts = found.rows[0];
   if (!facts) return fail({ code: 'case_not_found' });
 
+  // 鎖住案件（#1784）：和取消應收期別、結案同一把鎖。下面讀期別與配置都在這把鎖之後，看到的是對方提交後的樣子
+  await lockCase(tx, candidate.caseId);
+
   // 序列化同一案件的入帳。押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
   const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
   if (!ledger.rows[0]) return fail({ code: 'ledger_not_open' });
@@ -119,6 +126,10 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
+
+  // 入帳日與押金金額填錯時擋下（#1721）。在押金台帳的鎖內判斷；重送已成功的那一筆在上面就回去了，不受影響
+  const refused = await refuseReceipt(tx, candidate);
+  if (refused) return fail(refused);
 
   // 收款帳戶：屬於本組織、啟用中，而且這件案件能用（換過手時是接手的組織登錄的，或這件案件用過的）。同時對帳戶列加共享鎖，持有人鎖定不會被競態繞過
   const usable = await assertPaymentAccountsInOrg(tx, [candidate.paymentAccountId], { caseId: candidate.caseId });

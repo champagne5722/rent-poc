@@ -74,6 +74,17 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 
 重命令有五種：vitest、eslint、tsc、`next dev`、`next build`。直接執行它們會被專案的 PreToolUse hook 擋下（`.claude/settings.json`，判斷邏輯在 `scripts/hooks/guard-heavy.mjs`）。被擋時，訊息會寫出正確的命令。
 
+雲端工作階段裡，走 `PermissionRequest` 事件的允許詢問（包含改 `.claude/` 的設定檔）由 `scripts/hooks/no-human-prompt.mjs` 自動拒絕並說明怎麼繼續。它只拒絕、不放行；本機與 `AskUserQuestion`、`ExitPlanMode` 不受影響。有人正在看那個雲端對話時也一樣拒絕，需要人允許的事改在本機做。
+
+它管不到、仍會停下來問人的情況（依[官方設定文件](https://code.claude.com/docs/en/settings)與 [hook 文件](https://code.claude.com/docs/en/hooks)）：
+
+- 工作階段有第二個 repo（開始時就有或中途加入），或是專案的雲端討論串：repo 的 hook 不會讀。
+- 沙盒指令的網路許可：不走這個事件。
+- 找不到 node 或腳本、腳本出錯、逾時：沒有輸出，回到原本的允許流程，不會放行。
+- 有其他程式代替使用者回答允許時（例如 Agent SDK 的宿主）：兩邊誰先回答就算誰的。
+
+是不是雲端、專案在哪裡，都看 Claude Code 給的環境變數（名稱在腳本裡）。本機若自己設成雲端，也會被拒絕。
+
 | 要做的事 | 命令 | 成本 |
 |---|---|---|
 | 完整測試 | `npm test` | 4 GB |
@@ -361,6 +372,7 @@ docker stop rentpoc-pg-verify
 - 新的選單項目：新增 `src/lib/nav/<模組>.ts`，在彙總檔 `src/lib/nav.ts` 登記。新的 key 要在 `src/components/AppShell.tsx` 的 `NAV_ICONS` 補 icon。
 - 新的後台頁面：在 `src/lib/ui-structure/route-registry.mjs` 登記版型，並在 `src/lib/ui-structure/page-subjects.mjs` 登記主角（這一頁在看或在處理的東西）。同一個主角已有同一種頁面（列表、詳情、建立）時沿用，不得新增。例外的規則見 `page-subjects.mjs` 的註解。缺登記或有第二頁時 `page-subjects.guard.test.ts`（G7）失敗。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
+- 開交易（議題 #1789）：有人在操作的動作一律用人員脈絡（`toDbContext(rc)`，流程函式用 `memberContext(actor)`，行為者要帶請求當下的角色），交易開頭會確認成員資格與角色。不確認成員資格的交易只能用 `src/lib/pg/with-tx.ts` 的明確入口（`systemWork`、`unattendedOrg`、`joiningOrg`、`ownSession`、`settledWork`），並在 `src/lib/pg/org-membership.guard.test.ts` 登記檔案與理由；自己寫脈絡的常值編不過。分成好幾個交易的動作，第一個交易用人員脈絡，它提交之後的結果寫回才用 `settledWork`。測試直接準備資料用 `src/lib/pg/test-tx.ts` 的 `withTx`，正式程式不得引用測試檔。
 - 案件範圍的寫入：案件成員用 `withCaseMemberTx`，接手的組織用 `withCaseHandlerTx`（ADR-0122）。見 `src/lib/cases/README.md`。
 - 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
 - migration 的編號規則（ADR-0111 之後）：

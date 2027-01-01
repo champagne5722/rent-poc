@@ -1,0 +1,55 @@
+/* 看板的樣式入口：值全部來自後台設計系統（theme-official.css），這裡只接上 Tailwind 與少數看板專用的排版。 */
+@import 'tailwindcss' source(none);
+@import 'tw-animate-css';
+@import '../../../src/components/reui/shadcn-tailwind.css';
+@import '../../../src/components/reui/theme-official.css';
+
+@source './';
+@source '../../../src/components/reui/official/ui';
+@source '../../../src/components/reui/blocks/tasks/status-tag.tsx';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--official-font);
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-success: var(--success); --color-warning: var(--warning); --color-idle: var(--checkbox-border);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary); --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border); --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) * 0.6); --radius-md: calc(var(--radius) * 0.8); --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4); --radius-2xl: calc(var(--radius) * 1.8); --radius-3xl: calc(var(--radius) * 2.2); --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* 成功與警示的顏色（--success、--warning 與淺底、邊框）由 ../page.mjs 從後台的 theme-linear.css 取來，不在這裡抄值 */
+:root {
+  --dg-all: var(--success);
+}
+[data-slot='badge'][data-tone='success'] { color: var(--success); background: var(--success-subtle); border-color: var(--success-border); }
+[data-slot='badge'][data-tone='warning'] { color: var(--warning); background: var(--warning-subtle); border-color: var(--warning-border); }
+
+/* Tailwind 的邊線預設是文字色；官方元件都假設它是 --border */
+@layer base { *, ::before, ::after { border-color: var(--border); } }
+
+/* 對話框後面只壓暗、不模糊：模糊會讓視線先落在背景上。官方元件檔不改，和官方不同的地方寫在這裡 */
+[data-slot='dialog-overlay'] { backdrop-filter: none; }
+
+html, body, #root { height: 100%; }
+body { font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+[data-row] { scroll-margin-block: 4rem; }
+
+/* 圖用原寸，不跟著視窗縮放，字級才會和頁面一樣 */
+.dg-wrap svg { width: 60rem; max-width: none; height: auto; display: block; }
+.dg-node { cursor: pointer; outline: none; }
+.dg-node:hover .dg-box { fill: var(--muted); }
+.dg-node:focus-visible .dg-box { stroke: var(--foreground); stroke-width: 2.5; }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

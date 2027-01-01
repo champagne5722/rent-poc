@@ -3,7 +3,7 @@ import { appendAudit } from '../audit';
 import { termOverlapRefusalOf } from '../case-term-overlap';
 import { buildObjectKey, parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { jsonError } from '../http';
-import type { OrgContext, OrgTx } from '../pg/with-tx';
+import { settledWork, systemWork, type OrgContext, type OrgTx } from '../pg/with-tx';
 import { OrgContextRequired, Unauthenticated } from '../request-context';
 import { CONTRACT_FILE_KINDS, CONTRACT_FILE_LABELS } from '../types';
 import type { ContractFileKind } from '../types';
@@ -35,6 +35,7 @@ import {
 } from './outbox';
 import { explainResendError, isMailFailed, isRateLimited } from './resend-errors';
 import { assertClock, dbNow } from '../pg/clock';
+import { newUlid } from '../pg/ulid';
 import { advanceProgress, normalizeEmail, type ProgressOutcome } from './progress';
 import type {
   CurrentSigner,
@@ -68,6 +69,7 @@ import {
   insertSignTaskReclaim,
   signTaskReclaimExists,
   listStalledTasks,
+  recordSignedAt,
   findSignTasks,
   insertSignTask,
   saveProgress,
@@ -142,9 +144,9 @@ export interface SaveFileResult {
   error?: string;
 }
 
-// 保存文件的範圍。沒給 kinds 時保存服務商有的全部種類。沒帶 force 時已保存的不重抓。
+// 保存文件的選項。一律處理服務商有的全部種類。
 export interface SaveFilesOptions {
-  kinds?: readonly ContractFileKind[];
+  /** 已保存的也重抓。沒帶時只補抓沒保存好的。 */
   force?: boolean;
 }
 
@@ -204,9 +206,10 @@ export type InboxResult =
 
 // 派送一列 outbox 的結果。排程（MIL-86）與請求內派送共用。
 export type DispatchResult =
-  | { kind: 'done' }
+  // files 只有請求內的補抓才有：這次處理的每種文件的結果。整個工作中途丟例外時沒有
+  | { kind: 'done'; files?: SaveFileResult[] }
   | { kind: 'skipped'; reason: string }
-  | { kind: 'failed'; error: string; status: OutboxStatus }
+  | { kind: 'failed'; error: string; status: OutboxStatus; files?: SaveFileResult[] }
   | { kind: 'not_claimed' };
 
 // 主動查詢補償的結果（#1126）。waiting：服務商還沒到終局狀態，什麼都沒改。
@@ -215,9 +218,9 @@ export type ReconcileResult =
   | { kind: 'applied'; event: SigningEventType; result: InboxResult }
   | { kind: 'failed'; error: string };
 
-/** 最後一位簽完超過這段時間還沒完成，才向服務商查（建議值 10 分鐘）。 */
+/** 全員已簽、系統最近一次處理到它之後超過這段時間還沒完成，才向服務商查（建議值 10 分鐘）。 */
 export const RECONCILE_MIN_AGE_MS = 10 * 60 * 1000;
-/** 最後一位簽完超過這段時間就不再查，避免永遠卡住的任務每次排程都占名額。 */
+/** 系統最近一次處理到它之後超過這段時間就不再查，避免永遠卡住的任務每次排程都占名額。 */
 export const RECONCILE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
 // 物件 key：org/<org_id>/sign-tasks/<簽署任務 id>/<檔名>。org_id 在最前面，不同組織的檔案不會撞名。
@@ -267,8 +270,14 @@ export function createSigningModule({
    * 系統工作（派送、簽署回報）查到標的之後，後面的交易都帶著它：案件換過手時，稽核與通知記在現在的經手方（#1593）。
    * 使用者的請求原樣回傳。
    */
-  const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext =>
-    ctx.system ? { kind: 'org', orgId: ctx.orgId, system: true, record: { kind: 'subject', id: subject.id } } : ctx;
+  const forSubject = (ctx: OrgContext, subject: SigningSubject): OrgContext => (ctx.system ? systemWork(ctx.orgId, { kind: 'subject', id: subject.id }) : ctx);
+
+  /**
+   * 動作已經成立：發起的交易確認過成員資格並提交，那一次提交就是成立點（議題 #1789）。之後的交易只是認領已排入的工作、
+   * 把服務商的結果記回來、補償或收尾，由這個脈絡做完：發起的人這時被移出組織也不中斷，否則平台與服務商對不起來，或少一筆紀錄。
+   * 稽核仍記發起的人。他的下一個新動作會在那個動作的第一個交易被拒絕。系統工作與沒有當事人的脈絡原樣回傳。
+   */
+  const settling = (ctx: OrgContext): OrgContext => (ctx.partyId === undefined ? ctx : settledWork({ orgId: ctx.orgId, partyId: ctx.partyId }));
 
   /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
   const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
@@ -310,7 +319,11 @@ export function createSigningModule({
     if (!task) return logIgnored(subject, typeOfEvent(event), 'no_task');
     const resolved = typeof event === 'function' ? event(task) : event;
     const advance = advanceProgress(task, resolved);
-    if (!advance.accepted) return logIgnored(subject, resolved.type, advance.reason);
+    if (!advance.accepted) {
+      const open = task.status === 'in_progress' || task.status === 'completed';
+      if (open && resolved.type === 'signed' && resolved.email && resolved.occurredAt) await recordSignedAt(tx, task, resolved.email, resolved.occurredAt);
+      return logIgnored(subject, resolved.type, advance.reason);
+    }
     // 事件時間：服務商提供的優先，沒有時用現在時間。訂閱者的判定用它，不用系統收到事件的時間（MIL-70）。
     // prep 是交易前 prepareEvent 的結果，沒有時 eventAt 取現在，prepared 為空。
     const outcomeContext: OutcomeContext = {
@@ -365,7 +378,8 @@ export function createSigningModule({
     });
     if (!plan) return;
 
-    const result = await dispatchOutbox(ctx, plan.outboxId, options.reason);
+    // 撤回已經排入並提交：認領、呼叫服務商與寫回都是已成立的工作
+    const result = await dispatchOutbox(settling(ctx), plan.outboxId, { voidReason: options.reason });
     if (result.kind === 'not_claimed') throw new SigningRefusal(409, '撤回處理中，請稍後再試');
     if (result.kind === 'failed') throw dispatchFailure(plan.subscriber, '撤回', result);
     if (result.kind === 'skipped') throw new SigningRefusal(409, `僅簽署中的${plan.subscriber.label}可撤回`);
@@ -388,28 +402,38 @@ export function createSigningModule({
     }
   }
 
-  // 服務商沒有的種類不保存。沒帶 force 時，已保存的種類不重抓。
+  // 補抓的入口共用：手動補抓，以及下載時找不到已保存的檔案。排入的交易用請求的脈絡（確認成員資格），提交後就是已成立的工作：
+  // 覆蓋檔案與寫回紀錄由它做完。沒做完的留在 pending，由排程重試（drain-outbox）。
+  async function enqueueSaveFiles(tx: OrgTx, subject: SigningSubject): Promise<string> {
+    await recoverStaleOutbox(tx, subject);
+    return (await enqueueOutbox(tx, { action: 'save_sign_task_files', subject })).row.id;
+  }
+
+  async function dispatchRefetch(ctx: OrgContext, outboxId: string, subscriber: SigningSubscriber, options: SaveFilesOptions): Promise<SaveFileResult[]> {
+    const result = await dispatchOutbox(settling(ctx), outboxId, { saveFiles: options });
+    if (result.kind === 'not_claimed') throw new SigningRefusal(409, '文件正在補抓，請稍後再試');
+    if (result.kind === 'failed' && !result.files) throw dispatchFailure(subscriber, '補抓', result);
+    return result.kind === 'skipped' ? [] : (result.files ?? []);
+  }
+
+  // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 簽署紀錄檔
+  const savableKinds = (task: Pick<SignTaskRecord, 'provider'> | null): ContractFileKind[] => {
+    const unsupported = capabilityOf(task).unsupported.files;
+    return CONTRACT_FILE_KINDS.filter((kind) => !unsupported?.[kind]);
+  };
+
+  // 沒帶 force 時，已保存而且檔案和紀錄相符的種類不重抓。檔案換過而紀錄沒寫回的不相符，重試會補好。
   // 下載與寫檔在交易外，文件紀錄各自一個小交易。
   async function saveTaskFiles(
     ctx: OrgContext,
+    task: SignTaskRecord,
     subject: SigningSubject,
     subscriber: SigningSubscriber,
     options: SaveFilesOptions
   ): Promise<SaveFileResult[]> {
-    const task = await db.inOrg(ctx, (tx) => findSignTask(tx, subject));
-    // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 簽署紀錄檔
-    const unsupported = capabilityOf(task).unsupported.files;
-    const kinds = (options.kinds ?? CONTRACT_FILE_KINDS).filter((kind) => !unsupported?.[kind]);
-    if (!task) {
-      return kinds.map((kind) => logFailure(subject, subscriber, kind, `${subscriber.label}沒有對應的簽署任務`));
-    }
-
     const results: SaveFileResult[] = [];
-    for (const kind of kinds) {
-      if (!options.force) {
-        const existing = await db.inOrg(ctx, (tx) => getSignTaskFile(tx, task.id, kind));
-        if (existing?.status === 'saved') continue;
-      }
+    for (const kind of savableKinds(task)) {
+      if (!options.force && (await readSavedFile(await db.inOrg(ctx, (tx) => getSignTaskFile(tx, task.id, kind))))) continue;
       const fileName = fileNameOf(subject, kind);
       try {
         const bytes = await providerOfTask(task).downloadFile(task.taskRef, kind);
@@ -464,8 +488,12 @@ export function createSigningModule({
   // 派送一列撤回或重寄的 outbox。請求內的第一次派送與排程的重試共用。
   // 認領（pending 轉 sending）在第一個交易，服務商呼叫在交易外，結果在第二個交易寫回：
   // 撤回成功時，進度、合約狀態、歷程與 outbox 完成標記同一個交易。
-  // voidReason 只有請求內的第一次撤回派送帶得到（outbox 沒有存原因的欄位）；排程重試的撤回沒有原因。
-  async function dispatchOutbox(orgCtx: OrgContext, outboxId: string, voidReason?: string): Promise<DispatchResult> {
+  // options 只有請求內的第一次派送帶得到（outbox 沒有存它們的欄位）：排程重試的撤回沒有原因，重試的補抓只補沒保存好的。
+  async function dispatchOutbox(
+    orgCtx: OrgContext,
+    outboxId: string,
+    { voidReason, saveFiles }: { voidReason?: string; saveFiles?: SaveFilesOptions } = {}
+  ): Promise<DispatchResult> {
     const claimed = await db.inOrg(orgCtx, async (tx) => {
       const row = await claimOutbox(tx, outboxId);
       if (!row) return null;
@@ -480,10 +508,11 @@ export function createSigningModule({
     });
     if (!claimed) return { kind: 'not_claimed' };
     const { row, task } = claimed;
+    // 這一列在排入的交易提交時就成立，所以呼叫端給的是已成立的工作或系統工作的脈絡
     const ctx = forSubject(orgCtx, row.subject);
     const subscriber = subscribers[row.subject.type];
 
-    if (row.action === 'save_sign_task_files') return dispatchSaveFiles(ctx, row, subscriber, task !== null);
+    if (row.action === 'save_sign_task_files') return dispatchSaveFiles(ctx, row, subscriber, task, saveFiles);
 
     if (!subscriber || !task || task.status !== 'in_progress') {
       const reason = '簽署任務已不在簽署中';
@@ -561,27 +590,30 @@ export function createSigningModule({
     ctx: OrgContext,
     row: OutboxRow,
     subscriber: SigningSubscriber | undefined,
-    hasTask: boolean
+    task: SignTaskRecord | null,
+    options: SaveFilesOptions | undefined
   ): Promise<DispatchResult> {
-    if (!subscriber || !hasTask) {
+    if (!subscriber || !task) {
       const reason = '沒有對應的簽署任務';
       await db.inOrg(ctx, (tx) => completeOutbox(tx, row.id, { status: 'skipped', note: reason }));
       return { kind: 'skipped', reason };
     }
+    let results: SaveFileResult[] | undefined;
     let failures: string[];
     try {
-      const results = await saveTaskFiles(ctx, row.subject, subscriber, {});
+      results = await saveTaskFiles(ctx, task, row.subject, subscriber, options ?? {});
       failures = results.filter((r) => !r.ok).map((r) => `${CONTRACT_FILE_LABELS[r.kind]}：${r.error ?? '未知原因'}`);
     } catch (e) {
       failures = [errorMessage(e)];
     }
+    const detail = options && results ? { files: results } : {};
     if (failures.length === 0) {
       await db.inOrg(ctx, (tx) => completeOutbox(tx, row.id, { status: 'done' }));
-      return { kind: 'done' };
+      return { kind: 'done', ...detail };
     }
     const error = failures.join('；');
     const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error));
-    return { kind: 'failed', error, status };
+    return { kind: 'failed', error, status, ...detail };
   }
 
   // 派送失敗回給使用者的訊息：寫明已排入重試，或重試用完需人工處理
@@ -660,7 +692,7 @@ export function createSigningModule({
           ...(options.taskOptions ? { options: options.taskOptions } : {}),
         }));
       } catch (e) {
-        await markCreateFailed(ctx, outbox, errorMessage(e));
+        await markCreateFailed(settling(ctx), outbox, errorMessage(e));
         // 驗證額度用完：送簽失敗之外，通知平台營運者
         if (e instanceof SignerVerificationError && e.code === '403068') {
           await Promise.resolve(onVerifyQuotaExhausted?.()).catch((notifyError: unknown) =>
@@ -679,7 +711,8 @@ export function createSigningModule({
       };
 
       try {
-        await db.inOrg(ctx, async (tx) => {
+        // 送簽在第一個交易提交時成立，服務商的任務也已經建立：結果寫回不因為送簽的人被移出組織而改成撤回
+        await db.inOrg(settling(ctx), async (tx) => {
           await options.verifyInTx?.(tx);
           // 送簽時間在這裡才取：服務商建立任務前後可能隔很久，寫入的時間不能是請求一開始的時間（#856）
           const at = options.at ?? (await nowIn(tx));
@@ -693,7 +726,7 @@ export function createSigningModule({
       } catch (e) {
         console.error(`[signing] ${describeSubject(subject, subscriber)}送簽：服務商任務已建立（${taskRef}），但寫入平台失敗：${errorMessage(e)}`);
         // 提交的回應沒收到、其實已經提交：這次送簽成立，不得撤回
-        if (await reclaimUnrecordedTask(ctx, outbox.id, chosen, taskRef, errorMessage(e))) return { subject, mode: chosen.mode };
+        if (await reclaimUnrecordedTask(settling(ctx), outbox.id, chosen, taskRef, errorMessage(e))) return { subject, mode: chosen.mode };
         throw e;
       }
       return { subject, mode: chosen.mode };
@@ -740,12 +773,13 @@ export function createSigningModule({
         }
         return { signer, subscriber, entry };
       });
-      // 已有一列在重試中（pending）時，這次請求直接派送它，不另排一列
-      const result = await dispatchOutbox(ctx, entry.row.id);
+      // 已有一列在重試中（pending）時，這次請求直接派送它，不另排一列。排入的交易已提交，之後是已成立的工作
+      const result = await dispatchOutbox(settling(ctx), entry.row.id);
       if (result.kind === 'not_claimed') throw new SigningRefusal(409, '重寄處理中，請稍後再試');
       if (result.kind === 'failed') throw dispatchFailure(subscriber, '重寄', result);
       if (result.kind === 'skipped') throw new SigningRefusal(409, result.reason === RESEND_SIGNER_CHANGED ? `${RESEND_SIGNER_CHANGED}，請重新整理頁面` : `${subscriber.label}不在簽署中，沒有待簽方`);
-      await auditSigning(ctx, 'signing.resend', subject, signer.role);
+      // 信已經寄出：紀錄一定要留下，這時被移出組織也一樣
+      await auditSigning(settling(ctx), 'signing.resend', subject, signer.role);
       return { signer };
     },
 
@@ -753,10 +787,10 @@ export function createSigningModule({
 
     // 排程（MIL-86 的 drain-outbox）與測試用：派送一列，或處理一個組織到期的列。
     // 這個模組不知道有哪些組織，組織清單由呼叫端從 control 取得（ADR-0020 決議 7）。
-    dispatchOutbox: (orgId: string, outboxId: string) => dispatchOutbox({ kind: 'org', orgId, system: true }, outboxId),
+    dispatchOutbox: (orgId: string, outboxId: string) => dispatchOutbox(systemWork(orgId), outboxId),
 
     async drainOutbox(orgId: string, limit: number): Promise<DispatchResult[]> {
-      const ctx: OrgContext = { kind: 'org', orgId, system: true };
+      const ctx = systemWork(orgId);
       const due = await db.inOrg(ctx, async (tx) => {
         await recoverStaleOutbox(tx);
         return listDueOutbox(tx, limit, SIGN_TASK_ACTIONS);
@@ -825,7 +859,7 @@ export function createSigningModule({
       limit: number,
       options: { minAgeMs?: number; maxAgeMs?: number } = {},
     ): Promise<ReconcileResult[]> {
-      const ctx: OrgContext = { kind: 'org', orgId, system: true };
+      const ctx = systemWork(orgId);
       const capable = providerIds.filter((id) => registry.get(id)?.fetchTerminalEvent);
       if (capable.length === 0 || limit <= 0) return [];
       const tasks = await db.inOrg(ctx, (tx) =>
@@ -910,31 +944,38 @@ export function createSigningModule({
           reason: typeof reason === 'string' ? reason : undefined,
           occurredAt: (options.at ?? (await nowIn(tx))).toISOString(),
         };
-        return { subscriber, simulatedEvent };
+        return { subscriber, simulatedEvent, task };
       });
       // 事件進交易之前的準備（MIL-70），交易外
       const prep = await prepareEvent(ctx, subject, simulated.subscriber, simulated.simulatedEvent);
       const applied = await db.inOrg(ctx, async (tx) => {
-        const outcome = await applyEventTx(tx, subject, simulated.subscriber, simulated.simulatedEvent, prep, options.at?.toISOString());
+        // 和 webhook 的事件一樣留在 inbox，簽約日才有個別簽署的依據（#1793）。不接受的事件丟例外，整筆回滾
+        const { task, simulatedEvent } = simulated;
+        const bodySha256 = createHash('sha256').update(`simulate:${newUlid()}`).digest('hex');
+        const stored = task && (await insertInbox(tx, { provider: task.provider, taskRef: task.taskRef, bodySha256, event: simulatedEvent }));
+        if (stored && !(await claimInbox(tx, stored.id))) throw new SigningRefusal(409, '前一個簽署事件還在處理，請稍後再試');
+        const outcome = await applyEventTx(tx, subject, simulated.subscriber, simulatedEvent, prep, options.at?.toISOString());
         const status = await simulated.subscriber.currentStatus(tx, subject);
         if (!outcome) throw new SigningRefusal(409, `目前狀態（${status}）不接受此事件`);
+        if (stored) await finishInbox(tx, stored.id, { status: 'done' });
         return { subscriber: simulated.subscriber, outcome, status };
       });
-      await finishAfterCommit(ctx, subject, applied.subscriber, applied.outcome);
+      await finishAfterCommit(settling(ctx), subject, applied.subscriber, applied.outcome);
       return { status: applied.status };
     },
 
     // 補抓文件。完成當下保存失敗（服務商暫時性錯誤、連結過期等）時的補救手段。
     async saveFiles(subject: SigningSubject, options: SaveFilesOptions = {}): Promise<SaveFileResult[]> {
       const ctx = await db.requestOrg();
-      const subscriber = await db.inOrg(ctx, async (tx) => {
-        const found = await requireSubscriber(tx, subject);
-        if (!(await found.isCompleted(tx, subject))) {
-          throw new SigningRefusal(409, `${found.label}尚未完成簽署，沒有可保存的文件`);
+      const { subscriber, outboxId } = await db.inOrg(ctx, async (tx) => {
+        const subscriber = await requireSubscriber(tx, subject);
+        if (!(await subscriber.isCompleted(tx, subject))) {
+          throw new SigningRefusal(409, `${subscriber.label}尚未完成簽署，沒有可保存的文件`);
         }
-        return found;
+        return { subscriber, outboxId: (await findSignTask(tx, subject)) ? await enqueueSaveFiles(tx, subject) : null };
       });
-      return saveTaskFiles(ctx, subject, subscriber, options);
+      if (outboxId === null) return savableKinds(null).map((kind) => logFailure(subject, subscriber, kind, `${subscriber.label}沒有對應的簽署任務`));
+      return dispatchRefetch(ctx, outboxId, subscriber, options);
     },
 
     // 文件紀錄，含保存失敗的原因
@@ -964,8 +1005,9 @@ export function createSigningModule({
 
       const saved = await readSavedFile(file);
       if (saved) return saved;
-      const results = await saveTaskFiles(ctx, subject, subscriber, { kinds: [kind], force: true });
-      const refetched = await readSavedFile(await db.inOrg(ctx, (tx) => getSignTaskFile(tx, task.id, kind)));
+      const outboxId = await db.inOrg(ctx, (tx) => enqueueSaveFiles(tx, subject));
+      const results = await dispatchRefetch(ctx, outboxId, subscriber, {});
+      const refetched = await readSavedFile(await db.inOrg(settling(ctx), (tx) => getSignTaskFile(tx, task.id, kind)));
       if (refetched) return refetched;
       const failure = results.find((r) => r.kind === kind)?.error ?? '未知原因';
       throw new SigningRefusal(502, `取得${label}失敗：${failure}`);
@@ -998,7 +1040,7 @@ export function createSigningModule({
     }
 
     const { row } = claim;
-    const orgCtx: OrgContext = { kind: 'org', orgId: claim.orgId, system: true };
+    const orgCtx: OrgContext = systemWork(claim.orgId);
     try {
       // 事件進交易之前的準備（MIL-70）：先找出簽署標的，準備在交易外做
       const target = await db.inOrg(orgCtx, async (tx) => {

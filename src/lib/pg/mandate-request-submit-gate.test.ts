@@ -7,7 +7,7 @@ import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
 import { decideConflictFlow, decideOwnershipFlow, type OperatorRuns } from '../ownership';
 import { advanceOwnership, lapseOwnership } from '../ownership/test-kit';
 import { parsePropertyCreateInput, registerProperty, withdrawRegistration } from '../properties';
-import { withTx } from './database';
+import { withTx } from './test-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 import type { OrgTx } from './with-tx';

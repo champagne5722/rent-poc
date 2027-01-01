@@ -7,7 +7,7 @@ import { findOrCreateParty } from '@/lib/case-store';
 import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { buildObjectKey, sha256Hex, type FileStore } from '@/lib/file-store';
 import { createLocalFileStore } from '@/lib/file-store/local-file-store';
-import { withTx } from '@/lib/pg/database';
+import { withTx } from '@/lib/pg/test-tx';
 import { actAs, actAsContext, setupRouteDb, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';

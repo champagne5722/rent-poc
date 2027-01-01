@@ -1,4 +1,5 @@
 import { withTx } from '../pg/database';
+import { unattendedOrg } from '../pg/with-tx';
 import { listReadyProxyRequestIds, resubmitProxyRequest } from './resubmit';
 
 // 核對讓物件成立之後，立刻補送代辦申請（MIL-261）。
@@ -20,11 +21,11 @@ const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e)
 /** 對這個組織補送一次。呼叫端在決定的交易提交之後呼叫。不丟例外。 */
 export async function resubmitProxyRequestsAfterDecision(orgId: string): Promise<void> {
   try {
-    const ids = await withTx({ kind: 'org', orgId }, (tx) => listReadyProxyRequestIds(tx, new Date()));
+    const ids = await withTx(unattendedOrg(orgId), (tx) => listReadyProxyRequestIds(tx, new Date()));
     for (const id of ids) {
       try {
         // 每份申請一個交易：一份失敗不影響其他份，與排程相同
-        const result = await withTx({ kind: 'org', orgId }, (tx) => resubmitProxyRequest(tx, id, new Date()));
+        const result = await withTx(unattendedOrg(orgId), (tx) => resubmitProxyRequest(tx, id, new Date()));
         if (result.kind !== 'submitted') continue;
         try {
           await result.afterCommit();

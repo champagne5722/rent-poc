@@ -21,7 +21,7 @@ import { ensureOrg, ensureUnits, ensureVerifiedProperty, listUnits, type OwnerSp
 import { ensureLicenseVerified } from './accounts-orgs';
 import { advanceContract } from './case-flow';
 import { managementPatch, writeManagementUnits } from './contract-fields';
-import { record, type OrgHandle, type SeedCtx } from './ctx';
+import { adminContextOf, record, type OrgHandle, type SeedCtx } from './ctx';
 import { seedSigningFor } from './signing';
 import { createOrgFor, flowDepsOf } from './support';
 
@@ -73,7 +73,7 @@ const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 const EVIDENCE_PDF = (text: string) => new TextEncoder().encode(`%PDF-1.7\n${text}`);
 
 const orgIdByName = (name: string) => withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [name])).rows[0]?.id ?? null);
-const hostCtxOf = (host: OrgHandle) => ({ kind: 'org' as const, orgId: host.orgId, partyId: host.admin.partyId });
+const hostCtxOf = (host: OrgHandle) => adminContextOf(host);
 
 async function ensureHostOrg(ctx: SeedCtx): Promise<OrgHandle> {
   const admin: Account = await withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email: HOST.email, now: ctx.now })).account);
@@ -95,7 +95,7 @@ async function ensureHostOrg(ctx: SeedCtx): Promise<OrgHandle> {
 async function ensureManagerPractitioner(ctx: SeedCtx, host: OrgHandle): Promise<boolean> {
   const operator = ctx.operator!;
   const flowDeps = flowDepsOf({ now: ctx.now, store: ctx.deps.store ?? getFileStore('general'), mailer: ctx.deps.mailer });
-  const orgCtx = { kind: 'org', orgId: host.orgId, partyId: host.admin.partyId } as const;
+  const orgCtx = adminContextOf(host);
   const actor: SubmitActor = { orgId: host.orgId, hasPracticeEntity: true, role: 'admin', userId: host.admin.userId, partyId: host.admin.partyId };
   const load = async () => {
     const mine = await withTx(orgCtx, (tx) => getMyPractitioner(tx));

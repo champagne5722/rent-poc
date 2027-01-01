@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { bindAccessContext, checkAccess } from '@/lib/authorize';
+import { bindAccessContext, checkAccess, membershipLostResponse } from '@/lib/authorize';
 import { caseNotFound } from '@/lib/case-store/route';
 import { buildObjectKey, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -51,7 +51,11 @@ async function inHostTx<T>(rc: Extract<RequestContext, { kind: 'org' }>, run: (t
   });
 }
 
-export async function GET(_request: NextRequest, { params }: InspectionRouteCtx) {
+export async function GET(request: NextRequest, ctx: InspectionRouteCtx): Promise<Response> {
+  return get(request, ctx).catch(membershipLostResponse);
+}
+
+async function get(_request: NextRequest, { params }: InspectionRouteCtx): Promise<Response> {
   const ids = await idsOf(params);
   if (!ids) return caseNotFound();
   const ctx = await orgContextOrNotFound();
@@ -69,7 +73,11 @@ export async function GET(_request: NextRequest, { params }: InspectionRouteCtx)
   });
 }
 
-export async function POST(request: NextRequest, { params }: InspectionRouteCtx) {
+export async function POST(request: NextRequest, ctx: InspectionRouteCtx): Promise<Response> {
+  return post(request, ctx).catch(membershipLostResponse);
+}
+
+async function post(request: NextRequest, { params }: InspectionRouteCtx): Promise<Response> {
   const ids = await idsOf(params);
   if (!ids) return caseNotFound();
 

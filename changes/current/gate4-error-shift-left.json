@@ -3,7 +3,7 @@
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-017",
+      "id": "PE-RENT-17641",
       "trigger_condition": "shell 訊息裡沒加大括號的變數後面直接接全形標點，macOS 的 UTF-8 語系下 set -u 中斷整支腳本（#1764）",
       "root_cause": "bash 逐個位元組用 isalnum 判斷變數名結尾；只在 Linux 的 CI 測過，那裡重現不出來",
       "category": "P3",
@@ -13,7 +13,7 @@
       "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
     },
     {
-      "id": "PE-RENT-018",
+      "id": "PE-RENT-17642",
       "trigger_condition": "擋同類寫法的檢查自己解析 shell 語法，漏掉行尾續行後的內容，也誤擋含連字號的 heredoc 標記（#1764 第 1 次盲審退回）",
       "root_cause": "為了放行引號與註解裡的字而自寫解析器，解析不完整時仍回報讀完；反例只測自己想得到的寫法",
       "category": "P3",

@@ -6,13 +6,14 @@ import { createContractSubscriber } from '../contract-signing';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract } from '../contracts';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { withTx } from '../pg/database';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { ContractFields } from '../types';
 import type { SigningDb } from './db';
 import { createSigningModule } from './module';
 import { defineVerificationSuite } from './verification-suite';
+import { unattendedOrg } from '../pg/with-tx';
 
 // 簽署人驗證設定的模組層測試（#533）。PGlite 版。真實 PostgreSQL 版是 module.verification.pg.test.ts，兩邊共用 verification-suite.ts。
 
@@ -39,7 +40,7 @@ const FIELDS = {
 } as unknown as ContractFields;
 
 const db: SigningDb = {
-  requestOrg: async () => ({ kind: 'org', orgId: kit.orgA }),
+  requestOrg: async () => unattendedOrg(kit.orgA),
   inOrg: (ctx, fn) => withTx(ctx, fn),
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 };
