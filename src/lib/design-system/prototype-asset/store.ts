@@ -1,5 +1,6 @@
 // 狀態與快轉。規則一律問 owner-rules 與 AssetRules，這裡只決定按鈕對到哪些動作。
 import { CHANGE, FAIL, R, RESULT, agentEntries, changesFor, feeIn, isHand, objected, waitOf, NO_END, act, addDays, addMonths, agentOf, caseOf, cj, daysBetween, goingOf, label, mandateEnd, mandateStep, nextDue, pending, periodsOf, renewalOf, stepOf, type AskKind, type Case, type Confirm, type Entry, type State } from './owner-rules';
+import type { Past } from './history';
 import { START_LABEL, seed, type StartKey } from './seeds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -11,6 +12,8 @@ export interface Store {
   state: State;
   /** 剛做完的事，在頁面上方寫一行。 */
   notice: string;
+  /** 結果要寫在哪一頁。在別頁送出、到這一頁才看結果時用（記一筆 → 現金帳）。沒寫是按下去的那一頁。 */
+  on?: string;
   /** 剛才記了什麼：記之前的樣子與做了哪幾個動作。用來寫「哪裡變了」和「改回來」。換頁、快轉之後就沒有。 */
   last?: { before: State; actions: readonly object[]; n: number; undone?: boolean } | null;
   /** 原型的「倒回」：快轉或跳起點之前的樣子。做了別的事就沒有了。 */
@@ -22,10 +25,15 @@ export type Result = { store: Store; blocked: string };
 /** 依序做幾個動作，任何一個被擋下就全部不算。 */
 export function run(store: Store, actions: object[], notice = ''): Result {
   let state = store.state;
+  // 這一次做的幾步記成同一件，之後才能整件改回來
+  const batch = 1 + Math.max(0, ...(state.history ?? []).map((x: Past) => x.batch ?? 0));
+  const say = cj(notice).replace(/。$/, '');
   for (const a of actions) {
     const r = act(state, a);
     if (r.blocked) return { store, blocked: r.blocked };
-    state = r.state;
+    const { history } = r.state;
+    const more = notice && history.length > (state.history?.length ?? 0);
+    state = more ? { ...r.state, history: [...history.slice(0, -1), { ...history.at(-1), batch, say }] } : r.state;
   }
   return { store: { ...store, state, notice: cj(notice), rewind: null, last: null }, blocked: '' };
 }
