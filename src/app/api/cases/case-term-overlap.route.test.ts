@@ -13,6 +13,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import { taipeiDateOf } from '@/lib/review-period';
 import { PUT as putContract } from '../contracts/[id]/route';
 import { POST as postSend } from '../contracts/[id]/send/route';
+import { POST as postVoid } from '../contracts/[id]/void/route';
 import { createTaskHook } from '../contracts/create-task-hook-test-kit';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as postContract } from '../contracts/route';
@@ -20,6 +21,7 @@ import { checkThenSend } from '../contracts/send-check-test-kit';
 import { POST as mockAdvance } from '../mock/advance/route';
 import { POST as postSublet } from '../properties/[id]/sublet-units/route';
 import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import { POST as postAbandon } from './[id]/abandon/route';
 import { POST as postDeem } from './[id]/inspections/[inspectionId]/deem-complete/route';
 import { POST as postNotice } from './[id]/inspections/[inspectionId]/demand-notices/route';
 import { PATCH as patchInspection } from './[id]/inspections/[inspectionId]/route';
@@ -501,6 +503,36 @@ describe('原租約已到期、房子還沒點交歸還（#1705）', () => {
     await expectBlocked(next.id, holdover('整戶'), 'whole_unit');
     await confirmMoveOut(o);
     await sendOk(next.id);
+  });
+
+  it('出租人離開且原租約到期未歸還：放棄前說明限制，重建後原承租人能續租，換人要先點交', async () => {
+    const old = await expired();
+    const renewal = await ok(await postRenewal(req('POST'), ctx(old.caseId)), 201);
+    await ok(await putContract(req('PUT', { fields: term(0, 364), signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(renewal.contract_id)));
+    await deliverDraft(renewal.contract_id);
+
+    const colleague = { kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: newUlid(), partyId: newUlid(), role: 'admin', requestId: 't' } as const;
+    await ownerSql('DELETE FROM control.org_memberships WHERE org_id = $1 AND user_id = $2', [kit.orgA, TEST_USER_ID]);
+    actAsContext(colleague);
+    const { check, res } = await checkThenSend(renewal.contract_id);
+    const message = '出租人已離開組織，重新加入後可沿用這份草稿。若要放棄案件再從物件重建，先確認上一份租約的房子是否已歸還，租約到期未歸還時，換承租人請先完成退租點交，同一組織與原承租人續租免做退租點交。';
+    expect(check.reasons).toContainEqual(expect.objectContaining({ code: 'lessor_left', message }));
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'lessor_left', error: message });
+    await expectNotStarted(renewal.contract_id);
+    await ok(await postAbandon(req('POST'), ctx(renewal.case_id)));
+
+    const sameTenant = await readyLease(old.propertyId, term(10, 375));
+    await sendOk(sameTenant.id);
+    await ok(await postVoid(req('POST', { reason: '結束原承租人的送簽情境' }), ctx(sameTenant.id)));
+
+    const newTenant = await otherTenant(old.propertyId);
+    await expectBlocked(newTenant.id, holdover('整戶'), 'whole_unit');
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(old.caseId)));
+    await confirmMoveOut(old);
+    actAsContext(colleague);
+    expect(await caseStateOf(old.caseId)).toBe('settling');
+    await sendOk(newTenant.id);
   });
 
   it('登錄催告後推進到結算中，能送簽', async () => {

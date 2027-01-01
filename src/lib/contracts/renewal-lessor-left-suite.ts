@@ -27,7 +27,7 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 /** 送簽被擋下時，送簽 API 的回應。第一次出租與續約相同。 */
 export const LESSOR_LEFT = {
   status: 409,
-  body: { error: '這件案件的出租人已經不是組織成員，合約不能送給他簽。請先請他重新加入組織；或放棄這件案件，再由現在的成員從物件建立新的合約', code: 'lessor_left' },
+  body: { error: '出租人已離開組織，重新加入後可沿用這份草稿。若要放棄案件再從物件重建，先確認上一份租約的房子是否已歸還，租約到期未歸還時，換承租人請先完成退租點交，同一組織與原承租人續租免做退租點交。', code: 'lessor_left' },
 };
 /** 沒有送出的草稿。outbox 是中途停下的送簽留下的紀錄。 */
 export const notSent = (outbox: string[] = []) => ({ case: 'draft', contract: 'draft', tasks: 0, outbox });

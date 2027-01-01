@@ -14,8 +14,8 @@ import type { Contract } from '../types';
 // 看的是成員資格，不是草稿上的 Email，所以換信箱、由同事代送都不受影響。只問不握成員資格的鎖，理由見 findActiveMemberIdentity。
 
 export const LESSOR_LEFT_CODE = 'lessor_left';
-/** 兩條出路：他回到組織，同一份草稿就能送；不回來時重建。續約案件的「續約」會被同一個原因擋下，所以寫從物件建立。 */
-export const LESSOR_LEFT_MESSAGE = '這件案件的出租人已經不是組織成員，合約不能送給他簽。請先請他重新加入組織；或放棄這件案件，再由現在的成員從物件建立新的合約';
+/** 在放棄前提示原租約的歸還限制，與同組織、同承租人的續租例外一致（#1705）。 */
+export const LESSOR_LEFT_MESSAGE = '出租人已離開組織，重新加入後可沿用這份草稿。若要放棄案件再從物件重建，先確認上一份租約的房子是否已歸還，租約到期未歸還時，換承租人請先完成退租點交，同一組織與原承租人續租免做退租點交。';
 
 /** 自營租賃案件的出租人已經離開組織。其他案件回 false。 */
 export async function selfManagedLessorLeft(tx: OrgTx, caseId: string): Promise<boolean> {
