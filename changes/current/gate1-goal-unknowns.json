@@ -2,14 +2,14 @@
   "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
   "business_problem": "排程腳本要排隊時會直接中斷，兩位工人都遇到。原因是訊息裡的變數後面直接接全形標點，bash 把標點的第一個位元組當成變數名的一部分。",
   "p1_success": {
-    "primary_metric": "scripts/ 底下 shell 檔的同類寫法從 57 處降到 0 處（程式 54 處、註解 3 處，另有 1 行附理由的例外）；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
+    "primary_metric": "scripts/ 底下 shell 檔的同類寫法從 57 處降到 0 處（程式 54 處、註解 3 處，沒有任何例外）；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
     "counter_metrics": [
       "加大括號、$1、$?、變數後面接半形標點或空白的寫法被檢查擋下 0 次",
       "排程的成本、排隊與收掉邏輯改動 0 行"
     ],
     "stop_loss_line": "要改排程邏輯或靠改語系才能修時停下回報。",
     "exception_escape_hatch": "整張 PR 還原，不影響產品。",
-    "error_and_edge_handling": "檢查只比對文字，引號、註解、heredoc 裡的也擋；行尾續行接起來再比對；例外要在同一行寫理由。",
+    "error_and_edge_handling": "檢查只比對文字，引號、註解、heredoc 裡的也擋；行尾續行接起來再比對；沒有例外標記。",
     "verification_timing": "修之前先看測試失敗，修之後同一批測試通過。",
     "if_p_then_q": "如果變數後面接非 ASCII 時一律加大括號、而且寫不回去，腳本就不會因為訊息文字而中斷。",
     "out_of_scope": [
@@ -66,7 +66,7 @@
     "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "工人在 macOS 上跑。盲審者在 Darwin 的 bash 3.2 確認七條路徑；其他受改腳本的訊息沒有逐條實跑。",
-      "extreme_edge_tester": "名稱或標點被行尾續行拆開、引號或註解或 heredoc 裡的字交給另一個 shell 執行：檢查只比對文字，都會擋。同一行寫了例外標記時整行放行。",
+      "extreme_edge_tester": "名稱或標點被行尾續行拆開、引號或註解或 heredoc 裡的字交給另一個 shell 執行、字串裡放看起來像例外標記的字：檢查只比對文字、沒有例外，都會擋。",
       "system_reality_checker": "草稿 PR 的 check 彙總成功不代表主要測試與 PostgreSQL 有跑；要逐一看各工作是否執行與結果。四關是獨立工作，它失敗時 check 仍可能是成功。",
       "business_guardrail_auditor": "repo 公開；內容沒有金鑰、個資與本機路徑。"
     },
@@ -82,12 +82,12 @@
         "options_ab_and_recommendation": "A（建議）：回報時列出實際執行的工作與略過的工作；PostgreSQL 測試寫明略過。B：只看彙總結果。"
       },
       {
-        "concrete_case": "工人遇到內容本身必須保留原寫法的一行，檢查一直擋著，於是改壞內容或拼接字串繞過。",
-        "consequence_if_ignored": "為了過檢查而改壞內容，或用拼接字串繞過。",
-        "options_ab_and_recommendation": "A（採用）：同一行寫例外與理由，目前只有重現問題的探針一行。B：在檢查裡列檔名清單，整個檔放行。"
+        "concrete_case": "有人在字串裡寫出例外標記的文字，同一行的危險寫法就被檢查放行（第 2 次複查實際指出）。",
+        "consequence_if_ignored": "檢查顯示通過，同類寫法照樣寫得回去。",
+        "options_ab_and_recommendation": "A（採用）：拿掉整個例外機制；需要故意重現時，在執行時把兩段字串接起來。B：解析標記是不是真的註解，要重新解析 shell 語法，第 1 次退回的原因就在這裡。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "由另一家模型審過，時間在實作之後，不是開工前。審查結論原文是 FAIL：指出續行與 heredoc 兩個反例、漏列草稿 CI 彙總與四關獨立工作的情境、日常使用風險的依據不足。本欄位之後的補齊與檢查改寫還沒有複審。原文：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780"
+    "premortem_review_summary": "由另一家模型審過，時間在實作之後，不是開工前。審查結論原文是 FAIL：指出續行與 heredoc 兩個反例、漏列草稿 CI 彙總與四關獨立工作的情境、日常使用風險的依據不足。本欄位之後的補齊與檢查改寫還沒有複審。原文：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780 第 2 次複查指出例外標記的漏報，已補進未知 3 並拿掉例外機制；這次補齊同樣還沒有複審。依據：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148716675"
   }
 }

@@ -11,17 +11,17 @@
     {
       "item": "修之後同一批測試通過",
       "status": "verified",
-      "proof_ref": "d655d41 的 scripts/heavy.test.sh：bash 3.2.0 通過 82、失敗 0（含兩支 bash）；bash 5.2.21 通過 75、失敗 0"
+      "proof_ref": "df11285c 的 scripts/heavy.test.sh：bash 3.2.0 通過 82、失敗 0（含兩支 bash）；bash 5.2.21 通過 75、失敗 0"
     },
     {
       "item": "整組 node 測試",
       "status": "verified",
-      "proof_ref": "d655d41，Node 26.15.1 跑 npm run test:scripts：1239 項，1234 通過、0 失敗、5 略過"
+      "proof_ref": "併入 dev 後，Node 26.15.1：1390 項，1384 通過、1 失敗、5 略過。失敗的是看板的瀏覽器測試（這個容器沒有它要的瀏覽器版本），未修改的 origin/dev 同樣失敗"
     },
     {
       "item": "pg-test.test.sh",
       "status": "verified",
-      "proof_ref": "78 通過、1 失敗（kill -9 那一項）；未修改的 origin/dev 同樣 78 通過、1 失敗"
+      "proof_ref": "併入 dev 後 78 通過、1 失敗（kill -9 那一項）；改之前在未修改的 origin/dev 上同樣失敗，CI 上通過"
     },
     {
       "item": "lint 與型別檢查",
@@ -42,6 +42,16 @@
       "item": "第 1 次盲審",
       "status": "verified",
       "proof_ref": "OpenAI gpt-6.1-terra 對 19494644 的結論是 FAIL，兩項必改已改在 d655d41，還沒有複審。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780"
+    },
+    {
+      "item": "新探針仍能重現",
+      "status": "verified",
+      "proof_ref": "df11285c 的 heavy.test.sh 配修正前的 heavy.sh：全形標點案例在 bash 5.2.21 失敗 7 個、bash 3.2.0 那輪失敗 14 個"
+    },
+    {
+      "item": "第 2 次複查",
+      "status": "verified",
+      "proof_ref": "主控轉述：原本的反例已修好，只剩例外標記漏報；已在 df11285c 拿掉例外機制，還沒有複審。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148716675"
     }
   ],
   "senior_pm_perspective": "修的是工具腳本，產品看不到差別。",
@@ -55,7 +65,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "先寫重現測試，修好並找出 scripts/ 底下同樣寫法一起修，加不誤擋的檢查",
-      "delivered_evidence": "commit 491aaa5、010ed15、d655d41；scripts/ci/shell-var-boundary.test.mjs",
+      "delivered_evidence": "commit 491aaa5、010ed15、d655d41、df11285c；scripts/ci/shell-var-boundary.test.mjs",
       "status": "honestly_limited"
     }
   ],

@@ -14,10 +14,10 @@
     },
     {
       "id": "PE-RENT-17642",
-      "trigger_condition": "擋同類寫法的檢查自己解析 shell 語法，漏掉行尾續行後的內容，也誤擋含連字號的 heredoc 標記（#1764 第 1 次盲審退回）",
-      "root_cause": "為了放行引號與註解裡的字而自寫解析器，解析不完整時仍回報讀完；反例只測自己想得到的寫法",
+      "trigger_condition": "擋同類寫法的檢查有漏洞（#1764 兩次退回）：自寫的 shell 解析器漏掉行尾續行、誤擋含連字號的 heredoc 標記；改成文字比對後，例外標記寫在字串裡仍會放行",
+      "root_cause": "為了放行少數寫法而讓檢查判斷語意，放行條件本身沒有用反例測過",
       "category": "P3",
-      "occurrence_count": 1,
+      "occurrence_count": 2,
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
