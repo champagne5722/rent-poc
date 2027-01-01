@@ -729,6 +729,46 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-store/stale-membership-suite.ts"
+    },
+    {
+      "id": "PE-RENT-18341",
+      "trigger_condition": "對話框做好之後，打開它的按鈕還在畫面上，焦點回到按鈕，沒有到結果",
+      "root_cause": "原本只處理按鈕消失的情形，資產主頁的待辦剛好都會消失，所以沒發現",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "e2e/flows/design-system-prototypes.e2e.ts"
+    },
+    {
+      "id": "PE-RENT-18342",
+      "trigger_condition": "已過戶的現金帳仍寫押金要還給承租人",
+      "root_cause": "沿用過戶前的句子，沒有逐一看已過戶的畫面",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/daily.test.ts"
+    },
+    {
+      "id": "PE-RENT-18343",
+      "trigger_condition": "先手記賣價，再記簽約與過戶，同一筆賣價在現金帳算兩次",
+      "root_cause": "只擋了簽約之後再記，沒有想到先記帳、後簽約的順序",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
+    },
+    {
+      "id": "PE-RENT-18344",
+      "trigger_condition": "拿掉一筆之後換頁，改回來的按鈕消失",
+      "root_cause": "改回來只掛在剛做完的結果上，離開那一頁就清掉",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
     }
   ]
 }
