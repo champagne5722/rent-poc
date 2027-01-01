@@ -182,6 +182,16 @@
       "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
     },
     {
+      "id": "PE-RENT-1811",
+      "trigger_condition": "只有主控轉述的一句話（現值不會進來）被記成已定事項，#1724 據此把用詞表改成不做、拿掉 D-22 的估值，取代了原本的定案（#347）",
+      "root_cause": "語音內容的轉述沒有回問使用者就拿來取代舊定案；很可能是把「金流」聽成「現值」（推測，沒有原始紀錄可核對）",
+      "category": "reporting",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
       "id": "PE-RENT-1816",
       "trigger_condition": "PermissionRequest hook 用 git rev-parse --show-toplevel 依工作目錄找腳本；工作目錄在另一個放了同路徑腳本的 repo 時執行那一支，它能回傳放行",
       "root_cause": "沿用同一設定檔其他 hook 的找腳本寫法，沒有考慮這個事件的輸出能放行；原測試只在 repo 根目錄執行",
@@ -190,17 +200,6 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
-    },
-    {
-      "id": "PE-RENT-070",
-      "trigger_condition": "查證文件把主控定、推論與法院見解寫成法律明文（查封、記過戶、點交更正、預收租金返還），或引了條號卻漏掉同一條的但書、例外或適用範圍（土地登記規則第 141 條、民法第 549 條第 2 項、土地法第 34 條之 1 第 2 項、應記載事項第十四點、委託管理應記載事項第九點第 7 款），或沒有寫整部法律的適用前提（條例第 40 條第 3 項的施行前舊約），或整條漏掉法定義務（條例第 30 條第 1 項的退還預收租金），或把義務濃縮成一列時掉了觸發事件與前提、寫不適用卻沒有對照平台的功能。七次事後審查都指出同類問題。",
-      "root_cause": "分類只看每一題結論的主幹，沒有逐句分層；抄條文時只抄支持結論的那一段，沒有把同一條的但書與相鄰各項一起讀。前兩次更正只改被點到的句子，沒有用同一個毛病去找其他句子。第三次之後自己逐句再找仍有漏，只靠人讀擋不住。第五次漏的是附則：只讀被引用的那幾條，沒有讀整部法律對誰適用。第六次漏的是整條義務：一直從文件的句子往法條核對，沒有從法條往文件核對。第七次漏的是濃縮：列清單時只留「誰要做什麼」，沒有逐列核對什麼時候觸發、前提與例外；判斷不適用時只看條文的對象，沒有看平台有沒有那個功能。",
-      "category": "reporting",
-      "occurrence_count": 7,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/law-exception-citations.test.mjs",
-      "check_scope": "關鍵前提：只查 ADR-0126、白話版、用詞表與義務清單裡表列的條文。固定案例：退預收租金的 15 種在三份文件一致。義務清單：每一條指得到決策紀錄的規則、不適用的有對平台功能說明、四份公告逐份都有列。包租 108 年版：引用的規則由檢查掃出。都不會自己讀法條，清單漏列、票與沒寫條號的句子查不到。範圍寫在檔頭。"
     },
     {
       "id": "PE-RENT-1820",
@@ -241,6 +240,17 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
+    },
+    {
+      "id": "PE-RENT-070",
+      "trigger_condition": "查證文件把主控定、推論與法院見解寫成法律明文（查封、記過戶、點交更正、預收租金返還），或引了條號卻漏掉同一條的但書、例外或適用範圍（土地登記規則第 141 條、民法第 549 條第 2 項、土地法第 34 條之 1 第 2 項、應記載事項第十四點、委託管理應記載事項第九點第 7 款），或沒有寫整部法律的適用前提（條例第 40 條第 3 項的施行前舊約），或整條漏掉法定義務（條例第 30 條第 1 項的退還預收租金），或把義務濃縮成一列時掉了觸發事件與前提、寫不適用卻沒有對照平台的功能。七次事後審查都指出同類問題。",
+      "root_cause": "分類只看每一題結論的主幹，沒有逐句分層；抄條文時只抄支持結論的那一段，沒有把同一條的但書與相鄰各項一起讀。前兩次更正只改被點到的句子，沒有用同一個毛病去找其他句子。第三次之後自己逐句再找仍有漏，只靠人讀擋不住。第五次漏的是附則：只讀被引用的那幾條，沒有讀整部法律對誰適用。第六次漏的是整條義務：一直從文件的句子往法條核對，沒有從法條往文件核對。第七次漏的是濃縮：列清單時只留「誰要做什麼」，沒有逐列核對什麼時候觸發、前提與例外；判斷不適用時只看條文的對象，沒有看平台有沒有那個功能。",
+      "category": "reporting",
+      "occurrence_count": 7,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/law-exception-citations.test.mjs",
+      "check_scope": "關鍵前提：只查 ADR-0126、白話版、用詞表與義務清單裡表列的條文。固定案例：退預收租金的 15 種在三份文件一致。義務清單：每一條指得到決策紀錄的規則、不適用的有對平台功能說明、四份公告逐份都有列。包租 108 年版：引用的規則由檢查掃出。都不會自己讀法條，清單漏列、票與沒寫條號的句子查不到。範圍寫在檔頭。"
     },
     {
       "id": "PE-RENT-082",
@@ -329,16 +339,6 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/case-settlement.route.test.ts",
       "check_scope": "兩邊共用 checkSettlement，之後新增的原因兩邊都會查。測試驗六種已知原因與屋主的路徑寫檔次數是零，與寫檔期間才出現的原因會刪檔。只涵蓋結算；其他先寫檔再進交易的入口沒有盤點。"
-    },
-    {
-      "id": "PE-RENT-1811",
-      "trigger_condition": "只有主控轉述的一句話（現值不會進來）被記成已定事項，#1724 據此把用詞表改成不做、拿掉 D-22 的估值，取代了原本的定案（#347）",
-      "root_cause": "語音內容的轉述沒有回問使用者就拿來取代舊定案；很可能是把「金流」聽成「現值」（推測，沒有原始紀錄可核對）",
-      "category": "reporting",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
     },
     {
       "id": "PE-RENT-1709",
@@ -769,6 +769,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
+    },
+    {
+      "id": "PE-RENT-090",
+      "trigger_condition": "主控定了新規則，只寫在 repo 之外；票的驗收條件、對照表與手冊還是舊說法",
+      "root_cause": "定案之後沒有規定當天寫回票與對照表，也沒有找出其他寫著相反說法的票",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有新檢查。規則寫進對照表後，每日排程會查票還開著；兩份文件說法相反，程式擋不到"
     }
   ]
 }
