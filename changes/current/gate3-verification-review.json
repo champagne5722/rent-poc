@@ -1,87 +1,82 @@
 {
-  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
+  "change_id": "RENT-TENANT-MESSAGE-CONTAINER",
   "author_model": "Google gemini-4-neon",
   "reviewer_model": "Claude Opus 5.6",
   "empirical_evidence": [
     {
-      "item": "故意改壞 1（git 逾時大於剩餘預算）測試確實變紅並已還原",
+      "item": "新增精簡守門測試（68 行）於改前 AppShell 先證明失敗（紅燈）",
       "status": "verified",
-      "proof_ref": "將 scripts/hooks/worktree-sweep.mjs 第 207 行暫改為 const timeout = base 後執行 node --test --test-name-pattern='quick 模式' scripts/hooks/worktree-sweep.test.mjs，2 項失敗（回報 worktree list --porcelain 的逾時 20000 超過剩餘預算 3000，與逾時 20000 不合剩餘預算 40），隨即還原 scripts/hooks/worktree-sweep.mjs（git diff 為空）。"
+      "proof_ref": "以修改前的 AppShell.tsx 執行 npm test -- src/components/AppShell.message-host.guard.test.ts，2 項測試中 1 項失敗：列出全站 17 個缺少 AntApp 容器的路由（含 /tenant、/tenant/cases/01TEST、/tenant/sample、/owner、/owner/cases/01TEST、/owner/sample、/login、/demo/otp、/request/01TEST、/confirm/01TEST、/proxy-confirm/01TEST、/sublease-consent/01TEST 與 5 個 /rent 路由）。"
     },
     {
-      "item": "故意改壞 2（預算用完仍繼續執行）測試確實變紅並已還原",
+      "item": "修改 AppShell.tsx 後守門測試與相關單元測試全數通過（綠燈）",
       "status": "verified",
-      "proof_ref": "將 scripts/hooks/worktree-sweep.mjs 第 289 行暫改為 const expensiveOk = true 後執行 node --test --test-name-pattern='quick 模式' scripts/hooks/worktree-sweep.test.mjs，失敗回報「預算用完後不得再執行行程查詢（1 !== 0）」，隨即還原 scripts/hooks/worktree-sweep.mjs（git diff 為空）。"
+      "proof_ref": "執行 npm test -- src/components/AppShell.message-host.guard.test.ts src/components/AppShell.test.ts（2 檔 19/19 通過，其中守門測試 2/2 通過、AppShell.test.ts 17/17 通過）；另相關 7 支元件與結構測試檔（TenantRepairPanel.test.ts、TenantInspectionPanel.test.ts、OwnerShell.test.ts、OwnerShell.case-detail.test.ts、src/app/rent/css-isolation.test.ts、lib-no-components.guard.test.ts、css-style.guard.test.ts）亦全數通過。"
     },
     {
-      "item": "worktree-sweep.test.mjs 連跑 30 次全過",
+      "item": "改動檔案 ESLint 檢查（--max-warnings=0）",
       "status": "verified",
-      "proof_ref": "於 Node v26.5.0 連續執行 30 次 node --test --test-global-setup=scripts/ci/test-tmp-root.mjs scripts/hooks/worktree-sweep.test.mjs（每次 49 項測試），結果 30/30 通過、0 次失敗，總耗時 562 秒。"
-    },
-    {
-      "item": "CPU 忙碌時（2 個忙碌程序）連跑 10 次全過且已回收程序",
-      "status": "verified",
-      "proof_ref": "啟動 2 個 CPU 忙碌程序並連續執行 10 次 scripts/hooks/worktree-sweep.test.mjs，結果 10/10 通過、0 次失敗，總耗時 197 秒；跑完以 kill 與 wait 回收並以 ps 確認兩個程序皆已結束。"
+      "proof_ref": "經 scripts/heavy.sh 執行 eslint --max-warnings=0 src/components/AppShell.tsx src/components/AppShell.test.ts src/components/AppShell.message-host.guard.test.ts，0 錯誤 0 警告通過。"
     },
     {
       "item": "四關衛生檢查測試 scripts/ci/four-gates-hygiene.test.mjs",
       "status": "verified",
-      "proof_ref": "執行 node --test --test-global-setup=scripts/ci/test-tmp-root.mjs scripts/ci/four-gates-hygiene.test.mjs，8/8 項測試全部通過（含本次更新後的 changes/current/gate3-verification-review.json 證據一致性檢查）。"
+      "proof_ref": "執行 node --test scripts/ci/four-gates-hygiene.test.mjs，8/8 項測試全部通過。"
     },
     {
-      "item": "GitHub Actions Linux CI 與完整 npm run verify",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "本任務僅限本機提交、不推送與不開 PR，尚未在 GitHub Actions ubuntu-latest 環境執行完整 CI 或 npm run verify。"
-    },
-    {
-      "item": "跨模型事前驗屍審查與最終盲審",
+      "item": "真實瀏覽器改前與改後三流程實測與截圖比對",
       "status": "verified",
-      "proof_ref": "Claude Opus 5.6 獨立盲審 PASS，必改 0 條；主控在副本重跑 49 項全過，兩種改壞分別紅 2 支與 1 支"
+      "proof_ref": "經 scripts/heavy.sh 啟動記憶體 PGlite 與本機 Next.js 伺服器並以 Playwright Chromium 實際點擊：（1）承租人報修成功：改前 POST 回 201 且資料庫已建 1 筆，但頁面拋出 message.success is not a function、無提示、表單不收、清單不更新；改後 0 例外、顯示「已送出報修」、表單收起、清單立即顯示該筆報修；（2）承租人報修失敗：上傳偽造檔頭之 JPEG 觸發真實後端 HTTP 400，改前與改後皆顯示錯誤原因「照片只收 JPEG 與 PNG」且保留原填內容；（3）承租人確認點交：改前與改後皆顯示「已確認。全部承租人都已確認，這份紀錄完成。」並更新狀態為「全部承租人都已確認」。結束後已收掉所有自啟行程並以 npm run heavy:orphans 確認本工作目錄零殘留。"
     },
     {
-      "item": "同檔其他用真 git 配 5 到 6 秒預算的測試",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有改。機器極慢時仍可能誤紅，列為已知限制"
+      "item": "操作手冊核對",
+      "status": "verified",
+      "proof_ref": "已逐頁查核 docs/manual/nodes/repair.md、docs/manual/nodes/handover.md、docs/manual/tenant/tenancy.md、docs/manual/roles/tenant.md，手冊對承租人報修成功訊息、清單出現行為、失敗提示與點交確認之描述皆與修正後一致，無寫錯故未修改。"
+    },
+    {
+      "item": "全專案型別檢查 npm run typecheck（HEAVY_COST=3）",
+      "status": "verified",
+      "proof_ref": "以 HEAVY_COST=3 npm run typecheck 經 scripts/heavy.sh 排隊執行 next typegen && tsc --noEmit（排除先前 next dev 產生的 .next/dev 舊型別後），結束碼 0、0 錯誤通過。"
+    },
+    {
+      "item": "跨模型盲審",
+      "status": "verified",
+      "proof_ref": "Claude Opus 5.6 只讀程式審查，PASS，必改 0 條；沒有跑測試與開瀏覽器。完整 CI 看 PR 的檢查"
     }
   ],
-  "senior_pm_perspective": "確認未採用加長逾時或重試掩蓋問題，也未改動正式程式行為；同時主動排查同檔第 696 行 C 項行程查詢逾時測試，消除另一處以 40ms 跑真實 git 的同類偶發風險，避免日後再次無故阻擋合併。",
+  "senior_pm_perspective": "從根本於 AppShell 最外層提供統一的 MessageHost 容器，避免只修單一承租人報修元件而在 /owner 或其他非主後台外殼分支留下同類地雷；並以 68 行低維護成本的守門測試直接實測全部 src/app 路由在 AppShell 下皆可取得 App.useApp() 方法。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "「PASS，必改 0 條」原文：https://github.com/champagne5722/rent-poc/pull/1840#issuecomment-8294873287"
+    "raw_report_excerpt": "「PASS，必改 0 條」原文：https://github.com/champagne5722/rent-poc/pull/1842#issuecomment-8295761003"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "測試不再看機器快慢：時間用可控制的時鐘，git 用假的回應，不真的等、不真的逾時",
-      "delivered_evidence": "scripts/hooks/worktree-sweep.test.mjs 新增 makeFakeBudgetEnv，改寫 quick 模式 git 逾時測試與 C 項行程查詢逾時測試，完全使用可控時鐘與假 git 回應（單項耗時約 1–2ms）。",
+      "ceo_requirement": "承租人送出報修後看到「已送出報修」，表單收起，清單馬上出現這一筆；失敗時看得到原因，內容還在",
+      "delivered_evidence": "真實瀏覽器改後實測：成功送出後顯示「已送出報修」、表單收起且清單即時顯示新紀錄（0 例外）；失敗時顯示後端錯誤「照片只收 JPEG 與 PNG」且原填寫內容完整保留。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "原本要抓的錯照樣抓得到：git 逾時大於剩餘預算、或預算用完還繼續跑；故意改壞兩種貼出變紅輸出再還原",
-      "delivered_evidence": "兩次刻意改壞 scripts/hooks/worktree-sweep.mjs（第 207 行與第 289 行）均使對應測試變紅並記錄完整錯誤輸出，隨即還原且 scripts/hooks/worktree-sweep.mjs 無任何殘留改動。",
+      "ceo_requirement": "從根本修：所有不走主後台外殼的頁面（/tenant、/owner、還有其他走同一分支的）都有同一個容器，不逐個元件補；盤點全部用 App.useApp() 的元件",
+      "delivered_evidence": "src/components/AppShell.tsx 將 MessageHost 提至最外層統一包住全部分支；已完成全站 49 個呼叫 App.useApp() 元件之路由、外殼與修前容器狀態盤點並載入驗收報告。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "排查同檔其他依賴真實時間或短逾時的測試，有就一起改",
-      "delivered_evidence": "查出第 696 行「C：quick 模式的行程查詢逾時不超過剩餘的時間預算」以 40ms 跑真實 git，已一併改用可控遞增時鐘與假 git 替身；其餘用真 git 的測試預算是 5 到 6 秒，列為已知限制。",
+      "ceo_requirement": "加一支檢查：以後新增用 App.useApp() 的頁面而沒有容器，測試會紅；先證明它在現在的程式上會失敗，修完通過",
+      "delivered_evidence": "精簡為 68 行的 src/components/AppShell.message-host.guard.test.ts（檢查根版面用 AppShell 包 children 且 src/app 每個 page 路由實際渲染皆拿得到 message/notification/modal 方法），改前 AppShell 執行 1/2 失敗（列出 17 個無容器路由），改後 2/2 通過。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "只改測試、不改動正式程式行為，不用加長逾時或重試掩蓋",
-      "delivered_evidence": "git diff 僅含 scripts/hooks/worktree-sweep.test.mjs 與 changes/current/ 四關檔，scripts/hooks/worktree-sweep.mjs 與 scripts/hooks/worktree-summary-hook.mjs 0 改動。",
+      "ceo_requirement": "真實瀏覽器點擊並留存改前與改後截圖（承租人報修成功、報修失敗、承租人確認點交），重命令依 heavy.sh 排隊並收掉自啟行程",
+      "delivered_evidence": "已於真實 Chromium 執行改前與改後各三流程並保存 6 張對照截圖，所有重命令皆經 scripts/heavy.sh 排隊，結束後確認本工作目錄零殘留行程。",
       "status": "pass"
     },
     {
-      "ceo_requirement": "連跑 30 次全過、CPU 忙碌時（2 個忙碌程序）連跑 10 次全過並確認收掉、四關衛生檢查測試通過",
-      "delivered_evidence": "常態 30/30 通過、2 個 CPU 忙碌程序下 10/10 通過並確認程序已結束、scripts/ci/four-gates-hygiene.test.mjs 8/8 通過。",
+      "ceo_requirement": "跑相關單元測試、型別檢查、改動檔 lint、four-gates-hygiene.test.mjs，依 project-gate.json 填 changes/current 且審查欄留白",
+      "delivered_evidence": "守門測試與 AppShell.test.ts（19/19）及相關測試檔、HEAVY_COST=3 npm run typecheck（0 錯誤）、改動檔 eslint（0 警告）與 four-gates-hygiene.test.mjs（8/8）皆通過；changes/current 採 mode=major 四關檔且審查欄留白。",
       "status": "pass"
-    },
-    {
-      "ceo_requirement": "依 project-gate.json 判斷小改動短卡或四關檔，作者寫實際模型、審查欄留白、不寫本機路徑/信箱/金鑰",
-      "delivered_evidence": "因 scripts/hooks/ 屬於 project-gate.json 的 major_only_paths，採用 mode=major 四關檔；author_model 填 Google gemini-4-neon，所有審查欄位留白，且不含敏感資訊。",
-      "status": "honestly_limited"
     }
   ],
   "indirect_design_metrics": {

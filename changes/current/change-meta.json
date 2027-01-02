@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
-  "title": "修正 worktree-sweep 測試短逾時在 CI 偶發逾時失敗",
+  "change_id": "RENT-TENANT-MESSAGE-CONTAINER",
+  "title": "修補 AppShell 非主後台外殼路由缺少 antd App 容器導致承租人報修送出後無反應",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1841"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1777"
 }

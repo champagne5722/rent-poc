@@ -1,31 +1,31 @@
 {
-  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
-  "business_problem": "scripts/hooks/worktree-sweep.test.mjs 中「quick 模式：每個 git 指令的逾時都不超過剩餘的時間預算」在 CI 偶爾因 spawnSync git ETIMEDOUT（for-each-ref）失敗，已兩次擋住不相干的合併。根因是該測試與同檔 C 項行程查詢逾時測試都以 40ms 短預算直接執行真實 git 子行程，受機器當下速度影響。",
+  "change_id": "RENT-TENANT-MESSAGE-CONTAINER",
+  "business_problem": "承租人在 /tenant/cases/[id] 的修繕分頁送出報修時，後端 API 已建立報修紀錄，但因 AppShell 在非主後台外殼分支（/tenant、/owner、/rent 與登入／公開連結頁）直接回傳 children 而未包進 MessageHost（antd App），導致 TenantRepairReportForm 呼叫 AntApp.useApp() 拿到沒有方法的 message 空物件，於 message.success(...) 拋出 TypeError: message.success is not a function，阻斷後續關閉表單與重新讀取清單，造成畫面毫無反應且容易重複送出。",
   "p1_success": {
-    "primary_metric": "scripts/hooks/worktree-sweep.test.mjs 在一般環境連跑 30 次失敗 0 次、CPU 忙碌（2 個忙碌程序）連跑 10 次失敗 0 次，且「git 逾時大於剩餘預算」與「預算用完仍繼續執行」兩類刻意破壞皆 100% 檢出失敗。",
+    "primary_metric": "承租人於真實瀏覽器送出報修後顯示「已送出報修」提示、表單收起且修繕清單立即出現該筆紀錄，0 筆未捕獲前端例外；報修失敗時顯示原因且表單輸入內容保留；承租人確認點交維持正常顯示提示與狀態更新；新增守門測試在改前為紅燈、改後 100% 通過。",
     "counter_metrics": [
-      "scripts/hooks/worktree-sweep.mjs 與 scripts/hooks/worktree-summary-hook.mjs 正式程式改動 0 行",
-      "scripts/hooks/worktree-sweep.test.mjs 原有 48 項測試行為覆蓋縮水 0 項（並補齊預算用完停止昂貴檢查測試，總計 49 項）",
-      "scripts/ci/four-gates-hygiene.test.mjs 失敗 0 項"
+      "不新增自訂樣式（AppShell.module.css 改動 0 行），僅沿用既有 MessageHost（antd App）元件",
+      "不修改資料庫結構、權限規則與既有畫面文案",
+      "不逐一在個別元件補包 AntApp，所有外殼分支（/tenant、/owner、/rent、登入與公開連結頁、官方外框頁、後台外殼）共用同一個 MessageHost",
+      "既有 AppShell、OwnerShell、TenantRepairPanel、TenantInspectionPanel 與前台 CSS 隔離測試失敗 0 項"
     ],
-    "stop_loss_line": "若必須改動 scripts/hooks/worktree-sweep.mjs 才解得了，僅限新增可注入時鐘且不得改動既有行為；若發現需要改動產品規則、加長逾時或靠重試掩蓋，立即停下回報主控。",
-    "exception_escape_hatch": "本改動僅限測試檔與變更紀錄，不碰正式程式與資料庫；若需回復，直接還原單一提交即可。",
-    "error_and_edge_handling": "假 git 替身遇到未預期指令時直接丟出錯誤，避免靜默回傳空字串造成假通過；可控時鐘每次呼叫推進固定毫秒數，同時覆蓋尚有餘裕（剩餘預算遞減）、進入工作資料夾前已耗盡預算、以及第一個工作資料夾耗盡預算後跳過第二個工作資料夾三種邊界；沒有預算時驗證仍沿用預設逾時。",
-    "verification_timing": "修改完成後先以兩次刻意改壞 scripts/hooks/worktree-sweep.mjs 確認測試變紅並還原，再於本機連跑 30 次、於 2 個 CPU 忙碌程序下連跑 10 次並確認忙碌程序完全結束，最後執行 scripts/ci/four-gates-hygiene.test.mjs。",
-    "if_p_then_q": "如果時間預算與逾時上限的測試改以可控時鐘與假 git 回應執行，則驗證過程完全不等待也不啟動真實 git 子行程，機器速度波動不再造成 ETIMEDOUT 誤報，同時仍能嚴格驗證剩餘預算計算與超時止步邏輯。",
+    "stop_loss_line": "若發現必須改動資料庫、權限、共用樣式或更動既有文案以外的畫面才能修復，立即停下並回報主控。",
+    "exception_escape_hatch": "改動僅涵蓋 src/components/AppShell.tsx、其測試與新增守門測試，無資料或不可逆變更；若需回復可直接還原提交。",
+    "error_and_edge_handling": "AppShell 將 MessageHost 提至最外層包住全部外殼分支，避免日後新增早期 return 分支漏掉容器；跨殼層換頁時同一 MessageHost 實例維持掛載不卸載訊息；既已局部自包 AntApp 的元件（如 TenantInspectionPanel、CaseDetail）在巢狀 AntApp 下維持正常運作。",
+    "verification_timing": "先新增守門測試並在改前程式執行確認變紅，再以真實瀏覽器記錄改前三個流程（承租人報修成功、報修失敗、承租人確認點交）的截圖與現象；套用 AppShell 修正後重跑守門測試、相關單元測試、改動檔 lint、四關衛生檢查與改後真實瀏覽器三流程截圖驗證。",
+    "if_p_then_q": "如果 AppShell 在最外層以同一個 MessageHost 包住所有路由分支，且由守門測試確認根版面用 AppShell 包住 children 並實測 src/app 全部 page 路由皆拿得到 App.useApp() 方法，則承租人報修送出後不再因缺少容器拋例外，且日後任何新頁面或外殼分支漏包容器都會在測試階段即被攔截。",
     "out_of_scope": [
-      "修改 scripts/hooks/worktree-sweep.mjs 或 scripts/hooks/worktree-summary-hook.mjs 的正式程式行為",
-      "以加長逾時或加入重試掩蓋偶發失敗",
-      "重寫同檔其他以真實暫存 repo 驗證 git 行為的整合測試",
-      "推送遠端、開啟合併請求或在議題留言"
+      "移除既有元件（如 CaseDetail、TenantInspectionPanel 等 17 處）原有的局部 AntApp 包裝",
+      "調整資料庫結構、權限規則、API 回應格式或任何畫面樣式與文案",
+      "推送遠端、開啟合併請求、在議題留言或動用 rm 指令"
     ],
-    "stakeholder_win_win": "開發與合併流程不再被無關的短逾時偶發測試擋下，且時間預算與超時止步的保護力不減反增（補上原先未驗證的剩餘預算遞減與預算用完止步斷言）。"
+    "stakeholder_win_win": "承租人報修送出後立即獲得明確成功回饋與清單更新，避免重複報修；後續開發與維護人員新增任何路由或元件呼叫 App.useApp() 時，皆有統一容器與自動守門測試防呆。"
   },
   "p2_direction": {
-    "restated_problem": "只修改 scripts/hooks/worktree-sweep.test.mjs，將依賴真實時鐘與 40ms 真實 git 逾時的預算測試改為使用可控時鐘與假 git 回應，並補測預算耗盡後停止昂貴檢查，不改動正式程式行為。",
+    "restated_problem": "將 src/components/AppShell.tsx 的 MessageHost 移至最外層統一包住全部路由分支（含 /tenant、/owner、/rent、登入與公開連結頁、官方外框頁與後台外殼），並新增守門測試 src/components/AppShell.message-host.guard.test.ts 防止日後新增使用 App.useApp() 的頁面缺少容器。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "使用者沒有看過這張。依據是使用者 2026-12-28 的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。第 3 關的決策回合數填 1，指的是這一次授權。"
+    "conversation_alignment_basis": "使用者沒有看過這張。依據是使用者 2026-12-28「把第一版資產管理屋主流程都做完」與同日的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張讓畫面照手冊已經寫的行為運作。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
@@ -57,24 +57,24 @@
     "author_model": "Google gemini-4-neon",
     "reviewer_model": "Claude Opus 5.6",
     "four_roles": {
-      "frontline_opponent": "只改假測試會不會讓原本能抓到的逾時錯誤變成抓不到？必須透過實際把正式程式故意改壞兩種情況（不限縮 git 逾時、預算用完仍跑昂貴檢查），親眼確認測試確實變紅再還原。",
-      "extreme_edge_tester": "如果只把時鐘釘死在常數，剩餘預算一直等於總預算，抓不到「忘了扣掉已用時間」的錯誤；且同檔第 696 行的 C 測試（行程查詢逾時）同樣用 40ms 跑真實 git，若沒一起改，仍會在慢機器上觸發同樣的 ETIMEDOUT。",
-      "system_reality_checker": "已確認 scripts/hooks/worktree-sweep.mjs 的 collect 與 isRebuildableIgnored 以及 worktree-summary-hook.mjs 的 buildSummary 均已支援 deps.now 與 deps.git 注入，不需要改動正式程式；collect 內 fs.existsSync(wt.path) 只需建立空暫存資料夾即可成立。",
-      "business_guardrail_auditor": "本 repo 為公開儲存庫，所有測試程式碼、變更紀錄與提交訊息不得寫入本機路徑、信箱或金鑰；因改動路徑落在 project-gate.json 的 major_only_paths（scripts/hooks/），須依規定使用四關檔且審查欄留白。"
+      "frontline_opponent": "如果只在 /tenant 單獨補包 AntApp，/owner 與其他非主後台外殼分支日後新增未自包 AntApp 的元件仍會踩同一個坑；因此必須在 AppShell 統一由最外層 MessageHost 涵蓋全部分支，並以守門測試遍歷全部 src/app 路由實測 App.useApp()。",
+      "extreme_edge_tester": "需確認把 MessageHost 提至 AppShell 最外層後，不會破壞 AdminShell 的 flex／捲動結構（div.messageHost 維持 display: contents）、不會干擾 /rent 前台的 CSS 隔離測試，也不會與既有局部自包 AntApp 的元件（如 TenantInspectionPanel 點交確認、CaseDetail）衝突。",
+      "system_reality_checker": "經全站盤點 49 個呼叫 App.useApp() 的元件，確認 26 個在 AdminShell 下、20 個在 OwnerShell 下（僅靠 CaseDetail 自包 AntApp）、3 個在 TenantShell 下（TenantInspectionPanel 與 InspectionSupplementForm 靠 TenantInspectionPanel 自包 AntApp，唯獨 TenantRepairReportForm 既無外殼容器亦無局部 AntApp 而直接拋例外）。並已查核操作手冊 4 頁，敘述與修正後行為完全一致無需修改。",
+      "business_guardrail_auditor": "本 repo 為公開儲存庫，所有提交、程式碼與 changes/current 檔案均不得含本機路徑、信箱或金鑰；不讀取 .env.local 與示範站密碼；因改動 src/ 屬 project-gate.json 的 major_only_paths，採 mode=major 四關檔且所有審查欄位留白。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "同檔第 696 行「C：quick 模式的行程查詢逾時不超過剩餘的時間預算」雖然注入了常數時鐘，但未替換 git，導致每次執行都用 40ms 逾時去跑真實 git 子行程。",
-        "consequence_if_ignored": "即使修好第 630 行的測試，第 696 行在 CI 負載高時仍會因真實 git 超過 40ms 而拋出 spawnSync git ETIMEDOUT，再次擋住不相干的合併。",
-        "options_ab_and_recommendation": "選項 A（採用）：將第 696 行一併改用可控遞增時鐘與假 git 替身，徹底消除 40ms 真實 git 呼叫並驗證剩餘預算遞減。選項 B：只改第 630 行、留著第 696 行。選項 B 會留下同類偶發雷區，建議採用 A。"
+        "concrete_case": "將 MessageHost 置於 AppShell 最外層會同時包住 /rent 前台路由，是否會違反前台 CSS 隔離規則或讓現有測試失敗。",
+        "consequence_if_ignored": "若前台元件或樣式受 antd 容器干擾，會導致前台字級、顏色跑版或 css-isolation.test.ts、AppShell.test.ts 失敗。",
+        "options_ab_and_recommendation": "選項 A（採用）：在 AppShell 最外層統一包住單一 MessageHost（既有 div.messageHost 使用 display: contents 不產生版面盒子，且 .front-site 已完整覆寫顏色、字型、字級與行高），同時以 src/app/rent/css-isolation.test.ts 與 AppShell.test.ts 驗證通過。選項 B：只在 /tenant 與 /owner 個別 layout 補 AntApp。選項 B 無法涵蓋其他非主後台分支且違背「共用同一個容器」原則，建議採用 A。"
       },
       {
-        "concrete_case": "原測試只斷言 c.timeout <= budget，若測試改用固定不動的時鐘或只比對初始總預算，當正式程式忘記減去 now() 或預算用完後仍執行 lsof / git status 時測試仍可能誤判通過。",
-        "consequence_if_ignored": "正式程式在 SessionStart 掛鉤超時後繼續執行昂貴檢查，拖慢開啟對話或逾時被強制中止，卻沒有測試能攔截。",
-        "options_ab_and_recommendation": "選項 A（採用）：在假 git 每次呼叫時推進可控時鐘，逐筆驗證 c.timeout <= remaining 且後續逾時遞減，並新增預算耗盡（進入迴圈前與兩個工作資料夾之間）停止執行 lsof 與 git status 的斷言。選項 B：只保留原來的 c.timeout <= budget 斷言。建議採用 A。"
+        "concrete_case": "TenantInspectionPanel 內部已自行包一層 AntApp，外層 AppShell 加上 MessageHost 後形成巢狀 AntApp，確認點交的提示訊息與畫面刷新是否維持正常。",
+        "consequence_if_ignored": "若巢狀 AntApp 造成訊息未顯示或 Modal 互動異常，承租人確認點交會退化。",
+        "options_ab_and_recommendation": "選項 A（採用）：不改動既有元件的局部 AntApp，直接於真實瀏覽器實測承租人確認點交改前與改後流程並留存截圖，確認提示與狀態更新完全正常。選項 B：一併移除所有 17 個元件的局部 AntApp。選項 B 改動面過大且可能影響依賴 .ant-app 的既有關聯測試（如 OwnerShell.case-detail.test.ts），建議採用 A。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "審查者認為大致足夠，漏了兩項：同檔仍用真 git 配 5 到 6 秒預算的測試，以及行程查詢本身用完時間後仍會跑狀態查詢。兩項都寫進缺口。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1840#issuecomment-8294873287"
+    "premortem_review_summary": "審查者補了三個情境：報修成功但重讀失敗、伺服器已建立而回應中斷後重送、後台舊頁的外觀比對。前兩個是既有行為，寫進缺口；第三個只有文字色由固定值改成框架的前景色。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1842#issuecomment-8295761003"
   }
 }
