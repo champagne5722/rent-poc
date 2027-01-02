@@ -1,47 +1,46 @@
 {
-  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
-  "business_problem": "部署後驗收對租期只走了一小段，多數「使用者做得到的事」沒有證據，只能寫「做好了」。",
+  "change_id": "RENT-1843-BOARD-READS-WALK-EXAMPLES",
+  "business_problem": "示範站走查（#1767）已對 33 個例子逐一產出「例子對照」結果，但看板仍只認舊的步驟名稱，導致第二條走查走通的項目在看板上仍顯示「差走一次」。",
   "p1_success": {
-    "primary_metric": "部署後驗收裡，票乙這 5 件（屋主下載、押金與應收、承租人自己報修、取消後再發起、提前終止並取消之後的應收）有獨立檢查結果的件數，由 0 件增加到 5 件。",
+    "primary_metric": "看板能直接解析示範站走查紀錄的「例子對照」表（22 通過、8 只做到一部分、3 沒有執行共 33 筆），需求清單以 demo_walk 與「… › 例子 <編號>」引用時，判「通過」即算走過，「失敗」算沒過，「只做到一部分」與「沒有執行」都不算通過。",
     "counter_metrics": [
       "不改產品程式 0 個檔案（src、db）",
-      "為了變綠而放寬例子 0 次",
-      "多用的簽署沙盒份數 0",
-      "碰到使用者自己建立的資料 0 次"
+      "不改走查的判定邏輯 0 處",
+      "舊的步驟寫法回歸失敗 0 件",
+      "只做到一部分或沒有執行被誤判成通過 0 件"
     ],
-    "stop_loss_line": "某一步必須改產品程式才走得通時，不改，開票並讓該項照實失敗。",
-    "exception_escape_hatch": "還原這張 PR 即回到原本的驗收項目，不影響產品。",
-    "error_and_edge_handling": "每個新步驟各用一個故意攔截的請求證明會失敗；租期外終止日、入帳日填未來日期、缺費用或付款方、超收各有斷言。",
-    "verification_timing": "合併前：執行機內起站跑先失敗與後通過各一次。合併並部署後：示範站的部署後驗收才會跑到新步驟，合併前沒有示範站的證據。",
-    "if_p_then_q": "如果每件事都由畫面走到底並核對結果，「做好了」就能用執行編號查證。",
+    "stop_loss_line": "若必須改動產品程式或走查判定規則才能讀出結果，立即停止並回報。",
+    "exception_escape_hatch": "還原本次分支改動即可回到原本僅讀步驟名稱的行為，不影響產品與走查執行。",
+    "error_and_edge_handling": "讀不到「例子對照」表時照現有機制回報這次讀不到走查的紀錄，不當成通過；表裡找不到例子編號時標記為檢查不見了；示範站換版且盯著的檔案有改時仍判為過期。",
+    "verification_timing": "本機先寫失敗測試再實作，執行看板測試、四關格式測試、型別與 lint，並以真實示範站走查資料產生一次看板至暫存目錄核對讀到的例子數。",
+    "if_p_then_q": "如果看板直接讀走查的「例子對照」表，走查判通過的例子就能自動算進進度，不必靠易變的步驟名稱或人工修改。",
     "out_of_scope": [
-      "不改產品程式（發現產品錯只開票）",
-      "不改排程頻率",
-      "不新增簽署沙盒用量（沿用同一份驗收合約）",
-      "委託、共有人同意書、紙本簽署、換屋主等其他線",
-      "不合併"
+      "不改產品程式（src、db）",
+      "不改示範站走查的判定邏輯（e2e/walkthrough、scripts/ci/demo-walkthrough-core.mjs）",
+      "不修改其他 repo 的需求清單",
+      "不推送分支、不開 PR、不在議題留言"
     ],
-    "stakeholder_win_win": "使用者看一張表就知道哪件事走得到、哪件走不到、缺口在哪張票。"
+    "stakeholder_win_win": "屋主第一版已走通的例子直接反映在看板進度上，判定仍單一集中在走查端，不重複拼步驟。"
   },
   "p2_direction": {
-    "restated_problem": "把部署後驗收的租期流程加走五步，照使用者從畫面操作並核對結果；做不到的照實失敗或寫缺口。依據使用者 2026-12-28 原話：每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」。金額依種子合約換算，沒有照例子的字面數字。",
+    "restated_problem": "讓 scripts/workbench/ 的走查解析與狀態計算支援讀取「例子對照」表：證據 type 為 demo_walk 且 check 寫「… › 例子 <編號>」時，以例子編號查表；「通過」算過（仍受換版過期規則約束），「失敗」算沒過，「只做到一部分」與「沒有執行」都不算通過；舊的步驟寫法照舊可用，讀不到表時回報讀不到。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "使用者沒有看過這張。依據是上面那句原話，以及使用者同日的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只有驗收工具，沒有改產品。第 3 關的決策回合數填 1，指的是這一次授權。"
+    "conversation_alignment_basis": "依據議題 #1843 規格與使用者 2026-12-28 已定案決定：進度＝使用者的需求完成了幾件，有證據才算。使用者沒有看過這張；同日的合併授權：個人專案沒有風險的由主控直接處理、完成後告知。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "只改 scripts/ci、docs/deployment.md 與 changes/，沒有 src、db、migration 與 API，整張能還原。"
+      "reviewer_model": "Claude Opus 5.6",
+      "basis": "只改 scripts/workbench/ 的解析與狀態判定、測試與 docs/deployment.md，不碰 src/、db/ 與 migration，完全可還原。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "OpenAI gpt-6.1-terra",
-      "basis": "產品畫面不變。部署後驗收的項目變多、時間變長。"
+      "reviewer_model": "Claude Opus 5.6",
+      "basis": "產品與看板版面不變，僅讓走查例子對照的結果正確反映在既有狀態上。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -61,32 +60,32 @@
   },
   "ceo_approvals": [],
   "premortem_unknowns": {
-    "author_model": "Anthropic Claude",
-    "reviewer_model": "OpenAI gpt-6.1-terra",
+    "author_model": "Google gemini-4-neon",
+    "reviewer_model": "Claude Opus 5.6",
     "four_roles": {
-      "frontline_opponent": "（作者自審）驗收腳本靠畫面文字與步驟走，產品畫面改版後腳本沒跟上會一直紅，紅燈看久了沒人看；反過來，如果斷言過寬，或單元測試只守必驗清單、前置相依、畫面送簽與故意弄壞條件清單齊全卻沒靠實際執行故意弄壞模式驗證流程真的會失敗，產品壞了仍可能亮綠燈，誤把壞掉的功能當成走得通。",
-      "extreme_edge_tester": "（作者自審）合約起租日固定是今天加 30 天，終止日落在第三期；期數少於 4 期時該項明確失敗。首末期跨月底、跨年、閏年與日數比例金額由 2026-11-01 到 2029-03-01 全日期掃描驗證；收租未來入帳日改加兩天避免跨台北午夜競態。",
-      "system_reality_checker": "（作者自審）合併前只在執行機內用模擬簽署跑過，沒有在示範站與點點簽沙盒跑過；示範站較慢，逾時值可能不夠。",
-      "business_guardrail_auditor": "（作者自審）只用驗收專用組織的資料；repo 公開，摘要不印出帳號位址。單筆驗收未涵蓋的 8 個例子若沒在文件與摘要明列並分清「做好了、這次沒驗」（3 個）與「產品還沒做」（5 個），一邊會把全部通過誤讀成全部例子都做得到，反方向也會把做好了但沒驗的項目誤寫成還沒做。"
+      "frontline_opponent": "（作者自審）若把「只做到一部分」映成 status.mjs 內部的 partial，當需求清單寫了 coverage=complete 時會被 okay 條件誤判為通過，所以另外帶記號，落在「做一部分」，不算通過也不算差走一次。",
+      "extreme_edge_tester": "（作者自審）舊版走查紀錄可能沒有「例子對照」區段，或同一份紀錄其他區段出現類似表格格式；切段只讀「### 例子對照」到下一個「### 」之間，無表時回報讀不到且不崩潰。",
+      "system_reality_checker": "（作者自審）gh run view --log 與 GitHub API job logs 的每行前綴格式不同，readWalk 讀的是 job logs（時間戳直接開頭），必須以真實 job logs 驗證解析結果。",
+      "business_guardrail_auditor": "（作者自審）測試樣本取自公開執行 53260060464，必須逐行確認不含個資、連結、截圖路徑或本機路徑。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "沒驗到卻顯示通過：驗收腳本斷言過寬（例如漏驗首末期金額或保留期狀態），或測試未守住必驗檢查清單、相依關係、畫面送簽與故意弄壞條件清單（單元測試只守清單齊全，不代表流程遇到條件必會失敗，仍須靠本機／CI 實際跑故意弄壞模式驗證），導致產品壞掉或關鍵檢查被刪掉仍亮綠燈",
-        "consequence_if_ignored": "示範站部署後驗收靜默誤報通過，把壞掉的功能當成使用者做得到，漏掉真實回歸",
-        "options_ab_and_recommendation": "A（建議）：補齊首末期比例金額與保留期狀態核對，用單元測試鎖定必驗清單、相依傳遞、畫面送簽與故意弄壞條件清單，並以本機／CI 實際執行故意弄壞模式驗證流程會失敗。B：只靠人工偶爾抽查驗收腳本沒有退化。"
+        "concrete_case": "走查失敗的那一次讀不到：若 readWalk 只查 status=success，同一版示範站先成功後失敗時，看板會停留在先前那次成功，蓋掉最新的失敗結果",
+        "consequence_if_ignored": "示範站走查已經抓到失敗，看板卻仍顯示通過，掩蓋真實回歸",
+        "options_ab_and_recommendation": "A（建議）：readWalk 改查 status=completed&per_page=10，跳過被拒絕或沒印出例子對照表的執行，往前最多看 10 次取最近一次有表的執行（不論成功失敗），並以假 GitHub 回應測試鎖死。B：只讀 status=success。"
       },
       {
-        "concrete_case": "沒涵蓋的例子被讀成全部都行，或反方向把「做好了但沒驗」誤寫成「產品還沒做」：部署後驗收摘要顯示「全部通過」，讀者不知道租期五件事仍有 8 個未完整涵蓋的例子；若沒對照 register.json 與產品程式區分「做好了、這次沒驗」（3 個）與「產品還沒做」（5 個），也可能把已做好的功能（如超額押金擋下、預收釋出、紙本拒簽後端）誤記成還沒做",
-        "consequence_if_ignored": "把現有檢查全過誤讀成五件事所有例子都已在示範站做得到，或反過來把已做好但沒從畫面驗的功能誤寫成未實作而重複派工",
-        "options_ab_and_recommendation": "A（建議）：逐條核對 register.json 與程式，在 docs/deployment.md 分清「做好了、這次沒驗」（3 個）與「產品還沒做」（5 個）並附票號，驗收摘要同列這兩個數字提醒。B：只在 PR 內文留一份不分狀態的缺口清單。"
+        "concrete_case": "缺口被說成做好了：走查「例子對照」判為「只做到一部分」（已有已知缺口）時，若映成 「這次沒驗」 會被整件事歸到「做好了，差走一次」並寫成沒走到；若映成一般 partial 又未擋住 coverage=complete，則會直接被算成通過",
+        "consequence_if_ignored": "產品有已知缺口的事在看板上看起來像「只差走一次」甚至「通過」，誤導完成度",
+        "options_ab_and_recommendation": "A（建議）：將「只做到一部分」映成帶 incomplete 標記與第三欄原因的 partial，覆寫 coverage=complete 不讓它變 pass，整件事落在「做一部分」（half）並在說明與查驗結果顯示走查原因；「沒有執行」維持 「這次沒驗」。B：全部映成 「這次沒驗」。"
       },
       {
-        "concrete_case": "示範站回應比執行機慢，新步驟逾時",
-        "consequence_if_ignored": "假失敗",
-        "options_ab_and_recommendation": "A（建議）：併入後看第一次示範站執行，逾時就調等待值。B：現在先放大所有等待值。"
+        "concrete_case": "示範站換版後相關檔案已改動，但例子對照表仍沿用舊版走查的「通過」",
+        "consequence_if_ignored": "程式改動後未重走卻繼續顯示通過",
+        "options_ab_and_recommendation": "A（建議）：例子對照查到 pass 後沿用原本的 isStale(walk.sha, cap.watch, facts) 判斷過期。B：略過過期檢查。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "第一次審查指出漏列「沒驗到卻顯示通過」，補上後通過；審查者提醒條件清單齊全不等於流程真的會失敗，所以合併前另外實跑了一次。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1785#issuecomment-8300417762"
+    "premortem_review_summary": "第一次審查指出漏了「失敗的那一次讀不到」與「缺口被說成做好了」，補上並修好後通過。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1844#issuecomment-8305096907"
   }
 }
