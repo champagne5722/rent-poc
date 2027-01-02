@@ -6,8 +6,13 @@
 // （例如同一個人另有一種還有效的關係、或交易已經切到案件所在的組織時，不算數的列仍讀得到）。
 // src/lib/case-store/member-relations.guard.test.ts 會擋下沒有帶條件的查詢。
 
-/** 這一列成員資格現在算不算數。`alias` 是 org.case_members 在查詢裡的別名。 */
-export const memberLiveSql = (alias: string): string => `org.case_member_live(${alias}.org_id, ${alias}.id)`;
+/**
+ * 這一列成員資格現在算不算數。`alias` 是 org.case_members 在查詢裡的別名。
+ * 預設握住靠到的成員資格到交易結束。`hold: false` 只問不握，給已經鎖了案件或稽核鏈的交易用（成員資格的鎖排在最前面，之後再等可能互等）；
+ * 不握時，回答之後移除仍可能成立，所以呼叫端必須在真正把資料交出去之前再問一次。
+ */
+export const memberLiveSql = (alias: string, options: { hold?: boolean } = {}): string =>
+  `org.case_member_live(${alias}.org_id, ${alias}.id${options.hold === false ? ', false' : ''})`;
 
 /**
  * 一個當事人在一件案件現在有效、而且算數的關係。參數：$1 案件、$2 當事人。

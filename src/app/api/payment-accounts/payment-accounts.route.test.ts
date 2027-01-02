@@ -1,3 +1,4 @@
+import { SET_MEMBER_NAME_SQL } from '@/lib/pg/test-parties';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '@/lib/pg/test-tx';
@@ -144,7 +145,7 @@ describe('POST /api/payment-accounts', () => {
 describe('PUT /api/payment-accounts/[id]', () => {
   it('沒有分錄引用時可以改持有人與遮罩識別', async () => {
     const { id } = await create();
-    expect((await put(id, body({ holderName: '王小明', accountLast4: '9999' }))).status).toBe(200);
+    expect((await put(id, body({ holderKind: 'other', holderName: '王小明', accountLast4: '9999' }))).status).toBe(200);
   });
 
   it('有分錄引用後改持有人回 409，訊息提示「停用並新增」；只改名稱仍成功', async () => {
@@ -169,7 +170,7 @@ describe('PUT /api/payment-accounts/[id]', () => {
         [newUlid(), kit.orgA, caseId, journalId, `asset.bank.${id}`, newUlid(), `liability.deposit.${caseId}`],
       );
     });
-    const locked = await put(id, body({ holderName: '王小明' }));
+    const locked = await put(id, body({ holderKind: 'other', holderName: '王小明' }));
     expect(locked.status).toBe(409);
     expect((await json(locked)).error).toContain('停用並新增');
     expect((await put(id, body({ name: '只改名稱' }))).status).toBe(200);
@@ -256,10 +257,13 @@ describe('GET /api/payment-accounts/holder-options', () => {
         `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '測試案件')`,
         [caseId, kit.orgA],
       );
-      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), kit.orgA, caseId, tenant]);
+      // 姓名是本組織替這位成員填的（migration 0611）；沒有姓名的承租人不列入選單
+      const memberId = newUlid();
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [memberId, kit.orgA, caseId, tenant]);
+      await tx.query(SET_MEMBER_NAME_SQL, [memberId, '林承租']);
     });
     const body = await json(await getHolderOptions());
-    expect(body.data.map((o: { partyId: string }) => o.partyId)).toContain(tenant);
+    expect(body.data.filter((o: { partyId: string }) => o.partyId === tenant)).toEqual([{ partyId: tenant, displayName: '林承租' }]);
   });
 
   it('viewer 不能管理收款帳戶，所以拿不到選單，回 403', async () => {

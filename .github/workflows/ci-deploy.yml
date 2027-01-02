@@ -145,7 +145,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.test == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       # 一片失敗時，其他片照樣跑完，才看得到所有失敗與各片的時間
       fail-fast: false

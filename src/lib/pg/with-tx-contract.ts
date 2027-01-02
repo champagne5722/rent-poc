@@ -110,6 +110,46 @@ export function describeWithTxContract(label: string, setup: () => Promise<Contr
       });
     });
 
+    describe('app.home_org_id：這個交易是哪個組織自己開的（議題 #1783）', () => {
+      const HOME = 'app.home_org_id';
+      const member = { kind: 'org', orgId: ORG_A, partyId: PARTY_P, role: 'admin' } as const;
+
+      it('組織與營運者開的每一種交易都設定成那個組織', async () => {
+        const operator = { kind: 'operator', operatorId: OPERATOR_X, orgId: ORG_A, ticketId: 'T-1' } as const;
+        const entries: LooseDbContext[] = [
+          orgCtx(ORG_A), member, { ...member, membership: 'managing' }, systemWork(ORG_A), systemWork(ORG_A, { kind: 'case', id: ORG_B }), unattendedOrg(ORG_A),
+          joiningOrg(ORG_A, PARTY_OUTSIDE), ownSession(ORG_A, PARTY_OUTSIDE), settledWork({ orgId: ORG_A, partyId: PARTY_OUTSIDE }), operator,
+        ];
+        for (const ctx of entries) expect(await setting(ctx, HOME), JSON.stringify(ctx)).toBe(ORG_A);
+      });
+
+      it('個人身分與沒有脈絡的交易不設定；前一個組織的交易結束後不留下來', async () => {
+        await setting(orgCtx(ORG_A), HOME);
+        expect(await setting({ kind: 'party', partyId: PARTY_P }, HOME)).toBeFalsy();
+        expect(await setting({ kind: 'control' }, HOME)).toBeFalsy();
+      });
+
+      it('中途把 app.org_id 切到別的組織：app.home_org_id 不變；個人身分開的交易切過去也還是沒有', async () => {
+        const afterSwitch = (ctx: LooseDbContext) =>
+          withTx(ctx, async (tx) => {
+            await tx.query(`SELECT set_config('app.org_id', $1, true)`, [ORG_B]);
+            return (await tx.query<{ org: string; home: string | null }>(`SELECT current_setting('app.org_id', true) AS org, current_setting('app.home_org_id', true) AS home`)).rows[0];
+          });
+        expect(await afterSwitch(member)).toEqual({ org: ORG_B, home: ORG_A });
+        const asParty = await afterSwitch({ kind: 'party', partyId: PARTY_P });
+        expect(asParty.org).toBe(ORG_B);
+        expect(asParty.home).toBeFalsy();
+      });
+
+      it('資料庫的函式沒有一個會改它', async () => {
+        const settersOf = (name: string) =>
+          withTx({ kind: 'control' }, async (tx) => (await tx.query<{ name: string }>(`SELECT proname AS name FROM pg_proc WHERE prosrc LIKE '%set_config(''' || $1 || '''%'`, [name])).rows.map((r) => r.name));
+        expect(await settersOf(HOME)).toEqual([]);
+        // 對照：同一個查法找得到會換 app.org_id 的函式
+        expect((await settersOf('app.org_id')).length).toBeGreaterThan(5);
+      });
+    });
+
     describe('組織成員的動作在同一個交易確認成員資格（議題 #1789）', () => {
       const act = (orgId: string, partyId: string, membership?: MembershipException) => {
         let ran = false;

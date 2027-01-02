@@ -13,6 +13,8 @@ import {
   lockRenewalSource,
   loadPracticeEligibility,
   notifyMandatorToFillContact,
+  RENEWAL_LESSOR_LEFT_CODE,
+  RENEWAL_LESSOR_LEFT_MESSAGE,
   renewalBlock,
   routingForNewCase,
   SOURCE_REQUEST_INVALID_CODE,
@@ -264,9 +266,9 @@ export async function createRenewalCaseDraft(tx: OrgTx, actor: DraftActor, input
   if (!source || !source.propertyId || !source.rentalUnitId || (await hostRoleOn(tx, source.rentalUnitId)) !== 'owner') return { kind: 'property_not_found' };
   const block = await renewalBlock(tx, source);
   if (block) return { kind: 'refused', status: 409, message: block.message, code: block.code };
-  // 出租人成員與來源案件相同。來源案件沒有現任出租人是資料不一致，不悄悄改用呼叫者
+  // 出租人成員與來源案件相同。他已經離開組織時擋下：新合約有承租人的姓名，簽署連結不得寄給離開的人（#1783）。不悄悄改用呼叫者
   const lessor = await findActiveMemberIdentity(tx, source.id, 'lessor');
-  if (!lessor) throw new Error(`續約的來源案件 ${source.id} 找不到出租人成員`);
+  if (!lessor) return { kind: 'refused', status: 409, message: RENEWAL_LESSOR_LEFT_MESSAGE, code: RENEWAL_LESSOR_LEFT_CODE };
   // 共同承租人不在這裡加：送簽時才帶入續約案件（carryRenewalCoLessees，#1475），和承租人本人同一條規則
   return createCaseDraftFromProperty(
     tx,

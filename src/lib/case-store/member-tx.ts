@@ -14,6 +14,7 @@ import type { RequestContext } from '../request-context';
 //    這個鎖排在經手紀錄之前（其餘的固定順序見 ADR-0122）；移除成員的交易不鎖任何案件資料，所以不會互等。
 // 2. 由 authorize(tx, action, { type: 'case', id }) 檢查關係、動作與案件狀態。拒絕丟 Forbidden。
 // 3. 以案件的 org_id 執行 set_config('app.org_id', ..., true)。案件換過手時，稽核與通知記在現在的經手方。
+//    這個交易不是主辦組織自己開的（沒有 app.home_org_id）：主辦組織只給自己看的資料讀不到，例如替成員填的姓名（migration 0611）。
 // 4. 呼叫 fn。fn 只呼叫固定的 repository 方法，並同交易寫稽核紀錄。
 //
 // 第 3 步之後，這個交易看得到整個組織的資料。所以：

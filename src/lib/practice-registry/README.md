@@ -34,7 +34,7 @@ vitest 的 `vitest.setup.ts` 設 `PRACTICE_REGISTRY=seed`，所以既有的 rout
 
 呼叫端沒有改，只換取得 registry 的預設：
 
-- route handler 呼叫 `getPracticeRegistry()`。真實 adapter 的每個方法透過 `requestOrgRunner()` 開一個短交易，用目前請求的組織脈絡。一個 `getPracticeRegistry()` 回傳的 adapter 只解析一次請求脈絡。這些呼叫都在交易外（ADR-0012 決議 10），所以不會巢狀開交易。**不要在 `inOrgTx` 的 callback 內呼叫 registry 方法**：`withTx` 不得巢狀。已經有 tx 時用 `createLivePracticeRegistry({ run: txRunner(tx) })`。
+- route handler 呼叫 `getPracticeRegistry()`。真實 adapter 的每個方法透過 `requestOrgRunner()` 開一個短交易，用目前請求的組織脈絡。一個 `getPracticeRegistry()` 回傳的 adapter 只解析一次請求脈絡。這些呼叫都在交易外（ADR-0012 決議 10），所以不會巢狀開交易。**不要在 `inOrgTx` 的 callback 內呼叫 registry 方法**：`withTx` 不得巢狀。已經有 tx 時用 `registryInTx(tx)`：在同一個交易查，假資料與資料庫的選擇和 `getPracticeRegistry` 相同。
 - 簽署 webhook 沒有請求脈絡。`createContractSubscriber` 的 `prepareOutcome` 傳入簽署模組給的唯讀執行器：`getPracticeRegistry(process.env, { run: read })`，脈絡是合約所在的組織。
 
 ## 回傳形狀與 ID

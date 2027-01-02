@@ -13,6 +13,7 @@ import { ACCOUNT } from '@/lib/design-system/demo-account';
 import { caseDetailBlocks } from '@/lib/design-system/prototype-case-detail';
 import { PROTOTYPE_MARK, prototypeShell } from '@/lib/design-system/prototype-cases';
 import { pgliteDriver } from '@/lib/pg/drivers';
+import { joinOrg } from '@/lib/pg/route-test-kit';
 import { asRole, createTestDb, type TestDb } from '@/lib/pg/test-harness';
 import { newUlid } from '@/lib/pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '@/lib/pg/with-tx';
@@ -86,13 +87,15 @@ async function seed(kind: string, state: CaseState, contractStatus: string | nul
   });
 }
 
-/** 草稿的契約全文已交付（審閱期已過），送簽才不缺項。交付要由案件的當事人記錄。 */
+/**
+ * 草稿的契約全文已交付（審閱期已過），送簽才不缺項。交付要由案件的當事人記錄，這裡是出租人。
+ * 自營租賃一定有出租人，他是主辦組織的成員；不在組織時送簽前檢查會擋，頁首就沒有送簽（#1783）。承租人還沒加入，所以下一步是先確認當事人。
+ */
 async function deliver(caseId: string): Promise<void> {
   const partyId = newUlid();
-  await inA(async (tx) => {
-    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'q@example.com', '王')`, [partyId]);
-    await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee')`, [newUlid(), caseId, partyId]);
-  });
+  await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'q@example.com', '王')`, [partyId]));
+  await joinOrg({ asOwner: (fn) => asRole(db, 'app_owner', () => fn(db)) }, orgA, partyId);
+  await inA((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessor')`, [newUlid(), caseId, partyId]));
   await withTx({ kind: 'org', orgId: orgA, partyId }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = '2026-12-01' WHERE case_id = $1`, [caseId]));
 }
 
