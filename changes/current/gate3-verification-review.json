@@ -9,9 +9,9 @@
       "proof_ref": "讀 dev be7dbd4d 的 migration 0030、0430、0534、0550，並用一支沒有提交的測試在 PGlite 實跑：共有人的整戶單位編號不同；對方租約生效後 registry.unit_outside_flow 問自己的單位是空的；租賃對租賃回 same_unit 與重疊的起訖日；委託管理對委託管理、包租對包租、租賃對包租回沒有重疊。沒有在真實 PostgreSQL 上跑"
     },
     {
-      "item": "訊息會寫出對方分租單位的房號",
+      "item": "送簽重疊訊息寫出什麼，與房子還沒點交歸還時的比對範圍",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "讀 registry.term_overlap_detail 與 src/lib/case-term-overlap.ts 得到，沒有實跑這一種情形"
+      "proof_ref": "讀 migration 0514、0542、0550 與 src/lib/case-term-overlap.ts 得到：寫出重疊的起訖日、對方分租單位的房號或單位後綴；還沒歸還時比對整戶與分租單位。沒有實跑這幾種情形"
     },
     {
       "item": "對照表離線檢查",
@@ -37,9 +37,14 @@
       "item": "條文",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "依 repo 內 docs/research/co-ownership-disclosure-law.md，沒有重新連到全國法規資料庫，也沒有律師審過；民法第 818 條「除契約另有約定外」照主控 2026-12-28 在 PR 1794 的更正加上"
+    },
+    {
+      "item": "第一輪盲審",
+      "status": "verified",
+      "proof_ref": "PR 1794 的留言 8294105053，版本 3be0f35，結論 FAIL，三項必改：0550 的描述不完整、反推風險與停止利用沒寫、核心規格答不出來。三項都查過程式與規格後修改。留言沒有寫審查的模型名稱，所以盲審欄留白，等重審"
     }
   ],
-  "senior_pm_perspective": "這張只讓規則有一個正本。使用者感受得到的改變要等 #1790，那張開工前還有五題要主控回答。",
+  "senior_pm_perspective": "這張只讓規則有一個正本。使用者感受得到的改變要等 #1790，那張開工前還有八題要主控回答。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,

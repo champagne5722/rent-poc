@@ -1,5 +1,26 @@
 {
   "change_id": "RENT-1791-CO-OWNER-OCCUPANCY-DECISION",
-  "no_errors_confirmed": true,
-  "errors": []
+  "no_errors_confirmed": false,
+  "errors": [
+    {
+      "id": "PE-RENT-17911",
+      "trigger_condition": "決策紀錄寫現有程式的例外時，只寫了其中一種（包租到期），漏了租賃未歸還、提前終止與分租單位，也漏了訊息會給起日",
+      "root_cause": "照 migration 檔頭的摘要寫，沒有逐一走過函式的每個分支",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有新檢查，由第一輪盲審發現。文字和程式的每個分支是否相符，程式擋不到"
+    },
+    {
+      "id": "PE-RENT-17912",
+      "trigger_condition": "決策紀錄只寫「現在有沒有人在用」，沒有接到已有的規格 #1586 推導表，實作的人答不出退租中、還沒起租、包租算哪一種",
+      "root_cause": "寫的時候只列了跨共有人的新規則，沒有逐一用案件狀態試答",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有新檢查，由第一輪盲審發現。#1790 的驗收加上每一種狀態各有測試"
+    }
+  ]
 }
