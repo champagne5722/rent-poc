@@ -202,7 +202,7 @@ test('結束前的收拾有自己的上限，workflow 檢查兩條走查各自�
   const summary = text.slice(text.indexOf('name: 寫入步驟摘要'), text.indexOf('actions/upload-artifact'));
   assert.match(summary, /CLEANUP_FILES\.main/);
   assert.match(summary, /CLEANUP_FILES\.rules/);
-  assert.match(summary, /missingCleanupWarnings/);
+  assert.match(summary, /cleanupSummaryLines/);
   assert.match(summary, /run\.json/);
 });
 
@@ -422,6 +422,38 @@ test('審查必改 4（中途取消）：第一條收拾完、第二條走查發
     assert.match(out, /請人工確認/);
     assert.match(out, /測試 紙本簽整層住家 RULES2/);
     assert.doesNotMatch(out, /測試 大安區自租套房 MAIN1/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('審查複審必改：收拾紀錄已寫「請人工確認」但沒有產生摘要時，workflow 必須直接印出收拾紀錄內容', async () => {
+  const workflowText = await read(WORKFLOW);
+  const blockMatch = workflowText.match(/- name: 寫入步驟摘要\n[\s\S]*?run: \|\n([\s\S]*?)(?=\n      - |\n      # )/);
+  assert.ok(blockMatch, '找不到「寫入步驟摘要」步驟的 run 腳本');
+  const script = blockMatch[1].replace(/^ {10}/gm, '');
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'demo-walk-cleanup-nosummary-'));
+  try {
+    const outDir = path.join(tmp, 'walkthrough-out', 'self-rental');
+    mkdirSync(outDir, { recursive: true });
+    symlinkSync(fileURLToPath(new URL('../../scripts', import.meta.url)), path.join(tmp, 'scripts'));
+    // 沒有 summary.md；兩份收拾紀錄都在，第二條紀錄寫明下架失敗請人工確認
+    writeFileSync(path.join(outDir, 'cleanup-main.txt'), '刊登不在找租屋頁（狀態 unlisted），不用下架');
+    writeFileSync(path.join(outDir, 'cleanup-rules.txt'), '請人工到找租屋頁確認「測試 紙本簽整層住家 RULES2」已下架。下架時發生錯誤：500');
+    writeFileSync(path.join(outDir, 'run.json'), JSON.stringify({
+      listingTitle: '測試 大安區自租套房 MAIN1',
+      rulesListingTitle: '測試 紙本簽整層住家 RULES2',
+    }));
+    const summaryFile = path.join(tmp, 'step-summary.md');
+    execFileSync('bash', ['-euo', 'pipefail', '-c', script], {
+      cwd: tmp,
+      env: { ...process.env, GITHUB_STEP_SUMMARY: summaryFile },
+      encoding: 'utf8',
+    });
+    const out = readFileSync(summaryFile, 'utf8');
+    assert.match(out, /沒有產生走查摘要/);
+    assert.match(out, /請人工到找租屋頁確認「測試 紙本簽整層住家 RULES2」已下架/);
+    assert.match(out, /刊登不在找租屋頁（狀態 unlisted），不用下架/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

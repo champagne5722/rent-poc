@@ -689,6 +689,29 @@ test('審查情境 A（必改 2）：畫面操作失敗後用 API 接續、下�
   assert.equal(row?.result, '失敗');
 });
 
+test('審查複審補強（apiFallback 反例）：失敗的畫面步驟本身沒有掛檢查、只有 API 接續步驟掛檢查，例子仍必須判失敗', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, businesses: TWO_WALKTHROUGHS });
+  await rec.business('self_rental', async (b) => {
+    // 模擬 screenGroup 前段畫面失敗：這一步本身不掛 checks 也不掛 examples
+    await b.step('3. 按「建立刊登」，填標題、租金、押金，標位置', 'screen', boom('找不到建立刊登'), { keepGoing: true });
+    // 只有 API 接續步驟掛了 checks 與 apiFallback: true，且這個接續步驟本身執行成功（ok: true）
+    await b.step('用 API 接續：建立並發布刊登', 'api', async () => {}, {
+      gap: '「3. 按「建立刊登」，填標題、租金、押金，標位置」在畫面上走不通，用 API 接續（這一步仍記成失敗）',
+      apiFallback: true,
+      checks: ['main-publish-listing'],
+    });
+    // 下游前台檢查照過
+    await b.step('3. 前台搜得到這間，寫租金與押金，地址只到路段', 'screen', async () => {}, {
+      checks: ['main-public-listing'],
+    });
+  });
+  const rows = core.exampleResults(rec.steps(), core.SELF_RENTAL_EXAMPLES);
+  const row = rows.find((r) => r.id === 'F17-C01-E01');
+  assert.equal(row?.result, '失敗');
+  assert.match(row?.reason ?? '', /用 API 接續/);
+});
+
 test('審查情境 B（必改 1）：第二條走查中途失敗停止時，只跑一半的例子不得判通過，後面未跑的例子必須列為沒有執行', async () => {
   const { shoot } = shooter();
   const rec = createRecorder({ shoot, businesses: TWO_WALKTHROUGHS });
@@ -789,6 +812,35 @@ test('missingCleanupWarnings：兩條走查各自檢查收拾紀錄，少哪一�
   const noRun = core.missingCleanupWarnings({ mainCleaned: false, rulesCleaned: false, run: {} });
   assert.equal(noRun.length, 2);
   for (const line of noRun) assert.match(line, /請人工確認/);
+});
+
+test('cleanupSummaryLines：沒有摘要時直接印出收拾紀錄內容，缺檔照原本警告；有摘要且兩檔都在時不重複印', () => {
+  const run = { listingTitle: '測試 主線刊登 A', rulesListingTitle: '測試 規則刊登 B' };
+  // 有摘要且兩份收拾都在：summary.md 已有收拾內容，不再重複印
+  assert.deepEqual(
+    core.cleanupSummaryLines({ hasSummary: true, mainCleanup: '已下架', rulesCleanup: '已下架', run }),
+    [],
+  );
+  // 沒有摘要、兩份收拾都在且第二條寫了請人工確認：直接印出兩份內容
+  const noSummaryBoth = core.cleanupSummaryLines({
+    hasSummary: false,
+    mainCleanup: '刊登不在找租屋頁，不用下架',
+    rulesCleanup: '請人工到找租屋頁確認「測試 規則刊登 B」已下架。下架時發生錯誤：500',
+    run,
+  });
+  assert.equal(noSummaryBoth.length, 2);
+  assert.match(noSummaryBoth[0], /主線.*刊登不在找租屋頁/);
+  assert.match(noSummaryBoth[1], /規則與紙本簽.*請人工到找租屋頁確認「測試 規則刊登 B」已下架/);
+  // 沒有摘要、主線有紀錄但第二條缺檔：印出主線內容＋第二條缺檔警語
+  const noSummaryMissingRules = core.cleanupSummaryLines({
+    hasSummary: false,
+    mainCleanup: '主線已下架',
+    rulesCleanup: null,
+    run,
+  });
+  assert.equal(noSummaryMissingRules.length, 2);
+  assert.match(noSummaryMissingRules[0], /主線已下架/);
+  assert.match(noSummaryMissingRules[1], /請人工確認.*測試 規則刊登 B/);
 });
 
 test('摘要搭配 exampleManifest：改壞與缺口區段從 checks 反查例子編號，例子對照表含原因欄', async () => {

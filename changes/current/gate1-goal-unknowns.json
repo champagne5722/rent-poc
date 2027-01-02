@@ -55,7 +55,7 @@
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。示範站多出的是走查自己建的假資料，刊登會下架。這是作者自己的判斷，還沒有主控或另一家模型確認。"
+      "basis": "沒有付費、刪除資料或對外發佈。示範站多出的是走查自己建的假資料；正常情況下結束前會自動下架刊登，但若下架失敗、逾時或中途取消，測試刊登可能殘留在公開找租屋頁，須靠 workflow 的人工確認警語（缺檔警語與沒有摘要時直接印出收拾紀錄內容）發現並人工處理。這是作者自己的判斷，還沒有主控或另一家模型確認。"
     }
   },
   "ceo_approvals": [
@@ -89,6 +89,16 @@
         "concrete_case": "合約草稿的設備要先登記動產，畫面卻沒有登記的入口，走查用 API 備資料。",
         "consequence_if_ignored": "看起來設備帶得進草稿，使用者實際上卻登記不了。",
         "options_ab_and_recommendation": "A（採用）：那一步標明用 API 代替，並寫進缺口。B：拿掉設備的檢查，會少驗一項例子。"
+      },
+      {
+        "concrete_case": "走查中途失敗停止、畫面失敗改用 API 接續，或步驟用 API 代替／模擬簽署時，例子對照卻顯示成「通過」。",
+        "consequence_if_ignored": "對照表拿來回報使用者現在做得到什麼，沒驗到卻寫通過比沒有表更糟，會誤導交付判斷。",
+        "options_ab_and_recommendation": "A（採用）：以 33 例必驗檢查清單收成單一四種判定規則（通過、只做到一部分、失敗、沒有執行），缺檢查、中途停止、apiFallback、用 API 代替與模擬簽署皆不得判通過，並用單元測試與靜態掛載檢查鎖住。B：靠人工逐行對照步驟表判讀，容易漏看中途停止或 API 接續。"
+      },
+      {
+        "concrete_case": "示範站走查下架刊登失敗或逾時（收拾紀錄已寫入「請人工確認」），但彙整測試還沒產生 summary.md 就中止；或第二條走查中途取消沒有寫收拾紀錄，警語沒人看到導致測試刊登留在公開找租屋頁。",
+        "consequence_if_ignored": "含合成假照片的測試刊登靜默殘留在示範站公開找租屋頁，無人察覺下架。",
+        "options_ab_and_recommendation": "A（採用）：兩條走查各自寫獨立收拾紀錄檔（cleanup-main.txt、cleanup-rules.txt）且 run.json 記錄兩條刊登名稱；workflow 缺檔時印出對應刊登名稱警語，且在沒有 summary.md 時直接印出現有收拾紀錄內容（若整個 job 被 runner 強制終止則仍無法保證送出，屬已知限制）。B：只在彙整測試寫進 summary.md，彙整前中止就會漏印警語。"
       }
     ],
     "premortem_reviewed_by_other_model": false,

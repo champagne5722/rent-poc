@@ -122,6 +122,35 @@ export function missingCleanupWarnings({ mainCleaned, rulesCleaned, run = {} }) 
 }
 
 /**
+ * 示範站 workflow 寫入步驟摘要時要補印的收拾資訊：
+ * - 缺任何一份收拾紀錄檔時，照原規則印出對應刊登名稱的人工確認警語（missingCleanupWarnings）。
+ * - 若沒有產生走查摘要（summary.md 不存在），把已存在的收拾紀錄內容直接印出來，避免下架失敗警語漏出。
+ * @param {{ hasSummary: boolean, mainCleanup: string | null, rulesCleanup: string | null, run?: { listingTitle?: string, rulesListingTitle?: string } }} state
+ * @returns {string[]}
+ */
+export function cleanupSummaryLines({ hasSummary, mainCleanup, rulesCleanup, run = {} }) {
+  const lines = [];
+  if (!hasSummary) {
+    if (mainCleanup !== null) {
+      const text = scrubWalkthroughText(mainCleanup).trim();
+      lines.push(`- 結束前的收拾（主線）：${text || '（空檔）'}`);
+    }
+    if (rulesCleanup !== null) {
+      const text = scrubWalkthroughText(rulesCleanup).trim();
+      lines.push(`- 結束前的收拾（規則與紙本簽）：${text || '（空檔）'}`);
+    }
+  }
+  lines.push(
+    ...missingCleanupWarnings({
+      mainCleaned: mainCleanup !== null,
+      rulesCleaned: rulesCleanup !== null,
+      run,
+    }),
+  );
+  return lines;
+}
+
+/**
  * 示範站第 7 步送簽的時間。產品送簽時同步建立點點簽的任務，可能很慢：
  * - 等送簽回應最多 SEND_RESPONSE_TIMEOUT_MS；讀不到或逾時時，再輪詢案件狀態 SEND_SETTLE_MS，看有沒有進入簽署中。
  * - 這一步的上限 SEND_STEP_TIMEOUT_MS 容得下兩段，加上確認視窗消失與送簽提示各 30 秒、按鈕與截圖 30 秒，所以不會在送簽還在跑時先逾時、誤判沒送出。
