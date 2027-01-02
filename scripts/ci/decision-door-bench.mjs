@@ -86,6 +86,9 @@ export function measure(cases = loadCases(), register = frozenRegister()) {
   return { totals, rows };
 }
 
+/** repo 是公開的：本文開頭「誰要求的」那兩行有人名，不凍結。 */
+export const withoutRequester = (body) => body.replace(/^(<!-- claude-projects-attribution:.*?-->\s*)?(_Requested by .*_\s*)?/, '');
+
 function freeze(kind, name, group) {
   const git = (...args) => execFileSync('git', args, { cwd: fileURLToPath(ROOT), encoding: 'utf8', maxBuffer: 1 << 29 }).trim();
   const github = (path) => JSON.parse(execFileSync('gh', ['api', `repos/${REPOSITORY}/${path}`], { encoding: 'utf8', maxBuffer: 1 << 26 }));
@@ -96,8 +99,11 @@ function freeze(kind, name, group) {
   } else {
     const pull = kind === 'pr' ? github(`pulls/${name}`) : null;
     if (pull && !pull.merged) throw new Error(`PR ${name} 還沒合併`);
-    const head = git('rev-parse', pull ? `${pull.merge_commit_sha}^2` : name);
-    const base = git('merge-base', pull ? `${pull.merge_commit_sha}^1` : `${name}^`, head);
+    const commit = pull ? pull.merge_commit_sha : name;
+    // 合併 commit 的第二個上層是 PR 的最後一版；壓成一個 commit 併入的只有一個上層，那個 commit 本身就是。
+    const second = pull && git('rev-list', '--parents', '-n', '1', commit).split(' ')[2];
+    const head = second ?? git('rev-parse', commit);
+    const base = git('merge-base', `${commit}^1`, head);
     const added = addedLines(execFileSync('git', [...DIFF, base, head], { cwd: fileURLToPath(ROOT), encoding: 'utf8', maxBuffer: 1 << 29 }))
       .filter(({ file }) => isProduct(file))
       .map(({ file, isNew, lines }) => ({
@@ -109,7 +115,7 @@ function freeze(kind, name, group) {
     const title = pull?.title ?? git('log', '-1', '--format=%s', head);
     out = {
       kind, number: pull?.number ?? null, group, merged_at: pull?.merged_at, range: { base, head }, title,
-      body: pull?.body ?? '', handoff_issue: Number(/#(\d+)/.exec(title)?.[1]) || null, added,
+      body: withoutRequester(pull?.body ?? ''), handoff_issue: Number(/#(\d+)/.exec(title)?.[1]) || null, added,
     };
   }
   const id = `${kind}-${kind === 'commit' ? name.slice(0, 8) : name}`;

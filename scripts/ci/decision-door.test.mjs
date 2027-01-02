@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { addedLines, builtinIsActive, compareAdded, compareIssue, findComment, handoffProblem, inspect, issueNumber, LABEL, MARKER, report } from './decision-door.mjs';
-import { judge, loadCases, measure, RESULT, scanTree } from './decision-door-bench.mjs';
+import { RESULT, judge, loadCases, measure, scanTree, withoutRequester } from './decision-door-bench.mjs';
 import { missingSources, syncIssue } from './decision-door-issue.mjs';
 import { checkRegister, readBase } from './decision-register.mjs';
 
@@ -324,6 +324,13 @@ test('這張 PR 新增的內容和已定事項沒有相反，交接議題沒有�
   if (result.remindOnly) return t.skip(report(result));
   for (const line of [...result.reminders, ...result.unchecked]) t.diagnostic(line);
   assert.ok(result.problems.length === 0, report(result));
+});
+
+test('量測：凍結的本文不帶「誰要求的」那兩行，repo 是公開的', () => {
+  const head = '<!-- claude-projects-attribution: {"github_login":"someone"} -->\n_Requested by **Someone** · [project thread](https://example.invalid/a_b)_\n\n';
+  assert.equal(withoutRequester(`${head}## Summary\n_斜體_`), '## Summary\n_斜體_');
+  assert.equal(withoutRequester('## Summary'), '## Summary');
+  assert.deepEqual(loadCases().filter(({ body }) => /Requested by|claude-projects-attribution/.test(body ?? '')).map(({ id }) => id), []);
 });
 
 test('量測：結果檔是最新的，而且沒有比 dev 上的退步', (t) => {

@@ -21,7 +21,7 @@
     {
       "item": "腳本測試",
       "status": "verified",
-      "proof_ref": "scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench 全部測試檔，Node 26.15.1：1425 項，1419 項通過、0 失敗、6 項略過（其中一項要用瀏覽器的測試，改指到容器內建的 Chromium 後重跑才通過）；heavy.test.sh 75 項、scratch-data.test.sh 10 項通過"
+      "proof_ref": "scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench 全部測試檔，Node 26.15.1：1426 項，1420 項通過、0 失敗、6 項略過（其中一項要用瀏覽器的測試，改指到容器內建的 Chromium 後重跑才通過）；heavy.test.sh 75 項、scratch-data.test.sh 10 項通過"
     },
     {
       "item": "pg-test.test.sh 的 kill -9 一項",
@@ -36,7 +36,7 @@
     {
       "item": "保留組 15 張 PR 與 15 張票",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "還沒做到，現在 0 件。要等這張開工之後才合併的 PR 與才開的票"
+      "proof_ref": "已量：15 張 PR 與 24 張票，全收、沒有挑，線索沒有為它改。命中 1、對 0、誤報 1、漏報 3、標註者不一致 3。漏報 3 筆都是 S34，凍結的對照表還寫「不放現值」，那一條已由 PR 1813 改成可以填。沒有別的相反句子可抓，所以抓不抓得到還不知道"
     },
     {
       "item": "票事件的 workflow 實跑",
@@ -70,7 +70,7 @@
     },
     {
       "ceo_requirement": "工作單：標註者至少一位是另一家模型；保留組各 15 張",
-      "delivered_evidence": "兩項都還沒做到",
+      "delivered_evidence": "保留組量了（15 張 PR、24 張票）；標註者兩位都是 Anthropic Claude，還缺另一家模型",
       "status": "honestly_limited"
     },
     {
