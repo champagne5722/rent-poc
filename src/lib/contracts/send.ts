@@ -19,7 +19,7 @@ import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
-import { compareDraftContent, ContractContentChanged, readContentKey, SendingCaseAbandoned, SendingContractConflict, verifyDraftForSigning } from './send-content';
+import { compareDraftContent, ContractContentChanged, readContentKey, SendingCaseAbandoned, SendingContractConflict, SendingSignerLeft, verifyDraftForSigning } from './send-content';
 import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
 
 // 合約送簽的核心（route 與種子共用）。驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組
@@ -176,8 +176,8 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     // 簽署模組不對外提供服務商任務編號（ADR-0010），結果不帶 task_id
     return { kind: 'sent', data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices, ...(consentFailure ? { consent_failure: CONSENT_FAILURE_TEXT[consentFailure], consent_failure_code: consentFailure } : {}) } };
   } catch (e) {
-    // 產生 PDF 之後內容有改動（#1589）、案件被放棄（#1664），或案件改用另一份合約（#1276）：這次送簽不成立，合約還是草稿
-    if (e instanceof ContractContentChanged || e instanceof SendingCaseAbandoned || e instanceof SendingContractConflict) return changedDuringSendResult(e);
+    // 產生 PDF 之後內容有改動（#1589）、案件被放棄（#1664）、案件改用另一份合約（#1276），或簽署人離開組織（#1783）：這次送簽不成立，合約還是草稿
+    if (e instanceof ContractContentChanged || e instanceof SendingCaseAbandoned || e instanceof SendingContractConflict || e instanceof SendingSignerLeft) return changedDuringSendResult(e);
     // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
     // 代辦帳號的線上簽署擋（MIL-258 資料段二）：prepareContractSend 已先擋，這裡是交易內的最後防線
     if (e instanceof ProxyOwnerSignRefusal) return { kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } };
@@ -188,7 +188,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   }
 }
 
-const changedDuringSendResult = (e: ContractContentChanged | SendingCaseAbandoned | SendingContractConflict): ContractSendResult => ({
+const changedDuringSendResult = (e: ContractContentChanged | SendingCaseAbandoned | SendingContractConflict | SendingSignerLeft): ContractSendResult => ({
   kind: 'refused',
   status: e.status,
   message: e.message,

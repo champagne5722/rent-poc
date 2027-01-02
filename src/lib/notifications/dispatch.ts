@@ -1,7 +1,8 @@
 import { CONSENT_DELIVERY_KIND } from '../sublease-consent-delivery/content';
 import { composeConsentMail, recordConsentMailSent } from '../sublease-consent-delivery/mail';
 import { SUBLEASE_OWNER_NOTICE_KIND } from '../sublease-owner-notice/content';
-import { recordLessorNotifiedByEmail } from '../sublease-owner-notice/event';
+import { RECIPIENT_NOT_OWNER_NOTE } from '../sublease-owner-notice/delivery';
+import { ownerNoticeStillDeliverable, recordLessorNotifiedByEmail } from '../sublease-owner-notice/event';
 import { isReservedEmail } from '../auth/reserved-email';
 import { actForCurrentHandler } from '../case-store/acting-handler';
 import { getMailer, type Mailer } from '../mailer';
@@ -74,6 +75,11 @@ export async function dispatchNotificationEmail(
     // 保留網域（代辦帳號的 email，MIL-258）沒有信箱：不寄，outbox 標成略過，不重試
     if (isReservedEmail(email.to_email)) {
       await completeOutbox(tx, row.id, { status: 'skipped', note: '收件人是保留網域，沒有信箱' });
+      return null;
+    }
+    // 轉租通知的內文有次承租人的姓名與地址：收件人現在不是屋主了就不寄（含排入之後才離開組織、重試時才離開），不重試（#1783）
+    if (email.kind === SUBLEASE_OWNER_NOTICE_KIND && !(await ownerNoticeStillDeliverable(tx, email.id))) {
+      await completeOutbox(tx, row.id, { status: 'skipped', note: RECIPIENT_NOT_OWNER_NOTE });
       return null;
     }
     // 附件二的交付信：連結的明碼不進資料庫，寄出前才產生並換進內文（#1053）

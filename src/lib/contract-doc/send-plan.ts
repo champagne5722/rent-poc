@@ -132,6 +132,8 @@ function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null,
     case 'not_current_contract':
     case 'other_contract_open':
       return reason.contractId ? { href: `/contracts/${encodeURIComponent(reason.contractId)}`, label: BLOCKER_LINK_LABELS.contract } : null;
+    // 出租人離開組織（#1783）：要重建時，放棄案件在案件頁
+    case 'lessor_left':
     case 'disclosure_required':
     case 'consent_not_sendable':
       return caseId ? { href: `/cases/${encodeURIComponent(caseId)}`, label: BLOCKER_LINK_LABELS.case } : null;

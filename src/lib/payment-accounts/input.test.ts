@@ -13,10 +13,17 @@ const bank = (over: Record<string, unknown> = {}) => ({
 
 describe('parsePaymentAccountInput', () => {
   it('銀行帳戶：回傳去除前後空白的值', () => {
-    expect(parsePaymentAccountInput(bank({ name: '  王先生的台新帳戶 ', holderName: ' 王大明 ' }))).toEqual({
+    expect(parsePaymentAccountInput(bank({ name: '  王先生的台新帳戶 ', holderKind: 'other', holderName: ' 王大明 ' }))).toEqual({
       ok: true,
-      value: { name: '王先生的台新帳戶', holderKind: 'lessor', holderName: '王大明', method: 'bank', bankCode: '812', accountLast4: '0123' },
+      value: { name: '王先生的台新帳戶', holderKind: 'other', holderName: '王大明', method: 'bank', bankCode: '812', accountLast4: '0123' },
     });
+  });
+
+  it('持有人是當事人：姓名由讀取時決定，請求帶來的不收，沒有或空白也接受', () => {
+    for (const holderName of ['別處抄來的姓名', '', undefined]) {
+      const result = parsePaymentAccountInput(bank({ holderName }));
+      expect(result.ok && 'holderName' in result.value, String(holderName)).toBe(false);
+    }
   });
 
   it('現金收取：不需要銀行欄位，回傳的銀行欄位是 null', () => {
@@ -52,7 +59,8 @@ describe('parsePaymentAccountInput', () => {
     ['沒有名稱', bank({ name: '  ' })],
     ['名稱過長', bank({ name: 'a'.repeat(61) })],
     ['未知持有人種類', bank({ holderKind: 'trust' })],
-    ['持有人名稱空白', bank({ holderName: '' })],
+    ['持有人名稱空白', bank({ holderKind: 'other', holderName: '' })],
+    ['持有人名稱過長', bank({ holderKind: 'other', holderName: 'a'.repeat(61) })],
     ['未知收款方式', bank({ method: 'escrow' })],
     ['銀行代碼 2 碼', bank({ bankCode: '81' })],
     ['銀行代碼含字母', bank({ bankCode: '81a' })],

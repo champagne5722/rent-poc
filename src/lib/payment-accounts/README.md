@@ -10,10 +10,11 @@
 
 | 表 | 內容 | 權限 |
 |---|---|---|
-| `org.payment_accounts` | 名稱、持有人（種類、party、名稱）、`account_kind`（`general`、`cash`）、遮罩識別、停用時間 | `app_rw` 可讀寫，不可清空。組織 RLS。別的組織登錄的看不到（0532） |
+| `org.payment_accounts` | 名稱、持有人（種類、party；other 另存姓名）、`account_kind`（`general`、`cash`）、遮罩識別、停用時間 | `app_rw` 可讀寫，不可清空。組織 RLS。別的組織登錄的看不到（0532） |
 | `control.deposit_holder_rules` | 押金帳戶規則，5 列，`(rule_id, version)` 為主鍵 | `app_rw` 只能讀。登記在 `CONTROL_TABLE_EXCEPTIONS` |
 
 - 持有人的 party 掛了到 `control.parties` 的外鍵（MIL-187）。lessor、owner、manager 的 party 從選單挑，other 沒有 party，以姓名識別。
+- 持有人的姓名（#1783）：有 party 時不存在帳戶裡，資料庫也不讓存（`payment_accounts_holder_name_source`），讀取時問 `org.org_party_name`，和選單同一個來源，所以主辦組織補填或更正姓名後帳戶跟著顯示。請求帶來的 `holderName` 只有 other 收。沒有姓名時回空字串，畫面顯示「未填姓名」。自動補的現金收取帳戶，名稱是登錄當下的「姓名 現金收取」，沒有姓名時是「現金收取」，之後不會自動改，使用者得自己改名稱。
 - 選單的選項是本組織的成員與本組織案件上目前有效的成員（`holder-candidates.ts`），只回顯示名稱與 party ID。登錄與修改時 repository 用同一份清單檢查，不在清單內回 `holder_not_allowed`（422）。不存在的 party、別的組織的 party、格式錯誤的 ID 回應相同。
 - 修改帳戶時，持有人沿用原值就不重新檢查：持有人離開組織後，帳戶仍能改名稱。請求沒有指定持有人時，登錄用呼叫端給的預設值（目前登入者），修改沿用原值。
 - 每位持有人一個啟用中的現金收取帳戶（唯一索引：組織、登錄的組織、持有人種類、party 或姓名）。登錄或修改持有人時同交易補上缺的那一個。
