@@ -872,6 +872,16 @@
       "new_check_or_test_ref": "scripts/ci/demo-walkthrough-core.test.mjs"
     },
     {
+      "id": "PE-RENT-081",
+      "trigger_condition": "承租人在 /tenant 送出報修，資料存進去了，但提示呼叫丟出例外，表單不收起、看不到已送出（#1777）。",
+      "root_cause": "AppShell 的承租人路徑沒有包 antd App，App.useApp() 拿到空物件；原本的測試沒有從承租人畫面走到送出之後。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/demo-acceptance-lifecycle.mjs"
+    },
+    {
       "id": "PE-RENT-17801",
       "trigger_condition": "要求兩種情況的回應相同時，只比對第一個回應，沒有比對後續的頁面、信件、結案與歸屬改變",
       "root_cause": "把「回應相同」當成單一請求的性質，沒有把整條流程列出來逐步比對",
