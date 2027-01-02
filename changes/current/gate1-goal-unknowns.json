@@ -52,9 +52,9 @@
       "basis": "沒有新流程。"
     },
     "business_value": {
-      "touched": false,
+      "touched": true,
       "owner": "ceo",
-      "basis": "只把已經定過的決定整理成一份，並改掉互相打架的說法，沒有新的使用者決定。唯一新定的一條（有查封時委託租賃合約只提醒、不擋）是主控依使用者 2026-12-28「依照台灣法規和相關產業處理，都不要再問我」的授權定的，已標主控定。"
+      "basis": "這份是之後規格的依據，而且主控新定了一條規則（有查封時委託租賃合約只提醒、不擋），所以算碰到商業價值。依據是使用者 2026-12-28 授權主控照台灣法規與業界做法定規則；使用者還沒有看過這一份，合併後給使用者看，有不對再改。"
     },
     "business_viability_irreversible": {
       "touched": false,
@@ -62,7 +62,15 @@
       "basis": "沒有付費、刪除資料或對外發佈。知識庫不重新發佈。"
     }
   },
-  "ceo_approvals": [],
+  "ceo_approvals": [
+    {
+      "risk_categories": [
+        "business_value"
+      ],
+      "decision_quote": "依照台灣法規和相關產業處理，都不要再問我",
+      "approved_date": "2026-12-28"
+    }
+  ],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
     "reviewer_model": "",
