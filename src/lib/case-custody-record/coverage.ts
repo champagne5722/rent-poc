@@ -32,6 +32,8 @@ export const NOT_RECORDED: Record<string, string> = {
   case_links: '案件之間的關係，不是經手期間做的事',
   case_members:
     '含承租人與屋主的身分連結，迄日起不給前一手。版本另外留（zz_capture_case_contacts），Email 只在伺服器用來比對並拿掉文字裡的聯絡資料（org.case_record_contacts）',
+  case_member_names:
+    '主辦組織替成員填的姓名，只有填的組織自己開的交易讀得到（app.home_org_id，0611）：接手的組織一直讀不到，迄日起前一手也讀不到。不留版本，前一手的紀錄裡的姓名取自合約',
   case_remitter_ids: '匯款帳號末碼，迄日起不給前一手',
   case_renewals: '續約與來源案件的連結，不是經手期間做的事',
   co_owner_consents: '含其他共有人的姓名與簽名，迄日起不給前一手',

@@ -48,7 +48,6 @@ const REVIEWED: Record<string, string> = {
   'org.inspection_records_before_update': '寫入守門：每一位承租人與共同承租人都確認了，點交才算確認完成',
   'org.inspection_supplements_before_insert': '寫入守門：承租人那一方的補充。成員身分的寫入先經 withCaseMemberTx',
   'org.repair_records_before_insert': '寫入守門：報修人必須是承租人或共同承租人。成員身分的寫入先經 withCaseMemberTx',
-  'org.sublease_owner_notices_before_insert': '寫入守門：通知對象是 owner 成員',
   'org.sublease_consent_deliveries_before_insert': '寫入守門：收件人是承租人或共同承租人',
   'org.sublease_consent_delivery_valid': '連結有效性：收件人仍是承租人或共同承租人（轉租案件，本人就是當事人）',
   // 不是在問「呼叫者是不是成員」
@@ -59,6 +58,13 @@ const REVIEWED: Record<string, string> = {
   'registry.refresh_case_lessee_parties': '把承租人鏡像到 registry，不放行讀取',
   'org.assign_broker': '寫入經紀人席位，不放行讀取',
   'org.case_record_contacts': '前一手紀錄比對用的聯絡資料清單，只給伺服器',
+  // 顯示姓名（migration 0611）：都以呼叫者的身分執行，看得到哪幾列由讀取政策決定；問的是某一列顯示成什麼姓名，不放行案件的讀取
+  'org.case_member_contract_name': '讀的人是不是合約的一方：自己呼叫 org.case_member_live，離開組織的人不再算',
+  'org.case_member_name': '只決定姓名：主辦組織走自己的規則，本人是帳號名稱，看別人一律交給 org.case_member_contract_name',
+  'org.case_member_trail': '沿更正紀錄找同一個人先前的成員列，不判斷誰看得到',
+  'org.sublease_notice_recipient_valid': '轉租通知的收件人還是不是屋主：自己呼叫 org.case_member_live',
+  'org.case_party_name': '只挑是哪一列，姓名由 org.case_member_name 回答；不是成員的人只有主辦組織自己與本人看得到帳號名稱',
+  'org.org_party_name': '收款帳戶持有人的姓名：只看目前組織自己的成員列，姓名由 org.case_member_name 回答',
   'registry.case_member_basis_rows': '待核對清單：列出查不到依據的成員列，只給定義者函式與平台營運者，不放行讀取',
 };
 

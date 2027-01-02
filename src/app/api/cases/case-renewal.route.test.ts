@@ -5,7 +5,7 @@ import { loadPrerequisites } from '@/lib/case-store/gate-facts';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt, lapseOwnership } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/test-tx';
-import { actAs, actAsContext, actAsError, actAsParty, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, actAsError, actAsParty, joinOrg, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated, type OrgRole } from '@/lib/request-context';
 import { POST as postContract } from '../contracts/route';
@@ -108,6 +108,20 @@ describe('續約成功', () => {
     const caseId = (await json(res)).data.case_id as string;
     const lessors = await rowsOf<{ party_id: string }>(kit.orgA, `SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessor'`, [caseId]);
     expect(lessors).toEqual([{ party_id: TEST_PARTY_ID }]);
+  });
+
+  it('來源案件的出租人已經離開組織：回 409 說明原因，不用他的名義與 Email 建立續約案件，什麼都沒寫', async () => {
+    const source = await activeLease();
+    const other = newUlid();
+    await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'staff@example.com', '員工')`, [other]));
+    await joinOrg(kit, kit.orgA, TEST_PARTY_ID, 'admin');
+    await joinOrg(kit, kit.orgA, other, 'staff');
+    await kit.asOwner((db) => db.query(`DELETE FROM control.org_memberships m USING control.users u WHERE u.id = m.user_id AND m.org_id = $1 AND u.party_id = $2`, [kit.orgA, TEST_PARTY_ID]));
+    asRole('staff', other);
+    const before = await ownerSql(kit.orgA, 'SELECT (SELECT count(*) FROM org.cases)::int AS cases, (SELECT count(*) FROM org.contracts)::int AS contracts');
+    const res = await renew(source.caseId);
+    expect({ status: res.status, body: await json(res) }).toMatchObject({ status: 409, body: { code: 'renewal_lessor_left' } });
+    expect(await ownerSql(kit.orgA, 'SELECT (SELECT count(*) FROM org.cases)::int AS cases, (SELECT count(*) FROM org.contracts)::int AS contracts')).toEqual(before);
   });
 
   it('來源案件租期已屆滿但仍是生效中：一樣成功', async () => {

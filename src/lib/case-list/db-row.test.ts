@@ -109,9 +109,16 @@ describe('caseListRowOf', () => {
     expect(row.keywords).toContain('租賃案件');
   });
 
-  it('讀不到成員姓名時，不列對方當事人', () => {
-    const row = caseListRowOf({ ...base, members: [{ relation: 'mandator', name: null }] }, NOW);
-    expect(row.facts.map((f) => f.label)).not.toContain('委託人');
+  it('沒有權限看姓名與還沒填姓名：照樣列出對方當事人並寫明原因，但不放進搜尋的關鍵字（#1783）', () => {
+    const shown = (name: string | null) => {
+      const row = caseListRowOf({ ...base, members: [{ relation: 'mandator', name }] }, NOW);
+      return [row.facts.find((f) => f.label === '委託人')?.value, row.keywords];
+    };
+    const [, keywords] = shown('');
+    expect(shown(null)).toEqual(['沒有權限看姓名', keywords]);
+    expect(shown('')).toEqual(['未填姓名', keywords]);
+    expect(keywords).not.toMatch(/姓名/);
+    expect(shown('王先生')).toEqual(['王先生', `${keywords} 王先生`]);
   });
 
   it('已放棄的案件是已結束，進度 0/0', () => {

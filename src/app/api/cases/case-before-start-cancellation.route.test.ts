@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { day, outcomeOf, seedMoveInDraft, seedUpcomingLease, type UpcomingLease, type UpcomingLeaseOptions } from '@/lib/before-start-cancellation/test-kit';
 import { bindAccessContext } from '@/lib/authorize';
+import { handOver, type OwnerQuery } from '@/lib/case-store/case-custodies-suite';
 import { linkRenewal, openRenewalOf } from '@/lib/case-store/renewal';
 import { beforeStartCancellationExpiryTimer } from '@/lib/jobs/timers/before-start-cancellation-expiry';
 import { timerRegistry } from '@/lib/jobs/timers';
@@ -479,6 +480,21 @@ describe('承租人知情：送出與完成都通知每一位，沒收到的列�
     expect(notices[0].body).toContain('承租人1（收件信箱無法投遞）');
     expect(notices[0].body).not.toContain('@');
     expect(await todoOf(c.caseId)).toHaveLength(1);
+  });
+
+  it('寄信途中案件換手：通知寫給接手的組織，不帶前一手填的姓名', async () => {
+    const c = await lease({ tenants: ['tenant-one@example.com'] });
+    mailer.failNext(new MailDeliveryError('recipient_rejected', 'x'));
+    await ok(await propose(c.caseId), 201);
+    await kit.asOwner((db) => db.transaction((tx) => handOver(((sql, params) => tx.query(sql, params)) as OwnerQuery, { orgId: kit.orgA, caseId: c.caseId, to: kit.orgB })));
+    await retryUntilDead(() => mailer.failNext(new MailDeliveryError('recipient_rejected', 'x')));
+    const noticesOf = (orgId: string) =>
+      withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<Notice>(`SELECT kind, title, body FROM org.notifications WHERE kind = 'before_start_cancellation.undelivered'`)).rows);
+    expect(await noticesOf(kit.orgA)).toEqual([]);
+    const rows = await noticesOf(kit.orgB);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].body).toContain('沒有權限看姓名（收件信箱無法投遞）');
+    expect(rows[0].body).not.toContain('承租人1');
   });
 
   it('送出之後才加入的共同承租人：沒有收到通知，列給出租人看', async () => {

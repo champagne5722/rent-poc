@@ -41,12 +41,12 @@
     {
       "module": "src/app/api/cases/[id]/members/route.ts",
       "status": "modify",
-      "conflict_notes": "拿到案件鎖之後重查是否已解除，已解除回 409 case_cancelled。#1718、#1747 也改這個檔"
+      "conflict_notes": "拿到案件鎖之後重查是否已解除，已解除回 409 case_cancelled。#1718 也改這個檔。回應依 #1800（已併入）只給案件內的成員編號"
     },
     {
       "module": "src/lib/my-todo",
       "status": "modify",
-      "conflict_notes": "多一種待辦：承租人沒收到起租前解除的通知。沒有新畫面。#1718、#1747 也改 load.ts；#1747 改了姓名的讀法，合併後這裡要一起改"
+      "conflict_notes": "多一種待辦：承租人沒收到起租前解除的通知。沒有新畫面。#1718 也改 load.ts。姓名依 #1800（已併入）改經 org.case_party_name 讀；案件換手後，寄信失敗的通知寫給接手的組織，不帶前一手填的姓名"
     },
     {
       "module": "GLOSSARY.md、docs/adr、docs/data-model.md",

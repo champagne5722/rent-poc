@@ -1,3 +1,4 @@
+import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 import type { OrgTx } from '../pg/with-tx';
 
 // 起租前解除的讀取（#1561）。查詢明確限定目前組織，再加 RLS。呼叫端必須先授權。
@@ -63,7 +64,8 @@ export interface CancellationTenant {
  */
 export async function cancellationTenants(tx: OrgTx, caseId: string): Promise<CancellationTenant[]> {
   const { rows } = await tx.query<{ party_id: string; relation: CancellationTenant['relation']; display_name: string; email: string }>(
-    `SELECT t.party_id, t.relation, p.display_name, p.email FROM org.before_start_cancellation_tenants($1) t JOIN control.parties p ON p.id = t.party_id ORDER BY t.party_id`,
+    `SELECT t.party_id, t.relation, ${CASE_PARTY_NAME_SQL('$1', 't.party_id', { relation: 't.relation', at: 'clock_timestamp()' })} AS display_name, p.email
+       FROM org.before_start_cancellation_tenants($1) t JOIN control.parties p ON p.id = t.party_id ORDER BY t.party_id`,
     [caseId],
   );
   return rows.map((r) => ({ partyId: r.party_id, relation: r.relation, name: r.display_name, email: r.email }));
@@ -80,8 +82,8 @@ export async function listCancellations(tx: OrgTx, caseId: string): Promise<Befo
     [caseId],
   );
   const consents = await tx.query<{ cancellation_id: string; party_id: string; display_name: string; method: 'paper'; signed_on: string; evidence_name: string; created_at: Date }>(
-    `SELECT s.cancellation_id, s.party_id, p.display_name, s.method, to_char(s.signed_on, 'YYYY-MM-DD') AS signed_on, s.evidence_name, s.created_at
-       FROM org.before_start_cancellation_consents s JOIN control.parties p ON p.id = s.party_id WHERE ${IN_ORG} AND s.case_id = $1 ORDER BY s.id`,
+    `SELECT s.cancellation_id, s.party_id, ${CASE_PARTY_NAME_SQL('s.case_id', 's.party_id', { at: 's.created_at' })} AS display_name, s.method, to_char(s.signed_on, 'YYYY-MM-DD') AS signed_on, s.evidence_name, s.created_at
+       FROM org.before_start_cancellation_consents s WHERE ${IN_ORG} AND s.case_id = $1 ORDER BY s.id`,
     [caseId],
   );
   return rows.map((r) => ({

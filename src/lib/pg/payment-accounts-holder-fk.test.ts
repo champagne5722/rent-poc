@@ -36,12 +36,12 @@ describe('收款帳戶持有人的外鍵', () => {
     return id;
   }
 
-  const insertAccount = (partyId: string | null, kind = 'lessor') =>
+  const insertAccount = (partyId: string | null, kind = 'lessor', holderName: string | null = partyId === null ? '某人' : null) =>
     inA((tx) =>
       tx.query(
         `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_party_id, holder_name, account_kind)
-         VALUES ($1, current_setting('app.org_id', true), '帳戶', $2, $3, '某人', 'cash')`,
-        [newUlid(), kind, partyId],
+         VALUES ($1, current_setting('app.org_id', true), '帳戶', $2, $3, $4, 'cash')`,
+        [newUlid(), kind, partyId, holderName],
       ),
     );
 
@@ -55,6 +55,11 @@ describe('收款帳戶持有人的外鍵', () => {
 
   it('持有人是其他人（沒有 party）時不受外鍵影響', async () => {
     await expect(insertAccount(null, 'other')).resolves.toBeDefined();
+  });
+
+  it('持有人是當事人時不得存姓名，不是當事人時必須有姓名（migration 0611）', async () => {
+    await expect(insertAccount(await newParty(), 'lessor', '抄來的姓名')).rejects.toThrow(/payment_accounts_holder_name_source/);
+    await expect(insertAccount(null, 'other', null)).rejects.toThrow(/payment_accounts_holder_name_source/);
   });
 
   it('外鍵指向 control.parties 的主鍵，約束名稱固定', async () => {

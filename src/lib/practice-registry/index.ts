@@ -1,8 +1,9 @@
 import { verifySignersEnabled } from '../dottedsign';
 import { REGISTRY_UNAVAILABLE_REASON } from '../send-preconditions';
-import { createLivePracticeRegistry, type RegistryRunner } from './live-adapter';
+import { createLivePracticeRegistry, txRunner, type RegistryRunner } from './live-adapter';
 import { requestOrgRunner } from './request-runner';
 import { createSeedPracticeRegistry } from './seed-adapter';
+import type { OrgTx } from '../pg/with-tx';
 import type { PracticeRegistry } from './types';
 
 export type {
@@ -73,6 +74,14 @@ export function getPracticeRegistry(
   if (liveRegistry) return resolvePracticeRegistry({ env, live: liveRegistry });
   if (seedRegistryRequested(env)) return resolvePracticeRegistry({ env });
   return resolvePracticeRegistry({ env, live: createLivePracticeRegistry({ run: options.run ?? requestOrgRunner() }) });
+}
+
+/**
+ * 已經在交易裡時查登錄：在同一個交易查，不另開一個（交易不得巢狀）。
+ * 資料的來源和 `getPracticeRegistry` 相同：指定用假資料而且沒有覆寫時是假資料，其他一律是資料庫的登錄。
+ */
+export function registryInTx(tx: OrgTx, env: Record<string, string | undefined> = process.env): PracticeRegistry {
+  return !liveRegistry && seedRegistryRequested(env) ? createSeedPracticeRegistry() : createLivePracticeRegistry({ run: txRunner(tx) });
 }
 
 export { requestOrgRunner };

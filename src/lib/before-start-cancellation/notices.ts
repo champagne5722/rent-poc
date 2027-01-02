@@ -1,7 +1,9 @@
 import { isReservedEmail } from '../auth/reserved-email';
 import { BRAND_NAME } from '../brand-name';
+import { CASE_PARTY_NAME_SQL } from '../case-store/party-name-sql';
 import { getOrgName } from '../case-store/repository';
 import { isMockMailerMode } from '../mailer';
+import { MEMBER_NAME_HIDDEN } from '../member-name-text';
 import { notify, NotifyInputError, type NotifyReceipt } from '../notifications/notify';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -83,11 +85,17 @@ interface NoticeRow {
   last_error: string | null;
 }
 
+/**
+ * 姓名是主辦組織自己填的，只給主辦組織看（#1783）。案件換手之後，寄信的系統工作仍讀得到，
+ * 但站內通知寫給現在的經手方（notify 看 app.actor_org_id），所以兩者不同組織時不帶姓名。
+ */
+const NOTICE_NAME_SQL = `CASE WHEN coalesce(nullif(current_setting('app.actor_org_id', true), ''), n.org_id) = n.org_id
+                 THEN ${CASE_PARTY_NAME_SQL('n.case_id', 'n.party_id', { at: 'n.created_at' })} ELSE '${MEMBER_NAME_HIDDEN}' END`;
+
 async function noticeRows(tx: OrgTx, column: 'cancellation_id' | 'notification_email_id', id: string): Promise<NoticeRow[]> {
   const { rows } = await tx.query<NoticeRow>(
-    `SELECT n.party_id, p.display_name, n.event, n.not_queued_reason, e.sent_at, ob.status AS outbox_status, ob.last_error
+    `SELECT n.party_id, ${NOTICE_NAME_SQL} AS display_name, n.event, n.not_queued_reason, e.sent_at, ob.status AS outbox_status, ob.last_error
        FROM org.before_start_cancellation_notices n
-       JOIN control.parties p ON p.id = n.party_id
        LEFT JOIN org.notification_emails e ON e.org_id = n.org_id AND e.id = n.notification_email_id
        LEFT JOIN LATERAL (
          SELECT o.status, o.last_error FROM org.outbox o
