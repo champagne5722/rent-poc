@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1783-CASE-MEMBER-NAMES",
-  "title": "各組織只看得到自己替案件成員填的姓名，帳號名稱不由別人決定（#1783）",
+  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
+  "title": "變數後面接全形標點時排程腳本中斷（#1764）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1783"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1764"
 }

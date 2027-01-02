@@ -1,333 +1,93 @@
 {
-  "change_id": "RENT-1783-CASE-MEMBER-NAMES",
+  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
   "author_model": "Anthropic Claude",
   "reviewer_model": "Google gemini-4-neon",
   "empirical_evidence": [
     {
-      "item": "修正前會失敗的測試",
+      "item": "修之前測試失敗",
       "status": "verified",
-      "proof_ref": "先寫測試、在修正前的程式（7cd1861）執行：4 個檔 96 項中 27 項失敗（提交 beee88c，修正在下一個提交 6025793）。失敗的包含：別的組織用網站的連線直接查成員整列拿得到主辦組織填的姓名；切到主辦組織的交易也拿得到；讀合約姓名的函式帶別的參數拿得到草稿上的姓名；合約上留著無關欄位就被當成當事人；主辦組織另外填的姓名印上點交證明；讀完資料後改姓名仍照舊姓名送出；承租人端的出租人是空清單；舊資料的代管屋主在持有人選單認不出來。其中部分項目失敗是因為新的表與函式還不存在，不是行為不同：這些項目在修正前的程式上沒有等價的寫法可跑。"
+      "proof_ref": "commit 491aaa5：heavy.sh 的 7 條訊息路徑在 bash 3.2.0 與 5.2.21 都以 label 加高位元組 unbound variable 結束，結束碼 1"
     },
     {
-      "item": "資料庫本身擋住主辦組織填的姓名（真實 PostgreSQL，網站的連線）",
+      "item": "修之後同一批測試通過",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/party-names.pg.test.ts「資料庫本身擋住」7 項：把讀得到的每一張 org 表整列與每一個讀姓名的函式都查一次。主辦組織自己的交易讀得到（對照組）；同案的出租人在別的組織、承租人本人、照案件成員寫入與接手組織的做法中途切到主辦組織的交易，全部 0 筆；切過去的交易寫入被資料庫拒絕；讀合約姓名的函式不論帶什麼參數都拿不到未完成合約的姓名；成員列沒有姓名欄，姓名表只有組織隔離一條政策。另由既有的系統目錄檢查、跨組織滲透探測、成員讀取矩陣（八種關係都讀不到，含本人）與換手邊界測試涵蓋這張新表。"
+      "proof_ref": "df11285c 的 scripts/heavy.test.sh：bash 3.2.0 通過 82、失敗 0（含兩支 bash）；bash 5.2.21 通過 75、失敗 0"
     },
     {
-      "item": "自己簽過的合約依契約類型實際的兩方判斷",
+      "item": "整組 node 測試",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/party-names-access.route.test.ts（含守門共 15 項）：合約未完成、已完成、甲方是別人、合約上留著指向自己的委託欄位、同案另一份契約才是自己簽的、公司的簽署人加紙本簽署、簽後更正 email。src/lib/case-store/contract-party-sides.test.ts 6 項：資料庫的契約兩方對照表和程式的契約類型定義逐類型相同。沒有測到：一個人同時是公司的簽署人又是另一方的當事人。"
+      "proof_ref": "併入 dev 後，Node 26.15.1：1390 項，1384 通過、1 失敗、5 略過。失敗的是看板的瀏覽器測試（這個容器沒有它要的瀏覽器版本），未修改的 origin/dev 同樣失敗"
     },
     {
-      "item": "姓名給誰看：詳情、列表、搜尋、點交、修繕、承租人端一致",
+      "item": "pg-test.test.sh",
       "status": "verified",
-      "proof_ref": "同一個檔：屋主的組織在案件詳情（新舊兩版）、案件清單、列表與搜尋、點交、修繕看到的姓名；自己那一列是帳號名稱；承租人端沒有權限時是「沒有權限看姓名」，不是空清單（另有 on-behalf.route.test.ts、tenant-cases.test.ts 的既有案例照新規則調整）。受影響：承租人看自己的點交確認，名稱是帳號名稱（email 的 @ 前段），不是合約上的姓名（照定案「看自己那一列，顯示自己的帳號名稱」）。"
+      "proof_ref": "併入 dev 後 78 通過、1 失敗（kill -9 那一項）；改之前在未修改的 origin/dev 上同樣失敗，CI 上通過"
     },
     {
-      "item": "點交證明上的姓名來源、送給簽署服務的 PDF",
+      "item": "lint 與型別檢查",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/case-inspection-certificates.route.test.ts「點交證明上的姓名與送簽當下的資料」：主辦組織另外替承租人填了不同的姓名，簽署人與送出的 PDF 仍是完成的合約上的姓名；共同承租人是主辦組織填的。讀的是 mock 簽署服務實際收到的檔案的文字。填寫姓名的對話框寫明「會印在點交證明上，簽的人都看得到」（CaseMembers.test.ts）。點交證明已簽 PDF 的下載見第三次退回後的那一項。"
+      "proof_ref": "d655d41 改到的檢查檔 npm run lint 結束碼 0；型別檢查在 010ed15 為 0，之後沒有改 TypeScript"
     },
     {
-      "item": "送簽當下的資料和讀取時一致（含兩個交易真的重疊）",
+      "item": "macOS 實機",
       "status": "verified",
-      "proof_ref": "同一個檔 3 項：讀完資料到送出之間改姓名、更正 email，回 409、沒有簽署任務、重新送出的是改過的姓名；送簽處理中改姓名、更正 email、加入共同承租人都回 409，處理完之後照常。src/app/api/cases/party-names-flow.pg.test.ts（真實 PostgreSQL）2 項，用閘門讓兩個交易真的重疊：改姓名的交易先開始、還沒提交時送簽會等，提交後送簽不成立；送簽的第一個交易先開始時改姓名會等，之後被擋下，送出的是送簽當下的姓名。沒有測到：真的簽署服務在兩個交易之間逾時超過 10 分鐘的情形（那時第二個交易的核對是最後一道，邏輯和 PGlite 的案例相同，沒有另外用真的逾時驗）。"
+      "proof_ref": "盲審者在 Darwin 的 bash 3.2 跑 19494644 的 scripts/heavy.test.sh：79 通過、0 失敗；換回修正前的 heavy.sh 為 59 通過、20 失敗。之後 heavy.sh 只改註解。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780"
     },
     {
-      "item": "缺姓名時擋下的地方能直接走到補填",
+      "item": "新檢查擋得住修正前的內容",
       "status": "verified",
-      "proof_ref": "送簽前檢查與送簽的原因帶「到案件成員填寫姓名」的連結（route 測試與元件測試）；收款帳戶持有人的選項回要去補填的案件與連結（真實 PostgreSQL 的流程測試、元件測試）；案件成員區有固定的錨點，從登入的 HTTP 走查確認連結指到的頁面打得開、頁面上有錨點。瀏覽器裡點連結後是否捲到那一區，沒有用真的瀏覽器看。"
+      "proof_ref": "同一支檢查掃 origin/dev 的 scripts/：點出 51 行，測試失敗"
     },
     {
-      "item": "上線前的資料從 route 走完日常流程（真實 PostgreSQL）",
+      "item": "第 1 次盲審",
       "status": "verified",
-      "proof_ref": "src/app/api/cases/party-names-flow.pg.test.ts 10 項：資料庫先停在 0611 之前，寫入代管的屋主（在別的組織）、更正過 email 的承租人與共同承租人，姓名只留在當事人那一列；套上 0611 後從 route handler 走找人（清單、詳情）、選收款帳戶持有人並登錄、點交送簽（被擋、補填、檢查、送出、讀 PDF）、附件二的收件人、屋主與承租人端看到的姓名。另有 case-inspection-certificates.route.test.ts「上線前就有的資料」5 項（沒有更正、更正一次、兩次、改回原本）與 delivery-suite.ts 的附件二 1 項。代管租賃的成員 route 要有委託的連結才放行，這份舊資料沒有建委託案件，所以那一件的補填直接呼叫同一個寫入函式。"
+      "proof_ref": "OpenAI gpt-6.1-terra 對 19494644 的結論是 FAIL，兩項必改已改在 d655d41，還沒有複審。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780"
     },
     {
-      "item": "從正常登入走完（HTTP，本機真實 PostgreSQL 16）",
+      "item": "新探針仍能重現",
       "status": "verified",
-      "proof_ref": "本機建一個新的資料庫，套到 0611 之前、寫入同樣形狀的舊資料、再套上 0611，啟動開發伺服器，用驗證碼登入三種身分走完：主辦組織的管理員找人、選持有人並登錄帳戶、點交送簽被擋、補填、附件二的收件人、檢查、送出；屋主（別的組織）看代管案件；共同承租人本人第一次登入看承租人端。35 項檢查全部通過。送給簽署服務的那份 PDF 另外打開看過：當事人列與簽署欄的承租人是合約上的姓名、共同承租人是補填的姓名，沒有主辦組織另外填的那一個。點交紀錄本身是用資料庫寫入的（點交是上線後才做的動作），不是從畫面建立。這是 HTTP 走查，不是瀏覽器操作。"
+      "proof_ref": "df11285c 的 heavy.test.sh 配修正前的 heavy.sh：全形標點案例在 bash 5.2.21 失敗 7 個、bash 3.2.0 那輪失敗 14 個"
     },
     {
-      "item": "既有資料套上 0611、還原一筆、並行（真實 PostgreSQL）",
+      "item": "第 2 次複查",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/party-names.pg.test.ts 其餘 15 項：查不出來源的名稱移走並保留；自己註冊與代辦帳號不動；成員列與版本紀錄不變；更正過兩次 email 的承租人與代管的屋主在案件、列表、持有人選單與點交送簽都找得回合約上的姓名；四份舊的點交證明與簽署人整列不變，部署紀錄只印筆數；重跑一次結果相同；照部署文件還原一筆；兩個組織同時加同一個新的 email 12 輪；同一位成員同時改姓名與更正 email 8 輪。"
+      "proof_ref": "主控轉述：原本的反例已修好，只剩例外標記漏報；已在 df11285c 拿掉例外機制；第 3 次盲審（Google gemini-4-neon）用反例確認已修好。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148716675"
     },
     {
-      "item": "守門：碰姓名表的程式集中一處",
+      "item": "併入 dev 98cc4f7d 後重跑腳本測試",
       "status": "verified",
-      "proof_ref": "src/lib/case-store/party-name.guard.test.ts：直接讀當事人名稱的程式與資料庫函式要登記；讀寫姓名表的程式只有 repository.ts。這個守門只管規則不分岔，擋住外人讀取的是資料庫的政策。"
+      "proof_ref": "Node 26.15.1 的 node 測試 1390 項：1384 通過、1 失敗（看板的瀏覽器測試）、5 略過。heavy.test.sh（bash 5.2.21）75 通過 0 失敗；scratch-data 10 通過 0 失敗；pg-test 78 通過 1 失敗（kill -9）；邊界檢查與四關衛生測試 13 通過。兩項失敗與併入前相同"
     },
     {
-      "item": "第三次退回第 1 件：合約的每一個讀取入口",
-      "status": "verified",
-      "proof_ref": "先查證：同一位非主辦成員（別的組織的出租人、承租人、共同承租人）在合約未完成與完成時，合約資料與即時預覽在目前的程式都是拒絕，重現不出審查描述的情形，所以沒有改權限。補守門測試：party-names-access.route.test.ts 3 項掃合約目錄下每一支讀取入口，主辦組織讀得到當對照；case-master-lease-contract.route.test.ts 1 項用同一位屋主同時驗案件、合約資料、即時預覽與已簽下載，簽完後的下載照舊。暫時拿掉「只認自己組織主辦的合約」的條件時，兩個檔共 5 項失敗，之後復原。這一件沒有「修正前失敗」的紀錄。"
-    },
-    {
-      "item": "第三次退回第 2 件：上線前登錄的收款帳戶",
-      "status": "verified",
-      "proof_ref": "party-names-flow.pg.test.ts（真實 PostgreSQL）：資料庫停在 0611 之前，寫入照舊流程產生的帳戶（別的組織先填的屋主與共同承租人、各自的現金帳戶、離開組織的同事、停用的、有分錄鎖定的、自己打的），套上 0611 後從列表與詳情 API、編輯回填再送回去、補填之後各走一次。修正前 9 項中 2 項失敗，修正後 11 項通過。帳戶編號、持有人、銀行識別、停用、鎖定逐欄相同；自己打的整筆不動；重跑一次不變；網站的連線讀不到留著的原名；守門觸發器照舊擋。既有資料是照舊結構自己寫入的，沒有連示範站。"
-    },
-    {
-      "item": "第三次退回第 3 件：點交證明只給那一份的簽署人下載",
-      "status": "verified",
-      "proof_ref": "case-inspection-certificates.route.test.ts「已簽證明的下載」5 項：簽署人、更正過信箱的同一個人下載得到；簽完之後才加入的共同承租人看得到紀錄、下載不到，畫面沒有下載；主辦組織照舊。"
-    },
-    {
-      "item": "第三次退回第 4、5 件：缺名檢查只看用得到的席位；第一次填姓名就告知",
-      "status": "verified",
-      "proof_ref": "case-inspection-certificates-managed.route.test.ts：包租案件的業者席位沒有姓名仍送得出去，共同承租人沒有姓名照舊擋下。CaseMembers.test.ts：新增共同承租人的表單在姓名欄之前顯示說明，和改姓名的對話框同一份文字。第 3、4、5 件的新測試在修正前 7 項失敗，修正後通過。"
-    },
-    {
-      "item": "npm run verify",
+      "item": "併入 dev 98cc4f7d 後的 npm run lint",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "第三次退回後在提交 bca84e2 跑過一次，沒有跑完：型別檢查成功，有關的 227 個測試檔還沒有彙總結果就超過排程的 1500 秒上限，被強制結束，所以沒有測試、lint 與 node 腳本測試的結論，沒有重跑。分開跑過的：案件、帳務、換手與資料庫隔離的測試（42 個檔、2,144 項）通過，收款帳戶與姓名的測試（11 個檔、184 項）也通過；型別檢查單獨跑時要把排程的估計記憶體調高（HEAVY_COST=4）才跑得完；改到的檔 lint 沒有錯誤。以手動啟動的完整 CI 為準"
+      "proof_ref": "本機容器的行程群組用量超過排程腳本的記憶體上限（結束碼 78），照它的指示沒有重跑；這次沒有結果"
     },
     {
-      "item": "完整 CI（手動、不部署）",
+      "item": "第 3 次盲審",
       "status": "verified",
-      "proof_ref": "完整 CI 執行 52869665257（手動啟動，不部署），測的提交是 9b1c741（之後的提交只改四關檔），全部成功：型別與 lint、12 片測試共 29,713 項通過、10 項略過；真實 PostgreSQL 18 的檢查 12 份報告、115 個檔、2,178 項通過、沒有跳過；映像冒煙、可用性檢查成功；部署略過。前一輪 52835835189（7e2f265，併入最新的 dev 之後）也全部成功。"
-    },
-    {
-      "item": "示範站的既有資料",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有連示範站。既有資料是照上線前的結構自己寫入的；資料量、鎖等待與部署本身沒有實測。部署後的門檻寫在第 1 關與 docs/deployment.md。"
-    },
-    {
-      "item": "已簽的 PDF 與已寄出的信",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "0611 不碰檔案儲存，證明列與簽署人在 0611 前後整列相同（含檔案位置與雜湊）。沒有把既有的 PDF 檔案本身做前後的位元比對。已寄出的信件沒有比對。"
-    },
-    {
-      "item": "依 email 找或建當事人的處理時間、其餘回應裡的當事人編號",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "命中、新增與衝突三條路徑的回應時間沒有量測。當事人編號由 #1818 處理。這張不宣稱推不出一個人在不在平台上。"
-    },
-    {
-      "item": "真的瀏覽器與真的簽署服務",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "這次沒有用瀏覽器操作畫面：畫面的改動（對話框的說明、兩處連結、一個錨點）由元件測試與伺服器輸出的頁面確認。簽署走 mock，沒有呼叫真的簽署服務。本機的真實 PostgreSQL 是 16 版，18 版由完整 CI 驗。"
-    },
-    {
-      "item": "接上最新的 dev（#1799、#1802、#1784、#1805）：開交易的入口兩邊的保證都在",
-      "status": "verified",
-      "proof_ref": "src/lib/pg/with-tx-contract.ts（PGlite 與真實 PostgreSQL 共用）新增 4 項：組織與營運者開的每一種交易都把 app.home_org_id 設成那個組織；個人身分與沒有脈絡的交易不設定、也不殘留；中途切換 app.org_id 時它不變；資料庫沒有任何函式會改它。成員資格、角色、明確的入口沿用 #1799 的測試，全部保留。org-membership.guard.test.ts 多擋一條：正式程式除了 with-tx.ts 以外不得設定它。"
-    },
-    {
-      "item": "合併之後才出現的洞：離開主辦組織的人仍看得到姓名",
-      "status": "verified",
-      "proof_ref": "離開主辦組織、但同案另有共同承租人身分的人，憑離開前代表公司簽的合約仍讀得到別人的姓名。先寫測試（party-names-access.route.test.ts「離開主辦組織的人」），修正前失敗（讀到合約上的承租人姓名），0611 加上成員列要還算數的條件後通過，顯示「沒有權限看姓名」。"
-    },
-    {
-      "item": "接上 dev 之後的本機檢查",
-      "status": "verified",
-      "proof_ref": "型別檢查通過；改到的 104 個檔 lint 沒有錯誤；姓名、收款帳戶、點交證明、合約、成員、修繕、帳務、換手、資料庫隔離與示範資料的測試通過；node 腳本測試 1,385 項通過。真實 PostgreSQL 的測試本機沒有跑（沒有資料庫），由完整 CI 驗過。三支 shell 腳本測試在本機的一般語系會失敗，改用 LC_ALL=C 全部通過；這些腳本和 dev 完全相同。"
-    },
-    {
-      "item": "第四次退回第 1 件：不是案件成員的工作人員，帳號名稱不給組織以外的人",
-      "status": "verified",
-      "proof_ref": "src/lib/case-store/name-recipients-suite.ts（PGlite 與真實 PostgreSQL 各跑一次）：承租人、共同承租人、屋主的組織、中途切到主辦組織的交易都是「沒有權限看姓名」；主辦組織與本人照舊。修正前：只含測試的提交 c975dd2 跑完整 CI（執行 52868283583），只有 19 項失敗，其餘全部通過：真實 PostgreSQL 9 項、PGlite 同樣 9 項、續約 1 項。修正後（提交 9b1c741）全部通過"
-    },
-    {
-      "item": "第四次退回第 2 件：轉租通知只寄給現在還算數的屋主",
-      "status": "verified",
-      "proof_ref": "同一個檔：選收件人、直接寫入資料庫、排入之後離開、重試時離開、成員列結束都不寄；還有資格的照常寄；沒有合格的收件人時合約照樣完成。修正前失敗、修正後通過，執行同上"
-    },
-    {
-      "item": "同因：續約時出租人已離開組織",
-      "status": "verified",
-      "proof_ref": "src/app/api/cases/case-renewal.route.test.ts：修正前回 201 並建立案件，修正後回 409（renewal_lessor_left），什麼都沒寫"
-    },
-    {
-      "item": "第四次退回後的本機檢查",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "改到的檔 lint 通過。型別檢查與測試在本機兩次都因為排程滿載沒有排到，沒有在本機跑過，照規則改由完整 CI 驗。"
-    },
-    {
-      "item": "寄出之前的檢查與真正寄出之間",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "轉租通知在寄出之前查一次收件人的資格，查完到把信交給寄信服務之間有一瞬間；剛好在這時失去資格的人仍可能收到。這是已知的限制，不修。理由：信交出去就收不回，結果和「寄到之後才離開」相同；為它鎖住交易，寄信會卡住成員資格的異動。這是主控的判斷，不是審查者同意：複審把它列為必改。"
-    },
-    {
-      "item": "複審退回第 1 件：自營租賃的草稿（第一次出租與續約）建好之後出租人離開，送簽時擋下",
-      "status": "verified",
-      "proof_ref": "src/lib/contracts/renewal-lessor-left-suite.ts，從送簽 API 走。續約修正前（91a4d3d）11 項中 8 項照樣送出。第一次出租修正前（6e505cf）8 項照樣送出。修正後本機 PGlite 30 項全部通過。涵蓋：檢查時、產生 PDF 之後、服務商建立任務的期間離開，線上與紙本都測；撤回後複製再送。合法的照常送出：同事代送、換信箱、離開後又回來。被擋之後有兩條路：出租人重新加入組織，同一份草稿就能送；或放棄案件，由同事從物件建立新的合約，由建立的人簽署。兩條都測過。限制：續約的上一份租約已到期、房子還沒歸還時，資料庫不讓同一個單位另簽新約，重建要先辦完上一件的退租點交，或走第一條路。這是讀 migration 0542 確認的，沒有另外測。"
-    },
-    {
-      "item": "複審退回第 1 件：真實 PostgreSQL 與完整 CI",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "紅燈（只含續約測試的提交 91a4d3d）：完整 CI 執行 52927801214，真實 PostgreSQL 13 項中 9 項失敗，包含移除出租人和送簽的交易真的重疊的那一項；PGlite 11 項中 8 項失敗；其他測試都通過。第一次出租與業者的合約的紅燈只在本機 PGlite 跑過，沒有另外觸發 CI。修正之後的執行連結在 #1800 內文，寫這一列時還沒有結果。"
-    },
-    {
-      "item": "已經送出的簽署任務",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "已經送出的簽署任務不在這次範圍，只讀程式確認現況：重寄與取得簽署連結不經過送簽的關口，只看任務現在輪到誰簽，不看他還在不在組織。主辦組織要停止時得撤回；撤回之後複製再送會經過關口。"
-    },
-    {
-      "item": "業者的合約：簽署人在送簽的途中離開組織",
-      "status": "verified",
-      "proof_ref": "包租（線上與紙本）、轉租、委託管理、委託租賃的業者簽署人由指派決定。送簽前就離開的，送簽前檢查原本就擋；檢查之後才離開的，修正前 5 種都照樣送出（6e505cf）。同因、同一個關口，所以一起擋，說明請人重新指派。轉租建立案件的人離開、簽署人還在時照常送出。"
-    },
-    {
-      "item": "不同原因、只列出來的",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "不同原因、沒有改的（讀程式確認）：代管租賃的出租人、包租的出租人、委託管理與委託租賃的委託人是屋主本人，不靠主辦組織的成員資格。執業人員看的是登錄的任職與證書。仲介成交時的不動產說明書走另一個關口，它的出租人取自租約草稿，也沒有重驗出租人還在不在組織，同因但不同關口，列給主控決定。"
+      "proof_ref": "Google gemini-4-neon 對 9b520a86 的結論是 PASS，必改 0 條；自寫反例 47 項全部符合預期，舊寫法 59 通過、20 失敗，修正後 79 通過、0 失敗"
     }
   ],
-  "senior_pm_perspective": "對主辦組織：新舊案件的承租人與屋主照常顯示自己合約上的姓名，更正過 email 的也找得回來；舊案件的共同承租人顯示「未填姓名」，要自己補一次，而點交送簽與持有人選單擋下時會直接給到案件成員的連結。替共同承租人填的姓名會印在點交證明上，對話框寫了；替承租人另外填的姓名不會印（印合約上的），這一點使用者可能要看對話框才知道。對屋主的組織與承租人：自己簽完的合約上寫的姓名看得到，其他寫「沒有權限看姓名」，不是空白也不是整個不見；看自己那一列是帳號名稱（email 的 @ 前段），承租人看自己的點交確認也是，這比合約上的姓名難認，是照定案做的結果，值得主控再看一次。對簽點交證明的人：看到的姓名是合約上的，或主辦組織明知會印出來而填的。兩位同事同時操作時，改過的姓名不會被舊的蓋過：送簽會被擋下請人重看，或改的人被請稍後再試。還沒做到的：其餘回應裡的當事人編號（#1818）、本人設定帳號名稱、結案後補填、接手的組織填姓名。第三次退回後：收款帳戶的持有人跟著案件成員的姓名走，補填一次，帳戶、選單與點交證明都對；舊帳戶可能顯示「未填姓名」或帳號名稱，帳與入帳紀錄沒有變。後來加入的共同承租人看得到點交證明的紀錄，但下載不到別人簽的檔案，也沒有會失敗的按鈕。一般的包租案件送得出點交證明了。複審退回後：出租人離開組織之後，已經備好的自營租賃草稿送不出去，第一次出租與續約相同；他回到組織、換信箱或由同事代送都照常。業者的簽署人在送簽途中離開也送不出去，要重新指派。被擋之後有兩條路：出租人重新加入組織，同一份草稿就能送；或放棄案件，由同事從物件建立新的合約，由建立的人簽署。兩條都測過。限制：續約的上一份租約已到期、房子還沒歸還時，資料庫不讓同一個單位另簽新約，重建要先辦完上一件的退租點交，或走第一條路。這是讀 migration 0542 確認的，沒有另外測。已知風險：轉租通知在寄出之前查一次收件人的資格，查完到把信交給寄信服務之間有一瞬間；剛好在這時失去資格的人仍可能收到。這是已知的限制，不修。理由：信交出去就收不回，結果和「寄到之後才離開」相同；為它鎖住交易，寄信會卡住成員資格的異動。這是主控的判斷，不是審查者同意：複審把它列為必改。不同原因、沒有改的（讀程式確認）：代管租賃的出租人、包租的出租人、委託管理與委託租賃的委託人是屋主本人，不靠主辦組織的成員資格。執業人員看的是登錄的任職與證書。仲介成交時的不動產說明書走另一個關口，它的出租人取自租約草稿，也沒有重驗出租人還在不在組織，同因但不同關口，列給主控決定。",
+  "senior_pm_perspective": "修的是工具腳本，產品看不到差別。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "「PASS。必改：無。」原文：https://github.com/champagne5722/rent-poc/pull/1800#issuecomment-8287799863"
+    "raw_report_excerpt": "「PASS。前兩次退回的問題皆已確實修正。必改 0 條。」原文：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8293963376"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "別的公司替同一個人填過什麼姓名都看不到",
-      "delivered_evidence": "party-names.route.test.ts、party-names.pg.test.ts：不同案件之間讀不到；同案的另一個組織連直接查資料庫都讀不到",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "定案 1：組織填的姓名放在主辦組織自己的資料裡，由資料庫的組織隔離擋住",
-      "delivered_evidence": "姓名表只有組織隔離一條政策，並要求交易是這個組織自己開的；party-names.pg.test.ts「資料庫本身擋住」7 項與既有的隔離、滲透、成員讀取矩陣、換手邊界測試",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "定案 2：簽署文件上的姓名簽的人都看得到；有完成的合約用合約上的，沒有的用主辦組織填的，填的地方寫明",
-      "delivered_evidence": "case-inspection-certificates.route.test.ts 與 party-names-flow.pg.test.ts 讀實際送出的 PDF；CaseMembers.test.ts 驗對話框的說明。第二次盲審的必改項 1 和這一條不同，照定案做",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "定案 3：自己簽過的合約依契約類型實際的兩方與簽署人判斷",
-      "delivered_evidence": "party-names-access.route.test.ts、contract-party-sides.test.ts。簽署人取契約類型那一方的 Email 欄位（業者那一方就是代表公司簽署的人），沒有另外讀簽署任務的簽署人列",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "定案 4：送簽當下的姓名和進入送簽那一刻一致，中間被改過就不送",
-      "delivered_evidence": "送簽前後各核對一次，中間由資料庫擋下改動；route 測試 3 項、真實 PostgreSQL 兩個交易重疊的 2 項",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "定案 5：看自己那一列顯示帳號名稱；沒有權限一律顯示「沒有權限看姓名」，承租人端也一樣",
-      "delivered_evidence": "party-names-access.route.test.ts、on-behalf.route.test.ts、tenant-cases.test.ts、從登入的走查",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "定案 6：缺姓名時擋下的地方能直接走到補填；結案後的補填不在這張",
-      "delivered_evidence": "點交送簽的原因與持有人選單附連結，案件成員區有錨點。附件二的收件人清單只顯示空白，沒有擋下，所以沒有加連結",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "定案 7：既有的已簽合約下載權限不動",
-      "delivered_evidence": "合約的下載權限與路由沒有改。點交證明的下載依第三次退回後的定案另外收緊",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "姓名的來源集中在一處，沿同一案件的更正紀錄找回合約姓名；同一人兩種關係各用自己那一段",
-      "delivered_evidence": "org.case_member_name 是唯一來源；日常流程 4 種更正情形；兩種關係與回來的人各 1 項；續約帶入只抄有效那一列 1 項",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "查不出是誰填的舊姓名不猜、不補；部署前已簽的點交證明不改檔，只印筆數",
-      "delivered_evidence": "0611 不寫任何成員列與姓名表；證明與簽署人整列不變；部署文件寫明筆數的判讀限制",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "本人自己註冊後設定的名稱才算本人的",
-      "delivered_evidence": "帳號名稱由 email 推導，別人寫不進去。本人設定名稱的功能還沒有",
+      "ceo_requirement": "先寫重現測試，修好並找出 scripts/ 底下同樣寫法一起修，加不誤擋的檢查",
+      "delivered_evidence": "commit 491aaa5、010ed15、d655d41、df11285c；scripts/ci/shell-var-boundary.test.mjs",
       "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "每一項先有會失敗的測試再修，含遷移前已更正過聯絡地址的資料、有同案授權的另一組織",
-      "delivered_evidence": "見實證第一項：修正前 27 項失敗。部分新項目依賴新的表與函式，在修正前的程式上是因為不存在而失敗",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "日常流程（找承租人、選持有人、點交送簽）從 route 走完；用含承租人、共同承租人、代管屋主的舊資料從正常登入走完，看實際產出的 PDF",
-      "delivered_evidence": "party-names-flow.pg.test.ts（真實 PostgreSQL，route）；本機從登入的 HTTP 走查 35 項與打開看過的 PDF",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "完整 CI（手動、不部署）在最後的程式提交全過",
-      "delivered_evidence": "完整 CI 執行 52869665257（手動啟動，不部署），測的提交是 9b1c741（之後的提交只改四關檔），全部成功：型別與 lint、12 片測試共 29,713 項通過、10 項略過；真實 PostgreSQL 18 的檢查 12 份報告、115 個檔、2,178 項通過、沒有跳過；映像冒煙、可用性檢查成功；部署略過。",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "npm run verify",
-      "delivered_evidence": "第三次退回後在提交 bca84e2 跑過一次，沒有跑完：型別檢查成功，有關的 227 個測試檔還沒有彙總結果就超過排程的 1500 秒上限，被強制結束，所以沒有測試、lint 與 node 腳本測試的結論，沒有重跑。分開跑過的：案件、帳務、換手與資料庫隔離的測試（42 個檔、2,144 項）通過，收款帳戶與姓名的測試（11 個檔、184 項）也通過；型別檢查單獨跑時要把排程的估計記憶體調高（HEAVY_COST=4）才跑得完；改到的檔 lint 沒有錯誤。以手動啟動的完整 CI 為準",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "讀取端的當事人編號不在這張做；第 4 關的 PE-RENT-012 不在這張動",
-      "delivered_evidence": "其餘連到 https://github.com/champagne5722/rent-poc/issues/1818；PE-RENT-012 那一筆原樣留著，由 PR #1823 處理",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "盲審與核准欄留白，不合併",
-      "delivered_evidence": "第 1 關的核准與事前驗屍審查、第 3 關的盲審都留白；PR 是 Draft",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "第三次退回後的定案 1：姓名的限制涵蓋合約的每一個讀取入口；已簽合約的下載權限不動",
-      "delivered_evidence": "查證後目前的程式已經擋住，補掃整個目錄的守門測試，並用拿掉條件會失敗證明測試有效。已簽下載在同一個測試裡仍是成功",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "第三次退回後的定案 2：上線前就存進收款帳戶的持有人姓名照同一個原則處理，帳務關聯與另有來源的資料不動",
-      "delivered_evidence": "party-names-flow.pg.test.ts：由舊流程的資料驗證列表、編輯回填與現金帳戶名稱；帳務欄位與自己打的持有人不動",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "第三次退回後的定案 3：點交證明只有那一份的簽署人能下載；合法更正信箱的同一個人仍可以",
-      "delivered_evidence": "case-inspection-certificates.route.test.ts「已簽證明的下載」5 項",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "第三次退回後的定案 4：缺名檢查只看真的會用到成員姓名的簽署席位",
-      "delivered_evidence": "case-inspection-certificates-managed.route.test.ts 2 項",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "第三次退回後的定案 5：第一次填姓名的表單就寫明會印在點交證明上",
-      "delivered_evidence": "CaseMembers.test.ts；兩個填寫的地方用同一份文字",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "第四次退回第 1 件：組織以外的人讀不到工作人員的帳號名稱，本人看自己照舊；一次改在同一個地方",
-      "delivered_evidence": "只改 org.case_party_name；讀取入口的清單在 #1800 內文；name-recipients-suite.ts",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "第四次退回第 2 件：選收件人、排入、寄送前三處都看現在還算不算數，沿用既有判斷；沒有合格收件人時合約照樣完成",
-      "delivered_evidence": "三處都問 org.case_member_live；name-recipients-suite.ts",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "掃同類的漏法，同因的一起修，不同因的只列出",
-      "delivered_evidence": "同因三件已修，不同因的清單在 #1800 內文。自營租賃草稿補帶 Email 這一處沒有另外寫離開組織的測試，和續約用同一個函式",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "複審退回第 1 件：送簽前的關口重驗原出租人的資格，沿用 renewal_lessor_left 的判斷與說明；備好還沒送出的也擋；合法的送簽不受影響",
-      "delivered_evidence": "verifyDraftForSigning 與送簽前檢查都問 signer-membership.ts；說明另寫一句（lessor_left），因為第一次出租共用同一個關口；renewal-lessor-left-suite.ts",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "複審退回第 2 件：主控定不修，照實寫進風險",
-      "delivered_evidence": "轉租通知在寄出之前查一次收件人的資格，查完到把信交給寄信服務之間有一瞬間；剛好在這時失去資格的人仍可能收到。這是已知的限制，不修。理由：信交出去就收不回，結果和「寄到之後才離開」相同；為它鎖住交易，寄信會卡住成員資格的異動。這是主控的判斷，不是審查者同意：複審把它列為必改。",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "主控追加：第一次出租的草稿一起擋，說明不提續約並寫下一步，被擋之後的出路走得通；包租、代管、委託同因的一起擋，不同因的列出來",
-      "delivered_evidence": "renewal-lessor-left-suite.ts 的「第一次出租」「業者的合約」與重建的案例。不同原因、沒有改的（讀程式確認）：代管租賃的出租人、包租的出租人、委託管理與委託租賃的委託人是屋主本人，不靠主辦組織的成員資格。執業人員看的是登錄的任職與證書。仲介成交時的不動產說明書走另一個關口，它的出租人取自租約草稿，也沒有重驗出租人還在不在組織，同因但不同關口，列給主控決定。",
-      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "design_items_mapped_to_goal_ratio": 1
   }
 }
