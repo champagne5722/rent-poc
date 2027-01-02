@@ -1,27 +1,32 @@
 {
   "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
-  "author_model": "Anthropic Claude",
+  "author_model": "Anthropic Claude（原作）、Google Gemini（依獨立審查退回修正）",
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "現有九步在示範站重跑",
+      "item": "現有九步在示範站重跑（前版 2d3e5ce 之前）",
       "status": "verified",
       "proof_ref": "GitHub Actions 執行 52276495979（demo-walkthrough，九步全走，示範站版本 9b7c26de8）：30 步通過，約 4 分 58 秒，用 1 份簽署沙盒額度"
     },
     {
-      "item": "新檢查先失敗",
+      "item": "原版新檢查先失敗與後通過（前版 2d3e5ce）",
       "status": "verified",
-      "proof_ref": "本機改壞模式：35 項都因為指定的原因失敗，其他步驟都通過。GitHub Actions 的執行編號寫在 PR 1779 的本文"
+      "proof_ref": "前版 2d3e5ce 之 GitHub Actions 執行 53222858358（紅，改壞模式 35 項皆如預期失敗）與 53222866290（綠，正常條件）。本輪依審查退回改動後尚未重跑 Playwright，待推上分支由 CI 驗證"
     },
     {
-      "item": "新檢查後通過",
+      "item": "審查情境 A、B、C 與必改 4 中途取消之單元測試（先失敗後通過）",
       "status": "verified",
-      "proof_ref": "本機照正常條件：兩條走查與彙整都通過，5 步是缺口。GitHub Actions 的執行編號寫在 PR 1779 的本文"
+      "proof_ref": "node --test --test-name-pattern=\"審查情境|審查必改 4\" scripts/ci/demo-walkthrough-core.test.mjs scripts/ci/workflows-demo-walkthrough.test.mjs：於舊邏輯 4 項全失敗，改後 4 項全通過"
     },
     {
-      "item": "走查核心與工作流程的靜態檢查",
+      "item": "走查核心、工作流程與四關衛生檢查，以及型別檢查與 lint",
       "status": "verified",
-      "proof_ref": "node --test scripts/ci/*walkthrough*.test.mjs：112 項通過、0 失敗；型別檢查與 eslint 通過"
+      "proof_ref": "node --test scripts/ci/*walkthrough*.test.mjs（121 項通過、0 失敗）、node --test scripts/ci/four-gates-hygiene.test.mjs（8 項通過、0 失敗）、npm run typecheck 通過、eslint --max-warnings=0（7 個修改與新增檔）通過"
+    },
+    {
+      "item": "本輪修正後的 Playwright 兩條走查（正常模式與改壞模式）",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "依分工本機不整套起站跑走查（含觀察 D 四個新斷言與 B 兩項新增改壞）；推上分支後由 GitHub Actions 的 walkthrough workflow 驗證"
     },
     {
       "item": "新步驟在示範站上執行",
@@ -49,7 +54,7 @@
       "proof_ref": "GitHub Actions 執行 52585101021 在改壞模式的正常條件步驟失敗一次，原因不明。本機新增 200 次以上（含降速、同時三個帳號、照走查的節奏）都成功，伺服器都回 201。已讓這一步失敗時寫出畫面的提示、錯誤與對話框狀態，檢查標準沒有放寬"
     }
   ],
-  "senior_pm_perspective": "最有用的是「例子對照」：每件事不再只有一個做好了，而是逐例看得到通過、缺口或沒有執行。要先決定的是用詞（新詢問或待聯絡），其他缺口都已有票。",
+  "senior_pm_perspective": "33 個例子現在依單一必驗檢查清單統一給出四種判定（通過、只做到一部分、失敗、沒有執行），不再出現沒驗完、畫面失敗走 API 接續、登記設備無畫面（#461）或模擬簽署卻寫成「通過」的誤導。要先決定的是詢問狀態用詞（新詢問或待聯絡），其他缺口都已有票。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -60,12 +65,12 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」",
-      "delivered_evidence": "33 個例子都有對應的步驟或寫明的缺口；示範站上的新步驟要等部署後才跑得到",
+      "delivered_evidence": "33 個例子有單一必驗檢查清單與四種判定規則，缺檢查、中途停掉、API 接續、用 API 代替或模擬簽署皆不得判通過；本輪修正尚未重跑 CI Playwright 與示範站",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "照使用者的方式從畫面走到底，不用程式代送",
-      "delivered_evidence": "都在畫面上操作；例外是登記設備（畫面沒有入口）與執行機內的簽署（示範站走簽署沙盒），兩步都標明用 API 代替",
+      "delivered_evidence": "都在畫面上操作；例外是登記設備（#461，畫面無入口）與模擬簽署／Quick Sign，這兩類涉及的例子在對照表一律誠實顯示為「只做到一部分」並寫明原因",
       "status": "honestly_limited"
     }
   ],

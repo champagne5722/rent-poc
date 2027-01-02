@@ -4,16 +4,19 @@ import { expect, test, type BrowserContext, type Page, type Request, type Respon
 import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
 import {
   breakMode,
+  CLEANUP_FILES,
   CLEANUP_TIMEOUT_MS,
   createRecorder,
   DEMO_OPERATOR_EMAIL,
   DEMO_SIGN_STEP_TIMEOUT_MS,
   deskMissingMessage,
+  exampleResults,
   fromSnapshots,
   missingShots,
   renderWalkthroughSummary,
   SANDBOX_QUOTA_NOTE,
   sandboxQuotaExhausted,
+  SELF_RENTAL_EXAMPLES,
   SEND_RESPONSE_TIMEOUT_MS,
   SEND_SETTLE_MS,
   SEND_STEP_TIMEOUT_MS,
@@ -78,10 +81,17 @@ const MAIN_TEST = '屋主自租：從登錄物件到雙方簽完';
 const RULES_TEST = '屋主自租：擋得住的規則、加單位與紙本簽';
 /** 改壞模式：每個新檢查先在條件還沒具備時跑一次，必須失敗。這種執行一定是紅的。 */
 const BREAK = breakMode(process.env.WALK_BREAK, DEMO ? 'demo' : 'local');
-/** 結束前的收拾（示範站）：主測試的 afterEach 寫，彙整測試讀進摘要。主測試失敗時彙整在另一個 worker 跑，所以經檔案傳。 */
-const CLEANUP = path.join(OUT, 'cleanup.txt');
-/** 這次實際建的名稱（示範站）：主測試寫，彙整測試讀。主測試失敗時彙整在另一個 worker 跑，模組層的名稱尾碼會重新產生，不能直接用。 */
+/** 結束前的收拾（示範站）：兩條走查各自寫獨立紀錄檔，少任何一份 workflow 都要印出對應的刊登名稱請人工確認。 */
+const CLEANUP_MAIN = path.join(OUT, CLEANUP_FILES.main);
+const CLEANUP_RULES = path.join(OUT, CLEANUP_FILES.rules);
+/** 這次實際建的名稱（示範站）：兩條走查開跑時寫進 run.json，彙整測試與 workflow 讀它（主測試失敗時後續測試在另一個 worker 跑，尾碼會重新產生）。 */
 const RUN_FILE = path.join(OUT, 'run.json');
+
+function updateRunFile(patch: Record<string, string>): void {
+  mkdirSync(OUT, { recursive: true });
+  const current = existsSync(RUN_FILE) ? (JSON.parse(readFileSync(RUN_FILE, 'utf8')) as Record<string, string>) : {};
+  writeFileSync(RUN_FILE, JSON.stringify({ ...current, ...patch }));
+}
 /**
  * 示範站的畫面原文只取標題與回饋訊息，不取整頁：共用清單頁有別人的資料。看得出卡在哪一頁、畫面說了什麼。
  */
@@ -266,16 +276,22 @@ const on = (page: Page) => {
   return page;
 };
 
-/** 一段畫面步驟：依序走，任一步失敗就記成失敗，接著用 API 補完這一段（標明「用 API 接續」），後面的段照走。 */
+/** 一段畫面步驟：依序走，任一步失敗就記成失敗，接著用 API 補完這一段（標明「用 API 接續」，影響到的檢查一律記為 apiFallback），後面的段照走。 */
 async function screenGroup(
   b: Walk,
   steps: Array<[label: string, run: () => Promise<void>, options?: StepOptions]>,
   fallback: { label: string; run: () => Promise<void> },
 ): Promise<boolean> {
-  for (const [label, run, options] of steps) {
+  for (let i = 0; i < steps.length; i += 1) {
+    const [label, run, options] = steps[i];
     // 改壞模式的那一次與已知缺口本來就會失敗，不擋後面的步驟，不接續
     if (!(await b.step(label, 'screen', run, { shot: true, keepGoing: true, ...options })) && !options?.broken && !options?.knownGap) {
-      await b.step(`用 API 接續：${fallback.label}`, 'api', fallback.run, { gap: `「${label}」在畫面上走不通，用 API 接續（這一步仍記成失敗）` });
+      const affectedChecks = [...new Set(steps.slice(i).filter(([, , o]) => !o?.broken).flatMap(([, , o]) => o?.checks ?? []))];
+      await b.step(`用 API 接續：${fallback.label}`, 'api', fallback.run, {
+        gap: `「${label}」在畫面上走不通，用 API 接續（這一步仍記成失敗）`,
+        apiFallback: true,
+        checks: affectedChecks,
+      });
       return false;
     }
   }
@@ -313,8 +329,9 @@ test.afterEach(async () => {
   }
   clearTimeout(timer);
   mkdirSync(OUT, { recursive: true });
-  // 其他情況的那一句由 unlistOwnListing 組好，長度有限，不截字（截了可能截掉刊登名稱與提醒）
-  appendFileSync(CLEANUP, `${test.info().title === MAIN_TEST ? '' : `；第二條走查「${created.title}」：`}${scrubWalkthroughText(line)}`);
+  // 兩條走查各自寫獨立的收拾紀錄檔（cleanup-main.txt、cleanup-rules.txt），少任何一份都能對應出刊登名稱提醒人工確認
+  const cleanupFile = test.info().title === MAIN_TEST ? CLEANUP_MAIN : CLEANUP_RULES;
+  writeFileSync(cleanupFile, scrubWalkthroughText(line));
 });
 
 test.afterAll(async () => {
@@ -328,9 +345,9 @@ test(MAIN_TEST, async ({ browser }) => {
   if (DEMO) {
     test.setTimeout(selfRentalTimeoutMs('demo'));
     // 同一個輸出資料夾跑第二次時，不讓上一次的收拾結果混進這一次的摘要
-    rmSync(CLEANUP, { force: true });
-    mkdirSync(OUT, { recursive: true });
-    writeFileSync(RUN_FILE, JSON.stringify({ propertyName: PROPERTY_NAME, listingTitle: LISTING_TITLE, tenantName: TENANT.name, reviewDate: REVIEW_DATE() }));
+    rmSync(CLEANUP_MAIN, { force: true });
+    rmSync(CLEANUP_RULES, { force: true });
+    updateRunFile({ propertyName: PROPERTY_NAME, listingTitle: LISTING_TITLE, rulesListingTitle: RULES_LISTING_TITLE, tenantName: TENANT.name, reviewDate: REVIEW_DATE() });
   }
   target = await loadTarget();
   SECRETS.push(...(target.secrets ?? []));
@@ -389,7 +406,7 @@ test(MAIN_TEST, async ({ browser }) => {
     });
 
     const establishedCheck: Example = {
-      examples: ['F01-C03-E01'],
+      checks: ['main-established-notice'],
       label: '2. 屋主收到「物件已成立」通知，這間從登錄申請清單移到不動產清單',
       broken: '營運者還沒判定就檢查',
       because: /屋主收到「物件已成立」通知/,
@@ -438,7 +455,7 @@ test(MAIN_TEST, async ({ browser }) => {
         await deskPage.getByRole('dialog', { name: '確認判定結果' }).getByRole('button', { name: '確認送出判定' }).click();
         await deskPage.waitForURL(/\/desk$/, { timeout: 60_000 });
         await expect(deskPage.getByRole('listitem').filter({ hasText: owner.orgName })).toHaveCount(0, { timeout: 30_000 });
-      }],
+      }, { checks: ['main-desk-approve'] }],
     ], {
       label: '營運者判定通過',
       run: async () => {
@@ -461,7 +478,7 @@ test(MAIN_TEST, async ({ browser }) => {
     tenant = { context: tctx, page: await tctx.newPage() };
     tenantPage = tenant.page;
     const publicListing: Example = {
-      examples: ['F17-C01-E01'],
+      checks: ['main-public-listing'],
       label: '3. 前台搜得到這間，寫租金與押金，地址只到路段',
       broken: '還沒發布就檢查',
       because: /前台搜得到這間/,
@@ -528,7 +545,7 @@ test(MAIN_TEST, async ({ browser }) => {
         await ownerPage.getByRole('alertdialog', { name: '確定發布這筆刊登？' }).getByRole('button', { name: '發布', exact: true }).click();
         // 刊登區裡的照片區也有自己的狀態文字，所以用文字找
         await expect(listingRegion().getByRole('status').filter({ hasText: '已發布' })).toBeVisible({ timeout: 60_000 });
-      }, { shotId: 'self-listing-published' }],
+      }, { shotId: 'self-listing-published', checks: ['main-publish-listing'] }],
     ], {
       label: '建立並發布刊登',
       run: async () => {
@@ -554,7 +571,7 @@ test(MAIN_TEST, async ({ browser }) => {
       await expect(ownerPage.getByRole('heading', { level: 1, name: new RegExp(TENANT.name) })).toBeVisible({ timeout: 60_000 });
     };
     const inquiryArrived: Example = {
-      examples: ['F17-C02-E01'],
+      checks: ['main-inquiry-arrived'],
       label: '4. 屋主收到站內通知，詢問清單有這筆，詳情寫姓名與 Email',
       broken: '承租人還沒送出就檢查',
       because: /詢問清單有這位承租人/,
@@ -588,7 +605,7 @@ test(MAIN_TEST, async ({ browser }) => {
       ['4. 按「送出詢問」：送出完成', async () => {
         await tenantPage.getByRole('button', { name: '送出詢問' }).click();
         await tenantPage.waitForURL(/\/inquiry\/done$/, { timeout: 60_000 });
-      }, { shotId: 'self-inquiry-done' }],
+      }, { shotId: 'self-inquiry-done', checks: ['main-inquiry-submit'] }],
     ], {
       label: '送出詢問',
       run: async () => {
@@ -605,11 +622,11 @@ test(MAIN_TEST, async ({ browser }) => {
       expect(status, `剛收到的詢問，畫面的狀態是「${status}」`).toBe('新詢問');
     }, {
       keepGoing: true,
-      examples: ['F17-C02-E01'],
+      checks: ['main-inquiry-status-new'],
       knownGap: { issue: '#1767', what: '畫面的狀態寫「待聯絡」，例子寫「新詢問」，要定用哪一個詞', because: /畫面的狀態是「待聯絡」/ },
     });
     const viewingSaved: Example = {
-      examples: ['F17-C02-E02'],
+      checks: ['main-viewing-saved'],
       label: '4. 記下看屋時間後，狀態變「已聯絡」，清單看得到時間，詳情看得到時間與地點',
       broken: '還沒記看屋時間就檢查',
       because: /狀態變成「已聯絡」/,
@@ -630,13 +647,13 @@ test(MAIN_TEST, async ({ browser }) => {
       const done = ownerPage.getByText(/已記下看屋時間/).first();
       await expect(done).toBeVisible({ timeout: 30_000 });
       observe('4. 記下看屋時間後的回饋', await done.innerText());
-    }, { shot: true, keepGoing: true, examples: ['F17-C02-E02'] });
+    }, { shot: true, keepGoing: true, checks: ['main-viewing-record'] });
     await verify(b, viewingSaved);
-    b.skip('4. 承租人真的收到寫著看屋時間與地點的信', '平台還沒有真的寄信（#218），現在只留寄信紀錄（#1739），所以收不到、也驗不到', { examples: ['F17-C02-E02'] });
+    b.skip('4. 承租人真的收到寫著看屋時間與地點的信', '平台還沒有真的寄信（#218），現在只留寄信紀錄（#1739），所以收不到、也驗不到', { checks: ['main-viewing-email'] });
 
     // ---- 5. 屋主從那筆詢問擬約 ----
     const alreadyDrafted: Example = {
-      examples: ['F05-C01-E02'],
+      checks: ['main-inquiry-already-drafted'],
       label: '5. 詢問變「已擬約」，不能再擬第二次，只能看合約',
       broken: '還沒擬約就檢查',
       because: /詢問的狀態是「已擬約」/,
@@ -664,7 +681,7 @@ test(MAIN_TEST, async ({ browser }) => {
         await ownerPage.waitForURL(/\/contracts\/[^/?#]+$/, { timeout: 60_000 });
         contractId = new URL(ownerPage.url()).pathname.split('/')[2];
         await expect(ownerPage.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
-      }, { shotId: 'self-draft-created' }],
+      }, { shotId: 'self-draft-created', checks: ['main-draft-from-inquiry'] }],
     ], {
       label: '從詢問擬約',
       run: async () => {
@@ -716,9 +733,9 @@ test(MAIN_TEST, async ({ browser }) => {
         await visit(on(ownerPage), `/contracts/${contractId}`);
         await openEditor(ownerPage, contractId);
       }],
-      ['6. 草稿帶入詢問人的姓名與 Email', tenantPrefilled, { examples: ['F05-C01-E02'] }],
+      ['6. 草稿帶入詢問人的姓名與 Email', tenantPrefilled, { checks: ['main-draft-prefill-name-email'] }],
       ['6. 草稿帶入詢問人的手機', phonePrefilled, {
-        examples: ['F05-C01-E02'],
+        checks: ['main-draft-prefill-phone'],
         knownGap: { issue: '#1534', what: '手機存進了草稿，草稿頁卻沒有這個欄位：要等住宅租賃範本 v7 的簽約頁', because: /草稿頁沒有承租人手機的欄位/ },
       }],
       ['6. 草稿：選線上簽署', () => chooseOnline(ownerPage, { reviewRequired: true })],
@@ -730,18 +747,19 @@ test(MAIN_TEST, async ({ browser }) => {
       ...(BREAK
         ? ([['先失敗：6. 交付日是 3 天前，審閱期還沒滿，不能送簽', async () => {
             await reviewNotOver(-4)();
-          }, { examples: ['F05-C02-E01'], broken: { what: '交付日改成 4 天前', because: /審閱期還沒滿時，文件頁寫明/ } }]] as Array<[string, () => Promise<void>, StepOptions]>)
+          }, { checks: ['main-review-3days-blocked'], broken: { what: '交付日改成 4 天前', because: /審閱期還沒滿時，文件頁寫明/ } }]] as Array<[string, () => Promise<void>, StepOptions]>)
         : []),
       ['6. 交付日是 3 天前：審閱期還沒滿，文件頁沒有「送簽」，寫明可簽日是明天', async () => {
         // 改壞的那一次停在文件頁，先回續編頁
         if (!ownerPage.url().includes('/edit')) await openEditor(ownerPage, contractId);
         await reviewNotOver(-3)();
-      }, { examples: ['F05-C02-E01'] }],
-      ['6. 草稿：最後記錄交付契約全文的日期（4 天前）', () => recordReviewDate(ownerPage, REVIEW_DATE()), { shotId: 'self-draft-review-date', examples: ['F05-C02-E01', 'F05-C02-E04'] }],
+      }, { checks: ['main-review-3days-blocked'] }],
+      ['6. 草稿：最後記錄交付契約全文的日期（4 天前）', () => recordReviewDate(ownerPage, REVIEW_DATE()), { shotId: 'self-draft-review-date', checks: ['main-review-4days-recorded'] }],
       ['6. 草稿：沒有缺項，按「儲存並回到文件頁」', async () => {
         await expectSendable(ownerPage);
         await finishDraft(ownerPage, contractId);
-      }, { examples: ['F05-C02-E01', 'F05-C02-E04'] }],
+        await expect(ownerPage.getByRole('button', { name: '送簽', exact: true }), '審閱期已滿，文件頁看得到「送簽」按鈕').toBeVisible({ timeout: 30_000 });
+      }, { checks: ['main-review-4days-sendable'] }],
     ], {
       label: '補齊草稿（欄位、簽名框、交付日）',
       run: async () => {
@@ -760,7 +778,7 @@ test(MAIN_TEST, async ({ browser }) => {
 
     // ---- 6. 下架：在送簽前做，因為送簽會自動下架，那時就驗不到屋主自己按的下架 ----
     const unlisted: Example = {
-      examples: ['F17-C01-E03'],
+      checks: ['main-unlisted-not-found'],
       label: '6. 下架後前台搜不到，舊網址和不存在的網址結果一樣',
       broken: '還沒下架就檢查',
       because: /前台搜不到已下架的這間/,
@@ -785,7 +803,7 @@ test(MAIN_TEST, async ({ browser }) => {
         await clickUntil(listingRegion().getByRole('button', { name: '下架', exact: true }), ownerPage.getByRole('alertdialog', { name: '確定下架這筆刊登？' }));
         await ownerPage.getByRole('alertdialog').getByRole('button', { name: '下架', exact: true }).click();
         await expect(listingRegion().getByRole('status').filter({ hasText: '已下架' })).toBeVisible({ timeout: 60_000 });
-      }, { examples: ['F17-C01-E03'] }],
+      }, { checks: ['main-unlist-listing'] }],
     ], {
       label: '下架刊登',
       run: async () => {
@@ -796,11 +814,13 @@ test(MAIN_TEST, async ({ browser }) => {
 
     // 走到送簽前：第 7 到 9 步會用到點點簽沙盒的額度，這次不執行，記成「這次沒有執行」
     if (SCOPE === 'before-send') {
-      for (const label of ['7. 送簽', '8. 簽署', '9. 案件頁：生效中']) b.skip(label, BEFORE_SEND_REASON, { examples: label.startsWith('7') ? ['F05-C03-E01'] : [] });
+      b.skip('7. 送簽', BEFORE_SEND_REASON, { checks: ['main-send-open', 'main-send-confirm', 'main-signing-order'] });
+      b.skip('8. 簽署', BEFORE_SEND_REASON, { checks: ['main-sign-link-entry', 'main-sign-complete'] });
+      b.skip('9. 案件頁：生效中', BEFORE_SEND_REASON, { checks: ['main-case-active'] });
       return;
     }
     const signingOrder: Example = {
-      examples: ['F05-C03-E01'],
+      checks: ['main-signing-order'],
       label: '7. 送出後等承租人先簽，再輪到屋主',
       broken: '還沒送簽就檢查',
       because: /簽署進度列出兩位簽署人/,
@@ -821,12 +841,12 @@ test(MAIN_TEST, async ({ browser }) => {
     let sandboxQuota = false;
     /** 示範站：等不到送簽的回應（讀不到時無法排除額度用完）。 */
     let sendResponseMissing = false;
-    const sendSteps: Array<[label: string, run: () => Promise<void>, options?: { shotId?: string; timeoutMs?: number }]> = [
+    const sendSteps: Array<[label: string, run: () => Promise<void>, options?: StepOptions]> = [
       ['7. 文件頁按「送簽」：確認視窗', async () => {
         await visit(on(ownerPage), `/contracts/${contractId}`);
         await ownerPage.getByRole('button', { name: '送簽', exact: true }).click();
         await expect(ownerPage.getByRole('alertdialog').getByRole('button', { name: '確認送簽' })).toBeVisible({ timeout: 30_000 });
-      }],
+      }, { checks: ['main-send-open'] }],
       ['7. 按「確認送簽」：送出後的畫面', async () => {
         // 示範站：讀送簽的回應，分辨點點簽沙盒額度用完（不是產品的問題）
         const sendResponse = DEMO
@@ -847,7 +867,7 @@ test(MAIN_TEST, async ({ browser }) => {
         await expect(ownerPage.getByRole('alertdialog')).toHaveCount(0, { timeout: 30_000 });
         // 送簽成功後導到合約文件頁，頁面上的提示文字（src/app/contracts/[id]/(detail)/page.tsx 的 NOTICES.sent）
         await expect(ownerPage.getByRole('status').filter({ hasText: '已送簽，合約進入簽署流程，內容不能再修改' })).toBeVisible({ timeout: 30_000 });
-      }, { shotId: 'self-sent', ...(DEMO ? { timeoutMs: SEND_STEP_TIMEOUT_MS } : {}) }],
+      }, { shotId: 'self-sent', checks: ['main-send-confirm'], ...(DEMO ? { timeoutMs: SEND_STEP_TIMEOUT_MS } : {}) }],
     ];
     if (DEMO) {
       // 示範站：一次執行只送簽一次。失敗時不用 API 接續（那等於再送一次），也不重試
@@ -866,7 +886,9 @@ test(MAIN_TEST, async ({ browser }) => {
         const reason = sandboxQuota
           ? SANDBOX_QUOTA_NOTE
           : `第 7 步「${sendFailed}」沒有成功，一次執行只送簽一次，這次不重送${sendResponseMissing ? `；${SEND_RESPONSE_TIMEOUT_MS / 1000} 秒內沒有看到送簽的回應，無法排除點點簽沙盒額度用完（往回算 24 小時 20 份）` : ''}`;
-        for (const label of ['8. 簽署', '9. 案件頁：生效中']) b.skip(label, reason);
+        b.skip('7. 送出後等承租人先簽，再輪到屋主', reason, { checks: ['main-signing-order'] });
+        b.skip('8. 簽署', reason, { checks: ['main-sign-link-entry', 'main-sign-complete'] });
+        b.skip('9. 案件頁：生效中', reason, { checks: ['main-case-active'] });
         return;
       }
     } else {
@@ -886,22 +908,22 @@ test(MAIN_TEST, async ({ browser }) => {
       await visit(on(ownerPage), `/contracts/${contractId}`);
       await expect(signLink().first()).toBeVisible({ timeout: 60_000 });
       observe('8. 取得簽署連結的入口', `按鈕文字：${await signLink().first().innerText()}`);
-    }, { shot: true, shotId: 'self-sign-link-entry', keepGoing: true });
+    }, { shot: true, shotId: 'self-sign-link-entry', keepGoing: true, checks: ['main-sign-link-entry'] });
     if (DEMO && target.signContractOnScreen) {
       // 示範站：畫面上按「取得簽署連結」取得連結，到點點簽沙盒替每一位簽，等網站收到完成通知。簽署人在沙盒的操作用 Quick Sign 代替，摘要的「用 API 代替」寫明
       const signOnScreen = target.signContractOnScreen.bind(target);
       await b.step('8. 按「取得簽署連結」，到點點簽沙盒簽完兩位簽署人，等網站收到完成通知', 'screen', async () => {
         const n = await signOnScreen(on(ownerPage), contractId, observe);
         observe('8. 簽署', `在點點簽沙盒簽了 ${n} 位，網站已收到完成通知`);
-      }, { shot: true, gap: target.signingGap, timeoutMs: DEMO_SIGN_STEP_TIMEOUT_MS });
+      }, { shot: true, gap: target.signingGap, timeoutMs: DEMO_SIGN_STEP_TIMEOUT_MS, checks: ['main-sign-complete'] });
     } else {
       await b.step('8. 按「取得簽署連結」：照實記錄畫面的回饋（local 沒有點點簽）', 'screen', async () => {
         await signLink().first().click();
         const feedback = ownerPage.getByRole('status').filter({ hasText: /簽署連結|複製/ }).or(ownerPage.getByRole('alert').filter({ hasText: /簽署連結|複製|失敗/ }));
         await expect(feedback.first()).toBeVisible({ timeout: 30_000 });
         observe('8. 按「取得簽署連結」後的回饋', await feedback.first().innerText());
-      }, { shot: true, keepGoing: true });
-      await b.step('8. 簽署：兩位簽署人模擬簽署完成', 'api', () => target.completeContract(ownerPage, contractId), { gap: target.signingGap });
+      }, { shot: true, keepGoing: true, checks: ['main-sign-complete'] });
+      await b.step('8. 簽署：兩位簽署人模擬簽署完成', 'api', () => target.completeContract(ownerPage, contractId), { gap: target.signingGap, checks: ['main-sign-complete'] });
     }
 
     // ---- 9. 案件頁顯示生效中 ----
@@ -916,7 +938,7 @@ test(MAIN_TEST, async ({ browser }) => {
       await expect(badge).toBeVisible();
       const [badgeBox, itemsBox] = [await badge.boundingBox(), await ownerPage.getByText('文件項目').first().boundingBox()];
       expect(badgeBox && itemsBox && badgeBox.y < itemsBox.y, '案件自己的狀態標示在「文件項目」之前').toBe(true);
-    }, { shot: true, shotId: 'self-active' });
+    }, { shot: true, shotId: 'self-active', checks: ['main-case-active'] });
   });
 });
 
@@ -928,6 +950,10 @@ test(RULES_TEST, async ({ browser }) => {
   created.propertyId = '';
   created.others = [];
   created.title = RULES_LISTING_TITLE;
+  if (DEMO) {
+    rmSync(CLEANUP_RULES, { force: true });
+    updateRunFile({ rulesListingTitle: RULES_LISTING_TITLE });
+  }
   target ??= await loadTarget();
   SECRETS.push(...(target.secrets ?? []));
   for (const actor of [owner, operator, tenant]) await actor?.context.close().catch(() => undefined);
@@ -979,18 +1005,27 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
     : [];
   // 示範站：寫明只限假資料的設定與結束前的收拾。本機不寫，摘要照舊
   // 這次實際建的名稱：主測試寫的 run.json；沒有時才用這個行程的名稱（主測試在建資料前就停了）
-  const run = (existsSync(RUN_FILE) ? JSON.parse(readFileSync(RUN_FILE, 'utf8')) : {}) as Partial<Record<'propertyName' | 'listingTitle' | 'tenantName' | 'reviewDate', string>>;
-  const names = { propertyName: run.propertyName ?? PROPERTY_NAME, listingTitle: run.listingTitle ?? LISTING_TITLE, tenantName: run.tenantName ?? TENANT.name, reviewDate: run.reviewDate ?? REVIEW_DATE() };
+  const run = (existsSync(RUN_FILE) ? JSON.parse(readFileSync(RUN_FILE, 'utf8')) : {}) as Partial<Record<'propertyName' | 'listingTitle' | 'rulesListingTitle' | 'tenantName' | 'reviewDate', string>>;
+  const names = {
+    propertyName: run.propertyName ?? PROPERTY_NAME,
+    listingTitle: run.listingTitle ?? LISTING_TITLE,
+    rulesListingTitle: run.rulesListingTitle ?? RULES_LISTING_TITLE,
+    tenantName: run.tenantName ?? TENANT.name,
+    reviewDate: run.reviewDate ?? REVIEW_DATE(),
+  };
   // 走到送簽前時，送簽之後的必備截圖不要求；九步全走時照舊全部要求
   const requiredShots = SCOPE === 'before-send' ? REQUIRED.filter((r) => !AFTER_SEND_SHOTS.includes(r.id)) : REQUIRED;
+  const mainCleanup = existsSync(CLEANUP_MAIN) ? readFileSync(CLEANUP_MAIN, 'utf8') : `沒有紀錄（主測試沒有跑到收拾那一段），請到找租屋頁確認「${names.listingTitle}」已下架`;
+  const rulesCleanup = existsSync(CLEANUP_RULES) ? readFileSync(CLEANUP_RULES, 'utf8') : `沒有紀錄（第二條走查沒有跑到收拾那一段），請到找租屋頁確認「${names.rulesListingTitle}」已下架`;
   const notes = DEMO
     ? [
         SCOPE === 'before-send' ? '這次選「走到送簽前」：沒有送簽，沒有對點點簽發任何請求，沒有用沙盒額度' : '這次選了「九步全走」：有沒有用到點點簽沙盒額度（往回算 24 小時 20 份）看第 7 步送簽的結果',
         `第 6 步交付契約全文的日期填 4 天前（${names.reviewDate}）：只限這次走查自己建的假資料，審閱期滿 3 日才能送簽的規則沒有修改也沒有繞過`,
-        `資料：物件「${names.propertyName}」、刊登「${names.listingTitle}」與承租人「${names.tenantName}」都是這次新建的假資料，email 只用 example.com；沒有改動或刪除示範站既有的資料，也沒有用既有的草稿`,
+        `資料：物件「${names.propertyName}」、主線刊登「${names.listingTitle}」、規則走查刊登「${names.rulesListingTitle}」與承租人「${names.tenantName}」都是這次新建的假資料，email 只用 example.com；沒有改動或刪除示範站既有的資料，也沒有用既有的草稿`,
         SCOPE === 'before-send' ? '地圖用示範站真的圖資' : '地圖用示範站真的圖資；簽署在點點簽沙盒，用 Quick Sign 代替簽署人操作點點簽的畫面',
         '截圖：審核台與找租屋頁是共用清單，只拍自己那一列或那張卡；找不到時內容區整塊遮住。失敗步驟的畫面原文只取頁面標題與回饋訊息',
-        `結束前的收拾：${existsSync(CLEANUP) ? readFileSync(CLEANUP, 'utf8') : `沒有紀錄（主測試沒有跑到收拾那一段），請到找租屋頁確認「${names.listingTitle}」已下架`}`,
+        `結束前的收拾（主線）：${mainCleanup}`,
+        `結束前的收拾（規則與紙本簽）：${rulesCleanup}`,
       ]
     : [];
   let summary = renderWalkthroughSummary(all, {
@@ -1000,10 +1035,11 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
     businesses: [BUSINESS, RULES],
     requiredShots,
     notes,
+    exampleManifest: SELF_RENTAL_EXAMPLES,
   });
   if (observed.length > 0) summary += `\n### 畫面觀察\n\n${observed.map((o) => `- ${o.step}：${o.text.replaceAll('|', '\\|')}`).join('\n')}\n`;
   writeFileSync(path.join(OUT, 'summary.md'), summary);
-  writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ businesses: all.businesses(), steps: all.steps() }, null, 2));
+  writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ businesses: all.businesses(), steps: all.steps(), examples: exampleResults(all.steps(), SELF_RENTAL_EXAMPLES) }, null, 2));
   console.log(summary);
   const failed = all.steps().filter((s: { ok: boolean }) => !s.ok).map((s: { n: number; label: string }) => `第 ${s.n} 步「${s.label}」`);
   expect(all.businesses().length, '兩條走查都有執行').toBe(2);

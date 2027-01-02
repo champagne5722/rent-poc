@@ -1,4 +1,7 @@
 import { redact, scrubLinks } from './demo-acceptance-core.mjs';
+import { SELF_RENTAL_EXAMPLES } from './demo-walkthrough-examples.mjs';
+
+export { SELF_RENTAL_EXAMPLES };
 
 // 走查（#1278）的純邏輯：步驟紀錄、停在哪一步、必備截圖的對照與摘要。不碰網路與瀏覽器。五種業務走查（five-businesses.walk.ts）與屋主自租走查（self-rental.walk.ts）共用。
 // 走查的步驟在 e2e/walkthrough/，這裡只管紀錄。規則：
@@ -93,6 +96,30 @@ export const DEMO_OPERATOR_EMAIL = 'ops.reviewer@example.com';
  * 示範站約 54 分鐘，太長。所以收拾自己限 2 分鐘，workflow 的 timeout-minutes 才算得準。
  */
 export const CLEANUP_TIMEOUT_MS = 120_000;
+
+/** 示範站兩條走查各自的收拾紀錄檔名：少任何一份，workflow 都要印出對應的刊登名稱請人工確認。 */
+export const CLEANUP_FILES = {
+  main: 'cleanup-main.txt',
+  rules: 'cleanup-rules.txt',
+};
+
+/**
+ * 檢查示範站兩條走查的收拾紀錄是否齊全。缺任何一份就回傳對應的人工確認警語（帶出該條走查的刊登名稱）。
+ * @param {{ mainCleaned: boolean, rulesCleaned: boolean, run?: { listingTitle?: string, rulesListingTitle?: string } }} state
+ * @returns {string[]}
+ */
+export function missingCleanupWarnings({ mainCleaned, rulesCleaned, run = {} }) {
+  const warnings = [];
+  const mainTitle = typeof run?.listingTitle === 'string' ? run.listingTitle.trim() : '';
+  const rulesTitle = typeof run?.rulesListingTitle === 'string' ? run.rulesListingTitle.trim() : '';
+  if (!mainCleaned) {
+    warnings.push(`**請人工確認：** 屋主自租主線走查結束前的收拾沒有跑完（例如手動取消），請到示範站的找租屋頁確認名稱帶「測試」的刊登${mainTitle ? `「${mainTitle}」` : ''}已下架。`);
+  }
+  if (!rulesCleaned) {
+    warnings.push(`**請人工確認：** 規則與紙本簽走查結束前的收拾沒有跑完（例如手動取消），請到示範站的找租屋頁確認名稱帶「測試」的刊登${rulesTitle ? `「${rulesTitle}」` : ''}已下架。`);
+  }
+  return warnings;
+}
 
 /**
  * 示範站第 7 步送簽的時間。產品送簽時同步建立點點簽的任務，可能很慢：
@@ -217,24 +244,146 @@ export const SELF_RENTAL_RULES_TIMEOUT_MS = 900_000;
 /** 改壞的那一次檢查的結果文字。caught：因為指定的原因失敗；wrong：失敗了但原因不對；missed：沒有失敗，檢查沒有作用。 */
 export const BROKEN_RESULT = { caught: '如預期失敗', wrong: '失敗了，但原因不是指定的那一個', missed: '沒有失敗：這個檢查抓不到錯' };
 
+const dedupStrings = (list) => [...new Set(list.map((s) => String(s ?? '').trim()).filter(Boolean))];
+
+/** 每個檢查對應到哪幾個例子（從清單反查）。 */
+function examplesByCheckOf(manifest) {
+  const map = new Map();
+  for (const ex of manifest ?? []) {
+    for (const c of ex.checks) {
+      const ids = map.get(c.id) ?? [];
+      if (!ids.includes(ex.id)) ids.push(ex.id);
+      map.set(c.id, ids);
+    }
+  }
+  return map;
+}
+
+/** 一個步驟對應到哪幾個例子（含明確標的 examples 與從檢查清單反查的）。 */
+function stepExamples(step, examplesByCheck) {
+  const ids = new Set(step.examples ?? []);
+  for (const cid of step.checks ?? []) {
+    for (const id of examplesByCheck.get(cid) ?? []) ids.add(id);
+  }
+  return [...ids].sort();
+}
+
 /**
- * 每個例子的結果：同一個例子有多個步驟時取最差的。改壞的那幾次不算。
- * 順序：失敗、畫面還做不到（缺口）、這次沒有執行、通過。
+ * 檢查清單與程式掛載的一致性：沒有人掛上的檢查，或出現清單外的檢查／例子，都會列出來讓測試變紅。
+ * @param {typeof SELF_RENTAL_EXAMPLES} manifest
+ * @param {Iterable<string>} usedCheckIds
+ * @param {Iterable<string>} [usedExampleIds]
  */
-export function exampleResults(steps) {
-  const rank = { 失敗: 3, 缺口: 2, 沒有執行: 1, 通過: 0 };
+export function validateExampleBinding(manifest, usedCheckIds, usedExampleIds = []) {
+  const knownExamples = new Set(manifest.map((e) => e.id));
+  const knownChecks = new Set(manifest.flatMap((e) => e.checks.map((c) => c.id)));
+  const usedChecks = new Set(usedCheckIds);
+  const usedExamples = new Set(usedExampleIds);
+  return {
+    unattachedChecks: [...knownChecks].filter((id) => !usedChecks.has(id)),
+    unknownChecks: [...usedChecks].filter((id) => !knownChecks.has(id)),
+    unknownExamples: [...usedExamples].filter((id) => !knownExamples.has(id)),
+  };
+}
+
+/** 單一檢查的判定狀態：missing、failed、not_run、partial、passed。 */
+function evaluateCheck(matched, missingLabel) {
+  if (matched.length === 0) return { status: 'missing', reason: `未執行：${missingLabel}`, steps: [] };
+  const failed = matched.filter((s) => (!s.ok && !s.blocked) || s.apiFallback);
+  if (failed.length > 0) {
+    const reasons = dedupStrings(failed.map((s) => (s.apiFallback ? (s.gap || `${s.label}（畫面失敗改用 API 接續）`) : (s.detail || s.label))));
+    return { status: 'failed', reason: reasons.join('；'), steps: matched };
+  }
+  const blocked = matched.filter((s) => s.blocked);
+  if (blocked.length > 0) {
+    return { status: 'not_run', reason: dedupStrings(blocked.map((s) => s.blocked)).join('；'), steps: matched };
+  }
+  const partial = matched.filter((s) => s.knownGap || s.gap);
+  if (partial.length > 0) {
+    const reasons = dedupStrings(partial.flatMap((s) => [s.knownGap, s.gap]));
+    return { status: 'partial', reason: reasons.join('；'), steps: matched };
+  }
+  const skipped = matched.filter((s) => s.skipped);
+  if (skipped.length === matched.length) {
+    const reasons = dedupStrings(skipped.map((s) => s.detail));
+    return { status: 'not_run', reason: reasons.join('；') || `未執行：${missingLabel}`, steps: matched };
+  }
+  if (skipped.length > 0) {
+    const reasons = dedupStrings(skipped.map((s) => s.detail));
+    return { status: 'partial', reason: reasons.join('；') || `未執行：${missingLabel}`, steps: matched };
+  }
+  return { status: 'passed', reason: '', steps: matched };
+}
+
+/** 把同一個例子底下多個檢查的狀態收成四種判定之一：通過、只做到一部分、失敗、沒有執行。 */
+function aggregateChecks(id, checkStates) {
+  const seen = new Set();
+  const allSteps = [];
+  for (const cs of checkStates) {
+    for (const s of cs.steps) {
+      if (!seen.has(s)) {
+        seen.add(s);
+        allSteps.push(s);
+      }
+    }
+  }
+  if (checkStates.some((c) => c.status === 'failed')) {
+    return { id, result: '失敗', reason: dedupStrings(checkStates.filter((c) => c.status === 'failed').map((c) => c.reason)).join('；'), steps: allSteps };
+  }
+  if (checkStates.length > 0 && checkStates.every((c) => c.status === 'passed')) {
+    return { id, result: '通過', reason: '', steps: allSteps };
+  }
+  if (checkStates.every((c) => c.status === 'missing' || c.status === 'not_run')) {
+    return { id, result: '沒有執行', reason: dedupStrings(checkStates.map((c) => c.reason)).join('；'), steps: allSteps };
+  }
+  return { id, result: '只做到一部分', reason: dedupStrings(checkStates.filter((c) => c.status !== 'passed').map((c) => c.reason)).join('；'), steps: allSteps };
+}
+
+/**
+ * 每個例子的結果：收成單一規則，判定只有四種（通過、只做到一部分、失敗、沒有執行）。改壞的那幾次不算。
+ * 有傳入 manifest（例如 SELF_RENTAL_EXAMPLES）時：
+ * - 以清單為底，逐一檢查每個例子列出的必要檢查是否全部通過；
+ * - 缺任何一個檢查、中途停掉、畫面失敗改用 API 接續（apiFallback）、用 API 代替或簽署是模擬的（gap / knownGap），都不能判通過；
+ * - 步驟上出現清單外的例子或檢查會直接丟出錯誤。
+ * 沒傳入 manifest 時（簡短單元測試），對步驟裡標記的 examples 套用同一套四種判定規則。
+ * @param {any[]} steps
+ * @param {typeof SELF_RENTAL_EXAMPLES | null} [manifest]
+ */
+export function exampleResults(steps, manifest = null) {
+  if (manifest) {
+    const knownExamples = new Set(manifest.map((e) => e.id));
+    const knownChecks = new Set(manifest.flatMap((e) => e.checks.map((c) => c.id)));
+    for (const s of steps) {
+      for (const id of s.examples ?? []) {
+        if (!knownExamples.has(id)) throw new Error(`步驟「${s.label}」標了清單外的例子：${id}`);
+      }
+      for (const cid of s.checks ?? []) {
+        if (!knownChecks.has(cid)) throw new Error(`步驟「${s.label}」標了清單外的檢查：${cid}`);
+      }
+    }
+    const activeSteps = steps.filter((s) => !s.broken);
+    return manifest
+      .map((ex) => {
+        const states = ex.checks.map((c) => {
+          const matched = activeSteps.filter((s) => (s.checks ?? []).includes(c.id));
+          return evaluateCheck(matched, c.label);
+        });
+        return aggregateChecks(ex.id, states);
+      })
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
   const byId = new Map();
   for (const s of steps) {
     if (s.broken) continue;
-    const result = !s.ok ? '失敗' : s.knownGap ? '缺口' : s.skipped ? '沒有執行' : '通過';
     for (const id of s.examples ?? []) {
-      const row = byId.get(id) ?? { id, result: '通過', steps: [] };
-      if (rank[result] > rank[row.result]) row.result = result;
-      row.steps.push(s);
-      byId.set(id, row);
+      const list = byId.get(id) ?? [];
+      list.push(s);
+      byId.set(id, list);
     }
   }
-  return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...byId.entries()]
+    .map(([id, list]) => aggregateChecks(id, list.map((s) => evaluateCheck([s], s.label))))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 const REQUEST_METHODS = ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'];
@@ -321,12 +470,18 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
     // step 回傳這一步有沒有通過；沒有 keepGoing 的失敗照舊中斷這個業務。
     const b = {
       // examples：這一步證明哪幾個例子（清單的編號）。
+      // checks：這一步對應的檢查代號（對照 SELF_RENTAL_EXAMPLES 裡的 checks）。
+      // apiFallback：畫面操作失敗後改用 API 接續的補跑步驟，例子對照一律判失敗，不可算通過。
       // broken：改壞模式的那一次，{ what: 哪裡改壞, because: 必須出現在失敗原因裡的樣式 }。永遠不中斷，結果永遠不算通過，也不當成「停在哪一步」。
       // knownGap：畫面還做不到的例子，{ issue: 票號, what: 缺什麼, because: 必須出現在失敗原因裡的樣式 }。檢查照原本的例子跑；
       //   因為指定的原因失敗就記成缺口（不算通過，也不讓整條走查變紅）；原因不對仍是失敗；檢查通過了也記失敗，提醒把缺口標記拿掉。
-      async step(label, mode, run, { shot = false, shotId = null, gap = null, timeoutMs = stepTimeoutMs[mode] ?? stepTimeoutMs.api, keepGoing = false, examples = [], broken = null, knownGap = null } = {}) {
+      async step(label, mode, run, { shot = false, shotId = null, gap = null, timeoutMs = stepTimeoutMs[mode] ?? stepTimeoutMs.api, keepGoing = false, examples = [], checks = [], apiFallback = false, broken = null, knownGap = null } = {}) {
         n += 1;
-        const tags = examples.length > 0 ? { examples } : {};
+        const tags = {
+          ...(examples.length > 0 ? { examples } : {}),
+          ...(checks.length > 0 ? { checks } : {}),
+          ...(apiFallback ? { apiFallback: true } : {}),
+        };
         const fail = (step, stopped = true) => {
           steps.push(step);
           record.ok = false;
@@ -393,9 +548,24 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
         return true;
       },
       /** 這次沒有執行的步驟：記下原因，不算失敗，不要求截圖。 */
-      skip(label, reason, { examples = [] } = {}) {
+      skip(label, reason, { examples = [], checks = [] } = {}) {
         n += 1;
-        steps.push({ business: key, n, label, mode: 'screen', ok: true, skipped: true, detail: clean(reason), shot: null, shotExpected: false, shotId: null, gap: null, ms: 0, ...(examples.length > 0 ? { examples } : {}) });
+        steps.push({
+          business: key,
+          n,
+          label,
+          mode: 'screen',
+          ok: true,
+          skipped: true,
+          detail: clean(reason),
+          shot: null,
+          shotExpected: false,
+          shotId: null,
+          gap: null,
+          ms: 0,
+          ...(examples.length > 0 ? { examples } : {}),
+          ...(checks.length > 0 ? { checks } : {}),
+        });
         publish(false);
       },
     };
@@ -459,9 +629,9 @@ const cell = (text) => String(text).replaceAll('|', '\\|');
  * @param {any} recorder
  * notes（選填）：「說明」一段的條列，例如示範站走查改動了哪些只限假資料的設定。
  * 步驟有 version（示範站）時，步驟表多一欄示範站版本，並另列版本改變的步驟；步驟有 screenText 時，另列走不通的步驟的畫面原文。
- * @param {{ target: string, commit: string, skipped?: Array<{ business: string, fields: string[] }>, title?: string, businesses?: Array<{ key: string, label: string }>, requiredShots?: typeof REQUIRED_SHOTS, notes?: string[] }} options
+ * @param {{ target: string, commit: string, skipped?: Array<{ business: string, fields: string[] }>, title?: string, businesses?: Array<{ key: string, label: string }>, requiredShots?: typeof REQUIRED_SHOTS, notes?: string[], exampleManifest?: typeof SELF_RENTAL_EXAMPLES | null }} options
  */
-export function renderWalkthroughSummary(recorder, { target, commit, skipped = [], title = '五種業務走查', businesses = BUSINESSES, requiredShots = REQUIRED_SHOTS, notes = [] }) {
+export function renderWalkthroughSummary(recorder, { target, commit, skipped = [], title = '五種業務走查', businesses = BUSINESSES, requiredShots = REQUIRED_SHOTS, notes = [], exampleManifest = null }) {
   const done = new Map(recorder.businesses().map((b) => [b.key, b]));
   const lines = [`## ${title}（對象：${target === 'demo' ? '示範站' : 'PR 當下的程式，簽署走 mock'}，commit：${commit || '未知'}）`, '', '| 業務 | 結果 | 說明 |', '|---|---|---|'];
   for (const { key, label } of businesses) {
@@ -511,21 +681,25 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
     lines.push('', '### 這次沒有執行的步驟', '');
     for (const s of notRun) lines.push(`- ${businesses.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.detail)}）`);
   }
+  const examplesByCheck = examplesByCheckOf(exampleManifest);
   const brokenSteps = recorder.steps().filter((s) => s.broken);
   if (brokenSteps.length > 0) {
     const caught = brokenSteps.filter((s) => s.broken.result === 'caught').length;
     lines.push('', '### 先失敗：改壞條件後，同一組檢查有沒有失敗', '', `共 ${brokenSteps.length} 項，${caught} 項如預期失敗。`, '', '| 例子 | 步驟 | 哪裡改壞 | 結果 | 失敗原因 |', '|---|---|---|---|---|');
-    for (const s of brokenSteps) lines.push(`| ${(s.examples ?? []).join('、')} | ${s.n} | ${cell(s.broken.what)} | ${BROKEN_RESULT[s.broken.result]} | ${cell(s.detail)} |`);
+    for (const s of brokenSteps) lines.push(`| ${stepExamples(s, examplesByCheck).join('、')} | ${s.n} | ${cell(s.broken.what)} | ${BROKEN_RESULT[s.broken.result]} | ${cell(s.detail)} |`);
   }
   const known = recorder.steps().filter((s) => s.knownGap);
   if (known.length > 0) {
     lines.push('', '### 缺口：例子要求、畫面還做不到', '');
-    for (const s of known) lines.push(`- ${(s.examples ?? []).join('、')}：${cell(s.knownGap)}。檢查結果：${cell(s.detail)}`);
+    for (const s of known) lines.push(`- ${stepExamples(s, examplesByCheck).join('、')}：${cell(s.knownGap)}。檢查結果：${cell(s.detail)}`);
   }
-  const examples = exampleResults(recorder.steps());
+  const examples = exampleResults(recorder.steps(), exampleManifest);
   if (examples.length > 0) {
-    lines.push('', '### 例子對照', '', '| 例子 | 結果 | 步驟 |', '|---|---|---|');
-    for (const e of examples) lines.push(`| ${e.id} | ${e.result} | ${e.steps.map((s) => `${businesses.find((b) => b.key === s.business)?.label ?? s.business} ${s.n}. ${cell(s.label)}`).join('；')} |`);
+    lines.push('', '### 例子對照', '', '| 例子 | 結果 | 原因 | 步驟 |', '|---|---|---|---|');
+    for (const e of examples) {
+      const stepList = e.steps.map((s) => `${businesses.find((b) => b.key === s.business)?.label ?? s.business} ${s.n}. ${cell(s.label)}`).join('；');
+      lines.push(`| ${e.id} | ${e.result} | ${cell(e.reason)} | ${stepList} |`);
+    }
   }
   const stuck = recorder.steps().filter((s) => !s.ok && s.screenText);
   if (stuck.length > 0) {

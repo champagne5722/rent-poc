@@ -31,6 +31,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1767-04",
+      "trigger_condition": "走查中途因無 keepGoing 步驟失敗停止、screenGroup 畫面失敗改用 API 接續後下游檢查照過、步驟用 API 代替（登記動產 #461）或模擬簽署、以及示範站第二條走查發布刊登後中途取消時，例子對照誤將未完整驗完的例子判成「通過」，且 workflow 因第一條已留下 cleanup.txt 而未提醒人工下架第二條的測試刊登",
+      "root_cause": "exampleResults 只掃描已執行的 steps 而不以 33 例必驗檢查清單為底，也未區分畫面失敗後的 API 接續（apiFallback）與用 API 代替（gap）；兩條走查共用單一 cleanup.txt 且 run.json 未寫入第二條刊登名稱",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/demo-walkthrough-core.test.mjs、scripts/ci/workflows-demo-walkthrough.test.mjs"
     }
   ]
 }

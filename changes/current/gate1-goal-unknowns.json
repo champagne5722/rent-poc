@@ -12,7 +12,7 @@
     ],
     "stop_loss_line": "新檢查要改產品程式才能成立，或示範站需要用改壞模式才能驗時，停下並在議題留言。",
     "exception_escape_hatch": "還原這張 PR。只有走查、它的工作流程與說明文件，不影響產品。",
-    "error_and_edge_handling": "改壞模式不得對示範站執行；失敗的原因和指定的不同時不算「先失敗」；缺口補上之後那一步會失敗並提醒更新；第二條走查登錄的每一間都會收拾刊登，中途失敗也收拾；兩條走查的收拾紀錄不互相覆蓋。",
+    "error_and_edge_handling": "改壞模式不得對示範站執行；失敗的原因和指定的不同時不算「先失敗」；缺口補上之後那一步會失敗並提醒更新；33 個例子以單一清單列明各例必驗檢查，判定僅有通過、只做到一部分（寫原因）、失敗、沒有執行四種，缺任何一個檢查、中途停掉、畫面失敗改用 API 接續、用 API 代替或模擬簽署皆不得判通過，沒有人掛上的檢查或清單外的例子會讓測試變紅；兩條走查各自寫獨立收拾紀錄檔（cleanup-main.txt、cleanup-rules.txt）且 run.json 記下兩條的刊登名稱，少任何一份 workflow 皆印出對應刊登名稱提醒人工確認。",
     "verification_timing": "開 PR 前在本機照正常條件與改壞模式各跑一輪；開 PR 後在 GitHub Actions 各跑一輪取得執行編號；併入並部署後才能在示範站跑新步驟。",
     "if_p_then_q": "如果每個例子都有自己的結果與先失敗的紀錄，使用者就能逐件看到做到哪裡，不必相信一個總結。",
     "out_of_scope": [
@@ -66,7 +66,7 @@
     }
   ],
   "premortem_unknowns": {
-    "author_model": "Anthropic Claude",
+    "author_model": "Anthropic Claude（原作）、Google Gemini（依獨立審查退回修正）",
     "reviewer_model": "",
     "four_roles": {
       "frontline_opponent": "走查變長，失敗一步就要有人看。缺口票關了沒人更新走查時，那一步會失敗並寫出票號，不會默默留著舊說法。",

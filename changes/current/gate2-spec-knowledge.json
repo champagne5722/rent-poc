@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
-  "spec_summary": "self-rental.walk.ts 的主線多驗中間結果；第二個測試執行 self-rental-rules.ts（規則、分租單位、紙本簽）。demo-walkthrough-core.mjs 的步驟多了三種標記：例子編號、改壞的那一次、已知缺口，摘要因此多三段。walkthrough.yml 手動執行時得勾 break。",
+  "spec_summary": "self-rental.walk.ts 的主線多驗中間結果；第二個測試執行 self-rental-rules.ts（規則、分租單位、紙本簽）。scripts/ci/demo-walkthrough-examples.mjs 維護 33 個例子與各例必驗檢查的單一清單；demo-walkthrough-core.mjs 收成單一四種判定規則（通過、只做到一部分、失敗、沒有執行），缺檢查、中途停掉、screenGroup 畫面失敗改用 API 接續（apiFallback）、用 API 代替（登記設備 #461）或模擬簽署（gap）皆不得判通過，並檢核沒有人掛上的檢查與清單外例子。兩條走查各自寫 cleanup-main.txt 與 cleanup-rules.txt，run.json 記下兩條的刊登名稱，demo-walkthrough.yml 少任何一份即印出對應刊登名稱提醒人工確認。另補觀察 D 四項斷言與 B 兩項改壞補強。walkthrough.yml 手動執行時得勾 break。",
   "out_of_scope": [
     "不改產品程式與畫面",
     "不改執行頻率與部署後驗收",
@@ -14,9 +14,9 @@
       "conflict_notes": "主線加步驟，另加兩個檔。示範站走查用同一份程式。"
     },
     {
-      "module": "scripts/ci/demo-walkthrough-core.mjs 與測試",
+      "module": "scripts/ci/demo-walkthrough-core.mjs、demo-walkthrough-examples.mjs 與測試",
       "status": "modify",
-      "conflict_notes": "五種業務走查也用這個核心；沒有標記的步驟行為不變。"
+      "conflict_notes": "五種業務走查也用這個核心；沒有傳入 exampleManifest 時行為相容，四種判定規則統一。"
     },
     {
       "module": ".github/workflows/walkthrough.yml",
@@ -26,7 +26,7 @@
     {
       "module": ".github/workflows/demo-walkthrough.yml",
       "status": "modify",
-      "conflict_notes": "時間上限 70 改 85 分鐘。啟動方式不變，仍只有手動。"
+      "conflict_notes": "時間上限 70 改 85 分鐘；寫入步驟摘要改檢查兩條走查各自的收拾紀錄檔並印出對應刊登名稱。啟動方式與權限不變，仍只有手動。"
     },
     {
       "module": "docs/deployment.md、docs/agents/implementing.md",

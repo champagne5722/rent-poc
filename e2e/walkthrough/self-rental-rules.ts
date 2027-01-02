@@ -104,7 +104,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expectInRegistrations(A(), target.name, null);
   };
   const missingNo: Example = {
-    examples: ['F01-C01-E02'],
+    checks: ['rules-reg-missing-bno'],
     label: '登錄：沒填建號送不出去，寫明建號必填，不會多一筆申請',
     broken: '把建號填上再送出',
     because: /請填建號/,
@@ -125,7 +125,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     expect(asked, `登錄頁還在問：${asked.join('、')}`).toEqual([]);
   }, {
     keepGoing: true,
-    examples: ['F01-C01-E04'],
+    checks: ['rules-reg-no-type-rent'],
     knownGap: { issue: '#1618、#1614', what: '登錄頁還在問型態與預設租金，登錄完也沒有問「現在誰在用」', because: /^登錄頁還在問：型態、預設租金（元\/月）$/ },
   });
 
@@ -134,11 +134,11 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await visit(on(ctx.otherPage()), '/properties/new');
     await fillRegistration(ctx.otherPage(), form.other);
     otherId = await submitRegistration(ctx.otherPage());
-  }, { shot: true, keepGoing: true });
+  }, { shot: true, keepGoing: true, checks: ['rules-other-reg-shared-bno'] });
 
   let firstId = '';
   const registered: Example = {
-    examples: ['F01-C01-E01'],
+    checks: ['rules-reg-pending'],
     label: '登錄申請清單有這間，狀態是「待交謄本」',
     broken: '還沒送出就檢查',
     because: /登錄申請清單有/,
@@ -154,7 +154,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   await verify(b, registered);
   await b.step('還沒成立時，不動產清單沒有這間', 'screen', () => expectInAssets(on(A()), ADDRESS.first, false), {
     keepGoing: true,
-    examples: ['F01-C01-E01'],
+    checks: ['rules-reg-not-in-assets'],
     knownGap: { issue: '#1776', what: '不動產清單把還沒成立的申請列在「尚未成立」一組', because: /不動產清單沒有/ },
   });
 
@@ -171,7 +171,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expect(page().getByRole('button', { name: '送出謄本' }), '沒同意個資告知時，不能送出').toBeDisabled();
   };
   const consentFirst: Example = {
-    examples: ['F01-C02-E02'],
+    checks: ['rules-consent-required'],
     label: '謄本：沒同意個資告知，不能選檔也不能送出',
     broken: '另一位屋主先按「同意並繼續」再檢查',
     because: /沒同意個資告知時/,
@@ -198,7 +198,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expect(A().getByRole('button', { name: '送出謄本' }), '少填一項沒有送出去，重新整理後仍可送').toBeVisible();
   };
   const trust: Example = {
-    examples: ['F01-C02-E03'],
+    checks: ['rules-trust-missing-field'],
     label: '謄本：勾信託登記，四項少填一項送不出去，指出缺哪一項',
     broken: '四項都填',
     because: /信託登記四項少填一項/,
@@ -215,7 +215,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   await verify(b, trust);
 
   const inReview: Example = {
-    examples: ['F01-C02-E01'],
+    checks: ['rules-transcript-in-review'],
     label: '送出後是「平台核對中」，核對期間不能再送第二份，也不能改建號',
     broken: '還沒送出謄本就檢查',
     because: /送出後寫明等待平台核對/,
@@ -225,6 +225,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
       await expect(A().getByText('平台核對中', { exact: true }).first(), '狀態是「平台核對中」').toBeVisible();
       await expect(A().getByRole('button', { name: /送出謄本/ }), '核對期間沒有送出第二份的按鈕').toHaveCount(0);
       await expect(A().getByText('平台正在核對文件，核對完成後才能修正建號。'), '核對期間不能改建號').toBeVisible();
+      await expect(A().getByRole('button', { name: '修正建號' }), '核對期間沒有「修正建號」按鈕').toHaveCount(0);
     },
   };
   await failFirst(b, broken, inReview);
@@ -233,12 +234,12 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await fillTranscript(A());
     await A().getByRole('button', { name: '送出謄本' }).click();
     await expect(A().getByText('文件已送出，等待平台核對').first()).toBeVisible({ timeout: 60_000 });
-  }, { shot: true, examples: ['F01-C02-E01'] });
+  }, { shot: true, checks: ['rules-transcript-submit'] });
   await verify(b, inReview);
 
   // ---- 核對結果（F01-C03）與同一個建號（F01-C01-E03） ----
   const mismatch: Example = {
-    examples: ['F01-C03-E02'],
+    checks: ['rules-mismatch-message'],
     label: '建號不符：屋主看到「建號與你的謄本不符，請修正」',
     broken: '營運者還沒判定就檢查',
     because: /屋主看到建號不符的固定訊息/,
@@ -264,10 +265,10 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await fillTranscript(A());
     await A().getByRole('button', { name: '重新送出謄本' }).click();
     await expect(A().getByText('文件已送出，等待平台核對').first(), '重新送出後回到等待平台核對').toBeVisible({ timeout: 60_000 });
-  }, { shot: true, keepGoing: true, examples: ['F01-C03-E02'] });
+  }, { shot: true, keepGoing: true, checks: ['rules-resubmit-building-no'] });
 
   const established: Example = {
-    examples: ['F01-C01-E03', 'F01-C03-E01'],
+    checks: ['rules-established-shared-bno'],
     label: '別人先填同一個建號擋不住：核對通過後，物件成立在交謄本的屋主名下，另一位仍是待交謄本',
     broken: '營運者還沒判定通過就檢查',
     because: /登錄申請清單沒有/,
@@ -285,7 +286,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await decideOnDesk(ctx.desk(), true);
   }, { shot: true });
   await verify(b, established);
-  b.skip('核對逾時（收件 1 個工作日沒有結論）', '示範站與本機都不能等 1 個工作日，也不能改時間。現有證據只有單元測試 src/lib/ownership/business-days.test.ts', { examples: ['F01-C03-E03'] });
+  b.skip('核對逾時（收件 1 個工作日沒有結論）', '示範站與本機都不能等 1 個工作日，也不能改時間。現有證據只有單元測試 src/lib/ownership/business-days.test.ts', { checks: ['rules-review-timeout'] });
 
   // ---- 分租單位（F01-C04） ----
   const openAsset = async (id: string) => {
@@ -310,7 +311,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     }
   };
   const units: Example = {
-    examples: ['F01-C04-E01'],
+    checks: ['rules-add-units'],
     label: '新增分租單位：填房號 301 得到 0001，再加一間得到 0002',
     broken: '房號留白',
     because: /新增後單位編號是 0001/,
@@ -336,7 +337,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expect(page().getByText('物件成立後才能使用').first(), '寫明物件成立後才能使用').toBeVisible();
   })();
   const notVerified: Example = {
-    examples: ['F01-C04-E02'],
+    checks: ['rules-unit-blocked-unverified'],
     label: '還沒核對通過的房子不能新增分租單位，寫明物件成立後才能使用',
     broken: '改看已核對通過的甲屋',
     because: /還沒核對通過時/,
@@ -385,9 +386,12 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await fillListing('36000', description);
     await save();
     await expect(editor().getByRole('alert').filter({ hasText: DESCRIPTION_BANNED }), `說明寫「${DESCRIPTION_BANNED}」存不進去，並說出是哪一句`).toBeVisible({ timeout: 10_000 });
+    await openAsset(secondId);
+    await expect(listing().getByRole('button', { name: '建立刊登' }), '不合法的刊登沒有存進去，重整後仍可看到「建立刊登」').toBeVisible({ timeout: 30_000 });
+    await expect(listing().getByRole('button', { name: '修改' }), '不合法的刊登沒有存進去，重整後沒有「修改」按鈕').toHaveCount(0);
   };
   const listingGuard: Example = {
-    examples: ['F17-C01-E02'],
+    checks: ['rules-listing-guard'],
     label: '刊登：押金 36001（超過兩個月）存不進去；說明寫「廣告僅供參考」存不進去並說出哪一句',
     broken: '押金改成 36000',
     because: /押金 36001 存不進去/,
@@ -440,7 +444,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expect(photos().getByText('已有 10 張，移除後才能再新增'), '滿 10 張後寫明要先移除').toBeVisible();
   };
   const eleventh: Example = {
-    examples: ['F17-C01-E04'],
+    checks: ['rules-photo-limit-10'],
     label: '刊登照片：第 11 張傳不上去',
     broken: '只傳到第 9 張',
     because: /第 11 張傳不上去/,
@@ -476,7 +480,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     expect(found, `前台照片還留著：${found.join('、')}`).toEqual([]);
   };
   const photoPrivacy: Example = {
-    examples: ['F17-C01-E04'],
+    checks: ['rules-photo-privacy'],
     label: '刊登照片：前台拿到的檔案沒有拍攝地點、手機型號與原檔名',
     broken: '改檢查屋主手機的原檔',
     because: /前台照片還留著：EXIF/,
@@ -490,12 +494,17 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     const main = T().getByRole('main');
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
     const text = await main.innerText();
-    const items: Array<[string, RegExp]> = [['面積', /坪|面積/], ['屋齡', /屋齡/], ['樓層別', /樓層/], ['法定用途', /法定用途/]];
+    const items: Array<[string, RegExp]> = [
+      ['面積', /12\.5\s*坪/],
+      ['屋齡', /屋齡\s*12\s*年/],
+      ['樓層別', /樓層/],
+      ['法定用途', /法定用途[：:]\s*住家用/],
+    ];
     const missing = items.filter(([, pattern]) => !pattern.test(text)).map(([label]) => label);
     expect(missing, `租屋頁沒有寫：${missing.join('、')}`).toEqual([]);
   }, {
     keepGoing: true,
-    examples: ['F17-C01-E05'],
+    checks: ['rules-listing-four-specs'],
     knownGap: { issue: '#1771', what: '租屋頁沒有樓層別', because: /^租屋頁沒有寫：樓層別$/ },
   });
 
@@ -522,7 +531,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expect(inquiryRow(A(), name).getByText('待聯絡', { exact: true }), '都沒有存進去，詢問仍是「待聯絡」').toBeVisible({ timeout: 30_000 });
   };
   const viewingGuard: Example = {
-    examples: ['F17-C02-E03'],
+    checks: ['rules-viewing-guard'],
     label: '看屋：過去的時間、空白地點、超過 200 字都存不進去，詢問狀態不變',
     broken: '時間改填未來的時間',
     because: /過去的看屋時間存不進去/,
@@ -537,7 +546,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await failFirst(b, broken, { ...viewingGuard, broken: '會合地點改填正確的地點', because: /會合地點空白存不進去/ }, badViewing(others[1].name, '2020-01-01T10:00', '捷運大安站'));
   }
   await verify(b, viewingGuard);
-  b.skip('刊登下架 90 天後刪除詢問人的聯絡資料', '示範站與本機都不能等 90 天，也不能改時間。現有證據只有自動測試 src/app/api/inquiries/inquiries.route.test.ts（下架第 89 天還在、第 91 天已刪）', { examples: ['F17-C02-E04'] });
+  b.skip('刊登下架 90 天後刪除詢問人的聯絡資料', '示範站與本機都不能等 90 天，也不能改時間。現有證據只有自動測試 src/app/api/inquiries/inquiries.route.test.ts（下架第 89 天還在、第 91 天已刪）', { checks: ['rules-inquiry-90days-delete'] });
 
   // ---- 從核對過的房子建立租賃案件（F05-C01） ----
   await b.step('備資料：乙屋登記一台冷氣', 'api', async () => {
@@ -545,8 +554,9 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     const kinds = await must<{ data: Array<{ id: string; name: string }> }>(A(), '讀設備種類', 'GET', '/api/equipment-vocabulary');
     const kind = kinds.data.find((k) => k.name.includes('冷氣')) ?? kinds.data[0];
     await must(A(), '登記動產', 'POST', '/api/movables', { data: { kind_id: kind.id, name: '測試冷氣', quantity: 1, rental_unit_id: asset.data.rental_unit_id } });
-  }, { gap: '登記動產還沒有畫面入口（規格 #461）' });
+  }, { gap: '登記動產還沒有畫面入口（規格 #461）', checks: ['rules-movable-register'] });
   let contractId = '';
+  let brokenContractId = '';
   const createDraft = async (assetId: string): Promise<string> => {
     await openAsset(assetId);
     await clickUntil(A().getByRole('button', { name: '發起流動', exact: true }), A().getByRole('menuitem', { name: '新增租賃案件' }));
@@ -566,19 +576,19 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expect(A().getByRole('region', { name: '設備附件' }).getByRole('row').filter({ hasText: '冷氣' }), '草稿帶入房子裡的設備').toHaveCount(1);
   };
   const prefilled: Example = {
-    examples: ['F05-C01-E01'],
+    checks: ['rules-draft-prefilled'],
     label: '草稿帶入乙屋的地址、預設租金 20000、押金 40000 與設備',
     broken: '改從預設租金 18000 的丙屋建立',
     because: /草稿帶入預設租金 20000/,
     check: expectPrefilled,
   };
   await failFirst(b, broken, prefilled, async () => {
-    await createDraft(brokenId);
+    brokenContractId = await createDraft(brokenId);
     await expectPrefilled();
   });
   await b.step('從核對過的乙屋按「發起流動」建立租賃案件，進入草稿', 'screen', async () => {
     contractId = await createDraft(secondId);
-  }, { shot: true, examples: ['F05-C01-E01'] });
+  }, { shot: true, checks: ['rules-create-draft-from-asset'] });
   await verify(b, prefilled);
 
   // ---- 送簽前列出的缺項（F05-C03-E03、F05-C01-E03） ----
@@ -592,8 +602,8 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     { path: ['startDate'], value: taipeiDate(0) },
     { path: ['endDate'], value: taipeiDate(days - 1) },
   ];
-  const listsAll = (tenantName: string) => async () => {
-    await fillFields(on(A()), [{ path: ['rent'], value: '' }, { path: ['tenantName'], value: tenantName }]);
+  const listsAll = (tenantName: string, rent: string | number = '') => async () => {
+    await fillFields(on(A()), [{ path: ['rent'], value: rent }, { path: ['tenantName'], value: tenantName }]);
     const blockers = async () => (await missing().allInnerTexts()).join('；');
     await expect.poll(blockers, { message: '缺承租人姓名時列出承租人姓名', timeout: 10_000 }).toMatch(/承租人姓名/);
     await expect.poll(blockers, { message: '缺租金時同時列出租金', timeout: 10_000 }).toMatch(/租金/);
@@ -602,15 +612,16 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await openEditor(A(), contractId);
   };
   const allBlockers: Example = {
-    examples: ['F05-C03-E03'],
+    checks: ['rules-all-blockers-listed'],
     label: '缺租金與承租人姓名時，一次列出全部缺項，也沒有送簽按鈕',
     broken: '把承租人姓名填上',
     because: /缺承租人姓名時列出承租人姓名/,
-    check: listsAll(''),
+    check: listsAll('', ''),
   };
-  await failFirst(b, broken, allBlockers, listsAll(TENANT.name));
+  await failFirst(b, broken, allBlockers, listsAll(TENANT.name, ''));
+  await failFirst(b, broken, { ...allBlockers, broken: '把租金填上', because: /缺租金時同時列出租金/ }, listsAll('', 20000));
   await verify(b, allBlockers);
-  b.skip('缺項同時列出「房子沒核對」', '沒核對的房子在畫面上不能建立案件，所以走不到這一項（見「還沒核對通過的房子」那一步）', { examples: ['F05-C03-E03'] });
+  b.skip('缺項同時列出「房子沒核對」', '沒核對的房子在畫面上不能建立案件，所以走不到這一項（見「還沒核對通過的房子」那一步）', { checks: ['rules-unverified-blocker'] });
 
   const legal = (deposit: number, days: number) => async () => {
     await fillFields(on(A()), [{ path: ['rent'], value: 30000 }, { path: ['deposit'], value: deposit }, ...dates(days)]);
@@ -622,7 +633,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await openEditor(A(), contractId);
   };
   const legalLimits: Example = {
-    examples: ['F05-C01-E03'],
+    checks: ['rules-legal-limits'],
     label: '月租 30000、押金 63000、租期 29 天：兩項都列出，不能送簽',
     broken: '押金改成 60000、租期改成一年',
     because: /押金超過兩個月租金時列出押金/,
@@ -649,7 +660,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await openEditor(A(), contractId);
   };
   const noDelivery: Example = {
-    examples: ['F05-C02-E02'],
+    checks: ['rules-no-delivery-blocked'],
     label: '沒記交付日不能送簽；交付日填明天存不進去',
     broken: '先記好交付日再檢查',
     because: /沒記交付日時列為缺項/,
@@ -672,7 +683,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expectOldReviewDateBlocked(A(), taipeiDate(-4));
   };
   const changedContent: Example = {
-    examples: ['F05-C02-E03'],
+    checks: ['rules-delivery-cleared-on-edit'],
     label: '記過交付日後改租期迄日：交付日清空、要重新交付，不能填改動日以前',
     broken: '記過之後不改內容',
     because: /交付日被清空的提示/,
@@ -681,7 +692,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   await failFirst(b, broken, changedContent, cleared(false));
   await verify(b, changedContent);
   const deliverySaved: Example = {
-    examples: ['F05-C02-E04'],
+    checks: ['rules-redelivery-earliest-date'],
     label: '回到文件頁後，寫明照新的交付日算出的最早可簽日',
     broken: '還沒重新記交付日就檢查',
     because: /文件頁寫明最早可簽日/,
@@ -696,49 +707,65 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await openEditor(A(), contractId);
     await recordReviewDate(on(A()), taipeiDate(0));
     await finishDraft(A(), contractId);
-  }, { shot: true, examples: ['F05-C02-E04'] });
+  }, { shot: true, checks: ['rules-redelivery-record'] });
 
   await verify(b, deliverySaved);
 
   // ---- 紙本簽（F05-C03-E02、E04） ----
-  await b.step('草稿改選紙本簽署，回文件頁按「送簽」並確認：寫明已用紙本方式送出', 'screen', async () => {
-    await visit(on(A()), `/contracts/${contractId}`);
-    await openEditor(A(), contractId);
+  const paper = () => A().getByRole('region', { name: '紙本簽署' });
+  const sendAsPaper = async (id: string) => {
+    await visit(on(A()), `/contracts/${id}`);
+    await openEditor(A(), id);
     await A().getByRole('radio', { name: '紙本簽署' }).click();
     await waitSaved(A());
-    await finishDraft(A(), contractId);
+    await finishDraft(A(), id);
     await A().getByRole('button', { name: '送簽', exact: true }).click();
     await expect(A().getByRole('alertdialog').getByText('紙本簽署').first()).toBeVisible();
     await A().getByRole('alertdialog').getByRole('button', { name: '確認送簽' }).click();
     await expect(A().getByRole('status').filter({ hasText: '已用紙本方式送出' }), '寫明已用紙本方式送出').toBeVisible({ timeout: 60_000 });
-  }, { shot: true, examples: ['F05-C03-E02'], timeoutMs: 180_000 });
-  const paper = () => A().getByRole('region', { name: '紙本簽署' });
-  const signableOn = taipeiDate(4);
-  const early: Example = {
-    examples: ['F05-C03-E04'],
-    label: '紙本簽署日早於可簽日：仍能上傳，畫面警示可簽日',
-    broken: '還沒上傳就檢查',
-    because: /畫面警示最早可簽日/,
-    check: async () => {
-      await expect(paper().getByText(new RegExp(`簽署日早於可簽日.*最早可簽日是 ${signableOn}`)), '畫面警示最早可簽日').toBeVisible({ timeout: 10_000 });
-      await expect(paper().getByText('已上傳掃描檔，已產生確認連結。'), '仍然上傳成功').toBeVisible();
-    },
   };
-  await failFirst(b, broken, early);
-  await b.step('上傳雙方簽好的 PDF：三項聲明沒勾送不出去，勾了才能上傳', 'screen', async () => {
-    on(A());
+  const uploadPaperScan = async (signedOn: string, testDeclarations: boolean) => {
     await paper().getByLabel('掃描檔（PDF）').setInputFiles({ name: '測試用掃描檔.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%E2E 測試用掃描檔\n') });
-    await paper().getByLabel('簽署日').fill(taipeiDate(0));
-    await paper().getByRole('button', { name: '上傳掃描檔', exact: true }).click();
-    await expect(paper().getByRole('alert').first(), '沒勾聲明時送不出去').toBeVisible({ timeout: 10_000 });
-    await expect(A().getByRole('alertdialog')).toHaveCount(0);
+    await paper().getByLabel('簽署日').fill(signedOn);
+    if (testDeclarations) {
+      await paper().getByRole('button', { name: '上傳掃描檔', exact: true }).click();
+      await expect(paper().getByRole('alert').first(), '沒勾聲明時送不出去').toBeVisible({ timeout: 10_000 });
+      await expect(A().getByRole('alertdialog')).toHaveCount(0);
+    }
     const boxes = paper().getByRole('checkbox');
     expect(await boxes.count(), '有三項聲明').toBe(3);
     for (let i = 0; i < 3; i += 1) await boxes.nth(i).check();
     await paper().getByRole('button', { name: '上傳掃描檔', exact: true }).click();
     await A().getByRole('alertdialog').getByRole('button', { name: '確認上傳' }).click();
     await expect(paper().getByText('已上傳掃描檔，已產生確認連結。')).toBeVisible({ timeout: 60_000 });
-  }, { shot: true, examples: ['F05-C03-E02'] });
+  };
+  await b.step('草稿改選紙本簽署，回文件頁按「送簽」並確認：寫明已用紙本方式送出', 'screen', () => sendAsPaper(contractId), { shot: true, checks: ['rules-paper-send'], timeoutMs: 180_000 });
+  const signableOn = taipeiDate(4);
+  const earlyCheck = (expectedSignableOn: string) => async () => {
+    await expect(paper().getByText(new RegExp(`簽署日早於可簽日.*最早可簽日是 ${expectedSignableOn}`)), '畫面警示最早可簽日').toBeVisible({ timeout: 10_000 });
+    await expect(paper().getByText('已上傳掃描檔，已產生確認連結。'), '仍然上傳成功').toBeVisible();
+  };
+  const early: Example = {
+    checks: ['rules-paper-early-warning'],
+    label: '紙本簽署日早於可簽日：仍能上傳，畫面警示可簽日',
+    broken: '還沒上傳就檢查',
+    because: /畫面警示最早可簽日/,
+    check: earlyCheck(signableOn),
+  };
+  await failFirst(b, broken, early);
+  await failFirst(b, broken, { ...early, broken: '交付日填 4 天前、今天簽署（非提早簽署不應警示）', because: /畫面警示最早可簽日/ }, async () => {
+    await visit(on(A()), `/contracts/${brokenContractId}`);
+    await openEditor(A(), brokenContractId);
+    await fillFields(A(), [{ path: ['tenantName'], value: TENANT.name }, { path: ['tenantEmail'], value: TENANT.email }, { path: ['rent'], value: 18000 }, { path: ['deposit'], value: 36000 }, ...dates(365)]);
+    await recordReviewDate(A(), taipeiDate(-4));
+    await sendAsPaper(brokenContractId);
+    await uploadPaperScan(taipeiDate(0), false);
+    await earlyCheck(taipeiDate(0))();
+  });
+  await b.step('上傳雙方簽好的 PDF：三項聲明沒勾送不出去，勾了才能上傳', 'screen', async () => {
+    await visit(on(A()), `/contracts/${contractId}`);
+    await uploadPaperScan(taipeiDate(0), true);
+  }, { shot: true, checks: ['rules-paper-upload'] });
   await verify(b, early);
 
   let link = '';
@@ -749,10 +776,10 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     link = await A().evaluate(() => navigator.clipboard.readText());
     expect(new URL(link).pathname, '複製到的是確認頁的連結').toMatch(/^\/confirm\//);
     await expect(paper().getByText(new RegExp(`期限：${taipeiDate(7)}`)).first(), '連結期限是 7 天後').toBeVisible();
-  }, { shot: true, examples: ['F05-C03-E02'] });
+  }, { shot: true, checks: ['rules-paper-confirm-link'] });
 
   const completed: Example = {
-    examples: ['F05-C03-E02'],
+    checks: ['rules-paper-completed'],
     label: '承租人按「這是我簽的契約」後，合約完成',
     broken: '承租人還沒確認就檢查',
     because: /寫明對方已全部確認/,
@@ -769,7 +796,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await T().getByRole('button', { name: CONFIRM_BUTTON_LABEL }).click();
     await T().getByRole('button', { name: CONFIRM_TEXT.submitConfirm }).click();
     await expect(T().getByText(DONE_TITLES.confirmed).first()).toBeVisible({ timeout: 60_000 });
-  }, { shot: true, examples: ['F05-C03-E02'] });
+  }, { shot: true, checks: ['rules-paper-tenant-confirm'] });
   await verify(b, completed);
 
   // ---- 租約中加單位、封存後不能加（F01-C04） ----
@@ -782,7 +809,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await expectUnit('0001');
   };
   const duringLease: Example = {
-    examples: ['F01-C04-E03'],
+    checks: ['rules-unit-during-lease'],
     label: '整戶租約未到期時新增分租單位：先提醒，按「仍要新增」才建立',
     broken: '改在沒有租約的甲屋新增',
     because: /整戶租約未到期時先提醒/,
@@ -792,7 +819,7 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   await verify(b, duringLease);
 
   const archived: Example = {
-    examples: ['F01-C04-E02'],
+    checks: ['rules-unit-blocked-archived'],
     label: '封存後的房子不能新增分租單位',
     broken: '還沒封存就檢查',
     because: /頁首標示「已封存」/,

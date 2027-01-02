@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as core from './demo-walkthrough-core.mjs';
 import { BUSINESSES, DRAFT_PREPARATION, REQUIRED_SHOTS, createRecorder, draftPrepOnApi, fromSnapshots, missingShots, renderWalkthroughSummary, shotFileName } from './demo-walkthrough-core.mjs';
 
 const shooter = () => {
@@ -619,7 +620,7 @@ test('改壞模式逾時：不是指定的原因，不算如預期失敗', async
   assert.equal(rec.steps()[0].broken.result, 'wrong');
 });
 
-test('缺口：因為指定的原因失敗才算缺口，不讓整條變紅，也不寫成通過', async () => {
+test('缺口：因為指定的原因失敗才算缺口，不讓整條變紅，也不寫成通過（例子對照寫只做到一部分與原因）', async () => {
   const knownGap = { issue: '#1771', what: '沒有樓層別', because: /沒有寫：樓層別/ };
   const rec = await run(async (b) => {
     await b.step('四項', 'screen', boom('租屋頁沒有寫：樓層別'), { knownGap, examples: ['F17-C01-E05'] });
@@ -628,7 +629,7 @@ test('缺口：因為指定的原因失敗才算缺口，不讓整條變紅，�
   const text = summary(rec);
   assert.match(text, /1 步是畫面還做不到的缺口/);
   assert.match(text, /F17-C01-E05：沒有樓層別（#1771）/);
-  assert.match(text, /\| F17-C01-E05 \| 缺口 \|/);
+  assert.match(text, /\| F17-C01-E05 \| 只做到一部分 \| 沒有樓層別（#1771） \|/);
   assert.doesNotMatch(text, /走到合約生效/);
 });
 
@@ -641,18 +642,163 @@ test('缺口：原因不對，或檢查已經通過，都算失敗', async () =>
   assert.match(fixed.steps()[0].detail, /缺口已經補上（#1771）/);
 });
 
-test('例子對照：同一個例子有多個步驟時取最差的結果', async () => {
+test('例子對照：判定只有四種（通過、只做到一部分、失敗、沒有執行），缺項／缺口／API 代替都不能判通過', async () => {
   const { exampleResults } = await import('./demo-walkthrough-core.mjs');
-  const step = (over) => ({ ok: true, examples: ['A'], ...over });
-  const result = (...steps) => exampleResults(steps)[0].result;
-  assert.equal(result(step(), step()), '通過');
-  assert.equal(result(step(), step({ skipped: true })), '沒有執行');
-  assert.equal(result(step({ skipped: true }), step({ knownGap: 'x' })), '缺口');
-  assert.equal(result(step({ knownGap: 'x' }), step({ ok: false }), step()), '失敗');
+  const step = (over) => ({ ok: true, label: '步驟', examples: ['A'], ...over });
+  const row = (...steps) => exampleResults(steps)[0];
+  assert.equal(row(step(), step()).result, '通過');
+  assert.equal(row(step({ skipped: true, detail: '未執行原因' })).result, '沒有執行');
+  assert.equal(row(step(), step({ skipped: true, detail: '後半沒跑' })).result, '只做到一部分');
+  assert.match(row(step(), step({ skipped: true, detail: '後半沒跑' })).reason, /後半沒跑/);
+  assert.equal(row(step({ skipped: true }), step({ knownGap: '少欄位（#1）' })).result, '只做到一部分');
+  assert.equal(row(step({ gap: '用 API 代替' }), step()).result, '只做到一部分');
+  assert.equal(row(step({ knownGap: 'x' }), step({ ok: false, detail: '壞了' }), step()).result, '失敗');
+  assert.equal(row(step({ apiFallback: true, gap: '畫面失敗改用 API 接續' }), step()).result, '失敗');
   assert.deepEqual(exampleResults([step({ examples: undefined }), step({ ok: false, broken: {} })]), []);
 });
 
 test('遮蔽：網址裡編碼過的 email 也要遮掉', async () => {
   const { scrubWalkthroughText } = await import('./demo-walkthrough-core.mjs');
   assert.equal(scrubWalkthroughText('連結帶 signer=walk.tenant%40example.com 與 a@example.com'), '連結帶 signer=*** 與 ***');
+});
+
+// ---- PR 1779 盲審必改 1–3：單一判定規則（審查報告情境 A、B、C） ----
+
+const TWO_WALKTHROUGHS = [
+  { key: 'self_rental', label: '屋主自租' },
+  { key: 'self_rental_rules', label: '規則與紙本簽' },
+];
+
+test('審查情境 A（必改 2）：畫面操作失敗後用 API 接續、下游驗證照過，例子必須判失敗而非通過', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, businesses: TWO_WALKTHROUGHS });
+  await rec.business('self_rental', async (b) => {
+    await b.step('3. 確認發布：刊登中', 'screen', boom('找不到發布按鈕'), { keepGoing: true, checks: ['main-publish-listing'] });
+    await b.step('用 API 接續：建立並發布刊登', 'api', async () => {}, {
+      gap: '「3. 確認發布：刊登中」在畫面上走不通，用 API 接續（這一步仍記成失敗）',
+      apiFallback: true,
+      checks: ['main-publish-listing'],
+    });
+    await b.step('3. 前台搜得到這間，寫租金與押金，地址只到路段', 'screen', async () => {}, {
+      examples: ['F17-C01-E01'],
+      checks: ['main-public-listing'],
+    });
+  });
+  const rows = core.exampleResults(rec.steps(), core.SELF_RENTAL_EXAMPLES);
+  const row = rows.find((r) => r.id === 'F17-C01-E01');
+  assert.equal(row?.result, '失敗');
+});
+
+test('審查情境 B（必改 1）：第二條走查中途失敗停止時，只跑一半的例子不得判通過，後面未跑的例子必須列為沒有執行', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, businesses: TWO_WALKTHROUGHS });
+  await rec.business('self_rental', async (b) => {
+    await b.step('2. 按「確認送出判定」：回到審核台', 'screen', async () => {}, { checks: ['main-desk-approve'] });
+    await b.step('2. 屋主收到「物件已成立」通知', 'screen', async () => {}, { examples: ['F01-C03-E01'], checks: ['main-established-notice'] });
+    await b.step('6. 草稿：最後記錄交付契約全文的日期（4 天前）', 'screen', async () => {}, { examples: ['F05-C02-E01', 'F05-C02-E04'], checks: ['main-review-4days-recorded'] });
+    await b.step('6. 草稿：沒有缺項，按「儲存並回到文件頁」', 'screen', async () => {}, { examples: ['F05-C02-E01', 'F05-C02-E04'], checks: ['main-review-4days-sendable'] });
+  });
+  await rec.business('self_rental_rules', async (b) => {
+    await b.step('還沒核對通過的房子不能新增分租單位', 'screen', async () => {}, { examples: ['F01-C04-E02'], checks: ['rules-unit-blocked-unverified'] });
+    await b.step('刊登照片：第 11 張傳不上去', 'screen', async () => {}, { examples: ['F17-C01-E04'], checks: ['rules-photo-limit-10'] });
+    // 無 keepGoing 的步驟失敗：中止第二條走查，後續步驟不跑
+    await b.step('刊登：按「發布」並確認', 'screen', boom('發布失敗'));
+    await b.step('刊登照片：前台拿到的檔案沒有拍攝地點、手機型號與原檔名', 'screen', async () => {}, { examples: ['F17-C01-E04'], checks: ['rules-photo-privacy'] });
+    await b.step('封存後的房子不能新增分租單位', 'screen', async () => {}, { examples: ['F01-C04-E02'], checks: ['rules-unit-blocked-archived'] });
+  });
+  const rows = core.exampleResults(rec.steps(), core.SELF_RENTAL_EXAMPLES);
+  const byId = (id) => rows.find((r) => r.id === id);
+  assert.equal(byId('F01-C04-E02')?.result, '只做到一部分');
+  assert.match(byId('F01-C04-E02')?.reason ?? '', /封存後不能新增分租單位/);
+  assert.equal(byId('F17-C01-E04')?.result, '只做到一部分');
+  assert.match(byId('F17-C01-E04')?.reason ?? '', /前台照片/);
+  assert.equal(byId('F01-C03-E01')?.result, '只做到一部分');
+  assert.equal(byId('F05-C02-E04')?.result, '只做到一部分');
+  assert.equal(byId('F05-C03-E02')?.result, '沒有執行');
+});
+
+test('審查情境 C（必改 3）：F05-C03-E01 簽署失敗判失敗、模擬簽署判只做到一部分；F05-C01-E01 登記設備走 API 判只做到一部分', async () => {
+  // C1：第 7 步送簽與順序通過，但第 8 步簽署失敗、第 9 步未執行 -> F05-C03-E01 必須判失敗
+  const recFail = createRecorder({ shoot: async () => {}, businesses: TWO_WALKTHROUGHS });
+  await recFail.business('self_rental', async (b) => {
+    await b.step('7. 文件頁按「送簽」：確認視窗', 'screen', async () => {}, { checks: ['main-send-open'] });
+    await b.step('7. 按「確認送簽」：送出後的畫面', 'screen', async () => {}, { checks: ['main-send-confirm'] });
+    await b.step('7. 送出後等承租人先簽，再輪到屋主', 'screen', async () => {}, { examples: ['F05-C03-E01'], checks: ['main-signing-order'] });
+    await b.step('8. 送簽後的文件頁：看得到「取得簽署連結」的入口', 'screen', async () => {}, { checks: ['main-sign-link-entry'] });
+    await b.step('8. 簽署：到點點簽沙盒簽完兩位簽署人', 'screen', boom('簽署逾時'), { checks: ['main-sign-complete'] });
+    await b.step('9. 案件頁：生效中', 'screen', async () => {}, { checks: ['main-case-active'] });
+  });
+  const c1 = core.exampleResults(recFail.steps(), core.SELF_RENTAL_EXAMPLES).find((r) => r.id === 'F05-C03-E01');
+  assert.equal(c1?.result, '失敗');
+
+  // C2：本機全過但第 8 步是模擬簽署 -> F05-C03-E01 必須判只做到一部分並寫明模擬簽署
+  // C3：F05-C01-E01 登記冷氣走 API（#461）-> 必須判只做到一部分並寫明原因
+  const recPartial = createRecorder({ shoot: async () => {}, businesses: TWO_WALKTHROUGHS });
+  await recPartial.business('self_rental', async (b) => {
+    await b.step('7. 文件頁按「送簽」：確認視窗', 'screen', async () => {}, { checks: ['main-send-open'] });
+    await b.step('7. 按「確認送簽」：送出後的畫面', 'screen', async () => {}, { checks: ['main-send-confirm'] });
+    await b.step('7. 送出後等承租人先簽，再輪到屋主', 'screen', async () => {}, { examples: ['F05-C03-E01'], checks: ['main-signing-order'] });
+    await b.step('8. 送簽後的文件頁：看得到「取得簽署連結」的入口', 'screen', async () => {}, { checks: ['main-sign-link-entry'] });
+    await b.step('8. 簽署：兩位簽署人模擬簽署完成', 'api', async () => {}, { gap: '模擬簽署（POST /api/mock/advance）', checks: ['main-sign-complete'] });
+    await b.step('9. 案件頁：生效中', 'screen', async () => {}, { checks: ['main-case-active'] });
+  });
+  await recPartial.business('self_rental_rules', async (b) => {
+    await b.step('備資料：乙屋登記一台冷氣', 'api', async () => {}, { gap: '登記動產還沒有畫面入口（規格 #461）', checks: ['rules-movable-register'] });
+    await b.step('從核對過的乙屋按「發起流動」建立租賃案件，進入草稿', 'screen', async () => {}, { examples: ['F05-C01-E01'], checks: ['rules-create-draft-from-asset'] });
+    await b.step('草稿帶入乙屋的地址、預設租金 20000、押金 40000 與設備', 'screen', async () => {}, { examples: ['F05-C01-E01'], checks: ['rules-draft-prefilled'] });
+  });
+  const rowsPartial = core.exampleResults(recPartial.steps(), core.SELF_RENTAL_EXAMPLES);
+  const c2 = rowsPartial.find((r) => r.id === 'F05-C03-E01');
+  assert.equal(c2?.result, '只做到一部分');
+  assert.match(c2?.reason ?? '', /模擬簽署/);
+  const c3 = rowsPartial.find((r) => r.id === 'F05-C01-E01');
+  assert.equal(c3?.result, '只做到一部分');
+  assert.match(c3?.reason ?? '', /#461/);
+});
+
+test('例子清單防呆：沒有人掛上的檢查、清單外的檢查或清單外的例子，都會讓檢查變紅', () => {
+  const mini = [{ id: 'F01-C01-E01', item: '登錄', checks: [{ id: 'c1', label: '一' }, { id: 'c2', label: '二' }] }];
+  // 沒有人掛上的檢查
+  const unattached = core.validateExampleBinding(mini, ['c1']);
+  assert.deepEqual(unattached.unattachedChecks, ['c2']);
+  // 清單外的檢查與清單外的例子
+  const extra = core.validateExampleBinding(mini, ['c1', 'c2', 'c-unknown'], ['F01-C01-E01', 'F99-C99-E99']);
+  assert.deepEqual(extra.unknownChecks, ['c-unknown']);
+  assert.deepEqual(extra.unknownExamples, ['F99-C99-E99']);
+  // 執行期 exampleResults 遇到清單外的例子或檢查也直接丟錯
+  assert.throws(() => core.exampleResults([{ ok: true, label: 'x', examples: ['F99-C99-E99'] }], mini), /清單外的例子/);
+  assert.throws(() => core.exampleResults([{ ok: true, label: 'x', checks: ['c-unknown'] }], mini), /清單外的檢查/);
+});
+
+test('missingCleanupWarnings：兩條走查各自檢查收拾紀錄，少哪一份就印出對應刊登名稱', () => {
+  const run = { listingTitle: '測試 主線刊登 A', rulesListingTitle: '測試 規則刊登 B' };
+  assert.deepEqual(core.missingCleanupWarnings({ mainCleaned: true, rulesCleaned: true, run }), []);
+  const onlyRulesMissing = core.missingCleanupWarnings({ mainCleaned: true, rulesCleaned: false, run });
+  assert.equal(onlyRulesMissing.length, 1);
+  assert.match(onlyRulesMissing[0], /測試 規則刊登 B/);
+  assert.doesNotMatch(onlyRulesMissing[0], /測試 主線刊登 A/);
+  const onlyMainMissing = core.missingCleanupWarnings({ mainCleaned: false, rulesCleaned: true, run });
+  assert.equal(onlyMainMissing.length, 1);
+  assert.match(onlyMainMissing[0], /測試 主線刊登 A/);
+  assert.doesNotMatch(onlyMainMissing[0], /測試 規則刊登 B/);
+  const bothMissing = core.missingCleanupWarnings({ mainCleaned: false, rulesCleaned: false, run });
+  assert.equal(bothMissing.length, 2);
+  assert.match(bothMissing[0], /測試 主線刊登 A/);
+  assert.match(bothMissing[1], /測試 規則刊登 B/);
+  // run.json 還沒寫出來時也不得崩潰，仍輸出人工確認警語
+  const noRun = core.missingCleanupWarnings({ mainCleaned: false, rulesCleaned: false, run: {} });
+  assert.equal(noRun.length, 2);
+  for (const line of noRun) assert.match(line, /請人工確認/);
+});
+
+test('摘要搭配 exampleManifest：改壞與缺口區段從 checks 反查例子編號，例子對照表含原因欄', async () => {
+  const mini = [{ id: 'F17-C01-E05', item: '刊登', checks: [{ id: 'c-specs', label: '四項' }] }];
+  const rec = await run(async (b) => {
+    await b.step('先失敗：四項', 'screen', boom('沒有寫：樓層別'), { checks: ['c-specs'], broken: { what: '改壞', because: /沒有寫：樓層別/ } });
+    await b.step('租屋頁四項', 'screen', boom('租屋頁沒有寫：樓層別'), { checks: ['c-specs'], knownGap: { issue: '#1771', what: '租屋頁沒有樓層別', because: /沒有寫：樓層別/ } });
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'abc', businesses: SELF, requiredShots: [], exampleManifest: mini });
+  assert.match(md, /\| F17-C01-E05 \| 1 \| 改壞 \| 如預期失敗 \|/);
+  assert.match(md, /- F17-C01-E05：租屋頁沒有樓層別（#1771）/);
+  assert.match(md, /\| F17-C01-E05 \| 只做到一部分 \| 租屋頁沒有樓層別（#1771） \|/);
 });

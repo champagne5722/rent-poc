@@ -1,9 +1,14 @@
 // 示範站走查（#1278 示範站那一段）的 workflow 靜態檢查。不解析 YAML，只做文字比對，和 workflows-walkthrough.test.mjs、workflows-secret.test.mjs 同一做法。
 // 規則：只能手動啟動；只在 demo 分支登入 GCP 與讀密碼，其他分支明確失敗；只跑屋主自租；成品只有截圖與摘要，保存 3 天；密碼不進紀錄。
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { DEMO_OPERATOR_EMAIL, SELF_RENTAL_BASE_TIMEOUT_MS, SELF_RENTAL_RULES_TIMEOUT_MS, selfRentalTimeoutMs } from './demo-walkthrough-core.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { CLEANUP_FILES, DEMO_OPERATOR_EMAIL, SELF_RENTAL_BASE_TIMEOUT_MS, SELF_RENTAL_EXAMPLES, SELF_RENTAL_RULES_TIMEOUT_MS, selfRentalTimeoutMs, validateExampleBinding } from './demo-walkthrough-core.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
@@ -179,20 +184,26 @@ test('讀版本不拖慢走查：重用一段時間內讀到的值，單次 gclo
   assert.match(target, /timeout: 15_000/);
 });
 
-test('摘要寫這次實際建的名稱：主測試寫進 run.json，彙整測試讀它（主測試失敗時彙整在另一個 worker，名稱尾碼會重新產生）', async () => {
+test('摘要寫這次實際建的名稱：兩條走查都寫進 run.json，彙整測試與 workflow 讀它（主測試失敗時後續在另一個 worker，名稱尾碼會重新產生）', async () => {
   const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   assert.match(walk, /writeFileSync\(RUN_FILE,/);
   assert.match(walk, /readFileSync\(RUN_FILE,/);
+  assert.match(walk, /rulesListingTitle: RULES_LISTING_TITLE/);
 });
 
-test('結束前的收拾有自己的上限，workflow 提醒人工確認沒下架的刊登', async () => {
+test('結束前的收拾有自己的上限，workflow 檢查兩條走查各自的收拾紀錄並提醒人工確認沒下架的刊登', async () => {
   const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   assert.match(walk, /CLEANUP_TIMEOUT_MS/);
+  assert.match(walk, /CLEANUP_FILES\.main/);
+  assert.match(walk, /CLEANUP_FILES\.rules/);
+  assert.equal(CLEANUP_FILES.main, 'cleanup-main.txt');
+  assert.equal(CLEANUP_FILES.rules, 'cleanup-rules.txt');
   const text = code(await read(WORKFLOW));
   const summary = text.slice(text.indexOf('name: 寫入步驟摘要'), text.indexOf('actions/upload-artifact'));
-  assert.match(summary, /cleanup\.txt/);
+  assert.match(summary, /CLEANUP_FILES\.main/);
+  assert.match(summary, /CLEANUP_FILES\.rules/);
+  assert.match(summary, /missingCleanupWarnings/);
   assert.match(summary, /run\.json/);
-  assert.match(summary, /找租屋頁/);
 });
 
 test('審核台找不到自己那一筆時，用看得懂的訊息失敗（寫明清單筆數與上限）', async () => {
@@ -279,11 +290,11 @@ test('第 7 步送簽：步驟有自己的上限，等送簽回應的時間比�
   assert.match(walk, /expect\.poll\(\(\) => caseState\(ownerPage, caseId\), \{ timeout: SEND_SETTLE_MS \}\)\.toBe\('signing'\)/);
 });
 
-test('收拾的紀錄：人工確認的提醒與刊登名稱在句首，截字只截錯誤訊息', async () => {
+test('收拾的紀錄：人工確認的提醒與刊登名稱在句首，截字只截錯誤訊息；兩條走查各自寫獨立檔案不互蓋', async () => {
   const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   assert.match(walk, /line = `請人工到找租屋頁確認「\$\{created\.title\}」已下架。下架時發生錯誤：\$\{[^`]*\.slice\(0, 200\)\}`/);
-  assert.match(walk, /appendFileSync\(CLEANUP, /, '兩條走查各寫一段，後一條不得蓋掉前一條');
-  assert.doesNotMatch(walk, /writeFileSync\(CLEANUP,/);
+  assert.match(walk, /const cleanupFile = test\.info\(\)\.title === MAIN_TEST \? CLEANUP_MAIN : CLEANUP_RULES;/);
+  assert.match(walk, /writeFileSync\(cleanupFile, scrubWalkthroughText\(line\)\);/);
   assert.doesNotMatch(walk, /scrubWalkthroughText\(line\)\.slice\(/);
 });
 
@@ -339,7 +350,7 @@ test('屋主自租的走查開頁後等載入完才動手（#1801）：不直接
   }
 });
 
-test('例子：每個改壞的檢查都有正常條件的那一次；9 件事的 33 個例子都有對應的步驟或寫明沒有執行', async () => {
+test('例子清單與掛載一致：33 個例子每個檢查都有掛在走查程式上，沒有孤兒檢查也沒有清單外的例子或檢查', async () => {
   const main = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   const rules = code(await read('e2e/walkthrough/self-rental-rules.ts'));
   for (const text of [main, rules]) {
@@ -350,6 +361,68 @@ test('例子：每個改壞的檢查都有正常條件的那一次；9 件事的
   const wanted = { 'F01-C01': 4, 'F01-C02': 3, 'F01-C03': 3, 'F01-C04': 3, 'F05-C01': 3, 'F05-C02': 4, 'F05-C03': 4, 'F17-C01': 5, 'F17-C02': 4 };
   const ids = Object.entries(wanted).flatMap(([item, count]) => Array.from({ length: count }, (_, i) => `${item}-E0${i + 1}`));
   assert.equal(ids.length, 33);
-  const found = new Set((main + rules).match(/F\d{2}-C\d{2}-E\d{2}/g));
-  assert.deepEqual(ids.filter((id) => !found.has(id)), []);
+  assert.deepEqual(SELF_RENTAL_EXAMPLES.map((e) => e.id).sort(), [...ids].sort());
+  for (const ex of SELF_RENTAL_EXAMPLES) assert.ok(ex.checks.length >= 1, `${ex.id} 至少要列一個檢查`);
+
+  const combined = `${main}\n${rules}`;
+  const usedChecks = [...combined.matchAll(/checks:\s*\[([^\]]+)\]/g)]
+    .flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
+  const usedExamples = [...combined.matchAll(/F\d{2}-C\d{2}-E\d{2}/g)].map((m) => m[0]);
+  const binding = validateExampleBinding(SELF_RENTAL_EXAMPLES, usedChecks, usedExamples);
+  assert.deepEqual(binding.unattachedChecks, [], '有清單裡的檢查沒有人掛上');
+  assert.deepEqual(binding.unknownChecks, [], '走查程式出現清單外的檢查');
+  assert.deepEqual(binding.unknownExamples, [], '走查程式出現清單外的例子');
+  assert.match(main, /exampleManifest: SELF_RENTAL_EXAMPLES/, '彙整摘要必須傳入 33 例清單');
+});
+
+test('審查觀察 D 四個斷言與 B 兩項改壞補強都已落實', async () => {
+  const main = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  const rules = code(await read('e2e/walkthrough/self-rental-rules.ts'));
+  // D1：F01-C02-E01 核對期間沒有「修正建號」按鈕
+  assert.match(rules, /getByRole\('button', \{ name: '修正建號' \}\), '核對期間沒有「修正建號」按鈕'\)\.toHaveCount\(0\)/);
+  // D2：F05-C02-E01 滿 3 日回到文件頁後斷言「送簽」按鈕可見
+  assert.match(main, /getByRole\('button', \{ name: '送簽', exact: true \}\), '審閱期已滿，文件頁看得到「送簽」按鈕'\)\.toBeVisible/);
+  // D3：F17-C01-E02 重整確認不合法刊登沒有存進去
+  assert.match(rules, /不合法的刊登沒有存進去，重整後仍可看到「建立刊登」/);
+  // D4：F17-C01-E05 核對實際數值（12.5 坪、屋齡 12 年、法定用途：住家用）
+  assert.match(rules, /\/12\\\.5\\s\*坪\//);
+  assert.match(rules, /\/屋齡\\s\*12\\s\*年\//);
+  assert.match(rules, /\/法定用途\[：:\]\\s\*住家用\//);
+  // B1：F05-C03-E03 補姓名與補租金兩次改壞
+  assert.match(rules, /broken: '把租金填上'/);
+  // B2：F05-C03-E04 補非提早簽署不應警示的改壞
+  assert.match(rules, /非提早簽署不應警示/);
+});
+
+test('審查必改 4（中途取消）：第一條收拾完、第二條走查發布後中途取消沒有收拾紀錄時，workflow 仍必須印出第二條的刊登名稱請人工確認', async () => {
+  const workflowText = await read(WORKFLOW);
+  const blockMatch = workflowText.match(/- name: 寫入步驟摘要\n[\s\S]*?run: \|\n([\s\S]*?)(?=\n      - |\n      # )/);
+  assert.ok(blockMatch, '找不到「寫入步驟摘要」步驟的 run 腳本');
+  const script = blockMatch[1].replace(/^ {10}/gm, '');
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'demo-walk-cleanup-'));
+  try {
+    const outDir = path.join(tmp, 'walkthrough-out', 'self-rental');
+    mkdirSync(outDir, { recursive: true });
+    symlinkSync(fileURLToPath(new URL('../../scripts', import.meta.url)), path.join(tmp, 'scripts'));
+    writeFileSync(path.join(outDir, 'summary.md'), '## 摘要\n');
+    // 第一條走查已經收拾完（新舊檔名都放，驗證舊邏輯會被單一 cleanup.txt 騙過）
+    writeFileSync(path.join(outDir, 'cleanup.txt'), '主線刊登已下架');
+    writeFileSync(path.join(outDir, 'cleanup-main.txt'), '主線刊登已下架');
+    writeFileSync(path.join(outDir, 'run.json'), JSON.stringify({
+      listingTitle: '測試 大安區自租套房 MAIN1',
+      rulesListingTitle: '測試 紙本簽整層住家 RULES2',
+    }));
+    const summaryFile = path.join(tmp, 'step-summary.md');
+    execFileSync('bash', ['-euo', 'pipefail', '-c', script], {
+      cwd: tmp,
+      env: { ...process.env, GITHUB_STEP_SUMMARY: summaryFile },
+      encoding: 'utf8',
+    });
+    const out = readFileSync(summaryFile, 'utf8');
+    assert.match(out, /請人工確認/);
+    assert.match(out, /測試 紙本簽整層住家 RULES2/);
+    assert.doesNotMatch(out, /測試 大安區自租套房 MAIN1/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

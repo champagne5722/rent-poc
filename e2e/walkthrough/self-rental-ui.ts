@@ -15,18 +15,20 @@ export interface StepOptions {
   timeoutMs?: number;
   keepGoing?: boolean;
   examples?: string[];
+  checks?: string[];
+  apiFallback?: boolean;
   broken?: { what: string; because: RegExp };
   knownGap?: { issue: string; what: string; because: RegExp };
 }
 
 export interface Walk {
-  skip(label: string, reason: string, options?: { examples?: string[] }): void;
+  skip(label: string, reason: string, options?: { examples?: string[]; checks?: string[] }): void;
   step(label: string, mode: 'screen' | 'api', run: () => Promise<void>, options?: StepOptions): Promise<boolean>;
 }
 
 /** 一個檢查：同一組檢查在條件具備時必須通過；在改壞的條件下必須因為 because 指定的原因失敗。 */
 export interface Example {
-  examples: string[];
+  checks: string[];
   label: string;
   /** 改壞模式改壞了什麼，例如「還沒送出就檢查」。 */
   broken: string;
@@ -39,12 +41,12 @@ export interface Example {
 /** 改壞模式才跑：條件還沒具備（或故意給錯的條件）時跑檢查，必須失敗。run 沒給時跑同一個 check。 */
 export async function failFirst(b: Walk, enabled: boolean, example: Example, run: () => Promise<void> = example.check): Promise<void> {
   if (!enabled) return;
-  await b.step(`先失敗：${example.label}`, 'screen', run, { keepGoing: true, examples: example.examples, broken: { what: example.broken, because: example.because } });
+  await b.step(`先失敗：${example.label}`, 'screen', run, { keepGoing: true, checks: example.checks, broken: { what: example.broken, because: example.because } });
 }
 
 /** 正常條件下的檢查：留截圖，失敗時記下並往下走。 */
 export function verify(b: Walk, example: Example): Promise<boolean> {
-  return b.step(example.label, 'screen', example.check, { shot: true, keepGoing: true, examples: example.examples, shotId: example.shotId, timeoutMs: example.timeoutMs });
+  return b.step(example.label, 'screen', example.check, { shot: true, keepGoing: true, checks: example.checks, shotId: example.shotId, timeoutMs: example.timeoutMs });
 }
 
 export const TRANSCRIPT = { name: '測試用第二類謄本.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%E2E 測試用謄本\n') };
