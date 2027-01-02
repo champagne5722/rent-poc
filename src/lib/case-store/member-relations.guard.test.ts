@@ -37,7 +37,7 @@ const REVIEWED: Record<string, { count: number; reason: string }> = {
   'lib/contracts/send-check.ts': { count: 1, reason: '查的是「選通知方式的人是不是目前的委託人」。委託人本人就是當事人，不靠任何組織的成員資格' },
   'lib/case-store/commands.ts': { count: 1, reason: '更正承租人 Email 時，找續約案件裡同一位承租人的成員列一起更正。對象是被更正的人，不是在問呼叫者的關係；在經手的組織內執行' },
   'lib/case-store/mandate-link.ts': { count: 1, reason: '新的委託連到既有的代管租賃時，比對出租人是不是這位委託人。代管租賃的出租人本人就是當事人；在經手的組織內執行' },
-  'lib/my-todo/load.ts': { count: 1, reason: '當事人編號是拿去查承辦人的組織成員編號（control.org_memberships）。同一句裡讀成員表只為了顯示對方當事人的姓名' },
+  'lib/case-store/repository.ts': { count: 1, reason: '剛加進來的那一列成員的編號（新增與更正的回應用它，#1783）。對象是被加的人，不是在問呼叫者的關係；在經手的組織內執行' },
 };
 
 interface Hit {
