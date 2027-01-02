@@ -9,8 +9,8 @@ import { inOrgTxAs } from '../org-route';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
-import type { CertificateAudience } from './repository';
-import { findCertificate } from './repository';
+import { certificateViewer, findCertificate, toCertificateView, type CertificateAudience } from './repository';
+import type { InspectionCertificate, InspectionCertificateView } from './types';
 import type { DiscardResult, GenerateFailure } from './service';
 import { loadCaseFacts } from './send';
 import { findSignedCertificatePdf } from './signed-file';
@@ -80,11 +80,12 @@ export async function refuseUnlessSigningAccess(ids: { caseId: string; inspectio
 /**
  * 讀取的 route 骨架。主辦組織的成員讀自己組織的資料。
  * 其他案件成員（別的組織的屋主、承租人、共同承租人）走 withCaseMemberTx：出租人關係看全部，承租人關係只看已送簽的。
+ * view 把一列證明轉成對外的形狀，能不能下載依讀的人：主辦組織可以，其他成員只有那一份的簽署人可以。
  * read 回 null 代表找不到，回 404。授權與讀取在不同的交易，不得巢狀。
  */
 export async function readCertificateResponse<T>(
   caseId: string,
-  read: (tx: OrgTx, audience: CertificateAudience) => Promise<T | null>,
+  read: (tx: OrgTx, audience: CertificateAudience, view: (c: InspectionCertificate) => InspectionCertificateView) => Promise<T | null>,
   respond: (value: T) => Response = (value) => jsonOk({ data: value as unknown }),
 ): Promise<Response> {
   const holder: { via: string | null } = { via: null };
@@ -95,13 +96,13 @@ export async function readCertificateResponse<T>(
   if (holder.via === null) return first;
   const answer = (value: T | null) => (value === null ? certificateNotFound() : respond(value));
   if (holder.via === 'host_org') {
-    return inHostOrgTx('inspection_certificate.read', caseId, async (tx) => answer(await read(tx, 'lessor')));
+    return inHostOrgTx('inspection_certificate.read', caseId, async (tx) => answer(await read(tx, 'lessor', (c) => toCertificateView(c, true))));
   }
   const rc = await requestContext();
   if (rc.kind === 'operator') return caseNotFound();
   try {
     return await withCaseMemberTx(rc, { caseId, action: 'inspection_certificate.read' }, async (tx: CaseMemberTx) =>
-      answer(await read(tx, tx.relations.includes('lessor') ? 'lessor' : 'lessee')),
+      answer(await read(tx, tx.relations.includes('lessor') ? 'lessor' : 'lessee', await certificateViewer(tx))),
     );
   } catch (error) {
     // 不是成員、被動作表拒絕與案件不存在是同一個回應
@@ -128,7 +129,7 @@ export function pdfResponse(bytes: Uint8Array, fileName: string): Response {
 }
 
 /**
- * 案件成員（承租人、共同承租人、別的組織的屋主）下載已簽 PDF。
+ * 案件成員（承租人、共同承租人、別的組織的屋主）下載已簽 PDF：只有那一份的簽署人可以，不是簽署人的和證明不存在同一個 404（#1783）。
  * 成員資格與案件狀態由 withCaseMemberTx 檢查（動作 inspection_certificate.read，結案後仍可）。
  * 檔案經 FileStore 在交易外讀取，並核對 SHA-256；不符時不提供，不向簽署服務商補抓（補抓需要組織脈絡，由出租人端的下載入口負責）。
  */
@@ -144,7 +145,7 @@ export async function memberSignedPdfResponse(
     if (options.tenantOnly && !tx.relations.some((r) => r === 'lessee' || r === 'co_lessee')) {
       throw new Forbidden('not_a_member', 'inspection_certificate.read', object);
     }
-    return findSignedCertificatePdf(tx, caseId, certificateId, tx.relations.includes('lessor') ? 'lessor' : 'lessee');
+    return findSignedCertificatePdf(tx, certificateId, tx.relations.includes('lessor') ? 'lessor' : 'lessee');
   });
   if (found.kind === 'not_found') return certificateNotFound();
   if (found.kind === 'not_completed') return jsonError(409, '點交證明尚未完成簽署，已簽文件尚未產生');
