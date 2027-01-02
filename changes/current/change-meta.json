@@ -2,5 +2,5 @@
   "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
   "title": "修正 worktree-sweep 測試短逾時在 CI 偶發逾時失敗",
   "mode": "major",
-  "handoff_issue": ""
+  "handoff_issue": "1841"
 }
