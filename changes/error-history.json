@@ -790,6 +790,26 @@
       "high_loss": false,
       "upgraded_to_check": false,
       "new_check_or_test_ref": "沒有新檢查。規則寫進對照表後，每日排程會查票還開著；兩份文件說法相反，程式擋不到"
+    },
+    {
+      "id": "PE-RENT-17641",
+      "trigger_condition": "shell 訊息裡沒加大括號的變數後面直接接全形標點，macOS 的 UTF-8 語系下 set -u 中斷整支腳本（#1764）",
+      "root_cause": "bash 逐個位元組用 isalnum 判斷變數名結尾；只在 Linux 的 CI 測過，那裡重現不出來",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
+    },
+    {
+      "id": "PE-RENT-17642",
+      "trigger_condition": "擋同類寫法的檢查有漏洞（#1764 兩次退回）：自寫的 shell 解析器漏掉行尾續行、誤擋含連字號的 heredoc 標記；改成文字比對後，例外標記寫在字串裡仍會放行",
+      "root_cause": "為了放行少數寫法而讓檢查判斷語意，放行條件本身沒有用反例測過",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
     }
   ]
 }
