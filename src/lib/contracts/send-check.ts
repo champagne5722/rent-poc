@@ -45,6 +45,7 @@ import { payeeAccountMissing, withPayeeAccount } from './payee-account';
 import { contractPreviewPageMap } from './preview-pdf';
 import { RENEWAL_START_RULES, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
 import { getContractCaseId } from './repository';
+import { LESSOR_LEFT_CODE, LESSOR_LEFT_MESSAGE, selfManagedLessorLeft } from './signer-membership';
 import { withCorrectedTenantEmail } from './tenant-email';
 
 // 送簽前檢查（#1116）：送簽 API（POST /api/contracts/[id]/send）與唯讀的檢查 API（GET /api/contracts/[id]/send-check）
@@ -78,6 +79,8 @@ export type SendCheckCode =
   | 'paper_no_counterparty'
   | 'consent_not_sendable'
   | RenewalStartIssueCode
+  // 自營租賃的出租人已經離開組織（#1783）
+  | typeof LESSOR_LEFT_CODE
   | typeof RENEWAL_LESSEE_CHANGED_CODE
   | typeof RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
@@ -115,6 +118,8 @@ export interface SendFacts {
   caseId: string | null;
   /** 不能送簽這一份、要看同一件案件另一份合約的原因（#1276）。沒有案件或能送時是 null。 */
   contractConflict: SendContractConflict | null;
+  /** 自營租賃的出租人已經離開組織（#1783）。其他合約是 false：業者的簽署人由指派的檢查判斷。 */
+  lessorLeft: boolean;
   /** 仲介成交的租約，不動產說明書還沒完成。 */
   disclosurePending: boolean;
   /** 和已經佔著期間的案件重疊的那一段（#1605）。沒有重疊、沒有期間或沒有案件時是 null。 */
@@ -195,9 +200,10 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   const termOverlap = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) && (term[0] as string) <= (term[1] as string) ? await caseTermOverlap(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
   const consentProgress = contract.contract_type === 'master_lease' && caseId !== null ? await readConsentProgress(tx, caseId) : null;
   const contractConflict = caseId === null ? null : await sendContractConflict(tx, caseId, contract.id);
+  const lessorLeft = caseId !== null && (await selfManagedLessorLeft(tx, caseId));
   const ownerName = await resolveContractOwnerName(tx, contract);
   const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, disclosurePending, termOverlap, consentProgress, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, contractConflict, lessorLeft, disclosurePending, termOverlap, consentProgress, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
@@ -403,6 +409,8 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   const blocks: SendBlock[] = [];
   // 要改送別份時，這一份的其他缺項不必先補，所以放在最前面
   if (facts.contractConflict) blocks.push(contractConflictBlock(facts.contractConflict));
+  // 出租人不在了，這一份的其他缺項補齊也送不出去，所以排在它們前面
+  if (facts.lessorLeft) blocks.push(refusedBlock(409, LESSOR_LEFT_MESSAGE, LESSOR_LEFT_CODE));
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
 
   // 屋主那一方的姓名（#1286）：沒有核對過的姓名、含遮罩字元、委託標的的姓名不同時擋下，不用其他名稱代替。線上與紙本相同

@@ -122,7 +122,7 @@ const RULES: Rule[] = [
   {
     title: '交易中途換組織或換當事人逐檔登記',
     fix: '用 withCaseHandlerTx 或 withCaseMemberTx',
-    count: (s) => matches(s, /set_config\('app\.(org_id|party_id|actor_org_id|actor_case_id|system_task)'/g),
+    count: (s) => matches(s, /set_config\('app\.(org_id|home_org_id|party_id|actor_org_id|actor_case_id|system_task)'/g),
     registered: {
       'lib/case-store/handler-tx.ts': { count: 3, reason: 'withCaseHandlerTx 本身：交易開頭已確認成員資格，再切到案件所在的組織' },
       'lib/case-store/member-tx.ts': { count: 1, reason: 'withCaseMemberTx 本身：org.lock_case_relations_of_current_party 已確認並握住成員資格' },

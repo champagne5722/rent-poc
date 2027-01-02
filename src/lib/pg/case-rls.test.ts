@@ -340,8 +340,9 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       for (const relation of CASE_MEMBER_RELATIONS) {
         // 簽章關係要帶席位欄：沒有席位欄的查不到是哪個執業主體，一律不算數
         const seat = relation === 'practitioner' || relation === 'broker';
+        const memberId = newUlid();
         await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [
-          newUlid(),
+          memberId,
           host,
           caseId,
           partyOf[relation],
@@ -350,6 +351,8 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
           seat ? entityId : null,
           seat ? newUlid() : null,
         ]);
+        // 主辦組織替每一位成員都填了姓名（#1783）：任何關係的成員都讀不到這張表，自己那一列也一樣
+        await tx.query(`INSERT INTO org.case_member_names (id, org_id, case_id, display_name) VALUES ($1, $2, $3, $4)`, [memberId, host, caseId, `主辦填的${relation}`]);
       }
       // 已過期的承租人：valid_period 在過去就結束。用承租人而不用出租人：轉租案件的出租人是主辦組織自己的人，
       // 不是組織成員時連自己的成員列都讀不到（migration 0610），這裡要測的只是有效期
