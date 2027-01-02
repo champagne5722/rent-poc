@@ -120,7 +120,7 @@ test('terminationDateOf 與 periodsAfterCancel：終止日之後開始的期別�
 });
 
 test('tenantFeedbackFlow：承租人送出當下沒看到已送出就失敗', async () => {
-  await assert.rejects(tenantFeedbackFlow({ journey: { tenantSawDone: false } }), /#1777/);
+  await assert.rejects(tenantFeedbackFlow({ journey: { tenantSawDone: false } }), /表單沒有收起/);
   await assert.rejects(tenantFeedbackFlow({ journey: {} }), /沒有出現「已送出報修」/);
   assert.match((await tenantFeedbackFlow({ journey: { tenantSawDone: true } })).detail, /已送出報修/);
 });

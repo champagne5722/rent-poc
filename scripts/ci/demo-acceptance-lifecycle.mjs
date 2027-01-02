@@ -326,7 +326,7 @@ const repairItem = (page, description) => region(page, UI.repair.region).getByRo
 
 /**
  * 承租人在自己的案件頁報修；屋主從站內通知進案件，按開始處理。
- * 承租人送出當下有沒有看到「已送出報修」記在 journey.tenantSawDone，由下一項判定（目前是產品錯 #1777）；
+ * 承租人送出當下有沒有看到「已送出報修」記在 journey.tenantSawDone，由下一項判定（#1777 曾讓這一項失敗）；
  * 這一項改用重新整理後清單上的紀錄確認承租人送出去了。
  */
 export async function tenantRepairFlow({ tenantPage, page, api, caseId, poll, journey }) {
@@ -361,7 +361,7 @@ export async function tenantRepairFlow({ tenantPage, page, api, caseId, poll, jo
 
 /** 承租人按送出當下看得到已送出。 */
 export async function tenantFeedbackFlow({ journey }) {
-  must(journey.tenantSawDone === true, `按「送出報修」後沒有出現「${UI.tenant.done}」，表單沒有收起（產品錯 #1777）`);
+  must(journey.tenantSawDone === true, `按「送出報修」後沒有出現「${UI.tenant.done}」，表單沒有收起`);
   return { detail: '承租人送出後看到已送出報修' };
 }
 
