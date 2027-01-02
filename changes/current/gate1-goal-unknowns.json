@@ -69,16 +69,16 @@
     "author_model": "Anthropic Claude",
     "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "（作者自審）承租人送出報修的提示壞掉（#1777）未修就併入，部署後驗收會一直是紅的，紅燈看久了沒人看。",
+      "frontline_opponent": "（作者自審）驗收腳本靠畫面文字與步驟走，產品畫面改版後腳本沒跟上會一直紅，紅燈看久了沒人看。",
       "extreme_edge_tester": "（作者自審）合約起租日固定是今天加 30 天，終止日落在第三期；期數少於 4 期時該項明確失敗。跨月、閏年由純函式測試涵蓋一部分。",
       "system_reality_checker": "（作者自審）合併前只在執行機內用模擬簽署跑過，沒有在示範站與點點簽沙盒跑過；示範站較慢，逾時值可能不夠。",
       "business_guardrail_auditor": "（作者自審）只用驗收專用組織的資料；repo 公開，紀錄只有 example.com 的示範帳號。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "合併時 #1777 還沒修",
-        "consequence_if_ignored": "部署後驗收失敗、自動部署回報失敗",
-        "options_ab_and_recommendation": "A（建議）：先修 #1777 再併這張。B：先併，接受紅燈直到修好。"
+        "concrete_case": "併入 dev 後產品畫面改了文字或步驟，驗收腳本沒跟著改",
+        "consequence_if_ignored": "部署後驗收假失敗、自動部署回報失敗",
+        "options_ab_and_recommendation": "A（建議）：失敗時先核對是畫面改版還是產品壞，改版就改腳本。B：把改版頻繁的步驟移出部署後驗收。"
       },
       {
         "concrete_case": "示範站回應比執行機慢，新步驟逾時",

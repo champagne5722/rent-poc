@@ -11,7 +11,7 @@
     {
       "item": "新步驟後通過（不攔截）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52285254151：11 項通過、1 項失敗（產品錯 #1777）"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53231600788：12 項全部通過（#1777 由 PR #1842 修好之後）"
     },
     {
       "item": "驗收腳本的單元測試",
@@ -45,12 +45,12 @@
     },
     {
       "ceo_requirement": "每一步有先失敗、後通過的證據",
-      "delivered_evidence": "執行 52284355443 與 52285254151；「承租人送出後看到已送出」只有失敗（#1777）",
-      "status": "honestly_limited"
+      "delivered_evidence": "先失敗：執行 52284355443（各步故意改壞）與 52285254151（「承租人送出後看到已送出」因 #1777 失敗）。後通過：執行 53231600788，12 項全過。皆在執行機內起站、模擬簽署",
+      "status": "pass"
     },
     {
       "ceo_requirement": "不改產品程式；發現產品錯就開票",
-      "delivered_evidence": "git diff origin/dev...HEAD 在 src/ 與 db/ 底下是 0 個檔；產品錯開了 #1777",
+      "delivered_evidence": "git diff origin/dev...HEAD 在 src/ 與 db/ 底下是 0 個檔；產品錯開了 #1777（已由 PR #1842 修好）",
       "status": "pass"
     }
   ],
