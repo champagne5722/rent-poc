@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { useTxDriver as installTxDriver } from '../pg/database';
-import { pgDriver } from '../pg/drivers';
-import { createPgTestDatabase, markCaseSourcedPg } from '../pg/pg-database-kit';
-import { newUlid } from '../pg/ulid';
-import { ownerTransactions } from './case-custodies-suite';
+import { openStaffEnvPg } from './removed-staff-env-kit';
 import { describeRemovedStaff } from './removed-staff-suite';
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -14,23 +10,6 @@ vi.mock('@/lib/current-request-context', async () => ({
 const adminUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
-  describeRemovedStaff('被移出組織的人', async () => {
-    const dbh = await createPgTestDatabase(adminUrl!, 3);
-    installTxDriver(pgDriver(dbh.pool));
-    return {
-      async freshOrgs() {
-        const [orgA, orgB] = [newUlid(), newUlid()];
-        await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A 組織'), ($2, 'B 組織')`, [orgA, orgB]);
-        return { orgA, orgB };
-      },
-      owner: async <T,>(sql: string, params?: unknown[]) => (await dbh.owner.query(sql, params)).rows as T[],
-      ownerTx: ownerTransactions(async (sql, params) => ({ rows: (await dbh.owner.query(sql, params)).rows })),
-      markSourced: (caseId) => markCaseSourcedPg(dbh.owner, caseId),
-      close: async () => {
-        installTxDriver(undefined);
-        await dbh.close();
-      },
-    };
-  });
+  describeRemovedStaff('被移出組織的人', () => openStaffEnvPg(adminUrl!));
   it('有連線資料庫', () => expect(adminUrl).toBeTruthy());
 });
