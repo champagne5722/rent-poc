@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import ListPage from '@/components/page/ListPage';
 import StatusTag from '@/components/StatusTag';
 import { ACCOUNT_LAST4_PATTERN, BANK_CODE_PATTERN, HOLDER_KIND_LABELS } from '@/lib/payment-accounts/input';
+import { MEMBER_NAME_MISSING } from '@/lib/member-name-text';
 import type { PaymentAccount } from '@/lib/payment-accounts/repository';
 import styles from './PaymentAccountList.module.css';
 
@@ -26,6 +27,7 @@ interface FormValues {
   holderKind: HolderKind;
   /** 持有人的 party，來自選單。持有人是「其他」時沒有。 */
   holderPartyId?: string;
+  /** 只有「其他」填。從選單挑的，姓名由伺服器決定，不送。 */
   holderName: string;
   bankCode?: string;
   accountLast4?: string;
@@ -60,7 +62,34 @@ interface HolderOption {
   displayName: string;
 }
 
-type HolderOptionsState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; options: HolderOption[]; selfPartyId: string | null };
+/** 有承租人或共同承租人還沒有姓名的案件：他們不在選單內，要先到案件成員補填（#1783）。 */
+interface MissingNameCase {
+  caseId: string;
+  title: string | null;
+  count: number;
+  href: string;
+}
+
+type HolderOptionsState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; options: HolderOption[]; selfPartyId: string | null; missingNames: MissingNameCase[] };
+
+/** 選單下方的說明：有人因為沒有姓名而不在選單時，列出要去補填的案件。 */
+export function HolderMissingNames({ cases }: { cases: readonly MissingNameCase[] }) {
+  if (cases.length === 0) return null;
+  return (
+    <span>
+      還沒填姓名的承租人與共同承租人不在選單內。填好之後就能選：
+      {cases.map((c, i) => (
+        <span key={c.caseId}>
+          {i > 0 && '、'}
+          <Typography.Link href={c.href}>{`${c.title ?? '案件'}（${c.count} 位）`}</Typography.Link>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 interface EditorProps {
   target: EditorTarget | null;
@@ -95,13 +124,13 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
           setHolders({ status: 'error' });
           return;
         }
-        const body = (await res.json()) as { data: HolderOption[]; selfPartyId: string | null };
+        const body = (await res.json()) as { data: HolderOption[]; selfPartyId: string | null; missingNames?: MissingNameCase[] };
         if (cancelled) return;
-        setHolders({ status: 'ready', options: body.data, selfPartyId: body.selfPartyId });
+        setHolders({ status: 'ready', options: body.data, selfPartyId: body.selfPartyId, missingNames: body.missingNames ?? [] });
         const current = form.getFieldsValue(['holderKind', 'holderPartyId']) as Pick<FormValues, 'holderKind' | 'holderPartyId'>;
         const self = body.data.find((o) => o.partyId === body.selfPartyId);
         if (isNew && self && current.holderKind !== 'other' && !current.holderPartyId) {
-          form.setFieldsValue({ holderPartyId: self.partyId, holderName: self.displayName });
+          form.setFieldsValue({ holderPartyId: self.partyId });
         }
       })
       .catch(() => {
@@ -112,14 +141,15 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
     };
   }, [isOpen, isNew, form]);
 
-  // 既有帳戶的持有人可能已不在清單內（例如離開組織）。把他補成選項，畫面才顯示名稱而不是 ID
+  // 帶入的持有人可能不在清單內（離開組織，或承租人還沒有姓名）。把他補成選項，畫面才顯示名稱而不是 ID
   const holderOptions = useMemo(() => {
     const options = (holders.status === 'ready' ? holders.options : []).map((o) => ({ value: o.partyId, label: o.displayName }));
-    if (account?.holderPartyId && !options.some((o) => o.value === account.holderPartyId)) {
-      options.unshift({ value: account.holderPartyId, label: account.holderName });
+    const current = target ? initialValues(target) : null;
+    if (current?.holderPartyId && !options.some((o) => o.value === current.holderPartyId)) {
+      options.unshift({ value: current.holderPartyId, label: current.holderName || MEMBER_NAME_MISSING });
     }
     return options;
-  }, [holders, account]);
+  }, [holders, target]);
 
   // 種類在「其他」與其他種類之間切換時，持有人欄位換一種填法，舊的值不留下來
   const onValuesChange = (changed: Partial<FormValues>) => {
@@ -130,7 +160,7 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
     }
     if (holders.status === 'ready' && !form.getFieldValue('holderPartyId')) {
       const self = holders.options.find((o) => o.partyId === holders.selfPartyId);
-      form.setFieldsValue({ holderPartyId: self?.partyId, holderName: self?.displayName ?? '' });
+      form.setFieldsValue({ holderPartyId: self?.partyId });
     }
   };
 
@@ -209,9 +239,17 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
                 validateStatus={holders.status === 'error' ? 'error' : undefined}
                 help={holders.status === 'error' ? '無法載入成員清單，請關閉後重新開啟' : undefined}
                 extra={
-                  holders.status === 'ready' && holderOptions.length === 0
-                    ? '目前沒有可選的成員。'
-                    : '只能選本組織的成員與案件成員。系統會替每位持有人保留一個現金收取帳戶。'
+                  <>
+                    {holders.status === 'ready' && holderOptions.length === 0
+                      ? '目前沒有可選的成員。'
+                      : '只能選本組織的成員與案件成員。系統會替每位持有人保留一個現金收取帳戶。'}
+                    {holders.status === 'ready' && holders.missingNames.length > 0 && (
+                      <>
+                        <br />
+                        <HolderMissingNames cases={holders.missingNames} />
+                      </>
+                    )}
+                  </>
                 }
               >
                 <Select
@@ -221,15 +259,7 @@ function AccountEditor({ target, onClose, onSaved, onDeactivateAndAdd }: EditorP
                   disabled={locked}
                   options={holderOptions}
                   notFoundContent="沒有符合的成員"
-                  onChange={(_value, option) => {
-                    const picked = Array.isArray(option) ? option[0] : option;
-                    form.setFieldsValue({ holderName: typeof picked?.label === 'string' ? picked.label : '' });
-                  }}
                 />
-              </Form.Item>
-              {/* 持有人名稱跟著選單走，不另外輸入 */}
-              <Form.Item name="holderName" hidden>
-                <Input />
               </Form.Item>
             </>
           )}
@@ -368,7 +398,7 @@ function PaymentAccountListInner({ items }: PaymentAccountListProps) {
               render: (_, a) => (
                 <Flex align="center" gap="small">
                   <Tag>{HOLDER_KIND_LABELS[a.holderKind]}</Tag>
-                  <span>{a.holderName}</span>
+                  <span>{a.holderName || MEMBER_NAME_MISSING}</span>
                 </Flex>
               ),
             },

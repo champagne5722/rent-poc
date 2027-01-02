@@ -189,7 +189,7 @@ describe('toTenantCertificateStatus', () => {
     const status = toTenantCertificateStatus(
       certificateRow({ state: 'completed', kind: 'move_out', sentAt: '2026-12-01T02:00:00.000Z', completedAt: '2026-12-02T02:00:00.000Z', ruleId: 'RULE-SECRET', ruleVersion: 3, generatedByPartyId: STAFF }),
     );
-    expect(Object.keys(status).sort()).toEqual(['completedAt', 'contentIntact', 'id', 'inspectionId', 'kind', 'lapseReason', 'lapsedAt', 'sentAt', 'state']);
+    expect(Object.keys(status).sort()).toEqual(['canDownload', 'completedAt', 'contentIntact', 'id', 'inspectionId', 'kind', 'lapseReason', 'lapsedAt', 'sentAt', 'state']);
     expect(status).toMatchObject({ state: 'completed', kind: 'move_out', contentIntact: true, completedAt: '2026-12-02T02:00:00.000Z' });
     const text = JSON.stringify(status);
     for (const secret of [STAFF, 'RULE-SECRET', '"content"', 'contentSha256', 'ruleId', 'generatedByPartyId', 'caseId']) expect(text).not.toContain(secret);

@@ -162,12 +162,12 @@ describe('員工', () => {
     await expect(db.query(`INSERT INTO control.ops_staff_roles (staff_id, role_id) VALUES ($1, $2)`, [staffId, role('審核人員').id])).rejects.toThrow(/duplicate|unique/i);
   });
 
-  it('員工姓名連到 party 記錄', async () => {
+  it('員工姓名連到 party 記錄：帳號名稱一律由 email 推導，網站的連線寫入別的名稱會被換掉（migration 0611）', async () => {
     await addStaff('name@example.com', '王小明', dept('資訊部').id, [role('系統管理員').id]);
     const r = await rows<{ display_name: string; email: string }>(
       `SELECT p.display_name, p.email FROM control.ops_staff s JOIN control.users u ON u.id = s.user_id JOIN control.parties p ON p.id = u.party_id`,
     );
-    expect(r).toEqual([{ display_name: '王小明', email: 'name@example.com' }]);
+    expect(r).toEqual([{ display_name: 'name', email: 'name@example.com' }]);
   });
 
   it('停用保留資料：狀態與停用時間改變，員工列與角色對應都在', async () => {

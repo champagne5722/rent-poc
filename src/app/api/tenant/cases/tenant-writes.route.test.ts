@@ -151,7 +151,8 @@ describe('POST /api/tenant/cases/[id]/repairs：報修', () => {
       caseId,
       kind: 'repair',
       state: 'reported',
-      reporterName: '承租人1',
+      // 承租人端不給主辦組織填的姓名（#1783）：自己是帳號名稱，合約完成後是合約上的姓名
+      reporterName: 'lessee1',
       reporterRelation: 'lessee',
       reportedByMe: true,
       reportChannel: 'platform',
@@ -349,7 +350,7 @@ describe('GET /api/tenant/cases/[id]/repairs：讀取與白名單', () => {
     const one = await tenantRepair(getReq(), repairCtx(caseId, repairId));
     expect(one.status).toBe(200);
     const view = (await json(one)).data;
-    expect(view.record).toMatchObject({ id: repairId, reporterName: '承租人1', reportedByMe: false });
+    expect(view.record).toMatchObject({ id: repairId, reporterName: '沒有權限看姓名', reportedByMe: false });
     expect(JSON.stringify(view)).not.toContain('內部：');
     expect(Object.keys(view).sort()).toEqual(['photos', 'record']);
   });
@@ -429,7 +430,7 @@ describe('點交：承租人端回應的白名單', () => {
       ['caseId', 'confirmedAt', 'createdAt', 'deemedCompletedAt', 'deemedNoticeId', 'id', 'inspectedOn', 'kind', 'meters', 'note', 'rows', 'state', 'submittedAt'].sort(),
     );
     expect(Object.keys(view.demand).sort()).toEqual(['deadlinePassed', 'latestDeadlineOn', 'notices']);
-    expect(view.confirmations).toEqual([{ partyName: '承租人1', relation: 'lessee', confirmedAt: expect.any(String), isMe: false }]);
+    expect(view.confirmations).toEqual([{ partyName: '沒有權限看姓名', relation: 'lessee', confirmedAt: expect.any(String), isMe: false }]);
     for (const text of [JSON.stringify(list), JSON.stringify(confirmed)]) {
       expect(text).not.toMatch(/createdByPartyId|partyId|canDeemCompleted/);
       expect(text).not.toContain(lessees['a@example.com']);
@@ -465,7 +466,7 @@ describe('POST /api/tenant/cases/[id]/inspections/[inspectionId]/supplements：i
     expect(res.status).toBe(201);
     const body = await json(res);
     expect(Object.keys(body.data).sort()).toEqual(['photos', 'supplement']);
-    expect(body.data.supplement).toMatchObject({ authorSide: 'lessee_side', stance: 'note', body: '結算期間補充', authorName: '承租人1' });
+    expect(body.data.supplement).toMatchObject({ authorSide: 'lessee_side', stance: 'note', body: '結算期間補充', authorName: 'lessee1' });
     expect(Object.keys(body.data.supplement).sort()).toEqual(['authorName', 'authorSide', 'body', 'createdAt', 'id', 'recordId', 'stance']);
     expect(await auditActions('inspection')).toContain('inspection.supplement');
   });

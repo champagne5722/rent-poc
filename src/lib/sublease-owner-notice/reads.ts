@@ -51,7 +51,7 @@ export interface SubleaseOwnerNoticeStatus {
   channel: SubleaseNotice['channel'] | null;
   /** 通知屋主的節點已完成：至少有一封已經寄出，或業者已記錄系統外的書面通知。 */
   notified: boolean;
-  /** 案件現在有沒有有效的 owner 成員。 */
+  /** 案件現在有沒有有效、而且算數的 owner 成員（migration 0610）。 */
   hasOwner: boolean;
   /**
    * 屋主的帳號有沒有可寄的 email（recipient.ts）。沒有時系統不寄 email，只提醒業者去通知，補寄按鈕不出現。
@@ -86,9 +86,8 @@ interface NoticeRow {
  * 查詢限定案件屬於目前組織。不是轉租案件、別的組織的案件、不存在，一律回 `applicable: false` 與空陣列。
  */
 export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, now: Date = new Date()): Promise<SubleaseOwnerNoticeStatus> {
-  const { rows } = await tx.query<{ completed_on: string | null; has_owner: boolean }>(
-    `SELECT to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on,
-            EXISTS (SELECT 1 FROM org.case_members m WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND m.valid_period @> now()) AS has_owner
+  const { rows } = await tx.query<{ completed_on: string | null }>(
+    `SELECT to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on
        FROM org.cases k
        JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id) AND c.org_id = k.org_id AND c.case_id = k.id
                            AND c.contract_type = 'sublease' AND c.status = 'completed'
@@ -130,9 +129,9 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, no
   );
   const externalRecord = await getExternalNoticeRecord(tx, caseId);
   const sentOn = notices.flatMap((n) => (n.sentAt ? [taipeiDateOf(new Date(n.sentAt))] : [])).sort()[0];
-  // 收件人與實際寄送（queue.ts）取同一個函式，兩邊不會對「誰收信」有不同答案
+  // 有沒有屋主、收件人是誰，與實際寄送（queue.ts）取同一個函式，兩邊不會對「誰收信」有不同答案。離開組織、不再算數的列不算
   const owner = await findActiveMemberIdentity(tx, caseId, 'owner');
-  const ownerCanReceiveEmail = head.has_owner && owner !== null && isMailableOwnerEmail(owner.email);
+  const ownerCanReceiveEmail = owner !== null && isMailableOwnerEmail(owner.email);
   // 包租契約書寫明雙方同意以契約所載的電子郵件信箱通知，所以屋主收得到 email 時就能用電子方式（電子簽章法第 5 條）
   const duty = deriveSubleaseNotice(
     { effectiveOn: head.completed_on, notifiedOn: externalRecord?.notifiedOn ?? sentOn ?? null, lessorAcceptsElectronic: ownerCanReceiveEmail },
@@ -146,7 +145,7 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, no
     state: duty?.state ?? null,
     channel: duty?.channel ?? null,
     notified: duty?.state === 'done',
-    hasOwner: head.has_owner,
+    hasOwner: owner !== null,
     ownerCanReceiveEmail,
     resendRecipient: ownerCanReceiveEmail && owner ? owner.email : null,
     externalRecord,

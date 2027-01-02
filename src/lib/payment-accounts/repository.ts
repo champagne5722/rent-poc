@@ -14,6 +14,8 @@ import type { PaymentAccountInput } from './input';
 //   （route 取目前登入者），other 沒有 party，以姓名識別。
 //   新寫入的 party 必須在本組織的成員或案件成員清單內（holder-candidates），不在時回 holder_not_allowed，
 //   不存在的 party 與別的組織的 party 回應相同。資料庫另有 holder_party_id 到 control.parties 的外鍵。
+// - 持有人的姓名：有 party 的不存在帳戶裡，讀取時問 org.org_party_name，和持有人選單同一個來源（migration 0611）。
+//   只有 other 的姓名存在 holder_name，是這個組織自己打的。
 // - 每位持有人一個現金收取帳戶：登錄與修改時，同交易補上持有人缺的那一個。
 // - 有分錄引用後，持有人與遮罩識別不得修改。這裡先檢查回 locked，資料庫觸發器是最後一道防線。
 //   案件換手後，前一手看不到分錄，換手時的鎖定記在 locked_at_handover（#1593，migration 0532）。
@@ -38,6 +40,7 @@ export interface PaymentAccount {
   name: string;
   holderKind: HolderKind;
   holderPartyId: string | null;
+  /** 顯示用。持有人是承租人或共同承租人、主辦組織還沒填姓名時是空字串，畫面顯示「未填姓名」。 */
   holderName: string;
   /** 現金收取。介面標示「現金收取」，沒有銀行欄位。 */
   isCash: boolean;
@@ -54,7 +57,8 @@ const OWN_ACCOUNT = `COALESCE(registered_by_org_id, org_id) = COALESCE(nullif(cu
 
 // locked 的子查詢走 ledger_entries (org_id, account) 索引。RLS 讓它只看得到本組織的分錄
 const SELECT_ACCOUNTS = `
-  SELECT a.id, a.name, a.holder_kind, a.holder_party_id, a.holder_name, a.account_kind, a.bank_code,
+  SELECT a.id, a.name, a.holder_kind, a.holder_party_id,
+         CASE WHEN a.holder_party_id IS NULL THEN a.holder_name ELSE org.org_party_name(a.holder_party_id) END AS holder_name, a.account_kind, a.bank_code,
          a.account_last4, a.created_at, a.deactivated_at,
          a.locked_at_handover
            OR EXISTS (SELECT 1 FROM org.ledger_entries e WHERE e.org_id = a.org_id AND e.account = 'asset.bank.' || a.id) AS locked
@@ -87,12 +91,18 @@ export async function getPaymentAccount(tx: OrgTx, id: string): Promise<PaymentA
   return rows[0] ? toAccount(rows[0]) : null;
 }
 
-/** 持有人。以種類加 party 識別，other 沒有 party，改以姓名識別。 */
+/** 持有人。以種類加 party 識別，other 沒有 party，改以姓名識別。有 party 時不帶姓名（name 是 null）。 */
 interface Holder {
   kind: HolderKind;
   partyId: string | null;
-  name: string;
+  name: string | null;
 }
+
+const holderOf = (input: PaymentAccountInput, partyId: string | null): Holder => ({
+  kind: input.holderKind,
+  partyId,
+  name: partyId === null ? (input.holderName ?? null) : null,
+});
 
 /** 持有人 party：other 一律沒有，其餘必須有。 */
 function resolveParty(kind: HolderKind, partyId: string | null | undefined): string | null | 'missing' {
@@ -119,20 +129,20 @@ async function activeCashAccountId(tx: OrgTx, holder: Holder): Promise<string | 
 
 async function insertAccount(
   tx: OrgTx,
-  fields: { name: string; holderKind: HolderKind; holderPartyId: string | null; holderName: string; cash: boolean; bankCode: string | null; accountLast4: string | null },
+  fields: { name: string; holder: Holder; cash: boolean; bankCode: string | null; accountLast4: string | null },
 ): Promise<string> {
   const id = newUlid();
   await tx.query(
     `INSERT INTO org.payment_accounts
        (id, org_id, name, holder_kind, holder_party_id, holder_name, account_kind, bank_code, account_last4)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8)`,
-    [id, fields.name, fields.holderKind, fields.holderPartyId, fields.holderName, fields.cash ? 'cash' : 'general', fields.bankCode, fields.accountLast4],
+    [id, fields.name, fields.holder.kind, fields.holder.partyId, fields.holder.name, fields.cash ? 'cash' : 'general', fields.bankCode, fields.accountLast4],
   );
   await appendAudit(tx, {
     action: 'payment_account.register',
     object: { type: 'payment_account', id },
     // 不放姓名與銀行識別：canonical 寫入後刪不掉（ADR-0019 決議 5）
-    payload: { holder_kind: fields.holderKind, method: methodOf(fields.cash ? 'cash' : 'general') },
+    payload: { holder_kind: fields.holder.kind, method: methodOf(fields.cash ? 'cash' : 'general') },
   });
   return id;
 }
@@ -140,12 +150,11 @@ async function insertAccount(
 /** 持有人沒有啟用中的現金收取帳戶時補一個。回傳新帳戶 ID，已經有則回 null。 */
 async function ensureCashAccount(tx: OrgTx, holder: Holder): Promise<string | null> {
   if (await activeCashAccountId(tx, holder)) return null;
+  const name = holder.name ?? (await tx.query<{ name: string }>('SELECT org.org_party_name($1) AS name', [holder.partyId])).rows[0].name;
   return insertAccount(tx, {
-    // 名稱上限 60 字，持有人名稱最長 60 字，所以截短再加後綴
-    name: `${holder.name.slice(0, 50)} 現金收取`,
-    holderKind: holder.kind,
-    holderPartyId: holder.partyId,
-    holderName: holder.name,
+    // 名稱上限 60 字，持有人名稱最長 60 字，所以截短再加後綴。沒有姓名時只有「現金收取」（同 migration 0611）
+    name: `${name.slice(0, 50)} 現金收取`.trim(),
+    holder,
     cash: true,
     bankCode: null,
     accountLast4: null,
@@ -171,15 +180,13 @@ export async function registerPaymentAccount(
   if (party !== null && !(await isHolderCandidate(tx, party))) return { ok: false, error: 'holder_not_allowed' };
 
   const cash = input.method === 'cash';
-  const holder: Holder = { kind: input.holderKind, partyId: party, name: input.holderName };
+  const holder = holderOf(input, party);
   if (cash && (await activeCashAccountId(tx, holder))) {
     return { ok: false, error: 'cash_exists' };
   }
   const id = await insertAccount(tx, {
     name: input.name,
-    holderKind: input.holderKind,
-    holderPartyId: party,
-    holderName: input.holderName,
+    holder,
     cash,
     bankCode: input.bankCode,
     accountLast4: input.accountLast4,
@@ -218,12 +225,12 @@ export async function updatePaymentAccount(
     return { ok: false, error: 'holder_not_allowed' };
   }
 
-  const holderChanged =
-    input.holderKind !== before.holder_kind || input.holderName !== before.holder_name || party !== before.holder_party_id;
+  const holder = holderOf(input, party);
+  const nameBefore = before.holder_party_id === null ? before.holder_name : null;
+  const holderChanged = holder.kind !== before.holder_kind || holder.name !== nameBefore || party !== before.holder_party_id;
   const maskChanged = input.bankCode !== before.bank_code || input.accountLast4 !== before.account_last4;
   if ((holderChanged || maskChanged) && before.locked) return { ok: false, error: 'locked' };
 
-  const holder: Holder = { kind: input.holderKind, partyId: party, name: input.holderName };
   if (holderChanged && before.account_kind === 'cash') {
     const existing = await activeCashAccountId(tx, holder);
     if (existing && existing !== id) return { ok: false, error: 'cash_exists' };
@@ -234,7 +241,8 @@ export async function updatePaymentAccount(
     [
       ['name', input.name, before.name],
       ['holder_kind', input.holderKind, before.holder_kind],
-      ['holder_name', input.holderName, before.holder_name],
+      ['holder_party_id', party, before.holder_party_id],
+      ['holder_name', holder.name, nameBefore],
       ['bank_code', input.bankCode, before.bank_code],
       ['account_last4', input.accountLast4, before.account_last4],
     ] as const
@@ -242,13 +250,13 @@ export async function updatePaymentAccount(
     .filter(([, next, current]) => next !== current)
     .map(([field]) => field);
 
-  if (changed.length === 0 && !holderChanged) return { ok: true };
+  if (changed.length === 0) return { ok: true };
 
   await tx.query(
     `UPDATE org.payment_accounts
         SET name = $2, holder_kind = $3, holder_party_id = $4, holder_name = $5, bank_code = $6, account_last4 = $7
       WHERE id = $1`,
-    [id, input.name, input.holderKind, party, input.holderName, input.bankCode, input.accountLast4],
+    [id, input.name, holder.kind, party, holder.name, input.bankCode, input.accountLast4],
   );
   if (holderChanged && before.account_kind !== 'cash') await ensureCashAccount(tx, holder);
   await appendAudit(tx, { action: 'payment_account.update', object: { type: 'payment_account', id }, payload: { changed } });
