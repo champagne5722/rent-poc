@@ -1,6 +1,6 @@
 import { withCaseMemberTx } from '../case-store';
 import { isTenantRelation } from '../cases';
-import { listCertificates, toCertificateView } from '../inspection-certificates';
+import { certificateViewer, listCertificates } from '../inspection-certificates';
 import { listInspectionsForLessee } from '../inspection-records';
 import type { PartyRequestContext } from './service';
 import { toTenantCertificateStatus, toTenantInspectionView, type TenantCertificateStatus, type TenantInspectionView } from './views';
@@ -25,7 +25,8 @@ export async function loadTenantInspectionTab(rc: PartyRequestContext, caseId: s
   const certificates = await withCaseMemberTx(rc, { caseId, action: 'inspection_certificate.read' }, async (tx) => {
     // 承租人端只服務承租人與共同承租人，與 /api/tenant/cases/[id]/inspection-certificates 相同
     if (!tx.relations.some(isTenantRelation)) return [];
-    return (await listCertificates(tx, tx.caseId, 'lessee')).map((c) => toTenantCertificateStatus(toCertificateView(c)));
+    const view = await certificateViewer(tx);
+    return (await listCertificates(tx, tx.caseId, 'lessee')).map((c) => toTenantCertificateStatus(view(c)));
   });
   return { inspections, certificates };
 }
