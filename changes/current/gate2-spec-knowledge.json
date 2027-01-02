@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1791-CO-OWNER-OCCUPANCY-DECISION",
-  "spec_summary": "只改文件：新增 ADR-0127；ADR-0028、ADR-0031、ADR-0093 檔頭各加一則修訂註記；對照表新增 I37，缺口指到實作票 #1790；#1772 交件檔記的錯誤結轉到出錯紀錄。",
+  "spec_summary": "只改文件：新增 ADR-0127；ADR-0028、ADR-0031、ADR-0093 檔頭各加一則修訂註記；對照表新增 I37，缺口指到實作票 #1790。",
   "out_of_scope": [
     "程式、資料庫與畫面",
     "改規格與票的本文",
@@ -21,7 +21,7 @@
     {
       "module": "changes",
       "status": "modify",
-      "conflict_notes": "交件檔換成這一張；更早幾張記的錯誤 dev 都已結轉；這張只結轉 #1772 交件檔的 PE-RENT-081。"
+      "conflict_notes": "交件檔換成這一張；前幾張記的錯誤 dev 都已結轉，這張沒有改出錯紀錄。"
     },
     {
       "module": "GLOSSARY.md",
