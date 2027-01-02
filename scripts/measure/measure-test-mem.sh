@@ -21,4 +21,4 @@ for f in $list; do
   pg=$(grep -lE "pglite|PGlite|route-test-kit|setupRouteDb|pg-test-kit|createTestDb|testDb" "$f" >/dev/null 2>&1 && echo 1 || echo 0)
   echo "$peak,$(( $(date +%s)-t0 )),${tests:-0},$pg,$f" >> "$OUT"
 done
-# 注意：測試數欄位為 0 或 1 時，先看 $LOG，量測不檢查測試是否失敗。
+# 注意：測試數欄位為 0 或 1 時，先看 ${LOG}，量測不檢查測試是否失敗。

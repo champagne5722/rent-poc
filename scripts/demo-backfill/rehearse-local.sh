@@ -59,7 +59,7 @@ banner() { echo; echo "################ $* ################"; }
 stats() { curl -s "http://127.0.0.1:$DS_PORT/__stats"; }
 quiet() { grep -v 'mailer:log\|^平台已比對\|^$'; }
 
-banner "準備：舊版程式（$OLD_SEED_REF）、假的點點簽沙盒"
+banner "準備：舊版程式（${OLD_SEED_REF}）、假的點點簽沙盒"
 OLD_SEED_ROOT="$WORK/old"
 export OLD_SEED_ROOT
 mkdir -p "$OLD_SEED_ROOT"
