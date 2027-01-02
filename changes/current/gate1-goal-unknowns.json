@@ -24,19 +24,20 @@
   "p2_direction": {
     "restated_problem": "將 src/components/AppShell.tsx 的 MessageHost 移至最外層統一包住全部路由分支（含 /tenant、/owner、/rent、登入與公開連結頁、官方外框頁與後台外殼），並新增守門測試 src/components/AppShell.message-host.guard.test.ts 防止日後新增使用 App.useApp() 的頁面缺少容器。",
     "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": []
+    "unasked_assumptions_treated_as_decided": [],
+    "conversation_alignment_basis": "使用者沒有看過這張。依據是使用者 2026-12-28「把第一版資產管理屋主流程都做完」與同日的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張讓畫面照手冊已經寫的行為運作。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Claude Opus 5.6"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": ""
+      "reviewer_model": "Claude Opus 5.6"
     },
     "new_flow_usability": {
       "touched": false,
@@ -54,7 +55,7 @@
   "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "Google gemini-4-neon",
-    "reviewer_model": "",
+    "reviewer_model": "Claude Opus 5.6",
     "four_roles": {
       "frontline_opponent": "如果只在 /tenant 單獨補包 AntApp，/owner 與其他非主後台外殼分支日後新增未自包 AntApp 的元件仍會踩同一個坑；因此必須在 AppShell 統一由最外層 MessageHost 涵蓋全部分支，並以守門測試遍歷全部 src/app 路由實測 App.useApp()。",
       "extreme_edge_tester": "需確認把 MessageHost 提至 AppShell 最外層後，不會破壞 AdminShell 的 flex／捲動結構（div.messageHost 維持 display: contents）、不會干擾 /rent 前台的 CSS 隔離測試，也不會與既有局部自包 AntApp 的元件（如 TenantInspectionPanel 點交確認、CaseDetail）衝突。",
@@ -73,7 +74,7 @@
         "options_ab_and_recommendation": "選項 A（採用）：不改動既有元件的局部 AntApp，直接於真實瀏覽器實測承租人確認點交改前與改後流程並留存截圖，確認提示與狀態更新完全正常。選項 B：一併移除所有 17 個元件的局部 AntApp。選項 B 改動面過大且可能影響依賴 .ant-app 的既有關聯測試（如 OwnerShell.case-detail.test.ts），建議採用 A。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "審查者補了三個情境：報修成功但重讀失敗、伺服器已建立而回應中斷後重送、後台舊頁的外觀比對。前兩個是既有行為，寫進缺口；第三個只有文字色由固定值改成框架的前景色。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1842#issuecomment-8295761003"
   }
 }
