@@ -514,15 +514,16 @@ export async function receiptFlow({ page, api, caseId, today }) {
   await dialog.getByLabel(UI.ledger.amount).fill('1000');
   // 讀表單預填日並加 2 天，避免跨台北午夜 00:00 競態造成「今天 + 1」變成新一天
   const prefilledDate = (await dialog.getByLabel(UI.ledger.valueDate).inputValue()) || today;
-  await dialog.getByLabel(UI.ledger.valueDate).fill(addDays(prefilledDate, 2));
+  const futureDate = addDays(prefilledDate, 2);
+  await dialog.getByLabel(UI.ledger.valueDate).fill(futureDate);
   await dialog.getByRole('button', exact(UI.ledger.submit)).click();
   await dialog.getByText(UI.ledger.futureDate).first().waitFor({ timeout: 10_000 }).catch(() => {
-    throw new Error('入帳日填未來日期沒有被擋下');
+    throw new Error(`入帳日填未來日期（${futureDate}）沒有被擋下`);
   });
-  must((await page.getByRole('alertdialog').count()) === 0, '入帳日填未來日期仍跳出確認視窗');
+  must((await page.getByRole('alertdialog').count()) === 0, `入帳日填未來日期（${futureDate}）仍跳出確認視窗`);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached', timeout: 10_000 });
-  must((await receiptCount(page)) === 1, '入帳日填未來日期後，入帳紀錄多了一筆');
+  must((await receiptCount(page)) === 1, `入帳日填未來日期（${futureDate}）後，入帳紀錄多了一筆`);
 
   const [p1, p2] = before;
   const plan = partialReceipts(p1.amount, p2.amount);
@@ -540,7 +541,7 @@ export async function receiptFlow({ page, api, caseId, today }) {
   );
   must(now.slice(2).every((p) => p.status === UI.ledger.unpaid), '第三期以後不是未入帳');
   must((await receiptCount(page)) === 3, '入帳紀錄不是 3 筆');
-  return { detail: `押金 ${money(agreed)} 收足不沖租金；租金分兩筆後第一期收足、第二期差 ${money(plan.secondShort)}；入帳日填明天被擋下` };
+  return { detail: `押金 ${money(agreed)} 收足不沖租金；租金分兩筆後第一期收足、第二期差 ${money(plan.secondShort)}；入帳日填未來日期（${futureDate}）被擋下` };
 }
 
 // ---- 退租（F06-C05、F06-C03） ----
@@ -717,24 +718,34 @@ export const CHECKS = {
 
 /**
  * 租期五件事（F05-C04、F06-C02、F06-C03、F06-C04、F06-C05）這次沒涵蓋或只驗一部分的例子，
- * 與 docs/deployment.md「部署後驗收」逐條對應；驗收摘要印出這個數量，避免把「全部通過」讀成全部例子都做得到。
+ * 逐條核對 docs/decisions/register.json 與產品程式，分成「做好了、這次沒驗」（not_verified）與「產品還沒做」（not_built），
+ * 與 docs/deployment.md「部署後驗收」逐條對應；驗收摘要分兩個數字印出，避免把全部通過讀成全部例子都做得到，也避免把已做好項目誤寫成還沒做。
  */
 export const UNCOVERED_LEASE_EXAMPLES = [
-  { id: 'F05-C04 E03', title: '承租人按「沒簽過」，合約變拒簽不生效', partial: false, ticket: null, note: '還沒開票（#1774 僅涵蓋 F05-C03 紙本確認，未涵蓋拒簽）' },
-  { id: 'F06-C04 E03', title: '過了寬限期才把這一期標成逾期', partial: false, ticket: 223, note: '逾期標示尚未實作（國定假日順延見 #1795）' },
-  { id: 'F06-C04 E04', title: '押金登錄超過約定金額被擋下', partial: false, ticket: 1721, note: '超額押金擋下尚未實作' },
-  { id: 'F06-C04 E06', title: '逾期時屋主能記催告，紀錄不能改', partial: false, ticket: 223, note: '催告紀錄尚未實作' },
-  { id: 'F06-C05 E04', title: '點交送出後取消退租要每個人同意', partial: false, ticket: 1602, note: '點交送出後目前仍允許自行取消' },
-  { id: 'F06-C03 E02', title: '提前終止後取消之後的應收，帳只算一次', partial: true, ticket: 1721, note: '只驗未入帳期別取消，未驗預繳租金後提前終止釋出預收租金' },
-  { id: 'F06-C03 E03', title: '提早搬走時租金與押金結清算得對', partial: false, ticket: 1769, note: '結清算式與畫面尚未實作' },
-  { id: 'F06-C03 E04', title: '沒先通知就任意終止最多賠一個月', partial: false, ticket: 1769, note: '任意終止賠償上限計算與畫面尚未實作（通知見 #1603）' },
+  { id: 'F05-C04 E03', title: '承租人按「沒簽過」，合約變拒簽不生效', status: 'not_verified', partial: false, ticket: null, note: '後端已做好、這次沒從畫面走（還沒開票；#1774 僅涵蓋 F05-C03 紙本確認，未涵蓋拒簽）' },
+  { id: 'F06-C04 E04', title: '押金登錄超過約定金額被擋下', status: 'not_verified', partial: false, ticket: 1746, note: '產品已擋下，這次沒從畫面驗（見 register.json I25）' },
+  { id: 'F06-C03 E02', title: '提前終止後取消之後的應收，帳只算一次', status: 'not_verified', partial: true, ticket: 1784, note: '預收釋出已做好（#1784），這次只驗未入帳期別取消、未從畫面驗預繳租金後釋出預收' },
+  { id: 'F06-C04 E03', title: '過了寬限期才把這一期標成逾期', status: 'not_built', partial: false, ticket: 223, note: '產品還沒做：逾期判定與寬限天數尚未實作（國定假日順延見 #1795，見 register.json I27、I40）' },
+  { id: 'F06-C04 E06', title: '逾期時屋主能記催告，紀錄不能改', status: 'not_built', partial: false, ticket: 223, note: '產品還沒做：欠租催告紀錄尚未實作（見 register.json I27、I28）' },
+  { id: 'F06-C05 E04', title: '點交送出後取消退租要每個人同意', status: 'not_built', partial: false, ticket: 1602, note: '產品還沒做：點交送出後目前仍允許出租方自行取消（見 register.json S03、I30）' },
+  { id: 'F06-C03 E03', title: '提早搬走時租金與押金結清算得對', status: 'not_built', partial: false, ticket: 1769, note: '產品還沒做：押金與當月租金結清算式與畫面尚未實作（見 register.json I22、I23、I42）' },
+  { id: 'F06-C03 E04', title: '沒先通知就任意終止最多賠一個月', status: 'not_built', partial: false, ticket: 1603, note: '產品還沒做：依約任意終止通知不足一個月與賠償上限提醒尚未併入（以 #1603 為主，結清計算另見 #1769，見 register.json S26、I31）' },
 ];
+
+/** 依狀態彙總未涵蓋例子數量：做好了、這次沒驗 vs 產品還沒做。 */
+export function uncoveredCounts(examples = UNCOVERED_LEASE_EXAMPLES) {
+  return {
+    notVerified: examples.filter((e) => e.status === 'not_verified').length,
+    notBuilt: examples.filter((e) => e.status === 'not_built').length,
+  };
+}
 
 const fakeJson = (status, body = '{"data":{}}') => (route) => route.fulfill({ status, contentType: 'application/json', body });
 
 /**
- * 每個流程的「故意弄壞」條件（供本機／CI 故意弄壞執行與單元測試守門共用）：
- * 每一條流程（畫面送簽＋11 項租期檢查）至少要有一個會讓該項失敗的攔截條件，少一個測試就會紅。
+ * 每個流程的「故意弄壞」條件清單（供本機／CI 故意弄壞執行使用）：
+ * 單元測試只守這份清單齊全（畫面送簽＋11 項租期檢查各有至少一個條件，且路徑對應到現有 API 檔），
+ * 不在單元測試內實跑瀏覽器流程；各流程遇到條件時真的會失敗，仍由本機／CI 實際執行故意弄壞模式驗證。
  * during（選填）：攔截發生的步驟名稱；省略時等同 check。
  */
 export const LEASE_FAULTS = [

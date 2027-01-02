@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { isPdf, runCheck } from './demo-acceptance-core.mjs';
-import { ACCEPTANCE_NO_CASE, addDays, CHECKS, daysInMonth, depositBlock, inspectionOf, LEASE_FAULTS, moveInFlow, parseMoney, partialReceipts, periodMismatch, periodRow, periodsAfterCancel, prorateRent, registerLeaseChecks, repairRecords, SEND_ON_SCREEN_CHECK, sendOnScreen, taipeiToday, tenantFeedbackFlow, terminationDateOf, UI, UNCOVERED_LEASE_EXAMPLES, waitUntil } from './demo-acceptance-lifecycle.mjs';
+import { ACCEPTANCE_NO_CASE, addDays, CHECKS, daysInMonth, depositBlock, inspectionOf, LEASE_FAULTS, moveInFlow, parseMoney, partialReceipts, periodMismatch, periodRow, periodsAfterCancel, prorateRent, registerLeaseChecks, repairRecords, SEND_ON_SCREEN_CHECK, sendOnScreen, taipeiToday, tenantFeedbackFlow, terminationDateOf, UI, UNCOVERED_LEASE_EXAMPLES, uncoveredCounts, waitUntil } from './demo-acceptance-lifecycle.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 
@@ -384,7 +384,7 @@ test('送簽守門：demo-acceptance.mjs 一定經畫面 sendOnScreen 送簽，�
   assert.ok(at('waitForResponse') >= 0);
 });
 
-test('故意弄壞條件守門：畫面送簽與 11 項租期流程各自至少有一個會讓它失敗的條件，少一個就紅', async () => {
+test('故意弄壞條件清單守門：畫面送簽與 11 項租期流程各自至少登記一個條件且對應現有 API（只守清單，不取代實際執行驗證流程會失敗）', async () => {
   const allTargets = [SEND_ON_SCREEN_CHECK, ...REQUIRED_LEASE_CHECKS];
   const covered = new Set(LEASE_FAULTS.map((f) => f.check));
   for (const target of allTargets) {
@@ -411,7 +411,7 @@ test('故意弄壞條件守門：畫面送簽與 11 項租期流程各自至少�
     assert.ok(existsSync(routeFile), `${f.check} 的攔截路徑找不到對應的 API 檔：${routeFile}`);
   }
 
-  // 驗證幾個關鍵的故意弄壞處理函式真的會產出會被斷言抓到的壞回應
+  // 抽驗三個條件處理函式的回應格式（只驗條件本身，各流程是否真會失敗由本機／CI 故意弄壞執行驗證）
   const pdfFault = LEASE_FAULTS.find((f) => f.check === CHECKS.pdf);
   let pdfFulfilled = null;
   await pdfFault.handle({ fulfill: (arg) => { pdfFulfilled = arg; } });
@@ -436,16 +436,29 @@ test('故意弄壞條件守門：畫面送簽與 11 項租期流程各自至少�
   assert.equal(fbFulfilled.status, 500);
 });
 
-test('沒涵蓋例子與摘要同步：8 個例子都寫在 docs/deployment.md，且主腳本把數量傳給 renderSummary', () => {
-  const expectedIds = ['F05-C04 E03', 'F06-C04 E03', 'F06-C04 E04', 'F06-C04 E06', 'F06-C05 E04', 'F06-C03 E02', 'F06-C03 E03', 'F06-C03 E04'];
+test('沒涵蓋例子與摘要同步：8 個例子分「做好了、這次沒驗」與「產品還沒做」，與 docs/deployment.md 一致且兩個數字傳給 renderSummary', () => {
+  const expectedIds = ['F05-C04 E03', 'F06-C04 E04', 'F06-C03 E02', 'F06-C04 E03', 'F06-C04 E06', 'F06-C05 E04', 'F06-C03 E03', 'F06-C03 E04'];
   assert.deepEqual(UNCOVERED_LEASE_EXAMPLES.map((e) => e.id), expectedIds);
+  for (const ex of UNCOVERED_LEASE_EXAMPLES) {
+    assert.ok(['not_verified', 'not_built'].includes(ex.status), `${ex.id} 缺少明確狀態分類`);
+  }
+  assert.deepEqual(uncoveredCounts(), { notVerified: 3, notBuilt: 5 });
+
+  // 明確鎖住容易寫反的項目（F06-C04 E04 產品已擋下，#1746）
+  const e04 = UNCOVERED_LEASE_EXAMPLES.find((e) => e.id === 'F06-C04 E04');
+  assert.equal(e04?.status, 'not_verified');
+  assert.equal(e04?.ticket, 1746);
+  assert.match(e04?.note ?? '', /產品已擋下，這次沒從畫面驗/);
+
   const doc = readFileSync(join(ROOT, 'docs/deployment.md'), 'utf8');
+  assert.ok(doc.includes('產品已擋下，這次沒從畫面驗（#1746'));
+  assert.ok(doc.includes('做好了、這次沒驗 3 個；產品還沒做 5 個'));
   for (const ex of UNCOVERED_LEASE_EXAMPLES) {
     assert.ok(doc.includes(ex.id), `docs/deployment.md 缺少未涵蓋例子 ${ex.id}`);
     if (ex.ticket) assert.ok(doc.includes(`#${ex.ticket}`), `docs/deployment.md 缺少 ${ex.id} 的票號 #${ex.ticket}`);
   }
   const main = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8');
-  assert.match(main, /renderSummary\(results,\s*ORIGIN,\s*\{\s*uncoveredCount:\s*UNCOVERED_LEASE_EXAMPLES\.length\s*\}\)/);
+  assert.match(main, /renderSummary\(results,\s*ORIGIN,\s*\{\s*uncovered:\s*uncoveredCounts\(\)\s*\}\)/);
 });
 
 test('API 非 200 時，錯誤寫出是哪一個讀取', async () => {
