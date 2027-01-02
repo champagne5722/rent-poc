@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "title": "變數後面接全形標點時排程腳本中斷（#1764）",
+  "change_id": "RENT-1792-SOURCE-VERIFY",
+  "title": "對照表核對來源：核對不到的列為未啟用（#1792）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1764"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1792"
 }

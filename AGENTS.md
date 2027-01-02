@@ -38,7 +38,7 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 ### 已定事項先對表
 
-寫規格、拆票、交件之前，必須先對已定事項對照表 `docs/decisions/register.json`；怎麼讀、怎麼更新見 `docs/decisions/README.md`。
+寫規格、拆票、交件之前，必須先對已定事項對照表 `docs/decisions/register.json`；怎麼讀、怎麼更新見 `docs/decisions/README.md`。狀態是 `待確認` 的條目不得當成依據。
 
 ### 用到時才讀
 

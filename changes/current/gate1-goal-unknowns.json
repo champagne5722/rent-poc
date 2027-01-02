@@ -1,88 +1,90 @@
 {
-  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "business_problem": "排程腳本要排隊時會直接中斷，兩位工人都遇到。原因是訊息裡的變數後面直接接全形標點，bash 把標點的第一個位元組當成變數名的一部分。",
+  "change_id": "RENT-1792-SOURCE-VERIFY",
+  "business_problem": "對照表裡有些條目的來源本身不可靠：一句轉述被當成使用者的決定（S34），或主控定的規則沒有查法條就寫得像定案（#1586 查封只警告不擋）。照這種條目做事，錯的決定會被執行得更徹底。",
   "p1_success": {
-    "primary_metric": "scripts/ 底下 shell 檔的同類寫法從 57 處降到 0 處（程式 54 處、註解 3 處，沒有任何例外）；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
+    "primary_metric": "對照表 70 條裡，程式判得出能不能當依據的比例由 0% 變成 100%。",
     "counter_metrics": [
-      "加大括號、$1、$?、變數後面接半形標點或空白的寫法被檢查擋下 0 次",
-      "排程的成本、排隊與收掉邏輯改動 0 行"
+      "條目的 content 與 quotes 被改 0 處",
+      "每張 PR 新增必填的欄位 0 個",
+      "替使用者確認沒回覆過的事 0 條"
     ],
-    "stop_loss_line": "要改排程邏輯或靠改語系才能修時停下回報。",
-    "exception_escape_hatch": "整張 PR 還原，不影響產品。",
-    "error_and_edge_handling": "檢查只比對文字，引號、註解、heredoc 裡的也擋；行尾續行接起來再比對；沒有例外標記。",
-    "verification_timing": "修之前先看測試失敗，修之後同一批測試通過。",
-    "if_p_then_q": "如果變數後面接非 ASCII 時一律加大括號、而且寫不回去，腳本就不會因為訊息文字而中斷。",
+    "stop_loss_line": "要改條目的內容或原話、新增權限或外部服務才能完成時，停下並在 #1792 留言。",
+    "exception_escape_hatch": "整張 PR 可以直接還原，沒有資料庫與執行期行為。",
+    "error_and_edge_handling": "查不到依據的留空、列為未啟用，不猜。confirmed.text 在指的留言裡找不到時每日檢查失敗。",
+    "verification_timing": "開 PR 前跑 npm run test:scripts；合併前另一家模型盲審；併入 dev 後手動跑一次每日排程。",
+    "if_p_then_q": "如果來源核對不到的條目被程式列為未啟用，之後的檢查與派工就不會把它當成已定的事。",
     "out_of_scope": [
-      "不改排程邏輯",
-      "不改 scripts/ 以外的檔（deploy/cloudsql-cutover-wizard.sh 第 379 行有同類寫法，只回報）",
-      "不加 macOS 的 CI 工作"
+      "不掃文件、票、原型或報告的內容",
+      "不接 GitHub 的票事件",
+      "不做語音轉文字工具",
+      "不改任何決定的內容"
     ],
-    "stakeholder_win_win": "工人不必自己設 LC_ALL=C，排隊時看得到原因。"
+    "stakeholder_win_win": "使用者只需要回一個字就能確認或否定；做事的人分得出哪些能照做。"
   },
   "p2_direction": {
-    "restated_problem": "先寫會重現的測試，再修 heavy.sh 與 scripts/ 底下同樣寫法，加檢查擋回歸。",
+    "restated_problem": "讓程式分出來源核對得到與核對不到的條目，核對不到的不能當依據。",
     "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "使用者沒有逐條看過這張。依據是使用者 2026-12-28 的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只改工具腳本的文字寫法與一支檢查，不碰產品、資料與正式環境。第 3 關的決策回合數填 1，指的是 2026-12-28 這一次授權，不是使用者看過這張。"
+    "conversation_alignment_basis": "目標、底線、做法、驗收與不做範圍照本次派工訊息（工作單 E）；沒有另外向使用者逐項確認。併入 dev 的 3ac92c2（#1811）後重看過：GLOSSARY.md 只改「估值」一條，對照表改 S34、加 I44 與 I45，這張的目標與方向不變。",
+    "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
     "technical_feasibility": {
-      "assessed": true,
+      "assessed": false,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Google gemini-4-neon",
-      "basis": "git diff origin/dev...HEAD 只有 scripts/ 與 changes/，沒有 src、db 與 migration，能整張還原。另一家模型核對：檔案範圍有支持；但不能由此推出腳本執行時沒有操作風險，雲端備份、權限回收與真實資料庫流程都沒有實跑。"
+      "reviewer_model": "",
+      "basis": "只改 scripts/ci 的檢查與測試、docs/decisions、AGENTS.md 一句；沒有 src/ 與 db/。審查者欄留給盲審。"
     },
     "routine_usability": {
-      "assessed": true,
+      "assessed": false,
       "owner": "bot",
-      "reviewer_model": "Google gemini-4-neon",
-      "basis": "受影響的不只訊息文字：原本的錯誤會讓命令提早中斷、結束碼改變；檢查誤擋會中斷日常測試，漏擋會放回原問題。正常與異常兩側都要看。這一段依另一家模型的意見改寫。"
+      "reviewer_model": ""
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的產品流程與畫面。"
+      "basis": "沒有產品畫面或使用流程的改動。"
     },
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的商業決定。"
+      "basis": "沒有改任何決定的內容。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外寄送。"
+      "basis": "沒有付費、刪除資料或對外發佈。"
     }
   },
-  "ceo_approvals": [],
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
+    }
+  ],
   "premortem_unknowns": {
-    "author_model": "Anthropic Claude",
-    "reviewer_model": "Google gemini-4-neon",
+    "author_model": "claude-sonnet-5-6",
+    "reviewer_model": "",
     "four_roles": {
-      "frontline_opponent": "工人在 macOS 上跑。盲審者在 Darwin 的 bash 3.2 確認七條路徑；其他受改腳本的訊息沒有逐條實跑。",
-      "extreme_edge_tester": "名稱或標點被行尾續行拆開、引號或註解或 heredoc 裡的字交給另一個 shell 執行、字串裡放看起來像例外標記的字：檢查只比對文字、沒有例外，都會擋。",
-      "system_reality_checker": "草稿 PR 的 check 彙總成功不代表主要測試與 PostgreSQL 有跑；要逐一看各工作是否執行與結果。四關是獨立工作，它失敗時 check 仍可能是成功。",
-      "business_guardrail_auditor": "repo 公開；內容沒有金鑰、個資與本機路徑。"
+      "frontline_opponent": "做事的人把未啟用的條目改寫 kind 或填 basis「不是規則」就能放行。程式擋不住，寫在 README「只能靠人核對」。",
+      "extreme_edge_tester": "排程自己的留言含有問句本身，拿它當 confirmed 會通過字串比對；檢查程式排除排程留言並有測試。",
+      "system_reality_checker": "離線檢查不能讀 GitHub，語音只能用引文分級「轉寫」判斷；每日查票才比對 confirmed 的留言。",
+      "business_guardrail_auditor": "confirmed 只比對 text 在不在那一則留言裡；像「對」這種短回覆幾乎哪裡都找得到，是不是回這一條要靠人看。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "檢查自己解析 shell 語法，解析錯卻以為讀完（實際發生：行尾續行後的 # 被當成註解而漏擋；含連字號的 heredoc 標記被誤擋）。",
-        "consequence_if_ignored": "同類寫法寫得回去，或正常腳本讓整組測試失敗。",
-        "options_ab_and_recommendation": "A（採用）：只比對文字，引號、註解、heredoc 裡的也一律加大括號，兩個反例放進測試。B：修解析器，還會有下一個沒想到的寫法。"
+        "concrete_case": "決策卡的問法和表上的整理句不同（S51）。",
+        "consequence_if_ignored": "比對整理句的話永遠啟用不了，使用者要再回答一次已經選過的事。",
+        "options_ab_and_recommendation": "A（採用，主控 2026-12-28 的工作單更正）：比對 confirmed.text，也就是使用者回覆的原字。B：比對整理句。"
       },
       {
-        "concrete_case": "看到彙總檢查成功就當成測試都通過。",
-        "consequence_if_ignored": "沒跑到的測試被當成通過。",
-        "options_ab_and_recommendation": "A（建議）：回報時列出實際執行的工作與略過的工作；PostgreSQL 測試寫明略過。B：只看彙總結果。"
-      },
-      {
-        "concrete_case": "有人在字串裡寫出例外標記的文字，同一行的危險寫法就被檢查放行（第 2 次複查實際指出）。",
-        "consequence_if_ignored": "檢查顯示通過，同類寫法照樣寫得回去。",
-        "options_ab_and_recommendation": "A（採用）：拿掉整個例外機制；需要故意重現時，在執行時把兩段字串接起來。B：解析標記是不是真的註解，要重新解析 shell 語法，第 1 次退回的原因就在這裡。"
+        "concrete_case": "「新增條目」照「和 dev 比對」判，併入 dev 後就變成舊條目。",
+        "consequence_if_ignored": "併入當下，已經列為未啟用的條目反而被擋。",
+        "options_ab_and_recommendation": "A（採用）：新條目＝編號不在首次匯入清單 SEED_IDS。B：和 dev 比對，併入後失效。"
       }
     ],
-    "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前情境已補齊並由另一家模型複查：續行、heredoc 與例外標記的漏報都用反例實跑過，會擋。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8293963376"
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
   }
 }

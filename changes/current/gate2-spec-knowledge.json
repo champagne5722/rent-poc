@@ -1,31 +1,26 @@
 {
-  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "spec_summary": "scripts/ 底下 shell 檔裡後面直接接非 ASCII 字元的 $名稱 改成 ${名稱}；scripts/heavy.test.sh 加重現測試；scripts/ci/shell-var-boundary.test.mjs 只比對文字擋同類寫法。",
+  "change_id": "RENT-1792-SOURCE-VERIFY",
+  "spec_summary": "decision-register.mjs 加來源核對的判定（核對不到的列為未啟用）、confirmed 與 basis 兩欄、isActive、每日報告的問句段、checkSpecSources 與 --spec；回填對照表；更新 README 與 AGENTS.md。",
   "out_of_scope": [
-    "不改排程邏輯",
-    "不改 scripts/ 以外的檔",
-    "不加 macOS 的 CI 工作"
+    "不掃文件與票的內容",
+    "不接 GitHub 的票事件",
+    "不改 gates.yml、project-gate.json 與排程權限"
   ],
   "system_impact_table": [
     {
-      "module": "scripts/ 的 shell 檔",
+      "module": "scripts/ci/decision-register.mjs",
       "status": "modify",
-      "conflict_notes": "只加大括號。"
+      "conflict_notes": "工作單 B、C 只對 isActive 回 true 的條目動作。"
     },
     {
-      "module": "scripts/ci/shell-var-boundary.test.mjs",
+      "module": "docs/decisions/register.json",
       "status": "modify",
-      "conflict_notes": "新增，經現有 test:scripts 執行。"
+      "conflict_notes": "工作單 C 與 PR #1778 也改這份表；後併入的解衝突。"
     },
     {
-      "module": "src、db、.github",
+      "module": ".github/workflows/decision-register.yml",
       "status": "unaffected",
-      "conflict_notes": "不改。"
-    },
-    {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
-      "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "指令沒有變。"
     }
   ],
   "knowledge_citations": [
@@ -51,6 +46,6 @@
     "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "修腳本錯誤，沒有新模組或新流程。",
+  "skip_reason": "repo 內部的檢查腳本，沒有新的產品模組或流程。",
   "external_benchmark": null
 }
