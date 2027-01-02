@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "title": "變數後面接全形標點時排程腳本中斷（#1764）",
+  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
+  "title": "修正 worktree-sweep 測試短逾時在 CI 偶發逾時失敗",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1764"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1841"
 }

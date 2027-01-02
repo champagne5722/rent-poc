@@ -1,46 +1,42 @@
 {
-  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "spec_summary": "scripts/ 底下 shell 檔裡後面直接接非 ASCII 字元的 $名稱 改成 ${名稱}；scripts/heavy.test.sh 加重現測試；scripts/ci/shell-var-boundary.test.mjs 只比對文字擋同類寫法。",
+  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
+  "spec_summary": "在 scripts/hooks/worktree-sweep.test.mjs 新增不啟動真實 git、以可控時鐘推進時間的替身輔助函式 makeFakeBudgetEnv（僅建立空暫存資料夾供 fs.existsSync 檢查，結束後清理）：（1）改寫「quick 模式：每個 git 指令的逾時都不超過剩餘的時間預算」，以 3000ms 與 40ms 兩組預算搭配遞增可控時鐘驗證每個 git 指令的逾時均介於 1ms 與當下剩餘預算之間、隨時間遞減，且無預算時維持預設逾時（> 3000ms）；（2）新增「quick 模式：時間預算用完後停止昂貴檢查，不再跑行程查詢或後續工作資料夾的 git status」，驗證預算在進入工作資料夾前耗盡時不呼叫 lsof 與 git status 且摘要為空，以及預算在第一個工作資料夾耗盡後不對第二個工作資料夾執行 git status 並標記「時間不夠，沒有檢查完」；（3）改寫同檔「C：quick 模式的行程查詢逾時不超過剩餘的時間預算；沒有預算時沿用預設」，消除原本對真實 git 套用 40ms 逾時的偶發風險，並改以遞增可控時鐘驗證 lsof 逾時隨剩餘預算縮減。正式程式 scripts/hooks/worktree-sweep.mjs 與 scripts/hooks/worktree-summary-hook.mjs 完全不改動。",
   "out_of_scope": [
-    "不改排程邏輯",
-    "不改 scripts/ 以外的檔",
-    "不加 macOS 的 CI 工作"
+    "修改 scripts/hooks/worktree-sweep.mjs 或 scripts/hooks/worktree-summary-hook.mjs",
+    "以加長逾時或加入重試掩蓋偶發失敗",
+    "改寫同檔其餘以真實暫存 repo 驗證 git 狀態與移除行為的測試",
+    "調整前端畫面、資料庫結構或產品業務規則"
   ],
   "system_impact_table": [
     {
-      "module": "scripts/ 的 shell 檔",
+      "module": "scripts/hooks/worktree-sweep.test.mjs",
       "status": "modify",
-      "conflict_notes": "只加大括號。"
+      "conflict_notes": "僅修改 quick 模式預算逾時測試與 C 項行程查詢逾時測試，並新增預算用完停止昂貴檢查測試；不影響同檔其餘 46 項測試。"
     },
     {
-      "module": "scripts/ci/shell-var-boundary.test.mjs",
-      "status": "modify",
-      "conflict_notes": "新增，經現有 test:scripts 執行。"
-    },
-    {
-      "module": "src、db、.github",
+      "module": "scripts/hooks/worktree-sweep.mjs",
       "status": "unaffected",
-      "conflict_notes": "不改。"
+      "conflict_notes": "無；已具備 deps.now 與 deps.git 注入介面，無需修改。"
     },
     {
-      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "module": "scripts/hooks/worktree-summary-hook.mjs",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "無；已具備 deps.now 注入介面，無需修改。"
     }
   ],
   "knowledge_citations": [
     {
-      "rule_id": "DESIGN-SSOT-01",
+      "rule_id": "DESIGN-BASELINE-N/A-TEST-ONLY",
       "file_path": "DESIGN.md",
       "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
     },
     {
-      "rule_id": "UI-BOUNDARY-01",
+      "rule_id": "UI-TEST-EXEMPT",
       "file_path": "docs/agents/ui.md",
       "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
     },
     {
-      "rule_id": "GLOSSARY-TERMS-01",
+      "rule_id": "GLOSSARY-TERMINOLOGY",
       "file_path": "GLOSSARY.md",
       "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
     }
@@ -51,6 +47,5 @@
     "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "修腳本錯誤，沒有新模組或新流程。",
-  "external_benchmark": null
+  "skip_reason": "不是新模組、新流程或重大決策，僅修正既有掛鉤測試的短逾時偶發失敗，不涉及產品介面或商業流程變更。"
 }

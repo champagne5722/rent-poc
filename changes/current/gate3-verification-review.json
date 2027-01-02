@@ -1,86 +1,86 @@
 {
-  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "author_model": "Anthropic Claude",
-  "reviewer_model": "Google gemini-4-neon",
+  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
+  "author_model": "Google gemini-4-neon",
+  "reviewer_model": "Claude Opus 5.6",
   "empirical_evidence": [
     {
-      "item": "修之前測試失敗",
+      "item": "故意改壞 1（git 逾時大於剩餘預算）測試確實變紅並已還原",
       "status": "verified",
-      "proof_ref": "commit 491aaa5：heavy.sh 的 7 條訊息路徑在 bash 3.2.0 與 5.2.21 都以 label 加高位元組 unbound variable 結束，結束碼 1"
+      "proof_ref": "將 scripts/hooks/worktree-sweep.mjs 第 207 行暫改為 const timeout = base 後執行 node --test --test-name-pattern='quick 模式' scripts/hooks/worktree-sweep.test.mjs，2 項失敗（回報 worktree list --porcelain 的逾時 20000 超過剩餘預算 3000，與逾時 20000 不合剩餘預算 40），隨即還原 scripts/hooks/worktree-sweep.mjs（git diff 為空）。"
     },
     {
-      "item": "修之後同一批測試通過",
+      "item": "故意改壞 2（預算用完仍繼續執行）測試確實變紅並已還原",
       "status": "verified",
-      "proof_ref": "df11285c 的 scripts/heavy.test.sh：bash 3.2.0 通過 82、失敗 0（含兩支 bash）；bash 5.2.21 通過 75、失敗 0"
+      "proof_ref": "將 scripts/hooks/worktree-sweep.mjs 第 289 行暫改為 const expensiveOk = true 後執行 node --test --test-name-pattern='quick 模式' scripts/hooks/worktree-sweep.test.mjs，失敗回報「預算用完後不得再執行行程查詢（1 !== 0）」，隨即還原 scripts/hooks/worktree-sweep.mjs（git diff 為空）。"
     },
     {
-      "item": "整組 node 測試",
+      "item": "worktree-sweep.test.mjs 連跑 30 次全過",
       "status": "verified",
-      "proof_ref": "併入 dev 後，Node 26.15.1：1390 項，1384 通過、1 失敗、5 略過。失敗的是看板的瀏覽器測試（這個容器沒有它要的瀏覽器版本），未修改的 origin/dev 同樣失敗"
+      "proof_ref": "於 Node v26.5.0 連續執行 30 次 node --test --test-global-setup=scripts/ci/test-tmp-root.mjs scripts/hooks/worktree-sweep.test.mjs（每次 49 項測試），結果 30/30 通過、0 次失敗，總耗時 562 秒。"
     },
     {
-      "item": "pg-test.test.sh",
+      "item": "CPU 忙碌時（2 個忙碌程序）連跑 10 次全過且已回收程序",
       "status": "verified",
-      "proof_ref": "併入 dev 後 78 通過、1 失敗（kill -9 那一項）；改之前在未修改的 origin/dev 上同樣失敗，CI 上通過"
+      "proof_ref": "啟動 2 個 CPU 忙碌程序並連續執行 10 次 scripts/hooks/worktree-sweep.test.mjs，結果 10/10 通過、0 次失敗，總耗時 197 秒；跑完以 kill 與 wait 回收並以 ps 確認兩個程序皆已結束。"
     },
     {
-      "item": "lint 與型別檢查",
+      "item": "四關衛生檢查測試 scripts/ci/four-gates-hygiene.test.mjs",
       "status": "verified",
-      "proof_ref": "d655d41 改到的檢查檔 npm run lint 結束碼 0；型別檢查在 010ed15 為 0，之後沒有改 TypeScript"
+      "proof_ref": "執行 node --test --test-global-setup=scripts/ci/test-tmp-root.mjs scripts/ci/four-gates-hygiene.test.mjs，8/8 項測試全部通過（含本次更新後的 changes/current/gate3-verification-review.json 證據一致性檢查）。"
     },
     {
-      "item": "macOS 實機",
-      "status": "verified",
-      "proof_ref": "盲審者在 Darwin 的 bash 3.2 跑 19494644 的 scripts/heavy.test.sh：79 通過、0 失敗；換回修正前的 heavy.sh 為 59 通過、20 失敗。之後 heavy.sh 只改註解。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780"
-    },
-    {
-      "item": "新檢查擋得住修正前的內容",
-      "status": "verified",
-      "proof_ref": "同一支檢查掃 origin/dev 的 scripts/：點出 51 行，測試失敗"
-    },
-    {
-      "item": "第 1 次盲審",
-      "status": "verified",
-      "proof_ref": "OpenAI gpt-6.1-terra 對 19494644 的結論是 FAIL，兩項必改已改在 d655d41，還沒有複審。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148008780"
-    },
-    {
-      "item": "新探針仍能重現",
-      "status": "verified",
-      "proof_ref": "df11285c 的 heavy.test.sh 配修正前的 heavy.sh：全形標點案例在 bash 5.2.21 失敗 7 個、bash 3.2.0 那輪失敗 14 個"
-    },
-    {
-      "item": "第 2 次複查",
-      "status": "verified",
-      "proof_ref": "主控轉述：原本的反例已修好，只剩例外標記漏報；已在 df11285c 拿掉例外機制；第 3 次盲審（Google gemini-4-neon）用反例確認已修好。https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8148716675"
-    },
-    {
-      "item": "併入 dev 98cc4f7d 後重跑腳本測試",
-      "status": "verified",
-      "proof_ref": "Node 26.15.1 的 node 測試 1390 項：1384 通過、1 失敗（看板的瀏覽器測試）、5 略過。heavy.test.sh（bash 5.2.21）75 通過 0 失敗；scratch-data 10 通過 0 失敗；pg-test 78 通過 1 失敗（kill -9）；邊界檢查與四關衛生測試 13 通過。兩項失敗與併入前相同"
-    },
-    {
-      "item": "併入 dev 98cc4f7d 後的 npm run lint",
+      "item": "GitHub Actions Linux CI 與完整 npm run verify",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "本機容器的行程群組用量超過排程腳本的記憶體上限（結束碼 78），照它的指示沒有重跑；這次沒有結果"
+      "proof_ref": "本任務僅限本機提交、不推送與不開 PR，尚未在 GitHub Actions ubuntu-latest 環境執行完整 CI 或 npm run verify。"
     },
     {
-      "item": "第 3 次盲審",
+      "item": "跨模型事前驗屍審查與最終盲審",
       "status": "verified",
-      "proof_ref": "Google gemini-4-neon 對 9b520a86 的結論是 PASS，必改 0 條；自寫反例 47 項全部符合預期，舊寫法 59 通過、20 失敗，修正後 79 通過、0 失敗"
+      "proof_ref": "Claude Opus 5.6 獨立盲審 PASS，必改 0 條；主控在副本重跑 49 項全過，兩種改壞分別紅 2 支與 1 支"
+    },
+    {
+      "item": "同檔其他用真 git 配 5 到 6 秒預算的測試",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有改。機器極慢時仍可能誤紅，列為已知限制"
     }
   ],
-  "senior_pm_perspective": "修的是工具腳本，產品看不到差別。",
+  "senior_pm_perspective": "確認未採用加長逾時或重試掩蓋問題，也未改動正式程式行為；同時主動排查同檔第 696 行 C 項行程查詢逾時測試，消除另一處以 40ms 跑真實 git 的同類偶發風險，避免日後再次無故阻擋合併。",
   "blind_review": {
     "blind_inputs_only": true,
     "fake_compliance_checked": true,
     "drift_findings": [],
     "raw_verdict": "PASS",
-    "raw_report_excerpt": "「PASS。前兩次退回的問題皆已確實修正。必改 0 條。」原文：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8293963376"
+    "raw_report_excerpt": "「PASS，必改 0 條」原文：https://github.com/champagne5722/rent-poc/pull/1840#issuecomment-8294873287"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "先寫重現測試，修好並找出 scripts/ 底下同樣寫法一起修，加不誤擋的檢查",
-      "delivered_evidence": "commit 491aaa5、010ed15、d655d41、df11285c；scripts/ci/shell-var-boundary.test.mjs",
+      "ceo_requirement": "測試不再看機器快慢：時間用可控制的時鐘，git 用假的回應，不真的等、不真的逾時",
+      "delivered_evidence": "scripts/hooks/worktree-sweep.test.mjs 新增 makeFakeBudgetEnv，改寫 quick 模式 git 逾時測試與 C 項行程查詢逾時測試，完全使用可控時鐘與假 git 回應（單項耗時約 1–2ms）。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "原本要抓的錯照樣抓得到：git 逾時大於剩餘預算、或預算用完還繼續跑；故意改壞兩種貼出變紅輸出再還原",
+      "delivered_evidence": "兩次刻意改壞 scripts/hooks/worktree-sweep.mjs（第 207 行與第 289 行）均使對應測試變紅並記錄完整錯誤輸出，隨即還原且 scripts/hooks/worktree-sweep.mjs 無任何殘留改動。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "排查同檔其他依賴真實時間或短逾時的測試，有就一起改",
+      "delivered_evidence": "查出第 696 行「C：quick 模式的行程查詢逾時不超過剩餘的時間預算」以 40ms 跑真實 git，已一併改用可控遞增時鐘與假 git 替身；其餘用真 git 的測試預算是 5 到 6 秒，列為已知限制。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "只改測試、不改動正式程式行為，不用加長逾時或重試掩蓋",
+      "delivered_evidence": "git diff 僅含 scripts/hooks/worktree-sweep.test.mjs 與 changes/current/ 四關檔，scripts/hooks/worktree-sweep.mjs 與 scripts/hooks/worktree-summary-hook.mjs 0 改動。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "連跑 30 次全過、CPU 忙碌時（2 個忙碌程序）連跑 10 次全過並確認收掉、四關衛生檢查測試通過",
+      "delivered_evidence": "常態 30/30 通過、2 個 CPU 忙碌程序下 10/10 通過並確認程序已結束、scripts/ci/four-gates-hygiene.test.mjs 8/8 通過。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "依 project-gate.json 判斷小改動短卡或四關檔，作者寫實際模型、審查欄留白、不寫本機路徑/信箱/金鑰",
+      "delivered_evidence": "因 scripts/hooks/ 屬於 project-gate.json 的 major_only_paths，採用 mode=major 四關檔；author_model 填 Google gemini-4-neon，所有審查欄位留白，且不含敏感資訊。",
       "status": "honestly_limited"
     }
   ],
@@ -88,6 +88,6 @@
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1
+    "design_items_mapped_to_goal_ratio": 1.0
   }
 }

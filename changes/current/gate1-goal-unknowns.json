@@ -1,88 +1,80 @@
 {
-  "change_id": "RENT-1764-SHELL-FULLWIDTH-PUNCT",
-  "business_problem": "排程腳本要排隊時會直接中斷，兩位工人都遇到。原因是訊息裡的變數後面直接接全形標點，bash 把標點的第一個位元組當成變數名的一部分。",
+  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
+  "business_problem": "scripts/hooks/worktree-sweep.test.mjs 中「quick 模式：每個 git 指令的逾時都不超過剩餘的時間預算」在 CI 偶爾因 spawnSync git ETIMEDOUT（for-each-ref）失敗，已兩次擋住不相干的合併。根因是該測試與同檔 C 項行程查詢逾時測試都以 40ms 短預算直接執行真實 git 子行程，受機器當下速度影響。",
   "p1_success": {
-    "primary_metric": "scripts/ 底下 shell 檔的同類寫法從 57 處降到 0 處（程式 54 處、註解 3 處，沒有任何例外）；heavy.sh 的 7 條訊息路徑在會重現的語系下，結束碼與訊息照常。",
+    "primary_metric": "scripts/hooks/worktree-sweep.test.mjs 在一般環境連跑 30 次失敗 0 次、CPU 忙碌（2 個忙碌程序）連跑 10 次失敗 0 次，且「git 逾時大於剩餘預算」與「預算用完仍繼續執行」兩類刻意破壞皆 100% 檢出失敗。",
     "counter_metrics": [
-      "加大括號、$1、$?、變數後面接半形標點或空白的寫法被檢查擋下 0 次",
-      "排程的成本、排隊與收掉邏輯改動 0 行"
+      "scripts/hooks/worktree-sweep.mjs 與 scripts/hooks/worktree-summary-hook.mjs 正式程式改動 0 行",
+      "scripts/hooks/worktree-sweep.test.mjs 原有 48 項測試行為覆蓋縮水 0 項（並補齊預算用完停止昂貴檢查測試，總計 49 項）",
+      "scripts/ci/four-gates-hygiene.test.mjs 失敗 0 項"
     ],
-    "stop_loss_line": "要改排程邏輯或靠改語系才能修時停下回報。",
-    "exception_escape_hatch": "整張 PR 還原，不影響產品。",
-    "error_and_edge_handling": "檢查只比對文字，引號、註解、heredoc 裡的也擋；行尾續行接起來再比對；沒有例外標記。",
-    "verification_timing": "修之前先看測試失敗，修之後同一批測試通過。",
-    "if_p_then_q": "如果變數後面接非 ASCII 時一律加大括號、而且寫不回去，腳本就不會因為訊息文字而中斷。",
+    "stop_loss_line": "若必須改動 scripts/hooks/worktree-sweep.mjs 才解得了，僅限新增可注入時鐘且不得改動既有行為；若發現需要改動產品規則、加長逾時或靠重試掩蓋，立即停下回報主控。",
+    "exception_escape_hatch": "本改動僅限測試檔與變更紀錄，不碰正式程式與資料庫；若需回復，直接還原單一提交即可。",
+    "error_and_edge_handling": "假 git 替身遇到未預期指令時直接丟出錯誤，避免靜默回傳空字串造成假通過；可控時鐘每次呼叫推進固定毫秒數，同時覆蓋尚有餘裕（剩餘預算遞減）、進入工作資料夾前已耗盡預算、以及第一個工作資料夾耗盡預算後跳過第二個工作資料夾三種邊界；沒有預算時驗證仍沿用預設逾時。",
+    "verification_timing": "修改完成後先以兩次刻意改壞 scripts/hooks/worktree-sweep.mjs 確認測試變紅並還原，再於本機連跑 30 次、於 2 個 CPU 忙碌程序下連跑 10 次並確認忙碌程序完全結束，最後執行 scripts/ci/four-gates-hygiene.test.mjs。",
+    "if_p_then_q": "如果時間預算與逾時上限的測試改以可控時鐘與假 git 回應執行，則驗證過程完全不等待也不啟動真實 git 子行程，機器速度波動不再造成 ETIMEDOUT 誤報，同時仍能嚴格驗證剩餘預算計算與超時止步邏輯。",
     "out_of_scope": [
-      "不改排程邏輯",
-      "不改 scripts/ 以外的檔（deploy/cloudsql-cutover-wizard.sh 第 379 行有同類寫法，只回報）",
-      "不加 macOS 的 CI 工作"
+      "修改 scripts/hooks/worktree-sweep.mjs 或 scripts/hooks/worktree-summary-hook.mjs 的正式程式行為",
+      "以加長逾時或加入重試掩蓋偶發失敗",
+      "重寫同檔其他以真實暫存 repo 驗證 git 行為的整合測試",
+      "推送遠端、開啟合併請求或在議題留言"
     ],
-    "stakeholder_win_win": "工人不必自己設 LC_ALL=C，排隊時看得到原因。"
+    "stakeholder_win_win": "開發與合併流程不再被無關的短逾時偶發測試擋下，且時間預算與超時止步的保護力不減反增（補上原先未驗證的剩餘預算遞減與預算用完止步斷言）。"
   },
   "p2_direction": {
-    "restated_problem": "先寫會重現的測試，再修 heavy.sh 與 scripts/ 底下同樣寫法，加檢查擋回歸。",
+    "restated_problem": "只修改 scripts/hooks/worktree-sweep.test.mjs，將依賴真實時鐘與 40ms 真實 git 逾時的預算測試改為使用可控時鐘與假 git 回應，並補測預算耗盡後停止昂貴檢查，不改動正式程式行為。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "使用者沒有逐條看過這張。依據是使用者 2026-12-28 的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只改工具腳本的文字寫法與一支檢查，不碰產品、資料與正式環境。第 3 關的決策回合數填 1，指的是 2026-12-28 這一次授權，不是使用者看過這張。"
+    "conversation_alignment_basis": "使用者沒有看過這張。依據是使用者 2026-12-28 的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Google gemini-4-neon",
-      "basis": "git diff origin/dev...HEAD 只有 scripts/ 與 changes/，沒有 src、db 與 migration，能整張還原。另一家模型核對：檔案範圍有支持；但不能由此推出腳本執行時沒有操作風險，雲端備份、權限回收與真實資料庫流程都沒有實跑。"
+      "reviewer_model": "Claude Opus 5.6"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Google gemini-4-neon",
-      "basis": "受影響的不只訊息文字：原本的錯誤會讓命令提早中斷、結束碼改變；檢查誤擋會中斷日常測試，漏擋會放回原問題。正常與異常兩側都要看。這一段依另一家模型的意見改寫。"
+      "reviewer_model": "Claude Opus 5.6"
     },
     "new_flow_usability": {
       "touched": false,
-      "owner": "ceo",
-      "basis": "沒有新的產品流程與畫面。"
+      "owner": "ceo"
     },
     "business_value": {
       "touched": false,
-      "owner": "ceo",
-      "basis": "沒有新的商業決定。"
+      "owner": "ceo"
     },
     "business_viability_irreversible": {
       "touched": false,
-      "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外寄送。"
+      "owner": "ceo"
     }
   },
   "ceo_approvals": [],
   "premortem_unknowns": {
-    "author_model": "Anthropic Claude",
-    "reviewer_model": "Google gemini-4-neon",
+    "author_model": "Google gemini-4-neon",
+    "reviewer_model": "Claude Opus 5.6",
     "four_roles": {
-      "frontline_opponent": "工人在 macOS 上跑。盲審者在 Darwin 的 bash 3.2 確認七條路徑；其他受改腳本的訊息沒有逐條實跑。",
-      "extreme_edge_tester": "名稱或標點被行尾續行拆開、引號或註解或 heredoc 裡的字交給另一個 shell 執行、字串裡放看起來像例外標記的字：檢查只比對文字、沒有例外，都會擋。",
-      "system_reality_checker": "草稿 PR 的 check 彙總成功不代表主要測試與 PostgreSQL 有跑；要逐一看各工作是否執行與結果。四關是獨立工作，它失敗時 check 仍可能是成功。",
-      "business_guardrail_auditor": "repo 公開；內容沒有金鑰、個資與本機路徑。"
+      "frontline_opponent": "只改假測試會不會讓原本能抓到的逾時錯誤變成抓不到？必須透過實際把正式程式故意改壞兩種情況（不限縮 git 逾時、預算用完仍跑昂貴檢查），親眼確認測試確實變紅再還原。",
+      "extreme_edge_tester": "如果只把時鐘釘死在常數，剩餘預算一直等於總預算，抓不到「忘了扣掉已用時間」的錯誤；且同檔第 696 行的 C 測試（行程查詢逾時）同樣用 40ms 跑真實 git，若沒一起改，仍會在慢機器上觸發同樣的 ETIMEDOUT。",
+      "system_reality_checker": "已確認 scripts/hooks/worktree-sweep.mjs 的 collect 與 isRebuildableIgnored 以及 worktree-summary-hook.mjs 的 buildSummary 均已支援 deps.now 與 deps.git 注入，不需要改動正式程式；collect 內 fs.existsSync(wt.path) 只需建立空暫存資料夾即可成立。",
+      "business_guardrail_auditor": "本 repo 為公開儲存庫，所有測試程式碼、變更紀錄與提交訊息不得寫入本機路徑、信箱或金鑰；因改動路徑落在 project-gate.json 的 major_only_paths（scripts/hooks/），須依規定使用四關檔且審查欄留白。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "檢查自己解析 shell 語法，解析錯卻以為讀完（實際發生：行尾續行後的 # 被當成註解而漏擋；含連字號的 heredoc 標記被誤擋）。",
-        "consequence_if_ignored": "同類寫法寫得回去，或正常腳本讓整組測試失敗。",
-        "options_ab_and_recommendation": "A（採用）：只比對文字，引號、註解、heredoc 裡的也一律加大括號，兩個反例放進測試。B：修解析器，還會有下一個沒想到的寫法。"
+        "concrete_case": "同檔第 696 行「C：quick 模式的行程查詢逾時不超過剩餘的時間預算」雖然注入了常數時鐘，但未替換 git，導致每次執行都用 40ms 逾時去跑真實 git 子行程。",
+        "consequence_if_ignored": "即使修好第 630 行的測試，第 696 行在 CI 負載高時仍會因真實 git 超過 40ms 而拋出 spawnSync git ETIMEDOUT，再次擋住不相干的合併。",
+        "options_ab_and_recommendation": "選項 A（採用）：將第 696 行一併改用可控遞增時鐘與假 git 替身，徹底消除 40ms 真實 git 呼叫並驗證剩餘預算遞減。選項 B：只改第 630 行、留著第 696 行。選項 B 會留下同類偶發雷區，建議採用 A。"
       },
       {
-        "concrete_case": "看到彙總檢查成功就當成測試都通過。",
-        "consequence_if_ignored": "沒跑到的測試被當成通過。",
-        "options_ab_and_recommendation": "A（建議）：回報時列出實際執行的工作與略過的工作；PostgreSQL 測試寫明略過。B：只看彙總結果。"
-      },
-      {
-        "concrete_case": "有人在字串裡寫出例外標記的文字，同一行的危險寫法就被檢查放行（第 2 次複查實際指出）。",
-        "consequence_if_ignored": "檢查顯示通過，同類寫法照樣寫得回去。",
-        "options_ab_and_recommendation": "A（採用）：拿掉整個例外機制；需要故意重現時，在執行時把兩段字串接起來。B：解析標記是不是真的註解，要重新解析 shell 語法，第 1 次退回的原因就在這裡。"
+        "concrete_case": "原測試只斷言 c.timeout <= budget，若測試改用固定不動的時鐘或只比對初始總預算，當正式程式忘記減去 now() 或預算用完後仍執行 lsof / git status 時測試仍可能誤判通過。",
+        "consequence_if_ignored": "正式程式在 SessionStart 掛鉤超時後繼續執行昂貴檢查，拖慢開啟對話或逾時被強制中止，卻沒有測試能攔截。",
+        "options_ab_and_recommendation": "選項 A（採用）：在假 git 每次呼叫時推進可控時鐘，逐筆驗證 c.timeout <= remaining 且後續逾時遞減，並新增預算耗盡（進入迴圈前與兩個工作資料夾之間）停止執行 lsof 與 git status 的斷言。選項 B：只保留原來的 c.timeout <= budget 斷言。建議採用 A。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "事前情境已補齊並由另一家模型複查：續行、heredoc 與例外標記的漏報都用反例實跑過，會擋。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1765#issuecomment-8293963376"
+    "premortem_review_summary": "審查者認為大致足夠，漏了兩項：同檔仍用真 git 配 5 到 6 秒預算的測試，以及行程查詢本身用完時間後仍會跑狀態查詢。兩項都寫進缺口。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1840#issuecomment-8294873287"
   }
 }
