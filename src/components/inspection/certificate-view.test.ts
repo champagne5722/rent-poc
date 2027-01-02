@@ -109,6 +109,15 @@ describe('已完成（completed）：下載已簽 PDF', () => {
   });
 });
 
+describe('已完成但讀的人不是這一份的簽署人（#1783）', () => {
+  it('看得到狀態與完成時間，沒有下載', () => {
+    const model = view({ certificate: certificate({ state: 'completed', completedAt: '2026-11-30T02:00:00.000Z', canDownload: false }), canWrite: false });
+    expect(model.state).toBe('completed');
+    expect(model.time?.at).toBe('2026-11-30T02:00:00.000Z');
+    expect(model.actions).toEqual([]);
+  });
+});
+
 describe('已失效（lapsed）：失效原因與重新產出', () => {
   it.each([
     ['declined', CERTIFICATE_LAPSE_REASON_TEXT.declined],

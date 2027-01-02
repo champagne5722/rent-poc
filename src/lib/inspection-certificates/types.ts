@@ -95,6 +95,8 @@ export interface InspectionCertificate {
 export interface InspectionCertificateView extends InspectionCertificate {
   /** 內容快照重算的 SHA-256 與存的是否相同。不同代表資料被動過，畫面要警示。 */
   contentIntact: boolean;
+  /** 讀的人能不能下載這一份的已簽 PDF：主辦組織可以；其他案件成員只有這一份的簽署人可以（#1783）。畫面依它決定給不給連結。 */
+  canDownload: boolean;
 }
 
 /** 簽署人席位的稱呼，畫面與 PDF 用法定稱謂。 */

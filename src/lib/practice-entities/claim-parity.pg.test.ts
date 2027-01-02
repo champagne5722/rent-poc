@@ -1,6 +1,3 @@
-import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { currentNoticeVersion } from '../consent';
 import { pgDriver } from '../pg/drivers';
@@ -227,9 +224,7 @@ describe.skipIf(!adminUrl)('認領與任職：真實 PostgreSQL', () => {
 
 describe.skipIf(!adminUrl)('既有資料升級（真實 PostgreSQL）', () => {
   it(`${MIGRATION} 之前的資料：任職補上登錄組織，改過歸屬的不留前一家的失效業別與人員`, async () => {
-    const oldDir = mkdtempSync(path.join(os.tmpdir(), 'migrations-before-'));
-    for (const f of readdirSync(MIGRATIONS_DIR).filter((n) => n.endsWith('.sql') && n < MIGRATION)) copyFileSync(path.join(MIGRATIONS_DIR, f), path.join(oldDir, f));
-    const db = await createPgTestDatabase(adminUrl!, 1, oldDir);
+    const db = await createPgTestDatabase(adminUrl!, 1, { stopBefore: MIGRATION });
     try {
       const q = db.owner;
       const [orgA, orgB, plain, moved] = [newUlid(), newUlid(), newUlid(), newUlid()];
@@ -283,7 +278,6 @@ describe.skipIf(!adminUrl)('既有資料升級（真實 PostgreSQL）', () => {
       expect(await stateOf(ids.movedSubmitted)).toEqual({ state: 'pending', declared: true, reset: false });
     } finally {
       await db.close();
-      rmSync(oldDir, { recursive: true });
     }
   }, 120_000);
 });

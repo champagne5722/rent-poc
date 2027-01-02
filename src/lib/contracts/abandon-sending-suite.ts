@@ -355,7 +355,7 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     return { case: kase.state, contract: status, tasks: tasks.length, outbox: outbox.map((o) => o.status) };
   }
 
-  return { seed, build, save, abandon, withdraw, withdrawAnnex, pressCopy, discard, sendCheck, currentOf, advance, sentWithoutBeingCurrent, copy, withdrawn, abandonEntry, docPage, makeCurrent, abandonInDatabase, send, startedAgo, stateOf };
+  return { seed, build, created, assign, deliver, save, abandon, withdraw, withdrawAnnex, pressCopy, discard, sendCheck, currentOf, advance, sentWithoutBeingCurrent, copy, withdrawn, abandonEntry, docPage, makeCurrent, abandonInDatabase, send, startedAgo, stateOf };
 }
 
 /** 送簽成立、案件沒有被放棄的樣子。 */

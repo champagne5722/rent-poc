@@ -29,11 +29,6 @@
       "conflict_notes": "取驗證碼時接受 6 或 8 碼。"
     },
     {
-      "module": "src/lib/pg/pg-database-kit.ts",
-      "status": "modify",
-      "conflict_notes": "測試用的建庫函式多一個有預設值的參數，另外兩件也會用到這個檔；這張只加不改。"
-    },
-    {
       "module": "案件、修繕、金額與編號",
       "status": "unaffected",
       "conflict_notes": "屬於另外兩件。"

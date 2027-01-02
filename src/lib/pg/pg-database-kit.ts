@@ -1,3 +1,6 @@
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { Client, Pool, type PoolClient, type PoolConfig } from 'pg';
 import { fromPgClient } from './executor';
 import { migrate } from './migrate';
@@ -13,7 +16,17 @@ export interface PgTestDatabase {
   pool: Pool;
   /** 連線身分是管理者，只用來觀察 app_rw 看不到的表與建測試資料。 */
   owner: Client;
+  /** 有給 stopBefore 時：把剩下的 migration 跑完；有給 before 時只再跑到那個檔名之前（不含）。沒有給 stopBefore 時什麼都不做。 */
+  migrateRest(before?: string): Promise<void>;
   close(): Promise<void>;
+}
+
+export interface PgTestDatabaseOptions {
+  /**
+   * migration 只跑到這個檔名之前（不含）。給「既有資料套上新 migration」的測試用：先寫入舊結構的資料，再呼叫 migrateRest()。
+   * 沒有給時跑完全部。
+   */
+  stopBefore?: string;
 }
 
 // MIL-218：測試收尾的共用寫法。pg-pool 的 end() 在連線的 socket 真的關閉前就 resolve。
@@ -81,8 +94,7 @@ export async function dropTestDatabase(adminUrl: string, dbName: string): Promis
   }
 }
 
-/** dir 只給驗證升級的測試用：先套舊的 migration、放既有資料，再自己呼叫 migrate 套完。 */
-export async function createPgTestDatabase(adminUrl: string, poolMax: number, dir: string = MIGRATIONS_DIR): Promise<PgTestDatabase> {
+export async function createPgTestDatabase(adminUrl: string, poolMax: number, options: PgTestDatabaseOptions = {}): Promise<PgTestDatabase> {
   const urlFor = (user: string, password: string, db: string) => {
     const u = new URL(adminUrl);
     u.username = user;
@@ -99,8 +111,21 @@ export async function createPgTestDatabase(adminUrl: string, poolMax: number, di
   const { username, password } = new URL(adminUrl);
   const owner = new Client({ connectionString: urlFor(decodeURIComponent(username), decodeURIComponent(password), dbName) });
   await owner.connect();
+  // 只跑到指定的檔名之前：把較早的檔複製到暫存資料夾，執行器照同一套規則跑
+  const migrateBefore = async (before?: string) => {
+    if (!before) return void (await migrate(fromPgClient(owner), { dir: MIGRATIONS_DIR, runAs: 'app_owner' }));
+    const partialDir = mkdtempSync(path.join(os.tmpdir(), 'pg-kit-migrations-'));
+    try {
+      for (const file of readdirSync(MIGRATIONS_DIR)) {
+        if (file.endsWith('.sql') && file < before) copyFileSync(path.join(MIGRATIONS_DIR, file), path.join(partialDir, file));
+      }
+      await migrate(fromPgClient(owner), { dir: partialDir, runAs: 'app_owner' });
+    } finally {
+      rmSync(partialDir, { recursive: true, force: true });
+    }
+  };
   await withClusterLock(adminUrl, async () => {
-    await migrate(fromPgClient(owner), { dir, runAs: 'app_owner' });
+    await migrateBefore(options.stopBefore);
     await owner.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
   });
 
@@ -108,6 +133,9 @@ export async function createPgTestDatabase(adminUrl: string, poolMax: number, di
   return {
     pool,
     owner,
+    migrateRest: async (before) => {
+      if (options.stopBefore) await withClusterLock(adminUrl, () => migrateBefore(before));
+    },
     close: async () => {
       await closeTestPool(pool);
       await owner.end();
