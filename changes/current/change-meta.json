@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1783-CASE-MEMBER-NAMES",
-  "title": "各組織只看得到自己替案件成員填的姓名，帳號名稱不由別人決定（#1783）",
+  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
+  "title": "修正 worktree-sweep 測試短逾時在 CI 偶發逾時失敗",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1783"
+  "handoff_issue": ""
 }
