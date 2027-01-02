@@ -1,3 +1,4 @@
+import { beforeStartCancellationExpiryTimer } from './before-start-cancellation-expiry';
 import { inquiryContactPurgeTimer } from './inquiry-contact-purge';
 import { inspectionRemindersTimer } from './inspection-reminders';
 import { mandateExpiryTimer } from './mandate-expiry';
@@ -33,3 +34,6 @@ timerRegistry.register(proxyResubmitTimer);
 
 // #765：未擬約詢問的聯絡資料，刊登下架後 90 天刪除（個資法第 11 條第 3 項）。
 timerRegistry.register(inquiryContactPurgeTimer);
+
+// #1561：起租前解除過期，契約照舊有效。
+timerRegistry.register(beforeStartCancellationExpiryTimer);

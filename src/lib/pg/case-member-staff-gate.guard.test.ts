@@ -54,6 +54,7 @@ const REVIEWED: Record<string, string> = {
   'registry.caller_relation': '查呼叫者自己組織的受託人，已經要求是組織成員（JOIN control.org_memberships）',
   'registry.notify_repair_to_owner': '找通知對象（代管案件的出租人），已經要求是組織成員',
   'registry.case_lessor_sign_in': '問出租人有沒有人能登入，不是問呼叫者；只回三種狀態，不放行讀取。只用在代管租賃與有來源申請的包租（cancel-authority.ts），出租人都是當事人本人，離開組織不影響',
+  'org.before_start_cancellation_tenants': '找必須同意起租前解除的每一位承租人與共同承租人，不是問呼叫者，不放行讀取。只用在自管租賃（org.before_start_cancellation_blocker 擋下其他種類），承租人都是當事人本人，離開組織不影響',
   'registry.refresh_case_lessee_parties': '把承租人鏡像到 registry，不放行讀取',
   'org.assign_broker': '寫入經紀人席位，不放行讀取',
   'org.case_record_contacts': '前一手紀錄比對用的聯絡資料清單，只給伺服器',

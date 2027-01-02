@@ -90,6 +90,7 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
   complete_move_out_inspection: { type: 'complete_move_out_inspection' },
   complete_move_out_certificate_external: { type: 'complete_move_out_certificate_external' },
   release_master_lease: { type: 'release_master_lease' },
+  cancel_before_start: { type: 'cancel_before_start' },
   advance_after_notice: { type: 'advance_after_notice', noticeNote: '11/1 已寄存證信函，承租人未到場' },
   close: { type: 'close', unsettled: NO_UNSETTLED, unsettledReason: null },
   terminate_mandate: { type: 'terminate_mandate', reason: '雙方協議終止' },
@@ -98,7 +99,7 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
 };
 const INPUT_TYPES = Object.keys(INPUTS) as CaseInputType[];
 
-// 租賃案件七態乘十九種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
+// 租賃案件七態乘二十種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
 // 值是下一狀態，缺的欄位表示不接受。業務類型是 managed，所以 handover_effective 可用。
 const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, LeaseCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
@@ -116,7 +117,7 @@ const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, Lease
   aborted: {},
 };
 
-// 委託管理案件六態乘十九種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
+// 委託管理案件六態乘二十種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
 const MANAGEMENT_EXPECTED: Record<ManagementCaseState, Partial<Record<CaseInputType, ManagementCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
   signing: { contract_completed: 'active', contract_declined: 'draft', contract_voided: 'draft' },
@@ -144,7 +145,7 @@ describe('decideCaseTransition：租賃案件全矩陣', () => {
 
   it('矩陣涵蓋每個狀態與每種輸入', () => {
     expect(Object.keys(LEASE_EXPECTED).sort()).toEqual([...LEASE_CASE_STATES].sort());
-    expect(INPUT_TYPES).toHaveLength(19);
+    expect(INPUT_TYPES).toHaveLength(20);
   });
 });
 
@@ -232,6 +233,17 @@ describe('租賃案件：事件與 outbox', () => {
   });
 
   // MIL-257：屋主記錄包租案件結束。事件沿用 closed，不沿用 handed_over（標籤是「移交生效」）
+  it('cancel_before_start：只適用生效中的自管租賃案件，直接結案，來源是起租前解除（#1561）', () => {
+    for (const state of LEASE_CASE_STATES) {
+      const decided = decideCaseTransition(lease({ state, businessType: 'self_managed' }), INPUTS.cancel_before_start, NOW);
+      if (state !== 'active') expect(decided, state).toBeNull();
+      else expect(decided).toEqual({ state: 'closed', event: { type: 'closed', occurredAt: NOW.toISOString(), payload: { endSource: 'before_start_cancellation' } }, outbox: [] });
+    }
+    for (const caseKind of ['master_lease', 'sublease'] as const) {
+      expect(decideCaseTransition(lease({ state: 'active', caseKind, businessType: null }), INPUTS.cancel_before_start, NOW), caseKind).toBeNull();
+    }
+  });
+
   describe('release_master_lease：只適用包租案件', () => {
     const master = (state: LeaseCaseState) => lease({ state, caseKind: 'master_lease', businessType: null });
 

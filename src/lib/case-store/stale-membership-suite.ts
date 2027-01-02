@@ -10,7 +10,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import nextConfig from '../../../next.config';
 import Unauthorized from '../../app/unauthorized';
 import { PATH_HEADER, SESSION_COOKIE } from '../auth/config';
+import { seedUpcomingLease } from '../before-start-cancellation/test-kit';
 import { DATA_DIR } from '@/lib/db';
+import { withTx } from '../pg/test-tx';
 import { newUlid } from '../pg/ulid';
 import { BODIES, FIXED_PARAMS, rowsFor } from './stale-membership-samples-test-kit';
 import { renderServer, setupStaleMembership, type Call, type Outcome, type Read, type Row } from './stale-membership-test-kit';
@@ -76,7 +78,10 @@ function address(name: string, row: Row): { params: Record<string, string | stri
 let kit: Awaited<ReturnType<typeof setupStaleMembership>>;
 beforeAll(async () => {
   vi.stubEnv('PRACTICE_REGISTRY', 'live');
-  kit = await setupStaleMembership((token) => (request.token = token), issueCertificate);
+  kit = await setupStaleMembership((token) => (request.token = token), async (call, read) => {
+    await issueCertificate(call, read);
+    await proposeCancellation(call, read);
+  });
 }, 400_000);
 afterAll(async () => {
   await kit?.close();
@@ -92,6 +97,20 @@ async function issueCertificate(call: Call, read: Read): Promise<void> {
     if (status === 201) return;
   }
   throw new Error('種子裡沒有能產出點交證明的點交紀錄');
+}
+
+/** 種子的自管租賃都已經起租：建兩件還沒起租的，其中一件用正式的入口送出起租前解除，它底下的入口才走得到後面的交易。 */
+async function proposeCancellation(call: Call, read: Read): Promise<void> {
+  const { POST } = await import('../../app/api/cases/[id]/before-start-cancellations/route');
+  const [host] = await read<{ org_id: string; party_id: string }>(
+    `SELECT c.org_id, m.party_id FROM org.cases c JOIN org.case_members m ON m.case_id = c.id AND m.relation = 'lessor' WHERE c.case_kind = 'lease' AND c.business_type = 'self_managed' AND c.state = 'active' ORDER BY c.id LIMIT 1`,
+  );
+  const lease = () => seedUpcomingLease(withTx, { orgId: host.org_id, lessorPartyId: host.party_id });
+  await lease();
+  const { caseId } = await lease();
+  const request = new NextRequest('http://localhost/', { method: 'POST', body: JSON.stringify({ reason: '測試' }) });
+  const { status, detail } = await call(host.org_id, 0, 'removed', false, () => POST(request, { params: Promise.resolve({ id: caseId }) }));
+  if (status !== 201) throw new Error(`送出起租前解除失敗：${status} ${detail}`);
 }
 
 /** 走一個入口，回所有不該出現的結果。`forMembers`：給組織成員用的，資格消失必須真的被拒絕過；其餘的（含只畫外框的 layout）只看有沒有伺服器錯誤。 */

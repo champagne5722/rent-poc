@@ -15,6 +15,7 @@ const base: CaseHistoryEntry = {
   periodEnd: '2025-12-31',
   endedOn: '2025-12-31',
   endReason: 'expiry',
+  neverStarted: false,
   endReasonText: null,
 };
 const render = (entries: CaseHistoryEntry[]) => renderToStaticMarkup(createElement(CaseHistoryList, { entries }));

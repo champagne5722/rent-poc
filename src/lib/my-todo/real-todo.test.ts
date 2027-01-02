@@ -222,3 +222,22 @@ describe('等誰（#1242：原本由示範列的測試守住）', () => {
     }
   });
 });
+
+describe('起租前解除的通知沒有到承租人（#1561）', () => {
+  const people = [{ name: '王小明', reasonText: '沒有能用的 Email' }, { name: '李小華', reasonText: '收件信箱無法投遞' }];
+
+  it('等同意時：寫要做什麼、是哪幾位、為什麼，與最後一天；開得到案件', () => {
+    const [row] = buildRealTodoRows([{ type: 'cancellation_notice', id: 'K1', event: 'proposed', place: '示範大樓 5 樓', expiresOn: '2026-12-25', people }], TODAY);
+    expect(row).toMatchObject({ caseId: 'K1', kind: 'case', group: 'myTurn', action: '自行告訴承租人已送出起租前解除', place: '示範大樓 5 樓', basis: null });
+    expect(row.facts).toEqual([
+      { label: '沒有收到通知的承租人', value: '王小明（沒有能用的 Email）、李小華（收件信箱無法投遞）' },
+      { label: '等同意的最後一天', value: '2026-12-25' },
+    ]);
+  });
+
+  it('完成之後：改成把簽名文件印出來交付，沒有最後一天', () => {
+    const [row] = buildRealTodoRows([{ type: 'cancellation_notice', id: 'K1', event: 'agreed', place: '示範大樓 5 樓', expiresOn: null, people }], TODAY);
+    expect(row).toMatchObject({ action: '把解除的簽名文件印出來交給承租人' });
+    expect(row.facts).toHaveLength(1);
+  });
+});

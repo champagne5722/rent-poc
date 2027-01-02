@@ -11,6 +11,7 @@
 // 動作 ID 必須在所有模組間唯一。展開物件時，同名的 ID 會靜默覆蓋前一個。
 
 import { auditActions } from './actions/audit';
+import { beforeStartCancellationActions } from './actions/before-start-cancellation';
 import { caseActions } from './actions/case';
 import { coOwnerConsentActions } from './actions/co-owner-consent';
 import { contractActions } from './actions/contract';
@@ -52,6 +53,7 @@ export type {
  */
 export const ACTIONS = {
   ...auditActions,
+  ...beforeStartCancellationActions,
   ...caseActions,
   ...coOwnerConsentActions,
   ...contractActions,

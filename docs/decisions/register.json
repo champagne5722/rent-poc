@@ -1050,12 +1050,8 @@
     "#1486",
     "#1554"
    ],
-   "status": "已定還沒做",
+   "status": "做了一部分",
    "gaps": [
-    {
-     "ticket": 1561,
-     "what": "自管租賃的起租前解除後端在 PR 1722（Draft）"
-    },
     {
      "ticket": 1562,
      "what": "起租前解除的原型還沒做，也沒有任何票串接正式畫面"
@@ -1076,6 +1072,12 @@
      "field": "gaps",
      "reason": "原本只寫原型還沒做；查到沒有任何票做正式畫面，改寫並在 #1562 加註拆票",
      "evidence": "#1561、#1562、#1563、#1564"
+    },
+    {
+     "date": "2026-12-28",
+     "field": "gaps",
+     "reason": "自管租賃的後端完成：屋主送出，每一位承租人紙本同意後解除。隨 PR 1722 併入，缺口拿掉；畫面、退款與其他案件種類的缺口不變",
+     "evidence": "#1561、src/app/api/cases/case-before-start-cancellation.route.test.ts、docs/adr/0125-a-lease-can-end-before-it-starts-when-every-tenant-agrees.md"
     }
    ]
   },
@@ -1661,8 +1663,8 @@
      "what": "續約沒有畫面"
     },
     {
-     "ticket": 1561,
-     "what": "起租前解除還沒併入 dev"
+     "ticket": 1562,
+     "what": "起租前解除只有自管租賃的後端，還沒有畫面"
     }
    ],
    "related": [
@@ -1681,6 +1683,12 @@
      "field": "gaps",
      "reason": "出售的實作票已開，缺口從 #1728 改指到 #1768",
      "evidence": "#1768、#1723 comment 8147571327"
+    },
+    {
+     "date": "2026-12-28",
+     "field": "gaps",
+     "reason": "自管租賃的起租前解除後端隨 PR 1722 併入，剩下的缺口是畫面，改指到 #1562",
+     "evidence": "#1561、#1562"
     }
    ]
   },

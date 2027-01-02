@@ -1,0 +1,123 @@
+{
+  "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
+  "spec_summary": "新增 org.before_start_cancellations（一份解除）、org.before_start_cancellation_consents（每位承租人一列同意）與 org.before_start_cancellation_notices（每次通知每位承租人一列）。屋主送出原因，期限是送出後 7 天或起租日前一天，先到者。屋主上傳雙方簽名的掃描檔並指出每一位簽名的承租人；一位都不少時，同一個交易寫同意、結案、取消全部應收、寫履歷並通知。現任承租人看有效期是否已結束，等鎖期間加入的人也算。送出與完成時各通知每一位承租人，完成的信附掃描檔，沒收到的逐位列給出租人（主控定，不是使用者的決定）。不同意、收回、過期、入帳、送出入住點交或案件離開生效中時，這一份結束，契約不變。規則由資料庫守住。",
+  "out_of_scope": [
+    "畫面：DESIGN.md 與 docs/agents/ui.md 只引用，沒有改",
+    "退款紀錄、示範資料（#1563）",
+    "代管、包租、轉租（#1564）",
+    "免登入連結（#1588）"
+  ],
+  "system_impact_table": [
+    {
+      "module": "db/migrations/0600",
+      "status": "modify",
+      "conflict_notes": "新增。三張新表、兩個判斷函式與觸發器；放寬履歷結束原因的 CHECK。沒有改寫 write_back_on_case_end 與 holdover_range。#1715 也改同一個 CHECK 與結案寫回"
+    },
+    {
+      "module": "src/lib/before-start-cancellation、src/app/api/cases/[id]/before-start-cancellations",
+      "status": "modify",
+      "conflict_notes": "新增。新的模組與五支路由，沒有其他分支動到"
+    },
+    {
+      "module": "src/lib/cases/transitions.ts",
+      "status": "modify",
+      "conflict_notes": "生效中的租賃案件多一個輸入 cancel_before_start，直接到已結案。#1715、#1718 也改這個檔"
+    },
+    {
+      "module": "src/lib/ledger/confirm-receipt.ts、src/lib/inspection-records/repository.ts",
+      "status": "modify",
+      "conflict_notes": "拿到鎖之後重查案件是否已解除；入住點交送出前先鎖案件。#1718 也改這兩個檔"
+    },
+    {
+      "module": "src/lib/case-ledger/open.ts、src/lib/case-history、src/lib/jobs/timers、src/lib/access、src/lib/audit",
+      "status": "modify",
+      "conflict_notes": "取消全部期別、履歷標明沒有起租、每日計時器、兩個動作、六種稽核"
+    },
+    {
+      "module": "src/lib/notifications/dispatch.ts、src/lib/mailer/types.ts",
+      "status": "modify",
+      "conflict_notes": "完成信附掃描檔；寄送失敗而且不再重試時站內通知出租人。附件多允許 JPEG 與 PNG。其他種類的信不受影響"
+    },
+    {
+      "module": "src/app/api/cases/[id]/members/route.ts",
+      "status": "modify",
+      "conflict_notes": "拿到案件鎖之後重查是否已解除，已解除回 409 case_cancelled。#1718 也改這個檔。回應依 #1800（已併入）只給案件內的成員編號"
+    },
+    {
+      "module": "src/lib/my-todo",
+      "status": "modify",
+      "conflict_notes": "多一種待辦：承租人沒收到起租前解除的通知。沒有新畫面。#1718 也改 load.ts。姓名依 #1800（已併入）改經 org.case_party_name 讀；案件換手後，寄信失敗的通知寫給接手的組織，不帶前一手填的姓名"
+    },
+    {
+      "module": "GLOSSARY.md、docs/adr、docs/data-model.md",
+      "status": "modify",
+      "conflict_notes": "新增 ADR-0125；0013、0015、0016、0050 加修訂註記。#1715 與 #1718 都用了 ADR-0123，由主控排號"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN-SSOT-01",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
+    },
+    {
+      "rule_id": "UI-BOUNDARY-01",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
+    },
+    {
+      "rule_id": "GLOSSARY-TERMS-01",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "33556d9633a754c29cb2e624eeef9ed51c2debee3b272e892b7d19db0f342279"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "33556d9633a754c29cb2e624eeef9ed51c2debee3b272e892b7d19db0f342279"
+  },
+  "triggers_external_benchmark": true,
+  "skip_reason": "",
+  "external_benchmark": {
+    "benchmarks": [
+      {
+        "name": "RentRedi：提前結束租約",
+        "source_ref": "https://help.rentredi.com/en/articles/14782870-how-to-terminate-or-end-a-lease-early-in-rentredi （2026-12-28 只讀到搜尋摘要，原頁連不上）",
+        "similarities": "結束租約時處理之後的應收：會問要不要把之後的收費全部刪除。",
+        "differences": "它由屋主選擇刪或不刪。這裡一律取消全部應收，而且改成已取消、不刪除，因為租期從來沒有開始。",
+        "why_they_do_it": "推論：它的同一個動作也用在已經起租的租約，有些收費仍要收，所以留給屋主決定。"
+      },
+      {
+        "name": "DocuSign：作廢簽署中的文件",
+        "source_ref": "https://www.docusign.com/blog/dsdev-common-api-tasks-void-an-envelope/ （2026-12-28 只讀到搜尋摘要，原頁連不上）",
+        "similarities": "只有還在進行中的能作廢，全部簽完就是最後狀態，不能復原；沒有簽完的過期就失效。這裡的收回、過期與已同意相同。",
+        "differences": "它的期限預設 120 天而且能調整。這裡固定是送出後 7 天或起租日前一天，先到者，因為過了起租日就不能走這條路。",
+        "why_they_do_it": "推論：簽完的文件是雙方的憑證，事後能單方作廢就失去作用。"
+      },
+      {
+        "name": "Rocket Lawyer：Agreement to Cancel Lease",
+        "source_ref": "https://www.rocketlawyer.com/document/agreement-to-cancel-lease （2026-12-28 只讀到搜尋摘要，原頁連不上）",
+        "similarities": "雙方同意後以書面解除租約。這裡同樣要附雙方簽名的文件。",
+        "differences": "它是一份文件範本，不處理案件狀態與應收。這裡逐一核對每一位承租人，並在同一個交易結案。",
+        "why_they_do_it": "推論：口頭同意在有爭議時拿不出證據。"
+      }
+    ],
+    "track_switch_alternative": "不做這條路，沿用退租：屋主要做一次假的點交與結算，履歷會寫成住過。沒有採用。",
+    "prototype_stress_test": {
+      "prototype_path": "src/app/api/cases/case-before-start-cancellation.route.test.ts",
+      "normal_cases": [
+        "一位承租人：屋主送出，上傳雙方簽名的文件，案件當下結案，應收全部取消",
+        "兩位承租人都簽名才結案",
+        "承租人不同意，契約照舊，屋主再送出一份"
+      ],
+      "tricky_edge_cases": [
+        "送出之後才加入的共同承租人沒有簽，不能完成",
+        "起租日前一天仍能送出，當天結束時失效",
+        "同意和入帳、送出點交、排程、收回同時發生，只有一個成功（concurrency.pg.test.ts）",
+        "續約案件解除後，來源案件仍佔著房子並得再續約",
+        "同意的交易在等案件鎖時，另一條連線加入共同承租人：少一位同意，契約不變（concurrency.pg.test.ts）",
+        "一位承租人沒有能用的 Email、一位寄送失敗：照樣解除，兩位都列給出租人"
+      ]
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { currentNoticeVersion } from '../consent/version-check';
 import type { NoticeType } from '../consent/notices';
 import { nextAnchorKey } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
+import { taipeiDateOf } from '../review-period';
 import type { Read, Row } from './stale-membership-test-kit';
 
 // stale-membership-suite.ts 的樣本：每個入口用種子裡的哪些列呼叫，以及寫入的請求內容（議題 #1789）。
@@ -28,10 +29,14 @@ const ROWS: Array<[RegExp, string]> = [
   [/^cases\/\[id\]\/documents\/\[documentId\]/, `SELECT DISTINCT ON (requirement_key) org_id, case_id id, document_id "documentId" FROM org.case_documents WHERE document_id IS NOT NULL`],
   [/^cases\/\[id\]\/repairs\/\[repairId\]/, `SELECT DISTINCT ON (seen.host, r.state) seen.org_id, r.case_id id, r.id "repairId" FROM org.repair_records r JOIN ${SEEN} ON seen.case_id = r.case_id`],
   [/^cases\/\[id\]\/brokering/, `SELECT org_id, prerequisite_case_id id, case_id "leaseCaseId" FROM org.case_links WHERE kind = 'brokered_under' LIMIT 6`],
+  [/^cases\/\[id\]\/before-start-cancellations\/\[cancellationId\]/, `SELECT org_id, case_id id, id "cancellationId" FROM org.before_start_cancellations`],
+  // 還沒起租的自管租賃才能送出；已經有一份在等同意的排後面
+  [/^cases\/\[id\]\/before-start-cancellations$/, `SELECT c.org_id, c.id FROM org.cases c WHERE c.case_kind = 'lease' AND c.business_type = 'self_managed' ORDER BY c.term_start DESC NULLS LAST, EXISTS (SELECT 1 FROM org.before_start_cancellations b WHERE b.case_id = c.id) LIMIT 4`],
   [/^cases\/\[id\]\/members\/\[memberId\]/, `SELECT DISTINCT ON (org_id, relation) org_id, case_id id, id "memberId" FROM org.case_members`],
   [/^cases\/\[id\]/, CASE],
   [/^contracts\/\[id\]\/co-owner-consents\/\[consentId\]/, `SELECT org_id, contract_id id, id "consentId" FROM org.co_owner_consents WHERE contract_id IS NOT NULL`],
-  [/^contracts\/\[id\]/, `SELECT DISTINCT ON (contract_type, status) org_id, id FROM org.contracts`],
+  // 排序固定：同一種合約有好幾份時，先挑已選簽署方式、最早建立的，才送得出去
+  [/^contracts\/\[id\]/, `SELECT DISTINCT ON (contract_type, status) org_id, id FROM org.contracts ORDER BY contract_type, status, signing_method, id`],
   [/^mandate-requests\/\[id\]\/units\/\[unitId\]\/co-owner-consents\/\[consentId\]/, `SELECT org_id, request_id id, rental_unit_id "unitId", id "consentId" FROM org.co_owner_consents WHERE request_id IS NOT NULL`],
   [/^mandate-requests\/\[id\]\/units\/\[unitId\]/, `SELECT DISTINCT ON (owner_org_id, status) owner_org_id org_id, r.id, u.rental_unit_id "unitId" FROM registry.mandate_requests r JOIN registry.mandate_request_units u ON u.request_id = r.id WHERE owner_org_id IS NOT NULL`],
   [/^(mandate-requests|proxy-requests|requests|requests\/proxy)\/\[id\]/, `SELECT DISTINCT ON (o.side, status, kind) o.org org_id, id FROM registry.mandate_requests, LATERAL (VALUES (practice_org_id, 1), (owner_org_id, 2)) o(org, side) WHERE o.org IS NOT NULL`],
@@ -101,8 +106,17 @@ const seat = async (row: Row, read: Read) => {
   return [{ slot: slot?.slot ?? '沒有席位', ...(await manager(row, read)) }];
 };
 
+/** 起租前解除的紙本同意：這件案件的每一位承租人都簽名。簽名日用台北的今天，和送出日同一天。 */
+const paperConsent = async (row: Row, read: Read) => {
+  const data = form({ evidence: await pdf(), signedOn: taipeiDateOf(new Date()), confirmed: 'true' });
+  for (const { id } of await read<{ id: string }>(`SELECT DISTINCT party_id id FROM org.case_members WHERE case_id = $1 AND relation IN ('lessee', 'co_lessee')`, [row.id])) data.append('signerPartyIds', id);
+  return data;
+};
+
 /** 寫入的請求內容。沒列的寫入用空的物件。 */
 export const BODIES: Record<string, Body> = {
+  'POST cases/[id]/before-start-cancellations': () => ({ reason: '測試' }),
+  'POST cases/[id]/before-start-cancellations/[cancellationId]/paper-consent': paperConsent,
   'POST cases/[id]/members': () => ({ email: 'co-lessee@example.com', name: '測試共同承租人' }),
   'PATCH cases/[id]/members/[memberId]': () => ({ email: 'replaced@example.com' }),
   'PUT cases/[id]/social-housing': () => ({ value: true, reason: '測試' }),

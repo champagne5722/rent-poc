@@ -8,7 +8,7 @@ import { remainingDays, sortMyTodo, type MyTodoInput } from './sort';
 
 // 資料庫的事實換成「我的待辦」的列（#910）。純函式，不連資料庫：事實由 load.ts 讀出。
 // 分組與排序由 sortMyTodo 決定；這裡只決定每一列寫什麼。
-// 目前接上的待辦：案件草稿、轉租通知出租人（#1086）、申請、新的詢問。其他送簽後、進行中與已結案的待辦（逾期的租金、修繕、到期提醒、簽署輪到誰）
+// 目前接上的待辦：案件草稿、轉租通知出租人（#1086）、起租前解除的通知沒有到承租人（#1561）、申請、新的詢問。其他送簽後、進行中與已結案的待辦（逾期的租金、修繕、到期提醒、簽署輪到誰）
 // 要等示範資料第二批寫進資料庫，之後在這裡加事實的種類。
 
 /** 這個案件種類的對方當事人是哪個席位。 */
@@ -46,6 +46,8 @@ export type RealTodoFact =
       dueOn: string;
       failureReason: string | null;
     }
+  /** 起租前解除的通知沒有到這幾位承租人（#1561）。reasonText 是固定句子。expiresOn 是等同意的最後一天，已完成是 null。 */
+  | { type: 'cancellation_notice'; id: string; event: 'proposed' | 'agreed'; place: string; expiresOn: string | null; people: { name: string; reasonText: string }[] }
   | { type: 'request_inbox'; id: string; kindLabel: string; place: string; submittedOn: string }
   | { type: 'request_pending'; id: string; kindLabel: string; practiceName: string; place: string; submittedOn: string }
   | { type: 'request_waiting_owner'; id: string; kindLabel: string; ownerName: string; createdOn: string }
@@ -160,6 +162,21 @@ function describe(fact: RealTodoFact, today: string): Described {
         basis: basisOf('sublease-notify-lessor'),
       };
     }
+    case 'cancellation_notice':
+      return {
+        ...plain,
+        kind: 'case',
+        caseId: fact.id,
+        action: fact.event === 'proposed' ? '自行告訴承租人已送出起租前解除' : '把解除的簽名文件印出來交給承租人',
+        subject: BUSINESS_DEFINITIONS.lease.caseName,
+        place: fact.place,
+        waitingFor: null,
+        waiting: false,
+        facts: [
+          { label: '沒有收到通知的承租人', value: fact.people.map((p) => `${p.name}（${p.reasonText}）`).join('、') },
+          ...(fact.expiresOn ? [{ label: '等同意的最後一天', value: fact.expiresOn }] : []),
+        ],
+      };
     case 'request_inbox':
       return {
         ...plain,

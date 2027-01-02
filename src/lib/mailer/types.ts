@@ -20,7 +20,10 @@ export interface MailMessage {
   kind: string;
   /** 寄件名義。不得為空、不得含換行、最長 100 字。 */
   from?: string;
-  /** 附件。目前只有直接寄出的信用（例如轉租的修繕紀錄 PDF，#1036）；經 outbox 派送的通知 email 不帶附件。 */
+  /**
+   * 附件。直接寄出的信用（例如轉租的修繕紀錄 PDF，#1036）。經 outbox 派送的通知 email 只有起租前解除的完成信帶附件（#1561），
+   * 派送當下才讀檔（before-start-cancellation/mail.ts），其他通知不帶。
+   */
   attachments?: MailAttachment[];
 }
 
@@ -31,8 +34,8 @@ export interface MailAttachment {
   content: Uint8Array;
 }
 
-/** 允許的附件內容類型。要加新類型時在這裡加，並補測試。 */
-export const MAIL_ATTACHMENT_CONTENT_TYPES: readonly string[] = ['application/pdf'];
+/** 允許的附件內容類型。要加新類型時在這裡加，並補測試。圖片是雙方簽名的掃描檔（#1561）。 */
+export const MAIL_ATTACHMENT_CONTENT_TYPES: readonly string[] = ['application/pdf', 'image/jpeg', 'image/png'];
 export const MAIL_ATTACHMENTS_MAX = 5;
 export const MAIL_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 

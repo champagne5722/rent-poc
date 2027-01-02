@@ -35,6 +35,11 @@ const REGISTRY: LockRegistry = {
       by: 'self',
       runtimeTest: { file: 'app/api/cases/prepaid-termination-race.pg.test.ts', title: '上鎖順序：案件被別的交易鎖住時，入帳的 route 在案件這一關等，還沒有鎖押金台帳' },
     },
+    // 起租前解除的送出與同意（#1561）：兩個都經過 lockForCancellation
+    'lib/before-start-cancellation/record.ts': {
+      by: 'self',
+      runtimeTest: { file: 'lib/before-start-cancellation/concurrency.pg.test.ts', title: '上鎖順序：案件被別的交易鎖住時，解除在案件這一關等，還沒有鎖押金台帳' },
+    },
   },
 };
 

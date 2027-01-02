@@ -1,5 +1,6 @@
 {
-  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
-  "title": "看板拿掉已經修好的錯",
-  "mode": "minor"
+  "change_id": "RENT-1561-BEFORE-START-CANCELLATION",
+  "title": "屋主自管的租約在起租前解除：屋主送出，每一位承租人紙本同意後結案（#1561）",
+  "mode": "major",
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1561"
 }
