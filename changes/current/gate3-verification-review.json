@@ -40,7 +40,7 @@
     },
     {
       "ceo_requirement": "舊的步驟寫法照舊能用；讀不到表時照現在的方式說讀不到；換版且盯著的檔案有改才算過期",
-      "delivered_evidence": "workbench.test.mjs 覆蓋舊步驟比對、無例子對照表回傳 unverified 並顯示「這次讀不到走查的紀錄」、換版過期判斷，皆通過",
+      "delivered_evidence": "workbench.test.mjs 覆蓋舊步驟比對、無例子對照表回傳 「這次沒驗」 並顯示「這次讀不到走查的紀錄」、換版過期判斷，皆通過",
       "status": "pass"
     },
     {
