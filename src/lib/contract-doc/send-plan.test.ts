@@ -144,6 +144,10 @@ describe('draftSendPlan', () => {
       expect(one({ code: 'consent_not_sendable', message: '上一份附件二還在簽署中，請先撤回' }).href).toBe('/cases/CASE1');
     });
 
+    it('出租人離開組織：連到案件頁，放棄案件在那裡（#1783）', () => {
+      expect(one({ code: 'lessor_left', message: '出租人已經不是組織成員' })).toEqual({ href: '/cases/CASE1', label: '前往案件' });
+    });
+
     it('缺指派或指派對不上：連到草稿的執業人員簽章區（#1282）', () => {
       for (const code of ['practitioner_not_assigned', 'entity_not_selected', 'practitioner_not_found', 'party_signer_not_assigned', 'party_signer_mismatch']) {
         expect(one({ code, message: '尚未指派' } as SendCheckReason)).toEqual({ href: `${base}/edit#practitioner-area`, label: '繼續編輯' });
