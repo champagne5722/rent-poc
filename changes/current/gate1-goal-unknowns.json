@@ -54,7 +54,7 @@
     "business_value": {
       "touched": true,
       "owner": "ceo",
-      "basis": "這份是之後規格的依據，而且主控新定了一條規則（有查封時委託租賃合約只提醒、不擋），所以算碰到商業價值。依據是使用者 2026-12-28 授權主控照台灣法規與業界做法定規則；使用者還沒有看過這一份，合併後給使用者看，有不對再改。"
+      "basis": "這份是之後規格的依據，而且主控新定了一條規則（有查封時委託租賃合約只提醒、不擋），所以算碰到商業價值，要使用者看過同意。還沒有核准。"
     },
     "business_viability_irreversible": {
       "touched": false,
@@ -64,11 +64,9 @@
   },
   "ceo_approvals": [
     {
-      "risk_categories": [
-        "business_value"
-      ],
-      "decision_quote": "依照台灣法規和相關產業處理，都不要再問我",
-      "approved_date": "2026-12-28"
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
     }
   ],
   "premortem_unknowns": {
