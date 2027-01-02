@@ -13,7 +13,7 @@
     "exception_escape_hatch": "改動僅涵蓋 src/components/AppShell.tsx、其測試與新增守門測試，無資料或不可逆變更；若需回復可直接還原提交。",
     "error_and_edge_handling": "AppShell 將 MessageHost 提至最外層包住全部外殼分支，避免日後新增早期 return 分支漏掉容器；跨殼層換頁時同一 MessageHost 實例維持掛載不卸載訊息；既已局部自包 AntApp 的元件（如 TenantInspectionPanel、CaseDetail）在巢狀 AntApp 下維持正常運作。",
     "verification_timing": "先新增守門測試並在改前程式執行確認變紅，再以真實瀏覽器記錄改前三個流程（承租人報修成功、報修失敗、承租人確認點交）的截圖與現象；套用 AppShell 修正後重跑守門測試、相關單元測試、改動檔 lint、四關衛生檢查與改後真實瀏覽器三流程截圖驗證。",
-    "if_p_then_q": "如果 AppShell 在最外層以同一個 MessageHost 包住所有路由分支並由守門測試遍歷全部 src/app 頁面驗證 App.useApp() 可用，則承租人報修送出後不再因缺少容器拋例外，且日後任何新頁面或外殼分支漏包容器都會在測試階段即被攔截。",
+    "if_p_then_q": "如果 AppShell 在最外層以同一個 MessageHost 包住所有路由分支，且由守門測試確認根版面用 AppShell 包住 children 並實測 src/app 全部 page 路由皆拿得到 App.useApp() 方法，則承租人報修送出後不再因缺少容器拋例外，且日後任何新頁面或外殼分支漏包容器都會在測試階段即被攔截。",
     "out_of_scope": [
       "移除既有元件（如 CaseDetail、TenantInspectionPanel 等 17 處）原有的局部 AntApp 包裝",
       "調整資料庫結構、權限規則、API 回應格式或任何畫面樣式與文案",
