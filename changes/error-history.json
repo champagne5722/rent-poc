@@ -810,6 +810,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
+    },
+    {
+      "id": "PE-RENT-WORKTREE-SWEEP-FLAKE",
+      "trigger_condition": "scripts/hooks/worktree-sweep.test.mjs 的 quick 模式時間預算測試以真實 git 搭配 40ms 短預算執行，在 CI 機器較慢時觸發 spawnSync git ETIMEDOUT（for-each-ref），已兩次擋住不相干的合併",
+      "root_cause": "測試未注入可控時鐘與假 git 回應，直接將 40ms 短預算壓在真實 git 子行程的 execFileSync timeout 上，導致測試結果依賴當下機器速度；同檔 C 項行程查詢逾時測試也對真實 git 套用 40ms 逾時",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/hooks/worktree-sweep.test.mjs"
     }
   ]
 }

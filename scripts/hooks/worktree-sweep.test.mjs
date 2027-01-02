@@ -627,22 +627,161 @@ test('所有 git status 都有 --no-optional-locks；程式裡的 origin/dev 都
   }
 });
 
+/**
+ * 不跑真實 git、不靠真實時間的替身環境，用來驗證時間預算與逾時計算。
+ * 僅在暫存區建立空資料夾讓 fs.existsSync(wt.path) 為真；git 回應與時鐘都完全受控。
+ */
+function makeFakeBudgetEnv({ worktrees = ['a'], start = 1_000_000, stepMs = 0, stepByCmd = null } = {}) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wt-sweep-fake-')));
+  const mainDir = path.join(root, 'main');
+  fs.mkdirSync(mainDir);
+  const devSha = '1'.repeat(40);
+  const baseSha = '0'.repeat(40);
+  const wts = worktrees.map((name, i) => {
+    const dir = path.join(root, 'wts', name);
+    fs.mkdirSync(dir, { recursive: true });
+    const sha = String(i + 2).repeat(40).slice(0, 40);
+    return { name, dir, branch: `claude/${name}`, sha };
+  });
+
+  let t = start;
+  const now = () => t;
+  const calls = [];
+
+  const wtListText = `${[
+    `worktree ${mainDir}\nHEAD ${devSha}\nbranch refs/heads/dev`,
+    ...wts.map((w) => `worktree ${w.dir}\nHEAD ${w.sha}\nbranch refs/heads/${w.branch}`),
+  ].join('\n\n')}\n`;
+
+  const allRefsText = `${[
+    `refs/heads/dev\t${devSha}\t2027-01-01`,
+    `refs/remotes/origin/dev\t${devSha}\t2027-01-01`,
+    ...wts.flatMap((w) => [
+      `refs/heads/${w.branch}\t${w.sha}\t2027-01-01`,
+      `refs/remotes/origin/${w.branch}\t${w.sha}\t2027-01-01`,
+    ]),
+  ].join('\n')}\n`;
+
+  const mergedRefsText = `${[
+    'refs/heads/dev',
+    'refs/remotes/origin/dev',
+    ...wts.flatMap((w) => [`refs/heads/${w.branch}`, `refs/remotes/origin/${w.branch}`]),
+  ].join('\n')}\n`;
+
+  const git = (args, o = {}) => {
+    const at = t;
+    calls.push({ args, cwd: o.cwd, timeout: o.timeout, at });
+    const delta = stepByCmd ? stepByCmd(args, o, calls.length) : stepMs;
+    t += delta;
+    if (args[0] === 'worktree' && args[1] === 'list') return wtListText;
+    if (args[0] === 'for-each-ref' && args.includes('--merged')) return mergedRefsText;
+    if (args[0] === 'for-each-ref') return allRefsText;
+    if (args[0] === 'rev-list') return `${devSha}\n${baseSha}\n`;
+    if (args.includes('status')) return '';
+    throw new Error(`未預期的假 git 指令：${args.join(' ')}`);
+  };
+
+  const deps = (extra = {}) => ({
+    cwd: mainDir,
+    git,
+    now,
+    lsof: () => [],
+    keep: [],
+    docker: () => null,
+    gh: () => null,
+    heavyOrphans: () => '沒有符合的殘留行程',
+    ...extra,
+  });
+
+  const cleanup = () => fs.rmSync(root, { recursive: true, force: true });
+
+  return { root, main: mainDir, wts, now, calls, git, deps, cleanup };
+}
+
 test('quick 模式：每個 git 指令的逾時都不超過剩餘的時間預算', () => {
-  const e = makeEnv();
-  e.addWt('a', { merge: true });
-  for (const budget of [3000, 40]) {
-    const rec = recordGit(e);
-    buildSummary(e.deps({ git: rec.git }), budget);
-    assert.ok(rec.calls.length > 0);
-    for (const c of rec.calls) {
-      assert.equal(typeof c.timeout, 'number', c.args.join(' '));
-      assert.ok(c.timeout >= 1 && c.timeout <= budget, `${c.args.join(' ')} 的逾時 ${c.timeout} 超過預算 ${budget}`);
+  for (const [budget, stepMs] of [[3000, 120], [40, 7]]) {
+    const start = 1_000_000;
+    const deadline = start + budget;
+    const env = makeFakeBudgetEnv({ start, stepMs });
+    try {
+      const summary = buildSummary(env.deps(), budget);
+      assert.match(summary, /1/);
+      assert.ok(env.calls.length >= 5, `預期至少 5 次 git 呼叫，實際 ${env.calls.length}`);
+      assert.ok(env.calls.some((c) => c.args.includes('status')), '應涵蓋工作資料夾的 git status');
+      for (const c of env.calls) {
+        const remaining = deadline - c.at;
+        assert.equal(typeof c.timeout, 'number', c.args.join(' '));
+        assert.ok(remaining > 0, `測試設定有誤：剩餘預算應為正數（實際 ${remaining}）`);
+        assert.ok(
+          c.timeout >= 1 && c.timeout <= remaining,
+          `${c.args.join(' ')} 的逾時 ${c.timeout} 超過剩餘預算 ${remaining}（總預算 ${budget}）`,
+        );
+      }
+      // 隨著時鐘推進，後續指令的逾時必須跟著縮小，不能一直沿用初始總預算。
+      assert.ok(env.calls.at(-1).timeout < env.calls[0].timeout);
+    } finally {
+      env.cleanup();
     }
   }
-  // 沒有預算時沿用預設，不被改小。
-  const rec = recordGit(e);
-  collect(e.deps({ git: rec.git }));
-  assert.ok(rec.calls.some((c) => c.timeout > 3000));
+  // 沒有預算時沿用預設（20 秒），不被改小。
+  const env = makeFakeBudgetEnv();
+  try {
+    collect(env.deps());
+    assert.ok(env.calls.length > 0);
+    assert.ok(env.calls.every((c) => c.timeout > 3000));
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('quick 模式：時間預算用完後停止昂貴檢查，不再跑行程查詢或後續工作資料夾的 git status', () => {
+  // 情況 1：前置 git 指令耗盡預算，進入工作資料夾檢查時已逾期，不得呼叫 lsof 或 git status。
+  const env1 = makeFakeBudgetEnv({ start: 1_000_000, stepMs: 15 });
+  try {
+    let lsofCalls = 0;
+    const summary = buildSummary(
+      env1.deps({
+        lsof: () => {
+          lsofCalls += 1;
+          return [];
+        },
+      }),
+      40,
+    );
+    assert.equal(lsofCalls, 0, '預算用完後不得再執行行程查詢');
+    assert.equal(
+      env1.calls.filter((c) => c.args.includes('status')).length,
+      0,
+      '預算用完後不得再執行 git status',
+    );
+    assert.equal(summary, '');
+    // 前置指令若已超時，逾時下限仍維持 1 毫秒（不得傳 0 或負數）。
+    for (const c of env1.calls) {
+      const remaining = 1_000_040 - c.at;
+      assert.ok(c.timeout >= 1 && c.timeout <= Math.max(1, remaining), `${c.args.join(' ')} 的逾時 ${c.timeout} 不合剩餘預算 ${remaining}`);
+    }
+  } finally {
+    env1.cleanup();
+  }
+
+  // 情況 2：檢查完第一個工作資料夾後預算用完，第二個工作資料夾不得再跑 git status，並標成時間不夠。
+  const env2 = makeFakeBudgetEnv({
+    worktrees: ['a', 'b'],
+    start: 1_000_000,
+    stepByCmd: (args) => (args.includes('status') ? 25 : 5),
+  });
+  try {
+    const data = collect(env2.deps(), { quick: true, onlyWorktrees: true, deadline: 1_000_040 });
+    const statusCalls = env2.calls.filter((c) => c.args.includes('status'));
+    assert.equal(statusCalls.length, 1, '預算在第一個工作資料夾用完後，不得再對第二個跑 git status');
+    assert.equal(statusCalls[0].cwd, env2.wts[0].dir);
+    assert.equal(find(data, env2.wts[0].dir).cleanable, true);
+    const second = find(data, env2.wts[1].dir);
+    assert.equal(second.cleanable, false);
+    assert.match(second.reasons.join(), /時間不夠，沒有檢查完/);
+  } finally {
+    env2.cleanup();
+  }
 });
 
 test('--github 查到剛好 500 筆時加一行注意；少於 500 筆不加', () => {
@@ -694,19 +833,39 @@ test('B：白名單不含 .vercel 與 .vercel/；有 .vercel/ 的工作資料夾
 });
 
 test('C：quick 模式的行程查詢逾時不超過剩餘的時間預算；沒有預算時沿用預設', () => {
-  const e = makeEnv();
-  e.addWt('a', { merge: true });
-  for (const budget of [3000, 40]) {
-    const seen = [];
-    buildSummary(e.deps({ now: () => 5_000_000, lsof: (o) => (seen.push(o?.timeout), []) }), budget);
-    assert.equal(seen.length, 1);
-    assert.equal(typeof seen[0], 'number');
-    assert.ok(seen[0] >= 1 && seen[0] <= budget, `行程查詢的逾時 ${seen[0]} 超過預算 ${budget}`);
-    assert.equal(seen[0], Math.min(4000, budget));
+  for (const [budget, stepMs] of [[3000, 100], [40, 5]]) {
+    const start = 5_000_000;
+    const deadline = start + budget;
+    const env = makeFakeBudgetEnv({ start, stepMs });
+    try {
+      const seen = [];
+      buildSummary(
+        env.deps({
+          lsof: (o) => {
+            seen.push({ timeout: o?.timeout, remaining: deadline - env.now() });
+            return [];
+          },
+        }),
+        budget,
+      );
+      assert.equal(seen.length, 1);
+      assert.equal(typeof seen[0].timeout, 'number');
+      assert.ok(seen[0].remaining > 0 && seen[0].remaining < budget);
+      assert.ok(seen[0].timeout >= 1 && seen[0].timeout <= seen[0].remaining, `行程查詢的逾時 ${seen[0].timeout} 超過剩餘預算 ${seen[0].remaining}`);
+      assert.equal(seen[0].timeout, Math.min(4000, seen[0].remaining));
+    } finally {
+      env.cleanup();
+    }
   }
-  const seen = [];
-  collect(e.deps({ lsof: (o) => (seen.push(o?.timeout), []) }));
-  assert.ok(seen[0] > 3000);
+  const env = makeFakeBudgetEnv();
+  try {
+    const seen = [];
+    collect(env.deps({ lsof: (o) => (seen.push(o?.timeout), []) }));
+    assert.equal(seen.length, 1);
+    assert.ok(seen[0] > 3000);
+  } finally {
+    env.cleanup();
+  }
 });
 
 /** 一個會跳的時鐘：git status 被呼叫之後，時間往前跳 jump 毫秒。 */
