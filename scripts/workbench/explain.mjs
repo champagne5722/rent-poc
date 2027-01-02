@@ -13,7 +13,9 @@ const RUN = {
   skipped: () => '這一步這次因為外面的原因沒有跑，不算通過。', unverified: () => '這次讀不到自動走查的結果，不知道現在好不好。', missing: () => '自動走查裡還沒有這一步。', none: () => '說法改過了，還沒有照新的說法驗。',
 };
 const WALK = {
-  pass: (d) => `${d} 在示範站從畫面走過一次，成功；之後相關的畫面沒有改過。`, stale: (d) => `${d} 在示範站從畫面走過一次，成功。之後示範站更新過，要重走才算數。`,
+  pass: (d) => `${d} 在示範站從畫面走過一次，成功；之後相關的畫面沒有改過。`,
+  partial: (d, gap) => `${d} 在示範站從畫面走過，只做到一部分${gap ? `：${gap}` : ''}。`,
+  stale: (d) => `${d} 在示範站從畫面走過一次，成功。之後示範站更新過，要重走才算數。`,
   fail: (d) => `${d} 在示範站從畫面走，這一步沒有成功。`, unverified: (d) => (d ? `${d} 那次走查沒有走到這一步。` : '這次讀不到走查的紀錄。'), missing: () => '走查裡沒有這一步。', none: () => '說法改過了，還沒有照新的說法驗。',
 };
 const AUTO = { pass: () => '自動檢查通過。', missing: () => '原本的自動檢查不見了，可能改過名字。', unverified: () => '這次讀不到自動檢查。', none: () => '說法改過了，還沒有照新的說法驗。' };
@@ -22,7 +24,7 @@ function proofText(e) {
   const d = md(e.at);
   if (e.result === 'weak') return e.why;
   if (e.type === 'demo_run') return RUN[e.result](d);
-  if (e.type === 'demo_walk') return WALK[e.result](d);
+  if (e.type === 'demo_walk') return WALK[e.result](d, e.gap);
   if (isAuto(e.type)) return AUTO[e.result]();
   if (e.type === 'law_check') return e.result === 'pass' ? `AI 在 ${d}查過條文，沒有律師看過。` : '還沒有查過條文的紀錄，也沒有律師看過。';
   return e.result === 'pass' ? `${d}有人實際試過，沒有問題。` : '還沒有人實際試過。';
@@ -32,10 +34,10 @@ function proofText(e) {
 export function explain(e) {
   // 從畫面走過的寫在前面，那是最有力的憑據
   const order = (x) => (isAuto(x.type) ? 1 : 0);
-  // 只驗到一部分的檢查，本身是通過的：照通過寫，整條有沒有驗完另外寫一句
-  const seenAs = (x) => (x.result === 'partial' ? { ...x, result: 'pass' } : x);
+  // 只驗到一部分的檢查，本身是通過的：照通過寫，整條有沒有驗完另外寫一句；走查直接判只做到一部分的不改寫成通過
+  const seenAs = (x) => (x.result === 'partial' && !x.incomplete ? { ...x, result: 'pass' } : x);
   const why = [...new Set([...e.evidence].sort((a, b) => order(a) - order(b)).map(seenAs).filter((x) => x.required || x.result === (e.result === 'lost' ? 'missing' : 'pass')).map(proofText))];
-  if (e.result === 'partial') why.push(`這些檢查合起來只驗到這一條的一部分${e.gap ? `：${e.gap}` : ''}，所以不算通過。`);
+  if (e.result === 'partial' && !e.evidence.some((x) => x.incomplete)) why.push(`這些檢查合起來只驗到這一條的一部分${e.gap ? `：${e.gap}` : ''}，所以不算通過。`);
   if (e.result === 'undecided') why.unshift('這一條要不要做、怎麼做，還沒有決定。');
   else if (e.result === 'built') why.push('還沒有從示範站的畫面走過，所以先不算。');
   else if (!why.length) why.push('示範站上還沒有，或沒有任何檢查能證明做得到。');

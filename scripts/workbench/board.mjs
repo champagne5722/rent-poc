@@ -117,7 +117,7 @@ export function buildBoard(snapshot, { drafts = [], prdDraft, businessDraft = nu
     const basis = !inferred ? '' : deployed ? '依示範站有更新推知：自動檢查全過才會更新。' : '依示範站有更新推知：自動檢查全過才會更新，這裡打開的是檢查的程式，不是那一次的執行紀錄。';
     return {
       kind: PROOF_KIND[v.type], when: counted && !auto ? stamp(v.at) : '', version: counted ? versionOf(sha) : '',
-      result: `${inferred ? (v.result === 'pass' ? '推知通過' : '推知通過，但只驗到這一條的一部分') : PROOF_RESULT[v.result] ?? v.result}${v.result === 'weak' && v.why ? `：${quiet(v.why)}` : ''}${v.result === 'partial' && v.gap ? `（${quiet(v.gap)}）` : ''}`,
+      result: `${inferred ? (v.result === 'pass' ? '推知通過' : '推知通過，但只驗到這一條的一部分') : v.incomplete ? '只做到一部分' : PROOF_RESULT[v.result] ?? v.result}${v.result === 'weak' && v.why ? `：${quiet(v.why)}` : ''}${v.result === 'partial' && v.gap ? `（${quiet(v.gap)}）` : ''}`,
       basis, links,
     };
   };
