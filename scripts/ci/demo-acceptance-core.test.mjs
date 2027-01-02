@@ -501,7 +501,8 @@ test('contractToEffectFlow（#1126）：等待超過 4 分鐘後放慢輪詢，3
 });
 
 test('驗收腳本：驗收資料用完或帳號沒建時，生命週期各項判失敗，不回傳 { skip }（#1188）', () => {
-  const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
+  // 生命週期各項登記在 demo-acceptance-lifecycle.mjs 的 registerLeaseChecks（#1772）
+  const script = readFileSync(new URL('./demo-acceptance-lifecycle.mjs', import.meta.url), 'utf8');
   assert.ok(!/skip:\s*ACCEPTANCE_NO_CASE/.test(script));
   assert.ok(/throw new Error\(ACCEPTANCE_NO_CASE\)/.test(script));
 });
@@ -693,6 +694,15 @@ test('renderSummary：總結句分開寫通過、失敗、這次沒驗；有沒�
   const mixed = renderSummary([...results, { name: '地圖', ok: false, detail: '逾時', ms: 1 }], 'o');
   assert.match(mixed, /通過 1 項，失敗 1 項，這次沒驗 2 項/);
   assert.match(mixed, /失敗項目：\n- 地圖/);
+});
+
+test('renderSummary：帶 uncovered 時另印一行分列「做好了、這次沒驗」與「產品還沒做」兩個數量', () => {
+  const okOnly = [{ name: '登入', ok: true, detail: '', ms: 500 }];
+  const withGap = renderSummary(okOnly, 'o', { uncovered: { notVerified: 3, notBuilt: 5 } });
+  assert.match(withGap, /結果：全部通過（1 項）/);
+  assert.match(withGap, /這次沒涵蓋：另有 8 個例子未完整涵蓋（做好了、這次沒驗 3 個；產品還沒做 5 個；.*全部通過不代表全部例子都做得到/);
+  const noGap = renderSummary(okOnly, 'o');
+  assert.doesNotMatch(noGap, /這次沒涵蓋/);
 });
 
 test('acceptanceOutcome：只有「這次沒驗」而沒有失敗時結束碼 0（自動部署不回報失敗），也不啟動補示範資料；有失敗時照舊', () => {
