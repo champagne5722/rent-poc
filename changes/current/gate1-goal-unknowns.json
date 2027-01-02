@@ -15,21 +15,21 @@
     "verification_timing": "提交前跑看板測試、對照表檢查、文件狀態檢查、四關格式與法規例外測試、diagram-design 兩項檢查與型別檢查；合併前由另一家模型獨立盲審。",
     "if_p_then_q": "如果商業設計只有一份文字正本，只講誰、什麼關係、為什麼與取捨並以連結指向細節規則正本，之後寫規格與拆票的人就不會拿到互相矛盾的舊說法。",
     "out_of_scope": [
-      "不改任何決定的內容",
-      "不動產品的程式，不動 project-gate.json 與 .github/。例外：scripts/workbench/workbench.test.mjs 的一支測試寫死了 PRODUCT.md 還沒有商業設計一節，這張加上那一節後必須跟著改",
-      "不改定案的圖（D-17、D-22 的換圖提案列給主控）",
-      "不改票的本文與狀態（要貼的註記列給主控）",
-      "使用者還沒回的兩題不寫成已定：原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）。估值已由 #1811 定案並併入 dev，這張不再改估值詞條與對照表 S34",
+      "不改任何決定的內容（查封時委託租賃只提醒不擋為主控 2027-01-02 依既有通則定案並列入請律師確認）",
+      "不動產品的程式，不動 project-gate.json 與 .github/。例外：scripts/workbench/workbench.test.mjs 的一支測試寫死了 PRODUCT.md 還沒有商業設計一節，這張加上那一節後必須跟著改。公同共有畫面訊息修正、needs 編號對齊與刪除商業設計草稿檔收成後續票",
+      "不改定案的圖（D-17、D-22 的換圖提案維持不動）",
+      "不改票的本文與狀態",
+      "使用者還沒回的兩題不寫成已定：原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51，維持現況留給 #1834）。估值已由 #1811 定案並併入 dev，這張不再改估值詞條與對照表 S34",
       "不把 PRODUCT.md 列進必讀清單（另一張工作單）",
       "不重新發佈公開的知識庫",
-      "不改操作手冊：第 2、3 列的手冊部分已由 PR 1778 處理並併入 dev，本分支不動 docs/manual/"
+      "操作手冊第 2、3 列已由 PR 1778 處理並併入 dev；本分支僅依主控決議為 docs/manual/property/maintain.md「所有權登記變更」補過渡標示，其餘手冊不動"
     ],
     "stakeholder_win_win": "產品經理讀一節白話就知道現在的設計並可順連結查細節；主控與子代理對同一份正本，不必在多份文件之間選邊。"
   },
   "p2_direction": {
     "restated_problem": "把已經定過的商業設計整理成一份文字正本（PRODUCT.md 的「商業設計」一節）與四張草案圖，細節規則改用連結指到各自正本，並修正 repo 內和它打架的舊說法。這是整理與對齊現況，不是重新設計。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "對照表收錄的使用者原話有 S01（「不要以出租的角度來看這整個系統，是資產管理系統才對。」）與 S03（「我的意思是 如果現況有問題 法律站不住腳 那就要改」）。2026-12-28「要求把商業設計整理出來」與「指出改對了又再做錯」為主控轉述（#1766 本文與 PR 1804 留言 8149840531），對照表沒有這兩句的逐字原話，不寫成使用者說的。conversation_alignment_confirmed 沿用主控派工時的設定，是否維持由主控確認；使用者核准欄仍留白。",
+    "conversation_alignment_basis": "對照表收錄的使用者原話有 S01（「不要以出租的角度來看這整個系統，是資產管理系統才對。」）與 S03（「我的意思是 如果現況有問題 法律站不住腳 那就要改」）。2026-12-28「要求把商業設計整理出來」與「指出改對了又再做錯」為主控轉述（#1766 本文與 PR 1804 留言 8149840531），對照表沒有這兩句的逐字原話，不寫成使用者說的。主控 2027-01-02 確認 conversation_alignment_confirmed 維持 true、依據標明為主控轉述；使用者核准欄仍留白。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -44,7 +44,7 @@
       "assessed": true,
       "owner": "bot",
       "reviewer_model": "",
-      "basis": "畫面、信件與操作手冊都沒有改。會變的只有文件讀者看到的說明：PRODUCT.md、名詞表兩個詞條、三份決策紀錄的加註、資料模型一句與四張草案圖。"
+      "basis": "產品畫面與信件沒有改。會變的是文件讀者看到的說明：PRODUCT.md、名詞表三個詞條（後繼案件、結束此案件、共有人同意門檻）、四份決策紀錄（ADR-0013、0016、0024、0126 6.16 備註）、對照表 I19 備註、資料模型兩處（共有人同意門檻與持有起日加註）、操作手冊 maintain.md 一段過渡標示與四張草案圖。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -54,7 +54,7 @@
     "business_value": {
       "touched": true,
       "owner": "ceo",
-      "basis": "這張把商業設計寫成唯一的文字正本，之後的規格與拆票都以它為依據，所以算碰到商業價值，要使用者核准。內容照對照表與現行 ADR 整理，沒有新的決定。核准欄留白待使用者。"
+      "basis": "這張把商業設計寫成唯一的文字正本，之後的規格與拆票都以它為依據，所以算碰到商業價值，要使用者核准。內容照對照表與現行 ADR 整理，沒有改動使用者決定。核准欄留白待使用者。"
     },
     "business_viability_irreversible": {
       "touched": false,
@@ -74,20 +74,20 @@
     "reviewer_model": "",
     "four_roles": {
       "frontline_opponent": "讀的人把結構化區塊裡「系統會怎樣」的句子當成現在已經做到。看板的格式不准在結構化區塊寫做到沒，所以現況另寫在「出處與現況」，兩處對著看。處置：一節開頭寫明區塊是設計、不代表現況；落差欄列六處沒跟上的；事件表每一列有「現在」欄並標明已定、還沒做。",
-      "extreme_edge_tester": "看板讀不到或整份不採用：章節標題差一個字、區塊不是合法 JSON、少必填欄位或含工程字。處置：以 scripts/workbench/business.mjs 的 readBusiness 讀更新後的 PRODUCT.md，結果 from 為 product、沒有提醒；286 段文字過白話檢查與個資遮蔽檢查都通過，看板測試 84 項全過（含兩支畫面測試）。另一個邊界：life.events 的 needs 沿用草稿寫法（F05-C05 與步驟名稱），和 dev 上 feature-list.json 的編號格式（F05-2）不同，列給主控決定對齊方式。",
-      "system_reality_checker": "用決定推定現況，或照抄舊工作單的「現在」欄。處置：合併最新 origin/dev（a9beb01f3）後，逐句對照 100 條 register.json、ADR-0126、ADR-0122、GLOSSARY.md 與 src/、db/ 實際程式；修正續約建案核心已做、委託提前終止當下換手、預收租金與違約金條件、退租應收期別取消後不可取消等細節。沒有實際在線上畫面逐頁操作。",
+      "extreme_edge_tester": "看板讀不到或整份不採用：章節標題差一個字、區塊不是合法 JSON、少必填欄位或含工程字。處置：以 scripts/workbench/business.mjs 的 readBusiness 讀更新後的 PRODUCT.md，結果 from 為 product、沒有提醒；291 段文字過白話檢查與個資遮蔽檢查都通過，看板測試全過（含兩支畫面測試）。已知缺口：life.events 的 needs 沿用草稿寫法（F05-C05 與步驟名稱），和 dev 上 feature-list.json 的編號格式（F05-2）對不上，已記為缺口並收進後續票處理。",
+      "system_reality_checker": "用決定推定現況，或照抄舊工作單的「現在」欄。處置：合併最新 origin/dev（a9beb01f3）後，逐句對照 100 條 register.json、ADR-0126、ADR-0122、GLOSSARY.md 與 src/、db/ 實際程式；修正續約建案核心已做、委託提前終止當下換手、預收租金與違約金條件、退租應收期別取消後不可取消、GLOSSARY 共有人同意門檻、查封時委託租賃只提醒不擋、持有起日加註與 maintain.md 過渡標示。沒有實際在線上畫面逐頁操作。",
       "business_guardrail_auditor": "repo 公開；不寫 email、個資、金鑰、本機路徑與公司內容。風險在歸因：主控定的不得寫成使用者的決定或法律規定，沒有收進對照表的不得寫成使用者原話。處置：來源分七種並逐列標、細節規則改以連結指向正本；使用者原話只引對照表裡有的（S01、S03、S31、S32、S34 等），沒有的標「主控轉述」。引用的法條未經律師審閱，已寫在一節開頭。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "結構化區塊的六個情境沿用看板草稿檔（scripts/workbench/business-draft.json）架構，並依 ADR-0126 與最新 dev 現況校對法條例外、預收租金、違約金、委託提前終止換手時點與退租取消限制。",
-        "consequence_if_ignored": "看板改讀 PRODUCT.md 後，若未對齊最新 ADR-0126，頁面會顯示過期的「違約金只有一種」或「一律隔天換手」等錯誤說法。",
-        "options_ab_and_recommendation": "A（採用）：保留六個情境架構並逐句對齊 ADR-0126 與 dev 現況；草稿有但前任未帶進的兩小段（法定代理人、事實也分等級）不擅自增刪，列給主控決定。B：完全照抄草稿舊文字，會與 ADR-0126 衝突。"
+        "concrete_case": "結構化區塊改由 PRODUCT.md 取代草稿檔後，原本草稿裡的兩小段（法定代理人、事實也分等級）若沒帶進來，看板頁面會少內容；另 life.events[].needs 編號與 docs/agents/feature-list.json 格式不同。",
+        "consequence_if_ignored": "看板改讀 PRODUCT.md 後畫面漏段，或誤以為 needs 編號已對齊。",
+        "options_ab_and_recommendation": "A（採用）：依主控 2027-01-02 決議，把「法定代理人、輔助人」與「事實也分等級」補進 PRODUCT.md（結構化區塊與出處現況同步），保留草稿檔不刪，將 needs 編號對齊、刪草稿檔與公同共有畫面訊息修正三件收成後續票。B：只留舊版不補兩小段，會使看板內容減少。"
       },
       {
-        "concrete_case": "對照表與各文件之間仍存在數處不一致（例如 GLOSSARY.md「共有人同意門檻」仍寫民法第 828 條第 3 項、查封時委託租賃擋不擋未明、代管屋主看承租人姓名待原型確認）。",
-        "consequence_if_ignored": "若實作端自行選邊修改，會越權更動既有決定或超出本張範圍。",
-        "options_ab_and_recommendation": "A（採用）：不改決定、不改產品程式、不擅改無關詞條，把每一處相反或未定項目列進報告交給主控決定。B：由工人自行選邊改檔，違反不改決定的邊界。"
+        "concrete_case": "GLOSSARY.md「共有人同意門檻」、docs/data-model.md 持有起日、docs/manual/property/maintain.md 所有權登記變更與查封時委託租賃合約的規則與最新 ADR-0126 存在缺口或衝突。",
+        "consequence_if_ignored": "商業設計正本指向這些文件時，讀者會看到互相矛盾的說法。",
+        "options_ab_and_recommendation": "A（採用）：依主控 2027-01-02 決議，一次補齊 GLOSSARY.md、ADR-0126 6.16 備註、register.json I19 備註、data-model.md 起日加註（不動程式現況描述）與 maintain.md 過渡標示；程式畫面訊息留給後續票，代管屋主看承租人維持現況留給 #1834。B：放著不管，會讓正本連結到打架的舊句。"
       },
       {
         "concrete_case": "前任在雲端沒有安裝 diagram-design 外掛，四張草案圖未跑外掛的兩支檢查；合併 dev 後其中兩張（asset-life、rule-sources）文字漏寫民法第 425 條第 2 項例外或委託停止經手。",

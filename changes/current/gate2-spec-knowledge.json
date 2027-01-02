@@ -1,26 +1,26 @@
 {
   "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
-  "spec_summary": "只改文件、四張草案圖與一支看板測試，不改產品程式與決定。併入最新 origin/dev（a9beb01f3，含 PR 1778 的 100 條對照表與 PR 1842）後，把 PRODUCT.md 的「商業設計」一節逐句對齊現況：白話改寫、拿掉欄位名與檔名當主詞、細節規則改以 82 處連結指到各自正本、補齊 ADR-0126 法律例外與委託提前終止當下換手等更新、處理缺口聲明第 3 與第 4 點（使用者原話只引對照表裡有的，其餘標主控轉述）。四張草案圖更新 asset-life 與 rule-sources 後於本機重匯 SVG／PNG，四張全數通過 diagram-design 檢查。ADR-0024、ADR-0016、ADR-0013、GLOSSARY.md 兩詞條、docs/data-model.md 一句、AGENTS.md 分工表與 scripts/workbench/workbench.test.mjs 保留並對齊 dev；changes/error-history.json 保留兩邊並結轉 dev 第 4 關錯誤。",
+  "spec_summary": "只改文件、四張草案圖與一支看板測試，不改產品程式。併入最新 origin/dev（a9beb01f3）後，將 PRODUCT.md「商業設計」逐句對齊 dev 現況（含補齊草稿的法定代理人、輔助人與事實分級兩小段、白話化、86 處連結指到正本、處理缺口聲明第 3 與第 4 點）；依主控 2027-01-02 決議一併修正 GLOSSARY.md「共有人同意門檻」、ADR-0126 6.16 備註與 register.json I19 備註（查封時委託租賃只提醒不擋）、docs/data-model.md 持有起日加註（不改現況）與 docs/manual/property/maintain.md 過渡標示；更新 asset-life 與 rule-sources 兩張草案圖並全數通過 diagram-design 檢查；changes/error-history.json 保留兩邊並結轉 dev 第 4 關錯誤。",
   "out_of_scope": [
-    "不改任何決定的內容",
-    "不動產品的程式，不動 project-gate.json 與 .github/。例外：scripts/workbench/workbench.test.mjs 的一支測試寫死了 PRODUCT.md 還沒有商業設計一節，這張加上那一節後必須跟著改",
-    "不改定案的圖（D-17、D-22 的換圖提案列給主控）",
-    "不改票的本文與狀態（要貼的註記列給主控）",
-    "使用者還沒回的兩題不寫成已定：原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）。估值已由 #1811 定案並併入 dev，這張不再改估值詞條與對照表 S34",
+    "不改任何使用者決定的內容（查封時委託租賃只提醒不擋為主控 2027-01-02 依既有通則定案並列入請律師確認）",
+    "不動產品的程式，不動 project-gate.json 與 .github/。例外：scripts/workbench/workbench.test.mjs 的一支測試寫死了 PRODUCT.md 還沒有商業設計一節，這張加上那一節後必須跟著改。公同共有畫面訊息修正、needs 編號對齊與刪除商業設計草稿檔收成後續票",
+    "不改定案的圖（D-17、D-22 維持不動）",
+    "不改票的本文與狀態",
+    "使用者還沒回的兩題不寫成已定：原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51，維持現況留給 #1834）。估值已由 #1811 定案並併入 dev，這張不再改估值詞條與對照表 S34",
     "不把 PRODUCT.md 列進必讀清單（另一張工作單）",
     "不重新發佈公開的知識庫",
-    "不改操作手冊：第 2、3 列的手冊部分已由 PR 1778 處理並併入 dev，本分支不動 docs/manual/"
+    "操作手冊第 2、3 列已由 PR 1778 處理並併入 dev；本分支僅依主控決議為 docs/manual/property/maintain.md「所有權登記變更」補過渡標示，其餘手冊不動"
   ],
   "system_impact_table": [
     {
       "module": "PRODUCT.md",
       "status": "modify",
-      "conflict_notes": "新增二級標題「商業設計」，既有二級標題與順序不變；合併保留 dev 在 Positioning 第 2 點新增的「記下賣掉」第一階段說明。商業設計已逐句對照 dev 的 100 條對照表、ADR-0126、ADR-0122、GLOSSARY.md 與實際程式更新，細節規則改以連結指向正本並全面白話化。"
+      "conflict_notes": "新增二級標題「商業設計」，既有二級標題與順序不變；合併保留 dev 在 Positioning 第 2 點新增的「記下賣掉」第一階段說明。商業設計逐句對齊 dev 的 100 條對照表、ADR-0126、ADR-0122、GLOSSARY.md 與實際程式，補入草稿的「法定代理人、輔助人」與「事實也分等級」兩小段，並於事件 11 補委託租賃只提醒不擋；細節規則改以 86 處連結指向正本並全面白話化。"
     },
     {
       "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "必讀知識檔。維持前任在後繼案件、結束此案件各加的一句（委託結束後租賃合約照舊，已定、還沒上線）；估值與規則來源等詞條皆維持 dev 版本。沒有新增或改名詞條。另發現「共有人同意門檻」仍引用民法第 828 條第 3 項，不擅改，列給主控決定。"
+      "conflict_notes": "必讀知識檔。保留前任在後繼案件、結束此案件的加註，並依主控 2027-01-02 決議把「共有人同意門檻」對齊 ADR-0126 6.8 與 docs/data-model.md（公同共有與信託全體同意改標為主控定、比法律嚴，補民法第 828 條第 2 項與信託法第 28 條第 2 項無明文，畫面不得寫法律規定要全體）。SHA-256 指紋已同步更新。"
     },
     {
       "module": "AGENTS.md",
@@ -30,22 +30,22 @@
     {
       "module": "docs/adr",
       "status": "modify",
-      "conflict_notes": "ADR-0024、ADR-0016 只加註，舊內容不改。ADR-0013 2026-12-28 修訂的一句維持前任依工作單改為已定、還沒做，並註明原本寫法。"
+      "conflict_notes": "ADR-0024、ADR-0016 只加註，舊內容不改；ADR-0013 2026-12-28 修訂句維持已定還沒做；ADR-0126 6.16 補主控定備註（查封時委託租賃與委託管理皆只提醒不擋，通則為會讓人住進去或對外刊登的才擋，列入請律師確認）。"
     },
     {
       "module": "docs/data-model.md",
       "status": "modify",
-      "conflict_notes": "保留本分支將公同共有全體同意改寫為主控定、比法律嚴的一句，並自動合併 dev 新增的案件成員姓名（0611）段落。程式與畫面文字仍寫民法第 828 條第 3 項，未改，列給主控。"
+      "conflict_notes": "保留公同共有全體同意改為主控定、比法律嚴的一句，合併 dev 案件成員姓名（0611）段落，並於物件持有關係表下依 ADR-0126 3.1 加註「起日（ADR-0126 3.1）：要改成登記日期，繼承除外，隨 #1597 做。」，不改既有程式現況描述。"
     },
     {
       "module": "docs/manual",
-      "status": "unaffected",
-      "conflict_notes": "沒有改。委託結束後重簽與退租取消的手冊行已由 PR 1778 併入 dev；另發現 maintain.md「所有權登記變更」尚無過渡標示，列給主控。"
+      "status": "modify",
+      "conflict_notes": "委託結束後重簽與退租取消的手冊行已由 PR 1778 併入 dev；本分支依主控決議在 docs/manual/property/maintain.md「所有權登記變更」下方補一段過渡做法提示塊（格式照其他手冊），其餘手冊未動。"
     },
     {
       "module": "docs/decisions/register.json",
-      "status": "unaffected",
-      "conflict_notes": "這張不改，完整採用 dev 上的 100 條版本（as_of 2026-12-28，含 PR 1778 更新）。"
+      "status": "modify",
+      "conflict_notes": "採用 dev 上的 100 條版本，僅依主控決議於 I19 的 note 補一句（查封時委託租賃合約與委託管理合約只提醒、不擋，2027-01-02 主控定，列入請律師確認），不改 content 與狀態，不刪條目。"
     },
     {
       "module": "docs/diagrams/drafts/1796",
@@ -55,7 +55,7 @@
     {
       "module": "docs/design-atlas",
       "status": "unaffected",
-      "conflict_notes": "定案的圖不改。D-17、D-22 的換圖提案列給主控。"
+      "conflict_notes": "定案的圖不改。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md",
@@ -65,22 +65,22 @@
     {
       "module": "scripts/workbench/workbench.test.mjs",
       "status": "modify",
-      "conflict_notes": "「商業設計只從一處讀」這支測試原本拿真正的 PRODUCT.md 當成沒有那一節。改為讀草稿的斷言用沒有那一節的樣本，另加斷言檢查真正的 PRODUCT.md 從產品說明讀、六個情境、沒有工程字與要改成白話的句子。看板的程式沒有改。"
+      "conflict_notes": "「商業設計只從一處讀」改用沒有商業設計一節的樣本測試讀草稿，另加斷言檢查真正的 PRODUCT.md 從產品說明讀、六個情境、沒有工程字與要改成白話的句子。看板的程式沒有改。"
     },
     {
       "module": "changes/error-history.json",
       "status": "modify",
-      "conflict_notes": "合併 dev 後保留兩邊全部 81 筆既定錯誤紀錄（原分支 72 筆皆已包含於 dev 的 81 筆），並補上 dev 目前 changes/current/gate4 的 PE-RENT-TENANT-MESSAGE-CONTAINER，共 82 筆、編號無重複。"
+      "conflict_notes": "合併 dev 後保留兩邊全部 81 筆既定錯誤紀錄，並補上 dev 目前 changes/current/gate4 的 PE-RENT-TENANT-MESSAGE-CONTAINER，共 82 筆、編號無重複。"
     },
     {
       "module": "scripts/workbench/business-draft.json",
       "status": "unaffected",
-      "conflict_notes": "沒有改也沒有刪。PRODUCT.md 有那一節後看板不再讀它；刪不刪與兩小段差異留給主控決定。"
+      "conflict_notes": "先不刪，草稿刪除與 needs 編號對齊一併收進後續票。"
     },
     {
       "module": "src、db、其餘 scripts、.github、project-gate.json",
       "status": "unaffected",
-      "conflict_notes": "沒有改。"
+      "conflict_notes": "沒有改。src/lib/ownership/consent-threshold.ts 畫面訊息修正收進後續票。"
     }
   ],
   "knowledge_citations": [
@@ -97,15 +97,15 @@
     {
       "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
-      "recorded_sha256": "6559c897ee41838f5db21a213785e596563ae64954a94f024e7242514263cc28"
+      "recorded_sha256": "411dc090bb1478a36b3c547760f5e166796b6a55eeca427fb8e364d8a6281dfa"
     }
   ],
   "p1_p2_knowledge_baseline": {
     "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
-    "GLOSSARY.md": "6559c897ee41838f5db21a213785e596563ae64954a94f024e7242514263cc28"
+    "GLOSSARY.md": "411dc090bb1478a36b3c547760f5e166796b6a55eeca427fb8e364d8a6281dfa"
   },
-  "knowledge_baseline_note": "2027-01-02 併入最新 origin/dev（a9beb01f3）後以 shasum -a 256 重算三份必讀知識檔指紋，與上列完全一致：DESIGN.md 與 docs/agents/ui.md 本分支未改；GLOSSARY.md 保留本分支在後繼案件與結束此案件兩詞條的加註，dev 自上次合併以來未再更動 GLOSSARY.md。目標與方向不受影響。",
+  "knowledge_baseline_note": "2027-01-02 依主控決議更新 GLOSSARY.md「共有人同意門檻」對齊 ADR-0126 6.8 與 docs/data-model.md，並以 shasum -a 256 更新 GLOSSARY.md 指紋為 411dc090bb1478a36b3c547760f5e166796b6a55eeca427fb8e364d8a6281dfa（原本為 6559c897ee41838f5db21a213785e596563ae64954a94f024e7242514263cc28）。DESIGN.md 與 docs/agents/ui.md 本分支未改，指紋與 dev 一致。此次為對齊既定 ADR-0126 6.8 的詞條更正，目標與方向不受影響。",
   "triggers_external_benchmark": false,
   "skip_reason": "只整理已定的內容，沒有新模組或新流程。",
   "external_benchmark": null

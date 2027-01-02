@@ -4,19 +4,19 @@
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "併入最新 origin/dev 並逐句對齊現況（Gemini 4 Neon 修正）",
+      "item": "併入最新 origin/dev、逐句對齊現況與主控 8 項裁示落地（Gemini 4 Neon 修正）",
       "status": "verified",
-      "proof_ref": "2027-01-02 由 Gemini 4 Neon 接手於分支 fix-1804 併入 origin/dev（a9beb01f3，含 PR 1778 的 100 條對照表、PR 1835、PR 1800、PR 1765、PR 1840、PR 1842）：changes/current 留本分支版本，changes/error-history.json 保留兩邊共 81 筆再結轉 dev 第 4 關的 PE-RENT-TENANT-MESSAGE-CONTAINER（共 82 筆、編號無重複）。逐句對照 docs/decisions/register.json（100 條）、ADR-0126、ADR-0122、GLOSSARY.md 與 src/、db/ 實際程式修正 PRODUCT.md「商業設計」：改為白話並拿掉檔名與欄位名當主詞、以 82 處有效連結指到各自正本（0 條斷鏈、出處與現況 0 個反引號識別字）、補齊民法第 425 條第 2 項與第 549 條第 2 項但書、對齊 I41 委託提前終止當下換手、修正續約建案核心已做與退租取消條件、修正提早搬走預收租金與違約金說法，並處理缺口聲明第 3 與第 4 點（只引對照表有的使用者原話，其餘標主控轉述）"
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 接手於分支 fix-1804 併入 origin/dev（a9beb01f3），並完成兩輪更新：第一輪對齊 100 條對照表、ADR-0126、ADR-0122、GLOSSARY.md 與實際程式，白話化 PRODUCT.md 商業設計並改以連結指到正本、處理缺口聲明第 3 與第 4 點、結轉 dev 第 4 關錯誤使 error-history.json 達 82 筆；第二輪依主控對 8 項清單的裁示，更新 GLOSSARY.md「共有人同意門檻」並重算 SHA-256、在 ADR-0126 6.16 備註與 register.json I19 備註補上查封時委託租賃只提醒不擋、把草稿的「法定代理人、輔助人」與「事實也分等級」兩小段補進 PRODUCT.md（同步更新出處與現況，全節共 86 處有效連結、0 斷鏈、出處與現況 0 個反引號識別字）、在 docs/data-model.md 物件持有關係表下加註起日隨 #1597 改、在 docs/manual/property/maintain.md 補過渡做法提示塊，並起草後續票（公同共有畫面訊息、needs 編號對齊、刪草稿檔）"
     },
     {
       "item": "看板測試、對照表檢查、文件狀態檢查、四關格式與法規例外測試（Gemini 4 Neon 實跑）",
       "status": "verified",
-      "proof_ref": "2027-01-02 由 Gemini 4 Neon 在 Node v26.5.0 執行 scripts/workbench/workbench.test.mjs、update.test.mjs、update-crash.test.mjs、scripts/ci/decision-register.test.mjs、doc-status-consistency.test.mjs、four-gates-hygiene.test.mjs、law-exception-citations.test.mjs：187 項全部通過、0 失敗、0 略過（含看板 2 支畫面測試）。另執行 node scripts/ci/decision-register.mjs，離線檢查通過（另有 9 條標沒驗到）"
+      "proof_ref": "2027-01-02 第二輪改動後由 Gemini 4 Neon 在 Node v26.5.0 執行 scripts/workbench/workbench.test.mjs、update.test.mjs、update-crash.test.mjs、scripts/ci/decision-register.test.mjs、doc-status-consistency.test.mjs、four-gates-hygiene.test.mjs、law-exception-citations.test.mjs：187 項全部通過、0 失敗、0 略過（含看板 2 支畫面測試、對照表與 dev 比對、法規例外引註檢查與操作手冊過渡標示檢查）。另執行 node scripts/ci/decision-register.mjs，離線檢查通過（另有 9 條標沒驗到）"
     },
     {
       "item": "看板資料區塊讀取與白話／遮蔽檢查（Gemini 4 Neon 實跑）",
       "status": "verified",
-      "proof_ref": "2027-01-02 由 Gemini 4 Neon 以 scripts/workbench/business.mjs 的 readBusiness 讀更新後的 PRODUCT.md：from 為 product、warning 為 null；結構化區塊共 286 段文字經 scripts/workbench/text.mjs 的 ENGINEERING 與 redactJson 檢查，0 段含工程字、0 筆個資外洩"
+      "proof_ref": "2027-01-02 第二輪改動後由 Gemini 4 Neon 以 scripts/workbench/business.mjs 的 readBusiness 讀更新後的 PRODUCT.md：from 為 product、warning 為 null；結構化區塊共 291 段文字（含補入的法定代理人、輔助人與事實分級）經 scripts/workbench/text.mjs 的 ENGINEERING 與 redactJson 檢查，0 段含工程字、0 筆個資外洩"
     },
     {
       "item": "四張草案圖檢查與重產（Gemini 4 Neon 修正與實跑）",
@@ -26,7 +26,7 @@
     {
       "item": "型別檢查（Gemini 4 Neon 實跑）",
       "status": "verified",
-      "proof_ref": "2027-01-02 由 Gemini 4 Neon 實跑：本分支未改動任何 .ts/.tsx 產品程式。預設 npm run typecheck（heavy.sh 成本 1 GB、上限 3072 MB）因記憶體尖峰 3494 MB 回傳 78 遭收掉；改以 HEAVY_COST=3 npm run typecheck 執行 next typegen && tsc --noEmit，結果通過、0 錯誤"
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 實跑：本分支未改動任何 .ts/.tsx 產品程式。預設 npm run typecheck（heavy.sh 成本 1 GB、上限 3072 MB）因記憶體尖峰 3494 MB 回傳 78 遭收掉；改以 HEAVY_COST=3 npm run typecheck 執行 next typegen && tsc --noEmit，結果通過、0 錯誤。第二輪僅改文件與 JSON，未再動任何程式檔"
     },
     {
       "item": "只讀 PRODUCT.md 的五題（原實作端紀錄）",
@@ -34,12 +34,12 @@
       "proof_ref": "原實作端（Anthropic Claude）另開沒看過工作單的代理只讀 PRODUCT.md（57e996bd）回答五題，五題都答對並指出段落；該代理與原實作端為同一家模型，不算跨模型盲審。2027-01-02 更新後的最終版本待另一家模型獨立盲審"
     },
     {
-      "item": "未涵蓋與需主控決定的項目",
+      "item": "已知缺口與未涵蓋項目",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "1. life.events 的 needs 沿用草稿寫法（F05-C05、步驟:登錄資產等），與 dev 上 docs/agents/feature-list.json 的 F05-2 格式不對齊，實際生成完整看板頁時無法對應到清單項目，留給主控決定。2. 本輪未重跑完整 npm run test:scripts 的三支 shell 測試（heavy.test.sh、scratch-data.test.sh、pg-test.test.sh），亦未執行連網查票版 node scripts/ci/decision-register.mjs --tickets（但已用 gh 查過 PRODUCT.md 商業設計引用的 29 張票與 6 張 PR 的開關狀態）。3. 未執行完整 vitest、E2E、真實 PostgreSQL 測試，也未於線上示範站逐頁操作驗證畫面現況。"
+      "proof_ref": "1. 已知缺口（收進後續票處理）：PRODUCT.md 商業設計區塊的 life.events[].needs 沿用草稿寫法（F05-C05、F08-C01、步驟:登錄資產等），與 dev 上 docs/agents/feature-list.json 的 F05-2 格式對不上；草稿檔 scripts/workbench/business-draft.json 依決議先不刪；src/lib/ownership/consent-threshold.ts 畫面訊息仍寫民法第 828 條第 3 項。三件已整理成後續票草稿。2. 本輪未重跑完整 npm run test:scripts 的三支 shell 測試，亦未執行連網查票版 node scripts/ci/decision-register.mjs --tickets。3. 未執行完整 vitest、E2E、真實 PostgreSQL 測試，也未於線上示範站逐頁操作驗證畫面現況。"
     }
   ],
-  "senior_pm_perspective": "這張不改變任何既有功能或決定。它讓「現在的商業設計是什麼」只有一份白話文字正本，細節規則以連結指回各自正本避免重複抄寫而過期，並把對照表、法規查證與實際程式的最新現況對齊。",
+  "senior_pm_perspective": "這張不改變任何既有功能或使用者決定。它讓「現在的商業設計是什麼」只有一份白話文字正本，細節規則以連結指回各自正本，並一併把名詞表、法規查證、資料模型與操作手冊裡與正本打架的舊句對齊現況。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -50,7 +50,7 @@
   "reconciliation_table": [
     {
       "ceo_requirement": "對照表原話 S01（「不要以出租的角度來看這整個系統，是資產管理系統才對。」）與 S03（「我的意思是 如果現況有問題 法律站不住腳 那就要改」）；另依主控轉述（#1766 本文與 PR 1804 留言 8149840531，無對照表逐字原話），將商業設計整理成一份正本與四張草案圖並對齊最新 dev 現況",
-      "delivered_evidence": "PRODUCT.md 新增並更新「商業設計」一節（結構化區塊加七段出處與現況，細節規則改用 82 處有效連結指到正本，白話化並處理缺口聲明第 3、4 點）；四張草案圖在 docs/diagrams/drafts/1796/，全數通過 diagram-design 兩項檢查與 xmllint；看板測試、對照表檢查、文件狀態檢查、四關格式與法規例外測試（187 項）及 HEAVY_COST=3 型別檢查全過；AGENTS.md、ADR-0013/0016/0024、GLOSSARY.md 兩詞條與 docs/data-model.md 一句對齊 dev。限制：待另一家模型獨立盲審與使用者核准；life.events.needs 與 feature-list.json 編號對齊及數處文件間衝突留給主控決定。",
+      "delivered_evidence": "PRODUCT.md 新增並更新「商業設計」一節（結構化區塊 291 段白話含法定代理人與事實分級，出處與現況 86 處有效連結指到正本，處理缺口聲明第 3、4 點）；同步修正 GLOSSARY.md「共有人同意門檻」、ADR-0126 6.16 備註、register.json I19 備註、docs/data-model.md 起日加註與 docs/manual/property/maintain.md 過渡標示；四張草案圖全數通過 diagram-design 兩項檢查與 xmllint；看板、對照表、文件狀態、四關格式與法規例外共 187 項測試全過。限制：待另一家模型獨立盲審與使用者核准；公同共有畫面訊息、needs 編號對齊與刪草稿檔已記缺口並收進後續票草稿。",
       "status": "honestly_limited"
     }
   ],
@@ -59,6 +59,6 @@
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": null,
     "design_items_mapped_to_goal_ratio": 1.0,
-    "ratio_basis": "本分支修改的每個檔案皆對應 #1796 整理商業設計正本與對齊 dev 的範圍：PRODUCT.md 與 AGENTS.md 對應文字正本與分工；docs/diagrams/drafts/1796 對應四張草案圖；三份 ADR、GLOSSARY.md 兩詞條、docs/data-model.md 一句對應打架說法更正；scripts/workbench/workbench.test.mjs 對應看板讀取驗證；changes/current 與 changes/error-history.json 對應四關交件與 dev 錯誤結轉。"
+    "ratio_basis": "本分支修改的每個檔案皆對應 #1796 整理商業設計正本、對齊 dev 現況與消除文件衝突的範圍：PRODUCT.md 與 AGENTS.md 對應文字正本與分工；docs/diagrams/drafts/1796 對應四張草案圖；GLOSSARY.md、四份 ADR、register.json I19 備註、docs/data-model.md 與 docs/manual/property/maintain.md 對應文件衝突修正與過渡標示；scripts/workbench/workbench.test.mjs 對應看板讀取驗證；changes/current 與 changes/error-history.json 對應四關交件與 dev 錯誤結轉。"
   }
 }
