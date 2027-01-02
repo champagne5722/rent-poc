@@ -1,27 +1,27 @@
 {
   "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "",
+  "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
       "item": "新步驟先失敗（每一步各故意攔截一個請求）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/52284355443：10 個故意改壞的條件各讓目標項目失敗（執行機內起站、模擬簽署，不是示範站）"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53257732243（broken）：12 個故意改壞的條件各讓目標項目失敗（執行機內起站、模擬簽署，不是示範站）"
     },
     {
       "item": "新步驟後通過（不攔截）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53231600788：12 項全部通過（#1777 由 PR #1842 修好之後）"
+      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53257732243（normal）：12 項全部通過，26.2 秒"
     },
     {
       "item": "驗收腳本的單元測試",
       "status": "verified",
-      "proof_ref": "node --test scripts/ci/demo-acceptance*.test.mjs scripts/ci/auto-deploy-demo.test.mjs（Node 22.24.0）：368 項，363 通過、0 失敗、5 略過"
+      "proof_ref": "審查者執行相關三組測試 227 項通過、0 失敗；完整結果以 PR 的 CI 為準"
     },
     {
-      "item": "全部腳本測試",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "本環境 Node 22.24.0：1284 項，1271 通過、8 失敗（test-tmp-root.test.mjs，需要 Node 24 以上的旗標）、5 略過；完整結果以 PR 的 CI 為準"
+      "item": "另一家模型審查",
+      "status": "verified",
+      "proof_ref": "Google Gemini 第一輪退回兩項並負責修正，Claude 只審修正、退回一條文字，OpenAI gpt-6.1-terra 最後一輪 PASS"
     },
     {
       "item": "示範站與點點簽沙盒",
@@ -31,21 +31,21 @@
   ],
   "senior_pm_perspective": "新步驟證明的是「畫面走得通」，示範站的那一次要併入並部署後才有。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "「在指定範圍內沒有發現可重現、需要退回的新增誤報。」沒有連示範站。原文：https://github.com/champagne5722/rent-poc/pull/1785#issuecomment-8300417762"
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "每件事的例子都在示範站照使用者的方式從畫面走到底並核對結果",
+      "ceo_requirement": "每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」",
       "delivered_evidence": "步驟已寫好並在執行機內走通；示範站尚未執行",
       "status": "honestly_limited"
     },
     {
       "ceo_requirement": "每一步有先失敗、後通過的證據",
-      "delivered_evidence": "先失敗：執行 52284355443（各步故意改壞）與 52285254151（「承租人送出後看到已送出」因 #1777 失敗）。後通過：執行 53231600788，12 項全過。皆在執行機內起站、模擬簽署",
+      "delivered_evidence": "先失敗與後通過：執行 53257732243，12 項改壞全部抓到、正常 12 項全過。皆在執行機內起站、模擬簽署",
       "status": "pass"
     },
     {

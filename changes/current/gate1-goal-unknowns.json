@@ -34,13 +34,13 @@
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "只改 scripts/ci、docs/deployment.md 與 changes/，沒有 src、db、migration 與 API，整張能還原。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "OpenAI gpt-6.1-terra",
       "basis": "產品畫面不變。部署後驗收的項目變多、時間變長。"
     },
     "new_flow_usability": {
@@ -62,7 +62,7 @@
   "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "（作者自審）驗收腳本靠畫面文字與步驟走，產品畫面改版後腳本沒跟上會一直紅，紅燈看久了沒人看；反過來，如果斷言過寬，或單元測試只守必驗清單、前置相依、畫面送簽與故意弄壞條件清單齊全卻沒靠實際執行故意弄壞模式驗證流程真的會失敗，產品壞了仍可能亮綠燈，誤把壞掉的功能當成走得通。",
       "extreme_edge_tester": "（作者自審）合約起租日固定是今天加 30 天，終止日落在第三期；期數少於 4 期時該項明確失敗。首末期跨月底、跨年、閏年與日數比例金額由 2026-11-01 到 2029-03-01 全日期掃描驗證；收租未來入帳日改加兩天避免跨台北午夜競態。",
@@ -81,17 +81,12 @@
         "options_ab_and_recommendation": "A（建議）：逐條核對 register.json 與程式，在 docs/deployment.md 分清「做好了、這次沒驗」（3 個）與「產品還沒做」（5 個）並附票號，驗收摘要同列這兩個數字提醒。B：只在 PR 內文留一份不分狀態的缺口清單。"
       },
       {
-        "concrete_case": "併入 dev 後產品畫面改了文字或步驟，驗收腳本沒跟著改",
-        "consequence_if_ignored": "部署後驗收假失敗、自動部署回報失敗",
-        "options_ab_and_recommendation": "A（建議）：失敗時先核對是畫面改版還是產品壞，改版就改腳本。B：把改版頻繁的步驟移出部署後驗收。"
-      },
-      {
         "concrete_case": "示範站回應比執行機慢，新步驟逾時",
         "consequence_if_ignored": "假失敗",
         "options_ab_and_recommendation": "A（建議）：併入後看第一次示範站執行，逾時就調等待值。B：現在先放大所有等待值。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": "尚未由另一家模型審過。"
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "第一次審查指出漏列「沒驗到卻顯示通過」，補上後通過；審查者提醒條件清單齊全不等於流程真的會失敗，所以合併前另外實跑了一次。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1785#issuecomment-8300417762"
   }
 }
