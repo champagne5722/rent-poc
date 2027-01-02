@@ -551,11 +551,17 @@ test('商業設計只從一處讀：產品說明有那一節就用它，沒有�
   const { gaps, platform, sourceNotes, notDoing, ...must } = own;
   assert.deepEqual([gaps && platform && notDoing && sourceNotes.length > 0, readBusiness(md(JSON.stringify(must)), draft).from, readBusiness(md(JSON.stringify(must)), draft).sourceNotes], [true, 'product', []], '選填的沒寫也讀得進來');
   assert.deepEqual([readBusiness(md('{"title":"少了欄位"}'), draft).from, readBusiness(md('壞掉'), draft).warning], ['draft', '產品說明裡的商業設計讀不懂，先用草稿']);
-  const s = withRealPlan();
-  const board = buildBoard(s, { prdDraft, businessDraft: { ...draft, core: '照 ADR 做' } });
+  // 真正的產品說明已經有那一節（#1796），讀草稿的情況改用沒有那一節的樣本
+  const noSection = () => { const x = withRealPlan(); x.sources.plan.data.product = PRODUCT; return x; };
+  const board = buildBoard(noSection(), { prdDraft, businessDraft: { ...draft, core: '照 ADR 做' } });
   assert.deepEqual([board.business.from, board.business.core, board.business.cases.rows.length, board.diagrams[0].slug, 'life' in board.business], ['draft', '（這一句還要改成白話）', 6, 'product-life', false]);
-  assert.deepEqual(strings(buildBoard(withRealPlan(), { prdDraft, businessDraft: draft }).business).filter((t) => ENGINEERING.test(t)), []);
-  assert.equal(buildBoard(withRealPlan(), { prdDraft }).business, null);
+  assert.deepEqual(strings(buildBoard(noSection(), { prdDraft, businessDraft: draft }).business).filter((t) => ENGINEERING.test(t)), []);
+  assert.equal(buildBoard(noSection(), { prdDraft }).business, null);
+  // 真正的產品說明：有那一節、讀得懂、沒有要改成白話的句子；草稿在不在都用它
+  const real = buildBoard(withRealPlan(), { prdDraft, businessDraft: draft });
+  assert.deepEqual([real.business.from, real.business.cases.rows.length, real.diagrams[0].slug], ['product', 6, 'product-life']);
+  assert.deepEqual(strings(real.business).filter((t) => ENGINEERING.test(t) || t.includes('這一句還要改成白話')), []);
+  assert.equal(buildBoard(withRealPlan(), { prdDraft }).business.from, 'product');
 });
 
 // ---- 讀來源 ----

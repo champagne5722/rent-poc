@@ -20,7 +20,18 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 | -- | -- | -- |
 | 跨專案共用四關引擎 | 跨專案通用的四關自動把關（`.github/workflows/gates.yml` 鎖定 `champagne5722/four-gates-engine` 完整 SHA 執行） | `champagne5722/four-gates-engine` |
 | 個人工作流程手冊 | 四項個人目標與記分板、專案清單、每週帳本、踩雷紀錄、正式報告與畫圖規範 | `champagne5722/ceo-workflow-playbook` |
-| 這個專案 | 租屋業務規則、設計系統、領域詞與程式碼 | 本 repo 的 `project-gate.json`、`DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md`、`changes/` |
+| 這個專案 | 租屋業務規則、設計系統、領域詞與程式碼。商業設計各份文件的分工見下表 | 本 repo 的 `project-gate.json`、`DESIGN.md`、`docs/agents/ui.md`、`GLOSSARY.md`、`changes/` |
+
+這個專案裡，商業設計相關的文件各管各的，同一件事只在一處寫全，別處只引編號：
+
+| 文件 | 管什麼 |
+| -- | -- |
+| `PRODUCT.md` 的「商業設計」一節 | 商業設計的結論：主體、誰對誰負責、事件、規則的來源與優先序、邊界、取捨 |
+| 設計圖冊 `docs/design-atlas/` 的「需求」類 | 圖 |
+| `docs/decisions/register.json` | 使用者定過什麼、原話、做到哪 |
+| `GLOSSARY.md` | 詞的定義 |
+| `docs/adr/` | 為什麼這樣定；只當沿革，現行的結論看 `PRODUCT.md` |
+| `docs/data-model.md` | 怎麼存 |
 
 三處說法衝突時：租屋業務與外觀以這個專案為準，跨專案自動把關以四關引擎為準，個人報告與目標記分以個人工作流程手冊為準。
 

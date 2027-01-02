@@ -1,63 +1,64 @@
 {
-  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
+  "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
   "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "新步驟先失敗（每一步各故意攔截一個請求）",
+      "item": "併入最新 origin/dev、逐句對齊現況與主控 8 項裁示落地（Gemini 4 Neon 修正）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53257732243（broken）：12 個故意改壞的條件各讓目標項目失敗（執行機內起站、模擬簽署，不是示範站）"
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 接手於分支 fix-1804 併入 origin/dev（a9beb01f3），並完成兩輪更新：第一輪對齊 100 條對照表、ADR-0126、ADR-0122、GLOSSARY.md 與實際程式，白話化 PRODUCT.md 商業設計並改以連結指到正本、處理缺口聲明第 3 與第 4 點、結轉 dev 第 4 關錯誤使 error-history.json 達 82 筆；第二輪依主控對 8 項清單的裁示，更新 GLOSSARY.md「共有人同意門檻」並重算 SHA-256、在 ADR-0126 6.16 備註與 register.json I19 備註補上查封時委託租賃只提醒不擋、把草稿的「法定代理人、輔助人」與「事實也分等級」兩小段補進 PRODUCT.md（同步更新出處與現況，全節共 86 處有效連結、0 斷鏈、出處與現況 0 個反引號識別字）、在 docs/data-model.md 物件持有關係表下加註起日隨 #1597 改、在 docs/manual/property/maintain.md 補過渡做法提示塊，並起草後續票（公同共有畫面訊息、needs 編號對齊、刪草稿檔）"
     },
     {
-      "item": "新步驟後通過（不攔截）",
+      "item": "看板測試、對照表檢查、文件狀態檢查、四關格式與法規例外測試（Gemini 4 Neon 實跑）",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53257732243（normal）：12 項全部通過，26.2 秒"
+      "proof_ref": "2027-01-02 第二輪改動後由 Gemini 4 Neon 在 Node v26.5.0 執行 scripts/workbench/workbench.test.mjs、update.test.mjs、update-crash.test.mjs、scripts/ci/decision-register.test.mjs、doc-status-consistency.test.mjs、four-gates-hygiene.test.mjs、law-exception-citations.test.mjs：187 項全部通過、0 失敗、0 略過（含看板 2 支畫面測試、對照表與 dev 比對、法規例外引註檢查與操作手冊過渡標示檢查）。另執行 node scripts/ci/decision-register.mjs，離線檢查通過（另有 9 條標沒驗到）"
     },
     {
-      "item": "驗收腳本的單元測試",
+      "item": "看板資料區塊讀取與白話／遮蔽檢查（Gemini 4 Neon 實跑）",
       "status": "verified",
-      "proof_ref": "審查者執行相關三組測試 227 項通過、0 失敗；完整結果以 PR 的 CI 為準"
+      "proof_ref": "2027-01-02 第二輪改動後由 Gemini 4 Neon 以 scripts/workbench/business.mjs 的 readBusiness 讀更新後的 PRODUCT.md：from 為 product、warning 為 null；結構化區塊共 291 段文字（含補入的法定代理人、輔助人與事實分級）經 scripts/workbench/text.mjs 的 ENGINEERING 與 redactJson 檢查，0 段含工程字、0 筆個資外洩"
     },
     {
-      "item": "另一家模型審查",
+      "item": "四張草案圖檢查與重產（Gemini 4 Neon 修正與實跑）",
       "status": "verified",
-      "proof_ref": "Google Gemini 第一輪退回兩項並負責修正，Claude 只審修正、退回一條文字，OpenAI gpt-6.1-terra 最後一輪 PASS"
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 逐句核對 docs/diagrams/drafts/1796/ 四張草案圖，更新 asset-life.html（補民法第 425 條第 2 項例外與委託不跟著新屋主走、原業者停止經手）與 rule-sources.html（第 1 層例子補未公證且逾五年或不定期除外），使用本機 diagram-design 專用 Python 3.14 環境以 export_svg.py --system-fonts 與 export_png.py（scale 1）重新匯出 SVG 與 PNG。四張草案圖全數通過 diagram-design 的 self_check.py --offline（OK）、verify_geometry.py（各 0 finding）與 xmllint --noout，並目視檢視更新後的 asset-life.png（1440x808）與 rule-sources.png（1440x876），無截字或重疊"
     },
     {
-      "item": "示範站與點點簽沙盒",
+      "item": "型別檢查（Gemini 4 Neon 實跑）",
+      "status": "verified",
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 實跑：本分支未改動任何 .ts/.tsx 產品程式。預設 npm run typecheck（heavy.sh 成本 1 GB、上限 3072 MB）因記憶體尖峰 3494 MB 回傳 78 遭收掉；改以 HEAVY_COST=3 npm run typecheck 執行 next typegen && tsc --noEmit，結果通過、0 錯誤。第二輪僅改文件與 JSON，未再動任何程式檔"
+    },
+    {
+      "item": "只讀 PRODUCT.md 的五題（原實作端紀錄）",
+      "status": "verified",
+      "proof_ref": "原實作端（Anthropic Claude）另開沒看過工作單的代理只讀 PRODUCT.md（57e996bd）回答五題，五題都答對並指出段落；該代理與原實作端為同一家模型，不算跨模型盲審。2027-01-02 更新後的最終版本待另一家模型獨立盲審"
+    },
+    {
+      "item": "已知缺口與未涵蓋項目",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "部署後驗收只能跑 demo 分支的程式，合併前無法執行"
+      "proof_ref": "1. 已知缺口（收進後續票處理）：PRODUCT.md 商業設計區塊的 life.events[].needs 沿用草稿寫法（F05-C05、F08-C01、步驟:登錄資產等），與 dev 上 docs/agents/feature-list.json 的 F05-2 格式對不上；草稿檔 scripts/workbench/business-draft.json 依決議先不刪；src/lib/ownership/consent-threshold.ts 畫面訊息仍寫民法第 828 條第 3 項。三件已整理成後續票草稿。2. 本輪未重跑完整 npm run test:scripts 的三支 shell 測試，亦未執行連網查票版 node scripts/ci/decision-register.mjs --tickets。3. 未執行完整 vitest、E2E、真實 PostgreSQL 測試，也未於線上示範站逐頁操作驗證畫面現況。"
     }
   ],
-  "senior_pm_perspective": "新步驟證明的是「畫面走得通」，示範站的那一次要併入並部署後才有。",
+  "senior_pm_perspective": "這張不改變任何既有功能或使用者決定。它讓「現在的商業設計是什麼」只有一份白話文字正本，細節規則以連結指回各自正本，並一併把名詞表、法規查證、資料模型與操作手冊裡與正本打架的舊句對齊現況。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "「在指定範圍內沒有發現可重現、需要退回的新增誤報。」沒有連示範站。原文：https://github.com/champagne5722/rent-poc/pull/1785#issuecomment-8300417762"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」",
-      "delivered_evidence": "步驟已寫好並在執行機內走通；示範站尚未執行",
+      "ceo_requirement": "對照表原話 S01（「不要以出租的角度來看這整個系統，是資產管理系統才對。」）與 S03（「我的意思是 如果現況有問題 法律站不住腳 那就要改」）；另依主控轉述（#1766 本文與 PR 1804 留言 8149840531，無對照表逐字原話），將商業設計整理成一份正本與四張草案圖並對齊最新 dev 現況",
+      "delivered_evidence": "PRODUCT.md 新增並更新「商業設計」一節（結構化區塊 291 段白話含法定代理人與事實分級，出處與現況 86 處有效連結指到正本，處理缺口聲明第 3、4 點）；同步修正 GLOSSARY.md「共有人同意門檻」、ADR-0126 6.16 備註、register.json I19 備註、docs/data-model.md 起日加註與 docs/manual/property/maintain.md 過渡標示；四張草案圖全數通過 diagram-design 兩項檢查與 xmllint；看板、對照表、文件狀態、四關格式與法規例外共 187 項測試全過。限制：待另一家模型獨立盲審與使用者核准；公同共有畫面訊息、needs 編號對齊與刪草稿檔已記缺口並收進後續票草稿。",
       "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "每一步有先失敗、後通過的證據",
-      "delivered_evidence": "先失敗與後通過：執行 53257732243，12 項改壞全部抓到、正常 12 項全過。皆在執行機內起站、模擬簽署",
-      "status": "pass"
-    },
-    {
-      "ceo_requirement": "不改產品程式；發現產品錯就開票",
-      "delivered_evidence": "git diff origin/dev...HEAD 在 src/ 與 db/ 底下是 0 個檔；產品錯開了 #1777（已由 PR #1842 修好）",
-      "status": "pass"
     }
   ],
   "indirect_design_metrics": {
     "ceo_spot_check_status": "pending",
     "ceo_spot_check_bugs_found": null,
-    "ceo_decision_rounds": 1,
-    "design_items_mapped_to_goal_ratio": 1.0
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": 1.0,
+    "ratio_basis": "本分支修改的每個檔案皆對應 #1796 整理商業設計正本、對齊 dev 現況與消除文件衝突的範圍：PRODUCT.md 與 AGENTS.md 對應文字正本與分工；docs/diagrams/drafts/1796 對應四張草案圖；GLOSSARY.md、四份 ADR、register.json I19 備註、docs/data-model.md 與 docs/manual/property/maintain.md 對應文件衝突修正與過渡標示；scripts/workbench/workbench.test.mjs 對應看板讀取驗證；changes/current 與 changes/error-history.json 對應四關交件與 dev 錯誤結轉。"
   }
 }
