@@ -195,23 +195,41 @@ export async function readEvidence(list, sha) {
 }
 
 export const parseWalk = (log) => [...log.matchAll(/^\S+Z \| [^|]+ \| \d+\. (\d+\. [^|]+?) \| (?:畫面|API) \| (通過|失敗|這次沒有執行) \|/gm)].map((m) => ({ name: m[1], result: m[2] }));
+const WALK_RANK = { 通過: 0, 沒有執行: 1, 只做到一部分: 2, 失敗: 3 };
 export function parseWalkExamples(log) {
-  const section = log.split(/^\S+Z ### 例子對照\r?$/m)[1]?.split(/^\S+Z ### /m)[0] ?? '';
-  return [...section.matchAll(/^\S+Z \| (F\d+-C\d+-E\d+) \| (通過|失敗|只做到一部分|沒有執行) \|/gm)].map((m) => ({ id: m[1], result: m[2] }));
+  const byId = new Map();
+  for (const part of log.split(/^\S+Z ### 例子對照\r?$/m).slice(1)) {
+    const section = part.split(/^\S+Z ### /m)[0];
+    for (const [, id, result, rawReason] of section.matchAll(/^\S+Z \| (F\d+-C\d+-E\d+) \| (通過|失敗|只做到一部分|沒有執行) \|([^|]*)\|/gm)) {
+      const reason = rawReason.trim();
+      const prev = byId.get(id);
+      if (!prev || WALK_RANK[result] > WALK_RANK[prev.result] || (WALK_RANK[result] === WALK_RANK[prev.result] && !prev.reason && reason)) {
+        byId.set(id, { id, result, reason });
+      }
+    }
+  }
+  return [...byId.values()];
 }
 
-/** 最近一次成功的示範站走查：走了哪幾步、例子對照結果，以及那之後示範站改了哪些檔案。 */
-export async function readWalk(live) {
-  const { workflow_runs: runs } = await ghJson(`repos/${REPO}/actions/workflows/demo-walkthrough.yml/runs?branch=demo&status=success&per_page=1`);
-  if (!runs.length) throw new Incomplete('還沒有成功走過');
-  const [run] = runs;
-  const { jobs } = await ghJson(`repos/${REPO}/actions/runs/${run.id}/jobs?per_page=20`);
-  const job = jobs.find((j) => j.conclusion === 'success');
-  const log = await gh(['api', `repos/${REPO}/actions/jobs/${job.id}/logs`]);
-  const [steps, examples] = [parseWalk(log), parseWalkExamples(log)];
-  if (!steps.length && !examples.length) throw new Incomplete('走查紀錄裡讀不到任何一步');
-  const changed = live && live !== run.head_sha ? (await git('diff', '--name-only', run.head_sha, live)).trim().split('\n') : [];
-  return { sha: run.head_sha, at: job.completed_at, steps, examples, changedSince: { [run.head_sha]: changed }, run: run.id };
+/** 最近一次已結束、而且印得出例子對照表的示範站走查（不管成功失敗，最多往前看 10 次），以及那之後示範站改了哪些檔案。 */
+export async function readWalk(live, { api = gh, diff = (a, b) => git('diff', '--name-only', a, b) } = {}) {
+  const { workflow_runs: runs } = JSON.parse(await api(['api', `repos/${REPO}/actions/workflows/demo-walkthrough.yml/runs?branch=demo&status=completed&per_page=10`]));
+  for (const run of runs.slice(0, 10)) {
+    const { jobs } = JSON.parse(await api(['api', `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=20`]));
+    const job = jobs.find((j) => j.name === 'walk' && j.conclusion !== 'skipped') ?? jobs.find((j) => j.name !== 'refuse' && j.conclusion !== 'skipped');
+    if (!job) continue;
+    let log;
+    try { log = await api(['api', `repos/${REPO}/actions/jobs/${job.id}/logs`]); } catch (e) {
+      if (/404|410|not found|gone/i.test(`${e?.stderr || ''} ${e?.message || e}`)) continue;
+      throw e;
+    }
+    const examples = parseWalkExamples(log);
+    if (!examples.length) continue;
+    const steps = parseWalk(log);
+    const changed = live && live !== run.head_sha ? (await diff(run.head_sha, live)).trim().split('\n').filter(Boolean) : [];
+    return { sha: run.head_sha, at: job.completed_at, steps, examples, changedSince: { [run.head_sha]: changed }, run: run.id };
+  }
+  throw new Incomplete(runs.length ? '最近 10 次走查都讀不到例子對照表' : '還沒有已結束的走查');
 }
 
 async function pool(items, size, fn) {

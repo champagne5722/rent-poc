@@ -13,7 +13,7 @@ import { findLeaks, LEAKS, leaksMarkdown } from './leaks.mjs';
 import { readNote } from './note.mjs';
 import { renderBoard } from './page.mjs';
 import { readPrd } from './prd.mjs';
-import { describeError, cardProject, findTest, mergeNeeds, parseAcceptance, parseWalk, parseWalkExamples } from './sources.mjs';
+import { describeError, cardProject, findTest, mergeNeeds, parseAcceptance, parseWalk, parseWalkExamples, readWalk } from './sources.mjs';
 import { explain, gateBrief, gateOf } from './explain.mjs';
 import { assertList, capabilityStatus, combine, exampleResult, tallyExamples } from './status.mjs';
 import { ENGINEERING, humanize, isPlain, redact } from './text.mjs';
@@ -196,16 +196,16 @@ test('手動走過的：示範站換版而且盯著的檔案有改才過期，�
   assert.equal(result(ev, facts, {}), 'stale');
   assert.equal(result(ev, { ...facts, walk: { ...facts.walk, sha: 'a' } }), 'pass');
 });
-test('手動走過的例子對照：通過才算過，失敗算沒過，只做到一部分與沒有執行都不算過；讀不到表說讀不到', () => {
+test('手動走過的例子對照：通過才算過，失敗算沒過，只做到一部分落做一部分並帶原因，沒有執行維持原樣；讀不到表說讀不到', () => {
   const withExamples = {
     ...facts,
     walk: {
       ...facts.walk,
       examples: [
-        { id: 'F01-C04-E01', result: '通過' },
-        { id: 'F01-C01-E01', result: '只做到一部分' },
-        { id: 'F01-C03-E03', result: '沒有執行' },
-        { id: 'F01-C02-E01', result: '失敗' },
+        { id: 'F01-C04-E01', result: '通過', reason: '' },
+        { id: 'F01-C01-E01', result: '只做到一部分', reason: '不動產清單把還沒成立的申請列在「尚未成立」一組（#1776）' },
+        { id: 'F01-C03-E03', result: '沒有執行', reason: '不能等 1 個工作日' },
+        { id: 'F01-C02-E01', result: '失敗', reason: '送出按鈕沒有回應' },
       ],
     },
   };
@@ -215,8 +215,26 @@ test('手動走過的例子對照：通過才算過，失敗算沒過，只做�
   assert.equal(result({ evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }, withExamples, { watch: ['src/lib/'] }), 'stale');
   assert.equal(result({ evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }, withExamples, { watch: ['src/app/'] }), 'pass');
   assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C02-E01')] }, same), 'fail');
-  assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C01-E01')] }, same), 'unverified');
+  // 「只做到一部分」：就算 coverage 寫 complete 仍是 partial，整件事落在「做一部分」（half）而非「差走一次」（walk），說明帶第三欄原因且不寫沒走到
+  const partEx = exampleResult(example('E01', { coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C01-E01')] }), { id: 'F01-C01' }, same);
+  assert.equal(partEx.result, 'partial');
+  assert.equal(partEx.gap, '不動產清單把還沒成立的申請列在「尚未成立」一組（#1776）');
+  const partWhy = explain(partEx).why.join('');
+  assert.match(partWhy, /只做到一部分/);
+  assert.match(partWhy, /不動產清單把還沒成立的申請列在「尚未成立」一組/);
+  assert.doesNotMatch(partWhy, /沒有走到|成功/);
+  assert.equal(status([example('E01', { coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C01-E01')] })], same), 'unsure half');
+  // 看板層級：整件事 state 是 half，例子的 lack 與查驗結果帶走查給的原因
+  const s = clean();
+  s.sources.walk = ok({ ...same.walk });
+  caps(s)[0].examples = [example('E01', { coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C01-E01')] })];
+  const ab = buildBoard(s, { prdDraft }).features[0].abilities[0];
+  assert.equal(ab.state, 'half');
+  assert.match(ab.examples[0].lack, /不動產清單把還沒成立的申請列在「尚未成立」一組/);
+  assert.match(ab.examples[0].proofs[0].result, /只做到一部分.*不動產清單把還沒成立的申請列在「尚未成立」一組/);
+  // 「沒有執行」維持原樣：例子是 unverified，整件事落在「差走一次」（walk）
   assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C03-E03')] }, same), 'unverified');
+  assert.equal(status([example('E01', { coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C03-E03')] })], same), 'unsure walk');
   assert.equal(result({ evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F99-C99-E99')] }, same), 'lost');
   // 讀不到例子對照表時，照現在的方式說讀不到，不當成通過
   const noTable = exampleResult(example('E01', { evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }), { id: 'F01-C01' }, facts);
@@ -606,13 +624,77 @@ test('驗收與走查紀錄只認完整的一列，「這次沒驗」也讀得�
     '2027-01-02T06:38:18.3272891Z | F99-C99-E99 | 通過 | 不在例子對照表裡 | 略過 |',
   ].join('\n');
   assert.deepEqual(parseWalkExamples(walkLog), [
-    { id: 'F01-C01-E01', result: '只做到一部分' },
-    { id: 'F01-C01-E02', result: '通過' },
-    { id: 'F01-C03-E03', result: '沒有執行' },
-    { id: 'F01-C04-E01', result: '通過' },
-    { id: 'F01-C02-E01', result: '失敗' },
+    { id: 'F01-C01-E01', result: '只做到一部分', reason: '不動產清單把還沒成立的申請列在「尚未成立」一組（#1776）' },
+    { id: 'F01-C01-E02', result: '通過', reason: '' },
+    { id: 'F01-C03-E03', result: '沒有執行', reason: '示範站與本機都不能等 1 個工作日，也不能改時間。現有證據只有單元測試 src/lib/ownership/business-days.test.ts' },
+    { id: 'F01-C04-E01', result: '通過', reason: '' },
+    { id: 'F01-C02-E01', result: '失敗', reason: '送出按鈕沒有回應' },
   ]);
   assert.deepEqual(parseWalkExamples('2027-01-02T06:38:18.3251769Z | F01-C01-E02 | 通過 |  | 沒有標題 |'), []);
+  // 編號重複或出現第二張表時，取較差的結果（失敗 > 只做到一部分 > 沒有執行 > 通過）
+  const dupLog = [
+    '2027-01-02T06:38:18.1Z ### 例子對照',
+    '2027-01-02T06:38:18.2Z | F01-C01-E01 | 通過 |  | 步驟 1 |',
+    '2027-01-02T06:38:18.3Z | F01-C01-E01 | 失敗 | 第二次送出壞了 | 步驟 2 |',
+    '2027-01-02T06:38:18.4Z | F01-C01-E02 | 失敗 | 第一次就壞了 | 步驟 1 |',
+    '2027-01-02T06:38:18.5Z | F01-C01-E02 | 通過 |  | 步驟 2 |',
+    '2027-01-02T06:38:18.6Z | F01-C01-E03 | 通過 |  | 步驟 1 |',
+    '2027-01-02T06:38:18.7Z ### 說明',
+    '2027-01-02T06:38:18.8Z ### 例子對照',
+    '2027-01-02T06:38:18.9Z | F01-C01-E03 | 只做到一部分 | 缺欄位 | 步驟 3 |',
+    '2027-01-02T06:38:19.0Z | F01-C01-E04 | 沒有執行 | 略過 | 步驟 4 |',
+    '2027-01-02T06:38:19.1Z | F01-C01-E04 | 通過 |  | 步驟 5 |',
+  ].join('\n');
+  assert.deepEqual(parseWalkExamples(dupLog), [
+    { id: 'F01-C01-E01', result: '失敗', reason: '第二次送出壞了' },
+    { id: 'F01-C01-E02', result: '失敗', reason: '第一次就壞了' },
+    { id: 'F01-C01-E03', result: '只做到一部分', reason: '缺欄位' },
+    { id: 'F01-C01-E04', result: '沒有執行', reason: '略過' },
+  ]);
+});
+test('readWalk：失敗的那一次也要讀，跳過被拒絕與沒有例子對照表的執行，最多往前看 10 次；同一版先成功後失敗要顯示失敗', async () => {
+  const tableOf = (res, reason = '') => `2027-01-02T06:38:18.1Z ### 例子對照\n2027-01-02T06:38:18.2Z | F01-C04-E01 | ${res} | ${reason} | 步驟 1 |\n`;
+  const mockApi = (runs, jobsByRun, logsByJob) => async (args) => {
+    const url = args[1];
+    if (url.includes('/runs?')) {
+      assert.match(url, /status=completed/);
+      assert.match(url, /per_page=10/);
+      return JSON.stringify({ workflow_runs: runs });
+    }
+    const runId = Number(url.match(/\/runs\/(\d+)\/jobs/)?.[1]);
+    if (runId) return JSON.stringify({ jobs: jobsByRun[runId] || [] });
+    const jobId = Number(url.match(/\/jobs\/(\d+)\/logs/)?.[1]);
+    if (jobId) return logsByJob[jobId] ?? '';
+    throw new Error(`unexpected url: ${url}`);
+  };
+  // 最新 #104 被拒絕（只有 refuse）、#103 失敗且沒印表、#102 同一版失敗且有表、#101 同一版先前成功
+  const runs = [
+    { id: 104, head_sha: 'a', conclusion: 'failure' },
+    { id: 103, head_sha: 'a', conclusion: 'failure' },
+    { id: 102, head_sha: 'a', conclusion: 'failure' },
+    { id: 101, head_sha: 'a', conclusion: 'success' },
+  ];
+  const jobs = {
+    104: [{ id: 1041, name: 'refuse', conclusion: 'failure' }, { id: 1042, name: 'walk', conclusion: 'skipped' }],
+    103: [{ id: 1031, name: 'walk', conclusion: 'failure', completed_at: AT }],
+    102: [{ id: 1021, name: 'walk', conclusion: 'failure', completed_at: AT }],
+    101: [{ id: 1011, name: 'walk', conclusion: 'success', completed_at: OLD }],
+  };
+  const logs = {
+    1031: '2027-01-02T06:38:18.1Z 還沒印出表就逾時了\n',
+    1021: tableOf('失敗', '送出沒反應'),
+    1011: tableOf('通過'),
+  };
+  const got = await readWalk('a', { api: mockApi(runs, jobs, logs), diff: async () => '' });
+  assert.equal(got.run, 102);
+  assert.deepEqual(got.examples, [{ id: 'F01-C04-E01', result: '失敗', reason: '送出沒反應' }]);
+  // 同一版先成功後失敗，進狀態計算要顯示失敗
+  assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }, { ...facts, walk: got }), 'fail');
+  // 最多看最近 10 次：前 10 次都沒有例子對照表，就算第 11 次有也不讀、回報讀不到
+  const eleven = Array.from({ length: 11 }, (_, i) => ({ id: 200 - i, head_sha: 'a', conclusion: 'failure' }));
+  const elevenJobs = Object.fromEntries(eleven.map((r) => [r.id, [{ id: r.id * 10, name: 'walk', conclusion: 'failure', completed_at: AT }]]));
+  const elevenLogs = { [1900]: tableOf('通過') };
+  await assert.rejects(() => readWalk('a', { api: mockApi(eleven, elevenJobs, elevenLogs), diff: async () => '' }), /例子對照表/);
 });
 test('測試的標題：寫在註解裡不算，被跳過不算', () => {
   assert.equal(findTest("// it('會過', () => {})\n/* it('會過', */", '會過'), 'missing');

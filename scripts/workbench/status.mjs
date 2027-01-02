@@ -19,7 +19,7 @@ export const ORDER = ['broken', 'can', 'walk', 'half', 'todo'];
 
 const MANUAL = { law_check: '法規核對', human_walk: '獨立走查', ceo_check: '抽查' };
 const RUN = { 通過: 'pass', 失敗: 'fail', 略過: 'skipped', 未執行: 'unverified', 這次沒驗: 'unverified' };
-const WALK = { 通過: 'pass', 失敗: 'fail' };
+const WALK = { 通過: 'pass', 失敗: 'fail', 只做到一部分: 'partial' };
 
 /** 手動做的證據過期沒有：版本相同就沒過期；版本不同時，這件事盯著的檔案都沒改才算沒過期。沒寫盯哪裡就採最嚴。 */
 export function isStale(sha, watch, facts) {
@@ -57,7 +57,12 @@ function evidenceResult(ev, cap, example, facts) {
     // 清單寫「檔案 › 例子 F01-C04-E01」讀例子對照表；舊寫法「檔案 › 步驟」照舊讀步驟
     const hit = id ? walk.examples.find((x) => x.id === id) : (walk.steps || []).find((s) => s.name === tail);
     const result = hit ? WALK[hit.result] ?? 'unverified' : 'missing';
-    return { type, check, result: result === 'pass' && isStale(walk.sha, cap.watch, facts) ? 'stale' : result, at: walk.at };
+    return {
+      type, check,
+      result: result === 'pass' && isStale(walk.sha, cap.watch, facts) ? 'stale' : result,
+      ...(result === 'partial' ? { incomplete: true, gap: hit.reason || null } : {}),
+      at: walk.at,
+    };
   }
   if (type === 'auto_test' || type === 'data_check') {
     if (!facts.evidence) return { type, check, result: 'unverified', at: null };
@@ -92,7 +97,7 @@ export function exampleResult(example, cap, facts, bugs = []) {
   const auto = all.filter((e) => isAuto(e.type));
   // 檢查本身過了（不管它驗到多少）；整個例子驗完了沒
   const okay = (e) => e.result === 'pass' || e.result === 'partial';
-  const covered = example.coverage ? example.coverage === 'complete' : !has('partial');
+  const covered = !need.some((e) => e.incomplete) && (example.coverage ? example.coverage === 'complete' : !has('partial'));
   let result = 'none';
   if (example.source === 'undecided') result = 'undecided';
   else if (has('fail')) result = 'fail';
@@ -104,10 +109,11 @@ export function exampleResult(example, cap, facts, bugs = []) {
   else if (example.kind === 'screen' && auto.length && auto.every(okay)) result = 'partial';
   else if (example.kind === 'screen' && auto.length && auto.every((e) => e.result === 'unverified')) result = 'unverified';
   else if (all.some((e) => e.result === 'missing')) result = 'lost';
+  const walkGap = all.filter((e) => e.incomplete && e.gap).map((e) => e.gap).join('；');
   const before = facts.history?.passed?.[`${cap.id}/${example.id}`];
   return {
     id: example.id, rev: example.rev, kind: example.kind, text: example.text, must: example.must !== false, whole: Boolean(example.whole), result, evidence: all,
-    gap: result === 'partial' ? example.uncovered || all.map((e) => e.gap).filter(Boolean).join('；') || null : null,
+    gap: result === 'partial' ? walkGap || example.uncovered || all.map((e) => e.gap).filter(Boolean).join('；') || null : null,
     regressed: result === 'fail' && before?.rev === example.rev,
     flawed: result === 'pass' && bugs.some((b) => b.examples.includes(example.id)),
   };

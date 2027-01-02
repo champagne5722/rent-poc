@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1843-BOARD-READS-WALK-EXAMPLES",
-  "spec_summary": "scripts/workbench/sources.mjs 新增 parseWalkExamples(log) 解析「### 例子對照」區段的例子編號與結果（通過／失敗／只做到一部分／沒有執行），並在 readWalk 一併回傳 examples；scripts/workbench/status.mjs 的 demo_walk 依 check 尾段是否為「例子 <編號>」決定查 examples 或舊的 steps，無表時回傳 unverified（at: null），通過時照舊套用 isStale 過期規則；docs/deployment.md 補記看板直接讀例子對照表的規則。未改動任何畫面與領域詞，知識檔與本改動無衝突。",
+  "spec_summary": "scripts/workbench/sources.mjs 新增 parseWalkExamples(log) 解析所有「### 例子對照」區段的例子編號、結果與第三欄原因（同編號重複或出現多張表時取較差結果：失敗 > 只做到一部分 > 沒有執行 > 通過），readWalk 改查最近 10 次已結束執行（不論成功失敗），跳過被拒絕或無表者取最近一次有例子對照表的執行；scripts/workbench/status.mjs、explain.mjs 與 board.mjs 支援 demo_walk「… › 例子 <編號>」查表，將「只做到一部分」映成帶原因與 incomplete 標記的 partial（即使 coverage=complete 也不算通過，整件事落在做一部分並顯示第三欄原因），「沒有執行」維持原樣，舊步驟寫法與 isStale 規則不變；docs/deployment.md 補記規則。",
   "out_of_scope": [
     "不改產品程式（src、db）",
     "不改示範站走查的判定邏輯（e2e/walkthrough、scripts/ci/demo-walkthrough-core.mjs）",
@@ -17,6 +17,11 @@
       "module": "scripts/workbench/status.mjs",
       "status": "modify",
       "conflict_notes": "demo_walk 支援「… › 例子 <編號>」查表，舊步驟寫法與 isStale 規則不變。"
+    },
+    {
+      "module": "scripts/workbench/explain.mjs、board.mjs",
+      "status": "modify",
+      "conflict_notes": "走查「只做到一部分」顯示第三欄原因且不誤寫成成功或沒走到，沿用既有分類不加新狀態。"
     },
     {
       "module": "scripts/workbench/workbench.test.mjs",

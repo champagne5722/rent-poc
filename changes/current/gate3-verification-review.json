@@ -6,7 +6,7 @@
     {
       "item": "先寫失敗測試再實作，看板測試全數通過",
       "status": "verified",
-      "proof_ref": "node --test scripts/workbench/workbench.test.mjs 先因缺少 parseWalkExamples 失敗；實作後 scripts/workbench/*.test.mjs 85 項通過、0 失敗"
+      "proof_ref": "新增 readWalk 假資料測試、編號重複與多張表測試、「只做到一部分」整件事層級測試先失敗後轉綠；scripts/workbench/*.test.mjs 86 項通過、0 失敗"
     },
     {
       "item": "四關格式測試、型別與 lint 檢查",
@@ -34,8 +34,8 @@
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "示範站走查判「通過」的例子，看板就算走過；失敗算沒過；只做到一部分與沒有執行都不算通過",
-      "delivered_evidence": "parseWalkExamples 解析例子對照表，status.mjs 對 demo_walk 查表並僅將「通過」判為 pass、「失敗」判為 fail，其餘判為 unverified；單元測試含 coverage=complete 驗證通過",
+      "ceo_requirement": "示範站走查判「通過」的例子，看板就算走過；失敗算沒過；只做到一部分落做一部分並帶原因；沒有執行不算通過",
+      "delivered_evidence": "parseWalkExamples 解析多張表與重複編號取較差結果並保留第三欄原因；readWalk 讀最近 10 次已結束且有表的執行（含失敗）；status/explain/board 將只做到一部分落入 partial（整件事 half）並顯示原因，覆寫 coverage=complete",
       "status": "pass"
     },
     {
@@ -45,7 +45,7 @@
     },
     {
       "ceo_requirement": "不改產品程式與走查判定",
-      "delivered_evidence": "只修改 scripts/workbench/sources.mjs、status.mjs、workbench.test.mjs、docs/deployment.md 與 changes/",
+      "delivered_evidence": "只修改 scripts/workbench/（sources、status、explain、board、workbench.test）、docs/deployment.md 與 changes/",
       "status": "pass"
     }
   ],
