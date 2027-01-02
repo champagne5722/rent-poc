@@ -1,38 +1,37 @@
 {
-  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
-  "spec_summary": "scripts/ci/demo-acceptance-lifecycle.mjs 登記屋主下載與租期各步（registerLeaseChecks）；demo-acceptance.mjs 只呼叫一次登記，送簽改由畫面按。退租固定走提前終止。承租人報修走現有的 /tenant 入口並保留屋主代登。併入 dev（含 PR 1724）後重讀 docs/agents/ui.md 與 GLOSSARY.md：承租人用 email 登入是過渡做法（報修連結 #1627、移除 #1630），移除前只修錯，本張方向不變。併入 dev（含 PR 1813）後重讀 GLOSSARY.md：只改「估值」條目，和本張無關，方向不變。併入 dev（含 PR 1749）後重讀 GLOSSARY.md：只新增法規查證的用詞，本張用到的詞沒有改，方向不變。併入 dev（含 PR 1828）後重讀知識檔：本張用到的詞與規則沒有改，方向不變。併入 dev（含 PR 1802）後重讀 GLOSSARY.md：新增入帳日、定金、抵作日，本張的「入帳日填明天被擋下」符合入帳日定義，方向不變。",
+  "change_id": "RENT-1843-BOARD-READS-WALK-EXAMPLES",
+  "spec_summary": "scripts/workbench/sources.mjs 新增 parseWalkExamples(log) 解析「### 例子對照」區段的例子編號與結果（通過／失敗／只做到一部分／沒有執行），並在 readWalk 一併回傳 examples；scripts/workbench/status.mjs 的 demo_walk 依 check 尾段是否為「例子 <編號>」決定查 examples 或舊的 steps，無表時回傳 unverified（at: null），通過時照舊套用 isStale 過期規則；docs/deployment.md 補記看板直接讀例子對照表的規則。未改動任何畫面與領域詞，知識檔與本改動無衝突。",
   "out_of_scope": [
-    "不改產品程式（發現產品錯只開票）",
-    "不改排程頻率",
-    "不新增簽署沙盒用量（沿用同一份驗收合約）",
-    "委託、共有人同意書、紙本簽署、換屋主等其他線",
-    "不合併"
+    "不改產品程式（src、db）",
+    "不改示範站走查的判定邏輯（e2e/walkthrough、scripts/ci/demo-walkthrough-core.mjs）",
+    "不修改其他 repo 的需求清單",
+    "不推送分支、不開 PR、不在議題留言"
   ],
   "system_impact_table": [
     {
-      "module": "scripts/ci/demo-acceptance-lifecycle.mjs 與測試",
+      "module": "scripts/workbench/sources.mjs",
       "status": "modify",
-      "conflict_notes": "票乙自己的模組。"
+      "conflict_notes": "新增 parseWalkExamples 並在 readWalk 回傳 examples，保留原本 steps 與 parseWalk。"
     },
     {
-      "module": "scripts/ci/demo-acceptance.mjs",
+      "module": "scripts/workbench/status.mjs",
       "status": "modify",
-      "conflict_notes": "另有兩張票同時改這個檔，後併入者重跑。"
+      "conflict_notes": "demo_walk 支援「… › 例子 <編號>」查表，舊步驟寫法與 isStale 規則不變。"
     },
     {
-      "module": "demo-acceptance-design-system.test.mjs、demo-acceptance-core.test.mjs",
+      "module": "scripts/workbench/workbench.test.mjs",
       "status": "modify",
-      "conflict_notes": "原本斷言的字串搬了位置，跟著改。"
+      "conflict_notes": "新增解析與狀態判定單元測試（含執行 53260060464 無個資樣本）。"
     },
     {
       "module": "docs/deployment.md",
       "status": "modify",
-      "conflict_notes": "驗收項目清單。"
+      "conflict_notes": "在示範站走查的「例子對照」說明後補註看板讀取規則。"
     },
     {
       "module": "src、db、.github/workflows",
       "status": "unaffected",
-      "conflict_notes": "不改；取證用的暫時 workflow 在併入前移除。"
+      "conflict_notes": "未改動。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
@@ -63,6 +62,6 @@
     "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "只加驗收腳本，沒有產品的新模組或新流程。",
+  "skip_reason": "只改看板讀取走查紀錄的腳本與測試，沒有產品的新模組或新流程。",
   "external_benchmark": null
 }

@@ -666,7 +666,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 - 登入 GCP 與讀驗證用密碼的做法和 `acceptance` 相同（部署用 service account）；另用同一個身分讀 Cloud Run 服務的映像標籤，記下每一步當時的版本。沒有新增 secret 或權限。
 - 每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com。交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。簽署在點點簽沙盒用 Quick Sign；地圖用真的圖資。結束前（含中途失敗）把這次建的刊登下架；收拾沒跑完時，步驟摘要提醒人工到找租屋頁確認。
 - 成品（截圖與摘要）由這支 workflow 自己上傳，保存 3 天；`demo-acceptance.yml` 照舊不上傳成品（#1020）。審核台與找租屋頁是共用清單，截圖只拍自己那一列或那張卡。程式在 `e2e/walkthrough/self-rental.walk.ts`、`self-rental-rules.ts` 與 `target-demo.ts`，檢查在 `scripts/ci/workflows-demo-walkthrough.test.mjs`。
-- 摘要的「例子對照」列出每個例子的結果。「缺口」是畫面還做不到的例子，附票號：不算通過，也不讓整條走查變紅；畫面補上之後那一步會失敗，提醒把缺口改成一般的檢查。
+- 摘要的「例子對照」列出每個例子的結果。「缺口」是畫面還做不到的例子，附票號：不算通過，也不讓整條走查變紅；畫面補上之後那一步會失敗，提醒把缺口改成一般的檢查。看板（`scripts/workbench/`）直接讀這張表（證據 `type` 為 `demo_walk`、`check` 寫「… › 例子 <編號>」）：「通過」算走過，「失敗」算沒過，「只做到一部分」與「沒有執行」都不算通過；舊的步驟寫法照舊可用。
 - 上限 85 分鐘。
 
 輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：

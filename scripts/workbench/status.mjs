@@ -3,7 +3,7 @@
 //
 // 證據的種類（功能清單的 evidence[].type）：
 //   demo_run    示範站每次更新後，程式自動從畫面走一遍的某一項（只認現在這一版）
-//   demo_walk   手動啟動的示範站走查的某一步（示範站換版、而且這件事盯著的檔案有改，就要重走）
+//   demo_walk   手動啟動的示範站走查的某一個例子（或舊的步驟；示範站換版、而且這件事盯著的檔案有改，就要重走）
 //   auto_test、data_check  示範站這一版的自動檢查
 //   law_check、human_walk、ceo_check  人做的紀錄。紀錄的格式還沒核准，現在一律讀不到，所以不會是通過
 // 證據的結果：pass 通過、fail 失敗、skipped 外部原因略過、unverified 這次沒驗、stale 過期、missing 清單寫了但找不到這個名字、weak 證明不了這件事、none 沒有紀錄。
@@ -51,9 +51,12 @@ function evidenceResult(ev, cap, example, facts) {
   if (type === 'demo_walk') {
     const { walk } = facts;
     if (!walk) return { type, check, result: 'unverified', at: null };
-    // 清單寫「檔案 › 步驟」，走查紀錄只有步驟
-    const step = walk.steps.find((s) => s.name === check.split(' › ').at(-1));
-    const result = step ? WALK[step.result] ?? 'unverified' : 'missing';
+    const tail = check.split(' › ').at(-1);
+    const id = tail.match(/^例子\s+(F\d+-C\d+-E\d+)$/)?.[1];
+    if (id && !walk.examples?.length) return { type, check, result: 'unverified', at: null };
+    // 清單寫「檔案 › 例子 F01-C04-E01」讀例子對照表；舊寫法「檔案 › 步驟」照舊讀步驟
+    const hit = id ? walk.examples.find((x) => x.id === id) : (walk.steps || []).find((s) => s.name === tail);
+    const result = hit ? WALK[hit.result] ?? 'unverified' : 'missing';
     return { type, check, result: result === 'pass' && isStale(walk.sha, cap.watch, facts) ? 'stale' : result, at: walk.at };
   }
   if (type === 'auto_test' || type === 'data_check') {

@@ -1,56 +1,51 @@
 {
-  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
-  "author_model": "Anthropic Claude",
-  "reviewer_model": "OpenAI gpt-6.1-terra",
+  "change_id": "RENT-1843-BOARD-READS-WALK-EXAMPLES",
+  "author_model": "Google gemini-4-neon",
+  "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "新步驟先失敗（每一步各故意攔截一個請求）",
+      "item": "先寫失敗測試再實作，看板測試全數通過",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53257732243（broken）：12 個故意改壞的條件各讓目標項目失敗（執行機內起站、模擬簽署，不是示範站）"
+      "proof_ref": "node --test scripts/workbench/workbench.test.mjs 先因缺少 parseWalkExamples 失敗；實作後 scripts/workbench/*.test.mjs 85 項通過、0 失敗"
     },
     {
-      "item": "新步驟後通過（不攔截）",
+      "item": "四關格式測試、型別與 lint 檢查",
       "status": "verified",
-      "proof_ref": "https://github.com/champagne5722/rent-poc/actions/runs/53257732243（normal）：12 項全部通過，26.2 秒"
+      "proof_ref": "node --test scripts/ci/four-gates-hygiene.test.mjs（8/8 通過）、npm run typecheck（通過）、修改三檔 npx eslint --max-warnings=0（通過）與 NODE_OPTIONS=--max-old-space-size=6144 npm run lint（全倉庫通過；預設 4GB heap 時 eslint 曾 OOM）"
     },
     {
-      "item": "驗收腳本的單元測試",
+      "item": "本機以真實示範站資料產生看板至暫存資料夾",
       "status": "verified",
-      "proof_ref": "審查者執行相關三組測試 227 項通過、0 失敗；完整結果以 PR 的 CI 為準"
+      "proof_ref": "以 scripts/workbench/generate.mjs 輸出至暫存目錄，確認快照讀到執行 53260060464 的 33 筆例子對照（22 通過、8 只做到一部分、3 沒有執行）"
     },
     {
-      "item": "另一家模型審查",
-      "status": "verified",
-      "proof_ref": "Google Gemini 第一輪退回兩項並負責修正，Claude 只審修正、退回一條文字，OpenAI gpt-6.1-terra 最後一輪 PASS"
-    },
-    {
-      "item": "示範站與點點簽沙盒",
+      "item": "跨模型盲審",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "部署後驗收只能跑 demo 分支的程式，合併前無法執行"
+      "proof_ref": "依指示留白，待另一家模型獨立審查"
     }
   ],
-  "senior_pm_perspective": "新步驟證明的是「畫面走得通」，示範站的那一次要併入並部署後才有。",
+  "senior_pm_perspective": "看板已能直接讀走查的「例子對照」表，判定維持在走查端，不靠步驟名稱；待需求清單補上例子引用後，走通的例子即自動計入進度。",
   "blind_review": {
-    "blind_inputs_only": true,
-    "fake_compliance_checked": true,
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
     "drift_findings": [],
-    "raw_verdict": "PASS",
-    "raw_report_excerpt": "「在指定範圍內沒有發現可重現、需要退回的新增誤報。」沒有連示範站。原文：https://github.com/champagne5722/rent-poc/pull/1785#issuecomment-8300417762"
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」",
-      "delivered_evidence": "步驟已寫好並在執行機內走通；示範站尚未執行",
-      "status": "honestly_limited"
-    },
-    {
-      "ceo_requirement": "每一步有先失敗、後通過的證據",
-      "delivered_evidence": "先失敗與後通過：執行 53257732243，12 項改壞全部抓到、正常 12 項全過。皆在執行機內起站、模擬簽署",
+      "ceo_requirement": "示範站走查判「通過」的例子，看板就算走過；失敗算沒過；只做到一部分與沒有執行都不算通過",
+      "delivered_evidence": "parseWalkExamples 解析例子對照表，status.mjs 對 demo_walk 查表並僅將「通過」判為 pass、「失敗」判為 fail，其餘判為 unverified；單元測試含 coverage=complete 驗證通過",
       "status": "pass"
     },
     {
-      "ceo_requirement": "不改產品程式；發現產品錯就開票",
-      "delivered_evidence": "git diff origin/dev...HEAD 在 src/ 與 db/ 底下是 0 個檔；產品錯開了 #1777（已由 PR #1842 修好）",
+      "ceo_requirement": "舊的步驟寫法照舊能用；讀不到表時照現在的方式說讀不到；換版且盯著的檔案有改才算過期",
+      "delivered_evidence": "workbench.test.mjs 覆蓋舊步驟比對、無例子對照表回傳 unverified 並顯示「這次讀不到走查的紀錄」、換版過期判斷，皆通過",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "不改產品程式與走查判定",
+      "delivered_evidence": "只修改 scripts/workbench/sources.mjs、status.mjs、workbench.test.mjs、docs/deployment.md 與 changes/",
       "status": "pass"
     }
   ],

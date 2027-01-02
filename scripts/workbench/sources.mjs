@@ -195,18 +195,23 @@ export async function readEvidence(list, sha) {
 }
 
 export const parseWalk = (log) => [...log.matchAll(/^\S+Z \| [^|]+ \| \d+\. (\d+\. [^|]+?) \| (?:畫面|API) \| (通過|失敗|這次沒有執行) \|/gm)].map((m) => ({ name: m[1], result: m[2] }));
+export function parseWalkExamples(log) {
+  const section = log.split(/^\S+Z ### 例子對照\r?$/m)[1]?.split(/^\S+Z ### /m)[0] ?? '';
+  return [...section.matchAll(/^\S+Z \| (F\d+-C\d+-E\d+) \| (通過|失敗|只做到一部分|沒有執行) \|/gm)].map((m) => ({ id: m[1], result: m[2] }));
+}
 
-/** 最近一次成功的示範站走查：走了哪幾步，以及那之後示範站改了哪些檔案。 */
+/** 最近一次成功的示範站走查：走了哪幾步、例子對照結果，以及那之後示範站改了哪些檔案。 */
 export async function readWalk(live) {
   const { workflow_runs: runs } = await ghJson(`repos/${REPO}/actions/workflows/demo-walkthrough.yml/runs?branch=demo&status=success&per_page=1`);
   if (!runs.length) throw new Incomplete('還沒有成功走過');
   const [run] = runs;
   const { jobs } = await ghJson(`repos/${REPO}/actions/runs/${run.id}/jobs?per_page=20`);
   const job = jobs.find((j) => j.conclusion === 'success');
-  const steps = parseWalk(await gh(['api', `repos/${REPO}/actions/jobs/${job.id}/logs`]));
-  if (!steps.length) throw new Incomplete('走查紀錄裡讀不到任何一步');
+  const log = await gh(['api', `repos/${REPO}/actions/jobs/${job.id}/logs`]);
+  const [steps, examples] = [parseWalk(log), parseWalkExamples(log)];
+  if (!steps.length && !examples.length) throw new Incomplete('走查紀錄裡讀不到任何一步');
   const changed = live && live !== run.head_sha ? (await git('diff', '--name-only', run.head_sha, live)).trim().split('\n') : [];
-  return { sha: run.head_sha, at: job.completed_at, steps, changedSince: { [run.head_sha]: changed }, run: run.id };
+  return { sha: run.head_sha, at: job.completed_at, steps, examples, changedSince: { [run.head_sha]: changed }, run: run.id };
 }
 
 async function pool(items, size, fn) {

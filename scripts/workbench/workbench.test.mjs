@@ -13,7 +13,7 @@ import { findLeaks, LEAKS, leaksMarkdown } from './leaks.mjs';
 import { readNote } from './note.mjs';
 import { renderBoard } from './page.mjs';
 import { readPrd } from './prd.mjs';
-import { describeError, cardProject, findTest, mergeNeeds, parseAcceptance, parseWalk } from './sources.mjs';
+import { describeError, cardProject, findTest, mergeNeeds, parseAcceptance, parseWalk, parseWalkExamples } from './sources.mjs';
 import { explain, gateBrief, gateOf } from './explain.mjs';
 import { assertList, capabilityStatus, combine, exampleResult, tallyExamples } from './status.mjs';
 import { ENGINEERING, humanize, isPlain, redact } from './text.mjs';
@@ -195,6 +195,35 @@ test('手動走過的：示範站換版而且盯著的檔案有改才過期，�
   assert.equal(result(ev, facts, { watch: ['src/app/'] }), 'pass');
   assert.equal(result(ev, facts, {}), 'stale');
   assert.equal(result(ev, { ...facts, walk: { ...facts.walk, sha: 'a' } }), 'pass');
+});
+test('手動走過的例子對照：通過才算過，失敗算沒過，只做到一部分與沒有執行都不算過；讀不到表說讀不到', () => {
+  const withExamples = {
+    ...facts,
+    walk: {
+      ...facts.walk,
+      examples: [
+        { id: 'F01-C04-E01', result: '通過' },
+        { id: 'F01-C01-E01', result: '只做到一部分' },
+        { id: 'F01-C03-E03', result: '沒有執行' },
+        { id: 'F01-C02-E01', result: '失敗' },
+      ],
+    },
+  };
+  const same = { ...withExamples, walk: { ...withExamples.walk, sha: 'a' } };
+  assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }, same), 'pass');
+  assert.equal(result({ evidence: [walk('例子 F01-C04-E01')] }, same), 'pass');
+  assert.equal(result({ evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }, withExamples, { watch: ['src/lib/'] }), 'stale');
+  assert.equal(result({ evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }, withExamples, { watch: ['src/app/'] }), 'pass');
+  assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C02-E01')] }, same), 'fail');
+  assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C01-E01')] }, same), 'unverified');
+  assert.equal(result({ coverage: 'complete', evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C03-E03')] }, same), 'unverified');
+  assert.equal(result({ evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F99-C99-E99')] }, same), 'lost');
+  // 讀不到例子對照表時，照現在的方式說讀不到，不當成通過
+  const noTable = exampleResult(example('E01', { evidence: [walk('e2e/walkthrough/self-rental.walk.ts › 例子 F01-C04-E01')] }), { id: 'F01-C01' }, facts);
+  assert.equal(noTable.result, 'unverified');
+  assert.match(explain(noTable).why.join(''), /這次讀不到走查的紀錄/);
+  // 舊的步驟寫法照舊能用
+  assert.equal(result({ evidence: [walk('檔 › 1. 走')] }, same), 'pass');
 });
 test('讀不到來源時是「這次沒驗」，不是通過，也不是還沒做', () => {
   assert.equal(result({ evidence: [run('過')] }, { ...facts, acceptance: null }), 'unverified');
@@ -563,6 +592,27 @@ test('驗收與走查紀錄只認完整的一列，「這次沒驗」也讀得�
   const log = '2026-12-28T06:51:38.1Z | 入住點交 | 通過 | 4.1 | 已確認 |\n2026-12-28T06:51:38.1Z | 重寄 | 略過 | 4 | 說明 |\n2026-12-28T06:51:38.1Z | 簽完 | 這次沒驗 | 0.0 | 額度用完 |\n| 假的 | 通過 |\n';
   assert.deepEqual(parseAcceptance(log), [{ name: '入住點交', result: '通過' }, { name: '重寄', result: '略過' }, { name: '簽完', result: '這次沒驗' }]);
   assert.deepEqual(parseWalk('2026-12-24T14:53:25.3Z | 屋主自租 | 3. 1. 按「送出」 | 畫面 | 通過 | a.png | 41d |\n2026-12-24T14:53:25.3Z | 屋主自租 | 26. 7. 送簽 | 畫面 | 這次沒有執行 |  |  |'), [{ name: '1. 按「送出」', result: '通過' }, { name: '7. 送簽', result: '這次沒有執行' }]);
+  // 樣本剪自示範站執行 53260060464 的紀錄，加上一列失敗案例
+  const walkLog = [
+    '2027-01-02T06:38:18.3250217Z ### 例子對照',
+    '2027-01-02T06:38:18.3250434Z | 例子 | 結果 | 原因 | 步驟 |',
+    '2027-01-02T06:38:18.3250645Z |---|---|---|---|',
+    '2027-01-02T06:38:18.3251140Z | F01-C01-E01 | 只做到一部分 | 不動產清單把還沒成立的申請列在「尚未成立」一組（#1776） | 規則與紙本簽 5. 登錄申請清單有這間，狀態是「待交謄本」；規則與紙本簽 6. 還沒成立時，不動產清單沒有這間 |',
+    '2027-01-02T06:38:18.3251769Z | F01-C01-E02 | 通過 |  | 規則與紙本簽 1. 登錄：沒填建號送不出去，寫明建號必填，不會多一筆申請 |',
+    '2027-01-02T06:38:18.3256361Z | F01-C03-E03 | 沒有執行 | 示範站與本機都不能等 1 個工作日，也不能改時間。現有證據只有單元測試 src/lib/ownership/business-days.test.ts | 規則與紙本簽 17. 核對逾時（收件 1 個工作日沒有結論） |',
+    '2027-01-02T06:38:18.3256931Z | F01-C04-E01 | 通過 |  | 規則與紙本簽 18. 新增分租單位：填房號 301 得到 0001，再加一間得到 0002 |',
+    '2027-01-02T06:38:18.3257000Z | F01-C02-E01 | 失敗 | 送出按鈕沒有回應 | 規則與紙本簽 10. 送出謄本 |',
+    '2027-01-02T06:38:18.3272568Z ### 目前用 API 代替、還沒走畫面的步驟',
+    '2027-01-02T06:38:18.3272891Z | F99-C99-E99 | 通過 | 不在例子對照表裡 | 略過 |',
+  ].join('\n');
+  assert.deepEqual(parseWalkExamples(walkLog), [
+    { id: 'F01-C01-E01', result: '只做到一部分' },
+    { id: 'F01-C01-E02', result: '通過' },
+    { id: 'F01-C03-E03', result: '沒有執行' },
+    { id: 'F01-C04-E01', result: '通過' },
+    { id: 'F01-C02-E01', result: '失敗' },
+  ]);
+  assert.deepEqual(parseWalkExamples('2027-01-02T06:38:18.3251769Z | F01-C01-E02 | 通過 |  | 沒有標題 |'), []);
 });
 test('測試的標題：寫在註解裡不算，被跳過不算', () => {
   assert.equal(findTest("// it('會過', () => {})\n/* it('會過', */", '會過'), 'missing');
