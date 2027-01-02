@@ -282,9 +282,9 @@ test('驗收帳號是平台營運者 admin@example.com', () => {
 test('demo-acceptance.mjs：展示站的項目排在點點簽沙盒之前，原有項目的順序不變', () => {
   const main = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8');
   const at = (needle) => main.indexOf(needle);
-  assert.ok(at('const DS_LOGIN') > at("await check('下載已簽 PDF'"));
+  assert.ok(at('const DS_LOGIN') > at("await check('lin 物件列表'"));
   assert.ok(at('const DS_LOGIN') < at('const SANDBOX_CHECK'));
-  const original = ["await check(FIRST_LAYER", "await check('a.admin 案件列表'", "await check('haoju.admin 刊登區'", "await check('lin 物件列表'", "await check('下載已簽 PDF'", 'const SANDBOX_CHECK', 'const LINK_CHECK', "'點點簽沙盒：簽完到合約生效'", 'const MOVE_IN_CHECK', "await check('前台租屋頁的地圖載入完成'"];
+  const original = ["await check(FIRST_LAYER", "await check('a.admin 案件列表'", "await check('haoju.admin 刊登區'", "await check('lin 物件列表'", 'const SANDBOX_CHECK', 'const LINK_CHECK', "'點點簽沙盒：簽完到合約生效'", 'await registerLeaseChecks(', "await check('前台租屋頁的地圖載入完成'"];
   const positions = original.map(at);
   assert.ok(positions.every((p) => p > 0), '原有項目都還在');
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, '原有項目的順序不變');
