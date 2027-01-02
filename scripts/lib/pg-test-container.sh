@@ -103,9 +103,9 @@ pgc_release() {
   _pgc_prune "$users"
   others=$(find "$users" -type f 2>/dev/null | wc -l | tr -d ' ')
   if [ "$keep" = 1 ]; then
-    echo "保留容器 $name（PG_TEST_KEEP=1）。下一次不設 PG_TEST_KEEP=1 的執行結束時會移除它；要立刻移除：docker rm -f -v $name"
+    echo "保留容器 ${name}（PG_TEST_KEEP=1）。下一次不設 PG_TEST_KEEP=1 的執行結束時會移除它；要立刻移除：docker rm -f -v $name"
   elif [ "$others" -gt 0 ]; then
-    echo "還有 $others 個執行在用容器 $name，不刪除"
+    echo "還有 $others 個執行在用容器 ${name}，不刪除"
   else
     if docker rm -f -v "$name" >/dev/null 2>&1; then
       echo "已刪除容器 $name"
