@@ -820,6 +820,16 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/hooks/worktree-sweep.test.mjs"
+    },
+    {
+      "id": "PE-RENT-TENANT-MESSAGE-CONTAINER",
+      "trigger_condition": "承租人在 /tenant/cases/[id] 的修繕分頁送出報修時，後端 API 成功建立紀錄，前端呼叫 AntApp.useApp().message.success 卻拋出 TypeError: message.success is not a function，導致表單不關閉、清單不重讀且無任何提示",
+      "root_cause": "AppShell.tsx 僅在 usesOfficialShell 與 AdminShell 分支包入 MessageHost（antd App），在 isAuthScreen 與 shellFor(pathname) !== 'admin'（/tenant、/owner、/rent）早期 return 直接回傳 bare children；未自行局部包 AntApp 的 TenantRepairReportForm 因此取得空物件 message",
+      "category": "P1",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/components/AppShell.message-host.guard.test.ts"
     }
   ]
 }
