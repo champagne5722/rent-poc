@@ -381,7 +381,7 @@ echo "通過：sql 模式目標庫不存在時一鍵還原成功（筆數、擁�
 banner "O. 備份目錄的目標與還原目標不同：被擋下"
 S_DIR="$(backup_for_token "$TOKEN")"
 C_DIR="$(backup_for_token "$CTOKEN")"
-echo "sql 備份 $S_DIR；cloudsql 備份 $C_DIR"
+echo "sql 備份 ${S_DIR}；cloudsql 備份 $C_DIR"
 cur "$WORK/before-o.tsv"
 if DEMO_ADMIN_URL="$BASE/otherdb" "$TOOLS/restore-backup.sh" --backup-dir "$S_DIR" --confirm-wipe "127.0.0.1/otherdb" >"$WORK/o1.txt" 2>&1; then echo "失敗：sql 備份被還原到另一個資料庫" >&2; exit 1; fi
 grep -m1 '不是這個目標的備份' "$WORK/o1.txt"
@@ -553,4 +553,4 @@ psql_src -c "REVOKE ALL ON SCHEMA public FROM cloudsqlsuperuser"
 psql_src -c "REASSIGN OWNED BY cloudsqlsuperuser TO postgres"
 psql_src -c "DROP ROLE cloudsqlsuperuser"
 echo
-echo "演練全部完成。演練用的備份與紀錄在 $WORK（repo 之外，不進版本控管）。"
+echo "演練全部完成。演練用的備份與紀錄在 ${WORK}（repo 之外，不進版本控管）。"
