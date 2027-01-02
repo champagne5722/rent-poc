@@ -1,0 +1,62 @@
+{
+  "change_id": "RENT-1791-CO-OWNER-OCCUPANCY-DECISION",
+  "spec_summary": "只改文件：新增 ADR-0127；ADR-0028、ADR-0031、ADR-0093 檔頭各加一則修訂註記；對照表新增 I37，缺口指到實作票 #1790。",
+  "out_of_scope": [
+    "程式、資料庫與畫面",
+    "改規格與票的本文",
+    "GLOSSARY.md、docs/data-model.md 與操作手冊（功能做完時由 #1790 同步）",
+    "PRODUCT.md（取捨表在還開著的 PR #1804，還沒併入 dev）"
+  ],
+  "system_impact_table": [
+    {
+      "module": "docs/adr",
+      "status": "modify",
+      "conflict_notes": "新增 0127。0126 已由 PR #1749 併入 dev，兩份對過：共有的門檻相同；「沒有到期日」與「迄日已過還沒交還」列進 #1790 還沒定的題目。ADR-0031 兩則檔頭註記都留。"
+    },
+    {
+      "module": "docs/decisions/register.json",
+      "status": "modify",
+      "conflict_notes": "新增 I37。I14 到 I36、I39 到 I43 已由 PR #1778 併入 dev，沒有重複的編號與內容。"
+    },
+    {
+      "module": "changes",
+      "status": "modify",
+      "conflict_notes": "交件檔換成這一張；前幾張記的錯誤 dev 都已結轉，這張沒有改出錯紀錄。"
+    },
+    {
+      "module": "GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用。「共有人」的說明在功能做完時由 #1790 更新。"
+    },
+    {
+      "module": "src、db",
+      "status": "unaffected",
+      "conflict_notes": "不改。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN-SSOT-01",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
+    },
+    {
+      "rule_id": "UI-BOUNDARY-01",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
+    },
+    {
+      "rule_id": "GLOSSARY-TERMS-01",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "只寫決定，沒有新模組或新流程。",
+  "external_benchmark": null
+}

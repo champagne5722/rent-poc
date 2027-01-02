@@ -1,5 +1,6 @@
 {
-  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
-  "title": "看板拿掉已經修好的錯",
-  "mode": "minor"
+  "change_id": "RENT-1791-CO-OWNER-OCCUPANCY-DECISION",
+  "title": "決定：通過核對的共有人看同一份「有沒有人在用」，只給狀態與期間（只改文件，#1791）",
+  "mode": "major",
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1791"
 }

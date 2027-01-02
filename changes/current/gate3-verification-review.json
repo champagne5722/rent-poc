@@ -1,0 +1,88 @@
+{
+  "change_id": "RENT-1791-CO-OWNER-OCCUPANCY-DECISION",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "",
+  "empirical_evidence": [
+    {
+      "item": "三件程式事實",
+      "status": "verified",
+      "proof_ref": "讀 dev be7dbd4d 的 migration 0030、0430、0534、0550，並用一支沒有提交的測試在 PGlite 實跑：共有人的整戶單位編號不同；對方租約生效後 registry.unit_outside_flow 問自己的單位是空的；租賃對租賃回 same_unit 與重疊的起訖日；委託管理對委託管理、包租對包租、租賃對包租回沒有重疊。沒有在真實 PostgreSQL 上跑"
+    },
+    {
+      "item": "送簽重疊訊息寫出什麼，與房子還沒點交歸還時的比對範圍",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "讀 migration 0514、0542、0550 與 src/lib/case-term-overlap.ts 得到：寫出重疊的起訖日、對方分租單位的房號或單位後綴；還沒歸還時比對整戶與分租單位。沒有實跑這幾種情形"
+    },
+    {
+      "item": "對照表離線檢查",
+      "status": "verified",
+      "proof_ref": "node scripts/ci/decision-register.mjs 通過"
+    },
+    {
+      "item": "腳本測試（Node 24.24.0）",
+      "status": "verified",
+      "proof_ref": "hooks 與 demo-reset 304 項通過；ci 937 項：932 通過、0 失敗、5 略過；heavy 68 項、scratch-data 10 項通過"
+    },
+    {
+      "item": "pg-test.test.sh",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "78 通過、1 失敗（kill -9 那一項）。這張沒有改 scripts；#1723 的交件檔記過同一項失敗"
+    },
+    {
+      "item": "沒看過工作單的讀者答三題",
+      "status": "verified",
+      "proof_ref": "只給 ADR-0127 的初稿，由同一家模型的另一個代理回答：甲看得到與看不到什麼、誰定的、業者有沒有改變，三題都答對。它另列 11 點含混，多數已改；改完之後沒有再請讀者重讀。這不是跨模型盲審"
+    },
+    {
+      "item": "條文",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "依 repo 內 docs/research/co-ownership-disclosure-law.md，沒有重新連到全國法規資料庫，也沒有律師審過；民法第 818 條「除契約另有約定外」照主控 2026-12-28 在 PR 1794 的更正加上"
+    },
+    {
+      "item": "第一輪盲審",
+      "status": "verified",
+      "proof_ref": "PR 1794 的留言 8294105053，版本 3be0f35，結論 FAIL，三項必改：0550 的描述不完整、反推風險與停止利用沒寫、核心規格答不出來。三項都查過程式與規格後修改。留言沒有寫審查的模型名稱，所以盲審欄留白，等重審"
+    }
+  ],
+  "senior_pm_perspective": "這張只讓規則有一個正本。使用者感受得到的改變要等 #1790，那張開工前還有八題要主控回答。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "新的決策紀錄寫明定案、來源、不給的清單與修訂了哪幾份",
+      "delivered_evidence": "docs/adr/0127-verified-co-owners-share-one-answer-on-occupancy-and-mandates-status-and-dates-only.md",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "被修訂的決策紀錄檔頭有指回的註記",
+      "delivered_evidence": "ADR-0028、ADR-0093，另加 ADR-0031：它的「共有人看到什麼」也被收窄，工作單沒有列到",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "對照表多一條，缺口指到實作票",
+      "delivered_evidence": "I37，缺口 #1790。basis 欄還沒有這個欄位，查過的條文寫在 note",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PRODUCT.md 的取捨表加一句",
+      "delivered_evidence": "取捨表還沒併入 dev，照工作單不動，在 PR 說明註明",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "要加到票上的註記與實作票",
+      "delivered_evidence": "註記全文在 PR 說明，由主控貼；實作票 #1790 已開",
+      "status": "pass"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": 0,
+    "design_items_mapped_to_goal_ratio": 1.0
+  }
+}
