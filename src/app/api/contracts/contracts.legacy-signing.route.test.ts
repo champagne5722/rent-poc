@@ -178,7 +178,8 @@ describe.skipIf(OUT)('舊程式簽完的模擬合約，直接套 migration 0622�
 
   beforeAll(async () => {
     const oldDir = mkdtempSync(path.join(os.tmpdir(), 'legacy-signing-migrate-'));
-    for (const name of readdirSync(MIGRATIONS_DIR)) if (name < '0622') cpSync(path.join(MIGRATIONS_DIR, name), path.join(oldDir, name));
+    // 舊資料是 0610 之前的程式寫的，所以放進當時的結構，再把 0610 起的檔依序套完（0611 會搬走帳戶上的持有人姓名）
+    for (const name of readdirSync(MIGRATIONS_DIR)) if (name < '0610') cpSync(path.join(MIGRATIONS_DIR, name), path.join(oldDir, name));
     db = new PGlite();
     await db.waitReady;
     await migrate(db, { dir: oldDir, runAs: 'app_owner' });

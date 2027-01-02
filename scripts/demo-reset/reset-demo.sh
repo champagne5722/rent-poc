@@ -72,7 +72,7 @@ SQL_INSTANCE="${SQL_INSTANCE:-rent-poc-demo-pg}"
 REGION="${REGION:-asia-east1}"
 SEED_SCRIPT="${SEED_SCRIPT:-db:seed}"
 SEED_FILE_STORE="${SEED_FILE_STORE:-$([ "$RESET_MODE" = cloudsql ] && echo gcs || echo local)}"
-case "$SEED_FILE_STORE" in local|gcs) ;; *) die "SEED_FILE_STORE 只能是 local 或 gcs，目前是「$SEED_FILE_STORE」" ;; esac
+case "$SEED_FILE_STORE" in local|gcs) ;; *) die "SEED_FILE_STORE 只能是 local 或 gcs，目前是「${SEED_FILE_STORE}」" ;; esac
 SEEDER_SCRIPT="$(abspath "${SEEDER_SCRIPT:-$ROOT/scripts/db/create-demo-seeder.mjs}")"
 PG_TOOLS="${PG_TOOLS:-auto}"
 SCHEDULER_JOBS="drain-inbox drain-outbox reconcile-signing scan-timers anchor-audit verify-audit"
@@ -107,7 +107,7 @@ assert_fresh_backup_dir "$BACKUP_DIR"
 # 上一次清空到一半就失敗時，這個檔案還在。重跑會備份到清空後的半成品，所以擋下，要先用清空前那一次的備份還原
 WIPE_MARKER="$(dirname "$BACKUP_DIR")/WIPE-IN-PROGRESS.txt"
 if [ -f "$WIPE_MARKER" ]; then
-  die "上一次清空沒有做完（$WIPE_MARKER）。清空前那一次的備份目錄：$(head -n 1 "$WIPE_MARKER")。請先用它執行 restore-backup.sh 還原；還原成功後這個檔案會自動刪除。不得重跑，重跑的備份是清空後的資料"
+  die "上一次清空沒有做完（${WIPE_MARKER}）。清空前那一次的備份目錄：$(head -n 1 "$WIPE_MARKER")。請先用它執行 restore-backup.sh 還原；還原成功後這個檔案會自動刪除。不得重跑，重跑的備份是清空後的資料"
 fi
 umask 077
 mkdir -p "$BACKUP_DIR"
@@ -140,7 +140,7 @@ on_exit() {
   trap - EXIT
   if [ "$code" -ne 0 ]; then
     echo >&2
-    echo "========== 失敗（結束碼 $code）==========" >&2
+    echo "========== 失敗（結束碼 ${code}）==========" >&2
     local hint_stage="$STAGE"
     # 清空階段在刪庫之前就失敗（資料庫還在）：不得說「已清空」，照清空前失敗處理
     if [ "$STAGE" = wipe ] && [ "$WIPE_STARTED" = 0 ]; then hint_stage="wipe-before"; fi
@@ -192,7 +192,7 @@ run_stage() { # run_stage <階段> <說明> <函式>
 stage_preflight() {
   detect_pg_tools
   echo "PostgreSQL 工具：$([ "$USE_DOCKER_TOOLS" = 1 ] && echo 'docker 的 postgres:18' || echo '本機')"
-  echo "示範站資料庫：$DB_NAME（模式 $RESET_MODE）；備份目錄：$BACKUP_DIR"
+  echo "示範站資料庫：${DB_NAME}（模式 ${RESET_MODE}）；備份目錄：$BACKUP_DIR"
   echo "要清空時的確認字串：$CONFIRM_TOKEN"
   local pf=0
   dbcheck "$DEMO_ADMIN_URL" preflight || pf=$?
@@ -215,7 +215,7 @@ stage_preflight() {
   dbcheck "$VERIFY_ADMIN_URL" preflight >/dev/null || die "驗證用的伺服器連不上或權限不足（VERIFY_ADMIN_URL）"
   [ "$(urlf "$VERIFY_ADMIN_URL" host):$(urlf "$VERIFY_ADMIN_URL" port)" != "$(urlf "$DEMO_ADMIN_URL" host):$(urlf "$DEMO_ADMIN_URL" port)" ] || die "VERIFY_ADMIN_URL 與 DEMO_ADMIN_URL 是同一個伺服器。驗證必須在另一個伺服器上做"
   [ "$(dbcheck "$VERIFY_ADMIN_URL" server-kind)" = plain ] || die "VERIFY_ADMIN_URL 連到 Cloud SQL。驗證用的伺服器必須是本機的 PostgreSQL"
-  if [ -f "$SEEDER_SCRIPT" ]; then echo "demo_seeder 建立腳本：有"; else echo "注意：沒有 $SEEDER_SCRIPT。seeder 階段會略過，種子改用 app_rw 跑"; fi
+  if [ -f "$SEEDER_SCRIPT" ]; then echo "demo_seeder 建立腳本：有"; else echo "注意：沒有 ${SEEDER_SCRIPT}。seeder 階段會略過，種子改用 app_rw 跑"; fi
   if [ "$RESET_MODE" = cloudsql ]; then
     [ -n "${DEMO_SEEDER_PASSWORD:-}" ] || die "cloudsql 模式必須設 DEMO_SEEDER_PASSWORD：種子要寫過去的時間，用 app_rw 跑會被資料庫擋下，清空後會停在半成品"
     [ -f "$SEEDER_SCRIPT" ] || die "cloudsql 模式必須有 $SEEDER_SCRIPT"
@@ -223,7 +223,7 @@ stage_preflight() {
   check_seed_matches_service
   load_dottedsign_keys
   if [ "$DS_ENABLED" = 1 ]; then echo "點點簽金鑰：已從 Secret Manager 讀到（不顯示內容），種子向點點簽沙盒建簽署中的文件"; else echo "點點簽金鑰：不帶，種子用模擬簽署（SEED_DOTTEDSIGN=off 或 sql 模式）"; fi
-  echo "種子寫檔的位置：$SEED_FILE_STORE$([ "$SEED_FILE_STORE" = gcs ] && echo "（$GCS_BUCKET_SIGNED、$GCS_BUCKET_GENERAL）")"
+  echo "種子寫檔的位置：$SEED_FILE_STORE$([ "$SEED_FILE_STORE" = gcs ] && echo "（${GCS_BUCKET_SIGNED}、${GCS_BUCKET_GENERAL}）")"
   if [ "$SEED_FILE_STORE" = gcs ]; then
     command -v gcloud >/dev/null 2>&1 || die "找不到 gcloud"
     gcloud auth application-default print-access-token >/dev/null 2>&1 \
@@ -292,7 +292,7 @@ stage_verify_export() {
   dbcheck "$VERIFY_ADMIN_URL" ensure-roles
   VERIFY_DB_UP=1
   dbcheck "$VERIFY_MAINT_URL" recreate-db "$VERIFY_DB"
-  echo "把匯出檔還原到 $VERIFY_DB（另一個伺服器上的資料庫）"
+  echo "把匯出檔還原到 ${VERIFY_DB}（另一個伺服器上的資料庫）"
   restore_export_and_verify "$sql" "$VERIFY_DB_URL" || rc=$?
   if [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null; fi
   VERIFY_DB_UP=0
@@ -309,7 +309,7 @@ stage_verify() {
   dbcheck "$VERIFY_ADMIN_URL" ensure-roles
   VERIFY_DB_UP=1
   dbcheck "$VERIFY_MAINT_URL" recreate-db "$VERIFY_DB"
-  echo "還原到 $VERIFY_DB（另一個伺服器上的資料庫）"
+  echo "還原到 ${VERIFY_DB}（另一個伺服器上的資料庫）"
   restore_and_verify "$dump" "$VERIFY_DB_URL" local || rc=$?
   if [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null; fi
   VERIFY_DB_UP=0
@@ -424,7 +424,7 @@ stage_smoke() {
     local code
     local auth_esc="${SMOKE_BASIC_AUTH:-}"; auth_esc="${auth_esc//\\/\\\\}"; auth_esc="${auth_esc//\"/\\\"}"
     code="$(printf 'user = "%s"\n' "$auth_esc" | curl -s -K - -o /dev/null -w '%{http_code}' "$SMOKE_BASE_URL/api/health" || true)"
-    [ "$code" = 200 ] || { echo "/api/health 回 $code，預期 200" >&2; return 1; }
+    [ "$code" = 200 ] || { echo "/api/health 回 ${code}，預期 200" >&2; return 1; }
     echo "通過：/api/health 回 200"
   else
     echo "略過 HTTP 檢查（沒有 SMOKE_BASE_URL）。部署新版後，用 deploy 的 /api/health 與登入確認"
@@ -459,4 +459,4 @@ run_stage resume "恢復排程" stage_resume
 
 rm -f "$WIPE_MARKER"   # 清空與重建都完成，不需要還原了
 printf '\n全部完成。耗時：\n%s' "$SUMMARY" | tee "$BACKUP_DIR/summary.txt"
-echo "備份與紀錄在 $BACKUP_DIR（不進版本控管，請保留到使用者同意刪除）"
+echo "備份與紀錄在 ${BACKUP_DIR}（不進版本控管，請保留到使用者同意刪除）"

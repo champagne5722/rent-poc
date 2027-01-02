@@ -182,6 +182,16 @@
       "check_scope": "只擋兩種：教承租人登入卻沒有過渡標示的手冊與部署文件；用詞表標成還沒做、別的正本卻寫成現在能用（限承租人不登入、免登入連結、法務審閱三件事）。押金台帳、畫面是否自動更新、範圍過大的句子等寫法抓不到，完整清單在檔頭。"
     },
     {
+      "id": "PE-RENT-1811",
+      "trigger_condition": "只有主控轉述的一句話（現值不會進來）被記成已定事項，#1724 據此把用詞表改成不做、拿掉 D-22 的估值，取代了原本的定案（#347）",
+      "root_cause": "語音內容的轉述沒有回問使用者就拿來取代舊定案；很可能是把「金流」聽成「現值」（推測，沒有原始紀錄可核對）",
+      "category": "reporting",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": ""
+    },
+    {
       "id": "PE-RENT-1816",
       "trigger_condition": "PermissionRequest hook 用 git rev-parse --show-toplevel 依工作目錄找腳本；工作目錄在另一個放了同路徑腳本的 repo 時執行那一支，它能回傳放行",
       "root_cause": "沿用同一設定檔其他 hook 的找腳本寫法，沒有考慮這個事件的輸出能放行；原測試只在 repo 根目錄執行",
@@ -190,17 +200,6 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/hooks/no-human-prompt.test.mjs"
-    },
-    {
-      "id": "PE-RENT-070",
-      "trigger_condition": "查證文件把主控定、推論與法院見解寫成法律明文（查封、記過戶、點交更正、預收租金返還），或引了條號卻漏掉同一條的但書、例外或適用範圍（土地登記規則第 141 條、民法第 549 條第 2 項、土地法第 34 條之 1 第 2 項、應記載事項第十四點、委託管理應記載事項第九點第 7 款），或沒有寫整部法律的適用前提（條例第 40 條第 3 項的施行前舊約），或整條漏掉法定義務（條例第 30 條第 1 項的退還預收租金），或把義務濃縮成一列時掉了觸發事件與前提、寫不適用卻沒有對照平台的功能。七次事後審查都指出同類問題。",
-      "root_cause": "分類只看每一題結論的主幹，沒有逐句分層；抄條文時只抄支持結論的那一段，沒有把同一條的但書與相鄰各項一起讀。前兩次更正只改被點到的句子，沒有用同一個毛病去找其他句子。第三次之後自己逐句再找仍有漏，只靠人讀擋不住。第五次漏的是附則：只讀被引用的那幾條，沒有讀整部法律對誰適用。第六次漏的是整條義務：一直從文件的句子往法條核對，沒有從法條往文件核對。第七次漏的是濃縮：列清單時只留「誰要做什麼」，沒有逐列核對什麼時候觸發、前提與例外；判斷不適用時只看條文的對象，沒有看平台有沒有那個功能。",
-      "category": "reporting",
-      "occurrence_count": 7,
-      "high_loss": false,
-      "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/ci/law-exception-citations.test.mjs",
-      "check_scope": "關鍵前提：只查 ADR-0126、白話版、用詞表與義務清單裡表列的條文。固定案例：退預收租金的 15 種在三份文件一致。義務清單：每一條指得到決策紀錄的規則、不適用的有對平台功能說明、四份公告逐份都有列。包租 108 年版：引用的規則由檢查掃出。都不會自己讀法條，清單漏列、票與沒寫條號的句子查不到。範圍寫在檔頭。"
     },
     {
       "id": "PE-RENT-1820",
@@ -241,6 +240,17 @@
       "high_loss": false,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "scripts/workbench/update-crash.test.mjs"
+    },
+    {
+      "id": "PE-RENT-070",
+      "trigger_condition": "查證文件把主控定、推論與法院見解寫成法律明文（查封、記過戶、點交更正、預收租金返還），或引了條號卻漏掉同一條的但書、例外或適用範圍（土地登記規則第 141 條、民法第 549 條第 2 項、土地法第 34 條之 1 第 2 項、應記載事項第十四點、委託管理應記載事項第九點第 7 款），或沒有寫整部法律的適用前提（條例第 40 條第 3 項的施行前舊約），或整條漏掉法定義務（條例第 30 條第 1 項的退還預收租金），或把義務濃縮成一列時掉了觸發事件與前提、寫不適用卻沒有對照平台的功能。七次事後審查都指出同類問題。",
+      "root_cause": "分類只看每一題結論的主幹，沒有逐句分層；抄條文時只抄支持結論的那一段，沒有把同一條的但書與相鄰各項一起讀。前兩次更正只改被點到的句子，沒有用同一個毛病去找其他句子。第三次之後自己逐句再找仍有漏，只靠人讀擋不住。第五次漏的是附則：只讀被引用的那幾條，沒有讀整部法律對誰適用。第六次漏的是整條義務：一直從文件的句子往法條核對，沒有從法條往文件核對。第七次漏的是濃縮：列清單時只留「誰要做什麼」，沒有逐列核對什麼時候觸發、前提與例外；判斷不適用時只看條文的對象，沒有看平台有沒有那個功能。",
+      "category": "reporting",
+      "occurrence_count": 7,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/law-exception-citations.test.mjs",
+      "check_scope": "關鍵前提：只查 ADR-0126、白話版、用詞表與義務清單裡表列的條文。固定案例：退預收租金的 15 種在三份文件一致。義務清單：每一條指得到決策紀錄的規則、不適用的有對平台功能說明、四份公告逐份都有列。包租 108 年版：引用的規則由檢查掃出。都不會自己讀法條，清單漏列、票與沒寫條號的句子查不到。範圍寫在檔頭。"
     },
     {
       "id": "PE-RENT-082",
@@ -329,16 +339,6 @@
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/app/api/cases/case-settlement.route.test.ts",
       "check_scope": "兩邊共用 checkSettlement，之後新增的原因兩邊都會查。測試驗六種已知原因與屋主的路徑寫檔次數是零，與寫檔期間才出現的原因會刪檔。只涵蓋結算；其他先寫檔再進交易的入口沒有盤點。"
-    },
-    {
-      "id": "PE-RENT-1811",
-      "trigger_condition": "只有主控轉述的一句話（現值不會進來）被記成已定事項，#1724 據此把用詞表改成不做、拿掉 D-22 的估值，取代了原本的定案（#347）",
-      "root_cause": "語音內容的轉述沒有回問使用者就拿來取代舊定案；很可能是把「金流」聽成「現值」（推測，沒有原始紀錄可核對）",
-      "category": "reporting",
-      "occurrence_count": 1,
-      "high_loss": false,
-      "upgraded_to_check": false,
-      "new_check_or_test_ref": ""
     },
     {
       "id": "PE-RENT-1709",
@@ -729,6 +729,107 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/lib/case-store/stale-membership-suite.ts"
+    },
+    {
+      "id": "PE-RENT-18341",
+      "trigger_condition": "對話框做好之後，打開它的按鈕還在畫面上，焦點回到按鈕，沒有到結果",
+      "root_cause": "原本只處理按鈕消失的情形，資產主頁的待辦剛好都會消失，所以沒發現",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "e2e/flows/design-system-prototypes.e2e.ts"
+    },
+    {
+      "id": "PE-RENT-18342",
+      "trigger_condition": "已過戶的現金帳仍寫押金要還給承租人",
+      "root_cause": "沿用過戶前的句子，沒有逐一看已過戶的畫面",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/daily.test.ts"
+    },
+    {
+      "id": "PE-RENT-18343",
+      "trigger_condition": "先手記賣價，再記簽約與過戶，同一筆賣價在現金帳算兩次",
+      "root_cause": "只擋了簽約之後再記，沒有想到先記帳、後簽約的順序",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
+    },
+    {
+      "id": "PE-RENT-18344",
+      "trigger_condition": "拿掉一筆之後換頁，改回來的按鈕消失",
+      "root_cause": "改回來只掛在剛做完的結果上，離開那一頁就清掉",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/design-system/prototype-asset/once.test.ts"
+    },
+    {
+      "id": "PE-RENT-1783",
+      "trigger_condition": "改「誰看得到姓名」時，只從主辦組織的角度驗，舊資料的測試直接填好新欄位。隔離盲審退回：同案的另一個組織仍讀得到、上線前更正過 email 的承租人姓名變空白、收款帳戶持有人的選單少了既有承租人。第二次退回：知道成員列有給別的組織讀的政策，仍把姓名放在那一列、靠讀取的函式與旗標遮；沒有想到簽署文件也是讀取的出口，也沒有想到讀完資料到送出之間資料會變。第三次退回：清掉了來源，沒有清已經抄到收款帳戶的副本；只驗了送簽，沒有驗簽完之後誰下載得到；缺名檢查對每個人都要求，沒有先看那個席位用不用成員的姓名；告知只放在改姓名的對話框，沒有放在第一次填的表單。第四次退回：盤點姓名入口時只看成員，沒有看「不是成員的人」走的回退，那裡只比對交易現在的組織，承租人端中途切過去就讀得到；寄信只看成員列的期間，沒有問收件人現在還有沒有資格，也沒有想到排入與寄出之間資格會變。複審：只擋了建立續約的入口，沒有想到草稿建好到送簽之間資格也會變",
+      "root_cause": "沒有先列出資料表的讀取政策裡有哪些角色讀得到，也沒有列出上線前的資料有哪些形狀；讀姓名的規則散在好幾處，各補各的。第二次：把「誰讀得到」當成顯示的問題在應用程式處理，沒有先問資料該放在誰的邊界裡；盤點出口時只列了查詢，沒有列產生文件與分成兩個交易的寫入。第三次：盤點只從「讀姓名的函式」出發，沒有從「這個值曾經被寫到哪些地方、之後誰拿得到成品」出發；規則寫在一個入口，沒有把同一個動作的每個入口列出來。第四次：同一個檔裡已經有「是不是自己開的交易」與「關係現在還算不算數」兩個判斷，新規則只套在審查點名的地方，沒有回頭找還在用舊判斷的每一處。複審：把資格當成建立時查一次就夠，沒有沿著「建立、備好、送出」每一步問「這時候人還在不在」",
+      "category": "P3",
+      "occurrence_count": 5,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/lib/case-store/party-names.pg.test.ts",
+      "check_scope": "用網站的連線逐表、逐函式查主辦組織填的姓名，含中途切換組織的交易與直接寫入。只守這一種資料；別的「只給某個組織看」的資料要各自加同樣的掃描。第三次退回後另加：掃合約目錄下每一支讀取入口（party-names-access.route.test.ts），資料庫限制收款帳戶不得再存當事人的姓名。第四次退回後另加：拿到姓名的人現在有沒有資格（name-recipients-suite.ts，PGlite 與真實 PostgreSQL），涵蓋非成員的工作人員與轉租通知的三個時點。複審退回後另加：送簽的每一個時點，含第一次出租、續約與業者的合約（renewal-lessor-left-suite.ts，PGlite 與真實 PostgreSQL）。"
+    },
+    {
+      "id": "PE-RENT-090",
+      "trigger_condition": "主控定了新規則，只寫在 repo 之外；票的驗收條件、對照表與手冊還是舊說法",
+      "root_cause": "定案之後沒有規定當天寫回票與對照表，也沒有找出其他寫著相反說法的票",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "沒有新檢查。規則寫進對照表後，每日排程會查票還開著；兩份文件說法相反，程式擋不到"
+    },
+    {
+      "id": "PE-RENT-17641",
+      "trigger_condition": "shell 訊息裡沒加大括號的變數後面直接接全形標點，macOS 的 UTF-8 語系下 set -u 中斷整支腳本（#1764）",
+      "root_cause": "bash 逐個位元組用 isalnum 判斷變數名結尾；只在 Linux 的 CI 測過，那裡重現不出來",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
+    },
+    {
+      "id": "PE-RENT-17642",
+      "trigger_condition": "擋同類寫法的檢查有漏洞（#1764 兩次退回）：自寫的 shell 解析器漏掉行尾續行、誤擋含連字號的 heredoc 標記；改成文字比對後，例外標記寫在字串裡仍會放行",
+      "root_cause": "為了放行少數寫法而讓檢查判斷語意，放行條件本身沒有用反例測過",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/shell-var-boundary.test.mjs"
+    },
+    {
+      "id": "PE-RENT-WORKTREE-SWEEP-FLAKE",
+      "trigger_condition": "scripts/hooks/worktree-sweep.test.mjs 的 quick 模式時間預算測試以真實 git 搭配 40ms 短預算執行，在 CI 機器較慢時觸發 spawnSync git ETIMEDOUT（for-each-ref），已兩次擋住不相干的合併",
+      "root_cause": "測試未注入可控時鐘與假 git 回應，直接將 40ms 短預算壓在真實 git 子行程的 execFileSync timeout 上，導致測試結果依賴當下機器速度；同檔 C 項行程查詢逾時測試也對真實 git 套用 40ms 逾時",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/hooks/worktree-sweep.test.mjs"
+    },
+    {
+      "id": "PE-RENT-TENANT-MESSAGE-CONTAINER",
+      "trigger_condition": "承租人在 /tenant/cases/[id] 的修繕分頁送出報修時，後端 API 成功建立紀錄，前端呼叫 AntApp.useApp().message.success 卻拋出 TypeError: message.success is not a function，導致表單不關閉、清單不重讀且無任何提示",
+      "root_cause": "AppShell.tsx 僅在 usesOfficialShell 與 AdminShell 分支包入 MessageHost（antd App），在 isAuthScreen 與 shellFor(pathname) !== 'admin'（/tenant、/owner、/rent）早期 return 直接回傳 bare children；未自行局部包 AntApp 的 TenantRepairReportForm 因此取得空物件 message",
+      "category": "P1",
+      "occurrence_count": 1,
+      "high_loss": true,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "src/components/AppShell.message-host.guard.test.ts"
     }
   ]
 }

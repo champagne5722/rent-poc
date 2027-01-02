@@ -34,7 +34,7 @@ description: "你直接和承租人簽租賃合約，合約生效後做入住點
 
 建立案件後，系統帶你進入建約精靈。使用[建立合約與審閱期](../contracts/drafting.md)填完合約，並記錄[交付日](../reference/terms.md)。要回到草稿時，進入「案件」，使用「前往目前合約」。
 
-線上簽署前，交付日必須滿[審閱期](../reference/terms.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。你也能在「簽署」頁籤記錄交付日。用「交付契約全文的日期」卡片。
+線上簽署前，交付日必須滿[審閱期](../reference/terms.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
 {% endstep %}
 {% step %}
 ### 送簽
