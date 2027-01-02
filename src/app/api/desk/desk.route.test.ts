@@ -240,6 +240,11 @@ describe('審核台', () => {
     await actAsOperator();
     const call = (body: unknown) => claimRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify(body) }), params({ id: claimId }));
     expect((await call({ decision: 'to_claimant', note: '' })).status).toBe(400);
+    // 維持原登錄者時必須另寫給申請人的說明，內容不得讓申請人看出統編已有人登錄
+    for (const applicantNote of [undefined, '這個統編已經有人登錄']) {
+      const res = await call({ decision: 'keep_registrant', note: '內部理由', applicantNote });
+      expect([res.status, ((await res.json()) as { field?: string }).field]).toEqual([400, 'applicantNote']);
+    }
     expect((await call({ decision: 'to_claimant', note: '認領方提供登記證明' })).status).toBe(200);
     expect((await call({ decision: 'to_claimant', note: '再判一次' })).status).toBe(409);
   });

@@ -20,10 +20,10 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError(400, '請輸入正確的 email');
     case 'rate_limited':
       return jsonError(429, `寄送太頻繁，請 ${result.retryAfterSec} 秒後再試`, {
-        extra: { retryAfterSec: result.retryAfterSec },
+        extra: { retryAfterSec: result.retryAfterSec, codeLength: result.codeLength },
         headers: { 'Retry-After': String(result.retryAfterSec) },
       });
     case 'sent':
-      return jsonOk({ data: { sent: true } });
+      return jsonOk({ data: { sent: true, codeLength: result.codeLength } });
   }
 }

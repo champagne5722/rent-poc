@@ -3,13 +3,14 @@ import { deflateSync } from 'node:zlib';
 // 部署後驗收的純邏輯：驗證碼解析、PDF 判斷、遮密碼、逐項執行與摘要（#1009）；點點簽沙盒的簽署連結與重寄（#1026）；
 // 在沙盒簽完一份合約到生效（#1059）。不碰網路與瀏覽器，單元測試在同資料夾。
 
-const OTP_LENGTH = 6;
+// 平常 6 碼；同一個 email 累計猜錯多次之後是 8 碼（src/lib/auth/config.ts）
+const OTP_DIGITS = '6,8';
 
 /** 從 /demo/otp 的 HTML 取出寄給這個 email 的最新驗證碼（每列依序是時間、收件人、種類、驗證碼，新的在前）。 */
 export function parseOtpCode(html, email) {
   const rows = html.match(/<tr[\s\S]*?<\/tr>/g) ?? [];
   const row = rows.find((r) => r.includes(email));
-  return row?.match(new RegExp(`>(\\d{${OTP_LENGTH}})<`))?.[1] ?? null;
+  return row?.match(new RegExp(`>(\\d{${OTP_DIGITS}})<`))?.[1] ?? null;
 }
 
 /** 開頭是 %PDF- 才算 PDF。 */

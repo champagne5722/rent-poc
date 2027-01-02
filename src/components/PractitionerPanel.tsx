@@ -360,7 +360,7 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
         {!data.canWrite ? (
           <Alert type="info" showIcon title="你的角色是唯讀，不能登錄證書。" />
         ) : !data.entityRegistered ? (
-          <Alert type="info" showIcon title="這個組織的執業主體還在審核中，審核完成後才能登錄任職。" />
+          <Alert type="info" showIcon title="這個組織沒有執業主體登錄，不能登錄任職。" />
         ) : (
           <Form<FormValues>
             form={form}

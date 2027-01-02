@@ -1,0 +1,93 @@
+{
+  "change_id": "RENT-1780-SIGNUP-LOGIN-DISCLOSURE",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "",
+  "empirical_evidence": [
+    {
+      "item": "登入的測試在修改前失敗，修改後通過",
+      "status": "verified",
+      "proof_ref": "src/lib/auth/otp-limits.test.ts：dev 的程式上 11 項裡 6 項失敗；修改後全部通過"
+    },
+    {
+      "item": "驗證碼上限在真實 PostgreSQL 多條連線下成立",
+      "status": "verified",
+      "proof_ref": "src/lib/auth/otp-limits.pg.test.ts：本機 PostgreSQL 16 通過"
+    },
+    {
+      "item": "註冊的測試在修改前失敗，修改後通過",
+      "status": "verified",
+      "proof_ref": "src/lib/practice-entities/claim-parity.test.ts：先寫的 16 項在 dev 上全部失敗，後加的指派名單一項也先失敗；修改後 18 項通過"
+    },
+    {
+      "item": "判定與送件同時發生不會留下兩筆認領或寫進已結案的項目",
+      "status": "verified",
+      "proof_ref": "src/lib/practice-entities/claim-parity.pg.test.ts 8 項通過；拿掉鎖的對照 3 項失敗"
+    },
+    {
+      "item": "既有資料套上新的 migration 後仍正確",
+      "status": "verified",
+      "proof_ref": "claim-parity.pg.test.ts 的既有資料升級一組，先建舊結構與資料再套 0612；先套 dev 的 0610、0611、0622、0630 到 0632 再補 0612、0613，結構和照順序套的完全相同"
+    },
+    {
+      "item": "前一版程式配新的資料庫",
+      "status": "verified",
+      "proof_ref": "dev 的程式放入 0612、0613：登入與組織 378 項全部通過；執業主體、審核台、執業人員與執業登錄 457 項通過 456 項，唯一不同是刻意改的內部判定理由"
+    },
+    {
+      "item": "統編已被登錄與沒人登錄的業者，畫面文字相同",
+      "status": "verified",
+      "proof_ref": "e2e/flows/practice-claim.e2e.ts 本機通過，已看過兩張截圖"
+    },
+    {
+      "item": "猜錯後輸入信裡的驗證碼仍能登入",
+      "status": "verified",
+      "proof_ref": "e2e/flows/login-code-error.e2e.ts 本機 2 項通過"
+    },
+    {
+      "item": "完整 CI",
+      "status": "verified",
+      "proof_ref": "commit d7e0ba2 的手動完整 CI 全部通過，執行編號 52300967247；之後這張的正式程式沒有變動，只在併入 PR 1799、1800 時配合調整測試，併入 dev 的結果另外重跑，編號以 PR 留言為準"
+    },
+    {
+      "item": "全庫 lint 與全部測試",
+      "status": "verified",
+      "proof_ref": "本機受記憶體限制沒有整批跑完，由執行編號 52300967247 的靜態檢查與 12 份測試補上，全部通過"
+    },
+    {
+      "item": "另一家模型的盲審、補完後的事前驗屍審查與使用者核准",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "都還沒有做，欄位留白"
+    }
+  ],
+  "senior_pm_perspective": "陌生人看不出資料在不在平台，本人登入不受影響。代價是營運者判定歸屬時多寫一段話，以及被大量亂猜的 email 會收到比較長的驗證碼。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "陌生人從註冊或登入的回應，看不出某個 email 或統編是否已在平台",
+      "delivered_evidence": "claim-parity.test.ts 兩個業者逐步比對頁面、信件與操作結果；practice-claim.e2e.ts 比對實際畫面文字。審核由人操作，兩邊處理的時間可能不同，沒有擋住。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "亂猜驗證碼會被擋，但正常人不會因此登不進去",
+      "delivered_evidence": "otp-limits.test.ts、otp-limits.pg.test.ts、login-code-error.e2e.ts。有人持續亂猜同一個 email 時，本人需要重新要碼；跨大量 email 的分散猜測沒有全站上限。",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "既有資料與舊版程式配新資料庫要實際跑過",
+      "delivered_evidence": "claim-parity.pg.test.ts 的升級測試；前一版程式的測試在新資料庫上 835 項過 834 項，唯一不同是刻意不再把內部理由給申請人。",
+      "status": "pass"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": null
+  }
+}

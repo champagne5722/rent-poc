@@ -39,7 +39,7 @@ MIL-109。依據：ADR-0017（核對管道、三態、核對紀錄、證據檔�
 - 核對不符、查無、廢止：維持 `pending`，項目結案，判定理由必填。執業主體頁面顯示判定理由（`lastNote`），並寄信給組織 admin。證據檔保留。
 - 登記狀態不是「核准設立」：其他已驗證的業別各寫一筆 `revoked` 紀錄並轉 `lapsed`（`decideRegistrationLoss`）。
 - 稽核事件：核對（`practice_entity.verify`）、證據檔開啟（`vault.read`）與刪除（`vault.delete`）、認領判定（`practice_entity.claim_resolve`）都在營運者脈絡，寫進平台組織的鏈，行為者是營運者。送件（`practice_entity.submit`）與上傳（`vault.upload`）在送件組織自己的鏈。
-- 認領同一統編：登錄者與認領方的 `getMyRegistration()` 形狀與值完全相同，認領方送的字號與證據檔掛在認領項目上。營運者判定 `keep_registrant` 或 `to_claimant`，後者只在沒有已驗證業別時允許。
+- 認領同一統編：登錄者與認領方的 `getMyRegistration()` 形狀與值完全相同，認領方送的字號與證據檔掛在認領項目上。營運者判定 `keep_registrant` 或 `to_claimant`，後者只在沒有已驗證業別時允許。判定理由只有平台看得到，`keep_registrant` 另寫一段給申請人的補件說明（`applicantNote`）。#1780 起的做法在 `0612_practice_registration_parity.sql` 開頭，兩者逐步比對的測試在 `claim-parity.test.ts`，並行與既有資料在 `claim-parity.pg.test.ts`。新增讀執業主體的資料庫函式時，在 `src/lib/pg/practice-entity-lookup.guard.test.ts` 登記。
 
 ## 與各票的接點
 

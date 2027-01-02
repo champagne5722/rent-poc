@@ -21,7 +21,7 @@ export default async function DemoOtpPage() {
     sentAt: mail.sentAt.toISOString(),
     to: mail.to,
     kind: mail.kind,
-    code: mail.text.match(new RegExp(`\\d{${AUTH_CONFIG.otpLength}}`))?.[0] ?? null,
+    code: mail.text.match(new RegExp(`\\d{${AUTH_CONFIG.otpLength},${AUTH_CONFIG.otpLongLength}}`))?.[0] ?? null,
   }));
   return <DemoOtpList rows={rows} />;
 }

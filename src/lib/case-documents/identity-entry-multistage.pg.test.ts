@@ -229,7 +229,7 @@ describe.skipIf(!adminUrl)('分成好幾個交易的動作與經紀人席位', (
       );
       const reassign = async () => {
         await owner(`UPDATE registry.practice_licenses SET state = 'pending' WHERE entity_id = $1`, [entityId]);
-        return withTx({ kind: 'operator', operatorId, orgId: PLATFORM_ORG_ID, ticketId: 'claim:test' }, (tx) => resolveEntityClaim(tx as OrgTx, claimId, 'to_claimant', '認領方提供登記證明'));
+        return withTx({ kind: 'operator', operatorId, orgId: PLATFORM_ORG_ID, ticketId: 'claim:test' }, (tx) => resolveEntityClaim(tx as OrgTx, claimId, { decision: 'to_claimant', note: '認領方提供登記證明', applicantNote: null }));
       };
 
       const paused = pauseAfter(/registry\.org_employments\(\)/);

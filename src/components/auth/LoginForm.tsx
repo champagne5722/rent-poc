@@ -14,12 +14,12 @@ import BusyIcon from './BusyIcon';
 import DemoAccountNotice from './DemoAccountNotice';
 import OnboardingForm from './OnboardingForm';
 
-// 登入頁（MIL-103，ADR-0022；#1520 換成官方元件）：兩步。第一步輸入 email 寄驗證碼，第二步輸入 6 碼驗證碼。
+// 登入頁（MIL-103，ADR-0022；#1520 換成官方元件）：兩步。第一步輸入 email 寄驗證碼，第二步輸入收到的驗證碼。
 // 通過驗證但還沒有身分的帳號，在同一張卡片內選屋主或經理人建第一個組織（MIL-106）。
 // 不論 email 有沒有帳號，第一步的回應與畫面都相同。驗證碼錯誤、過期、用過、錯太多次，畫面訊息也相同。
 
 // 數字取自 src/lib/auth/config.ts（假設值）
-const OTP_LENGTH = AUTH_CONFIG.otpLength;
+const DEFAULT_CODE_LENGTH = AUTH_CONFIG.otpLength;
 const RESEND_SECONDS = Math.round(AUTH_CONFIG.otpResendIntervalMs / 1000);
 
 type Step = 'email' | 'code';
@@ -46,6 +46,8 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
   const [emailInput, setEmailInput] = useState('');
   const [emailInvalid, setEmailInvalid] = useState<string | null>(null);
   const [code, setCode] = useState('');
+  // 這次要輸入幾碼，由伺服器告訴（累計猜錯多次的 email 會收到比較長的碼）
+  const [codeLength, setCodeLength] = useState(DEFAULT_CODE_LENGTH);
   const [codeInvalid, setCodeInvalid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -71,6 +73,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
       const outcome = sendCodeOutcome(await postJson('/api/auth/otp', { email: address }));
       if (outcome.kind === 'sent') {
         setEmail(address);
+        setCodeLength(outcome.codeLength);
         setStep('code');
         setSecondsLeft(RESEND_SECONDS);
         if (isResend) {
@@ -82,6 +85,12 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
       } else {
         setError(outcome.message);
         if (outcome.retryAfterSec !== undefined) setSecondsLeft(outcome.retryAfterSec);
+        // 一分鐘內已經寄過一組到這個 email（可能不是在這個畫面要的），那一組仍然有效，所以直接讓他輸入
+        if (outcome.codeLength !== undefined) {
+          setEmail(address);
+          setCodeLength(outcome.codeLength);
+          setStep('code');
+        }
       }
     } catch {
       setError('網路發生問題，請稍後再試');
@@ -128,7 +137,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
 
   function submitCode(event: FormEvent) {
     event.preventDefault();
-    const problem = codeError(code, OTP_LENGTH);
+    const problem = codeError(code, codeLength);
     setCodeInvalid(problem);
     if (problem) {
       codeInputRef.current?.focus();
@@ -140,8 +149,8 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
   const description = noIdentity
     ? '你已用 email 驗證登入。'
     : step === 'email'
-      ? `輸入 email，我們會寄 ${OTP_LENGTH} 碼驗證碼給你。`
-      : `驗證碼已寄出。請輸入 ${email} 收到的 ${OTP_LENGTH} 碼驗證碼。`;
+      ? `輸入 email，我們會寄 ${DEFAULT_CODE_LENGTH} 碼驗證碼給你。`
+      : `驗證碼已寄出。請輸入 ${email} 收到的 ${codeLength} 碼驗證碼。`;
 
   return (
     <AuthPanel title="登入" description={description}>
@@ -154,7 +163,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
       {!error && resent && step === 'code' && (
         <Alert role="status">
           <CircleCheckIcon aria-hidden />
-          <AlertTitle>已重新寄出驗證碼。舊的驗證碼不能再用。</AlertTitle>
+          <AlertTitle>已重新寄出驗證碼。</AlertTitle>
         </Alert>
       )}
 
@@ -185,7 +194,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
       ) : (
         <div className="flex flex-col gap-4">
           <form noValidate onSubmit={submitCode} className="flex flex-col gap-4">
-            {/* 單一輸入框（frontend-guidance F7）。填滿 OTP_LENGTH 碼自動送出。不設 maxLength：它會在清理分隔符之前截斷貼上的內容 */}
+            {/* 單一輸入框（frontend-guidance F7）。填滿 codeLength 碼自動送出。不設 maxLength：它會在清理分隔符之前截斷貼上的內容 */}
             <AuthField
               id={CODE_ID}
               label="驗證碼"
@@ -197,10 +206,10 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
               error={codeInvalid}
               inputRef={codeInputRef}
               onChange={(event) => {
-                const next = normalizeOtpInput(event.target.value, OTP_LENGTH);
+                const next = normalizeOtpInput(event.target.value, codeLength);
                 setCode(next);
                 setCodeInvalid(null);
-                if (next.length === OTP_LENGTH) void verify(next);
+                if (next.length === codeLength) void verify(next);
               }}
             />
             <Button type="submit" disabled={loading} aria-busy={loading || undefined} className="w-full">

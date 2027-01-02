@@ -36,7 +36,7 @@ function lastCode(): string {
 
 async function loginAs(email: string) {
   await createTestAccount(email, deps());
-  expect(await requestLoginCode(email, deps())).toEqual({ status: 'sent' });
+  expect(await requestLoginCode(email, deps())).toEqual({ status: 'sent', codeLength: 6 });
   const result = await completeLogin(email, lastCode(), deps());
   if (result.status !== 'ok') throw new Error('登入失敗');
   return result;
@@ -123,7 +123,7 @@ describe('承租人身分的成立條件', () => {
 });
 
 async function requestAgain(email: string): Promise<string> {
-  expect(await requestLoginCode(email, deps({ now: at(120_000) }))).toEqual({ status: 'sent' });
+  expect(await requestLoginCode(email, deps({ now: at(120_000) }))).toEqual({ status: 'sent', codeLength: 6 });
   return lastCode();
 }
 

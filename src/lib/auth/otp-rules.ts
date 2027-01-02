@@ -21,26 +21,25 @@ export function decideOtpIssue(lastIssuedAt: Date | null, now: Date, config: Aut
   return { allowed: false, retryAfterSec: Math.ceil((config.otpResendIntervalMs - elapsed) / 1000) };
 }
 
-export type OtpVerification =
-  | { outcome: 'accepted' }
-  | { outcome: 'rejected'; reason: 'none' | 'used' | 'expired' | 'too_many_attempts' }
-  | { outcome: 'rejected'; reason: 'mismatch'; attempts: number; invalidate: boolean };
-
 /**
- * 驗證一次輸入。record 是這個 email 最新的一組驗證碼，沒有則為 null。
- * matches 是呼叫端比對雜湊的結果。回傳 mismatch 時，呼叫端要把 attempts 存回去，invalidate 為真時一併作廢。
+ * 新的一組要用幾碼。failures 是這個 email 在 otpFailureWindowMs 內累計猜錯的次數，成功登入不扣掉。
+ * 累計猜錯不拒絕任何人：本人照樣要得到碼、照樣能登入，只是碼變長，猜中的機會因此變小。
  */
-export function decideOtpVerification(
-  record: OtpRecord | null,
-  matches: boolean,
-  now: Date,
-  config: AuthConfig = AUTH_CONFIG,
-): OtpVerification {
-  if (!record) return { outcome: 'rejected', reason: 'none' };
-  if (record.consumedAt) return { outcome: 'rejected', reason: 'used' };
-  if (now.getTime() >= record.expiresAt.getTime()) return { outcome: 'rejected', reason: 'expired' };
-  if (record.attempts >= config.otpMaxAttempts) return { outcome: 'rejected', reason: 'too_many_attempts' };
-  if (matches) return { outcome: 'accepted' };
-  const attempts = record.attempts + 1;
-  return { outcome: 'rejected', reason: 'mismatch', attempts, invalidate: attempts >= config.otpMaxAttempts };
+export function decideOtpLength(failures: number, config: AuthConfig = AUTH_CONFIG): number {
+  return failures >= config.otpLongAfterFailures ? config.otpLongLength : config.otpLength;
+}
+
+/** 系統會寄出的位數。輸入的位數不在這裡面，就不是一次嘗試。 */
+export function isOtpLength(length: number, config: AuthConfig = AUTH_CONFIG): boolean {
+  return length === config.otpLength || length === config.otpLongLength;
+}
+
+/** 還能用來登入：沒用過、沒作廢、沒過期、猜錯沒到上限。 */
+export function isOtpLive(record: OtpRecord, now: Date, config: AuthConfig = AUTH_CONFIG): boolean {
+  return !record.consumedAt && now.getTime() < record.expiresAt.getTime() && record.attempts < config.otpMaxAttempts;
+}
+
+/** 猜錯一次之後的次數，以及這一組是不是因此作廢。 */
+export function countOtpFailure(attempts: number, config: AuthConfig = AUTH_CONFIG): { attempts: number; invalidate: boolean } {
+  return { attempts: attempts + 1, invalidate: attempts + 1 >= config.otpMaxAttempts };
 }

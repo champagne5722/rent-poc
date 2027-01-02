@@ -443,10 +443,10 @@ describe('第二個組織認領同一統編', () => {
     const { a, b, op } = await claimSetup();
     await submit(b);
     const claimId = (await t.registry<{ id: string }>("SELECT id FROM registry.review_items WHERE type = 'entity_claim'"))[0].id;
-    const result = await resolveClaimFlow(op.run, claimId, { decision: 'keep_registrant', note: '商工登記的負責人與原登錄者相符，請提供授權文件' }, t.deps);
+    const result = await resolveClaimFlow(op.run, claimId, { decision: 'keep_registrant', note: '商工登記的負責人與原登錄者相符', applicantNote: '請提供負責人的授權文件' }, t.deps);
     expect(result).toMatchObject({ status: 'resolved', decision: 'keep_registrant', claimantOrgId: b.orgId });
 
-    expect((await mine(b))?.licenses[0]).toMatchObject({ phase: 'needs_resubmission', lastNote: '商工登記的負責人與原登錄者相符，請提供授權文件' });
+    expect((await mine(b))?.licenses[0]).toMatchObject({ phase: 'needs_resubmission', lastNote: '請提供負責人的授權文件' });
     expect(t.mailer.sent.at(-1)).toMatchObject({ to: 'b@example.com', kind: 'registry.supplement_requested' });
     expect((await t.registry<{ org_id: string }>('SELECT org_id FROM registry.practice_entities'))[0].org_id).toBe(a.orgId);
     expect((await t.registry<{ state: string; delete_reason: string }>('SELECT state, delete_reason FROM vault.credential_evidence'))[0]).toEqual({ state: 'deleted', delete_reason: 'withdrawn' });
@@ -608,7 +608,7 @@ describe('審查後補的防線', () => {
     await t.practiceAccount('b@example.com', { name: '同名公司' });
     const op = await t.operatorAccount();
     const claimId = (await t.registry<{ id: string }>("SELECT id FROM registry.review_items WHERE type = 'entity_claim'"))[0].id;
-    await resolveClaimFlow(op.run, claimId, { decision: 'keep_registrant', note: '維持原登錄者' }, t.deps);
+    await resolveClaimFlow(op.run, claimId, { decision: 'keep_registrant', note: '維持原登錄者', applicantNote: '請補授權文件' }, t.deps);
     const payload = (await t.registry<{ payload: Record<string, unknown> }>('SELECT payload FROM registry.review_items WHERE id = $1', [claimId]))[0].payload;
     expect(payload).toMatchObject({ audit_chain_id: PLATFORM_ORG_ID, resolution_note: '維持原登錄者' });
     expect(Number(payload.audit_seq)).toBeGreaterThan(0);

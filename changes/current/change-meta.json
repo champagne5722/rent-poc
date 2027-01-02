@@ -1,5 +1,6 @@
 {
-  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
-  "title": "看板拿掉已經修好的錯",
-  "mode": "minor"
+  "change_id": "RENT-1780-SIGNUP-LOGIN-DISCLOSURE",
+  "title": "註冊與登入不透露資料，驗證碼有上限（#1780）",
+  "mode": "major",
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1780"
 }

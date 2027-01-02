@@ -5,7 +5,8 @@ import { expect, type Browser, type BrowserContext, type Page } from '@playwrigh
 // 一個瀏覽器開多個 context，每個 context 是一位使用者。登入走 email 驗證碼流程，與 e2e/helpers/login.ts 相同，
 // 但這裡的使用者可能已經有身分（營運者），也可能要等一下才有身分，所以登入後只等「離開登入頁」或「進入無身分提示」。
 
-const OTP_LENGTH = 6;
+// 平常 6 碼；同一個 email 累計猜錯多次之後是 8 碼（src/lib/auth/config.ts）
+const OTP_DIGITS = '6,8';
 const FIXED_NOW = new Date('2026-11-10T10:00:00+08:00');
 
 export const FIXED_ENVIRONMENT = {
@@ -23,7 +24,7 @@ async function readOtpFor(page: Page, email: string): Promise<string> {
     const html = await (await page.request.get('/demo/otp')).text();
     const rows = html.match(/<tr[\s\S]*?<\/tr>/g) ?? [];
     const row = rows.find((r) => r.includes(email));
-    code = row?.match(new RegExp(`>(\\d{${OTP_LENGTH}})<`))?.[1];
+    code = row?.match(new RegExp(`>(\\d{${OTP_DIGITS}})<`))?.[1];
     expect(code).toBeDefined();
   }).toPass({ timeout: 20_000 });
   return code as string;

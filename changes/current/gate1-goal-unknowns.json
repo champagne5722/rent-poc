@@ -1,0 +1,99 @@
+{
+  "change_id": "RENT-1780-SIGNUP-LOGIN-DISCLOSURE",
+  "business_problem": "業者用已有人登錄的統編註冊時，之後看到的頁面、信件與能做的事和一般登錄者不同，因此看得出統編已在平台。登入驗證碼的猜測沒有跨多組碼的限制；而直接加總額上限，又會讓別人的失敗把本人擋在門外。",
+  "p1_success": {
+    "primary_metric": "同一個 email 一天內被猜中的機率上界，從 0.72% 降到 0.013% 以下；統編沒人登錄與已被登錄的兩個新業者逐步比對，不相同的測試從 16 項降到 0 項。",
+    "counter_metrics": [
+      "別人的失敗使正確的碼登不進去：0 次",
+      "一般登錄者原本一註冊就能登錄證書與任職，能力減少：0 項",
+      "前一版程式配新資料庫，除刻意改變的一項以外失敗的測試：0 項"
+    ],
+    "stop_loss_line": "要靠擋下正常人、縮減一般登錄者的能力，或必須信任沒有證據的來源資訊才能達成時，停下並縮小範圍。",
+    "exception_escape_hatch": "資料庫變更只加欄位、放寬一個必填、改寫函式，前一版程式照常運作，所以程式可以單獨退回前一版。",
+    "error_and_edge_handling": "寄信失敗只收回新的碼，先前的碼仍有效；判定與送件、登錄任職同時發生時，後到的等前一個結束再決定寫到哪裡；歸屬還沒判定的任職不能核對成相符，畫面說明先做哪一步。",
+    "verification_timing": "每一項先有在修改前失敗的測試；開 PR 前跑相關測試、真實 PostgreSQL 並行、既有資料升級與前一版程式；PR 開啟後手動跑完整 CI。",
+    "if_p_then_q": "如果兩種業者每一步看到的都相同，而且上限只作廢被猜的那一組碼，陌生人就無法從註冊或登入的回應判斷資料在不在平台，本人重新要一組碼就能登入。",
+    "out_of_scope": [
+      "同一批安全修正的另外兩件（編號與案件資料、金額與流程），各自一張 PR",
+      "不做全站或跨 email 的登入次數上限",
+      "不改變審核由人操作的方式與時間",
+      "不改要碼頻率（同一 email 每分鐘一次）"
+    ],
+    "stakeholder_win_win": "業者與屋主的資料是否在平台不外露；本人登入不受別人影響；平台營運者能放心寫內部判定理由。"
+  },
+  "p2_direction": {
+    "restated_problem": "陌生人從註冊或登入的回應，看不出某個 email 或統編是否已在平台；亂猜驗證碼會被擋，但正常人不會因此登不進去。",
+    "conversation_alignment_confirmed": true,
+    "conversation_alignment_basis": "方向與兩條上限規則由使用者在派工時寫明（鎖住的只是那一次的碼、共用網路不可互相影響），摘要在 #1780。",
+    "unasked_assumptions_treated_as_decided": [
+      "累計猜錯 10 次後新的碼改為 8 碼，24 小時後恢復：數字由主控定，沒有問使用者。",
+      "營運者判定歸屬時要多寫一段給申請人的補件說明：做法由主控定，沒有問使用者。"
+    ]
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": true,
+      "hurts_core_or_irreversible_schema": true,
+      "owner": "ceo",
+      "reviewer_model": "",
+      "basis": "0612 改寫註冊、送件、判定歸屬與任職的資料庫函式，並回填既有資料：曾改過歸屬、還沒重送的業別由已失效改回待驗證，這一步不能自動還原。0613 只加一欄。升級測試與前一版程式配新資料庫都跑過，見第 3 關。"
+    },
+    "routine_usability": {
+      "assessed": true,
+      "owner": "bot",
+      "reviewer_model": "",
+      "basis": "日常登入會受影響，所以不只看回應相等，另驗正常人能登入：大量別的 email 同時失敗、本人先前猜錯、重寄、寄信失敗、一分鐘內重按寄送，正確的碼都能登入（otp-limits 與 login-code-error 測試）。登錄證書與任職的能力：一般登錄者不變，認領方由不能變成能。"
+    },
+    "new_flow_usability": {
+      "touched": true,
+      "owner": "ceo",
+      "basis": "沒有新流程，但既有流程有兩處看得見的改變：多次猜錯後的驗證碼是 8 碼；營運者判定歸屬時多一個必填欄位。需要使用者看過。"
+    },
+    "business_value": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有新的商業決定。"
+    },
+    "business_viability_irreversible": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "Anthropic Claude",
+    "reviewer_model": "",
+    "four_roles": {
+      "frontline_opponent": "共用網路的同事一直輸錯，害我登不進去；或別人拿我的 email 亂試，我手上剛收到的碼就失效。處置：不使用網路來源；寄新的碼不讓舊的失效；上限只作廢被猜的那幾組，本人重新要一組就能繼續。",
+      "extreme_edge_tester": "判定歸屬的同時送件或登錄任職；結案後同時重送兩個業別；二十條連線同時猜；寄信失敗；成功登入或換金鑰後重新計數。處置：都有測試，並行的用真實 PostgreSQL。",
+      "system_reality_checker": "先跑資料庫變更時，前一版程式還在服務；既有資料裡有改過歸屬的業者。處置：前一版的測試在新資料庫上實際跑過；升級測試先放既有資料再套變更。",
+      "business_guardrail_auditor": "平台內部的判定理由寫到別的組織，經由頁面或信件給了申請人。處置：兩段文字分開存，舊紀錄沒有另寫的一律給固定的一句；用字檢查只是提醒，擋不住所有說法，列在還沒擋住的事。"
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "只比對剛註冊的回應，漏掉送件、補件信、結案、失效業別與改歸屬之後的整條路。",
+        "consequence_if_ignored": "註冊當下看不出來，過幾天收到的信或頁面仍然透露。",
+        "options_ab_and_recommendation": "A（採用）：兩個業者走同樣的步驟，每一步逐項比對。B：只比對註冊回應，會漏。"
+      },
+      {
+        "concrete_case": "為了擋猜測或讓兩者相同而傷到正常人：用帳號或網路的總額上限擋登入；或拿掉一般登錄者一註冊就能登錄證書與任職的能力。",
+        "consequence_if_ignored": "任何人都能讓別人登不進去，而成功登入或換金鑰又可能讓累計歸零；正常業者要等平台核對後才能做事。",
+        "options_ab_and_recommendation": "A（採用）：上限跟著每一組碼，累計只讓新的碼變長，並由既有的次數欄加總；認領方也能登錄，任職先記登錄的組織。B：總額鎖定、兩種業者都擋，傷害正常人。"
+      },
+      {
+        "concrete_case": "資料庫先升級，前一版程式還在寫入與結案。",
+        "consequence_if_ignored": "前一版寫的任職沒有登錄組織，或結案時把內部理由給了申請人。",
+        "options_ab_and_recommendation": "A（採用）：資料庫自己補登錄組織，沒有另寫說明時給固定的一句，並實際跑前一版的測試。B：要求同時切換，做不到。"
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": "拆分前的事前驗屍由另一家模型審過，結論是不通過；它指出和這一件有關的漏項已補進上面的四個角色與三項未知。補完之後的這一版還沒有由另一家模型審過。"
+  }
+}

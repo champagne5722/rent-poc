@@ -70,7 +70,7 @@ let code;
 for (let attempt = 0; attempt < 10 && !code; attempt += 1) {
   const html = await (await call('GET', '/demo/otp')).text();
   const row = (html.match(/<tr[\s\S]*?<\/tr>/g) ?? []).find((r) => r.includes(EMAIL));
-  code = row?.match(/>(\d{6})</)?.[1];
+  code = row?.match(/>(\d{6,8})</)?.[1];
   if (!code) await new Promise((resolve) => setTimeout(resolve, 1000));
 }
 if (!code) fail('/demo/otp 找不到驗證碼');

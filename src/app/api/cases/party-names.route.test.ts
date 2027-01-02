@@ -182,7 +182,7 @@ describe('帳號名稱不由別人決定', () => {
     await add(kit.orgA, caseA, 'newcomer@example.com', '別人取的名字');
     const mailer = createMockMailer();
     const deps = { now: new Date(), secret: 'test-secret', mailer, env: {} };
-    expect(await requestLoginCode('newcomer@example.com', deps)).toEqual({ status: 'sent' });
+    expect(await requestLoginCode('newcomer@example.com', deps)).toEqual({ status: 'sent', codeLength: 6 });
     const code = mailer.sent.at(-1)!.text.match(/\d{6}/)![0];
     expect((await completeLogin('newcomer@example.com', code, deps)).status).toBe('ok');
     expect((await partyRow('newcomer@example.com')).display_name).toBe('newcomer');

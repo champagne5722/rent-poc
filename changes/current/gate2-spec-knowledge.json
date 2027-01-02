@@ -1,0 +1,72 @@
+{
+  "change_id": "RENT-1780-SIGNUP-LOGIN-DISCLOSURE",
+  "spec_summary": "一、驗證碼：每一組碼猜錯 5 次作廢；寄新碼不使舊碼失效；24 小時內累計猜錯 10 次後新的碼是 8 碼；不使用網路來源。二、註冊：任職記登錄的組織；認領的結論逐個業別計算；判定理由與給申請人的說明分開；改歸屬不帶前一家的狀態與人員；判定與送件排隊。",
+  "out_of_scope": [
+    "同一批安全修正的另外兩件（編號與案件資料、金額與流程），各自一張 PR",
+    "不做全站或跨 email 的登入次數上限",
+    "不改變審核由人操作的方式與時間",
+    "不改要碼頻率（同一 email 每分鐘一次）"
+  ],
+  "system_impact_table": [
+    {
+      "module": "src/lib/auth、src/app/api/auth、src/components/auth",
+      "status": "modify",
+      "conflict_notes": "驗證碼上限與長度；ADR-0022 加補註。"
+    },
+    {
+      "module": "src/lib/practice-entities、src/lib/practitioners、審核台與登錄的 API 與畫面",
+      "status": "modify",
+      "conflict_notes": "判定歸屬多一段給申請人的說明；歸屬未定的任職不能核對成相符；ADR-0017 加補註。舊後台頁只加一個欄位，不改版型（ADR-0121）。"
+    },
+    {
+      "module": "db/migrations 0612、0613",
+      "status": "modify",
+      "conflict_notes": "編號避開另外兩件用的 0610、0611。"
+    },
+    {
+      "module": "e2e、scripts/ci、deploy 的登入步驟",
+      "status": "modify",
+      "conflict_notes": "取驗證碼時接受 6 或 8 碼。"
+    },
+    {
+      "module": "案件、修繕、金額與編號",
+      "status": "unaffected",
+      "conflict_notes": "屬於另外兩件。"
+    },
+    {
+      "module": "docs/decisions/register.json",
+      "status": "unaffected",
+      "conflict_notes": "對過表：沒有條目的狀態因這張改變。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN-SSOT-01",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
+    },
+    {
+      "rule_id": "UI-BOUNDARY-01",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
+    },
+    {
+      "rule_id": "GLOSSARY-TERMS-01",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "不是新模組、新流程或重大決策，因為步驟與入口都不變，只修正既有登入與註冊的規則；看得見的改變是驗證碼有時是 8 碼，以及營運者判定歸屬時多一個必填欄位，兩者都列為等使用者核准。",
+  "external_benchmark": null
+}

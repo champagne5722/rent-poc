@@ -114,7 +114,7 @@ describe.skipIf(!adminUrl)('指派簽章人員和執業主體改判歸屬同時�
   /** 審核台把統編改判給認領方。`beforeCommit` 在提交之前執行。 */
   const claim = (beforeCommit: () => Promise<void> = async () => undefined) =>
     withTx({ kind: 'operator', operatorId, orgId: PLATFORM_ORG_ID, ticketId: 'claim:test' }, async (tx) => {
-      const result = await resolveEntityClaim(tx as OrgTx, claimId, 'to_claimant', '認領方提供登記證明');
+      const result = await resolveEntityClaim(tx as OrgTx, claimId, { decision: 'to_claimant', note: '認領方提供登記證明', applicantNote: null });
       await beforeCommit();
       return result;
     });

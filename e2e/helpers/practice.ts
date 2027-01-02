@@ -6,7 +6,8 @@ import { createPracticeOrg, newUserContext, signIn } from '../baseline/session';
 // 前置條件走既有的 API：業者登錄執業主體、送出代管業別，平台營運者在審核台核對相符。被測的行為一律走畫面。
 
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
-const OTP_LENGTH = 6;
+// 平常 6 碼；同一個 email 累計猜錯多次之後是 8 碼（src/lib/auth/config.ts）
+const OTP_DIGITS = '6,8';
 
 /** 每個瀏覽器只登入營運者一次。 */
 const operatorPages = new WeakMap<Browser, Promise<Page>>();
@@ -66,7 +67,7 @@ async function readOtpFor(page: Page, email: string): Promise<string> {
     const html = await (await page.request.get('/demo/otp')).text();
     const rows = html.match(/<tr[\s\S]*?<\/tr>/g) ?? [];
     const row = rows.find((r) => r.includes(email));
-    code = row?.match(new RegExp(`>(\\d{${OTP_LENGTH}})<`))?.[1];
+    code = row?.match(new RegExp(`>(\\d{${OTP_DIGITS}})<`))?.[1];
     expect(code).toBeDefined();
   }).toPass({ timeout: 20_000 });
   return code as string;
@@ -80,10 +81,19 @@ export async function loginFromLinkPage(page: Page, email: string): Promise<void
   await page.getByRole('link', { name: '登入並繼續' }).click();
   await page.waitForURL(/\/login\?next=/);
   const loginUrl = page.url();
+  let attempt = 0;
   await expect(async () => {
-    if (!page.url().startsWith(loginUrl.split('?')[0])) await page.goto(loginUrl);
-    await page.getByLabel('email').fill(email);
-    await page.getByRole('button', { name: '寄送驗證碼' }).click();
+    attempt += 1;
+    if (attempt > 1) {
+      // 印出上一次停在哪裡：CI 的失敗只看得到「逾時」，看不出第一次為什麼沒成功
+      const shown = await page.getByRole('main').innerText({ timeout: 1_000 }).catch(() => '（讀不到畫面）');
+      console.log(`[從連結登入] 第 ${attempt - 1} 次沒有完成，停在 /${new URL(page.url()).pathname.split('/')[1]}：${shown.replace(/\S+@\S+/g, '（email）').replace(/\s+/g, ' ').slice(0, 200)}`);
+      // 上一次可能停在輸入驗證碼那一步，所以一定重開；已經登入時登入頁會直接導回連結頁
+      await page.goto(loginUrl);
+      if (/\/request\//.test(new URL(page.url()).pathname)) return;
+    }
+    await page.getByLabel('email').fill(email, { timeout: 5_000 });
+    await page.getByRole('button', { name: '寄送驗證碼' }).click({ timeout: 5_000 });
     await expect(page.getByText('驗證碼已寄出')).toBeVisible({ timeout: 5_000 });
     const code = await readOtpFor(page, email);
     // 輸入框自動聚焦，填滿 6 碼會自動送出

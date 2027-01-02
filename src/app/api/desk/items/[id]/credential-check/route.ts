@@ -29,6 +29,8 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
       return jsonError(400, result.message, { extra: { field: result.field, ...(result.code ? { code: result.code } : {}) } });
     case 'exclusivity_blocked':
       return jsonError(422, result.message, { extra: { code: 'exclusivity_blocked' } });
+    case 'claim_pending':
+      return jsonError(409, '這個任職的執業主體還在判定歸屬。請先結案認領項目，再核對任職', { extra: { code: 'claim_pending' } });
     case 'certificate_taken':
       return jsonError(422, result.message, { extra: { code: 'certificate_taken' } });
     case 'not_found':

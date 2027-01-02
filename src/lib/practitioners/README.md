@@ -14,7 +14,7 @@ MIL-111。依據：ADR-0017（三態、三層、專任四個判定點、核對�
 | 函式 | 脈絡 | 用途 |
 |---|---|---|
 | `my_practitioner()` | 組織成員 | 自己的證書，以及目前組織的任職，含補件原因 |
-| `org_employments()` | 組織成員 | 目前執業主體的任職清單 |
+| `org_employments()` | 組織成員 | 目前組織登錄的任職清單 |
 | `submit_practitioner(...)` | 組織成員 | 本人登錄或補件證書，排 `certificate` 項目。目前執業主體還沒有未結束的任職，或補件改了證號時，先判定專任。回傳 `outcome`（`registered` 或 `blocked`）與 `consent_required`（MIL-186、MIL-188） |
 | `create_employment(p_employment_id, p_practitioner_id, p_started_on, p_item_id)` | 組織成員 | 本人建立待驗證任職，排 `employment` 項目。先判定專任。回傳 `outcome`（`created` 或 `blocked`）與 `consent_required`（MIL-186） |
 | `submit_consent(...)` | 組織成員 | 本人送所屬業者同意書，排 `consent` 項目 |
@@ -50,6 +50,7 @@ MIL-111。依據：ADR-0017（三態、三層、專任四個判定點、核對�
 - 排除約束：部分唯一索引 `employments_exclusive_verified`，同一證號最多一筆已驗證的管理人員任職。已驗證代表進行中，任職結束時轉 `lapsed`。證書層另有 `practitioners_one_verified_per_cert`，同一證號最多一位已驗證的證書持有人。
 - 換公司只建任職（`createEmployment`）時，證書必須已驗證（#1577）。待驗證或已失效時回 `certificate_not_verified`（409），請本人在這裡重新送證書，登錄時會同時建立任職。判斷用 `certificate-entry.ts` 的 `certificateEntryMode`，畫面與伺服器同一份。
 - 證書層核對跨組織沿用：換公司時只建任職與核對任職。舊任職結束後，新任職才能建立，一律是待驗證。
+- 自家的任職用登錄組織（`org_id`）查。統編認領中的組織也能登錄任職，`entity_id` 先是空的，歸屬改給它時才掛上；在那之前核對任職選「相符」回 `claim_pending`（409），請營運者先結案認領項目（#1780）。
 - 證書影本相符後刪除（`vault.delete`），不符時保留。同意書在任職有效期間保留。
 - 核對不符、查無、廢止：維持待驗證，執業人員在「我的證書」頁看到判定理由，並收到信。
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AUTH_CONFIG } from './config';
-import { decideOtpIssue, decideOtpVerification, type OtpRecord } from './otp-rules';
+import { countOtpFailure, decideOtpIssue, decideOtpLength, isOtpLength, isOtpLive, type OtpRecord } from './otp-rules';
 
 const NOW = new Date('2026-11-09T10:00:00Z');
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
@@ -26,44 +26,40 @@ describe('decideOtpIssue（同一 email 每分鐘 1 次）', () => {
   });
 });
 
-describe('decideOtpVerification', () => {
-  it('沒有可用的驗證碼', () => {
-    expect(decideOtpVerification(null, true, NOW)).toEqual({ outcome: 'rejected', reason: 'none' });
-  });
-  it('正確的驗證碼：接受', () => {
-    expect(decideOtpVerification(fresh, true, NOW)).toEqual({ outcome: 'accepted' });
-  });
-  it('錯誤的驗證碼：次數加 1，還沒到上限不作廢', () => {
-    expect(decideOtpVerification(fresh, false, NOW)).toEqual({
-      outcome: 'rejected',
-      reason: 'mismatch',
-      attempts: 1,
-      invalidate: false,
-    });
-  });
-  it('第 5 次錯誤時作廢', () => {
-    expect(decideOtpVerification({ ...fresh, attempts: 4 }, false, NOW)).toEqual({
-      outcome: 'rejected',
-      reason: 'mismatch',
-      attempts: 5,
-      invalidate: true,
-    });
-  });
-  it('已錯滿 5 次時，即使輸入正確也拒絕', () => {
-    expect(decideOtpVerification({ ...fresh, attempts: 5 }, true, NOW)).toEqual({
-      outcome: 'rejected',
-      reason: 'too_many_attempts',
-    });
+describe('isOtpLive（這一組還能不能用來登入）', () => {
+  it('剛寄出、錯 4 次都還有效；錯滿 5 次就失效', () => {
+    expect(isOtpLive(fresh, NOW)).toBe(true);
+    expect(isOtpLive({ ...fresh, attempts: 4 }, NOW)).toBe(true);
+    expect(isOtpLive({ ...fresh, attempts: 5 }, NOW)).toBe(false);
   });
   it('剛好到期的瞬間就失效；到期前一毫秒仍有效', () => {
-    expect(decideOtpVerification({ ...fresh, expiresAt: NOW }, true, NOW)).toEqual({ outcome: 'rejected', reason: 'expired' });
-    expect(decideOtpVerification({ ...fresh, expiresAt: later(1) }, true, NOW)).toEqual({ outcome: 'accepted' });
+    expect(isOtpLive({ ...fresh, expiresAt: NOW }, NOW)).toBe(false);
+    expect(isOtpLive({ ...fresh, expiresAt: later(1) }, NOW)).toBe(true);
   });
-  it('用過的驗證碼不能再用', () => {
-    expect(decideOtpVerification({ ...fresh, consumedAt: ago(10) }, true, NOW)).toEqual({ outcome: 'rejected', reason: 'used' });
+  it('用過或作廢的不能再用', () => {
+    expect(isOtpLive({ ...fresh, consumedAt: ago(10) }, NOW)).toBe(false);
   });
   it('錯誤次數上限取自設定值', () => {
-    const cfg = { ...AUTH_CONFIG, otpMaxAttempts: 2 };
-    expect(decideOtpVerification({ ...fresh, attempts: 1 }, false, NOW, cfg)).toMatchObject({ attempts: 2, invalidate: true });
+    expect(isOtpLive({ ...fresh, attempts: 2 }, NOW, { ...AUTH_CONFIG, otpMaxAttempts: 2 })).toBe(false);
+  });
+});
+
+describe('countOtpFailure（猜錯一次）', () => {
+  it('次數加 1，第 5 次作廢', () => {
+    expect(countOtpFailure(0)).toEqual({ attempts: 1, invalidate: false });
+    expect(countOtpFailure(3)).toEqual({ attempts: 4, invalidate: false });
+    expect(countOtpFailure(4)).toEqual({ attempts: 5, invalidate: true });
+  });
+});
+
+describe('decideOtpLength（累計猜錯只讓碼變長）', () => {
+  it('累計 9 次以內 6 碼，10 次起 8 碼', () => {
+    expect(decideOtpLength(0)).toBe(6);
+    expect(decideOtpLength(9)).toBe(6);
+    expect(decideOtpLength(10)).toBe(8);
+    expect(decideOtpLength(5_000)).toBe(8);
+  });
+  it('只有系統會寄出的位數算一次嘗試', () => {
+    expect([5, 6, 7, 8, 9].filter((n) => isOtpLength(n))).toEqual([6, 8]);
   });
 });
