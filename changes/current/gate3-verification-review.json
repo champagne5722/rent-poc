@@ -1,0 +1,138 @@
+{
+  "change_id": "RENT-1781-CLOSED-CASE-LEDGER",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "",
+  "empirical_evidence": [
+    {
+      "item": "會失敗的測試先寫，修正前失敗",
+      "status": "verified",
+      "proof_ref": "commit ee64d52 只有測試：10 項裡 8 項失敗（真實 PostgreSQL 走正式 route，前一位實作者執行，這次接手沒有重跑舊版）。commit 80d3164：沒有收租委託的業者 2 項失敗，這次接手執行。"
+    },
+    {
+      "item": "上一次完整 CI 紅的原因",
+      "status": "verified",
+      "proof_ref": "執行 52289058215（ac7bac1）只有 test (4/12) 紅，1 項失敗：master-lease-practice-flow.route.test.ts 第 11 項期待結案後收款回 404。是這張造成的：業者是主辦組織，照驗收條件改成 409 case_ended。期待改在 80d3164，並多驗代碼與沒有續約案件。"
+    },
+    {
+      "item": "入帳與兩種結案入口並行",
+      "status": "verified",
+      "proof_ref": "src/app/api/cases/case-closed-ledger.pg.test.ts，11 項：本機真實 PostgreSQL 16，commit 3dd4a9f 全部通過。含兩種先後各固定一次、同時送出各 20 回、上鎖順序、直接寫分錄、REPEATABLE READ、同交易結案。"
+    },
+    {
+      "item": "被擋的人看到的說明，與沒有權限的人看到案件不存在",
+      "status": "verified",
+      "proof_ref": "case-ended-receipts.route.test.ts 10 項、on-behalf.route.test.ts 新增 3 項，本機通過。"
+    },
+    {
+      "item": "資料庫規則、盤點分類、回滾與重跑",
+      "status": "verified",
+      "proof_ref": "src/lib/pg/ended-case-journals.test.ts、ended-case-journals-migrate.test.ts，PGlite，本機通過。"
+    },
+    {
+      "item": "示範種子和這條規則相容",
+      "status": "verified",
+      "proof_ref": "seed.ended-case-journals.test.ts，執行 52289058215 通過：沒有一步因此少寫帳，結案之後才寫入的 0 筆。只證明種子新寫的資料。"
+    },
+    {
+      "item": "示範站現有資料的筆數",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "雲端環境連不到示範站資料庫，沒有數。0626 部署時會印出。"
+    },
+    {
+      "item": "和 PR #1809（37191ca，已含 #1805）合在一起",
+      "status": "verified",
+      "proof_ref": "暫存工作區，沒有推送。只有交件檔衝突，不用改程式；它已在守門測試登記 deposit-transfer.ts。504 項通過、4 項略過、2 項待辦，含續約結束、結案與預繳的真實 PostgreSQL 16 並行測試。這次沒有跑型別檢查。"
+    },
+    {
+      "item": "和 PR #1802 合在一起（已併入 dev 324578a，在這張解掉）",
+      "status": "verified",
+      "proof_ref": "衝突在登錄入帳的 route 與帳務測試工具。案件已結束先判斷，再判斷日期與押金金額。直接寫分錄的測試改用不是入帳的事件類型：入帳的分錄沒有入帳確認時，0622 會在提交時先拒絕，測不到 0625。包租案件的夾具先簽好合約再開帳。本機 2257 項全部通過，含三張票的真實 PostgreSQL 16 並行測試。"
+    },
+    {
+      "item": "和 PR #1805 合在一起（已併入 dev 7a51056，在這張解掉）",
+      "status": "verified",
+      "proof_ref": "入帳確認只留一次 lockCase，鎖後讀狀態；守門測試與測試工具用 #1805 的版本。本機 650 項全部通過、沒有略過，含兩張票的真實 PostgreSQL 16 並行測試。#1805 的 120 種排列測試與三個 route 同時送出的測試，結案後的入帳現在只接受 case_ended。"
+    },
+    {
+      "item": "和 PR #1718（a6f830e）合在一起",
+      "status": "verified",
+      "proof_ref": "暫存工作區，沒有推送。兩個檔衝突，型別檢查通過，65 項裡 64 項通過；剩 1 項是委託終止後案件已換手，業者連帳務頁都讀不到，測試要改。另用臨時測試確認：ended-case.ts 改用 coalesce(handled_as, business_type) 之後，接手的屋主才看得到說明。"
+    },
+    {
+      "item": "還開著的兩張（#1809、#1718）同時合在一起",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "只驗過這張和每一張兩兩合併。"
+    },
+    {
+      "item": "完整 CI，手動執行，不部署",
+      "status": "verified",
+      "proof_ref": "完整 CI 執行 53313342847（04283846，PR 轉為可審查後自動觸發，不部署）全部通過：單元與資料庫測試 29873 項通過、10 項略過、0 項失敗，瀏覽器測試 275 項通過，型別檢查與 ESLint 也通過。真實 PostgreSQL 的 case-closed-ledger.pg.test.ts 11 項與 prepaid-termination-race.pg.test.ts 9 項實際執行並通過。之後只再併入 #1846（看板的功能清單），src 與 migration 逐檔相同。"
+    },
+    {
+      "item": "npm run verify",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有完整跑完：型別檢查通過，有關的 153 個測試檔超過本機排程上限 1500 秒被收掉。它沒跑到的由程式相同的 bb88c3f2 的完整 CI 執行 52308274161（測試、ESLint）與 script-tests（執行 52308278519，node 測試）涵蓋。本機 Node 22.24.0 不認得 node 測試用的旗標，本機沒有跑成。"
+    },
+    {
+      "item": "有人在瀏覽器實際操作、真實資料量下的鎖等待時間、舊版程式配新資料庫",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有測。過渡期由主控定為不必支援。"
+    }
+  ],
+  "senior_pm_perspective": "對業者與屋主：案件一結束就不會再多出帳，被擋時看得到這筆沒有記進去，續約時有連結可以直接過去。代價：結案之後才收到的欠租，平台上沒有地方記，只能自己留憑證。使用者沒有逐項核准，規則由主控定，文字由實作端定。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "登錄入帳與系統外結算同時送出，已結案的案件沒有多出分錄",
+      "delivered_evidence": "case-closed-ledger.pg.test.ts「登錄入帳與系統外結算」4 項",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "同上，對象是獨立的「結束這件案件」",
+      "delivered_evidence": "case-closed-ledger.pg.test.ts「登錄入帳與獨立的結束這件案件」3 項",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "程式忘了先鎖案件時資料庫仍擋下，結案還沒提交時會等",
+      "delivered_evidence": "case-closed-ledger.pg.test.ts「資料庫自己守住」4 項、ended-case-journals.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "同一個交易內結案並寫分錄不擋",
+      "delivered_evidence": "同上兩個檔，先後都測；和 PR #1809 試併後它自己的測試通過",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "已結案才送出：409 與說明，有續約案件時指出是哪一件；沒有權限的人仍看到案件不存在",
+      "delivered_evidence": "case-ended-receipts.route.test.ts、on-behalf.route.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "同一張表單重送仍回原本那一筆",
+      "delivered_evidence": "case-ended-receipts.route.test.ts",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "既有資料的盤點只報能證實的筆數，其餘分不清，沒有改資料",
+      "delivered_evidence": "ended-case-journals.test.ts。示範站實際的數字要等部署時印出",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "上鎖順序和既有的一致，列出續約轉押金要登記的地方",
+      "delivered_evidence": "src/lib/ledger/README.md「鎖的順序」、lock-order.guard.test.ts；登記的內容寫在 PR 留言",
+      "status": "pass"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": 1.0
+  }
+}

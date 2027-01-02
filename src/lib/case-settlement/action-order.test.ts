@@ -21,8 +21,7 @@ import { recordSettlement } from './record';
 // 1. 最後成立的動作相同，帳就相同（科目餘額、有效配置、期別狀態、依生效日的淨額、案件狀態），不論順序。
 // 2. 取消與結算最後一定成立：結算先到會被擋下（periods_pending_cancellation），取消之後再送就成立。
 // 3. 成立的入帳決定帳：租金先配第一期（生效的只有它），其餘是預收。
-// 結案之後的入帳要不要擋，是另一張票（#1721 第 2 項）。這個測試不規定它：入帳成立或被擋下（wrong_state）都接受，
-// 只要求「成立的動作相同，帳就相同」。那張票併入後這個測試不必改。
+// 4. 結案之後的入帳一律被擋下（case_ended，#1781），什麼都不寫。
 // 期別：2026-11、2026-12、2027-01 各 30000，押金約定 60000，終止日 2026-11-20。
 
 type Action = 'R' | 'r' | 'D' | 'K' | 'S';
@@ -168,9 +167,9 @@ describe('五個動作的每一種先後：最後成立的動作相同，帳就�
     }
   });
 
-  it('沒有成立的動作只可能是排在結算成立之後的入帳（結案後的入帳要不要擋是另一張票，這裡兩種都接受）', () => {
+  it('沒有成立的動作只有排在結算成立之後的入帳，原因是案件已結束（#1781）', () => {
     for (const run of runs) {
-      expect(Object.values(run.refused).every((reason) => reason === 'wrong_state'), run.order.join('')).toBe(true);
+      expect(Object.values(run.refused).every((reason) => reason === 'case_ended'), run.order.join('')).toBe(true);
       const settledAt = run.order.indexOf('S');
       const cancelledAt = run.order.indexOf('K');
       for (const action of Object.keys(run.refused) as Action[]) {

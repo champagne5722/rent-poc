@@ -272,8 +272,9 @@ describe.skipIf(!adminUrl)('取消應收期別、入帳、結算同時送出：�
       const [receipt, cancel, settlement] = await Promise.all([receiptRoute(caseId), cancelRoute(caseId), settleRoute(caseId)]);
       expect(cancel.status, `第 ${round + 1} 回`).toBe(200);
       expect([201, 409], `第 ${round + 1} 回`).toContain(settlement.status);
-      // 結案之後的入帳要不要擋是另一張票（#1721 第 2 項）：成立（201）或被擋下（409）都接受
+      // 入帳先到就成立；結算先到，入帳被擋下，原因只能是案件已結束（#1781）
       expect([201, 409], `第 ${round + 1} 回`).toContain(receipt.status);
+      if (receipt.status === 409) expect((await receipt.json()).code, `第 ${round + 1} 回`).toBe('case_ended');
       const facts = await books(caseId);
       expect(facts.periods, `第 ${round + 1} 回`).toEqual(AFTER.periods);
       expect(facts, `第 ${round + 1} 回`).toEqual(receipt.status === 201 ? AFTER : { balances: {}, activeAllocations: [], periods: AFTER.periods, byDate: [] });

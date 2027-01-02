@@ -11,10 +11,12 @@
 //
 // 序列化：先鎖案件列（lockCase，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列（FOR UPDATE），同一案件的入帳確認一次一筆。
 // 鎖案件是為了和取消應收期別依序進行：配置在鎖內計算，不會落在正要取消的期別上；取消也不會漏掉還沒提交的配置。
+// 也是為了和結案互斥：鎖到之後才讀案件狀態，已結束的案件不再入帳（#1781）。
 // 順序固定是案件、押金台帳（規則在 README 的「鎖的順序」，lock-order.guard.test.ts 守住）。
 // 兩個同時送出的相同請求，後到的等前一筆提交，看到去重鍵已存在而回傳原本那筆。
 // 配置在鎖內計算，所以不會有兩筆入帳同時配給同一個期別而超配。
 
+import { TERMINAL_CASE_STATES } from '../access/actions';
 import { appendAudit } from '../audit';
 import { linkedMandateCaseId, notifyMandators } from '../case-ledger/mandator';
 import { listPeriods } from '../case-ledger/reads';
@@ -113,17 +115,22 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   const facts = found.rows[0];
   if (!facts) return fail({ code: 'case_not_found' });
 
-  // 鎖住案件（#1784）：和取消應收期別、結案同一把鎖。下面讀期別與配置都在這把鎖之後，看到的是對方提交後的樣子
+  // 鎖住案件（#1784、#1781）：和取消應收期別、結案同一把鎖。下面讀狀態、期別與配置都在這把鎖之後，看到的是對方提交後的樣子。
+  // 狀態必須在鎖到之後讀：前面讀到的可能是結案提交之前的樣子
   await lockCase(tx, candidate.caseId);
+  const locked = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [candidate.caseId]);
+  const ended = (TERMINAL_CASE_STATES as readonly string[]).includes(locked.rows[0]?.state);
 
   // 序列化同一案件的入帳。押金台帳在合約全員完成時建立，沒有就是還不能入帳（ADR-0050 決議 4）
   const ledger = await tx.query<{ status: 'open' | 'settled' }>(`SELECT status FROM org.deposit_ledgers WHERE case_id = $1 FOR UPDATE`, [candidate.caseId]);
-  if (!ledger.rows[0]) return fail({ code: 'ledger_not_open' });
+  if (!ledger.rows[0]) return fail({ code: ended ? 'case_ended' : 'ledger_not_open' });
 
   const existing = await findConfirmationByKey(tx, candidate.source, candidate.externalId, candidate.caseId);
   if (existing) return sameContent(existing, candidate) ? replayDuplicate(tx, existing) : fail({ code: 'idempotency_conflict' });
   // 自己以前用在別件案件、那件案件已經交出去：看不到那一筆，仍算用過
   if (await isReceiptKeyUsed(tx, candidate.source, candidate.externalId)) return fail({ code: 'idempotency_conflict' });
+  // 排在重送之後：第一次已經記進去、之後才結案的，要回原本那筆，不能說沒有記進去
+  if (ended) return fail({ code: 'case_ended' });
 
   if (candidate.purpose === 'security_deposit' && ledger.rows[0].status === 'settled') return fail({ code: 'deposit_settled' });
 

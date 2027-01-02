@@ -1,5 +1,6 @@
 {
-  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
-  "title": "看板拿掉已經修好的錯",
-  "mode": "minor"
+  "change_id": "RENT-1781-CLOSED-CASE-LEDGER",
+  "title": "案件結束後不會再有新的帳，被擋的人知道錢要記到哪裡（#1721 拆出）",
+  "mode": "major",
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1781"
 }

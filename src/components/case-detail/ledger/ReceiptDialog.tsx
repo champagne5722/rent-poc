@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { RenewalCaseLink } from './RenewalCaseLink';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
@@ -44,7 +45,7 @@ export default function ReceiptDialog({ caseId, setup, accounts, onDone }: Recei
   const [file, setFile] = useState<File | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ text: string; renewalCaseId?: string } | null>(null);
   const [key, setKey] = useState(newKey);
   const today = todayInTaipei();
   const errors = submitted ? validateReceipt(form, today) : {};
@@ -103,7 +104,7 @@ export default function ReceiptDialog({ caseId, setup, accounts, onDone }: Recei
       setHolderText(result.text);
       return;
     }
-    setFailure(result.kind === 'error' ? result.message : `這個收款帳戶不能收取這個案件的押金。${result.text}`);
+    setFailure(result.kind === 'error' ? { text: result.message, renewalCaseId: result.renewalCaseId } : { text: `這個收款帳戶不能收取這個案件的押金。${result.text}` });
   };
 
   const accountOptions = accounts.map((a) => ({ value: a.id, label: `${a.name}（${a.isCash ? '現金收取' : (HOLDER_KIND_LABELS as Record<string, string>)[a.holderKind] ?? a.holderKind}）` }));
@@ -134,7 +135,10 @@ export default function ReceiptDialog({ caseId, setup, accounts, onDone }: Recei
         >
           {failure && (
             <Alert variant="destructive" role="alert">
-              <AlertDescription className="break-words">{failure}</AlertDescription>
+              <AlertDescription className="break-words">
+                <p>{failure.text}</p>
+                {failure.renewalCaseId && <RenewalCaseLink caseId={failure.renewalCaseId} />}
+              </AlertDescription>
             </Alert>
           )}
           <SelectRow

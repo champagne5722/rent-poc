@@ -19,15 +19,17 @@
 - 新增事件類型：寫事件定義，用 `extendLedgerRegistry` 擴充登錄表，當 `postJournal` 的第三個參數傳入。不改 `post.ts`，也不改 migration（資料庫的事件類型欄位是開放字串）。
 - 業務函式（`confirmReceipt()` 等）放在本目錄，組好 payload 再呼叫 `postJournal()`。F 線的 `recordHandoverRelease`、`recordHandoverReceipt` 也放這裡（ADR-0024）。
 
-## 鎖的順序（#1784）
+## 鎖的順序（#1784、#1781）
 
 寫案件的帳，上鎖順序固定：**（委託管理案件）、經手紀錄（授權時）、合約、案件、押金台帳、收款帳戶、稽核鏈**。經手紀錄、合約、案件是 `lockCase`（`src/lib/case-store/case-lock.ts`）與 `authorize()` 原本的順序，這裡規定押金台帳排在案件之後。
 
 - 會寫分錄，或會改變「這件案件的期別還能不能配置」的流程，必須先 `lockCase(tx, caseId)`，再讀案件與期別，再做其他事。現在有：入帳確認、取消應收期別、系統外結算、結束此案件（它用 `FOR UPDATE` 鎖同一列）、取消退租。
 - 要鎖押金台帳列時，必須已經鎖住案件。不論用哪一種寫法：`SELECT … FOR UPDATE`、`FOR NO KEY UPDATE`、`FOR SHARE`、`FOR KEY SHARE`、`UPDATE`、`DELETE`、`MERGE`、`LOCK TABLE`。
+- 組織成員的交易在開頭就先握住自己的成員資格（`withTx`，#1789），排在上面全部的鎖之前。寫帳的流程不必也不得自己處理。
 - 委託有沒有效會決定能不能寫、而且寫入不能復原的流程（現在只有取消應收期別），在授權之前先 `lockMandatesOf(tx, caseId)`。委託生效、終止、到期都是先持有委託管理案件、再動底下的租賃案件，所以委託必須排在最前面，順序反過來會互等。其他流程不必鎖。
-- 期別與配置必須在鎖住案件之後讀。在鎖之前讀到的內容（例如 route 的權限檢查）不能拿來決定怎麼配置。
-- 一個交易鎖兩件案件時（續約結束），順序由那個流程自己固定，並寫在流程的檔頭。
+- 案件狀態、期別與配置必須在鎖住案件之後讀。在鎖之前讀到的內容（例如 route 的權限檢查）可能是結案提交之前的樣子，不能拿來決定能不能寫、怎麼配置。
+- 已結束的案件不得新增分錄（#1781）。資料庫也守：分錄的觸發器先鎖案件列再看狀態（migration `0625`），程式漏鎖時仍然擋得住；同一個交易內結案並寫分錄不擋。
+- 一個交易鎖兩件案件時（續約結束舊約並轉押金），順序由那個流程自己固定，並寫在流程的檔頭。
 
 理由：取消應收期別、結案都先鎖案件列。入帳確認不鎖案件時，取消與入帳不會依序進行：入帳算好的配置可能落在正要取消的期別上，租金就留在已取消的期別。順序反過來（先鎖押金台帳、之後才等案件）的交易，會和照順序的交易互等，資料庫中止其中一個。
 
@@ -35,6 +37,7 @@
 
 - `lock-order.guard.test.ts` 掃原始碼（規則在 `lock-order-test-kit.ts`，讀 TypeScript 語法樹）。新的寫分錄入口（`src/lib/ledger/` 裡呼叫 `postJournal`、`reverseJournal` 的檔）與任何鎖押金台帳的檔，必須在它的登記表登記「案件由誰鎖」，沒登記就失敗。登記成自己鎖的檔，每個鎖押金台帳的函式都必須先鎖案件；登記成由呼叫端鎖的，每個呼叫端也要登記，一直到自己鎖的那一層。SQL 寫在函式外面、掃描判斷不了先後時也失敗。規則是粗的，寧可多登記：同一段 SQL 字串提到 `deposit_ledgers`，又有 `UPDATE`、`DELETE`、`SHARE`、`LOCK` 其中一個字，就要登記，其實只鎖別的表也一樣。「先鎖案件」只認呼叫 `lockCase` 或 `lockReceiptCase`，自己寫的 SQL 不算。這是防失手的輔助，不是證明：它只比原始碼的文字先後，看不到執行時走哪一條路（案件鎖寫在條件式裡而被略過時照樣通過），所以每個鎖押金台帳的入口必須在登記表登記一項真實 PostgreSQL 的執行測試，沒登記或那一項不存在就失敗。
 - `src/app/api/cases/prepaid-termination-race.pg.test.ts`「上鎖順序：…」在真實 PostgreSQL 驗證入帳確認的執行順序。新的入口照這個寫法加一項。
+- `src/app/api/cases/case-closed-ledger.pg.test.ts` 在真實 PostgreSQL 驗證結案與寫分錄的兩種先後，包含程式沒有先鎖案件、只靠資料庫擋下的情況。
 - `src/app/api/cases/prepaid-termination-mandate-race.pg.test.ts` 在真實 PostgreSQL 驗證委託終止與取消應收期別的兩種先後，以及沒有互等。
 
 ## 取消應收期別時轉回預收（#1784）
@@ -56,7 +59,7 @@
 | `findConfirmationByKey`、`listReceipts`、`listAllocations`、`listPeriodViews`、`getPrepaidBalance`、`getDepositCollected` | 讀取：入帳確認、配置、含入帳狀態與差額的期別、預收租金餘額、押金累計已收 |
 
 - `confirmReceipt` 同交易寫入：入帳確認、分錄、配置、持有人確認紀錄（押金規則為 warn 時）、通知、稽核事件。任一步失敗整筆回滾。
-- 先鎖案件列（`lockCase`，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列，同一案件的入帳一次一筆。期別與配置在鎖內讀，入帳與取消應收期別同時送出時依序進行。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
+- 先鎖案件列（`lockCase`，和取消應收期別、結案同一把鎖，#1784），再鎖案件的押金台帳列，同一案件的入帳一次一筆。期別與配置在鎖內讀，入帳與取消應收期別同時送出時依序進行。鎖到之後案件已結束時回 `case_ended`，什麼都不寫（#1781）；重送已經記進去的那一筆仍回原本那筆。`endedCaseNotice()` 給出這筆錢要記到哪裡的說明，只給本來就能登錄的人；代管案件的收租委託在它裡面檢查，因為權限規則先看案件狀態、後看委託。去重鍵已存在時，內容相同回傳原本那筆（`duplicate: true`），內容不同回 `idempotency_conflict`。去重鍵各組織各算各的：案件換過手時，別的組織在別件案件用過的不算，同一件案件裡任何組織用過的都算（#1593）。
 - 租金：`allocateReceipt()` 預設配給最舊的未足額期別，超額寫 `liability.prepaid_rent.{case}`。押金不進應收期別。
 - 押金：`evaluateHolderRule()` 判定。`block` 回 `holder_blocked`，`warn` 與 `warn_fix_mandate` 沒有 `acknowledgeHolderWarning` 時回 `holder_ack_required`，兩者都帶 `notice`。委託範圍是否含押金案件上還沒有資料，先當 false。
 - 日期或押金金額填錯時擋下（`receipt-guards.ts`，見下一節）。
@@ -135,6 +138,7 @@ migration `0060_ledger.sql` 建 `org.ledger_journals` 與 `org.ledger_entries`�
 - `case_id` 有到 `cases` 的複合外鍵 `(org_id, case_id)`（MIL-123）：案件必須存在且屬於同一個組織。寫分錄的測試必須先建案件，用 `src/lib/pg/test-cases.ts` 的 `seedCases()`。
 - 案件成員的讀取政策：出租人（代管案件是屋主）、承租人、共同承租人，與動作表的 `ledger.read` 一致。view `org.deposit_balances` 設了 `security_invoker`。
 - 收款帳戶是否屬於本組織由 MIL-118 處理，科目編碼目前只檢查格式。
+- 已結束的案件（`closed`、`aborted`、`terminated`、`expired`）不得新增分錄（#1781，migration `0625`）。觸發器寫入前鎖住案件列再看狀態，所以結案還沒提交時會等它；程式忘了先鎖案件時仍然擋得住。同一個交易內結案並寫分錄不擋，先後都可以。擋下時是 `23514`、約束名稱 `ledger_journals_case_not_ended`。只擋之後的寫入，既有資料的筆數由 `0626` 在部署時印出。
 
 ## 規則
 
