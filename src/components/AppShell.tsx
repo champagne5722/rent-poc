@@ -23,16 +23,13 @@ import styles from './AppShell.module.css';
 
 // 殼層依路徑分派（MIL-94，MIL-121）：/owner 底下交給 src/app/owner/layout.tsx 掛 OwnerShell，
 // /tenant 底下交給 src/app/tenant/layout.tsx 掛 TenantShell，因為這兩種身分要在 server 端讀；其他路徑用後台殼層。
+// 所有路徑（含不走主後台外殼的 /tenant、/owner、/rent、登入前與公開連結頁、官方外框頁）共用最外層同一個 MessageHost，
+// 頁面裡呼叫 App.useApp() 都有 message / notification / modal 容器，且跨殼層換頁時訊息不會被卸載（#1777）。
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  // 登入頁與 demo 驗證碼頁還沒有登入身分，不套任何殼層（MIL-103）
-  if (isAuthScreen(pathname)) return children;
-  // 屋主端與承租人端的殼層由各自的 layout 掛（src/app/owner/layout.tsx、src/app/tenant/layout.tsx）
-  if (shellFor(pathname) !== 'admin') return children;
-  // 設計系統的總覽、應用組合與原型自己就是整頁的官方外框（shadcn/ui 的 sidebar-07，#1222），後台外框讓出位置。其他頁面不受影響
-  // 但保留 message 與 notification 的容器：頁面裡呼叫 App.useApp() 的提示才顯示得出來
-  if (usesOfficialShell(pathname)) return <MessageHost>{children}</MessageHost>;
-  return <AdminShell pathname={pathname}>{children}</AdminShell>;
+  // 登入頁、公開連結頁（MIL-103）、屋主端／承租人端／前台、以及官方外框頁（#1222）都不套後台外框，其餘套 AdminShell
+  const noAdminShell = isAuthScreen(pathname) || shellFor(pathname) !== 'admin' || usesOfficialShell(pathname);
+  return <MessageHost>{noAdminShell ? children : <AdminShell pathname={pathname}>{children}</AdminShell>}</MessageHost>;
 }
 
 /**
@@ -76,7 +73,7 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
             </div>
           </header>
           <div className={styles.content} data-scroll-region="workspace">
-            <MessageHost>{children}</MessageHost>
+            {children}
           </div>
         </SidebarInset>
       </SidebarProvider>

@@ -141,6 +141,13 @@ describe('用官方外框的頁', () => {
     expect(hosts(shellOf('/settings/design-system/compositions/list'))).toBe(2);
   });
 
+  it('不走主後台外殼的頁（/tenant、/owner、登入與公開連結頁、/rent）也共用同一個訊息容器（#1777）', () => {
+    const hosts = (out: string) => out.match(/class="[^"]*\b[a-z]+-app\b/g)?.length ?? 0;
+    for (const path of ['/tenant', '/tenant/cases/01ABC', '/owner', '/owner/cases/01ABC', '/login', '/request/01ABC', '/rent']) {
+      expect(hosts(shellOf(path)), path).toBe(2);
+    }
+  });
+
   it('品牌色的設定頁照舊套後台外框', () => {
     expect(shellOf('/settings/design-system/tokens')).toContain('data-slot="sidebar-wrapper"');
   });
