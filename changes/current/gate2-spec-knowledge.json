@@ -20,7 +20,7 @@
     },
     {
       "module": "src/components/AppShell.message-host.guard.test.ts",
-      "status": "add",
+      "status": "modify",
       "conflict_notes": "新增 .guard.test.ts 守門測試（位於 src/components/ 以遵守 lib-no-components.guard.test.ts），自動納入 scripts/ci/affected.mjs 的守門測試清單。"
     },
     {
