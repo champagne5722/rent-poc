@@ -1,0 +1,76 @@
+{
+  "change_id": "RENT-1788-SECOND-ADMIN",
+  "spec_summary": "決策紀錄 ADR-0128、對照表 I38、展示站原型頁 /settings/design-system/prototypes/second-admin（假資料），實作票 #1787。不串接正式畫面。",
+  "out_of_scope": [
+    "繼承人或家屬的接管申請",
+    "憑除戶謄本接管",
+    "屋主事先指定接手的人",
+    "法定代理關係",
+    "通知信與站內通知",
+    "「不再提醒」的開關",
+    "正式頁面的串接（#1787）",
+    "承租人那一邊"
+  ],
+  "system_impact_table": [
+    {
+      "module": "src 的原型頁、資料與元件",
+      "status": "modify",
+      "conflict_notes": "只在展示站，平台營運者才能開。"
+    },
+    {
+      "module": "src 的原型清單、路由登記表、用詞檢查設定",
+      "status": "modify",
+      "conflict_notes": "登記新原型；用詞檢查加一條例外「組織角色」（詞彙表詞條本名被「角色」子字串誤擋）。"
+    },
+    {
+      "module": "eslint.config.mjs",
+      "status": "modify",
+      "conflict_notes": "原型包裝元件得匯入它的內容元件，和簽名框編輯器同一種例外。"
+    },
+    {
+      "module": "scripts/ci",
+      "status": "modify",
+      "conflict_notes": "部署後驗收的展示站頁面清單加一頁（11 變 12）。"
+    },
+    {
+      "module": "e2e",
+      "status": "modify",
+      "conflict_notes": "原型的瀏覽器測試。"
+    },
+    {
+      "module": "docs/adr、docs/decisions",
+      "status": "modify",
+      "conflict_notes": "ADR-0128 與 I38。"
+    },
+    {
+      "module": "db、API、正式頁面",
+      "status": "unaffected",
+      "conflict_notes": "不改。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN-SSOT-01",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
+    },
+    {
+      "rule_id": "UI-BOUNDARY-01",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
+    },
+    {
+      "rule_id": "GLOSSARY-TERMS-01",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "不是新模組，也不是新流程或重大決策，因為只是一則提醒：用現有的提示元件與待辦列，按下去走現有的邀請表單，不改權限、資料表與業務規則。第 1 關的 new_flow_usability 填 true，是因為使用者 2026-12-24 原話：「等於說你先把前端的樣子都先給我，我看完之後你才可以往下串。」（對照表 S35，#1468）。",
+  "external_benchmark": null
+}

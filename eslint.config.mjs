@@ -73,6 +73,7 @@ export const prototypeScope = [
   "src/components/asset-prototype/**",
   "src/components/signature-editor/**",
   "src/components/paper-confirm/**",
+  "src/components/second-admin/**",
   "src/lib/design-system/**",
   // 上面的頁匯入的共用畫面與側欄資料
   "src/components/public-confirm/**",
@@ -243,7 +244,7 @@ const eslintConfig = defineConfig([
   },
   // 只用官方元件拼出來的原型：自己不得有任何外觀（own）。新的原型元件放進這一段。
   {
-    files: ["src/components/asset-prototype/**/*.{ts,tsx}", "src/components/design-system-settings/**/*.{ts,tsx}", "src/app/settings/design-system/**/*.{ts,tsx}"],
+    files: ["src/components/asset-prototype/**/*.{ts,tsx}", "src/components/second-admin/**/*.{ts,tsx}", "src/components/design-system-settings/**/*.{ts,tsx}", "src/app/settings/design-system/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { rent: rentPlugin },
     rules: { "rent/ds-prototype-style": ["error", { own: true }] },
@@ -318,6 +319,12 @@ const eslintConfig = defineConfig([
     files: ["src/components/design-system-settings/SignatureEditorPrototype.tsx"],
     plugins: { rent: rentPlugin },
     rules: { "rent/ds-page-composes-only": ["error", { allowImports: ["@/components/signature-editor/SignatureEditorDemo"] }] },
+  },
+  // 只有一位管理員的提醒的展示頁（#1788）：兩個畫面的內容是業務元件，做法同簽名框編輯器。
+  {
+    files: ["src/components/design-system-settings/SecondAdminPrototype.tsx"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-page-composes-only": ["error", { allowImports: ["@/components/second-admin/SecondAdminDemo"] }] },
   },
   // 紙本簽署確認頁的展示頁（#1537）：畫面與假的送出流程是獨立的業務元件，版型不得匯入它（ADR-0118 決議 1），所以由主元件傳進版型的 standalone 插槽。
   // 做法同簽名框編輯器：只放行這一個完整路徑，G5 的其他檢查照舊。

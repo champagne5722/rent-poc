@@ -1,0 +1,73 @@
+{
+  "change_id": "RENT-1788-SECOND-ADMIN",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "",
+  "empirical_evidence": [
+    {
+      "item": "腳本測試",
+      "status": "verified",
+      "proof_ref": "npm run test:scripts（Node 26.15.1）：node 測試 1241 項，1236 通過、0 失敗、5 略過；heavy 與 scratch-data 通過；pg-test.test.sh 有 1 項失敗，另列"
+    },
+    {
+      "item": "pg-test.test.sh 的 kill -9 一項",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "只在雲端容器失敗（79 項失敗 1 項）；39efaa9 的 CI script-tests 通過"
+    },
+    {
+      "item": "守門測試",
+      "status": "verified",
+      "proof_ref": "vitest run src/lib/design-system src/lib/ui-structure src/lib/ui-copy eslint-rules：58 檔 1091 項通過"
+    },
+    {
+      "item": "型別與 lint",
+      "status": "verified",
+      "proof_ref": "npm run typecheck 通過；改到的非測試檔 eslint --max-warnings=0 通過"
+    },
+    {
+      "item": "全專案 npm run lint",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "雲端容器跑全專案 lint 超過記憶體排程上限被收掉（5130 MB），沒有重跑；Draft PR 的 CI 略過 static、test 與 image，轉 ready 才會跑"
+    },
+    {
+      "item": "原型四種狀態",
+      "status": "verified",
+      "proof_ref": "e2e/flows/design-system-prototypes.e2e.ts 的 8 項通過：兩個畫面、1280 與 1440 寬不橫向捲動、axe、邀請流程、重複與格式錯誤、390 寬、零寫入請求；截圖 9 張"
+    },
+    {
+      "item": "沒參與製作的審查者操作原型（三秒看得懂、按哪裡、用詞）",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "同一家模型的獨立代理在 417506e 操作：看得懂與按哪裡通過；用詞不通過（組織、組織角色、唯讀是詞彙表用詞，沒改）；與實際相符不通過（兩句工作單指定的字，沒改）；操作問題 8 項已改，改完沒有請審查者再看。不是真人房東，也沒有計時"
+    }
+  ],
+  "senior_pm_perspective": "提醒只降低走到缺口的機會，沒有補上缺口；文字在有業務人員的組織不準，串接前要定好。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "決定寫進決策紀錄與對照表",
+      "delivered_evidence": "ADR-0128、register.json 的 I38",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "原型讓使用者看到提醒長什麼樣、出現在哪裡",
+      "delivered_evidence": "展示站原型頁與 8 張截圖；使用者還沒看",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "實作票的草稿",
+      "delivered_evidence": "#1787",
+      "status": "pass"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": 1.0
+  }
+}

@@ -80,11 +80,11 @@ describe('原型用到的檔都受樣式規則管', () => {
 
   it('實際生效的設定：每個資料夾都開著三條規則與 style 屬性的規則，而且是錯誤等級', async () => {
     const eslint = new ESLint({ cwd: process.cwd() });
-    const samples = ['src/components/asset-prototype/Blocks.tsx', 'src/components/design-system-settings/AssetHomePrototype.tsx', 'src/app/settings/design-system/prototypes/asset-home/page.tsx', 'src/lib/design-system/prototype-asset/seeds.ts', 'src/components/signature-editor/SignatureEditorDemo.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx'];
+    const samples = ['src/components/asset-prototype/Blocks.tsx', 'src/components/design-system-settings/AssetHomePrototype.tsx', 'src/app/settings/design-system/prototypes/asset-home/page.tsx', 'src/lib/design-system/prototype-asset/seeds.ts', 'src/components/signature-editor/SignatureEditorDemo.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx', 'src/components/second-admin/SecondAdminDemo.tsx'];
     for (const path of samples) {
       const config = (await eslint.calculateConfigForFile(path)) as { rules: Record<string, [number, { own?: boolean }?]> };
       for (const rule of [...RULES, ...(path.endsWith('.tsx') ? ['rent/no-inline-style'] : [])]) expect(config.rules[rule]?.[0], `${path} ${rule}`).toBe(2);
-      if (/asset-prototype|settings/.test(path)) expect(config.rules['rent/ds-prototype-style'][1]?.own, path).toBe(true);
+      if (/asset-prototype|second-admin\/|settings/.test(path)) expect(config.rules['rent/ds-prototype-style'][1]?.own, path).toBe(true);
     }
   });
 });
@@ -182,6 +182,7 @@ describe('放行名單', () => {
       'AssetDocsPrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
       'AssetMattersPrototype.tsx': ['@/components/asset-prototype/use-asset-prototype'],
       'PaperConfirmPrototype.tsx': ['@/components/paper-confirm/PrototypeFlow'],
+      'SecondAdminPrototype.tsx': ['@/components/second-admin/SecondAdminDemo'],
       'SignatureEditorPrototype.tsx': ['@/components/signature-editor/SignatureEditorDemo'],
     });
   });

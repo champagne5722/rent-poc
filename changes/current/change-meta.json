@@ -1,5 +1,6 @@
 {
-  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
-  "title": "看板拿掉已經修好的錯",
-  "mode": "minor"
+  "change_id": "RENT-1788-SECOND-ADMIN",
+  "title": "只有一位管理員的組織，提醒加第二位：決定與原型（#1788）",
+  "mode": "major",
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1788"
 }

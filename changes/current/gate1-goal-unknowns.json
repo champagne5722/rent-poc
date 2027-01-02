@@ -1,0 +1,101 @@
+{
+  "change_id": "RENT-1788-SECOND-ADMIN",
+  "business_problem": "一位屋主是個人組織唯一的管理員時，他無法登入之後，沒有人能管理這個組織；登入的人怎麼換沒有設計。",
+  "p1_success": {
+    "primary_metric": "原型裡提醒出現與否正確的組織狀況比例，由 0% 變成 100%（4 種狀況）。正式上線後的指標（只有一位管理員且持有資產的組織數下降）這一期量不到，因為不串接。",
+    "counter_metrics": [
+      "提醒擋下任何動作 0 處",
+      "寄出信件 0 封",
+      "正式頁面改動 0 個",
+      "寫入資料的請求 0 次"
+    ],
+    "stop_loss_line": "要改權限規則、資料表或正式頁面才做得到時停下回報。",
+    "exception_escape_hatch": "只加展示站原型與文件，整張 PR 可以直接還原。",
+    "error_and_edge_handling": "原型有載入中、載入失敗、資料很長、已送出邀請的狀態。",
+    "verification_timing": "開 PR 前跑腳本測試、用詞與結構的守門測試、原型的瀏覽器測試，並找沒參與製作的審查者操作；合併前另一家模型盲審。",
+    "if_p_then_q": "如果只有一位管理員的屋主看到提醒並加了第二位，他無法登入時仍有人能管理組織。這個因果沒有驗證過。",
+    "out_of_scope": [
+      "繼承人或家屬的接管申請",
+      "憑除戶謄本接管",
+      "屋主事先指定接手的人",
+      "法定代理關係",
+      "通知信與站內通知",
+      "「不再提醒」的開關",
+      "正式頁面的串接（#1787）",
+      "承租人那一邊"
+    ],
+    "stakeholder_win_win": "屋主多一個人能接手操作；平台少一類沒有人進得去的組織。"
+  },
+  "p2_direction": {
+    "restated_problem": "組織有效的管理員只有一位且持有已成立的資產時，在成員頁與我的待辦提醒他加第二位；這一期只做決定紀錄、原型與實作票。",
+    "conversation_alignment_confirmed": false,
+    "conversation_alignment_basis": "方向是主控定（工作單原文標明「這不是使用者的決定」），使用者還沒有看過原型，所以填 false。",
+    "unasked_assumptions_treated_as_decided": []
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": false,
+      "hurts_core_or_irreversible_schema": false,
+      "owner": "bot",
+      "reviewer_model": "",
+      "basis": "還沒有另一家模型評估。可核對的事實：沒有改 db/、API 與正式頁面。"
+    },
+    "routine_usability": {
+      "assessed": false,
+      "owner": "bot",
+      "reviewer_model": "",
+      "basis": "還沒有另一家模型評估。"
+    },
+    "new_flow_usability": {
+      "touched": true,
+      "owner": "ceo",
+      "basis": "新增一則提醒與它到邀請表單的路徑；目前只有原型，使用者還沒看。"
+    },
+    "business_value": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "不收費、不改業務規則；要不要做是主控定。"
+    },
+    "business_viability_irreversible": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "Anthropic Claude",
+    "reviewer_model": "",
+    "four_roles": {
+      "frontline_opponent": "屋主只有自己一個人、找不到可以信任的人：提醒一直在，不能關掉，可能被當成雜訊。這一期照定案不做開關。",
+      "extreme_edge_tester": "組織另有業務人員時，業務人員仍能記帳與記押金，提醒寫「沒有其他人能處理」不屬實；代辦帳號沒有人能登入，不能算有效的管理員。",
+      "system_reality_checker": "成員頁與我的待辦是舊外觀的頁，ADR-0121 不讓舊頁新增元件，串接被擋住；邀請目前沒有期限，一封打錯 email 的管理員邀請會讓提醒永遠停在「等對方接受」。",
+      "business_guardrail_auditor": "把主控定寫成使用者決定或法律要求，之後的人不會再確認；文件都標明主控定。"
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "組織有一位管理員和一位業務人員。",
+        "consequence_if_ignored": "屋主看到不屬實的文字，之後不再相信系統的提醒。",
+        "options_ab_and_recommendation": "A（建議）：文字改成「沒有其他人能管理這個組織的成員與設定」。B：有業務人員的組織用另一句。串接前定。"
+      },
+      {
+        "concrete_case": "管理員邀請寄到打錯的 email。",
+        "consequence_if_ignored": "提醒沒有下一步可按，屋主以為已經處理好。",
+        "options_ab_and_recommendation": "A（建議）：已送出邀請時保留回成員頁改邀請的入口。B：等邀請期限（#420）做好再處理。原型照工作單只顯示一行字。"
+      },
+      {
+        "concrete_case": "接實作票的人在舊外觀的成員頁或我的待辦加提醒元件，違反 ADR-0121，寫到一半被擋下。",
+        "consequence_if_ignored": "實作票開工即卡住。",
+        "options_ab_and_recommendation": "A（建議）：條件判斷先做，畫面等兩頁照新設計重做時一起做。B：主控定例外，先在舊頁加。"
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
+  }
+}

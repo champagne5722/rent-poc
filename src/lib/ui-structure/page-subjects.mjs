@@ -78,6 +78,7 @@ export const PAGE_SUBJECTS = {
   '/settings/design-system/prototypes/documents/[id]': '合約文件',
   '/settings/design-system/prototypes/properties/new': '物件',
   '/settings/design-system/prototypes/signature-editor': '元件示範',
+  '/settings/design-system/prototypes/second-admin': '組織成員',
   '/settings/design-system/prototypes/paper-confirm': NO_SUBJECT,
   '/settings/design-system/prototypes/asset-home': '物件',
   '/settings/design-system/prototypes/asset-sale': '物件',
