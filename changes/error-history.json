@@ -830,6 +830,56 @@
       "high_loss": true,
       "upgraded_to_check": true,
       "new_check_or_test_ref": "src/components/AppShell.message-host.guard.test.ts"
+    },
+    {
+      "id": "PE-RENT-1767-01",
+      "trigger_condition": "把畫面還做不到的例子記成缺口時，指定的失敗原因寫得太寬（例如「沒有寫：…樓層別」），連測試資料自己漏填的面積也一起被當成產品缺口",
+      "root_cause": "只確認了缺口會被認出來，沒有確認別的退步不會被它蓋住",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": false,
+      "new_check_or_test_ref": "缺口的樣式已改成比對整句；原因不對就算失敗由 scripts/ci/demo-walkthrough-core.test.mjs 檢查，樣式夠不夠嚴仍靠審查"
+    },
+    {
+      "id": "PE-RENT-1767-02",
+      "trigger_condition": "信託四項的檢查只寫了「先失敗」那一次，漏了正常條件的那一次；改壞模式照樣全部如預期失敗，看不出例子其實沒有證明",
+      "root_cause": "先失敗與後通過是分開呼叫的兩行，漏掉一行時沒有東西會提醒",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1767-03",
+      "trigger_condition": "走查在頁面還在載入時就點連結，遇到 #1801 的空白內容區而失敗。第一次只改了直接點連結的地方，漏了用重試點擊的「新增物件」，合併 dev 後在 GitHub Actions 又失敗一次",
+      "root_cause": "逐處修補，沒有在開頁這個共同的入口處理；而且本機先前遇過同一步空白時，沒有查出它也是點連結造成的，就記成直接打開也會空白",
+      "category": "P3",
+      "occurrence_count": 2,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/workflows-demo-walkthrough.test.mjs"
+    },
+    {
+      "id": "PE-RENT-1767-04",
+      "trigger_condition": "走查中途因無 keepGoing 步驟失敗停止、screenGroup 畫面失敗改用 API 接續後下游檢查照過、步驟用 API 代替（登記動產 #461）或模擬簽署、以及示範站第二條走查發布刊登後中途取消時，例子對照誤將未完整驗完的例子判成「通過」，且 workflow 因第一條已留下 cleanup.txt 而未提醒人工下架第二條的測試刊登",
+      "root_cause": "exampleResults 只掃描已執行的 steps 而不以 33 例必驗檢查清單為底，也未區分畫面失敗後的 API 接續（apiFallback）與用 API 代替（gap）；兩條走查共用單一 cleanup.txt 且 run.json 未寫入第二條刊登名稱",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/demo-walkthrough-core.test.mjs"
+    },
+    {
+      "id": "PE-RENT-081",
+      "trigger_condition": "承租人在 /tenant 送出報修，資料存進去了，但提示呼叫丟出例外，表單不收起、看不到已送出（#1777）。",
+      "root_cause": "AppShell 的承租人路徑沒有包 antd App，App.useApp() 拿到空物件；原本的測試沒有從承租人畫面走到送出之後。",
+      "category": "P3",
+      "occurrence_count": 1,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/demo-acceptance-lifecycle.mjs"
     }
   ]
 }
