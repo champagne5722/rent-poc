@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-TENANT-MESSAGE-CONTAINER",
-  "title": "修補 AppShell 非主後台外殼路由缺少 antd App 容器導致承租人報修送出後無反應",
+  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
+  "title": "示範站走查：屋主主線 9 件事每個例子都有證據（#1767）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1777"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1767"
 }

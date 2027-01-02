@@ -1,80 +1,92 @@
 {
-  "change_id": "RENT-TENANT-MESSAGE-CONTAINER",
-  "business_problem": "承租人在 /tenant/cases/[id] 的修繕分頁送出報修時，後端 API 已建立報修紀錄，但因 AppShell 在非主後台外殼分支（/tenant、/owner、/rent 與登入／公開連結頁）直接回傳 children 而未包進 MessageHost（antd App），導致 TenantRepairReportForm 呼叫 AntApp.useApp() 拿到沒有方法的 message 空物件，於 message.success(...) 拋出 TypeError: message.success is not a function，阻斷後續關閉表單與重新讀取清單，造成畫面毫無反應且容易重複送出。",
+  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
+  "business_problem": "現有走查只證明一條走得通的路。擋得住的規則、看屋時間、紙本簽、下架有沒有真的做到，只能看一個「做好了」，不知道每件事的證據在哪裡。",
   "p1_success": {
-    "primary_metric": "承租人於真實瀏覽器送出報修後顯示「已送出報修」提示、表單收起且修繕清單立即出現該筆紀錄，0 筆未捕獲前端例外；報修失敗時顯示原因且表單輸入內容保留；承租人確認點交維持正常顯示提示與狀態更新；新增守門測試在改前為紅燈、改後 100% 通過。",
+    "primary_metric": "9 件事的 33 個例子，每一個都有結果：照使用者的方式從畫面走到底並核對，或寫明缺口與票號。每個新檢查都有「先失敗」與「後通過」兩個執行編號。",
     "counter_metrics": [
-      "不新增自訂樣式（AppShell.module.css 改動 0 行），僅沿用既有 MessageHost（antd App）元件",
-      "不修改資料庫結構、權限規則與既有畫面文案",
-      "不逐一在個別元件補包 AntApp，所有外殼分支（/tenant、/owner、/rent、登入與公開連結頁、官方外框頁、後台外殼）共用同一個 MessageHost",
-      "既有 AppShell、OwnerShell、TenantRepairPanel、TenantInspectionPanel 與前台 CSS 隔離測試失敗 0 項"
+      "為了變綠而放寬的例子 0 個",
+      "改壞條件後仍然通過的檢查 0 個",
+      "用程式代送、卻寫成從畫面做的步驟 0 個",
+      "簽署沙盒一次執行超過 1 份的次數 0",
+      "驗收總時間超過 50 分鐘的次數 0"
     ],
-    "stop_loss_line": "若發現必須改動資料庫、權限、共用樣式或更動既有文案以外的畫面才能修復，立即停下並回報主控。",
-    "exception_escape_hatch": "改動僅涵蓋 src/components/AppShell.tsx、其測試與新增守門測試，無資料或不可逆變更；若需回復可直接還原提交。",
-    "error_and_edge_handling": "AppShell 將 MessageHost 提至最外層包住全部外殼分支，避免日後新增早期 return 分支漏掉容器；跨殼層換頁時同一 MessageHost 實例維持掛載不卸載訊息；既已局部自包 AntApp 的元件（如 TenantInspectionPanel、CaseDetail）在巢狀 AntApp 下維持正常運作。",
-    "verification_timing": "先新增守門測試並在改前程式執行確認變紅，再以真實瀏覽器記錄改前三個流程（承租人報修成功、報修失敗、承租人確認點交）的截圖與現象；套用 AppShell 修正後重跑守門測試、相關單元測試、改動檔 lint、四關衛生檢查與改後真實瀏覽器三流程截圖驗證。",
-    "if_p_then_q": "如果 AppShell 在最外層以同一個 MessageHost 包住所有路由分支，且由守門測試確認根版面用 AppShell 包住 children 並實測 src/app 全部 page 路由皆拿得到 App.useApp() 方法，則承租人報修送出後不再因缺少容器拋例外，且日後任何新頁面或外殼分支漏包容器都會在測試階段即被攔截。",
+    "stop_loss_line": "新檢查要改產品程式才能成立，或示範站需要用改壞模式才能驗時，停下並在議題留言。",
+    "exception_escape_hatch": "還原這張 PR。只有走查、它的工作流程與說明文件，不影響產品。",
+    "error_and_edge_handling": "改壞模式不得對示範站執行；失敗的原因和指定的不同時不算「先失敗」；缺口補上之後那一步會失敗並提醒更新；33 個例子以單一清單列明各例必驗檢查，判定僅有通過、只做到一部分（寫原因）、失敗、沒有執行四種，缺任何一個檢查、中途停掉、畫面失敗改用 API 接續、用 API 代替或模擬簽署皆不得判通過，沒有人掛上的檢查或清單外的例子會讓測試變紅；兩條走查各自寫獨立收拾紀錄檔（cleanup-main.txt、cleanup-rules.txt）且 run.json 記下兩條的刊登名稱，少任何一份 workflow 皆印出對應刊登名稱提醒人工確認。",
+    "verification_timing": "開 PR 前在本機照正常條件與改壞模式各跑一輪；開 PR 後在 GitHub Actions 各跑一輪取得執行編號；併入並部署後才能在示範站跑新步驟。",
+    "if_p_then_q": "如果每個例子都有自己的結果與先失敗的紀錄，使用者就能逐件看到做到哪裡，不必相信一個總結。",
     "out_of_scope": [
-      "移除既有元件（如 CaseDetail、TenantInspectionPanel 等 17 處）原有的局部 AntApp 包裝",
-      "調整資料庫結構、權限規則、API 回應格式或任何畫面樣式與文案",
-      "推送遠端、開啟合併請求、在議題留言或動用 rm 指令"
+      "不改產品程式與畫面",
+      "不改執行頻率與部署後驗收",
+      "不清除示範站資料",
+      "不更新 capabilities.json（不在這個 repo，由主控接回）"
     ],
-    "stakeholder_win_win": "承租人報修送出後立即獲得明確成功回饋與清單更新，避免重複報修；後續開發與維護人員新增任何路由或元件呼叫 App.useApp() 時，皆有統一容器與自動守門測試防呆。"
+    "stakeholder_win_win": "使用者逐件看得到證據；主控拿編號對照就能接回清單；缺口直接連到票。"
   },
   "p2_direction": {
-    "restated_problem": "將 src/components/AppShell.tsx 的 MessageHost 移至最外層統一包住全部路由分支（含 /tenant、/owner、/rent、登入與公開連結頁、官方外框頁與後台外殼），並新增守門測試 src/components/AppShell.message-host.guard.test.ts 防止日後新增使用 App.useApp() 的頁面缺少容器。",
+    "restated_problem": "加長既有的屋主自租走查，另加一條不用簽署額度的「規則與紙本簽」。依據使用者 2026-12-28 原話：每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」（#1767）。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "使用者沒有看過這張。依據是使用者 2026-12-28「把第一版資產管理屋主流程都做完」與同日的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張讓畫面照手冊已經寫的行為運作。第 3 關的決策回合數填 1，指的是這一次授權。"
+    "conversation_alignment_basis": "使用者沒有看過這張。依據是使用者 2026-12-28 要每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」，以及同日的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只有驗收工具，沒有改產品。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "Claude Opus 5.6"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "只改 e2e/walkthrough、scripts/ci 的走查核心與測試、兩支走查工作流程、兩份說明與 changes/。沒有 src、db、migration。另一家模型已審。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "Claude Opus 5.6"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "沒有改任何畫面。會變的是走查摘要：多了先失敗、缺口與例子對照三段。另一家模型已審。"
     },
     "new_flow_usability": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有新的產品流程。另一家模型已審。"
     },
     "business_value": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有新的商業決定。另一家模型已審。"
     },
     "business_viability_irreversible": {
       "touched": false,
-      "owner": "ceo"
+      "owner": "ceo",
+      "basis": "沒有付費或刪除資料。走查執行時會短暫在示範站公開測試刊登。示範站多出的是走查自己建的假資料；正常情況下結束前會自動下架刊登，但若下架失敗、逾時或中途取消，測試刊登可能殘留在公開找租屋頁，須靠 workflow 的人工確認警語（缺檔警語與沒有摘要時直接印出收拾紀錄內容）發現並人工處理。另一家模型已審。"
     }
   },
   "ceo_approvals": [],
   "premortem_unknowns": {
-    "author_model": "Google gemini-4-neon",
-    "reviewer_model": "Claude Opus 5.6",
+    "author_model": "Anthropic Claude",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
-      "frontline_opponent": "如果只在 /tenant 單獨補包 AntApp，/owner 與其他非主後台外殼分支日後新增未自包 AntApp 的元件仍會踩同一個坑；因此必須在 AppShell 統一由最外層 MessageHost 涵蓋全部分支，並以守門測試遍歷全部 src/app 路由實測 App.useApp()。",
-      "extreme_edge_tester": "需確認把 MessageHost 提至 AppShell 最外層後，不會破壞 AdminShell 的 flex／捲動結構（div.messageHost 維持 display: contents）、不會干擾 /rent 前台的 CSS 隔離測試，也不會與既有局部自包 AntApp 的元件（如 TenantInspectionPanel 點交確認、CaseDetail）衝突。",
-      "system_reality_checker": "經全站盤點 49 個呼叫 App.useApp() 的元件，確認 26 個在 AdminShell 下、20 個在 OwnerShell 下（僅靠 CaseDetail 自包 AntApp）、3 個在 TenantShell 下（TenantInspectionPanel 與 InspectionSupplementForm 靠 TenantInspectionPanel 自包 AntApp，唯獨 TenantRepairReportForm 既無外殼容器亦無局部 AntApp 而直接拋例外）。並已查核操作手冊 4 頁，敘述與修正後行為完全一致無需修改。",
-      "business_guardrail_auditor": "本 repo 為公開儲存庫，所有提交、程式碼與 changes/current 檔案均不得含本機路徑、信箱或金鑰；不讀取 .env.local 與示範站密碼；因改動 src/ 屬 project-gate.json 的 major_only_paths，採 mode=major 四關檔且所有審查欄位留白。"
+      "frontline_opponent": "走查變長，失敗一步就要有人看。缺口票關了沒人更新走查時，那一步會失敗並寫出票號，不會默默留著舊說法。",
+      "extreme_edge_tester": "改壞的條件可能因為別的原因失敗而被當成有效，所以每一項都要指定失敗原因，原因不對就標出來。步驟逾時一律不算如預期失敗。",
+      "system_reality_checker": "示範站走查只跑 demo 分支上的程式，新步驟在併入並部署前沒有在示範站跑過；現在的證據來自 GitHub Actions 執行機內的站，簽署是模擬。示範站的地圖、照片儲存與速度不同，第一次跑可能要調等待時間。",
+      "business_guardrail_auditor": "repo 公開：資料全是假名與 example.com，摘要會遮掉 email 與連結，這次補上網址裡編碼過的 email。確認連結只存在走查的記憶體裡，不寫進紀錄；截圖裡的畫面也不顯示連結網址。"
     },
     "top_unknowns": [
       {
-        "concrete_case": "將 MessageHost 置於 AppShell 最外層會同時包住 /rent 前台路由，是否會違反前台 CSS 隔離規則或讓現有測試失敗。",
-        "consequence_if_ignored": "若前台元件或樣式受 antd 容器干擾，會導致前台字級、顏色跑版或 css-isolation.test.ts、AppShell.test.ts 失敗。",
-        "options_ab_and_recommendation": "選項 A（採用）：在 AppShell 最外層統一包住單一 MessageHost（既有 div.messageHost 使用 display: contents 不產生版面盒子，且 .front-site 已完整覆寫顏色、字型、字級與行高），同時以 src/app/rent/css-isolation.test.ts 與 AppShell.test.ts 驗證通過。選項 B：只在 /tenant 與 /owner 個別 layout 補 AntApp。選項 B 無法涵蓋其他非主後台分支且違背「共用同一個容器」原則，建議採用 A。"
+        "concrete_case": "第二條走查第一次在示範站跑時，因為網路或照片處理較慢而逾時。",
+        "consequence_if_ignored": "示範站走查變紅，被當成產品壞了。",
+        "options_ab_and_recommendation": "A（採用）：併入部署後先手動跑一次「走到送簽前」，照實際時間調整，再談自動執行。B：先把所有等待加長，會讓真的壞掉時更慢才知道。"
       },
       {
-        "concrete_case": "TenantInspectionPanel 內部已自行包一層 AntApp，外層 AppShell 加上 MessageHost 後形成巢狀 AntApp，確認點交的提示訊息與畫面刷新是否維持正常。",
-        "consequence_if_ignored": "若巢狀 AntApp 造成訊息未顯示或 Modal 互動異常，承租人確認點交會退化。",
-        "options_ab_and_recommendation": "選項 A（採用）：不改動既有元件的局部 AntApp，直接於真實瀏覽器實測承租人確認點交改前與改後流程並留存截圖，確認提示與狀態更新完全正常。選項 B：一併移除所有 17 個元件的局部 AntApp。選項 B 改動面過大且可能影響依賴 .ant-app 的既有關聯測試（如 OwnerShell.case-detail.test.ts），建議採用 A。"
+        "concrete_case": "走查中途失敗停止、畫面失敗改用 API 接續，或步驟用 API 代替／模擬簽署時，例子對照卻顯示成「通過」。",
+        "consequence_if_ignored": "對照表拿來回報使用者現在做得到什麼，沒驗到卻寫通過比沒有表更糟，會誤導交付判斷。",
+        "options_ab_and_recommendation": "A（採用）：以 33 例必驗檢查清單收成單一四種判定規則（通過、只做到一部分、失敗、沒有執行），缺檢查、中途停止、apiFallback、用 API 代替與模擬簽署皆不得判通過，並用單元測試與靜態掛載檢查鎖住。B：靠人工逐行對照步驟表判讀，容易漏看中途停止或 API 接續。"
+      },
+      {
+        "concrete_case": "示範站走查下架刊登失敗或逾時（收拾紀錄已寫入「請人工確認」），但彙整測試還沒產生 summary.md 就中止；或第二條走查中途取消沒有寫收拾紀錄，警語沒人看到導致測試刊登留在公開找租屋頁。",
+        "consequence_if_ignored": "含合成假照片的測試刊登靜默殘留在示範站公開找租屋頁，無人察覺下架。",
+        "options_ab_and_recommendation": "A（採用）：兩條走查各自寫獨立收拾紀錄檔（cleanup-main.txt、cleanup-rules.txt）且 run.json 記錄兩條刊登名稱；workflow 缺檔時印出對應刊登名稱警語，且在沒有 summary.md 時直接印出現有收拾紀錄內容（若整個 job 被 runner 強制終止則仍無法保證送出，屬已知限制）。B：只在彙整測試寫進 summary.md，彙整前中止就會漏印警語。"
       }
     ],
     "premortem_reviewed_by_other_model": true,
-    "premortem_review_summary": "審查者補了三個情境：報修成功但重讀失敗、伺服器已建立而回應中斷後重送、後台舊頁的外觀比對。前兩個是既有行為，寫進缺口；第三個只有文字色由固定值改成框架的前景色。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1842#issuecomment-8295761003"
+    "premortem_review_summary": "第一次審查指出漏列「沒驗到卻顯示通過」與「收拾失敗但警語沒人看到」，補上後複審通過。例子的需求原文不在公開倉庫，審查者沒有逐字核對。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1779#issuecomment-8299350562"
   }
 }

@@ -1,57 +1,62 @@
 {
-  "change_id": "RENT-TENANT-MESSAGE-CONTAINER",
-  "spec_summary": "1. 修改 src/components/AppShell.tsx：將既有的 MessageHost（AntApp component='div' className={styles.messageHost}）移至 AppShell 最外層，讓所有路由分支（包含 isAuthScreen、shellFor !== 'admin' 的 /tenant、/owner、/rent、usesOfficialShell 與 AdminShell）共用同一個 AntApp 容器，並移除 AdminShell 內部重複的 MessageHost。2. 修改 src/components/AppShell.test.ts：新增測試驗證 /tenant、/tenant/cases/01ABC、/owner、/owner/cases/01ABC、/login、/request/01ABC、/rent 在 AppShell 下皆具有訊息容器。3. 新增精簡守門測試 src/components/AppShell.message-host.guard.test.ts（68 行）：驗證 src/app/layout.tsx 以 AppShell 包住 children，並遍歷 src/app 下全部 page.tsx 路由實際以 renderToStaticMarkup 渲染 AppShell 與探針元件，確認每個路由皆拿得到 AntApp.useApp() 的 message、notification、modal 方法。",
+  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
+  "spec_summary": "self-rental.walk.ts 的主線多驗中間結果；第二個測試執行 self-rental-rules.ts（規則、分租單位、紙本簽）。scripts/ci/demo-walkthrough-examples.mjs 維護 33 個例子與各例必驗檢查的單一清單；demo-walkthrough-core.mjs 收成單一四種判定規則（通過、只做到一部分、失敗、沒有執行），缺檢查、中途停掉、screenGroup 畫面失敗改用 API 接續（apiFallback）、用 API 代替（登記設備 #461）或模擬簽署（gap）皆不得判通過，並檢核沒有人掛上的檢查與清單外例子。兩條走查各自寫 cleanup-main.txt 與 cleanup-rules.txt，run.json 記下兩條的刊登名稱，demo-walkthrough.yml 少任何一份即印出對應刊登名稱提醒人工確認。另補觀察 D 四項斷言與 B 兩項改壞補強。walkthrough.yml 手動執行時得勾 break。",
   "out_of_scope": [
-    "修改個別業務元件（如 TenantRepairReportForm.tsx、TenantInspectionPanel.tsx 或 CaseDetail.tsx）",
-    "新增任何自訂 CSS 樣式或變更畫面文案",
-    "修改資料庫結構、API 或權限邏輯",
-    "修改操作手冊（經查核 docs/manual/nodes/repair.md、handover.md、tenant/tenancy.md、roles/tenant.md 內容與修正後行為完全一致）"
+    "不改產品程式與畫面",
+    "不改執行頻率與部署後驗收",
+    "不清除示範站資料",
+    "不更新 capabilities.json（不在這個 repo，由主控接回）"
   ],
   "system_impact_table": [
     {
-      "module": "src/components/AppShell.tsx",
+      "module": "e2e/walkthrough/self-rental*.ts",
       "status": "modify",
-      "conflict_notes": "將既有的 MessageHost 移至最外層統一包住全部路由分支；div.messageHost 維持既有 display: contents，不新增樣式，不更動 AdminShell／OwnerShell／TenantShell 版面。"
+      "conflict_notes": "主線加步驟，另加兩個檔。示範站走查用同一份程式。"
     },
     {
-      "module": "src/components/AppShell.test.ts",
+      "module": "scripts/ci/demo-walkthrough-core.mjs、demo-walkthrough-examples.mjs 與測試",
       "status": "modify",
-      "conflict_notes": "補齊非主後台外殼路由的訊息容器斷言，既有 16 項測試全數維持通過。"
+      "conflict_notes": "五種業務走查也用這個核心；沒有傳入 exampleManifest 時行為相容，四種判定規則統一。"
     },
     {
-      "module": "src/components/AppShell.message-host.guard.test.ts",
+      "module": ".github/workflows/walkthrough.yml",
       "status": "modify",
-      "conflict_notes": "新增 .guard.test.ts 守門測試（位於 src/components/ 以遵守 lib-no-components.guard.test.ts），自動納入 scripts/ci/affected.mjs 的守門測試清單。"
+      "conflict_notes": "加 break 輸入，時間上限 85 改 100 分鐘。"
     },
     {
-      "module": "src/components/tenant/TenantRepairReportForm.tsx",
-      "status": "unaffected",
-      "conflict_notes": "無需改動；透過 AppShell 統一提供 MessageHost 後，AntApp.useApp().message.success 正常執行並接續 onDone() 關閉表單與重讀清單。"
+      "module": ".github/workflows/demo-walkthrough.yml",
+      "status": "modify",
+      "conflict_notes": "時間上限 70 改 85 分鐘；寫入步驟摘要改檢查兩條走查各自的收拾紀錄檔並印出對應刊登名稱。啟動方式與權限不變，仍只有手動。"
     },
     {
-      "module": "src/app/tenant/layout.tsx",
-      "status": "unaffected",
-      "conflict_notes": "無需改動；外層 RootLayout 的 AppShell 已提供統一 MessageHost。"
+      "module": "docs/deployment.md、docs/agents/implementing.md",
+      "status": "modify",
+      "conflict_notes": "同步走查的說明。"
     },
     {
-      "module": "src/app/owner/layout.tsx",
+      "module": "src、db、gates.yml、ci-deploy.yml",
       "status": "unaffected",
-      "conflict_notes": "無需改動；外層 RootLayout 的 AppShell 已提供統一 MessageHost。"
+      "conflict_notes": "不改。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用。"
     }
   ],
   "knowledge_citations": [
     {
-      "rule_id": "DESIGN-NO-CUSTOM-STYLE-BUGFIX",
+      "rule_id": "DESIGN-SSOT-01",
       "file_path": "DESIGN.md",
       "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
     },
     {
-      "rule_id": "UI-LEGACY-TENANT-BUGFIX-ONLY",
+      "rule_id": "UI-BOUNDARY-01",
       "file_path": "docs/agents/ui.md",
       "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
     },
     {
-      "rule_id": "GLOSSARY-TERMINOLOGY",
+      "rule_id": "GLOSSARY-TERMS-01",
       "file_path": "GLOSSARY.md",
       "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
     }
@@ -62,5 +67,6 @@
     "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
   },
   "triggers_external_benchmark": false,
-  "skip_reason": "屬於既有 antd App 容器遺漏的缺陷修復，不涉及新模組、新流程或外觀重設計。"
+  "skip_reason": "只有驗收用的程式，沒有產品的新模組或新流程。",
+  "external_benchmark": null
 }
