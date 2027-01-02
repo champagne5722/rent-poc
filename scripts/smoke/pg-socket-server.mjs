@@ -17,10 +17,11 @@ const db = new PGlite();
 await db.waitReady;
 const applied = await migrate(db, { dir: path.join(root, 'db/migrations'), runAs: 'app_owner' });
 console.log('migrated', applied.length);
-// E2E_SEED_DEMO=1（scripts/e2e/run-e2e.sh map-shots，#1324）：先灌示範種子再開放連線。其他用途不灌，資料庫維持全新。
-if (process.env.E2E_SEED_DEMO === '1') {
+// E2E_SEED_DEMO=1（scripts/e2e/run-e2e.sh map-shots，#1324）：先灌示範種子再開放連線。
+// E2E_SEED_DEMO=prepared（run-e2e.sh acceptance，#1774）：只灌部署後驗收的起點資料。其他用途不灌，資料庫維持全新。
+if (process.env.E2E_SEED_DEMO === '1' || process.env.E2E_SEED_DEMO === 'prepared') {
   const { seedDemoInProcess } = await import(pathToFileURL(path.join(root, 'scripts/e2e/seed-demo-in-process.mjs')).href);
-  await seedDemoInProcess(db, root);
+  await seedDemoInProcess(db, root, process.env.E2E_SEED_DEMO === 'prepared' ? 'prepared' : null);
 }
 await db.exec('SET ROLE app_rw');
 const server = new PGLiteSocketServer({ db, port: Number(process.env.PG_PORT ?? 54388), host: '127.0.0.1' });

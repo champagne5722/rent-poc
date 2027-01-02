@@ -1,0 +1,66 @@
+{
+  "change_id": "RENT-1774-DEMO-ACCEPTANCE-D",
+  "spec_summary": "部署後驗收加 12 項：共有人同意 4 項、到期沒點交 3 項、換屋主 3 項、紙本簽署 2 項。步驟在 scripts/ci/demo-acceptance-prepared.mjs，起點在示範種子 acceptance-prepared.ts；另有執行機內的跑法取得合併前的紀錄。",
+  "out_of_scope": [
+    "不改產品程式",
+    "不改排程頻率",
+    "不呼叫點點簽"
+  ],
+  "system_impact_table": [
+    {
+      "module": "scripts/ci",
+      "status": "modify",
+      "conflict_notes": "新增驗收模組與本機跑法；主腳本只加登記；剩幾份多一類 prepared。另兩張同時在做，主腳本的登記行可能要合併。"
+    },
+    {
+      "module": "src/lib/demo-seed",
+      "status": "modify",
+      "conflict_notes": "新增起點種子，清空重建與補資料各登記一行；acceptance.ts、acceptance-mandate.ts 各多一個有預設值的參數。"
+    },
+    {
+      "module": "scripts/e2e、scripts/smoke、.github/workflows",
+      "status": "modify",
+      "conflict_notes": "加 acceptance 跑法與一支非必要的 workflow。"
+    },
+    {
+      "module": "docs/deployment.md",
+      "status": "modify",
+      "conflict_notes": "部署後驗收與剩幾份的表各加一段。"
+    },
+    {
+      "module": "src/app、src/components、db",
+      "status": "unaffected",
+      "conflict_notes": "產品程式與資料庫不改。"
+    },
+    {
+      "module": "DESIGN.md、docs/agents/ui.md、GLOSSARY.md",
+      "status": "unaffected",
+      "conflict_notes": "只引用；檢查名稱沿用用詞表的共有人同意書、紙本簽署、點交。併入 dev（#1811）時用詞表的「估值」詞條改了，和這次的目標與方向無關，已重新核對並更新指紋。併入 dev（#1748）時用詞表新增法規結論的詞條；逐條核對 ADR-0126，這 12 項斷言的行為沒有和新結論衝突（公同共有要全體同意改定性為主控定的系統政策，行為不變），已更新指紋。併入 dev（#1709）時 DESIGN.md 與 ui.md 增加介面框架與原型頁的規則；這次沒有畫面改動，目標與方向不變，已更新指紋。併入 dev（PR #1802）時用詞表隨收款上限改動更新，和這次的目標與方向無關，已更新指紋。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN-SSOT-01",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
+    },
+    {
+      "rule_id": "UI-BOUNDARY-01",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
+    },
+    {
+      "rule_id": "GLOSSARY-TERMS-01",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "只加驗收檢查與示範起點資料，沒有新模組或新流程。",
+  "external_benchmark": null
+}

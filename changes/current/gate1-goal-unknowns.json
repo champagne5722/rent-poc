@@ -1,0 +1,99 @@
+{
+  "change_id": "RENT-1774-DEMO-ACCEPTANCE-D",
+  "business_problem": "使用者做得到的事，只有「做好了」的說法，沒有照使用者的方式在示範站走到底的證據。共有人同意、到期沒點交、換屋主與紙本簽署這幾件要先備起點，原本的部署後驗收沒有走。",
+  "p1_success": {
+    "primary_metric": "票丁列的需求例子裡，畫面做得到的 12 個由部署後驗收照畫面走到底並核對結果：由 0 個變成 12 個。畫面做不到的照實寫缺口。",
+    "counter_metrics": [
+      "產品程式改變 0 處",
+      "簽署沙盒用量增加 0 份",
+      "示範帳號看得到的資料增加 0 筆",
+      "驗收工作不超過 50 分鐘上限"
+    ],
+    "stop_loss_line": "要改產品程式或放寬例子才能通過時，停下：照實留失敗或寫缺口，產品錯就開票。",
+    "exception_escape_hatch": "驗收失敗不回滾部署；整張 PR 可以直接還原，已寫入示範站的驗收專用資料不影響示範帳號。",
+    "error_and_edge_handling": "起點資料用完或沒補時判失敗並寫出補法，不略過；剩下不到下限時走既有的自動補資料。",
+    "verification_timing": "開 PR 後在執行機內的伺服器跑一次少做關鍵步驟（應失敗）與一次正常（應通過）；併入並部署到示範站後看第一次部署後驗收。",
+    "if_p_then_q": "如果每件事由驗收照畫面走到底，之後畫面改壞或規則失效，部署後就看得到是哪一件。",
+    "out_of_scope": [
+      "不改產品程式",
+      "不改排程頻率",
+      "第三節其餘 18 件",
+      "電子同意（#505）",
+      "催告的畫面（#1736）與包租結束後房客還住著（#1719）",
+      "換屋主後的轉交款（#215）"
+    ],
+    "stakeholder_win_win": "使用者看得到每件事的通過紀錄與還做不到的部分；之後改版的人壞了哪一件會被指出來。"
+  },
+  "p2_direction": {
+    "restated_problem": "在部署後驗收加上要先備起點的幾件事，每件照使用者的方式從畫面走到底並核對結果，附先失敗後通過的紀錄。",
+    "conversation_alignment_confirmed": true,
+    "conversation_alignment_basis": "使用者的派工訊息：「每件事的例子都在示範站照使用者的方式從畫面走到底並核對結果，不用程式代送；每一步有先失敗、後通過的證據」。範圍是第三節的票丁。",
+    "unasked_assumptions_treated_as_decided": []
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": false,
+      "hurts_core_or_irreversible_schema": false,
+      "owner": "bot",
+      "reviewer_model": "",
+      "basis": "只有作者自己看過，還沒有另一家模型評估。可核對：沒有 migration、API 與 src/app、src/components 的改動；src 底下只改示範種子。"
+    },
+    "routine_usability": {
+      "assessed": false,
+      "owner": "bot",
+      "reviewer_model": "",
+      "basis": "只有作者自己看過。畫面沒有改。"
+    },
+    "new_flow_usability": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有新流程。"
+    },
+    "business_value": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有新的商業決定。"
+    },
+    "business_viability_irreversible": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。示範站只新增驗收專用組織的資料。"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "Anthropic Claude",
+    "reviewer_model": "",
+    "four_roles": {
+      "frontline_opponent": "看驗收摘要的人以為 12 項通過就代表示範站通過。處置：PR 與票寫明合併前的紀錄來自執行機內的伺服器。",
+      "extreme_edge_tester": "同一次執行重跑、前一次跑到一半中斷、起點用掉一部分。處置：每次取最舊的可用起點；點交已送出、同意書已上傳的不再取；換屋主每次用新建號。",
+      "system_reality_checker": "示範站的資料庫往返比本機慢很多，驗收時間與第一次補資料時間會增加，還沒在示範站量。",
+      "business_guardrail_auditor": "repo 公開；只用 example.com 的測試信箱與虛構姓名，不寫金鑰、個資與本機路徑。"
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "示範站較慢，加上這 12 項後驗收超過 50 分鐘。",
+        "consequence_if_ignored": "整個驗收工作被中斷，其他項目的結果也看不到。",
+        "options_ab_and_recommendation": "A（建議）：併入後看第一次的實際秒數，超過剩餘時間再拆工作。B：現在先拆成獨立工作，多一套登入與設定。"
+      },
+      {
+        "concrete_case": "第一次補資料多約 8,500 次資料庫往返，和其他票的新種子加在一起超過步驟上限 150 分鐘。",
+        "consequence_if_ignored": "補資料中斷，要重跑接著做。",
+        "options_ab_and_recommendation": "A（建議）：併入後第一次補資料看實際時間；種子能接著做。B：把起點改小。"
+      },
+      {
+        "concrete_case": "示範站的行為和執行機內的伺服器不同（例如審核台項目很多、通知分頁）。",
+        "consequence_if_ignored": "併入後第一次部署後驗收失敗。",
+        "options_ab_and_recommendation": "A（建議）：併入後盯第一次驗收，失敗就照摘要修。B：併入前先部署到示範站，但這次的指示不能動示範站。"
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": "還沒有。雲端執行端連不到另一家模型，要主控安排。"
+  }
+}

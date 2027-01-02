@@ -1,0 +1,73 @@
+{
+  "change_id": "RENT-1774-DEMO-ACCEPTANCE-D",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "",
+  "empirical_evidence": [
+    {
+      "item": "12 項在少做關鍵步驟時失敗",
+      "status": "verified",
+      "proof_ref": "workflow acceptance-prepared 執行 52286187219（commit 72f8d65，執行機內的伺服器）：通過 0 項、失敗 12 項"
+    },
+    {
+      "item": "12 項正常時通過",
+      "status": "verified",
+      "proof_ref": "本機伺服器以全新起點資料跑過，12 項通過；CI 的執行編號寫在 PR #1782 本文"
+    },
+    {
+      "item": "腳本測試",
+      "status": "verified",
+      "proof_ref": "npm run test:scripts（Node 26.15.1，併入 dev 之後）1242 項通過、0 失敗；CI 的 script-tests 在 72f8d65 通過"
+    },
+    {
+      "item": "示範站上的通過紀錄",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "示範站只部署 demo 分支，合併並部署之前跑不到；這次沒有對示範站送任何請求"
+    },
+    {
+      "item": "示範站上增加的驗收時間與第一次補資料時間",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "只有本機量測：12 項約 30 到 40 秒、第一次補資料約 8,500 次資料庫往返"
+    },
+    {
+      "item": "全專案 lint 與型別檢查",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "本機超過記憶體上限被排程收掉，沒有重跑；只對改到的檔案跑了 eslint"
+    }
+  ],
+  "senior_pm_perspective": "使用者要的是每件事看得到證據。這張先在執行機內的伺服器證明檢查抓得到、走得通，示範站的證據要等併入部署。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "每件事的例子在示範站照使用者的方式從畫面走到底並核對結果，不用程式代送",
+      "delivered_evidence": "12 項檢查加入部署後驗收，動作都經畫面按；示範站要等併入部署",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "每一步有先失敗、後通過的證據",
+      "delivered_evidence": "少做關鍵步驟：執行 52286187219，12 項失敗。正常：本機全新伺服器 12 項通過；CI 的通過執行編號寫在 PR #1782 本文。示範站上的紀錄在第 1 列，還沒有。",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "現在畫面做不到的照實寫缺口",
+      "delivered_evidence": "PR 缺口聲明：#215、#1719、#1736、#505",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "不改產品程式；簽署沙盒最多 4 份；不改排程頻率",
+      "delivered_evidence": "src/app、src/components、db 沒有改動；沙盒用 0 份；排程沒有改",
+      "status": "pass"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": 1,
+    "design_items_mapped_to_goal_ratio": 1.0
+  }
+}

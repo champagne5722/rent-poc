@@ -1,5 +1,6 @@
 {
-  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
-  "title": "看板拿掉已經修好的錯",
-  "mode": "minor"
+  "change_id": "RENT-1774-DEMO-ACCEPTANCE-D",
+  "title": "部署後驗收補共有人同意、到期沒點交、換屋主與紙本簽署 12 項（#1774）",
+  "mode": "major",
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1774"
 }
