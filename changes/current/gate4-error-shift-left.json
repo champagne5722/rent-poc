@@ -1,16 +1,16 @@
 {
-  "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
+  "change_id": "RENT-TENANT-MESSAGE-CONTAINER",
   "no_errors_confirmed": false,
   "errors": [
     {
-      "id": "PE-RENT-WORKTREE-SWEEP-FLAKE",
-      "trigger_condition": "scripts/hooks/worktree-sweep.test.mjs 的 quick 模式時間預算測試以真實 git 搭配 40ms 短預算執行，在 CI 機器較慢時觸發 spawnSync git ETIMEDOUT（for-each-ref），已兩次擋住不相干的合併",
-      "root_cause": "測試未注入可控時鐘與假 git 回應，直接將 40ms 短預算壓在真實 git 子行程的 execFileSync timeout 上，導致測試結果依賴當下機器速度；同檔 C 項行程查詢逾時測試也對真實 git 套用 40ms 逾時",
-      "category": "P3",
-      "occurrence_count": 2,
-      "high_loss": false,
+      "id": "PE-RENT-TENANT-MESSAGE-CONTAINER",
+      "trigger_condition": "承租人在 /tenant/cases/[id] 的修繕分頁送出報修時，後端 API 成功建立紀錄，前端呼叫 AntApp.useApp().message.success 卻拋出 TypeError: message.success is not a function，導致表單不關閉、清單不重讀且無任何提示",
+      "root_cause": "AppShell.tsx 僅在 usesOfficialShell 與 AdminShell 分支包入 MessageHost（antd App），在 isAuthScreen 與 shellFor(pathname) !== 'admin'（/tenant、/owner、/rent）早期 return 直接回傳 bare children；未自行局部包 AntApp 的 TenantRepairReportForm 因此取得空物件 message",
+      "category": "P1",
+      "occurrence_count": 1,
+      "high_loss": true,
       "upgraded_to_check": true,
-      "new_check_or_test_ref": "scripts/hooks/worktree-sweep.test.mjs"
+      "new_check_or_test_ref": "src/components/AppShell.message-host.guard.test.ts"
     }
   ]
 }
