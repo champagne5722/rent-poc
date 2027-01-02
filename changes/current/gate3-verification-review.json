@@ -1,6 +1,6 @@
 {
   "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
-  "author_model": "Anthropic Claude（原作）、Google Gemini（依獨立審查退回修正）",
+  "author_model": "Anthropic Claude",
   "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
@@ -56,7 +56,7 @@
     {
       "item": "另一家模型審查",
       "status": "verified",
-      "proof_ref": "Google Gemini 第一輪退回四項，OpenAI gpt-6.1-terra 複審退回一項、修正後 PASS。33 例的需求原文不在公開倉庫，審查者沒有逐字核對"
+      "proof_ref": "Google Gemini 第一輪退回四項，OpenAI gpt-6.1-terra 複審退回一項、修正後 PASS。33 例的需求原文不在公開倉庫，審查者沒有逐字核對。修正由 Google Gemini 寫，最後一輪審查者和原作者、修正者都不同家"
     }
   ],
   "senior_pm_perspective": "33 個例子現在依單一必驗檢查清單統一給出四種判定（通過、只做到一部分、失敗、沒有執行），不再出現沒驗完、畫面失敗走 API 接續、登記設備無畫面（#461）或模擬簽署卻寫成「通過」的誤導。詢問狀態的用詞由主控定為畫面現在的「待聯絡」，例子跟著改；其他缺口都已有票。",
