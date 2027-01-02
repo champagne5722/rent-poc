@@ -1,6 +1,5 @@
 {
-  "change_id": "RENT-1843-BOARD-READS-WALK-EXAMPLES",
-  "title": "看板直接讀走查的「例子對照」（#1843）",
-  "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1843"
+  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
+  "title": "看板拿掉已經修好的錯",
+  "mode": "minor"
 }
