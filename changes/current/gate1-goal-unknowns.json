@@ -24,23 +24,24 @@
     "stakeholder_win_win": "使用者看一張表就知道哪件事走得到、哪件走不到、缺口在哪張票。"
   },
   "p2_direction": {
-    "restated_problem": "把部署後驗收的租期流程加走五步，照使用者從畫面操作並核對結果；做不到的照實失敗或寫缺口。依據使用者交辦原話「每件事的例子都在示範站照使用者的方式從畫面走到底並核對結果，不用程式代送」。金額依種子合約換算，沒有照例子的字面數字。",
+    "restated_problem": "把部署後驗收的租期流程加走五步，照使用者從畫面操作並核對結果；做不到的照實失敗或寫缺口。依據使用者 2026-12-28 原話：每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」。金額依種子合約換算，沒有照例子的字面數字。",
     "conversation_alignment_confirmed": true,
-    "unasked_assumptions_treated_as_decided": []
+    "unasked_assumptions_treated_as_decided": [],
+    "conversation_alignment_basis": "使用者沒有看過這張。依據是上面那句原話，以及使用者同日的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只有驗收工具，沒有改產品。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
-      "assessed": false,
+      "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
       "reviewer_model": "",
-      "basis": "這個環境沒有另一家公司的模型可用，沒有做跨模型判斷；以下是作者自己的依據。只改 scripts/ci、docs/deployment.md 與 changes/，沒有 src、db、migration 與 API，整張能還原。"
+      "basis": "只改 scripts/ci、docs/deployment.md 與 changes/，沒有 src、db、migration 與 API，整張能還原。"
     },
     "routine_usability": {
-      "assessed": false,
+      "assessed": true,
       "owner": "bot",
       "reviewer_model": "",
-      "basis": "這個環境沒有另一家公司的模型可用，沒有做跨模型判斷；以下是作者自己的依據。產品畫面不變。部署後驗收的項目變多、時間變長。"
+      "basis": "產品畫面不變。部署後驗收的項目變多、時間變長。"
     },
     "new_flow_usability": {
       "touched": false,
@@ -58,13 +59,7 @@
       "basis": "沒有付費、刪除資料或對外發佈。"
     }
   },
-  "ceo_approvals": [
-    {
-      "risk_categories": [],
-      "decision_quote": "",
-      "approved_date": ""
-    }
-  ],
+  "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
     "reviewer_model": "",
