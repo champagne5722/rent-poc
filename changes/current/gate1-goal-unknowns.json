@@ -29,7 +29,7 @@
   "p2_direction": {
     "restated_problem": "把已經定過的商業設計整理成一份文字正本（PRODUCT.md 的「商業設計」一節）與四張草案圖，細節規則改用連結指到各自正本，並修正 repo 內和它打架的舊說法。這是整理與對齊現況，不是重新設計。",
     "conversation_alignment_confirmed": true,
-    "conversation_alignment_basis": "對照表收錄的使用者原話有 S01（「不要以出租的角度來看這整個系統，是資產管理系統才對。」）與 S03（「我的意思是 如果現況有問題 法律站不住腳 那就要改」）。2026-12-28「要求把商業設計整理出來」與「指出改對了又再做錯」為主控轉述（#1766 本文與 PR 1804 留言 8149840531），對照表沒有這兩句的逐字原話，不寫成使用者說的。主控 2027-01-02 確認 conversation_alignment_confirmed 維持 true、依據標明為主控轉述；使用者核准欄仍留白。",
+    "conversation_alignment_basis": "對照表收錄的使用者原話有 S01（「不要以出租的角度來看這整個系統，是資產管理系統才對。」）與 S03（「我的意思是 如果現況有問題 法律站不住腳 那就要改」）。2026-12-28「要求把商業設計整理出來」與「指出改對了又再做錯」為主控轉述（#1766 本文與 PR 1804 留言 8149840531），對照表沒有這兩句的逐字原話，不寫成使用者說的。主控 2027-01-02 確認 conversation_alignment_confirmed 維持 true、依據標明為主控轉述。使用者還沒有看過這一份，合併後由看板給使用者看。第 3 關的決策回合數填 1，指的是使用者 2026-12-28 的合併授權：個人專案沒有風險的由主控直接處理、完成後告知。",
     "unasked_assumptions_treated_as_decided": []
   },
   "risk_classification": {
@@ -52,9 +52,9 @@
       "basis": "沒有新流程。"
     },
     "business_value": {
-      "touched": true,
+      "touched": false,
       "owner": "ceo",
-      "basis": "這張把商業設計寫成唯一的文字正本，之後的規格與拆票都以它為依據，所以算碰到商業價值，要使用者核准。內容照對照表與現行 ADR 整理，沒有改動使用者決定。核准欄留白待使用者。"
+      "basis": "只把已經定過的決定整理成一份，並改掉互相打架的說法，沒有新的使用者決定。唯一新定的一條（有查封時委託租賃合約只提醒、不擋）是主控依使用者 2026-12-28「依照台灣法規和相關產業處理，都不要再問我」的授權定的，已標主控定。"
     },
     "business_viability_irreversible": {
       "touched": false,
@@ -62,13 +62,7 @@
       "basis": "沒有付費、刪除資料或對外發佈。知識庫不重新發佈。"
     }
   },
-  "ceo_approvals": [
-    {
-      "risk_categories": [],
-      "decision_quote": "",
-      "approved_date": ""
-    }
-  ],
+  "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude",
     "reviewer_model": "",
