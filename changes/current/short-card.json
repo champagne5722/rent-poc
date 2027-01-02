@@ -1,0 +1,10 @@
+{
+  "change_id": "RENT-BOARD-KNOWN-BUGS-0102",
+  "change_summary": "只改 docs/agents/feature-list.json 的文字條目，沒有程式。拿掉三條已經在 dev 修好的錯（預繳後提前終止的先後、押金超收與收款日，後者原本列兩條），「收租和結案同時送出」還沒修，改掛 #1781；「下載已簽 PDF」的驗收已改由屋主本人下載，拿掉弱檢查註記。",
+  "author_model": "Claude Opus 5.6",
+  "touches_ceo_risks": false,
+  "verification_evidence": [
+    "node --test scripts/workbench/*.test.mjs：86 項通過、0 失敗",
+    "另一家模型（gemini-4-neon）獨立審查 PASS：逐條對 dev 的程式與測試，確認拿掉的都已修好、留著的仍在。全文貼在這個 PR 的留言"
+  ]
+}
