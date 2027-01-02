@@ -1,6 +1,6 @@
 {
-  "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
-  "title": "示範站走查：屋主主線 9 件事每個例子都有證據（#1767）",
+  "change_id": "RENT-1772-ACCEPTANCE-LEASE-WALK",
+  "title": "驗收：租期流程從簽完走到退租結案（#1772）",
   "mode": "major",
-  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1767"
+  "handoff_issue": "https://github.com/champagne5722/rent-poc/issues/1772"
 }
