@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-1767-SELF-RENTAL-EVIDENCE",
   "author_model": "Anthropic Claude（原作）、Google Gemini（依獨立審查退回修正）",
-  "reviewer_model": "",
+  "reviewer_model": "OpenAI gpt-6.1-terra",
   "empirical_evidence": [
     {
       "item": "現有九步在示範站重跑（前版 2d3e5ce 之前）",
@@ -24,9 +24,9 @@
       "proof_ref": "node --test scripts/ci/*walkthrough*.test.mjs（121 項通過、0 失敗）、node --test scripts/ci/four-gates-hygiene.test.mjs（8 項通過、0 失敗）、npm run typecheck 通過、eslint --max-warnings=0（7 個修改與新增檔）通過"
     },
     {
-      "item": "本輪修正後的 Playwright 兩條走查（正常模式與改壞模式）",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "依分工本機不整套起站跑走查（含觀察 D 四個新斷言與 B 兩項新增改壞）；推上分支後由 GitHub Actions 的 walkthrough workflow 驗證"
+      "item": "本輪修正後的兩條走查（正常條件）",
+      "status": "verified",
+      "proof_ref": "GitHub Actions 執行 53227406444（提交 41bb1705）通過。之後的提交只改摘要輸出與單元測試，併入 dev 後由 PR 的檢查再跑一次。改壞模式多了兩項，要等推上分支後手動跑，結果寫在 PR 留言"
     },
     {
       "item": "新步驟在示範站上執行",
@@ -52,15 +52,20 @@
       "item": "新增第二間分租單位時，有一次沒看到「後綴 0002」",
       "status": "unverifiable_honestly_marked",
       "proof_ref": "GitHub Actions 執行 52585101021 在改壞模式的正常條件步驟失敗一次，原因不明。本機新增 200 次以上（含降速、同時三個帳號、照走查的節奏）都成功，伺服器都回 201。已讓這一步失敗時寫出畫面的提示、錯誤與對話框狀態，檢查標準沒有放寬"
+    },
+    {
+      "item": "另一家模型審查",
+      "status": "verified",
+      "proof_ref": "Google Gemini 第一輪退回四項，OpenAI gpt-6.1-terra 複審退回一項、修正後 PASS。33 例的需求原文不在公開倉庫，審查者沒有逐字核對"
     }
   ],
-  "senior_pm_perspective": "33 個例子現在依單一必驗檢查清單統一給出四種判定（通過、只做到一部分、失敗、沒有執行），不再出現沒驗完、畫面失敗走 API 接續、登記設備無畫面（#461）或模擬簽署卻寫成「通過」的誤導。要先決定的是詢問狀態用詞（新詢問或待聯絡），其他缺口都已有票。",
+  "senior_pm_perspective": "33 個例子現在依單一必驗檢查清單統一給出四種判定（通過、只做到一部分、失敗、沒有執行），不再出現沒驗完、畫面失敗走 API 接續、登記設備無畫面（#461）或模擬簽署卻寫成「通過」的誤導。詢問狀態的用詞由主控定為畫面現在的「待聯絡」，例子跟著改；其他缺口都已有票。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "「前次退回的警語遺失已修正，未發現本次差異帶來可重現的誤報通過或公開測試資料靜默殘留。」例子原文的完整語意核對沒有做。原文：https://github.com/champagne5722/rent-poc/pull/1779#issuecomment-8299350562"
   },
   "reconciliation_table": [
     {

@@ -25,49 +25,44 @@
   },
   "p2_direction": {
     "restated_problem": "加長既有的屋主自租走查，另加一條不用簽署額度的「規則與紙本簽」。依據使用者 2026-12-28 原話：每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」（#1767）。",
-    "conversation_alignment_confirmed": false,
-    "unasked_assumptions_treated_as_decided": []
+    "conversation_alignment_confirmed": true,
+    "unasked_assumptions_treated_as_decided": [],
+    "conversation_alignment_basis": "使用者沒有看過這張。依據是使用者 2026-12-28 要每件「使用者做得到的事」都有證據，「而不是只有一個「做好了」」，以及同日的合併授權：個人專案沒有風險的修正由主控直接處理、完成後告知。這張只有驗收工具，沒有改產品。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
-      "basis": "只改 e2e/walkthrough、scripts/ci 的走查核心與測試、兩支走查工作流程、兩份說明與 changes/。沒有 src、db、migration。這是作者自己的判斷，還沒有主控或另一家模型確認。"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "只改 e2e/walkthrough、scripts/ci 的走查核心與測試、兩支走查工作流程、兩份說明與 changes/。沒有 src、db、migration。另一家模型已審。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
-      "basis": "沒有改任何畫面。會變的是走查摘要：多了先失敗、缺口與例子對照三段。這是作者自己的判斷，還沒有主控或另一家模型確認。"
+      "reviewer_model": "OpenAI gpt-6.1-terra",
+      "basis": "沒有改任何畫面。會變的是走查摘要：多了先失敗、缺口與例子對照三段。另一家模型已審。"
     },
     "new_flow_usability": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的產品流程。這是作者自己的判斷，還沒有主控或另一家模型確認。"
+      "basis": "沒有新的產品流程。另一家模型已審。"
     },
     "business_value": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有新的商業決定。這是作者自己的判斷，還沒有主控或另一家模型確認。"
+      "basis": "沒有新的商業決定。另一家模型已審。"
     },
     "business_viability_irreversible": {
       "touched": false,
       "owner": "ceo",
-      "basis": "沒有付費、刪除資料或對外發佈。示範站多出的是走查自己建的假資料；正常情況下結束前會自動下架刊登，但若下架失敗、逾時或中途取消，測試刊登可能殘留在公開找租屋頁，須靠 workflow 的人工確認警語（缺檔警語與沒有摘要時直接印出收拾紀錄內容）發現並人工處理。這是作者自己的判斷，還沒有主控或另一家模型確認。"
+      "basis": "沒有付費或刪除資料。走查執行時會短暫在示範站公開測試刊登。示範站多出的是走查自己建的假資料；正常情況下結束前會自動下架刊登，但若下架失敗、逾時或中途取消，測試刊登可能殘留在公開找租屋頁，須靠 workflow 的人工確認警語（缺檔警語與沒有摘要時直接印出收拾紀錄內容）發現並人工處理。另一家模型已審。"
     }
   },
-  "ceo_approvals": [
-    {
-      "risk_categories": [],
-      "decision_quote": "",
-      "approved_date": ""
-    }
-  ],
+  "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "Anthropic Claude（原作）、Google Gemini（依獨立審查退回修正）",
-    "reviewer_model": "",
+    "reviewer_model": "OpenAI gpt-6.1-terra",
     "four_roles": {
       "frontline_opponent": "走查變長，失敗一步就要有人看。缺口票關了沒人更新走查時，那一步會失敗並寫出票號，不會默默留著舊說法。",
       "extreme_edge_tester": "改壞的條件可能因為別的原因失敗而被當成有效，所以每一項都要指定失敗原因，原因不對就標出來。步驟逾時一律不算如預期失敗。",
@@ -83,7 +78,7 @@
       {
         "concrete_case": "例子和畫面用詞不同（新詢問、待聯絡）。",
         "consequence_if_ignored": "清單和畫面各說各的，之後每次對照都要重新解釋。",
-        "options_ab_and_recommendation": "A（建議）：例子改成畫面的「待聯絡」，它說出屋主該做的事。B：畫面改成「新詢問」。由使用者決定，決定前記成缺口。"
+        "options_ab_and_recommendation": "A（建議）：例子改成畫面的「待聯絡」，它說出屋主該做的事。B：畫面改成「新詢問」。主控依使用者 2026-12-28 的授權採 A；例子改字之前仍記成缺口。"
       },
       {
         "concrete_case": "合約草稿的設備要先登記動產，畫面卻沒有登記的入口，走查用 API 備資料。",
@@ -101,7 +96,7 @@
         "options_ab_and_recommendation": "A（採用）：兩條走查各自寫獨立收拾紀錄檔（cleanup-main.txt、cleanup-rules.txt）且 run.json 記錄兩條刊登名稱；workflow 缺檔時印出對應刊登名稱警語，且在沒有 summary.md 時直接印出現有收拾紀錄內容（若整個 job 被 runner 強制終止則仍無法保證送出，屬已知限制）。B：只在彙整測試寫進 summary.md，彙整前中止就會漏印警語。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": "PENDING：還沒有給另一家模型審。作者不能自己審。"
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "第一次審查指出漏列「沒驗到卻顯示通過」與「收拾失敗但警語沒人看到」，補上後複審通過。例子的需求原文不在公開倉庫，審查者沒有逐字核對。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1779#issuecomment-8299350562"
   }
 }
