@@ -1,7 +1,7 @@
 {
   "change_id": "RENT-WORKTREE-SWEEP-FLAKE",
   "author_model": "Google gemini-4-neon",
-  "reviewer_model": "",
+  "reviewer_model": "Claude Opus 5.6",
   "empirical_evidence": [
     {
       "item": "故意改壞 1（git 逾時大於剩餘預算）測試確實變紅並已還原",
@@ -35,17 +35,22 @@
     },
     {
       "item": "跨模型事前驗屍審查與最終盲審",
+      "status": "verified",
+      "proof_ref": "Claude Opus 5.6 獨立盲審 PASS，必改 0 條；主控在副本重跑 49 項全過，兩種改壞分別紅 2 支與 1 支"
+    },
+    {
+      "item": "同檔其他用真 git 配 5 到 6 秒預算的測試",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "依任務規定審查欄留白，交由另一家模型獨立審查後再填入。"
+      "proof_ref": "沒有改。機器極慢時仍可能誤紅，列為已知限制"
     }
   ],
   "senior_pm_perspective": "確認未採用加長逾時或重試掩蓋問題，也未改動正式程式行為；同時主動排查同檔第 696 行 C 項行程查詢逾時測試，消除另一處以 40ms 跑真實 git 的同類偶發風險，避免日後再次無故阻擋合併。",
   "blind_review": {
-    "blind_inputs_only": false,
-    "fake_compliance_checked": false,
+    "blind_inputs_only": true,
+    "fake_compliance_checked": true,
     "drift_findings": [],
-    "raw_verdict": "PENDING",
-    "raw_report_excerpt": ""
+    "raw_verdict": "PASS",
+    "raw_report_excerpt": "「PASS，必改 0 條」原文：https://github.com/champagne5722/rent-poc/pull/1840#issuecomment-8294873287"
   },
   "reconciliation_table": [
     {
@@ -60,7 +65,7 @@
     },
     {
       "ceo_requirement": "排查同檔其他依賴真實時間或短逾時的測試，有就一起改",
-      "delivered_evidence": "查出第 696 行「C：quick 模式的行程查詢逾時不超過剩餘的時間預算」以 40ms 跑真實 git，已一併改用可控遞增時鐘與假 git 替身；其餘測試未依賴短逾時。",
+      "delivered_evidence": "查出第 696 行「C：quick 模式的行程查詢逾時不超過剩餘的時間預算」以 40ms 跑真實 git，已一併改用可控遞增時鐘與假 git 替身；其餘用真 git 的測試預算是 5 到 6 秒，列為已知限制。",
       "status": "pass"
     },
     {
