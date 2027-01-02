@@ -1308,21 +1308,7 @@
  ],
  "bugs": [
   {
-   "ticket": 1721,
-   "capability": "F06-C03",
-   "examples": [
-    "E02"
-   ],
-   "text": "預繳租金後又提前終止，操作的先後不同，算出來的帳會不同"
-  },
-  {
-   "ticket": 1721,
-   "capability": "F06-C04",
-   "examples": [],
-   "text": "押金可以記得比約定的多，收款日填很久以前或以後也收"
-  },
-  {
-   "ticket": 1721,
+   "ticket": 1781,
    "capability": "F07-C01",
    "examples": [],
    "text": "收租和結案同時送出時，錢可能記到已經結案的案件"
@@ -1332,19 +1318,7 @@
    "capability": "F06-C05",
    "examples": [],
    "text": "取消退租後再退一次，案件有時會卡住出不來"
-  },
-  {
-   "ticket": 1721,
-   "capability": "F06-6",
-   "examples": [],
-   "text": "押金可以記得比約定的多，收款日填很久以前或以後也收"
   }
  ],
- "weakChecks": [
-  {
-   "check": "下載已簽 PDF",
-   "capability": "F05-C04",
-   "why": "程式走過下載，但試的是三個帳號裡任何一個，不一定是屋主，所以不能證明屋主下載得到。"
-  }
- ]
+ "weakChecks": []
 }
