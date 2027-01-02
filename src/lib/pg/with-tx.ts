@@ -52,6 +52,7 @@ export type MembershipException = 'managing' | 'joining' | 'session' | 'settling
 declare const explicitEntry: unique symbol;
 type Explicit<T> = T & { readonly [explicitEntry]: true };
 
+/** 組織範圍的交易：一律設定 app.org_id 與 app.home_org_id（這個交易是哪個組織自己開的，見 settingsOf）。 */
 interface OrgScope {
   kind: 'org';
   orgId: string;
@@ -71,7 +72,7 @@ export type MemberContext = OrgScope & { partyId: string; role: OrgRole; members
  */
 export type SystemContext = Explicit<OrgScope & { system: true; record?: CaseRecordRef; partyId?: undefined; membership?: undefined; unattended?: undefined }>;
 
-/** 沒有人員身分、也不是系統工作：只設定 app.org_id。沒有登入的人從前台寫入（由資料庫函式限定範圍）、平台的檢查指令。讀不到已換手的案件。 */
+/** 沒有人員身分、也不是系統工作：只設定組織（app.org_id 與 app.home_org_id）。沒有登入的人從前台寫入（由資料庫函式限定範圍）、平台的檢查指令。讀不到已換手的案件。 */
 export type UnattendedContext = Explicit<OrgScope & { unattended: true; partyId?: undefined; membership?: undefined; system?: undefined; record?: undefined }>;
 
 /** 帶當事人、但不確認成員資格：加入、登入紀錄、已成立的工作。稽核記的是這位當事人。 */
@@ -99,9 +100,9 @@ export interface ControlContext {
 
 /**
  * 平台營運者存取某個組織的資料。必須帶工單號。
- * 設定 app.org_id（目標組織）、app.operator_id、app.ticket_id。
+ * 設定 app.org_id 與 app.home_org_id（目標組織）、app.operator_id、app.ticket_id。
  * 開完交易後、執行 callback 之前，withTx 在同一個交易寫存取紀錄（audit.record_operator_access()，
- * 讀的就是這三個設定，MIL-82）。紀錄寫不進去時交易失敗，callback 不會執行。
+ * 讀的就是這幾個設定，MIL-82）。紀錄寫不進去時交易失敗，callback 不會執行。
  *
  * `record`：平台為了哪一筆案件資料進入。那件案件換過手時，存取紀錄寫在現在的經手方的鏈並帶案件編號，
  * 不寫在目標組織的鏈，否則前一手推得出之後有動作（#1593）。不是為了特定案件而進入時不帶。
@@ -204,7 +205,11 @@ function requireTicket(value: unknown): string {
 function settingsOf(ctx: RuntimeContext): Array<[name: string, value: string]> {
   switch (ctx.kind) {
     case 'org': {
-      const s: Array<[string, string]> = [['app.org_id', requireUlid(ctx.orgId, 'orgId')]];
+      const orgId = requireUlid(ctx.orgId, 'orgId');
+      // app.home_org_id：這個交易是哪個組織自己開的。只在這裡設定；中途把 app.org_id 切到別的組織的交易
+      //（withCaseMemberTx、withCaseHandlerTx、資料庫的定義者函式）不會跟著換，所以讀不到那個組織只給自己看的資料
+      //（主辦組織替案件成員填的姓名，migration 0611）
+      const s: Array<[string, string]> = [['app.org_id', orgId], ['app.home_org_id', orgId]];
       if (ctx.partyId !== undefined) s.push(['app.party_id', requireUlid(ctx.partyId, 'partyId')]);
       if (ctx.system !== undefined) {
         if (ctx.system !== true || ctx.partyId !== undefined) throw new Error('withTx 的 system 只給沒有使用者的系統工作');
@@ -221,6 +226,8 @@ function settingsOf(ctx: RuntimeContext): Array<[name: string, value: string]> {
     case 'operator':
       return [
         ['app.org_id', requireUlid(ctx.orgId, 'orgId')],
+        // 平台營運者帶工單進入組織時，讀得到的範圍和那個組織自己相同（見上面 org 脈絡的說明）
+        ['app.home_org_id', requireUlid(ctx.orgId, 'orgId')],
         ['app.operator_id', requireUlid(ctx.operatorId, 'operatorId')],
         ['app.ticket_id', requireTicket(ctx.ticketId)],
       ];

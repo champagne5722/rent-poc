@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from '../pg/drivers';
 import { seedCases, testCaseId } from '../pg/test-cases';
 import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
-import { seedCaseMember, seedOrgMember, seedParty } from '../pg/test-parties';
+import { seedCaseMember, seedOrgMember, seedParty, SET_MEMBER_NAME_SQL } from '../pg/test-parties';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { isHolderCandidate, listHolderCandidates } from './holder-candidates';
@@ -51,6 +51,21 @@ describe('收款帳戶持有人的候選清單', () => {
         { partyId: tenant, displayName: '林承租' },
       ].sort((a, b) => a.partyId.localeCompare(b.partyId)),
     );
+  });
+
+  it('承租人的姓名只看本組織自己填的：別的組織替同一個人填的不會出現；本組織沒填姓名的不列入選單', async () => {
+    const tenant = await seedParty(withTx, orgB, '乙填的姓名');
+    await seedCaseMember(withTx, orgB, CASE_B, tenant);
+    // 甲組織把同一個人加成承租人，成員列沒有姓名（上線前就有的成員）
+    await inA((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), orgA, CASE_A, tenant]));
+    expect(await inA((tx) => listHolderCandidates(tx))).toEqual([]);
+    expect(await inA((tx) => isHolderCandidate(tx, tenant))).toBe(true);
+    await inA(async (tx) => {
+      const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE org_id = $1 AND party_id = $2`, [orgA, tenant]);
+      await tx.query(SET_MEMBER_NAME_SQL, [rows[0].id, '甲填的姓名']);
+    });
+    expect(await inA((tx) => listHolderCandidates(tx))).toEqual([{ partyId: tenant, displayName: '甲填的姓名' }]);
+    expect(await withTx({ kind: 'org', orgId: orgB }, (tx) => listHolderCandidates(tx))).toEqual([{ partyId: tenant, displayName: '乙填的姓名' }]);
   });
 
   it('不列出別的組織的人員：別的組織的成員與別的組織案件的成員都不在清單內', async () => {
@@ -105,11 +120,11 @@ describe('收款帳戶持有人的候選清單', () => {
 
   it('依顯示名稱排序，名稱相同時依 party ID', async () => {
     const [x, y] = [await seedOrgMember(withTx, orgA, '同名'), await seedOrgMember(withTx, orgA, '同名')];
-    await seedOrgMember(withTx, orgA, 'A 開頭');
+    await seedOrgMember(withTx, orgA, 'a開頭');
 
     const list = await inA((tx) => listHolderCandidates(tx));
 
-    expect(list.map((c) => c.displayName)).toEqual(['A 開頭', '同名', '同名']);
+    expect(list.map((c) => c.displayName)).toEqual(['a開頭', '同名', '同名']);
     expect(list.slice(1).map((c) => c.partyId)).toEqual([x, y].sort());
   });
 

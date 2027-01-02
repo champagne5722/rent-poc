@@ -6,7 +6,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { loadCorrections, samePerson } from './corrections';
 import { listActiveLessees, listActiveTenants } from './current-lessee';
 import { addCaseMember } from './commands';
-import { insertCaseEvent, normalizePartyEmail } from './repository';
+import { activeTenantOwnNames, insertCaseEvent, normalizePartyEmail } from './repository';
 
 // 屋主自租案件的續約（#1473，規格 #1471）。續約是一件新的租賃自管案件，新案件記下續約自哪一件案件（org.case_renewals，migration 0480）。
 // 這是「接續」，不是前提：不進 org.case_links，也不參與前提是否生效的判斷。前提關係的定義在 ADR-0112 決議 3；續約是接續、不是前提，依據是規格 #1471 與 #1428。來源案件結束後，續約案件照常進行。
@@ -17,6 +17,8 @@ export const CASE_NOT_IN_FORCE_CODE = 'case_not_in_force';
 export const CASE_NOT_IN_FORCE_MESSAGE = '只有生效中而且有已簽完的租賃契約的案件能續約';
 export const RENEWAL_EXISTS_CODE = 'renewal_exists';
 export const RENEWAL_EXISTS_MESSAGE = '這件案件已有進行中的續約案件';
+export const RENEWAL_LESSOR_LEFT_CODE = 'renewal_lessor_left';
+export const RENEWAL_LESSOR_LEFT_MESSAGE = '這件案件的出租人已經不是組織成員，不能用他的名義續約';
 
 /** 來源案件。只有目前組織主辦的租賃自管案件讀得到。 */
 export interface RenewalSource {
@@ -203,7 +205,12 @@ export async function pendingRenewalCoLessees(tx: OrgTx, caseId: string, sourceC
 export async function carryRenewalCoLessees(tx: OrgTx, caseId: string, now: Date): Promise<void> {
   const source = await renewalSourceOf(tx, caseId);
   if (!source) return;
-  for (const partyId of await pendingRenewalCoLessees(tx, caseId, source.sourceCaseId)) {
-    await addCaseMember(tx, caseId, { partyId, relation: 'co_lessee' }, { now });
+  const pending = await pendingRenewalCoLessees(tx, caseId, source.sourceCaseId);
+  if (pending.length === 0) return;
+  // 姓名（migration 0611）：帶入時沿用主辦組織在來源案件替他填的那一個，沒有填過就不帶。
+  // 只看來源案件現在有效的那一列（帶入的人就是從這些列選出來的）：他以前結束過的一段共同承租，姓名不算
+  const names = await activeTenantOwnNames(tx, source.sourceCaseId, 'co_lessee');
+  for (const partyId of pending) {
+    await addCaseMember(tx, caseId, { partyId, relation: 'co_lessee', displayName: names.get(partyId) ?? null }, { now });
   }
 }

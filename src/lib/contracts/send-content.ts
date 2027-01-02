@@ -9,6 +9,7 @@ import { lockCase } from '../case-store/case-lock';
 import type { Contract } from '../types';
 import { withPayeeAccount } from './payee-account';
 import { getContract, getContractCaseId, lockCaseDrafts } from './repository';
+import { LESSOR_LEFT_CODE, LESSOR_LEFT_MESSAGE, practiceSignerLeft, selfManagedLessorLeft } from './signer-membership';
 
 // 送簽時印進 PDF 的內容（#1589）。產生 PDF 用的內容，和簽署任務成立時的內容必須相同：簽下的內容就是系統留存的契約。
 // 送簽在建立任務之前與寫回結果之前各比對一次（簽署模組的 verifyInTx），同時確認案件沒有被放棄（#1664）。
@@ -51,6 +52,16 @@ export class SendingContractConflict extends SigningRefusal {
   }
 }
 
+/** 送簽的途中，列為簽署人的組織成員離開組織（#1783）。這次送簽不成立。自營租賃的說明和送簽前檢查相同。 */
+export class SendingSignerLeft extends SigningRefusal {
+  constructor(
+    readonly code: typeof LESSOR_LEFT_CODE | 'party_signer_mismatch',
+    message: string,
+  ) {
+    super(409, message);
+  }
+}
+
 /**
  * 讀合約現在會印出的內容，組成比對值。只有這裡組：產生 PDF 之前與送簽時比對的一定是同一組資料。
  * 呼叫端必須在同一個交易先鎖住合約，讀的途中才不會有人改。欄位由資料庫的 jsonb 讀出，鍵的順序固定。
@@ -90,8 +101,11 @@ export async function compareDraftContent(tx: OrgTx, contractId: string, printed
 }
 
 /**
- * 簽署模組的 verifyInTx：草稿的內容和 `printed` 相同、案件沒有被放棄（#1664），而且仍是案件目前的那一份（#1276）。
- * 不成立時丟 ContractContentChanged、SendingCaseAbandoned 或 SendingContractConflict。
+ * 簽署模組的 verifyInTx：草稿的內容和 `printed` 相同、案件沒有被放棄（#1664）、仍是案件目前的那一份（#1276），
+ * 列為簽署人的組織成員還在組織（#1783，誰算見 signer-membership.ts）。
+ * 不成立時丟 ContractContentChanged、SendingCaseAbandoned、SendingContractConflict 或 SendingSignerLeft。
+ * 合約的線上與紙本送簽、撤回後複製再送都經過這裡。簽署人的成員資格不鎖：移除成員不等案件，寫回結果之前會再問一次，
+ * 那時才查到的，簽署模組會撤回服務商剛建立的任務。已經送出的任務不經過這裡（重寄、取得簽署連結）。
  * 鎖的順序是合約、案件（compareDraftContent、lockCase）。鎖在交易結束才放開，所以檢查之後、提交之前沒有人能放棄案件或複製出另一份；
  * 提交之後由資料庫擋下放棄（migration 0527）。
  * 只在這兩個交易用。準備附件二的交易會寫文件，那裡只用 compareDraftContent，不鎖案件。
@@ -105,4 +119,8 @@ export async function verifyDraftForSigning(tx: OrgTx, contractId: string, print
   if ((await getCase(tx, caseId))?.state === 'aborted') throw new SendingCaseAbandoned();
   const conflict = await sendContractConflict(tx, caseId, contractId);
   if (conflict) throw new SendingContractConflict(conflict);
+  if (await selfManagedLessorLeft(tx, caseId)) throw new SendingSignerLeft(LESSOR_LEFT_CODE, LESSOR_LEFT_MESSAGE);
+  const contract = await getContract(tx, contractId);
+  const signerLeft = contract && (await practiceSignerLeft(tx, contract));
+  if (signerLeft) throw new SendingSignerLeft('party_signer_mismatch', `${signerLeft}的當事人簽署人剛離開組織，這次沒有送出。請在草稿重新指派簽署人`);
 }

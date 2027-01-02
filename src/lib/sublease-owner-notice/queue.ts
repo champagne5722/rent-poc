@@ -15,7 +15,8 @@ import { isMailableOwnerEmail } from './recipient';
 //
 // 誰能呼叫：已在 `inOrgTx` 內的程式碼。兩個入口：轉租合約簽完時的訂閱者（系統），與業者在案件頁補寄的 route（先 authorize）。
 // 介面的規則：
-// - 收件人只由伺服器端決定：案件現在有效的 `owner` 成員的帳號 email。函式沒有收件人參數，資料庫的觸發器再檢查一次。
+// - 收件人只由伺服器端決定：案件現在有效、而且算數的 `owner` 成員的帳號 email（離開組織的人不算，migration 0610）。
+//   函式沒有收件人參數，資料庫的觸發器再檢查一次，寄出之前（notifications/dispatch.ts）又檢查一次。
 // - 內文只含轉租標的範圍、租賃期間、次承租人的姓名與通訊地址（content.ts）。內文取自合約欄位，呼叫端不能傳入。
 // - 與呼叫端的業務資料同一個交易提交或回滾。email 與 outbox 列由 notify() 寫入，提交後由 drainNotificationEmails 派送。
 //   函式不寄信，也不呼叫外部 API（ADR-0012 決議 10）。
@@ -26,7 +27,7 @@ export type QueueResult =
   /** 不是轉租案件、合約還沒簽完，或不是目前的合約。沒有通知的義務。 */
   | { kind: 'not_applicable' }
   /**
-   * 案件沒有現在有效的 owner 成員（舊資料：包租案件沒有來源申請）、屋主的帳號沒有可寄的 email（recipient.ts），
+   * 案件沒有現在有效而且算數的 owner 成員（舊資料：包租案件沒有來源申請，或記的是已經離開組織的人）、屋主的帳號沒有可寄的 email（recipient.ts），
    * 或內文、地址不合 Mailer 的格式。沒有地方可以寄，系統不寄 email，只提醒業者去通知。業者另以書面通知後，用記錄系統外的書面通知完成這個節點。
    */
   | { kind: 'no_recipient' };
