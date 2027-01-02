@@ -1,70 +1,45 @@
 {
   "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
-  "author_model": "",
+  "author_model": "Anthropic Claude",
   "reviewer_model": "",
   "empirical_evidence": [
     {
-      "item": "腳本測試",
+      "item": "併入最新 origin/dev 並逐句對齊現況（Gemini 4 Neon 修正）",
       "status": "verified",
-      "proof_ref": "Node 26.15.1。node 測試（scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench）在這個 commit 的內容上跑：1385 項，1378 項通過、0 失敗、7 項略過（其中 2 項是看板的畫面測試，這裡沒有安裝套件）。三支 shell 測試在 57e996bd 跑（之後沒有改它們測的檔）：heavy.test.sh 68 項通過、scratch-data.test.sh 10 項通過；pg-test.test.sh 有 1 項失敗，另列一項"
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 接手於分支 fix-1804 併入 origin/dev（a9beb01f3，含 PR 1778 的 100 條對照表、PR 1835、PR 1800、PR 1765、PR 1840、PR 1842）：changes/current 留本分支版本，changes/error-history.json 保留兩邊共 81 筆再結轉 dev 第 4 關的 PE-RENT-TENANT-MESSAGE-CONTAINER（共 82 筆、編號無重複）。逐句對照 docs/decisions/register.json（100 條）、ADR-0126、ADR-0122、GLOSSARY.md 與 src/、db/ 實際程式修正 PRODUCT.md「商業設計」：改為白話並拿掉檔名與欄位名當主詞、以 82 處有效連結指到各自正本（0 條斷鏈、出處與現況 0 個反引號識別字）、補齊民法第 425 條第 2 項與第 549 條第 2 項但書、對齊 I41 委託提前終止當下換手、修正續約建案核心已做與退租取消條件、修正提早搬走預收租金與違約金說法，並處理缺口聲明第 3 與第 4 點（只引對照表有的使用者原話，其餘標主控轉述）"
     },
     {
-      "item": "pg-test.test.sh 的 kill -9 一項",
+      "item": "看板測試、對照表檢查、文件狀態檢查、四關格式與法規例外測試（Gemini 4 Neon 實跑）",
+      "status": "verified",
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 在 Node v26.5.0 執行 scripts/workbench/workbench.test.mjs、update.test.mjs、update-crash.test.mjs、scripts/ci/decision-register.test.mjs、doc-status-consistency.test.mjs、four-gates-hygiene.test.mjs、law-exception-citations.test.mjs：187 項全部通過、0 失敗、0 略過（含看板 2 支畫面測試）。另執行 node scripts/ci/decision-register.mjs，離線檢查通過（另有 9 條標沒驗到）"
+    },
+    {
+      "item": "看板資料區塊讀取與白話／遮蔽檢查（Gemini 4 Neon 實跑）",
+      "status": "verified",
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 以 scripts/workbench/business.mjs 的 readBusiness 讀更新後的 PRODUCT.md：from 為 product、warning 為 null；結構化區塊共 286 段文字經 scripts/workbench/text.mjs 的 ENGINEERING 與 redactJson 檢查，0 段含工程字、0 筆個資外洩"
+    },
+    {
+      "item": "四張草案圖檢查與重產（Gemini 4 Neon 修正與實跑）",
+      "status": "verified",
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 逐句核對 docs/diagrams/drafts/1796/ 四張草案圖，更新 asset-life.html（補民法第 425 條第 2 項例外與委託不跟著新屋主走、原業者停止經手）與 rule-sources.html（第 1 層例子補未公證且逾五年或不定期除外），使用本機 diagram-design 專用 Python 3.14 環境以 export_svg.py --system-fonts 與 export_png.py（scale 1）重新匯出 SVG 與 PNG。四張草案圖全數通過 diagram-design 的 self_check.py --offline（OK）、verify_geometry.py（各 0 finding）與 xmllint --noout，並目視檢視更新後的 asset-life.png（1440x808）與 rule-sources.png（1440x876），無截字或重疊"
+    },
+    {
+      "item": "型別檢查（Gemini 4 Neon 實跑）",
+      "status": "verified",
+      "proof_ref": "2027-01-02 由 Gemini 4 Neon 實跑：本分支未改動任何 .ts/.tsx 產品程式。預設 npm run typecheck（heavy.sh 成本 1 GB、上限 3072 MB）因記憶體尖峰 3494 MB 回傳 78 遭收掉；改以 HEAVY_COST=3 npm run typecheck 執行 next typegen && tsc --noEmit，結果通過、0 錯誤"
+    },
+    {
+      "item": "只讀 PRODUCT.md 的五題（原實作端紀錄）",
+      "status": "verified",
+      "proof_ref": "原實作端（Anthropic Claude）另開沒看過工作單的代理只讀 PRODUCT.md（57e996bd）回答五題，五題都答對並指出段落；該代理與原實作端為同一家模型，不算跨模型盲審。2027-01-02 更新後的最終版本待另一家模型獨立盲審"
+    },
+    {
+      "item": "未涵蓋與需主控決定的項目",
       "status": "unverifiable_honestly_marked",
-      "proof_ref": "雲端容器 79 項失敗 1 項（kill -9：死掉的使用者不擋住最後一個的刪除）。改動前在 be7dbd4d 先跑過一次，失敗的是同一項；這張 PR 沒有改 scripts/"
-    },
-    {
-      "item": "只讀 PRODUCT.md 的五題",
-      "status": "verified",
-      "proof_ref": "另開一個沒看過工作單的審查代理，只讀 PRODUCT.md（57e996bd）回答五題：五題都答對，並指出段落與原句。它另外指出的不一致，屬於這一節的已在下一個 commit 改掉（優先序寫進資料區塊、三列來源分類對齊、不做的範圍與動產、I 編號的說明）。這位審查者和實作端是同一家模型，不算跨模型盲審"
-    },
-    {
-      "item": "看板的資料區塊",
-      "status": "verified",
-      "proof_ref": "看板的程式併入 dev（#1820）後，用 scripts/workbench/business.mjs 的 readBusiness 讀真正的 PRODUCT.md：from 是 product、沒有提醒；資料區塊 269 段文字過 scripts/workbench/text.mjs 的白話檢查（humanize 後 isPlain）與個資遮蔽檢查，0 段不合格"
-    },
-    {
-      "item": "看板實際顯示",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "看板的頁面沒有實際產生來看（這裡沒有安裝畫面的套件，那兩支測試略過）。life.events 的 needs 照草稿檔的寫法填齊；dev 上需求清單的編號是另一種格式（例如 F05-2），草稿用的 F05-C05 與「步驟:」名稱在這份清單裡查不到，對不對得到驗不到。草稿有、工作單沒有的內容沒有帶進來：sourceNotes 的「事實也分等級」、deciders 的法定代理人一列"
-    },
-    {
-      "item": "四張草案圖的檢查",
-      "status": "unverifiable_honestly_marked",
-      "proof_ref": "沒有用 diagram-design skill，也沒有跑它的幾何檢查與自我檢查：雲端沒有裝這個外掛。替代做法：照基準圖的寫法產生 SVG，用 Chromium 量每一段文字（四張共 143 段），字不超出自己的框、字與字不重疊、不超出畫布、字級都在 15px 以上、svg 的固有尺寸等於 viewBox 且有 lang，四張都通過；SVG 通過 xmllint；PNG 逐張目視。PNG 用容器裡的中文字型匯出，字形和開發機不同"
-    },
-    {
-      "item": "「現在」欄逐列對過",
-      "status": "verified",
-      "proof_ref": "2026-12-28 用 gh api 查了事件表引用的每一張票的開關狀態與 PR 是不是 Draft，並對對照表 register.json 的 status 與 gaps。是讀票與對照表，沒有實際操作畫面"
-    },
-    {
-      "item": "第一次四關檢查",
-      "status": "verified",
-      "proof_ref": "2324f28 的四關檢查報告：113 項有 20 項沒過。其中實作端填錯的四項（接力卡少「現在等誰」、系統影響表的 status 寫了不接受的值、對帳表的 status 寫了不接受的值、第 4 關兩欄互相矛盾）已在下一個 commit 改掉並記進第 4 關。其餘是留白待主控與使用者的欄位：模型名稱、方向確認、事前驗屍的審查、盲審、使用者核准、CEO 決策回合數"
-    },
-    {
-      "item": "照主控的工作單更正修改",
-      "status": "verified",
-      "proof_ref": "PR 1804 留言 8149840531。改了：來源改成七種並把第二層改成公告事項、範本不是其中一層；民法第 425 條的要件改寫成「已交付、承租人占有中」；事件表第 4、9、11 列的來源；不做清單拿掉手機應用程式、土地與其他資產類別改成只留位置；六個手冊檔還原留給 PR 1778；第一張與第四張草案圖重新匯出，替代檢查四張都通過（共 143 段文字）。查證過的出處：#1766 的本文、ADR-0005 存在、ADR-0092 決議 5、PR 1778 的 diff 已涵蓋那六個手冊檔的同一批行"
-    },
-    {
-      "item": "併入 dev 九次（#1811、#1816、#1822、#1820 的看板、#1748 的法規查證、PR 1805、PR 1828、PR 1802、PR 1799 的離開組織）",
-      "status": "verified",
-      "proof_ref": "dev 的推送讓這張 PR 出現合併衝突。把 dev 併進分支：估值詞條與對照表取 dev 的版本，changes/current 留本分支的，dev 的 PE-RENT-1811 結轉到 changes/error-history.json。PRODUCT.md 的估值從「等使用者確認」改成「要做，已定、還沒做（#1812）」。併入後 node 測試重跑的結果寫在第一項。第二次（84b10b7d）只有 changes/current 衝突：留本分支的，dev 的 PE-RENT-1816 結轉到 changes/error-history.json；#1816 改的是 .claude/settings.json、scripts/hooks 與 docs/agents/implementing.md，和這張改的檔不重疊，名詞表沒有變、指紋不變。第三次（ea034f9a）也只有 changes/current 衝突：留本分支的；#1822 改的是 vitest.config.ts 與 src/lib/vitest-workers.test.ts，它的第 4 關錯誤 PE-RENT-012 已由 #1822 自己更新在 changes/error-history.json，不必結轉。第四次（3381e906）：changes/current 留本分支的；changes/error-history.json 以 dev 為底，補上這張結轉的 PE-RENT-1811，再結轉 dev 的 PE-RENT-1820 到 1823，編號沒有重複。第五次（b8b7ac02，含 #1748）：changes/current 留本分支的；changes/error-history.json 以 dev 為底，補回 dev 沒有的 PE-RENT-1811、PE-RENT-1820 到 1823。ADR-0126 併入後，PRODUCT.md 三處「在還沒併入的 PR 1749」改掉，來源分類改指到名詞表的「規則的來源」，加上條例只適用施行後合約的前提，「過戶日」換成「過戶登記完成的日期」。對過 PRODUCT.md 引的 ADR-0126 第 2 節、6.8、6.16 都在。第六次（7a510568，PR 1805）：changes/current 留本分支的；changes/error-history.json 以 dev 為底合併，編號沒有重複；docs/data-model.md 自動合併，這張改的那一句還在。PR 1805 讓退租在應收期別已取消後不能再取消，PRODUCT.md 事件表第 7 列的現況補上這個例外。第七次（815d7572，PR 1828）：changes/current 留本分支的；changes/error-history.json 以 dev 為底合併，編號沒有重複；DESIGN.md 與 docs/agents/ui.md 被 PR 1828 改過，第 2 關的指紋跟著更新。第八次（324578a7，PR 1802）：changes/current 留本分支的；GLOSSARY.md 自動合併（dev 新增三個詞條，這張改的兩個詞條還在），第 2 關的指紋更新；PR 1802 第 4 關的十六筆錯誤結轉到 changes/error-history.json，編號沒有重複。第九次（9e4192b8，PR 1799）：changes/current 留本分支的；docs/data-model.md 自動合併，這張改的那一句還在；必讀知識檔沒有變；PR 1799 第 4 關的錯誤結轉到 changes/error-history.json"
-    },
-    {
-      "item": "看板測試跟著改，並有反例",
-      "status": "verified",
-      "proof_ref": "併入 #1820 後 scripts/workbench/workbench.test.mjs 的「商業設計只從一處讀」失敗：它拿真正的 PRODUCT.md 當成沒有那一節。改掉後 84 項裡 82 項通過、2 項略過、0 失敗。反例：把 PRODUCT.md 資料區塊的 core 加上一個工程字再跑，新加的斷言失敗（1 項失敗），還原後通過"
-    },
-    {
-      "item": "六個情境換成草稿的內容",
-      "status": "verified",
-      "proof_ref": "cases 的六列改成 scripts/workbench/business-draft.json 的內容：共有、只出租部分樓層、提早搬走、代管中換業者、帶著租賃合約賣掉、繼承。改動只有三種：照名詞表校詞（租約改租賃合約、持分改應有部分、單位改租賃單位）；民法第 425 條的寫法照主控的更正；「帶著租賃合約賣掉」的持有一格從「文件打架」改成「還沒做完」、gap 拿掉「文件裡有三種說法」（主控的更正寫明相關的票已更正）。原先自己整理的「被查封」一列拿掉，查封的規則仍在事件表"
+      "proof_ref": "1. life.events 的 needs 沿用草稿寫法（F05-C05、步驟:登錄資產等），與 dev 上 docs/agents/feature-list.json 的 F05-2 格式不對齊，實際生成完整看板頁時無法對應到清單項目，留給主控決定。2. 本輪未重跑完整 npm run test:scripts 的三支 shell 測試（heavy.test.sh、scratch-data.test.sh、pg-test.test.sh），亦未執行連網查票版 node scripts/ci/decision-register.mjs --tickets（但已用 gh 查過 PRODUCT.md 商業設計引用的 29 張票與 6 張 PR 的開關狀態）。3. 未執行完整 vitest、E2E、真實 PostgreSQL 測試，也未於線上示範站逐頁操作驗證畫面現況。"
     }
   ],
-  "senior_pm_perspective": "這張不讓任何功能變好或變壞。它讓「現在的設計是什麼」只有一個地方可以查，而且每一條看得出是誰定的、做到沒。",
+  "senior_pm_perspective": "這張不改變任何既有功能或決定。它讓「現在的商業設計是什麼」只有一份白話文字正本，細節規則以連結指回各自正本避免重複抄寫而過期，並把對照表、法規查證與實際程式的最新現況對齊。",
   "blind_review": {
     "blind_inputs_only": false,
     "fake_compliance_checked": false,
@@ -74,8 +49,8 @@
   },
   "reconciliation_table": [
     {
-      "ceo_requirement": "使用者 2026-12-28 要求把商業設計整理出來，並指出常常改對了之後又做錯（公開的轉述見 #1766 的本文）",
-      "delivered_evidence": "PRODUCT.md 的「商業設計」一節：資料區塊（設計本身）加上出處與現況七段；四張草案圖在 docs/diagrams/drafts/1796/；十處打架裡 repo 內的決策紀錄、名詞表與資料模型已改，手冊留給 PR 1778；AGENTS.md 加各份文件的分工。限制：還沒有跨模型盲審與使用者確認；四張圖沒有跑 diagram-design 的兩支檢查；看板實際顯示沒有驗到；防止再發生的自動檢查這張沒有加。",
+      "ceo_requirement": "對照表原話 S01（「不要以出租的角度來看這整個系統，是資產管理系統才對。」）與 S03（「我的意思是 如果現況有問題 法律站不住腳 那就要改」）；另依主控轉述（#1766 本文與 PR 1804 留言 8149840531，無對照表逐字原話），將商業設計整理成一份正本與四張草案圖並對齊最新 dev 現況",
+      "delivered_evidence": "PRODUCT.md 新增並更新「商業設計」一節（結構化區塊加七段出處與現況，細節規則改用 82 處有效連結指到正本，白話化並處理缺口聲明第 3、4 點）；四張草案圖在 docs/diagrams/drafts/1796/，全數通過 diagram-design 兩項檢查與 xmllint；看板測試、對照表檢查、文件狀態檢查、四關格式與法規例外測試（187 項）及 HEAVY_COST=3 型別檢查全過；AGENTS.md、ADR-0013/0016/0024、GLOSSARY.md 兩詞條與 docs/data-model.md 一句對齊 dev。限制：待另一家模型獨立盲審與使用者核准；life.events.needs 與 feature-list.json 編號對齊及數處文件間衝突留給主控決定。",
       "status": "honestly_limited"
     }
   ],
@@ -84,6 +59,6 @@
     "ceo_spot_check_bugs_found": null,
     "ceo_decision_rounds": null,
     "design_items_mapped_to_goal_ratio": 1.0,
-    "ratio_basis": "這張改的每一個檔都對得到工作單的三個目標之一：PRODUCT.md 與 AGENTS.md 對目標 1；四張草案圖對目標 2；決策紀錄、名詞表與資料模型對目標 3。changes/error-history.json 是把 dev 上兩張（#1811、#1816）的第 4 關錯誤結轉進來。"
+    "ratio_basis": "本分支修改的每個檔案皆對應 #1796 整理商業設計正本與對齊 dev 的範圍：PRODUCT.md 與 AGENTS.md 對應文字正本與分工；docs/diagrams/drafts/1796 對應四張草案圖；三份 ADR、GLOSSARY.md 兩詞條、docs/data-model.md 一句對應打架說法更正；scripts/workbench/workbench.test.mjs 對應看板讀取驗證；changes/current 與 changes/error-history.json 對應四關交件與 dev 錯誤結轉。"
   }
 }

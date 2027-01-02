@@ -1,26 +1,26 @@
 {
   "change_id": "RENT-1796-PRODUCT-BUSINESS-DESIGN",
-  "spec_summary": "只改文件與新增草案圖。PRODUCT.md 在 Product Purpose 之後新增「商業設計」一節（看板讀的資料區塊加上出處與現況七段），定位與運作脈絡前各加一句說明；ADR-0024、ADR-0016、ADR-0013 加註；GLOSSARY.md 兩個詞條；docs/data-model.md 一句；AGENTS.md 加商業設計文件的分工表；四張草案圖放 docs/diagrams/drafts/1796/。操作手冊不改，留給 PR 1778。另改一支看板測試（scripts/workbench/workbench.test.mjs），並把 dev 上幾張的第 4 關錯誤結轉到 changes/error-history.json。",
+  "spec_summary": "只改文件、四張草案圖與一支看板測試，不改產品程式與決定。併入最新 origin/dev（a9beb01f3，含 PR 1778 的 100 條對照表與 PR 1842）後，把 PRODUCT.md 的「商業設計」一節逐句對齊現況：白話改寫、拿掉欄位名與檔名當主詞、細節規則改以 82 處連結指到各自正本、補齊 ADR-0126 法律例外與委託提前終止當下換手等更新、處理缺口聲明第 3 與第 4 點（使用者原話只引對照表裡有的，其餘標主控轉述）。四張草案圖更新 asset-life 與 rule-sources 後於本機重匯 SVG／PNG，四張全數通過 diagram-design 檢查。ADR-0024、ADR-0016、ADR-0013、GLOSSARY.md 兩詞條、docs/data-model.md 一句、AGENTS.md 分工表與 scripts/workbench/workbench.test.mjs 保留並對齊 dev；changes/error-history.json 保留兩邊並結轉 dev 第 4 關錯誤。",
   "out_of_scope": [
     "不改任何決定的內容",
     "不動產品的程式，不動 project-gate.json 與 .github/。例外：scripts/workbench/workbench.test.mjs 的一支測試寫死了 PRODUCT.md 還沒有商業設計一節，這張加上那一節後必須跟著改",
-    "不改定案的圖（D-17、D-22 的換圖提案只寫在 PR 說明）",
-    "不改票的本文與狀態（要貼的註記列在 PR 說明，由主控貼）",
+    "不改定案的圖（D-17、D-22 的換圖提案列給主控）",
+    "不改票的本文與狀態（要貼的註記列給主控）",
     "使用者還沒回的兩題不寫成已定：原型能不能畫還沒做的功能（對照表 S38、I04）、代管時屋主看不看得到承租人姓名（對照表 S51）。估值已由 #1811 定案並併入 dev，這張不再改估值詞條與對照表 S34",
     "不把 PRODUCT.md 列進必讀清單（另一張工作單）",
     "不重新發佈公開的知識庫",
-    "不改操作手冊：第 2、3 列的手冊部分留給開著的 PR 1778（主控 2026-12-28 在 PR 1804 的更正）"
+    "不改操作手冊：第 2、3 列的手冊部分已由 PR 1778 處理並併入 dev，本分支不動 docs/manual/"
   ],
   "system_impact_table": [
     {
       "module": "PRODUCT.md",
       "status": "modify",
-      "conflict_notes": "新增一個二級標題「商業設計」，既有二級標題與順序不變。impeccable 的 product-schema 允許：.claude/skills/impeccable/reference/init.md 寫「Preserve useful legacy headings」，既有的 Product Goals 也不在範本裡，而且沒有程式照二級標題解析這個檔。"
+      "conflict_notes": "新增二級標題「商業設計」，既有二級標題與順序不變；合併保留 dev 在 Positioning 第 2 點新增的「記下賣掉」第一階段說明。商業設計已逐句對照 dev 的 100 條對照表、ADR-0126、ADR-0122、GLOSSARY.md 與實際程式更新，細節規則改以連結指向正本並全面白話化。"
     },
     {
       "module": "GLOSSARY.md",
       "status": "modify",
-      "conflict_notes": "必讀知識檔。後繼案件、結束此案件各加一句（委託結束後租賃合約照舊，已定、還沒上線）。估值詞條這張不改：取 dev 上 #1811 的版本。沒有新增或改名詞條。"
+      "conflict_notes": "必讀知識檔。維持前任在後繼案件、結束此案件各加的一句（委託結束後租賃合約照舊，已定、還沒上線）；估值與規則來源等詞條皆維持 dev 版本。沒有新增或改名詞條。另發現「共有人同意門檻」仍引用民法第 828 條第 3 項，不擅改，列給主控決定。"
     },
     {
       "module": "AGENTS.md",
@@ -30,52 +30,52 @@
     {
       "module": "docs/adr",
       "status": "modify",
-      "conflict_notes": "ADR-0024、ADR-0016 只加註，舊內容不改。ADR-0013 2026-12-28 修訂的一句照工作單改成已定、還沒做，並在同一句寫明原本的寫法。"
+      "conflict_notes": "ADR-0024、ADR-0016 只加註，舊內容不改。ADR-0013 2026-12-28 修訂的一句維持前任依工作單改為已定、還沒做，並註明原本寫法。"
     },
     {
       "module": "docs/data-model.md",
       "status": "modify",
-      "conflict_notes": "公同共有全體同意改寫成主控定、比法律嚴。程式與畫面文字仍寫民法第 828 條第 3 項，沒有改，列在 PR 說明。"
+      "conflict_notes": "保留本分支將公同共有全體同意改寫為主控定、比法律嚴的一句，並自動合併 dev 新增的案件成員姓名（0611）段落。程式與畫面文字仍寫民法第 828 條第 3 項，未改，列給主控。"
     },
     {
       "module": "docs/manual",
       "status": "unaffected",
-      "conflict_notes": "沒有改。委託結束後重簽與退租取消的手冊行由開著的 PR 1778 處理；這張先前改過的六個檔已還原成 dev 的內容。"
+      "conflict_notes": "沒有改。委託結束後重簽與退租取消的手冊行已由 PR 1778 併入 dev；另發現 maintain.md「所有權登記變更」尚無過渡標示，列給主控。"
     },
     {
       "module": "docs/decisions/register.json",
       "status": "unaffected",
-      "conflict_notes": "這張不改。S34 取 dev 上 #1811 的版本；先前補在 note 的一句已拿掉。"
+      "conflict_notes": "這張不改，完整採用 dev 上的 100 條版本（as_of 2026-12-28，含 PR 1778 更新）。"
     },
     {
       "module": "docs/diagrams/drafts/1796",
       "status": "modify",
-      "conflict_notes": "新增的資料夾：四張草案圖，各有 .html、.svg、.png。不進圖冊，不編 D 編號。"
+      "conflict_notes": "四張草案圖，各有 .html、.svg、.png，不進圖冊、不編 D 編號。合併 dev 後更新 asset-life 與 rule-sources 的法律例外與委託停止經手文字並重匯，四張皆通過 diagram-design 的 self_check.py --offline 與 verify_geometry.py。"
     },
     {
       "module": "docs/design-atlas",
       "status": "unaffected",
-      "conflict_notes": "定案的圖不改。D-17、D-22 的換圖提案寫在 PR 說明。"
+      "conflict_notes": "定案的圖不改。D-17、D-22 的換圖提案列給主控。"
     },
     {
       "module": "DESIGN.md、docs/agents/ui.md",
       "status": "unaffected",
-      "conflict_notes": "只引用。"
+      "conflict_notes": "只引用，SHA-256 與 dev 一致。"
     },
     {
       "module": "scripts/workbench/workbench.test.mjs",
       "status": "modify",
-      "conflict_notes": "「商業設計只從一處讀」這支測試原本拿真正的 PRODUCT.md 當成沒有那一節。改成：讀草稿的三個斷言用沒有那一節的樣本，另加三個斷言檢查真正的 PRODUCT.md 是從產品說明讀、六個情境、沒有工程字與要改成白話的句子。看板的程式沒有改。"
+      "conflict_notes": "「商業設計只從一處讀」這支測試原本拿真正的 PRODUCT.md 當成沒有那一節。改為讀草稿的斷言用沒有那一節的樣本，另加斷言檢查真正的 PRODUCT.md 從產品說明讀、六個情境、沒有工程字與要改成白話的句子。看板的程式沒有改。"
     },
     {
       "module": "changes/error-history.json",
       "status": "modify",
-      "conflict_notes": "只結轉 dev 上沒有帶進來的：PE-RENT-1811、PR 1828 的 PE-RENT-1709 與 17091 到 17095，以及 dev 上一張（PR 1802）第 4 關的 PE-RENT-091 到 095、097 到 107。既有的條目沒有改；以及 PR 1799 第 4 關的 PE-RENT-017、PE-RENT-018、PE-RENT-019、PE-RENT-020、PE-RENT-021、PE-RENT-17891、PE-RENT-17892、PE-RENT-17893、PE-RENT-17894、PE-RENT-17895、PE-RENT-17896、PE-RENT-17897、PE-RENT-17898、PE-RENT-17899、PE-RENT-17900、PE-RENT-17901、PE-RENT-17902。"
+      "conflict_notes": "合併 dev 後保留兩邊全部 81 筆既定錯誤紀錄（原分支 72 筆皆已包含於 dev 的 81 筆），並補上 dev 目前 changes/current/gate4 的 PE-RENT-TENANT-MESSAGE-CONTAINER，共 82 筆、編號無重複。"
     },
     {
       "module": "scripts/workbench/business-draft.json",
       "status": "unaffected",
-      "conflict_notes": "沒有改也沒有刪。PRODUCT.md 有那一節後看板不再讀它；刪不刪由主控決定。"
+      "conflict_notes": "沒有改也沒有刪。PRODUCT.md 有那一節後看板不再讀它；刪不刪與兩小段差異留給主控決定。"
     },
     {
       "module": "src、db、其餘 scripts、.github、project-gate.json",
@@ -105,7 +105,7 @@
     "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
     "GLOSSARY.md": "6559c897ee41838f5db21a213785e596563ae64954a94f024e7242514263cc28"
   },
-  "knowledge_baseline_note": "GLOSSARY.md 在這張 PR 改過兩個詞條（後繼案件、結束此案件）；dev（324578a7）上的指紋是 31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb，改後是上面記的值。dev 這次（PR 1802）在名詞表新增入帳日、定金、抵作日三個詞條，是收款登記的用詞，PRODUCT.md 的商業設計沒有用到；重讀後這張的目標不受影響。DESIGN.md 與 docs/agents/ui.md 這張沒有改，指紋跟著 dev。",
+  "knowledge_baseline_note": "2027-01-02 併入最新 origin/dev（a9beb01f3）後以 shasum -a 256 重算三份必讀知識檔指紋，與上列完全一致：DESIGN.md 與 docs/agents/ui.md 本分支未改；GLOSSARY.md 保留本分支在後繼案件與結束此案件兩詞條的加註，dev 自上次合併以來未再更動 GLOSSARY.md。目標與方向不受影響。",
   "triggers_external_benchmark": false,
   "skip_reason": "只整理已定的內容，沒有新模組或新流程。",
   "external_benchmark": null
