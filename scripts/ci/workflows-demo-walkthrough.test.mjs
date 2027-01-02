@@ -382,8 +382,10 @@ test('審查觀察 D 四個斷言與 B 兩項改壞補強都已落實', async ()
   assert.match(rules, /getByRole\('button', \{ name: '修正建號' \}\), '核對期間沒有「修正建號」按鈕'\)\.toHaveCount\(0\)/);
   // D2：F05-C02-E01 滿 3 日回到文件頁後斷言「送簽」按鈕可見
   assert.match(main, /getByRole\('button', \{ name: '送簽', exact: true \}\), '審閱期已滿，文件頁看得到「送簽」按鈕'\)\.toBeVisible/);
-  // D3：F17-C01-E02 重整確認不合法刊登沒有存進去
+  // D3：F17-C01-E02 重整確認不合法刊登沒有存進去；改壞那兩次跑在 brokenId，不污染乙屋（secondId）
   assert.match(rules, /不合法的刊登沒有存進去，重整後仍可看到「建立刊登」/);
+  assert.match(rules, /failFirst\(b, broken, listingGuard, listingRules\(brokenId, '36000', DESCRIPTION_BANNED\)\)/);
+  assert.match(rules, /listingRules\(brokenId, '36001', '測試用刊登'\)/);
   // D4：F17-C01-E05 核對實際數值（12.5 坪、屋齡 12 年、法定用途：住家用）
   assert.match(rules, /\/12\\\.5\\s\*坪\//);
   assert.match(rules, /\/屋齡\\s\*12\\s\*年\//);

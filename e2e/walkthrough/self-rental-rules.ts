@@ -367,8 +367,8 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
   // ---- 刊登（F17-C01） ----
   const listing = () => A().getByRole('region', { name: '刊登', exact: true });
   const editor = () => A().getByRole('dialog', { name: /^(建立|修改)刊登$/ });
-  const openListingForm = async () => {
-    await openAsset(secondId);
+  const openListingForm = async (assetId: string) => {
+    await openAsset(assetId);
     await clickUntil(listing().getByRole('button', { name: /^(建立刊登|修改)$/ }), editor());
   };
   const fillListing = async (deposit: string, description: string) => {
@@ -378,15 +378,15 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     await editor().getByLabel('說明', { exact: true }).fill(description);
   };
   const save = () => editor().getByRole('button', { name: '儲存', exact: true }).click();
-  const listingRules = (deposit: string, description: string) => async () => {
-    await openListingForm();
+  const listingRules = (assetId: string, deposit: string, description: string) => async () => {
+    await openListingForm(assetId);
     await fillListing(deposit, '測試用刊登');
     await save();
     await expect(editor().getByRole('alert').filter({ hasText: '押金' }), '月租 18000 時押金 36001 存不進去').toBeVisible({ timeout: 10_000 });
     await fillListing('36000', description);
     await save();
     await expect(editor().getByRole('alert').filter({ hasText: DESCRIPTION_BANNED }), `說明寫「${DESCRIPTION_BANNED}」存不進去，並說出是哪一句`).toBeVisible({ timeout: 10_000 });
-    await openAsset(secondId);
+    await openAsset(assetId);
     await expect(listing().getByRole('button', { name: '建立刊登' }), '不合法的刊登沒有存進去，重整後仍可看到「建立刊登」').toBeVisible({ timeout: 30_000 });
     await expect(listing().getByRole('button', { name: '修改' }), '不合法的刊登沒有存進去，重整後沒有「修改」按鈕').toHaveCount(0);
   };
@@ -395,14 +395,15 @@ export async function walkRules(ctx: RulesContext): Promise<void> {
     label: '刊登：押金 36001（超過兩個月）存不進去；說明寫「廣告僅供參考」存不進去並說出哪一句',
     broken: '押金改成 36000',
     because: /押金 36001 存不進去/,
-    check: listingRules('36001', DESCRIPTION_BANNED),
+    check: listingRules(secondId, '36001', DESCRIPTION_BANNED),
   };
-  await failFirst(b, broken, listingGuard, listingRules('36000', DESCRIPTION_BANNED));
-  await failFirst(b, broken, { ...listingGuard, broken: '說明改成正常的文字', because: /說明寫「廣告僅供參考」存不進去/ }, listingRules('36001', '測試用刊登'));
+  // 改壞那兩次會真的存下合法草稿，改用丙屋（brokenId）執行，避免污染乙屋（secondId）影響正常檢查
+  await failFirst(b, broken, listingGuard, listingRules(brokenId, '36000', DESCRIPTION_BANNED));
+  await failFirst(b, broken, { ...listingGuard, broken: '說明改成正常的文字', because: /說明寫「廣告僅供參考」存不進去/ }, listingRules(brokenId, '36001', '測試用刊登'));
   await verify(b, listingGuard);
 
   await b.step('刊登：填正確的租金、押金、屋齡與法定用途，標位置，儲存', 'screen', async () => {
-    await openListingForm();
+    await openListingForm(secondId);
     await fillListing('36000', '測試用刊登');
     await editor().getByLabel('屋齡（年）').fill('12');
     await editor().getByLabel('法定用途').fill('住家用');
