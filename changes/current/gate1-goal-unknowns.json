@@ -1,0 +1,100 @@
+{
+  "change_id": "RENT-1797-DECISION-DOOR",
+  "business_problem": "使用者改對了的事又被做錯。十二個真案例裡，出錯的位置共 27 個，其中 11 個完全不經過任何檢查。現有檢查只看對照表自己寫得對不對，沒有一道在看新寫的票、規格與程式有沒有違反它。",
+  "p1_success": {
+    "primary_metric": "工作單列的 9 個必抓真案例，由 0 個被指出變成 9 個都指出哪一句違反哪一條。",
+    "counter_metrics": [
+      "4 組必不抓的正常內容，命中 0 筆",
+      "這道檢查併入前開的 PR，因它變紅 0 張",
+      "做事的人要多填的欄位 0 個"
+    ],
+    "stop_loss_line": "要人填宣告才擋得住，或必不抓的內容非中不可時，停下來回報，不加檢查。",
+    "exception_escape_hatch": "線索太寬時，在同一張 PR 改那一條的 triggers，量測擋住退步。整張 PR 能直接還原；票上的標籤與留言要另外清。",
+    "error_and_edge_handling": "對照表讀不到、交接議題查不到時，檢查失敗並寫明原因，不當成通過。票的本文只當資料讀。",
+    "verification_timing": "交件前跑腳本測試與量測；併入預設分支後在一張測試用的票實跑。",
+    "if_p_then_q": "如果寫下去的當場就指出和哪一條相反，走回舊方向的票就不會被派出去做。",
+    "out_of_scope": [
+      "不要任何人填宣告，不設「這次例外」",
+      "不掃 repo 現有的舊內容（工作單 B）",
+      "不檢查原型與報告",
+      "不用模型判斷語意",
+      "不改 project-gate.json 與共用四關引擎"
+    ],
+    "stakeholder_win_win": "使用者不必重講定過的事；做事的人不必填表，只有真的相反時才被叫住。"
+  },
+  "p2_direction": {
+    "restated_problem": "把「要人宣告碰到哪幾條」換成「程式拿新寫的內容自己比對」，範圍從 PR 擴到票。",
+    "conversation_alignment_confirmed": false,
+    "conversation_alignment_basis": "方向依主控 2026-12-28 的工作單 C。沒有取得使用者對這張的確認，留給主控填。",
+    "unasked_assumptions_treated_as_decided": [
+      "轉述、沒有引文的條目，出處有指到留言的當成有效。工作單的最小規則是「不比對」，但照字面做，S51 與 S06 就不比對，和必抓 7、8 相反。",
+      "只碰到、沒有相反的票不留言，避免每張票都多一則。"
+    ]
+  },
+  "risk_classification": {
+    "technical_feasibility": {
+      "assessed": true,
+      "hurts_core_or_irreversible_schema": false,
+      "owner": "bot",
+      "reviewer_model": "",
+      "basis": "沒有改產品程式、資料庫與 API。新增一個票事件的 workflow，權限只有 issues: write 與 contents: read，只取預設分支；gates.yml 的 script-tests 多了 issues: read，用來查交接議題的標籤。那個 workflow 要併入預設分支才會跑，現在只有靜態檢查與假 GitHub 的測試。"
+    },
+    "routine_usability": {
+      "assessed": true,
+      "owner": "bot",
+      "reviewer_model": "",
+      "basis": "做事的人不必填任何欄位。會多出來的負擔是誤報：調整組 57 件裡誤報 3 筆，都在同一句。保留組 39 件（15 張 PR、24 張票，沒有調線索）誤報 1 筆：PR 1749 有一句是在說明「還沒確認、先不改」，程式仍判相反。15 張 PR 裡有產品檔的是 9 張，所以 9 張裡會有 1 張被誤擋。"
+    },
+    "new_flow_usability": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有改產品的流程。"
+    },
+    "business_value": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有新的商業決定，對照表只加線索，決定的內容沒有改。"
+    },
+    "business_viability_irreversible": {
+      "touched": false,
+      "owner": "ceo",
+      "basis": "沒有付費、刪除資料或對外發佈。票上的留言是公開的，只引用那張票自己的句子與對照表。"
+    }
+  },
+  "ceo_approvals": [
+    {
+      "risk_categories": [],
+      "decision_quote": "",
+      "approved_date": ""
+    }
+  ],
+  "premortem_unknowns": {
+    "author_model": "Anthropic Claude",
+    "reviewer_model": "",
+    "four_roles": {
+      "frontline_opponent": "被擋的人會改到不中為止，而不是改對：換一種說法，或在句子裡加「過渡」。這擋不住，寫在說明檔並各有放行的測試，靠盲審看。",
+      "extreme_edge_tester": "否定句最容易判錯：「承租人端畫面：已有，不改」的「不改」說的是別的動作，要抓；「承租人不登入」不抓。兩個方向都有測試。另外拿整個 dev 當成新增來跑，63 筆逐筆看過，都是還沒清掉的舊說法。",
+      "system_reality_checker": "併入前開的 PR 不得變紅。用開 PR 的時間判斷，不用編號。交接議題的標籤要連 GitHub 才查得到，所以只在 CI 查。",
+      "business_guardrail_auditor": "repo 公開，票是外部輸入。本文不拼進任何指令，留言裡的引用包在行內程式碼，不會觸發提及或連結；不帶出那張票以外的資料。"
+    },
+    "top_unknowns": [
+      {
+        "concrete_case": "線索是看著 57 件案例寫的。保留組 39 件量到誤報 1 筆，沒有大量誤中；但除了已經改掉的 S34，保留組裡沒有兩位標註者都同意的相反句子，所以抓不抓得到新的相反，還是不知道。已知一個可能：#1629 做免登入連結頁時，若把新檔放在承租人端的舊資料夾會被擋。",
+        "consequence_if_ignored": "誤報多，做事的人會學會繞過去，檢查就沒用了。",
+        "options_ab_and_recommendation": "A（採用）：保留組只量不調，不宣稱抓得到多少；之後每次真的有相反的內容漏掉，就把那一件加進量測。被誤擋時走三條出路，新頁放別的資料夾或縮小那條線索。B：用調整組的數字當準度，會偏樂觀。"
+      },
+      {
+        "concrete_case": "對照表現在 100 條，有線索、會擋的只有 9 條，其餘 91 條不會擋。",
+        "consequence_if_ignored": "以為 100 條都有人守，沒守到的照樣做錯。",
+        "options_ab_and_recommendation": "A（採用）：說明檔寫明是哪 9 條，出錯一次就補一條線索並加進量測。B：一次替全部條目寫線索，沒有真案例可以量，誤報會很多。"
+      },
+      {
+        "concrete_case": "對照表寫錯或過時。已經發生：S34 原本記成「不放現值」，使用者 2026-12-28 說可以填。線索要是還留著，就會擋下對的東西。",
+        "consequence_if_ignored": "程式會很有把握地擋下對的東西。",
+        "options_ab_and_recommendation": "A（採用）：訊息印出那一條的原話、日期與種類，看得出是原話還是主控解讀；作廢的，與轉述又查不到出處留言的，都不比對；改條目內容時一起看線索，S34 的已拿掉。B：只印編號，看的人不會去查。"
+      }
+    ],
+    "premortem_reviewed_by_other_model": false,
+    "premortem_review_summary": ""
+  }
+}

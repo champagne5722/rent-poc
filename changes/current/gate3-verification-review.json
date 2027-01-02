@@ -1,0 +1,128 @@
+{
+  "change_id": "RENT-1797-DECISION-DOOR",
+  "author_model": "Anthropic Claude",
+  "reviewer_model": "",
+  "empirical_evidence": [
+    {
+      "item": "必抓 9 項全中、必不抓 4 項全不中",
+      "status": "verified",
+      "proof_ref": "scripts/ci/decision-door.test.mjs 的「必抓」「必不抓」。輸入是凍結的真 PR、commit 與票；必抓 9 是合成的一行，因為原案沒有留下 commit"
+    },
+    {
+      "item": "量測重跑兩次相同",
+      "status": "verified",
+      "proof_ref": "npm run decisions:bench -- --write 連跑兩次，docs/decisions/bench-result.json 的雜湊相同。CI 每次重跑並比對"
+    },
+    {
+      "item": "調整組每一筆誤報與漏報都有處理",
+      "status": "verified",
+      "proof_ref": "誤報 3、漏報 2，逐筆理由在 bench-result.json 的 handling；沒寫理由測試會失敗"
+    },
+    {
+      "item": "腳本測試",
+      "status": "verified",
+      "proof_ref": "scripts/hooks、scripts/ci、scripts/demo-reset、scripts/workbench 全部測試檔，Node 26.15.1：1513 項，1507 項通過、0 失敗、6 項略過（其中一項要用瀏覽器的測試，改指到容器內建的 Chromium 後重跑才通過）；heavy.test.sh 75 項、scratch-data.test.sh 10 項通過"
+    },
+    {
+      "item": "pg-test.test.sh 的 kill -9 一項",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "雲端容器 79 項失敗這 1 項，和前幾張 PR 在同樣環境的紀錄是同一項；這張沒有改 pg-test 相關檔案。以 CI 為準"
+    },
+    {
+      "item": "至少一位標註者是另一家模型",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "沒有做到。兩位都是 Anthropic Claude，互相看不到，也看不到程式輸出與線索"
+    },
+    {
+      "item": "保留組 15 張 PR 與 15 張票",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "已量：15 張 PR 與 24 張票，全收、沒有挑，線索沒有為它改。命中 1、對 0、誤報 1、漏報 3、標註者不一致 3。漏報 3 筆都是 S34，凍結的對照表還寫「不放現值」，那一條已由 PR 1813 改成可以填。沒有別的相反句子可抓，所以抓不抓得到還不知道"
+    },
+    {
+      "item": "票事件的 workflow 實跑",
+      "status": "unverifiable_honestly_marked",
+      "proof_ref": "要併入預設分支才會觸發。現在只有假 GitHub 的測試與 workflow 檔的靜態檢查"
+    }
+  ],
+  "senior_pm_perspective": "這道檢查只認固定的字，抓得到的是「照舊說法再寫一次」。換了說法、沒有線索的條目、沒記進表的事都抓不到，所以不能拿它當成「沒有違反已定事項」的證明。",
+  "blind_review": {
+    "blind_inputs_only": false,
+    "fake_compliance_checked": false,
+    "drift_findings": [],
+    "raw_verdict": "PENDING",
+    "raw_report_excerpt": ""
+  },
+  "reconciliation_table": [
+    {
+      "ceo_requirement": "工作單：零宣告",
+      "delivered_evidence": "沒有新增任何要填的欄位；dev 上沒有 decision_check，PR 1773 沒有併入",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "工作單：票上的檢查",
+      "delivered_evidence": "程式與測試完成，併入後才能實跑",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "工作單：誤報漏報任何人重跑得到同一份",
+      "delivered_evidence": "輸入、標註與逐筆結果都在 repo",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "工作單：標註者至少一位是另一家模型；保留組各 15 張",
+      "delivered_evidence": "保留組量了（15 張 PR、24 張票）；標註者兩位都是 Anthropic Claude，還缺另一家模型",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "PR 1773 第 1 次審查必改 1：用 PR 編號判斷，併入前開的 PR 會變紅",
+      "delivered_evidence": "改用開 PR 的時間和檢查併入 dev 的時間比；測試包含併入前開、併入後才跑的 PR，只提醒",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PR 1773 第 1 次審查必改 2：文字出現「現值」就要引用 S34",
+      "delivered_evidence": "只看產品檔新增的行；測試、示範資料、註解與否定句不算；S34 已改成可以填現值，線索拿掉。線索改成問「相反嗎」，不是「談到嗎」",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PR 1773 第 1 次審查必改 3：四關檢查沒過",
+      "delivered_evidence": "審查與核准欄要由另一家模型與使用者填，這張同樣還沒過",
+      "status": "honestly_limited"
+    },
+    {
+      "ceo_requirement": "PR 1773 事前驗屍必改 1：既有 PR 的界線",
+      "delivered_evidence": "同第 1 次審查必改 1",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PR 1773 事前驗屍必改 2：漏列誤中的日常風險",
+      "delivered_evidence": "寫進第 1 關的未知；量測列出每一筆誤報",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PR 1773 事前驗屍必改 3：照抄別張的宣告也能過",
+      "delivered_evidence": "沒有宣告可以抄",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PR 1773 事前驗屍必改 4：低估填寫負擔",
+      "delivered_evidence": "沒有要填的欄位；剩下的負擔是誤報，數字寫在第 1 關",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PR 1773 第 2 次審查（主控轉述）：空宣告與部分格式的照抄擋不住",
+      "delivered_evidence": "整個宣告機制拿掉，擋不擋只看新寫的內容",
+      "status": "pass"
+    },
+    {
+      "ceo_requirement": "PR 1773 第 2 次審查（主控轉述）：誤報漏報的總數無法重現",
+      "delivered_evidence": "案例、標註、程式結果都凍結在 repo，CI 重跑比對",
+      "status": "pass"
+    }
+  ],
+  "indirect_design_metrics": {
+    "ceo_spot_check_status": "pending",
+    "ceo_spot_check_bugs_found": null,
+    "ceo_decision_rounds": null,
+    "design_items_mapped_to_goal_ratio": 1
+  }
+}

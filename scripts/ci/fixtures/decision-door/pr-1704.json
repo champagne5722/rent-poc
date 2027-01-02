@@ -1,0 +1,92 @@
+{
+ "kind": "pr",
+ "number": 1704,
+ "group": "tune",
+ "merged_at": "2026-12-27T15:47:51Z",
+ "range": {
+  "base": "b322ece506ff955689d25c1defe6a1387fccdcbf",
+  "head": "8045be8326df6dc512a7b57a8756557c9d3324f5"
+ },
+ "title": "#1699 屋主申請頁：沒選租賃單位時，「送出申請」停用要寫原因（四關兩段盲審試跑）",
+ "body": "Closes #1699\n\n本草稿 PR 為個人 Claude 雲端（`session_01N2EvWWjhNdkE1p3p3JJB7X`）執行之第 1 段規格與事前驗屍建檔（未改動任何 `src/` 或 `db/` 程式碼），待獨立 Gemini 完成第 1 段審查後再派個人 Claude 雲端執行第 2 段實作。",
+ "handoff_issue": 1699,
+ "added": [
+  {
+   "file": "src/app/api/mandate-requests/link/[code]/claim/route.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [26, " * 錯誤：401 未登入。404 連結無效（格式錯誤、查無此碼、已過期、已送出、已收回、已被別的組織綁定、業者開自己發出的連結，回應逐位元相同）。"],
+    [27, " * 403 僅限平台組織或非組織身分，以及唯讀成員。409 帳號有多個身分，要先切換成屋主身分。400 沒填屋主名稱或名稱格式不合。"]
+   ]
+  },
+  {
+   "file": "src/components/mandate-requests/flow/useOwnerRequestFlow.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [28, "  /** 收回、結束、送出，以及對告知表態（同意或不同意）開始時呼叫：畫面清掉先前的成功與失敗提示，舊的提示不會和新的結果同時出現。 */"],
+    [101, "  const submitState = ownerSubmitState({ step, pickedCount: pickedUnits.length, noticePhase, optionsLoading });"]
+   ]
+  },
+  {
+   "file": "src/components/mandate-requests/official/OwnerRequestScreen.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [275, "            {backfill === 'ask' && <PrincipalNoticePanel mode=\"backfill\" requestId={request.id} requestStatus={request.status} canConsent={canConsent} initial={initialNotice} onRecorded={() => void refreshRequest()} onStart={notify.start} />}"],
+    [404, "          {submitState.showNotice && <PrincipalNoticePanel mode=\"submit\" requestId={request.id} canConsent={canConsent} reloadKey={noticeReload} initial={initialNotice} onPhaseChange={setNoticePhase} onStart={notify.start} />}"]
+   ]
+  },
+  {
+   "file": "src/components/mandate-requests/official/PrincipalNoticePanel.tsx",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [48, "  /** 按下「同意」或「不同意」、送出之前呼叫：父層清掉標題下方先前的提示。告知載入造成的階段改變不呼叫。 */"],
+    [49, "  onStart?: () => void;"],
+    [55, "export default function PrincipalNoticePanel({ requestId, mode, canConsent, requestStatus = 'pending_owner', reloadKey = 0, initial, onPhaseChange, onRecorded, onStart }: PrincipalNoticePanelProps) {"],
+    [91, "            onStart?.();"]
+   ]
+  },
+  {
+   "file": "src/lib/mandate-requests/owner-steps.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [232, "/** 物件已成立、已同意告知，只差沒選租賃單位時，「送出申請」停用的原因（#1699）。 */"],
+    [233, "export const SUBMIT_PICK_UNIT_HINT = '請先選擇至少一個租賃單位，才能送出申請。';"],
+    [246, " * 到送出那一步，或已選租賃單位時，才顯示告知。說明先寫步驟的原因，再寫告知的原因，最後寫沒選租賃單位。"],
+    [247, " * 租賃單位清單還在載入時（optionsLoading）不寫沒選的原因：預選的單位要等清單載入後才算已選，先寫會閃過錯的說明。按鈕照樣停用。"],
+    [250, "export function ownerSubmitState(input: { step: OwnerRequestStep | null; pickedCount: number; noticePhase: SubmitNoticePhase; optionsLoading?: boolean }): OwnerSubmitState {"],
+    [254, "  const noticeHint = showNotice ? submitNoticeHint(input.noticePhase) : null;"],
+    [255, "  const needsPick = nothingPicked && input.step === 'ready_to_submit' && !input.optionsLoading;"],
+    [259, "    hint: blockedText ?? noticeHint ?? (needsPick ? SUBMIT_PICK_UNIT_HINT : null),"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/pages.ts",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [737, "    flow('能送出，告知已同意，沒選租賃單位', requestFixture({ confirmed_unit_id: null, progress: 'ready_to_submit' }), { options: submittable, ...agreed }),"]
+   ]
+  },
+  {
+   "file": "src/lib/ui-copy/terms.json",
+   "isNew": false,
+   "transitional": false,
+   "lines": [
+    [3186, "    {"],
+    [3187, "      \"text\": \"請先選擇至少一個租賃單位，才能送出申請。\","],
+    [3188, "      \"kind\": \"message\","],
+    [3189, "      \"source\": {"],
+    [3190, "        \"type\": \"code\","],
+    [3191, "        \"file\": \"src/lib/mandate-requests/owner-steps.ts\","],
+    [3192, "        \"symbol\": \"SUBMIT_PICK_UNIT_HINT\""],
+    [3193, "      }"],
+    [3194, "    },"]
+   ]
+  }
+ ]
+}

@@ -142,6 +142,20 @@ function checkGaps(item, umbrella, report) {
   }
 }
 
+/**
+ * 比對用的線索（decision-door.mjs）。
+ * retired：已定要退場的路徑，新增檔案就擋。words：同一句裡同時出現就是相反的字。paths：改到只提醒。
+ */
+function checkTriggers({ triggers }, report) {
+  if (triggers === undefined) return;
+  const { retired = [], paths = [], words = [], ...rest } = isObject(triggers) ? triggers : { bad: true };
+  const texts = (value) => Array.isArray(value) && value.every((entry) => !blank(entry));
+  const filled = (value) => texts(value) && value.length > 0;
+  const group = (value) => filled(value) || (isObject(value) && Object.keys(value).sort().join() === 'all,in' && filled(value.all) && filled(value.in));
+  const valid = Object.keys(rest).length === 0 && texts(retired) && texts(paths) && Array.isArray(words) && words.every(group);
+  if (!valid || retired.length + paths.length + words.length === 0) report('triggers 只能有 retired、paths（路徑開頭的清單）與 words（字的清單，或 { all, in }），不得是空的');
+}
+
 export function checkRegister(data) {
   if (!Array.isArray(data?.items) || data.items.length === 0) return ['對照表沒有任何條目'];
   const problems = [];
@@ -182,6 +196,7 @@ export function checkRegister(data) {
     checkQuotes(item, report);
     checkGaps(item, umbrella, report);
     checkEvidence(item, report);
+    checkTriggers(item, report);
     if (item.status === '作廢' && blank(item.note)) report('作廢的條目必須在 note 寫為什麼');
     for (const entry of list(item.history)) {
       if (!isObject(entry) || !validDate(entry.date) || !HISTORY_FIELDS.includes(entry.field) || blank(entry.reason) || blank(entry.evidence)) {
@@ -388,16 +403,15 @@ export function readBase(ref = process.env.DECISION_BASE || 'origin/dev') {
   } catch {
     return { error: `沒有和 ${ref} 比對：找不到共同祖先（先 git fetch origin dev）` };
   }
-  if (git('ls-tree', '--name-only', commit, REGISTER).trim() === '') return { raw: null };
-  return { raw: git('show', `${commit}:${REGISTER}`) };
+  if (git('ls-tree', '--name-only', commit, REGISTER).trim() === '') return { commit, raw: null };
+  return { commit, raw: git('show', `${commit}:${REGISTER}`) };
 }
 
 function readRepoFile(source) {
   return fileExists(source) ? fs.readFileSync(repoUrl(source), 'utf8') : '';
 }
 
-async function githubJson(path, payload, method = payload ? 'POST' : 'GET') {
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+export async function githubJson(path, payload, method = payload ? 'POST' : 'GET', token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN) {
   const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${path}`, {
     method,
     headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) },

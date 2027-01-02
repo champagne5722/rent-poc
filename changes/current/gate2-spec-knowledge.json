@@ -1,0 +1,78 @@
+{
+  "change_id": "RENT-1797-DECISION-DOOR",
+  "spec_summary": "拿對照表的線索比對 PR 新增的產品內容與票的標題本文；相反時 PR 的 script-tests 失敗、票貼標籤 conflicts-decisions 並留言。量測用凍結的真案例，CI 每次重跑。",
+  "out_of_scope": [
+    "不要任何人填宣告，不設「這次例外」",
+    "不掃 repo 現有的舊內容（工作單 B）",
+    "不檢查原型與報告",
+    "不用模型判斷語意",
+    "不改 project-gate.json 與共用四關引擎"
+  ],
+  "system_impact_table": [
+    {
+      "module": "scripts/ci/decision-door*.mjs 與 fixtures/decision-door/",
+      "status": "modify",
+      "conflict_notes": "新增的檔。比對、票的同步、量測與凍結的案例。"
+    },
+    {
+      "module": ".github/workflows/decision-door.yml",
+      "status": "modify",
+      "conflict_notes": "新增的檔。票開立與編輯時跑，只取預設分支。"
+    },
+    {
+      "module": ".github/workflows/gates.yml",
+      "status": "modify",
+      "conflict_notes": "script-tests 加 issues: read 與查標籤用的 token。沒有動共用引擎的版本。"
+    },
+    {
+      "module": "docs/decisions/register.json",
+      "status": "modify",
+      "conflict_notes": "24 條加 triggers，決定的內容、狀態與缺口沒有改。"
+    },
+    {
+      "module": "scripts/ci/decision-register.mjs",
+      "status": "modify",
+      "conflict_notes": "多檢查 triggers 的格式，匯出讀 GitHub 的函式。"
+    },
+    {
+      "module": "AGENTS.md、docs/decisions/README.md、docs/agents/triage-labels.md、package.json",
+      "status": "modify",
+      "conflict_notes": "說明、新標籤與 decisions:bench 指令。"
+    },
+    {
+      "module": "src、db",
+      "status": "unaffected",
+      "conflict_notes": "產品程式不改。"
+    },
+    {
+      "module": "project-gate.json 與共用四關引擎",
+      "status": "unaffected",
+      "conflict_notes": "不改。"
+    }
+  ],
+  "knowledge_citations": [
+    {
+      "rule_id": "DESIGN-SSOT-01",
+      "file_path": "DESIGN.md",
+      "recorded_sha256": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8"
+    },
+    {
+      "rule_id": "UI-BOUNDARY-01",
+      "file_path": "docs/agents/ui.md",
+      "recorded_sha256": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439"
+    },
+    {
+      "rule_id": "GLOSSARY-TERMS-01",
+      "file_path": "GLOSSARY.md",
+      "recorded_sha256": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+    }
+  ],
+  "p1_p2_knowledge_baseline": {
+    "DESIGN.md": "ace70d5e7355d7eab6f7f327aec00b53267783c32142c5db2b3c05846f79a0e8",
+    "docs/agents/ui.md": "3e11216c74af0d875eec9b0bd5e2d1ac5022782270419b8c92637975233ea439",
+    "GLOSSARY.md": "31d58666a85e8351e7b14dce492547359e2043b0116b769ca441849ca10ed6fb"
+  },
+  "triggers_external_benchmark": false,
+  "skip_reason": "內部的檢查程式，沒有新的產品模組或流程。",
+  "external_benchmark": null
+}

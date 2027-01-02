@@ -24,6 +24,10 @@
 - `Improvement`、`Feature`：Linear 原有的類型標籤。
 - `wayfinder:map`、`wayfinder:research`、`wayfinder:prototype`、`wayfinder:grilling`、`wayfinder:task`：wayfinder 地圖與子票。
 
+## 開工前對表的標籤
+
+- `conflicts-decisions`：票上有句子和已定事項相反。由程式貼與拿掉，不要手動改；帶著它的票不得派工。做法見 `docs/decisions/README.md` 的「開工前對表」。
+
 ## 豁免標籤
 
 - `small-fix`：PR 的標籤，豁免 CI 工作 `skill-flow-spec-audit` 的規格與決定查核（#1110）。小修正不必先寫規格。加上標籤後，下一次 push 或重新執行工作時生效。

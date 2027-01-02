@@ -1,0 +1,14 @@
+{
+ "kind": "pr",
+ "number": 1840,
+ "group": "holdout",
+ "merged_at": "2027-01-02T00:53:33Z",
+ "range": {
+  "base": "cfb597db833d795b6256ff2aeecdbdc2b9081ae5",
+  "head": "d7921b12cb18cf2342b9386ec7edadde84445944"
+ },
+ "title": "修一支時好時壞的測試：不再看機器快慢（worktree-sweep）",
+ "body": "CI 偶爾會被同一支測試擋住，和當次改的東西無關。原因是它真的去跑 git，又只給 40 毫秒。改成用假的 git 與可控的時鐘，不再看機器快慢。\n\n## 對應規格\n\n- 規格：#1841。沒有產品規格，這是測試修正。第一次擋到 PR 1835，第二次擋到 PR 1800。\n\n## 改了什麼\n\n- 只改 `scripts/hooks/worktree-sweep.test.mjs`，正式程式沒有動，也沒有加長逾時或重試。\n- 兩支用 40 毫秒跑真 git 的測試改用替身；多驗「剩餘時間越來越少時，逾時也跟著變小」與「時間用完就停」。\n\n## 建置與審查\n\n- 建置者：Google gemini-4-neon\n- 獨立盲審者：Claude Opus 5.6，PASS，必改 0 條\n\n## 證據對照\n\n| 完成聲明 | 證據 |\n| --- | --- |\n| 不再偶發失敗 | 建置者連跑 30 次、兩個忙碌程序下 10 次，全過 |\n| 該抓的錯照樣抓得到 | 主控在另一份副本重做兩種改壞：逾時不扣剩餘時間，紅 2 支；時間用完照跑，紅 1 支 |\n| 整個測試檔 | 主控重跑 49 項全過 |\n\n## 缺口聲明\n\n- 缺口：同檔還有幾支用真 git 配 5 到 6 秒預算的測試，機器極慢時仍可能誤紅，這次沒改。\n- 缺口：行程查詢本身用完時間後，程式仍會用 1 毫秒逾時再跑一次 `git status`。這是原本的行為，沒有測試。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+ "handoff_issue": null,
+ "added": []
+}

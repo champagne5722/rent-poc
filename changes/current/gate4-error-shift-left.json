@@ -1,0 +1,17 @@
+{
+  "change_id": "RENT-1797-DECISION-DOOR",
+  "no_errors_confirmed": false,
+  "errors": [
+    {
+      "id": "PE-RENT-1797",
+      "trigger_condition": "使用者已經改對的事，後來的票、規格或程式又照舊說法寫（例如承租人登入、登錄問租金、屋主看得到承租人聯絡方式）",
+      "root_cause": "已定事項有表，但沒有一道檢查拿新寫的內容去對；前一版（PR 1773）要人自己宣告碰到哪幾條，漏看的人一樣會漏填",
+      "category": "P3",
+      "occurrence_count": 9,
+      "high_loss": false,
+      "upgraded_to_check": true,
+      "new_check_or_test_ref": "scripts/ci/decision-door.test.mjs",
+      "check_scope": "只擋 9 條有線索的已定事項，而且只認固定的字。換說法、沒有線索的條目、原型與報告都抓不到，清單在 docs/decisions/README.md「擋不住的」。"
+    }
+  ]
+}

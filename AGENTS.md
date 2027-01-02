@@ -40,6 +40,8 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 寫規格、拆票、交件之前，必須先對已定事項對照表 `docs/decisions/register.json`；怎麼讀、怎麼更新見 `docs/decisions/README.md`。
 
+票與 PR 新寫的內容由程式自動比對，不必填任何東西。和已定事項相反時，票會被貼上標籤 `conflicts-decisions` 並留言指出哪一句違反哪一條，PR 的 `script-tests` 會失敗。帶著這個標籤的票不得派工、不得開工。三條出路與擋不住的清單見同一份 README 的「開工前對表」。
+
 ### 用到時才讀
 
 - 合併、併入 `dev` 之前：`docs/agents/practices.md` 的「成果併入 `dev`」。

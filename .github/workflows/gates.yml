@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      issues: read # 只用來看交接議題有沒有標籤 conflicts-decisions
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,3 +32,4 @@ jobs:
         run: npm run test:scripts
         env:
           CI: "true"
+          DECISION_DOOR_TOKEN: ${{ github.token }}
