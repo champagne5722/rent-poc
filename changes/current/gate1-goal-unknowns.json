@@ -26,20 +26,20 @@
     "restated_problem": "讓 scripts/workbench/ 的走查解析與狀態計算支援讀取「例子對照」表：證據 type 為 demo_walk 且 check 寫「… › 例子 <編號>」時，以例子編號查表；「通過」算過（仍受換版過期規則約束），「失敗」算沒過，「只做到一部分」與「沒有執行」都不算通過；舊的步驟寫法照舊可用，讀不到表時回報讀不到。",
     "conversation_alignment_confirmed": true,
     "unasked_assumptions_treated_as_decided": [],
-    "conversation_alignment_basis": "依據議題 #1843 規格與使用者 2026-12-28 已定案決定：進度＝使用者的需求完成了幾件，有證據才算。"
+    "conversation_alignment_basis": "依據議題 #1843 規格與使用者 2026-12-28 已定案決定：進度＝使用者的需求完成了幾件，有證據才算。使用者沒有看過這張；同日的合併授權：個人專案沒有風險的由主控直接處理、完成後告知。第 3 關的決策回合數填 1，指的是這一次授權。"
   },
   "risk_classification": {
     "technical_feasibility": {
       "assessed": true,
       "hurts_core_or_irreversible_schema": false,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "Claude Opus 5.6",
       "basis": "只改 scripts/workbench/ 的解析與狀態判定、測試與 docs/deployment.md，不碰 src/、db/ 與 migration，完全可還原。"
     },
     "routine_usability": {
       "assessed": true,
       "owner": "bot",
-      "reviewer_model": "",
+      "reviewer_model": "Claude Opus 5.6",
       "basis": "產品與看板版面不變，僅讓走查例子對照的結果正確反映在既有狀態上。"
     },
     "new_flow_usability": {
@@ -61,9 +61,9 @@
   "ceo_approvals": [],
   "premortem_unknowns": {
     "author_model": "Google gemini-4-neon",
-    "reviewer_model": "",
+    "reviewer_model": "Claude Opus 5.6",
     "four_roles": {
-      "frontline_opponent": "（作者自審）若把「只做到一部分」映成 status.mjs 內部的 partial，當需求清單寫了 coverage=complete 時會被 okay 條件誤判為通過，必須明確映成不通過的 unverified。",
+      "frontline_opponent": "（作者自審）若把「只做到一部分」映成 status.mjs 內部的 partial，當需求清單寫了 coverage=complete 時會被 okay 條件誤判為通過，所以另外帶記號，落在「做一部分」，不算通過也不算差走一次。",
       "extreme_edge_tester": "（作者自審）舊版走查紀錄可能沒有「例子對照」區段，或同一份紀錄其他區段出現類似表格格式；切段只讀「### 例子對照」到下一個「### 」之間，無表時回報讀不到且不崩潰。",
       "system_reality_checker": "（作者自審）gh run view --log 與 GitHub API job logs 的每行前綴格式不同，readWalk 讀的是 job logs（時間戳直接開頭），必須以真實 job logs 驗證解析結果。",
       "business_guardrail_auditor": "（作者自審）測試樣本取自公開執行 53260060464，必須逐行確認不含個資、連結、截圖路徑或本機路徑。"
@@ -80,17 +80,12 @@
         "options_ab_and_recommendation": "A（建議）：將「只做到一部分」映成帶 incomplete 標記與第三欄原因的 partial，覆寫 coverage=complete 不讓它變 pass，整件事落在「做一部分」（half）並在說明與查驗結果顯示走查原因；「沒有執行」維持 unverified。B：全部映成 unverified。"
       },
       {
-        "concrete_case": "舊的走查紀錄沒有「例子對照」表，或需求清單仍混用舊的步驟名稱，或紀錄中編號重複／出現第二張表",
-        "consequence_if_ignored": "舊資料無法產生看板、讀不到表時誤判為通過，或重複列互相覆蓋把失敗蓋成通過",
-        "options_ab_and_recommendation": "A（建議）：保留 parseWalk 與步驟比對路徑；無表時回傳 unverified（at: null）顯示讀不到；多張表或同編號重複時依嚴重度取較差結果。B：只取第一張表或最後一列。"
-      },
-      {
         "concrete_case": "示範站換版後相關檔案已改動，但例子對照表仍沿用舊版走查的「通過」",
         "consequence_if_ignored": "程式改動後未重走卻繼續顯示通過",
         "options_ab_and_recommendation": "A（建議）：例子對照查到 pass 後沿用原本的 isStale(walk.sha, cap.watch, facts) 判斷過期。B：略過過期檢查。"
       }
     ],
-    "premortem_reviewed_by_other_model": false,
-    "premortem_review_summary": ""
+    "premortem_reviewed_by_other_model": true,
+    "premortem_review_summary": "第一次審查指出漏了「失敗的那一次讀不到」與「缺口被說成做好了」，補上並修好後通過。審查在實作之後做，不是開工前。原文：https://github.com/champagne5722/rent-poc/pull/1844#issuecomment-8305096907"
   }
 }
