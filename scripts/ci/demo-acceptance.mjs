@@ -13,7 +13,7 @@ import { chromium } from '@playwright/test';
 import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
-import { registerLeaseChecks, sendOnScreen } from './demo-acceptance-lifecycle.mjs';
+import { registerLeaseChecks, sendOnScreen, UNCOVERED_LEASE_EXAMPLES } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadOfficialExpected, visitPage } from './demo-acceptance-design-system.mjs';
 import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
 import { homeContentFlow, landingCheckName, landingOutcome, loadLandingPaths, settledPath } from './demo-acceptance-landing.mjs';
@@ -389,7 +389,7 @@ await check('前台租屋頁：示範照片都載得到', async () => {
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();
 
-const summary = `${renderSummary(results, ORIGIN)}${refillLines(remaining, { allowed: REFILL_ALLOWED }).join('\n')}\n`;
+const summary = `${renderSummary(results, ORIGIN, { uncoveredCount: UNCOVERED_LEASE_EXAMPLES.length })}${refillLines(remaining, { allowed: REFILL_ALLOWED }).join('\n')}\n`;
 // 低於下限時通知 ci-deploy 的 refill 工作啟動一次補資料。這裡只寫一個 true 或 false，啟動的動作不在這支腳本裡（沒有 GitHub 權限）。
 // 「這次沒驗」不算失敗，結束碼 0（#1445）
 const { exitCode, refill } = acceptanceOutcome(results, remaining, { allowed: REFILL_ALLOWED });

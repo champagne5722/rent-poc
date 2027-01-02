@@ -696,6 +696,15 @@ test('renderSummary：總結句分開寫通過、失敗、這次沒驗；有沒�
   assert.match(mixed, /失敗項目：\n- 地圖/);
 });
 
+test('renderSummary：帶 uncoveredCount 時另印一行「這次沒涵蓋」數量，避免把全部通過讀成全部例子都做得到', () => {
+  const okOnly = [{ name: '登入', ok: true, detail: '', ms: 500 }];
+  const withGap = renderSummary(okOnly, 'o', { uncoveredCount: 8 });
+  assert.match(withGap, /結果：全部通過（1 項）/);
+  assert.match(withGap, /這次沒涵蓋：另有 8 個例子未完整涵蓋.*全部通過不代表全部例子都做得到/);
+  const noGap = renderSummary(okOnly, 'o');
+  assert.doesNotMatch(noGap, /這次沒涵蓋/);
+});
+
 test('acceptanceOutcome：只有「這次沒驗」而沒有失敗時結束碼 0（自動部署不回報失敗），也不啟動補示範資料；有失敗時照舊', () => {
   const unverifiedOnly = [{ name: 'a', ok: true }, { name: 'b', ok: false, unverified: true }];
   assert.deepEqual(acceptanceOutcome(unverifiedOnly, {}, { allowed: true }), { exitCode: 0, refill: false });

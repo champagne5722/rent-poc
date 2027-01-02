@@ -96,8 +96,8 @@ export function unverifiedItems(results) {
 const cell = (text) => String(text).replaceAll('|', '\\|');
 const verdict = (r) => (r.unverified ? '這次沒驗' : r.skipNote ? '略過' : r.ok ? '通過' : r.skipped ? '略過' : '失敗');
 
-/** workflow 的步驟摘要（Markdown）。總結句分開寫通過、失敗、這次沒驗；有沒驗或失敗時不寫「全部通過」。 */
-export function renderSummary(results, origin) {
+/** workflow 的步驟摘要（Markdown）。總結句分開寫通過、失敗、這次沒驗；有沒驗或失敗時不寫「全部通過」。uncoveredCount > 0 時另印「這次沒涵蓋」數量。 */
+export function renderSummary(results, origin, { uncoveredCount = 0 } = {}) {
   const failed = results.filter((r) => !r.ok && !r.unverified);
   const unverified = results.filter((r) => r.unverified);
   const passed = results.filter((r) => r.ok);
@@ -109,6 +109,7 @@ export function renderSummary(results, origin) {
     failed.length === 0 && unverified.length === 0
       ? `結果：全部通過（${results.length} 項）`
       : `結果：通過 ${passed.length} 項，失敗 ${failed.length} 項，這次沒驗 ${unverified.length} 項。${failed.length > 0 ? '部署不回滾' : '「這次沒驗」不算失敗'}`,
+    ...(uncoveredCount > 0 ? [`這次沒涵蓋：另有 ${uncoveredCount} 個例子未完整涵蓋（逐條與票號見 docs/deployment.md「部署後驗收」），全部通過不代表全部例子都做得到。`] : []),
     '',
     '| 項目 | 結果 | 秒數 | 說明 |',
     '| -- | -- | -- | -- |',

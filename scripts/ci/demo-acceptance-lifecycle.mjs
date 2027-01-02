@@ -212,16 +212,56 @@ export function periodRow(cells) {
   return { key: String(cells[0]).trim(), start, end, amount: parseMoney(cells[3]), allocated: parseMoney(cells[4]), outstanding: parseMoney(cells[5]), status: String(cells[6]).trim() };
 }
 
-/** 合約的租期、租金對到畫面上的應收期別：首尾相接蓋滿整個租期、整月的期別是月租。回傳第一個不符的說明，都對就回 null。 */
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const isLeapYear = (year) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+export function daysInMonth(year, month) {
+  if (month === 2) return isLeapYear(year) ? 29 : 28;
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+/** 與 src/lib/receivables/periods.ts 的 prorate 相同：月租乘日數除以該月日數，半數進位到元。 */
+export function prorateRent(monthlyRent, days, monthDays) {
+  if (days === monthDays) return monthlyRent;
+  return Math.floor((2 * monthlyRent * days + monthDays) / (2 * monthDays));
+}
+function parseYmd(date) {
+  const m = DATE_RE.exec(String(date ?? ''));
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
+  return { year, month, day };
+}
+
+/** 合約的租期、租金對到畫面上的應收期別：單一曆月切分、首尾相接蓋滿整個租期、整月是月租、不足月照日數比例。回傳第一個不符的說明，都對就回 null。 */
 export function periodMismatch(periods, { startDate, endDate, rent }) {
   if (periods.length === 0) return '沒有任何應收期別';
   if (periods[0].start !== startDate) return `第一期從 ${periods[0].start} 開始，租期從 ${startDate} 開始`;
   if (periods.at(-1).end !== endDate) return `最後一期到 ${periods.at(-1).end}，租期到 ${endDate}`;
-  for (let i = 1; i < periods.length; i += 1) {
-    if (periods[i].start !== addDays(periods[i - 1].end, 1)) return `${periods[i].key} 沒有接著上一期`;
+  for (let i = 0; i < periods.length; i += 1) {
+    const p = periods[i];
+    const start = parseYmd(p.start);
+    const end = parseYmd(p.end);
+    if (!start || !end) return `${p.key} 的起訖日期格式不合法（${p.start} 至 ${p.end}）`;
+    if (p.start > p.end) return `${p.key} 起日 ${p.start} 晚於迄日 ${p.end}`;
+    const startYm = p.start.slice(0, 7);
+    const endYm = p.end.slice(0, 7);
+    if (startYm !== endYm) return `${p.key} 跨越不同月份（${p.start} 至 ${p.end}）`;
+    if (p.key !== startYm) return `${p.key} 期別與涵蓋日期 ${p.start} 至 ${p.end} 不符`;
+    if (i > 0) {
+      if (p.start !== addDays(periods[i - 1].end, 1)) return `${p.key} 沒有接著上一期`;
+      if (p.key === periods[i - 1].key) return `${p.key} 重複切分同一個月`;
+    }
+    const monthDays = daysInMonth(start.year, start.month);
+    const days = end.day - start.day + 1;
+    const expected = prorateRent(rent, days, monthDays);
+    if (p.amount !== expected) {
+      return days === monthDays
+        ? `${p.key} 應收 ${money(p.amount)}，月租是 ${money(rent)}`
+        : `${p.key}（${days}/${monthDays} 天）應收 ${money(p.amount)}，依比例應為 ${money(expected)}`;
+    }
   }
-  const wrong = periods.slice(1, -1).find((p) => p.amount !== rent);
-  return wrong ? `${wrong.key} 應收 ${money(wrong.amount)}，月租是 ${money(rent)}` : null;
+  return null;
 }
 
 /**
@@ -423,8 +463,8 @@ export async function repairFlow({ page, api, caseId, contractId, poll }) {
 
 // ---- 收租與押金（F06-C04） ----
 
-/** 在帳務頁籤按「登錄收租」填一筆。回傳時畫面已顯示已登錄收租。 */
-async function registerReceipt(page, { amount, deposit = false }) {
+/** 在帳務頁籤按「登錄收租」填一筆。等這次 POST 完成且對話框關閉，避免匹配前一筆殘留的「已登錄收租」提示。 */
+async function registerReceipt(page, caseId, { amount, deposit = false }) {
   await page.getByRole('button', exact(UI.ledger.open)).click({ timeout: 20_000 });
   const dialog = page.getByRole('dialog');
   if (deposit) await dialog.getByLabel(UI.ledger.purpose).selectOption({ label: UI.ledger.purposeDeposit });
@@ -433,19 +473,28 @@ async function registerReceipt(page, { amount, deposit = false }) {
   const account = dialog.getByLabel(UI.ledger.account);
   if ((await account.inputValue()) === '') await account.selectOption({ index: 1 });
   await dialog.getByRole('button', exact(UI.ledger.submit)).click();
-  await page.getByRole('alertdialog').getByRole('button', exact(UI.ledger.confirm)).click();
-  // 押金的帳戶持有人和出租人不同時，多一個確認視窗
-  const done = page.getByText(UI.ledger.done).first();
-  const holder = page.getByRole('alertdialog').getByRole('button', exact(UI.ledger.holderConfirm));
-  await done.or(holder).first().waitFor({ timeout: 20_000 });
-  if (await holder.isVisible()) await holder.click();
-  await done.waitFor({ timeout: 20_000 });
+  const isReceiptPost = (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/cases/${caseId}/receipts`;
+  const [firstRes] = await Promise.all([
+    page.waitForResponse(isReceiptPost, { timeout: 20_000 }),
+    page.getByRole('alertdialog').getByRole('button', exact(UI.ledger.confirm)).click(),
+  ]);
+  // 押金的帳戶持有人和出租人不同時，後端回 409 holder_ack_required，多一個確認視窗
+  if (firstRes.status() === 409 && (await firstRes.json().catch(() => null))?.code === 'holder_ack_required') {
+    const holder = page.getByRole('alertdialog').getByRole('button', exact(UI.ledger.holderConfirm));
+    await holder.waitFor({ timeout: 20_000 });
+    await Promise.all([
+      page.waitForResponse(isReceiptPost, { timeout: 20_000 }),
+      holder.click(),
+    ]);
+  }
+  await dialog.waitFor({ state: 'detached', timeout: 20_000 });
+  await page.getByText(UI.ledger.done).first().waitFor({ timeout: 20_000 });
 }
 
 const describePeriod = (p) => `${p.key} ${p.status}，差 ${money(p.outstanding)}`;
 
 /**
- * 收租登錄：先登錄押金（只算押金，不沖租金），入帳日填明天被擋下，再分兩次登錄租金，每次在畫面讀回哪幾期沒收足。
+ * 收租登錄：先登錄押金（只算押金，不沖租金），入帳日填未來日期被擋下，再分兩次登錄租金，每次在畫面讀回哪幾期沒收足。
  */
 export async function receiptFlow({ page, api, caseId, today }) {
   await api.ensureAccount();
@@ -453,7 +502,7 @@ export async function receiptFlow({ page, api, caseId, today }) {
   const before = await readPeriods(page);
   const { agreed } = await readDeposit(page);
 
-  await registerReceipt(page, { amount: agreed, deposit: true });
+  await registerReceipt(page, caseId, { amount: agreed, deposit: true });
   await waitUntil(async () => (await readDeposit(page)).short === UI.ledger.depositFull, () => '登錄押金後，押金區塊沒有顯示已收足');
   must((await readDeposit(page)).received === agreed, '押金累計已收和登錄的金額不同');
   const afterDeposit = await readPeriods(page);
@@ -463,26 +512,28 @@ export async function receiptFlow({ page, api, caseId, today }) {
   await page.getByRole('button', exact(UI.ledger.open)).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(UI.ledger.amount).fill('1000');
-  await dialog.getByLabel(UI.ledger.valueDate).fill(addDays(today, 1));
+  // 讀表單預填日並加 2 天，避免跨台北午夜 00:00 競態造成「今天 + 1」變成新一天
+  const prefilledDate = (await dialog.getByLabel(UI.ledger.valueDate).inputValue()) || today;
+  await dialog.getByLabel(UI.ledger.valueDate).fill(addDays(prefilledDate, 2));
   await dialog.getByRole('button', exact(UI.ledger.submit)).click();
   await dialog.getByText(UI.ledger.futureDate).first().waitFor({ timeout: 10_000 }).catch(() => {
-    throw new Error('入帳日填明天沒有被擋下');
+    throw new Error('入帳日填未來日期沒有被擋下');
   });
-  must((await page.getByRole('alertdialog').count()) === 0, '入帳日填明天仍跳出確認視窗');
+  must((await page.getByRole('alertdialog').count()) === 0, '入帳日填未來日期仍跳出確認視窗');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached', timeout: 10_000 });
-  must((await receiptCount(page)) === 1, '入帳日填明天後，入帳紀錄多了一筆');
+  must((await receiptCount(page)) === 1, '入帳日填未來日期後，入帳紀錄多了一筆');
 
   const [p1, p2] = before;
   const plan = partialReceipts(p1.amount, p2.amount);
-  await registerReceipt(page, { amount: plan.a });
+  await registerReceipt(page, caseId, { amount: plan.a });
   let now;
   await waitUntil(
     async () => ((now = await readPeriods(page)), now[0].status === UI.ledger.partial && now[0].outstanding === plan.firstShort),
     () => `收 ${money(plan.a)} 後第一期必須部分入帳、差 ${money(plan.firstShort)}，畫面是 ${describePeriod(now[0])}`,
   );
   must(now.slice(1).every((p) => p.status === UI.ledger.unpaid), '第一筆租金沖到第一期以外');
-  await registerReceipt(page, { amount: plan.b });
+  await registerReceipt(page, caseId, { amount: plan.b });
   await waitUntil(
     async () => ((now = await readPeriods(page)), now[0].status === UI.ledger.paid && now[1].status === UI.ledger.partial && now[1].allocated === plan.secondPaid && now[1].outstanding === plan.secondShort),
     () => `再收 ${money(plan.b)} 後第一期必須收足、第二期收 ${money(plan.secondPaid)} 差 ${money(plan.secondShort)}，畫面是 ${describePeriod(now[0])}；${describePeriod(now[1])}`,
@@ -583,12 +634,19 @@ export async function cancelPeriodsFlow({ page, caseId, today, journey }) {
   return { detail: `終止日 ${journey.terminationDate} 之後的 ${after.filter((p) => p.status === UI.ledger.cancelled).length} 期已取消，終止日所在期別金額不變` };
 }
 
-/** 終止日之後才開始的期別已取消；其他期別沒取消、金額不變。回傳第一個不符的說明。 */
+const VALID_KEPT_STATUSES = new Set([UI.ledger.unpaid, UI.ledger.partial, UI.ledger.paid]);
+
+/** 終止日之後才開始的期別已取消；其他期別沒取消、狀態與先前相同且屬合法的未取消狀態、金額不變。回傳第一個不符的說明。 */
 export function periodsAfterCancel(before, after, terminationDate) {
   if (before.length !== after.length) return `期數從 ${before.length} 變成 ${after.length}`;
   for (let i = 0; i < after.length; i += 1) {
+    const shouldCancel = before[i].start > terminationDate;
     const cancelled = after[i].status === UI.ledger.cancelled;
-    if (cancelled !== before[i].start > terminationDate) return `${after[i].key}（${after[i].start} 起）狀態是「${after[i].status}」`;
+    if (cancelled !== shouldCancel) return `${after[i].key}（${after[i].start} 起）狀態是「${after[i].status}」`;
+    if (!shouldCancel) {
+      if (after[i].status !== before[i].status) return `${after[i].key} 保留期別狀態從「${before[i].status}」變成「${after[i].status}」`;
+      if (!VALID_KEPT_STATUSES.has(after[i].status)) return `${after[i].key} 保留期別狀態不是合法的未取消狀態：「${after[i].status}」`;
+    }
     if (after[i].amount !== before[i].amount) return `${after[i].key} 應收金額從 ${money(before[i].amount)} 變成 ${money(after[i].amount)}`;
   }
   return null;
@@ -600,7 +658,7 @@ export async function prepaidFlow({ page, caseId }) {
   await openTab(page, caseId, UI.tabs.billing);
   const before = (await readPeriods(page)).filter((p) => p.status !== UI.ledger.cancelled);
   const due = before.reduce((sum, p) => sum + p.outstanding, 0);
-  await registerReceipt(page, { amount: due + extra });
+  await registerReceipt(page, caseId, { amount: due + extra });
   await waitUntil(
     async () => (await readPeriods(page)).filter((p) => p.status !== UI.ledger.cancelled).every((p) => p.status === UI.ledger.paid && p.outstanding === 0),
     () => '登錄超過應收的金額後，還有期別沒收足',
@@ -641,6 +699,8 @@ export async function settleFlow({ page, api, caseId, today, poll }) {
 
 // ---- 登記 ----
 
+export const SEND_ON_SCREEN_CHECK = '點點簽沙盒：簽完到合約生效';
+
 export const CHECKS = {
   pdf: '下載已簽 PDF',
   opened: '案件生命週期：生效後自動建立押金與應收',
@@ -656,10 +716,85 @@ export const CHECKS = {
 };
 
 /**
- * 登記這一段的全部驗收項目。deps：check（runCheck 的包裝）、after（前置項目名稱）、lease()（{ caseId, contractId } 或 null）、
- * ownerPage()、signInAs(email) → page、get(page, path) 與 post(page, path, data) → { status, body }、readFile(path)、isPdf(bytes)。
+ * 租期五件事（F05-C04、F06-C02、F06-C03、F06-C04、F06-C05）這次沒涵蓋或只驗一部分的例子，
+ * 與 docs/deployment.md「部署後驗收」逐條對應；驗收摘要印出這個數量，避免把「全部通過」讀成全部例子都做得到。
  */
-export async function registerLeaseChecks({ check, after, lease, ownerPage, signInAs, get, post, readFile, isPdf }) {
+export const UNCOVERED_LEASE_EXAMPLES = [
+  { id: 'F05-C04 E03', title: '承租人按「沒簽過」，合約變拒簽不生效', partial: false, ticket: null, note: '還沒開票（#1774 僅涵蓋 F05-C03 紙本確認，未涵蓋拒簽）' },
+  { id: 'F06-C04 E03', title: '過了寬限期才把這一期標成逾期', partial: false, ticket: 223, note: '逾期標示尚未實作（國定假日順延見 #1795）' },
+  { id: 'F06-C04 E04', title: '押金登錄超過約定金額被擋下', partial: false, ticket: 1721, note: '超額押金擋下尚未實作' },
+  { id: 'F06-C04 E06', title: '逾期時屋主能記催告，紀錄不能改', partial: false, ticket: 223, note: '催告紀錄尚未實作' },
+  { id: 'F06-C05 E04', title: '點交送出後取消退租要每個人同意', partial: false, ticket: 1602, note: '點交送出後目前仍允許自行取消' },
+  { id: 'F06-C03 E02', title: '提前終止後取消之後的應收，帳只算一次', partial: true, ticket: 1721, note: '只驗未入帳期別取消，未驗預繳租金後提前終止釋出預收租金' },
+  { id: 'F06-C03 E03', title: '提早搬走時租金與押金結清算得對', partial: false, ticket: 1769, note: '結清算式與畫面尚未實作' },
+  { id: 'F06-C03 E04', title: '沒先通知就任意終止最多賠一個月', partial: false, ticket: 1769, note: '任意終止賠償上限計算與畫面尚未實作（通知見 #1603）' },
+];
+
+const fakeJson = (status, body = '{"data":{}}') => (route) => route.fulfill({ status, contentType: 'application/json', body });
+
+/**
+ * 每個流程的「故意弄壞」條件（供本機／CI 故意弄壞執行與單元測試守門共用）：
+ * 每一條流程（畫面送簽＋11 項租期檢查）至少要有一個會讓該項失敗的攔截條件，少一個測試就會紅。
+ * during（選填）：攔截發生的步驟名稱；省略時等同 check。
+ */
+export const LEASE_FAULTS = [
+  { check: SEND_ON_SCREEN_CHECK, what: '送簽請求沒有到伺服器，只回成功', method: 'POST', pattern: /^\/api\/contracts\/[^/]+\/send$/, samplePath: '/api/contracts/C1/send', handle: fakeJson(200) },
+  { check: CHECKS.pdf, what: '下載回來的不是 PDF', method: 'GET', pattern: /^\/api\/contracts\/[^/]+\/signed-pdf$/, samplePath: '/api/contracts/C1/signed-pdf', handle: (route) => route.fulfill({ status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="broken.pdf"' }, body: 'not a pdf' }) },
+  {
+    check: CHECKS.opened,
+    what: '帳務資料少一期應收',
+    method: 'GET',
+    pattern: /^\/api\/cases\/[^/]+\/ledger$/,
+    samplePath: '/api/cases/K1/ledger',
+    handle: async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.data.periods = body.data.periods.slice(0, -1);
+      await route.fulfill({ response, json: body });
+    },
+  },
+  { check: CHECKS.moveIn, what: '入住點交現場確認沒有寫進伺服器', method: 'POST', pattern: /^\/api\/cases\/[^/]+\/inspections\/[^/]+\/on-site-confirm$/, samplePath: '/api/cases/K1/inspections/I1/on-site-confirm', handle: fakeJson(200) },
+  { check: CHECKS.tenantRepair, what: '承租人的報修沒有存進去', method: 'POST', pattern: /^\/api\/tenant\/cases\/[^/]+\/repairs$/, samplePath: '/api/tenant/cases/K1/repairs', handle: fakeJson(201) },
+  {
+    check: CHECKS.tenantFeedback,
+    during: CHECKS.tenantRepair,
+    what: '承租人報修已送進伺服器，但前端收到錯誤而沒顯示「已送出報修」',
+    method: 'POST',
+    pattern: /^\/api\/tenant\/cases\/[^/]+\/repairs$/,
+    samplePath: '/api/tenant/cases/K1/repairs',
+    handle: async (route) => {
+      await route.fetch();
+      await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"模擬送出後提示失敗"}' });
+    },
+  },
+  { check: CHECKS.repair, what: '代登的電話報修沒有存進去', method: 'POST', pattern: /^\/api\/cases\/[^/]+\/repairs$/, samplePath: '/api/cases/K1/repairs', handle: fakeJson(201) },
+  { check: CHECKS.receipt, what: '收租沒有存進去', method: 'POST', pattern: /^\/api\/cases\/[^/]+\/receipts$/, samplePath: '/api/cases/K1/receipts', handle: fakeJson(201) },
+  { check: CHECKS.restart, what: '取消退租沒有生效', method: 'POST', pattern: /^\/api\/cases\/[^/]+\/move-out\/cancel$/, samplePath: '/api/cases/K1/move-out/cancel', handle: fakeJson(200) },
+  { check: CHECKS.cancelPeriods, what: '取消應收期別沒有生效', method: 'POST', pattern: /^\/api\/cases\/[^/]+\/ledger\/cancel-periods$/, samplePath: '/api/cases/K1/ledger/cancel-periods', handle: fakeJson(200) },
+  { check: CHECKS.prepaid, what: '超收的那一筆沒有存進去', method: 'POST', pattern: /^\/api\/cases\/[^/]+\/receipts$/, samplePath: '/api/cases/K1/receipts', handle: fakeJson(201) },
+  { check: CHECKS.settle, what: '結算沒有存進去', method: 'POST', pattern: /^\/api\/cases\/[^/]+\/settlement$/, samplePath: '/api/cases/K1/settlement', handle: fakeJson(200) },
+];
+
+const DEFAULT_FLOWS = {
+  pdf: signedPdfFlow,
+  opened: openedLedgerFlow,
+  moveIn: moveInFlow,
+  tenantRepair: tenantRepairFlow,
+  tenantFeedback: tenantFeedbackFlow,
+  repair: repairFlow,
+  receipt: receiptFlow,
+  restart: restartMoveOutFlow,
+  cancelPeriods: cancelPeriodsFlow,
+  prepaid: prepaidFlow,
+  settle: settleFlow,
+};
+
+/**
+ * 登記這一段的全部驗收項目。deps：check（runCheck 的包裝）、after（前置項目名稱）、lease()（{ caseId, contractId } 或 null）、
+ * ownerPage()、signInAs(email) → page、get(page, path) 與 post(page, path, data) → { status, body }、readFile(path)、isPdf(bytes)、
+ * flows（選填，單元測試用假的流程函式測註冊與前置相依）。
+ */
+export async function registerLeaseChecks({ check, after, lease, ownerPage, signInAs, get, post, readFile, isPdf, flows = DEFAULT_FLOWS }) {
   const journey = {};
   const run = (name, flow, requires = []) =>
     check(name, async () => {
@@ -691,19 +826,19 @@ export async function registerLeaseChecks({ check, after, lease, ownerPage, sign
       });
     }, [after, ...requires]);
 
-  await run(CHECKS.pdf, signedPdfFlow);
-  await run(CHECKS.opened, openedLedgerFlow);
-  await run(CHECKS.moveIn, moveInFlow);
+  await run(CHECKS.pdf, flows.pdf);
+  await run(CHECKS.opened, flows.opened);
+  await run(CHECKS.moveIn, flows.moveIn);
   await run(CHECKS.tenantRepair, async (ctx) => {
     const { tenantEmail } = await contractFields(ctx.api, ctx.contractId);
-    return tenantRepairFlow({ ...ctx, tenantPage: await signInAs(tenantEmail) });
+    return flows.tenantRepair({ ...ctx, tenantPage: await signInAs(tenantEmail) });
   });
-  await run(CHECKS.tenantFeedback, tenantFeedbackFlow, [CHECKS.tenantRepair]);
-  await run(CHECKS.repair, repairFlow);
-  await run(CHECKS.receipt, receiptFlow);
+  await run(CHECKS.tenantFeedback, flows.tenantFeedback, [CHECKS.tenantRepair]);
+  await run(CHECKS.repair, flows.repair);
+  await run(CHECKS.receipt, flows.receipt);
   // 退租點交對照入住點交，所以入住點交沒有通過時不走
-  await run(CHECKS.restart, restartMoveOutFlow, [CHECKS.moveIn]);
-  await run(CHECKS.cancelPeriods, cancelPeriodsFlow, [CHECKS.restart]);
-  await run(CHECKS.prepaid, prepaidFlow, [CHECKS.cancelPeriods]);
-  await run(CHECKS.settle, settleFlow, [CHECKS.cancelPeriods]);
+  await run(CHECKS.restart, flows.restart, [CHECKS.moveIn]);
+  await run(CHECKS.cancelPeriods, flows.cancelPeriods, [CHECKS.restart]);
+  await run(CHECKS.prepaid, flows.prepaid, [CHECKS.cancelPeriods]);
+  await run(CHECKS.settle, flows.settle, [CHECKS.cancelPeriods]);
 }
